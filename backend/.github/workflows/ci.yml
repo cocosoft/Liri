@@ -64,6 +64,36 @@ jobs:
     - name: Run security scan
       run: bun run security-scan
 
+  command-test:
+    name: Command Tests (Phase 1 + 2)
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: latest
+
+    - name: Install dependencies
+      run: bun install
+
+    - name: Run Phase 1 (Structure Audit)
+      run: bun test testing/commands/FullCommandAudit.test.ts
+
+    - name: Run Phase 2 (Actual Execution)
+      run: bun test testing/commands/Phase2Execution.test.ts
+
+    - name: Upload test reports as artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: command-test-reports
+        path: dev_docs/testreports/
+        retention-days: 30
+        if-no-files-found: warn
+
   performance-test:
     name: Performance Tests
     runs-on: ubuntu-latest

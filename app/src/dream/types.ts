@@ -1,0 +1,62 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+/**
+ * 梦境引擎类型定义
+ */
+
+/** 梦境阶段 */
+export type DreamPhase = 'light' | 'deep' | 'rem';
+
+/** 梦境触发源 */
+export type DreamTriggerSource = 'idle' | 'cron' | 'manual';
+
+/** 梦境调度器配置 */
+export interface DreamSchedulerConfig {
+  /** 空闲检测阈值（毫秒），连续无用户交互后触发 */
+  idleThresholdMs: number;
+  /** 最短梦境间隔（毫秒） */
+  minIntervalMs: number;
+  /** 定时触发 cron 表达式（可选） */
+  cronTrigger: string;
+  /** 空闲检测轮询间隔（毫秒） */
+  idleCheckIntervalMs: number;
+}
+
+/** 梦境持久化记录 */
+export interface DreamRecord {
+  id: string;
+  startedAt: number;
+  completedAt: number;
+  triggerSource: DreamTriggerSource;
+  phase: DreamPhase;
+  sessionsCount: number;
+  insightsGenerated: number;
+  success: boolean;
+  error?: string;
+}
+
+/** 默认调度器配置 */
+export const DEFAULT_DREAM_SCHEDULER_CONFIG: DreamSchedulerConfig = {
+  idleThresholdMs: 15 * 60 * 1000, // 15 分钟
+  minIntervalMs: 6 * 60 * 60 * 1000, // 6 小时
+  cronTrigger: '0 2 * * *',
+  idleCheckIntervalMs: 60_000, // 每分钟检查一次
+};

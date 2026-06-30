@@ -25,4 +25,4 @@ export {
   clearWorkspaceCache,
   type WorkspaceFile,
   type WorkspaceFiles,
-} from './WorkspaceScanner';
+} from '@modules/workspaces/WorkspaceScanner';

@@ -23,9 +23,8 @@ export type {
   CompactionBridgeConfig,
   SessionCheckpointHandle,
   SessionCheckpointService,
-  AutoCompactServiceRef,
-  CompactionEngine,
 } from './SessionCompactionBridge';
+export type { AutoCompactServiceRef, CompactionEngine } from './CompactionTypes';
 export { createCompactionRecord } from './CompactionRecord';
 export type { CompactionRecord } from './CompactionRecord';
 export {

@@ -196,6 +196,15 @@
 - ✅ **macOS 假红** - `mobilePairing` 用例不再用 1ms TTL 与 runner 时钟赛跑
 <!-- EVIDENCE-VIEWS:END -->
 
+#### v0.7.0 (2026-11-02)  常驻自主执行二期：归属、Attention、effects、驾驶舱
+
+- ✅ **P36-b 消息归属**：`ExecutionManager.acquire()` 的所有权语义不变，新增纯函数判定（空闲 `accept`；被自主/人工执行持有 ⇒ `queue`，不顶替执行器）；持有者由 `ticket_assignments` 最新 `running` 派工**读侧派生**（不新增 owner 列/表）；判定落 `execution/ownership_decision` 事件（log-only）。灰度 `MESSAGE_OWNERSHIP` 默认关。
+- ✅ **P37 结构化 Attention**：`AttentionFacts(humanWaiting/needsDecision/usableOutput) → speak | queue | silent`（禁止从自由文本判定）；门禁仅在提供事实时附 `tier`（旧消费者零感知）；每工作项打扰预算 `≤2`（计数 = 主动队列台账，CRITICAL 豁免）；always-on 报告已接线。
+- ✅ **P38 统一 effects 队列（内核）**：`effect_queue(kind,key)` + `enqueue/claimDue/settle`；三语义 —— `later` 只重排不计失败、`generation+1` 防旧覆盖新、连续失败 3 次才升级；状态词带 `effect_` 前缀并登记 `stateMachineCatalog`，时长为 `infra/constants` 单一事实源。
+- ✅ **P39-a 驾驶舱读侧聚合**：以 `deriveTicketStage()` 分组（人先 → 工作 → idle → ended），**数字恒等于列表长度** + 不变式检查；空分组不输出；人工介入率/完成率/每项成本按"无样本 ⇒ undefined"如实输出。
+- ✅ **测试与门禁**：新增 11（归属）+ 15（Attention）+ 7（effects）+ 9（驾驶舱）例；全量 CI **9920 pass / 0 fail**。内核体量基线按门禁约定上调 9 行（唯一事实源开关表）。
+- ⚠️ 本版**未含**：P38-b（`reply` 台账实际迁移，需先定 `SettlementOutbox` 事务边界）、P39-b（面板 UI 与 20–30 项真实评测集）。
+
 #### v0.6.0 (2026-11-02)  Source / Trigger / Thread 事件入口（P35）
 
 - ✅ **Source 层落地**：新增 `app/src/tasks/sources/`（`types` / `cursor` / `registry` / `cronSource` / `fsSignalSource`）—— 外部事件 → Trigger 的唯一入口；`EventSource.subscribe` 返回 disposer，热重载不泄漏。

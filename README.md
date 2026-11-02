@@ -13,7 +13,7 @@
 
 [![CI Status](https://github.com/cocosoft/Liri/actions/workflows/ci.yml/badge.svg)](https://github.com/cocosoft/Liri/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-![Version](https://img.shields.io/badge/version-0.6.0-blue)
+![Version](https://img.shields.io/badge/version-0.7.0-blue)
 
 [快速开始](#-快速开始) •
 [功能概览](#-功能概览) •
@@ -459,7 +459,7 @@ bun run build:enterprise  # 企业版（全功能）
 
 ## 📋 版本
 
-当前版本：**v0.6.0**
+当前版本：**v0.7.0**
 
 版本管理遵循 [语义化版本规范](.trae/rules/versioning.md)：
 - 修订号 — 按需升，每次发版 +1（Bug 修复、文档更新、小重构）
@@ -468,12 +468,13 @@ bun run build:enterprise  # 企业版（全功能）
 
 ### 🚀 版本更新记录
 
-#### v0.6.0 (2026-11-02)
-Source / Trigger / Thread 事件入口（P35）
+#### v0.7.0 (2026-11-02)
+常驻自主执行二期：归属、Attention、effects、驾驶舱
 
-- ✅ **Source 层** - 新增 `tasks/sources/`：外部事件 → Trigger 的唯一入口，`subscribe` 返回 disposer（热重载不泄漏）
-- ✅ **幂等 + 读位点** - `triggerId` 确定性生成（同事件重投只生成一个工作项）；`source_cursors` / `source_triggers` 持久化 ⇒ 重启不重放、位点只前进
-- ✅ **单线程串行** - 同 Thread 串行、期间到达合并为下一批、跨线程并行；cron / 文件信号两个适配器仅翻译（生产接线待 CD02 消费者登记）
+- ✅ **消息归属（P36-b）** - 纯函数判定：空闲 `accept`、被自主/人工持有 `queue`（不顶替执行器）；归属由派工表读侧派生，落 `execution/ownership_decision` 审计（灰度默认关）
+- ✅ **结构化 Attention（P37）** - `speak|queue|silent` 三档，禁止自由文本判定；每工作项打扰 ≤2（计数即队列台账）
+- ✅ **统一 effects 队列（P38）** - `later` 不计失败 / `generation` 防旧覆盖新 / 连续失败 3 次才升级
+- ✅ **驾驶舱读侧聚合（P39-a）** - 按 stage 分组、数字恒等于列表长度、空分组不占空间；评测集与面板 UI 待 P39-b
 
 > 📚 **完整版本历史见 [CHANGELOG.md](./CHANGELOG.md)** —— 本处仅保留最新一版摘要（单一事实源：变更记录不在两处重复维护）。
 

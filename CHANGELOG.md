@@ -196,6 +196,14 @@
 - ✅ **macOS 假红** - `mobilePairing` 用例不再用 1ms TTL 与 runner 时钟赛跑
 <!-- EVIDENCE-VIEWS:END -->
 
+#### v0.6.0 (2026-11-02)  Source / Trigger / Thread 事件入口（P35）
+
+- ✅ **Source 层落地**：新增 `app/src/tasks/sources/`（`types` / `cursor` / `registry` / `cronSource` / `fsSignalSource`）—— 外部事件 → Trigger 的唯一入口；`EventSource.subscribe` 返回 disposer，热重载不泄漏。
+- ✅ **幂等 + 读位点**：`triggerId` 由 `(source, externalId, type)` 确定性生成（分隔符参与 djb2 运算），同一事件重投只生成一个工作项；`source_cursors` / `source_triggers` 两张只新增表持久化位点与台账，「查-插」经 Promise 链串行化、位点只前进 ⇒ 重启不重放、乱序重投不回退。
+- ✅ **单线程串行**：同一 `ThreadKey` 同时只跑一个批次，处理期间到达的合并进下一批；跨线程并行；处理失败只留痕、不自动重投（避免毒丸循环，台账保留可补偿）。
+- ✅ **两个来源适配器（只翻译，未接生产）**：`cronSource`（注入到点 feed，线程键 `cron:<jobId>`）、`fsSignalSource`（复用 `SignalWatcher`，线程键 `fs:<path>`）；`SignalWatcher` 新增可选 `onSignal` 回调携带 `{path, kind, at}`，`hasSignal()` 与 `dormant_no_signal` 行为零变化。按方案 §5「不"复活即接入"」，生产接线待补消费者登记（CD02）。
+- ✅ **测试与门禁**：新增 15 例（幂等 / 合并 / 并行 / 位点续读 / 生命周期 / 毒丸不重投 + 适配器翻译）；全量 CI **9864 pass / 0 fail**。
+
 #### v0.5.24 (2026-11-02)  长程任务正确性：PDCA 终态、重试链路与工单归属
 
 - ✅ **PDCA 不再「流程走完 = 目标达成」**：新增 `[STEP_STATUS: step_done|step_blocked|step_partial]` 结构化步骤结论（缺失/非法 ⇒ `unverified`），受阻或部分完成即记失败且不重试；连续 2 步受阻熔断剩余步；计划终态与 `PdcaLauncher` 播报均由步骤事实派生（只有全部达成且零失败/零取消才说「执行完成」）。

@@ -13,7 +13,7 @@
 
 [![CI Status](https://github.com/cocosoft/Liri/actions/workflows/ci.yml/badge.svg)](https://github.com/cocosoft/Liri/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-![Version](https://img.shields.io/badge/version-0.5.24-blue)
+![Version](https://img.shields.io/badge/version-0.6.0-blue)
 
 [快速开始](#-快速开始) •
 [功能概览](#-功能概览) •
@@ -459,7 +459,7 @@ bun run build:enterprise  # 企业版（全功能）
 
 ## 📋 版本
 
-当前版本：**v0.5.24**
+当前版本：**v0.6.0**
 
 版本管理遵循 [语义化版本规范](.trae/rules/versioning.md)：
 - 修订号 — 按需升，每次发版 +1（Bug 修复、文档更新、小重构）
@@ -468,12 +468,12 @@ bun run build:enterprise  # 企业版（全功能）
 
 ### 🚀 版本更新记录
 
-#### v0.5.24 (2026-11-02)
-长程任务正确性：PDCA 终态、重试链路与工单归属
+#### v0.6.0 (2026-11-02)
+Source / Trigger / Thread 事件入口（P35）
 
-- ✅ **PDCA 终态如实** - 步骤结论结构化标记（`step_done|step_blocked|step_partial`），受阻/部分完成记失败、连续受阻熔断；计划终态与播报只在全部达成时说「执行完成」
-- ✅ **重试链路三处 P0** - 零用量/瞬态配额分离、退避从 `2^0` 起 + 抖动 + `Retry-After`；路由先同路径重试、耗尽才回退（原回退链实际从未生效）；工具级重试接入幂等声明
-- ✅ **常驻自主执行 P33/P34** - 授权强度（`explicit|inferred`、默认 observe 零副作用）+ 工单阶段派生 + `ticket_assignments` 作业记录与工作项归属列
+- ✅ **Source 层** - 新增 `tasks/sources/`：外部事件 → Trigger 的唯一入口，`subscribe` 返回 disposer（热重载不泄漏）
+- ✅ **幂等 + 读位点** - `triggerId` 确定性生成（同事件重投只生成一个工作项）；`source_cursors` / `source_triggers` 持久化 ⇒ 重启不重放、位点只前进
+- ✅ **单线程串行** - 同 Thread 串行、期间到达合并为下一批、跨线程并行；cron / 文件信号两个适配器仅翻译（生产接线待 CD02 消费者登记）
 
 > 📚 **完整版本历史见 [CHANGELOG.md](./CHANGELOG.md)** —— 本处仅保留最新一版摘要（单一事实源：变更记录不在两处重复维护）。
 

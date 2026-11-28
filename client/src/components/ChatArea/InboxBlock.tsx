@@ -20,6 +20,7 @@ import {
 import {
   INBOX_REPLY_LABEL_KEYS,
   isInboxReplyApproveLike,
+  splitInboxReplyTiers,
 } from "./inboxReplyTiers";
 
 interface Props {
@@ -88,6 +89,8 @@ export default function InboxBlock({ data, sessionId, onResolved }: Props) {
   );
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchReplying, setBatchReplying] = useState(false);
+  // Q2（2026-11-28）：高风险放行档默认折叠（保留档位，展开后可见）
+  const [showAllActions, setShowAllActions] = useState(false);
 
   // P1-1（2026-11-06）：**外部状态同步** —— 同会话其它卡片被批量批准后，服务端回填
   // `inboxData.status='replied'`，但本组件的 `status` 是挂载时的初值 ⇒ 卡片会一直停在
@@ -277,6 +280,16 @@ export default function InboxBlock({ data, sessionId, onResolved }: Props) {
     return () => clearInterval(timer);
   }, [isPending, data.expiresAt]);
 
+  // Q2（2026-11-28）：高风险放行档默认折叠（后端下发的档位不删，仅收起）
+  const { collapsed: collapsedReplies } = splitInboxReplyTiers(
+    data.actions.map((action) => action.reply),
+  );
+  const hiddenReplies = new Set(collapsedReplies);
+  const renderedActions =
+    showAllActions || hiddenReplies.size === 0
+      ? data.actions
+      : data.actions.filter((action) => !hiddenReplies.has(action.reply));
+
   return (
     <div
       className={`my-2 rounded-xl border bg-white p-3 shadow-sm dark:bg-gray-800
@@ -342,7 +355,7 @@ export default function InboxBlock({ data, sessionId, onResolved }: Props) {
       {/* 操作按钮（2026-11-24：档位增至 6 个 ⇒ 允许换行，避免窄卡片横向溢出） */}
       <div className="flex flex-wrap items-center gap-2">
         {isPending &&
-          data.actions.map((action) => {
+          renderedActions.map((action) => {
             const s = ACTION_STYLE[action.style] || ACTION_STYLE.secondary;
             const label = INBOX_REPLY_LABEL_KEYS[action.reply]
               ? t(INBOX_REPLY_LABEL_KEYS[action.reply])
@@ -363,6 +376,18 @@ export default function InboxBlock({ data, sessionId, onResolved }: Props) {
               </button>
             );
           })}
+
+        {/* Q2：高风险档保留但默认折叠 —— 展开后才出现 */}
+        {isPending && collapsedReplies.length > 0 && (
+          <button
+            onClick={() => setShowAllActions((v) => !v)}
+            className="px-1 text-[10px] text-gray-500 underline decoration-dotted hover:text-gray-300"
+          >
+            {showAllActions
+              ? t("chat.inboxReplyLessOptions")
+              : t("chat.inboxReplyMoreOptions")}
+          </button>
+        )}
 
         {/* P2-1: 批准后自动续跑中 —— 避免用户感知空转 */}
         {resuming && (

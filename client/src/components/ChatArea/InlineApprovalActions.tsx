@@ -31,6 +31,7 @@ import {
   INBOX_REPLY_DANGER,
   INBOX_REPLY_LABEL_KEYS,
   isInboxReplyApproveLike,
+  splitInboxReplyTiers,
 } from "./inboxReplyTiers";
 
 interface Props {
@@ -76,6 +77,8 @@ export default function InlineApprovalActions({ inboxId }: Props) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [tiers, setTiers] = useState<string[]>(DEFAULT_TIERS);
+  // Q2（2026-11-28）：高风险放行档默认折叠（仍可展开，不丢档）
+  const [showAllTiers, setShowAllTiers] = useState(false);
 
   // 档位以后端声明为准（读取失败 ⇒ 保持 approve/deny 兜底，不擅自增加档位）
   useEffect(() => {
@@ -144,11 +147,18 @@ export default function InlineApprovalActions({ inboxId }: Props) {
   }
 
   const hasAllowlist = tiers.some((tier) => tier.startsWith("allowlist_"));
+  // Q2（2026-11-28）：默认折叠的高风险档 —— 只在展开后渲染（后端档位本身不删）
+  const { collapsed } = splitInboxReplyTiers(tiers);
+  const hiddenTiers = new Set(collapsed);
+  const renderedTiers =
+    showAllTiers || hiddenTiers.size === 0
+      ? tiers
+      : tiers.filter((tier) => !hiddenTiers.has(tier));
 
   return (
     <>
       <span className="inline-flex flex-wrap items-center gap-1.5">
-        {tiers.map((tier) => {
+        {renderedTiers.map((tier) => {
           const danger = INBOX_REPLY_DANGER.has(tier);
           const className = danger
             ? "px-2 py-0.5 rounded text-[10px] font-medium bg-red-500/15 text-red-400 hover:bg-red-500/25 disabled:opacity-50 transition-colors"
@@ -174,6 +184,18 @@ export default function InlineApprovalActions({ inboxId }: Props) {
             </button>
           );
         })}
+        {/* Q2：高风险档保留但默认折叠 —— 展开后才出现 */}
+        {collapsed.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowAllTiers((v) => !v)}
+            className="px-1 text-[10px] text-gray-500 underline decoration-dotted hover:text-gray-300"
+          >
+            {showAllTiers
+              ? t("chat.inboxReplyLessOptions")
+              : t("chat.inboxReplyMoreOptions")}
+          </button>
+        )}
       </span>
       {hasAllowlist && (
         <p className="mt-1 text-[10px] leading-relaxed text-gray-500 dark:text-gray-400">

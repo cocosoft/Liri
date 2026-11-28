@@ -34,6 +34,31 @@ export const INBOX_REPLY_DANGER: ReadonlySet<string> = new Set([
   "reject",
 ]);
 
+/**
+ * Q2（2026-11-28，用户裁定「保留但默认折叠」）：**默认折叠**的高风险放行档。
+ *
+ * 这些档仍由后端 `options` / `actions` 决定是否下发（前端不删档），
+ * 只是默认收在「更多选项」里，避免一次误点把"整个工具全部命令"放行。
+ */
+export const INBOX_REPLY_COLLAPSED_BY_DEFAULT: ReadonlySet<string> = new Set([
+  "allowlist_tool_session_all",
+]);
+
+/** 按「默认可见 / 默认折叠」拆分档位（保持传入顺序；未登记档按可见处理） */
+export function splitInboxReplyTiers(tiers: readonly string[]): {
+  visible: string[];
+  collapsed: string[];
+} {
+  const visible: string[] = [];
+  const collapsed: string[] = [];
+  for (const tier of tiers) {
+    (INBOX_REPLY_COLLAPSED_BY_DEFAULT.has(tier) ? collapsed : visible).push(
+      tier,
+    );
+  }
+  return { visible, collapsed };
+}
+
 /** 是否放行类档位（批准 / 白名单 — 用于"已处理"提示与续跑判定） */
 export function isInboxReplyApproveLike(reply: string): boolean {
   return (

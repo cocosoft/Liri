@@ -109,7 +109,7 @@
 | `notebook` | core | `app/tests/tools/notebook.test.ts`（测试文件名） | write · pass |
 | `pdf` | core | `app/tests/tools/PDFTool.test.ts`（测试文件名） | read · pass |
 | `plan` | core | `app/tests/core/planDrivenLoop.test.ts`（测试文件名） | write · pass |
-| `powershell` | core | `app/tests/tools/powerShellStringPrefixCommands.test.ts`（测试文件名） | shell · pass |
+| `powershell` | core | `app/tests/tools/powerShellGateRegistry.test.ts`（测试文件名） | shell · pass |
 | `read_project_file` | core | `app/tests/tools/readProjectFile-directory.test.ts`（测试文件名） | read · pass |
 | `recall_memory` | core | `app/tests/tools/recallMemoryScope.test.ts`（测试文件名） | read · pass |
 | `repl` | core | `app/tests/chat/replyEffort.test.ts`（测试文件名） | shell · pass |

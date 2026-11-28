@@ -115,7 +115,7 @@ description: 工具 / 命令治理规则（审批-权限关系、三轴分档、
 | `lint:tool-risk` | 声明 read 但 `isReadOnly()===false` ⇒ 红；`undeclared` 棘轮 | 同上 |
 | `lint:tool-schema` | 新工具必须声明能力/风险（存量 WARN 棘轮） | 同上 |
 | `lint:tool-enum-coverage` | 参数 enum 取值 ⊂ 同文件分支（棘轮） | 扫描面同 `lint:tool-schema` |
-| `lint:tool-interception-reasons` | 拦截 reason 码双向对账 | shell 域由 `commandGateRegistry` 另管；powershell 暂无登记表（待办） |
+| `lint:tool-interception-reasons` | 拦截 reason 码双向对账 | shell 域：bash `commandGateRegistry` + powershell `powerShellGateRegistry` 各自对账（含"源码不得裸写拦截码"） |
 | `lint:shadow-tools` | 声明面 − 生效面 = 影子工具必须登记处置 | — |
 | `lint:permission-single-source` | 危险表/只读目录单一源；ask 出口登记；运行时实例唯一；deny 先于 allowlist | ask 登记仅 bash 目录 |
 | `lint:command-coverage` | 命令语义分类只减不增 | 不校验"危险族是否登记" |

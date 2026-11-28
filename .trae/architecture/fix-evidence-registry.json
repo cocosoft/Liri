@@ -18456,6 +18456,35 @@
       "changelog": [],
       "reopenWhen": "PluginAPI 注册路径或 ToolRegistry 冲突语义变化时重开本条。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S9B-BEHAVIOR-PROBE）",
       "notes": "真机探针输出 S9_PROBE={\"builtinPreserved\":true,\"pluginSideRegistered\":false}，并打出 plugin_tool_shadowed_by_builtin（pluginId / toolName / existingSource）。为何不用真实插件安装：bun…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S9B-BEHAVIOR-PROBE）"
+    },
+    {
+      "id": "TOOL-GOV-Q2B-RENDER-PROBE",
+      "title": "Q2 复验：真实审批卡含高风险档，组件层默认折叠（展开/收起可逆）",
+      "source": "真机探针（2026-11-29，default 档 bash ask + 真实 InboxBlock 渲染）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "client/src/components/ChatArea/inboxReplyTiers.ts",
+        "client/src/components/ChatArea/InboxBlock.tsx",
+        "client/src/components/ChatArea/InlineApprovalActions.tsx"
+      ],
+      "tests": [
+        "client/src/tests/tool-approval-ui.test.tsx",
+        "client/src/components/ChatArea/__tests__/inboxReplyTiers.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "审批档位分层或折叠交互变化时重开本条。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-Q2B-RENDER-PROBE）",
+      "notes": "真机后端：default 档 bash ask 的真实审批卡 options = approve / allowlist_command / allowlist_workspace_command / allowlist_tool_session / allowlist_tool_session_all / allo…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-Q2B-RENDER-PROBE）"
     }
   ]
 }

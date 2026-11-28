@@ -8650,3 +8650,13 @@
 {"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"code#0","i":0,"c":"app/src/plugins/api/PluginAPI.ts"}
 {"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"tests#0","i":0,"c":"app/tests/plugins/pluginToolConflictBehavior.test.ts"}
 {"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"tests#1","i":0,"c":"app/tests/plugins/pluginToolConflict.test.ts"}
+{"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"title","i":0,"c":"Q2 复验：真实审批卡含高风险档，组件层默认折叠（展开/收起可逆）"}
+{"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"source","i":0,"c":"真机探针（2026-11-29，default 档 bash ask + 真实 InboxBlock 渲染）"}
+{"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"reopenWhen","i":0,"c":"审批档位分层或折叠交互变化时重开本条。"}
+{"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"notes","i":0,"c":"真机后端：default 档 bash ask 的真实审批卡 options = approve / allowlist_command / allowlist_workspace_command / allowlist_tool_session / allowlist_tool_session_all / allowlist_tool / deny（7 档"}
+{"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"notes","i":1,"c":"，含高风险档）。组件复验：真实 InboxBlock 渲染断言「默认不出现高风险档 → 点更多选项出现 → 点收起再隐藏」。未做浏览器 e2e：审批卡只在会话消息块内渲染，构造聊天注入需伪造会话消息（会污染用户数据）；已用真实后端卡 + 真实组件覆盖。探针清理：审批卡已拒绝（replied/deny）、探针会话已删除。"}
+{"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"code#0","i":0,"c":"client/src/components/ChatArea/inboxReplyTiers.ts"}
+{"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"code#1","i":0,"c":"client/src/components/ChatArea/InboxBlock.tsx"}
+{"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"code#2","i":0,"c":"client/src/components/ChatArea/InlineApprovalActions.tsx"}
+{"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"tests#0","i":0,"c":"client/src/tests/tool-approval-ui.test.tsx"}
+{"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"tests#1","i":0,"c":"client/src/components/ChatArea/__tests__/inboxReplyTiers.test.ts"}

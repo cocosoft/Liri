@@ -47,6 +47,8 @@ import {
   getCapabilityPackOf,
   getToolCategory,
 } from '../src/tools/toolCategories';
+// 2026-11-28（11-26 盘点 §7.5）：模块工具（media_*）的治理声明，静态驱动追加矩阵行
+import { MEDIA_TOOL_GOVERNANCE } from '../src/tools/moduleToolGovernance';
 // P0（2026-11-22）：判据是纯函数，单测直接 import 本模块（不实例化工具）
 import {
   computeGaps,
@@ -246,7 +248,59 @@ function buildRows(exceptions: ExceptionsFile): {
     .filter((n) => !byName.has(n))
     .sort();
 
-  return { rows, declaredNotInstantiated };
+  return { rows: [...rows, ...buildModuleRows()], declaredNotInstantiated };
+}
+
+/**
+ * 模块工具行（2026-11-28，11-26 盘点 §7.5）。
+ *
+ * **静态声明驱动**（不实例化 `MediaModule`）：模块 `onReady` 会拉起 media processor 依赖，
+ * 且 `DocModule` 还要连 MCP；矩阵只要"声明是否齐全"，不需要真跑。
+ * 这些工具在运行期由模块注册 ⇒ `runtimeRegistered: true`（与内建的 flag-gated 区分）。
+ */
+function buildModuleRows(): ToolRow[] {
+  const rows: ToolRow[] = [];
+  for (const gov of [...MEDIA_TOOL_GOVERNANCE].sort((a, b) =>
+    a.name.localeCompare(b.name)
+  )) {
+    const base: Omit<ToolRow, 'gaps' | 'acceptedBy' | 'verdict'> = {
+      name: gov.name,
+      pack: getCapabilityPackOf(gov.name) ?? null,
+      category: getToolCategory(gov.name),
+      runtimeRegistered: true,
+      effects: {
+        sideEffect: gov.effect.sideEffect,
+        idempotent: gov.effect.idempotent,
+        discriminator: null,
+      },
+      // 模块工具不执行任意命令 ⇒ 无 execution 沙箱档
+      sandboxLevel: 'none',
+      risk: {
+        declared: gov.riskClass,
+        derived: gov.riskClass,
+        source: 'declared:module',
+      },
+      readOnly: gov.readOnly,
+      destructive: gov.destructive ?? false,
+      // 模块定义式工具未声明这两个能力 ⇒ 如实置 null（不臆造）
+      concurrencySafe: null,
+      maxResultSizeChars: null,
+      approvalFingerprint: false,
+      checkPermissions: false,
+      checkPermissionsOverridden: false,
+      getPath: false,
+      getPathOverridden: false,
+      resolveFileIoRoot: false,
+    };
+    const gaps = computeGaps(base);
+    rows.push({
+      ...base,
+      gaps,
+      acceptedBy: null,
+      verdict: gaps.length === 0 ? 'pass' : 'gap',
+    });
+  }
+  return rows;
 }
 
 function buildMatrixJson(

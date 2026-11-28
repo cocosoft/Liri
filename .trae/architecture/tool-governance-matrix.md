@@ -1,7 +1,7 @@
 # 工具治理矩阵（自动生成）
 
 > 由 `bun run gen:tool-governance` 生成，**请勿手改**。规范见 `.trae/specs/tool-security-governance-plan.md`。
-> 实测工具 **71** 个 · pass 71 · accepted-gap 0 · gap 0
+> 实测工具 **86** 个 · pass 86 · accepted-gap 0 · gap 0
 
 ## shell（4）
 
@@ -29,7 +29,7 @@
 | `team_create` | external | none | — / external / derived:effects | no | 100000 | — | — | pass |
 | `team_delete` | external | none | — / external / derived:effects | no | 100000 | — | — | pass |
 
-## write（32）
+## write（44）
 
 | 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -65,8 +65,20 @@
 | `video_generate` | local | none | — / write / derived:effects | no | — | — | — | pass |
 | `worktree` | local | none | write / write / declared:dynamic | no | — | — | — | pass |
 | `write_project_file` | local | file-io | write / write / declared:static | no | — | — | yes | pass |
+| `media_delete` | local | none | write / write / declared:module | no | — | — | — | pass |
+| `media_deleteBatch` | local | none | write / write / declared:module | no | — | — | — | pass |
+| `media_image_adjust` | local | none | write / write / declared:module | no | — | — | — | pass |
+| `media_image_convert` | local | none | write / write / declared:module | no | — | — | — | pass |
+| `media_image_crop` | local | none | write / write / declared:module | no | — | — | — | pass |
+| `media_image_resize` | local | none | write / write / declared:module | no | — | — | — | pass |
+| `media_image_rotate` | local | none | write / write / declared:module | no | — | — | — | pass |
+| `media_image_watermark` | local | none | write / write / declared:module | no | — | — | — | pass |
+| `media_qr_generate` | local | none | write / write / declared:module | no | — | — | — | pass |
+| `media_video_compress` | local | none | write / write / declared:module | no | — | — | — | pass |
+| `media_video_extract_audio` | local | none | write / write / declared:module | no | — | — | — | pass |
+| `media_video_extract_thumbnail` | local | none | write / write / declared:module | no | — | — | — | pass |
 
-## read（23）
+## read（26）
 
 | 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -93,4 +105,7 @@
 | `video_display` | none | none | — / read / derived:effects | yes | — | — | — | pass |
 | `web_fetch` | none | none | — / read / derived:effects | yes | 500000 | — | — | pass |
 | `web_search` | none | none | — / read / derived:effects | yes | 100000 | — | — | pass |
+| `media_info` | none | none | read / read / declared:module | yes | — | — | — | pass |
+| `media_pdf_extract` | none | none | read / read / declared:module | yes | — | — | — | pass |
+| `media_qr_decode` | none | none | read / read / declared:module | yes | — | — | — | pass |
 

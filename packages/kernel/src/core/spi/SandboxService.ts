@@ -103,6 +103,13 @@ export interface SandboxRuntimeStatus {
       available: boolean;
     };
     /**
+     * S7-a（2026-11-28）：fail-open 姿态布尔值（`!landlock.failClosed`）。
+     *
+     * 与 `openRiskCodes` 的 `landlock-fail-open` 同源；供状态页/围栏直接消费，
+     * 不必从风险数组反推。只做描述，不参与任何裁决。
+     */
+    failOpen: boolean;
+    /**
      * 2026-11-26：命令工具的**写隔离是否真的生效**（总开关 + 平台能力）。
      * 2026-11-27 补齐：该字段此前已在实现里返回、本契约漏登记。
      */
@@ -130,6 +137,16 @@ export interface SandboxRuntimeStatus {
     openRiskCodes: string[];
     /** A5-①：解释器命令需人工确认（`BASH_INTERPRETER_GUARD`，默认关） */
     bashInterpreterGuard?: boolean;
+  };
+  /**
+   * S7-a（2026-11-28）：治理闭环（`GovernanceManager`）的**生效姿态**。
+   *
+   * `sandboxEnforced=false` ⇒ 治理层的「沙箱约束校验」与设置页展示的
+   * `excludedCommands` 不参与执行判定（仅展示）；状态页据此如实标注。
+   * 取值来自 `governanceConfigManager.getConfig().enforceSandbox`（运行时真源）。
+   */
+  governance?: {
+    sandboxEnforced: boolean;
   };
 }
 

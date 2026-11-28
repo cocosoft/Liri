@@ -8485,3 +8485,146 @@
 {"id":"FSM-SESSIONSTATE-P3","k":"code#3","i":0,"c":"packages/infra/src/state/engine/stateMachineCatalog.ts"}
 {"id":"FSM-SESSIONSTATE-P3","k":"code#4","i":0,"c":"app/src/chat/services/EventNotificationService.ts"}
 {"id":"FSM-SESSIONSTATE-P3","k":"code#5","i":0,"c":"packages/service/src/session/models/SessionState.ts"}
+{"id":"AI-CHAT-FINISH-REASON","k":"title","i":0,"c":"provider 聊天完成日志补结束原因，流式日志不再恒记 unknown"}
+{"id":"AI-CHAT-FINISH-REASON","k":"source","i":0,"c":"真机 session_mwz477wj251057474e 排查（2026-11-28）"}
+{"id":"AI-CHAT-FINISH-REASON","k":"reopenWhen","i":0,"c":"provider 适配层新增 finish_reason 映射或日志字段改名时重开。"}
+{"id":"AI-CHAT-FINISH-REASON","k":"code#0","i":0,"c":"app/src/ai/models/types.ts"}
+{"id":"AI-CHAT-FINISH-REASON","k":"code#1","i":0,"c":"app/src/ai/providers/BaseAIProvider.ts"}
+{"id":"AI-CHAT-FINISH-REASON","k":"code#2","i":0,"c":"app/src/ai/transports/TransportProviderAdapter.ts"}
+{"id":"AI-CHAT-FINISH-REASON","k":"code#3","i":0,"c":"app/src/chat/orchestrator/streamMessageFlow.ts"}
+{"id":"AI-CHAT-FINISH-REASON","k":"code#4","i":0,"c":"app/src/chat/orchestrator/streamMessageHelpers.ts"}
+{"id":"AI-CHAT-FINISH-REASON","k":"tests#0","i":0,"c":"app/tests/monitoring/providerLatencyLogLevel.test.ts"}
+{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"title","i":0,"c":"沙箱拒绝写操作不再报成功（bash / powershell 同源判据）"}
+{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §1"}
+{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"reopenWhen","i":0,"c":"沙箱后端/退出码语义变化，或新增命令类工具复用写隔离时重开。"}
+{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"code#0","i":0,"c":"app/src/tools/bash/bashWindowsSandbox.ts"}
+{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"code#1","i":0,"c":"app/src/tools/bash/bashLandlockExec.ts"}
+{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"code#2","i":0,"c":"app/src/tools/PowerShellTool/powershellWindowsSandbox.ts"}
+{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"code#3","i":0,"c":"app/src/tools/PowerShellTool/PowerShellTool.ts"}
+{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"tests#0","i":0,"c":"app/tests/tools/bashWindowsSandbox.test.ts"}
+{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"tests#1","i":0,"c":"app/tests/tools/powershellWindowsSandbox.test.ts"}
+{"id":"TOOL-GOV-S2-MONITOR-PDF-DECL","k":"title","i":0,"c":"monitor / pdf 摘除未实现声明（不再假成功、不再吸引模型调用）"}
+{"id":"TOOL-GOV-S2-MONITOR-PDF-DECL","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §2"}
+{"id":"TOOL-GOV-S2-MONITOR-PDF-DECL","k":"reopenWhen","i":0,"c":"monitor 真实磁盘/网络指标或 pdf 解析库落地时，按实现重新声明枚举。"}
+{"id":"TOOL-GOV-S2-MONITOR-PDF-DECL","k":"code#0","i":0,"c":"packages/tool-task/src/tool-task/MonitorTool/MonitorTool.ts"}
+{"id":"TOOL-GOV-S2-MONITOR-PDF-DECL","k":"code#1","i":0,"c":"packages/tool-office/src/tool-office/PDFTool.ts"}
+{"id":"TOOL-GOV-S2-MONITOR-PDF-DECL","k":"code#2","i":0,"c":"app/prompts/zh-CN/tool-params.json"}
+{"id":"TOOL-GOV-S2-MONITOR-PDF-DECL","k":"code#3","i":0,"c":"app/prompts/en-US/tool-params.json"}
+{"id":"TOOL-GOV-S2-MONITOR-PDF-DECL","k":"tests#0","i":0,"c":"app/tests/tools/monitorTool.test.ts"}
+{"id":"TOOL-GOV-S2-MONITOR-PDF-DECL","k":"tests#1","i":0,"c":"app/tests/tools/toolOutputJsonSchema.test.ts"}
+{"id":"TOOL-GOV-S2C-ENUM-COVERAGE-GATE","k":"title","i":0,"c":"声明枚举 ⊂ 已实现分支（lint:tool-enum-coverage，棘轮只拦增量）"}
+{"id":"TOOL-GOV-S2C-ENUM-COVERAGE-GATE","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §2.4"}
+{"id":"TOOL-GOV-S2C-ENUM-COVERAGE-GATE","k":"reopenWhen","i":0,"c":"工具声明改为非字面量 enum（常量/外部 schema）时重评判据。"}
+{"id":"TOOL-GOV-S2C-ENUM-COVERAGE-GATE","k":"code#0","i":0,"c":"app/scripts/lint-tool-enum-coverage.ts"}
+{"id":"TOOL-GOV-S2C-ENUM-COVERAGE-GATE","k":"code#1","i":0,"c":".trae/architecture/tool-enum-coverage-baseline.json"}
+{"id":"TOOL-GOV-S2C-ENUM-COVERAGE-GATE","k":"code#2","i":0,"c":"app/package.json"}
+{"id":"TOOL-GOV-S2C-ENUM-COVERAGE-GATE","k":"code#3","i":0,"c":".github/workflows/ci.yml"}
+{"id":"TOOL-GOV-S3-MEDIA-MATRIX","k":"title","i":0,"c":"media_* 纳入治理矩阵与运行期风险声明（单源台账）"}
+{"id":"TOOL-GOV-S3-MEDIA-MATRIX","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §3"}
+{"id":"TOOL-GOV-S3-MEDIA-MATRIX","k":"reopenWhen","i":0,"c":"模块注册的运行期工具新增/改名，或矩阵改为运行期派生时重开。"}
+{"id":"TOOL-GOV-S3-MEDIA-MATRIX","k":"code#0","i":0,"c":"app/src/tools/moduleToolGovernance.ts"}
+{"id":"TOOL-GOV-S3-MEDIA-MATRIX","k":"code#1","i":0,"c":"app/src/tools/media/MediaModule.ts"}
+{"id":"TOOL-GOV-S3-MEDIA-MATRIX","k":"code#2","i":0,"c":"app/scripts/gen-tool-governance.ts"}
+{"id":"TOOL-GOV-S3-MEDIA-MATRIX","k":"code#3","i":0,"c":".trae/architecture/tool-governance-matrix.json"}
+{"id":"TOOL-GOV-S3-MEDIA-MATRIX","k":"code#4","i":0,"c":".trae/architecture/tool-governance-matrix.md"}
+{"id":"TOOL-GOV-S3-MEDIA-MATRIX","k":"tests#0","i":0,"c":"app/tests/tools/moduleToolLedger.test.ts"}
+{"id":"TOOL-GOV-S4-POWERSHELL-GATES","k":"title","i":0,"c":"powershell 安全门登记表（与 bash commandGateRegistry 对称）"}
+{"id":"TOOL-GOV-S4-POWERSHELL-GATES","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §4"}
+{"id":"TOOL-GOV-S4-POWERSHELL-GATES","k":"reopenWhen","i":0,"c":"powershell 安全门新增/重排，或拦截原因码体系调整时重开。"}
+{"id":"TOOL-GOV-S4-POWERSHELL-GATES","k":"code#0","i":0,"c":"app/src/tools/PowerShellTool/powerShellGateRegistry.ts"}
+{"id":"TOOL-GOV-S4-POWERSHELL-GATES","k":"code#1","i":0,"c":"app/src/tools/PowerShellTool/PowerShellTool.ts"}
+{"id":"TOOL-GOV-S4-POWERSHELL-GATES","k":"code#2","i":0,"c":"app/scripts/lint-tool-interception-reasons.ts"}
+{"id":"TOOL-GOV-S4-POWERSHELL-GATES","k":"tests#0","i":0,"c":"app/tests/tools/powerShellGateRegistry.test.ts"}
+{"id":"TOOL-GOV-S8A-RULE-GUIDE","k":"title","i":0,"c":"新增工具治理总纲（TG01–TG09）并接入 AGENTS 索引"}
+{"id":"TOOL-GOV-S8A-RULE-GUIDE","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §8.2"}
+{"id":"TOOL-GOV-S8A-RULE-GUIDE","k":"reopenWhen","i":0,"c":"审批-权限关系不变量或三轴分档语义变化时同步改本规则。"}
+{"id":"TOOL-GOV-S8A-RULE-GUIDE","k":"code#0","i":0,"c":".trae/rules/tool-governance.md"}
+{"id":"TOOL-GOV-S8A-RULE-GUIDE","k":"code#1","i":0,"c":"AGENTS.md"}
+{"id":"TOOL-GOV-S8B-ASK-SITES","k":"title","i":0,"c":"ask 出口登记扩至全仓（预检或豁免 + 理由）"}
+{"id":"TOOL-GOV-S8B-ASK-SITES","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §8.3"}
+{"id":"TOOL-GOV-S8B-ASK-SITES","k":"reopenWhen","i":0,"c":"新增工具内 requireApproval 出口时必须登记（门禁会红）。"}
+{"id":"TOOL-GOV-S8B-ASK-SITES","k":"code#0","i":0,"c":"scripts/lint-permission-single-source.ts"}
+{"id":"TOOL-GOV-S8B-ASK-SITES","k":"code#1","i":0,"c":".trae/rules/tool-governance.md"}
+{"id":"TOOL-GOV-S8B-ASK-SITES","k":"tests#0","i":0,"c":"app/tests/permission/permissionSingleSource.test.ts"}
+{"id":"TOOL-GOV-S8C1-WINDOWS-COMMANDS","k":"title","i":0,"c":"命令登记表补 Windows 内建族（零行为变更，先补登记）"}
+{"id":"TOOL-GOV-S8C1-WINDOWS-COMMANDS","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §8.4"}
+{"id":"TOOL-GOV-S8C1-WINDOWS-COMMANDS","k":"reopenWhen","i":0,"c":"新增常用 Windows 内建命令时补登记（未登记会被 S8-c-2 判为弹卡）。"}
+{"id":"TOOL-GOV-S8C1-WINDOWS-COMMANDS","k":"code#0","i":0,"c":"packages/infra/src/security/bash/CommandRegistry.ts"}
+{"id":"TOOL-GOV-S8C1-WINDOWS-COMMANDS","k":"code#1","i":0,"c":".trae/rules/tool-governance.md"}
+{"id":"TOOL-GOV-S8C1-WINDOWS-COMMANDS","k":"tests#0","i":0,"c":"app/tests/security/commandRegistryWindows.test.ts"}
+{"id":"TOOL-GOV-S8C2-UNREGISTERED-BASE","k":"title","i":0,"c":"未登记的基命令不再因「写隔离」免审批"}
+{"id":"TOOL-GOV-S8C2-UNREGISTERED-BASE","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §8.4"}
+{"id":"TOOL-GOV-S8C2-UNREGISTERED-BASE","k":"reopenWhen","i":0,"c":"命令分类改为运行期动态注册或新增平台命令族时重开。"}
+{"id":"TOOL-GOV-S8C2-UNREGISTERED-BASE","k":"code#0","i":0,"c":"packages/infra/src/permission/commandPatterns.ts"}
+{"id":"TOOL-GOV-S8C2-UNREGISTERED-BASE","k":"code#1","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"TOOL-GOV-S8C2-UNREGISTERED-BASE","k":"code#2","i":0,"c":".trae/rules/tool-governance.md"}
+{"id":"TOOL-GOV-S8C2-UNREGISTERED-BASE","k":"tests#0","i":0,"c":"app/tests/permission/commandPatterns.test.ts"}
+{"id":"TOOL-GOV-S8C2-UNREGISTERED-BASE","k":"tests#1","i":0,"c":"app/tests/tools/bashCommandGateRegistry.test.ts"}
+{"id":"TOOL-GOV-S9-PLUGIN-SHADOW","k":"title","i":0,"c":"插件工具撞名不再静默覆盖内建（保留内建 + 结构化审计）"}
+{"id":"TOOL-GOV-S9-PLUGIN-SHADOW","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §9"}
+{"id":"TOOL-GOV-S9-PLUGIN-SHADOW","k":"reopenWhen","i":0,"c":"插件可注册工具名与内建同名策略变化（改名/命名空间化）时重开。"}
+{"id":"TOOL-GOV-S9-PLUGIN-SHADOW","k":"code#0","i":0,"c":"app/src/plugins/api/PluginAPI.ts"}
+{"id":"TOOL-GOV-S9-PLUGIN-SHADOW","k":"code#1","i":0,"c":".trae/rules/tool-governance.md"}
+{"id":"TOOL-GOV-S9-PLUGIN-SHADOW","k":"tests#0","i":0,"c":"app/tests/plugins/pluginToolConflict.test.ts"}
+{"id":"TOOL-GOV-S7A-POSTURE-HONEST","k":"title","i":0,"c":"状态面如实报出 fail-open 与治理沙箱未启用"}
+{"id":"TOOL-GOV-S7A-POSTURE-HONEST","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §7.2"}
+{"id":"TOOL-GOV-S7A-POSTURE-HONEST","k":"reopenWhen","i":0,"c":"enforceSandbox / failClosed 默认值改动时同步状态面与设置页文案。"}
+{"id":"TOOL-GOV-S7A-POSTURE-HONEST","k":"code#0","i":0,"c":"packages/sandbox/src/sandbox/sandboxPosture.ts"}
+{"id":"TOOL-GOV-S7A-POSTURE-HONEST","k":"code#1","i":0,"c":"packages/kernel/src/core/spi/SandboxService.ts"}
+{"id":"TOOL-GOV-S7A-POSTURE-HONEST","k":"code#2","i":0,"c":"app/src/entrypoints/spiWiring.ts"}
+{"id":"TOOL-GOV-S7A-POSTURE-HONEST","k":"code#3","i":0,"c":"app/src/infrastructure/http/handlers/sandbox-handlers.ts"}
+{"id":"TOOL-GOV-S7A-POSTURE-HONEST","k":"code#4","i":0,"c":"client/src/services/sandboxService.ts"}
+{"id":"TOOL-GOV-S7A-POSTURE-HONEST","k":"code#5","i":0,"c":"client/src/components/views/SandboxPage.tsx"}
+{"id":"TOOL-GOV-S7A-POSTURE-HONEST","k":"code#6","i":0,"c":"client/src/i18n/locales/zh/workspace.ts"}
+{"id":"TOOL-GOV-S7A-POSTURE-HONEST","k":"code#7","i":0,"c":"client/src/i18n/locales/en/workspace.ts"}
+{"id":"TOOL-GOV-S7A-POSTURE-HONEST","k":"tests#0","i":0,"c":"app/tests/sandbox/sandboxPosture.test.ts"}
+{"id":"TOOL-GOV-S7A-POSTURE-HONEST","k":"tests#1","i":0,"c":"app/tests/sandbox/sandboxPostureSnapshot.test.ts"}
+{"id":"TOOL-GOV-S7A-POSTURE-HONEST","k":"tests#2","i":0,"c":"app/tests/http/sandboxConfigRuntimeIsolation.test.ts"}
+{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"title","i":0,"c":"default 档对未自证隔离的高危工具 ask（案 A 收窄版）"}
+{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §6"}
+{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"reopenWhen","i":0,"c":"riskClass 分档调整、或 MCP/插件包装器补上隔离自证时重评。"}
+{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#0","i":0,"c":"packages/infra/src/utils/toolContract/Tool.ts"}
+{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#1","i":0,"c":"packages/infra/src/permission/PermissionChecker.ts"}
+{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#2","i":0,"c":"packages/infra/src/permission/manager/modeHandlers.ts"}
+{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#3","i":0,"c":"packages/infra/src/permission/manager/toolDeclarationResolver.ts"}
+{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#4","i":0,"c":"app/src/tools/ToolRegistry.ts"}
+{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#5","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#6","i":0,"c":"app/src/tools/PowerShellTool/PowerShellTool.ts"}
+{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#7","i":0,"c":"packages/tool-code/src/tool-code/adapters/NotebookToolAdapter.ts"}
+{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#8","i":0,"c":"packages/tool-code/src/tool-code/adapters/REPLToolAdapter.ts"}
+{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#9","i":0,"c":"packages/tool-code/src/tool-code/CodeRunner/CodeRunnerTool.ts"}
+{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"tests#0","i":0,"c":"app/tests/permission/riskIsolationAsk.test.ts"}
+{"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"title","i":0,"c":"MCP stdio server 启动按配置指纹准入（未登记即拒）"}
+{"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §5"}
+{"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"reopenWhen","i":0,"c":"MCP 配置注入面新增（渠道/远程下发）或引入 Inbox 审批界面时重开。"}
+{"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"code#0","i":0,"c":"packages/service/src/services/mcp/serverLaunchGate.ts"}
+{"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"code#1","i":0,"c":"packages/service/src/services/mcp/client.ts"}
+{"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"code#2","i":0,"c":"packages/service/src/services/mcp/EnhancedMCPConfigManager.ts"}
+{"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"tests#0","i":0,"c":"app/tests/mcp/serverLaunchGate.test.ts"}
+{"id":"TOOL-GOV-Q1-BYPASS-HARD-DENY","k":"title","i":0,"c":"bypass 档不再越过硬 deny（deny 规则 / 命令黑名单 / 指纹 deny）"}
+{"id":"TOOL-GOV-Q1-BYPASS-HARD-DENY","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §10 Q1"}
+{"id":"TOOL-GOV-Q1-BYPASS-HARD-DENY","k":"reopenWhen","i":0,"c":"bypass 语义或硬 deny 来源变化时同步更新（ask 仍应被忽略）。"}
+{"id":"TOOL-GOV-Q1-BYPASS-HARD-DENY","k":"code#0","i":0,"c":"packages/infra/src/permission/manager/modeHandlers.ts"}
+{"id":"TOOL-GOV-Q1-BYPASS-HARD-DENY","k":"code#1","i":0,"c":"packages/infra/src/permission/manager/decisionPipeline.ts"}
+{"id":"TOOL-GOV-Q1-BYPASS-HARD-DENY","k":"tests#0","i":0,"c":"app/tests/permission/bypassHardDeny.test.ts"}
+{"id":"TOOL-GOV-Q1-BYPASS-HARD-DENY","k":"tests#1","i":0,"c":"app/tests/permission/PermissionDenyLocatable.test.ts"}
+{"id":"TOOL-GOV-Q1-BYPASS-HARD-DENY","k":"tests#2","i":0,"c":"app/tests/permission/ruleGranularity.test.ts"}
+{"id":"TOOL-GOV-Q3-TOOL-ASK-MODE","k":"title","i":0,"c":"工具内 requireApproval 接受权限档分派（bypass 执行 / dontAsk 拒绝）"}
+{"id":"TOOL-GOV-Q3-TOOL-ASK-MODE","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §10 Q3"}
+{"id":"TOOL-GOV-Q3-TOOL-ASK-MODE","k":"reopenWhen","i":0,"c":"权限档新增（如 plan 的细化分档）或工具内 ask 语义调整时重开。"}
+{"id":"TOOL-GOV-Q3-TOOL-ASK-MODE","k":"code#0","i":0,"c":"app/src/chat/services/permissionGate.ts"}
+{"id":"TOOL-GOV-Q3-TOOL-ASK-MODE","k":"code#1","i":0,"c":"app/src/chat/services/ToolExecutionService.ts"}
+{"id":"TOOL-GOV-Q3-TOOL-ASK-MODE","k":"code#2","i":0,"c":"app/src/chat/services/toolApprovalOutcome.ts"}
+{"id":"TOOL-GOV-Q3-TOOL-ASK-MODE","k":"code#3","i":0,"c":"packages/infra/src/permission/authorizeToolCall.ts"}
+{"id":"TOOL-GOV-Q3-TOOL-ASK-MODE","k":"code#4","i":0,"c":"packages/infra/src/permission/index.ts"}
+{"id":"TOOL-GOV-Q3-TOOL-ASK-MODE","k":"tests#0","i":0,"c":"app/tests/chat/permissionGate.test.ts"}
+{"id":"TOOL-GOV-Q3-TOOL-ASK-MODE","k":"tests#1","i":0,"c":"app/tests/chat/toolApprovalOutcome.test.ts"}
+{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"title","i":0,"c":"高风险审批档 allowlist_tool_session_all 默认折叠（保留可展开）"}
+{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §10 Q2"}
+{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"reopenWhen","i":0,"c":"审批档位分级调整，或该档改为需二次确认时重开。"}
+{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"code#0","i":0,"c":"client/src/components/ChatArea/inboxReplyTiers.ts"}
+{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"code#1","i":0,"c":"client/src/components/ChatArea/InlineApprovalActions.tsx"}
+{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"code#2","i":0,"c":"client/src/components/ChatArea/InboxBlock.tsx"}
+{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"code#3","i":0,"c":"client/src/i18n/locales/zh/base.ts"}
+{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"code#4","i":0,"c":"client/src/i18n/locales/en/base.ts"}
+{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"tests#0","i":0,"c":"client/src/components/ChatArea/__tests__/inboxReplyTiers.test.ts"}

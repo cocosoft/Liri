@@ -17917,6 +17917,487 @@
       "changelog": [],
       "reopenWhen": "需要把会话级放行再放宽（如覆盖整个工具），或前缀/只读判据误伤正常命令（回滚：revert 本提交）（全文见 archive/evidence-detail.jsonl#APPROVAL-SESSION-SCOPE-TIGHTEN）",
       "notes": "真机：批一条 bun run 后，rmdir /s /q、cmd /c exit 3 同类命令也免审。修法：放行带批准命令前缀（首 token；bun/npm/node 取前两 token），判定为「只读（checkCompoundReadOnly）或同前缀」；无命令记录 ⇒ 仅只读（fail-closed）。202…（全文见 archive/evidence-detail.jsonl#APPROVAL-SESSION-SCOPE-TIGHTEN）"
+    },
+    {
+      "id": "AI-CHAT-FINISH-REASON",
+      "title": "provider 聊天完成日志补结束原因，流式日志不再恒记 unknown",
+      "source": "真机 session_mwz477wj251057474e 排查（2026-11-28）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/ai/models/types.ts",
+        "app/src/ai/providers/BaseAIProvider.ts",
+        "app/src/ai/transports/TransportProviderAdapter.ts",
+        "app/src/chat/orchestrator/streamMessageFlow.ts",
+        "app/src/chat/orchestrator/streamMessageHelpers.ts"
+      ],
+      "tests": [
+        "app/tests/monitoring/providerLatencyLogLevel.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "provider 适配层新增 finish_reason 映射或日志字段改名时重开。（全文见 archive/evidence-detail.jsonl#AI-CHAT-FINISH-REASON）"
+    },
+    {
+      "id": "TOOL-GOV-S1-SANDBOX-WRITE-DENIED",
+      "title": "沙箱拒绝写操作不再报成功（bash / powershell 同源判据）",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §1",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/tools/bash/bashWindowsSandbox.ts",
+        "app/src/tools/bash/bashLandlockExec.ts",
+        "app/src/tools/PowerShellTool/powershellWindowsSandbox.ts",
+        "app/src/tools/PowerShellTool/PowerShellTool.ts"
+      ],
+      "tests": [
+        "app/tests/tools/bashWindowsSandbox.test.ts",
+        "app/tests/tools/powershellWindowsSandbox.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "沙箱后端/退出码语义变化，或新增命令类工具复用写隔离时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S1-SANDBOX-WRITE-DENIED）"
+    },
+    {
+      "id": "TOOL-GOV-S2-MONITOR-PDF-DECL",
+      "title": "monitor / pdf 摘除未实现声明（不再假成功、不再吸引模型调用）",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §2",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/tool-task/src/tool-task/MonitorTool/MonitorTool.ts",
+        "packages/tool-office/src/tool-office/PDFTool.ts",
+        "app/prompts/zh-CN/tool-params.json",
+        "app/prompts/en-US/tool-params.json"
+      ],
+      "tests": [
+        "app/tests/tools/monitorTool.test.ts",
+        "app/tests/tools/toolOutputJsonSchema.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "monitor 真实磁盘/网络指标或 pdf 解析库落地时，按实现重新声明枚举。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S2-MONITOR-PDF-DECL）"
+    },
+    {
+      "id": "TOOL-GOV-S2C-ENUM-COVERAGE-GATE",
+      "title": "声明枚举 ⊂ 已实现分支（lint:tool-enum-coverage，棘轮只拦增量）",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §2.4",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": false,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": false,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/scripts/lint-tool-enum-coverage.ts",
+        ".trae/architecture/tool-enum-coverage-baseline.json",
+        "app/package.json",
+        ".github/workflows/ci.yml"
+      ],
+      "tests": [],
+      "changelog": [],
+      "reopenWhen": "工具声明改为非字面量 enum（常量/外部 schema）时重评判据。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S2C-ENUM-COVERAGE-GATE）"
+    },
+    {
+      "id": "TOOL-GOV-S3-MEDIA-MATRIX",
+      "title": "media_* 纳入治理矩阵与运行期风险声明（单源台账）",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §3",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/tools/moduleToolGovernance.ts",
+        "app/src/tools/media/MediaModule.ts",
+        "app/scripts/gen-tool-governance.ts",
+        ".trae/architecture/tool-governance-matrix.json",
+        ".trae/architecture/tool-governance-matrix.md"
+      ],
+      "tests": [
+        "app/tests/tools/moduleToolLedger.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "模块注册的运行期工具新增/改名，或矩阵改为运行期派生时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S3-MEDIA-MATRIX）"
+    },
+    {
+      "id": "TOOL-GOV-S4-POWERSHELL-GATES",
+      "title": "powershell 安全门登记表（与 bash commandGateRegistry 对称）",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §4",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/tools/PowerShellTool/powerShellGateRegistry.ts",
+        "app/src/tools/PowerShellTool/PowerShellTool.ts",
+        "app/scripts/lint-tool-interception-reasons.ts"
+      ],
+      "tests": [
+        "app/tests/tools/powerShellGateRegistry.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "powershell 安全门新增/重排，或拦截原因码体系调整时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S4-POWERSHELL-GATES）"
+    },
+    {
+      "id": "TOOL-GOV-S8A-RULE-GUIDE",
+      "title": "新增工具治理总纲（TG01–TG09）并接入 AGENTS 索引",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §8.2",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": false,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": false,
+        "e2eVerified": false
+      },
+      "code": [
+        ".trae/rules/tool-governance.md",
+        "AGENTS.md"
+      ],
+      "tests": [],
+      "changelog": [],
+      "reopenWhen": "审批-权限关系不变量或三轴分档语义变化时同步改本规则。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S8A-RULE-GUIDE）"
+    },
+    {
+      "id": "TOOL-GOV-S8B-ASK-SITES",
+      "title": "ask 出口登记扩至全仓（预检或豁免 + 理由）",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §8.3",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "scripts/lint-permission-single-source.ts",
+        ".trae/rules/tool-governance.md"
+      ],
+      "tests": [
+        "app/tests/permission/permissionSingleSource.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "新增工具内 requireApproval 出口时必须登记（门禁会红）。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S8B-ASK-SITES）"
+    },
+    {
+      "id": "TOOL-GOV-S8C1-WINDOWS-COMMANDS",
+      "title": "命令登记表补 Windows 内建族（零行为变更，先补登记）",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §8.4",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/infra/src/security/bash/CommandRegistry.ts",
+        ".trae/rules/tool-governance.md"
+      ],
+      "tests": [
+        "app/tests/security/commandRegistryWindows.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "新增常用 Windows 内建命令时补登记（未登记会被 S8-c-2 判为弹卡）。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S8C1-WINDOWS-COMMANDS）"
+    },
+    {
+      "id": "TOOL-GOV-S8C2-UNREGISTERED-BASE",
+      "title": "未登记的基命令不再因「写隔离」免审批",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §8.4",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/infra/src/permission/commandPatterns.ts",
+        "app/src/tools/bash/BashTool.ts",
+        ".trae/rules/tool-governance.md"
+      ],
+      "tests": [
+        "app/tests/permission/commandPatterns.test.ts",
+        "app/tests/tools/bashCommandGateRegistry.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "命令分类改为运行期动态注册或新增平台命令族时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S8C2-UNREGISTERED-BASE）"
+    },
+    {
+      "id": "TOOL-GOV-S9-PLUGIN-SHADOW",
+      "title": "插件工具撞名不再静默覆盖内建（保留内建 + 结构化审计）",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §9",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/plugins/api/PluginAPI.ts",
+        ".trae/rules/tool-governance.md"
+      ],
+      "tests": [
+        "app/tests/plugins/pluginToolConflict.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "插件可注册工具名与内建同名策略变化（改名/命名空间化）时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S9-PLUGIN-SHADOW）"
+    },
+    {
+      "id": "TOOL-GOV-S7A-POSTURE-HONEST",
+      "title": "状态面如实报出 fail-open 与治理沙箱未启用",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §7.2",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/sandbox/src/sandbox/sandboxPosture.ts",
+        "packages/kernel/src/core/spi/SandboxService.ts",
+        "app/src/entrypoints/spiWiring.ts",
+        "app/src/infrastructure/http/handlers/sandbox-handlers.ts",
+        "client/src/services/sandboxService.ts",
+        "client/src/components/views/SandboxPage.tsx",
+        "client/src/i18n/locales/zh/workspace.ts",
+        "client/src/i18n/locales/en/workspace.ts"
+      ],
+      "tests": [
+        "app/tests/sandbox/sandboxPosture.test.ts",
+        "app/tests/sandbox/sandboxPostureSnapshot.test.ts",
+        "app/tests/http/sandboxConfigRuntimeIsolation.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "enforceSandbox / failClosed 默认值改动时同步状态面与设置页文案。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S7A-POSTURE-HONEST）"
+    },
+    {
+      "id": "TOOL-GOV-S6-RISK-DEFAULT-ASK",
+      "title": "default 档对未自证隔离的高危工具 ask（案 A 收窄版）",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §6",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/infra/src/utils/toolContract/Tool.ts",
+        "packages/infra/src/permission/PermissionChecker.ts",
+        "packages/infra/src/permission/manager/modeHandlers.ts",
+        "packages/infra/src/permission/manager/toolDeclarationResolver.ts",
+        "app/src/tools/ToolRegistry.ts",
+        "app/src/tools/bash/BashTool.ts",
+        "app/src/tools/PowerShellTool/PowerShellTool.ts",
+        "packages/tool-code/src/tool-code/adapters/NotebookToolAdapter.ts",
+        "packages/tool-code/src/tool-code/adapters/REPLToolAdapter.ts",
+        "packages/tool-code/src/tool-code/CodeRunner/CodeRunnerTool.ts"
+      ],
+      "tests": [
+        "app/tests/permission/riskIsolationAsk.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "riskClass 分档调整、或 MCP/插件包装器补上隔离自证时重评。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S6-RISK-DEFAULT-ASK）"
+    },
+    {
+      "id": "TOOL-GOV-S5-MCP-LAUNCH-GATE",
+      "title": "MCP stdio server 启动按配置指纹准入（未登记即拒）",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §5",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/service/src/services/mcp/serverLaunchGate.ts",
+        "packages/service/src/services/mcp/client.ts",
+        "packages/service/src/services/mcp/EnhancedMCPConfigManager.ts"
+      ],
+      "tests": [
+        "app/tests/mcp/serverLaunchGate.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "MCP 配置注入面新增（渠道/远程下发）或引入 Inbox 审批界面时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S5-MCP-LAUNCH-GATE）"
+    },
+    {
+      "id": "TOOL-GOV-Q1-BYPASS-HARD-DENY",
+      "title": "bypass 档不再越过硬 deny（deny 规则 / 命令黑名单 / 指纹 deny）",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §10 Q1",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/infra/src/permission/manager/modeHandlers.ts",
+        "packages/infra/src/permission/manager/decisionPipeline.ts"
+      ],
+      "tests": [
+        "app/tests/permission/bypassHardDeny.test.ts",
+        "app/tests/permission/PermissionDenyLocatable.test.ts",
+        "app/tests/permission/ruleGranularity.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "bypass 语义或硬 deny 来源变化时同步更新（ask 仍应被忽略）。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-Q1-BYPASS-HARD-DENY）"
+    },
+    {
+      "id": "TOOL-GOV-Q3-TOOL-ASK-MODE",
+      "title": "工具内 requireApproval 接受权限档分派（bypass 执行 / dontAsk 拒绝）",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §10 Q3",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/chat/services/permissionGate.ts",
+        "app/src/chat/services/ToolExecutionService.ts",
+        "app/src/chat/services/toolApprovalOutcome.ts",
+        "packages/infra/src/permission/authorizeToolCall.ts",
+        "packages/infra/src/permission/index.ts"
+      ],
+      "tests": [
+        "app/tests/chat/permissionGate.test.ts",
+        "app/tests/chat/toolApprovalOutcome.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "权限档新增（如 plan 的细化分档）或工具内 ask 语义调整时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-Q3-TOOL-ASK-MODE）"
+    },
+    {
+      "id": "TOOL-GOV-Q2-HIGH-RISK-COLLAPSE",
+      "title": "高风险审批档 allowlist_tool_session_all 默认折叠（保留可展开）",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §10 Q2",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "client/src/components/ChatArea/inboxReplyTiers.ts",
+        "client/src/components/ChatArea/InlineApprovalActions.tsx",
+        "client/src/components/ChatArea/InboxBlock.tsx",
+        "client/src/i18n/locales/zh/base.ts",
+        "client/src/i18n/locales/en/base.ts"
+      ],
+      "tests": [
+        "client/src/components/ChatArea/__tests__/inboxReplyTiers.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "审批档位分级调整，或该档改为需二次确认时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-Q2-HIGH-RISK-COLLAPSE）"
     }
   ]
 }

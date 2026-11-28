@@ -28,6 +28,23 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **TOOL-GOV-Q2-HIGH-RISK-COLLAPSE**：高风险审批档 allowlist_tool_session_all 默认折叠（保留可展开） —— 验证 client0|tiers4-0|i18n100%；基线 高风险档与普通档并列一次可见，误点即放行整个工具全部命令（详情见 archive/evidence-detail.jsonl#TOOL-GOV-Q2-HIGH-RISK-COLLAPSE）
+- ✅ **TOOL-GOV-Q3-TOOL-ASK-MODE**：工具内 requireApproval 接受权限档分派（bypass 执行 / dontAsk 拒绝） —— 验证 tsc0|gate16-0；基线 工具内 requireApproval 无视权限档：bypass 仍弹卡、dontAsk 仍建卡（详情见 archive/evidence-detail.jsonl#TOOL-GOV-Q3-TOOL-ASK-MODE）
+- ✅ **TOOL-GOV-Q1-BYPASS-HARD-DENY**：bypass 档不再越过硬 deny（deny 规则 / 命令黑名单 / 指纹 deny） —— 验证 tsc0|bypass5-0|guards0；基线 handleBypassPermissions 无条件 allow，只查受保护路径与 killswitch（详情见 archive/evidence-detail.jsonl#TOOL-GOV-Q1-BYPASS-HARD-DENY）
+- ✅ **TOOL-GOV-S5-MCP-LAUNCH-GATE**：MCP stdio server 启动按配置指纹准入（未登记即拒） —— 验证 tsc0|launchGate8-0；基线 stdio server 直接 spawn（配置可被插件 manifest 注入），不经审批、无指纹登记（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S5-MCP-LAUNCH-GATE）
+- ✅ **TOOL-GOV-S6-RISK-DEFAULT-ASK**：default 档对未自证隔离的高危工具 ask（案 A 收窄版） —— 验证 tsc0|riskIsolation9-0|scc0；基线 defaultBehavior=allow 无条件放行 shell/external/undeclared（风险档不参与判定）（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S6-RISK-DEFAULT-ASK）
+- ✅ **TOOL-GOV-S7A-POSTURE-HONEST**：状态面如实报出 fail-open 与治理沙箱未启用 —— 验证 tsc0|posture17-0|client0；基线 设置页展示隔离约束，但 enforceSandbox=false ⇒ 约束实际不生效且无提示（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S7A-POSTURE-HONEST）
+- ✅ **TOOL-GOV-S9-PLUGIN-SHADOW**：插件工具撞名不再静默覆盖内建（保留内建 + 结构化审计） —— 验证 tsc0|pluginConflict2-0；基线 registerTool 默认 overwrite，插件 canvas/图像工具静默顶掉内建实现（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S9-PLUGIN-SHADOW）
+- ✅ **TOOL-GOV-S8C2-UNREGISTERED-BASE**：未登记的基命令不再因「写隔离」免审批 —— 验证 tsc0|commandPatterns0fail；基线 词表外命令 requiresApprovalDespiteSandbox=false ⇒ 写隔离直接收编 ⇒ 免审批（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S8C2-UNREGISTERED-BASE）
+- ✅ **TOOL-GOV-S8C1-WINDOWS-COMMANDS**：命令登记表补 Windows 内建族（零行为变更，先补登记） —— 验证 tsc0|cmdRegistry0fail；基线 dir/type/findstr 等 Windows 内建全落 unknown，写隔离免审批判据失效（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S8C1-WINDOWS-COMMANDS）
+- ✅ **TOOL-GOV-S8B-ASK-SITES**：ask 出口登记扩至全仓（预检或豁免 + 理由） —— 验证 gate0|askSites11|tsc0；基线 ⑤a 只扫 app/src/tools/bash，其余 ask 出口未接终局预检也无豁免理由（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S8B-ASK-SITES）
+- ✅ **TOOL-GOV-S8A-RULE-GUIDE**：新增工具治理总纲（TG01–TG09）并接入 AGENTS 索引 —— 验证 docs0|AGENTS-indexed；基线 工具治理只有散落门禁，无总纲；不变量/自证/ask 登记无落盘真源（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S8A-RULE-GUIDE）
+- ✅ **TOOL-GOV-S4-POWERSHELL-GATES**：powershell 安全门登记表（与 bash commandGateRegistry 对称） —— 验证 tsc0|psGate0fail|interception-reasons；基线 powershell 4 道门以裸字符串码散落，无登记表、无顺序对账（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S4-POWERSHELL-GATES）
+- ✅ **TOOL-GOV-S3-MEDIA-MATRIX**：media_* 纳入治理矩阵与运行期风险声明（单源台账） —— 验证 tsc0|moduleLedger0fail|matrix86；基线 矩阵仅 71 个内建工具，15 个 media_* 无类别/包/风险声明（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S3-MEDIA-MATRIX）
+- ✅ **TOOL-GOV-S2C-ENUM-COVERAGE-GATE**：声明枚举 ⊂ 已实现分支（lint:tool-enum-coverage，棘轮只拦增量） —— 验证 gate0|baseline180；基线 enum 与 case/=== 分支无任何一致性门禁（S2 的两处缺口靠人工发现）（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S2C-ENUM-COVERAGE-GATE）
+- ✅ **TOOL-GOV-S2-MONITOR-PDF-DECL**：monitor / pdf 摘除未实现声明（不再假成功、不再吸引模型调用） —— 验证 tsc0|monitorPdf0fail|params:check；基线 monitor 声明 disk/network 但返回桩成功；pdf 声明 extract/info 无实现（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S2-MONITOR-PDF-DECL）
+- ✅ **TOOL-GOV-S1-SANDBOX-WRITE-DENIED**：沙箱拒绝写操作不再报成功（bash / powershell 同源判据） —— 验证 tsc0|sandboxDenied0fail；基线 沙箱拒绝写（exit 0 + 拒绝文案）被当成 success=true，模型误以为已生效（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S1-SANDBOX-WRITE-DENIED）
+- ✅ **AI-CHAT-FINISH-REASON**：provider 聊天完成日志补结束原因，流式日志不再恒记 unknown —— 验证 tsc0|providerLatency3-0；基线 mapFinishReason 折叠后日志恒记 unknown，无法反推原始结束原因（详情见 archive/evidence-detail.jsonl#AI-CHAT-FINISH-REASON）
 - ✅ **PERMISSION-RBAC-CHAIN-HARDENING**：RBAC 判定链加固：资源绑定收窄、管理面鉴权、读失败关闭、多角色并集、deny 归因 —— 验证 perm475-0|tsc0|gates-ok；基线 资源绑定空转、RBAC 快照 GET 无鉴权、读失败 fail-open、多角色仅取 roles[0]、deny 归因恒为 admin（详情见 archive/evidence-detail.jsonl#PERMISSION-RBAC-CHAIN-HARDENING）
 - ✅ **CHANNEL-DINGTALK-HEARTBEAT-RACE**：修复钉钉 Stream 心跳竞态致 daemon 退出（bun patch） —— 验证 dingtalk5-0|raceNeg1/Pos0|reinstall|health200；基线 SDK 2.1.5 心跳 interval 在 close/error 不清理、ping 未判 readyState（详情见 archive/evidence-detail.jsonl#CHANNEL-DINGTALK-HEARTBEAT-RACE）
 - ✅ **TEST-ISOLATION-MODELROUTER-TASKCACHE**：修复 ModelRouter 单例 _taskCache 的跨文件测试污染 —— 验证 pair22-0|aiChat1241-0|full10580-0；基线 全量 10577 pass / 3 fail（taorLoopResumeWiring 3 例，单跑绿）（详情见 archive/evidence-detail.jsonl#TEST-ISOLATION-MODELROUTER-TASKCACHE）

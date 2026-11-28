@@ -14,5 +14,9 @@ preload = [
 pathIgnorePatterns = [
   "data/testing/**",
   "data/pyapp/knowledge/**",
-  "src/oauth/tests/**"
+  "src/oauth/tests/**",
+  # 2026-11-29（S7-b 收尾）：`dist/` 是构建产物（含编译后的 *.test.js）。
+  # `bun test` 默认递归发现它 ⇒ 本地 `bun run ci` 会跑一遍**旧代码**的测试
+  # （实测混入 1699 个编译文件 / 663 例假失败）。CI 干净检出无 dist，故此处只影响本地。
+  "dist/**"
 ]

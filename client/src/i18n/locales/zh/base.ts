@@ -995,6 +995,9 @@ const zhBase = {
     inboxReplyAllowToolSession: "本会话内，此工具都允许",
     // 2026-11-26：显式高风险档 —— 本会话内整个工具的全部命令都允许（含危险命令 / 内联代码）
     inboxReplyAllowToolSessionAll: "本会话内，整个工具都允许（高风险）",
+    // Q2（2026-11-28）：高风险档默认折叠 —— 展开/收起文案
+    inboxReplyMoreOptions: "更多选项",
+    inboxReplyLessOptions: "收起",
     inboxReplyAllowCommand: "以后这个命令免审批",
     inboxReplyAllowWorkspaceCommand: "本工作区永久信任此命令",
     // PR-2（2026-10-23）：四档审批 —— 本会话都允许 / 始终允许（工具+参数指纹）

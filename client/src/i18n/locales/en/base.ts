@@ -1038,6 +1038,9 @@ const enBase = {
     // (dangerous commands / inline code included)
     inboxReplyAllowToolSessionAll:
       "Allow every command of this tool for this session (high risk)",
+    // Q2 (2026-11-28): high-risk tier collapsed by default — expand/collapse labels
+    inboxReplyMoreOptions: "More options",
+    inboxReplyLessOptions: "Show less",
     inboxReplyAllowCommand: "Never ask for this command",
     inboxReplyAllowWorkspaceCommand:
       "Always trust this command in this workspace",

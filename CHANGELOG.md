@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **TOOL-GOV-S9B-BEHAVIOR-PROBE**：插件撞名行为级回归（内建保留 + 插件侧不注册） —— 验证 s9-probe=builtinPreserved|warn|tests2-0；基线 原测试仅源码文本断言，未验证真实注册表行为（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S9B-BEHAVIOR-PROBE）
 - ✅ **TOOL-GOV-S6B-SELF-PROOF-WIRING**：免问自证在懒加载与只读命令上的两处误判已修复 —— 验证 s7a|s2|s1-v7x2|s6-simulate|q1-rule；基线 懒加载工具恒未自证；只读 bash 被误 ask（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S6B-SELF-PROOF-WIRING）
 - ✅ **TOOL-GOV-Q2-HIGH-RISK-COLLAPSE**：高风险审批档 allowlist_tool_session_all 默认折叠（保留可展开） —— 验证 client0|tiers4-0|i18n100%；基线 高风险档与普通档并列一次可见，误点即放行整个工具全部命令（详情见 archive/evidence-detail.jsonl#TOOL-GOV-Q2-HIGH-RISK-COLLAPSE）
 - ✅ **TOOL-GOV-Q3-TOOL-ASK-MODE**：工具内 requireApproval 接受权限档分派（bypass 执行 / dontAsk 拒绝） —— 验证 tsc0|gate16-0；基线 工具内 requireApproval 无视权限档：bypass 仍弹卡、dontAsk 仍建卡（详情见 archive/evidence-detail.jsonl#TOOL-GOV-Q3-TOOL-ASK-MODE）

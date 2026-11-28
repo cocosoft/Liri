@@ -10,7 +10,8 @@ import {
   ToolExecutionContext,
   createDefaultGovernanceConfig,
 } from '@modules/governance/types/GovernanceTypes';
-import { PermissionManager } from '@openliri/infra/permission';
+import { PermissionManager, PermissionMode } from '@openliri/infra/permission';
+import type { PermissionContext } from '@openliri/infra/permission/types/PermissionContext';
 import { ToolHookManager } from '@modules/hooks';
 import { SandboxManager } from '@modules/sandbox';
 import { ToolFilterManager } from '@modules/tools';
@@ -19,7 +20,6 @@ import { ToolFilterManager } from '@modules/tools';
 // 使 `getGovernedTools()` / `executeGovernanceCheck()` 的 feature-flag 过滤恒为空集（静默失效）。
 import { ToolRegistry, getToolRegistry } from '@modules/tools';
 import { Tool } from '@modules/tools/types/Tool';
-import { ToolHookContext } from '@modules/hooks/types/ToolHooks';
 import {
   GovernanceConfigManager,
   governanceConfigManager,
@@ -37,6 +37,25 @@ import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('governance:managers:GovernanceManager');
+
+/**
+ * S7-c（2026-11-29）：治理执行上下文 → 权限层 `PermissionContext` 的**纯投影**。
+ *
+ * 动机：`canExecute` 原调用 `checkPermission(tool, input)` 不传上下文 ⇒ 权限层回落**进程默认档**
+ * （`PERMISSION_MODE`），而不是会话档（`dontAsk` / `bypass` / `plan`），且丢失 `toolCallId` /
+ * `sessionId` 的审批与审计关联。投影后治理判定与会话真实档位同源。
+ */
+export function buildGovernancePermissionContext(
+  context: ToolExecutionContext
+): PermissionContext {
+  return {
+    toolName: context.toolName,
+    input: context.input,
+    toolCallId: context.toolUseId,
+    sessionId: context.sessionId,
+    permissionMode: context.permissionMode as PermissionMode,
+  };
+}
 
 /**
  * 治理闭环管理器
@@ -140,7 +159,10 @@ export class GovernanceManager {
         tool as unknown as Parameters<
           typeof this.permissionManager.checkPermission
         >[0],
-        context.input
+        context.input,
+        // S7-c（2026-11-29）：补传会话上下文（档位 / 会话 / 调用 id），
+        // 原缺省 ⇒ 权限层按进程默认档判定，与会话档位不一致。
+        buildGovernancePermissionContext(context)
       );
 
       const permissionEvent: GovernanceEvent = {
@@ -161,31 +183,8 @@ export class GovernanceManager {
       }
     }
 
-    if (this.config.enforceSandbox && this.config.enforceHooks) {
-      const hookContext: ToolHookContext = {
-        toolName: tool.name,
-        toolUseID: context.toolUseId,
-        input: context.input,
-        permissionMode: context.permissionMode as never,
-        abortSignal: context.abortSignal,
-      };
-
-      for await (const hookResult of this.toolHookManager.executePreToolUseHooks(
-        hookContext
-      )) {
-        if (hookResult.type === 'hookPermissionResult') {
-          if (hookResult.permissionBehavior === 'deny') {
-            return {
-              allowed: false,
-              reason: hookResult.reason || 'Hook denied',
-            };
-          }
-        }
-        if (hookResult.type === 'stop') {
-          return { allowed: false, reason: 'Hook stopped execution' };
-        }
-      }
-    }
+    // S7-c（2026-11-29）：pre-tool-use hooks 的 deny / stop 由 `ToolExecutor`（hooks 单点 owner）
+    // 统一承接；此处不再二次执行同一单例的 hooks（原实现与 ToolExecutor 重复跑一遍）。
 
     return { allowed: true };
   }
@@ -233,30 +232,9 @@ export class GovernanceManager {
         return result;
       }
 
-      this.state.activeExecutions.set(context.toolUseId, 'executing_hooks');
-
-      const hookContext: ToolHookContext = {
-        toolName: tool.name,
-        toolUseID: context.toolUseId,
-        input: context.input,
-        permissionMode: context.permissionMode as never,
-        abortSignal: context.abortSignal,
-      };
-
-      let finalInput = context.input;
-
-      if (this.config.enforceHooks) {
-        for await (const hookResult of this.toolHookManager.executePreToolUseHooks(
-          hookContext
-        )) {
-          if (
-            hookResult.type === 'hookUpdatedInput' &&
-            hookResult.updatedInput
-          ) {
-            finalInput = hookResult.updatedInput;
-          }
-        }
-      }
+      // S7-c（2026-11-29）：pre-tool-use hooks（含 updatedInput）由 `ToolExecutor` 单点执行，
+      // 本层不再重复跑同一单例 hooks —— 原实现在这里二次执行，导致每次工具调用 hooks 跑两遍。
+      const finalInput = context.input;
 
       this.state.activeExecutions.set(context.toolUseId, 'executing');
 
@@ -284,11 +262,7 @@ export class GovernanceManager {
         throw error;
       }
 
-      if (this.config.enforceHooks) {
-        await this.toolHookManager.executePostToolUseHooks(hookContext, {
-          output,
-        });
-      }
+      // S7-c（2026-11-29）：post hooks 同样由 `ToolExecutor` 单点执行（原此处二次执行）。
 
       this.state.activeExecutions.set(context.toolUseId, 'completed');
 
@@ -313,19 +287,7 @@ export class GovernanceManager {
     } catch (error) {
       this.state.activeExecutions.set(context.toolUseId, 'failed');
 
-      if (this.config.enforceHooks) {
-        const hookContext: ToolHookContext = {
-          toolName: tool.name,
-          toolUseID: context.toolUseId,
-          input: context.input,
-          permissionMode: context.permissionMode as never,
-          abortSignal: context.abortSignal,
-        };
-
-        await this.toolHookManager.executePostToolUseFailureHooks(hookContext, {
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
+      // S7-c（2026-11-29）：失败态 post hooks 由 `ToolExecutor` 单点执行（原此处二次执行）。
 
       const result: GovernanceExecutionResult = {
         success: false,
@@ -468,8 +430,12 @@ export class GovernanceManager {
     // 3. 权限检查
     if (this.config.enforcePermission) {
       const permissionResult = await this.permissionManager.checkPermission(
-        tool as any,
-        context.input
+        tool as unknown as Parameters<
+          typeof this.permissionManager.checkPermission
+        >[0],
+        context.input,
+        // S7-c（2026-11-29）：与 `canExecute` 同源，补传会话上下文。
+        buildGovernancePermissionContext(context)
       );
       if (permissionResult.type === 'deny') {
         violations.push(`Permission denied: ${permissionResult.reason}`);

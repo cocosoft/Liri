@@ -54,6 +54,11 @@ export interface ToolExecutionContext {
   toolName: string;
   input: Record<string, unknown>;
   permissionMode: string;
+  /**
+   * S7-c（2026-11-29）：会话 id（可选）。
+   * 用于把治理判定投影成权限层 `PermissionContext`（`task 归属 / 审计关联`）。
+   */
+  sessionId?: string;
   abortSignal?: AbortSignal;
   messages?: unknown[];
 }

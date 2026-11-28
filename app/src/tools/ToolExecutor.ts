@@ -200,6 +200,11 @@ export class ToolExecutor {
         });
       }
 
+      // S7-c（2026-11-29）：hooks 改为**单点执行**（本层唯一 owner）。
+      // 治理闭环原先在 `executeWithGovernance` 内再跑一遍 pre/post hooks（同一单例）
+      // ⇒ 每次工具调用 hooks 执行两次；且 `updatedInput` 只有治理层在应用。
+      // 现由本层承接：updatedInput 直接作用于本次执行输入。
+      let effectiveInput = input;
       if (this.useHooks) {
         const preHookResult = await this.executePreToolUseHooks(hookContext);
         if (preHookResult.preventContinuation) {
@@ -219,6 +224,10 @@ export class ToolExecutor {
             ],
           });
         }
+        if (preHookResult.updatedInput) {
+          effectiveInput = preHookResult.updatedInput;
+          hookContext.input = { ...effectiveInput };
+        }
       }
 
       // 快速通道：只读工具跳过治理闭环 + 沙箱，仅保留输入校验和权限检查
@@ -228,7 +237,7 @@ export class ToolExecutor {
       const result = shouldUseGovernance
         ? await this.executeWithGovernance(
             tool,
-            input,
+            effectiveInput,
             context,
             startTime,
             onProgress,
@@ -236,7 +245,7 @@ export class ToolExecutor {
           )
         : await this.executeLegacy(
             tool,
-            input,
+            effectiveInput,
             context,
             startTime,
             onProgress,
@@ -369,6 +378,14 @@ export class ToolExecutor {
           case 'hookUpdatedInput':
             result.updatedInput = yieldValue.updatedInput;
             break;
+          // S7-c（2026-11-29）：hook 的 deny 语义原由 GovernanceManager.canExecute 承接；
+          // hooks 收敛到本层单点执行后，在这里判定（行为保持：deny 即阻断）。
+          case 'hookPermissionResult':
+            if (yieldValue.permissionBehavior === 'deny') {
+              result.preventContinuation = true;
+              result.stopReason = yieldValue.reason ?? 'Hook denied';
+            }
+            break;
           case 'stop':
             result.preventContinuation = true;
             break;
@@ -493,9 +510,13 @@ export class ToolExecutor {
       toolUseId: finalToolUseId,
       toolName: tool.name,
       input,
-      // F20（2026-11-22）：不得写死 auto（`ToolUseContext` 无该字段）——按最保守
-      // `default` 评估治理策略，避免 plan / dontAsk 会话被当作 auto 放宽。
-      permissionMode: 'default',
+      // F20（2026-11-22）：不得写死 auto；按会话档位（`policyContext.permissionMode`，
+      // A2-a 起存在）评估，缺省回落最保守 `default`，避免 plan / dontAsk 会话被当作 auto 放宽。
+      // S7-c（2026-11-29）：治理判定据此构造 `PermissionContext`（原为进程默认档）。
+      permissionMode:
+        (context.policyContext?.permissionMode as PermissionMode | undefined) ??
+        'default',
+      sessionId: context.sessionId,
       abortSignal: undefined,
     };
 

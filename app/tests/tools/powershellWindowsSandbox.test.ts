@@ -17,6 +17,7 @@ import {
   buildPowerShellInvocation,
   resolvePowerShellFailClosed,
   runPowerShellInWindowsSandbox,
+  classifyPowerShellWriteDenial,
   shouldSandboxPowerShell,
   type PowerShellRunInput,
 } from '../../src/tools/PowerShellTool/powershellWindowsSandbox';
@@ -232,6 +233,33 @@ describe('runPowerShellInWindowsSandbox', () => {
     expect(runs[0].env?.TEMP).toBe(resolveTempDir());
     expect(runs[0].env?.TMP).toBe(resolveTempDir());
     expect(runs[0].env?.TMPDIR).toBe(resolveTempDir());
+  });
+
+  // 2026-11-28（11-26 盘点 §7.10）：退出码为 0 但写被沙箱拒绝（`| Out-Null; "ok"` 形态）
+  test('退出码为 0 + stderr 拒绝访问 ⇒ 归因写拒绝（仅非只读命令）', () => {
+    expect(
+      classifyPowerShellWriteDenial({
+        sandboxRequired: true,
+        exitCode: 0,
+        stderr: 'New-Item : Access is denied.',
+      })
+    ).toBe('write');
+    // 只读命令不据此改判（Windows 普通权限报错会被误伤）
+    expect(
+      classifyPowerShellWriteDenial({
+        sandboxRequired: false,
+        exitCode: 0,
+        stderr: 'Access is denied.',
+      })
+    ).toBeUndefined();
+    // 非 0 退出走既有抛错分支
+    expect(
+      classifyPowerShellWriteDenial({
+        sandboxRequired: true,
+        exitCode: 1,
+        stderr: 'Access is denied.',
+      })
+    ).toBeUndefined();
   });
 
   test('helper 缺失 + failClosed=false ⇒ 降级 plain', async () => {

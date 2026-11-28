@@ -928,6 +928,34 @@ export function describePowerShellFailure(
 }
 
 /**
+ * 「退出码为 0，但写操作被沙箱拒绝」的失败结果（2026-11-28，11-26 盘点 §7.10）。
+ *
+ * 抽成函数（而非内联在 `execute`）：① 让这条"只能等真机才能复现"的分支有固定文案与
+ * 结构化 metadata；② 不给 `execute` 再加复杂度分支。
+ */
+export function buildSandboxWriteDeniedResult(
+  stderr: string,
+  executionTime: number
+): ReturnType<typeof createFailureResult> {
+  const stderrTail = stderr.split(/\r?\n/).slice(-40).join('\n');
+  return createFailureResult(
+    'PowerShell 命令退出码为 0，但 stderr 出现拒绝访问 ⇒ 写操作被沙箱拒绝，请改写到工作区内或调整目标。［sandbox_denied: write］' +
+      (stderrTail ? `\n[stderr]\n${stderrTail}` : ''),
+    {
+      executionTime,
+      errorLevel: ErrorLevel.FATAL,
+      metadata: {
+        errorCategory: 'security',
+        errorCode: 'SANDBOX_WRITE_DENIED',
+        securityIntercepted: true,
+        sandboxDenied: 'write',
+        exitCode: 0,
+      },
+    }
+  );
+}
+
+/**
  * PowerShell 命令执行工具类
  * 专用于 Windows 环境的命令执行
  */
@@ -1241,6 +1269,17 @@ export class PowerShellTool extends BaseTool {
         });
       }
       const { stdout, stderr } = runResult;
+
+      // 2026-11-28（11-26 盘点 §7.10）：退出码为 0 但 stderr 命中「拒绝访问」⇒ 写被沙箱拒绝。
+      // 必须如实失败（禁止假成功）：模型/用户否则会基于"写成功"的假事实继续后续步骤。
+      if (runResult.sandboxDenied) {
+        logger.warn('powershell: sandbox_denied_write', {
+          sessionId: context.sessionId,
+          commandPreview: command.slice(0, 200),
+          exitCode: 0,
+        });
+        return buildSandboxWriteDeniedResult(stderr, Date.now() - startTime);
+      }
 
       const output = stdout + (stderr ? '\n[stderr]:\n' + stderr : '');
 

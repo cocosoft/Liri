@@ -8642,3 +8642,11 @@
 {"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"code#4","i":0,"c":"packages/infra/src/permission/PermissionChecker.ts"}
 {"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"tests#0","i":0,"c":"app/tests/tools/toolLazyWrapperForwarding.test.ts"}
 {"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"tests#1","i":0,"c":"app/tests/permission/riskIsolationAsk.test.ts"}
+{"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"title","i":0,"c":"S9 真机探针固化：插件撞名行为级回归（内建保留 + 插件侧不注册）"}
+{"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"source","i":0,"c":"真机探针（2026-11-29，真实 ToolRegistry + CanvasTool + PluginAPIImpl）"}
+{"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"reopenWhen","i":0,"c":"PluginAPI 注册路径或 ToolRegistry 冲突语义变化时重开本条。"}
+{"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"notes","i":0,"c":"真机探针输出 S9_PROBE={\"builtinPreserved\":true,\"pluginSideRegistered\":false}，并打出 plugin_tool_shadowed_by_builtin（pluginId / toolName / existingSource）。为何不用真实插件安装：bundled 插件 "}
+{"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"notes","i":1,"c":"autoActivate=false 且无 HTTP 激活入口，为不污染用户插件目录，改用真实类在独立进程走同一注册路径；行为已固化为入库测试。Q2 仍仅前端单测覆盖（需待审批卡 UI 才能真机观察折叠）。"}
+{"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"code#0","i":0,"c":"app/src/plugins/api/PluginAPI.ts"}
+{"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"tests#0","i":0,"c":"app/tests/plugins/pluginToolConflictBehavior.test.ts"}
+{"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"tests#1","i":0,"c":"app/tests/plugins/pluginToolConflict.test.ts"}

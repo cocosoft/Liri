@@ -18429,6 +18429,33 @@
       "changelog": [],
       "reopenWhen": "ToolLazyWrapper 新增转发位、或执行门控 / 只读判据变化时重开本条。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S6B-SELF-PROOF-WIRING）",
       "notes": "复验矩阵（真机）：S7-a GET /v1/sandbox/status ⇒ posture.failOpen=true、governance.sandboxEnforced=false；S2 monitor disk/network ⇒ success=false（结构化原因）、memory ⇒ success=t…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S6B-SELF-PROOF-WIRING）"
+    },
+    {
+      "id": "TOOL-GOV-S9B-BEHAVIOR-PROBE",
+      "title": "S9 真机探针固化：插件撞名行为级回归（内建保留 + 插件侧不注册）",
+      "source": "真机探针（2026-11-29，真实 ToolRegistry + CanvasTool + PluginAPIImpl）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": true
+      },
+      "code": [
+        "app/src/plugins/api/PluginAPI.ts"
+      ],
+      "tests": [
+        "app/tests/plugins/pluginToolConflictBehavior.test.ts",
+        "app/tests/plugins/pluginToolConflict.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "PluginAPI 注册路径或 ToolRegistry 冲突语义变化时重开本条。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S9B-BEHAVIOR-PROBE）",
+      "notes": "真机探针输出 S9_PROBE={\"builtinPreserved\":true,\"pluginSideRegistered\":false}，并打出 plugin_tool_shadowed_by_builtin（pluginId / toolName / existingSource）。为何不用真实插件安装：bun…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S9B-BEHAVIOR-PROBE）"
     }
   ]
 }

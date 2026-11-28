@@ -587,14 +587,15 @@ export interface Tool<
   riskClass?: ToolRiskClass;
 
   /**
-   * S6（2026-11-28，TG04/TG05）：逐工具**隔离自证**能力位。
+   * S6（2026-11-28，TG04/TG05）：逐工具**免问自证**能力位。
    *
-   * 回答「本次调用是否会真正在平台写隔离内执行」。权限层的 `default` 档据此把
-   * 「未自证隔离的高危工具（shell / external / undeclared）」从默认放行改为 ask。
+   * 回答「本次调用免问的依据是否成立」：① 本次调用是只读（不需要隔离）；
+   * ② 或本次调用**确实**在平台写隔离内执行（与执行门控同源）。
+   * 权限层的 `default` 档据此把「未自证隔离的高危工具（shell / external / undeclared）」
+   * 从默认放行改为 ask。
    *
-   * 约束（tool-governance.md）：判据必须与**执行门控同源**，禁止「声明 execution
-   * 即免审批」；缺省 / 抛错 / 返回 false 一律视为**未自证**（fail-closed）。
-   * 必须同步、零副作用（权限判定是热路径）。
+   * 约束（tool-governance.md）：禁止「声明 execution 即免审批」；缺省 / 抛错 / 返回 false
+   * 一律视为**未自证**（fail-closed）。必须同步、零副作用（权限判定是热路径）。
    */
   sandboxCoversAsk?(input: Record<string, unknown>): boolean;
 

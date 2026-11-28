@@ -211,10 +211,11 @@ export interface Tool {
   sandboxLevel?: ToolSandboxLevel;
 
   /**
-   * S6（2026-11-28）：逐工具**隔离自证**（与工具契约同名能力位）。
+   * S6（2026-11-28）：逐工具**免问自证**（与工具契约同名能力位）。
    *
    * 权限层 `default` 档据此把「未自证隔离的高危工具」从默认放行改为 ask；
-   * 判据必须与执行门控同源，缺省 / 抛错 / false 一律按未自证处理（fail-closed）。
+   * 只读调用或与执行门控同源的写隔离覆盖视为成立；缺省 / 抛错 / false 一律按未自证处理
+   *（fail-closed）。
    */
   sandboxCoversAsk?(input: Record<string, unknown>): boolean;
 

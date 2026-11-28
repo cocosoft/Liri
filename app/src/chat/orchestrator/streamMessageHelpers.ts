@@ -486,3 +486,17 @@ export function extractSummaryKeywords(text: string, top = 8): string[] {
     return [];
   }
 }
+
+/**
+ * 流式响应的**结束原因**（2026-11-28 真机排查）。
+ *
+ * 流式正常完成时 provider 只回 `stop_reason`（`finishReason` 仅错误路径注入）⇒ 此前
+ * span / 循环日志 / 检查点恒记 `unknown`（真机 21 次），"是否因长度截断"事后无从判定。
+ * 回落链：`finishReason → stop_reason`；两者都没有 ⇒ `undefined`，由调用方给出展示占位
+ * （`turn/end` 另有自己的词表，不经此处）。
+ */
+export function resolveStreamFinishReason(
+  response: { finishReason?: string; stop_reason?: string } | null | undefined
+): string | undefined {
+  return response?.finishReason ?? response?.stop_reason;
+}

@@ -168,6 +168,11 @@ export class TransportProviderAdapter {
       content: normalized.content ?? '',
       model: model || normalized.model,
       stop_reason: mapFinishReason(normalized.finishReason),
+      // 2026-11-28：保留上游原始值（`mapFinishReason` 会把 length/未知值折叠掉）——
+      // 排查"到底是不是被截断"必须能读到原始 `finish_reason`，不能靠事后推断。
+      ...(normalized.finishReason
+        ? { raw_stop_reason: normalized.finishReason }
+        : {}),
       usage: {
         prompt_tokens: normalized.usage.inputTokens,
         completion_tokens: normalized.usage.outputTokens,

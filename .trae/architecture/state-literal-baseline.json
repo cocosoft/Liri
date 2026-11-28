@@ -2196,6 +2196,7 @@
       "app/src/ai/policy/index.ts",
       "app/src/ai/providers/AsyncVideoTaskProvider.ts",
       "app/src/ai/providers/BalanceChecker.ts",
+      "app/src/ai/providers/BaseAIProvider.ts",
       "app/src/ai/providers/DashScopeVideoProvider.ts",
       "app/src/ai/providers/KlingProvider.ts",
       "app/src/ai/providers/LlamaCppProvider.ts",
@@ -2465,8 +2466,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2026-11-28：StepState/StepResult/PlanDrivenLoopResult 与汇总构建从 PlanDrivenLoop.ts 逐字外移到 lro/planLoopResult.ts（R04-001 例外 FSE-002 拆除）；三个状态词汇随实现搬家，未新增语义",
-  "generatedAt": "2026-11-27T23:28:08.789Z",
+  "reason": "P2 观测性：provider 聊天完成日志补结束原因；缺 stop_reason 时如实记 unknown（日志占位，非状态判定）",
+  "generatedAt": "2026-11-28T10:14:40.680Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

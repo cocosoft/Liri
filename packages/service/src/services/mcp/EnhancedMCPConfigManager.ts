@@ -24,6 +24,8 @@ import {
   ConfigScope,
   MCPServerConfig,
 } from './types';
+// S5（2026-11-28）：用户显式添加 / 市场安装 MCP server ⇒ 登记其启动指纹
+import { approveMcpServerLaunch } from './serverLaunchGate';
 
 /**
  * 增强的MCP配置管理
@@ -268,6 +270,11 @@ export class EnhancedMCPConfigManager {
    */
   addConfig(name: string, config: ScopedMcpServerConfig): void {
     this.configs[name] = config;
+    // S5（2026-11-28）：**用户显式添加**（设置页 / 市场安装）即视为批准该配置启动。
+    // 插件 manifest 注入的配置不经本入口 ⇒ 保持未登记（启动时被准入闸拒绝）。
+    if (config.type === 'stdio') {
+      approveMcpServerLaunch(name, config, 'user-config');
+    }
     logger.info(`Added MCP server config: ${name}`);
   }
 

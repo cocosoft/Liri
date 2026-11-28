@@ -16,6 +16,12 @@ import type {
   SerializedTool,
 } from './types';
 import type { McpCommand } from './commandManager';
+// S5（2026-11-28）：stdio server 启动的指纹准入闸（未登记 / 指纹变化 ⇒ 不 spawn）
+import {
+  MCP_SERVER_NOT_APPROVED,
+  checkMcpServerLaunchApproved,
+  seedMcpLaunchApprovalsIfMissing,
+} from './serverLaunchGate';
 
 // 重连常量
 const MCP_CLIENT_MAX_RECONNECT_ATTEMPTS = 5;
@@ -135,6 +141,30 @@ export async function reconnectMcpServerImpl(
 }> {
   try {
     logger.info(`Reconnecting to MCP server: ${serverName}`);
+
+    // S5（2026-11-28）：stdio 配置必须先通过**指纹准入闸**才允许构造 transport。
+    // 未登记 / 指纹变化（命令、参数顺序、环境键集合）⇒ 不 spawn，返回结构化失败原因。
+    if (config.type === 'stdio') {
+      const gate = checkMcpServerLaunchApproved(serverName, config);
+      if (!gate.approved) {
+        logger.warn('MCP stdio server 启动被拒（配置未登记或已变化）', {
+          serverName,
+          reason: gate.reason ?? MCP_SERVER_NOT_APPROVED,
+          fingerprint: gate.fingerprint.slice(0, 16),
+          detail: gate.detail,
+        });
+        return {
+          connection: {
+            name: serverName,
+            type: 'failed',
+            config,
+            error: `${MCP_SERVER_NOT_APPROVED}: ${gate.detail ?? gate.fingerprint.slice(0, 12)}`,
+          } as MCPServerConnection,
+          tools: [],
+          commands: [],
+        };
+      }
+    }
 
     // 根据 transport 类型创建对应的 SDK transport 实例
     let transport: unknown;
@@ -273,6 +303,10 @@ export async function getMcpToolsCommandsAndResources(
   configs: Record<string, ScopedMcpServerConfig>
 ): Promise<void> {
   try {
+    // S5（2026-11-28）：首次运行 / 升级迁移 —— 登记表不存在时把现有配置一次性登记，
+    // 避免存量 MCP server 因本轮引入的准入闸全部启动失败。
+    seedMcpLaunchApprovalsIfMissing(configs);
+
     const connectionPromises = Object.entries(configs).map(
       async ([name, config]) => {
         try {

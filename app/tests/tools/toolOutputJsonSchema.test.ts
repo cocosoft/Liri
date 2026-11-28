@@ -762,7 +762,6 @@ describe('第十批工具出参结构（U-03）', () => {
         'heapTotalMB',
         'heapUsed',
         'heapUsedMB',
-        'message',
         'metric',
         'rss',
         'usage',
@@ -1619,7 +1618,11 @@ describe('第二十一批工具出参结构（U-03）', () => {
     ]);
     const pdf = new PDFTool().getInfo().requiredAnyOfByOp;
     expect(pdf?.generate).toEqual([['content'], ['content_file']]);
-    expect(pdf?.extract).toEqual([['filepath']]);
+    // 2026-11-28（11-26 盘点 §7.11）：声明面只留 generate；extract/info 不再是 action
+    //（旧调用仍 fail-closed，但不再有"按 action 的条件必填"契约）
+    const legacyOps = pdf as Record<string, unknown> | undefined;
+    expect(legacyOps?.extract).toBeUndefined();
+    expect(legacyOps?.info).toBeUndefined();
   });
 
   /**

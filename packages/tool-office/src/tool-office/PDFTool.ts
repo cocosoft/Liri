@@ -377,8 +377,6 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
    */
   override requiredAnyOfByOp = {
     generate: [['content'], ['content_file']],
-    extract: [['filepath']],
-    info: [['filepath']],
   } as const;
 
   /**
@@ -438,9 +436,9 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       name: 'action',
       type: 'string',
       description:
-        'Action: generate (create PDF), extract (read text), info (get metadata)',
+        'Action: generate (create PDF). Reading an existing PDF is NOT supported here (extract/info are not available in this build) — use media_pdf_extract or file_read instead.',
       required: true,
-      enum: ['generate', 'extract', 'info'],
+      enum: ['generate'],
     },
     {
       name: 'title',
@@ -474,7 +472,8 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
     {
       name: 'filepath',
       type: 'string',
-      description: 'Path to an existing PDF file (required for extract/info)',
+      description:
+        'Path to an existing PDF file (legacy extract/info only; those actions are not available in this build — use media_pdf_extract or file_read)',
       required: false,
     },
   ];
@@ -490,11 +489,15 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       const { action, title, content, filename, filepath } =
         input as unknown as PDFInput;
 
-      const validActions = ['generate', 'extract', 'info'];
-      if (!action || !validActions.includes(action)) {
+      // 2026-11-28（11-26 盘点 §7.11）：声明面只保留 `generate`；`extract` / `info`
+      // **仅作为旧调用/直调的入口**保留（命中即 fail-closed 并给出替代路径）
+      const isDeclaredAction = action === 'generate';
+      const isLegacyAction = action === 'extract' || action === 'info';
+      if (!isDeclaredAction && !isLegacyAction) {
         return {
           success: false,
-          error: `action must be one of: ${validActions.join(', ')}`,
+          error:
+            'action must be one of: generate（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）',
         };
       }
 

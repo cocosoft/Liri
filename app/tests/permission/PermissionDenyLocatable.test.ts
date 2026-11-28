@@ -39,7 +39,8 @@ describe('PermissionManager 规则拒绝（LRO-09 步骤 2）', () => {
     const calls = HANDLERS.match(/denyByRule\(/g) ?? [];
     // 8 处调用（default 2 + auto 2 + dontAsk 2 + plan 2）
     // 2026-11-25：auto 档补 call 级 deny（内容级规则与 default 档对齐）
-    expect(calls.length).toBe(8);
+    // Q1（2026-11-28）：bypass 档硬 deny（工具级 + 内容/指纹级）⇒ +2
+    expect(calls.length).toBe(10);
     // 不允许再出现旧的裸构造（只带 source、不带 ruleId）—— 三个实现文件与本体逐一检查
     for (const src of [DENY, HANDLERS, SCOPE, MANAGER]) {
       expect(src).not.toContain(

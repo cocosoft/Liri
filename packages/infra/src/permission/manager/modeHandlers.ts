@@ -266,15 +266,16 @@ function resolveMatchRoots(
     const approvalFingerprint = hashApprovalFingerprint(
       resolveApprovalFingerprint(toolOrName, input)
     );
+    const matchOptions = {
+      fingerprint: approvalFingerprint,
+      workspaceRoots: resolveMatchRoots(context),
+    };
     const matchingDenyRule = deps.ruleManager.getMatchingRule(
       toolName,
       input,
       PermissionBehavior.DENY,
       ruleContext,
-      {
-        fingerprint: approvalFingerprint,
-        workspaceRoots: resolveMatchRoots(context),
-      }
+      matchOptions
     );
     if (matchingDenyRule) {
       deps.denialTracker.trackDenial(toolName, context.sessionId);

@@ -339,6 +339,39 @@ describe("InboxBlock 批准续跑（P0-5 → M2-T2.1）", () => {
     expect(sendSpy).not.toHaveBeenCalled();
   });
 
+  // Q2（2026-11-29）：高风险放行档默认折叠（真实后端卡确实下发该档，见真机探针）
+  it("allowlist_tool_session_all 默认不渲染；点「更多选项」出现、点「收起」再隐藏", () => {
+    const highRisk = String(i18n.t("chat.inboxReplyAllowToolSessionAll"));
+    const more = String(i18n.t("chat.inboxReplyMoreOptions"));
+    const less = String(i18n.t("chat.inboxReplyLessOptions"));
+    const data: InboxBlockData = {
+      inboxId: "ib-q2",
+      type: "approval",
+      title: "工具审批: bash",
+      content: "",
+      status: "pending",
+      priority: "normal",
+      actions: [
+        { label: "", reply: "approve", style: "primary" },
+        { label: "", reply: "allowlist_command", style: "secondary" },
+        { label: "", reply: "allowlist_tool_session_all", style: "secondary" },
+        { label: "", reply: "deny", style: "danger" },
+      ],
+    };
+    render(<InboxBlock data={data} sessionId="session-q2" />);
+
+    // 默认折叠：高风险档不可见，普通档与「更多选项」可见
+    expect(screen.queryByText(highRisk)).toBeNull();
+    expect(screen.getByText(APPROVE_LABEL)).toBeTruthy();
+    expect(screen.getByText(more)).toBeTruthy();
+
+    fireEvent.click(screen.getByText(more));
+    expect(screen.getByText(highRisk)).toBeTruthy();
+
+    fireEvent.click(screen.getByText(less));
+    expect(screen.queryByText(highRisk)).toBeNull();
+  });
+
   // P0-1（2026-11-04）：同指纹审批被合并 ⇒ 会话内卡片显示 ×N（后端回填 dedupCount）
   it("dedupCount > 1 ⇒ 卡片显示 ×N；=1 或缺省 ⇒ 不显示", () => {
     const base: InboxBlockData = {

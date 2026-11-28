@@ -389,6 +389,12 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
   { token: 'cfdisk ', kind: 'priv', tier: 'deny' },
   { token: 'gdisk ', kind: 'priv', tier: 'deny' },
   { token: 'shred ', kind: 'delete', tier: 'deny' },
+  // 2026-11-29（§7.4）：与 `dangerousCommands.ts` 的 `DANGEROUS_BASE_COMMANDS` 对齐登记。
+  // 仅元数据（不写 tier）——硬拦/审批仍由危险族名单与令牌表承担，**零行为变更**；
+  // 新增危险族而未在此登记时，`lint:command-coverage` 会失败（棘轮）。
+  { token: 'dd', kind: 'write' },
+  { token: 'wipefs', kind: 'delete' },
+  { token: 'badblocks', kind: 'write' },
   { token: 'testdisk ', kind: 'delete', tier: 'deny' },
   { token: 'photorec ', kind: 'delete', tier: 'deny' },
   { token: 'foremost ', kind: 'delete', tier: 'deny' },

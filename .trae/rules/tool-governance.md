@@ -106,6 +106,9 @@ description: 工具 / 命令治理规则（审批-权限关系、三轴分档、
 - 写隔离**只约束写**：读与网络不受限（`sandboxExemption.ts`、`shellWriteIsolation.ts` 已写明）；不得据"已隔离"宣称只读/出网安全。
 - 免审批路径必须 fail-closed：`approvalSkipped=true` 时沙箱不可用 ⇒ 拒绝执行（不得降级 plain 裸跑）。
 - `failClosed` 默认 `false`、`GovernanceManager.enforceSandbox` 默认 `false` 是**当前事实**；设置页/状态面必须如实标注，不得让用户误以为已生效。
+- 命令登记表（`CommandRegistry`）的覆盖是「沙箱可覆盖 ⇒ 免审批」的前置条件：Windows 内建 /
+  解释器 / 权限 / 服务 / 下载类已登记（S8-c-1，2026-11-28）；**真正未登记**的命令仍落
+  `unknown` —— 在 S8-c-2 接入前，不得据"已登记"以外的方式为未知命令免审批。
 
 ---
 

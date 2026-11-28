@@ -30,7 +30,10 @@ import {
   setPermissionToolResolver,
 } from '@openliri/infra/permission/manager/toolDeclarationResolver';
 import { BashTool } from '@modules/tools/bash/BashTool';
-import { CodeRunnerTool } from '@openliri/tool-code';
+import {
+  CodeRunnerTool,
+  isCodeRunIsolationProvable,
+} from '@openliri/tool-code';
 
 const tmpDirs: string[] = [];
 
@@ -179,10 +182,13 @@ describe('S6：执行类工具的自证能力位', () => {
     expect(typeof new NotebookToolAdapter().sandboxCoversAsk).toBe('function');
   });
 
-  test('code_run：默认 failClosed=false ⇒ 不得自证（降级即 ask）', () => {
-    const tool = new CodeRunnerTool();
-    // 默认配置 failClosed=false（既定决策）⇒ 自证恒 false
-    expect(tool.sandboxCoversAsk?.()).toBe(false);
+  test('code_run：写隔离生效 + failClosed=true 才自证；failClosed=false 不得自证', () => {
+    // S7-b（2026-11-29）起 failClosed 新装默认 true；这里直接断言纯判据的两个分支
+    expect(isCodeRunIsolationProvable(true, true)).toBe(true);
+    expect(isCodeRunIsolationProvable(false, true)).toBe(false);
+    expect(isCodeRunIsolationProvable(true, false)).toBe(false);
+    // 工具方法仍存在（接线守卫）
+    expect(typeof new CodeRunnerTool().sandboxCoversAsk).toBe('function');
   });
 
   test('bash：只读命令免问自证成立（不需要隔离 ⇒ 不弹卡）', () => {

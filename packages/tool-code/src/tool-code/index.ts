@@ -29,6 +29,8 @@ export {
   configureCodeRunner,
   resolveCodeRunnerToolWhitelist,
   buildCodeRunnerToolManifest,
+  // S6/S7-b（2026-11-29）：隔离自证判据（纯函数，供单测无环境依赖断言）
+  isCodeRunIsolationProvable,
 } from './CodeRunner/CodeRunnerTool';
 export {
   runCodeRunnerSafely,

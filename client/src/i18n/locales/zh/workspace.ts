@@ -247,7 +247,7 @@ const zhWorkspace = {
       "helper 初始化失败时将拒绝执行命令（而不是降级），可能导致命令执行不可用。",
     commandSandboxConfirmRestoreTitle: "恢复沙箱默认配置？",
     commandSandboxConfirmRestoreBody:
-      "将写回 enabled=true / bashEnabled=false / failClosed=false / 无额外可写路径。",
+      "将写回 enabled=true / bashEnabled=false / failClosed=true / 无额外可写路径。",
     commandSandboxConfirmEnable: "仍要开启",
     commandSandboxConfirmRestore: "恢复默认",
     commandSandboxCancel: "取消",

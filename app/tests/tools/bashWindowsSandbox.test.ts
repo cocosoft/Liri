@@ -618,6 +618,8 @@ describe('§10 execBashCommand：Windows 写隔离接线', () => {
 
   it('helper 不可用 + failClosed=false ⇒ 降级 plain', async () => {
     const ctx = baseDeps({
+      // S7-b（2026-11-29）：默认已翻为 true ⇒ 本用例显式给出"用户选择回退"
+      config: cfg({ bashEnabled: true, failClosed: false }),
       detectWin: () => ({ available: false, reason: 'helper-missing' }),
     });
     // P3-2（复杂度清理）：降级回退必须与"开关关闭"同口径留 exec_ok（mode=plain）日志
@@ -685,6 +687,8 @@ describe('§10 execBashCommand：Windows 写隔离接线', () => {
 
   it('helper 自身失败（126）+ failClosed=false ⇒ 降级 plain（并已恢复标签）', async () => {
     const ctx = baseDeps({
+      // S7-b（2026-11-29）：默认已翻为 true ⇒ 本用例显式给出"用户选择回退"
+      config: cfg({ bashEnabled: true, failClosed: false }),
       runWinSandbox: async () => ({
         stdout: '',
         stderr: 'helper init failed',

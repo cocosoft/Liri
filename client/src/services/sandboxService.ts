@@ -117,7 +117,7 @@ export interface SandboxStatus {
  * 命令执行沙箱（`sandbox.landlock.*`）当前生效配置。
  *
  * 默认值由后端 `readLandlockConfig()` 补齐（`enabled=true / bashEnabled=false /
- * failClosed=false / 路径=[]`），前端不另存一份默认值。
+ * failClosed=true / 路径=[]`；S7-b 2026-11-29 起 failClosed 新装默认 true），前端不另存一份默认值。
  */
 export interface SandboxLandlockConfig {
   enabled: boolean;

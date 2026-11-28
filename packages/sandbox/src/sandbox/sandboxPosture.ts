@@ -4,8 +4,8 @@
 /**
  * sandboxPosture — 「本次执行是否受内核级约束」的**人类可读姿态**（issue #7，2026-10-29）
  *
- * 背景：`sandbox.landlock.failClosed` 与 `sandbox.landlock.bashEnabled` 两者默认都是
- * `false`（2026-08-25「兼容优先」的既定决策）。它们不是缺陷，但**最容易被误读**成
+ * 背景：`sandbox.landlock.bashEnabled` 默认 `false`；`failClosed` 自 2026-11-29（S7-b）
+ * 新装默认 `true`（此前为兼容优先的 `false`）。它们不是缺陷，但**最容易被误读**成
  * 「沙箱已开启 ⇒ 受内核级约束」。本模块把「当前姿态 + 由此产生的 fail-open 风险」
  * 收敛成一个纯函数，供启动日志（以及后续健康检查 / 设置页）复用。
  *

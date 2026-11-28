@@ -63,6 +63,11 @@ describe('G1-A: 默认关闭 + 门控判据（纯函数）', () => {
     expect(DEFAULT_LANDLOCK_CONFIG.bashEnabled).toBe(false);
   });
 
+  // S7-b（2026-11-29，用户裁定案 A）：新装默认 fail-closed
+  it('failClosed 新装默认 true（初始化失败拒绝，不静默降级）', () => {
+    expect(DEFAULT_LANDLOCK_CONFIG.failClosed).toBe(true);
+  });
+
   it('总开关关闭 ⇒ 普通路径（即便分项开着）', () => {
     expect(
       decideBashLandlockGate({

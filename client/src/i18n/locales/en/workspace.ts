@@ -259,7 +259,7 @@ const enWorkspace = {
       "When the helper fails to initialise, commands are refused instead of falling back, so command execution may become unavailable.",
     commandSandboxConfirmRestoreTitle: "Restore sandbox defaults?",
     commandSandboxConfirmRestoreBody:
-      "Writes back enabled=true / bashEnabled=false / failClosed=false / no extra writable paths.",
+      "Writes back enabled=true / bashEnabled=false / failClosed=true / no extra writable paths.",
     commandSandboxConfirmEnable: "Enable anyway",
     commandSandboxConfirmRestore: "Restore defaults",
     commandSandboxCancel: "Cancel",

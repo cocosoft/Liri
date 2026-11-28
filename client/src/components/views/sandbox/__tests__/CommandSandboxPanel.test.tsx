@@ -205,7 +205,8 @@ describe("CommandSandboxPanel — 恢复默认", () => {
         {
           enabled: true,
           bashEnabled: false,
-          failClosed: false,
+          // S7-b（2026-11-29）：恢复默认 = 新装默认（fail-closed）
+          failClosed: true,
           bashExtraWritablePaths: [],
         },
         {},

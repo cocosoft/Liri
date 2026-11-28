@@ -4,8 +4,8 @@
 /**
  * `describeSandboxPosture` 单测（issue #7，2026-10-29）
  *
- * 目标：让「本次执行是否受内核级约束」有**可断言**的载体 —— 两个默认 fail-open
- * （`sandbox.landlock.failClosed` / `bashEnabled` 均默认 false）必须在 `openRisks` 里
+ * 目标：让「本次执行是否受内核级约束」有**可断言**的载体 —— `bashEnabled` 默认 false、
+ * `failClosed` 自 2026-11-29（S7-b）起新装默认 true，风险仍必须在 `openRisks` 里
  * 如实出现，且**只在风险实际存在时**出现（不无脑刷警告）。
  *
  * 说明：全部用例用 overrides 注入，不读真实配置/探测缓存（零环境依赖）。

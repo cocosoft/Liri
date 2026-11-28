@@ -275,6 +275,19 @@ const CODE_RUN_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
   required: ['status'],
 };
 
+/**
+ * S6/S7-b（2026-11-29）：code_run 的**隔离自证**判据（纯函数，便于无环境依赖断言）。
+ *
+ * 只有「平台写隔离真的生效」且「`failClosed=true`」才成立：`failClosed=false` 时
+ * helper 初始化失败会降级为无约束执行 ⇒ 不得以"已隔离"为由免审批。
+ */
+export function isCodeRunIsolationProvable(
+  shellWriteIsolationEffective: boolean,
+  failClosed: boolean
+): boolean {
+  return shellWriteIsolationEffective && failClosed;
+}
+
 export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
   name = TOOL_NAME_CONSTANTS.code_run;
 
@@ -328,11 +341,15 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
   override sandboxLevel = 'execution' as const;
 
   /**
-   * S6（2026-11-28）：隔离自证 —— code_run 的沙箱在 `failClosed=false` 时**允许降级为
-   * 无约束执行** ⇒ 只有「写隔离真的生效 + failClosed=true」才算自证；否则权限层弹卡。
+   * S6（2026-11-28）/ S7-b（2026-11-29）：隔离自证 —— code_run 的沙箱在
+   * `failClosed=false` 时**允许降级为无约束执行** ⇒ 只有「写隔离真的生效 +
+   * failClosed=true」才算自证；否则权限层弹卡。
    */
   sandboxCoversAsk(): boolean {
-    return isShellWriteIsolationEffective() && readLandlockConfig().failClosed;
+    return isCodeRunIsolationProvable(
+      isShellWriteIsolationEffective(),
+      readLandlockConfig().failClosed
+    );
   }
 
   /**

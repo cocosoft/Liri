@@ -18626,6 +18626,34 @@
       "changelog": [],
       "reopenWhen": "若开启 governance.enabled、或策略/沙箱约束接线变化、或 hooks 所有权调整时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S7C-WIRING）",
       "notes": "hooks：原 ToolExecutor 与 GovernanceManager 各跑一遍同一 ToolHookManager 单例；现 ToolExecutor 单点，updatedInput 与 hookPermissionResult(deny) 在本层承接。权限上下文：buildGovernancePermi…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S7C-WIRING）"
+    },
+    {
+      "id": "TOOL-GOV-COMMAND-DANGEROUS-RATCHET",
+      "title": "§7.4：危险命令族登记纳入 lint:command-coverage（未登记/无 kind/误标 read 即失败）",
+      "source": "dev_docs/20261126/工具与命令治理现状盘点-20261126.md §7.4",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/scripts/lint-command-coverage.ts",
+        "app/scripts/lib/commandCoverage.ts",
+        "packages/infra/src/security/patterns/commandSpecs.ts"
+      ],
+      "tests": [
+        "app/tests/security/commandCoverageDangerous.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "DANGEROUS_BASE_COMMANDS 的判定语义、或 COMMAND_SPECS 比对口径（trim/小写/等价组）变化时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-COMMAND-DANGEROUS-RATCHET）",
+      "notes": "纯判据 app/scripts/lib/commandCoverage.ts：登记（token/equivalents trim+小写）+ kind 必填 + 不得 read；脚本与测试共用同一实现。同批登记 dd/wipefs/badblocks（仅元数据、无 tier）⇒ 令牌派生（approval/deny/等…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-COMMAND-DANGEROUS-RATCHET）"
     }
   ]
 }

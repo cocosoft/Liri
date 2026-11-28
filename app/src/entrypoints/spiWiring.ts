@@ -607,9 +607,12 @@ export async function registerAllSpis(
         capabilities: posture.capabilities,
       });
       for (const risk of posture.openRisks) {
-        logger.warn('沙箱 fail-open（2026-08-25 兼容优先的既定决策，非缺陷）', {
-          risk,
-        });
+        logger.warn(
+          '沙箱未受内核级约束 / fail-open（按当前配置如实播报，不阻断启动）',
+          {
+            risk,
+          }
+        );
       }
     }
 

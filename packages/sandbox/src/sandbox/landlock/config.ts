@@ -24,11 +24,13 @@
  *
  * 配置键（config.json，点号路径）：
  * - `sandbox.landlock.enabled`  （默认 true）  总开关；关闭则完全走本地执行路径
- * - `sandbox.landlock.failClosed`（默认 false）沙箱初始化失败（exit 125）时拒绝而非回退
+ * - `sandbox.landlock.failClosed`（**新装默认 true**；显式 false 保留）沙箱初始化失败（exit 125）时拒绝而非回退
  * - `sandbox.landlock.bashEnabled`（默认 **false**）**让 `bash` 工具也走 Landlock 域**（G1-A）
  *
- * 决策：兼容优先（2026-08-25 用户确认）——failClosed 默认 false；
- * 无 Landlock 内核/helper 缺失时始终回退（enabled 仅控制"是否尝试 Landlock 路径"）。
+ * 决策变更：2026-08-25 曾按「兼容优先」定为 failClosed=false；**2026-11-29（S7-b，用户裁定案 A）
+ * 翻为默认 true** —— 新装即 fail-closed，不再默认接受「初始化失败后回退无约束执行」；
+ * 升级用户显式写入的 false 保持原值。无 Landlock 内核/helper 缺失且 failClosed=false 时仍回退
+ * （enabled 仅控制"是否尝试 Landlock 路径"）。
  *
  * ⚠️ **G1-A 新增 `bashEnabled` 且默认 false**：`bash` 是交互式命令通道，Landlock 的 FS 白名单
  * 一旦漏声明用户需要的路径就会**拦掉正常命令**（方案 §4 G1 明确点名"误伤"风险）⇒ 默认关闭、

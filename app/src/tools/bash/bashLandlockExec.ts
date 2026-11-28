@@ -110,6 +110,7 @@ import {
   buildWindowsBashInvocation,
   runWithWindowsWriteIsolation,
   isWindowsAccessDenied,
+  isWriteDeniedWithZeroExit,
   type IcaclsRunner,
   type UserSidResolver,
 } from './bashWindowsSandbox';
@@ -814,6 +815,39 @@ async function finalizeBashSandboxResult(params: {
       stderr: result.stderr,
       exitCode: result.exitCode,
       ...(sandboxDenied ? { suffix: '［sandbox_denied: write］' } : {}),
+    });
+  }
+  // 2026-11-28（11-26 盘点 §7.10 的 bash 同形态）：写隔离的拒绝**只体现在 stderr**，
+  // 而退出码由 shell 的**最后一条语句**决定 —— `mkdir <越界> 2>/dev/null; echo ok`
+  // 会把失败洗成 `exitCode=0`。因此成功路径必须再判一次，否则"越界写被拒"会被报成成功
+  //（模型/用户基于假事实继续）。只读命令不据此改判，避免 Windows 普通权限报错被误伤。
+  const successPathDenied = isWriteDeniedWithZeroExit({
+    sandboxRequired: input.sandboxRequired === true,
+    exitCode: result.exitCode,
+    stderr: result.stderr,
+    windowsLowIl: gate.mode === 'windows-low-il',
+  });
+  if (successPathDenied) {
+    // 与上面非 0 退出分支同一记账入口（不新增第二套）
+    recordSandboxViolation(
+      'write-denied',
+      'bash 写入被 Windows Low IL 沙箱拒绝（退出码为 0，拒绝只体现在 stderr）',
+      { commandPreview, mode: gate.mode }
+    );
+    logger.warn('bash: exec_failed', {
+      commandPreview,
+      exitCode: 0,
+      stderr: result.stderr.slice(0, 300),
+      sandboxDenied: 'write',
+      durationMs: Date.now() - startedAt,
+    });
+    throw commandFailedError({
+      command: input.command,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      exitCode: 0,
+      suffix:
+        '［sandbox_denied: write］（退出码为 0，但 stderr 出现拒绝访问 ⇒ 写操作被沙箱拒绝）',
     });
   }
   logger.info('bash: exec_ok', {

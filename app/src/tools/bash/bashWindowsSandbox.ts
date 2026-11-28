@@ -861,3 +861,30 @@ export function isWindowsAccessDenied(text: string | undefined): boolean {
     text
   );
 }
+
+/**
+ * 「**退出码为 0，但写操作被沙箱拒绝**」的判据（2026-11-28，bash / powershell **同源**）。
+ *
+ * 背景（11-26 盘点 §7.10）：写隔离的拒绝只体现在 **stderr**，而退出码由 shell / `pwsh` 的
+ * **最后一条语句**决定 —— `mkdir <越界> 2>/dev/null; echo ok`、
+ * `New-Item … | Out-Null; "ok"` 都会把失败洗成 `exitCode=0`。若不据此改判，
+ * "越界写被拒"会被报成成功 ⇒ 模型/用户基于假事实继续（与 CS04 同类危害）。
+ *
+ * 只对**非只读**命令（`sandboxRequired`，与执行门控同源）生效：只读命令在 Windows 上
+ * 也可能因普通权限打印 `Access is denied`，据此改判会误伤。
+ */
+export function isWriteDeniedWithZeroExit(input: {
+  /** 与 `BashExecInput.sandboxRequired` / `PowerShellRunInput.sandboxRequired` 同源 */
+  sandboxRequired: boolean;
+  exitCode: number | null | undefined;
+  stderr: string | undefined;
+  /** 是否运行在 Windows Low IL 写隔离内 */
+  windowsLowIl: boolean;
+}): boolean {
+  return (
+    input.sandboxRequired &&
+    input.exitCode === 0 &&
+    input.windowsLowIl &&
+    isWindowsAccessDenied(input.stderr)
+  );
+}

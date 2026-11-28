@@ -30,6 +30,7 @@ import { readLandlockConfig, recordSandboxViolation } from '@modules/sandbox';
 import { BASH_EXEC_MAX_BUFFER_BYTES } from '../bash/bashOutputTruncate';
 import {
   isWindowsAccessDenied,
+  isWriteDeniedWithZeroExit,
   runWithWindowsWriteIsolation,
   type WindowsWriteIsolationDeps,
 } from '../bash/bashWindowsSandbox';
@@ -109,9 +110,39 @@ export interface PowerShellRunInput {
 }
 
 export type PowerShellRunResult =
-  | { kind: 'ok'; stdout: string; stderr: string }
+  | {
+      kind: 'ok';
+      stdout: string;
+      stderr: string;
+      /**
+       * 2026-11-28（11-26 盘点 §7.10）：退出码为 0，但 stderr 命中「拒绝访问」⇒ 写操作
+       * 被沙箱拒绝。调用方**必须**按失败归因（与 bash 的 `［sandbox_denied: write］` 同源判据）。
+       */
+      sandboxDenied?: 'write';
+    }
   /** 沙箱开启但不可用且 `failClosed=true` ⇒ 调用方按安全失败返回（不执行） */
   | { kind: 'refused'; message: string };
+
+/**
+ * 「退出码为 0 但**写被沙箱拒绝**」的 powershell 侧判定（2026-11-28，11-26 盘点 §7.10）。
+ *
+ * 判据本身复用 bash 的同源函数 `isWriteDeniedWithZeroExit`（不在本文件复制关键词表）；
+ * 本函数只负责固定 `windowsLowIl: true`（能走到这里说明本次确实经 `win-sandbox-run.exe`）。
+ */
+export function classifyPowerShellWriteDenial(input: {
+  sandboxRequired?: boolean;
+  exitCode: number | null | undefined;
+  stderr: string | undefined;
+}): 'write' | undefined {
+  return isWriteDeniedWithZeroExit({
+    sandboxRequired: input.sandboxRequired === true,
+    exitCode: input.exitCode,
+    stderr: input.stderr,
+    windowsLowIl: true,
+  })
+    ? 'write'
+    : undefined;
+}
 
 /** 携带 stdout/stderr 的执行错误（让 `PowerShellTool` 的 catch 能回填 stderr 末 40 行） */
 function executionFailure(
@@ -347,5 +378,26 @@ export async function runPowerShellCommand(
     );
   }
 
-  return { kind: 'ok', stdout: result.stdout, stderr: result.stderr };
+  // 2026-11-28（11-26 盘点 §7.10）：写隔离的拒绝只体现在 stderr，而 `pwsh` 的退出码由
+  // **最后一条语句**决定（`New-Item … | Out-Null; "ok"` ⇒ exit 0）⇒ 成功路径也要判一次。
+  // 只读命令不据此改判（避免 Windows 普通权限报错被误伤）。
+  const sandboxDenied = classifyPowerShellWriteDenial({
+    sandboxRequired: input.sandboxRequired,
+    exitCode: result.exitCode,
+    stderr: result.stderr,
+  });
+  if (sandboxDenied) {
+    recordSandboxViolation(
+      'write-denied',
+      'powershell 写入被 Windows Low IL 沙箱拒绝（退出码为 0，拒绝只体现在 stderr）',
+      { tool: 'powershell', mode: 'windows-low-il' }
+    );
+  }
+
+  return {
+    kind: 'ok',
+    stdout: result.stdout,
+    stderr: result.stderr,
+    ...(sandboxDenied ? { sandboxDenied } : {}),
+  };
 }

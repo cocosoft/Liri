@@ -30,6 +30,7 @@ import {
   describeIcaclsFailure,
   expandWindowsEnvVars,
   isWindowsAccessDenied,
+  isWriteDeniedWithZeroExit,
   parseIntegrityLevel,
   readGrantJournal,
   readIntegrityJournal,
@@ -157,6 +158,28 @@ describe('§10 授权形态与解析', () => {
     expect(isWindowsAccessDenied('拒绝访问。')).toBe(true);
     expect(isWindowsAccessDenied('boom')).toBe(false);
     expect(isWindowsAccessDenied(undefined)).toBe(false);
+  });
+
+  // 2026-11-28（11-26 盘点 §7.10）：退出码为 0 但写被沙箱拒绝（bash/powershell 同源判据）
+  it('退出码为 0 + stderr 拒绝访问 ⇒ 仅「非只读命令」判为写拒绝', () => {
+    const base = {
+      sandboxRequired: true,
+      exitCode: 0,
+      stderr: 'Access is denied.',
+      windowsLowIl: true,
+    };
+    expect(isWriteDeniedWithZeroExit(base)).toBe(true);
+    // 只读命令不据此改判（Windows 普通权限报错会被误伤）
+    expect(isWriteDeniedWithZeroExit({ ...base, sandboxRequired: false })).toBe(
+      false
+    );
+    // 非 0 退出走既有分支，不重复判定
+    expect(isWriteDeniedWithZeroExit({ ...base, exitCode: 1 })).toBe(false);
+    // 非 Low IL（plain 降级）没有写隔离，不能归因
+    expect(isWriteDeniedWithZeroExit({ ...base, windowsLowIl: false })).toBe(
+      false
+    );
+    expect(isWriteDeniedWithZeroExit({ ...base, stderr: 'boom' })).toBe(false);
   });
 });
 
@@ -714,6 +737,66 @@ describe('§10 execBashCommand：Windows 写隔离接线', () => {
     manager.clearViolations();
     // 归因不改变「标签必须恢复」
     expect(ctx.icacls.levels.get('C:\\work\\ws')).toBe('Medium');
+  });
+
+  it('越界写被拒但退出码为 0（stderr 被 `; echo ok` 洗白）⇒ 仍按失败归因', async () => {
+    // 2026-11-28（11-26 盘点 §7.10 的 bash 同形态）：写隔离拒绝只在 stderr，退出码由最后
+    // 一条语句决定 ⇒ 成功路径也必须判一次，否则"越界写被拒"会被报成 success。
+    const ctx = baseDeps({
+      runWinSandbox: async () => ({
+        stdout: 'ok',
+        stderr: 'Access is denied.',
+        exitCode: 0,
+        timedOut: false,
+        helperFailed: false,
+      }),
+    });
+    const manager = SandboxManager.getInstance();
+    manager.clearViolations();
+    let caught: Error | null = null;
+    try {
+      await execBashCommand({
+        command: 'mkdir C:\\Users\\x\\outside 2>/dev/null; echo ok',
+        cwd: 'C:\\work\\ws',
+        env: {},
+        timeoutMs: 1000,
+        maxBufferChars: 1024,
+        sandboxRequired: true,
+        deps: ctx.deps,
+      });
+    } catch (error) {
+      caught = error as Error;
+    }
+    expect(caught?.message).toContain('sandbox_denied: write');
+    expect(caught?.message).toContain('退出码为 0');
+    expect((caught as (Error & { code?: number }) | null)?.code).toBe(0);
+    expect(manager.getViolations().some((v) => v.type === 'write-denied')).toBe(
+      true
+    );
+    manager.clearViolations();
+    // 归因不改变「标签必须恢复」
+    expect(ctx.icacls.levels.get('C:\\work\\ws')).toBe('Medium');
+  });
+
+  it('负向：非只读标记缺失（只读命令）stderr 含 Access is denied ⇒ 不误判失败', async () => {
+    const ctx = baseDeps({
+      runWinSandbox: async () => ({
+        stdout: 'ok',
+        stderr: 'Access is denied.',
+        exitCode: 0,
+        timedOut: false,
+        helperFailed: false,
+      }),
+    });
+    const out = await execBashCommand({
+      command: 'dir C:\\Windows\\System32\\config',
+      cwd: 'C:\\work\\ws',
+      env: {},
+      timeoutMs: 1000,
+      maxBufferChars: 1024,
+      deps: ctx.deps,
+    });
+    expect(out).toEqual({ stdout: 'ok', stderr: 'Access is denied.' });
   });
 
   it('并发命令共用同一目录：收尾后标签回 Medium（引用计数不残留 Low）', async () => {

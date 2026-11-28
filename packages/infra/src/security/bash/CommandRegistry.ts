@@ -167,6 +167,99 @@ const BUILTIN_COMMANDS: CommandEntry[] = [
   { name: 'reboot', category: 'needs-confirmation', description: '重启系统' },
   { name: 'shutdown', category: 'needs-confirmation', description: '关闭系统' },
   { name: 'su', category: 'needs-confirmation', description: '切换用户' },
+  // ─── Windows 内建 / 常用命令（S8-c-1，2026-11-28）──────────────────────────
+  // 背景（11-26 盘点 §7.4）：登记表此前只覆盖 POSIX 风格命令 ⇒ `dir` / `copy` / `cmd` 等
+  // 一律落 `unknown`，无法把"已登记"作为「沙箱可覆盖 ⇒ 免审批」的前置判据。
+  // 本组只补**语义分类**（零行为变更：`BashSecurityAnalyzer` 仅 `dangerous` 影响告警；
+  // 审批仍由 bash 六门 + 危险命令表决定）。
+  { name: 'dir', category: 'safe', description: '列出目录内容（cmd）' },
+  { name: 'cls', category: 'safe', description: '清屏（cmd）' },
+  { name: 'ver', category: 'safe', description: '系统版本（cmd）' },
+  { name: 'vol', category: 'safe', description: '卷标信息（cmd）' },
+  { name: 'chcp', category: 'safe', description: '代码页（cmd）' },
+  { name: 'set', category: 'safe', description: '显示环境变量（cmd；会话内设置）' },
+  { name: 'path', category: 'safe', description: '显示/设置 PATH（cmd；会话内）' },
+  { name: 'title', category: 'safe', description: '窗口标题（cmd）' },
+  { name: 'color', category: 'safe', description: '控制台配色（cmd）' },
+  { name: 'prompt', category: 'safe', description: '命令提示符（cmd）' },
+  { name: 'timeout', category: 'safe', description: '等待（cmd）' },
+  { name: 'pause', category: 'safe', description: '暂停（cmd）' },
+  { name: 'pushd', category: 'safe', description: '目录栈入栈（cmd）' },
+  { name: 'popd', category: 'safe', description: '目录栈出栈（cmd）' },
+  { name: 'where', category: 'safe', description: '查找命令路径（cmd）' },
+  { name: 'findstr', category: 'safe', description: '文本搜索（cmd）' },
+  { name: 'tasklist', category: 'safe', description: '进程列表（cmd）' },
+  { name: 'copy', category: 'safe', description: '复制文件（cmd）' },
+  { name: 'move', category: 'safe', description: '移动/重命名文件（cmd）' },
+  { name: 'ren', category: 'safe', description: '重命名（cmd）' },
+  { name: 'md', category: 'safe', description: '创建目录（cmd）' },
+  {
+    name: 'rd',
+    category: 'needs-confirmation',
+    description: '删除目录（cmd；`/s` 会递归删除）',
+  },
+  {
+    name: 'del',
+    category: 'needs-confirmation',
+    description: '删除文件（cmd）',
+  },
+  {
+    name: 'erase',
+    category: 'needs-confirmation',
+    description: '删除文件（cmd，del 别名）',
+  },
+  {
+    name: 'cmd',
+    category: 'needs-confirmation',
+    description: '命令解释器（可执行任意命令）',
+  },
+  {
+    name: 'powershell',
+    category: 'needs-confirmation',
+    description: 'PowerShell 解释器',
+  },
+  {
+    name: 'pwsh',
+    category: 'needs-confirmation',
+    description: 'PowerShell Core 解释器',
+  },
+  { name: 'reg', category: 'needs-confirmation', description: '注册表编辑' },
+  { name: 'sc', category: 'needs-confirmation', description: '服务控制' },
+  { name: 'net', category: 'needs-confirmation', description: '网络/用户管理' },
+  { name: 'wmic', category: 'needs-confirmation', description: 'WMI 查询/执行' },
+  {
+    name: 'schtasks',
+    category: 'needs-confirmation',
+    description: '计划任务',
+  },
+  {
+    name: 'icacls',
+    category: 'needs-confirmation',
+    description: '文件权限修改',
+  },
+  { name: 'takeown', category: 'needs-confirmation', description: '取得所有权' },
+  { name: 'taskkill', category: 'needs-confirmation', description: '终止进程' },
+  { name: 'attrib', category: 'needs-confirmation', description: '文件属性' },
+  { name: 'mklink', category: 'needs-confirmation', description: '符号链接' },
+  { name: 'subst', category: 'needs-confirmation', description: '驱动器映射' },
+  {
+    name: 'robocopy',
+    category: 'needs-confirmation',
+    description: '目录同步（镜像模式会删除目标多余文件）',
+  },
+  {
+    name: 'certutil',
+    category: 'needs-confirmation',
+    description: '证书/编解码工具（可下载）',
+  },
+  { name: 'rundll32', category: 'needs-confirmation', description: 'DLL 执行' },
+  { name: 'mshta', category: 'needs-confirmation', description: 'HTA 脚本执行' },
+  {
+    name: 'bitsadmin',
+    category: 'needs-confirmation',
+    description: '后台传输（可下载）',
+  },
+  { name: 'netsh', category: 'needs-confirmation', description: '网络配置' },
 ];
 
 for (const cmd of BUILTIN_COMMANDS) {

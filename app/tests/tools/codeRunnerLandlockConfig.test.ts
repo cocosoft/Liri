@@ -102,9 +102,11 @@ describe('G1-A2: 门控判据（开关 / 平台 / 能力）', () => {
     ).toEqual({ mode: 'landlock', reason: 'enabled' });
   });
 
-  it('默认配置：总开关开、failClosed 关（默认路径行为不变）', () => {
+  it('默认配置：总开关开、failClosed 开（S7-b 新装默认）、bashEnabled 关', () => {
     expect(DEFAULT_LANDLOCK_CONFIG.enabled).toBe(true);
-    expect(DEFAULT_LANDLOCK_CONFIG.failClosed).toBe(false);
+    // S7-b（2026-11-29）：新装默认 fail-closed；显式 false 仍可用（上组 fallback 用例覆盖）
+    expect(DEFAULT_LANDLOCK_CONFIG.failClosed).toBe(true);
+    expect(DEFAULT_LANDLOCK_CONFIG.bashEnabled).toBe(false);
   });
 });
 

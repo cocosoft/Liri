@@ -8703,3 +8703,15 @@
 {"id":"TOOL-GOV-QC-ENFORCESANDBOX-EVAL","k":"notes","i":1,"c":"据 2：:480-487 在 executeGovernanceCheck 内，该方法全仓零调用点；checkCommand 仅 SandboxManager.execute（无生产调用）引用。"}
 {"id":"TOOL-GOV-QC-ENFORCESANDBOX-EVAL","k":"notes","i":2,"c":"据 3：治理实际执行的 executeWithConstraints 只是超时包装（SandboxManager.ts:312-318）⇒ 翻 true 只让设置页声称「已强制」。"}
 {"id":"TOOL-GOV-QC-ENFORCESANDBOX-EVAL","k":"notes","i":3,"c":"结论：维持 false；真实约束需评估「启用 GovernanceManager」本身（策略/Hook/权限二次校验），另立条目。"}
+{"id":"TOOL-GOV-S7C-WIRING","k":"title","i":0,"c":"S7-c：hooks 单点执行 + 治理判定补 PermissionContext（接线修复）"}
+{"id":"TOOL-GOV-S7C-WIRING","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §7.4/§7.4.1"}
+{"id":"TOOL-GOV-S7C-WIRING","k":"reopenWhen","i":0,"c":"若开启 governance.enabled、或策略/沙箱约束接线变化、或 hooks 所有权调整时重开。"}
+{"id":"TOOL-GOV-S7C-WIRING","k":"notes","i":0,"c":"hooks：原 ToolExecutor 与 GovernanceManager 各跑一遍同一 ToolHookManager 单例；现 ToolExecutor 单点，updatedInput 与 hookPermissionResult(deny) 在本层承接。"}
+{"id":"TOOL-GOV-S7C-WIRING","k":"notes","i":1,"c":"权限上下文：buildGovernancePermissionContext 投影 toolName/input/toolCallId/sessionId/permissionMode；治理上下文 permissionMode 取 policyContext.permissionMode，缺省 default。"}
+{"id":"TOOL-GOV-S7C-WIRING","k":"notes","i":2,"c":"用户可见：governance.enabled=false ⇒ canExecute 仍短路；唯一变更 hooks 由两次变一次（无 hook 配置时零影响）。"}
+{"id":"TOOL-GOV-S7C-WIRING","k":"notes","i":3,"c":"既有问题（非本次引入，git stash 基线复现）：toolExecutionNoResultCache / toolManagerRequiredParams / subAgentCircuitBreaker 单跑会因 P0-1 授权闸 ask 失败，全量套件下通过；PERMISSION_MODE=bypass 可复现通过。"}
+{"id":"TOOL-GOV-S7C-WIRING","k":"code#0","i":0,"c":"app/src/tools/ToolExecutor.ts"}
+{"id":"TOOL-GOV-S7C-WIRING","k":"code#1","i":0,"c":"packages/governance/src/governance/managers/GovernanceManager.ts"}
+{"id":"TOOL-GOV-S7C-WIRING","k":"code#2","i":0,"c":"packages/governance/src/governance/types/GovernanceTypes.ts"}
+{"id":"TOOL-GOV-S7C-WIRING","k":"tests#0","i":0,"c":"app/tests/tools/toolExecutorHookSingleRun.test.ts"}
+{"id":"TOOL-GOV-S7C-WIRING","k":"tests#1","i":0,"c":"app/tests/governance/governancePermissionContext.test.ts"}

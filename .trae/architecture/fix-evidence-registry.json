@@ -18597,6 +18597,35 @@
       "changelog": [],
       "reopenWhen": "若启用 GovernanceManager（governance.enabled=true）或把 checkCommand 接入执行面时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-QC-ENFORCESANDBOX-EVAL）",
       "notes": "据 1：canExecute 首行 enabled=false ⇒ allowed（GovernanceManager.ts:123-125），governance.json enabled=false ⇒ :164 读点不可达。据 2：:480-487 在 executeGovernanceCheck 内，该方法全…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-QC-ENFORCESANDBOX-EVAL）"
+    },
+    {
+      "id": "TOOL-GOV-S7C-WIRING",
+      "title": "S7-c：hooks 单点执行 + 治理判定补 PermissionContext（接线修复）",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §7.4/§7.4.1",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/tools/ToolExecutor.ts",
+        "packages/governance/src/governance/managers/GovernanceManager.ts",
+        "packages/governance/src/governance/types/GovernanceTypes.ts"
+      ],
+      "tests": [
+        "app/tests/tools/toolExecutorHookSingleRun.test.ts",
+        "app/tests/governance/governancePermissionContext.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "若开启 governance.enabled、或策略/沙箱约束接线变化、或 hooks 所有权调整时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S7C-WIRING）",
+      "notes": "hooks：原 ToolExecutor 与 GovernanceManager 各跑一遍同一 ToolHookManager 单例；现 ToolExecutor 单点，updatedInput 与 hookPermissionResult(deny) 在本层承接。权限上下文：buildGovernancePermi…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S7C-WIRING）"
     }
   ]
 }

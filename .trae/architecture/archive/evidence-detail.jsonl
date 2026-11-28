@@ -8696,3 +8696,10 @@
 {"id":"TOOL-GOV-TEST-DIST-IGNORE","k":"notes","i":0,"c":"根因：bunfig 无 root 约束 ⇒ bun test 递归发现 app/dist/**/*.test.js（2026-11-28 构建）。"}
 {"id":"TOOL-GOV-TEST-DIST-IGNORE","k":"notes","i":1,"c":"改后实测：发现文件 3424 → 1725；bun run ci 全绿（14512 pass / 42 skip / 0 fail）。CI 干净检出无 dist，行为不变。"}
 {"id":"TOOL-GOV-TEST-DIST-IGNORE","k":"code#0","i":0,"c":"app/bunfig.toml"}
+{"id":"TOOL-GOV-QC-ENFORCESANDBOX-EVAL","k":"title","i":0,"c":"Q-C 后半：enforceSandbox 是否默认开 —— 评估结论维持 false"}
+{"id":"TOOL-GOV-QC-ENFORCESANDBOX-EVAL","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §7.3"}
+{"id":"TOOL-GOV-QC-ENFORCESANDBOX-EVAL","k":"reopenWhen","i":0,"c":"若启用 GovernanceManager（governance.enabled=true）或把 checkCommand 接入执行面时重开。"}
+{"id":"TOOL-GOV-QC-ENFORCESANDBOX-EVAL","k":"notes","i":0,"c":"据 1：canExecute 首行 enabled=false ⇒ allowed（GovernanceManager.ts:123-125），governance.json enabled=false ⇒ :164 读点不可达。"}
+{"id":"TOOL-GOV-QC-ENFORCESANDBOX-EVAL","k":"notes","i":1,"c":"据 2：:480-487 在 executeGovernanceCheck 内，该方法全仓零调用点；checkCommand 仅 SandboxManager.execute（无生产调用）引用。"}
+{"id":"TOOL-GOV-QC-ENFORCESANDBOX-EVAL","k":"notes","i":2,"c":"据 3：治理实际执行的 executeWithConstraints 只是超时包装（SandboxManager.ts:312-318）⇒ 翻 true 只让设置页声称「已强制」。"}
+{"id":"TOOL-GOV-QC-ENFORCESANDBOX-EVAL","k":"notes","i":3,"c":"结论：维持 false；真实约束需评估「启用 GovernanceManager」本身（策略/Hook/权限二次校验），另立条目。"}

@@ -18575,6 +18575,28 @@
       "changelog": [],
       "reopenWhen": "若构建产物改到非 dist 目录、或引入需要跑编译后测试的流程时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-TEST-DIST-IGNORE）",
       "notes": "根因：bunfig 无 root 约束 ⇒ bun test 递归发现 app/dist/**/*.test.js（2026-11-28 构建）。改后实测：发现文件 3424 → 1725；bun run ci 全绿（14512 pass / 42 skip / 0 fail）。CI 干净检出无 dist，行为不变。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-TEST-DIST-IGNORE）"
+    },
+    {
+      "id": "TOOL-GOV-QC-ENFORCESANDBOX-EVAL",
+      "title": "Q-C 后半：enforceSandbox 是否默认开 —— 评估结论维持 false",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §7.3",
+      "stages": {
+        "discovered": true,
+        "fixed": false,
+        "testVerified": false,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": false,
+        "unitTested": false,
+        "e2eVerified": false
+      },
+      "code": [],
+      "tests": [],
+      "changelog": [],
+      "reopenWhen": "若启用 GovernanceManager（governance.enabled=true）或把 checkCommand 接入执行面时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-QC-ENFORCESANDBOX-EVAL）",
+      "notes": "据 1：canExecute 首行 enabled=false ⇒ allowed（GovernanceManager.ts:123-125），governance.json enabled=false ⇒ :164 读点不可达。据 2：:480-487 在 executeGovernanceCheck 内，该方法全…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-QC-ENFORCESANDBOX-EVAL）"
     }
   ]
 }

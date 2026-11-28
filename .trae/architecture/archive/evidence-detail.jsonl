@@ -8660,3 +8660,24 @@
 {"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"code#2","i":0,"c":"client/src/components/ChatArea/InlineApprovalActions.tsx"}
 {"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"tests#0","i":0,"c":"client/src/tests/tool-approval-ui.test.tsx"}
 {"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"tests#1","i":0,"c":"client/src/components/ChatArea/__tests__/inboxReplyTiers.test.ts"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"title","i":0,"c":"S7-b：新装默认 fail-closed（案 A），升级保留显式现值"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §7.2"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"reopenWhen","i":0,"c":"默认值语义、bashEnabled 是否默认开、或 enforceSandbox 是否参与判定有变时重开。"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"notes","i":0,"c":"真机三档（bun 直读真实配置 + 姿态函数）：真实配置 failClosed=true ⇒ failOpen=false 且 openRiskCodes 无 landlock-fail-open；"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"notes","i":1,"c":"新装缺省（landlock 段无 failClosed）⇒ 默认 true；显式 false ⇒ 保留且 failOpen=true。验证后已还原用户 config（升级不覆盖现值）。"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"notes","i":2,"c":"测试中显式传 failClosed=false 的降级用例保留；设置页「恢复默认」改为 failClosed=true。"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"code#0","i":0,"c":"packages/sandbox/src/sandbox/landlock/config.ts"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"code#1","i":0,"c":"packages/sandbox/src/sandbox/sandboxPosture.ts"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"code#2","i":0,"c":"packages/tool-code/src/tool-code/CodeRunner/CodeRunnerTool.ts"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"code#3","i":0,"c":"packages/tool-code/src/tool-code/index.ts"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"code#4","i":0,"c":"app/src/entrypoints/spiWiring.ts"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"code#5","i":0,"c":"client/src/components/views/sandbox/CommandSandboxPanel.tsx"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"code#6","i":0,"c":"client/src/services/sandboxService.ts"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"code#7","i":0,"c":"client/src/i18n/locales/zh/workspace.ts"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"code#8","i":0,"c":"client/src/i18n/locales/en/workspace.ts"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"tests#0","i":0,"c":"app/tests/permission/riskIsolationAsk.test.ts"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"tests#1","i":0,"c":"app/tests/sandbox/sandboxPosture.test.ts"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"tests#2","i":0,"c":"app/tests/tools/bashCommandGateRegistry.test.ts"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"tests#3","i":0,"c":"app/tests/tools/bashLandlockExec.test.ts"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"tests#4","i":0,"c":"app/tests/tools/bashWindowsSandbox.test.ts"}
+{"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"tests#5","i":0,"c":"client/src/components/views/sandbox/__tests__/CommandSandboxPanel.test.tsx"}

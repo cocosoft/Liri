@@ -99,7 +99,11 @@ import { feature } from '@openliri/kernel';
 // 2026-11-26（用户裁定「沙箱内执行 ⇒ 免审批」）：写隔离是否**真的**生效（与执行门控同源）
 import { isShellWriteIsolationEffective } from '@modules/sandbox';
 // 危险命令（不得因"沙箱覆盖"而免审批）—— 与审批卡的档位限制同一事实源
-import { requiresApprovalDespiteSandbox } from '@openliri/infra/permission/commandPatterns';
+import {
+  requiresApprovalDespiteSandbox,
+  // S8-c-2（2026-11-28，§7.4）：未登记的基命令不得因"写隔离"免审批（弹卡，不是拒绝）
+  isBaseCommandRegistered,
+} from '@openliri/infra/permission/commandPatterns';
 
 // G18（2026-10-11）：K-5 输出截断常量/函数已抽至 `./bashOutputTruncate`（**纯搬迁**，语义不变）。
 // 工具执行审批链路（P0-4 / S1-1）：已批准命令放行缓存
@@ -477,6 +481,9 @@ export class BashTool extends BaseTool {
       const sandboxCoversAsk =
         sandboxRequired &&
         isShellWriteIsolationEffective() &&
+        // S8-c-2（2026-11-28，§7.4）：静态危险词表之外的新命令不得被"写隔离"默认收编 ——
+        // 未登记基命令 ⇒ 弹卡（写隔离不覆盖读/网络，不能当作安全证明）
+        isBaseCommandRegistered(std.effectiveCommand) &&
         !requiresApprovalDespiteSandbox(command);
 
       // 报告开始执行

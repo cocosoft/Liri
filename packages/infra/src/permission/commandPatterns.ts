@@ -19,6 +19,9 @@ import {
   AUTO_MODE_HARD_DENY_TOKENS,
   DANGEROUS_BASE_COMMANDS,
 } from '../security/patterns/index.js';
+// S8-c-2（2026-11-28，§7.4）：基命令登记面（未登记 ⇒ 不得因"写隔离"免审批）
+// 走 bash 子模块的规范出口（R03-002：禁止子目录直连）
+import { classifyCommand } from '../security/bash/index.js';
 
 /** 高能力解释器（可执行任意代码；A4 解释器守卫同源） */
 export const HIGH_CAPABILITY_INTERPRETERS: ReadonlySet<string> = new Set([
@@ -260,6 +263,35 @@ export function isDangerousApprovalCommand(command: string): boolean {
 export function requiresApprovalDespiteSandbox(command: string): boolean {
   if (!isDangerousApprovalCommand(command)) return false;
   return !hasInlineCodeFlag(command);
+}
+
+/**
+ * 基命令是否**已登记**（S8-c-2，2026-11-28；11-26 盘点 §7.4）。
+ *
+ * `requiresApprovalDespiteSandbox` 的判据来自**静态危险词表** ⇒ 词表外的破坏性命令
+ * （新工具链 / 新包管理器）会被判「写隔离可覆盖」而**免审批**。写隔离只约束写（读与网络不限），
+ * 故"未知命令 ⇒ 免审批"不可接受。
+ *
+ * 判据：
+ * - `classifyCommand` 落 `unknown`（含 `./x` 这类未登记脚本）⇒ **不视为可覆盖** ⇒ 调用方弹卡；
+ * - `needs-confirmation`（解释器 / 删除 / 权限类）**保持既有口径**（内联代码由写隔离兜住、
+ *   删除/提权类另由危险命令表要求审批）⇒ 不因本判据额外弹卡；
+ * - `safe` / `dangerous` ⇒ 已登记（`dangerous` 仍由 `requiresApprovalDespiteSandbox` 兜住）。
+ */
+export function isBaseCommandRegistered(command: string): boolean {
+  const base =
+    command
+      .trim()
+      .split(/\s+/)[0]
+      ?.split(/[/\\]/)
+      .pop()
+      ?.toLowerCase()
+      // Windows 可执行扩展名不影响命令身份（`cmd.exe` ⇔ `cmd`）
+      .replace(/\.(exe|cmd|bat)$/, '') ?? '';
+  if (!base) return false;
+  // 正向列举"已登记"档（不写 `!== 'unknown'`：避免新增状态字面量，且分类新增档位时必须显式表态）
+  const kind = classifyCommand(base);
+  return kind === 'safe' || kind === 'dangerous' || kind === 'needs-confirmation';
 }
 
 /**

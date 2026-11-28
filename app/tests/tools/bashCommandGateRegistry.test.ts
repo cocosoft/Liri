@@ -113,3 +113,13 @@ describe('安全门登记表：豁免与失败分类', () => {
     expect(GATE_SRC).toContain("failureKind: 'safety_blocked'");
   });
 });
+
+// S8-c-2（2026-11-28，§7.4）：写隔离免审批的前置判据必须接线
+// （否则静态危险词表外的新命令会再次被"写隔离"默认收编 ⇒ 免审批）
+describe('沙箱免审批前置：基命令已登记', () => {
+  it('BashTool 的 sandboxCoversAsk 必须调用 isBaseCommandRegistered', () => {
+    expect(BASH_TOOL).toContain(
+      'isBaseCommandRegistered(std.effectiveCommand)'
+    );
+  });
+});

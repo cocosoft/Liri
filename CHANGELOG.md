@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **TOOL-GOV-S7C-WIRING**：治理接线：hooks 单点执行 + 治理判定补会话上下文（为开启 governance.enabled 做准备） —— 验证 tsc0|full14516-0|govlint0|hooks1；基线 非只读工具 hooks 每次执行两遍；治理判定不传上下文（进程默认档）；updatedInput 仅治理层应用（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S7C-WIRING）
 - ✅ **TOOL-GOV-TEST-DIST-IGNORE**：bun test 忽略 dist 编译产物（本地 ci 假失败根因） —— 验证 ci0|files3424to1725|tests14554-0；基线 bun test 递归发现 app/dist 的编译测试 ⇒ 本地全量 3424 文件 / 663 假失败（详情见 archive/evidence-detail.jsonl#TOOL-GOV-TEST-DIST-IGNORE）
 - ✅ **TOOL-GOV-S7B-CONSISTENCY**：S7-b 收尾：残留旧默认断言与陈旧文案清理；全量测试口径去 stale dist —— 验证 srctest14512-0|gates3|tsc0；基线 codeRunnerLandlockConfig 断言 failClosed=false；启动播报称 2026-08-25 既定决策；本机 bun test 混入 app/dist 致 663 假失败（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S7B-CONSISTENCY）
 - ✅ **TOOL-GOV-S7B-FAILCLOSED-DEFAULT**：新装默认 failClosed=true；升级保留显式现值；code_run 自证判据抽纯函数 —— 验证 apptsc0|clienttsc0|unit625-0|real3；基线 默认 false：helper 初始化失败/能力缺失即静默降级为无内核约束执行（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S7B-FAILCLOSED-DEFAULT）

@@ -723,6 +723,8 @@ jobs:
         bun run lint:tool-risk
         bun run lint:tool-governance
         bun run lint:tool-interception-reasons
+        # 2026-11-28（11-26 盘点 §15.3）：声明枚举 ⊂ 已实现分支（棘轮，只拦增量）。
+        bun run lint:tool-enum-coverage
         # 2026-11-23：两项**孤儿门禁**（只定义、从未被 ci / 本工作流 / pre-commit 调用）接入。
         # 均静态只读且 <0.3s：验收标准「仅形式命中」棘轮、影子工具处置登记。
         bun run lint:acceptance

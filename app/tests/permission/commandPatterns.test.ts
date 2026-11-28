@@ -16,6 +16,8 @@ import {
   buildCommandContentPattern,
   isDangerousApprovalCommand,
   requiresApprovalDespiteSandbox,
+  // S8-c-2（§7.4）：基命令登记面
+  isBaseCommandRegistered,
   isInterpreterCommandHead,
   normalizeCommandHead,
 } from '@openliri/infra/permission/commandPatterns';
@@ -155,5 +157,23 @@ describe('壳内建与危险命令头：不得按前缀授权（2026-11-25）', 
     expect(requiresApprovalDespiteSandbox('rm -rf build')).toBe(true);
     expect(requiresApprovalDespiteSandbox('del /s /q C:\\temp')).toBe(true);
     expect(requiresApprovalDespiteSandbox('format C:')).toBe(true);
+  });
+
+  // S8-c-2（2026-11-28，§7.4）：未登记的基命令不得因"写隔离"免审批
+  it('isBaseCommandRegistered：已登记 ⇒ true；未登记 / ./ 形态 ⇒ false', () => {
+    expect(isBaseCommandRegistered('mkdir out')).toBe(true);
+    expect(isBaseCommandRegistered('git status')).toBe(true);
+    // Windows 内建已登记（S8-c-1），`.exe` 不影响命令身份
+    expect(
+      isBaseCommandRegistered('C:\\Windows\\System32\\cmd.exe /c dir')
+    ).toBe(true);
+    expect(isBaseCommandRegistered('copy a b')).toBe(true);
+    // needs-confirmation（解释器 / 删除类）保持既有口径 ⇒ 视为已登记
+    expect(isBaseCommandRegistered('python script.py')).toBe(true);
+    expect(isBaseCommandRegistered('del old.txt')).toBe(true);
+    // 真正未登记的新工具链 / 相对路径脚本 ⇒ 不免审批
+    expect(isBaseCommandRegistered('liri-brand-new-tool --do')).toBe(false);
+    expect(isBaseCommandRegistered('./deploy.sh')).toBe(false);
+    expect(isBaseCommandRegistered('   ')).toBe(false);
   });
 });

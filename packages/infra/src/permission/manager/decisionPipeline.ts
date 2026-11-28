@@ -32,7 +32,7 @@ import { recordRuleHit } from '../ruleHitStats';
 import {
   ModeHandlerDeps,
   handleAuto,
-  handleBypassPermissions,
+  handleBypass,
   handleDefault,
   handleDontAsk,
   handlePlan,
@@ -136,8 +136,16 @@ export async function checkPermissionInner(
   let decision: PermissionDecision;
   switch (effectiveMode) {
     case PermissionMode.BYPASS:
-      // D4（2026-11-27）：传入工具与入参，让"受保护路径地板"在 bypass 档也生效
-      decision = handleBypassPermissions(toolOrName, input);
+      // D4（2026-11-27）：传入工具与入参，让"受保护路径地板"在 bypass 档也生效。
+      // Q1（2026-11-28）：bypass **不得越过硬 deny**（deny 规则 / 命令黑名单 / 指纹 deny）；
+      // ask 仍被忽略（bypass 的语义是不打断），由 `handleBypass` 统一实现。
+      decision = await handleBypass(
+        deps.modeHandlerDeps,
+        toolOrName,
+        input,
+        permissionContext,
+        ruleContext
+      );
       break;
     case PermissionMode.DONT_ASK:
       decision = await handleDontAsk(

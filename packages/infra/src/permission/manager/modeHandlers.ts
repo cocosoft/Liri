@@ -218,6 +218,98 @@ function resolveMatchRoots(
   }
 
   /**
+   * Q1（2026-11-28）：**硬 deny 评估**（只返回 deny 结论）。
+   *
+   * 覆盖与 `handleDefault` / `handleDontAsk` 同源的 deny 面：
+   * A 体系工具级 deny → RBAC deny → 命令级黑名单 deny → 内容 / 指纹级 deny。
+   * `ask` 与 `allow` 的取舍留给调用档位（`bypass` 忽略 ask；`dontAsk` 转拒绝）。
+   *
+   * 刻意不复用 `handleDontAsk`：那一档会把 ask 规则 / ask 命令**转成 deny**，
+   * 而 bypass 的语义是"不要问"，不是"把可问的都拒掉"。
+   */
+  async function evaluateHardDeny(
+    deps: ModeHandlerDeps,
+    toolOrName: Tool | string,
+    input: Record<string, unknown>,
+    context: PermissionContext,
+    ruleContext?: RuleContext
+  ): Promise<PermissionDecision | null> {
+    const toolName =
+      typeof toolOrName === 'string' ? toolOrName : toolOrName.name;
+
+    const denyRule = deps.ruleManager.getDenyRuleForTool(toolName);
+    if (denyRule) {
+      deps.denialTracker.trackDenial(toolName, context.sessionId);
+      return denyByRule(toolName, denyRule);
+    }
+
+    const effectiveRoles = resolveFineGrainedRoles(
+      context.userRoles,
+      context.userRole
+    );
+    const fineGrained = await deps.checkFineGrainedRules(
+      toolName,
+      context.userId,
+      effectiveRoles,
+      context.sessionId
+    );
+    if (fineGrained.deny) {
+      deps.denialTracker.trackDenial(toolName, context.sessionId);
+      return fineGrained.deny;
+    }
+
+    if (isCommandToolName(toolName) && typeof input.command === 'string') {
+      const cmdDecision = checkCommandCustomRules(input.command);
+      if (cmdDecision?.type === PermissionDecisionType.DENY) return cmdDecision;
+    }
+
+    const approvalFingerprint = hashApprovalFingerprint(
+      resolveApprovalFingerprint(toolOrName, input)
+    );
+    const matchingDenyRule = deps.ruleManager.getMatchingRule(
+      toolName,
+      input,
+      PermissionBehavior.DENY,
+      ruleContext,
+      {
+        fingerprint: approvalFingerprint,
+        workspaceRoots: resolveMatchRoots(context),
+      }
+    );
+    if (matchingDenyRule) {
+      deps.denialTracker.trackDenial(toolName, context.sessionId);
+      return denyByRule(toolName, matchingDenyRule, approvalFingerprint);
+    }
+
+    return null;
+  }
+
+  /**
+   * Q1（2026-11-28）：`bypass` 档 = 既有安全地板 + **硬 deny**（不再无条件放行）。
+   *
+   * 顺序：受保护路径 / killswitch（`handleBypassPermissions`）→ 显式 deny 规则 /
+   * RBAC deny / 命令黑名单 / 内容指纹 deny → allow。`ask` 仍被忽略（bypass 不打断）。
+   */
+  export async function handleBypass(
+    deps: ModeHandlerDeps,
+    toolOrName: Tool | string,
+    input: Record<string, unknown>,
+    context: PermissionContext,
+    ruleContext?: RuleContext
+  ): Promise<PermissionDecision> {
+    const base = handleBypassPermissions(toolOrName, input);
+    if (base.type === PermissionDecisionType.DENY) return base;
+    const hardDeny = await evaluateHardDeny(
+      deps,
+      toolOrName,
+      input,
+      context,
+      ruleContext
+    );
+    return hardDeny ?? base;
+  }
+
+  /**
    * 处理不询问模式
    * @param toolOrName 工具对象或工具名称
    * @param input 工具输入

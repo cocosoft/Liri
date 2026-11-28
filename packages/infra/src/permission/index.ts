@@ -150,6 +150,8 @@ export type {
 
 // P1（2026-11-04）：权限判定的**唯一出口**（归一为 `PolicyDecision`，不复制判定链）
 export { resolvePolicy } from './resolvePolicy';
+// Q3（2026-11-28）：有效权限档解析（会话档 > 实例档）—— 执行层据此分派"工具内 ask"
+export { resolveEffectiveMode } from './manager/moduleScope';
 export type {
   PolicyDecision,
   PolicyDecisionPort,

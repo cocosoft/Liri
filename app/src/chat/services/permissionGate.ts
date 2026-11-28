@@ -24,7 +24,8 @@ import {
   getEffectivePermissionRole,
   getEffectivePermissionRoles,
   resolveApprovalFingerprint,
-  type PermissionMode,
+  resolveEffectiveMode,
+  PermissionMode,
   type ToolPermissionPort,
 } from '@openliri/infra/permission';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
@@ -78,6 +79,14 @@ export interface ToolPermissionGateOutcome {
   result: ToolResult | null;
   /** 允许且由会话权限档自动放行时的来源标注 */
   autoInfo?: { autoApproved: true; approvalSource?: string };
+  /**
+   * Q3（2026-11-28）：本次生效的权限档（会话档 > 实例档）。
+   *
+   * 供执行层把「工具内 `requireApproval`」按档分派（`bypass` 直接执行 /
+   * `dontAsk` 不建卡直接拒绝 / 其余照旧建卡）。权限管理器未注入 ⇒ `undefined`
+   *（测试 fail-open 路径，保持既有"建卡"行为）。
+   */
+  effectivePermissionMode?: PermissionMode;
 }
 
 export async function applyToolPermissionGate(
@@ -103,12 +112,19 @@ export async function applyToolPermissionGate(
 
   // P3（2026-11-07，方案 §2.3-4）：会话权限档自动放行的来源（供调用方稳态日志标注）
   let autoInfo: { autoApproved: true; approvalSource?: string } | undefined;
+  // Q3（2026-11-28）：本次生效的权限档（与判定同源：`resolveEffectiveMode`）
+  let effectivePermissionMode: PermissionMode | undefined;
 
   if (deps.getPermissionManager()) {
     // P1（2026-11-03）：权限判定的**唯一入口**（与 HTTP/CoreAPI 路径共用，见
     // `packages/infra/src/permission/authorizeToolCall.ts`）—— 此前这里内联构造
     // 上下文并自行解构 `checkPermissionForTool` 返回值，两套入口各写一份口径。
     const pm = deps.getPermissionManager() as ToolPermissionPort;
+    // Q3：会话档优先，缺省回落实例档（与判定链 `resolveEffectiveMode` 同一函数）
+    effectivePermissionMode = resolveEffectiveMode(
+      deps.getSessionPermissionMode?.(toolCall.sessionId),
+      pm.getMode?.() ?? PermissionMode.DEFAULT
+    );
     // R07-3（2026-10-07）：非幂等工具的「重试」⇒ 执行前**主动分流**为审批
     // （原实现仅把 `[重试注意]` 写进 tool 结果回传模型，属**被动**提示）。
     // 多租户 P0 阶段 2：把**身份位**带进权限判定 —— 已认证请求各带各的角色；
@@ -275,5 +291,5 @@ export async function applyToolPermissionGate(
         : undefined;
   }
 
-  return { result: null, autoInfo };
+  return { result: null, autoInfo, effectivePermissionMode };
 }

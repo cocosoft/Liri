@@ -13,7 +13,10 @@
  */
 import { getLogger } from '@openliri/infra/monitoring';
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
-import { resolveApprovalFingerprint } from '@openliri/infra/permission';
+import {
+  resolveApprovalFingerprint,
+  PermissionMode,
+} from '@openliri/infra/permission';
 // P2-1（2026-11-24，R09-013）：工具执行瞬态转移落 `state/transition` 审计
 import { emitStateTransitionAudit } from '@openliri/infra/state/engine/stateTransitionAudit';
 // 转移起点走 toolCall 机唯一事实源常量（不在业务文件裸写 'running'）
@@ -73,6 +76,8 @@ export interface ToolApprovalOutcomeParams {
     output?: string;
     error?: unknown;
   }>;
+  /** Q3（2026-11-28）：本次生效的权限档（缺省 ⇒ 按既有"建卡"行为） */
+  permissionMode?: PermissionMode;
   deps: ToolApprovalOutcomeDeps;
 }
 
@@ -86,6 +91,38 @@ export async function resolveToolApprovalOutcome(
     (toolResult as { status?: string }).status ===
       (ToolExecutionStatus.REQUIRES_APPROVAL as string);
   if (!needsApproval) return null;
+
+  // Q3（2026-11-28）：工具内 ask 接受**权限模式分派** —— 否则"模式"只管权限层半条链：
+  // `bypass`（全自动）⇒ 直接复跑执行（工具侧硬拦截仍照跑）；
+  // `dontAsk`（不询问）⇒ 不建卡，按拒绝返回（语义见 autonomyPermission：不询问 = 不产生询问）。
+  // 其余档位（default / auto / plan）⇒ 保持既有"提交审批卡"行为。
+  if (params.permissionMode === PermissionMode.BYPASS) {
+    logger.info('bypass 档：跳过工具内审批卡，直接执行', {
+      toolName: toolCall.name,
+      toolCallId: toolCall.id,
+    });
+    const retried = await executeAgain();
+    return {
+      toolCallId: toolCall.id,
+      toolName: toolCall.name,
+      result: retried.data ?? retried.output,
+      error: typeof retried.error === 'string' ? retried.error : undefined,
+    };
+  }
+  if (params.permissionMode === PermissionMode.DONT_ASK) {
+    logger.warn('dontAsk 档：工具内审批不建卡，按拒绝返回', {
+      toolName: toolCall.name,
+      toolCallId: toolCall.id,
+    });
+    return {
+      toolCallId: toolCall.id,
+      toolName: toolCall.name,
+      result: null,
+      error:
+        `工具 '${toolCall.name}' 需要确认，但当前为「不询问」档（不会生成审批卡）：` +
+        '本次调用未执行；请切换权限档后重试。',
+    };
+  }
 
   // P2-1（R09-013）：瞬态机第一次转移（running → requires_approval）。
   // 取值走枚举成员 / 注入常量（`stateMachineHygiene` 禁止裸字面量）。

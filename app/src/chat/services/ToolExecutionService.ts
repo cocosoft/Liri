@@ -845,6 +845,8 @@ export class ToolExecutionService {
     if (permissionGate.result) return permissionGate.result;
     // P3（2026-11-07，方案 §2.3-4）：会话权限档自动放行的来源（供下方稳态日志标注）
     const permissionAutoInfo = permissionGate.autoInfo;
+    // Q3（2026-11-28）：本次生效的权限档（与权限判定同源）—— 供工具内 ask 分派
+    const effectivePermissionMode = permissionGate.effectivePermissionMode;
 
     // 排查 J-1.4：权限通过（含放行缓存命中）后继续执行——记录 sessionId 是否透传（BashTool 放行缓存依赖）
     // P2-1（2026-11-04）：这是"一切正常"的逐工具稳态日志（实测 2 039 条）⇒ debug；
@@ -937,6 +939,18 @@ export class ToolExecutionService {
         const context = {
           toolUseId: normalizedToolCall.id,
           sessionId: toolCall.sessionId,
+          // Q3（2026-11-28）：`bypass` 档把"已自动放行"透传给工具 —— 工具内的 **ask 级**
+          // 拦截（requireApproval）随之跳过；deny / 硬拦截一律照跑（工具侧既有实现）。
+          // 其余档位不注入（`dontAsk` 不得自动执行需要确认的操作）。
+          ...(effectivePermissionMode === 'bypass'
+            ? {
+                policyContext: {
+                  permissionAuthorized: true,
+                  autoApproved: true,
+                  permissionMode: effectivePermissionMode,
+                },
+              }
+            : {}),
           // PR-3a（2026-10-23）：注入本次执行的沙箱信号（审批卡证据；PR-3b 的豁免判定读它）。
           // 无隔离证据 ⇒ `mode: 'none'`（fail-closed，不当成"沙箱内已放行"）；
           // 文件类工具在隔离工作区执行时按 `modeHint` 如实上报（与权限判定同口径）。
@@ -1019,6 +1033,10 @@ export class ToolExecutionService {
           toolCall,
           args: normalizedToolCall.arguments,
           toolResult,
+          // Q3（2026-11-28）：工具内 ask 按生效权限档分派（bypass 直接执行 / dontAsk 不建卡）
+          ...(effectivePermissionMode
+            ? { permissionMode: effectivePermissionMode }
+            : {}),
           executeAgain: () =>
             registry.executeTool(
               {

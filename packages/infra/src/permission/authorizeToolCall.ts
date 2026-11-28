@@ -68,6 +68,13 @@ export interface ToolPermissionPort {
     input?: Record<string, unknown>,
     context?: ToolAuthorizeContext
   ): Promise<ToolPermissionPortResult>;
+  /**
+   * Q3（2026-11-28）：实例当前权限档（`PermissionManager.getMode()`）。
+   *
+   * 执行层据此把「工具内 `requireApproval`」按档分派（`bypass` ⇒ 直接执行、
+   * `dontAsk` ⇒ 不建卡直接拒绝）。缺省 ⇒ 无法判定，保持既有行为（提交审批卡）。
+   */
+  getMode?(): PermissionMode;
 }
 
 /** `checkPermissionForTool` 的返回结构（与 `PermissionManager` 实现逐字段对齐） */

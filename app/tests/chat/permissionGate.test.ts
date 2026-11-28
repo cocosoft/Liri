@@ -214,4 +214,38 @@ describe('applyToolPermissionGate：权限闸门四条出口（特征化）', ()
 
     expect(outcome.result).toBeNull();
   });
+
+  // Q3（2026-11-28）：回传生效权限档（供工具内 ask 分派）
+  it('⑤ 生效权限档：会话档优先，缺省回落实例档', async () => {
+    stubAuthorize({ allowed: true });
+
+    const sessionMode = await applyToolPermissionGate({
+      toolCall,
+      args,
+      deps: makeDeps({ getSessionPermissionMode: () => 'bypass' }),
+    });
+    expect(sessionMode.effectivePermissionMode).toBe('bypass');
+
+    const instanceMode = await applyToolPermissionGate({
+      toolCall,
+      args,
+      deps: makeDeps({
+        getPermissionManager: () =>
+          ({
+            checkPermissionForTool: async () => ({ allowed: true }),
+            getMode: () => 'dontAsk',
+          }) as ToolPermissionPort,
+      }),
+    });
+    expect(instanceMode.effectivePermissionMode).toBe('dontAsk');
+  });
+
+  it('⑥ 权限管理器未注入 ⇒ 生效权限档未知（undefined，不猜）', async () => {
+    const outcome = await applyToolPermissionGate({
+      toolCall,
+      args,
+      deps: makeDeps({ getPermissionManager: () => undefined }),
+    });
+    expect(outcome.effectivePermissionMode).toBeUndefined();
+  });
 });

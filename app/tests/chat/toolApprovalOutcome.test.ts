@@ -11,6 +11,7 @@
  *  ④ 提交失败 ⇒ 如实回传工具自身 error / output（不伪造成"等待审批"）。
  */
 import { describe, expect, it } from 'bun:test';
+import { PermissionMode } from '@openliri/infra/permission';
 
 import {
   resolveToolApprovalOutcome,
@@ -97,5 +98,52 @@ describe('resolveToolApprovalOutcome：审批结果整形（特征化）', () =>
     });
 
     expect(outcome).toMatchObject({ error: 'denied by tool' });
+  });
+
+  // Q3（2026-11-28）：工具内 ask 接受权限模式分派
+  it('⑤ bypass 档 ⇒ 不建卡、直接复跑执行', async () => {
+    let runs = 0;
+    let submitted = 0;
+    const outcome = await resolveToolApprovalOutcome({
+      toolCall,
+      args,
+      toolResult: { requireApproval: true },
+      permissionMode: PermissionMode.BYPASS,
+      executeAgain: async () => {
+        runs++;
+        return { data: { ok: true } };
+      },
+      deps: makeDeps({
+        submitToolApproval: async () => {
+          submitted++;
+          return 'inbox-x';
+        },
+      }),
+    });
+
+    expect(runs).toBe(1);
+    expect(submitted).toBe(0);
+    expect(outcome).toMatchObject({ result: { ok: true }, error: undefined });
+  });
+
+  it('⑥ dontAsk 档 ⇒ 不建卡，按拒绝返回并说明原因', async () => {
+    let submitted = 0;
+    const outcome = await resolveToolApprovalOutcome({
+      toolCall,
+      args,
+      toolResult: { requireApproval: true, approvalReason: 'risky' },
+      permissionMode: PermissionMode.DONT_ASK,
+      executeAgain: async () => ({}),
+      deps: makeDeps({
+        submitToolApproval: async () => {
+          submitted++;
+          return 'inbox-x';
+        },
+      }),
+    });
+
+    expect(submitted).toBe(0);
+    expect(outcome?.result).toBeNull();
+    expect(outcome?.error).toContain('不询问');
   });
 });

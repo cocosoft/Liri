@@ -31,6 +31,11 @@ import {
   buildPowerShellInvocation,
   runPowerShellCommand,
 } from './powershellWindowsSandbox';
+// 2026-11-28（§7.6）：安全门登记表 —— 拦截码唯一来源（与 bash `commandGateRegistry` 对称）
+import {
+  PS_GATE_CODES,
+  type PowerShellSecurityCode,
+} from './powerShellGateRegistry';
 import * as path from 'path';
 import { realpathSync, existsSync } from 'fs';
 import {
@@ -536,12 +541,8 @@ export function isPowerShellCommandAllowed(command: string): boolean {
 export interface PowerShellSecurityDecision {
   allowed: boolean;
   behavior: 'allow' | 'ask' | 'deny';
-  /** 拒绝码（与 `PowerShellTool.execute` 既有 metadata.errorCode 逐字一致） */
-  code?:
-    | 'SECURITY_DENIED'
-    | 'USER_CONFIRMATION_REQUIRED'
-    | 'COMMAND_NOT_ALLOWED'
-    | 'SANDBOX_SECURITY_DENIED';
+  /** 拒绝码（唯一来源 = `powerShellGateRegistry.ts`；与 `metadata.errorCode` 逐字一致） */
+  code?: PowerShellSecurityCode;
   /** 人读原因（不含 "安全检查失败:" 等前缀，由调用方按自身语义拼装） */
   message?: string;
 }
@@ -594,7 +595,7 @@ export function evaluatePowerShellSecurity(
     return {
       allowed: false,
       behavior: 'deny',
-      code: 'SECURITY_DENIED',
+      code: PS_GATE_CODES.securityAnalyzerDeny,
       message: securityResult.message || '命令被阻止执行',
     };
   }
@@ -602,7 +603,7 @@ export function evaluatePowerShellSecurity(
     return {
       allowed: false,
       behavior: 'ask',
-      code: 'USER_CONFIRMATION_REQUIRED',
+      code: PS_GATE_CODES.securityAnalyzerAsk,
       message: securityResult.message || '此命令需要确认后执行',
     };
   }
@@ -617,7 +618,7 @@ export function evaluatePowerShellSecurity(
     return {
       allowed: false,
       behavior: 'deny',
-      code: 'COMMAND_NOT_ALLOWED',
+      code: PS_GATE_CODES.commandWhitelist,
       message:
         `PowerShell 命令被拒绝：${notAllowed.reason}` +
         (notAllowed.verb ? `｜动词：${notAllowed.verb}` : '') +
@@ -630,7 +631,7 @@ export function evaluatePowerShellSecurity(
     return {
       allowed: false,
       behavior: 'deny',
-      code: 'SANDBOX_SECURITY_DENIED',
+      code: PS_GATE_CODES.sandboxChecker,
       message: sandboxCheckResult.reason,
     };
   }

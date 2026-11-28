@@ -198,6 +198,27 @@ const READ_ONLY_BASES = READ_ONLY_BASE_COMMANDS;
     expect(r.out).toContain('未登记审批终局预检');
   });
 
+  // 2026-11-28（11-26 盘点 §11.4③）：登记面扩到**全仓**（此前只扫 app/src/tools/bash/）
+  it('负向对照：bash 之外新增未登记 ask 出口 ⇒ exit 1（全仓化）', () => {
+    const dir = fixture(
+      `export const ask = { requireApproval: true };\n`,
+      'app/src/tools/other/NewAsk.ts'
+    );
+    const r = run(dir);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('NewAsk.ts');
+    expect(r.out).toContain('未登记审批终局预检');
+  });
+
+  it('豁免登记：纯本地写 ask 出口（带理由）⇒ exit 0', () => {
+    const dir = fixture(
+      `export const ask = { requireApproval: true };\n`,
+      'app/src/knowledge/tools/KnowledgeWriteTool.ts'
+    );
+    const r = run(dir);
+    expect(r.status).toBe(0);
+  });
+
   it('负向对照：BashTool 丢掉审批终局预检引用 ⇒ exit 1', () => {
     const dir = fixture(
       `export const execute = () => null;\n`,

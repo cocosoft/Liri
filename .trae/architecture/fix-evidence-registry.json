@@ -18398,6 +18398,37 @@
       ],
       "changelog": [],
       "reopenWhen": "审批档位分级调整，或该档改为需二次确认时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-Q2-HIGH-RISK-COLLAPSE）"
+    },
+    {
+      "id": "TOOL-GOV-S6B-SELF-PROOF-WIRING",
+      "title": "S6 真机复验：免问自证在懒加载与只读命令上的两处误判已修复",
+      "source": "真机复验（dev server 127.0.0.1:18990，2026-11-28）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": true
+      },
+      "code": [
+        "app/src/tools/utils/ToolLazyWrapper.ts",
+        "app/src/tools/bash/BashTool.ts",
+        "app/src/tools/PowerShellTool/PowerShellTool.ts",
+        "packages/infra/src/utils/toolContract/Tool.ts",
+        "packages/infra/src/permission/PermissionChecker.ts"
+      ],
+      "tests": [
+        "app/tests/tools/toolLazyWrapperForwarding.test.ts",
+        "app/tests/permission/riskIsolationAsk.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "ToolLazyWrapper 新增转发位、或执行门控 / 只读判据变化时重开本条。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S6B-SELF-PROOF-WIRING）",
+      "notes": "复验矩阵（真机）：S7-a GET /v1/sandbox/status ⇒ posture.failOpen=true、governance.sandboxEnforced=false；S2 monitor disk/network ⇒ success=false（结构化原因）、memory ⇒ success=t…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S6B-SELF-PROOF-WIRING）"
     }
   ]
 }

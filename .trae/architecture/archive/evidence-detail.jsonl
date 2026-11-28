@@ -8628,3 +8628,17 @@
 {"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"code#3","i":0,"c":"client/src/i18n/locales/zh/base.ts"}
 {"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"code#4","i":0,"c":"client/src/i18n/locales/en/base.ts"}
 {"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"tests#0","i":0,"c":"client/src/components/ChatArea/__tests__/inboxReplyTiers.test.ts"}
+{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"title","i":0,"c":"S6 真机复验：免问自证在懒加载与只读命令上的两处误判已修复"}
+{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"source","i":0,"c":"真机复验（dev server 127.0.0.1:18990，2026-11-28）"}
+{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"reopenWhen","i":0,"c":"ToolLazyWrapper 新增转发位、或执行门控 / 只读判据变化时重开本条。"}
+{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"notes","i":0,"c":"复验矩阵（真机）：S7-a GET /v1/sandbox/status ⇒ posture.failOpen=true、governance.sandboxEnforced=false；S2 monitor disk/network ⇒ success=false（结构化原因）、memory ⇒ success=true；pdf extract ⇒ "}
+{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"notes","i":1,"c":"success=false（明确不可用）、generate ⇒ success=true；S1 V7 两条命令 ⇒ success=false 且含 sandbox_denied: write（exit 0 + stderr 拒绝访问），越界目录 Test-Path 均为 False；S6 simulate ⇒ bash echo/dir、notebook "}
+{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"notes","i":2,"c":"executeCell、computer_use screenshot 为 allow，agent / computer_use click 为 ask；Q1 bypass 会话下内容级 deny 规则命中 ⇒ Permission denied（规则已删除）。探针清理：会话已删、生成的 PDF 已删、规则已删、越界目录不存在。未做真机：S9（需真实插件安装"}
+{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"notes","i":3,"c":"）/ Q2（需待审批卡 UI），均已有单测覆盖。"}
+{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"code#0","i":0,"c":"app/src/tools/utils/ToolLazyWrapper.ts"}
+{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"code#1","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"code#2","i":0,"c":"app/src/tools/PowerShellTool/PowerShellTool.ts"}
+{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"code#3","i":0,"c":"packages/infra/src/utils/toolContract/Tool.ts"}
+{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"code#4","i":0,"c":"packages/infra/src/permission/PermissionChecker.ts"}
+{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"tests#0","i":0,"c":"app/tests/tools/toolLazyWrapperForwarding.test.ts"}
+{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"tests#1","i":0,"c":"app/tests/permission/riskIsolationAsk.test.ts"}

@@ -70,6 +70,13 @@ export interface SandboxPosture {
     available: boolean;
   };
   /**
+   * S7-a（2026-11-28）：**fail-open 姿态布尔值**（`!landlock.failClosed`）。
+   *
+   * 与 `openRiskCodes` 里的 `landlock-fail-open` 同源，但单独给布尔位，供状态面
+   * 直接消费（前端/围栏不必从风险数组反推）；只做**描述**，不改任何判定。
+   */
+  failOpen: boolean;
+  /**
    * 2026-11-26（用户裁定）：**命令工具的写隔离是否真的生效**。
    *
    * `true` = 非只读命令会被强制在平台写隔离内执行（Windows Low IL / macOS Seatbelt /
@@ -183,6 +190,8 @@ export function describeSandboxPosture(
     permissionLevel,
     bashSandboxReason,
     landlock,
+    // S7-a：fail-open 布尔位（与 `landlock-fail-open` 风险码同源）
+    failOpen: !landlock.failClosed,
     shellWriteIsolated,
     shellWriteIsolation,
     capabilities,

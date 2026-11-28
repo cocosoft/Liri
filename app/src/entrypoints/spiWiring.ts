@@ -517,6 +517,10 @@ export async function registerAllSpis(
     const { feature } = await import('@openliri/kernel');
     const sandboxPosture = describeSandboxPosture();
     const bashInterpreterGuard = feature('BASH_INTERPRETER_GUARD');
+    // S7-a（2026-11-28）：治理层的「沙箱约束校验」是否生效（`enforceSandbox`，默认 false）。
+    // 状态面如实标注，不改默认值；取值在每次读取时现取（配置可热更新）。
+    const { governanceConfigManager } =
+      await import('@modules/governance/managers/GovernanceConfigManager');
 
     await registerSandboxSpi(container, {
       // 端口输入为 `Record<string, unknown>`，SandboxManager 期望具名字段
@@ -560,6 +564,8 @@ export async function registerAllSpis(
           // P2（2026-11-07）：bash 隔离状态原因（enforced / switch-off / platform-unsupported）
           bashSandboxReason: sandboxPosture.bashSandboxReason,
           landlock: sandboxPosture.landlock,
+          // S7-a：fail-open 布尔位（与 openRiskCodes 的 landlock-fail-open 同源）
+          failOpen: sandboxPosture.failOpen,
           // 2026-11-26（用户裁定）：非只读命令是否真的强制写隔离（决定设置页那行文案）
           shellWriteIsolated: sandboxPosture.shellWriteIsolated,
           // 2026-11-27（A 组）：写隔离的**具体后端**（landlock / sandbox-exec / windows-low-il / none）
@@ -569,6 +575,11 @@ export async function registerAllSpis(
           openRiskCodes: sandboxPosture.openRiskCodes,
           // A5-①：解释器命令二次确认开关（默认关）—— 让用户看到"现在到底受不受这道门保护"
           bashInterpreterGuard,
+        },
+        // S7-a（2026-11-28）：治理沙箱校验是否真的生效（`enforceSandbox` 默认 false）。
+        // `false` ⇒ 设置页「沙箱约束」仅展示，不参与执行判定 —— 必须如实告知。
+        governance: {
+          sandboxEnforced: governanceConfigManager.getConfig().enforceSandbox,
         },
       }),
     });

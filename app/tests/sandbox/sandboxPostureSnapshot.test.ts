@@ -74,6 +74,8 @@ function source(
         failClosed: false,
         available: false,
       },
+      // S7-a（2026-11-28）：fail-open 布尔位（与 `landlock-fail-open` 同源）
+      failOpen: true,
       openRisks: ['当前进程无隔离证据（mode=none）'],
       openRiskCodes: ['mode-none', 'landlock-fail-open'],
     },

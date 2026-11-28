@@ -217,6 +217,9 @@ const enWorkspace = {
     resourceLimitPlugins: "Resource Limit Plugins",
     activeExecutions: "Active Executions",
     constraints: "Isolation Constraints",
+    // S7-a (2026-11-28): governance enforceSandbox=false ⇒ these constraints do not gate commands
+    constraintsInactive:
+      "Currently not enforced (display only): the governance sandbox constraint check (enforceSandbox) is off, so these constraints do not gate command execution.",
     maxDuration: "Max duration:",
     allowedCommandsLabel: "Allowed commands:",
     deniedCommandsLabel: "Denied commands:",

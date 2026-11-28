@@ -208,6 +208,9 @@ const zhWorkspace = {
     resourceLimitPlugins: "资源限制插件",
     activeExecutions: "活跃执行",
     constraints: "隔离约束",
+    // S7-a（2026-11-28）：治理层 enforceSandbox=false ⇒ 下列约束不参与命令拦截
+    constraintsInactive:
+      "当前未生效（仅展示）：治理层的沙箱约束校验（enforceSandbox）处于关闭状态，下列约束不参与命令拦截。",
     maxDuration: "运行时长上限：",
     allowedCommandsLabel: "允许命令白名单：",
     deniedCommandsLabel: "禁止命令黑名单：",

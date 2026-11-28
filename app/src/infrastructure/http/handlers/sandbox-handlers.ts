@@ -190,6 +190,8 @@ export async function handleGetSandboxStatus(
         runtimeIsolation: status.runtimeIsolation,
         // A5-①（2026-11-05）：姿态 + fail-open 风险（语言中立编码），供设置页如实展示
         posture: status.posture ?? null,
+        // S7-a（2026-11-28）：治理沙箱校验是否生效（`enforceSandbox=false` ⇒ 约束仅展示）
+        governance: status.governance ?? null,
       })
     );
   } catch (err) {

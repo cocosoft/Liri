@@ -81,4 +81,11 @@ describe('sandbox runtimeIsolation（P1-1）', () => {
     const [cfg, st] = await Promise.all([getConfig(), getStatus()]);
     expect(cfg.runtimeIsolation).toBe(st.runtimeIsolation);
   });
+
+  // S7-a（2026-11-28）：治理沙箱校验是否生效必须如实出现在状态面
+  it('status 带 governance.sandboxEnforced（SPI 未注册 ⇒ null，不伪造）', async () => {
+    const body = await getStatus();
+    expect('governance' in body).toBe(true);
+    expect(body.governance).toBeNull();
+  });
 });

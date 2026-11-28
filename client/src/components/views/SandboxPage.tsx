@@ -357,6 +357,14 @@ function SandboxPage() {
                 <h3 className={`text-lg font-semibold mb-4 ${valueClass}`}>
                   {t("sandbox.constraints")}
                 </h3>
+                {/* S7-a（2026-11-28）：enforceSandbox=false 时约束仅展示，不参与执行判定 */}
+                {status.governance?.sandboxEnforced === false && (
+                  <p
+                    className={`text-xs mb-3 ${isDark ? "text-amber-400" : "text-amber-600"}`}
+                  >
+                    {t("sandbox.constraintsInactive")}
+                  </p>
+                )}
                 <div className="space-y-3 text-sm">
                   <div>
                     <span className={mutedClass}>

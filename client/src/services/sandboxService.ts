@@ -45,6 +45,11 @@ export interface SandboxStatus {
       available: boolean;
     };
     /**
+     * S7-a（2026-11-28）：fail-open 布尔位（`!landlock.failClosed`，与 `landlock-fail-open`
+     * 风险码同源）。只用于展示，不参与任何判定。
+     */
+    failOpen?: boolean;
+    /**
      * 2026-11-26：命令工具的写隔离是否真的生效（非只读命令强制进沙箱；生效时不再弹审批卡）。
      */
     shellWriteIsolated?: boolean;
@@ -67,6 +72,15 @@ export interface SandboxStatus {
     } | null;
     openRiskCodes: string[];
     bashInterpreterGuard?: boolean;
+  } | null;
+  /**
+   * S7-a（2026-11-28）：治理层「沙箱约束校验」是否真的生效（`enforceSandbox`）。
+   *
+   * `false`（当前默认）⇒ 下方 `constraints` / `excludedCommands` 仅展示，
+   * 不参与执行判定；页面必须如实标注。`null` / 缺省 ⇒ 后端未提供。
+   */
+  governance?: {
+    sandboxEnforced: boolean;
   } | null;
   settings: {
     enabled?: boolean;

@@ -67,6 +67,8 @@ describe('describeSandboxPosture（#7 沙箱姿态可读化）', () => {
 
     expect(posture.openRisks).toEqual([]);
     expect(posture.openRiskCodes).toEqual([]);
+    // S7-a：failClosed=true ⇒ 非 fail-open
+    expect(posture.failOpen).toBe(false);
   });
 
   test('只有 failClosed=false ⇒ 只报一条（不牵连其他项）', () => {
@@ -84,6 +86,8 @@ describe('describeSandboxPosture（#7 沙箱姿态可读化）', () => {
     expect(posture.openRisks).toHaveLength(1);
     expect(posture.openRisks[0]).toContain('failClosed=false');
     expect(posture.openRiskCodes).toEqual(['landlock-fail-open']);
+    // S7-a（2026-11-28）：fail-open 布尔位与风险码同源
+    expect(posture.failOpen).toBe(true);
   });
 
   test('未注入 overrides ⇒ 返回结构完整且可序列化（读真实配置）', () => {

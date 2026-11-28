@@ -8715,3 +8715,13 @@
 {"id":"TOOL-GOV-S7C-WIRING","k":"code#2","i":0,"c":"packages/governance/src/governance/types/GovernanceTypes.ts"}
 {"id":"TOOL-GOV-S7C-WIRING","k":"tests#0","i":0,"c":"app/tests/tools/toolExecutorHookSingleRun.test.ts"}
 {"id":"TOOL-GOV-S7C-WIRING","k":"tests#1","i":0,"c":"app/tests/governance/governancePermissionContext.test.ts"}
+{"id":"TOOL-GOV-COMMAND-DANGEROUS-RATCHET","k":"title","i":0,"c":"§7.4：危险命令族登记纳入 lint:command-coverage（未登记/无 kind/误标 read 即失败）"}
+{"id":"TOOL-GOV-COMMAND-DANGEROUS-RATCHET","k":"source","i":0,"c":"dev_docs/20261126/工具与命令治理现状盘点-20261126.md §7.4"}
+{"id":"TOOL-GOV-COMMAND-DANGEROUS-RATCHET","k":"reopenWhen","i":0,"c":"DANGEROUS_BASE_COMMANDS 的判定语义、或 COMMAND_SPECS 比对口径（trim/小写/等价组）变化时重开。"}
+{"id":"TOOL-GOV-COMMAND-DANGEROUS-RATCHET","k":"notes","i":0,"c":"纯判据 app/scripts/lib/commandCoverage.ts：登记（token/equivalents trim+小写）+ kind 必填 + 不得 read；脚本与测试共用同一实现。"}
+{"id":"TOOL-GOV-COMMAND-DANGEROUS-RATCHET","k":"notes","i":1,"c":"同批登记 dd/wipefs/badblocks（仅元数据、无 tier）⇒ 令牌派生（approval/deny/等价组）不变，零行为变更。"}
+{"id":"TOOL-GOV-COMMAND-DANGEROUS-RATCHET","k":"notes","i":2,"c":"负向自证 5 例：未登记 / 缺 kind / 误标 read / 真实表通过 / 尾随空格与等价写法。"}
+{"id":"TOOL-GOV-COMMAND-DANGEROUS-RATCHET","k":"code#0","i":0,"c":"app/scripts/lint-command-coverage.ts"}
+{"id":"TOOL-GOV-COMMAND-DANGEROUS-RATCHET","k":"code#1","i":0,"c":"app/scripts/lib/commandCoverage.ts"}
+{"id":"TOOL-GOV-COMMAND-DANGEROUS-RATCHET","k":"code#2","i":0,"c":"packages/infra/src/security/patterns/commandSpecs.ts"}
+{"id":"TOOL-GOV-COMMAND-DANGEROUS-RATCHET","k":"tests#0","i":0,"c":"app/tests/security/commandCoverageDangerous.test.ts"}

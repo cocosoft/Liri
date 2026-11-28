@@ -27,6 +27,7 @@
 | 版本规划 | [versioning.md](.trae/rules/versioning.md) | 版本管理规范 |
 | 版本一致性 | [version-consistency.md](.trae/rules/version-consistency.md) | 版本号一致性检查 |
 | 部署/安全 | [operations.md](.trae/rules/operations.md) | 运维 Checklist |
+| 工具/命令治理 | [tool-governance.md](.trae/rules/tool-governance.md) | 审批-权限关系不变量、三轴分档、逐工具隔离自证、ask 出口登记、拦截结果归因、声明枚举覆盖（TG01–TG09） |
 | 对标分析 | [benchmark-rules.md](.trae/rules/benchmark-rules.md) | 对标分析规范 |
 
 ### 第三层：项目全局规则（始终生效）
@@ -55,6 +56,10 @@
 | 新增通道怎么注册？ | [project_rules.md §1.14](.trae/rules/project_rules.md) |
 | 技能怎么加？ | [project_rules.md §1.15](.trae/rules/project_rules.md) |
 | 工具调用太多怎么办？ | [TE01 工具调用上限](.trae/rules/task-execution.md) |
+| 新增/修改工具怎么声明？ | [TG07 工具治理声明](.trae/rules/tool-governance.md) + `lint:tool-risk` / `lint:tool-schema` |
+| 沙箱拒绝了却报成功？ | [TG05 拦截结果如实归因](.trae/rules/tool-governance.md) |
+| 参数 enum 要不要补分支？ | [TG06 声明枚举 ⊂ 已实现分支](.trae/rules/tool-governance.md) |
+| 改审批/放行判定？ | [TG01 关系不变量](.trae/rules/tool-governance.md) + [TG02 三轴分档](.trae/rules/tool-governance.md) |
 | 任务完成了怎么汇报？ | [TE06 完成总结模板](.trae/rules/task-execution.md) |
 
 ---
@@ -87,7 +92,7 @@
 ## 规则体系说明
 
 - **规则分级**：MUST（违反即阻断）> SHOULD（需登记例外）> MAY（建议）
-- **规则文件总数**：16 个（`.trae/rules/`；含 `code-deletion.md` CD01–CD07 与 `session-budget.md` SB01–SB11）
+- **规则文件总数**：17 个（`.trae/rules/`；含 `code-deletion.md` CD01–CD07、`session-budget.md` SB01–SB11 与 `tool-governance.md` TG01–TG09）
 - **可执行检查**：`bun run lint:arch`（`scripts/lint-architecture.ts`，20+ 项检查）+ `bun run lint:infra`（物理包边界 **R1–R34**）
 - **CI 门禁**：`.github/workflows/ci.yml`（`lint:gate-parity` 覆盖 **78 条** ci 门禁：77 覆盖 + 1 登记豁免 `test:guarded`）
 - **例外管理**：`scripts/layer-exceptions.json`（带过期衰减机制）

@@ -19,26 +19,17 @@ import { CalendarModule } from '../../src/modules/calendar/CalendarModule';
 import { MailModule } from '../../src/modules/mail/MailModule';
 import { globalToolManager } from '../../src/tools/core/ToolManager';
 import { MediaModule } from '../../src/tools/media/MediaModule';
+import {
+  MEDIA_TOOL_GOVERNANCE,
+  MEDIA_TOOL_NAMES,
+} from '../../src/tools/moduleToolGovernance';
+import { getRuntimeToolMeta } from '../../src/tools/runtimeToolMeta';
 
 /** 模块工具台账（**运行期注册面**的事实记录，非声明表） */
 const MODULE_TOOL_LEDGER = {
-  media: [
-    'media_delete',
-    'media_deleteBatch',
-    'media_image_adjust',
-    'media_image_convert',
-    'media_image_crop',
-    'media_image_resize',
-    'media_image_rotate',
-    'media_image_watermark',
-    'media_info',
-    'media_pdf_extract',
-    'media_qr_decode',
-    'media_qr_generate',
-    'media_video_compress',
-    'media_video_extract_audio',
-    'media_video_extract_thumbnail',
-  ],
+  // 2026-11-28（§7.5）：media 名字改由治理声明单源派生（`moduleToolGovernance`），
+  // 台账与声明不再各存一份；下面的用例同时校验"声明 == 运行期注册"。
+  media: MEDIA_TOOL_NAMES,
   calendar: [
     'calendar:add',
     'calendar:delete',
@@ -79,10 +70,29 @@ async function collectRegistered(
 }
 
 describe('模块工具注册台账（U-03）', () => {
-  it('media 模块注册面与台账逐一相等', async () => {
-    expect(await collectRegistered(new MediaModule())).toEqual(
+  it('media 模块注册面与台账逐一相等，运行期元数据随注册/销毁成对', async () => {
+    const module = new MediaModule();
+    expect(await collectRegistered(module)).toEqual(
       [...MODULE_TOOL_LEDGER.media].sort()
     );
+    // 2026-11-28（§7.5）：声明广播到运行期元数据 ⇒ 可见性报表不再把 media 记为 unknown
+    for (const gov of MEDIA_TOOL_GOVERNANCE) {
+      expect(getRuntimeToolMeta(gov.name)?.riskClass).toBe(gov.riskClass);
+    }
+    await module.onDestroy();
+    for (const gov of MEDIA_TOOL_GOVERNANCE) {
+      expect(getRuntimeToolMeta(gov.name)).toBeUndefined();
+    }
+  });
+
+  it('每个 media 工具都有显式风险声明（禁止回退 undeclared）', () => {
+    expect([...MEDIA_TOOL_GOVERNANCE.map((g) => g.name)].sort()).toEqual([
+      ...MEDIA_TOOL_NAMES,
+    ]);
+    for (const gov of MEDIA_TOOL_GOVERNANCE) {
+      expect(['read', 'write']).toContain(gov.riskClass);
+      expect(['none', 'local', 'external']).toContain(gov.effect.sideEffect);
+    }
   });
 
   it('calendar 模块注册面与台账逐一相等', async () => {

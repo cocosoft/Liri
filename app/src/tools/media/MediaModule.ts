@@ -10,6 +10,9 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import { globalToolManager } from '../core/ToolManager';
 import { handleError } from '@openliri/infra/error';
+import { registerRuntimeToolMeta } from '../runtimeToolMeta';
+import { getCapabilityPackOf, getToolCategory } from '../toolCategories';
+import { MEDIA_TOOL_GOVERNANCE } from '../moduleToolGovernance';
 import {
   createImageConvertTool,
   createImageResizeTool,
@@ -39,6 +42,12 @@ export enum MediaModuleStatus {
 
 export class MediaModule {
   private status: MediaModuleStatus = MediaModuleStatus.UNINITIALIZED;
+  /**
+   * 2026-11-28（11-26 盘点 §7.5）：运行期元数据登记的撤销函数。
+   *
+   * 与工具注册同生命周期：`onDestroy` 一并撤销（卸载即撤销，不留下"报表里有、注册表里没有"的悬挂项）。
+   */
+  private metaDisposers: Array<() => void> = [];
 
   async onLoad(): Promise<void> {
     logger.info('MediaModule loading...');
@@ -73,6 +82,19 @@ export class MediaModule {
       // PDF 工具（1）
       globalToolManager.registerTool(createPdfExtractTool());
 
+      // 2026-11-28（11-26 盘点 §7.5）：**声明与报表同源** —— 逐个广播运行期元数据
+      // （风险 / 只读 / 类别 / 包），否则可见性报表里 media_* 的风险恒为 `unknown`。
+      for (const gov of MEDIA_TOOL_GOVERNANCE) {
+        this.metaDisposers.push(
+          registerRuntimeToolMeta(gov.name, {
+            category: getToolCategory(gov.name),
+            pack: getCapabilityPackOf(gov.name) ?? 'media',
+            riskClass: gov.riskClass,
+            readOnly: gov.readOnly,
+          })
+        );
+      }
+
       this.status = MediaModuleStatus.READY;
       logger.info('MediaModule ready — 15 media tools registered');
     } catch (err) {
@@ -85,6 +107,8 @@ export class MediaModule {
   }
 
   async onDestroy(): Promise<void> {
+    for (const dispose of this.metaDisposers) dispose();
+    this.metaDisposers = [];
     logger.info('MediaModule shutting down...');
     this.status = MediaModuleStatus.SHUTDOWN;
   }

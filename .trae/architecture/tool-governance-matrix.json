@@ -3,9 +3,9 @@
   "generatedBy": "app/scripts/gen-tool-governance.ts",
   "note": "由 gen:tool-governance 生成，勿手改；矩阵是派生结论的快照，不是新的事实源。",
   "counts": {
-    "total": 71,
-    "runtime": 62,
-    "pass": 71,
+    "total": 86,
+    "runtime": 77,
+    "pass": 86,
     "acceptedGap": 0,
     "gap": 0,
     "riskUndeclared": 0
@@ -2157,6 +2157,456 @@
       "getPath": false,
       "getPathOverridden": true,
       "resolveFileIoRoot": true,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "media_delete",
+      "pack": null,
+      "category": "media",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:module"
+      },
+      "readOnly": false,
+      "destructive": true,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "media_deleteBatch",
+      "pack": null,
+      "category": "media",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:module"
+      },
+      "readOnly": false,
+      "destructive": true,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "media_image_adjust",
+      "pack": null,
+      "category": "image",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:module"
+      },
+      "readOnly": false,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "media_image_convert",
+      "pack": null,
+      "category": "image",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:module"
+      },
+      "readOnly": false,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "media_image_crop",
+      "pack": null,
+      "category": "image",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:module"
+      },
+      "readOnly": false,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "media_image_resize",
+      "pack": null,
+      "category": "image",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:module"
+      },
+      "readOnly": false,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "media_image_rotate",
+      "pack": null,
+      "category": "image",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:module"
+      },
+      "readOnly": false,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "media_image_watermark",
+      "pack": null,
+      "category": "image",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:module"
+      },
+      "readOnly": false,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "media_info",
+      "pack": null,
+      "category": "media",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "none",
+        "idempotent": true,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "read",
+        "derived": "read",
+        "source": "declared:module"
+      },
+      "readOnly": true,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "media_pdf_extract",
+      "pack": null,
+      "category": "media",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "none",
+        "idempotent": true,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "read",
+        "derived": "read",
+        "source": "declared:module"
+      },
+      "readOnly": true,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "media_qr_decode",
+      "pack": null,
+      "category": "media",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "none",
+        "idempotent": true,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "read",
+        "derived": "read",
+        "source": "declared:module"
+      },
+      "readOnly": true,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "media_qr_generate",
+      "pack": null,
+      "category": "media",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:module"
+      },
+      "readOnly": false,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "media_video_compress",
+      "pack": null,
+      "category": "video",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:module"
+      },
+      "readOnly": false,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "media_video_extract_audio",
+      "pack": null,
+      "category": "video",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:module"
+      },
+      "readOnly": false,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "media_video_extract_thumbnail",
+      "pack": null,
+      "category": "video",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:module"
+      },
+      "readOnly": false,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
       "gaps": [],
       "acceptedBy": null,
       "verdict": "pass"

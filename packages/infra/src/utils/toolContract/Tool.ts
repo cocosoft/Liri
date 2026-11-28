@@ -587,6 +587,18 @@ export interface Tool<
   riskClass?: ToolRiskClass;
 
   /**
+   * S6（2026-11-28，TG04/TG05）：逐工具**隔离自证**能力位。
+   *
+   * 回答「本次调用是否会真正在平台写隔离内执行」。权限层的 `default` 档据此把
+   * 「未自证隔离的高危工具（shell / external / undeclared）」从默认放行改为 ask。
+   *
+   * 约束（tool-governance.md）：判据必须与**执行门控同源**，禁止「声明 execution
+   * 即免审批」；缺省 / 抛错 / 返回 false 一律视为**未自证**（fail-closed）。
+   * 必须同步、零副作用（权限判定是热路径）。
+   */
+  sandboxCoversAsk?(input: Record<string, unknown>): boolean;
+
+  /**
    * PR-0（2026-10-23）：风险类别**动态声明**（混合工具用；如 `pdf` 的
    * `extract/info` = read、`generate` = write）。优先于 `riskClass`。
    */

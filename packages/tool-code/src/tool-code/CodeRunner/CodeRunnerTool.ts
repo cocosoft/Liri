@@ -47,6 +47,11 @@ import {
 
 import { validateCodeRunnerCode } from './staticValidation';
 import { runCodeRunnerSafely } from './LinuxSandboxRunner';
+// S6（2026-11-28）：隔离自证（写隔离生效 + failClosed 才成立）
+import {
+  isShellWriteIsolationEffective,
+  readLandlockConfig,
+} from '@modules/sandbox';
 import { CodeRunnerBridge } from './RuntimeBridge';
 import { roundTracker } from './roundTracker';
 import type { CodeRunInput, CodeRunResult } from './types';
@@ -321,6 +326,14 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
 
   override searchHint = 'Execute restricted TypeScript orchestration code';
   override sandboxLevel = 'execution' as const;
+
+  /**
+   * S6（2026-11-28）：隔离自证 —— code_run 的沙箱在 `failClosed=false` 时**允许降级为
+   * 无约束执行** ⇒ 只有「写隔离真的生效 + failClosed=true」才算自证；否则权限层弹卡。
+   */
+  sandboxCoversAsk(): boolean {
+    return isShellWriteIsolationEffective() && readLandlockConfig().failClosed;
+  }
 
   /**
    * P2-4/G9（2026-11-22）：显式声明结果上限（与 `bash` 一致 100000）。

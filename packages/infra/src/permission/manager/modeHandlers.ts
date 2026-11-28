@@ -52,6 +52,8 @@ import {
   PermissionDecisionType,
 } from '../types/PermissionDecision';
 import { PermissionBehavior } from '../types/PermissionRule';
+import { resolveRiskClass, RiskClass } from '../types/RiskClass';
+import { resolvePermissionToolDeclaration } from './toolDeclarationResolver';
 import { denyByRule } from './denyByRule';
 import {
   evaluateOutOfWorkspaceWrite,
@@ -511,6 +513,30 @@ function resolveMatchRoots(
         if (deviation.deviated && deviation.reason) {
           return createAskDecision(deviation.reason);
         }
+      }
+    }
+
+    // S6（2026-11-28，案 A 收窄版）：`default` 档的「无规则即放行」不再覆盖
+    // **未自证隔离的高危工具**。只对 shell / external / undeclared 生效：
+    // 工具必须以 `sandboxCoversAsk(input)` 自证「本次调用真在平台写隔离内执行」
+    //（判据与执行门控同源），否则 ask。缺省 / 抛错 / false 一律按未自证处理（fail-closed）。
+    // 只拿到工具名时（模拟 / 部分调用方）经注入端口解析声明，保证模拟与执行同结论。
+    const declaration =
+      typeof toolOrName !== 'string'
+        ? toolOrName
+        : resolvePermissionToolDeclaration(toolName);
+    if (declaration) {
+      const risk = resolveRiskClass(declaration, input);
+      const highRisk =
+        risk === RiskClass.SHELL ||
+        risk === RiskClass.EXTERNAL ||
+        risk === RiskClass.UNDECLARED;
+      if (highRisk && declaration.sandboxCoversAsk?.(input) !== true) {
+        return createAskDecision(
+          `'${toolName}' requires approval (risk: ${risk}, isolation not self-proven)`,
+          undefined,
+          { reasonCode: 'risk_isolation_unproven' }
+        );
       }
     }
 

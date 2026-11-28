@@ -971,6 +971,24 @@ export class PowerShellTool extends BaseTool {
   override sandboxLevel = 'execution' as const;
 
   /**
+   * S6（2026-11-28）：**隔离自证**（权限层 `default` 档据此决定是否 ask）。
+   *
+   * 判据与 `execute` 内的执行门控**同源**（本方法即两者共用的唯一实现）：
+   * 非只读 + 平台写隔离生效 + 不属于"写隔离也挡不住"的危险命令。
+   * 缺省 / 抛错 / false 一律按未自证处理（fail-closed）。
+   */
+  sandboxCoversAsk(input: Record<string, unknown>): boolean {
+    const command =
+      typeof input['command'] === 'string' ? input['command'] : '';
+    return (
+      command.trim().length > 0 &&
+      !this.isReadOnly({ command }) &&
+      isShellWriteIsolationEffective() &&
+      !requiresApprovalDespiteSandbox(command)
+    );
+  }
+
+  /**
    * P2-4/G9（2026-11-22）：显式声明结果上限（与 `bash` 一致 100000）。
    *
    * 此前 `powershell` 未声明 ⇒ 治理矩阵的 `no-result-limit` 缺口只能以 acceptedGap 挂着；
@@ -1191,10 +1209,8 @@ export class PowerShellTool extends BaseTool {
       );
       // 2026-11-26（用户裁定「沙箱内执行 ⇒ 免审批」）：与 BashTool 同口径 —— 本次命令若会进
       // 平台写隔离且不属于危险命令，则跳过 **ask 级**卡片；deny / 危险命令等硬拦截照旧。
-      const sandboxCoversAsk =
-        !this.isReadOnly({ command }) &&
-        isShellWriteIsolationEffective() &&
-        !requiresApprovalDespiteSandbox(command);
+      // S6：判据收敛到工具方法（权限层自证复用同一实现）
+      const sandboxCoversAsk = this.sandboxCoversAsk({ command });
       if (sandboxCoversAsk) {
         logger.info('powershell: sandbox_covers_approval', {
           sessionId: context.sessionId,

@@ -8690,3 +8690,9 @@
 {"id":"TOOL-GOV-S7B-CONSISTENCY","k":"code#0","i":0,"c":"packages/sandbox/src/sandbox/landlock/config.ts"}
 {"id":"TOOL-GOV-S7B-CONSISTENCY","k":"code#1","i":0,"c":"app/src/entrypoints/spiWiring.ts"}
 {"id":"TOOL-GOV-S7B-CONSISTENCY","k":"tests#0","i":0,"c":"app/tests/tools/codeRunnerLandlockConfig.test.ts"}
+{"id":"TOOL-GOV-TEST-DIST-IGNORE","k":"title","i":0,"c":"bun test 忽略 dist 编译产物：本地全量套件不再跑旧代码测试"}
+{"id":"TOOL-GOV-TEST-DIST-IGNORE","k":"source","i":0,"c":"S7-b 收尾全量验证发现（2026-11-29）"}
+{"id":"TOOL-GOV-TEST-DIST-IGNORE","k":"reopenWhen","i":0,"c":"若构建产物改到非 dist 目录、或引入需要跑编译后测试的流程时重开。"}
+{"id":"TOOL-GOV-TEST-DIST-IGNORE","k":"notes","i":0,"c":"根因：bunfig 无 root 约束 ⇒ bun test 递归发现 app/dist/**/*.test.js（2026-11-28 构建）。"}
+{"id":"TOOL-GOV-TEST-DIST-IGNORE","k":"notes","i":1,"c":"改后实测：发现文件 3424 → 1725；bun run ci 全绿（14512 pass / 42 skip / 0 fail）。CI 干净检出无 dist，行为不变。"}
+{"id":"TOOL-GOV-TEST-DIST-IGNORE","k":"code#0","i":0,"c":"app/bunfig.toml"}

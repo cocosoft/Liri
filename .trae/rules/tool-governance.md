@@ -53,8 +53,10 @@ description: 工具 / 命令治理规则（审批-权限关系、三轴分档、
 ## TG04 ask 出口必须接终局预检并登记（MUST）
 
 - 新增 `requireApproval: true` 出口 ⇒ 必须接 `checkApprovalWouldBeBlocked`（批准后真能执行）**或**登记"豁免 + 理由"（如纯本地写、批准后不会被硬拦截否决）。
-- 登记表：`scripts/lint-permission-single-source.ts` 的 `ASK_SITE_PREFLIGHT`。
-- **如实边界**：该门禁当前只扫 `app/src/tools/bash/`（2 条登记）；powershell / knowledge / media 的 ask 点尚未纳入 ⇒ 全仓化是待办（方案 S8-b）。
+- 登记表：`scripts/lint-permission-single-source.ts` 的 `ASK_SITE_PREFLIGHT`（接预检）与
+  `ASK_SITE_EXEMPTIONS`（豁免 + 理由）。
+- **覆盖已全仓化**（2026-11-28）：扫描面为全部源文件（注释里提及不算）；当前 2 处接 bash 预检、
+  5 处登记为豁免（powershell 自有安全链；media 删除 / knowledge 写为纯本地写，批准后无第二道硬拦截）。
 
 ---
 
@@ -117,7 +119,7 @@ description: 工具 / 命令治理规则（审批-权限关系、三轴分档、
 | `lint:tool-enum-coverage` | 参数 enum 取值 ⊂ 同文件分支（棘轮） | 扫描面同 `lint:tool-schema` |
 | `lint:tool-interception-reasons` | 拦截 reason 码双向对账 | shell 域：bash `commandGateRegistry` + powershell `powerShellGateRegistry` 各自对账（含"源码不得裸写拦截码"） |
 | `lint:shadow-tools` | 声明面 − 生效面 = 影子工具必须登记处置 | — |
-| `lint:permission-single-source` | 危险表/只读目录单一源；ask 出口登记；运行时实例唯一；deny 先于 allowlist | ask 登记仅 bash 目录 |
+| `lint:permission-single-source` | 危险表/只读目录单一源；ask 出口登记（预检或豁免+理由）；运行时实例唯一；deny 先于 allowlist | ask 登记已全仓化（仅认代码、注释不算） |
 | `lint:command-coverage` | 命令语义分类只减不增 | 不校验"危险族是否登记" |
 | `lint:orphan-gates` | 每个门禁脚本必须有执行面或登记为手动 | — |
 

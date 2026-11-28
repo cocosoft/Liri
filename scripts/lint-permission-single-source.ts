@@ -341,7 +341,7 @@ function checkDenyBeforeAllowlist(text: string): string[] {
 // `for` 不在允许列表）否决 ⇒ 审批空转、用户以为"审批没生效"。
 // 根因是 ask 层与硬拦截层对"可审批性"口径不一致。契约：**审批卡只在批准后真能执行时出现**。
 // 判据（仅在对应文件存在时生效，便于单测夹具构造最小树）：
-//   ⑤a bash 工具目录下出现 `requireApproval: true` 的文件必须在 ASK_SITE_PREFLIGHT 登记；
+//   ⑤a **全仓**出现 `requireApproval: true` 的文件必须登记（预检实现 或 豁免 + 理由）；
 //   ⑤b `BashTool.ts` 必须引用 `checkApprovalWouldBeBlocked`（预检接线）；
 //   ⑤c `bashSecurityGate.ts` 的 `checkApprovalWouldBeBlocked` 函数体必须调用
 //       `checkWhitelistAndSandbox`（保证预检 = 批准后的真实硬拦截路径）。
@@ -352,6 +352,22 @@ const BASH_GATE_FILE = 'app/src/tools/bash/bashSecurityGate.ts';
 const ASK_SITE_PREFLIGHT: Record<string, string> = {
   [BASH_GATE_FILE]: 'BashTool.approvalPreflight',
   'app/src/tools/bash/powerShellWrapper.ts': 'BashTool.approvalPreflight',
+};
+/**
+ * 豁免登记（2026-11-28，11-26 盘点 §11.4③ 全仓化）：这些 ask 出口**没有**第二道硬拦截
+ * 会在批准后否决，故不需要 `checkApprovalWouldBeBlocked` —— 但必须写明理由。
+ */
+const ASK_SITE_EXEMPTIONS: Record<string, string> = {
+  'app/src/tools/PowerShellTool/PowerShellTool.ts':
+    '自有安全链（evaluatePowerShellSecurity → 白名单 / 沙箱二次校验）即终局预检；批准后重放同一链，isPowerShellPreApproved 只豁免 ask',
+  'packages/tool-media/src/tool-media/MediaDeleteTool.ts':
+    '纯本地文件删除：批准后无白名单/沙箱层会否决（工具自身校验目标路径）',
+  'packages/tool-media/src/tool-media/MediaDeleteBatchTool.ts':
+    '纯本地批量删除：同上',
+  'app/src/knowledge/tools/KnowledgeWriteTool.ts':
+    '纯本地知识库写：批准后无第二道硬拦截',
+  'app/src/knowledge/tools/KnowledgeImportTool.ts':
+    '纯本地知识库导入：批准后无第二道硬拦截',
 };
 const ASK_SITE_RE = /requireApproval\s*:\s*true/;
 const PREFLIGHT_NAME = 'checkApprovalWouldBeBlocked';
@@ -435,13 +451,18 @@ for (const file of files) {
     }
   }
 
-  // ⑤ 审批可执行性契约（2026-11-24）：审批卡只在"批准后真能执行"时出现
+  // ⑤ 审批可执行性契约（2026-11-24；2026-11-28 扩至**全仓**）：审批卡只在"批准后真能执行"时出现
+  // ⚠️ 只认**代码**里的出口：注释/文档里提到 `requireApproval: true` 不算（`stripComments`）。
+  if (
+    ASK_SITE_RE.test(stripComments(text)) &&
+    !ASK_SITE_PREFLIGHT[rel] &&
+    !ASK_SITE_EXEMPTIONS[rel]
+  ) {
+    violations.push(
+      `${rel}: 出现 requireApproval 出口但未登记审批终局预检 —— 新的 ask 产生点必须在 ${BASH_TOOL_FILE} 里经 ${PREFLIGHT_NAME} 预检并登记到 ASK_SITE_PREFLIGHT，或登记到 ASK_SITE_EXEMPTIONS 并写明理由`
+    );
+  }
   if (rel.startsWith(BASH_TOOLS_DIR)) {
-    if (ASK_SITE_RE.test(text) && !ASK_SITE_PREFLIGHT[rel]) {
-      violations.push(
-        `${rel}: 出现 requireApproval 出口但未登记审批终局预检 —— 新的 ask 产生点必须在 ${BASH_TOOL_FILE} 里经 ${PREFLIGHT_NAME} 预检，并登记到 ASK_SITE_PREFLIGHT`
-      );
-    }
     if (rel === BASH_TOOL_FILE && !text.includes(PREFLIGHT_NAME)) {
       violations.push(
         `${rel}: 必须经 ${PREFLIGHT_NAME} 做审批终局预检（否则会重新出现"批准后仍被硬拦截"的空转审批卡）`

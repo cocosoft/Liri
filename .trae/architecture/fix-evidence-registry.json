@@ -18551,6 +18551,30 @@
       "changelog": [],
       "reopenWhen": "bun test 发现规则变化（如忽略 dist）或 app/dist 由脚本自动重建时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S7B-CONSISTENCY）",
       "notes": "全量测试口径：app/dist（gitignored 编译产物，2026-11-28 构建）会被 bun test 递归发现 ⇒ 663 例假失败；移出后纯源码 14512 pass / 42 skip / 0 fail。结论：本地 bun run ci 的 test:guarded 需先清理/重建 app/dist…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S7B-CONSISTENCY）"
+    },
+    {
+      "id": "TOOL-GOV-TEST-DIST-IGNORE",
+      "title": "bun test 忽略 dist 编译产物：本地全量套件不再跑旧代码测试",
+      "source": "S7-b 收尾全量验证发现（2026-11-29）",
+      "stages": {
+        "discovered": true,
+        "fixed": false,
+        "testVerified": false,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": false,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/bunfig.toml"
+      ],
+      "tests": [],
+      "changelog": [],
+      "reopenWhen": "若构建产物改到非 dist 目录、或引入需要跑编译后测试的流程时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-TEST-DIST-IGNORE）",
+      "notes": "根因：bunfig 无 root 约束 ⇒ bun test 递归发现 app/dist/**/*.test.js（2026-11-28 构建）。改后实测：发现文件 3424 → 1725；bun run ci 全绿（14512 pass / 42 skip / 0 fail）。CI 干净检出无 dist，行为不变。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-TEST-DIST-IGNORE）"
     }
   ]
 }

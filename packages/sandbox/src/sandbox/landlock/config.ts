@@ -76,10 +76,17 @@ export interface LandlockConfig {
   bashExtraWritablePaths: string[];
 }
 
-/** 默认配置（兼容优先；bash 接入属安全面行为变更 ⇒ 默认关闭） */
+/**
+ * 默认配置。
+ *
+ * 2026-11-29（S7-b，用户裁定案 A）：`failClosed` 新装默认 **`true`** ——
+ * 沙箱初始化失败 / 能力不可用时**拒绝执行**，而不是静默降级为无内核约束执行。
+ * 显式配置为 `false` 的用户保持原值（回退语义仍然可用）。
+ * `bashEnabled` 维持默认 `false`（bash 接入属安全面行为变更，另行评估）。
+ */
 export const DEFAULT_LANDLOCK_CONFIG: LandlockConfig = {
   enabled: true,
-  failClosed: false,
+  failClosed: true,
   bashEnabled: false,
   bashExtraWritablePaths: [],
 };

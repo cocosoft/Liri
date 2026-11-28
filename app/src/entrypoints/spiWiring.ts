@@ -585,7 +585,7 @@ export async function registerAllSpis(
     });
 
     // issue #7（2026-10-29）：把「本次执行是否受内核级约束」写进**启动日志**。
-    // 两个默认 fail-open（`sandbox.landlock.failClosed` / `bashEnabled` 均默认 false）
+    // `bashEnabled` 默认 false；`failClosed` 自 2026-11-29（S7-b）起新装默认 true。
     // 此前只有文档层说明，使用者容易误读成「沙箱开了就受内核级约束」。
     // 这里只做**如实播报**，不改任何默认值与判定。
     {

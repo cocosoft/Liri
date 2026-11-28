@@ -4,7 +4,8 @@
  * 用户点名的能力：**沙箱的启停交给用户在设置里配置**。本面板写 `sandbox.landlock.*` 四项：
  * - `enabled`：总开关（关闭 ⇒ 完全走本地执行路径）；
  * - `bashEnabled`：让 bash / powershell / code_run 进平台沙箱（危险开关，默认关）；
- * - `failClosed`：**沙箱初始化失败（exit 125）**时是否拒绝（危险开关，默认关）；
+ * - `failClosed`：**沙箱初始化失败（exit 125）**时是否拒绝。
+ *   S7-b（2026-11-29）起**新装默认开**；关闭 = 显式接受"初始化失败后回退无约束执行"。
  * - `bashExtraWritablePaths`：额外可写路径（仅 bashEnabled 生效）。
  *
  * 三条纪律（与后端探针同口径，不在前端另写判定）：
@@ -208,7 +209,8 @@ export default function CommandSandboxPanel({ isDark }: Props) {
                 void save({
                   enabled: true,
                   bashEnabled: false,
-                  failClosed: false,
+                  // S7-b（2026-11-29）：恢复默认 = 新装默认（fail-closed）
+                  failClosed: true,
                   bashExtraWritablePaths: [],
                 });
                 return;
@@ -322,7 +324,7 @@ export default function CommandSandboxPanel({ isDark }: Props) {
             <label className={`flex items-center gap-2 text-sm ${labelClass}`}>
               <input
                 type="checkbox"
-                checked={config?.failClosed ?? false}
+                checked={config?.failClosed ?? true}
                 disabled={!config || busy || pendingAction !== null}
                 onChange={(e) => {
                   if (e.target.checked) {

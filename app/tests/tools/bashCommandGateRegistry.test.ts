@@ -117,9 +117,11 @@ describe('安全门登记表：豁免与失败分类', () => {
 // S8-c-2（2026-11-28，§7.4）：写隔离免审批的前置判据必须接线
 // （否则静态危险词表外的新命令会再次被"写隔离"默认收编 ⇒ 免审批）
 describe('沙箱免审批前置：基命令已登记', () => {
-  it('BashTool 的 sandboxCoversAsk 必须调用 isBaseCommandRegistered', () => {
-    expect(BASH_TOOL).toContain(
-      'isBaseCommandRegistered(std.effectiveCommand)'
-    );
+  it('执行期门控必须调用 isBaseCommandRegistered，权限层自证复用同一门控', () => {
+    // S6（2026-11-28）拆分后：登记前置仍在执行期门控内（同一实现），
+    // `sandboxCoversAsk` 通过委托复用它（不得另写一套判据）。
+    expect(BASH_TOOL).toContain('private executionSandboxCoversAsk(');
+    expect(BASH_TOOL).toContain('isBaseCommandRegistered(command)');
+    expect(BASH_TOOL).toContain('return this.executionSandboxCoversAsk(');
   });
 });

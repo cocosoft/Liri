@@ -8681,3 +8681,12 @@
 {"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"tests#3","i":0,"c":"app/tests/tools/bashLandlockExec.test.ts"}
 {"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"tests#4","i":0,"c":"app/tests/tools/bashWindowsSandbox.test.ts"}
 {"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"tests#5","i":0,"c":"client/src/components/views/sandbox/__tests__/CommandSandboxPanel.test.tsx"}
+{"id":"TOOL-GOV-S7B-CONSISTENCY","k":"title","i":0,"c":"S7-b 收尾：旧默认断言与陈旧文案清理（附测试口径澄清）"}
+{"id":"TOOL-GOV-S7B-CONSISTENCY","k":"source","i":0,"c":"S7-b 落地后全量验证（2026-11-29）"}
+{"id":"TOOL-GOV-S7B-CONSISTENCY","k":"reopenWhen","i":0,"c":"bun test 发现规则变化（如忽略 dist）或 app/dist 由脚本自动重建时重开。"}
+{"id":"TOOL-GOV-S7B-CONSISTENCY","k":"notes","i":0,"c":"全量测试口径：app/dist（gitignored 编译产物，2026-11-28 构建）会被 bun test 递归发现 ⇒ 663 例假失败；移出后纯源码 14512 pass / 42 skip / 0 fail。"}
+{"id":"TOOL-GOV-S7B-CONSISTENCY","k":"notes","i":1,"c":"结论：本地 bun run ci 的 test:guarded 需先清理/重建 app/dist；干净检出（CI）不受影响。未改仓库脚本，仅记录。"}
+{"id":"TOOL-GOV-S7B-CONSISTENCY","k":"notes","i":2,"c":"文档同步：沙箱后端降级对照.md 的启动播报文案；dev_docs 方案 §7/§10 Q-C 状态回填（dev_docs 不入库）。"}
+{"id":"TOOL-GOV-S7B-CONSISTENCY","k":"code#0","i":0,"c":"packages/sandbox/src/sandbox/landlock/config.ts"}
+{"id":"TOOL-GOV-S7B-CONSISTENCY","k":"code#1","i":0,"c":"app/src/entrypoints/spiWiring.ts"}
+{"id":"TOOL-GOV-S7B-CONSISTENCY","k":"tests#0","i":0,"c":"app/tests/tools/codeRunnerLandlockConfig.test.ts"}

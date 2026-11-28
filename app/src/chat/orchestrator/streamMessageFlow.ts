@@ -161,10 +161,10 @@ import {
   truncationLargerBudgetNotice,
   buildTruncationContinueMessages,
   // P2-1g（S1 请求准备函数化）：发送前历史污染清洗（纯函数）
-  // P2-1o（2026-10-17）：清洗调用随 apiMessages 构建段迁入
-  // `streamMessageApiMessagesBuild.ts` ⇒ 本文件不再直接引用。
+  // P2-1o（2026-10-17）：清洗调用随 apiMessages 构建段迁入 `streamMessageApiMessagesBuild.ts`
   // P2-1m（请求级延迟载荷函数化）：`metric/timing` 载荷构造（纯函数）
   buildRequestTimingPayload,
+  resolveStreamFinishReason,
 } from './streamMessageHelpers.js';
 // P2-1o（U-18 收尾切片，2026-10-17）：apiMessages 构建段（切窗 + 心跳 + 超时 + 清洗）
 import { buildStreamApiMessages } from './streamMessageApiMessagesBuild.js';
@@ -1597,7 +1597,7 @@ export async function* runStreamMessage(
 
     streamSpan.addEvent('streamMessage.llm.done', {
       'content.length': accumulatedContent.length,
-      finishReason: finalResponse?.finishReason ?? 'unknown',
+      finishReason: resolveStreamFinishReason(finalResponse) ?? 'unknown',
       'toolCalls.count': finalResponse?.tool_calls?.length ?? 0,
       'usage.inputTokens':
         (finalResponse?.usage as Record<string, number> | undefined)
@@ -1610,7 +1610,7 @@ export async function* runStreamMessage(
     logStreamLoopDone(
       streamStats,
       session.id,
-      finalResponse?.finishReason ?? 'unknown',
+      resolveStreamFinishReason(finalResponse) ?? 'unknown',
       finalResponse?.tool_calls?.length ?? 0,
       {
         model: turnModel ?? 'unknown',
@@ -1813,7 +1813,7 @@ export async function* runStreamMessage(
       checkpoint: plainTextCheckpoint,
       session,
       trigger: 'main',
-      finishReason: finalResponse?.finishReason ?? 'unknown',
+      finishReason: resolveStreamFinishReason(finalResponse) ?? 'unknown',
       contentLength: accumulatedContent.length,
       toolCalls: finalResponse?.tool_calls,
     });

@@ -115,6 +115,38 @@ export function resolveStreamReadRetryBudget(
 }
 
 /**
+ * `provider 聊天完成` 日志的结束原因载荷（2026-11-28）。
+ *
+ * 真机排查（`session_mwz477wj251057474e`）：该日志只有 provider/elapsedMs/attempts，
+ * 出问题时**无法判定**上游是否因输出上限结束，只能事后跨全量日志反推（结论：全链路
+ * 零处 `length`，"被截断"是旧文案的默认假设）。这里把归一化值（`stop_reason`）与
+ * 上游原始值（`raw_stop_reason`）一并带上，便于一眼归因。
+ *
+ * 非 `ChatResponse` 的返回值（泛型 `T` / 测试替身）⇒ 如实记 `unknown`，不臆造。
+ */
+export function describeChatFinishReason(result: unknown): {
+  finishReason: string;
+  rawFinishReason?: string;
+} {
+  const r = (result ?? {}) as {
+    stop_reason?: unknown;
+    raw_stop_reason?: unknown;
+    finishReason?: unknown;
+  };
+  const normalized =
+    typeof r.stop_reason === 'string'
+      ? r.stop_reason
+      : typeof r.finishReason === 'string'
+        ? r.finishReason
+        : 'unknown';
+  const raw =
+    typeof r.raw_stop_reason === 'string' ? r.raw_stop_reason : undefined;
+  return raw
+    ? { finishReason: normalized, rawFinishReason: raw }
+    : { finishReason: normalized };
+}
+
+/**
  * readStreamChunkWithTimeout 的流读取诊断状态（按 reader 隔离，
  * 避免同一 provider 实例并发流时状态交叉）
  */
@@ -920,6 +952,9 @@ export abstract class BaseAIProvider implements AIProvider {
           provider: label,
           elapsedMs: chatElapsedMs,
           attempts: attempt + 1,
+          // 2026-11-28：结束原因入日志（此前只有 provider/elapsedMs/attempts ⇒
+          // "是否因输出上限结束"事后无从判定，只能靠全量日志反推）
+          ...describeChatFinishReason(result),
         };
         // P2-1：常态非流完成走 debug；**慢请求**（≥15s，约 5.5%）仍 INFO
         if (shouldLogLatencyAtInfo(chatElapsedMs, CHAT_SLOW_NOTICE)) {

@@ -18524,6 +18524,33 @@
       "changelog": [],
       "reopenWhen": "默认值语义、bashEnabled 是否默认开、或 enforceSandbox 是否参与判定有变时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S7B-FAILCLOSED-DEFAULT）",
       "notes": "真机三档（bun 直读真实配置 + 姿态函数）：真实配置 failClosed=true ⇒ failOpen=false 且 openRiskCodes 无 landlock-fail-open；新装缺省（landlock 段无 failClosed）⇒ 默认 true；显式 false ⇒ 保留且 failOpe…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S7B-FAILCLOSED-DEFAULT）"
+    },
+    {
+      "id": "TOOL-GOV-S7B-CONSISTENCY",
+      "title": "S7-b 收尾：旧默认断言与陈旧文案清理（附测试口径澄清）",
+      "source": "S7-b 落地后全量验证（2026-11-29）",
+      "stages": {
+        "discovered": true,
+        "fixed": false,
+        "testVerified": false,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/sandbox/src/sandbox/landlock/config.ts",
+        "app/src/entrypoints/spiWiring.ts"
+      ],
+      "tests": [
+        "app/tests/tools/codeRunnerLandlockConfig.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "bun test 发现规则变化（如忽略 dist）或 app/dist 由脚本自动重建时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S7B-CONSISTENCY）",
+      "notes": "全量测试口径：app/dist（gitignored 编译产物，2026-11-28 构建）会被 bun test 递归发现 ⇒ 663 例假失败；移出后纯源码 14512 pass / 42 skip / 0 fail。结论：本地 bun run ci 的 test:guarded 需先清理/重建 app/dist…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S7B-CONSISTENCY）"
     }
   ]
 }

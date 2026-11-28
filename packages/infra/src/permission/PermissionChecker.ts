@@ -211,6 +211,14 @@ export interface Tool {
   sandboxLevel?: ToolSandboxLevel;
 
   /**
+   * S6（2026-11-28）：逐工具**隔离自证**（与工具契约同名能力位）。
+   *
+   * 权限层 `default` 档据此把「未自证隔离的高危工具」从默认放行改为 ask；
+   * 判据必须与执行门控同源，缺省 / 抛错 / false 一律按未自证处理（fail-closed）。
+   */
+  sandboxCoversAsk?(input: Record<string, unknown>): boolean;
+
+  /**
    * 文件类工具的**实际落点根**（宿主绝对路径；可选契约，2026-10-23 §12.15）。
    *
    * 为什么需要：`write_project_file` 落在项目 sandbox（不在会话工作区根下），

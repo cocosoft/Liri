@@ -15,6 +15,8 @@ import { ToolTag } from '@openliri/infra/utils/toolContract/Tool';
 import { REPLToolImpl } from '../repl/REPLToolImpl.js';
 import type { REPLSession } from '../repl/types/index.js';
 import { REPL_OUTPUT_JSON_SCHEMA } from './schemas.js';
+// S6（2026-11-28）：隔离自证 —— 与 REPL 执行门控同源（写隔离是否真的生效）
+import { isShellWriteIsolationEffective } from '@modules/sandbox';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:adapters:REPLToolAdapter');
@@ -104,6 +106,14 @@ export class REPLToolAdapter implements Tool {
    * 与沙箱豁免都不覆盖它；命令类审批按 shell 档走。
    */
   sandboxLevel = 'execution' as const;
+
+  /**
+   * S6（2026-11-28）：隔离自证 —— REPL 子进程在 SG-1 已强制走平台写隔离
+   *（`replSandboxSpawn`），此处复用同一能力判据；不生效 ⇒ 不自证（权限层弹卡）。
+   */
+  sandboxCoversAsk(): boolean {
+    return isShellWriteIsolationEffective();
+  }
 
   /**
    * 是否破坏性

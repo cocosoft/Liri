@@ -30,6 +30,8 @@ import { runWithToolDeadline } from './utils/toolDeadline';
 import type { ToolDefinition, ToolImplementation } from './types/ToolTypes';
 import { isWireSafeToolName, toWireToolName } from './toolNameCodec';
 import { getDefaultToolPolicyPipeline } from './policy/defaultPipeline';
+// S6（2026-11-28）：为权限层注入"工具名 → 声明"解析器（避免 infra 反向依赖工具域）
+import { setPermissionToolResolver } from '@openliri/infra/permission/manager/toolDeclarationResolver';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
@@ -1090,6 +1092,9 @@ let globalToolRegistry: ToolRegistry | null = null;
 export function getToolRegistry(): ToolRegistry {
   if (!globalToolRegistry) {
     globalToolRegistry = new ToolRegistry();
+    // S6（2026-11-28）：权限层需按**工具名**读取风险声明与 `sandboxCoversAsk` 自证
+    //（模拟 / 只拿到名字的调用方）。注入点在此，避免 infra 反向依赖工具域（R00-001）。
+    setPermissionToolResolver((name) => globalToolRegistry?.getTool(name));
   }
   return globalToolRegistry;
 }

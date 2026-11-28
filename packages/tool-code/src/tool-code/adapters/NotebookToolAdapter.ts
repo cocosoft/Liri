@@ -16,6 +16,8 @@ import { NotebookToolImpl } from '../notebook/NotebookToolImpl.js';
 import type { Notebook, CodeCell } from '@openliri/tool-office';
 import { notebookManager } from '../notebook/NotebookManager.js';
 import { handleError } from '@openliri/infra/error/handleError';
+// S6（2026-11-28）：执行类 action 的隔离自证（与 REPL / notebook 执行门控同源）
+import { isShellWriteIsolationEffective } from '@modules/sandbox';
 
 /**
  * U-03（2026-10-20）：`notebook` 的**模型可见出参结构**。
@@ -143,6 +145,17 @@ export class NotebookToolAdapter implements Tool {
     return action === 'executeCell' || action === 'executeAllCells'
       ? 'shell'
       : 'write';
+  }
+
+  /**
+   * S6（2026-11-28）：隔离自证 —— 仅执行类 action（`execute*`，风险 = shell）需要；
+   * 非执行 action 只改本地状态（write 档，不参与该判定）⇒ 返回 false 不影响裁决。
+   * 判据与 REPL / notebook 的执行门控同源。
+   */
+  sandboxCoversAsk(input: Record<string, unknown>): boolean {
+    const action = String(input['action'] ?? '');
+    if (action !== 'executeCell' && action !== 'executeAllCells') return false;
+    return isShellWriteIsolationEffective();
   }
 
   /**

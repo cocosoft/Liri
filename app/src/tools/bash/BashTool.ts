@@ -277,6 +277,33 @@ export class BashTool extends BaseTool {
   /** A-4（2026-10-18）：能力声明位 —— 执行任意 shell 命令（调用方不再按工具名分支） */
   override sandboxLevel = 'execution' as const;
 
+  /**
+   * S6（2026-11-28）：**隔离自证**（权限层 `default` 档据此把 shell 风险从"默认放行"
+   * 改为 ask）。判据与 `execute` 内的执行门控**同源**（同一函数）—— 不允许"声明
+   * execution 即免审批"。
+   *
+   * 权限层拿到的是**原始命令**（未经 Windows 预处理）⇒ 与执行期可能略有差异；
+   * 差异只会让结论更保守（多弹卡），不会放宽任何硬拦截。
+   *
+   * @param dangerProbeCommand 执行期传入的"危险命令探测串"（默认同 `input.command`）
+   */
+  sandboxCoversAsk(
+    input: Record<string, unknown>,
+    dangerProbeCommand?: string
+  ): boolean {
+    const command =
+      typeof input['command'] === 'string' ? input['command'] : '';
+    return (
+      command.trim().length > 0 &&
+      // 非只读命令才会进写隔离（与执行门控同源）
+      !isReadOnlyBashCommand(command) &&
+      isShellWriteIsolationEffective() &&
+      // S8-c-2（2026-11-28，§7.4）：未登记基命令不得被"写隔离"默认收编
+      isBaseCommandRegistered(command) &&
+      !requiresApprovalDespiteSandbox(dangerProbeCommand ?? command)
+    );
+  }
+
   params: ToolParam[];
 
   override aliases = ['sh', 'shell'];
@@ -478,13 +505,11 @@ export class BashTool extends BaseTool {
       //   `requiresApprovalDespiteSandbox`（危险命令减去内联代码形态）；
       // - 只把「ask 级」卡片降级为放行；`deny` / 硬拦截层照旧全跑（见下方 `skipAsk`）。
       const sandboxRequired = !isReadOnlyBashCommand(std.effectiveCommand);
-      const sandboxCoversAsk =
-        sandboxRequired &&
-        isShellWriteIsolationEffective() &&
-        // S8-c-2（2026-11-28，§7.4）：静态危险词表之外的新命令不得被"写隔离"默认收编 ——
-        // 未登记基命令 ⇒ 弹卡（写隔离不覆盖读/网络，不能当作安全证明）
-        isBaseCommandRegistered(std.effectiveCommand) &&
-        !requiresApprovalDespiteSandbox(command);
+      // S6：判据收敛到工具方法（权限层自证复用同一实现）；`command` 是危险命令探测串
+      const sandboxCoversAsk = this.sandboxCoversAsk(
+        { command: std.effectiveCommand },
+        command
+      );
 
       // 报告开始执行
       onProgress?.({

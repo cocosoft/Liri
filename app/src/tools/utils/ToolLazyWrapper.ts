@@ -138,6 +138,24 @@ export class ToolLazyWrapper implements Tool {
   }
 
   /**
+   * S6（2026-11-28）：**隔离自证透传**（与 `getRiskClass` 同一委托策略）。
+   *
+   * 不透传 ⇒ 懒加载工具在权限层恒为「未自证」：只读的 `bash echo` 与已隔离的
+   * `notebook executeCell` 都会被 default 档误弹卡（2026-11-28 真机复验实证）。
+   * 取不到真身 / 实现抛错 ⇒ `false`（保守：仍询问）。
+   */
+  sandboxCoversAsk(input: Record<string, unknown>): boolean {
+    const real = this.unwrap();
+    if (!real || typeof real.sandboxCoversAsk !== 'function') return false;
+    try {
+      return real.sandboxCoversAsk(input) === true;
+    } catch {
+      // @ignore-catch — 自证异常 ⇒ 视为未自证（fail-closed）
+      return false;
+    }
+  }
+
+  /**
    * §12.15 补充（2026-10-23）：**文件落点根透传**（沙箱豁免 S4b 的输入）。
    *
    * 不透传 ⇒ 生产链路永远拿不到 `targetRoot`，S4b（"落点根已挂载"）形同虚设

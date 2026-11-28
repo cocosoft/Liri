@@ -279,8 +279,8 @@ export class BashTool extends BaseTool {
 
   /**
    * S6（2026-11-28）：**隔离自证**（权限层 `default` 档据此把 shell 风险从"默认放行"
-   * 改为 ask）。判据与 `execute` 内的执行门控**同源**（同一函数）—— 不允许"声明
-   * execution 即免审批"。
+   * 改为 ask）。免问依据只有两种：① 本次是**只读**命令（不需要隔离）；② 执行门控
+   * 确认写隔离覆盖（`executionSandboxCoversAsk`，与 `execute` 同一实现）。
    *
    * 权限层拿到的是**原始命令**（未经 Windows 预处理）⇒ 与执行期可能略有差异；
    * 差异只会让结论更保守（多弹卡），不会放宽任何硬拦截。
@@ -293,14 +293,29 @@ export class BashTool extends BaseTool {
   ): boolean {
     const command =
       typeof input['command'] === 'string' ? input['command'] : '';
+    if (command.trim().length === 0) return false;
+    // 只读命令：本来就不进写隔离 ⇒ 没有"未隔离执行会改盘"的风险
+    if (isReadOnlyBashCommand(command)) return true;
+    return this.executionSandboxCoversAsk(
+      command,
+      dangerProbeCommand ?? command
+    );
+  }
+
+  /**
+   * 执行期门控（**保持 S8-c-2 语义不变**）：非只读 + 平台写隔离生效 + 基命令已登记 +
+   * 不属于"写隔离也挡不住"的危险命令。仅用于 `execute` 内跳过 ask 级卡片。
+   */
+  private executionSandboxCoversAsk(
+    command: string,
+    dangerProbeCommand: string
+  ): boolean {
     return (
-      command.trim().length > 0 &&
-      // 非只读命令才会进写隔离（与执行门控同源）
       !isReadOnlyBashCommand(command) &&
       isShellWriteIsolationEffective() &&
       // S8-c-2（2026-11-28，§7.4）：未登记基命令不得被"写隔离"默认收编
       isBaseCommandRegistered(command) &&
-      !requiresApprovalDespiteSandbox(dangerProbeCommand ?? command)
+      !requiresApprovalDespiteSandbox(dangerProbeCommand)
     );
   }
 
@@ -505,9 +520,9 @@ export class BashTool extends BaseTool {
       //   `requiresApprovalDespiteSandbox`（危险命令减去内联代码形态）；
       // - 只把「ask 级」卡片降级为放行；`deny` / 硬拦截层照旧全跑（见下方 `skipAsk`）。
       const sandboxRequired = !isReadOnlyBashCommand(std.effectiveCommand);
-      // S6：判据收敛到工具方法（权限层自证复用同一实现）；`command` 是危险命令探测串
-      const sandboxCoversAsk = this.sandboxCoversAsk(
-        { command: std.effectiveCommand },
+      // S6：执行期只认"非只读 + 写隔离覆盖"（`command` 是危险命令探测串）
+      const sandboxCoversAsk = this.executionSandboxCoversAsk(
+        std.effectiveCommand,
         command
       );
 

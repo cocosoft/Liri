@@ -173,3 +173,33 @@ describe('ToolLazyWrapper 风险/落点根透传（PR-0 补充）', () => {
     expect(undeclared.wrapper.resolveFileIoRoot({})).toBeUndefined();
   });
 });
+
+describe('ToolLazyWrapper 免问自证透传（S6）', () => {
+  it('真实实现声明 sandboxCoversAsk ⇒ 委托其结果', () => {
+    const { wrapper } = makeWrapper({
+      real: { sandboxCoversAsk: (input) => input.command === 'echo hi' },
+    });
+
+    expect(wrapper.sandboxCoversAsk({ command: 'echo hi' })).toBe(true);
+    expect(wrapper.sandboxCoversAsk({ command: 'rm -rf /' })).toBe(false);
+  });
+
+  it('未声明 / 抛错 / 取不到真身 ⇒ false（保守仍询问）', () => {
+    expect(makeWrapper({}).wrapper.sandboxCoversAsk({})).toBe(false);
+
+    const throwing = makeWrapper({
+      real: {
+        sandboxCoversAsk: () => {
+          throw new Error('boom');
+        },
+      },
+    });
+    expect(throwing.wrapper.sandboxCoversAsk({})).toBe(false);
+
+    const failed = makeWrapper({
+      failLoad: true,
+      real: { sandboxCoversAsk: () => true },
+    });
+    expect(failed.wrapper.sandboxCoversAsk({})).toBe(false);
+  });
+});

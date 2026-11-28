@@ -184,4 +184,10 @@ describe('S6：执行类工具的自证能力位', () => {
     // 默认配置 failClosed=false（既定决策）⇒ 自证恒 false
     expect(tool.sandboxCoversAsk?.()).toBe(false);
   });
+
+  test('bash：只读命令免问自证成立（不需要隔离 ⇒ 不弹卡）', () => {
+    const tool = new BashTool();
+    expect(tool.sandboxCoversAsk({ command: 'echo hi' })).toBe(true);
+    expect(tool.sandboxCoversAsk({ command: '   ' })).toBe(false);
+  });
 });

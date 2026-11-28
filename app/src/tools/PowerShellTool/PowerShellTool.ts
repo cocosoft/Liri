@@ -973,15 +973,20 @@ export class PowerShellTool extends BaseTool {
   /**
    * S6（2026-11-28）：**隔离自证**（权限层 `default` 档据此决定是否 ask）。
    *
-   * 判据与 `execute` 内的执行门控**同源**（本方法即两者共用的唯一实现）：
-   * 非只读 + 平台写隔离生效 + 不属于"写隔离也挡不住"的危险命令。
-   * 缺省 / 抛错 / false 一律按未自证处理（fail-closed）。
+   * 免问依据：① 只读命令（不需要隔离）；② 执行门控确认写隔离覆盖
+   *（`executionSandboxCoversAsk`，与 `execute` 同一实现）。
    */
   sandboxCoversAsk(input: Record<string, unknown>): boolean {
     const command =
       typeof input['command'] === 'string' ? input['command'] : '';
+    if (command.trim().length === 0) return false;
+    if (this.isReadOnly({ command })) return true;
+    return this.executionSandboxCoversAsk(command);
+  }
+
+  /** 执行期门控（语义与改动前一致）：非只读 + 平台写隔离生效 + 非危险命令 */
+  private executionSandboxCoversAsk(command: string): boolean {
     return (
-      command.trim().length > 0 &&
       !this.isReadOnly({ command }) &&
       isShellWriteIsolationEffective() &&
       !requiresApprovalDespiteSandbox(command)
@@ -1209,8 +1214,8 @@ export class PowerShellTool extends BaseTool {
       );
       // 2026-11-26（用户裁定「沙箱内执行 ⇒ 免审批」）：与 BashTool 同口径 —— 本次命令若会进
       // 平台写隔离且不属于危险命令，则跳过 **ask 级**卡片；deny / 危险命令等硬拦截照旧。
-      // S6：判据收敛到工具方法（权限层自证复用同一实现）
-      const sandboxCoversAsk = this.sandboxCoversAsk({ command });
+      // S6：执行期只认"非只读 + 写隔离覆盖"（权限层自证另含只读短路）
+      const sandboxCoversAsk = this.executionSandboxCoversAsk(command);
       if (sandboxCoversAsk) {
         logger.info('powershell: sandbox_covers_approval', {
           sessionId: context.sessionId,

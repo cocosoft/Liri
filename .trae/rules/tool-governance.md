@@ -83,7 +83,7 @@ description: 工具 / 命令治理规则（审批-权限关系、三轴分档、
 |---|---|---|
 | 内建（`ToolFactory`） | `TOOL_EFFECTS` 条目 + `riskClass` + `outputJsonSchema` | `Record<ToolName,…>` 编译期穷举；`lint:tool-risk` / `lint:tool-schema` |
 | 模块（`MediaModule` 等） | 风险/效果声明 + 台账登记 | **当前仅测试内台账**（`moduleToolLedger.test.ts`）⇒ 纳入 `TOOL_EFFECTS` 与治理矩阵是待办（方案 S3） |
-| 插件 / MCP | 不得用 `isReadOnly` 自报换取自动放行；未声明 ⇒ `undeclared`（ask） | `lint:tool-risk` 一致性判据；`McpToolWrapper` / `ToolDefinitionAdapter` |
+| 插件 / MCP | 不得用 `isReadOnly` 自报换取自动放行；未声明 ⇒ `undeclared`（ask）；**与已注册工具同名 ⇒ 放弃注册**（保留内建，`shadowedByBuiltin` 审计） | `lint:tool-risk` 一致性判据；`McpToolWrapper` / `ToolDefinitionAdapter`；`PluginAPI.tools.registerTool` 撞名闸 |
 
 新增工具必须同批更新：治理矩阵（`gen:tool-governance`）、影子工具处置（`shadowToolDispositions`）、可见性报表口径。
 

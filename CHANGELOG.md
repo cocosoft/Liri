@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **TOOL-GOV-S7B-FAILCLOSED-DEFAULT**：新装默认 failClosed=true；升级保留显式现值；code_run 自证判据抽纯函数 —— 验证 apptsc0|clienttsc0|unit625-0|real3；基线 默认 false：helper 初始化失败/能力缺失即静默降级为无内核约束执行（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S7B-FAILCLOSED-DEFAULT）
 - ✅ **TOOL-GOV-Q2B-RENDER-PROBE**：真实审批卡含高风险档，组件层默认折叠（展开/收起可逆） —— 验证 q2-card7|render3|client18-0；基线 高风险档与普通档并列一次可见，误点即放行整个工具全部命令（详情见 archive/evidence-detail.jsonl#TOOL-GOV-Q2B-RENDER-PROBE）
 - ✅ **TOOL-GOV-S9B-BEHAVIOR-PROBE**：插件撞名行为级回归（内建保留 + 插件侧不注册） —— 验证 s9-probe=builtinPreserved|warn|tests2-0；基线 原测试仅源码文本断言，未验证真实注册表行为（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S9B-BEHAVIOR-PROBE）
 - ✅ **TOOL-GOV-S6B-SELF-PROOF-WIRING**：免问自证在懒加载与只读命令上的两处误判已修复 —— 验证 s7a|s2|s1-v7x2|s6-simulate|q1-rule；基线 懒加载工具恒未自证；只读 bash 被误 ask（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S6B-SELF-PROOF-WIRING）

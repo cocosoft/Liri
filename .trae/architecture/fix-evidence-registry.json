@@ -18485,6 +18485,45 @@
       "changelog": [],
       "reopenWhen": "审批档位分层或折叠交互变化时重开本条。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-Q2B-RENDER-PROBE）",
       "notes": "真机后端：default 档 bash ask 的真实审批卡 options = approve / allowlist_command / allowlist_workspace_command / allowlist_tool_session / allowlist_tool_session_all / allo…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-Q2B-RENDER-PROBE）"
+    },
+    {
+      "id": "TOOL-GOV-S7B-FAILCLOSED-DEFAULT",
+      "title": "S7-b：新装默认 fail-closed（案 A），升级保留显式现值",
+      "source": "dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §7.2",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": true
+      },
+      "code": [
+        "packages/sandbox/src/sandbox/landlock/config.ts",
+        "packages/sandbox/src/sandbox/sandboxPosture.ts",
+        "packages/tool-code/src/tool-code/CodeRunner/CodeRunnerTool.ts",
+        "packages/tool-code/src/tool-code/index.ts",
+        "app/src/entrypoints/spiWiring.ts",
+        "client/src/components/views/sandbox/CommandSandboxPanel.tsx",
+        "client/src/services/sandboxService.ts",
+        "client/src/i18n/locales/zh/workspace.ts",
+        "client/src/i18n/locales/en/workspace.ts"
+      ],
+      "tests": [
+        "app/tests/permission/riskIsolationAsk.test.ts",
+        "app/tests/sandbox/sandboxPosture.test.ts",
+        "app/tests/tools/bashCommandGateRegistry.test.ts",
+        "app/tests/tools/bashLandlockExec.test.ts",
+        "app/tests/tools/bashWindowsSandbox.test.ts",
+        "client/src/components/views/sandbox/__tests__/CommandSandboxPanel.test.tsx"
+      ],
+      "changelog": [],
+      "reopenWhen": "默认值语义、bashEnabled 是否默认开、或 enforceSandbox 是否参与判定有变时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S7B-FAILCLOSED-DEFAULT）",
+      "notes": "真机三档（bun 直读真实配置 + 姿态函数）：真实配置 failClosed=true ⇒ failOpen=false 且 openRiskCodes 无 landlock-fail-open；新装缺省（landlock 段无 failClosed）⇒ 默认 true；显式 false ⇒ 保留且 failOpe…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-S7B-FAILCLOSED-DEFAULT）"
     }
   ]
 }

@@ -8836,3 +8836,10 @@
 {"id":"TOOL-UNKNOWN-NAME-SEVERITY","k":"notes","i":2,"c":"回归：tests/tools/toolNotFoundSeverity.test.ts 2 例（非空⇒MEDIUM+code1005；空⇒HIGH+文案「工具注册表为空」）。"}
 {"id":"TOOL-UNKNOWN-NAME-SEVERITY","k":"code#0","i":0,"c":"app/src/tools/ToolManager.ts"}
 {"id":"TOOL-UNKNOWN-NAME-SEVERITY","k":"tests#0","i":0,"c":"app/tests/tools/toolNotFoundSeverity.test.ts"}
+{"id":"MCP-TOOLS-GUARD-NOT-SILENT","k":"title","i":0,"c":"/v1/mcp/tools 的 manager 护栏不再静默降级"}
+{"id":"MCP-TOOLS-GUARD-NOT-SILENT","k":"source","i":0,"c":"app/src/infrastructure/http/handlers/mcp-marketplace-handlers.ts:478 的 TODO: CS05-ROOTFIX（第五十八次登记）"}
+{"id":"MCP-TOOLS-GUARD-NOT-SILENT","k":"reopenWhen","i":0,"c":"bun 模块缓存竞态可复现并被根因修复（护栏可删）、或端点改为直接消费连接投影时重开。"}
+{"id":"MCP-TOOLS-GUARD-NOT-SILENT","k":"notes","i":0,"c":"事实：getServerInfos 是 MCPServerManager 原型方法，生产路径必然存在；缺失只在『模块实例不完整』的测试期观测。旧实现静默返回 [] ⇒ 违反 CS03-002（回退须记录）与 AR-3（不得把没跑成伪装成没数据）。"}
+{"id":"MCP-TOOLS-GUARD-NOT-SILENT","k":"notes","i":1,"c":"改：抽出纯函数 readMcpServerInfos（完整⇒原样；缺失⇒infos=[] + degraded=true），处理器对 degraded 打 warn（endpoint 标签），响应形状不变。未声称根因已修。"}
+{"id":"MCP-TOOLS-GUARD-NOT-SILENT","k":"code#0","i":0,"c":"app/src/infrastructure/http/handlers/mcp-marketplace-handlers.ts"}
+{"id":"MCP-TOOLS-GUARD-NOT-SILENT","k":"tests#0","i":0,"c":"app/tests/mcp/mcpListToolsGuard.test.ts"}

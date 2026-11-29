@@ -18965,6 +18965,32 @@
       "changelog": [],
       "reopenWhen": "工具注册表引入「部分加载」可判定状态、或告警面板改为按 errorCode 过滤时重开。（全文见 archive/evidence-detail.jsonl#TOOL-UNKNOWN-NAME-SEVERITY）",
       "notes": "判据：executeTool 取不到工具时看注册表是否为空 —— 非空 ⇒ MEDIUM（调用方/模型拼写错误，仍进日志）；空 ⇒ HIGH（工具面可能未加载，系统故障，不降级）。不误判加载故障：懒加载器的失败会在真正执行时抛自己的 1004，不会落到本分支；disableTool 等管理 API 仍保持 HIGH（…（全文见 archive/evidence-detail.jsonl#TOOL-UNKNOWN-NAME-SEVERITY）"
+    },
+    {
+      "id": "MCP-TOOLS-GUARD-NOT-SILENT",
+      "title": "/v1/mcp/tools 的 manager 护栏不再静默降级",
+      "source": "app/src/infrastructure/http/handlers/mcp-marketplace-handlers.ts:478 的 TODO: CS05-ROOTFIX（第五十八次登记）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/infrastructure/http/handlers/mcp-marketplace-handlers.ts"
+      ],
+      "tests": [
+        "app/tests/mcp/mcpListToolsGuard.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "bun 模块缓存竞态可复现并被根因修复（护栏可删）、或端点改为直接消费连接投影时重开。（全文见 archive/evidence-detail.jsonl#MCP-TOOLS-GUARD-NOT-SILENT）",
+      "notes": "事实：getServerInfos 是 MCPServerManager 原型方法，生产路径必然存在；缺失只在『模块实例不完整』的测试期观测。旧实现静默返回 [] ⇒ 违反 CS03-002（回退须记录）与 AR-3（不得把没跑成伪装成没数据）。改：抽出纯函数 readMcpServerInfos（完整⇒原样；缺失⇒…（全文见 archive/evidence-detail.jsonl#MCP-TOOLS-GUARD-NOT-SILENT）"
     }
   ]
 }

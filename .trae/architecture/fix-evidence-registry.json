@@ -19066,6 +19066,34 @@
       "tests": [],
       "changelog": [],
       "reopenWhen": "S1 把 initFailures/wrapInit 迁入 BootContext.runStep、步骤契约随之替换时重开。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S0-STEP-EXTRACTION）"
+    },
+    {
+      "id": "BOOT-PIPELINE-S1-STEP-CONTEXT",
+      "title": "步骤执行器与失败清单收敛为 bootContext 唯一实现（S1，行为不变）",
+      "source": "app/src/main.ts 的 initFailures/wrapInit；方案 .trae/specs/boot-pipeline-switch-plan.md §4.3 P2",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/bootstrap/bootContext.ts",
+        "app/src/main.ts",
+        "app/src/bootstrap/pipeline/BootPipeline.ts"
+      ],
+      "tests": [
+        "app/tests/bootstrap/bootContext.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "S2 让 critical 失败改为中止管道（而非直接 exit）时，本条契约需同步更新。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S1-STEP-CONTEXT）",
+      "notes": "真机对照（隔离 HOME + 18998 + --http-only）：ready=true、工具 63、error 2 条（新 HOME 首启噪声）、日志 64861 字符，与 S0 基线逐项一致。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S1-STEP-CONTEXT）"
     }
   ]
 }

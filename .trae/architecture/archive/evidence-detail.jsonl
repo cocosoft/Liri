@@ -8873,3 +8873,14 @@
 {"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"code#6","i":0,"c":"app/src/bootstrap/agentRuntimeSteps.ts"}
 {"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"code#7","i":0,"c":"app/src/bootstrap/pdcaPreheatStep.ts"}
 {"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"code#8","i":0,"c":"app/src/bootstrap/prefetchSteps.ts"}
+{"id":"BOOT-PIPELINE-S1-STEP-CONTEXT","k":"title","i":0,"c":"步骤执行器与失败清单收敛为 bootContext 唯一实现（S1，行为不变）"}
+{"id":"BOOT-PIPELINE-S1-STEP-CONTEXT","k":"source","i":0,"c":"app/src/main.ts 的 initFailures/wrapInit；方案 .trae/specs/boot-pipeline-switch-plan.md §4.3 P2"}
+{"id":"BOOT-PIPELINE-S1-STEP-CONTEXT","k":"reopenWhen","i":0,"c":"S2 让 critical 失败改为中止管道（而非直接 exit）时，本条契约需同步更新。"}
+{"id":"BOOT-PIPELINE-S1-STEP-CONTEXT","k":"notes","i":0,"c":"新实现 bootstrap/bootContext.ts：failures 累积 {module,error,critical}；runStep 成功透传返回值，失败记录后返回 undefined；critical 打 error 并 process.exit(1)。"}
+{"id":"BOOT-PIPELINE-S1-STEP-CONTEXT","k":"notes","i":0,"c":"main.ts 的 wrapInit 改为薄封装（不再自带 try/catch），initFailures 直接引用 ctx.failures；日志文本与 module 名逐字保持。"}
+{"id":"BOOT-PIPELINE-S1-STEP-CONTEXT","k":"notes","i":0,"c":"BootPipeline.execute() 用同一工厂装配 ctx.failures/ctx.runStep ⇒ 两条调度路径共用一份实现，避免双轨漂移；本步未改管道执行/中止行为。"}
+{"id":"BOOT-PIPELINE-S1-STEP-CONTEXT","k":"notes","i":0,"c":"真机对照（隔离 HOME + 18998 + --http-only）：ready=true、工具 63、error 2 条（新 HOME 首启噪声）、日志 64861 字符，与 S0 基线逐项一致。"}
+{"id":"BOOT-PIPELINE-S1-STEP-CONTEXT","k":"code#0","i":0,"c":"app/src/bootstrap/bootContext.ts"}
+{"id":"BOOT-PIPELINE-S1-STEP-CONTEXT","k":"code#1","i":0,"c":"app/src/main.ts"}
+{"id":"BOOT-PIPELINE-S1-STEP-CONTEXT","k":"code#2","i":0,"c":"app/src/bootstrap/pipeline/BootPipeline.ts"}
+{"id":"BOOT-PIPELINE-S1-STEP-CONTEXT","k":"tests#0","i":0,"c":"app/tests/bootstrap/bootContext.test.ts"}

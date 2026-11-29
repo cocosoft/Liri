@@ -8762,3 +8762,5 @@
 {"id":"DEMAND-B3-RECEIPT-UI","k":"code#3","i":0,"c":"client/src/i18n/locales/zh/base.ts"}
 {"id":"DEMAND-B3-RECEIPT-UI","k":"code#4","i":0,"c":"client/src/i18n/locales/en/base.ts"}
 {"id":"DEMAND-B3-RECEIPT-UI","k":"tests#0","i":0,"c":"client/src/components/ChatArea/__tests__/pdcaReceiptCard.test.tsx"}
+{"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":3,"c":"复核补充（2026-11-29）：bin 已登记（Liri/liri-memory/liri-ink/liri-fence）；toolOutcomes 已随计划 JSON 落盘；decideLoopFallback 按 T2.4 设计未接主链（MODEL_FALLBACK_ON_LOOP 默认 false + T2.6 Q1 待拍板），均非缺口。"}
+{"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":4,"c":"仍真未完成且需口径：budgetUsedUsd 逐轮折算 —— 调用点只有 tokens、无逐轮 USD 事实（ticketBudget.ts 明写“不臆造”）；需先定定价快照口径。"}

@@ -18680,6 +18680,30 @@
       "changelog": [],
       "reopenWhen": "P0-1 授权闸语义、或这些用例改为覆盖授权面时重开。（全文见 archive/evidence-detail.jsonl#TEST-ISOLATION-P01-ASK）",
       "notes": "toolExecutionNoResultCache / toolManagerRequiredParams：显式 policyContext.permissionAuthorized=true（用例只测缓存/必填参数）。subAgentCircuitBreaker：beforeAll 切 bypass、afterA…（全文见 archive/evidence-detail.jsonl#TEST-ISOLATION-P01-ASK）"
+    },
+    {
+      "id": "TOOL-GOV-SEC71-ISOLATION-CLOSED",
+      "title": "§7.1 P0 闭合（SG-1 执行隔离 + S6 风险默认档）+ 真机复测 + 回归守卫",
+      "source": "dev_docs/20261126/工具与命令治理现状盘点-20261126.md §7.1/§14 V1",
+      "stages": {
+        "discovered": true,
+        "fixed": false,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": false,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [],
+      "tests": [
+        "app/tests/tools/notebookReplIsolationProof.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "REPL/notebook spawn 路径改动、sandboxCoversAsk 判据分叉、或 default 风险档调整时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-SEC71-ISOLATION-CLOSED）",
+      "notes": "真机（Windows，dev server 18990）：notebook.executeCell 写 C:\\\\Users\\\\csdnc\\\\s7c-nb-outside.txt ⇒ PermissionError，文件未创建（V1 反转）。模拟判定：agent ⇒ requires approval(risk ext…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-SEC71-ISOLATION-CLOSED）"
     }
   ]
 }

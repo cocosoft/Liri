@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **TOOL-GOV-SEC71-ISOLATION-CLOSED**：11-26 §7.1 P0 闭合：repl/notebook 执行面已隔离；未自证高危工具 ask —— 验证 probe:notebook-deny|agent-ask|bash-allow|guard2-0；基线 11-26 真机 V1：notebook.executeCell 写工作区外成功且无审批（当时执行面无隔离）（详情见 archive/evidence-detail.jsonl#TOOL-GOV-SEC71-ISOLATION-CLOSED）
 - ✅ **TEST-ISOLATION-P01-ASK**：三个工具用例单跑被 P0-1 授权闸 ask 打断（测试隔离缺陷） —— 验证 subset3289-0|isolated8-0|lint0；基线 单跑 5 例失败（默认档对未声明工具 ask）；全量套件靠顺序污染偶然通过（详情见 archive/evidence-detail.jsonl#TEST-ISOLATION-P01-ASK）
 - ✅ **TOOL-GOV-COMMAND-DANGEROUS-RATCHET**：危险命令族登记棘轮：新增危险命令未登记即失败（11-26 §7.4） —— 验证 tsc0|gate0|secperm1519-0；基线 门禁只校验 kind 覆盖，不校验危险族是否登记 ⇒ 词表外破坏性命令可被判沙箱可覆盖而免审批（详情见 archive/evidence-detail.jsonl#TOOL-GOV-COMMAND-DANGEROUS-RATCHET）
 - ✅ **TOOL-GOV-S7C-WIRING**：治理接线：hooks 单点执行 + 治理判定补会话上下文（为开启 governance.enabled 做准备） —— 验证 tsc0|full14516-0|govlint0|hooks1；基线 非只读工具 hooks 每次执行两遍；治理判定不传上下文（进程默认档）；updatedInput 仅治理层应用（详情见 archive/evidence-detail.jsonl#TOOL-GOV-S7C-WIRING）

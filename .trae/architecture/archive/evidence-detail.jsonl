@@ -8917,3 +8917,13 @@
 {"id":"BOOT-PIPELINE-S4-DUAL-TRACK","k":"code#0","i":0,"c":"app/src/bootstrap/bootT1Pipeline.ts"}
 {"id":"BOOT-PIPELINE-S4-DUAL-TRACK","k":"code#1","i":0,"c":"app/src/main.ts"}
 {"id":"BOOT-PIPELINE-S4-DUAL-TRACK","k":"tests#0","i":0,"c":"app/tests/bootstrap/bootT1Pipeline.test.ts"}
+{"id":"BOOT-PIPELINE-S5-COMPARE-SCRIPT","k":"title","i":0,"c":"双轨启动对照脚本 compare-boot-paths（S5）"}
+{"id":"BOOT-PIPELINE-S5-COMPARE-SCRIPT","k":"source","i":0,"c":"方案 .trae/specs/boot-pipeline-switch-plan.md §4.5 / §5 S5；脚本 app/scripts/compare-boot-paths.ts"}
+{"id":"BOOT-PIPELINE-S5-COMPARE-SCRIPT","k":"reopenWhen","i":0,"c":"S6 决定翻转默认值或调整判据阈值（>20%）时重开，并同批复核本条通过口径。"}
+{"id":"BOOT-PIPELINE-S5-COMPARE-SCRIPT","k":"notes","i":0,"c":"两进程对照：各自 mkdtemp 隔离 LIRI_HOME、交替先后顺序跑，避免同进程模块缓存与单例状态干扰；SIGTERM→10s→SIGKILL 收尾。"}
+{"id":"BOOT-PIPELINE-S5-COMPARE-SCRIPT","k":"notes","i":0,"c":"就绪判据取业务面 /v1/tools 200（不是 HTTP listen）—— 实测仅等 /health 会在 _appReady 前拿到 503；工具数兼容裸数组与 {tools} 两种形态，解析不出即 null 而非 0。"}
+{"id":"BOOT-PIPELINE-S5-COMPARE-SCRIPT","k":"notes","i":0,"c":"判据：就绪一致 / 工具数一致且非空 / 通道健康面一致 / 失败集相等（步骤失败按名 + error 级按模块去重）/ 就绪耗时不劣化 20%（--runs>=3 用中位数且转硬判据）。"}
+{"id":"BOOT-PIPELINE-S5-COMPARE-SCRIPT","k":"notes","i":0,"c":"真机：1 轮两轨均 ready、63/63 工具、失败集 2 条一致；3 轮中位数 3957ms vs 4280ms（ratio 1.08）⇒ 5 条硬判据全绿。"}
+{"id":"BOOT-PIPELINE-S5-COMPARE-SCRIPT","k":"code#0","i":0,"c":"app/scripts/compare-boot-paths.ts"}
+{"id":"BOOT-PIPELINE-S5-COMPARE-SCRIPT","k":"code#1","i":0,"c":"app/package.json"}
+{"id":"BOOT-PIPELINE-S5-COMPARE-SCRIPT","k":"tests#0","i":0,"c":"app/tests/scripts/compareBootPaths.test.ts"}

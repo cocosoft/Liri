@@ -19035,6 +19035,37 @@
       "changelog": [],
       "reopenWhen": "决定实施切轨（S0 起）时按方案执行；若 parity 结论变化（Phase 注册项新增/删除）需先更新对照表。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-SWITCH-PLAN）",
       "notes": "P1 模式分发：新增 launchModes 注册表（entry 层），main.ts 注册 repl/mcp/daemon/test/healthcheck；Phase 7 查表，缺失 fail-closed（不静默回退 REPL）。P2 失败聚合：ctx.runStep(name, fn, {critical})…（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-SWITCH-PLAN）"
+    },
+    {
+      "id": "BOOT-PIPELINE-S0-STEP-EXTRACTION",
+      "title": "S0：main.ts T1 初始化块抽为 bootstrap 命名步骤函数（纯搬运+依赖注入）",
+      "source": "app/src/main.ts launch() 的 T1 段；方案见 .trae/specs/boot-pipeline-switch-plan.md §5 S0",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": false,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": false,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/main.ts",
+        "app/src/bootstrap/bootStepTypes.ts",
+        "app/src/bootstrap/observabilitySteps.ts",
+        "app/src/bootstrap/modelRuntimeSteps.ts",
+        "app/src/bootstrap/notificationSteps.ts",
+        "app/src/bootstrap/smartRouterStep.ts",
+        "app/src/bootstrap/agentRuntimeSteps.ts",
+        "app/src/bootstrap/pdcaPreheatStep.ts",
+        "app/src/bootstrap/prefetchSteps.ts"
+      ],
+      "tests": [],
+      "changelog": [],
+      "reopenWhen": "S1 把 initFailures/wrapInit 迁入 BootContext.runStep、步骤契约随之替换时重开。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S0-STEP-EXTRACTION）"
     }
   ]
 }

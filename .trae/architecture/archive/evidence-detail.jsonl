@@ -8856,3 +8856,20 @@
 {"id":"BOOT-PIPELINE-SWITCH-PLAN","k":"notes","i":1,"c":"P2 失败聚合：ctx.runStep(name, fn, {critical}) + ctx.failures；BootPipeline 对 critical 失败中止并标记整体失败；reportBootCompletion 改读 BootResult（用户可见语义不变）。"}
 {"id":"BOOT-PIPELINE-SWITCH-PLAN","k":"notes","i":2,"c":"P3 灰度：LIRI_BOOT_PIPELINE=1 双轨并存一版；两轨共用同一组步骤实现（单一实现、两种调度）；对照脚本两进程采集阶段耗时/失败集/就绪面，六种模式各一次。"}
 {"id":"BOOT-PIPELINE-SWITCH-PLAN","k":"notes","i":3,"c":"实施拆 S0–S6：S0 抽步骤函数（纯搬运）→ S1 runStep/failures → S2 critical 中止 → S3 模式表 → S4 双轨开关 → S5 对照脚本 → S6 观察期裁定（不在本方案承诺）。"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"why","i":1,"c":"S0 目的：T1 内联步骤变可单测/可复用的命名函数，为 S1 的 BootContext.runStep/failures 迁移铺路；本步不改行为。"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"parity","i":2,"c":"保持：执行顺序、wrapInit 失败语义（记 initFailures / critical exit1）、日志 module=main、fire-and-forget 时序（三处不 await）。"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"route","i":3,"c":"R03-002：步骤文件放 app/src/bootstrap 根（相对导入解析后 parts<3 不计子目录）；main.ts 七条 import 指向根文件。"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"probe","i":4,"c":"真机对照（隔离 LIRI_HOME + 端口 18998 + --http-only）：S0 后 ready/tool63/errs2；stash 对照组同为 63/2，两条均为新 HOME 首启噪声。"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"baseline","i":5,"c":"state-literal-baseline：locked/normal 出现文件 main.ts → bootstrap/notificationSteps.ts（--update 带理由）；CI 14543 pass / 0 fail。"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"title","i":0,"c":"S0：main.ts T1 初始化块抽为 bootstrap 命名步骤函数（纯搬运+依赖注入）"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"source","i":0,"c":"app/src/main.ts launch() 的 T1 段；方案见 .trae/specs/boot-pipeline-switch-plan.md §5 S0"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"reopenWhen","i":0,"c":"S1 把 initFailures/wrapInit 迁入 BootContext.runStep、步骤契约随之替换时重开。"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"code#0","i":0,"c":"app/src/main.ts"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"code#1","i":0,"c":"app/src/bootstrap/bootStepTypes.ts"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"code#2","i":0,"c":"app/src/bootstrap/observabilitySteps.ts"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"code#3","i":0,"c":"app/src/bootstrap/modelRuntimeSteps.ts"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"code#4","i":0,"c":"app/src/bootstrap/notificationSteps.ts"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"code#5","i":0,"c":"app/src/bootstrap/smartRouterStep.ts"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"code#6","i":0,"c":"app/src/bootstrap/agentRuntimeSteps.ts"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"code#7","i":0,"c":"app/src/bootstrap/pdcaPreheatStep.ts"}
+{"id":"BOOT-PIPELINE-S0-STEP-EXTRACTION","k":"code#8","i":0,"c":"app/src/bootstrap/prefetchSteps.ts"}

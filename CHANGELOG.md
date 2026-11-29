@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **TOOL-GREP-SEARCHPATH-FILE**：grep searchPath 支持单文件：失败文案改「搜索路径」+ 文件形态提示 —— 验证 tsc0|grep-filepath3-0|ci14539-0；基线 低层 grep 已支持文件，但失败文案写「搜索目录不存在」⇒ 模型以为只能传目录并改用 shell 重查（台账观察项）（详情见 archive/evidence-detail.jsonl#TOOL-GREP-SEARCHPATH-FILE）
 - ✅ **TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE**：workflow:run-template 接入生产启动链（Provider+工具同点，消除不可达） —— 验证 tsc0|workspace125-0|ci14536-0；基线 Provider/工具只在未接线的 Phase 5 注册 ⇒ 运行期不可达、/v1/tools 无此名（11-26 §10.3）（详情见 archive/evidence-detail.jsonl#TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE）
 - ✅ **TICKET-BUDGET-USD**：Ticket 预算 USD 逐轮折算（口径 A：执行期实际计费之和） —— 验证 tsc0|tasks20-0|ci14531-0；基线 ticketBudget 只累计 tokens；budgetUsedUsd 无生产者（TICKET-BUDGET-USD-EVAL 待裁定）（详情见 archive/evidence-detail.jsonl#TICKET-BUDGET-USD）
 - ✅ **DEMAND-B3-RECEIPT-UI**：PDCA 终态回执前端独立渲染（按 metadata.pdcaReceipt，存在即展示） —— 验证 clienttsc0|chatarea76-0|receipt3-0|i18n100；基线 回执仅作为普通 assistant 文本落库；前端无独立渲染（demand B3 未做项）（详情见 archive/evidence-detail.jsonl#DEMAND-B3-RECEIPT-UI）

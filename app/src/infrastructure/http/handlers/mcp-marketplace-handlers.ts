@@ -5,11 +5,14 @@
 import type http from 'http';
 import { sendError, readRequestBody } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
+import { getLogger } from '@openliri/infra/monitoring';
 import type {
   RegistryType,
   ThirdPartyRegistry,
 } from '@openliri/service/services/mcp';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
+
+const logger = getLogger('infra:http:mcp-marketplace');
 
 /**
  * 处理 MCP 市场搜索请求 GET /v1/mcp/marketplace/search?query=xx&category=xx
@@ -464,6 +467,24 @@ export async function handleMCPVerifyServer(
 }
 
 /**
+ * 读取 MCP server 投影的**护栏**（2026-11-29 复核）
+ *
+ * 背景：`getServerInfos` 是 `MCPServerManager` 的原型方法，正常路径必然存在；历史上在
+ * **bun 并发测试**里观测到"模块实例不完整"（第五十八次登记），此处保留护栏避免 500。
+ *
+ * 与旧实现的差别：**不再静默降级** —— 缺失时返回 `degraded=true`，由调用方 `warn` 留痕
+ * （CS03-002：回退不得吞掉错误；AR-3：不得把"没跑成"伪装成"没有数据"）。
+ */
+export function readMcpServerInfos<T>(manager: {
+  getServerInfos?: () => T[];
+}): { infos: T[]; degraded: boolean } {
+  if (typeof manager.getServerInfos !== 'function') {
+    return { infos: [], degraded: true };
+  }
+  return { infos: manager.getServerInfos(), degraded: false };
+}
+
+/**
  * 处理列出所有 MCP 工具 GET /v1/mcp/tools
  */
 export async function handleMCPListTools(
@@ -475,13 +496,15 @@ export async function handleMCPListTools(
       await import('@openliri/service/services/mcp/MCPServerManager');
     const { mcpSystem } = await import('@openliri/service/services/mcp');
     const manager = getMCPServerManager();
-    // TODO: CS05-ROOTFIX — bun 并发测试下动态 import 偶发返回未完成模块实例
-    // （getServerInfos 缺失，预存第五十八次登记），防御降级为空列表避免 500；
-    // 生产环境（模块已完整加载）不会触发。根因待 bun 模块缓存竞态解决后移除。
-    const serverInfos =
-      typeof manager.getServerInfos === 'function'
-        ? manager.getServerInfos()
-        : [];
+    const { infos: serverInfos, degraded } = readMcpServerInfos(manager);
+    if (degraded) {
+      logger.warn(
+        'MCP 管理器缺少 getServerInfos（模块未完整加载？）⇒ 本次按空列表返回',
+        {
+          endpoint: 'GET /v1/mcp/tools',
+        }
+      );
+    }
 
     const tools: Array<{
       name: string;

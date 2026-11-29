@@ -18889,6 +18889,30 @@
       "changelog": [],
       "reopenWhen": "新增 11 月盘点文档、或已闭合条目出现回退（门禁变红/真机反向）时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-NOV-INVENTORY-BACKFILL）",
       "notes": "回填 10 处：§0 总览状态口径、§7.2（S5 指纹准入）、§7.5（S3 单源台账）、§7.6（S4 PS 门登记）、§7.7（S7-b failClosed）、§7.8/§10.5.2（S7-a 如实标注）、§7.9、§7.10（S1）、§7.11（S2 + S2-c）、§7.12、§10.2、§10.5.1…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-NOV-INVENTORY-BACKFILL）"
+    },
+    {
+      "id": "WORKFLOW-RUN-PROJECTION-STALE-CLAIM",
+      "title": "订正 workflow run 记录的陈旧声明：②b 落盘投影早已接通",
+      "source": ".trae/specs/graph-engineering-p0.md §2.4/§六/§7.3；app/src/modules/workflow/types.ts",
+      "stages": {
+        "discovered": true,
+        "fixed": false,
+        "testVerified": false,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": false,
+        "unitTested": false,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/modules/workflow/types.ts"
+      ],
+      "tests": [],
+      "changelog": [],
+      "reopenWhen": "投影链路被回退（事件类型/投影/派生任一处删除）或改为新的落盘形态时重开。（全文见 archive/evidence-detail.jsonl#WORKFLOW-RUN-PROJECTION-STALE-CLAIM）",
+      "notes": "事实核对：4 类事件（assistant/workflow_run_start|step_start|step_end|run_end）在 eventPayloads；生产者为工具 metadata.workflowRun（DocModule/DocPipelineTool/workflow:run-template…（全文见 archive/evidence-detail.jsonl#WORKFLOW-RUN-PROJECTION-STALE-CLAIM）"
     }
   ]
 }

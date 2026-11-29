@@ -369,7 +369,23 @@
 
 - 全部 6 次运行 `fatal=0`、`error` 级均为上述 2 条首启噪声 ⇒ 两轨无差异。
 - `test` 模式不退出属**既有设计**（见 `launchHealthcheck` 注释：残留定时器使 test 不退出，故不能作 CI 信号），非本开关引入。
-- 未覆盖的 REPL / MCP 需人工或专用客户端；② 仍**未达标**（4/6），翻转前须补齐。
+- REPL / MCP 本轮未覆盖（需 TTY / stdio 客户端），已于 **§2.4.12 补齐** ⇒ 本节 4/6 为中间快照。
+
+### 2.4.12 观察记录（2026-11-30）—— `LIRI_BOOT_PIPELINE` (#21) ② 补齐 REPL / MCP（6/6）
+
+> 探针：临时脚本（bun）按模式启动隔离实例；REPL 走 stdin 写 `exit`，MCP 走 stdio JSON-RPC
+> `initialize` → `notifications/initialized` → `tools/list`。每模式 × 两轨各 1 次。
+
+| 模式 | 内联轨 | 管道路径（`LIRI_BOOT_PIPELINE=1`） | 结论 |
+|---|---|---|---|
+| REPL | 写 `exit` 后正常退出，日志含「启动完成」 | 同 | 一致 |
+| MCP | `initialize` 成功（`serverInfo.name=Liri/mcp`）；`tools/list` = **0** | 同 | 一致（0 属既有行为，见下） |
+
+- 两轨 `fatal=0`，`error` 级仅 2 条首启噪声 ⇒ 无轨道差异。
+- ⚠️ **既有缺陷（与本开关无关）**：MCP 启动路径未调用 `loadBuiltinTools()` ⇒ `tools/list` 恒空
+  （`entrypoints/mcp.ts:100` 自建 `createToolManager()`；`loadBuiltinTools()` 只在 `repl.ts:124` 与按需聊天空路径调用）。
+  已记入 `dev_docs/error_repairs/预存错误与待处理问题.md`（本机文档面，不入库）。
+- ② 口径更新：六模式**各 1 次启动**已覆盖 **6/6**，且两轨一致（http-only / healthcheck / test / daemon 见 §2.4.10–§2.4.11）。
 
 ---
 

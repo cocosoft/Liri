@@ -19441,6 +19441,34 @@
       "changelog": [],
       "reopenWhen": "审批暂停语义（Plan.paused）或启动续跑入口变更时重开，复核用户「继续」后不再产生第二次 plan-startup。（全文见 archive/evidence-detail.jsonl#PLAN-RESUME-PAUSED-GATE）",
       "notes": "证据（真机 session_mx1oo7p87e3cdfc741 / 计划 plan_mx1p0xma_d0be）：6 次 plan-startup 唤醒、2 张审批卡因 inbox_expired_ttl 过期；每次唤醒都把同一步重跑并再发一张卡。根因：a) isPlanResumable 不看 Plan.paus…（全文见 archive/evidence-detail.jsonl#PLAN-RESUME-PAUSED-GATE）"
+    },
+    {
+      "id": "ZOD-SCHEMA-TO-JSON-DISPATCH",
+      "title": "Zod v3/v4 schema → JSON Schema 分流转换器",
+      "source": "app/src/tools/utils/zodSchemaToJson.ts（用户裁定 2026-11-30 引入）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/tools/utils/zodSchemaToJson.ts",
+        "app/package.json",
+        "app/bun.lock"
+      ],
+      "tests": [
+        "app/tests/tools/zodSchemaToJson.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "出现真实 v3 转换消费方或升级 zod 主版本时重开，复核分流判据（_zod 标记）。（全文见 archive/evidence-detail.jsonl#ZOD-SCHEMA-TO-JSON-DISPATCH）",
+      "notes": "调用点（如实）：MCP tools/list 已改用 ToolRegistry.getToolSchemas() 同源投影、不依赖本工具；本工具作为通用 zod→JSON 能力保留。验证：单测 5 例 + 全量 tests 14633 通过。（全文见 archive/evidence-detail.jsonl#ZOD-SCHEMA-TO-JSON-DISPATCH）"
     }
   ]
 }

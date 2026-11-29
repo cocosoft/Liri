@@ -1002,6 +1002,8 @@ const enBase = {
       'This turn\'s output budget was consumed by reasoning before any reply was produced; reply "continue" to keep going.',
     // P0-5: an unregistered termination reason from the backend must not be silent
     terminationUnknown: "This turn ended abnormally (reason code: {{reason}}).",
+    // 2026-11-29 (demand B3): title of the PDCA terminal receipt card
+    pdcaReceiptTitle: "Task receipt",
     // P0-1 (2026-11-05): session workspace is gone — warn before sending, not after tool failures
     workspaceInvalidTitle: "This session's workspace no longer exists",
     workspaceInvalidDesc:

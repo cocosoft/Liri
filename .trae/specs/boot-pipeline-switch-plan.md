@@ -121,7 +121,7 @@ runStep<T>(name: string, fn: () => Promise<T>, opts?: { critical?: boolean }): P
 | 步 | 内容 | 验收 |
 |---|---|---|
 | S0 | ✅ 已完成（`466a4a469`）：把 `main.ts` T1 内联块拆成 `bootstrap/*Steps.ts` 命名函数（**纯搬运 + 依赖注入**，`launch()` 行为不变）。落点选 `bootstrap/` 根而非 `steps/` 子目录（R03-002） | `typecheck` 0；全量 CI 绿（14543 pass / 0 fail）；真机 `--http-only` 对照：工具数 63 / error 2 条（新 HOME 首启噪声）与改动前逐项一致 |
-| S1 | 新增 `ctx.runStep` + `failures`；`wrapInit`/`initFailures` 改为薄封装（行为不变） | 单测：非 critical 记录后继续 / critical 中止并上报 |
+| S1 | ✅ 已完成（`39823b18a`）：新增 `bootstrap/bootContext.ts`（`failures` + `runStep`）；`main.ts` 的 `initFailures`/`wrapInit` 改为薄封装；`BootContext` 增 `failures`/`runStep`，`execute()` 用同一工厂装配（两轨单一实现） | 单测 3 条全绿（非 critical 记录后继续 / critical 上报并 `exit(1)` / 成功透传）；CI 14546 pass；真机冒烟与 S0 基线逐项一致（工具 63、日志 64861 字符） |
 | S2 | `BootPipeline` 支持 `critical` 与"阶段失败中止"；`PhaseResult.failures` | 单测：critical 中止后续阶段；非 critical 不中止 |
 | S3 | 新增 `launchModes` 注册表 + Phase 7 分发；`main.ts` 注册 5 个模式 | 单测：缺注册 fail-closed；集成：`mode:'test'` 走通 |
 | S4 | 双轨开关 `LIRI_BOOT_PIPELINE`：管道路径按 4.1 编排 S0 的步骤函数 | 六种模式各 1 次真机启动；开关关/开行为对照 |

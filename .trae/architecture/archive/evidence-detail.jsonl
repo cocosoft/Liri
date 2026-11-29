@@ -8734,3 +8734,11 @@
 {"id":"TEST-ISOLATION-P01-ASK","k":"tests#0","i":0,"c":"app/tests/tools/toolExecutionNoResultCache.test.ts"}
 {"id":"TEST-ISOLATION-P01-ASK","k":"tests#1","i":0,"c":"app/tests/tools/toolManagerRequiredParams.test.ts"}
 {"id":"TEST-ISOLATION-P01-ASK","k":"tests#2","i":0,"c":"app/tests/tools/AgentTool/subAgentCircuitBreaker.test.ts"}
+{"id":"TOOL-GOV-SEC71-ISOLATION-CLOSED","k":"title","i":0,"c":"§7.1 P0 闭合（SG-1 执行隔离 + S6 风险默认档）+ 真机复测 + 回归守卫"}
+{"id":"TOOL-GOV-SEC71-ISOLATION-CLOSED","k":"source","i":0,"c":"dev_docs/20261126/工具与命令治理现状盘点-20261126.md §7.1/§14 V1"}
+{"id":"TOOL-GOV-SEC71-ISOLATION-CLOSED","k":"reopenWhen","i":0,"c":"REPL/notebook spawn 路径改动、sandboxCoversAsk 判据分叉、或 default 风险档调整时重开。"}
+{"id":"TOOL-GOV-SEC71-ISOLATION-CLOSED","k":"notes","i":0,"c":"真机（Windows，dev server 18990）：notebook.executeCell 写 C:\\\\Users\\\\csdnc\\\\s7c-nb-outside.txt ⇒ PermissionError，文件未创建（V1 反转）。"}
+{"id":"TOOL-GOV-SEC71-ISOLATION-CLOSED","k":"notes","i":1,"c":"模拟判定：agent ⇒ requires approval(risk external)；bash echo hi ⇒ allow（自证）；notebook executeCell ⇒ allow（自证且执行确已隔离）。"}
+{"id":"TOOL-GOV-SEC71-ISOLATION-CLOSED","k":"notes","i":2,"c":"code_run / repl 本机未注册（开关关闭）⇒ 未能真机复测，仅代码路径（SG-1 plan + sandboxCoversAsk 同源）与单测覆盖。"}
+{"id":"TOOL-GOV-SEC71-ISOLATION-CLOSED","k":"notes","i":3,"c":"残留（范围外）：computer_use 实测仍 allow —— 不属 shell/external/undeclared 三档，属 Q-A 案 A 收窄版边界。"}
+{"id":"TOOL-GOV-SEC71-ISOLATION-CLOSED","k":"tests#0","i":0,"c":"app/tests/tools/notebookReplIsolationProof.test.ts"}

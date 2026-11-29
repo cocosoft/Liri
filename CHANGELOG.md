@@ -28,6 +28,11 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **PLAN-RESUME-PAUSED-GATE**：等待审批的计划不再被启动续跑；审批过期收口计划终态 —— 验证 tsc0|gates16ok|tests20-0|paused:skip|expiry:failed；基线 计划 paused（等审批）仍被 plan-startup 续跑 ⇒ 同一步重跑再发卡；审批过期只收口会话不收口计划 ⇒ 循环（详情见 archive/evidence-detail.jsonl#PLAN-RESUME-PAUSED-GATE）
+- ✅ **MODEL-REF-ALIAS-WINDOW**：窗口解析接受 model_registry.id（UUID）引用，修正压缩窗口回落 —— 验证 tsc0|ci14581-0|tests3-0|uuid2window:128000；基线 metadata.model 存 model_registry.id（UUID），窗口解析按 model_id 精确匹配 ⇒ 恒落空，128K 模型按更大窗口压缩（详情见 archive/evidence-detail.jsonl#MODEL-REF-ALIAS-WINDOW）
+- ✅ **APPROVAL-PREFLIGHT-TOOL-GATE**：工具审批发卡前预检：批准后仍会被硬拦截的命令不再发卡 —— 验证 tsc0|q1tests9-0|preflight==replay；基线 工具级审批先发卡、后执行；白名单硬拦截只到执行期才判定 ⇒ for 命令白点一次审批（详情见 archive/evidence-detail.jsonl#APPROVAL-PREFLIGHT-TOOL-GATE）
+- ✅ **MCP-TOOLS-LIST-SCHEMA-PROJECTION**：MCP tools/list 根因修复：改用 getToolSchemas 同源投影 —— 验证 tsc0|tests14586-0|tools63|schema:props；基线 ListTools 读 wrapper 上不存在的 inputSchema，且用仅支持 Zod v4 的转换器 ⇒ 恒空（详情见 archive/evidence-detail.jsonl#MCP-TOOLS-LIST-SCHEMA-PROJECTION）
+- ✅ **MCP-TOOLS-LIST-PER-TOOL-GUARD**：MCP tools/list 逐工具容错（部分修复）：不再整表塌空；根因 zod v3/v4 未修 —— 验证 tsc0|ci14578-0|test3-0|v3schema62/62fail；基线 ListTools 整表共用一个 try：任一工具 schema 转换失败即返回 tools: []（静默降级）（详情见 archive/evidence-detail.jsonl#MCP-TOOLS-LIST-PER-TOOL-GUARD）
 - ✅ **BOOT-PIPELINE-S5-COMPARE-SCRIPT**：双轨启动对照脚本（两进程，隔离 HOME）与 5 条判据；报告落盘 —— 验证 tsc0|ci14566-0|test10-0|runs3:ratio1.08|tools63/63；基线 切轨后只有单点冒烟（工具数/错误行），无可复跑的对照口径与判据（详情见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S5-COMPARE-SCRIPT）
 - ✅ **BOOT-PIPELINE-S4-DUAL-TRACK**：LIRI_BOOT_PIPELINE 双轨开关：T1 改由管道调度（两轨共用步骤函数，T2/T3 留在 launch） —— 验证 tsc0|ci14556-0|test3-0|probe:off63/on63；基线 T1 只能顺序内联执行，无法按阶段观测/中止；切轨缺可回滚开关（详情见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S4-DUAL-TRACK）
 - ✅ **BOOT-PIPELINE-S3-LAUNCH-MODES**：启动模式注册表 + Phase 7 查表分发（缺注册 fail-closed，不静默回退 REPL） —— 验证 tsc0|ci14553-0|test5-0|pipe-success|probe63；基线 Phase 7 仅打日志、模式分发仍在 launch() 的 switch，default 静默按 REPL 启动（误导）（详情见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S3-LAUNCH-MODES）

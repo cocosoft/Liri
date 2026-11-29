@@ -19353,6 +19353,94 @@
       "changelog": [],
       "reopenWhen": "工具 schema 生成改走别的投影（或 ToolSchema 契约变更）时重开，复核两轨仍一致。（全文见 archive/evidence-detail.jsonl#MCP-TOOLS-LIST-SCHEMA-PROJECTION）",
       "notes": "真机：两轨（内联 / LIRI_BOOT_PIPELINE=1）tools/list 均 63 个工具，inputSchema 含真实 properties（首项 workflow:run-template.action）。（全文见 archive/evidence-detail.jsonl#MCP-TOOLS-LIST-SCHEMA-PROJECTION）"
+    },
+    {
+      "id": "APPROVAL-PREFLIGHT-TOOL-GATE",
+      "title": "工具审批发卡前可执行性预检：批准后仍会被硬拦截的命令不再发卡（Q1）",
+      "source": "app/src/chat/services/permissionGate.ts；接 2026-11-24 的 BashTool 内审批终局预检",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/chat/services/permissionGate.ts",
+        "app/src/chat/services/ToolExecutionService.ts",
+        "app/src/tools/approvalPreviewRegistry.ts",
+        "app/src/tools/bash/approvalPreview.ts",
+        "app/src/tools/bash/BashTool.ts"
+      ],
+      "tests": [
+        "app/tests/chat/permissionGateApprovalPreview.test.ts",
+        "app/tests/tools/bashApprovalPreview.test.ts",
+        "app/tests/chat/ChatManagerPermission.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "审批发卡入口改道或 bash 白名单判据变化时重开，复核预检结论与批准后重放结论仍相等。（全文见 archive/evidence-detail.jsonl#APPROVAL-PREFLIGHT-TOOL-GATE）",
+      "notes": "现象（真机 session_mx1oo7p87e3cdfc741）：for 命令被工具级审批发卡并承诺「批准后可继续执行」，用户批准后同一调用被白名单硬拦截（for 不在允许列表）⇒ 审批白点 + 白烧一轮。根因：2026-11-24 的审批终局预检只加在 BashTool 内部两条 ask 出口（壳包裹 / 分析器…（全文见 archive/evidence-detail.jsonl#APPROVAL-PREFLIGHT-TOOL-GATE）"
+    },
+    {
+      "id": "MODEL-REF-ALIAS-WINDOW",
+      "title": "会话元数据模型引用归一：窗口解析接受 model_registry.id（UUID）",
+      "source": "packages/infra/src/utils/ContextWindowResolver.ts；app/src/ai/models/ModelRegistry.ts",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/infra/src/utils/ContextWindowResolver.ts",
+        "app/src/ai/models/ModelRegistry.ts"
+      ],
+      "tests": [
+        "app/tests/ai/contextWindowAlias.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "模型事实源改表 / 改字段，或 metadata.model 写入语义变更时重开，复核 UUID 与模型名两形态解析到同一窗口。（全文见 archive/evidence-detail.jsonl#MODEL-REF-ALIAS-WINDOW）",
+      "notes": "证据：session.json 的 metadata.model = 2b3fdf83-…（UUID）；同库 model_registry：model_id=deepseek-v4-flash、context_window=128000；事件里真实模型名是 deepseek-v4-flash。根因：QueryEngi…（全文见 archive/evidence-detail.jsonl#MODEL-REF-ALIAS-WINDOW）"
+    },
+    {
+      "id": "PLAN-RESUME-PAUSED-GATE",
+      "title": "计划续跑：暂停（等审批）不抢占 + 审批过期收口计划终态（Q3）",
+      "source": "app/src/tasks/plan/planStartupResume.ts；app/src/tasks/TaskOrchestrator.ts；app/src/bootstrap/pdcaPreheatStep.ts",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/tasks/plan/planStartupResume.ts",
+        "app/src/tasks/TaskOrchestrator.ts",
+        "app/src/bootstrap/pdcaPreheatStep.ts"
+      ],
+      "tests": [
+        "app/tests/tasks/plan/planStartupResume.test.ts",
+        "app/tests/tasks/plan/taskOrchestratorApprovalExpiry.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "审批暂停语义（Plan.paused）或启动续跑入口变更时重开，复核用户「继续」后不再产生第二次 plan-startup。（全文见 archive/evidence-detail.jsonl#PLAN-RESUME-PAUSED-GATE）",
+      "notes": "证据（真机 session_mx1oo7p87e3cdfc741 / 计划 plan_mx1p0xma_d0be）：6 次 plan-startup 唤醒、2 张审批卡因 inbox_expired_ttl 过期；每次唤醒都把同一步重跑并再发一张卡。根因：a) isPlanResumable 不看 Plan.paus…（全文见 archive/evidence-detail.jsonl#PLAN-RESUME-PAUSED-GATE）"
     }
   ]
 }

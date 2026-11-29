@@ -918,6 +918,51 @@ export class TaskOrchestrator implements ISnapshotCapable {
   }
 
   /**
+   * Q3（2026-11-30，真机 `session_mx1oo7p87e3cdfc741` / 计划 `plan_mx1p0xma_d0be`）：
+   * 审批卡**过期/不可回复** ⇒ 收口该会话「等待审批」的计划。
+   *
+   * 缺陷实证：计划步骤停在等审批（`plan.paused`），卡片 TTL 到期后只收口了会话
+   * 与 PDCA 检查点，计划仍是 `running + paused` ⇒ 下次启动又被 `plan-startup` 续跑，
+   * 形成「唤醒 → 再等审批 → 过期」循环（该会话 6 次唤醒 / 2 张卡过期）。
+   *
+   * 口径：非终态步骤落 `cancelled`（原因如实记为审批过期），计划据此落 `failed`；
+   * **不**记成 `completed`（没执行 ≠ 完成，AR-3）。下次是否继续由用户显式发起。
+   *
+   * @returns 收口的计划数
+   */
+  settlePlansAwaitingApproval(
+    sessionId: string,
+    reason: string = 'approval_expired'
+  ): number {
+    this.ensureInitializedSync();
+    let settled = 0;
+    for (const plan of [...this.plans.values()]) {
+      if (plan.sessionId !== sessionId || !plan.paused) continue;
+      // 先摘暂停标记：`_settlePlanFinalStatus` 在 paused 时拒绝终态化
+      plan.paused = false;
+      for (const step of plan.steps) {
+        if (
+          step.status === STEP_STATUS_COMPLETED ||
+          step.status === STEP_STATUS_FAILED ||
+          step.status === STEP_STATUS_CANCELLED
+        ) {
+          continue;
+        }
+        this.markStepCancelled(step.id, reason);
+      }
+      // 无未终态步骤（历史数据）⇒ 直接终态化，避免计划永远停在 running
+      if (plan.status === PLAN_STATUS_RUNNING) {
+        if (this._settlePlanFinalStatus(plan)) {
+          this.savePlan(plan);
+          this.emitPlanCompleted(plan);
+        }
+      }
+      settled += 1;
+    }
+    return settled;
+  }
+
+  /**
    * 标记步骤为已取消（BUG-3 修复，2026-08-23）：用户主动中止时终态化当前步骤，
    * 区别于 failed（异常中止）。幂等：已终态步骤不重复处理。
    */

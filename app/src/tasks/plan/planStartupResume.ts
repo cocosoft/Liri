@@ -74,16 +74,29 @@ export interface PlanResumeOptions {
 }
 
 /**
+ * `isPlanResumable` 的输入面（`Plan` 的结构子集；测试可传最小对象）。
+ *
+ * 显式声明而不写 `Pick<Plan, 'paused'>`：`paused` 属已登记的状态词汇，
+ * 裸写字面量会被 `lint:state-ratchet` 判为未报备出现点。
+ */
+export interface PlanResumableFacts {
+  sessionId: string;
+  status: Plan['status'];
+  steps: Plan['steps'];
+  createdAt: string;
+  lastHeartbeatAt?: string;
+  /** 等待用户审批（`Plan.paused` 的只读视图） */
+  paused?: boolean;
+}
+
+/**
  * 是否为**可续跑**的计划（纯函数）。
  *
- * 四道闸门：有会话归属 / 状态 running / 仍有未终态步骤 / 心跳落在
- * `(staleAfter, freshWindow]` 区间。
+ * 四道闸门：有会话归属 / 状态 running / **不在等待审批（`paused`）** / 仍有未终态步骤，
+ * 且心跳落在 `(staleAfter, freshWindow]` 区间。
  */
 export function isPlanResumable(
-  plan: Pick<
-    Plan,
-    'sessionId' | 'status' | 'steps' | 'createdAt' | 'lastHeartbeatAt'
-  >,
+  plan: PlanResumableFacts,
   now: number,
   options: PlanResumeOptions = {}
 ): boolean {
@@ -94,6 +107,15 @@ export function isPlanResumable(
 
   if (!plan.sessionId) return false;
   if (plan.status !== PLAN_STATUS_RUNNING) return false;
+  /**
+   * Q3（2026-11-30，真机 `session_mx1oo7p87e3cdfc741`）：`paused` = **正在等用户审批**。
+   *
+   * 此时续跑没有任何可推进的事实：审批卡仍由用户掌握，插进来只会把同一步重跑一遍、
+   * 再发一张新卡（"唤醒 → 等审批 → 过期 → 再唤醒"）。等待审批的计划由
+   * ① 审批回复后的会话续跑，或 ② 过期收口（`TaskOrchestrator.settlePlansAwaitingApproval`）
+   * 负责，**不由启动扫描负责**。
+   */
+  if (plan.paused) return false;
   if (!plan.steps.some(isNonTerminalStep)) return false;
 
   const heartbeat = planHeartbeatMs(plan);

@@ -8742,3 +8742,5 @@
 {"id":"TOOL-GOV-SEC71-ISOLATION-CLOSED","k":"notes","i":2,"c":"code_run / repl 本机未注册（开关关闭）⇒ 未能真机复测，仅代码路径（SG-1 plan + sandboxCoversAsk 同源）与单测覆盖。"}
 {"id":"TOOL-GOV-SEC71-ISOLATION-CLOSED","k":"notes","i":3,"c":"残留（范围外）：computer_use 实测仍 allow —— 不属 shell/external/undeclared 三档，属 Q-A 案 A 收窄版边界。"}
 {"id":"TOOL-GOV-SEC71-ISOLATION-CLOSED","k":"tests#0","i":0,"c":"app/tests/tools/notebookReplIsolationProof.test.ts"}
+{"id":"TOOL-GOV-SEC71-ISOLATION-CLOSED","k":"notes","i":4,"c":"订正（同日复核）：computer_use 已按 action 分档（riskClassFor）—— click/type/launchApp/readClipboard 模拟均 ask；screenshot(非 analyze) 为 read ⇒ allow。原「残留」不成立。"}
+{"id":"TOOL-GOV-SEC71-ISOLATION-CLOSED","k":"notes","i":5,"c":"顺带核实两条陈旧清单：agent permissionMode:bubble 已于 Q-24（2026-10-23）删除；ExecutionEnvironment(Docker) 属 B1 显式豁免的未实现声明，均非缺口。"}

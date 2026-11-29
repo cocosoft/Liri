@@ -19120,6 +19120,35 @@
       "changelog": [],
       "reopenWhen": "S3 引入 launchModes 注册表/Phase 7 分发后，需要复核中止与模式分发的事件语义时重开。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S2-CRITICAL-ABORT）",
       "notes": "验证：单测 2 条（critical 中止 / 非 critical 不中止）；真机跑 benchmark-startup（隔离 HOME）1.59s 完成、0 error 行。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S2-CRITICAL-ABORT）"
+    },
+    {
+      "id": "BOOT-PIPELINE-S3-LAUNCH-MODES",
+      "title": "启动模式注册表与 Phase 7 分发（S3）",
+      "source": "app/src/bootstrap/pipeline/BootPipelineIntegrator.ts Phase 7；方案 §4.2 P1",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/bootstrap/launchModes.ts",
+        "app/src/bootstrap/pipeline/BootPipelineIntegrator.ts",
+        "app/src/main.ts",
+        "app/scripts/benchmark-startup.ts"
+      ],
+      "tests": [
+        "app/tests/bootstrap/launchModes.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "S4 用 LIRI_BOOT_PIPELINE 真正启停管道路径后，需按六模式逐项复核分发表与回滚开关时重开。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S3-LAUNCH-MODES）",
+      "notes": "真机：http-only 冒烟 63 工具 / 2 条首启噪声 / 64861 字符，与 S1-S2 基线一致。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S3-LAUNCH-MODES）"
     }
   ]
 }

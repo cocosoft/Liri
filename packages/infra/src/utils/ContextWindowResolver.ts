@@ -27,6 +27,14 @@ import { getRequestPrincipalKey } from '@openliri/kernel/identity/requestScope.j
 const modelWindows = new Map<string, number>();
 
 /**
+ * 模型引用别名（Q2，2026-11-30）：`<owner>\0<alias>` → `canonical` 模型名。
+ *
+ * 用途：`session.metadata.model` 可能存 `model_registry.id`（UUID）而非 `model_id`，
+ * 窗口解析据此把 UUID 归一到模型名，避免落默认窗口（128K 模型按 200K 算 ⇒ 压缩过晚）。
+ */
+const modelAliases = new Map<string, string>();
+
+/**
  * 缓存键：`<owner>\0<model>`（租户库 §8-#14 A2）。
  *
  * 模型目录已按**用户**隔离（`model_registry.owner_key`），窗口缓存若仍按模型名共享，
@@ -44,7 +52,27 @@ export function setModelWindow(model: string, tokens: number): void {
 
 /** 读取某模型的上下文窗口；未命中返回 undefined（由调用方走既有回落链）。 */
 export function getModelWindow(model: string): number | undefined {
-  return modelWindows.get(windowKey(model));
+  const direct = modelWindows.get(windowKey(model));
+  if (direct !== undefined) return direct;
+  // Q2（2026-11-30）：模型**行 id（UUID）→ model_id** 的别名回退。
+  // 真机 `session_mx1oo7p87e3cdfc741`：`session.metadata.model` 存的是 `model_registry.id`，
+  // 而窗口缓存/DB 查询都以 `model_id` 为键 ⇒ 直接查必然落空、压缩按默认窗口算。
+  const canonical = modelAliases.get(windowKey(model));
+  return canonical ? modelWindows.get(windowKey(canonical)) : undefined;
+}
+
+/**
+ * 注册"模型引用别名"（Q2，2026-11-30）：`alias`（如 `model_registry.id` 的 UUID）→ `canonical`
+ * （`model_id`）。
+ *
+ * 与窗口缓存同样按所有者分桶（避免同租户同名/同 id 串号）。
+ */
+export function registerModelWindowAlias(
+  alias: string,
+  canonical: string
+): void {
+  if (!alias || !canonical || alias === canonical) return;
+  modelAliases.set(windowKey(alias), canonical);
 }
 
 /**
@@ -62,6 +90,11 @@ export function clearModelWindowsForOwner(ownerKey: string): number {
     if (!key.startsWith(prefix)) continue;
     modelWindows.delete(key);
     removed += 1;
+  }
+  // Q2：别名同样按所有者分桶 ⇒ 一并回收（否则登出后别名仍指向已失效缓存）
+  for (const key of modelAliases.keys()) {
+    if (!key.startsWith(prefix)) continue;
+    modelAliases.delete(key);
   }
   return removed;
 }
@@ -99,16 +132,31 @@ async function resolveFromDB(model: string): Promise<number | null> {
   let db: Database | null = null;
   try {
     db = new Database(resolveTenantDbPath());
-    const row = await new Promise<{ context_window?: number } | undefined>(
-      (resolve) => {
+    const select = (
+      sql: string,
+      params: string[]
+    ): Promise<{ context_window?: number } | undefined> =>
+      new Promise((resolve) => {
         db!.get(
-          'SELECT context_window FROM model_registry WHERE model_id = ? AND context_window IS NOT NULL AND context_window > 0 LIMIT 1',
-          [model],
+          sql,
+          params,
           (err: Error | null, row: { context_window?: number } | undefined) =>
             resolve(err ? undefined : row)
         );
-      }
+      });
+    // Q2（2026-11-30）：同时接受 `model_id`（模型名）与 `id`（`model_registry` 行 UUID）——
+    // 会话元数据存在存 UUID 的历史形态，只按模型名匹配会静默落默认窗口。
+    // 旧/精简库可能没有 `id` 列（如分区测试的最小表）⇒ 回退到只按模型名查询（行为不变）。
+    let row = await select(
+      'SELECT context_window FROM model_registry WHERE (model_id = ? OR id = ?) AND context_window IS NOT NULL AND context_window > 0 LIMIT 1',
+      [model, model]
     );
+    if (!row) {
+      row = await select(
+        'SELECT context_window FROM model_registry WHERE model_id = ? AND context_window IS NOT NULL AND context_window > 0 LIMIT 1',
+        [model]
+      );
+    }
     if (row?.context_window) return row.context_window;
   } catch {
     // @ignore-catch: DB unavailable, fallback

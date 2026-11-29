@@ -66,6 +66,20 @@ export interface ToolPermissionGateDeps {
   resolveIntentText(sessionId?: string): string | undefined;
   /** 瞬态「等待审批」状态值（唯一事实源仍在 `ToolExecutionService` 常量） */
   awaitingApprovalStatus: string;
+  /**
+   * 发卡前「可执行性预检」（Q1，2026-11-30；真机 `session_mx1oo7p87e3cdfc741`）。
+   *
+   * 返回非 `null` ⇒ 该调用**即便被批准也会被执行期硬拦截**（如 bash 白名单否决 `for`）
+   * ⇒ 直接返回该拦截结果，**不提交审批卡、不建收件箱项**（避免"审批白点"）。
+   *
+   * 由执行层按工具注入（当前仅 `bash` 提供，见 `tools/bash/approvalPreview.ts`）；
+   * 未注入 ⇒ 行为与既有完全一致（发卡）。
+   */
+  previewApprovalBlock?(
+    toolName: string,
+    args: Record<string, unknown>,
+    sessionId?: string
+  ): { message: string; failureKind?: ToolResult['failureKind'] } | null;
 }
 
 export interface ToolPermissionGateParams {
@@ -114,6 +128,33 @@ export async function applyToolPermissionGate(
   let autoInfo: { autoApproved: true; approvalSource?: string } | undefined;
   // Q3（2026-11-28）：本次生效的权限档（与判定同源：`resolveEffectiveMode`）
   let effectivePermissionMode: PermissionMode | undefined;
+
+  // Q1（2026-11-30）：**发卡前可执行性预检**。
+  // 若该调用即便批准也会被执行期硬拦截（真机：bash `for` 不在白名单），
+  // 直接返回拦截结果 —— 不进入权限判定 ⇒ 不建卡、不建收件箱项。
+  const previewBlock = deps.previewApprovalBlock?.(
+    toolCall.name,
+    args,
+    toolCall.sessionId
+  );
+  if (previewBlock) {
+    logger.warn('executeTool: 发卡前预检为硬拦截（不发审批卡）', {
+      toolName: toolCall.name,
+      toolCallId: toolCall.id,
+      reason: 'approval_preview_blocked',
+    });
+    return {
+      result: {
+        toolCallId: toolCall.id,
+        toolName: toolCall.name,
+        result: previewBlock.message,
+        error: previewBlock.message,
+        ...(previewBlock.failureKind
+          ? { failureKind: previewBlock.failureKind }
+          : {}),
+      },
+    };
+  }
 
   if (deps.getPermissionManager()) {
     // P1（2026-11-03）：权限判定的**唯一入口**（与 HTTP/CoreAPI 路径共用，见

@@ -80,7 +80,7 @@ describe('ChatManager 权限三态化（P0-2/P1-2）', () => {
     const result = await cm.executeTool({
       id: 'tool-1',
       name: 'bash',
-      arguments: { command: 'rm -rf /tmp/abc' },
+      arguments: { command: 'git status' },
       sessionId: 'session-1',
     } as ToolCall);
     expect(result.error).toBeUndefined();
@@ -101,7 +101,7 @@ describe('ChatManager 权限三态化（P0-2/P1-2）', () => {
     const result = await cm.executeTool({
       id: 'tool-2',
       name: 'bash',
-      arguments: { command: 'rm -rf /tmp/abc' },
+      arguments: { command: 'git status' },
       sessionId: 'session-1',
     } as ToolCall);
     expect(result.error).toContain('需要用户确认');
@@ -115,7 +115,7 @@ describe('ChatManager 权限三态化（P0-2/P1-2）', () => {
     const result = await cm.executeTool({
       id: 'tool-3',
       name: 'bash',
-      arguments: { command: 'rm -rf /tmp/abc' },
+      arguments: { command: 'git status' },
       sessionId: 'session-1',
     } as ToolCall);
     expect(result.error).toContain('Permission denied');
@@ -192,7 +192,7 @@ describe('ChatManager 权限三态化（P0-2/P1-2）', () => {
     const result = await cm.executeTool({
       id: 'tool-6',
       name: 'bash',
-      arguments: { command: 'rm -rf /tmp/abc' },
+      arguments: { command: 'git status' },
       sessionId: 'session-1',
     } as ToolCall);
     expect(result.result).toMatchObject({

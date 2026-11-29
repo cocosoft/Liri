@@ -34,6 +34,8 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 import { findToolByName } from '../tools/types/Tool';
+// 2026-11-30：`tools/list` 的定义转换抽出（单工具失败只跳过该工具，不整表塌空）
+import { buildMcpToolList } from './mcpToolList.js';
 import { getEmptyToolPermissionContext } from '../tools/types/PermissionContext';
 import { ToolUseContext } from '../tools/types/ToolUseContext';
 import { createToolManager } from '@modules/tools';
@@ -65,7 +67,6 @@ import { modelManager } from '@modules/ai';
 import { hasPermissionsToUseTool } from '@openliri/infra/permission/permissions';
 import { jsonStringify } from '@openliri/infra/performance';
 import { getErrorParts } from '@openliri/infra/utils/toolErrors';
-import { zodToJsonSchema } from '@openliri/infra/utils/zodToJsonSchema';
 import { getDefaultAppState } from '../appState/AppState.js';
 import { reviewCommand as review } from '@modules/commands';
 import type { Command } from '../commands/types/index';
@@ -118,63 +119,8 @@ export async function startMCPServer(
     async (): Promise<ListToolsResult> => {
       try {
         profileCheckpoint('mcp_list_tools_start');
-        const toolPermissionContext = getEmptyToolPermissionContext();
         const tools = toolManager.getAllTools();
-
-        return {
-          tools: await Promise.all(
-            tools.map(async (tool) => {
-              let outputSchema: unknown;
-              if (tool.outputSchema) {
-                const convertedSchema = zodToJsonSchema(
-                  tool.outputSchema as unknown as Parameters<
-                    typeof zodToJsonSchema
-                  >[0]
-                );
-                // MCP SDK要求outputSchema在根级别有type: "object"
-                // 跳过根级别有anyOf/oneOf的模式（来自z.union, z.discriminatedUnion等）
-                if (
-                  typeof convertedSchema === 'object' &&
-                  convertedSchema !== null &&
-                  'type' in convertedSchema &&
-                  convertedSchema.type === 'object'
-                ) {
-                  outputSchema = convertedSchema;
-                }
-              }
-              return {
-                name: tool.name,
-                description:
-                  (await tool.getDescription?.(
-                    (tool.inputSchema as unknown as Record<string, unknown>) ||
-                      {},
-                    {
-                      isNonInteractiveSession: true,
-                      toolPermissionContext,
-                    }
-                  )) || tool.description,
-                inputSchema: (zodToJsonSchema(
-                  tool.inputSchema as unknown as Parameters<
-                    typeof zodToJsonSchema
-                  >[0]
-                ) ?? { type: 'object' }) as unknown as {
-                  [x: string]: unknown;
-                  type: 'object';
-                  properties?: Record<string, object>;
-                  required?: string[];
-                },
-                outputSchema: outputSchema as
-                  | {
-                      [x: string]: unknown;
-                      type: 'object';
-                      properties?: Record<string, object>;
-                      required?: string[];
-                    }
-                  | undefined,
-              };
-            })
-          ),
-        };
+        return { tools: await buildMcpToolList(tools) };
       } catch (error) {
         const e = error instanceof Error ? error : new Error(String(error));
         logger.error('Error in ListTools handler', { error: e });

@@ -360,7 +360,7 @@
 
 | 模式 | 内联轨 | 管道路径（`LIRI_BOOT_PIPELINE=1`） | 结论 |
 |---|---|---|---|
-| http-only | `/v1/tools` 200 @3040ms、63 工具、channels 200 | 200 @3047ms、63 工具、200 | 一致（见 §2.4.10） |
+| http-only | 见 §2.4.10（3055ms / 63 工具 / 200） | 见 §2.4.10（3332ms / 63 工具 / 200） | 一致（本轮未重跑，引用同一记录） |
 | healthcheck | exit 0 · `LIRI_HEALTHCHECK_OK` | exit 0 · `LIRI_HEALTHCHECK_OK` | 一致 |
 | test | 打「测试模式启动」@3619ms，随后按设计挂起（kill） | @3617ms，同 | 一致 |
 | daemon | `/v1/tools` 200 @3189ms，SIGTERM 后退出 | @3103ms，同 | 一致 |

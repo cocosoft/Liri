@@ -18939,6 +18939,32 @@
       "changelog": [],
       "reopenWhen": "低层 grep 不再支持文件路径入参、或 searchPath 契约改为仅目录时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GREP-SEARCHPATH-FILE）",
       "notes": "事实：低层 grep 早有 stat.isFile() 分支（可直接搜单文件），问题只在失败文案。改：可访问性标签 搜索目录→搜索路径；路径不存在且「有扩展名+父目录存在」时补一句『grep 支持直接传文件路径』（不猜文件名、不改搜索语义）。回归：新增 tests/tools/GrepTool/grepFileSea…（全文见 archive/evidence-detail.jsonl#TOOL-GREP-SEARCHPATH-FILE）"
+    },
+    {
+      "id": "TOOL-UNKNOWN-NAME-SEVERITY",
+      "title": "未知工具名的严重度分档：模型幻觉不再刷系统告警",
+      "source": "dev_docs/error_repairs/预存错误与待处理问题.md 2026-11-28 工具治理复查·观察项（Tool code_run not found 记 high）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/tools/ToolManager.ts"
+      ],
+      "tests": [
+        "app/tests/tools/toolNotFoundSeverity.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "工具注册表引入「部分加载」可判定状态、或告警面板改为按 errorCode 过滤时重开。（全文见 archive/evidence-detail.jsonl#TOOL-UNKNOWN-NAME-SEVERITY）",
+      "notes": "判据：executeTool 取不到工具时看注册表是否为空 —— 非空 ⇒ MEDIUM（调用方/模型拼写错误，仍进日志）；空 ⇒ HIGH（工具面可能未加载，系统故障，不降级）。不误判加载故障：懒加载器的失败会在真正执行时抛自己的 1004，不会落到本分支；disableTool 等管理 API 仍保持 HIGH（…（全文见 archive/evidence-detail.jsonl#TOOL-UNKNOWN-NAME-SEVERITY）"
     }
   ]
 }

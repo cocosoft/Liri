@@ -8828,3 +8828,11 @@
 {"id":"TOOL-GREP-SEARCHPATH-FILE","k":"notes","i":1,"c":"回归：新增 tests/tools/GrepTool/grepFileSearchPath.test.ts 3 例（文件命中 / 文案含「搜索路径不存在」+「单个文件」/ 缺目录不追加提示）。"}
 {"id":"TOOL-GREP-SEARCHPATH-FILE","k":"code#0","i":0,"c":"app/src/tools/GrepTool/GrepTool.ts"}
 {"id":"TOOL-GREP-SEARCHPATH-FILE","k":"tests#0","i":0,"c":"app/tests/tools/GrepTool/grepFileSearchPath.test.ts"}
+{"id":"TOOL-UNKNOWN-NAME-SEVERITY","k":"title","i":0,"c":"未知工具名的严重度分档：模型幻觉不再刷系统告警"}
+{"id":"TOOL-UNKNOWN-NAME-SEVERITY","k":"source","i":0,"c":"dev_docs/error_repairs/预存错误与待处理问题.md 2026-11-28 工具治理复查·观察项（Tool code_run not found 记 high）"}
+{"id":"TOOL-UNKNOWN-NAME-SEVERITY","k":"reopenWhen","i":0,"c":"工具注册表引入「部分加载」可判定状态、或告警面板改为按 errorCode 过滤时重开。"}
+{"id":"TOOL-UNKNOWN-NAME-SEVERITY","k":"notes","i":0,"c":"判据：executeTool 取不到工具时看注册表是否为空 —— 非空 ⇒ MEDIUM（调用方/模型拼写错误，仍进日志）；空 ⇒ HIGH（工具面可能未加载，系统故障，不降级）。"}
+{"id":"TOOL-UNKNOWN-NAME-SEVERITY","k":"notes","i":1,"c":"不误判加载故障：懒加载器的失败会在真正执行时抛自己的 1004，不会落到本分支；disableTool 等管理 API 仍保持 HIGH（非模型调用路径）。"}
+{"id":"TOOL-UNKNOWN-NAME-SEVERITY","k":"notes","i":2,"c":"回归：tests/tools/toolNotFoundSeverity.test.ts 2 例（非空⇒MEDIUM+code1005；空⇒HIGH+文案「工具注册表为空」）。"}
+{"id":"TOOL-UNKNOWN-NAME-SEVERITY","k":"code#0","i":0,"c":"app/src/tools/ToolManager.ts"}
+{"id":"TOOL-UNKNOWN-NAME-SEVERITY","k":"tests#0","i":0,"c":"app/tests/tools/toolNotFoundSeverity.test.ts"}

@@ -1578,8 +1578,8 @@
       "packages/tool-session/src/tool-session/SessionsTool/SessionsTool.ts"
     ],
     "locked": [
+      "app/src/bootstrap/notificationSteps.ts",
       "app/src/chat/orchestrator/preSendContextProtection.ts",
-      "app/src/main.ts",
       "client/src/components/ChatArea/ChatArea.tsx",
       "client/src/components/usage/DailyBudgetPanel.tsx",
       "client/src/services/usageService.ts",
@@ -1595,6 +1595,7 @@
     "normal": [
       "app/src/agent/events/index.ts",
       "app/src/agent/events/types.ts",
+      "app/src/bootstrap/notificationSteps.ts",
       "app/src/chat/orchestrator/preSendContextProtection.ts",
       "app/src/chat/orchestrator/streamMessageWatermark.ts",
       "app/src/commands/builtin/hooks/Hooks.ts",
@@ -1612,7 +1613,6 @@
       "app/src/ink/ink/termio/types.ts",
       "app/src/ink/ink/types.ts",
       "app/src/knowledge/KnowledgeCompileScheduler.ts",
-      "app/src/main.ts",
       "app/src/modules/calendar/ScheduleHook.ts",
       "app/src/runtime/api/CoreAPI.ts",
       "app/src/tasks/cron/startCronEngine.ts",
@@ -2466,8 +2466,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "P2 观测性：provider 聊天完成日志补结束原因；缺 stop_reason 时如实记 unknown（日志占位，非状态判定）",
-  "generatedAt": "2026-11-28T10:14:40.680Z",
+  "reason": "S0 纯搬运：预算告警通知装配从 main.ts 外移到 bootstrap/notificationSteps.ts，locked/normal 出现点随文件迁移，语义与取值未变",
+  "generatedAt": "2026-11-29T11:12:28.562Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

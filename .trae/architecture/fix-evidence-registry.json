@@ -18726,6 +18726,36 @@
       "changelog": [],
       "reopenWhen": "新增 11 月方案文档、或剩余项获得裁定/外部条件满足时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-NOV-INVENTORY-AUDIT）",
       "notes": "剩余构成：需裁定 ~10（chatMode 矩阵、执行视图 UI、PDCA 端到端、R1 白名单等）；外部条件 ~6（npm 发版/签名、mac/Linux 真机）；大功能 ~4（读/网络隔离、Docker env）；按设计搁置 ~6（G4-M3/观察指标/采样/拆脚本）。陈旧清单订正 5 处：Q1–Q3、S1–S9…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-NOV-INVENTORY-AUDIT）"
+    },
+    {
+      "id": "DEMAND-B3-RECEIPT-UI",
+      "title": "demand B3：PDCA 终态回执独立渲染（标记驱动，不造占位）",
+      "source": "dev_docs/20261109/Liri-demand许愿式模式设计方案-20261109.md B3",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "client/src/components/ChatArea/PdcaReceiptCard.tsx",
+        "client/src/components/ChatArea/ChatMessageList.tsx",
+        "client/src/utils/pdcaReceipt.ts",
+        "client/src/i18n/locales/zh/base.ts",
+        "client/src/i18n/locales/en/base.ts"
+      ],
+      "tests": [
+        "client/src/components/ChatArea/__tests__/pdcaReceiptCard.test.tsx"
+      ],
+      "changelog": [],
+      "reopenWhen": "回执 metadata 结构（pdcaReceipt/taskId）变化、或改为结构化事件下发时重开。（全文见 archive/evidence-detail.jsonl#DEMAND-B3-RECEIPT-UI）",
+      "notes": "数据源不变：后端仍以 assistant 消息 + metadata{pdcaReceipt:true, taskId} 落库（facadeWiring 的 setPdcaReceiptSink）。判定收敛到 client/src/utils/pdcaReceipt.ts（CS02：不按文案/前缀猜）；组件文件只导出…（全文见 archive/evidence-detail.jsonl#DEMAND-B3-RECEIPT-UI）"
     }
   ]
 }

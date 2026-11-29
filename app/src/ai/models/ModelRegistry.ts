@@ -38,6 +38,7 @@ import { registerScopedResource } from '@openliri/kernel/identity/scopedResource
 // `ai(app) -> utils(infra)` 为合法方向，不新增跨层对。
 import {
   clearModelWindowsForOwner,
+  registerModelWindowAlias,
   setModelWindow,
 } from '@openliri/infra/utils/ContextWindowResolver';
 
@@ -340,6 +341,11 @@ export class ModelRegistry {
 
     this.cache().builtinModels = dbModels;
     this.cache().modelAliasIndex = buildModelAliasIndex(all);
+    // Q2（2026-11-30）：登记 `model_registry.id`（UUID）→ `model_id` 的窗口别名 ——
+    // 会话元数据可能存 UUID（真机 `session_mx1oo7p87e3cdfc741`），窗口解析据此归一。
+    for (const rec of all) {
+      registerModelWindowAlias(rec.id, rec.modelId);
+    }
     this._pushWindowsToCache();
     logger.info(`从 DB 加载了 ${dbModels.size} 个模型定义`);
     // 上下文窗口排查锚点：列出本地/小窗口模型，便于确认 DB 值已正确入内存缓存。

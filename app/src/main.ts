@@ -142,6 +142,11 @@ import {
 // `bootstrap/*Steps` 命名函数（纯搬运，顺序/失败语义/日志逐行不变）。
 import { createBootStepContext } from './bootstrap/bootContext';
 import type { BootStepRunner } from './bootstrap/bootStepTypes';
+// S3（2026-11-29）：管道 Phase 7 的模式分发注册表（启动器由本文件提供）
+import {
+  registerLaunchMode,
+  type LaunchModeContext,
+} from './bootstrap/launchModes';
 import {
   initializeObservability,
   hydrateContextStore,
@@ -182,6 +187,37 @@ export interface LaunchOptions {
   args?: string[];
   debug?: boolean;
   verbose?: boolean;
+}
+
+/** 管道上下文 → 启动选项（S3：Phase 7 分发时的入参映射） */
+function toLaunchOptions(
+  mode: LaunchMode,
+  ctx: LaunchModeContext
+): LaunchOptions {
+  return { mode, args: ctx.args, debug: ctx.debug, verbose: ctx.verbose };
+}
+
+/**
+ * S3（2026-11-29，`.trae/specs/boot-pipeline-switch-plan.md` §4.2）：把 5 个模式启动器
+ * 注册到启动管道的 Phase 7 分发表（原样复用现有启动器，不新增第二套实现）。
+ *
+ * 管道自身是否启用由 S4 的 `LIRI_BOOT_PIPELINE` 开关控制 ⇒ 此处注册无运行时副作用。
+ */
+function registerLaunchModes(): void {
+  registerLaunchMode(LaunchMode.REPL, (ctx) =>
+    launchREPL(toLaunchOptions(LaunchMode.REPL, ctx))
+  );
+  registerLaunchMode(LaunchMode.MCP, (ctx) =>
+    launchMCPServer(toLaunchOptions(LaunchMode.MCP, ctx))
+  );
+  registerLaunchMode(LaunchMode.DAEMON, (ctx) =>
+    launchDaemon(toLaunchOptions(LaunchMode.DAEMON, ctx))
+  );
+  registerLaunchMode(LaunchMode.TEST, (ctx) =>
+    launchTest(toLaunchOptions(LaunchMode.TEST, ctx))
+  );
+  // healthcheck 无参数（打印版本后确定性退出 0，L-12.1）
+  registerLaunchMode(LaunchMode.HEALTHCHECK, () => launchHealthcheck());
 }
 
 function setupWindowsSecurity(): void {
@@ -1040,6 +1076,9 @@ async function resolveDefaultTiersFromDb(): Promise<
  *   T2: 模式分发 + 后台延迟加载
  */
 export async function launch(options: LaunchOptions): Promise<void> {
+  // S3：先向启动管道登记 5 个模式启动器（S4 起 `executePipeline()` 的 Phase 7 查表分发）
+  registerLaunchModes();
+
   // 统一数据根目录：确保 LIRI_HOME 已设置，所有下游模块使用一致路径
   if (!process.env.LIRI_HOME) {
     process.env.LIRI_HOME = resolvePyappHome();

@@ -52,6 +52,15 @@ try {
   const { executePipeline } =
     await import('../src/bootstrap/pipeline/BootPipelineIntegrator.ts');
 
+  // S3（2026-11-29）：Phase 7 改为 fail-closed（缺注册即中止）。本脚本只测 Phase 1–6
+  // 的装配耗时，因此显式声明 test 模式的接口层启动为「空」——真正的 `launchTest`
+  // 在 `main.ts`（依赖完整环境与退出语义），不适合在基准脚本里跑。
+  const { registerLaunchMode } =
+    await import('../src/bootstrap/launchModes.ts');
+  registerLaunchMode('test', () => {
+    // 基准模式：无接口层启动
+  });
+
   // executePipeline() 内部调用 registerStandardHandlers() 注册 8 阶段处理器，
   // 然后按顺序执行各阶段。其中 Phase 4 (DI_STARTUP) 已包含真实 DIContainer.bootstrap() 逻辑。
   bootResult = await executePipeline({

@@ -11,13 +11,37 @@
  * ⚠️ 每轮工具参数递增：避开 `maxRepeatedRounds`（签名级 no_progress）**先**触发，
  * 从而把被测对象隔离为"轮级熔断（circuit_breaker / environment_blocked）"。
  */
-import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
+import {
+  describe,
+  test,
+  expect,
+  beforeEach,
+  afterEach,
+  beforeAll,
+  afterAll,
+} from 'bun:test';
 import type { AIProvider, ChatResponse } from '@modules/ai';
+import { PermissionManager, PermissionMode } from '@openliri/infra/permission';
 import { SubAgentEngine } from '@openliri/tool-agent/AgentTool/SubAgentEngine';
 import { resetAgentRunLedger } from '@openliri/tool-agent/AgentTool/AgentRunLedger';
 import type { Tool } from '../../../src/tools/types/Tool';
 
 const SID = 'sess-p21';
+
+/**
+ * 本文件只测「轮级熔断」，不测授权面。子代理对每次工具调用做**逐次授权**（P0-1），
+ * 未声明的假工具在默认档会 `ask` ⇒ 用例会变成"权限拒绝"而非被测的失败语义。
+ * 显式切到 `bypass` 并在 `afterAll` 还原，避免污染同进程的其他用例。
+ */
+let originalPermissionMode: PermissionMode;
+beforeAll(() => {
+  const pm = PermissionManager.getInstance();
+  originalPermissionMode = pm.getMode();
+  pm.setMode(PermissionMode.BYPASS);
+});
+afterAll(() => {
+  PermissionManager.getInstance().setMode(originalPermissionMode);
+});
 
 let seq = 0;
 

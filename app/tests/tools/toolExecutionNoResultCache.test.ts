@@ -17,6 +17,14 @@ import type { Tool } from '../../src/tools/types/Tool';
 
 const TOOL_NAME = 'no_cache_probe';
 
+/**
+ * 本文件只测「结果是否被缓存」，不测授权面 ⇒ 显式声明上游已授权，
+ * 避免默认档对**未声明工具**的 ask（P0-1 授权闸）把用例变成"没执行"。
+ */
+const AUTHED_CONTEXT = {
+  policyContext: { permissionAuthorized: true },
+} as never;
+
 const PARAMS = [
   {
     name: 'command',
@@ -64,10 +72,18 @@ describe('工具执行：不缓存结果（2026-11-07 修复）', () => {
     const manager = createManager(state);
     const args = { command: 'ver' };
 
-    const first = (await manager.executeTool(TOOL_NAME, args, {})) as {
+    const first = (await manager.executeTool(
+      TOOL_NAME,
+      args,
+      AUTHED_CONTEXT
+    )) as {
       data?: { seq?: number };
     };
-    const second = (await manager.executeTool(TOOL_NAME, args, {})) as {
+    const second = (await manager.executeTool(
+      TOOL_NAME,
+      args,
+      AUTHED_CONTEXT
+    )) as {
       data?: { seq?: number };
     };
 
@@ -81,7 +97,11 @@ describe('工具执行：不缓存结果（2026-11-07 修复）', () => {
     const manager = createManager(state);
     const args = { command: 'boom' };
 
-    const first = (await manager.executeTool(TOOL_NAME, args, {})) as {
+    const first = (await manager.executeTool(
+      TOOL_NAME,
+      args,
+      AUTHED_CONTEXT
+    )) as {
       error?: string;
       toolName?: string;
     };
@@ -89,7 +109,11 @@ describe('工具执行：不缓存结果（2026-11-07 修复）', () => {
     expect(String(first.error)).toContain('probe boom');
 
     state.fail = false;
-    const second = (await manager.executeTool(TOOL_NAME, args, {})) as {
+    const second = (await manager.executeTool(
+      TOOL_NAME,
+      args,
+      AUTHED_CONTEXT
+    )) as {
       data?: { seq?: number };
     };
     expect(state.calls).toBe(2);

@@ -95,7 +95,8 @@ describe('ToolManager.executeTool：HTTP/CoreAPI 路径必填参数校验', () =
     const result = (await manager.executeTool(
       TOOL_NAME,
       { file_path: '/tmp/probe.txt', content: 'hello' },
-      {}
+      // 本用例只测「参数齐全不误伤」⇒ 显式声明上游已授权（默认档对未声明工具会 ask）
+      { policyContext: { permissionAuthorized: true } } as never
     )) as { success?: boolean; data?: { ok?: boolean } };
 
     expect(calls.count).toBe(1);

@@ -20,6 +20,11 @@
 // core→上层倒挂。core 模块根文件按 2 段相对路径引用（R03-002 安全区），`core/events/**` 亦在白名单内。
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { handleError } from '@openliri/infra/error/handleError';
+import {
+  createBootStepContext,
+  type BootStepFailure,
+  type BootStepOptions,
+} from '../bootContext';
 import { BootPhase, BOOT_PHASES } from './BootPhase';
 
 const logger = getLogger('BootPipeline');
@@ -53,6 +58,21 @@ export interface BootContext {
 
   /** 阶段间共享数据 */
   data: Map<string, unknown>;
+
+  /**
+   * 步骤级失败清单（S1，`.trae/specs/boot-pipeline-switch-plan.md` §4.3）。
+   *
+   * 与 `main.ts` 内联路径的 `initFailures` **同一实现**（`bootstrap/bootContext.ts`）
+   * ⇒ 两轨的失败聚合口径不会漂移。
+   */
+  failures: BootStepFailure[];
+
+  /** 单步执行器：失败入 `failures`；`critical` 终止进程（语义同 `main.ts#wrapInit`） */
+  runStep<T>(
+    name: string,
+    fn: () => Promise<T>,
+    opts?: BootStepOptions
+  ): Promise<T | undefined>;
 }
 
 /**
@@ -297,6 +317,9 @@ export class BootPipeline {
     const startTime = performance.now();
 
     // 构建启动上下文
+    // S1（2026-11-29）：步骤执行器与失败清单来自**共用实现**（内联路径用同一个工厂），
+    // 避免"管道一套、main.ts 一套"的双轨漂移（方案 §4.4 的核心约束）。
+    const bootSteps = createBootStepContext({ logger });
     const ctx: BootContext = {
       mode: options?.mode ?? 'repl',
       args: options?.args,
@@ -304,6 +327,8 @@ export class BootPipeline {
       verbose: options?.verbose ?? false,
       skipEnvInit: options?.skipEnvInit ?? false,
       data: new Map(),
+      failures: bootSteps.failures,
+      runStep: bootSteps.runStep,
     };
 
     const phaseResults: PhaseResult[] = [];

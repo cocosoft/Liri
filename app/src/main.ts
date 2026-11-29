@@ -140,6 +140,8 @@ import {
 } from './bootstrap/shutdownHooks.js';
 // S0（2026-11-29，`.trae/specs/boot-pipeline-switch-plan.md`）：T1 初始化步骤已外移到
 // `bootstrap/*Steps` 命名函数（纯搬运，顺序/失败语义/日志逐行不变）。
+import { createBootStepContext } from './bootstrap/bootContext';
+import type { BootStepRunner } from './bootstrap/bootStepTypes';
 import {
   initializeObservability,
   hydrateContextStore,
@@ -1297,29 +1299,15 @@ export async function launch(options: LaunchOptions): Promise<void> {
     process.stdout.write('\x1b[K');
 
     // 模块初始化失败汇总（启动末尾统一报告）
-    const initFailures: { module: string; error: string }[] = [];
+    // S1（2026-11-29）：步骤执行器与失败清单收敛到 `bootstrap/bootContext.ts` 的**唯一实现**
+    // （管道路径 `BootContext` 用同一个工厂）⇒ 此处只剩薄封装，行为与旧 `wrapInit` 逐项一致。
+    const bootSteps = createBootStepContext({ logger });
+    const initFailures = bootSteps.failures;
 
     /** 统一的模块初始化包装器，失败时记录到 initFailures 而非静默吞异常 */
-    async function wrapInit(
-      module: string,
-      fn: () => Promise<void>,
-      opts?: { critical?: boolean; fallbackMsg?: string }
-    ): Promise<void> {
-      try {
-        await fn();
-      } catch (e) {
-        const errMsg = e instanceof Error ? e.message : String(e);
-        initFailures.push({ module, error: errMsg });
-        if (opts?.critical) {
-          logger.error(`关键模块 ${module} 初始化失败，应用终止`, e as Error);
-          process.exit(1);
-        }
-        logger.warning(
-          `${module} 初始化失败（非致命${opts?.fallbackMsg ? `，${opts.fallbackMsg}` : ''}）`,
-          e as Error
-        );
-      }
-    }
+    const wrapInit: BootStepRunner = async (module, fn, opts) => {
+      await bootSteps.runStep(module, fn, opts);
+    };
 
     // S0：T1 步骤函数的共用依赖（`run` = 现有 wrapInit；S1 起换成 BootContext.runStep）
     const stepDeps = { logger, run: wrapInit };

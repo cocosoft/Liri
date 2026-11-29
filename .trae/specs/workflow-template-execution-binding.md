@@ -224,3 +224,23 @@
    为何不改成"可执行"：见 §5.3-3 的三点取证（人工步骤 / 无 per-step params / 权限提升）。
 
 **验证（实测）**：`bun run typecheck` **0**；定向 ESLint **0**；`lint:arch` **错误 0 / 警告 4**（基线，未新增）；`bun test tests/workspace/ tests/tools/` **681 pass / 0 fail**（70 文件；含可见性回归锁 —— 断言 wire 形态在 `chat`/`default` 下**不被裁剪**）。
+
+## 12. 可达性收口（2026-11-29）
+
+**问题**：§10/§11 的生产接线点写的是 `BootPipelineIntegrator` Phase 5，但该管道**未被
+`main.ts` 接线**（11-26 盘点 §10.3）⇒ Provider 与工具在运行期**从未注册**，
+`/v1/tools` 无 `workflow:run-template`，模板 `/run` 也取不到定义。
+
+**修复**：
+1. 新增唯一入口 `registerWorkflowTemplateDomain()`（`workflowTemplateTool.ts`）——
+   Provider + 工具**一起**接入（工具只转发给 seam，缺 Provider 时 `run` 必失败），
+   两段各自 try/catch（任一失败不阻断另一段）。
+2. 生产启动链：`entrypoints/init.ts` 在工具系统初始化后调用该入口（覆盖 REPL / daemon /
+   HTTP 同一条 bootstrap）；Phase 5 改为调用**同一入口**（benchmark 路径保留）。
+3. 模板源按**调用时身份**解析 store（租户级实例隔离）：注册时只预热当前身份快照，
+   其它身份的空快照由各自 `list()` / CRUD 预热（不臆造模板）。
+4. 回归锁：`tests/workspace/workflowTemplateWiring.test.ts`（两段独立失败 + 生产入口文本锁）。
+
+**如实边界**：本工具在 `TOOL_EFFECTS` **无声明** ⇒ 风险档 `undeclared` ⇒ S6 的 default 档
+判定会**弹卡**（每次调用需确认或预置 allow 规则）—— 这是 fail-closed 的预期行为，非缺陷。
+

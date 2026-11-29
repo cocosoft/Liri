@@ -140,8 +140,17 @@ import {
 } from './bootstrap/shutdownHooks.js';
 // S0（2026-11-29，`.trae/specs/boot-pipeline-switch-plan.md`）：T1 初始化步骤已外移到
 // `bootstrap/*Steps` 命名函数（纯搬运，顺序/失败语义/日志逐行不变）。
-import { createBootStepContext } from './bootstrap/bootContext';
+import {
+  createBootStepContext,
+  type BootStepFailure,
+} from './bootstrap/bootContext';
 import type { BootStepRunner } from './bootstrap/bootStepTypes';
+// S4（2026-11-29）：双轨开关 —— `LIRI_BOOT_PIPELINE=1` 时 T1 由启动管道调度
+import {
+  bootstrapModuleSystem,
+  runT1ViaPipeline,
+  shouldUseBootPipeline,
+} from './bootstrap/bootT1Pipeline';
 // S3（2026-11-29）：管道 Phase 7 的模式分发注册表（启动器由本文件提供）
 import {
   registerLaunchMode,
@@ -1307,90 +1316,86 @@ export async function launch(options: LaunchOptions): Promise<void> {
     // 显示加载提示（在 T1 执行期间给用户进度反馈）
     process.stdout.write('⏳ Liri 正在加载模块...\r');
 
-    const { getDIContainer } = await import('@openliri/kernel');
-    const { moduleRegistry } = await import('./modules/ModuleRegistry');
-    await getDIContainer().bootstrap(moduleRegistry, {
-      mode: options.mode,
-      args: options.args,
-      debug: options.debug,
-      verbose: options.verbose,
-      // 2026-09-30（D-127，`R00-003` ⑤）：环境初始化回调**由入口注入**。
-      // ⚠️ 保持**惰性**（回调内部再动态导入 ⇒ 不在顶层 import init.ts）⇒ **启动时序不变**；
-      // 目的：消除 `modules`（app）反调 `entrypoints`（entry）的跨层引用。
-      initializeEnvironment: async () => {
-        const { init } = await import('./entrypoints/init');
-        await init();
-      },
-      // 2026-09-30（D-128，`R00-003` ② 改造）：SPI 实现**由入口推送注册**（惰性）
-      // 实现体在 entry 侧装配模块构建 ⇒ 消除 `core/spi/*` 反向导入 app/service 的跨层对；
-      // 回调由 DIContainer 在**原注册点**调用 ⇒ 注册时机不变。
-      registerSpis: async (container) => {
-        const { registerAllSpis } = await import('./entrypoints/spiWiring');
-        await registerAllSpis(container);
-        // AI-VFS 只读试点（2026-10-08）：组合根装配内置挂载点（`dev_docs://`）。
-        // 必须在任何工具执行前完成 ⇒ 与 SPI 装配同点（bootstrap，早于模块 ready）。
-        const { registerVfsMounts } = await import('./entrypoints/vfsWiring');
-        await registerVfsMounts();
-      },
-    });
+    // S4（2026-11-29）：模块系统启动抽到 `bootstrap/bootT1Pipeline.ts`，
+    // 内联路径与管道路径共用同一实现（惰性回调 + 启动时序不变）。
+    await bootstrapModuleSystem(options);
 
     // 清除加载提示行
     process.stdout.write('\x1b[K');
 
     // 模块初始化失败汇总（启动末尾统一报告）
     // S1（2026-11-29）：步骤执行器与失败清单收敛到 `bootstrap/bootContext.ts` 的**唯一实现**
-    // （管道路径 `BootContext` 用同一个工厂）⇒ 此处只剩薄封装，行为与旧 `wrapInit` 逐项一致。
-    const bootSteps = createBootStepContext({ logger });
-    const initFailures = bootSteps.failures;
+    // S4（2026-11-29）：`LIRI_BOOT_PIPELINE=1` ⇒ T1 改由启动管道调度（两轨共用同一组步骤函数）
+    let initFailures: BootStepFailure[];
 
-    /** 统一的模块初始化包装器，失败时记录到 initFailures 而非静默吞异常 */
-    const wrapInit: BootStepRunner = async (module, fn, opts) => {
-      await bootSteps.runStep(module, fn, opts);
-    };
+    if (shouldUseBootPipeline()) {
+      logger.info('启动轨道: BootPipeline（LIRI_BOOT_PIPELINE=1）');
+      const t1 = await runT1ViaPipeline({
+        mode: options.mode,
+        args: options.args,
+        debug: options.debug,
+        verbose: options.verbose,
+        logger,
+        resolveDefaultTiers: resolveDefaultTiersFromDb,
+      });
+      initFailures = t1.failures;
+      // 关键阶段（模块系统启动）失败：与内联路径"bootstrap 抛错即中止启动"同义
+      if (!t1.success) {
+        throw new Error('启动管道在关键阶段失败（详见上文日志）');
+      }
+    } else {
+      const bootSteps = createBootStepContext({ logger });
+      initFailures = bootSteps.failures;
 
-    // S0：T1 步骤函数的共用依赖（`run` = 现有 wrapInit；S1 起换成 BootContext.runStep）
-    const stepDeps = { logger, run: wrapInit };
+      /** 统一的模块初始化包装器，失败时记录到 initFailures 而非静默吞异常 */
+      const wrapInit: BootStepRunner = async (module, fn, opts) => {
+        await bootSteps.runStep(module, fn, opts);
+      };
 
-    // OTel 观测系统 + Trace 引擎 + LLM 调用跟踪器
-    await initializeObservability(stepDeps);
+      // S0：T1 步骤函数的共用依赖（`run` = 现有 wrapInit；S1 起换成 BootContext.runStep）
+      const stepDeps = { logger, run: wrapInit };
 
-    profilePhaseEnd('T1_module_init');
-    profileCheckpoint('module_init_end');
+      // OTel 观测系统 + Trace 引擎 + LLM 调用跟踪器
+      await initializeObservability(stepDeps);
 
-    // Phase 2.7: 从 JSONL 恢复 ContextStore 持久化数据（失败不阻塞启动）
-    hydrateContextStore();
+      profilePhaseEnd('T1_module_init');
+      profileCheckpoint('module_init_end');
 
-    // T1.2: `LIRI_TRUSTED_WORKSPACE` → `permission.trustedWorkspaces`（仅合并该字段）
-    injectTrustedWorkspaces();
+      // Phase 2.7: 从 JSONL 恢复 ContextStore 持久化数据（失败不阻塞启动）
+      hydrateContextStore();
 
-    // T1.25: 加载模型配置（DB 优先，空库回退 YAML）
-    await loadModelRegistry(stepDeps);
+      // T1.2: `LIRI_TRUSTED_WORKSPACE` → `permission.trustedWorkspaces`（仅合并该字段）
+      injectTrustedWorkspaces();
 
-    // T1.25.1–3: llama.cpp / Ollama / 官方价格同步（均非阻塞）
-    startLocalModelProviders(stepDeps);
+      // T1.25: 加载模型配置（DB 优先，空库回退 YAML）
+      await loadModelRegistry(stepDeps);
 
-    // T1.26: 通知持久化 + 预算档位告警端口 + 主动消息运行时
-    await initializeNotifications(stepDeps);
+      // T1.25.1–3: llama.cpp / Ollama / 官方价格同步（均非阻塞）
+      startLocalModelProviders(stepDeps);
 
-    // T1.5: 等待关键预读取完成
-    await awaitCriticalPrefetches();
+      // T1.26: 通知持久化 + 预算档位告警端口 + 主动消息运行时
+      await initializeNotifications(stepDeps);
 
-    // T1.75: 初始化 ACP 模块桥接（非阻塞，失败不影响主流程）
-    startAcpModuleBridge(stepDeps);
+      // T1.5: 等待关键预读取完成
+      await awaitCriticalPrefetches();
 
-    // T1.8: 初始化 SmartRouter 智能路由（非阻塞，失败不影响主流程）
-    await initializeSmartRouter({
-      ...stepDeps,
-      resolveDefaultTiers: resolveDefaultTiersFromDb,
-    });
+      // T1.75: 初始化 ACP 模块桥接（非阻塞，失败不影响主流程）
+      startAcpModuleBridge(stepDeps);
 
-    // Phase 3 + 自主执行运行时：连接校验 → SelfWake → AlwaysOn → 启动恢复
-    // → 目标续接 → 计划续跑（顺序不可换，见步骤实现内的注释）
-    await initializeAgentRuntime(stepDeps);
+      // T1.8: 初始化 SmartRouter 智能路由（非阻塞，失败不影响主流程）
+      await initializeSmartRouter({
+        ...stepDeps,
+        resolveDefaultTiers: resolveDefaultTiersFromDb,
+      });
 
-    // PDCA：检查点迁移 / 启动扫描 / 审批过期收口 / 留存清理（**必须在模式分发之前**：
-    // DAEMON 在 launchDaemon() 末尾永久挂起，launch() 尾部在其下永不执行）
-    startPdcaPreheat(stepDeps);
+      // Phase 3 + 自主执行运行时：连接校验 → SelfWake → AlwaysOn → 启动恢复
+      // → 目标续接 → 计划续跑（顺序不可换，见步骤实现内的注释）
+      await initializeAgentRuntime(stepDeps);
+
+      // PDCA：检查点迁移 / 启动扫描 / 审批过期收口 / 留存清理（**必须在模式分发之前**：
+      // DAEMON 在 launchDaemon() 末尾永久挂起，launch() 尾部在其下永不执行）
+      startPdcaPreheat(stepDeps);
+    }
 
     // T2: 模式分发 + 后台延迟加载
     profileCheckpoint('T2_dispatch_start');

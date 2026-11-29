@@ -8960,3 +8960,13 @@
 {"id":"MCP-TOOLS-LIST-PER-TOOL-GUARD","k":"code#1","i":0,"c":"app/src/entrypoints/mcpToolList.ts"}
 {"id":"MCP-TOOLS-LIST-PER-TOOL-GUARD","k":"code#2","i":0,"c":".trae/specs/default-off-switches-review-gates.md"}
 {"id":"MCP-TOOLS-LIST-PER-TOOL-GUARD","k":"tests#0","i":0,"c":"app/tests/mcp/mcpToolSurface.test.ts"}
+{"id":"MCP-TOOLS-LIST-SCHEMA-PROJECTION","k":"title","i":0,"c":"MCP tools/list 根因修复：与 LLM 工具面同源"}
+{"id":"MCP-TOOLS-LIST-SCHEMA-PROJECTION","k":"source","i":0,"c":"app/src/entrypoints/mcp.ts ListTools；接续 MCP-TOOLS-LIST-PER-TOOL-GUARD"}
+{"id":"MCP-TOOLS-LIST-SCHEMA-PROJECTION","k":"reopenWhen","i":0,"c":"工具 schema 生成改走别的投影（或 ToolSchema 契约变更）时重开，复核两轨仍一致。"}
+{"id":"MCP-TOOLS-LIST-SCHEMA-PROJECTION","k":"notes","i":0,"c":"真因（两层）：① ListTools 整表共用 try，任一失败即返回空表；② 工具面取 getAllTools() 的 ToolLazyWrapper，其上没有 inputSchema（只有 params/getInfo），却被交给仅支持 Zod v4 的转换器。"}
+{"id":"MCP-TOOLS-LIST-SCHEMA-PROJECTION","k":"notes","i":0,"c":"修法：改读 ToolRegistry.getToolSchemas()（与 LLM 工具面同源、由 params 生成 JSON Schema），mcpToolList 原样透传；output_schema 仅根级 object 下发；不强制解包 63 个工具（保留懒加载）。撤回上一版临时引入的 zod 版本分流与依赖。"}
+{"id":"MCP-TOOLS-LIST-SCHEMA-PROJECTION","k":"notes","i":0,"c":"真机：两轨（内联 / LIRI_BOOT_PIPELINE=1）tools/list 均 63 个工具，inputSchema 含真实 properties（首项 workflow:run-template.action）。"}
+{"id":"MCP-TOOLS-LIST-SCHEMA-PROJECTION","k":"code#0","i":0,"c":"app/src/entrypoints/mcp.ts"}
+{"id":"MCP-TOOLS-LIST-SCHEMA-PROJECTION","k":"code#1","i":0,"c":"app/src/entrypoints/mcpToolList.ts"}
+{"id":"MCP-TOOLS-LIST-SCHEMA-PROJECTION","k":"code#2","i":0,"c":".trae/specs/default-off-switches-review-gates.md"}
+{"id":"MCP-TOOLS-LIST-SCHEMA-PROJECTION","k":"tests#0","i":0,"c":"app/tests/mcp/mcpToolSurface.test.ts"}

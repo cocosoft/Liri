@@ -389,6 +389,8 @@
   并在 `entrypoints/mcpToolList.ts` 原样透传；逐工具容错保留。真机：两轨 `tools/list` 均
   **63 个工具**且 `inputSchema` 带真实 `properties`（`app/tests/mcp/mcpToolSurface.test.ts` 锁定接线）。
   记录见 `dev_docs/error_repairs/预存错误与待处理问题.md`（本机文档面，不入库）。
+- 附：按用户裁定同批补了**通用 v3/v4 分流转换器** `app/src/tools/utils/zodSchemaToJson.ts`
+  （`zod-to-json-schema` 声明在 app；当前 MCP 不依赖它，仅作为可直接转换 zod 的通用能力保留）。
 - ② 口径更新：六模式**各 1 次启动**已覆盖 **6/6**，且两轨一致（http-only / healthcheck / test / daemon 见 §2.4.10–§2.4.11）。
 
 ---

@@ -11,6 +11,7 @@ import { TOOL_NAME_CONSTANTS } from '../toolNameConstants';
  * Copyright (c) 2026 Liri
  */
 import * as path from 'path';
+import * as fs from 'fs';
 import { BaseTool } from '../BaseTool';
 import { ToolResult } from '../types/ToolResult';
 import { ToolUseContext } from '../types/ToolUseContext';
@@ -114,6 +115,23 @@ export function buildEmptyResultDiagnostic(params: {
     '  - 中文/Unicode 范围请用 `[\\u4e00-\\u9fa5]`（勿用 `{...}` 写法）',
     '  - 建议：先用更短的唯一关键词定位文件，再逐步收紧 pattern；重复同一 pattern 会被去重短路',
   ].join('\n');
+}
+
+/**
+ * 搜索路径不存在时的**形态提示**（2026-11-29；台账观察项：模型常把文件当目录传）。
+ *
+ * 背景：低层 `grep()` **支持单个文件**（`stat.isFile()` 分支），但失败文案原写「搜索目录不存在」
+ * ⇒ 模型以为只能传目录，改用 shell 反复重查。这里只在"看起来像文件且父目录存在"时补一句可操作
+ * 提示（**不改搜索语义**，也不猜具体文件名）。
+ */
+export function buildMissingSearchPathHint(searchPath: string): string | null {
+  if (path.extname(searchPath) === '') return null;
+  try {
+    if (!fs.existsSync(path.dirname(searchPath))) return null;
+  } catch {
+    return null;
+  }
+  return '若目标是**单个文件**：grep 支持直接传文件路径，请确认文件名与大小写拼写';
 }
 
 /**
@@ -246,11 +264,12 @@ export class GrepTool extends BaseTool {
         baseDir ?? process.cwd()
       );
 
-      // 检查搜索目录可访问性
-      const pathCheck = checkPathAccessibility(searchPath, '搜索目录');
+      // 检查搜索路径可访问性（`searchPath` 既可为目录，也可为**单个文件**）
+      const pathCheck = checkPathAccessibility(searchPath, '搜索路径');
       if (!pathCheck.accessible) {
+        const fileHint = buildMissingSearchPathHint(searchPath);
         return createFailureResult(
-          `${pathCheck.reason}${pathCheck.suggestions?.length ? `\n建议: ${pathCheck.suggestions.join('; ')}` : ''}`,
+          `${pathCheck.reason}${pathCheck.suggestions?.length ? `\n建议: ${pathCheck.suggestions.join('; ')}` : ''}${fileHint ? `\n建议: ${fileHint}` : ''}`,
           { executionTime: Date.now() - startTime }
         );
       }

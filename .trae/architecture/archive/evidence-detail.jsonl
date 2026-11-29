@@ -8906,3 +8906,14 @@
 {"id":"BOOT-PIPELINE-S3-LAUNCH-MODES","k":"code#2","i":0,"c":"app/src/main.ts"}
 {"id":"BOOT-PIPELINE-S3-LAUNCH-MODES","k":"code#3","i":0,"c":"app/scripts/benchmark-startup.ts"}
 {"id":"BOOT-PIPELINE-S3-LAUNCH-MODES","k":"tests#0","i":0,"c":"app/tests/bootstrap/launchModes.test.ts"}
+{"id":"BOOT-PIPELINE-S4-DUAL-TRACK","k":"title","i":0,"c":"LIRI_BOOT_PIPELINE 双轨开关（S4：T1 由管道调度）"}
+{"id":"BOOT-PIPELINE-S4-DUAL-TRACK","k":"source","i":0,"c":"app/src/main.ts launch() 的 T1 段；方案 §4.4 与 §5 S4"}
+{"id":"BOOT-PIPELINE-S4-DUAL-TRACK","k":"reopenWhen","i":0,"c":"S6 决定是否把 T2 分发与 T3 收尾一并迁入 Phase 7/8（或翻转默认值）时重开。"}
+{"id":"BOOT-PIPELINE-S4-DUAL-TRACK","k":"notes","i":0,"c":"bootstrap/bootT1Pipeline.ts：bootstrapModuleSystem 抽出 DIContainer 启动（含 env 初始化 / SPI / VFS 惰性回调），内联与管道两轨共用；差异只在谁调度。"}
+{"id":"BOOT-PIPELINE-S4-DUAL-TRACK","k":"notes","i":0,"c":"管道实例只注册两个 handler：di:startup（critical，失败即中止）+ domain:t1-steps（非 critical，顺序与内联逐行一致，失败经 ctx.runStep 记入 ctx.failures）。"}
+{"id":"BOOT-PIPELINE-S4-DUAL-TRACK","k":"notes","i":0,"c":"main.ts 按 LIRI_BOOT_PIPELINE=1 分支；失败清单仍供 T3 reportBootCompletion 汇总（用户可见语义不变）；回滚=关开关。"}
+{"id":"BOOT-PIPELINE-S4-DUAL-TRACK","k":"notes","i":0,"c":"偏差（如实）：T2 模式分发与 T3 收尾未迁入 Phase 7/8 —— 需连带搬运 reportBootCompletion 与各模式专属语义，留待 S6 裁定。"}
+{"id":"BOOT-PIPELINE-S4-DUAL-TRACK","k":"notes","i":0,"c":"真机对照（隔离 HOME + 18998 + http-only）：关=63 工具/2 条首启噪声；开=63 工具/2 条，仅多出管道阶段日志。"}
+{"id":"BOOT-PIPELINE-S4-DUAL-TRACK","k":"code#0","i":0,"c":"app/src/bootstrap/bootT1Pipeline.ts"}
+{"id":"BOOT-PIPELINE-S4-DUAL-TRACK","k":"code#1","i":0,"c":"app/src/main.ts"}
+{"id":"BOOT-PIPELINE-S4-DUAL-TRACK","k":"tests#0","i":0,"c":"app/tests/bootstrap/bootT1Pipeline.test.ts"}

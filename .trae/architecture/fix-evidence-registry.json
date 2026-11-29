@@ -19149,6 +19149,33 @@
       "changelog": [],
       "reopenWhen": "S4 用 LIRI_BOOT_PIPELINE 真正启停管道路径后，需按六模式逐项复核分发表与回滚开关时重开。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S3-LAUNCH-MODES）",
       "notes": "真机：http-only 冒烟 63 工具 / 2 条首启噪声 / 64861 字符，与 S1-S2 基线一致。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S3-LAUNCH-MODES）"
+    },
+    {
+      "id": "BOOT-PIPELINE-S4-DUAL-TRACK",
+      "title": "LIRI_BOOT_PIPELINE 双轨开关（S4：T1 由管道调度）",
+      "source": "app/src/main.ts launch() 的 T1 段；方案 §4.4 与 §5 S4",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/bootstrap/bootT1Pipeline.ts",
+        "app/src/main.ts"
+      ],
+      "tests": [
+        "app/tests/bootstrap/bootT1Pipeline.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "S6 决定是否把 T2 分发与 T3 收尾一并迁入 Phase 7/8（或翻转默认值）时重开。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S4-DUAL-TRACK）",
+      "notes": "真机对照（隔离 HOME + 18998 + http-only）：关=63 工具/2 条首启噪声；开=63 工具/2 条，仅多出管道阶段日志。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S4-DUAL-TRACK）"
     }
   ]
 }

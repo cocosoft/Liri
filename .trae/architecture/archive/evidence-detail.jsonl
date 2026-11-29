@@ -8843,3 +8843,9 @@
 {"id":"MCP-TOOLS-GUARD-NOT-SILENT","k":"notes","i":1,"c":"改：抽出纯函数 readMcpServerInfos（完整⇒原样；缺失⇒infos=[] + degraded=true），处理器对 degraded 打 warn（endpoint 标签），响应形状不变。未声称根因已修。"}
 {"id":"MCP-TOOLS-GUARD-NOT-SILENT","k":"code#0","i":0,"c":"app/src/infrastructure/http/handlers/mcp-marketplace-handlers.ts"}
 {"id":"MCP-TOOLS-GUARD-NOT-SILENT","k":"tests#0","i":0,"c":"app/tests/mcp/mcpListToolsGuard.test.ts"}
+{"id":"BOOT-PIPELINE-PHASE5-PARITY","k":"title","i":0,"c":"前置评估：BootPipeline Phase 2–6 与生产启动的注册项逐条对照（结论：已等价，不切轨）"}
+{"id":"BOOT-PIPELINE-PHASE5-PARITY","k":"source","i":0,"c":"dev_docs/20261126/工具与命令治理现状盘点-20261126.md §10.3；app/src/bootstrap/pipeline/BootPipelineIntegrator.ts"}
+{"id":"BOOT-PIPELINE-PHASE5-PARITY","k":"reopenWhen","i":0,"c":"决定把 main.ts 切到 BootPipeline、或 Phase 2–6 新增生产必需注册项时重开评估。"}
+{"id":"BOOT-PIPELINE-PHASE5-PARITY","k":"notes","i":0,"c":"对照 16 行：Phase 2 五项、Phase 4 bootstrap、Phase 5 六项、Phase 6 五项、Phase 1/7/8 无逻辑项，逐条给出生产行号。唯一有意差异：Phase 5 SmartRouter 的 tiers 硬编码空数组（benchmark 专用），产线自建并从 DB 填 tiers。"}
+{"id":"BOOT-PIPELINE-PHASE5-PARITY","k":"notes","i":1,"c":"结论：生产侧每条均有等价接线 ⇒ 切轨收益≈0；风险是替换已验证启动时序（--print/--pipe、--http-only、SPI 注入顺序、initFailures 汇总需重测）。建议保留管道为 benchmark 轨。"}
+{"id":"BOOT-PIPELINE-PHASE5-PARITY","k":"notes","i":2,"c":"如实边界：静态核对（文件:行号），未真机执行 executePipeline 对照；『✅』指同语义调用，非逐字节相同；未覆盖 Phase 3 与各 Phase 的 handleError 分支差异。"}

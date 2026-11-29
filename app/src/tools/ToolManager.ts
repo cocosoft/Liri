@@ -377,10 +377,17 @@ export class ToolManager extends EventEmitter {
     profileCheckpoint(`tool_execute_${name}_start`);
     const tool = this.getTool(name);
     if (!tool) {
+      // 2026-11-29（台账观察项）：区分「调用方报了不存在的工具名」与「工具面整体没起来」。
+      // 前者是模型幻觉/拼写错误，属调用方问题 ⇒ MEDIUM（仍进日志，但不刷 `[ALERT]` 告警面板）；
+      // 后者才是系统故障 ⇒ 保持 HIGH。判据只看**注册表是否为空**：懒加载失败的加载器会在
+      // 真正执行时抛自己的 `1004`，不会落到本分支 ⇒ 不会把加载故障误判成"名字写错"。
+      const registryEmpty = this.getAllTools().length === 0;
       throw new AppError(
-        `Tool ${name} not found`,
+        registryEmpty
+          ? `Tool ${name} not found（工具注册表为空：可能工具面加载失败）`
+          : `Tool ${name} not found`,
         ErrorCategory.EXECUTION,
-        ErrorSeverity.HIGH,
+        registryEmpty ? ErrorSeverity.HIGH : ErrorSeverity.MEDIUM,
         '1005'
       );
     }

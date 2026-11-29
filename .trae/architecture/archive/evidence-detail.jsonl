@@ -8771,3 +8771,20 @@
 {"id":"TICKET-BUDGET-USD-EVAL","k":"notes","i":1,"c":"B 读侧聚合：保留 token 累计，展示/限额时按 sessionId+时间窗聚合 usage_records.costUsd；缺点：cron 结果无 sessionId，共享会话会把用户回合计入。"}
 {"id":"TICKET-BUDGET-USD-EVAL","k":"notes","i":2,"c":"C 写入时按 DB 现价折算：现有 helper（calculateCostFromPriceManager）返回格式化字符串、非数值，需另建数值入口 ⇒ 与 UsageTracker 形成第二套计价（CS01 风险），不推荐。"}
 {"id":"TICKET-BUDGET-USD-EVAL","k":"notes","i":3,"c":"建议 A，并统一「票据 USD = 执行期实际计费之和；价格调整不回溯重算」。"}
+{"id":"TICKET-BUDGET-USD","k":"title","i":0,"c":"Ticket 预算 USD：逐轮折算落地（口径 A，2026-11-29 裁定）"}
+{"id":"TICKET-BUDGET-USD","k":"source","i":0,"c":"dev_docs/20261102/Liri常驻自主执行升级方案-20261102.md §5 P34/P35"}
+{"id":"TICKET-BUDGET-USD","k":"reopenWhen","i":0,"c":"票据 USD 改为读侧聚合（口径 B）、价格调整需回溯重算、或预算闸门改为 USD 硬约束时重开。"}
+{"id":"TICKET-BUDGET-USD","k":"notes","i":0,"c":"语义：票据 USD = 执行期实际计费之和；价格调整不回溯重算；无成本事实（缺失/0/NaN）不写字段（CS04：不臆造）。"}
+{"id":"TICKET-BUDGET-USD","k":"notes","i":1,"c":"cron 侧：CronExecutor 改用 trackUsage 返回值（即 CostTracker.addCost 结果，唯一计价点）⇒ CronJobResult.costUsd。"}
+{"id":"TICKET-BUDGET-USD","k":"notes","i":2,"c":"fs/external 侧：执行器从 onUsage.estimatedCostUsd 累计本轮成本，随 TicketExecutionResult.costUsd 回传。"}
+{"id":"TICKET-BUDGET-USD","k":"notes","i":3,"c":"累计点收敛：accumulateTicketUsage 增可选 costUsd，onJobEnd 与 ticketRunConsumer 两个写入点共用同一口径。"}
+{"id":"TICKET-BUDGET-USD","k":"code#0","i":0,"c":"app/src/tasks/autonomy/ticketBudget.ts"}
+{"id":"TICKET-BUDGET-USD","k":"code#1","i":0,"c":"app/src/tasks/autonomy/ticketRunConsumer.ts"}
+{"id":"TICKET-BUDGET-USD","k":"code#2","i":0,"c":"app/src/tasks/cron/types.ts"}
+{"id":"TICKET-BUDGET-USD","k":"code#3","i":0,"c":"app/src/tasks/cron/CronExecutor.ts"}
+{"id":"TICKET-BUDGET-USD","k":"code#4","i":0,"c":"app/src/tasks/cron/cronTriggerWiring.ts"}
+{"id":"TICKET-BUDGET-USD","k":"code#5","i":0,"c":"app/src/ai/UsageTracker.ts"}
+{"id":"TICKET-BUDGET-USD","k":"code#6","i":0,"c":"app/src/entrypoints/alwaysOnEntry.ts"}
+{"id":"TICKET-BUDGET-USD","k":"tests#0","i":0,"c":"app/tests/tasks/ticketBudget.test.ts"}
+{"id":"TICKET-BUDGET-USD","k":"tests#1","i":0,"c":"app/tests/tasks/autonomy/ticketRunConsumer.test.ts"}
+{"id":"TICKET-BUDGET-USD","k":"tests#2","i":0,"c":"app/tests/tasks/cron/cronTriggerWiring.test.ts"}

@@ -73,6 +73,7 @@
     "reply-shadow:rate": "bun run scripts/reply-shadow-rate.ts",
     "verify:p38": "bun run scripts/verify-p38-reply-shadow.ts",
     "benchmark:startup": "bun run scripts/benchmark-startup.ts",
+    "compare:boot-paths": "bun run scripts/compare-boot-paths.ts",
     "benchmark:compare": "bun run ../scripts/compare-performance-baseline.ts",
     "memory": "bun run src/cli/index.ts",
     "lint": "node node_modules/eslint/bin/eslint.js src tests --ext .ts",

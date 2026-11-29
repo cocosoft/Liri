@@ -8815,3 +8815,9 @@
 {"id":"TOOL-GOV-NOV-INVENTORY-BACKFILL","k":"notes","i":1,"c":"仍成立且未扩大改造：§7.3 的读与出网两项（file_read 读工作区外 / web_fetch 外网发）——按盘点建议固定为已知边界；写侧已由 D4 写闸收口（c619800a1/04622bfff）。"}
 {"id":"TOOL-GOV-NOV-INVENTORY-BACKFILL","k":"notes","i":2,"c":"盘点的最后一项工程缺口 budgetUsedUsd 已闭合（0c34fee41）；workflow:run-template 不可达已闭合（ed88ebf69）。⇒ 可直接开工的工程缺口归零。"}
 {"id":"TOOL-GOV-NOV-INVENTORY-BACKFILL","k":"notes","i":3,"c":"后续推进需先裁定方向：读/出网边界收口、PDCA 执行视图 UI、chatMode 矩阵、R1 白名单等（属产品裁定或大功能，不在本轮）。"}
+{"id":"WORKFLOW-RUN-PROJECTION-STALE-CLAIM","k":"title","i":0,"c":"订正 workflow run 记录的陈旧声明：②b 落盘投影早已接通"}
+{"id":"WORKFLOW-RUN-PROJECTION-STALE-CLAIM","k":"source","i":0,"c":".trae/specs/graph-engineering-p0.md §2.4/§六/§7.3；app/src/modules/workflow/types.ts"}
+{"id":"WORKFLOW-RUN-PROJECTION-STALE-CLAIM","k":"reopenWhen","i":0,"c":"投影链路被回退（事件类型/投影/派生任一处删除）或改为新的落盘形态时重开。"}
+{"id":"WORKFLOW-RUN-PROJECTION-STALE-CLAIM","k":"notes","i":0,"c":"事实核对：4 类事件（assistant/workflow_run_start|step_start|step_end|run_end）在 eventPayloads；生产者为工具 metadata.workflowRun（DocModule/DocPipelineTool/workflow:run-template）+ 实时路径 WorkflowRunEvents；投影 MessageToEventMigrator→workflowRunProjection；派生 EventMessageDeriver 聚合 workflow_run 卡片。"}
+{"id":"WORKFLOW-RUN-PROJECTION-STALE-CLAIM","k":"notes","i":1,"c":"改动仅注释/规格（零行为变更）：types.ts 的 rootCauseCandidates 注释按实际链路改写；spec 三处『未接线』补状态并指向 §7.4 实施记录（9540bc636）。"}
+{"id":"WORKFLOW-RUN-PROJECTION-STALE-CLAIM","k":"code#0","i":0,"c":"app/src/modules/workflow/types.ts"}

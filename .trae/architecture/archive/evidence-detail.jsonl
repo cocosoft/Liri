@@ -8884,3 +8884,12 @@
 {"id":"BOOT-PIPELINE-S1-STEP-CONTEXT","k":"code#1","i":0,"c":"app/src/main.ts"}
 {"id":"BOOT-PIPELINE-S1-STEP-CONTEXT","k":"code#2","i":0,"c":"app/src/bootstrap/pipeline/BootPipeline.ts"}
 {"id":"BOOT-PIPELINE-S1-STEP-CONTEXT","k":"tests#0","i":0,"c":"app/tests/bootstrap/bootContext.test.ts"}
+{"id":"BOOT-PIPELINE-S2-CRITICAL-ABORT","k":"title","i":0,"c":"BootPipeline 支持 critical 处理器与阶段失败明细（S2）"}
+{"id":"BOOT-PIPELINE-S2-CRITICAL-ABORT","k":"source","i":0,"c":"app/src/bootstrap/pipeline/BootPipeline.ts 的 execute()/PhaseResult；方案 §4.3 P2"}
+{"id":"BOOT-PIPELINE-S2-CRITICAL-ABORT","k":"reopenWhen","i":0,"c":"S3 引入 launchModes 注册表/Phase 7 分发后，需要复核中止与模式分发的事件语义时重开。"}
+{"id":"BOOT-PIPELINE-S2-CRITICAL-ABORT","k":"notes","i":0,"c":"critical 处理器失败 ⇒ 本阶段 success=false、跳过同阶段剩余处理器、不再执行后续阶段，且不发 boot:complete（避免把失败启动报成完成）；同时发 boot:error。"}
+{"id":"BOOT-PIPELINE-S2-CRITICAL-ABORT","k":"notes","i":0,"c":"PhaseResult 增 failures[{id,message}]：处理器自身抛出的异常记在这里；ctx.failures 仍只收 ctx.runStep 的步骤失败，两者互补。"}
+{"id":"BOOT-PIPELINE-S2-CRITICAL-ABORT","k":"notes","i":0,"c":"非 critical 维持现状：记日志后继续、不改整体 success（S2 明确不改既有语义）。"}
+{"id":"BOOT-PIPELINE-S2-CRITICAL-ABORT","k":"notes","i":0,"c":"验证：单测 2 条（critical 中止 / 非 critical 不中止）；真机跑 benchmark-startup（隔离 HOME）1.59s 完成、0 error 行。"}
+{"id":"BOOT-PIPELINE-S2-CRITICAL-ABORT","k":"code#0","i":0,"c":"app/src/bootstrap/pipeline/BootPipeline.ts"}
+{"id":"BOOT-PIPELINE-S2-CRITICAL-ABORT","k":"tests#0","i":0,"c":"app/tests/bootstrap/bootPipelineCritical.test.ts"}

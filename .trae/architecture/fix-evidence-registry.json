@@ -19094,6 +19094,32 @@
       "changelog": [],
       "reopenWhen": "S2 让 critical 失败改为中止管道（而非直接 exit）时，本条契约需同步更新。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S1-STEP-CONTEXT）",
       "notes": "真机对照（隔离 HOME + 18998 + --http-only）：ready=true、工具 63、error 2 条（新 HOME 首启噪声）、日志 64861 字符，与 S0 基线逐项一致。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S1-STEP-CONTEXT）"
+    },
+    {
+      "id": "BOOT-PIPELINE-S2-CRITICAL-ABORT",
+      "title": "BootPipeline 支持 critical 处理器与阶段失败明细（S2）",
+      "source": "app/src/bootstrap/pipeline/BootPipeline.ts 的 execute()/PhaseResult；方案 §4.3 P2",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/bootstrap/pipeline/BootPipeline.ts"
+      ],
+      "tests": [
+        "app/tests/bootstrap/bootPipelineCritical.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "S3 引入 launchModes 注册表/Phase 7 分发后，需要复核中止与模式分发的事件语义时重开。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S2-CRITICAL-ABORT）",
+      "notes": "验证：单测 2 条（critical 中止 / 非 critical 不中止）；真机跑 benchmark-startup（隔离 HOME）1.59s 完成、0 error 行。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S2-CRITICAL-ABORT）"
     }
   ]
 }

@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **BOOT-PIPELINE-S2-CRITICAL-ABORT**：BootPipeline 支持 critical 中止 + PhaseResult.failures（非 critical 维持现状） —— 验证 tsc0|ci14548-0|test2-0|pipe1.59s-0err；基线 管道处理器失败一律吞掉（仅 debug 抛错）、无 critical 概念、阶段结果不含失败明细（详情见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S2-CRITICAL-ABORT）
 - ✅ **BOOT-PIPELINE-S1-STEP-CONTEXT**：步骤执行器/失败清单收敛为 bootstrap/bootContext.ts 唯一实现（wrapInit 薄封装，行为不变） —— 验证 tsc0|ci14546-0|test3-0|probe63；基线 initFailures/wrapInit 内联在 main.ts、管道无步骤概念；两套失败聚合口径存在漂移风险（详情见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S1-STEP-CONTEXT）
 - ✅ **BOOT-PIPELINE-S0-STEP-EXTRACTION**：main.ts T1 初始化块抽为 bootstrap/*Steps 命名函数（纯搬运+依赖注入，行为不变） —— 验证 tsc0|ci14543-0|R03-002:0|probe63；基线 T1 二十余步内联于 launch() 不可单测/复用；步骤文件置于 steps/ 子目录触发 R03-002（7 处）（详情见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S0-STEP-EXTRACTION）
 - ✅ **MCP-TOOLS-GUARD-NOT-SILENT**：GET /v1/mcp/tools 护栏不再静默：缺 getServerInfos ⇒ warn 留痕 + degraded —— 验证 tsc0|guard2-0|ci14543-0；基线 缺 getServerInfos 时静默返回空列表 ⇒ 把『没跑成』伪装成『没有数据』（CS03-002/AR-3）（详情见 archive/evidence-detail.jsonl#MCP-TOOLS-GUARD-NOT-SILENT）

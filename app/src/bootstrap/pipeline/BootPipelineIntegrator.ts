@@ -561,17 +561,19 @@ export function registerStandardHandlers(): void {
   });
 
   // ============================================================
-  // Phase 7: 接口层启动
-  // 说明：模式分发（CLI/REPL/MCP/DAEMON/TEST）由 launch() T2 处理，
-  //   此阶段目前仅记录，实际分发仍在 launch() 中完成以保持兼容。
-  //   后续版本可逐步将各模式启动器注册为 Phase 7 的子处理器。
+  // Phase 7: 接口层启动（模式分发）
+  // S3（2026-11-29，`.trae/specs/boot-pipeline-switch-plan.md` §4.2）：由 `main.ts`
+  //   注册的启动器表查表分发；**缺注册 ⇒ 抛错并中止**（critical，fail-closed），
+  //   不再静默回退 REPL（旧 `switch` 的 `default:` 分支即静默回退，属误导）。
   // ============================================================
   bootPipeline.register({
     id: 'interface:start',
     phase: BootPhase.INTERFACE_START,
+    critical: true,
     handler: async (ctx: BootContext) => {
-      logger.info(`[Phase 7] 接口层启动 — 准备模式分发: ${ctx.mode}`);
-      // 模式分发由 launch() 的 switch/case 处理
+      logger.info(`[Phase 7] 接口层启动 — 模式分发: ${ctx.mode}`);
+      const { dispatchLaunchMode } = await import('../launchModes.js');
+      await dispatchLaunchMode(ctx);
     },
     priority: 0,
     description: 'CLI, API, WebSocket 等外部接口',

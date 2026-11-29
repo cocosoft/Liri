@@ -18812,6 +18812,35 @@
       "changelog": [],
       "reopenWhen": "票据 USD 改为读侧聚合（口径 B）、价格调整需回溯重算、或预算闸门改为 USD 硬约束时重开。（全文见 archive/evidence-detail.jsonl#TICKET-BUDGET-USD）",
       "notes": "语义：票据 USD = 执行期实际计费之和；价格调整不回溯重算；无成本事实（缺失/0/NaN）不写字段（CS04：不臆造）。cron 侧：CronExecutor 改用 trackUsage 返回值（即 CostTracker.addCost 结果，唯一计价点）⇒ CronJobResult.costUsd。fs/e…（全文见 archive/evidence-detail.jsonl#TICKET-BUDGET-USD）"
+    },
+    {
+      "id": "TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE",
+      "title": "workflow:run-template 可达性收口（接入生产启动链）",
+      "source": "dev_docs/20261126/工具与命令治理现状盘点-20261126.md §10.3；.trae/specs/workflow-template-execution-binding.md §12",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/workspace/workflowTemplateTool.ts",
+        "app/src/workspace/WorkflowTemplateProvider.ts",
+        "app/src/entrypoints/init.ts",
+        "app/src/bootstrap/pipeline/BootPipelineIntegrator.ts"
+      ],
+      "tests": [
+        "app/tests/workspace/workflowTemplateWiring.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "Phase 5 管道被 main.ts 整体接线、或模板改为跨进程执行入口时重开评估。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE）",
+      "notes": "唯一入口 registerWorkflowTemplateDomain：Provider 与工具必须同点接入（工具只转发 seam，缺 Provider 时 run 必失败）；两段各自 try/catch。生产接线在 entrypoints/init.ts（工具系统初始化后）；Phase 5 改为调用同一入口（消除重…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE）"
     }
   ]
 }

@@ -8788,3 +8788,15 @@
 {"id":"TICKET-BUDGET-USD","k":"tests#0","i":0,"c":"app/tests/tasks/ticketBudget.test.ts"}
 {"id":"TICKET-BUDGET-USD","k":"tests#1","i":0,"c":"app/tests/tasks/autonomy/ticketRunConsumer.test.ts"}
 {"id":"TICKET-BUDGET-USD","k":"tests#2","i":0,"c":"app/tests/tasks/cron/cronTriggerWiring.test.ts"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE","k":"title","i":0,"c":"workflow:run-template 可达性收口（接入生产启动链）"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE","k":"source","i":0,"c":"dev_docs/20261126/工具与命令治理现状盘点-20261126.md §10.3；.trae/specs/workflow-template-execution-binding.md §12"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE","k":"reopenWhen","i":0,"c":"Phase 5 管道被 main.ts 整体接线、或模板改为跨进程执行入口时重开评估。"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE","k":"notes","i":0,"c":"唯一入口 registerWorkflowTemplateDomain：Provider 与工具必须同点接入（工具只转发 seam，缺 Provider 时 run 必失败）；两段各自 try/catch。"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE","k":"notes","i":1,"c":"生产接线在 entrypoints/init.ts（工具系统初始化后）；Phase 5 改为调用同一入口（消除重复接线，benchmark 路径保留）。"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE","k":"notes","i":2,"c":"模板源按调用时身份解析 store（租户级实例隔离），注册时只预热当前身份快照；未预热身份返回空快照（不臆造）。"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE","k":"notes","i":3,"c":"如实边界：该工具在 TOOL_EFFECTS 无声明 ⇒ 风险档 undeclared ⇒ default 档会弹卡（fail-closed 预期，非缺陷）。未做真机 /v1/tools 探针。"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE","k":"code#0","i":0,"c":"app/src/workspace/workflowTemplateTool.ts"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE","k":"code#1","i":0,"c":"app/src/workspace/WorkflowTemplateProvider.ts"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE","k":"code#2","i":0,"c":"app/src/entrypoints/init.ts"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE","k":"code#3","i":0,"c":"app/src/bootstrap/pipeline/BootPipelineIntegrator.ts"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE","k":"tests#0","i":0,"c":"app/tests/workspace/workflowTemplateWiring.test.ts"}

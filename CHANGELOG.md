@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE**：workflow:run-template 接入生产启动链（Provider+工具同点，消除不可达） —— 验证 tsc0|workspace125-0|ci14536-0；基线 Provider/工具只在未接线的 Phase 5 注册 ⇒ 运行期不可达、/v1/tools 无此名（11-26 §10.3）（详情见 archive/evidence-detail.jsonl#TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE）
 - ✅ **TICKET-BUDGET-USD**：Ticket 预算 USD 逐轮折算（口径 A：执行期实际计费之和） —— 验证 tsc0|tasks20-0|ci14531-0；基线 ticketBudget 只累计 tokens；budgetUsedUsd 无生产者（TICKET-BUDGET-USD-EVAL 待裁定）（详情见 archive/evidence-detail.jsonl#TICKET-BUDGET-USD）
 - ✅ **DEMAND-B3-RECEIPT-UI**：PDCA 终态回执前端独立渲染（按 metadata.pdcaReceipt，存在即展示） —— 验证 clienttsc0|chatarea76-0|receipt3-0|i18n100；基线 回执仅作为普通 assistant 文本落库；前端无独立渲染（demand B3 未做项）（详情见 archive/evidence-detail.jsonl#DEMAND-B3-RECEIPT-UI）
 - ✅ **TOOL-GOV-SEC71-ISOLATION-CLOSED**：11-26 §7.1 P0 闭合：repl/notebook 执行面已隔离；未自证高危工具 ask —— 验证 probe:notebook-deny|agent-ask|bash-allow|guard2-0；基线 11-26 真机 V1：notebook.executeCell 写工作区外成功且无审批（当时执行面无隔离）（详情见 archive/evidence-detail.jsonl#TOOL-GOV-SEC71-ISOLATION-CLOSED）

@@ -119,8 +119,10 @@ export async function startMCPServer(
     async (): Promise<ListToolsResult> => {
       try {
         profileCheckpoint('mcp_list_tools_start');
-        const tools = toolManager.getAllTools();
-        return { tools: await buildMcpToolList(tools) };
+        // 2026-11-30：工具面与 LLM 同源（`getToolSchemas()` 由 params 生成 JSON Schema），
+        // 不再对 `ToolLazyWrapper` 上并不存在的 `inputSchema` 做 zod 转换。
+        const schemas = toolManager.getRegistry().getToolSchemas();
+        return { tools: buildMcpToolList(schemas) };
       } catch (error) {
         const e = error instanceof Error ? error : new Error(String(error));
         logger.error('Error in ListTools handler', { error: e });

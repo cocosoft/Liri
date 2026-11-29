@@ -126,7 +126,7 @@ runStep<T>(name: string, fn: () => Promise<T>, opts?: { critical?: boolean }): P
 | S3 | ✅ 已完成（`622c27325`）：新增 `bootstrap/launchModes.ts`（register/resolve/dispatch，缺注册抛错）；Phase 7 改查表分发并标 `critical`；`main.ts` 在 `launch()` 开头注册 5 个启动器；`benchmark-startup` 显式声明 test 无接口层启动 | 单测 5 条全绿（缺注册 fail-closed / 已注册分发 / 管道集成）；CI 14553 pass；真机管道 `success=true`、http-only 冒烟 63 工具与基线一致 |
 | S4 | ✅ 已完成（`60dcd8e5d`）：新增 `LIRI_BOOT_PIPELINE` 开关（默认关）；`bootstrap/bootT1Pipeline.ts` 的 `bootstrapModuleSystem` 抽为两轨共用，管道实例只注册 `di:startup`(critical) + `domain:t1-steps`，步骤顺序与内联逐行一致；失败清单仍供 T3 汇总。**偏差**：T2 分发 / T3 收尾未迁入 Phase 7/8（需连带搬运 `reportBootCompletion` 与各模式专属语义 ⇒ 留待 S6） | 单测 3 条全绿；CI 14556 pass；真机 `--http-only` 双轨对照：关/开均为 63 工具、2 条首启噪声（开仅多出阶段日志） |
 | S5 | ✅ 已完成：新增 `app/scripts/compare-boot-paths.ts`（`bun run compare:boot-paths`，两进程、隔离 HOME、交替顺序、`--runs N` 取中位数）+ 纯函数单测；报告落 `app/docs/boot-paths-compare.json` | 1 轮：两轨均 ready、工具 63/63、失败集 2 条一致；3 轮中位数：就绪 3957ms vs 4280ms（ratio 1.08 ≤ 1.2）、5 条硬判据全绿 |
-| S6 | 观察期后（≥1 个版本）决定是否翻默认；关闭时才删除内联路径 | 依赖产品裁定，不在本方案内承诺 |
+| S6 | **待裁定（依赖产品决策）**：观察期 ≥1 个版本后决定是否翻转 `LIRI_BOOT_PIPELINE` 默认值；只有翻转且稳定后才删除内联路径。观察口径已登记到 `default-off-switches-review-gates.md §2 #21`（`compare:boot-paths --runs 3` 连续 ≥3 个发布周期全绿 + 六模式真机 + T2/T3 迁移裁定） | 依赖产品裁定，不在本方案内承诺 |
 
 ---
 

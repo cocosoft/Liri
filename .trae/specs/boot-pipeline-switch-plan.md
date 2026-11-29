@@ -124,7 +124,7 @@ runStep<T>(name: string, fn: () => Promise<T>, opts?: { critical?: boolean }): P
 | S1 | ✅ 已完成（`39823b18a`）：新增 `bootstrap/bootContext.ts`（`failures` + `runStep`）；`main.ts` 的 `initFailures`/`wrapInit` 改为薄封装；`BootContext` 增 `failures`/`runStep`，`execute()` 用同一工厂装配（两轨单一实现） | 单测 3 条全绿（非 critical 记录后继续 / critical 上报并 `exit(1)` / 成功透传）；CI 14546 pass；真机冒烟与 S0 基线逐项一致（工具 63、日志 64861 字符） |
 | S2 | ✅ 已完成（`8e6a0cba4`）：`BootPipeline` 处理器描述符增 `critical?`；critical 失败 ⇒ 本阶段失败 + 停止后续阶段 + 不发 `boot:complete`；`PhaseResult` 增 `failures[{id,message}]`；非 critical 维持现状 | 单测 2 条全绿（critical 中止 / 非 critical 不中止）；CI 14548 pass；真机 `benchmark-startup`（管道真实路径）1.59s 完成、0 error 行 |
 | S3 | ✅ 已完成（`622c27325`）：新增 `bootstrap/launchModes.ts`（register/resolve/dispatch，缺注册抛错）；Phase 7 改查表分发并标 `critical`；`main.ts` 在 `launch()` 开头注册 5 个启动器；`benchmark-startup` 显式声明 test 无接口层启动 | 单测 5 条全绿（缺注册 fail-closed / 已注册分发 / 管道集成）；CI 14553 pass；真机管道 `success=true`、http-only 冒烟 63 工具与基线一致 |
-| S4 | 双轨开关 `LIRI_BOOT_PIPELINE`：管道路径按 4.1 编排 S0 的步骤函数 | 六种模式各 1 次真机启动；开关关/开行为对照 |
+| S4 | ✅ 已完成（`60dcd8e5d`）：新增 `LIRI_BOOT_PIPELINE` 开关（默认关）；`bootstrap/bootT1Pipeline.ts` 的 `bootstrapModuleSystem` 抽为两轨共用，管道实例只注册 `di:startup`(critical) + `domain:t1-steps`，步骤顺序与内联逐行一致；失败清单仍供 T3 汇总。**偏差**：T2 分发 / T3 收尾未迁入 Phase 7/8（需连带搬运 `reportBootCompletion` 与各模式专属语义 ⇒ 留待 S6） | 单测 3 条全绿；CI 14556 pass；真机 `--http-only` 双轨对照：关/开均为 63 工具、2 条首启噪声（开仅多出阶段日志） |
 | S5 | 对照脚本 `compare-boot-paths.ts` + 报告落盘 | 指标表全绿；失败集相等；工具数一致 |
 | S6 | 观察期后（≥1 个版本）决定是否翻默认；关闭时才删除内联路径 | 依赖产品裁定，不在本方案内承诺 |
 

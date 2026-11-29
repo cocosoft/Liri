@@ -8893,3 +8893,16 @@
 {"id":"BOOT-PIPELINE-S2-CRITICAL-ABORT","k":"notes","i":0,"c":"验证：单测 2 条（critical 中止 / 非 critical 不中止）；真机跑 benchmark-startup（隔离 HOME）1.59s 完成、0 error 行。"}
 {"id":"BOOT-PIPELINE-S2-CRITICAL-ABORT","k":"code#0","i":0,"c":"app/src/bootstrap/pipeline/BootPipeline.ts"}
 {"id":"BOOT-PIPELINE-S2-CRITICAL-ABORT","k":"tests#0","i":0,"c":"app/tests/bootstrap/bootPipelineCritical.test.ts"}
+{"id":"BOOT-PIPELINE-S3-LAUNCH-MODES","k":"title","i":0,"c":"启动模式注册表与 Phase 7 分发（S3）"}
+{"id":"BOOT-PIPELINE-S3-LAUNCH-MODES","k":"source","i":0,"c":"app/src/bootstrap/pipeline/BootPipelineIntegrator.ts Phase 7；方案 §4.2 P1"}
+{"id":"BOOT-PIPELINE-S3-LAUNCH-MODES","k":"reopenWhen","i":0,"c":"S4 用 LIRI_BOOT_PIPELINE 真正启停管道路径后，需按六模式逐项复核分发表与回滚开关时重开。"}
+{"id":"BOOT-PIPELINE-S3-LAUNCH-MODES","k":"notes","i":0,"c":"bootstrap/launchModes.ts：register/resolve/dispatch。dispatch 缺注册即抛错并点名模式（fail-closed），不静默回退 REPL。"}
+{"id":"BOOT-PIPELINE-S3-LAUNCH-MODES","k":"notes","i":0,"c":"Phase 7 处理器改为查表分发并标 critical ⇒ 分发失败即中止管道（S2 语义），不会带着未启动的模式继续收尾。"}
+{"id":"BOOT-PIPELINE-S3-LAUNCH-MODES","k":"notes","i":0,"c":"main.ts 在 launch() 开头注册 5 个启动器（repl/mcp/daemon/test/healthcheck），原样复用既有 launch* 并做 ctx→LaunchOptions 映射；注册无副作用（管道启用是 S4）。"}
+{"id":"BOOT-PIPELINE-S3-LAUNCH-MODES","k":"notes","i":0,"c":"benchmark-startup 显式注册 test 模式空启动器：该脚本只测 Phase 1-6 装配耗时，真机验证管道 success=true。"}
+{"id":"BOOT-PIPELINE-S3-LAUNCH-MODES","k":"notes","i":0,"c":"真机：http-only 冒烟 63 工具 / 2 条首启噪声 / 64861 字符，与 S1-S2 基线一致。"}
+{"id":"BOOT-PIPELINE-S3-LAUNCH-MODES","k":"code#0","i":0,"c":"app/src/bootstrap/launchModes.ts"}
+{"id":"BOOT-PIPELINE-S3-LAUNCH-MODES","k":"code#1","i":0,"c":"app/src/bootstrap/pipeline/BootPipelineIntegrator.ts"}
+{"id":"BOOT-PIPELINE-S3-LAUNCH-MODES","k":"code#2","i":0,"c":"app/src/main.ts"}
+{"id":"BOOT-PIPELINE-S3-LAUNCH-MODES","k":"code#3","i":0,"c":"app/scripts/benchmark-startup.ts"}
+{"id":"BOOT-PIPELINE-S3-LAUNCH-MODES","k":"tests#0","i":0,"c":"app/tests/bootstrap/launchModes.test.ts"}

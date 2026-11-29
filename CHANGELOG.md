@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **BOOT-PIPELINE-S3-LAUNCH-MODES**：启动模式注册表 + Phase 7 查表分发（缺注册 fail-closed，不静默回退 REPL） —— 验证 tsc0|ci14553-0|test5-0|pipe-success|probe63；基线 Phase 7 仅打日志、模式分发仍在 launch() 的 switch，default 静默按 REPL 启动（误导）（详情见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S3-LAUNCH-MODES）
 - ✅ **BOOT-PIPELINE-S2-CRITICAL-ABORT**：BootPipeline 支持 critical 中止 + PhaseResult.failures（非 critical 维持现状） —— 验证 tsc0|ci14548-0|test2-0|pipe1.59s-0err；基线 管道处理器失败一律吞掉（仅 debug 抛错）、无 critical 概念、阶段结果不含失败明细（详情见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S2-CRITICAL-ABORT）
 - ✅ **BOOT-PIPELINE-S1-STEP-CONTEXT**：步骤执行器/失败清单收敛为 bootstrap/bootContext.ts 唯一实现（wrapInit 薄封装，行为不变） —— 验证 tsc0|ci14546-0|test3-0|probe63；基线 initFailures/wrapInit 内联在 main.ts、管道无步骤概念；两套失败聚合口径存在漂移风险（详情见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S1-STEP-CONTEXT）
 - ✅ **BOOT-PIPELINE-S0-STEP-EXTRACTION**：main.ts T1 初始化块抽为 bootstrap/*Steps 命名函数（纯搬运+依赖注入，行为不变） —— 验证 tsc0|ci14543-0|R03-002:0|probe63；基线 T1 二十余步内联于 launch() 不可单测/复用；步骤文件置于 steps/ 子目录触发 R03-002（7 处）（详情见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S0-STEP-EXTRACTION）

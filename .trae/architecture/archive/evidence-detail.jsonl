@@ -8935,6 +8935,6 @@
 {"id":"BOOT-PIPELINE-S6-OBSERVATION-1","k":"title","i":0,"c":"LIRI_BOOT_PIPELINE 首轮双轨观察（观察 1/3）"}
 {"id":"BOOT-PIPELINE-S6-OBSERVATION-1","k":"source","i":0,"c":".trae/specs/default-off-switches-review-gates.md §2.4.10；脚本 app/scripts/compare-boot-paths.ts"}
 {"id":"BOOT-PIPELINE-S6-OBSERVATION-1","k":"reopenWhen","i":0,"c":"下一次发布周期复跑 compare:boot-paths（累计满 3 次且全绿）后重开，进入是否翻默认的裁定。"}
-{"id":"BOOT-PIPELINE-S6-OBSERVATION-1","k":"notes","i":0,"c":"读数（3 轮中位数，隔离 LIRI_HOME、交替顺序）：就绪 3040ms(内联) vs 3047ms(管道)，ratio 1.00；工具 63/63；失败集 2 条一致（新 HOME 首启噪声）；channels 200/200。"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-1","k":"notes","i":0,"c":"读数（3 轮中位数，隔离 LIRI_HOME、交替顺序，port 18988）：就绪 3055ms(内联) vs 3332ms(管道)，ratio 1.09；工具 63/63；失败集 2 条一致（新 HOME 首启噪声）；channels 200/200。"}
 {"id":"BOOT-PIPELINE-S6-OBSERVATION-1","k":"notes","i":0,"c":"处置：维持默认关，不改任何默认值与代码；原始报告为本机生成物 app/docs/boot-paths-compare.json（不入库）。"}
 {"id":"BOOT-PIPELINE-S6-OBSERVATION-1","k":"code#0","i":0,"c":".trae/specs/default-off-switches-review-gates.md"}

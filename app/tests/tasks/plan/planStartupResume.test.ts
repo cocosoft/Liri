@@ -146,6 +146,10 @@ describe('isPlanResumable / selectResumablePlans', () => {
     ).toBe(false);
   });
 
+  it('等待审批（paused）⇒ 不选（Q3：审批由用户决定，启动续跑不得抢占）', () => {
+    expect(isPlanResumable(plan({ paused: true }), NOW)).toBe(false);
+  });
+
   it('按心跳倒序并按上限截断', () => {
     const plans = [1, 2, 3].map((i) =>
       plan({
@@ -258,6 +262,17 @@ describe('enqueueStartupPlanResumes：登记幂等 + 上限', () => {
       now: NOW,
     });
     expect(report.enqueued).toBe(0);
+    expect(scheduler.calls).toHaveLength(0);
+  });
+
+  it('等待审批（paused）⇒ 不登记（避免"唤醒—过期—再唤醒"循环）', async () => {
+    const scheduler = fakeScheduler();
+    const report = await enqueueStartupPlanResumes({
+      scheduler,
+      source: fakeSource([plan({ paused: true })]),
+      now: NOW,
+    });
+    expect(report).toMatchObject({ scanned: 1, enqueued: 0, skipped: 1 });
     expect(scheduler.calls).toHaveLength(0);
   });
 });

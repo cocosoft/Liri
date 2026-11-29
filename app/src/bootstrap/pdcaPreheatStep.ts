@@ -86,6 +86,47 @@ export function startPdcaPreheat(deps: BootStepDeps): void {
         })();
         // 2026-11-21：普通聊天会话的审批过期 ⇒ 收口到 idle（否则侧栏永久「待审批」）
         void convergeSessionAfterApprovalExpiry(item);
+        // Q3（2026-11-30，真机 `session_mx1oo7p87e3cdfc741` / 计划 `plan_mx1p0xma_d0be`）：
+        // 普通聊天审批过期 ⇒ 收口该会话「等待审批」的**计划**终态。否则计划停在
+        // `running + paused`，下次启动又被 `plan-startup` 续跑，形成
+        // 「唤醒 → 再等审批 → 过期 → 再唤醒」循环。
+        // 判据与 `convergeSessionAfterApprovalExpiry` 一致：同会话仍有 pending 卡 ⇒ 先不动。
+        void (async () => {
+          if (item.type !== 'approval') return;
+          if (
+            item.source === 'pdca' ||
+            typeof item.metadata?.pdcaTaskId === 'string' ||
+            item.metadata?.approvalKind === 'stage'
+          ) {
+            return;
+          }
+          const { inboxManager, INBOX_STATUS_PENDING } =
+            await import('@openliri/service/runtime/InboxManager');
+          const remaining = await inboxManager.list({
+            sessionId: item.sessionId,
+            status: INBOX_STATUS_PENDING,
+            limit: 1,
+          });
+          if (remaining.total > 0) return;
+          const { taskOrchestrator } =
+            await import('../tasks/TaskOrchestrator.js');
+          const settled = taskOrchestrator.settlePlansAwaitingApproval(
+            item.sessionId
+          );
+          if (settled > 0) {
+            logger.info('审批卡过期 ⇒ 计划收口（等待审批终止）', {
+              sessionId: item.sessionId,
+              inboxId: item.id,
+              settled,
+            });
+          }
+        })().catch((err: unknown) => {
+          logger.warn('审批卡过期收口计划失败（不影响会话收口）', {
+            sessionId: item.sessionId,
+            inboxId: item.id,
+            error: String(err),
+          });
+        });
       });
       // 2026-11-21（真机复验）：历史遗留「卡已过期但状态仍 requires_action」一次性对账 ——
       // 收敛逻辑上线前过期的卡不会再触发上面的回调，徽标会永久挂住。

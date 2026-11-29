@@ -18841,6 +18841,32 @@
       "changelog": [],
       "reopenWhen": "Phase 5 管道被 main.ts 整体接线、或模板改为跨进程执行入口时重开评估。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE）",
       "notes": "唯一入口 registerWorkflowTemplateDomain：Provider 与工具必须同点接入（工具只转发 seam，缺 Provider 时 run 必失败）；两段各自 try/catch。生产接线在 entrypoints/init.ts（工具系统初始化后）；Phase 5 改为调用同一入口（消除重…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE）"
+    },
+    {
+      "id": "TOOL-GOV-WORKFLOW-TEMPLATE-PROBE",
+      "title": "真机探针：workflow:run-template 出现在 /v1/tools（隔离实例）",
+      "source": ".trae/specs/workflow-template-execution-binding.md §12；11-26 盘点 §10.3",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": true
+      },
+      "code": [
+        "app/src/workspace/workflowTemplateTool.ts"
+      ],
+      "tests": [
+        "app/tests/workspace/workflowTemplateWiring.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "工具改由其他入口注册、或 /v1/tools 的裁剪口径变化时重开探针。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-WORKFLOW-TEMPLATE-PROBE）",
+      "notes": "方法：隔离数据目录（LIRI_DATA_DIR/LIRI_HOME）+ 专用端口 18997 起 --http-only 实例，GET /v1/tools 后强杀进程并清临时目录。结果：total=63 且含 workflow:run-template；日志 workspace:workflowTemplatePro…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-WORKFLOW-TEMPLATE-PROBE）"
     }
   ]
 }

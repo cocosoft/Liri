@@ -244,3 +244,8 @@
 **如实边界**：本工具在 `TOOL_EFFECTS` **无声明** ⇒ 风险档 `undeclared` ⇒ S6 的 default 档
 判定会**弹卡**（每次调用需确认或预置 allow 规则）—— 这是 fail-closed 的预期行为，非缺陷。
 
+**真机探针（2026-11-29，隔离数据目录 + 专用端口）**：`GET /v1/tools` 返回 63 个工具且**含**
+`workflow:run-template`；启动日志同时出现 `workspace:workflowTemplateProvider`
+（`providerId=workspace:workflow-templates`、`executableTemplates=0`，空库不臆造）与
+`workspace:workflowTemplateTool`（`tool=workflow:run-template`）。探针进程与临时目录已清理。
+

@@ -8800,3 +8800,11 @@
 {"id":"TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE","k":"code#2","i":0,"c":"app/src/entrypoints/init.ts"}
 {"id":"TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE","k":"code#3","i":0,"c":"app/src/bootstrap/pipeline/BootPipelineIntegrator.ts"}
 {"id":"TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE","k":"tests#0","i":0,"c":"app/tests/workspace/workflowTemplateWiring.test.ts"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-PROBE","k":"title","i":0,"c":"真机探针：workflow:run-template 出现在 /v1/tools（隔离实例）"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-PROBE","k":"source","i":0,"c":".trae/specs/workflow-template-execution-binding.md §12；11-26 盘点 §10.3"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-PROBE","k":"reopenWhen","i":0,"c":"工具改由其他入口注册、或 /v1/tools 的裁剪口径变化时重开探针。"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-PROBE","k":"notes","i":0,"c":"方法：隔离数据目录（LIRI_DATA_DIR/LIRI_HOME）+ 专用端口 18997 起 --http-only 实例，GET /v1/tools 后强杀进程并清临时目录。"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-PROBE","k":"notes","i":1,"c":"结果：total=63 且含 workflow:run-template；日志 workspace:workflowTemplateProvider（providerId=workspace:workflow-templates, executableTemplates=0）与 workflowTemplateTool 均已注册。"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-PROBE","k":"notes","i":2,"c":"边界：空库 executableTemplates=0（不臆造模板）；未验证「真跑用户模板」（需用户建模板，属功能验收）。"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-PROBE","k":"code#0","i":0,"c":"app/src/workspace/workflowTemplateTool.ts"}
+{"id":"TOOL-GOV-WORKFLOW-TEMPLATE-PROBE","k":"tests#0","i":0,"c":"app/tests/workspace/workflowTemplateWiring.test.ts"}

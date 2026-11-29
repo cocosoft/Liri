@@ -962,6 +962,8 @@ const zhBase = {
       "本轮输出预算已被推理耗尽，正文未能生成；回复「继续」可接着生成。",
     // P0-5：后端新增了未登记的终止原因 ⇒ 不静默，展示原因码
     terminationUnknown: "本轮异常结束（原因码：{{reason}}）。",
+    // 2026-11-29（demand B3）：PDCA 终态回执卡片的标题（按 metadata.pdcaReceipt 独立渲染）
+    pdcaReceiptTitle: "任务回执",
     // P0-1（2026-11-05）：会话工作区失效提示（发消息前就告知，不等工具连续失败）
     workspaceInvalidTitle: "本会话的工作区已不存在",
     workspaceInvalidDesc:

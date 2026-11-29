@@ -2,6 +2,9 @@ import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import ChatMessage from "./ChatMessage";
+// 2026-11-29（demand B3）：PDCA 终态回执独立渲染（按 `metadata.pdcaReceipt` 标记）
+import PdcaReceiptCard from "./PdcaReceiptCard";
+import { isPdcaReceiptMessage } from "../../utils/pdcaReceipt";
 // PC-1（2026-10-07）：消息级"已打码 / 已阻断"标注（后端 SSE `system:output_guard`）
 import OutputGuardTag from "./OutputGuardTag";
 import SessionTitle from "./SessionTitle";
@@ -984,16 +987,20 @@ export default function ChatMessageList({
                   <ErrorBoundary
                     fallback={<MessageErrorFallback error={null} />}
                   >
-                    <ChatMessage
-                      message={message}
-                      isStreaming={
-                        isStreaming &&
-                        message.role === "assistant" &&
-                        i === lastAssistantIdx
-                      }
-                      hasReplies={hasReplies}
-                      sessionUsage={sessionUsage}
-                    />
+                    {isPdcaReceiptMessage(message) ? (
+                      <PdcaReceiptCard message={message} />
+                    ) : (
+                      <ChatMessage
+                        message={message}
+                        isStreaming={
+                          isStreaming &&
+                          message.role === "assistant" &&
+                          i === lastAssistantIdx
+                        }
+                        hasReplies={hasReplies}
+                        sessionUsage={sessionUsage}
+                      />
+                    )}
                   </ErrorBoundary>
                   {/* PC-1：本轮回复被安全护栏打码/阻断的标注（后端 SSE 下发，按 messageId 索引） */}
                   {message.role === "assistant" && (

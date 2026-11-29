@@ -1,21 +1,18 @@
 /**
- * MCP `tools/list` 的工具定义转换（2026-11-30）
+ * MCP `tools/list` 的工具定义映射（2026-11-30）
  *
- * 从 `entrypoints/mcp.ts` 抽出：一是便于单测（**不引入 MCP SDK / sandbox / commands** 等重模块，
- * 避免测试进程内的全局副作用），二是把"单个工具失败只跳过该工具"的容错固定在一处。
+ * **单一事实源**：直接复用 LLM 工具面同款的 `ToolRegistry.getToolSchemas()` ——
+ * 它由 `getInfo().params` 生成 JSON Schema（见 `ToolRegistry#getToolSchemas`），
+ * 因此这里**不再做任何 zod 转换**。
  *
- * 两层事实（如实）：
- * ① 此前整表共用一个 `try` ⇒ 任一工具转换失败即整表塌成 `[]`（CS03-002 静默降级）—— 已修；
- * ② **根因未修**：`zodToJsonSchema` 是 Zod v4 实现，而 62 个工具的内置 `inputSchema` 是 Zod v3
- *    ⇒ 62/62 转换失败、`tools/list` 仍为空。彻底修复需引入 v3 转换器（按版本分流）或迁移 schema。
+ * 为什么这样修（真机取证）：
+ * - 旧实现把 `tool.inputSchema` 直接丢给 `zodToJsonSchema`（仅支持 **Zod v4**）；
+ *   而 `getAllTools()` 返回的是 `ToolLazyWrapper`，其上**没有** `inputSchema`
+ *   （只有 `params` + `getInfo()`）⇒ 逐个失败 ⇒ 整表塌成 `[]`。
+ * - 改为读注册表的 schema 投影后：与模型看到的工具面**同源**，且**不触发** 63 个工具
+ *   的强制解包（保留懒加载语义）。
  */
-import { getLogger } from '@openliri/infra/monitoring';
-import { zodToJsonSchema } from '@openliri/infra/utils/zodToJsonSchema';
-
-import { getEmptyToolPermissionContext } from '../tools/types/PermissionContext';
-import type { Tool as AppTool } from '../tools/types/Tool';
-
-const logger = getLogger('entrypoints:mcp');
+import type { ToolSchema } from '../tools/ToolRegistry.js';
 
 /** `tools/list` 的单工具定义（MCP SDK 结构所需的最小字段集） */
 export interface McpToolDefinition {
@@ -36,63 +33,25 @@ export interface McpToolDefinition {
 }
 
 /**
- * 把应用工具转换为 `tools/list` 的定义表。
+ * 把注册表的工具 schema 投影映射为 MCP 定义。
  *
- * 单个工具的 `zodToJsonSchema` / `getDescription` 失败 ⇒ **只跳过该工具**；
- * 失败按批汇总为一条 warning（不逐工具刷屏）。
+ * - `input_schema` 原样透传（已是 `{ type: 'object', properties, required }`）；
+ * - `output_schema` 仅在根级为 `type: 'object'` 时透传 —— MCP SDK 对出参结构有此约束
+ *   （数组/标量出参见 `ToolSchema.output_schema` 注释，不下发）。
  */
-export async function buildMcpToolList(
-  tools: AppTool[]
-): Promise<McpToolDefinition[]> {
-  const toolPermissionContext = getEmptyToolPermissionContext();
-  const failed: string[] = [];
-  const defs = await Promise.all(
-    tools.map(async (tool): Promise<McpToolDefinition | null> => {
-      try {
-        let outputSchema: McpToolDefinition['outputSchema'];
-        if (tool.outputSchema) {
-          const convertedSchema = zodToJsonSchema(
-            tool.outputSchema as unknown as Parameters<
-              typeof zodToJsonSchema
-            >[0]
-          );
-          // MCP SDK 要求 outputSchema 在根级别有 type: "object"
-          // 跳过根级别有 anyOf/oneOf 的模式（来自 z.union, z.discriminatedUnion 等）
-          if (
-            typeof convertedSchema === 'object' &&
-            convertedSchema !== null &&
-            'type' in convertedSchema &&
-            convertedSchema.type === 'object'
-          ) {
-            outputSchema = convertedSchema as McpToolDefinition['outputSchema'];
-          }
-        }
-        return {
-          name: tool.name,
-          description:
-            (await tool.getDescription?.(
-              (tool.inputSchema as unknown as Record<string, unknown>) || {},
-              {
-                isNonInteractiveSession: true,
-                toolPermissionContext,
-              }
-            )) || tool.description,
-          inputSchema: (zodToJsonSchema(
-            tool.inputSchema as unknown as Parameters<typeof zodToJsonSchema>[0]
-          ) ?? { type: 'object' }) as McpToolDefinition['inputSchema'],
-          outputSchema,
-        };
-      } catch {
-        failed.push(tool.name);
-        return null;
-      }
-    })
-  );
-  if (failed.length > 0) {
-    logger.warning(
-      `${failed.length} 个工具的 MCP 定义转换失败，已从 tools/list 跳过`,
-      { tools: failed.slice(0, 10), total: failed.length }
-    );
-  }
-  return defs.filter((d): d is McpToolDefinition => d !== null);
+export function buildMcpToolList(schemas: ToolSchema[]): McpToolDefinition[] {
+  return schemas.map((schema) => {
+    const outputSchema = schema.output_schema as { type?: unknown } | undefined;
+    const def: McpToolDefinition = {
+      name: schema.name,
+      description: schema.description,
+      inputSchema:
+        schema.input_schema as unknown as McpToolDefinition['inputSchema'],
+    };
+    if (outputSchema && outputSchema.type === 'object') {
+      def.outputSchema =
+        outputSchema as unknown as McpToolDefinition['outputSchema'];
+    }
+    return def;
+  });
 }

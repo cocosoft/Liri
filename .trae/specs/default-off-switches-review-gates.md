@@ -382,11 +382,12 @@
 | MCP | `initialize` 成功（`serverInfo.name=Liri/mcp`）；`tools/list` = **0** | 同 | 一致（0 属既有行为，见下） |
 
 - 两轨 `fatal=0`，`error` 级仅 2 条首启噪声 ⇒ 无轨道差异。
-- ⚠️ **既有缺陷（与本开关无关；2026-11-30 已定位真因）**：`tools/list` 恒空 —— `zodToJsonSchema` 是
-  **Zod v4** 实现，而 62 个工具的内置 `inputSchema` 全是 **Zod v3** ⇒ 62/62 转换失败；
-  叠加 ListTools 整表共用一个 `try` ⇒ 直接返回空表。**已做部分修复**：`buildMcpToolList`
-  逐工具容错 + 失败按批汇总告警（不再整表静默塌空；`app/tests/mcp/mcpToolSurface.test.ts` 3 例）；
-  **根因未修**（需 v3 转换器按版本分流，或把工具 schema 迁到 v4，待裁定）。
+- ✅ **已修（2026-11-30）**：`tools/list` 恒空有两层原因 —— ① ListTools 整表共用一个 `try`
+  （任一工具失败即返回空表，CS03-002 静默降级）；② 工具面取的是 `ToolLazyWrapper`
+  （其上**没有** `inputSchema`，只有 `params`/`getInfo()`），却被交给仅支持 Zod v4 的转换器。
+  **修法**：改读 `ToolRegistry.getToolSchemas()`（与 LLM 工具面**同源**，由 `params` 生成 JSON Schema）
+  并在 `entrypoints/mcpToolList.ts` 原样透传；逐工具容错保留。真机：两轨 `tools/list` 均
+  **63 个工具**且 `inputSchema` 带真实 `properties`（`app/tests/mcp/mcpToolSurface.test.ts` 锁定接线）。
   记录见 `dev_docs/error_repairs/预存错误与待处理问题.md`（本机文档面，不入库）。
 - ② 口径更新：六模式**各 1 次启动**已覆盖 **6/6**，且两轨一致（http-only / healthcheck / test / daemon 见 §2.4.10–§2.4.11）。
 

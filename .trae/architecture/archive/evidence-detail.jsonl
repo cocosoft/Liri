@@ -8950,3 +8950,13 @@
 {"id":"BOOT-PIPELINE-S6-OBSERVATION-3","k":"notes","i":0,"c":"REPL：两轨写 exit 后正常退出且日志含「启动完成」；MCP：两轨 stdio initialize 成功（serverInfo=Liri/mcp），tools/list 均为 0，fatal=0，error 级仅 2 条首启噪声。"}
 {"id":"BOOT-PIPELINE-S6-OBSERVATION-3","k":"notes","i":0,"c":"MCP 恒空属既有缺陷：entrypoints/mcp.ts 自建 createToolManager() 且启动路径未 loadBuiltinTools()，与本开关无关；已记入 dev_docs/error_repairs（本机文档面，不入库）。"}
 {"id":"BOOT-PIPELINE-S6-OBSERVATION-3","k":"code#0","i":0,"c":".trae/specs/default-off-switches-review-gates.md"}
+{"id":"MCP-TOOLS-LIST-PER-TOOL-GUARD","k":"title","i":0,"c":"MCP tools/list 逐工具容错（不再整表塌空）"}
+{"id":"MCP-TOOLS-LIST-PER-TOOL-GUARD","k":"source","i":0,"c":"app/src/entrypoints/mcp.ts 的 ListTools handler；S6 观察 §2.4.12 真机取证"}
+{"id":"MCP-TOOLS-LIST-PER-TOOL-GUARD","k":"reopenWhen","i":0,"c":"确定 zod v3→JSON Schema 的转换方案（引入 v3 转换器按版本分流，或迁移工具 schema 到 v4）后重开。"}
+{"id":"MCP-TOOLS-LIST-PER-TOOL-GUARD","k":"notes","i":0,"c":"改动：抽出 entrypoints/mcpToolList.ts#buildMcpToolList，单工具 schema/描述转换失败只跳过该工具，失败按批汇总一条 warning；测试 3 例（v4 正常 / v3 跳过 / getDescription 抛错跳过）。"}
+{"id":"MCP-TOOLS-LIST-PER-TOOL-GUARD","k":"notes","i":0,"c":"根因未修（如实）：zodToJsonSchema 是 Zod v4 实现（zod/v4#toJSONSchema），62 个工具 inputSchema 全为 Zod v3 ⇒ 实测 62/62 转换失败（schema._zod.def undefined）⇒ tools/list 仍为空。"}
+{"id":"MCP-TOOLS-LIST-PER-TOOL-GUARD","k":"notes","i":0,"c":"验证：typecheck 0；CI 14578 pass / 0 fail；真机 MCP 两轨握手成功、tools 仍 0（与根因一致）。另：期间 ChatManagerPermission 4 例红为工作区并行改动所致，复跑 3 次 + 全量 CI 均绿。"}
+{"id":"MCP-TOOLS-LIST-PER-TOOL-GUARD","k":"code#0","i":0,"c":"app/src/entrypoints/mcp.ts"}
+{"id":"MCP-TOOLS-LIST-PER-TOOL-GUARD","k":"code#1","i":0,"c":"app/src/entrypoints/mcpToolList.ts"}
+{"id":"MCP-TOOLS-LIST-PER-TOOL-GUARD","k":"code#2","i":0,"c":".trae/specs/default-off-switches-review-gates.md"}
+{"id":"MCP-TOOLS-LIST-PER-TOOL-GUARD","k":"tests#0","i":0,"c":"app/tests/mcp/mcpToolSurface.test.ts"}

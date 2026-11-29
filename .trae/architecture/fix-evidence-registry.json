@@ -19297,6 +19297,34 @@
       "changelog": [],
       "reopenWhen": "MCP tools/list 是否应加载内置工具的口径确定并修复后重开，复核两轨仍一致。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S6-OBSERVATION-3）",
       "notes": "MCP 恒空属既有缺陷：entrypoints/mcp.ts 自建 createToolManager() 且启动路径未 loadBuiltinTools()，与本开关无关；已记入 dev_docs/error_repairs（本机文档面，不入库）。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S6-OBSERVATION-3）"
+    },
+    {
+      "id": "MCP-TOOLS-LIST-PER-TOOL-GUARD",
+      "title": "MCP tools/list 逐工具容错（不再整表塌空）",
+      "source": "app/src/entrypoints/mcp.ts 的 ListTools handler；S6 观察 §2.4.12 真机取证",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/entrypoints/mcp.ts",
+        "app/src/entrypoints/mcpToolList.ts",
+        ".trae/specs/default-off-switches-review-gates.md"
+      ],
+      "tests": [
+        "app/tests/mcp/mcpToolSurface.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "确定 zod v3→JSON Schema 的转换方案（引入 v3 转换器按版本分流，或迁移工具 schema 到 v4）后重开。（全文见 archive/evidence-detail.jsonl#MCP-TOOLS-LIST-PER-TOOL-GUARD）",
+      "notes": "验证：typecheck 0；CI 14578 pass / 0 fail；真机 MCP 两轨握手成功、tools 仍 0（与根因一致）。另：期间 ChatManagerPermission 4 例红为工作区并行改动所致，复跑 3 次 + 全量 CI 均绿。（全文见 archive/evidence-detail.jsonl#MCP-TOOLS-LIST-PER-TOOL-GUARD）"
     }
   ]
 }

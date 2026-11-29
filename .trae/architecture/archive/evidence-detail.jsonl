@@ -8744,3 +8744,9 @@
 {"id":"TOOL-GOV-SEC71-ISOLATION-CLOSED","k":"tests#0","i":0,"c":"app/tests/tools/notebookReplIsolationProof.test.ts"}
 {"id":"TOOL-GOV-SEC71-ISOLATION-CLOSED","k":"notes","i":4,"c":"订正（同日复核）：computer_use 已按 action 分档（riskClassFor）—— click/type/launchApp/readClipboard 模拟均 ask；screenshot(非 analyze) 为 read ⇒ allow。原「残留」不成立。"}
 {"id":"TOOL-GOV-SEC71-ISOLATION-CLOSED","k":"notes","i":5,"c":"顺带核实两条陈旧清单：agent permissionMode:bubble 已于 Q-24（2026-10-23）删除；ExecutionEnvironment(Docker) 属 B1 显式豁免的未实现声明，均非缺口。"}
+{"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"title","i":0,"c":"11 月任务盘点结论（49 份文档 + 代码抽查）：约 306 条，完成 261，剩余 45"}
+{"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"source","i":0,"c":"dev_docs/202611*/（20261101–20261128）全量方案/计划文档"}
+{"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"reopenWhen","i":0,"c":"新增 11 月方案文档、或剩余项获得裁定/外部条件满足时重开。"}
+{"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":0,"c":"剩余构成：需裁定 ~10（chatMode 矩阵、执行视图 UI、PDCA 端到端、R1 白名单等）；外部条件 ~6（npm 发版/签名、mac/Linux 真机）；大功能 ~4（读/网络隔离、Docker env）；按设计搁置 ~6（G4-M3/观察指标/采样/拆脚本）。"}
+{"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":1,"c":"陈旧清单订正 5 处：Q1–Q3、S1–S9/S7-a/b 已落地；§7.5/§7.6/§7.10 已闭合；computer_use 已按 action 分档；agent bubble 已于 Q-24 删除；demand 指标 1–3 已脚本化（stats:demand）。"}
+{"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":2,"c":"结论：无阻塞且可直接开工的工程缺口已清空；继续推进需先选方向（产品裁定 / 外部条件 / 设计评估）。"}

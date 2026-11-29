@@ -18704,6 +18704,28 @@
       "changelog": [],
       "reopenWhen": "REPL/notebook spawn 路径改动、sandboxCoversAsk 判据分叉、或 default 风险档调整时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-SEC71-ISOLATION-CLOSED）",
       "notes": "真机（Windows，dev server 18990）：notebook.executeCell 写 C:\\\\Users\\\\csdnc\\\\s7c-nb-outside.txt ⇒ PermissionError，文件未创建（V1 反转）。模拟判定：agent ⇒ requires approval(risk ext…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-SEC71-ISOLATION-CLOSED）"
+    },
+    {
+      "id": "TOOL-GOV-NOV-INVENTORY-AUDIT",
+      "title": "11 月任务盘点结论（49 份文档 + 代码抽查）：约 306 条，完成 261，剩余 45",
+      "source": "dev_docs/202611*/（20261101–20261128）全量方案/计划文档",
+      "stages": {
+        "discovered": true,
+        "fixed": false,
+        "testVerified": false,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": false,
+        "unitTested": false,
+        "e2eVerified": false
+      },
+      "code": [],
+      "tests": [],
+      "changelog": [],
+      "reopenWhen": "新增 11 月方案文档、或剩余项获得裁定/外部条件满足时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-NOV-INVENTORY-AUDIT）",
+      "notes": "剩余构成：需裁定 ~10（chatMode 矩阵、执行视图 UI、PDCA 端到端、R1 白名单等）；外部条件 ~6（npm 发版/签名、mac/Linux 真机）；大功能 ~4（读/网络隔离、Docker env）；按设计搁置 ~6（G4-M3/观察指标/采样/拆脚本）。陈旧清单订正 5 处：Q1–Q3、S1–S9…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-NOV-INVENTORY-AUDIT）"
     }
   ]
 }

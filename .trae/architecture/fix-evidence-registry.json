@@ -18756,6 +18756,28 @@
       "changelog": [],
       "reopenWhen": "回执 metadata 结构（pdcaReceipt/taskId）变化、或改为结构化事件下发时重开。（全文见 archive/evidence-detail.jsonl#DEMAND-B3-RECEIPT-UI）",
       "notes": "数据源不变：后端仍以 assistant 消息 + metadata{pdcaReceipt:true, taskId} 落库（facadeWiring 的 setPdcaReceiptSink）。判定收敛到 client/src/utils/pdcaReceipt.ts（CS02：不按文案/前缀猜）；组件文件只导出…（全文见 archive/evidence-detail.jsonl#DEMAND-B3-RECEIPT-UI）"
+    },
+    {
+      "id": "TICKET-BUDGET-USD-EVAL",
+      "title": "Ticket 用量 USD 口径：三个候选与推荐（待裁定）",
+      "source": "dev_docs/20261102/Liri常驻自主执行升级方案-20261102.md §5 P34/P35",
+      "stages": {
+        "discovered": true,
+        "fixed": false,
+        "testVerified": false,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": false,
+        "unitTested": false,
+        "e2eVerified": false
+      },
+      "code": [],
+      "tests": [],
+      "changelog": [],
+      "reopenWhen": "用户选定口径、或票据限额改为含 USD 的硬约束时重开。（全文见 archive/evidence-detail.jsonl#TICKET-BUDGET-USD-EVAL）",
+      "notes": "A（推荐）执行结果携带 costUsd：来源用 UsageTracker 已记录的 costUSD（:383-393，含缓存价），cron 需在 CronJobResult 增字段、ticket 结果增 costUsd；缺失则不写并 warn（不臆造）。B 读侧聚合：保留 token 累计，展示/限额时按 sessi…（全文见 archive/evidence-detail.jsonl#TICKET-BUDGET-USD-EVAL）"
     }
   ]
 }

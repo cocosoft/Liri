@@ -8764,3 +8764,10 @@
 {"id":"DEMAND-B3-RECEIPT-UI","k":"tests#0","i":0,"c":"client/src/components/ChatArea/__tests__/pdcaReceiptCard.test.tsx"}
 {"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":3,"c":"复核补充（2026-11-29）：bin 已登记（Liri/liri-memory/liri-ink/liri-fence）；toolOutcomes 已随计划 JSON 落盘；decideLoopFallback 按 T2.4 设计未接主链（MODEL_FALLBACK_ON_LOOP 默认 false + T2.6 Q1 待拍板），均非缺口。"}
 {"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":4,"c":"仍真未完成且需口径：budgetUsedUsd 逐轮折算 —— 调用点只有 tokens、无逐轮 USD 事实（ticketBudget.ts 明写“不臆造”）；需先定定价快照口径。"}
+{"id":"TICKET-BUDGET-USD-EVAL","k":"title","i":0,"c":"Ticket 用量 USD 口径：三个候选与推荐（待裁定）"}
+{"id":"TICKET-BUDGET-USD-EVAL","k":"source","i":0,"c":"dev_docs/20261102/Liri常驻自主执行升级方案-20261102.md §5 P34/P35"}
+{"id":"TICKET-BUDGET-USD-EVAL","k":"reopenWhen","i":0,"c":"用户选定口径、或票据限额改为含 USD 的硬约束时重开。"}
+{"id":"TICKET-BUDGET-USD-EVAL","k":"notes","i":0,"c":"A（推荐）执行结果携带 costUsd：来源用 UsageTracker 已记录的 costUSD（:383-393，含缓存价），cron 需在 CronJobResult 增字段、ticket 结果增 costUsd；缺失则不写并 warn（不臆造）。"}
+{"id":"TICKET-BUDGET-USD-EVAL","k":"notes","i":1,"c":"B 读侧聚合：保留 token 累计，展示/限额时按 sessionId+时间窗聚合 usage_records.costUsd；缺点：cron 结果无 sessionId，共享会话会把用户回合计入。"}
+{"id":"TICKET-BUDGET-USD-EVAL","k":"notes","i":2,"c":"C 写入时按 DB 现价折算：现有 helper（calculateCostFromPriceManager）返回格式化字符串、非数值，需另建数值入口 ⇒ 与 UsageTracker 形成第二套计价（CS01 风险），不推荐。"}
+{"id":"TICKET-BUDGET-USD-EVAL","k":"notes","i":3,"c":"建议 A，并统一「票据 USD = 执行期实际计费之和；价格调整不回溯重算」。"}

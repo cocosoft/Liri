@@ -18867,6 +18867,28 @@
       "changelog": [],
       "reopenWhen": "工具改由其他入口注册、或 /v1/tools 的裁剪口径变化时重开探针。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-WORKFLOW-TEMPLATE-PROBE）",
       "notes": "方法：隔离数据目录（LIRI_DATA_DIR/LIRI_HOME）+ 专用端口 18997 起 --http-only 实例，GET /v1/tools 后强杀进程并清临时目录。结果：total=63 且含 workflow:run-template；日志 workspace:workflowTemplatePro…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-WORKFLOW-TEMPLATE-PROBE）"
+    },
+    {
+      "id": "TOOL-GOV-NOV-INVENTORY-BACKFILL",
+      "title": "11 月盘点状态回填：已闭合条目补状态/提交号，剩余项归因订正",
+      "source": "dev_docs/20261126/工具与命令治理现状盘点-20261126.md §0/§7.2–§7.12/§10.2/§10.3/§10.5",
+      "stages": {
+        "discovered": true,
+        "fixed": false,
+        "testVerified": false,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": false,
+        "unitTested": false,
+        "e2eVerified": false
+      },
+      "code": [],
+      "tests": [],
+      "changelog": [],
+      "reopenWhen": "新增 11 月盘点文档、或已闭合条目出现回退（门禁变红/真机反向）时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-NOV-INVENTORY-BACKFILL）",
+      "notes": "回填 10 处：§0 总览状态口径、§7.2（S5 指纹准入）、§7.5（S3 单源台账）、§7.6（S4 PS 门登记）、§7.7（S7-b failClosed）、§7.8/§10.5.2（S7-a 如实标注）、§7.9、§7.10（S1）、§7.11（S2 + S2-c）、§7.12、§10.2、§10.5.1…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-NOV-INVENTORY-BACKFILL）"
     }
   ]
 }

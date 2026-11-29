@@ -8808,3 +8808,10 @@
 {"id":"TOOL-GOV-WORKFLOW-TEMPLATE-PROBE","k":"notes","i":2,"c":"边界：空库 executableTemplates=0（不臆造模板）；未验证「真跑用户模板」（需用户建模板，属功能验收）。"}
 {"id":"TOOL-GOV-WORKFLOW-TEMPLATE-PROBE","k":"code#0","i":0,"c":"app/src/workspace/workflowTemplateTool.ts"}
 {"id":"TOOL-GOV-WORKFLOW-TEMPLATE-PROBE","k":"tests#0","i":0,"c":"app/tests/workspace/workflowTemplateWiring.test.ts"}
+{"id":"TOOL-GOV-NOV-INVENTORY-BACKFILL","k":"title","i":0,"c":"11 月盘点状态回填：已闭合条目补状态/提交号，剩余项归因订正"}
+{"id":"TOOL-GOV-NOV-INVENTORY-BACKFILL","k":"source","i":0,"c":"dev_docs/20261126/工具与命令治理现状盘点-20261126.md §0/§7.2–§7.12/§10.2/§10.3/§10.5"}
+{"id":"TOOL-GOV-NOV-INVENTORY-BACKFILL","k":"reopenWhen","i":0,"c":"新增 11 月盘点文档、或已闭合条目出现回退（门禁变红/真机反向）时重开。"}
+{"id":"TOOL-GOV-NOV-INVENTORY-BACKFILL","k":"notes","i":0,"c":"回填 10 处：§0 总览状态口径、§7.2（S5 指纹准入）、§7.5（S3 单源台账）、§7.6（S4 PS 门登记）、§7.7（S7-b failClosed）、§7.8/§10.5.2（S7-a 如实标注）、§7.9、§7.10（S1）、§7.11（S2 + S2-c）、§7.12、§10.2、§10.5.1（S9）。"}
+{"id":"TOOL-GOV-NOV-INVENTORY-BACKFILL","k":"notes","i":1,"c":"仍成立且未扩大改造：§7.3 的读与出网两项（file_read 读工作区外 / web_fetch 外网发）——按盘点建议固定为已知边界；写侧已由 D4 写闸收口（c619800a1/04622bfff）。"}
+{"id":"TOOL-GOV-NOV-INVENTORY-BACKFILL","k":"notes","i":2,"c":"盘点的最后一项工程缺口 budgetUsedUsd 已闭合（0c34fee41）；workflow:run-template 不可达已闭合（ed88ebf69）。⇒ 可直接开工的工程缺口归零。"}
+{"id":"TOOL-GOV-NOV-INVENTORY-BACKFILL","k":"notes","i":3,"c":"后续推进需先裁定方向：读/出网边界收口、PDCA 执行视图 UI、chatMode 矩阵、R1 白名单等（属产品裁定或大功能，不在本轮）。"}

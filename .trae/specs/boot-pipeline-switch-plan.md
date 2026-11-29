@@ -120,7 +120,7 @@ runStep<T>(name: string, fn: () => Promise<T>, opts?: { critical?: boolean }): P
 
 | 步 | 内容 | 验收 |
 |---|---|---|
-| S0 | 抽"步骤函数"：把 `main.ts:1314-1848` 的内联块拆成 `bootstrap/steps/*.ts` 命名函数（**纯搬运 + 依赖注入**，`launch()` 行为不变） | `typecheck` 0；全量 CI 绿；真机 REPL 启动日志与改动前同形 |
+| S0 | ✅ 已完成（`466a4a469`）：把 `main.ts` T1 内联块拆成 `bootstrap/*Steps.ts` 命名函数（**纯搬运 + 依赖注入**，`launch()` 行为不变）。落点选 `bootstrap/` 根而非 `steps/` 子目录（R03-002） | `typecheck` 0；全量 CI 绿（14543 pass / 0 fail）；真机 `--http-only` 对照：工具数 63 / error 2 条（新 HOME 首启噪声）与改动前逐项一致 |
 | S1 | 新增 `ctx.runStep` + `failures`；`wrapInit`/`initFailures` 改为薄封装（行为不变） | 单测：非 critical 记录后继续 / critical 中止并上报 |
 | S2 | `BootPipeline` 支持 `critical` 与"阶段失败中止"；`PhaseResult.failures` | 单测：critical 中止后续阶段；非 critical 不中止 |
 | S3 | 新增 `launchModes` 注册表 + Phase 7 分发；`main.ts` 注册 5 个模式 | 单测：缺注册 fail-closed；集成：`mode:'test'` 走通 |

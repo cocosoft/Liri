@@ -56,7 +56,7 @@ interface SystemEdge {
 |---|---|---|
 | **基础期（本期已做）** | `core/systemgraph/` 图内核 + 只读投影（`projectTaskGraph` / `projectAgentGraph`）+ 单测 | **否**（零侵入：无人调用即无影响） |
 | **接线期①（P0-1）已实施** | `WorkflowEngine.orderSteps()` 改为"投影成图 → 图内核算序"（语义与既有实现逐条对齐，见 §六）；**未做** `WorkflowStepLedger` 的 state 节点/边（原因见 §六） | 是（已回归全量） |
-| **接线期②（P0-2）已实施（仅运行时结论）** | 依赖边填 `evidenceRef`、失败时回溯出根因候选并随 `onRunEnd` 下发；**持久化投影（②b）未接线** —— 见 §六 的"重要发现" | 是（引擎仅在失败路径多一次回溯） |
+| **接线期②（P0-2）已实施（运行时结论 + ②b 落盘）** | 依赖边填 `evidenceRef`、失败时回溯出根因候选并随 `onRunEnd` 下发；**持久化投影（②b）已于同日实施**（`9540bc636`，见 §7.4） | 是（引擎仅在失败路径多一次回溯） |
 | 接线期③（P0-1 跨域） | `AgentRegistry.discoverAgents()` 增加"按图分配"入口（`assignedTo` 边落图），`capabilities` 升级为带约束描述（P1-2） | 是（需 Spec 增补） |
 
 ---
@@ -129,6 +129,12 @@ interface SystemEdge {
 | `tests/modules/workflow/failureAttribution.test.ts` | **新增** 7 例 | 链式/菱形/无上游/起点不在计划内/limit + **引擎端到端**（fake Provider：失败 ⇒ 下发候选；成功 ⇒ 不下发） |
 
 **重要发现（②b 必须解决，勿略过）**：`WorkflowRunEndInfo` / `WorkflowRunRecord` 的**持久化链路从未接线**——
+
+> **状态（2026-11-29 回填）**：✅ 已闭合 —— ②b 于 2026-09-24 实施（`9540bc636`）：4 类事件
+> （`assistant/workflow_run_start|step_start|step_end|run_end`）+ 工具侧生产者（`metadata.workflowRun`）
+> + 投影（`MessageToEventMigrator` → `workflowRunProjection`）+ 派生（`EventMessageDeriver` 聚合为 `workflow_run` 卡片）。
+> 本节以下三段为**实施前**的现场记录，保留作沿革；实施细节见 §7.4，回归见
+> `tests/session/workflowRunProjection.test.ts`、`tests/modules/workflow/workflowRunEvents.test.ts`。
 
 - `types.ts` 原注释称"随 `ToolResult.metadata.workflowRun` 传递，最终由 `MessageToEventMigrator` 投影为持久事件"；
 - 但全仓检索 `workflowRun` **只命中该注释本身**：**无生产者、无投影、无对应事件类型**（`LiriEventType` 中仅
@@ -289,6 +295,7 @@ interface SystemEdge {
 **遗留缺口（关键，未做）**
 
 1. **②b 落盘投影未接线 ⇒ `metadata.workflowRun` 目前无消费者**。未新增事件类型、未改 `MessageToEventMigrator` 投影、未派生块、前端无卡片 ⇒ run 记录只随工具元数据带出，**刷新/重启后无法回答"哪些工作流跑过、哪步失败"**（正是 P1-3 §1 的问题陈述）。
+   - **✅ 已闭合（2026-09-24，`9540bc636`）**：本节写于第一刀之后、②b 之前；②b 已落地（含前端复用 `status` 块），实施清单见 §7.4。
    - **性质**：P1-3 §6 明确要求"生产者与投影同批交付"，本刀**刻意分开**并将缺口显性化（不隐藏）。分开的理由：投影涉及**新事件类型 + 4 处登记 + 前端镜像**，且需先定"run 级 2 事件 vs 成员级 4 事件 / 专用卡片 vs 复用 `status` 块"两个设计口径，属独立批次。
    - **是否触及 §1.6「模型可见 ⇔ 已落盘」红线**：**否**。已核实 `tool/result` 载荷仅 `{callSeq, toolCallId, result: string, isError?, messageId?}`（`chat/types/eventPayloads.ts:123-134`）**不含 metadata**，且模型可见的是工具 `output` 文本、非 metadata ⇒ 新增字段既不进事件流、也不进模型输入。
    - **待办**：②b 作为下一批次，必须与前端镜像同批交付（跨端守卫 `EventSchemaConsistency.test.ts` 会强制）。

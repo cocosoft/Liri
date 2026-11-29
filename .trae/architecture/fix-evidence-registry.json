@@ -19013,6 +19013,28 @@
       "changelog": [],
       "reopenWhen": "决定把 main.ts 切到 BootPipeline、或 Phase 2–6 新增生产必需注册项时重开评估。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-PHASE5-PARITY）",
       "notes": "对照 16 行：Phase 2 五项、Phase 4 bootstrap、Phase 5 六项、Phase 6 五项、Phase 1/7/8 无逻辑项，逐条给出生产行号。唯一有意差异：Phase 5 SmartRouter 的 tiers 硬编码空数组（benchmark 专用），产线自建并从 DB 填 tiers。…（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-PHASE5-PARITY）"
+    },
+    {
+      "id": "BOOT-PIPELINE-SWITCH-PLAN",
+      "title": "BootPipeline 切轨方案：模式分发表、失败聚合与 critical 语义、灰度开关与对照口径",
+      "source": ".trae/specs/boot-pipeline-phase5-parity.md §2.3（三条前置条件）；app/src/main.ts launch()；bootstrap/pipeline/*",
+      "stages": {
+        "discovered": true,
+        "fixed": false,
+        "testVerified": false,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": false,
+        "unitTested": false,
+        "e2eVerified": false
+      },
+      "code": [],
+      "tests": [],
+      "changelog": [],
+      "reopenWhen": "决定实施切轨（S0 起）时按方案执行；若 parity 结论变化（Phase 注册项新增/删除）需先更新对照表。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-SWITCH-PLAN）",
+      "notes": "P1 模式分发：新增 launchModes 注册表（entry 层），main.ts 注册 repl/mcp/daemon/test/healthcheck；Phase 7 查表，缺失 fail-closed（不静默回退 REPL）。P2 失败聚合：ctx.runStep(name, fn, {critical})…（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-SWITCH-PLAN）"
     }
   ]
 }

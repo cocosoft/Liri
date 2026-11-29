@@ -8849,3 +8849,10 @@
 {"id":"BOOT-PIPELINE-PHASE5-PARITY","k":"notes","i":0,"c":"对照 16 行：Phase 2 五项、Phase 4 bootstrap、Phase 5 六项、Phase 6 五项、Phase 1/7/8 无逻辑项，逐条给出生产行号。唯一有意差异：Phase 5 SmartRouter 的 tiers 硬编码空数组（benchmark 专用），产线自建并从 DB 填 tiers。"}
 {"id":"BOOT-PIPELINE-PHASE5-PARITY","k":"notes","i":1,"c":"结论：生产侧每条均有等价接线 ⇒ 切轨收益≈0；风险是替换已验证启动时序（--print/--pipe、--http-only、SPI 注入顺序、initFailures 汇总需重测）。建议保留管道为 benchmark 轨。"}
 {"id":"BOOT-PIPELINE-PHASE5-PARITY","k":"notes","i":2,"c":"如实边界：静态核对（文件:行号），未真机执行 executePipeline 对照；『✅』指同语义调用，非逐字节相同；未覆盖 Phase 3 与各 Phase 的 handleError 分支差异。"}
+{"id":"BOOT-PIPELINE-SWITCH-PLAN","k":"title","i":0,"c":"BootPipeline 切轨方案：模式分发表、失败聚合与 critical 语义、灰度开关与对照口径"}
+{"id":"BOOT-PIPELINE-SWITCH-PLAN","k":"source","i":0,"c":".trae/specs/boot-pipeline-phase5-parity.md §2.3（三条前置条件）；app/src/main.ts launch()；bootstrap/pipeline/*"}
+{"id":"BOOT-PIPELINE-SWITCH-PLAN","k":"reopenWhen","i":0,"c":"决定实施切轨（S0 起）时按方案执行；若 parity 结论变化（Phase 注册项新增/删除）需先更新对照表。"}
+{"id":"BOOT-PIPELINE-SWITCH-PLAN","k":"notes","i":0,"c":"P1 模式分发：新增 launchModes 注册表（entry 层），main.ts 注册 repl/mcp/daemon/test/healthcheck；Phase 7 查表，缺失 fail-closed（不静默回退 REPL）。"}
+{"id":"BOOT-PIPELINE-SWITCH-PLAN","k":"notes","i":1,"c":"P2 失败聚合：ctx.runStep(name, fn, {critical}) + ctx.failures；BootPipeline 对 critical 失败中止并标记整体失败；reportBootCompletion 改读 BootResult（用户可见语义不变）。"}
+{"id":"BOOT-PIPELINE-SWITCH-PLAN","k":"notes","i":2,"c":"P3 灰度：LIRI_BOOT_PIPELINE=1 双轨并存一版；两轨共用同一组步骤实现（单一实现、两种调度）；对照脚本两进程采集阶段耗时/失败集/就绪面，六种模式各一次。"}
+{"id":"BOOT-PIPELINE-SWITCH-PLAN","k":"notes","i":3,"c":"实施拆 S0–S6：S0 抽步骤函数（纯搬运）→ S1 runStep/failures → S2 critical 中止 → S3 模式表 → S4 双轨开关 → S5 对照脚本 → S6 观察期裁定（不在本方案承诺）。"}

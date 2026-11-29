@@ -39,7 +39,6 @@ import {
 import { LogConfigManager } from '@openliri/infra/monitoring/logs/config/LogConfig';
 import {
   startMdmPrefetch,
-  ensureMdmPrefetchCompleted,
   // 2026-11-12：HTTP 优雅关闭入口的宿主侧接线（`POST /v1/system/shutdown`）
   registerShutdownRequester,
 } from '@modules/infrastructure';
@@ -59,10 +58,7 @@ import {
 } from './cli/maintenanceCommand';
 // Q-31 / §9-17（2026-10-23）：`--trust-level` 解析 + 二次确认（外移守 R04-001 行数上限）
 import { parseTrustLevelFromArgs } from './cli/trustLevelArgs';
-import {
-  startKeychainPrefetch,
-  ensureKeychainPrefetchCompleted,
-} from '@modules/infrastructure';
+import { startKeychainPrefetch } from '@modules/infrastructure';
 import {
   existsSync,
   mkdirSync,
@@ -84,16 +80,12 @@ import {
   resolvePyappHome,
   ensureDataDirectories,
   validatePathConsistency,
-  setUserDataDirOverride,
 } from '@openliri/infra/environment';
 // P1：首启种子同步（fs 复制）已出内核 ⇒ `@modules/runtimeHost`
 import { syncSeedData } from '@openliri/infra/runtimeHost';
 import { modelRouter } from '@modules/ai';
-import {
-  configManager,
-  injectTrustedWorkspaceFromEnv,
-} from '@openliri/infra/config';
-import { hydrateOnStartup, serializeOnShutdownSync } from '@modules/context';
+import { configManager } from '@openliri/infra/config';
+import { serializeOnShutdownSync } from '@modules/context';
 import { contextManager } from './context/ContextManager.js';
 // AC-7：type-only 导入，信号处理中同步强关 HTTP（零运行时依赖，无循环引用）
 import type { LocalHTTPService } from '@modules/infrastructure';
@@ -130,7 +122,6 @@ import { isAbortReason } from '@modules/query';
 import {
   ensureEnvFileExists,
   checkCriticalDependencies,
-  migrateSoulAndUserToConfigManager,
   checkFirstRunAndOnboard,
   wireErrorModuleDeps,
   wireConstantsDeps,
@@ -147,6 +138,25 @@ import {
   runShutdownHooks,
   SHUTDOWN_HOOK_TIMEOUT_MS,
 } from './bootstrap/shutdownHooks.js';
+// S0（2026-11-29，`.trae/specs/boot-pipeline-switch-plan.md`）：T1 初始化步骤已外移到
+// `bootstrap/*Steps` 命名函数（纯搬运，顺序/失败语义/日志逐行不变）。
+import {
+  initializeObservability,
+  hydrateContextStore,
+} from './bootstrap/observabilitySteps';
+import {
+  injectTrustedWorkspaces,
+  loadModelRegistry,
+  startLocalModelProviders,
+} from './bootstrap/modelRuntimeSteps';
+import { initializeNotifications } from './bootstrap/notificationSteps';
+import { initializeSmartRouter } from './bootstrap/smartRouterStep';
+import { initializeAgentRuntime } from './bootstrap/agentRuntimeSteps';
+import { startPdcaPreheat } from './bootstrap/pdcaPreheatStep';
+import {
+  awaitCriticalPrefetches,
+  startAcpModuleBridge,
+} from './bootstrap/prefetchSteps';
 const logger = getLogger('main');
 
 /**
@@ -1311,541 +1321,49 @@ export async function launch(options: LaunchOptions): Promise<void> {
       }
     }
 
-    // 初始化 OTel 观测系统 + Trace 引擎（必选项）
-    await wrapInit(
-      'OTel',
-      async () => {
-        // 2026-09-30 路径随归属搬迁更新（`core/` → entry 层 `bootstrap/`，台账 D-82）
-        const { initializeOTelSystem } =
-          await import('./bootstrap/AppCoreOTelHelper');
-        await initializeOTelSystem();
-      },
-      { fallbackMsg: '已跳过' }
-    );
+    // S0：T1 步骤函数的共用依赖（`run` = 现有 wrapInit；S1 起换成 BootContext.runStep）
+    const stepDeps = { logger, run: wrapInit };
 
-    // 初始化 LLM 调用跟踪器（DB 持久化 + 历史数据恢复）
-    await wrapInit(
-      'LLMTracker',
-      async () => {
-        const { getLLMTracker } =
-          await import('@openliri/infra/monitoring/llm/getLLMTracker');
-        await getLLMTracker().init();
-      },
-      { fallbackMsg: '使用内存模式' }
-    );
+    // OTel 观测系统 + Trace 引擎 + LLM 调用跟踪器
+    await initializeObservability(stepDeps);
 
     profilePhaseEnd('T1_module_init');
     profileCheckpoint('module_init_end');
 
-    // Phase 2.7: 从 JSONL 恢复 ContextStore 持久化数据
-    hydrateOnStartup().catch(() => {
-      // 恢复失败不阻塞启动
-    });
+    // Phase 2.7: 从 JSONL 恢复 ContextStore 持久化数据（失败不阻塞启动）
+    hydrateContextStore();
 
-    // T1.2: 读取 LIRI_TRUSTED_WORKSPACE 环境变量，映射到 permission.trustedWorkspaces
-    // 仅合并 trustedWorkspaces 字段，仅在 config.json 中无 trustedWorkspaces 配置时注入
-    try {
-      injectTrustedWorkspaceFromEnv(configManager);
-    } catch (err) {
-      // 非致命：env 读取失败时静默跳过（不记录到 initFailures，因依赖环境变量）
-    }
+    // T1.2: `LIRI_TRUSTED_WORKSPACE` → `permission.trustedWorkspaces`（仅合并该字段）
+    injectTrustedWorkspaces();
 
-    // T1.25: 加载模型配置
-    await wrapInit('模型配置', async () => {
-      const { ModelRegistry } = await import('@modules/ai');
-      const registry = ModelRegistry.getInstance();
+    // T1.25: 加载模型配置（DB 优先，空库回退 YAML）
+    await loadModelRegistry(stepDeps);
 
-      // 初始化 DB（创建 model_registry 表、从 YAML 种子）
-      const { modelPricingService } = await import('@modules/ai').catch(() => {
-        return {
-          modelPricingService:
-            null as unknown as import('@modules/ai').ModelPricingService,
-        };
-      });
-      if (modelPricingService) {
-        await modelPricingService.initialize();
-        const hasDbData = await registry.loadModelsFromDb();
-        if (!hasDbData) {
-          // DB 为空（首次运行），YAML 作为兜底
-          registry.loadDefaultModels();
-          registry.loadUserConfigs();
-        }
-      } else {
-        // DB 不可用，YAML 作为兜底
-        registry.loadDefaultModels();
-        registry.loadUserConfigs();
-      }
-      await registry.loadDbPricing();
-    });
+    // T1.25.1–3: llama.cpp / Ollama / 官方价格同步（均非阻塞）
+    startLocalModelProviders(stepDeps);
 
-    // T1.25.1: llama.cpp 集成（非阻塞启动；二进制缺失时后台下载，就绪后注册 provider）
-    void (async () => {
-      try {
-        const { llamaCppServerManager } =
-          await import('@modules/ai/local/llama/LlamaCppServerManager.js');
-        const cfg = llamaCppServerManager.getConfig();
-        if (!cfg.autoStart) {
-          logger.info('llama.cpp autoStart=false，跳过自动启动');
-          return;
-        }
-        if (!cfg.model) {
-          logger.info('llama.cpp 未配置 GGUF 模型，跳过自动启动');
-          return;
-        }
-        await llamaCppServerManager.start();
-        const status = await llamaCppServerManager.getStatus();
-        if (status.running) {
-          const { ensureLlamaCppProviderRegistered } =
-            await import('@modules/ai/local/llama/registerLlamaCppProvider.js');
-          await ensureLlamaCppProviderRegistered();
-        }
-      } catch (err) {
-        await handleError(err, { module: 'ai:llama', action: 'startup' });
-      }
-    })();
-
-    // T1.25.2: Ollama 集成（非阻塞；服务可用时注册 provider 并同步本地真实模型）
-    void (async () => {
-      try {
-        const { ensureOllamaProviderRegistered } =
-          await import('@modules/ai/local/ollama/registerOllamaProvider.js');
-        await ensureOllamaProviderRegistered();
-      } catch (err) {
-        await handleError(err, { module: 'ai:ollama', action: 'startup' });
-      }
-    })();
-
-    // T1.25.3: 官方价格自动同步（非阻塞、幂等；仅更新已注册模型价格，不覆盖手工配置）
-    void (async () => {
-      try {
-        const { applyOfficialPricing } =
-          await import('@modules/ai/config/official-pricing.js');
-        await applyOfficialPricing();
-      } catch (err) {
-        await handleError(err, {
-          module: 'ai:pricing:official',
-          action: 'startup-sync',
-        });
-      }
-    })();
-
-    // T1.26: 初始化通知持久化（建表 + FTS5 + 过期调度）
-    await wrapInit('NotificationPersistence', async () => {
-      const { notificationPersistence } =
-        await import('@openliri/service/runtime/NotificationPersistence');
-      await notificationPersistence().init();
-    });
-
-    // 2026-10-19：预算档位跨越（80% / 100%）→ 通知中心。
-    // 既有的 `alert:triggered` 最终发到 `channel:send`，但全仓无订阅者 ⇒ 用户侧只剩日志；
-    // 这里安装通知端口（未安装时预算侧不产生任何副作用）。
-    await wrapInit('BudgetAlertNotifications', async () => {
-      const { notificationPersistence } =
-        await import('@openliri/service/runtime/NotificationPersistence');
-      const { setBudgetAlertNotifier } = await import('@modules/query');
-      setBudgetAlertNotifier(async (alert) => {
-        const existing = await notificationPersistence().findBySourceRef(
-          'budget',
-          alert.sourceRef
-        );
-        if (existing) return;
-        await notificationPersistence().create({
-          category: 'system',
-          priority: alert.mode === 'locked' ? 'urgent' : 'normal',
-          title: alert.title,
-          content: alert.content,
-          source: 'budget',
-          source_ref: alert.sourceRef,
-        });
-      });
-    });
-
-    // G-10 P4（2026-10-19）：主动消息运行时（队列扫描器 + 通道投递适配器）。
-    // 统一由 feature('PROACTIVE') 控制，**2026-10-20 起默认开启**（U-01 用户裁定）；
-    // 关闭（`FEATURE_PROACTIVE=false`）时不建表、不启动扫描器、不投递。
-    await wrapInit('ProactiveRuntime', async () => {
-      const { startProactiveRuntime } =
-        await import('@modules/proactive/ProactiveRuntime');
-      if (await startProactiveRuntime()) {
-        logger.info('主动消息运行时已启动');
-      }
-    });
+    // T1.26: 通知持久化 + 预算档位告警端口 + 主动消息运行时
+    await initializeNotifications(stepDeps);
 
     // T1.5: 等待关键预读取完成
-    profileCheckpoint('T1_await_prefetch_start');
-    profilePhaseStart('T1_await_prefetch');
-    await ensureMdmPrefetchCompleted();
-    if (process.platform === 'darwin') {
-      await ensureKeychainPrefetchCompleted();
-    }
-    profilePhaseEnd('T1_await_prefetch');
-    profileCheckpoint('T1_await_prefetch_end');
+    await awaitCriticalPrefetches();
 
     // T1.75: 初始化 ACP 模块桥接（非阻塞，失败不影响主流程）
-    import('@openliri/service/bridge/ModuleBridgeSetup')
-      .then(({ setupModuleBridgeOnStartup }) => {
-        setupModuleBridgeOnStartup().catch((err) => {
-          logger.warning('ACP 模块桥接初始化异常（非致命）', {
-            error: String(err),
-          });
-        });
-      })
-      .catch((err) => {
-        logger.warning('ACP 模块桥接加载失败（非致命）', {
-          error: String(err),
-        });
-      });
+    startAcpModuleBridge(stepDeps);
 
     // T1.8: 初始化 SmartRouter 智能路由（非阻塞，失败不影响主流程）
-    await wrapInit(
-      'SmartRouter',
-      async () => {
-        const { SmartRouter } = await import('@modules/ai');
-        const { providerRegistry } = await import('@modules/ai');
-        const { configManager } = await import('@openliri/infra/config');
-
-        // 从 DB 动态获取 tiers 默认值（替代空字符串）
-        const dbTiers = await resolveDefaultTiersFromDb();
-
-        // 从 configManager 读取路由配置，若无则使用默认值
-        const savedRouter = (configManager.getGlobalConfig().models?.router ??
-          {}) as Partial<import('@modules/ai').RouterConfig>;
-        const routerConfig: import('@modules/ai').RouterConfig = {
-          enabled: savedRouter.enabled !== false,
-          defaultTier: savedRouter.defaultTier || 'medium',
-          sessionSticky: savedRouter.sessionSticky !== false,
-          tiers: {
-            simple: savedRouter.tiers?.simple ?? dbTiers.simple,
-            medium: savedRouter.tiers?.medium ?? dbTiers.medium,
-            complex: savedRouter.tiers?.complex ?? dbTiers.complex,
-            reasoning: savedRouter.tiers?.reasoning ?? dbTiers.reasoning,
-          },
-          fallback: savedRouter.fallback,
-          judge: savedRouter.judge,
-          zeroUsageRetry: savedRouter.zeroUsageRetry,
-          transientRetry: savedRouter.transientRetry,
-          stats: savedRouter.stats,
-        };
-
-        // U7/§21.4（2026-10-06，用户裁定「接线」）：注入**会话黏性存储** —— 开启
-        // `SmartRouter.decide()` 层 3（同会话命中即**跳过 LLM Judge**，复用上次档位）。
-        // 唯一构造点 = `ai/router/SessionRouterStore.ts#getSessionRouterStore`；
-        // 初始化失败 ⇒ 返回 null ⇒ 退回"每轮 Judge"（= 接线前行为，不影响正确性）。
-        // 用户显式配置的任务分工**不受影响**（`resolveModelRoute` 先查用户显式配置，
-        // 见 `ai/router/resolveModelRoute.ts:52-101`）；可由 `models.router.sessionSticky:false` 关闭。
-        const { getSessionRouterStore } =
-          await import('./ai/router/SessionRouterStore.js');
-        const sessionStore = await getSessionRouterStore();
-
-        const smartRouter = new SmartRouter({
-          config: routerConfig,
-          providerRegistry,
-          ...(sessionStore ? { sessionStore } : {}),
-        });
-
-        // 注入 CoreAPIImpl 全局单例
-        const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl');
-        getCoreAPI().setSmartRouter(smartRouter);
-
-        // 从 ConfigManager 或 settings.json 恢复用户自定义数据目录
-        const { loadUserSettings } =
-          await import('@openliri/infra/config/settings/userSettings');
-
-        // 优先读取 ConfigManager（新），fallback settings.json（旧，自动迁移）
-        let dataDirectory = configManager.getConfigValue(
-          'system.dataDirectory'
-        ) as string | undefined;
-        if (!dataDirectory) {
-          const settings = loadUserSettings();
-          dataDirectory = settings.dataDirectory as string | undefined;
-          // 自动迁移：settings.json → ConfigManager
-          if (
-            dataDirectory &&
-            typeof dataDirectory === 'string' &&
-            dataDirectory.trim()
-          ) {
-            configManager.setConfigValue(
-              'system.dataDirectory',
-              dataDirectory.trim()
-            );
-          }
-        }
-        if (
-          dataDirectory &&
-          typeof dataDirectory === 'string' &&
-          dataDirectory.trim()
-        ) {
-          setUserDataDirOverride(dataDirectory.trim());
-          logger.info(`用户数据目录已从设置恢复: ${dataDirectory}`);
-        }
-
-        // Phase 2.2: SOUL.md / USER.md → ConfigManager 自动迁移
-        await migrateSoulAndUserToConfigManager(configManager);
-
-        // 预热：确保会话从磁盘加载，HTTP handler 首次请求即可返回
-        await getCoreAPI().ensureSessionsLoaded();
-      },
-      { fallbackMsg: '使用静态路由' }
-    );
-
-    // Phase 3: Connection Registry — 验证关键组件连接
-    await wrapInit('ConnectionRegistry', async () => {
-      const { connectionRegistry } =
-        await import('@openliri/kernel/connections/ConnectionRegistry.js');
-      connectionRegistry.verifyAll();
+    await initializeSmartRouter({
+      ...stepDeps,
+      resolveDefaultTiers: resolveDefaultTiersFromDb,
     });
 
-    // CG3 自主执行闭环（N-43）：`startCg3()` 曾零调用 ⇒ SelfWake 未实例化（`sleep_*` 必然失败），
-    // 且「SelfWake.fire() → 会话续跑」无触发场景。AlwaysOn 侧 2026-10-08 已删除从未注入的
-    // `cmdBridge` / `watchdog` 与零消费者队列（重启条件见 `AlwaysOnRuntime.tryRun()` 注释）。
-    await wrapInit('Cg3', async () => {
-      const { startCg3 } = await import('@modules/tasks/Cg3Bootstrap');
-      const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl');
-      await startCg3(getCoreAPI().getChatManager());
-    });
+    // Phase 3 + 自主执行运行时：连接校验 → SelfWake → AlwaysOn → 启动恢复
+    // → 目标续接 → 计划续跑（顺序不可换，见步骤实现内的注释）
+    await initializeAgentRuntime(stepDeps);
 
-    // U-02（2026-10-20）：AlwaysOn 自主执行接线（`FEATURE_ALWAYSON` 默认开；关 ⇒ 零注册/零定时器）
-    await wrapInit('AlwaysOn', async () => {
-      const { startAlwaysOn } = await import('./entrypoints/alwaysOnEntry.js');
-      await startAlwaysOn();
-    });
-
-    // B1-3 / B1-4（2026-09-22 / 方案 §11 第 1 步）：**启动期 yield 恢复装配**。
-    // 修复前装配只发生在 `streamMessage` / `sendMessage` 入口 ⇒ **无人发消息时
-    // `agent_settlement_outbox` 的 `pending` 行永不回放**（O8 台账只写不生效）；
-    // 且等待集不落盘 ⇒ 回放必然找不到等待者（逐次 markFailed ⇒ dropped）。
-    //
-    // P2-7（2026-09-25）：改由**恢复编排入口**统一承担 —— 一个 `wrapInit('Recovery')` 内按
-    // `sessionCrash → [sessionState] → yieldRecovery → lineage` 顺序编排并输出**聚合报告**
-    // （`sessionState` 全量重建默认跳过，避免拖慢启动；设计见 `.trae/specs/recovery-orchestration.md`）。
-    await wrapInit('Recovery', async () => {
-      const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl');
-      await getCoreAPI().getChatManager().bootstrapRecovery();
-      // PR5-S2（2026-10-09，`.trae/specs/durable-execution.md`）：接入 Execution 持久化并做
-      // **启动期恢复** —— 陈旧心跳的"孤儿执行" ⇒ `STALE` + `generation++`（不注入 owner，
-      // 该 session 下次 acquire 视为空闲）；否则保留。DB 写入失败仅留痕，不阻断内存状态机。
-      const { getExecutionManager, getExecutionStore } =
-        await import('@openliri/service/execution');
-      const executionManager = getExecutionManager();
-      executionManager.attachStore(getExecutionStore());
-      const recovery = await executionManager.recover();
-      // P0-4（2026-10-10，`.trae/specs/unknown-tool-call-recovery.md`）：恢复期存在**副作用不可知**
-      // 的工具调用（`unknown`）时，按工具幂等性分类 —— 非幂等/未声明 ⇒ **禁止自动重放**（需人工/补偿）。
-      // 组合根是 import `@modules/tools` 的合法位置（`execution` 属 service 层，不得反向依赖 app）。
-      if (recovery.unknownToolCalls.length > 0) {
-        const { resolveToolRecoveryPolicy } = await import('@modules/tools');
-        const manualRequired = recovery.unknownToolCalls.filter(
-          (c) => resolveToolRecoveryPolicy(c.toolName) !== 'retryable'
-        );
-        logger.warn('恢复期存在副作用不可知的工具调用（unknown）', {
-          total: recovery.unknownToolCalls.length,
-          autoReplayAllowed:
-            recovery.unknownToolCalls.length - manualRequired.length,
-          manualRequired: manualRequired.length,
-          // 仅记工具名（去重），不记参数（可能含敏感值）
-          manualTools: [...new Set(manualRequired.map((c) => c.toolName))],
-        });
-        // D3（2026-10-11 用户裁定「复用既有审批/Inbox 通道」）：为每个"禁止自动重放"的 unknown 调用
-        // 提交一条 Inbox 审批项 —— 复用既有通道让用户**明确决定**是否重放；系统**不会**自动重放非幂等工具。
-        // 不新增会话事件类型 / 不新增模型可见输入 ⇒ 不触 `unknown-tool-call-recovery.md §1.6` 红线。
-        if (manualRequired.length > 0) {
-          try {
-            const { inboxManager } =
-              await import('@openliri/service/runtime/InboxManager');
-            const seen = new Set<string>();
-            for (const c of manualRequired) {
-              const key = `${c.sessionId}\u0000${c.toolName}`;
-              if (seen.has(key)) continue;
-              seen.add(key);
-              await inboxManager.submit({
-                sessionId: c.sessionId,
-                type: 'approval',
-                title: `恢复期需人工确认：${c.toolName}`,
-                message:
-                  `上次运行中工具「${c.toolName}」的调用结果**不可知**` +
-                  `（进程中断，副作用是否已发生无法判定）。请确认是否需要重放；` +
-                  `系统**不会**自动重放非幂等 / 未声明工具。`,
-                offlineCapable: true,
-                source: 'unknown-tool-recovery',
-                metadata: {
-                  executionId: c.executionId,
-                  toolName: c.toolName,
-                  reason: 'unknown-non-idempotent',
-                  // 供 InboxManager 判定非"孤儿来源"（sourceModule 标记）
-                  sourceModule: 'execution-recovery',
-                },
-              });
-            }
-          } catch (error) {
-            // best-effort：Inbox 落盘失败不阻断启动；如实记录（CS03-002，不静默）
-            logger.warn(
-              'unknown 工具调用的 Inbox 审批提交失败（best-effort）',
-              {
-                error: String(error),
-              }
-            );
-          }
-        }
-      }
-      // PR4 遗留-⑨（2026-10-09，`.trae/specs/dedup-message-state.md`）：去重**处理态落盘** +
-      // 启动期 hydrate —— 跨重启仍能阻断同 `messageId` 的渠道重传（防重启窗口内重复计费）。
-      // 写盘为 best-effort；未接入 ⇒ 纯内存（默认零行为变更）。
-      const { getDedupStore } =
-        await import('@modules/channels/dedup/DedupStore.js');
-      const { hydrateFromDedupStore } =
-        await import('@modules/channels/dedup/index.js');
-      await hydrateFromDedupStore(getDedupStore());
-    });
-
-    // D2+（2026-11-14）：目标**跨会话续接** —— 恢复编排完成后，为"未达终态"的目标
-    // （`active` / `blocked`）各登记**一次**续跑唤醒（`goal-startup:<goalId>:<updatedAt>`）。
-    // 执行器已由上方 Recovery 的 `bootstrapRecovery` 装配（`setSelfWakeResumeHandler`），
-    // 此处只登记、不直接跑；触发时再按"目标仍非终态且期间无推进"二次校验（有界、可作废）。
-    // 未启用 CG3（无 SelfWake）或无未终结目标 ⇒ 零行为。
-    await wrapInit('GoalResume', async () => {
-      const { enqueueStartupGoalResumes } = await import('@modules/tasks');
-      const report = await enqueueStartupGoalResumes();
-      if (report.scanned > 0) {
-        logger.info('目标重启续接扫描完成', { ...report });
-      }
-    });
-
-    // D3（2026-11-14）：**持久 DAG 的计划续跑** —— 与目标续接并列，为"被重启打断"的计划
-    // （running + 心跳过期 + 24h 内）各登记一次唤醒（`plan-startup:<planId>:<heartbeatMs>`）。
-    // 只登记不执行；触发时再校验"仍可续且心跳未变"（期间有推进 ⇒ 作废）。
-    // 默认开（`FEATURE_PLAN_STARTUP_RESUME=false` 关闭；2026-11-16 用户裁定翻默认开）。
-    await wrapInit('PlanResume', async () => {
-      const { enqueueStartupPlanResumes } = await import('@modules/tasks');
-      const report = await enqueueStartupPlanResumes();
-      if (report.scanned > 0) {
-        logger.info('计划重启续接扫描完成', { ...report });
-      }
-    });
-
-    // PDCA：检查点索引**异步预热** + 启动扫描（标记残留的运行中任务为 abort）
-    //
-    // ⚠️ 位置很关键（2026-09-29 实测，台账「另案 ⑦」）：必须放在**模式分发之前** ——
-    // DAEMON 模式在 `launchDaemon()` 末尾 `await new Promise(...)` **永久挂起**（等
-    // SIGINT/SIGTERM）⇒ `launch()` **尾部代码在 DAEMON 下永不执行**（实测 daemon 启动日志
-    // 无「启动完成」行）。原实现把该扫描放在尾部 ⇒ **DAEMON 模式下从未执行过**。
-    //
-    // 背景（台账「另案 ⑥」）：真实目录 3394 个 json，全量 `readFileSync`+`JSON.parse`
-    // 首次 ≈1.1s（而每个 HTTP 请求都触发它）。GAI-3（2026-10-05）：检查点 / WorkItem 已迁入
-    // `app.db`（SQLite）⇒ 启动时一次性**幂等迁移**历史 JSON（不删原文件、失败不阻断），
-    // 迁移后再执行启动扫描（读 DB，不再逐文件解析）。整体不阻塞启动，失败也不影响主流程。
-    void (async () => {
-      try {
-        const bridge = await import('./tasks/PdcaWorkItemBridge.js');
-        // 1) 一次性幂等迁移：<pdca>/*.json → app.db（已存在则跳过）
-        await bridge.migratePdcaCheckpointsFromJson();
-        // 2) 启动扫描：把崩溃遗留的 started/running 标为 abort
-        const { scanAndAbortStalePdcaTasks } =
-          await import('./infrastructure/http/handlers/pdca-handlers.js');
-        // C1（2026-09-30 D-103）：该扫描已改 `async`（端口 API 异步化）⇒ **必须 await**，
-        // 以保持下方"留存清理在其之后"的既有次序约束（见紧邻注释）。
-        const scanResult = await scanAndAbortStalePdcaTasks();
-        // 2026-11-08（真机 `pdca_mw7d3dq3`）：崩溃遗留被标 abort ⇒ 必须留回执，
-        // 否则会话停在半截且无任何结论（回执同时告知可续跑入口）。
-        if (scanResult.abortedCheckpoints.length > 0) {
-          const { emitPdcaInterruptedReceipts } =
-            await import('@modules/tasks');
-          emitPdcaInterruptedReceipts(scanResult.abortedCheckpoints);
-        }
-        // 2c) 2026-11-07（隐藏缺陷 #1）：审批卡过期 ⇒ 收口对应 PDCA 任务。
-        // 卡已不可回复；若不收口，任务永久停在 stage_awaiting_approval，且
-        // findExistingTask 会把该会话的幂等键永久锁死（同会话新任务恒返回旧 taskId）。
-        const { onInboxItemsExpired } =
-          await import('@openliri/service/runtime/InboxManager');
-        const {
-          abortPdcaAfterExpiry,
-          convergeSessionAfterApprovalExpiry,
-          reconcileStuckApprovalSessions,
-          setStageApprovalHandler,
-        } = await import('@openliri/service/runtime/inboxApproval');
-        // P0（2026-11-24）：阶段审批卡（父链）落定 ⇒ app 侧阶段链续跑/中止。
-        // 服务层不依赖 tasks 域（R00-001），处理器在入口装配。
-        setStageApprovalHandler(async (input) => {
-          const { settleStageApproval } =
-            await import('./tasks/lro/stageApproval.js');
-          await settleStageApproval(input);
-        });
-        // 2026-11-27：阶段链续跑实现经**端口**注册（`stageApproval` 不再直接 import
-        // `StageOrchestrator` —— 那会与它静态 import 形成 2 节点环，CI `check:circular` 长期红）。
-        const { setStageOrchestratorFactory } =
-          await import('./tasks/lro/stageOrchestratorPort.js');
-        const { StageOrchestrator, createDefaultStageRunner } =
-          await import('./tasks/StageOrchestrator.js');
-        setStageOrchestratorFactory((taskId) =>
-          StageOrchestrator.fromCheckpoint(taskId, {
-            runStage: createDefaultStageRunner(),
-          })
-        );
-        // P2-E（2026-11-24）：abort 在「无在飞编排器」时就地落终态后，广播终态事件
-        // （服务层不依赖 tasks 域 ⇒ 事件名/状态词由 tasks 侧封装，入口只做装配）。
-        const { setPdcaAbortSettledHook } =
-          await import('./infrastructure/http/handlers/pdca-handlers.js');
-        const { notifyPdcaAbortSettled } =
-          await import('./tasks/PdcaLiveEvents.js');
-        setPdcaAbortSettledHook(notifyPdcaAbortSettled);
-        onInboxItemsExpired((item) => {
-          // 批次 5（2026-11-24）：子阶段被中止后，**当场**收口阶段链父检查点
-          // （旧实现只 abort 子任务 ⇒ 父链停在 stage_awaiting_approval，等到下次重启
-          //  才被孤儿扫描收口，并把归因误报为"进程重启"）。
-          void (async () => {
-            const abortedTaskId = await abortPdcaAfterExpiry(item);
-            if (!abortedTaskId) return;
-            const { closeOutStageChainAfterApprovalExpiry } =
-              await import('./tasks/lro/stageChainExpiry.js');
-            await closeOutStageChainAfterApprovalExpiry(abortedTaskId);
-          })();
-          // 2026-11-21：普通聊天会话的审批过期 ⇒ 收口到 idle（否则侧栏永久「待审批」）
-          void convergeSessionAfterApprovalExpiry(item);
-        });
-        // 2026-11-21（真机复验）：历史遗留「卡已过期但状态仍 requires_action」一次性对账 ——
-        // 收敛逻辑上线前过期的卡不会再触发上面的回调，徽标会永久挂住。
-        void reconcileStuckApprovalSessions();
-        // 2b) U-02（2026-10-19）：重启自动续跑（**默认关**，`PDCA_AUTO_RESUME=true` 开启）。
-        // 仅恢复扫描刚标记 abort 的崩溃遗留任务（phase 非终态），数量受
-        // `PDCA_AUTO_RESUME_LIMIT`（默认 3）约束；失败保留 `/goal resume` 人工入口。
-        // 跨层调用放在 entry（R00-001）：infrastructure 扫描层只回传快照。
-        if (
-          configManager.env('PDCA_AUTO_RESUME') === 'true' &&
-          scanResult.abortedCheckpoints.length > 0
-        ) {
-          const limitRaw = Number(configManager.env('PDCA_AUTO_RESUME_LIMIT'));
-          const limit =
-            Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : 3;
-          const { getOrCreateOrchestrator } = await import('@modules/tasks');
-          const candidates = scanResult.abortedCheckpoints.slice(0, limit);
-          logger.info('启动自动续跑：发现崩溃遗留任务', {
-            total: scanResult.abortedCheckpoints.length,
-            resuming: candidates.length,
-            limit,
-          });
-          void (async () => {
-            for (const ck of candidates) {
-              const taskId = String(ck.taskId ?? '');
-              if (!taskId) continue;
-              try {
-                await getOrCreateOrchestrator(taskId).resumeFromCheckpoint(ck);
-                logger.info('启动自动续跑完成', { taskId });
-              } catch (err) {
-                logger.warn('启动自动续跑失败（保留 /goal resume 入口）', {
-                  taskId,
-                  error: err instanceof Error ? err.message : String(err),
-                });
-              }
-            }
-          })();
-        }
-        // 3) 留存清理（仅"终态 + 超期 30 天"，非终态一律保留）
-        //    ⚠️ **必须在启动扫描之后**：扫描刚给遗留任务刷新 `updatedAt` ⇒ 它们会因"新鲜"被保留，
-        //    不会被"刚标完就删掉"。
-        await bridge.prunePdcaCheckpoints();
-      } catch {
-        // @ignore-catch: 迁移/扫描/留存失败不影响主流程
-      }
-    })();
+    // PDCA：检查点迁移 / 启动扫描 / 审批过期收口 / 留存清理（**必须在模式分发之前**：
+    // DAEMON 在 launchDaemon() 末尾永久挂起，launch() 尾部在其下永不执行）
+    startPdcaPreheat(stepDeps);
 
     // T2: 模式分发 + 后台延迟加载
     profileCheckpoint('T2_dispatch_start');

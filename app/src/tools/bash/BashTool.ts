@@ -119,7 +119,15 @@ import {
 } from '@openliri/infra/permission';
 
 import { getLogger } from '@openliri/infra/monitoring';
+// Q1（2026-11-30）：向执行层注册"发卡前可执行性预检"（与批准后重放同一判据）
+import { registerApprovalPreview } from '../approvalPreviewRegistry';
+import { previewBashApproval } from './approvalPreview';
+
 const logger = getLogger('tools:bash:BashTool');
+
+// Q1（真机 `session_mx1oo7p87e3cdfc741`）：`for` 命令被工具级审批发卡 → 批准后仍被白名单硬拦。
+// 模块加载即注册预检 ⇒ 执行层在"发卡前"就能判定"批准也执行不了"，从而不发卡。
+registerApprovalPreview('bash', previewBashApproval);
 
 /**
  * 第九轮审查 §七 建议 5（2026-10-09）：**不让安全开关在缺少告警的情况下长期停留默认关闭**。

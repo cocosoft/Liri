@@ -382,9 +382,12 @@
 | MCP | `initialize` 成功（`serverInfo.name=Liri/mcp`）；`tools/list` = **0** | 同 | 一致（0 属既有行为，见下） |
 
 - 两轨 `fatal=0`，`error` 级仅 2 条首启噪声 ⇒ 无轨道差异。
-- ⚠️ **既有缺陷（与本开关无关）**：MCP 启动路径未调用 `loadBuiltinTools()` ⇒ `tools/list` 恒空
-  （`entrypoints/mcp.ts:100` 自建 `createToolManager()`；`loadBuiltinTools()` 只在 `repl.ts:124` 与按需聊天空路径调用）。
-  已记入 `dev_docs/error_repairs/预存错误与待处理问题.md`（本机文档面，不入库）。
+- ⚠️ **既有缺陷（与本开关无关；2026-11-30 已定位真因）**：`tools/list` 恒空 —— `zodToJsonSchema` 是
+  **Zod v4** 实现，而 62 个工具的内置 `inputSchema` 全是 **Zod v3** ⇒ 62/62 转换失败；
+  叠加 ListTools 整表共用一个 `try` ⇒ 直接返回空表。**已做部分修复**：`buildMcpToolList`
+  逐工具容错 + 失败按批汇总告警（不再整表静默塌空；`app/tests/mcp/mcpToolSurface.test.ts` 3 例）；
+  **根因未修**（需 v3 转换器按版本分流，或把工具 schema 迁到 v4，待裁定）。
+  记录见 `dev_docs/error_repairs/预存错误与待处理问题.md`（本机文档面，不入库）。
 - ② 口径更新：六模式**各 1 次启动**已覆盖 **6/6**，且两轨一致（http-only / healthcheck / test / daemon 见 §2.4.10–§2.4.11）。
 
 ---

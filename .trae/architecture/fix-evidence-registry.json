@@ -18654,6 +18654,32 @@
       "changelog": [],
       "reopenWhen": "DANGEROUS_BASE_COMMANDS 的判定语义、或 COMMAND_SPECS 比对口径（trim/小写/等价组）变化时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-COMMAND-DANGEROUS-RATCHET）",
       "notes": "纯判据 app/scripts/lib/commandCoverage.ts：登记（token/equivalents trim+小写）+ kind 必填 + 不得 read；脚本与测试共用同一实现。同批登记 dd/wipefs/badblocks（仅元数据、无 tier）⇒ 令牌派生（approval/deny/等…（全文见 archive/evidence-detail.jsonl#TOOL-GOV-COMMAND-DANGEROUS-RATCHET）"
+    },
+    {
+      "id": "TEST-ISOLATION-P01-ASK",
+      "title": "工具用例隔离缺陷：显式声明授权/档位，单跑不再被 ask 打断",
+      "source": "S7-c 全量验证时发现（2026-11-29）；git stash 基线复现",
+      "stages": {
+        "discovered": false,
+        "fixed": false,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": false,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [],
+      "tests": [
+        "app/tests/tools/toolExecutionNoResultCache.test.ts",
+        "app/tests/tools/toolManagerRequiredParams.test.ts",
+        "app/tests/tools/AgentTool/subAgentCircuitBreaker.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "P0-1 授权闸语义、或这些用例改为覆盖授权面时重开。（全文见 archive/evidence-detail.jsonl#TEST-ISOLATION-P01-ASK）",
+      "notes": "toolExecutionNoResultCache / toolManagerRequiredParams：显式 policyContext.permissionAuthorized=true（用例只测缓存/必填参数）。subAgentCircuitBreaker：beforeAll 切 bypass、afterA…（全文见 archive/evidence-detail.jsonl#TEST-ISOLATION-P01-ASK）"
     }
   ]
 }

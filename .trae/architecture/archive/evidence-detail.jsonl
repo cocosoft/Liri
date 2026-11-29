@@ -8725,3 +8725,12 @@
 {"id":"TOOL-GOV-COMMAND-DANGEROUS-RATCHET","k":"code#1","i":0,"c":"app/scripts/lib/commandCoverage.ts"}
 {"id":"TOOL-GOV-COMMAND-DANGEROUS-RATCHET","k":"code#2","i":0,"c":"packages/infra/src/security/patterns/commandSpecs.ts"}
 {"id":"TOOL-GOV-COMMAND-DANGEROUS-RATCHET","k":"tests#0","i":0,"c":"app/tests/security/commandCoverageDangerous.test.ts"}
+{"id":"TEST-ISOLATION-P01-ASK","k":"title","i":0,"c":"工具用例隔离缺陷：显式声明授权/档位，单跑不再被 ask 打断"}
+{"id":"TEST-ISOLATION-P01-ASK","k":"source","i":0,"c":"S7-c 全量验证时发现（2026-11-29）；git stash 基线复现"}
+{"id":"TEST-ISOLATION-P01-ASK","k":"reopenWhen","i":0,"c":"P0-1 授权闸语义、或这些用例改为覆盖授权面时重开。"}
+{"id":"TEST-ISOLATION-P01-ASK","k":"notes","i":0,"c":"toolExecutionNoResultCache / toolManagerRequiredParams：显式 policyContext.permissionAuthorized=true（用例只测缓存/必填参数）。"}
+{"id":"TEST-ISOLATION-P01-ASK","k":"notes","i":1,"c":"subAgentCircuitBreaker：beforeAll 切 bypass、afterAll 还原（子代理逐次授权，假工具在默认档会 ask）。"}
+{"id":"TEST-ISOLATION-P01-ASK","k":"notes","i":2,"c":"修后同子集 3289 pass / 0 fail；三文件单跑 8 pass。"}
+{"id":"TEST-ISOLATION-P01-ASK","k":"tests#0","i":0,"c":"app/tests/tools/toolExecutionNoResultCache.test.ts"}
+{"id":"TEST-ISOLATION-P01-ASK","k":"tests#1","i":0,"c":"app/tests/tools/toolManagerRequiredParams.test.ts"}
+{"id":"TEST-ISOLATION-P01-ASK","k":"tests#2","i":0,"c":"app/tests/tools/AgentTool/subAgentCircuitBreaker.test.ts"}

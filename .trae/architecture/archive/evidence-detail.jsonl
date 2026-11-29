@@ -8927,3 +8927,8 @@
 {"id":"BOOT-PIPELINE-S5-COMPARE-SCRIPT","k":"code#0","i":0,"c":"app/scripts/compare-boot-paths.ts"}
 {"id":"BOOT-PIPELINE-S5-COMPARE-SCRIPT","k":"code#1","i":0,"c":"app/package.json"}
 {"id":"BOOT-PIPELINE-S5-COMPARE-SCRIPT","k":"tests#0","i":0,"c":"app/tests/scripts/compareBootPaths.test.ts"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-GATES","k":"title","i":0,"c":"S6 观察口径登记：LIRI_BOOT_PIPELINE（默认关项 #21）"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-GATES","k":"source","i":0,"c":".trae/specs/default-off-switches-review-gates.md §2 #21；.trae/specs/boot-pipeline-switch-plan.md §5 S6"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-GATES","k":"reopenWhen","i":0,"c":"完成 ≥3 个发布周期的对照观察后按 #21 判据裁定是否翻默认；或决定把 T2/T3 迁入 Phase 7/8 时重开。"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-GATES","k":"notes","i":0,"c":"登记内容：翻转前置 = compare:boot-paths --runs 3 连续 ≥3 个发布周期全绿（ratio ≤1.2 / 工具数相等 / 失败集相等）+ 六模式真机各 1 次无回归 + T2/T3 迁移裁定先落定；回滚 = LIRI_BOOT_PIPELINE=0 或删变量。"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-GATES","k":"notes","i":0,"c":"本步只落\"观察与裁定口径\"，不做翻转（S6 属产品裁定，方案明确不在承诺范围）。"}

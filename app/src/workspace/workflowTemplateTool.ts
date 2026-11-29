@@ -320,7 +320,12 @@ export function createWorkflowTemplateTool(
 /**
  * 注册本工具（**幂等**）。
  *
- * 生产接线点 = Phase 5 `domain:init`（与 `registerWorkflowTemplateProvider` 同批）。
+ * 生产接线点 = `entrypoints/init.ts`（**所有启动入口共用**的 bootstrap 后置装配）；
+ * `BootPipelineIntegrator` 的 Phase 5（benchmark 启动管道）保留同款调用 —— 两处都经
+ * {@link registerWorkflowTemplateDomain}，幂等 ⇒ 重复调用无副作用。
+ *
+ * 历史（2026-11-29 订正）：原注释只写"Phase 5"，但该管道**未被生产启动接线**
+ * ⇒ 工具在运行期不可达（11-26 盘点 §10.3）。
  */
 export function registerWorkflowTemplateTool(): boolean {
   if (getToolRegistry().getTool(WORKFLOW_TEMPLATE_TOOL_NAME)) {
@@ -332,4 +337,59 @@ export function registerWorkflowTemplateTool(): boolean {
   globalToolManager.registerTool(createWorkflowTemplateTool());
   logger.info('工作流模板工具已注册', { tool: WORKFLOW_TEMPLATE_TOOL_NAME });
   return true;
+}
+
+/** 接入可注入点（测试注入；缺省走真实 seam / 注册表） */
+export interface WorkflowTemplateDomainWiring {
+  registerProvider?: () => Promise<boolean>;
+  registerTool?: () => boolean;
+}
+
+/** 接入结果（`true` = 本次确实注册；`false` = 已存在或失败，失败均带 warn 日志） */
+export interface WorkflowTemplateDomainResult {
+  provider: boolean;
+  tool: boolean;
+}
+
+/**
+ * 把「用户工作流模板」域接入运行期：**seam Provider + 模型可见工具**（幂等）。
+ *
+ * 为什么两件事必须一起做：工具只把调用转给 `WorkflowEngine.execute('template:<id>')`
+ * ⇒ 没有 Provider 时 `run` 必然失败（半接线比不接线更糟：模型看到工具却在执行时报错）。
+ * 两段**各自** try/catch：任一失败不阻断另一段（与 Phase 5 原设计一致）。
+ *
+ * @returns 两段的注册结果（供调用方记录；失败原因已由本函数 warn）
+ */
+export async function registerWorkflowTemplateDomain(
+  wiring: WorkflowTemplateDomainWiring = {}
+): Promise<WorkflowTemplateDomainResult> {
+  const registerProvider =
+    wiring.registerProvider ??
+    (async () => {
+      const { registerWorkflowTemplateProvider } =
+        await import('./WorkflowTemplateProvider');
+      const { getWorkflowEngine } = await import('@modules/workflow');
+      return registerWorkflowTemplateProvider(getWorkflowEngine());
+    });
+  const registerTool = wiring.registerTool ?? registerWorkflowTemplateTool;
+
+  let provider = false;
+  try {
+    provider = await registerProvider();
+  } catch (error) {
+    logger.warn('工作流模板 Provider 接入失败（工具仍尝试注册）', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  let tool = false;
+  try {
+    tool = registerTool();
+  } catch (error) {
+    logger.warn('工作流模板工具注册失败', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  return { provider, tool };
 }

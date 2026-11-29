@@ -346,31 +346,21 @@ export function registerStandardHandlers(): void {
         });
       }
 
-      // P1-19 ②（2026-10-08）：把"用户工作流模板"注册为 workflow seam 的 Provider ——
-      // 仅**显式带 tool** 的模板成为可执行定义；内建 4 模板不含 tool ⇒ 不产出（行为不变）。
+      // P1-19 ② / P0-2 续（2026-10-08；2026-11-29 收口）：把"用户工作流模板"接入 seam ——
+      // Provider（仅**显式带 tool** 的模板成为可执行定义；内建 4 模板不含 tool ⇒ 不产出）
+      // + 模型可见工具 `workflow:run-template`（list / run；不用 enum —— 模板是运行期 CRUD）。
+      // ③ 权限策略**不在工具内**：执行转给 seam ⇒ 由 Provider 预检（唯一收口）。
+      // 两段各有独立 try/catch（幂等）⇒ 任一失败不阻断另一段。
+      // ⚠️ 生产接线在 `entrypoints/init.ts`（本管道未被 main.ts 接线）；此处保留供 benchmark 路径。
       try {
-        const { registerWorkflowTemplateProvider } =
-          await import('@modules/workspace');
-        const { getWorkflowEngine } = await import('@modules/workflow');
-        await registerWorkflowTemplateProvider(getWorkflowEngine());
-      } catch (e) {
-        void handleError(e, {
-          module: 'boot:phase5',
-          action: 'registerWorkflowTemplateProvider',
-        });
-      }
-
-      // P0-2 续（2026-10-08）：注册**模型可见**的模板工具 `workflow:run-template`
-      // （list / run；不用 enum —— 模板是运行期 CRUD 的动态目录）。
-      // ③ 权限策略**不在本工具内**：执行转给 seam ⇒ 由 Provider 预检（唯一收口）。
-      try {
-        const { registerWorkflowTemplateTool } =
+        const { registerWorkflowTemplateDomain } =
           await import('@modules/workspace/workflowTemplateTool');
-        registerWorkflowTemplateTool();
+        const wired = await registerWorkflowTemplateDomain();
+        logger.info('[Phase 5] 工作流模板域已接入', wired);
       } catch (e) {
         void handleError(e, {
           module: 'boot:phase5',
-          action: 'registerWorkflowTemplateTool',
+          action: 'registerWorkflowTemplateDomain',
         });
       }
 

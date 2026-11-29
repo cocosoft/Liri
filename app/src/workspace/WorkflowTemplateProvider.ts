@@ -212,8 +212,13 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
 /**
  * 注册到 workflow seam（**幂等**：已注册则跳过 —— seam 重复注册会抛 fatal）。
  *
- * 生产接线点 = Phase 5 `domain:init`（`BootPipelineIntegrator`）。工具执行器与**副作用解析器**
- * 在此**动态**取 `@modules/tools`，避免把 tools 域拖进 workspace 的模块顶层依赖。
+ * 生产接线点 = `entrypoints/init.ts`（经 `registerWorkflowTemplateDomain`；所有启动入口共用）。
+ * Phase 5（benchmark 启动管道）走同一入口。工具执行器与**副作用解析器**在此**动态**取
+ * `@modules/tools`，避免把 tools 域拖进 workspace 的模块顶层依赖。
+ *
+ * 租户边界（2026-11-29）：模板源按**调用时身份**解析 store（`getWorkflowTemplateStore()`
+ * 是身份派生的）—— 注册时只预热**当前身份**的同步快照；其它身份的桶由各自
+ * `list()` / CRUD 预热（未预热 ⇒ 同步快照为空，不臆造模板）。
  */
 export async function registerWorkflowTemplateProvider(
   engine: WorkflowEngine
@@ -233,12 +238,12 @@ export async function registerWorkflowTemplateProvider(
     import('@modules/tools'),
   ]);
 
-  const store = getWorkflowTemplateStore();
-  // 预热同步快照（seam 的 `listWorkflows()` 是同步契约，而 sqlite 是回调式异步）
-  await store.list();
+  // 预热当前身份的同步快照（seam 的 `listWorkflows()` 是同步契约，而 sqlite 是回调式异步）
+  await getWorkflowTemplateStore().list();
 
   const provider = new WorkflowTemplateProvider(
-    () => store.listSync(),
+    // 每次取按当前请求身份解析的 store（租户级实例隔离），不用注册瞬间的实例
+    () => getWorkflowTemplateStore().listSync(),
     (tool, params) => globalToolManager.executeTool(tool, params, {}),
     // ③ 权限策略事实源（编译期强制的唯一声明表）；未声明工具 ⇒ undefined ⇒ 拒绝
     (tool) => resolveToolEffect(tool)?.sideEffect

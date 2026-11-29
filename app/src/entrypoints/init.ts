@@ -374,6 +374,24 @@ export async function init(): Promise<void> {
       })(),
     ]);
 
+  // P0-2（2026-11-29 可达性收口）：把「用户工作流模板」域接入**生产启动链** ——
+  // seam Provider（`template:<id>` 定义）+ 模型可见工具 `workflow:run-template`。
+  // 此前两件事只在 `BootPipelineIntegrator` Phase 5 注册，而该管道**未被生产启动接线**
+  // ⇒ 工具在 `/v1/tools` 不可达（11-26 盘点 §10.3）。两段均有独立 try/catch（幂等）。
+  try {
+    const { registerWorkflowTemplateDomain } =
+      await import('@modules/workspace/workflowTemplateTool');
+    const wired = await registerWorkflowTemplateDomain();
+    logger.info('工作流模板域已接入（Provider / 工具）', {
+      providerRegistered: wired.provider,
+      toolRegistered: wired.tool,
+    });
+  } catch (error) {
+    logger.warning('工作流模板域接入失败（不影响启动）', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+
   // 4. 启动延迟预加载（非阻塞）
   profileCheckpoint('start_deferred_prefetches_start');
   getStartupChainProfiler().markPhaseStart('deferred_prefetch_start');

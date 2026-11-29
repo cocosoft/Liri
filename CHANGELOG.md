@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **MCP-TOOLS-GUARD-NOT-SILENT**：GET /v1/mcp/tools 护栏不再静默：缺 getServerInfos ⇒ warn 留痕 + degraded —— 验证 tsc0|guard2-0|ci14543-0；基线 缺 getServerInfos 时静默返回空列表 ⇒ 把『没跑成』伪装成『没有数据』（CS03-002/AR-3）（详情见 archive/evidence-detail.jsonl#MCP-TOOLS-GUARD-NOT-SILENT）
 - ✅ **TOOL-UNKNOWN-NAME-SEVERITY**：未知工具名按注册表状态分档：非空⇒MEDIUM，空⇒HIGH（模型幻觉不刷告警） —— 验证 tsc0|notfound2-0|ci14541-0；基线 Tool code_run not found 被记 severity=high + [ALERT][P2] ⇒ 模型幻觉污染告警面板（台账观察项）（详情见 archive/evidence-detail.jsonl#TOOL-UNKNOWN-NAME-SEVERITY）
 - ✅ **TOOL-GREP-SEARCHPATH-FILE**：grep searchPath 支持单文件：失败文案改「搜索路径」+ 文件形态提示 —— 验证 tsc0|grep-filepath3-0|ci14539-0；基线 低层 grep 已支持文件，但失败文案写「搜索目录不存在」⇒ 模型以为只能传目录并改用 shell 重查（台账观察项）（详情见 archive/evidence-detail.jsonl#TOOL-GREP-SEARCHPATH-FILE）
 - ✅ **TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE**：workflow:run-template 接入生产启动链（Provider+工具同点，消除不可达） —— 验证 tsc0|workspace125-0|ci14536-0；基线 Provider/工具只在未接线的 Phase 5 注册 ⇒ 运行期不可达、/v1/tools 无此名（11-26 §10.3）（详情见 archive/evidence-detail.jsonl#TOOL-GOV-WORKFLOW-TEMPLATE-REACHABLE）

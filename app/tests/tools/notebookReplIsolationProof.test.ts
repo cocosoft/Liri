@@ -16,7 +16,7 @@ import { NotebookToolAdapter, REPLToolAdapter } from '@openliri/tool-code';
 
 describe('§7.1：repl / notebook 自证与执行门控同源', () => {
   it('repl：sandboxCoversAsk 与平台写隔离判据一致（不得另写一套）', () => {
-    expect(new REPLToolAdapter().sandboxCoversAsk({})).toBe(
+    expect(new REPLToolAdapter().sandboxCoversAsk()).toBe(
       isShellWriteIsolationEffective()
     );
   });

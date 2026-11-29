@@ -8750,3 +8750,15 @@
 {"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":0,"c":"剩余构成：需裁定 ~10（chatMode 矩阵、执行视图 UI、PDCA 端到端、R1 白名单等）；外部条件 ~6（npm 发版/签名、mac/Linux 真机）；大功能 ~4（读/网络隔离、Docker env）；按设计搁置 ~6（G4-M3/观察指标/采样/拆脚本）。"}
 {"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":1,"c":"陈旧清单订正 5 处：Q1–Q3、S1–S9/S7-a/b 已落地；§7.5/§7.6/§7.10 已闭合；computer_use 已按 action 分档；agent bubble 已于 Q-24 删除；demand 指标 1–3 已脚本化（stats:demand）。"}
 {"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":2,"c":"结论：无阻塞且可直接开工的工程缺口已清空；继续推进需先选方向（产品裁定 / 外部条件 / 设计评估）。"}
+{"id":"DEMAND-B3-RECEIPT-UI","k":"title","i":0,"c":"demand B3：PDCA 终态回执独立渲染（标记驱动，不造占位）"}
+{"id":"DEMAND-B3-RECEIPT-UI","k":"source","i":0,"c":"dev_docs/20261109/Liri-demand许愿式模式设计方案-20261109.md B3"}
+{"id":"DEMAND-B3-RECEIPT-UI","k":"reopenWhen","i":0,"c":"回执 metadata 结构（pdcaReceipt/taskId）变化、或改为结构化事件下发时重开。"}
+{"id":"DEMAND-B3-RECEIPT-UI","k":"notes","i":0,"c":"数据源不变：后端仍以 assistant 消息 + metadata{pdcaReceipt:true, taskId} 落库（facadeWiring 的 setPdcaReceiptSink）。"}
+{"id":"DEMAND-B3-RECEIPT-UI","k":"notes","i":1,"c":"判定收敛到 client/src/utils/pdcaReceipt.ts（CS02：不按文案/前缀猜）；组件文件只导出组件（react-refresh）。"}
+{"id":"DEMAND-B3-RECEIPT-UI","k":"notes","i":2,"c":"渲染点：ChatMessageList 在 ErrorBoundary 内按标记切换 ChatMessage / PdcaReceiptCard；无标记消息零变化。"}
+{"id":"DEMAND-B3-RECEIPT-UI","k":"code#0","i":0,"c":"client/src/components/ChatArea/PdcaReceiptCard.tsx"}
+{"id":"DEMAND-B3-RECEIPT-UI","k":"code#1","i":0,"c":"client/src/components/ChatArea/ChatMessageList.tsx"}
+{"id":"DEMAND-B3-RECEIPT-UI","k":"code#2","i":0,"c":"client/src/utils/pdcaReceipt.ts"}
+{"id":"DEMAND-B3-RECEIPT-UI","k":"code#3","i":0,"c":"client/src/i18n/locales/zh/base.ts"}
+{"id":"DEMAND-B3-RECEIPT-UI","k":"code#4","i":0,"c":"client/src/i18n/locales/en/base.ts"}
+{"id":"DEMAND-B3-RECEIPT-UI","k":"tests#0","i":0,"c":"client/src/components/ChatArea/__tests__/pdcaReceiptCard.test.tsx"}

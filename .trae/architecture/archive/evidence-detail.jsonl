@@ -8944,3 +8944,9 @@
 {"id":"BOOT-PIPELINE-S6-OBSERVATION-2","k":"notes","i":0,"c":"每模式 × 两轨各 1 次、独立 LIRI_HOME：healthcheck 两轨 exit 0 且含 LIRI_HEALTHCHECK_OK；test 两轨均打「测试模式启动」（3619/3617ms）后按设计挂起；daemon 两轨 /v1/tools 200（3189/3103ms）后 SIGTERM 退出；6 次运行 fatal=0。"}
 {"id":"BOOT-PIPELINE-S6-OBSERVATION-2","k":"notes","i":0,"c":"如实缺口：REPL 需 TTY、MCP 需 stdio 客户端握手，本次未覆盖 ⇒ ② 仍未达标（4/6）；test 不退出属既有设计，非本开关引入。"}
 {"id":"BOOT-PIPELINE-S6-OBSERVATION-2","k":"code#0","i":0,"c":".trae/specs/default-off-switches-review-gates.md"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-3","k":"title","i":0,"c":"#21 ② 补齐 REPL / MCP：六模式双轨各 1 次（6/6）"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-3","k":"source","i":0,"c":".trae/specs/default-off-switches-review-gates.md §2.4.12"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-3","k":"reopenWhen","i":0,"c":"MCP tools/list 是否应加载内置工具的口径确定并修复后重开，复核两轨仍一致。"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-3","k":"notes","i":0,"c":"REPL：两轨写 exit 后正常退出且日志含「启动完成」；MCP：两轨 stdio initialize 成功（serverInfo=Liri/mcp），tools/list 均为 0，fatal=0，error 级仅 2 条首启噪声。"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-3","k":"notes","i":0,"c":"MCP 恒空属既有缺陷：entrypoints/mcp.ts 自建 createToolManager() 且启动路径未 loadBuiltinTools()，与本开关无关；已记入 dev_docs/error_repairs（本机文档面，不入库）。"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-3","k":"code#0","i":0,"c":".trae/specs/default-off-switches-review-gates.md"}

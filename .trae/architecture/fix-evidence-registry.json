@@ -19176,6 +19176,33 @@
       "changelog": [],
       "reopenWhen": "S6 决定是否把 T2 分发与 T3 收尾一并迁入 Phase 7/8（或翻转默认值）时重开。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S4-DUAL-TRACK）",
       "notes": "真机对照（隔离 HOME + 18998 + http-only）：关=63 工具/2 条首启噪声；开=63 工具/2 条，仅多出管道阶段日志。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S4-DUAL-TRACK）"
+    },
+    {
+      "id": "BOOT-PIPELINE-S5-COMPARE-SCRIPT",
+      "title": "双轨启动对照脚本 compare-boot-paths（S5）",
+      "source": "方案 .trae/specs/boot-pipeline-switch-plan.md §4.5 / §5 S5；脚本 app/scripts/compare-boot-paths.ts",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/scripts/compare-boot-paths.ts",
+        "app/package.json"
+      ],
+      "tests": [
+        "app/tests/scripts/compareBootPaths.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "S6 决定翻转默认值或调整判据阈值（>20%）时重开，并同批复核本条通过口径。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S5-COMPARE-SCRIPT）",
+      "notes": "真机：1 轮两轨均 ready、63/63 工具、失败集 2 条一致；3 轮中位数 3957ms vs 4280ms（ratio 1.08）⇒ 5 条硬判据全绿。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S5-COMPARE-SCRIPT）"
     }
   ]
 }

@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **BOOT-PIPELINE-S5-COMPARE-SCRIPT**：双轨启动对照脚本（两进程，隔离 HOME）与 5 条判据；报告落盘 —— 验证 tsc0|ci14566-0|test10-0|runs3:ratio1.08|tools63/63；基线 切轨后只有单点冒烟（工具数/错误行），无可复跑的对照口径与判据（详情见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S5-COMPARE-SCRIPT）
 - ✅ **BOOT-PIPELINE-S4-DUAL-TRACK**：LIRI_BOOT_PIPELINE 双轨开关：T1 改由管道调度（两轨共用步骤函数，T2/T3 留在 launch） —— 验证 tsc0|ci14556-0|test3-0|probe:off63/on63；基线 T1 只能顺序内联执行，无法按阶段观测/中止；切轨缺可回滚开关（详情见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S4-DUAL-TRACK）
 - ✅ **BOOT-PIPELINE-S3-LAUNCH-MODES**：启动模式注册表 + Phase 7 查表分发（缺注册 fail-closed，不静默回退 REPL） —— 验证 tsc0|ci14553-0|test5-0|pipe-success|probe63；基线 Phase 7 仅打日志、模式分发仍在 launch() 的 switch，default 静默按 REPL 启动（误导）（详情见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S3-LAUNCH-MODES）
 - ✅ **BOOT-PIPELINE-S2-CRITICAL-ABORT**：BootPipeline 支持 critical 中止 + PhaseResult.failures（非 critical 维持现状） —— 验证 tsc0|ci14548-0|test2-0|pipe1.59s-0err；基线 管道处理器失败一律吞掉（仅 debug 抛错）、无 critical 概念、阶段结果不含失败明细（详情见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S2-CRITICAL-ABORT）

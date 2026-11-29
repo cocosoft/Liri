@@ -19273,6 +19273,30 @@
       "changelog": [],
       "reopenWhen": "补齐 REPL（TTY 交互）与 MCP（客户端握手）两模式后重开，② 方可判达标。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S6-OBSERVATION-2）",
       "notes": "如实缺口：REPL 需 TTY、MCP 需 stdio 客户端握手，本次未覆盖 ⇒ ② 仍未达标（4/6）；test 不退出属既有设计，非本开关引入。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S6-OBSERVATION-2）"
+    },
+    {
+      "id": "BOOT-PIPELINE-S6-OBSERVATION-3",
+      "title": "#21 ② 补齐 REPL / MCP：六模式双轨各 1 次（6/6）",
+      "source": ".trae/specs/default-off-switches-review-gates.md §2.4.12",
+      "stages": {
+        "discovered": true,
+        "fixed": false,
+        "testVerified": false,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": false,
+        "unitTested": false,
+        "e2eVerified": false
+      },
+      "code": [
+        ".trae/specs/default-off-switches-review-gates.md"
+      ],
+      "tests": [],
+      "changelog": [],
+      "reopenWhen": "MCP tools/list 是否应加载内置工具的口径确定并修复后重开，复核两轨仍一致。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S6-OBSERVATION-3）",
+      "notes": "MCP 恒空属既有缺陷：entrypoints/mcp.ts 自建 createToolManager() 且启动路径未 loadBuiltinTools()，与本开关无关；已记入 dev_docs/error_repairs（本机文档面，不入库）。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S6-OBSERVATION-3）"
     }
   ]
 }

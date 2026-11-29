@@ -96,6 +96,14 @@ export interface BootHandlerDescriptor {
   /** 优先级（越大越先执行，默认 0） */
   priority?: number;
 
+  /**
+   * 关键处理器（S2，`.trae/specs/boot-pipeline-switch-plan.md` §4.3）。
+   *
+   * `true` ⇒ 失败时该阶段标记为失败，且**停止后续阶段**（fail-closed，与"启动关键路径
+   * 失败即终止"对齐）；缺省/`false` ⇒ 按现状记日志后继续（不中断）。
+   */
+  critical?: boolean;
+
   /** 处理器描述 */
   description?: string;
 }
@@ -161,6 +169,14 @@ export interface PhaseResult {
 
   /** 失败处理器数 */
   failedCount: number;
+
+  /**
+   * 本阶段失败清单（S2）：`id` = 处理器标识，`message` = 错误消息。
+   *
+   * 供 Phase 8 / 双轨对照脚本汇总（`ctx.failures` 只收 `ctx.runStep` 的步骤失败，
+   * 处理器自身抛出的异常记在这里）。
+   */
+  failures: Array<{ id: string; message: string }>;
 }
 
 /**
@@ -297,7 +313,8 @@ export class BootPipeline {
    * 执行完整启动管道
    *
    * 依次执行 8 个阶段，每个阶段内按优先级执行所有处理器。
-   * 如果某阶段全部处理器失败，整个管道停止。
+   * 处理器失败默认**不中断**（记日志 + 计入 `PhaseResult.failures`）；仅当该处理器
+   * 标记 `critical: true` 时，本阶段记为失败并**停止后续阶段**（S2）。
    *
    * @param options - 启动选项
    * @returns 启动结果
@@ -333,6 +350,8 @@ export class BootPipeline {
 
     const phaseResults: PhaseResult[] = [];
     let overallSuccess = true;
+    /** S2：critical 处理器失败 ⇒ 后续阶段全部跳过 */
+    let aborted = false;
 
     try {
       // 按阶段顺序执行
@@ -354,6 +373,9 @@ export class BootPipeline {
         let handlerCount = 0;
         let failedCount = 0;
         let phaseSuccess = true;
+        const phaseFailures: PhaseResult['failures'] = [];
+        /** 本阶段触发中止的 critical 错误（有值 ⇒ 后续阶段不再执行） */
+        let criticalError: Error | null = null;
 
         for (const desc of handlers) {
           try {
@@ -362,6 +384,10 @@ export class BootPipeline {
             handlerCount++;
           } catch (err) {
             failedCount++;
+            phaseFailures.push({
+              id: desc.id,
+              message: err instanceof Error ? err.message : String(err),
+            });
             await handleError(err, {
               module: 'core:boot',
               action: `handler:${desc.id}`,
@@ -380,6 +406,22 @@ export class BootPipeline {
               });
               throw err;
             }
+
+            // S2：critical ⇒ 本阶段失败 + 停止后续阶段（非 critical 维持"记日志后继续"）
+            if (desc.critical) {
+              phaseSuccess = false;
+              aborted = true;
+              criticalError =
+                err instanceof Error ? err : new Error(String(err));
+              this.emit({
+                type: 'boot:error',
+                phase: meta.phase,
+                error: criticalError,
+                ctx,
+                timestamp: Date.now(),
+              });
+              break;
+            }
           }
         }
 
@@ -391,6 +433,7 @@ export class BootPipeline {
           success: phaseSuccess,
           handlerCount,
           failedCount,
+          failures: phaseFailures,
         };
         phaseResults.push(phaseResult);
 
@@ -410,15 +453,25 @@ export class BootPipeline {
         logger.info(
           `[Boot] 阶段 ${meta.order}/8: ${meta.label} — ${handlerCount} ok, ${failedCount} fail (${Math.round(phaseDuration)}ms)`
         );
+
+        if (criticalError) {
+          logger.error(
+            `[Boot] 关键处理器失败，后续阶段中止（${meta.label}）`,
+            criticalError
+          );
+          break;
+        }
       }
 
-      // 发射启动完成事件
-      this.emit({
-        type: 'boot:complete',
-        phase: BootPhase.BOOT_COMPLETE,
-        ctx,
-        timestamp: Date.now(),
-      });
+      // 发射启动完成事件（critical 中止时不发"完成"——避免把失败启动报成完成）
+      if (!aborted) {
+        this.emit({
+          type: 'boot:complete',
+          phase: BootPhase.BOOT_COMPLETE,
+          ctx,
+          timestamp: Date.now(),
+        });
+      }
     } catch (error) {
       overallSuccess = false;
       this.emit({

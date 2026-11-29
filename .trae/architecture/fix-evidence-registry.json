@@ -18913,6 +18913,32 @@
       "changelog": [],
       "reopenWhen": "投影链路被回退（事件类型/投影/派生任一处删除）或改为新的落盘形态时重开。（全文见 archive/evidence-detail.jsonl#WORKFLOW-RUN-PROJECTION-STALE-CLAIM）",
       "notes": "事实核对：4 类事件（assistant/workflow_run_start|step_start|step_end|run_end）在 eventPayloads；生产者为工具 metadata.workflowRun（DocModule/DocPipelineTool/workflow:run-template…（全文见 archive/evidence-detail.jsonl#WORKFLOW-RUN-PROJECTION-STALE-CLAIM）"
+    },
+    {
+      "id": "TOOL-GREP-SEARCHPATH-FILE",
+      "title": "grep：searchPath 支持单个文件，失败文案不再误称目录",
+      "source": "dev_docs/error_repairs/预存错误与待处理问题.md 2026-11-28 工具治理复查·观察项（grep 传文件路径无提示）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/tools/GrepTool/GrepTool.ts"
+      ],
+      "tests": [
+        "app/tests/tools/GrepTool/grepFileSearchPath.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "低层 grep 不再支持文件路径入参、或 searchPath 契约改为仅目录时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GREP-SEARCHPATH-FILE）",
+      "notes": "事实：低层 grep 早有 stat.isFile() 分支（可直接搜单文件），问题只在失败文案。改：可访问性标签 搜索目录→搜索路径；路径不存在且「有扩展名+父目录存在」时补一句『grep 支持直接传文件路径』（不猜文件名、不改搜索语义）。回归：新增 tests/tools/GrepTool/grepFileSea…（全文见 archive/evidence-detail.jsonl#TOOL-GREP-SEARCHPATH-FILE）"
     }
   ]
 }

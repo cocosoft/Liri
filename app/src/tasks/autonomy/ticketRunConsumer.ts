@@ -29,6 +29,8 @@ export interface TicketExecutionResult {
   output?: string;
   /** 本轮 tokens（写入 budgetUsedTokens / costTokens） */
   tokens?: number;
+  /** 本轮实际计费（写入 budgetUsedUsd；缺省 / ≤0 ⇒ 不写） */
+  costUsd?: number;
   error?: string;
   /** 实际使用的会话（落回 Ticket，供接管/历史使用） */
   sessionId?: string;
@@ -104,7 +106,11 @@ export function createTicketRunConsumer(
           const result = await execute(row);
           const latest = (await read(ticketId)) ?? row;
           // P34 收尾：同一 Ticket 多次执行 ⇒ 累计（不覆盖上一轮用量）
-          const usage = accumulateTicketUsage(latest, result.tokens ?? 0);
+          const usage = accumulateTicketUsage(
+            latest,
+            result.tokens ?? 0,
+            result.costUsd
+          );
           await write({
             ...latest,
             id: ticketId,

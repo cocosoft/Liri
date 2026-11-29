@@ -132,6 +132,54 @@ describe('cron Trigger→Ticket 接线', () => {
     }
   });
 
+  it('本轮 costUsd ⇒ 累加进 budgetUsedUsd（无成本事实 ⇒ 不写）', async () => {
+    const store = new SourceCursorStore(':memory:');
+    const tickets = makeTicketStore();
+    const pipeline = await startCronTriggerPipeline({
+      store,
+      readTicket: tickets.read,
+      writeTicket: tickets.write,
+      now: () => AT + 1,
+      loadPolicy: disabledPolicy,
+      observePolicyChange: async () => null,
+    });
+
+    try {
+      await pipeline.onJobStart(JOB, AT);
+      await pipeline.onJobEnd(JOB, result({ costUsd: 0.25 }), AT);
+      await settle();
+
+      expect(tickets.rows.get(TICKET_ID)).toMatchObject({
+        status: 'completed',
+        budgetUsedUsd: 0.25,
+      });
+    } finally {
+      await pipeline.stop();
+      store.close();
+    }
+
+    // 无成本事实（执行器拿不到 cost）⇒ 不写该字段（不臆造）
+    const store2 = new SourceCursorStore(':memory:');
+    const tickets2 = makeTicketStore();
+    const pipeline2 = await startCronTriggerPipeline({
+      store: store2,
+      readTicket: tickets2.read,
+      writeTicket: tickets2.write,
+      now: () => AT + 1,
+      loadPolicy: disabledPolicy,
+      observePolicyChange: async () => null,
+    });
+    try {
+      await pipeline2.onJobStart(JOB, AT);
+      await pipeline2.onJobEnd(JOB, result(), AT);
+      await settle();
+      expect(tickets2.rows.get(TICKET_ID)).not.toHaveProperty('budgetUsedUsd');
+    } finally {
+      await pipeline2.stop();
+      store2.close();
+    }
+  });
+
   it('失败 ⇒ failed + lastError；同一 scheduledAt 重复投递只留一条', async () => {
     const store = new SourceCursorStore(':memory:');
     const tickets = makeTicketStore();

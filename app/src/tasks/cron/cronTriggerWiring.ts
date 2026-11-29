@@ -251,8 +251,8 @@ export async function startCronTriggerPipeline(
             return;
           }
           const tokens = (result.inputTokens ?? 0) + (result.outputTokens ?? 0);
-          // P34 收尾：同一 Ticket 可能多次执行 ⇒ 累计而非覆盖
-          const usage = accumulateTicketUsage(existing, tokens);
+          // P34 收尾：同一 Ticket 可能多次执行 ⇒ 累计而非覆盖（USD 取本轮实际计费）
+          const usage = accumulateTicketUsage(existing, tokens, result.costUsd);
           await write({
             ...existing,
             id,

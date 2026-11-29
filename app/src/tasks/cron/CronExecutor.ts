@@ -87,8 +87,8 @@ export function createCronExecutor(
     try {
       const response = await Promise.race([chatPromise, timeoutPromise]);
 
-      // 追踪 token/成本使用量
-      trackUsage(response, {
+      // 追踪 token/成本使用量（返回值 = 本次实际计费，用于 Ticket 的 budgetUsedUsd）
+      const costUsd = await trackUsage(response, {
         model,
         providerId: provider.id,
         latencyMs: Date.now() - cronTrackStart,
@@ -121,6 +121,7 @@ export function createCronExecutor(
         provider: provider.id,
         inputTokens,
         outputTokens,
+        costUsd,
       };
     } catch (err) {
       const durationMs = Date.now() - startTime;

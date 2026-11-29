@@ -28,7 +28,10 @@
  * 使用方式:
  *   import { trackUsage } from '@modules/ai';
  *   const response = await provider.chat(messages, options);
- *   trackUsage(response, { model, providerId, latencyMs });
+ *   const costUsd = await trackUsage(response, { model, providerId, latencyMs });
+ *
+ * 返回值：本次请求的实际计费（USD，即 `CostTracker.addCost` 的结果）。
+ * 未落盘（测试未隔离数据目录）/ 出错 / 非计费请求 ⇒ 返回 0（不臆造成本）。
  */
 
 import { OTelAwareLogger } from '@openliri/infra/monitoring/logs/OTelAwareLogger';
@@ -181,6 +184,8 @@ export function shouldSkipUsageStatsWrite(
  *
  * 从 ChatResponse 中提取 tokens 和成本信息，异步写入 UsageStatsService。
  * 不会阻塞主流程，失败时静默降级。
+ *
+ * @returns 本次请求的实际计费（USD）；未落盘 / 出错 / 非计费请求 ⇒ 0
  */
 export async function trackUsage(
   response: {
@@ -201,13 +206,13 @@ export async function trackUsage(
     error?: Error | string;
   },
   params: TrackUsageParams
-): Promise<void> {
+): Promise<number> {
   if (shouldSkipUsagePersistence()) {
     logger.debug('UsageTracker: 测试环境未隔离数据目录，跳过落盘', {
       model: params.model,
       providerId: params.providerId,
     });
-    return;
+    return 0;
   }
   try {
     // [v1.2] 使用懒加载单例（首次动态 import + initialize，后续命中缓存）
@@ -346,12 +351,14 @@ export async function trackUsage(
         statusCode,
       });
     }
+    return costUSD;
   } catch (err) {
     // 使用量记录失败不阻塞主流程
     incrementWriteFailure('trackUsage');
     logger.debug('UsageTracker: 记录失败（非关键）', {
       error: (err as Error).message,
     });
+    return 0;
   }
 }
 

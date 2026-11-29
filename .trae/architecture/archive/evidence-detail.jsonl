@@ -8932,3 +8932,9 @@
 {"id":"BOOT-PIPELINE-S6-OBSERVATION-GATES","k":"reopenWhen","i":0,"c":"完成 ≥3 个发布周期的对照观察后按 #21 判据裁定是否翻默认；或决定把 T2/T3 迁入 Phase 7/8 时重开。"}
 {"id":"BOOT-PIPELINE-S6-OBSERVATION-GATES","k":"notes","i":0,"c":"登记内容：翻转前置 = compare:boot-paths --runs 3 连续 ≥3 个发布周期全绿（ratio ≤1.2 / 工具数相等 / 失败集相等）+ 六模式真机各 1 次无回归 + T2/T3 迁移裁定先落定；回滚 = LIRI_BOOT_PIPELINE=0 或删变量。"}
 {"id":"BOOT-PIPELINE-S6-OBSERVATION-GATES","k":"notes","i":0,"c":"本步只落\"观察与裁定口径\"，不做翻转（S6 属产品裁定，方案明确不在承诺范围）。"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-1","k":"title","i":0,"c":"LIRI_BOOT_PIPELINE 首轮双轨观察（观察 1/3）"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-1","k":"source","i":0,"c":".trae/specs/default-off-switches-review-gates.md §2.4.10；脚本 app/scripts/compare-boot-paths.ts"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-1","k":"reopenWhen","i":0,"c":"下一次发布周期复跑 compare:boot-paths（累计满 3 次且全绿）后重开，进入是否翻默认的裁定。"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-1","k":"notes","i":0,"c":"读数（3 轮中位数，隔离 LIRI_HOME、交替顺序）：就绪 3040ms(内联) vs 3047ms(管道)，ratio 1.00；工具 63/63；失败集 2 条一致（新 HOME 首启噪声）；channels 200/200。"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-1","k":"notes","i":0,"c":"处置：维持默认关，不改任何默认值与代码；原始报告为本机生成物 app/docs/boot-paths-compare.json（不入库）。"}
+{"id":"BOOT-PIPELINE-S6-OBSERVATION-1","k":"code#0","i":0,"c":".trae/specs/default-off-switches-review-gates.md"}

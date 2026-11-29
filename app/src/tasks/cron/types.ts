@@ -174,6 +174,8 @@ export interface CronJobResult {
   provider?: string;
   inputTokens?: number;
   outputTokens?: number;
+  /** 本轮实际计费（USD，来自 `UsageTracker.addCost`；写入 Ticket 的 budgetUsedUsd） */
+  costUsd?: number;
 }
 
 /** 调度器接口 */

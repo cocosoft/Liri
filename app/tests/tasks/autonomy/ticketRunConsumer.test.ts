@@ -6,7 +6,8 @@
  * ② auto + `execution='ticket'` ⇒ 原子领取 → 执行 → completed（带 tokens/sessionId）；
  * ③ 领取失败（已被抢）⇒ 跳过；
  * ④ 执行抛错 ⇒ failed + lastError；
- * ⑤ `execution='external'` ⇒ 不消费（cron 已自行执行）。
+ * ⑤ `execution='external'` ⇒ 不消费（cron 已自行执行）；
+ * ⑥ 执行器给出 `costUsd` ⇒ 累加 `budgetUsedUsd`（缺省 ⇒ 不写该字段）。
  */
 import { describe, it, expect } from 'bun:test';
 
@@ -143,5 +144,20 @@ describe('TicketRunConsumer', () => {
       budgetUsedTokens: 105,
       costTokens: 105,
     });
+  });
+
+  it('执行器给出 costUsd ⇒ 累加 budgetUsedUsd（缺省 ⇒ 不写）', async () => {
+    const withCost = setup([ticket({ budgetUsedUsd: 0.5 })], {
+      execute: async () => ({ success: true, tokens: 5, costUsd: 0.25 }),
+    });
+    expect(await withCost.consumer.runOnce()).toBe(1);
+    expect(withCost.rowsMap.get('t-1')).toMatchObject({
+      budgetUsedTokens: 5,
+      budgetUsedUsd: 0.75,
+    });
+
+    const noCost = setup([ticket()]);
+    expect(await noCost.consumer.runOnce()).toBe(1);
+    expect(noCost.rowsMap.get('t-1')).not.toHaveProperty('budgetUsedUsd');
   });
 });

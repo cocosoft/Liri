@@ -805,17 +805,19 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
               fsSessionByWorkspace.set(sessionKey, sessionId);
             }
             let tokens = 0;
+            let costUsd = 0;
             const output = await sendPrompt(
               sessionId,
               `文件变更：${path}（${kind}）。只做只读检查并给出结论与建议；不要修改任何文件。`,
               {
                 onUsage: (usage) => {
                   tokens += usage.totalTokens ?? 0;
+                  costUsd += usage.estimatedCostUsd ?? 0;
                 },
               },
               { taskType: 'alwayson_discovery' }
             );
-            return { success: true, output, tokens, sessionId };
+            return { success: true, output, tokens, costUsd, sessionId };
           },
         });
         logger.info('FS Source 注册完成', {
@@ -866,17 +868,19 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
           }
 
           let tokens = 0;
+          let costUsd = 0;
           const output = await sendPrompt(
             sessionId,
             `外部事件（${triggerId}）：${summary}。只做分析与建议；不要修改任何文件。`,
             {
               onUsage: (usage) => {
                 tokens += usage.totalTokens ?? 0;
+                costUsd += usage.estimatedCostUsd ?? 0;
               },
             },
             { taskType: 'alwayson_discovery' }
           );
-          return { success: true, output, tokens, sessionId };
+          return { success: true, output, tokens, costUsd, sessionId };
         },
       });
       logger.info('External Source 注册完成');

@@ -19249,6 +19249,30 @@
       "changelog": [],
       "reopenWhen": "下一次发布周期复跑 compare:boot-paths（累计满 3 次且全绿）后重开，进入是否翻默认的裁定。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S6-OBSERVATION-1）",
       "notes": "处置：维持默认关，不改任何默认值与代码；原始报告为本机生成物 app/docs/boot-paths-compare.json（不入库）。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S6-OBSERVATION-1）"
+    },
+    {
+      "id": "BOOT-PIPELINE-S6-OBSERVATION-2",
+      "title": "#21 ② 多模式双轨取证：healthcheck / test / daemon（4/6）",
+      "source": ".trae/specs/default-off-switches-review-gates.md §2.4.11",
+      "stages": {
+        "discovered": true,
+        "fixed": false,
+        "testVerified": false,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": false,
+        "unitTested": false,
+        "e2eVerified": false
+      },
+      "code": [
+        ".trae/specs/default-off-switches-review-gates.md"
+      ],
+      "tests": [],
+      "changelog": [],
+      "reopenWhen": "补齐 REPL（TTY 交互）与 MCP（客户端握手）两模式后重开，② 方可判达标。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S6-OBSERVATION-2）",
+      "notes": "如实缺口：REPL 需 TTY、MCP 需 stdio 客户端握手，本次未覆盖 ⇒ ② 仍未达标（4/6）；test 不退出属既有设计，非本开关引入。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-S6-OBSERVATION-2）"
     }
   ]
 }

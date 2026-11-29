@@ -18991,6 +18991,28 @@
       "changelog": [],
       "reopenWhen": "bun 模块缓存竞态可复现并被根因修复（护栏可删）、或端点改为直接消费连接投影时重开。（全文见 archive/evidence-detail.jsonl#MCP-TOOLS-GUARD-NOT-SILENT）",
       "notes": "事实：getServerInfos 是 MCPServerManager 原型方法，生产路径必然存在；缺失只在『模块实例不完整』的测试期观测。旧实现静默返回 [] ⇒ 违反 CS03-002（回退须记录）与 AR-3（不得把没跑成伪装成没数据）。改：抽出纯函数 readMcpServerInfos（完整⇒原样；缺失⇒…（全文见 archive/evidence-detail.jsonl#MCP-TOOLS-GUARD-NOT-SILENT）"
+    },
+    {
+      "id": "BOOT-PIPELINE-PHASE5-PARITY",
+      "title": "前置评估：BootPipeline Phase 2–6 与生产启动的注册项逐条对照（结论：已等价，不切轨）",
+      "source": "dev_docs/20261126/工具与命令治理现状盘点-20261126.md §10.3；app/src/bootstrap/pipeline/BootPipelineIntegrator.ts",
+      "stages": {
+        "discovered": true,
+        "fixed": false,
+        "testVerified": false,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": false,
+        "unitTested": false,
+        "e2eVerified": false
+      },
+      "code": [],
+      "tests": [],
+      "changelog": [],
+      "reopenWhen": "决定把 main.ts 切到 BootPipeline、或 Phase 2–6 新增生产必需注册项时重开评估。（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-PHASE5-PARITY）",
+      "notes": "对照 16 行：Phase 2 五项、Phase 4 bootstrap、Phase 5 六项、Phase 6 五项、Phase 1/7/8 无逻辑项，逐条给出生产行号。唯一有意差异：Phase 5 SmartRouter 的 tiers 硬编码空数组（benchmark 专用），产线自建并从 DB 填 tiers。…（全文见 archive/evidence-detail.jsonl#BOOT-PIPELINE-PHASE5-PARITY）"
     }
   ]
 }

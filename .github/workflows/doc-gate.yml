@@ -47,6 +47,11 @@ jobs:
     - name: "Invariant registry gate (lint:invariants)"
       run: bun run lint:invariants
 
+    # L3 golden 契约回归（S5）：四标本六读数相对基线只许变好（`.trae/fixtures/**` + 基线同在
+    # `.trae/**`，ci.yml 的 paths-ignore 会跳过 ⇒ 本工作流（无 paths-ignore）承接）
+    - name: "Golden contract readings (contract:golden)"
+      run: bun run contract:golden
+
     # 执行入口注册门禁（P1-3）：扫描命中 ⇄ 登记双向一致；新增入口漏登记即阻断
     - name: "Execution entrypoints gate (lint:entrypoints)"
       run: bun run lint:entrypoints

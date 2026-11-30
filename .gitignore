@@ -189,6 +189,10 @@ app/settings.json
 # 同 `.trae/specs/`、`.trae/docs/`、`.trae/rules/` 口径（D-11 先例）。已扫描：6 文件 / 约 31KB，
 # 内容为不变量清单、执行入口登记与棘轮基线，**无密钥、无机器专属路径**。
 !.trae/architecture/
+# 例外：L3 golden 回归标本（2026-12-01，S5；D2=A 脱敏入库）—— `contract:golden` 在 CI 回放
+# `.trae/fixtures/golden/**` 的事件骨架（无正文/参数值/结果/路径/消息 ID），
+# 不入库则干净检出时该门禁必然失败。已扫描：4 标本 / 约 775KB / 仅结构化字段。
+!.trae/fixtures/
 # Exclude specific dev_docs
 # （dev_docs/ 整体保持忽略：2026-09-23 实测 1144 文件 / 87MB 本地分析产物，属有意排除；
 #   2026-10-10 用户裁定：dev_docs **全量留在本地、不推送** ⇒ 其下不再设任何反排除；

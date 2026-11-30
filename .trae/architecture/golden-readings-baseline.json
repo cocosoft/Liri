@@ -1,0 +1,107 @@
+{
+  "$comment": "L3 golden 回归基线（S5）。读数定义见 scripts/lib/goldenReadings.ts；方向：拦截率/空参率/审批轮数只许降，applied 率/归因率/一致率只许升。更新须附证据并人工复核。",
+  "version": 1,
+  "updatedAt": "2026-12-01",
+  "direction": {
+    "awaitingApprovalTurns": "lower",
+    "safetyInterception": "lower",
+    "compactionApplied": "higher",
+    "abortedAttribution": "higher",
+    "argsEmpty": "lower",
+    "isErrorConsistency": "higher"
+  },
+  "specimens": {
+    "golden-approval-dense": {
+      "awaitingApprovalTurns": 9,
+      "safetyInterception": {
+        "count": 16,
+        "total": 1123
+      },
+      "compactionApplied": {
+        "count": 0,
+        "total": 1
+      },
+      "abortedAttribution": {
+        "count": 3,
+        "total": 3
+      },
+      "argsEmpty": {
+        "count": 0,
+        "total": 1114
+      },
+      "isErrorConsistency": {
+        "count": 1079,
+        "total": 1123
+      }
+    },
+    "golden-gate-friction": {
+      "awaitingApprovalTurns": 17,
+      "safetyInterception": {
+        "count": 24,
+        "total": 415
+      },
+      "compactionApplied": {
+        "count": 0,
+        "total": 5
+      },
+      "abortedAttribution": {
+        "count": 1,
+        "total": 1
+      },
+      "argsEmpty": {
+        "count": 0,
+        "total": 400
+      },
+      "isErrorConsistency": {
+        "count": 395,
+        "total": 415
+      }
+    },
+    "golden-compaction-edge": {
+      "awaitingApprovalTurns": 5,
+      "safetyInterception": {
+        "count": 14,
+        "total": 772
+      },
+      "compactionApplied": {
+        "count": 0,
+        "total": 1
+      },
+      "abortedAttribution": {
+        "count": 1,
+        "total": 1
+      },
+      "argsEmpty": {
+        "count": 0,
+        "total": 768
+      },
+      "isErrorConsistency": {
+        "count": 747,
+        "total": 772
+      }
+    },
+    "golden-abort-preempt": {
+      "awaitingApprovalTurns": 1,
+      "safetyInterception": {
+        "count": 9,
+        "total": 425
+      },
+      "compactionApplied": {
+        "count": 0,
+        "total": 0
+      },
+      "abortedAttribution": {
+        "count": 1,
+        "total": 1
+      },
+      "argsEmpty": {
+        "count": 0,
+        "total": 424
+      },
+      "isErrorConsistency": {
+        "count": 420,
+        "total": 425
+      }
+    }
+  }
+}

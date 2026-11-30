@@ -1,0 +1,8 @@
+{
+  "specimen": "golden-gate-friction",
+  "schemaVersion": 1,
+  "sourceSessionId": "session_mwk2fakzf30b34b448",
+  "eventCount": 1588,
+  "purpose": "准入门摩擦（19 次安全拦截 / 3 次硬停）—— INV-A3 / A4 / A5",
+  "redaction": "仅事件骨架：类型/序号/轮次/调用序号/参数字段数/失败分型/压缩阶段与 token/终止原因；不含正文、参数值、结果、路径与消息 ID。"
+}

@@ -1,0 +1,8 @@
+{
+  "specimen": "golden-abort-preempt",
+  "schemaVersion": 1,
+  "sourceSessionId": "session_mx1oo7p87e3cdfc741",
+  "eventCount": 1318,
+  "purpose": "新输入 vs 在飞工具（abort 归因）—— INV-C1 / C2 / O1",
+  "redaction": "仅事件骨架：类型/序号/轮次/调用序号/参数字段数/失败分型/压缩阶段与 token/终止原因；不含正文、参数值、结果、路径与消息 ID。"
+}

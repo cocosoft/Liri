@@ -1,0 +1,8 @@
+{
+  "specimen": "golden-approval-dense",
+  "schemaVersion": 1,
+  "sourceSessionId": "session_mwrf18pu00456e0f2b",
+  "eventCount": 5216,
+  "purpose": "审批密集（9 次 awaiting_approval / 1114 次调用）—— INV-C3 / A2",
+  "redaction": "仅事件骨架：类型/序号/轮次/调用序号/参数字段数/失败分型/压缩阶段与 token/终止原因；不含正文、参数值、结果、路径与消息 ID。"
+}

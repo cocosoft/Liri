@@ -211,3 +211,22 @@ bun test tests/tasks/goal tests/chat tests/http
 |---|---|
 | 2026-09-23 | 初版：6 条约束 + 落点清单（B3-1）；B3-2 试点迁移 4 处；B3-3 compaction 失败可见化 |
 | 2026-10-05 | **P1-7**：§5.2 全 **12 条**迁移为结构化片段（`renderFragment(createFragment(...))`，逐字不变）；**#5 读取侧 CS02 改结构化标记** `FRAGMENT_KIND_FIELD`（新增导出）+ `getAllFragmentPrefixes()`（#11 检测面）；`ErrorRecoveryManager` 对外仍返回 `string`；**§4 单项 token 上限已落地为运行时护栏**（`renderFragment()` 内 `guardFragmentSize()` + 纯判级 `classifyFragmentSize()`；动态 import 破环；>10K ⇒ error / >1K ⇒ warn；非阻断）+ 单测 |
+| 2026-12-01 | **S5**：新增 §7 L3 golden 契约回归门禁的寿命登记（`contract:golden`）。 |
+
+---
+
+## 7. L3 golden 契约回归门禁（S5，2026-12-01）
+
+> 上位方案：`dev_docs/20261130/长链路执行治理体系-方案.md` §4 / §5.2。本节只登记**门禁寿命**，
+> 不重复读数口径（口径唯一事实源：`scripts/lib/goldenReadings.ts`）。
+
+| 项 | 内容 |
+|---|---|
+| 门禁 | `contract:golden`（`scripts/contract-golden.ts`） |
+| 输入 | `.trae/fixtures/golden/**`（四标本脱敏骨架）+ `.trae/architecture/golden-readings-baseline.json` |
+| 执行面 | `doc-gate.yml`（`.trae/**` 改动会在此触发）；`app/package.json#ci` 同步登记（`lint:gate-parity` 校验） |
+| 断言 | 六读数相对基线**只许变好**；另有两条硬契约：`args` 空对象率 = 0（INV-EC-O1）、`aborted` 归因率 = 100%（INV-EC-C1/C2） |
+| owner | 会话执行链（`app/src/chat/**` + `packages/query/**`）维护者 |
+| expiresOn | 2027-03-31（首次季度门禁减法时复核） |
+| retireWhen | golden 回放被 **L3 真实会话回归**（按真实事件流跑同一读数）完全替代，或读数已下沉到会话级运行时告警时 |
+| 失效信号 | 基线无法更新（含契约断言失败）/ fixtures 与 `goldenSpecimens.ts` 漂移 / 门禁被 allowlist 绕过 |

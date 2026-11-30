@@ -82,15 +82,17 @@
 | INV-EC-O2 | 工具结果失败必须如实归因 | partial |
 | INV-EC-O3 | 工具结果内容完整性（乱码/截断须归因） | gap |
 | INV-EC-O4 | 用户可见运行状态与后端同源 | partial |
-| INV-EC-O5 | 每条不变量必须有可复查读数 | gap |
+| INV-EC-O5 | 每条不变量必须有可复查读数 | verified |
 
 ---
 
 ## §3 治理缺口（`gap` / `partial`）—— 如实登记，不粉饰
 
-> **执行契约链（EC）缺口（2026-11-30，S2-b-1 更新）**：`gap` 6 条 —— A3 / A4 / A5 / B3 / O3 / O5。
-> `partial` 11 条 —— C1 / C2 / C3 / C4 / A1 / A2 / B1 / B2 / B4 / O2 / O4；`verified` 1 条 —— O1（`fc8943df4` 已修，S1 复核）。
+> **执行契约链（EC）缺口（2026-12-01，S5 更新）**：`gap` 2 条 —— A4 / O3。
+> `partial` 13 条 —— C1 / C2 / C3 / C4 / A1 / A2 / A3 / A5 / B1 / B2 / B3 / O2 / O4；
+> `verified` 3 条 —— B4 / O1 / O5（O5 由 S5 的 L3 golden 读数补齐 `check`）。
 > C3 边界：快照与续跑复用已实现（开关 `APPROVAL_CALL_SUSPEND` 默认关），但严格等式门禁在真实会话多数 miss ⇒ 未到 verified。
+> S5 读数口径：`.trae/architecture/golden-readings-baseline.json`（四标本六读数，方向见 `scripts/lib/goldenReadings.ts`）。
 
 | ID | 缺口 | 处置（触发条件） |
 |---|---|---|

@@ -345,7 +345,7 @@
       "title": "中断归因唯一且文案由归因派生",
       "statement": "每个中断必须有唯一归因（user / system / preempt / approval / budget / environment）；用户可见收尾文案必须由归因派生，禁止把「被新输入顶替」表述为「按你的请求停止」。",
       "sources": ["app/src/chat/terminationOutput.ts", "packages/query/src/query/ReActLoop.ts"],
-      "tests": ["app/tests/chat/ReActToolLoop.test.ts"],
+      "tests": ["app/tests/chat/ReActToolLoop.test.ts", "app/tests/contract/goldenReadings.test.ts"],
       "level": "unit",
       "status": "partial",
       "reopenWhen": "新增 TerminationReason 成员或调整收尾文案映射时（switch 穷尽断言会强制同改）。",
@@ -428,7 +428,7 @@
         "packages/infra/src/security/readOnlyCommands.ts",
         "packages/infra/src/security/BashSecurityAnalyzer.ts"
       ],
-      "tests": ["app/tests/security/readOnlyFastLane.test.ts"],
+      "tests": ["app/tests/security/readOnlyFastLane.test.ts", "app/tests/contract/goldenReadings.test.ts"],
       "level": "integration",
       "status": "partial",
       "reopenWhen": "调整任一安全门、只读命令集合（含 git 只读子命令）、敏感目录边界或 PowerShell 安全链时。",
@@ -483,7 +483,8 @@
       "tests": [
         "app/tests/chat/orchestrator/compactionTokenPair.test.ts",
         "app/tests/chat/o3-probes.test.ts",
-        "app/tests/chat/compactionNoEffectNotice.test.ts"
+        "app/tests/chat/compactionNoEffectNotice.test.ts",
+        "app/tests/contract/goldenReadings.test.ts"
       ],
       "level": "unit",
       "status": "partial",
@@ -528,7 +529,7 @@
       "title": "模型可见即已落盘（含工具调用参数）",
       "statement": "进入模型请求的内容必须可从 events.jsonl 重建；assistant/tool_call 的 args 不得以空对象兜底落盘。",
       "sources": ["app/src/chat/orchestrator/streamMessageToolLoop.ts"],
-      "tests": ["app/tests/session/MessageToEventMigrator.test.ts"],
+      "tests": ["app/tests/session/MessageToEventMigrator.test.ts", "app/tests/contract/goldenReadings.test.ts"],
       "level": "integration",
       "status": "verified",
       "reopenWhen": "修改工具调用事件落盘时机、tool_start 载荷或事件 schema 时。",
@@ -539,7 +540,7 @@
       "title": "工具结果失败必须如实归因",
       "statement": "isError / failureKind 必须与正文一致，至少区分 not_found / aborted / permission_denied / env_unavailable / sandbox_denied；禁止「失败标成功」。",
       "sources": ["packages/infra/src/utils/toolContract/ToolResult.ts", "app/src/tools/bash/BashTool.ts"],
-      "tests": ["app/tests/chat/toolFailureKindWiring.test.ts", "app/tests/tools/FileReadTool.test.ts"],
+      "tests": ["app/tests/chat/toolFailureKindWiring.test.ts", "app/tests/tools/FileReadTool.test.ts", "app/tests/contract/goldenReadings.test.ts"],
       "level": "unit",
       "status": "partial",
       "reopenWhen": "新增失败分型，或调整工具结果构造点（createFailureResult 等）时。",
@@ -571,11 +572,11 @@
       "id": "INV-EC-O5",
       "title": "每条不变量必须有可复查读数",
       "statement": "登记表中的每条不变量都必须有至少一个可复查读数（lint / test / golden 之一）；三者全空即治理缺口，不得默认已受保护。",
-      "sources": [".trae/architecture/invariant-registry.json"],
-      "tests": [],
+      "sources": [".trae/architecture/invariant-registry.json", "scripts/lib/goldenReadings.ts"],
+      "tests": ["app/tests/contract/goldenReadings.test.ts"],
       "level": "static",
-      "status": "gap",
-      "reopenWhen": "新增不变量、或把某条从 gap 升为 partial / verified 时。",
+      "status": "verified",
+      "reopenWhen": "新增不变量、或把某条从 gap 升为 partial / verified 时；golden 读数口径（scripts/lib/goldenReadings.ts）变更时。",
       "specs": [".trae/architecture/invariants.md"]
     }
   ]

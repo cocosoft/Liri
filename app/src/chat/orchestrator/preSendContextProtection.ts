@@ -49,6 +49,8 @@ import {
   calibrateContextWindow,
 } from '@modules/context';
 import type { ChatOrchestratorHost } from './ChatOrchestratorHost.js';
+import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
+import type { LiriEventMap } from '@modules/session/types/eventPayloads.js';
 import type { StreamMessageOptions } from '@modules/session/types/message.js';
 import type { ChatSession } from '@modules/session/types/session.js';
 import type { ToolDefinition } from '@modules/ai';
@@ -147,6 +149,199 @@ export async function logTokenSnapshot(
   });
 }
 
+/** S4/B3：截断归因（与事件载荷同一联合，不另立第二份） */
+type ContextTruncationReason = NonNullable<
+  LiriEventMap['context/compaction']['truncateReason']
+>;
+
+/**
+ * S4/B3（2026-11-30，INV-EC-B3）：把一次有损截断落成
+ * `context/compaction{phase:'truncated'}`。
+ *
+ * 为什么集中在这里：`streamMessageFlow` 受 R04-001 函数行数棘轮约束（只许缩小），
+ * 事件拼装 + 失败告警放调用点会把主生成器再撑大；统一收在发送前保护模块，
+ * 主流程只留一行调用。写失败不阻断发送（截断已发生），但必须留下可见告警。
+ */
+async function appendContextTruncatedEvent(params: {
+  host: ChatOrchestratorHost;
+  sessionId: string;
+  beforeTokens: number;
+  afterTokens: number;
+  droppedMessages: number;
+  reason: ContextTruncationReason;
+  message: string;
+}): Promise<void> {
+  const appendResult = await params.host.appendStreamEvent(params.sessionId, {
+    type: 'context/compaction',
+    schemaVersion: 1,
+    seq: 0,
+    time: Date.now(),
+    sessionId: params.sessionId,
+    data: {
+      phase: 'truncated',
+      beforeTokens: params.beforeTokens,
+      afterTokens: params.afterTokens,
+      droppedMessages: params.droppedMessages,
+      truncateReason: params.reason,
+      message: params.message,
+    },
+  });
+  if (!appendResult.ok) {
+    logger.warn('streamMessage:truncated_event_failed', {
+      sessionId: params.sessionId,
+      reason: appendResult.reason ?? 'unknown',
+    });
+  }
+}
+
+/**
+ * S4/B3：`compactContext()` 透出的截断记录 ⇒ 事件 + **用户可见状态块**。
+ *
+ * 返回状态块由调用方 `yield`（主流程保持薄）；无记录时调用方不应调用本函数
+ * （无丢弃 ⇒ 不产生噪音）。
+ */
+async function recordContextTruncation(params: {
+  host: ChatOrchestratorHost;
+  sessionId: string;
+  record: {
+    beforeTokens: number;
+    afterTokens: number;
+    droppedMessages: number;
+    reason: ContextTruncationReason;
+  };
+}): Promise<ChatStreamChunk> {
+  const { record } = params;
+  const message =
+    `上下文已截断：丢弃 ${record.droppedMessages} 条消息` +
+    `（${record.beforeTokens.toLocaleString()} → ${record.afterTokens.toLocaleString()} tokens，原因 ${record.reason}）`;
+  logger.warn('compaction:truncated — 压缩不足，已显式截断', {
+    sessionId: params.sessionId,
+    droppedMessages: record.droppedMessages,
+    beforeTokens: record.beforeTokens,
+    afterTokens: record.afterTokens,
+    reason: record.reason,
+  });
+  await appendContextTruncatedEvent({
+    host: params.host,
+    sessionId: params.sessionId,
+    beforeTokens: record.beforeTokens,
+    afterTokens: record.afterTokens,
+    droppedMessages: record.droppedMessages,
+    reason: record.reason,
+    message,
+  });
+  return {
+    type: 'status',
+    statusType: 'truncated',
+    content: message,
+    sessionId: params.sessionId,
+  } as ChatStreamChunk;
+}
+
+/**
+ * 前端可见性（2026-08-19，2026-11-30 外移以缩小 `runStreamMessage`）：
+ * 压缩"完成"状态块**仅当**预压缩未生效、且本次兜底压缩确实生效并节省 >0 时才发，
+ * 避免双份"上下文已压缩"噪声。外移到本模块用于满足 R04-001 函数行数棘轮（只许缩小）。
+ */
+function* yieldCompactionDoneStatus(params: {
+  preCompacted: boolean;
+  applied: boolean;
+  savedPercent: number;
+  beforeTokens: number;
+  afterTokens: number;
+  sessionId: string;
+}): Generator<ChatStreamChunk> {
+  if (params.preCompacted || !params.applied || params.savedPercent <= 0) {
+    return;
+  }
+  yield {
+    type: 'status',
+    statusType: 'compaction',
+    phase: 'done',
+    content: `上下文已压缩: ${params.beforeTokens.toLocaleString()} → ${params.afterTokens.toLocaleString()} tokens（节省 ${params.savedPercent}%）`,
+    sessionId: params.sessionId,
+  } as ChatStreamChunk;
+}
+
+/**
+ * 上下文状态块统一出口（S4/B3 有损截断 + 压缩完成）。
+ *
+ * 外移动机：`runStreamMessage` 受 R04-001 函数行数棘轮约束（**只许缩小**）；
+ * 主生成器只留一行 `yield*`，两个状态块的判据与文案收在此处。
+ */
+export async function* yieldContextStatus(params: {
+  host: ChatOrchestratorHost;
+  sessionId: string;
+  preCompacted: boolean;
+  compactInfo: {
+    applied: boolean;
+    savedPercent: number;
+    beforeTokens: number;
+    afterTokens: number;
+    truncated?: {
+      beforeTokens: number;
+      afterTokens: number;
+      droppedMessages: number;
+      reason: ContextTruncationReason;
+    };
+  };
+}): AsyncGenerator<ChatStreamChunk> {
+  if (params.compactInfo.truncated) {
+    yield await recordContextTruncation({
+      host: params.host,
+      sessionId: params.sessionId,
+      record: params.compactInfo.truncated,
+    });
+  }
+  yield* yieldCompactionDoneStatus({
+    preCompacted: params.preCompacted,
+    ...params.compactInfo,
+    sessionId: params.sessionId,
+  });
+}
+
+/**
+ * S4/B3：发送前截断的**显式留痕**（估算 / 精确两条路径共用）。
+ *
+ * 为什么在调用点测量：`truncateApiMessages` / `truncateByPreciseTokens` 是共用工具函数
+ * （多入口、拿不到事件日志），在发送前这一处统一观测"前后 token / 条数"最小且同源。
+ * 无内容减少 ⇒ 不落事件（避免噪音）。
+ */
+async function recordPresendTruncation(params: {
+  host: ChatOrchestratorHost;
+  sessionId: string;
+  reason: 'presend_estimate' | 'presend_precise';
+  beforeTokens: number;
+  beforeCount: number;
+  apiMessages: Record<string, unknown>[];
+}): Promise<void> {
+  const afterTokens = estimateMessagesTokens(params.apiMessages);
+  if (afterTokens >= params.beforeTokens) return;
+  const droppedMessages = Math.max(
+    0,
+    params.beforeCount - params.apiMessages.length
+  );
+  const message =
+    `发送前上下文截断（${params.reason}）：丢弃 ${droppedMessages} 条消息` +
+    `（${params.beforeTokens} → ${afterTokens} tokens）`;
+  logger.warn('streamMessage:presend_truncated — 发送前已显式截断', {
+    sessionId: params.sessionId,
+    reason: params.reason,
+    droppedMessages,
+    beforeTokens: params.beforeTokens,
+    afterTokens,
+  });
+  await appendContextTruncatedEvent({
+    host: params.host,
+    sessionId: params.sessionId,
+    beforeTokens: params.beforeTokens,
+    afterTokens,
+    droppedMessages,
+    reason: params.reason,
+    message,
+  });
+}
+
 export interface PreSendProtectionParams {
   host: ChatOrchestratorHost;
   apiMessages: Record<string, unknown>[];
@@ -197,12 +392,22 @@ export async function applyPreSendProtection(
 
     // 1) 估算截断：以 resolveMaxContextTokens 为上限截断旧消息
     if (sendCtxLimit > 0) {
+      const beforeTokens = estimateMessagesTokens(apiMessages);
+      const beforeCount = apiMessages.length;
       await host.truncateApiMessages(
         apiMessages,
         sendCtxLimit,
         session.id,
         options?.maxTokens
       );
+      await recordPresendTruncation({
+        host,
+        sessionId: session.id,
+        reason: 'presend_estimate',
+        beforeTokens,
+        beforeCount,
+        apiMessages,
+      });
     }
 
     // 2) llama.cpp 精确截断：/tokenize 真实计数（估算低估根治）。
@@ -218,11 +423,21 @@ export async function applyPreSendProtection(
       baseUrl: baseUrl ?? '',
     });
     if (baseUrl && sendCtxLimit > 0) {
+      const beforeTokens = estimateMessagesTokens(apiMessages);
+      const beforeCount = apiMessages.length;
       await truncateByPreciseTokens(
         apiMessages,
         baseUrl,
         Math.floor(sendCtxLimit * 0.6)
       );
+      await recordPresendTruncation({
+        host,
+        sessionId: session.id,
+        reason: 'presend_precise',
+        beforeTokens,
+        beforeCount,
+        apiMessages,
+      });
     }
 
     // 3) 工具定义 token 预算检查（根治 15903 > 8192 的最终一环）：

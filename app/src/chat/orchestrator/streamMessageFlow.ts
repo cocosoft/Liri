@@ -75,6 +75,8 @@ import {
   countStreamChunk,
   logStreamLoopDone,
   logFinalRawResponse,
+  // S4/B3（2026-11-30）：截断落事件 + 状态块统一出口（外移，缩小主生成器）
+  yieldContextStatus,
 } from './preSendContextProtection.js';
 import { savePlainTextCheckpoint } from './plainTextCheckpointSave.js';
 import {
@@ -686,18 +688,13 @@ export async function* runStreamMessage(
     // 局部 apiMessages 变量仍是旧引用，必须重新同步，否则发送的仍是未压缩的完整历史
     // （llama.cpp 等小上下文模型会因 15408 > n_ctx 4096 直接 400）。
     apiMessages = pipeline.ctx.apiMessages;
-    // 前端可见性（2026-08-19）：压缩"完成"状态块已由回合开始处的预压缩路径发射
-    // （preCompacted 分支）；此处仅当"预压缩未生效"且 compactContext 兜底压缩成功时补发，
-    // 避免双份"上下文已压缩"噪声。仅 applied && savedPercent>0 展示，skip 时不产生无意义噪声
-    if (!preCompacted && compactInfo.applied && compactInfo.savedPercent > 0) {
-      yield {
-        type: 'status',
-        statusType: 'compaction',
-        phase: 'done',
-        content: `上下文已压缩: ${compactInfo.beforeTokens.toLocaleString()} → ${compactInfo.afterTokens.toLocaleString()} tokens（节省 ${compactInfo.savedPercent}%）`,
-        sessionId: session.id,
-      } as ChatStreamChunk;
-    }
+    // S4/B3（2026-11-30，INV-EC-B3）：有损截断留痕 + 压缩完成状态块，统一出口。
+    yield* yieldContextStatus({
+      host,
+      sessionId: session.id,
+      preCompacted,
+      compactInfo,
+    });
     // 诊断日志：压缩后 token 变化
     await logTokenSnapshot(
       '上下文压缩后',

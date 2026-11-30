@@ -196,9 +196,20 @@ export interface LiriEventMap {
     messageId?: string;
   };
   "context/compaction": {
-    phase: "start" | "compacting" | "done" | "failed";
+    // S4/B3（2026-11-30）：新增 truncated —— 压缩不足、发生有损丢弃时的事实记录
+    phase: "start" | "compacting" | "done" | "failed" | "truncated";
     beforeTokens?: number;
     afterTokens?: number;
+    /** 丢弃消息条数（仅 phase 'truncated'） */
+    droppedMessages?: number;
+    /** 截断归因（仅 phase 'truncated'） */
+    truncateReason?:
+      | "post_compaction_overflow"
+      | "forced_compaction_ineffective"
+      | "compaction_not_applied"
+      | "compaction_exception"
+      | "presend_estimate"
+      | "presend_precise";
     message?: string;
   };
   "context/summary": { summary: string; compactedSeqs: number[] };

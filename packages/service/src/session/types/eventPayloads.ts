@@ -277,8 +277,15 @@ export interface LiriEventMap {
 
   /** 上下文压缩状态（独立 seq，不混进 blocks） */
   'context/compaction': {
-    /** 压缩阶段 */
-    phase: 'start' | 'compacting' | 'done' | 'failed';
+    /**
+     * 压缩阶段。
+     *
+     * S4/B3（2026-11-30）：新增 `'truncated'` —— 压缩未能把上下文压到窗口内、
+     * 必须**丢弃消息**时落此阶段（此前只打 `logger.debug('截断消息')`，用户/模型均不可感知）。
+     * 语义：不是"压缩成功"，而是"发生了有损丢弃"，载荷必须带 `droppedMessages` /
+     * `beforeTokens` / `afterTokens` / `truncateReason`。
+     */
+    phase: 'start' | 'compacting' | 'done' | 'failed' | 'truncated';
     /**
      * 压缩**前** token 数。**口径按 `phase` 分列**（D-245，2026-10-07 发现 / 2026-10-08 方案 B 修复）：
      *
@@ -289,6 +296,9 @@ export interface LiriEventMap {
      *   （压缩未写回，任何"压缩后"度量在语义上都不存在）⇒ 无相减，口径不影响展示。
      *
      * ⚠️ 两者**不可跨 phase 直接比较**（口径不同）。
+     *
+     * `phase:'truncated'`：= 截断**前** `estimateMessagesTokens(消息)`，与 `afterTokens`
+     * **同一估值器**（内容口径）⇒ 可直接看差值；`droppedMessages` 为丢弃条数。
      */
     beforeTokens?: number;
     /**
@@ -297,6 +307,24 @@ export interface LiriEventMap {
      * `phase:'failed'` **不写本键**（见 `beforeTokens`）。
      */
     afterTokens?: number;
+    /** S4/B3：本次实际**丢弃**的消息条数（仅 `phase:'truncated'`）。 */
+    droppedMessages?: number;
+    /**
+     * S4/B3：截断归因（仅 `phase:'truncated'`）。
+     *
+     * - `post_compaction_overflow`：压缩已 applied，但压后仍超窗口；
+     * - `forced_compaction_ineffective`：context-overflow 强触发压缩仍无效；
+     * - `compaction_not_applied`：压缩被跳过 / 未生效；
+     * - `compaction_exception`：压缩抛异常，降级截断；
+     * - `presend_estimate` / `presend_precise`：发送前估算截断 / llama.cpp 精确截断。
+     */
+    truncateReason?:
+      | 'post_compaction_overflow'
+      | 'forced_compaction_ineffective'
+      | 'compaction_not_applied'
+      | 'compaction_exception'
+      | 'presend_estimate'
+      | 'presend_precise';
     /** 阶段说明 */
     message?: string;
     /**

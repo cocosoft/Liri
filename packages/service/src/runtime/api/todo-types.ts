@@ -20,35 +20,10 @@
 // SOFTWARE.
 
 /**
- * Todo/Task Block 系统类型定义
+ * Todo/Task Block 流式载荷类型出口
  *
- * 定义流式 todo chunk 的数据结构，用于三阶段（Planning/Executing/Done）渲染。
+ * 2026-12-01（packages 独立化 P2）：实现已下沉 `shared/types/todo-block.ts`
+ * （`ChatStreamChunk.todoData` 需要它，shared 不能反向依赖 service）。
+ * 本文件保留原路径出口 `@openliri/service/runtime/api/todo-types`，消费者零改动。
  */
-
-/** Todo 任务项 */
-export interface TodoTaskItem {
-  id: string;
-  name: string;
-  description?: string;
-  status:
-    | 'pending'
-    | 'in_progress'
-    | 'completed'
-    | 'failed'
-    | 'blocked'
-    | 'skipped';
-  dependsOn: string[];
-  result?: string;
-  durationMs?: number;
-  error?: string;
-}
-
-/** Todo 块数据（三阶段共享结构） */
-export interface TodoBlockData {
-  title: string;
-  tasks: TodoTaskItem[];
-  phase: 'planning' | 'executing' | 'done';
-  createdAt: number;
-  /** 任务计划稳定标识（2026-08-26：前端按 planId 查重，区分多计划） */
-  planId?: string;
-}
+export type { TodoBlockData, TodoTaskItem } from '@shared/types/todo-block';

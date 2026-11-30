@@ -7,8 +7,12 @@
  */
 
 // ─── 文档格式 ──────────────────────────────────────────
+// 2026-12-01（packages 独立化 P2）：`DocFormat` 与下方 `DocWorkflow*` 载荷已下沉
+// `shared/types/doc-workflow.ts`（`ChatStreamChunk.docWorkflowData` 需要，packages 不得依赖 app）。
+// 本文件保留原路径出口，消费者零改动。
+import type { DocFormat } from '@shared/types/doc-workflow';
 
-export type DocFormat = 'docx' | 'pptx' | 'html' | 'pdf';
+export type { DocFormat } from '@shared/types/doc-workflow';
 
 // ─── 大纲节点 ──────────────────────────────────────────
 
@@ -137,38 +141,11 @@ export interface ImagePlaceholder {
 }
 
 // ─── 工作流进度数据（SSE 推送） ────────────────────────
-
-export type DocWorkflowStage = 'outline' | 'filling' | 'compose';
-export type DocWorkflowStageStatus =
-  | 'pending'
-  | 'in_progress'
-  | 'awaiting_confirm'
-  | 'completed'
-  | 'failed';
-
-export interface DocWorkflowStageData {
-  status: DocWorkflowStageStatus;
-  progress?: number;
-  description?: string;
-  nodes?: DocWorkflowNodeProgress[];
-}
-
-export interface DocWorkflowNodeProgress {
-  id: string;
-  title: string;
-  status: 'pending' | 'in_progress' | 'completed' | 'failed';
-  hasImage?: boolean;
-}
-
-/**
- * 文档工作流进度数据（SSE 推送到前端）
- * 与前端 DocWorkflowProgressData 对齐
- */
-export interface DocWorkflowProgressData {
-  title: string;
-  format: DocFormat;
-  currentStage: DocWorkflowStage;
-  stages: Record<DocWorkflowStage, DocWorkflowStageData>;
-  outputFilePath?: string;
-  error?: string;
-}
+// 实现已下沉 `shared/types/doc-workflow.ts`（见文件头说明）；此处保留原出口。
+export type {
+  DocWorkflowNodeProgress,
+  DocWorkflowProgressData,
+  DocWorkflowStage,
+  DocWorkflowStageData,
+  DocWorkflowStageStatus,
+} from '@shared/types/doc-workflow';

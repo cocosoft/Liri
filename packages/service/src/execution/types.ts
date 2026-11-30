@@ -93,18 +93,16 @@ export function isActiveStatus(status: ExecutionStatus): boolean {
  * `prepared`/`succeeded` 未采纳：① `prepared` 无生产者（`recordToolCall` 落盘即 `running`，
  * 与 `running` 不可区分）；② `completed` 与 `executions` 表 `COMPLETED` 同源，改名需数据迁移
  * 且破坏"数出同源"（用户偏好），零功能收益。
+ *
+ * 2026-12-01（packages 独立化 P2）：**取值**下沉 `shared/types/tool-call-status.ts`（流式契约
+ * `ChatStreamChunk` 需要它，而 shared 不能反向依赖 service）；**转移规则**仍留在本文件。
  */
-export const TOOL_CALL_STATUSES = [
-  /** 已开始、未结算（`recordToolCall` 落盘；`:404`/`:429`） */
-  'running',
-  /** 结算：成功 */
-  'completed',
-  /** 结算：失败（携 `error`） */
-  'failed',
-  /** 恢复期结算：副作用是否发生**不可知**（P0-4） */
-  'unknown',
-] as const;
-export type ToolCallStatus = (typeof TOOL_CALL_STATUSES)[number];
+import {
+  TOOL_CALL_STATUSES,
+  type ToolCallStatus,
+} from '@shared/types/tool-call-status';
+
+export { TOOL_CALL_STATUSES, type ToolCallStatus };
 
 /** 初始状态（`recordToolCall` 落盘值）—— 避免 SQL 中出现裸字面量 */
 export const TOOL_CALL_INITIAL_STATUS: ToolCallStatus = 'running';

@@ -67,7 +67,7 @@
 |---|---|---|
 | INV-EC-C1 | 新输入必须显式归为 steer/queue/abort，不得隐式中止在飞工具 | partial |
 | INV-EC-C2 | 中断归因唯一，用户文案由归因派生 | partial |
-| INV-EC-C3 | 审批为调用级挂起，批准后从同一 callSeq 续跑 | gap |
+| INV-EC-C3 | 审批为调用级挂起，批准后从同一 callSeq 续跑 | partial |
 | INV-EC-C4 | 生命周期迁移只走状态机，非法迁移 fail-fast | partial |
 | INV-EC-A1 | 可执行性单一判定点，预检与执行同源 | partial |
 | INV-EC-A2 | 批准即等价于可执行，注定被拦不发卡 | partial |
@@ -88,8 +88,9 @@
 
 ## §3 治理缺口（`gap` / `partial`）—— 如实登记，不粉饰
 
-> **执行契约链（EC）缺口（2026-11-30，S2-a 更新）**：`gap` 7 条 —— C3 / A3 / A4 / A5 / B3 / O3 / O5。
-> `partial` 10 条 —— C1 / C2 / C4 / A1 / A2 / B1 / B2 / B4 / O2 / O4；`verified` 1 条 —— O1（`fc8943df4` 已修，S1 复核）。
+> **执行契约链（EC）缺口（2026-11-30，S2-b-1 更新）**：`gap` 6 条 —— A3 / A4 / A5 / B3 / O3 / O5。
+> `partial` 11 条 —— C1 / C2 / C3 / C4 / A1 / A2 / B1 / B2 / B4 / O2 / O4；`verified` 1 条 —— O1（`fc8943df4` 已修，S1 复核）。
+> C3 边界：快照与续跑复用已实现（开关 `APPROVAL_CALL_SUSPEND` 默认关），但严格等式门禁在真实会话多数 miss ⇒ 未到 verified。
 
 | ID | 缺口 | 处置（触发条件） |
 |---|---|---|

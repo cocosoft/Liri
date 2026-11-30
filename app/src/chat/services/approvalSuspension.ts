@@ -12,11 +12,34 @@
  */
 import { feature } from '@openliri/kernel';
 import { getLogger } from '@openliri/infra/monitoring';
+import { hashContent } from '@openliri/infra/security';
 import type { ChatMessage } from '@modules/ai';
 import type { ToolCall, ToolResult } from '@modules/session/types/tool.js';
 import { getSessionSuspensionRegistry } from './SessionSuspensionRegistry';
 
 const logger = getLogger('chat:approvalSuspension');
+
+/**
+ * 对象键按字典序重排后 JSON 化（"逐字节相等"的归一实现，S2-b-1 口径 B）。
+ *
+ * 键的插入顺序由各自构造路径决定，不承载语义 ⇒ 比较前归一；数组顺序**保留**（消息顺序有语义）。
+ * 同时也是 `apiMessagesHash` 的输入（与命中判定同一口径，避免"哈希相同但比较不同"）。
+ */
+export function canonicalJson(value: unknown): string {
+  const normalize = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(normalize);
+    if (v && typeof v === 'object') {
+      const obj = v as Record<string, unknown>;
+      return Object.fromEntries(
+        Object.keys(obj)
+          .sort()
+          .map((k) => [k, normalize(obj[k])])
+      );
+    }
+    return v;
+  };
+  return JSON.stringify(normalize(value));
+}
 
 /** 只读取 `loopState` 的两个字段（避免把整个 loop 实例暴露给本模块） */
 interface LoopStateLike {
@@ -45,16 +68,27 @@ export function saveApprovalSuspensionSnapshot(
     .map((pr) => pr.normalizedToolCall.id);
   if (pendingCallIds.length === 0) return false;
 
+  const suspendedAtCallSeq = toolCallSeqMap?.get(pendingCallIds[0]) ?? 0;
+  // 事件契约（3b）：`turn/end.suspendedAtCallSeq` 与开关无关 —— 开关关时只记这一个数字，
+  // 不保存输入数组（零内存驻留）；`_writeTurnEnd` 取走后即删。
+  getSessionSuspensionRegistry().recordSuspendSeq(
+    sessionId,
+    suspendedAtCallSeq
+  );
+
   // 开关关 ⇒ 只回报"在等审批"，不保存（避免长会话内存驻留）
   if (!feature('APPROVAL_CALL_SUSPEND')) return true;
 
   try {
+    // 浅拷贝数组：快照与后续 loop 演化解耦
+    const apiMessages = [...loopState.messages] as unknown as ChatMessage[];
     const outcome = getSessionSuspensionRegistry().save({
       sessionId,
-      suspendedAtCallSeq: toolCallSeqMap?.get(pendingCallIds[0]) ?? 0,
+      suspendedAtCallSeq,
       pendingCallIds,
-      // 浅拷贝数组：快照与后续 loop 演化解耦
-      apiMessages: [...loopState.messages] as unknown as ChatMessage[],
+      apiMessages,
+      // 只落哈希（事件可观测），全文不重复落盘（§1.6 由 context/model-input 承担）
+      apiMessagesHash: hashContent(canonicalJson(apiMessages)),
       toolTurnCount: loopState.toolTurnCount,
       createdAt: Date.now(),
     });

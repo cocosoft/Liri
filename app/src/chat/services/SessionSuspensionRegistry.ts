@@ -33,6 +33,12 @@ export interface SuspendedCallContext {
   pendingCallIds: string[];
   /** ★ 唯一复用对象：暂停时模型可见输入 */
   apiMessages: ChatMessage[];
+  /**
+   * 输入内容稳定哈希（`hashContent(canonicalJson(apiMessages))`，S2-b-1 步骤3b）。
+   *
+   * 只用于 `session/suspension` 事件的可观测（不落输入全文）；命中判定仍以逐字节比较为准。
+   */
+  apiMessagesHash: string;
   /** 已消耗的工具轮次（续跑续用预算，不从头计） */
   toolTurnCount: number;
   createdAt: number;
@@ -51,6 +57,14 @@ export interface SaveSuspensionOutcome {
 export class SessionSuspensionRegistry {
   /** key = sessionId；Map 的插入顺序即 LRU 顺序（命中不重排，保存时重排） */
   private readonly entries = new Map<string, SuspendedCallContext>();
+
+  /**
+   * 挂起点 seq 的**轻量旁路**（`sessionId → assistant/tool_call seq`）。
+   *
+   * 为什么与快照分开：`turn/end.suspendedAtCallSeq` 属事件契约，应与开关无关地可观测；
+   * 而快照数组只在开关开启时保存。这里只记一个数字，`_writeTurnEnd` 取走后即删。
+   */
+  private readonly suspendSeqHints = new Map<string, number>();
 
   constructor(private readonly now: () => number = () => Date.now()) {}
 
@@ -94,8 +108,27 @@ export class SessionSuspensionRegistry {
     return this.entries.get(sessionId);
   }
 
+  /**
+   * 记录本回合的挂起点 seq（与开关无关；`0` = 未知，不记）。
+   *
+   * 写入侧在判定「本轮在等审批」时调用一次；`_writeTurnEnd` 取走后即删（同一 turn 只消费一次）。
+   */
+  recordSuspendSeq(sessionId: string, suspendedAtCallSeq: number): void {
+    if (suspendedAtCallSeq > 0) {
+      this.suspendSeqHints.set(sessionId, suspendedAtCallSeq);
+    }
+  }
+
+  /** **原子取走**挂起点 seq（`turn/end` 写事件字段；未记录 ⇒ `undefined`） */
+  takeSuspendSeq(sessionId: string): number | undefined {
+    const seq = this.suspendSeqHints.get(sessionId);
+    if (seq !== undefined) this.suspendSeqHints.delete(sessionId);
+    return seq;
+  }
+
   /** 主动清理（会话删除 / 用户放弃） */
   clear(sessionId: string): boolean {
+    this.suspendSeqHints.delete(sessionId);
     return this.entries.delete(sessionId);
   }
 
@@ -108,6 +141,7 @@ export class SessionSuspensionRegistry {
   /** 清理全部（仅测试/进程收尾） */
   clearAll(): void {
     this.entries.clear();
+    this.suspendSeqHints.clear();
   }
 
   /** 删除过期条目，返回被删的会话 id */

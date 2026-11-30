@@ -19679,6 +19679,32 @@
       ],
       "changelog": [],
       "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EC-A3-READONLY-FASTLANE）"
+    },
+    {
+      "id": "EC-A5-ENV-BLOCKED-STEERING",
+      "title": "环境阻塞先 steering 纠偏、后收尾 —— INV-EC-A5",
+      "source": "",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/query/src/query/ReActLoop.ts",
+        "app/tests/query/environmentBlockedSteering.test.ts"
+      ],
+      "tests": [
+        "app/tests/query/environmentBlockedSteering.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EC-A5-ENV-BLOCKED-STEERING）"
     }
   ]
 }

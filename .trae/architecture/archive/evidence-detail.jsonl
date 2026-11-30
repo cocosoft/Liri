@@ -9108,3 +9108,11 @@
 {"id":"EC-A3-READONLY-FASTLANE","k":"code#1","i":0,"c":"packages/infra/src/security/BashSecurityAnalyzer.ts"}
 {"id":"EC-A3-READONLY-FASTLANE","k":"code#2","i":0,"c":"app/tests/security/readOnlyFastLane.test.ts"}
 {"id":"EC-A3-READONLY-FASTLANE","k":"tests#0","i":0,"c":"app/tests/security/readOnlyFastLane.test.ts"}
+{"id":"EC-A5-ENV-BLOCKED-STEERING","k":"title","i":0,"c":"环境阻塞先 steering 纠偏、后收尾 —— INV-EC-A5"}
+{"id":"EC-A5-ENV-BLOCKED-STEERING","k":"rootCause","i":0,"c":"checkCircuitBreaker 对 environment_blocked 只做计数：第 1 轮不注入任何指令，第 2 轮直接以 turn_blocked 收口；模型不知道被拦原因与改道方向，只能换写法盲试。"}
+{"id":"EC-A5-ENV-BLOCKED-STEERING","k":"change","i":0,"c":"未达 maxConsecutiveBlockedTurns 前 queueSteering(source=orchestrator, 走既有 context/steering 红线)；文案按 failureKind 给可执行改道方向；同一连击只注入一次，progress 清零时复位；阈值 0 不注入。"}
+{"id":"EC-A5-ENV-BLOCKED-STEERING","k":"verify","i":0,"c":"新增 4 例：steering 先于收尾 error 事件、改道成功后不终止、3 轮连击只注入 1 次、阈值 0 不注入；tests/query 全量 637 例 0 失败；app typecheck 0；lint:query 0 error；lint:invariants 通过。"}
+{"id":"EC-A5-ENV-BLOCKED-STEERING","k":"boundary","i":0,"c":"只覆盖主会话骨架；子代理（SubAgentEngine）复用同一骨架故自动生效，但未单测；真实长会话的硬停下降读数待 S5 golden 标本；INV-EC-A5 记 partial。"}
+{"id":"EC-A5-ENV-BLOCKED-STEERING","k":"code#0","i":0,"c":"packages/query/src/query/ReActLoop.ts"}
+{"id":"EC-A5-ENV-BLOCKED-STEERING","k":"code#1","i":0,"c":"app/tests/query/environmentBlockedSteering.test.ts"}
+{"id":"EC-A5-ENV-BLOCKED-STEERING","k":"tests#0","i":0,"c":"app/tests/query/environmentBlockedSteering.test.ts"}

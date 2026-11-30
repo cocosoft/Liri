@@ -16,8 +16,20 @@ import {
   type CompactionOutcome,
 } from '@modules/context';
 import type { LiriEvent } from '@modules/session/types/events.js';
+import { addLogHandler } from '@openliri/infra/monitoring/logs/Logger';
+import type { StructuredLogEntry } from '@openliri/infra/monitoring/logs/types';
 
 type CapturedEvent = { type: string; data: Record<string, unknown> };
+
+/** 捕获结构化日志（B4：决策日志必须标明用的是哪把尺子） */
+function captureLogs(): {
+  entries: StructuredLogEntry[];
+  stop: () => void;
+} {
+  const entries: StructuredLogEntry[] = [];
+  const stop = addLogHandler((entry) => entries.push(entry));
+  return { entries, stop };
+}
 
 const singleton = compactionOrchestrator as unknown as {
   compact: (...args: unknown[]) => Promise<CompactionOutcome>;
@@ -34,6 +46,8 @@ function makeDeps(options: {
   state: AgentPreReasoningDeps['loopState'];
   events: CapturedEvent[];
   threshold?: number;
+  /** B4：让"统一评估"路径也触发（默认 skip，只走分层窗口路径） */
+  evalDecision?: 'skip' | 'trigger';
 }): AgentPreReasoningDeps {
   const { state, events } = options;
   return {
@@ -45,12 +59,12 @@ function makeDeps(options: {
     // 估值恒超分层窗口，确保路径①触发（真实压缩结果由 stub 决定）
     estimateMessagesTokens: () => 100_000,
     checkBeforeRequest: async () => ({
-      decision: 'skip' as const,
-      rawInputTokens: 0,
-      uncalibratedTotal: 0,
-      calibratedTotal: 0,
+      decision: options.evalDecision ?? ('skip' as const),
+      rawInputTokens: 200_000,
+      uncalibratedTotal: 200_000,
+      calibratedTotal: 200_000,
       estimateLowerBound: false,
-      maxTokens: 1_000_000,
+      maxTokens: 200_000,
       ratio: 0.9,
     }),
     options: { model: 'test-model' },
@@ -156,5 +170,43 @@ describe('INV-EC-B2：no_effect 达阈值 ⇒ 告知一次（不中断）', () =
     singleton.compact = async () => ({ messages: [], applied: false });
     await runBeforeReasoning(deps);
     expect(noEffectEvents(events)).toHaveLength(1);
+  });
+});
+
+describe('INV-EC-B4：压缩决策日志标明所用尺子', () => {
+  test('分层窗口触发 ⇒ layer；统一评估 ⇒ model（两把尺子不混算）', async () => {
+    process.env['REACT_LAYER_WINDOW_TOKENS'] = '10';
+    singleton.compact = async () => ({ messages: [], applied: false });
+
+    const capture = captureLogs();
+    try {
+      const state = {
+        messages: [{ role: 'user', content: 'x'.repeat(400) }],
+        toolTurnCount: 1,
+        lastCompactRatio: 0.9,
+      };
+      await runBeforeReasoning(
+        makeDeps({
+          state,
+          events: [],
+          // 阈值抬高，避免本用例触发告知（只验日志标注）
+          threshold: 3,
+          evalDecision: 'trigger',
+        })
+      );
+    } finally {
+      capture.stop();
+    }
+
+    const byMessage = (needle: string): StructuredLogEntry[] =>
+      capture.entries.filter((e) => e.message.includes(needle));
+
+    const layered = byMessage('分层窗口压缩触发');
+    expect(layered).toHaveLength(1);
+    expect(layered[0]?.data?.['windowBasis']).toBe('layer');
+
+    const evaluated = byMessage('工具轮内压缩评估触发');
+    expect(evaluated).toHaveLength(1);
+    expect(evaluated[0]?.data?.['windowBasis']).toBe('model');
   });
 });

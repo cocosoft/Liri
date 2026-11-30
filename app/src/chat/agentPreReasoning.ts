@@ -284,6 +284,9 @@ export async function runBeforeReasoning(
           messageCount: deps.loopState.messages.length,
           estimatedTokens: estLayer,
           layerWindow: layerWindowTokens,
+          // INV-EC-B4（2026-12-01）：**标明本次判定用的尺子** —— 分层工作集窗口，
+          // 不是模型窗口；两把尺子不得相减/相除算节省率（节省率只用同一估值器的前后值）。
+          windowBasis: 'layer',
         });
         // 反向信号（2026-09-02 v1.1 §3.2）：压力下窗口收紧导致同一任务内
         // 反复分层压缩（可能过度收紧/重做）→ 上报 monitor，60s 内 ≥2 次放宽窗口
@@ -359,6 +362,8 @@ export async function runBeforeReasoning(
           logger.info('reactToolLoop:compact_steady_state_skip', {
             sessionId: session.id,
             ratio: Number(ratio.toFixed(3)),
+            // INV-EC-B4：本判定按**模型窗口**（`checkBeforeRequest` 的 maxTokens）算占用比
+            windowBasis: 'model',
             windowTokens: evalResult.maxTokens,
             calibratedTotal: evalResult.calibratedTotal,
             consecutiveNoEffect: deps.loopState.consecutiveCompactNoEffect,
@@ -368,6 +373,8 @@ export async function runBeforeReasoning(
           logger.info('reactToolLoop:工具轮内压缩评估触发', {
             sessionId: session.id,
             decision: evalResult.decision,
+            // INV-EC-B4：本判定按**模型窗口**（不是 45K 分层窗口）
+            windowBasis: 'model',
             rawInputTokens: evalResult.rawInputTokens,
             calibratedTotal: evalResult.calibratedTotal,
             maxTokens: evalResult.maxTokens,

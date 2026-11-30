@@ -77,7 +77,7 @@
 | INV-EC-B1 | 上下文窗口单一事实源（含 UUID 别名） | partial |
 | INV-EC-B2 | 压缩单调有效，no_effect 不静默转截断 | partial |
 | INV-EC-B3 | 上下文丢弃必须显式留痕 | partial |
-| INV-EC-B4 | 分层窗口与模型窗口不混算 | partial |
+| INV-EC-B4 | 分层窗口与模型窗口不混算 | verified |
 | INV-EC-O1 | 模型可见即已落盘，工具参数不得落空对象 | verified |
 | INV-EC-O2 | 工具结果失败必须如实归因 | partial |
 | INV-EC-O3 | 工具结果内容完整性（乱码/截断须归因） | gap |

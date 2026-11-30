@@ -331,6 +331,9 @@ export class StreamPipeline {
       messageCount: this.ctx.apiMessages.length,
       estimatedTokens: beforeCompact,
       skipTier3Sync: true,
+      // INV-EC-B4（2026-12-01）：本路径按**模型窗口**判定（`resolveMaxContextTokens`），
+      // 不是 45K 分层工作集窗口；两者不得混算节省率。
+      windowBasis: 'model',
     });
 
     // 压缩结果（try 内赋值，供完成日志引用）；B3-3：含可选 `failure` 归因

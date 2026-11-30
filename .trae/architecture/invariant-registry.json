@@ -460,11 +460,15 @@
       "id": "INV-EC-B1",
       "title": "上下文窗口单一事实源",
       "statement": "模型窗口只从 model_registry.context_window 解析（含 UUID 别名）；压缩、预算、截断共用同一把尺子，禁止第二套常量。",
-      "sources": ["packages/infra/src/utils/ContextWindowResolver.ts", "app/src/ai/models/ModelRegistry.ts"],
+      "sources": [
+        "packages/infra/src/utils/ContextWindowResolver.ts",
+        "app/src/ai/models/ModelRegistry.ts",
+        "app/src/chat/services/ChatHelper.ts"
+      ],
       "tests": ["app/tests/ai/contextWindowAlias.test.ts"],
       "level": "unit",
       "status": "partial",
-      "reopenWhen": "新增模型引用形态（UUID / 别名）、调整窗口解析或预算构造时。",
+      "reopenWhen": "新增模型引用形态（UUID / 别名）、调整窗口解析、消费面窗口入口或默认回落值时。",
       "specs": [".trae/specs/token-accounting-unification.md"]
     },
     {
@@ -505,11 +509,18 @@
       "id": "INV-EC-B4",
       "title": "阈值口径分层且不混算",
       "statement": "分层工作集窗口（REACT_LAYER_WINDOW_TOKENS）与模型窗口是两个概念；决策日志须标明所用尺子，禁止两把尺子相减 / 相除计算节省率。",
-      "sources": ["app/src/chat/agentPreReasoning.ts"],
-      "tests": ["app/tests/chat/orchestrator/compactionTokenPair.test.ts"],
+      "sources": [
+        "app/src/chat/agentPreReasoning.ts",
+        "app/src/chat/pipeline/StreamPipeline.ts",
+        "app/src/context/compaction/CompactionOrchestrator.ts"
+      ],
+      "tests": [
+        "app/tests/chat/orchestrator/compactionTokenPair.test.ts",
+        "app/tests/chat/compactionNoEffectNotice.test.ts"
+      ],
       "level": "unit",
-      "status": "partial",
-      "reopenWhen": "调整任一窗口阈值，或新增 token 节省率 / 水位展示时。",
+      "status": "verified",
+      "reopenWhen": "调整任一窗口阈值、决策日志的 windowBasis 标注，或新增 token 节省率 / 水位展示时。",
       "specs": [".trae/specs/token-accounting-unification.md"]
     },
     {

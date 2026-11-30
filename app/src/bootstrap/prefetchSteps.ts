@@ -32,7 +32,7 @@ export async function awaitCriticalPrefetches(): Promise<void> {
 /** T1.75: 初始化 ACP 模块桥接（非阻塞，失败不影响主流程） */
 export function startAcpModuleBridge(deps: BootStepDeps): void {
   const { logger } = deps;
-  import('@openliri/service/bridge/ModuleBridgeSetup')
+  import('@modules/bootstrap/moduleBridge/ModuleBridgeSetup')
     .then(({ setupModuleBridgeOnStartup }) => {
       setupModuleBridgeOnStartup().catch((err) => {
         logger.warning('ACP 模块桥接初始化异常（非致命）', {

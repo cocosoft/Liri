@@ -598,6 +598,7 @@
       "app/src/ai/translation/TranslationService.ts",
       "app/src/ai/translation/types.ts",
       "app/src/ai/transports/types.ts",
+      "app/src/bootstrap/moduleBridge/ModuleBridgeRuntime.ts",
       "app/src/bootstrap/state.ts",
       "app/src/chat/components/MessageSelector.tsx",
       "app/src/chat/launchers/PdcaLauncher.ts",
@@ -1051,7 +1052,6 @@
       "packages/service/src/bridge/error/BridgeErrorHandler.ts",
       "packages/service/src/bridge/managers/PollManager.ts",
       "packages/service/src/bridge/messaging/BridgeMessaging.ts",
-      "packages/service/src/bridge/ModuleBridgeRuntime.ts",
       "packages/service/src/bridge/SessionRunner.ts",
       "packages/service/src/bridge/types/index.ts",
       "packages/service/src/bridge/utils/debugUtils.ts",
@@ -2468,8 +2468,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "S4/B2：压缩无效告知事件复用既有 failed 词汇（事件相位，非新增状态机）",
-  "generatedAt": "2026-11-30T15:57:11.027Z",
+  "reason": "ModuleBridge 由 packages/service 迁入 app/src/bootstrap/moduleBridge（组合根归 app）；同一文件既有的 ACP 事件字面量首次进入 app 扫描面，非新增状态语义",
+  "generatedAt": "2026-11-30T22:54:47.518Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

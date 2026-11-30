@@ -58,9 +58,38 @@
 
 > 路径相对**仓库根**；源码路径省略 `app/src/` 前缀（除 `shared/` 外）。完整路径见 `invariant-registry.json`。
 
+### §2.1 执行契约链（EC-1 ~ EC-4，2026-11-30 增补）
+
+> 来源：`dev_docs/20261130/长链路执行治理体系-方案.md`。18 条按四类分组：控制权 `C*` / 准入 `A*` / 容量 `B*` / 观测 `O*`。
+> 本节只列**人读摘要**；`sources` / `tests` / `reopenWhen` / `specs` 以 `invariant-registry.json` 为准。
+
+| ID | 不变量（摘要） | 状态 |
+|---|---|---|
+| INV-EC-C1 | 新输入必须显式归为 steer/queue/abort，不得隐式中止在飞工具 | gap |
+| INV-EC-C2 | 中断归因唯一，用户文案由归因派生 | partial |
+| INV-EC-C3 | 审批为调用级挂起，批准后从同一 callSeq 续跑 | gap |
+| INV-EC-C4 | 生命周期迁移只走状态机，非法迁移 fail-fast | partial |
+| INV-EC-A1 | 可执行性单一判定点，预检与执行同源 | partial |
+| INV-EC-A2 | 批准即等价于可执行，注定被拦不发卡 | partial |
+| INV-EC-A3 | 只读探测免问，不被多层安全规则误伤 | gap |
+| INV-EC-A4 | 拦截提示必须可照抄执行 | gap |
+| INV-EC-A5 | 环境阻塞先 steering 纠偏，后收尾 | gap |
+| INV-EC-B1 | 上下文窗口单一事实源（含 UUID 别名） | partial |
+| INV-EC-B2 | 压缩单调有效，no_effect 不静默转截断 | partial |
+| INV-EC-B3 | 上下文丢弃必须显式留痕 | gap |
+| INV-EC-B4 | 分层窗口与模型窗口不混算 | partial |
+| INV-EC-O1 | 模型可见即已落盘，工具参数不得落空对象 | gap |
+| INV-EC-O2 | 工具结果失败必须如实归因 | partial |
+| INV-EC-O3 | 工具结果内容完整性（乱码/截断须归因） | gap |
+| INV-EC-O4 | 用户可见运行状态与后端同源 | partial |
+| INV-EC-O5 | 每条不变量必须有可复查读数 | gap |
+
 ---
 
 ## §3 治理缺口（`gap` / `partial`）—— 如实登记，不粉饰
+
+> **执行契约链（EC）缺口（2026-11-30）**：`gap` 9 条 —— C1 / C3 / A3 / A4 / A5 / B3 / O1 / O3 / O5。
+> `partial` 9 条 —— C2 / C4 / A1 / A2 / B1 / B2 / B4 / O2 / O4。处置顺序见方案 §7（S1 观测 → S2 控制权 → S3 准入 → S4 容量 → S5 golden）。
 
 | ID | 缺口 | 处置（触发条件） |
 |---|---|---|

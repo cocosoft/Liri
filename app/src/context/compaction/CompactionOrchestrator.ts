@@ -436,6 +436,9 @@ export class CompactionOrchestrator {
           estimateLowerBound: decision.estimateLowerBound,
           reason: decision.reason ?? null,
           sessionId: ctx.sessionId,
+          // INV-EC-B4（2026-12-01）：决策用的是**模型窗口**（tracker.maxTokens），
+          // 与 45K「分层工作集窗口」是两个概念；不得跨尺相减/相除算节省率。
+          windowBasis: 'model',
         });
 
         // Skip：无需压缩（可被「预算低水位 × Schema 熵」升级，默认关）
@@ -445,6 +448,8 @@ export class CompactionOrchestrator {
             logger.debug('compaction:skip', {
               ratio: Number(decision.ratio.toFixed(3)),
               reason: decision.reason ?? 'below warning threshold',
+              // INV-EC-B4：占用比按**模型窗口**算
+              windowBasis: 'model',
             });
             return { messages, applied: false };
           }
@@ -498,6 +503,8 @@ export class CompactionOrchestrator {
           beforeTokens: decision.rawInputTokens,
           afterTokens: estimateMessagesTokens(result.messages),
           elapsedMs: Date.now() - startTime,
+          // INV-EC-B4：前后值**同一估值器**（内容口径）⇒ 可相减；与分层窗口无换算关系
+          windowBasis: 'model',
         });
         return result;
       } finally {

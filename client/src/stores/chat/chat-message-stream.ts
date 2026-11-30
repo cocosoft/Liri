@@ -45,6 +45,7 @@ import {
 } from "./chat-stream-chunk";
 import type { MessageSet, MessageGet } from "./chat-message.types";
 import { EventBasedStreamAggregator } from "./streaming/EventBasedStreamAggregator";
+import { isServerStillStreaming, scheduleFlushWhenIdle } from "./serverBusy";
 import { trajectoryService } from "@/services/trajectoryService";
 // 每轮助手回复耗时写入判据（纯函数单一事实源；口径见该模块 JSDoc）
 import { shouldRecordTurnDuration } from "./turnDuration";
@@ -123,6 +124,28 @@ export async function streamMessageImpl(
       return;
     }
     prevController.abort();
+  }
+
+  // INV-EC-C1（2026-11-30，S2-a）：**以服务端为准**判定是否仍在执行。
+  // 客户端 `isStreaming` 可能滞后（SSE 断链 / 多端 / 重启未同步）⇒ 此处若直接发新流，
+  // 后端会以"新流顶替"隐式中止在飞工具（真机 11 个 aborted 回合的成因）。
+  // 仍在执行 ⇒ 入队（不发起新流），并由 `scheduleFlushWhenIdle` 在服务端空闲后排空。
+  if (messageQueueEnabled && !existingUserMessageId) {
+    const serverBusy = await isServerStillStreaming(sid);
+    if (serverBusy) {
+      get().enqueueMessage(content, sessionId);
+      logger.info(
+        "streamMessage: 服务端仍在执行，已入队（不发起新流、不中止在飞工具）",
+        { sessionId: sid },
+      );
+      scheduleFlushWhenIdle({
+        sessionId: sid,
+        isBusy: isServerStillStreaming,
+        hasQueued: () => get().messageQueue.length > 0,
+        onIdle: () => get().dequeueAndSend(sid),
+      });
+      return;
+    }
   }
 
   // P1-1 修复：流式发送使会话缓存失效（staleSessionCache）。

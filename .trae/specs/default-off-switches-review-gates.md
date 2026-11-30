@@ -455,6 +455,11 @@ seq 生效待**新会话**复测。
 （含 `apiMessagesHash`、`messageCount` 7/17）；`miss` = 1 `missing` + 2 `messages-differ`（口径 B 按预期）；
 `assistant/tool_call` 7 条（审批前置调用已补写）。⇒ `5da731d42` + `54f7c098e` 的三处修复真机生效。
 
+**开关开窗口读数（截至 2026-11-30，`--since` 当日）**：28 回合 / 23 `awaiting`（82.1%）；
+`saved` 4、`hit` 0、`miss` 24（hit 0%，样本 24；`missing` 4 / `messages-differ` 18 /
+`pending-mismatch` 2）；`turn/end` 带 `suspendedAtCallSeq` 3 条。与基线估算一致：严格等式门禁下
+真实会话几乎必 miss，支撑判据③「hit 如实记录、不设阈值」。
+
 ---
 
 ## 3. 观测点 O1–O5（触发条件可操作化的**使能步**）

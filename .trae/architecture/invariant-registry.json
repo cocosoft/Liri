@@ -333,11 +333,11 @@
       "id": "INV-EC-C1",
       "title": "新输入不得隐式中止在飞工具",
       "statement": "同一会话同一时刻只有一个活动执行者；用户新输入必须显式归类为 steer / queue / abort 之一，不得因「新请求顶替旧流」隐式中止正在执行的工具调用。",
-      "sources": ["app/src/chat/manager/streamSetup.ts", "client/src/stores/featureFlags.ts"],
-      "tests": [],
+      "sources": ["app/src/chat/manager/streamSetup.ts", "client/src/stores/chat/serverBusy.ts", "client/src/stores/chat/chat-message-stream.ts"],
+      "tests": ["client/src/stores/chat/__tests__/messageQueueStream.test.ts"],
       "level": "integration",
-      "status": "gap",
-      "reopenWhen": "修改同会话并发流的顶替策略、消息队列（message_queue）或 steering 通道时。",
+      "status": "partial",
+      "reopenWhen": "修改同会话并发流的顶替策略、消息队列（message_queue）或 steering 通道时；服务端仍保留「新流顶替」兜底（待 S2-b 改挂起/排队）。",
       "specs": [".trae/specs/execution-lifecycle-ownership.md"]
     },
     {

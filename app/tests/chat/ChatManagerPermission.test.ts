@@ -152,10 +152,12 @@ describe('ChatManager 权限三态化（P0-2/P1-2）', () => {
   });
 
   it('ask + 放行缓存命中 → 跳过 ask 直接放行执行（不弹卡）', async () => {
-    // 模拟批准后 LLM 重发：命令 hash 已在放行缓存中
+    // 模拟批准后 LLM 重发：命令 hash 已在放行缓存中。
+    // 命令刻意避开危险词 token（`echo format` 会命中 DANGEROUS_COMMANDS 的 `format`
+    // ⇒ 执行期硬拦截；S3/A1 起预检在发卡前就会拦下它，与本用例要验的「放行缓存」无关）。
     getApprovedCommandRegistry().approve(
       'session-1',
-      hashCommand('echo format')
+      hashCommand('echo hello')
     );
     cm.setPermissionManager(
       makePermissionManager({
@@ -167,7 +169,7 @@ describe('ChatManager 权限三态化（P0-2/P1-2）', () => {
     const result = await cm.executeTool({
       id: 'tool-5',
       name: 'bash',
-      arguments: { command: 'echo format' },
+      arguments: { command: 'echo hello' },
       sessionId: 'session-1',
     } as ToolCall);
     // 非 awaiting_approval → 已放行；无 toolRegistry → 执行错误（而非审批卡片）

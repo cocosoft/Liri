@@ -49,6 +49,7 @@ import type {
   Message,
   StreamMessageOptions,
 } from '@modules/session/types/message.js';
+import type { LiriEventMap } from '@modules/session/types/eventPayloads.js';
 import type {
   ChatResponse,
   ChatMessage,
@@ -63,6 +64,24 @@ import { formatAttachedImagesBlock } from '../services/ImageContextService.js';
 import { withPhase } from '@openliri/infra/diagnostics';
 
 const logger = getLogger('chat:pipeline');
+
+/**
+ * S4/B3（2026-11-30，INV-EC-B3）：一次上下文截断的可对账记录。
+ *
+ * 由 `_truncateApiMessages` 产出、`compactContext()` 透出；流式路径
+ * （`streamMessageFlow`）据此落 `context/compaction{phase:'truncated'}` 事件——
+ * 修复前截断只有 `logger.debug('截断消息')`，用户与模型都无法知道"丢了几条、丢了多少 token"。
+ */
+export interface ContextTruncationRecord {
+  /** 实际丢弃的消息条数 */
+  droppedMessages: number;
+  /** 截断前 token（与 afterTokens 同一估值器，可直接相减） */
+  beforeTokens: number;
+  /** 截断后 token */
+  afterTokens: number;
+  /** 归因（写入事件的 `truncateReason`） */
+  reason: NonNullable<LiriEventMap['context/compaction']['truncateReason']>;
+}
 
 /** 消息内容 → 保留度探针用纯文本（非字符串按 JSON 展平；空 ⇒ ''） */
 function messageText(message: unknown): string {
@@ -284,12 +303,13 @@ export class StreamPipeline {
     );
   }
 
-  /** 上下文压缩 */
+  /** 上下文压缩（S4/B3：发生有损丢弃时额外透出 `truncated` 供调用方落事件） */
   async compactContext(): Promise<{
     applied: boolean;
     beforeTokens: number;
     afterTokens: number;
     savedPercent: number;
+    truncated?: ContextTruncationRecord;
   }> {
     const otel = getOTelTracing();
     const span = otel.startSpan('chat:pipeline:compactContext', {
@@ -315,6 +335,8 @@ export class StreamPipeline {
 
     // 压缩结果（try 内赋值，供完成日志引用）；B3-3：含可选 `failure` 归因
     let compResult: CompactionOutcome | undefined;
+    // S4/B3：本次调用是否发生**有损截断**（四条路径至多命中一条）
+    let truncated: ContextTruncationRecord | null = null;
 
     try {
       compResult = await compactionOrchestrator.compact(
@@ -346,7 +368,12 @@ export class StreamPipeline {
             afterTokens: postAfter,
             maxCtx: postMaxCtx,
           });
-          await this._truncateApiMessages(postMaxCtx, session.id);
+          truncated =
+            (await this._truncateApiMessages(
+              postMaxCtx,
+              session.id,
+              'post_compaction_overflow'
+            )) ?? truncated;
         }
       } else {
         // B3-3（2026-09-23）：压缩**失败**（编排器已结构化归因，`CompactionOutcome.failure`）
@@ -422,10 +449,20 @@ export class StreamPipeline {
                 maxCtx,
               }
             );
-            await this._truncateApiMessages(maxCtx, session.id);
+            truncated =
+              (await this._truncateApiMessages(
+                maxCtx,
+                session.id,
+                'forced_compaction_ineffective'
+              )) ?? truncated;
           }
         } else {
-          await this._truncateApiMessages(maxCtx, session.id);
+          truncated =
+            (await this._truncateApiMessages(
+              maxCtx,
+              session.id,
+              'compaction_not_applied'
+            )) ?? truncated;
         }
       }
     } catch (compErr) {
@@ -437,7 +474,12 @@ export class StreamPipeline {
         error: compErr instanceof Error ? compErr.message : String(compErr),
       });
       const maxCtx = resolveMaxContextTokens(model);
-      await this._truncateApiMessages(maxCtx, session.id);
+      truncated =
+        (await this._truncateApiMessages(
+          maxCtx,
+          session.id,
+          'compaction_exception'
+        )) ?? truncated;
       handleError(compErr, {
         module: 'chat:manager',
         action: 'compaction',
@@ -489,14 +531,25 @@ export class StreamPipeline {
       beforeTokens: beforeCompact,
       afterTokens: estimateMessagesTokens(this.ctx.apiMessages),
       savedPercent,
+      // S4/B3：有损丢弃必须可被上层落事件（无丢弃 ⇒ 不带该键，保持既有载荷形状）
+      ...(truncated ? { truncated } : {}),
     };
   }
 
+  /**
+   * 把 apiMessages 丢到 `maxTokens` 以内（保留 system + 最新消息）。
+   *
+   * S4/B3（2026-11-30）：返回**可对账记录**（丢了几条 / 前后 token / 归因），
+   * 由 `compactContext()` 透出、调用方落 `context/compaction{phase:'truncated'}`；
+   * 无丢弃 ⇒ `null`（不产生噪音事件）。
+   */
   private async _truncateApiMessages(
     maxTokens: number,
-    sessionId: string
-  ): Promise<void> {
-    let totalTokens = estimateMessagesTokens(this.ctx.apiMessages);
+    sessionId: string,
+    reason: ContextTruncationRecord['reason']
+  ): Promise<ContextTruncationRecord | null> {
+    const beforeTokens = estimateMessagesTokens(this.ctx.apiMessages);
+    let totalTokens = beforeTokens;
     // 2026-10-17（M5 收口）：记录被丢弃消息原文，用于**保留度探针**（此前只有 token 体积，
     // 无法回答"关键文件路径/工具名是否被截没了"）。
     const removedTexts: string[] = [];
@@ -517,26 +570,36 @@ export class StreamPipeline {
       });
       totalTokens = estimateMessagesTokens(this.ctx.apiMessages);
     }
+    // S4/B3：没有真的丢消息 ⇒ 不产生截断记录（也不落事件，避免噪音）
+    if (removedTexts.length === 0) return null;
+
     // 保留度探针：只告警、不改行为（阈值与折叠区口径同源）
-    if (removedTexts.length > 0) {
-      const retention = measureRetention(
-        removedTexts.join('\n'),
-        this.ctx.apiMessages.map(messageText).join('\n')
-      );
-      if (
-        retention.total > 0 &&
-        retention.ratio < DEFAULT_RETENTION_WARN_RATIO
-      ) {
-        logger.warn('truncate:low_retention', {
-          sessionId,
-          removedCount: removedTexts.length,
-          ratio: Number(retention.ratio.toFixed(3)),
-          total: retention.total,
-          retained: retention.retained,
-          missing: retention.missing,
-        });
-      }
+    const retention = measureRetention(
+      removedTexts.join('\n'),
+      this.ctx.apiMessages.map(messageText).join('\n')
+    );
+    if (retention.total > 0 && retention.ratio < DEFAULT_RETENTION_WARN_RATIO) {
+      logger.warn('truncate:low_retention', {
+        sessionId,
+        removedCount: removedTexts.length,
+        ratio: Number(retention.ratio.toFixed(3)),
+        total: retention.total,
+        retained: retention.retained,
+        missing: retention.missing,
+      });
     }
+
+    const record: ContextTruncationRecord = {
+      droppedMessages: removedTexts.length,
+      beforeTokens,
+      afterTokens: estimateMessagesTokens(this.ctx.apiMessages),
+      reason,
+    };
+    logger.warn('truncate:applied — 上下文已显式截断', {
+      sessionId,
+      ...record,
+    });
+    return record;
   }
 
   /** Pre-stream hook */

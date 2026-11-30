@@ -482,11 +482,15 @@
       "id": "INV-EC-B3",
       "title": "上下文丢弃必须显式留痕",
       "statement": "任何截断 / 裁剪都必须落事件（丢了什么、多少 token），模型与用户都可感知；无事件即视为丢事件。",
-      "sources": ["app/src/chat/pipeline/StreamPipeline.ts"],
-      "tests": [],
+      "sources": [
+        "app/src/chat/pipeline/StreamPipeline.ts",
+        "app/src/chat/orchestrator/preSendContextProtection.ts",
+        "app/src/chat/orchestrator/streamMessageFlow.ts"
+      ],
+      "tests": ["app/tests/context/contextTruncationEvent.test.ts"],
       "level": "integration",
-      "status": "gap",
-      "reopenWhen": "新增截断 / 裁剪路径，或调整 StreamPipeline 的兜底逻辑时。",
+      "status": "partial",
+      "reopenWhen": "新增截断 / 裁剪路径，或调整 StreamPipeline 的兜底逻辑、发送前保护与 truncated 事件载荷时。",
       "specs": [".trae/specs/context-contract.md"]
     },
     {

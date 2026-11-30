@@ -341,6 +341,8 @@ export interface ChatOrchestratorHost {
       beforeTokens: number;
       afterTokens: number;
       savedPercent: number;
+      /** S4/B3：本次发生了有损截断（无丢弃 ⇒ 缺省），由调用方落 `context/compaction` 事件 */
+      truncated?: import('../pipeline/StreamPipeline.js').ContextTruncationRecord;
     }>;
     repairContent(): string;
     recordUsage(): void;

@@ -48,6 +48,29 @@ interface LoopStateLike {
 }
 
 /**
+ * 工具载荷是否表示「已提交审批、等待用户批准」。
+ *
+ * 形态归一（2026-11-30 真机长程会话实证）：同一字段可能是**对象**
+ * （`{pendingApproval:true}`）或 **JSON 字符串**（工具结果序列化后落盘/重放）——
+ * 原实现只认对象 ⇒ 字符串形态全部漏判：不保存快照、不记挂起点 seq、
+ * `turn/end.suspendedAtCallSeq` 恒 0、`session/suspension{saved}` 不落（22 张卡只写出 0 条 saved）。
+ */
+export function isPendingApprovalPayload(payload: unknown): boolean {
+  if (payload && typeof payload === 'object') {
+    return (payload as { pendingApproval?: unknown }).pendingApproval === true;
+  }
+  if (typeof payload === 'string' && payload.includes('pendingApproval')) {
+    try {
+      const parsed = JSON.parse(payload) as { pendingApproval?: unknown };
+      return parsed.pendingApproval === true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
  * @returns 本轮是否存在「已提交审批、等待用户批准」的调用（= `ActResult.awaitingApproval`）
  */
 export function saveApprovalSuspensionSnapshot(
@@ -60,11 +83,7 @@ export function saveApprovalSuspensionSnapshot(
   }>
 ): boolean {
   const pendingCallIds = processedResults
-    .filter(
-      (pr) =>
-        (pr.result as { result?: { pendingApproval?: unknown } })?.result
-          ?.pendingApproval === true
-    )
+    .filter((pr) => isPendingApprovalPayload(pr.result.result))
     .map((pr) => pr.normalizedToolCall.id);
   if (pendingCallIds.length === 0) return false;
 

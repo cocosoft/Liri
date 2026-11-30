@@ -12,13 +12,12 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "noEmit": true,
-    "typeRoots": ["../../app/node_modules/@types"],
+    "typeRoots": ["../../node_modules/@types"],
     "types": ["node"],
     "baseUrl": ".",
     "paths": {
       "@openliri/kernel": ["./src/index.ts"],
-      "@openliri/kernel/*": ["./src/core/*"],
-      "@opentelemetry/api": ["../../app/node_modules/@opentelemetry/api"]
+      "@openliri/kernel/*": ["./src/core/*"]
     }
   },
   "include": ["src/**/*"],

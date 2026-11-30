@@ -8,7 +8,7 @@
   "compilerOptions": {
     "noEmit": true,
     // 测试用 `bun:test` / Bun 运行时类型；bun-types 不在 @types 下 ⇒ 扩 typeRoots
-    "typeRoots": ["../../app/node_modules/@types", "../../app/node_modules"],
+    "typeRoots": ["../../node_modules/@types", "../../node_modules"],
     "types": ["node", "bun-types"]
   },
   "include": ["src/**/*", "tests/**/*"],

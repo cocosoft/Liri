@@ -19705,6 +19705,34 @@
       ],
       "changelog": [],
       "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EC-A5-ENV-BLOCKED-STEERING）"
+    },
+    {
+      "id": "EC-A1-APPROVAL-PREFLIGHT-FULLGATE",
+      "title": "审批预检覆盖全部不可豁免硬拦截 —— INV-EC-A1 / INV-EC-A2",
+      "source": "",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/tools/bash/bashSecurityGate.ts",
+        "app/src/tools/bash/approvalPreview.ts",
+        "app/src/tools/bash/BashTool.ts",
+        "app/tests/tools/bashApprovalPreview.test.ts"
+      ],
+      "tests": [
+        "app/tests/tools/bashApprovalPreview.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EC-A1-APPROVAL-PREFLIGHT-FULLGATE）"
     }
   ]
 }

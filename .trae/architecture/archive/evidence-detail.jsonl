@@ -9116,3 +9116,13 @@
 {"id":"EC-A5-ENV-BLOCKED-STEERING","k":"code#0","i":0,"c":"packages/query/src/query/ReActLoop.ts"}
 {"id":"EC-A5-ENV-BLOCKED-STEERING","k":"code#1","i":0,"c":"app/tests/query/environmentBlockedSteering.test.ts"}
 {"id":"EC-A5-ENV-BLOCKED-STEERING","k":"tests#0","i":0,"c":"app/tests/query/environmentBlockedSteering.test.ts"}
+{"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"title","i":0,"c":"审批预检覆盖全部不可豁免硬拦截 —— INV-EC-A1 / INV-EC-A2"}
+{"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"rootCause","i":0,"c":"checkApprovalWouldBeBlocked 只委托 checkWhitelistAndSandbox（2026-11-24 的终局预检只解决了白名单层）；路径安全 / 危险命令 / PS 包裹 deny / 分析器 deny 在执行期才判 ⇒ 发卡时无从得知。"}
+{"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"change","i":0,"c":"预检按重放顺序补全：路径安全→危险命令→PS 包裹（只算 deny，ask 仍可批准）→分析器/AST（bypassAsk=true，ask 豁免 deny 否决）→白名单+沙箱；approvalPreview 懒加载同一 BashSecurityAnalyzer 并用 securityIntegrationService 取同源 trustLevel。"}
+{"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"verify","i":0,"c":"新增 5 组用例（四类硬拦截、可审批 ask 不被吞、只读不误伤）；bashApprovalPreview + permissionSingleSource + gateRegistry 39 例全绿；security+permission+tools 全量 3664 例 0 失败；typecheck 0；lint:permission-single-source 通过。"}
+{"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"boundary","i":0,"c":"仍只覆盖 bash（其余工具按 TG04 豁免并写明理由）；预检与重放的顺序靠 commandGateRegistry 对账与逐门用例约束，非同一 runner；跨工具 simulate==execute 全量覆盖仍未做，故 A1/A2 保持 partial。"}
+{"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"code#0","i":0,"c":"app/src/tools/bash/bashSecurityGate.ts"}
+{"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"code#1","i":0,"c":"app/src/tools/bash/approvalPreview.ts"}
+{"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"code#2","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"code#3","i":0,"c":"app/tests/tools/bashApprovalPreview.test.ts"}
+{"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"tests#0","i":0,"c":"app/tests/tools/bashApprovalPreview.test.ts"}

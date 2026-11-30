@@ -12,7 +12,11 @@
  * 其余情形（正常点停止 / 非用户中止 / 定位不到消息）一律保持既有行为。
  */
 import { describe, expect, it } from 'bun:test';
-import { shouldSuppressUserAbortNotice } from '../../src/chat/terminationOutput';
+import {
+  USER_ABORTED_SUFFIX,
+  resolveTerminationOutput,
+  shouldSuppressUserAbortNotice,
+} from '../../src/chat/terminationOutput';
 
 interface StubMessage {
   id: string;
@@ -94,5 +98,36 @@ describe('shouldSuppressUserAbortNotice（Q5：中止与新消息竞态）', () 
         assistantMessageId: 'a1',
       })
     ).toBe(false);
+  });
+});
+
+describe('resolveTerminationOutput：中止收尾（Q5）', () => {
+  const base = {
+    reason: 'aborted' as const,
+    iteration: 1,
+    maxIterations: 20,
+    isLongTaskSignal: false,
+    droppedToolCallsAtStop: 0,
+    maxTotalDurationMs: 600_000,
+  };
+
+  it('新消息已到 ⇒ 不写停止提示，也不落空输出兜底', () => {
+    const out = resolveTerminationOutput({
+      ...base,
+      messages: [u('u1'), a('a1'), u('u2')],
+      assistantMessageId: 'a1',
+    });
+    expect(out.suffix).toBe('');
+    // 旧轮保持无提示；不得变成「⚠️ 本次未能生成回复」
+    expect(out.emptyOutputFallback).toBe(false);
+  });
+
+  it('正常点停止 ⇒ 保留同源停止提示', () => {
+    const out = resolveTerminationOutput({
+      ...base,
+      messages: [u('u1'), a('a1')],
+      assistantMessageId: 'a1',
+    });
+    expect(out.suffix).toBe(USER_ABORTED_SUFFIX);
   });
 });

@@ -1154,6 +1154,9 @@ export class ChatOrchestrator {
       assistantMessage = cancelMsg;
     } else if (
       !cancelledSuffix &&
+      // Q5（2026-11-30）：中止提示被"新消息已到"抑制时，旧轮保持无提示即可 ——
+      // 不得落入 BUG-E 空输出兜底（否则旧消息拿到「本次未能生成回复」，比原提示更误导）。
+      !suppressUserAbort &&
       !isEmptyOutputFallbackMessage(lastAssistant)
     ) {
       // BUG-E 补口（2026-10-27 真机复验）：TAOR 的 finalize 不产出消息 ⇒ 末轮

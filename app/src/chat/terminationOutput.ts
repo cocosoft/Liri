@@ -466,6 +466,11 @@ export function resolveTerminationOutput(
   let finishReason: string | undefined;
   let concurrentReasons: TerminationReason[] | undefined;
   let emptyOutputFallback = false;
+  /**
+   * Q5（2026-11-30）：本轮的中止提示被「用户已发新消息」抑制 ⇒ **不得**再落空输出兜底
+   *（否则旧消息拿到的是「⚠️ 本次未能生成回复」，比原提示更误导）。
+   */
+  let suppressedUserAbortNotice = false;
 
   switch (reason) {
     // 6. maxTurns 提示文案：达 maxIterations 时附加。
@@ -537,13 +542,17 @@ export function resolveTerminationOutput(
     // ⇒ 落盘空消息（用户点"停止"却拿到一片空白）。
     // Q5（2026-11-30）：停止与新消息同刻到达 ⇒ 不再把「已停止」写回旧消息。
     case 'aborted':
-      suffix = shouldSuppressUserAbortNotice({
-        terminationReason: reason,
-        messages: input.messages,
-        assistantMessageId: input.assistantMessageId,
-      })
-        ? ''
-        : USER_ABORTED_SUFFIX;
+      if (
+        shouldSuppressUserAbortNotice({
+          terminationReason: reason,
+          messages: input.messages,
+          assistantMessageId: input.assistantMessageId,
+        })
+      ) {
+        suppressedUserAbortNotice = true;
+      } else {
+        suffix = USER_ABORTED_SUFFIX;
+      }
       break;
     // P0-3（2026-11-10）：循环守卫细分后的**专属文案**。
     // 此前两者都折叠进 `aborted` ⇒ 用户看到"已按你的请求停止"（其实并不是他停的），
@@ -604,7 +613,8 @@ export function resolveTerminationOutput(
   }
 
   // 一期 F1-1：无提示且正文为空 ⇒ 兜底（"正常结束但零文本"此前是静默空白，即本 BUG 现象）。
-  if (!suffix) {
+  // Q5（2026-11-30）：中止提示被"新消息已到"抑制时**不兜底**（旧轮保持无提示即可）。
+  if (!suffix && !suppressedUserAbortNotice) {
     const rawContent = input.assistantMessageContent;
     // BUG-E（2026-10-27 真机长程任务）：结构化内容**不再一律视为有正文** —— 实测长程任务
     // 收尾时 `content` 是空数组 / 只含 tool_call 块，旧判定 `Array.isArray ⇒ true` 直接跳过

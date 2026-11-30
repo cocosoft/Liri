@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **EC-A5-ENV-BLOCKED-STEERING**：环境阻塞先纠偏后收尾：首轮注入 orchestrator steering，达上限才整轮收口 —— 验证 tsc0|29-0|637-0|qLint0|invariants；基线 连续环境阻塞第 1 轮只计数、第 2 轮直接整轮失败并要求用户重发；模型两次调用之间收不到任何改道指令（详情见 archive/evidence-detail.jsonl#EC-A5-ENV-BLOCKED-STEERING）
 - ✅ **EC-A3-READONLY-FASTLANE**：只读快车道同源收敛：52 条真实语料 47→52 全放行（git ls-files / 嵌套 bin·lib） —— 验证 tsc0|58-0|1584-0|invariants|psr；基线 52 条只读语料仅 47 放行：git ls-files 只在 auto 档清单、主链判未知；敏感目录裸子串误伤 src/lib 与 node_modules/**/bin（详情见 archive/evidence-detail.jsonl#EC-A3-READONLY-FASTLANE）
 - ✅ **SECURITY-READONLY-ARG-QUOTE-BYPASS**：只读参数禁区引号/转义绕过（find 「-exec」 → allow） —— 验证 tsc0|59-0|bypass6|noFP|hooks；基线 守卫按原文 token 匹配；shell exec 前剥引号/解转义 ⇒ find 「-exec」 判无违例 ⇒ 只读族放行并执行任意程序（详情见 archive/evidence-detail.jsonl#SECURITY-READONLY-ARG-QUOTE-BYPASS）
 - ✅ **EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND**：审批续跑复用调用级挂起快照（口径 B 等式门禁） —— 验证 tsc0|ctsc0|equality10|registry7|parity9|observe|invariants|gates；基线 批准后全量重建 apiMessages；暂停时真实输入与轮次计数未留存，输入形状差异无法证明（详情见 archive/evidence-detail.jsonl#EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND）

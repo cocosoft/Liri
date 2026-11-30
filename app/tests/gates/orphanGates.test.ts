@@ -57,6 +57,16 @@ describe('lint:orphan-gates 判据（门禁自证）', () => {
     expect(report.wiredButAllowlisted).toEqual(['lint:live']);
   });
 
+  it('负向夹具：前缀同名不算接线（`bun run lint:ghost-exports` ≠ `lint:ghost`）', () => {
+    // 2026-12-01 实测：ci 里的 `bun run lint:dream-exports` 曾把 `lint:dream` 误判为已接线
+    // ⇒ 子串匹配必须收敛为**名字边界**匹配。
+    const report = run(
+      { 'lint:ghost': 'x' },
+      { ciBody: 'bun run lint:ghost-exports' }
+    );
+    expect(report.missing).toEqual(['lint:ghost']);
+  });
+
   it('负向夹具：台账含已不存在的脚本 ⇒ staleAllowlistEntries', () => {
     const report = run({}, { allowlist: { 'lint:deleted': '理由' } });
     expect(report.staleAllowlistEntries).toEqual(['lint:deleted']);

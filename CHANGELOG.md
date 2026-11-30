@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **EC-D3-GATE-CONSOLIDATION**：季度门禁减法：33 条 per-package eslint 合并为 lint:packages（ci 104→72，判据不变） —— 验证 equiv941/459|parity72|orphan0|workflows0|tsc0|gates8-0；基线 33 条同源 eslint 门禁各自启动一次进程（ci 与 ci.yml 各登记一遍），判据相同但门禁数量虚高、失败归因分散（详情见 archive/evidence-detail.jsonl#EC-D3-GATE-CONSOLIDATION）
 - ✅ **EC-B4-WINDOW-BASIS**：压缩决策日志标注 windowBasis（layer/model），两把尺子不混算 —— 验证 tsc0|1-0|1933-0|invariants；基线 决策日志只有 layerWindow/maxTokens 数值，未显式标尺；跨尺相减/相除没有断言兜底（详情见 archive/evidence-detail.jsonl#EC-B4-WINDOW-BASIS）
 - ✅ **EC-B1-WINDOW-SINGLE-SOURCE**：窗口单一源：UUID 别名消费链同值 + 三消费面统一入口（禁第二套常量/表） —— 验证 tsc0|5-0|1933-0|invariants；基线 别名只有解析器级用例；三个消费面（压缩/截断/工具轮）无静态断言 ⇒ 新增第二套窗口常量或按模型名建表时无人拦（详情见 archive/evidence-detail.jsonl#EC-B1-WINDOW-SINGLE-SOURCE）
 - ✅ **EC-B2-COMPACTION-MONOTONIC-NOTICE**：压缩单调判据（after<before）+ no_effect 达阈值告知一次（不中断） —— 验证 tsc0|4-0|1455-0|arch0|stateRatchet；基线 Tier1/2 采纳未统一校验 after<before（等量/反升也可能 applied）；no_effect 连击只退避不告知，用户不知道后续会丢历史（详情见 archive/evidence-detail.jsonl#EC-B2-COMPACTION-MONOTONIC-NOTICE）

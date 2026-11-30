@@ -31,6 +31,8 @@ import { writeFileSync, rmSync, mkdtempSync, statSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { readFile } from '../../src/tools/FileReadTool/FileReadTool';
+import { FileReadTool } from '../../src/tools/FileReadTool/FileReadTool';
+import type { ToolUseContext } from '../../src/tools/types/ToolUseContext';
 
 describe('FileReadTool — 大文件分段读取（>10MiB）', () => {
   // 构造 ~10.6MiB 文本文件（5500 行 × 2000 字符），utf8（native 编码检测不可用时走 utf8 fallback）
@@ -110,5 +112,39 @@ describe('FileReadTool — 大文件分段读取（>10MiB）', () => {
 
     expect(r.truncated).toBe(false);
     expect(r.content).not.toContain('输出已截断');
+  });
+});
+
+/**
+ * INV-EC-O2（2026-11-30）：路径不存在必须**结构化归因**。
+ *
+ * 只读取证：27 条 `文件不存在` 结果的 `isError` 均为 false —— 语义上正确（事实性回答），
+ * 但缺少结构化字段 ⇒ 审计无法区分「模型在猜路径」与「工具故障」。
+ * 断言两点：① 写入 `failureKind='not_found'`；② **不得**升级 `isError`
+ *（升级会让模型按 TE08「工具返回错误必须停止链路」停机，而正确动作是换路径）。
+ */
+describe('FileReadTool — 不存在路径的结构化归因（INV-EC-O2）', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fileread-missing-'));
+
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test('文件不存在 ⇒ failureKind=not_found，且 isError 不升级', async () => {
+    const tool = new FileReadTool();
+    const res = await tool.execute(
+      { file_path: join(dir, 'no-such-file.md') },
+      {
+        sessionId: 'inv-ec-o2',
+        options: { cwd: dir },
+      } as unknown as ToolUseContext
+    );
+
+    expect(res.failureKind).toBe('not_found');
+    // `isError` 不在工具契约类型上（协议层字段），运行期缺省即"非错误" ⇒ 用结构化断言守"不升级"。
+    expect((res as unknown as { isError?: boolean }).isError ?? false).toBe(
+      false
+    );
+    expect(String(res.data)).toContain('不存在');
   });
 });

@@ -346,6 +346,9 @@ export class FileReadTool extends BaseTool {
           ? `\n建议: ${pathCheck.suggestions.join('; ')}`
           : '';
         return createToolResult(msg + hint, {
+          // INV-EC-O2（2026-11-30）：不存在是**事实性回答**，不置 isError（避免模型按 TE08
+          // 把"路径猜错"当"工具故障"而停机）；但必须结构化归因，供审计/统计区分两者。
+          failureKind: 'not_found',
           newMessages: [{ role: 'system', content: `路径不可访问: ${msg}` }],
         });
       }

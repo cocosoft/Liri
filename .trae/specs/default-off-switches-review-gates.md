@@ -443,6 +443,12 @@
 **遗留（如实）**：审批前置的调用在事件流中**没有** `assistant/tool_call`（13:20:32 的 pending
 无对应 tool_call）⇒ seq 仍取不到；会话 `session_mx392b9sa4f279dbb6` 保留供查看。
 
+**seq 遗留修复（2026-11-30，`54f7c098e`）**：根因如上一段；处置 = 工具结果后处理在检测到
+`pendingApproval` 且该 callId **未写过**事件时**补写一次** `assistant/tool_call`（续跑**重放**经
+`replayedCallIds` 跳过，避免重复工具卡），并把 `pendingApproval` 判定统一为载荷函数。
+验证：typecheck 0、64 测试绿；**真机复测未完成**——该会话已 6 万 token，复测轮触发压缩失败（500），
+seq 生效待**新会话**复测。
+
 ---
 
 ## 3. 观测点 O1–O5（触发条件可操作化的**使能步**）

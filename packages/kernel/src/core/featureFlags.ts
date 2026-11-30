@@ -536,6 +536,17 @@ export const FEATURE_FLAGS = {
    * `FEATURE_EXECUTION_TWO_PHASE_CANCEL=true`。
    */
   EXECUTION_TWO_PHASE_CANCEL: false,
+
+  /**
+   * S2-b-1（2026-11-30，INV-EC-C3）：**审批改为「调用级挂起」**（默认关 = 零行为变更）。
+   *
+   * 开 ⇒ 审批收尾时把"暂停时的模型可见输入"存入进程内快照表
+   * （`SessionSuspensionRegistry`）；批准后的续跑优先复用该快照，不再从
+   * `session.messages` 全量重建 `apiMessages`。
+   * 关（默认）⇒ 不保存快照、续跑走既有重建路径（逐字不变）。
+   * 回退：`FEATURE_APPROVAL_CALL_SUSPEND=false`。
+   */
+  APPROVAL_CALL_SUSPEND: false,
   /**
    * 阶段 4（2026-10-12）：**四原语只读投影广播**（默认关 = 零行为变更）。
    *

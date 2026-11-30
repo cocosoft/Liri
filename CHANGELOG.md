@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **SECURITY-READONLY-ARG-QUOTE-BYPASS**：只读参数禁区引号/转义绕过（find 「-exec」 → allow） —— 验证 tsc0|59-0|bypass6|noFP|hooks；基线 守卫按原文 token 匹配；shell exec 前剥引号/解转义 ⇒ find 「-exec」 判无违例 ⇒ 只读族放行并执行任意程序（详情见 archive/evidence-detail.jsonl#SECURITY-READONLY-ARG-QUOTE-BYPASS）
 - ✅ **EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND**：审批续跑复用调用级挂起快照（口径 B 等式门禁） —— 验证 tsc0|ctsc0|equality10|registry7|parity9|observe|invariants|gates；基线 批准后全量重建 apiMessages；暂停时真实输入与轮次计数未留存，输入形状差异无法证明（详情见 archive/evidence-detail.jsonl#EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND）
 - ✅ **EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE**：新输入以服务端运行态为准：忙则入队，不中止在飞工具 —— 验证 ctsc0|eslint0|messageQueue2-0|noNewStream；基线 客户端 isStreaming 滞后时直接发新流 ⇒ 服务端以「新流顶替」中止在飞工具（8 会话 / 11 回合）（详情见 archive/evidence-detail.jsonl#EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE）
 - ✅ **EXEC-CONTRACT-O2-NOT-FOUND**：路径不存在结构化归因（file_read → failureKind=not_found） —— 验证 tsc0|fileReadTool7-0|invariants40|isError:notUpgraded；基线 27 条「文件不存在」结果无结构化字段（isError=false），审计无法区分猜路径与工具故障（详情见 archive/evidence-detail.jsonl#EXEC-CONTRACT-O2-NOT-FOUND）

@@ -362,7 +362,10 @@ export function toToolResultEntries(
   return rawResults.map((r, i) => ({
     toolCallId: r?.toolCallId ?? calls[i]?.id ?? '',
     name: calls[i]?.name ?? '',
-    status: r?.error ? 'error' : 'success',
+    // Q5（2026-11-30）：中止（`failureKind='aborted'`）按 `aborted` 状态投影 —— 与
+    // `buildExecutedToolResultEntry` 同口径（子代理路径不再把中止当普通失败）。
+    status:
+      r?.failureKind === 'aborted' ? 'aborted' : r?.error ? 'error' : 'success',
     output: typeof r?.result === 'string' ? r.result : undefined,
     error: r?.error,
     failureKind: r?.failureKind,
@@ -411,7 +414,12 @@ export function classifyTurn(
   // 原实现把它们当 `progress`（因 `status !== 'error'`）⇒ 一次中止即清零两个预算，
   // 掩盖"本来在连续失败"的事实。
   const decisive = results.filter(
-    (r) => r.status !== 'aborted' && r.status !== 'timeout'
+    (r) =>
+      r.status !== 'aborted' &&
+      r.status !== 'timeout' &&
+      // Q5（2026-11-30）：部分路径（子代理 / 事件读回）只有 `failureKind` 能表达中止
+      // ⇒ 与 `status='aborted'` 同口径的中性，不得计入 invalid。
+      r.failureKind !== 'aborted'
   );
   if (results.length > 0 && decisive.length === 0) return 'aborted';
   const allFailed =

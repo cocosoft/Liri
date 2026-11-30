@@ -158,6 +158,26 @@ describe('classifyTurn：按结构化字段分型（不解析 error 文本）', 
       ])
     ).toBe('environment_blocked');
   });
+
+  // ── Q5（2026-11-30）：只有失败分类能表达中止的路径（子代理 / 事件读回） ──
+  test('仅 failureKind=aborted（status 仍是 error）⇒ 中性 aborted', () => {
+    expect(classifyTurn([{ status: 'error', failureKind: 'aborted' }])).toBe(
+      'aborted'
+    );
+    expect(
+      classifyTurn([
+        { status: 'error', failureKind: 'aborted' },
+        { status: 'error', failureKind: 'aborted' },
+      ])
+    ).toBe('aborted');
+    // 与真失败混合时不被洗白
+    expect(
+      classifyTurn([
+        { status: 'error', failureKind: 'aborted' },
+        { status: 'error', failureKind: 'tool_error' },
+      ])
+    ).toBe('invalid');
+  });
 });
 
 // ── 2. 双预算计数与终止 ────────────────────────────────────

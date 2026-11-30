@@ -76,6 +76,14 @@ export const TOOL_FAILURE_KINDS = [
    * 由既有的 no_progress（轮签名重复）与 maxTurns 兜底。
    */
   'expected_nonzero_exit',
+  /**
+   * Q5（2026-11-30，真机 `session_mx1oo7p87e3cdfc741`）：**外部/用户中止**（abort signal）。
+   *
+   * 为什么独立成类：中止此前被当成 `tool_error` 回填 ⇒ 熔断分型计 `invalid`、
+   * 模型下一轮把"中止"当"命令失败"处理。分型侧与 `status='aborted'` 同口径：**中性**
+   *（既不记进展，也不消耗 `consecutiveInvalidTurns` 预算）。
+   */
+  'aborted',
   /** 工具自身执行失败（可能可恢复） */
   'tool_error',
 ] as const;

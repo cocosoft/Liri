@@ -15,6 +15,7 @@
       "app/src/chat/ReActToolLoop.ts",
       "app/src/chat/services/ChatHelper.ts",
       "app/src/chat/terminationOutput.ts",
+      "app/src/chat/toolResultPostProcess.ts",
       "app/src/commands/tasks/tasks.ts",
       "app/src/commands/tools/ai/agent.ts",
       "app/src/promptSuggestion/PromptSuggestion.ts",
@@ -2466,8 +2467,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "S0 纯搬运：预算告警通知装配从 main.ts 外移到 bootstrap/notificationSteps.ts，locked/normal 出现点随文件迁移，语义与取值未变",
-  "generatedAt": "2026-11-29T11:12:28.562Z",
+  "reason": "Q5：中止按 ToolResultEntry.status/failureKind 结构化表达，toolResultPostProcess 为唯一构造点（新增合法出现点）",
+  "generatedAt": "2026-11-30T00:16:48.401Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

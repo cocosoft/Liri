@@ -57,6 +57,8 @@ import {
   recordSkippedToolCall,
   // P0-3（2026-11-06）：结果条目唯一构造点（串行/并行同口径，保留 `failureKind`）
   buildExecutedToolResultEntry,
+  // Q5（2026-11-30）：中止结果的唯一构造（`status='aborted'`，不是工具失败）
+  buildAbortedToolResult,
   type ParallelBatchItem,
   type ToolRoundResults,
 } from './toolResultPostProcess.js';
@@ -1099,11 +1101,7 @@ export class ReActToolLoop extends ReActLoop<
         // 2026-09-01 P1：abort 时立即以"已中止"错误结果 fallback（见 _raceToolAbort）
         const toolResult = await this.toolResultPostProcess._raceToolAbort(
           executeRun,
-          () => ({
-            toolCallId: tc.id,
-            toolName: tc.name,
-            error: '工具执行被中止（会话停止，abort signal）',
-          })
+          () => buildAbortedToolResult(tc)
         );
 
         // 工具完成后批量产出 tool_progress 事件（细粒度百分比进度）
@@ -1872,6 +1870,9 @@ export class ReActToolLoop extends ReActLoop<
         // BUG-E（2026-10-27）：需读块内 `value` 才能判定"是否有可见正文"
         | Array<{ type: string; value?: unknown }>
         | undefined,
+      // Q5（2026-11-30）：中止收尾时据此判断"用户是否已发新消息"（抑制旧轮停止提示）
+      messages: this.ctx.session.messages,
+      assistantMessageId: this.loopState.assistantMessage?.id,
     });
     // 2026-11-11：连续「等待审批」不再重复追回同一提示（真机单轮 7 条相同气泡）
     return suppressDuplicateApprovalNotice(

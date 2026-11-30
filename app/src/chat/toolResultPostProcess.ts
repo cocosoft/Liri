@@ -181,12 +181,7 @@ export class ToolResultPostProcess {
       // 立即以"已中止"错误结果 fallback，释放生成器/互斥锁。
       const toolResults = await this._raceToolAbort(
         () => Promise.all(items.map((i) => i.run())),
-        () =>
-          items.map((i) => ({
-            toolCallId: i.tc.id,
-            toolName: i.tc.name,
-            error: '工具执行被中止（会话停止，abort signal）',
-          }))
+        () => items.map((i) => buildAbortedToolResult(i.tc))
       );
       for (let i = 0; i < items.length; i++) {
         const out = yield* this._postProcessToolResult(
@@ -587,6 +582,26 @@ export interface ToolRoundResults {
 }
 
 /**
+ * Q5（2026-11-30，真机 `session_mx1oo7p87e3cdfc741`）：**中止**（abort signal）的工具结果。
+ *
+ * 串行 / 并行两条 abort fallback 共用本构造（CS01）：中止不是工具失败
+ *（`status='aborted'` + `failureKind='aborted'`），熔断分型与事件/UI 都不把它当"命令失败"。
+ */
+export function buildAbortedToolResult(tc: { id: string; name: string }): {
+  toolCallId: string;
+  toolName: string;
+  error: string;
+  failureKind: 'aborted';
+} {
+  return {
+    toolCallId: tc.id,
+    toolName: tc.name,
+    error: '工具执行被中止（会话停止，abort signal）',
+    failureKind: 'aborted',
+  };
+}
+
+/**
  * 单次工具执行结果 → `ToolResultEntry`（**唯一构造点**，串行 / 并行两条路径共用）。
  *
  * LRO-09（2026-10-26）要求 `failureKind` 一路透传。P0-3（2026-11-06）取证：串行路径
@@ -601,7 +616,14 @@ export function buildExecutedToolResultEntry(
   return {
     toolCallId: tc.id,
     name: tc.name,
-    status: toolResult.error ? 'error' : 'success',
+    // Q5（2026-11-30）：中止是**外部因素**，不是工具失败 —— 用 `status='aborted'` 表达，
+    // 让 `classifyTurn()` 按中性处理（`failureKind='aborted'` 同时落盘，供事件/UI 区分）。
+    status:
+      toolResult.failureKind === 'aborted'
+        ? 'aborted'
+        : toolResult.error
+          ? 'error'
+          : 'success',
     // 遗漏 1（2026-08-14 复查）：对象/数组结果（grep/glob/create_project 等经
     // ToolExecutor 返回 result.data 为对象）也下发——否则 tool_end 转换层 result
     // undefined → 前端工具卡片结果区空白。对齐 ToolExecutor.ts 的 JSON.stringify 方案。

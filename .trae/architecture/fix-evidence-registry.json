@@ -19611,7 +19611,12 @@
         "packages/kernel/src/core/featureFlags.ts",
         "packages/infra/src/constants/toolLimits.ts",
         ".trae/specs/default-off-switches-review-gates.md",
-        ".trae/architecture/invariant-registry.json"
+        ".trae/architecture/invariant-registry.json",
+        "shared/events/eventNames.ts",
+        "packages/service/src/session/types/eventPayloads.ts",
+        "packages/service/src/session/types/knownEventTypes.ts",
+        "client/src/types/events.ts",
+        ".trae/architecture/invariants.md"
       ],
       "tests": [
         "app/tests/chat/sessionSuspensionRegistry.test.ts",

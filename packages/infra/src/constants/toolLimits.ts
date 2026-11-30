@@ -37,6 +37,25 @@ export const DEFAULT_MAX_RESULT_SIZE_CHARS = B.defaultMaxResultSizeChars;
 export const DEFAULT_TOOL_EXEC_TIMEOUT_MS = B.defaultToolTimeoutMs;
 
 /**
+ * 审批「调用级挂起」快照的存活上限（毫秒）。
+ *
+ * S2-b-1（2026-11-30，INV-EC-C3）：审批卡 TTL 为 30 分钟，快照多留 5 分钟缓冲；
+ * 过期即失效 ⇒ 续跑回退到「从 session.messages 重建」的慢路径（如实降级）。
+ *
+ * @kind A（产品策略常数，非 env 可覆盖）
+ */
+export const APPROVAL_SUSPENSION_TTL_MS = 35 * 60 * 1000;
+
+/**
+ * 审批挂起快照的全局条目上限（超过按 LRU 淘汰最旧）。
+ *
+ * S2-b-1：仅进程内，单会话 1 份 ⇒ 20 份足以覆盖并发审批场景，且内存可预期。
+ *
+ * @kind A（产品策略常数，非 env 可覆盖）
+ */
+export const APPROVAL_SUSPENSION_MAX_ENTRIES = 20;
+
+/**
  * 用于从字节大小计算token数的每token字节数估算
  *
  * @kind A

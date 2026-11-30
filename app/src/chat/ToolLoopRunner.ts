@@ -58,6 +58,13 @@ export interface ToolLoopContext {
    * tool/result.callSeq（闭环 A1③，前端配对不再依赖 -1 兜底）。
    */
   toolCallSeqMap?: Map<string, number>;
+  /**
+   * 续跑轮**重放**的调用 id（原回合已写过 `assistant/tool_call` 事件）。
+   *
+   * 用途：工具结果后处理在"审批前置"补写缺失的 tool_call 事件时跳过它们，
+   * 避免同一 callId 挂两条助手消息（N-6 重复工具卡）。
+   */
+  replayedCallIds?: ReadonlySet<string>;
 
   // 工具执行
   executeTool: (

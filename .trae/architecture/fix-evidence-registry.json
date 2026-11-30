@@ -19557,6 +19557,33 @@
       ],
       "changelog": [],
       "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EXEC-CONTRACT-O2-NOT-FOUND）"
+    },
+    {
+      "id": "EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE",
+      "title": "新输入预检服务端运行态（INV-EC-C1 / S2-a）",
+      "source": "",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "client/src/stores/chat/serverBusy.ts",
+        "client/src/stores/chat/chat-message-stream.ts",
+        ".trae/architecture/invariant-registry.json"
+      ],
+      "tests": [
+        "client/src/stores/chat/__tests__/messageQueueStream.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE）"
     }
   ]
 }

@@ -17,6 +17,7 @@ import { ChatStreamFinalize } from '../../src/chat/manager/streamFinalize.js';
 import type { StreamFinalizeDeps } from '../../src/chat/manager/streamFinalize.js';
 import { applyBareSessionEscalation } from '../../src/chat/manager/bareSessionEscalation.js';
 import { TRANSIENT_AWAITING_APPROVAL } from '../../src/chat/services/ToolExecutionService.js';
+import { getSessionSuspensionRegistry } from '../../src/chat/services/SessionSuspensionRegistry.js';
 import type { Message } from '@modules/session/types/message.js';
 import type { ChatSession } from '@modules/session/types/session.js';
 
@@ -340,6 +341,80 @@ describe('工具活动轮次的 turn/end 补写（外移自 finalize）', () => 
     expect(capture.machineReasons.some((r) => r.startsWith('finish:'))).toBe(
       false
     );
+  });
+
+  it('等待审批 + 快照存在 ⇒ turn/end 带 suspendedAtCallSeq，随后落 session/suspension(saved)', async () => {
+    process.env['FEATURE_APPROVAL_CALL_SUSPEND'] = 'true';
+    const registry = getSessionSuspensionRegistry();
+    registry.clearAll();
+    const sessionId = 'sess-turn-end-suspend-1';
+    registry.recordSuspendSeq(sessionId, 42);
+    registry.save({
+      sessionId,
+      suspendedAtCallSeq: 42,
+      pendingCallIds: ['call_a'],
+      apiMessages: [{ role: 'user', content: 'hi' }] as never,
+      apiMessagesHash: 'h-42',
+      toolTurnCount: 1,
+      createdAt: Date.now(),
+    });
+    try {
+      const capture: Capture = { events: [], machineReasons: [] };
+      const assistant = {
+        ...makeAssistant('请批准'),
+        blocks: [{ type: 'tool_call' }],
+      } as unknown as Message;
+      await runFinalize({
+        session: makeSession([STRONG_FIRST], {}, sessionId),
+        assistant,
+        deps: makeDeps(capture),
+        terminationReason: TRANSIENT_AWAITING_APPROVAL,
+      });
+
+      const turnEndIdx = capture.events.findIndex((e) => e.type === 'turn/end');
+      const savedIdx = capture.events.findIndex(
+        (e) => e.type === 'session/suspension' && e.data?.['phase'] === 'saved'
+      );
+      expect(turnEndIdx).toBeGreaterThanOrEqual(0);
+      // 顺序契约：turn/end → session/suspension(saved)
+      expect(savedIdx).toBeGreaterThan(turnEndIdx);
+      expect(capture.events[turnEndIdx].data?.['suspendedAtCallSeq']).toBe(42);
+      const saved = capture.events[savedIdx];
+      expect(saved.data?.['apiMessagesHash']).toBe('h-42');
+      expect(saved.data?.['messageCount']).toBe(1);
+      expect(saved.data?.['pendingCallCount']).toBe(1);
+    } finally {
+      registry.clearAll();
+      delete process.env['FEATURE_APPROVAL_CALL_SUSPEND'];
+    }
+  });
+
+  it('开关关 + 仅记录挂起点 ⇒ turn/end 仍有 suspendedAtCallSeq，但不落 session/suspension', async () => {
+    const registry = getSessionSuspensionRegistry();
+    registry.clearAll();
+    const sessionId = 'sess-turn-end-suspend-2';
+    registry.recordSuspendSeq(sessionId, 43);
+    try {
+      const capture: Capture = { events: [], machineReasons: [] };
+      const assistant = {
+        ...makeAssistant('请批准'),
+        blocks: [{ type: 'tool_call' }],
+      } as unknown as Message;
+      await runFinalize({
+        session: makeSession([STRONG_FIRST], {}, sessionId),
+        assistant,
+        deps: makeDeps(capture),
+        terminationReason: TRANSIENT_AWAITING_APPROVAL,
+      });
+
+      const turnEnd = capture.events.find((e) => e.type === 'turn/end');
+      expect(turnEnd?.data?.['suspendedAtCallSeq']).toBe(43);
+      expect(capture.events.some((e) => e.type === 'session/suspension')).toBe(
+        false
+      );
+    } finally {
+      registry.clearAll();
+    }
   });
 });
 

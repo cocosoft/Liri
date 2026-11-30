@@ -355,11 +355,23 @@
       "id": "INV-EC-C3",
       "title": "审批为调用级挂起而非回合终止",
       "statement": "等待审批不得终止当前回合；审批应挂起在具体 callSeq 上，批准后从同一调用续跑，不重建回合上下文。",
-      "sources": ["app/src/chat/manager/facadeWiring.ts", "app/src/chat/terminationOutput.ts"],
-      "tests": [],
+      "sources": [
+        "app/src/chat/manager/facadeWiring.ts",
+        "app/src/chat/terminationOutput.ts",
+        "app/src/chat/services/SessionSuspensionRegistry.ts",
+        "app/src/chat/services/approvalSuspension.ts",
+        "app/src/chat/manager/resumeSuspension.ts",
+        "app/src/chat/manager/streamResume.ts",
+        "app/src/chat/manager/streamFinalize.ts"
+      ],
+      "tests": [
+        "app/tests/chat/sessionSuspensionRegistry.test.ts",
+        "app/tests/chat/approvalSuspensionEquality.test.ts",
+        "app/tests/chat/streamFinalizeDecisionTables.test.ts"
+      ],
       "level": "integration",
-      "status": "gap",
-      "reopenWhen": "修改审批与回合生命周期的关系，或调整 pauseSessionMachine / resumeStream 语义时。",
+      "status": "partial",
+      "reopenWhen": "修改审批与回合生命周期的关系，或调整 pauseSessionMachine / resumeStream 语义时。当前边界：开关 APPROVAL_CALL_SUSPEND 默认关，严格等式门禁在真实会话多数 miss（同轮已落定工具 / 注入提示 / 历史跨轮裁剪），重启与未命中走原重建。",
       "specs": [".trae/specs/pending-acceptance-state-machine.md"]
     },
     {

@@ -102,6 +102,13 @@ export interface LiriEventMap {
      * 不再把它当作"该回复已中断"的用户可见状态。
      */
     synthetic?: boolean;
+    /**
+     * S2-b-1（2026-11-30）：本回合**挂起在哪次调用**（`assistant/tool_call` 的 event seq）。
+     *
+     * 仅在 `terminationReason = 'awaiting_approval'` 时写入；让回放能区分"回合结束"与
+     * "回合挂起在调用 N"（与 `turn/start.resumedFromCallSeq` 配对）。0/缺失 = 未知。
+     */
+    suspendedAtCallSeq?: number;
   };
 
   /**
@@ -788,6 +795,34 @@ export interface LiriEventMap {
     title: string;
     /** 标题来源：占位（preliminary）/ AI 精化（final）/ 用户手动（manual） */
     source: 'preliminary' | 'final' | 'manual';
+  };
+
+  /**
+   * 审批「调用级挂起」快照的生命周期审计（S2-b-1，2026-11-30；log-only，不入消息 surface）。
+   *
+   * 立项理由 = **可观测**：快照是进程内的优化面，"存了没有 / 命中没有 / 为什么没命中"
+   * 此前只有 logger 文本 ⇒ 真机对照（开关开/关）无法从持久层按序重建。
+   *
+   * §1.6 边界：本事件**只落哈希与条数**，不落输入全文（全文仍由 `context/model-input`
+   * 的 sections 快照承担）。`expired`（TTL/LRU 淘汰）当前只有 logger，未落本事件。
+   */
+  'session/suspension': {
+    /** 生命周期阶段：写入快照 / 续跑命中 / 续跑未命中 */
+    phase: 'saved' | 'hit' | 'miss';
+    /** 挂起点：审批调用的 `assistant/tool_call` 事件 seq（0/缺失 = 未知） */
+    suspendedAtCallSeq?: number;
+    /** 模型可见输入的条数（saved/hit）；miss 时省略 */
+    messageCount?: number;
+    /** 输入内容的稳定哈希（saved/hit；不落全文） */
+    apiMessagesHash?: string;
+    /** 仍待审批的调用数（saved/miss） */
+    pendingCallCount?: number;
+    /**
+     * 未命中原因（枚举，禁按文案判定，CS02）：
+     * `missing`=无快照 / `pending-mismatch`=待审批集合与本次重放不一致 /
+     * `messages-differ`=快照归一后与现状重建不逐字节相等。
+     */
+    missReason?: 'missing' | 'pending-mismatch' | 'messages-differ';
   };
 
   /**

@@ -138,6 +138,8 @@ export interface LiriEventMap {
      */
     synthetic?: boolean;
     error?: string;
+    /** S2-b-1（2026-11-30）：本回合挂起在哪次调用（镜像 app 侧同名字段；0/缺失 = 未知） */
+    suspendedAtCallSeq?: number;
   };
   "user/message": {
     content: string;
@@ -306,6 +308,15 @@ export interface LiriEventMap {
   "session/title": {
     title: string;
     source: "preliminary" | "final" | "manual";
+  };
+  // S2-b-1（2026-11-30）：审批调用级挂起快照的生命周期审计（log-only；镜像 app 侧同名载荷）
+  "session/suspension": {
+    phase: "saved" | "hit" | "miss";
+    suspendedAtCallSeq?: number;
+    messageCount?: number;
+    apiMessagesHash?: string;
+    pendingCallCount?: number;
+    missReason?: "missing" | "pending-mismatch" | "messages-differ";
   };
   /**
    * 请求开始（P2-2，2026-09-23）—— 与 app 侧同一契约

@@ -45,6 +45,8 @@ import {
   isOutputBudgetExhaustedMessage,
 } from '../terminationOutput';
 import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
+// S2-b-1（3b）：挂起点 seq 的轻量旁路 + 快照（事件可观测）；开关关时快照不存在 ⇒ 零行为
+import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
 import {
   applyBareSessionEscalation,
   collectBareUserTexts,
@@ -466,6 +468,15 @@ export class ChatStreamFinalize {
           (b) => b.type === 'tool_call' || b.type === 'tool_result'
         ));
     if (!hasToolActivity) return;
+    // S2-b-1（3b）：无条件**消费**挂起点 seq（避免异常路径留下的陈旧值串到下一轮），
+    // 仅"等待审批"收尾时才写入 `turn/end`（与开关无关，事件契约）。
+    const pendingSuspendSeq = getSessionSuspensionRegistry().takeSuspendSeq(
+      session.id
+    );
+    const suspendedAtCallSeq =
+      terminationReason === TRANSIENT_AWAITING_APPROVAL
+        ? pendingSuspendSeq
+        : undefined;
     try {
       // turn 编号与 turn/start 一致：turn/start 已写入事件日志，读取最大 turn 即为当前轮编号
       const persistedTurn = await deps.getStreamMaxTurn(session.id);
@@ -498,8 +509,30 @@ export class ChatStreamFinalize {
             // TB-16（2026-09-24）：主循环终止判定（与 finishReason 语义不同；无循环时省略）
             ...(terminationReason ? { terminationReason } : {}),
             ...(yieldPending ? { yielded: true } : {}),
+            // S2-b-1（3b）：仅等待审批时出现；让回放能区分"回合结束"与"挂起在调用 N"
+            ...(suspendedAtCallSeq ? { suspendedAtCallSeq } : {}),
           },
         });
+        // S2-b-1（3b）：快照写入的可观测（顺序契约：turn/end → session/suspension(saved)）。
+        // 开关关 ⇒ 注册表无快照 ⇒ 不写（零行为）；只落哈希与条数，不落输入全文。
+        const suspension = getSessionSuspensionRegistry().peek(session.id);
+        if (suspension) {
+          await deps.appendStreamEvent(session.id, {
+            type: 'session/suspension',
+            seq: 0,
+            time: Date.now(),
+            sessionId: session.id,
+            data: {
+              phase: 'saved',
+              ...(suspension.suspendedAtCallSeq > 0
+                ? { suspendedAtCallSeq: suspension.suspendedAtCallSeq }
+                : {}),
+              messageCount: suspension.apiMessages.length,
+              apiMessagesHash: suspension.apiMessagesHash,
+              pendingCallCount: suspension.pendingCallIds.length,
+            },
+          });
+        }
       }
     } catch {
       // @ignore-catch — 事件追加失败不阻断主流程

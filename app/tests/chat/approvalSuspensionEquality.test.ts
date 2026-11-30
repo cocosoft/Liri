@@ -22,7 +22,9 @@ import {
 import {
   canonicalJson,
   takeSuspensionForResume,
+  type AppendSuspensionEvent,
 } from '../../src/chat/manager/resumeSuspension';
+import { saveApprovalSuspensionSnapshot } from '../../src/chat/services/approvalSuspension';
 import { getSessionSuspensionRegistry } from '../../src/chat/services/SessionSuspensionRegistry';
 
 const SESSION_ID = 'session-suspension-equality';
@@ -374,9 +376,25 @@ describe('takeSuspensionForResume（口径 B 门禁）', () => {
       suspendedAtCallSeq: 7,
       pendingCallIds: params.pendingCallIds,
       apiMessages: params.snapshot as never,
+      apiMessagesHash: 'hash-test',
       toolTurnCount: 2,
       createdAt: Date.now(),
     });
+  }
+
+  /** 事件收集器（`session/suspension` 的 saved/hit/miss 断言） */
+  function collectEvents(): {
+    events: Array<{ type: string; data?: Record<string, unknown> }>;
+    appendEvent: AppendSuspensionEvent;
+  } {
+    const events: Array<{ type: string; data?: Record<string, unknown> }> = [];
+    return {
+      events,
+      appendEvent: async (event) => {
+        events.push(event as { type: string; data?: Record<string, unknown> });
+        return {};
+      },
+    };
   }
 
   beforeEach(() => {
@@ -389,29 +407,55 @@ describe('takeSuspensionForResume（口径 B 门禁）', () => {
     delete process.env[FEATURE_ENV];
   });
 
-  it('开关关 ⇒ disabled，且不消费快照（零行为）', async () => {
+  it('开关关 ⇒ disabled，且不消费快照、不落事件（零行为）', async () => {
     const { snapshot, replayIds, rebuilt } = await firstCallAwaitingFixture();
     saveSnapshot({ snapshot, pendingCallIds: ['call_read'] });
+    const { events, appendEvent } = collectEvents();
 
-    const probe = takeSuspensionForResume({
+    const probe = await takeSuspensionForResume({
       sessionId: SESSION_ID,
       replayIds,
       rebuiltApiMessages: rebuilt,
+      appendEvent,
     });
 
     expect(probe).toEqual({ hit: false, reason: 'disabled' });
     expect(getSessionSuspensionRegistry().peek(SESSION_ID)).toBeDefined();
+    expect(events).toHaveLength(0);
   });
 
-  it('快照与重建逐字节相等 ⇒ 命中，交给 loop 的输入已归一（占位剔除）', async () => {
+  it('快照与重建逐字节相等 ⇒ 命中，输入已归一，并落 hit 事件（含哈希）', async () => {
     process.env[FEATURE_ENV] = 'true';
     const { snapshot, replayIds, rebuilt } = await firstCallAwaitingFixture();
-    saveSnapshot({ snapshot, pendingCallIds: ['call_read'] });
+    // 走真实写侧：顺带验证哈希与挂起点 seq 的计算
+    saveApprovalSuspensionSnapshot(
+      SESSION_ID,
+      { messages: snapshot, toolTurnCount: 2 },
+      new Map([['call_read', 7]]),
+      [
+        {
+          normalizedToolCall: {
+            id: 'call_read',
+            name: 'file_read',
+            arguments: {},
+          },
+          result: pendingApprovalResult({
+            id: 'call_read',
+            name: 'file_read',
+            arguments: {},
+          }),
+        },
+      ]
+    );
+    const saved = getSessionSuspensionRegistry().peek(SESSION_ID);
+    expect(saved?.apiMessagesHash).toBeTruthy();
+    const { events, appendEvent } = collectEvents();
 
-    const probe = takeSuspensionForResume({
+    const probe = await takeSuspensionForResume({
       sessionId: SESSION_ID,
       replayIds,
       rebuiltApiMessages: rebuilt,
+      appendEvent,
     });
 
     expect(probe.hit).toBe(true);
@@ -420,33 +464,47 @@ describe('takeSuspensionForResume（口径 B 门禁）', () => {
     expect(probe.apiMessages.some((m) => m.role === 'tool')).toBe(false);
     expect(probe.toolTurnCount).toBe(2);
     expect(probe.suspendedAtCallSeq).toBe(7);
+
+    const hit = events.find((e) => e.data?.['phase'] === 'hit');
+    expect(hit?.type).toBe('session/suspension');
+    expect(hit?.data?.['apiMessagesHash']).toBe(saved?.apiMessagesHash);
+    expect(hit?.data?.['suspendedAtCallSeq']).toBe(7);
+    expect(hit?.data?.['messageCount']).toBe(2);
   });
 
-  it('无快照 ⇒ missing', async () => {
+  it('无快照 ⇒ missing，并落 miss 事件', async () => {
     process.env[FEATURE_ENV] = 'true';
     const { replayIds, rebuilt } = await firstCallAwaitingFixture();
+    const { events, appendEvent } = collectEvents();
 
-    expect(
-      takeSuspensionForResume({
-        sessionId: SESSION_ID,
-        replayIds,
-        rebuiltApiMessages: rebuilt,
-      })
-    ).toEqual({ hit: false, reason: 'missing' });
+    const probe = await takeSuspensionForResume({
+      sessionId: SESSION_ID,
+      replayIds,
+      rebuiltApiMessages: rebuilt,
+      appendEvent,
+    });
+
+    expect(probe).toEqual({ hit: false, reason: 'missing' });
+    const miss = events.find((e) => e.data?.['phase'] === 'miss');
+    expect(miss?.data?.['missReason']).toBe('missing');
   });
 
   it('待审批集合不一致 ⇒ pending-mismatch（用户在挂起期间又产生新调用）', async () => {
     process.env[FEATURE_ENV] = 'true';
     const { snapshot, replayIds, rebuilt } = await firstCallAwaitingFixture();
     saveSnapshot({ snapshot, pendingCallIds: ['call_other'] });
+    const { events, appendEvent } = collectEvents();
 
-    expect(
-      takeSuspensionForResume({
-        sessionId: SESSION_ID,
-        replayIds,
-        rebuiltApiMessages: rebuilt,
-      })
-    ).toEqual({ hit: false, reason: 'pending-mismatch' });
+    const probe = await takeSuspensionForResume({
+      sessionId: SESSION_ID,
+      replayIds,
+      rebuiltApiMessages: rebuilt,
+      appendEvent,
+    });
+
+    expect(probe).toEqual({ hit: false, reason: 'pending-mismatch' });
+    const miss = events.find((e) => e.data?.['phase'] === 'miss');
+    expect(miss?.data?.['missReason']).toBe('pending-mismatch');
   });
 
   it('输入形状不同（快照多一条注入提示）⇒ messages-differ', async () => {
@@ -456,13 +514,44 @@ describe('takeSuspensionForResume（口径 B 门禁）', () => {
       snapshot: [...snapshot, { role: 'system', content: '[交付提示]' }],
       pendingCallIds: ['call_read'],
     });
+    const { events, appendEvent } = collectEvents();
 
-    expect(
-      takeSuspensionForResume({
-        sessionId: SESSION_ID,
-        replayIds,
-        rebuiltApiMessages: rebuilt,
-      })
-    ).toEqual({ hit: false, reason: 'messages-differ' });
+    const probe = await takeSuspensionForResume({
+      sessionId: SESSION_ID,
+      replayIds,
+      rebuiltApiMessages: rebuilt,
+      appendEvent,
+    });
+
+    expect(probe).toEqual({ hit: false, reason: 'messages-differ' });
+    const miss = events.find((e) => e.data?.['phase'] === 'miss');
+    expect(miss?.data?.['missReason']).toBe('messages-differ');
+  });
+
+  it('开关关：写侧仍记挂起点 seq 旁路（turn/end 事件契约与开关无关）', async () => {
+    const { snapshot } = await firstCallAwaitingFixture();
+
+    saveApprovalSuspensionSnapshot(
+      SESSION_ID,
+      { messages: snapshot, toolTurnCount: 2 },
+      new Map([['call_read', 11]]),
+      [
+        {
+          normalizedToolCall: {
+            id: 'call_read',
+            name: 'file_read',
+            arguments: {},
+          },
+          result: pendingApprovalResult({
+            id: 'call_read',
+            name: 'file_read',
+            arguments: {},
+          }),
+        },
+      ]
+    );
+
+    expect(getSessionSuspensionRegistry().peek(SESSION_ID)).toBeUndefined();
+    expect(getSessionSuspensionRegistry().takeSuspendSeq(SESSION_ID)).toBe(11);
   });
 });

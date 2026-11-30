@@ -114,6 +114,11 @@ export const LIRI_EVENT_NAMES = [
   'evolution/applied',
   // ─── 标题（D5，2026-08-24：标题事件化，log-only 不入消息 surface） ───
   'session/title',
+  // S2-b-1（2026-11-30）：审批「调用级挂起」快照的生命周期审计 —— saved / hit / miss
+  // （expired 暂只有 logger，见 `.trae/architecture` 证据条目）。log-only：它描述的是
+  // "暂停时的模型输入有没有被复用"，不是模型看到的内容；输入本身仍由
+  // `context/model-input` 承担 §1.6 红线（本事件只落哈希与条数，不落全文）。
+  'session/suspension',
   // 2026-10-07（`.trae/specs/pattern-catalog-reachability-and-persistence.md`）：编排模式
   // **决策轨迹** —— 研究分流点命中研究意图时落一条（选了哪个模式 / 装配与可达状态 /
   // 功能门控是否开启 / 是否实际生效）。立项理由 = **可排查**（此前仅 logger ⇒ 会话结束后

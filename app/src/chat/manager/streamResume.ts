@@ -474,10 +474,12 @@ export class ChatStreamResume {
       );
       // 2026-11-30（S2-b-1 口径 B）：开关开启时尝试复用暂停时的输入快照；命中前提是
       // 「快照与上面的重建结果逐字节相等」，否则 miss 走原重建（开关默认关 ⇒ 零行为）。
-      const suspensionProbe = takeSuspensionForResume({
+      // 3b：命中/未命中落 `session/suspension`（log-only，只含哈希与条数）。
+      const suspensionProbe = await takeSuspensionForResume({
         sessionId,
         replayIds,
         rebuiltApiMessages,
+        appendEvent: (event) => deps.appendStreamEvent(sessionId, event),
       });
       const orderedApiMessages = suspensionProbe.hit
         ? suspensionProbe.apiMessages

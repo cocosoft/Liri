@@ -14,7 +14,9 @@
  */
 import { feature } from '@openliri/kernel';
 import { getLogger } from '@openliri/infra/monitoring';
+import type { LiriEvent, LiriEventData } from '@modules/session/types/events';
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
+import { canonicalJson } from '../services/approvalSuspension';
 import { normalizeResumeApiMessages } from './resumeMessageOrder';
 
 const logger = getLogger('chat:approvalSuspension');
@@ -36,23 +38,10 @@ export type SuspensionResumeProbe =
 /**
  * 对象键按字典序重排后 JSON 化（"逐字节相等"的归一实现）。
  *
- * 键的插入顺序由各自构造路径决定，不承载语义 ⇒ 比较前归一；数组顺序**保留**（消息顺序有语义）。
+ * 实现已下沉到写侧模块（`services/approvalSuspension`，与 `apiMessagesHash` 同一口径）；
+ * 此处仅重导出，调用方无需关心归属。
  */
-export function canonicalJson(value: unknown): string {
-  const normalize = (v: unknown): unknown => {
-    if (Array.isArray(v)) return v.map(normalize);
-    if (v && typeof v === 'object') {
-      const obj = v as Record<string, unknown>;
-      return Object.fromEntries(
-        Object.keys(obj)
-          .sort()
-          .map((k) => [k, normalize(obj[k])])
-      );
-    }
-    return v;
-  };
-  return JSON.stringify(normalize(value));
-}
+export { canonicalJson };
 
 /** 快照的待审批集合与本次重放集合是否完全一致 */
 function sameIdSet(
@@ -63,21 +52,60 @@ function sameIdSet(
   return ids.every((id) => replayIds.has(id));
 }
 
+/** 事件写入（观测面；失败只 warn，不影响命中判定 —— CS03） */
+async function emitSuspensionEvent(
+  appendEvent: AppendSuspensionEvent | undefined,
+  sessionId: string,
+  data: LiriEventData<'session/suspension'>
+): Promise<void> {
+  if (!appendEvent) return;
+  try {
+    const event: LiriEvent<'session/suspension'> = {
+      type: 'session/suspension',
+      seq: 0,
+      time: Date.now(),
+      sessionId,
+      data,
+    };
+    await appendEvent(event);
+  } catch (e) {
+    logger.warn('resume:suspension_event_failed', {
+      sessionId,
+      phase: data.phase,
+      error: e instanceof Error ? e.message : String(e),
+    });
+  }
+}
+
+/** 事件写入句柄（`seq: 0` ⇒ 由事件日志原子分配） */
+export type AppendSuspensionEvent = (
+  event: LiriEvent<'session/suspension'>
+) => Promise<unknown>;
+
 /**
  * 原子取走并校验快照（单会话只允许一次命中；未命中即消费掉，避免陈旧快照反复参与判定）。
+ *
+ * 3b（2026-11-30）：命中/未命中各落一条 `session/suspension`（log-only，只含哈希与条数）。
  */
-export function takeSuspensionForResume(params: {
+export async function takeSuspensionForResume(params: {
   sessionId: string;
   replayIds: ReadonlySet<string>;
   rebuiltApiMessages: readonly Record<string, unknown>[];
-}): SuspensionResumeProbe {
-  const { sessionId, replayIds, rebuiltApiMessages } = params;
+  /** 事件写入句柄（缺省 ⇒ 不落事件，行为与 3b 前一致） */
+  appendEvent?: AppendSuspensionEvent;
+}): Promise<SuspensionResumeProbe> {
+  const { sessionId, replayIds, rebuiltApiMessages, appendEvent } = params;
   if (!feature('APPROVAL_CALL_SUSPEND')) {
     return { hit: false, reason: 'disabled' };
   }
   const ctx = getSessionSuspensionRegistry().take(sessionId);
   if (!ctx) {
     logger.info('resume:suspension_miss', { sessionId, reason: 'missing' });
+    await emitSuspensionEvent(appendEvent, sessionId, {
+      phase: 'miss',
+      missReason: 'missing',
+      pendingCallCount: replayIds.size,
+    });
     return { hit: false, reason: 'missing' };
   }
   if (!sameIdSet(ctx.pendingCallIds, replayIds)) {
@@ -86,6 +114,12 @@ export function takeSuspensionForResume(params: {
       reason: 'pending-mismatch',
       snapshotPending: ctx.pendingCallIds.length,
       replaying: replayIds.size,
+    });
+    await emitSuspensionEvent(appendEvent, sessionId, {
+      phase: 'miss',
+      missReason: 'pending-mismatch',
+      suspendedAtCallSeq: ctx.suspendedAtCallSeq,
+      pendingCallCount: ctx.pendingCallIds.length,
     });
     return { hit: false, reason: 'pending-mismatch' };
   }
@@ -100,6 +134,12 @@ export function takeSuspensionForResume(params: {
       snapshotCount: fromSnapshot.length,
       rebuiltCount: rebuiltApiMessages.length,
     });
+    await emitSuspensionEvent(appendEvent, sessionId, {
+      phase: 'miss',
+      missReason: 'messages-differ',
+      suspendedAtCallSeq: ctx.suspendedAtCallSeq,
+      pendingCallCount: ctx.pendingCallIds.length,
+    });
     return { hit: false, reason: 'messages-differ' };
   }
   logger.info('resume:suspension_hit', {
@@ -107,6 +147,13 @@ export function takeSuspensionForResume(params: {
     suspendedAtCallSeq: ctx.suspendedAtCallSeq,
     messageCount: fromSnapshot.length,
     toolTurnCount: ctx.toolTurnCount,
+  });
+  await emitSuspensionEvent(appendEvent, sessionId, {
+    phase: 'hit',
+    suspendedAtCallSeq: ctx.suspendedAtCallSeq,
+    messageCount: fromSnapshot.length,
+    apiMessagesHash: ctx.apiMessagesHash,
+    pendingCallCount: ctx.pendingCallIds.length,
   });
   return {
     hit: true,

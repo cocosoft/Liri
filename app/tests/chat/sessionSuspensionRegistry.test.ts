@@ -22,6 +22,7 @@ function ctx(sessionId: string, createdAt = 0): SuspendedCallContext {
     suspendedAtCallSeq: 42,
     pendingCallIds: ['call_1'],
     apiMessages: [],
+    apiMessagesHash: 'hash-test',
     toolTurnCount: 1,
     createdAt,
   };
@@ -92,5 +93,26 @@ describe('SessionSuspensionRegistry', () => {
     expect(registry.clear('s1')).toBe(true);
     expect(registry.clear('s1')).toBe(false);
     expect(registry.peek('s1')).toBeUndefined();
+  });
+
+  it('挂起点 seq 旁路：取走即删，0/负数不记', () => {
+    const { registry } = harness();
+    registry.recordSuspendSeq('s1', 42);
+    expect(registry.takeSuspendSeq('s1')).toBe(42);
+    expect(registry.takeSuspendSeq('s1')).toBeUndefined();
+
+    registry.recordSuspendSeq('s2', 0);
+    expect(registry.takeSuspendSeq('s2')).toBeUndefined();
+  });
+
+  it('clear / clearAll 同步清理挂起点旁路', () => {
+    const { registry } = harness();
+    registry.recordSuspendSeq('s1', 7);
+    registry.clear('s1');
+    expect(registry.takeSuspendSeq('s1')).toBeUndefined();
+
+    registry.recordSuspendSeq('s2', 8);
+    registry.clearAll();
+    expect(registry.takeSuspendSeq('s2')).toBeUndefined();
   });
 });

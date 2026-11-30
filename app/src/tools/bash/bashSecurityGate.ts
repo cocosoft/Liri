@@ -50,7 +50,11 @@ import {
   isHighCapabilityInterpreter,
   maskQuotedSegments,
 } from './bashCommandPolicy';
-import { isSinglePowerShellWrapperCommand } from './powerShellWrapper';
+import {
+  checkPowerShellWrapper,
+  isDelegatedPowerShellCommand,
+  isSinglePowerShellWrapperCommand,
+} from './powerShellWrapper';
 import {
   isUnixSensitivePath,
   type StandardizedCommand,
@@ -546,13 +550,67 @@ export function checkWhitelistAndSandbox(
  * 结果（带纠正提示），**不提交审批卡**。
  *
  * 纯函数 / 无副作用（与真实执行时的门禁调用同一实现）⇒ 预检结论与批准后重放结论一致。
+ *
+ * S3/A1（2026-11-30）：预检面从「白名单 + 沙箱」扩到**全部不可豁免的硬拦截** ——
+ * 路径安全 / 危险命令 / PowerShell 包裹（仅 deny 形态）/ 分析器与只读参数禁区（deny）。
+ * 事故证据：`find . -exec …`、`sort -o out.txt`、`cat /etc/passwd`、
+ * `powershell -EncodedCommand …` 此前预检返回 null ⇒ 发卡 ⇒ 批准后被重放硬拦（审批白点）。
  */
 export function checkApprovalWouldBeBlocked(params: {
   command: string;
   std: StandardizedCommand;
   approvalScope: ApprovalScope;
   approvalSnapshot: ApprovalSnapshot;
+  /**
+   * S3/A1（2026-11-30）：分析器实例。提供 ⇒ 预检覆盖「分析器 / AST / 只读参数禁区」的
+   * **deny** 出口（`bypassAsk=true`：ask 被豁免、deny 仍否决）。
+   * 不提供 ⇒ 跳过该层（仅无实例的单测/嵌入场景；生产调用方必须传）。
+   */
+  analyzer?: CommandAnalyzer;
+  /** 执行目录（与重放同源；缺省由调用方决定是否保守跳过 PowerShell 包裹层） */
+  cwd?: string;
+  /** 工作区信任级别（与重放同源；缺失 ⇒ 分析器走 fail-closed 默认） */
+  trustLevel?: string;
 }): ToolResult<unknown> | null {
+  // ① 路径安全：硬拦截，批准不可豁免。
+  // 修复前预检只跑"白名单 + 沙箱" ⇒ `cat /etc/passwd` 会发卡，批准后仍被路径门否决。
+  const pathBlock = checkPathSafety(params.std);
+  if (pathBlock) return pathBlock;
+
+  // ② 危险命令 / 危险模式：同上，批准不可豁免。
+  const dangerBlock = checkBashDangerousCommand(params.command);
+  if (dangerBlock) return dangerBlock;
+
+  // ③ PowerShell 包裹：只把 **deny 形态**算作"批准也跑不了"。
+  // `powershell_wrapper_ask` 属可审批形态（批准后可执行）⇒ 预检不得据此拦掉发卡。
+  if (params.cwd !== undefined) {
+    const psBlock = checkPowerShellWrapper(
+      params.command,
+      params.cwd,
+      params.trustLevel
+    );
+    if (psBlock && psBlock.metadata?.['reason'] !== 'powershell_wrapper_ask') {
+      return psBlock;
+    }
+  }
+
+  // ④ 分析器 / AST：以"已批准"视角重放（`bypassAsk=true`）——
+  // 只读参数禁区 / 危险 AST / 分析器 deny 仍会否决（`find -exec` / `sort -o` 等）。
+  if (params.analyzer) {
+    const analysisBlock = checkAstAndAnalyzer({
+      command: params.command,
+      bypassAsk: true,
+      approvalScope: params.approvalScope,
+      approvalSnapshot: params.approvalSnapshot,
+      analyzer: params.analyzer,
+      ...(params.trustLevel ? { trustLevel: params.trustLevel } : {}),
+      ...(params.cwd ? { cwd: params.cwd } : {}),
+      delegatedSinglePowerShell: isDelegatedPowerShellCommand(params.command),
+    });
+    if (analysisBlock) return analysisBlock;
+  }
+
+  // ⑤ 白名单 + 沙箱（既有口径）：批准只免 ask，硬拦截照旧。
   return checkWhitelistAndSandbox(params.command, params.std, {
     bypassAsk: true,
     approvalScope: params.approvalScope,

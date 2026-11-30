@@ -16,15 +16,34 @@
  * 本模块把同一判据暴露给"发卡前"使用：**纯函数、无副作用**，与批准后重放的判定
  * 完全同源（都走 `checkWhitelistAndSandbox({bypassAsk:true})`）。
  *
- * 边界（如实）：
- * - 只做**白名单 / 壳包裹 PowerShell / 沙箱危险命令**这一层（即"批准也无法执行"的硬拦截）；
- * - 不替代 bash 门内的其余判定（AST 分析、路径安全等仍由执行期各门判定）；
+ * 边界（S3/A1 2026-11-30 扩面后）：
+ * - 覆盖**全部不可豁免的硬拦截**：路径安全 / 危险命令 / PowerShell 包裹（deny 形态）/
+ *   分析器与只读参数禁区（deny）/ 白名单 / 沙箱；
+ * - **不**拦"批准后可执行"的 ask 形态（分析器 ask / AST 不确定 / 沙箱升级确认 /
+ *   `powershell_wrapper_ask`）——否则会把正常审批卡也吞掉；
  * - 只在**工具级审批前**调用，不发卡、不建收件箱项。
  */
+import {
+  BashSecurityAnalyzer,
+  securityIntegrationService,
+} from '@openliri/infra/security';
 import type { ApprovalPreviewBlock } from '../approvalPreviewRegistry';
 import type { ToolResult } from '../types/ToolResult';
 import { checkApprovalWouldBeBlocked } from './bashSecurityGate';
 import { standardizeCommand } from './commandNormalization';
+
+/**
+ * 预检专用分析器（懒加载）。
+ *
+ * 为什么复用同一个类：预检必须与执行期**同一份判定实现**（同一类 + 同一配置来源），
+ * 否则"预检通过、重放被拦"会再次出现；构造成本只在首次真的需要预检时支付。
+ */
+let previewAnalyzer: BashSecurityAnalyzer | null = null;
+
+function getPreviewAnalyzer(): BashSecurityAnalyzer {
+  previewAnalyzer ??= new BashSecurityAnalyzer();
+  return previewAnalyzer;
+}
 
 /**
  * 预检 bash 调用：返回非 `null` ⇒ 该命令**即使被批准也会被执行期硬拦截** ⇒ 调用方应直接
@@ -40,6 +59,9 @@ export function previewBashApprovalBlock(
 
   const cwd = typeof args['cwd'] === 'string' ? args['cwd'] : process.cwd();
   const std = standardizeCommand(command);
+  // 信任级别与执行期**同一来源**（`BashTool` 也用该服务 + 生效 cwd）⇒
+  // 不会出现"预检按未受信任工作区拒绝、重放按受信任工作区放行"的口径分裂。
+  const trustLevel = securityIntegrationService.getTrustLevelForPath(cwd);
   return checkApprovalWouldBeBlocked({
     command,
     std,
@@ -51,6 +73,9 @@ export function previewBashApprovalBlock(
       normalizedCommand: std.normalized,
       rewrites: std.rewrites,
     },
+    analyzer: getPreviewAnalyzer(),
+    cwd,
+    ...(trustLevel ? { trustLevel } : {}),
   });
 }
 

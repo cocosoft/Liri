@@ -55,6 +55,57 @@ describe('previewBashApproval：可执行命令不得误伤', () => {
   });
 });
 
+/**
+ * S3/A1（2026-11-30）：预检面覆盖**全部不可豁免硬拦截**。
+ *
+ * 修复前只跑「白名单 + 沙箱」⇒ 下列命令预检返回 null、发卡；用户批准后重放
+ * 被路径门 / 分析器 deny 否决（审批白点）。真机 app.log 81 条去重拦截样本中，
+ * `find … -exec` / `sort -o` / `cat /etc/...` / `-EncodedCommand` 均属此类。
+ */
+describe('previewBashApproval：不可豁免硬拦截全部预检（S3/A1）', () => {
+  it('只读参数禁区（find -exec / sort -o）⇒ 预检拦截', () => {
+    for (const command of [
+      'find . -exec node evil.js +',
+      'sort -o out.txt in.txt',
+    ]) {
+      const block = previewBashApproval({ command });
+      expect(block).not.toBeNull();
+      expect(block?.failureKind).toBe('safety_blocked');
+    }
+  });
+
+  it('路径安全（/etc、/var 等系统目录）⇒ 预检拦截', () => {
+    for (const command of ['cat /etc/passwd', 'cat /var/log/app.log']) {
+      const block = previewBashApproval({ command });
+      expect(block).not.toBeNull();
+      expect(block?.message).toContain('路径安全检查失败');
+    }
+  });
+
+  it('不可静态检查的 PowerShell 内层脚本 ⇒ 预检拦截', () => {
+    const block = previewBashApproval({
+      command: 'powershell -EncodedCommand AAAA',
+    });
+    expect(block).not.toBeNull();
+    expect(block?.message).toContain('无法静态检查');
+  });
+
+  it('可审批的 ask 形态不得被预检吞掉（批准后确实能执行）', () => {
+    for (const command of [
+      'node -e "console.log(1)"',
+      'powershell -Command "Get-ChildItem ."',
+    ]) {
+      expect(previewBashApproval({ command })).toBeNull();
+    }
+  });
+
+  it('只读命令仍不误伤', () => {
+    for (const command of ['git ls-files', 'echo hello', 'node -v']) {
+      expect(previewBashApproval({ command })).toBeNull();
+    }
+  });
+});
+
 describe('注册表接线', () => {
   it('BashTool 模块加载即注册预检（执行层按工具名查表，不直连工具子目录）', async () => {
     const { getApprovalPreview } =

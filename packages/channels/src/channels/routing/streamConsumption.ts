@@ -17,7 +17,7 @@ import {
   STREAM_IDLE_TIMEOUT_MS,
   LONG_TASK_PLACEHOLDER_AFTER_MS,
 } from './messageRouterContract';
-import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI';
+import type { ChatStreamChunk } from '@shared/types/chat-stream';
 import type { MessageContext } from '../types/IChannel';
 
 const logger = getLogger('channels:routing');

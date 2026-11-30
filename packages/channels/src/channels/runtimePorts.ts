@@ -13,7 +13,7 @@
  * 降级（只留日志，不抛错）。
  */
 
-import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI';
+import type { ChatStreamChunk } from '@shared/types/chat-stream';
 import type { RequestPriority } from '@shared/types/request-priority';
 
 /**

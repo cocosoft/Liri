@@ -19792,6 +19792,61 @@
       ],
       "changelog": [],
       "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EC-B2-COMPACTION-MONOTONIC-NOTICE）"
+    },
+    {
+      "id": "EC-B1-WINDOW-SINGLE-SOURCE",
+      "title": "窗口单一事实源：别名消费链 + 三消费面入口断言 —— INV-EC-B1",
+      "source": "",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/tests/ai/contextWindowAlias.test.ts",
+        "packages/infra/src/utils/ContextWindowResolver.ts",
+        "app/src/chat/services/ChatHelper.ts"
+      ],
+      "tests": [
+        "app/tests/ai/contextWindowAlias.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EC-B1-WINDOW-SINGLE-SOURCE）"
+    },
+    {
+      "id": "EC-B4-WINDOW-BASIS",
+      "title": "压缩决策日志标明所用尺子（windowBasis）—— INV-EC-B4",
+      "source": "",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/chat/agentPreReasoning.ts",
+        "app/src/chat/pipeline/StreamPipeline.ts",
+        "app/src/context/compaction/CompactionOrchestrator.ts",
+        "app/tests/chat/compactionNoEffectNotice.test.ts"
+      ],
+      "tests": [
+        "app/tests/chat/compactionNoEffectNotice.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EC-B4-WINDOW-BASIS）"
     }
   ]
 }

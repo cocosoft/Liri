@@ -9149,3 +9149,22 @@
 {"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"code#3","i":0,"c":"packages/service/src/session/types/eventPayloads.ts"}
 {"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"code#4","i":0,"c":"app/tests/chat/compactionNoEffectNotice.test.ts"}
 {"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"tests#0","i":0,"c":"app/tests/chat/compactionNoEffectNotice.test.ts"}
+{"id":"EC-B1-WINDOW-SINGLE-SOURCE","k":"title","i":0,"c":"窗口单一事实源：别名消费链 + 三消费面入口断言 —— INV-EC-B1"}
+{"id":"EC-B1-WINDOW-SINGLE-SOURCE","k":"rootCause","i":0,"c":"别名（UUID→model_id）只有解析器级用例：消费侧的 resolveMaxContextTokens 未断言同值；压缩/截断/工具轮三个消费面也没有静态断言禁止第二套窗口常量或按模型名建表。"}
+{"id":"EC-B1-WINDOW-SINGLE-SOURCE","k":"change","i":0,"c":"contextWindowAlias 新增两组断言：① resolveMaxContextTokens(UUID)===（模型名）且都=128K；② 三消费面必须经统一入口（resolveMaxContextTokens 或 checkBeforeRequest.maxTokens），且不得出现 128000/200000/1M 硬编码或 KNOWN_CONTEXT_WINDOWS 式表。"}
+{"id":"EC-B1-WINDOW-SINGLE-SOURCE","k":"verify","i":0,"c":"contextWindowAlias 5 例全绿；tests/ai+chat+context 1933 例 0 失败；app typecheck 0；lint:invariants 通过。"}
+{"id":"EC-B1-WINDOW-SINGLE-SOURCE","k":"boundary","i":0,"c":"空模型名时 ChatHelper 仍回落 128k（与解析器默认 200k 不同）：两者分别代表『无模型』与『未知模型』，未统一；故 B1 仍记 partial，不宣称全仓唯一。"}
+{"id":"EC-B1-WINDOW-SINGLE-SOURCE","k":"code#0","i":0,"c":"app/tests/ai/contextWindowAlias.test.ts"}
+{"id":"EC-B1-WINDOW-SINGLE-SOURCE","k":"code#1","i":0,"c":"packages/infra/src/utils/ContextWindowResolver.ts"}
+{"id":"EC-B1-WINDOW-SINGLE-SOURCE","k":"code#2","i":0,"c":"app/src/chat/services/ChatHelper.ts"}
+{"id":"EC-B1-WINDOW-SINGLE-SOURCE","k":"tests#0","i":0,"c":"app/tests/ai/contextWindowAlias.test.ts"}
+{"id":"EC-B4-WINDOW-BASIS","k":"title","i":0,"c":"压缩决策日志标明所用尺子（windowBasis）—— INV-EC-B4"}
+{"id":"EC-B4-WINDOW-BASIS","k":"rootCause","i":0,"c":"决策日志只有 layerWindow / maxTokens 数值，未显式说明用的是『45K 分层工作集窗口』还是『模型窗口』；节省率的同源口径虽有测试，但跨尺相减/相除缺显式标注与断言。"}
+{"id":"EC-B4-WINDOW-BASIS","k":"change","i":0,"c":"日志标注 windowBasis：分层窗口触发=layer；统一评估/稳态跳过/编排器决策与完成/发送路径压缩=model；注释明确节省率只用同一估值器前后值，不与另一把尺子换算。"}
+{"id":"EC-B4-WINDOW-BASIS","k":"verify","i":0,"c":"新增 1 例（分层触发日志 windowBasis=layer、统一评估日志=model），与 compactionTokenPair 的『同源前后对』互补；tests/ai+chat+context 1933 例 0 失败；typecheck 0。"}
+{"id":"EC-B4-WINDOW-BASIS","k":"boundary","i":0,"c":"只标注压缩决策链的日志；水位展示等其它展示面若引入节省率仍需逐个标注；B4 按『决策日志 + 不混算』口径记 verified。"}
+{"id":"EC-B4-WINDOW-BASIS","k":"code#0","i":0,"c":"app/src/chat/agentPreReasoning.ts"}
+{"id":"EC-B4-WINDOW-BASIS","k":"code#1","i":0,"c":"app/src/chat/pipeline/StreamPipeline.ts"}
+{"id":"EC-B4-WINDOW-BASIS","k":"code#2","i":0,"c":"app/src/context/compaction/CompactionOrchestrator.ts"}
+{"id":"EC-B4-WINDOW-BASIS","k":"code#3","i":0,"c":"app/tests/chat/compactionNoEffectNotice.test.ts"}
+{"id":"EC-B4-WINDOW-BASIS","k":"tests#0","i":0,"c":"app/tests/chat/compactionNoEffectNotice.test.ts"}

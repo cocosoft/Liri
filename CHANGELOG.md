@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND**：审批续跑复用调用级挂起快照（口径 B 等式门禁） —— 验证 tsc0|eslint0|equality9|resumeOrder19|resume54|gates5ok；基线 批准后全量重建 apiMessages；暂停时真实输入与轮次计数未留存，输入形状差异无法证明（详情见 archive/evidence-detail.jsonl#EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND）
 - ✅ **EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE**：新输入以服务端运行态为准：忙则入队，不中止在飞工具 —— 验证 ctsc0|eslint0|messageQueue2-0|noNewStream；基线 客户端 isStreaming 滞后时直接发新流 ⇒ 服务端以「新流顶替」中止在飞工具（8 会话 / 11 回合）（详情见 archive/evidence-detail.jsonl#EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE）
 - ✅ **EXEC-CONTRACT-O2-NOT-FOUND**：路径不存在结构化归因（file_read → failureKind=not_found） —— 验证 tsc0|fileReadTool7-0|invariants40|isError:notUpgraded；基线 27 条「文件不存在」结果无结构化字段（isError=false），审计无法区分猜路径与工具故障（详情见 archive/evidence-detail.jsonl#EXEC-CONTRACT-O2-NOT-FOUND）
 - ✅ **ABORT-NEW-INPUT-RACE**：中止与新消息竞态：不写回停止提示，工具结果结构化标 aborted —— 验证 tsc0|gates16ok|tests135-0|abort:status|notice:suppressed；基线 停止与新消息同刻 ⇒ 旧轮把「已停止」写回旧 assistant；中止工具结果按 error 回填（烧 invalid、模型当命令失败）（详情见 archive/evidence-detail.jsonl#ABORT-NEW-INPUT-RACE）

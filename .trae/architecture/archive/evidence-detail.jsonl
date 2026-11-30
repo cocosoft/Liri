@@ -9061,3 +9061,21 @@
 {"id":"EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE","k":"code#1","i":0,"c":"client/src/stores/chat/chat-message-stream.ts"}
 {"id":"EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE","k":"code#2","i":0,"c":".trae/architecture/invariant-registry.json"}
 {"id":"EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE","k":"tests#0","i":0,"c":"client/src/stores/chat/__tests__/messageQueueStream.test.ts"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"title","i":0,"c":"审批续跑复用调用级挂起快照（INV-EC-C3 / S2-b-1）"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"rootCause","i":0,"c":"批准后从 session.messages 全量重建 apiMessages：暂停时 loop 的真实输入与轮次计数未留存，无法证明重建结果与当时输入同一份。"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"change","i":0,"c":"新增进程内挂起表（单会话 1 份 / 全局 20 / 35min TTL）+ 写侧快照（开关默认关）+ 续跑探测：集合一致且快照归一后与重建逐字节相等才命中，命中用归一快照与暂停轮次计数。"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"verify","i":0,"c":"tsc0；eslint0（改动文件）；equality 9/9、resumeMessageOrder 19/19、续跑回归 54/54；size/fn-size/complexity/unref/logger-name 通过。"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"boundary","i":0,"c":"严格等式在真实会话几乎必然 miss（同轮已落定工具、注入提示、历史跨轮裁剪均不等）；3b 待办：session/suspension 与 turn/end.suspendedAtCallSeq；快照仅进程内。"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#0","i":0,"c":"app/src/chat/services/SessionSuspensionRegistry.ts"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#1","i":0,"c":"app/src/chat/services/approvalSuspension.ts"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#2","i":0,"c":"app/src/chat/manager/resumeSuspension.ts"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#3","i":0,"c":"app/src/chat/manager/resumeMessageOrder.ts"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#4","i":0,"c":"app/src/chat/manager/streamResume.ts"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#5","i":0,"c":"app/src/chat/ReActToolLoop.ts"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#6","i":0,"c":"packages/kernel/src/core/featureFlags.ts"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#7","i":0,"c":"packages/infra/src/constants/toolLimits.ts"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#8","i":0,"c":".trae/specs/default-off-switches-review-gates.md"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#9","i":0,"c":".trae/architecture/invariant-registry.json"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"tests#0","i":0,"c":"app/tests/chat/sessionSuspensionRegistry.test.ts"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"tests#1","i":0,"c":"app/tests/chat/approvalSuspensionEquality.test.ts"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"tests#2","i":0,"c":"app/tests/chat/resumeMessageOrder.test.ts"}

@@ -9,7 +9,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { Database } from '@openliri/infra/external';
 import { getUserDataDirOverride, resolveDbPath } from '@openliri/infra/environment';
 import { randomUUID } from 'crypto';
-import { broadcastEvent } from '@modules/infrastructure/http/handlers/handler-utils';
+import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
 // 2026-11-06：测试环境未隔离数据目录 ⇒ 不落真实库（单测曾写脏生产通知中心 441 条）
 import { shouldSkipNotificationPersistence } from './notificationPersistenceGuard.js';
 

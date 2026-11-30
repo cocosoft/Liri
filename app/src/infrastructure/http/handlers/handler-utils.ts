@@ -47,36 +47,19 @@ import type { SandboxPermission } from '@openliri/kernel/sandboxPermission.js';
 const logger = getLogger('http:handlerUtils');
 
 // ── broadcastEvent DI ────────────────────────────────────────────
+// 2026-12-01（packages 独立化 P2）：广播的单例状态迁至 infra
+// （`@openliri/infra/utils/eventBroadcast`）—— 原实现让 service / channels 反向 import 本文件。
+// 本文件保留同名出口，`LocalHTTPService` 的 `setBroadcastHandler(...)` 接线不变。
+import {
+  broadcastEvent,
+  setBroadcastHandler,
+} from '@openliri/infra/utils/eventBroadcast';
 
-/** 内部存储的 broadcastEvent 函数引用，由 setBroadcastHandler 注入 */
-let broadcastEventFn: (
-  event: string,
-  data?: Record<string, unknown>
-) => void = () => {};
-
-/**
- * 注册 broadcastEvent 实现（由 LocalHTTPService 构造函数调用）
- *
- * @param fn - 实际的广播函数
- */
-export function setBroadcastHandler(
-  fn: (event: string, data?: Record<string, unknown>) => void
-): void {
-  broadcastEventFn = fn;
-}
-
-/**
- * 广播事件（委托给注册的实现）
- *
- * @param event - 事件名称
- * @param data - 事件数据
- */
-export function broadcastEvent(
-  event: string,
-  data?: Record<string, unknown>
-): void {
-  broadcastEventFn(event, data);
-}
+export {
+  broadcastEvent,
+  setBroadcastHandler,
+  type BroadcastEventFn,
+} from '@openliri/infra/utils/eventBroadcast';
 
 /** compileScheduler.notifyFileChanged 的 DI 机制 */
 let notifyFileChangedFn: (() => void) | null = null;

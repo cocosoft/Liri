@@ -12,7 +12,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { broadcastEvent } from '@modules/infrastructure';
+import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
 import { SessionStatus } from '../types/UnifiedSession';
 import type { UnifiedSession } from '../types/UnifiedSession';
 import type { UnifiedSessionStorage } from '../storage/UnifiedStorage';

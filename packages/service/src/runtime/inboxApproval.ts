@@ -1158,7 +1158,7 @@ export async function releaseSessionAfterApproval(
     });
 
     const { broadcastEvent } =
-      await import('@modules/infrastructure/http/handlers/handler-utils');
+      await import('@openliri/infra/utils/eventBroadcast');
     broadcastEvent('session:meta_updated', { id: item.sessionId });
   } catch (err) {
     await handleError(err, {
@@ -1257,7 +1257,7 @@ export async function convergeSessionAfterApprovalExpiry(
   }
 
   const { broadcastEvent } =
-    await import('@modules/infrastructure/http/handlers/handler-utils');
+    await import('@openliri/infra/utils/eventBroadcast');
   broadcastEvent('session:approval_expired', {
     id: item.sessionId,
     sessionId: item.sessionId,
@@ -1458,7 +1458,7 @@ async function defaultResumeBroadcast(
   data?: Record<string, unknown>
 ): Promise<void> {
   const { broadcastEvent } =
-    await import('@modules/infrastructure/http/handlers/handler-utils');
+    await import('@openliri/infra/utils/eventBroadcast');
   await broadcastEvent(event, data);
 }
 
@@ -1542,7 +1542,7 @@ async function runResumeOnce(sessionId: string): Promise<void> {
     // 前端据此刷新当前会话 —— 取代原先「固定 sleep 3s + 全量 getMessages」的时序猜测。
     try {
       const { broadcastEvent } =
-        await import('@modules/infrastructure/http/handlers/handler-utils');
+        await import('@openliri/infra/utils/eventBroadcast');
       await broadcastEvent('session:continued', { id: sessionId, ok: resumed });
     } catch (e) {
       logger.warn('审批后续跑 SSE 广播失败', {

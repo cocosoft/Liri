@@ -71,7 +71,7 @@ async function defaultMobileSink(
   payload: MobileOutboundPayload
 ): Promise<void> {
   const { broadcastEvent } =
-    await import('@modules/infrastructure/http/LocalHTTPServiceSSE');
+    await import('@openliri/infra/utils/eventBroadcast');
   broadcastEvent(payload.event, { ...payload });
 }
 

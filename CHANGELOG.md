@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **EC-L0-RULE-FILE**：L0 执行契约规则文件：18 条 INV-EC 规范面 + AGENTS 加载项（不复制判据细节） —— 验证 docAlias0|failmsg0|docCode0|size0|invariants0；基线 不变量只有注册表与摘要，缺一份独立的 L0 规范面：改契约时无准入判据，新症状容易直接变成新门禁（详情见 archive/evidence-detail.jsonl#EC-L0-RULE-FILE）
 - ✅ **EC-D3-GATE-CONSOLIDATION**：季度门禁减法：33 条 per-package eslint 合并为 lint:packages（ci 104→72，判据不变） —— 验证 equiv941/459|parity72|orphan0|workflows0|tsc0|gates8-0；基线 33 条同源 eslint 门禁各自启动一次进程（ci 与 ci.yml 各登记一遍），判据相同但门禁数量虚高、失败归因分散（详情见 archive/evidence-detail.jsonl#EC-D3-GATE-CONSOLIDATION）
 - ✅ **EC-B4-WINDOW-BASIS**：压缩决策日志标注 windowBasis（layer/model），两把尺子不混算 —— 验证 tsc0|1-0|1933-0|invariants；基线 决策日志只有 layerWindow/maxTokens 数值，未显式标尺；跨尺相减/相除没有断言兜底（详情见 archive/evidence-detail.jsonl#EC-B4-WINDOW-BASIS）
 - ✅ **EC-B1-WINDOW-SINGLE-SOURCE**：窗口单一源：UUID 别名消费链同值 + 三消费面统一入口（禁第二套常量/表） —— 验证 tsc0|5-0|1933-0|invariants；基线 别名只有解析器级用例；三个消费面（压缩/截断/工具轮）无静态断言 ⇒ 新增第二套窗口常量或按模型名建表时无人拦（详情见 archive/evidence-detail.jsonl#EC-B1-WINDOW-SINGLE-SOURCE）

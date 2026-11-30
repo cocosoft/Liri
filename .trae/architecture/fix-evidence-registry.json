@@ -19935,6 +19935,32 @@
         "S5 季度门禁减法：33 条 per-package eslint 合并为 lint:packages（ci 104→72；--format json 对拍 941 文件/459 消息完全一致）"
       ],
       "reopenWhen": "新增/移除 packages 子包，或调整任一份 eslint.<pkg>.config.js 的规则时（聚合配置需同步 import）。（全文见 archive/evidence-detail.jsonl#EC-D3-GATE-CONSOLIDATION）"
+    },
+    {
+      "id": "EC-L0-RULE-FILE",
+      "title": "建立 L0 执行契约规则（18 条 INV-EC）",
+      "source": "dev_docs/20261130/长链路执行治理体系-方案.md §5.4（L0/L1/L2 分层）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": false,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": false,
+        "e2eVerified": false
+      },
+      "code": [
+        ".trae/rules/execution-contract.md",
+        "AGENTS.md"
+      ],
+      "tests": [],
+      "changelog": [
+        "S5/D4：建立 L0 执行契约规则（18 条 INV-EC；判据仍以 invariant-registry.json 为唯一事实源）"
+      ],
+      "reopenWhen": "新增/删除 INV-EC 不变量，或调整准入四问 / 门禁寿命条款时。（全文见 archive/evidence-detail.jsonl#EC-L0-RULE-FILE）"
     }
   ]
 }

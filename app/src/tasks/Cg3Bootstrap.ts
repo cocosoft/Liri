@@ -9,7 +9,10 @@
  *   2. ChatManager.onTurnEnd → AlwaysOnManager.notifyUserActivity()（更新 agent_busy 状态）
  */
 import { WakeStore } from './selfwake/WakeStore';
-import { SelfWakeService } from './selfwake/SelfWakeService';
+import {
+  SelfWakeService,
+  bindSelfWakeServiceForResumeDrain,
+} from './selfwake/SelfWakeService';
 import { registerSelfWakeCronWire } from './selfwake/cronBridge';
 import { AlwaysOnManager } from './alwayson/AlwaysOnManager';
 import type { AlwaysOnConfig } from './alwayson/types';
@@ -83,12 +86,17 @@ export function createCg3Services(options?: {
     alwaysOnManager,
     teardown: () => {
       selfWakeService.destroy();
+      // Q4（2026-11-30）：停用后解除 drain 目标（避免执行器再装配时补跑到已销毁的服务）
+      bindSelfWakeServiceForResumeDrain(null);
       alwaysOnManager.stop();
       cg3Log('tasks:cg3:bootstrap', 'info', 'teardown');
     },
   };
 
   _cg3 = result;
+  // Q4（2026-11-30）：登记"执行器装配后补跑"目标 —— CG3 早于 Recovery，启动期到点唤醒
+  // 会先遇到 `handler_absent`；装配完成后由 `setSelfWakeResumeHandler` 触发立即补跑。
+  bindSelfWakeServiceForResumeDrain(selfWakeService);
   // A（2026-11-19）：登记接线函数到无依赖槽 —— 此刻 cron 可能还没起，等它启动后
   // `ensureGlobalCronSchedulerStarted()` 会调用（`selfwake/cronBridge`，避免本文件与
   // `GlobalCronScheduler` 互相 import 成环）。

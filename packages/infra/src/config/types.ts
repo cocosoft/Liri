@@ -24,13 +24,14 @@
  * 提供全局配置和项目级配置的完整类型支持
  */
 
-// T-②05（2026-10-03）：快速路径判据的**类型与默认值**下沉 core（`types/`）单一事实源
-// —— `config`(infra) 与 `tasks`(app) 同时引用，落任一侧都会造成反向依赖。
+// T-②05（2026-10-03）：快速路径判据的**类型与默认值**下沉单一事实源
+// —— `config`(infra) 与 `tasks`(app) 同时引用。2026-12-01（P2）：该事实源
+// 由 core（`app/src/types`）再下沉到 `shared/types/fast-path.ts`，使 infra 不依赖 app。
 import {
   DEFAULT_DANGEROUS_INTENT_PATTERNS,
   DEFAULT_FAST_PATH_MAX_LENGTH,
   type FastPathConfig,
-} from '@modules/types/fastPath';
+} from '@shared/types/fast-path';
 import {
   OPENAI_API_V1_BASE_URL,
   DEEPSEEK_API_BASE_URL,

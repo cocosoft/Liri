@@ -21,7 +21,7 @@ import type {
 import { computeNextCronRunMs } from '@openliri/infra/utils/cron';
 import { getLogger } from '../logs/Logger.js';
 import { handleError } from '@openliri/infra/error';
-import { SCHEDULER_CHECK_INTERVAL_MS } from '@modules/types/schedulerLifecycle';
+import { SCHEDULER_CHECK_INTERVAL_MS } from '@shared/types/scheduler-lifecycle';
 import { IncidentManager } from '../incidents/IncidentManager.js';
 
 const logger = getLogger('monitoring:archival_cron');

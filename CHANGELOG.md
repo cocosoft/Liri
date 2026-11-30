@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **EC-B2-COMPACTION-MONOTONIC-NOTICE**：压缩单调判据（after<before）+ no_effect 达阈值告知一次（不中断） —— 验证 tsc0|4-0|1455-0|arch0|stateRatchet；基线 Tier1/2 采纳未统一校验 after<before（等量/反升也可能 applied）；no_effect 连击只退避不告知，用户不知道后续会丢历史（详情见 archive/evidence-detail.jsonl#EC-B2-COMPACTION-MONOTONIC-NOTICE）
 - ✅ **EC-B3-TRUNCATION-EVENT**：上下文截断显式留痕：context/compaction{phase:truncated}（条数/前后 token/归因） —— 验证 tsc0|5-0|1451-0|fnSize-|parity；基线 截断只打 logger.debug；events.jsonl 无记录，用户与模型都无法回答「丢了几条、多少 token」；无丢弃也不留痕对账（详情见 archive/evidence-detail.jsonl#EC-B3-TRUNCATION-EVENT）
 - ✅ **EC-A1-APPROVAL-PREFLIGHT-FULLGATE**：审批预检覆盖全部不可豁免硬拦截（路径/危险/PS/分析器 deny） —— 验证 tsc0|39-0|3664-0|invariants|psr；基线 预检只跑白名单+沙箱 ⇒ find -exec、sort -o、cat /etc/passwd、powershell -EncodedCommand 预检为 null 并照发审批卡，批准后被重放硬拦（审批白点）（详情见 archive/evidence-detail.jsonl#EC-A1-APPROVAL-PREFLIGHT-FULLGATE）
 - ✅ **EC-A5-ENV-BLOCKED-STEERING**：环境阻塞先纠偏后收尾：首轮注入 orchestrator steering，达上限才整轮收口 —— 验证 tsc0|29-0|637-0|qLint0|invariants；基线 连续环境阻塞第 1 轮只计数、第 2 轮直接整轮失败并要求用户重发；模型两次调用之间收不到任何改道指令（详情见 archive/evidence-detail.jsonl#EC-A5-ENV-BLOCKED-STEERING）

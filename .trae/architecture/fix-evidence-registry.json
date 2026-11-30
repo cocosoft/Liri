@@ -19763,6 +19763,35 @@
       ],
       "changelog": [],
       "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EC-B3-TRUNCATION-EVENT）"
+    },
+    {
+      "id": "EC-B2-COMPACTION-MONOTONIC-NOTICE",
+      "title": "压缩单调判据 + no_effect 达阈值告知（不中断）—— INV-EC-B2",
+      "source": "",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/context/compaction/CompactionOrchestrator.ts",
+        "app/src/chat/agentPreReasoning.ts",
+        "app/src/chat/compactionNotice.ts",
+        "packages/service/src/session/types/eventPayloads.ts",
+        "app/tests/chat/compactionNoEffectNotice.test.ts"
+      ],
+      "tests": [
+        "app/tests/chat/compactionNoEffectNotice.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EC-B2-COMPACTION-MONOTONIC-NOTICE）"
     }
   ]
 }

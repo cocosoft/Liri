@@ -9052,3 +9052,12 @@
 {"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"code#2","i":0,"c":".trae/architecture/invariant-registry.json"}
 {"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"code#3","i":0,"c":".trae/architecture/invariants.md"}
 {"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"tests#0","i":0,"c":"app/tests/tools/FileReadTool.test.ts"}
+{"id":"EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE","k":"title","i":0,"c":"新输入预检服务端运行态（INV-EC-C1 / S2-a）"}
+{"id":"EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE","k":"rootCause","i":0,"c":"客户端 isStreaming 是本地推演状态，SSE 断链 / 多端 / 重启后滞后 ⇒ 新消息不排队 ⇒ 进入 streamSetup 的「abort + wait」⇒ 中止在飞工具。"}
+{"id":"EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE","k":"change","i":0,"c":"新增 serverBusy.ts（isServerStillStreaming + scheduleFlushWhenIdle）；streamMessageImpl 在排队判断之后、创建用户消息之前预检；忙则 enqueue 并 3s×40 轮询空闲后排空一次。"}
+{"id":"EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE","k":"verify","i":0,"c":"client tsc 0；eslint 0（改动文件）；messageQueueStream 2/2（新增 1 例：服务端忙 ⇒ 入队、不发起新流）；lint:invariants 40 条自洽（gap 7 / partial 11）。"}
+{"id":"EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE","k":"boundary","i":0,"c":"服务端 streamSetup 的「新流顶替」分支保留（与 SSE 重连/续跑共用；改为 409 会打断 streamMessageWithReconnect）⇒ C1 仍为 partial，S2-b 一并设计。"}
+{"id":"EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE","k":"code#0","i":0,"c":"client/src/stores/chat/serverBusy.ts"}
+{"id":"EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE","k":"code#1","i":0,"c":"client/src/stores/chat/chat-message-stream.ts"}
+{"id":"EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE","k":"code#2","i":0,"c":".trae/architecture/invariant-registry.json"}
+{"id":"EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE","k":"tests#0","i":0,"c":"client/src/stores/chat/__tests__/messageQueueStream.test.ts"}

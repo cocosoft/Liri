@@ -46,6 +46,8 @@ import {
   normalizeResumeApiMessages,
   sessionMessagesToApiMessages,
 } from './resumeMessageOrder.js';
+// S2-b-1（2026-11-30，口径 B）：挂起快照的命中判定（开关默认关 ⇒ 恒 disabled）
+import { takeSuspensionForResume } from './resumeSuspension.js';
 
 import { StreamingAutoCheckpoint } from '../services/StreamingAutoCheckpoint';
 // P1-2（2026-11-06）：会话状态复位后通知前端重取（清掉"待审批"徽标）
@@ -459,6 +461,28 @@ export class ChatStreamResume {
         return session.messages[session.messages.length - 1] || ({} as Message);
       }
 
+      // 2026-11-06（审批根因簇 P0-1）：重放的调用在历史里**已有**一条 awaiting_approval
+      // 的 tool 结果。协议要求每个 tool_call 恰好一条 tool 应答（重复会被 provider 拒绝），
+      // 故构建给 LLM 的消息时剔除这条旧结果——重放产出的新结果才是本轮唯一应答。
+      // 落盘侧保留两条（"提交过审批" → "批准后实际结果"）作为审计轨迹。
+      // N-15（2026-11-06 真机）：占位消息的 id 可能在顶层、`metadata.toolCallId` 或
+      // `content` 的 JSON 字符串里 ⇒ 判定收敛到 `resumeMessageOrder` 的单一实现。
+      const replayIds = new Set(remainingToolCalls.map((tc) => tc.id));
+      const rebuiltApiMessages = normalizeResumeApiMessages(
+        sessionMessagesToApiMessages(session.messages),
+        replayIds
+      );
+      // 2026-11-30（S2-b-1 口径 B）：开关开启时尝试复用暂停时的输入快照；命中前提是
+      // 「快照与上面的重建结果逐字节相等」，否则 miss 走原重建（开关默认关 ⇒ 零行为）。
+      const suspensionProbe = takeSuspensionForResume({
+        sessionId,
+        replayIds,
+        rebuiltApiMessages,
+      });
+      const orderedApiMessages = suspensionProbe.hit
+        ? suspensionProbe.apiMessages
+        : rebuiltApiMessages;
+
       // 4. 获取工具定义（P1 收口 2026-11-05：按会话 `chatMode` 裁剪，同一实现）
       const activeClient = deps.getLLMClient();
       const chatModePolicy = resolveChatModePolicy(
@@ -507,7 +531,13 @@ export class ChatStreamResume {
           seq: 0,
           time: Date.now(),
           sessionId,
-          data: { turn: nextTurn },
+          data: {
+            turn: nextTurn,
+            // S2-b-1（A2 断言）：快照命中时显式标明"本回合从哪次调用接续"
+            ...(suspensionProbe.hit
+              ? { resumedFromCallSeq: suspensionProbe.suspendedAtCallSeq }
+              : {}),
+          },
         });
         if (started.ok) resumeTurnNo = nextTurn;
       } catch {
@@ -518,7 +548,10 @@ export class ChatStreamResume {
       // 断线恢复动态上限（2026-09-01）：剩余工具数决定所需轮次，避免恢复的
       // 长任务在基础阈值（30 轮）内被误杀。历史轮次 + 剩余工具 + 5 轮余量。
       // P1（2026-11-04）：基础阈值先按会话 chatMode 放大（deep / code ×2）。
-      const toolTurnCount = generatorState.toolTurnCount;
+      // S2-b-1：快照命中 ⇒ 续用暂停时的轮次计数（不从头计；快照与重建已证明同输入）。
+      const toolTurnCount = suspensionProbe.hit
+        ? suspensionProbe.toolTurnCount
+        : generatorState.toolTurnCount;
       const MAX_TOOL_TURNS = Math.max(
         resolveChatModeToolTurns(
           deps.maxToolTurns,
@@ -530,20 +563,6 @@ export class ChatStreamResume {
       // 5. 工具执行循环（轻量模式收敛 2026-09-01：复用 ReActToolLoop，经统一工厂。
       //    对齐 ReActToolLoop.reason 首轮"直接执行剩余工具"语义（needsInitialLlmCall=false），
       //    消除手写循环（原三轨之一）。恢复场景简化语义保持：不启用审批/心跳。
-      // 2026-11-06（审批根因簇 P0-1）：重放的调用在历史里**已有**一条 awaiting_approval
-      // 的 tool 结果。协议要求每个 tool_call 恰好一条 tool 应答（重复会被 provider 拒绝），
-      // 故构建给 LLM 的消息时剔除这条旧结果——重放产出的新结果才是本轮唯一应答。
-      // 落盘侧保留两条（"提交过审批" → "批准后实际结果"）作为审计轨迹。
-      // N-15（2026-11-06 真机）：判定收敛到 `resumeMessageOrder` 的单一实现（占位消息的 id
-      // 可能在顶层、`metadata.toolCallId` 或 `content` 的 JSON 字符串里）。
-      // 2026-11-30（S2-b-1 口径 B）：投影 + 过滤/去重/排序外移到 `resumeMessageOrder`，
-      // 与「调用级挂起」快照复用路径**共用同一实现**（命中前提 = 两条路径逐字节相等）。
-      const replayIds = new Set(remainingToolCalls.map((tc) => tc.id));
-      const orderedApiMessages = normalizeResumeApiMessages(
-        sessionMessagesToApiMessages(session.messages),
-        replayIds
-      );
-
       const { toolResultRegistry } =
         await import('@modules/tool/ToolResultRegistry.js');
       const toolLoopCtx = {

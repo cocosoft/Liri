@@ -9079,3 +9079,4 @@
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"tests#0","i":0,"c":"app/tests/chat/sessionSuspensionRegistry.test.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"tests#1","i":0,"c":"app/tests/chat/approvalSuspensionEquality.test.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"tests#2","i":0,"c":"app/tests/chat/resumeMessageOrder.test.ts"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"notes","i":4,"c":"补强（84d32c71f）：抑制停止提示后必须同时跳过 BUG-E 空输出兜底，否则旧消息会被改写成「本次未能生成回复」；流式 resolveTerminationOutput 与非流式 ChatOrchestrator 两处同步守卫。"}

@@ -55,7 +55,7 @@ import {
 // 依 B′ 步已确立约定改指类型中心（core）⇒ `session -> context` 的「文件 × 模块」对**整条消失**。
 // P1（2026-11-13，session 并入 `packages/service`）：相对路径 `../types/context` 会随搬包断链
 // ⇒ 改走模块别名（`types` 为 core 层类型中心，service→core 合法）。
-import type { SessionContext } from '@modules/types/context';
+import type { SessionContext } from '@shared/types/context';
 import {
   createTranscriptManager,
   TranscriptManager,

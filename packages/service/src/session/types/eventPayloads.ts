@@ -18,7 +18,7 @@ import type {
   TaskGoalUpdateReason,
   GoalTemplateKind,
   GoalDeviationSeverity,
-} from '@modules/types/goal';
+} from '@shared/types/goal-types';
 // P1-1②（2026-09-28）：输出校验问题项复用校验器的既有形状（单一来源，不复制字段定义）
 // P6（2026-11-01）：`utils` 迁入 `packages/infra` 后，infra 包的 R6 边界禁止包内引用 core
 // ⇒ 问题项接口的唯一事实源回到 `@modules/utils/mermaidLint`（`types/mermaid.ts` 已删除）。

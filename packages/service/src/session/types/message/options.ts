@@ -25,7 +25,7 @@
  * 自 `session/types/message.ts` 拆出（R04-001 尺寸债治理）。对外 API 由该 barrel 原样重导出。
  */
 
-import type { RequestPriority } from '@modules/types/requestPriority';
+import type { RequestPriority } from '@shared/types/request-priority';
 import type { ContentBlock } from './blocks';
 import type {
   MessageAttachment,

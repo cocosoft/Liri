@@ -41,7 +41,7 @@ import type {
   A2AStreamResponse,
   A2ATask,
   A2ATaskState,
-} from '@modules/types/a2a';
+} from '@shared/types/a2a';
 
 /**
  * Agent Card 发布快照（**最小投影** —— `a2a-routes.ts:handleAgentCard` 的读取面：

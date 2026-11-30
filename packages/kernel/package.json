@@ -95,9 +95,9 @@
     "@opentelemetry/api": "^1.9.0"
   },
   "scripts": {
-    "typecheck": "bun ../../app/node_modules/typescript/bin/tsc -p tsconfig.json && bun ../../app/node_modules/typescript/bin/tsc -p tsconfig.tests.json",
+    "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json && bun ../../node_modules/typescript/bin/tsc -p tsconfig.tests.json",
     "test": "bun test",
-    "build": "bun ../../app/node_modules/typescript/bin/tsc -p tsconfig.build.json",
+    "build": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.build.json",
     "smoke": "bun scripts/smoke-dist.mjs",
     "prepublishOnly": "bun run typecheck && bun run test && bun run build && bun run smoke"
   }

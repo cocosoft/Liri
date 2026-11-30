@@ -33,6 +33,8 @@ import type {
 import type { Message } from '@modules/session/types/message.js';
 import type { ToolLoopContext } from './ToolLoopRunner.js';
 import { extractTodoData } from './services/ChatHelper';
+// S2-b-1（3b 修复）：pendingApproval 载荷判定（对象 / JSON 字符串统一口径）
+import { isPendingApprovalPayload } from './services/approvalSuspension';
 import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
 import type { TodoBlockData } from '@openliri/service/runtime/api/todo-types';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -435,9 +437,7 @@ export class ToolResultPostProcess {
     // 遗漏 2（2026-08-14 复查）：审批等待态判定提前（原 L381 重复计算，现合并）。
     // 审批等待工具不触发 onToolCall('end')——否则 CoreAPIImpl 误发 "✅ Tool completed"、
     // 前端聚合把审批中工具计入 completed++（显示 "2/3 完成"），与 pendingApproval 徽标矛盾。
-    const isPendingApproval =
-      (toolResult as { result?: { pendingApproval?: boolean } })?.result
-        ?.pendingApproval === true;
+    const isPendingApproval = isPendingApprovalPayload(toolResult.result);
 
     const rawResultJson = safeStringify(toolResult.result);
     const resultMessage = toolResult.error
@@ -509,6 +509,38 @@ export class ToolResultPostProcess {
     // streamMessageFlow 在写 assistant/tool_call 事件时填充 toolCallSeqMap，
     // convertMessage tool 分支据此直读生成 tool/result.callSeq，不再依赖 _toolCallSeqMap 回填。
     const toolCallSeqMap = this.deps.getCtx().toolCallSeqMap;
+    // S2-b-1（3b 修复）：审批前置的调用没有 `tool_start` ⇒ 缺 `assistant/tool_call` 事件，
+    // 挂起点 seq 因此取不到（真机 20/20 `turn/end.suspendedAtCallSeq` 为空）。
+    // 此处补写一次：续跑**重放**的调用跳过（原回合已写过，避免重复工具卡）。
+    if (
+      isPendingApproval &&
+      !this.deps.getCtx().replayedCallIds?.has(tc.id) &&
+      !toolCallSeqMap?.has(tc.id)
+    ) {
+      try {
+        const appended = await this.deps
+          .getCtx()
+          .appendStreamEvent?.(this.deps.getCtx().session.id, {
+            type: 'assistant/tool_call',
+            schemaVersion: 1,
+            seq: 0,
+            time: Date.now(),
+            sessionId: this.deps.getCtx().session.id,
+            data: {
+              toolCallId: tc.id,
+              name: tc.name,
+              args: tc.input ?? {},
+              messageId:
+                this.deps.getLoopState().assistantMessage?.id ??
+                this.deps.getActiveToolRoundMessageId(),
+              callSeq: 0,
+            },
+          });
+        if (appended?.ok) toolCallSeqMap?.set(tc.id, appended.tailSeq);
+      } catch {
+        // @ignore-catch — 事件补写失败不阻断工具轮（CS03）
+      }
+    }
     const toolResultMsg = this.deps
       .getCtx()
       .messageService.createToolResultMessage(toolResult, {

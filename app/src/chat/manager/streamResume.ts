@@ -572,11 +572,14 @@ export class ChatStreamResume {
         await import('@modules/tool/ToolResultRegistry.js');
       // S2-b-1（3b 修复）：续跑轮新发起的工具调用也维护 callId→seq，供"再次挂起"写 turn/end
       const toolCallSeqMap = new Map<string, number>();
+      // N-6：**被重放**的调用在原始回合已写过 assistant/tool_call 事件 ⇒ 后处理补写时须跳过
+      const replayedCallIds = new Set(remainingToolCalls.map((tc) => tc.id));
       const toolLoopCtx = {
         session,
         options: {},
         abortSignal: streamAbortController.signal,
         toolCallSeqMap,
+        replayedCallIds,
         executeTool: (tc: ParsedToolCall, opts: unknown) =>
           deps.executeTool(
             { id: tc.id, name: tc.name, arguments: tc.arguments, sessionId },
@@ -659,7 +662,7 @@ export class ChatStreamResume {
       let toolCallEventsWritten = 0;
       // N-6：**被重放**的调用在原始回合已写过 assistant/tool_call 事件（tool_start 在
       // 审批闸门之前发出）⇒ 不再重复写，避免同一 callId 挂到两条助手消息上（重复工具卡）。
-      const replayedCallIds = new Set(remainingToolCalls.map((tc) => tc.id));
+      // （`replayedCallIds` 已在 ctx 装配前定义，供后处理补写判定复用）
       while (!loopStep.done) {
         const reactEvent = loopStep.value;
         for (const chunk of reactEventsToChunks(reactEvent, sessionId)) {

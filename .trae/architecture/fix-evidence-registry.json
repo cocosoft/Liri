@@ -19733,6 +19733,36 @@
       ],
       "changelog": [],
       "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EC-A1-APPROVAL-PREFLIGHT-FULLGATE）"
+    },
+    {
+      "id": "EC-B3-TRUNCATION-EVENT",
+      "title": "上下文截断显式留痕（context/compaction phase=truncated）—— INV-EC-B3",
+      "source": "",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/service/src/session/types/eventPayloads.ts",
+        "client/src/types/events.ts",
+        "app/src/chat/pipeline/StreamPipeline.ts",
+        "app/src/chat/orchestrator/preSendContextProtection.ts",
+        "app/src/chat/orchestrator/streamMessageFlow.ts",
+        "app/tests/context/contextTruncationEvent.test.ts"
+      ],
+      "tests": [
+        "app/tests/context/contextTruncationEvent.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EC-B3-TRUNCATION-EVENT）"
     }
   ]
 }

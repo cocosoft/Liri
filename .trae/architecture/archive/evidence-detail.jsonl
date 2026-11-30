@@ -9126,3 +9126,15 @@
 {"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"code#2","i":0,"c":"app/src/tools/bash/BashTool.ts"}
 {"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"code#3","i":0,"c":"app/tests/tools/bashApprovalPreview.test.ts"}
 {"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"tests#0","i":0,"c":"app/tests/tools/bashApprovalPreview.test.ts"}
+{"id":"EC-B3-TRUNCATION-EVENT","k":"title","i":0,"c":"上下文截断显式留痕（context/compaction phase=truncated）—— INV-EC-B3"}
+{"id":"EC-B3-TRUNCATION-EVENT","k":"rootCause","i":0,"c":"StreamPipeline._truncateApiMessages 只打 logger.debug；发送前 truncateApiMessages / truncateByPreciseTokens 也无事件 ⇒ 丢弃不可重建，用户与模型都无法感知，压缩 no_effect 后静默转入截断。"}
+{"id":"EC-B3-TRUNCATION-EVENT","k":"change","i":0,"c":"context/compaction 增 phase='truncated'（droppedMessages/beforeTokens/afterTokens/truncateReason 六类归因）；四个压缩后截断出口 + 发送前估算/精确截断落事件；无丢弃不落；写失败告警不阻断；yield statusType='truncated' 状态块。"}
+{"id":"EC-B3-TRUNCATION-EVENT","k":"verify","i":0,"c":"新增 5 例全绿（记录字段、未超窗不产生、发送前事件、无丢弃不落、派生器忽略）；tests/chat+tests/context 1451 例 0 失败；typecheck 0（含 eventTypeParity 编译期校验）；lint:fn-size 棘轮下调通过。"}
+{"id":"EC-B3-TRUNCATION-EVENT","k":"boundary","i":0,"c":"只覆盖流式发送路径；非流式 sendMessageFlow / 工具轮内的 truncateApiMessages 仍为静默（B3 记 partial）；statusType='truncated' 复用既有前端状态样式，未新增专用 UI。"}
+{"id":"EC-B3-TRUNCATION-EVENT","k":"code#0","i":0,"c":"packages/service/src/session/types/eventPayloads.ts"}
+{"id":"EC-B3-TRUNCATION-EVENT","k":"code#1","i":0,"c":"client/src/types/events.ts"}
+{"id":"EC-B3-TRUNCATION-EVENT","k":"code#2","i":0,"c":"app/src/chat/pipeline/StreamPipeline.ts"}
+{"id":"EC-B3-TRUNCATION-EVENT","k":"code#3","i":0,"c":"app/src/chat/orchestrator/preSendContextProtection.ts"}
+{"id":"EC-B3-TRUNCATION-EVENT","k":"code#4","i":0,"c":"app/src/chat/orchestrator/streamMessageFlow.ts"}
+{"id":"EC-B3-TRUNCATION-EVENT","k":"code#5","i":0,"c":"app/tests/context/contextTruncationEvent.test.ts"}
+{"id":"EC-B3-TRUNCATION-EVENT","k":"tests#0","i":0,"c":"app/tests/context/contextTruncationEvent.test.ts"}

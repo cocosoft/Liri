@@ -77,6 +77,14 @@ export const TOOL_FAILURE_KINDS = [
    */
   'expected_nonzero_exit',
   /**
+   * INV-EC-O2（2026-11-30）：目标路径不存在。
+   *
+   * 与 `tool_error` 区分：这是**事实性回答**（"确实没有"），不是工具执行失败 ⇒
+   * 不置 `isError`（否则按 TE08 模型会停机，而正确动作是换路径重试）。
+   * 但必须结构化留痕，供审计/统计区分「模型在猜路径」与「工具故障」。
+   */
+  'not_found',
+  /**
    * Q5（2026-11-30，真机 `session_mx1oo7p87e3cdfc741`）：**外部/用户中止**（abort signal）。
    *
    * 为什么独立成类：中止此前被当成 `tool_error` 回填 ⇒ 熔断分型计 `invalid`、

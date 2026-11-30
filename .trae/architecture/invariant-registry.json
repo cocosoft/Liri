@@ -477,9 +477,9 @@
       "title": "模型可见即已落盘（含工具调用参数）",
       "statement": "进入模型请求的内容必须可从 events.jsonl 重建；assistant/tool_call 的 args 不得以空对象兜底落盘。",
       "sources": ["app/src/chat/orchestrator/streamMessageToolLoop.ts"],
-      "tests": [],
+      "tests": ["app/tests/session/MessageToEventMigrator.test.ts"],
       "level": "integration",
-      "status": "gap",
+      "status": "verified",
       "reopenWhen": "修改工具调用事件落盘时机、tool_start 载荷或事件 schema 时。",
       "specs": [".trae/specs/model-input-snapshot-events.md"]
     },
@@ -488,7 +488,7 @@
       "title": "工具结果失败必须如实归因",
       "statement": "isError / failureKind 必须与正文一致，至少区分 not_found / aborted / permission_denied / env_unavailable / sandbox_denied；禁止「失败标成功」。",
       "sources": ["packages/infra/src/utils/toolContract/ToolResult.ts", "app/src/tools/bash/BashTool.ts"],
-      "tests": ["app/tests/chat/toolFailureKindWiring.test.ts"],
+      "tests": ["app/tests/chat/toolFailureKindWiring.test.ts", "app/tests/tools/FileReadTool.test.ts"],
       "level": "unit",
       "status": "partial",
       "reopenWhen": "新增失败分型，或调整工具结果构造点（createFailureResult 等）时。",
@@ -502,7 +502,7 @@
       "tests": [],
       "level": "unit",
       "status": "gap",
-      "reopenWhen": "调整 shell 输出解码、结果后处理或新增读取类工具时。",
+      "reopenWhen": "调整 shell 输出解码、结果后处理或新增读取类工具时；检测器落地需先定解码方案（GBK 依赖）与真实语料。",
       "specs": [".trae/specs/context-contract.md"]
     },
     {

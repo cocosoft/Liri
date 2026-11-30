@@ -514,7 +514,7 @@ async function routeChannelMessageInner(
     try {
       const { getDIContainer } = await import('@openliri/kernel');
       const { MessageType, MessageRole } =
-        await import('@modules/session/types/UnifiedMessage');
+        await import('@shared/types/unified-message');
       const container = getDIContainer();
       if (container.has('combinedSessionGateway')) {
         const combinedGateway = container.resolve<{

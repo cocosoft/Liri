@@ -99,6 +99,7 @@ import { stripBareExploration } from './services/bareExplorationStripper';
 import { extractTodoData } from './services/ChatHelper';
 // 2026-11-01：工具调用纠偏（同参数重复 / 跨轮重读已读文件）外移到 manager（守 R04-001 行数）
 import { ToolCallCorrection } from './manager/toolCallCorrection';
+import { saveApprovalSuspensionSnapshot } from './services/approvalSuspension';
 import { toolCallArgsKey } from '@openliri/infra/utils/toolCallKey';
 import type { TodoBlockData } from '@openliri/service/runtime/api/todo-types';
 import type { QuestionData } from '@modules/runtime/api/CoreAPI.js';
@@ -1342,13 +1343,12 @@ export class ReActToolLoop extends ReActLoop<
           results.some((r) => r.status === 'aborted' || r.status === 'timeout'),
         // 注意：`registerYieldFromResults` 未命中时返回 **null**（非 undefined）
         yielded: yieldedEntry !== null,
-        // 2026-11-06（审批根因簇 P0-2）：任一工具已提交审批 ⇒ 本轮收尾（不再跑下一轮 reason）。
-        // 判据取自**已执行结果**（串行与并发批次都汇入 processedResults），
-        // 与 `isPendingApproval` 同一结构化字段，不解析文案（CS02）。
-        awaitingApproval: processedResults.some(
-          (pr) =>
-            (pr.result as { result?: { pendingApproval?: unknown } })?.result
-              ?.pendingApproval === true
+        // 审批收尾判据（P0-2/CS02）；S2-b-1：命中时保存挂起快照（开关关 ⇒ 零行为）。
+        awaitingApproval: saveApprovalSuspensionSnapshot(
+          this.ctx.session.id,
+          this.loopState,
+          this.ctx.toolCallSeqMap,
+          processedResults
         ),
       };
     } finally {

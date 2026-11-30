@@ -9063,9 +9063,9 @@
 {"id":"EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE","k":"tests#0","i":0,"c":"client/src/stores/chat/__tests__/messageQueueStream.test.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"title","i":0,"c":"审批续跑复用调用级挂起快照（INV-EC-C3 / S2-b-1）"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"rootCause","i":0,"c":"批准后从 session.messages 全量重建 apiMessages：暂停时 loop 的真实输入与轮次计数未留存，无法证明重建结果与当时输入同一份。"}
-{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"change","i":0,"c":"新增进程内挂起表（单会话 1 份 / 全局 20 / 35min TTL）+ 写侧快照（开关默认关）+ 续跑探测：集合一致且快照归一后与重建逐字节相等才命中，命中用归一快照与暂停轮次计数。"}
-{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"verify","i":0,"c":"tsc0；eslint0（改动文件）；equality 9/9、resumeMessageOrder 19/19、续跑回归 54/54；size/fn-size/complexity/unref/logger-name 通过。"}
-{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"boundary","i":0,"c":"严格等式在真实会话几乎必然 miss（同轮已落定工具、注入提示、历史跨轮裁剪均不等）；3b 待办：session/suspension 与 turn/end.suspendedAtCallSeq；快照仅进程内。"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"change","i":0,"c":"新增进程内挂起表（单会话 1 份/全局 20/35min TTL）+ 写侧快照（开关默认关）+ 续跑探测（集合一致且归一后逐字节相等才命中）+ 事件契约：turn/end.suspendedAtCallSeq、session/suspension saved/hit/miss（只落哈希与条数）。"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"verify","i":0,"c":"app/client typecheck 0；equality 10 例、registry 7 例、finalize 决策表新增 2 例；eventTypeParity 9 例；lint:invariants gap6/partial12；size/fn-size/consts/unref/logger/session 通过。"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"boundary","i":0,"c":"严格等式在真实会话多数 miss（同轮已落定工具/注入提示/历史跨轮裁剪）；续跑轮再次挂起时其 turn/end 未写 suspendedAtCallSeq、未落 saved；expired 仅 logger；快照仅进程内。"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#0","i":0,"c":"app/src/chat/services/SessionSuspensionRegistry.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#1","i":0,"c":"app/src/chat/services/approvalSuspension.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#2","i":0,"c":"app/src/chat/manager/resumeSuspension.ts"}
@@ -9079,4 +9079,9 @@
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"tests#0","i":0,"c":"app/tests/chat/sessionSuspensionRegistry.test.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"tests#1","i":0,"c":"app/tests/chat/approvalSuspensionEquality.test.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"tests#2","i":0,"c":"app/tests/chat/resumeMessageOrder.test.ts"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#10","i":0,"c":"shared/events/eventNames.ts"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#11","i":0,"c":"packages/service/src/session/types/eventPayloads.ts"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#12","i":0,"c":"packages/service/src/session/types/knownEventTypes.ts"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#13","i":0,"c":"client/src/types/events.ts"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#14","i":0,"c":".trae/architecture/invariants.md"}
 {"id":"ABORT-NEW-INPUT-RACE","k":"notes","i":4,"c":"补强（84d32c71f）：抑制停止提示后必须同时跳过 BUG-E 空输出兜底，否则旧消息会被改写成「本次未能生成回复」；流式 resolveTerminationOutput 与非流式 ChatOrchestrator 两处同步守卫。"}

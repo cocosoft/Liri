@@ -9168,3 +9168,27 @@
 {"id":"EC-B4-WINDOW-BASIS","k":"code#2","i":0,"c":"app/src/context/compaction/CompactionOrchestrator.ts"}
 {"id":"EC-B4-WINDOW-BASIS","k":"code#3","i":0,"c":"app/tests/chat/compactionNoEffectNotice.test.ts"}
 {"id":"EC-B4-WINDOW-BASIS","k":"tests#0","i":0,"c":"app/tests/chat/compactionNoEffectNotice.test.ts"}
+{"id":"EC-O5-GOLDEN-READINGS","k":"title","i":0,"c":"L3 golden 契约回归：四标本六读数与基线棘轮（S5）"}
+{"id":"EC-O5-GOLDEN-READINGS","k":"source","i":1,"c":"dev_docs/20261130/长链路执行治理体系-方案.md §4（四标本/六读数）/ §5.2（门禁寿命）"}
+{"id":"EC-O5-GOLDEN-READINGS","k":"reopenWhen","i":2,"c":"新增或替换 golden 标本、调整六读数口径、或用真实会话回归替代回放时。"}
+{"id":"EC-O5-GOLDEN-READINGS","k":"rootCause","i":3,"c":"此前只有静态/单测门禁与一次性真机排查，没有机制衡量「长会话相对基线是否退化」；同一类症状反复出现而无人能给出读数。"}
+{"id":"EC-O5-GOLDEN-READINGS","k":"change","i":4,"c":"新增脱敏骨架提取（scripts/extract-golden-fixtures.ts）与六读数纯函数库（scripts/lib/goldenReadings.ts）；四标本入 .trae/fixtures/golden；基线入 .trae/architecture/golden-readings-baseline.json。"}
+{"id":"EC-O5-GOLDEN-READINGS","k":"verify","i":5,"c":"typecheck 0；app/tests/contract/goldenReadings.test.ts 18 例 0 失败（含读数正负向、基线棘轮负向、四标本自证）；tests/gates+tests/contract 380 例 0 失败。"}
+{"id":"EC-O5-GOLDEN-READINGS","k":"boundary","i":6,"c":"回放只验证契约读数，不验证模型回答质量（那属 eval）；真实会话读数用 contract:golden --real 在发版前复跑。"}
+{"id":"EC-O5-GOLDEN-READINGS","k":"code#0","i":7,"c":"scripts/lib/goldenReadings.ts"}
+{"id":"EC-O5-GOLDEN-READINGS","k":"code#1","i":8,"c":"scripts/lib/goldenSpecimens.ts"}
+{"id":"EC-O5-GOLDEN-READINGS","k":"code#2","i":9,"c":"scripts/extract-golden-fixtures.ts"}
+{"id":"EC-O5-GOLDEN-READINGS","k":"code#3","i":10,"c":".trae/architecture/golden-readings-baseline.json"}
+{"id":"EC-O5-GOLDEN-READINGS","k":"code#4","i":11,"c":".trae/fixtures/golden/"}
+{"id":"EC-O5-GOLDEN-READINGS","k":"tests#0","i":12,"c":"app/tests/contract/goldenReadings.test.ts"}
+{"id":"EC-S5-GOLDEN-GATE","k":"title","i":0,"c":"golden 契约回归接入 CI 并登记门禁寿命"}
+{"id":"EC-S5-GOLDEN-GATE","k":"source","i":1,"c":".trae/specs/context-contract.md §7（S5 门禁寿命）/ 方案 §5.2"}
+{"id":"EC-S5-GOLDEN-GATE","k":"reopenWhen","i":2,"c":"调整门禁执行面、基线更新流程，或季度门禁减法复核（expiresOn）时。"}
+{"id":"EC-S5-GOLDEN-GATE","k":"change","i":3,"c":"app/package.json#ci 与 doc-gate.yml 同批登记 contract:golden；spec 登记 owner/expiresOn/retireWhen 与失效信号。"}
+{"id":"EC-S5-GOLDEN-GATE","k":"verify","i":4,"c":"lint:gate-parity 103 条覆盖 0 缺失；lint:orphan-gates 0 未登记；lint:workflows 9 份 YAML 可解析；contract:golden 通过（并做基线扰动负向验证 exit 1 后还原）。"}
+{"id":"EC-S5-GOLDEN-GATE","k":"boundary","i":5,"c":".trae/** 的改动由 doc-gate 触发（ci.yml 有 paths-ignore）；门禁只做离线回放，真实会话默认仅打印。"}
+{"id":"EC-S5-GOLDEN-GATE","k":"code#0","i":6,"c":"scripts/contract-golden.ts"}
+{"id":"EC-S5-GOLDEN-GATE","k":"code#1","i":7,"c":"app/package.json"}
+{"id":"EC-S5-GOLDEN-GATE","k":"code#2","i":8,"c":".github/workflows/doc-gate.yml"}
+{"id":"EC-S5-GOLDEN-GATE","k":"code#3","i":9,"c":".trae/specs/context-contract.md"}
+{"id":"EC-S5-GOLDEN-GATE","k":"tests#0","i":10,"c":"app/tests/contract/goldenReadings.test.ts"}

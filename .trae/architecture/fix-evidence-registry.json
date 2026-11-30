@@ -19847,6 +19847,63 @@
       ],
       "changelog": [],
       "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EC-B4-WINDOW-BASIS）"
+    },
+    {
+      "id": "EC-O5-GOLDEN-READINGS",
+      "title": "L3 golden 契约回归：四标本六读数与基线棘轮（S5）",
+      "source": "dev_docs/20261130/长链路执行治理体系-方案.md §4（四标本/六读数）/ §5.2（门禁寿命）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "scripts/lib/goldenReadings.ts",
+        "scripts/lib/goldenSpecimens.ts",
+        "scripts/extract-golden-fixtures.ts",
+        ".trae/architecture/golden-readings-baseline.json",
+        ".trae/fixtures/golden/"
+      ],
+      "tests": [
+        "app/tests/contract/goldenReadings.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "新增或替换 golden 标本、调整六读数口径、或用真实会话回归替代回放时。（全文见 archive/evidence-detail.jsonl#EC-O5-GOLDEN-READINGS）"
+    },
+    {
+      "id": "EC-S5-GOLDEN-GATE",
+      "title": "golden 契约回归接入 CI 并登记门禁寿命",
+      "source": ".trae/specs/context-contract.md §7（S5 门禁寿命）/ 方案 §5.2",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "scripts/contract-golden.ts",
+        "app/package.json",
+        ".github/workflows/doc-gate.yml",
+        ".trae/specs/context-contract.md"
+      ],
+      "tests": [
+        "app/tests/contract/goldenReadings.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "调整门禁执行面、基线更新流程，或季度门禁减法复核（expiresOn）时。（全文见 archive/evidence-detail.jsonl#EC-S5-GOLDEN-GATE）"
     }
   ]
 }

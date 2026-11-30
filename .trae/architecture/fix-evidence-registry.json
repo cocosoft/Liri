@@ -19529,6 +19529,34 @@
       "changelog": [],
       "reopenWhen": "中止收尾文案或工具结果分型（status/failureKind）变更时重开，复核「新消息后不再出现旧轮停止提示」与「中止不计 invalid」。（全文见 archive/evidence-detail.jsonl#ABORT-NEW-INPUT-RACE）",
       "notes": "证据（真机 session_mx1oo7p87e3cdfc741 seq 120-123）：用户「请继续」与 abort 相隔 83ms；旧轮把「⏹ 已按你的请求停止本轮生成」写回旧 assistant messageId，前端渲染成新消息之后才提示上一轮已停止。修法（提示抑制）：新增纯判据 shouldSuppre…（全文见 archive/evidence-detail.jsonl#ABORT-NEW-INPUT-RACE）"
+    },
+    {
+      "id": "EXEC-CONTRACT-O2-NOT-FOUND",
+      "title": "路径不存在缺结构化归因（INV-EC-O2 / S1）",
+      "source": "",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/infra/src/utils/toolContract/ToolResult.ts",
+        "app/src/tools/FileReadTool/FileReadTool.ts",
+        ".trae/architecture/invariant-registry.json",
+        ".trae/architecture/invariants.md"
+      ],
+      "tests": [
+        "app/tests/tools/FileReadTool.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EXEC-CONTRACT-O2-NOT-FOUND）"
     }
   ]
 }

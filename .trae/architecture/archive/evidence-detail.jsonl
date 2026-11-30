@@ -9042,3 +9042,13 @@
 {"id":"ABORT-NEW-INPUT-RACE","k":"tests#0","i":0,"c":"app/tests/chat/abortNoticeSuppression.test.ts"}
 {"id":"ABORT-NEW-INPUT-RACE","k":"tests#1","i":0,"c":"app/tests/chat/toolResultEntryBuild.test.ts"}
 {"id":"ABORT-NEW-INPUT-RACE","k":"tests#2","i":0,"c":"app/tests/query/environmentBlockedTermination.test.ts"}
+{"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"title","i":0,"c":"路径不存在缺结构化归因（INV-EC-O2 / S1）"}
+{"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"rootCause","i":0,"c":"file_read 的「路径不可访问」分支只返回文本 + system message，不写 failureKind ⇒ 审计/统计只能解析文案（CS02 违例面）。"}
+{"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"change","i":0,"c":"TOOL_FAILURE_KINDS 增 not_found；FileReadTool 该分支写入；不升级 isError（升级会让模型按 TE08「工具返回错误必须停止链路」停机，而正确动作是换路径重试）。"}
+{"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"verify","i":0,"c":"typecheck 0；FileReadTool 7 例全绿（新增 1 例：failureKind=not_found 且 isError 未升级）；lint:invariants 40 条自洽（gap 8 / partial 10 / verified 22）。"}
+{"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"boundary","i":0,"c":"只覆盖 file_read；grep/glob 的「搜索路径不存在」同类待办（未改）。O1 参数落盘经复核为已修（fc8943df4），本轮仅改登记状态。"}
+{"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"code#0","i":0,"c":"packages/infra/src/utils/toolContract/ToolResult.ts"}
+{"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"code#1","i":0,"c":"app/src/tools/FileReadTool/FileReadTool.ts"}
+{"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"code#2","i":0,"c":".trae/architecture/invariant-registry.json"}
+{"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"code#3","i":0,"c":".trae/architecture/invariants.md"}
+{"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"tests#0","i":0,"c":"app/tests/tools/FileReadTool.test.ts"}

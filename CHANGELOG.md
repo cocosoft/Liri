@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **EXEC-CONTRACT-O2-NOT-FOUND**：路径不存在结构化归因（file_read → failureKind=not_found） —— 验证 tsc0|fileReadTool7-0|invariants40|isError:notUpgraded；基线 27 条「文件不存在」结果无结构化字段（isError=false），审计无法区分猜路径与工具故障（详情见 archive/evidence-detail.jsonl#EXEC-CONTRACT-O2-NOT-FOUND）
 - ✅ **ABORT-NEW-INPUT-RACE**：中止与新消息竞态：不写回停止提示，工具结果结构化标 aborted —— 验证 tsc0|gates16ok|tests135-0|abort:status|notice:suppressed；基线 停止与新消息同刻 ⇒ 旧轮把「已停止」写回旧 assistant；中止工具结果按 error 回填（烧 invalid、模型当命令失败）（详情见 archive/evidence-detail.jsonl#ABORT-NEW-INPUT-RACE）
 - ✅ **SELFWAKE-QUEUE-UNTIL-HANDLER-READY**：执行器未装配时到点唤醒排队，装配后补跑 —— 验证 tsc0|gates16ok|selfwakeTests39-0|queue:pending|drain:once；基线 执行器未装配按 handler_absent 失败重试（attempts+1）；cron tick 1s ⇒ 3 次预算几秒耗尽 ⇒ 永久 failed（详情见 archive/evidence-detail.jsonl#SELFWAKE-QUEUE-UNTIL-HANDLER-READY）
 - ✅ **ZOD-SCHEMA-TO-JSON-DISPATCH**：通用 Zod v3/v4 分流转换器（用户裁定引入；MCP 现走同源投影，不依赖） —— 验证 tsc0|tests14633-0|v3v4-ok|no-ref；基线 唯一转换器仅支持 Zod v4，存量 v3 schema 直接转换抛 schema._zod.def（详情见 archive/evidence-detail.jsonl#ZOD-SCHEMA-TO-JSON-DISPATCH）

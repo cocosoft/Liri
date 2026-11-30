@@ -140,6 +140,15 @@ describe('isReplayedToolResult（N-15）', () => {
     ).toBe(true);
   });
 
+  it('API 形状顶层 tool_call_id（映射后请求 / 挂起快照）也命中', () => {
+    expect(
+      isReplayedToolResult(
+        { role: 'tool', tool_call_id: 'call_A', content: '等待审批' },
+        replay
+      )
+    ).toBe(true);
+  });
+
   it('非重放调用 / 非 tool 角色 / 纯文本结果 ⇒ 不命中', () => {
     expect(
       isReplayedToolResult({ role: 'tool', toolCallId: 'call_B' }, replay)
@@ -152,7 +161,14 @@ describe('isReplayedToolResult（N-15）', () => {
     ).toBe(false);
   });
 
-  it('toolResultCallIdOf 的取值优先级：顶层 → metadata → 内容块', () => {
+  it('toolResultCallIdOf 的取值优先级：tool_call_id → 顶层 camelCase → metadata → 内容块', () => {
+    expect(
+      toolResultCallIdOf({
+        tool_call_id: 'snake',
+        toolCallId: 'top',
+        metadata: { toolCallId: 'meta' },
+      })
+    ).toBe('snake');
     expect(
       toolResultCallIdOf({
         toolCallId: 'top',

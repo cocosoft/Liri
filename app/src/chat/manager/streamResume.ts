@@ -43,10 +43,8 @@ import type { ToolRegistry, ToolSchema } from '@modules/tools';
 // P0-2（2026-11-06）：审批恢复后 tool 结果可能被"等待审批提示"隔开 ⇒ 发送前修正顺序
 import {
   declaredToolCallsOf,
-  dedupeToolResults,
-  isReplayedToolResult,
-  orderToolResultsAfterOwners,
-  toolResultCallIdOf,
+  normalizeResumeApiMessages,
+  sessionMessagesToApiMessages,
 } from './resumeMessageOrder.js';
 
 import { StreamingAutoCheckpoint } from '../services/StreamingAutoCheckpoint';
@@ -536,38 +534,14 @@ export class ChatStreamResume {
       // 的 tool 结果。协议要求每个 tool_call 恰好一条 tool 应答（重复会被 provider 拒绝），
       // 故构建给 LLM 的消息时剔除这条旧结果——重放产出的新结果才是本轮唯一应答。
       // 落盘侧保留两条（"提交过审批" → "批准后实际结果"）作为审计轨迹。
-      // N-15（2026-11-06 真机）：占位消息的 `toolCallId` 常落在 `metadata.toolCallId`（持久化形状）
-      // 或 `content` 的 JSON 字符串里（续跑内 ReAct 循环形状）⇒ 判定收敛到 `isReplayedToolResult`
-      // 单一实现（原内联版只认顶层字段 + 数组 content，漏判 ⇒ 同一 call 应答两次 ⇒ provider 400）。
+      // N-15（2026-11-06 真机）：判定收敛到 `resumeMessageOrder` 的单一实现（占位消息的 id
+      // 可能在顶层、`metadata.toolCallId` 或 `content` 的 JSON 字符串里）。
+      // 2026-11-30（S2-b-1 口径 B）：投影 + 过滤/去重/排序外移到 `resumeMessageOrder`，
+      // 与「调用级挂起」快照复用路径**共用同一实现**（命中前提 = 两条路径逐字节相等）。
       const replayIds = new Set(remainingToolCalls.map((tc) => tc.id));
-      const apiMessages = session.messages
-        .filter((m) => !isReplayedToolResult(m, replayIds))
-        .map((m) => {
-          // N-15：`tool_call_id` 不能只看顶层字段（占位结果把它放在 `metadata.toolCallId`
-          // 或 `content` 的块里）⇒ 统一走 `toolResultCallIdOf`，否则去重无法配对。
-          const toolCallId =
-            m.role === 'tool' ? toolResultCallIdOf(m) : m.toolCallId;
-          // N-15：声明方必须原样带给 provider（`metadata.tool_calls` 为空时回落到顶层
-          // `tool_calls`，否则其 tool 结果全成孤立消息 ⇒ 400）。
-          const declaredToolCalls =
-            m.role === 'assistant' ? declaredToolCallsOf(m) : undefined;
-          return {
-            role: m.role,
-            content:
-              typeof m.content === 'string'
-                ? m.content
-                : JSON.stringify(m.content),
-            ...(declaredToolCalls ? { tool_calls: declaredToolCalls } : {}),
-            ...(toolCallId ? { tool_call_id: toolCallId } : {}),
-          };
-        });
-
-      // P0-2（2026-11-06）：`awaiting_approval` 收尾会追加一条"⏸ 等待审批"的 assistant 消息，
-      // 它夹在 tool_calls 与其 tool 结果之间 ⇒ provider 400（tool 必须紧跟声明它的 assistant）。
-      // 先按 `tool_call_id` 去重（N-15：往次审批留下的"占位 + 真实结果"一对二），再修正顺序（tool 结果移到 owner 之后），
-      // 不改业务内容。
-      const orderedApiMessages = orderToolResultsAfterOwners(
-        dedupeToolResults(apiMessages)
+      const orderedApiMessages = normalizeResumeApiMessages(
+        sessionMessagesToApiMessages(session.messages),
+        replayIds
       );
 
       const { toolResultRegistry } =

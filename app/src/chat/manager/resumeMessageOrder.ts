@@ -113,6 +113,8 @@ export function orderToolResultsAfterOwners<T extends OrderableChatMessage>(
 export interface ToolResultCarrierMessage {
   role?: string;
   content?: unknown;
+  /** API 形状的应答字段（快照/请求消息里是 snake_case，与会话模型的 `toolCallId` 并存） */
+  tool_call_id?: string;
   toolCallId?: string;
   metadata?: { toolCallId?: unknown };
 }
@@ -144,10 +146,19 @@ function readToolCallIdFromContent(content: unknown): string | undefined {
   return undefined;
 }
 
-/** 取 tool 结果消息对应的 tool_call_id（顶层 → `metadata.toolCallId` → 内容块） */
+/**
+ * 取 tool 结果消息对应的 tool_call_id（API 形状 → 会话形状 → `metadata.toolCallId` → 内容块）。
+ *
+ * 2026-11-30（S2-b-1 口径 B）：补上 `tool_call_id`（snake）—— 映射后的请求消息与
+ * 挂起快照里的 tool 消息都是 API 形状，原实现只认 camel/metadata/内容块 ⇒
+ * 对这类消息「按 id 去重」与「剔除重放占位」双双失效（同一 call 应答两次 ⇒ provider 400）。
+ */
 export function toolResultCallIdOf(
   message: ToolResultCarrierMessage
 ): string | undefined {
+  if (typeof message.tool_call_id === 'string' && message.tool_call_id) {
+    return message.tool_call_id;
+  }
   if (typeof message.toolCallId === 'string' && message.toolCallId) {
     return message.toolCallId;
   }
@@ -225,4 +236,68 @@ export function dedupeToolResults<T extends ToolResultCarrierMessage>(
   if (drop.size === 0) return messages;
 
   return messages.filter((_, i) => !drop.has(i));
+}
+
+// ---------------------------------------------------------------------------
+// S2-b-1（2026-11-30，口径 B）：审批续跑的**统一输入归一**
+//
+// 会话重建（`session.messages`）与「调用级挂起」快照（`SuspendedCallContext.apiMessages`）
+// 两条路径必须产出同一份"交给模型的输入"：投影形状统一后，走同一个
+// 过滤（剔除本次重放的旧占位）→ 去重 → 顺序修正。命中前提是两者**逐字节相等**，
+// 因此不允许任何一侧另写一份实现。
+// ---------------------------------------------------------------------------
+
+/** 会话持久化消息的**最小字段面**（结构兼容 `Message`；本模块不反向依赖会话模型，便于单测） */
+export interface PersistedChatMessage {
+  role: string;
+  content: unknown;
+  toolCallId?: string;
+  tool_calls?: unknown;
+  metadata?: { toolCallId?: unknown; tool_calls?: unknown };
+}
+
+/**
+ * 会话消息 → 发送给模型的 API 消息（**纯形状投影**，不做过滤/排序）。
+ *
+ * 原内联于 `streamResume.resume`；外移原因见上方 S2-b-1 段注释。
+ */
+export function sessionMessagesToApiMessages(
+  messages: readonly PersistedChatMessage[]
+): Array<Record<string, unknown>> {
+  return messages.map((m) => {
+    // N-15：`tool_call_id` 不能只看顶层字段（占位结果把它放在 `metadata.toolCallId`
+    // 或 `content` 的块里）⇒ 统一走 `toolResultCallIdOf`，否则去重无法配对。
+    const toolCallId = m.role === 'tool' ? toolResultCallIdOf(m) : m.toolCallId;
+    // N-15：声明方必须原样带给 provider（`metadata.tool_calls` 为空时回落到顶层
+    // `tool_calls`，否则其 tool 结果全成孤立消息 ⇒ 400）。
+    const declaredToolCalls =
+      m.role === 'assistant' ? declaredToolCallsOf(m) : undefined;
+    return {
+      role: m.role,
+      content:
+        typeof m.content === 'string' ? m.content : JSON.stringify(m.content),
+      ...(declaredToolCalls ? { tool_calls: declaredToolCalls } : {}),
+      ...(toolCallId ? { tool_call_id: toolCallId } : {}),
+    };
+  });
+}
+
+/**
+ * 续跑输入归一：剔除本次将重放的旧占位结果 → 同 id 去重 → tool 结果移到 owner 之后。
+ *
+ * @param messages 会话投影结果（{@link sessionMessagesToApiMessages}）或挂起快照
+ * @param replayIds 本次续跑会重放的调用 id（其历史应答必须剔除，否则同一 call 应答两次）
+ */
+export function normalizeResumeApiMessages<T extends object>(
+  messages: readonly T[],
+  replayIds: ReadonlySet<string>
+): readonly T[] {
+  const carriers = messages as readonly (T &
+    OrderableChatMessage &
+    ToolResultCarrierMessage)[];
+  return orderToolResultsAfterOwners(
+    dedupeToolResults(
+      carriers.filter((m) => !isReplayedToolResult(m, replayIds))
+    )
+  );
 }

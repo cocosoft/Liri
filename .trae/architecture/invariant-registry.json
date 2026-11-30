@@ -471,11 +471,19 @@
       "id": "INV-EC-B2",
       "title": "压缩必须单调有效",
       "statement": "压缩被采纳（applied）必须满足同口径 after < before；连续 no_effect 达到阈值后必须显式收尾并告知，禁止静默转入截断。",
-      "sources": ["app/src/context/compaction/CompactionOrchestrator.ts"],
-      "tests": ["app/tests/chat/orchestrator/compactionTokenPair.test.ts", "app/tests/chat/o3-probes.test.ts"],
+      "sources": [
+        "app/src/context/compaction/CompactionOrchestrator.ts",
+        "app/src/chat/agentPreReasoning.ts",
+        "app/src/chat/ReActToolLoop.ts"
+      ],
+      "tests": [
+        "app/tests/chat/orchestrator/compactionTokenPair.test.ts",
+        "app/tests/chat/o3-probes.test.ts",
+        "app/tests/chat/compactionNoEffectNotice.test.ts"
+      ],
       "level": "unit",
       "status": "partial",
-      "reopenWhen": "调整 Tier1/2/3 策略、no_effect 退避或压缩采纳判据时。",
+      "reopenWhen": "调整 Tier1/2/3 策略、no_effect 退避 / 告知阈值或压缩采纳判据（isCompactionReduction）时。",
       "specs": [".trae/specs/token-accounting-unification.md"]
     },
     {

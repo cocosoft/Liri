@@ -34,6 +34,10 @@ import type { ChatSession } from '@modules/session/types/session.js';
 
 import { memProfile } from '@openliri/infra/monitoring/memProfile';
 import { sanitizeApiMessages } from './services/context/messageSanitizer';
+import {
+  recordCompactionIneffective,
+  type AppendStreamEvent,
+} from './compactionNotice';
 import { truncateApiMessages } from './services/context/contextTruncation';
 
 const logger = getLogger('chat:reactToolLoop');
@@ -47,6 +51,11 @@ export interface PreReasoningLoopState {
   toolTurnCount: number;
   consecutiveCompactNoEffect?: number;
   lastCompactRatio?: number;
+  /**
+   * S4/B2（2026-11-30）：本次「连续 no_effect」是否已告知过用户。
+   * 同一连击只告知一次；压缩成功（计数清零）时一并复位。
+   */
+  noEffectNoticeEmitted?: boolean;
   /** 2026-11-21：上一次周期性检查点所在的工具轮次（用于"同轮重入不重复落盘"） */
   lastPeriodicCheckpointTurn?: number;
 }
@@ -97,6 +106,50 @@ export interface AgentPreReasoningDeps {
     compactSteadyRatio: number;
     compactNoEffectSkipThreshold: number;
   };
+  /**
+   * S4/B2（2026-11-30，INV-EC-B2）：**压缩连续 no_effect 达阈值且占用吃紧**时的
+   * 一次性告知（用户裁定：**告知但不中断**）。
+   *
+   * 只做"告知"（写事件 / 状态块 + 日志），不改变熔断、退避与截断行为；
+   * 缺省 ⇒ 仅日志（单测 / 无事件面的嵌入场景）。写入实现见 `./compactionNotice`。
+   */
+  appendStreamEvent?: AppendStreamEvent;
+}
+
+/**
+ * S4/B2：连续 no_effect 达阈值（且占用吃紧）时**告知一次**。
+ *
+ * 为什么要求"吃紧"：低占用会话里压缩被稳态跳过（计数保持 ≥ 阈值），但容量充足，
+ * 此时打扰用户只会制造噪声（与 `isCompactionStalled` 的两条件口径一致）。
+ * 为什么只告知一次：同一连击重复弹同一句没有信息增量；`progress`/压缩成功清零时复位。
+ */
+function maybeNotifyNoEffect(
+  deps: AgentPreReasoningDeps,
+  ratio?: number
+): void {
+  const count = deps.loopState.consecutiveCompactNoEffect ?? 0;
+  if (count < deps.consts.compactNoEffectSkipThreshold) return;
+  if (deps.loopState.noEffectNoticeEmitted) return;
+  const effectiveRatio = ratio ?? deps.loopState.lastCompactRatio ?? 0;
+  if (effectiveRatio < deps.consts.compactSteadyRatio) return;
+
+  deps.loopState.noEffectNoticeEmitted = true;
+  const percent = Math.round(effectiveRatio * 100);
+  const message =
+    `上下文压缩已连续 ${count} 次未生效（占用约 ${percent}%），` +
+    '为继续推进后续将改用截断/降级，较早的完整历史可能被丢弃。' +
+    '如需保留完整上下文，请新建会话或精简历史。';
+  logger.warn('reactToolLoop:compact_no_effect_notice', {
+    sessionId: deps.sessionId,
+    consecutiveNoEffect: count,
+    ratio: Number(effectiveRatio.toFixed(3)),
+    toolTurn: deps.loopState.toolTurnCount,
+  });
+  recordCompactionIneffective(deps.appendStreamEvent, deps.sessionId, {
+    consecutiveNoEffect: count,
+    ratio: effectiveRatio,
+    message,
+  });
 }
 
 /**
@@ -265,6 +318,7 @@ export async function runBeforeReasoning(
             unknown
           >[];
           deps.loopState.consecutiveCompactNoEffect = 0;
+          deps.loopState.noEffectNoticeEmitted = false;
           logger.info('reactToolLoop:分层窗口压缩完成', {
             sessionId: session.id,
             toolTurn: deps.loopState.toolTurnCount,
@@ -280,6 +334,8 @@ export async function runBeforeReasoning(
             toolTurn: deps.loopState.toolTurnCount,
             consecutiveNoEffect: deps.loopState.consecutiveCompactNoEffect,
           });
+          // S4/B2：达阈值且吃紧 ⇒ 告知一次（不中断；占用取上一轮实测比）
+          maybeNotifyNoEffect(deps);
         }
       }
     }
@@ -328,6 +384,7 @@ export async function runBeforeReasoning(
             deps.loopState.messages =
               compactResult.messages as unknown as Record<string, unknown>[];
             deps.loopState.consecutiveCompactNoEffect = 0;
+            deps.loopState.noEffectNoticeEmitted = false;
             logger.info('reactToolLoop:工具轮内上下文压缩完成', {
               sessionId: session.id,
               beforeTokens: evalResult.rawInputTokens,
@@ -337,6 +394,8 @@ export async function runBeforeReasoning(
           } else {
             deps.loopState.consecutiveCompactNoEffect =
               (deps.loopState.consecutiveCompactNoEffect ?? 0) + 1;
+            // S4/B2：达阈值且吃紧 ⇒ 告知一次（不中断；本轮有同源实测比）
+            maybeNotifyNoEffect(deps, evalResult.ratio);
           }
         }
       }

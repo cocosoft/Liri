@@ -337,6 +337,11 @@ export interface LiriEventMap {
     reason?: 'exception' | 'no_effect';
     /** 异常路径的原始错误信息（诊断用；`reason==='exception'` 时存在） */
     failureMessage?: string;
+    /**
+     * S4/B2（2026-11-30）：压缩**连续 no_effect 次数**（仅 `phase:'failed'` 且
+     * `reason:'no_effect'` 的"达阈值告知"事件携带）—— 供"次数 ↔ 是否截断"对账。
+     */
+    noEffectCount?: number;
     /** T-A（2026-08-23）：被压缩消息的事件 seq 区间（startSeq → endSeq，含端点）。
      *  压缩语义 = 区间内全部消息替换为 summary；summary 消息不写 events（本事件即其事件表示）。 */
     compactedRange?: { startSeq: number; endSeq: number };

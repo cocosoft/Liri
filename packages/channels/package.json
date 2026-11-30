@@ -14,6 +14,9 @@
       "import": "./src/channels/*.ts"
     }
   },
+  "dependencies": {
+    "@opentelemetry/api": "^1.9.1"
+  },
   "scripts": {
     "typecheck": "bun ../../app/node_modules/typescript/bin/tsc -p ../../app/tsconfig.json"
   }

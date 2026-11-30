@@ -19496,6 +19496,39 @@
       "changelog": [],
       "reopenWhen": "启动顺序（CG3 / Recovery）或 cron tick 间隔变更时重开，复核重启后 session/wake 不再出现 handler_absent。（全文见 archive/evidence-detail.jsonl#SELFWAKE-QUEUE-UNTIL-HANDLER-READY）",
       "notes": "证据（真机 session_mx1oo7p87e3cdfc741）：seq 858/886 两处 session/wake 为 handler_absent（resume handler absent），2.6s 后同 wakeId 才 resumed。根因：CG3（SelfWake）早于 Recovery 启动，启…（全文见 archive/evidence-detail.jsonl#SELFWAKE-QUEUE-UNTIL-HANDLER-READY）"
+    },
+    {
+      "id": "ABORT-NEW-INPUT-RACE",
+      "title": "中止与新消息竞态：不写回停止提示 + 工具结果区分 aborted（Q5）",
+      "source": "app/src/chat/terminationOutput.ts；app/src/chat/ReActToolLoop.ts；app/src/chat/orchestrator/ChatOrchestrator.ts；app/src/chat/toolResultPostProcess.ts",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/infra/src/utils/toolContract/ToolResult.ts",
+        "packages/query/src/query/ReActLoop.ts",
+        "app/src/chat/toolResultPostProcess.ts",
+        "app/src/chat/ReActToolLoop.ts",
+        "app/src/chat/terminationOutput.ts",
+        "app/src/chat/orchestrator/ChatOrchestrator.ts"
+      ],
+      "tests": [
+        "app/tests/chat/abortNoticeSuppression.test.ts",
+        "app/tests/chat/toolResultEntryBuild.test.ts",
+        "app/tests/query/environmentBlockedTermination.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "中止收尾文案或工具结果分型（status/failureKind）变更时重开，复核「新消息后不再出现旧轮停止提示」与「中止不计 invalid」。（全文见 archive/evidence-detail.jsonl#ABORT-NEW-INPUT-RACE）",
+      "notes": "证据（真机 session_mx1oo7p87e3cdfc741 seq 120-123）：用户「请继续」与 abort 相隔 83ms；旧轮把「⏹ 已按你的请求停止本轮生成」写回旧 assistant messageId，前端渲染成新消息之后才提示上一轮已停止。修法（提示抑制）：新增纯判据 shouldSuppre…（全文见 archive/evidence-detail.jsonl#ABORT-NEW-INPUT-RACE）"
     }
   ]
 }

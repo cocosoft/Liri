@@ -9026,3 +9026,19 @@
 {"id":"SELFWAKE-QUEUE-UNTIL-HANDLER-READY","k":"code#0","i":0,"c":"app/src/tasks/selfwake/SelfWakeService.ts"}
 {"id":"SELFWAKE-QUEUE-UNTIL-HANDLER-READY","k":"code#1","i":0,"c":"app/src/tasks/Cg3Bootstrap.ts"}
 {"id":"SELFWAKE-QUEUE-UNTIL-HANDLER-READY","k":"tests#0","i":0,"c":"app/tests/tasks/selfwake/SelfWakeFire.test.ts"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"title","i":0,"c":"中止与新消息竞态：不写回停止提示 + 工具结果区分 aborted（Q5）"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"source","i":0,"c":"app/src/chat/terminationOutput.ts；app/src/chat/ReActToolLoop.ts；app/src/chat/orchestrator/ChatOrchestrator.ts；app/src/chat/toolResultPostProcess.ts"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"reopenWhen","i":0,"c":"中止收尾文案或工具结果分型（status/failureKind）变更时重开，复核「新消息后不再出现旧轮停止提示」与「中止不计 invalid」。"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"notes","i":0,"c":"证据（真机 session_mx1oo7p87e3cdfc741 seq 120-123）：用户「请继续」与 abort 相隔 83ms；旧轮把「⏹ 已按你的请求停止本轮生成」写回旧 assistant messageId，前端渲染成新消息之后才提示上一轮已停止。"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"notes","i":1,"c":"修法（提示抑制）：新增纯判据 shouldSuppressUserAbortNotice —— 本轮 assistant 之后已出现 user 消息 ⇒ 抑制；流式（resolveTerminationOutput 的 aborted 分支）与非流式（ChatOrchestrator._settleTaorTurnOutput）同源使用；定位不到 assistant 时保守不抑制。"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"notes","i":2,"c":"修法（结果区分）：中止 fallback 统一走 buildAbortedToolResult（status=aborted + failureKind=aborted，新增失败分类）；classifyTurn 对 aborted 状态/分类都判中性（不烧 consecutiveInvalidTurns），事件与 UI 可区分「中止 vs 安全拦截/执行失败」。"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"notes","i":3,"c":"边界：客户端乱序 tool/result 已由 callSeq 配对（既有 M3 用例），本次未改客户端；状态字面量基线仅登记 toolResultPostProcess 一处合法出现点。"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"code#0","i":0,"c":"packages/infra/src/utils/toolContract/ToolResult.ts"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"code#1","i":0,"c":"packages/query/src/query/ReActLoop.ts"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"code#2","i":0,"c":"app/src/chat/toolResultPostProcess.ts"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"code#3","i":0,"c":"app/src/chat/ReActToolLoop.ts"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"code#4","i":0,"c":"app/src/chat/terminationOutput.ts"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"code#5","i":0,"c":"app/src/chat/orchestrator/ChatOrchestrator.ts"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"tests#0","i":0,"c":"app/tests/chat/abortNoticeSuppression.test.ts"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"tests#1","i":0,"c":"app/tests/chat/toolResultEntryBuild.test.ts"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"tests#2","i":0,"c":"app/tests/query/environmentBlockedTermination.test.ts"}

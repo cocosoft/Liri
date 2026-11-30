@@ -1,7 +1,7 @@
 {
   "$comment": "Liri 架构不变量注册表（机器可读单一事实源）。人读版见同目录 invariants.md。校验门禁见 P1-2（scripts/lint-invariants.ts）。字段：id/title/statement/sources(源码落点)/tests(验证落点)/level(验证级别)/status(verified|partial|gap)/reopenWhen(重开条件)/specs(关联 spec)。",
   "version": 1,
-  "updatedAt": "2026-10-25",
+  "updatedAt": "2026-11-30",
   "levels": ["static", "unit", "integration", "fault-injection", "e2e-security"],
   "statusMeaning": {
     "verified": "有对应验证手段且当前成立",
@@ -328,6 +328,204 @@
       "status": "verified",
       "reopenWhen": "修改 `onExit` / `maxRestarts` / 代理工具注册-注销时序，或引入退避策略时。",
       "specs": [".trae/specs/plugin-process-isolation.md"]
+    },
+    {
+      "id": "INV-EC-C1",
+      "title": "新输入不得隐式中止在飞工具",
+      "statement": "同一会话同一时刻只有一个活动执行者；用户新输入必须显式归类为 steer / queue / abort 之一，不得因「新请求顶替旧流」隐式中止正在执行的工具调用。",
+      "sources": ["app/src/chat/manager/streamSetup.ts", "client/src/stores/featureFlags.ts"],
+      "tests": [],
+      "level": "integration",
+      "status": "gap",
+      "reopenWhen": "修改同会话并发流的顶替策略、消息队列（message_queue）或 steering 通道时。",
+      "specs": [".trae/specs/execution-lifecycle-ownership.md"]
+    },
+    {
+      "id": "INV-EC-C2",
+      "title": "中断归因唯一且文案由归因派生",
+      "statement": "每个中断必须有唯一归因（user / system / preempt / approval / budget / environment）；用户可见收尾文案必须由归因派生，禁止把「被新输入顶替」表述为「按你的请求停止」。",
+      "sources": ["app/src/chat/terminationOutput.ts", "packages/query/src/query/ReActLoop.ts"],
+      "tests": ["app/tests/chat/ReActToolLoop.test.ts"],
+      "level": "unit",
+      "status": "partial",
+      "reopenWhen": "新增 TerminationReason 成员或调整收尾文案映射时（switch 穷尽断言会强制同改）。",
+      "specs": [".trae/specs/system-abort-reason-hardening.md"]
+    },
+    {
+      "id": "INV-EC-C3",
+      "title": "审批为调用级挂起而非回合终止",
+      "statement": "等待审批不得终止当前回合；审批应挂起在具体 callSeq 上，批准后从同一调用续跑，不重建回合上下文。",
+      "sources": ["app/src/chat/manager/facadeWiring.ts", "app/src/chat/terminationOutput.ts"],
+      "tests": [],
+      "level": "integration",
+      "status": "gap",
+      "reopenWhen": "修改审批与回合生命周期的关系，或调整 pauseSessionMachine / resumeStream 语义时。",
+      "specs": [".trae/specs/pending-acceptance-state-machine.md"]
+    },
+    {
+      "id": "INV-EC-C4",
+      "title": "生命周期迁移只走状态机",
+      "statement": "运行 / 等待审批 / 中止 / 续跑的状态迁移只能由状态机迁移表决定；非法迁移必须 fail-fast，不得以「兜底补写 turn/end{canceled}」掩盖。",
+      "sources": ["app/src/chat/manager/facadeWiring.ts"],
+      "tests": ["app/tests/chat/sessionApprovalState.test.ts"],
+      "level": "unit",
+      "status": "partial",
+      "reopenWhen": "修改会话状态机迁移表，或新增暂停 / 恢复入口时。",
+      "specs": [".trae/specs/state-machine-governance.md"]
+    },
+    {
+      "id": "INV-EC-A1",
+      "title": "可执行性单一判定点且预检与执行同源",
+      "statement": "一个工具调用的可执行性只能由一条判定链给出；模拟、预检、审批与真实执行必须同源，结论一致率 100%。",
+      "sources": ["app/src/tools/ToolRegistry.ts", "app/src/chat/services/permissionGate.ts"],
+      "tests": ["app/tests/permission/permissionSingleSource.test.ts"],
+      "level": "integration",
+      "status": "partial",
+      "reopenWhen": "新增判定层、调整模拟与执行复用关系，或新增 ask 出口时。",
+      "specs": [".trae/specs/security-decision-verdict.md"]
+    },
+    {
+      "id": "INV-EC-A2",
+      "title": "批准即等价于可执行",
+      "statement": "用户批准后不得再被另一层硬拦截否决；注定不可执行的命令不得生成审批卡。",
+      "sources": ["app/src/tools/bash/bashSecurityGate.ts", "app/src/tools/bash/approvalPreview.ts", "app/src/chat/services/permissionGate.ts"],
+      "tests": ["app/tests/permission/permissionSingleSource.test.ts"],
+      "level": "integration",
+      "status": "partial",
+      "reopenWhen": "新增 requireApproval 出口，或调整 bash 白名单 / 沙箱硬拦截时。",
+      "specs": [".trae/specs/bash-security-9th-review-hardening.md"]
+    },
+    {
+      "id": "INV-EC-A3",
+      "title": "只读探测免问且不被多层规则误伤",
+      "statement": "只读命令与只读工具应走统一快车道，不受 AST / 分析器 / PowerShell 安全链 / 白名单叠加误伤；判定须可解释。",
+      "sources": ["app/src/tools/bash/bashSecurityGate.ts", "app/src/tools/bash/BashTool.ts"],
+      "tests": [],
+      "level": "integration",
+      "status": "gap",
+      "reopenWhen": "调整任一安全门、只读命令集合或 PowerShell 安全链时。",
+      "specs": [".trae/specs/bash-security-9th-review-hardening.md"]
+    },
+    {
+      "id": "INV-EC-A4",
+      "title": "拦截提示必须可照抄执行",
+      "statement": "每次拦截都要给出可执行的替代写法，且该写法必须真实通过判定；禁止给出仍会被拦的建议。",
+      "sources": ["app/src/tools/bash/bashSecurityGate.ts", "app/src/tools/bash/BashTool.ts"],
+      "tests": [],
+      "level": "integration",
+      "status": "gap",
+      "reopenWhen": "修改拦截文案、替代写法提示或安全门提示拼装时。",
+      "specs": [".trae/specs/tool-security-governance-plan.md"]
+    },
+    {
+      "id": "INV-EC-A5",
+      "title": "环境阻塞先纠偏后收尾",
+      "statement": "连续环境阻塞不得直接以「整轮失败、要求用户重发」收口；应先经 steering 注入纠偏指令，达到上限后才收尾。",
+      "sources": ["packages/query/src/query/ReActLoop.ts"],
+      "tests": [],
+      "level": "integration",
+      "status": "gap",
+      "reopenWhen": "调整连续环境阻塞阈值、classifyTurn 分型或 steering 注入点时。",
+      "specs": [".trae/specs/circuit-breaker-classification.md"]
+    },
+    {
+      "id": "INV-EC-B1",
+      "title": "上下文窗口单一事实源",
+      "statement": "模型窗口只从 model_registry.context_window 解析（含 UUID 别名）；压缩、预算、截断共用同一把尺子，禁止第二套常量。",
+      "sources": ["packages/infra/src/utils/ContextWindowResolver.ts", "app/src/ai/models/ModelRegistry.ts"],
+      "tests": ["app/tests/ai/contextWindowAlias.test.ts"],
+      "level": "unit",
+      "status": "partial",
+      "reopenWhen": "新增模型引用形态（UUID / 别名）、调整窗口解析或预算构造时。",
+      "specs": [".trae/specs/token-accounting-unification.md"]
+    },
+    {
+      "id": "INV-EC-B2",
+      "title": "压缩必须单调有效",
+      "statement": "压缩被采纳（applied）必须满足同口径 after < before；连续 no_effect 达到阈值后必须显式收尾并告知，禁止静默转入截断。",
+      "sources": ["app/src/context/compaction/CompactionOrchestrator.ts"],
+      "tests": ["app/tests/chat/orchestrator/compactionTokenPair.test.ts", "app/tests/chat/o3-probes.test.ts"],
+      "level": "unit",
+      "status": "partial",
+      "reopenWhen": "调整 Tier1/2/3 策略、no_effect 退避或压缩采纳判据时。",
+      "specs": [".trae/specs/token-accounting-unification.md"]
+    },
+    {
+      "id": "INV-EC-B3",
+      "title": "上下文丢弃必须显式留痕",
+      "statement": "任何截断 / 裁剪都必须落事件（丢了什么、多少 token），模型与用户都可感知；无事件即视为丢事件。",
+      "sources": ["app/src/chat/pipeline/StreamPipeline.ts"],
+      "tests": [],
+      "level": "integration",
+      "status": "gap",
+      "reopenWhen": "新增截断 / 裁剪路径，或调整 StreamPipeline 的兜底逻辑时。",
+      "specs": [".trae/specs/context-contract.md"]
+    },
+    {
+      "id": "INV-EC-B4",
+      "title": "阈值口径分层且不混算",
+      "statement": "分层工作集窗口（REACT_LAYER_WINDOW_TOKENS）与模型窗口是两个概念；决策日志须标明所用尺子，禁止两把尺子相减 / 相除计算节省率。",
+      "sources": ["app/src/chat/agentPreReasoning.ts"],
+      "tests": ["app/tests/chat/orchestrator/compactionTokenPair.test.ts"],
+      "level": "unit",
+      "status": "partial",
+      "reopenWhen": "调整任一窗口阈值，或新增 token 节省率 / 水位展示时。",
+      "specs": [".trae/specs/token-accounting-unification.md"]
+    },
+    {
+      "id": "INV-EC-O1",
+      "title": "模型可见即已落盘（含工具调用参数）",
+      "statement": "进入模型请求的内容必须可从 events.jsonl 重建；assistant/tool_call 的 args 不得以空对象兜底落盘。",
+      "sources": ["app/src/chat/orchestrator/streamMessageToolLoop.ts"],
+      "tests": [],
+      "level": "integration",
+      "status": "gap",
+      "reopenWhen": "修改工具调用事件落盘时机、tool_start 载荷或事件 schema 时。",
+      "specs": [".trae/specs/model-input-snapshot-events.md"]
+    },
+    {
+      "id": "INV-EC-O2",
+      "title": "工具结果失败必须如实归因",
+      "statement": "isError / failureKind 必须与正文一致，至少区分 not_found / aborted / permission_denied / env_unavailable / sandbox_denied；禁止「失败标成功」。",
+      "sources": ["packages/infra/src/utils/toolContract/ToolResult.ts", "app/src/tools/bash/BashTool.ts"],
+      "tests": ["app/tests/chat/toolFailureKindWiring.test.ts"],
+      "level": "unit",
+      "status": "partial",
+      "reopenWhen": "新增失败分型，或调整工具结果构造点（createFailureResult 等）时。",
+      "specs": [".trae/specs/tool-result-persistence-limit.md"]
+    },
+    {
+      "id": "INV-EC-O3",
+      "title": "工具结果内容完整性",
+      "statement": "编码损坏（乱码 / 替换字符）与内容截断必须被检测并归因，不得以 ok 状态进入模型上下文。",
+      "sources": ["app/src/tools/bash/BashTool.ts"],
+      "tests": [],
+      "level": "unit",
+      "status": "gap",
+      "reopenWhen": "调整 shell 输出解码、结果后处理或新增读取类工具时。",
+      "specs": [".trae/specs/context-contract.md"]
+    },
+    {
+      "id": "INV-EC-O4",
+      "title": "用户可见运行状态与后端同源",
+      "statement": "运行 / 等待审批 / 可能已断 / 暂停四态必须由事件驱动；前端不得仅凭超时自行推断「已死」或继续显示「运行中」。",
+      "sources": ["client/src/components/ChatArea/StatusFloatBar.tsx", "client/src/hooks/useRunClock.ts"],
+      "tests": ["client/src/hooks/__tests__/useRunClock.test.ts"],
+      "level": "unit",
+      "status": "partial",
+      "reopenWhen": "修改运行态展示、心跳来源或新增等待态时。",
+      "specs": [".trae/specs/wait-state-visibility.md"]
+    },
+    {
+      "id": "INV-EC-O5",
+      "title": "每条不变量必须有可复查读数",
+      "statement": "登记表中的每条不变量都必须有至少一个可复查读数（lint / test / golden 之一）；三者全空即治理缺口，不得默认已受保护。",
+      "sources": [".trae/architecture/invariant-registry.json"],
+      "tests": [],
+      "level": "static",
+      "status": "gap",
+      "reopenWhen": "新增不变量、或把某条从 gap 升为 partial / verified 时。",
+      "specs": [".trae/architecture/invariants.md"]
     }
   ]
 }

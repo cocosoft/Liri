@@ -11389,7 +11389,7 @@
       },
       "code": [
         "packages/kernel/src/core/endpoints.ts",
-        "packages/service/src/bridge/ModuleBridgeSetup.ts",
+        "app/src/bootstrap/moduleBridge/ModuleBridgeSetup.ts",
         "packages/channels/src/channels/webhook/WebhookChannel.ts",
         "packages/channels/src/channels/webhook/config-schema.ts",
         "packages/channels/src/channels/bluebubbles/config-schema.ts",
@@ -17304,8 +17304,8 @@
       },
       "code": [
         "packages/service/src/bridge/index.ts",
-        "packages/service/src/bridge/taskRegistryPort.ts",
-        "packages/service/src/bridge/ModuleBridgeSetup.ts",
+        "app/src/bootstrap/moduleBridge/taskRegistryPort.ts",
+        "app/src/bootstrap/moduleBridge/ModuleBridgeSetup.ts",
         "packages/service/package.json",
         "packages/service/tsconfig.json",
         "app/tsconfig.json",

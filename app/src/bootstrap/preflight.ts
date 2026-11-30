@@ -60,7 +60,7 @@ import {
   setVoiceSessionIntegrationProvider,
   setVoiceToolManagerProvider,
 } from '@openliri/service/voice/runtimePorts';
-import { setBridgeTaskRegistryLoader } from '@openliri/service/bridge/taskRegistryPort';
+import { setBridgeTaskRegistryLoader } from '@modules/bootstrap/moduleBridge/taskRegistryPort';
 import { setBridgePortProvider } from '@openliri/service/bridge/runtimePorts';
 import { getCoreAPI } from '../runtime/api/CoreAPIImpl';
 import { SessionManager } from '@modules/session/SessionManager';

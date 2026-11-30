@@ -7,6 +7,12 @@
 
 ## 加载顺序（优先级从高到低）
 
+### 第零层：执行契约不变量（L0，改动须过准入）
+
+| 文件 | 用途 |
+|------|------|
+| [execution-contract.md](.trae/rules/execution-contract.md) | 会话执行链 18 条不变量（INV-EC-C1–O5）：控制权 / 准入 / 容量 / 观测；事实源为 `.trae/architecture/invariant-registry.json` |
+
 ### 第一层：强制编码铁律（编码前必读）
 
 | 优先级 | 文件 | 用途 |
@@ -61,6 +67,9 @@
 | 参数 enum 要不要补分支？ | [TG06 声明枚举 ⊂ 已实现分支](.trae/rules/tool-governance.md) |
 | 改审批/放行判定？ | [TG01 关系不变量](.trae/rules/tool-governance.md) + [TG02 三轴分档](.trae/rules/tool-governance.md) |
 | 任务完成了怎么汇报？ | [TE06 完成总结模板](.trae/rules/task-execution.md) |
+| 新输入/中断/审批怎么处理？ | [INV-EC-C1–C4 控制权](.trae/rules/execution-contract.md) |
+| 上下文压缩/截断该落什么事件？ | [INV-EC-B1–B4 容量](.trae/rules/execution-contract.md) + [context-contract.md](.trae/specs/context-contract.md) |
+| 改了执行契约怎么验证？ | [execution-contract.md §5 三层验证](.trae/rules/execution-contract.md) + `bun run contract:golden` |
 
 ---
 

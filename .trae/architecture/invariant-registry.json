@@ -411,11 +411,16 @@
       "id": "INV-EC-A3",
       "title": "只读探测免问且不被多层规则误伤",
       "statement": "只读命令与只读工具应走统一快车道，不受 AST / 分析器 / PowerShell 安全链 / 白名单叠加误伤；判定须可解释。",
-      "sources": ["app/src/tools/bash/bashSecurityGate.ts", "app/src/tools/bash/BashTool.ts"],
-      "tests": [],
+      "sources": [
+        "app/src/tools/bash/bashSecurityGate.ts",
+        "app/src/tools/bash/BashTool.ts",
+        "packages/infra/src/security/readOnlyCommands.ts",
+        "packages/infra/src/security/BashSecurityAnalyzer.ts"
+      ],
+      "tests": ["app/tests/security/readOnlyFastLane.test.ts"],
       "level": "integration",
-      "status": "gap",
-      "reopenWhen": "调整任一安全门、只读命令集合或 PowerShell 安全链时。",
+      "status": "partial",
+      "reopenWhen": "调整任一安全门、只读命令集合（含 git 只读子命令）、敏感目录边界或 PowerShell 安全链时。",
       "specs": [".trae/specs/bash-security-9th-review-hardening.md"]
     },
     {

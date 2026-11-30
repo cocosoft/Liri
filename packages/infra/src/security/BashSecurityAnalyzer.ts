@@ -1171,23 +1171,32 @@ export class BashSecurityAnalyzer {
    */
   private checkSensitiveDirectoryAccess(command: string): boolean {
     const lowerCommand = command.toLowerCase();
-    // FIX-16b（2026-10-27 初版 + 2026-10-28 根因修复）：
+    // FIX-16b（2026-10-27 初版 + 2026-10-28 根因修复 + S3/A3 2026-11-30）：
     // 反斜杠变体（`/bin` → `\bin`）修复前是**裸子串**匹配 ⇒ 任何以 `bin` 结尾的用户目录
     // （`E:\…\PY_APP\bin`）都被判"访问敏感系统目录"并转审批。初版只在 Windows 关掉该变体，
     // 而命令文本可含任意平台的路径写法 ⇒ Linux/macOS 上同一用例仍固定红（2026-10-28 CI 实证）。
     // 现改为**路径段边界**匹配：`\bin\` / `C:\bin` / `"\bin"` 命中，
     // `…\PY_APP\bin`（父目录名以字母结尾）不命中。
-    // Windows 上仍不做该替换（初版口径，POSIX 目录在 Windows 无对应物）⇒ Windows 行为零变更。
+    //
+    // S3/A3（2026-11-30 真机 app.log + 语料探针）：正斜杠形态此前仍是**裸子串** ⇒ 任何嵌套
+    // `bin` / `lib` / `var` 目录都误判 —— `cat src/lib/x.ts`、`ls node_modules/typescript/bin`、
+    // `node node_modules/typescript/bin/tsc --noEmit` 全部转审批（只读命令被叠加规则误伤）。
+    // 两种分隔符现共用同一「路径段边界」判据（斜杠本身是合法前导，故 `//bin` 仍命中，
+    // 而 `typescript/bin`、`src/lib` 不命中）。真实系统目录（`/etc/passwd`、`/usr/bin`）
+    // 的判定不变。
+    const boundaryPattern = (dir: string): RegExp => {
+      const escaped = dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(
+        `(?:^|[\\s"'\`=:;(/])${escaped}(?=$|[\\s"'\`),;:/\\\\])`
+      );
+    };
+    // Windows 上仍不做反斜杠变体替换（初版口径，POSIX 目录在 Windows 无对应物）
     const useBackslashVariant = process.platform !== 'win32';
     return this.sensitiveDirectories.some((dir) => {
-      if (lowerCommand.includes(dir)) return true;
+      const normalized = dir.replace(/\\/g, '/').toLowerCase();
+      if (boundaryPattern(normalized).test(lowerCommand)) return true;
       if (!useBackslashVariant) return false;
-      const variant = dir
-        .replace('/', '\\')
-        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      return new RegExp(`(?:^|[\\s"':=])${variant}(?=$|[\\\\/\\s"'])`).test(
-        lowerCommand
-      );
+      return boundaryPattern(normalized.replace(/\//g, '\\')).test(lowerCommand);
     });
   }
 

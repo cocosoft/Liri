@@ -439,10 +439,10 @@
       "title": "环境阻塞先纠偏后收尾",
       "statement": "连续环境阻塞不得直接以「整轮失败、要求用户重发」收口；应先经 steering 注入纠偏指令，达到上限后才收尾。",
       "sources": ["packages/query/src/query/ReActLoop.ts"],
-      "tests": [],
+      "tests": ["app/tests/query/environmentBlockedSteering.test.ts"],
       "level": "integration",
-      "status": "gap",
-      "reopenWhen": "调整连续环境阻塞阈值、classifyTurn 分型或 steering 注入点时。",
+      "status": "partial",
+      "reopenWhen": "调整连续环境阻塞阈值、classifyTurn 分型或 steering 注入点（含纠偏文案）时。",
       "specs": [".trae/specs/circuit-breaker-classification.md"]
     },
     {

@@ -48,6 +48,7 @@ import {
   buildEmptyReplyFallback,
   hasVisibleAssistantText,
   isEmptyOutputFallbackMessage,
+  shouldSuppressUserAbortNotice,
 } from '../terminationOutput.js';
 // P3-2/T1（2026-11-16）：「等待审批」提示的唯一写入口（本轮扫描去重）
 import { ensureAwaitingApprovalNotice } from './awaitingApprovalNotice.js';
@@ -1099,9 +1100,18 @@ export class ChatOrchestrator {
     // 2026-11-09：取消 ≠ 生成失败 —— 非流式本轮被中止（连接中断 / 会话关闭 / 按请求
     // 停止）时，若末条 assistant 无可见正文，补一条与流式**同源**的收尾文案
     //（`terminationOutput.ts` 的导出常量，CS01），不得落 BUG-E「本次未能生成回复」兜底。
+    // Q5（2026-11-30）：用户点停止与新消息同刻到达 ⇒ 旧轮不补「已停止」提示
+    //（否则它会显示在新消息之后）。
+    const suppressUserAbort =
+      taorResult.stopReason === 'aborted' &&
+      shouldSuppressUserAbortNotice({
+        terminationReason: 'aborted',
+        messages: updatedSession?.messages ?? session.messages,
+        assistantMessageId: assistantMessage?.id ?? lastAssistant?.id,
+      });
     const cancelledSuffix = turnAbort?.signal.aborted
       ? SYSTEM_ABORTED_SUFFIX
-      : taorResult.stopReason === 'aborted'
+      : taorResult.stopReason === 'aborted' && !suppressUserAbort
         ? USER_ABORTED_SUFFIX
         : undefined;
 

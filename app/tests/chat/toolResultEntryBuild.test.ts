@@ -35,4 +35,15 @@ describe('buildExecutedToolResultEntry', () => {
     expect(entry.failureKind).toBeUndefined();
     expect(entry.output).toBe('{"ok":1}');
   });
+
+  it('中止（failureKind=aborted）⇒ status=aborted 且熔断分型中性（Q5）', () => {
+    const entry = buildExecutedToolResultEntry(tc, {
+      error: '工具执行被中止（会话停止，abort signal）',
+      failureKind: 'aborted',
+    });
+    expect(entry.status).toBe('aborted');
+    expect(entry.failureKind).toBe('aborted');
+    // 中止是外部因素：既不记进展，也不烧 invalid 预算
+    expect(classifyTurn([entry])).toBe('aborted');
+  });
 });

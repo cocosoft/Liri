@@ -122,6 +122,34 @@ export const SYSTEM_ABORTED_SUFFIX =
 export const USER_ABORTED_SUFFIX = '\n\n⏹ 已按你的请求停止本轮生成。';
 
 /**
+ * Q5（2026-11-30，真机 `session_mx1oo7p87e3cdfc741`）：收尾时是否**已有更新一轮的用户输入**。
+ *
+ * 现象：用户点「停止」与新消息（「请继续」）几乎同刻到达 ⇒ 旧轮把
+ * 「⏹ 已按你的请求停止本轮生成」写回**旧** assistant 消息；前端按到达顺序渲染后，
+ * 看起来像"新消息之后才提示上一轮已停止"，且旧轮把新输入当成了自己的收尾背景。
+ *
+ * 判据（纯函数、无文案比对，CS02）：以本轮 assistant 消息在 `session.messages` 中的位置为界，
+ * 其后若已出现 `user` 消息 ⇒ 用户已发起新一轮，旧轮的停止提示不再有意义（抑制）。
+ * 找不到 assistant 消息（尚未落盘）⇒ 一律不抑制（保守，保持既有行为）。
+ */
+export function shouldSuppressUserAbortNotice(params: {
+  terminationReason: string;
+  messages?: ReadonlyArray<{ id: string; role: string }>;
+  assistantMessageId?: string;
+}): boolean {
+  if (params.terminationReason !== 'aborted') return false;
+  const messages = params.messages;
+  if (!messages || messages.length === 0) return false;
+  const id = params.assistantMessageId;
+  const index = id ? messages.findIndex((m) => m.id === id) : -1;
+  if (index < 0) return false;
+  for (let i = messages.length - 1; i > index; i -= 1) {
+    if (messages[i]?.role === 'user') return true;
+  }
+  return false;
+}
+
+/**
  * N-3（2026-11-06 真机）：本轮**失败**收尾 ⇒ 会话状态落 `error`（列表显示"本轮出错"）。
  *
  * 与下方 `resolveTerminationOutput` 的 `switch (reason)` 同源：失败族的收尾原因集中在这里，
@@ -200,6 +228,12 @@ export interface TerminationOutputInput {
   maxTotalDurationMs: number;
   /** 最终助手消息内容（用于"无可见正文"兜底判定） */
   assistantMessageContent?: string | Array<{ type: string; value?: unknown }>;
+  /**
+   * Q5（2026-11-30）：会话消息快照 + 本轮 assistant 消息 id —— 判定"用户是否已发新消息"，
+   * 用于中止收尾时抑制旧轮的「已停止」提示。缺省 ⇒ 一律不抑制（保持既有行为）。
+   */
+  messages?: ReadonlyArray<{ id: string; role: string }>;
+  assistantMessageId?: string;
 }
 
 export interface TerminationOutput {
@@ -501,8 +535,15 @@ export function resolveTerminationOutput(
       break;
     // 一期 F1-3（2026-09-23）：用户主动停止——此前无对应分支，若此时尚无正文
     // ⇒ 落盘空消息（用户点"停止"却拿到一片空白）。
+    // Q5（2026-11-30）：停止与新消息同刻到达 ⇒ 不再把「已停止」写回旧消息。
     case 'aborted':
-      suffix = USER_ABORTED_SUFFIX;
+      suffix = shouldSuppressUserAbortNotice({
+        terminationReason: reason,
+        messages: input.messages,
+        assistantMessageId: input.assistantMessageId,
+      })
+        ? ''
+        : USER_ABORTED_SUFFIX;
       break;
     // P0-3（2026-11-10）：循环守卫细分后的**专属文案**。
     // 此前两者都折叠进 `aborted` ⇒ 用户看到"已按你的请求停止"（其实并不是他停的），

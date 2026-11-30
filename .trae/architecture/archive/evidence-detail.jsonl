@@ -9068,6 +9068,7 @@
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"boundary","i":0,"c":"严格等式在真实会话多数 miss（同轮已落定工具/注入提示/历史跨轮裁剪）；续跑轮再次挂起时其 turn/end 未写 suspendedAtCallSeq、未落 saved；expired 仅 logger；快照仅进程内。"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"notes","i":0,"c":"2026-11-30 观察基线：540 回合/183 审批收尾（33.9%），命中上界 11（6.0%；同轮工具163/写入提示15/历史跨轮158 必然不等）。原判据①（hit≥90%）不可达成，已按用户裁定改为「开关关零行为/开无事故/hit 如实记录」，见 review-gates §2.4.13。"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"notes","i":1,"c":"真机执行（2026-11-30）：临时开启变体开关 + --trust-level chat 重启，12 次真实触发 0 张审批卡（deny/allow 二值，无 ask）；开关已还原、实例已恢复、测试会话与临时文件已删。判据②③待环境具备后补。"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"notes","i":2,"c":"长程真机（2026-11-30）：模糊任务跑出 162 工具/22 卡/18 awaiting 回合；saved 0、seq 20/20 空。已修 3 处（5da731d42）：字符串载荷漏判/续跑轮事件缺口/seq 回填；复测 saved 0→1。遗留：审批前置无 tool_call ⇒ seq 仍空。"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#0","i":0,"c":"app/src/chat/services/SessionSuspensionRegistry.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#1","i":0,"c":"app/src/chat/services/approvalSuspension.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#2","i":0,"c":"app/src/chat/manager/resumeSuspension.ts"}

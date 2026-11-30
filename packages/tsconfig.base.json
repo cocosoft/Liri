@@ -1,0 +1,32 @@
+{
+  // packages/ 的编译配置**单一事实源**（P1，2026-12-01）。
+  // 为什么不再 `extends ../../app/tsconfig.json`：extends 会把 app 的 baseUrl / paths /
+  // include 一并继承，包"看起来独立"实际仍由 app 的别名解析 ⇒ 干净检出编译必红。
+  // 本文件只放**与仓库布局无关**的编译口径；路径映射一律留给各包自己的 tsconfig。
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM"],
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "strictFunctionTypes": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "exactOptionalPropertyTypes": false,
+    "noImplicitOverride": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "declaration": false,
+    "sourceMap": false,
+    "noEmit": true,
+    "jsx": "react-jsx"
+  },
+  // 共享环境声明（`import.meta.dir` 等）；子配置覆盖 `include` 时本项仍生效。
+  "files": ["./global.d.ts"]
+}

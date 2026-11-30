@@ -19652,6 +19652,33 @@
       ],
       "changelog": [],
       "reopenWhen": "（全文见 archive/evidence-detail.jsonl#SECURITY-READONLY-ARG-QUOTE-BYPASS）"
+    },
+    {
+      "id": "EC-A3-READONLY-FASTLANE",
+      "title": "只读快车道同源收敛（git ls-files / 嵌套 bin·lib 误判）—— INV-EC-A3",
+      "source": "",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/infra/src/security/readOnlyCommands.ts",
+        "packages/infra/src/security/BashSecurityAnalyzer.ts",
+        "app/tests/security/readOnlyFastLane.test.ts"
+      ],
+      "tests": [
+        "app/tests/security/readOnlyFastLane.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EC-A3-READONLY-FASTLANE）"
     }
   ]
 }

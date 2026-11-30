@@ -14,7 +14,7 @@
  */
 
 import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI';
-import type { RequestPriority } from '@modules/types/requestPriority';
+import type { RequestPriority } from '@shared/types/request-priority';
 
 /**
  * 渠道入站所需的最小 CoreAPI 面（`CoreAPIImpl` 可结构赋值）。

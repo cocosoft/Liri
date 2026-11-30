@@ -554,4 +554,31 @@ describe('takeSuspensionForResume（口径 B 门禁）', () => {
     expect(getSessionSuspensionRegistry().peek(SESSION_ID)).toBeUndefined();
     expect(getSessionSuspensionRegistry().takeSuspendSeq(SESSION_ID)).toBe(11);
   });
+
+  it('pendingApproval 为 JSON 字符串载荷（续跑/落盘形态）也识别并记挂起点', async () => {
+    const { snapshot } = await firstCallAwaitingFixture();
+    const call = { id: 'call_str', name: 'bash', arguments: {} };
+
+    const recognized = saveApprovalSuspensionSnapshot(
+      SESSION_ID,
+      { messages: snapshot, toolTurnCount: 1 },
+      new Map([['call_str', 21]]),
+      [
+        {
+          normalizedToolCall: call,
+          result: {
+            toolCallId: 'call_str',
+            toolName: 'bash',
+            result: JSON.stringify({
+              status: 'awaiting_approval',
+              pendingApproval: true,
+            }),
+          },
+        },
+      ]
+    );
+
+    expect(recognized).toBe(true);
+    expect(getSessionSuspensionRegistry().takeSuspendSeq(SESSION_ID)).toBe(21);
+  });
 });

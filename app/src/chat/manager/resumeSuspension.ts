@@ -108,6 +108,15 @@ export async function takeSuspensionForResume(params: {
     });
     return { hit: false, reason: 'missing' };
   }
+  // 续跑轮**不重放** assistant/tool_call 事件 ⇒ loop 的 `toolCallSeqMap` 取不到挂起点；
+  // 把快照里的 seq 回填到旁路，保证"批准后再次挂起"时 `turn/end` 仍能带 suspendedAtCallSeq
+  // （18 个审批回合实测该字段恒为 0，根因即此）。
+  if (ctx.suspendedAtCallSeq > 0) {
+    getSessionSuspensionRegistry().recordSuspendSeq(
+      sessionId,
+      ctx.suspendedAtCallSeq
+    );
+  }
   if (!sameIdSet(ctx.pendingCallIds, replayIds)) {
     logger.info('resume:suspension_miss', {
       sessionId,

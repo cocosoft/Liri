@@ -48,6 +48,9 @@ import {
 } from './resumeMessageOrder.js';
 // S2-b-1（2026-11-30，口径 B）：挂起快照的命中判定（开关默认关 ⇒ 恒 disabled）
 import { takeSuspensionForResume } from './resumeSuspension.js';
+// S2-b-1（3b 修复）：续跑轮的挂起点 seq 回填 + 快照写事件（与 streamFinalize 同口径）
+import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
+import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 
 import { StreamingAutoCheckpoint } from '../services/StreamingAutoCheckpoint';
 // P1-2（2026-11-06）：会话状态复位后通知前端重取（清掉"待审批"徽标）
@@ -567,10 +570,13 @@ export class ChatStreamResume {
       //    消除手写循环（原三轨之一）。恢复场景简化语义保持：不启用审批/心跳。
       const { toolResultRegistry } =
         await import('@modules/tool/ToolResultRegistry.js');
+      // S2-b-1（3b 修复）：续跑轮新发起的工具调用也维护 callId→seq，供"再次挂起"写 turn/end
+      const toolCallSeqMap = new Map<string, number>();
       const toolLoopCtx = {
         session,
         options: {},
         abortSignal: streamAbortController.signal,
+        toolCallSeqMap,
         executeTool: (tc: ParsedToolCall, opts: unknown) =>
           deps.executeTool(
             { id: tc.id, name: tc.name, arguments: tc.arguments, sessionId },
@@ -681,7 +687,10 @@ export class ChatStreamResume {
                 callSeq: 0,
               },
             } as LiriEvent);
-            if (appended.ok) toolCallEventsWritten++;
+            if (appended.ok) {
+              toolCallEventsWritten++;
+              toolCallSeqMap.set(reactEvent.callId, appended.tailSeq);
+            }
           } catch {
             // @ignore-catch — 事件追加失败不阻断续跑（CS03）
           }
@@ -730,6 +739,9 @@ export class ChatStreamResume {
       // 前端会把正常续跑显示成「该回复已中断」。
       if (resumeTurnNo > 0) {
         try {
+          // S2-b-1（3b 修复）：续跑轮再次挂起时同样写挂起点 seq（旁路由探测回填/本轮 save 记录）
+          const pendingSuspendSeq =
+            getSessionSuspensionRegistry().takeSuspendSeq(sessionId);
           await deps.appendStreamEvent(sessionId, {
             type: 'turn/end',
             seq: 0,
@@ -741,8 +753,32 @@ export class ChatStreamResume {
               ...(resumeTerminationReason
                 ? { terminationReason: resumeTerminationReason }
                 : {}),
+              ...(resumeTerminationReason === TRANSIENT_AWAITING_APPROVAL &&
+              pendingSuspendSeq
+                ? { suspendedAtCallSeq: pendingSuspendSeq }
+                : {}),
             },
           });
+          // 与 `streamFinalize` 同口径：顺序 turn/end → session/suspension(saved)。
+          // 开关关 ⇒ 无快照 ⇒ 不写（零行为）；只落哈希与条数。
+          const suspension = getSessionSuspensionRegistry().peek(sessionId);
+          if (suspension) {
+            await deps.appendStreamEvent(sessionId, {
+              type: 'session/suspension',
+              seq: 0,
+              time: Date.now(),
+              sessionId,
+              data: {
+                phase: 'saved',
+                ...(suspension.suspendedAtCallSeq > 0
+                  ? { suspendedAtCallSeq: suspension.suspendedAtCallSeq }
+                  : {}),
+                messageCount: suspension.apiMessages.length,
+                apiMessagesHash: suspension.apiMessagesHash,
+                pendingCallCount: suspension.pendingCallIds.length,
+              },
+            });
+          }
         } catch {
           // @ignore-catch — 收尾事件失败不阻断（CS03）
         }

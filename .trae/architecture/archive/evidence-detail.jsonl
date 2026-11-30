@@ -9207,3 +9207,13 @@
 {"id":"EC-D3-GATE-CONSOLIDATION","k":"code#4","i":12,"c":".trae/architecture/orphan-gate-allowlist.json"}
 {"id":"EC-D3-GATE-CONSOLIDATION","k":"tests#0","i":13,"c":"app/tests/gates/orphanGates.test.ts"}
 {"id":"EC-D3-GATE-CONSOLIDATION","k":"changelog#0","i":14,"c":"S5 季度门禁减法：33 条 per-package eslint 合并为 lint:packages（ci 104→72；--format json 对拍 941 文件/459 消息完全一致）"}
+{"id":"EC-L0-RULE-FILE","k":"title","i":0,"c":"建立 L0 执行契约规则（18 条 INV-EC）"}
+{"id":"EC-L0-RULE-FILE","k":"source","i":1,"c":"dev_docs/20261130/长链路执行治理体系-方案.md §5.4（L0/L1/L2 分层）"}
+{"id":"EC-L0-RULE-FILE","k":"reopenWhen","i":2,"c":"新增/删除 INV-EC 不变量，或调整准入四问 / 门禁寿命条款时。"}
+{"id":"EC-L0-RULE-FILE","k":"rootCause","i":3,"c":"方案 S0 只落了机器可读注册表与人读摘要，缺一份独立的 L0 规范面 ⇒ 改契约没有准入判据，新症状容易被直接做成新门禁（治理通胀）。"}
+{"id":"EC-L0-RULE-FILE","k":"change","i":4,"c":"新增 .trae/rules/execution-contract.md：六个交接点、四类 18 条不变量（规范语句/判定点/失效信号）、准入四问与门禁寿命、三层验证；AGENTS.md 增加第零层加载项与快速索引。"}
+{"id":"EC-L0-RULE-FILE","k":"verify","i":5,"c":"lint:doc-alias 0 处不可解析（172 文件）；lint:failmsg-refs 无告警；lint:doc-code 47 条断言通过；lint:size 0 错误；lint:invariants 40 条自洽。"}
+{"id":"EC-L0-RULE-FILE","k":"boundary","i":6,"c":"本文件只写规范语句与判定点；sources/tests/reopenWhen 仍以 invariant-registry.json 为唯一事实源，不复制实现路径（防双轨）。"}
+{"id":"EC-L0-RULE-FILE","k":"code#0","i":7,"c":".trae/rules/execution-contract.md"}
+{"id":"EC-L0-RULE-FILE","k":"code#1","i":8,"c":"AGENTS.md"}
+{"id":"EC-L0-RULE-FILE","k":"changelog#0","i":9,"c":"S5/D4：建立 L0 执行契约规则（18 条 INV-EC；判据仍以 invariant-registry.json 为唯一事实源）"}

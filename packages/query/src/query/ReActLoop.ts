@@ -592,6 +592,12 @@ export abstract class ReActLoop<
   protected consecutiveInvalidTurns = 0;
   /** LRO-09 步骤 3：连续「环境阻塞」轮数（与 `consecutiveInvalidTurns` 双预算、互不污染） */
   protected consecutiveBlockedTurns = 0;
+  /**
+   * INV-EC-A5（S3/A5，2026-11-30）：本轮「环境阻塞连击」是否已注入过**纠偏 steering**。
+   *
+   * 同一连击只注入一次（`progress` 清零连击时一并复位）；语义见 `_buildEnvironmentCorrection`。
+   */
+  protected environmentSteeringQueued = false;
 
   /**
    * N-42（2026-09-20）：外部已产生的工具调用 ⇒ 作为**首轮 ACT** 执行（消费一次即清空）。
@@ -654,6 +660,7 @@ export abstract class ReActLoop<
     this.exploreFatiguePrompted = false;
     this.consecutiveInvalidTurns = 0;
     this.consecutiveBlockedTurns = 0;
+    this.environmentSteeringQueued = false;
     this.completedWork = [];
     this.steeringQueue = [];
   }
@@ -929,6 +936,8 @@ export abstract class ReActLoop<
     if (outcome === 'progress') {
       this.consecutiveInvalidTurns = 0;
       this.consecutiveBlockedTurns = 0;
+      // 连击已结束 ⇒ 纠偏额度复位（下一次阻塞连击可再获得一次改道机会）
+      this.environmentSteeringQueued = false;
       return null;
     }
     // P2-2（2026-10-27）：本轮全是外部/系统中止 ⇒ **既不计失败、也不清零**。
@@ -975,6 +984,27 @@ export abstract class ReActLoop<
           blockedTools,
         }
       );
+      // INV-EC-A5（2026-11-30）：**先纠偏、后收尾**。
+      // 修复前：连续阻塞的第 1 轮只是计数，第 2 轮直接以「整轮失败 + 请用户重发」收口，
+      // 模型从未收到「为什么被拦、该怎么改」的可执行指令（真机 35 次 turn_blocked）。
+      // 现在：未达上限前先注入一次 steering（`source='orchestrator'` ⇒ 走既有
+      // `context/steering` 红线落盘），把失败分类与改道方向交给模型，下一轮 reason 生效。
+      if (
+        this.consecutiveBlockedTurns < this.config.maxConsecutiveBlockedTurns &&
+        !this.environmentSteeringQueued
+      ) {
+        this.environmentSteeringQueued = true;
+        this.queueSteering(
+          this._buildEnvironmentCorrection(result),
+          'orchestrator'
+        );
+        logger.warn('reActLoop:environment_blocked_steering', {
+          sessionId: this.config.sessionId,
+          iteration: this.state.iteration,
+          blockedTurns: this.consecutiveBlockedTurns,
+          kinds: result.results.map((r) => r.failureKind ?? '未分类'),
+        });
+      }
       if (
         this.consecutiveBlockedTurns >= this.config.maxConsecutiveBlockedTurns
       ) {
@@ -1023,6 +1053,40 @@ export abstract class ReActLoop<
       return 'invalid';
     }
     return null;
+  }
+
+  /**
+   * INV-EC-A5（S3/A5，2026-11-30）：**环境阻塞的纠偏指令**（下一轮 reason 前经 steering 注入）。
+   *
+   * 为什么要它：阻塞分型只告诉骨架「别再烧轮次」，但模型并不知道**为什么被拦、该怎么改**；
+   * 没有纠偏时它只会换写法盲试（真机：`findstr`/`git log` 连续 11 次转审批后才被迫收尾）。
+   *
+   * 口径：**只给可执行的改道方向**（按失败分类派生），不重复规则全文、不猜具体工具；
+   * ruleId 等细节已在工具结果的 `error` 文本里（本条只截取摘要，避免上下文膨胀）。
+   */
+  private _buildEnvironmentCorrection(result: ActResult): string {
+    const blocked = result.results.filter((r) => r.status === 'error');
+    const kinds = [
+      ...new Set(blocked.map((r) => r.failureKind ?? '未分类')),
+    ].join(' / ');
+    const details = blocked
+      .slice(0, 3)
+      .map(
+        (r) =>
+          `- ${r.name} → ${r.failureKind ?? '未分类'}：${(r.error ?? '')
+            .replace(/\s+/g, ' ')
+            .slice(0, 120)}`
+      )
+      .join('\n');
+    return (
+      `环境阻塞（${kinds}）：本轮 ${blocked.length} 个工具调用未真正执行，` +
+      `重复同一写法不会改变结果。请先改道再重试：\n${details}\n` +
+      '改道指引：\n' +
+      '- 安全拦截 / 权限拒绝：把复合命令拆成单条、去掉重定向与管道；只读查询改用专用只读工具；需要放行时向用户说明是哪条规则。\n' +
+      '- 环境不可用：先探测工作区与命令是否存在（如 pwd / where），再决定下一步。\n' +
+      '- 无法推进：调用 ask_user_question 说明缺少什么，不要反复重试同一调用。\n' +
+      '本次改道后若仍被环境阻塞，本轮将收尾（不会无限重试）。'
+    );
   }
 
   /**

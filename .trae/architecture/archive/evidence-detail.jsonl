@@ -9070,6 +9070,7 @@
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"notes","i":1,"c":"真机执行（2026-11-30）：临时开启变体开关 + --trust-level chat 重启，12 次真实触发 0 张审批卡（deny/allow 二值，无 ask）；开关已还原、实例已恢复、测试会话与临时文件已删。判据②③待环境具备后补。"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"notes","i":2,"c":"长程真机（2026-11-30）：模糊任务跑出 162 工具/22 卡/18 awaiting 回合；saved 0、seq 20/20 空。已修 3 处（5da731d42）：字符串载荷漏判/续跑轮事件缺口/seq 回填；复测 saved 0→1。遗留：审批前置无 tool_call ⇒ seq 仍空。"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"notes","i":3,"c":"seq 修复（54f7c098e）：审批前置无 tool_call ⇒ 工具结果后处理补写一次（续跑重放经 replayedCallIds 跳过）；typecheck 0、64 测试绿；真机复测受压缩失败（500）阻断，待新会话验证。"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"notes","i":4,"c":"受控真机验证（2026-11-30，session_mx3cx96m394028a42a）：未受信 workspace + 复合命令出卡；turn/end.suspendedAtCallSeq=20/44（修前全空）；saved 2 条（含 hash/条数）；miss=1 missing+2 messages-differ；tool_call 7 条（补写生效）。"}
 {"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"title","i":0,"c":"只读参数禁区引号/转义绕过封堵（安全）"}
 {"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"rootCause","i":0,"c":"守卫按原文 token 匹配；shell 在 exec 前剥引号/解转义 ⇒ find . 「-exec」 node evil.js + 的 token 为「-exec」，startsWith 失配 ⇒ 只读族放行，find 实际收到 -exec。"}
 {"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"change","i":0,"c":"splitHeadAndArgs 对每个 token 归一：去引号（含内嵌）；POSIX 反斜杠仅当归一后为 - 开头开关时采用，不误伤 Windows 路径；find/rg/sort/uniq/tree/date/file 禁区共用同一判据。"}

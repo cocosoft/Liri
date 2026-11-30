@@ -449,6 +449,12 @@
 验证：typecheck 0、64 测试绿；**真机复测未完成**——该会话已 6 万 token，复测轮触发压缩失败（500），
 seq 生效待**新会话**复测。
 
+**受控真机验证成功（2026-11-30，会话 `session_mx3cx96m394028a42a`）**：未受信 workspace + 复合命令
+（`cd … && bun x tsc … | findstr …`）稳定出卡（原始 1 张 + 续跑 2 张）。事件读数：
+`turn/end.suspendedAtCallSeq` = **20 / 44**（修复前 20/20 为空）；`session/suspension{saved}` 2 条
+（含 `apiMessagesHash`、`messageCount` 7/17）；`miss` = 1 `missing` + 2 `messages-differ`（口径 B 按预期）；
+`assistant/tool_call` 7 条（审批前置调用已补写）。⇒ `5da731d42` + `54f7c098e` 的三处修复真机生效。
+
 ---
 
 ## 3. 观测点 O1–O5（触发条件可操作化的**使能步**）

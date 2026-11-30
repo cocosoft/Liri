@@ -1,10 +1,18 @@
 {
-  "extends": "../../app/tsconfig.json",
+  // P1（2026-12-01）：包自包含配置（不再 extends app/tsconfig.json）。
+  "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
-    "declaration": false,
-    "sourceMap": false,
-    "rootDir": "../.."
+    "baseUrl": ".",
+    "paths": {
+      "@openliri/tool-base": ["./src/tool-base/index.ts"],
+      "@openliri/tool-base/*": ["./src/tool-base/*"],
+      "@modules/tool-base": ["./src/tool-base/index.ts"],
+      "@modules/tool-base/*": ["./src/tool-base/*"],
+      "@openliri/kernel": ["../kernel/src/index.ts"],
+      "@openliri/kernel/*": ["../kernel/src/core/*"],
+      "@openliri/infra/*": ["../infra/src/*"],
+      "@shared/*": ["../../shared/*"]
+    }
   },
   "include": ["src/**/*"],
   "exclude": ["dist", "**/tests/**", "**/*.test.ts", "**/*.test.tsx"]

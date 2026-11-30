@@ -28,6 +28,8 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **SELFWAKE-QUEUE-UNTIL-HANDLER-READY**：执行器未装配时到点唤醒排队，装配后补跑 —— 验证 tsc0|gates16ok|selfwakeTests39-0|queue:pending|drain:once；基线 执行器未装配按 handler_absent 失败重试（attempts+1）；cron tick 1s ⇒ 3 次预算几秒耗尽 ⇒ 永久 failed（详情见 archive/evidence-detail.jsonl#SELFWAKE-QUEUE-UNTIL-HANDLER-READY）
+- ✅ **ZOD-SCHEMA-TO-JSON-DISPATCH**：通用 Zod v3/v4 分流转换器（用户裁定引入；MCP 现走同源投影，不依赖） —— 验证 tsc0|tests14633-0|v3v4-ok|no-ref；基线 唯一转换器仅支持 Zod v4，存量 v3 schema 直接转换抛 schema._zod.def（详情见 archive/evidence-detail.jsonl#ZOD-SCHEMA-TO-JSON-DISPATCH）
 - ✅ **PLAN-RESUME-PAUSED-GATE**：等待审批的计划不再被启动续跑；审批过期收口计划终态 —— 验证 tsc0|gates16ok|tests20-0|paused:skip|expiry:failed；基线 计划 paused（等审批）仍被 plan-startup 续跑 ⇒ 同一步重跑再发卡；审批过期只收口会话不收口计划 ⇒ 循环（详情见 archive/evidence-detail.jsonl#PLAN-RESUME-PAUSED-GATE）
 - ✅ **MODEL-REF-ALIAS-WINDOW**：窗口解析接受 model_registry.id（UUID）引用，修正压缩窗口回落 —— 验证 tsc0|ci14581-0|tests3-0|uuid2window:128000；基线 metadata.model 存 model_registry.id（UUID），窗口解析按 model_id 精确匹配 ⇒ 恒落空，128K 模型按更大窗口压缩（详情见 archive/evidence-detail.jsonl#MODEL-REF-ALIAS-WINDOW）
 - ✅ **APPROVAL-PREFLIGHT-TOOL-GATE**：工具审批发卡前预检：批准后仍会被硬拦截的命令不再发卡 —— 验证 tsc0|q1tests9-0|preflight==replay；基线 工具级审批先发卡、后执行；白名单硬拦截只到执行期才判定 ⇒ for 命令白点一次审批（详情见 archive/evidence-detail.jsonl#APPROVAL-PREFLIGHT-TOOL-GATE）

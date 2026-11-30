@@ -972,6 +972,11 @@ export class BashTool extends BaseTool {
         std,
         approvalScope,
         approvalSnapshot,
+        // S3/A1（2026-11-30）：与"批准后重放"同源 —— 分析器 / 路径 / 危险命令 / PS 包裹
+        // 一并预检（此前只跑白名单 + 沙箱，`find -exec` 等仍会白批一次）。
+        analyzer: this.securityAnalyzer,
+        ...(cwd ? { cwd } : {}),
+        ...(trustLevel ? { trustLevel } : {}),
       });
       if (!blocked) return null;
       logger.warn('bash: approval_preflight_blocked', {

@@ -389,11 +389,19 @@
       "id": "INV-EC-A1",
       "title": "可执行性单一判定点且预检与执行同源",
       "statement": "一个工具调用的可执行性只能由一条判定链给出；模拟、预检、审批与真实执行必须同源，结论一致率 100%。",
-      "sources": ["app/src/tools/ToolRegistry.ts", "app/src/chat/services/permissionGate.ts"],
-      "tests": ["app/tests/permission/permissionSingleSource.test.ts"],
+      "sources": [
+        "app/src/tools/ToolRegistry.ts",
+        "app/src/chat/services/permissionGate.ts",
+        "app/src/tools/bash/bashSecurityGate.ts",
+        "app/src/tools/bash/approvalPreview.ts"
+      ],
+      "tests": [
+        "app/tests/permission/permissionSingleSource.test.ts",
+        "app/tests/tools/bashApprovalPreview.test.ts"
+      ],
       "level": "integration",
       "status": "partial",
-      "reopenWhen": "新增判定层、调整模拟与执行复用关系，或新增 ask 出口时。",
+      "reopenWhen": "新增判定层、调整模拟与执行复用关系、新增 ask 出口或调整审批预检覆盖面时。",
       "specs": [".trae/specs/security-decision-verdict.md"]
     },
     {
@@ -401,10 +409,13 @@
       "title": "批准即等价于可执行",
       "statement": "用户批准后不得再被另一层硬拦截否决；注定不可执行的命令不得生成审批卡。",
       "sources": ["app/src/tools/bash/bashSecurityGate.ts", "app/src/tools/bash/approvalPreview.ts", "app/src/chat/services/permissionGate.ts"],
-      "tests": ["app/tests/permission/permissionSingleSource.test.ts"],
+      "tests": [
+        "app/tests/permission/permissionSingleSource.test.ts",
+        "app/tests/tools/bashApprovalPreview.test.ts"
+      ],
       "level": "integration",
       "status": "partial",
-      "reopenWhen": "新增 requireApproval 出口，或调整 bash 白名单 / 沙箱硬拦截时。",
+      "reopenWhen": "新增 requireApproval 出口，或调整 bash 白名单 / 沙箱 / 路径 / 分析器硬拦截时。",
       "specs": [".trae/specs/bash-security-9th-review-hardening.md"]
     },
     {

@@ -9099,3 +9099,12 @@
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#13","i":0,"c":"client/src/types/events.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#14","i":0,"c":".trae/architecture/invariants.md"}
 {"id":"ABORT-NEW-INPUT-RACE","k":"notes","i":4,"c":"补强（84d32c71f）：抑制停止提示后必须同时跳过 BUG-E 空输出兜底，否则旧消息会被改写成「本次未能生成回复」；流式 resolveTerminationOutput 与非流式 ChatOrchestrator 两处同步守卫。"}
+{"id":"EC-A3-READONLY-FASTLANE","k":"title","i":0,"c":"只读快车道同源收敛（git ls-files / 嵌套 bin·lib 误判）—— INV-EC-A3"}
+{"id":"EC-A3-READONLY-FASTLANE","k":"rootCause","i":0,"c":"同一只读口径分散多表：git ls-files 只在 AUTO_MODE_GIT_READONLY_SUBCOMMANDS，主链判未知⇒转人工；敏感目录正斜杠形态用裸子串 includes ⇒ 任意嵌套 bin/lib 命中 sensitive_directory_access。"}
+{"id":"EC-A3-READONLY-FASTLANE","k":"change","i":0,"c":"① ls-files 补入 GIT_READ_ONLY_PATTERN 与 GIT_READ_ONLY_SUBCOMMANDS（auto⊆strict 对账，grep 作为 pager 例外显式登记）；② checkSensitiveDirectoryAccess 两种分隔符共用路径段边界正则，斜杠仍是合法前导。"}
+{"id":"EC-A3-READONLY-FASTLANE","k":"verify","i":0,"c":"新增 readOnlyFastLane 58 例全绿（52 条语料 allow + auto/strict 对账 + 敏感目录/参数禁区/git 写形态负向）；security+permission 全量 1584 例 0 失败；app typecheck 0；lint:invariants 与 lint:permission-single-source 通过。"}
+{"id":"EC-A3-READONLY-FASTLANE","k":"boundary","i":0,"c":"只修误判：项目验证命令（bun run lint:* / bun x tsc / node **/tsc）仍走审批；真实系统目录（/etc、/usr/bin、/var）拦截不变；只读工具面与 golden 读数未覆盖，故 A3 记 partial 而非 verified。"}
+{"id":"EC-A3-READONLY-FASTLANE","k":"code#0","i":0,"c":"packages/infra/src/security/readOnlyCommands.ts"}
+{"id":"EC-A3-READONLY-FASTLANE","k":"code#1","i":0,"c":"packages/infra/src/security/BashSecurityAnalyzer.ts"}
+{"id":"EC-A3-READONLY-FASTLANE","k":"code#2","i":0,"c":"app/tests/security/readOnlyFastLane.test.ts"}
+{"id":"EC-A3-READONLY-FASTLANE","k":"tests#0","i":0,"c":"app/tests/security/readOnlyFastLane.test.ts"}

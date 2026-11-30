@@ -26,7 +26,7 @@ import {
 import { registerScopedResource } from '@openliri/kernel/identity/scopedResources.js';
 import { getSessionOwner } from '@openliri/service/execution';
 import { randomUUID } from 'crypto';
-import { broadcastEvent } from '@modules/infrastructure/http/handlers/handler-utils';
+import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
 import type { FrontendMessageBlock } from '@modules/session/types/UnifiedMessage.js';
 // P0-1（2026-11-04）：把合并次数回填到会话内的 Inbox 卡片块（显示 ×N）
 // P3-1（2026-11-06）：把审批终态（replied / expired）也写回卡片块 ⇒ 历史可追溯

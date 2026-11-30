@@ -14,7 +14,7 @@ import {
   principalFromKey,
   runWithPrincipal,
 } from '@openliri/kernel/identity/requestScope.js';
-import { broadcastEvent } from '@modules/infrastructure/http/handlers/handler-utils';
+import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
 import type { InboxItem, InboxItemStatus } from '../InboxManager.js';
 import { mapInboxRow } from './rowMapper.js';
 import { notifyInboxTerminal } from './terminalListeners.js';

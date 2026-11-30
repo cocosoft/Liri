@@ -182,7 +182,7 @@ export class SessionTitling {
 
     // 广播事件通知前端更新左侧会话列表
     const { broadcastEvent } =
-      await import('@modules/infrastructure/http/handlers/handler-utils');
+      await import('@openliri/infra/utils/eventBroadcast');
     broadcastEvent('session:renamed', { id: sessionId, title });
     // D5（2026-08-24）：标题事件化——追加 session/title 事件（回放/审计轨迹）
     await this._appendTitleEvent(
@@ -260,7 +260,7 @@ export class SessionTitling {
     }
     // 广播
     const { broadcastEvent } =
-      await import('@modules/infrastructure/http/handlers/handler-utils');
+      await import('@openliri/infra/utils/eventBroadcast');
     broadcastEvent('session:renamed', { id: sessionId, title });
     // D5（2026-08-24）：标题事件化——占位标题追加 session/title 事件
     await this._appendTitleEvent(sessionId, title, 'preliminary');

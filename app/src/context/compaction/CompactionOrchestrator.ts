@@ -275,6 +275,20 @@ export interface CompactionRequestReporter {
  * 照旧走截断）。
  */
 
+/**
+ * INV-EC-B2（S4/B2，2026-11-30）：**采纳判据** —— 压缩"生效"必须真的变小。
+ *
+ * 前后 token 必须由**同一估值器**（`estimateMessagesTokens`）给出才可比较；
+ * 相等也算未生效（"压缩了但没变"对调用方没有价值，反而会掩盖超窗）。
+ * 导出为纯函数便于单测直接钉住这条不变量。
+ */
+export function isCompactionReduction(
+  beforeTokens: number,
+  afterTokens: number
+): boolean {
+  return afterTokens < beforeTokens;
+}
+
 export class CompactionOrchestrator {
   /** C7 收敛：评估统一走 UnifiedTokenTracker.checkBeforeRequest（含校准因子/反抖动/消息数兜底） */
   private tracker: UnifiedTokenTracker | null = null;
@@ -769,6 +783,19 @@ export class CompactionOrchestrator {
 
     // 计算节省（**前后同口径**：都用 `estimateMessagesTokens`）
     const afterTokens = estimateMessagesTokens(result.messages);
+    // S4/B2（2026-11-30，INV-EC-B2）：**applied 必须真的变小**。
+    // Tier3 已在上面按同一估值器拒绝"不降反升"；这里对 Tier1/2 及任何回退路径统一兜底：
+    // 不变量是「采纳 ⇒ after < before」。宁可保留原上下文并如实归因，也不写回膨胀/等量结果。
+    if (!isCompactionReduction(measuredBeforeTokens, afterTokens)) {
+      logger.warn('compaction:rejected_no_reduction', {
+        sessionId: ctx.sessionId,
+        tier,
+        trigger: triggerLabel,
+        beforeTokens: measuredBeforeTokens,
+        afterTokens,
+      });
+      return { messages, applied: false };
+    }
     const savingPercent =
       measuredBeforeTokens > 0
         ? ((measuredBeforeTokens - afterTokens) / measuredBeforeTokens) * 100

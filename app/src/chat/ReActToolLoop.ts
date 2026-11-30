@@ -509,7 +509,6 @@ export class ReActToolLoop extends ReActLoop<
   protected override async beforeReasoning(): Promise<void> {
     return runBeforeReasoning(this.preReasoningDeps());
   }
-
   /** U-22/S1：reason 前钩子依赖（每次调用重建，全部为轻量引用/闭包） */
   private preReasoningDeps(): AgentPreReasoningDeps {
     return {
@@ -542,6 +541,7 @@ export class ReActToolLoop extends ReActLoop<
       setLastLayerCompactAt: (value) => {
         this._lastLayerCompactAt = value;
       },
+      appendStreamEvent: this.ctx.appendStreamEvent,
       consts: {
         convergeWindow: ReActToolLoop.CONVERGE_WINDOW,
         layerCompactBackoffCapMs: ReActToolLoop.LAYER_COMPACT_BACKOFF_CAP_MS,

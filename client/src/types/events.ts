@@ -202,6 +202,8 @@ export interface LiriEventMap {
     afterTokens?: number;
     /** 丢弃消息条数（仅 phase 'truncated'） */
     droppedMessages?: number;
+    /** 压缩连续 no_effect 次数（仅 phase 'failed' 且 reason 'no_effect'） */
+    noEffectCount?: number;
     /** 截断归因（仅 phase 'truncated'） */
     truncateReason?:
       | "post_compaction_overflow"

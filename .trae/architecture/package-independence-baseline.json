@@ -4,7 +4,6 @@
   "files": {
     "packages/buddy/src/buddy/events.ts": 1,
     "packages/buddy/src/buddy/index.ts": 1,
-    "packages/channels/src/channels/mobile/MobileChannel.ts": 1,
     "packages/compaction/src/compaction/utils.ts": 1,
     "packages/docs/src/docs/APIDocumentation.ts": 1,
     "packages/docs/src/docs/FileDocsProvider.ts": 1,
@@ -34,14 +33,6 @@
     "packages/query/src/query/TAORLoop.ts": 4,
     "packages/query/src/query/VerifierAgent.ts": 1,
     "packages/resourceGovernor/src/resourceGovernor/liveEvents.ts": 1,
-    "packages/service/src/bridge/ModuleBridgeInit.ts": 1,
-    "packages/service/src/bridge/ModuleBridgeSetup.ts": 1,
-    "packages/service/src/runtime/api/sessionTitling.ts": 2,
-    "packages/service/src/runtime/inbox/expireScan.ts": 1,
-    "packages/service/src/runtime/inboxApproval.ts": 4,
-    "packages/service/src/runtime/InboxManager.ts": 1,
-    "packages/service/src/runtime/NotificationPersistence.ts": 1,
-    "packages/service/src/session/recovery/CrashRecoveryManager.ts": 1,
     "packages/skills/src/skills/loaders/adapter/clawhub/ClawHubAPIClient.ts": 1,
     "packages/skills/src/skills/loaders/adapter/RemoteSkillHubAdapter.ts": 1,
     "packages/skills/src/skills/loaders/sources/PluginSkillLoader.ts": 1,
@@ -92,7 +83,7 @@
     "packages/tool-workspace/src/tool-workspace/WriteProjectFileTool/WriteProjectFileTool.ts": 4,
     "packages/tool/src/tool/ToolScopeManager.ts": 1
   },
-  "total": 187,
-  "reason": "P2 批次1（2026-12-01）：infra 不再依赖 app/src —— 快速路径/调度器/上下文类型下沉 shared，编排事件改用 @openliri/kernel；基线随之下调",
-  "generatedAt": "2026-11-30T22:15:10.309Z"
+  "total": 174,
+  "reason": "P2 批次2（2026-12-01）：service 清零 app/src 依赖 —— ACP 组合根迁 app/bootstrap、广播端口下沉 infra、a2a/requestPriority 类型下沉 shared；基线随之下调",
+  "generatedAt": "2026-11-30T22:54:55.736Z"
 }

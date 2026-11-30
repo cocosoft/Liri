@@ -19624,7 +19624,8 @@
         "app/tests/chat/resumeMessageOrder.test.ts"
       ],
       "changelog": [],
-      "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND）"
+      "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND）",
+      "notes": "2026-11-30 观察基线：540 回合/183 审批收尾（33.9%），命中上界 11（6.0%；同轮工具163/写入提示15/历史跨轮158 必然不等）⇒ #22 判据①（hit≥90%）按现实现不可达成，见 default-off-switches-review-gates §2.4.13。（全文见 archive/evidence-detail.jsonl#EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND）"
     }
   ]
 }

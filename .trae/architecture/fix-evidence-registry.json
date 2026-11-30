@@ -19904,6 +19904,37 @@
       ],
       "changelog": [],
       "reopenWhen": "调整门禁执行面、基线更新流程，或季度门禁减法复核（expiresOn）时。（全文见 archive/evidence-detail.jsonl#EC-S5-GOLDEN-GATE）"
+    },
+    {
+      "id": "EC-D3-GATE-CONSOLIDATION",
+      "title": "季度门禁减法：packages 的 33 条 eslint 门禁聚合为 1 条",
+      "source": "dev_docs/20261130/长链路执行治理体系-方案.md §5.2/§5.3（门禁寿命与季度减法）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/eslint.packages.config.js",
+        "app/package.json",
+        ".github/workflows/ci.yml",
+        "app/scripts/lint-orphan-gates.ts",
+        ".trae/architecture/orphan-gate-allowlist.json"
+      ],
+      "tests": [
+        "app/tests/gates/orphanGates.test.ts"
+      ],
+      "changelog": [
+        "S5 季度门禁减法：33 条 per-package eslint 合并为 lint:packages（ci 104→72；--format json 对拍 941 文件/459 消息完全一致）"
+      ],
+      "reopenWhen": "新增/移除 packages 子包，或调整任一份 eslint.<pkg>.config.js 的规则时（聚合配置需同步 import）。（全文见 archive/evidence-detail.jsonl#EC-D3-GATE-CONSOLIDATION）"
     }
   ]
 }

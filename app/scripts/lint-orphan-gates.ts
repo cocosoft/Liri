@@ -112,10 +112,12 @@ function isReferenced(
   workflowText: string,
   hookText: string
 ): boolean {
-  if (ciBody.includes(`bun run ${name}`)) return true;
-  if (new RegExp(`bun run ${escapeRegExp(name)}(?:\\s|$)`).test(workflowText)) {
-    return true;
-  }
+  // 必须带**名字边界**：`bun run lint:dream` 不是 `bun run lint:dream-exports` 的执行证据
+  // （子串匹配会把前缀同名脚本误判为「已接线」，2026-12-01 实测：S5 聚合后
+  //  `lint:dream` / `lint:tool` 被 `lint:dream-exports` / `lint:tool-risk` 误判）。
+  const boundary = new RegExp(`bun run ${escapeRegExp(name)}(?:\\s|$)`);
+  if (boundary.test(ciBody)) return true;
+  if (boundary.test(workflowText)) return true;
   if (hookText.includes(`bun run ${name}`)) return true;
   // pre-commit 模板的 `for GATE in a b c; do` 批量清单
   return new RegExp(

@@ -419,6 +419,21 @@
 不设 90% 阈值（长期 <10% ⇒ 复评改走"轮次连续性"口径）；④ 开/关 `inputTokens` 不高于
 全量重建基线；⑤ `turn` 不递增仅命中时要求。
 
+**真机执行尝试（2026-11-30，用户授权）**：临时以变体标志开启开关（`--watch` 热重启生效），
+并按授权以 `--trust-level chat --confirm-global-trust` 重启实例（启动日志
+`approval:trust ... applied:true`）。共 **12 次**真实触发（HTTP `/v1/chat/completions` → 模型 → 工具）：
+`node -e` / `bun --version` / `whoami` / `git frobnicate`（受信与未受信 workspace 各一次）/
+`if` 控制流 / 敏感目录读取 / `deno` 未知命令 / 工作区外 `file_write` / shell 重定向 /
+`file_delete`（未注册，模型改用 `del`）。
+
+结果：**0 张审批卡**（`/v1/inbox` 恒 `pending=0`），`awaiting_approval` 回合 0，
+`session/suspension` 0 条。现象：命中 `deny`（未知命令 / 重定向 / 敏感目录 / 控制流）或
+`allow`（白名单 / 版本查询 / 受信路径），**未出现 `ask` 出口** ⇒ 本构建下无法自然产生
+`awaiting_approval`。判据②③**仍待环境具备后补**（需先有可复现的 ask 路径）。
+
+处置：开关已还原（生成物无残留）、实例已按原命令恢复
+（`bun --watch --cwd=… app/src/main.ts --http-port 18990`）、12 个测试会话与临时文件全部删除。
+
 ---
 
 ## 3. 观测点 O1–O5（触发条件可操作化的**使能步**）

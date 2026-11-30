@@ -642,6 +642,28 @@ function isUnsafeFileArg(arg: string): boolean {
   return arg === '-c' || arg === '--compile' || arg === '--compile-only';
 }
 
+/**
+ * 把 shell token 归一为「目标程序**实际收到**的形状」（安全绕过修复，2026-11-30）。
+ *
+ * 为什么必须归一：shell 在 exec 前就会剥引号 / 解转义，而守卫此前按**原文 token** 匹配 ⇒
+ * `find . "-exec" node evil.js +` 的参数是 `"-exec`，`startsWith('-exec')` 失配 ⇒ 只读族放行，
+ * 但 find 实际收到 `-exec`（可执行任意程序）。同类：`'-delete'`、`\-exec`（POSIX 反斜杠转义）。
+ *
+ * 边界：Windows 路径里的反斜杠**不是**转义符（`C:\Users`），只当归一后变成 `-` 开头开关时才采用
+ * 反斜杠归一形态，其余保持原样。
+ */
+function normalizeShellToken(token: string): string {
+  let out = token;
+  if (out.includes('"') || out.includes("'")) {
+    out = out.replace(/["']/g, '');
+  }
+  if (out.startsWith('\\')) {
+    const deEscaped = out.replace(/\\/g, '');
+    if (deEscaped.startsWith('-')) return deEscaped;
+  }
+  return out;
+}
+
 /** 取首 token（去引号、去目录、去 `.exe/.cmd/.bat`、小写）与其余参数 */
 function splitHeadAndArgs(command: string): { name: string; args: string[] } {
   const tokens = command.trim().split(/\s+/).filter(Boolean);
@@ -650,7 +672,8 @@ function splitHeadAndArgs(command: string): { name: string; args: string[] } {
   const base = head.split(/[\\/]/).pop() ?? head;
   return {
     name: base.replace(/\.(exe|cmd|bat|com)$/i, '').toLowerCase(),
-    args: tokens.slice(1),
+    // 引号/转义归一后再判禁区（否则 `"-exec"` / `\-exec` 可绕过参数级守卫）
+    args: tokens.slice(1).map(normalizeShellToken),
   };
 }
 

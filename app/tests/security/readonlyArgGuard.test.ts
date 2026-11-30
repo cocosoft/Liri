@@ -133,3 +133,29 @@ describe('消费方同口径：auto 档只读短路', () => {
     });
   }
 });
+
+/**
+ * 2026-11-30（真机探针）：shell 在 exec 前会剥引号/解转义，守卫若按**原文 token** 匹配，
+ * `find . "-exec" node evil.js +` 就会被判「无违例」⇒ 只读族放行，而 find 实际收到 `-exec`。
+ */
+describe('引号 / 转义绕过（2026-11-30）', () => {
+  const bypasses = [
+    'find . "-exec" node evil.js +',
+    "find . '-exec' node evil.js +",
+    'find . \\-exec node evil.js +',
+    'find . "-delete"',
+    'find . "-fprint" out.txt',
+    'uniq "in.txt" "out.txt"',
+  ];
+  for (const command of bypasses) {
+    it(`不放行：${command}`, () => {
+      expect(findReadonlyArgViolation(command)).not.toBeNull();
+      expect(isReadOnlyBashCommand(command)).toBe(false);
+    });
+  }
+
+  it('不误伤：合法引号参数（find . -name "*.ts"）', () => {
+    expect(findReadonlyArgViolation('find . -name "*.ts"')).toBeNull();
+    expect(isReadOnlyBashCommand('find . -name "*.ts"')).toBe(true);
+  });
+});

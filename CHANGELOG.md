@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **EC-B3-TRUNCATION-EVENT**：上下文截断显式留痕：context/compaction{phase:truncated}（条数/前后 token/归因） —— 验证 tsc0|5-0|1451-0|fnSize-|parity；基线 截断只打 logger.debug；events.jsonl 无记录，用户与模型都无法回答「丢了几条、多少 token」；无丢弃也不留痕对账（详情见 archive/evidence-detail.jsonl#EC-B3-TRUNCATION-EVENT）
 - ✅ **EC-A1-APPROVAL-PREFLIGHT-FULLGATE**：审批预检覆盖全部不可豁免硬拦截（路径/危险/PS/分析器 deny） —— 验证 tsc0|39-0|3664-0|invariants|psr；基线 预检只跑白名单+沙箱 ⇒ find -exec、sort -o、cat /etc/passwd、powershell -EncodedCommand 预检为 null 并照发审批卡，批准后被重放硬拦（审批白点）（详情见 archive/evidence-detail.jsonl#EC-A1-APPROVAL-PREFLIGHT-FULLGATE）
 - ✅ **EC-A5-ENV-BLOCKED-STEERING**：环境阻塞先纠偏后收尾：首轮注入 orchestrator steering，达上限才整轮收口 —— 验证 tsc0|29-0|637-0|qLint0|invariants；基线 连续环境阻塞第 1 轮只计数、第 2 轮直接整轮失败并要求用户重发；模型两次调用之间收不到任何改道指令（详情见 archive/evidence-detail.jsonl#EC-A5-ENV-BLOCKED-STEERING）
 - ✅ **EC-A3-READONLY-FASTLANE**：只读快车道同源收敛：52 条真实语料 47→52 全放行（git ls-files / 嵌套 bin·lib） —— 验证 tsc0|58-0|1584-0|invariants|psr；基线 52 条只读语料仅 47 放行：git ls-files 只在 auto 档清单、主链判未知；敏感目录裸子串误伤 src/lib 与 node_modules/**/bin（详情见 archive/evidence-detail.jsonl#EC-A3-READONLY-FASTLANE）

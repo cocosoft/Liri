@@ -51,7 +51,7 @@
 | 19 | ~~`PLAN_SYSTEM_RESUME`~~ | ✅ **已翻转 → `true`（用户裁定 2026-11-16）** | **不再是默认关项**。四条判据未逐项取证（无真实事件样本）⇒ 记为**裁定翻转**；回退 `FEATURE_PLAN_SYSTEM_RESUME=false`（回到一期消息注入）。详见 **§2.4.5** | — | `featureFlags.ts` · `.trae/specs/planner-system-resume.md` · `project_rules.md §1.4` |
 | 18 | ~~`PLAN_STARTUP_RESUME`~~ | ✅ **已翻转 → `true`（用户裁定 2026-11-16）** | **不再是默认关项**。判据①部分成立（实测 21 份 `running` 计划长期停在 running，但 >24h 超窗）；②③ 未取证 ⇒ 记为**裁定翻转**；有界性保留：心跳过期 >10min + 24h 窗口 + 单次 5 个。回退 `FEATURE_PLAN_STARTUP_RESUME=false`。详见 **§2.4.5** | — | `featureFlags.ts` · `app/src/tasks/plan/planStartupResume.ts` · `.trae/specs/planner-resumable-dag.md` · `project_rules.md §1.4` |
 | 20 | `CHANNEL_INBOUND_ALERTS` | false | **入站阈值告警**（拒绝率突增 / `inflight` 卡死 / 渠道静默）。开 = 每分钟评估并写收件箱（`urgent`），同 `(规则, 渠道)` 静默期落盘去重。判据：① 灰度期**误报率 ≤20%**（每周人工抽查命中项）且真正事故**至少 1 次被提前发现**；② 三条阈值经真实流量校准（无"上线即静默"或"每分钟刷屏"）；③ 用户要求"渠道异常必须主动通知" | 季度 / 事件 | `packages/kernel/src/core/featureFlags.ts`（`CHANNEL_INBOUND_ALERTS`）· `.trae/specs/inbound-message-monitoring-gaps.md §6` |
-| 22 | `APPROVAL_CALL_SUSPEND` | false | ① 灰度期（开关开）审批密集会话：批准后 `session/suspension{phase:'hit'}` 比例 ≥90%，且 `turn` 不递增；② 无"工具被重复执行 / 批准后上下文错位"类真机反馈；③ ≥1 个发布周期的开/关对照读数（`inputTokens` 应低于全量重建基线） | 季度 / 事件 | `packages/kernel/src/core/featureFlags.ts` · `dev_docs/20261130/S2-b-审批调用级挂起-设计.md` |
+| 22 | `APPROVAL_CALL_SUSPEND` | false | ① 灰度期（开关开）审批密集会话：批准后 `session/suspension{phase:'hit'}` 比例 ≥90%，且 `turn` 不递增；② 无"工具被重复执行 / 批准后上下文错位"类真机反馈；③ ≥1 个发布周期的开/关对照读数（`inputTokens` 应低于全量重建基线）。**⚠️ 2026-11-30 基线：判据①按现实现不可达成（上界 6.0%），见 §2.4.13** | 季度 / 事件 | `packages/kernel/src/core/featureFlags.ts` · `dev_docs/20261130/S2-b-审批调用级挂起-设计.md` |
 | 21 | `LIRI_BOOT_PIPELINE`（**env，非 featureFlag**） | 关（未设置 = 内联轨道） | **启动轨道开关**（不是功能开关）：`=1` 时 `launch()` 的 T1 改由 `BootPipeline` 调度（两轨共用 `bootstrap/*Steps` 同一组实现）。翻转默认的前置：① `bun run compare:boot-paths --runs 3` **连续 ≥3 个发布周期全绿**（就绪耗时 ratio ≤1.2、工具数相等、失败集相等）；② 六模式真机各 1 次（REPL / http-only / DAEMON / TEST / HEALTHCHECK / MCP）启动与退出无回归；③ `T2 分发 / T3 收尾是否迁入 Phase 7/8` 的裁定先落定（方案 §5 S4 偏差项）。回滚：`LIRI_BOOT_PIPELINE=0` 或删除该变量 | 季度 / 每发布 | `.trae/specs/boot-pipeline-switch-plan.md §4.4 / §5` · `app/src/bootstrap/bootT1Pipeline.ts` |
 
 **未列入（如实边界）**：`iterative_refine` / `parallel_distributed` 的**装配触发条件**已有（`pattern-wiring-closure.md §5/§6`），属"pattern 装配"而非"默认关开关"，本表**不重复登记**（同源去重，§2.14 规则 5）；其**可操作化判据已落入** `pattern-wiring-closure.md **§11**`（2026-10-09 追加，引用 O3/O4）。
@@ -393,6 +393,27 @@
 - 附：按用户裁定同批补了**通用 v3/v4 分流转换器** `app/src/tools/utils/zodSchemaToJson.ts`
   （`zod-to-json-schema` 声明在 app；当前 MCP 不依赖它，仅作为可直接转换 zod 的通用能力保留）。
 - ② 口径更新：六模式**各 1 次启动**已覆盖 **6/6**，且两轨一致（http-only / healthcheck / test / daemon 见 §2.4.10–§2.4.11）。
+
+---
+
+### 2.4.13 观察记录（2026-11-30）—— `APPROVAL_CALL_SUSPEND` (#22) 基线读数与判据偏差
+
+> 读数工具：`bun run scripts/measure-approval-suspension.ts`（**只读** `$LIRI_DATA_DIR/sessions/**/events.jsonl`，零副作用）。
+> 窗口：全量本机历史（开关默认关）；样本 = 119 个会话事件日志。
+
+| 读数 | 值 | 口径 / 说明 |
+|---|---|---|
+| 回合 / 审批收尾 | 540 / 183（33.9%） | `turn/end.data.terminationReason='awaiting_approval'` |
+| `turn/end.suspendedAtCallSeq` | 0 | 历史数据早于 3b ⇒ 预期为 0（字段与开关无关，但需新数据） |
+| `session/suspension`（saved/hit/miss） | 0 / 0 / 0 | 开关关 ⇒ 不写快照、不落事件（零行为） |
+| 命中上界（严格等式可能成立） | **11 / 183（6.0%）** | 离线估算：仅剔除单测已钉住的三种**必然不等** |
+| 必然不等原因 | 同轮工具 163 · 写入提示 15 · 历史跨轮 158 | 互有重叠，**不可相加** |
+| 审批密集会话 Top10（awaiting ≥3） | 上界命中**全为 0** | 单会话 awaiting 7–17 回合；待审批占位 7–22 个 |
+
+**判据偏差（如实）**：#22 判据①要求「开关开时 hit 比例 ≥90%」，但口径 B 的严格等式门禁在真实
+审批回合的**上界只有 6%** —— 同轮已落定工具（落盘内容块 vs 快照纯文本）、交付提示注入、
+历史跨轮裁剪三者几乎必然成立。⇒ 判据①按现实现**不可达成**；本记录只给读数，
+**不自行改判据**，方向须由用户裁定（调判据 / 改实现 / 关闭并改走"轮次连续性"口径）。
 
 ---
 

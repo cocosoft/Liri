@@ -5,7 +5,7 @@
  *
  * 覆盖：
  * - 已装配唤醒执行器 ⇒ fire 真正调用它（携带 sessionId / kind / taskId）
- * - 未装配 ⇒ 不抛错，条目录回 `pending`（批次 2：不再先落 fired 吞掉唤醒）
+ * - 未装配 ⇒ 不抛错、条目录回 `pending`，且**不消耗重试预算 / 不落失败事件**（Q4）
  * - 未知 wakeId ⇒ 不抛错且不触发执行器
  * - 执行器返回失败 ⇒ 不抛错，条目录回 `pending`（`attempts+1`）
  */
@@ -37,6 +37,8 @@ const { SelfWakeService } =
   await import('../../../src/tasks/selfwake/SelfWakeService');
 const { setSelfWakeResumeHandler, hasSelfWakeResumeHandler } =
   await import('../../../src/tasks/selfwake/SelfWakeService');
+const { bindSelfWakeServiceForResumeDrain } =
+  await import('../../../src/tasks/selfwake/SelfWakeService');
 const { setSelfWakeAuditSink, hasSelfWakeAuditSink } =
   await import('../../../src/tasks/selfwake/SelfWakeAudit');
 const { WakeKind } = await import('../../../src/tasks/selfwake/types');
@@ -57,10 +59,12 @@ describe('SelfWakeService.fire —— 真正唤醒会话（N-26）', () => {
   beforeEach(() => {
     if (!existsSync(testDataDir)) mkdirSync(testDataDir, { recursive: true });
     setSelfWakeResumeHandler(null);
+    bindSelfWakeServiceForResumeDrain(null);
   });
 
   afterEach(() => {
     setSelfWakeResumeHandler(null);
+    bindSelfWakeServiceForResumeDrain(null);
     try {
       if (existsSync(testDataDir))
         rmSync(testDataDir, { recursive: true, force: true });
@@ -100,19 +104,66 @@ describe('SelfWakeService.fire —— 真正唤醒会话（N-26）', () => {
     service.destroy();
   });
 
-  it('未装配执行器 ⇒ 不抛错，条目回 pending 留待重试（批次 2：不再假装已唤醒）', async () => {
+  it('未装配执行器 ⇒ 不抛错，条目保持 pending 且不消耗重试预算（Q4）', async () => {
     const service = new SelfWakeService(new WakeStore(), LONG_TICK);
     const sessionId = 'test-fire-absent';
     const entry = await service.sleepFor(sessionId, 'task-2', 80_000);
 
     expect(hasSelfWakeResumeHandler()).toBe(false);
-    await service.fire(entry.id); // 不应抛错
+    // 模拟 cron tick（1s）连续扫描：旧实现每次都 attempts+1 ⇒ 3 次后永久 failed
+    for (let i = 0; i < 5; i += 1) {
+      await service.fire(entry.id); // 不应抛错
+    }
 
     const reloaded = await new WakeStore().load(sessionId);
     const saved = reloaded.find((e) => e.id === entry.id);
-    // 修复前：标记 fired（唤醒被静默吞掉，且 tick 不再重扫）；现在回 pending 等接线后重试
+    // 未装配 = "还没准备好接"，不是续跑失败：状态与重试预算都不动
     expect(saved?.status).toBe('pending');
-    expect(saved?.attempts).toBe(1);
+    expect(saved?.attempts).toBeUndefined();
+    expect(saved?.lastError).toBeUndefined();
+    service.destroy();
+  });
+
+  it('未装配 ⇒ 排队；装配后 drain ⇒ 恰好一次 resumed（Q4）', async () => {
+    const store = new WakeStore();
+    const service = new SelfWakeService(store, LONG_TICK);
+    const sessionId = 'test-fire-queue-drain';
+    const entry = await service.sleepFor(sessionId, 'task-q4', 80_000);
+
+    // 造出"已到期"（模拟重启后到点但执行器尚未装配）
+    const loaded = await store.load(sessionId);
+    const target = loaded.find((e) => e.id === entry.id);
+    if (!target) throw new Error('seed entry missing');
+    target.triggerAt = Date.now() - 10_000;
+    await store.save(sessionId, loaded);
+
+    await service.fire(entry.id);
+    expect(
+      (await store.load(sessionId)).find((e) => e.id === entry.id)?.status
+    ).toBe('pending');
+
+    let calls = 0;
+    let resolveDrain!: () => void;
+    const drainDone = new Promise<void>((resolve) => {
+      resolveDrain = resolve;
+    });
+    bindSelfWakeServiceForResumeDrain({
+      recoverOverdueWakes: async () => {
+        const n = await service.recoverOverdueWakes();
+        resolveDrain();
+        return n;
+      },
+    });
+    setSelfWakeResumeHandler(async () => {
+      calls += 1;
+      return { ok: true };
+    });
+
+    await drainDone;
+    expect(calls).toBe(1);
+    expect(
+      (await store.load(sessionId)).find((e) => e.id === entry.id)?.status
+    ).toBe('fired');
     service.destroy();
   });
 
@@ -160,11 +211,13 @@ describe('SelfWakeService.fire —— session/wake 审计（T-⑥12）', () => {
     if (!existsSync(testDataDir)) mkdirSync(testDataDir, { recursive: true });
     setSelfWakeResumeHandler(null);
     setSelfWakeAuditSink(null);
+    bindSelfWakeServiceForResumeDrain(null);
   });
 
   afterEach(() => {
     setSelfWakeResumeHandler(null);
     setSelfWakeAuditSink(null);
+    bindSelfWakeServiceForResumeDrain(null);
     try {
       if (existsSync(testDataDir))
         rmSync(testDataDir, { recursive: true, force: true });
@@ -254,17 +307,15 @@ describe('SelfWakeService.fire —— session/wake 审计（T-⑥12）', () => {
     expect(data.error).toContain('resume exploded');
   });
 
-  it('未装配执行器 ⇒ outcome=handler_absent（"发出但无人接"留痕）', async () => {
+  it('未装配执行器 ⇒ 不落失败事件（排队，不是"续跑失败"；Q4）', async () => {
     const { events } = await fireAndCollect({
       sessionId: 'audit-absent',
       taskId: 'task-d',
       handler: null,
     });
 
-    expect(events.length).toBe(1);
-    const data = dataOf(events);
-    expect(data.outcome).toBe('handler_absent');
-    expect(data.taskId).toBe('task-d');
+    // 旧实现落 handler_absent 并 attempts+1；现口径：留在 pending，装配后 drain 补跑
+    expect(events.length).toBe(0);
   });
 
   it('未装配审计 sink ⇒ 如实不落事件且不抛错（可观测降级）', async () => {

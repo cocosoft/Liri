@@ -31,11 +31,40 @@ export type SelfWakeResumeHandler = (params: {
 
 let selfWakeResumeHandler: SelfWakeResumeHandler | null = null;
 
+/**
+ * Q4（2026-11-30）：执行器**装配完成后补跑**启动期到期唤醒的最小面。
+ *
+ * 只声明真正用到的方法（不 import `Cg3Bootstrap`），避免本模块与启动装配互相依赖成环。
+ */
+export interface SelfWakeResumeDrainTarget {
+  recoverOverdueWakes(now?: number): Promise<number>;
+}
+
+let resumeDrainTarget: SelfWakeResumeDrainTarget | null = null;
+
+/** 登记 drain 目标（`createCg3Services` 调用；测试可传 null 解除） */
+export function bindSelfWakeServiceForResumeDrain(
+  service: SelfWakeResumeDrainTarget | null
+): void {
+  resumeDrainTarget = service;
+}
+
 /** 注册唤醒执行器（装配处调用；传 null 可卸载） */
 export function setSelfWakeResumeHandler(
   handler: SelfWakeResumeHandler | null
 ): void {
   selfWakeResumeHandler = handler;
+  if (!handler) return;
+  const drain = resumeDrainTarget;
+  if (!drain) return;
+  // Q4（2026-11-30，真机 `session_mx1oo7p87e3cdfc741`）：CG3 早于 Recovery 启动，到点唤醒会
+  // 先撞上"执行器未装配"。这类唤醒不再按失败重试（cron tick 1s ⇒ 3 次预算几秒内耗尽），
+  // 而是留在 pending；装配完成后**立即补跑**，不等下一次 tick。
+  void drain.recoverOverdueWakes().catch((err: unknown) => {
+    cg3Log('tasks:selfwake', 'warn', 'drain_after_handler_ready_failed', {
+      error: String(err),
+    });
+  });
 }
 
 /** 供测试与观测：当前是否已装配唤醒执行器 */
@@ -47,6 +76,8 @@ export class SelfWakeService {
   private wakeStore: WakeStore;
   private tickIntervalMs: number;
   private shortTimers = new Map<string, NodeJS.Timeout>();
+  /** Q4：执行器未装配只记一次日志（cron tick 1s ⇒ 逐条逐秒刷屏没有信息增量） */
+  private handlerAbsentLogged = false;
 
   constructor(wakeStore: WakeStore, tickIntervalMs = 300_000) {
     this.wakeStore = wakeStore;
@@ -299,6 +330,26 @@ export class SelfWakeService {
       return;
     }
 
+    /**
+     * Q4（2026-11-30）：续跑执行器尚未装配（进程刚重启；CG3 早于 Recovery）⇒
+     * **不抢锁、不计尝试、不落失败事件**，条目原样留 `pending`，装配完成后由
+     * `setSelfWakeResumeHandler` 的 drain 立即补跑。
+     *
+     * 旧实现会按 `handler_absent` 失败重试（`attempts+1`）；而 cron tick 间隔是 1s ⇒
+     * 3 次预算在几秒内耗尽，真正"晚装配一点"的唤醒会被**永久标 failed**。
+     */
+    if (!selfWakeResumeHandler) {
+      if (!this.handlerAbsentLogged) {
+        this.handlerAbsentLogged = true;
+        cg3Log('tasks:selfwake', 'info', 'fire:queued_pending_resume_handler', {
+          wakeId,
+          sessionId: entry.sessionId,
+          kind: entry.kind,
+        });
+      }
+      return;
+    }
+
     // CAS 抢锁：并发 fire（tick 重扫 + 短时 timer）只允许一方继续
     const acquired = await this.wakeStore.tryMarkFiring(wakeId);
     if (acquired !== 'acquired') {
@@ -306,22 +357,6 @@ export class SelfWakeService {
         wakeId,
         result: acquired,
       });
-      return;
-    }
-
-    if (!selfWakeResumeHandler) {
-      cg3Log('tasks:selfwake', 'warn', 'fire:resume_handler_absent', {
-        wakeId,
-        sessionId: entry.sessionId,
-        kind: entry.kind,
-      });
-      // T-⑥12：可判定节点入事件（log-only 审计，可回放）——"发出但无人接"同样要留痕
-      await this._requeueAfterFailure(
-        wakeId,
-        entry,
-        'resume handler absent',
-        'handler_absent'
-      );
       return;
     }
 
@@ -376,8 +411,9 @@ export class SelfWakeService {
   /**
    * 2026-11-24（批次 2 / A3）：续跑失败收口 —— 回 `pending` 重试，或达上限转 `failed`。
    *
-   * 审计仍用既有 `resume_failed` / `handler_absent`（`session/wake` 载荷是闭集，
-   * 不为本批次扩事件类型）；耗尽重试时把原因写进 `error` 字段，可区分"本次失败"与"已放弃"。
+   * 仅用于**执行器已装配但续跑失败**（`resume_failed`）。"执行器尚未装配"不是失败：
+   * 那条路径在 {@link fire} 里提前返回，不消耗重试预算（Q4，2026-11-30）。
+   * 耗尽重试时把原因写进 `error` 字段，可区分"本次失败"与"已放弃"。
    */
   private async _requeueAfterFailure(
     wakeId: string,

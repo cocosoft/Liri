@@ -19584,6 +19584,42 @@
       ],
       "changelog": [],
       "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EXEC-CONTRACT-C1-SERVER-BUSY-QUEUE）"
+    },
+    {
+      "id": "EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND",
+      "title": "审批续跑复用调用级挂起快照（INV-EC-C3 / S2-b-1）",
+      "source": "",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/chat/services/SessionSuspensionRegistry.ts",
+        "app/src/chat/services/approvalSuspension.ts",
+        "app/src/chat/manager/resumeSuspension.ts",
+        "app/src/chat/manager/resumeMessageOrder.ts",
+        "app/src/chat/manager/streamResume.ts",
+        "app/src/chat/ReActToolLoop.ts",
+        "packages/kernel/src/core/featureFlags.ts",
+        "packages/infra/src/constants/toolLimits.ts",
+        ".trae/specs/default-off-switches-review-gates.md",
+        ".trae/architecture/invariant-registry.json"
+      ],
+      "tests": [
+        "app/tests/chat/sessionSuspensionRegistry.test.ts",
+        "app/tests/chat/approvalSuspensionEquality.test.ts",
+        "app/tests/chat/resumeMessageOrder.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "（全文见 archive/evidence-detail.jsonl#EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND）"
     }
   ]
 }

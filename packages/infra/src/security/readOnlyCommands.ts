@@ -156,6 +156,11 @@ export const VERSION_ONLY_QUERY_PATTERN: RegExp =
  * `git rev-list --count HEAD`、`git shortlog -sne --all` 落在「未知命令 ⇒ 转人工」，
  * 而它们只写 stdout，与已放行的 `log` / `show` 同族。
  *
+ * S3/A3（2026-11-30）：补入 `ls-files` —— 它此前只在 auto 档清单
+ * （`AUTO_MODE_GIT_READONLY_SUBCOMMANDS`）里，主链因此把 `git ls-files` 判「未知 ⇒ 转人工」，
+ * 连带 `git ls-files … | find /c /v ""` 也落审批（真机 app.log 3 例）。
+ * 同源约定：auto 档清单里除 `grep`（见该常量注释）外，其余子命令都必须被本正则接受。
+ *
  * ⚠️ **刻意不含**（虽在同文件的 `GIT_READ_ONLY_SUBCOMMANDS` 中，但那个集合是
  * `readOnlyValidation` 的 token 级视图，含可写子命令）：
  * `tag` / `branch` / `remote` / `config` / `notes` / `bisect` / `stash`（可增删改）、
@@ -164,7 +169,7 @@ export const VERSION_ONLY_QUERY_PATTERN: RegExp =
  * 两份清单**不得合并**（合并等于放开写能力）。
  */
 export const GIT_READ_ONLY_PATTERN: RegExp =
-  /^git(?:\s+(?:-C\s+(?:"[^"]*"|'[^']*'|[^\s]+)|--no-pager|--no-optional-locks))*\s+(status|log|diff|show|rev-parse|rev-list|shortlog|ls-tree|cat-file|describe|name-rev|for-each-ref|blame|branch\s+--list|--version)(\s|$)/;
+  /^git(?:\s+(?:-C\s+(?:"[^"]*"|'[^']*'|[^\s]+)|--no-pager|--no-optional-locks))*\s+(status|log|diff|show|rev-parse|rev-list|shortlog|ls-tree|ls-files|cat-file|describe|name-rev|for-each-ref|blame|branch\s+--list|--version)(\s|$)/;
 
 /**
  * P3-2（2026-11-16）：git 只读判定中**禁止出现**的参数（参数级禁区，**单一事实源**）。
@@ -248,6 +253,8 @@ export const GIT_READ_ONLY_SUBCOMMANDS: ReadonlySet<string> = new Set([
   'branch',
   'tag',
   'ls-tree',
+  // S3/A3（2026-11-30）：纯列目录树（只写 stdout），与 `ls-tree` 同族
+  'ls-files',
   'rev-list',
   'rev-parse',
   'remote',
@@ -531,6 +538,12 @@ export const AUTO_MODE_READONLY_COMMANDS: ReadonlySet<string> = new Set([
  *
  * 比 `GIT_READ_ONLY_SUBCOMMANDS` **更严**：后者供"参数扫描"用，含 `branch` / `remote` /
  * `config` / `stash` / `archive` 等**可写**子命令；短路直接放行 ⇒ 只保留纯读取者。
+ *
+ * S3/A3（2026-11-30）同源约定：本集合的每一项（`grep` 除外）都必须被
+ * `GIT_READ_ONLY_PATTERN`（主链 / 复合只读）接受；`grep` 是**刻意只留在 auto 档**的例外 ——
+ * `--open-files-in-pager` / `--textconv` 可执行外部程序，主链整体排除该子命令，
+ * auto 档由参数守卫（`violatesArgumentGuards`）兜底。对账见
+ * `app/tests/security/readOnlyFastLane.test.ts`。
  */
 export const AUTO_MODE_GIT_READONLY_SUBCOMMANDS: ReadonlySet<string> = new Set([
   'status',

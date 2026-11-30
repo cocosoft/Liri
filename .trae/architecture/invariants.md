@@ -71,7 +71,7 @@
 | INV-EC-C4 | 生命周期迁移只走状态机，非法迁移 fail-fast | partial |
 | INV-EC-A1 | 可执行性单一判定点，预检与执行同源 | partial |
 | INV-EC-A2 | 批准即等价于可执行，注定被拦不发卡 | partial |
-| INV-EC-A3 | 只读探测免问，不被多层安全规则误伤 | gap |
+| INV-EC-A3 | 只读探测免问，不被多层安全规则误伤 | partial |
 | INV-EC-A4 | 拦截提示必须可照抄执行 | gap |
 | INV-EC-A5 | 环境阻塞先 steering 纠偏，后收尾 | gap |
 | INV-EC-B1 | 上下文窗口单一事实源（含 UUID 别名） | partial |

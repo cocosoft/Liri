@@ -9138,3 +9138,14 @@
 {"id":"EC-B3-TRUNCATION-EVENT","k":"code#4","i":0,"c":"app/src/chat/orchestrator/streamMessageFlow.ts"}
 {"id":"EC-B3-TRUNCATION-EVENT","k":"code#5","i":0,"c":"app/tests/context/contextTruncationEvent.test.ts"}
 {"id":"EC-B3-TRUNCATION-EVENT","k":"tests#0","i":0,"c":"app/tests/context/contextTruncationEvent.test.ts"}
+{"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"title","i":0,"c":"压缩单调判据 + no_effect 达阈值告知（不中断）—— INV-EC-B2"}
+{"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"rootCause","i":0,"c":"Tier3 有「折叠后必须变小」判据，但 Tier1/2 及回退路径采纳前未统一校验 after<before；连续 no_effect 仅有指数退避/稳态跳过，用户不知道上下文将转入截断、历史可能丢失。"}
+{"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"change","i":0,"c":"抽出 isCompactionReduction（同一估值器，相等也算未生效）并在写回前统一兜底；工具轮内连续 no_effect 达既有阈值且占用吃紧时，落 context/compaction{failed,no_effect,noEffectCount} + assistant/status 状态块，不中断、不改退避；同连击只一次。"}
+{"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"verify","i":0,"c":"新增 4 例（采纳判据、达阈值告知一次、低占用不打扰、成功后复位）；tests/chat+tests/context 1455 例 0 失败；typecheck 0；lint:arch 0 错；lint:state-ratchet 收编后通过；ReActToolLoop 1999 行（≤2000）。"}
+{"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"boundary","i":0,"c":"告知只在工具轮内路径；发送路径的压缩失败仍只落 context/compaction{phase:'failed'}（无状态块）；实时弹窗需新增 ReActEvent/状态通道，未做；INV-EC-B2 保持 partial。"}
+{"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"code#0","i":0,"c":"app/src/context/compaction/CompactionOrchestrator.ts"}
+{"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"code#1","i":0,"c":"app/src/chat/agentPreReasoning.ts"}
+{"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"code#2","i":0,"c":"app/src/chat/compactionNotice.ts"}
+{"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"code#3","i":0,"c":"packages/service/src/session/types/eventPayloads.ts"}
+{"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"code#4","i":0,"c":"app/tests/chat/compactionNoEffectNotice.test.ts"}
+{"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"tests#0","i":0,"c":"app/tests/chat/compactionNoEffectNotice.test.ts"}

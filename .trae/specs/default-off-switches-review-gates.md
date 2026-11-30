@@ -434,6 +434,15 @@
 处置：开关已还原（生成物无残留）、实例已按原命令恢复
 （`bun --watch --cwd=… app/src/main.ts --http-port 18990`）、12 个测试会话与临时文件全部删除。
 
+**长程真机复测与修复（2026-11-30，用户反馈后）**：改用**模糊任务**（「你现在运行过程中，觉得这个
+项目还有哪些痛点堵点？自己动手查…」）单会话连续跑出 **162 次工具调用 / 22 张审批卡 /
+18 个 `awaiting_approval` 回合**，`session/suspension` 19 条（16 `messages-differ` /
+2 `pending-mismatch` / 1 `missing`）——但 **saved 0 条**、`turn/end.suspendedAtCallSeq` 20/20 为空。
+定位并修复三处（`5da731d42`）：① `pendingApproval` 只认对象形态、JSON 字符串载荷全漏判；
+② 续跑轮 `turn/end` 未写 seq、未落 saved；③ 探测未回填挂起点 seq。复测：`saved` 由 0 → 1。
+**遗留（如实）**：审批前置的调用在事件流中**没有** `assistant/tool_call`（13:20:32 的 pending
+无对应 tool_call）⇒ seq 仍取不到；会话 `session_mx392b9sa4f279dbb6` 保留供查看。
+
 ---
 
 ## 3. 观测点 O1–O5（触发条件可操作化的**使能步**）

@@ -10,7 +10,7 @@
  *  ② 同一轮里已有工具落定 ⇒ 快照是纯文本、落盘是内容块 JSON ⇒ **不相等 ⇒ 必须 miss**；
  *  ③ 快照里含循环注入的 system 提示 ⇒ **不相等 ⇒ 必须 miss**。
  */
-import { describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import type { Message } from '@modules/session/types/message.js';
 import type { ToolResult } from '@modules/session/types/tool.js';
@@ -19,30 +19,13 @@ import {
   normalizeResumeApiMessages,
   sessionMessagesToApiMessages,
 } from '../../src/chat/manager/resumeMessageOrder';
+import {
+  canonicalJson,
+  takeSuspensionForResume,
+} from '../../src/chat/manager/resumeSuspension';
+import { getSessionSuspensionRegistry } from '../../src/chat/services/SessionSuspensionRegistry';
 
 const SESSION_ID = 'session-suspension-equality';
-
-/**
- * 逐字节比较：对象键按字典序重排后 JSON 化。
- *
- * 键的**插入顺序**由各自的构造路径决定（会话投影先 role/content，工具轮先 role/tool_calls），
- * 不承载语义；"逐字节相等"按 JSON 语义归一后比较。
- */
-function canonicalJson(value: unknown): string {
-  const normalize = (v: unknown): unknown => {
-    if (Array.isArray(v)) return v.map(normalize);
-    if (v && typeof v === 'object') {
-      const obj = v as Record<string, unknown>;
-      return Object.fromEntries(
-        Object.keys(obj)
-          .sort()
-          .map((k) => [k, normalize(obj[k])])
-      );
-    }
-    return v;
-  };
-  return JSON.stringify(normalize(value));
-}
 
 const userMsg = { id: 'm-user', role: 'user', content: '把构建修好' };
 
@@ -136,32 +119,41 @@ function successResult(call: CallSpec, value: string): ToolResult {
   };
 }
 
+/** 常见形态夹具：首轮首个工具就等审批（快照与现状重建相等） */
+async function firstCallAwaitingFixture(): Promise<{
+  snapshot: Array<Record<string, unknown>>;
+  replayIds: Set<string>;
+  rebuilt: readonly Record<string, unknown>[];
+  fromSnapshot: readonly Record<string, unknown>[];
+}> {
+  const call: CallSpec = {
+    id: 'call_read',
+    name: 'file_read',
+    arguments: { path: 'build.log' },
+  };
+  const snapshot = await buildSuspensionSnapshot({
+    base: [userMsg],
+    assistant: assistantAwaitingRead,
+    calls: [call],
+    results: [{ call, result: pendingApprovalResult(call) }],
+  });
+  const session = [
+    userMsg,
+    assistantAwaitingRead,
+    persistedToolResult('call_read', '{"status":"awaiting_approval"}'),
+  ];
+  const replayIds = new Set(['call_read']);
+  const rebuilt = normalizeResumeApiMessages(
+    sessionMessagesToApiMessages(session),
+    replayIds
+  );
+  const fromSnapshot = normalizeResumeApiMessages(snapshot, replayIds);
+  return { snapshot, replayIds, rebuilt, fromSnapshot };
+}
+
 describe('口径 B：快照 vs 现状重建（逐字节相等才允许命中）', () => {
   it('同一轮第一个工具在等审批 ⇒ 两条管线相等（可命中，占位结果两侧都被剔除）', async () => {
-    const call: CallSpec = {
-      id: 'call_read',
-      name: 'file_read',
-      arguments: { path: 'build.log' },
-    };
-    const session = [
-      userMsg,
-      assistantAwaitingRead,
-      persistedToolResult('call_read', '{"status":"awaiting_approval"}'),
-    ];
-    const replayIds = new Set(['call_read']);
-
-    const snapshot = await buildSuspensionSnapshot({
-      base: [userMsg],
-      assistant: assistantAwaitingRead,
-      calls: [call],
-      results: [{ call, result: pendingApprovalResult(call) }],
-    });
-
-    const rebuilt = normalizeResumeApiMessages(
-      sessionMessagesToApiMessages(session),
-      replayIds
-    );
-    const fromSnapshot = normalizeResumeApiMessages(snapshot, replayIds);
+    const { rebuilt, fromSnapshot } = await firstCallAwaitingFixture();
 
     // 占位结果被剔除（快照侧靠顶层 tool_call_id，会话侧靠 content 块 / toolCallId）
     expect(rebuilt).toHaveLength(2);
@@ -367,5 +359,110 @@ describe('口径 B：快照 vs 现状重建（逐字节相等才允许命中）'
     expect(fromSnapshot.some((m) => m.role === 'tool')).toBe(false);
     expect(rebuilt.some((m) => m.role === 'tool')).toBe(true);
     expect(canonicalJson(fromSnapshot)).not.toBe(canonicalJson(rebuilt));
+  });
+});
+
+describe('takeSuspensionForResume（口径 B 门禁）', () => {
+  const FEATURE_ENV = 'FEATURE_APPROVAL_CALL_SUSPEND';
+
+  function saveSnapshot(params: {
+    snapshot: Array<Record<string, unknown>>;
+    pendingCallIds: string[];
+  }): void {
+    getSessionSuspensionRegistry().save({
+      sessionId: SESSION_ID,
+      suspendedAtCallSeq: 7,
+      pendingCallIds: params.pendingCallIds,
+      apiMessages: params.snapshot as never,
+      toolTurnCount: 2,
+      createdAt: Date.now(),
+    });
+  }
+
+  beforeEach(() => {
+    delete process.env[FEATURE_ENV];
+    getSessionSuspensionRegistry().clearAll();
+  });
+
+  afterEach(() => {
+    getSessionSuspensionRegistry().clearAll();
+    delete process.env[FEATURE_ENV];
+  });
+
+  it('开关关 ⇒ disabled，且不消费快照（零行为）', async () => {
+    const { snapshot, replayIds, rebuilt } = await firstCallAwaitingFixture();
+    saveSnapshot({ snapshot, pendingCallIds: ['call_read'] });
+
+    const probe = takeSuspensionForResume({
+      sessionId: SESSION_ID,
+      replayIds,
+      rebuiltApiMessages: rebuilt,
+    });
+
+    expect(probe).toEqual({ hit: false, reason: 'disabled' });
+    expect(getSessionSuspensionRegistry().peek(SESSION_ID)).toBeDefined();
+  });
+
+  it('快照与重建逐字节相等 ⇒ 命中，交给 loop 的输入已归一（占位剔除）', async () => {
+    process.env[FEATURE_ENV] = 'true';
+    const { snapshot, replayIds, rebuilt } = await firstCallAwaitingFixture();
+    saveSnapshot({ snapshot, pendingCallIds: ['call_read'] });
+
+    const probe = takeSuspensionForResume({
+      sessionId: SESSION_ID,
+      replayIds,
+      rebuiltApiMessages: rebuilt,
+    });
+
+    expect(probe.hit).toBe(true);
+    if (!probe.hit) throw new Error('unreachable');
+    expect(probe.apiMessages).toHaveLength(2);
+    expect(probe.apiMessages.some((m) => m.role === 'tool')).toBe(false);
+    expect(probe.toolTurnCount).toBe(2);
+    expect(probe.suspendedAtCallSeq).toBe(7);
+  });
+
+  it('无快照 ⇒ missing', async () => {
+    process.env[FEATURE_ENV] = 'true';
+    const { replayIds, rebuilt } = await firstCallAwaitingFixture();
+
+    expect(
+      takeSuspensionForResume({
+        sessionId: SESSION_ID,
+        replayIds,
+        rebuiltApiMessages: rebuilt,
+      })
+    ).toEqual({ hit: false, reason: 'missing' });
+  });
+
+  it('待审批集合不一致 ⇒ pending-mismatch（用户在挂起期间又产生新调用）', async () => {
+    process.env[FEATURE_ENV] = 'true';
+    const { snapshot, replayIds, rebuilt } = await firstCallAwaitingFixture();
+    saveSnapshot({ snapshot, pendingCallIds: ['call_other'] });
+
+    expect(
+      takeSuspensionForResume({
+        sessionId: SESSION_ID,
+        replayIds,
+        rebuiltApiMessages: rebuilt,
+      })
+    ).toEqual({ hit: false, reason: 'pending-mismatch' });
+  });
+
+  it('输入形状不同（快照多一条注入提示）⇒ messages-differ', async () => {
+    process.env[FEATURE_ENV] = 'true';
+    const { snapshot, replayIds, rebuilt } = await firstCallAwaitingFixture();
+    saveSnapshot({
+      snapshot: [...snapshot, { role: 'system', content: '[交付提示]' }],
+      pendingCallIds: ['call_read'],
+    });
+
+    expect(
+      takeSuspensionForResume({
+        sessionId: SESSION_ID,
+        replayIds,
+        rebuiltApiMessages: rebuilt,
+      })
+    ).toEqual({ hit: false, reason: 'messages-differ' });
   });
 });

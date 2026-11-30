@@ -9066,7 +9066,7 @@
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"change","i":0,"c":"新增进程内挂起表（单会话 1 份/全局 20/35min TTL）+ 写侧快照（开关默认关）+ 续跑探测（集合一致且归一后逐字节相等才命中）+ 事件契约：turn/end.suspendedAtCallSeq、session/suspension saved/hit/miss（只落哈希与条数）。"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"verify","i":0,"c":"app/client typecheck 0；equality 10 例、registry 7 例、finalize 决策表新增 2 例；eventTypeParity 9 例；lint:invariants gap6/partial12；size/fn-size/consts/unref/logger/session 通过。"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"boundary","i":0,"c":"严格等式在真实会话多数 miss（同轮已落定工具/注入提示/历史跨轮裁剪）；续跑轮再次挂起时其 turn/end 未写 suspendedAtCallSeq、未落 saved；expired 仅 logger；快照仅进程内。"}
-{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"notes","i":0,"c":"2026-11-30 观察基线：540 回合/183 审批收尾（33.9%），命中上界 11（6.0%；同轮工具163/写入提示15/历史跨轮158 必然不等）⇒ #22 判据①（hit≥90%）按现实现不可达成，见 default-off-switches-review-gates §2.4.13。"}
+{"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"notes","i":0,"c":"2026-11-30 观察基线：540 回合/183 审批收尾（33.9%），命中上界 11（6.0%；同轮工具163/写入提示15/历史跨轮158 必然不等）。原判据①（hit≥90%）不可达成，已按用户裁定改为「开关关零行为/开无事故/hit 如实记录」，见 review-gates §2.4.13。"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#0","i":0,"c":"app/src/chat/services/SessionSuspensionRegistry.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#1","i":0,"c":"app/src/chat/services/approvalSuspension.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#2","i":0,"c":"app/src/chat/manager/resumeSuspension.ts"}

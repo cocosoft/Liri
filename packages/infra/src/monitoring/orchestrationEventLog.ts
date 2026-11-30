@@ -24,7 +24,7 @@ import { join } from 'node:path';
 import { configManager } from '@openliri/infra/config';
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import { getLogger } from './index';
-import { OrchestrationEventType } from '@modules/types/orchestrationEvents';
+import { OrchestrationEventType } from '@openliri/kernel/orchestrationEvents';
 
 import {
   globalEventBus,

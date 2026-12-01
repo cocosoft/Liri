@@ -39,6 +39,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -694,27 +695,43 @@ describe('内核导出面：ABI 分级 + 转出面棘轮（AC-14 / AC-06）', ()
   });
 });
 
-describe('内核单副本不变量（@opentelemetry/api 只允许一份）', () => {
+describe('OTel 单实例不变量（@opentelemetry/api 只允许一份实体副本）', () => {
   const REPO = resolve(import.meta.dir, '../../..');
+  const PKG_ROOT = join(REPO, 'packages');
+  const SHARED_COPY = join(PKG_ROOT, 'infra/node_modules/@opentelemetry/api');
 
-  it('packages/kernel 不得自带 node_modules / lockfile', () => {
-    // 2026-10-23 P4 实测过这一次：给内核单独 install 会产生**第二份** `@opentelemetry/api`
-    // ⇒ 启动面 +22 文件 / +30KB（棘轮红），且运行期出现两个 OTel 实例（追踪静默错乱）。
-    // 现状是「内核不自带依赖，由 app 单副本供血」；此断言把该形态钉住。
-    expect(existsSync(join(REPO, 'packages/kernel/node_modules'))).toBe(false);
-    expect(existsSync(join(REPO, 'packages/kernel/bun.lock'))).toBe(false);
-    expect(existsSync(join(REPO, 'packages/kernel/bun.lockb'))).toBe(false);
+  // 2026-12-01：packages 独立化后各包自带 node_modules（均 junction 回 bun store），
+  // 「唯一副本在 app/node_modules」的旧形态不再成立。真正要钉住的不变量是
+  // **运行期只有一个 OTel 实例**：两份实体副本会让 `context` 全局单例分裂 ⇒ 追踪静默错乱。
+  it('app 的 @opentelemetry/api 映射指向 packages 共用的那一份', () => {
+    const ts = JSON.parse(
+      readFileSync(join(REPO, 'app/tsconfig.json'), 'utf-8')
+    ) as {
+      compilerOptions?: { baseUrl?: string; paths?: Record<string, string[]> };
+    };
+    const mapped = ts.compilerOptions?.paths?.['@opentelemetry/api']?.[0];
+    expect(mapped).toBeDefined();
+    // paths 相对 baseUrl 解析（app/tsconfig.json 的 baseUrl 为 "./src"）
+    const resolved = resolve(
+      REPO,
+      'app',
+      ts.compilerOptions?.baseUrl ?? '.',
+      mapped!
+    );
+    expect(resolved).toBe(resolve(SHARED_COPY));
+    expect(existsSync(join(resolved, 'package.json'))).toBe(true);
   });
 
-  it('唯一副本在 app/node_modules，且内核 tsconfig 指向它', () => {
-    expect(
-      existsSync(join(REPO, 'app/node_modules/@opentelemetry/api/package.json'))
-    ).toBe(true);
-    const ts = JSON.parse(
-      readFileSync(join(REPO, 'packages/kernel/tsconfig.json'), 'utf-8')
-    ) as { compilerOptions?: { paths?: Record<string, string[]> } };
-    const mapped = ts.compilerOptions?.paths?.['@opentelemetry/api']?.[0];
-    expect(mapped).toContain('app/node_modules/@opentelemetry/api');
+  it('packages/* 下的 @opentelemetry/api 全部指向同一份实体副本', () => {
+    const shared = realpathSync(SHARED_COPY);
+    const copies = readdirSync(PKG_ROOT, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) =>
+        join(PKG_ROOT, entry.name, 'node_modules/@opentelemetry/api')
+      )
+      .filter((copy) => existsSync(copy));
+    expect(copies.length).toBeGreaterThan(0);
+    for (const copy of copies) expect(realpathSync(copy)).toBe(shared);
   });
 });
 

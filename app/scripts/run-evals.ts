@@ -16,9 +16,16 @@ async function main(): Promise<void> {
     await import('../src/evals/adversarialChatImpl');
   registerDefaultAdversarialChat(() => createAiServiceChatImpl());
   await import('@modules/evals/cli');
+  // 入口脚本须**显式退出**（lint:script-exit / 台账 N-16、N-49）：`evals/cli` 经依赖
+  // 拉起 DB / OAuth 等长驻句柄。正常情况下 cli 末尾已自行 process.exit；此处兜底，
+  // 若将来它改为"正常返回"，也不能让进程挂住。
+  process.exit(0);
 }
 
-void main();
+main().catch((err: unknown) => {
+  console.error('评测执行失败：', err);
+  process.exit(1);
+});
 
 // 显式模块标记：避免与同目录脚本的顶层同名函数落入全局作用域（TS2393）。
 export {};

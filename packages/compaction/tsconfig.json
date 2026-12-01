@@ -1,10 +1,29 @@
 {
-  "extends": "../../app/tsconfig.json",
+  // P2（2026-12-01）：包自包含配置（不再 extends app/tsconfig.json）。
+  // compaction 依赖 infra（窗口解析）、service（会话消息类型）与 tokenBudget（阈值常量）；
+  // 三者都是包，`@modules/session` / `@modules/tokenBudget` 仅作兼容别名。
+  "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
-    "declaration": false,
-    "sourceMap": false,
-    "rootDir": "../.."
+    "baseUrl": ".",
+    "paths": {
+      "@openliri/compaction": ["./src/compaction/index.ts"],
+      "@openliri/compaction/*": ["./src/compaction/*"],
+      "@modules/compaction": ["./src/compaction/index.ts"],
+      "@modules/compaction/*": ["./src/compaction/*"],
+      "@openliri/kernel": ["../kernel/src/index.ts"],
+      "@openliri/kernel/*": ["../kernel/src/core/*"],
+      "@openliri/infra/*": ["../infra/src/*"],
+      "@openliri/service/*": ["../service/src/*"],
+      "@modules/session": ["../service/src/session/index.ts"],
+      "@modules/session/*": ["../service/src/session/*"],
+      "@openliri/channels/*": ["../channels/src/channels/*"],
+      "@modules/channels": ["../channels/src/channels/index.ts"],
+      "@modules/channels/*": ["../channels/src/channels/*"],
+      "@openliri/tokenBudget/*": ["../tokenBudget/src/tokenBudget/*"],
+      "@modules/tokenBudget": ["../tokenBudget/src/tokenBudget/index.ts"],
+      "@modules/tokenBudget/*": ["../tokenBudget/src/tokenBudget/*"],
+      "@shared/*": ["../../shared/*"]
+    }
   },
   "include": ["src/**/*"],
   "exclude": ["dist", "**/tests/**", "**/*.test.ts", "**/*.test.tsx"]

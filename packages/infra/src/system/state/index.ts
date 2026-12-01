@@ -78,10 +78,7 @@ export type {
 } from './types';
 export { generateSystemSessionId } from './types';
 
-// Buddy/Companion 状态（从 state/ 迁移）
-export {
-  getDefaultAppState,
-  useAppState,
-  useSetAppState,
-} from './buddyAppState.js';
-export type { AppState as BuddyAppState } from './buddyAppState.js';
+// 2026-12-01（CD05 ①）：原此处转出 Buddy/Companion 状态（`buddyAppState`，zustand + React）
+// —— 它与 `app/src/appState/AppState.ts` 是同一族 app 级状态容器的遗留副本，**零消费者**，
+// 且经本桶导入会把 React 耦合带进 infra（`zustand/esm/react.mjs` 无法从 infra 解析 `react`）。
+// 按分层裁定（见上 §D-164 注释）本桶不得转出 app 级状态 ⇒ 先摘出口，观察期后删除实现。

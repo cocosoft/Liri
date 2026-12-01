@@ -156,23 +156,16 @@ export function isToolCallStatus(value: unknown): value is ToolCallStatus {
  *
  * 用途：替代 `error.message.includes('超时…')` 式文案匹配（CS02：状态/判定禁止字符串匹配）。
  * 由 `ExecutionAbortedError` 携带；消费者按 `reason` 判定，不解析文案。
+ *
+ * 2026-12-01（packages 独立化 P2）：取值下沉 `shared/types/abort-reason.ts`
+ * （错误类已下沉 infra，channels 需要同一份闭集）。此处保留原出口。
  */
-export const ABORT_REASONS = [
-  /** 活动心跳超时（连续无 chunk 超过阈值） */
-  'INACTIVITY_TIMEOUT',
-  /** 用户显式取消 */
-  'USER_CANCEL',
-  /** 被新执行顶替（generation fencing） */
-  'SUPERSEDED',
-  /** 进程/服务关闭 */
-  'SHUTDOWN',
-  /**
-   * U-05（2026-10-17）：渠道收到交互提问但无回答能力 ⇒ fail-closed 中止。
-   * 与“空转超时”区分：这不是故障，而是明确的“当前入口不支持”。
-   */
-  'CHANNEL_INTERACTION_UNSUPPORTED',
-] as const;
-export type AbortReason = (typeof ABORT_REASONS)[number];
+import {
+  ABORT_REASONS,
+  type AbortReason,
+} from '@shared/types/abort-reason';
+
+export { ABORT_REASONS, type AbortReason };
 
 /** 执行记录（内存视图；PR5 起由 DB 派生） */
 export interface ExecutionRecord {

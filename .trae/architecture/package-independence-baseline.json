@@ -32,7 +32,6 @@
     "packages/query/src/query/taor/toolResultBudget.ts": 1,
     "packages/query/src/query/TAORLoop.ts": 4,
     "packages/query/src/query/VerifierAgent.ts": 1,
-    "packages/resourceGovernor/src/resourceGovernor/liveEvents.ts": 1,
     "packages/skills/src/skills/loaders/adapter/clawhub/ClawHubAPIClient.ts": 1,
     "packages/skills/src/skills/loaders/adapter/RemoteSkillHubAdapter.ts": 1,
     "packages/skills/src/skills/loaders/sources/PluginSkillLoader.ts": 1,
@@ -80,10 +79,9 @@
     "packages/tool-web/src/tool-web/WebSearchTool/WebSearchTool.ts": 1,
     "packages/tool-workspace/src/tool-workspace/CreateProjectTool/CreateProjectTool.ts": 2,
     "packages/tool-workspace/src/tool-workspace/ReadProjectFileTool/ReadProjectFileTool.ts": 3,
-    "packages/tool-workspace/src/tool-workspace/WriteProjectFileTool/WriteProjectFileTool.ts": 4,
-    "packages/tool/src/tool/ToolScopeManager.ts": 1
+    "packages/tool-workspace/src/tool-workspace/WriteProjectFileTool/WriteProjectFileTool.ts": 4
   },
-  "total": 174,
-  "reason": "P2 批次2（2026-12-01）：service 清零 app/src 依赖 —— ACP 组合根迁 app/bootstrap、广播端口下沉 infra、a2a/requestPriority 类型下沉 shared；基线随之下调",
-  "generatedAt": "2026-11-30T22:54:55.736Z"
+  "total": 172,
+  "reason": "P2 批次3（2026-12-01）：resourceGovernor 改用 shared 类型 + infra 广播端口、tool 改用 infra EffectScope，两个文件清零",
+  "generatedAt": "2026-12-01T01:47:45.281Z"
 }

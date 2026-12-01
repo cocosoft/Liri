@@ -769,6 +769,33 @@ export async function registerAllSpis(
     registerChannelCoreApiProvider(() => getCoreAPI());
   }
 
+  // ---- channels → service 值入口（2026-12-01，packages 独立化 P2）----
+  // channels 不再 import service 的值：执行归属 / Inbox 审批 / 文件注册经此注入，
+  // 从而消除 `channels ↔ service` 的包级双向依赖（channels 仍可用同一实现，行为不变）。
+  {
+    const { registerChannelServicePorts } =
+      await import('@modules/channels/servicePorts');
+    const execution = await import('@openliri/service/execution');
+    const inbox = await import('@openliri/service/runtime/InboxManager');
+    const approval = await import('@openliri/service/runtime/inboxApproval');
+    const fileRegistry =
+      await import('@openliri/service/services/file/FileRegistry');
+    registerChannelServicePorts({
+      execution: {
+        getManager: execution.getExecutionManager,
+        getSessionOwner: execution.getSessionOwner,
+        emitDecision: execution.emitOwnershipDecision,
+      },
+      inbox: {
+        resolveApproval: approval.resolveInboxApproval,
+        manager: () => inbox.inboxManager,
+      },
+      files: {
+        registry: () => fileRegistry.FileRegistry.getInstance(),
+      },
+    });
+  }
+
   // ---- session 工具作用域端口（P1，2026-11-13）----
   // `session` 并入 `packages/service` 后不再动态 import app 的 `tool/ToolScopeManager`
   // （否则断链 + service→app 倒挂）；剪枝时的会话级 scope 回收经此注入。

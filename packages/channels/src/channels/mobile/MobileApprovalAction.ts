@@ -12,6 +12,7 @@
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import { getChannelServicePorts } from '../servicePorts';
 import {
   parseInboxApprovalActionData,
   type InboxApprovalActionPayload,
@@ -79,9 +80,10 @@ export async function resolveMobileApprovalAction(
   action: InboxApprovalActionPayload
 ): Promise<MobileApprovalResolveResult> {
   try {
-    const { resolveInboxApproval } =
-      await import('@openliri/service/runtime/inboxApproval');
-    const outcome = await resolveInboxApproval(action.i, action.d);
+    const outcome = await getChannelServicePorts().inbox.resolveApproval(
+      action.i,
+      action.d
+    );
     logger.info('移动端审批动作已处理', {
       inboxItemId: action.i,
       decision: action.d,

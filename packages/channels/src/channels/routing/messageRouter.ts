@@ -80,17 +80,10 @@ import { applyAttachmentPolicy } from './attachmentPolicy';
 // 2026-08-20 流式并轨：渠道消息改走 chatStream 流式轨道（与 client 同管线）
 // PR1（2026-10-09）：Execution 生命周期（ownership + generation fencing；详见 spec）
 // PR2（2026-10-09）：类型化中止原因（替代 error.message 文案匹配；CS02）
-import {
-  isExecutionAbortedError,
-} from '@openliri/infra/error/executionAborted';
+import { isExecutionAbortedError } from '@openliri/infra/error/executionAborted';
 import type { OwnershipDecision } from '@shared/types/ownership';
-import {
-  emitOwnershipDecision,
-  getExecutionManager,
-  getSessionOwner,
-  resolveMessageOwnership,
-  waitForOwnership,
-} from '@openliri/service/execution';
+import { resolveMessageOwnership, waitForOwnership } from '@shared/ownership';
+import { getChannelServicePorts } from '../servicePorts';
 // PR2（2026-10-09）：两段式取消灰度开关（默认关 = 保留既有"超时即释放"行为）
 import { feature } from '@openliri/kernel';
 // ── C3-S3（2026-10-09）：自本文件迁出的契约 / 助手 / 帧验证 / 内容去重 / 出站 / 流式消费 ──
@@ -639,10 +632,11 @@ async function routeChannelMessageInner(
       // （ownership + generation fencing）。**纯记账、默认零行为变更**：
       // 完成/失败经 `ExecutionManager` 的 fencing 判定，被顶替（STALE）时静默忽略，
       // 绝不改写新执行的 session 状态。
-      const executionManager = getExecutionManager();
+      const servicePorts = getChannelServicePorts();
+      const executionManager = servicePorts.execution.getManager();
       // P36-b（2026-11-02）：入场时读"谁持有会话"（只读投影；灰度关 ⇒ 零开销/零行为）
       const ownershipOwner = feature('MESSAGE_OWNERSHIP')
-        ? await getSessionOwner(safeSessionId)
+        ? await servicePorts.execution.getSessionOwner(safeSessionId)
         : undefined;
       let lease = executionManager.acquire(
         safeSessionId,
@@ -657,7 +651,7 @@ async function routeChannelMessageInner(
           occupied: !lease.isCurrent(),
           ownerKind: ownershipOwner.kind,
         });
-        emitOwnershipDecision({
+        servicePorts.execution.emitDecision({
           sessionId: safeSessionId,
           executionId: lease.executionId,
           decision: ownershipDecision,

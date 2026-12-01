@@ -22,6 +22,7 @@ import type {
   RegisterFileInput,
   RegisterFileResult,
 } from '@shared/types/file-registry';
+import { getChannelServicePorts } from '../servicePorts';
 import { getLogger, Logger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { SpanStatusCode } from '@opentelemetry/api';
@@ -522,9 +523,7 @@ export abstract class BaseChannelPlugin implements IChannelPlugin {
       source?: RegisterFileInput['source'];
     }
   ): Promise<RegisterFileResult> {
-    const { FileRegistry } =
-      await import('@openliri/service/services/file/FileRegistry');
-    const registry = FileRegistry.getInstance();
+    const registry = getChannelServicePorts().files.registry();
     return registry.registerFile({
       content: input.content,
       originalName: input.originalName,

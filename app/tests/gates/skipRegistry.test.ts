@@ -227,6 +227,15 @@ const SKIP_REGISTRY: SkipEntry[] = [
   // 2026-11-17：`app/tests/query/LoopDetector.test.ts` 的 2 处 skip 已修复并启用 ——
   // 根因是用例把阈值硬编码成 3 / 5，而阈值由 `loop-config.ts` 从环境/配置读取
   // （本机 config 覆盖为 8 / 15）⇒ 按生效常量驱动轮次后常态执行。
+  // §12（2026-12-01）：playwright-core 为 app 声明的可选运行时依赖，干净检出可能未装
+  {
+    file: 'app/tests/infra/externalDepsAppAnchor.test.ts',
+    match:
+      "it.skipIf(!existsSync(join(appRoot, 'node_modules', 'playwright-core')))(",
+    reason: 'playwright-core 未安装时无法断言 app 锚点解析（安装后常态执行）',
+    module: 'infra:utils:externalDeps',
+    severity: 'env',
+  },
 ];
 
 /** 递归收集 `.test.ts`（排除本文件） */

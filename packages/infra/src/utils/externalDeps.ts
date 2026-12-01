@@ -13,6 +13,7 @@
 import { createRequire } from 'module';
 import { dirname, join, basename } from 'path';
 import { existsSync } from 'fs';
+import { resolveProjectRoot } from '@openliri/infra/environment';
 
 // --compile 模式检测：曾用 import.meta.url.includes('~BUN')，但当前 Bun 版本下
 // compile 产物的 import.meta.url 不含该标记（实测失效）。改用 process.execPath：
@@ -27,6 +28,19 @@ export function getExternalRequire(): NodeRequire {
     return createRequire(join(dirname(process.execPath), '_external_.js'));
   }
   return createRequire(import.meta.url);
+}
+
+/**
+ * 开发模式的**仓库 `app/` 锚点** require（2026-12-01，§12）。
+ *
+ * 背景（真机 `session_mx4sv3ldr139883a1e9`）：本仓 workspace 只含 `packages/*`，
+ * app 的依赖装在 `app/node_modules`；而 `main.ts` 启动后 `chdir(仓库根)`，
+ * `packages/**` 里的 `require(name)` / `new Function('import(...)')` 会按**仓库根**解析，
+ * 找不到 `app/node_modules`（实证：`browser` 报 playwright-core 未安装，但包确实已安装）。
+ * 开发模式按 `app/package.json` 锚定再试一次；编译产物仍走 exe 同级目录。
+ */
+export function getDevAppRequire(): NodeRequire {
+  return createRequire(join(resolveProjectRoot(), 'app', 'package.json'));
 }
 
 /**
@@ -80,6 +94,16 @@ export function loadSharp(): typeof import('sharp') {
   } catch (err) {
     _sharpError = err as Error;
   }
+  if (!isCompiledBinary) {
+    // §12：cwd=仓库根时按 app/package.json 锚点再试（依赖装在 app/node_modules）
+    try {
+      _sharp = getDevAppRequire()('sharp') as typeof import('sharp');
+      _sharpError = null;
+      return _sharp;
+    } catch (err) {
+      _sharpError = err as Error;
+    }
+  }
   try {
     _sharp = getExternalRequire()('sharp') as typeof import('sharp');
     _sharpError = null;
@@ -103,7 +127,14 @@ export function loadExternal(name: string): unknown {
   try {
     return require(name);
   } catch (err) {
-    if (!isCompiledBinary) throw err;
+    if (!isCompiledBinary) {
+      // §12：开发模式先按 app 锚点再试（workspace 只含 packages/*，app 依赖不提升）
+      try {
+        return getDevAppRequire()(name);
+      } catch {
+        throw err;
+      }
+    }
   }
   try {
     return getExternalRequire()(name);

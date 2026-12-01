@@ -1,10 +1,23 @@
 {
-  "extends": "../../app/tsconfig.json",
+  // P1/P2（2026-12-01）：包自包含配置（不再 extends app/tsconfig.json）。
+  // 判据为 L1「不含 app/src 也能 tsc」；channels 与 service 同属 service 层，
+  // 保留 `@openliri/service/*` 映射（包级依赖已双向声明），但不含任何 app 命名空间。
+  "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
-    "declaration": false,
-    "sourceMap": false,
-    "rootDir": "../.."
+    "baseUrl": ".",
+    "paths": {
+      "@openliri/channels": ["./src/channels/index.ts"],
+      "@openliri/channels/*": ["./src/channels/*"],
+      "@modules/channels": ["./src/channels/index.ts"],
+      "@modules/channels/*": ["./src/channels/*"],
+      "@openliri/kernel": ["../kernel/src/index.ts"],
+      "@openliri/kernel/*": ["../kernel/src/core/*"],
+      "@openliri/infra/*": ["../infra/src/*"],
+      "@openliri/service/*": ["../service/src/*"],
+      "@modules/session": ["../service/src/session/index.ts"],
+      "@modules/session/*": ["../service/src/session/*"],
+      "@shared/*": ["../../shared/*"]
+    }
   },
   "include": ["src/**/*"],
   "exclude": ["dist", "**/tests/**", "**/*.test.ts", "**/*.test.tsx"]

@@ -15,9 +15,14 @@
     }
   },
   "dependencies": {
-    "@opentelemetry/api": "^1.9.1"
+    "@larksuiteoapi/node-sdk": "^1.76.0",
+    "@openliri/infra": "file:../infra",
+    "@openliri/kernel": "file:../kernel",
+    "@openliri/service": "file:../service",
+    "@opentelemetry/api": "^1.9.1",
+    "dingtalk-stream": "2.1.5"
   },
   "scripts": {
-    "typecheck": "bun ../../app/node_modules/typescript/bin/tsc -p ../../app/tsconfig.json"
+    "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json"
   }
 }

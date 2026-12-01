@@ -799,7 +799,6 @@
       "client/src/components/ChatArea/ChatInput.tsx",
       "client/src/components/ChatArea/GlobalSearchModal.tsx",
       "client/src/components/ChatArea/InboxBlock.tsx",
-      "client/src/components/ChatArea/InlineApprovalActions.tsx",
       "client/src/components/ChatArea/SaveKnowledgeModal.tsx",
       "client/src/components/ChatArea/SessionHistorySidebar.tsx",
       "client/src/components/ChatArea/ToolExecutionGroup.tsx",
@@ -2453,8 +2452,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2026-12-01：WebFetchTool 用户取消出口置 failureKind=aborted（Q5 中性分型，失败不再被记成功）——属已有词汇 aborted 的合法新出现点",
-  "generatedAt": "2026-12-01T11:32:23.276Z",
+  "reason": "删除 InlineApprovalActions（审批入口合并到 InboxBlock）后移除幽灵路径",
+  "generatedAt": "2026-12-01T23:56:14.666Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

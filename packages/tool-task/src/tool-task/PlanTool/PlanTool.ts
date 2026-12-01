@@ -14,7 +14,7 @@ import type {
   ToolProgressData,
   ToolValidationResult,
 } from '@openliri/infra/utils/toolContract';
-import type { Tool } from '@openliri/infra/utils/toolContract/Tool';
+import type { Tool, ToolRiskClass } from '@openliri/infra/utils/toolContract/Tool';
 import { ToolTag } from '@openliri/infra/utils/toolContract/Tool';
 import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
 import { PlanToolOutputSchema, PlanToolOutputJsonSchema } from './schemas';
@@ -190,6 +190,14 @@ export class PlanTool extends BaseTool<
   override isReadOnly(input?: Record<string, unknown>): boolean {
     const action = (input?.action as string) || '';
     return action === 'list' || action === 'get';
+  }
+
+  /**
+   * 2026-12-02（只读动作声明审计）：`list` / `get` 是只读动作，风险必须与
+   * `isReadOnly` 一致（否则会被 `TOOL_EFFECTS=LOCAL` 派生为 `write`）。
+   */
+  override riskClassFor(input: Record<string, unknown>): ToolRiskClass {
+    return this.isReadOnly(input) ? 'read' : 'write';
   }
 
   override isConcurrencySafe(): boolean {

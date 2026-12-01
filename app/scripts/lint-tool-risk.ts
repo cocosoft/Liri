@@ -71,6 +71,7 @@ function main(): number {
 
   const undeclared: string[] = [];
   const inconsistencies: string[] = [];
+  const readOnlyViolations: string[] = [];
   const skipped: string[] = [];
 
   for (const tool of tools) {
@@ -111,6 +112,33 @@ function main(): number {
           `${tool.name}: 非 BaseTool 且未声明 riskClass/riskClassFor ⇒ 运行期被判 undeclared（与派生 ${risk} 不一致）`
         );
       }
+      // 4. 只读动作声明审计（2026-12-02，方案 §11 P2-3）：
+      //    混合工具的 `action` / `op` 枚举里，`isReadOnly({action}) === true`
+      //    ⇒ 风险派生必须是 `read`。否则只读动作仍会进审批（实证：browser.get_content）。
+      if (typeof tool.isReadOnly === 'function') {
+        for (const param of tool.params ?? []) {
+          if (param.name !== 'action' && param.name !== 'op') continue;
+          const values = param.enum;
+          if (!Array.isArray(values)) continue;
+          for (const value of values) {
+            const input: Record<string, unknown> = { [param.name]: value };
+            let readOnly: boolean | undefined;
+            try {
+              readOnly = tool.isReadOnly(input);
+            } catch {
+              // @ignore-catch — 自报异常视为未声明（与 deriveToolRiskClass 同口径）
+              continue;
+            }
+            if (readOnly !== true) continue;
+            const actionRisk = deriveToolRiskClass(tool, input);
+            if (actionRisk !== 'read') {
+              readOnlyViolations.push(
+                `${tool.name}.${param.name}=${value} ⇒ 派生 ${actionRisk}（应为 read）`
+              );
+            }
+          }
+        }
+      }
     } catch (e) {
       skipped.push(`${tool.name}: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -130,7 +158,7 @@ function main(): number {
 
   console.log('=== 工具风险声明门禁（PR-0） ===');
   console.log(
-    `实测工具 ${tools.length} 个 · undeclared ${undeclared.length} · 基线 ${baseline.size} · 一致性违规 ${inconsistencies.length}`
+    `实测工具 ${tools.length} 个 · undeclared ${undeclared.length} · 基线 ${baseline.size} · 一致性违规 ${inconsistencies.length} · 只读动作违规 ${readOnlyViolations.length}`
   );
   if (skipped.length > 0) {
     console.warn(`[WARN] 实例化失败已跳过 ${skipped.length} 个：\n  ${skipped.join('\n  ')}`);
@@ -151,12 +179,21 @@ function main(): number {
       `[ERROR] 新增未声明风险的工具：${name}（请声明 riskClass / riskClassFor，或加入基线并说明理由）`
     );
   }
+  for (const item of readOnlyViolations) {
+    console.error(
+      `[ERROR] 只读动作未声明为 read：${item}（请在 riskClassFor 中按动作分档）`
+    );
+  }
 
-  if (inconsistencies.length > 0 || newUndeclared.length > 0) {
+  if (
+    inconsistencies.length > 0 ||
+    newUndeclared.length > 0 ||
+    readOnlyViolations.length > 0
+  ) {
     console.error('存在 ERROR 级别违规，请修复后重新提交。');
     return 1;
   }
-  console.log('✅ 通过（无新增未声明、无声明/实际相反）');
+  console.log('✅ 通过（无新增未声明、无声明/实际相反、无只读动作误派生）');
   return 0;
 }
 

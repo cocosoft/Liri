@@ -99,6 +99,71 @@ function isWindowsFindZeroCount(
   return (lines[lines.length - 1] ?? '').trim() === '0';
 }
 
+/** 复合命令中允许出现的只读检索/列举段（首词） */
+const MATCHING_SEGMENT_HEADS = new Set([
+  'findstr',
+  'grep',
+  'egrep',
+  'fgrep',
+  'rg',
+  'select-string',
+  'find',
+  'dir',
+  'ls',
+]);
+
+/** git 只读子命令（`stash` 只放行 `stash list/show`，`git stash` 无参是写） */
+const GIT_READONLY_SUBCOMMANDS = new Set([
+  'status',
+  'diff',
+  'log',
+  'ls-files',
+  'show',
+  'rev-list',
+  'rev-parse',
+  'describe',
+  'branch',
+  'remote',
+]);
+
+/** 单段是否"只读检索/列举/纯输出/git 只读子命令" */
+function isBenignReadonlySegment(segment: string): boolean {
+  const s = segment.trim().replace(/^["']|["']$/g, '');
+  if (!s) return false;
+  const tokens = s.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+  const head = (tokens[0] ?? '').toLowerCase().replace(/\.exe$/i, '');
+  if (head === 'echo' || head === 'cd' || head === '::') return true;
+  if (head === 'git') {
+    const sub = (tokens[1] ?? '').toLowerCase();
+    if (sub === 'stash') return (tokens[2] ?? '').toLowerCase() === 'list';
+    return GIT_READONLY_SUBCOMMANDS.has(sub);
+  }
+  return MATCHING_SEGMENT_HEADS.has(head);
+}
+
+/**
+ * 2026-12-01（真机 `session_mx4i9atd1e3c6549a5`）：**复合命令逐段判定**。
+ *
+ * 背景：`git diff --stat && … && git status --porcelain | findstr /B "??" && …` 这类
+ * "统计式"复合命令，`findstr` / `dir` 在**中间段**无匹配 ⇒ 整条 exit 1，但末段是
+ * `echo`/`git stash list` ⇒ 旧判据（只看末段）不命中 ⇒ 归因空。
+ *
+ * 判据（收窄）：至少 2 段、**所有段**都属于只读检索/列举/`echo`/`cd`/git 只读子命令、
+ * 无重定向。任一写操作段（`rm`/`del`/`set-content` …）⇒ 不判无匹配（维持失败）。
+ */
+function isAllBenignReadonlySegments(command: string): boolean {
+  if (/[<>]/.test(command)) return false;
+  const segments = command
+    .split(/\|\||&&|[|;&]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (segments.length < 2) return false;
+  // 必须含 `echo` **分隔段**（真机形态是模型手工拼的多段统计：`… ; echo --ts--; …`）。
+  // 没有分隔符时无法区分"检索段真的无匹配"与"某段有输出/目标文件缺失" ⇒ 不启用本判据。
+  if (!segments.some((s) => /^echo\b/i.test(s))) return false;
+  return segments.every(isBenignReadonlySegment);
+}
+
 export function isSearchNoMatch(params: {
   command: string | undefined;
   exitCode?: number;
@@ -111,12 +176,14 @@ export function isSearchNoMatch(params: {
   hasExistingFileTarget?: boolean;
 }): boolean {
   if (params.exitCode !== 1) return false;
+  if ((params.stderr ?? '').trim()) return false;
   const command = params.command ?? '';
   // 2026-12-01：计数型检索的"0 匹配"（stdout 为 "0"，不是双空）
   if (isWindowsFindZeroCount(command, params.stdout, params.stderr))
     return true;
-  if ((params.stdout ?? '').trim() || (params.stderr ?? '').trim())
-    return false;
+  // 2026-12-01：复合命令逐段判定（全部为只读检索/列举/echo/git 只读子命令）
+  if (isAllBenignReadonlySegments(command)) return true;
+  if ((params.stdout ?? '').trim()) return false;
   // F3b（2026-11-04，真实执行对照发现）：无管道时必须有"目标文件存在"证据 ——
   // 反例 `findstr x missing.txt`（文件不存在）在本机同样是 exit 1 + 双空。
   if (!command.includes('|') && params.hasExistingFileTarget !== true)

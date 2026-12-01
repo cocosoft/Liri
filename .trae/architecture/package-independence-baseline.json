@@ -2,12 +2,8 @@
   "version": 1,
   "note": "packages 独立性门禁基线：file → 指向 app/src 的 import 次数；只减不增。",
   "files": {
-    "packages/buddy/src/buddy/events.ts": 1,
-    "packages/buddy/src/buddy/index.ts": 1,
     "packages/docs/src/docs/APIDocumentation.ts": 3,
     "packages/docs/src/docs/FileDocsProvider.ts": 1,
-    "packages/dream/src/dream/DreamScheduler.ts": 3,
-    "packages/dream/src/dream/UnifiedDreamCycle.ts": 1,
     "packages/evals/src/evals/adversarialProposer.ts": 1,
     "packages/evals/src/evals/antiCheatAudit.ts": 1,
     "packages/evals/src/evals/online/deriveTurnSignals.ts": 1,
@@ -100,7 +96,7 @@
     "packages/tool-workspace/src/tool-workspace/ReadProjectFileTool/ReadProjectFileTool.ts": 3,
     "packages/tool-workspace/src/tool-workspace/WriteProjectFileTool/WriteProjectFileTool.ts": 4
   },
-  "total": 214,
-  "reason": "判据修正（2026-12-01）：采集改用 TypeScript AST，收编此前不可见的类型级反向依赖（import type / export type）。Bun scanImports 会擦除类型导入，导致 workspaces 等类型级依赖从未计入；本基线为修正后的真实面，后续每批只减不增。",
-  "generatedAt": "2026-12-01T02:20:15.203Z"
+  "total": 208,
+  "reason": "P2 批次5（2026-12-01）：buddy 移除无消费者的 createBuddyPlugin 转出并改 infra 广播；dream 改 infra cron/广播与 shared 调度器契约（不再经 @modules/tasks 与 @modules/types）",
+  "generatedAt": "2026-12-01T02:27:16.768Z"
 }

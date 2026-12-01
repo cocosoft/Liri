@@ -21,7 +21,7 @@ import type {
 import type {
   RegisterFileInput,
   RegisterFileResult,
-} from '@openliri/service/services/file/types';
+} from '@shared/types/file-registry';
 import { getLogger, Logger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { SpanStatusCode } from '@opentelemetry/api';

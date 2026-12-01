@@ -83,13 +83,13 @@ import { applyAttachmentPolicy } from './attachmentPolicy';
 import {
   isExecutionAbortedError,
 } from '@openliri/infra/error/executionAborted';
+import type { OwnershipDecision } from '@shared/types/ownership';
 import {
   emitOwnershipDecision,
   getExecutionManager,
   getSessionOwner,
   resolveMessageOwnership,
   waitForOwnership,
-  type OwnershipDecision,
 } from '@openliri/service/execution';
 // PR2（2026-10-09）：两段式取消灰度开关（默认关 = 保留既有"超时即释放"行为）
 import { feature } from '@openliri/kernel';

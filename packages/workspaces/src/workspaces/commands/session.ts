@@ -28,7 +28,7 @@ import { exec as nodeExec } from 'child_process';
 import { promisify } from 'util';
 import { existsSync } from 'fs';
 import { dirname, join, resolve } from 'path';
-import type { CommandContext, CommandResult } from '@modules/commands';
+import type { CommandContext, CommandResult } from '@shared/types/command';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('Workspace');
 

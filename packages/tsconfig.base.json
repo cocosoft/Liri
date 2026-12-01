@@ -27,6 +27,6 @@
     "noEmit": true,
     "jsx": "react-jsx"
   },
-  // 共享环境声明（`import.meta.dir` 等）；子配置覆盖 `include` 时本项仍生效。
-  "files": ["./global.d.ts"]
+  // 共享环境声明（`import.meta.dir`、`bun:bundle`）；子配置覆盖 `include` 时本项仍生效。
+  "files": ["./global.d.ts", "./bun-bundle.d.ts"]
 }

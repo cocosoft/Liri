@@ -2,19 +2,8 @@
   "version": 1,
   "note": "packages 独立性门禁基线：file → 指向 app/src 的 import 次数；只减不增。",
   "files": {
-    "packages/docs/src/docs/APIDocumentation.ts": 3,
-    "packages/docs/src/docs/FileDocsProvider.ts": 1,
-    "packages/evals/src/evals/adversarialProposer.ts": 1,
-    "packages/evals/src/evals/antiCheatAudit.ts": 1,
-    "packages/evals/src/evals/online/deriveTurnSignals.ts": 1,
-    "packages/evals/src/evals/sandbox.ts": 1,
-    "packages/evals/src/evals/shieldPlan.ts": 1,
     "packages/governance/src/governance/managers/GovernanceManager.ts": 4,
     "packages/governance/src/governance/types/GovernanceTypes.ts": 2,
-    "packages/project/src/project/ImplicitEngineHook.ts": 3,
-    "packages/project/src/project/MigrationService.ts": 2,
-    "packages/project/src/project/ProjectContextService.ts": 1,
-    "packages/project/src/project/RequirementTracker.ts": 1,
     "packages/query/src/query/ChatManagerTAORAdapter.ts": 5,
     "packages/query/src/query/CompetitiveStrategyOrchestrator.ts": 1,
     "packages/query/src/query/ContextCollapse.ts": 2,
@@ -96,7 +85,7 @@
     "packages/tool-workspace/src/tool-workspace/ReadProjectFileTool/ReadProjectFileTool.ts": 3,
     "packages/tool-workspace/src/tool-workspace/WriteProjectFileTool/WriteProjectFileTool.ts": 4
   },
-  "total": 208,
-  "reason": "P2 批次5（2026-12-01）：buddy 移除无消费者的 createBuddyPlugin 转出并改 infra 广播；dream 改 infra cron/广播与 shared 调度器契约（不再经 @modules/tasks 与 @modules/types）",
-  "generatedAt": "2026-12-01T02:27:16.768Z"
+  "total": 192,
+  "reason": "P2 批次6（2026-12-01）：docs 改用 infra 的 Tool/Command 契约与 tool-agent 纯类型、frontmatter 下沉 shared；evals 改用 infra 的 pathShield/工具名常量并把默认对话实现上移 app 注入；project 改用 shared 纯类型 + workspace 存储端口注入",
+  "generatedAt": "2026-12-01T02:53:17.207Z"
 }

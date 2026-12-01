@@ -7,7 +7,11 @@
  * 覆盖此前只能整体跑工具才能验证的三条判据：JSON 美化、文本原样、超长截断（含原始长度标注）。
  */
 import { describe, it, expect } from 'bun:test';
-import { readResponseContent } from '@openliri/tool-web/WebFetchTool/webFetchResponse';
+import {
+  DEFAULT_MAX_CONTENT_LENGTH,
+  readResponseContent,
+} from '@openliri/tool-web/WebFetchTool/webFetchResponse';
+import { WebFetchTool } from '@openliri/tool-web/WebFetchTool/WebFetchTool';
 
 /** 构造一个最小响应（`readResponseContent` 只需 headers/json/text） */
 function makeResponse(body: string, contentType?: string): Response {
@@ -49,11 +53,21 @@ describe('readResponseContent', () => {
     expect(content).toContain(
       '[Content truncated. Original length: 50 characters]'
     );
+    // 截断时给出可照抄的下一步（落文件而不是继续灌上下文）
+    expect(content).toContain('saveToFile: true');
   });
 
   it('恰好等于 maxContentLength ⇒ 不截断、不加标注', async () => {
     const body = 'b'.repeat(10);
     const { content } = await readResponseContent(makeResponse(body), 10);
     expect(content).toBe(body);
+  });
+
+  it('默认上限收敛到 100000 字符，且工具参数采用同一常量', () => {
+    // 2026-12-01：原默认 500000（≈125k token）单次抓取即可打爆上下文
+    expect(DEFAULT_MAX_CONTENT_LENGTH).toBe(100_000);
+    const tool = new WebFetchTool();
+    const param = tool.params.find((p) => p.name === 'maxContentLength');
+    expect(param?.default).toBe(DEFAULT_MAX_CONTENT_LENGTH);
   });
 });

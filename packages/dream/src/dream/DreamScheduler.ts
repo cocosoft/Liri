@@ -27,12 +27,14 @@
 
 import { DreamIdleDetector } from './DreamIdleDetector.js';
 import { DreamPersistence } from './DreamPersistence.js';
-import { computeNextCronRunMs } from '@modules/tasks';
+// 2026-12-01（packages 独立化 P2）：cron 纯函数与调度器契约均已下沉/在 infra / shared，
+// 不再经 `@modules/tasks`（app 桶）与 `@modules/types/*`（app 命名空间）。
+import { computeNextCronRunMs } from '@openliri/infra/utils/cron';
 import type { DreamSchedulerConfig, DreamTriggerSource } from './types.js';
 import { DEFAULT_DREAM_SCHEDULER_CONFIG } from './types.js';
 import { getLogger } from '@openliri/infra/monitoring';
-import type { SchedulerLifecycle } from '@modules/types/schedulerLifecycle';
-import { SCHEDULER_CHECK_INTERVAL_MS } from '@modules/types/schedulerLifecycle';
+import type { SchedulerLifecycle } from '@shared/types/scheduler-lifecycle';
+import { SCHEDULER_CHECK_INTERVAL_MS } from '@shared/types/scheduler-lifecycle';
 import { SafeInterval } from '@openliri/infra/utils/SafeInterval';
 const logger = getLogger('dream:dreamScheduler');
 

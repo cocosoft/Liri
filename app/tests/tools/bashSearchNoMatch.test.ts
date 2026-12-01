@@ -104,6 +104,58 @@ describe('isSearchNoMatch：检索无匹配判定', () => {
   });
 });
 
+// ─── 2026-12-01（真机 `session_mx4fjfgf793972603c`）：Windows `find /c` 计数为 0 ───
+describe('Windows `find /c` 计数为 0 ⇒ 无匹配（stdout 为 "0"，非双空）', () => {
+  it('单段：exit=1 + stdout=0 ⇒ true', () => {
+    expect(
+      isSearchNoMatch({
+        command: 'git ls-files 01_work archive | find /c /v ""',
+        exitCode: 1,
+        stdout: '0',
+        stderr: '',
+      })
+    ).toBe(true);
+  });
+
+  it('复合命令：取 stdout 末行（前段输出不影响）', () => {
+    expect(
+      isSearchNoMatch({
+        command:
+          'git ls-files | find /c /v "" & echo --- & git ls-files | findstr x | find /c /v ""',
+        exitCode: 1,
+        stdout: '6465\n---\n0',
+      })
+    ).toBe(true);
+  });
+
+  it('计数非 0（有匹配）⇒ false', () => {
+    expect(
+      isSearchNoMatch({
+        command: 'git ls-files | find /c /v ""',
+        exitCode: 1,
+        stdout: '3',
+      })
+    ).toBe(false);
+  });
+
+  it('POSIX find（无 /c）⇒ false', () => {
+    expect(
+      isSearchNoMatch({ command: 'find . -name x', exitCode: 1, stdout: '0' })
+    ).toBe(false);
+  });
+
+  it('stderr 非空 ⇒ false（不掩盖真实报错）', () => {
+    expect(
+      isSearchNoMatch({
+        command: 'git ls-files | find /c /v ""',
+        exitCode: 1,
+        stdout: '0',
+        stderr: 'err',
+      })
+    ).toBe(false);
+  });
+});
+
 // ─── 2026-11-09（会话 `session_mw8fwx3a48ba9e07f9`）：无管道 + 目标文件存在 ───
 describe('无管道 + 目标文件存在 ⇒ 同样判「无匹配」', () => {
   const dir = mkdtempSync(join(tmpdir(), 'bash-no-match-'));

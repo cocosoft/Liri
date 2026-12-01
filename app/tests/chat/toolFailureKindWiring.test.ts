@@ -97,6 +97,12 @@ describe('failureKind 生产者接线（LRO-09 步骤 1b）', () => {
     );
   });
 
+  it('BashTool：命令未找到（POSIX 工具在 Windows 缺失）⇒ env_unavailable，不停留未分类', () => {
+    // 2026-12-01（真机 `session_mx4fjfgf793972603c`）：`sort` / `uniq` 不存在 ⇒ 原为未分类
+    expect(BASH_TOOL_SRC).toContain('isCommandNotFoundError(exitCode');
+    expect(BASH_TOOL_SRC).toContain("failureKind: 'env_unavailable' as const");
+  });
+
   it('权限生产者：DENY / 审批未能提交固定 permission_denied；工作区越界按灰度开关分型', () => {
     const hits =
       (EXEC_SERVICE_SRC + PREFLIGHT_SRC + PERMISSION_GATE_SRC).match(

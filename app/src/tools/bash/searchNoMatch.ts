@@ -65,6 +65,40 @@ function lastCdTarget(command: string): string | undefined {
   return target;
 }
 
+/**
+ * 2026-12-01（真机 `session_mx4fjfgf793972603c`）：Windows `find /c` 的**计数型检索**。
+ *
+ * 模型用 `git ls-files … | find /c /v ""` 数行数时，0 行会以 exit 1 结束、stdout 输出 `0`
+ * —— 与 `findstr`/`grep` 的"无匹配"同义；但原判据要求"stdout 与 stderr 均空"⇒ 不命中
+ * ⇒ 被记成普通工具失败（`failureKind` 为空，INV-EC-O2 的归因缺口）。
+ *
+ * 判据（收窄）：exit 恰为 1 + stderr 空 + **stdout 末行为 `0`** + 末段是 `find` 且带 `/c`。
+ * 取末行而非整体：复合命令（`a | find /c … & echo --- & b | find /c …`）会把多段输出
+ * 拼在一起，计数结果总是在最后一行。
+ */
+function isWindowsFindCountSegment(command: string): boolean {
+  const segment = lastCommandSegment(command);
+  if (!segment || segment.includes('>')) return false;
+  const tokens = segment.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+  const head = (tokens[0] ?? '')
+    .replace(/^["']|["']$/g, '')
+    .replace(/\.exe$/i, '')
+    .toLowerCase();
+  if (head !== 'find') return false;
+  return tokens.slice(1).some((t) => /^\/c$/i.test(t));
+}
+
+function isWindowsFindZeroCount(
+  command: string,
+  stdout?: string,
+  stderr?: string
+): boolean {
+  if ((stderr ?? '').trim()) return false;
+  if (!isWindowsFindCountSegment(command)) return false;
+  const lines = (stdout ?? '').trim().split(/\r?\n/);
+  return (lines[lines.length - 1] ?? '').trim() === '0';
+}
+
 export function isSearchNoMatch(params: {
   command: string | undefined;
   exitCode?: number;
@@ -77,9 +111,12 @@ export function isSearchNoMatch(params: {
   hasExistingFileTarget?: boolean;
 }): boolean {
   if (params.exitCode !== 1) return false;
+  const command = params.command ?? '';
+  // 2026-12-01：计数型检索的"0 匹配"（stdout 为 "0"，不是双空）
+  if (isWindowsFindZeroCount(command, params.stdout, params.stderr))
+    return true;
   if ((params.stdout ?? '').trim() || (params.stderr ?? '').trim())
     return false;
-  const command = params.command ?? '';
   // F3b（2026-11-04，真实执行对照发现）：无管道时必须有"目标文件存在"证据 ——
   // 反例 `findstr x missing.txt`（文件不存在）在本机同样是 exit 1 + 双空。
   if (!command.includes('|') && params.hasExistingFileTarget !== true)

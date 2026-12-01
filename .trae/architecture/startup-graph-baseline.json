@@ -1,34 +1,22 @@
 {
   "version": 1,
-  "recordedAt": "2026-11-01T01:07:17.784Z",
+  "recordedAt": "2026-12-01T02:03:44.196Z",
   "entry": "src/pyapp.ts",
   "eager": {
-    "total": 134,
+    "total": 129,
     "app": {
-      "files": 28,
-      "bytes": 210693
+      "files": 1,
+      "bytes": 21586
     },
     "nodeModules": {
-      "files": 44,
-      "bytes": 73118
+      "files": 39,
+      "bytes": 47855
     }
   },
   "byTopDir": {
     "(root)": {
       "files": 1,
-      "bytes": 21523
-    },
-    "monitoring": {
-      "files": 5,
-      "bytes": 22656
-    },
-    "error": {
-      "files": 18,
-      "bytes": 110873
-    },
-    "environment": {
-      "files": 4,
-      "bytes": 55641
+      "bytes": 21586
     }
   },
   "declaredOnDemandInEager": {},

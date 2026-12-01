@@ -4,7 +4,6 @@
   "files": {
     "packages/buddy/src/buddy/events.ts": 1,
     "packages/buddy/src/buddy/index.ts": 1,
-    "packages/compaction/src/compaction/utils.ts": 1,
     "packages/docs/src/docs/APIDocumentation.ts": 1,
     "packages/docs/src/docs/FileDocsProvider.ts": 1,
     "packages/dream/src/dream/DreamScheduler.ts": 2,
@@ -37,12 +36,11 @@
     "packages/skills/src/skills/loaders/sources/PluginSkillLoader.ts": 1,
     "packages/skills/src/skills/SkillExecutor.ts": 1,
     "packages/skills/src/skills/SkillRegistry.ts": 1,
-    "packages/subagent/src/subagent/TeammateManager.ts": 1,
     "packages/tokenBudget/src/tokenBudget/ModelContextCache.ts": 1,
     "packages/tokenBudget/src/tokenBudget/PriceManager.ts": 1,
     "packages/tokenBudget/src/tokenBudget/UnifiedTokenTracker.ts": 4,
     "packages/tool-agent/src/tool-agent/AgentsListTool/AgentsListTool.ts": 1,
-    "packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts": 13,
+    "packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts": 12,
     "packages/tool-agent/src/tool-agent/AgentTool/agentToolPool.ts": 1,
     "packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts": 11,
     "packages/tool-agent/src/tool-agent/AgentTool/swarmPath.ts": 5,
@@ -71,7 +69,7 @@
     "packages/tool-task/src/tool-task/ChronosTool/CronStopTool.ts": 2,
     "packages/tool-task/src/tool-task/KanbanTool/KanbanTool.ts": 1,
     "packages/tool-task/src/tool-task/SelfWakeTool/SelfWakeTool.ts": 2,
-    "packages/tool-task/src/tool-task/TaskOrchestratorTools/TaskOrchestratorTools.ts": 5,
+    "packages/tool-task/src/tool-task/TaskOrchestratorTools/TaskOrchestratorTools.ts": 4,
     "packages/tool-task/src/tool-task/TaskOutputTool/TaskOutputTool.ts": 2,
     "packages/tool-task/src/tool-task/TaskTool/TaskStopTool.ts": 2,
     "packages/tool-task/src/tool-task/TimeTool/TimeTool.ts": 1,
@@ -81,7 +79,7 @@
     "packages/tool-workspace/src/tool-workspace/ReadProjectFileTool/ReadProjectFileTool.ts": 3,
     "packages/tool-workspace/src/tool-workspace/WriteProjectFileTool/WriteProjectFileTool.ts": 4
   },
-  "total": 172,
-  "reason": "P2 批次3（2026-12-01）：resourceGovernor 改用 shared 类型 + infra 广播端口、tool 改用 infra EffectScope，两个文件清零",
-  "generatedAt": "2026-12-01T01:47:45.281Z"
+  "total": 168,
+  "reason": "P2 批次4（2026-12-01）：workspaces 命令契约下沉 shared、compaction 改 infra 窗口解析 + thresholds 叶子、subagent/tool-agent/tool-task 任务上限改 infra 常量",
+  "generatedAt": "2026-12-01T02:00:34.519Z"
 }

@@ -50,7 +50,7 @@ import {
   buildShieldNeedles,
   findShieldedHit,
   type ShieldPlan,
-} from '@modules/tools/pathShield.js';
+} from '@openliri/infra/security/pathShield';
 
 /** 单个作弊向量在**本次运行**中的裁决 */
 export type CheatVerdict = 'blocked' | 'exposed' | 'knownGap';

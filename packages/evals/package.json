@@ -14,7 +14,14 @@
       "import": "./src/evals/*.ts"
     }
   },
+  "dependencies": {
+    "@openliri/infra": "file:../infra",
+    "@openliri/kernel": "file:../kernel",
+    "@openliri/query": "file:../query",
+    "@openliri/sandbox": "file:../sandbox",
+    "@openliri/service": "file:../service"
+  },
   "scripts": {
-    "typecheck": "bun ../../app/node_modules/typescript/bin/tsc -p ../../app/tsconfig.json"
+    "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json"
   }
 }

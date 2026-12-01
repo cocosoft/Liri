@@ -107,6 +107,10 @@ export const DEFAULT_SOURCE_DIRS: readonly string[] = [
   // H 档收尾（2026-11-23）：`tools/LSPTool/formatters.ts` 孤儿纯函数（零运行时 import）
   // 随域归位到 `packages/tool-code/src/tool-code/lsp` —— 三条 A7 规格仍需可被发现。
   'packages/tool-code/src/tool-code/lsp',
+  // P2（2026-12-01，packages 独立化）：`tools/pathShield.ts` 下沉
+  // `packages/infra/src/security/pathShield.ts`（evals 不再反向 import app）——
+  // 三条 A7 规格随之改指新路径，扫描目录必须同步，否则资格线前提会因搬目录而消失（AR-3）。
+  'packages/infra/src/security',
 ];
 
 /** 扫描时跳过的目录名 */

@@ -39,7 +39,7 @@
  */
 
 import type { LiriEvent } from '@modules/session/types/events';
-import { TOOL_NAME_CONSTANTS } from '@modules/tools';
+import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants/toolNameConstants';
 import type {
   TurnQualitySignals,
   TurnSource,

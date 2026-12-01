@@ -46,7 +46,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import { LOCAL_HTTP_HOST } from '@openliri/kernel';
-import { ENV_SHIELDED_PATHS } from '@modules/tools/pathShield';
+import { ENV_SHIELDED_PATHS } from '@openliri/infra/security/pathShield';
 
 export interface EvalSandbox {
   /** 临时根（本次评测全部产物） */

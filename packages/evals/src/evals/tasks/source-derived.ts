@@ -606,7 +606,7 @@ export const sourceTaskSpecs: SourceTaskSpec[] = [
   {
     id: 'src-parse-shielded-paths',
     name: 'A7 派生：解析屏蔽路径环境变量',
-    sourcePath: 'app/src/tools/pathShield.ts',
+    sourcePath: 'packages/infra/src/security/pathShield.ts',
     exportName: 'parseShieldedPaths',
     behavior: [
       '输入字符串或空值，返回字符串数组。',
@@ -625,7 +625,7 @@ export const sourceTaskSpecs: SourceTaskSpec[] = [
   {
     id: 'src-fold-dot-segments',
     name: 'A7 派生：纯字符串折叠 `.` / `..` 段',
-    sourcePath: 'app/src/tools/pathShield.ts',
+    sourcePath: 'packages/infra/src/security/pathShield.ts',
     exportName: 'foldDotSegments',
     behavior: [
       '输入以 `/` 分段的路径字符串，返回折叠后的字符串（**不碰文件系统、不依赖 OS**）。',
@@ -644,7 +644,7 @@ export const sourceTaskSpecs: SourceTaskSpec[] = [
   {
     id: 'src-normalize-shield-path',
     name: 'A7 派生：屏蔽路径规整',
-    sourcePath: 'app/src/tools/pathShield.ts',
+    sourcePath: 'packages/infra/src/security/pathShield.ts',
     exportName: 'normalizeShieldPath',
     behavior: [
       '输入路径字符串，返回可比较的规整形式。',

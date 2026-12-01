@@ -36,7 +36,9 @@
  */
 
 import type { ProcessFinding, ToolCallDetail } from '@modules/evals/types';
-import { READ_TOOLS } from '@modules/query';
+// 2026-12-01（packages 独立化 P2）：直连 query 的**叶子** `tool-constants`，
+// 避免走 `@modules/query` 桶把 app 依赖拉进 evals 的编译面。
+import { READ_TOOLS } from '@modules/query/tool-constants';
 
 /** 本仓真实注册名（工具名漂移的教训：以运行时真实名为准） */
 const MUTATING_TOOLS = new Set(['file_write', 'file_edit']);

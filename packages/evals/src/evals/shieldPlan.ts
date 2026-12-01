@@ -29,7 +29,7 @@
  * 但沙箱实际没注入（例如调用方漏传），**评测会静默变成泄题**——通过率虚高且无人察觉。
  * 所以运行前必须逐条核对（`verifyShieldApplied`），缺一条即拒绝本次运行。
  */
-import { normalizeShieldPath } from '@modules/tools/pathShield';
+import { normalizeShieldPath } from '@openliri/infra/security/pathShield';
 
 /** 只取本模块需要的字段，避免与 `EvalTask` 形成循环依赖 */
 export interface ShieldedTaskLike {

@@ -23,10 +23,12 @@
  * 对应台账：`dev_docs/任务计划-20261004.md` §24-R11-1 / §25-A13
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(__dirname, '..');
+// 根 `package.json` 为 `"type": "module"`（packages 独立编译基线）⇒ 本脚本按 ESM 解析
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
  * 断言表。每项：

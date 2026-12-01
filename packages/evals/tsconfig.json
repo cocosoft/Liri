@@ -1,10 +1,32 @@
 {
-  "extends": "../../app/tsconfig.json",
+  // P2（2026-12-01）：包自包含配置（不再 extends app/tsconfig.json）。
+  // evals 依赖 infra（防泄题/工具名常量）、service（会话事件类型）、sandbox 与 query 的**叶子**
+  // （tool-constants），均不触达 app/src；`@modules/*` 仅作兼容别名。
+  "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
-    "declaration": false,
-    "sourceMap": false,
-    "rootDir": "../.."
+    "baseUrl": ".",
+    "paths": {
+      "@openliri/evals": ["./src/evals/index.ts"],
+      "@openliri/evals/*": ["./src/evals/*"],
+      "@modules/evals": ["./src/evals/index.ts"],
+      "@modules/evals/*": ["./src/evals/*"],
+      "@openliri/kernel": ["../kernel/src/index.ts"],
+      "@openliri/kernel/*": ["../kernel/src/core/*"],
+      "@openliri/infra/*": ["../infra/src/*"],
+      "@openliri/service/*": ["../service/src/*"],
+      "@modules/session": ["../service/src/session/index.ts"],
+      "@modules/session/*": ["../service/src/session/*"],
+      "@openliri/channels/*": ["../channels/src/channels/*"],
+      "@modules/channels": ["../channels/src/channels/index.ts"],
+      "@modules/channels/*": ["../channels/src/channels/*"],
+      "@openliri/sandbox": ["../sandbox/src/sandbox/index.ts"],
+      "@openliri/sandbox/*": ["../sandbox/src/sandbox/*"],
+      "@modules/sandbox": ["../sandbox/src/sandbox/index.ts"],
+      "@modules/sandbox/*": ["../sandbox/src/sandbox/*"],
+      "@openliri/query/*": ["../query/src/query/*"],
+      "@modules/query/*": ["../query/src/query/*"],
+      "@shared/*": ["../../shared/*"]
+    }
   },
   "include": ["src/**/*"],
   "exclude": ["dist", "**/tests/**", "**/*.test.ts", "**/*.test.tsx"]

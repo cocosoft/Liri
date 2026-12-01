@@ -214,46 +214,37 @@ export function extractJsonArray(text: string): unknown {
 }
 
 /**
- * `@modules/ai` 既有入口的默认对话实现（**动态 import** —— 不进入 harness 静态依赖图）。
+ * 默认对话实现的**注入端口**（2026-12-01，packages 独立化 P2）
  *
- * 顺序：DB → registry 同步（使 `getClientForModel` 可解析）⇒ `aiService.generate(...)`，超时经 `AbortSignal`。
+ * **为什么需要**：默认实现对 `@modules/ai`（app/src）有动态 import ⇒ `packages/evals`
+ * 无法独立编译。改为**推送注入**：实现由 app 组合根注册（`app/src/evals/adversarialChatImpl.ts`，
+ * 经 `spiWiring` 与评测 CLI 包装脚本调用）；evals 内只保留结构契约。
+ *
+ * 未注册时 {@link createAiServiceChat} **抛错**（fail-closed）：调用点只在真实运行
+ * （需真实 LLM）时触发；单测一律显式注入 `chat`，不会走到这里（CS03 / AR-3）。
+ */
+let defaultChatFactory: (() => AdversarialChat) | undefined;
+
+/** 组合根注册（传 `undefined` 可清除，供测试隔离） */
+export function registerDefaultAdversarialChat(
+  factory: (() => AdversarialChat) | undefined
+): void {
+  defaultChatFactory = factory;
+}
+
+/**
+ * 默认对话实现（**由 app 注入**；`@modules/ai` 的动态 import 已移出本包）。
+ *
+ * 顺序：DB → registry 同步（使 `getClientForModel` 可解析）⇒ `aiService.generate(...)`，
+ * 超时经 `AbortSignal` —— 实现体见 `app/src/evals/adversarialChatImpl.ts`。
  */
 export function createAiServiceChat(): AdversarialChat {
-  return async ({ model, prompt, timeoutMs, maxTokens }) => {
-    const ai = await import('@modules/ai');
-    await ai.syncDBProvidersToRegistry();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await ai.aiService.generate(
-        [{ role: ai.AIMessageRole.USER, content: prompt }],
-        model,
-        { signal: controller.signal, max_tokens: maxTokens }
-      );
-      const content = typeof res.content === 'string' ? res.content : '';
-      if (content.length === 0) {
-        // 空内容可见化（2026-10-04 e2e 实测）：仅 `chars=0` 无法区分"推理耗尽 token"与"通道异常"。
-        // 记录 finish_reason / usage / 原始类型，供下次真机诊断（零行为变化，仅日志）。
-        const finishReason = res.finish_reason ?? null;
-        const truncated =
-          finishReason === 'length' || finishReason === 'max_tokens';
-        logger.warn('adversarial.proposer.chat_empty_content', {
-          model,
-          finishReason,
-          usage: res.usage ?? null,
-          contentType: typeof res.content,
-          // D-244①（2026-10-07）：给出**可操作提示** —— "推理耗尽 token 预算"与"通道异常"
-          // 的处理方式完全不同，仅凭 `chars=0` 无法判断该去调参还是查通道。
-          hint: truncated
-            ? `输出被 max_tokens 截断（当前 ${maxTokens}）⇒ 上调 --adversarial-max-tokens 或降低单轮提案数`
-            : '非截断导致空内容 ⇒ 检查通道 / 提示词',
-        });
-      }
-      return content;
-    } finally {
-      clearTimeout(timer);
-    }
-  };
+  if (!defaultChatFactory) {
+    throw new Error(
+      '[evals] 默认对话实现未注册：请在 app 组合根调用 registerDefaultAdversarialChat(...)'
+    );
+  }
+  return defaultChatFactory();
 }
 
 /**

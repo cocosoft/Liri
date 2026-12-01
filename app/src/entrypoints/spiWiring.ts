@@ -826,4 +826,16 @@ export async function registerAllSpis(
         createProjectStore(dataDir, new WorkItemStore(dataDir)),
     });
   }
+
+  // ---- evals 默认对话端口（2026-12-01，packages 独立化 P2）----
+  // `packages/evals` 的默认对话实现需要 `@modules/ai` ⇒ 已上移到 app 组合根
+  // （`app/src/evals/adversarialChatImpl.ts`），此处推送注入；评测 CLI 独立进程由
+  // `app/scripts/run-evals.ts` 做同一注册。行为与迁移前一致（含空内容可见化日志）。
+  {
+    const { registerDefaultAdversarialChat } =
+      await import('@modules/evals/adversarialProposer');
+    const { createAiServiceChatImpl } =
+      await import('../evals/adversarialChatImpl');
+    registerDefaultAdversarialChat(() => createAiServiceChatImpl());
+  }
 }

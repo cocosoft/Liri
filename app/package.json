@@ -17,7 +17,7 @@
     "dev:full": "bun run scripts/dev-watch.ts",
     "dev:core": "bun run scripts/dev-watch.ts --feature=DROP_CHANNELS_ALL",
     "start": "bun run src/main.ts",
-    "eval": "bun run ../packages/evals/src/evals/cli.ts",
+    "eval": "bun run scripts/run-evals.ts",
     "build": "bun build src/main.ts --outdir=dist --target=bun --external imapflow --external yoga-layout",
     "build:fence": "bun build src/entrypoints/fence.ts --outdir=dist --target=bun",
     "build:core": "bun run scripts/build-variant.ts --variant=core",

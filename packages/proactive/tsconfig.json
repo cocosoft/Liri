@@ -1,10 +1,21 @@
 {
-  "extends": "../../app/tsconfig.json",
+  // P2（2026-12-01）：包自包含配置（不再 extends app/tsconfig.json）。
+  // proactive 依赖 kernel / infra / service（通知持久化）与 channels（投递路由），均为包间引用。
+  "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
-    "declaration": false,
-    "sourceMap": false,
-    "rootDir": "../.."
+    "baseUrl": ".",
+    "paths": {
+      "@openliri/proactive/*": ["./src/proactive/*"],
+      "@modules/proactive/*": ["./src/proactive/*"],
+      "@openliri/kernel": ["../kernel/src/index.ts"],
+      "@openliri/kernel/*": ["../kernel/src/core/*"],
+      "@openliri/infra/*": ["../infra/src/*"],
+      "@openliri/service/*": ["../service/src/*"],
+      "@openliri/channels/*": ["../channels/src/channels/*"],
+      "@modules/channels": ["../channels/src/channels/index.ts"],
+      "@modules/channels/*": ["../channels/src/channels/*"],
+      "@shared/*": ["../../shared/*"]
+    }
   },
   "include": ["src/**/*"],
   "exclude": ["dist", "**/tests/**", "**/*.test.ts", "**/*.test.tsx"]

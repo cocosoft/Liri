@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { resolveTempDir } from '@openliri/infra/environment';
 import {
   buildPowerShellInvocation,
+  normalizeExecFailure,
   resolvePowerShellFailClosed,
   runPowerShellInWindowsSandbox,
   classifyPowerShellWriteDenial,
@@ -173,6 +174,45 @@ describe('buildPowerShellInvocation', () => {
     expect(decoded).toBe(
       "Get-ChildItem | Select-Object -First 5 | Select-String -NotMatch -SimpleMatch 'a''b'"
     );
+  });
+});
+
+describe('normalizeExecFailure（2026-12-01 超时误报）', () => {
+  test('exec 超时（killed + SIGTERM、报文无 timeout 字样）⇒ 归一为 ETIMEDOUT', () => {
+    // 真机取证（`session_mx4j0bqj027f79a7d0`）：Bun 的 exec 超时只给
+    // `Command failed: pwsh …`，code=null、stderr='' ⇒ 上游 isTimeout 判不出
+    const failure = normalizeExecFailure(
+      {
+        message: 'Command failed: pwsh -NoProfile -EncodedCommand AAAA',
+        killed: true,
+        signal: 'SIGTERM',
+        code: null,
+        stdout: '',
+        stderr: '',
+      },
+      60000
+    );
+    expect(failure.message).toBe('Command timed out after 60000ms (ETIMEDOUT)');
+  });
+
+  test('普通非 0 退出 ⇒ 保持原文，Buffer 形态的 stderr 不丢', () => {
+    const failure = normalizeExecFailure(
+      Object.assign(new Error('Command failed: pwsh …'), {
+        code: 1,
+        stdout: Buffer.from('Count\n-----\n    0'),
+        stderr: Buffer.from('Get-ChildItem : 找不到路径…'),
+      }),
+      60000
+    );
+    expect(failure.message).toBe('Command failed: pwsh …');
+    expect(failure.stdout).toContain('Count');
+    expect(failure.stderr).toContain('找不到路径');
+  });
+
+  test('非 Error 抛出物（字符串）也能给出报文', () => {
+    const failure = normalizeExecFailure('boom', 1000);
+    expect(failure.message).toBe('boom');
+    expect(failure.stderr).toBe('');
   });
 });
 

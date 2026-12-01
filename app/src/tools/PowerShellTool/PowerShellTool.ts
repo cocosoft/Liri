@@ -1403,13 +1403,18 @@ export class PowerShellTool extends BaseTool {
       });
 
       if (isTimeout) {
-        return createFailureResult('Command timed out', {
-          executionTime,
-          errorLevel: ErrorLevel.RETRYABLE,
-          // 2026-12-01：执行失败必须归类（此前落 `isError=true` 但 failureKind 空）
-          failureKind: 'tool_error',
-          metadata: { errorCategory: 'execution', errorCode: 'TIMEOUT' },
-        });
+        // 2026-12-01（真机 `session_mx4j0bqj027f79a7d0`）：只读递归扫描（含 node_modules）
+        // 跑满默认 60s 被杀。只报「Command timed out」模型无法判断该缩小范围还是调大超时。
+        return createFailureResult(
+          `Command timed out（${timeoutConfig}ms）：请缩小命令范围（限定子目录 / 排除 node_modules）或显式调大 timeout 参数后重试`,
+          {
+            executionTime,
+            errorLevel: ErrorLevel.RETRYABLE,
+            // 2026-12-01：执行失败必须归类（此前落 `isError=true` 但 failureKind 空）
+            failureKind: 'tool_error',
+            metadata: { errorCategory: 'execution', errorCode: 'TIMEOUT' },
+          }
+        );
       }
 
       // F7（2026-10-27）：失败报文不能只剩 `pwsh … -EncodedCommand <base64>`。

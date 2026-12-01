@@ -985,6 +985,8 @@ export function buildSandboxWriteDeniedResult(
     {
       executionTime,
       errorLevel: ErrorLevel.FATAL,
+      // 2026-12-01：沙箱写拒绝属安全拦截 ⇒ 与安全门同口径（此前归因空）
+      failureKind: 'safety_blocked',
       metadata: {
         errorCategory: 'security',
         errorCode: 'SANDBOX_WRITE_DENIED',
@@ -1404,6 +1406,8 @@ export class PowerShellTool extends BaseTool {
         return createFailureResult('Command timed out', {
           executionTime,
           errorLevel: ErrorLevel.RETRYABLE,
+          // 2026-12-01：执行失败必须归类（此前落 `isError=true` 但 failureKind 空）
+          failureKind: 'tool_error',
           metadata: { errorCategory: 'execution', errorCode: 'TIMEOUT' },
         });
       }
@@ -1421,6 +1425,9 @@ export class PowerShellTool extends BaseTool {
       return createFailureResult(failureDetail, {
         executionTime,
         errorLevel: ErrorLevel.RETRYABLE,
+        // 2026-12-01（真机 `session_mx4j0bqj027f79a7d0`）：执行失败此前不带 failureKind
+        // ⇒ 落盘归因空（INV-EC-O2）。通用执行失败归 `tool_error`。
+        failureKind: 'tool_error',
         metadata: { errorCategory: 'execution', errorCode: 'EXECUTION_FAILED' },
       });
     }

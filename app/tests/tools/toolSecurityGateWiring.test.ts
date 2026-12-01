@@ -23,6 +23,7 @@ import {
 import { standardizeCommand } from '../../src/tools/bash/commandNormalization.js';
 import { SandboxSecurityChecker } from '@modules/sandbox/SandboxSecurityChecker';
 import {
+  buildSandboxWriteDeniedResult,
   describePowerShellFailure,
   evaluatePowerShellSecurity,
   explainPowerShellNotAllowed,
@@ -318,6 +319,22 @@ describe('PowerShell allowlist：按语句动词判定', () => {
     expect(
       isPowerShellCommandAllowed('[System.IO.Path]::GetTempFileName()')
     ).toBe(false);
+  });
+
+  it('沙箱写拒绝带 failureKind=safety_blocked；执行失败带 tool_error', () => {
+    // 2026-12-01（真机 `session_mx4j0bqj027f79a7d0`）：这两条此前落 `isError=true` 但归因空
+    expect(buildSandboxWriteDeniedResult('拒绝访问', 1).failureKind).toBe(
+      'safety_blocked'
+    );
+    const src = readFileSync(
+      new URL(
+        '../../src/tools/PowerShellTool/PowerShellTool.ts',
+        import.meta.url
+      ),
+      'utf8'
+    );
+    expect(src).toContain("errorCode: 'EXECUTION_FAILED'");
+    expect(src).toContain("failureKind: 'tool_error'");
   });
 
   it('deny 分支带 failureKind=safety_blocked（与 bash 安全门同口径）', () => {

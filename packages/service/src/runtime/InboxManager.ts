@@ -52,38 +52,30 @@ import { countExpiredApprovalsOn } from './inbox/expiredCount.js';
 const logger = getLogger('runtime:inbox');
 
 // ─── 类型定义 ──────────────────────────────────────────
+// 2026-12-01（packages 独立化 P2）：载荷类型与状态常量下沉 `shared/types/inbox.ts`
+// （channels 读取待办/审批卡需要，service 不得与 channels 形成包级双向依赖）。
+// 本文件保留原出口 `@openliri/service/runtime/InboxManager`，消费者零改动。
+import {
+  INBOX_STATUS_EXPIRED,
+  INBOX_STATUS_PENDING,
+  INBOX_STATUS_PROCESSING,
+  type InboxChannelBinding,
+  type InboxItem,
+  type InboxItemStatus,
+  type InboxItemType,
+} from '@shared/types/inbox';
 
-export type InboxItemType = 'approval' | 'question' | 'authorization';
-export type InboxItemStatus =
-  | 'pending'
-  | 'processing'
-  | 'replied'
-  | 'expired'
-  | 'dismissed';
-
-/**
- * 状态字面量的**唯一事实源**（审批解析在 `runtime/inboxApproval` 里做 CAS 比较，
- * 不得再裸写 `'pending'` / `'processing'` —— 状态字面量棘轮要求登记或引用常量）
- */
-export const INBOX_STATUS_PENDING: InboxItemStatus = 'pending';
-export const INBOX_STATUS_PROCESSING: InboxItemStatus = 'processing';
-/** 2026-11-21：过期态字面量的同一事实源（启动续接闸门按它判「过期未决策」） */
-export const INBOX_STATUS_EXPIRED: InboxItemStatus = 'expired';
-
-/**
- * 渠道绑定（2026-11-11）：审批项要「回传渠道 / 在 IM 内解析」所需的**最小来源事实**。
- *
- * 为什么需要注入解析器：`inbox_items.channel_id` / `channel_session_id` / `trace_id`
- * 此前在三处生产调用点都没人写（真机库实测 171 条全为空）⇒ `relayReplyToChannel` 无触发源、
- * `TextApprovalParser` 也找不到待办。补齐点收敛在**本类提交路径**（唯一入口），
- * 由宿主（app 层）注入 resolver 提供会话 → 绑定的映射；service 不得反向 import app（R00-001）。
- */
-export interface InboxChannelBinding {
-  channelId?: string;
-  channelSessionId?: string;
-  channelConversationId?: string;
-  traceId?: string;
-}
+export {
+  INBOX_STATUS_EXPIRED,
+  INBOX_STATUS_PENDING,
+  INBOX_STATUS_PROCESSING,
+};
+export type {
+  InboxChannelBinding,
+  InboxItem,
+  InboxItemStatus,
+  InboxItemType,
+};
 
 export type InboxChannelResolver = (
   sessionId: string
@@ -182,30 +174,7 @@ export function resolveApprovalTtlMs(): number {
   );
 }
 
-export interface InboxItem {
-  id: string;
-  sessionId: string;
-  type: InboxItemType;
-  title: string;
-  message: string;
-  status: InboxItemStatus;
-  reply?: string;
-  options?: string[];
-  offlineCapable: boolean;
-  source: string;
-  metadata?: Record<string, unknown>;
-  createdAt: number;
-  updatedAt: number;
-  repliedAt?: number;
-  /** 来源渠道 ID（如 'qq', 'telegram'） */
-  channelId?: string;
-  /** 来源渠道会话 ID（ChannelSession.id） */
-  channelSessionId?: string;
-  /** 来源渠道会话的 conversationId（原始对话标识） */
-  channelConversationId?: string;
-  /** 全链路追踪 ID */
-  traceId?: string;
-}
+// `InboxItem` 已下沉 `shared/types/inbox.ts`（见上），此处只保留出口。
 
 /**
  * 2026-11-07（隐藏缺陷）：审批卡过期的**旁路监听器**（2026-11-24 随 FSZ-006 外迁）。

@@ -29,7 +29,7 @@
  *
  * 口径：只取**非空字符串**；全空 ⇒ `undefined`（不臆造来源，CS03）。
  */
-import type { InboxChannelBinding } from '@openliri/service/runtime/InboxManager';
+import type { InboxChannelBinding } from '@shared/types/inbox';
 
 export function pickChannelBinding(
   meta: Record<string, unknown> | undefined

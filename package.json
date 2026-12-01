@@ -13,5 +13,9 @@
   },
   "scripts": {
     "typecheck": "bun run --filter '*' typecheck"
-  }
+  },
+  "trustedDependencies": [
+    "protobufjs",
+    "sharp"
+  ]
 }

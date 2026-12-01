@@ -15,6 +15,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   isEnvironmentProbeFailure,
   isExpectedNonzeroExit,
+  isNotFoundProbeFailure,
   lastCommandSegment,
 } from '../../src/tools/bash/exitSemantics';
 import { classifyTurn } from '@modules/query/ReActLoop';
@@ -65,6 +66,38 @@ describe('isExpectedNonzeroExit：检查/测试类命令的非零退出', () => 
     no('npx tsc --noEmit', 0);
     expect(isExpectedNonzeroExit({ command: '', exitCode: 1 })).toBe(false);
     expect(isExpectedNonzeroExit({ command: 'npx tsc --noEmit' })).toBe(false);
+  });
+});
+
+// 2026-12-01（真机 `session_mx4j0bqj027f79a7d0`）：`git ls-files --error-unmatch <path>`
+// 非零退出 = 目标未被跟踪 ⇒ 归 `not_found`（此前空归因）
+describe('isNotFoundProbeFailure：目标不存在探测', () => {
+  it('git ls-files --error-unmatch 非零退出（含管道 / 2>&1）⇒ true', () => {
+    expect(
+      isNotFoundProbeFailure({
+        command: 'git ls-files --error-unmatch docs 2>&1 | findstr /R "."',
+        exitCode: 1,
+      })
+    ).toBe(true);
+    expect(
+      isNotFoundProbeFailure({
+        command: 'cd X && git ls-files --error-unmatch app/src/nope.ts',
+        exitCode: 1,
+      })
+    ).toBe(true);
+  });
+
+  it('负向：exit=0 / 普通 git 命令 / 空命令 ⇒ false', () => {
+    expect(
+      isNotFoundProbeFailure({
+        command: 'git ls-files --error-unmatch docs',
+        exitCode: 0,
+      })
+    ).toBe(false);
+    expect(isNotFoundProbeFailure({ command: 'git status', exitCode: 1 })).toBe(
+      false
+    );
+    expect(isNotFoundProbeFailure({ command: '', exitCode: 1 })).toBe(false);
   });
 });
 

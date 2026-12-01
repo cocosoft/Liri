@@ -359,6 +359,9 @@ export function createChatManagerTAORDeps(
             toolCallId: tc.id,
             toolName: tc.name,
             error: 'Aborted: cascade abort triggered by sibling tool failure',
+            // 2026-12-01（真机 `session_mx4j7x0gb232b2c97b`）：级联中止属 `aborted`
+            // （Q5 中性分型），此前落 `isError=true` 但归因空。
+            failureKind: 'aborted',
           });
         }
         return results;
@@ -387,6 +390,7 @@ export function createChatManagerTAORDeps(
             toolCallId: tc.id,
             toolName: tc.name,
             error: 'Skipped: cascade abort triggered',
+            failureKind: 'aborted',
           });
           continue;
         }

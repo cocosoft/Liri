@@ -83,14 +83,17 @@ describe('G-8 工具回传接入点（createToolResultMessage）', () => {
     result,
   });
 
-  it('默认（空注册）⇒ result 原文进入消息 content（零行为变更）', () => {
+  it('默认（空注册）⇒ 已知秘密形态仍去敏（2026-12-01 落盘前去敏）', () => {
     const svc = new MessageServiceImpl();
     const msg = svc.createToolResultMessage(
       makeResult({ note: `key=${FAKE_SECRET}` }) as never,
       { sessionId: 's-1' }
     );
     const value = (msg.content[0] as { value: string }).value;
-    expect(value).toContain(FAKE_SECRET);
+    // 2026-12-01（真机 session_mx433mdt40288b9d5b）：已知秘密形态（sk-/ghp_/AKIA/…）
+    // 无条件落盘前去敏 —— 不再依赖 OUTPUT_GUARD 是否注册。
+    expect(value).not.toContain(FAKE_SECRET);
+    expect(value).toContain('[REDACTED]');
   });
 
   it('注册敏感护栏 ⇒ 消息 content 内打码（不落盘、不回灌模型）', () => {

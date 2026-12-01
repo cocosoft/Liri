@@ -10,7 +10,7 @@
  * - 多种Agent类型
  */
 import { randomUUID } from 'crypto';
-import { getTaskConcurrencyLimits } from '@modules/tasks/limits';
+import { getTaskConcurrencyLimits } from '@openliri/infra/constants/taskLimits';
 import {
   Tool,
   ToolInfo,

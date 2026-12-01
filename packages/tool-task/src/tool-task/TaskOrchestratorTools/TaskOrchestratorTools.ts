@@ -15,7 +15,7 @@ import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContex
 import { taskRegistry, DisplayStatus } from '@modules/tasks';
 import { TaskStatus } from '@modules/tasks/types';
 import { NoteTask } from '@modules/tasks';
-import { getTaskConcurrencyLimits } from '@modules/tasks/limits';
+import { getTaskConcurrencyLimits } from '@openliri/infra/constants/taskLimits';
 import { pickTaskText } from '@modules/tools/utils/ToolUtils';
 import {
   CreateTaskListOutputSchema,

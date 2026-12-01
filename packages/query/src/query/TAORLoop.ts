@@ -71,8 +71,10 @@ import type { VerifierAgentConfig } from './VerifierAgent.js';
 import { FileTAORCheckpointStorage } from './FileTAORCheckpointStorage.js';
 import * as ckptLifecycle from './checkpointStorageLifecycle.js';
 import type { ChatMessage } from '@modules/ai/models/types.js';
+import type { RawToolResult } from './ReActLoop.js';
 // LRO-D5（2026-10-26）：跳过回填抽到叶子模块；结果映射用 ReActLoop.toToolResultEntries
 import { fillSkippedResults } from './taor/roundResults.js';
+import { buildTaorToolMessage } from './taor/toolMessages.js';
 import { shrinkOversizedRawResults } from './taor/toolResultBudget.js';
 import { ReActLoop, toToolResultEntries } from './ReActLoop.js';
 import type {
@@ -741,6 +743,8 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       toolName?: string;
       result?: unknown;
       error?: string;
+      /** LRO-09：工具侧结构化失败分类（如 safety_blocked / permission_denied） */
+      failureKind?: RawToolResult['failureKind'];
     }>;
     try {
       executedResults = await this.deps.executeTools(
@@ -833,22 +837,10 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       const isEmpty =
         r && !r.error && (r.result === null || r.result === undefined);
       if (hasError || isEmpty) roundHadErrors = true;
-      this.messages.push({
-        role: 'tool',
-        content: r
-          ? JSON.stringify(
-              r.result ??
-                r.error ?? {
-                  _toolError: 'empty_result',
-                  hint: '工具未返回有效结果，请告知用户遇到了什么问题',
-                }
-            )
-          : JSON.stringify({
-              _toolError: 'no_result',
-              hint: '工具调用失败，未获取到任何结果，请告知用户',
-            }),
-        tool_call_id: tc.id,
-      } as ChatMessage);
+      // 2026-12-01：失败归因随消息携带（见 `taor/toolMessages.ts` 头注）
+      this.messages.push(
+        buildTaorToolMessage(tc.id, tc.name, r) as unknown as ChatMessage
+      );
     }
     this._lastRoundHadToolErrors = roundHadErrors;
 

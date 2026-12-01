@@ -730,7 +730,9 @@ export function createChatManagerTAORDeps(
             ctx.sessionId,
             msg.content as string,
             'tool',
-            (msg as { tool_call_id?: string }).tool_call_id
+            (msg as { tool_call_id?: string }).tool_call_id,
+            // 2026-12-01：失败归因随消息落盘（否则 TAOR 路径全部记 success）
+            (msg as { metadata?: Record<string, unknown> }).metadata
           );
           persistedFingerprints.add(fp);
           persisted++;

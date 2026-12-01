@@ -26,6 +26,7 @@ import type {
   SendMessageOptions,
 } from '@modules/session/types/message.js';
 import type { ToolCall, ToolResult } from '@modules/session/types/tool.js';
+import type { ToolFailureKind } from '@openliri/infra/utils/toolContract';
 // S4（2026-10-19）：条目形状收敛到单一真源（含 `expiresAt`）
 import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInteractions';
 // 2026-10-23（`/effort` 第二步）：会话元数据 → 本轮思考配置
@@ -99,6 +100,7 @@ export interface TaorContextDeps {
       toolName: string;
       result: unknown;
       error?: string;
+      failureKind?: ToolFailureKind;
     },
     options: { sessionId: string }
   ) => Message;
@@ -218,14 +220,35 @@ export function buildTAORContext(
     },
     executeTool: (toolCall, opts) => deps.executeTool(toolCall, opts),
     persistMessage: (sid, content, role, toolCallId, metadata) => {
+      const isToolError =
+        role === 'tool' &&
+        (metadata as { isError?: unknown } | undefined)?.isError === true;
+      const meta = metadata as
+        | { error?: unknown; failureKind?: unknown; toolName?: unknown }
+        | undefined;
       const msg =
         role === 'tool'
           ? deps.createToolResultMessage(
               {
                 toolCallId: toolCallId || '',
-                toolName: '',
+                toolName:
+                  typeof meta?.toolName === 'string' ? meta.toolName : '',
                 result: content,
-                error: undefined,
+                // 2026-12-01：失败必须带 error/failureKind —— 此前恒 undefined，
+                // TAOR 路径的拒绝/跳过全部按"成功"落盘（isError 永假）。
+                ...(isToolError
+                  ? {
+                      error:
+                        typeof meta?.error === 'string'
+                          ? meta.error
+                          : String(meta?.error ?? content),
+                      ...(typeof meta?.failureKind === 'string'
+                        ? {
+                            failureKind: meta.failureKind as ToolFailureKind,
+                          }
+                        : {}),
+                    }
+                  : {}),
               },
               { sessionId: sid }
             )

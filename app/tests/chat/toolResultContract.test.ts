@@ -105,4 +105,26 @@ describe('工具结果三态契约', () => {
       toolResultState: 'success',
     });
   });
+
+  it('审批挂起 ⇒ pending-approval（不是 success，也不是 error）', () => {
+    const pending = {
+      status: 'awaiting_approval',
+      message: '工具需要审批',
+      pendingApproval: true,
+      inboxId: 'inbox-1',
+    };
+    expect(classifyToolResult({ result: pending })).toBe('pending-approval');
+
+    const msg = createMessageService().createToolResultMessage(
+      toolResult({ result: pending })
+    );
+    expect(msg.metadata).toMatchObject({
+      toolResultState: 'pending-approval',
+      pendingApproval: true,
+    });
+    expect(
+      (msg.metadata as Record<string, unknown>)['isError']
+    ).toBeUndefined();
+    expect(msg.status).not.toBe('failed');
+  });
 });

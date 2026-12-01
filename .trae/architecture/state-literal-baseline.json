@@ -67,7 +67,6 @@
       "app/src/chat/services/SessionCheckpointService.ts",
       "app/src/chat/services/StreamingAutoCheckpoint.ts",
       "app/src/chat/streaming/AdvancedStreamingProcessor.ts",
-      "app/src/commands/builtin/chrome/Chrome.ts",
       "app/src/commands/builtin/passes/Passes.ts",
       "app/src/commands/builtin/plugins/Plugins.ts",
       "app/src/commands/cron/Cron.ts",

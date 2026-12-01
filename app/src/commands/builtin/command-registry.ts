@@ -62,16 +62,6 @@ export const colorCommand: Command = {
   load: loadExecute('./color/Color.js'),
 };
 
-/** Chrome集成 */
-export const chromeCommand: Command = {
-  type: 'action',
-  name: 'chrome',
-  description: 'Chrome集成',
-  argumentHint: '[status|connect|disconnect|tabs|screenshot|help]',
-  whenToUse: '当你需要与Chrome浏览器交互时',
-  load: loadExecute('./chrome/Chrome.js'),
-};
-
 /** 桌面模式 */
 export const desktopCommand: Command = {
   type: 'action',

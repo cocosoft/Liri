@@ -163,7 +163,6 @@ export { releaseNotesCommand } from './builtin/command-registry.js';
 export { thinkbackCommand } from './builtin/command-registry.js';
 export { statuslineCommand } from './builtin/command-registry.js';
 export { rateLimitOptionsCommand } from './builtin/command-registry.js';
-export { chromeCommand } from './builtin/command-registry.js';
 export { btwCommand } from './builtin/command-registry.js';
 export { tagCommand } from './builtin/command-registry.js';
 export { colorCommand } from './builtin/command-registry.js';

@@ -98,7 +98,6 @@ export { releaseNotesCommand } from './command-registry.js';
 export { thinkbackCommand } from './command-registry.js';
 export { statuslineCommand } from './command-registry.js';
 export { rateLimitOptionsCommand } from './command-registry.js';
-export { chromeCommand } from './command-registry.js';
 export { btwCommand } from './command-registry.js';
 export { tagCommand } from './command-registry.js';
 

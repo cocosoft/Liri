@@ -10,6 +10,10 @@
 
 import { describe, it, expect } from 'bun:test';
 import { extractPendingToolCallsFromMessages } from '@modules/query/taor/pendingToolCalls.js';
+import {
+  extractAnsweredToolCallIds,
+  extractAwaitingApprovalToolCallIds,
+} from '../../src/chat/utils/pendingToolCalls';
 import type { ChatMessage } from '@modules/ai/models/types.js';
 
 const assistant = (
@@ -135,5 +139,44 @@ describe('extractPendingToolCallsFromMessages（F1）', () => {
       toolName: 'grep',
       args: { pattern: 'a' },
     });
+  });
+});
+
+/**
+ * 2026-12-01（真机 `session_mx433mdt40288b9d5b`）：审批续跑重复执行修复的纯函数。
+ *
+ * 现场：同一 callId 先落 `awaiting_approval` 占位、批准后再落真实结果（审计两条），
+ * 但检查点的 `completedToolCallIds` 落后 ⇒ 续跑把整批重放（同 callId 两次 HTTP 201）。
+ */
+describe('extractAwaitingApproval / extractAnsweredToolCallIds', () => {
+  const block = (id: string, value: unknown) => ({
+    role: 'tool',
+    content: [{ type: 'tool_result', value, toolCallId: id }],
+    metadata: { toolCallId: id },
+  });
+  const awaiting = (id: string) =>
+    block(id, {
+      status: 'awaiting_approval',
+      message: '工具需要审批',
+      pendingApproval: true,
+      inboxId: 'inbox-1',
+    });
+
+  it('只有占位 ⇒ awaiting，未答', () => {
+    const messages = [awaiting('tc-1')];
+    expect([...extractAwaitingApprovalToolCallIds(messages)]).toEqual(['tc-1']);
+    expect([...extractAnsweredToolCallIds(messages)]).toEqual([]);
+  });
+
+  it('只有真实结果 ⇒ 已答，不再重放', () => {
+    const messages = [block('tc-2', '{"ok":true}')];
+    expect([...extractAwaitingApprovalToolCallIds(messages)]).toEqual([]);
+    expect([...extractAnsweredToolCallIds(messages)]).toEqual(['tc-2']);
+  });
+
+  it('占位 + 真实结果（审计两条）⇒ 以真实结果为准：已答、不重放', () => {
+    const messages = [awaiting('tc-3'), block('tc-3', '{"ok":true}')];
+    expect([...extractAwaitingApprovalToolCallIds(messages)]).toEqual([]);
+    expect([...extractAnsweredToolCallIds(messages)]).toEqual(['tc-3']);
   });
 });

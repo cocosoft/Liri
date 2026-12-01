@@ -52,7 +52,8 @@ export function extractAwaitingApprovalToolCallIds(
     metadata?: { toolCallId?: unknown } | undefined;
   }>
 ): Set<string> {
-  const ids = new Set<string>();
+  const awaiting = new Set<string>();
+  const answered = new Set<string>();
   for (const m of messages) {
     if (m.role !== 'tool') continue;
     const metaId = m.metadata?.toolCallId;
@@ -76,10 +77,65 @@ export function extractAwaitingApprovalToolCallIds(
       if (block?.type !== 'tool_result') continue;
       const id = block.toolCallId ?? messageCallId;
       if (typeof id !== 'string' || !id) continue;
-      if (isAwaitingApprovalPayload(block.value)) ids.add(id);
+      if (isAwaitingApprovalPayload(block.value)) awaiting.add(id);
+      else answered.add(id);
     }
   }
-  return ids;
+  // 2026-12-01（真机 `session_mx433mdt40288b9d5b`）：同一调用可能先落
+  // `awaiting_approval` 占位、批准后再落真实结果（审计轨迹两条并存）。此时**不得**
+  // 再把它当"待审批必须重放"——否则每次续跑都会再执行一次已完成调用。
+  for (const id of answered) awaiting.delete(id);
+  return awaiting;
+}
+
+/**
+ * 从已落盘消息中提取**已答**的 tool_call id（2026-12-01，审批续跑重复执行修复）。
+ *
+ * 与 {@link extractAwaitingApprovalToolCallIds} 同一解析口径（三处 call id 来源 + 块形态），
+ * 但语义相反：只要存在**非 awaiting_approval** 的结果块，就视为已答。
+ *
+ * 用途：检查点里的 `completedToolCallIds` 可能落后于实际落盘结果（尤其 TAOR 路径不逐工具
+ * 更新检查点）⇒ 续跑会把"已完成但未记入检查点"的调用整批重放（真机实证：同 callId 两次
+ * HTTP 201）。续跑前用本函数与检查点集合并集，保证**已答不重放**。
+ */
+export function extractAnsweredToolCallIds(
+  messages: ReadonlyArray<{
+    role?: string;
+    content?: unknown;
+    toolCallId?: string;
+    metadata?: { toolCallId?: unknown } | undefined;
+  }>
+): Set<string> {
+  const awaiting = extractAwaitingApprovalToolCallIds(messages);
+  const answered = new Set<string>();
+  for (const m of messages) {
+    if (m.role !== 'tool') continue;
+    const metaId = m.metadata?.toolCallId;
+    const messageCallId =
+      m.toolCallId ?? (typeof metaId === 'string' ? metaId : undefined);
+    const rawBlocks = m.content;
+    const blocks: Array<{
+      type?: string;
+      value?: unknown;
+      toolCallId?: string;
+    }> = Array.isArray(rawBlocks)
+      ? (rawBlocks as Array<{
+          type?: string;
+          value?: unknown;
+          toolCallId?: string;
+        }>)
+      : [];
+    for (const block of blocks) {
+      if (block?.type !== 'tool_result') continue;
+      const id = block.toolCallId ?? messageCallId;
+      if (typeof id !== 'string' || !id) continue;
+      if (!isAwaitingApprovalPayload(block.value)) answered.add(id);
+    }
+    if (messageCallId && !awaiting.has(messageCallId))
+      answered.add(messageCallId);
+  }
+  for (const id of awaiting) answered.delete(id);
+  return answered;
 }
 
 /**

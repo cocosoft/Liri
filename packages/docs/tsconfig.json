@@ -1,10 +1,21 @@
 {
-  "extends": "../../app/tsconfig.json",
+  // P2（2026-12-01）：包自包含配置（不再 extends app/tsconfig.json）。
+  // docs 依赖 infra（窗口/错误/契约）与 tool-agent 的**纯类型叶子** SkillTool/types；
+  // frontmatter 已下沉 shared。包间映射保留 `@modules/*` 兼容别名。
+  "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
-    "declaration": false,
-    "sourceMap": false,
-    "rootDir": "../.."
+    "baseUrl": ".",
+    "paths": {
+      "@openliri/docs": ["./src/docs/index.ts"],
+      "@openliri/docs/*": ["./src/docs/*"],
+      "@modules/docs": ["./src/docs/index.ts"],
+      "@modules/docs/*": ["./src/docs/*"],
+      "@openliri/kernel": ["../kernel/src/index.ts"],
+      "@openliri/kernel/*": ["../kernel/src/core/*"],
+      "@openliri/infra/*": ["../infra/src/*"],
+      "@openliri/tool-agent/*": ["../tool-agent/src/tool-agent/*"],
+      "@shared/*": ["../../shared/*"]
+    }
   },
   "include": ["src/**/*"],
   "exclude": ["dist", "**/tests/**", "**/*.test.ts", "**/*.test.tsx"]

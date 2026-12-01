@@ -6,7 +6,8 @@
 import { readFile, readdir, stat } from 'fs/promises';
 import { join, relative, basename, dirname } from 'path';
 import { resolvePyappHome } from '@openliri/infra/environment';
-import { parseTags } from '@modules/knowledge/frontmatter';
+// 2026-12-01（packages 独立化 P2）：frontmatter 纯函数已下沉 `shared/utils/frontmatter.ts`。
+import { parseTags } from '@shared/utils/frontmatter';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';

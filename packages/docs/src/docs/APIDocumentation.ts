@@ -4,9 +4,12 @@
  * 提供API参考文档自动生成功能
  */
 
-import type { Tool } from '@modules/tools/types/Tool';
-import type { Command } from '@modules/commands/types';
-import { SkillDefinition } from '@modules/tools';
+// 2026-12-01（packages 独立化 P2）：三者都改指**低层契约/包**，不再经 app 的
+// `@modules/tools` / `@modules/commands` 桶（Tool 契约在 infra；Command 契约在 infra
+// `utils/commandContract`；SkillDefinition 在 tool-agent 的纯类型叶子）。
+import type { Tool } from '@openliri/infra/utils/toolContract/Tool';
+import type { Command } from '@openliri/infra/utils/commandContract';
+import type { SkillDefinition } from '@openliri/tool-agent/SkillTool/types';
 
 export interface APIDoc {
   title: string;

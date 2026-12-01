@@ -137,7 +137,9 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
   });
 
   test('B2b：A2A_TASKS_PATH 真源在 types/a2a.ts（与 A2A_RPC_PATH 同处）；两消费侧不再各自定义', () => {
-    const truth = read('src/types/a2a.ts');
+    // 2026-12-01（packages 独立化 P2）：实现下沉 `shared/types/a2a.ts`
+    // （`app/src/types/a2a.ts` 仅保留 re-export）⇒ 真源断言读共享契约。
+    const truth = read('../shared/types/a2a.ts');
     expect(truth).toMatch(/export const A2A_TASKS_PATH = '\/v1\/a2a\/tasks';/);
     expect(truth).toContain('单一事实源');
     // 两消费侧：均不再定义本地副本，且都从真源模块导入

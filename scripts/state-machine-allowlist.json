@@ -209,7 +209,7 @@
       "reason": "REPL 工具会话态（工具局部）"
     },
     {
-      "file": "app/src/types/a2a.ts",
+      "file": "shared/types/a2a.ts",
       "exportName": "A2A_TERMINAL_STATES",
       "reason": "**派生筛选集**（A2ATaskState 的终态子集，供协议判定），非状态定义本身"
     }

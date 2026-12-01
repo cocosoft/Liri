@@ -23,7 +23,7 @@
  * 工作空间查询命令
  * 负责列出、查看详情、显示帮助
  */
-import type { CommandContext, CommandResult } from '@modules/commands';
+import type { CommandContext, CommandResult } from '@shared/types/command';
 import * as Registry from '../WorkspaceRegistry';
 import * as Storage from '../WorkspaceStorage';
 

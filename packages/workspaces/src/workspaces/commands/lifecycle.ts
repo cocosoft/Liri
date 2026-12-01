@@ -23,7 +23,7 @@
  * 工作空间生命周期命令
  * 负责创建、重命名、删除、关闭工作空间
  */
-import type { CommandContext, CommandResult } from '@modules/commands';
+import type { CommandContext, CommandResult } from '@shared/types/command';
 import { getLogger } from '@openliri/infra/monitoring';
 import * as Registry from '../WorkspaceRegistry';
 import * as Storage from '../WorkspaceStorage';

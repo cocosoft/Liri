@@ -65,6 +65,7 @@ import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInter
 // 2026-11-06（审批根因簇 P0-1）：识别「等待审批」的 tool_call —— 批准后必须重放
 // 2026-11-12：`planToolReplay` —— 审批未落定的调用不得重放（否则重复写 awaiting_approval）
 import {
+  extractAnsweredToolCallIds,
   extractAwaitingApprovalToolCallIds,
   planToolReplay,
 } from '../utils/pendingToolCalls.js';
@@ -379,6 +380,13 @@ export class ChatStreamResume {
 
       // 1. 恢复会话状态
       const session = await deps.getOrLoadSession(sessionId);
+      // 2026-12-01（真机 `session_mx433mdt40288b9d5b`）：检查点可能**落后于已落盘结果**
+      // （TAOR 路径不逐工具更新检查点）⇒ 仅按检查点的 `completedToolCallIds` 过滤会把
+      // 已完成的调用整批重放（实证：同 callId 两次 HTTP 201、结果重复落盘）。
+      // 以**实际已落盘消息**为准补一份已答集，与检查点合并后再重建剩余调用。
+      const liveMessages = Array.isArray(session.messages)
+        ? [...session.messages]
+        : [];
       session.messages = checkpoint.messages;
       // P1-2（2026-11-06）：续跑即"用户已处理" ⇒ 内存态同步复位。
       // 存储态由上面的 `resumeSessionState` 复位（已把 requires_action 视作可恢复态），
@@ -397,14 +405,21 @@ export class ChatStreamResume {
       // 而待审批调用的结果以"成功形状"落盘 ⇒ 被视为已完成 ⇒ 日志打印
       // 「所有工具已完成，无需恢复」，批准后什么都没发生。
       const awaitingApprovalIds = extractAwaitingApprovalToolCallIds(
-        session.messages
+        liveMessages.length > 0 ? liveMessages : session.messages
       );
+      // 2026-12-01：检查点已答集 ∪ 实际已落盘已答集（防止检查点落后导致整批重放）
+      const completedIds = [
+        ...new Set([
+          ...completedToolCallIds,
+          ...extractAnsweredToolCallIds(liveMessages),
+        ]),
+      ];
       // P3-2（复杂度清理）：剩余调用重建外移为 `rebuildRemainingToolCalls`（**逐字搬迁**）
       const { accumulatedContent, remainingToolCalls, stillWaitingApproval } =
         await rebuildRemainingToolCalls({
           sessionId,
           messages: session.messages,
-          completedToolCallIds,
+          completedToolCallIds: completedIds,
           awaitingApprovalIds,
           isAwaitingUserApproval: deps.isAwaitingUserApproval,
         });
@@ -508,7 +523,7 @@ export class ChatStreamResume {
       logger.info('resumeStream: 开始恢复执行', {
         sessionId,
         stepIndex,
-        completedToolCount: completedToolCallIds.length,
+        completedToolCount: completedIds.length,
         remainingToolCount: remainingToolCalls.length,
         // 2026-11-06：其中有多少是"审批已通过、需要重放"的调用
         replayedAwaitingApproval: remainingToolCalls.filter((tc) =>

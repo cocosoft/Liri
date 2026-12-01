@@ -106,6 +106,21 @@ describe('工具结果三态契约', () => {
     });
   });
 
+  it('工具结果中的已知秘密形态落盘前去敏', () => {
+    const secret = 'sk-abcdefghijklmnopqrstuvwxyz012345';
+    const msg = createMessageService().createToolResultMessage(
+      toolResult({
+        result: `{"api_key":"${secret}","authorization":"Bearer ${secret}"}`,
+      }),
+      { sessionId: 's1' }
+    );
+    const value = String(
+      (msg.content as Array<{ value?: unknown }>)[0]?.value ?? ''
+    );
+    expect(value).not.toContain(secret);
+    expect(value).toContain('[REDACTED]');
+  });
+
   it('审批挂起 ⇒ pending-approval（不是 success，也不是 error）', () => {
     const pending = {
       status: 'awaiting_approval',

@@ -21,6 +21,7 @@ import {
 } from '@modules/session/types/message';
 import type { ToolUse, ToolResult } from '@modules/session/types/tool';
 import { runRegisteredOutputGuards } from '@openliri/infra/security/outputGuardRegistry';
+import { redactSecretsFully } from '@openliri/infra/security/scanner/secret';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   EMPTY_SUCCESS_TOOL_RESULT_TEXT,
@@ -506,6 +507,29 @@ export class MessageServiceImpl implements MessageService {
       });
       resultJson = gatedResult.text;
     }
+    // 2026-12-01（真机 `session_mx433mdt40288b9d5b`）：**落盘前去敏**。
+    // 工具结果（如 `file_read` 读凭据文件）此前原样进入 messages/events/transcript/FTS
+    // （实证：同一 api_key 在 messages 出现 82 次、FTS 分片 4 次）。本函数既是「落盘」
+    // 也是「回灌模型」的单一收口 ⇒ 在此做一次即可同时覆盖三面。
+    // 只用**已知秘密形态表**（`redactSecretsFully`：sk- / ghp_ / AKIA / Bearer / 连接串），
+    // 不做激进的长 hex/base64 截断，避免误伤代码/哈希类结果。
+    const redactedPayload = redactSecretsFully(resultJson ?? '');
+    const redactedError = toolResult.error
+      ? redactSecretsFully(String(toolResult.error))
+      : null;
+    const errorText = redactedError?.hit
+      ? redactedError.text
+      : toolResult.error;
+    if (redactedPayload.hit || redactedError?.hit) {
+      logger.warn('createToolResultMessage:secret_redacted', {
+        sessionId: options?.sessionId ?? toolResult.sessionId,
+        toolCallId: toolResult.toolCallId,
+        toolName: toolResult.toolName,
+        payloadHit: redactedPayload.hit,
+        errorHit: redactedError?.hit === true,
+      });
+      resultJson = redactedPayload.text;
+    }
     // 2026-11-01：三态判定收敛到 `toolResultContract`（CS01 归一化）。
     // 此前只有「失败 / 其它」两态 ⇒ 成功但无输出时模型收到 `""` 或空，
     // 与「调用没生效」不可区分（`undefined` 甚至直接落成 `undefined`）。
@@ -537,10 +561,10 @@ export class MessageServiceImpl implements MessageService {
       hasError &&
       payloadText.length > 0 &&
       normalizeForCompare(payloadText) ===
-        normalizeForCompare(String(toolResult.error));
+        normalizeForCompare(String(errorText));
 
     const errorPrefix = hasError
-      ? `⚠️ 工具执行失败: ${toolResult.error}\n\n请基于此错误调整后续方案，不要默默切换为其他工具。`
+      ? `⚠️ 工具执行失败: ${errorText}\n\n请基于此错误调整后续方案，不要默默切换为其他工具。`
       : '';
     const value = hasError
       ? payloadText.length === 0 || payloadIsSameAsError

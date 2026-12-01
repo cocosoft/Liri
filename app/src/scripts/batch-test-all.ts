@@ -89,7 +89,6 @@ const ALL_COMMANDS = [
   'thinkback',
   'statusline',
   'rate-limit-options',
-  'chrome',
   'btw',
   'tag',
   'color',

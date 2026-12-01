@@ -10,9 +10,9 @@ import { handleError } from '@openliri/infra/error/handleError';
 import { formatToolNotifySummary } from './toolNotifySummary';
 import { ExecutionAbortedError } from '@openliri/infra/error/executionAborted';
 import type {
-  ExecutionManager,
-  ExecutionLease,
-} from '@openliri/service/execution';
+  ChannelExecutionLease,
+  ChannelExecutionManager,
+} from '../servicePorts';
 import {
   STREAM_IDLE_TIMEOUT_MS,
   LONG_TASK_PLACEHOLDER_AFTER_MS,
@@ -49,8 +49,8 @@ export interface ConsumeStreamDeps {
     unknown
   >;
   cancelController: AbortController;
-  executionManager: ExecutionManager;
-  lease: ExecutionLease;
+  executionManager: ChannelExecutionManager;
+  lease: ChannelExecutionLease;
   message: MessageContext;
   channelName: string;
   traceId: string;

@@ -32,6 +32,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error';
+import { getChannelServicePorts } from '../servicePorts';
 
 const logger = getLogger('channels:textApproval');
 
@@ -129,11 +130,11 @@ export async function processTextApproval(
   });
 
   try {
-    const { resolveInboxApproval } =
-      await import('@openliri/service/runtime/inboxApproval');
-
     const reply = intent === 'approve' ? 'approve' : 'reject';
-    const outcome = await resolveInboxApproval(inboxItemId, reply);
+    const outcome = await getChannelServicePorts().inbox.resolveApproval(
+      inboxItemId,
+      reply
+    );
 
     if (outcome.kind === 'ok') {
       logger.info('Text approval processed', {

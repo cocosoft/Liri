@@ -7,6 +7,7 @@ import type { ChannelId, MessageContext } from '../types/IChannel.js';
 import { channelEventBus, ChannelEvents } from '../events/ChannelEventBus.js';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import { getChannelServicePorts } from '../servicePorts';
 
 const logger = getLogger('channels:session');
 
@@ -408,8 +409,7 @@ export class ChannelSessionManager extends EventEmitter {
    */
   async linkInboxItem(sessionId: string, inboxItemId: string): Promise<void> {
     try {
-      const { inboxManager } =
-        await import('@openliri/service/runtime/InboxManager');
+      const inboxManager = getChannelServicePorts().inbox.manager();
       await inboxManager.linkSession(sessionId, inboxItemId);
     } catch (err) {
       await handleError(err, {
@@ -425,8 +425,7 @@ export class ChannelSessionManager extends EventEmitter {
    */
   async getInboxItemIds(sessionId: string): Promise<string[]> {
     try {
-      const { inboxManager } =
-        await import('@openliri/service/runtime/InboxManager');
+      const inboxManager = getChannelServicePorts().inbox.manager();
       const items = await inboxManager.getBySession(sessionId);
       return items.map((i) => i.id);
     } catch (err) {

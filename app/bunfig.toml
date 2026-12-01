@@ -10,6 +10,9 @@ preload = [
   "./tests/setupIsolateAgentStore.ts",
   "./tests/setupIsolateSecurityAudit.ts",
   "./tests/setupIsolateDataDir.ts",
+  # 2026-12-01（packages 独立化 P2）：channels 不再 import service 值，
+  # 测试期按生产同一映射注册注入端口（否则 fail-closed 抛错）。
+  "./tests/setupChannelServicePorts.ts",
 ]
 pathIgnorePatterns = [
   "data/testing/**",

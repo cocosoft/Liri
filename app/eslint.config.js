@@ -91,6 +91,10 @@ export default [
           // 若改走 `@modules/channels` 桶会把整个通道面（26 通道实现）拉进对话热路径
           // ⇒ 与 `channels/ChannelCatalog` 的"规范子入口"同口径，按文件名精确豁免。
           '\\/channels\\/binding$',
+          // P2（2026-12-01，channels 去 service 依赖）：`channels/servicePorts` 是**窄注入端口**
+          // （只放结构契约 + 注册/取值，零实例、零生命周期）。组合根与测试 preload 需要直连注册；
+          // 若走 `@modules/channels` 桶会把整个通道面拉进启动/测试面，与 `channels/binding` 同口径豁免。
+          '\\/channels\\/servicePorts$',
           // P1（2026-11-13，session 并入 `packages/service`）：`session/yield` 是**产出/续跑注册表**
           // 的窄子入口（chat 的 ReAct 循环与恢复链每轮读写它）；走 `@modules/session` 桶会把
           // 整个会话面（网关 / FTS / EventLog）拉进对话热路径，与 `channels/binding` 同口径豁免。

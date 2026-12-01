@@ -11,6 +11,7 @@ import { finalizeMessage } from '../dedup/index';
 import { recordMessageRejected } from '../monitoring/ChannelMetrics.js';
 import { handleError } from '@openliri/infra/error/handleError';
 import type { MessageContext } from '../types/IChannel';
+import { getChannelServicePorts } from '../servicePorts';
 import type { RouteResult } from './messageRouterContract';
 
 export interface TextApprovalInput {
@@ -138,8 +139,7 @@ export async function tryHandleTextApproval(
     const items = await channelSessionManager.getInboxItemIds(channelSessionId);
     if (items.length === 0) return null;
 
-    const { inboxManager } =
-      await import('@openliri/service/runtime/InboxManager');
+    const inboxManager = getChannelServicePorts().inbox.manager();
     for (const itemId of items) {
       const item = await inboxManager.get(itemId);
       if (!item || item.status !== 'pending') continue;

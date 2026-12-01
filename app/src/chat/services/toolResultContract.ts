@@ -15,9 +15,17 @@
  */
 
 import type { ToolResult } from '@modules/session/types/tool';
+// 2026-12-01（真机 `session_mx433mdt40288b9d5b`）：审批挂起态必须与"成功"区分 ——
+// 占位结果（`{status:'awaiting_approval', pendingApproval:true}`）不能记成 success，
+// 否则统计/UI 把它当已完成工具（批准前就显示"完成"）。
+import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
 
-/** 工具结果三态：失败 / 成功但无输出 / 成功且有输出 */
-export type ToolResultTristate = 'error' | 'empty-success' | 'success';
+/** 工具结果状态：失败 / 等待审批 / 成功但无输出 / 成功且有输出 */
+export type ToolResultTristate =
+  | 'error'
+  | 'pending-approval'
+  | 'empty-success'
+  | 'success';
 
 /**
  * 「成功但无输出」时回灌模型的正文明文。
@@ -35,6 +43,8 @@ export function classifyToolResult(
   toolResult: Pick<ToolResult, 'result' | 'error'>
 ): ToolResultTristate {
   if (toolResult.error) return 'error';
+  // 审批挂起：不是终态，也不是失败（批准后会产出真正的结果）
+  if (isAwaitingApprovalPayload(toolResult.result)) return 'pending-approval';
   const result: unknown = toolResult.result;
   if (result === undefined || result === null) return 'empty-success';
   if (typeof result === 'string' && result.trim() === '') {

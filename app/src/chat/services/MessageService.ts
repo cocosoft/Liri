@@ -591,6 +591,11 @@ export class MessageServiceImpl implements MessageService {
               ...(options?.metadata ?? {}),
               ...(toolResult.toolName ? { toolName: toolResult.toolName } : {}),
               toolResultState: tristate,
+              // 2026-12-01：审批挂起落显式标记 —— 下游（统计/UI/续跑）据此跳过，
+              // 不再把"等待审批"当已完成工具。
+              ...(tristate === 'pending-approval'
+                ? { pendingApproval: true }
+                : {}),
             },
           }),
     });

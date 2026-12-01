@@ -69,6 +69,8 @@ export function createImageConvertTool(): Tool {
           executionTime: Date.now() - startTime,
           output: '',
           errorOutput: safeInput.error!,
+          // §8.7（2026-12-01）：路径守卫拒绝属越界类失败（此前空归因）
+          failureKind: 'workspace_escape',
           metadata: { errorCode: MediaErrorCode.PATH_INSECURE },
           executionId: `img_convert_${Date.now()}`,
           toolName: 'media_image_convert',
@@ -83,6 +85,8 @@ export function createImageConvertTool(): Tool {
           executionTime: Date.now() - startTime,
           output: '',
           errorOutput: safeOutput.error!,
+          // §8.7（2026-12-01）：输出路径越界同样归为 workspace_escape
+          failureKind: 'workspace_escape',
           metadata: { errorCode: MediaErrorCode.PATH_INSECURE },
           executionId: `img_convert_${Date.now()}`,
           toolName: 'media_image_convert',
@@ -103,6 +107,8 @@ export function createImageConvertTool(): Tool {
             executionTime: Date.now() - startTime,
             output: '',
             errorOutput: result.error || '',
+            // §8.7（2026-12-01）：图像转换失败归类为执行异常
+            failureKind: 'tool_error',
             metadata: { errorCode: MediaErrorCode.PROCESS_FAILED },
             executionId: `img_convert_${Date.now()}`,
             toolName: 'media_image_convert',
@@ -145,6 +151,8 @@ export function createImageConvertTool(): Tool {
           executionTime: Date.now() - startTime,
           output: '',
           errorOutput: String(err),
+          // §8.7（2026-12-01）：未预期异常归类为执行异常
+          failureKind: 'tool_error',
           metadata: { errorCode: MediaErrorCode.PROCESS_FAILED },
           executionId: `img_convert_${Date.now()}`,
           toolName: 'media_image_convert',

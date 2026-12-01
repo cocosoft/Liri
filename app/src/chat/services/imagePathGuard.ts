@@ -206,6 +206,8 @@ export async function guardImageInputPath(
       toolName: toolCall.name,
       result: null,
       error: `Invalid path: ${inputPath} is not in known image paths. Available paths: ${knownPaths.join(', ')}`,
+      // §8.7（2026-12-01）：路径校验拒绝必须带失败分类，否则事件层空归因
+      failureKind: 'tool_error',
     },
   };
 }

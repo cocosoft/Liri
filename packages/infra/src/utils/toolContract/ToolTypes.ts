@@ -3,6 +3,8 @@
  * 定义工具系统的基础类型和接口
  */
 
+import type { ToolFailureKind } from './ToolResult';
+
 /**
  * 工具定义接口
  */
@@ -197,6 +199,15 @@ export interface ToolExecutionResult {
 
   /** 错误信息 */
   error?: string;
+
+  /**
+   * 失败分类（LRO-09 / INV-EC-O2）。
+   *
+   * 2026-12-01（§8.7）：`ToolDefinition` 风格插件工具只回 `{success,error}`，
+   * 经 `ToolDefinitionAdapter.mapExecutionResult` 映射后 `failureKind` 必被丢弃
+   * ⇒ 事件层空归因。插件实现可在此声明分类，由适配器透传。
+   */
+  failureKind?: ToolFailureKind;
 
   /** 错误代码 */
   errorCode?: string;

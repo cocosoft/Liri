@@ -9,6 +9,7 @@ import type {
   ToolResult,
   ToolUseContext,
 } from '@openliri/infra/utils/toolContract/Tool';
+import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolResult';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join, resolve } from 'path';
 import { deflateSync } from 'zlib';
@@ -22,6 +23,17 @@ import {
   type LangKey,
 } from '@openliri/infra/system/i18n/languageProfiles';
 const logger = getLogger('tools:PDFTool:PDFTool');
+
+/**
+ * §8.7（2026-12-01）：统一失败出口。
+ * 此前各出口只回 `{success:false,error}`，无 `failureKind` ⇒ 事件层空归因（历史 1 条）。
+ */
+function pdfFailure(
+  message: string,
+  failureKind: ToolFailureKind = 'tool_error'
+): ToolResult {
+  return { success: false, error: message, failureKind };
+}
 
 interface PDFInput {
   action: 'generate' | 'extract' | 'info';
@@ -494,11 +506,9 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       const isDeclaredAction = action === 'generate';
       const isLegacyAction = action === 'extract' || action === 'info';
       if (!isDeclaredAction && !isLegacyAction) {
-        return {
-          success: false,
-          error:
-            'action must be one of: generate（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）',
-        };
+        return pdfFailure(
+          'action must be one of: generate（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）'
+        );
       }
 
       switch (action) {
@@ -512,11 +522,9 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
             (input as unknown as { content_file?: string }).content_file!.trim()
               .length > 0;
           if (!hasContent && !hasContentFile) {
-            return {
-              success: false,
-              error:
-                'content 或 content_file 必须提供一个（generate 需要正文内容，content_file 从本地文件读取可避免复述长内容导致 token 爆炸）',
-            };
+            return pdfFailure(
+              'content 或 content_file 必须提供一个（generate 需要正文内容，content_file 从本地文件读取可避免复述长内容导致 token 爆炸）'
+            );
           }
 
           // content_file 优先：md/html/txt/docx 等经 ConverterEngine 转 md；纯文本兜底 readFileSync
@@ -526,10 +534,10 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
               (input as unknown as { content_file: string }).content_file
             );
             if (!existsSync(src)) {
-              return {
-                success: false,
-                error: `content_file 指定的文件不存在: ${src}`,
-              };
+              return pdfFailure(
+                `content_file 指定的文件不存在: ${src}`,
+                'not_found'
+              );
             }
             try {
               const { getConverterEngine } =
@@ -556,10 +564,9 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
                 length: effectiveContent.length,
               });
             } catch (e) {
-              return {
-                success: false,
-                error: `content_file 读取失败: ${src}（${e instanceof Error ? e.message : String(e)}）`,
-              };
+              return pdfFailure(
+                `content_file 读取失败: ${src}（${e instanceof Error ? e.message : String(e)}）`
+              );
             }
           } else {
             effectiveContent = content as string;
@@ -570,10 +577,10 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
           const lang = resolveLanguage(undefined, effectiveContent);
           const font = resolvePdfFont(lang, effectiveContent);
           if (!font) {
-            return {
-              success: false,
-              error: `PDF 生成失败：语言 ${lang} 无可用字体（候选字体探测全部失败），已中止生成`,
-            };
+            return pdfFailure(
+              `PDF 生成失败：语言 ${lang} 无可用字体（候选字体探测全部失败），已中止生成`,
+              'env_unavailable'
+            );
           }
           const { buffer, pages, cjkFont } = generateSimplePDF(
             docTitle,
@@ -618,46 +625,37 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
 
         case 'extract': {
           if (!filepath) {
-            return {
-              success: false,
-              error: 'filepath is required for extract action',
-            };
+            return pdfFailure('filepath is required for extract action');
           }
           // P4b（2026-10-16）：原实现返回 `success: true` + 占位文本
           // （`text: '[PDF text extraction requires a PDF parsing library]'`）—— 属**假成功**
           // （CS04：模型会把占位符当成提取结果）⇒ 改为 **fail-closed** 并给出可用替代路径。
-          return {
-            success: false,
-            error:
-              'PDF text extraction is not available in this build (the pdf-parse library is not installed). ' +
+          return pdfFailure(
+            'PDF text extraction is not available in this build (the pdf-parse library is not installed). ' +
               'Use `media_pdf_extract` to extract text from a PDF, or `file_read` (PDF is converted to Markdown automatically).',
-          };
+            'env_unavailable'
+          );
         }
 
         case 'info': {
           if (!filepath) {
-            return {
-              success: false,
-              error: 'filepath is required for info action',
-            };
+            return pdfFailure('filepath is required for info action');
           }
           // P4b（2026-10-16）：同上 —— 原为 `success: true` + `pages: 'unknown'`（假成功）⇒ fail-closed。
-          return {
-            success: false,
-            error:
-              'PDF metadata is not available in this build (the pdf-parse library is not installed). ' +
+          return pdfFailure(
+            'PDF metadata is not available in this build (the pdf-parse library is not installed). ' +
               'Use `file_read` to read the PDF content (converted to Markdown).',
-          };
+            'env_unavailable'
+          );
         }
 
         default:
-          return { success: false, error: `Unhandled action: ${action}` };
+          return pdfFailure(`Unhandled action: ${action}`);
       }
     } catch (error) {
-      return {
-        success: false,
-        error: `PDF tool failed: ${error instanceof Error ? error.message : String(error)}`,
-      };
+      return pdfFailure(
+        `PDF tool failed: ${error instanceof Error ? error.message : String(error)}`
+      );
     }
   }
 }

@@ -72,6 +72,8 @@ function mapExecutionResult(
     status: result.success
       ? ToolExecutionStatus.SUCCESS
       : ToolExecutionStatus.FAILURE,
+    // §8.7（2026-12-01）：插件式工具声明的失败分类必须透传，否则事件层空归因
+    ...(result.failureKind ? { failureKind: result.failureKind } : {}),
   };
 }
 

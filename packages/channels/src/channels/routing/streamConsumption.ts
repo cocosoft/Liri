@@ -8,7 +8,7 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
 import { formatToolNotifySummary } from './toolNotifySummary';
-import { ExecutionAbortedError } from '@openliri/service/execution';
+import { ExecutionAbortedError } from '@openliri/infra/error/executionAborted';
 import type {
   ExecutionManager,
   ExecutionLease,

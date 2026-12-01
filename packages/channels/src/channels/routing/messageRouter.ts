@@ -81,10 +81,12 @@ import { applyAttachmentPolicy } from './attachmentPolicy';
 // PR1（2026-10-09）：Execution 生命周期（ownership + generation fencing；详见 spec）
 // PR2（2026-10-09）：类型化中止原因（替代 error.message 文案匹配；CS02）
 import {
+  isExecutionAbortedError,
+} from '@openliri/infra/error/executionAborted';
+import {
   emitOwnershipDecision,
   getExecutionManager,
   getSessionOwner,
-  isExecutionAbortedError,
   resolveMessageOwnership,
   waitForOwnership,
   type OwnershipDecision,

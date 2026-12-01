@@ -10,7 +10,10 @@
  *   1. specifier 为 `@modules/<ns>`，且 `<ns>` 在 app tsconfig 中**落到 app/src**
  *      （值不含 `packages/`）⇒ 违规；
  *   2. 相对 specifier 解析后落在 `<repo>/app/` 下 ⇒ 违规；
- *   3. `import()` / `require()` 的**字面量**同样计入（动态导入不是豁免）。
+ *   3. `import()` / `require()` 的**字面量**同样计入（动态导入不是豁免）；
+ *   4. **类型导入同样计入**（`import type` / `export type` / `import { type X }`）——
+ *      它们虽在运行期被擦除，但 L1「不含 app/src 也能 tsc」照样要求模块可解析。
+ *      2026-12-01 前用 `Bun.Transpiler.scanImports`，会整条丢弃类型导入 ⇒ 漏判（已修正）。
  *
  * 基线（棘轮）：`.trae/architecture/package-independence-baseline.json` 按**文件 → 次数**锁定
  * 存量，只减不增；新增文件/新增次数 ⇒ exit 1。收编存量：
@@ -21,6 +24,7 @@
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
+import ts from 'typescript';
 
 const REPO_ROOT = process.env.PYAPP_PROJECT_DIR
   ? resolve(process.env.PYAPP_PROJECT_DIR)
@@ -162,57 +166,60 @@ interface Hit {
 }
 
 /**
- * Bun 运行时最小类型面（本脚本在 `tsconfig.root-scripts.json` 下检查，
- * 该配置未引入 `bun` 类型包 ⇒ 用 `globalThis` 局部声明，避免新增类型依赖）。
- */
-interface ImportRecord {
-  path?: string;
-}
-interface ImportScanner {
-  scanImports(src: string): ImportRecord[];
-}
-interface BunGlobal {
-  Transpiler: new (opts: { loader: 'ts' | 'tsx' }) => ImportScanner;
-}
-const bunGlobal = (globalThis as unknown as { Bun: BunGlobal }).Bun;
-
-/**
  * 提取一个文件里的所有 import specifier（含 import / export-from / `import()` / `require()`）。
  *
- * 用 `Bun.Transpiler.scanImports` 做**语法级**扫描：字符串/模板里的示例代码（如 docs 包的
- * 代码片段）不会被误判成依赖 —— 这是纯 regex 做不到的（探针实证：字符串中的 `from 'x'` 被忽略）。
+ * ⚠️ 为什么用 TypeScript AST，而不是 `Bun.Transpiler.scanImports`（2026-12-01 判据修正）：
+ * 后者把**类型导入整条丢弃**（`import type` / `export type` 编译期被擦除）⇒ 类型级反向依赖
+ * 完全不计入基线。实测 `packages/workspaces` 的 3 处 `@modules/commands` 正是类型导入，
+ * 旧实现从未报出（靠人工 grep 才发现）—— 与 AR-3「检查器漏判不得当通过」同级。
+ * AST 对字符串 / 注释里的示例代码同样不误判，故不会把 docs 包里的代码片段算成依赖。
  */
-const TS_SCANNER = new bunGlobal.Transpiler({ loader: 'ts' });
-const TSX_SCANNER = new bunGlobal.Transpiler({ loader: 'tsx' });
-
 function collectSpecs(
   src: string,
   file: string
 ): Array<{ spec: string; line: number }> {
-  let scanned: Array<{ path?: string }> = [];
-  try {
-    const scanner = file.endsWith('.tsx') ? TSX_SCANNER : TS_SCANNER;
-    scanned = scanner.scanImports(src) as Array<{ path?: string }>;
-  } catch (err) {
-    console.warn(
-      `⚠️ [package-independence] 扫描失败（跳过该文件）: ${file}: ${String(err)}`
-    );
-    return [];
-  }
-  // 行号仅用于报错定位：优先在去注释文本里找 specifier 的首次出现
-  const text = stripComments(src);
-  return scanned
-    .map((imp) => {
-      const spec = typeof imp.path === 'string' ? imp.path : '';
-      if (spec === '') return null;
-      const idx =
-        text.indexOf(`'${spec}'`) >= 0
-          ? text.indexOf(`'${spec}'`)
-          : text.indexOf(`"${spec}"`);
-      const line = idx >= 0 ? text.slice(0, idx).split('\n').length : 0;
-      return { spec, line };
-    })
-    .filter((x): x is { spec: string; line: number } => x !== null);
+  const sf: ts.SourceFile = ts.createSourceFile(
+    file,
+    src,
+    ts.ScriptTarget.Latest,
+    /* setParentNodes */ true,
+    file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+  );
+  const out: Array<{ spec: string; line: number }> = [];
+  const lineOf = (node: ts.Node): number =>
+    sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      const spec = node.moduleSpecifier;
+      if (spec && ts.isStringLiteral(spec)) {
+        out.push({ spec: spec.text, line: lineOf(node) });
+      }
+    } else if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference)
+    ) {
+      const expr = node.moduleReference.expression;
+      if (ts.isStringLiteral(expr)) {
+        out.push({ spec: expr.text, line: lineOf(node) });
+      }
+    } else if (ts.isCallExpression(node)) {
+      const isDynamicImport =
+        node.expression.kind === ts.SyntaxKind.ImportKeyword;
+      const isRequire =
+        ts.isIdentifier(node.expression) && node.expression.text === 'require';
+      const arg = node.arguments[0];
+      if (
+        (isDynamicImport || isRequire) &&
+        arg &&
+        ts.isStringLiteralLike(arg)
+      ) {
+        out.push({ spec: arg.text, line: lineOf(node) });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return out;
 }
 
 function collectHits(appNs: Set<string>): Hit[] {

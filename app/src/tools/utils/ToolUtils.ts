@@ -535,9 +535,15 @@ export function buildMissingSegmentCandidateHint(
     .sort();
   if (dirs.length === 0) return null;
 
-  const shown = dirs.slice(0, 20);
+  // A4（2026-12-02 前端巡检）：此前列 20 项，根盘符下会把
+  // `$Recycle.Bin / Program Files / Windows …` 全抖给模型（噪声远大于信息）。
+  // 收敛到 5 项并显式告知总数，模型仍能据此改写路径。
+  const MAX_SHOWN = 5;
+  const shown = dirs.slice(0, MAX_SHOWN);
   const more =
-    dirs.length > shown.length ? `（共 ${dirs.length} 个，仅列前 20）` : '';
+    dirs.length > shown.length
+      ? `（共 ${dirs.length} 个，仅列前 ${MAX_SHOWN}）`
+      : '';
   return `目录 "${missing}" 在 "${ancestor}" 下不存在；同级现有目录: ${shown.join(', ')}${more}`;
 }
 

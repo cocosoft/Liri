@@ -19,7 +19,7 @@
 | `agent` | external | none | external / external / declared:static | no | — | — | yes | pass |
 | `ask_user_question` | external | none | — / external / derived:effects | yes | — | — | — | pass |
 | `broadcast` | external | none | — / external / derived:effects | no | — | — | — | pass |
-| `browser` | external | none | — / external / derived:effects | no | 100000 | — | — | pass |
+| `browser` | external | none | external / external / declared:dynamic | no | 100000 | — | — | pass |
 | `browser_vision` | external | none | — / external / derived:effects | no | — | — | — | pass |
 | `channel` | external | none | — / external / derived:effects | no | — | — | — | pass |
 | `computer_use` | external | none | external / external / declared:dynamic | no | — | — | — | pass |

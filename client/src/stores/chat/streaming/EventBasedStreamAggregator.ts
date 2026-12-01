@@ -208,6 +208,8 @@ export class EventBasedStreamAggregator {
                         ? JSON.stringify(tc.result)
                         : "",
                   isError: tc.status === "failed",
+                  // 2026-12-02：把结构化失败归因带进事件（not_found ≠ 执行失败）
+                  ...(tc.failureKind ? { failureKind: tc.failureKind } : {}),
                 },
               });
             }
@@ -229,6 +231,9 @@ export class EventBasedStreamAggregator {
               name: chunk.toolCall.name,
               args: chunk.toolCall.arguments,
               messageId: chunk.messageId,
+              ...(chunk.toolCall.failureKind
+                ? { failureKind: chunk.toolCall.failureKind }
+                : {}),
             },
           });
           // todo_write 特殊语义：实时转 todo 事件（不等 tool/result）

@@ -59,6 +59,8 @@ import {
   buildExecutedToolResultEntry,
   // Q5（2026-11-30）：中止结果的唯一构造（`status='aborted'`，不是工具失败）
   buildAbortedToolResult,
+  // 2026-12-02：工具进度队列——执行期实时透传（取代"结束后批量补发"）
+  createToolProgressQueue,
   type ParallelBatchItem,
   type ToolRoundResults,
 } from './toolResultPostProcess.js';
@@ -796,6 +798,8 @@ export class ReActToolLoop extends ReActLoop<
     // M3-T3.2（2026-08-31）：读类并发批次——isConcurrencySafe 工具批量并发执行，
     // 其余严格串行。遇到非并发安全工具或循环结束时 flush。
     const parallelBatch: ParallelBatchItem[] = [];
+    // 2026-12-02：本轮共用进度队列——执行期边收边由 _pumpProgress 透传（完成后丢弃残留）。
+    const progressQueue = createToolProgressQueue();
 
     try {
       // 4. 循环检测：对本轮工具调用预检（critical 中止，warning 记录）
@@ -1049,14 +1053,11 @@ export class ReActToolLoop extends ReActLoop<
           args: tc.input,
         });
 
-        // 2026-08-24 进度链路打通：收集工具执行中的细粒度进度回调，
-        // 工具完成后批量 yield tool_progress 事件（reactEventsToChunks 已实现
-        // 500ms 节流 → status chunk "工具执行中 X%"），与心跳 execution_phase 互补。
+        // 2026-12-02：进度由 _pumpProgress 执行期实时透传（原实现结束后批量补发 ⇒ 滞后 + 残留）。
         // M3-T3.2（2026-08-31）：读类并发——isConcurrencySafe 工具入批次并发执行，
         // 其余严格串行（对齐 openworker _parallel_safe：low-risk 读并发、写/shell 独占）。
         // 并发工具 start 顺序保持调用顺序；结果落盘/检查点由 _flushParallelBatch 统一
         // 按序后处理（_postProcessToolResult），保证 tool/result 消息与检查点顺序一致。
-        const progressEvents: number[] = [];
         const executeRun = () =>
           this.ctx.executeTool(
             {
@@ -1070,7 +1071,7 @@ export class ReActToolLoop extends ReActLoop<
               onProgress: (p) => {
                 const data = (p.data ?? {}) as { percentage?: number };
                 if (typeof data.percentage === 'number') {
-                  progressEvents.push(data.percentage);
+                  progressQueue.push(tc.id, data.percentage);
                 }
               },
             }
@@ -1081,7 +1082,6 @@ export class ReActToolLoop extends ReActLoop<
         if (concurrencySafe) {
           parallelBatch.push({
             tc,
-            progressEvents,
             run: executeRun,
             remainingToolCalls: calls
               .filter((c) => c.id !== tc.id)
@@ -1097,18 +1097,16 @@ export class ReActToolLoop extends ReActLoop<
         yield* this.toolResultPostProcess._flushParallelBatch(
           parallelBatch,
           results,
-          processedResults
+          processedResults,
+          progressQueue
         );
-        // 2026-09-01 P1：abort 时立即以"已中止"错误结果 fallback（见 _raceToolAbort）
-        const toolResult = await this.toolResultPostProcess._raceToolAbort(
-          executeRun,
-          () => buildAbortedToolResult(tc)
+        // abort ⇒ 立即以"已中止"结果 fallback；进度在执行期实时透传（完成后残留丢弃）。
+        const toolResult = yield* this.toolResultPostProcess._pumpProgress(
+          this.toolResultPostProcess._raceToolAbort(executeRun, () =>
+            buildAbortedToolResult(tc)
+          ),
+          progressQueue
         );
-
-        // 工具完成后批量产出 tool_progress 事件（细粒度百分比进度）
-        for (const percentage of progressEvents) {
-          yield { type: 'tool_progress', callId: tc.id, progress: percentage };
-        }
 
         // 遗漏 2（2026-08-14 复查）：审批等待态判定提前（原 L381 重复计算，现合并）。
         // 审批等待工具不触发 onToolCall('end')——否则 CoreAPIImpl 误发 "✅ Tool completed"、
@@ -1255,7 +1253,8 @@ export class ReActToolLoop extends ReActLoop<
       yield* this.toolResultPostProcess._flushParallelBatch(
         parallelBatch,
         results,
-        processedResults
+        processedResults,
+        progressQueue
       );
 
       // P2-1（2026-11-04）：**每轮汇总**一行 —— 替代逐工具 `onToolCall start/end` 的 INFO 放大

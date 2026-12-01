@@ -184,6 +184,8 @@ export interface StreamChunk {
     | "resume"
     | "tool_retry"
     | "compaction"
+    // 2026-12-02：工具执行中间进度（`工具执行中 N%`，流式中可见、完成后清理）
+    | "tool_progress"
     // A1 T4/T5（2026-10-05）：挂起提问 fail-closed 结算（用户可见）
     | "suspension_settled";
   /** 压缩状态阶段（仅 statusType='compaction' 时存在）：compacting=进行中 / done=完成 */
@@ -306,6 +308,9 @@ function parseSseChunk(chunk: Record<string, unknown>): StreamChunk | null {
           status:
             (chunk.__pyapp_tool_status as "running" | "completed" | "failed") ||
             "running",
+          failureKind:
+            (chunk.__pyapp_tool_failure_kind as string | undefined) ||
+            undefined,
         },
         _meta: chunk.__pyapp_meta as Record<string, unknown> | undefined,
       };
@@ -1073,6 +1078,10 @@ export const chatService = {
                     name: tc.function?.name || "",
                     arguments: parsedArgs,
                     status: chunk.__pyapp_tool_status || "running",
+                    // 2026-12-02：主链同样解析失败归因（此前只在 resume 的 parseSseChunk 里补过）
+                    failureKind:
+                      (chunk.__pyapp_tool_failure_kind as string | undefined) ||
+                      undefined,
                   },
                   // F1 修复（2026-08-24）：主链路透传 messageId（与 parseSseChunk 对齐）
                   messageId: (chunk.__pyapp_message_id as string) || undefined,

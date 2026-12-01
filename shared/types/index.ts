@@ -139,6 +139,7 @@ export type {
 
 export {
   STATUS_TYPE,
+  TOOL_FAILURE_KIND,
   TRANSIENT_STATUS_TYPES,
   isTransientStatusType,
 } from './status-types';

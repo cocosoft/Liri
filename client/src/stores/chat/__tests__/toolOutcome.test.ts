@@ -56,6 +56,25 @@ describe("deriveToolOutcome（工具结果态单一派生）", () => {
     expect(deriveToolOutcome({ status: "canceled" })).toBe("interrupted");
   });
 
+  it("有失败归因但 isError=false（not_found 等）⇒ not_success（不谎报完成/失败）", () => {
+    expect(
+      deriveToolOutcome({ status: "completed", failureKind: "not_found" }),
+    ).toBe("not_success");
+    expect(
+      deriveToolOutcome({ failureKind: "permission_denied", result: "x" }),
+    ).toBe("not_success");
+    // 组头同样不得显示「已完成」
+    expect(
+      deriveGroupOutcome([
+        { type: "tool_call", toolCall: { status: "completed" } },
+        {
+          type: "tool_call",
+          toolCall: { status: "completed", failureKind: "not_found" },
+        },
+      ]),
+    ).toBe("not_success");
+  });
+
   it("无显式状态但有结果 ⇒ completed；无状态无结果 ⇒ interrupted", () => {
     expect(deriveToolOutcome({ result: "ok" })).toBe("completed");
     expect(deriveToolOutcome({})).toBe("interrupted");

@@ -29,6 +29,9 @@ interface SessionListItemProps {
     workspaceId?: string | null;
     /** 持久化状态（#23：`paused` / `error` 需要可见徽标） */
     status?: SessionStatus;
+    /** A6（2026-12-02）：崩溃恢复 / 启动对账标记 ⇒ 徽标悬停补真实原因 */
+    crashRecovery?: string;
+    statusReconcile?: string;
   };
   isActive: boolean;
   isEditing: boolean;
@@ -81,6 +84,12 @@ function SessionListItem({
     : null;
   /** #23：状态徽标；2026-11-21 追加「审批已过期（未执行）」（正常态返回 null，不渲染） */
   const statusBadge = resolveSessionBadge(session);
+  /** A6（2026-12-02）：徽标提示 = 通用说明 + 真实原因摘要（后端有持久化标记时才有） */
+  const statusHint = statusBadge
+    ? statusBadge.reasonKey
+      ? `${t(statusBadge.hintKey)} ${t(statusBadge.reasonKey)}`
+      : t(statusBadge.hintKey)
+    : "";
 
   // R4 修复：单击延迟 250ms 执行切换，双击时第一次点击被取消——
   // 原 onClick + onDoubleClick 并存，双击先触发 2 次切换再重命名
@@ -211,8 +220,8 @@ function SessionListItem({
                       ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
                       : "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
                   }`}
-                  title={t(statusBadge.hintKey)}
-                  aria-label={t(statusBadge.hintKey)}
+                  title={statusHint}
+                  aria-label={statusHint}
                   data-testid={`session-status-${session.id}`}
                 >
                   {t(statusBadge.labelKey)}

@@ -21,6 +21,7 @@ import { resolve } from "node:path";
 
 import {
   NAV_ENTRIES,
+  homeSections,
   toEnabledModuleIds,
   workbenchGroups,
 } from "../config/navRegistry";
@@ -95,5 +96,22 @@ describe("孤岛页面必须可达（前端充分暴露后端能力）", () => {
   it("帮助中心在顶栏常驻（不再只藏在默认收起的「个人」组里）", () => {
     expect(headerSrc).toContain('navigate("/help")');
     expect(headerSrc).toContain("header.helpCenter");
+  });
+});
+
+describe("首页入口不得重复（2026-12-02）", () => {
+  const homeCards = homeSections(toEnabledModuleIds(allModules)).flatMap(
+    (section) => section.items,
+  );
+
+  it("同一分区内 labelKey 不重复（防两张同名卡片指向同一页面）", () => {
+    for (const section of homeSections(toEnabledModuleIds(allModules))) {
+      const keys = section.items.map((item) => item.labelKey);
+      expect(new Set(keys).size).toBe(keys.length);
+    }
+  });
+
+  it("「定时任务」在首页只出现一次（/tasks 与 /cron 都渲染 CronPage）", () => {
+    expect(homeCards.filter((c) => c.labelKey === "nav.cron")).toHaveLength(1);
   });
 });

@@ -147,7 +147,8 @@ describe('R0：权限判定模拟（只读、复用真实判定链）', () => {
     expect(miss.matchedRules.map((r) => r.id)).not.toContain(fpRule.id);
   });
 
-  it('mode=default 走 default 档（无只读短路，按默认行为放行）', async () => {
+  // 2026-12-02：default 档补只读命令快车道（与 auto 同源）⇒ 只读命令不再落到默认行为
+  it('mode=default 只读命令 ⇒ 走只读快车道（allow）', async () => {
     const result = await manager.simulatePermission({
       toolName: 'bash',
       input: { command: 'git status' },
@@ -156,7 +157,7 @@ describe('R0：权限判定模拟（只读、复用真实判定链）', () => {
 
     expect(result.mode).toBe('default');
     expect(result.decision).toBe('allow');
-    expect(result.reason).toContain('default allowing');
+    expect(result.reason).toContain('Read-only command');
   });
 
   it('只读：模拟前后规则文件内容逐字不变', async () => {

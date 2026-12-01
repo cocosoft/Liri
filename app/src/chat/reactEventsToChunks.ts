@@ -105,6 +105,8 @@ export function reactEventsToChunks(
       // BUG-10 修复（2026-08-23）：工具执行中间进度不再丢弃——原 return [] 导致
       // 长命令期间前端看不到任何中间输出、感知"工具卡住"。现映射为 status chunk
       // 透传给前端展示；同 callId 500ms 节流，防止高频 progress 刷屏。
+      // 2026-12-02：带结构化 `statusType='tool_progress'` + `toolCallId`——前端据此在
+      // 工具完成/消息收尾时清理该瞬态块（不再靠 `工具执行中 N%` 文案匹配，CS02）。
       const now = Date.now();
       const last = _progressThrottle.get(event.callId) ?? 0;
       if (now - last < PROGRESS_THROTTLE_MS) return [];
@@ -114,6 +116,8 @@ export function reactEventsToChunks(
           type: 'status',
           content: `工具执行中 ${Math.round(event.progress)}%`,
           sessionId,
+          statusType: 'tool_progress',
+          toolCallId: event.callId,
         },
       ];
     }
@@ -143,6 +147,10 @@ export function reactEventsToChunks(
               event.result.status === 'error'
                 ? (event.result.error ?? '工具执行失败')
                 : undefined,
+            // 2026-12-02：结构化失败归因（not_found 等 ≠ 执行失败），供前端区分展示
+            ...(event.result.failureKind
+              ? { failureKind: event.result.failureKind }
+              : {}),
             result:
               event.result.output !== undefined
                 ? { success: true, data: event.result.output }

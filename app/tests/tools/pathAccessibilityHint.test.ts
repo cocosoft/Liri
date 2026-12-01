@@ -53,4 +53,20 @@ describe('F7：路径不存在时给出同级候选', () => {
     expect(result.accessible).toBe(true);
     expect(result.suggestions).toBeUndefined();
   });
+
+  // A4（2026-12-02 前端巡检）：根盘符下同级目录可达十几二十个，全量呈现是噪声。
+  // 口径：最多列 5 个 + 告知总数（既收敛又保留"还有别的"的事实）。
+  it('同级目录超过 5 个 ⇒ 只列前 5 个并标注总数', () => {
+    const root = mkdtempSync(join(tmpdir(), 'liri-a4-'));
+    for (let i = 0; i < 9; i += 1) {
+      mkdirSync(join(root, `dir${i}`), { recursive: true });
+    }
+    const hint = buildMissingSegmentCandidateHint(join(root, 'modules'));
+    expect(hint).not.toBeNull();
+    expect(hint!).toContain('仅列前 5');
+    expect(hint!).toContain('共 9 个');
+    // 列出的候选数不超过 5（用分隔符计数：6 项会有 5 个逗号）
+    const listed = hint!.split('同级现有目录: ')[1].split('（共')[0];
+    expect(listed.split(',').length).toBe(5);
+  });
 });

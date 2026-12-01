@@ -34,7 +34,7 @@
  * 可放开」或「其它任务类型仍可见」来证明映射没坏。
  */
 
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
   DEFAULT_DISCLOSURE_TOOLS,
   PLATFORM_DISCLOSURE_TOOLS,
@@ -44,6 +44,22 @@ import {
   TOOL_CATEGORIES,
 } from '../../src/tools/toolCategories';
 import { toWireToolName } from '../../src/tools/toolNameCodec';
+
+// 2026-12-02：本文件断言「默认披露面」时必须**显式关闭** BROWSER / COMPUTER_USE。
+// 本机用户设置可能已开启这两个开关（env 优先于用户设置），`delete process.env.*`
+// 并不等于关闭 ⇒ 本地假红（真机实测：5 项失败，CI 干净环境通过）。
+const prevBrowser = process.env.FEATURE_BROWSER;
+const prevComputerUse = process.env.FEATURE_COMPUTER_USE;
+beforeAll(() => {
+  process.env.FEATURE_BROWSER = 'false';
+  process.env.FEATURE_COMPUTER_USE = 'false';
+});
+afterAll(() => {
+  if (prevBrowser === undefined) delete process.env.FEATURE_BROWSER;
+  else process.env.FEATURE_BROWSER = prevBrowser;
+  if (prevComputerUse === undefined) delete process.env.FEATURE_COMPUTER_USE;
+  else process.env.FEATURE_COMPUTER_USE = prevComputerUse;
+});
 
 const CORE_TOOLS = [
   'knowledge_save',
@@ -284,8 +300,9 @@ describe('toolCategories — P0 工具可见性回归', () => {
     const prevBrowser = process.env.FEATURE_BROWSER;
     const prevComputerUse = process.env.FEATURE_COMPUTER_USE;
     try {
-      delete process.env.FEATURE_BROWSER;
-      delete process.env.FEATURE_COMPUTER_USE;
+      // 2026-12-02：必须**显式置 false** —— `delete` 会回落到本机用户设置（可能已开启）
+      process.env.FEATURE_BROWSER = 'false';
+      process.env.FEATURE_COMPUTER_USE = 'false';
       // 开关关闭 ⇒ 默认面不披露（披露预算基线不变）
       expect(filterToolsByTask(defs, 'default')).toHaveLength(0);
       // 开关打开 ⇒ 下一轮即可见（无需重启）

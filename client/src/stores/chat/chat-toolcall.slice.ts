@@ -22,7 +22,7 @@ import { createLogger } from "@/utils/logger";
 // 2026-11-24：审批信号的统一解析（终态清除 / 占位置位）
 import { resolveApprovalFlags } from "./chat-message-shared";
 // 状态块 statusType 契约（CS02）：判据的单一事实来源，双端共用
-import { isTransientStatusType } from "@shared/types";
+import { isTransientStatusType, STATUS_TYPE } from "@shared/types";
 
 const logger = createLogger("stores:chat:toolcall");
 
@@ -59,6 +59,24 @@ export function isInternalTransitionStatus(
   // content 形参保留（调用方签名不变）；判据只用 statusType
   void content;
   return isTransientStatusType(statusType);
+}
+
+/**
+ * 是否为「工具执行中 N%」瞬态进度块（结构化判据：`status === 'tool_progress'`）。
+ *
+ * 与 `isInternalTransitionStatus` 的区别：它在**流式执行期间必须可见**（D8 不变性守卫），
+ * 因此不在瞬态集合里；但工具完成 / 消息收尾后必须清理——进度只在执行中有意义，
+ * 残留会出现"工具结果之后还有一条 10%"（真机已复现并落盘）。
+ *
+ * 历史数据兼容：2026-12-02 之前产出的同类块没有 `status` 标记，加载侧另行按文案兜底
+ * （见 `chat-message-set-messages.ts`），新数据一律走本结构化判据。
+ */
+export function isTransientToolProgressBlock(block: {
+  type: string;
+  status?: string;
+  content?: string;
+}): boolean {
+  return block.type === "status" && block.status === STATUS_TYPE.TOOL_PROGRESS;
 }
 
 /**
@@ -556,7 +574,10 @@ export class ChronologicalBlockBuilder {
     // 流结束：progress 块是执行中的临时状态（阶段/步骤/进度条），
     // 不应保留为正文——用户反馈"正在执行工具"等状态文字出现在聊天记录里。
     // 执行中通过 StatusFloatBar（executionPhase）与流式进度卡展示，结束后即移除。
-    const keptBlocks = this.blocks.filter((b) => b.type !== "progress");
+    // 2026-12-02：`工具执行中 N%` 状态块同属瞬态（执行期可见），结束后一并移除。
+    const keptBlocks = this.blocks.filter(
+      (b) => b.type !== "progress" && !isTransientToolProgressBlock(b),
+    );
     if (keptBlocks.length !== this.blocks.length) {
       logger.info("freezeAll: 移除执行中 progress 块（不保留为正文）", {
         removed: this.blocks.length - keptBlocks.length,

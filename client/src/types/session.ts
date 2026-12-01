@@ -78,6 +78,19 @@ export interface Session {
   /** 会话持久化状态（缺省 = 后端未提供，按正常会话处理） */
   status?: SessionStatus;
   /**
+   * A6（2026-12-02）：崩溃恢复标记（源：后端 `metadata.crashRecovery`）。
+   *
+   * 已知取值：`failed_stale`（空闲超阈值 ⇒ 标 ERROR）、`recovered_paused`（转为可恢复暂停）、
+   * `resumed`（已续跑）。用于给「已暂停 / 出错」徽标补充**真实原因摘要**（CS02：只认结构化标记）。
+   */
+  crashRecovery?: string;
+  /**
+   * A6（2026-12-02）：启动期状态对账标记（源：后端 `metadata.statusReconcile`）。
+   *
+   * 已知取值：`empty_active`（创建后从未有活动的空会话被纠正为暂停）。
+   */
+  statusReconcile?: string;
+  /**
    * 2026-11-21（真机治理 P1-2）：最近一次审批卡**过期且未执行**的时间戳
    * （源：`metadata.approvalExpiredAt` 展平）。
    *

@@ -53,6 +53,7 @@ function ToolInlineTags({ blocks }: ToolInlineTagsProps) {
           });
           const isRunning = outcome === "running";
           const isFailed = outcome === "failed";
+          const isNotSuccess = outcome === "not_success";
           const isPendingOrInterrupted =
             outcome === "pending_approval" || outcome === "interrupted";
           const icon = isRunning
@@ -63,9 +64,11 @@ function ToolInlineTags({ blocks }: ToolInlineTagsProps) {
                 ? "⏳"
                 : outcome === "interrupted"
                   ? "⏸"
-                  : outcome === "unknown"
-                    ? "🔧"
-                    : "✓";
+                  : isNotSuccess
+                    ? "⚠"
+                    : outcome === "unknown"
+                      ? "🔧"
+                      : "✓";
           const argsText = tc.arguments
             ? JSON.stringify(tc.arguments)
             : undefined;

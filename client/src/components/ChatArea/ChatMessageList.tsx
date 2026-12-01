@@ -136,7 +136,7 @@ function SearchBar({
             onClose();
           }
         }}
-        placeholder={t("chat.searchSessions")}
+        placeholder={t("chat.searchInConversation")}
         className="flex-1 text-sm bg-transparent border-none outline-none text-gray-800 dark:text-gray-200 placeholder-gray-400"
       />
       {query && (
@@ -882,7 +882,10 @@ export default function ChatMessageList({
             <button
               onClick={toggleSearch}
               className="p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-              title={t("common.search")}
+              /* A6（2026-12-02）：顶栏已有一个同名「搜索」按钮（全局 ⌘K）；
+                 这里明确为「本会话内搜索」，避免两个入口看起来是同一功能。 */
+              title={t("chat.searchInConversationLabel")}
+              aria-label={t("chat.searchInConversationLabel")}
             >
               <svg
                 className="w-4 h-4"

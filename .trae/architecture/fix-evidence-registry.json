@@ -18388,7 +18388,6 @@
       },
       "code": [
         "client/src/components/ChatArea/inboxReplyTiers.ts",
-        "client/src/components/ChatArea/InlineApprovalActions.tsx",
         "client/src/components/ChatArea/InboxBlock.tsx",
         "client/src/i18n/locales/zh/base.ts",
         "client/src/i18n/locales/en/base.ts"
@@ -18397,7 +18396,8 @@
         "client/src/components/ChatArea/__tests__/inboxReplyTiers.test.ts"
       ],
       "changelog": [],
-      "reopenWhen": "审批档位分级调整，或该档改为需二次确认时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-Q2-HIGH-RISK-COLLAPSE）"
+      "reopenWhen": "审批档位分级调整，或该档改为需二次确认时重开。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-Q2-HIGH-RISK-COLLAPSE）",
+      "notes": "2026-12-02 已被「审批卡只保留本次批准/拒绝、免审批档全部外迁到设置」取代；本条保留为历史证据，已移除对已删除组件的引用。（全文见 archive/evidence-detail.jsonl#TOOL-GOV-Q2-HIGH-RISK-COLLAPSE）"
     },
     {
       "id": "TOOL-GOV-S6B-SELF-PROOF-WIRING",
@@ -18475,8 +18475,7 @@
       },
       "code": [
         "client/src/components/ChatArea/inboxReplyTiers.ts",
-        "client/src/components/ChatArea/InboxBlock.tsx",
-        "client/src/components/ChatArea/InlineApprovalActions.tsx"
+        "client/src/components/ChatArea/InboxBlock.tsx"
       ],
       "tests": [
         "client/src/tests/tool-approval-ui.test.tsx",

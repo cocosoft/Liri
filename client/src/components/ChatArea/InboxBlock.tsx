@@ -20,7 +20,7 @@ import {
 import {
   INBOX_REPLY_LABEL_KEYS,
   isInboxReplyApproveLike,
-  splitInboxReplyTiers,
+  isInboxReplyVisibleOnCard,
 } from "./inboxReplyTiers";
 
 interface Props {
@@ -89,8 +89,6 @@ export default function InboxBlock({ data, sessionId, onResolved }: Props) {
   );
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchReplying, setBatchReplying] = useState(false);
-  // Q2（2026-11-28）：高风险放行档默认折叠（保留档位，展开后可见）
-  const [showAllActions, setShowAllActions] = useState(false);
 
   // P1-1（2026-11-06）：**外部状态同步** —— 同会话其它卡片被批量批准后，服务端回填
   // `inboxData.status='replied'`，但本组件的 `status` 是挂载时的初值 ⇒ 卡片会一直停在
@@ -280,15 +278,64 @@ export default function InboxBlock({ data, sessionId, onResolved }: Props) {
     return () => clearInterval(timer);
   }, [isPending, data.expiresAt]);
 
-  // Q2（2026-11-28）：高风险放行档默认折叠（后端下发的档位不删，仅收起）
-  const { collapsed: collapsedReplies } = splitInboxReplyTiers(
-    data.actions.map((action) => action.reply),
+  /**
+   * A3（2026-12-02 用户裁定：规则完全外迁）：审批卡**只保留「本次批准 / 拒绝」**。
+   *
+   * 免审批/会话级/工具级档位不再出现在卡片上，统一到「设置 → 自定义规则 → 工具」
+   * 管理（可审计、可撤销）。未登记的自定义 reply（问题卡/授权卡）仍然渲染，CS06。
+   */
+  const renderedActions = data.actions.filter((action) =>
+    isInboxReplyVisibleOnCard(action.reply),
   );
-  const hiddenReplies = new Set(collapsedReplies);
-  const renderedActions =
-    showAllActions || hiddenReplies.size === 0
-      ? data.actions
-      : data.actions.filter((action) => !hiddenReplies.has(action.reply));
+
+  /**
+   * A3（2026-12-02 前端巡检）：已处理/已过期的审批卡**折叠成一行**。
+   *
+   * 实测：`/v1/inbox` 累计 50 条多为 replied/expired，却与待审批卡一样平铺在对话流里
+   *（标题 + 正文 + 状态），把真正要点的卡片淹没。折叠后保留「类型 + 标题 + 终态」一行，
+   * 点开展开正文 —— 审计信息不丢，只是默认不占版面。
+   */
+  if (!isPending) {
+    return (
+      <details className="my-1 rounded-lg border border-gray-200 bg-white/60 px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-800/60">
+        <summary className="flex cursor-pointer items-center gap-2 text-gray-500 dark:text-gray-400">
+          <span className="shrink-0 text-[10px] text-gray-400">📋</span>
+          <span className="truncate">{data.title}</span>
+          {isExpired ? (
+            <span className="shrink-0 text-gray-400">
+              ⏰ {t("chat.inboxExpired")}
+            </span>
+          ) : resuming ? (
+            <span className="shrink-0 text-green-600 dark:text-green-400">
+              ✅ {t("chat.inboxResuming")}
+            </span>
+          ) : (
+            <span className="shrink-0 text-green-600 dark:text-green-400">
+              ✅ {t("chat.inboxHandled")}
+            </span>
+          )}
+          {mergedCount > 1 && (
+            <span
+              className="shrink-0 rounded-full bg-gray-100 px-1.5 text-[10px] text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+              title={t("chat.inboxMergedCountHint", { count: mergedCount })}
+            >
+              ×{mergedCount}
+            </span>
+          )}
+          {data.channelSource && (
+            <span className="ml-auto shrink-0 text-[10px] text-gray-400">
+              💬 {data.channelSource}
+            </span>
+          )}
+        </summary>
+        {data.content && (
+          <p className="mt-1 whitespace-pre-wrap text-[11px] text-gray-500 dark:text-gray-400">
+            {data.content}
+          </p>
+        )}
+      </details>
+    );
+  }
 
   return (
     <div
@@ -365,11 +412,6 @@ export default function InboxBlock({ data, sessionId, onResolved }: Props) {
                 key={action.reply}
                 onClick={() => handleAction(action.reply)}
                 disabled={replying}
-                title={
-                  action.reply === "allowlist_call"
-                    ? t("chat.inboxReplyAllowAlwaysHint")
-                    : undefined
-                }
                 className={`rounded-lg px-3 py-1 text-xs font-medium text-white transition-colors disabled:opacity-50 ${s.bg} ${s.hover} ${s.darkBg} ${s.darkHover}`}
               >
                 {replying ? "..." : label}
@@ -377,38 +419,7 @@ export default function InboxBlock({ data, sessionId, onResolved }: Props) {
             );
           })}
 
-        {/* Q2：高风险档保留但默认折叠 —— 展开后才出现 */}
-        {isPending && collapsedReplies.length > 0 && (
-          <button
-            onClick={() => setShowAllActions((v) => !v)}
-            className="px-1 text-[10px] text-gray-500 underline decoration-dotted hover:text-gray-300"
-          >
-            {showAllActions
-              ? t("chat.inboxReplyLessOptions")
-              : t("chat.inboxReplyMoreOptions")}
-          </button>
-        )}
-
-        {/* P2-1: 批准后自动续跑中 —— 避免用户感知空转 */}
-        {resuming && (
-          <span className="text-xs font-medium text-green-600 dark:text-green-400">
-            ✅ {t("chat.inboxResuming")}
-          </span>
-        )}
-
-        {/* 已处理状态 */}
-        {!isPending && !isExpired && !resuming && (
-          <span className="text-xs text-green-600 dark:text-green-400">
-            ✅ {t("chat.inboxHandled")}
-          </span>
-        )}
-
-        {/* 已过期状态 */}
-        {isExpired && (
-          <span className="text-xs text-gray-400">
-            ⏰ {t("chat.inboxExpired")}
-          </span>
-        )}
+        {/* 终止态（已处理 / 续跑中 / 已过期）已由上方折叠摘要承载，此处只渲染待审批态 */}
 
         {/* 来源渠道 */}
         {data.channelSource && (
@@ -463,13 +474,10 @@ export default function InboxBlock({ data, sessionId, onResolved }: Props) {
           </div>
         </details>
       )}
-      {/* P0（2026-11-07）：出现 allowlist 档时标出规则落点（设置 › 自定义规则 › 工具放行） */}
-      {isPending &&
-        data.actions.some((a) => a.reply.startsWith("allowlist_")) && (
-          <p className="mt-2 text-[10px] leading-relaxed text-gray-500 dark:text-gray-400">
-            {t("chat.inboxAllowlistHint")}
-          </p>
-        )}
+      {/* P0（2026-11-07）：出现 allowlist 档时标出规则落点（设置 › 自定义规则 › 工具放行）
+          2026-12-02：默认折叠时不再展示 —— 主档位只有「本次批准/拒绝」，这行说明只在
+          展开「更多选项」后才需要（减少审批卡默认信息量）。 */}
+      {/* 2026-12-02：卡片不再提供免审批档位 ⇒ 规则落点提示一并移除（设置页可管理） */}
       {/* 2026-11-12：待审批时就地说明"批准后自动继续"——原先写进助手正文，
           处理完会残留一句"等待你的审批"与实际状态矛盾，故改由卡片承载（仅在 pending 时显示） */}
       {isPending && data.type === "approval" && (

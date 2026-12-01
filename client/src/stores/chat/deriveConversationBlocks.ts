@@ -54,6 +54,7 @@ import {
   generateBlockId,
   generateGroupId,
   isInternalTransitionStatus,
+  isTransientToolProgressBlock,
   normalizeToolCall,
   stripStructuralTags,
 } from "./chat-toolcall.slice";
@@ -409,6 +410,8 @@ function handleEvent(
         toolCallId: string;
         name: string;
         args: unknown;
+        /** 2026-12-02：结构化失败归因（旧事件缺省） */
+        failureKind?: string;
       };
       const toolCall = normalizeToolCall({
         id: data.toolCallId,
@@ -420,7 +423,11 @@ function handleEvent(
         id: generateBlockId(),
         type: "tool_call",
         content: data.name || "Tool Call",
-        toolCall: { ...toolCall, status: "completed" },
+        toolCall: {
+          ...toolCall,
+          status: "completed",
+          ...(data.failureKind ? { failureKind: data.failureKind } : {}),
+        },
         isStreaming: false,
         toolCallId: data.toolCallId,
         // 共享当前组（对齐 ChronologicalBlockBuilder.addToolCall 用 currentGroupId），
@@ -441,6 +448,8 @@ function handleEvent(
         toolCallId: string;
         result: string;
         isError?: boolean;
+        /** 2026-12-02：结构化失败归因（not_found 等 ≠ 执行失败） */
+        failureKind?: string;
       };
       // 全量结果缓存（供 getToolResultFull 按需获取）
       cacheToolResult(data.toolCallId, data.result);
@@ -511,6 +520,8 @@ function handleEvent(
         block.toolCall._hasFullResult =
           data.result.length > MAX_INLINE_RESULT_LENGTH || undefined;
         block.toolCall.status = data.isError ? "failed" : "completed";
+        // 2026-12-02：失败归因随结果落块（缺省即清空，避免旧值残留）
+        block.toolCall.failureKind = data.failureKind;
         // U-06-5：审批等待结果（awaiting_approval）携带 pendingApproval + inboxId，
         // 据此在工具卡片上渲染就地审批按钮（与 ChronologicalBlockBuilder 语义对齐）
         // 2026-11-12：终态结果必须**清除**该标记，否则批准后同一调用仍显示"等待审批"
@@ -1179,8 +1190,15 @@ function flushCurrent(state: BuilderState): void {
     state.thinkExtractor = null;
   }
   // 移除 progress 块（瞬态，StatusFloatBar 负责流式中展示，完成后不保留）
-  if (msg.blocks!.some((b) => b.type === "progress")) {
-    msg.blocks = msg.blocks!.filter((b) => b.type !== "progress");
+  // 2026-12-02：`工具执行中 N%` 状态块同属瞬态（执行期可见），消息收尾一并移除。
+  if (
+    msg.blocks!.some(
+      (b) => b.type === "progress" || isTransientToolProgressBlock(b),
+    )
+  ) {
+    msg.blocks = msg.blocks!.filter(
+      (b) => b.type !== "progress" && !isTransientToolProgressBlock(b),
+    );
   }
   // 兜底：blocks 为空时至少有一个空 text block（避免渲染异常）
   if (msg.blocks!.length === 0) {

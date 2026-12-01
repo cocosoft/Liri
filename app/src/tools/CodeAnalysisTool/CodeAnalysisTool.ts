@@ -227,6 +227,22 @@ export class CodeAnalysisTool implements Tool {
         return createFailureResult('Analysis type is required');
       }
 
+      // 2026-12-02：先校验类型再收集文件（原实现在 switch 前已做完整目录扫描），
+      // 且错误必须**列出合法取值**（可行动性：实测 `summary` 只回一句 Invalid analysis type）。
+      const VALID_ANALYSIS_TYPES: readonly string[] = [
+        'structure',
+        'complexity',
+        'dependencies',
+        'quality',
+      ];
+      if (!VALID_ANALYSIS_TYPES.includes(analysisInput.analysisType)) {
+        return createFailureResult(
+          `Invalid analysis type: ${String(
+            analysisInput.analysisType
+          )}; valid values: ${VALID_ANALYSIS_TYPES.join(', ')}`
+        );
+      }
+
       // 检查目标路径是否存在
       if (!fs.existsSync(analysisInput.target)) {
         return createFailureResult(

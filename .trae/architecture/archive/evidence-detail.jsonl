@@ -8623,10 +8623,10 @@
 {"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §10 Q2"}
 {"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"reopenWhen","i":0,"c":"审批档位分级调整，或该档改为需二次确认时重开。"}
 {"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"code#0","i":0,"c":"client/src/components/ChatArea/inboxReplyTiers.ts"}
-{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"code#1","i":0,"c":"client/src/components/ChatArea/InlineApprovalActions.tsx"}
-{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"code#2","i":0,"c":"client/src/components/ChatArea/InboxBlock.tsx"}
-{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"code#3","i":0,"c":"client/src/i18n/locales/zh/base.ts"}
-{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"code#4","i":0,"c":"client/src/i18n/locales/en/base.ts"}
+{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"notes","i":0,"c":"2026-12-02 已被「审批卡只保留本次批准/拒绝、免审批档全部外迁到设置」取代；本条保留为历史证据，已移除对已删除组件的引用。"}
+{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"code#1","i":0,"c":"client/src/components/ChatArea/InboxBlock.tsx"}
+{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"code#2","i":0,"c":"client/src/i18n/locales/zh/base.ts"}
+{"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"code#3","i":0,"c":"client/src/i18n/locales/en/base.ts"}
 {"id":"TOOL-GOV-Q2-HIGH-RISK-COLLAPSE","k":"tests#0","i":0,"c":"client/src/components/ChatArea/__tests__/inboxReplyTiers.test.ts"}
 {"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"title","i":0,"c":"S6 真机复验：免问自证在懒加载与只读命令上的两处误判已修复"}
 {"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"source","i":0,"c":"真机复验（dev server 127.0.0.1:18990，2026-11-28）"}
@@ -8655,9 +8655,9 @@
 {"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"reopenWhen","i":0,"c":"审批档位分层或折叠交互变化时重开本条。"}
 {"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"notes","i":0,"c":"真机后端：default 档 bash ask 的真实审批卡 options = approve / allowlist_command / allowlist_workspace_command / allowlist_tool_session / allowlist_tool_session_all / allowlist_tool / deny（7 档"}
 {"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"notes","i":1,"c":"，含高风险档）。组件复验：真实 InboxBlock 渲染断言「默认不出现高风险档 → 点更多选项出现 → 点收起再隐藏」。未做浏览器 e2e：审批卡只在会话消息块内渲染，构造聊天注入需伪造会话消息（会污染用户数据）；已用真实后端卡 + 真实组件覆盖。探针清理：审批卡已拒绝（replied/deny）、探针会话已删除。"}
+{"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"notes","i":2,"c":"2026-12-02：审批卡改为只保留本次批准/拒绝，「更多选项/默认折叠」交互已移除；本条保留为历史证据，已删除对已删除组件的引用。"}
 {"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"code#0","i":0,"c":"client/src/components/ChatArea/inboxReplyTiers.ts"}
 {"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"code#1","i":0,"c":"client/src/components/ChatArea/InboxBlock.tsx"}
-{"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"code#2","i":0,"c":"client/src/components/ChatArea/InlineApprovalActions.tsx"}
 {"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"tests#0","i":0,"c":"client/src/tests/tool-approval-ui.test.tsx"}
 {"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"tests#1","i":0,"c":"client/src/components/ChatArea/__tests__/inboxReplyTiers.test.ts"}
 {"id":"TOOL-GOV-S7B-FAILCLOSED-DEFAULT","k":"title","i":0,"c":"S7-b：新装默认 fail-closed（案 A），升级保留显式现值"}

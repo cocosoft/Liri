@@ -29,6 +29,8 @@ import {
   type SessionRuntimeStatus,
 } from "../../services/sessionService";
 import { handleClientError } from "../../utils/handleError";
+import { isRequiresAction } from "../../utils/sessionStatus";
+import type { SessionStatus } from "../../types";
 
 /** 等待期轮询间隔（ms）—— 4s：足够"看起来在动"，又不至于压垮后端 */
 export const WAIT_POLL_MS = 4000;
@@ -73,6 +75,12 @@ export interface WaitState extends DerivedWaitState {
    * 不伪造进度，也不提供后端尚不支持的"接入"动作。
    */
   remoteStreaming: boolean;
+  /**
+   * 2026-12-02：后端**持久化会话状态**（同一次 `/streaming` 拉取带回）。
+   *
+   * 浮动栏「等待审批」据此判定（`requires_action`），不再看前端消息里有没有审批卡。
+   */
+  sessionStatus?: SessionStatus;
 }
 
 /**
@@ -153,8 +161,14 @@ export function useWaitState(
         const d = deriveWaitState(s, isStreaming);
         // 仅"等待中且非 unresolved"继续轮询（unresolved 的查询在服务端更贵）；
         // 2026-11-18：后台运行中（本页未接入）也要继续观察，直到后端自己停下。
+        // 2026-12-02：`requires_action` 同样继续观察 —— 审批处理后状态会回到
+        // running/active，浮动栏据此自动收起（不依赖前端消息是否已刷新）。
         const remoteRunning = s.streaming === true && !isStreaming;
-        if ((d.waiting && !d.unresolved) || remoteRunning) {
+        if (
+          (d.waiting && !d.unresolved) ||
+          remoteRunning ||
+          isRequiresAction(s.sessionStatus)
+        ) {
           timerId = window.setTimeout(tick, WAIT_POLL_MS);
         }
       } catch (e) {
@@ -204,5 +218,5 @@ export function useWaitState(
     return () => window.clearInterval(timer);
   }, [derived.waiting]);
 
-  return { ...derived, seconds, remoteStreaming };
+  return { ...derived, seconds, remoteStreaming, sessionStatus: status?.sessionStatus };
 }

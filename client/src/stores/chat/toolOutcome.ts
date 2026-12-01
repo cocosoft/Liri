@@ -14,12 +14,21 @@
  * 5. `unknown`：连调用对象都没有。
  */
 
+import { TOOL_FAILURE_KIND } from "@shared/types";
+
 /** 工具调用结果态（展示层唯一词汇表） */
 export type ToolOutcome =
   | "pending_approval"
   | "running"
   | "completed"
   | "failed"
+  /**
+   * 2026-12-02：**有归因但非硬失败**（`not_found` / `permission_denied` /
+   * `env_unavailable` / `sandbox_denied` / `tool_error` / `aborted` …）。
+   * 数据层 `isError=false`，因此不能谎报「失败」；但也绝不能显示 ✅（实测：
+   * 文件不存在时组头显示「✅ 过程 · 读取 1 个文件」）。
+   */
+  | "not_success"
   | "interrupted"
   | "unknown";
 
@@ -33,6 +42,8 @@ export interface ToolOutcomeSource {
   pendingApproval?: boolean;
   inboxId?: string;
   result?: unknown;
+  /** 结构化失败归因（`not_found` 等，见 INV-EC-O2） */
+  failureKind?: string;
 }
 
 export interface DeriveToolOutcomeOptions {
@@ -63,6 +74,8 @@ export function deriveToolOutcome(
   }
   if (toolCall.status === "canceled") return "interrupted";
   if (toolCall.status === "failed") return "failed";
+  // 2026-12-02：有归因但 isError=false（not_found / 拦截 / 环境不可用…）⇒ 非成功，不谎报完成
+  if (toolCall.failureKind) return "not_success";
   if (toolCall.status === "completed") return "completed";
   // 无显式状态但有结果 ⇒ 事实上已完成（消息级 tool_calls 兜底路径常见）
   if (toolCall.result !== undefined) return "completed";
@@ -72,6 +85,40 @@ export function deriveToolOutcome(
 
 /** 组级聚合结果（比 `ToolOutcome` 多一个 `empty`） */
 export type ToolGroupOutcome = ToolOutcome | "empty";
+
+/**
+ * 失败归因 → i18n key + 中文兜底（工具卡徽标用；未知值回退「未成功」）。
+ *
+ * 只做**展示映射**，不参与状态判定（判定仍只看结构化 `failureKind` 是否存在）。
+ */
+export function toolFailureKindLabel(kind?: string): {
+  key: string;
+  defaultLabel: string;
+} {
+  switch (kind) {
+    case TOOL_FAILURE_KIND.NOT_FOUND:
+      return { key: "chat.failureKind.notFound", defaultLabel: "未找到" };
+    case TOOL_FAILURE_KIND.PERMISSION_DENIED:
+    case TOOL_FAILURE_KIND.SAFETY_BLOCKED:
+      return { key: "chat.failureKind.denied", defaultLabel: "已拦截" };
+    case TOOL_FAILURE_KIND.ENV_UNAVAILABLE:
+      return {
+        key: "chat.failureKind.envUnavailable",
+        defaultLabel: "环境不可用",
+      };
+    case TOOL_FAILURE_KIND.SANDBOX_DENIED:
+      return {
+        key: "chat.failureKind.sandboxDenied",
+        defaultLabel: "沙箱拒绝",
+      };
+    case TOOL_FAILURE_KIND.ABORTED:
+      return { key: "chat.failureKind.aborted", defaultLabel: "已中止" };
+    case TOOL_FAILURE_KIND.TOOL_ERROR:
+      return { key: "chat.failureKind.toolError", defaultLabel: "执行出错" };
+    default:
+      return { key: "chat.notSuccess", defaultLabel: "未成功" };
+  }
+}
 
 interface GroupBlock {
   type?: string;
@@ -107,6 +154,7 @@ export function deriveGroupOutcome(
   if (has("running")) return "running";
   if (has("pending_approval")) return "pending_approval";
   if (has("failed")) return "failed";
+  if (has("not_success")) return "not_success";
   if (has("interrupted")) return "interrupted";
   return "completed";
 }

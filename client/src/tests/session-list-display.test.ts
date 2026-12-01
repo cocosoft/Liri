@@ -148,7 +148,69 @@ describe("resolveSessionBadge：审批已过期徽标", () => {
       resolveSessionBadge({
         status: "active",
         approvalExpiredAt: "oops" as unknown as number,
-      })
+      }),
     ).toBeNull();
+  });
+});
+
+// A6（2026-12-02）：徽标补**真实原因摘要**（只认后端持久化标记，且按状态配对）
+describe("resolveSessionBadge：暂停/出错的原因摘要", () => {
+  it("error + failed_stale ⇒ 出错徽标带崩溃原因", () => {
+    const badge = resolveSessionBadge({
+      status: "error",
+      crashRecovery: "failed_stale",
+    });
+    expect(badge?.tone).toBe("danger");
+    expect(badge?.reasonKey).toBe("chat.sessionStatusErrorCrashReason");
+  });
+
+  it("paused + recovered_paused ⇒ 暂停徽标带恢复原因", () => {
+    const badge = resolveSessionBadge({
+      status: "paused",
+      crashRecovery: "recovered_paused",
+    });
+    expect(badge?.tone).toBe("warning");
+    expect(badge?.reasonKey).toBe("chat.sessionStatusPausedCrashReason");
+  });
+
+  it("paused + empty_active ⇒ 暂停徽标带启动对账原因", () => {
+    const badge = resolveSessionBadge({
+      status: "paused",
+      statusReconcile: "empty_active",
+    });
+    expect(badge?.reasonKey).toBe("chat.sessionStatusEmptyActiveReason");
+  });
+
+  it("标记与状态不配对 ⇒ 不贴错原因（保持通用 hint）", () => {
+    // failed_stale 只属于 error；recovered_paused 只属于 paused
+    expect(
+      resolveSessionBadge({ status: "paused", crashRecovery: "failed_stale" })
+        ?.reasonKey,
+    ).toBeUndefined();
+    expect(
+      resolveSessionBadge({
+        status: "error",
+        crashRecovery: "recovered_paused",
+      })?.reasonKey,
+    ).toBeUndefined();
+    // resumed 表示已续跑，不构成暂停/出错原因
+    expect(
+      resolveSessionBadge({ status: "paused", crashRecovery: "resumed" })
+        ?.reasonKey,
+    ).toBeUndefined();
+  });
+
+  it("无标记的其他暂停/出错 ⇒ 只有通用 hint，不猜原因", () => {
+    expect(
+      resolveSessionBadge({ status: "paused" })?.reasonKey,
+    ).toBeUndefined();
+    expect(resolveSessionBadge({ status: "error" })?.reasonKey).toBeUndefined();
+    // 待审批不是暂停/出错轴，不受崩溃标记影响
+    expect(
+      resolveSessionBadge({
+        status: "requires_action",
+        crashRecovery: "failed_stale",
+      })?.reasonKey,
+    ).toBeUndefined();
   });
 });

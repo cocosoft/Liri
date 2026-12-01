@@ -31,6 +31,13 @@ export const STATUS_TYPE = {
   TOOL_FAILED: "tool_failed",
 
   // ── 用户可见：保留渲染
+  /**
+   * 工具执行中间进度（`工具执行中 N%`）。
+   *
+   * 用户可见（执行期间必须展示，D8 不变性守卫），但属**瞬态**：工具完成/消息收尾后
+   * 由前端清理，不得作为聊天记录正文保留（否则会出现"结果之后还有一条 10%"）。
+   */
+  TOOL_PROGRESS: "tool_progress",
   /** 上下文压缩进度 */
   COMPACTION: "compaction",
   /** 上下文水位告警 */
@@ -84,6 +91,45 @@ export const TRANSIENT_STATUS_TYPES: ReadonlySet<string> = new Set([
   STATUS_TYPE.TOOL_COMPLETED,
   STATUS_TYPE.TOOL_FAILED,
 ]);
+
+/**
+ * 工具失败归因的规范取值（2026-12-02）。
+ *
+ * 与后端 `ToolFailureKind` 对齐；前端只用它做**展示映射**（`not_found` 等
+ * `isError=false` 的归因不得显示 ✅，也不得谎报"执行失败"）。
+ */
+export const TOOL_FAILURE_KIND = {
+  NOT_FOUND: "not_found",
+  PERMISSION_DENIED: "permission_denied",
+  SAFETY_BLOCKED: "safety_blocked",
+  ENV_UNAVAILABLE: "env_unavailable",
+  SANDBOX_DENIED: "sandbox_denied",
+  ABORTED: "aborted",
+  TOOL_ERROR: "tool_error",
+} as const;
+
+/**
+ * 会话**持久化状态**的规范取值（2026-12-02）。
+ *
+ * 与后端 `DataSessionStatus` / `UnifiedSession.SessionStatus` 同集合
+ * （`app/tests/state/stateCrossEndParity.test.ts` 锁定三端一致）。
+ * 前端状态判据只引用本常量，禁止散落裸字面量（`lint:state-ratchet`）。
+ */
+export const SESSION_STATUS = {
+  ACTIVE: "active",
+  PAUSED: "paused",
+  ENDED: "ended",
+  ARCHIVED: "archived",
+  IDLE: "idle",
+  RUNNING: "running",
+  REQUIRES_ACTION: "requires_action",
+  COMPLETED: "completed",
+  ERROR: "error",
+  ABORTED: "aborted",
+} as const;
+
+export type SharedSessionStatus =
+  (typeof SESSION_STATUS)[keyof typeof SESSION_STATUS];
 
 /**
  * 判断状态块是否属于内部过渡状态（应丢弃）。

@@ -34,7 +34,7 @@
  * `ARCHIVED_MISC_TOOLS`（CS01）。
  */
 
-import { describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import {
   applyToolVisibilityOverrides,
   normalizeToolVisibilityOverrides,
@@ -50,6 +50,21 @@ import { TOOL_NAME_CONSTANTS } from '../../src/tools/toolNameConstants';
 import { selectToolsForTurn } from '../../src/chat/orchestrator/streamMessageToolSelection';
 
 type ToolLike = { function?: { name?: string }; name?: string };
+
+// 2026-12-02：本文件断言「默认可见面」时必须**显式关闭** BROWSER / COMPUTER_USE。
+// 本机用户设置可能已开启（env 优先于用户设置）⇒ 本地假红（CI 干净环境通过）。
+const prevBrowser = process.env.FEATURE_BROWSER;
+const prevComputerUse = process.env.FEATURE_COMPUTER_USE;
+beforeAll(() => {
+  process.env.FEATURE_BROWSER = 'false';
+  process.env.FEATURE_COMPUTER_USE = 'false';
+});
+afterAll(() => {
+  if (prevBrowser === undefined) delete process.env.FEATURE_BROWSER;
+  else process.env.FEATURE_BROWSER = prevBrowser;
+  if (prevComputerUse === undefined) delete process.env.FEATURE_COMPUTER_USE;
+  else process.env.FEATURE_COMPUTER_USE = prevComputerUse;
+});
 
 const ALL_TOOLS: ToolLike[] = TOOL_NAMES.map((n) => ({
   function: { name: n },
@@ -224,7 +239,8 @@ describe('P2 报表同源：effective 与 reasons 随同一份覆写变化', () 
 
   it('on 对「功能开关关闭」无效 ⇒ 仍 hidden + feature-gate-off（总闸优先）', () => {
     const prev = process.env.FEATURE_COMPUTER_USE;
-    delete process.env.FEATURE_COMPUTER_USE;
+    // 2026-12-02：显式置 false（`delete` 会回落到本机用户设置，可能已开启）
+    process.env.FEATURE_COMPUTER_USE = 'false';
     try {
       const entry = entryOf(
         resolveToolVisibilityReport({

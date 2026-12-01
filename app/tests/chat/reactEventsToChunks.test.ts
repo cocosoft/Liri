@@ -96,4 +96,25 @@ describe('reactEventsToChunks：工具调用状态单源（阶段 2.2）', () =>
     expect(toolCallChunk?.toolCall?.status).toBe(TOOL_CALL_FAILED_STATUS);
     expect(toolCallChunk?.toolCall?.error).toBe('boom');
   });
+
+  it('tool_end(not_found, isError=false) ⇒ 透传 failureKind（≠ 执行失败，但前端须能区分）', () => {
+    const chunks = reactEventsToChunks(
+      {
+        type: 'tool_end',
+        callId: 'c1',
+        result: {
+          toolCallId: 'c1',
+          name: 'file_read',
+          status: 'success',
+          output: '文件不存在: /x',
+          failureKind: 'not_found',
+        },
+      },
+      's1'
+    );
+    const toolCallChunk = chunks.find((c) => c.type === 'tool_call');
+    // 状态仍是「完成」——不谎报失败；但归因必须透传到前端
+    expect(toolCallChunk?.toolCall?.status).toBe(TOOL_CALL_COMPLETED_STATUS);
+    expect(toolCallChunk?.toolCall?.failureKind).toBe('not_found');
+  });
 });

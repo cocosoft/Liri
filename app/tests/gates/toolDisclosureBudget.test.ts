@@ -70,9 +70,18 @@ import { resetToolFlags } from '../../src/tools/utils/ToolFeatureFlags';
 const previousVariantFlags = getBuildVariantFlags();
 const previousStrictEnv = process.env['FEATURE_TOOL_DISCLOSURE_STRICT'];
 const previousRoleNames = getEnabledRoleNames();
+// §11（2026-12-01）：opt-in GUI 开关是**进程级状态**，来源有二：别的测试文件会在用例期间
+// 置 env true；本机用户设置（`config.features.browser/computerUse`）也可能已开启。
+// 二者都会把"默认披露面"污染成含 browser/computer_use（实测 13 → 15，棘轮必红）。
+// 与 FEATURE_TOOL_DISCLOSURE_STRICT 同口径：度量前显式置 false（env 优先于用户设置），
+// afterAll 还原。注意必须**置值**而非 delete —— delete 会回落到用户设置。
+const previousBrowserGate = process.env['FEATURE_BROWSER'];
+const previousComputerUseGate = process.env['FEATURE_COMPUTER_USE'];
 resetBuildVariantFlags();
 resetToolFlags();
 process.env['FEATURE_TOOL_DISCLOSURE_STRICT'] = 'true';
+process.env['FEATURE_BROWSER'] = 'false';
+process.env['FEATURE_COMPUTER_USE'] = 'false';
 setEnabledRoleNames([]);
 
 const baseline = readBaseline();
@@ -87,6 +96,14 @@ afterAll(() => {
     delete process.env['FEATURE_TOOL_DISCLOSURE_STRICT'];
   } else {
     process.env['FEATURE_TOOL_DISCLOSURE_STRICT'] = previousStrictEnv;
+  }
+  // §11：还原 opt-in GUI 开关（避免反向污染后续文件）
+  for (const [key, value] of [
+    ['FEATURE_BROWSER', previousBrowserGate],
+    ['FEATURE_COMPUTER_USE', previousComputerUseGate],
+  ] as const) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
   }
   resetToolFlags();
 });

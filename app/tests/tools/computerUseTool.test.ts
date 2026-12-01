@@ -16,6 +16,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
 import { existsSync } from 'node:fs';
 
 import { ComputerUseTool } from '@openliri/tool-desktop';
+import { WindowsComputerUseAdapter } from '@openliri/infra/utils/computerUse/WindowsAdapter';
 import type { ComputerUseAdapter } from '@openliri/infra/utils/computerUse/types';
 import {
   cleanupScreenshotFiles,
@@ -84,12 +85,16 @@ describe('P1：computer_use 工具行为', () => {
   });
 
   it('开关关闭 ⇒ 明确拒绝并给出开启方式', async () => {
-    delete process.env.FEATURE_COMPUTER_USE;
+    // 显式 false：环境变量优先于用户设置（用户把 features.computerUse 打开后，
+    // 单纯 delete env 会回落到用户设置 ⇒ 用例不再等价于"关闭"）
+    process.env.FEATURE_COMPUTER_USE = 'false';
     const tool = new ComputerUseTool(fakeAdapter);
     const res = await tool.execute({ action: 'getMousePos' }, ctx);
     expect(res.success).toBe(false);
     expect(String(res.error)).toContain('COMPUTER_USE');
     expect(String(res.error)).toContain('功能开关');
+    // §11：功能开关拒绝属准入类
+    expect(res.failureKind).toBe('permission_denied');
   });
 
   it('截图只回路径/尺寸，不含 base64，且文件真实落盘', async () => {
@@ -119,6 +124,8 @@ describe('P1：computer_use 工具行为', () => {
     const res = await tool.execute({ action: 'screenshot' }, ctx);
     expect(res.success).toBe(false);
     expect(String(res.error)).toContain('only supported');
+    // §11：平台/适配器不可用属环境类
+    expect(res.failureKind).toBe('env_unavailable');
   });
 
   it('缺参 / 未知动作走可读错误', async () => {
@@ -126,6 +133,13 @@ describe('P1：computer_use 工具行为', () => {
     const missing = await tool.execute({ action: 'mouseMove' }, ctx);
     expect(missing.success).toBe(false);
     expect(String(missing.error)).toContain('x and y are required');
+    expect(missing.failureKind).toBe('tool_error');
+
+    // §11 真机样本：zoom 缺 deltaX/deltaY
+    const zoom = await tool.execute({ action: 'zoom', x: 1, y: 2 }, ctx);
+    expect(zoom.success).toBe(false);
+    expect(String(zoom.error)).toContain('required for zoom');
+    expect(zoom.failureKind).toBe('tool_error');
 
     const unknown = await tool.execute(
       { action: 'not-an-action' as never },
@@ -133,6 +147,12 @@ describe('P1：computer_use 工具行为', () => {
     );
     expect(unknown.success).toBe(false);
     expect(String(unknown.error)).toContain('Unknown action');
+    expect(unknown.failureKind).toBe('tool_error');
+
+    // 无前台窗口 ⇒ 目标不存在（假适配器返回 null）
+    const noWindow = await tool.execute({ action: 'getFrontmostWindow' }, ctx);
+    expect(noWindow.success).toBe(false);
+    expect(noWindow.failureKind).toBe('not_found');
   });
 
   it('鼠标移动成功路径（动作分派）', async () => {
@@ -140,5 +160,34 @@ describe('P1：computer_use 工具行为', () => {
     const res = await tool.execute({ action: 'mouseMove', x: 10, y: 20 }, ctx);
     expect(res.success).toBe(true);
     expect(String(res.output)).toContain('(10, 20)');
+  });
+
+  it('区域截图脚本的 Size 必须加括号（真机 zoom 失败根因）', async () => {
+    const adapter = new WindowsComputerUseAdapter();
+    const captured: string[] = [];
+    (
+      adapter as unknown as {
+        runPowerShell(
+          script: string,
+          timeoutMs?: number
+        ): Promise<{ stdout: string }>;
+      }
+    ).runPowerShell = async (script) => {
+      captured.push(script);
+      return {
+        stdout: `10,10\n${Buffer.from([1, 2, 3]).toString('base64')}`,
+      };
+    };
+
+    const res = await adapter.takeScreenshot({
+      region: { x: 0, y: 0, width: 10, height: 10 },
+    });
+
+    expect(captured).toHaveLength(1);
+    // PowerShell 5.1 不允许方法实参位置裸写命令 ⇒ 必须 `(New-Object …)`
+    expect(captured[0]).toContain('(New-Object System.Drawing.Size(');
+    expect(captured[0]).not.toMatch(/,\s*New-Object System\.Drawing\.Size/);
+    expect(res.width).toBe(10);
+    expect(res.height).toBe(10);
   });
 });

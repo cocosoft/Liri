@@ -8,7 +8,7 @@
  * SSE 未启动（CLI/TEST）时忽略即可 —— 状态已持久化到 `config` / `buddy-growth.json`，
  * 前端下次读取仍然正确。
  */
-import { broadcastEvent } from '@modules/infrastructure';
+import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
 
 /** 孵化成功 */
 export const BUDDY_HATCHED_EVENT = 'buddy:hatched';

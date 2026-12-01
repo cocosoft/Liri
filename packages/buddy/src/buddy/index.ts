@@ -106,9 +106,10 @@ export type {
   StoredCompanion,
 } from './types';
 // §5 向后兼容性保障 — 措施2：统一导出入口
-// 旧模块的所有原始导出保持不变（上方 barrel export），
-// 新增的插件包装通过兼容行引入，无需修改现有引用
-export { createBuddyPlugin } from '@modules/plugins';
+// 旧模块的所有原始导出保持不变（上方 barrel export）。
+// 2026-12-01（packages 独立化 P2）：删除 `export { createBuddyPlugin } from '@modules/plugins'`
+// —— 全仓无消费者（工厂本体在 app 的 `plugins/bundled/BuddyPlugin.ts`，经 `@modules/plugins` 桶出口），
+// 保留会让 buddy 包反向依赖 app/src。需要该工厂的调用方请直接从 `@modules/plugins` 取。
 
 // ==================== 梦境集成（AutoDream × Buddy 联动） ====================
 export {

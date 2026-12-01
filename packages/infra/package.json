@@ -227,8 +227,7 @@
     "pdfjs-dist": "^5.7.284",
     "sharp": "^0.34.5",
     "uuid": "^13.0.0",
-    "zod": "^3.23.0",
-    "zustand": "^5.0.12"
+    "zod": "^3.23.0"
   },
   "scripts": {
     "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json"

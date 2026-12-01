@@ -255,7 +255,6 @@ export class BuiltinCommandLoader implements CommandLoader {
         path: '../builtin/command-registry.js',
         name: 'rate-limit-options',
       },
-      { path: '../builtin/command-registry.js', name: 'chrome' },
       { path: '../builtin/command-registry.js', name: 'btw' },
       { path: '../builtin/command-registry.js', name: 'tag' },
       { path: '../builtin/command-registry.js', name: 'color' },

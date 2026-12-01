@@ -175,7 +175,6 @@ export const COMMAND_GROUPS: Readonly<Record<string, CommandGroupSpec>> = {
       demo: 'demo',
       thinkback: 'thinkback',
       'thinkback-play': 'thinkback-play',
-      chrome: 'chrome',
       mobile: 'mobile',
       desktop: 'desktop',
       search: 'search',

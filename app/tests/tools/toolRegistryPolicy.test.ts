@@ -88,4 +88,18 @@ describe('A2-a ToolRegistry 策略收口', () => {
     expect(executed).toEqual(['bash']);
     expect(result.data).toBe('ok');
   });
+
+  it('未知工具名 ⇒ 失败并归类 not_found（§8.7）', async () => {
+    const registry = new ToolRegistry();
+
+    const result = await registry.executeTool(
+      { toolName: '__no_such_tool__', input: {} },
+      ctxWith()
+    );
+
+    expect(executed).toEqual([]);
+    expect(result.success).toBe(false);
+    expect(result.failureKind).toBe('not_found');
+    expect(String(result.error)).toContain('not found');
+  });
 });

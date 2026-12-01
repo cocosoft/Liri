@@ -556,6 +556,8 @@ export class ToolRegistry {
       return createToolResult(null, {
         success: false,
         error: notFound,
+        // §8.7（2026-12-01）：未知工具名属「目标不存在」⇒ not_found（此前事件层空归因）
+        failureKind: 'not_found',
         newMessages: [
           {
             role: 'system',

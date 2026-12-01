@@ -1,10 +1,18 @@
 {
-  "extends": "../../app/tsconfig.json",
+  // P1/P2（2026-12-01）：包自包含配置（不再 extends app/tsconfig.json）。
+  "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
-    "declaration": false,
-    "sourceMap": false,
-    "rootDir": "../.."
+    "baseUrl": ".",
+    "paths": {
+      "@openliri/resourceGovernor": ["./src/resourceGovernor/index.ts"],
+      "@openliri/resourceGovernor/*": ["./src/resourceGovernor/*"],
+      "@modules/resourceGovernor": ["./src/resourceGovernor/index.ts"],
+      "@modules/resourceGovernor/*": ["./src/resourceGovernor/*"],
+      "@openliri/kernel": ["../kernel/src/index.ts"],
+      "@openliri/kernel/*": ["../kernel/src/core/*"],
+      "@openliri/infra/*": ["../infra/src/*"],
+      "@shared/*": ["../../shared/*"]
+    }
   },
   "include": ["src/**/*"],
   "exclude": ["dist", "**/tests/**", "**/*.test.ts", "**/*.test.tsx"]

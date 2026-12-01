@@ -63,6 +63,8 @@ describe('工具相对路径解析：相对上下文 cwd（任务/会话工作�
       ctx
     );
     expect(r.success).toBe(false);
+    // §8（2026-12-01）：失败出口必须归类（此前事件层 failureKind 空）
+    expect(r.failureKind).toBe('not_found');
     expect(String(r.error).toLowerCase()).toContain(workspace.toLowerCase());
   });
 });

@@ -44,6 +44,8 @@ describe('grep searchPath：单个文件', () => {
       ctx
     );
     expect(r.success).toBe(false);
+    // §8（2026-12-01）：失败出口必须归类（此前事件层 failureKind 空）
+    expect(r.failureKind).toBe('not_found');
     expect(String(r.error)).toContain('搜索路径不存在');
     expect(String(r.error)).toContain('单个文件');
   });

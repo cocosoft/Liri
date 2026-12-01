@@ -15,7 +15,7 @@ import {
   ErrorLevel,
   ToolExecutionStatus,
 } from './types/ToolResult';
-import type { ToolResult } from './types/ToolResult';
+import type { ToolFailureKind, ToolResult } from './types/ToolResult';
 
 const GUIDANCE =
   '若当前会话未绑定项目：请直接**向用户询问项目**（或请用户到项目页发起会话）；' +
@@ -38,12 +38,15 @@ export function projectNotFoundMessage(projectId: string): string {
  */
 export function failProjectTool(
   message: string,
-  errorLevel: ErrorLevel
+  errorLevel: ErrorLevel,
+  // §8（2026-12-01）：失败出口必须归类；缺省仍为工具层失败
+  failureKind: ToolFailureKind = 'tool_error'
 ): ToolResult<null> {
   return createToolResult(null, {
     success: false,
     error: message,
     errorLevel,
+    failureKind,
     status: ToolExecutionStatus.FAILURE,
     newMessages: [{ role: 'assistant' as const, content: message }],
   });

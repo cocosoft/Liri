@@ -93,10 +93,13 @@ export class GlobTool extends BaseTool {
 
       const pathCheck = checkPathAccessibility(searchPath, '搜索目录');
       if (!pathCheck.accessible) {
-        return createFailureResult(
-          `${pathCheck.reason}${pathCheck.suggestions?.length ? `\n建议: ${pathCheck.suggestions.join('; ')}` : ''}`,
-          { executionTime: Date.now() - startTime }
-        );
+        const msg = `${pathCheck.reason}${pathCheck.suggestions?.length ? `\n建议: ${pathCheck.suggestions.join('; ')}` : ''}`;
+        // §8（2026-12-01）：此前该出口无 failureKind ⇒ 事件层空归因（历史 4 条）。
+        // 归 `not_found`；保留失败形态（本工具出参 schema 是文件名数组）。
+        return createFailureResult(msg, {
+          failureKind: 'not_found',
+          executionTime: Date.now() - startTime,
+        });
       }
 
       const result = await globAsync(pattern, searchPath);
@@ -105,7 +108,7 @@ export class GlobTool extends BaseTool {
       if (result.invalidPattern) {
         return createFailureResult(
           `glob 模式无效，无法解析: "${result.invalidPattern}"（此为模式错误，非「未找到文件」）`,
-          { executionTime: result.durationMs }
+          { executionTime: result.durationMs, failureKind: 'tool_error' }
         );
       }
 
@@ -118,6 +121,8 @@ export class GlobTool extends BaseTool {
         error instanceof Error ? error.message : String(error),
         {
           executionTime: Date.now() - startTime,
+          // §8（2026-12-01）：执行异常必须归类，避免事件层空归因
+          failureKind: 'tool_error',
         }
       );
     }

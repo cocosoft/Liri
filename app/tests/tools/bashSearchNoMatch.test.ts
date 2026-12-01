@@ -156,6 +156,59 @@ describe('Windows `find /c` 计数为 0 ⇒ 无匹配（stdout 为 "0"，非双�
   });
 });
 
+// ─── 2026-12-01（真机 `session_mx4i9atd1e3c6549a5`）：复合命令逐段判定 ───
+describe('复合命令：所有段均为只读检索/列举/echo/git 只读 ⇒ 无匹配', () => {
+  it('git diff + findstr 无未跟踪 + git stash list（中间段 exit 1）⇒ true', () => {
+    expect(
+      isSearchNoMatch({
+        command:
+          'git diff --stat && echo ---STAGED--- && git status --porcelain | findstr /B "??" && echo ---STASH--- && git stash list',
+        exitCode: 1,
+        stdout: 'app/src/x.ts | 3 +-',
+        stderr: '',
+      })
+    ).toBe(true);
+  });
+
+  it('多段 dir / echo ⇒ true', () => {
+    expect(
+      isSearchNoMatch({
+        command: 'dir /b packages; echo --packages--; dir /b app; echo --app--',
+        exitCode: 1,
+        stdout: 'buddy\nchannels',
+        stderr: '',
+      })
+    ).toBe(true);
+  });
+
+  it('含写操作段 ⇒ 仍判失败（false）', () => {
+    expect(
+      isSearchNoMatch({
+        command: 'git status | findstr x && rm -rf build',
+        exitCode: 1,
+        stdout: 'x',
+      })
+    ).toBe(false);
+    expect(
+      isSearchNoMatch({
+        command: 'git ls-files | find /c /v "" ; del /q out.txt',
+        exitCode: 1,
+        stdout: '0',
+      })
+    ).toBe(false);
+  });
+
+  it('stderr 非空 ⇒ 不判无匹配', () => {
+    expect(
+      isSearchNoMatch({
+        command: 'dir /b a; dir /b b',
+        exitCode: 1,
+        stderr: '拒绝访问',
+      })
+    ).toBe(false);
+  });
+});
+
 // ─── 2026-11-09（会话 `session_mw8fwx3a48ba9e07f9`）：无管道 + 目标文件存在 ───
 describe('无管道 + 目标文件存在 ⇒ 同样判「无匹配」', () => {
   const dir = mkdtempSync(join(tmpdir(), 'bash-no-match-'));

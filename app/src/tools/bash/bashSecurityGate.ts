@@ -220,8 +220,14 @@ export function checkBashDangerousCommand(
   });
   if (matchedPattern) {
     // P9-5：同样把命中的模式源串带进文案（此前只有布尔结论）。
+    // 2026-12-01（真机 `session_mx433mdt40288b9d5b`）：补可照抄替代写法（INV-EC-A4）——
+    // 此前只有"检测到危险模式"，模型只能反复换写法重试。
     return blockedResult(
-      `安全检查: 检测到危险命令模式「${matchedPattern.source}」`,
+      `安全检查: 检测到危险命令模式「${matchedPattern.source}」。` +
+        '可照抄的替代写法：\n' +
+        '- 去掉 `$()` / 反引号命令替换：把内层命令拆成单独一次 bash 调用；\n' +
+        '- 读取文件内容用 file_read（不要 `cat`/`type` 拼进命令行）；\n' +
+        '- 凭据不要拼进命令行：用环境变量或专用工具读取，避免进入 shell 历史与日志。',
       {
         reason: 'dangerous_pattern',
         matchedPattern: matchedPattern.source,
@@ -476,7 +482,11 @@ export function checkWhitelistAndSandbox(
       : '';
   if (!isBaseCommandAllowed(std.baseCommand)) {
     return blockedResult(
-      `安全检查: 命令 "${std.baseCommand || command.split(/\s+/)[0]}" 不在允许列表中${wrapperNote}`,
+      `安全检查: 命令 "${std.baseCommand || command.split(/\s+/)[0]}" 不在允许列表中${wrapperNote}。` +
+        '可照抄的替代写法：\n' +
+        '- HTTP 请求：改用 web_fetch（GET/POST 均支持，如 {"method":"POST","url":"https://…","headers":{"Content-Type":"application/json"},"body":"{…}"}）；\n' +
+        '- 读文件 / 列目录：用 file_read / glob；\n' +
+        '- 仅探测命令是否存在：用 where <cmd>（Windows）或 command -v <cmd>（POSIX）。',
       { reason: 'command_whitelist' }
     );
   }

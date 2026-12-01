@@ -55,6 +55,7 @@ describe('guardImageInputPath · P1-2 工作区内图件放行', () => {
   it('未注入工作区解析 ⇒ 保持旧行为（工作区路径仍按已知集合拒绝）', async () => {
     const outcome = await call(INSIDE, makeDeps());
     expect(outcome.result).not.toBeNull();
+    expect(outcome.result?.failureKind).toBe('tool_error');
     expect(String(outcome.result?.error ?? '')).toContain(
       'not in known image paths'
     );
@@ -67,6 +68,7 @@ describe('guardImageInputPath · P1-2 工作区内图件放行', () => {
     );
     expect(outcome.result).not.toBeNull();
     expect(outcome.result?.toolName).toBe('image');
+    expect(outcome.result?.failureKind).toBe('tool_error');
   });
 
   it('相对路径不触发工作区放行（同一 worktree 内的相对路径仍走已知集合）', async () => {
@@ -75,6 +77,7 @@ describe('guardImageInputPath · P1-2 工作区内图件放行', () => {
       makeDeps({ getSessionWorkspacePath: () => WS })
     );
     expect(outcome.result).not.toBeNull();
+    expect(outcome.result?.failureKind).toBe('tool_error');
   });
 
   it('非图像工具 ⇒ 守卫不介入（零行为变更）', async () => {

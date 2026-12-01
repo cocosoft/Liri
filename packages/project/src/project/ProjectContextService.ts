@@ -15,7 +15,7 @@ import { readFileSync, existsSync } from 'fs';
 import type {
   ProjectContext,
   ProjectContextType,
-} from '@modules/workspace/types';
+} from '@shared/types/project-context';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('project:ContextService');
 

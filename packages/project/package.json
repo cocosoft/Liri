@@ -10,7 +10,12 @@
       "import": "./src/project/*.ts"
     }
   },
+  "dependencies": {
+    "@openliri/infra": "file:../infra",
+    "@openliri/kernel": "file:../kernel",
+    "@opentelemetry/api": "^1.9.1"
+  },
   "scripts": {
-    "typecheck": "bun ../../app/node_modules/typescript/bin/tsc -p ../../app/tsconfig.json"
+    "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json"
   }
 }

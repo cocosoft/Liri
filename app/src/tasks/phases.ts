@@ -11,19 +11,11 @@
  *      LongRunningTaskOrchestrator 与 PdcaWorkItemBridge（与本族正交，不在本文件）。
  */
 
-/** 规范 PDCA 英文名（S3 ModelPhaseRouter 阶段、项目条目 phase、隐式意图去 none 后） */
-export type PdcaIntent = 'plan' | 'do' | 'check' | 'act';
-
-/** 隐式意图识别：在 PdcaIntent 上追加 'none' 表示「非 PDCA 意图」 */
-export type ImplicitIntent = PdcaIntent | 'none';
-
-/**
- * B6：隐式意图 → 意图阶段 的显式转换函数。
- * 'none' → undefined（无可用 PDCA 意图）；其余同值映射。
- */
-export function toPdcaPhase(intent: ImplicitIntent): PdcaIntent | undefined {
-  return intent === 'none' ? undefined : intent;
-}
+// 2026-12-01（packages 独立化 P2）：意图族下沉 `shared/types/implicit-intent.ts`
+// （`packages/project` 只读该纯类型，不再反向 import app）；此处按原路径再导出。
+// 编排族（`PdcaPhase` 等）仍留在本文件。
+export type { PdcaIntent, ImplicitIntent } from '@shared/types/implicit-intent';
+export { toPdcaPhase } from '@shared/types/implicit-intent';
 
 // ── 编排族（B4：任务编排 + checkpoint 落盘）──────────────────────────────────
 

@@ -1,0 +1,19 @@
+/**
+ * 测试期注册 `project` 的 workspace 存储端口（2026-12-01，packages 独立化 P2）
+ *
+ * 与生产同一映射（`app/src/entrypoints/spiWiring.ts`）：`packages/project` 已不 import
+ * app/src 的 `ProjectItemStore` / `ProjectStore`，未注册时端口 fail-closed 抛错。
+ * 由 `app/bunfig.toml` 的 preload 加载，覆盖全量 `bun test`。
+ */
+
+import { registerProjectWorkspacePorts } from '@modules/project/projectWorkspacePorts';
+import { ProjectItemStore } from '@modules/workspace/ProjectItemStore';
+import { createProjectStore } from '@modules/workspace/ProjectStore.js';
+import { WorkItemStore } from '@modules/workspace/WorkItemStore.js';
+
+registerProjectWorkspacePorts({
+  createProjectItemStore: (projectId, dataDir) =>
+    new ProjectItemStore(projectId, dataDir),
+  createProjectStore: (dataDir) =>
+    createProjectStore(dataDir, new WorkItemStore(dataDir)),
+});

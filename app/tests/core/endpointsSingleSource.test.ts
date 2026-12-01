@@ -128,7 +128,8 @@ describe('HD-P0-2 端点 / 本机 host 单一真源', () => {
       '../packages/infra/src/runtimeHost/health/DependencyHealthChecker.ts': 0,
       'src/acp/AcpWebSocketServer.ts': 0,
       'src/cli/ports/index.ts': 0,
-      '../packages/service/src/bridge/ModuleBridgeSetup.ts': 0,
+      // 2026-12-01（packages 独立化 P2）：模块桥接实现回到 app 启动层
+      'src/bootstrap/moduleBridge/ModuleBridgeSetup.ts': 0,
       '../packages/infra/src/daemon/IPCService.ts': 0,
       // P1（2026-11-14）：`evals` 已迁入 `packages/evals`
       '../packages/evals/src/evals/sandbox.ts': 0,

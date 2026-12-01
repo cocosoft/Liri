@@ -12,9 +12,6 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-// P1（2026-11-13）：会话源码位置走单一事实源（搬包后本文件零改动）
-import { sessionRepoRel } from '../../../scripts/lib/sessionPaths';
-
 const REPO_ROOT = join(import.meta.dir, '..', '..', '..');
 const read = (rel: string) => readFileSync(join(REPO_ROOT, rel), 'utf8');
 
@@ -24,7 +21,10 @@ function countOccurrences(haystack: string, needle: string): number {
 }
 
 const CORE_API = 'app/src/runtime/api/CoreAPI.ts';
-const UNIFIED_MESSAGE = sessionRepoRel('types/UnifiedMessage.ts');
+// 2026-12-01（packages 独立化 P2）：流式契约 / 统一消息模型下沉 `shared/types/*`
+// ⇒ 真源断言读共享契约（app 门面与 service 出口均只剩 re-export）。
+const CHAT_STREAM_CONTRACT = 'shared/types/chat-stream.ts';
+const UNIFIED_MESSAGE = 'shared/types/unified-message.ts';
 const CHUNK_MAPPER = 'app/src/chat/reactEventsToChunks.ts';
 const SSE_HANDLER = 'app/src/infrastructure/http/handlers/chat-handlers.ts';
 const SSE_FRAMES = 'app/src/infrastructure/http/handlers/chatStreamFrames.ts';
@@ -50,12 +50,20 @@ describe('工具调用状态单源守卫（阶段 2.1/2.2）', () => {
   });
 
   it('HTTP 门面契约 `ToolCallSpec.status` 引用共享类型（不再自定义联合）', () => {
-    const src = read(CORE_API);
-    expect(src).toContain('status?: ToolCallStatus;');
-    expect(src).toContain("from '@openliri/service/execution'");
+    // 真源在共享契约；app 门面只保留 re-export
+    const truth = read(CHAT_STREAM_CONTRACT);
+    expect(truth).toContain('status?: ToolCallStatus;');
+    expect(countOccurrences(truth, "'running' | 'completed' | 'failed'")).toBe(
+      0
+    );
+
+    const facade = read(CORE_API);
+    expect(facade).toContain("from '@shared/types/chat-stream'");
     // 旧的独立字面量联合与裸值写法均不得回流
-    expect(countOccurrences(src, "status?: 'running'")).toBe(0);
-    expect(countOccurrences(src, "'running' | 'completed' | 'failed'")).toBe(0);
+    expect(countOccurrences(facade, "status?: 'running'")).toBe(0);
+    expect(countOccurrences(facade, "'running' | 'completed' | 'failed'")).toBe(
+      0
+    );
   });
 
   it('前端消息块 `FrontendMessageBlock.toolCall.status` 引用共享类型', () => {

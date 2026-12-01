@@ -32,7 +32,10 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { checkSsrf, describeSsrfBlock } from './ssrf.js';
 // P3-2（2026-11-15）：正文读取/截断外移（纯 IO，含单测 `tests/tools/webFetchResponse.test.ts`）
-import { readResponseContent } from './webFetchResponse.js';
+import {
+  DEFAULT_MAX_CONTENT_LENGTH,
+  readResponseContent,
+} from './webFetchResponse.js';
 import {
   describeOutboundFailure,
   outboundFetch,
@@ -74,7 +77,7 @@ const WebFetchInputSchema = z.strictObject({
     .positive()
     .max(5000000)
     .optional()
-    .default(500000)
+    .default(DEFAULT_MAX_CONTENT_LENGTH)
     .describe('最大内容长度（字符数）'),
 });
 
@@ -128,7 +131,7 @@ export class WebFetchTool extends BaseTool {
       type: 'number',
       description: '最大内容长度（字符数）',
       required: false,
-      default: 500000,
+      default: DEFAULT_MAX_CONTENT_LENGTH,
     },
     {
       name: 'saveToFile',
@@ -192,7 +195,8 @@ export class WebFetchTool extends BaseTool {
       const headers = (input.headers as Record<string, string>) || {};
       const body = input.body as string | undefined;
       const timeout = (input.timeout as number) || 30000;
-      const maxContentLength = (input.maxContentLength as number) || 500000;
+      const maxContentLength =
+        (input.maxContentLength as number) || DEFAULT_MAX_CONTENT_LENGTH;
 
       if (!url) {
         return createToolResult('url is required', {

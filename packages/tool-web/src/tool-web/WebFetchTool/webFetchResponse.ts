@@ -13,6 +13,15 @@
  * - 其余一律按文本读（含空 `content-type`）
  * - 超长按 `maxContentLength` 截断，并在尾部标注**原始长度**（截断后的长度没有意义）
  */
+/**
+ * 默认正文上限（字符）。
+ *
+ * 2026-12-01：原默认 500000（≈125k token），单次抓取就可能把上下文打爆 ⇒ 收敛到
+ * 100000（≈25k token），与 `readability.ts` / `WebSearchTool.maxResultSizeChars` 同量级。
+ * 需要全文时显式传更大的 `maxContentLength`，或用 `saveToFile: true` 落文件。
+ */
+export const DEFAULT_MAX_CONTENT_LENGTH = 100_000;
+
 export interface ResponseContent {
   content: string;
   contentType: string;
@@ -41,7 +50,8 @@ export async function readResponseContent(
   if (content.length > maxContentLength) {
     content =
       content.substring(0, maxContentLength) +
-      `\n\n[Content truncated. Original length: ${content.length} characters]`;
+      `\n\n[Content truncated. Original length: ${content.length} characters]` +
+      '\n[Tip: pass `saveToFile: true` to keep the full content in a file instead of the context.]';
   }
 
   return { content, contentType };

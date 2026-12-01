@@ -158,6 +158,55 @@ function executionFailure(
   throw error;
 }
 
+/**
+ * `exec` 失败报文归一（纯函数，便于单测）。
+ *
+ * 2026-12-01（真机 `session_mx4j0bqj027f79a7d0` / `session_mwrf18pu00456e0f2b`）：
+ * 只读扫描（`Get-ChildItem -Recurse -Include …`）跑满默认 60s 超时被 `exec` 以 SIGTERM 杀掉，
+ * 但 Bun/Node 的 `exec` 超时报文是 `Command failed: <命令行>`（**不含** `timeout`/`ETIMEDOUT`），
+ * 且 `code=null`、`stderr=''` ⇒ 上游 `isTimeout` 判不出，只读命令被误报成「普通执行失败」，
+ * 模型看到的是 `Command failed: … -Command "<脚本预览>"`（看不到真因）。
+ *
+ * 这里按 `killed/SIGTERM` 归一为与沙箱路径同形的 `(ETIMEDOUT)` 报文；非超时保持原文，
+ * 并把 Buffer 形态的 stdout/stderr 转成字符串（此前 `describePowerShellFailure` 只认 string，
+ * Buffer 会被静默丢弃）。
+ */
+export function normalizeExecFailure(
+  error: unknown,
+  timeoutMs: number
+): { message: string; stdout: string; stderr: string } {
+  const execError = (error ?? {}) as {
+    stdout?: string | Buffer;
+    stderr?: string | Buffer;
+    killed?: boolean;
+    signal?: NodeJS.Signals | null;
+  };
+  const stdout = streamText(execError.stdout);
+  const stderr = streamText(execError.stderr);
+  if (
+    execError.killed === true ||
+    execError.signal === 'SIGTERM' ||
+    execError.signal === 'SIGKILL'
+  ) {
+    return {
+      message: `Command timed out after ${timeoutMs}ms (ETIMEDOUT)`,
+      stdout,
+      stderr,
+    };
+  }
+  return {
+    message: error instanceof Error ? error.message : String(error),
+    stdout,
+    stderr,
+  };
+}
+
+function streamText(value: string | Buffer | undefined): string {
+  if (typeof value === 'string') return value;
+  if (Buffer.isBuffer(value)) return value.toString('utf8');
+  return '';
+}
+
 export type PowerShellSandboxAttempt =
   | { kind: 'plain' }
   | { kind: 'refused'; message: string }
@@ -338,12 +387,21 @@ export async function runPowerShellCommand(
   if (attempt.kind === 'refused') return attempt;
 
   if (attempt.kind === 'plain') {
-    const { stdout, stderr } = await execAsync(input.invocation.commandLine, {
-      cwd: input.cwd,
-      timeout: input.timeoutMs,
-      env: input.env,
-    });
-    return { kind: 'ok', stdout, stderr };
+    try {
+      const { stdout, stderr } = await execAsync(input.invocation.commandLine, {
+        cwd: input.cwd,
+        timeout: input.timeoutMs,
+        env: input.env,
+      });
+      return { kind: 'ok', stdout, stderr };
+    } catch (error) {
+      // 超时报文与 stderr 都在 normalizeExecFailure 收口（否则超时会被当成普通失败）
+      const { message, stdout, stderr } = normalizeExecFailure(
+        error,
+        input.timeoutMs
+      );
+      executionFailure(message, { stdout, stderr });
+    }
   }
 
   const { result } = attempt;

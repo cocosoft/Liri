@@ -204,6 +204,18 @@ function extractPowerShellStatementVerb(statement: string): string | null {
       .toLowerCase();
   }
 
+  // 2026-12-01（真机 `session_mx4hs7jtbd31939fa2`）：**变量开头的只读管道**。
+  // `$in | ForEach-Object { … } | Group-Object | Sort-Object` 的首词是变量 ⇒ 旧实现返回
+  // null ⇒ 整条脚本被判"纯赋值/注释"拒绝，模型统计文件数的只读任务因此中止。
+  // 这里取**管道后第一个 cmdlet** 作为动词，照常走白名单逐语句校验（`| Remove-Item` 仍被拒）。
+  if (/^\$[A-Za-z_][\w:]*\s*\|/.test(rest)) {
+    const afterPipe = rest.slice(rest.indexOf('|') + 1).trim();
+    const piped = afterPipe.match(/^\(?\s*([A-Za-z][\w.-]*)/);
+    return piped
+      ? piped[1].toLowerCase().replace(/\.(exe|cmd|bat|com)$/i, '')
+      : null;
+  }
+
   rest = rest.replace(/^\(\s*/, '');
   // 保留点号以识别 `node.ps1` 一类脚本名（旧正则 `[\w-]` 会在 `.` 处截断）
   const verb = rest.match(/^[A-Za-z][\w.-]*/);
@@ -336,6 +348,25 @@ const ALLOWED_STATIC_TYPES = new Set([
   'timespan',
 ]);
 
+/**
+ * `System.IO.Path` 的**方法级**只读白名单（2026-12-01，真机 `session_mx4hzi6zec39f9ec16`）。
+ *
+ * 为什么不能整类放行：`Path::GetTempFileName()` 会**真实创建文件**（副作用）。
+ * 这里只列纯字符串/路径计算方法 —— 模型"按扩展名分组"的自然写法
+ * （`[System.IO.Path]::GetExtension($_)`）此前被整类拒绝，属误伤。
+ */
+const ALLOWED_IO_PATH_METHODS = new Set([
+  'getextension',
+  'getfilename',
+  'getfilenamewithoutextension',
+  'getdirectoryname',
+  'combine',
+  'hasextension',
+  'changeextension',
+  'getpathroot',
+  'ispathrooted',
+]);
+
 /** 取第一处**不在**只读类型白名单的静态调用（无 ⇒ `null`） */
 function findDisallowedStaticCall(command: string): string | null {
   for (const match of command.matchAll(
@@ -344,6 +375,11 @@ function findDisallowedStaticCall(command: string): string | null {
     const rawType = match[1];
     // `[System.Math]::…` 与 `[math]::…` 同义：去掉 `System.` 前缀再比
     const normalized = rawType.toLowerCase().replace(/^system\./, '');
+    // 2026-12-01：`System.IO.Path` 走方法级白名单（整类放行会放过 `GetTempFileName`）
+    if (normalized === 'io.path') {
+      if (ALLOWED_IO_PATH_METHODS.has(match[2].toLowerCase())) continue;
+      return `${rawType}::${match[2]}`;
+    }
     if (!ALLOWED_STATIC_TYPES.has(normalized)) {
       return `${rawType}::${match[2]}`;
     }
@@ -772,6 +808,10 @@ export function buildPowerShellSecurityBlock(
         },
       }
     : {
+        // 2026-12-01（真机 `session_mx4hzi6zec39f9ec16`）：deny 分支此前**不带** failureKind
+        // ⇒ 落盘为 `isError=true` 但归因空（INV-EC-O2 缺口）。与 bash 安全门同口径标
+        // `safety_blocked`（属环境阻塞，不计入"模型无效输出"预算）。
+        failureKind: 'safety_blocked' as ToolFailureKind,
         metadata: {
           errorCategory: 'security',
           errorCode: decision.code,

@@ -12,6 +12,7 @@
  *    `Cannot access 'BashSecurityAnalyzer' before initialization`（TDZ）。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
 
 import {
   checkAstAndAnalyzer,
@@ -286,6 +287,48 @@ describe('PowerShell allowlist：按语句动词判定', () => {
     expect(
       isPowerShellCommandAllowed("Get-Content a.md | % { $_.Split(',')[0] }")
     ).toBe(true);
+  });
+
+  // 2026-12-01（真机 `session_mx4hs7jtbd31939fa2`）：`$in | ForEach-Object …` 首词是变量
+  // ⇒ 旧实现动词为 null ⇒ 被误判「纯赋值/注释」拒绝（模型的只读统计任务因此中止）。
+  it('允许「赋值后接只读管道」（$in | ForEach-Object … | Sort-Object | Select-Object）', () => {
+    const command =
+      `$in=@($input); $in | ForEach-Object { ($_ -split '/')[0] } | ` +
+      `Group-Object | Sort-Object Count -Descending | Select-Object -First 25 | ` +
+      `ForEach-Object { '{0,-28} {1}' -f $_.Name, $_.Count }`;
+    expect(isPowerShellCommandAllowed(command)).toBe(true);
+  });
+
+  it('变量开头的管道仍逐段白名单校验（$x | Remove-Item ⇒ 拒）', () => {
+    expect(isPowerShellCommandAllowed('$x | Remove-Item -Force')).toBe(false);
+  });
+
+  // 2026-12-01（真机 `session_mx4hzi6zec39f9ec16`）：按扩展名分组被整类静态白名单误伤
+  it('允许 `[System.IO.Path]` 只读方法；`GetTempFileName` 仍拒', () => {
+    expect(
+      isPowerShellCommandAllowed(
+        "$f='a.ts'; [System.IO.Path]::GetExtension($f)"
+      )
+    ).toBe(true);
+    expect(
+      isPowerShellCommandAllowed(
+        '$f | Group-Object { [System.IO.Path]::GetFileNameWithoutExtension($_) }'
+      )
+    ).toBe(true);
+    expect(
+      isPowerShellCommandAllowed('[System.IO.Path]::GetTempFileName()')
+    ).toBe(false);
+  });
+
+  it('deny 分支带 failureKind=safety_blocked（与 bash 安全门同口径）', () => {
+    const src = readFileSync(
+      new URL(
+        '../../src/tools/PowerShellTool/PowerShellTool.ts',
+        import.meta.url
+      ),
+      'utf8'
+    );
+    expect(src).toContain("failureKind: 'safety_blocked' as ToolFailureKind");
   });
 
   it('§12.4-B：非白名单方法仍拒，且报文**点名**该方法', async () => {

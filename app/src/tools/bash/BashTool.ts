@@ -875,7 +875,11 @@ export class BashTool extends BaseTool {
     // 判据为命令族 + 非零退出（结构化），不解析错误文案（CS02）。
     const envProbeFailure =
       !expectedNonzeroExit &&
-      isEnvironmentProbeFailure({ command: executedCommand, exitCode });
+      (isEnvironmentProbeFailure({ command: executedCommand, exitCode }) ||
+        // 2026-12-01（真机 `session_mx4fjfgf793972603c`）：Windows 上 POSIX 工具
+        // （`sort` / `uniq` / `head` …）根本不存在 ⇒ `'sort' 不是内部或外部命令`。
+        // 这是**本机缺件**，不是模型输出无效 ⇒ 归 `env_unavailable`。
+        isCommandNotFoundError(exitCode, `${rawMsg}\n${stderr ?? ''}`));
 
     // B 类可观测性缺口 ②（2026-10-25）：执行异常此前**零 app.log** —— 只返回 failureResult
     // 给模型，排查"命令为什么失败"只能翻会话消息。现补日志（含命令摘要 + stderr 截断）。

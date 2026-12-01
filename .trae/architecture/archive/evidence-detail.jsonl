@@ -6044,7 +6044,7 @@
 {"id":"HARDCODE-ENDPOINTS-B5-2-94","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §8 阶段②；lint:endpoints 白名单收敛"}
 {"id":"HARDCODE-ENDPOINTS-B5-2-94","k":"notes","i":0,"c":"core/endpoints 新增 WILDCARD_BIND_HOST（仅绑定语义）、DEFAULT_BLUEBUBBLES_SERVER_URL、DEFAULT_BOOTSTRAP_LLAMACPP_BASE_URL；bridge/回环判定、webhook、BlueBubbles、LiveView、MCP OAuth、引导记录 7 文件改引用；lint:endpoints 79→72。"}
 {"id":"HARDCODE-ENDPOINTS-B5-2-94","k":"code#0","i":0,"c":"packages/kernel/src/core/endpoints.ts"}
-{"id":"HARDCODE-ENDPOINTS-B5-2-94","k":"code#1","i":0,"c":"packages/service/src/bridge/ModuleBridgeSetup.ts"}
+{"id":"HARDCODE-ENDPOINTS-B5-2-94","k":"code#1","i":0,"c":"app/src/bootstrap/moduleBridge/ModuleBridgeSetup.ts"}
 {"id":"HARDCODE-ENDPOINTS-B5-2-94","k":"code#2","i":0,"c":"packages/channels/src/channels/webhook/WebhookChannel.ts"}
 {"id":"HARDCODE-ENDPOINTS-B5-2-94","k":"code#3","i":0,"c":"packages/channels/src/channels/webhook/config-schema.ts"}
 {"id":"HARDCODE-ENDPOINTS-B5-2-94","k":"code#4","i":0,"c":"packages/channels/src/channels/bluebubbles/config-schema.ts"}
@@ -8206,8 +8206,8 @@
 {"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"notes","i":3,"c":"788 处，负向自证注入 @modules/chat 点名 bridge/logger/BridgeLogger.ts:1；运行时探针（桶 11 导出 / 子路径 BridgeStateStore·readBridgeConfig / 端口 null→注入）；lint:arch·infra·refs·consts·size·complexity·"}
 {"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"notes","i":4,"c":"state-ratchet·logger-name·fn-size·invariants·session·mock·no-module-mock·gate-parity·startup-graph·entrypoints·doc-code 全绿；state-literal 基线随迁重指 39 条，证据 code[] 重指 6 处。"}
 {"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"code#0","i":0,"c":"packages/service/src/bridge/index.ts"}
-{"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"code#1","i":0,"c":"packages/service/src/bridge/taskRegistryPort.ts"}
-{"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"code#2","i":0,"c":"packages/service/src/bridge/ModuleBridgeSetup.ts"}
+{"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"code#1","i":0,"c":"app/src/bootstrap/moduleBridge/taskRegistryPort.ts"}
+{"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"code#2","i":0,"c":"app/src/bootstrap/moduleBridge/ModuleBridgeSetup.ts"}
 {"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"code#3","i":0,"c":"packages/service/package.json"}
 {"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"code#4","i":0,"c":"packages/service/tsconfig.json"}
 {"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"code#5","i":0,"c":"app/tsconfig.json"}

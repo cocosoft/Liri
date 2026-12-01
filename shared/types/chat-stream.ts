@@ -112,6 +112,8 @@ export interface ChatStreamChunk {
     | 'tool_running'
     | 'tool_completed'
     | 'tool_failed'
+    // 2026-12-02：工具执行中间进度（`工具执行中 N%`，用户可见但完成后清理）
+    | 'tool_progress'
     // A3（2026-09-05）：截断状态标记（取代 content 文本匹配）
     | 'truncated'
     // A1 T4/T5（2026-10-05）：挂起提问 fail-closed 结算（用户可见，不静默）
@@ -198,4 +200,12 @@ export interface ToolCallSpec {
   result?: unknown;
   /** 工具执行失败原因（仅 status='failed' 时存在，前端日志面板据此展示失败原因） */
   error?: string;
+  /**
+   * 2026-12-02：结构化失败归因（`not_found` / `permission_denied` / `env_unavailable` /
+   * `sandbox_denied` / `tool_error` / `aborted` …）。
+   *
+   * 与 `isError` 分开：`not_found` 等**不是执行失败**（INV-EC-O2），但必须在界面上
+   * 与"成功"区分（此前前端完全未消费该字段 ⇒ 文件不存在也显示 ✅）。
+   */
+  failureKind?: string;
 }

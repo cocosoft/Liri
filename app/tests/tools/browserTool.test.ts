@@ -244,3 +244,37 @@ describe('P2：URL 安全规则（纯函数）', () => {
     expect(() => assertUrlAllowed('', base)).toThrow();
   });
 });
+
+/**
+ * A5（2026-12-02 前端巡检）：`browser` 按 action 分档风险 —— 只读/会话清理动作免逐次审批。
+ */
+describe('A5：browser 风险分档', () => {
+  const tool = new BrowserTool();
+
+  it('只读/会话清理动作 ⇒ read', () => {
+    for (const action of ['get_tabs', 'get_content', 'close']) {
+      expect(tool.riskClassFor({ action })).toBe('read');
+    }
+    expect(tool.riskClassFor({ action: 'screenshot' })).toBe('read');
+  });
+
+  it('会改变页面/远端状态的动作 ⇒ external', () => {
+    for (const action of [
+      'open_tab',
+      'navigate',
+      'click',
+      'fill_form',
+      'back',
+      'reload',
+    ]) {
+      expect(tool.riskClassFor({ action })).toBe('external');
+    }
+    expect(tool.riskClassFor({ action: 'screenshot', analyze: true })).toBe(
+      'external'
+    );
+  });
+
+  it('未给 action ⇒ external（不得宣称只读）', () => {
+    expect(tool.riskClassFor({})).toBe('external');
+  });
+});

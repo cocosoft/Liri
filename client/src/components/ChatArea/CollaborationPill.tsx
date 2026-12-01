@@ -7,8 +7,8 @@
  *
  * | 档位 | autonomy | permission_mode | 用户理解 |
  * |------|----------|-----------------|----------|
- * | 每步确认 | interactive | plan | 每个工具先问我 |
- * | 自动执行 | interactive | default | 按规则与风险放行，越界才问 |
+ * | 每步确认 | interactive | plan | 每个工具先问我（显式 allow 规则命中除外） |
+ * | 按规则执行 | interactive | default | 按规则与风险放行，只读命令免问 |
  * | 许愿式 | demand | auto | 只给目标，做到交付（中途最多问一次） |
  *
  * 事实来源仍是会话 metadata（`autonomy` / `permission_mode`），本组件不缓存真值：
@@ -68,7 +68,7 @@ function shouldLeaveDemand(
  * - `demand` 优先：许愿式是"委托"语义，压过权限细节；
  * - `plan`（2026-11-11 收缩前含 ask / alwaysAsk）⇒ 统一显示「每步确认」；
  * - `bypass` / `dontAsk` 不属于任一协作档 ⇒ 原样显示权限名（不冒充）；
- * - 缺省 / `default` / `auto` ⇒ 「自动执行」。
+ * - 缺省 / `default` / `auto` ⇒ 「按规则执行」。
  */
 function resolveMode(
   autonomy: AutonomyMode | undefined,

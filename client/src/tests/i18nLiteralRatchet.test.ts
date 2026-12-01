@@ -44,6 +44,39 @@ const I18N_ALREADY = /\bt\(\s*['"`]|defaultValue\s*:|labelKey\s*:|i18nKey\s*:/;
  */
 const DEV_ONLY = /\b(console|logger)\.|throw new Error\(/;
 
+/**
+ * 统计一行内 `(` / `)` 的**净增量**（跳过字符串字面量与行尾 `//` 注释）。
+ *
+ * 用途：`DEV_ONLY` 是**逐行**正则，只命中多行调用的**起始行**
+ * （`logger.info(` / `console.warn(` / `throw new Error(`），其参数对象里的中文落在
+ * **续行**（如 `consequence: "本次回复仅显示后端快照…"`）⇒ 被误计为"绕开 i18n 的用户可见文案"。
+ * 修法：起始行括号未闭合 ⇒ 用本函数累计深度，跳过续行直到闭合（仍只排除开发者消息）。
+ */
+function parenDelta(line: string): number {
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === "\\") {
+        i++; // 转义字符：跳过被转义的那个字符
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      quote = ch;
+      continue;
+    }
+    // 行尾注释（字符串外的 `//`）：其后不参与括号统计（`http://` 已在字符串内被吞掉）
+    if (ch === "/" && line[i + 1] === "/") break;
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+  }
+  return depth;
+}
+
 function isCommentLine(line: string): boolean {
   const s = line.trimStart();
   return (
@@ -122,10 +155,22 @@ function scan(): Record<string, number> {
       continue;
     }
     let n = 0;
+    // 多行开发者调用的续行跳过深度（0 = 不在续行中）
+    let devDepth = 0;
     for (const line of readFileSync(abs, "utf-8").split("\n")) {
+      if (devDepth > 0) {
+        devDepth += parenDelta(line);
+        continue;
+      }
       if (isCommentLine(line)) continue;
       if (I18N_ALREADY.test(line)) continue; // 已走 i18n（含中文默认值）—— 不是本片目标
-      if (DEV_ONLY.test(line)) continue; // 开发者消息（console/logger/throw）—— 口径明确不迁
+      if (DEV_ONLY.test(line)) {
+        // 开发者消息（console/logger/throw）—— 口径明确不迁；
+        // 多行调用（起始行括号未闭合）连同其续行一并排除。
+        const delta = parenDelta(line);
+        if (delta > 0) devDepth = delta;
+        continue;
+      }
       if (STRING_WITH_CJK.test(line) || JSX_TEXT_WITH_CJK.test(line)) n++;
     }
     if (n > 0) counts[rel] = n;

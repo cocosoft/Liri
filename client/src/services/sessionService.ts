@@ -3,6 +3,7 @@ import type {
   Message,
   Session,
   SessionPermissionMode,
+  SessionStatus,
 } from "../types";
 import { http as apiHttp } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
@@ -53,6 +54,13 @@ export interface SessionRuntimeStatus {
     triggerAt?: number;
     createdAt: number;
   };
+  /**
+   * 2026-12-02：会话**持久化状态**（后端 `GET /v1/sessions/:id/streaming` 同源下发）。
+   *
+   * 浮动栏「等待审批」改以 `requires_action` 为唯一判据（原为前端消息派生，
+   * 与侧栏徽标是两套判据）。未知/脏值原样透传但不参与判定。
+   */
+  sessionStatus?: SessionStatus;
 }
 
 export async function getSessionRuntimeStatus(
@@ -61,6 +69,7 @@ export async function getSessionRuntimeStatus(
   const res = await apiHttp.get<{
     streaming?: boolean;
     yieldState?: "waiting" | "unresolved";
+    sessionStatus?: string;
     pendingWake?: {
       kind?: "timer" | "completion" | "event";
       triggerAt?: number;
@@ -71,6 +80,10 @@ export async function getSessionRuntimeStatus(
   return {
     streaming: res.data?.streaming === true,
     yieldState: res.data?.yieldState,
+    // 2026-12-02：持久化会话状态（缺省 ⇒ 不提供，调用方按未知处理；不造默认值）
+    ...(typeof res.data?.sessionStatus === "string"
+      ? { sessionStatus: res.data.sessionStatus as SessionStatus }
+      : {}),
     // 缺字段即"无待触发"（不造默认值）；createdAt 缺失视为非法条目、整条丢弃
     ...(pw && pw.kind && typeof pw.createdAt === "number"
       ? {
@@ -349,6 +362,9 @@ function flattenSession<S extends Session | null>(session: S): S {
       permission_mode?: string | null;
       /** 2026-11-21（P1-2）：最近一次审批已过期（未执行）的时间戳 */
       approvalExpiredAt?: number;
+      /** A6（2026-12-02）：崩溃恢复 / 启动对账标记（给状态徽标补原因摘要） */
+      crashRecovery?: string;
+      statusReconcile?: string;
     };
   };
   const rawAutonomy =
@@ -403,6 +419,15 @@ function flattenSession<S extends Session | null>(session: S): S {
       typeof raw.metadata?.approvalExpiredAt === "number"
         ? raw.metadata.approvalExpiredAt
         : (session as { approvalExpiredAt?: number }).approvalExpiredAt,
+    // A6（2026-12-02）：崩溃恢复 / 启动对账标记（只取字符串；缺省/脏值 ⇒ 不提供原因）
+    crashRecovery:
+      typeof raw.metadata?.crashRecovery === "string"
+        ? raw.metadata.crashRecovery
+        : (session as { crashRecovery?: string }).crashRecovery,
+    statusReconcile:
+      typeof raw.metadata?.statusReconcile === "string"
+        ? raw.metadata.statusReconcile
+        : (session as { statusReconcile?: string }).statusReconcile,
   };
 }
 

@@ -177,8 +177,11 @@ describe("YieldNoticeBar —— 职责收敛（2026-09-27）", () => {
  *
  * 现场：流未结束时若有调用在等审批，组头显示「⏳ 等待审批」，
  * 浮动栏却仍显示「AI 正在生成回复 / 实现中」⇒ 两处矛盾。
+ *
+ * 2026-12-02：判据改为后端 `requires_action`（与侧栏徽标同源），
+ * 不再由前端消息是否含审批卡派生。
  */
-describe("StatusFloatBar —— 与工具组头一致（2026-11-24）", () => {
+describe("StatusFloatBar —— 等待审批以后端 requires_action 为准（2026-12-02）", () => {
   const resetChat = () =>
     useChatStore.setState({
       isStreaming: false,
@@ -186,7 +189,37 @@ describe("StatusFloatBar —— 与工具组头一致（2026-11-24）", () => {
       messages: [],
     });
 
-  it("执行中 + 待审批 ⇒ 文案取「等待审批」，不谎报正在生成", () => {
+  const waitWith = (
+    sessionStatus?: "requires_action" | "running" | "active",
+  ) => ({
+    waiting: false,
+    unresolved: false,
+    remoteStreaming: false,
+    seconds: 0,
+    ...(sessionStatus ? { sessionStatus } : {}),
+  });
+
+  it("执行中 + 后端 requires_action ⇒ 文案取「等待审批」，不谎报正在生成", () => {
+    resetChat();
+    useChatStore.setState({ isStreaming: true });
+
+    render(<StatusFloatBar wait={waitWith("requires_action")} />);
+    expect(screen.getByText(/等待审批/)).toBeTruthy();
+    expect(screen.queryByText(/正在生成回复/)).toBeNull();
+    resetChat();
+  });
+
+  it("空闲 + requires_action ⇒ 浮动栏常驻（不因无字节在流而卸载）", () => {
+    resetChat();
+    const { container } = render(
+      <StatusFloatBar wait={waitWith("requires_action")} />,
+    );
+    expect(container.querySelector(".opacity-0")).toBeNull();
+    expect(screen.getByText(/等待审批/)).toBeTruthy();
+    resetChat();
+  });
+
+  it("前端消息有待批卡、但后端状态非 requires_action ⇒ 不显示等待审批（单一事实源）", () => {
     resetChat();
     useChatStore.setState({
       isStreaming: true,
@@ -213,9 +246,9 @@ describe("StatusFloatBar —— 与工具组头一致（2026-11-24）", () => {
       ] as never,
     });
 
-    render(<StatusFloatBar />);
-    expect(screen.getByText(/等待审批/)).toBeTruthy();
-    expect(screen.queryByText(/正在生成回复/)).toBeNull();
+    render(<StatusFloatBar wait={waitWith("running")} />);
+    expect(screen.queryByText(/等待审批/)).toBeNull();
+    expect(screen.getByText(/正在生成回复/)).toBeTruthy();
     resetChat();
   });
 

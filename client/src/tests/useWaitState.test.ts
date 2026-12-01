@@ -148,6 +148,31 @@ describe("useWaitState（轮询策略）", () => {
     expect(mocks.getSessionRuntimeStatus).toHaveBeenCalledTimes(2);
   });
 
+  // 2026-12-02：等待审批以持久化状态 `requires_action` 为准（浮动栏同源）
+  it("requires_action ⇒ 持续轮询；状态离开后停止（审批处理完自动收起）", async () => {
+    mocks.getSessionRuntimeStatus
+      .mockResolvedValueOnce({
+        streaming: false,
+        sessionStatus: "requires_action",
+      })
+      .mockResolvedValue({ streaming: false, sessionStatus: "running" });
+
+    const { result } = renderHook(() => useWaitState("s12", false));
+    await act(async () => {});
+    expect(result.current.sessionStatus).toBe("requires_action");
+
+    await act(async () => {
+      vi.advanceTimersByTime(WAIT_POLL_MS);
+    });
+    expect(mocks.getSessionRuntimeStatus).toHaveBeenCalledTimes(2);
+    expect(result.current.sessionStatus).toBe("running");
+
+    await act(async () => {
+      vi.advanceTimersByTime(WAIT_POLL_MS * 3);
+    });
+    expect(mocks.getSessionRuntimeStatus).toHaveBeenCalledTimes(2);
+  });
+
   it("后台运行结束 ⇒ remoteStreaming 转 false 并停止轮询", async () => {
     mocks.getSessionRuntimeStatus
       .mockResolvedValueOnce({ streaming: true })

@@ -193,6 +193,13 @@ function ToolExecutionGroup({ blocks, isStreaming }: ToolExecutionGroupProps) {
         };
       case "failed":
         return { icon: "\u{274C}", label: t("chat.failed"), color: "#f7768e" };
+      case "not_success":
+        // 2026-12-02：`not_found` / 拦截 / 环境不可用等（isError=false）——⚠️ 与 ✅ 区分
+        return {
+          icon: "\u{26A0}\u{FE0F}",
+          label: t("chat.notSuccess", "未成功"),
+          color: "#e6c384",
+        };
       case "interrupted":
         // 2026-11-24：审批已落定但调用没有终态结果 ⇒ 不再谎报「已完成 / 执行中」
         return {
@@ -278,6 +285,7 @@ function ToolExecutionGroup({ blocks, isStreaming }: ToolExecutionGroupProps) {
         running: number;
         failed: number;
         pending: number;
+        notSuccess: number;
       }
     >();
     for (const b of toolCalls) {
@@ -289,6 +297,7 @@ function ToolExecutionGroup({ blocks, isStreaming }: ToolExecutionGroupProps) {
           running: 0,
           failed: 0,
           pending: 0,
+          notSuccess: 0,
         });
       }
       const stat = groups.get(name)!;
@@ -303,6 +312,7 @@ function ToolExecutionGroup({ blocks, isStreaming }: ToolExecutionGroupProps) {
       else if (outcome === "completed") stat.completed++;
       else if (outcome === "running") stat.running++;
       else if (outcome === "failed") stat.failed++;
+      else if (outcome === "not_success") stat.notSuccess++;
     }
 
     // 汇总总调用数与失败数（不局限于单一工具类型）
@@ -311,12 +321,14 @@ function ToolExecutionGroup({ blocks, isStreaming }: ToolExecutionGroupProps) {
     let running = 0;
     let failed = 0;
     let pending = 0;
+    let notSuccess = 0;
     for (const stat of groups.values()) {
       total += stat.total;
       completed += stat.completed;
       running += stat.running;
       failed += stat.failed;
       pending += stat.pending;
+      notSuccess += stat.notSuccess;
     }
 
     return {
@@ -325,10 +337,12 @@ function ToolExecutionGroup({ blocks, isStreaming }: ToolExecutionGroupProps) {
       running,
       failed,
       pending,
+      // 2026-12-02：有归因但非硬失败（not_found 等）——不谎报完成，也不谎报失败
+      notSuccess,
       // 2026-11-24：既非完成/失败，也非运行/待审批 ⇒ 这些调用其实没有终态
       // （审批已落定后后端未再写结果），不能计入完成率，也不能谎报"执行中"
-      interrupted: total - completed - failed - running - pending,
-      allDone: completed + failed === total && pending === 0,
+      interrupted: total - completed - failed - running - pending - notSuccess,
+      allDone: completed + failed + notSuccess === total && pending === 0,
     };
   }, [effectiveBlocks, resolvedApprovalIds]);
 
@@ -478,6 +492,12 @@ function ToolExecutionGroup({ blocks, isStreaming }: ToolExecutionGroupProps) {
                 {aggregateStats?.failed ? (
                   <span className="text-red-500 dark:text-red-400 ml-1">
                     ({aggregateStats.failed} {t("chat.failed")})
+                  </span>
+                ) : null}
+                {aggregateStats?.notSuccess ? (
+                  <span className="text-amber-600 dark:text-amber-400 ml-1">
+                    ({aggregateStats.notSuccess}{" "}
+                    {t("chat.notSuccess", "未成功")})
                   </span>
                 ) : null}
                 {aggregateStats && !aggregateStats.allDone && (

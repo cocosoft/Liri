@@ -27,6 +27,7 @@ import {
   createThinkExtractor,
   stripStructuralTags,
   reorderExplorationBlocks,
+  isTransientToolProgressBlock,
 } from "./chat-toolcall.slice";
 import { addFilePathsFromBlocks } from "./chat-file.slice";
 import { SaveQueue, staleSessionCache } from "./chat-history.slice";
@@ -905,9 +906,12 @@ export async function streamMessageImpl(
     // （"正在执行工具"等临时状态不应作为正文保留），但 M4 事件派生路径
     // 派生的 progress 块不会自动清理，导致执行结束后进度卡片残留。
     // 仅正常/中断结束都移除（progress 是瞬态，StatusFloatBar 负责流式中展示）。
+    // 2026-12-02：`工具执行中 N%` 状态块同属瞬态（执行期可见），结束后一并移除。
     {
       const before = finalBlocks.length;
-      finalBlocks = finalBlocks.filter((b) => b.type !== "progress");
+      finalBlocks = finalBlocks.filter(
+        (b) => b.type !== "progress" && !isTransientToolProgressBlock(b),
+      );
       if (finalBlocks.length !== before) {
         logger.info("streamMessage:流结束移除 progress 块", {
           removed: before - finalBlocks.length,

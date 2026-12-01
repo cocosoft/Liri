@@ -7,6 +7,7 @@
  * 「取值 → 呈现」的纯映射，避免徽标文案/色调散落在组件里各写一套。
  */
 import type { SessionStatus } from "../types";
+import { SESSION_STATUS } from "@shared/types/status-types";
 
 /** 徽标色调：`warning` = 可恢复的中断；`danger` = 本轮出错未完成 */
 export type SessionStatusTone = "warning" | "danger";
@@ -17,6 +18,13 @@ export interface SessionStatusBadge {
   labelKey: string;
   /** 悬停/无障碍提示（说明发生了什么，不暴露内部错误细节） */
   hintKey: string;
+  /**
+   * A6（2026-12-02）：**真实原因摘要**（i18n key）。
+   *
+   * 来自后端持久化标记（`metadata.crashRecovery` / `statusReconcile`）；
+   * 缺失 ⇒ 只有通用 `hintKey`（不猜原因）。
+   */
+  reasonKey?: string;
 }
 
 /**
@@ -41,6 +49,16 @@ const STATUS_BADGES: Partial<Record<SessionStatus, SessionStatusBadge>> = {
     hintKey: "chat.sessionStatusRequiresActionHint",
   },
 };
+
+/**
+ * 2026-12-02：是否**等待审批**。
+ *
+ * 唯一判据 = 后端持久化状态 `requires_action`（与侧栏徽标同源）。
+ * 浮动栏原用 `hasPendingApproval(messages)` 派生，消息未加载/时序差异会与侧栏不一致。
+ */
+export function isRequiresAction(status?: string | null): boolean {
+  return status === SESSION_STATUS.REQUIRES_ACTION;
+}
 
 /**
  * 解析会话状态徽标。
@@ -69,17 +87,55 @@ export function resolveApprovalExpiredBadge(): SessionStatusBadge {
 }
 
 /**
+ * A6（2026-12-02）：给「已暂停 / 出错」补**真实原因摘要**。
+ *
+ * 只认后端持久化标记（CS02：结构化标记，不做文案猜测），且按状态配对 ——
+ * 避免把崩溃恢复的原因贴到别的状态上：
+ * - `error` + `crashRecovery='failed_stale'` ⇒ 上次运行异常终止；
+ * - `paused` + `crashRecovery='recovered_paused'` ⇒ 上次运行中断后已按检查点恢复；
+ * - `paused` + `statusReconcile='empty_active'` ⇒ 空会话被启动对账纠正为暂停。
+ *
+ * 其余暂停/出错（如正常收尾失败、budget 挂起）没有原因标记 ⇒ 返回 `undefined`（只显示通用提示）。
+ */
+function resolveStatusReasonKey(
+  status: string | null | undefined,
+  session: { crashRecovery?: string; statusReconcile?: string },
+): string | undefined {
+  if (
+    status === SESSION_STATUS.ERROR &&
+    session.crashRecovery === "failed_stale"
+  ) {
+    return "chat.sessionStatusErrorCrashReason";
+  }
+  if (status === SESSION_STATUS.PAUSED) {
+    if (session.crashRecovery === "recovered_paused") {
+      return "chat.sessionStatusPausedCrashReason";
+    }
+    if (session.statusReconcile === "empty_active") {
+      return "chat.sessionStatusEmptyActiveReason";
+    }
+  }
+  return undefined;
+}
+
+/**
  * 会话列表徽标**唯一入口**：状态徽标优先（`requires_action` = 还有可回复的卡），
  * 其次才看「上次已过期」标记 —— 两者同时成立时不得展示互相矛盾的文案。
  *
- * @param session 至少含 `status` 与 `approvalExpiredAt`（均可能缺省）
+ * @param session 至少含 `status` 与 `approvalExpiredAt`（均可能缺省）；
+ *   可选 `crashRecovery` / `statusReconcile` 用于补原因摘要（A6）
  */
 export function resolveSessionBadge(session: {
   status?: string | null;
   approvalExpiredAt?: number;
+  crashRecovery?: string;
+  statusReconcile?: string;
 }): SessionStatusBadge | null {
   const statusBadge = resolveSessionStatusBadge(session.status);
-  if (statusBadge) return statusBadge;
+  if (statusBadge) {
+    const reasonKey = resolveStatusReasonKey(session.status, session);
+    return reasonKey ? { ...statusBadge, reasonKey } : statusBadge;
+  }
   return typeof session.approvalExpiredAt === "number"
     ? resolveApprovalExpiredBadge()
     : null;

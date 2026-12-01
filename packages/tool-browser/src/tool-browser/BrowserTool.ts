@@ -11,6 +11,7 @@ import type {
   ToolUseContext,
   ToolParam,
   ToolCallProgress,
+  ToolRiskClass,
   ToolValidationResult,
 } from '@openliri/infra/utils/toolContract/Tool';
 import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
@@ -205,6 +206,34 @@ export class BrowserTool extends BaseTool<BrowserToolInput, BrowserToolOutput> {
       action === 'screenshot' ||
       action === 'get_content'
     );
+  }
+
+  /**
+   * A5（2026-12-02 前端巡检）：按 `action` 分档风险，而不是整工具一律 `external`。
+   *
+   * 实测：`get_tabs` / `get_content` / `close` 每次调用都进人工审批队列（API 实测 3 张卡），
+   * 把真正需要把关的动作（`click` / `fill_form` / `navigate`）淹没了。
+   *
+   * 分档口径（与 `ComputerUseTool` 同一模式，见 `tool-governance.md` TG02）：
+   * - `get_tabs` / `get_content` ⇒ `read`（只读查询，不改变页面状态）；
+   * - `screenshot` ⇒ `read`；`analyze: true` 会额外做视觉分析（对外调用）⇒ `external`；
+   * - `close` ⇒ `read`（关闭的是本进程 Playwright 自启浏览器里**本会话**的标签页，
+   *   不涉及用户浏览器与外部系统；语义上属会话清理，无外部副作用）；
+   * - 其余（`open_tab` / `navigate` / `click` / `fill_form` / `back` / `reload`）⇒ `external`
+   *   —— 会发起网络请求或改变页面/远端状态，保持逐次人工审批。
+   *
+   * 注：`riskClassFor({})` 回退 `external`（未给 action 时不得宣称只读，
+   * 与 `lint:tool-risk` 的「声明只读但 `isReadOnly` 为假」一致性检查对齐）。
+   */
+  override riskClassFor(input: Record<string, unknown>): ToolRiskClass {
+    const action = String(input['action'] ?? '');
+    if (action === 'screenshot') {
+      return input['analyze'] === true ? 'external' : 'read';
+    }
+    if (action === 'get_tabs' || action === 'get_content' || action === 'close') {
+      return 'read';
+    }
+    return 'external';
   }
 
   override isConcurrencySafe(): boolean {

@@ -309,6 +309,14 @@ export interface ToolCall {
   _hasFullResult?: boolean;
   /** 工具执行失败原因（status='failed' 时存在，日志面板据此展示失败详情） */
   error?: string;
+  /**
+   * 2026-12-02：结构化失败归因（`not_found` / `permission_denied` / `env_unavailable` /
+   * `sandbox_denied` / `tool_error` / `aborted` …）。
+   *
+   * 与 `status` 分开：`not_found` 等**不是执行失败**（INV-EC-O2），但界面必须与
+   * "成功"区分（此前完全未消费 ⇒ 文件不存在也显示 ✅）。
+   */
+  failureKind?: string;
 }
 
 // ============================================================

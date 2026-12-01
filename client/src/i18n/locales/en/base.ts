@@ -579,6 +579,9 @@ const enBase = {
     actionsMore: "More",
     contentUnchanged: "Content unchanged",
     searchSessions: "Search sessions...",
+    /** A6 (2026-12-02): in-conversation search, distinct from global ⌘K */
+    searchInConversation: "Search messages in this conversation…",
+    searchInConversationLabel: "Search in this conversation",
     noSessions: "No sessions",
     allSessions: "All Sessions",
     /** §4.3-9：group name for sessions without a project */
@@ -594,6 +597,13 @@ const enBase = {
     sessionStatusError: "Error",
     sessionStatusErrorHint:
       "The previous turn failed and did not finish; open the session to review the messages and retry.",
+    // A6 (2026-12-02): reason summaries, sourced only from persisted markers
+    sessionStatusPausedCrashReason:
+      "Reason: the previous run was interrupted; the session was restored from its checkpoint and can continue.",
+    sessionStatusErrorCrashReason:
+      "Reason: the previous run terminated abnormally (process interruption or unclean shutdown).",
+    sessionStatusEmptyActiveReason:
+      "Reason: this session was never used; startup reconciliation marked it as paused.",
     // P1-2 (2026-11-06): awaiting approval (requires_action)
     sessionStatusRequiresAction: "Needs approval",
     sessionStatusRequiresActionHint:
@@ -631,6 +641,16 @@ const enBase = {
     completed: "Completed",
     failed: "Failed",
     pendingApproval: "Awaiting Approval",
+    // 2026-12-02: attributed but not a hard failure (not_found etc.)
+    notSuccess: "Not Successful",
+    failureKind: {
+      notFound: "Not Found",
+      denied: "Blocked",
+      envUnavailable: "Environment Unavailable",
+      sandboxDenied: "Sandbox Denied",
+      aborted: "Aborted",
+      toolError: "Execution Error",
+    },
     // 2026-11-24: approval already resolved but the call has no terminal result
     approvalExpiredNotExecuted: "Approval expired; this call was not executed",
     approvalResolvedNoResult:
@@ -1041,7 +1061,7 @@ const enBase = {
     inboxReplyAllowToolSessionAll:
       "Allow every command of this tool for this session (high risk)",
     // Q2 (2026-11-28): high-risk tier collapsed by default — expand/collapse labels
-    inboxReplyMoreOptions: "More options",
+    inboxReplyMoreOptions: "More options (skip approvals…)",
     inboxReplyLessOptions: "Show less",
     inboxReplyAllowCommand: "Never ask for this command",
     inboxReplyAllowWorkspaceCommand:
@@ -1115,7 +1135,7 @@ const enBase = {
       },
       modeDesc: {
         default: "Decide by rules and tool risk, fall back to the default tier",
-        plan: "Every tool call asks you first (allow rules do not bypass it)",
+        plan: "Every tool call asks you first; explicit allow rules still apply",
         dontAsk: "Never prompt — deny calls that need confirmation",
         auto: "Decided by the AI classifier",
         bypass:
@@ -1135,13 +1155,14 @@ const enBase = {
     collaboration: {
       pillAria: "Collaboration: {{label}} (click to expand)",
       pillHint:
-        'One switch for "how we work together": Confirm every step = ask before every tool; Auto = allow by rules and risk, still ask for out-of-scope writes, deletions and external commands; Wish mode = goal only, plan/execute/verify/deliver automatically (at most one question mid-run).',
+        'One switch for "how we work together": Confirm every step = ask before every tool (unless an explicit allow rule matches); Follow rules = allow by rules and risk, read-only commands never ask, still ask for out-of-scope writes, deletions and external commands; Wish mode = goal only, plan/execute/verify/deliver automatically (at most one question mid-run).',
       menuTitle: "Collaboration",
       step: "Confirm every step",
-      stepDesc: "Ask before every tool call (including out-of-scope ones)",
-      auto: "Auto",
+      stepDesc:
+        "Ask before every tool call (unless an explicit allow rule matches)",
+      auto: "Follow rules",
       autoDesc:
-        "Allow by rules and risk; still ask for out-of-scope writes, deletions and external commands",
+        "Allow by rules and risk; read-only commands never ask; still ask for out-of-scope writes, deletions and external commands",
       demand: "Wish mode",
       demandDesc:
         "Goal only: plan/execute/verify/deliver automatically; asks only for dangerous commands, out-of-workspace writes and real ambiguity",

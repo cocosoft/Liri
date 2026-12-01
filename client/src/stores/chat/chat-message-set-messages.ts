@@ -19,6 +19,7 @@ import {
   hasMeaningfulContentBlocks,
   ensureTextBlockFromContent,
   stripProtocolTagsInBlocks,
+  isTransientToolProgressBlock,
 } from "./chat-toolcall.slice";
 import { setSessionCache, enqueueSaveBlocks } from "./chat-history.slice";
 import {
@@ -44,6 +45,27 @@ import { http } from "@/services/httpClient";
 import { createLogger } from "@/utils/logger";
 
 const logger = createLogger("stores:chat:message:setMessages");
+
+/** 历史兼容：2026-12-02 之前的 `工具执行中 N%` 状态块没有 status 标记，只能按文案兜底 */
+const LEGACY_TOOL_PROGRESS_RE = /^工具执行中 \d+%$/;
+
+/**
+ * 加载历史消息时应丢弃的瞬态块：
+ * - `progress`（阶段/步骤进度条）；
+ * - `工具执行中 N%`（结构化 `status='tool_progress'`，或旧数据的文案形态）。
+ */
+function isTransientLoadBlock(block: {
+  type: string;
+  status?: string;
+  content?: string;
+}): boolean {
+  return (
+    block.type === "progress" ||
+    isTransientToolProgressBlock(block) ||
+    (block.type === "status" &&
+      LEGACY_TOOL_PROGRESS_RE.test(block.content ?? ""))
+  );
+}
 
 /**
  * AB-7 修复：历史加载时归一化 tool_call 块。
@@ -466,13 +488,14 @@ export function setMessagesImpl(
         pendingToolMessages.push(msg);
       } else if (
         Array.isArray(msg.blocks) &&
-        msg.blocks.some((b) => b.type === "progress")
+        msg.blocks.some(isTransientLoadBlock)
       ) {
         // 历史兼容：progress 块是执行中的临时状态（此前 freezeAll 未移除被持久化），
-        // 加载时过滤，避免"正在执行工具"等状态文字作为正文显示
+        // 加载时过滤，避免"正在执行工具"等状态文字作为正文显示；
+        // `工具执行中 N%` 同属瞬态（执行期可见，收尾后不得保留）。
         filteredMessages.push({
           ...msg,
-          blocks: msg.blocks.filter((b) => b.type !== "progress"),
+          blocks: msg.blocks.filter((b) => !isTransientLoadBlock(b)),
         });
       } else {
         // #28（2026-10-30）：历史 assistant 正文若是"整包工具结果 JSON"

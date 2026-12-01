@@ -113,6 +113,10 @@ export function buildStreamChunkFrame(
         model: meta.model,
         __pyapp_type: 'tool_call',
         __pyapp_tool_status: chunk.toolCall.status || TOOL_CALL_INITIAL_STATUS,
+        // 2026-12-02：结构化失败归因（not_found ≠ 执行失败），前端据此区分"未成功"
+        ...(chunk.toolCall.failureKind
+          ? { __pyapp_tool_failure_kind: chunk.toolCall.failureKind }
+          : {}),
         choices: [
           {
             index: 0,

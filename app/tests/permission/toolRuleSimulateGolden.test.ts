@@ -302,14 +302,14 @@ const GOLDEN_CASES: GoldenCase[] = [
     reasonIncludes: 'Allowed by rule from',
     matchedRules: 1,
   },
-  // ── default：无规则即默认放行 ─────────────────────────────────
+  // ── default：只读命令走快车道（2026-12-02）────────────────────
   {
-    name: 'default：无规则 ⇒ 默认放行',
+    name: 'default：只读命令 ⇒ 快车道放行',
     mode: 'default',
     toolName: 'bash',
     command: 'git status',
     expected: 'allow',
-    reasonIncludes: 'No matching rules, default allowing',
+    reasonIncludes: 'Read-only command',
     matchedRules: 0,
   },
 ];

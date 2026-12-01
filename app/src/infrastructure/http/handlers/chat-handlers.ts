@@ -1314,6 +1314,16 @@ export async function handleSessionStreamingStatus(
     const yieldState = await deriveYieldState(sessionId);
     // 等待态可见性（2026-09-27）：自唤醒类长等待（sleep_for 等）—— 见 resolvePendingWake 注释。
     const pendingWake = await resolvePendingWake(sessionId);
+    /**
+     * 2026-12-02：会话**持久化状态**（`DataSessionStatus`）同源下发。
+     *
+     * 浮动栏的「等待审批」原由前端消息派生（`hasPendingApproval(messages)`），与侧栏
+     * `requires_action` 徽标是两套判据；改由本字段作为唯一来源（消息加载时序不再影响徽标）。
+     * 直读持久层而非内存态：与列表接口同口径（内存态对 `error` 曾无映射）。
+     */
+    const sessionStatus = (
+      await coreAPI.chatManager?.getSessionGateway().getSession(sessionId)
+    )?.status;
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
       JSON.stringify({
@@ -1321,6 +1331,7 @@ export async function handleSessionStreamingStatus(
         streaming,
         ...(yieldState ? { yieldState } : {}),
         ...(pendingWake ? { pendingWake } : {}),
+        ...(sessionStatus ? { sessionStatus } : {}),
       })
     );
   } catch (err) {

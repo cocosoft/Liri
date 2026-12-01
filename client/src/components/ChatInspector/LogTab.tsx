@@ -145,6 +145,7 @@ function ToolRowImpl({
   const isFailed = outcome === "failed";
   const isPendingApproval = outcome === "pending_approval";
   const isInterrupted = outcome === "interrupted";
+  const isNotSuccess = outcome === "not_success";
   const errorText = extractError(record);
   const icon =
     outcome === "pending_approval"
@@ -157,9 +158,11 @@ function ToolRowImpl({
             ? "🔄"
             : outcome === "failed"
               ? "❌"
-              : outcome === "unknown"
-                ? "❔"
-                : "✅";
+              : isNotSuccess
+                ? "⚠️"
+                : outcome === "unknown"
+                  ? "❔"
+                  : "✅";
 
   const handleCopy = useCallback(() => {
     let text: string;

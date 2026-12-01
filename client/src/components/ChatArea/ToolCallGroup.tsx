@@ -11,13 +11,15 @@ import { useTranslation } from "react-i18next";
 import type { ToolCall } from "../../types";
 import MarkdownRenderer from "./MarkdownRenderer";
 import ImageToolResult from "./ImageToolResult/ImageToolResult";
-import InlineApprovalActions from "./InlineApprovalActions";
 import { useChatStore } from "../../stores/chat";
 import { getToolResultFull } from "../../stores/chat/chat-message.slice";
 // 2026-11-17：审批已落定（已处理/已过期）时收起工具卡的等待徽标与就地审批按钮
 import { resolvedApprovalInboxIds } from "../../stores/chat/chat-message-shared";
 // 2026-11-24（批次 4 / B3）：工具结果态**单一派生**（与组头 / 行内 / 日志面板同源）
-import { deriveToolOutcome } from "../../stores/chat/toolOutcome";
+import {
+  deriveToolOutcome,
+  toolFailureKindLabel,
+} from "../../stores/chat/toolOutcome";
 import {
   getToolDisplayName,
   getToolHumanSummary,
@@ -180,11 +182,25 @@ function ToolCallGroup({
       ? "\u2705"
       : outcome === "failed"
         ? "\u274C"
-        : outcome === "interrupted"
-          ? "\u23F8"
-          : outcome === "unknown"
-            ? "\u{1F527}"
-            : "\u23F3";
+        : outcome === "not_success"
+          ? "\u{26A0}\u{FE0F}"
+          : outcome === "interrupted"
+            ? "\u23F8"
+            : outcome === "unknown"
+              ? "\u{1F527}"
+              : "\u23F3";
+
+  /** 2026-12-02：非硬失败但有归因（not_found / 拦截 / 环境不可用…）⇒ 显示具体原因徽标 */
+  const softFailureBadge =
+    outcome === "not_success" ? (
+      <span className="shrink-0 rounded bg-amber-400/20 px-1 py-0.5 text-[10px] text-amber-700 dark:text-amber-300">
+        {"\u{26A0}\u{FE0F}"}{" "}
+        {(() => {
+          const label = toolFailureKindLabel(toolCall.failureKind);
+          return t(label.key, label.defaultLabel);
+        })()}
+      </span>
+    ) : null;
 
   /** P2-2: 审批等待态徽标（区别于失败红色）；审批已落定 ⇒ 不再显示 */
   const pendingBadge = awaitingApproval ? (
@@ -198,13 +214,8 @@ function ToolCallGroup({
   // #29（2026-10-30）：摘要与标题重复前缀只保留一份（"任务管理 管理任务" → "管理任务"）
   const summary = stripDuplicateToolPrefix(displayName, humanSummary);
 
-  /** U-06-5: 审批等待且带 Inbox 项 id ⇒ 工具卡片就地审批（审批已落定 ⇒ 不再显示） */
-  const approvalBar =
-    awaitingApproval && toolCall.inboxId ? (
-      <div className="px-2 py-1 border-t border-amber-400/20 bg-amber-400/[0.04]">
-        <InlineApprovalActions inboxId={toolCall.inboxId} />
-      </div>
-    ) : null;
+  // 2026-12-02（用户裁定「只保留审批卡」）：工具卡只显示 ⏳ 等待审批徽标，
+  // 不再渲染就地审批按钮 —— 同一决策不再出现两个入口（所有操作集中在审批卡）。
 
   const handleToggle = () => {
     setExpanded(!expanded);
@@ -328,6 +339,7 @@ function ToolCallGroup({
         >
           <span className="shrink-0">{statusIcon}</span>
           {pendingBadge}
+          {softFailureBadge}
           <span className="shrink-0 font-medium text-gray-800 dark:text-gray-200">
             {displayName}
           </span>
@@ -345,7 +357,6 @@ function ToolCallGroup({
             </span>
           )}
         </button>
-        {approvalBar}
         {expanded && hasDetail && (
           // 第 3 级：参数 / 结果（缩进 + 导轨，视觉上附属于上一条命令）
           <div className="ml-3 border-l border-gray-300 dark:border-gray-600 pl-2.5 pr-1 py-1">
@@ -366,6 +377,7 @@ function ToolCallGroup({
       >
         <span>{statusIcon}</span>
         {pendingBadge}
+        {softFailureBadge}
         <span className="flex-1 font-medium text-gray-800 dark:text-gray-200 overflow-hidden text-ellipsis whitespace-nowrap min-w-0">
           {displayName}
         </span>
@@ -378,7 +390,6 @@ function ToolCallGroup({
           {expanded ? "\u25BC" : "\u25B6"}
         </span>
       </button>
-      {approvalBar}
       {expanded && (
         <div className="px-2 py-1 border-t border-gray-400/10">
           {detailContent}

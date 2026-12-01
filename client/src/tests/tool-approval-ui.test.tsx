@@ -216,12 +216,12 @@ describe("ToolExecutionGroup 语义统计与执行中图标（2026-11-24 · 批�
   });
 });
 
-describe("ToolCallGroup 就地审批（U-06-5）", () => {
+describe("ToolCallGroup 审批入口（2026-12-02：只保留审批卡）", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("pendingApproval + inboxId ⇒ 渲染批准/拒绝，点击批准 POST /v1/inbox/{id}/reply", async () => {
+  it("pendingApproval + inboxId ⇒ 只有 ⏳ 徽标，不再渲染就地审批按钮", () => {
     const postSpy = vi
       .spyOn(http, "post")
       .mockResolvedValue({ ok: true, data: {}, error: undefined });
@@ -235,12 +235,9 @@ describe("ToolCallGroup 就地审批（U-06-5）", () => {
     };
     render(<ToolCallGroup toolCall={toolCall} variant="card" />);
 
-    fireEvent.click(screen.getByText(APPROVE_LABEL));
-    await waitFor(() =>
-      expect(postSpy).toHaveBeenCalledWith("/v1/inbox/ib-9/reply", {
-        reply: "approve",
-      }),
-    );
+    expect(screen.getByText(/等待审批/)).toBeTruthy();
+    expect(screen.queryByText(APPROVE_LABEL)).toBeNull();
+    expect(postSpy).not.toHaveBeenCalled();
   });
 
   it("pendingApproval 但无 inboxId ⇒ 只有徽标，不渲染就地审批按钮", () => {
@@ -339,11 +336,12 @@ describe("InboxBlock 批准续跑（P0-5 → M2-T2.1）", () => {
     expect(sendSpy).not.toHaveBeenCalled();
   });
 
-  // Q2（2026-11-29）：高风险放行档默认折叠（真实后端卡确实下发该档，见真机探针）
-  it("allowlist_tool_session_all 默认不渲染；点「更多选项」出现、点「收起」再隐藏", () => {
+  // 2026-12-02（用户裁定「规则完全外迁」）：审批卡只保留「本次批准 / 拒绝」，
+  // 不再提供「更多选项」；免审批/会话级/工具级档位统一去设置页管理。
+  it("审批卡只渲染批准/拒绝；免审批档不出现，也没有「更多选项」", () => {
     const highRisk = String(i18n.t("chat.inboxReplyAllowToolSessionAll"));
+    const allowCommand = String(i18n.t("chat.inboxReplyAllowCommand"));
     const more = String(i18n.t("chat.inboxReplyMoreOptions"));
-    const less = String(i18n.t("chat.inboxReplyLessOptions"));
     const data: InboxBlockData = {
       inboxId: "ib-q2",
       type: "approval",
@@ -360,16 +358,33 @@ describe("InboxBlock 批准续跑（P0-5 → M2-T2.1）", () => {
     };
     render(<InboxBlock data={data} sessionId="session-q2" />);
 
-    // 默认折叠：高风险档不可见，普通档与「更多选项」可见
-    expect(screen.queryByText(highRisk)).toBeNull();
     expect(screen.getByText(APPROVE_LABEL)).toBeTruthy();
-    expect(screen.getByText(more)).toBeTruthy();
-
-    fireEvent.click(screen.getByText(more));
-    expect(screen.getByText(highRisk)).toBeTruthy();
-
-    fireEvent.click(screen.getByText(less));
+    expect(
+      screen.getByText(String(i18n.t("chat.inboxReplyReject"))),
+    ).toBeTruthy();
+    expect(screen.queryByText(allowCommand)).toBeNull();
     expect(screen.queryByText(highRisk)).toBeNull();
+    expect(screen.queryByText(more)).toBeNull();
+  });
+
+  // CS06：未登记的自定义 reply（问题卡 / 授权卡选项）仍必须渲染
+  it("未登记的自定义 reply ⇒ 照常渲染（不被简化误伤）", () => {
+    const data: InboxBlockData = {
+      inboxId: "ib-q3",
+      type: "question",
+      title: "需要你确认",
+      content: "",
+      status: "pending",
+      priority: "normal",
+      actions: [
+        { label: "选 A", reply: "custom_a", style: "primary" },
+        { label: "选 B", reply: "custom_b", style: "secondary" },
+      ],
+    };
+    render(<InboxBlock data={data} sessionId="session-q3" />);
+
+    expect(screen.getByText("选 A")).toBeTruthy();
+    expect(screen.getByText("选 B")).toBeTruthy();
   });
 
   // P0-1（2026-11-04）：同指纹审批被合并 ⇒ 会话内卡片显示 ×N（后端回填 dedupCount）
@@ -529,7 +544,7 @@ describe("InboxBlock 批量审批（P1-1 / B8 逐条勾选）", () => {
       error: undefined,
     } as never);
 
-    const { rerender } = render(
+    const { rerender, container } = render(
       <InboxBlock data={base} sessionId="session-1" />,
     );
     expect(screen.getByText(APPROVE_LABEL)).toBeInTheDocument();
@@ -542,5 +557,11 @@ describe("InboxBlock 批量审批（P1-1 / B8 逐条勾选）", () => {
     );
     await waitFor(() => expect(screen.queryByText(APPROVE_LABEL)).toBeNull());
     expect(screen.getByText(/已处理/)).toBeInTheDocument();
+    // A3（2026-12-02）：终态卡折叠成一行（<details> 默认收起），但正文仍在 DOM 中（审计可展开）
+    expect(container.querySelector("details")).not.toBeNull();
+    expect(container.querySelector("details")!.open).toBe(false);
+    expect(container.querySelector("details")!.textContent).toContain(
+      "命令: mkdir out",
+    );
   });
 });

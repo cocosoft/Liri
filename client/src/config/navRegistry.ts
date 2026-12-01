@@ -234,11 +234,11 @@ export const NAV_ENTRIES: NavEntry[] = [
     labelKey: "nav.cron",
     icon: CronIcon,
     path: "/cron",
-    surfaces: ["workbench", "home"],
+    // 2026-12-02：首页已有 `tasks`（同为 CronPage，`/tasks`）⇒ 本条只在工作台出现，
+    // 避免首页出现两张同名「定时任务」卡片（同 labelKey + 同页面）。
+    surfaces: ["workbench"],
     workbenchGroup: "agent",
-    homeSection: "tool",
-    descKey: "home.card.cronDesc",
-    order: { workbench: 50, home: 20 },
+    order: { workbench: 50 },
   },
   {
     id: "wb-autoreply",

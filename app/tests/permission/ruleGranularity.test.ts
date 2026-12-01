@@ -115,7 +115,8 @@ describe('LRO-D1：指纹规则不得参与「整体工具」匹配', () => {
     // default 2 + auto 3 + dontAsk 2 + plan 2
     // 2026-11-25：auto 档补 call 级 deny / ask / allow（与 default 档口径对齐）
     // Q1（2026-11-28）：bypass 档硬 deny 补内容/指纹 deny 匹配 ⇒ +1
-    expect(calls.length).toBe(10);
+    // 2026-12-02：plan 档允许显式 allow 生效 ⇒ 补 ask / allow 内容级匹配 ⇒ +2
+    expect(calls.length).toBe(12);
     const forwarded = MODE_HANDLERS_SRC.match(/matchOptions/g) ?? [];
     // 每个调用点各自定义并透传 ⇒ 至少 6 处（含定义）
     expect(forwarded.length).toBeGreaterThanOrEqual(6);

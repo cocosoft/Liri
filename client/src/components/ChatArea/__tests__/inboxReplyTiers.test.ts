@@ -2,17 +2,15 @@
 // Copyright (c) 2026 190615273@qq.com
 
 /**
- * 批次 5 / C1（2026-11-24）：审批档位文案/分类的**单一事实源**。
- *
- * 缺口：就地审批（`InlineApprovalActions`）与审批卡（`InboxBlock`）各一份档位表，
- * 后者还会按前端白名单**丢弃**清单外档位 ⇒ 后端新增一档时两入口按钮不一致。
+ * 批次 5 / C1（2026-11-24）：审批档位文案/分类的**单一事实源**；
+ * 2026-12-02：按用户裁定收敛为「卡片只露本次批准/拒绝」。
  */
 import { describe, expect, it } from "vitest";
 import {
   INBOX_REPLY_DANGER,
   INBOX_REPLY_LABEL_KEYS,
   isInboxReplyApproveLike,
-  splitInboxReplyTiers,
+  isInboxReplyVisibleOnCard,
 } from "../inboxReplyTiers";
 
 describe("inboxReplyTiers（审批档位唯一事实源）", () => {
@@ -43,19 +41,28 @@ describe("inboxReplyTiers（审批档位唯一事实源）", () => {
     expect(INBOX_REPLY_LABEL_KEYS["brand_new_tier"]).toBeUndefined();
   });
 
-  // Q2（2026-11-28）：高风险档默认折叠，但**不丢档**
-  it("split：allowlist_tool_session_all 默认折叠，其余保持可见且顺序不变", () => {
-    const { visible, collapsed } = splitInboxReplyTiers([
-      "approve",
+  // 2026-12-02（用户裁定）：常驻放行规则**完全外迁到设置** —— 审批卡只保留
+  // 「本次批准 / 拒绝」；未登记的自定义 reply（问题卡/授权卡）仍必须渲染（CS06）。
+  it("审批卡只展示 approve/deny；免审批档全部隐藏；未登记 reply 仍展示", () => {
+    expect(isInboxReplyVisibleOnCard("approve")).toBe(true);
+    expect(isInboxReplyVisibleOnCard("deny")).toBe(true);
+    expect(isInboxReplyVisibleOnCard("reject")).toBe(true);
+
+    for (const hidden of [
+      "allowlist_call",
+      "allowlist_command",
+      "allowlist_workspace_command",
       "allowlist_tool_session",
       "allowlist_tool_session_all",
-      "deny",
-    ]);
-    expect(visible).toEqual(["approve", "allowlist_tool_session", "deny"]);
-    expect(collapsed).toEqual(["allowlist_tool_session_all"]);
-    // 未登记档位仍可见（CS06：不静默丢弃）
-    expect(splitInboxReplyTiers(["brand_new_tier"]).visible).toEqual([
-      "brand_new_tier",
-    ]);
+      "allowlist_tool",
+      "approve_session",
+      "approve_task",
+      "allowlist_future_tier",
+    ]) {
+      expect(isInboxReplyVisibleOnCard(hidden), hidden).toBe(false);
+    }
+
+    // 未登记档位（问题卡自定义选项）不静默丢弃
+    expect(isInboxReplyVisibleOnCard("brand_new_tier")).toBe(true);
   });
 });

@@ -551,6 +551,9 @@ const zhBase = {
     actionsMore: "更多",
     contentUnchanged: "内容未变更",
     searchSessions: "搜索会话...",
+    /** A6（2026-12-02）：页内搜索限定「当前会话」，与全局 ⌘K 搜索区分 */
+    searchInConversation: "在本会话中搜索消息…",
+    searchInConversationLabel: "在本会话中搜索",
     noSessions: "暂无会话",
     allSessions: "全部会话",
     /** §4.3-9：会话列表按项目分组时，无项目归属的会话所在分组名 */
@@ -566,6 +569,13 @@ const zhBase = {
     sessionStatusError: "出错",
     sessionStatusErrorHint:
       "该会话上一轮执行出错，未正常完成；可打开查看已有消息后重试。",
+    // A6（2026-12-02）：徽标原因摘要（仅来自后端持久化标记，不猜）
+    sessionStatusPausedCrashReason:
+      "原因：上次运行中断，已按检查点恢复为可继续状态。",
+    sessionStatusErrorCrashReason:
+      "原因：上次运行异常终止（进程中断或未正常收尾）。",
+    sessionStatusEmptyActiveReason:
+      "原因：该会话创建后从未使用，启动对账已将其置为暂停。",
     // P1-2（2026-11-06）：等待审批（requires_action）
     sessionStatusRequiresAction: "待审批",
     sessionStatusRequiresActionHint:
@@ -603,6 +613,16 @@ const zhBase = {
     completed: "已完成",
     failed: "失败",
     pendingApproval: "等待审批",
+    // 2026-12-02：有归因但非硬失败（not_found 等）——不得显示「已完成」
+    notSuccess: "未成功",
+    failureKind: {
+      notFound: "未找到",
+      denied: "已拦截",
+      envUnavailable: "环境不可用",
+      sandboxDenied: "沙箱拒绝",
+      aborted: "已中止",
+      toolError: "执行出错",
+    },
     // 2026-11-24：审批已落定但没有终态结果（读历史时按 inbox 回查）
     approvalExpiredNotExecuted: "审批已过期，该调用未执行",
     approvalResolvedNoResult: "审批已处理，但本次调用没有执行结果",
@@ -998,7 +1018,7 @@ const zhBase = {
     // 2026-11-26：显式高风险档 —— 本会话内整个工具的全部命令都允许（含危险命令 / 内联代码）
     inboxReplyAllowToolSessionAll: "本会话内，整个工具都允许（高风险）",
     // Q2（2026-11-28）：高风险档默认折叠 —— 展开/收起文案
-    inboxReplyMoreOptions: "更多选项",
+    inboxReplyMoreOptions: "更多选项（免审批等）",
     inboxReplyLessOptions: "收起",
     inboxReplyAllowCommand: "以后这个命令免审批",
     inboxReplyAllowWorkspaceCommand: "本工作区永久信任此命令",
@@ -1066,7 +1086,7 @@ const zhBase = {
       },
       modeDesc: {
         default: "按规则与工具风险判定，未命中时用默认档",
-        plan: "每次工具调用都询问（allow 规则也不生效）",
+        plan: "每次工具调用都询问；命中显式 allow 规则时放行",
         dontAsk: "不弹询问，直接拒绝需要确认的调用",
         auto: "按 AI 分类器自动判定",
         bypass: "放行本层判定；命令类工具的安全确认仍独立生效",
@@ -1085,12 +1105,13 @@ const zhBase = {
     collaboration: {
       pillAria: "协作方式：{{label}}（点击展开）",
       pillHint:
-        "一个开关说清「我怎么配合你」：每步确认＝每个工具先问你；自动执行＝按规则与风险自动放行，越界写/删除/外发命令仍会问；许愿式＝只给目标，自动规划/执行/验收/交付（中途最多问你一次）。",
+        "一个开关说清「我怎么配合你」：每步确认＝每个工具先问你（命中显式 allow 白名单的除外）；按规则执行＝按规则与风险自动放行，只读命令免问，越界写/删除/外发命令仍会问；许愿式＝只给目标，自动规划/执行/验收/交付（中途最多问你一次）。",
       menuTitle: "协作方式",
       step: "每步确认",
-      stepDesc: "每个工具调用都先问你（越权操作也一样）",
-      auto: "自动执行",
-      autoDesc: "按规则与风险自动放行；越界写、删除、外发命令仍会问你",
+      stepDesc: "每个工具调用都先问你（命中显式 allow 白名单的除外）",
+      auto: "按规则执行",
+      autoDesc:
+        "按规则与风险自动放行；只读命令免问，越界写、删除、外发命令仍会问你",
       demand: "许愿式",
       demandDesc:
         "只给目标，自动规划/执行/验收/交付；仅危险命令、工作区外写与真歧义才会问你",

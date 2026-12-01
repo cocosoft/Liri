@@ -614,6 +614,21 @@ function resolveMatchRoots(
     // 工具必须以 `sandboxCoversAsk(input)` 自证「本次调用真在平台写隔离内执行」
     //（判据与执行门控同源），否则 ask。缺省 / 抛错 / false 一律按未自证处理（fail-closed）。
     // 只拿到工具名时（模拟 / 部分调用方）经注入端口解析声明，保证模拟与执行同结论。
+    //
+    // 2026-12-02（用户裁定）：**先放行结构上只读的命令**（简单命令 + 复合只读），
+    // 与 `auto` 档的只读快车道同源、与上方意图护栏同一判据。此前 `default` 档
+    //（胶囊「按规则执行」）缺少这条快车道 ⇒ `ls` / `git status` 之类仍可能弹卡。
+    // 位置在显式 deny / ask / allow 规则之后：用户规则始终优先；无法判定 ⇒ 继续走风险层。
+    if (isCommandToolName(toolName) && typeof input.command === 'string') {
+      const structurallyReadOnly =
+        checkReadonlyCommand(input.command).allowed ||
+        checkCompoundReadOnly(input.command).allowed;
+      if (structurallyReadOnly) {
+        deps.denialTracker.trackSuccess(toolName, context.sessionId);
+        return createAllowDecision('Read-only command (structural check)');
+      }
+    }
+
     const declaration =
       typeof toolOrName !== 'string'
         ? toolOrName
@@ -655,8 +670,12 @@ function resolveMatchRoots(
   }
 
   /**
-   * 处理「每步确认」档（`plan`，2026-11-11 前同时承担 ask / alwaysAsk 的语义）：
-   * 每次工具调用都返回 ask，不自动放行（allow 规则也不生效）。
+   * 处理「每步确认」档（`plan`，2026-11-11 前同时承担 ask / alwaysAsk 的语义）。
+   *
+   * 默认对每次调用 `ask`；**显式 allow 规则照常生效**（2026-12-02 用户裁定）：
+   * 工具级 / 内容级 / 指纹级 / RBAC allow 命中 ⇒ allow；ask 规则优先于 allow
+   * （与 `default` / `auto` 同序）。未命中任何 allow ⇒ 仍然 ask（"每步确认"主体语义不变）。
+   * 硬 deny（规则 / 命令黑名单 / RBAC deny）始终优先。
    */
   export async function handlePlan(
   deps: ModeHandlerDeps,
@@ -716,6 +735,63 @@ function resolveMatchRoots(
       deps.denialTracker.trackDenial(toolName, context.sessionId);
       return denyByRule(toolName, matchingDenyRule, approvalFingerprint);
     }
+
+    // 2026-12-02（用户裁定）：显式 allow 规则在「每步确认」档同样生效。
+    // 顺序与 `default` / `auto` 一致：ask 规则先于 allow，未命中 allow 才落回 ask。
+    const matchOptions = {
+      fingerprint: approvalFingerprint,
+      workspaceRoots: resolveMatchRoots(context),
+    };
+
+    const askRule = deps.ruleManager.getAskRuleForTool(toolName, ruleContext);
+    if (askRule) {
+      return createAskDecision(`Asked by rule from ${askRule.source}`, askRule);
+    }
+
+    const matchingAskRule = deps.ruleManager.getMatchingRule(
+      toolName,
+      input,
+      PermissionBehavior.ASK,
+      ruleContext,
+      matchOptions
+    );
+    if (matchingAskRule) {
+      return createAskDecision(
+        `Asked by rule from ${matchingAskRule.source}`,
+        matchingAskRule
+      );
+    }
+
+    // RBAC ask：与 default 档同序（ask 先于 allow）
+    if (fineGrained.ask) return fineGrained.ask;
+
+    const allowRule = deps.ruleManager.toolAlwaysAllowedRule(
+      toolName,
+      ruleContext
+    );
+    if (allowRule) {
+      return createAllowDecision(
+        `Allowed by rule from ${allowRule.source}`,
+        allowRule
+      );
+    }
+
+    const matchingAllowRule = deps.ruleManager.getMatchingRule(
+      toolName,
+      input,
+      PermissionBehavior.ALLOW,
+      ruleContext,
+      matchOptions
+    );
+    if (matchingAllowRule) {
+      return createAllowDecision(
+        `Allowed by rule from ${matchingAllowRule.source}`,
+        matchingAllowRule
+      );
+    }
+
+    // RBAC allow：显式绑定优先于"每步确认"的兜底 ask
+    if (fineGrained.allow) return fineGrained.allow;
 
     return createAskDecision('Plan mode, requiring user approval');
   }

@@ -322,6 +322,7 @@ interface StateMachineEntry {
 | 2026-11-24 | **P2-2 实施完成**：基线升级 v2（`reason` / `generatedAt` / `valueOwners`，`--update` 强制 `--reason`）；新增只读巡检脚本 `scripts/state-governance-report.ts`（支持 `--check`） | AI |
 | 2026-11-24 | **P2-1 实施完成**：新增 `state/transition` 事件（三处登记 + 客户端载荷镜像）· infra 注入式审计端口 + service 适配 + 宿主编织 · 目录 `audit` 声明（6 台接入 / 3 台复用既有事件 / 其余按证据豁免）· R09-013 覆盖门禁 | AI |
 | 2026-11-24 | **P2-2 遗留清理完成**：按 CD05/CD06 两段式删除 `extractToolCalls` / `buildLogEvents` / `resolveGroupStatus`（先摘测试入口 `771854de7`，再删实现） | AI |
+| 2026-12-02 | **P1-2 补登**：`shared/stateVocabulary.ts` 新增 `sessionState`（持久化 10 态 → 3 态投影）；R09-012 增「三端同集」断言（kernel `DataSessionStatus` · service `UnifiedSession.SessionStatus` · client `SessionStatus`） | AI |
 
 ---
 

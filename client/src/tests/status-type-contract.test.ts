@@ -35,7 +35,10 @@ import {
   TRANSIENT_STATUS_TYPES,
   isTransientStatusType,
 } from "@shared/types";
-import { isInternalTransitionStatus } from "../stores/chat/chat-toolcall.slice";
+import {
+  isInternalTransitionStatus,
+  isTransientToolProgressBlock,
+} from "../stores/chat/chat-toolcall.slice";
 
 describe("statusType 契约：瞬态集合", () => {
   it("恰好包含 5 个内部过渡值", () => {
@@ -145,6 +148,35 @@ describe("不变性守卫（D8）：可见状态必须保持可见", () => {
     ).toBe(false);
     expect(
       isInternalTransitionStatus("已达最大工具轮次限制", "truncated"),
+    ).toBe(false);
+  });
+});
+
+describe("工具中间进度（tool_progress）：执行期可见，完成后清理", () => {
+  it("不在瞬态集合：流式中必须保持可见（D8）", () => {
+    expect(TRANSIENT_STATUS_TYPES.has(STATUS_TYPE.TOOL_PROGRESS)).toBe(false);
+    expect(
+      isInternalTransitionStatus("工具执行中 50%", STATUS_TYPE.TOOL_PROGRESS),
+    ).toBe(false);
+  });
+
+  it("结构化识别为瞬态进度块（不依赖文案匹配）", () => {
+    expect(
+      isTransientToolProgressBlock({
+        type: "status",
+        status: STATUS_TYPE.TOOL_PROGRESS,
+      }),
+    ).toBe(true);
+    // 其它状态块（如 tool_retry）不得被当成进度清掉
+    expect(
+      isTransientToolProgressBlock({
+        type: "status",
+        status: STATUS_TYPE.TOOL_RETRY,
+      }),
+    ).toBe(false);
+    // 正文里出现同文案不算进度块
+    expect(
+      isTransientToolProgressBlock({ type: "text", content: "工具执行中 10%" }),
     ).toBe(false);
   });
 });

@@ -108,6 +108,105 @@ describe('plan 档不再绕过硬 deny（P0-4）', () => {
     );
     expect(decision.type).toBe('ask');
   });
+
+  // 2026-12-02（用户裁定）：显式 allow 规则在 plan 档生效；ask 仍优先于 allow
+  test('显式 allow（工具级）⇒ allow', async () => {
+    const pm = createIsolatedManager();
+    pm.getRuleManager().addRule(
+      createPermissionRule({
+        behavior: PermissionBehavior.ALLOW,
+        toolName: 'bash',
+      })
+    );
+
+    const decision = await decide(pm, PermissionMode.PLAN);
+    expect(decision.type).toBe('allow');
+  });
+
+  test('显式 allow（命令内容级）⇒ allow', async () => {
+    const pm = createIsolatedManager();
+    pm.getRuleManager().addRule(
+      createPermissionRule({
+        behavior: PermissionBehavior.ALLOW,
+        toolName: 'bash',
+        contentPattern: '^echo ',
+      })
+    );
+
+    const decision = await decide(pm, PermissionMode.PLAN, {
+      command: 'echo hello',
+    });
+    expect(decision.type).toBe('allow');
+  });
+
+  test('ask 规则优先于 allow ⇒ ask（顺序与 default/auto 一致）', async () => {
+    const pm = createIsolatedManager();
+    pm.getRuleManager().addRule(
+      createPermissionRule({
+        behavior: PermissionBehavior.ALLOW,
+        toolName: 'bash',
+      })
+    );
+    pm.getRuleManager().addRule(
+      createPermissionRule({
+        behavior: PermissionBehavior.ASK,
+        toolName: 'bash',
+      })
+    );
+
+    const decision = await decide(pm, PermissionMode.PLAN);
+    expect(decision.type).toBe('ask');
+  });
+});
+
+/**
+ * 2026-12-02（用户裁定）：`default`（按规则执行）与 `auto` 共用只读命令快车道。
+ *
+ * 用 `PERMISSION_DEFAULT_BEHAVIOR=deny` 作为负向对照：若快车道没生效，只读命令会落到
+ * deny（而不是"碰巧因为默认 allow 而通过"）。
+ */
+describe('default 档只读命令快车道（2026-12-02）', () => {
+  function decideWithDefaultBehavior(
+    behavior: 'allow' | 'deny',
+    command: string
+  ) {
+    const prev = process.env.PERMISSION_DEFAULT_BEHAVIOR;
+    process.env.PERMISSION_DEFAULT_BEHAVIOR = behavior;
+    try {
+      const pm = createIsolatedManager();
+      return pm.checkPermission(
+        'bash',
+        { command },
+        createPermissionContext({
+          toolName: 'bash',
+          input: { command },
+          permissionMode: PermissionMode.DEFAULT,
+          sessionId: 's1',
+        }) as PermissionContext
+      );
+    } finally {
+      if (prev === undefined) delete process.env.PERMISSION_DEFAULT_BEHAVIOR;
+      else process.env.PERMISSION_DEFAULT_BEHAVIOR = prev;
+    }
+  }
+
+  test('结构只读命令（ls）⇒ allow（即使默认行为是 deny）', async () => {
+    const decision = await decideWithDefaultBehavior('deny', 'ls -la');
+    expect(decision.type).toBe('allow');
+  });
+
+  test('复合只读命令（cd && ls）⇒ allow', async () => {
+    const decision = await decideWithDefaultBehavior('deny', 'cd . && ls');
+    expect(decision.type).toBe('allow');
+  });
+
+  test('写/危险命令（rm）⇒ 不走进快车道（仍按默认行为 deny）', async () => {
+    const decision = await decideWithDefaultBehavior(
+      'deny',
+      'rm -rf /tmp/probe'
+    );
+    expect(decision.type).toBe('deny');
+  });
 });
 
 describe('dontAsk 档补齐命令黑名单（P0-3）', () => {

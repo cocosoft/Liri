@@ -59,10 +59,59 @@ export function safeStringify(value: unknown): string {
   }
 }
 
+/** 工具执行进度条目（带 callId：同一轮多工具共用一个队列，进度必须能归位到具体调用） */
+export interface ToolProgressEvent {
+  callId: string;
+  percentage: number;
+}
+
+/**
+ * 工具执行进度队列（2026-12-02）。
+ *
+ * **为什么是队列而不是数组**：进度原本在执行期间收集到 `number[]`，等工具
+ * `await` 结束才批量 `yield` ⇒ ① 长命令执行期间用户看不到任何中间进度（BUG-10
+ * 的意图未真正生效）；② 进度被排到 `tool_end` 之后，与结果行顺序颠倒；
+ * ③ 前端 500ms 节流后只剩最早一条（如 10%）永久留在消息块里。
+ * 改为执行期边收边取（事件驱动唤醒，无轮询），完成后剩余条目直接丢弃。
+ */
+export interface ToolProgressQueue {
+  push(callId: string, percentage: number): void;
+  shift(): ToolProgressEvent | undefined;
+  /** 等待下一次 push 或 signal（事件驱动，无定时器轮询） */
+  waitForChange(): Promise<void>;
+  /** 唤醒等待者（工具结束 / abort 收尾） */
+  signal(): void;
+}
+
+export function createToolProgressQueue(): ToolProgressQueue {
+  const items: ToolProgressEvent[] = [];
+  let waiter: (() => void) | null = null;
+  const wake = () => {
+    const w = waiter;
+    waiter = null;
+    w?.();
+  };
+  return {
+    push(callId, percentage) {
+      items.push({ callId, percentage });
+      wake();
+    },
+    shift() {
+      return items.shift();
+    },
+    waitForChange() {
+      if (items.length > 0) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        waiter = resolve;
+      });
+    },
+    signal: wake,
+  };
+}
+
 /** M3-T3.2：并发批次项——isConcurrencySafe 工具执行延迟到 flush（Promise.all） */
 export interface ParallelBatchItem {
   tc: ToolCallEntry;
-  progressEvents: number[];
   run: () => Promise<ToolResult>;
   remainingToolCalls: Array<{
     id: string;
@@ -157,6 +206,43 @@ export class ToolResultPostProcess {
   }
 
   /**
+   * 执行期透传工具进度（2026-12-02）。
+   *
+   * 工具运行期间`onProgress` 把百分比推入队列，本方法在**等待执行结果的同时**
+   * 边收边 `yield tool_progress`，因此进度能真正实时到达前端（长命令不再"看起来卡住"）。
+   * 工具结束后**丢弃**未消费的进度：完成后再补发只会产生"结果之后又冒出一条 10%"
+   * 的时间线错序，并被前端节流保留成永久残留（真实缺陷：`工具执行中 10%` 落盘）。
+   */
+  async *_pumpProgress<T>(
+    run: Promise<T>,
+    queue: ToolProgressQueue
+  ): AsyncGenerator<ReActEvent, T> {
+    let settled = false;
+    const markSettled = () => {
+      settled = true;
+      queue.signal();
+    };
+    void run.then(markSettled, markSettled);
+    while (!settled) {
+      const item = queue.shift();
+      if (item) {
+        yield {
+          type: 'tool_progress',
+          callId: item.callId,
+          progress: item.percentage,
+        };
+        continue;
+      }
+      await queue.waitForChange();
+    }
+    // 完成后丢弃剩余进度（进度只在执行中有意义）
+    while (queue.shift()) {
+      // no-op
+    }
+    return await run;
+  }
+
+  /**
    * M3-T3.2（2026-08-31）：flush 并发批次——Promise.all 批量执行并发安全工具，
    * 结果按调用顺序统一后处理（_postProcessToolResult），保证 tool/result 消息、
    * 检查点与进度事件的顺序与串行路径一致。
@@ -167,7 +253,8 @@ export class ToolResultPostProcess {
     processedResults: Array<{
       normalizedToolCall: ToolCall;
       result: ToolResult;
-    }>
+    }>,
+    progressQueue: ToolProgressQueue
   ): AsyncGenerator<ReActEvent, void> {
     enterPhase('toolround:execute');
     try {
@@ -181,15 +268,18 @@ export class ToolResultPostProcess {
       });
       // 2026-09-01 P1：abort 时不再等待长工具（Promise.all 不可中断），
       // 立即以"已中止"错误结果 fallback，释放生成器/互斥锁。
-      const toolResults = await this._raceToolAbort(
-        () => Promise.all(items.map((i) => i.run())),
-        () => items.map((i) => buildAbortedToolResult(i.tc))
+      // 2026-12-02：执行期间用 _pumpProgress 实时透传进度（不再等 Promise.all 结束后补发）。
+      const toolResults = yield* this._pumpProgress(
+        this._raceToolAbort(
+          () => Promise.all(items.map((i) => i.run())),
+          () => items.map((i) => buildAbortedToolResult(i.tc))
+        ),
+        progressQueue
       );
       for (let i = 0; i < items.length; i++) {
         const out = yield* this._postProcessToolResult(
           items[i].tc,
           toolResults[i],
-          items[i].progressEvents,
           items[i].remainingToolCalls
         );
         if (out) {
@@ -350,14 +440,13 @@ export class ToolResultPostProcess {
   /**
    * M3-T3.2（2026-08-31）：标准工具执行的统一后处理。
    *
-   * 提取自 act 标准执行段（onToolCall end / 进度 / 结果注册 / 落盘 / 检查点），
+   * 提取自 act 标准执行段（onToolCall end / 结果注册 / 落盘 / 检查点），
    * 供串行执行与并发批次共用——保证并发工具的结果落盘与检查点按调用顺序一致。
-   * yield tool_progress 事件；return 后处理产物（results/processedResults/todo 项）。
+   * 进度已改由 `_pumpProgress` 在执行期实时产出；本方法只 return 后处理产物。
    */
   private async *_postProcessToolResult(
     tc: ToolCallEntry,
     toolResult: ToolResult,
-    progressEvents: number[],
     remainingToolCalls: Array<{
       id: string;
       name: string;
@@ -429,10 +518,8 @@ export class ToolResultPostProcess {
       }
     }
 
-    // 工具完成后批量产出 tool_progress 事件（细粒度百分比进度）
-    for (const percentage of progressEvents) {
-      yield { type: 'tool_progress', callId: tc.id, progress: percentage };
-    }
+    // 2026-12-02：进度改由 `_pumpProgress` 在执行期实时产出；完成后不再补发
+    // （补发会让 `工具执行中 N%` 排到结果之后，并被前端节流保留成永久残留）。
 
     // 遗漏 2（2026-08-14 复查）：审批等待态判定提前（原 L381 重复计算，现合并）。
     // 审批等待工具不触发 onToolCall('end')——否则 CoreAPIImpl 误发 "✅ Tool completed"、

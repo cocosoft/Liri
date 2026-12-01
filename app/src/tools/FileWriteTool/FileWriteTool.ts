@@ -315,6 +315,8 @@ export class FileWriteTool extends BaseTool {
         return createToolResult(msg, {
           success: false,
           error: msg,
+          // §8（2026-12-01）：失败出口必须归类，避免事件层空归因
+          failureKind: 'tool_error',
           newMessages: [{ role: 'system', content: msg }],
         });
       }
@@ -351,6 +353,7 @@ export class FileWriteTool extends BaseTool {
           return createToolResult(msg + hint, {
             success: false,
             error: msg,
+            failureKind: 'tool_error',
             newMessages: [{ role: 'system', content: `路径不可访问: ${msg}` }],
           });
         }
@@ -381,6 +384,7 @@ export class FileWriteTool extends BaseTool {
           return createToolResult(freshnessError, {
             success: false,
             error: freshnessError,
+            failureKind: 'tool_error',
             newMessages: [
               { role: 'system', content: `Error: ${freshnessError}` },
             ],
@@ -401,6 +405,7 @@ export class FileWriteTool extends BaseTool {
         return createToolResult(missingMsg, {
           success: false,
           error: missingMsg,
+          failureKind: 'tool_error',
           newMessages: [
             { role: 'system', content: '缺少参数 content 或 source_file' },
           ],
@@ -423,6 +428,7 @@ export class FileWriteTool extends BaseTool {
             return createToolResult(readFailedMsg, {
               success: false,
               error: readFailedMsg,
+              failureKind: 'tool_error',
               newMessages: [
                 { role: 'system', content: `source_file 读取失败: ${src}` },
               ],
@@ -434,6 +440,7 @@ export class FileWriteTool extends BaseTool {
             return createToolResult(notFoundMsg, {
               success: false,
               error: notFoundMsg,
+              failureKind: 'not_found',
               newMessages: [
                 { role: 'system', content: `source_file 不存在: ${src}` },
               ],
@@ -452,6 +459,7 @@ export class FileWriteTool extends BaseTool {
             return createToolResult(readFailedMsg, {
               success: false,
               error: readFailedMsg,
+              failureKind: 'tool_error',
               newMessages: [
                 {
                   role: 'system',
@@ -552,6 +560,7 @@ export class FileWriteTool extends BaseTool {
         // 否则消费方（长程任务编排器等）会把本次调用误记为「工具执行成功」。
         success: false,
         error: msg,
+        failureKind: 'tool_error',
         newMessages: [{ role: 'system', content: `Error: ${msg}` }],
       });
     }

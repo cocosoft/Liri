@@ -83,6 +83,8 @@ describe('file_write：覆盖既有文件的 read-before-write', () => {
     );
     expect(result.success).toBe(false);
     expect(String(result.data)).toContain('尚未读取');
+    // §8（2026-12-01）：拒绝必须归类（此前事件层 failureKind 空）
+    expect(result.failureKind).toBe('tool_error');
     expect(readFileSync(join(dir, name), 'utf-8')).toBe('original');
   });
 

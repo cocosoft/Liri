@@ -117,7 +117,9 @@ export class ReadProjectFileTool {
             span.setStatus({ code: SpanStatusCode.OK });
             return failProjectTool(
               projectNotFoundMessage(projectId),
-              ErrorLevel.RECOVERABLE
+              ErrorLevel.RECOVERABLE,
+              // §8（2026-12-01）：项目不存在属事实性归因
+              'not_found'
             );
           }
 
@@ -152,6 +154,8 @@ export class ReadProjectFileTool {
             return createToolResult(
               JSON.stringify({ error: '文件不存在', path: relativePath }),
               {
+                // §8（2026-12-01）：文件不存在属事实性归因（此前空 failureKind，历史 5 条）
+                failureKind: 'not_found',
                 newMessages: [
                   {
                     role: 'assistant' as const,
@@ -217,6 +221,10 @@ export class ReadProjectFileTool {
           const msg = error instanceof Error ? error.message : '未知错误';
           logger.error('读取项目文件失败', { error: msg });
           return createToolResult(null, {
+            // §8（2026-12-01）：此前只写 newMessages、无 error ⇒ 被三态判成
+            // `empty-success`（读取真失败却显示"执行成功，无输出"）且空归因。
+            error: msg,
+            failureKind: 'tool_error',
             newMessages: [
               { role: 'assistant' as const, content: `读取文件失败: ${msg}` },
             ],

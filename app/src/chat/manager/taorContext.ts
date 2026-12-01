@@ -242,12 +242,12 @@ export function buildTAORContext(
                         typeof meta?.error === 'string'
                           ? meta.error
                           : String(meta?.error ?? content),
-                      ...(typeof meta?.failureKind === 'string'
-                        ? {
-                            failureKind: meta.failureKind as ToolFailureKind,
-                          }
-                        : {}),
                     }
+                  : {}),
+                // §8（2026-12-01）：非失败形态的归因（如 not_found）也必须透传 ——
+                // 此前只在 isToolError 分支取 failureKind ⇒ 事实性"不存在"永远无分类。
+                ...(typeof meta?.failureKind === 'string'
+                  ? { failureKind: meta.failureKind as ToolFailureKind }
                   : {}),
               },
               { sessionId: sid }

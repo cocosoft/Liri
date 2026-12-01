@@ -10,6 +10,7 @@ import {
   ToolResult,
   createToolResult,
   ErrorLevel,
+  type ToolFailureKind,
 } from '@openliri/infra/utils/toolContract/ToolResult';
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { taskRegistry, DisplayStatus } from '@modules/tasks';
@@ -71,11 +72,16 @@ export const MAX_TASKS_PER_CALL = getTaskConcurrencyLimits().maxTasksPerCall;
  * 而 `newMessages` 在本仓 **`app/src/chat` 内零消费方** ⇒ 模型侧 `error || '{}'` 恒取到
  * **`{}`**，与"成功但空载荷"不可区分 ⇒ 实测模型据此误判并**绕道 `todo_write`**。
  */
-function taskToolFail(message: string): ToolResult {
+function taskToolFail(
+  message: string,
+  // §8（2026-12-01）：失败出口必须归类（此前全部空 failureKind，历史 3 条）
+  failureKind: ToolFailureKind = 'tool_error'
+): ToolResult {
   return createToolResult(null, {
     success: false,
     error: message,
     errorLevel: ErrorLevel.RECOVERABLE,
+    failureKind,
     newMessages: [{ role: 'system', content: `Error: ${message}` }],
   });
 }
@@ -294,7 +300,7 @@ export class TaskUpdateStatusTool implements Tool {
 
     const task = taskRegistry.getTask(taskId);
     if (!task) {
-      return taskToolFail(`task ${taskId} not found`);
+      return taskToolFail(`task ${taskId} not found`, 'not_found');
     }
 
     const statusMap: Record<string, TaskStatus> = {

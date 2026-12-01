@@ -122,6 +122,20 @@ describe('tool/result isError 状态位（T-13-a）', () => {
     ).toBeUndefined();
   });
 
+  // §8（2026-12-01）：`not_found` 按 INV-EC-O2 是事实性回答（不置 isError），
+  // 但归因必须落盘 —— 此前只在失败分支写 failureKind，事件层实测 0 条 not_found。
+  it('投影：非失败的 failureKind（not_found）也要进 tool/result 事件', () => {
+    const { events } = convert({
+      role: 'tool',
+      toolCallId: 'c_nf',
+      content: 'not found',
+      metadata: { failureKind: 'not_found' },
+    } as unknown as Partial<Message>);
+    const data = toolEventData(events);
+    expect(data.isError).toBe(false);
+    expect(data.failureKind).toBe('not_found');
+  });
+
   it('createToolResultMessage(error) 保留调用方 metadata', () => {
     const ms = createMessageService();
     const msg = ms.createToolResultMessage(
@@ -190,16 +204,19 @@ describe('tool/result failureKind 落盘（P2-3）', () => {
     );
   });
 
-  it('构造处：成功结果不写 failureKind（即使被误填）', () => {
+  // §8（2026-12-01）：`not_found` 按 INV-EC-O2 是事实性回答（不置 isError），
+  // 但归因必须落盘 —— 旧口径「成功结果一律不写 failureKind」会让这类归因永久丢失
+  // （实测全库 `"failureKind":"not_found"` 0 条）。
+  it('构造处：非失败形态的 failureKind（not_found）也要落盘，但不置 isError', () => {
     const ms = createMessageService();
     const msg = ms.createToolResultMessage({
-      toolCallId: 'call_ok2',
-      result: 'ok',
-      failureKind: 'tool_error',
+      toolCallId: 'call_nf',
+      result: '搜索路径不存在: X',
+      failureKind: 'not_found',
     } as never);
-    expect(
-      (msg.metadata as Record<string, unknown> | undefined)?.failureKind
-    ).toBeUndefined();
+    const meta = msg.metadata as Record<string, unknown> | undefined;
+    expect(meta?.failureKind).toBe('not_found');
+    expect(meta?.isError).toBeUndefined();
   });
 
   it('投影：metadata.failureKind ⇒ 事件 data 携带', () => {

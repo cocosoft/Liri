@@ -268,10 +268,14 @@ export class GrepTool extends BaseTool {
       const pathCheck = checkPathAccessibility(searchPath, '搜索路径');
       if (!pathCheck.accessible) {
         const fileHint = buildMissingSearchPathHint(searchPath);
-        return createFailureResult(
-          `${pathCheck.reason}${pathCheck.suggestions?.length ? `\n建议: ${pathCheck.suggestions.join('; ')}` : ''}${fileHint ? `\n建议: ${fileHint}` : ''}`,
-          { executionTime: Date.now() - startTime }
-        );
+        const msg = `${pathCheck.reason}${pathCheck.suggestions?.length ? `\n建议: ${pathCheck.suggestions.join('; ')}` : ''}${fileHint ? `\n建议: ${fileHint}` : ''}`;
+        // §8（2026-12-01）：此前该出口无 failureKind ⇒ 事件层空归因（历史 131 条）。
+        // 归 `not_found`；**保留失败形态**（本工具出参 schema 是对象，无法用字符串承载
+        // "不存在"提示而不破坏 schema 校验），模型侧文案与既有行为一致。
+        return createFailureResult(msg, {
+          failureKind: 'not_found',
+          executionTime: Date.now() - startTime,
+        });
       }
 
       // BUG-05 深化：重复 pattern 短窗口短路。同一搜索键在窗口内已搜过则跳过真实搜索，
@@ -390,6 +394,8 @@ export class GrepTool extends BaseTool {
         error instanceof Error ? error.message : String(error),
         {
           executionTime: Date.now() - startTime,
+          // §8（2026-12-01）：执行异常必须归类，避免事件层空归因
+          failureKind: 'tool_error',
         }
       );
     }

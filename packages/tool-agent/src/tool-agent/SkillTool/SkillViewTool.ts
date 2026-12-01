@@ -190,6 +190,8 @@ export class SkillViewTool implements Tool {
         toolName: this.name,
         data: null,
         error: 'skill_view 需要 name 参数（可用 skills_list 查看可用技能名）',
+        // §8（2026-12-01）：缺参属调用方输入错误
+        failureKind: 'tool_error' as const,
       };
     }
 
@@ -209,6 +211,8 @@ export class SkillViewTool implements Tool {
               toolName: this.name,
               data: null,
               error: `Skill '${name}' not found（可用 skills_list 查看可用技能）`,
+              // §8（2026-12-01）：技能不存在属事实性归因（历史 17 条空归因）
+              failureKind: 'not_found' as const,
             };
           }
 
@@ -273,6 +277,8 @@ export class SkillViewTool implements Tool {
             toolName: this.name,
             data: null,
             error: `Skill '${name}' 不支持内容查看（非 prompt 型）`,
+            // §8（2026-12-01）：能力不支持属工具层失败
+            failureKind: 'tool_error' as const,
           };
         } catch (err) {
           // §1.9：统一 handleError（Logger + ErrorTracker），工具失败以结构化结果返回
@@ -286,6 +292,8 @@ export class SkillViewTool implements Tool {
             toolName: this.name,
             data: null,
             error: err instanceof Error ? err.message : String(err),
+            // §8（2026-12-01）：执行异常必须归类
+            failureKind: 'tool_error' as const,
           };
         }
       }

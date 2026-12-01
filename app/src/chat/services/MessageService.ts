@@ -615,6 +615,13 @@ export class MessageServiceImpl implements MessageService {
               ...(options?.metadata ?? {}),
               ...(toolResult.toolName ? { toolName: toolResult.toolName } : {}),
               toolResultState: tristate,
+              // 2026-12-01（§8）：**非失败形态的结构化归因也要落盘** ——
+              // `not_found` 按 INV-EC-O2 不置 isError（事实性回答），此前只在 hasError
+              // 分支写 failureKind ⇒ `MessageToEventMigrator` 读不到，事件层恒缺该分类
+              // （实测全库 `"failureKind":"not_found"` 0 条）。
+              ...(toolResult.failureKind
+                ? { failureKind: toolResult.failureKind }
+                : {}),
               // 2026-12-01：审批挂起落显式标记 —— 下游（统计/UI/续跑）据此跳过，
               // 不再把"等待审批"当已完成工具。
               ...(tristate === 'pending-approval'

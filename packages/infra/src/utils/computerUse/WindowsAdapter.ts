@@ -112,7 +112,7 @@ export class WindowsComputerUseAdapter implements ComputerUseAdapter {
         Add-Type -AssemblyName System.Windows.Forms
         $bmp = New-Object System.Drawing.Bitmap(${region.width}, ${region.height})
         $g = [System.Drawing.Graphics]::FromImage($bmp)
-        $g.CopyFromScreen(${region.x}, ${region.y}, 0, 0, New-Object System.Drawing.Size(${region.width}, ${region.height}))
+        $g.CopyFromScreen(${region.x}, ${region.y}, 0, 0, (New-Object System.Drawing.Size(${region.width}, ${region.height})))
         $g.Dispose()
         $ms = New-Object System.IO.MemoryStream
         $encoderParams = New-Object System.Drawing.Imaging.EncoderParameters(1)

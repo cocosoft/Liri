@@ -12,6 +12,7 @@ import type {
   ToolRiskClass,
   ToolValidationResult,
 } from '@openliri/infra/utils/toolContract/Tool';
+import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolResult';
 import { getComputerUseAdapter } from '@openliri/infra/utils/computerUse/index';
 import type {
   ComputerUseAdapter,
@@ -28,6 +29,19 @@ import {
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:ComputerUseTool:ComputerUseTool');
+
+/**
+ * §11（2026-12-01，真机 `session_mx4svz0obb69a7a65e`）：统一失败出口。
+ *
+ * 此前各处只回 `{success:false,error}`，无 `failureKind` ⇒ 事件层空归因
+ * （zoom 缺参、zoom 运行时异常各 1 条）。这里只补分类，形状与文案不变。
+ */
+function computerUseFailure(
+  message: string,
+  failureKind: ToolFailureKind = 'tool_error'
+): ToolResult {
+  return { success: false, error: message, failureKind };
+}
 
 /**
  * ComputerUse 操作参数
@@ -392,6 +406,8 @@ export class ComputerUseTool extends BaseTool {
       return {
         success: false,
         error: describeToolGateDisabled(this.name),
+        // §11：功能开关关闭属准入拒绝（不是执行异常）
+        failureKind: 'permission_denied',
         // P2-2（2026-11-22，G7）：机器可读 reason 码
         metadata: { reason: 'tool_gate_disabled' },
       };
@@ -400,11 +416,10 @@ export class ComputerUseTool extends BaseTool {
       const adapter = this.getAdapter();
 
       if (!adapter.isSupported()) {
-        return {
-          success: false,
-          error:
-            'ComputerUse is only supported on Windows, macOS and Linux platforms（当前平台/适配器不可用）',
-        };
+        return computerUseFailure(
+          'ComputerUse is only supported on Windows, macOS and Linux platforms（当前平台/适配器不可用）',
+          'env_unavailable'
+        );
       }
 
       switch (input.action) {
@@ -453,16 +468,12 @@ export class ComputerUseTool extends BaseTool {
         case 'keyHold':
           return await this.handleKeyHold(adapter, input);
         default:
-          return {
-            success: false,
-            error: `Unknown action: ${input.action}`,
-          };
+          return computerUseFailure(`Unknown action: ${input.action}`);
       }
     } catch (error) {
-      return {
-        success: false,
-        error: `ComputerUse operation failed: ${error instanceof Error ? error.message : String(error)}`,
-      };
+      return computerUseFailure(
+        `ComputerUse operation failed: ${error instanceof Error ? error.message : String(error)}`
+      );
     }
   }
 
@@ -550,7 +561,7 @@ export class ComputerUseTool extends BaseTool {
     input: ComputerUseInput
   ): Promise<ToolResult> {
     if (input.x === undefined || input.y === undefined) {
-      return { success: false, error: 'x and y are required for mouseMove' };
+      return computerUseFailure('x and y are required for mouseMove');
     }
 
     await adapter.mouseAction({ type: 'move', x: input.x, y: input.y });
@@ -674,7 +685,7 @@ export class ComputerUseTool extends BaseTool {
     input: ComputerUseInput
   ): Promise<ToolResult> {
     if (!input.text) {
-      return { success: false, error: 'text is required for keyboardType' };
+      return computerUseFailure('text is required for keyboardType');
     }
 
     await adapter.keyboardAction({ type: 'type', text: input.text });
@@ -693,7 +704,7 @@ export class ComputerUseTool extends BaseTool {
     input: ComputerUseInput
   ): Promise<ToolResult> {
     if (!input.key) {
-      return { success: false, error: 'key is required for keyPress' };
+      return computerUseFailure('key is required for keyPress');
     }
 
     await adapter.keyboardAction({ type: 'keyPress', key: input.key });
@@ -712,10 +723,9 @@ export class ComputerUseTool extends BaseTool {
     input: ComputerUseInput
   ): Promise<ToolResult> {
     if (!input.key) {
-      return {
-        success: false,
-        error: 'key is required for keyCombination (e.g., "ctrl+c", "alt+tab")',
-      };
+      return computerUseFailure(
+        'key is required for keyCombination (e.g., "ctrl+c", "alt+tab")'
+      );
     }
 
     await adapter.keyboardAction({ type: 'keyCombination', key: input.key });
@@ -734,7 +744,7 @@ export class ComputerUseTool extends BaseTool {
     input: ComputerUseInput
   ): Promise<ToolResult> {
     if (!input.key) {
-      return { success: false, error: 'key is required for keyHold' };
+      return computerUseFailure('key is required for keyHold');
     }
 
     const durationMs = input.durationMs ?? 500;
@@ -804,10 +814,7 @@ export class ComputerUseTool extends BaseTool {
       input.x === undefined ||
       input.y === undefined
     ) {
-      return {
-        success: false,
-        error: 'startX, startY, x, y are required for drag',
-      };
+      return computerUseFailure('startX, startY, x, y are required for drag');
     }
 
     const button = input.button ?? 'left';
@@ -857,10 +864,9 @@ export class ComputerUseTool extends BaseTool {
       input.deltaX === undefined ||
       input.deltaY === undefined
     ) {
-      return {
-        success: false,
-        error: 'x, y, deltaX (width), deltaY (height) are required for zoom',
-      };
+      return computerUseFailure(
+        'x, y, deltaX (width), deltaY (height) are required for zoom'
+      );
     }
 
     const result: ScreenshotResult = await adapter.takeScreenshot({
@@ -911,7 +917,7 @@ export class ComputerUseTool extends BaseTool {
     input: ComputerUseInput
   ): Promise<ToolResult> {
     if (!input.text) {
-      return { success: false, error: 'text is required for setClipboard' };
+      return computerUseFailure('text is required for setClipboard');
     }
 
     await adapter.setClipboard(input.text);
@@ -946,7 +952,12 @@ export class ComputerUseTool extends BaseTool {
     const app = await adapter.getFrontmostApp();
 
     if (!app) {
-      return { success: false, output: 'No foreground window found' };
+      return {
+        success: false,
+        output: 'No foreground window found',
+        // §11：目标不存在（无前台窗口）≠ 执行异常
+        failureKind: 'not_found',
+      };
     }
 
     return {
@@ -999,14 +1010,16 @@ export class ComputerUseTool extends BaseTool {
     input: ComputerUseInput
   ): Promise<ToolResult> {
     if (!input.text) {
-      return {
-        success: false,
-        error: 'text (app path/name) is required for launchApp',
-      };
+      return computerUseFailure(
+        'text (app path/name) is required for launchApp'
+      );
     }
     // P1（2026-11-22，G1）：与 `validateInput` 同源守卫（防止调用方绕过输入校验直接 execute）
     if (isDeniedLaunchTarget(input.text)) {
-      return { success: false, error: launchDeniedMessage(input.text) };
+      return computerUseFailure(
+        launchDeniedMessage(input.text),
+        'safety_blocked'
+      );
     }
 
     const ok = await adapter.launchApp(input.text);
@@ -1016,6 +1029,8 @@ export class ComputerUseTool extends BaseTool {
       output: ok
         ? `Launched application: ${input.text}`
         : `Failed to launch: ${input.text}`,
+      // §11：启动失败属执行异常（成功时不写分类）
+      ...(ok ? {} : { failureKind: 'tool_error' as const }),
     };
   }
 }

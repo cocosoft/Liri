@@ -79,22 +79,11 @@ function auditInboxTransition(
 }
 
 /** 审批解析结局（HTTP 层据此映射状态码/响应体） */
-export type InboxApprovalOutcome =
-  | { kind: 'ok'; item: InboxItem }
-  | { kind: 'not_found' }
-  | { kind: 'expired' }
-  | { kind: 'already_processed'; previousReply?: string }
-  | { kind: 'concurrent_conflict' }
-  | { kind: 'update_failed' }
-  /**
-   * 2026-11-25：回复值**不予受理**（未知词表 / 缺该档位必需的前置数据）。
-   *
-   * 现场：`allowlist_command` 被回给一张 `file_write` 卡（该卡无 `metadata.command`），
-   * 服务端只校验"reply 非空"就落地，`persistAllowlistRule` 因取不到命令文本把
-   * `contentPattern` 置空 ⇒ 写成**无条件整工具 allow**（放大授权范围）。
-   * 此结局在 CAS 抢锁**之前**返回 ⇒ 卡片保持 pending，可改选合法档位。
-   */
-  | { kind: 'invalid_reply'; reason: string };
+// 2026-12-01（packages 独立化 P2）：结局类型下沉 `shared/types/inbox.ts`
+// （channels 需要判读 `outcome.kind`）；本文件保留原出口。
+import type { InboxApprovalOutcome } from '@shared/types/inbox';
+
+export type { InboxApprovalOutcome };
 
 /** 审批落定后的旁路监听器（企业审批流据此取消镜像请求，避免两侧同时待批） */
 type ResolvedListener = (inboxId: string, reply: string) => void;

@@ -134,7 +134,7 @@
 | `video_analysis` | community | —（无专属测试） | read · pass |
 | `video_display` | community | —（无专属测试） | read · pass |
 | `video_generate` | core | `app/tests/tools/VideoGenerateTool.test.ts`（测试文件名） | write · pass |
-| `web_fetch` | core | `app/tests/tools/webFetchReadOnly.test.ts`（测试文件名） | read · pass |
+| `web_fetch` | core | `app/tests/tools/webFetchFailureAttribution.test.ts`（测试文件名） | read · pass |
 | `web_search` | community | —（无专属测试） | read · pass |
 | `worktree` | community | —（无专属测试） | write · pass |
 | `write_project_file` | core | `app/tests/tools/writeProjectFile-failure.test.ts`（测试文件名） | write · pass |

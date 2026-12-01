@@ -16,8 +16,13 @@ import type {
   ToolCallProgress,
   InterruptBehavior,
   ToolValidationResult,
+  ToolFailureKind,
 } from '@openliri/infra/utils/toolContract';
-import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
+import {
+  createToolResult,
+  ErrorLevel,
+  ToolExecutionStatus,
+} from '@openliri/infra/utils/toolContract/ToolResult';
 import { buildUserAgent } from '@openliri/infra/constants';
 import {
   resolveDownloadsDir,
@@ -46,6 +51,30 @@ const logger = getLogger('tools:WebFetchTool:WebFetchTool');
 const MAX_REDIRECT_HOPS = 3;
 /** 需要手动跟随并逐跳 SSRF 校验的状态码 */
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * 失败出口统一收口（INV-EC-O2）。
+ *
+ * 2026-12-01（真机 `session_mx4lomxned55844377`）：此前 6 个失败出口都只回文本
+ * （`createToolResult(text,{newMessages})`），而三态判定 `classifyToolResult` 只认 `error` 字段
+ * ⇒ 抓取失败被落成 `toolResultState=success`（`isError=false`、`failureKind` 空）。
+ * 这里统一置 `status` / `error` / `failureKind`，模型侧文案与落盘归因同源。
+ */
+function webFetchFailure(
+  message: string,
+  failureKind: ToolFailureKind,
+  errorLevel: ErrorLevel = ErrorLevel.RECOVERABLE,
+  metadata?: Record<string, unknown>
+): ToolResult<unknown> {
+  return createToolResult(message, {
+    status: ToolExecutionStatus.FAILURE,
+    error: message,
+    failureKind,
+    errorLevel,
+    ...(metadata ? { metadata } : {}),
+    newMessages: [{ role: 'system', content: `Error: ${message}` }],
+  });
+}
 
 /**
  * WebFetch 输入模式
@@ -199,25 +228,11 @@ export class WebFetchTool extends BaseTool {
         (input.maxContentLength as number) || DEFAULT_MAX_CONTENT_LENGTH;
 
       if (!url) {
-        return createToolResult('url is required', {
-          newMessages: [
-            {
-              role: 'system',
-              content: 'Error: url is required',
-            },
-          ],
-        });
+        return webFetchFailure('url is required', 'tool_error');
       }
 
       if (!this.isValidUrl(url)) {
-        return createToolResult('Invalid URL format', {
-          newMessages: [
-            {
-              role: 'system',
-              content: 'Error: Invalid URL format',
-            },
-          ],
-        });
+        return webFetchFailure('Invalid URL format', 'tool_error');
       }
 
       // SSRF 防护（对标 Hermes url_safety）：云元数据/内网/回环/链路本地地址一律拦截
@@ -238,17 +253,14 @@ export class WebFetchTool extends BaseTool {
             isComplete: true,
           },
         });
-        return createToolResult(describeSsrfBlock(ssrfResult), {
+        return webFetchFailure(
+          describeSsrfBlock(ssrfResult),
+          'safety_blocked',
+          ErrorLevel.RECOVERABLE,
           // P2-2（2026-11-22，G7）：拦截事件带**机器可读 reason 码**（登记于
           // `tools/governance/interceptionReasons.ts`，由 lint:tool-interception-reasons 对账）
-          metadata: { reason: 'ssrf_blocked' },
-          newMessages: [
-            {
-              role: 'system',
-              content: `Error: URL blocked by SSRF protection: ${ssrfResult.reason}`,
-            },
-          ],
-        });
+          { reason: 'ssrf_blocked' }
+        );
       }
 
       // 报告开始执行
@@ -300,6 +312,7 @@ export class WebFetchTool extends BaseTool {
 
       if (!response.ok && status !== 304) {
         const errorBody = await response.text().catch(() => '');
+        const httpError = `HTTP ${status} ${statusText}: ${errorBody.substring(0, 500)}`;
         // 报告执行错误
         onProgress?.({
           toolUseID: context.toolUseId || 'web-fetch-tool',
@@ -307,22 +320,16 @@ export class WebFetchTool extends BaseTool {
             type: 'web_fetch',
             url,
             method,
-            error: `HTTP ${status} ${statusText}: ${errorBody.substring(0, 500)}`,
+            error: httpError,
             isRunning: false,
             isComplete: true,
           },
         });
 
-        return createToolResult(
-          `HTTP ${status} ${statusText}: ${errorBody.substring(0, 500)}`,
-          {
-            newMessages: [
-              {
-                role: 'system',
-                content: `Error: Failed to fetch ${url}: ${status} ${statusText}`,
-              },
-            ],
-          }
+        return webFetchFailure(
+          httpError,
+          'tool_error',
+          status >= 500 ? ErrorLevel.RETRYABLE : ErrorLevel.RECOVERABLE
         );
       }
 
@@ -396,20 +403,18 @@ export class WebFetchTool extends BaseTool {
           },
         });
 
-        return createToolResult(message, {
-          newMessages: [
-            {
-              role: 'system',
-              content: `Error: ${message}`,
-            },
-          ],
-        });
+        return webFetchFailure(
+          message,
+          canceled ? 'aborted' : 'env_unavailable',
+          canceled ? ErrorLevel.RECOVERABLE : ErrorLevel.RETRYABLE
+        );
       }
 
       // 报告执行错误
       // 2026-11-03：通道不可达时附上生效代理来源，避免把"代理没生效"读成"站点不存在"
+      const outboundHint = describeOutboundFailure(error);
       const msg =
-        describeOutboundFailure(error) ??
+        outboundHint ??
         (error instanceof Error ? error.message : String(error));
       onProgress?.({
         toolUseID: context.toolUseId || 'web-fetch-tool',
@@ -421,14 +426,11 @@ export class WebFetchTool extends BaseTool {
         },
       });
 
-      return createToolResult(msg, {
-        newMessages: [
-          {
-            role: 'system',
-            content: `Error: ${msg}`,
-          },
-        ],
-      });
+      return webFetchFailure(
+        msg,
+        outboundHint ? 'env_unavailable' : 'tool_error',
+        ErrorLevel.RETRYABLE
+      );
     }
   }
 

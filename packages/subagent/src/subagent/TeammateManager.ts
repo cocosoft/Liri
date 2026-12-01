@@ -15,7 +15,7 @@ import {
 import { InProcessTeammateBackend } from './backends/InProcessTeammateBackend';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import { getTaskConcurrencyLimits } from '@modules/tasks/limits';
+import { getTaskConcurrencyLimits } from '@openliri/infra/constants/taskLimits';
 
 const logger = getLogger('subagent:teammateManager');
 

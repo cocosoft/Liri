@@ -62,3 +62,23 @@ export interface InboxItem {
   /** 全链路追踪 ID */
   traceId?: string;
 }
+
+/**
+ * 审批落定结果（闭集）。
+ *
+ * 2026-12-01（packages 独立化 P2）：自 `packages/service/src/runtime/inboxApproval.ts`
+ * 下沉 —— `packages/channels` 需要判读 `outcome.kind`；service 侧再导出。
+ */
+export type InboxApprovalOutcome =
+  | { kind: 'ok'; item: InboxItem }
+  | { kind: 'not_found' }
+  | { kind: 'expired' }
+  | { kind: 'already_processed'; previousReply?: string }
+  | { kind: 'concurrent_conflict' }
+  | { kind: 'update_failed' }
+  /**
+   * 2026-11-25：回复值**不予受理**（未知词表 / 缺该档位必需的前置数据）。
+   *
+   * 此结局在 CAS 抢锁**之前**返回 ⇒ 卡片保持 pending，可改选合法档位。
+   */
+  | { kind: 'invalid_reply'; reason: string };

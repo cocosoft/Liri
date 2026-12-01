@@ -61,7 +61,9 @@ describe('P2：browser 工具行为（假驱动）', () => {
   });
 
   it('开关关闭 ⇒ 明确拒绝并给出开启方式', async () => {
-    delete process.env.FEATURE_BROWSER;
+    // 显式 false：env 优先于用户设置（用户开启 features.browser 后，
+    // 单纯 delete 会回落到用户设置 ⇒ 不再等价于"关闭"）
+    process.env.FEATURE_BROWSER = 'false';
     const driver = fakeDriver(() => ({
       success: true,
       action: 'navigate',
@@ -75,6 +77,8 @@ describe('P2：browser 工具行为（假驱动）', () => {
     expect(res.success).toBe(false);
     expect(String(res.error)).toContain('BROWSER');
     expect(driver.calls).toHaveLength(0);
+    // §12：功能开关拒绝属准入类
+    expect(res.failureKind).toBe('permission_denied');
   });
 
   it('navigate 委托驱动并回读标题/URL', async () => {
@@ -149,6 +153,25 @@ describe('P2：browser 工具行为（假驱动）', () => {
     const res = await tool.execute({ action: 'click', selector: '#nope' }, ctx);
     expect(res.success).toBe(false);
     expect(String(res.error)).toContain('selector 未找到');
+    // §12：驱动未给分类时兜底 tool_error
+    expect(res.failureKind).toBe('tool_error');
+
+    // §12：驱动给出的结构化分类必须透传（如依赖缺失 = env_unavailable）
+    const depTool = new BrowserTool(() =>
+      fakeDriver(() => ({
+        success: false,
+        action: 'navigate',
+        error:
+          'playwright-core 未安装。运行：cd app && bun add playwright-core',
+        failureKind: 'env_unavailable',
+        durationMs: 1,
+      }))
+    );
+    const dep = await depTool.execute(
+      { action: 'navigate', url: 'https://example.com' },
+      ctx
+    );
+    expect(dep.failureKind).toBe('env_unavailable');
   });
 
   it('get_content 回正文；get_tabs 回标签页列表', async () => {

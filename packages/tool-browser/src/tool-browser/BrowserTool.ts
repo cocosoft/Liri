@@ -14,6 +14,8 @@ import type {
   ToolValidationResult,
 } from '@openliri/infra/utils/toolContract/Tool';
 import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
+import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolResult';
+import { AppError } from '@openliri/infra/error';
 
 import { getLogger } from '@openliri/infra/monitoring';
 // P4（2026-11-21）：驱动与 schema 同包；工具类本轮迁入，经相对路径引用
@@ -350,6 +352,8 @@ export class BrowserTool extends BaseTool<BrowserToolInput, BrowserToolOutput> {
         {
           success: false,
           error: validation.message,
+          // §12（2026-12-01）：失败出口补分类，否则事件层空归因
+          failureKind: 'tool_error',
         }
       );
     }
@@ -359,7 +363,12 @@ export class BrowserTool extends BaseTool<BrowserToolInput, BrowserToolOutput> {
       const reason = describeToolGateDisabled(this.name);
       return createToolResult(
         { success: false, message: reason },
-        { success: false, error: reason }
+        {
+          success: false,
+          error: reason,
+          // §12：功能开关关闭属准入拒绝
+          failureKind: 'permission_denied',
+        }
       );
     }
 
@@ -379,12 +388,22 @@ export class BrowserTool extends BaseTool<BrowserToolInput, BrowserToolOutput> {
         });
         return createToolResult(
           { success: false, message },
-          { success: false, error: message }
+          {
+            success: false,
+            error: message,
+            // §12：驱动已按错误码归类（依赖缺失 / 安全拦截 / 其它），此处只透传
+            failureKind: result.failureKind ?? 'tool_error',
+          }
         );
       }
       return await this.buildResult(input, result, sessionId);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
+      // §12：依赖缺失（playwright-core 未安装）属环境类，不按普通执行异常归类
+      const failureKind: ToolFailureKind =
+        error instanceof AppError && error.code === 'DEPENDENCY_UNAVAILABLE'
+          ? 'env_unavailable'
+          : 'tool_error';
       return createToolResult(
         {
           success: false,
@@ -393,6 +412,7 @@ export class BrowserTool extends BaseTool<BrowserToolInput, BrowserToolOutput> {
         {
           success: false,
           error: `Browser operation failed: ${msg}`,
+          failureKind,
         }
       );
     }

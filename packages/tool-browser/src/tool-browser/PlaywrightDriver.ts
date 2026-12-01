@@ -23,6 +23,8 @@
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolResult';
+import { loadExternal } from '@openliri/infra/utils/externalDeps';
 // P1（2026-11-22，G2）：SSRF 判据与 web_fetch 共用（唯一事实源在 infra）
 import { checkSsrf, describeSsrfBlock } from '@openliri/infra/security/ssrf';
 // 回环主机名的**唯一事实源**（`lint:consts` 的同值 host 棘轮只减不增）
@@ -74,6 +76,11 @@ export interface BrowserDriverResult {
   screenshot?: Buffer;
   tabs?: BrowserTabInfo[];
   error?: string;
+  /**
+   * §12（2026-12-01）：结构化失败分类（仅失败时有意义）。
+   * 由驱动按 `AppError.code` 映射，供 `BrowserTool` 直接透传，避免解析文案（CS02）。
+   */
+  failureKind?: ToolFailureKind;
   durationMs: number;
 }
 
@@ -309,6 +316,13 @@ export class BrowserSessionDriver {
         success: false,
         action: action.action,
         error: err instanceof Error ? err.message : String(err),
+        // §12：按结构化错误码归类（依赖缺失 = 环境类；越权/私网拦截 = 安全类）
+        failureKind:
+          err instanceof AppError && err.code === 'DEPENDENCY_UNAVAILABLE'
+            ? 'env_unavailable'
+            : err instanceof AppError && err.code === 'PERMISSION_DENIED'
+              ? 'safety_blocked'
+              : 'tool_error',
         durationMs: Date.now() - startedAt,
       };
     }
@@ -593,13 +607,14 @@ export class BrowserSessionDriver {
   }
 }
 
-/** `playwright-core` 动态加载（不装依赖也能启动应用；调用时才报错） */
+/** `playwright-core` 加载（不装依赖也能启动应用；调用时才报错） */
 async function loadPlaywrightCore(): Promise<PwModule> {
   try {
-    const importFn = new Function('specifier', 'return import(specifier)') as (
-      s: string
-    ) => Promise<PwModule>;
-    return await importFn('playwright-core');
+    // §12（2026-12-01）：复用 externalDeps —— 开发模式按 `app/package.json` 锚点解析，
+    // 编译产物走 exe 同级 node_modules。不再用 `new Function('import(...)')`：
+    // `main.ts` 启动后 `chdir(仓库根)`，该写法会按仓库根解析，找不到 app/node_modules
+    // （真机 `session_mx4v3ldr139883a1e9`：包已安装却报"playwright-core 未安装"）。
+    return loadExternal('playwright-core') as unknown as PwModule;
   } catch {
     throw new AppError(
       'playwright-core 未安装。运行：cd app && bun add playwright-core',

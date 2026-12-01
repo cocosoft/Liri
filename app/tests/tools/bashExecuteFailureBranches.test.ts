@@ -137,7 +137,9 @@ describe('BashTool.execute catch 收尾（P3-2 外移前特征化）', () => {
     );
 
     expect(result.success).toBe(false);
-    expect(result.failureKind).toBeUndefined();
+    // 2026-12-01（真机 `session_mx4j7x0gb232b2c97b`）：普通失败兜底 tool_error
+    // （此前留空 ⇒ 事件层归因缺口）
+    expect(result.failureKind).toBe('tool_error');
     // 事实补充：退出码 + stdout 摘要（stderr 已由 message 携带，不重复）
     expect(String(result.error ?? '')).toContain(
       '（退出码: 3；stdout: raw-out）'

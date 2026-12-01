@@ -54,6 +54,7 @@ import {
 import {
   isExpectedNonzeroExit,
   isEnvironmentProbeFailure,
+  isNotFoundProbeFailure,
 } from './exitSemantics';
 // P2-2（2026-11-04）：只读探测被安全门拦截时附"改用 glob / list"的出路提示（**不改判定**）
 import { appendReadOnlyProbeHint } from './blockedProbeHint';
@@ -880,6 +881,12 @@ export class BashTool extends BaseTool {
         // （`sort` / `uniq` / `head` …）根本不存在 ⇒ `'sort' 不是内部或外部命令`。
         // 这是**本机缺件**，不是模型输出无效 ⇒ 归 `env_unavailable`。
         isCommandNotFoundError(exitCode, `${rawMsg}\n${stderr ?? ''}`));
+    // 2026-12-01（真机 `session_mx4j0bqj027f79a7d0`）：`git ls-files --error-unmatch <path>`
+    // 非零退出 = **该路径未被跟踪**（事实性结论）⇒ 归 `not_found`，不停留未分类。
+    const notFoundProbe =
+      !expectedNonzeroExit &&
+      !envProbeFailure &&
+      isNotFoundProbeFailure({ command: executedCommand, exitCode });
 
     // B 类可观测性缺口 ②（2026-10-25）：执行异常此前**零 app.log** —— 只返回 failureResult
     // 给模型，排查"命令为什么失败"只能翻会话消息。现补日志（含命令摘要 + stderr 截断）。
@@ -895,6 +902,9 @@ export class BashTool extends BaseTool {
     } else if (envProbeFailure) {
       // 环境层失败单独一条（可统计"本机缺依赖"频次，且不与真实工具故障混在一起）
       logger.warn('bash: env_unavailable', errorLogMeta);
+    } else if (notFoundProbe) {
+      // 目标不存在是事实性结论（不是工具故障），单独留痕便于统计"模型在猜路径"
+      logger.info('bash: not_found_probe', errorLogMeta);
     } else {
       logger.error('bash: execute_error', errorLogMeta);
     }
@@ -911,11 +921,15 @@ export class BashTool extends BaseTool {
       toolName: 'bash',
       executionId: ToolUtils.generateExecutionId('bash'),
       timestamp: Date.now(),
+      // 2026-12-01（真机 `session_mx4j7x0gb232b2c97b`）：其余真实执行失败兜底 `tool_error`
+      // （此前落空 ⇒ 事件层归因缺口；与 ToolResultEntry 的兜底同口径）。
       ...(expectedNonzeroExit
         ? { failureKind: 'expected_nonzero_exit' as const }
         : envProbeFailure
           ? { failureKind: 'env_unavailable' as const }
-          : {}),
+          : notFoundProbe
+            ? { failureKind: 'not_found' as const }
+            : { failureKind: 'tool_error' as const }),
       newMessages: [
         {
           role: 'system',

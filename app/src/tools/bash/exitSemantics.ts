@@ -118,6 +118,30 @@ function isModuleProbeChain(command: string): boolean {
 }
 
 /**
+ * 「目标不存在」类探测命令（2026-12-01，真机 `session_mx4j0bqj027f79a7d0`）：
+ * `git ls-files --error-unmatch <path>` 非零退出 = **该路径未被 git 跟踪**（事实性结论），
+ * 而不是工具故障 ⇒ 归 `not_found`（INV-EC-O2：失败必须归类）。
+ */
+const NOT_FOUND_PROBE_PATTERNS: readonly RegExp[] = [
+  /^git\s+ls-files\b[\s\S]*--error-unmatch\b/i,
+  /^git\s+rev-parse\b[\s\S]*--verify\b/i,
+];
+
+/** 是否属于「目标不存在」探测失败（按 `|`/`&&`/`;` 任一段判定） */
+export function isNotFoundProbeFailure(params: {
+  command?: string;
+  exitCode?: number;
+}): boolean {
+  if (params.exitCode === undefined || params.exitCode === 0) return false;
+  const command = (params.command ?? '').trim();
+  if (!command) return false;
+  return command.split(/\|\||&&|[|;]/).some((segment) => {
+    const s = segment.trim().replace(/^["']|["']$/g, '');
+    return NOT_FOUND_PROBE_PATTERNS.some((re) => re.test(s));
+  });
+}
+
+/**
  * 是否属于「环境层失败」（安装失败 / 命令不存在探测失败）。
  *
  * 只看**最后一段**：退出码来自最后一段（`cd X && npm install` 的语义主体是安装；

@@ -103,6 +103,23 @@ describe('failureKind 生产者接线（LRO-09 步骤 1b）', () => {
     expect(BASH_TOOL_SRC).toContain("failureKind: 'env_unavailable' as const");
   });
 
+  it('BashTool：其余真实执行失败兜底 tool_error（事件层不得空归因）', () => {
+    // 2026-12-01（真机 `session_mx4j7x0gb232b2c97b`）
+    expect(BASH_TOOL_SRC).toContain("failureKind: 'tool_error' as const");
+  });
+
+  it('级联中止跳过的工具标记 aborted（不再空归因）', () => {
+    // 2026-12-01（真机 `session_mx4j7x0gb232b2c97b`）：`Skipped: cascade abort triggered`
+    const src = readFileSync(
+      new URL(
+        '../../../packages/query/src/query/ChatManagerTAORAdapter.ts',
+        import.meta.url
+      ),
+      'utf8'
+    );
+    expect(src).toContain("failureKind: 'aborted'");
+  });
+
   it('权限生产者：DENY / 审批未能提交固定 permission_denied；工作区越界按灰度开关分型', () => {
     const hits =
       (EXEC_SERVICE_SRC + PREFLIGHT_SRC + PERMISSION_GATE_SRC).match(

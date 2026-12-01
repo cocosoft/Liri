@@ -16,6 +16,9 @@
  * 本写入器只做"按日轮换"，删除动作一律由上面那个唯一入口执行。
  *
  * **凭据**：落盘前已由拦截层剥离（`sanitizeHeaders` 整值脱敏 + `sanitizeUrl` 查参脱敏）。
+ * 2026-12-01（§8.10）：拦截层只覆盖 **headers / URL**，请求体内（模型输入/工具结果）仍可能
+ * 携带凭据（实测 `trace_2026-11-27.jsonl` 残留 46 处预签名 URL 的 STS token）⇒ 落盘前对
+ * 整行再做一次已知秘密形态脱敏（与 `MessageService` 同一规则表）。
  *
  * 参考：claude-tap 的 TraceWriter (Python 实现)
  */
@@ -23,6 +26,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { TraceRecord } from '../types';
+import { redactSecretsFully } from '../../security/scanner/secret/index.js';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -76,8 +80,15 @@ export class TraceWriter {
         this.rotateFile(today);
       }
 
-      const line = JSON.stringify(record) + '\n';
-      fs.appendFileSync(this.filePath, line, 'utf-8');
+      // §8.10（2026-12-01）：整行脱敏覆盖请求体/响应体；只替换已知秘密形态，
+      // 不改写其它内容（trace 仍是调试数据，保留非敏感语义）。
+      const { text: safeLine, hit } = redactSecretsFully(
+        JSON.stringify(record)
+      );
+      if (hit) {
+        logger.warn('trace:secret_redacted', { recordId: record.id });
+      }
+      fs.appendFileSync(this.filePath, safeLine + '\n', 'utf-8');
       this.totalWritten++;
     } catch (err) {
       // 磁盘满/目录被删除等场景：记录日志但不抛出，避免中断 fetch 调用链

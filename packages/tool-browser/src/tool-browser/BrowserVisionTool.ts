@@ -142,6 +142,8 @@ export class BrowserVisionTool extends BaseTool {
           success: false,
           error: '无法获取浏览器截图。请确保浏览器已打开页面。',
           data: null,
+          // §8.7（2026-12-01）：浏览器不可用属环境类失败（此前空归因）
+          failureKind: 'env_unavailable',
         };
       }
 
@@ -207,6 +209,8 @@ export class BrowserVisionTool extends BaseTool {
         success: false,
         error: `浏览器截图分析失败: ${(error as Error).message}`,
         data: null,
+        // §8.7（2026-12-01）：执行异常归类，避免事件层空归因
+        failureKind: 'tool_error',
       };
     }
   }

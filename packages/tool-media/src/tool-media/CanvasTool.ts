@@ -22,11 +22,25 @@ import type {
   ToolResult,
   ToolUseContext,
   ToolParam,
+  ToolFailureKind,
 } from '@openliri/infra/utils/toolContract';
 import { CanvasInstance } from './CanvasInstance';
 import type { CanvasElement, ExportOptions } from './CanvasInstance';
 
 const logger = getLogger('tools:canvas');
+
+/**
+ * §8.7（2026-12-01）：统一失败出口。
+ *
+ * 此前各出口直接返回 `{success:false,error}` 且无 `failureKind` ⇒ 事件层空归因
+ * （历史 canvas 2 条）。这里只补分类，形状与文案不变。
+ */
+function canvasFailure(
+  message: string,
+  failureKind: ToolFailureKind = 'tool_error'
+): ToolResult {
+  return { success: false, error: message, failureKind };
+}
 
 /** 画布实例自动清理间隔 (ms) */
 const CANVAS_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
@@ -269,7 +283,7 @@ export class CanvasTool extends BaseTool {
         case 'import':
           return await this.handleImport(input);
         default:
-          return { success: false, error: `Unknown action: ${input.action}` };
+          return canvasFailure(`Unknown action: ${input.action}`);
       }
     } catch (error) {
       await handleError(error, {
@@ -277,7 +291,7 @@ export class CanvasTool extends BaseTool {
         action: input.action,
       });
       const msg = error instanceof Error ? error.message : String(error);
-      return { success: false, error: `Canvas operation failed: ${msg}` };
+      return canvasFailure(`Canvas operation failed: ${msg}`);
     }
   }
 
@@ -286,7 +300,7 @@ export class CanvasTool extends BaseTool {
     const width = input.width ?? 800;
     const height = input.height ?? 600;
     if (width <= 0 || height <= 0 || width > 8192 || height > 8192) {
-      return { success: false, error: 'Width and height must be 1-8192' };
+      return canvasFailure('Width and height must be 1-8192');
     }
 
     const instance = new CanvasInstance({
@@ -467,39 +481,36 @@ export class CanvasTool extends BaseTool {
         action: 'export',
       });
       const msg = error instanceof Error ? error.message : String(error);
-      return { success: false, error: `Export failed: ${msg}` };
+      return canvasFailure(`Export failed: ${msg}`);
     }
   }
 
   /** 导入外部图片作为新画布 */
   private async handleImport(input: CanvasOperation): Promise<ToolResult> {
     if (!input.elements || input.elements.length === 0) {
-      return {
-        success: false,
-        // P1-3：给出能力边界与正路（原文案只说"需要 image 元素"，模型只会换写法重试）
-        error:
-          'Import requires at least one image element with src (raster only: png/jpeg/webp). ' +
-          'To create an SVG use image_svg_generate; to convert an SVG use the image tool (action=convert).',
-      };
+      // P1-3：给出能力边界与正路（原文案只说"需要 image 元素"，模型只会换写法重试）
+      return canvasFailure(
+        'Import requires at least one image element with src (raster only: png/jpeg/webp). ' +
+          'To create an SVG use image_svg_generate; to convert an SVG use the image tool (action=convert).'
+      );
     }
 
     const imgElem = input.elements[0];
     if (!imgElem.src) {
-      return {
-        success: false,
-        error:
-          'Import requires element.src (file path to a raster png/jpeg/webp). ' +
-          'SVG sources are not supported by canvas.',
-      };
+      return canvasFailure(
+        'Import requires element.src (file path to a raster png/jpeg/webp). ' +
+          'SVG sources are not supported by canvas.'
+      );
     }
 
     // 路径白名单安全检查
     if (!isValidImagePath(imgElem.src)) {
       logger.warn('CanvasTool · 导入路径不在白名单中', { src: imgElem.src });
-      return {
-        success: false,
-        error: `Access denied: image path is not in the allowed directories. Only paths under ~/.pyapp/, project directory, and temp are allowed.`,
-      };
+      return canvasFailure(
+        `Access denied: image path is not in the allowed directories. Only paths under ~/.pyapp/, project directory, and temp are allowed.`,
+        // 越界写读属工作区边界类，便于熔断与审计区分
+        'workspace_escape'
+      );
     }
 
     try {
@@ -545,7 +556,7 @@ export class CanvasTool extends BaseTool {
     } catch (error) {
       await handleError(error, { module: 'tools:canvas', action: 'import' });
       const msg = error instanceof Error ? error.message : String(error);
-      return { success: false, error: `Import failed: ${msg}` };
+      return canvasFailure(`Import failed: ${msg}`);
     }
   }
 
@@ -557,10 +568,10 @@ export class CanvasTool extends BaseTool {
 
   /** 画布实例不存在的错误响应 */
   private noInstanceError(canvasId?: string): ToolResult {
-    return {
-      success: false,
-      error: `Canvas instance not found: canvasId="${canvasId ?? 'undefined'}". Did you call 'create' first?`,
-    };
+    return canvasFailure(
+      `Canvas instance not found: canvasId="${canvasId ?? 'undefined'}". Did you call 'create' first?`,
+      'not_found'
+    );
   }
 
   // ---- 渲染方法 ----

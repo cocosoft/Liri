@@ -333,6 +333,10 @@ export const POWERSHELL_ALLOWED_COMMAND_PREFIXES: ReadonlySet<string> = new Set(
   'compare-',
   'select-',
   'where-',
+  // 2026-12-01：`ForEach-Object` 的**全名**。此前只靠 `%` 别名在首词位置间接放行
+  // （`Get-Content x | % { … }` 首词是 `Get-Content`），变量开头的管道（`$in | ForEach-Object …`）
+  // 反而被当"纯赋值"误杀 ⇒ 与别名口径不一致。全名与 `%` 为同一 cmdlet，放行不扩大执行面。
+  'foreach-',
   'group-',
   'sort-',
   'format-',

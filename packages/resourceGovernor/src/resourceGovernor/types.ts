@@ -8,7 +8,7 @@
  * 统一**在飞会话只读视图** + 并发上限**观测**；**不做**抢占（抢占=中止/挂起另立专项）。
  */
 
-import type { RequestPriority } from '@modules/types/requestPriority';
+import type { RequestPriority } from '@shared/types/request-priority';
 
 /** 在飞请求条目（只读视图元素；CS02：结构化字段） */
 export interface InFlightEntry {

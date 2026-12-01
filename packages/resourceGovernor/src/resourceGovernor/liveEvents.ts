@@ -43,7 +43,8 @@ export function buildResourceGovernorPayload(
 export function emitResourceGovernorEvent(event: GovernanceEvent): void {
   void (async () => {
     try {
-      const { broadcastEvent } = await import('@modules/infrastructure');
+      const { broadcastEvent } =
+        await import('@openliri/infra/utils/eventBroadcast');
       broadcastEvent(
         RESOURCE_GOVERNOR_SSE_EVENT,
         buildResourceGovernorPayload(event)

@@ -14,7 +14,11 @@
       "import": "./src/buddy/*.ts"
     }
   },
+  "dependencies": {
+    "@openliri/infra": "file:../infra",
+    "@openliri/kernel": "file:../kernel"
+  },
   "scripts": {
-    "typecheck": "bun ../../app/node_modules/typescript/bin/tsc -p ../../app/tsconfig.json"
+    "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json"
   }
 }

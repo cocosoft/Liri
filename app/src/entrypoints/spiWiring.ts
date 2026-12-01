@@ -806,4 +806,24 @@ export async function registerAllSpis(
       await import('@modules/tool/ToolScopeManager.js');
     registerToolScopeDisposer(toolScopeManager);
   }
+
+  // ---- project workspace 存储端口（2026-12-01，packages 独立化 P2）----
+  // `packages/project` 的隐式引擎 / 需求追踪 / 迁移需要 app/src/workspace 的存储实现；
+  // 经端口推送注入（测试期由 `app/tests/setupProjectWorkspacePorts.ts` 做同一映射）。
+  {
+    const { registerProjectWorkspacePorts } =
+      await import('@modules/project/projectWorkspacePorts');
+    const { ProjectItemStore } =
+      await import('@modules/workspace/ProjectItemStore');
+    const { createProjectStore } =
+      await import('@modules/workspace/ProjectStore.js');
+    const { WorkItemStore } =
+      await import('@modules/workspace/WorkItemStore.js');
+    registerProjectWorkspacePorts({
+      createProjectItemStore: (projectId, dataDir) =>
+        new ProjectItemStore(projectId, dataDir),
+      createProjectStore: (dataDir) =>
+        createProjectStore(dataDir, new WorkItemStore(dataDir)),
+    });
+  }
 }

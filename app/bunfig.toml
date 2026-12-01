@@ -13,6 +13,9 @@ preload = [
   # 2026-12-01（packages 独立化 P2）：channels 不再 import service 值，
   # 测试期按生产同一映射注册注入端口（否则 fail-closed 抛错）。
   "./tests/setupChannelServicePorts.ts",
+  # 2026-12-01（packages 独立化 P2）：project 不再 import app/src/workspace 的存储实现，
+  # 同一映射注册（否则隐式引擎 / 需求追踪 / 迁移路径 fail-closed）。
+  "./tests/setupProjectWorkspacePorts.ts",
 ]
 pathIgnorePatterns = [
   "data/testing/**",

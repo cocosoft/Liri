@@ -15,9 +15,9 @@ import {
 import { join } from 'path';
 import { homedir } from 'os';
 import { resolveDataDir } from '@openliri/infra/environment';
-// P1（2026-11-14）：`project` 迁入 `packages/project`；出向改别名（保留 `.js` 后缀写法）
-import { createProjectStore } from '@modules/workspace/ProjectStore.js';
-import { WorkItemStore } from '@modules/workspace/WorkItemStore.js';
+// 2026-12-01（packages 独立化 P2）：项目存储经**推送注入端口**（实现在 app 组合根），
+// 不再 import `@modules/workspace/ProjectStore|WorkItemStore`（app/src）。
+import { getProjectWorkspacePorts } from './projectWorkspacePorts';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('project:Migration');
 
@@ -124,8 +124,7 @@ export function migrateWorktrees(
   workspaceId: string = 'default'
 ): { created: number; skipped: number } {
   const dataDir = resolveDataDir();
-  const workItemStore = new WorkItemStore(dataDir);
-  const store = createProjectStore(dataDir, workItemStore);
+  const store = getProjectWorkspacePorts().createProjectStore(dataDir);
 
   let created = 0;
   let skipped = 0;

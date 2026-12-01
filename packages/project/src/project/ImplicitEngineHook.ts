@@ -11,7 +11,7 @@ import { join } from 'path';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { randomUUID } from 'crypto';
-import type { ProjectContextType } from '@modules/workspace/types';
+import type { ProjectContextType } from '@shared/types/project-context';
 import { createProjectHistoryStore } from './ProjectHistoryStore';
 import {
   createRequirementTracker,
@@ -20,13 +20,14 @@ import {
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error';
-// P1（2026-11-14）：`project` 迁入 `packages/project`；出向改别名（`workspace` 有 index.ts ⇒ 需登记规范子入口）
-import { ProjectItemStore } from '@modules/workspace/ProjectItemStore';
+// 2026-12-01（packages 独立化 P2）：条目存储改经**推送注入端口**（实现在 app 组合根），
+// 不再 import `@modules/workspace/ProjectItemStore`（app/src）。
+import { getProjectWorkspacePorts } from './projectWorkspacePorts';
 
 const logger = getLogger('project:ImplicitEngine');
 
 /** 意图分类（架构归一 B1-B6：单一真源 re-export） */
-import { type ImplicitIntent } from '@modules/tasks/phases';
+import { type ImplicitIntent } from '@shared/types/implicit-intent';
 export type { ImplicitIntent };
 
 /** 规则匹配结果 */
@@ -311,7 +312,10 @@ export class ImplicitEngineHook {
 
       if (migrated) {
         // D-1 修复：SQLite 连接用毕必须关闭。
-        const itemStore = new ProjectItemStore(projectId, resolveDataDir());
+        const itemStore = getProjectWorkspacePorts().createProjectItemStore(
+          projectId,
+          resolveDataDir()
+        );
         try {
           await itemStore.initialize();
           const existingItems = await itemStore.list('context');
@@ -357,7 +361,10 @@ export class ImplicitEngineHook {
       const artifactsPath = join(projectDir, 'artifacts.json');
       if (migrated) {
         // D-1 修复：SQLite 连接用毕必须关闭。
-        const itemStore = new ProjectItemStore(projectId, resolveDataDir());
+        const itemStore = getProjectWorkspacePorts().createProjectItemStore(
+          projectId,
+          resolveDataDir()
+        );
         try {
           await itemStore.initialize();
           const existingItems = await itemStore.list('artifact');

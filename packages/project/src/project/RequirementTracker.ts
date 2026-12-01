@@ -14,6 +14,8 @@
  */
 
 import { join } from 'path';
+// 2026-12-01（packages 独立化 P2）：条目存储经**推送注入端口**（实现在 app 组合根）。
+import { getProjectWorkspacePorts } from './projectWorkspacePorts';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { createHash } from 'crypto';
 import { resolveDataSubDir } from '@openliri/infra/environment';
@@ -200,9 +202,9 @@ export class RequirementTracker {
     // 覆盖检查全部返回 covered=false（迁移后需求证据永远为空）。
     // 回退读 items.db（kind='artifact'）作为证据来源。
     try {
-      const { ProjectItemStore } =
-        await import('@modules/workspace/ProjectItemStore.js');
-      const store = new ProjectItemStore(this.projectId);
+      const store = getProjectWorkspacePorts().createProjectItemStore(
+        this.projectId
+      );
       try {
         await store.initialize();
         const items = await store.list('artifact');

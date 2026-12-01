@@ -27,6 +27,23 @@ describe('previewBashApproval：注定被硬拦截的命令', () => {
     expect(block?.failureKind).toBe('safety_blocked');
   });
 
+  // 2026-12-01（全量会话复查 §7-1）：该形态 24 次被拦，通用替代对"批处理循环"无指导 ⇒
+  // 补可照抄的逐目录展开写法（循环体等价于任意命令串联，不能整体放行）
+  it('cmd 批处理 for ⇒ 给出逐目录展开的等价写法', () => {
+    const block = previewBashApproval({
+      command:
+        'for %d in (app client) do @(git ls-files "%d/*" | find /c /v "")',
+    });
+    expect(block?.message).toContain('批处理循环');
+    expect(block?.message).toContain('git ls-files app | find /c /v ""');
+  });
+
+  it('非 for 的白名单外命令不带批处理循环提示', () => {
+    const block = previewBashApproval({ command: 'reg query HKLM' });
+    expect(block).not.toBeNull();
+    expect(block?.message).not.toContain('批处理循环');
+  });
+
   it('cmd if/else 复合语句 ⇒ 拦截', () => {
     const block = previewBashApproval({
       command: 'if exist "C:\\tmp" (echo YES) else (echo NO)',

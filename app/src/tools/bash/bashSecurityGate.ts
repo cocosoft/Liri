@@ -481,9 +481,21 @@ export function checkWhitelistAndSandbox(
       ? `（经 ${std.shellWrappers.join(' → ')} 包裹）`
       : '';
   if (!isBaseCommandAllowed(std.baseCommand)) {
+    // 2026-12-01（全量会话复查 §7-1）：`for %d in (…) do @(…)` 24 次被白名单拦，
+    // 通用替代（web_fetch / file_read / where）对"批处理循环"没有任何指导 ⇒ 模型反复重试。
+    // 循环体等价于任意命令串联，无法按"单条只读"安全放行 ⇒ 只给可照抄的展开写法。
+    const batchLoopHint =
+      std.baseCommand === 'for'
+        ? '\n- cmd 批处理循环（for %d in (…) do …）：安全门只判定单条命令，循环体可任意串命令，' +
+          '不能整体放行；等价写法是**逐目录各跑一条**：如 `git ls-files app | find /c /v ""`，' +
+          '换成 client / packages 再各跑一条；只需总计则合并成一条：' +
+          '`git ls-files app client packages | find /c /v ""`。'
+        : '';
     return blockedResult(
       `安全检查: 命令 "${std.baseCommand || command.split(/\s+/)[0]}" 不在允许列表中${wrapperNote}。` +
-        '可照抄的替代写法：\n' +
+        '可照抄的替代写法：' +
+        batchLoopHint +
+        '\n' +
         '- HTTP 请求：改用 web_fetch（GET/POST 均支持，如 {"method":"POST","url":"https://…","headers":{"Content-Type":"application/json"},"body":"{…}"}）；\n' +
         '- 读文件 / 列目录：用 file_read / glob；\n' +
         '- 仅探测命令是否存在：用 where <cmd>（Windows）或 command -v <cmd>（POSIX）。',

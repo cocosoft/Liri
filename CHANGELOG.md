@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **REPLY-MODE-RESEARCH-FALLBACK**：研究模式遇附件/图片/引用回复时静默降级为普通对话；普通聊天流也把 research 当 auto 执行 —— 验证 mode22|client1184|full0|tsc0|i18n0；基线 前端仅在无附件/图片/引用回复时走 researchService，其余回落 streamMessage(research)；后端 MODE_POLICY.research 只是 auto 兜底（详情见 archive/evidence-detail.jsonl#REPLY-MODE-RESEARCH-FALLBACK）
 - ✅ **TOOLS-RUNTIME-LOADED-BADGE**：设置页把 flag/Provider 门控工具谎报为可见可调用（mcp_tool 未注册却显示可见） —— 验证 visib22|client1181|full0|tsc0|i18n0；基线 报表只有生成物口径 registration；设置页据此显示可见，不反映本进程是否注册（详情见 archive/evidence-detail.jsonl#TOOLS-RUNTIME-LOADED-BADGE）
 - ✅ **TURN-END-BACKFILL-REGISTER**：中止补齐写完 turn/end(canceled) 未登记 ⇒ 正常 finalize 再写一条，同一 turn 双终态 —— 验证 abort4|full0|tsc0|fnsize0；基线 兜底只查 hasTurnEnded 不登记；真机 turn 21 先 canceled 后 awaiting_approval（相隔 54s）（详情见 archive/evidence-detail.jsonl#TURN-END-BACKFILL-REGISTER）
 - ✅ **COMPACTION-BG-AFTER-FINALIZE**：后台压缩在 finalize 前启动 ⇒ 终态改写触发 CAS 误判，同一会话被完整重压两遍（7+7 批，约 108s） —— 验证 order1|cas5|full0|tsc0；基线 bg_start 早于 turn/end；首压后被 finalize 改写的内容触发 fingerprint-changed，整轮 Tier3 重跑（详情见 archive/evidence-detail.jsonl#COMPACTION-BG-AFTER-FINALIZE）

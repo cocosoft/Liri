@@ -20418,6 +20418,41 @@
       "changelog": [],
       "reopenWhen": "报表不再提供 runtimeLoaded，或设置页再次把未注册工具显示为可用时重开。（全文见 archive/evidence-detail.jsonl#TOOLS-RUNTIME-LOADED-BADGE）",
       "notes": "真机 /v1/tools/visibility：mcp_tool runtimeLoaded=false 且 effective=visible；设置页现显示「可见 + 当前未加载」。API 从 ToolRegistry 取已注册集合（缺省不输出，纯函数无依赖）。（全文见 archive/evidence-detail.jsonl#TOOLS-RUNTIME-LOADED-BADGE）"
+    },
+    {
+      "id": "REPLY-MODE-RESEARCH-FALLBACK",
+      "title": "研究模式的静默降级：附件/图片/引用回复时前后端都按普通对话执行，用户误以为在跑研究链路",
+      "source": "回答模式契约方案 P0/P1（2026-12-02）：共享档位契约 + 堵住 research 静默降级",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "shared/types/reply-mode.ts",
+        "shared/types/index.ts",
+        "app/src/chat/chatModePolicy.ts",
+        "app/src/infrastructure/http/handlers/chat-handlers.ts",
+        "client/src/components/ChatArea/replyModeOptions.ts",
+        "client/src/components/ChatArea/ChatInput.tsx",
+        "client/src/i18n/locales/zh/base.ts",
+        "client/src/i18n/locales/en/base.ts"
+      ],
+      "tests": [
+        "app/tests/chat/chatModePolicy.test.ts",
+        "app/tests/http/chatResearchModeRejected.test.ts",
+        "client/src/tests/replyModeContract.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "前端再次在 research 不可承载时直接进普通流，或普通聊天流再次接受 chat_mode=research 时重开。（全文见 archive/evidence-detail.jsonl#REPLY-MODE-RESEARCH-FALLBACK）",
+      "notes": "shared/types/reply-mode.ts 成为两端档位表唯一事实源；前端确认后本轮按 auto 发送并保留选择器状态；后端 /v1/chat/completions 对 research 返回 400 RESEARCH_MODE_REQUIRES_ENDPOINT（真机已验证）。语音发送同步补齐研究分支。（全文见 archive/evidence-detail.jsonl#REPLY-MODE-RESEARCH-FALLBACK）"
     }
   ]
 }

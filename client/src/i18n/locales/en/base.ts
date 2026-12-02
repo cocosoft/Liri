@@ -834,6 +834,7 @@ const enBase = {
     // P1-6a (D8 = total-rounds basis, tail-anchored): round navigator strings
     roundNavExpand: "{{count}} rounds · click to expand navigation",
     roundNavExpandAria: "{{count}} rounds, click to expand round navigation",
+    roundNavTitle: "Rounds",
     roundNavCollapse: "Collapse round navigation",
     roundNavRoundAria: "Round {{count}}, click to jump",
     // B2 (2026-10-30): unloaded rounds show only a summary (not clickable — the message isn't in the virtual list)

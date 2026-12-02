@@ -26,9 +26,9 @@ describe('config：data 为主载荷，output 为文本渲染（B3）', () => {
   it('list ⇒ data 为配置对象，output 为同载荷的 JSON 文本', async () => {
     const r = await tool.execute({ action: 'list' }, CTX);
     expect(r.success).toBe(true);
-    expect(r.data).toBeTypeOf('object');
+    expect(typeof r.data).toBe('object');
     expect(r.data).not.toBeNull();
-    expect(r.output).toBeTypeOf('string');
+    expect(typeof r.output).toBe('string');
     expect(JSON.parse(r.output as string)).toEqual(r.data);
   });
 
@@ -41,7 +41,7 @@ describe('config：data 为主载荷，output 为文本渲染（B3）', () => {
     const r = await tool.execute({ action: 'get', key }, CTX);
     expect(r.success).toBe(true);
     expect(r.data).toEqual(value);
-    expect(r.output).toBeTypeOf('string');
+    expect(typeof r.output).toBe('string');
     expect(r.output).toBe(
       typeof value === 'string'
         ? value

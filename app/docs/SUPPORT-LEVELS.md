@@ -100,7 +100,7 @@
 | `kanban` | core | `app/tests/tools/kanbanTool.test.ts`（测试文件名） | write · pass |
 | `knowledge_save` | core | `app/tests/tools/knowledgeSaveTool.test.ts`（测试文件名） | write · pass |
 | `list_peers` | community | —（无专属测试） | read · pass |
-| `lsp` | core | `app/tests/tools/lspRequestTimeout.test.ts`（测试文件名） | write · pass |
+| `lsp` | core | `app/tests/tools/lspEnvHint.test.ts`（测试文件名） | write · pass |
 | `mcp_auth` | core | `app/tests/tools/mcpAuthTool.test.ts`（测试文件名） | external · pass |
 | `mcp_resource` | core | `app/tests/vfs/mcpResourcesDriver.test.ts`（测试文件名） | read · pass |
 | `mcp_tool` | core | `app/tests/mcp/mcpToolRegistrationPath.test.ts`（测试文件名） | external · pass |

@@ -35,6 +35,14 @@ export interface RuntimeToolMeta {
   pack: string;
   /** 风险类别（`undeclared` ⇒ 每次询问，安全默认） */
   riskClass?: ToolRiskClass;
+  /**
+   * 2026-12-02：该工具由 `riskClassFor(input)` **按操作分档**（如 `workflow:run-template`
+   * 的 `list`=read / `run`=write）⇒ 设置页显示「按操作」，不把整工具标成最坏档。
+   *
+   * 与 `riskClass` 同源（都是工具自身声明的镜像）：运行期工具不在生成物
+   * `TOOL_RISK_PER_ACTION` 里，必须由登记方显式声明。
+   */
+  riskPerAction?: boolean;
   /** 是否只读（供并发 / 沙箱豁免判定；缺省 `undefined` = 未声明） */
   readOnly?: boolean;
 }

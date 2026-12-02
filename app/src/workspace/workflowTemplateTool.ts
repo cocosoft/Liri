@@ -367,6 +367,8 @@ export function registerWorkflowTemplateTool(): boolean {
     category: 'assist',
     pack: 'workspace',
     riskClass: 'write',
+    // `list`=read / `run`=write（见 `riskClassFor`）⇒ 设置页显示「按操作」
+    riskPerAction: true,
     readOnly: false,
   });
 

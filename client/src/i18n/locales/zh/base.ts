@@ -1042,6 +1042,9 @@ const zhBase = {
     inboxNewApprovalRequestHint:
       "此前已有 {{count}} 个审批处理完毕；本次是模型继续执行时新发起的审批（不是上一张没生效）。",
     inboxRepliedToast: "已{{label}}",
+    // 2026-12-02（方案 §7-6）：审批被拒后告知「长期放行」的唯一入口在设置页
+    inboxDeniedHint:
+      "已拒绝。如需长期放行，可在 设置 → 自定义规则 → 工具 中配置",
     // P1-1（2026-11-06）：批量审批 —— 同一会话多张待审批卡一次批准
     inboxApproveAll: "全部批准（{{count}} 项）",
     inboxApproveAllHint: "一次批准本会话的所有待审批卡（不含拒绝项）",

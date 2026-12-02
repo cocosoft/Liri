@@ -101,8 +101,10 @@ export interface PermissionRuntimeDeps {
 
 let _runtimeDeps: PermissionRuntimeDeps | null = null;
 
-/** 注入运行时依赖（幂等，入口启动时调用一次） */
-export function setPermissionRuntimeDeps(deps: PermissionRuntimeDeps): void {
+/** 注入运行时依赖（幂等，入口启动时调用一次）；传 `null` 仅用于测试复位 */
+export function setPermissionRuntimeDeps(
+  deps: PermissionRuntimeDeps | null
+): void {
   _runtimeDeps = deps;
 }
 
@@ -481,13 +483,18 @@ export class PermissionChecker {
             'Unattended: auto-allow low-risk operation'
           );
         case RiskClass.WRITE_LOCAL:
-        case RiskClass.EXTERNAL:
           if (
             legacyRisk !== RiskClass.SHELL &&
             unattendedMode.shouldAutoApprove()
           ) {
             return createAllowDecision('Unattended: auto-approve write');
           }
+          return this._submitToInbox(toolOrName, input, context, risk);
+        case RiskClass.EXTERNAL:
+          // 2026-12-02（高风险工具复核）：外部写入**一律进 Inbox**，无人值守也不例外。
+          // 旧实现把 EXTERNAL 与 WRITE_LOCAL 合并，仅靠 `inferRiskClass` 名字启发式排除 shell；
+          // 实测 `team_create` / `team_delete` 名字含 create/delete ⇒ 被猜成 WRITE_LOCAL
+          // ⇒ 无人值守下被自动批准，与 `RiskClass.EXTERNAL`「外部写入进 Inbox」的契约冲突。
           return this._submitToInbox(toolOrName, input, context, risk);
         case RiskClass.SHELL:
         case RiskClass.UNDECLARED:

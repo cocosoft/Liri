@@ -9298,3 +9298,11 @@
 {"id":"CHAT-PROCESS-GROUP-HIDDEN","k":"code#4","i":0,"c":"client/src/i18n/locales/en/base.ts"}
 {"id":"CHAT-PROCESS-GROUP-HIDDEN","k":"tests#0","i":0,"c":"client/src/tests/process-group-gate.test.tsx"}
 {"id":"CHAT-PROCESS-GROUP-HIDDEN","k":"code#5","i":0,"c":"client/src/stores/chat/toolOutcome.ts"}
+{"id":"HIGH-RISK-GOV-AUDIT","k":"title","i":0,"c":"高风险工具逐项核对：无人值守 EXTERNAL 自动放行缺口 + 核对结论回归锁"}
+{"id":"HIGH-RISK-GOV-AUDIT","k":"source","i":0,"c":"治理复核续（2026-12-02，用户要求继续核对高风险工具）"}
+{"id":"HIGH-RISK-GOV-AUDIT","k":"reopenWhen","i":0,"c":"无人值守再次自动批准 EXTERNAL，或高风险集合发生增删时重开。"}
+{"id":"HIGH-RISK-GOV-AUDIT","k":"notes","i":0,"c":"修法：_handleDefaultAsk 将 EXTERNAL 与 WRITE_LOCAL 拆开；EXTERNAL 一律进 Inbox。新增 unattendedExternalInbox 2 例与 highRiskToolAudit 2 例（11 运行期 + 3 未接线）。"}
+{"id":"HIGH-RISK-GOV-AUDIT","k":"notes","i":1,"c":"核对结论：bash/powershell shell+fail-closed；browser/computer_use 按操作分档；browser_vision 保守 high（页面内容外发）；agent/消息/团队类 external；code_run/mcp_* 未接线但保持 high。"}
+{"id":"HIGH-RISK-GOV-AUDIT","k":"code#0","i":0,"c":"packages/infra/src/permission/PermissionChecker.ts"}
+{"id":"HIGH-RISK-GOV-AUDIT","k":"tests#0","i":0,"c":"app/tests/permission/unattendedExternalInbox.test.ts"}
+{"id":"HIGH-RISK-GOV-AUDIT","k":"tests#1","i":0,"c":"app/tests/tools/highRiskToolAudit.test.ts"}

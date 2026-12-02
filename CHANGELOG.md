@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **HIGH-RISK-GOV-AUDIT**：无人值守下 EXTERNAL 工具可被自动批准（team_create/team_delete）；补高风险核对锁 —— 验证 highRisk2|unattended2|full0|tsc0；基线 unattended 合并 WRITE_LOCAL/EXTERNAL 且靠 inferRiskClass 名字猜；team_* 含 create/delete ⇒ 猜成 write ⇒ 自动批准（详情见 archive/evidence-detail.jsonl#HIGH-RISK-GOV-AUDIT）
 - ✅ **CHAT-PROCESS-GROUP-HIDDEN**：小白用户只看结果：聊天过程组默认隐藏（原默认展示过程卡片） —— 验证 client1177|gate4|theme1|tsc0；基线 过程组默认渲染折叠卡片，展示大量工具名/参数/思考；小白用户被实现细节干扰（详情见 archive/evidence-detail.jsonl#CHAT-PROCESS-GROUP-HIDDEN）
 - ✅ **TOOL-RISK-DISPLAY-DECL**：报表只按 TOOL_EFFECTS 派生风险 ⇒ 只读的 ask_user_question 被标高风险 —— 验证 visib42|gov85|toolGates0|tsc0|full0；基线 报表 risk 只看 effects ⇒ ask_user_question（isReadOnly=true、discuss）因 external 标高风险；权限层按 discuss 放行（双轨）（详情见 archive/evidence-detail.jsonl#TOOL-RISK-DISPLAY-DECL）
 - ✅ **TOOL-HTTP-EXEC-FAIL-ATTR**：HTTP 工具执行出口丢 failureKind、缺参先发审批卡、编码工具名查不到 —— 验证 tools40|permApproval23|toolGates0|tsc0；基线 success 默认 true、failureKind 丢弃；ask/deny/缺参无 success；bash {} 留无意义审批卡；%3A 工具名 not found（详情见 archive/evidence-detail.jsonl#TOOL-HTTP-EXEC-FAIL-ATTR）

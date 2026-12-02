@@ -20194,6 +20194,33 @@
       "changelog": [],
       "reopenWhen": "过程组重新默认展开、或「查看过程」又退回两步点击时重开。（全文见 archive/evidence-detail.jsonl#CHAT-PROCESS-GROUP-HIDDEN）",
       "notes": "修法：新增 ProcessGroupGate 门控；默认只渲染「查看过程」入口，点开一次即展开工具行；执行中/等待审批/失败/未成功在入口上标出，避免异常静默。ToolExecutionGroup 新增 defaultExpanded；高风险/待审批/含思考组一次点击直接展开。行内标签组保持既有展开行为。（全文见 archive/evidence-detail.jsonl#CHAT-PROCESS-GROUP-HIDDEN）"
+    },
+    {
+      "id": "HIGH-RISK-GOV-AUDIT",
+      "title": "高风险工具逐项核对：无人值守 EXTERNAL 自动放行缺口 + 核对结论回归锁",
+      "source": "治理复核续（2026-12-02，用户要求继续核对高风险工具）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/infra/src/permission/PermissionChecker.ts"
+      ],
+      "tests": [
+        "app/tests/permission/unattendedExternalInbox.test.ts",
+        "app/tests/tools/highRiskToolAudit.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "无人值守再次自动批准 EXTERNAL，或高风险集合发生增删时重开。（全文见 archive/evidence-detail.jsonl#HIGH-RISK-GOV-AUDIT）",
+      "notes": "修法：_handleDefaultAsk 将 EXTERNAL 与 WRITE_LOCAL 拆开；EXTERNAL 一律进 Inbox。新增 unattendedExternalInbox 2 例与 highRiskToolAudit 2 例（11 运行期 + 3 未接线）。核对结论：bash/powershell …（全文见 archive/evidence-detail.jsonl#HIGH-RISK-GOV-AUDIT）"
     }
   ]
 }

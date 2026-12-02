@@ -13,6 +13,14 @@
  * 开启需**二次确认**并说明范围（写操作只放行工作区内）；关闭即时生效、不确认。
  * 后端另有 `FEATURE_SESSION_AUTO_LOCAL` 开关（默认关）—— 开关置开但后端未启用时，
  * 实际仍按 `ask` 处理（前端不谎报：文案写明"需后端启用"）。
+ *
+ * @deprecated 未挂载（自 `912c1aa1f` 收敛输入区控件后无任何 import）。
+ * 2026-12-02 删除核查（`code-deletion.md` CD01–CD07）结论：**保留**。
+ * - CD01/CD02/CD03：全仓无静态 import、无动态 `import()`、无字符串注册/运行时发现；
+ * - CD04：仅 `tests/replyPrefsExposure.test.ts` 以「不出现」断言引用；
+ * - CD07：本组件是前端**唯一**写 `metadata.approvalMode` 的入口，而本地桌面会话
+ *   默认 `auto-local`（`sessionAccessors.getSessionApprovalMode`）⇒ 属于权限面，
+ *   不得以"静态引用为零"删除；如需彻底清理，先给出"运行时可证无消费者"的证据。
  */
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";

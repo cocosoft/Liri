@@ -1971,26 +1971,6 @@ export const chatService = {
     );
   },
 
-  /**
-   * 停止后端该会话正在进行的回复（2026-12-02，B4）。
-   *
-   * 与本地 `stopMessage()` 的分工：后者只 abort 当前页面的读端（attach 观察者断开
-   * **不会**中止后端，见 Spec `stream-attach.md`）；本方法才是"让后端停下来"的
-   * 显式信号，覆盖审批后续跑（服务端内部 `resumeStream()`，本页无本地 controller）。
-   */
-  stopSessionStream: async (
-    sessionId: string,
-  ): Promise<{ sessionId: string; stopped: boolean }> => {
-    return getOTelTracing().asyncWrap(
-      "services:chat:stopSessionStream",
-      async () =>
-        fetchJSON<{ sessionId: string; stopped: boolean }>(
-          `${getBackendBaseUrl()}${ENDPOINTS.session.stop(sessionId)}`,
-          { method: "POST" },
-        ),
-    );
-  },
-
   /** Phase 3: Steering API — 在任务执行中注入指导消息 */
   steerSession: async (
     sessionId: string,

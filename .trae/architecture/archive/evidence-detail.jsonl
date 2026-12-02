@@ -9227,7 +9227,7 @@
 {"id":"STREAM-ATTACH-APPROVAL-RUN","k":"code#2","i":0,"c":"app/src/infrastructure/http/handlers/routes/chat-session-routes.ts"}
 {"id":"STREAM-ATTACH-APPROVAL-RUN","k":"code#3","i":0,"c":"client/src/components/ChatArea/StatusFloatBar.tsx"}
 {"id":"STREAM-ATTACH-APPROVAL-RUN","k":"code#4","i":0,"c":"client/src/components/ChatArea/useWaitState.ts"}
-{"id":"STREAM-ATTACH-APPROVAL-RUN","k":"code#5","i":0,"c":"client/src/services/chatService.ts"}
+{"id":"STREAM-ATTACH-APPROVAL-RUN","k":"code#5","i":0,"c":"client/src/services/sessionService.ts"}
 {"id":"STREAM-ATTACH-APPROVAL-RUN","k":"tests#0","i":0,"c":"app/src/infrastructure/http/handlers/__tests__/streamAttachHub.test.ts"}
 {"id":"STREAM-ATTACH-APPROVAL-RUN","k":"tests#1","i":0,"c":"client/src/tests/waitStateBars.test.tsx"}
 {"id":"CONFIG-TOOL-OUTPUT-SHAPE","k":"title","i":0,"c":"config 主载荷落在 result（data:null），与其它工具的 data 形态不一致"}

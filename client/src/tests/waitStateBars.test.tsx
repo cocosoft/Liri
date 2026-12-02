@@ -17,7 +17,18 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import StatusFloatBar from "../components/ChatArea/StatusFloatBar";
 import YieldNoticeBar from "../components/ChatArea/YieldNoticeBar";
 import { useChatStore } from "../stores/chat";
-import { chatService } from "../services/chatService";
+
+/**
+ * 2026-12-02（B4）：`stopSessionStream` 已迁到 `sessionService`（chatService 触及 2000 行上限）。
+ * 用模块级 mock 锁住「远程运行点停止 ⇒ 显式调用后端」，不触网。
+ */
+const stopSessionStreamMock = vi.hoisted(() => vi.fn());
+
+vi.mock("../services/sessionService", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../services/sessionService")>();
+  return { ...actual, stopSessionStream: stopSessionStreamMock };
+});
 
 describe("StatusFloatBar —— 等待态（2026-09-27）", () => {
   it("空闲且无等待 ⇒ 进入渐隐（opacity-0，2s 后卸载）—— 既有行为不变", () => {
@@ -183,10 +194,10 @@ describe("StatusFloatBar —— 只读接入入口（2026-11-18）", () => {
   });
 
   it("远程运行点「停止」⇒ 显式调用后端 stopSessionStream(sessionId)", async () => {
-    const stop = vi.fn().mockResolvedValue({ sessionId: "s1", stopped: true });
-    const spy = vi
-      .spyOn(chatService, "stopSessionStream")
-      .mockImplementation(stop);
+    stopSessionStreamMock.mockResolvedValue({
+      sessionId: "s1",
+      stopped: true,
+    });
 
     render(
       <StatusFloatBar
@@ -202,8 +213,9 @@ describe("StatusFloatBar —— 只读接入入口（2026-11-18）", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "停止 AI 回复" }));
-    await waitFor(() => expect(stop).toHaveBeenCalledWith("s1"));
-    spy.mockRestore();
+    await waitFor(() =>
+      expect(stopSessionStreamMock).toHaveBeenCalledWith("s1"),
+    );
   });
 });
 

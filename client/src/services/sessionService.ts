@@ -5,7 +5,7 @@ import type {
   SessionPermissionMode,
   SessionStatus,
 } from "../types";
-import { http as apiHttp } from "./httpClient";
+import { http as apiHttp, unwrapOrThrow } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
 import { createLogger } from "../utils/logger";
 import { handleClientError } from "../utils/handleError";
@@ -106,6 +106,28 @@ export async function getSessionRuntimeStatus(
           },
         }
       : {}),
+  };
+}
+
+/**
+ * 停止后端该会话正在进行的回复（2026-12-02，B4）。
+ *
+ * 与本地 `stopMessage()` 的分工：后者只 abort 当前页面的读端（attach 观察者断开
+ * **不会**中止后端，见 Spec `stream-attach.md`）；本方法才是「让后端停下来」的
+ * 显式信号，覆盖审批后续跑（服务端内部 `resumeStream()`，本页无本地 controller）。
+ *
+ * 后端幂等：无在跑的流 ⇒ `stopped:false`（不报错）。
+ */
+export async function stopSessionStream(
+  sessionId: string,
+): Promise<{ sessionId: string; stopped: boolean }> {
+  const res = await apiHttp.post<{ sessionId?: string; stopped?: boolean }>(
+    ENDPOINTS.session.stop(sessionId),
+  );
+  const data = unwrapOrThrow(res);
+  return {
+    sessionId: data?.sessionId ?? sessionId,
+    stopped: data?.stopped === true,
   };
 }
 

@@ -19983,7 +19983,7 @@
         "app/src/infrastructure/http/handlers/routes/chat-session-routes.ts",
         "client/src/components/ChatArea/StatusFloatBar.tsx",
         "client/src/components/ChatArea/useWaitState.ts",
-        "client/src/services/chatService.ts"
+        "client/src/services/sessionService.ts"
       ],
       "tests": [
         "app/src/infrastructure/http/handlers/__tests__/streamAttachHub.test.ts",

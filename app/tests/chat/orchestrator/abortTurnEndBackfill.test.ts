@@ -18,6 +18,7 @@ import { createTestHost, createTestSession, sleep } from './helpers.js';
 import type { LiriEvent } from '@modules/session/types/events.js';
 import {
   __resetTurnEndRegistry,
+  hasTurnEnded,
   markTurnEnded,
 } from '../../../src/chat/turnEndRegistry.js';
 
@@ -79,6 +80,30 @@ describe('中止补齐 turn/end（切会话杀长任务后不再呈现假空闲�
     expect((ends[0]!.data as { finishReason?: string }).finishReason).toBe(
       'canceled'
     );
+  });
+
+  it('兜底补写 canceled 成功后 ⇒ 登记该 turn 已闭合（后续写者不得再写第二条）', async () => {
+    const session = createTestSession({ id: SESSION_ID });
+    const { events, hook } = collectEvents();
+    const host = createTestHost({
+      session,
+      llmChunks: [{ content: 'a' }, { content: 'b' }],
+      appendStreamEvent: hook as never,
+    });
+    const orch = new ChatOrchestrator({ host });
+
+    const gen = orch.streamMessage('hi', { sessionId: SESSION_ID });
+    for (let i = 0; i < 50; i++) {
+      if (events.some((e) => e.type === 'turn/start')) break;
+      const r = await gen.next();
+      if (r.done) break;
+    }
+    await gen.return(undefined as never);
+    await sleep(50);
+
+    expect(turnEnds(events).length).toBe(1);
+    // 真机 session_mx392b9sa4f279dbb6 turn 21：只查不登记 ⇒ 正常 finalize 再写一条
+    expect(hasTurnEnded(SESSION_ID, 1)).toBe(true);
   });
 
   it('正常结束 ⇒ 仍恰好一条 `turn/end`（兜底不得重复补写）', async () => {

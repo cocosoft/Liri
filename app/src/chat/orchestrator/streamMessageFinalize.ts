@@ -28,7 +28,7 @@ import type { PreparedStream } from './streamMessagePrepare.js';
 import { releaseStreamOwnership } from './streamMessageOwnership.js';
 import { savePlainTextCheckpoint } from './plainTextCheckpointSave.js';
 // 2026-11-24（批次 2）：兜底补写前查跨层单写者登记（与 ChatEventLogStore 共用）
-import { hasTurnEnded } from '../turnEndRegistry';
+import { hasTurnEnded, markTurnEnded } from '../turnEndRegistry';
 import type {
   EmitFailureTrace,
   StreamAppendResult,
@@ -120,7 +120,7 @@ export async function finalizeStreamFlow(
   // 否则"terminationReason=awaiting_approval"会被紧随其后的 canceled 覆盖，前端显示"生成中断"。
   if (hasTurnEnded(session.id, turn)) return;
   try {
-    await emitEvent({
+    const appended = await emitEvent({
       type: 'turn/end',
       seq: 0,
       time: Date.now(),
@@ -130,6 +130,13 @@ export async function finalizeStreamFlow(
         finishReason: 'canceled',
       },
     });
+    /**
+     * 2026-12-02（真机 `session_mx392b9sa4f279dbb6` turn 21）：
+     * 兜底补写成功后**必须登记**该 turn 已闭合（只查不登记 ⇒ 后续正常 finalize 查不到
+     * 登记，会再写一条 `turn/end{awaiting_approval}` ⇒ 同一 turn 两个终态，
+     * 前端在"中断"与"等待审批"之间闪烁）。
+     */
+    if (appended.ok) markTurnEnded(session.id, turn);
     logger.warn(
       'streamMessageFlow: turn 中止未闭合 ⇒ 补写 turn/end(canceled)',
       {

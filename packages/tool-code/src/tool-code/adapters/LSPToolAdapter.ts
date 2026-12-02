@@ -35,6 +35,7 @@ import type {
 } from '../lsp/CallHierarchy.js';
 import { SymbolContext as SymbolContextProvider } from '../lsp/SymbolContext.js';
 import type { SymbolContextResult } from '../lsp/SymbolContext.js';
+import { lspEnvHint } from './lspEnvHint.js';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:adapters:LSPToolAdapter');
@@ -371,10 +372,17 @@ export class LSPToolAdapter implements Tool {
         output: `LSP ${action} completed successfully`,
       };
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // 2026-12-02（B1 / INV-EC-A4）：缺 language server 时给出可照抄的安装/检查命令；
+      // 其它错误原样返回（不猜、不掩盖）。
+      const hint = lspEnvHint(
+        message,
+        typeof params.language === 'string' ? params.language : undefined
+      );
       return {
         success: false,
-        error: error instanceof Error ? error.message : String(error),
-        output: `LSP tool failed: ${error}`,
+        error: `${message}${hint}`,
+        output: `LSP tool failed: ${message}${hint}`,
       };
     } finally {
       // 停止LSP服务器

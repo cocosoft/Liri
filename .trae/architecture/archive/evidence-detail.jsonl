@@ -9238,3 +9238,11 @@
 {"id":"CONFIG-TOOL-OUTPUT-SHAPE","k":"code#0","i":0,"c":"packages/tool-task/src/tool-task/ConfigTool/ConfigTool.ts"}
 {"id":"CONFIG-TOOL-OUTPUT-SHAPE","k":"tests#0","i":0,"c":"app/tests/tools/configToolOutputShape.test.ts"}
 {"id":"CONFIG-TOOL-OUTPUT-SHAPE","k":"tests#1","i":0,"c":"app/tests/tools/toolOutputJsonSchema.test.ts"}
+{"id":"LSP-ENV-HINT","k":"title","i":0,"c":"lsp 缺 language server 时只回原始报错，未给可照抄的安装/检查命令"}
+{"id":"LSP-ENV-HINT","k":"source","i":0,"c":"真机冒烟（2026-12-02，B1）"}
+{"id":"LSP-ENV-HINT","k":"reopenWhen","i":0,"c":"lsp 失败文案改为结构化 failReason 时重开。"}
+{"id":"LSP-ENV-HINT","k":"notes","i":0,"c":"修法：新增 lspEnvHint（内置与侧车共用，实现唯一性）；仅对缺 server 特征消息追加 npm/npx 命令，其它错误原样返回（INV-EC-A4 可行动，不猜不掩盖）。"}
+{"id":"LSP-ENV-HINT","k":"code#0","i":0,"c":"packages/tool-code/src/tool-code/adapters/lspEnvHint.ts"}
+{"id":"LSP-ENV-HINT","k":"code#1","i":0,"c":"packages/tool-code/src/tool-code/adapters/LSPToolAdapter.ts"}
+{"id":"LSP-ENV-HINT","k":"code#2","i":0,"c":"app/src/tools/sidecar/SidecarLspTool.ts"}
+{"id":"LSP-ENV-HINT","k":"tests#0","i":0,"c":"app/tests/tools/lspEnvHint.test.ts"}

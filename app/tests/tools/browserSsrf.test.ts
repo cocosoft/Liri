@@ -5,12 +5,25 @@
  * DNS 解析到内网、云元数据 `100.100.100.200`、混淆 IP（十进制 / 十六进制）、内部 TLD；
  * 且重定向逐跳未校验。本用例锁定 `assertUrlAllowedDeep` 的判据面。
  */
-import { describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it } from 'bun:test';
+import * as dns from 'node:dns';
 
 import {
   assertUrlAllowedDeep,
   resolveBrowserDriverConfig,
 } from '@openliri/tool-browser';
+
+/**
+ * 2026-12-02：本用例原直接依赖**真实 DNS**（`example.com`）——
+ * 本机代理把公网域名解析到 fake-IP 段（198.18.0.0/15）时，SSRF 会**正确**阻断，
+ * 测试却因此变成环境相关的偶发红。改为显式 stub「DNS 不可用」，只验证目标分支
+ * （解析失败 ⇒ 不误杀公网域名）。
+ */
+const ORIG_RESOLVE4 = dns.promises.resolve4;
+
+afterEach(() => {
+  dns.promises.resolve4 = ORIG_RESOLVE4;
+});
 
 const base = resolveBrowserDriverConfig({
   allowPrivateNetwork: false,
@@ -44,6 +57,9 @@ describe('browser：SSRF 阻断（G2）', () => {
 
 describe('browser：SSRF 放行与显式豁免', () => {
   it('公网域名 ⇒ 放行（DNS 不可用时不误杀）', async () => {
+    dns.promises.resolve4 = (async () => {
+      throw new Error('DNS unavailable (test stub)');
+    }) as typeof dns.promises.resolve4;
     await expect(
       assertUrlAllowedDeep('https://example.com/', base)
     ).resolves.toBeInstanceOf(URL);

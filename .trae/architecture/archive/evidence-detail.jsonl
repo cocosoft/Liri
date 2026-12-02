@@ -9387,3 +9387,10 @@
 {"id":"REPLY-MODE-SESSION-ECHO","k":"code#0","i":0,"c":"client/src/components/ChatArea/replyModeSession.ts"}
 {"id":"REPLY-MODE-SESSION-ECHO","k":"code#1","i":0,"c":"client/src/components/ChatArea/ChatInput.tsx"}
 {"id":"REPLY-MODE-SESSION-ECHO","k":"tests#0","i":0,"c":"client/src/tests/replyModeSession.test.ts"}
+{"id":"REPLY-MODE-QUICK-DISPLAY","k":"title","i":0,"c":"fastMode 开启时回答模式仍显示「智能问答」：实际走低成本模型，显示与实际不同源"}
+{"id":"REPLY-MODE-QUICK-DISPLAY","k":"source","i":0,"c":"回答模式契约方案 P2b（2026-12-02）：选择器显示值与全局 fastMode 同源"}
+{"id":"REPLY-MODE-QUICK-DISPLAY","k":"reopenWhen","i":0,"c":"选择器再次只看本地 state 显示档位、或 fastMode 开启时不再回显「快速」时重开。"}
+{"id":"REPLY-MODE-QUICK-DISPLAY","k":"notes","i":0,"c":"显示值由 resolveDisplayedReplyMode(实际档位, fastMode) 派生：fastMode 为 true 且档位 auto ⇒ quick；显式 deep/code/creative/research 不被覆盖；菜单高亮与 aria-selected 同用派生值，点击比较也改用它，避免把 auto 与 quick 互相误判为同一档。"}
+{"id":"REPLY-MODE-QUICK-DISPLAY","k":"code#0","i":0,"c":"client/src/components/ChatArea/ReplyModeMenu.tsx"}
+{"id":"REPLY-MODE-QUICK-DISPLAY","k":"code#1","i":0,"c":"client/src/components/ChatArea/replyModeOptions.ts"}
+{"id":"REPLY-MODE-QUICK-DISPLAY","k":"tests#0","i":0,"c":"client/src/tests/replyModeContract.test.ts"}

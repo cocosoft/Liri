@@ -200,9 +200,11 @@ const ChatMessageMemo = memo(
     isStreaming,
     hasReplies,
     sessionUsage,
+    onReply,
   }: ChatMessageProps) {
     const { t } = useTranslation();
     const setEditTarget = useChatStore((s) => s.setEditTarget);
+    const setReplyMessage = useChatStore((s) => s.setReplyMessage);
     const regenerateMessage = useChatStore((s) => s.regenerateMessage);
     const retryFromError = useChatStore((s) => s.retryFromError);
     const continueGeneration = useChatStore((s) => s.continueGeneration);
@@ -564,6 +566,16 @@ const ChatMessageMemo = memo(
     /** 关闭菜单 */
     const closeContextMenu = () => setContextMenu(null);
 
+    /**
+     * 引用回复：写入 `store.replyMessage`，由 ChatInput 渲染引用横幅并随消息下发。
+     * 优先走 `onReply` 回调（与既有 props 契约一致），未接线时直接写 store。
+     */
+    const handleReply = () => {
+      if (onReply) onReply(message);
+      else setReplyMessage(message);
+      closeContextMenu();
+    };
+
     return (
       <div
         className={`flex w-full items-start gap-3 px-3 py-2 ${isUser ? "justify-end" : "justify-start"}`}
@@ -741,6 +753,13 @@ const ChatMessageMemo = memo(
                     📋 {t("chat.copyMessage")}
                   </button>
                   <button
+                    onClick={handleReply}
+                    className="hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+                    aria-label={t("chat.reply")}
+                  >
+                    💬 {t("chat.reply")}
+                  </button>
+                  <button
                     onClick={() => setEditTarget(message)}
                     className="hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
                     aria-label={t("chat.editMessage")}
@@ -823,6 +842,17 @@ const ChatMessageMemo = memo(
                   aria-label={t("chat.continueGenerate")}
                 >
                   ✏️ {t("chat.continueGenerate")}
+                </button>
+              )}
+
+              {/* AI 消息：引用回复（写入 store.replyMessage，由输入区渲染引用横幅） */}
+              {!isUser && !isTool && (
+                <button
+                  onClick={handleReply}
+                  className="hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+                  aria-label={t("chat.reply")}
+                >
+                  💬 {t("chat.reply")}
                 </button>
               )}
 
@@ -1063,6 +1093,16 @@ const ChatMessageMemo = memo(
               >
                 📋 {t("chat.copyMessage")}
               </button>
+
+              {/* 引用回复（用户/助手消息；工具结果不参与回复） */}
+              {!isTool && (
+                <button
+                  onClick={handleReply}
+                  className="w-full px-4 py-2.5 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
+                >
+                  💬 {t("chat.reply")}
+                </button>
+              )}
 
               {/* AI 消息操作 */}
               {!isUser && !isTool && (

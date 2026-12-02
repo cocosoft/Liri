@@ -910,6 +910,8 @@ const zhBase = {
     toolCallsCount: "{{count}} 个工具调用",
     // 2026-11-24（前端任务面板治理 · 批次 1）：过程组语义统计
     processStageLabel: "过程",
+    // 2026-12-02（用户裁定方案 1）：过程组默认隐藏，只留「查看过程」入口
+    viewProcess: "查看过程",
     processStatsEditedFiles: "编辑 {{count}} 个文件",
     processStatsReadFiles: "读取 {{count}} 个文件",
     processStatsSearches: "搜索 {{count}} 次",

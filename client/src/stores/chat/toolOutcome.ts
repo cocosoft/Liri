@@ -158,3 +158,42 @@ export function deriveGroupOutcome(
   if (has("interrupted")) return "interrupted";
   return "completed";
 }
+
+/**
+ * 「过程组」入口的状态提示（2026-12-02，方案 1）。
+ *
+ * 为什么放在本文件：组状态词（`running` / `failed` …）的唯一判定与词汇都在这里，
+ * 展示层只消费结论，避免在 UI 组件里散落状态字面量（`lint:state-ratchet`）。
+ */
+export interface ProcessGateHint {
+  tone: "neutral" | "warn" | "danger";
+  /** 是否仍在执行（入口显示脉冲点） */
+  running: boolean;
+  /** 入口文案的 i18n key 后缀；`null` ⇒ 只显示「查看过程」 */
+  statusKey:
+    | "executing"
+    | "pendingApproval"
+    | "failed"
+    | "notSuccess"
+    | "interrupted"
+    | null;
+}
+
+export function processGateHint(outcome: ToolGroupOutcome): ProcessGateHint {
+  if (outcome === "running") {
+    return { tone: "warn", running: true, statusKey: "executing" };
+  }
+  if (outcome === "pending_approval") {
+    return { tone: "warn", running: false, statusKey: "pendingApproval" };
+  }
+  if (outcome === "failed") {
+    return { tone: "danger", running: false, statusKey: "failed" };
+  }
+  if (outcome === "not_success") {
+    return { tone: "warn", running: false, statusKey: "notSuccess" };
+  }
+  if (outcome === "interrupted") {
+    return { tone: "warn", running: false, statusKey: "interrupted" };
+  }
+  return { tone: "neutral", running: false, statusKey: null };
+}

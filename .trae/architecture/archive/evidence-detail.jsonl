@@ -9286,3 +9286,15 @@
 {"id":"TOOL-RISK-DISPLAY-DECL","k":"code#3","i":0,"c":"app/scripts/gen-tool-governance.ts"}
 {"id":"TOOL-RISK-DISPLAY-DECL","k":"tests#0","i":0,"c":"app/tests/tools/toolVisibilityReport.test.ts"}
 {"id":"TOOL-RISK-DISPLAY-DECL","k":"tests#1","i":0,"c":"app/tests/tools/ask-user-question.test.ts"}
+{"id":"CHAT-PROCESS-GROUP-HIDDEN","k":"title","i":0,"c":"聊天过程组默认隐藏，只保留「查看过程」入口（用户裁定方案 1）"}
+{"id":"CHAT-PROCESS-GROUP-HIDDEN","k":"source","i":0,"c":"用户裁定（2026-12-02）：小白用户只关心结果"}
+{"id":"CHAT-PROCESS-GROUP-HIDDEN","k":"reopenWhen","i":0,"c":"过程组重新默认展开、或「查看过程」又退回两步点击时重开。"}
+{"id":"CHAT-PROCESS-GROUP-HIDDEN","k":"notes","i":0,"c":"修法：新增 ProcessGroupGate 门控；默认只渲染「查看过程」入口，点开一次即展开工具行；执行中/等待审批/失败/未成功在入口上标出，避免异常静默。"}
+{"id":"CHAT-PROCESS-GROUP-HIDDEN","k":"notes","i":1,"c":"ToolExecutionGroup 新增 defaultExpanded；高风险/待审批/含思考组一次点击直接展开。行内标签组保持既有展开行为。"}
+{"id":"CHAT-PROCESS-GROUP-HIDDEN","k":"code#0","i":0,"c":"client/src/components/ChatArea/ProcessGroupGate.tsx"}
+{"id":"CHAT-PROCESS-GROUP-HIDDEN","k":"code#1","i":0,"c":"client/src/components/ChatArea/ChatMessage.tsx"}
+{"id":"CHAT-PROCESS-GROUP-HIDDEN","k":"code#2","i":0,"c":"client/src/components/ChatArea/ToolExecutionGroup.tsx"}
+{"id":"CHAT-PROCESS-GROUP-HIDDEN","k":"code#3","i":0,"c":"client/src/i18n/locales/zh/base.ts"}
+{"id":"CHAT-PROCESS-GROUP-HIDDEN","k":"code#4","i":0,"c":"client/src/i18n/locales/en/base.ts"}
+{"id":"CHAT-PROCESS-GROUP-HIDDEN","k":"tests#0","i":0,"c":"client/src/tests/process-group-gate.test.tsx"}
+{"id":"CHAT-PROCESS-GROUP-HIDDEN","k":"code#5","i":0,"c":"client/src/stores/chat/toolOutcome.ts"}

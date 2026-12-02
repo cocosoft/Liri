@@ -20163,6 +20163,37 @@
       "changelog": [],
       "reopenWhen": "报表 risk 再次只按 TOOL_EFFECTS 派生、或未显式声明工具再次被误标高风险时重开。（全文见 archive/evidence-detail.jsonl#TOOL-RISK-DISPLAY-DECL）",
       "notes": "根因：deriveRiskOf 对内置工具只读 TOOL_EFFECTS；ask_user_question 显式 riskClass=discuss 且 isReadOnly=true，但 effects=external（禁止盲重试）⇒ 面板标高风险，与权限层双轨。修法：gen:tool-governance 生…（全文见 archive/evidence-detail.jsonl#TOOL-RISK-DISPLAY-DECL）"
+    },
+    {
+      "id": "CHAT-PROCESS-GROUP-HIDDEN",
+      "title": "聊天过程组默认隐藏，只保留「查看过程」入口（用户裁定方案 1）",
+      "source": "用户裁定（2026-12-02）：小白用户只关心结果",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "client/src/components/ChatArea/ProcessGroupGate.tsx",
+        "client/src/components/ChatArea/ChatMessage.tsx",
+        "client/src/components/ChatArea/ToolExecutionGroup.tsx",
+        "client/src/i18n/locales/zh/base.ts",
+        "client/src/i18n/locales/en/base.ts",
+        "client/src/stores/chat/toolOutcome.ts"
+      ],
+      "tests": [
+        "client/src/tests/process-group-gate.test.tsx"
+      ],
+      "changelog": [],
+      "reopenWhen": "过程组重新默认展开、或「查看过程」又退回两步点击时重开。（全文见 archive/evidence-detail.jsonl#CHAT-PROCESS-GROUP-HIDDEN）",
+      "notes": "修法：新增 ProcessGroupGate 门控；默认只渲染「查看过程」入口，点开一次即展开工具行；执行中/等待审批/失败/未成功在入口上标出，避免异常静默。ToolExecutionGroup 新增 defaultExpanded；高风险/待审批/含思考组一次点击直接展开。行内标签组保持既有展开行为。（全文见 archive/evidence-detail.jsonl#CHAT-PROCESS-GROUP-HIDDEN）"
     }
   ]
 }

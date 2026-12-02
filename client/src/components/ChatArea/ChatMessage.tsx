@@ -15,8 +15,7 @@ import { useTimedToast } from "../../hooks/useTimedToast";
 const logger = createLogger("components:chatMessage");
 import { useTranslation } from "react-i18next";
 import type { Message, MessageBlock } from "../../types";
-import ToolExecutionGroup from "./ToolExecutionGroup";
-import ToolInlineTags from "./ToolInlineTags";
+import ProcessGroupGate from "./ProcessGroupGate";
 import WatermarkTag from "./WatermarkTag";
 import { useVirtualScroll } from "./VirtualScrollContext";
 import ToolResultMessage from "./ToolResultMessage";
@@ -1676,9 +1675,12 @@ function isHighRiskToolBlock(block: MessageBlock): boolean {
 }
 
 /**
- * 将 blocks 中的连续「过程」块（思考 / 状态 / 工具调用）合并为一棵可收缩的树：
- * - 普通工具组 → ToolInlineTags 行内小标签（P2，详细过程移右侧会话日志）
- * - 含思考 / 审批等待 / 高风险工具的组 → ToolExecutionGroup（多级树 + 审批交互）
+ * 将 blocks 中的连续「过程」块（思考 / 状态 / 工具调用）合并为一组：
+ * - **默认全部隐藏**（2026-12-02 用户裁定方案 1）：只渲染一个「查看过程」入口，
+ *   执行中 / 等待审批 / 失败 / 未成功 会在入口上直接标出；
+ * - 点开后按组内容选择渲染形态：
+ *   - 普通工具组 → ToolInlineTags 行内小标签（P2，详细过程移右侧会话日志）
+ *   - 含思考 / 审批等待 / 高风险工具的组 → ToolExecutionGroup（多级树 + 审批交互）
  * - 纯 status / 多媒体展示 → 直接渲染 BlockRenderer
  * groupId 由 ChronologicalBlockBuilder 在流式构建时分配，
  * 或由 rebuildBlocksFromContent 在重建时分配，
@@ -1788,23 +1790,20 @@ function renderBlocksWithGroups(
     const hasHighRiskTool = toolBlocks.some(isHighRiskToolBlock);
     // 含思考的组：思考行只能落在树里（ToolInlineTags 不渲染思考块，降级会丢内容）
     const hasThinking = toolBlocks.some((b) => b.type === "thinking");
-    if (hasPendingApproval || hasHighRiskTool || hasThinking) {
-      result.push(
-        <ToolExecutionGroup
-          key={`tool-group-${firstBlockId || groupKey || i}`}
-          blocks={toolBlocks}
-          isStreaming={messageIsStreaming}
-        />,
-      );
-    } else {
-      // 普通工具组：降级为行内小标签（P2），点击可就地展开详情
-      result.push(
-        <ToolInlineTags
-          key={`tool-tags-${firstBlockId || groupKey || i}`}
-          blocks={toolBlocks}
-        />,
-      );
-    }
+    // 2026-12-02（用户裁定方案 1）：过程组默认完全隐藏，只留「查看过程」入口。
+    // 点开后仍按原口径选择渲染形态（完整树 / 行内标签），不改变既有展开行为。
+    result.push(
+      <ProcessGroupGate
+        key={`tool-group-${firstBlockId || groupKey || i}`}
+        blocks={toolBlocks}
+        isStreaming={messageIsStreaming}
+        variant={
+          hasPendingApproval || hasHighRiskTool || hasThinking
+            ? "full"
+            : "inline"
+        }
+      />,
+    );
   }
 
   return result;

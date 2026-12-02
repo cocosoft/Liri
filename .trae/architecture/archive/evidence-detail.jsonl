@@ -9400,3 +9400,19 @@
 {"id":"REPLY-QUOTE-ENTRY","k":"notes","i":0,"c":"用户/助手消息的常驻操作与长按菜单各加「回复」；优先走既有 onReply props，未接线时直接写 store.replyMessage；工具结果不提供。真机验证：点击后输入区出现「回复用户/回复助手」横幅，✕ 可清除。回归产生的测试消息已从会话中删除。"}
 {"id":"REPLY-QUOTE-ENTRY","k":"code#0","i":0,"c":"client/src/components/ChatArea/ChatMessage.tsx"}
 {"id":"REPLY-QUOTE-ENTRY","k":"tests#0","i":0,"c":"client/src/components/ChatArea/__tests__/chatMessageReplyEntry.test.tsx"}
+{"id":"RESEARCH-STOP-ABORT","k":"title","i":0,"c":"研究模式无法中止：编排内部 AbortController 从不 abort，也没有停止端点与界面入口"}
+{"id":"RESEARCH-STOP-ABORT","k":"source","i":0,"c":"2026-12-02 真机回归发现（研究模式启动后只能等待其跑完或超时）"}
+{"id":"RESEARCH-STOP-ABORT","k":"reopenWhen","i":0,"c":"研究任务再次无法被用户中止、或无停止入口/端点时重开。"}
+{"id":"RESEARCH-STOP-ABORT","k":"notes","i":0,"c":"后端按 sessionId 持有 AbortController 并新增 /v1/research/stop（幂等）；中止后以 pdca:stage:fail status=cancelled 收口，不写错误日志；编排器在候选生成/批评/聚合三个阶段之间检查信号，callModel 在流式 chunk 间检查并关闭底层流。前端浮动栏按 taskId 前缀 research_ 显示专用停止按钮，点击后事件终态使按钮消失。真机：start 202 → stop 200 stopped=true → 下发 cancelled → 再次 stop 返回 stopped=false；UI 按钮出现→点击→消失。cancelled 字面量按规则登记到状态字面量基线。"}
+{"id":"RESEARCH-STOP-ABORT","k":"code#0","i":0,"c":"app/src/infrastructure/http/handlers/research-handlers.ts"}
+{"id":"RESEARCH-STOP-ABORT","k":"code#1","i":0,"c":"app/src/infrastructure/http/handlers/routes/plan-flow-routes.ts"}
+{"id":"RESEARCH-STOP-ABORT","k":"code#2","i":0,"c":"packages/query/src/query/CompetitiveStrategyOrchestrator.ts"}
+{"id":"RESEARCH-STOP-ABORT","k":"code#3","i":0,"c":"client/src/services/planService.ts"}
+{"id":"RESEARCH-STOP-ABORT","k":"code#4","i":0,"c":"client/src/services/endpoints.ts"}
+{"id":"RESEARCH-STOP-ABORT","k":"code#5","i":0,"c":"client/src/components/ChatArea/ChatArea.tsx"}
+{"id":"RESEARCH-STOP-ABORT","k":"code#6","i":0,"c":"client/src/components/ChatArea/StatusFloatBar.tsx"}
+{"id":"RESEARCH-STOP-ABORT","k":"code#7","i":0,"c":"client/src/i18n/locales/zh/base.ts"}
+{"id":"RESEARCH-STOP-ABORT","k":"code#8","i":0,"c":"client/src/i18n/locales/en/base.ts"}
+{"id":"RESEARCH-STOP-ABORT","k":"tests#0","i":0,"c":"app/tests/http/researchStop.test.ts"}
+{"id":"RESEARCH-STOP-ABORT","k":"tests#1","i":0,"c":"app/tests/query/CompetitiveStrategyOrchestrator.test.ts"}
+{"id":"RESEARCH-STOP-ABORT","k":"tests#2","i":0,"c":"app/tests/http/planFlowRoutesInventory.test.ts"}

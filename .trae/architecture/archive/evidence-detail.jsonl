@@ -9356,3 +9356,12 @@
 {"id":"TURN-END-BACKFILL-REGISTER","k":"notes","i":1,"c":"修法：补写成功后 markTurnEnded；新增用例断言登记生效（只查不登记是缺口）。"}
 {"id":"TURN-END-BACKFILL-REGISTER","k":"code#0","i":0,"c":"app/src/chat/orchestrator/streamMessageFinalize.ts"}
 {"id":"TURN-END-BACKFILL-REGISTER","k":"tests#0","i":0,"c":"app/tests/chat/orchestrator/abortTurnEndBackfill.test.ts"}
+{"id":"TOOLS-RUNTIME-LOADED-BADGE","k":"title","i":0,"c":"设置页把 flag/Provider 门控工具谎报为可见可调用；报表补 runtimeLoaded 并标注「当前未加载」"}
+{"id":"TOOLS-RUNTIME-LOADED-BADGE","k":"source","i":0,"c":"工具治理核验续（2026-12-02，全量 API 盘点发现 mcp_tool 未注册却显示可见）"}
+{"id":"TOOLS-RUNTIME-LOADED-BADGE","k":"reopenWhen","i":0,"c":"报表不再提供 runtimeLoaded，或设置页再次把未注册工具显示为可用时重开。"}
+{"id":"TOOLS-RUNTIME-LOADED-BADGE","k":"notes","i":0,"c":"真机 /v1/tools/visibility：mcp_tool runtimeLoaded=false 且 effective=visible；设置页现显示「可见 + 当前未加载」。API 从 ToolRegistry 取已注册集合（缺省不输出，纯函数无依赖）。"}
+{"id":"TOOLS-RUNTIME-LOADED-BADGE","k":"code#0","i":0,"c":"app/src/tools/toolVisibilityReport.ts"}
+{"id":"TOOLS-RUNTIME-LOADED-BADGE","k":"code#1","i":0,"c":"app/src/runtime/api/sessionAgentOps.ts"}
+{"id":"TOOLS-RUNTIME-LOADED-BADGE","k":"code#2","i":0,"c":"shared/types/tool-visibility.ts"}
+{"id":"TOOLS-RUNTIME-LOADED-BADGE","k":"code#3","i":0,"c":"client/src/components/settings/ToolsPanel.tsx"}
+{"id":"TOOLS-RUNTIME-LOADED-BADGE","k":"tests#0","i":0,"c":"app/tests/tools/toolVisibilityReport.test.ts"}

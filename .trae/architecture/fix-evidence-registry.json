@@ -20389,6 +20389,35 @@
       "changelog": [],
       "reopenWhen": "兜底补写不再登记，或同一 turn 再次出现两条 turn/end 时重开。（全文见 archive/evidence-detail.jsonl#TURN-END-BACKFILL-REGISTER）",
       "notes": "真机：turn/start 21 后立即 turn/end canceled（21:30:54），54s 后正常 finalize 再写 turn/end stop/awaiting_approval（21:31:48）。修法：补写成功后 markTurnEnded；新增用例断言登记生效（只查不登记是缺口）。（全文见 archive/evidence-detail.jsonl#TURN-END-BACKFILL-REGISTER）"
+    },
+    {
+      "id": "TOOLS-RUNTIME-LOADED-BADGE",
+      "title": "设置页把 flag/Provider 门控工具谎报为可见可调用；报表补 runtimeLoaded 并标注「当前未加载」",
+      "source": "工具治理核验续（2026-12-02，全量 API 盘点发现 mcp_tool 未注册却显示可见）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/tools/toolVisibilityReport.ts",
+        "app/src/runtime/api/sessionAgentOps.ts",
+        "shared/types/tool-visibility.ts",
+        "client/src/components/settings/ToolsPanel.tsx"
+      ],
+      "tests": [
+        "app/tests/tools/toolVisibilityReport.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "报表不再提供 runtimeLoaded，或设置页再次把未注册工具显示为可用时重开。（全文见 archive/evidence-detail.jsonl#TOOLS-RUNTIME-LOADED-BADGE）",
+      "notes": "真机 /v1/tools/visibility：mcp_tool runtimeLoaded=false 且 effective=visible；设置页现显示「可见 + 当前未加载」。API 从 ToolRegistry 取已注册集合（缺省不输出，纯函数无依赖）。（全文见 archive/evidence-detail.jsonl#TOOLS-RUNTIME-LOADED-BADGE）"
     }
   ]
 }

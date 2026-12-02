@@ -43,7 +43,7 @@ import type {
 import type { ToolUseContext } from '../types/ToolUseContext';
 import type { ToolResult } from '../types/ToolResult';
 import { ToolTag } from '../types/Tool';
-import { LSP_OUTPUT_JSON_SCHEMA } from '@openliri/tool-code';
+import { LSP_OUTPUT_JSON_SCHEMA, lspEnvHint } from '@openliri/tool-code';
 import { maybeStartLspSidecar } from './toolSidecarLifecycle';
 
 /**
@@ -289,12 +289,21 @@ export class SidecarLspTool implements Tool {
       const message = err instanceof Error ? err.message : String(err);
       // 取消语义（≠ 失败重试，≠ 回落内置）：本地结算的明确错误
       const canceled = signal?.aborted === true;
+      // 2026-12-02（B1）：与内置适配器同源的可行动提示（不取消时追加）
+      const hint = canceled
+        ? ''
+        : lspEnvHint(
+            message,
+            typeof params.language === 'string' ? params.language : undefined
+          );
       return {
         success: false,
-        error: canceled ? `LSP 工具调用已取消：${message}` : message,
+        error: canceled
+          ? `LSP 工具调用已取消：${message}`
+          : `${message}${hint}`,
         output: canceled
           ? `LSP tool canceled: ${message}`
-          : `LSP tool failed: ${message}`,
+          : `LSP tool failed: ${message}${hint}`,
       };
     }
   }

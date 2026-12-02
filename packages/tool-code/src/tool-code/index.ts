@@ -17,6 +17,7 @@ export * from './lsp';
 export * from './repl';
 export * from './notebook';
 export { LSPToolAdapter } from './adapters/LSPToolAdapter';
+export { lspEnvHint } from './adapters/lspEnvHint';
 export { REPLToolAdapter } from './adapters/REPLToolAdapter';
 export { NotebookToolAdapter } from './adapters/NotebookToolAdapter';
 export {

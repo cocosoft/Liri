@@ -20019,6 +20019,34 @@
       "changelog": [],
       "reopenWhen": "ConfigTool 返回值再次只给 output，或 HTTP 出口改为优先 output 时重开。（全文见 archive/evidence-detail.jsonl#CONFIG-TOOL-OUTPUT-SHAPE）",
       "notes": "根因：ConfigTool 只返回 {success, output}，而 mapToolExecutionResult 映射 data=result.data??null、result=result.output??null ⇒ HTTP 出口 data 恒 null。修法：data 承载结构化主载荷（get=值；…（全文见 archive/evidence-detail.jsonl#CONFIG-TOOL-OUTPUT-SHAPE）"
+    },
+    {
+      "id": "LSP-ENV-HINT",
+      "title": "lsp 缺 language server 时只回原始报错，未给可照抄的安装/检查命令",
+      "source": "真机冒烟（2026-12-02，B1）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/tool-code/src/tool-code/adapters/lspEnvHint.ts",
+        "packages/tool-code/src/tool-code/adapters/LSPToolAdapter.ts",
+        "app/src/tools/sidecar/SidecarLspTool.ts"
+      ],
+      "tests": [
+        "app/tests/tools/lspEnvHint.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "lsp 失败文案改为结构化 failReason 时重开。（全文见 archive/evidence-detail.jsonl#LSP-ENV-HINT）",
+      "notes": "修法：新增 lspEnvHint（内置与侧车共用，实现唯一性）；仅对缺 server 特征消息追加 npm/npx 命令，其它错误原样返回（INV-EC-A4 可行动，不猜不掩盖）。（全文见 archive/evidence-detail.jsonl#LSP-ENV-HINT）"
     }
   ]
 }

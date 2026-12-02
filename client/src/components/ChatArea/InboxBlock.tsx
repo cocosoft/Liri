@@ -211,7 +211,18 @@ export default function InboxBlock({ data, sessionId, onResolved }: Props) {
       const label = INBOX_REPLY_LABEL_KEYS[reply]
         ? t(INBOX_REPLY_LABEL_KEYS[reply])
         : t("chat.reply");
-      addToast("success", t("chat.inboxRepliedToast", { label }));
+      /**
+       * 2026-12-02（方案 §7-6）：审批卡被拒后，告知「长期放行」的唯一入口在设置页。
+       * 只改**文案**，不加按钮/跳转（保持卡片极简；P2-4 仍为"不加"）。
+       */
+      const denied =
+        data.type === "approval" && (reply === "deny" || reply === "reject");
+      addToast(
+        "success",
+        denied
+          ? t("chat.inboxDeniedHint")
+          : t("chat.inboxRepliedToast", { label }),
+      );
       onResolved?.();
 
       // P2-1 + P2-4 → M2-T2.1（2026-08-31）：批准类 reply 的续跑责任收敛到后端——

@@ -16,6 +16,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { http } from "../services/httpClient";
 import { sessionService } from "../services/sessionService";
 import { useChatStore } from "../stores/chat";
+import { useToastStore } from "../stores/toastStore";
 
 import InboxBlock from "../components/ChatArea/InboxBlock";
 import ToolCallGroup from "../components/ChatArea/ToolCallGroup";
@@ -334,6 +335,14 @@ describe("InboxBlock 批准续跑（P0-5 → M2-T2.1）", () => {
       reply: "deny",
     });
     expect(sendSpy).not.toHaveBeenCalled();
+    // 2026-12-02（方案 §7-6）：拒绝后提示长期放行入口（只改文案，不加按钮）
+    expect(
+      useToastStore
+        .getState()
+        .toasts.some(
+          (toast) => toast.message === String(i18n.t("chat.inboxDeniedHint")),
+        ),
+    ).toBe(true);
   });
 
   // 2026-12-02（用户裁定「规则完全外迁」）：审批卡只保留「本次批准 / 拒绝」，

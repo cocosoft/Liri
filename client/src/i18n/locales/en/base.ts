@@ -1087,6 +1087,9 @@ const enBase = {
     inboxNewApprovalRequestHint:
       "{{count}} earlier approval(s) were already handled; this is a new request issued as the model continues (not a stale card).",
     inboxRepliedToast: "Done: {{label}}",
+    // 2026-12-02（方案 §7-6）：审批被拒后告知「长期放行」的唯一入口在设置页
+    inboxDeniedHint:
+      "Denied. To allow it long-term, configure it in Settings → Custom rules → Tools",
     // P1-1 (2026-11-06): batch approval — approve all pending cards of this session at once
     inboxApproveAll: "Approve all ({{count}})",
     inboxApproveAllHint:

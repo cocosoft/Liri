@@ -37,6 +37,7 @@ import ReplyModeMenu from "./ReplyModeMenu";
 import CollaborationPill from "./CollaborationPill";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { toChatMode, type ReplyMode } from "./replyModeOptions";
+import { resolveReplyModeFromSession } from "./replyModeSession";
 import { readFileAsBase64 } from "../../utils/format";
 import { handleClientError } from "../../utils/handleError";
 import { toastError, toastWarning } from "../../stores/toastStore";
@@ -96,6 +97,11 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
   const researchFallbackConfirmedRef = useRef(false);
   /** 语音提交被确认拦下时的待发送文本 */
   const pendingVoiceTextRef = useRef("");
+  /**
+   * P2a（2026-12-02）：本组件刚创建/切换到的会话 id —— 首次同步时跳过，
+   * 避免把用户刚选好的档位覆盖回新会话的默认 `auto`。
+   */
+  const skipModeSyncSessionIdRef = useRef<string | null>(null);
   /** @ 引用自动补全状态 */
   const [showMentions, setShowMentions] = useState(false);
   const [mentionQuery, setMentionQuery] = useState("");
@@ -210,6 +216,22 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
 
   // 草稿持久化（P0-4：setInput 内部已统一走持久化，无 setInputWithDraft 双轨）
   const { input, setInput, clearDraft } = useChatDraft(currentSession?.id);
+
+  // P2a（2026-12-02）：选择器回显会话最后生效的档位。
+  // 只在**会话切换 / 首次加载**时同步；不跟随同一会话内 metadata 的后续变化
+  // （研究回退只影响本轮，不应把用户选择改回 auto）。
+  // 本组件自己创建/切换的会话（发送时新建、编辑分支）由 skip ref 跳过，
+  // 否则会把刚选好的档位覆盖成新会话的默认 auto。
+  useEffect(() => {
+    const sessionId = currentSession?.id;
+    if (!sessionId) return;
+    if (skipModeSyncSessionIdRef.current === sessionId) {
+      skipModeSyncSessionIdRef.current = null;
+      return;
+    }
+    const session = useSessionStore.getState().currentSession;
+    setChatMode(resolveReplyModeFromSession(session?.metadata));
+  }, [currentSession?.id]);
 
   useEffect(() => {
     autoGrow();
@@ -726,6 +748,7 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
             // ⇒ 先轻量 upsert 收录再切。
             useRootStore.getState().upsertChatSession(forked.session);
             await useSessionStore.getState().switchSession(forked.session.id);
+            skipModeSyncSessionIdRef.current = forked.session.id;
             sessionId = forked.session.id;
             // 子会话已只含编辑点之前的历史 ⇒ 无需（也不应）再截断：清空编辑点，
             // 否则 `streamMessage` 会拿**旧会话**的 messageId 去截新会话（404 噪音）。
@@ -751,6 +774,7 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
         } else {
           const branchSession = await createSession(branchTitle);
           await useSessionStore.getState().switchSession(branchSession.id);
+          skipModeSyncSessionIdRef.current = branchSession.id;
           sessionId = branchSession.id;
         }
       }
@@ -758,6 +782,7 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
       if (!sessionId) {
         const newSession = await createSession(t("chat.newSession"));
         sessionId = newSession.id;
+        skipModeSyncSessionIdRef.current = sessionId;
       }
 
       // 上传图片
@@ -896,6 +921,7 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
     if (!sessionId) {
       const newSession = await createSession(t("chat.newSession"));
       sessionId = newSession.id;
+      skipModeSyncSessionIdRef.current = sessionId;
     }
 
     // P1（2026-12-02）：与 handleSubmit 同口径 —— 研究模式不承载引用回复，

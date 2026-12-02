@@ -455,6 +455,8 @@ export const ENDPOINTS = {
   research: {
     start: "/v1/research/start",
     stop: "/v1/research/stop",
+    status: (sessionId: string) =>
+      `/v1/research/status?sessionId=${encodeURIComponent(sessionId)}`,
   },
   patterns: {
     base: "/v1/patterns",

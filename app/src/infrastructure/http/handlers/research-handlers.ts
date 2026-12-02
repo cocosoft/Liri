@@ -18,6 +18,7 @@
  *     前端据此把「编排进行中」判为终态并移除停止入口。
  */
 import type http from 'http';
+import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { sendError, readRequestBody } from './handler-utils';
@@ -37,6 +38,38 @@ const activeResearch = new Map<
   string,
   { taskId: string; controller: AbortController }
 >();
+
+/**
+ * GET /v1/research/status?sessionId=... — 查询该会话是否有进行中的研究编排（2026-12-02）
+ *
+ * 前端刷新后内存事件流为空，仅凭 SSE 无法恢复「进行中」⇒ 停止入口消失但后端仍在跑。
+ * 本端点用**进程内的 activeResearch**（同一事实源）补这一次查询；无任务 ⇒ running:false。
+ */
+export async function handleResearchStatus(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const url = new URL(req.url ?? '/', LOCAL_REQUEST_BASE_URL);
+    const sessionId = url.searchParams.get('sessionId');
+    if (!sessionId) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: '缺少 sessionId' }));
+      return;
+    }
+    const active = activeResearch.get(sessionId);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify(
+        active
+          ? { sessionId, running: true, taskId: active.taskId }
+          : { sessionId, running: false }
+      )
+    );
+  } catch (err) {
+    sendError(res, err, 500);
+  }
+}
 
 /**
  * POST /v1/research/start — 启动研究模式编排（异步）

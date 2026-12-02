@@ -376,6 +376,25 @@ export const researchService = {
       return null;
     }
   },
+  /**
+   * 查询该会话是否有进行中的研究编排（2026-12-02）。
+   *
+   * 用途：页面刷新后内存事件流为空，仍要能恢复「进行中」判据（否则停止入口消失）。
+   * 返回 `null` = 请求失败（调用方不得据此伪造任何状态）。
+   */
+  status: async (
+    sessionId: string,
+  ): Promise<{ running: boolean; taskId?: string } | null> => {
+    try {
+      const res = await http.get<{ running?: boolean; taskId?: string }>(
+        ENDPOINTS.research.status(sessionId),
+      );
+      if (!res) return null;
+      return { running: res.running === true, taskId: res.taskId };
+    } catch {
+      return null;
+    }
+  },
 };
 
 /* ========== 编排模式（PC-6，2026-10-07） ========== */

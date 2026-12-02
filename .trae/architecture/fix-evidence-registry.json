@@ -20336,6 +20336,33 @@
       "changelog": [],
       "reopenWhen": "browser_vision 不再把页面截图外发（改走本地分析），或风险三档定义调整时重开。（全文见 archive/evidence-detail.jsonl#TOOL-RISK-BROWSER-VISION-EXPLICIT）",
       "notes": "原 high 由 TOOL_EFFECTS=external 隐式派生；现 riskClass='external' 自证，矩阵来源变为 declared:static，行为无变更（仍逐次审批）。（全文见 archive/evidence-detail.jsonl#TOOL-RISK-BROWSER-VISION-EXPLICIT）"
+    },
+    {
+      "id": "COMPACTION-BG-AFTER-FINALIZE",
+      "title": "后台压缩在 finalize 前启动 ⇒ 终态改写触发 CAS 误判，同一会话被完整重压两遍",
+      "source": "真机会话 session_mwq5ookl21aa28ea96 排查（用户指定会话）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/chat/orchestrator/streamMessageFlow.ts"
+      ],
+      "tests": [
+        "app/tests/chat/orchestrator/backgroundCompactionOrder.test.ts",
+        "app/tests/context/compactionBackgroundCas.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "后台压缩再次在终态落盘前启动，或非 finalize 来源的指纹变化导致整轮重压时重开。（全文见 archive/evidence-detail.jsonl#COMPACTION-BG-AFTER-FINALIZE）",
+      "notes": "真机证据：bg_start 05:44:21.859 早于 turn/end 05:44:21.896；首次压 116169→43926（7 批/48s）后 bg_retry_cas fingerprint-changed，第二次再压 7 批/60s。修法：streamMessageFlow 把 compactSes…（全文见 archive/evidence-detail.jsonl#COMPACTION-BG-AFTER-FINALIZE）"
     }
   ]
 }

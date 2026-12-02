@@ -76,6 +76,13 @@ export interface WaitState extends DerivedWaitState {
    */
   remoteStreaming: boolean;
   /**
+   * 2026-12-02（B4）：后端是否有**可 attach 的 run**（缺省/旧后端 ⇒ `false`）。
+   *
+   * `remoteStreaming` 只说明"后端在跑"；审批后续跑由服务端内部 `resumeStream()` 启动，
+   * 不经 HTTP 流的 `beginRun` ⇒ attach 必 404。UI 仅在本字段为 true 时提供「接入」。
+   */
+  attachable?: boolean;
+  /**
    * 2026-12-02：后端**持久化会话状态**（同一次 `/streaming` 拉取带回）。
    *
    * 浮动栏「等待审批」据此判定（`requires_action`），不再看前端消息里有没有审批卡。
@@ -218,5 +225,11 @@ export function useWaitState(
     return () => window.clearInterval(timer);
   }, [derived.waiting]);
 
-  return { ...derived, seconds, remoteStreaming, sessionStatus: status?.sessionStatus };
+  return {
+    ...derived,
+    seconds,
+    remoteStreaming,
+    attachable: status?.attachable === true,
+    sessionStatus: status?.sessionStatus,
+  };
 }

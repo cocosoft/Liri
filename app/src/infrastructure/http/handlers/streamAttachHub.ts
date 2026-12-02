@@ -201,6 +201,24 @@ export function hasSubscribers(sessionId: string): boolean {
 }
 
 /**
+ * 该会话当前是否有**仍在运行**的 attach run（`ended=false`）。
+ *
+ * 2026-12-02（B4）：`/streaming` 的 `streaming=true` 与 attach 可用性是**两个事实**——
+ * 审批后续跑走服务端内部 `chatManager.resumeStream()`（不经 HTTP 流，见
+ * `packages/service/src/runtime/inboxApproval.ts`），因此 `streaming=true` 但本 hub
+ * 无 run ⇒ `GET /attach` 必 404 `no_active_run`。前端据此决定是否显示「接入」，
+ * 不再把"后端在跑"误判为"可接入"。
+ *
+ * 只认未结束的条目：结束后保留期（`ATTACH_RETENTION_MS`）内的旧 run 仍可被
+ * `openAttach` 回放，但那是"刚结束才 attach"的竞态兜底，不是"这一轮正在跑"；
+ * 若用它判定「接入」会在旧 run 未过期、新一轮（内部续跑）已启动时给出错误入口。
+ */
+export function hasAttachableRun(sessionId: string): boolean {
+  const entry = runs.get(sessionId);
+  return entry !== undefined && !entry.ended;
+}
+
+/**
  * 打开 attach：校验游标/run 身份/订阅数并给出回放快照。
  * 失败一律显式（404/409/429），调用方不得伪造"连续"。
  */

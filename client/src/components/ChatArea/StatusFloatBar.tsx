@@ -26,6 +26,9 @@ import { getTaskStatusStyle } from "../../constants/taskStatus";
 import { getExecutionPhaseStyle } from "../../constants/executionPhase";
 // 批次 14 P2-B（2026-11-24）：PDCA 入口徽标（进行中 / 终态两形态；点击开合抽屉）
 import PdcaEntryBadge from "./PdcaEntryBadge";
+// 2026-12-02（B4）：停止后端该会话的回复（含审批后续跑 —— 本页没有本地 controller）
+import { chatService } from "../../services/chatService";
+import { handleClientError } from "../../utils/handleError";
 
 /** 2026-11-24（批次 5 / C2）：状态图标/颜色收敛到 `constants/taskStatus`（含 skipped） */
 
@@ -181,8 +184,11 @@ export default function StatusFloatBar({
   const sendMessage = useChatStore((s) => s.sendMessage);
   // 2026-11-18：只读接入后台正在运行的这一轮（Spec `.trae/specs/stream-attach.md` §6）
   const attachSessionStream = useChatStore((s) => s.attachSessionStream);
+  // 2026-12-02（B4）：停止后立即重拉运行态，不必等下一个 4s 轮询
+  const nudgeRuntimeProbe = useChatStore((s) => s.nudgeRuntimeProbe);
 
   const [showTaskPanel, setShowTaskPanel] = useState(false);
+  const [stopping, setStopping] = useState(false);
 
   const isActive = isSending || isStreaming || isUploading;
   /**
@@ -197,6 +203,12 @@ export default function StatusFloatBar({
    * （刷新 / 切走再回来）。此前这种情形直接卸载浮动栏 ⇒ 界面退回"答完了"的样子。
    */
   const remoteStreaming = wait?.remoteStreaming === true;
+  /**
+   * 2026-12-02（B4）：只有后端存在**可 attach 的 run** 才显示「接入」。
+   * `remoteStreaming` 可能是审批后续跑（服务端内部 `resumeStream()`，无 attach hub 条目）
+   * ⇒ 此前按钮必 404 `no_active_run`，属于给出注定失败的动作。
+   */
+  const attachable = wait?.attachable === true;
   /**
    * 2026-11-13：等待审批 ≠ 已完成。此前浮动栏只看"有没有字节在流"，审批暂停时卸载或
    * 继续显示「已完成 x/y」⇒ 用户读到"任务结束了"。审批期间保持渲染并改文案。
@@ -284,6 +296,30 @@ export default function StatusFloatBar({
     void sendMessage(t("chat.todoFinalizeNudge"), sessionId).finally(() =>
       setFinalizing(false),
     );
+  };
+
+  /**
+   * 2026-12-02（B4）：停止回复。
+   *
+   * 先停本地读端（立即反馈），再显式通知后端 —— 后者覆盖两类本地停不掉的情形：
+   * ① attach 观察者断开**不会**中止后端（Spec `stream-attach.md`）；
+   * ② 审批后续跑在本页没有本地 controller（只有 `remoteStreaming`）。
+   */
+  const handleStop = () => {
+    if (stopping) return;
+    stopMessage();
+    if (!sessionId) return;
+    setStopping(true);
+    void chatService
+      .stopSessionStream(sessionId)
+      .then(() => nudgeRuntimeProbe())
+      .catch((e) =>
+        handleClientError(e, {
+          module: "components:chat:StatusFloatBar",
+          action: "stopSessionStream",
+        }),
+      )
+      .finally(() => setStopping(false));
   };
 
   // UI-2（U2-a 裁决，2026-09-23）：有活跃 PDCA 事件时浮动栏**常驻** —— PDCA 任务可在
@@ -474,7 +510,7 @@ export default function StatusFloatBar({
 
             {/* 2026-11-18：后端仍在跑、本页未接入 ⇒ 提供**只读**「接入」入口
                 （接入只带回状态与后续帧；正文仍以落盘为准，不伪造连续输出） */}
-            {remoteStreaming && sessionId && (
+            {remoteStreaming && attachable && sessionId && (
               <button
                 type="button"
                 onClick={(e) => {
@@ -579,15 +615,17 @@ export default function StatusFloatBar({
               </button>
             )}
 
-            {/* 停止按钮：仅流式输出中显示 */}
-            {isStreaming && (
+            {/* 停止按钮：本地流式 / 后端远程运行（含审批后续跑）都显示 —— 此前后者
+                没有任何"停止"入口，用户无法从界面结束该后台轮次（B4） */}
+            {(isStreaming || remoteStreaming) && (
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  stopMessage();
+                  handleStop();
                 }}
+                disabled={stopping}
                 aria-label={t("chat.stopReply")}
-                className="flex items-center gap-1 px-2.5 py-1 text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors"
+                className="flex items-center gap-1 px-2.5 py-1 text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                 title={t("chat.stopReply")}
               >
                 <svg

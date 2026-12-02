@@ -14,6 +14,7 @@ import {
   ATTACH_MAX_SUBSCRIBERS,
   __resetAttachHubForTest,
   beginRun,
+  hasAttachableRun,
   hasSubscribers,
   openAttach,
   type AttachSink,
@@ -43,6 +44,18 @@ function makeSink(): AttachSink & {
 
 beforeEach(() => {
   __resetAttachHubForTest();
+});
+
+describe('hasAttachableRun（B4：streaming ≠ 可接入）', () => {
+  it('无 run ⇒ false；beginRun 后 ⇒ true；end 后 ⇒ false（保留期回放不算"正在跑"）', () => {
+    expect(hasAttachableRun(SID)).toBe(false);
+    const run = beginRun(SID, 'chatcmpl-a');
+    expect(hasAttachableRun(SID)).toBe(true);
+    // end() 只关闭订阅并启动保留期定时器：旧 run 仍可被 openAttach 回放，
+    // 但入口守卫必须判"未结束"，否则旧 run 未过期 + 内部续跑已启动时会给出错误入口。
+    run.end();
+    expect(hasAttachableRun(SID)).toBe(false);
+  });
 });
 
 describe('openAttach（显式失败）', () => {

@@ -19960,6 +19960,38 @@
         "S5/D4：建立 L0 执行契约规则（18 条 INV-EC；判据仍以 invariant-registry.json 为唯一事实源）"
       ],
       "reopenWhen": "新增/删除 INV-EC 不变量，或调整准入四问 / 门禁寿命条款时。（全文见 archive/evidence-detail.jsonl#EC-L0-RULE-FILE）"
+    },
+    {
+      "id": "STREAM-ATTACH-APPROVAL-RUN",
+      "title": "审批后续跑不进 attach hub ⇒ 浮动栏给出必失败的「接入」，且无「停止」",
+      "source": "真机复现（2026-12-02，session_mx5acghy9f36906447；B4）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/infrastructure/http/handlers/chat-handlers.ts",
+        "app/src/infrastructure/http/handlers/streamAttachHub.ts",
+        "app/src/infrastructure/http/handlers/routes/chat-session-routes.ts",
+        "client/src/components/ChatArea/StatusFloatBar.tsx",
+        "client/src/components/ChatArea/useWaitState.ts",
+        "client/src/services/chatService.ts"
+      ],
+      "tests": [
+        "app/src/infrastructure/http/handlers/__tests__/streamAttachHub.test.ts",
+        "client/src/tests/waitStateBars.test.tsx"
+      ],
+      "changelog": [],
+      "reopenWhen": "审批后续跑改走 HTTP resume，或 attach 可用性不再由 beginRun 派生时重开。（全文见 archive/evidence-detail.jsonl#STREAM-ATTACH-APPROVAL-RUN）",
+      "notes": "根因：审批回复走 packages/service/src/runtime/inboxApproval.ts 直接 chatManager.resumeStream()，不经 handleStreamingChat/handleResumeChat 的 beginRun ⇒ streaming=true 但 hub …（全文见 archive/evidence-detail.jsonl#STREAM-ATTACH-APPROVAL-RUN）"
     }
   ]
 }

@@ -37,6 +37,7 @@ import {
   handleQuestionAnswer,
   handleResumeChat,
   handleSessionStreamingStatus,
+  handleStopSessionStream,
 } from '../chat-handlers';
 import {
   handleAddSessionMessage,
@@ -273,6 +274,13 @@ async function dispatchSessionMessageRoutes(
     const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/streaming$/, res);
     if (sid === null) return true;
     await handleSessionStreamingStatus(handlerCtx, req, res, sid);
+    return true;
+  }
+  // 2026-12-02（B4）：停止后端该会话的回复（含审批后续跑 —— 本页无本地 controller）
+  if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/stop$/)) {
+    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/stop$/, res);
+    if (sid === null) return true;
+    await handleStopSessionStream(handlerCtx, req, res, sid);
     return true;
   }
   // 2026-11-18（Spec `.trae/specs/stream-attach.md`）：只读接入正在输出的这一轮（SSE）

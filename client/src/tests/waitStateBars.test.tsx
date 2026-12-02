@@ -13,10 +13,11 @@
  * 文案断言走测试基座的真实 zh 字典（`createTestT`，缺键即抛错）⇒ 字典漏拷会在此暴露。
  */
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import StatusFloatBar from "../components/ChatArea/StatusFloatBar";
 import YieldNoticeBar from "../components/ChatArea/YieldNoticeBar";
 import { useChatStore } from "../stores/chat";
+import { chatService } from "../services/chatService";
 
 describe("StatusFloatBar —— 等待态（2026-09-27）", () => {
   it("空闲且无等待 ⇒ 进入渐隐（opacity-0，2s 后卸载）—— 既有行为不变", () => {
@@ -124,7 +125,7 @@ describe("StatusFloatBar —— 等待态（2026-09-27）", () => {
 });
 
 describe("StatusFloatBar —— 只读接入入口（2026-11-18）", () => {
-  it("remoteStreaming ⇒ 显示「接入」按钮，点击调用 attachSessionStream(sessionId)", () => {
+  it("remoteStreaming + attachable ⇒ 显示「接入」按钮，点击调用 attachSessionStream(sessionId)", () => {
     const attach = vi.fn().mockResolvedValue(undefined);
     useChatStore.setState({ attachSessionStream: attach });
 
@@ -135,6 +136,7 @@ describe("StatusFloatBar —— 只读接入入口（2026-11-18）", () => {
           waiting: false,
           unresolved: false,
           remoteStreaming: true,
+          attachable: true,
           seconds: 0,
         }}
       />,
@@ -157,6 +159,51 @@ describe("StatusFloatBar —— 只读接入入口（2026-11-18）", () => {
       />,
     );
     expect(screen.queryByRole("button", { name: "接入" })).toBeNull();
+  });
+
+  /**
+   * 2026-12-02（B4）：审批后续跑由服务端内部 `resumeStream()` 启动，不进 attach hub
+   * ⇒ `GET /attach` 必 404。此时**不得**显示「接入」，但必须提供「停止」。
+   */
+  it("remoteStreaming 但 attachable=false ⇒ 无「接入」、有「停止」", () => {
+    render(
+      <StatusFloatBar
+        sessionId="s1"
+        wait={{
+          waiting: false,
+          unresolved: false,
+          remoteStreaming: true,
+          attachable: false,
+          seconds: 0,
+        }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "接入" })).toBeNull();
+    expect(screen.getByRole("button", { name: "停止 AI 回复" })).toBeTruthy();
+  });
+
+  it("远程运行点「停止」⇒ 显式调用后端 stopSessionStream(sessionId)", async () => {
+    const stop = vi.fn().mockResolvedValue({ sessionId: "s1", stopped: true });
+    const spy = vi
+      .spyOn(chatService, "stopSessionStream")
+      .mockImplementation(stop);
+
+    render(
+      <StatusFloatBar
+        sessionId="s1"
+        wait={{
+          waiting: false,
+          unresolved: false,
+          remoteStreaming: true,
+          attachable: false,
+          seconds: 0,
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "停止 AI 回复" }));
+    await waitFor(() => expect(stop).toHaveBeenCalledWith("s1"));
+    spy.mockRestore();
   });
 });
 

@@ -9323,3 +9323,14 @@
 {"id":"ROUND-NAV-HOVER-EXPAND","k":"notes","i":0,"c":"默认 16px 细轨；hover/focus-within 展开 224px「轮号+摘要」列表，行高 16px 可滚动；点击跳转不变，鼠标点击后 blur 收起。真机实测展开 224px、跳转 scrollTop 生效。"}
 {"id":"ROUND-NAV-HOVER-EXPAND","k":"code#0","i":0,"c":"client/src/components/ChatArea/RoundNavigator.tsx"}
 {"id":"ROUND-NAV-HOVER-EXPAND","k":"tests#0","i":0,"c":"client/src/components/ChatArea/__tests__/roundNavigator.test.tsx"}
+{"id":"TOOL-RISK-PER-ACTION-RUNTIME","k":"title","i":0,"c":"按操作分档覆盖运行期工具与中风险工具（设置页不再误标「写操作」）"}
+{"id":"TOOL-RISK-PER-ACTION-RUNTIME","k":"source","i":0,"c":"工具治理核验续（2026-12-02，真机设置页巡检发现）"}
+{"id":"TOOL-RISK-PER-ACTION-RUNTIME","k":"reopenWhen","i":0,"c":"新增运行期按操作工具未声明 riskPerAction，或设置页再次按整工具档位渲染时重开。"}
+{"id":"TOOL-RISK-PER-ACTION-RUNTIME","k":"notes","i":0,"c":"RuntimeToolMeta 新增 riskPerAction；报表合并生成物与运行期声明；前端 riskBadgeOf 对非低风险按操作工具显示「按操作」（low 不显示）。workflow:run-template 登记 riskPerAction。"}
+{"id":"TOOL-RISK-PER-ACTION-RUNTIME","k":"code#0","i":0,"c":"app/src/tools/runtimeToolMeta.ts"}
+{"id":"TOOL-RISK-PER-ACTION-RUNTIME","k":"code#1","i":0,"c":"app/src/tools/toolVisibilityReport.ts"}
+{"id":"TOOL-RISK-PER-ACTION-RUNTIME","k":"code#2","i":0,"c":"app/src/workspace/workflowTemplateTool.ts"}
+{"id":"TOOL-RISK-PER-ACTION-RUNTIME","k":"code#3","i":0,"c":"client/src/components/settings/toolsPanelModel.ts"}
+{"id":"TOOL-RISK-PER-ACTION-RUNTIME","k":"tests#0","i":0,"c":"app/tests/tools/toolVisibilityReport.test.ts"}
+{"id":"TOOL-RISK-PER-ACTION-RUNTIME","k":"tests#1","i":0,"c":"app/tests/workspace/workflowTemplateWiring.test.ts"}
+{"id":"TOOL-RISK-PER-ACTION-RUNTIME","k":"tests#2","i":0,"c":"client/src/components/settings/__tests__/toolsPanelModel.test.ts"}

@@ -9334,3 +9334,10 @@
 {"id":"TOOL-RISK-PER-ACTION-RUNTIME","k":"tests#0","i":0,"c":"app/tests/tools/toolVisibilityReport.test.ts"}
 {"id":"TOOL-RISK-PER-ACTION-RUNTIME","k":"tests#1","i":0,"c":"app/tests/workspace/workflowTemplateWiring.test.ts"}
 {"id":"TOOL-RISK-PER-ACTION-RUNTIME","k":"tests#2","i":0,"c":"client/src/components/settings/__tests__/toolsPanelModel.test.ts"}
+{"id":"TOOL-RISK-BROWSER-VISION-EXPLICIT","k":"title","i":0,"c":"browser_vision 显式声明 external（保持 high，避免 effects 调整时静默降级）"}
+{"id":"TOOL-RISK-BROWSER-VISION-EXPLICIT","k":"source","i":0,"c":"高风险工具逐项核对收口（2026-12-02，用户确认保持 high）"}
+{"id":"TOOL-RISK-BROWSER-VISION-EXPLICIT","k":"reopenWhen","i":0,"c":"browser_vision 不再把页面截图外发（改走本地分析），或风险三档定义调整时重开。"}
+{"id":"TOOL-RISK-BROWSER-VISION-EXPLICIT","k":"notes","i":0,"c":"原 high 由 TOOL_EFFECTS=external 隐式派生；现 riskClass='external' 自证，矩阵来源变为 declared:static，行为无变更（仍逐次审批）。"}
+{"id":"TOOL-RISK-BROWSER-VISION-EXPLICIT","k":"code#0","i":0,"c":"packages/tool-browser/src/tool-browser/BrowserVisionTool.ts"}
+{"id":"TOOL-RISK-BROWSER-VISION-EXPLICIT","k":"tests#0","i":0,"c":"app/tests/tools/highRiskToolAudit.test.ts"}
+{"id":"TOOL-RISK-BROWSER-VISION-EXPLICIT","k":"tests#1","i":0,"c":"app/tests/tools/browserVisionTool.test.ts"}

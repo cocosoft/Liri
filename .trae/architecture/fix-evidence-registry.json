@@ -20309,6 +20309,33 @@
       "changelog": [],
       "reopenWhen": "新增运行期按操作工具未声明 riskPerAction，或设置页再次按整工具档位渲染时重开。（全文见 archive/evidence-detail.jsonl#TOOL-RISK-PER-ACTION-RUNTIME）",
       "notes": "RuntimeToolMeta 新增 riskPerAction；报表合并生成物与运行期声明；前端 riskBadgeOf 对非低风险按操作工具显示「按操作」（low 不显示）。workflow:run-template 登记 riskPerAction。（全文见 archive/evidence-detail.jsonl#TOOL-RISK-PER-ACTION-RUNTIME）"
+    },
+    {
+      "id": "TOOL-RISK-BROWSER-VISION-EXPLICIT",
+      "title": "browser_vision 显式声明 external（保持 high，避免 effects 调整时静默降级）",
+      "source": "高风险工具逐项核对收口（2026-12-02，用户确认保持 high）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/tool-browser/src/tool-browser/BrowserVisionTool.ts"
+      ],
+      "tests": [
+        "app/tests/tools/highRiskToolAudit.test.ts",
+        "app/tests/tools/browserVisionTool.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "browser_vision 不再把页面截图外发（改走本地分析），或风险三档定义调整时重开。（全文见 archive/evidence-detail.jsonl#TOOL-RISK-BROWSER-VISION-EXPLICIT）",
+      "notes": "原 high 由 TOOL_EFFECTS=external 隐式派生；现 riskClass='external' 自证，矩阵来源变为 declared:static，行为无变更（仍逐次审批）。（全文见 archive/evidence-detail.jsonl#TOOL-RISK-BROWSER-VISION-EXPLICIT）"
     }
   ]
 }

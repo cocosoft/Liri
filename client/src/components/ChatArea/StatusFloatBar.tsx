@@ -342,7 +342,9 @@ export default function StatusFloatBar({
     !fadingOut &&
     !pdca?.visible &&
     !orchestrate?.visible &&
-    !showTodoFinalizeHint
+    !showTodoFinalizeHint &&
+    // 2026-12-02：刷新后研究任务仍在跑（事件流为空、由状态查询恢复）⇒ 浮动栏必须常驻
+    !research
   )
     return null;
 
@@ -396,7 +398,7 @@ export default function StatusFloatBar({
       if (isWaiting) return waitText();
       // 2026-11-18：后端仍在跑、本页未接入 ⇒ 如实说明"在后台运行"，不谎报"已完成"
       if (remoteStreaming) return t("chat.remoteStreamingLabel");
-      if (pdca?.visible)
+      if (pdca?.visible || research)
         return research ? t("chat.researchRunning") : t("chat.pdcaIdle");
       // 空闲且仅"用编排推进"入口常驻：左侧不谎报运行态也不与右侧入口文案重复，
       // 未完成进度由 TaskProgress（已完成 x/y）承担

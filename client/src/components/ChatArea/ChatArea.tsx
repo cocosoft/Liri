@@ -137,12 +137,43 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
   const closePdcaDrawer = usePdcaDrawerStore((s) => s.close);
   // 「用编排推进」入口：未完成 todo 且尚无进行中 PDCA 时可见（点击调用 POST /v1/pdca/start）
   const pdcaStart = usePdcaStartEntry();
-  /** 2026-12-02：进行中的**研究**编排（taskId 前缀 research_）；与普通 PDCA 共用事件源 */
-  const researchTaskId =
+  /**
+   * 2026-12-02：进行中的**研究**编排（taskId 前缀 research_）。
+   * 两个来源：实时事件（SSE）与刷新后的状态查询（事件流为空时恢复停止入口）。
+   */
+  const eventResearchTaskId =
     pdca.active && pdca.taskId?.startsWith("research_")
       ? pdca.taskId
       : undefined;
+  const [remoteResearchTaskId, setRemoteResearchTaskId] = useState<
+    string | null
+  >(null);
+  const researchTaskId =
+    eventResearchTaskId ?? remoteResearchTaskId ?? undefined;
   const [stoppingResearch, setStoppingResearch] = useState(false);
+
+  // 刷新/切会话：事件流可能是空的，但后端任务仍在跑 ⇒ 用状态端点补一次判据
+  useEffect(() => {
+    setRemoteResearchTaskId(null);
+    const sessionId = currentSession?.id;
+    if (!sessionId) return;
+    let cancelled = false;
+    void researchService.status(sessionId).then((status) => {
+      if (!cancelled && status?.running && status.taskId) {
+        setRemoteResearchTaskId(status.taskId);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentSession?.id]);
+
+  // 事件流已给出本轮终态 ⇒ 清掉恢复出来的 taskId，避免停止入口常驻
+  useEffect(() => {
+    if (pdca.taskId && !pdca.active && pdca.taskId === remoteResearchTaskId) {
+      setRemoteResearchTaskId(null);
+    }
+  }, [pdca.taskId, pdca.active, remoteResearchTaskId]);
   const backendRunning = useBackendStore((s) => s.status.running);
   const config = useConfigStore((s) => s.config);
   const isDark = config.theme === "dark";
@@ -506,7 +537,10 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
     setStoppingResearch(true);
     try {
       const stopped = await researchService.stop(sessionId);
-      if (stopped === null) {
+      if (stopped === true) {
+        // 立即收起停止入口（事件终态可能晚一拍到达）
+        setRemoteResearchTaskId(null);
+      } else if (stopped === null) {
         toastWarning(t("chat.researchStopFailed"));
       } else if (!stopped) {
         // 幂等：任务刚好已经结束 ⇒ 如实说明，不伪装成"已停止"
@@ -517,7 +551,8 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
     }
   };
 
-  /** 点击入门提示卡片时发送预设消息 */  const handleSendMessage = async (text: string) => {
+  /** 点击入门提示卡片时发送预设消息 */
+  const handleSendMessage = async (text: string) => {
     let sessionId = currentSession?.id;
     if (!sessionId) {
       const newSession = await createSession(t("chat.newSession"));

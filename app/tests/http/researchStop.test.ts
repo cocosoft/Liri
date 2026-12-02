@@ -99,7 +99,7 @@ beforeEach(() => {
   emitted = [];
 });
 
-const { handleResearchStart, handleResearchStop } =
+const { handleResearchStart, handleResearchStatus, handleResearchStop } =
   await import('../../src/infrastructure/http/handlers/research-handlers');
 
 function makeReq(body: Record<string, unknown>): http.IncomingMessage {
@@ -113,6 +113,18 @@ function makeReq(body: Record<string, unknown>): http.IncomingMessage {
       if (event === 'end') queueMicrotask(() => cb());
       return this;
     },
+  } as unknown as http.IncomingMessage;
+}
+
+/** GET /v1/research/status?sessionId=…（url 含 query，handler 自行解析） */
+function makeStatusReq(sessionId?: string): http.IncomingMessage {
+  return {
+    url: sessionId
+      ? `/v1/research/status?sessionId=${encodeURIComponent(sessionId)}`
+      : '/v1/research/status',
+    headers: {},
+    method: 'GET',
+    on: () => undefined,
   } as unknown as http.IncomingMessage;
 }
 
@@ -194,6 +206,65 @@ describe('研究模式中止', () => {
     await handleResearchStop(makeReq({}), res.res);
 
     expect(res.status()).toBe(400);
+  });
+
+  test('⑤ status：无任务 ⇒ running:false；进行中 ⇒ running:true + taskId', async () => {
+    const idle = makeRes();
+    await handleResearchStatus(makeStatusReq('s-status'), idle.res);
+    expect(idle.status()).toBe(200);
+    expect(JSON.parse(idle.body())).toEqual({
+      sessionId: 's-status',
+      running: false,
+    });
+
+    const startRes = makeRes();
+    await handleResearchStart(
+      makeReq({ description: '状态查询', sessionId: 's-status' }),
+      startRes.res
+    );
+    const taskId = JSON.parse(startRes.body()).taskId as string;
+
+    const running = makeRes();
+    await handleResearchStatus(makeStatusReq('s-status'), running.res);
+    expect(JSON.parse(running.body())).toEqual({
+      sessionId: 's-status',
+      running: true,
+      taskId,
+    });
+  });
+
+  test('⑥ 缺 sessionId 的 status ⇒ 400', async () => {
+    const res = makeRes();
+    await handleResearchStatus(makeStatusReq(), res.res);
+    expect(res.status()).toBe(400);
+  });
+
+  test('⑦ 中止并收口后 status 回到 running:false（刷新后不再显示停止入口）', async () => {
+    const startRes = makeRes();
+    await handleResearchStart(
+      makeReq({ description: '恢复判据', sessionId: 's-status-2' }),
+      startRes.res
+    );
+    await sleep(20);
+    await handleResearchStop(
+      makeReq({ sessionId: 's-status-2' }),
+      makeRes().res
+    );
+
+    // 句柄清理在 runResearchTask 的 finally 中完成 ⇒ 轮询到 running:false 为止
+    const statusOf = async () => {
+      const res = makeRes();
+      await handleResearchStatus(makeStatusReq('s-status-2'), res.res);
+      return JSON.parse(res.body()) as { running: boolean };
+    };
+    const deadline = Date.now() + 3000;
+    let last = await statusOf();
+    while (last.running && Date.now() < deadline) {
+      await sleep(10);
+      last = await statusOf();
+    }
+
+    expect(last).toEqual({ sessionId: 's-status-2', running: false });
   });
 
   test('④ 中止后同一会话可再次启动（句柄已释放）', async () => {

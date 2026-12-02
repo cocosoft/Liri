@@ -9394,3 +9394,9 @@
 {"id":"REPLY-MODE-QUICK-DISPLAY","k":"code#0","i":0,"c":"client/src/components/ChatArea/ReplyModeMenu.tsx"}
 {"id":"REPLY-MODE-QUICK-DISPLAY","k":"code#1","i":0,"c":"client/src/components/ChatArea/replyModeOptions.ts"}
 {"id":"REPLY-MODE-QUICK-DISPLAY","k":"tests#0","i":0,"c":"client/src/tests/replyModeContract.test.ts"}
+{"id":"REPLY-QUOTE-ENTRY","k":"title","i":0,"c":"引用回复链路完整但消息操作里没有「回复」入口：replyMessage 永远为空，引用横幅与回复标记不可达"}
+{"id":"REPLY-QUOTE-ENTRY","k":"source","i":0,"c":"2026-12-02 真机回归发现（P1 的「引用回复」触发条件实际不可达）"}
+{"id":"REPLY-QUOTE-ENTRY","k":"reopenWhen","i":0,"c":"消息操作再次移除「回复」入口、或 setReplyMessage 再次无 UI 调用点时重开。"}
+{"id":"REPLY-QUOTE-ENTRY","k":"notes","i":0,"c":"用户/助手消息的常驻操作与长按菜单各加「回复」；优先走既有 onReply props，未接线时直接写 store.replyMessage；工具结果不提供。真机验证：点击后输入区出现「回复用户/回复助手」横幅，✕ 可清除。回归产生的测试消息已从会话中删除。"}
+{"id":"REPLY-QUOTE-ENTRY","k":"code#0","i":0,"c":"client/src/components/ChatArea/ChatMessage.tsx"}
+{"id":"REPLY-QUOTE-ENTRY","k":"tests#0","i":0,"c":"client/src/components/ChatArea/__tests__/chatMessageReplyEntry.test.tsx"}

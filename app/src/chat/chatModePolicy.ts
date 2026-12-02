@@ -18,34 +18,40 @@
  * 未接线时（`chatMode` 缺失或脏值）一律按 `auto` 处理 ⇒ 与改造前行为一致（零行为变更）。
  */
 
-import { EFFORT_TO_BUDGET } from '@modules/ai';
-
-/** 前端下拉的五个取值（与 `client/src/components/ChatArea/ChatInput.tsx` 同集合） */
-export type ChatMode = 'auto' | 'deep' | 'code' | 'creative' | 'research';
-
-/** 合法取值（校验用唯一真源） */
-export const CHAT_MODES: readonly ChatMode[] = [
-  'auto',
-  'deep',
-  'code',
-  'creative',
-  'research',
-];
+import {
+  REPLY_MODE_SPECS,
+  type ReplyChatMode,
+  type ReplyModelTier,
+  type ReplyToolset,
+} from '@shared/types/reply-mode';
 
 /**
- * 模型档位：复用既有任务分工的路由键。
+ * 后端 `chat_mode` 的取值（与前端选择器同集合：6 档中 `quick` 在协议上等同 `auto`）。
+ *
+ * 2026-12-02（P0）：类型与取值集合改为**从共享契约派生**
+ * （`shared/types/reply-mode.ts`），不再在此另写一份字面量并集。
+ */
+export type ChatMode = ReplyChatMode;
+
+/** 合法取值（校验用唯一真源；顺序 = 共享契约里 `key === chatMode` 的档位顺序） */
+export const CHAT_MODES: readonly ChatMode[] = REPLY_MODE_SPECS.filter(
+  (spec) => spec.key === spec.chatMode
+).map((spec) => spec.chatMode);
+
+/**
+ * 模型档位：复用既有任务分工的路由键（定义见共享契约的 `modelTier`）。
  *
  * - `deep` / `code` ⇒ `coding`（需要强推理 / 代码能力，走任务分工里的编程档）；
  * - `auto` / `creative` / `research` ⇒ `chat`（默认对话档）。
  */
-export type ChatModeRouteKey = 'chat' | 'coding';
+export type ChatModeRouteKey = ReplyModelTier;
 
 /**
  * 工具集档位：
  * - `all`：全部工具；
  * - `no-shell`：去掉终端类工具（创意模式是低副作用写文案，不需要执行命令）。
  */
-export type ChatModeToolset = 'all' | 'no-shell';
+export type ChatModeToolset = ReplyToolset;
 
 export interface ChatModePolicy {
   mode: ChatMode;
@@ -62,24 +68,30 @@ export interface ChatModePolicy {
   thinkingFloor?: number;
 }
 
-/** 各模式的具体映射（**唯一事实源**；新增模式只改这里） */
-const MODE_POLICY: Record<ChatMode, Omit<ChatModePolicy, 'mode'>> = {
-  // 智能问答：按问题自动选档 ⇒ 保持默认档位与全量工具
-  auto: { routeKey: 'chat', toolset: 'all', turnMultiplier: 1 },
-  // 深度思考：显式要求长推理 ⇒ 强档 + 更长轮次 + 思考预算下限（不低于 medium 档）
-  deep: {
-    routeKey: 'coding',
-    toolset: 'all',
-    turnMultiplier: 2,
-    thinkingFloor: EFFORT_TO_BUDGET.medium,
+/**
+ * 各模式的具体映射（**由共享契约派生**；新增模式只改
+ * `shared/types/reply-mode.ts`，两端同步生效）。
+ *
+ * 只取 `key === chatMode` 的档位：`quick` 是纯 UI 档（协议等价 `auto`），
+ * 后端不存在单独策略。
+ */
+const MODE_POLICY: Record<
+  ChatMode,
+  Omit<ChatModePolicy, 'mode'>
+> = REPLY_MODE_SPECS.filter((spec) => spec.key === spec.chatMode).reduce(
+  (acc, spec) => {
+    acc[spec.chatMode] = {
+      routeKey: spec.modelTier,
+      toolset: spec.toolset,
+      turnMultiplier: spec.turnMultiplier,
+      ...(spec.thinkingFloorBudget !== undefined
+        ? { thinkingFloor: spec.thinkingFloorBudget }
+        : {}),
+    };
+    return acc;
   },
-  // 代码：面向仓库 ⇒ 强档 + 更长轮次 + 全量工具（含终端）；不额外抬高思考下限
-  code: { routeKey: 'coding', toolset: 'all', turnMultiplier: 2 },
-  // 创意：低副作用 ⇒ 默认档、去掉终端类工具、预算不放大
-  creative: { routeKey: 'chat', toolset: 'no-shell', turnMultiplier: 1 },
-  // 研究：已由 researchService 承接（不进普通聊天流）；此处仅作兜底，行为与默认一致
-  research: { routeKey: 'chat', toolset: 'all', turnMultiplier: 1 },
-};
+  {} as Record<ChatMode, Omit<ChatModePolicy, 'mode'>>
+);
 
 /**
  * 归一化会话里的 `chatMode` 取值。

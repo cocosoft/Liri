@@ -541,6 +541,35 @@ export async function handleChatCompletions(
       ? undefined
       : resolveChatMode(request.chat_mode);
 
+  // P1（2026-12-02）：研究模式**没有**普通聊天流实现 —— 它必须走独立端点
+  // `POST /v1/research/start`（候选生成 + 对抗评审编排）。
+  // 此前本端点把 `research` 当 `auto` 静默执行（MODE_POLICY.research 只是兜底），
+  // 用户以为在跑研究、实际是普通问答且照常计费 ⇒ 边界处 fail loud，给出可行动文案。
+  if (request.chat_mode === 'research') {
+    const error = new AppError(
+      'chat_mode "research" is not supported on /v1/chat/completions; call POST /v1/research/start instead',
+      ErrorCategory.VALIDATION,
+      ErrorSeverity.MEDIUM,
+      'RESEARCH_MODE_REQUIRES_ENDPOINT',
+      { chatMode: request.chat_mode }
+    );
+    await handleError(error, {
+      module: 'http:chat',
+      action: 'rejectResearchMode',
+    });
+    res.writeHead(400, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        error: {
+          message: error.message,
+          type: 'invalid_request_error',
+          code: 'RESEARCH_MODE_REQUIRES_ENDPOINT',
+        },
+      })
+    );
+    return;
+  }
+
   // B1（2026-11-09）：`autonomy` 边界校验 —— 同 `work_mode` 纪律：非法即 400 fail loud；
   // 缺省 ⇒ 不写会话 metadata（老客户端行为不变）。归一值经 `ChatRequest.metadata.autonomy`
   // 下行，由会话生命周期落到 `metadata.autonomy`（B2 起被 demand 执行链读取）。

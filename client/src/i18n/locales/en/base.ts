@@ -519,6 +519,11 @@ const enBase = {
     moreActions: "More actions",
     researchStartFailed:
       "Research mode failed to start (backend not responding)",
+    researchFallbackTitle:
+      "Research mode does not support attachments, images, or quoted replies",
+    researchFallbackMessage:
+      "Research mode runs on a separate pipeline (candidate generation + adversarial review) and cannot carry attachments, images, or quoted replies. Send this as a normal chat instead?",
+    researchFallbackConfirm: "Continue as normal chat",
     // Starter prompt cards
     starterExplain: "Explain a concept",
     starterExplainText:

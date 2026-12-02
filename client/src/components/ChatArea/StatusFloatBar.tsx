@@ -240,7 +240,12 @@ export default function StatusFloatBar({
     [messages],
   );
   const keepVisible =
-    isActive || isWaiting || pendingApproval || remoteStreaming;
+    isActive ||
+    isWaiting ||
+    pendingApproval ||
+    remoteStreaming ||
+    // 2026-12-02：研究任务进行中（刷新后由状态查询恢复）⇒ 常驻，不参与 2s 渐隐
+    Boolean(research);
   /**
    * 2026-11-18（Run HUD）：运行秒表 + 后端心跳年龄。
    * 原状态条只有一句静态「AI 正在生成回复」—— 一个字不变的 UI 和真死掉的 UI

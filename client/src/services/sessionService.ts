@@ -47,6 +47,14 @@ export function isUsingFallback(): boolean {
  */
 export interface SessionRuntimeStatus {
   streaming: boolean;
+  /**
+   * 2026-12-02（B4）：本会话是否有**可 attach 的 run**。
+   *
+   * `streaming` 只说明后端有在跑的流；审批后续跑由服务端内部 `resumeStream()` 启动，
+   * 不经 HTTP 流的 `beginRun` ⇒ attach 必 404。UI 仅当本字段为 true 时提供「接入」。
+   * 缺省（旧后端）按 `false` 处理（不显示注定失败的动作）。
+   */
+  attachable?: boolean;
   yieldState?: "waiting" | "unresolved";
   /** 待触发唤醒（多条时取 `triggerAt` 最早的一条；`triggerAt` 仅 timer 类才有） */
   pendingWake?: {
@@ -68,6 +76,7 @@ export async function getSessionRuntimeStatus(
 ): Promise<SessionRuntimeStatus> {
   const res = await apiHttp.get<{
     streaming?: boolean;
+    attachable?: boolean;
     yieldState?: "waiting" | "unresolved";
     sessionStatus?: string;
     pendingWake?: {
@@ -79,6 +88,7 @@ export async function getSessionRuntimeStatus(
   const pw = res.data?.pendingWake;
   return {
     streaming: res.data?.streaming === true,
+    attachable: res.data?.attachable === true,
     yieldState: res.data?.yieldState,
     // 2026-12-02：持久化会话状态（缺省 ⇒ 不提供，调用方按未知处理；不造默认值）
     ...(typeof res.data?.sessionStatus === "string"

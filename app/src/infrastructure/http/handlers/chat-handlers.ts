@@ -59,6 +59,7 @@ import {
   ATTACH_HEARTBEAT_MS,
   ATTACH_SLOW_CLIENT_MAX_BUFFER,
   beginRun,
+  hasAttachableRun,
   hasSubscribers,
   openAttach,
 } from './streamAttachHub';
@@ -1324,11 +1325,20 @@ export async function handleSessionStreamingStatus(
     const sessionStatus = (
       await coreAPI.chatManager?.getSessionGateway().getSession(sessionId)
     )?.status;
+    /**
+     * 2026-12-02（B4）：本会话是否有**可 attach 的 run**。
+     *
+     * `streaming`（`chatManager` 有 abortController）≠ "可接入"：审批后续跑由服务端
+     * 内部 `resumeStream()` 启动，不经 HTTP 流的 `beginRun` ⇒ attach 必 404。
+     * 前端只在该字段为 true 时才显示「接入」，避免给出注定失败的动作。
+     */
+    const attachable = hasAttachableRun(sessionId);
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
       JSON.stringify({
         sessionId,
         streaming,
+        attachable,
         ...(yieldState ? { yieldState } : {}),
         ...(pendingWake ? { pendingWake } : {}),
         ...(sessionStatus ? { sessionStatus } : {}),
@@ -1338,6 +1348,38 @@ export async function handleSessionStreamingStatus(
     await handleError(err, {
       module: 'infra:http',
       action: 'session_streaming_status',
+    });
+    res.writeHead(500, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'Internal server error' }));
+  }
+}
+
+/**
+ * POST /v1/sessions/:id/stop — 停止该会话正在进行的回复（2026-12-02，B4）
+ *
+ * 与前端「停止」的区别：本地停止只 abort 当前页面的 SSE 读端；本端点直接中止
+ * **后端**该会话的流 —— 包括审批后由服务端内部 `resumeStream()` 启动的续跑
+ * （这类运行对本页只是 `remoteStreaming`，没有本地 controller 可 abort，
+ * 此前用户无法从界面结束）。
+ *
+ * 幂等：没有在跑的流 ⇒ 200 `{ stopped: false }`（不报 404，前端可安全重试）。
+ */
+export async function handleStopSessionStream(
+  _ctx: HandlerCtx,
+  _req: http.IncomingMessage,
+  res: http.ServerResponse,
+  sessionId: string
+): Promise<void> {
+  try {
+    const chatManager = getCoreAPI().chatManager;
+    const streaming = chatManager?.isSessionStreaming(sessionId) ?? false;
+    if (streaming) chatManager?.abortSessionStream(sessionId);
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ sessionId, stopped: streaming }));
+  } catch (err) {
+    await handleError(err, {
+      module: 'infra:http',
+      action: 'session_stop_stream',
     });
     res.writeHead(500, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Internal server error' }));

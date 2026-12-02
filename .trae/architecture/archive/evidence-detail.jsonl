@@ -9217,3 +9217,16 @@
 {"id":"EC-L0-RULE-FILE","k":"code#0","i":7,"c":".trae/rules/execution-contract.md"}
 {"id":"EC-L0-RULE-FILE","k":"code#1","i":8,"c":"AGENTS.md"}
 {"id":"EC-L0-RULE-FILE","k":"changelog#0","i":9,"c":"S5/D4：建立 L0 执行契约规则（18 条 INV-EC；判据仍以 invariant-registry.json 为唯一事实源）"}
+{"id":"STREAM-ATTACH-APPROVAL-RUN","k":"title","i":0,"c":"审批后续跑不进 attach hub ⇒ 浮动栏给出必失败的「接入」，且无「停止」"}
+{"id":"STREAM-ATTACH-APPROVAL-RUN","k":"source","i":0,"c":"真机复现（2026-12-02，session_mx5acghy9f36906447；B4）"}
+{"id":"STREAM-ATTACH-APPROVAL-RUN","k":"reopenWhen","i":0,"c":"审批后续跑改走 HTTP resume，或 attach 可用性不再由 beginRun 派生时重开。"}
+{"id":"STREAM-ATTACH-APPROVAL-RUN","k":"notes","i":0,"c":"根因：审批回复走 packages/service/src/runtime/inboxApproval.ts 直接 chatManager.resumeStream()，不经 handleStreamingChat/handleResumeChat 的 beginRun ⇒ streaming=true 但 hub 无 run（attach 404 no_active_run）。"}
+{"id":"STREAM-ATTACH-APPROVAL-RUN","k":"notes","i":1,"c":"修法：/streaming 增加 attachable（hub 条目且 ended=false）；StatusFloatBar 仅在 remoteStreaming && attachable 时显示「接入」；新增 POST /v1/sessions/:id/stop（abortSessionStream，幂等），远程运行时也显示「停止」。"}
+{"id":"STREAM-ATTACH-APPROVAL-RUN","k":"code#0","i":0,"c":"app/src/infrastructure/http/handlers/chat-handlers.ts"}
+{"id":"STREAM-ATTACH-APPROVAL-RUN","k":"code#1","i":0,"c":"app/src/infrastructure/http/handlers/streamAttachHub.ts"}
+{"id":"STREAM-ATTACH-APPROVAL-RUN","k":"code#2","i":0,"c":"app/src/infrastructure/http/handlers/routes/chat-session-routes.ts"}
+{"id":"STREAM-ATTACH-APPROVAL-RUN","k":"code#3","i":0,"c":"client/src/components/ChatArea/StatusFloatBar.tsx"}
+{"id":"STREAM-ATTACH-APPROVAL-RUN","k":"code#4","i":0,"c":"client/src/components/ChatArea/useWaitState.ts"}
+{"id":"STREAM-ATTACH-APPROVAL-RUN","k":"code#5","i":0,"c":"client/src/services/chatService.ts"}
+{"id":"STREAM-ATTACH-APPROVAL-RUN","k":"tests#0","i":0,"c":"app/src/infrastructure/http/handlers/__tests__/streamAttachHub.test.ts"}
+{"id":"STREAM-ATTACH-APPROVAL-RUN","k":"tests#1","i":0,"c":"client/src/tests/waitStateBars.test.tsx"}

@@ -229,8 +229,13 @@ if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/attach$/)) {
    **2026-11-18 已收口**：续跑流同样 `beginRun` + `writeFrame` + `finally end()`，
    runId 前缀 `resume-*`（与 `chatcmpl-*` 区分）。
 2. 进程重启后一律 404（内存态，见 §7）。
-3. **客户端接入只带状态，不逐 token 渲染正文**（2026-11-18 第二阶段落地时的取舍）：
-   - 已实现：`GET .../attach` 消费（`chatService.attachStream`）、`StatusFloatBar` 的「接入」按钮（`wait.remoteStreaming` 时可见）、`attachStreamImpl`；
+3. **审批后续跑不产生 attach 条目**（2026-12-02 补记，B4）：审批回复触发的续跑走
+   服务端内部 `chatManager.resumeStream()`（`packages/service/src/runtime/inboxApproval.ts`），
+   不经 HTTP 流 ⇒ hub 无 run，`GET .../attach` 必 404。此时 `/streaming` 的
+   `streaming=true` 与 `attachable=false` 同时成立，消费方（浮动栏）据此**不显示**「接入」；
+   要结束后台轮次用 `POST /v1/sessions/:id/stop`（2026-12-02 新增）。
+4. **客户端接入只带状态，不逐 token 渲染正文**（2026-11-18 第二阶段落地时的取舍）：
+   - 已实现：`GET .../attach` 消费（`chatService.attachStream`）、`StatusFloatBar` 的「接入」按钮（`remoteStreaming && attachable` 时可见；`attachable` 由 `/streaming` 下发）、`attachStreamImpl`；
    - 接入期间只把 `status` / `execution_phase` 写进既有 store 字段（状态栏可见「工具执行中 / 阶段」），
      正文**不在本地另拼**（实现唯一性）；接入结束或失败时拉一次落盘消息做增量刷新 ——
      即"接入 = 看得到它在干活 + 结束后正文补齐"，**不是**逐 token 打字效果；

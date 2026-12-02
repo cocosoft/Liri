@@ -214,6 +214,7 @@ export function mapToolExecutionResult(
     data?: unknown;
     error?: string | null;
     success?: boolean;
+    failureKind?: string | null;
     requireApproval?: boolean;
     approvalReason?: string;
   };
@@ -235,13 +236,21 @@ export function mapToolExecutionResult(
       executionTime,
     };
   }
+  const rawError = result.error ?? null;
   return {
     toolCallId: toolCall.id,
     toolName: toolCall.name,
-    success: result.success ?? true,
+    // 2026-12-02（治理复核）：带 `error` 而未显式声明 success 的工具结果按失败处理。
+    // 与聊天链路 `toolResultPostProcess.ts` 的判据同源（`error ? 'tool_error' : …`），
+    // 避免 HTTP 出口把「只有 error 文案」的失败记成成功（INV-EC-O2）。
+    success: result.success ?? !rawError,
     data: result.data ?? null,
     result: result.output ?? null,
-    error: result.error ?? null,
+    // 2026-12-02（治理复核）：HTTP /v1/tools/:name/execute 此前**丢弃** failureKind
+    // ⇒ 外部消费方只能看文案（INV-EC-O2 未覆盖该出口）。此处如实透传；
+    // 失败但未归因的（族工具内部校验等）按聊天链路同一兜底归 `tool_error`，不留空归因。
+    failureKind: result.failureKind ?? (rawError ? 'tool_error' : null),
+    error: rawError,
     executionTime,
   };
 }
@@ -398,10 +407,14 @@ export class SessionAgentOps {
         return {
           toolCallId: toolCall.id,
           toolName: toolCall.name,
+          success: false,
+          data: null,
           result: null,
           error:
             '权限检查不可用（权限管理器未注入）：本次调用未执行。' +
             '请先初始化权限子系统后重试。',
+          // 2026-12-02（治理复核）：未执行必须有明确归因；权限子系统缺失属环境不可用。
+          failureKind: 'env_unavailable',
           executionTime: Date.now() - startTime,
         };
       }
@@ -413,6 +426,32 @@ export class SessionAgentOps {
         .getToolManager()
         .getInner()
         .getTool(toolCall.name);
+      // 2026-12-02（治理复核）：**先校验必填参数，再授权**。
+      // 缺参调用注定失败（`ToolManager.executeTool` 随后会拒绝）⇒ 不应先向用户发审批卡。
+      // 真机实测：`bash {}` 经本入口会留下「待批准」卡，批准后仍因缺参失败（审批噪音）。
+      const inputFailure = this.deps
+        .getToolManager()
+        .getInner()
+        .validateToolInput(toolCall.name, toolCall.arguments);
+      if (inputFailure) {
+        logger.warn(
+          'CoreAPIImpl.executeTool(): 缺少必填参数 ⇒ 不进入审批/执行',
+          {
+            toolName: toolCall.name,
+            sessionId,
+          }
+        );
+        return {
+          toolCallId: toolCall.id,
+          toolName: toolCall.name,
+          success: false,
+          data: null,
+          result: null,
+          error: inputFailure.error ?? '缺少必填参数，本次调用未执行',
+          failureKind: inputFailure.failureKind ?? 'tool_error',
+          executionTime: Date.now() - startTime,
+        };
+      }
       // D4（2026-11-27）：把会话工作区根带进授权上下文。
       // 否则写类工具的「工作区外 ⇒ ask」判据在 HTTP 直调路径上拿不到根，只能跳过
       // （真机实测：工作区外的 file_write 被静默放行）。口径与 `resolveWorkspaceStatus`
@@ -456,6 +495,10 @@ export class SessionAgentOps {
           return {
             toolCallId: toolCall.id,
             toolName: toolCall.name,
+            // 2026-12-02（治理复核）：未执行 ⇒ 显式 success=false（此前缺该字段，
+            // 消费方按 `error` 猜测；与成功/异常路径的 DTO 口径保持一致）。
+            success: false,
+            data: null,
             result: {
               pendingApproval: true,
               ...(authorization.inboxItemId
@@ -483,11 +526,15 @@ export class SessionAgentOps {
         return {
           toolCallId: toolCall.id,
           toolName: toolCall.name,
+          success: false,
+          data: null,
           result: authorization.denyInfo
             ? { permissionDeny: authorization.denyInfo }
             : null,
           error: `Permission denied: ${authorization.reason}`,
           metadata: { reason: 'permission_denied' },
+          // 2026-12-02（治理复核）：拒绝是失败，必须有机器可读归因（INV-EC-O2）。
+          failureKind: 'permission_denied',
           executionTime: Date.now() - startTime,
         };
       }

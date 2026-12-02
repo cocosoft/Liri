@@ -656,6 +656,8 @@ export class ToolRegistry {
       });
       return createToolResult(null, {
         success: false,
+        // 2026-12-02（治理复核）：参数校验失败属 tool_error（INV-EC-O2，勿留空归因）
+        failureKind: 'tool_error',
         error: detail.error,
         newMessages: [{ role: 'system', content: detail.systemContent }],
       });

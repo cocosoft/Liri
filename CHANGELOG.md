@@ -28,6 +28,8 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **TOOL-HTTP-EXEC-FAIL-ATTR**：HTTP 工具执行出口丢 failureKind、缺参先发审批卡、编码工具名查不到 —— 验证 tools40|permApproval23|toolGates0|tsc0；基线 success 默认 true、failureKind 丢弃；ask/deny/缺参无 success；bash {} 留无意义审批卡；%3A 工具名 not found（详情见 archive/evidence-detail.jsonl#TOOL-HTTP-EXEC-FAIL-ATTR）
+- ✅ **TOOL-WORKFLOW-RUNTIME-GOV**：workflow:run-template 未登记 RuntimeToolMeta/未按动作分档 ⇒ 报表不可见、list 被当写 —— 验证 wiring40|toolGates0|tsc0；基线 运行期注册但不登记 meta ⇒ 可见性报表无该工具、风险 undeclared；失败返回无 success/failureKind ⇒ HTTP 出口记成功；list 动作按 write 计（详情见 archive/evidence-detail.jsonl#TOOL-WORKFLOW-RUNTIME-GOV）
 - ✅ **LSP-TSDK-APP-ANCHOR**：lsp 的 TS 解析锚定 app 依赖（工作区根无 typescript） —— 验证 lspTools2133|e2eHover|tsc0|lint0；基线 cwd=仓库根、根无 node_modules/typescript ⇒ typescript-language-server initialize 失败；npm i -g 无效（server 不认 typescript.tsdk）（详情见 archive/evidence-detail.jsonl#LSP-TSDK-APP-ANCHOR）
 - ✅ **LSP-ENV-HINT**：lsp 缺 language server 时只回原始报错，未给可照抄的安装/检查命令 —— 验证 lspHint10|tsc0|lint0；基线 本机缺 typescript-language-server ⇒ Could not find a valid TypeScript installation；用户/模型不知道装什么、怎么验证（详情见 archive/evidence-detail.jsonl#LSP-ENV-HINT）
 - ✅ **CONFIG-TOOL-OUTPUT-SHAPE**：config 主载荷落在 result（data:null），与其它工具的 data 形态不一致 —— 验证 schema120|tools2125|tsc0；基线 ConfigTool 只返回 output（get 把任意类型赋给 output:string）⇒ HTTP 出口 data 恒 null，消费方需双读 result/data（详情见 archive/evidence-detail.jsonl#CONFIG-TOOL-OUTPUT-SHAPE）

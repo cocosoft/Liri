@@ -41,8 +41,13 @@
  * 故不进 `toolNames.generated.ts`。
  */
 import type { Tool, ToolUseContext } from '@modules/tools/types/Tool';
+import type { ToolRiskClass } from '@openliri/infra/utils/toolContract/Tool';
 import { ToolExecutionStatus } from '@modules/tools/types/ToolResult';
-import { getToolRegistry, globalToolManager } from '@modules/tools';
+import {
+  getToolRegistry,
+  globalToolManager,
+  registerRuntimeToolMeta,
+} from '@modules/tools';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   createRunRecordCollector,
@@ -180,22 +185,51 @@ export function createWorkflowTemplateTool(
     aliases: ['run_workflow_template', 'workflow_template'],
     searchTips: ['workflow', 'template', 'run'],
     isEnabled: () => true,
-    isReadOnly: () => false,
+    /**
+     * 2026-12-02（治理复核）：按动作声明风险 —— `list` 是只读目录查询，`run` 才执行模板。
+     * 此前恒 `false` ⇒ `list` 也被当写、逐次审批；且对象无 `riskClassFor` ⇒ 风险 `undeclared`。
+     */
+    isReadOnly: (input?: Record<string, unknown>) => input?.action === 'list',
+    riskClassFor: (input: Record<string, unknown>): ToolRiskClass =>
+      input.action === 'list' ? 'read' : 'write',
     isDestructive: () => false,
     isConcurrencySafe: () => false,
 
     async execute(input: Record<string, unknown>, context?: ToolUseContext) {
       const executionId = `workflow_template_${Date.now()}`;
-      const fail = (message: string, metadata?: Record<string, unknown>) => ({
+      /**
+       * 2026-12-02（治理复核）：失败必须带顶层 `success:false` + `failureKind`。
+       * 此前只有 `status:FAILURE`/`data.success:false`，而 HTTP 出口按
+       * `result.success ?? true` 映射 ⇒ 校验失败/模板不存在都被记成**成功**（INV-EC-O2）。
+       */
+      const fail = (
+        message: string,
+        failureKind: 'not_found' | 'tool_error' = 'tool_error',
+        metadata?: Record<string, unknown>
+      ) => ({
         status: ToolExecutionStatus.FAILURE,
+        success: false,
+        failureKind,
         data: { success: false, error: message },
         output: message,
         errorOutput: message,
+        error: message,
         executionTime: 0,
         executionId,
         toolName: WORKFLOW_TEMPLATE_TOOL_NAME,
         timestamp: Date.now(),
         ...(metadata ? { metadata } : {}),
+      });
+      const ok = (data: unknown, output: string) => ({
+        status: ToolExecutionStatus.SUCCESS,
+        success: true,
+        data,
+        output,
+        errorOutput: '',
+        executionTime: 0,
+        executionId,
+        toolName: WORKFLOW_TEMPLATE_TOOL_NAME,
+        timestamp: Date.now(),
       });
 
       const action = typeof input.action === 'string' ? input.action : '';
@@ -213,16 +247,7 @@ export function createWorkflowTemplateTool(
                       .join(' → ')}）`
                 )
                 .join('\n');
-        return {
-          status: ToolExecutionStatus.SUCCESS,
-          data: { success: true, templates },
-          output: summary,
-          errorOutput: '',
-          executionTime: 0,
-          executionId,
-          toolName: WORKFLOW_TEMPLATE_TOOL_NAME,
-          timestamp: Date.now(),
-        };
+        return ok({ success: true, templates }, summary);
       }
 
       if (action !== 'run') {
@@ -249,7 +274,8 @@ export function createWorkflowTemplateTool(
             ? '（当前没有任何可执行模板）'
             : available.map((t) => t.id).join(', ');
         return fail(
-          `模板 ${templateId} 不存在或不可执行（每个步骤都需显式声明 tool）。当前可用：${hint}`
+          `模板 ${templateId} 不存在或不可执行（每个步骤都需显式声明 tool）。当前可用：${hint}`,
+          'not_found'
         );
       }
 
@@ -269,7 +295,7 @@ export function createWorkflowTemplateTool(
           const message =
             result.error ??
             `模板 ${templateId} 未完成（stopReason=${result.stopReason}）`;
-          return fail(message, {
+          return fail(message, 'tool_error', {
             workflowRun,
             completedSteps: result.completedSteps,
           });
@@ -277,6 +303,7 @@ export function createWorkflowTemplateTool(
 
         return {
           status: ToolExecutionStatus.SUCCESS,
+          success: true,
           data: {
             success: true,
             templateId,
@@ -328,6 +355,21 @@ export function createWorkflowTemplateTool(
  * ⇒ 工具在运行期不可达（11-26 盘点 §10.3）。
  */
 export function registerWorkflowTemplateTool(): boolean {
+  /**
+   * 2026-12-02（治理复核）：运行期注册的**模块工具**必须登记 `RuntimeToolMeta`，否则：
+   * ① 可见性报表的遍历域（常量表 ∪ 运行期登记）看不到它 ⇒ 设置页无法解释/开关；
+   * ② `deriveRiskOf` 无声明 ⇒ 报表风险 `unknown`。
+   * 类别走既有 `TOOL_CATEGORIES` 映射（`assist`）；风险取保守 `write`（`list` 由
+   * `riskClassFor` 在授权时降为 `read`）。幂等登记 ⇒ 放在存在性判断之前，
+   * 保证"工具已存在但元数据缺失"的旧进程重启后也能补齐。
+   */
+  registerRuntimeToolMeta(WORKFLOW_TEMPLATE_TOOL_NAME, {
+    category: 'assist',
+    pack: 'workspace',
+    riskClass: 'write',
+    readOnly: false,
+  });
+
   if (getToolRegistry().getTool(WORKFLOW_TEMPLATE_TOOL_NAME)) {
     logger.info('工作流模板工具已注册，跳过', {
       tool: WORKFLOW_TEMPLATE_TOOL_NAME,

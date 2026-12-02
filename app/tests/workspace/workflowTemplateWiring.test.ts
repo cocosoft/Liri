@@ -14,7 +14,18 @@ import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { registerWorkflowTemplateDomain } from '../../src/workspace/workflowTemplateTool';
+import {
+  WORKFLOW_TEMPLATE_TOOL_NAME,
+  createWorkflowTemplateTool,
+  registerWorkflowTemplateDomain,
+  registerWorkflowTemplateTool,
+} from '../../src/workspace/workflowTemplateTool';
+import {
+  getRuntimeToolMeta,
+  unregisterRuntimeToolMeta,
+} from '../../src/tools/runtimeToolMeta';
+import { getToolRegistry } from '../../src/tools/ToolRegistry';
+import { resolveToolVisibilityReport } from '../../src/tools/toolVisibilityReport';
 
 describe('registerWorkflowTemplateDomain', () => {
   it('两段都注册 ⇒ provider=true / tool=true', async () => {
@@ -60,6 +71,40 @@ describe('registerWorkflowTemplateDomain', () => {
       },
     });
     expect(result).toEqual({ provider: true, tool: false });
+  });
+});
+
+describe('治理声明（2026-12-02 复核）', () => {
+  it('按动作分档：list=只读 / run=写（此前恒 write、risk undeclared）', () => {
+    const tool = createWorkflowTemplateTool({
+      listRunnableTemplates: () => [],
+      runTemplate: async () => ({ result: {} as never }),
+    });
+    expect(tool.riskClassFor!({ action: 'list' })).toBe('read');
+    expect(tool.isReadOnly!({ action: 'list' })).toBe(true);
+    expect(tool.riskClassFor!({ action: 'run' })).toBe('write');
+    expect(tool.isReadOnly!({ action: 'run' })).toBe(false);
+  });
+
+  it('注册后登记 RuntimeToolMeta ⇒ 可见性报表可见且风险已声明', () => {
+    // 测试隔离：本用例会真实注册工具；若此前不存在，结束后一并注销，避免污染其他用例的工具计数。
+    const registry = getToolRegistry();
+    const existed = Boolean(registry.getTool(WORKFLOW_TEMPLATE_TOOL_NAME));
+    registerWorkflowTemplateTool();
+    try {
+      expect(getRuntimeToolMeta(WORKFLOW_TEMPLATE_TOOL_NAME)?.riskClass).toBe(
+        'write'
+      );
+      const row = resolveToolVisibilityReport({ taskType: 'chat' }).find(
+        (r) => r.name === WORKFLOW_TEMPLATE_TOOL_NAME
+      );
+      expect(row).toBeDefined();
+      expect(row!.registration).toBe('registered');
+      expect(row!.risk).toBe('medium');
+    } finally {
+      unregisterRuntimeToolMeta(WORKFLOW_TEMPLATE_TOOL_NAME);
+      if (!existed) registry.unregisterTool(WORKFLOW_TEMPLATE_TOOL_NAME);
+    }
   });
 });
 

@@ -77,12 +77,12 @@ export async function dispatchToolMediaRoutes(
     return true;
   }
   if (method === 'POST' && url.match(/^\/v1\/tools\/(.+)\/execute$/)) {
-    await handleExecuteTool(
-      handlerCtx,
-      req,
-      res,
-      url.match(/^\/v1\/tools\/(.+)\/execute$/)![1]
-    );
+    // 2026-12-02（治理复核）：工具名可能含命名空间冒号（如 `workflow:run-template`）。
+    // 客户端/外部集成若按标准 `encodeURIComponent` 编码为 `%3A`，此前未解码 ⇒ 注册表查不到
+    // （实测 `workflow%3Arun-template` ⇒ not found）。此处统一解码。
+    const rawToolName = url.match(/^\/v1\/tools\/(.+)\/execute$/)![1];
+    const toolName = decodeURIComponent(rawToolName);
+    await handleExecuteTool(handlerCtx, req, res, toolName);
     return true;
   }
 

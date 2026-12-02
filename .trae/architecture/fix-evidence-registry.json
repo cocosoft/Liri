@@ -20453,6 +20453,33 @@
       "changelog": [],
       "reopenWhen": "前端再次在 research 不可承载时直接进普通流，或普通聊天流再次接受 chat_mode=research 时重开。（全文见 archive/evidence-detail.jsonl#REPLY-MODE-RESEARCH-FALLBACK）",
       "notes": "shared/types/reply-mode.ts 成为两端档位表唯一事实源；前端确认后本轮按 auto 发送并保留选择器状态；后端 /v1/chat/completions 对 research 返回 400 RESEARCH_MODE_REQUIRES_ENDPOINT（真机已验证）。语音发送同步补齐研究分支。（全文见 archive/evidence-detail.jsonl#REPLY-MODE-RESEARCH-FALLBACK）"
+    },
+    {
+      "id": "REPLY-MODE-SESSION-ECHO",
+      "title": "回答模式选择器不回显会话生效档位：切换会话/刷新后回退 auto，后端仍按 metadata 的 deep/code/creative 执行",
+      "source": "回答模式契约方案 P2a（2026-12-02）：选择器与会话 metadata 同源",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "client/src/components/ChatArea/replyModeSession.ts",
+        "client/src/components/ChatArea/ChatInput.tsx"
+      ],
+      "tests": [
+        "client/src/tests/replyModeSession.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "选择器再次以组件 state 为唯一来源、或切换会话不再回显 metadata.chatMode 时重开。（全文见 archive/evidence-detail.jsonl#REPLY-MODE-SESSION-ECHO）",
+      "notes": "仅在会话身份变化时同步，不跟随同一会话 metadata 的后续变化（研究回退只影响本轮）；本组件新建/编辑分支会话用 skip ref 跳过首次同步，避免覆盖刚选档位。解析只认契约内 6 个 key，脏值→auto。（全文见 archive/evidence-detail.jsonl#REPLY-MODE-SESSION-ECHO）"
     }
   ]
 }

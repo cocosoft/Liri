@@ -9380,3 +9380,10 @@
 {"id":"REPLY-MODE-RESEARCH-FALLBACK","k":"tests#0","i":0,"c":"app/tests/chat/chatModePolicy.test.ts"}
 {"id":"REPLY-MODE-RESEARCH-FALLBACK","k":"tests#1","i":0,"c":"app/tests/http/chatResearchModeRejected.test.ts"}
 {"id":"REPLY-MODE-RESEARCH-FALLBACK","k":"tests#2","i":0,"c":"client/src/tests/replyModeContract.test.ts"}
+{"id":"REPLY-MODE-SESSION-ECHO","k":"title","i":0,"c":"回答模式选择器不回显会话生效档位：切换会话/刷新后回退 auto，后端仍按 metadata 的 deep/code/creative 执行"}
+{"id":"REPLY-MODE-SESSION-ECHO","k":"source","i":0,"c":"回答模式契约方案 P2a（2026-12-02）：选择器与会话 metadata 同源"}
+{"id":"REPLY-MODE-SESSION-ECHO","k":"reopenWhen","i":0,"c":"选择器再次以组件 state 为唯一来源、或切换会话不再回显 metadata.chatMode 时重开。"}
+{"id":"REPLY-MODE-SESSION-ECHO","k":"notes","i":0,"c":"仅在会话身份变化时同步，不跟随同一会话 metadata 的后续变化（研究回退只影响本轮）；本组件新建/编辑分支会话用 skip ref 跳过首次同步，避免覆盖刚选档位。解析只认契约内 6 个 key，脏值→auto。"}
+{"id":"REPLY-MODE-SESSION-ECHO","k":"code#0","i":0,"c":"client/src/components/ChatArea/replyModeSession.ts"}
+{"id":"REPLY-MODE-SESSION-ECHO","k":"code#1","i":0,"c":"client/src/components/ChatArea/ChatInput.tsx"}
+{"id":"REPLY-MODE-SESSION-ECHO","k":"tests#0","i":0,"c":"client/src/tests/replyModeSession.test.ts"}

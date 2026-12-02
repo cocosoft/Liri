@@ -27,7 +27,7 @@ import { getExecutionPhaseStyle } from "../../constants/executionPhase";
 // 批次 14 P2-B（2026-11-24）：PDCA 入口徽标（进行中 / 终态两形态；点击开合抽屉）
 import PdcaEntryBadge from "./PdcaEntryBadge";
 // 2026-12-02（B4）：停止后端该会话的回复（含审批后续跑 —— 本页没有本地 controller）
-import { chatService } from "../../services/chatService";
+import { stopSessionStream } from "../../services/sessionService";
 import { handleClientError } from "../../utils/handleError";
 
 /** 2026-11-24（批次 5 / C2）：状态图标/颜色收敛到 `constants/taskStatus`（含 skipped） */
@@ -310,8 +310,7 @@ export default function StatusFloatBar({
     stopMessage();
     if (!sessionId) return;
     setStopping(true);
-    void chatService
-      .stopSessionStream(sessionId)
+    void stopSessionStream(sessionId)
       .then(() => nudgeRuntimeProbe())
       .catch((e) =>
         handleClientError(e, {

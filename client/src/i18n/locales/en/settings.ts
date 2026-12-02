@@ -780,6 +780,9 @@ const enSettings = {
     toolsStateOff: "Force hidden",
     toolsStatusVisible: "Visible",
     toolsStatusHidden: "Hidden",
+    toolsNotLoaded: "Not loaded",
+    toolsNotLoadedHint:
+      "This tool is not registered in the current process (feature gate or provider not enabled).",
     toolsRiskHigh: "High risk",
     toolsRiskMedium: "Writes",
     toolsRiskUnknown: "Not assessed",

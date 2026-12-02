@@ -749,6 +749,9 @@ const zhSettings = {
     toolsStateOff: "强制不可见",
     toolsStatusVisible: "可见",
     toolsStatusHidden: "不可见",
+    toolsNotLoaded: "当前未加载",
+    toolsNotLoadedHint:
+      "该工具在当前进程未注册（能力开关或 Provider 未启用），开启对应开关后才可调用",
     toolsRiskHigh: "高风险",
     toolsRiskMedium: "写操作",
     toolsRiskUnknown: "未评估",

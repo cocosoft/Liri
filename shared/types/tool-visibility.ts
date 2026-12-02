@@ -110,6 +110,13 @@ export interface SharedToolVisibilityEntry {
    */
   riskPerAction?: boolean;
   /**
+   * 2026-12-02：该工具**当前进程是否真的已注册**（`ToolRegistry` 实况）。
+   *
+   * 与 `registration`（生成物口径）区分：flag 门控 / Provider 未启用时，生成物里有名字
+   * 但运行期不注册。`false` ⇒ 设置页标注「当前未加载」，不谎报为可调用。
+   */
+  runtimeLoaded?: boolean;
+  /**
    * PR-4（2026-10-23）：`conditional` 工具的**未接线原因**（仅该类条目有值）。
    * 由后端处置表下发，前端只渲染文案（不在前端复算判定）。
    */

@@ -321,9 +321,13 @@ export class SessionAgentOps {
     // C-3b T3（2026-10-18）：附带工具描述 —— 与模型侧 `getToolSchemas()` 同一描述源
     // （`Tool.getInfo().description`，经 `resolveToolParam` 解析）；采集失败不阻断报表。
     const descriptions = new Map<string, string>();
+    // 2026-12-02：同时采集**本进程已注册**的工具名（与生成物口径分离）——设置页据此
+    // 标注"当前未加载"（如 mcp_tool 在 MCP 未连接时只有名字、没有实例）。
+    const loadedNames = new Set<string>();
     try {
       for (const tool of this.deps.getToolManager().getAllTools()) {
         const info = tool.getInfo();
+        if (info?.name) loadedNames.add(info.name);
         if (
           info?.name &&
           typeof info.description === 'string' &&
@@ -347,6 +351,8 @@ export class SessionAgentOps {
         // C2（2026-11-21）：报表与真实下发面同源 —— 设置页切到 minimal/full 后，
         // 报表的"可见/隐藏"必须跟着变（否则用户看到的是标准档的解释）。
         surface: readToolSurfaceProfile(),
+        // 2026-12-02：运行期实况（采集失败 ⇒ 不传，报表不声称"已/未加载"）
+        ...(loadedNames.size > 0 ? { runtimeLoaded: loadedNames } : {}),
       }),
       descriptions
     );

@@ -327,6 +327,15 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
                   ? t("settings.toolsStatusVisible")
                   : t("settings.toolsStatusHidden")}
               </span>
+              {/* 2026-12-02：生成物里有名字但本进程未注册（flag / Provider 门控）⇒ 如实标注 */}
+              {entry.runtimeLoaded === false && (
+                <span
+                  className={`text-[10px] px-1.5 py-0.5 rounded ${TONE_CLASS.neutral}`}
+                  title={t("settings.toolsNotLoadedHint")}
+                >
+                  {t("settings.toolsNotLoaded")}
+                </span>
+              )}
               {riskBadge !== null && (
                 <span
                   className={`text-[10px] px-1.5 py-0.5 rounded ${

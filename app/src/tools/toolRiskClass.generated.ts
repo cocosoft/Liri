@@ -8,6 +8,7 @@ import type { ToolRiskClass } from '@openliri/infra/utils/toolContract/Tool';
 export const TOOL_RISK_CLASSES: Readonly<Record<string, ToolRiskClass>> = {
   agent: 'external',
   ask_user_question: 'discuss',
+  browser_vision: 'external',
   code_analysis: 'read',
   create_project: 'write',
   knowledge_save: 'write',

@@ -283,9 +283,9 @@
       },
       "sandboxLevel": "none",
       "risk": {
-        "declared": null,
+        "declared": "external",
         "derived": "external",
-        "source": "derived:effects"
+        "source": "declared:static"
       },
       "readOnly": false,
       "destructive": false,

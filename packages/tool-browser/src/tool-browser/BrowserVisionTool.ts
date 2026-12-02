@@ -80,6 +80,13 @@ export class BrowserVisionTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.browser_vision;
 
   /**
+   * 2026-12-02（高风险逐项核对）：显式声明 `external` —— 每次调用都会把页面截图发给
+   * 视觉模型（内容离开本机），按三档定义属 `high`。此前由 `TOOL_EFFECTS` 隐式派生，
+   * 现改为工具自证，避免 effects 调整时静默降级。
+   */
+  override riskClass = 'external' as const;
+
+  /**
    * 会话级驱动提供者（默认按 sessionId 复用进程内浏览器上下文，与 `BrowserTool` 同源）。
    * 单测可注入假驱动 ⇒ 不启动真实浏览器。
    */

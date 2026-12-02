@@ -214,6 +214,16 @@ export type {
  */
 export interface ToolResult {
   /**
+   * 是否成功（`POST /v1/tools/:name/execute` 出口的判据字段）。
+   *
+   * 2026-12-02（治理复核）：该字段此前只在 `mapToolExecutionResult` 的运行时对象里出现，
+   * 权限 ask / deny / 缺参等**未执行**分支缺省 ⇒ 消费方只能凭 `error` 猜测成功与否。
+   * 现统一声明：未执行一律 `false`。
+   */
+  success?: boolean;
+  /** 结构化工具有效载荷（与 `result` 的原始输出区分；失败/未执行 ⇒ `null`） */
+  data?: unknown;
+  /**
    * F28（2026-11-22）：机器可读拦截 / 失败码（如 `permission_ask` / `permission_denied`）。
    * 与 `error` 文案并存：文案给人看，码用于审计与排障检索。
    */
@@ -222,6 +232,11 @@ export interface ToolResult {
   toolName: string;
   result: unknown;
   error: string | null;
+  /**
+   * 2026-12-02（治理复核）：失败分类（`ToolFailureKind` 取值，见 infra toolContract）。
+   * 仅失败/非成功形态有值；未声明 ⇒ `null`。HTTP 出口此前漏传该字段。
+   */
+  failureKind?: string | null;
   executionTime: number;
 }
 

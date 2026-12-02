@@ -98,7 +98,11 @@ describe('HTTP/CoreAPI 路径权限门（B2）', () => {
         ({
           // F3（2026-11-22）：授权前会解析已注册工具对象（别名 → 真名）。
           // 本桩无注册工具 ⇒ 返回 undefined，判定沿用调用方传入的名字。
-          getInner: () => ({ getTool: () => undefined }),
+          // 2026-12-02：执行入口在授权前先做必填参数预检（无注册工具 ⇒ null 即放行）。
+          getInner: () => ({
+            getTool: () => undefined,
+            validateToolInput: () => null,
+          }),
           executeTool: async (name: string) => {
             options.executed.push(name);
             return options.toolResult ?? { success: true, output: 'ok' };

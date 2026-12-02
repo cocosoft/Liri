@@ -9257,3 +9257,21 @@
 {"id":"LSP-TSDK-APP-ANCHOR","k":"code#3","i":0,"c":"packages/tool-code/src/tool-code/lsp/LSPServer.ts"}
 {"id":"LSP-TSDK-APP-ANCHOR","k":"tests#0","i":0,"c":"app/tests/tools/lspTypescriptSdk.test.ts"}
 {"id":"LSP-TSDK-APP-ANCHOR","k":"tests#1","i":0,"c":"app/tests/tools/lspEnvHint.test.ts"}
+{"id":"TOOL-WORKFLOW-RUNTIME-GOV","k":"title","i":0,"c":"workflow:run-template 运行期注册但缺治理声明（报表不可见/风险未声明/按动作分档缺失）"}
+{"id":"TOOL-WORKFLOW-RUNTIME-GOV","k":"source","i":0,"c":"API + 浏览器治理复核（2026-12-02）"}
+{"id":"TOOL-WORKFLOW-RUNTIME-GOV","k":"reopenWhen","i":0,"c":"新增运行期注册的模块工具未同步登记 RuntimeToolMeta / riskClassFor 时重开。"}
+{"id":"TOOL-WORKFLOW-RUNTIME-GOV","k":"notes","i":0,"c":"根因：工具在 init 运行期注册、不进 toolNames.generated；未调用 registerRuntimeToolMeta ⇒ 可见性报表名字域缺失、risk 落 undeclared；结果顶层无 success ⇒ HTTP 映射默认成功；list 与 run 同档 write。"}
+{"id":"TOOL-WORKFLOW-RUNTIME-GOV","k":"notes","i":1,"c":"修法：registerWorkflowTemplateTool 幂等登记 meta（assist/workspace/write）；新增 riskClassFor/isReadOnly 按 action 分档（list=read）；失败返回 success:false + failureKind（not_found/tool_error）。"}
+{"id":"TOOL-WORKFLOW-RUNTIME-GOV","k":"code#0","i":0,"c":"app/src/workspace/workflowTemplateTool.ts"}
+{"id":"TOOL-WORKFLOW-RUNTIME-GOV","k":"tests#0","i":0,"c":"app/tests/workspace/workflowTemplateWiring.test.ts"}
+{"id":"TOOL-WORKFLOW-RUNTIME-GOV","k":"tests#1","i":0,"c":"app/tests/workspace/workflowTemplateTool.test.ts"}
+{"id":"TOOL-HTTP-EXEC-FAIL-ATTR","k":"title","i":0,"c":"HTTP 工具执行出口的失败归因与审批前校验缺失"}
+{"id":"TOOL-HTTP-EXEC-FAIL-ATTR","k":"source","i":0,"c":"API 探针 + 浏览器复核（2026-12-02）"}
+{"id":"TOOL-HTTP-EXEC-FAIL-ATTR","k":"reopenWhen","i":0,"c":"HTTP 执行出口再次丢弃 failureKind / 缺参在授权前未拦截 / 工具名不做 URL 解码时重开。"}
+{"id":"TOOL-HTTP-EXEC-FAIL-ATTR","k":"notes","i":0,"c":"根因：HTTP 执行入口先 authorizeToolCall、后校验必填参数 ⇒ bash {} 生成审批卡；mapToolExecutionResult 用 success ?? true 且丢弃 failureKind；ask/deny/缺参分支无 success；路由不解码 %3A。"}
+{"id":"TOOL-HTTP-EXEC-FAIL-ATTR","k":"notes","i":1,"c":"修法：新增 ToolManager.validateToolInput（不授权/不执行）前置；DTO 补 success/data；带 error 且无 success ⇒ false，失败未归因 ⇒ tool_error；ask/deny/权限缺失补 success:false 与归因；路由 decodeURIComponent。"}
+{"id":"TOOL-HTTP-EXEC-FAIL-ATTR","k":"code#0","i":0,"c":"app/src/tools/ToolManager.ts"}
+{"id":"TOOL-HTTP-EXEC-FAIL-ATTR","k":"code#1","i":0,"c":"app/src/runtime/api/sessionAgentOps.ts"}
+{"id":"TOOL-HTTP-EXEC-FAIL-ATTR","k":"code#2","i":0,"c":"app/src/runtime/api/CoreAPI.ts"}
+{"id":"TOOL-HTTP-EXEC-FAIL-ATTR","k":"code#3","i":0,"c":"app/src/infrastructure/http/handlers/routes/tool-media-routes.ts"}
+{"id":"TOOL-HTTP-EXEC-FAIL-ATTR","k":"tests#0","i":0,"c":"app/tests/tools/toolManagerRequiredParams.test.ts"}

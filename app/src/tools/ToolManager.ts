@@ -353,6 +353,64 @@ export class ToolManager extends EventEmitter {
   }
 
   /**
+   * 必填参数预检（**不执行、不授权**）。
+   *
+   * 供 HTTP/CoreAPI 入口在**发审批卡之前**调用：缺参调用注定失败，
+   * 不应先向用户要一次批准（真机实测：`bash {}` 经 HTTP 直调留下无意义审批卡）。
+   *
+   * @returns 缺参失败结果；参数齐全 / 工具不存在 ⇒ `null`（不存在由调用方按 `not_found` 处理）
+   */
+  validateToolInput(name: string, input: unknown): ToolResult | null {
+    this.ensureToolsLoaded();
+    const tool = this.getTool(name);
+    if (!tool) return null;
+    return this.buildMissingParamsFailure(tool, name, input);
+  }
+
+  /** 缺参失败结果（与执行入口共用同一文案与归因，避免两套口径） */
+  private buildMissingParamsFailure(
+    tool: Tool,
+    name: string,
+    input: unknown
+  ): ToolResult | null {
+    const normalizedInput = applyAliasInputDefaults(
+      tool,
+      name,
+      input as Record<string, unknown>
+    );
+    const missingParams = findMissingRequiredParams(
+      tool.params,
+      normalizedInput
+    );
+    if (missingParams.length === 0) return null;
+    // BUG-F（2026-10-27）：与 `ToolRegistry` 共用同一文案（含"参数被截断"的可操作建议）
+    const detail = describeMissingRequiredParams(
+      input as Record<string, unknown>,
+      missingParams,
+      tool.params.map((p) => p.name)
+    );
+    logger.warn('工具调用缺少必填参数，拒绝执行（HTTP/CoreAPI 路径）', {
+      toolName: name,
+      missingParams,
+      receivedKeys: detail.receivedKeys,
+      ...(detail.parseErr
+        ? {
+            argsParseFailed: true,
+            argsRawLength: detail.parseErr.rawLength,
+          }
+        : {}),
+    });
+    return createToolResult(null, {
+      success: false,
+      // 2026-12-02（治理复核）：参数校验失败属 tool_error（此前 failureKind 空，
+      // 事件层只能靠兜底；INV-EC-O2 要求如实归因）。
+      failureKind: 'tool_error',
+      error: detail.error,
+      newMessages: [{ role: 'system', content: detail.systemContent }],
+    });
+  }
+
+  /**
    * 执行工具
    * @param name 工具名称
    * @param input 工具输入
@@ -423,34 +481,8 @@ export class ToolManager extends EventEmitter {
     // Registry 同口径的失败结果（缺哪个参数 + 本次收到的键），不再执行工具。
     // P1（2026-10-30）：旧名（alias）调用 ⇒ 先补合并入参默认值（`op`/`mode`），再校验必填参数
     const normalizedInput = applyAliasInputDefaults(tool, name, input);
-    const missingParams = findMissingRequiredParams(
-      tool.params,
-      normalizedInput
-    );
-    if (missingParams.length > 0) {
-      // BUG-F（2026-10-27）：与 `ToolRegistry` 共用同一文案（含"参数被截断"的可操作建议）
-      const detail = describeMissingRequiredParams(
-        input,
-        missingParams,
-        tool.params.map((p) => p.name)
-      );
-      logger.warn('工具调用缺少必填参数，拒绝执行（HTTP/CoreAPI 路径）', {
-        toolName: name,
-        missingParams,
-        receivedKeys: detail.receivedKeys,
-        ...(detail.parseErr
-          ? {
-              argsParseFailed: true,
-              argsRawLength: detail.parseErr.rawLength,
-            }
-          : {}),
-      });
-      return createToolResult(null, {
-        success: false,
-        error: detail.error,
-        newMessages: [{ role: 'system', content: detail.systemContent }],
-      });
-    }
+    const missingFailure = this.buildMissingParamsFailure(tool, name, input);
+    if (missingFailure) return missingFailure;
 
     // 防御性剥除解析失败保留键（合法调用不会携带；避免污染工具入参）
     const execInput =

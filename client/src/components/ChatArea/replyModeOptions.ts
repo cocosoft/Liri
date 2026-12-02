@@ -46,3 +46,19 @@ export const REPLY_MODES: readonly ReplyModeOption[] = REPLY_MODE_SPECS.map(
 export function toChatMode(mode: ReplyMode): ReplyChatMode {
   return REPLY_MODES.find((item) => item.key === mode)?.chatMode ?? "auto";
 }
+
+/**
+ * 选择器**显示**档位（P2b，2026-12-02）。
+ *
+ * 「快速」= 全局 `fastMode` 开 + 后端档位 `auto`（低成本模型）。
+ * 二者可能被不同入口改变（设置页 / `/fast` 命令），此时若仍显示「智能问答」，
+ * 用户看到的档位与实际使用的模型不同源。故显示值由本函数派生：
+ * - `fastMode === true` 且实际档位为 `auto` ⇒ 显示 `quick`；
+ * - 其余情况原样显示（`null` = 尚未读到，按未开启处理，不做猜测）。
+ */
+export function resolveDisplayedReplyMode(
+  mode: ReplyMode,
+  fastMode: boolean | null,
+): ReplyMode {
+  return fastMode === true && mode === "auto" ? "quick" : mode;
+}

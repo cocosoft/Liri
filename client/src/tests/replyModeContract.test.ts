@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { REPLY_MODE_SPECS } from "@shared/types/reply-mode";
 import {
   REPLY_MODES,
+  resolveDisplayedReplyMode,
   toChatMode,
   type ReplyChatMode,
 } from "../components/ChatArea/replyModeOptions";
@@ -33,5 +34,28 @@ describe("回答模式契约（前端投影）", () => {
       const expected: ReplyChatMode = spec.chatMode;
       expect(toChatMode(spec.key)).toBe(expected);
     }
+  });
+});
+
+describe("P2b：选择器显示值由 fastMode 派生", () => {
+  it("fastMode 开启且档位为 auto ⇒ 显示 quick", () => {
+    expect(resolveDisplayedReplyMode("auto", true)).toBe("quick");
+  });
+
+  it("fastMode 关闭 / 尚未读到 ⇒ 原样显示", () => {
+    expect(resolveDisplayedReplyMode("auto", false)).toBe("auto");
+    expect(resolveDisplayedReplyMode("auto", null)).toBe("auto");
+  });
+
+  it("显式档位不被 fastMode 覆盖（deep / code / creative / research）", () => {
+    for (const mode of ["deep", "code", "creative", "research"] as const) {
+      expect(resolveDisplayedReplyMode(mode, true)).toBe(mode);
+      expect(resolveDisplayedReplyMode(mode, false)).toBe(mode);
+    }
+  });
+
+  it("quick 本身保持 quick（含 fastMode 尚未读到的场景）", () => {
+    expect(resolveDisplayedReplyMode("quick", true)).toBe("quick");
+    expect(resolveDisplayedReplyMode("quick", null)).toBe("quick");
   });
 });

@@ -8,7 +8,9 @@ export default [
     ignores: [
       '**/hooks/**/*.js',
       '**/config.d.ts',
-      'src/analytics/AnalyticsService.d.ts'
+      'src/analytics/AnalyticsService.d.ts',
+      // 手工诊断脚本（非应用代码）：允许 console 输出，不参与产品 lint 口径
+      'tests/manual/**'
     ]
   },
   {

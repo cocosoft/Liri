@@ -272,6 +272,29 @@ describe('P3 报表 risk：显式声明优先，其余派生自 TOOL_EFFECTS（D
       expect(r.riskPerAction === true).toBe(TOOL_RISK_PER_ACTION.has(r.name));
     }
   });
+
+  /**
+   * 2026-12-02：**运行期登记**的按操作工具（如 `workflow:run-template`：list=read / run=write）
+   * 不在生成物里，必须由 `RuntimeToolMeta.riskPerAction` 声明 ⇒ 报表同样带出「按操作」。
+   */
+  it('运行期工具声明 riskPerAction ⇒ 报表带出（不依赖生成物）', () => {
+    const name = 'test_runtime_per_action_tool';
+    const dispose = registerRuntimeToolMeta(name, {
+      category: 'plugin',
+      pack: 'test-plugin',
+      riskClass: 'write',
+      riskPerAction: true,
+    });
+    try {
+      const entry = resolveToolVisibilityReport({ taskType: 'chat' }).find(
+        (r) => r.name === name
+      );
+      expect(entry?.risk).toBe('medium');
+      expect(entry?.riskPerAction).toBe(true);
+    } finally {
+      dispose();
+    }
+  });
 });
 
 describe('C-3b T3：工具描述附加（设置页展示半边）', () => {

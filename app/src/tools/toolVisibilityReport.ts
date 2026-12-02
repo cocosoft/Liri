@@ -345,7 +345,11 @@ export function resolveToolVisibilityReport(
           effective: effective ? 'visible' : 'hidden',
           reasons,
           risk: deriveRiskOf(name),
-          ...(TOOL_RISK_PER_ACTION.has(name) ? { riskPerAction: true } : {}),
+          // 2026-12-02：内建按操作工具（生成物）+ 运行期登记声明（如 workflow:run-template）
+          ...(TOOL_RISK_PER_ACTION.has(name) ||
+          runtimeMeta?.riskPerAction === true
+            ? { riskPerAction: true }
+            : {}),
           // P2：包与档位归属（`pack` 缺省 = 不在任何包）
           ...(pack ? { pack } : {}),
           inProfiles,

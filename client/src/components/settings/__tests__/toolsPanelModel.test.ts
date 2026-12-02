@@ -154,12 +154,22 @@ describe("风险徽标展示档（riskBadgeOf）", () => {
     expect(riskBadgeOf(entry({ name: "file_read", risk: "low" }))).toBeNull();
   });
 
-  it("riskPerAction 仅对 high 生效（中风险仍显示「写操作」）", () => {
+  it("中风险 + 按操作分档 ⇒ per-action（pdf 的 extract/info 为只读，不误标写操作）", () => {
     expect(
-      riskBadgeOf(
+      riskBadgeOf(entry({ name: "pdf", risk: "medium", riskPerAction: true })),
+    ).toBe("per-action");
+    expect(
+      requiresRiskConfirm(
         entry({ name: "pdf", risk: "medium", riskPerAction: true }),
+        "on",
       ),
-    ).toBe("medium");
+    ).toBe(false);
+  });
+
+  it("低风险 + 按操作分档（sleep 全动作只读）⇒ 不显示徽标", () => {
+    expect(
+      riskBadgeOf(entry({ name: "sleep", risk: "low", riskPerAction: true })),
+    ).toBeNull();
   });
 });
 

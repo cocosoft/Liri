@@ -95,12 +95,16 @@ describe('治理声明（2026-12-02 复核）', () => {
       expect(getRuntimeToolMeta(WORKFLOW_TEMPLATE_TOOL_NAME)?.riskClass).toBe(
         'write'
       );
+      expect(
+        getRuntimeToolMeta(WORKFLOW_TEMPLATE_TOOL_NAME)?.riskPerAction
+      ).toBe(true);
       const row = resolveToolVisibilityReport({ taskType: 'chat' }).find(
         (r) => r.name === WORKFLOW_TEMPLATE_TOOL_NAME
       );
       expect(row).toBeDefined();
       expect(row!.registration).toBe('registered');
       expect(row!.risk).toBe('medium');
+      expect(row!.riskPerAction).toBe(true);
     } finally {
       unregisterRuntimeToolMeta(WORKFLOW_TEMPLATE_TOOL_NAME);
       if (!existed) registry.unregisterTool(WORKFLOW_TEMPLATE_TOOL_NAME);

@@ -234,7 +234,9 @@ export function requiresRiskConfirm(
  *
  * `browser` / `computer_use` 这类按操作分档的工具，整工具 `risk=high` 只是最坏档；
  * 读动作实际按 `read` 放行 ⇒ 设置页显示「按操作」，不误导成"整工具都危险"。
- * 二次确认仍按 `risk === 'high'` 触发（`requiresRiskConfirm`），不受本展示影响。
+ * 中风险的 `pdf`（extract/info 只读、generate 才写）同理。
+ * 低风险且按操作（`sleep` 全动作只读）不显示徽标。二次确认仍按 `risk === 'high'`
+ * 触发（`requiresRiskConfirm`），不受本展示影响。
  *
  * 档位直接复用共享风险取值（`Exclude<…, "low">`）⇒ 不另立"未评估"字面量
  * （状态词汇唯一事实源在 `stateMachineCatalog.ts`，见 `lint:state-ratchet`）。
@@ -245,8 +247,10 @@ export type ToolRiskBadge =
   | null;
 
 export function riskBadgeOf(entry: SharedToolVisibilityEntry): ToolRiskBadge {
+  // 低风险不打扰（含全部动作只读的 `sleep`：按操作也没有需要提醒的写档）
   if (entry.risk === "low") return null;
-  if (entry.risk === "high" && entry.riskPerAction === true) return "per-action";
+  // 按操作分档：整工具档位只是最坏档 ⇒ 显示「按操作」，避免把只读动作误标成写/高危
+  if (entry.riskPerAction === true) return "per-action";
   return entry.risk;
 }
 

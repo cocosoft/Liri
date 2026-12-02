@@ -12,12 +12,11 @@
 | `powershell` | external | execution | — / shell / derived:sandboxLevel | no | 100000 | — | — | pass |
 | `repl` | local | execution | shell / shell / declared:static | no | 10000 | — | yes | pass |
 
-## external（12）
+## external（11）
 
 | 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
 |---|---|---|---|---|---|---|---|---|
 | `agent` | external | none | external / external / declared:static | no | — | — | yes | pass |
-| `ask_user_question` | external | none | — / external / derived:effects | yes | — | — | — | pass |
 | `broadcast` | external | none | — / external / derived:effects | no | — | — | — | pass |
 | `browser` | external | none | external / external / declared:dynamic | no | 100000 | — | — | pass |
 | `browser_vision` | external | none | — / external / derived:effects | no | — | — | — | pass |
@@ -108,4 +107,10 @@
 | `media_info` | none | none | read / read / declared:module | yes | — | — | — | pass |
 | `media_pdf_extract` | none | none | read / read / declared:module | yes | — | — | — | pass |
 | `media_qr_decode` | none | none | read / read / declared:module | yes | — | — | — | pass |
+
+## discuss（1）
+
+| 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
+|---|---|---|---|---|---|---|---|---|
+| `ask_user_question` | external | none | discuss / discuss / declared:static | yes | — | — | — | pass |
 

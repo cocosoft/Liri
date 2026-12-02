@@ -47,6 +47,7 @@ import {
   TOOL_NAME_CONSTANTS,
 } from '../../src/tools/toolNameConstants';
 import { TOOL_EFFECTS, resolveToolEffect } from '../../src/tools/toolEffects';
+import { TOOL_RISK_CLASSES } from '../../src/tools/toolRiskClass.generated';
 import { TOOL_NAMES } from '@openliri/infra/constants/toolNames.generated';
 import {
   attachToolDescriptions,
@@ -188,25 +189,45 @@ describe('P1 工具可见性报表', () => {
  * （`TOOL_EFFECTS` × 既有 D5 纯函数 `deriveFromLegacyEffects`），不得新写一张风险表（CS01）。
  * 本块即"派生口径"的守卫：一旦有人在报表里手写风险映射即红。
  */
-describe('P3 报表 risk：派生自 TOOL_EFFECTS（D5）', () => {
+describe('P3 报表 risk：显式声明优先，其余派生自 TOOL_EFFECTS（D5）', () => {
   const EXPECTED: Record<string, 'low' | 'medium' | 'high'> = {
     none: 'low',
     local: 'medium',
     external: 'high',
   };
+  /** 显式 `riskClass` → 展示档位（与报表 `RISK_LEVEL_OF_CLASS` 同口径） */
+  const EXPECTED_BY_CLASS: Record<
+    string,
+    'low' | 'medium' | 'high' | 'unknown'
+  > = {
+    read: 'low',
+    discuss: 'low',
+    write: 'medium',
+    shell: 'high',
+    external: 'high',
+    undeclared: 'unknown',
+  };
 
-  it('已声明效果的工具 ⇒ risk 与 sideEffect 一一对应（全量交叉，不手写名单）', () => {
+  it('已声明效果的工具 ⇒ risk 与显式声明 / sideEffect 一一对应（全量交叉，不手写名单）', () => {
     let checked = 0;
     for (const [name, effect] of Object.entries(TOOL_EFFECTS)) {
       const entry = byName.get(name);
       if (!entry) continue; // 不在常量表者（如 tool_search）不属本报表名字域
+      const explicit = TOOL_RISK_CLASSES[name];
       expect({ name, risk: entry.risk }).toEqual({
         name,
-        risk: EXPECTED[effect.sideEffect],
+        risk: explicit
+          ? EXPECTED_BY_CLASS[explicit]
+          : EXPECTED[effect.sideEffect],
       });
       checked++;
     }
     expect(checked).toBeGreaterThan(50); // 防空转
+  });
+
+  it('ask_user_question 显式 discuss ⇒ 低风险（不再因 external effects 误标高风险）', () => {
+    expect(TOOL_RISK_CLASSES.ask_user_question).toBe('discuss');
+    expect(byName.get('ask_user_question')?.risk).toBe('low');
   });
 
   it('未声明效果者（conditional 影子工具）⇒ 判 unknown（未评估），不再兜底 high（PR-4）', () => {

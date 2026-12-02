@@ -78,6 +78,9 @@ import type { ToolVisibilityOverrides } from './toolVisibilityOverrides';
 import { deriveFromLegacyEffects } from './toolCapability';
 import { resolveToolEffect } from './toolEffects';
 import { TOOL_NAMES } from '@openliri/infra/constants/toolNames.generated';
+// 2026-12-02（风险复核）：显式风险声明快照（由 gen:tool-governance 生成）——
+// 报表 risk 必须与权限层 `deriveToolRiskClass()` 同源，不能只按 TOOL_EFFECTS 派生。
+import { TOOL_RISK_CLASSES } from './toolRiskClass.generated';
 import type {
   ToolRiskClass,
   ToolRiskLevel,
@@ -177,6 +180,11 @@ function deriveRiskOf(name: string): ToolRiskLevel | 'unknown' {
   // `riskClass` 映射展示档位；未声明 ⇒ `unknown`（未评估，不谎报高风险）
   const declared = getRuntimeToolMeta(name)?.riskClass;
   if (declared) return RISK_LEVEL_OF_CLASS[declared];
+  // 2026-12-02（风险复核）：内建工具的**显式声明**优先于 effects 派生。
+  // 反例：`ask_user_question` 显式 `riskClass='discuss'` 且 `isReadOnly()===true`，
+  // 但 `TOOL_EFFECTS` 为 external（禁止盲重试，语义正确）⇒ 旧口径误标高风险。
+  const explicit = TOOL_RISK_CLASSES[name];
+  if (explicit) return RISK_LEVEL_OF_CLASS[explicit];
   const effect = resolveToolEffect(name);
   // PR-4：未声明效果（= 未接线的 conditional）⇒ 未评估，不再兜底 high
   if (!effect) return 'unknown';

@@ -65,6 +65,18 @@ const REPO_ROOT = resolve(APP_DIR, '..');
 const ARCH_DIR = join(REPO_ROOT, '.trae', 'architecture');
 const MATRIX_JSON = join(ARCH_DIR, 'tool-governance-matrix.json');
 const MATRIX_MD = join(ARCH_DIR, 'tool-governance-matrix.md');
+/**
+ * 显式风险声明快照（生成物）：供**可见性报表**与权限层同源。
+ *
+ * 背景（2026-12-02 风险复核）：报表此前只按 `TOOL_EFFECTS` 派生风险 ⇒
+ * `ask_user_question`（显式 `riskClass='discuss'`、`isReadOnly()===true`）被标成高风险。
+ */
+const RISK_CLASSES_TS = join(
+  APP_DIR,
+  'src',
+  'tools',
+  'toolRiskClass.generated.ts'
+);
 const EXCEPTIONS_JSON = join(ARCH_DIR, 'tool-governance-exceptions.json');
 const ENTRYPOINTS_JSON = join(ARCH_DIR, 'tool-execution-entrypoints.json');
 
@@ -359,6 +371,35 @@ function buildMatrixMd(rows: ToolRow[]): string {
   return `${lines.join('\n')}\n`;
 }
 
+/**
+ * 显式风险声明快照（生成物）。
+ *
+ * 只收录**显式声明**（`riskClass` / `riskClassFor({})` / 模块治理）的运行期工具；
+ * 未显式声明者由报表沿用 `TOOL_EFFECTS` 派生（保持既有口径）。
+ *
+ * 这样报表的 `risk` 与权限层 `deriveToolRiskClass()` 同源，避免「权限层按 discuss 放行、
+ * 设置页却标高风险」的双轨。
+ */
+function buildRiskClassesTs(rows: ToolRow[]): string {
+  const declared = rows
+    .filter((r) => r.runtimeRegistered && r.risk.declared)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const lines = [
+    '// ⚠️ 此文件由 `bun run gen:tool-governance` **自动生成**，请勿手改。',
+    '// 事实源：工具真实实例的 `riskClass` / `riskClassFor({})` / 模块治理声明。',
+    '// 用途：可见性报表的 `risk` 与权限层同源（显式声明优先；未声明者沿用 TOOL_EFFECTS）。',
+    '',
+    "import type { ToolRiskClass } from '@openliri/infra/utils/toolContract/Tool';",
+    '',
+    '/** 显式风险声明（仅收录有显式声明的运行期工具） */',
+    'export const TOOL_RISK_CLASSES: Readonly<Record<string, ToolRiskClass>> = {',
+    ...declared.map((r) => `  ${r.name}: '${r.risk.declared}',`),
+    '};',
+    '',
+  ];
+  return lines.join('\n');
+}
+
 /** 逐行扫描 `tool.execute(`（跳过注释与测试目录） */
 function scanEntrypoints(
   roots: string[]
@@ -416,6 +457,7 @@ function main(): number {
   const { rows, declaredNotInstantiated } = buildRows(exceptions);
   const matrixJson = buildMatrixJson(rows, declaredNotInstantiated);
   const matrixMd = buildMatrixMd(rows);
+  const riskClassesTs = buildRiskClassesTs(rows);
 
   const errors = [
     ...validateExceptions(
@@ -439,6 +481,7 @@ function main(): number {
     mkdirSync(ARCH_DIR, { recursive: true });
     writeFileSync(MATRIX_JSON, matrixJson, 'utf8');
     writeFileSync(MATRIX_MD, matrixMd, 'utf8');
+    writeFileSync(RISK_CLASSES_TS, riskClassesTs, 'utf8');
     console.log(
       `[tool-governance] 已生成矩阵：${rows.length} 工具（pass ${rows.filter((r) => r.verdict === 'pass').length} / accepted ${rows.filter((r) => r.verdict === 'accepted-gap').length} / gap ${gapRows.length}）`
     );
@@ -449,6 +492,9 @@ function main(): number {
     const currentMd = existsSync(MATRIX_MD)
       ? readFileSync(MATRIX_MD, 'utf8')
       : '';
+    const currentRiskClasses = existsSync(RISK_CLASSES_TS)
+      ? readFileSync(RISK_CLASSES_TS, 'utf8')
+      : '';
     if (currentJson !== matrixJson) {
       errors.push(
         'tool-governance-matrix.json 与事实源不一致（运行 gen:tool-governance）'
@@ -457,6 +503,11 @@ function main(): number {
     if (currentMd !== matrixMd) {
       errors.push(
         'tool-governance-matrix.md 与事实源不一致（运行 gen:tool-governance）'
+      );
+    }
+    if (currentRiskClasses !== riskClassesTs) {
+      errors.push(
+        'toolRiskClass.generated.ts 与事实源不一致（运行 gen:tool-governance）'
       );
     }
   }

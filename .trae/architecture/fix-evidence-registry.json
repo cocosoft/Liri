@@ -20133,6 +20133,36 @@
       "changelog": [],
       "reopenWhen": "HTTP 执行出口再次丢弃 failureKind / 缺参在授权前未拦截 / 工具名不做 URL 解码时重开。（全文见 archive/evidence-detail.jsonl#TOOL-HTTP-EXEC-FAIL-ATTR）",
       "notes": "根因：HTTP 执行入口先 authorizeToolCall、后校验必填参数 ⇒ bash {} 生成审批卡；mapToolExecutionResult 用 success ?? true 且丢弃 failureKind；ask/deny/缺参分支无 success；路由不解码 %3A。修法：新增 ToolMan…（全文见 archive/evidence-detail.jsonl#TOOL-HTTP-EXEC-FAIL-ATTR）"
+    },
+    {
+      "id": "TOOL-RISK-DISPLAY-DECL",
+      "title": "可见性报表风险与权限层声明脱节：只读/discuss 工具被误标高风险",
+      "source": "浏览器面板核验 + 治理矩阵逐工具对照（2026-12-02）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/tools/AskUserQuestionTool/AskUserQuestionTool.ts",
+        "app/src/tools/toolVisibilityReport.ts",
+        "app/src/tools/toolRiskClass.generated.ts",
+        "app/scripts/gen-tool-governance.ts"
+      ],
+      "tests": [
+        "app/tests/tools/toolVisibilityReport.test.ts",
+        "app/tests/tools/ask-user-question.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "报表 risk 再次只按 TOOL_EFFECTS 派生、或未显式声明工具再次被误标高风险时重开。（全文见 archive/evidence-detail.jsonl#TOOL-RISK-DISPLAY-DECL）",
+      "notes": "根因：deriveRiskOf 对内置工具只读 TOOL_EFFECTS；ask_user_question 显式 riskClass=discuss 且 isReadOnly=true，但 effects=external（禁止盲重试）⇒ 面板标高风险，与权限层双轨。修法：gen:tool-governance 生…（全文见 archive/evidence-detail.jsonl#TOOL-RISK-DISPLAY-DECL）"
     }
   ]
 }

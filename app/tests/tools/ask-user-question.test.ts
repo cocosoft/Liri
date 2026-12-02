@@ -69,5 +69,7 @@ describe('AskUserQuestionTool 契约', () => {
   it('④ 标记 requiresUserInteraction ⇒ 走 question 通道（现为唯一交互入口，失联即链路不可用）', () => {
     expect(new AskUserQuestionTool().requiresUserInteraction()).toBe(true);
     expect(new AskUserQuestionTool().isReadOnly()).toBe(true);
+    // 2026-12-02（风险复核）：纯交互工具不应派生为高风险（此前 external ⇒ 高风险）
+    expect(new AskUserQuestionTool().getRiskClass()).toBe('discuss');
   });
 });

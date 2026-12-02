@@ -752,6 +752,9 @@ const zhSettings = {
     toolsRiskHigh: "高风险",
     toolsRiskMedium: "写操作",
     toolsRiskUnknown: "未评估",
+    toolsRiskPerAction: "按操作",
+    toolsRiskPerActionHint:
+      "读取类动作按只读放行；导航/点击/输入等写操作仍需审批",
     toolsRiskConfirmTitle: "确认把高风险工具 {{name}} 设为对模型可见？",
     toolsRiskConfirmBody:
       "可见不代表放行：开启后模型能看到并申请调用该工具，但实际执行仍需你逐次审批，且受文件路径与沙箱限制。",

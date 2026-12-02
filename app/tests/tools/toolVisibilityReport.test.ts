@@ -48,6 +48,7 @@ import {
 } from '../../src/tools/toolNameConstants';
 import { TOOL_EFFECTS, resolveToolEffect } from '../../src/tools/toolEffects';
 import { TOOL_RISK_CLASSES } from '../../src/tools/toolRiskClass.generated';
+import { TOOL_RISK_PER_ACTION } from '../../src/tools/toolRiskClass.generated';
 import { TOOL_NAMES } from '@openliri/infra/constants/toolNames.generated';
 import {
   attachToolDescriptions,
@@ -254,6 +255,21 @@ describe('P3 报表 risk：显式声明优先，其余派生自 TOOL_EFFECTS（D
       const asShared: SharedToolVisibilityEntry = r;
       expect(asShared.name).toBe(r.name);
       expect(asShared.reasons).toEqual(r.reasons);
+    }
+  });
+
+  /**
+   * 2026-12-02：**按操作分档**标记与生成物同源。
+   *
+   * `browser` / `computer_use` 的整工具 `risk=high` 只是最坏档（读动作实际按 `read` 放行）；
+   * 报表必须带 `riskPerAction`，设置页才能显示「按操作」而非误导成"整工具都危险"。
+   */
+  it('按操作分档：browser / computer_use 带 riskPerAction，且与生成物一致', () => {
+    for (const name of ['browser', 'computer_use']) {
+      expect(byName.get(name)?.riskPerAction).toBe(true);
+    }
+    for (const r of report) {
+      expect(r.riskPerAction === true).toBe(TOOL_RISK_PER_ACTION.has(r.name));
     }
   });
 });

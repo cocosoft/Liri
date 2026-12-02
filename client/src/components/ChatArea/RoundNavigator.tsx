@@ -60,11 +60,11 @@ const RAIL_SUMMARY_CHARS = 24;
 /**
  * 轮次导航器 — 在消息列表左侧显示对话轮次（B1，2026-10-30）。
  *
- * 形态（2026-11-05 改版，对标 ChatGPT / Copilot 的「对话刻度」）：
- * - **静止只留刻度**：每轮 = 2px 短横线，当前轮加粗为蓝色，不再常显数字与摘要；
- * - **单条悬浮**：hover/focus 某一刻度时，在该行右侧浮出「#轮号 + 摘要」卡片；
- *   卡片渲染在滚动容器之外（用 `getBoundingClientRect` 定位），长会话也不会被裁；
- * - 导航条整体仅 ~16px 宽，**不遮挡正文**（旧实现 hover 展开 68px 会压住内容）；
+ * 形态（2026-12-02 真机反馈改版）：
+ * - **静止只留刻度**：细轨（16px）不遮挡正文，当前轮加粗为蓝色；
+ * - **悬停 / 聚焦展开**：鼠标移入（或键盘聚焦）后横向展开为「轮号 + 摘要」列表，
+ *   每行 ≥16px 高、可滚动、点击跳转；移出自动收起。
+ *   旧实现每轮只有 8×2px 刻度、间隔 4px，真机上几乎无法精准点击（用户反馈"难用"）。
  * - 保留：点击跳转（经 `chatInspectorStore.highlightedRoundId` → 虚拟列表内部滚动）、
  *   当前轮高亮、「更早 N 轮未加载」入口、流式中（脉冲）/ 跨午夜（靛色）标记；
  * - 轮数多时导航条自身可滚动（`max-h-[70vh]`）。
@@ -84,19 +84,7 @@ function RoundNavigator({
   const { t } = useTranslation();
   /** 当前活跃轮的**绝对轮号**（0 = 尚未定位） */
   const [activeRound, setActiveRound] = useState<number>(0);
-  /** 悬浮摘要卡：记录「哪一轮 + 容器内纵向位置」——卡片渲染在滚动容器之外，避免被裁 */
-  const [detail, setDetail] = useState<{ index: number; top: number } | null>(
-    null,
-  );
-  const wrapperRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const showDetail = useCallback((index: number, el: HTMLElement) => {
-    const wrap = wrapperRef.current;
-    if (!wrap) return;
-    const wrapRect = wrap.getBoundingClientRect();
-    const rect = el.getBoundingClientRect();
-    setDetail({ index, top: rect.top - wrapRect.top + rect.height / 2 });
-  }, []);
   /** 目标消息 id → 由持有 virtualizer 的列表内部滚动（P0-6，见 handleRoundClick 注释） */
   const setHighlightedRoundId = useChatInspectorStore(
     (s) => s.setHighlightedRoundId,
@@ -289,29 +277,27 @@ function RoundNavigator({
     return null;
   }
 
-  const detailRow = detail
-    ? rows.find((r) => r.absIndex === detail.index)
-    : undefined;
-
   return (
-    <div
-      ref={wrapperRef}
-      className="absolute left-0 top-0 bottom-0 z-10 pointer-events-none"
-    >
-      {/* 2026-11-05（对标 ChatGPT / Copilot 的「对话刻度」）：
-          静止只留 2px 刻度；hover 单条时在右侧浮出摘要卡（卡片在滚动容器外，不被裁剪）。
-          轮号保留在 sr-only（读屏/测试）与悬浮卡里，视觉上靠位置与高亮识别。 */}
+    <div className="absolute left-0 top-0 bottom-0 z-10 pointer-events-none">
+      {/* 2026-12-02 真机反馈：旧版每轮只有 8×2px 刻度（间隔 4px），几乎无法精准点击。
+          现在默认仍是细轨，悬停 / 键盘聚焦后横向展开为「轮号 + 摘要」列表：
+          行高 ≥16px、可滚动、点击跳转；移出自动收起，静止时不遮挡正文。 */}
       <div
         ref={listRef}
-        className="group absolute left-1 top-1/2 flex max-h-[70vh] w-4 -translate-y-1/2 flex-col items-center gap-1 overflow-y-auto rounded-full border border-gray-200 bg-white/70 px-0.5 py-1.5 opacity-70 shadow-sm backdrop-blur transition-opacity hover:opacity-100 dark:border-gray-700 dark:bg-gray-800/70 pointer-events-auto"
+        className="group absolute left-1 top-1/2 flex max-h-[70vh] w-4 -translate-y-1/2 flex-col items-stretch gap-0.5 overflow-x-hidden overflow-y-auto rounded-lg border border-gray-200 bg-white/70 px-0.5 py-1.5 opacity-70 shadow-sm backdrop-blur transition-[width,background-color,opacity] duration-150 hover:w-56 hover:bg-white/95 hover:opacity-100 focus-within:w-56 focus-within:bg-white/95 focus-within:opacity-100 dark:border-gray-700 dark:bg-gray-800/70 dark:hover:bg-gray-800/95 dark:focus-within:bg-gray-800/95 pointer-events-auto"
       >
+        {/* 展开态标题（静止时隐藏，不占正文空间） */}
+        <div className="hidden shrink-0 items-center px-1 pb-0.5 text-[10px] text-gray-500 group-hover:flex group-focus-within:flex dark:text-gray-400">
+          {t("chat.roundNavTitle")}
+        </div>
+
         {/* P1-6a：更早轮次未加载入口（尾部分页下，已加载的只是最后若干轮）。
             仅在 `hasOlder`（后端确认有更早消息）时出现——避免把"总量与已加载轮数之差"
             当成"未加载轮数"而误导（该差值只在总量=用户提问轮时等价）。 */}
         {hasOlder && (
           <button
             onClick={onLoadOlder}
-            className="flex h-3 w-3 shrink-0 items-center justify-center rounded-full text-[8px] text-gray-400 transition-colors hover:bg-gray-200 hover:text-gray-600 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+            className="flex h-4 w-full shrink-0 items-center justify-center gap-1 rounded px-0.5 text-[10px] text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 group-hover:justify-start group-hover:px-1 dark:hover:bg-gray-700 dark:hover:text-gray-200"
             title={
               unloadedRounds > 0
                 ? t("chat.roundsUnloaded", { count: unloadedRounds })
@@ -319,7 +305,12 @@ function RoundNavigator({
             }
             aria-label={t("chat.roundsUnloadedNoCount")}
           >
-            ↑
+            <span aria-hidden="true">↑</span>
+            <span className="hidden truncate group-hover:block">
+              {unloadedRounds > 0
+                ? t("chat.roundsUnloaded", { count: unloadedRounds })
+                : t("chat.roundsUnloadedNoCount")}
+            </span>
           </button>
         )}
 
@@ -328,37 +319,51 @@ function RoundNavigator({
           const tickClass = row.isCurrentStreaming
             ? "h-1 w-3 animate-pulse bg-blue-400"
             : row.crossesMidnight
-              ? "h-0.5 w-2 bg-indigo-400 hover:w-3"
+              ? "h-0.5 w-2 bg-indigo-400"
               : isActive
                 ? "h-1 w-3 bg-blue-500"
                 : row.loaded
-                  ? "h-0.5 w-2 bg-gray-300 hover:w-3 hover:bg-gray-500 dark:bg-gray-600"
+                  ? "h-0.5 w-2 bg-gray-300 dark:bg-gray-600"
                   : "h-0.5 w-2 bg-gray-200 dark:bg-gray-700";
+          /** 展开态：轮号与摘要的可见文案；静止时 `hidden`，仅留刻度 */
+          const numberClass = `hidden w-6 shrink-0 text-right text-[10px] tabular-nums group-hover:block group-focus-within:block ${
+            isActive
+              ? "font-medium text-blue-600 dark:text-blue-400"
+              : row.loaded
+                ? "text-gray-500 dark:text-gray-400"
+                : "text-gray-400 dark:text-gray-500"
+          }`;
 
           return (
             <div
               key={row.absIndex}
               data-round-active={isActive ? "true" : undefined}
               data-round-unloaded={row.loaded ? undefined : "true"}
-              className="relative flex shrink-0 items-center justify-center"
-              onMouseEnter={(e) =>
-                showDetail(row.absIndex, e.currentTarget as HTMLElement)
-              }
-              onMouseLeave={() => setDetail(null)}
+              className="relative flex min-h-4 shrink-0 items-center"
             >
               {row.loaded ? (
                 <button
-                  onClick={() => handleRoundClick(row)}
-                  onFocus={(e) =>
-                    showDetail(row.absIndex, e.currentTarget as HTMLElement)
-                  }
-                  onBlur={() => setDetail(null)}
+                  onClick={(e) => {
+                    handleRoundClick(row);
+                    // 鼠标点击后不保留焦点 ⇒ `focus-within` 展开态随移出收起；
+                    // 键盘（Enter/Space）保留焦点，展开态继续可用。
+                    if (!e.currentTarget.matches(":focus-visible")) {
+                      e.currentTarget.blur();
+                    }
+                  }}
                   aria-label={t("chat.roundNavRoundAria", {
                     count: row.absIndex,
                   })}
-                  className={`block cursor-pointer rounded-full transition-all duration-150 ${tickClass}`}
+                  className="flex h-4 w-full min-w-0 items-center justify-center gap-1.5 rounded px-1 text-left transition-colors hover:bg-gray-100 group-hover:justify-start group-focus-within:justify-start dark:hover:bg-gray-700"
                 >
-                  <span className="sr-only">{row.absIndex}</span>
+                  <span
+                    aria-hidden="true"
+                    className={`block shrink-0 rounded-full ${tickClass}`}
+                  />
+                  <span className={numberClass}>{row.absIndex}</span>
+                  <span className="hidden min-w-0 flex-1 truncate text-[10px] text-gray-600 group-hover:block group-focus-within:block dark:text-gray-300">
+                    {row.summary}
+                  </span>
                 </button>
               ) : (
                 // B2：未加载轮 —— 只有摘要，消息不在虚拟列表中 ⇒ 不提供点击（点击无法定位）
@@ -367,32 +372,22 @@ function RoundNavigator({
                     count: row.absIndex,
                   })}
                   data-round-id={row.absIndex}
-                  className={`block rounded-full ${tickClass}`}
+                  className="flex h-4 w-full min-w-0 items-center justify-center gap-1.5 rounded px-1 group-hover:justify-start group-focus-within:justify-start"
                 >
-                  <span className="sr-only">{row.absIndex}</span>
+                  <span
+                    aria-hidden="true"
+                    className={`block shrink-0 rounded-full ${tickClass}`}
+                  />
+                  <span className={numberClass}>{row.absIndex}</span>
+                  <span className="hidden min-w-0 flex-1 truncate text-[10px] text-gray-400 group-hover:block group-focus-within:block dark:text-gray-500">
+                    {row.summary}
+                  </span>
                 </span>
               )}
-              {/* 摘要常驻 DOM（读屏 / 既有测试口径），视觉上只在悬浮卡出现 */}
-              <span className="sr-only">{row.summary}</span>
             </div>
           );
         })}
       </div>
-
-      {/* 悬浮摘要卡：贴刻度右侧、跟随被 hover 的行；超出滚动容器也不被裁 */}
-      {detail && detailRow && (
-        <div
-          className="absolute left-6 z-20 w-56 -translate-y-1/2 rounded bg-gray-800 px-2 py-1 text-[10px] leading-snug text-white shadow-lg whitespace-normal break-words dark:bg-gray-700"
-          style={{ top: detail.top }}
-        >
-          <span className="mr-1 font-medium text-blue-300">
-            #{detailRow.absIndex}
-          </span>
-          <span className="mr-1 text-gray-400">·</span>
-          {detailRow.summary}
-          <div className="absolute left-[-3px] top-1/2 h-1.5 w-1.5 -translate-y-1/2 rotate-45 bg-gray-800 dark:bg-gray-700" />
-        </div>
-      )}
     </div>
   );
 }

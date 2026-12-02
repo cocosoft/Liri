@@ -799,6 +799,7 @@ const zhBase = {
     // P1-6a（D8 = 统一到总量 + 尾锚定）：轮次导航器文案
     roundNavExpand: "{{count}} 轮对话 · 点击展开导航",
     roundNavExpandAria: "{{count}} 轮对话，点击展开轮次导航",
+    roundNavTitle: "轮次",
     roundNavCollapse: "折叠轮次导航",
     roundNavRoundAria: "第 {{count}} 轮，点击跳转",
     // B2（2026-10-30）：未加载轮次只显示摘要（不可点击 —— 消息不在虚拟列表，无法定位）

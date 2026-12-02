@@ -9275,3 +9275,14 @@
 {"id":"TOOL-HTTP-EXEC-FAIL-ATTR","k":"code#2","i":0,"c":"app/src/runtime/api/CoreAPI.ts"}
 {"id":"TOOL-HTTP-EXEC-FAIL-ATTR","k":"code#3","i":0,"c":"app/src/infrastructure/http/handlers/routes/tool-media-routes.ts"}
 {"id":"TOOL-HTTP-EXEC-FAIL-ATTR","k":"tests#0","i":0,"c":"app/tests/tools/toolManagerRequiredParams.test.ts"}
+{"id":"TOOL-RISK-DISPLAY-DECL","k":"title","i":0,"c":"可见性报表风险与权限层声明脱节：只读/discuss 工具被误标高风险"}
+{"id":"TOOL-RISK-DISPLAY-DECL","k":"source","i":0,"c":"浏览器面板核验 + 治理矩阵逐工具对照（2026-12-02）"}
+{"id":"TOOL-RISK-DISPLAY-DECL","k":"reopenWhen","i":0,"c":"报表 risk 再次只按 TOOL_EFFECTS 派生、或未显式声明工具再次被误标高风险时重开。"}
+{"id":"TOOL-RISK-DISPLAY-DECL","k":"notes","i":0,"c":"根因：deriveRiskOf 对内置工具只读 TOOL_EFFECTS；ask_user_question 显式 riskClass=discuss 且 isReadOnly=true，但 effects=external（禁止盲重试）⇒ 面板标高风险，与权限层双轨。"}
+{"id":"TOOL-RISK-DISPLAY-DECL","k":"notes","i":1,"c":"修法：gen:tool-governance 生成 TOOL_RISK_CLASSES 快照；报表显式声明优先、其余沿用 effects；ask 工具显式 discuss。effects 保持 external（重复提问不盲重试）。"}
+{"id":"TOOL-RISK-DISPLAY-DECL","k":"code#0","i":0,"c":"app/src/tools/AskUserQuestionTool/AskUserQuestionTool.ts"}
+{"id":"TOOL-RISK-DISPLAY-DECL","k":"code#1","i":0,"c":"app/src/tools/toolVisibilityReport.ts"}
+{"id":"TOOL-RISK-DISPLAY-DECL","k":"code#2","i":0,"c":"app/src/tools/toolRiskClass.generated.ts"}
+{"id":"TOOL-RISK-DISPLAY-DECL","k":"code#3","i":0,"c":"app/scripts/gen-tool-governance.ts"}
+{"id":"TOOL-RISK-DISPLAY-DECL","k":"tests#0","i":0,"c":"app/tests/tools/toolVisibilityReport.test.ts"}
+{"id":"TOOL-RISK-DISPLAY-DECL","k":"tests#1","i":0,"c":"app/tests/tools/ask-user-question.test.ts"}

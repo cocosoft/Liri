@@ -67,6 +67,9 @@ export const TOOL_EFFECTS: Record<ToolName, ToolEffect> = {
   agent: EXTERNAL,
   // Q-18（2026-10-23）：`agents_list` 接线 —— 只读运行态投影（不启停代理）
   agents_list: NONE,
+  // 2026-12-02（风险复核）：保持 EXTERNAL —— 重复提问 = 重复打扰用户 ⇒ 禁止盲重试
+  // （`toolEffects.test.ts` 已锁定该语义）。风险类别由工具显式声明 `discuss`，
+  // 可见性报表读显式声明（不再由 effects 派生为高风险）。
   ask_user_question: EXTERNAL,
   // 2026-10-16：`propose_plan` 已下线 ⇒ 其 effects 声明随之移除（`Record<ToolName,…>` 亦会强制）。
   audio_play: NONE,

@@ -97,6 +97,15 @@ export class AskUserQuestionTool extends BaseTool {
   override tags = [ToolTag.AI];
 
   /**
+   * 2026-12-02（风险复核）：向用户提问是**纯交互**（无副作用），不应因
+   * `TOOL_EFFECTS.ask_user_question = external` 被派生为高风险。
+   *
+   * 显式声明 `discuss` ⇒ 权限层按「纯对话」放行、可见性报表显示低风险；
+   * `TOOL_EFFECTS` 仍保持 `external`（重试策略 / 不可信来源拦截语义不变）。
+   */
+  override readonly riskClass = 'discuss' as const;
+
+  /**
    * U-03（2026-11-23）：模型可见出参结构。
    * `data` 是 `JSON.stringify(AskUserQuestionResult)`（questionId/question/answers/timestamp/
    * questionType）⇒ 标量 string（与 `send_message` 同型，不臆造对象结构）；

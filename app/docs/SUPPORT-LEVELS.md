@@ -69,7 +69,7 @@
 |---|---|---|---|
 | `agent` | core | `app/tests/agent/agentAssignment.test.ts`（测试文件名） | external · pass |
 | `agents_list` | core | `app/tests/tools/agentsListTool.test.ts`（测试文件名） | read · pass |
-| `ask_user_question` | core | `app/tests/tools/ask-user-question.test.ts`（测试文件名） | external · pass |
+| `ask_user_question` | core | `app/tests/tools/ask-user-question.test.ts`（测试文件名） | discuss · pass |
 | `audio_play` | community | —（无专属测试） | read · pass |
 | `bash` | core | `app/tests/permission/bashPermissionInjection.test.ts`（测试文件名） | shell · pass |
 | `brief` | core | `app/tests/commands/briefCommand.test.ts`（测试文件名） | write · pass |

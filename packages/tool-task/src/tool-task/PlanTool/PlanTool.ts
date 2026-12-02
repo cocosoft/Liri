@@ -14,7 +14,10 @@ import type {
   ToolProgressData,
   ToolValidationResult,
 } from '@openliri/infra/utils/toolContract';
-import type { Tool, ToolRiskClass } from '@openliri/infra/utils/toolContract/Tool';
+import type {
+  Tool,
+  ToolRiskClass,
+} from '@openliri/infra/utils/toolContract/Tool';
 import { ToolTag } from '@openliri/infra/utils/toolContract/Tool';
 import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
 import { PlanToolOutputSchema, PlanToolOutputJsonSchema } from './schemas';

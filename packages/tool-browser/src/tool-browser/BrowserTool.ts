@@ -230,7 +230,11 @@ export class BrowserTool extends BaseTool<BrowserToolInput, BrowserToolOutput> {
     if (action === 'screenshot') {
       return input['analyze'] === true ? 'external' : 'read';
     }
-    if (action === 'get_tabs' || action === 'get_content' || action === 'close') {
+    if (
+      action === 'get_tabs' ||
+      action === 'get_content' ||
+      action === 'close'
+    ) {
       return 'read';
     }
     return 'external';

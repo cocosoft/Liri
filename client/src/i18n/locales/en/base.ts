@@ -949,6 +949,8 @@ const enBase = {
     toolCallsCount: "{{count}} tool calls",
     // 2026-11-24 (frontend task panel governance · batch 1): semantic process stats
     processStageLabel: "Process",
+    // 2026-12-02 (user decision, option 1): process groups hidden by default
+    viewProcess: "View process",
     processStatsEditedFiles: "{{count}} files edited",
     processStatsReadFiles: "{{count}} files read",
     processStatsSearches: "{{count}} searches",

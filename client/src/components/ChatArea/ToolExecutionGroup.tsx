@@ -37,6 +37,11 @@ interface ToolExecutionGroupProps {
    * 同时作为工具态派生的 `isStreaming` 兜底（历史/消息级 `tool_call` 块不带该字段）。
    */
   isStreaming?: boolean;
+  /**
+   * 初始展开（2026-12-02）：由「查看过程」入口点开时传 `true`，
+   * 保证**一次点击**就能看到工具行，而不是只恢复一张折叠卡片。
+   */
+  defaultExpanded?: boolean;
 }
 
 /**
@@ -94,7 +99,11 @@ function ThinkingRow({
   );
 }
 
-function ToolExecutionGroup({ blocks, isStreaming }: ToolExecutionGroupProps) {
+function ToolExecutionGroup({
+  blocks,
+  isStreaming,
+  defaultExpanded,
+}: ToolExecutionGroupProps) {
   const { t } = useTranslation();
   // P0-5 修复：精准 selector 订阅，避免每个 chunk 触发工具卡片重渲染
   const readFileToPreview = useChatStore((s) => s.readFileToPreview);
@@ -134,17 +143,19 @@ function ToolExecutionGroup({ blocks, isStreaming }: ToolExecutionGroupProps) {
       });
     }
   }, [isGroupStreaming, blocks]);
-  const [collapsed, setCollapsed] = useState(!isGroupStreaming);
+  const [collapsed, setCollapsed] = useState(
+    defaultExpanded === true ? false : !isGroupStreaming,
+  );
   const prevStreaming = useRef(false);
 
   useEffect(() => {
     const wasStreaming = prevStreaming.current;
     prevStreaming.current = isGroupStreaming;
 
-    if (wasStreaming && !isGroupStreaming) {
+    if (wasStreaming && !isGroupStreaming && defaultExpanded !== true) {
       setCollapsed(true);
     }
-  }, [isGroupStreaming]);
+  }, [isGroupStreaming, defaultExpanded]);
 
   const toolName = useMemo(() => {
     for (const block of blocks) {

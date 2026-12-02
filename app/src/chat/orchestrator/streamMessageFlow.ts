@@ -1857,14 +1857,13 @@ export async function* runStreamMessage(
       'toolTurns.completed': host.toolRoundCount,
     });
 
-    // 项1（会话排查 2026-08-13）：发送完成后的后台预压缩——压缩结果写回会话，
-    // 下一轮窗口更小（可能 skip/warn 而非触发慢 Tier3），把 Tier3 的等待从
-    // "用户发送前"转移到"发送后后台"。fire-and-forget 不阻塞本轮；
-    // 长度守卫（compactSessionInBackground 内部）防覆盖压缩期间新增消息。
-    // 前端可见性（2026-08-19）：水位接近触发阈值（复用 policy 真实阈值，CS01 不重复定义）
-    // 时发射"后台压缩进行中"状态块，提示用户上下文较长已进入后台压缩
-    // P2-1n（2026-10-10）：水位判定（阈值/比值/文案）外移为 `buildBackgroundCompactionNotice`
-    //（未达阈值返回 `null` ⇒ 不造无意义噪声块）；`yield` 动作留在此处。
+    // 项1（2026-08-13）：发送完成后后台预压缩（结果写回会话，下轮窗口更小；
+    // fire-and-forget 不阻塞本轮；长度守卫防覆盖并发新增）。
+    // 2026-12-02（真机 session_mwq5ookl21aa28ea96）：**必须在 _finalizeStreamMessage 之后启动** ——
+    // 旧顺序快照到流式中间态，finalize 改写最后一条 assistant ⇒ 指纹不一致 ⇒ CAS 误判
+    // "并发修改" ⇒ 同一快照被完整 Tier3 重压两遍（实测 7+7 批 / 108s）；顺序即契约。
+    // 前端可见性（2026-08-19）：水位接近阈值时发射"后台压缩进行中"状态块（P2-1n 判定外移
+    // 为 `buildBackgroundCompactionNotice`；未达阈值返回 `null`）。
     const bgCompactionNotice = buildBackgroundCompactionNotice({
       messages: session.messages,
       model: turnModel,
@@ -1873,20 +1872,6 @@ export async function* runStreamMessage(
     if (bgCompactionNotice) {
       yield bgCompactionNotice;
     }
-    void compactionOrchestrator
-      .compactSessionInBackground(
-        () => session.messages as unknown as ChatMessage[],
-        (messages) => {
-          session.messages = messages as unknown as typeof session.messages;
-        },
-        { model: turnModel || '', sessionId: session.id }
-      )
-      .catch((err) =>
-        logger.warn('compaction:bg_failed', {
-          sessionId: session.id,
-          error: err instanceof Error ? err.message : String(err),
-        })
-      );
 
     // P2-3.5: 资源清理 + 持久化 + 构建返回消息
     // 工具调用轮次的 `turn/end` 由 `_finalizeStreamMessage` 落盘后补写（见上方 P0-fix-3），
@@ -1904,6 +1889,21 @@ export async function* runStreamMessage(
       toolLoopTermination
     );
     turnTrace.ended = true;
+
+    void compactionOrchestrator // 2026-12-02：必须在 finalize 之后（防 CAS 误判重压，见上）
+      .compactSessionInBackground(
+        () => session.messages as unknown as ChatMessage[],
+        (messages) => {
+          session.messages = messages as unknown as typeof session.messages;
+        },
+        { model: turnModel || '', sessionId: session.id }
+      )
+      .catch((err) =>
+        logger.warn('compaction:bg_failed', {
+          sessionId: session.id,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      );
     return finalized;
   } finally {
     // U-18/S7（2026-10-18）：终态提交片段外移 `./streamMessageFinalize`（逐字搬迁）——

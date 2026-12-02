@@ -20569,6 +20569,38 @@
       "changelog": [],
       "reopenWhen": "研究任务再次无法被用户中止、或无停止入口/端点时重开。（全文见 archive/evidence-detail.jsonl#RESEARCH-STOP-ABORT）",
       "notes": "后端按 sessionId 持有 AbortController 并新增 /v1/research/stop（幂等）；中止后以 pdca:stage:fail status=cancelled 收口，不写错误日志；编排器在候选生成/批评/聚合三个阶段之间检查信号，callModel 在流式 chunk 间检查并关闭底…（全文见 archive/evidence-detail.jsonl#RESEARCH-STOP-ABORT）"
+    },
+    {
+      "id": "RESEARCH-STOP-AFTER-RELOAD",
+      "title": "刷新后研究任务无法停止：实时事件流为空，进行中判据与停止入口一起消失，但后端仍在跑",
+      "source": "2026-12-02 真机回归收尾（停止功能上线后刷新页面复测）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/infrastructure/http/handlers/research-handlers.ts",
+        "app/src/infrastructure/http/handlers/routes/plan-flow-routes.ts",
+        "client/src/services/planService.ts",
+        "client/src/services/endpoints.ts",
+        "client/src/components/ChatArea/ChatArea.tsx",
+        "client/src/components/ChatArea/StatusFloatBar.tsx"
+      ],
+      "tests": [
+        "app/tests/http/researchStop.test.ts",
+        "app/tests/http/planFlowRoutesInventory.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "刷新/重进会话后再次看不到进行中的研究任务或停止入口时重开。（全文见 archive/evidence-detail.jsonl#RESEARCH-STOP-AFTER-RELOAD）",
+      "notes": "新增 GET /v1/research/status?sessionId=…（与停止端点共用 activeResearch 事实源）；ChatArea 按会话 id 查一次并仅在 running 时恢复 taskId，事件终态或 stop 成功后清空；StatusFloatBar 的渲染闸门与状态文案纳入 resea…（全文见 archive/evidence-detail.jsonl#RESEARCH-STOP-AFTER-RELOAD）"
     }
   ]
 }

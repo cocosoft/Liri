@@ -26,6 +26,18 @@ export interface ConfigToolInput {
   value?: any;
 }
 
+/**
+ * `data` 的文本渲染（`output` 契约为 string）。
+ *
+ * 2026-12-02（B3）：`get` 可能读到任意类型（对象 / 数字 / 布尔 / undefined），
+ * 不能再把原值直接塞进 `output`（类型谎言，且下游 `String()` 结果不可预期）。
+ */
+function toOutputText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  const json = JSON.stringify(value);
+  return json === undefined ? String(value) : json;
+}
+
 export class ConfigTool extends BaseTool<ConfigToolInput> {
   name = TOOL_NAME_CONSTANTS.config;
   description = 'Manage application configuration';
@@ -34,16 +46,23 @@ export class ConfigTool extends BaseTool<ConfigToolInput> {
 
   /**
    * U-03（2026-11-23）：模型可见出参结构。
-   * 实测出口：成功 `{success:true, output}`（`get` 为读到的配置值，任意类型；
-   * `set`/`delete`/`list` 为回执文本），失败 `{success:false, error}`。
+   *
+   * 2026-12-02（B3）：`data` = 结构化主载荷（与其它工具一致，消费方读 `data` 即可）；
+   * `output` = 同载荷的**文本**渲染（`output` 的类型是 string，此前 `get` 把任意类型塞进
+   * `output` 属类型谎言，且 HTTP 出口把它映射到 `result`、`data` 恒为 null）。
    */
   override outputJsonSchema = {
     type: 'object',
     properties: {
       success: { type: 'boolean', description: '是否成功' },
-      output: {
+      data: {
         description:
-          'get：读到的配置值（任意类型）；set/delete：操作回执；list：JSON 文本化的全部配置',
+          '结构化主载荷：get 为读到的配置值；set 为 {key,value}；delete 为 {key}；list 为全部配置对象',
+      },
+      output: {
+        type: 'string',
+        description:
+          'data 的文本渲染（get 为值的文本；set/delete 为回执；list 为 JSON 文本）',
       },
       error: { type: 'string', description: '失败原因（失败分支）' },
     },
@@ -97,7 +116,8 @@ export class ConfigTool extends BaseTool<ConfigToolInput> {
       const value = getConfigValue(key);
       return {
         success: true,
-        output: value,
+        data: value,
+        output: toOutputText(value),
       };
     } catch (error) {
       return {
@@ -112,7 +132,8 @@ export class ConfigTool extends BaseTool<ConfigToolInput> {
       setConfigValue(key, value);
       return {
         success: true,
-        output: `Set ${key} = ${value}`,
+        data: { key, value },
+        output: `Set ${key} = ${toOutputText(value)}`,
       };
     } catch (error) {
       return {
@@ -127,6 +148,7 @@ export class ConfigTool extends BaseTool<ConfigToolInput> {
       setConfigValue(key, undefined);
       return {
         success: true,
+        data: { key },
         output: `Deleted ${key}`,
       };
     } catch (error) {
@@ -142,6 +164,7 @@ export class ConfigTool extends BaseTool<ConfigToolInput> {
       const allConfig = getConfig();
       return {
         success: true,
+        data: allConfig,
         output: JSON.stringify(allConfig, null, 2),
       };
     } catch (error) {

@@ -1680,10 +1680,11 @@ describe('第二十二批工具出参结构（U-03，2026-11-23）', () => {
     }
   });
 
-  it('config：success 恒在；output 按 action 变化、error 仅失败分支', () => {
+  it('config：success 恒在；data 为主载荷、output 为文本渲染、error 仅失败分支', () => {
     const declared = declaredOf('config')!;
     expect(declared.type).toBe('object');
     expect(Object.keys(declared.properties as object).sort()).toEqual([
+      'data',
       'error',
       'output',
       'success',

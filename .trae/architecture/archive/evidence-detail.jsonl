@@ -9230,3 +9230,11 @@
 {"id":"STREAM-ATTACH-APPROVAL-RUN","k":"code#5","i":0,"c":"client/src/services/chatService.ts"}
 {"id":"STREAM-ATTACH-APPROVAL-RUN","k":"tests#0","i":0,"c":"app/src/infrastructure/http/handlers/__tests__/streamAttachHub.test.ts"}
 {"id":"STREAM-ATTACH-APPROVAL-RUN","k":"tests#1","i":0,"c":"client/src/tests/waitStateBars.test.tsx"}
+{"id":"CONFIG-TOOL-OUTPUT-SHAPE","k":"title","i":0,"c":"config 主载荷落在 result（data:null），与其它工具的 data 形态不一致"}
+{"id":"CONFIG-TOOL-OUTPUT-SHAPE","k":"source","i":0,"c":"真机冒烟（2026-12-02，B3）"}
+{"id":"CONFIG-TOOL-OUTPUT-SHAPE","k":"reopenWhen","i":0,"c":"ConfigTool 返回值再次只给 output，或 HTTP 出口改为优先 output 时重开。"}
+{"id":"CONFIG-TOOL-OUTPUT-SHAPE","k":"notes","i":0,"c":"根因：ConfigTool 只返回 {success, output}，而 mapToolExecutionResult 映射 data=result.data??null、result=result.output??null ⇒ HTTP 出口 data 恒 null。"}
+{"id":"CONFIG-TOOL-OUTPUT-SHAPE","k":"notes","i":1,"c":"修法：data 承载结构化主载荷（get=值；set={key,value}；delete={key}；list=全部配置），output 为同载荷的字符串渲染（修正 get 把任意类型赋给 output:string 的类型谎言）；出参 schema 同步。"}
+{"id":"CONFIG-TOOL-OUTPUT-SHAPE","k":"code#0","i":0,"c":"packages/tool-task/src/tool-task/ConfigTool/ConfigTool.ts"}
+{"id":"CONFIG-TOOL-OUTPUT-SHAPE","k":"tests#0","i":0,"c":"app/tests/tools/configToolOutputShape.test.ts"}
+{"id":"CONFIG-TOOL-OUTPUT-SHAPE","k":"tests#1","i":0,"c":"app/tests/tools/toolOutputJsonSchema.test.ts"}

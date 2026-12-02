@@ -19992,6 +19992,33 @@
       "changelog": [],
       "reopenWhen": "审批后续跑改走 HTTP resume，或 attach 可用性不再由 beginRun 派生时重开。（全文见 archive/evidence-detail.jsonl#STREAM-ATTACH-APPROVAL-RUN）",
       "notes": "根因：审批回复走 packages/service/src/runtime/inboxApproval.ts 直接 chatManager.resumeStream()，不经 handleStreamingChat/handleResumeChat 的 beginRun ⇒ streaming=true 但 hub …（全文见 archive/evidence-detail.jsonl#STREAM-ATTACH-APPROVAL-RUN）"
+    },
+    {
+      "id": "CONFIG-TOOL-OUTPUT-SHAPE",
+      "title": "config 主载荷落在 result（data:null），与其它工具的 data 形态不一致",
+      "source": "真机冒烟（2026-12-02，B3）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/tool-task/src/tool-task/ConfigTool/ConfigTool.ts"
+      ],
+      "tests": [
+        "app/tests/tools/configToolOutputShape.test.ts",
+        "app/tests/tools/toolOutputJsonSchema.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "ConfigTool 返回值再次只给 output，或 HTTP 出口改为优先 output 时重开。（全文见 archive/evidence-detail.jsonl#CONFIG-TOOL-OUTPUT-SHAPE）",
+      "notes": "根因：ConfigTool 只返回 {success, output}，而 mapToolExecutionResult 映射 data=result.data??null、result=result.output??null ⇒ HTTP 出口 data 恒 null。修法：data 承载结构化主载荷（get=值；…（全文见 archive/evidence-detail.jsonl#CONFIG-TOOL-OUTPUT-SHAPE）"
     }
   ]
 }

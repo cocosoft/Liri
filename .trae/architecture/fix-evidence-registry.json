@@ -20221,6 +20221,63 @@
       "changelog": [],
       "reopenWhen": "无人值守再次自动批准 EXTERNAL，或高风险集合发生增删时重开。（全文见 archive/evidence-detail.jsonl#HIGH-RISK-GOV-AUDIT）",
       "notes": "修法：_handleDefaultAsk 将 EXTERNAL 与 WRITE_LOCAL 拆开；EXTERNAL 一律进 Inbox。新增 unattendedExternalInbox 2 例与 highRiskToolAudit 2 例（11 运行期 + 3 未接线）。核对结论：bash/powershell …（全文见 archive/evidence-detail.jsonl#HIGH-RISK-GOV-AUDIT）"
+    },
+    {
+      "id": "TOOL-RISK-PER-ACTION-BADGE",
+      "title": "按操作分档工具在设置页显示「按操作」而非整工具高风险",
+      "source": "工具治理展示层续（2026-12-02，高风险逐项核对后续）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/scripts/gen-tool-governance.ts",
+        "app/src/tools/toolVisibilityReport.ts",
+        "shared/types/tool-visibility.ts",
+        "client/src/components/settings/toolsPanelModel.ts",
+        "client/src/components/settings/ToolsPanel.tsx"
+      ],
+      "tests": [
+        "app/tests/tools/toolVisibilityReport.test.ts",
+        "client/src/components/settings/__tests__/toolsPanelModel.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "新增/移除 riskClassFor 工具，或设置页重新按整工具 risk 渲染时重开。（全文见 archive/evidence-detail.jsonl#TOOL-RISK-PER-ACTION-BADGE）",
+      "notes": "生成物新增 TOOL_RISK_PER_ACTION（runtimeRegistered ∧ declared:dynamic）；报表输出 riskPerAction；前端 riskBadgeOf 仅对 high 输出 per-action；二次确认仍按 risk=high。（全文见 archive/evidence-detail.jsonl#TOOL-RISK-PER-ACTION-BADGE）"
+    },
+    {
+      "id": "ROUND-NAV-HOVER-EXPAND",
+      "title": "轮次导航可点击区域过小（8×2px 刻度）；改为悬停/聚焦展开列表",
+      "source": "2026-12-02 用户真机反馈（右侧轮次滚动难用）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "client/src/components/ChatArea/RoundNavigator.tsx"
+      ],
+      "tests": [
+        "client/src/components/ChatArea/__tests__/roundNavigator.test.tsx"
+      ],
+      "changelog": [],
+      "reopenWhen": "轮次导航再次改回常显细刻度，或展开态遮挡正文被反馈时重开。（全文见 archive/evidence-detail.jsonl#ROUND-NAV-HOVER-EXPAND）",
+      "notes": "默认 16px 细轨；hover/focus-within 展开 224px「轮号+摘要」列表，行高 16px 可滚动；点击跳转不变，鼠标点击后 blur 收起。真机实测展开 224px、跳转 scrollTop 生效。（全文见 archive/evidence-detail.jsonl#ROUND-NAV-HOVER-EXPAND）"
     }
   ]
 }

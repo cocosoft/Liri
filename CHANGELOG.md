@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **TOOL-RISK-PER-ACTION-RUNTIME**：运行期按操作工具未标「按操作」且中风险按操作工具被误标「写操作」（pdf/skill/plan/task_list/worktree） —— 验证 visib21|badge26|workflow28|client1181|gov0|tsc0|ratchet0；基线 按操作只覆盖生成物内 high 工具；运行期工具无 riskPerAction 声明，中风险按操作工具仍显示「写操作」（详情见 archive/evidence-detail.jsonl#TOOL-RISK-PER-ACTION-RUNTIME）
 - ✅ **ROUND-NAV-HOVER-EXPAND**：轮次导航刻度仅 8×2px 且间隔 4px，真机几乎无法点击（用户反馈难用） —— 验证 roundNav8|client1180|tsc0|ratchet0；基线 16px 轨道上每轮 8×2px 刻度、4px 间隔，轮号仅在悬浮卡；9 轮挤在 97px 内（详情见 archive/evidence-detail.jsonl#ROUND-NAV-HOVER-EXPAND）
 - ✅ **TOOL-RISK-PER-ACTION-BADGE**：按操作分档工具被标整工具高风险（browser/computer_use 读动作实际免审批） —— 验证 visib20|badge3|client1180|gov0|tsc0；基线 报表仅有整工具 risk=high ⇒ 设置页红色高风险；读动作实际按 read 放行（详情见 archive/evidence-detail.jsonl#TOOL-RISK-PER-ACTION-BADGE）
 - ✅ **HIGH-RISK-GOV-AUDIT**：无人值守下 EXTERNAL 工具可被自动批准（team_create/team_delete）；补高风险核对锁 —— 验证 highRisk2|unattended2|full0|tsc0；基线 unattended 合并 WRITE_LOCAL/EXTERNAL 且靠 inferRiskClass 名字猜；team_* 含 create/delete ⇒ 猜成 write ⇒ 自动批准（详情见 archive/evidence-detail.jsonl#HIGH-RISK-GOV-AUDIT）

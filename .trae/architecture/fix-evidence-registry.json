@@ -20278,6 +20278,37 @@
       "changelog": [],
       "reopenWhen": "轮次导航再次改回常显细刻度，或展开态遮挡正文被反馈时重开。（全文见 archive/evidence-detail.jsonl#ROUND-NAV-HOVER-EXPAND）",
       "notes": "默认 16px 细轨；hover/focus-within 展开 224px「轮号+摘要」列表，行高 16px 可滚动；点击跳转不变，鼠标点击后 blur 收起。真机实测展开 224px、跳转 scrollTop 生效。（全文见 archive/evidence-detail.jsonl#ROUND-NAV-HOVER-EXPAND）"
+    },
+    {
+      "id": "TOOL-RISK-PER-ACTION-RUNTIME",
+      "title": "按操作分档覆盖运行期工具与中风险工具（设置页不再误标「写操作」）",
+      "source": "工具治理核验续（2026-12-02，真机设置页巡检发现）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/tools/runtimeToolMeta.ts",
+        "app/src/tools/toolVisibilityReport.ts",
+        "app/src/workspace/workflowTemplateTool.ts",
+        "client/src/components/settings/toolsPanelModel.ts"
+      ],
+      "tests": [
+        "app/tests/tools/toolVisibilityReport.test.ts",
+        "app/tests/workspace/workflowTemplateWiring.test.ts",
+        "client/src/components/settings/__tests__/toolsPanelModel.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "新增运行期按操作工具未声明 riskPerAction，或设置页再次按整工具档位渲染时重开。（全文见 archive/evidence-detail.jsonl#TOOL-RISK-PER-ACTION-RUNTIME）",
+      "notes": "RuntimeToolMeta 新增 riskPerAction；报表合并生成物与运行期声明；前端 riskBadgeOf 对非低风险按操作工具显示「按操作」（low 不显示）。workflow:run-template 登记 riskPerAction。（全文见 archive/evidence-detail.jsonl#TOOL-RISK-PER-ACTION-RUNTIME）"
     }
   ]
 }

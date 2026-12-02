@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **TURN-END-BACKFILL-REGISTER**：中止补齐写完 turn/end(canceled) 未登记 ⇒ 正常 finalize 再写一条，同一 turn 双终态 —— 验证 abort4|full0|tsc0|fnsize0；基线 兜底只查 hasTurnEnded 不登记；真机 turn 21 先 canceled 后 awaiting_approval（相隔 54s）（详情见 archive/evidence-detail.jsonl#TURN-END-BACKFILL-REGISTER）
 - ✅ **COMPACTION-BG-AFTER-FINALIZE**：后台压缩在 finalize 前启动 ⇒ 终态改写触发 CAS 误判，同一会话被完整重压两遍（7+7 批，约 108s） —— 验证 order1|cas5|full0|tsc0；基线 bg_start 早于 turn/end；首压后被 finalize 改写的内容触发 fingerprint-changed，整轮 Tier3 重跑（详情见 archive/evidence-detail.jsonl#COMPACTION-BG-AFTER-FINALIZE）
 - ✅ **TOOL-RISK-BROWSER-VISION-EXPLICIT**：browser_vision 的 high 仅由 TOOL_EFFECTS 隐式派生；改为工具显式自证 external —— 验证 highRisk2|browserVision3|gov0|risk0|tsc0|full0；基线 risk 来源 derived:effects；effects 调整后可能静默降级而无人复核（详情见 archive/evidence-detail.jsonl#TOOL-RISK-BROWSER-VISION-EXPLICIT）
 - ✅ **TOOL-RISK-PER-ACTION-RUNTIME**：运行期按操作工具未标「按操作」且中风险按操作工具被误标「写操作」（pdf/skill/plan/task_list/worktree） —— 验证 visib21|badge26|workflow28|client1181|gov0|tsc0|ratchet0；基线 按操作只覆盖生成物内 high 工具；运行期工具无 riskPerAction 声明，中风险按操作工具仍显示「写操作」（详情见 archive/evidence-detail.jsonl#TOOL-RISK-PER-ACTION-RUNTIME）

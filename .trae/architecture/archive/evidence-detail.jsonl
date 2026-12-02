@@ -9349,3 +9349,10 @@
 {"id":"COMPACTION-BG-AFTER-FINALIZE","k":"code#0","i":0,"c":"app/src/chat/orchestrator/streamMessageFlow.ts"}
 {"id":"COMPACTION-BG-AFTER-FINALIZE","k":"tests#0","i":0,"c":"app/tests/chat/orchestrator/backgroundCompactionOrder.test.ts"}
 {"id":"COMPACTION-BG-AFTER-FINALIZE","k":"tests#1","i":0,"c":"app/tests/context/compactionBackgroundCas.test.ts"}
+{"id":"TURN-END-BACKFILL-REGISTER","k":"title","i":0,"c":"中止补齐写完 canceled 未登记 ⇒ 同一 turn 再写 awaiting_approval（双终态）"}
+{"id":"TURN-END-BACKFILL-REGISTER","k":"source","i":0,"c":"全量会话扫描（2026-12-02，session_mx392b9sa4f279dbb6 turn 21）"}
+{"id":"TURN-END-BACKFILL-REGISTER","k":"reopenWhen","i":0,"c":"兜底补写不再登记，或同一 turn 再次出现两条 turn/end 时重开。"}
+{"id":"TURN-END-BACKFILL-REGISTER","k":"notes","i":0,"c":"真机：turn/start 21 后立即 turn/end canceled（21:30:54），54s 后正常 finalize 再写 turn/end stop/awaiting_approval（21:31:48）。"}
+{"id":"TURN-END-BACKFILL-REGISTER","k":"notes","i":1,"c":"修法：补写成功后 markTurnEnded；新增用例断言登记生效（只查不登记是缺口）。"}
+{"id":"TURN-END-BACKFILL-REGISTER","k":"code#0","i":0,"c":"app/src/chat/orchestrator/streamMessageFinalize.ts"}
+{"id":"TURN-END-BACKFILL-REGISTER","k":"tests#0","i":0,"c":"app/tests/chat/orchestrator/abortTurnEndBackfill.test.ts"}

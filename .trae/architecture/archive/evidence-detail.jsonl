@@ -9416,3 +9416,15 @@
 {"id":"RESEARCH-STOP-ABORT","k":"tests#0","i":0,"c":"app/tests/http/researchStop.test.ts"}
 {"id":"RESEARCH-STOP-ABORT","k":"tests#1","i":0,"c":"app/tests/query/CompetitiveStrategyOrchestrator.test.ts"}
 {"id":"RESEARCH-STOP-ABORT","k":"tests#2","i":0,"c":"app/tests/http/planFlowRoutesInventory.test.ts"}
+{"id":"RESEARCH-STOP-AFTER-RELOAD","k":"title","i":0,"c":"刷新后研究任务无法停止：实时事件流为空，进行中判据与停止入口一起消失，但后端仍在跑"}
+{"id":"RESEARCH-STOP-AFTER-RELOAD","k":"source","i":0,"c":"2026-12-02 真机回归收尾（停止功能上线后刷新页面复测）"}
+{"id":"RESEARCH-STOP-AFTER-RELOAD","k":"reopenWhen","i":0,"c":"刷新/重进会话后再次看不到进行中的研究任务或停止入口时重开。"}
+{"id":"RESEARCH-STOP-AFTER-RELOAD","k":"notes","i":0,"c":"新增 GET /v1/research/status?sessionId=…（与停止端点共用 activeResearch 事实源）；ChatArea 按会话 id 查一次并仅在 running 时恢复 taskId，事件终态或 stop 成功后清空；StatusFloatBar 的渲染闸门与状态文案纳入 research，避免「有数据但整条浮动栏不渲染」。解析 URL 复用 @openliri/kernel 的 LOCAL_REQUEST_BASE_URL（否则同名常量门禁新增违规）。真机：启动研究 → 刷新 → 停止按钮与「研究任务进行中」恢复 → 点击后消失。"}
+{"id":"RESEARCH-STOP-AFTER-RELOAD","k":"code#0","i":0,"c":"app/src/infrastructure/http/handlers/research-handlers.ts"}
+{"id":"RESEARCH-STOP-AFTER-RELOAD","k":"code#1","i":0,"c":"app/src/infrastructure/http/handlers/routes/plan-flow-routes.ts"}
+{"id":"RESEARCH-STOP-AFTER-RELOAD","k":"code#2","i":0,"c":"client/src/services/planService.ts"}
+{"id":"RESEARCH-STOP-AFTER-RELOAD","k":"code#3","i":0,"c":"client/src/services/endpoints.ts"}
+{"id":"RESEARCH-STOP-AFTER-RELOAD","k":"code#4","i":0,"c":"client/src/components/ChatArea/ChatArea.tsx"}
+{"id":"RESEARCH-STOP-AFTER-RELOAD","k":"code#5","i":0,"c":"client/src/components/ChatArea/StatusFloatBar.tsx"}
+{"id":"RESEARCH-STOP-AFTER-RELOAD","k":"tests#0","i":0,"c":"app/tests/http/researchStop.test.ts"}
+{"id":"RESEARCH-STOP-AFTER-RELOAD","k":"tests#1","i":0,"c":"app/tests/http/planFlowRoutesInventory.test.ts"}

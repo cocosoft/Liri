@@ -1155,14 +1155,14 @@ const enBase = {
     collaboration: {
       pillAria: "Collaboration: {{label}} (click to expand)",
       pillHint:
-        'One switch for "how we work together": Confirm every step = ask before every tool (unless an explicit allow rule matches); Follow rules = allow by rules and risk, read-only commands never ask, still ask for out-of-scope writes, deletions and external commands; Wish mode = goal only, plan/execute/verify/deliver automatically (at most one question mid-run).',
+        'One switch for "how we work together": Confirm every step = ask before every tool (unless an explicit allow rule matches); Follow rules = allow by rules and risk, read-only commands and in-workspace local writes never ask (local desktop), still ask for out-of-scope writes and external commands; Wish mode = goal only, plan/execute/verify/deliver automatically (at most one question mid-run).',
       menuTitle: "Collaboration",
       step: "Confirm every step",
       stepDesc:
         "Ask before every tool call (unless an explicit allow rule matches)",
       auto: "Follow rules",
       autoDesc:
-        "Allow by rules and risk; read-only commands never ask; still ask for out-of-scope writes, deletions and external commands",
+        "Allow by rules and risk; read-only commands and in-workspace local writes never ask (local desktop); still ask for out-of-scope writes and external commands",
       demand: "Wish mode",
       demandDesc:
         "Goal only: plan/execute/verify/deliver automatically; asks only for dangerous commands, out-of-workspace writes and real ambiguity",

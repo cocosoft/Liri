@@ -20363,6 +20363,32 @@
       "changelog": [],
       "reopenWhen": "后台压缩再次在终态落盘前启动，或非 finalize 来源的指纹变化导致整轮重压时重开。（全文见 archive/evidence-detail.jsonl#COMPACTION-BG-AFTER-FINALIZE）",
       "notes": "真机证据：bg_start 05:44:21.859 早于 turn/end 05:44:21.896；首次压 116169→43926（7 批/48s）后 bg_retry_cas fingerprint-changed，第二次再压 7 批/60s。修法：streamMessageFlow 把 compactSes…（全文见 archive/evidence-detail.jsonl#COMPACTION-BG-AFTER-FINALIZE）"
+    },
+    {
+      "id": "TURN-END-BACKFILL-REGISTER",
+      "title": "中止补齐写完 canceled 未登记 ⇒ 同一 turn 再写 awaiting_approval（双终态）",
+      "source": "全量会话扫描（2026-12-02，session_mx392b9sa4f279dbb6 turn 21）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/chat/orchestrator/streamMessageFinalize.ts"
+      ],
+      "tests": [
+        "app/tests/chat/orchestrator/abortTurnEndBackfill.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "兜底补写不再登记，或同一 turn 再次出现两条 turn/end 时重开。（全文见 archive/evidence-detail.jsonl#TURN-END-BACKFILL-REGISTER）",
+      "notes": "真机：turn/start 21 后立即 turn/end canceled（21:30:54），54s 后正常 finalize 再写 turn/end stop/awaiting_approval（21:31:48）。修法：补写成功后 markTurnEnded；新增用例断言登记生效（只查不登记是缺口）。（全文见 archive/evidence-detail.jsonl#TURN-END-BACKFILL-REGISTER）"
     }
   ]
 }

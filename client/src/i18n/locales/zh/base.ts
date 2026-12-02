@@ -502,6 +502,10 @@ const zhBase = {
     moreAdvanced: "高级权限",
     moreActions: "更多操作",
     researchStartFailed: "研究模式启动失败（后端未响应）",
+    researchFallbackTitle: "研究模式暂不支持附件 / 图片 / 引用回复",
+    researchFallbackMessage:
+      "研究模式走独立链路（候选生成 + 对抗评审），无法携带附件、图片或引用回复。是否按普通对话继续发送？",
+    researchFallbackConfirm: "按普通对话继续",
     // 入门提示卡片
     starterExplain: "解释概念",
     starterExplainText: "请用简单易懂的方式解释什么是人工智能",

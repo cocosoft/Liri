@@ -9,6 +9,8 @@
  */
 
 import { describe, it, expect } from 'bun:test';
+import { REPLY_MODE_SPECS } from '@shared/types/reply-mode';
+import { EFFORT_TO_BUDGET } from '../../src/ai/clients/thinking';
 import {
   CHAT_MODES,
   filterToolSchemasByChatMode,
@@ -93,6 +95,36 @@ describe('P1：轮次预算按 chatMode 放大', () => {
     expect(Math.max(resolveChatModeToolTurns(30, 'code'), 12 + 40 + 5)).toBe(
       60
     );
+  });
+});
+
+describe('P0（2026-12-02）：后端策略与共享契约不漂移', () => {
+  it('CHAT_MODES ≡ 共享契约中 key === chatMode 的档位（含 quick→auto 折叠）', () => {
+    const derived = REPLY_MODE_SPECS.filter(
+      (spec) => spec.key === spec.chatMode
+    ).map((spec) => spec.chatMode);
+    expect([...CHAT_MODES]).toEqual(derived);
+  });
+
+  it('每个后端档位的策略 ≡ 共享契约的对应字段', () => {
+    for (const spec of REPLY_MODE_SPECS) {
+      if (spec.key !== spec.chatMode) continue;
+      const policy = resolveChatModePolicy(spec.key);
+      expect(policy.routeKey).toBe(spec.modelTier);
+      expect(policy.toolset).toBe(spec.toolset);
+      expect(policy.turnMultiplier).toBe(spec.turnMultiplier);
+      expect(policy.thinkingFloor).toBe(spec.thinkingFloorBudget);
+    }
+  });
+
+  it('deep 的思考下限与 EFFORT_TO_BUDGET.medium 一致（共享契约里的数值不脱钩）', () => {
+    const deep = REPLY_MODE_SPECS.find((spec) => spec.key === 'deep');
+    expect(deep?.thinkingFloorBudget).toBe(EFFORT_TO_BUDGET.medium);
+  });
+
+  it('research 标记为独立链路（不得在普通聊天流内执行）', () => {
+    const research = REPLY_MODE_SPECS.find((spec) => spec.key === 'research');
+    expect(research?.route).toBe('research');
   });
 });
 

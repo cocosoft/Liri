@@ -182,3 +182,18 @@ export {
   stripAwaitingApprovalNotice,
 } from './approval-notice';
 export type { ApprovalTurnMarkerMessage } from './approval-notice';
+
+// ============================================================
+// 回答模式契约（reply-mode）——前端菜单与后端策略共用的唯一事实源
+// ============================================================
+
+export { REPLY_MODE_SPECS } from './reply-mode';
+export type {
+  ReplyMode,
+  ReplyChatMode,
+  ReplyRoute,
+  ReplyModelTier,
+  ReplyToolset,
+  ReplyCostHint,
+  ReplyModeSpec,
+} from './reply-mode';

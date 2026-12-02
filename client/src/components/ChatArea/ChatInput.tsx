@@ -35,6 +35,7 @@ import { useChatDraft } from "./useChatDraft";
 // 2026-11-10（A′ v3）：权限 × 自主度两个正交旋钮合并为**一个**「协作方式」三档胶囊。
 import ReplyModeMenu from "./ReplyModeMenu";
 import CollaborationPill from "./CollaborationPill";
+import ConfirmDialog from "../common/ConfirmDialog";
 import { toChatMode, type ReplyMode } from "./replyModeOptions";
 import { readFileAsBase64 } from "../../utils/format";
 import { handleClientError } from "../../utils/handleError";
@@ -87,6 +88,14 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showUploadMenu, setShowUploadMenu] = useState(false);
   const [chatMode, setChatMode] = useState<ReplyMode>("auto");
+  /** P1（2026-12-02）：研究模式遇到附件/图片/引用回复时的显式确认（禁止静默降级） */
+  const [researchFallbackSource, setResearchFallbackSource] = useState<
+    "submit" | "voice" | null
+  >(null);
+  /** 同一次提交内的"已确认按普通对话继续"标记（只影响本轮，不改变选择器状态） */
+  const researchFallbackConfirmedRef = useRef(false);
+  /** 语音提交被确认拦下时的待发送文本 */
+  const pendingVoiceTextRef = useRef("");
   /** @ 引用自动补全状态 */
   const [showMentions, setShowMentions] = useState(false);
   const [mentionQuery, setMentionQuery] = useState("");
@@ -673,6 +682,22 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
 
     if (!trimmed && attachments.length === 0 && imageItems.length === 0) return;
 
+    // P1（2026-12-02）：研究模式走独立链路，无法承载附件 / 图片 / 引用回复。
+    // 此前这种情况会静默落入普通对话（后端把 research 当 auto）⇒ 用户以为在跑研究。
+    // 现在必须显式确认；确认后**本轮**按普通对话（auto）发送，取消则保留研究模式。
+    const researchCannotRun =
+      chatMode === "research" &&
+      (attachments.length > 0 ||
+        imageItems.length > 0 ||
+        Boolean(replyMessage));
+    if (researchCannotRun && !researchFallbackConfirmedRef.current) {
+      setResearchFallbackSource("submit");
+      return;
+    }
+    const fellBackToChat = researchFallbackConfirmedRef.current;
+    researchFallbackConfirmedRef.current = false;
+    const effectiveMode: ReplyMode = fellBackToChat ? "auto" : chatMode;
+
     useChatStore.setState({ isUploading: true });
 
     try {
@@ -793,7 +818,7 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
         // P0-3（2026-09-06）：显式研究模式——不进入普通 AI 流（避免双份成本），
         // 本地展示用户消息并启动候选生成 + 对抗评审编排（异步；结果经 pdca SSE 事件呈现）
         if (
-          chatMode === "research" &&
+          effectiveMode === "research" &&
           attachments.length === 0 &&
           imageItems.length === 0 &&
           !replyMessage
@@ -837,7 +862,7 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
           undefined,
           // 回答模式随消息下发（后端落到会话 metadata.chatMode）；
           // 「快速」档在协议上等同 auto，差异由全局 fastMode 承担
-          toChatMode(chatMode),
+          toChatMode(effectiveMode),
         );
       }
 
@@ -873,6 +898,39 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
       sessionId = newSession.id;
     }
 
+    // P1（2026-12-02）：与 handleSubmit 同口径 —— 研究模式不承载引用回复，
+    // 必须先显式确认；确认后**本轮**按普通对话（auto）发送。
+    if (
+      chatMode === "research" &&
+      replyMessage &&
+      !researchFallbackConfirmedRef.current
+    ) {
+      pendingVoiceTextRef.current = text.trim();
+      setResearchFallbackSource("voice");
+      return;
+    }
+    const fellBackToChat = researchFallbackConfirmedRef.current;
+    researchFallbackConfirmedRef.current = false;
+    const effectiveMode: ReplyMode = fellBackToChat ? "auto" : chatMode;
+
+    if (effectiveMode === "research") {
+      const researchMsg: Message = {
+        id: crypto.randomUUID(),
+        role: "user",
+        content: text.trim(),
+        timestamp: Date.now(),
+        session_id: sessionId || "default",
+      };
+      useChatStore.getState().addMessage(researchMsg);
+      setInput("");
+      clearDraft();
+      const taskId = await researchService.start(text.trim(), sessionId);
+      if (!taskId) {
+        toastWarning(t("chat.researchStartFailed"));
+      }
+      return;
+    }
+
     setInput("");
     clearDraft();
     // 与 handleSubmit 一致：透传当前会话的 plan/do 模式（不再空投 work_mode）
@@ -886,7 +944,7 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
       undefined,
       undefined,
       // 与 handleSubmit 一致：语音发送同样带上当前模式（快速档 → auto）
-      toChatMode(chatMode),
+      toChatMode(effectiveMode),
     );
   };
 
@@ -1670,6 +1728,29 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
           </div>
         </div>
       </div>
+
+      {/* P1（2026-12-02）：研究模式无法承载附件/图片/引用回复 ⇒ 显式确认，
+          禁止静默按普通对话执行（用户会误以为在跑研究链路）。 */}
+      <ConfirmDialog
+        open={researchFallbackSource !== null}
+        title={t("chat.researchFallbackTitle")}
+        message={t("chat.researchFallbackMessage")}
+        confirmText={t("chat.researchFallbackConfirm")}
+        cancelText={t("common.cancel")}
+        onCancel={() => setResearchFallbackSource(null)}
+        onConfirm={() => {
+          const source = researchFallbackSource;
+          setResearchFallbackSource(null);
+          researchFallbackConfirmedRef.current = true;
+          if (source === "voice") {
+            const pending = pendingVoiceTextRef.current;
+            pendingVoiceTextRef.current = "";
+            if (pending) void handleVoiceSubmit(pending);
+            return;
+          }
+          void handleSubmit();
+        }}
+      />
     </div>
   );
 }

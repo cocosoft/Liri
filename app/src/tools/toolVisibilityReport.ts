@@ -142,6 +142,14 @@ export interface ToolVisibilityReport {
    */
   riskPerAction?: boolean;
   /**
+   * 2026-12-02：该名字**当前进程是否真的注册在 ToolRegistry**。
+   *
+   * 报表的 `registration` 是"生成物口径（在不在 `TOOL_NAMES`）"，不等于"本进程已加载"
+   * （flag 门控 / Provider 未启用时生成物有名字但运行期不注册）。缺省 = 调用方未提供
+   * 运行期集合（不在本进程断言），设置页据此显示"当前未加载"而不是谎报"可见可调用"。
+   */
+  runtimeLoaded?: boolean;
+  /**
    * PR-4：`conditional` 工具的**未接线原因**（来自 `shadowToolDispositions` 登记表）。
    * 非 `conditional` 条目缺省。
    */
@@ -220,6 +228,11 @@ export interface ResolveToolVisibilityOptions {
    * - `full` ⇒ 判定时忽略默认披露白名单（任务类别仍生效）。
    */
   surface?: ToolSurfaceProfile;
+  /**
+   * 2026-12-02：当前进程**已注册**的工具名集合（由调用方从 ToolRegistry 取）。
+   * 缺省 ⇒ 报表不输出 `runtimeLoaded`（纯函数保持无 registry 依赖）。
+   */
+  runtimeLoaded?: ReadonlySet<string>;
 }
 
 /** P1：alias-only 旧名集合（报表排除它们；见 `resolveToolVisibilityReport` 注释） */
@@ -352,6 +365,10 @@ export function resolveToolVisibilityReport(
             : {}),
           // P2：包与档位归属（`pack` 缺省 = 不在任何包）
           ...(pack ? { pack } : {}),
+          // 2026-12-02：本进程是否真的注册（与生成物口径分离，供设置页标注"当前未加载"）
+          ...(options.runtimeLoaded
+            ? { runtimeLoaded: options.runtimeLoaded.has(name) }
+            : {}),
           inProfiles,
           ...(shadow
             ? {

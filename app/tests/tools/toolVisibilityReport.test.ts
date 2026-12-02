@@ -274,9 +274,21 @@ describe('P3 报表 risk：显式声明优先，其余派生自 TOOL_EFFECTS（D
   });
 
   /**
-   * 2026-12-02：**运行期登记**的按操作工具（如 `workflow:run-template`：list=read / run=write）
-   * 不在生成物里，必须由 `RuntimeToolMeta.riskPerAction` 声明 ⇒ 报表同样带出「按操作」。
+   * 2026-12-02：**运行期实况**与生成物口径分离 —— `registration` 只说明"在不在
+   * `TOOL_NAMES`"，`runtimeLoaded` 说明"本进程是否真的注册"（flag / Provider 门控）。
    */
+  it('runtimeLoaded：区分生成物有名字与本进程已注册；未传集合则不断言', () => {
+    const withRuntime = resolveToolVisibilityReport({
+      taskType: 'chat',
+      runtimeLoaded: new Set(['bash']),
+    });
+    const by = new Map(withRuntime.map((r) => [r.name, r]));
+    expect(by.get('bash')?.runtimeLoaded).toBe(true);
+    // mcp_tool 在生成物里但当前进程未注册（MCP 未连接）⇒ false（设置页标"当前未加载"）
+    expect(by.get('mcp_tool')?.runtimeLoaded).toBe(false);
+    // 不传集合 ⇒ 报表不声称"已/未加载"
+    expect(byName.get('bash')?.runtimeLoaded).toBeUndefined();
+  });
   it('运行期工具声明 riskPerAction ⇒ 报表带出（不依赖生成物）', () => {
     const name = 'test_runtime_per_action_tool';
     const dispose = registerRuntimeToolMeta(name, {

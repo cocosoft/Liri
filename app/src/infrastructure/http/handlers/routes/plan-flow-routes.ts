@@ -53,7 +53,7 @@ import {
   handlePdcaStatus,
   handlePdcaDecisionLog,
 } from '../pdca-handlers';
-import { handleResearchStart } from '../research-handlers';
+import { handleResearchStart, handleResearchStop } from '../research-handlers';
 import {
   handleKanbanCreate,
   handleKanbanDelete,
@@ -150,6 +150,11 @@ async function dispatchPlanFlowPdcaRoutes(
   // P0-3（2026-09-06）：研究模式显式入口（候选生成 + 对抗评审）
   if (method === 'POST' && url === '/v1/research/start') {
     await handleResearchStart(req, res);
+    return true;
+  }
+  // 2026-12-02：用户中止进行中的研究编排（此前只能等它跑完）
+  if (method === 'POST' && url === '/v1/research/stop') {
+    await handleResearchStop(req, res);
     return true;
   }
   // OBS（M3b-DB）：decision trace 查询端点——必须置于 /v1/pdca/:taskId 前

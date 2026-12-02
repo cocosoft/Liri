@@ -235,6 +235,8 @@ export class CompetitiveStrategyOrchestrator {
         } satisfies CandidateProposal;
       });
 
+    // 2026-12-02：中止导致的"零候选"应上抛 AbortError，不得伪装成生成失败
+    signal.throwIfAborted();
     if (candidates.length === 0) {
       logger.warn('候选生成全部失败，无可批评对象', {
         taskPreview: description.slice(0, 80),
@@ -260,6 +262,8 @@ export class CompetitiveStrategyOrchestrator {
     const approved: CandidateProposal[] = [];
     const rejected: CandidateObjection[] = [];
     for (const candidate of candidates) {
+      // 2026-12-02：用户中止必须在阶段之间立即生效（否则会继续消耗模型调用）
+      signal.throwIfAborted();
       const review = await this._critique(description, candidate, signal);
       if (review.passed) {
         approved.push(candidate);
@@ -275,6 +279,8 @@ export class CompetitiveStrategyOrchestrator {
     }
 
     // 3. 收敛：通过候选 → BEST_SELECTION
+    // 2026-12-02：被中止时不再产出聚合结果（调用方按 AbortError 收口为 cancelled）
+    signal.throwIfAborted();
     let content = '';
     let success = false;
     if (approved.length > 0) {
@@ -321,6 +327,8 @@ export class CompetitiveStrategyOrchestrator {
   } {
     return {
       execute: async (task: ScheduledAgentTask) => {
+        // 2026-12-02：中止后不再发起新的候选生成
+        signal.throwIfAborted();
         const messages: Array<{ role: string; content: string }> = [];
         if (task.systemPrompt)
           messages.push({ role: 'system', content: task.systemPrompt });
@@ -400,6 +408,8 @@ export class CompetitiveStrategyOrchestrator {
         feedback: result.feedback,
       };
     } catch (err) {
+      // 2026-12-02：用户中止不得被"批评失败 ⇒ 降级通过"吞掉（会把取消伪装成通过）
+      if (signal.aborted) throw err;
       await handleError(err, {
         module: 'query:competitive',
         action: 'critique',

@@ -144,6 +144,45 @@ describe('CompetitiveStrategyOrchestrator — 候选生成 + 对抗批评（P0-3
     expect(res.content).toContain('[GEN-ROLE]');
     expect(res.approved.length).toBe(1);
   });
+
+  it('已中止的信号 ⇒ 抛 AbortError，且不发起任何模型调用（2026-12-02）', async () => {
+    const ac = new AbortController();
+    ac.abort();
+    let calls = 0;
+    const callModel: ResearchCallModel = async function* () {
+      calls += 1;
+      yield { content: 'x' };
+    };
+
+    await expect(makeOrch(callModel).run(TASK, ac.signal)).rejects.toThrow();
+    expect(calls).toBe(0);
+  });
+
+  it('候选生成后中止 ⇒ 不进入对抗批评（不再消耗模型调用）', async () => {
+    const ac = new AbortController();
+    let critiqueCalls = 0;
+    const callModel: ResearchCallModel = async function* (messages) {
+      const sys = messages.find((m) => m.role === 'system')?.content ?? '';
+      if (sys.includes('候选生成器')) {
+        yield { content: '候选内容：统一术语表与发布排期' };
+        // 首个候选产出后用户点了「停止研究」
+        ac.abort();
+        return;
+      }
+      critiqueCalls += 1;
+      yield {
+        content: JSON.stringify({
+          verdict: 'APPROVE',
+          confidence: 0.9,
+          feedback: '',
+          checks: [],
+        }),
+      };
+    };
+
+    await expect(makeOrch(callModel).run(TASK, ac.signal)).rejects.toThrow();
+    expect(critiqueCalls).toBe(0);
+  });
 });
 
 // A7（2026-10-01）：装配点 —— 生产代码中本编排器只在该函数内构造

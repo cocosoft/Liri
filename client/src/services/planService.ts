@@ -360,6 +360,22 @@ export const researchService = {
       return null;
     }
   },
+  /**
+   * 中止该会话进行中的研究编排（2026-12-02）。
+   *
+   * 返回：`true` = 已中止；`false` = 当前没有进行中的任务（后端幂等）；`null` = 请求失败。
+   */
+  stop: async (sessionId: string): Promise<boolean | null> => {
+    try {
+      const res = await http.post<{ stopped?: boolean }>(
+        ENDPOINTS.research.stop,
+        { sessionId },
+      );
+      return (res as { stopped?: boolean } | null)?.stopped === true;
+    } catch {
+      return null;
+    }
+  },
 };
 
 /* ========== 编排模式（PC-6，2026-10-07） ========== */

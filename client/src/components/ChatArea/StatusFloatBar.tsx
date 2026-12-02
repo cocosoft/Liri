@@ -144,6 +144,7 @@ export default function StatusFloatBar({
   sessionId,
   pdca,
   orchestrate,
+  research,
   wait,
 }: {
   fluid?: boolean;
@@ -164,6 +165,16 @@ export default function StatusFloatBar({
     count: number;
     starting: boolean;
     onStart: () => void;
+  };
+  /**
+   * 2026-12-02：进行中的**研究编排**（taskId 前缀 `research_`）。
+   * 研究链路独立于聊天流 ⇒ 既不是 `isStreaming` 也没有本地 controller，
+   * 原「停止」按钮永远不会出现；此处提供专用停止入口。
+   */
+  research?: {
+    taskId: string;
+    stopping: boolean;
+    onStop: () => void;
   };
   /** 等待态可见性（2026-09-27）：会话级等待态 —— 由 ChatArea 的 `useWaitState` **统一提供**
    *  （单一拉取点；避免本组件与 YieldNoticeBar 各自轮询）。详见 `useWaitState.ts`。 */
@@ -385,7 +396,8 @@ export default function StatusFloatBar({
       if (isWaiting) return waitText();
       // 2026-11-18：后端仍在跑、本页未接入 ⇒ 如实说明"在后台运行"，不谎报"已完成"
       if (remoteStreaming) return t("chat.remoteStreamingLabel");
-      if (pdca?.visible) return t("chat.pdcaIdle");
+      if (pdca?.visible)
+        return research ? t("chat.researchRunning") : t("chat.pdcaIdle");
       // 空闲且仅"用编排推进"入口常驻：左侧不谎报运行态也不与右侧入口文案重复，
       // 未完成进度由 TaskProgress（已完成 x/y）承担
       if (orchestrate?.visible) return "";
@@ -611,6 +623,35 @@ export default function StatusFloatBar({
                     d="M19 9l-7 7-7-7"
                   />
                 </svg>
+              </button>
+            )}
+
+            {/* 2026-12-02：研究编排独立于聊天流（无本地 controller、非 isStreaming），
+                故上面的停止按钮永远不会覆盖它 —— 此处给专用入口 */}
+            {research && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  research.onStop();
+                }}
+                disabled={research.stopping}
+                aria-label={t("chat.stopResearch")}
+                title={t("chat.stopResearchHint")}
+                className="flex items-center gap-1 px-2.5 py-1 text-xs text-violet-600 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-900/20 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <svg
+                  className="w-3.5 h-3.5"
+                  fill="currentColor"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <rect x="4" y="4" width="16" height="16" rx="2" />
+                </svg>
+                <span>
+                  {research.stopping
+                    ? t("chat.researchStopping")
+                    : t("chat.stopResearch")}
+                </span>
               </button>
             )}
 

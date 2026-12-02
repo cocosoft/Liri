@@ -20,7 +20,11 @@ import { runCommand } from "@/services/commandService";
 import { handleClientError } from "@/utils/handleError";
 import { toastError, toastInfo } from "@/stores/toastStore";
 import ReplyModeIcon from "./replyModeIcons";
-import { REPLY_MODES, type ReplyMode } from "./replyModeOptions";
+import {
+  REPLY_MODES,
+  resolveDisplayedReplyMode,
+  type ReplyMode,
+} from "./replyModeOptions";
 
 interface ReplyModeMenuProps {
   /** 当前档位（由 ChatInput 持有并随消息下发） */
@@ -52,8 +56,11 @@ export default function ReplyModeMenu({
   /** `null` = 尚未读到（不猜测；读到 false 才显示为关） */
   const [fastMode, setFastMode] = useState<boolean | null>(null);
 
+  // P2b（2026-12-02）：显示值由「实际档位 × 全局 fastMode」派生 ——
+  // fastMode 开启且档位为 auto ⇒ 显示「快速」，避免实际走低成本模型却显示「智能问答」。
+  const displayMode = resolveDisplayedReplyMode(value, fastMode);
   const current =
-    REPLY_MODES.find((item) => item.key === value) ?? REPLY_MODES[0];
+    REPLY_MODES.find((item) => item.key === displayMode) ?? REPLY_MODES[0];
 
   // 关闭：点面板外任意处 / 按 Esc（与 ReplyPrefsMenu 同款，透明遮罩会被上层盖住）
   useEffect(() => {
@@ -91,7 +98,7 @@ export default function ReplyModeMenu({
   const handleSelect = useCallback(
     async (mode: ReplyMode) => {
       setOpen(false);
-      if (mode === value || pending) return;
+      if (mode === displayMode || pending) return;
       setPending(true);
       // 档位本身由 ChatInput 持有（随消息下发），先切本地保证即时反馈
       onChange(mode);
@@ -129,7 +136,7 @@ export default function ReplyModeMenu({
       }
     },
     [
-      value,
+      displayMode,
       pending,
       onChange,
       sessionId,
@@ -158,7 +165,7 @@ export default function ReplyModeMenu({
           {t(current.labelKey)}
         </span>
         {/* 研究档走独立链路：选中有徽标，避免误以为仍是普通对话 */}
-        {value === "research" && (
+        {displayMode === "research" && (
           <span className="shrink-0 rounded bg-violet-100 px-1 text-[10px] leading-4 text-violet-600 dark:bg-violet-900/40 dark:text-violet-300">
             {t("chat.replyModeResearchBadge")}
           </span>
@@ -189,10 +196,10 @@ export default function ReplyModeMenu({
               key={mode.key}
               type="button"
               role="option"
-              aria-selected={value === mode.key}
+              aria-selected={displayMode === mode.key}
               onClick={() => void handleSelect(mode.key)}
               className={`flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm transition-colors ${
-                value === mode.key
+                displayMode === mode.key
                   ? "bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400"
                   : "text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
               }`}

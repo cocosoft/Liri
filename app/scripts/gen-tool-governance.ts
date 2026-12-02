@@ -382,7 +382,15 @@ function buildMatrixMd(rows: ToolRow[]): string {
  */
 function buildRiskClassesTs(rows: ToolRow[]): string {
   const declared = rows
-    .filter((r) => r.runtimeRegistered && r.risk.declared)
+    .filter(
+      (r) =>
+        r.runtimeRegistered &&
+        // 只收录**静态**声明（`riskClass`）与模块治理声明；
+        // `riskClassFor({})` 是「按操作分档」的单次判定，不能代表整工具
+        // （否则 `pdf` 的 extract/generate、`sleep` 的 duration/wake 会被误定性）。
+        (r.risk.source === 'declared:static' ||
+          r.risk.source === 'declared:module')
+    )
     .sort((a, b) => a.name.localeCompare(b.name));
   const lines = [
     '// ⚠️ 此文件由 `bun run gen:tool-governance` **自动生成**，请勿手改。',

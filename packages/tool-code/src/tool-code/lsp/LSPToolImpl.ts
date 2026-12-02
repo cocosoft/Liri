@@ -12,6 +12,8 @@ import {
 } from './types';
 import { LSPClient } from './LSPClient';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { join } from 'node:path';
+import { resolveAppTypescriptSdk } from './typescriptSdk';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:lsp:LSPToolImpl');
@@ -274,11 +276,23 @@ export class LSPToolImpl implements LSPTool {
   private getServerConfig() {
     switch (this.language.toLowerCase()) {
       case 'typescript':
-      case 'javascript':
+      case 'javascript': {
+        const sdk = resolveAppTypescriptSdk();
         return {
           serverPath: 'npx',
           serverArgs: ['typescript-language-server', '--stdio'],
+          ...(sdk
+            ? {
+                cwd: sdk.cwd,
+                // server 只认 `tsserver.path`（不是 VS Code 的 `typescript.tsdk`）：
+                // 绝对路径指向 tsserver.js；workspaceRoot 仍为 null（不变更项目根语义）。
+                initializationOptions: {
+                  tsserver: { path: join(sdk.tsdk, 'tsserver.js') },
+                },
+              }
+            : {}),
         };
+      }
       case 'python':
       case 'python3':
         return {

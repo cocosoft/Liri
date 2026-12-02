@@ -32,6 +32,16 @@ export interface LSPServerConfig {
    * 环境变量
    */
   env?: Record<string, string>;
+
+  /**
+   * LSP `initialize` 的 `initializationOptions`（原样透传）。
+   *
+   * 2026-12-02（B1）：`typescript-language-server` 通过
+   * `initializationOptions.tsserver.path`（tsserver.js 绝对路径）定位 TypeScript
+   * （工作区解析不到时必需；它**不认** VS Code 的 `typescript.tsdk`，见其
+   * `findTypescriptVersion` 源码）。
+   */
+  initializationOptions?: Record<string, unknown>;
 }
 
 /**

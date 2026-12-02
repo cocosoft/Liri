@@ -40,6 +40,8 @@ export class LSPClient {
   private pendingRequests: Map<number, PendingRequest> = new Map();
   private initialized: boolean = false;
   private readonly requestTimeoutMs: number;
+  /** 原始配置（`initialize` 需要 `initializationOptions`；2026-12-02 B1） */
+  private readonly config: LSPServerConfig;
 
   /**
    * 构造函数
@@ -50,6 +52,7 @@ export class LSPClient {
     requestTimeoutMs: number = LSP_REQUEST_TIMEOUT_MS
   ) {
     this.server = new LSPServer(config);
+    this.config = config;
     this.requestTimeoutMs = requestTimeoutMs;
     this.setupMessageHandler();
   }
@@ -78,6 +81,10 @@ export class LSPClient {
     const result = await this.sendRequest('initialize', {
       processId: process.pid,
       rootUri: null,
+      // 2026-12-02（B1）：按配置透传（ts 的 `typescript.tsdk` 依赖此项）
+      ...(this.config.initializationOptions
+        ? { initializationOptions: this.config.initializationOptions }
+        : {}),
       capabilities: {
         textDocument: {
           completion: {

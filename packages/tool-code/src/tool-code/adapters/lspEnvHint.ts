@@ -12,10 +12,22 @@
  */
 export function lspEnvHint(message: string, language?: string): string {
   const lower = message.toLowerCase();
-  const looksLikeMissingServer =
-    /could not find|enoent|not found|language[- ]?server|command failed/.test(
-      lower
+
+  /**
+   * 2026-12-02（B1 端到端）：server 已装但**工作区解析不到 typescript** 的情形
+   * （`typescript-language-server` 明确报 "Could not find a valid TypeScript installation"）。
+   * 此时 `npm i -g` **无效**（它不从全局解析），必须让工作区能 `require.resolve('typescript')`。
+   */
+  if (lower.includes('could not find a valid typescript installation')) {
+    return (
+      '\n\nlanguage server 需要从工作区解析到 typescript。请在当前工作区安装：\n' +
+      '  npm i -D typescript\n' +
+      '检查：node -e "console.log(require.resolve(\'typescript\'))"'
     );
+  }
+
+  const looksLikeMissingServer =
+    /enoent|not found|language[- ]?server|command failed/.test(lower);
   if (!looksLikeMissingServer) return '';
 
   const lang = (language ?? '').toLowerCase();

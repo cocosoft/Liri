@@ -9246,3 +9246,14 @@
 {"id":"LSP-ENV-HINT","k":"code#1","i":0,"c":"packages/tool-code/src/tool-code/adapters/LSPToolAdapter.ts"}
 {"id":"LSP-ENV-HINT","k":"code#2","i":0,"c":"app/src/tools/sidecar/SidecarLspTool.ts"}
 {"id":"LSP-ENV-HINT","k":"tests#0","i":0,"c":"app/tests/tools/lspEnvHint.test.ts"}
+{"id":"LSP-TSDK-APP-ANCHOR","k":"title","i":0,"c":"lsp server 从工作区解析 typescript；本仓依赖在 app/node_modules ⇒ 恒报找不到 TS"}
+{"id":"LSP-TSDK-APP-ANCHOR","k":"source","i":0,"c":"真机 API（2026-12-02，B1 端到端）"}
+{"id":"LSP-TSDK-APP-ANCHOR","k":"reopenWhen","i":0,"c":"lsp 启动改为从工作区安装 typescript，或语言 server 支持 typescript.tsdk 时重开。"}
+{"id":"LSP-TSDK-APP-ANCHOR","k":"notes","i":0,"c":"根因：typescript-language-server 的 initialize 用 initializationOptions.tsserver.path（或 workspaceRoot）定位 TS，不认 typescript.tsdk；本仓 cwd=仓库根且根无 node_modules/typescript。"}
+{"id":"LSP-TSDK-APP-ANCHOR","k":"notes","i":1,"c":"修法：resolveAppTypescriptSdk（仅 app 布局生效）⇒ cwd=app + tsserver.path=typescript/lib/tsserver.js；lspEnvHint 对该错误改提示工作区 npm i -D typescript。"}
+{"id":"LSP-TSDK-APP-ANCHOR","k":"code#0","i":0,"c":"packages/tool-code/src/tool-code/lsp/typescriptSdk.ts"}
+{"id":"LSP-TSDK-APP-ANCHOR","k":"code#1","i":0,"c":"packages/tool-code/src/tool-code/lsp/LSPToolImpl.ts"}
+{"id":"LSP-TSDK-APP-ANCHOR","k":"code#2","i":0,"c":"packages/tool-code/src/tool-code/lsp/LSPClient.ts"}
+{"id":"LSP-TSDK-APP-ANCHOR","k":"code#3","i":0,"c":"packages/tool-code/src/tool-code/lsp/LSPServer.ts"}
+{"id":"LSP-TSDK-APP-ANCHOR","k":"tests#0","i":0,"c":"app/tests/tools/lspTypescriptSdk.test.ts"}
+{"id":"LSP-TSDK-APP-ANCHOR","k":"tests#1","i":0,"c":"app/tests/tools/lspEnvHint.test.ts"}

@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **REPLY-MODE-SESSION-ECHO**：回答模式选择器不读会话 metadata.chatMode ⇒ 切换会话/刷新回退 auto，与后端生效档位不同源 —— 验证 mode4|client1188|tsc0|i18n0；基线 ChatInput 的 chatMode 为组件 useState「auto」，从不读 currentSession.metadata.chatMode；后端模型档位/工具集/轮次/思考下限按 metadata 生效（详情见 archive/evidence-detail.jsonl#REPLY-MODE-SESSION-ECHO）
 - ✅ **REPLY-MODE-RESEARCH-FALLBACK**：研究模式遇附件/图片/引用回复时静默降级为普通对话；普通聊天流也把 research 当 auto 执行 —— 验证 mode22|client1184|full0|tsc0|i18n0；基线 前端仅在无附件/图片/引用回复时走 researchService，其余回落 streamMessage(research)；后端 MODE_POLICY.research 只是 auto 兜底（详情见 archive/evidence-detail.jsonl#REPLY-MODE-RESEARCH-FALLBACK）
 - ✅ **TOOLS-RUNTIME-LOADED-BADGE**：设置页把 flag/Provider 门控工具谎报为可见可调用（mcp_tool 未注册却显示可见） —— 验证 visib22|client1181|full0|tsc0|i18n0；基线 报表只有生成物口径 registration；设置页据此显示可见，不反映本进程是否注册（详情见 archive/evidence-detail.jsonl#TOOLS-RUNTIME-LOADED-BADGE）
 - ✅ **TURN-END-BACKFILL-REGISTER**：中止补齐写完 turn/end(canceled) 未登记 ⇒ 正常 finalize 再写一条，同一 turn 双终态 —— 验证 abort4|full0|tsc0|fnsize0；基线 兜底只查 hasTurnEnded 不登记；真机 turn 21 先 canceled 后 awaiting_approval（相隔 54s）（详情见 archive/evidence-detail.jsonl#TURN-END-BACKFILL-REGISTER）

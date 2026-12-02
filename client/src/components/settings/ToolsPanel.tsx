@@ -66,6 +66,7 @@ import {
   overrideValueOf,
   primaryReasonOf,
   requiresRiskConfirm,
+  riskBadgeOf,
   summarize,
   toPlainSummary,
   withOverride,
@@ -281,6 +282,8 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
     const primaryReason = primaryReasonOf(entry);
     // ⚠️ 开启但无效（未进生效工具面）：如实标注，不谎报"已开启"
     const bypassIneffective = !isUnwired && current === "on" && !visible;
+    // 2026-12-02：按操作分档的工具不把整工具标成最坏档（read 动作实际免审批）
+    const riskBadge = riskBadgeOf(entry);
     return (
       <div
         key={entry.name}
@@ -324,21 +327,28 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
                   ? t("settings.toolsStatusVisible")
                   : t("settings.toolsStatusHidden")}
               </span>
-              {entry.risk !== "low" && (
+              {riskBadge !== null && (
                 <span
                   className={`text-[10px] px-1.5 py-0.5 rounded ${
-                    entry.risk === "high"
+                    riskBadge === "high"
                       ? TONE_CLASS.danger
-                      : entry.risk === "unknown"
+                      : riskBadge === "unknown"
                         ? TONE_CLASS.neutral
                         : TONE_CLASS.warn
                   }`}
+                  title={
+                    riskBadge === "per-action"
+                      ? t("settings.toolsRiskPerActionHint")
+                      : undefined
+                  }
                 >
-                  {entry.risk === "high"
+                  {riskBadge === "high"
                     ? t("settings.toolsRiskHigh")
-                    : entry.risk === "unknown"
+                    : riskBadge === "unknown"
                       ? t("settings.toolsRiskUnknown")
-                      : t("settings.toolsRiskMedium")}
+                      : riskBadge === "per-action"
+                        ? t("settings.toolsRiskPerAction")
+                        : t("settings.toolsRiskMedium")}
                 </span>
               )}
             </div>

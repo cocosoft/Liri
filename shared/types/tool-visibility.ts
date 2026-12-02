@@ -105,6 +105,11 @@ export interface SharedToolVisibilityEntry {
   /** 风险级别（前端 `high` ⇒ 红色 + 二次确认；`unknown` ⇒ 灰标"未评估"） */
   risk: SharedToolVisibilityRisk;
   /**
+   * 2026-12-02：该工具**按操作分档**（`riskClassFor`）。
+   * true ⇒ 设置页显示「按操作」而非把整工具标成最坏档；实际审批仍按单次动作风险。
+   */
+  riskPerAction?: boolean;
+  /**
    * PR-4（2026-10-23）：`conditional` 工具的**未接线原因**（仅该类条目有值）。
    * 由后端处置表下发，前端只渲染文案（不在前端复算判定）。
    */

@@ -41,6 +41,7 @@ import {
   overrideValueOf,
   primaryReasonOf,
   requiresRiskConfirm,
+  riskBadgeOf,
   summarize,
   toPlainSummary,
   withOverride,
@@ -118,6 +119,47 @@ describe("P3 二次确认判据（高风险 × 新开为可见）", () => {
     expect(
       requiresRiskConfirm(entry({ name: "kanban", risk: "unknown" }), "on"),
     ).toBe(false);
+  });
+});
+
+/**
+ * 2026-12-02：风险徽标**展示档**。
+ *
+ * 按操作分档的工具（`browser` / `computer_use`）整工具 `risk=high` 只是最坏档，
+ * 展示为「按操作」；二次确认仍按 `risk === 'high'`（见上块），不受展示改造影响。
+ */
+describe("风险徽标展示档（riskBadgeOf）", () => {
+  it("按操作分档 + 高风险 ⇒ per-action（不标成整工具高危）", () => {
+    const browser = entry({
+      name: "browser",
+      category: "misc",
+      risk: "high",
+      riskPerAction: true,
+    });
+    expect(riskBadgeOf(browser)).toBe("per-action");
+    // 审批判定不变：仍按高风险触发二次确认
+    expect(requiresRiskConfirm(browser, "on")).toBe(true);
+  });
+
+  it("高风险但未按操作分档 ⇒ high；中 / 未评估 / 低各自如实", () => {
+    expect(
+      riskBadgeOf(entry({ name: "bash", category: "shell", risk: "high" })),
+    ).toBe("high");
+    expect(riskBadgeOf(entry({ name: "file_write", risk: "medium" }))).toBe(
+      "medium",
+    );
+    expect(riskBadgeOf(entry({ name: "kanban", risk: "unknown" }))).toBe(
+      "unknown",
+    );
+    expect(riskBadgeOf(entry({ name: "file_read", risk: "low" }))).toBeNull();
+  });
+
+  it("riskPerAction 仅对 high 生效（中风险仍显示「写操作」）", () => {
+    expect(
+      riskBadgeOf(
+        entry({ name: "pdf", risk: "medium", riskPerAction: true }),
+      ),
+    ).toBe("medium");
   });
 });
 

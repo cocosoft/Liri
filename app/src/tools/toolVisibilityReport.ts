@@ -80,7 +80,10 @@ import { resolveToolEffect } from './toolEffects';
 import { TOOL_NAMES } from '@openliri/infra/constants/toolNames.generated';
 // 2026-12-02（风险复核）：显式风险声明快照（由 gen:tool-governance 生成）——
 // 报表 risk 必须与权限层 `deriveToolRiskClass()` 同源，不能只按 TOOL_EFFECTS 派生。
-import { TOOL_RISK_CLASSES } from './toolRiskClass.generated';
+import {
+  TOOL_RISK_CLASSES,
+  TOOL_RISK_PER_ACTION,
+} from './toolRiskClass.generated';
 import type {
   ToolRiskClass,
   ToolRiskLevel,
@@ -133,6 +136,11 @@ export interface ToolVisibilityReport {
    * "高风险"（实测 7/11 假阳性），与运行时"未声明风险"（PR-0 的 `UNDECLARED`）也不一致。
    */
   risk: ToolRiskLevel | 'unknown';
+  /**
+   * 2026-12-02：该工具按操作分档（`riskClassFor`）。
+   * true ⇒ 设置页显示「按操作」，避免把 `browser` / `computer_use` 的读动作误标为整工具高风险。
+   */
+  riskPerAction?: boolean;
   /**
    * PR-4：`conditional` 工具的**未接线原因**（来自 `shadowToolDispositions` 登记表）。
    * 非 `conditional` 条目缺省。
@@ -337,6 +345,7 @@ export function resolveToolVisibilityReport(
           effective: effective ? 'visible' : 'hidden',
           reasons,
           risk: deriveRiskOf(name),
+          ...(TOOL_RISK_PER_ACTION.has(name) ? { riskPerAction: true } : {}),
           // P2：包与档位归属（`pack` 缺省 = 不在任何包）
           ...(pack ? { pack } : {}),
           inProfiles,

@@ -783,6 +783,9 @@ const enSettings = {
     toolsRiskHigh: "High risk",
     toolsRiskMedium: "Writes",
     toolsRiskUnknown: "Not assessed",
+    toolsRiskPerAction: "Per-action",
+    toolsRiskPerActionHint:
+      "Read-only actions are allowed; navigation/click/typing still require approval",
     toolsRiskConfirmTitle:
       "Make the high-risk tool {{name}} visible to the model?",
     toolsRiskConfirmBody:

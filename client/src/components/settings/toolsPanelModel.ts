@@ -39,6 +39,7 @@ import type {
   SharedShadowToolReason,
   SharedToolVisibilityEntry,
   SharedToolVisibilityReason,
+  SharedToolVisibilityRisk,
 } from "@shared/types";
 import type {
   ToolVisibilityOverrideValue,
@@ -226,6 +227,27 @@ export function requiresRiskConfirm(
   next: ToolVisibilityOverrideValue,
 ): boolean {
   return next === "on" && entry.risk === "high";
+}
+
+/**
+ * 2026-12-02：风险徽标的**展示档**。
+ *
+ * `browser` / `computer_use` 这类按操作分档的工具，整工具 `risk=high` 只是最坏档；
+ * 读动作实际按 `read` 放行 ⇒ 设置页显示「按操作」，不误导成"整工具都危险"。
+ * 二次确认仍按 `risk === 'high'` 触发（`requiresRiskConfirm`），不受本展示影响。
+ *
+ * 档位直接复用共享风险取值（`Exclude<…, "low">`）⇒ 不另立"未评估"字面量
+ * （状态词汇唯一事实源在 `stateMachineCatalog.ts`，见 `lint:state-ratchet`）。
+ */
+export type ToolRiskBadge =
+  | Exclude<SharedToolVisibilityRisk, "low">
+  | "per-action"
+  | null;
+
+export function riskBadgeOf(entry: SharedToolVisibilityEntry): ToolRiskBadge {
+  if (entry.risk === "low") return null;
+  if (entry.risk === "high" && entry.riskPerAction === true) return "per-action";
+  return entry.risk;
 }
 
 /** 搜索过滤（名字 / 类别 / 原因词 命中即保留；大小写不敏感） */

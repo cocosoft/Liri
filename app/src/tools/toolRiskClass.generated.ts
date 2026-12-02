@@ -31,3 +31,16 @@ export const TOOL_RISK_CLASSES: Readonly<Record<string, ToolRiskClass>> = {
   recall_memory: 'read',
   write_project_file: 'write',
 };
+
+/** 按操作分档的工具（`riskClassFor`）：设置页显示「按操作」而非整工具最坏档 */
+export const TOOL_RISK_PER_ACTION: ReadonlySet<string> = new Set([
+  'browser',
+  'computer_use',
+  'notebook',
+  'pdf',
+  'plan',
+  'skill',
+  'sleep',
+  'task_list',
+  'worktree',
+]);

@@ -392,6 +392,12 @@ function buildRiskClassesTs(rows: ToolRow[]): string {
           r.risk.source === 'declared:module')
     )
     .sort((a, b) => a.name.localeCompare(b.name));
+  const perAction = rows
+    .filter(
+      (r) => r.runtimeRegistered && r.risk.source === 'declared:dynamic'
+    )
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((r) => r.name);
   const lines = [
     '// ⚠️ 此文件由 `bun run gen:tool-governance` **自动生成**，请勿手改。',
     '// 事实源：工具真实实例的 `riskClass` / `riskClassFor({})` / 模块治理声明。',
@@ -403,6 +409,11 @@ function buildRiskClassesTs(rows: ToolRow[]): string {
     'export const TOOL_RISK_CLASSES: Readonly<Record<string, ToolRiskClass>> = {',
     ...declared.map((r) => `  ${r.name}: '${r.risk.declared}',`),
     '};',
+    '',
+    '/** 按操作分档的工具（`riskClassFor`）：设置页显示「按操作」而非整工具最坏档 */',
+    'export const TOOL_RISK_PER_ACTION: ReadonlySet<string> = new Set([',
+    ...perAction.map((name) => `  '${name}',`),
+    ']);',
     '',
   ];
   return lines.join('\n');

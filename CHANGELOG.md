@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **RESEARCH-STOP-ABORT**：研究编排不可中止：AbortController 永不 abort，且无停止端点与 UI 入口 —— 验证 stop4|orchAbort2|app14841|client1195|tsc0|e2e1；基线 research-handlers 内 new AbortController().signal 恒不 abort；activeResearch 仅为 Set 幂等键；前端无研究停止入口（详情见 archive/evidence-detail.jsonl#RESEARCH-STOP-ABORT）
 - ✅ **REPLY-QUOTE-ENTRY**：引用回复链路（store/横幅/ replyToId /发送前缀）完整但消息操作无入口 ⇒ replyMessage 恒空，整条链路不可达 —— 验证 replyEntry3|client1195|tsc0|e2e1；基线 ChatMessage 仅声明未使用的 onReply；setReplyMessage 在 client 无任何 UI 调用点（详情见 archive/evidence-detail.jsonl#REPLY-QUOTE-ENTRY）
 - ✅ **REPLY-MODE-QUICK-DISPLAY**：全局 fastMode 开启时选择器仍显示「智能问答」⇒ 实际走低成本模型，显示与实际不同源 —— 验证 quick4|client1192|tsc0|i18n0；基线 选择器显示值直接取组件 state；fastMode 由全局配置/命令单独改变，二者不同源（详情见 archive/evidence-detail.jsonl#REPLY-MODE-QUICK-DISPLAY）
 - ✅ **REPLY-MODE-SESSION-ECHO**：回答模式选择器不读会话 metadata.chatMode ⇒ 切换会话/刷新回退 auto，与后端生效档位不同源 —— 验证 mode4|client1188|tsc0|i18n0；基线 ChatInput 的 chatMode 为组件 useState「auto」，从不读 currentSession.metadata.chatMode；后端模型档位/工具集/轮次/思考下限按 metadata 生效（详情见 archive/evidence-detail.jsonl#REPLY-MODE-SESSION-ECHO）

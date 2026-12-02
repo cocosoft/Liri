@@ -20533,6 +20533,42 @@
       "changelog": [],
       "reopenWhen": "消息操作再次移除「回复」入口、或 setReplyMessage 再次无 UI 调用点时重开。（全文见 archive/evidence-detail.jsonl#REPLY-QUOTE-ENTRY）",
       "notes": "用户/助手消息的常驻操作与长按菜单各加「回复」；优先走既有 onReply props，未接线时直接写 store.replyMessage；工具结果不提供。真机验证：点击后输入区出现「回复用户/回复助手」横幅，✕ 可清除。回归产生的测试消息已从会话中删除。（全文见 archive/evidence-detail.jsonl#REPLY-QUOTE-ENTRY）"
+    },
+    {
+      "id": "RESEARCH-STOP-ABORT",
+      "title": "研究模式无法中止：编排内部 AbortController 从不 abort，也没有停止端点与界面入口",
+      "source": "2026-12-02 真机回归发现（研究模式启动后只能等待其跑完或超时）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/infrastructure/http/handlers/research-handlers.ts",
+        "app/src/infrastructure/http/handlers/routes/plan-flow-routes.ts",
+        "packages/query/src/query/CompetitiveStrategyOrchestrator.ts",
+        "client/src/services/planService.ts",
+        "client/src/services/endpoints.ts",
+        "client/src/components/ChatArea/ChatArea.tsx",
+        "client/src/components/ChatArea/StatusFloatBar.tsx",
+        "client/src/i18n/locales/zh/base.ts",
+        "client/src/i18n/locales/en/base.ts"
+      ],
+      "tests": [
+        "app/tests/http/researchStop.test.ts",
+        "app/tests/query/CompetitiveStrategyOrchestrator.test.ts",
+        "app/tests/http/planFlowRoutesInventory.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "研究任务再次无法被用户中止、或无停止入口/端点时重开。（全文见 archive/evidence-detail.jsonl#RESEARCH-STOP-ABORT）",
+      "notes": "后端按 sessionId 持有 AbortController 并新增 /v1/research/stop（幂等）；中止后以 pdca:stage:fail status=cancelled 收口，不写错误日志；编排器在候选生成/批评/聚合三个阶段之间检查信号，callModel 在流式 chunk 间检查并关闭底…（全文见 archive/evidence-detail.jsonl#RESEARCH-STOP-ABORT）"
     }
   ]
 }

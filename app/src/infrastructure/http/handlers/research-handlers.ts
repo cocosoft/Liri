@@ -11,6 +11,11 @@
  *     并记日志；本 handler 不直接落盘会话消息（结果落盘由后续消息通道负责）。
  *   - callModel：复用全局 AI 服务工厂（与 LRTO 默认 executor 同源），
  *     不经 ChatManager——端点自包含，无会话上下文依赖。
+ *
+ * POST /v1/research/stop { sessionId }（2026-12-02）
+ *   - 用户可中止：按 sessionId 找到进行中的编排并 abort；幂等（无任务 ⇒ stopped:false）；
+ *   - 中止后 `runResearchTask` 发 `pdca:stage:fail { status: cancelled }`，
+ *     前端据此把「编排进行中」判为终态并移除停止入口。
  */
 import type http from 'http';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -27,8 +32,11 @@ import type {
 
 const logger = getLogger('infra:research-handlers');
 
-/** 同 sessionId 进行中研究任务集合（幂等键，进程内；重启后自然失效） */
-const activeResearch = new Set<string>();
+/** 同 sessionId 进行中研究任务（幂等键 + 中止句柄，进程内；重启后自然失效） */
+const activeResearch = new Map<
+  string,
+  { taskId: string; controller: AbortController }
+>();
 
 /**
  * POST /v1/research/start — 启动研究模式编排（异步）
@@ -59,13 +67,22 @@ export async function handleResearchStart(
     }
 
     const taskId = `research_${Date.now().toString(36)}`;
-    activeResearch.add(sessionId);
-    void runResearchTask({ description, sessionId, taskId })
+    const controller = new AbortController();
+    activeResearch.set(sessionId, { taskId, controller });
+    void runResearchTask({
+      description,
+      sessionId,
+      taskId,
+      signal: controller.signal,
+    })
       .catch(() => {
         /* runResearchTask 内部已兜底 */
       })
       .finally(() => {
-        activeResearch.delete(sessionId);
+        // 只清理自己那条：防止任务结束与新一轮 start 竞争时误删新任务
+        if (activeResearch.get(sessionId)?.taskId === taskId) {
+          activeResearch.delete(sessionId);
+        }
       });
 
     res.writeHead(202, { 'Content-Type': 'application/json' });
@@ -75,12 +92,52 @@ export async function handleResearchStart(
   }
 }
 
+/**
+ * POST /v1/research/stop — 中止该会话进行中的研究编排（2026-12-02）
+ * 请求体: { sessionId }
+ * 返回 200 { sessionId, stopped, taskId? }；无进行中任务 ⇒ stopped:false（幂等）。
+ */
+export async function handleResearchStop(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const body = JSON.parse(await readRequestBody(req)) as {
+      sessionId?: string;
+    };
+    const { sessionId } = body;
+    if (!sessionId) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: '缺少 sessionId' }));
+      return;
+    }
+    const active = activeResearch.get(sessionId);
+    if (!active) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ sessionId, stopped: false }));
+      return;
+    }
+    active.controller.abort();
+    logger.info('研究任务中止请求', {
+      taskId: active.taskId,
+      sessionId,
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({ sessionId, stopped: true, taskId: active.taskId })
+    );
+  } catch (err) {
+    sendError(res, err, 500);
+  }
+}
+
 async function runResearchTask(opts: {
   description: string;
   sessionId: string;
   taskId: string;
+  signal: AbortSignal;
 }): Promise<void> {
-  const { description, sessionId, taskId } = opts;
+  const { description, sessionId, taskId, signal } = opts;
   const taskOps = await getCoreAPI().getTaskOpsPort();
   const emit = (
     event: 'pdca:stage:phase' | 'pdca:stage:complete' | 'pdca:stage:fail',
@@ -107,8 +164,9 @@ async function runResearchTask(opts: {
       apiKey: configManager.env('ANTHROPIC_API_KEY') || '',
     });
     const makeCallModel = (modelId?: string): ResearchCallModelDto =>
-      async function* (messages, signal) {
-        if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      async function* (messages, callSignal) {
+        if (callSignal?.aborted)
+          throw new DOMException('Aborted', 'AbortError');
         // 走查修复（2026-09-06）：非流 generate 对思考模型（deepseek-v4-flash）
         // 存在正文恒空问题（思考烧尽预算/非流解析路径与主链不一致）——改走与主聊天链
         // 同语义的流式 service.stream（reasoning 分流为 thinking 事件，正文正常聚合）
@@ -116,6 +174,12 @@ async function runResearchTask(opts: {
           max_tokens: 4000,
         });
         for await (const chunk of gen) {
+          // 2026-12-02：中止必须能在**流式中途**生效 —— 每收到一个 chunk 检查一次，
+          // 抛错会由 for-await 触发 `gen.return()` 关闭底层流（AIService 不接受 signal，
+          // 不能只依赖调用前的检查，否则最长要等整段生成/超时才停）。
+          if (callSignal?.aborted) {
+            throw new DOMException('Aborted', 'AbortError');
+          }
           const content = (chunk as unknown as { content?: unknown })?.content;
           if (typeof content === 'string' && content) yield { content };
         }
@@ -137,7 +201,7 @@ async function runResearchTask(opts: {
 
     const result: CompetitiveOrchestrationResultDto = await (
       await getCoreAPI().getQueryOpsPort()
-    ).runCompetitiveOrchestration(description, new AbortController().signal, {
+    ).runCompetitiveOrchestration(description, signal, {
       callModel,
       // A7（2026-10-01）：不再声明 `perspectiveCount` —— 默认值（2，成本护栏）的
       // 单一事实源在编排器构造器内，本处只供上下文相关件（callModel + 角色模型 + pitfall 落点）
@@ -171,6 +235,16 @@ async function runResearchTask(opts: {
         })();
       },
     });
+
+    // 2026-12-02：用户在编排返回前中止 ⇒ 以「已取消」收口（不得当作完成/失败）
+    if (signal.aborted) {
+      emit('pdca:stage:fail', {
+        status: 'cancelled',
+        message: '研究任务已取消',
+      });
+      logger.info('研究任务已取消', { taskId, sessionId });
+      return;
+    }
 
     const objectionBlock = result.rejected
       .map((r) => `- 【${r.perspective}】被驳原因：${r.objections.join('；')}`)
@@ -208,6 +282,15 @@ async function runResearchTask(opts: {
       rejectedCount: result.stats.rejectedCount,
     });
   } catch (err) {
+    // 用户中止不是故障：不发错误日志/失败文案，只发终态（前端据此移除停止入口）
+    if (signal.aborted) {
+      emit('pdca:stage:fail', {
+        status: 'cancelled',
+        message: '研究任务已取消',
+      });
+      logger.info('研究任务已取消', { taskId, sessionId });
+      return;
+    }
     await handleError(err, {
       module: 'infra:research-handlers',
       action: 'research_run',

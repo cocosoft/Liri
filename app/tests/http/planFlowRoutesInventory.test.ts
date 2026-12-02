@@ -33,6 +33,7 @@ const CALL_ORDER = [
   // PDCA
   'handlePdcaStart',
   'handleResearchStart',
+  'handleResearchStop',
   'handlePdcaDecisionLog',
   'handlePdcaAbortTask',
   'handlePdcaResumeTask',
@@ -52,7 +53,7 @@ const CALL_ORDER = [
 ] as const;
 
 describe('plan-flow 路由清单', () => {
-  it('27 个 handler 各被调用一次（漏项 = 路由丢失）', () => {
+  it('28 个 handler 各被调用一次（漏项 = 路由丢失）', () => {
     for (const handler of CALL_ORDER) {
       expect(ROUTES.split(`await ${handler}(`).length - 1).toBe(1);
     }

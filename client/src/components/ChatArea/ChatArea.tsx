@@ -12,6 +12,8 @@ import { useSessionContextSync } from "../../hooks/useSessionContextSync";
 import { voiceService } from "../../services/voiceService";
 // P0-1（2026-11-05）：按需补拉会话详情里的 workspaceStatus（列表接口不返回该字段）
 import { sessionService } from "../../services/sessionService";
+// 2026-12-02：研究编排可中止（后端 /v1/research/stop；入口在浮动栏）
+import { researchService } from "../../services/planService";
 import { ErrorBoundary } from "../common/ErrorBoundary";
 // T6（D-a/D-b/D-f）：撞限渲染可操作限额卡片（不再是红色错误条）
 import DailyLimitNotice, { isDailyLimitErrorCode } from "./DailyLimitNotice";
@@ -135,6 +137,12 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
   const closePdcaDrawer = usePdcaDrawerStore((s) => s.close);
   // 「用编排推进」入口：未完成 todo 且尚无进行中 PDCA 时可见（点击调用 POST /v1/pdca/start）
   const pdcaStart = usePdcaStartEntry();
+  /** 2026-12-02：进行中的**研究**编排（taskId 前缀 research_）；与普通 PDCA 共用事件源 */
+  const researchTaskId =
+    pdca.active && pdca.taskId?.startsWith("research_")
+      ? pdca.taskId
+      : undefined;
+  const [stoppingResearch, setStoppingResearch] = useState(false);
   const backendRunning = useBackendStore((s) => s.status.running);
   const config = useConfigStore((s) => s.config);
   const isDark = config.theme === "dark";
@@ -487,8 +495,29 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
     togglePdcaDrawer();
   };
 
-  /** 点击入门提示卡片时发送预设消息 */
-  const handleSendMessage = async (text: string) => {
+  /**
+   * 2026-12-02：中止当前会话进行中的研究编排。
+   * 成功 ⇒ 后端随即下发 `pdca:stage:fail { status: cancelled }`，
+   * 事件流把本轮判为终态，浮动栏的停止入口随之消失。
+   */
+  const handleStopResearch = async () => {
+    const sessionId = currentSession?.id;
+    if (!sessionId || stoppingResearch) return;
+    setStoppingResearch(true);
+    try {
+      const stopped = await researchService.stop(sessionId);
+      if (stopped === null) {
+        toastWarning(t("chat.researchStopFailed"));
+      } else if (!stopped) {
+        // 幂等：任务刚好已经结束 ⇒ 如实说明，不伪装成"已停止"
+        toastWarning(t("chat.researchStopNoop"));
+      }
+    } finally {
+      setStoppingResearch(false);
+    }
+  };
+
+  /** 点击入门提示卡片时发送预设消息 */  const handleSendMessage = async (text: string) => {
     let sessionId = currentSession?.id;
     if (!sessionId) {
       const newSession = await createSession(t("chat.newSession"));
@@ -1016,6 +1045,15 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
             starting: pdcaStart.starting,
             onStart: pdcaStart.start,
           }}
+          research={
+            researchTaskId
+              ? {
+                  taskId: researchTaskId,
+                  stopping: stoppingResearch,
+                  onStop: () => void handleStopResearch(),
+                }
+              : undefined
+          }
         />
         {/* P2/C3：普通会话就地展开完整编排面板（PdcaPipeline + OrchestrationLivePanel） */}
         <ChatPdcaDrawer

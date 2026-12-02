@@ -454,6 +454,7 @@ export const ENDPOINTS = {
   },
   research: {
     start: "/v1/research/start",
+    stop: "/v1/research/stop",
   },
   patterns: {
     base: "/v1/patterns",

@@ -443,6 +443,13 @@ const zhBase = {
     pdcaViewResult: "查看结果",
     pdcaViewResultHint: "本轮编排已结束，展开查看结果与事件流",
     pdcaIdle: "PDCA 编排进行中",
+    // 2026-12-02：研究编排可中止（独立于聊天流，需要专用停止入口）
+    researchRunning: "研究任务进行中",
+    stopResearch: "停止研究",
+    stopResearchHint: "中止本次研究编排（已生成的候选将丢弃）",
+    researchStopping: "正在停止…",
+    researchStopNoop: "当前没有进行中的研究任务",
+    researchStopFailed: "停止研究任务失败（后端未响应）",
     // 「用编排推进」入口（存在未完成 todo 且尚无进行中 PDCA 时展示）
     pdcaSuggest: "任务较多？用编排分步推进",
     pdcaSuggestHint: "为当前 {{count}} 个未完成任务启动 PDCA 分步编排",

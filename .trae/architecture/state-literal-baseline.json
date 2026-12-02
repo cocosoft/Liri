@@ -244,6 +244,7 @@
       "app/src/hooks/types/ToolHooks.ts",
       "app/src/hooks/utils/AsyncHookRegistry.ts",
       "app/src/infrastructure/http/handlers/pdca-handlers.ts",
+      "app/src/infrastructure/http/handlers/research-handlers.ts",
       "app/src/infrastructure/http/handlers/video-task-handlers.ts",
       "app/src/infrastructure/http/handlers/workspaces-handlers.ts",
       "app/src/knowledge/TaskQueue.ts",
@@ -2452,8 +2453,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "删除 InlineApprovalActions（审批入口合并到 InboxBlock）后移除幽灵路径",
-  "generatedAt": "2026-12-01T23:56:14.666Z",
+  "reason": "研究编排中止以 PDCA 既有终态词汇 cancelled 收口（事件类型 pdca:stage:fail 已由前端 isTerminalPdcaEvent 判定终态）",
+  "generatedAt": "2026-12-02T13:18:28.035Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

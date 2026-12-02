@@ -457,6 +457,14 @@ const enBase = {
     pdcaViewResultHint:
       "This orchestration round has ended — expand to view results and events",
     pdcaIdle: "PDCA orchestration in progress",
+    // 2026-12-02: research orchestration is cancellable (separate from the chat stream)
+    researchRunning: "Research task in progress",
+    stopResearch: "Stop research",
+    stopResearchHint:
+      "Abort this research orchestration (generated candidates will be discarded)",
+    researchStopping: "Stopping…",
+    researchStopNoop: "No research task is currently running",
+    researchStopFailed: "Failed to stop the research task (backend not responding)",
     // "Advance with orchestration" entry (shown when unfinished todos exist and no PDCA is running)
     pdcaSuggest: "Many tasks? Advance with orchestration",
     pdcaSuggestHint:

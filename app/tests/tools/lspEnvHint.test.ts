@@ -14,9 +14,18 @@ import { describe, expect, it } from 'bun:test';
 import { lspEnvHint } from '@openliri/tool-code';
 
 describe('lspEnvHint：环境阻塞的可行动提示', () => {
-  it('TS/JS 缺 server ⇒ 给 npm 安装与 npx 检查命令', () => {
+  it('工作区解析不到 typescript ⇒ 提示在工作区安装（不是 npm -g）', () => {
     const hint = lspEnvHint(
       'Could not find a valid TypeScript installation',
+      'typescript'
+    );
+    expect(hint).toContain('npm i -D typescript');
+    expect(hint).not.toContain('npm i -g typescript-language-server');
+  });
+
+  it('缺 server（ENOENT）⇒ 给安装 server 与检查命令', () => {
+    const hint = lspEnvHint(
+      'spawn npx ENOENT: typescript-language-server not found',
       'typescript'
     );
     expect(hint).toContain('npm i -g typescript-language-server typescript');

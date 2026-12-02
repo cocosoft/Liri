@@ -20047,6 +20047,36 @@
       "changelog": [],
       "reopenWhen": "lsp 失败文案改为结构化 failReason 时重开。（全文见 archive/evidence-detail.jsonl#LSP-ENV-HINT）",
       "notes": "修法：新增 lspEnvHint（内置与侧车共用，实现唯一性）；仅对缺 server 特征消息追加 npm/npx 命令，其它错误原样返回（INV-EC-A4 可行动，不猜不掩盖）。（全文见 archive/evidence-detail.jsonl#LSP-ENV-HINT）"
+    },
+    {
+      "id": "LSP-TSDK-APP-ANCHOR",
+      "title": "lsp server 从工作区解析 typescript；本仓依赖在 app/node_modules ⇒ 恒报找不到 TS",
+      "source": "真机 API（2026-12-02，B1 端到端）",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/tool-code/src/tool-code/lsp/typescriptSdk.ts",
+        "packages/tool-code/src/tool-code/lsp/LSPToolImpl.ts",
+        "packages/tool-code/src/tool-code/lsp/LSPClient.ts",
+        "packages/tool-code/src/tool-code/lsp/LSPServer.ts"
+      ],
+      "tests": [
+        "app/tests/tools/lspTypescriptSdk.test.ts",
+        "app/tests/tools/lspEnvHint.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "lsp 启动改为从工作区安装 typescript，或语言 server 支持 typescript.tsdk 时重开。（全文见 archive/evidence-detail.jsonl#LSP-TSDK-APP-ANCHOR）",
+      "notes": "根因：typescript-language-server 的 initialize 用 initializationOptions.tsserver.path（或 workspaceRoot）定位 TS，不认 typescript.tsdk；本仓 cwd=仓库根且根无 node_modules/typescript…（全文见 archive/evidence-detail.jsonl#LSP-TSDK-APP-ANCHOR）"
     }
   ]
 }

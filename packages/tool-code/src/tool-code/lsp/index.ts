@@ -26,6 +26,7 @@ export * from './types/index.js';
 export { LSPClient } from './LSPClient.js';
 export { LSPServer } from './LSPServer.js';
 export { LSPToolImpl } from './LSPToolImpl.js';
+export { resolveAppTypescriptSdk } from './typescriptSdk.js';
 export { SymbolSearch } from './SymbolSearch.js';
 export type {
   SymbolKind,

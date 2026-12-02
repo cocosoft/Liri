@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **LSP-TSDK-APP-ANCHOR**：lsp 的 TS 解析锚定 app 依赖（工作区根无 typescript） —— 验证 lspTools2133|e2eHover|tsc0|lint0；基线 cwd=仓库根、根无 node_modules/typescript ⇒ typescript-language-server initialize 失败；npm i -g 无效（server 不认 typescript.tsdk）（详情见 archive/evidence-detail.jsonl#LSP-TSDK-APP-ANCHOR）
 - ✅ **LSP-ENV-HINT**：lsp 缺 language server 时只回原始报错，未给可照抄的安装/检查命令 —— 验证 lspHint10|tsc0|lint0；基线 本机缺 typescript-language-server ⇒ Could not find a valid TypeScript installation；用户/模型不知道装什么、怎么验证（详情见 archive/evidence-detail.jsonl#LSP-ENV-HINT）
 - ✅ **CONFIG-TOOL-OUTPUT-SHAPE**：config 主载荷落在 result（data:null），与其它工具的 data 形态不一致 —— 验证 schema120|tools2125|tsc0；基线 ConfigTool 只返回 output（get 把任意类型赋给 output:string）⇒ HTTP 出口 data 恒 null，消费方需双读 result/data（详情见 archive/evidence-detail.jsonl#CONFIG-TOOL-OUTPUT-SHAPE）
 - ✅ **STREAM-ATTACH-APPROVAL-RUN**：审批后续跑不进 attach hub ⇒ 浮动栏给出必失败的「接入」，且无「停止」 —— 验证 hub15|attach5|routes11|client1173|tsc0；基线 approval resume 走内部 resumeStream，不经 beginRun ⇒ streaming=true 但 attach 404，且远程运行无停止入口（详情见 archive/evidence-detail.jsonl#STREAM-ATTACH-APPROVAL-RUN）

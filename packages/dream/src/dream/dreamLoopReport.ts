@@ -41,6 +41,10 @@ export interface DreamCycleRunInput {
   errors: number;
   /** P1-2：失败统一分类（transient / rate_limit / permanent；成功周期缺省） */
   failureClass?: string;
+  /** 阶段级重试次数（各阶段「尝试次数 - 1」之和；无重试缺省 0） */
+  retries?: number;
+  /** 发生过重试的阶段 → 尝试次数（仅 >1 的阶段） */
+  stageAttempts?: Record<string, number>;
 }
 
 /** 记录一次梦境周期（fail-open：写失败只 warn，不影响周期收尾） */
@@ -52,12 +56,16 @@ export function recordDreamCycleRun(input: DreamCycleRunInput): void {
     triggerKind: input.source === 'manual' ? 'manual' : 'system',
     startedAt: input.startedAt,
     endedAt: input.endedAt,
+    retries: input.retries ?? 0,
     metadata: {
       status: input.status,
       sessionsProcessed: input.sessionsProcessed,
       insights: input.insights,
       errors: input.errors,
       ...(input.failureClass ? { failureClass: input.failureClass } : {}),
+      ...(input.stageAttempts && Object.keys(input.stageAttempts).length > 0
+        ? { stageAttempts: input.stageAttempts }
+        : {}),
     },
   });
 }

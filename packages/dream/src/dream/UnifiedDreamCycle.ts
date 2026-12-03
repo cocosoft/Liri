@@ -59,7 +59,16 @@ import { DreamTransaction, fileTx, TxOperation } from './DreamTransaction.js';
 // P1-1（2026-12-03）：梦境周期落 loop_runs（结论映射单点，见 dreamLoopReport）
 import { recordDreamCycleRun } from './dreamLoopReport.js';
 // P1-2（2026-12-03）：失败分类与 cron / selfWake 同口径（仅分类，不重跑整周期）
-import { classifyFailure } from '@openliri/infra/system/retry';
+import {
+  classifyFailure,
+  type FailureClass,
+} from '@openliri/infra/system/retry';
+// 2026-12-03：阶段级可重入重试（只重跑失败阶段；写阶段失败由事务回滚保证幂等）
+import {
+  isPermanentDreamWriteFailure,
+  runStageWithRetry,
+  type StageRetryResult,
+} from './stageRetry.js';
 import { join } from 'path';
 import { mkdir, writeFile, unlink } from 'fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -83,6 +92,32 @@ function failureMetadata(
   return { failureClass: classifyFailure(errors[0]) };
 }
 
+/** 写阶段的单次尝试统计（重试时每次重置，成功后合并进周期统计） */
+interface DreamWriteAttemptStats {
+  soulUpdated: boolean;
+  userProfileUpdated: boolean;
+  soulConflicts: number;
+  userConflicts: number;
+  insights: string[];
+  errors: string[];
+}
+
+/** 阶段级重试的可注入参数（测试用；生产用默认值） */
+export interface DreamStageRetryDeps {
+  maxAttempts?: number;
+  maxDelayMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/**
+ * 周期超时（`DREAM_TIMEOUT`）**不重试**：它本身就是 120s 的硬边界，
+ * 重试会成倍拉长后台整合耗时（3 次 ≈ 6 分钟），与"周期有界"的设计相悖。
+ */
+function isDreamCycleTimeout(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  return (error as { code?: unknown }).code === 'DREAM_TIMEOUT';
+}
+
 /** 首次运行回溯天数 */
 const INITIAL_BACKTRACK_DAYS = 7;
 /** 梦境周期超时（毫秒） */
@@ -96,12 +131,55 @@ export class UnifiedDreamCycle {
   private reflector: PersonalityReflector;
   private persistence: DreamPersistence;
   private cycleLock: Promise<DreamCycleRecord> | null = null;
+  private readonly stageRetry: DreamStageRetryDeps;
 
-  constructor(persistence: DreamPersistence) {
+  constructor(
+    persistence: DreamPersistence,
+    stageRetry: DreamStageRetryDeps = {}
+  ) {
     this.gatherer = new SessionContentGatherer();
     this.scanner = new KnowledgeScanner();
     this.reflector = new PersonalityReflector();
     this.persistence = persistence;
+    this.stageRetry = stageRetry;
+  }
+
+  /**
+   * 阶段级重试（2026-12-03）：失败分类 / 退避复用 `infra/system/retry`，
+   * 但周期内退避**封顶**（默认 5s），避免单个阶段吃满整轮 120s 预算。
+   *
+   * 返回结果而非抛错：调用方据 `attempts` 落台账，并决定周期状态。
+   */
+  private runStage<T>(
+    stage: string,
+    executor: (attempt: number) => Promise<T>,
+    shouldRetry?: (
+      error: unknown,
+      failureClass: FailureClass,
+      attempt: number
+    ) => boolean,
+    attemptsOut?: Record<string, number>
+  ): Promise<StageRetryResult<T>> {
+    return runStageWithRetry<T>({
+      stage,
+      executor,
+      shouldRetry,
+      ...this.stageRetry,
+      onFailure: (info) => {
+        logger.warn('梦境阶段失败', {
+          stage: info.stage,
+          attempt: info.attempt,
+          failureClass: info.failureClass,
+          delayMs: info.delayMs,
+          error: String(info.error),
+        });
+      },
+    }).then((result) => {
+      if (attemptsOut && result.attempts > 1) {
+        attemptsOut[stage] = result.attempts;
+      }
+      return result;
+    });
   }
 
   /** 执行完整梦境周期 */
@@ -257,6 +335,20 @@ export class UnifiedDreamCycle {
       | 'generated'
       | 'written_all' = 'gathered';
 
+    /** 阶段级重试台账：仅记录发生过重试（尝试次数 > 1）的阶段 */
+    const stageAttempts: Record<string, number> = {};
+    /** 已完成阶段（幂等标记；重启恢复时据此判断失败位置） */
+    const completedStages: string[] = [];
+
+    // 跨阶段产物（gather 产出供 analyze/generate/write 使用）。
+    // 阶段重试时会重置为本次尝试的值，避免上一次失败尝试的残留。
+    let sessionContents: string[] = [];
+    let soulContent = '';
+    let userContent = '';
+    let knowledgeFiles: Awaited<ReturnType<KnowledgeScanner['scanChanges']>> =
+      [];
+    const pendingDir = join(resolveDataSubDir('dream'), 'pending_sessions');
+
     try {
       // ── 阶段 0: Gather ──
       try {
@@ -273,76 +365,100 @@ export class UnifiedDreamCycle {
         });
       }
 
-      await this.writeCheckpoint(checkpointPath, {
-        cycleId,
-        phase: 'gathered',
-        timestamp: Date.now(),
-        snapshotTime,
-      });
+      // 阶段 0：Gather（只读 ⇒ 阶段整体重试安全；每次尝试先复位阶段产物）
+      const gather = await this.runStage(
+        'gather',
+        async () => {
+          sessionContents = [];
+          processedSessionIds.length = 0;
+          processedKnowledgeFiles.length = 0;
+          sessionsScanned = 0;
+          sessionsProcessed = 0;
+          knowledgeFilesProcessed = 0;
+          const attemptInsights: string[] = [];
 
-      const lastAt = this.persistence.getLastCompletedAt();
-      const sinceMs =
-        lastAt > 0
-          ? lastAt
-          : snapshotTime - INITIAL_BACKTRACK_DAYS * 24 * 60 * 60 * 1000;
-
-      // 扫描挂起会话
-      const pendingDir = join(resolveDataSubDir('dream'), 'pending_sessions');
-
-      // 收集会话
-      const digests = await this.gatherer.scanNewSessions(sinceMs, pendingDir);
-      sessionsScanned = digests.length;
-
-      // 筛选高价值会话
-      const highValueDigests = digests.filter(
-        (d) => d.messageCount > 10 && (d.hasToolCalls || d.hasCodeBlocks)
-      );
-      const sessionContents: string[] = [];
-
-      for (const digest of highValueDigests) {
-        try {
-          const content = await this.gatherer.readSessionContent(
-            digest.sessionId,
-            {
-              strategy: 'recent',
-              maxTokens: 8192,
-            }
-          );
-          if (content) {
-            sessionContents.push(content);
-            processedSessionIds.push(digest.sessionId);
-          }
-        } catch (e) {
-          errors.push(`读取会话 ${digest.sessionId} 失败: ${String(e)}`);
-          void handleError(e, {
-            module: 'dream:cycle',
-            action: 'readSessionContent',
+          await this.writeCheckpoint(checkpointPath, {
+            cycleId,
+            phase: 'gathered',
+            timestamp: Date.now(),
+            snapshotTime,
+            completedStages: [...completedStages],
           });
-        }
-      }
-      sessionsProcessed = sessionContents.length;
 
-      // 扫描知识库
-      const knowledgeFiles = await this.scanner.scanChanges(sinceMs);
-      knowledgeFilesProcessed = knowledgeFiles.length;
-      for (const f of knowledgeFiles) {
-        processedKnowledgeFiles.push(f.fileName);
-      }
+          const lastAt = this.persistence.getLastCompletedAt();
+          const sinceMs =
+            lastAt > 0
+              ? lastAt
+              : snapshotTime - INITIAL_BACKTRACK_DAYS * 24 * 60 * 60 * 1000;
 
-      // 读取 SOUL/USER
-      const soulContent = await this.reflector.readCurrentSoul();
-      const userContent = await this.reflector.readCurrentUserProfile();
+          // 收集会话
+          const digests = await this.gatherer.scanNewSessions(
+            sinceMs,
+            pendingDir
+          );
+          sessionsScanned = digests.length;
 
-      // 记录洞察
-      if (digests.length >= 5) {
-        insights.push(`扫描到 ${digests.length} 个新会话`);
-      }
-      if (highValueDigests.length < digests.length) {
-        insights.push(`其中 ${highValueDigests.length} 个高价值会话被深入分析`);
-      }
-      if (knowledgeFiles.length > 0) {
-        insights.push(`发现 ${knowledgeFiles.length} 个知识文件变更`);
-      }
+          // 筛选高价值会话
+          const highValueDigests = digests.filter(
+            (d) => d.messageCount > 10 && (d.hasToolCalls || d.hasCodeBlocks)
+          );
+
+          for (const digest of highValueDigests) {
+            try {
+              const content = await this.gatherer.readSessionContent(
+                digest.sessionId,
+                {
+                  strategy: 'recent',
+                  maxTokens: 8192,
+                }
+              );
+              if (content) {
+                sessionContents.push(content);
+                processedSessionIds.push(digest.sessionId);
+              }
+            } catch (e) {
+              errors.push(`读取会话 ${digest.sessionId} 失败: ${String(e)}`);
+              void handleError(e, {
+                module: 'dream:cycle',
+                action: 'readSessionContent',
+              });
+            }
+          }
+          sessionsProcessed = sessionContents.length;
+
+          // 扫描知识库
+          knowledgeFiles = await this.scanner.scanChanges(sinceMs);
+          knowledgeFilesProcessed = knowledgeFiles.length;
+          for (const f of knowledgeFiles) {
+            processedKnowledgeFiles.push(f.fileName);
+          }
+
+          // 读取 SOUL/USER
+          soulContent = await this.reflector.readCurrentSoul();
+          userContent = await this.reflector.readCurrentUserProfile();
+
+          // 记录洞察（先收集，成功后再并入，避免重试产生重复条目）
+          if (digests.length >= 5) {
+            attemptInsights.push(`扫描到 ${digests.length} 个新会话`);
+          }
+          if (highValueDigests.length < digests.length) {
+            attemptInsights.push(
+              `其中 ${highValueDigests.length} 个高价值会话被深入分析`
+            );
+          }
+          if (knowledgeFiles.length > 0) {
+            attemptInsights.push(
+              `发现 ${knowledgeFiles.length} 个知识文件变更`
+            );
+          }
+          return attemptInsights;
+        },
+        undefined,
+        stageAttempts
+      );
+      if (!gather.ok) throw gather.error;
+      insights.push(...gather.value);
+      completedStages.push('gather');
 
       // ── 阶段 1-2: Analyze + Generate (委托给 AutoDream) ──
       try {
@@ -365,46 +481,32 @@ export class UnifiedDreamCycle {
         phase: 'analyzed',
         timestamp: Date.now(),
         snapshotTime,
+        completedStages: [...completedStages],
       });
 
-      try {
-        // 方案 B（2026-11-25）：手动触发强制本轮整合（跳过 AutoDream 的 4h/节流/会话数门槛）。
-        // AutoDream 被跳过时它不会发 DREAM_* ⇒ 由周期收尾统一补发（见 buildRecord 之后），
-        // 这样补发事件的 status/统计与周期**最终结果**一致（不再提前宣告"完成"）。
-        // 2026-11-25 第 3 批：加周期超时（超时 ⇒ 中止 AutoDream，按 partial 记录）。
-        autoDreamAttempted = true;
-        autoDreamRan = await this.runAutoDream(source);
-      } catch (e) {
-        errors.push(`AutoDream 执行失败: ${String(e)}`);
-        void handleError(e, {
+      // 方案 B（2026-11-25）：手动触发强制本轮整合（跳过 AutoDream 的 4h/节流/会话数门槛）。
+      // AutoDream 被跳过时它不会发 DREAM_* ⇒ 由周期收尾统一补发（见 buildRecord 之后），
+      // 这样补发事件的 status/统计与周期**最终结果**一致（不再提前宣告"完成"）。
+      // 2026-11-25 第 3 批：加周期超时（超时 ⇒ 中止 AutoDream，按 partial 记录）。
+      // 2026-12-03：超时/中止等瞬时失败按阶段重试（AutoDream 失败会回滚整合锁，可重入）。
+      autoDreamAttempted = true;
+      const analyze = await this.runStage(
+        'analyze',
+        () => this.runAutoDream(source),
+        // 周期超时是硬边界，不重试；其余瞬时错误按统一分类重试
+        (error) => !isDreamCycleTimeout(error),
+        stageAttempts
+      );
+      if (analyze.ok) {
+        autoDreamRan = analyze.value;
+        completedStages.push('analyze');
+      } else {
+        errors.push(`AutoDream 执行失败: ${String(analyze.error)}`);
+        void handleError(analyze.error, {
           module: 'dream:cycle',
           action: 'executeAutoDream',
         });
-        status = errors.length > 0 ? 'partial' : 'failed';
-        if (status === 'failed') {
-          return this.buildRecord(
-            cycleId,
-            source,
-            status,
-            snapshotTime,
-            startedAt,
-            Date.now(),
-            sessionsScanned,
-            sessionsProcessed,
-            knowledgeFilesProcessed,
-            memoriesCreated,
-            memoriesRefined,
-            knowledgeFilesUpdated,
-            soulUpdated,
-            userProfileUpdated,
-            soulConflicts,
-            userConflicts,
-            processedSessionIds,
-            processedKnowledgeFiles,
-            insights,
-            errors
-          );
-        }
+        status = 'partial';
       }
 
       // ── 阶段 1-2 结果：人格/偏好分析（真实观测 → SOUL/USER 纠偏输入）──
@@ -422,11 +524,13 @@ export class UnifiedDreamCycle {
       }
 
       _checkpointPhase = 'generated';
+      completedStages.push('generate');
       await this.writeCheckpoint(checkpointPath, {
         cycleId,
         phase: 'generated',
         timestamp: Date.now(),
         snapshotTime,
+        completedStages: [...completedStages],
       });
 
       // ── 阶段 3: Write ──
@@ -445,133 +549,52 @@ export class UnifiedDreamCycle {
       }
 
       // SOUL/USER 纠偏（事务化：备份 → 写入 → 失败回滚）
-      const txOps: TxOperation[] = [];
-      const soulAnalysis = this.reflector.analyzeSoulAlignment(
-        soulContent,
-        personalityAnalysis
+      // 2026-12-03：写阶段按阶段重试；事务失败会整批回滚 ⇒ 重试时目标/备份状态干净。
+      // 乐观锁冲突（用户已手动编辑）属永久失败，不重试（见 isPermanentDreamWriteFailure）。
+      let lastWriteStats: DreamWriteAttemptStats | undefined;
+      const write = await this.runStage(
+        'write',
+        async () => {
+          const stats: DreamWriteAttemptStats = {
+            soulUpdated: false,
+            userProfileUpdated: false,
+            soulConflicts: 0,
+            userConflicts: 0,
+            insights: [],
+            errors: [],
+          };
+          lastWriteStats = stats;
+          const ops = this.buildWriteOperations({
+            personalityAnalysis,
+            soulContent,
+            userContent,
+            stats,
+          });
+          if (ops.length > 0) await DreamTransaction.run(ops);
+          return stats;
+        },
+        (error) => !isPermanentDreamWriteFailure(error),
+        stageAttempts
       );
-      if (
-        soulAnalysis.needsUpdate &&
-        soulAnalysis.confidence >= 0.8 &&
-        soulAnalysis.suggestedPatch
-      ) {
-        txOps.push(
-          fileTx(resolveSoulPath(), async () => {
-            const result = await this.reflector.writeSoulPatch(
-              soulAnalysis.suggestedPatch!,
-              soulAnalysis.reason || '梦境纠偏'
-            );
-            if (result.conflict) {
-              soulConflicts++;
-              errors.push('SOUL.md 乐观锁冲突：用户手动编辑了文件');
-              // 冲突 = 事务失败：整批回滚并标记周期 failed（不做部分生效）
-              throw new AppError(
-                'SOUL.md 乐观锁冲突：用户手动编辑了文件',
-                ErrorCategory.DATA,
-                ErrorSeverity.HIGH,
-                'DREAM_SOUL_CONFLICT'
-              );
-            }
-            if (result.written) {
-              soulUpdated = true;
-              insights.push('SOUL.md 已自动更新');
-            } else if (!result.conflict) {
-              // 写入失败（writeSoulPatch 内部吞错）→ 事务回滚
-              throw new AppError(
-                'SOUL.md 写入失败',
-                ErrorCategory.DATA,
-                ErrorSeverity.HIGH,
-                'DREAM_SOUL_WRITE_FAILED'
-              );
-            }
-          })
-        );
-      } else if (soulAnalysis.needsUpdate && soulAnalysis.confidence >= 0.5) {
-        const suggestionsPath = join(
-          resolvePyappHome(),
-          'knowledge',
-          'raw',
-          `personality_suggestions_soul_${Date.now()}.md`
-        );
-        txOps.push(
-          fileTx(suggestionsPath, async () => {
-            await this.reflector.writeSuggestionsFile(
-              soulAnalysis.suggestedPatch || '',
-              'soul',
-              suggestionsPath
-            );
-          })
-        );
-      }
 
-      const userAnalysis = this.reflector.analyzeUserProfileChanges(
-        userContent,
-        personalityAnalysis
-      );
-      if (
-        userAnalysis.needsUpdate &&
-        userAnalysis.confidence >= 0.8 &&
-        userAnalysis.suggestedPatch
-      ) {
-        txOps.push(
-          fileTx(resolveUserProfilePath(), async () => {
-            const result = await this.reflector.writeUserPatch(
-              userAnalysis.suggestedPatch!,
-              userAnalysis.reason || '梦境纠偏'
-            );
-            if (result.conflict) {
-              userConflicts++;
-              errors.push('USER.md 乐观锁冲突：用户手动编辑了文件');
-              // 冲突 = 事务失败：整批回滚并标记周期 failed（不做部分生效）
-              throw new AppError(
-                'USER.md 乐观锁冲突：用户手动编辑了文件',
-                ErrorCategory.DATA,
-                ErrorSeverity.HIGH,
-                'DREAM_USER_CONFLICT'
-              );
-            }
-            if (result.written) {
-              userProfileUpdated = true;
-              insights.push('USER.md 已自动更新');
-            } else if (!result.conflict) {
-              // 写入失败（writeUserPatch 内部吞错）→ 事务回滚
-              throw new AppError(
-                'USER.md 写入失败',
-                ErrorCategory.DATA,
-                ErrorSeverity.HIGH,
-                'DREAM_USER_WRITE_FAILED'
-              );
-            }
-          })
-        );
-      } else if (userAnalysis.needsUpdate && userAnalysis.confidence >= 0.5) {
-        const suggestionsPath = join(
-          resolvePyappHome(),
-          'knowledge',
-          'raw',
-          `personality_suggestions_user_${Date.now()}.md`
-        );
-        txOps.push(
-          fileTx(suggestionsPath, async () => {
-            await this.reflector.writeSuggestionsFile(
-              userAnalysis.suggestedPatch || '',
-              'user',
-              suggestionsPath
-            );
-          })
-        );
-      }
-
-      if (txOps.length > 0) {
-        try {
-          await DreamTransaction.run(txOps);
-        } catch (error) {
-          // 事务失败：备份已回滚（或保留快照供人工恢复），周期标记 failed
-          errors.push(`梦境 Write 事务失败: ${String(error)}`);
-          status = 'failed';
-          throw error;
+      if (!write.ok) {
+        // 事务失败：备份已回滚（或保留快照供人工恢复），周期标记 failed
+        if (lastWriteStats) {
+          soulConflicts += lastWriteStats.soulConflicts;
+          userConflicts += lastWriteStats.userConflicts;
+          errors.push(...lastWriteStats.errors);
         }
+        errors.push(`梦境 Write 事务失败: ${String(write.error)}`);
+        status = 'failed';
+        throw write.error;
       }
+
+      soulUpdated = write.value.soulUpdated;
+      userProfileUpdated = write.value.userProfileUpdated;
+      soulConflicts += write.value.soulConflicts;
+      userConflicts += write.value.userConflicts;
+      insights.push(...write.value.insights);
+      completedStages.push('write');
 
       // 清理 pending_sessions
       await this.cleanupPendingSessions(pendingDir, processedSessionIds);
@@ -593,31 +616,41 @@ export class UnifiedDreamCycle {
 
       _checkpointPhase = 'written_all';
 
-      // 运行知识雨
-      try {
-        await runKnowledgeRain();
+      // 运行知识雨（子操作级重试：编译按 force=false 幂等；失败降为 partial）
+      const knowledgeRain = await this.runStage(
+        'index.knowledgeRain',
+        () => runKnowledgeRain(),
+        undefined,
+        stageAttempts
+      );
+      if (knowledgeRain.ok) {
         knowledgeFilesUpdated = knowledgeFiles.length;
-      } catch (e) {
-        errors.push(`知识雨失败: ${String(e)}`);
-        void handleError(e, {
+      } else {
+        errors.push(`知识雨失败: ${String(knowledgeRain.error)}`);
+        void handleError(knowledgeRain.error, {
           module: 'dream:cycle',
           action: 'runKnowledgeRain',
         });
         status = 'partial';
       }
 
-      // 自动触发记忆回写
-      try {
-        const memoryResult = await this.triggerMemoryDream();
-        memoriesCreated += memoryResult.created;
-        memoriesRefined += memoryResult.refined;
+      // 自动触发记忆回写（子操作级重试）
+      const memory = await this.runStage(
+        'index.memoryDream',
+        () => this.triggerMemoryDream(),
+        undefined,
+        stageAttempts
+      );
+      if (memory.ok) {
+        memoriesCreated += memory.value.created;
+        memoriesRefined += memory.value.refined;
         insights.push('记忆回写已完成');
-      } catch (e) {
-        errors.push(`记忆回写失败: ${String(e)}`);
+      } else {
+        errors.push(`记忆回写失败: ${String(memory.error)}`);
         // 2026-11-25 修复：与知识雨一致，回写失败 ⇒ 周期状态降为 partial
         // （原实现仍记 completed，出现"周期完成 + 伙伴加经验 + 记忆未写"的不一致）
         status = 'partial';
-        void handleError(e, {
+        void handleError(memory.error, {
           module: 'dream:cycle',
           action: 'triggerMemoryDream',
         });
@@ -655,12 +688,14 @@ export class UnifiedDreamCycle {
         });
       }
 
-      // Write checkpoint
+      // Write checkpoint（阶段完成标记：供重启恢复判断失败位置）
+      completedStages.push('index');
       await this.writeCheckpoint(checkpointPath, {
         cycleId,
         phase: 'written_all',
         timestamp: Date.now(),
         snapshotTime,
+        completedStages: [...completedStages],
       });
 
       // 发布事件
@@ -814,7 +849,12 @@ export class UnifiedDreamCycle {
       });
     }
 
-    // P1-1（2026-12-03）：周期收尾写 loop_runs（fail-open，不阻断返回）
+    // P1-1 / 2026-12-03：周期收尾写 loop_runs（fail-open，不阻断返回），
+    // 并落阶段重试读数（`retries` = 各阶段「尝试次数 - 1」之和）。
+    const retries = Object.values(stageAttempts).reduce(
+      (sum, attempts) => sum + Math.max(0, attempts - 1),
+      0
+    );
     recordDreamCycleRun({
       cycleId,
       source,
@@ -824,10 +864,145 @@ export class UnifiedDreamCycle {
       sessionsProcessed: record.sessionsProcessed,
       insights: record.insights.length,
       errors: record.errors.length,
+      ...(retries > 0 ? { retries } : {}),
+      ...(Object.keys(stageAttempts).length > 0 ? { stageAttempts } : {}),
       ...failureMetadata(record.status, record.errors),
     });
 
     return record;
+  }
+
+  /**
+   * 构建 Write 阶段的事务操作（2026-12-03：从 `_doExecute` 外移，供阶段重试每次重建）。
+   *
+   * 每次尝试使用全新的 `stats`（不读写上一次尝试的残留），失败由
+   * `DreamTransaction.run` 整批回滚；因此重复执行同一阶段不会产生重复写入。
+   */
+  private buildWriteOperations(input: {
+    personalityAnalysis: string;
+    soulContent: string;
+    userContent: string;
+    stats: DreamWriteAttemptStats;
+  }): TxOperation[] {
+    const { personalityAnalysis, soulContent, userContent, stats } = input;
+    const txOps: TxOperation[] = [];
+    const soulAnalysis = this.reflector.analyzeSoulAlignment(
+      soulContent,
+      personalityAnalysis
+    );
+    if (
+      soulAnalysis.needsUpdate &&
+      soulAnalysis.confidence >= 0.8 &&
+      soulAnalysis.suggestedPatch
+    ) {
+      txOps.push(
+        fileTx(resolveSoulPath(), async () => {
+          const result = await this.reflector.writeSoulPatch(
+            soulAnalysis.suggestedPatch!,
+            soulAnalysis.reason || '梦境纠偏'
+          );
+          if (result.conflict) {
+            stats.soulConflicts++;
+            stats.errors.push('SOUL.md 乐观锁冲突：用户手动编辑了文件');
+            // 冲突 = 事务失败：整批回滚并标记周期 failed（不做部分生效）
+            throw new AppError(
+              'SOUL.md 乐观锁冲突：用户手动编辑了文件',
+              ErrorCategory.DATA,
+              ErrorSeverity.HIGH,
+              'DREAM_SOUL_CONFLICT'
+            );
+          }
+          if (result.written) {
+            stats.soulUpdated = true;
+            stats.insights.push('SOUL.md 已自动更新');
+          } else if (!result.conflict) {
+            // 写入失败（writeSoulPatch 内部吞错）→ 事务回滚
+            throw new AppError(
+              'SOUL.md 写入失败',
+              ErrorCategory.DATA,
+              ErrorSeverity.HIGH,
+              'DREAM_SOUL_WRITE_FAILED'
+            );
+          }
+        })
+      );
+    } else if (soulAnalysis.needsUpdate && soulAnalysis.confidence >= 0.5) {
+      const suggestionsPath = join(
+        resolvePyappHome(),
+        'knowledge',
+        'raw',
+        `personality_suggestions_soul_${Date.now()}.md`
+      );
+      txOps.push(
+        fileTx(suggestionsPath, async () => {
+          await this.reflector.writeSuggestionsFile(
+            soulAnalysis.suggestedPatch || '',
+            'soul',
+            suggestionsPath
+          );
+        })
+      );
+    }
+
+    const userAnalysis = this.reflector.analyzeUserProfileChanges(
+      userContent,
+      personalityAnalysis
+    );
+    if (
+      userAnalysis.needsUpdate &&
+      userAnalysis.confidence >= 0.8 &&
+      userAnalysis.suggestedPatch
+    ) {
+      txOps.push(
+        fileTx(resolveUserProfilePath(), async () => {
+          const result = await this.reflector.writeUserPatch(
+            userAnalysis.suggestedPatch!,
+            userAnalysis.reason || '梦境纠偏'
+          );
+          if (result.conflict) {
+            stats.userConflicts++;
+            stats.errors.push('USER.md 乐观锁冲突：用户手动编辑了文件');
+            // 冲突 = 事务失败：整批回滚并标记周期 failed（不做部分生效）
+            throw new AppError(
+              'USER.md 乐观锁冲突：用户手动编辑了文件',
+              ErrorCategory.DATA,
+              ErrorSeverity.HIGH,
+              'DREAM_USER_CONFLICT'
+            );
+          }
+          if (result.written) {
+            stats.userProfileUpdated = true;
+            stats.insights.push('USER.md 已自动更新');
+          } else if (!result.conflict) {
+            // 写入失败（writeUserPatch 内部吞错）→ 事务回滚
+            throw new AppError(
+              'USER.md 写入失败',
+              ErrorCategory.DATA,
+              ErrorSeverity.HIGH,
+              'DREAM_USER_WRITE_FAILED'
+            );
+          }
+        })
+      );
+    } else if (userAnalysis.needsUpdate && userAnalysis.confidence >= 0.5) {
+      const suggestionsPath = join(
+        resolvePyappHome(),
+        'knowledge',
+        'raw',
+        `personality_suggestions_user_${Date.now()}.md`
+      );
+      txOps.push(
+        fileTx(suggestionsPath, async () => {
+          await this.reflector.writeSuggestionsFile(
+            userAnalysis.suggestedPatch || '',
+            'user',
+            suggestionsPath
+          );
+        })
+      );
+    }
+
+    return txOps;
   }
 
   private buildRecord(
@@ -884,6 +1059,8 @@ export class UnifiedDreamCycle {
       phase: string;
       timestamp: number;
       snapshotTime: number;
+      /** 已完成阶段（2026-12-03：幂等标记，供中断后判断失败位置） */
+      completedStages?: string[];
     }
   ): Promise<void> {
     await mkdir(join(resolveDataSubDir('dream'), 'checkpoints'), {

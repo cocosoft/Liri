@@ -34,6 +34,7 @@ import { handleError } from '@openliri/infra/error';
 import { RollbackIntegration } from '@openliri/infra/security';
 import type { SessionGateway } from '@modules/session';
 import type { Message } from '@modules/session/types/message.js';
+import type { UnifiedMessage } from '@modules/session/types/UnifiedMessage';
 import type { SessionCheckpoint } from '@modules/session/types/checkpoint';
 import type { ChatSession } from '@modules/session/types/session.js';
 import type { TAORLoop } from '@modules/query';
@@ -48,6 +49,59 @@ import type { SessionAccessFacade } from '../services/SessionAccessFacade';
 import type { TokenBudgetController } from '@modules/tokenBudget';
 
 const logger = getLogger('chat:manager');
+
+/**
+ * 投影消息（`UnifiedMessage`）→ 聊天消息（`Message`）。
+ *
+ * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）根因修复：此前这里**丢掉了
+ * `lastEventSeq`** ⇒ 重启装载后的会话消息全部失去事件溯源版本戳 ⇒
+ * `deriveCompactionFold` 收集不到被折叠 seq ⇒ 不写 `context/compaction` 事件，
+ * 但投影压缩仍被提交（A-4 违背）⇒ 下次重启又从投影恢复全量历史，压缩被撤销、
+ * 每轮重复压缩（实测：9 次 `compaction:applied`，`context/compaction` 事件 0 条；
+ * 压缩后 311 条 → 崩溃恢复后回到 1167 条）。保留该字段即可让折叠重新可溯源。
+ */
+export function toChatMessageFromStored(
+  sessionId: string,
+  m: UnifiedMessage
+): Message {
+  let content: string;
+  if (typeof m.content === 'string') {
+    content = m.content;
+  } else if (Array.isArray(m.content)) {
+    const textBlocks = m.content.filter((b) => b.type === 'text');
+    if (textBlocks.length > 0) {
+      content = textBlocks
+        .map((b) => (b as { type: 'text'; text: string }).text)
+        .join('');
+    } else {
+      const toolResultBlock = m.content.find((b) => b.type === 'tool_result');
+      content = toolResultBlock
+        ? (
+            toolResultBlock as {
+              type: 'tool_result';
+              content: string;
+            }
+          ).content || ''
+        : '';
+    }
+  } else {
+    content = '';
+  }
+  return {
+    id: m.id,
+    role: m.role,
+    content,
+    createdAt: new Date(m.timestamp),
+    updatedAt: new Date(m.timestamp),
+    sessionId,
+    toolCallId: m.metadata?.toolCallId,
+    metadata: m.metadata as Record<string, unknown> | undefined,
+    blocks: m.blocks as unknown as Record<string, unknown>[] | undefined,
+    tool_calls: m.metadata?.tool_calls,
+    // 事件溯源版本戳：压缩折叠区间（deriveCompactionFold）的唯一依据，不得在装载时丢失
+    lastEventSeq: m.lastEventSeq,
+  } as Message;
+}
 
 /** 本模块所需的注入依赖（跨簇共享状态仍归宿主 `ChatManager` 所有，经 getter 访问） */
 export interface ChatBootstrapDeps {
@@ -624,47 +678,9 @@ export class ChatBootstrap {
           const storedMessages = await this.deps
             .getSessionGateway()
             .getMessages(stored.id);
-          const messages: Message[] = storedMessages.map((m) => {
-            let content: string;
-            if (typeof m.content === 'string') {
-              content = m.content;
-            } else if (Array.isArray(m.content)) {
-              const textBlocks = m.content.filter((b) => b.type === 'text');
-              if (textBlocks.length > 0) {
-                content = textBlocks
-                  .map((b) => (b as { type: 'text'; text: string }).text)
-                  .join('');
-              } else {
-                const toolResultBlock = m.content.find(
-                  (b) => b.type === 'tool_result'
-                );
-                content = toolResultBlock
-                  ? (
-                      toolResultBlock as {
-                        type: 'tool_result';
-                        content: string;
-                      }
-                    ).content || ''
-                  : '';
-              }
-            } else {
-              content = '';
-            }
-            return {
-              id: m.id,
-              role: m.role,
-              content,
-              createdAt: new Date(m.timestamp),
-              updatedAt: new Date(m.timestamp),
-              sessionId: stored.id,
-              toolCallId: m.metadata?.toolCallId,
-              metadata: m.metadata as Record<string, unknown> | undefined,
-              blocks: m.blocks as unknown as
-                | Record<string, unknown>[]
-                | undefined,
-              tool_calls: m.metadata?.tool_calls,
-            } as Message;
-          });
+          const messages: Message[] = storedMessages.map((m) =>
+            toChatMessageFromStored(stored.id, m)
+          );
           // 按消息 ID 去重（保留最后一份，它包含 blocks）
           const dedupMap = new Map<string, Message>();
           for (const msg of messages) {

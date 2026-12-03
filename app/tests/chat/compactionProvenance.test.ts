@@ -1,0 +1,182 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：
+ * 压缩折叠的**事件溯源**不得在启动装载 / 投影提交两处丢失。
+ *
+ * 现场：9 次 `compaction:applied` 但 `context/compaction` 事件 0 条；
+ * 压缩后 311 条消息，崩溃恢复后回到 1167 条。根因链：
+ *   ① 启动装载丢掉 `lastEventSeq` ⇒ `deriveCompactionFold` 收集不到被折叠 seq；
+ *   ② fold 为 null 时旧实现仍提交投影 ⇒ 事件日志无法重建这次历史替换。
+ */
+import { describe, expect, it } from 'bun:test';
+import {
+  MessageRole,
+  MessageType,
+  type UnifiedMessage,
+} from '@modules/session/types/UnifiedMessage';
+import { toChatMessageFromStored } from '../../src/chat/manager/bootstrap.js';
+import {
+  commitProjectionCompaction,
+  shouldCommitProjectionCompaction,
+} from '../../src/chat/orchestrator/streamMessageHelpers.js';
+
+function storedMessage(
+  overrides: Partial<UnifiedMessage> = {}
+): UnifiedMessage {
+  return {
+    id: 'msg-1',
+    sessionId: 'sess-1',
+    type: MessageType.ASSISTANT,
+    role: MessageRole.ASSISTANT,
+    content: '正文',
+    timestamp: 1_796_302_962_398,
+    ...overrides,
+  };
+}
+
+describe('启动装载：保留事件溯源版本戳', () => {
+  it('lastEventSeq 必须原样保留（压缩折叠区间的唯一依据）', () => {
+    const chat = toChatMessageFromStored(
+      'sess-1',
+      storedMessage({ lastEventSeq: 2743 })
+    );
+
+    expect(chat.lastEventSeq).toBe(2743);
+    expect(chat.sessionId).toBe('sess-1');
+    expect(chat.content).toBe('正文');
+  });
+
+  it('缺失 lastEventSeq 时保持 undefined（不臆造 0）', () => {
+    const chat = toChatMessageFromStored('sess-1', storedMessage());
+
+    expect(chat.lastEventSeq).toBeUndefined();
+  });
+
+  it('内容块提取与原实现一致：text 拼接 / tool_result 兜底', () => {
+    const text = toChatMessageFromStored(
+      'sess-1',
+      storedMessage({
+        content: [
+          { type: 'text', text: 'a' },
+          { type: 'text', text: 'b' },
+        ] as UnifiedMessage['content'],
+      })
+    );
+    expect(text.content).toBe('ab');
+
+    const tool = toChatMessageFromStored(
+      'sess-1',
+      storedMessage({
+        content: [
+          {
+            type: 'tool_result',
+            tool_use_id: 'call-1',
+            content: '工具输出',
+          },
+        ] as UnifiedMessage['content'],
+      })
+    );
+    expect(tool.content).toBe('工具输出');
+  });
+});
+
+describe('A-4：投影压缩提交判据', () => {
+  const base = {
+    eventSourceCompact: true,
+    eventWritten: false,
+    removedMessageCount: 0,
+  };
+
+  it('事件已写 ⇒ 可提交', () => {
+    expect(
+      shouldCommitProjectionCompaction({
+        ...base,
+        eventWritten: true,
+        removedMessageCount: 10,
+      })
+    ).toBe(true);
+  });
+
+  it('未移除消息 ⇒ 可提交（无历史替换）', () => {
+    expect(shouldCommitProjectionCompaction(base)).toBe(true);
+  });
+
+  it('移除了消息但事件未写 ⇒ 不得提交（事件权威）', () => {
+    expect(
+      shouldCommitProjectionCompaction({
+        ...base,
+        removedMessageCount: 10,
+      })
+    ).toBe(false);
+  });
+
+  it('显式回滚开关（EVENT_SOURCE_COMPACT=false）⇒ 仍允许纯投影压缩', () => {
+    expect(
+      shouldCommitProjectionCompaction({
+        eventSourceCompact: false,
+        eventWritten: false,
+        removedMessageCount: 10,
+      })
+    ).toBe(true);
+  });
+});
+
+describe('A-4：压缩结果写回（拒绝时不得静默丢历史）', () => {
+  const makeLogger = () => {
+    const warns: Array<{ message: string; meta: Record<string, unknown> }> = [];
+    return {
+      warns,
+      logger: {
+        warn: (message: string, meta: Record<string, unknown>) => {
+          warns.push({ message, meta });
+        },
+      },
+    };
+  };
+
+  it('事件已写 ⇒ 写回会话并返回 true', () => {
+    const session = { id: 'sess-1', messages: [1, 2, 3] as unknown[] };
+    const { logger } = makeLogger();
+
+    const ok = commitProjectionCompaction(logger, session, {
+      after: [3],
+      eventSourceCompact: true,
+      eventWritten: true,
+    });
+
+    expect(ok).toBe(true);
+    expect(session.messages).toEqual([3]);
+  });
+
+  it('移除了消息但事件未写 ⇒ 不写回 + 告警（事件权威）', () => {
+    const session = { id: 'sess-1', messages: [1, 2, 3] as unknown[] };
+    const { warns, logger } = makeLogger();
+
+    const ok = commitProjectionCompaction(logger, session, {
+      after: [3],
+      eventSourceCompact: true,
+      eventWritten: false,
+    });
+
+    expect(ok).toBe(false);
+    expect(session.messages).toEqual([1, 2, 3]);
+    expect(warns).toHaveLength(1);
+    expect(warns[0].message).toContain('skip_commit_without_event');
+    expect(warns[0].meta.removedMessageCount).toBe(2);
+  });
+
+  it('未移除消息 ⇒ 写回（无历史替换）', () => {
+    const session = { id: 'sess-1', messages: [1] as unknown[] };
+    const { logger } = makeLogger();
+
+    const ok = commitProjectionCompaction(logger, session, {
+      after: [1],
+      eventSourceCompact: true,
+      eventWritten: false,
+    });
+
+    expect(ok).toBe(true);
+  });
+});

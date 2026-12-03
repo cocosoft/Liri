@@ -308,6 +308,67 @@ export function deriveCompactionFold(
 }
 
 /**
+ * A-4（2026-12-03，`INV-EC-O1`「模型可见 ⇔ 已落盘」）：**投影压缩提交判据**（纯函数）。
+ *
+ * 真机 `session_mx750bpp9ba2bf2918`：`deriveCompactionFold` 因装载时丢了 `lastEventSeq`
+ * 返回 `null`，但旧实现仍把投影压缩提交（`compactionCommitted = true`）⇒
+ * `context/compaction` 事件 0 条，重启后历史回到压缩前、每轮重复压缩。
+ *
+ * 判据：
+ * - 回滚开关（`EVENT_SOURCE_COMPACT=false`）⇒ 允许纯投影压缩（设计内的紧急回退）；
+ * - 事件已写 ⇒ 可提交；
+ * - 本次**未移除任何消息**（无变化 / 仅内容截断）⇒ 无"历史替换"需要事件，可提交；
+ * - 其余（移除了消息却派生不出折叠区间）⇒ **不得提交**（事件权威）。
+ */
+export function shouldCommitProjectionCompaction(input: {
+  eventSourceCompact: boolean;
+  eventWritten: boolean;
+  removedMessageCount: number;
+}): boolean {
+  if (!input.eventSourceCompact) return true;
+  if (input.eventWritten) return true;
+  return input.removedMessageCount <= 0;
+}
+
+/**
+ * A-4（2026-12-03）：按 {@link shouldCommitProjectionCompaction} 决定是否把压缩结果写回会话；
+ * 拒绝时以 `warn` 出口留痕（避免 `runStreamMessage` 继续增长，棘轮只允许缩小）。
+ *
+ * @returns 是否已写回（调用方据此设置 `preCompacted` / 输出"压缩完成"状态）
+ */
+export function commitProjectionCompaction(
+  logger: { warn: (message: string, meta: Record<string, unknown>) => void },
+  session: { id: string; messages: unknown[] },
+  params: {
+    after: readonly unknown[];
+    eventSourceCompact: boolean;
+    eventWritten: boolean;
+  }
+): boolean {
+  const removedMessageCount = session.messages.length - params.after.length;
+  if (
+    !shouldCommitProjectionCompaction({
+      eventSourceCompact: params.eventSourceCompact,
+      eventWritten: params.eventWritten,
+      removedMessageCount,
+    })
+  ) {
+    logger.warn(
+      'compaction:skip_commit_without_event — 移除了消息但无法派生折叠区间，不提交投影（事件权威）',
+      {
+        sessionId: session.id,
+        removedMessageCount,
+        beforeCount: session.messages.length,
+        afterCount: params.after.length,
+      }
+    );
+    return false;
+  }
+  session.messages = params.after as unknown[];
+  return true;
+}
+
+/**
  * P2-1m（请求级延迟载荷函数化）：`metric/timing`（`stage:'request'`）载荷构造（**纯函数**）。
  *
  * 语义（与拆分前**逐字等价**）：

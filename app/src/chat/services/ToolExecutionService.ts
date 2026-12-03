@@ -679,6 +679,8 @@ export class ToolExecutionService {
                   error: handled.error
                     ? String(handled.error)
                     : 'Tool execution failed',
+                  // 2026-12-03：ErrorHandler 兜底的合成失败同样必须带归因（INV-EC-O2）
+                  failureKind: 'tool_error',
                 };
           latestResult = resolved;
           return resolved;

@@ -63,6 +63,8 @@ describe('ChatManager 工具执行超时兜底（P0-2）', () => {
 
     // 超时结果返回（不永久 await → 上层工具循环可继续 → mutex 可释放）
     expect(result.error).toContain('超时');
+    // 2026-12-03：超时结果必须带结构化归因（INV-EC-O2；真机事件曾 isError=true 而无 failureKind）
+    expect(result.failureKind).toBe('tool_error');
     // 在 200ms 超时附近返回，而非无限等待
     expect(elapsed).toBeGreaterThanOrEqual(150);
     expect(elapsed).toBeLessThan(2000);

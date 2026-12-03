@@ -1252,6 +1252,10 @@ export class CompactionOrchestrator {
       let compacted: ChatMessage[] = [
         ...headMessages,
         {
+          // 2026-12-03：摘要消息必须带 id —— `deriveCompactionFold` 以"新增且有 id 的
+          // 无 lastEventSeq 消息"识别压缩产物；无 id 会让 `context/compaction` 事件的
+          // summary 恒为空（模型可见的 Tier3 摘要无法从事件重建）。
+          id: `compaction-summary-${Date.now()}`,
           // P1-1 修复（2026-08-27）：摘要注入 role 改为 user——原用 system 使摘要与
           // 主 system prompt 并列，部分模型只认最后一条 system → 输出规范
           // （think/response 格式）丢失、把思考当正文（"降智"）。历史摘要不是系统

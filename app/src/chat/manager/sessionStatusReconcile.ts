@@ -19,6 +19,11 @@
  *   ② `reconcileInterruptedSessionStatuses`：启动期一次性对账**历史遗留**的陈旧徽标
  *      （仅限 `metadata.crashRecovery` 为 `recovered_paused` / `failed_stale` 且轮次已闭合的会话），
  *      按**同一套收尾原因口径**收回 `active` / `requires_action`。
+ *      2026-12-03：也处理**已被正常对话改回 `active`** 的会话 —— 这类会话不会再满足
+ *      paused/error 的前置条件，崩溃痕迹会永久残留（真机
+ *      `session_mx6ydaz0f93d189b48`：重启打断在飞 turn ⇒ 恢复标 paused ⇒ 用户一句
+ *      「请继续」又改回 active，`crashRecovery` 至今未清）。对 active 会话**只清痕迹、
+ *      不改状态**，且仅在收尾原因属正常成功时执行（失败/可续原因保持原状）。
  *
  * 属于「会话恢复」关键域（见 code-deletion.md CD07）：只新增判定与对账，**不删除**既有恢复路径。
  */
@@ -115,9 +120,10 @@ function resolveReconciledStatus(
 }
 
 /**
- * 启动期一次性对账：`paused` / `error` 且带**崩溃恢复标记**、但最后一个 turn 已闭合的会话
- * ⇒ 按收尾原因收回状态并清除崩溃痕迹（幂等：收回后不再匹配本函数的条件）。
+ * 启动期一次性对账：`paused` / `error` / `active` 且带**崩溃恢复标记**、但最后一个 turn
+ * 已闭合的会话 ⇒ 按收尾原因收回状态并清除崩溃痕迹（幂等：清除后不再匹配本函数的条件）。
  *
+ * `active` 会话只清痕迹、不改状态，且仅当收尾原因属正常成功（或无 turn 事件）。
  * 为什么不放在运行时：这类徽标是历史遗留（对账逻辑上线前写下的），运行期的新对话
  * 由 `resolveSessionStateAfterMessage` 正常收敛，不需要本函数参与。
  */
@@ -128,10 +134,11 @@ export async function reconcileInterruptedSessionStatuses(deps: {
   const stats: ReconcileStats = { reconciled: 0, kept: 0 };
   const sessions = await deps.gateway.listSessions();
   for (const session of sessions) {
-    if (
-      session.status !== SessionStatus.PAUSED &&
-      session.status !== SessionStatus.ERROR
-    ) {
+    const interrupted =
+      session.status === SessionStatus.PAUSED ||
+      session.status === SessionStatus.ERROR;
+    // 2026-12-03：`active` 也可能带陈旧崩溃痕迹（恢复标记写入后被正常对话改回 active）
+    if (!interrupted && session.status !== SessionStatus.ACTIVE) {
       continue;
     }
     const metadata = session.metadata ?? {};
@@ -156,9 +163,16 @@ export async function reconcileInterruptedSessionStatuses(deps: {
     }
     // 口径：`terminationReason` 是主循环的终态判定（TB-16），优先于 provider 的 finishReason。
     // 旧会话从未被 turn 包裹（无 turn 事件）⇒ 与探针同判"不算被中断"，直接收回 active。
-    const next = tail.hasTurn
-      ? resolveReconciledStatus(tail.terminationReason ?? tail.finishReason)
-      : SessionStatus.ACTIVE;
+    const tailReason = tail.terminationReason ?? tail.finishReason;
+    const next = interrupted
+      ? tail.hasTurn
+        ? resolveReconciledStatus(tailReason)
+        : SessionStatus.ACTIVE
+      : // active：只清痕迹、不改状态；仅正常成功收尾（或无 turn 事件）可清，
+        // 失败/可续/等待审批保持原样（否则会掩盖真实待办）。
+        tail.hasTurn && !SUCCESS_TURN_REASONS.has(tailReason ?? '')
+        ? null
+        : SessionStatus.ACTIVE;
     if (!next) {
       stats.kept += 1;
       continue;

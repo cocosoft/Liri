@@ -241,6 +241,68 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     expect(byId.get('s9')?.status).toBe(SessionStatus.PAUSED);
   });
 
+  /**
+   * 2026-12-03 真机 `session_mx6ydaz0f93d189b48`：
+   * 重启打断在飞 turn ⇒ 恢复标 paused ⇒ 用户一句「请继续」改回 active，
+   * 但 `crashRecovery` 残留。对账须覆盖 active 会话（只清痕迹、不改状态）。
+   */
+  it('active + recovered_paused + 轮次已闭合（completed）⇒ 保持 active 并清崩溃痕迹', async () => {
+    const { gateway, byId } = fakeGateway([
+      makeSession('s10', SessionStatus.ACTIVE, {
+        crashRecovery: 'recovered_paused',
+        crashedAt: '123',
+        lastActivityBeforeCrash: '100',
+      }),
+    ]);
+    const stats = await reconcileInterruptedSessionStatuses({
+      gateway,
+      getOrCreateEventLog: () => fakeLog(closedCompleted),
+    });
+
+    const saved = byId.get('s10');
+    expect(saved?.status).toBe(SessionStatus.ACTIVE);
+    expect(saved?.metadata?.crashRecovery).toBeUndefined();
+    expect(saved?.metadata?.crashedAt).toBeUndefined();
+    expect(saved?.metadata?.lastActivityBeforeCrash).toBeUndefined();
+    expect(saved?.metadata?.statusReconcile).toBe('closed_turn_cleared');
+    expect(stats.reconciled).toBe(1);
+  });
+
+  it('active + 收尾 timeout ⇒ 保留痕迹（真实可续中断不被掩盖）', async () => {
+    const { gateway, byId } = fakeGateway([
+      makeSession('s11', SessionStatus.ACTIVE, {
+        crashRecovery: 'recovered_paused',
+      }),
+    ]);
+    const stats = await reconcileInterruptedSessionStatuses({
+      gateway,
+      getOrCreateEventLog: () =>
+        fakeLog([
+          { type: 'turn/end', data: { turn: 1, terminationReason: 'timeout' } },
+        ]),
+    });
+
+    expect(byId.get('s11')?.status).toBe(SessionStatus.ACTIVE);
+    expect(byId.get('s11')?.metadata?.crashRecovery).toBe('recovered_paused');
+    expect(stats.reconciled).toBe(0);
+    expect(stats.kept).toBe(1);
+  });
+
+  it('active + 无 turn 事件（旧会话）⇒ 清痕迹', async () => {
+    const { gateway, byId } = fakeGateway([
+      makeSession('s12', SessionStatus.ACTIVE, {
+        crashRecovery: 'recovered_paused',
+      }),
+    ]);
+    await reconcileInterruptedSessionStatuses({
+      gateway,
+      getOrCreateEventLog: () => fakeLog([]),
+    });
+
+    expect(byId.get('s12')?.status).toBe(SessionStatus.ACTIVE);
+    expect(byId.get('s12')?.metadata?.crashRecovery).toBeUndefined();
+  });
+
   it('没有崩溃标记的 paused/error ⇒ 不参与对账（避免误伤运行期语义）', async () => {
     const { gateway, byId } = fakeGateway([
       makeSession('s6', SessionStatus.PAUSED, {}),

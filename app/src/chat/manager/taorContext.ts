@@ -31,6 +31,8 @@ import type { ToolFailureKind } from '@openliri/infra/utils/toolContract';
 import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInteractions';
 // 2026-10-23（`/effort` 第二步）：会话元数据 → 本轮思考配置
 import { resolveThinkingForSession } from '../replyEffort';
+// 2026-12-03：已落盘消息 → TAOR 判重指纹（避免非流式轮次重复落盘历史）
+import { declaredToolCallsOf } from './resumeMessageOrder';
 
 const logger = getLogger('chat:manager');
 
@@ -114,6 +116,14 @@ export interface TaorContextDeps {
     event: LiriEvent
   ) => Promise<{ ok: boolean }>;
   flushPendingPersists: () => Promise<void>;
+  /**
+   * 读取**已落盘**的会话消息（2026-12-03）。
+   *
+   * 非流式 TAOR 的 `persistMessages` 会收到含全部上下文的 `this.messages`；
+   * 宿主把当前会话消息投影传进来后，适配器据此预置判重指纹，避免旧历史被重复落盘。
+   * 未提供 ⇒ 空集（保持旧行为，仅影响判重精度）。
+   */
+  getExistingMessages?: (sessionId: string) => Message[];
   /**
    * 读取会话元数据（2026-10-23，`/effort` 第二步）。
    *
@@ -219,6 +229,24 @@ export function buildTAORContext(
       };
     },
     executeTool: (toolCall, opts) => deps.executeTool(toolCall, opts),
+    // 2026-12-03：把已落盘消息投影成 TAOR 判重所需的轻量形状（不复制 blocks/正文大对象）
+    existingMessages: deps.getExistingMessages?.(sessionId)?.map((m) => {
+      const declared = declaredToolCallsOf(m);
+      return {
+        role: m.role,
+        content: typeof m.content === 'string' ? m.content : '',
+        ...(declared
+          ? {
+              tool_calls: declared.map((tc) => ({
+                id: String(tc.id ?? ''),
+              })),
+            }
+          : {}),
+        ...(typeof m.toolCallId === 'string'
+          ? { tool_call_id: m.toolCallId }
+          : {}),
+      };
+    }),
     persistMessage: (sid, content, role, toolCallId, metadata) => {
       const isToolError =
         role === 'tool' &&

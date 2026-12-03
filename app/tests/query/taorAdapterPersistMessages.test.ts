@@ -19,11 +19,15 @@ interface Persisted {
   metadata?: Record<string, unknown>;
 }
 
-function makeDeps(seedToolCallIds?: string[]) {
+function makeDeps(
+  seedToolCallIds?: string[],
+  existingMessages?: ChatManagerTAORContext['existingMessages']
+) {
   const persisted: Persisted[] = [];
   const ctx = {
     sessionId: 'sess-persist',
     seedToolCallIds,
+    existingMessages,
     sendModelRequest: async () => ({ content: '', stop_reason: 'stop' }),
     executeTools: async () => [],
     persistMessage: (
@@ -100,6 +104,104 @@ describe('TAOR persistMessages 的声明落盘契约', () => {
     );
     expect(persisted).toHaveLength(1);
     expect(persisted[0].content).toBe('最终答案');
+  });
+
+  /**
+   * 2026-12-03 真机 `session_mx750bpp9ba2bf2918`：非流式 TAOR 的 `this.messages` 含整段
+   * 上下文；适配器若只按"本轮内已写"判重，重启后的首个非流式轮次会把旧 assistant/tool
+   * 全部重新落盘（一次 11 条，历史 166 → 226 行）。
+   */
+  it('已落盘历史预置指纹 ⇒ 旧 assistant/tool 不再重复落盘', async () => {
+    const existingMessages: NonNullable<
+      ChatManagerTAORContext['existingMessages']
+    > = [
+      { role: 'assistant', content: '旧的完整回答' },
+      { role: 'assistant', content: '', tool_calls: [{ id: 'call_old' }] },
+      // 持久化侧可能改写正文（spill）⇒ 工具结果必须按 tool_call_id 归并
+      { role: 'tool', content: '旧结果（已截断）', tool_call_id: 'call_old' },
+    ];
+    const { deps, persisted } = makeDeps(undefined, existingMessages);
+
+    await deps.persistMessages(
+      [
+        { role: 'assistant', content: '旧的完整回答' },
+        assistantToolCall('call_old'),
+        {
+          role: 'tool',
+          content: '旧结果（全文）',
+          tool_call_id: 'call_old',
+        } as unknown as ChatMessage,
+      ],
+      new AbortController().signal
+    );
+
+    expect(persisted).toHaveLength(0);
+  });
+
+  it('API 消息带 system 前缀 ⇒ 仍能定位历史窗口', async () => {
+    const { deps, persisted } = makeDeps(undefined, [
+      { role: 'assistant', content: '旧回答' },
+      { role: 'tool', content: '旧结果（截断）', tool_call_id: 'call_h' },
+    ]);
+
+    await deps.persistMessages(
+      [
+        { role: 'system', content: 'system prompt' },
+        { role: 'assistant', content: '旧回答' },
+        {
+          role: 'tool',
+          content: '旧结果（全文）',
+          tool_call_id: 'call_h',
+        } as unknown as ChatMessage,
+        { role: 'assistant', content: '本轮新回答' },
+      ],
+      new AbortController().signal
+    );
+
+    expect(persisted).toHaveLength(1);
+    expect(persisted[0].content).toBe('本轮新回答');
+  });
+
+  it('跨轮重复的相同短回复不被误吞（只跳过历史窗口内那一条）', async () => {
+    const { deps, persisted } = makeDeps(undefined, [
+      { role: 'assistant', content: '好的' },
+    ]);
+
+    await deps.persistMessages(
+      [
+        { role: 'system', content: 'system prompt' },
+        { role: 'assistant', content: '好的' }, // 历史（窗口内）
+        { role: 'user', content: '再来一次' },
+        { role: 'assistant', content: '好的' }, // 本轮新回复
+      ],
+      new AbortController().signal
+    );
+
+    expect(persisted).toHaveLength(1);
+    expect(persisted[0].content).toBe('好的');
+  });
+
+  it('历史预置只影响旧消息：本轮新正文/新工具结果照常落盘', async () => {
+    const { deps, persisted } = makeDeps(undefined, [
+      { role: 'assistant', content: '旧的完整回答' },
+    ]);
+
+    await deps.persistMessages(
+      [
+        { role: 'assistant', content: '旧的完整回答' },
+        { role: 'assistant', content: '本轮新回答' },
+        {
+          role: 'tool',
+          content: '本轮新结果',
+          tool_call_id: 'call_new',
+        } as unknown as ChatMessage,
+      ],
+      new AbortController().signal
+    );
+
+    expect(persisted).toHaveLength(2);
+    expect(persisted[0].content).toBe('本轮新回答');
+    expect(persisted[1].content).toBe('本轮新结果');
   });
 
   it('TAOR 内部形状 {id,name,arguments} 落盘时归一为 OpenAI 形状', async () => {

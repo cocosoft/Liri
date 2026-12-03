@@ -23,6 +23,7 @@
 import { SpanStatusCode } from '@opentelemetry/api';
 
 import { agentTelemetry } from '@modules/agent';
+import { extractUsageFromResponse } from '@modules/ai';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import type { LiriEvent } from '@modules/session/types/events';
 import type {
@@ -211,12 +212,15 @@ export class ChatStreamFinalize {
     deps.persistTurnSummary(session);
 
     // Session Memory: 累计本轮数据，达到阈值则触发提炼
+    // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：原读 `usage.inputTokens`，而 provider
+    // 实际返回 `prompt_tokens/completion_tokens` ⇒ token 恒 0，长会话永不触发提炼。
+    const responseUsage = extractUsageFromResponse(finalResponse);
     deps.accumulateSessionMemory(
       session.id,
       content,
       accumulatedContent,
-      finalResponse?.usage?.inputTokens || 0,
-      finalResponse?.tool_calls?.length || 0
+      responseUsage?.inputTokens ?? 0,
+      finalResponse?.tool_calls?.length ?? 0
     );
 
     options?.onComplete?.(assistantMessage);

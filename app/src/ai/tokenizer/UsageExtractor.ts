@@ -167,6 +167,25 @@ export function extractUsage(
 }
 
 /**
+ * 从**模型响应对象**提取 usage（2026-12-03）。
+ *
+ * 背景：`streamFinalize` / `streamMessageFlow` 原读 `usage.inputTokens`，而 provider 返回的
+ * `ChatResponse.usage` 实际是 `prompt_tokens/completion_tokens` ⇒ 读数恒 0（会话记忆 token
+ * 恒记 0、长会话永不触发提炼；span / telemetry 同样失真）。
+ *
+ * 统一走 {@link extractUsage} 的多格式识别（OpenAI / Anthropic / 内部归一化），避免调用方
+ * 各自记住字段名。`usage` 缺失 ⇒ `null`（调用方按 0 处理，不臆造）。
+ */
+export function extractUsageFromResponse(
+  response: { usage?: unknown } | null | undefined
+): ExtractedUsage | null {
+  if (!response?.usage) return null;
+  return extractUsage({
+    usage: response.usage as Record<string, unknown>,
+  });
+}
+
+/**
  * 从 SSE chunk 增量提取（claude-tap SSEReassembler 模式）
  * 用于流式响应中 in-flight 计算 accumulated tokens
  */

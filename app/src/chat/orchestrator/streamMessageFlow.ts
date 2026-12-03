@@ -141,6 +141,7 @@ import type {
 import type { ChatResponse } from '@modules/session/types/message.js';
 import type { LiriEventMap } from '@modules/session/types/eventPayloads.js';
 import type { ToolDefinition } from '@modules/ai';
+import { extractUsageFromResponse } from '@modules/ai';
 import type { ChatMessage, ThinkingProviderChunk } from '@modules/ai';
 import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
 
@@ -1592,16 +1593,13 @@ export async function* runStreamMessage(
       turnTrace.ended = true;
     }
 
+    const responseUsage = extractUsageFromResponse(finalResponse);
     streamSpan.addEvent('streamMessage.llm.done', {
       'content.length': accumulatedContent.length,
       finishReason: resolveStreamFinishReason(finalResponse) ?? 'unknown',
       'toolCalls.count': finalResponse?.tool_calls?.length ?? 0,
-      'usage.inputTokens':
-        (finalResponse?.usage as Record<string, number> | undefined)
-          ?.inputTokens ?? 0,
-      'usage.outputTokens':
-        (finalResponse?.usage as Record<string, number> | undefined)
-          ?.outputTokens ?? 0,
+      'usage.inputTokens': responseUsage?.inputTokens ?? 0,
+      'usage.outputTokens': responseUsage?.outputTokens ?? 0,
     });
 
     logStreamLoopDone(
@@ -1655,8 +1653,8 @@ export async function* runStreamMessage(
       try {
         agentTelemetry.recordTokens(
           session.id,
-          finalResponse?.usage?.inputTokens ?? 0,
-          finalResponse?.usage?.outputTokens ?? 0
+          responseUsage?.inputTokens ?? 0,
+          responseUsage?.outputTokens ?? 0
         );
       } catch (err) {
         logger.debug('Telemetry recording skipped', {

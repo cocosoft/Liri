@@ -45,6 +45,8 @@ export interface DreamCycleRunInput {
   retries?: number;
   /** 发生过重试的阶段 → 尝试次数（仅 >1 的阶段） */
   stageAttempts?: Record<string, number>;
+  /** 跨进程续跑：来源失败周期 id（本周期直接跳到 Write） */
+  resumedFrom?: string;
 }
 
 /** 记录一次梦境周期（fail-open：写失败只 warn，不影响周期收尾） */
@@ -66,6 +68,7 @@ export function recordDreamCycleRun(input: DreamCycleRunInput): void {
       ...(input.stageAttempts && Object.keys(input.stageAttempts).length > 0
         ? { stageAttempts: input.stageAttempts }
         : {}),
+      ...(input.resumedFrom ? { resumedFrom: input.resumedFrom } : {}),
     },
   });
 }

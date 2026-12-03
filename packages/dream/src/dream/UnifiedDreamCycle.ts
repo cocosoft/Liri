@@ -69,6 +69,13 @@ import {
   runStageWithRetry,
   type StageRetryResult,
 } from './stageRetry.js';
+// 2026-12-03：跨进程续跑（Generate 后落最小续跑档；下一周期直接跳到 Write）
+import {
+  clearDreamResumeState,
+  loadDreamResumeState,
+  saveDreamResumeState,
+  type DreamResumeState,
+} from './dreamResume.js';
 import { join } from 'path';
 import { mkdir, writeFile, unlink } from 'fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -193,7 +200,10 @@ export class UnifiedDreamCycle {
       return this.recordShadowedCycle(source);
     }
 
-    this.cycleLock = this._doExecute(source);
+    // 2026-12-03：若上一周期在 Write/Index 前中断，直接续跑到写阶段
+    // （读取即删除；过期/损坏由 dreamResume 内部丢弃）
+    const resume = await loadDreamResumeState();
+    this.cycleLock = this._doExecute(source, resume);
     try {
       return await this.cycleLock;
     } finally {
@@ -290,41 +300,49 @@ export class UnifiedDreamCycle {
   // ──── 内部实现 ────
 
   private async _doExecute(
-    source: DreamTriggerSource
+    source: DreamTriggerSource,
+    resume?: DreamResumeState
   ): Promise<DreamCycleRecord> {
     const cycleId = `dream_${Date.now()}`;
-    const snapshotTime = Date.now();
+    // 续跑：沿用原快照锚点与已产生统计；`startedAt` 记本次续跑起点
+    const snapshotTime = resume?.snapshotTime ?? Date.now();
     const startedAt = Date.now();
     const errors: string[] = [];
-    const insights: string[] = [];
+    const insights: string[] = [...(resume?.insights ?? [])];
 
     let status: DreamCycleStatus = 'completed';
 
-    // 统计
-    let sessionsScanned = 0;
-    let sessionsProcessed = 0;
-    let knowledgeFilesProcessed = 0;
-    let memoriesCreated = 0;
-    let memoriesRefined = 0;
-    let knowledgeFilesUpdated = 0;
-    let soulUpdated = false;
-    let userProfileUpdated = false;
-    let soulConflicts = 0;
-    let userConflicts = 0;
+    // 统计（续跑时沿用已完成的 Gather/Analyze 读数）
+    let sessionsScanned = resume?.sessionsScanned ?? 0;
+    let sessionsProcessed = resume?.sessionsProcessed ?? 0;
+    let knowledgeFilesProcessed = resume?.knowledgeFilesProcessed ?? 0;
+    let memoriesCreated = resume?.memoriesCreated ?? 0;
+    let memoriesRefined = resume?.memoriesRefined ?? 0;
+    let knowledgeFilesUpdated = resume?.knowledgeFilesUpdated ?? 0;
+    let soulUpdated = resume?.soulUpdated ?? false;
+    let userProfileUpdated = resume?.userProfileUpdated ?? false;
+    let soulConflicts = resume?.soulConflicts ?? 0;
+    let userConflicts = resume?.userConflicts ?? 0;
     let coldArchived = 0;
-    const processedSessionIds: string[] = [];
-    const processedKnowledgeFiles: string[] = [];
+    const processedSessionIds: string[] = [
+      ...(resume?.processedSessionIds ?? []),
+    ];
+    const processedKnowledgeFiles: string[] = [
+      ...(resume?.processedKnowledgeFiles ?? []),
+    ];
     /**
      * AutoDream 是否真正执行过（false = 被门槛/节流/锁跳过）。
      * 跳过时本周期不会再收到 `DREAM_*`，需在**周期收尾**按最终状态补发一条，
      * 否则伙伴日志/统计与梦境周期不一致（方案 B）。
+     *
+     * 续跑时 AutoDream 已在上一周期执行并自行发过事件 ⇒ 置 true，避免重复补发。
      */
-    let autoDreamRan = false;
+    let autoDreamRan = Boolean(resume);
     /**
      * 是否**尝试执行**过 AutoDream（区别于"被门槛跳过"）。
      * true + `autoDreamRan=false` ⇒ 执行抛错/超时（不是跳过）⇒ 补发失败事件。
      */
-    let autoDreamAttempted = false;
+    let autoDreamAttempted = Boolean(resume);
 
     // ──── 检查点 ────
     const checkpointDir = join(resolveDataSubDir('dream'), 'checkpoints');
@@ -337,200 +355,232 @@ export class UnifiedDreamCycle {
 
     /** 阶段级重试台账：仅记录发生过重试（尝试次数 > 1）的阶段 */
     const stageAttempts: Record<string, number> = {};
-    /** 已完成阶段（幂等标记；重启恢复时据此判断失败位置） */
-    const completedStages: string[] = [];
+    /** 已完成阶段（幂等标记；续跑时沿用上一周期已完成的阶段） */
+    const completedStages: string[] = [...(resume?.completedStages ?? [])];
 
     // 跨阶段产物（gather 产出供 analyze/generate/write 使用）。
-    // 阶段重试时会重置为本次尝试的值，避免上一次失败尝试的残留。
+    // 阶段重试时会重置为本次尝试的值，避免上一次失败尝试的残留；
+    // 续跑时直接用续跑档中的最小输入，跳过 Gather/Analyze/Generate。
     let sessionContents: string[] = [];
-    let soulContent = '';
-    let userContent = '';
-    let knowledgeFiles: Awaited<ReturnType<KnowledgeScanner['scanChanges']>> =
-      [];
+    let soulContent = resume?.soulContent ?? '';
+    let userContent = resume?.userContent ?? '';
+    let knowledgeFiles: Array<{ fileName: string }> =
+      resume?.knowledgeFiles ?? [];
+    let personalityAnalysis = resume?.personalityAnalysis ?? '{}';
     const pendingDir = join(resolveDataSubDir('dream'), 'pending_sessions');
 
     try {
-      // ── 阶段 0: Gather ──
-      try {
-        broadcastEvent('dream:phase:changed', {
-          cycleId,
-          phase: 'gather',
-          progress: 0.1,
-        });
-      } catch {
-        /* SSE 不可用 */
-        void handleError(new Error(''), {
-          module: 'dream:cycle',
-          action: 'broadcastPhaseChanged',
-        });
-      }
-
-      // 阶段 0：Gather（只读 ⇒ 阶段整体重试安全；每次尝试先复位阶段产物）
-      const gather = await this.runStage(
-        'gather',
-        async () => {
-          sessionContents = [];
-          processedSessionIds.length = 0;
-          processedKnowledgeFiles.length = 0;
-          sessionsScanned = 0;
-          sessionsProcessed = 0;
-          knowledgeFilesProcessed = 0;
-          const attemptInsights: string[] = [];
-
-          await this.writeCheckpoint(checkpointPath, {
+      // 2026-12-03：续跑直接跳到 Write；Gather/Analyze/Generate 已在上一周期完成
+      if (!resume) {
+        // ── 阶段 0: Gather ──
+        try {
+          broadcastEvent('dream:phase:changed', {
             cycleId,
-            phase: 'gathered',
-            timestamp: Date.now(),
-            snapshotTime,
-            completedStages: [...completedStages],
+            phase: 'gather',
+            progress: 0.1,
           });
+        } catch {
+          /* SSE 不可用 */
+          void handleError(new Error(''), {
+            module: 'dream:cycle',
+            action: 'broadcastPhaseChanged',
+          });
+        }
 
-          const lastAt = this.persistence.getLastCompletedAt();
-          const sinceMs =
-            lastAt > 0
-              ? lastAt
-              : snapshotTime - INITIAL_BACKTRACK_DAYS * 24 * 60 * 60 * 1000;
+        // 阶段 0：Gather（只读 ⇒ 阶段整体重试安全；每次尝试先复位阶段产物）
+        const gather = await this.runStage(
+          'gather',
+          async () => {
+            sessionContents = [];
+            processedSessionIds.length = 0;
+            processedKnowledgeFiles.length = 0;
+            sessionsScanned = 0;
+            sessionsProcessed = 0;
+            knowledgeFilesProcessed = 0;
+            const attemptInsights: string[] = [];
 
-          // 收集会话
-          const digests = await this.gatherer.scanNewSessions(
-            sinceMs,
-            pendingDir
-          );
-          sessionsScanned = digests.length;
+            await this.writeCheckpoint(checkpointPath, {
+              cycleId,
+              phase: 'gathered',
+              timestamp: Date.now(),
+              snapshotTime,
+              completedStages: [...completedStages],
+            });
 
-          // 筛选高价值会话
-          const highValueDigests = digests.filter(
-            (d) => d.messageCount > 10 && (d.hasToolCalls || d.hasCodeBlocks)
-          );
+            const lastAt = this.persistence.getLastCompletedAt();
+            const sinceMs =
+              lastAt > 0
+                ? lastAt
+                : snapshotTime - INITIAL_BACKTRACK_DAYS * 24 * 60 * 60 * 1000;
 
-          for (const digest of highValueDigests) {
-            try {
-              const content = await this.gatherer.readSessionContent(
-                digest.sessionId,
-                {
-                  strategy: 'recent',
-                  maxTokens: 8192,
+            // 收集会话
+            const digests = await this.gatherer.scanNewSessions(
+              sinceMs,
+              pendingDir
+            );
+            sessionsScanned = digests.length;
+
+            // 筛选高价值会话
+            const highValueDigests = digests.filter(
+              (d) => d.messageCount > 10 && (d.hasToolCalls || d.hasCodeBlocks)
+            );
+
+            for (const digest of highValueDigests) {
+              try {
+                const content = await this.gatherer.readSessionContent(
+                  digest.sessionId,
+                  {
+                    strategy: 'recent',
+                    maxTokens: 8192,
+                  }
+                );
+                if (content) {
+                  sessionContents.push(content);
+                  processedSessionIds.push(digest.sessionId);
                 }
-              );
-              if (content) {
-                sessionContents.push(content);
-                processedSessionIds.push(digest.sessionId);
+              } catch (e) {
+                errors.push(`读取会话 ${digest.sessionId} 失败: ${String(e)}`);
+                void handleError(e, {
+                  module: 'dream:cycle',
+                  action: 'readSessionContent',
+                });
               }
-            } catch (e) {
-              errors.push(`读取会话 ${digest.sessionId} 失败: ${String(e)}`);
-              void handleError(e, {
-                module: 'dream:cycle',
-                action: 'readSessionContent',
-              });
             }
-          }
-          sessionsProcessed = sessionContents.length;
+            sessionsProcessed = sessionContents.length;
 
-          // 扫描知识库
-          knowledgeFiles = await this.scanner.scanChanges(sinceMs);
-          knowledgeFilesProcessed = knowledgeFiles.length;
-          for (const f of knowledgeFiles) {
-            processedKnowledgeFiles.push(f.fileName);
-          }
+            // 扫描知识库
+            knowledgeFiles = await this.scanner.scanChanges(sinceMs);
+            knowledgeFilesProcessed = knowledgeFiles.length;
+            for (const f of knowledgeFiles) {
+              processedKnowledgeFiles.push(f.fileName);
+            }
 
-          // 读取 SOUL/USER
-          soulContent = await this.reflector.readCurrentSoul();
-          userContent = await this.reflector.readCurrentUserProfile();
+            // 读取 SOUL/USER
+            soulContent = await this.reflector.readCurrentSoul();
+            userContent = await this.reflector.readCurrentUserProfile();
 
-          // 记录洞察（先收集，成功后再并入，避免重试产生重复条目）
-          if (digests.length >= 5) {
-            attemptInsights.push(`扫描到 ${digests.length} 个新会话`);
-          }
-          if (highValueDigests.length < digests.length) {
-            attemptInsights.push(
-              `其中 ${highValueDigests.length} 个高价值会话被深入分析`
-            );
-          }
-          if (knowledgeFiles.length > 0) {
-            attemptInsights.push(
-              `发现 ${knowledgeFiles.length} 个知识文件变更`
-            );
-          }
-          return attemptInsights;
-        },
-        undefined,
-        stageAttempts
-      );
-      if (!gather.ok) throw gather.error;
-      insights.push(...gather.value);
-      completedStages.push('gather');
+            // 记录洞察（先收集，成功后再并入，避免重试产生重复条目）
+            if (digests.length >= 5) {
+              attemptInsights.push(`扫描到 ${digests.length} 个新会话`);
+            }
+            if (highValueDigests.length < digests.length) {
+              attemptInsights.push(
+                `其中 ${highValueDigests.length} 个高价值会话被深入分析`
+              );
+            }
+            if (knowledgeFiles.length > 0) {
+              attemptInsights.push(
+                `发现 ${knowledgeFiles.length} 个知识文件变更`
+              );
+            }
+            return attemptInsights;
+          },
+          undefined,
+          stageAttempts
+        );
+        if (!gather.ok) throw gather.error;
+        insights.push(...gather.value);
+        completedStages.push('gather');
 
-      // ── 阶段 1-2: Analyze + Generate (委托给 AutoDream) ──
-      try {
-        broadcastEvent('dream:phase:changed', {
+        // ── 阶段 1-2: Analyze + Generate (委托给 AutoDream) ──
+        try {
+          broadcastEvent('dream:phase:changed', {
+            cycleId,
+            phase: 'analyze',
+            progress: 0.3,
+          });
+        } catch {
+          /* SSE 不可用 */
+          void handleError(new Error(''), {
+            module: 'dream:cycle',
+            action: 'broadcastPhaseChanged',
+          });
+        }
+
+        _checkpointPhase = 'analyzed';
+        await this.writeCheckpoint(checkpointPath, {
           cycleId,
-          phase: 'analyze',
-          progress: 0.3,
+          phase: 'analyzed',
+          timestamp: Date.now(),
+          snapshotTime,
+          completedStages: [...completedStages],
         });
-      } catch {
-        /* SSE 不可用 */
-        void handleError(new Error(''), {
-          module: 'dream:cycle',
-          action: 'broadcastPhaseChanged',
-        });
-      }
 
-      _checkpointPhase = 'analyzed';
-      await this.writeCheckpoint(checkpointPath, {
+        // 方案 B（2026-11-25）：手动触发强制本轮整合（跳过 AutoDream 的 4h/节流/会话数门槛）。
+        // AutoDream 被跳过时它不会发 DREAM_* ⇒ 由周期收尾统一补发（见 buildRecord 之后），
+        // 这样补发事件的 status/统计与周期**最终结果**一致（不再提前宣告"完成"）。
+        // 2026-11-25 第 3 批：加周期超时（超时 ⇒ 中止 AutoDream，按 partial 记录）。
+        // 2026-12-03：超时/中止等瞬时失败按阶段重试（AutoDream 失败会回滚整合锁，可重入）。
+        autoDreamAttempted = true;
+        const analyze = await this.runStage(
+          'analyze',
+          () => this.runAutoDream(source),
+          // 周期超时是硬边界，不重试；其余瞬时错误按统一分类重试
+          (error) => !isDreamCycleTimeout(error),
+          stageAttempts
+        );
+        if (analyze.ok) {
+          autoDreamRan = analyze.value;
+          completedStages.push('analyze');
+        } else {
+          errors.push(`AutoDream 执行失败: ${String(analyze.error)}`);
+          void handleError(analyze.error, {
+            module: 'dream:cycle',
+            action: 'executeAutoDream',
+          });
+          status = 'partial';
+        }
+
+        // ── 阶段 1-2 结果：人格/偏好分析（真实观测 → SOUL/USER 纠偏输入）──
+        // 2026-11-25 第 4 批（记录 #2）：原实现把字面 `'{}'` 当分析结果传给
+        // `analyzeSoulAlignment` / `analyzeUserProfileChanges` ⇒ needsUpdate 恒 false、
+        // SOUL/USER 永不更新。现用本轮高价值会话 + 当前 SOUL/USER 生成真实分析；
+        // 无会话片段时不调用模型（零成本），失败/无 provider ⇒ `'{}'`（不更新，不伪造）。
+        if (sessionContents.length > 0) {
+          personalityAnalysis = await this.reflector.analyzeWithModel({
+            soul: soulContent,
+            user: userContent,
+            sessionExcerpts: sessionContents,
+          });
+        }
+
+        _checkpointPhase = 'generated';
+        completedStages.push('generate');
+        await this.writeCheckpoint(checkpointPath, {
+          cycleId,
+          phase: 'generated',
+          timestamp: Date.now(),
+          snapshotTime,
+          completedStages: [...completedStages],
+        });
+      } // if (!resume)
+
+      // 2026-12-03：进入 Write 前落**最小续跑档**（只含写/索引所需输入）。
+      // 若进程在 Write/Index 中途退出，下一周期可直接跳到 Write，不重跑 Gather/Analyze。
+      await saveDreamResumeState({
         cycleId,
-        phase: 'analyzed',
-        timestamp: Date.now(),
+        source,
+        savedAt: Date.now(),
+        startedAt,
         snapshotTime,
         completedStages: [...completedStages],
-      });
-
-      // 方案 B（2026-11-25）：手动触发强制本轮整合（跳过 AutoDream 的 4h/节流/会话数门槛）。
-      // AutoDream 被跳过时它不会发 DREAM_* ⇒ 由周期收尾统一补发（见 buildRecord 之后），
-      // 这样补发事件的 status/统计与周期**最终结果**一致（不再提前宣告"完成"）。
-      // 2026-11-25 第 3 批：加周期超时（超时 ⇒ 中止 AutoDream，按 partial 记录）。
-      // 2026-12-03：超时/中止等瞬时失败按阶段重试（AutoDream 失败会回滚整合锁，可重入）。
-      autoDreamAttempted = true;
-      const analyze = await this.runStage(
-        'analyze',
-        () => this.runAutoDream(source),
-        // 周期超时是硬边界，不重试；其余瞬时错误按统一分类重试
-        (error) => !isDreamCycleTimeout(error),
-        stageAttempts
-      );
-      if (analyze.ok) {
-        autoDreamRan = analyze.value;
-        completedStages.push('analyze');
-      } else {
-        errors.push(`AutoDream 执行失败: ${String(analyze.error)}`);
-        void handleError(analyze.error, {
-          module: 'dream:cycle',
-          action: 'executeAutoDream',
-        });
-        status = 'partial';
-      }
-
-      // ── 阶段 1-2 结果：人格/偏好分析（真实观测 → SOUL/USER 纠偏输入）──
-      // 2026-11-25 第 4 批（记录 #2）：原实现把字面 `'{}'` 当分析结果传给
-      // `analyzeSoulAlignment` / `analyzeUserProfileChanges` ⇒ needsUpdate 恒 false、
-      // SOUL/USER 永不更新。现用本轮高价值会话 + 当前 SOUL/USER 生成真实分析；
-      // 无会话片段时不调用模型（零成本），失败/无 provider ⇒ `'{}'`（不更新，不伪造）。
-      let personalityAnalysis = '{}';
-      if (sessionContents.length > 0) {
-        personalityAnalysis = await this.reflector.analyzeWithModel({
-          soul: soulContent,
-          user: userContent,
-          sessionExcerpts: sessionContents,
-        });
-      }
-
-      _checkpointPhase = 'generated';
-      completedStages.push('generate');
-      await this.writeCheckpoint(checkpointPath, {
-        cycleId,
-        phase: 'generated',
-        timestamp: Date.now(),
-        snapshotTime,
-        completedStages: [...completedStages],
+        sessionsScanned,
+        sessionsProcessed,
+        knowledgeFilesProcessed,
+        memoriesCreated,
+        memoriesRefined,
+        knowledgeFilesUpdated,
+        soulUpdated,
+        userProfileUpdated,
+        soulConflicts,
+        userConflicts,
+        processedSessionIds: [...processedSessionIds],
+        processedKnowledgeFiles: [...processedKnowledgeFiles],
+        insights: [...insights],
+        personalityAnalysis,
+        soulContent,
+        userContent,
+        knowledgeFiles: knowledgeFiles.map((f) => ({ fileName: f.fileName })),
       });
 
       // ── 阶段 3: Write ──
@@ -586,6 +636,10 @@ export class UnifiedDreamCycle {
         }
         errors.push(`梦境 Write 事务失败: ${String(write.error)}`);
         status = 'failed';
+        // 乐观锁冲突是永久失败：清掉续跑档，避免下一周期反复重试同一冲突
+        if (isPermanentDreamWriteFailure(write.error)) {
+          await clearDreamResumeState();
+        }
         throw write.error;
       }
 
@@ -595,6 +649,8 @@ export class UnifiedDreamCycle {
       userConflicts += write.value.userConflicts;
       insights.push(...write.value.insights);
       completedStages.push('write');
+      // 写阶段已成功：续跑档不再需要
+      await clearDreamResumeState();
 
       // 清理 pending_sessions
       await this.cleanupPendingSessions(pendingDir, processedSessionIds);
@@ -866,6 +922,7 @@ export class UnifiedDreamCycle {
       errors: record.errors.length,
       ...(retries > 0 ? { retries } : {}),
       ...(Object.keys(stageAttempts).length > 0 ? { stageAttempts } : {}),
+      ...(resume ? { resumedFrom: resume.cycleId } : {}),
       ...failureMetadata(record.status, record.errors),
     });
 

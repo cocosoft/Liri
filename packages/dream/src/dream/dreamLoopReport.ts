@@ -39,6 +39,8 @@ export interface DreamCycleRunInput {
   sessionsProcessed: number;
   insights: number;
   errors: number;
+  /** P1-2：失败统一分类（transient / rate_limit / permanent；成功周期缺省） */
+  failureClass?: string;
 }
 
 /** 记录一次梦境周期（fail-open：写失败只 warn，不影响周期收尾） */
@@ -55,6 +57,7 @@ export function recordDreamCycleRun(input: DreamCycleRunInput): void {
       sessionsProcessed: input.sessionsProcessed,
       insights: input.insights,
       errors: input.errors,
+      ...(input.failureClass ? { failureClass: input.failureClass } : {}),
     },
   });
 }

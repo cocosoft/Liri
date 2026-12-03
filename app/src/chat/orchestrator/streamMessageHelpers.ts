@@ -317,8 +317,9 @@ export function deriveCompactionFold(
  * 判据：
  * - 回滚开关（`EVENT_SOURCE_COMPACT=false`）⇒ 允许纯投影压缩（设计内的紧急回退）；
  * - 事件已写 ⇒ 可提交；
- * - 本次**未移除任何消息**（无变化 / 仅内容截断）⇒ 无"历史替换"需要事件，可提交；
- * - 其余（移除了消息却派生不出折叠区间）⇒ **不得提交**（事件权威）。
+ * - 其余（含**仅内容截断**、未移除消息）⇒ **不得提交**：
+ *   内容被改写却没有 `context/compaction` 事件 ⇒ 投影与事件侧原文分裂，
+ *   重启/派生回放会出现"同一消息两份内容"。
  */
 export function shouldCommitProjectionCompaction(input: {
   eventSourceCompact: boolean;
@@ -326,8 +327,7 @@ export function shouldCommitProjectionCompaction(input: {
   removedMessageCount: number;
 }): boolean {
   if (!input.eventSourceCompact) return true;
-  if (input.eventWritten) return true;
-  return input.removedMessageCount <= 0;
+  return input.eventWritten;
 }
 
 /**
@@ -359,7 +359,7 @@ export async function commitProjectionCompaction(
     })
   ) {
     logger.warn(
-      'compaction:skip_commit_without_event — 移除了消息但无法派生折叠区间，不提交投影（事件权威）',
+      'compaction:skip_commit_without_event — 无折叠事件（可能仅内容截断），不提交投影（事件权威）',
       {
         sessionId: session.id,
         removedMessageCount,

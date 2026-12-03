@@ -286,7 +286,21 @@ function SessionHistorySidebar({
   const handleCompact = async (sessionId: string) => {
     setContextMenu(null);
     try {
-      await sessionService.compact(sessionId);
+      const result = (await sessionService.compact(sessionId)) as
+        | { applied?: boolean }
+        | null;
+      // 后端如实返回：只有真正应用（事件 + 投影已提交）才 applied:true
+      if (!result) throw new Error("compact endpoint unavailable");
+      if (!result.applied) {
+        toastSuccess(t("chat.compactNoop", "当前无需压缩"));
+        return;
+      }
+      toastSuccess(t("chat.compactDone", "上下文已压缩"));
+      // 压缩已改写投影：当前会话需按读一致性重取，避免界面停留在压缩前历史
+      if (useRootStore.getState().currentSessionId === sessionId) {
+        const messages = await sessionService.getMessages(sessionId);
+        useChatStore.getState().setMessages(messages);
+      }
     } catch (e) {
       // U-06-6（2026-10-19）：原为静默 catch ⇒ 用户不知道压缩没生效
       handleClientError(

@@ -1376,6 +1376,9 @@ export async function handleUpdateSessionMeta(
 /**
  * 处理触发会话压缩请求
  * POST /v1/sessions/:id/compact
+ *
+ * 2026-12-04：如实返回压缩结果 —— 只有真正应用（事件 + 投影已提交）才 `success:true`
+ * 并广播 `session:compacted`；未达阈值 / 并发冲突 / 提交失败一律 `success:false`。
  */
 export async function handleCompactSession(
   ctx: HandlerCtx,
@@ -1385,12 +1388,21 @@ export async function handleCompactSession(
 ): Promise<void> {
   try {
     const coreAPI = getCoreAPI();
-    // P2-5 修复：调用 CoreAPIImpl 正式方法（委托 ChatManager.compactSession）。
-    // 原实现反射取 coreAPI.sessionGateway（CoreAPIImpl 无此属性）恒 undefined → 恒 501。
-    const result = await coreAPI.compactSession(sessionId);
+    const existing = await coreAPI.getSession(sessionId);
+    if (!existing) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'Session not found' } }));
+      return;
+    }
+    const { applied, reason } = (await coreAPI.compactSession(sessionId)) as {
+      applied: boolean;
+      reason?: string;
+    };
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ success: true, result }));
-    ctx.broadcastEvent('session:compacted', { id: sessionId });
+    res.end(JSON.stringify({ success: applied, applied, reason }));
+    if (applied) {
+      ctx.broadcastEvent('session:compacted', { id: sessionId });
+    }
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {

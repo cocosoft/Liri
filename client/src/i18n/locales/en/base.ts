@@ -878,6 +878,8 @@ const enBase = {
     toastDeliverableSaved: "Saved to deliverables",
     toastDeliverableFailed: "Failed to save deliverable, please retry",
     compactFailed: "Context compaction failed",
+    compactDone: "Context compacted",
+    compactNoop: "No compaction needed",
     // ---- P2-1 i18n migration (2026-09-27): QuestionBlock / SessionContextMenu / TaskCard ----
     // QuestionBlock
     questionDefaultHeader: "Please select an option",

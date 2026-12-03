@@ -54,6 +54,7 @@ import {
 import { ensureAwaitingApprovalNotice } from './awaitingApprovalNotice.js';
 // 2026-11-20（残留 2）：tool_calls 声明形状唯一入口（嵌套形，CS01 归一化）
 import { toToolCallDeclarations } from '../utils/toolCallDeclarations.js';
+import { countTurnToolCalls } from '../utils/messages.js';
 import {
   GET_TOOL_RESULT_TOOL,
   LIST_TOOL_CALLS_TOOL,
@@ -791,7 +792,8 @@ export class ChatOrchestrator {
           ? assistantMessage.content
           : '',
         response.usage?.prompt_tokens || 0,
-        response.tool_calls?.length || 0
+        // 2026-12-03：按本轮实际工具结果计数（原取最终响应的声明，多轮循环下恒 0）
+        countTurnToolCalls(session.messages)
       );
 
       // Council 辩论

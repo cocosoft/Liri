@@ -139,6 +139,11 @@ export class SessionMemoryManager {
             }
           });
         }
+      } else {
+        // 2026-12-03：未达阈值也落盘累计进度 —— 否则下一轮 `loadMemory` 从模板重新读到 0，
+        // 阈值实际退化成「单轮达标」，长会话永远不触发记忆提炼
+        // （真机 `session_mx750bpp9ba2bf2918`：7 轮 / 170+ 请求后 memory.md 仍为空模板）。
+        mm.saveProgress(result.memory);
       }
     } catch (err) {
       // 记忆系统失败不影响主流程

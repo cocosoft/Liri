@@ -264,6 +264,22 @@ export class SessionMemoryManager implements SessionMemoryPort {
   }
 
   /**
+   * 持久化**累计进度**（未达提炼阈值时也要落盘）。
+   *
+   * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：`accumulateTurn` 只改内存对象，
+   * 未触发提炼时从不写盘 ⇒ 下一轮 `loadMemory` 从模板重新读到 0，阈值实际退化成
+   * 「**单轮**达标」——该会话 7 轮 / 170+ 次请求后 `memory.md` 仍只有空模板。
+   *
+   * 只更新计数器与时间戳，不改动已解析出的记忆项。
+   */
+  saveProgress(memory: SessionMemory): void {
+    const path = this.getMemoryPath(memory.sessionId);
+    mkdirSync(dirname(path), { recursive: true });
+    memory.updatedAt = new Date().toISOString();
+    writeFileSync(path, this.buildMemoryMarkdown(memory), 'utf-8');
+  }
+
+  /**
    * 将提炼结果追加到 Markdown 文件并重置计数器
    */
   appendToMemory(memory: SessionMemory, newItems: MemoryItem[]): SessionMemory {

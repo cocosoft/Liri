@@ -23,6 +23,7 @@ import {
   extractAnthropicUsage,
   extractDeepSeekUsage,
   extractUsage,
+  extractUsageFromResponse,
 } from '../../src/ai/tokenizer/UsageExtractor';
 
 // ============================================================
@@ -388,6 +389,33 @@ describe('UsageExtractor cache 字段', () => {
     it('未知格式返回 null', () => {
       const result = extractUsage({});
       expect(result).toBeNull();
+    });
+  });
+
+  /**
+   * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：流式收尾此前读 `usage.inputTokens`，
+   * 而 provider 返回 `prompt_tokens` ⇒ 会话记忆 token 恒 0、长会话永不触发提炼。
+   */
+  describe('extractUsageFromResponse 统一取参', () => {
+    it('provider 的 prompt_tokens/completion_tokens ⇒ inputTokens/outputTokens', () => {
+      const result = extractUsageFromResponse({
+        usage: { prompt_tokens: 3000, completion_tokens: 120 },
+      });
+      expect(result?.inputTokens).toBe(3000);
+      expect(result?.outputTokens).toBe(120);
+    });
+
+    it('内部归一化 inputTokens/outputTokens 同样识别', () => {
+      const result = extractUsageFromResponse({
+        usage: { inputTokens: 42, outputTokens: 7 },
+      });
+      expect(result?.inputTokens).toBe(42);
+      expect(result?.outputTokens).toBe(7);
+    });
+
+    it('usage 缺失或空响应 ⇒ null', () => {
+      expect(extractUsageFromResponse(null)).toBeNull();
+      expect(extractUsageFromResponse({})).toBeNull();
     });
   });
 });

@@ -77,11 +77,15 @@ describe('SessionMemoryManager.accumulate：跨轮累计触发提炼', () => {
     };
     const chatSessions = new Map([[sessionId, { metadata: {}, messages: [] }]]);
 
+    // 模拟真实装配顺序：`wireChatFacades` 先构造，`setLLMClient()` 之后才注入客户端
+    // ⇒ 类必须**惰性读取**，否则永远走「无 LLM」降级（只会追加用户原话）。
+    let lazyClient: typeof llmClient | undefined;
     const manager = new SessionMemoryManager(
       sessionAccess as never,
-      llmClient as never,
+      () => lazyClient as never,
       chatSessions as never
     );
+    lazyClient = llmClient;
 
     manager.accumulate(sessionId, 'u1', 'a1', 3000, 1);
     // 未达阈值 ⇒ 进度必须已落盘（否则下一轮从 0 重算）

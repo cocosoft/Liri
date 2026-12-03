@@ -375,7 +375,8 @@ export function wireChatFacades(host: FacadeWiringHost): void {
   host._summarizer = new SessionSummarizer(host.llmClient);
   host._memoryManager = new SessionMemoryManager(
     host.sessionAccess,
-    host.llmClient,
+    // 2026-12-03：惰性读取 —— `setLLMClient()` 在装配之后才调用
+    () => host.llmClient,
     host._chatSessions
   );
   // 2026-10-08（长程任务「执行不了」根因修复）：向 tasks 层注册步骤 TAORLoop 工厂。

@@ -1270,10 +1270,13 @@ export function deriveSessionStats(events: LiriEvent[]): EventSessionStats {
         stats.turnCount++;
         break;
       case 'context/compaction': {
-        const d = ev.data as { phase?: string; sourceEventSeqs?: number[] };
+        const d = ev.data as { phase?: string };
         if (d.phase === 'done') {
           stats.compactionCount++;
-          stats.compactedSourceEventCount += d.sourceEventSeqs?.length ?? 0;
+          // 2026-12-04：`sourceEventSeqs` 是**信封级**字段（`LiriEvent.sourceEventSeqs`，
+          // 见 events.ts「溯源引用」），不载荷内。原读 `data.sourceEventSeqs` 恒 undefined
+          // ⇒ 本计数器永远为 0（真机 `session_mx750bpp9ba2bf2918` 5 条 done 事件读数 0）。
+          stats.compactedSourceEventCount += ev.sourceEventSeqs?.length ?? 0;
         }
         break;
       }

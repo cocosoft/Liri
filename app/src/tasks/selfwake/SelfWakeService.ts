@@ -79,6 +79,37 @@ export function hasSelfWakeResumeHandler(): boolean {
   return selfWakeResumeHandler !== null;
 }
 
+/**
+ * P3-3：影子模式下把被拦截的唤醒归因到**真正会被抑制的循环**。
+ *
+ * 启动续跑类唤醒的 `taskId` 形如 `plan-startup:<planId>:<heartbeat>` /
+ * `goal-startup:<goalId>:<updatedAt>`；它们的下游是 PDCA / 目标续接，而非
+ * selfWake 自身。直接 import 两侧前缀常量会形成
+ * `selfwake → plan/goal → Cg3Bootstrap → selfwake` 的环，故在此保留同值字面量。
+ */
+export function loopIdentityForWake(
+  wakeId: string,
+  taskId?: string
+): { loopType: string; loopKey: string; triggerKind: string } {
+  const planPrefix = 'plan-startup:';
+  if (taskId?.startsWith(planPrefix)) {
+    return {
+      loopType: 'pdca',
+      loopKey: taskId.slice(planPrefix.length).split(':')[0] || taskId,
+      triggerKind: 'system',
+    };
+  }
+  const goalPrefix = 'goal-startup:';
+  if (taskId?.startsWith(goalPrefix)) {
+    return {
+      loopType: 'goal',
+      loopKey: taskId.slice(goalPrefix.length).split(':')[0] || taskId,
+      triggerKind: 'goal',
+    };
+  }
+  return { loopType: 'selfwake', loopKey: wakeId, triggerKind: 'self_wake' };
+}
+
 export class SelfWakeService {
   private wakeStore: WakeStore;
   private tickIntervalMs: number;
@@ -369,12 +400,13 @@ export class SelfWakeService {
 
     // P3-3：影子模式 —— 只记录不续跑（默认关）
     if (isLoopShadowObserve()) {
+      const identity = loopIdentityForWake(wakeId, entry.taskId);
       await recordLoopShadow({
         at: Date.now(),
-        loopType: 'selfwake',
-        loopKey: wakeId,
+        loopType: identity.loopType,
+        loopKey: identity.loopKey,
         sessionId: entry.sessionId,
-        triggerKind: 'self_wake',
+        triggerKind: identity.triggerKind,
         detail: {
           kind: entry.kind,
           taskId: entry.taskId ?? null,

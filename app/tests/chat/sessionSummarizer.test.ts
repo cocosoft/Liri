@@ -20,7 +20,10 @@ import { SessionSummarizer } from '../../src/chat/services/SessionSummarizer';
 
 type SessionArg = Parameters<SessionSummarizer['summarize']>[0];
 type MessageArg = Parameters<SessionSummarizer['summarize']>[1];
-type ClientArg = ConstructorParameters<typeof SessionSummarizer>[0];
+// 2026-12-03：构造入参改为**惰性读取**函数 ⇒ 测试里的替身是「被读取的客户端」本身
+type LlmClient = NonNullable<
+  ReturnType<ConstructorParameters<typeof SessionSummarizer>[0]>
+>;
 
 const PROJ = 'proj-summarizer';
 
@@ -99,13 +102,13 @@ function tenMinutesAgo(): string {
 
 describe('SessionSummarizer.summarize 既有行为', () => {
   it('消息不足 3 条 ⇒ 直接返回，不创建目录/文件', async () => {
-    const summarizer = new SessionSummarizer(undefined);
+    const summarizer = new SessionSummarizer(() => undefined);
     await summarizer.summarize(makeSession('s1', '你好', 2), assistantMessage);
     expect(existsSync(projDir())).toBe(false);
   });
 
   it('会话无 projectId ⇒ 直接返回，不落盘', async () => {
-    const summarizer = new SessionSummarizer(undefined);
+    const summarizer = new SessionSummarizer(() => undefined);
     await summarizer.summarize(
       makeSession('s1', '你好', 3, undefined),
       assistantMessage
@@ -115,7 +118,7 @@ describe('SessionSummarizer.summarize 既有行为', () => {
 
   it('无 LLM 客户端 ⇒ 落提取式摘要，并识别用户决策', async () => {
     seedSummaries([]);
-    const summarizer = new SessionSummarizer(undefined);
+    const summarizer = new SessionSummarizer(() => undefined);
     await summarizer.summarize(
       makeSession('s1', '我们决定采用方案 A'),
       assistantMessage
@@ -139,7 +142,7 @@ describe('SessionSummarizer.summarize 既有行为', () => {
         createdAt: new Date().toISOString(),
       },
     ]);
-    const summarizer = new SessionSummarizer(undefined);
+    const summarizer = new SessionSummarizer(() => undefined);
     await summarizer.summarize(makeSession('s1', '第二轮'), assistantMessage);
 
     const list = readSummaries();
@@ -163,9 +166,9 @@ describe('SessionSummarizer.summarize 既有行为', () => {
         calls += 1;
         return { content: '不应被调用' };
       },
-    } as unknown as ClientArg;
+    } as unknown as LlmClient;
 
-    const summarizer = new SessionSummarizer(client);
+    const summarizer = new SessionSummarizer(() => client);
     await summarizer.summarize(makeSession('s2', '继续'), assistantMessage);
 
     const list = readSummaries();
@@ -190,7 +193,7 @@ describe('SessionSummarizer.summarize 既有行为', () => {
         createdAt: tenMinutesAgo(),
       },
     ]);
-    const summarizer = new SessionSummarizer(undefined);
+    const summarizer = new SessionSummarizer(() => undefined);
     await summarizer.summarize(makeSession('s-c', '继续'), assistantMessage);
 
     const list = readSummaries();
@@ -207,9 +210,9 @@ describe('SessionSummarizer.summarize 既有行为', () => {
     const client = {
       providerId: 'prov-x',
       chat: async () => ({ content: '这是模型生成的摘要文本' }),
-    } as unknown as ClientArg;
+    } as unknown as LlmClient;
 
-    const summarizer = new SessionSummarizer(client);
+    const summarizer = new SessionSummarizer(() => client);
     await summarizer.summarize(makeSession('s1', '随便问问'), assistantMessage);
 
     expect(readSummaries()[0].summary).toBe('这是模型生成的摘要文本');
@@ -222,13 +225,33 @@ describe('SessionSummarizer.summarize 既有行为', () => {
       chat: async () => {
         throw new Error('模型不可用');
       },
-    } as unknown as ClientArg;
+    } as unknown as LlmClient;
 
-    const summarizer = new SessionSummarizer(client);
+    const summarizer = new SessionSummarizer(() => client);
     await summarizer.summarize(makeSession('s1', '随便问问'), assistantMessage);
 
     const list = readSummaries();
     expect(list).toHaveLength(1);
     expect(String(list[0].summary)).toContain('用户问"随便问问"');
+  });
+
+  /**
+   * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：`wireChatFacades` 先构造本类、
+   * `setLLMClient()` 之后才注入客户端 ⇒ 构造期捕获会让 LLM 摘要永久静默降级。
+   */
+  it('构造后才注入客户端 ⇒ 仍使用 LLM 摘要（惰性读取）', async () => {
+    seedSummaries([]);
+    const client = {
+      providerId: 'prov-lazy',
+      chat: async () => ({ content: '惰性注入后生成的摘要' }),
+    } as unknown as LlmClient;
+
+    let injected: LlmClient | undefined;
+    const summarizer = new SessionSummarizer(() => injected);
+    injected = client; // 模拟 setLLMClient() 晚于装配
+
+    await summarizer.summarize(makeSession('s1', '随便问问'), assistantMessage);
+
+    expect(readSummaries()[0].summary).toBe('惰性注入后生成的摘要');
   });
 });

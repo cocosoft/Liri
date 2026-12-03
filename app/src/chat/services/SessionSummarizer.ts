@@ -33,7 +33,14 @@ interface SummaryEntry {
  * 3. 阶段性小结 — 同一项目累计 3 次会话摘要后触发
  */
 export class SessionSummarizer {
-  constructor(private llmClient: ToolAwareClient | undefined) {}
+  /**
+   * @param getLlmClient **惰性读取** LLM 客户端（2026-12-03）。
+   *
+   * 真机 `session_mx750bpp9ba2bf2918`：`wireChatFacades` 在 ChatManager 构造期装配本类，
+   * 而 `setLLMClient()` 之后才调用 ⇒ 构造期捕获恒为 `undefined`，LLM 摘要永远静默降级为
+   * 提取式摘要。改为运行时读取（与 `SessionMemoryManager` 同一修法）。
+   */
+  constructor(private getLlmClient: () => ToolAwareClient | undefined) {}
 
   /**
    * 生成会话摘要 + 决策记录 + 阶段性小结
@@ -151,11 +158,12 @@ export class SessionSummarizer {
         let phaseSummary = `项目阶段性小结（最近 ${recentSummaries.length} 次会话）：
 ${phaseText}`;
 
-        // 尝试 LLM 生成综合摘要
-        if (this.llmClient) {
+        // 尝试 LLM 生成综合摘要（惰性读取客户端）
+        const phaseLlmClient = this.getLlmClient();
+        if (phaseLlmClient) {
           const _phaseStart = Date.now();
           try {
-            const llmResponse = await this.llmClient.chat([
+            const llmResponse = await phaseLlmClient.chat([
               {
                 role: 'system' as const,
                 content:
@@ -166,7 +174,7 @@ ${phaseText}`;
             // Token 追踪：同会话摘要——ToolAwareClient 直调 provider 需显式上报
             void trackUsage(llmResponse, {
               model: extractModelFromResponse(llmResponse, 'unknown'),
-              providerId: this.llmClient.providerId,
+              providerId: phaseLlmClient.providerId,
               latencyMs: Date.now() - _phaseStart,
               sessionId: session.id,
             });
@@ -270,11 +278,12 @@ ${llmPhaseSummary}`;
       ? `用户问"${userBrief.slice(0, 80)}${lastUserContent.length > 80 ? '...' : ''}" — AI 回应：${aiBrief.slice(0, 120)}${assistantContent.length > 120 ? '...' : ''}`
       : aiBrief.slice(0, 200);
 
-    // 尝试 LLM 摘要
-    if (this.llmClient) {
+    // 尝试 LLM 摘要（惰性读取客户端）
+    const llmClient = this.getLlmClient();
+    if (llmClient) {
       const _summarizeStart = Date.now();
       try {
-        const llmResponse = await this.llmClient.chat([
+        const llmResponse = await llmClient.chat([
           {
             role: 'system' as const,
             content:
@@ -288,7 +297,7 @@ ${llmPhaseSummary}`;
         // Token 追踪：ToolAwareClient.chat 直调 provider 不经过 Pipeline，需显式上报
         void trackUsage(llmResponse, {
           model: extractModelFromResponse(llmResponse, 'unknown'),
-          providerId: this.llmClient.providerId,
+          providerId: llmClient.providerId,
           latencyMs: Date.now() - _summarizeStart,
           sessionId,
         });

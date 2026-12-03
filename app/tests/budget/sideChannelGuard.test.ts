@@ -140,9 +140,8 @@ describe('T13：后台不并入日预算（D-j 负向夹具）', () => {
 
   it('I 会话摘要：后台触发后日预算 used **不增长**', async () => {
     const { client, calls } = makeFakeLlmClient();
-    const summarizer = new SessionSummarizer(
-      client as unknown as ConstructorParameters<typeof SessionSummarizer>[0]
-    );
+    // 2026-12-03：构造入参改为**惰性读取**函数
+    const summarizer = new SessionSummarizer(() => client as never);
     const session = {
       id: 'sess-i',
       metadata: { projectId: 'proj-t13' },

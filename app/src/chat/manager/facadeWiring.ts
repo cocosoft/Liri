@@ -372,7 +372,8 @@ export function wireChatFacades(host: FacadeWiringHost): void {
   // issue #16：装配前先校验宿主端口存在性（私有成员改名/删除 ⇒ 立即抛错并点名缺失键）
   assertHostSurface(host, FACADE_HOST_REQUIRED_KEYS, 'wireChatFacades');
   // 第一阶段收敛：初始化提取的服务
-  host._summarizer = new SessionSummarizer(host.llmClient);
+  // 2026-12-03：惰性读取 —— `setLLMClient()` 在装配之后才调用
+  host._summarizer = new SessionSummarizer(() => host.llmClient);
   host._memoryManager = new SessionMemoryManager(
     host.sessionAccess,
     // 2026-12-03：惰性读取 —— `setLLMClient()` 在装配之后才调用

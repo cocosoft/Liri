@@ -833,10 +833,14 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     const messages = this.messages.get(sessionId);
     if (!session || !messages) return;
     const { messageCount, roundCount } = computeConversationCounts(messages);
+    // 2026-12-03：`totalMessages`（**原始投影行数**）也在此同步 —— 压缩写回（replaceMessages）
+    // 后若不更新，session.json 会短暂保留压缩前条数（列表/重启前的读数不一致）。
+    const totalMessages = messages.length;
     const metadata = session.metadata as Record<string, unknown> | undefined;
     if (
       metadata?.messageCount === messageCount &&
-      metadata?.roundCount === roundCount
+      metadata?.roundCount === roundCount &&
+      metadata?.totalMessages === totalMessages
     ) {
       return;
     }
@@ -844,6 +848,7 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
       ...session.metadata,
       messageCount,
       roundCount,
+      totalMessages,
     };
     this.sessions.set(sessionId, session);
     try {

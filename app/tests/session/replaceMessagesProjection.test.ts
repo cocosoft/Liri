@@ -6,7 +6,7 @@
  * `replaceMessages` 必须把给定消息集**写盘**，使压缩结果跨重启保持（而非只改内存）。
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
-import { mkdirSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import '@openliri/kernel';
@@ -80,6 +80,11 @@ describe('replaceMessages：压缩结果写盘并跨重启保持', () => {
 
     await s1.replaceMessages(SID, [message('m3', '3')]);
     expect((await s1.getMessages(SID)).map((m) => m.id)).toEqual(['m3']);
+    // session.json 的 totalMessages 必须同步（否则重启前列表读数仍是压缩前条数）
+    const persisted = JSON.parse(
+      readFileSync(join(root, SID, 'session.json'), 'utf-8')
+    );
+    expect(persisted.metadata.totalMessages).toBe(1);
     await s1.close();
 
     const s2 = storage(root);

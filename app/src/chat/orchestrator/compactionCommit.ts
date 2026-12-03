@@ -16,6 +16,7 @@ import { mergeCompactionRanges } from '@modules/session';
 import { configManager } from '@openliri/infra/config';
 import { getLogger } from '@openliri/infra/monitoring';
 import type { LiriEvent } from '@modules/session/types/events';
+import type { ChatSession } from '@modules/session/types/session';
 import {
   buildCompactionDoneData,
   commitProjectionCompaction,
@@ -51,6 +52,11 @@ export interface CompactionCommitHost {
     sourceEventSeqs?: number[];
     summarySeq?: number;
   }): Promise<unknown>;
+  /**
+   * 2026-12-03：提交后立即持久化会话 metadata（`trajectoryCompactions` 等）。
+   * 后台压缩在 finalize **之后**运行，若不在此落盘，区间缓存会滞后到下一次收尾。
+   */
+  persistSessionMetadata?(session: ChatSession): Promise<unknown>;
 }
 
 export interface CompactionCommitResult {
@@ -68,11 +74,7 @@ export interface CompactionCommitResult {
  */
 export async function commitCompactionToSession(params: {
   host: CompactionCommitHost;
-  session: {
-    id: string;
-    messages: unknown[];
-    metadata?: Record<string, unknown>;
-  };
+  session: ChatSession;
   beforeMessages: readonly unknown[];
   afterMessages: readonly unknown[];
   summaryEnvelope?: unknown;
@@ -180,6 +182,15 @@ export async function commitCompactionToSession(params: {
             { ...compactedRange, summaryMessageId },
           ]),
         };
+        // metadata 立即落盘（后台压缩在 finalize 之后运行，否则区间缓存滞后到下一次收尾）
+        try {
+          await host.persistSessionMetadata?.(session);
+        } catch (metaErr) {
+          logger.warn('compaction:metadata 落盘失败（非致命，事件仍为准）', {
+            sessionId: session.id,
+            error: metaErr instanceof Error ? metaErr.message : String(metaErr),
+          });
+        }
         logger.info('compaction:已写 context/compaction 事件', {
           sessionId: session.id,
           compactedRange,

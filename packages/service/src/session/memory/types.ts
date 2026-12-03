@@ -30,10 +30,18 @@ export interface SessionMemory {
   sessionId: string;
   /** 最后更新时间 */
   updatedAt: string;
-  /** 累计处理的 token 数 */
+  /** 累计处理（自上次提炼以来**新增**）的 token 数 */
   processedTokens: number;
   /** 累计工具调用次数 */
   processedToolCalls: number;
+  /**
+   * 上次累计时的上下文大小（prompt tokens）。
+   *
+   * 上游每轮拿到的是**整段上下文**的 `prompt_tokens`（不是本轮新增量）；直接累加会把
+   * 历史重复计数 ⇒ 上下文一旦 ≥ 阈值就每轮触发提炼（2026-12-03 真机
+   * `session_mx750bpp9ba2bf2918`：连续两轮各提炼一次）。故按与上次的差值累计。
+   */
+  lastPromptTokens: number;
   /** 记忆项列表 */
   items: MemoryItem[];
 }
@@ -44,7 +52,7 @@ export interface ExtractionInput {
   userMessage: string;
   /** 助手回复内容 */
   assistantResponse: string;
-  /** 本轮消耗的 token 数 */
+  /** 本轮请求的上下文 token 数（`prompt_tokens`，用于计算新增量） */
   tokens: number;
   /** 本轮工具调用次数 */
   toolCalls: number;

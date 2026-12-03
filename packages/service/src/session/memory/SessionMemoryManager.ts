@@ -188,6 +188,7 @@ export class SessionMemoryManager implements SessionMemoryPort {
         updatedAt: new Date().toISOString(),
         processedTokens: 0,
         processedToolCalls: 0,
+        lastPromptTokens: 0,
         items: [],
       };
     }
@@ -205,6 +206,7 @@ export class SessionMemoryManager implements SessionMemoryPort {
         updatedAt: new Date().toISOString(),
         processedTokens: 0,
         processedToolCalls: 0,
+        lastPromptTokens: 0,
         items: [],
       };
     }
@@ -243,6 +245,7 @@ export class SessionMemoryManager implements SessionMemoryPort {
       updatedAt: new Date().toISOString(),
       processedTokens: 0,
       processedToolCalls: 0,
+      lastPromptTokens: 0,
       items: [],
     };
   }
@@ -255,7 +258,14 @@ export class SessionMemoryManager implements SessionMemoryPort {
     memory: SessionMemory,
     input: ExtractionInput
   ): { memory: SessionMemory; shouldTrigger: boolean } {
-    memory.processedTokens += input.tokens;
+    // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：`input.tokens` 是**整段上下文**的
+    // `prompt_tokens`，直接累加会把历史每轮重复计数 ⇒ 上下文一旦超过阈值就**每轮**触发
+    // 提炼（连续两轮各提炼一次，额外一次模型调用）。改为只累计与上次相比的**新增量**。
+    if (input.tokens > 0) {
+      const delta = Math.max(0, input.tokens - memory.lastPromptTokens);
+      memory.processedTokens += delta;
+      memory.lastPromptTokens = input.tokens;
+    }
     memory.processedToolCalls += input.toolCalls;
     return {
       memory,
@@ -451,18 +461,31 @@ export class SessionMemoryManager implements SessionMemoryPort {
     if (!existsSync(sessionDir)) {
       mkdirSync(sessionDir, { recursive: true });
     }
-    writeFileSync(path, this.normalizeExtractedMemory(content), 'utf-8');
+    // 基线（lastPromptTokens）以**落盘值**为准：提炼内容由 LLM 生成，不应决定该值。
+    const baseline = Number(
+      (this.readRawMemory(sessionId)?.match(/lastPromptTokens:\s*(\d+)/) ?? [
+        '',
+        '0',
+      ])[1]
+    );
+    writeFileSync(path, this.normalizeExtractedMemory(content, baseline), 'utf-8');
     // B3 修复：覆盖写入后内存向量索引已 stale，删除让下次 searchMemory 重新索引
     this.vectorIndex.delete(sessionId);
   }
 
-  /** 刷新提炼结果的头部元数据（时间戳 = 本次提炼时刻；计数器归零）。 */
+  /**
+   * 刷新提炼结果的头部元数据（时间戳 = 本次提炼时刻；计数器归零；保留上下文基线）。
+   *
+   * @param lastPromptTokens 落盘的上次上下文大小 —— 不能归零，否则下一轮会把整段
+   *   上下文当作"新增"再次触发提炼。
+   */
   private normalizeExtractedMemory(
     content: string,
+    lastPromptTokens: number,
     now: Date = new Date()
   ): string {
     const updateLine = `> 自动维护 | 更新: ${now.toISOString()}`;
-    const counterLine = '> processedTokens: 0 | processedToolCalls: 0';
+    const counterLine = `> processedTokens: 0 | processedToolCalls: 0 | lastPromptTokens: ${lastPromptTokens}`;
     const hasUpdate = /^> 自动维护 \| 更新:/m.test(content);
     const hasCounter = /^> processedTokens:/m.test(content);
 
@@ -747,6 +770,7 @@ export class SessionMemoryManager implements SessionMemoryPort {
     let currentType: MemoryItem['type'] | null = null;
     let processedTokens = 0;
     let processedToolCalls = 0;
+    let lastPromptTokens = 0;
 
     const lines = raw.split('\n');
     for (const line of lines) {
@@ -756,6 +780,9 @@ export class SessionMemoryManager implements SessionMemoryPort {
 
       const toolMatch = line.match(/processedToolCalls:\s*(\d+)/);
       if (toolMatch) processedToolCalls = parseInt(toolMatch[1], 10);
+
+      const promptMatch = line.match(/lastPromptTokens:\s*(\d+)/);
+      if (promptMatch) lastPromptTokens = parseInt(promptMatch[1], 10);
 
       // B2 修复：解析 extractPerTurn 行级追加格式 [ISO] [category] content，
       // 这类行不属于任何 ## 段落，原实现读不回 → 逐轮提取内容静默丢失
@@ -796,6 +823,7 @@ export class SessionMemoryManager implements SessionMemoryPort {
       updatedAt: new Date().toISOString(),
       processedTokens,
       processedToolCalls,
+      lastPromptTokens,
       items,
     };
   }
@@ -814,7 +842,7 @@ export class SessionMemoryManager implements SessionMemoryPort {
       '# Session Memory',
       '',
       `> 自动维护 | 更新: ${memory.updatedAt}`,
-      `> processedTokens: ${memory.processedTokens} | processedToolCalls: ${memory.processedToolCalls}`,
+      `> processedTokens: ${memory.processedTokens} | processedToolCalls: ${memory.processedToolCalls} | lastPromptTokens: ${memory.lastPromptTokens}`,
       '',
       group('discussion', '关键讨论'),
       group('decision', '决策记录'),

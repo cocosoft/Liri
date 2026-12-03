@@ -4,6 +4,7 @@
 
 import { describe, expect, it, spyOn } from 'bun:test';
 import { deriveMessagesFromEvents } from '@modules/session/storage/EventMessageDeriver';
+import { deriveSessionStats } from '@modules/session/storage/EventMessageDeriver';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { DerivedMessage } from '@modules/session/storage/EventMessageDeriver';
 
@@ -363,5 +364,29 @@ describe('D4 压缩区间：事件为权威、metadata 为可重建缓存', () =
     );
     expect(warned).toBe(true);
     warnSpy.mockRestore();
+  });
+});
+
+describe('deriveSessionStats', () => {
+  it('context/compaction 的 sourceEventSeqs 取自信封级字段（非 data）', () => {
+    const events: LiriEvent[] = [
+      {
+        type: 'context/compaction',
+        schemaVersion: 1,
+        seq: 10,
+        time: 1700000010000,
+        sessionId: 's1',
+        // 信封级溯源引用（events.ts 约定），不在 data 内
+        sourceEventSeqs: [1, 2, 3],
+        data: {
+          phase: 'done',
+          compactedRange: { startSeq: 1, endSeq: 3 },
+          summary: '摘要',
+        } as never,
+      },
+    ];
+    const stats = deriveSessionStats(events);
+    expect(stats.compactionCount).toBe(1);
+    expect(stats.compactedSourceEventCount).toBe(3);
   });
 });

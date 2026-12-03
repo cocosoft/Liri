@@ -97,6 +97,14 @@ export interface ChatOrchestratorHost {
     event: LiriEvent
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
   /**
+   * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：把**压缩后的消息集**写回会话投影
+   * （跨重启持久化）。底层无该能力（内存存储/旧链）⇒ 缺省 no-op。
+   */
+  replaceSessionMessages?(
+    sessionId: string,
+    messages: readonly unknown[]
+  ): Promise<void>;
+  /**
    * U4（2026-10-06，`.trae/specs/online-quality-evaluation.md`）：**读**会话事件
    * （薄包 `EventLogStorage.read`，与 `appendStreamEvent` 成对）。
    *

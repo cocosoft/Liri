@@ -30,7 +30,12 @@ import type {
   SendMessageOptions,
   StreamMessageOptions,
 } from '@modules/session/types/message';
-import type { EventLogQuery } from '@modules/session';
+import type { EventLogQuery, SessionGateway } from '@modules/session';
+import {
+  MessageRole as SessionMessageRole,
+  MessageType as SessionMessageType,
+  type UnifiedMessage,
+} from '@modules/session/types/UnifiedMessage';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { ToolRegistry, ToolSchema } from '@modules/tools';
 import type {
@@ -96,6 +101,8 @@ export interface OrchestratorWiringHost {
   unifiedTracker: UnifiedTokenTracker;
   imageContextService: ImageContextService;
   _checkpointService: SessionCheckpointService;
+  /** 会话网关（2026-12-03：压缩结果写回投影，跨重启生效） */
+  sessionGateway: SessionGateway;
   /** D2 事件日志实例缓存（#18 薄委托收敛：端口直连，不再经宿主同名转发） */
   _eventLogStore: ChatEventLogStore;
   /** A1 请求构建/快照/压缩（#18 薄委托收敛：端口直连） */
@@ -224,6 +231,7 @@ const ORCHESTRATOR_HOST_REQUIRED_KEYS = [
   '_executingPlan',
   '_lastStreamBuildWindowed',
   '_loopDetector',
+  'sessionGateway',
   'ENABLE_TELEMETRY',
   'MAX_TOOL_TURNS',
   'messageService',
@@ -291,6 +299,60 @@ export type OrchestratorHostKeysExhaustive = AssertNever<
     | (typeof ORCHESTRATOR_HOST_DEFERRED_KEYS)[number]
   >
 >;
+
+/**
+ * 聊天消息 → 投影消息（压缩写回用；role/type/timestamp 归一化）。
+ *
+ * 合成消息（如 snip 边界）没有 id 时补一个稳定可读的 id，避免投影出现无主行。
+ */
+function toUnifiedMessageForProjection(
+  sessionId: string,
+  m: Message
+): UnifiedMessage {
+  const role = String(m.role);
+  const timestamp =
+    m.createdAt instanceof Date ? m.createdAt.getTime() : Date.now();
+  const metadata: Record<string, unknown> = { ...(m.metadata ?? {}) };
+  if (m.tool_calls) metadata.tool_calls = m.tool_calls;
+  if (m.toolCallId) metadata.toolCallId = m.toolCallId;
+  // 合成消息（snip 边界）可能没有 id ⇒ 投影行必须有 id，否则读侧 Map 会互相覆盖
+  const id =
+    typeof m.id === 'string' && m.id.length > 0
+      ? m.id
+      : `msg-compact-${timestamp}-${Math.random().toString(36).slice(2, 8)}`;
+  const type =
+    role === 'user'
+      ? SessionMessageType.USER
+      : role === 'tool'
+        ? SessionMessageType.TOOL_RESULT
+        : role === 'system'
+          ? SessionMessageType.SYSTEM
+          : SessionMessageType.ASSISTANT;
+  const msgRole =
+    role === 'user'
+      ? SessionMessageRole.USER
+      : role === 'tool'
+        ? SessionMessageRole.TOOL
+        : role === 'system'
+          ? SessionMessageRole.SYSTEM
+          : SessionMessageRole.ASSISTANT;
+  return {
+    id,
+    sessionId,
+    type,
+    role: msgRole,
+    content: typeof m.content === 'string' ? m.content : '',
+    timestamp,
+    ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
+    ...(m.blocks
+      ? { blocks: m.blocks as unknown as UnifiedMessage['blocks'] }
+      : {}),
+    ...(m.finishReason ? { finishReason: m.finishReason } : {}),
+    ...(typeof m.lastEventSeq === 'number'
+      ? { lastEventSeq: m.lastEventSeq }
+      : {}),
+  };
+}
 
 /**
  * 构建编排器宿主端口（逐条转发，不含业务判定）。
@@ -374,6 +436,12 @@ export function createOrchestratorHost(
     addAndPersistMessage: (sid, msg) =>
       host._msgPersist.addAndPersistMessage(sid, msg),
     appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
+    // 2026-12-03：压缩结果写回投影（跨重启保持压缩；事件已先落盘）
+    replaceSessionMessages: (sid, messages) =>
+      host.sessionGateway.replaceMessages(
+        sid,
+        messages.map((m) => toUnifiedMessageForProjection(sid, m as Message))
+      ),
     // U4（2026-10-06）：读会话事件（与 appendStreamEvent 成对）——
     // 空闲期在线质量评估器经此按水位增量读；**主链不调用**。
     readSessionEvents: (sid, query) => host.readSessionEvents(sid, query),

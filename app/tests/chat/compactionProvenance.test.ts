@@ -136,25 +136,30 @@ describe('A-4：压缩结果写回（拒绝时不得静默丢历史）', () => {
     };
   };
 
-  it('事件已写 ⇒ 写回会话并返回 true', () => {
+  it('事件已写 ⇒ 写回会话、持久化投影并返回 true', async () => {
     const session = { id: 'sess-1', messages: [1, 2, 3] as unknown[] };
     const { logger } = makeLogger();
+    const persisted: Array<unknown[]> = [];
 
-    const ok = commitProjectionCompaction(logger, session, {
+    const ok = await commitProjectionCompaction(logger, session, {
       after: [3],
       eventSourceCompact: true,
       eventWritten: true,
+      persistSessionMessages: async (_sid, messages) => {
+        persisted.push([...messages]);
+      },
     });
 
     expect(ok).toBe(true);
     expect(session.messages).toEqual([3]);
+    expect(persisted).toEqual([[3]]);
   });
 
-  it('移除了消息但事件未写 ⇒ 不写回 + 告警（事件权威）', () => {
+  it('移除了消息但事件未写 ⇒ 不写回 + 告警（事件权威）', async () => {
     const session = { id: 'sess-1', messages: [1, 2, 3] as unknown[] };
     const { warns, logger } = makeLogger();
 
-    const ok = commitProjectionCompaction(logger, session, {
+    const ok = await commitProjectionCompaction(logger, session, {
       after: [3],
       eventSourceCompact: true,
       eventWritten: false,
@@ -167,16 +172,36 @@ describe('A-4：压缩结果写回（拒绝时不得静默丢历史）', () => {
     expect(warns[0].meta.removedMessageCount).toBe(2);
   });
 
-  it('未移除消息 ⇒ 写回（无历史替换）', () => {
+  it('未移除消息 ⇒ 写回（无历史替换）', async () => {
     const session = { id: 'sess-1', messages: [1] as unknown[] };
     const { logger } = makeLogger();
 
-    const ok = commitProjectionCompaction(logger, session, {
+    const ok = await commitProjectionCompaction(logger, session, {
       after: [1],
       eventSourceCompact: true,
       eventWritten: false,
     });
 
     expect(ok).toBe(true);
+  });
+
+  it('投影持久化失败 ⇒ 内存仍提交，但如实告警（重启可能回全量）', async () => {
+    const session = { id: 'sess-1', messages: [1, 2, 3] as unknown[] };
+    const { warns, logger } = makeLogger();
+
+    const ok = await commitProjectionCompaction(logger, session, {
+      after: [3],
+      eventSourceCompact: true,
+      eventWritten: true,
+      persistSessionMessages: async () => {
+        throw new Error('disk full');
+      },
+    });
+
+    expect(ok).toBe(true);
+    expect(session.messages).toEqual([3]);
+    expect(
+      warns.some((w) => w.message.includes('persist_projection_failed'))
+    ).toBe(true);
   });
 });

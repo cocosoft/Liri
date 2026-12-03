@@ -382,13 +382,8 @@ export async function* runStreamMessage(
         const afterTokens = estimateMessagesTokens(
           preCompactResult.messages as unknown as ChatMessage[]
         );
-        // A-1/A-4（2026-08-23）：压缩 applied 时写 context/compaction 事件 + 持久化区间表；
-        // **事件写成功才提交投影压缩**（写回 session.messages），失败则不提交 + 告警（A-4）。
-        // 压缩输入是 session.messages（Message[] 含 lastEventSeq），压缩策略 `{...msg}` 保留
-        // 运行时字段；压缩产物（summary 消息）为 after 中无 lastEventSeq 的新消息。
-        //
-        // 回滚开关（规格书 §二 回滚）：EVENT_SOURCE_COMPACT='false' 时跳过压缩事件写入与
-        // 区间表持久化（回到纯投影压缩，用于紧急回滚）；默认开启。
+        // A-1/A-4：压缩 applied ⇒ 写 context/compaction 事件；事件写成功才提交投影压缩。
+        // 输入为 session.messages（含 lastEventSeq）；EVENT_SOURCE_COMPACT='false' ⇒ 纯投影压缩（紧急回滚）。
         const eventSourceCompact =
           configManager.env('EVENT_SOURCE_COMPACT') !== 'false';
         let eventWritten = false;
@@ -519,10 +514,11 @@ export async function* runStreamMessage(
               eventWritten = true;
             }
           }
-          preCompacted = commitProjectionCompaction(logger, session, {
+          preCompacted = await commitProjectionCompaction(logger, session, {
             after: preCompactResult.messages,
             eventSourceCompact,
             eventWritten,
+            persistSessionMessages: host.replaceSessionMessages,
           });
         } catch (err) {
           // @ignore-catch — 压缩事件写入失败不阻断流式（CS03）；**不提交投影压缩**（A-4，保持一致性），

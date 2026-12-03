@@ -336,15 +336,20 @@ export function shouldCommitProjectionCompaction(input: {
  *
  * @returns 是否已写回（调用方据此设置 `preCompacted` / 输出"压缩完成"状态）
  */
-export function commitProjectionCompaction(
+export async function commitProjectionCompaction(
   logger: { warn: (message: string, meta: Record<string, unknown>) => void },
   session: { id: string; messages: unknown[] },
   params: {
     after: readonly unknown[];
     eventSourceCompact: boolean;
     eventWritten: boolean;
+    /** 持久化压缩结果（写回投影，跨重启生效）；失败只告警、不回滚内存提交 */
+    persistSessionMessages?: (
+      sessionId: string,
+      messages: readonly unknown[]
+    ) => Promise<void>;
   }
-): boolean {
+): Promise<boolean> {
   const removedMessageCount = session.messages.length - params.after.length;
   if (
     !shouldCommitProjectionCompaction({
@@ -365,6 +370,21 @@ export function commitProjectionCompaction(
     return false;
   }
   session.messages = params.after as unknown[];
+  if (params.persistSessionMessages) {
+    try {
+      await params.persistSessionMessages(session.id, params.after);
+    } catch (err) {
+      // 内存已提交（本轮模型可见），但写盘失败 ⇒ 如实告警：重启可能回到压缩前
+      logger.warn(
+        'compaction:persist_projection_failed — 压缩结果写盘失败（内存已提交，重启可能回全量）',
+        {
+          sessionId: session.id,
+          messageCount: params.after.length,
+          error: err instanceof Error ? err.message : String(err),
+        }
+      );
+    }
+  }
   return true;
 }
 

@@ -1067,6 +1067,16 @@ export class SessionGateway {
   }
 
   /**
+   * 2026-12-03：用给定消息集替换投影（对话压缩提交后持久化；底层无能力即 no-op）。
+   */
+  async replaceMessages(
+    sessionId: string,
+    messages: UnifiedMessage[]
+  ): Promise<void> {
+    await (await this.store()).replaceMessages?.(sessionId, messages);
+  }
+
+  /**
    * 软删除单条消息 + 发布事件
    */
   async deleteMessage(sessionId: string, messageId: string): Promise<void> {

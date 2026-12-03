@@ -139,6 +139,14 @@ export interface UnifiedSessionStorage {
    * 可选实现：内存存储/旧链无投影文件 ⇒ 不实现即 no-op（调用方无需判空）。
    */
   foldMessageProjection?(sessionId: string): Promise<void>;
+
+  /**
+   * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：**用给定消息集替换投影**（全量重写）。
+   *
+   * 用途：对话压缩提交后把压缩结果写回投影，否则重启装载仍读全量历史 ⇒ 压缩被撤销。
+   * 可选实现：内存存储/旧链无投影文件 ⇒ 不实现即 no-op（调用方无需判空）。
+   */
+  replaceMessages?(sessionId: string, messages: UnifiedMessage[]): Promise<void>;
 }
 
 /**

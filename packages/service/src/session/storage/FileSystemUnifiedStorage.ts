@@ -1055,6 +1055,30 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
    *
    * 调用时机由上层在**回合收尾**决定（流式期间仍按增量追加，不阻塞流）。
    */
+  /**
+   * 2026-12-03：**用给定消息集替换投影**（对话压缩提交后写回，跨重启保持压缩结果）。
+   *
+   * 与 `foldMessageProjection` 同用 `persistMessagesRewrite`（分片布局 + 陈旧分片清理）；
+   * 区别是本方法不依赖"重复追加记账"，以调用方给的消息集为唯一真相。
+   */
+  async replaceMessages(
+    sessionId: string,
+    messages: UnifiedMessage[]
+  ): Promise<void> {
+    await this.ensureMessagesLoaded(sessionId);
+    return this.enqueueWrite(sessionId, async () => {
+      const replaced = messages.map((m) => ({ ...m }));
+      this.messages.set(sessionId, replaced);
+      this.messageCounts.set(sessionId, replaced.length);
+      // 全量重写后重复记账清零（与 foldMessageProjection 同口径）
+      this.duplicateAppendBytes.delete(sessionId);
+      this.appendCounts.delete(sessionId);
+      this.appendBytes.delete(sessionId);
+      await this.persistMessagesRewrite(sessionId, replaced);
+      await this.syncConversationCounts(sessionId);
+    });
+  }
+
   async foldMessageProjection(sessionId: string): Promise<void> {
     const perMessage = this.duplicateAppendBytes.get(sessionId);
     if (!perMessage || perMessage.size === 0) return;

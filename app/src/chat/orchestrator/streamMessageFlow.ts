@@ -28,7 +28,6 @@
  */
 
 import { getLogger, getSessionTracing } from '@openliri/infra/monitoring';
-import { mergeCompactionRanges } from '@modules/session';
 import {
   handleError,
   isAbortReason,
@@ -149,14 +148,9 @@ import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
 // 3 个 `export` 助手由本文件 re-export ⇒ 3 个测试导入路径**零改动**。
 import {
   _DEGRADE_CONVERGE_HINT,
-  extractSummaryKeywords,
   sleep,
   resolveCompactionFailureAttribution,
   buildCompactionDoneData,
-  summaryMessageIdField,
-  // P2-1d-1（S6 压缩段函数化）：折叠区间 / 摘要派生（纯函数）
-  deriveCompactionFold,
-  commitProjectionCompaction,
   // P2-1d-4（S6 degradation 段函数化）：降级水位载荷构造（纯函数）
   buildDegradationWatermark,
   // P2-1d-2（S6 retry 段函数化）：截断重试文案**单一来源** + 续写消息构造（纯函数）
@@ -170,6 +164,8 @@ import {
   buildRequestTimingPayload,
   resolveStreamFinishReason,
 } from './streamMessageHelpers.js';
+// 2026-12-03：压缩提交（事件溯源 + 投影持久化）收敛为单一实现，预压缩与后台压缩共用
+import { commitCompactionToSession } from './compactionCommit.js';
 // P2-1o（U-18 收尾切片，2026-10-17）：apiMessages 构建段（切窗 + 心跳 + 超时 + 清洗）
 import { buildStreamApiMessages } from './streamMessageApiMessagesBuild.js';
 export {
@@ -369,181 +365,24 @@ export async function* runStreamMessage(
         }
       }
       if (preCompactResult.applied) {
-        // D-245 方案 B（2026-10-08）：压缩前后 token **同源对** —— 两侧都经 `estimateMessagesTokens`
-        // 在各自消息列表上估算，与 `CompactionOrchestrator._runFullCompaction` 内部的
-        // `(beforeTokens, afterTokens)`（`:798` / `:955`，同一函数同一口径）一致 ⇒ **可比、可相减**。
-        // 此前 done 分支混用 `unifiedTracker.checkBeforeRequest` 的 `snapshot.tokens`
-        //（= `(尾截断输入 + 4096 输出预估) × 校准因子`）作 `beforeTokens`，与 `estimateMessagesTokens`
-        // 的 `afterTokens` **不同源** ⇒ 事件"减少比例"与状态块"节省 N%"**均失真**（同一根因，两处消费）。
-        // 取压缩前快照须在**写回 `session.messages`（`:485`）之前**，故在此处一次性求值、两处复用。
-        const beforeTokens = estimateMessagesTokens(
-          session.messages as unknown as ChatMessage[]
-        );
-        const afterTokens = estimateMessagesTokens(
-          preCompactResult.messages as unknown as ChatMessage[]
-        );
-        // A-1/A-4：压缩 applied ⇒ 写 context/compaction 事件；事件写成功才提交投影压缩。
-        // 输入为 session.messages（含 lastEventSeq）；EVENT_SOURCE_COMPACT='false' ⇒ 纯投影压缩（紧急回滚）。
-        const eventSourceCompact =
-          configManager.env('EVENT_SOURCE_COMPACT') !== 'false';
-        let eventWritten = false;
-        try {
-          if (eventSourceCompact) {
-            // P2-1d（S6 压缩段函数化）：折叠区间 / 摘要派生外移为**纯函数**
-            //（`deriveCompactionFold`，逐字搬迁 —— 见其头注）
-            const fold = deriveCompactionFold(
-              session.messages,
-              preCompactResult.messages as unknown as Array<{
-                content?: string;
-                lastEventSeq?: number;
-                id?: string;
-              }>
-            );
-            if (fold) {
-              const {
-                compressedSeqs,
-                compactedRange,
-                summary,
-                summaryMessageId,
-              } = fold;
-              // P3-7a: seq 由 append 原子分配（seq: 0）
-              const appendResult = await host.appendStreamEvent(session.id, {
-                type: 'context/compaction',
-                schemaVersion: 1,
-                seq: 0,
-                time: Date.now(),
-                sessionId: session.id,
-                // D6（2026-08-24）：replace 语义溯源——sourceEventSeqs 引用被折叠的
-                // 源消息事件 seq（对齐 deepseek-harness replace 的 shadowed 节点引用），
-                // 派生器可据此精确重建"哪些历史被摘要替换"
-                sourceEventSeqs: compressedSeqs,
-                // P1-2（2026-08-27）：摘要调用信封（model/usage/structured）使本次摘要请求
-                // 可从事件重建（对标 dsh compaction/summary）。可选字段一律**有值才写键** ——
-                // `undefined` 键会被 D1 校验整条拒绝（详见 `buildCompactionDoneData` 注释）。
-                data: buildCompactionDoneData({
-                  compactedRange,
-                  summary,
-                  summaryMessageId,
-                  // D-245 方案 B：同源对（见本分支开头注释）
-                  beforeTokens,
-                  afterTokens,
-                  summaryEnvelope: preCompactResult.summaryEnvelope,
-                }),
-              });
-              if (!appendResult.ok) {
-                throw new Error(
-                  `appendStreamEvent failed: ${appendResult.reason ?? 'unknown'}`
-                );
-              }
-              // D-1（2026-09-02，v4 §8）：压缩摘要事件化落盘——摘要也是轨迹的一部分
-              // （session/summary），与 M1 事件溯源闭环；后续摘要索引/检索以本事件
-              // 为读取视图（session_lookup 已支持取回），无第二真相源。keywords 轻量
-              // 词频提取便于检索筛选。写失败不阻断（CS03，区间表已持久化轨迹）。
-              const summaryKeywords = extractSummaryKeywords(summary);
-              let summaryTailSeq: number | undefined;
-              try {
-                const appendRes = await host.appendStreamEvent(session.id, {
-                  type: 'session/summary',
-                  schemaVersion: 1,
-                  seq: 0,
-                  time: Date.now(),
-                  sessionId: session.id,
-                  data: {
-                    content: summary,
-                    keywords: summaryKeywords,
-                    ...summaryMessageIdField(summaryMessageId),
-                    compactedRange,
-                    sourceEventSeqs: compressedSeqs,
-                  },
-                });
-                if (appendRes.ok) summaryTailSeq = appendRes.tailSeq;
-              } catch (summaryErr) {
-                logger.warn('compaction:session/summary 事件写入失败', {
-                  sessionId: session.id,
-                  error:
-                    summaryErr instanceof Error
-                      ? summaryErr.message
-                      : String(summaryErr),
-                });
-              }
-              // D 阶段：会话摘要上卷——会话内 memory.md（既有 rollupSummary）+
-              // 跨会话长期记忆（v5 adapter：summarySeq = 摘要事件自身 seq = tailSeq）
-              try {
-                host.memoryManager?.rollupSummary(
-                  session.id,
-                  summary,
-                  summaryKeywords
-                );
-                if (summaryTailSeq !== undefined) {
-                  await host.rollupSessionSummaryToLongTerm?.({
-                    sessionId: session.id,
-                    content: summary,
-                    keywords: summaryKeywords,
-                    compactedRange,
-                    sourceEventSeqs: compressedSeqs,
-                    summarySeq: summaryTailSeq,
-                  });
-                }
-              } catch {
-                // @ignore-catch — 记忆上卷失败不阻断流式主流程
-              }
-              // 刷新会话 metadata 压缩区间表（D4：降级为**可重建缓存**——读侧以
-              // `context/compaction` 事件为权威，缓存仅用于优先命中，冲突时事件胜）
-              const existing = (session.metadata as Record<string, unknown>)
-                .trajectoryCompactions as
-                | Array<{
-                    startSeq: number;
-                    endSeq: number;
-                    summaryMessageId?: string;
-                  }>
-                | undefined;
-              session.metadata = {
-                ...session.metadata,
-                trajectoryCompactions: mergeCompactionRanges([
-                  ...(existing ?? []),
-                  { ...compactedRange, summaryMessageId },
-                ]),
-              };
-              logger.info('compaction:已写 context/compaction 事件', {
-                sessionId: session.id,
-                compactedRange,
-                summaryLen: summary.length,
-                summaryMessageId,
-                compressedCount: compressedSeqs.length,
-              });
-              eventWritten = true;
-            }
-          }
-          preCompacted = await commitProjectionCompaction(logger, session, {
-            after: preCompactResult.messages,
-            eventSourceCompact,
-            eventWritten,
-            persistSessionMessages: host.replaceSessionMessages,
-          });
-        } catch (err) {
-          // @ignore-catch — 压缩事件写入失败不阻断流式（CS03）；**不提交投影压缩**（A-4，保持一致性），
-          // 派生器回退事件补充/投影兜底；pendingRepair 由 T-B 处理
-          logger.warn(
-            'compaction:写 context/compaction 事件失败，不提交投影压缩',
-            {
-              sessionId: session.id,
-              error: err instanceof Error ? err.message : String(err),
-            }
-          );
-        }
+        const commit = await commitCompactionToSession({
+          host,
+          session,
+          beforeMessages: session.messages,
+          afterMessages: preCompactResult.messages,
+          summaryEnvelope: preCompactResult.summaryEnvelope,
+        });
+        preCompacted = commit.committed;
         if (preCompacted) {
-          // D-245 方案 B：复用**同一同源对**（见本分支开头注释）—— 此前用
-          // `snapshot.tokens` 作前值与此处 `estimateMessagesTokens` 的后值相减 ⇒ 用户可见的
-          // "节省 N%" 失真（与事件"减少比例"同一根因）。
           const savedPercent =
-            beforeTokens > 0
-              ? Math.round((1 - afterTokens / beforeTokens) * 100)
+            commit.beforeTokens > 0
+              ? Math.round((1 - commit.afterTokens / commit.beforeTokens) * 100)
               : 0;
           yield {
             type: 'status',
             statusType: 'compaction',
             phase: 'done',
-            content: `上下文已压缩: ${beforeTokens.toLocaleString()} → ${afterTokens.toLocaleString()} tokens（节省 ${savedPercent}%）`,
+            content: `上下文已压缩: ${commit.beforeTokens.toLocaleString()} → ${commit.afterTokens.toLocaleString()} tokens（节省 ${savedPercent}%）`,
             sessionId: session.id,
           } as ChatStreamChunk;
         }
@@ -1892,7 +1731,18 @@ export async function* runStreamMessage(
         (messages) => {
           session.messages = messages as unknown as typeof session.messages;
         },
-        { model: turnModel || '', sessionId: session.id }
+        { model: turnModel || '', sessionId: session.id },
+        {
+          commit: async (before, after) =>
+            (
+              await commitCompactionToSession({
+                host,
+                session,
+                beforeMessages: before,
+                afterMessages: after,
+              })
+            ).committed,
+        }
       )
       .catch((err) =>
         logger.warn('compaction:bg_failed', {

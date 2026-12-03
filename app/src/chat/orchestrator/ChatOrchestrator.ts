@@ -94,6 +94,7 @@ import type {
   QuestionData,
 } from '@modules/runtime/api/CoreAPI.js';
 import { compactionOrchestrator } from '@modules/context';
+import { commitCompactionToSession } from './compactionCommit.js';
 import { isEstopEngaged } from '@openliri/infra/runtimeHost';
 import {
   TurnLivenessWatchdog,
@@ -561,7 +562,18 @@ export class ChatOrchestrator {
             (messages) => {
               session.messages = messages as unknown as typeof session.messages;
             },
-            { model: options?.model || '', sessionId: session.id }
+            { model: options?.model || '', sessionId: session.id },
+            {
+              commit: async (before, after) =>
+                (
+                  await commitCompactionToSession({
+                    host: this.host,
+                    session,
+                    beforeMessages: before,
+                    afterMessages: after,
+                  })
+                ).committed,
+            }
           )
           .catch((err) =>
             logger.warn('compaction:bg_failed', {

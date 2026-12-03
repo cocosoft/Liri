@@ -550,9 +550,26 @@ export class CompactionOrchestrator {
   async compactSessionInBackground(
     getMessages: () => ChatMessage[],
     setMessages: (messages: ChatMessage[]) => void,
-    ctx: CompactionContext
+    ctx: CompactionContext,
+    options?: {
+      /**
+       * 2026-12-03：提交压缩结果（写 `context/compaction` 事件 + 投影持久化）。
+       * 返回 `false` ⇒ 放弃写回（A-4：事件/持久化不成立时不得只改内存）。
+       * 缺省 ⇒ 旧行为（仅内存写回，不持久化）。
+       */
+      commit?: (
+        beforeMessages: ChatMessage[],
+        afterMessages: ChatMessage[]
+      ) => Promise<boolean>;
+    }
   ): Promise<boolean> {
-    return this._compactSessionInBackground(getMessages, setMessages, ctx, 0);
+    return this._compactSessionInBackground(
+      getMessages,
+      setMessages,
+      ctx,
+      0,
+      options
+    );
   }
 
   /**
@@ -565,9 +582,17 @@ export class CompactionOrchestrator {
     getMessages: () => ChatMessage[],
     setMessages: (messages: ChatMessage[]) => void,
     ctx: CompactionContext,
-    attempt: number
+    attempt: number,
+    options?: {
+      commit?: (
+        beforeMessages: ChatMessage[],
+        afterMessages: ChatMessage[]
+      ) => Promise<boolean>;
+    }
   ): Promise<boolean> {
-    const snapshotCount = getMessages().length;
+    // 浅拷贝快照：提交折叠区间需要"压缩前"的稳定顺序（对象本身只读）
+    const snapshotMessages = getMessages().slice();
+    const snapshotCount = snapshotMessages.length;
     if (snapshotCount === 0) return false;
     // 压缩开始前的内容指纹（压缩期间可能被并发修改）
     const snapshotFingerprint =
@@ -600,7 +625,8 @@ export class CompactionOrchestrator {
           sessionId: ctx.sessionId,
           snapshotCount,
           currentCount: getMessages().length,
-        }
+        },
+        options
       );
     }
     // 守卫②（P2-6）：数量相同但内容被并发改写（替换/编辑消息）→ 放弃写回
@@ -614,8 +640,26 @@ export class CompactionOrchestrator {
         ctx,
         attempt,
         'fingerprint-changed',
-        { sessionId: ctx.sessionId, snapshotCount }
+        { sessionId: ctx.sessionId, snapshotCount },
+        options
       );
+    }
+    // 2026-12-03：后台压缩也必须事件化 + 持久化（否则重启回全量、摘要不可重建）。
+    // 提交失败 ⇒ 放弃写回（A-4），不改内存。
+    if (options?.commit) {
+      const committed = await options.commit(snapshotMessages, result.messages);
+      if (!committed) {
+        logger.warn(
+          'compaction:bg_commit_rejected — 压缩结果未能事件化/持久化，放弃写回',
+          {
+            sessionId: ctx.sessionId,
+            beforeCount: snapshotCount,
+            afterCount: result.messages.length,
+            attempt,
+          }
+        );
+        return false;
+      }
     }
     setMessages(result.messages);
     logger.info('compaction:bg_applied — 后台压缩已写回会话', {
@@ -634,7 +678,13 @@ export class CompactionOrchestrator {
     ctx: CompactionContext,
     attempt: number,
     reason: 'count-changed' | 'fingerprint-changed',
-    detail: Record<string, unknown>
+    detail: Record<string, unknown>,
+    options?: {
+      commit?: (
+        beforeMessages: ChatMessage[],
+        afterMessages: ChatMessage[]
+      ) => Promise<boolean>;
+    }
   ): Promise<boolean> {
     if (attempt < COMPACTION_BG_CAS_MAX_RETRIES) {
       logger.info(
@@ -649,7 +699,8 @@ export class CompactionOrchestrator {
         getMessages,
         setMessages,
         ctx,
-        attempt + 1
+        attempt + 1,
+        options
       );
     }
     logger.warn('compaction:bg_skip — 压缩期间消息变化，放弃写回', {

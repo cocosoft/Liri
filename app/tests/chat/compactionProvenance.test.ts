@@ -181,8 +181,8 @@ describe('A-4：投影压缩提交判据', () => {
     ).toBe(true);
   });
 
-  it('未移除消息 ⇒ 可提交（无历史替换）', () => {
-    expect(shouldCommitProjectionCompaction(base)).toBe(true);
+  it('未移除消息但无事件（仅内容截断）⇒ 不得提交（投影不得脱离事件改写）', () => {
+    expect(shouldCommitProjectionCompaction(base)).toBe(false);
   });
 
   it('移除了消息但事件未写 ⇒ 不得提交（事件权威）', () => {
@@ -260,20 +260,25 @@ describe('A-4：压缩结果写回（拒绝时不得静默丢历史）', () => {
     expect(warns[0].meta.removedMessageCount).toBe(2);
   });
 
-  it('未移除消息 ⇒ 写回（无历史替换）', async () => {
+  it('未移除消息但无事件（仅内容截断）⇒ 不写回 + 告警', async () => {
     const session = {
       id: 'sess-1',
-      messages: [1] as unknown[],
+      messages: [{ id: 'm1', content: '原文' }] as unknown[],
     } as unknown as ChatSession;
-    const { logger } = makeLogger();
+    const { warns, logger } = makeLogger();
 
     const ok = await commitProjectionCompaction(logger, session, {
-      after: [1],
+      // 同长度、内容已被截断 —— 无折叠事件 ⇒ 拒绝写回
+      after: [{ id: 'm1', content: '截断' }],
       eventSourceCompact: true,
       eventWritten: false,
     });
 
-    expect(ok).toBe(true);
+    expect(ok).toBe(false);
+    expect(session.messages).toEqual([{ id: 'm1', content: '原文' }]);
+    expect(
+      warns.some((w) => w.message.includes('skip_commit_without_event'))
+    ).toBe(true);
   });
 
   it('投影持久化失败 ⇒ 内存仍提交，但如实告警（重启可能回全量）', async () => {

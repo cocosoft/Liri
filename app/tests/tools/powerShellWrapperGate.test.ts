@@ -28,7 +28,9 @@
  * - 未包裹或在**普通位置**出现（如 `echo powershell …`）⇒ 不误报。
  */
 import { describe, expect, test } from 'bun:test';
+import { resolve } from 'node:path';
 import {
+  buildWindowsPowerShellInvocation,
   checkPowerShellWrapper,
   inspectPowerShellWrapper,
 } from '../../src/tools/bash/powerShellWrapper';
@@ -180,6 +182,102 @@ describe('2026-12-03：转义双引号（\\"）不得截断 PowerShell 内层脚
   test('负向对照：转义引号 + 纯只读 ⇒ 仍放行（不误伤）', () => {
     const cmd = String.raw`powershell -Command "Get-Content 'a.txt' | ForEach-Object { if($_ -match '\"x\"'){ $_ } }"`;
     expect(checkPowerShellWrapper(cmd)).toBeNull();
+  });
+});
+
+/**
+ * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：Windows 上纯 PowerShell 包裹改为
+ * `-EncodedCommand` 直接执行，绕开 `cmd.exe` 对 `\"` / 管道的二次解析。
+ */
+describe('buildWindowsPowerShellInvocation：纯包裹的直接执行形态', () => {
+  const decode = (args: string[]): string =>
+    Buffer.from(args[2] ?? '', 'base64').toString('utf16le');
+
+  test('powershell -Command ⇒ powershell.exe + EncodedCommand（脚本完整）', () => {
+    const cmd = String.raw`powershell -NoProfile -Command "Get-Content 'a.txt' | ForEach-Object { if($_ -match '\"type\":\"(.+)\"'){ $matches[1] } } | Group-Object | Select-Object Name"`;
+    const inv = buildWindowsPowerShellInvocation({ command: cmd, env: {} });
+    expect(inv).not.toBeNull();
+    expect(inv?.program).toBe('powershell.exe');
+    expect(inv?.args.slice(0, 2)).toEqual(['-NoProfile', '-EncodedCommand']);
+    // 关键：cmd 转义引号之后的 `| Group-Object` 仍在脚本里
+    expect(decode(inv?.args ?? [])).toContain('Group-Object');
+    expect(decode(inv?.args ?? [])).toContain(`-match '"type":"(.+)"'`);
+    // 静默进度流（否则 stderr 被 CLIXML 进度记录污染）
+    expect(decode(inv?.args ?? [])).toContain(
+      "$ProgressPreference='SilentlyContinue'"
+    );
+  });
+
+  test('pwsh 前缀 ⇒ pwsh.exe', () => {
+    const inv = buildWindowsPowerShellInvocation({
+      command: 'pwsh -Command "Get-Process"',
+      env: {},
+    });
+    expect(inv?.program).toBe('pwsh.exe');
+    expect(decode(inv?.args ?? [])).toContain('Get-Process');
+  });
+
+  test('`param(...)` / `#requires` 位于首部 ⇒ 不前置开关（保持语法有效）', () => {
+    const inv = buildWindowsPowerShellInvocation({
+      command: 'powershell -Command "param($x) Write-Output $x"',
+      env: {},
+    });
+    expect(decode(inv?.args ?? [])).toMatch(/^param\(\$x\)/);
+  });
+
+  test('`cd` 前缀 ⇒ 解析 cwd（路径去引号），脚本保持独立', () => {
+    const inv = buildWindowsPowerShellInvocation({
+      command: String.raw`cd /d "C:\work dir" && powershell -Command "Get-ChildItem ."`,
+      env: {},
+    });
+    expect(inv?.cwd).toBe(resolve(process.cwd(), 'C:\\work dir'));
+    expect(decode(inv?.args ?? [])).toContain('Get-ChildItem .');
+  });
+
+  test('相对 `cd` 按 baseCwd 解析', () => {
+    const baseCwd = resolve(process.cwd(), 'base');
+    const inv = buildWindowsPowerShellInvocation({
+      command: 'cd sub && powershell -Command "Get-ChildItem ."',
+      env: {},
+      baseCwd,
+    });
+    expect(inv?.cwd).toBe(resolve(baseCwd, 'sub'));
+  });
+
+  test('`%VAR%` 与 cmd 路径同口径在 Node 侧展开', () => {
+    const inv = buildWindowsPowerShellInvocation({
+      command: 'powershell -Command "Get-ChildItem %TEMP%"',
+      env: { TEMP: 'C:\\temp-dir' },
+    });
+    expect(decode(inv?.args ?? [])).toContain('Get-ChildItem C:\\temp-dir');
+  });
+
+  test('非纯包裹 / -File / -EncodedCommand / 多段 ⇒ 不委托（null）', () => {
+    expect(
+      buildWindowsPowerShellInvocation({
+        command: 'echo hi && powershell -Command "Get-Process"',
+        env: {},
+      })
+    ).toBeNull();
+    expect(
+      buildWindowsPowerShellInvocation({
+        command: 'powershell -File script.ps1',
+        env: {},
+      })
+    ).toBeNull();
+    expect(
+      buildWindowsPowerShellInvocation({
+        command: 'powershell -EncodedCommand AAAA',
+        env: {},
+      })
+    ).toBeNull();
+    expect(
+      buildWindowsPowerShellInvocation({
+        command:
+          'powershell -Command "Get-Process"; powershell -Command "Get-Date"',
+        env: {},
+      })
+    ).toBeNull();
   });
 });
 

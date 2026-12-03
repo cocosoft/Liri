@@ -57,7 +57,7 @@
  * 离线用例覆盖门控判据、策略形状、argv 形状与成败分支。
  */
 
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -114,6 +114,8 @@ import {
   type IcaclsRunner,
   type UserSidResolver,
 } from './bashWindowsSandbox';
+// 2026-12-03：纯 `powershell -Command` 包裹在 Windows 上直接执行（不经 cmd，避免 `\"` 被重新定界）
+import { buildWindowsPowerShellInvocation } from './powerShellWrapper';
 
 const logger = getLogger('tools:bash:landlock-exec');
 
@@ -507,43 +509,72 @@ export type PlainRunner = (
   }
 ) => Promise<{ stdout: string; stderr: string; pid?: number }>;
 
-/** 原路径执行器（顶层 `exec`，行为与改造前一致；S7 起额外登记进程） */
+/**
+ * 原路径执行器（顶层 `exec`，行为与改造前一致；S7 起额外登记进程）。
+ *
+ * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：Windows 上「纯 PowerShell 包裹」改为
+ * `execFile(powershell.exe, ['-NoProfile','-EncodedCommand', base64])` —— 不经 `cmd.exe`，
+ * 内层脚本里的 `\"` / 管道不会再被 cmd 重新定界。其余命令仍走原 `exec`（行为不变）。
+ */
 const defaultPlainRunner: PlainRunner = (command, options) =>
   new Promise((resolve, reject) => {
-    const child = exec(
-      command,
-      {
-        cwd: options.cwd,
-        env: options.env,
-        timeout: options.timeout,
-        maxBuffer: options.maxBuffer,
-      },
-      (error, stdout, stderr) => {
-        cleanupAbort();
-        // S7：成功/失败均以终态登记（非 0 退出仍是"跑完"；仅被杀/超时归 timed_out）
-        registerBashProcess(
-          child.pid,
-          command,
-          error && (error as { killed?: boolean }).killed
-            ? 'timed_out'
-            : 'completed',
-          error ? (typeof error.code === 'number' ? error.code : undefined) : 0
-        );
-        if (error) {
-          reject(error);
-          return;
-        }
-        resolve({
-          stdout: String(stdout),
-          stderr: String(stderr),
-          pid: child.pid,
-        });
-      }
-    );
-    // R21（2026-10-09）：取消/中止 ⇒ 强杀**进程树**（`exec` 的 shell 及其派生孙进程）
-    const onAbort = (): void => killProcessTree(child);
+    const psInvocation =
+      process.platform === 'win32'
+        ? buildWindowsPowerShellInvocation({
+            command,
+            env: options.env,
+            ...(options.cwd ? { baseCwd: options.cwd } : {}),
+          })
+        : null;
+
+    let child: ReturnType<typeof exec> | undefined;
+    // R21（2026-10-09）：取消/中止 ⇒ 强杀**进程树**（shell 及其派生孙进程）
+    const onAbort = (): void => {
+      if (child) killProcessTree(child);
+    };
     const cleanupAbort = (): void =>
       options.signal?.removeEventListener('abort', onAbort);
+    /** 成功/失败统一收尾（两条执行分支共用，S7 登记语义不变） */
+    const settle = (
+      error: (Error & { killed?: boolean; code?: unknown }) | null,
+      stdout: string,
+      stderr: string
+    ): void => {
+      cleanupAbort();
+      // S7：成功/失败均以终态登记（非 0 退出仍是"跑完"；仅被杀/超时归 timed_out）
+      registerBashProcess(
+        child?.pid,
+        command,
+        error && error.killed ? 'timed_out' : 'completed',
+        error ? (typeof error.code === 'number' ? error.code : undefined) : 0
+      );
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve({
+        stdout: String(stdout),
+        stderr: String(stderr),
+        ...(child?.pid !== undefined ? { pid: child.pid } : {}),
+      });
+    };
+
+    const effectiveCwd = psInvocation?.cwd ?? options.cwd;
+    const execOptions = {
+      ...(effectiveCwd ? { cwd: effectiveCwd } : {}),
+      env: options.env,
+      timeout: options.timeout,
+      maxBuffer: options.maxBuffer,
+    };
+    child = psInvocation
+      ? execFile(
+          psInvocation.program,
+          psInvocation.args,
+          { ...execOptions, windowsHide: true },
+          settle
+        )
+      : exec(command, execOptions, settle);
+
     if (options.signal) {
       if (options.signal.aborted) onAbort();
       else options.signal.addEventListener('abort', onAbort, { once: true });
@@ -1075,18 +1106,24 @@ export async function execBashCommand(
       TMP: windowsTemp,
       TMPDIR: windowsTemp,
     };
-    // 命令文本经环境变量转交；`%VAR%` 先用**同一个** childEnv 在 Node 侧展开
-    const invocation = buildWindowsBashInvocation({
+    // 命令文本经环境变量转交；`%VAR%` 先用**同一个** childEnv 在 Node 侧展开。
+    // 2026-12-03：纯 `powershell -Command` 包裹改为直接交给 PowerShell（不经 cmd）。
+    const psInvocation = buildWindowsPowerShellInvocation({
       command: input.command,
       env: childEnv,
+      ...(input.cwd ? { baseCwd: input.cwd } : {}),
     });
+    const invocation =
+      psInvocation ??
+      buildWindowsBashInvocation({ command: input.command, env: childEnv });
+    const sandboxCwd = psInvocation?.cwd ?? input.cwd;
 
     const outcome = await runWithWindowsWriteIsolation(
       {
         program: invocation.program,
         args: invocation.args,
         writableDirs: windowsWritableDirs(),
-        ...(input.cwd ? { cwd: input.cwd } : {}),
+        ...(sandboxCwd ? { cwd: sandboxCwd } : {}),
         env: { ...childEnv, ...invocation.env },
         timeoutMs: input.timeoutMs,
         maxBufferChars: input.maxBufferChars,

@@ -38,6 +38,7 @@
  * **一律硬拒** —— 否则实测落 `ask`，点一下就能执行未经判定的 PS 脚本。
  */
 
+import { resolve } from 'node:path';
 import type { ToolResult } from '../types/ToolResult';
 import { createToolResult } from '../types/ToolResult';
 import {
@@ -46,6 +47,8 @@ import {
 } from '../PowerShellTool/PowerShellTool';
 // P1（2026-11-22）：壳包裹识别与基命令白名单同源（剥壳唯一实现）
 import { unwrapShellChain } from '@openliri/infra/security/shellUnwrap';
+// 2026-12-03：`%VAR%` 与 cmd 路径同口径在 Node 侧展开（执行委托时不再经过 cmd）
+import { expandWindowsEnvVars } from './bashWindowsSandbox';
 
 /** 解包结果 */
 export interface PowerShellWrapperInspection {
@@ -59,7 +62,7 @@ export interface PowerShellWrapperInspection {
 
 /** 语句位置调用：行首，或 shell 分隔符之后（普通空白前导不算语句位置，避免 `echo powershell` 误判）。 */
 const PS_WRAPPER_INVOKE_RE =
-  /(?:^|[;&|()\n\r])\s*(?:powershell(?:\.exe)?|pwsh(?:\.exe)?)\b/gi;
+  /(?:^|[;&|()\n\r])\s*(powershell(?:\.exe)?|pwsh(?:\.exe)?)\b/gi;
 
 /** PowerShell 内联脚本开关（`-Command` / `-EncodedCommand` 及其官方短别名）。 */
 const PS_WRAPPER_FLAG_RE = /^-{1,2}(encodedcommand|enc|e|command|comm|c)\b/i;
@@ -282,6 +285,97 @@ export function isDelegatedPowerShellCommand(command: string): boolean {
   const last = parts[parts.length - 1] ?? '';
   if (!parts.slice(0, -1).every(isReadOnlyCdStatement)) return false;
   return isSinglePowerShellWrapperCommand(last);
+}
+
+/**
+ * Windows 上「纯 PowerShell 包裹」的**直接执行形态**（不经 `cmd.exe`）。
+ */
+export interface WindowsPowerShellInvocation {
+  program: string;
+  args: string[];
+  /** 需要并入子进程的环境变量（命令文本已编码进参数，当前恒为空对象） */
+  env: Record<string, string>;
+  /** 由 `cd` 前缀解析出的工作目录（无前缀时缺省） */
+  cwd?: string;
+}
+
+/** 从 `cd` 语句取目标路径（去引号 / 展开 `%VAR%`）；无法解析 ⇒ undefined */
+function readCdTarget(statement: string): string | undefined {
+  const m = /^cd(?:\s+\/d)?\s+(.+)$/i.exec(statement.trim());
+  if (!m) return undefined;
+  const raw = (m[1] ?? '').trim();
+  if (!raw) return undefined;
+  const quote = raw[0];
+  const unquoted =
+    (quote === '"' || quote === "'") && raw.endsWith(quote)
+      ? raw.slice(1, -1)
+      : raw;
+  return unquoted.trim() || undefined;
+}
+
+/**
+ * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：Windows 上把「纯 PowerShell 包裹」直接
+ * 交给 PowerShell 执行，绕开 `cmd.exe` 的引号规则。
+ *
+ * 背景：bash 工具在 Windows 经 `cmd /d /s /c` 执行，cmd 不认 `\"` 为转义 ⇒ 内层脚本在
+ * 转义引号处被重新定界、`|` 被当成 cmd 管道（实测 `'Group-Object' 不是内部或外部命令`）。
+ *
+ * 仅对**可证明的单条包裹**（可选若干只读 `cd` 前缀）委托；其余形态返回 `null`，保持原路径。
+ * 脚本用 `-EncodedCommand`（UTF-16LE Base64）传递：参数里不再有引号/管道，从根上消除二次
+ * 解析。`%VAR%` 与 cmd 路径同口径先在 Node 侧展开。
+ */
+export function buildWindowsPowerShellInvocation(input: {
+  command: string;
+  env: Record<string, string | undefined>;
+  baseCwd?: string;
+}): WindowsPowerShellInvocation | null {
+  const command = input.command.trim();
+  if (!command || !isDelegatedPowerShellCommand(command)) return null;
+
+  const inspection = inspectPowerShellWrapper(command);
+  if (
+    !inspection.matched ||
+    inspection.opaque ||
+    inspection.scripts.length !== 1
+  ) {
+    return null;
+  }
+  const script = expandWindowsEnvVars(inspection.scripts[0] ?? '', input.env);
+  if (!script.trim()) return null;
+
+  // stderr 被重定向时，PowerShell 会把**进度流**序列化成 CLIXML 写进 stderr（真机实测会
+  // 污染工具结果）；静默进度不改变业务语义。`param(...)` / `#requires` 必须位于脚本首部
+  // ⇒ 这两类保持原样，不前置开关。
+  const guardedScript = /^\s*(?:param\s*\(|#requires\b)/i.test(script)
+    ? script
+    : `$ProgressPreference='SilentlyContinue'; ${script}`;
+
+  PS_WRAPPER_INVOKE_RE.lastIndex = 0;
+  const head = PS_WRAPPER_INVOKE_RE.exec(command);
+  const exe = (head?.[1] ?? 'powershell').toLowerCase();
+  const program = exe.startsWith('pwsh') ? 'pwsh.exe' : 'powershell.exe';
+
+  let cwd = input.baseCwd;
+  for (const prefix of splitTopLevelStatements(command).slice(0, -1)) {
+    const target = readCdTarget(prefix);
+    // `isDelegatedPowerShellCommand` 已保证前缀全是只读 `cd`；解析不出即放弃委托
+    if (!target) return null;
+    cwd = resolve(
+      cwd ?? process.cwd(),
+      expandWindowsEnvVars(target, input.env)
+    );
+  }
+
+  return {
+    program,
+    args: [
+      '-NoProfile',
+      '-EncodedCommand',
+      Buffer.from(guardedScript, 'utf16le').toString('base64'),
+    ],
+    env: {},
+    ...(cwd ? { cwd } : {}),
+  };
 }
 
 function deny(message: string, reason: string): ToolResult<unknown> {

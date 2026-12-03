@@ -60,6 +60,12 @@ export const REQUEST_TIMEOUT = B.requestTimeoutMs;
  * `app/src/bootstrap/shutdownHooks.ts` 落实）。
  */
 export const SHUTDOWN_HOOK_TIMEOUT_MS = B.shutdownHookTimeoutMs;
+/**
+ * @kind B —— 优雅退出前的在飞回复排空上界（毫秒）。`0` = 不排空（旧行为）。
+ *
+ * 与 {@link SHUTDOWN_HOOK_TIMEOUT_MS} 配合：先排空在飞回复（本上界），再执行有界清理钩子。
+ */
+export const SHUTDOWN_DRAIN_TIMEOUT_MS = B.shutdownDrainMs;
 /** @kind B —— CodeRunner 子进程「退出事件缺失」时的 `exitCode` 轮询间隔（毫秒） */
 export const CODE_RUNNER_EXIT_WATCHDOG_MS = B.codeRunnerExitWatchdogMs;
 /**

@@ -16,6 +16,7 @@ import {
   MessageType,
   type UnifiedMessage,
 } from '@modules/session/types/UnifiedMessage';
+import { deriveMessagesFromEvents } from '@modules/session';
 import { toChatMessageFromStored } from '../../src/chat/manager/bootstrap.js';
 import {
   commitProjectionCompaction,
@@ -79,6 +80,86 @@ describe('启动装载：保留事件溯源版本戳', () => {
       })
     );
     expect(tool.content).toBe('工具输出');
+  });
+});
+
+describe('派生读路径：压缩区间对投影同样生效', () => {
+  const event = (seq: number, type: string, data: Record<string, unknown>) => ({
+    type,
+    schemaVersion: 1,
+    seq,
+    time: seq,
+    sessionId: 'sess-1',
+    data,
+  });
+
+  it('区间内投影不复活；同 id 摘要投影不重复', () => {
+    const events = [
+      event(1, 'user/message', { content: 'u1', messageId: 'u1', callSeq: 1 }),
+      event(2, 'assistant/text', {
+        content: 'a1',
+        messageId: 'a1',
+        callSeq: 2,
+      }),
+      event(10, 'user/message', {
+        content: 'u2',
+        messageId: 'u2',
+        callSeq: 10,
+      }),
+      event(11, 'assistant/text', {
+        content: 'a2',
+        messageId: 'a2',
+        callSeq: 11,
+      }),
+    ];
+    const projections = [
+      { id: 'u1', role: 'user', content: 'u1', timestamp: 1, lastEventSeq: 1 },
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: 'a1',
+        timestamp: 2,
+        lastEventSeq: 2,
+      },
+      {
+        id: 'u2',
+        role: 'user',
+        content: 'u2',
+        timestamp: 10,
+        lastEventSeq: 10,
+      },
+      {
+        id: 'a2',
+        role: 'assistant',
+        content: 'a2',
+        timestamp: 11,
+        lastEventSeq: 11,
+      },
+      // 压缩摘要已写回投影（无 lastEventSeq），与事件合成 summary 同 id
+      { id: 'summary-1', role: 'user', content: '摘要', timestamp: 12 },
+    ];
+
+    const derived = deriveMessagesFromEvents(
+      events as never,
+      projections as never,
+      {
+        compactionRanges: [
+          {
+            startSeq: 1,
+            endSeq: 5,
+            summary: '摘要',
+            summaryMessageId: 'summary-1',
+          },
+        ],
+      }
+    );
+    const ids = derived.map((m) => m.id);
+
+    expect(ids.filter((id) => id === 'summary-1')).toHaveLength(1);
+    expect(ids).not.toContain('u1');
+    expect(ids).not.toContain('a1');
+    expect(ids).toContain('u2');
+    expect(ids).toContain('a2');
   });
 });
 

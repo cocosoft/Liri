@@ -58,6 +58,49 @@ describe('saveProgress：未达阈值也保留累计进度', () => {
   });
 });
 
+describe('writeRawMemory：刷新提炼结果的头部元数据', () => {
+  it('旧时间戳 / 旧计数 ⇒ 写出后刷新时间并将计数归零（正文保留）', () => {
+    const service = makeService();
+    const sessionId = 'sess-raw';
+    service.initMemory(sessionId);
+
+    const stale = [
+      '# Session Memory',
+      '',
+      '> 自动维护 | 更新: 2020-01-01T00:00:00.000Z',
+      '> processedTokens: 4200 | processedToolCalls: 9',
+      '',
+      '## 关键讨论',
+      '',
+      '- 提炼后的新内容',
+    ].join('\n');
+
+    service.writeRawMemory(sessionId, stale);
+    const raw = readFileSync(service.getMemoryPath(sessionId), 'utf-8');
+
+    expect(raw).not.toContain('2020-01-01T00:00:00.000Z');
+    expect(raw).toMatch(/> 自动维护 \| 更新: \d{4}-\d{2}-\d{2}T/);
+    expect(raw).toContain('> processedTokens: 0 | processedToolCalls: 0');
+    expect(raw).toContain('- 提炼后的新内容');
+  });
+
+  it('缺少头部 ⇒ 补在标题后，正文不丢', () => {
+    const service = makeService();
+    const sessionId = 'sess-raw-missing';
+    service.initMemory(sessionId);
+
+    service.writeRawMemory(
+      sessionId,
+      '# Session Memory\n\n## 关键讨论\n\n- 只有正文'
+    );
+    const raw = readFileSync(service.getMemoryPath(sessionId), 'utf-8');
+
+    expect(raw).toMatch(/> 自动维护 \| 更新: \d{4}-\d{2}-\d{2}T/);
+    expect(raw).toContain('> processedTokens: 0 | processedToolCalls: 0');
+    expect(raw).toContain('- 只有正文');
+  });
+});
+
 describe('SessionMemoryManager.accumulate：跨轮累计触发提炼', () => {
   it('两轮各 3000 token（单轮不达 5000）⇒ 第二轮触发提炼并落盘', async () => {
     const service = makeService();

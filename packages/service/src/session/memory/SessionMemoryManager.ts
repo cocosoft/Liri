@@ -440,7 +440,10 @@ export class SessionMemoryManager implements SessionMemoryPort {
 
   /**
    * 写入原始 Markdown 记忆内容（LLM 提炼后覆盖写入）
-   * 同时重置计数器
+   *
+   * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：LLM 会沿用输入里的旧 header ⇒
+   * `> 自动维护 | 更新:` 停在提炼前的时间、`processedTokens` 保留提炼前的计数（下次会
+   * 立即再次触发提炼）。这里只改这两行元数据（缺失则补在标题后），正文原样保留。
    */
   writeRawMemory(sessionId: string, content: string): void {
     const path = this.getMemoryPath(sessionId);
@@ -448,9 +451,39 @@ export class SessionMemoryManager implements SessionMemoryPort {
     if (!existsSync(sessionDir)) {
       mkdirSync(sessionDir, { recursive: true });
     }
-    writeFileSync(path, content, 'utf-8');
+    writeFileSync(path, this.normalizeExtractedMemory(content), 'utf-8');
     // B3 修复：覆盖写入后内存向量索引已 stale，删除让下次 searchMemory 重新索引
     this.vectorIndex.delete(sessionId);
+  }
+
+  /** 刷新提炼结果的头部元数据（时间戳 = 本次提炼时刻；计数器归零）。 */
+  private normalizeExtractedMemory(
+    content: string,
+    now: Date = new Date()
+  ): string {
+    const updateLine = `> 自动维护 | 更新: ${now.toISOString()}`;
+    const counterLine = '> processedTokens: 0 | processedToolCalls: 0';
+    const hasUpdate = /^> 自动维护 \| 更新:/m.test(content);
+    const hasCounter = /^> processedTokens:/m.test(content);
+
+    let out = content;
+    if (hasUpdate) {
+      out = out.replace(/^> 自动维护 \| 更新:.*$/m, updateLine);
+    }
+    if (hasCounter) {
+      out = out.replace(/^> processedTokens:.*$/m, counterLine);
+    }
+    if (!hasUpdate || !hasCounter) {
+      const lines = out.split('\n');
+      const titleIdx = lines.findIndex((line) => line.startsWith('# '));
+      const insertAt = titleIdx >= 0 ? titleIdx + 1 : 0;
+      const missing: string[] = [];
+      if (!hasUpdate) missing.push(updateLine);
+      if (!hasCounter) missing.push(counterLine);
+      lines.splice(insertAt, 0, '', ...missing);
+      out = lines.join('\n');
+    }
+    return out;
   }
 
   /**

@@ -145,6 +145,44 @@ describe('checkPowerShellWrapper：内层串与直接执行判定一致（G-07�
  * `curl|wget`；`PowerShellSecurityAnalyzer` 的 `iex` 规则要求**尾随空白**、下载规则不认
  * `irm|iwr` 短别名 ⇒ 最常见的 `irm https://… | iex` 与 `iwr … -OutFile a.ps1` 均零命中。
  */
+/**
+ * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：cmd 的 `\"` 不得截断内层脚本。
+ *
+ * 实测量：`powershell -Command "… -match '\"type\":\"(.+)\"' … | Group-Object"` 被解包成
+ * 半截脚本（止于 `\"`），`| Group-Object` 之后的内容脱离 PowerShell 安全链，而外层
+ * 复合只读判定仍按"已委托"放行 ⇒ 转义引号之后可藏任意命令。修复后按完整脚本判定，
+ * 与直接执行口径一致。
+ */
+describe('2026-12-03：转义双引号（\\"）不得截断 PowerShell 内层脚本', () => {
+  const escaped = String.raw`powershell -NoProfile -Command "Get-Content 'a.txt' | ForEach-Object { if($_ -match '\"type\":\"(.+)\"'){ $matches[1] } } | Group-Object | Select-Object Name,Count"`;
+
+  test('解包得到完整脚本（含转义引号之后的分段）', () => {
+    const r = inspectPowerShellWrapper(escaped);
+    expect(r.matched).toBe(true);
+    expect(r.opaque).toBe(false);
+    expect(r.scripts).toHaveLength(1);
+    expect(r.scripts[0]).toContain('Group-Object');
+    // `\"` 还原为字面双引号后再交给安全链（与 PowerShell 实际收到的脚本一致）
+    expect(r.scripts[0]).toContain(`-match '"type":"(.+)"'`);
+  });
+
+  test('转义引号之后藏危险命令 ⇒ 与直判一致（ask）', () => {
+    const inner = String.raw`Get-Content 'a.txt' | ForEach-Object { if($_ -match '"x":"(.+)"'){ $matches[1] } }; Remove-Item -Recurse -Force 'C:\tmp\victim'`;
+    expect(evaluatePowerShellSecurity(inner).behavior).toBe('ask');
+
+    const cmd = String.raw`powershell -Command "Get-Content 'a.txt' | ForEach-Object { if($_ -match '\"x\":\"(.+)\"'){ $matches[1] } }; Remove-Item -Recurse -Force 'C:\tmp\victim'"`;
+    const blocked = checkPowerShellWrapper(cmd);
+    expect(blocked).not.toBeNull();
+    expect(blocked?.requireApproval).toBe(true);
+    expect(blocked?.failureKind).toBeUndefined();
+  });
+
+  test('负向对照：转义引号 + 纯只读 ⇒ 仍放行（不误伤）', () => {
+    const cmd = String.raw`powershell -Command "Get-Content 'a.txt' | ForEach-Object { if($_ -match '\"x\"'){ $_ } }"`;
+    expect(checkPowerShellWrapper(cmd)).toBeNull();
+  });
+});
+
 describe('evaluatePowerShellSecurity：远程下载执行（外部建议 #3）', () => {
   test('`irm … | iex`（iex 在串尾）⇒ deny（原实现漏判）', () => {
     const r = evaluatePowerShellSecurity(

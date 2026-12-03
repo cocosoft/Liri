@@ -13,6 +13,8 @@
  * 本文件只有类型与常量：无 IO、不 import 任何具体业务域。
  */
 
+import { exponentialBackoffDelay } from '@openliri/infra/system/retry';
+
 /**
  * effect 类别（P38 先覆盖 6 类；Liri 等价物见括号）。
  *
@@ -144,9 +146,10 @@ export {
 
 /** 计算失败退避（`attempts` 为**本次失败后**的累计次数，从 1 起） */
 export function effectRetryDelay(attempts: number): number {
-  const exponent = Math.max(0, attempts - 1);
-  return Math.min(
-    EFFECT_RETRY_BASE_MS * Math.pow(2, exponent),
+  // 2026-12-03（P1-2）：退避曲线收敛到 infra 的纯函数（同一公式，行为不变）
+  return exponentialBackoffDelay(
+    attempts,
+    EFFECT_RETRY_BASE_MS,
     EFFECT_MAX_RETRY_MS
   );
 }

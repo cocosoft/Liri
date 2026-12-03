@@ -55,6 +55,7 @@ import {
 } from '@openliri/service/runtime/api/messagePartition';
 // P1（2026-11-04）：会话级权限模式（UI 第三层写入）的取值域
 import type { PermissionMode } from '@openliri/infra/permission';
+import type { TaskStatus as TaskStatusType } from '@openliri/kernel/taskStatus';
 import type { ChatManager } from '@modules/chat';
 import type { SessionManager } from '@modules/session/types/session';
 import { DataSessionStatus } from '@modules/session/types/session';
@@ -1305,17 +1306,74 @@ export class SessionAgentOps {
 
   async executeAgentTask(params: AgentTaskParams): Promise<AgentResult> {
     const startTime = Date.now();
-    const taskId = this.deps.getCoordinator().addTask({
+    // 2026-12-03（Agent 治理 P0-2）：默认执行策略由「Agent 高级」页写入，
+    // 未显式指定 subagentType 时使用；未配置则沿用 Coordinator 的默认值。
+    const { configManager } = await import('@openliri/infra/config');
+    const configuredStrategy = configManager.getConfigValue(
+      'agent.defaultStrategy'
+    );
+    const subagentType =
+      params.subagentType ??
+      (typeof configuredStrategy === 'string' && configuredStrategy.trim()
+        ? configuredStrategy.trim()
+        : undefined);
+
+    const coordinator = this.deps.getCoordinator();
+    const taskId = coordinator.addTask({
       description: params.description,
       prompt: params.prompt,
-      subagentType: params.subagentType,
+      subagentType,
     });
 
+    /**
+     * 2026-12-03（Agent 治理 P0-2）：执行与列表必须同源。
+     * Coordinator 是**进程内存队列**，而 `/v1/agents/tasks` 读 TaskStore（SQLite）⇒
+     * 本页发起的任务此前不会出现在本页列表。现在执行时同步写入 TaskStore，
+     * 列表按 `metadata.agentTask` 过滤，二者使用同一份持久化状态。
+     */
+    const { getSharedSqliteTaskStore } =
+      await import('@modules/tasks/db/sharedTaskStore');
+    const { TaskType } = await import('@modules/tasks/types');
+    const { TaskStatus } = await import('@openliri/kernel/taskStatus');
+    const taskStore = await getSharedSqliteTaskStore();
+
+    const persist = async (patch: {
+      status: TaskStatusType;
+      endTime?: number;
+      tokenCount?: number;
+      error?: string;
+      result?: string;
+      toolUseCount?: number;
+    }): Promise<void> => {
+      await taskStore.saveTaskState({
+        id: taskId,
+        type: TaskType.LOCAL_AGENT,
+        status: patch.status,
+        description: params.description || params.prompt || 'Agent 任务',
+        startTime,
+        ...(patch.endTime !== undefined ? { endTime: patch.endTime } : {}),
+        toolUseCount: patch.toolUseCount ?? 0,
+        tokenCount: patch.tokenCount ?? 0,
+        outputFile: '',
+        outputOffset: 0,
+        notified: false,
+        ...(patch.error ? { error: patch.error } : {}),
+        metadata: {
+          agentTask: true,
+          subagentType: subagentType ?? null,
+          ...(patch.result !== undefined ? { result: patch.result } : {}),
+        },
+      });
+    };
+
+    await persist({ status: TaskStatus.RUNNING });
+
     if (!params.runInBackground) {
-      const { results } = await this.deps.getCoordinator().executeAll();
+      const { results } = await coordinator.executeAll();
       const task = results.find((r) => r.id === taskId);
 
       if (!task) {
+        await persist({ status: TaskStatus.FAILED, endTime: Date.now() });
         return {
           agentId: taskId,
           content: '',
@@ -1326,6 +1384,18 @@ export class SessionAgentOps {
           },
         };
       }
+
+      await persist({
+        status:
+          task.status === 'completed'
+            ? TaskStatus.COMPLETED
+            : TaskStatus.FAILED,
+        endTime: task.endTime ?? Date.now(),
+        tokenCount: task.usage?.totalTokens ?? 0,
+        toolUseCount: task.usage?.toolUses ?? 0,
+        ...(task.error ? { error: task.error } : {}),
+        ...(task.result ? { result: task.result } : {}),
+      });
 
       return {
         agentId: taskId,
@@ -1338,6 +1408,32 @@ export class SessionAgentOps {
         },
       };
     }
+
+    // 后台模式：启动执行但不阻塞返回；完成后回写 TaskStore。
+    void coordinator
+      .executeAll()
+      .then(async ({ results }) => {
+        const task = results.find((r) => r.id === taskId);
+        if (!task) return;
+        await persist({
+          status:
+            task.status === 'completed'
+              ? TaskStatus.COMPLETED
+              : TaskStatus.FAILED,
+          endTime: task.endTime ?? Date.now(),
+          tokenCount: task.usage?.totalTokens ?? 0,
+          toolUseCount: task.usage?.toolUses ?? 0,
+          ...(task.error ? { error: task.error } : {}),
+          ...(task.result ? { result: task.result } : {}),
+        });
+      })
+      .catch((err) => {
+        void persist({
+          status: TaskStatus.FAILED,
+          endTime: Date.now(),
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
 
     return {
       agentId: taskId,

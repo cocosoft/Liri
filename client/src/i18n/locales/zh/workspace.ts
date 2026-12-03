@@ -1005,7 +1005,8 @@ const zhWorkspace = {
     checkingNow: "检查中...",
   },
   workbench: {
-    groupAgent: "Agent 与自动化",
+    groupAgent: "Agent",
+    groupAutomation: "自动化",
     groupCapability: "模型与能力",
     groupConnect: "接入与凭据",
     groupObservability: "可观测与安全",
@@ -1135,6 +1136,19 @@ const zhWorkspace = {
     modelInherit: "（沿用「任务分工」的对话模型）",
     modelHint:
       "选定后，该角色被委派时使用此模型；未指定则用任务分工中的默认模型",
+    allowedTools: "工具白名单",
+    allowedToolsPlaceholder: "如：file_read, glob, grep",
+    allowedToolsHint: "留空 = 不限制；填写后仅这些工具可用。",
+    disallowedTools: "工具黑名单",
+    disallowedToolsPlaceholder: "如：bash, file_write",
+    disallowedToolsHint: "在白名单之外再排除这些工具；留空 = 不额外排除。",
+    usageRuns: "运行 {{count}} 次",
+    builtinAgentsTitle: "内置子代理（只读）",
+    builtinAgentsDesc:
+      "随代码发布的内置 Agent 类型（general / explore / plan 等），真源为 tool-agent 的 BUILTIN_AGENTS。",
+    pdcaRolesTitle: "PDCA 内置角色（只读）",
+    pdcaRolesDesc:
+      "Plan / Do / Check 阶段的角色定义；提示词单一事实源在 agent/pdcaRoles.ts。",
     weight: "权重",
     sortOrder: "排序",
     allowDelegate: "允许该角色再委派子代理",

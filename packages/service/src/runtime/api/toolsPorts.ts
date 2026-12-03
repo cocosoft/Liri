@@ -121,6 +121,20 @@ export interface ToolsPort {
   listAgentRuns(): Promise<AgentRunDto[]>;
   /** 原 `resolveAgentToolInstance()?.getActiveAgents()`（结果直接进 JSON ⇒ 不建 DTO） */
   getActiveAgents(): unknown[];
+  /**
+   * 内置子代理类型目录（`BUILTIN_AGENTS` 的只读投影）。
+   *
+   * 2026-12-03（Agent 治理）：供 `/v1/agents/catalog` 与「Agent 高级」策略/Swarm 使用，
+   * 避免前端再硬编码一份类型名单（CS01）。
+   */
+  listBuiltinAgentTypes(): BuiltinAgentTypeDto[];
+  /**
+   * PDCA 内置角色目录（planner / executor / reviewer / verifier）。
+   *
+   * 2026-12-03（Agent 治理 P2）：提示词单一事实源在 `app/src/agent/pdcaRoles.ts`；
+   * 端口只暴露元数据，避免把长提示词经 HTTP 下发。
+   */
+  listPdcaRoles(): Promise<PdcaRoleDto[]>;
   /** 原 `resolveAgentToolInstance()?.stopAgent(agentId, { requesterSessionId })`（仅用于判断 ⇒ 不建 DTO） */
   stopAgent(
     agentId: string,
@@ -136,6 +150,24 @@ export interface ToolsPort {
    * `stopAgent`，调用方无法区分"工具未注册"与"停止操作本身返回空"，会**悄悄改变** HTTP 语义。
    */
   isAgentToolAvailable(): boolean;
+}
+
+/** 内置子代理类型（`BUILTIN_AGENTS` 的只读投影） */
+export interface BuiltinAgentTypeDto {
+  agentType: string;
+  name: string;
+  description: string;
+  /** 是否支持后台执行（`supportBackground`） */
+  supportBackground: boolean;
+}
+
+/** PDCA 内置角色（仅元数据；提示词不下发） */
+export interface PdcaRoleDto {
+  roleId: string;
+  name: string;
+  phase: 'plan' | 'do' | 'check' | 'decide' | 'act';
+  taskType: string;
+  useTools: boolean;
 }
 
 /** 子代理运行台账条目（**最小投影 DTO** —— `agent-control-handlers.ts:111-125` 的读取面） */

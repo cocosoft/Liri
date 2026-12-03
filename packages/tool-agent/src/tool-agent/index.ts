@@ -18,7 +18,7 @@ export {
   setAgentToolManager,
 } from './AgentTool/AgentTool';
 export { SubAgentEngine, getSubAgentEngine } from './AgentTool/SubAgentEngine';
-export { AGENT_TYPES } from './AgentTool/constants';
+export { AGENT_TYPES, BUILTIN_AGENTS } from './AgentTool/constants';
 export { AgentRunStore, getAgentRunStore } from './AgentTool/AgentRunStore';
 export type { AgentRunRow } from './AgentTool/AgentRunStore';
 export { CuratorScheduler } from './AgentTool/CuratorScheduler';

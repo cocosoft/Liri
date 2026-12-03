@@ -11,7 +11,10 @@ import type {
   GroupedToolResult,
 } from "@/types";
 import { readGroupedToolResults } from "@/utils/groupedToolResults";
-import { addFilePathsFromBlocks } from "./chat-file.slice";
+import {
+  addFilePathsFromBlocks,
+  isSameSessionFilePath,
+} from "./chat-file.slice";
 import {
   generateGroupId,
   findLastToolCallId,
@@ -809,15 +812,19 @@ export function setMessagesImpl(
 
     // Phase 4: 从历史消息中的 tool_call 块中提取文件路径（仅同步收集，不做异步路径解析）
     const sessionFilesList: FilePreview[] = [];
-    const addedPaths = new Set<string>();
 
     for (const msg of enhancedMessages) {
       if (msg.role === "assistant" && msg.blocks) {
         addFilePathsFromBlocks(
           msg.blocks,
           (file) => {
-            if (!addedPaths.has(file.path)) {
-              addedPaths.add(file.path);
+            // 2026-12-03：历史记录里同一产物可能以 `output/a.png` / `output\a.png` /
+            // `E:\...\output\a.png` 多种写法出现，仅比较原字符串会留下重复条目。
+            if (
+              !sessionFilesList.some((f) =>
+                isSameSessionFilePath(f.path, file.path),
+              )
+            ) {
               sessionFilesList.push(file);
             }
           },

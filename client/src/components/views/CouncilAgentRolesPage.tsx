@@ -10,6 +10,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import { useConfigStore } from "../../stores/configStore";
 import { httpLegacy as http } from "../../services/httpClient";
 import { modelService, type ModelInfo } from "../../services/modelService";
@@ -28,6 +29,10 @@ interface AgentRole {
   model?: string;
   /** T9：该角色能否再委派子代理（策略位；缺省 = 不可委派） */
   canDelegate?: boolean;
+  /** P36：定义侧工具白名单（空 = 不限制） */
+  allowedTools?: string[];
+  /** P36：定义侧工具黑名单（在可继承池中再排除） */
+  disallowedTools?: string[];
   icon: string;
   sortOrder: number;
   enabled: boolean;
@@ -43,6 +48,9 @@ interface FormData {
   model: string;
   /** T9：授权位（提交布尔值；后端仅在显式布尔时改写） */
   canDelegate: boolean;
+  /** P36：逗号分隔的工具名清单（空 = 不限制 / 不排除） */
+  allowedTools: string;
+  disallowedTools: string;
   icon: string;
   sortOrder: number;
   enabled: boolean;
@@ -58,6 +66,8 @@ const EMPTY_FORM: FormData = {
   systemPrompt: "",
   model: "",
   canDelegate: false,
+  allowedTools: "",
+  disallowedTools: "",
   icon: "🤖",
   sortOrder: 0,
   enabled: true,
@@ -70,6 +80,7 @@ const EMPTY_FORM: FormData = {
 
 function CouncilAgentRolesPage() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const config = useConfigStore((s) => s.config);
   const isDark = config.theme === "dark";
 
@@ -79,6 +90,22 @@ function CouncilAgentRolesPage() {
 
   /** T5：可选模型（来自 `/v1/models`，与模型管理页同源；仅**启用的** chat 模型） */
   const [models, setModels] = useState<ModelInfo[]>([]);
+
+  /** P2：PDCA 内置角色（来自 `/v1/agents/usage`，只读展示） */
+  const [pdcaRoles, setPdcaRoles] = useState<
+    Array<{
+      agentId: string;
+      name: string;
+      description: string;
+      phase?: string;
+    }>
+  >([]);
+  /** 2026-12-03：内置子代理（来自 `/v1/agents/usage`，只读展示） */
+  const [builtinAgents, setBuiltinAgents] = useState<
+    Array<{ agentId: string; name: string; description: string }>
+  >([]);
+  /** P3：角色运行次数（`/v1/agents/usage` 聚合） */
+  const [usageById, setUsageById] = useState<Record<string, number>>({});
 
   // 运行态（T8）相关状态已随面板抽离
 
@@ -110,6 +137,44 @@ function CouncilAgentRolesPage() {
   useEffect(() => {
     loadRoles();
   }, [loadRoles]);
+
+  // P2/P3：PDCA 只读展示 + 各角色运行次数（失败不阻断角色管理）
+  useEffect(() => {
+    http
+      .get<{
+        entries: Array<{
+          agentId: string;
+          name: string;
+          description: string;
+          source: string;
+          phase?: string;
+          runs?: number;
+        }>;
+      }>("/v1/agents/usage")
+      .then((res) => {
+        const entries = res.entries ?? [];
+        setPdcaRoles(entries.filter((entry) => entry.source === "pdca"));
+        setBuiltinAgents(
+          entries
+            .filter((entry) => entry.source === "builtin")
+            .map((entry) => ({
+              agentId: entry.agentId,
+              name: entry.name,
+              description: entry.description,
+            })),
+        );
+        setUsageById(
+          Object.fromEntries(
+            entries.map((entry) => [entry.agentId, entry.runs ?? 0]),
+          ),
+        );
+      })
+      .catch(() => {
+        setPdcaRoles([]);
+        setBuiltinAgents([]);
+        setUsageById({});
+      });
+  }, []);
 
   /** T5：加载模型选项（失败 ⇒ 下拉仅剩「沿用默认」项，不阻断角色管理） */
   useEffect(() => {
@@ -144,6 +209,8 @@ function CouncilAgentRolesPage() {
       systemPrompt: role.systemPrompt,
       model: role.model ?? "",
       canDelegate: role.canDelegate === true,
+      allowedTools: (role.allowedTools ?? []).join(", "),
+      disallowedTools: (role.disallowedTools ?? []).join(", "),
       icon: role.icon,
       sortOrder: role.sortOrder,
       enabled: role.enabled,
@@ -171,6 +238,12 @@ function CouncilAgentRolesPage() {
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean);
+      // P36（2026-12-03）：工具白/黑名单按逗号/中文逗号分隔；空数组 = 清空声明
+      const parseToolNames = (value: string): string[] =>
+        value
+          .split(/[,，]/)
+          .map((s) => s.trim())
+          .filter(Boolean);
 
       const payload = {
         agentId: form.agentId.trim(),
@@ -182,6 +255,9 @@ function CouncilAgentRolesPage() {
         model: form.model,
         // T9：授权位（显式布尔值；模型无法自选，只能由用户在此设置）
         canDelegate: form.canDelegate,
+        // P36：定义侧工具清单（空数组 ⇒ 后端写 NULL = 撤销声明）
+        allowedTools: parseToolNames(form.allowedTools),
+        disallowedTools: parseToolNames(form.disallowedTools),
         icon: form.icon,
         sortOrder: form.sortOrder,
         enabled: form.enabled,
@@ -256,12 +332,21 @@ function CouncilAgentRolesPage() {
               {t("workspace.agentRolesDesc")}
             </p>
           </div>
-          <button
-            onClick={handleAdd}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded transition-colors"
-          >
-            + {t("council.addRole")}
-          </button>
+          <div className="flex items-center gap-2">
+            {/* P0-4：与「Agent 任务」互相跳转 */}
+            <button
+              onClick={() => navigate("/agent")}
+              className="px-4 py-2 text-sm rounded transition-colors bg-gray-200 hover:bg-gray-300 text-gray-700 dark:bg-gray-700 dark:hover:bg-gray-600 dark:text-gray-300"
+            >
+              {t("nav.agentTasks")}
+            </button>
+            <button
+              onClick={handleAdd}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded transition-colors"
+            >
+              + {t("council.addRole")}
+            </button>
+          </div>
         </div>
 
         {/* 错误提示 */}
@@ -360,6 +445,10 @@ function CouncilAgentRolesPage() {
                       <div
                         className={`text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
                       >
+                        {t("council.usageRuns", {
+                          count: usageById[role.agentId] ?? 0,
+                        })}
+                        {" · "}
                         {t("council.metaLine", {
                           weight: role.weight,
                           sortOrder: role.sortOrder,
@@ -443,6 +532,84 @@ function CouncilAgentRolesPage() {
                     {role.systemPrompt || t("council.systemPromptEmpty")}
                   </pre>
                 </details>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 2026-12-03：内置子代理（只读；真源 = tool-agent 的 BUILTIN_AGENTS） */}
+        {builtinAgents.length > 0 && (
+          <div className="mt-6">
+            <h3
+              className={`text-sm font-semibold mb-1 ${isDark ? "text-gray-300" : "text-gray-700"}`}
+            >
+              {t("council.builtinAgentsTitle")}
+            </h3>
+            <p
+              className={`text-xs mb-3 ${isDark ? "text-gray-500" : "text-gray-400"}`}
+            >
+              {t("council.builtinAgentsDesc")}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {builtinAgents.map((agent) => (
+                <div
+                  key={agent.agentId}
+                  className={`p-3 rounded border text-xs ${
+                    isDark
+                      ? "border-gray-700 bg-gray-800/40"
+                      : "border-gray-200 bg-gray-50"
+                  }`}
+                >
+                  <div
+                    className={`font-medium ${isDark ? "text-gray-200" : "text-gray-800"}`}
+                  >
+                    {agent.name}
+                  </div>
+                  <div className="text-gray-500 mt-0.5">{agent.agentId}</div>
+                  <div className="text-gray-500 mt-1 truncate">
+                    {agent.description}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* P2：PDCA 内置角色（只读；提示词单一事实源在 agent/pdcaRoles.ts） */}
+        {pdcaRoles.length > 0 && (
+          <div className="mt-6">
+            <h3
+              className={`text-sm font-semibold mb-1 ${isDark ? "text-gray-300" : "text-gray-700"}`}
+            >
+              {t("council.pdcaRolesTitle")}
+            </h3>
+            <p
+              className={`text-xs mb-3 ${isDark ? "text-gray-500" : "text-gray-400"}`}
+            >
+              {t("council.pdcaRolesDesc")}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {pdcaRoles.map((role) => (
+                <div
+                  key={role.agentId}
+                  className={`p-3 rounded border text-xs ${
+                    isDark
+                      ? "border-gray-700 bg-gray-800/40"
+                      : "border-gray-200 bg-gray-50"
+                  }`}
+                >
+                  <div
+                    className={`font-medium ${isDark ? "text-gray-200" : "text-gray-800"}`}
+                  >
+                    {role.name}
+                  </div>
+                  <div className="text-gray-500 mt-0.5">
+                    {role.phase ?? "-"} · {role.agentId}
+                  </div>
+                  <div className="text-gray-500 mt-1 truncate">
+                    {role.description}
+                  </div>
+                </div>
               ))}
             </div>
           </div>
@@ -702,6 +869,60 @@ function CouncilAgentRolesPage() {
                   >
                     {t("council.allowDelegateHint")}
                   </p>
+                </div>
+
+                {/* P36：定义侧工具白/黑名单（逗号分隔） */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      className={`block text-sm font-medium mb-1 ${isDark ? "text-gray-300" : "text-gray-700"}`}
+                    >
+                      {t("council.allowedTools")}
+                    </label>
+                    <textarea
+                      value={form.allowedTools}
+                      onChange={(e) =>
+                        setForm({ ...form, allowedTools: e.target.value })
+                      }
+                      rows={2}
+                      className={`w-full px-3 py-2 text-sm rounded border font-mono ${
+                        isDark
+                          ? "bg-gray-700 border-gray-600 text-gray-200"
+                          : "bg-white border-gray-300 text-gray-900"
+                      }`}
+                      placeholder={t("council.allowedToolsPlaceholder")}
+                    />
+                    <p
+                      className={`text-xs mt-1 ${isDark ? "text-gray-500" : "text-gray-400"}`}
+                    >
+                      {t("council.allowedToolsHint")}
+                    </p>
+                  </div>
+                  <div>
+                    <label
+                      className={`block text-sm font-medium mb-1 ${isDark ? "text-gray-300" : "text-gray-700"}`}
+                    >
+                      {t("council.disallowedTools")}
+                    </label>
+                    <textarea
+                      value={form.disallowedTools}
+                      onChange={(e) =>
+                        setForm({ ...form, disallowedTools: e.target.value })
+                      }
+                      rows={2}
+                      className={`w-full px-3 py-2 text-sm rounded border font-mono ${
+                        isDark
+                          ? "bg-gray-700 border-gray-600 text-gray-200"
+                          : "bg-white border-gray-300 text-gray-900"
+                      }`}
+                      placeholder={t("council.disallowedToolsPlaceholder")}
+                    />
+                    <p
+                      className={`text-xs mt-1 ${isDark ? "text-gray-500" : "text-gray-400"}`}
+                    >
+                      {t("council.disallowedToolsHint")}
+                    </p>
+                  </div>
                 </div>
 
                 {/* System Prompt */}

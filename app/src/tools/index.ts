@@ -457,7 +457,7 @@ export { ParallelExecutor } from './executor/ParallelExecutor';
 export { ToolCallPartitioner } from './orchestration/Partitioner';
 export { SubAgentEngine, getSubAgentEngine } from '@openliri/tool-agent';
 // 内置 Agent 类型名真源（= `BUILTIN_AGENTS` 的键）：CLI `agent`/`agents` 命令复用同一份名单
-export { AGENT_TYPES } from '@openliri/tool-agent';
+export { AGENT_TYPES, BUILTIN_AGENTS } from '@openliri/tool-agent';
 export type { SkillDefinition } from '@openliri/tool-agent';
 
 // 2026-10-02 R02-002 收敛：ToolSearchOutput 数据契约唯一落点（zod 推导）

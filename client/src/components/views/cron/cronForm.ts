@@ -22,7 +22,6 @@ export interface CronFormState {
   atMinute: string;
   deliver: string;
   deliverTo: string;
-  agentId: string;
   model: string;
   timezone: string;
 }
@@ -43,7 +42,6 @@ export function createEmptyCronForm(): CronFormState {
     atMinute: "00",
     deliver: "local",
     deliverTo: "",
-    agentId: "",
     model: "",
     timezone: "",
   };

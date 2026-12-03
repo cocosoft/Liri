@@ -261,6 +261,26 @@ async function dispatchAgentRoutes(
   }
 
   // ---- Agent Control（O10a① Tier2 归属校验 + E2 暂停开关的用户入口）----
+  if (method === 'GET' && url === '/v1/agents/catalog') {
+    const { handleListAgentCatalog } =
+      await import('../agent-control-handlers');
+    await handleListAgentCatalog(handlerCtx, req, res);
+    return true;
+  }
+  if (method === 'GET' && url === '/v1/agents/usage') {
+    const { handleGetAgentUsage } = await import('../agent-control-handlers');
+    await handleGetAgentUsage(handlerCtx, req, res);
+    return true;
+  }
+  // P1-1（2026-12-03）：循环运行台账（ReAct / TAOR / PDCA / cron / selfWake）
+  if (
+    method === 'GET' &&
+    (url === '/v1/agents/loops' || url.startsWith('/v1/agents/loops?'))
+  ) {
+    const { handleListAgentLoops } = await import('../agent-control-handlers');
+    await handleListAgentLoops(handlerCtx, req, res);
+    return true;
+  }
   if (method === 'GET' && url === '/v1/agents/control') {
     const { handleGetAgentControl } = await import('../agent-control-handlers');
     await handleGetAgentControl(handlerCtx, req, res);

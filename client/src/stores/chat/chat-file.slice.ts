@@ -12,8 +12,25 @@ import { resolveFilePath } from "@/services/filePathResolver";
 import { handleClientError } from "@/utils/handleError";
 import { createLogger } from "@/utils/logger";
 import { useChatInspectorStore } from "@/stores/chatInspectorStore";
+import { parseToolResultObject } from "./chat-message-shared";
 
 const logger = createLogger("stores:chat:file");
+
+/**
+ * 判断两个会话文件路径是否指向同一文件（2026-12-03）。
+ *
+ * 历史消息里同一产物常以不同写法出现：`output/a.png`、`output\a.png`、
+ * `E:\...\output\a.png`。仅按原字符串比较会留下重复条目。
+ * 这里统一分隔符后，用「相等 / 一方是另一方的路径后缀」判定（同会话内足够精确）。
+ */
+export function isSameSessionFilePath(a: string, b: string): boolean {
+  const normalize = (p: string): string =>
+    p.replace(/\\/g, "/").replace(/\/+/g, "/").replace(/\/$/, "");
+  const na = normalize(a);
+  const nb = normalize(b);
+  if (!na || !nb) return na === nb;
+  return na === nb || na.endsWith(`/${nb}`) || nb.endsWith(`/${na}`);
+}
 
 /** 扩展名 → 文件类型映射表 */
 export type FileType =
@@ -168,7 +185,11 @@ export function extractFilePathFromToolCall(toolCall: ToolCall): string | null {
   if (!args) return null;
 
   // 语义明确的文件参数（file_path/filePath）直接信任
-  const explicit = (args.file_path as string) || (args.filePath as string);
+  const explicit =
+    (args.file_path as string) ||
+    (args.filePath as string) ||
+    (args.outputPath as string) ||
+    (args.output_path as string);
   if (explicit && typeof explicit === "string") return explicit;
 
   // 次要7 修复：泛化 path 参数可能是目录（如 outputDir），
@@ -191,17 +212,22 @@ export function extractFilePathFromToolCall(toolCall: ToolCall): string | null {
  */
 export function resolveFilePathFromResult(toolCall: ToolCall): string | null {
   // 先尝试从 result 中提取（支持嵌套 data.filePath / data.path）
-  if (toolCall.result && typeof toolCall.result === "object") {
-    const result = toolCall.result as Record<string, unknown>;
+  // 2026-12-02：结果落盘为字符串（含截断），统一归一后再读路径字段。
+  const result = parseToolResultObject(toolCall.result, toolCall.id);
+  if (result) {
     const data = result.data as Record<string, unknown> | undefined;
 
     const resultPath =
       (result.filePath as string) ||
       (result.path as string) ||
       (result.file_path as string) ||
+      (result.outputPath as string) ||
+      (result.output_path as string) ||
       (data?.filePath as string) ||
       (data?.path as string) ||
-      (data?.file_path as string);
+      (data?.file_path as string) ||
+      (data?.outputPath as string) ||
+      (data?.output_path as string);
     if (resultPath && typeof resultPath === "string") return resultPath;
   }
 
@@ -270,8 +296,19 @@ export function addFilePathsFromBlocks(
           }
         }
 
-        if (changed) {
-          setSessionFiles(updated);
+        // 2026-12-03：相对路径与绝对路径解析到同一文件后会出现重复条目 ⇒ 按同文件判定去重
+        // （真机：同一产物以 `output/xxx.png` 与 `E:\...\output\xxx.png` 两条记录出现）。
+        const deduped: FilePreview[] = [];
+        for (const f of updated) {
+          if (
+            !deduped.some((kept) => isSameSessionFilePath(kept.path, f.path))
+          ) {
+            deduped.push(f);
+          }
+        }
+
+        if (changed || deduped.length !== updated.length) {
+          setSessionFiles(deduped);
         }
       })
       .catch((e) => {
@@ -325,7 +362,9 @@ export const createFileSlice: StateCreator<FileSlice, [], [], FileSlice> = (
 
   addSessionFile: (file) => {
     const current = get().sessionFiles;
-    const exists = current.some((f) => f.path === file.path);
+    const exists = current.some((f) =>
+      isSameSessionFilePath(f.path, file.path),
+    );
     if (!exists) {
       set({ sessionFiles: [...current, file] });
     }
@@ -401,6 +440,23 @@ export const createFileSlice: StateCreator<FileSlice, [], [], FileSlice> = (
           name: extractFileName(resolvedPath),
           content: "",
           type: "unsupported",
+        };
+        commitPreview(filePreview);
+        useChatInspectorStore.getState().setOpen(true);
+        useChatInspectorStore.getState().setActiveTab("files");
+        return;
+      }
+
+      // 图片文件：content 直接存可访问 URL（FilePreviewContent 的 <img src={file.content}> 使用）
+      // 2026-12-03：此前图片落到 /api/file/read 读成乱码文本 ⇒ 预览裂图。
+      if (inferredType === "image") {
+        const { buildBackendFileHtmlUrl } =
+          await import("../../services/backendUrl");
+        const filePreview: FilePreview = {
+          path: resolvedPath,
+          name: extractFileName(resolvedPath),
+          content: buildBackendFileHtmlUrl(resolvedPath),
+          type: "image",
         };
         commitPreview(filePreview);
         useChatInspectorStore.getState().setOpen(true);

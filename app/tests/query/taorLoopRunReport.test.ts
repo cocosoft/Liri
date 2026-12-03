@@ -1,0 +1,60 @@
+/**
+ * TAOR 循环台账写入（P1-1，2026-12-03）
+ *
+ * `TAORLoop.run()` 在 finally 里调用本函数；这里锁定投影口径与「缺省开始时间」兜底。
+ */
+import { afterEach, describe, expect, it } from 'bun:test';
+
+import { recordTaorLoopRun } from '@modules/query/taor/loopRunReport';
+import {
+  setLoopRunStoreForTest,
+  type LoopRunInput,
+  type LoopRunStore,
+} from '@openliri/infra/system/loopRuns';
+
+const records: LoopRunInput[] = [];
+
+function installFakeStore(): void {
+  const fake = {
+    record: async (input: LoopRunInput) => {
+      records.push(input);
+    },
+  } as unknown as LoopRunStore;
+  setLoopRunStoreForTest(fake);
+}
+
+afterEach(() => {
+  records.length = 0;
+  setLoopRunStoreForTest(null);
+});
+
+describe('recordTaorLoopRun', () => {
+  it('写入 taor 类型 / system 触发 / 映射后的停止原因', async () => {
+    installFakeStore();
+    const startedAt = Date.now() - 200;
+
+    recordTaorLoopRun('sess-taor', startedAt, 'max_turns');
+    await Promise.resolve();
+
+    expect(records[0]).toMatchObject({
+      loopType: 'taor',
+      loopKey: 'sess-taor',
+      sessionId: 'sess-taor',
+      stopReason: 'loop_max_turns',
+      triggerKind: 'system',
+      startedAt,
+    });
+    expect(records[0]!.metadata).toEqual({ terminationReason: 'max_turns' });
+  });
+
+  it('开始时间缺失（0）⇒ 用当前时间兜底，不写 1970', async () => {
+    installFakeStore();
+    const before = Date.now();
+
+    recordTaorLoopRun('sess-taor-0', 0, undefined);
+    await Promise.resolve();
+
+    expect(records[0]!.startedAt).toBeGreaterThanOrEqual(before);
+    expect(records[0]!.stopReason).toBe('loop_error');
+  });
+});

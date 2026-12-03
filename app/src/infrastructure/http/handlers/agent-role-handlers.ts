@@ -22,6 +22,31 @@ import type { HandlerCtx } from './handler-utils';
 const logger = getLogger('http:agentRoles');
 
 /**
+ * 解析定义侧工具清单（`allowedTools` / `disallowedTools`）。
+ *
+ * 2026-12-03（Agent 治理 P2）：DB 与解析链早已支持，但 HTTP 创建/更新未透传 ⇒ 用户无法配置。
+ * 约定：`undefined` = 未提交（不改动）；`null` / `[]` = 清空；其余必须是字符串数组。
+ */
+function parseToolNameList(value: unknown): {
+  provided: boolean;
+  value?: string[];
+  error?: string;
+} {
+  if (value === undefined) return { provided: false };
+  if (value === null) return { provided: true, value: [] };
+  if (!Array.isArray(value)) {
+    return { provided: true, error: '必须是字符串数组' };
+  }
+  if (!value.every((item) => typeof item === 'string')) {
+    return { provided: true, error: '数组元素必须是字符串' };
+  }
+  return {
+    provided: true,
+    value: value.map((item) => (item as string).trim()).filter(Boolean),
+  };
+}
+
+/**
  * 角色可用模型的最小信息（校验用；取自 `model_registry`）
  */
 export interface AgentRoleModelInfo {
@@ -209,6 +234,26 @@ export async function handleCreateAgentRole(
       return;
     }
 
+    // P36（2026-12-03）：定义侧工具白/黑名单（此前 DB 与解析链支持，HTTP 未透传）
+    const allowedTools = parseToolNameList(data.allowedTools);
+    if (allowedTools.error) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({ error: `字段 allowedTools ${allowedTools.error}` })
+      );
+      return;
+    }
+    const disallowedTools = parseToolNameList(data.disallowedTools);
+    if (disallowedTools.error) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: `字段 disallowedTools ${disallowedTools.error}`,
+        })
+      );
+      return;
+    }
+
     const store = await (
       await getCoreAPI().getWorkspaceOpsPort()
     ).getAgentRoleStore();
@@ -228,6 +273,8 @@ export async function handleCreateAgentRole(
       enabled: data.enabled !== false,
       // T9：策略位（缺省 false = 不可再委派）
       canDelegate: data.canDelegate === true,
+      allowedTools: allowedTools.value,
+      disallowedTools: disallowedTools.value,
     });
     await refreshAgentRoleSchema();
 
@@ -270,6 +317,26 @@ export async function handleUpdateAgentRole(
       return;
     }
 
+    // P36（2026-12-03）：仅当显式提交工具清单才改写（`undefined` ⇒ 不动）
+    const allowedTools = parseToolNameList(data.allowedTools);
+    if (allowedTools.error) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({ error: `字段 allowedTools ${allowedTools.error}` })
+      );
+      return;
+    }
+    const disallowedTools = parseToolNameList(data.disallowedTools);
+    if (disallowedTools.error) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: `字段 disallowedTools ${disallowedTools.error}`,
+        })
+      );
+      return;
+    }
+
     await store.update(existing.id!, {
       name: data.name,
       expertise: data.expertise,
@@ -282,6 +349,10 @@ export async function handleUpdateAgentRole(
       // T9：仅当显式提交布尔值才改（`undefined` ⇒ 不动该字段）
       canDelegate:
         typeof data.canDelegate === 'boolean' ? data.canDelegate : undefined,
+      allowedTools: allowedTools.provided ? allowedTools.value : undefined,
+      disallowedTools: disallowedTools.provided
+        ? disallowedTools.value
+        : undefined,
     });
     await refreshAgentRoleSchema();
 

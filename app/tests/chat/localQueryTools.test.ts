@@ -20,6 +20,11 @@ import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 
 import { toolResultRegistry } from '@modules/tool/ToolResultRegistry.js';
 import { tryHandleLocalQueryTool } from '../../src/chat/services/localQueryTools';
+import {
+  GET_TOOL_RESULT_TOOL,
+  LIST_TOOL_CALLS_TOOL,
+  LOCAL_QUERY_TOOL_GOVERNANCE,
+} from '../../src/chat/manager/toolDefinitions';
 
 const spies: Array<{ mockRestore: () => void }> = [];
 
@@ -196,5 +201,38 @@ describe('tryHandleLocalQueryTool：本地查询工具短路（特征化）', ()
     );
 
     expect(result?.result).toMatchObject({ total: 50, sessionId: undefined });
+  });
+});
+
+describe('本地查询工具声明与治理（2026-12-03）', () => {
+  it('get_tool_result 声明 tool_call_id 为必填（与实现读取的参数一致）', () => {
+    const params = GET_TOOL_RESULT_TOOL.function.parameters as {
+      properties: Record<string, unknown>;
+      required?: string[];
+    };
+    expect(Object.keys(params.properties)).toContain('tool_call_id');
+    expect(params.required).toContain('tool_call_id');
+  });
+
+  it('list_tool_calls 声明 round / sessionId（与实现读取的参数一致）', () => {
+    const params = LIST_TOOL_CALLS_TOOL.function.parameters as {
+      properties: Record<string, unknown>;
+    };
+    expect(Object.keys(params.properties).sort()).toEqual([
+      'round',
+      'sessionId',
+    ]);
+  });
+
+  it('三个内部短路面工具均有只读治理声明', () => {
+    expect(LOCAL_QUERY_TOOL_GOVERNANCE.map((g) => g.name).sort()).toEqual([
+      'get_tool_result',
+      'list_tool_calls',
+      'session_lookup',
+    ]);
+    for (const gov of LOCAL_QUERY_TOOL_GOVERNANCE) {
+      expect(gov.riskClass).toBe('read');
+      expect(gov.readOnly).toBe(true);
+    }
   });
 });

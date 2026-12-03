@@ -62,7 +62,6 @@ const CouncilAgentRolesPage = lazy(
 );
 const CronPage = lazy(() => import("../components/views/CronPage"));
 const LiriPage = lazy(() => import("../components/views/LiriPage"));
-const LoopPanel = lazy(() => import("../components/views/LoopPanel"));
 const BackgroundStatusPage = lazy(
   () => import("../components/views/BackgroundStatusPage"),
 );
@@ -376,14 +375,10 @@ export const routes: RouteObject[] = [
     ),
   },
 
-  // Loop 管理中心
+  // 2026-12-03（Agent 治理）：Loop 管理与定时任务同源，已合并到 `/cron`。
   {
     path: "/loops",
-    element: (
-      <AuthGuard>
-        <LoopPanel />
-      </AuthGuard>
-    ),
+    element: <Navigate to="/cron" replace />,
   },
 
   // 后台任务运行状况（Dream 记忆整理 + Buddy 成长）
@@ -409,17 +404,11 @@ export const routes: RouteObject[] = [
   // Inbox 路由已删除（2026-09-10 复查）：能力现由聊天内 InboxBlock 卡片承载（走 /v1/inbox API），
   // 通知中心为弹窗（notificationStore.openPanel），/inbox 页面零驱动方。
 
-  // 任务页（2026-10-30 用户裁定）：`/tasks` 改挂「定时任务」页（CronPage）。
-  // 2026-10-31 用户二次裁定：原 `TasksPage`（任务聚合收件箱）**正式下线并删除** ——
-  // 其数据源 `GET /v1/tasks` 读的 `tasks` 表实测 0 行（进去只有空状态，issue #25），
-  // 且 M10-C 已裁定 `tasks` 仅保留 API + 服务层、不提供页面入口。
+  // 2026-12-03（Agent 治理）：`/tasks` 与 `/cron` 曾是同一页面的重复入口；
+  // 导航已去重，旧链接重定向到 `/cron`。
   {
     path: "/tasks",
-    element: (
-      <AuthGuard>
-        <CronPage />
-      </AuthGuard>
-    ),
+    element: <Navigate to="/cron" replace />,
   },
 
   // 频道管理

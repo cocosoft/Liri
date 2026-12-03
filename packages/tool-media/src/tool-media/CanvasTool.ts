@@ -214,14 +214,18 @@ export class CanvasTool extends BaseTool {
     {
       name: 'width',
       type: 'number',
-      description: 'Canvas width in pixels',
+      description: 'Canvas width in pixels (1-8192; default 800)',
       required: false,
+      minimum: 1,
+      maximum: 8192,
     },
     {
       name: 'height',
       type: 'number',
-      description: 'Canvas height in pixels',
+      description: 'Canvas height in pixels (1-8192; default 600)',
       required: false,
+      minimum: 1,
+      maximum: 8192,
     },
     {
       name: 'backgroundColor',

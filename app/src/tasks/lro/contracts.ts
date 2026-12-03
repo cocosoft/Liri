@@ -19,6 +19,11 @@ export interface PdcaStatus {
   planId: string;
   phase: PdcaPhase;
   /**
+   * 2026-12-03（Agent 治理 P2-3）：当前阶段对应的 PDCA 角色 ID
+   * （planner / executor / reviewer；decide 与终态为 undefined）。
+   */
+  roleId?: string;
+  /**
    * 2026-11-07（真机）：会话与描述随状态一并返回 —— 否则同一任务的详情接口在
    * 「内存（重启前）」与「检查点（重启后）」两条路径字段不一致（列表接口已合并）。
    */
@@ -97,51 +102,22 @@ export interface RoleConfig {
   systemPrompt: string;
 }
 
-export const PLANNER_ROLE: RoleConfig = {
-  name: 'Planner',
-  // 规划阶段用推理强模型（对齐 `modelRouter.DEFAULT_PHASE_TASK_MAP.plan`）
-  taskType: 'coding',
-  useTools: false,
-  systemPrompt:
-    '你是一个任务规划师。分析用户需求，将复杂任务拆解为可执行的步骤序列。每个步骤需包含验收标准（完成后可验证的标准）。只输出分析结果，不执行任何代码或文件修改。\n' +
-    '【验收标准必须"可被工具输出直接证明"】判定规则：执行完该步骤后，用**一次**工具调用的输出即可直接判定真假。\n' +
-    // 2026-11-19（B 项）：文件名的具体值**必须来自工作区快照**，避免凭空点名（真机 `pdca_mwn8sp00`
-    // 把不存在的 `app/src/tasks/lro/index.ts` 写进硬验收，该步先天不可能通过）。
-    '✅ 正例：`file_read 读取 <路径> 返回内容等于 <值>`；`glob 在 <目录> 下能列出 <快照中出现过的文件名>`；' +
-    '`grep 在 <文件> 中命中 <文本>`。\n' +
-    '❌ 反例（禁止出现）：字节级/编码级要求（"严格 N 字节"、"UTF-8 无 BOM"、"无多余换行或空格"、校验和/哈希）；' +
-    '**以 shell（`bash`/`powershell`）作为判定动作**（如"bash 执行 dir 的输出包含 X"——shell 受安全策略门控，可能被硬拒，证据不可保证）；' +
-    '指定"**必须调用**某个具体工具"；需文件系统元数据（权限位/时间戳/磁盘空间）；"可写性（需显式写入测试）"这类间接条件；"执行前后对比"类要求。\n' +
-    '若某点本就无法被证明，改写成**可观察的近似条件**（如"内容等于 X"），**不要叠加不可证修饰**。\n' +
-    // P0-2（2026-11-10）：**工作区事实不再写死在本静态提示词里**。
-    // 原此处有一段「执行环境是一个初始为空的任务工作区（~/.pyapp/workspaces/<taskId>）——
-    // glob/grep 相对它解析、看不到仓库代码、不要规划遍历源码、无 projectId」的硬编码文本；
-    // 但 cwd 对齐会话工作区后，工作区可能**本来就有文件**（真机 `pdca_mw8uz6mf`），
-    // 与执行器侧按 `isWorkspaceEmpty()` 分型的事实**互相矛盾** ⇒ Planner 计划与实际环境错位。
-    // 现由 `workspacePathConstraint(workspace)`（plannerSupport）在**三个** planner 提示词
-    // （首轮规划 / JSON 修复重问 / 验收标准重写）里按真实工作区动态注入，保持单一真源。
-    // P1（2026-11-10）：纯校验步骤属重复劳动 —— 产物读回由 `lro/stepArtifacts` 机械补做、
-    // 验收由 `ReviewGate` 统一判定。规划期就禁止另立步骤（demand 侧另有机械过滤兜底）。
-    '**不要规划"单纯校验 / 读取确认 / 复查 / grep 检查"类步骤**：产物的读回与验收由编排器机械完成，' +
-    '请把校验并入产出该产物的步骤，避免同一产物被反复读写。\n' +
-    '另：涉及文件产物时，优先写成 `file_read 读取 <路径> 返回内容等于 <值>`（该读回由编排器机械保障，必然有证据）；' +
-    '目录类产物写成 `glob 在 <目录> 下能列出 <快照中出现过的名>`。',
-};
+/** PDCA 角色定义的**单一事实源**（2026-12-03，Agent 治理 P2）。 */
+import { resolvePdcaRole } from '../../agent/pdcaRoles';
 
-export const EXECUTOR_ROLE: RoleConfig = {
-  name: 'Executor',
-  // 自主代理全集（文件/终端/代码/搜索/网络/知识库/任务/代理/会话/系统/MCP）
-  taskType: 'agent',
-  useTools: true,
-  systemPrompt:
-    '你是一个任务执行者。严格按照给定的步骤描述和验收标准执行。完成后汇报执行结果。\n' +
-    '【工具使用硬性要求】\n' +
-    '1. 文件读取/写入/编辑**一律**用专用工具：`file_read` / `file_write` / `file_edit`；路径查找用 `glob`；内容检索用 `grep`。\n' +
-    '2. **禁止**使用 shell 管道（`|`）、重定向（`>` `>>`）、命令连接（`&&` `;`）与 .NET 直调（如 `[System.IO.File]::WriteAllText`）——' +
-    '这些会被安全策略直接拒绝（`security_analyzer_deny` / `COMMAND_NOT_ALLOWED`），白白消耗轮次。\n' +
-    '3. 步骤涉及写文件时：写完**必须**用 `file_read` 读回该文件，并在最终回复中**原样给出读回的内容**——这是验收证据。\n' +
-    '4. 汇报必须给出**可核验证据**（工具返回的关键内容），不要只写"已完成"。',
-};
+function toRoleConfig(roleId: string): RoleConfig {
+  const role = resolvePdcaRole(roleId);
+  return {
+    name: role.name,
+    taskType: role.taskType,
+    useTools: role.useTools,
+    systemPrompt: role.systemPrompt,
+  };
+}
+
+export const PLANNER_ROLE: RoleConfig = toRoleConfig('planner');
+
+export const EXECUTOR_ROLE: RoleConfig = toRoleConfig('executor');
 
 /** 步骤执行器回传的工具调用（与 `ParsedToolCall` 同形） */
 export interface ExecutorToolCall {

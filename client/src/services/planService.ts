@@ -149,6 +149,8 @@ export interface PdcaStatus {
   taskId: string;
   planId: string;
   phase: string;
+  /** 2026-12-03（Agent 治理 P2-3）：当前阶段对应的 PDCA 角色 ID */
+  roleId?: string;
   description: string;
   plan?: Plan;
   /** P2-F：阶段链进度（无 `plan` 时展示；仅 checkpoint 回退路径返回） */
@@ -178,6 +180,14 @@ export interface PdcaStatus {
   workspace?: string;
   /** 列表摘要：最近活动时间（后端按此倒序，见 `POST /v1/pdca/list`） */
   updatedAt?: string;
+  /** 生命周期事件（含 2026-12-03 新增的 `roleId` 归因） */
+  lifecycle?: Array<{
+    phase: string;
+    status: string;
+    timestamp: number;
+    detail?: string;
+    roleId?: string;
+  }>;
 }
 
 /** 列表返回（摘要 + 分页元信息；2026-11-08 起后端不再返回全量完整状态） */

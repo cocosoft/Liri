@@ -12,8 +12,53 @@ import { applySelfWakeCronWire } from '../selfwake/cronBridge';
 import type { CronJob, CronJobResult } from './types';
 import type { SchedulerCallbacks } from './CronScheduler';
 import { getLogger } from '@openliri/infra/monitoring';
+import { handleError } from '@openliri/infra/error';
+// P1-4（2026-12-03）：循环持续失败 → 结构化 attention（有归属会话时进收件箱）
+import {
+  inboxManager,
+  type InboxSubmitInput,
+} from '@openliri/service/runtime/InboxManager';
 
 const logger = getLogger('GlobalCronScheduler');
+
+/**
+ * P1-4：把「定时任务连续失败」变成一件**需要用户决定的事**。
+ *
+ * 无归属会话（`sessionKey` 缺失）时无处投递 ⇒ 静默跳过（告警日志仍由调用方写）。
+ * `submit` 可注入：单测不必触碰真实 Inbox/SQLite，生产默认走全局 `inboxManager`。
+ */
+export function notifyCronFailureAttention(
+  job: CronJob,
+  reason: string,
+  submit: (item: InboxSubmitInput, sessionId: string) => Promise<unknown> = (
+    item,
+    sessionId
+  ) => inboxManager.submit(item, sessionId)
+): void {
+  if (!job.sessionKey) return;
+  void submit(
+    {
+      sessionId: job.sessionKey,
+      type: 'question',
+      title: `定时任务连续失败：${job.name}`,
+      message: reason,
+      offlineCapable: false,
+      source: 'cron',
+      options: ['重试', '禁用'],
+      attention: {
+        question: '该定时任务连续失败，是否重试或禁用？',
+        ticketId: job.id,
+      },
+    },
+    job.sessionKey
+  ).catch((err: unknown) => {
+    handleError(err, {
+      module: 'tasks:cron:alert',
+      action: 'submitAttention',
+      context: { jobId: job.id },
+    });
+  });
+}
 
 let instance: CronScheduler | null = null;
 let store: CronJobStore | null = null;
@@ -57,13 +102,15 @@ export async function ensureGlobalCronSchedulerStarted(
   const rl = new CronRunLog(resolveDbPath());
   await rl.init();
 
-  // 简单日志告警
+  // P1-4（2026-12-03）：告警不只写日志 —— 有归属会话时提交结构化 attention，
+  // 让用户能看到「哪个任务连续失败、要不要重试/禁用」。
   const alertService = new CronAlertService((job, reason, count) => {
     logger.warn('Cron 告警', {
       jobName: job.name,
       reason,
       consecutiveErrors: count,
     });
+    notifyCronFailureAttention(job, reason);
   });
 
   const baseExecutor = callbacks?.executeJob ?? defaultExecutor;

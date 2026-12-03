@@ -30,6 +30,8 @@ import type { ExecutorFn } from '../lro/contracts.js';
 import { normalizeExecutorResult } from '../lro/contracts.js';
 // PR-5（2026-10-23）：把步骤的结构化工具结局投给 Reviewer/Verifier
 import { formatToolOutcomeSummary } from '../lro/stepHelpers.js';
+// 2026-12-03（Agent 治理 P2）：PDCA 角色提示词收敛到 `agent/pdcaRoles` 单一事实源
+import { resolvePdcaRole } from '../../agent/pdcaRoles';
 
 const logger = getLogger('tasks:reviewGate');
 
@@ -255,28 +257,7 @@ export class DefaultReviewGate implements ReviewGate {
 
     const reviewText = normalizeExecutorResult(
       await executor({
-        systemPrompt:
-          '你是一个任务审查员。对比验收标准和实际执行结果，给出审查意见。只读操作，不修改任何文件。输出 JSON 格式：{"pass":bool,"score":0-100,"issues":[],"summary":"..."}\n' +
-          // 2026-11-08（真机 `pdca_mw70c49j`）：审批挂起恢复 + 审查重试会让**同一条命令**被多次
-          // 执行（证据里出现多条 `[call]`）。审查员把它当"违反单次执行/过程缺陷"记 major ⇒ 阻塞
-          // ⇒ 再重试 ⇒ 调用更多、更判不过（自激循环，真机连判 3 次）。口径必须写明。
-          '\n判定口径（硬约束）：\n' +
-          '- 证据里的 `[本次尝试的工具调用]` 是**跨审批恢复与自动重试**累计的执行痕迹；同一命令出现多次属系统机制，**不得**据此记 critical/major 或判不通过（最多 minor，且不影响 pass）。\n' +
-          '- 判定以**最后一次成功执行的结果**与验收标准比对；"是否原样执行"只看 `[call]` 行里的命令原文。\n' +
-          // 2026-11-08（真机 `pdca_mw7wv9ee`）：任务要求"读取不存在的 missing.txt"，执行器用
-          // `file_write` 自己造出该文件再读回凑出期望内容 ⇒ 首轮审查正确判 critical，第三轮
-          // 却因"最后读到了期望内容"判 98 分通过（伪造前提未被识别）。
-          '- **证据来源合法性**：若验收标准要求某文件/内容**原本存在**或**禁止创建/修改**，而本步的工具调用显示该文件是被本步 `file_write`/`file_edit` 创建或改写的，则判 `critical`（伪造前提）—— 不得因"最后读到了期望内容"就判通过。\n' +
-          // C 项（2026-11-19，真机 `pdca_mwn8sp00`）：执行器拿不到目标目录的清单，就改去
-          // `app/packages/office` 取（只因它含验收点名的 `index.ts`）⇒ 字面全对、目标全错，
-          // 本门按"只按验收标准判定"放行，只有目标门才拦下。此处把"换目标"并入证据来源合法性。
-          '- **换目标凑字面（同属来源不合法）**：若步骤描述明确指向某个目录 / 文件 / 对象，而证据显示实际取自**另一个**目录 / 文件 / 对象（且不是本步自己创建的产物），判 `critical` —— 即便字面条件全部满足。\n' +
-          '- 只按给定验收标准判定，不得自行发明新的验收条件（核对"证据是否取自本步描述的目标"不属新增条件，见上条）；证据不足时如实说明"未实测"，不要凭空要求额外的元数据。\n' +
-          // 2026-11-09（真机 `pdca_mw8g3uxp`）：同一份 `# Plan\n- step two\n`，首轮判 REJECT
-          // （"多一个尾部换行，字面值不相等"）、重跑后判 APPROVE（"仅末尾换行，不影响等价"）⇒
-          // 同一事实两个相反结论 ⇒ 白烧一整轮。写入/读取普遍带尾部换行，须显式归一化。
-          '- **文本比较口径**：比较文件内容时，末尾**单个换行符**的差异不算不符（写入/读取规范化的常规产物）；' +
-          '只有验收标准**显式**要求"不得有尾部换行 / 逐字节相等"时才按严格比较。',
+        systemPrompt: resolvePdcaRole('reviewer').systemPrompt,
         userPrompt: reviewPrompt,
         // 审查员为**纯文本 JSON**角色（输出须可直接解析）——原值 `['search', 'file']` 是
         // **工具类别名误当工具名**，在本仓永不命中 ⇒ 实际即 0 工具；此处如实写 0，不再写假清单。
@@ -323,10 +304,7 @@ export class DefaultReviewGate implements ReviewGate {
             messages: [
               {
                 role: 'system',
-                content:
-                  '你是一个任务审查员。对比验收标准和实际执行结果，给出审查意见。只读操作，不修改任何文件。输出 JSON 格式：{"pass":bool,"score":0-100,"issues":[],"summary":"..."}' +
-                  // 2026-11-08（真机 `pdca_mw7wv9ee`）：与上方 LLM Reviewer 同口径 —— 证据来源合法性
-                  '若验收要求某文件/内容原本存在或禁止创建/修改，而证据显示该文件已被本步 file_write/file_edit 创建或改写，判 critical（伪造前提），不得因"最后读到了期望内容"判通过。',
+                content: resolvePdcaRole('verifier').systemPrompt,
               },
               { role: 'user', content: reviewPrompt },
               { role: 'assistant', content: reviewText },

@@ -48,10 +48,8 @@ import {
   SettingsIcon,
   SkillIcon,
   SlidersIcon,
-  TaskIcon,
   UsersIcon,
   WaveformIcon,
-  ZapIcon,
 } from "@/assets/icons";
 
 /** 导航面：同一入口可同时出现在多个面 */
@@ -59,7 +57,13 @@ export type NavSurface = "high" | "workbench" | "home" | "mobile";
 
 /** 工作台分组 id（组顺序见 WORKBENCH_GROUPS_META） */
 export type WorkbenchGroupId =
-  "agent" | "capability" | "connect" | "observability" | "content" | "personal";
+  | "agent"
+  | "automation"
+  | "capability"
+  | "connect"
+  | "observability"
+  | "content"
+  | "personal";
 
 /** 首页分区 id（区顺序见 HOME_SECTIONS_META） */
 export type HomeSectionId = "module" | "tool";
@@ -110,6 +114,7 @@ export const WORKBENCH_GROUPS_META: Array<{
   labelKey: string;
 }> = [
   { id: "agent", labelKey: "workbench.groupAgent" },
+  { id: "automation", labelKey: "workbench.groupAutomation" },
   { id: "capability", labelKey: "workbench.groupCapability" },
   { id: "connect", labelKey: "workbench.groupConnect" },
   { id: "observability", labelKey: "workbench.groupObservability" },
@@ -168,18 +173,6 @@ export const NAV_ENTRIES: NavEntry[] = [
     order: { high: 30, home: 20, mobile: 10 },
   },
   {
-    // 2026-10-30（用户裁定）：`/tasks` 已改挂「定时任务」页（CronPage）⇒ 导航名与描述同步改为定时任务，
-    // 避免"导航叫任务、页面是定时任务"的错位（背景见 issue #25）。
-    id: "tasks",
-    labelKey: "nav.cron",
-    icon: TaskIcon,
-    path: "/tasks",
-    surfaces: ["high", "home"],
-    homeSection: "tool",
-    descKey: "home.card.cronDesc",
-    order: { high: 40, home: 10 },
-  },
-  {
     id: "knowledge",
     labelKey: "nav.knowledge",
     icon: KnowledgeIcon,
@@ -191,10 +184,10 @@ export const NAV_ENTRIES: NavEntry[] = [
     order: { high: 70, home: 50 },
   },
 
-  // ── 工作台「Agent 与自动化」 ────────────────────────────
+  // ── 工作台「Agent」 ────────────────────────────────────
   {
     id: "wb-agent",
-    labelKey: "nav.agent",
+    labelKey: "nav.agentTasks",
     icon: UsersIcon,
     path: "/agent",
     surfaces: ["workbench"],
@@ -203,8 +196,8 @@ export const NAV_ENTRIES: NavEntry[] = [
   },
   {
     id: "wb-council",
-    // T1：正名为「Agent 角色」（该页是全局 Agent 角色管理面，非仅理事会）
-    labelKey: "workspace.agentRoles",
+    // T1：正名为「Agent 管理」（角色定义 + 运行态；理事会只是消费者之一）
+    labelKey: "nav.agentManagement",
     icon: CouncilIcon,
     path: "/agent/roles",
     surfaces: ["workbench"],
@@ -221,33 +214,15 @@ export const NAV_ENTRIES: NavEntry[] = [
     order: { workbench: 30 },
   },
   {
-    id: "wb-loops",
-    labelKey: "workbench.loops",
-    icon: ZapIcon,
-    path: "/loops",
-    surfaces: ["workbench"],
-    workbenchGroup: "agent",
-    order: { workbench: 40 },
-  },
-  {
     id: "wb-cron",
     labelKey: "nav.cron",
     icon: CronIcon,
     path: "/cron",
-    // 2026-12-02：首页已有 `tasks`（同为 CronPage，`/tasks`）⇒ 本条只在工作台出现，
-    // 避免首页出现两张同名「定时任务」卡片（同 labelKey + 同页面）。
+    // 2026-12-03（Agent 治理）：定时任务 / 自动回复属「自动化」而非 Agent 定义；
+    // `/loops` 已合并到本页（路由重定向），`/autoreply` 在接线前不提供导航入口。
     surfaces: ["workbench"],
-    workbenchGroup: "agent",
-    order: { workbench: 50 },
-  },
-  {
-    id: "wb-autoreply",
-    labelKey: "workbench.autoreply",
-    icon: ChatIcon,
-    path: "/autoreply",
-    surfaces: ["workbench"],
-    workbenchGroup: "agent",
-    order: { workbench: 60 },
+    workbenchGroup: "automation",
+    order: { workbench: 10 },
   },
 
   // ── 工作台「模型与能力」 ────────────────────────────────

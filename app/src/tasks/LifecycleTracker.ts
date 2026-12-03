@@ -22,6 +22,8 @@ export interface LifecycleEvent {
   status: TaskStatus;
   timestamp: number;
   detail?: string;
+  /** 2026-12-03（Agent 治理 P2-3）：事件发生时 PDCA 阶段对应的角色 ID（无则省略） */
+  roleId?: string;
 }
 
 /** 任务需实现的生命周期方法 */
@@ -48,8 +50,19 @@ export class LifecycleTracker {
   private events: LifecycleEvent[] = [];
   private currentPhase: LifecyclePhase = 'created';
 
-  record(phase: LifecyclePhase, status: TaskStatus, detail?: string): void {
-    this.events.push({ phase, status, timestamp: Date.now(), detail });
+  record(
+    phase: LifecyclePhase,
+    status: TaskStatus,
+    detail?: string,
+    roleId?: string
+  ): void {
+    this.events.push({
+      phase,
+      status,
+      timestamp: Date.now(),
+      detail,
+      ...(roleId ? { roleId } : {}),
+    });
     this.currentPhase = phase;
     logger.info('Lifecycle phase transition', {
       phase,

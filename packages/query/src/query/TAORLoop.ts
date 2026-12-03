@@ -13,6 +13,7 @@ import { configManager } from '@openliri/infra/config';
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { getLogger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
+import { recordTaorLoopRun } from './taor/loopRunReport.js';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error';
 // B2-3（2026-09-23）：文案**唯一来源**；2026-10-21 模板下沉 `constants/goalTemplates`
@@ -1668,7 +1669,11 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     if (!this._runInitialized) {
       this._initRunState();
     }
-    return yield* super.run(input);
+    try {
+      return yield* super.run(input);
+    } finally {
+      recordTaorLoopRun(this.taorConfig.sessionId, this.startTime, this.getTerminationReason());
+    }
   }
 
   /**

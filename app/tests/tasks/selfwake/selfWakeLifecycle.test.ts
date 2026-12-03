@@ -159,6 +159,36 @@ describe('自唤醒状态机（批次 2 / A3）', () => {
     expect(saved?.attempts).toBe(3);
   });
 
+  it('permanent 失败（权限/参数）⇒ 一次即 failed，不消耗 3 次预算', async () => {
+    const store = new WakeStore();
+    const svc = new SelfWakeService(store, LONG_TICK);
+    const sid = 'sess-permanent';
+    const now = Date.now();
+    await store.save(sid, [
+      {
+        id: 'perm-wake',
+        kind: WakeKind.TIMER,
+        status: 'pending',
+        sessionId: sid,
+        taskId: 't-perm',
+        createdAt: now,
+        triggerAt: now - 1000,
+      },
+    ]);
+
+    setSelfWakeResumeHandler(async () => ({
+      ok: false,
+      error: 'permission denied',
+    }));
+
+    await svc.fire('perm-wake');
+
+    const saved = (await store.load(sid)).find((e) => e.id === 'perm-wake');
+    expect(saved?.status).toBe('failed');
+    expect(saved?.attempts).toBe(1);
+    expect(saved?.lastError).toBe('permission denied');
+  });
+
   it('并发 fire ⇒ CAS 只放行一方续跑（tick 重扫 + 短时 timer 不双跑）', async () => {
     const store = new WakeStore();
     const svc = new SelfWakeService(store, LONG_TICK);

@@ -3376,10 +3376,9 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-15-POLL-INTERVAL-MS","k":"notes","i":0,"c":"取证：3 处同名 `POLL_INTERVAL_MS` **全为文件内私有**（全仓 7 处 = 定义 1 + 用法 ×3，无 export 面）；取值 8000/5000/2000 分属三域 ⇒ 按域消歧、**数值一字未改**、**零跨文件复改**。本片跨 app/client 双侧（两侧 tsconfig 均验）。同族非本键 `POLL_INTERVAL"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-15-POLL-INTERVAL-MS","k":"notes","i":1,"c":"` ×3 未动。效果：241 → 240 键。验证：typecheck 0 · 守卫 31 pass/0 fail · 5 门禁 exit 0。边界：未跑全量。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-15-POLL-INTERVAL-MS","k":"code#0","i":0,"c":"packages/channels/src/channels/bluebubbles/monitor.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-15-POLL-INTERVAL-MS","k":"code#1","i":0,"c":"client/src/components/settings/AgentTaskSettings.tsx"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-15-POLL-INTERVAL-MS","k":"code#2","i":0,"c":"app/src/ai/providers/ReplicateProvider.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-15-POLL-INTERVAL-MS","k":"code#3","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-15-POLL-INTERVAL-MS","k":"code#4","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-15-POLL-INTERVAL-MS","k":"code#1","i":0,"c":"app/src/ai/providers/ReplicateProvider.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-15-POLL-INTERVAL-MS","k":"code#2","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-15-POLL-INTERVAL-MS","k":"code#3","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-15-POLL-INTERVAL-MS","k":"tests#0","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-16-DEFAULT-THROTTLE-MS","k":"title","i":0,"c":"硬编码治理 · 「同名常量」B5-2 第十六项：`DEFAULT_THROTTLE_MS` ×3 按渠道消歧（Discord/Matrix/MS Teams 流式节流）⇒ `lint:consts` 240 → 239 键（−1）"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-16-DEFAULT-THROTTLE-MS","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §8（同名常量）+ CS01/CS05 + SB03/SB05"}

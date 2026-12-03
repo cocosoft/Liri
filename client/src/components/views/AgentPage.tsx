@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import { useAgentStore } from "../../stores/agent";
 import { useNavigationStore } from "../../stores/navigationStore";
 import { SkeletonCard } from "../common/Skeleton";
@@ -18,6 +19,7 @@ function AgentPage() {
     getTaskProgress,
   } = useAgentStore();
   const setActivePage = useNavigationStore((s) => s.setActivePage);
+  const navigate = useNavigate();
   const [taskName, setTaskName] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const expandedPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -59,16 +61,23 @@ function AgentPage() {
     pending:
       "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
     running: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+    blocked:
+      "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400",
     completed:
       "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
     failed: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
+    killed: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400",
+    lost: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400",
   };
 
   const statusText: Record<string, string> = {
     pending: t("agent.taskStatusPending"),
     running: t("agent.taskStatusRunning"),
+    blocked: t("agent.taskStatusBlocked"),
     completed: t("agent.taskStatusCompleted"),
     failed: t("agent.taskStatusFailed"),
+    killed: t("agent.taskStatusKilled"),
+    lost: t("agent.taskStatusLost"),
   };
 
   return (
@@ -78,12 +87,21 @@ function AgentPage() {
           <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
             {t("agent.taskPageTitle")}
           </h2>
-          <button
-            onClick={() => setActivePage("chat")}
-            className="px-3 py-1.5 text-sm bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded"
-          >
-            {t("agent.backToChat")}
-          </button>
+          <div className="flex items-center gap-2">
+            {/* P0-4：与「Agent 管理」互相跳转，降低找不到角色配置的概率 */}
+            <button
+              onClick={() => navigate("/agent/roles")}
+              className="px-3 py-1.5 text-sm bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded"
+            >
+              {t("nav.agentManagement")}
+            </button>
+            <button
+              onClick={() => setActivePage("chat")}
+              className="px-3 py-1.5 text-sm bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded"
+            >
+              {t("agent.backToChat")}
+            </button>
+          </div>
         </div>
 
         {error && (

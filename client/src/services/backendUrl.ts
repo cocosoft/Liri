@@ -26,6 +26,23 @@ export function getBackendBaseUrl(): string {
   return _backendBase;
 }
 
+/**
+ * 构造后端文件二进制服务 URL（`/api/file/html/*`，支持图片/HTML 等 MIME）。
+ *
+ * 用途：本地绝对路径（项目 `output/` 等）不在 `/v1/images/static` 安全根内，
+ * 直接拼静态 URL 会 403；此入口与 `FileLink` 预览共用同一文件访问白名单。
+ */
+export function buildBackendFileHtmlUrl(filePath: string): string {
+  const normalized = filePath.replace(/\\/g, "/");
+  const encoded = normalized
+    .split("/")
+    .filter(Boolean)
+    .map(encodeURIComponent)
+    .join("/");
+  if (!encoded) return filePath;
+  return `${getBackendBaseUrl()}/api/file/html/${encoded}`;
+}
+
 export function getBackendPort(): number {
   return _port;
 }

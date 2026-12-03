@@ -16,6 +16,18 @@ interface Props {
 }
 
 export default function AnalysisResultCard({ data }: Props) {
+  /**
+   * 2026-12-03：工具输出是**按分支嵌套**的（`{metadata}` / `{colors,metadata}` /
+   * `{content,metadata}` / `{comparison}`），此前只检查顶层字段 ⇒ metadata/colors/content/
+   * compare 四个分支全部落到裸 JSON 兜底。这里同时检查嵌套与旧版顶层两种形态。
+   */
+  const colors = (data.colors as Record<string, unknown> | undefined) ?? data;
+  const content = (data.content as Record<string, unknown> | undefined) ?? data;
+  const metadata =
+    (data.metadata as Record<string, unknown> | undefined) ?? data;
+  const comparison =
+    (data.comparison as Record<string, unknown> | undefined) ?? data;
+
   // 根据 data 的结构判断分析类型
   if (data.text !== undefined || data.blocks !== undefined) {
     return <OcrResult data={data} />;
@@ -23,22 +35,40 @@ export default function AnalysisResultCard({ data }: Props) {
   if (data.objects !== undefined || data.count !== undefined) {
     return <ObjectDetectionResult data={data} />;
   }
-  if (data.colors && data.content) {
+  if (colors && content && data.colors && data.content) {
     return <FullAnalysisResult data={data} />;
   }
-  if (data.dominantColors || data.palette) {
+  if (
+    colors.dominantColors !== undefined ||
+    colors.palette !== undefined ||
+    data.dominantColors !== undefined ||
+    data.palette !== undefined
+  ) {
     return <ColorAnalysisResult data={data} />;
   }
-  if (data.sizeCategory || data.isSquare !== undefined) {
+  if (
+    content.sizeCategory !== undefined ||
+    content.isSquare !== undefined ||
+    data.sizeCategory !== undefined ||
+    data.isSquare !== undefined
+  ) {
     return <ContentAnalysisResult data={data} />;
   }
-  if (data.sameDimensions !== undefined) {
+  if (
+    comparison.sameDimensions !== undefined ||
+    data.sameDimensions !== undefined
+  ) {
     return <CompareAnalysisResult data={data} />;
   }
   if (data.description) {
     return <VisionAnalysisResult data={data} />;
   }
-  if (data.fileSize !== undefined || data.format) {
+  if (
+    metadata.fileSize !== undefined ||
+    metadata.format !== undefined ||
+    data.fileSize !== undefined ||
+    data.format !== undefined
+  ) {
     return <MetadataResult data={data} />;
   }
 

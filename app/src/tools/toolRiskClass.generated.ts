@@ -11,7 +11,9 @@ export const TOOL_RISK_CLASSES: Readonly<Record<string, ToolRiskClass>> = {
   browser_vision: 'external',
   code_analysis: 'read',
   create_project: 'write',
+  get_tool_result: 'read',
   knowledge_save: 'write',
+  list_tool_calls: 'read',
   lsp: 'write',
   media_delete: 'write',
   media_deleteBatch: 'write',
@@ -30,6 +32,7 @@ export const TOOL_RISK_CLASSES: Readonly<Record<string, ToolRiskClass>> = {
   media_video_extract_thumbnail: 'write',
   read_project_file: 'read',
   recall_memory: 'read',
+  session_lookup: 'read',
   write_project_file: 'write',
 };
 
@@ -43,5 +46,6 @@ export const TOOL_RISK_PER_ACTION: ReadonlySet<string> = new Set([
   'skill',
   'sleep',
   'task_list',
+  'workflow:run-template',
   'worktree',
 ]);

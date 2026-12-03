@@ -22,12 +22,14 @@
 // T1.1（2026-08-23）：dedupeToolCallBlocks 合并去重测试
 import { describe, it, expect } from "vitest";
 import {
+  cacheToolResult,
   collectApprovalInboxIds,
   dedupeToolCallBlocks,
   hasPendingApproval,
   hasPendingApprovalCard,
   markApprovalResolvedInMessages,
   parseApprovalSignal,
+  parseToolResultObject,
   preferToolResult,
   resolveApprovalFlags,
   resolvedApprovalInboxIds,
@@ -522,5 +524,33 @@ describe("markApprovalResolvedInMessages（审批提交后即时对账）", () =
       { role: "assistant", blocks: [inbox("box-2", "replied")] },
     ] as Array<{ role?: string; blocks?: MessageBlock[] }>;
     expect(markApprovalResolvedInMessages(replied, "box-2").changed).toBe(false);
+  });
+});
+
+describe("parseToolResultObject — 工具结果形态归一（2026-12-02）", () => {
+  it("对象结果原样返回", () => {
+    const value = { images: [{ url: "/v1/images/static/a.png" }] };
+    expect(parseToolResultObject(value)).toBe(value);
+  });
+
+  it("字符串 JSON 结果解析为对象", () => {
+    expect(parseToolResultObject('{"filePath":"C:\\\\tmp\\\\a.txt"}')).toEqual({
+      filePath: "C:\\tmp\\a.txt",
+    });
+  });
+
+  it("截断字符串由全量结果缓存兜底", () => {
+    cacheToolResult("call_truncated", '{"filePath":"C:\\\\tmp\\\\a.txt"}');
+    expect(
+      parseToolResultObject(
+        '{"filePath":"C:\\\\tmp\\\\a.tx…',
+        "call_truncated",
+      ),
+    ).toEqual({ filePath: "C:\\tmp\\a.txt" });
+  });
+
+  it("非 JSON 文本 / 数组返回 null（调用方降级展示原文）", () => {
+    expect(parseToolResultObject("已显示 1 张图片")).toBeNull();
+    expect(parseToolResultObject("[1,2,3]")).toBeNull();
   });
 });

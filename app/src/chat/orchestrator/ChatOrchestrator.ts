@@ -55,6 +55,10 @@ import { ensureAwaitingApprovalNotice } from './awaitingApprovalNotice.js';
 // 2026-11-20（残留 2）：tool_calls 声明形状唯一入口（嵌套形，CS01 归一化）
 import { toToolCallDeclarations } from '../utils/toolCallDeclarations.js';
 import {
+  GET_TOOL_RESULT_TOOL,
+  LIST_TOOL_CALLS_TOOL,
+} from '../manager/toolDefinitions.js';
+import {
   lintMermaidBlocks,
   formatMermaidIssues,
 } from '@openliri/infra/utils/mermaidLint';
@@ -866,24 +870,7 @@ export class ChatOrchestrator {
       toolResultRegistry.getRoundCount(session.id) > 0 ||
       ctx.windowed === true
     ) {
-      ctx.toolDefinitions.push(
-        {
-          type: 'function',
-          function: {
-            name: 'get_tool_result',
-            description: '获取工具执行结果',
-            parameters: { type: 'object', properties: {} },
-          },
-        } as ToolDefinition,
-        {
-          type: 'function',
-          function: {
-            name: 'list_tool_calls',
-            description: '列出工具调用',
-            parameters: { type: 'object', properties: {} },
-          },
-        } as ToolDefinition
-      );
+      ctx.toolDefinitions.push(GET_TOOL_RESULT_TOOL, LIST_TOOL_CALLS_TOOL);
     }
     // C 阶段（P1）：分页切窗生效 → 提供 session_lookup 取回被切原文
     if (ctx.windowed === true) {

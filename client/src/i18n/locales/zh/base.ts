@@ -262,6 +262,8 @@ const zhBase = {
     projects: "项目",
     calendar: "日历",
     agent: "Agent 管理",
+    agentTasks: "Agent 任务",
+    agentManagement: "Agent 管理",
     tasks: "任务",
     cron: "定时任务",
     /** §4.3-11：账户菜单（侧栏底部头像直达入口） */

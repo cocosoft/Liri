@@ -39,9 +39,7 @@ const RECENT_MAX = 6;
 const SEARCH_ALIASES: Record<string, string[]> = {
   "wb-agent": ["智能体", "agent"],
   "wb-council": ["角色", "role"],
-  "wb-cron": ["定时", "计划", "schedule"],
-  "wb-loops": ["循环", "自动化", "loop"],
-  "wb-autoreply": ["自动回复", "reply"],
+  "wb-cron": ["定时", "计划", "循环", "自动化", "schedule", "loop"],
   "wb-office": ["办公", "文档", "邮件", "日历", "office"],
   "wb-media": ["媒体", "图片", "视频", "media"],
   "wb-models": ["模型", "供应商", "provider", "model"],

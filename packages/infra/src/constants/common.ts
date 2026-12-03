@@ -171,6 +171,12 @@ export const EFFECT_DEFAULT_LATER_MS = MS_PER_MINUTE;
 export const EFFECT_RETRY_BASE_MS = 30_000;
 /** P38：effects 失败退避封顶 @kind A */
 export const EFFECT_MAX_RETRY_MS = 30 * MS_PER_MINUTE;
+/** P1-2（2026-12-03）：循环失败退避 —— 复用 effects 曲线（rate_limit 取 2 倍基数） @kind A */
+export const FAILURE_TRANSIENT_BACKOFF_BASE_MS = EFFECT_RETRY_BASE_MS;
+/** @kind A */
+export const FAILURE_RATE_LIMIT_BACKOFF_BASE_MS = EFFECT_RETRY_BASE_MS * 2;
+/** @kind A */
+export const FAILURE_BACKOFF_MAX_MS = EFFECT_MAX_RETRY_MS;
 /**
  * P38-b：`effect_attempting` 的陈旧窗口 —— 超过该时长才允许被再次领取（崩溃自愈）。
  * 与 `SettlementOutbox.CLAIM_STALE_MS` 同值，保持两套投递台账的语义一致。 @kind A

@@ -60,11 +60,14 @@ import {
   templateToDefinition,
   templateWorkflowName,
 } from './workflowTemplateAssembly';
+import {
+  WORKFLOW_TEMPLATE_TOOL_GOVERNANCE,
+  WORKFLOW_TEMPLATE_TOOL_NAME,
+} from './workflowTemplateToolGovernance';
+
+export { WORKFLOW_TEMPLATE_TOOL_NAME };
 
 const logger = getLogger('workspace:workflowTemplateTool');
-
-/** 工具名（运行期注册名；与 `office:*` 同类，不在内建名生成物内） */
-export const WORKFLOW_TEMPLATE_TOOL_NAME = 'workflow:run-template';
 
 /** 可执行模板的**简要清单**（含步骤工具名；供模型选择） */
 export interface RunnableTemplateBrief {
@@ -365,11 +368,11 @@ export function registerWorkflowTemplateTool(): boolean {
    */
   registerRuntimeToolMeta(WORKFLOW_TEMPLATE_TOOL_NAME, {
     category: 'assist',
-    pack: 'workspace',
-    riskClass: 'write',
+    pack: WORKFLOW_TEMPLATE_TOOL_GOVERNANCE.pack ?? 'workspace',
+    riskClass: WORKFLOW_TEMPLATE_TOOL_GOVERNANCE.riskClass,
     // `list`=read / `run`=write（见 `riskClassFor`）⇒ 设置页显示「按操作」
-    riskPerAction: true,
-    readOnly: false,
+    riskPerAction: WORKFLOW_TEMPLATE_TOOL_GOVERNANCE.riskPerAction,
+    readOnly: WORKFLOW_TEMPLATE_TOOL_GOVERNANCE.readOnly,
   });
 
   if (getToolRegistry().getTool(WORKFLOW_TEMPLATE_TOOL_NAME)) {

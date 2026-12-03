@@ -43,8 +43,11 @@ export const enKnowledgeAgentic = {
     unknownTask: "Unknown task",
     taskStatusPending: "Pending",
     taskStatusRunning: "Running",
+    taskStatusBlocked: "Blocked",
     taskStatusCompleted: "Completed",
     taskStatusFailed: "Failed",
+    taskStatusKilled: "Killed",
+    taskStatusLost: "Lost",
     resultLabel: "Result:",
     errorLabel: "Error:",
     subTasksLabel: "Subtasks ({{n}}):",
@@ -55,6 +58,18 @@ export const enKnowledgeAgentic = {
     advancedDesc:
       "Configure agent strategy, Swarm orchestration, execution trajectory, and identity parameters",
     swarmOrchestration: "Swarm Orchestration",
+    customRole: "User role",
+    builtinRole: "Built-in agent",
+    pdcaRole: "PDCA role",
+    currentRole: "Current role",
+    roleUsage: "Role usage",
+    strategyWiredHint:
+      "The selected strategy is used as the default when subagent_type is not specified.",
+    swarmWiredHint:
+      "The Swarm view comes from the agent catalog (built-in + DB roles); active and recent runs are shown below.",
+    soulHint:
+      "Edit SOUL.md (personality definition) here; it is injected into the system prompt after saving.",
+    soulEmpty: "SOUL content cannot be empty",
     needProjectWorkspace:
       "Swarm orchestration and model binding only apply to project workspaces. Select or create a project first.",
     // —— AgentRuntimePanel (runtime panel) ——
@@ -297,9 +312,9 @@ export const enKnowledgeAgentic = {
     intelligence: "Intelligence",
     // T1 (2026-09-21): renamed from `council: "Council"` — the key only serves `/agent/roles`,
     // which is the management surface for Liri's global agent roles (council is one consumer).
-    agentRoles: "Agent Roles",
+    agentRoles: "Agent Management",
     agentRolesDesc:
-      "The single source of truth for Liri agent roles — shared by council debates and subagents (subagent_type).",
+      "The single source of truth for Liri agent roles — shared by council debates and subagents (subagent_type). Active subagents and recent runs are shown below.",
     cost: "Cost",
     workflow: "Workflow",
     templates: "Templates",

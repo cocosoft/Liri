@@ -23,6 +23,8 @@ import { PDCA_PHASE_FAILED } from '@modules/tasks/phases';
 import type { PdcaPhase } from '@modules/tasks/phases';
 import type { ReviewDecision } from '../PlanReview';
 import type { PdcaStatus, PdcaMetrics } from './contracts.js';
+// 2026-12-03（Agent 治理 P2-3）：阶段 → 角色归因
+import { roleIdForPdcaPhase } from '../../agent/pdcaRoles';
 
 const logger = getLogger('tasks:longRunning');
 
@@ -129,6 +131,8 @@ export function projectPdcaStatus(view: PdcaReportView): PdcaStatus {
     taskId: view.taskId,
     planId: view.planId || '',
     phase: view.phase,
+    // 2026-12-03（Agent 治理 P2-3）：状态投影带出当前阶段角色（内存/检查点同口径）
+    roleId: roleIdForPdcaPhase(view.phase) ?? undefined,
     // 2026-11-07（真机）：会话/描述随状态投影 —— 否则详情接口在「内存（重启前）」与
     // 「检查点（重启后）」两条路径字段不一致；两者都取自计划（createPlan 时已落库）。
     ...(plan?.sessionId ? { sessionId: plan.sessionId } : {}),

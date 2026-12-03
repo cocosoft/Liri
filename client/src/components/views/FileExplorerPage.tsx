@@ -7,6 +7,7 @@ import { useToastStore } from "../../stores/toastStore";
 import { SkeletonTable } from "../common/Skeleton";
 import SearchInput from "../common/SearchInput";
 import { fileService } from "../../services/fileService";
+import { buildBackendFileHtmlUrl } from "../../services/backendUrl";
 import type {
   FileEntry,
   FileCategory,
@@ -283,10 +284,24 @@ function FileExplorerPage() {
     async (entry: { name: string; path: string; size?: number }) => {
       try {
         setPreviewLoading(true);
+        const fileType = getFilePreviewType(entry.name);
+
+        // 2026-12-03：图片走文件白名单二进制服务，不能经 /v1/files/read 按文本读取
+        //（否则 content 是乱码，<img src={content}> 必裂图）。
+        if (fileType === "image") {
+          setPreviewFile({
+            name: entry.name,
+            path: entry.path,
+            content: buildBackendFileHtmlUrl(entry.path),
+            type: fileType,
+            size: entry.size,
+          });
+          return;
+        }
+
         const detail: FileReadDetail = await fileService.readFileDetail(
           entry.path,
         );
-        const fileType = getFilePreviewType(entry.name);
 
         setPreviewFile({
           name: entry.name,

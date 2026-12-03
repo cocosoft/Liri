@@ -212,6 +212,11 @@
       "file": "shared/types/a2a.ts",
       "exportName": "A2A_TERMINAL_STATES",
       "reason": "**派生筛选集**（A2ATaskState 的终态子集，供协议判定），非状态定义本身"
+    },
+    {
+      "file": "packages/infra/src/system/loopRuns.ts",
+      "exportName": "LOOP_RUN_STATUSES",
+      "reason": "append-only 运行台账的**行结论标签**（每行写入即终态：succeeded/failed/aborted），无状态迁移、无崩溃残留 ⇒ 不是需要启动对账的编排状态机（R09-009 的 reconcile 不适用）；登记进目录会迫使编造一个不存在的对账策略"
     }
   ]
 }

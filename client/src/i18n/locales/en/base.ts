@@ -268,6 +268,8 @@ const enBase = {
     projects: "Projects",
     calendar: "Calendar",
     agent: "Agents",
+    agentTasks: "Agent Tasks",
+    agentManagement: "Agent Management",
     tasks: "Tasks",
     cron: "Cron",
     /** §4.3-11: account menu (sidebar bottom avatar entry) */

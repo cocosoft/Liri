@@ -33,23 +33,6 @@ async function tryTauri<T>(
   }
 }
 
-function createMemoryAgentService() {
-  return {
-    listTasks: async (): Promise<AgentTask[]> => [],
-    executeTask: async (
-      name: string,
-      _params?: Record<string, unknown>,
-    ): Promise<AgentTask> => ({
-      id: `local-${Date.now()}`,
-      name,
-      status: "completed",
-      result: "Agent execution unavailable",
-      created_at: Date.now(),
-    }),
-    cancelTask: async (_id: string): Promise<void> => {},
-  };
-}
-
 export interface AgentProgress {
   agentId: string;
   state: string;
@@ -85,7 +68,7 @@ export const agentService = {
         handleClientError(e, { module: "services:agent", action: "listTasks" });
         const result = await tryTauri<AgentTask[]>("list_agent_tasks");
         if (result) return result;
-        return createMemoryAgentService().listTasks();
+        throw e;
       }
     });
   },
@@ -110,7 +93,7 @@ export const agentService = {
       handleClientError(e, { module: "services:agent", action: "getTaskLogs" });
       const result = await tryTauri<string[]>("get_agent_task_logs", { id });
       if (result) return result;
-      return [];
+      throw e;
     }
   },
 
@@ -127,16 +110,7 @@ export const agentService = {
         params as unknown as Record<string, unknown>,
       );
       if (result) return result;
-      const task: AgentTask = {
-        id: `local-${Date.now()}`,
-        name: params.name,
-        status: "pending",
-        created_at: Date.now(),
-      };
-      if (params.description) {
-        task.description = params.description;
-      }
-      return task;
+      throw e;
     }
   },
 
@@ -162,7 +136,7 @@ export const agentService = {
             params,
           });
           if (result) return result;
-          return createMemoryAgentService().executeTask(name, params);
+          throw e;
         }
       },
     );
@@ -181,9 +155,7 @@ export const agentService = {
         ...params,
       });
       if (result) return result;
-      const tasks = await agentService.listTasks();
-      const task = tasks.find((t) => t.id === id);
-      return task ? { ...task, ...params } : null;
+      throw e;
     }
   },
 
@@ -194,6 +166,7 @@ export const agentService = {
       handleClientError(e, { module: "services:agent", action: "deleteTask" });
       const result = await tryTauri<void>("delete_agent_task", { id });
       if (result !== null) return;
+      throw e;
     }
   },
 
@@ -204,7 +177,7 @@ export const agentService = {
       handleClientError(e, { module: "services:agent", action: "cancelTask" });
       const result = await tryTauri<void>("cancel_agent_task", { id });
       if (result !== null) return;
-      return createMemoryAgentService().cancelTask(id);
+      throw e;
     }
   },
 
@@ -218,7 +191,7 @@ export const agentService = {
       });
       const result = await tryTauri<AgentTask[]>("list_agent_task_history");
       if (result) return result;
-      return [];
+      throw e;
     }
   },
 
@@ -250,7 +223,7 @@ export const agentService = {
           newStatus: string;
           timestamp: number;
         }[];
-      return [];
+      throw e;
     }
   },
 
@@ -318,7 +291,8 @@ export const agentService = {
         action: "getTaskOutput",
       });
       const result = await tryTauri<string>("get_task_output", { taskId });
-      return result || "";
+      if (result !== null) return result;
+      throw e;
     }
   },
 

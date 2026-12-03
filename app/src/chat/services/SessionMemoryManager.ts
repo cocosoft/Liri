@@ -18,9 +18,16 @@ const logger = getLogger('chat:memoryManager');
  * 提炼结果写入 memory.md，供后续对话上下文注入
  */
 export class SessionMemoryManager {
+  /**
+   * @param getLlmClient **惰性读取** LLM 客户端（2026-12-03）。
+   *
+   * 真机 `session_mx750bpp9ba2bf2918`：`wireChatFacades` 在 ChatManager 构造期装配本类，
+   * 而 `setLLMClient()` 在之后才被调用 ⇒ 构造期捕获的是 `undefined`，记忆提炼永远走
+   * 「无 LLM」降级分支（只会把用户原话追加进 memory.md）。改为运行时读取。
+   */
   constructor(
     private sessionAccess: SessionAccessFacade,
-    private llmClient: ToolAwareClient | undefined,
+    private getLlmClient: () => ToolAwareClient | undefined,
     private chatSessions: Map<string, ChatSession>
   ) {}
 
@@ -61,7 +68,7 @@ export class SessionMemoryManager {
 
       if (result.shouldTrigger) {
         // fire-and-forget: LLM 智能提炼 → memory.md
-        const llmClient = this.llmClient;
+        const llmClient = this.getLlmClient();
         const session = this.chatSessions.get(sessionId);
         if (llmClient && session) {
           setImmediate(async () => {

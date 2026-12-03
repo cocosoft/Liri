@@ -643,8 +643,15 @@ export function createChatManagerTAORDeps(
           }
 
           // P1-5: 报告结果给 CascadeAbortManager — Bash/写错误触发级联中止
+          // 2026-12-03：透传 `failureKind` —— 安全拦截/权限拒绝等"未执行"失败不得级联
+          // （真机 `session_mx750bpp9ba2bf2918`：被安全门拒绝的 bash 让同批后续工具被跳过）
           const hasError = !!toolResult.error;
-          cascadeManager.reportResult(tc.name, !hasError, toolResult.error);
+          cascadeManager.reportResult(
+            tc.name,
+            !hasError,
+            toolResult.error,
+            toolResult.failureKind
+          );
 
           // 审批等待态判定（对齐 ReActToolLoop 遗漏 2）：审批等待工具返回
           // { result: { pendingApproval: true } }（error 为 undefined），不触发

@@ -342,9 +342,10 @@ export async function estimateMessagesTokensCooperative(
  * （此时 `tokens` 仅为**下界**）；否则扫完返回精确总和（与
  * `estimateMessagesTokensCooperative` **同口径、同缓存**）。
  *
- * 判据正确性：调用方传 `capTokens = 上下文窗口`，而决策侧 `factor ≥ 1.2`
- * ⇒ `capped=true` 时必有 `ratio = factor × (tokens + output) / limit ≥ 1.2 > compact 阈值`
- * ⇒ 结论必为 `trigger`，与全量估算一致（单调性：和只会随包含更多消息而增大）。
+ * 判据正确性：调用方传 `capTokens = 上下文窗口` ⇒ `capped=true` 即"真实输入 ≥ 窗口"。
+ * **不得假设校准因子 ≥ 1.2**：因子由真实 usage 学习，可能 <1，把下界乘小会误判 `warn`
+ * （真机 `session_mx750bpp9ba2bf2918`）。决策侧必须显式处理 `capped` ⇒ `trigger`
+ * （见 `UnifiedTokenTracker.decideCompaction`），与全量估算一致（单调性：和只随包含更多消息而增大）。
  */
 export async function estimateMessagesTokensCooperativeFromTail(
   messages: readonly { role?: string; content?: string | unknown }[],

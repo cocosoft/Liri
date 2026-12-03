@@ -498,8 +498,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
     _context: ToolUseContext
   ): Promise<ToolResult> {
     try {
-      const { action, title, content, filename } =
-        input as unknown as PDFInput;
+      const { action, title, content, filename } = input as unknown as PDFInput;
 
       // 2026-11-28（11-26 盘点 §7.11）：声明面只保留 `generate`；`extract` / `info`
       // **仅作为旧调用/直调的入口**保留（命中即 fail-closed 并给出替代路径）

@@ -1733,13 +1733,14 @@ export async function* runStreamMessage(
         },
         { model: turnModel || '', sessionId: session.id },
         {
-          commit: async (before, after) =>
+          commit: async (before, after, envelope) =>
             (
               await commitCompactionToSession({
                 host,
                 session,
                 beforeMessages: before,
                 afterMessages: after,
+                summaryEnvelope: envelope,
               })
             ).committed,
         }

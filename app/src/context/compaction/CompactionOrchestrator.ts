@@ -559,7 +559,8 @@ export class CompactionOrchestrator {
        */
       commit?: (
         beforeMessages: ChatMessage[],
-        afterMessages: ChatMessage[]
+        afterMessages: ChatMessage[],
+        summaryEnvelope?: unknown
       ) => Promise<boolean>;
     }
   ): Promise<boolean> {
@@ -586,7 +587,8 @@ export class CompactionOrchestrator {
     options?: {
       commit?: (
         beforeMessages: ChatMessage[],
-        afterMessages: ChatMessage[]
+        afterMessages: ChatMessage[],
+        summaryEnvelope?: unknown
       ) => Promise<boolean>;
     }
   ): Promise<boolean> {
@@ -647,7 +649,11 @@ export class CompactionOrchestrator {
     // 2026-12-03：后台压缩也必须事件化 + 持久化（否则重启回全量、摘要不可重建）。
     // 提交失败 ⇒ 放弃写回（A-4），不改内存。
     if (options?.commit) {
-      const committed = await options.commit(snapshotMessages, result.messages);
+      const committed = await options.commit(
+        snapshotMessages,
+        result.messages,
+        result.summaryEnvelope
+      );
       if (!committed) {
         logger.warn(
           'compaction:bg_commit_rejected — 压缩结果未能事件化/持久化，放弃写回',
@@ -682,7 +688,8 @@ export class CompactionOrchestrator {
     options?: {
       commit?: (
         beforeMessages: ChatMessage[],
-        afterMessages: ChatMessage[]
+        afterMessages: ChatMessage[],
+        summaryEnvelope?: unknown
       ) => Promise<boolean>;
     }
   ): Promise<boolean> {

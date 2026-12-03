@@ -564,13 +564,14 @@ export class ChatOrchestrator {
             },
             { model: options?.model || '', sessionId: session.id },
             {
-              commit: async (before, after) =>
+              commit: async (before, after, envelope) =>
                 (
                   await commitCompactionToSession({
                     host: this.host,
                     session,
                     beforeMessages: before,
                     afterMessages: after,
+                    summaryEnvelope: envelope,
                   })
                 ).committed,
             }

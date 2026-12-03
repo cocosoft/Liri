@@ -82,14 +82,22 @@ describe("KnowledgePage", () => {
 
 describe("AgentPage", () => {
   it("renders title and input", () => {
-    render(<AgentPage />);
+    render(
+      <MemoryRouter>
+        <AgentPage />
+      </MemoryRouter>,
+    );
 
     expect(screen.getByText("Agent 任务")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("输入任务名称...")).toBeInTheDocument();
   });
 
   it("shows empty task state", async () => {
-    render(<AgentPage />);
+    render(
+      <MemoryRouter>
+        <AgentPage />
+      </MemoryRouter>,
+    );
 
     await waitFor(() => {
       expect(screen.getByText("暂无任务")).toBeInTheDocument();
@@ -97,7 +105,11 @@ describe("AgentPage", () => {
   });
 
   it("renders action buttons", () => {
-    render(<AgentPage />);
+    render(
+      <MemoryRouter>
+        <AgentPage />
+      </MemoryRouter>,
+    );
 
     expect(screen.getByText("执行")).toBeInTheDocument();
     expect(screen.getByText("刷新")).toBeInTheDocument();

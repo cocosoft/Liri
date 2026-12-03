@@ -28,9 +28,10 @@ export function recordLifecycle(input: {
   phase: LifecyclePhase;
   status: TaskStatus;
   detail?: string;
+  roleId?: string;
 }): void {
-  const { taskId, lifecycle, phase, status, detail } = input;
-  lifecycle.record(phase, status, detail);
+  const { taskId, lifecycle, phase, status, detail, roleId } = input;
+  lifecycle.record(phase, status, detail, roleId);
   const history = lifecycle.getHistory();
   const prev = history.length >= 2 ? history[history.length - 2] : undefined;
   void flushLifecycleAudit(

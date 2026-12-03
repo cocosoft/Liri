@@ -522,7 +522,12 @@ export interface WorkflowStep {
   type: 'manual' | 'auto' | 'review';
   /** 依赖的步骤 ID 列表 */
   dependsOn?: string[];
-  /** 建议的 Agent 角色 */
+  /**
+   * 建议的 Agent 角色。
+   *
+   * @deprecated 2026-12-03（Agent 治理）：全仓**零读取方**（仅定义/内建模板字面量/测试）。
+   * 模板执行绑定的是 `steps[].tool`，不是角色；接线或删除前请先按 `code-deletion.md` 核查。
+   */
   suggestedAgentRole?: string;
   /** 预计耗时（分钟） */
   estimatedMinutes?: number;

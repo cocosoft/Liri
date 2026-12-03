@@ -38,6 +38,11 @@ import {
 } from '@openliri/infra/error';
 import { LifecycleTracker } from './LifecycleTracker';
 import type { LifecycleEvent, LifecyclePhase } from './LifecycleTracker';
+// 2026-12-03（Agent 治理）：生命周期 + 循环台账单一入口（实现见 lro/pdcaLifecycle）
+import {
+  recordPdcaLifecycle,
+  type LoopStopReason,
+} from './lro/pdcaLifecycle.js';
 import { goalMetricsService } from './db/GoalMetricsService';
 import {
   createAgentIsolation,
@@ -127,8 +132,8 @@ import { runGoalConvergenceGate } from './lro/goalConvergence.js';
 // U-02（2026-10-19）：`/goal start` 目标 ↔ PDCA 终态绑定
 import { settleGoalById } from './goal/goalRunBinding.js';
 import { finalizeEscalation } from './lro/escalationFinalize.js';
-// U-22（2026-11-09）：生命周期记录/审计转发外移（守 R04-001 行数上限）
-import { recordLifecycle } from './lro/lifecycleAudit.js';
+// U-22（2026-12-03）：步骤 TAORLoop 工厂注册点外移（守 R04-001 行数上限）
+import { getStepLoopFactory } from './lro/stepLoopFactory.js';
 import {
   recordGoalStageMetric,
   runAdaptationEvolutionHook,
@@ -483,21 +488,24 @@ export class LongRunningTaskOrchestrator {
     await this._persistCheckpoint(); // P0(M2)：阶段变更即落盘步骤级快照（跨重启恢复）
   }
 
-  /**
-   * 1-3（2026-09-03）：lifecycle 统一记录入口 —— 内存轨迹 + fire-and-forget 审计转发。
-   * 实现外移到 `./lro/lifecycleAudit`（守 R04-001 行数上限）。
-   */
+  /** lifecycle 统一记录入口（内存轨迹 + 审计转发 + loop_runs 终态；实现见 `./lro/pdcaLifecycle`） */
   private _recordLifecycle(
     phase: LifecyclePhase,
     status: TaskStatus,
-    detail?: string
+    detail?: string,
+    stopReason?: LoopStopReason
   ): void {
-    recordLifecycle({
+    recordPdcaLifecycle({
       taskId: this.taskId,
       lifecycle: this.lifecycle,
       phase,
       status,
       detail,
+      stopReason,
+      pdcaPhase: this.phase,
+      sessionId: this._sessionId ?? undefined,
+      policyVersion: this._policySnapshot?.commandPolicyVersion,
+      startedAt: this._startedAt,
     });
   }
   getTaskId(): string {
@@ -1506,7 +1514,12 @@ export class LongRunningTaskOrchestrator {
     await this.setPhase('completed');
     this.auditReport = this.generateReport();
     this.persistAuditReport(this.auditReport);
-    this._recordLifecycle('finalized', TaskStatus.COMPLETED, 'PDCA completed');
+    this._recordLifecycle(
+      'finalized',
+      TaskStatus.COMPLETED,
+      'PDCA completed',
+      'loop_completed'
+    );
     // S2（2026-08-13）：阶段边界落库 goal_metrics（row_type='stage'）
     // T-②02：落库后读回按 turn 预算消耗速率判定目标偏差（顺序保证见 _evaluateGoalDeviation）
     void this._recordGoalStageMetric('pdca_completed').then(() =>
@@ -1564,7 +1577,8 @@ export class LongRunningTaskOrchestrator {
       TaskStatus.FAILED,
       hasEscalated
         ? 'PDCA escalated (replan pending)'
-        : `PDCA failed: ${failureReason ?? 'unknown'}`
+        : `PDCA failed: ${failureReason ?? 'unknown'}`,
+      hasEscalated ? 'loop_blocked' : 'loop_error'
     );
     void this._recordGoalStageMetric('pdca_failed').then(() =>
       this._evaluateGoalDeviation()
@@ -1732,7 +1746,12 @@ export class LongRunningTaskOrchestrator {
       }
     }
     this.stepLoops.clear();
-    this._recordLifecycle('finalized', TaskStatus.FAILED, 'Aborted by user');
+    this._recordLifecycle(
+      'finalized',
+      TaskStatus.FAILED,
+      'Aborted by user',
+      'loop_aborted'
+    );
     // Gap D（1-0c，2026-09-03）：中止必须落 checkpoint 终态 —— 原实现仅落库 goal_metrics、不写 checkpoint ⇒ phase 停留中止前值，/goal list（按 phase∈completed/failed/abort 过滤）不过滤、scan 不回收该任务。
     // 注：LRTO.PdcaPhase 不含 'abort'（bridge 层类型含），此处直接写 checkpoint 文件；`hasPush` 决定是否补中止回执。
     const hasPush = Boolean(this._onTaskMessage);
@@ -1947,31 +1966,11 @@ setInterval(
   30 * 60 * 1000
 ).unref();
 
-/** 步骤编排所用 TAORLoop 工厂的签名（与 `PdcaLauncher.deps.taorLoopFactory` 一致） */
-export type StepLoopFactory = (
-  sessionId: string,
-  opts?: { maxTurnsMultiplier?: number; privateInstance?: boolean }
-) => TAORLoop;
-
-/**
- * 步骤 TAORLoop 工厂（进程级，由 chat 层在启动时注册一次）。
- *
- * **2026-10-08（长程任务「执行不了」根因修复）**：`getOrCreateOrchestrator()` 原先
- * **从不注入** TAORLoop ⇒ 经该入口启动的任务（前端「用编排推进」按钮 = `POST /v1/pdca/start`、
- * CLI `/goal start`）每个步骤都退化为「**纯 LLM 文本执行**」：模型既看不到工具、也无处执行
- * 工具调用。事故 `pdca_muz3wada` 实测即此路径（日志 `进入默认 executor 路径…hasTAORLoop:false`，
- * 9 步 / 0 次工具调用 ⇒ 审查全不过 ⇒ `PDCA_GOAL_NOT_CONVERGED`）。
- * 此前仅 `PdcaLauncher`（会话内升级 / 阶段链）显式注入过 ⇒ **同一编排器两条入口行为分裂**。
- */
-let stepLoopFactory: StepLoopFactory | undefined;
-
-/**
- * 注册步骤 TAORLoop 工厂（chat 层启动时调用；未注册 ⇒ 退回纯文本执行，不报错）。
- * 传 `undefined` 可清除注册（测试还原进程级状态用）。
- */
-export function setStepLoopFactory(factory: StepLoopFactory | undefined): void {
-  stepLoopFactory = factory;
-}
+/** 步骤 TAORLoop 工厂：实现与注册点已外移到 `./lro/stepLoopFactory`（公开面保持不变） */
+export {
+  setStepLoopFactory,
+  type StepLoopFactory,
+} from './lro/stepLoopFactory.js';
 
 export function getOrCreateOrchestrator(
   taskId: string
@@ -1980,8 +1979,9 @@ export function getOrCreateOrchestrator(
   if (!orchestrator) {
     orchestrator = new LongRunningTaskOrchestrator(taskId);
     // 工厂可用 ⇒ 步骤走 TAOR 分支（真实工具执行）；否则回退默认 executor（纯文本）
-    if (stepLoopFactory) {
-      orchestrator.setTAORLoopFactory(stepLoopFactory);
+    const factory = getStepLoopFactory();
+    if (factory) {
+      orchestrator.setTAORLoopFactory(factory);
     }
     activeOrchestrators.set(taskId, orchestrator);
   }

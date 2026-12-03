@@ -305,6 +305,9 @@ export class AgentRegistry {
    * **零副作用**：本方法不修改注册表、不写缓存之外的状态，也不改变既有
    * `discoverAgents()` 调用方（CouncilOrchestrator 等）的任何行为。
    *
+   * ⚠️ **预留能力（2026-12-03 治理核对）**：生产代码**当前无调用方**（仅测试使用）。
+   * 它不是死码（类型与测试完整），但也**未被接线**；接入前请先补 SPEC 说明选人条件来源。
+   *
    * @param targets 待分配的目标（空数组 ⇒ 空结果 + 空图）
    * @param sessionId 可选 session（透传给 `discoverAgents` 的缓存隔离）
    */

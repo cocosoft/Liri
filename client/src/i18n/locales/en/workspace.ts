@@ -1040,7 +1040,8 @@ const enWorkspace = {
     checkingNow: "Checking...",
   },
   workbench: {
-    groupAgent: "Agent & Automation",
+    groupAgent: "Agent",
+    groupAutomation: "Automation",
     groupCapability: "Models & Capabilities",
     groupConnect: "Access & Credentials",
     groupObservability: "Observability & Security",
@@ -1174,6 +1175,21 @@ const enWorkspace = {
     modelInherit: "(Use the chat model from Task Routing)",
     modelHint:
       "Once selected, this model is used when the role is delegated to; otherwise the default model from Task Routing is used.",
+    allowedTools: "Tool allowlist",
+    allowedToolsPlaceholder: "e.g. file_read, glob, grep",
+    allowedToolsHint:
+      "Empty = unrestricted; when set, only these tools are available.",
+    disallowedTools: "Tool denylist",
+    disallowedToolsPlaceholder: "e.g. bash, file_write",
+    disallowedToolsHint:
+      "Excluded on top of the allowlist; empty = no extra exclusions.",
+    usageRuns: "{{count}} runs",
+    builtinAgentsTitle: "Built-in subagents (read-only)",
+    builtinAgentsDesc:
+      "Built-in agent types shipped with the code (general / explore / plan, etc.); source of truth is BUILTIN_AGENTS in tool-agent.",
+    pdcaRolesTitle: "PDCA built-in roles (read-only)",
+    pdcaRolesDesc:
+      "Role definitions for Plan / Do / Check; prompts are sourced from agent/pdcaRoles.ts.",
     weight: "Weight",
     sortOrder: "Order",
     allowDelegate: "Allow this role to delegate subagents",

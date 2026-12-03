@@ -58,6 +58,43 @@ export function getToolResultFull(toolCallId: string): string | undefined {
 }
 
 /**
+ * 把工具结果归一为对象（2026-12-02）。
+ *
+ * 历史消息与流式 `tool/result` 落盘的都是**字符串**；渲染层若直接按对象读，
+ * 会出现图片卡「没有可显示的图片」、文件列表漏掉 `result.filePath` 等问题。
+ * 截断后的 JSON 由全量结果缓存兜底（`getToolResultFull`）。
+ *
+ * @returns 解析出的对象；数组 / 非 JSON 文本返回 `null`（调用方自行降级展示原文）
+ */
+export function parseToolResultObject(
+  raw: unknown,
+  toolCallId?: string,
+): Record<string, unknown> | null {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    return raw as Record<string, unknown>;
+  }
+  if (typeof raw !== "string") return null;
+
+  const candidates = [raw];
+  const full = toolCallId ? getToolResultFull(toolCallId) : undefined;
+  if (full && full !== raw) candidates.push(full);
+
+  for (const candidate of candidates) {
+    const text = candidate.trim();
+    if (!text) continue;
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      // 非 JSON（旧版纯文本结果）⇒ 交由调用方降级展示原文
+    }
+  }
+  return null;
+}
+
+/**
  * P0-1（2026-11-06）：消息列表里是否已有**待处理**的审批卡片。
  *
  * 用途：流式回合以「等待审批」收尾后判断是否需要补拉消息。

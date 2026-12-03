@@ -64,6 +64,21 @@ describe('P4b：PDFTool extract/info fail-closed（原为假成功）', () => {
     expect(JSON.stringify(r)).not.toContain('unknown');
   });
 
+  it('info 缺 filepath ⇒ 仍优先归因能力缺失（env_unavailable，不误导为补参数即可）', async () => {
+    const r = await tool.execute({ action: 'info' }, CTX);
+    expect(r.success).toBe(false);
+    expect(r.failureKind).toBe('env_unavailable');
+    expect(String(r.error)).toContain('file_read');
+    expect(String(r.error)).not.toContain('filepath is required');
+  });
+
+  it('extract 缺 filepath ⇒ 仍优先归因能力缺失（env_unavailable）', async () => {
+    const r = await tool.execute({ action: 'extract' }, CTX);
+    expect(r.success).toBe(false);
+    expect(r.failureKind).toBe('env_unavailable');
+    expect(String(r.error)).not.toContain('filepath is required');
+  });
+
   it('generate 路径未被误伤（其报错与 pdf-parse 无关）', async () => {
     const r = await tool.execute({ action: 'generate' }, CTX);
     expect(r.success).toBe(false); // 缺 title/content ⇒ 校验失败

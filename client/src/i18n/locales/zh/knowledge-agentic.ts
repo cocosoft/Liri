@@ -43,8 +43,11 @@ export const zhKnowledgeAgentic = {
     unknownTask: "未知任务",
     taskStatusPending: "等待中",
     taskStatusRunning: "运行中",
+    taskStatusBlocked: "已阻塞",
     taskStatusCompleted: "已完成",
     taskStatusFailed: "失败",
+    taskStatusKilled: "已终止",
+    taskStatusLost: "丢失",
     resultLabel: "结果:",
     errorLabel: "错误:",
     subTasksLabel: "子任务 ({{n}}):",
@@ -54,6 +57,17 @@ export const zhKnowledgeAgentic = {
     advancedTitle: "Agent 高级管理",
     advancedDesc: "配置 Agent 策略、Swarm 编排、执行轨迹和身份参数",
     swarmOrchestration: "Swarm编排",
+    customRole: "用户角色",
+    builtinRole: "内置代理",
+    pdcaRole: "PDCA 角色",
+    currentRole: "当前角色",
+    roleUsage: "角色使用",
+    strategyWiredHint:
+      "所选策略会作为未显式指定 subagent_type 时的默认执行策略。",
+    swarmWiredHint:
+      "Swarm 视图来自 Agent 目录（内置 + DB 角色）；活跃与最近运行见下方。",
+    soulHint: "此处编辑 SOUL.md（人格定义），保存后会注入系统提示。",
+    soulEmpty: "SOUL 内容不能为空",
     needProjectWorkspace:
       "Swarm 编排与模型绑定仅对项目工作空间生效，请先在「项目」中选择或创建一个项目。",
     // —— AgentRuntimePanel（运行态面板）——
@@ -289,9 +303,9 @@ export const zhKnowledgeAgentic = {
     intelligence: "智能分析",
     // T1（2026-09-21）：原 `council: "委员会"` —— 该键只服务 `/agent/roles` 一个入口，
     // 而该页是「Liri 全局 Agent 角色」的管理面（理事会只是消费者之一）⇒ 正名为 agentRoles
-    agentRoles: "Agent 角色",
+    agentRoles: "Agent 管理",
     agentRolesDesc:
-      "Liri 全局 Agent 角色单一数据源：理事会辩论与子代理（subagent_type）共用同一份配置。",
+      "Liri 全局 Agent 角色单一数据源：理事会辩论与子代理（subagent_type）共用同一份配置；下方同时展示活跃子代理与最近运行台账。",
     cost: "费用",
     workflow: "工作流",
     templates: "模板",

@@ -33,6 +33,7 @@ import { checkDailyBudget } from '@modules/query/dailyBudgetGate.js';
 // Task 5（债二-预算挂起续跑）：日预算耗尽挂起落点（协调器 + 特性开关）
 import { getBudgetSuspendCoordinator } from '@modules/query/budgetSuspend.js';
 import { feature } from '@openliri/kernel';
+import { recordReactLoopRun } from './loopRunReport';
 import type {
   ReActLoopConfig,
   ReasonResult,
@@ -243,6 +244,7 @@ export class ReActToolLoop extends ReActLoop<
    * ⇒ 守卫从"防御性"变为"必要性"（N1）。
    */
   private _terminalSettled = false;
+  private _loopStartedAt = Date.now();
   /**
    * 二期 F3-1（2026-09-23 修复计划 §六）：终止副作用（落 Goal）的 **pending promise**。
    *
@@ -422,7 +424,7 @@ export class ReActToolLoop extends ReActLoop<
     input: ToolLoopInput
   ): AsyncGenerator<ReActEvent, Message> {
     this.resetRunState();
-    this._initToolTurnBudget();
+    this.toolTurnBudget._initToolTurnBudget();
     this.config.maxIterations = this._resolveDynamicMaxIterations().max;
     return yield* super.run(input);
   }
@@ -534,7 +536,7 @@ export class ReActToolLoop extends ReActLoop<
       options: this.ctx.options,
       queueSteering: (text, source) => this.queueSteering(text, source),
       resolveDynamicMaxIterations: () => this._resolveDynamicMaxIterations(),
-      publishToolTurnBudget: () => this._publishToolTurnBudget(),
+      publishToolTurnBudget: () => this.toolTurnBudget._publishToolTurnBudget(),
       isConvergeSteeringPrompted: () => this.convergeSteeringPrompted,
       setConvergeSteeringPrompted: (value) => {
         this.convergeSteeringPrompted = value;
@@ -564,18 +566,7 @@ export class ReActToolLoop extends ReActLoop<
     this.toolTurnBudget._recordPendingTodo(todoData);
   }
 
-  /** 跨 run 预算基线初始化（实现见 `toolTurnBudget`） */
-  private _initToolTurnBudget(): void {
-    this.toolTurnBudget._initToolTurnBudget();
-  }
-
-  /** 内存写：更新 `session.metadata.toolTurnBudget`（实现见 `toolTurnBudget`） */
-  private _publishToolTurnBudget(): void {
-    this.toolTurnBudget._publishToolTurnBudget();
-  }
-
-  /**
-   * 长任务信号（公开读数，供宿主做**运行中分流**判定 —— D3，2026-09-25）。
+  /** 长任务信号（公开读数，供宿主做**运行中分流**判定 —— D3，2026-09-25）。
    * 纯读数、无副作用；宿主（`streamMessageFlow` → `ChatManager`）据此决定是否走既有升级通道接
    * PDCA 编排（闸门见 `chat/longTaskEscalation.ts`）。
    */
@@ -1679,6 +1670,7 @@ export class ReActToolLoop extends ReActLoop<
     this.droppedToolCallsAtStop = 0;
     this._terminalSettled = false;
     this._terminalSettle = null;
+    this._loopStartedAt = Date.now();
     // 缺陷 C（2026-09-25）：扩容快照随 run 归零（`pendingTodos` 队列本身由消费侧自然清空，
     // 无需在此处理）。**归零不等于丢弃**：若本次 run 是**同任务续跑**，紧随其后的
     // `_initTodoExpansion()` 会从 `session.metadata.todoExpansion` 回填（口径与预算基线同源）
@@ -1797,6 +1789,13 @@ export class ReActToolLoop extends ReActLoop<
     this._terminalSettled = true;
 
     const reason = this.getTerminationReason();
+
+    recordReactLoopRun({
+      sessionId: this.ctx.session.id,
+      startedAt: this._loopStartedAt,
+      reason,
+      iteration: this.state.iteration,
+    });
 
     // P1-2（B2-4，2026-09-23）+ 二期 N2：**把"哪些终止落 Goal"从 `if` 分支的物理位置改为
     // 从终止原因派生**（与 D5 同构的修法）。

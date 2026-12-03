@@ -374,6 +374,22 @@ export async function init(): Promise<void> {
       })(),
     ]);
 
+  // 2026-12-03：本地查询工具（session_lookup / get_tool_result / list_tool_calls）由执行入口
+  // 短路返回、不进 ToolRegistry ⇒ 启动时登记运行期元数据，让可见性报表/设置页能看到其风险档
+  // （仍标注「当前未加载」，如实反映覆写无效）。
+  try {
+    const { registerLocalQueryToolMeta } =
+      await import('@modules/chat/manager/toolDefinitions');
+    registerLocalQueryToolMeta();
+    logger.info('本地查询工具元数据已登记', {
+      tools: ['session_lookup', 'get_tool_result', 'list_tool_calls'],
+    });
+  } catch (error) {
+    logger.warning('本地查询工具元数据登记失败（不影响启动）', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+
   // P0-2（2026-11-29 可达性收口）：把「用户工作流模板」域接入**生产启动链** ——
   // seam Provider（`template:<id>` 定义）+ 模型可见工具 `workflow:run-template`。
   // 此前两件事只在 `BootPipelineIntegrator` Phase 5 注册，而该管道**未被生产启动接线**

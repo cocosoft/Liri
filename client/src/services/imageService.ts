@@ -10,6 +10,7 @@ import { toolService } from "./toolService";
 import { httpLegacy as http } from "./httpClient";
 import i18n from "../i18n";
 import { ENDPOINTS } from "./endpoints";
+import { buildBackendFileHtmlUrl } from "./backendUrl";
 
 // ============================================================
 // 类型定义
@@ -228,6 +229,14 @@ export const imageService = {
    * 转为 /v1/images/static/2026-06-27/img_xxx.png
    */
   getImageUrl(filePath: string): string {
+    /**
+     * 2026-12-02：任意本地绝对路径（如项目 `output/` 产物）不在图片静态安全根内，
+     * 拼 `/v1/images/static/<绝对路径>` 会被 403。改走文件访问白名单的二进制服务
+     * （`/api/file/html/*` 支持图片 MIME），与 `FileLink` 预览使用同一安全边界。
+     */
+    if (/^([a-zA-Z]:[\\/]|\/)/.test(filePath)) {
+      return buildBackendFileHtmlUrl(filePath);
+    }
     // 提取 output/images/ 之后的部分
     const match = filePath.match(/output[/\\]images[/\\](.+)$/i);
     if (match) {

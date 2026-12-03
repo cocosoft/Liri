@@ -48,7 +48,12 @@ import {
   getToolCategory,
 } from '../src/tools/toolCategories';
 // 2026-11-28（11-26 盘点 §7.5）：模块工具（media_*）的治理声明，静态驱动追加矩阵行
-import { MEDIA_TOOL_GOVERNANCE } from '../src/tools/moduleToolGovernance';
+import {
+  MEDIA_TOOL_GOVERNANCE,
+  type ModuleToolGovernance,
+} from '../src/tools/moduleToolGovernance';
+import { WORKFLOW_TEMPLATE_TOOL_GOVERNANCE } from '../src/workspace/workflowTemplateToolGovernance';
+import { LOCAL_QUERY_TOOL_GOVERNANCE } from '../src/chat/manager/toolDefinitions';
 // P0（2026-11-22）：判据是纯函数，单测直接 import 本模块（不实例化工具）
 import {
   computeGaps,
@@ -260,7 +265,17 @@ function buildRows(exceptions: ExceptionsFile): {
     .filter((n) => !byName.has(n))
     .sort();
 
-  return { rows: [...rows, ...buildModuleRows()], declaredNotInstantiated };
+  return {
+    rows: [
+      ...rows,
+      ...buildModuleRows([
+        ...MEDIA_TOOL_GOVERNANCE,
+        WORKFLOW_TEMPLATE_TOOL_GOVERNANCE,
+        ...LOCAL_QUERY_TOOL_GOVERNANCE,
+      ]),
+    ],
+    declaredNotInstantiated,
+  };
 }
 
 /**
@@ -270,15 +285,17 @@ function buildRows(exceptions: ExceptionsFile): {
  * 且 `DocModule` 还要连 MCP；矩阵只要"声明是否齐全"，不需要真跑。
  * 这些工具在运行期由模块注册 ⇒ `runtimeRegistered: true`（与内建的 flag-gated 区分）。
  */
-function buildModuleRows(): ToolRow[] {
+function buildModuleRows(
+  governance: readonly ModuleToolGovernance[]
+): ToolRow[] {
   const rows: ToolRow[] = [];
-  for (const gov of [...MEDIA_TOOL_GOVERNANCE].sort((a, b) =>
+  for (const gov of [...governance].sort((a, b) =>
     a.name.localeCompare(b.name)
   )) {
     const base: Omit<ToolRow, 'gaps' | 'acceptedBy' | 'verdict'> = {
       name: gov.name,
-      pack: getCapabilityPackOf(gov.name) ?? null,
-      category: getToolCategory(gov.name),
+      pack: gov.pack ?? getCapabilityPackOf(gov.name) ?? null,
+      category: gov.category ?? getToolCategory(gov.name),
       runtimeRegistered: true,
       effects: {
         sideEffect: gov.effect.sideEffect,
@@ -290,7 +307,8 @@ function buildModuleRows(): ToolRow[] {
       risk: {
         declared: gov.riskClass,
         derived: gov.riskClass,
-        source: 'declared:module',
+        // 按操作分档 ⇒ 与 `riskClassFor` 同口径，走动态声明（不进 TOOL_RISK_CLASSES 整工具定性）
+        source: gov.riskPerAction ? 'declared:dynamic' : 'declared:module',
       },
       readOnly: gov.readOnly,
       destructive: gov.destructive ?? false,
@@ -393,9 +411,7 @@ function buildRiskClassesTs(rows: ToolRow[]): string {
     )
     .sort((a, b) => a.name.localeCompare(b.name));
   const perAction = rows
-    .filter(
-      (r) => r.runtimeRegistered && r.risk.source === 'declared:dynamic'
-    )
+    .filter((r) => r.runtimeRegistered && r.risk.source === 'declared:dynamic')
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((r) => r.name);
   const lines = [

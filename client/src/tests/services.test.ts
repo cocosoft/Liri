@@ -218,22 +218,25 @@ describe("KnowledgeService (backend unavailable)", () => {
   });
 });
 
-describe("AgentService (fallback)", () => {
-  it("listTasks returns empty array", async () => {
-    const tasks = await agentService.listTasks();
-    expect(tasks).toEqual([]);
+describe("AgentService (backend unavailable)", () => {
+  // 2026-12-03（Agent 治理 P0-3）：移除内存假成功兜底 —— 后端不可用时必须如实上抛，
+  // 由页面展示错误，而不是返回 `status=completed` 的假任务。
+  it("listTasks throws when backend unavailable", async () => {
+    await expect(agentService.listTasks()).rejects.toThrow(
+      "Mocked: no backend",
+    );
   });
 
-  it("executeTask returns completed task", async () => {
-    const task = await agentService.executeTask("test-task");
-    expect(task.id).toContain("local-");
-    expect(task.name).toBe("test-task");
-    expect(task.status).toBe("completed");
-    expect(task.result).toContain("unavailable");
+  it("executeTask throws when backend unavailable", async () => {
+    await expect(agentService.executeTask("test-task")).rejects.toThrow(
+      "Mocked: no backend",
+    );
   });
 
-  it("cancelTask resolves successfully", async () => {
-    await expect(agentService.cancelTask("any-id")).resolves.toBeUndefined();
+  it("cancelTask throws when backend unavailable", async () => {
+    await expect(agentService.cancelTask("any-id")).rejects.toThrow(
+      "Mocked: no backend",
+    );
   });
 });
 

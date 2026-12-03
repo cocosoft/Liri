@@ -1063,7 +1063,6 @@ class ArchitectureLinter {
       // 类名含 Cache/ConfigManager/HealthChecker 关键词，但语义是管理本领域配置/缓存
       // （schema 校验、版本回滚、音频指纹、prompt 归一化、breakpoint 决策等），非全局基础设施重复
       'acp\\control-plane\\runtime-cache.ts',
-      'agent\\managers\\AgentConfigManager.ts',
       'ai\\health\\ModelHealthCheck.ts',
       'ai\\prompts\\PromptCacheManager.ts',
       'cost\\DailyCostCache.ts',

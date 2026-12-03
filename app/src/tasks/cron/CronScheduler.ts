@@ -30,6 +30,12 @@ import { CronTimer } from './CronTimer';
 import { resolveCronStaggerMs, resolveStaggerOffsetMs } from './CronStagger';
 import { CronAlertService } from './CronAlertService';
 import type { SchedulerLifecycle } from '@modules/types/schedulerLifecycle';
+// P1-1 / P1-2（2026-12-03）：循环台账 + 统一失败分类/退避
+import { getLoopRunStore } from '@openliri/infra/system/loopRuns';
+import {
+  classifyFailure,
+  retryDelayForFailure,
+} from '@openliri/infra/system/retry';
 
 const logger = getLogger('tasks:cron:scheduler');
 
@@ -580,6 +586,23 @@ export class CronScheduler implements SchedulerLifecycle {
       // P3-2（2026-11-15）：结果落库段外移为 `persistRunOutcome`（判据集中、无投递耦合）
       await this.persistRunOutcome(job, result);
 
+      // P1-1（2026-12-03）：循环运行落 loop_runs（失败 fail-open，不阻断投递）
+      void getLoopRunStore().record({
+        loopType: 'cron',
+        loopKey: job.id,
+        ...(job.sessionKey ? { sessionId: job.sessionKey } : {}),
+        stopReason: result.success ? 'loop_completed' : 'loop_error',
+        triggerKind: 'schedule',
+        retries: result.success ? 0 : (job.consecutiveErrors ?? 0) + 1,
+        startedAt: startTime,
+        endedAt: Date.now(),
+        metadata: {
+          name: job.name,
+          model: result.model ?? null,
+          failureClass: result.success ? null : classifyFailure(result.error),
+        },
+      });
+
       // 投递结果（静默任务跳过通知）
       let deliveryError: string | undefined;
       let nextRunAtMs: number | undefined;
@@ -755,7 +778,7 @@ export class CronScheduler implements SchedulerLifecycle {
         job.scheduleErrorCount ?? 0
       );
 
-      // 达到阈值自动禁用
+      // 达到阈值自动禁用（禁用后不再排下次运行）
       if (newErrors >= maxErrors) {
         const reason = `连续失败 ${newErrors} 次（上限 ${maxErrors}）`;
         await this.store.disableJob(job.id, reason);
@@ -763,6 +786,25 @@ export class CronScheduler implements SchedulerLifecycle {
           jobId: job.id,
           name: job.name,
         });
+      } else {
+        // P1-2（2026-12-03）：统一失败分类 → 退避后再试（transient / rate_limit），
+        // permanent 不额外退避（按原调度），避免"失败后立即被下一次 tick 重跑"。
+        const retryDelay = retryDelayForFailure(
+          result.error,
+          newErrors,
+          classifyFailure(result.error)
+        );
+        if (retryDelay !== null) {
+          await this.store.updateNextRun(
+            job.id,
+            new Date(Date.now() + retryDelay).toISOString()
+          );
+        } else {
+          const nextRun = this.computeNextRun(job);
+          if (nextRun) {
+            await this.store.updateNextRun(job.id, nextRun);
+          }
+        }
       }
 
       // 失败告警（独立于自动禁用，提前触发）

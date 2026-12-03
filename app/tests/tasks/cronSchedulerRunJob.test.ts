@@ -11,10 +11,15 @@
  *
  * 依赖用 Proxy 假件（只记录调用、按需覆写），不触真实 SQLite。
  */
-import { describe, it, expect } from 'bun:test';
+import { afterEach, describe, it, expect } from 'bun:test';
 import { CronScheduler } from '@modules/tasks/cron/CronScheduler';
 import type { CronJobStore } from '@modules/tasks/cron/CronJobStore';
 import type { CronJob, CronJobResult } from '@modules/tasks/cron/types';
+import {
+  setLoopRunStoreForTest,
+  type LoopRunInput,
+  type LoopRunStore,
+} from '@openliri/infra/system/loopRuns';
 
 interface StoreCall {
   method: string;
@@ -71,6 +76,23 @@ const FAIL_RESULT: CronJobResult = {
   error: 'boom',
   durationMs: 5,
 };
+
+/** 收集 loop_runs 写入（P1-1）—— 模块单例替换，afterEach 复位 */
+const loopRecords: LoopRunInput[] = [];
+
+function installFakeLoopStore(): void {
+  const fake = {
+    record: async (input: LoopRunInput) => {
+      loopRecords.push(input);
+    },
+  } as unknown as LoopRunStore;
+  setLoopRunStoreForTest(fake);
+}
+
+afterEach(() => {
+  loopRecords.length = 0;
+  setLoopRunStoreForTest(null);
+});
 
 describe('CronScheduler.runJob', () => {
   it('prompt 命中注入规则 ⇒ 不执行作业，置 failed 并返回拦截原因', async () => {
@@ -141,5 +163,98 @@ describe('CronScheduler.runJob', () => {
     expect(disabled).toBeDefined();
     expect(String(disabled?.args[1])).toContain('连续失败 1 次（上限 1）');
     expect(calls.some((c) => c.method === 'updateNextRun')).toBe(false);
+  });
+
+  it('transient 失败 ⇒ 按统一退避排下次运行（约 30s），不是原调度', async () => {
+    const job = makeJob();
+    const { store, calls } = makeFakeStore({
+      getJob: async () => makeJob({ consecutiveErrors: 0 }),
+    });
+    const scheduler = new CronScheduler(store, {
+      executeJob: async () => ({ ...FAIL_RESULT, error: 'network timeout' }),
+    });
+
+    const before = Date.now();
+    await scheduler.runJob(job);
+
+    const update = calls.find((c) => c.method === 'updateNextRun');
+    expect(update).toBeDefined();
+    const delta = Date.parse(String(update?.args[1])) - before;
+    expect(delta).toBeGreaterThanOrEqual(25_000);
+    expect(delta).toBeLessThanOrEqual(35_000);
+  });
+
+  it('rate_limit 失败 ⇒ 退避基数更高（约 60s）', async () => {
+    const job = makeJob();
+    const { store, calls } = makeFakeStore({
+      getJob: async () => makeJob({ consecutiveErrors: 0 }),
+    });
+    const scheduler = new CronScheduler(store, {
+      executeJob: async () => ({
+        ...FAIL_RESULT,
+        error: 'Too Many Requests (429)',
+      }),
+    });
+
+    const before = Date.now();
+    await scheduler.runJob(job);
+
+    const update = calls.find((c) => c.method === 'updateNextRun');
+    const delta = Date.parse(String(update?.args[1])) - before;
+    expect(delta).toBeGreaterThanOrEqual(55_000);
+    expect(delta).toBeLessThanOrEqual(65_000);
+  });
+
+  it('permanent 失败 ⇒ 不排退避（按原调度，once 无下次运行）', async () => {
+    const job = makeJob({ schedule: { kind: 'once', display: '一次性' } });
+    const { store, calls } = makeFakeStore({
+      getJob: async () => makeJob({ consecutiveErrors: 0 }),
+    });
+    const scheduler = new CronScheduler(store, {
+      executeJob: async () => ({ ...FAIL_RESULT, error: 'permission denied' }),
+    });
+
+    await scheduler.runJob(job);
+
+    expect(calls.some((c) => c.method === 'updateNextRun')).toBe(false);
+  });
+
+  it('每次运行结束落 loop_runs：成功记 completed，失败记 error + failureClass', async () => {
+    installFakeLoopStore();
+    const job = makeJob();
+    const { store } = makeFakeStore({
+      getJob: async () => makeJob({ consecutiveErrors: 0 }),
+    });
+
+    const okScheduler = new CronScheduler(store, {
+      executeJob: async () => OK_RESULT,
+    });
+    await okScheduler.runJob(job);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(loopRecords[0]).toMatchObject({
+      loopType: 'cron',
+      loopKey: job.id,
+      stopReason: 'loop_completed',
+      triggerKind: 'schedule',
+      retries: 0,
+    });
+    expect(loopRecords[0]!.metadata).toMatchObject({ failureClass: null });
+
+    const failScheduler = new CronScheduler(store, {
+      executeJob: async () => ({ ...FAIL_RESULT, error: 'network timeout' }),
+    });
+    await failScheduler.runJob(job);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(loopRecords[1]).toMatchObject({
+      loopType: 'cron',
+      stopReason: 'loop_error',
+      triggerKind: 'schedule',
+      retries: 1,
+    });
+    expect(loopRecords[1]!.metadata).toMatchObject({
+      failureClass: 'transient',
+    });
   });
 });

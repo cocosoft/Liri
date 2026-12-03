@@ -1,74 +1,158 @@
-import { useState, useEffect } from "react";
+/**
+ * Agent 高级管理（`/agent/advanced`）
+ *
+ * 2026-12-03（Agent 治理 P1）：四个 tab 全部接真实数据源/运行时：
+ * - 策略选择：`/v1/agents/catalog` 的 Agent 目录；选择写入 `agent.defaultStrategy`，
+ *   由 `executeAgentTask` 在未显式指定 subagentType 时使用。
+ * - Swarm 编排：目录 + `/v1/agents/control` 活跃投影 + `AgentRuntimePanel` 最近运行。
+ * - 身份配置：直接编辑 `SOUL.md`（`/v1/soul`），该内容已由系统提示段落消费。
+ * - 模型绑定：直接编辑 `agent_roles.model`（`/v1/agent-roles`），解析链已消费。
+ */
+
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConfigStore } from "../../stores/configStore";
-import { useRootStore } from "../../stores/root-store";
-import { selectCurrentWorkspace } from "../../stores/selectors";
-import { workspaceService } from "../../services/workspaceService";
-import { configService } from "../../services/configService";
+import { httpLegacy as http } from "../../services/httpClient";
+import { handleClientError } from "../../utils/handleError";
 import AgentStrategySelector from "../Agent/AgentStrategySelector";
 import AgentSwarmView from "../Agent/AgentSwarmView";
 import AgentIdentityConfig from "../Agent/AgentIdentityConfig";
 import AgentModelBindingConfig from "../Workspace/AgentModelBindingConfig";
-import { createLogger } from "../../utils/logger";
-
-const logger = createLogger("components:agent:advanced");
+import { AgentRuntimePanel } from "./agent-runtime/AgentRuntimePanel";
+import {
+  buildStrategyOptions,
+  type AgentCatalogEntry,
+} from "./agentAdvanced/agentAdvancedSelectors";
 
 type AgentTab = "strategy" | "swarm" | "identity" | "bindings";
+
+interface ActiveAgent {
+  id: string;
+  type: string;
+  status: string;
+}
+
+interface CatalogResponse {
+  entries: AgentCatalogEntry[];
+  defaultStrategy: string | null;
+}
 
 function AgentAdvancedPage() {
   const { t } = useTranslation();
   const config = useConfigStore((s) => s.config);
   const isDark = config.theme === "dark";
-  // BUG-02（2026-10-22 前端巡检）：只有**真实**工作空间（项目）才有后端 workspace 记录。
-  // 系统工作空间（chat/media/office/calendar/translation/knowledge，见 workspaceSlice
-  // 的 SYSTEM_WORKSPACES）也带 id，直接拿去查 /v1/workspaces/<id>/swarm 会 404
-  //（如停留在知识库页后进入本页 ⇒ GET /v1/workspaces/knowledge/swarm ⇒ Workspace not found）。
-  const currentWorkspace = useRootStore(selectCurrentWorkspace);
-  const activeWorkspaceId =
-    currentWorkspace && currentWorkspace.workspaceSource !== "system"
-      ? currentWorkspace.id
-      : undefined;
 
   const [activeTab, setActiveTab] = useState<AgentTab>("strategy");
+  const [catalog, setCatalog] = useState<AgentCatalogEntry[]>([]);
+  const [activeAgents, setActiveAgents] = useState<ActiveAgent[]>([]);
   const [currentStrategy, setCurrentStrategy] = useState<string>("general");
-  const [swarmAgents, setSwarmAgents] = useState<
-    Array<{
-      id: string;
-      name: string;
-      role: string;
-      status: "idle" | "running" | "completed" | "error";
-      connections: string[];
-    }>
-  >([]);
-  // 身份配置：加载时从后端配置读取，更新时持久化（刷新后保留）
-  const [identity, setIdentity] = useState({
-    name: "Assistant",
-    description: "An intelligent AI assistant",
-    personality: "Helpful, concise, and friendly",
-    fastMode: false,
-    remoteAgents: [] as string[],
-  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
-  useEffect(() => {
-    configService
-      .get("agent.identity")
-      .then((v) => {
-        if (v && typeof v === "object") {
-          setIdentity((prev) => ({ ...prev, ...(v as Partial<typeof prev>) }));
-        }
-      })
-      .catch(() => {
-        // @ignore-catch: 读取失败保持默认占位
-      });
+  const [soulContent, setSoulContent] = useState("");
+  const [soulSaving, setSoulSaving] = useState(false);
+  const [soulMessage, setSoulMessage] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [catalogRes, controlRes, soulRes] = await Promise.all([
+        http.get<CatalogResponse>("/v1/agents/catalog"),
+        http.get<{ agents: ActiveAgent[] }>("/v1/agents/control"),
+        http.get<{ data: { content: string } }>("/v1/soul"),
+      ]);
+      setCatalog(catalogRes.entries ?? []);
+      setCurrentStrategy(
+        catalogRes.defaultStrategy ||
+          catalogRes.entries?.[0]?.agentId ||
+          "general",
+      );
+      setActiveAgents(controlRes.agents ?? []);
+      setSoulContent(soulRes.data?.content ?? "");
+    } catch (e) {
+      handleClientError(e, { module: "views:AgentAdvanced", action: "load" });
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const handleIdentityUpdate = (newIdentity: Partial<typeof identity>) => {
-    const next = { ...identity, ...newIdentity };
-    setIdentity(next);
-    configService.set("agent.identity", next).catch(() => {
-      // @ignore-catch: 网络失败由 configService 内存回退兜底
-    });
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const handleSelectStrategy = async (strategyId: string) => {
+    setCurrentStrategy(strategyId);
+    setMessage(null);
+    try {
+      await http.put("/v1/config/agent.defaultStrategy", {
+        value: strategyId,
+      });
+      setMessage({ type: "success", text: t("workspace.saveSuccess") });
+    } catch (e) {
+      handleClientError(e, {
+        module: "views:AgentAdvanced",
+        action: "saveStrategy",
+      });
+      setMessage({
+        type: "error",
+        text: e instanceof Error ? e.message : String(e),
+      });
+    }
   };
+
+  const handleSaveSoul = async () => {
+    if (!soulContent.trim()) {
+      setSoulMessage({ type: "error", text: t("agent.soulEmpty") });
+      return;
+    }
+    setSoulSaving(true);
+    setSoulMessage(null);
+    try {
+      await http.put("/v1/soul", { content: soulContent });
+      setSoulMessage({ type: "success", text: t("workspace.saveSuccess") });
+    } catch (e) {
+      handleClientError(e, {
+        module: "views:AgentAdvanced",
+        action: "saveSoul",
+      });
+      setSoulMessage({
+        type: "error",
+        text: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      setSoulSaving(false);
+    }
+  };
+
+  // PDCA 角色不是合法 `subagent_type`，不能作为默认执行策略（选择后会被解析链拒绝）。
+  const strategies = buildStrategyOptions(catalog);
+
+  const swarmAgents = catalog.map((entry) => {
+    const running = activeAgents.some(
+      (a) => a.type === entry.agentId || a.id === entry.agentId,
+    );
+    return {
+      id: entry.agentId,
+      name: entry.name,
+      role:
+        entry.source === "db"
+          ? t("agent.customRole")
+          : entry.source === "pdca"
+            ? t("agent.pdcaRole")
+            : t("agent.builtinRole"),
+      status: running ? ("running" as const) : ("idle" as const),
+      connections: entry.canDelegate ? ["delegate"] : [],
+    };
+  });
 
   const tabs: { key: AgentTab; labelKey: string }[] = [
     { key: "strategy", labelKey: "agent.strategySelector" },
@@ -77,39 +161,11 @@ function AgentAdvancedPage() {
     { key: "bindings", labelKey: "workspace.modelBinding" },
   ];
 
-  useEffect(() => {
-    if (activeWorkspaceId) {
-      workspaceService
-        .getSwarmStatus(activeWorkspaceId)
-        .then((data) => {
-          if (data.agents && Array.isArray(data.agents)) {
-            setSwarmAgents(
-              data.agents as Array<{
-                id: string;
-                name: string;
-                role: string;
-                status: "idle" | "running" | "completed" | "error";
-                connections: string[];
-              }>,
-            );
-          }
-        })
-        .catch((error) => {
-          // 工作空间可能已被删除（后端 404）⇒ 空态 + 可排查日志，不再静默吞错
-          logger.warn("Swarm 状态加载失败", {
-            workspaceId: activeWorkspaceId,
-            error: String(error),
-          });
-          setSwarmAgents([]);
-        });
-    }
-  }, [activeWorkspaceId]);
-
   return (
     <div
       className={`flex-1 overflow-hidden flex flex-col ${isDark ? "bg-gray-900" : "bg-gray-50"}`}
     >
-      <div className="max-w-7xl mx-auto w-full p-6">
+      <div className="max-w-7xl mx-auto w-full p-6 overflow-y-auto">
         <div className="mb-6">
           <h1
             className={`text-2xl font-bold ${isDark ? "text-gray-100" : "text-gray-900"}`}
@@ -141,50 +197,71 @@ function AgentAdvancedPage() {
           ))}
         </div>
 
-        <div className="space-y-6">
-          {activeTab === "strategy" && (
-            <AgentStrategySelector
-              isDark={isDark}
-              currentStrategy={currentStrategy}
-              strategies={[]}
-              onSelect={setCurrentStrategy}
-            />
-          )}
+        {loading && (
+          <div className="text-sm text-gray-500 dark:text-gray-400">
+            {t("common.loading")}
+          </div>
+        )}
+        {error && (
+          <div className="mb-4 p-3 rounded bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300 text-sm">
+            {error}
+          </div>
+        )}
 
-          {activeTab === "swarm" && (
+        <div className="space-y-6">
+          {!loading && !error && activeTab === "strategy" && (
             <>
-              {!activeWorkspaceId && (
-                <div className="text-sm text-gray-500 dark:text-gray-400">
-                  {t("agent.needProjectWorkspace")}
+              <AgentStrategySelector
+                isDark={isDark}
+                currentStrategy={currentStrategy}
+                strategies={strategies}
+                onSelect={(id) => void handleSelectStrategy(id)}
+              />
+              {message && (
+                <div
+                  className={`text-sm ${
+                    message.type === "success"
+                      ? "text-green-600 dark:text-green-400"
+                      : "text-red-600 dark:text-red-400"
+                  }`}
+                >
+                  {message.text}
                 </div>
               )}
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {t("agent.strategyWiredHint")}
+              </p>
+            </>
+          )}
+
+          {!loading && !error && activeTab === "swarm" && (
+            <>
               <AgentSwarmView
                 isDark={isDark}
                 agents={swarmAgents}
                 onAgentClick={(agent) => void agent}
               />
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {t("agent.swarmWiredHint")}
+              </p>
+              <AgentRuntimePanel isDark={isDark} />
             </>
           )}
 
-          {activeTab === "identity" && (
+          {!loading && !error && activeTab === "identity" && (
             <AgentIdentityConfig
               isDark={isDark}
-              config={identity}
-              onUpdate={handleIdentityUpdate}
+              content={soulContent}
+              onChange={setSoulContent}
+              onSave={() => void handleSaveSoul()}
+              saving={soulSaving}
+              message={soulMessage}
             />
           )}
 
-          {activeTab === "bindings" &&
-            (activeWorkspaceId ? (
-              <AgentModelBindingConfig
-                workspaceId={activeWorkspaceId}
-                isDark={isDark}
-              />
-            ) : (
-              <div className="text-sm text-gray-500 dark:text-gray-400">
-                {t("agent.needProjectWorkspace")}
-              </div>
-            ))}
+          {!loading && !error && activeTab === "bindings" && (
+            <AgentModelBindingConfig isDark={isDark} />
+          )}
         </div>
       </div>
     </div>

@@ -6071,7 +6071,6 @@
       },
       "code": [
         "packages/channels/src/channels/bluebubbles/monitor.ts",
-        "client/src/components/settings/AgentTaskSettings.tsx",
         "app/src/ai/providers/ReplicateProvider.ts",
         "app/tests/constants/sameNameConstsB2.test.ts",
         ".trae/architecture/hardcode-gate-baseline.json"

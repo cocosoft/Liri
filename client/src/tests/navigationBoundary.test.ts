@@ -111,7 +111,7 @@ describe("首页入口不得重复（2026-12-02）", () => {
     }
   });
 
-  it("「定时任务」在首页只出现一次（/tasks 与 /cron 都渲染 CronPage）", () => {
-    expect(homeCards.filter((c) => c.labelKey === "nav.cron")).toHaveLength(1);
+  it("「定时任务」只在工作台出现（/tasks 已重定向 /cron，首页不再重复）", () => {
+    expect(homeCards.filter((c) => c.labelKey === "nav.cron")).toHaveLength(0);
   });
 });

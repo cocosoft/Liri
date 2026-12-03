@@ -143,6 +143,44 @@ async function batchRows(
     }));
 }
 
+/**
+ * **文件级目标存储隔离**（2026-12-02，真机取证）。
+ *
+ * 问题：本文件的 M-5 / O12 / O19 组用例跑的是**真实 swarm 批次路径**，但只有 M-8、M-7
+ * 自己 `installStore()`。其余组未注入 ⇒ `ensureGoalForBatch`（`goalRunBinding.ts:421`）
+ * 走默认单例 ⇒ 目标行落进**生产库** `~/.pyapp/data/app.db`。实测后果：
+ * `sess-m5-batch` 累积 894 行目标；`sess-idle-blocked`（源自 M-7 组的一次 leaked 目标）
+ * 停在 `blocked`（非终态）后被空闲续接 + 用量入账反复推进，`tokens_used` 一路涨到 527 万。
+ *
+ * 处置：在**文件级**兜底注入临时库。内层 describe 的 `installStore()` 仍照常覆盖它
+ * （`beforeEach` 先外层后内层），故既有断言语义不变，只是"默认单例"不再是生产库。
+ */
+let fileGoalStore: TaskGoalStore | undefined;
+let fileGoalDbPath = '';
+
+beforeEach(() => {
+  fileGoalDbPath = join(
+    tmpdir(),
+    `agent-tool-goal-file-${randomUUID().slice(0, 8)}.db`
+  );
+  fileGoalStore = new TaskGoalStore(fileGoalDbPath);
+  setTaskGoalStoreForTest(fileGoalStore);
+});
+
+afterEach(() => {
+  setTaskGoalStoreForTest(null);
+  fileGoalStore?.close();
+  fileGoalStore = undefined;
+  if (fileGoalDbPath) {
+    try {
+      unlinkSync(fileGoalDbPath);
+    } catch {
+      // @ignore-catch — 清理临时库失败不影响断言
+    }
+    fileGoalDbPath = '';
+  }
+});
+
 describe('swarm per-task 描述符解析（O12-1）', () => {
   beforeEach(() => {
     setAgentToolManager(() =>

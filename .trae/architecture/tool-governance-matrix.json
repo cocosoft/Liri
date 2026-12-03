@@ -3,9 +3,9 @@
   "generatedBy": "app/scripts/gen-tool-governance.ts",
   "note": "由 gen:tool-governance 生成，勿手改；矩阵是派生结论的快照，不是新的事实源。",
   "counts": {
-    "total": 86,
-    "runtime": 77,
-    "pass": 86,
+    "total": 90,
+    "runtime": 81,
+    "pass": 90,
     "acceptedGap": 0,
     "gap": 0,
     "riskUndeclared": 0
@@ -2162,6 +2162,66 @@
       "verdict": "pass"
     },
     {
+      "name": "get_tool_result",
+      "pack": "context-engine",
+      "category": "session",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "none",
+        "idempotent": true,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "read",
+        "derived": "read",
+        "source": "declared:module"
+      },
+      "readOnly": true,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "list_tool_calls",
+      "pack": "context-engine",
+      "category": "session",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "none",
+        "idempotent": true,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "read",
+        "derived": "read",
+        "source": "declared:module"
+      },
+      "readOnly": true,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
       "name": "media_delete",
       "pack": null,
       "category": "media",
@@ -2596,6 +2656,66 @@
         "declared": "write",
         "derived": "write",
         "source": "declared:module"
+      },
+      "readOnly": false,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "session_lookup",
+      "pack": "context-engine",
+      "category": "session",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "none",
+        "idempotent": true,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "read",
+        "derived": "read",
+        "source": "declared:module"
+      },
+      "readOnly": true,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "workflow:run-template",
+      "pack": "workspace",
+      "category": "assist",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:dynamic"
       },
       "readOnly": false,
       "destructive": false,

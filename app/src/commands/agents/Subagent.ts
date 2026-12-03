@@ -18,6 +18,9 @@ import {
 } from '@openliri/infra/environment';
 
 import { getLogger } from '@openliri/infra/monitoring';
+// 2026-12-03（Agent 治理）：内置名单改为从 tool-agent 的 `BUILTIN_AGENTS` 派生，
+// 不再维护第二份手写清单（此前写的是 `general-purpose`，与真实可解析的 `general` 漂移）。
+import { BUILTIN_AGENTS } from '@modules/tools';
 const logger = getLogger('commands:agents:Subagent');
 
 /**
@@ -88,47 +91,18 @@ interface AgentInfo {
 }
 
 /**
- * 内置 Agent 列表
+ * 内置 Agent 列表 —— 真源 = `BUILTIN_AGENTS` 的键（不另抄一份名单）
  */
-const BUILT_IN_AGENTS: AgentInfo[] = [
-  {
-    agentType: 'general-purpose',
-    whenToUse: '通用编码和调试助手，适合处理日常开发任务',
+const BUILT_IN_AGENTS: AgentInfo[] = Object.values(BUILTIN_AGENTS).map(
+  (agent) => ({
+    agentType: agent.type,
+    whenToUse: agent.description,
     source: 'built-in',
-    tools: ['*'],
+    // 通用型保留全工具面口径；其余沿用既有默认工具面（不在此处扩大权限）
+    ...(agent.type === 'general' ? { tools: ['*'] } : {}),
     isBuiltIn: true,
-  },
-  {
-    agentType: 'explore',
-    whenToUse: '探索代码库结构，理解现有代码，查找关键组件',
-    source: 'built-in',
-    isBuiltIn: true,
-  },
-  {
-    agentType: 'plan',
-    whenToUse: '规划复杂的编码任务和功能，拆解为可管理步骤',
-    source: 'built-in',
-    isBuiltIn: true,
-  },
-  {
-    agentType: 'code-guide',
-    whenToUse: '代码审查、最佳实践指导、代码质量改进',
-    source: 'built-in',
-    isBuiltIn: true,
-  },
-  {
-    agentType: 'verification',
-    whenToUse: '验证实现是否正确，运行构建/测试/Linter 检查',
-    source: 'built-in',
-    isBuiltIn: true,
-  },
-  {
-    agentType: 'statusline-setup',
-    whenToUse: '设置状态栏，将 Shell PS1 配置转换为 statusLine 命令',
-    source: 'built-in',
-    isBuiltIn: true,
-  },
-];
+  })
+);
 
 /**
  * 解析标志参数

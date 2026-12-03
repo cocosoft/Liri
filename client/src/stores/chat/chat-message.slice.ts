@@ -71,7 +71,10 @@ function omitPausedKey(
 }
 
 export type { MessageSlice } from "./chat-message.types";
-export { getToolResultFull } from "./chat-message-shared";
+export {
+  getToolResultFull,
+  parseToolResultObject,
+} from "./chat-message-shared";
 
 /**
  * 创建 Message Slice（Zustand StateCreator 模式）

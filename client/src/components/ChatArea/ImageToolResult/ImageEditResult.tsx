@@ -44,11 +44,20 @@ export default function ImageEditResultView({ data }: Props) {
         <div className="space-y-0.5">
           {batchResults.map((item, i) => (
             <div key={i} className="flex items-center gap-2 text-[10px]">
-              <span
-                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                  item.action ? "bg-green-500" : "bg-red-500"
-                }`}
-              />
+              {!!item.outputPath ? (
+                <img
+                  src={imageService.getImageUrl(String(item.outputPath))}
+                  alt=""
+                  className="w-10 h-10 object-cover rounded shrink-0"
+                  loading="lazy"
+                />
+              ) : (
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    item.action ? "bg-green-500" : "bg-red-500"
+                  }`}
+                />
+              )}
               <span className="text-gray-400">{String(item.action ?? "")}</span>
               {!!item.outputPath && (
                 <span className="text-gray-500 truncate">
@@ -70,6 +79,18 @@ export default function ImageEditResultView({ data }: Props) {
   // 单项结果
   return (
     <div className="space-y-1.5">
+      {/* 产物预览（2026-12-03）：编辑结果直接展示输出图，无需再依赖 image_display */}
+      {downloadUrl && (
+        <div className="bg-white/5 rounded overflow-hidden">
+          <img
+            src={downloadUrl}
+            alt={fileName}
+            className="w-full max-w-[400px] h-auto object-contain"
+            loading="lazy"
+          />
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-gray-400">
         <span>
           {t("image.action")}: <span className="text-gray-300">{action}</span>

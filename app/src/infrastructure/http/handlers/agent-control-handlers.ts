@@ -19,6 +19,8 @@ import type http from 'http';
 // （`getCoreAPI().getToolsPort()`，端口于 D-199 步骤 1 就绪）。
 // service 侧端口取用入口（同 D-93 先例）
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
+import { aggregateAgentUsage } from '@openliri/service/runtime/api/agentUsage';
+import { getLoopRunStore } from '@openliri/infra/system/loopRuns';
 import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
 import type { HandlerCtx } from './handler-utils';
 
@@ -53,6 +55,138 @@ export async function handleGetAgentControl(
     sendJson(res, 200, {
       spawn: tools.getSpawnPauseState(),
       agents: tools.getActiveAgents(),
+    });
+  } catch (err) {
+    ctx.sendError(res, err);
+  }
+}
+
+/** Agent 目录条目（内置子代理 / DB 角色 / PDCA 角色） */
+interface AgentCatalogEntry {
+  agentId: string;
+  name: string;
+  description: string;
+  source: 'builtin' | 'db' | 'pdca';
+  enabled: boolean;
+  model: string | null;
+  canDelegate: boolean;
+  supportBackground: boolean;
+  phase?: string;
+}
+
+/** 构建只读 Agent 目录（catalog / usage 共用；同名时 DB 角色覆盖内置） */
+async function buildAgentCatalog(): Promise<AgentCatalogEntry[]> {
+  const tools = await getCoreAPI().getToolsPort();
+  const workspaceOps = await getCoreAPI().getWorkspaceOpsPort();
+  const store = await workspaceOps.getAgentRoleStore();
+  // 端口只声明最小读写面 ⇒ `listAll()` 返回 unknown；在边界收窄为目录所需字段。
+  const roles = (await store.listAll()) as Array<{
+    agentId: string;
+    name: string;
+    expertise: string[];
+    enabled: boolean;
+    model?: string;
+    canDelegate?: boolean;
+  }>;
+
+  const entries = new Map<string, AgentCatalogEntry>();
+
+  for (const item of tools.listBuiltinAgentTypes()) {
+    entries.set(item.agentType, {
+      agentId: item.agentType,
+      name: item.name,
+      description: item.description,
+      source: 'builtin',
+      enabled: true,
+      model: null,
+      canDelegate: false,
+      supportBackground: item.supportBackground,
+    });
+  }
+  for (const role of roles) {
+    entries.set(role.agentId, {
+      agentId: role.agentId,
+      name: role.name,
+      description: role.expertise.join(' / ') || '用户自定义 Agent 角色',
+      source: 'db',
+      enabled: role.enabled,
+      model: role.model ?? null,
+      canDelegate: role.canDelegate === true,
+      supportBackground: false,
+    });
+  }
+  for (const role of await tools.listPdcaRoles()) {
+    entries.set(role.roleId, {
+      agentId: role.roleId,
+      name: role.name,
+      description: `PDCA ${role.phase} 阶段角色`,
+      source: 'pdca',
+      enabled: true,
+      model: null,
+      canDelegate: false,
+      supportBackground: false,
+      phase: role.phase,
+    });
+  }
+
+  return [...entries.values()];
+}
+
+/**
+ * GET /v1/agents/catalog —— 只读 Agent 目录（内置子代理 + DB 角色 + PDCA 角色）。
+ *
+ * 2026-12-03（Agent 治理 P1）：给「Agent 高级」的策略 / Swarm 与「Agent 管理」
+ * 提供**同一份**目录，避免前端各自硬编码类型名单。同名时 DB 角色覆盖内置（与解析链一致）。
+ */
+export async function handleListAgentCatalog(
+  ctx: HandlerCtx,
+  _req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const entries = await buildAgentCatalog();
+    const { configManager } = await import('@openliri/infra/config');
+    const configured = configManager.getConfigValue('agent.defaultStrategy');
+
+    sendJson(res, 200, {
+      entries,
+      defaultStrategy: typeof configured === 'string' ? configured : null,
+    });
+  } catch (err) {
+    ctx.sendError(res, err);
+  }
+}
+
+/**
+ * GET /v1/agents/usage —— 角色使用情况（目录 + `agent_runs` 聚合）。
+ *
+ * 2026-12-03（Agent 治理 P3-1）：直接回答「哪些 Agent 有定义但从未使用」。
+ * PDCA 角色不经 `AgentTool` 台账 ⇒ 其 `runs` 恒 0，前端需按来源说明。
+ */
+export async function handleGetAgentUsage(
+  ctx: HandlerCtx,
+  _req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const tools = await getCoreAPI().getToolsPort();
+    const [entries, runs] = await Promise.all([
+      buildAgentCatalog(),
+      tools.listAgentRuns(),
+    ]);
+
+    const stats = aggregateAgentUsage(runs);
+
+    sendJson(res, 200, {
+      entries: entries.map((entry) => {
+        const stat = stats.get(entry.agentId);
+        return {
+          ...entry,
+          runs: stat?.runs ?? 0,
+          lastStartedAt: stat?.lastStartedAt ?? null,
+          lastStatus: stat?.lastStatus ?? null,
+        };
+      }),
     });
   } catch (err) {
     ctx.sendError(res, err);
@@ -131,8 +265,36 @@ export async function handleListAgentRuns(
   }
 }
 
-/** POST /v1/agents/resume —— 恢复 spawn */
-export async function handleResumeAgentSpawn(
+/**
+ * GET /v1/agents/loops?limit=N —— 循环运行台账（P1-1，2026-12-03）。
+ *
+ * 与 `/v1/agents/runs` 分源：后者只记 AgentTool 子代理；本端点记
+ * ReAct / TAOR / PDCA / cron / selfWake 等循环，回答「谁跑的、什么角色、为什么停」。
+ */
+export async function handleListAgentLoops(
+  ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const parsed = new URL(req.url ?? '/', REQUEST_URL_PARSE_BASE);
+    const rawLimit = Number(parsed.searchParams.get('limit') ?? '100');
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(Math.max(Math.trunc(rawLimit), 1), 500)
+      : 100;
+
+    const store = getLoopRunStore();
+    const [entries, summary] = await Promise.all([
+      store.listRecent(limit),
+      store.aggregate(1000),
+    ]);
+    sendJson(res, 200, { entries, summary });
+  } catch (err) {
+    ctx.sendError(res, err);
+  }
+}
+
+/** POST /v1/agents/resume —— 恢复 spawn */ export async function handleResumeAgentSpawn(
   ctx: HandlerCtx,
   req: http.IncomingMessage,
   res: http.ServerResponse

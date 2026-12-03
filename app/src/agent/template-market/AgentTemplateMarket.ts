@@ -59,7 +59,7 @@ function createBuiltinTemplates(): AgentTemplate[] {
         {
           name: '审查代码',
           description: '逐行审查代码质量',
-          agentType: 'code',
+          agentType: 'code-guide',
           systemPrompt:
             '请对以下代码进行审查，检查：\n1. 潜在bug\n2. 安全漏洞\n3. 性能问题\n4. 代码风格\n5. 最佳实践\n\n代码：\n{{previousOutput}}',
           onError: 'skip',
@@ -109,7 +109,7 @@ function createBuiltinTemplates(): AgentTemplate[] {
         {
           name: '编写测试代码',
           description: '生成实际测试代码',
-          agentType: 'code',
+          agentType: 'code-guide',
           systemPrompt:
             '根据以下测试用例生成完整的测试代码：\n\n{{previousOutput}}',
         },
@@ -179,7 +179,7 @@ function createBuiltinTemplates(): AgentTemplate[] {
         {
           name: '代码分析',
           description: '分析代码质量',
-          agentType: 'code',
+          agentType: 'code-guide',
           systemPrompt:
             '分析以下代码的质量问题：\n1. 代码异味\n2. 重复代码\n3. 过长方法\n4. 复杂条件\n\n代码：\n{{previousOutput}}',
         },
@@ -192,7 +192,7 @@ function createBuiltinTemplates(): AgentTemplate[] {
         {
           name: '执行重构',
           description: '执行重构操作',
-          agentType: 'code',
+          agentType: 'code-guide',
           systemPrompt: '按照以下方案执行重构：\n{{previousOutput}}',
         },
       ],
@@ -226,7 +226,7 @@ function createBuiltinTemplates(): AgentTemplate[] {
         {
           name: '根因定位',
           description: '定位根本原因',
-          agentType: 'code',
+          agentType: 'code-guide',
           systemPrompt:
             '根据以下分析结果，定位问题的根本原因：\n\n{{previousOutput}}',
         },

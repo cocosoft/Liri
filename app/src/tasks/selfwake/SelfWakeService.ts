@@ -14,6 +14,9 @@ import { recordSelfWake, type SelfWakeAuditOutcome } from './SelfWakeAudit';
 import { MAX_FIRE_ATTEMPTS, WAKE_EXTERNAL_TTL_MS } from './defaults';
 import { cg3Log } from '../cg3Env';
 import { handleError } from '@openliri/infra/error';
+// P1-1 / P1-2（2026-12-03）：循环台账 + 统一失败分类
+import { getLoopRunStore } from '@openliri/infra/system/loopRuns';
+import { classifyFailure } from '@openliri/infra/system/retry';
 
 /**
  * 阶段 A（N-26 修复）：会话唤醒执行器
@@ -361,6 +364,7 @@ export class SelfWakeService {
     }
 
     try {
+      const startedAt = Date.now();
       const res = await selfWakeResumeHandler({
         sessionId: entry.sessionId,
         wakeId,
@@ -375,6 +379,17 @@ export class SelfWakeService {
           sessionId: entry.sessionId,
           error,
         });
+        void getLoopRunStore().record({
+          loopType: 'selfwake',
+          loopKey: wakeId,
+          sessionId: entry.sessionId,
+          stopReason: 'loop_error',
+          triggerKind: 'self_wake',
+          retries: (entry.attempts ?? 0) + 1,
+          startedAt,
+          endedAt: Date.now(),
+          metadata: { kind: entry.kind, failureClass: classifyFailure(error) },
+        });
         await this._requeueAfterFailure(wakeId, entry, error, 'resume_failed');
         return;
       }
@@ -385,6 +400,17 @@ export class SelfWakeService {
         wakeId,
         sessionId: entry.sessionId,
         kind: entry.kind,
+      });
+      void getLoopRunStore().record({
+        loopType: 'selfwake',
+        loopKey: wakeId,
+        sessionId: entry.sessionId,
+        stopReason: 'loop_completed',
+        triggerKind: 'self_wake',
+        retries: entry.attempts ?? 0,
+        startedAt,
+        endedAt: Date.now(),
+        metadata: { kind: entry.kind },
       });
       await recordSelfWake({
         sessionId: entry.sessionId,
@@ -421,10 +447,13 @@ export class SelfWakeService {
     error: string,
     outcome: SelfWakeAuditOutcome
   ): Promise<void> {
+    // P1-2（2026-12-03）：permanent 失败（权限/参数/不存在）不再消耗重试预算
+    const failureClass = classifyFailure(error);
+    const maxAttempts = failureClass === 'permanent' ? 1 : MAX_FIRE_ATTEMPTS;
     const next = await this.wakeStore.requeueAfterFailure(
       wakeId,
       error,
-      MAX_FIRE_ATTEMPTS
+      maxAttempts
     );
     const exhausted = next === 'failed';
     cg3Log(
@@ -445,7 +474,7 @@ export class SelfWakeService {
       kind: entry.kind,
       taskId: entry.taskId,
       outcome,
-      error: exhausted ? `exhausted(${MAX_FIRE_ATTEMPTS}): ${error}` : error,
+      error: exhausted ? `exhausted(${maxAttempts}): ${error}` : error,
     });
   }
 

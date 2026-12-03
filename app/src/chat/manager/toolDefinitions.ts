@@ -13,6 +13,8 @@
  */
 
 import type { ToolDefinition } from '@modules/ai';
+import type { ModuleToolGovernance } from '../../tools/moduleToolGovernance';
+import { registerRuntimeToolMeta } from '../../tools/runtimeToolMeta';
 
 /**
  * C 阶段（2026-09-02，P1，C 详设 §4）：session_lookup — 按事件区间取回被切早期原文。
@@ -51,3 +53,110 @@ export const SESSION_LOOKUP_TOOL: ToolDefinition = {
     },
   },
 };
+
+/**
+ * `get_tool_result` — 按 `tool_call_id` 取回工具完整结果（本地短路，不经注册表/权限链）。
+ *
+ * 2026-12-03：原 schema 声明 `properties: {}`，但实现读取 `tool_call_id`（`localQueryTools.ts`）
+ * ⇒ 声明与实现不一致（模型不知道要传什么）。此处补齐参数并与实现同源。
+ */
+export const GET_TOOL_RESULT_TOOL: ToolDefinition = {
+  type: 'function',
+  function: {
+    name: 'get_tool_result',
+    description:
+      '按 tool_call_id 获取一次工具调用的完整结果（结果被截断或需要原始载荷时使用）。',
+    parameters: {
+      type: 'object',
+      properties: {
+        tool_call_id: {
+          type: 'string',
+          description: '要取回结果的工具调用 id（来自工具调用记录）。',
+        },
+      },
+      required: ['tool_call_id'],
+    },
+  },
+};
+
+/**
+ * `list_tool_calls` — 列出当前会话/指定轮次的工具调用（本地短路，不经注册表/权限链）。
+ *
+ * 2026-12-03：补齐 `round` / `sessionId` 声明（实现已读取这两个参数）。
+ */
+export const LIST_TOOL_CALLS_TOOL: ToolDefinition = {
+  type: 'function',
+  function: {
+    name: 'list_tool_calls',
+    description:
+      '列出当前会话或指定轮次的工具调用（含 toolCallId / 工具名 / 轮次 / 是否出错），用于定位后再调用 get_tool_result 取回结果。',
+    parameters: {
+      type: 'object',
+      properties: {
+        round: {
+          type: 'number',
+          description: '可选，只列出指定轮次；不传则列出当前会话全部调用。',
+        },
+        sessionId: {
+          type: 'string',
+          description: '可选，会话 id；缺省为当前会话。',
+        },
+      },
+      required: [],
+    },
+  },
+};
+
+/**
+ * 本地查询工具治理声明（2026-12-03）。
+ *
+ * 这三个工具由执行入口**短路返回**，不注册进 `ToolRegistry`、也不经过权限链 ⇒
+ * 此前完全不在 `/v1/tools`、治理矩阵与可见性报表内（"模型可见但未治理"）。
+ * 统一在此声明其只读风险，供 `gen-tool-governance` 生成矩阵行。
+ */
+export const LOCAL_QUERY_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
+  {
+    name: 'session_lookup',
+    module: 'chat',
+    pack: 'context-engine',
+    category: 'session',
+    riskClass: 'read',
+    readOnly: true,
+    effect: { idempotent: true, sideEffect: 'none' },
+  },
+  {
+    name: 'get_tool_result',
+    module: 'chat',
+    pack: 'context-engine',
+    category: 'session',
+    riskClass: 'read',
+    readOnly: true,
+    effect: { idempotent: true, sideEffect: 'none' },
+  },
+  {
+    name: 'list_tool_calls',
+    module: 'chat',
+    pack: 'context-engine',
+    category: 'session',
+    riskClass: 'read',
+    readOnly: true,
+    effect: { idempotent: true, sideEffect: 'none' },
+  },
+];
+
+/**
+ * 广播本地查询工具的运行期元数据（启动时调用一次，幂等）。
+ *
+ * 这些工具不在 `ToolRegistry` 内 ⇒ 可见性报表的遍历域看不到它们；
+ * 登记元数据后至少能显示风险/类别，并标注「当前未加载」（覆写无效）——如实反映其短路属性。
+ */
+export function registerLocalQueryToolMeta(): void {
+  for (const gov of LOCAL_QUERY_TOOL_GOVERNANCE) {
+    registerRuntimeToolMeta(gov.name, {
+      category: gov.category ?? 'session',
+      pack: gov.pack ?? 'context-engine',
+      riskClass: gov.riskClass,
+      readOnly: gov.readOnly,
+    });
+  }
+}

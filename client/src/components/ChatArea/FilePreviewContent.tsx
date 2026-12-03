@@ -7,21 +7,7 @@ import FileTypeIcon from "./FileTypeIcon";
 import OfficePreview from "./OfficePreview";
 import { formatFileSize } from "../../utils/format";
 import { handleClientError } from "../../utils/handleError";
-import { getBackendBaseUrl } from "../../services/backendUrl";
-
-/**
- * 生成 HTML 预览 URL（路径段方式，页面内相对引用的本地 css/js/图片可基于该 URL 加载）
- */
-function buildHtmlPreviewUrl(filePath: string): string {
-  const normalized = filePath.replace(/\\/g, "/");
-  const encoded = normalized
-    .split("/")
-    .filter(Boolean)
-    .map(encodeURIComponent)
-    .join("/");
-  if (!encoded) return filePath;
-  return `${getBackendBaseUrl()}/api/file/html/${encoded}`;
-}
+import { buildBackendFileHtmlUrl } from "../../services/backendUrl";
 
 /** 转义闭合标签，防止注入内容提前终止 srcdoc 中的 script/style */
 function escapeClosingTag(content: string, tag: "script" | "style"): string {
@@ -318,7 +304,7 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
         <div className="flex-1 overflow-auto bg-white dark:bg-gray-900">
           <iframe
             title={file.name}
-            src={buildHtmlPreviewUrl(file.path)}
+            src={buildBackendFileHtmlUrl(file.path)}
             sandbox="allow-scripts allow-popups allow-forms allow-modals"
             className="w-full h-full border-0"
           />

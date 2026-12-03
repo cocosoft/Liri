@@ -112,9 +112,10 @@ describe('插件式工具失败出口（§8.7）', () => {
     expect(escape.failureKind).toBe('workspace_escape');
   });
 
-  it('pdf：缺参数 ⇒ tool_error；构建内无解析库 ⇒ env_unavailable', async () => {
+  it('pdf：能力缺失优先于参数校验 ⇒ env_unavailable（不再误导为补 filepath）', async () => {
     const missing = await new PDFTool().execute({ action: 'info' }, ctx);
-    expect(missing.failureKind).toBe('tool_error');
+    expect(missing.failureKind).toBe('env_unavailable');
+    expect(String(missing.error)).toContain('file_read');
 
     const unavailable = await new PDFTool().execute(
       { action: 'extract', filepath: 'a.pdf' },

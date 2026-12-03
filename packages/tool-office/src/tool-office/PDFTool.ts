@@ -498,7 +498,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
     _context: ToolUseContext
   ): Promise<ToolResult> {
     try {
-      const { action, title, content, filename, filepath } =
+      const { action, title, content, filename } =
         input as unknown as PDFInput;
 
       // 2026-11-28（11-26 盘点 §7.11）：声明面只保留 `generate`；`extract` / `info`
@@ -624,9 +624,10 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         }
 
         case 'extract': {
-          if (!filepath) {
-            return pdfFailure('filepath is required for extract action');
-          }
+          // 2026-12-03：先判"本构建不支持"，再谈参数缺失 —— 否则 `pdf {action:"info"}`
+          // 会得到 "filepath is required"（tool_error），误导模型以为补参数即可成功，
+          // 实际该能力在本构建不存在（应为 env_unavailable + 替代路径，INV-EC-O2/A4）。
+          //
           // P4b（2026-10-16）：原实现返回 `success: true` + 占位文本
           // （`text: '[PDF text extraction requires a PDF parsing library]'`）—— 属**假成功**
           // （CS04：模型会把占位符当成提取结果）⇒ 改为 **fail-closed** 并给出可用替代路径。
@@ -638,10 +639,8 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         }
 
         case 'info': {
-          if (!filepath) {
-            return pdfFailure('filepath is required for info action');
-          }
-          // P4b（2026-10-16）：同上 —— 原为 `success: true` + `pages: 'unknown'`（假成功）⇒ fail-closed。
+          // 2026-12-03：同上 —— 能力缺失优先于参数校验，避免"补 filepath 就能成功"的误导。
+          // P4b（2026-10-16）：原为 `success: true` + `pages: 'unknown'`（假成功）⇒ fail-closed。
           return pdfFailure(
             'PDF metadata is not available in this build (the pdf-parse library is not installed). ' +
               'Use `file_read` to read the PDF content (converted to Markdown).',

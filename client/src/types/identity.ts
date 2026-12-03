@@ -39,7 +39,15 @@ export interface Permission {
 export interface AgentTask {
   id: string;
   name: string;
-  status: "pending" | "running" | "completed" | "failed" | "lost";
+  /** 2026-12-03（Agent 治理）：与后端 `TaskStatus` 对齐，补 blocked/killed */
+  status:
+    | "pending"
+    | "running"
+    | "blocked"
+    | "completed"
+    | "failed"
+    | "killed"
+    | "lost";
   priority?: "high" | "medium" | "low";
   progress?: number;
   result?: string;

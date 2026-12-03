@@ -964,18 +964,14 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     }
   });
 
-  test('B5-2⑮：`POLL_INTERVAL_MS` ×3 已按域消歧（取值一字未改）', () => {
-    // 3 处同名 `POLL_INTERVAL_MS`（轮询间隔）分属 3 个独立域，取值全不同、全为文件内私有
+  test('B5-2⑮：`POLL_INTERVAL_MS` ×2 已按域消歧（取值一字未改）', () => {
+    // 2 处同名 `POLL_INTERVAL_MS`（轮询间隔）分属 2 个独立域，取值全不同、全为文件内私有
+    // （原第 3 处 `AgentTaskSettings.tsx` 已于 2026-12-03 Agent 治理删除：组件全仓无挂载）
     const items: Array<[string, string, string]> = [
       [
         'src/channels/bluebubbles/monitor.ts',
         'BLUEBUBBLES_POLL_INTERVAL_MS',
         '8000',
-      ],
-      [
-        '../client/src/components/settings/AgentTaskSettings.tsx',
-        'AGENT_TASK_POLL_INTERVAL_MS',
-        '5000',
       ],
       [
         'src/ai/providers/ReplicateProvider.ts',
@@ -1806,8 +1802,9 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
       'export const AGENT_TYPES = Object.keys(BUILTIN_AGENTS);'
     );
     const barrel = read('src/tools/index.ts');
+    // 2026-12-03：同批新增 `BUILTIN_AGENTS` 再导出（Agent 目录 API 用），仍来自同一真源
     expect(barrel).toContain(
-      "export { AGENT_TYPES } from '@openliri/tool-agent';"
+      "export { AGENT_TYPES, BUILTIN_AGENTS } from '@openliri/tool-agent';"
     );
     for (const rel of [
       'src/commands/tools/ai/agent.ts',

@@ -374,6 +374,7 @@ export class DomainSnapshotOps {
       setSpawnPaused,
       getAgentRunStore,
       resolveAgentToolInstance,
+      BUILTIN_AGENTS,
     } = await import('@modules/tools');
 
     return {
@@ -404,6 +405,23 @@ export class DomainSnapshotOps {
       listAgentRuns: async () => getAgentRunStore().listRuns(),
       getActiveAgents: () =>
         resolveAgentToolInstance()?.getActiveAgents() ?? [],
+      listBuiltinAgentTypes: () =>
+        Object.entries(BUILTIN_AGENTS).map(([agentType, agent]) => ({
+          agentType,
+          name: agent.name,
+          description: agent.description,
+          supportBackground: agent.supportBackground,
+        })),
+      listPdcaRoles: async () => {
+        const { PDCA_ROLES } = await import('../../agent/pdcaRoles');
+        return Object.values(PDCA_ROLES).map((role) => ({
+          roleId: role.roleId,
+          name: role.name,
+          phase: role.phase,
+          taskType: role.taskType,
+          useTools: role.useTools,
+        }));
+      },
       stopAgent: (
         agentId: string,
         opts: {

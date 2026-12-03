@@ -4,6 +4,7 @@
  */
 import { useTranslation } from "react-i18next";
 import type { ToolCall } from "../../../types";
+import { parseToolResultObject } from "../../../stores/chat/chat-message.slice";
 import ImageGenerateResult from "./ImageGenerateResult";
 import SvgPreviewResult from "./SvgPreviewResult";
 import CanvasResultView from "./CanvasResult";
@@ -54,6 +55,15 @@ function EmptyResult({ message }: { message: string }) {
   );
 }
 
+/** 原始结果降级展示（非 JSON 文本 / 未登记工具的同一样式，避免重复字面量） */
+function RawResult({ data }: { data: unknown }) {
+  return (
+    <pre className="m-0 whitespace-pre-wrap break-words text-[10px] leading-relaxed text-gray-800 dark:text-[#a9b1d6] font-mono bg-gray-100 dark:bg-black/15 p-1 rounded max-h-[200px] overflow-y-auto">
+      {typeof data === "string" ? data : JSON.stringify(data, null, 2)}
+    </pre>
+  );
+}
+
 export default function ImageToolResult({ toolCall }: Props) {
   const { t } = useTranslation();
 
@@ -62,7 +72,9 @@ export default function ImageToolResult({ toolCall }: Props) {
     return <LoadingSkeleton />;
   }
 
-  const resultObj = toolCall.result as Record<string, unknown>;
+  const resultObj = parseToolResultObject(toolCall.result, toolCall.id);
+  // 非 JSON 的旧结果：如实展示原文，不能误报"没有可显示的图片"
+  if (!resultObj) return <RawResult data={toolCall.result} />;
 
   // 2. failed — check for explicit error field
   if (resultObj.error && typeof resultObj.error === "string") {
@@ -96,10 +108,6 @@ export default function ImageToolResult({ toolCall }: Props) {
     case "image":
       return <ImageEditResultView data={data as Record<string, unknown>} />;
     default:
-      return (
-        <pre className="m-0 whitespace-pre-wrap break-words text-[10px] leading-relaxed text-gray-800 dark:text-[#a9b1d6] font-mono bg-gray-100 dark:bg-black/15 p-1 rounded max-h-[200px] overflow-y-auto">
-          {JSON.stringify(data, null, 2)}
-        </pre>
-      );
+      return <RawResult data={data} />;
   }
 }

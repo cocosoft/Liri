@@ -1,116 +1,90 @@
 /**
- * Agent-Model 绑定配置组件
+ * Agent-Model 绑定配置
  *
- * 可视化配置 Agent 角色与模型的绑定关系：
- * - 每个 Agent 角色可以选择不同的模型
- * - 配置最大 Token 数、温度等参数
- * - 实时预览可用模型列表
+ * 2026-12-03（Agent 治理 P1）：原实现读写工作空间 `agentModelBindings`，但全仓无模型解析
+ * 消费者（配置了不生效）。现改为直接编辑 `agent_roles.model` ——
+ * `AgentDescriptorResolver` 在 `subagent_type` 解析时真实读取该字段。
  */
 
-import { useState, useEffect } from "react";
-import { workspaceService } from "../../services/workspaceService";
-import { createLogger } from "@/utils/logger";
-
-const logger = createLogger("components:agentModelBinding");
-
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { httpLegacy as http } from "../../services/httpClient";
+import { modelService, type ModelInfo } from "../../services/modelService";
+import { handleClientError } from "../../utils/handleError";
 
-// ========== 类型定义 ==========
-
-/** Agent 模型绑定 */
-interface AgentModelBinding {
-  agentRole: string;
-  model: string;
-  maxTokens: number;
-  temperature: number;
-}
-
-/** 可用模型 */
-interface AvailableModel {
-  id: string;
+interface AgentRoleRow {
+  agentId: string;
   name: string;
-  provider: string;
+  model?: string;
 }
-
-// ========== 组件 Props ==========
 
 interface AgentModelBindingConfigProps {
-  workspaceId: string;
   isDark: boolean;
 }
 
-/** Agent 角色中文名 */
-const ROLE_LABELS: Record<string, string> = {
-  default: "workspace.roleDefaultAgent",
-  coder: "workspace.roleCoder",
-  reviewer: "workspace.roleReviewer",
-  researcher: "workspace.roleResearcher",
-  coordinator: "workspace.roleCoordinator",
-  planner: "workspace.rolePlanner",
-  tester: "workspace.roleTester",
-};
-
-/**
- * Agent-Model 绑定配置组件
- */
-function AgentModelBindingConfig({
-  workspaceId,
-  isDark,
-}: AgentModelBindingConfigProps) {
+function AgentModelBindingConfig({ isDark }: AgentModelBindingConfigProps) {
   const { t } = useTranslation();
-  const [bindings, setBindings] = useState<AgentModelBinding[]>([]);
-  const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
+  const [roles, setRoles] = useState<AgentRoleRow[]>([]);
+  const [models, setModels] = useState<ModelInfo[]>([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [savingId, setSavingId] = useState<string | null>(null);
   const [message, setMessage] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
 
-  // 加载配置
-  useEffect(() => {
-    loadBindings();
-  }, [workspaceId]);
-
-  const loadBindings = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await workspaceService.getAgentModelBindings(workspaceId);
-      setBindings(result.bindings);
-      setAvailableModels(result.availableModels);
-    } catch (err) {
-      logger.warn("加载配置失败", err);
-      setMessage({ type: "error", text: t("workspace.loadConfigFailed") });
+      const [roleRows, allModels] = await Promise.all([
+        http.get<AgentRoleRow[]>("/v1/agent-roles"),
+        modelService.list(),
+      ]);
+      setRoles(roleRows);
+      setModels(allModels.filter((m) => m.type === "chat" && m.enabled !== false));
+    } catch (e) {
+      handleClientError(e, {
+        module: "components:agentModelBinding",
+        action: "load",
+      });
+      setMessage({
+        type: "error",
+        text: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  // 更新绑定
-  const updateBinding = (
-    index: number,
-    field: keyof AgentModelBinding,
-    value: string | number,
-  ) => {
-    setBindings((prev) =>
-      prev.map((b, i) => (i === index ? { ...b, [field]: value } : b)),
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const updateLocal = (agentId: string, model: string) => {
+    setRoles((prev) =>
+      prev.map((r) => (r.agentId === agentId ? { ...r, model } : r)),
     );
   };
 
-  // 保存
-  const handleSave = async () => {
-    setSaving(true);
+  const save = async (role: AgentRoleRow) => {
+    setSavingId(role.agentId);
+    setMessage(null);
     try {
-      await workspaceService.updateAgentModelBindings(workspaceId, {
-        bindings,
+      await http.put(`/v1/agent-roles/${encodeURIComponent(role.agentId)}`, {
+        model: role.model ?? "",
       });
       setMessage({ type: "success", text: t("workspace.saveSuccess") });
-      setTimeout(() => setMessage(null), 2000);
-    } catch (err) {
-      logger.warn("保存失败", err);
-      setMessage({ type: "error", text: t("workspace.saveFailed") });
+    } catch (e) {
+      handleClientError(e, {
+        module: "components:agentModelBinding",
+        action: "save",
+      });
+      setMessage({
+        type: "error",
+        text: e instanceof Error ? e.message : String(e),
+      });
     } finally {
-      setSaving(false);
+      setSavingId(null);
     }
   };
 
@@ -126,20 +100,13 @@ function AgentModelBindingConfig({
 
   return (
     <div className={`p-4 ${isDark ? "text-gray-200" : "text-gray-800"}`}>
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <h3 className="text-lg font-semibold">
-            {t("workspace.agentModelBindingTitle")}
-          </h3>
-          <p className="text-sm text-gray-500 mt-1">{t("agent.config")}</p>
-        </div>
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="px-4 py-1.5 bg-blue-500 text-white text-sm rounded hover:bg-blue-600 disabled:opacity-50 transition-colors"
-        >
-          {saving ? t("workspace.savingNow") : t("common.save")}
-        </button>
+      <div className="mb-4">
+        <h3 className="text-lg font-semibold">
+          {t("workspace.agentModelBindingTitle")}
+        </h3>
+        <p className="text-sm text-gray-500 mt-1">
+          {t("council.modelHint")}
+        </p>
       </div>
 
       {message && (
@@ -154,108 +121,56 @@ function AgentModelBindingConfig({
         </div>
       )}
 
-      <div className="space-y-4">
-        {bindings.map((binding, index) => (
-          <div
-            key={binding.agentRole}
-            className={`p-4 rounded-lg border ${
-              isDark
-                ? "border-gray-700 bg-gray-800"
-                : "border-gray-200 bg-white"
-            }`}
-          >
-            <div className="flex items-center gap-3 mb-3">
-              <span className="text-sm font-medium w-24">
-                {ROLE_LABELS[binding.agentRole]
-                  ? t(ROLE_LABELS[binding.agentRole])
-                  : binding.agentRole}
-              </span>
-              <span className="text-xs text-gray-500 font-mono">
-                {binding.agentRole}
-              </span>
+      {roles.length === 0 ? (
+        <div className="text-sm text-gray-500">{t("agent.noAgents")}</div>
+      ) : (
+        <div className="space-y-3">
+          {roles.map((role) => (
+            <div
+              key={role.agentId}
+              className={`flex items-center gap-3 p-3 rounded-lg border ${
+                isDark
+                  ? "border-gray-700 bg-gray-800/40"
+                  : "border-gray-200 bg-gray-50"
+              }`}
+            >
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium truncate">{role.name}</div>
+                <div className="text-xs text-gray-500 truncate">
+                  {role.agentId}
+                </div>
+              </div>
+              <select
+                value={role.model ?? ""}
+                onChange={(e) => updateLocal(role.agentId, e.target.value)}
+                className={`px-2 py-1.5 text-sm rounded border ${
+                  isDark
+                    ? "bg-gray-800 border-gray-600 text-gray-100"
+                    : "bg-white border-gray-300 text-gray-900"
+                }`}
+              >
+                <option value="">{t("council.modelInherit")}</option>
+                {models.map((m) => (
+                  <option key={m.id} value={m.modelId}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={() => void save(role)}
+                disabled={savingId === role.agentId}
+                className="px-3 py-1.5 text-sm bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50"
+              >
+                {savingId === role.agentId
+                  ? t("workspace.savingNow")
+                  : t("common.save")}
+              </button>
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {/* 模型选择 */}
-              <div>
-                <label className="block text-xs text-gray-500 mb-1">
-                  {t("workspace.modelLabel")}
-                </label>
-                <select
-                  value={binding.model}
-                  onChange={(e) =>
-                    updateBinding(index, "model", e.target.value)
-                  }
-                  className={`w-full p-2 rounded text-sm border ${
-                    isDark
-                      ? "bg-gray-700 border-gray-600 text-gray-200"
-                      : "bg-white border-gray-300 text-gray-800"
-                  }`}
-                >
-                  {availableModels.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name} ({m.provider})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* 最大 Token */}
-              <div>
-                <label className="block text-xs text-gray-500 mb-1">
-                  {t("workspace.cost")}
-                </label>
-                <input
-                  type="number"
-                  value={binding.maxTokens}
-                  onChange={(e) =>
-                    updateBinding(
-                      index,
-                      "maxTokens",
-                      parseInt(e.target.value) || 4096,
-                    )
-                  }
-                  min={256}
-                  max={128000}
-                  step={256}
-                  className={`w-full p-2 rounded text-sm border ${
-                    isDark
-                      ? "bg-gray-700 border-gray-600 text-gray-200"
-                      : "bg-white border-gray-300 text-gray-800"
-                  }`}
-                />
-              </div>
-
-              {/* 温度 */}
-              <div>
-                <label className="block text-xs text-gray-500 mb-1">
-                  {t("workspace.temperatureInline", {
-                    value: binding.temperature,
-                  })}
-                </label>
-                <input
-                  type="range"
-                  value={binding.temperature}
-                  onChange={(e) =>
-                    updateBinding(
-                      index,
-                      "temperature",
-                      parseFloat(e.target.value),
-                    )
-                  }
-                  min={0}
-                  max={2}
-                  step={0.1}
-                  className="w-full"
-                />
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
 export default AgentModelBindingConfig;
-export type { AgentModelBinding, AvailableModel };

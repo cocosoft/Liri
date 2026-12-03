@@ -1006,6 +1006,9 @@ data: {"type":"done","result":{...}}
 | | `remove` | `DELETE /v1/agent-roles/{agentId}` | — | ✅ (HTTP only；同上；**T9**：`canDelegate` 亦支持部分更新——仅显式布尔值才改写) |
 | **agentControlService** | `getControl` | `GET /v1/agents/control` | — | ✅ (HTTP only；**2026-09-21 新增**：spawn 暂停态 + 活跃代理只读投影（**不含 `sessionId`**，守 O10a②）) |
 | | `getRuns` | `GET /v1/agents/runs?limit=N` | — | ✅ (HTTP only；**2026-09-21 新增 T8**：最近运行台账只读查询（读 `agent_runs`，磁盘面）——返回 `status`/`agentType`/`descriptorSource`（O19 来源）/**不含 `sessionId`、`owner_pid`**；`limit` 1..200 默认 50，按 `started_at` 倒序) |
+| | `getCatalog` | `GET /v1/agents/catalog` | — | ✅ (HTTP only；**2026-12-03 新增**：只读 Agent 目录 = 内置子代理（`BUILTIN_AGENTS`）+ `agent_roles` + PDCA 角色；同名时 DB 角色覆盖内置；返回 `entries[]` 与 `defaultStrategy`) |
+| | `getUsage` | `GET /v1/agents/usage` | — | ✅ (HTTP only；**2026-12-03 新增 P3-1**：目录 + `agent_runs` 聚合，返回每个角色的 `runs` / `lastStartedAt` / `lastStatus`；PDCA 角色不经 AgentTool 台账 ⇒ `runs` 恒 0) |
+| | `listLoops` | `GET /v1/agents/loops?limit=N` | — | ✅ (HTTP only；**2026-12-03 新增 P1-1**：循环运行台账 `loop_runs`（ReAct / TAOR / PDCA / cron / selfWake），返回 `entries[]`（含 `loopType` / `roleId` / `stopReason` / `triggerKind` / `policyVersion`）与按 `loopType` 的 `summary[]` 聚合) |
 | | `pauseSpawn` | `POST /v1/agents/pause` | — | ✅ (HTTP only；**新增**：E2 暂停开关——`{reason?}` ⇒ **阻断新 spawn、在途继续跑**) |
 | | `resumeSpawn` | `POST /v1/agents/resume` | — | ✅ (HTTP only；**新增**：恢复 spawn；进程内状态，重启即恢复未暂停) |
 | | `stop` | `POST /v1/agents/{id}/stop` | — | ✅ (HTTP only；body 带 `sessionId` ⇒ **O10a① Tier2 归属校验**，不一致则 409；**无 sessionId 必须显式 `{"privileged": true}`**，否则 400 —— 2026-10-23 起不再"不传即特权") |

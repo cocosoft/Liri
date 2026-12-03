@@ -221,6 +221,13 @@ export default function PdcaPipeline({ taskId }: PdcaPipelineProps) {
 
   const { plan, progress, phase, audit } = status;
 
+  // 2026-12-03（Agent 治理 P2-3）：按生命周期事件统计各角色出现次数
+  const roleUsage: Record<string, number> = {};
+  for (const event of status.lifecycle ?? []) {
+    if (!event.roleId) continue;
+    roleUsage[event.roleId] = (roleUsage[event.roleId] ?? 0) + 1;
+  }
+
   return (
     <div className="space-y-3 max-h-[400px] overflow-y-auto">
       {/* Phase 指示器 */}
@@ -244,6 +251,27 @@ export default function PdcaPipeline({ taskId }: PdcaPipelineProps) {
           ),
         )}
       </div>
+
+      {/* 2026-12-03（Agent 治理 P2-3）：当前阶段角色归因 + 历史角色使用 */}
+      {status.roleId && (
+        <div className="flex items-center gap-1 text-[10px] text-gray-500 dark:text-gray-400">
+          <span>{t("agent.currentRole")}:</span>
+          <span className="font-mono">{status.roleId}</span>
+        </div>
+      )}
+      {Object.keys(roleUsage).length > 0 && (
+        <div className="flex items-center gap-1 flex-wrap text-[10px] text-gray-500 dark:text-gray-400">
+          <span>{t("agent.roleUsage")}:</span>
+          {Object.entries(roleUsage).map(([roleId, count]) => (
+            <span
+              key={roleId}
+              className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800"
+            >
+              {roleId} ×{count}
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* 2026-11-09（Q2）：任务**实际生效**的 cwd —— 后端取执行侧 `isolation.workspace`；
           重启后的检查点回退读模型没有该字段（不显示比显示错的强）。 */}

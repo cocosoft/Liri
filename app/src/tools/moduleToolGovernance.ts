@@ -23,15 +23,22 @@
  */
 
 import type { ToolRiskClass } from '@openliri/infra/utils/toolContract/Tool';
+import type { ToolCategory } from './toolCategoryTypes';
 
 /** 模块工具的治理声明（模块来源 + 风险 + 副作用） */
 export interface ModuleToolGovernance {
   /** 运行期工具真名（与 `globalToolManager.registerTool` 一致） */
   name: string;
   /** 来源模块（同族可整体追溯） */
-  module: 'media';
+  module: 'media' | 'workspace' | 'chat';
+  /** 归属包（缺省按能力包推导） */
+  pack?: string;
+  /** 工具类别（缺省按名称查表；内部短路面工具需显式声明） */
+  category?: ToolCategory;
   /** 风险类别（`read` / `write`；不含 `shell` —— 模块工具不执行任意命令） */
   riskClass: Extract<ToolRiskClass, 'read' | 'write'>;
+  /** 该工具按 `action`/`op` 分档（矩阵标为动态声明，不把整工具定性为最坏档） */
+  riskPerAction?: boolean;
   /** 是否只读（供并发 / 沙箱豁免判定读同一事实） */
   readOnly: boolean;
   /** 副作用声明（与 `TOOL_EFFECTS` 同语义） */

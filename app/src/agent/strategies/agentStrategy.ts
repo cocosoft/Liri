@@ -7,7 +7,6 @@ import type {
   AgentTask,
   AgentResponse,
   AgentContext,
-  BuiltInAgentDefinition,
   AgentTool,
 } from '../models/types';
 import { AgentState } from '../models/types';
@@ -492,45 +491,4 @@ export class StrategyFactory {
         return new DirectAnswerStrategy();
     }
   }
-}
-
-/**
- * 获取内置Agent定义
- * @returns 内置Agent定义数组
- */
-export function getBuiltInAgents(): BuiltInAgentDefinition[] {
-  return [
-    {
-      agentType: 'general',
-      whenToUse: '通用任务处理',
-      source: 'built-in',
-      baseDir: 'built-in',
-      getSystemPrompt: () =>
-        `你是 Liri，一个通用型 AI 代理，能够处理各类任务。请以详尽、准确的回答回应用户的请求。`,
-    },
-    {
-      agentType: 'code',
-      whenToUse: '代码编写与分析',
-      source: 'built-in',
-      baseDir: 'built-in',
-      getSystemPrompt: () =>
-        `你是 Liri，一位代码专家，擅长编写、分析与调试代码。请提供高质量的代码方案。`,
-    },
-    {
-      agentType: 'explore',
-      whenToUse: '探索与研究',
-      source: 'built-in',
-      baseDir: 'built-in',
-      getSystemPrompt: () =>
-        `你是 Liri，一个以探索见长的 AI 代理，擅长研究与分析复杂问题。请提供有深度的分析与洞见。`,
-    },
-    {
-      agentType: 'plan',
-      whenToUse: '规划与排期',
-      source: 'built-in',
-      baseDir: 'built-in',
-      getSystemPrompt: () =>
-        `你是 Liri，一位规划专家，擅长制定详细的计划与方案。请提供结构化的计划与建议。`,
-    },
-  ];
 }

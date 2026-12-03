@@ -6,7 +6,7 @@
  * 2. 实现 consensusCallback（调用 AI 判定共识）
  * 3. 提供 startCouncil() 一站式入口（创建 session + 执行辩论 + 缓存）
  * 4. 提供 runDebate() 方法（仅执行辩论，不创建 session）
- * 5. 内嵌 5 个专家 Agent 角色定义
+ * 5. 从 `agent_roles`（DB）读取专家 Agent 角色，无启用角色时显式失败
  * 6. Token 优化（规则拼接摘要）
  */
 
@@ -22,7 +22,12 @@ import { globalEventBus } from '@openliri/kernel/events/EventBus.js';
 import { OrchestrationEventType } from '@modules/agent';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
-import { handleError } from '@openliri/infra/error/handleError';
+import {
+  AppError,
+  ErrorCategory,
+  ErrorSeverity,
+  handleError,
+} from '@openliri/infra/error';
 import aiService, {
   estimateMessagesTokens,
   type AIMessage,
@@ -31,75 +36,11 @@ import aiService, {
 // G-01（2026-10-19）：非 chat 管线的预算判定与记账（与 chat 同一收口，不新增第三口）
 import { assertEntryBudget } from '@modules/query/dailyBudgetGate';
 import { recordDailyBudgetFromUsage } from '@modules/query/DailyBudgetManager';
-import { getAgentRoleStore } from './AgentRoleStore.js';
+import { getAgentRoleStore, type AgentRoleConfig } from './AgentRoleStore.js';
 // D4 二期 · ③-B（2026-11-14）：按议题选人（纯函数，fail-open）
 import { selectAgentsForTopic } from './councilSelection.js';
-import { getAgentRegistry } from '@modules/agent';
-import type { AgentDefinition } from '@modules/agent';
 
 const logger = getLogger('CouncilOrchestrator');
-
-// ============================================================
-// 内置 5 个专家 Agent 角色
-// ============================================================
-
-/** 默认专家 Agent 角色列表 */
-const DEFAULT_AGENTS: CouncilAgentRole[] = [
-  {
-    agentId: 'architect',
-    name: '架构师',
-    expertise: ['系统架构', '模块设计', '扩展性'],
-    weight: 1.0,
-  },
-  {
-    agentId: 'security',
-    name: '安全专家',
-    expertise: ['安全漏洞', '权限控制', '数据保护'],
-    weight: 1.0,
-  },
-  {
-    agentId: 'performance',
-    name: '性能专家',
-    expertise: ['性能优化', '资源占用', '并发处理'],
-    weight: 1.0,
-  },
-  {
-    agentId: 'frontend',
-    name: '前端专家',
-    expertise: ['UI/UX', '组件设计', '用户体验'],
-    weight: 0.8,
-  },
-  {
-    agentId: 'backend',
-    name: '后端专家',
-    expertise: ['API 设计', '数据存储', '服务编排'],
-    weight: 1.0,
-  },
-];
-
-// ============================================================
-// 将默认 Agent 注册到 AgentRegistry（启动时引导）
-// 惰性：顶层直接调用会在 agent 模块半初始化时触发 AgentRegistry TDZ
-//（循环导入），改由 loadAgents 首次访问 registry 前触发。
-// ============================================================
-
-function bootstrapAgentRegistry(): void {
-  const registry = getAgentRegistry();
-  const existing = registry.discoverAgents();
-  if (existing.length > 0) return; // 已有注册，跳过引导
-
-  registry.registerAgents(
-    DEFAULT_AGENTS.map((a) => ({
-      agentId: a.agentId,
-      name: a.name,
-      role: a.agentId,
-      expertise: a.expertise,
-      weight: a.weight,
-      systemPrompt: a.systemPrompt,
-      priority: a.weight >= 1.0 ? 8 : 6,
-    }))
-  );
-}
 
 // ============================================================
 // 简易缓存（Map 实现，最大 15 条）
@@ -204,11 +145,11 @@ export class CouncilOrchestrator {
 
   /**
    * 一站式创建并启动辩论（含缓存）
-   * 从数据库加载配置的专家角色，若数据库无数据则使用硬编码默认值
+   * Agent 角色从 DB `agent_roles` 加载（无启用角色时显式失败，不做硬编码回退）
    * @param workspaceId 工作空间 ID
    * @param topic 议题
    * @param context 背景描述
-   * @param agents 参与 Agent 列表（默认从 DB 加载，无数据时使用内置 5 个专家）
+   * @param agents 参与 Agent 列表（默认从 DB 加载启用角色）
    * @param config 配置（最大轮次等）
    * @returns 完整的 CouncilSession（含共识结果）
    */
@@ -219,7 +160,7 @@ export class CouncilOrchestrator {
     agents?: CouncilAgentRole[],
     config: CouncilConfig = { maxRounds: 3 }
   ): Promise<CouncilSession> {
-    // 未传入 agents 时按**议题**从候选池选人（D4 二期 · ③-B；无数据时使用硬编码默认值）
+    // 未传入 agents 时按**议题**从 DB 启用角色中选人（P1-3：无启用角色 ⇒ 显式失败）
     const resolvedAgents = agents ?? (await this.loadAgents(topic));
     /**
      * G-7（2026-10-18）：Agent 映射改为**按 run 的局部上下文**（原为实例字段 `_agentsMap`）。
@@ -277,44 +218,47 @@ export class CouncilOrchestrator {
   }
 
   /**
-   * 从数据库加载启用的 Agent 角色，无数据时尝试 AgentRegistry，最后回退到硬编码默认值
+   * 从 `agent_roles`（DB）加载启用的 Agent 角色。
+   *
+   * P1-3（2026-12-03 Agent 治理）：**不再**回退到本文件内的硬编码名单或 `AgentRegistry`
+   * —— 那会让"用户已禁用 / 未配置"被静默绕过。DB 无启用角色 ⇒ 显式失败，
+   * 由用户到「Agent 管理」启用至少一个角色后再开会。
    */
   private async loadAgents(topic?: string): Promise<CouncilAgentRole[]> {
+    let rows: AgentRoleConfig[];
     try {
-      const store = getAgentRoleStore();
-      const rows = await store.listEnabled();
-
-      if (rows.length > 0) {
-        return selectAgentsForTopic(
-          rows.map((row) => ({
-            agentId: row.agentId,
-            name: row.name,
-            expertise: row.expertise,
-            weight: row.weight,
-            systemPrompt: row.systemPrompt,
-          })),
-          topic
-        );
-      }
+      rows = await getAgentRoleStore().listEnabled();
     } catch (_err) {
-      void handleError(
+      await handleError(
         _err instanceof Error ? _err : new Error('loadAgents failed'),
         { module: 'workspace:council', action: 'loadAgents' }
       );
-      logger.warn('从数据库加载 Agent 角色失败');
+      throw new AppError(
+        '读取 Agent 角色失败，无法开始议会',
+        ErrorCategory.DATABASE,
+        ErrorSeverity.HIGH
+      );
     }
 
-    // 数据库无数据或无配置 → 尝试 AgentRegistry
-    bootstrapAgentRegistry();
-    const registry = getAgentRegistry();
-    const registered = registry.discoverAgents();
-    if (registered.length > 0) {
-      return selectAgentsForTopic(registered.map(toCouncilAgentRole), topic);
+    if (rows.length === 0) {
+      logger.warn('没有启用的 Agent 角色，议会无法开始');
+      throw new AppError(
+        '没有启用的 Agent 角色，请先在「Agent 管理」启用至少一个角色',
+        ErrorCategory.CONFIGURATION,
+        ErrorSeverity.MEDIUM
+      );
     }
 
-    // 最后回退到硬编码默认值
-    logger.warn('AgentRegistry 为空，使用硬编码默认 Agent 列表');
-    return selectAgentsForTopic(DEFAULT_AGENTS, topic);
+    return selectAgentsForTopic(
+      rows.map((row) => ({
+        agentId: row.agentId,
+        name: row.name,
+        expertise: row.expertise,
+        weight: row.weight,
+        systemPrompt: row.systemPrompt,
+      })),
+      topic
+    );
   }
 
   /**
@@ -725,19 +669,6 @@ export class CouncilOrchestrator {
     const normalized = topic.trim().slice(0, 100);
     return `${normalized}::${topic.length}`;
   }
-}
-
-/**
- * 将 AgentDefinition 适配为 CouncilAgentRole
- */
-function toCouncilAgentRole(def: AgentDefinition): CouncilAgentRole {
-  return {
-    agentId: def.agentId,
-    name: def.name,
-    expertise: def.expertise,
-    weight: def.weight,
-    systemPrompt: def.systemPrompt,
-  };
 }
 
 // ============================================================

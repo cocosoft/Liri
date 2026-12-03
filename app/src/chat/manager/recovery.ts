@@ -158,7 +158,7 @@ export interface ChatRecoveryDeps {
       sessionId: string;
       planId: string;
       description: string;
-    }) => boolean;
+    }) => boolean | 'frozen';
   } | null;
 }
 
@@ -447,6 +447,14 @@ export class ChatRecovery {
               planId: target.planId,
               description: target.description,
             }) ?? false;
+          if (resumed === 'frozen') {
+            // P3-3：影子模式只记录不执行；视为已处理，**不得**回退消息注入
+            logger.info('计划重启续接：影子模式冻结（只记录不执行）', {
+              sessionId,
+              planId: target.planId,
+            });
+            return { ok: true };
+          }
           if (resumed) {
             logger.info('计划重启续接：系统级续跑已交给 PDL', {
               sessionId,

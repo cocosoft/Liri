@@ -164,6 +164,22 @@ export interface ChatManagerTAORContext {
    */
   seedToolCallIds?: string[];
 
+  /**
+   * 2026-12-03：**已落盘**的历史消息（会话当前 messages 的轻量投影）。
+   *
+   * 非流式 TAOR 的 `this.messages` 含**整段上下文**，`persistMessages` 每次都会遍历；
+   * 若不预置历史指纹，重启后的首个非流式轮次会把旧 assistant/tool 全部重新落盘
+   * （真机 `session_mx750bpp9ba2bf2918`：一次重复写入 11 条，历史 166 → 226 行）。
+   * 指纹口径与 `fingerprintOf` 同一实现（assistant 按 tool_call id 集合 / 可见正文；
+   * tool 按 `tool_call_id`）。
+   */
+  existingMessages?: Array<{
+    role: string;
+    content?: string;
+    tool_calls?: Array<{ id?: string }>;
+    tool_call_id?: string;
+  }>;
+
   /** 工具定义列表 */
   toolDefinitions: ToolDefinition[];
 
@@ -252,11 +268,63 @@ export function createChatManagerTAORDeps(
     if (msg.role === 'assistant' && callIds) {
       return `assistant|tools|${callIds}`;
     }
+    // 2026-12-03：assistant 正文按**落盘同一口径**（去内联思考后可见正文）取指纹 ——
+    // 预置历史指纹与本次落盘必须可比，否则 `<think>` 会让同一条历史被当成新消息。
+    if (msg.role === 'assistant') {
+      const raw =
+        typeof msg.content === 'string'
+          ? msg.content
+          : JSON.stringify(msg.content ?? '');
+      return `assistant||${stripThinkResponseTags(raw).trim()}`;
+    }
+    // 2026-12-03：工具结果按 `tool_call_id` 归并 —— 持久化侧可能因限额改写正文
+    //（spill 到 tool-results 文件），按内容取指纹会把同一结果误判为新消息。
+    if (msg.role === 'tool' && toolCallId) {
+      return `tool|${toolCallId}`;
+    }
     return `${msg.role}|${toolCallId}|${
       typeof msg.content === 'string'
         ? msg.content
         : JSON.stringify(msg.content)
     }`;
+  };
+
+  /**
+   * 2026-12-03：**已落盘历史**的指纹序列（顺序敏感）。
+   *
+   * 非流式 TAOR 的 `this.messages` 含整段上下文（system + 历史 + 本轮）；
+   * `persistMessages` 每次都会遍历它。用"连续窗口匹配"识别历史段并整体跳过：
+   * - 不用全局内容集合判重（否则跨轮重复的短回复会被误吞）；
+   * - 不假设历史在数组开头（API 消息可能带 system 前缀）。
+   */
+  const existingFingerprints = (ctx.existingMessages ?? []).map((existing) =>
+    fingerprintOf({
+      role: existing.role,
+      content: existing.content ?? '',
+      tool_calls: (existing.tool_calls ?? []).map((tc) => ({
+        id: tc.id ?? '',
+      })),
+      ...(existing.tool_call_id ? { tool_call_id: existing.tool_call_id } : {}),
+    } as unknown as ChatMessage)
+  );
+
+  /** 在 `messages` 中定位与已落盘历史**连续匹配**的窗口（找不到 ⇒ null） */
+  const findHistoryWindow = (
+    messages: ChatMessage[]
+  ): { start: number; end: number } | null => {
+    const size = existingFingerprints.length;
+    if (size === 0 || messages.length < size) return null;
+    for (let start = 0; start + size <= messages.length; start++) {
+      let matched = true;
+      for (let i = 0; i < size; i++) {
+        if (fingerprintOf(messages[start + i]) !== existingFingerprints[i]) {
+          matched = false;
+          break;
+        }
+      }
+      if (matched) return { start, end: start + size };
+    }
+    return null;
   };
 
   return createTAORLoopDeps({
@@ -701,7 +769,18 @@ export function createChatManagerTAORDeps(
     persistMessages: async (messages: ChatMessage[]) => {
       let skipped = 0;
       let persisted = 0;
-      for (const msg of messages) {
+      // 已落盘历史段整体跳过（非流式 TAOR 的 messages 含全部上下文）
+      const historyWindow = findHistoryWindow(messages);
+      for (let index = 0; index < messages.length; index++) {
+        if (
+          historyWindow &&
+          index >= historyWindow.start &&
+          index < historyWindow.end
+        ) {
+          skipped++;
+          continue;
+        }
+        const msg = messages[index];
         const fp = fingerprintOf(msg);
         if (persistedFingerprints.has(fp)) {
           skipped++;

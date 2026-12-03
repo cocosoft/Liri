@@ -88,6 +88,15 @@ export function buildTAORContextFor(
   return buildTAORContext(sessionId, toolDefinitions, options, {
     // 2026-10-23（`/effort` 第二步）：会话元数据 → 本轮 thinking（同步只读，含归属校验）
     getSessionMetadata: (id) => host.sessionLifecycle.getSessionMetadata(id),
+    // 2026-12-03：已落盘消息 → TAOR 判重指纹（防非流式轮次重复落盘历史）
+    getExistingMessages: (id) => {
+      try {
+        return host.sessionLifecycle.getSessionMessages(id);
+      } catch {
+        // @ignore-catch — 读取失败按"无历史"处理（仅降低判重精度，不阻断本轮）
+        return [];
+      }
+    },
     getToolInteraction: (name) => {
       const tool = host.toolRegistry?.getTool(name);
       if (!tool) return undefined;

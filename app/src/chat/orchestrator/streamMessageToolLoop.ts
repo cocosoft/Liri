@@ -459,6 +459,18 @@ export async function* runStreamToolLoop(
     } as ChatStreamChunk;
   }
 
+  // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：工具轮的最终正文在循环结束后才产生。
+  // 首轮 `pipeline.postProcess` 在工具循环**之前**执行（此时正文通常为空）⇒ 已在
+  // `StreamPipeline._postProcessImpl` 跳过工具轮提取，改由这里用**最终正文**补一次。
+  // `memoryExtract` 按会话聚合、逐轮追加，因此每轮只补一次即可。
+  await host.extractMemoryFromChat(
+    pipelineContent,
+    typeof assistantMessage.content === 'string'
+      ? assistantMessage.content
+      : '',
+    session.id
+  );
+
   return { assistantMessage, terminationReason: toolLoopTermination };
 }
 

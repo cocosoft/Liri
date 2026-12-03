@@ -569,13 +569,6 @@ export class ChatOrchestrator {
             })
           );
 
-        // 响应后自动提取记忆
-        await this.host.extractMemoryFromChat(
-          safeContent,
-          assistantMessage.content as string,
-          session.id
-        );
-
         // 触发 ChatPostMessage Hook
         await this.host.hookChainManager.execute('chat', {
           event: 'chat.post-message',
@@ -724,6 +717,16 @@ export class ChatOrchestrator {
             }
           }
         }
+
+        // 响应后自动提取记忆（2026-12-03：搬到工具循环之后，取**最终**正文；
+        // 原位置在工具循环前 ⇒ 工具轮助手正文尚未产生，记忆里写成"助手: 空"）
+        await this.host.extractMemoryFromChat(
+          safeContent,
+          typeof assistantMessage.content === 'string'
+            ? assistantMessage.content
+            : '',
+          session.id
+        );
 
         // create_task_list 计划编排
         if (shouldRunPlan(ctx, response)) {

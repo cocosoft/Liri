@@ -749,11 +749,19 @@ export class StreamPipeline {
 
     try {
       span.addEvent('postProcess.memoryExtraction');
-      await this.ctx.extractMemoryFromChat(
-        userContent,
-        accumulatedContent,
-        session.id
-      );
+      // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：**工具轮跳过此处提取**。
+      // 本方法在 `runStreamToolLoop` 之前执行，此时工具轮的最终正文尚未产生
+      //（首响通常只有 tool_calls）⇒ 记忆里写成"助手: 空"。
+      // 工具轮由 `streamMessageFlow` 在循环结束后用最终正文补一次。
+      const hasToolCalls =
+        (this.ctx.finalResponse?.tool_calls?.length ?? 0) > 0;
+      if (!hasToolCalls) {
+        await this.ctx.extractMemoryFromChat(
+          userContent,
+          accumulatedContent,
+          session.id
+        );
+      }
 
       if (accumulatedContent.length > 0) {
         span.addEvent('postProcess.pathValidation');

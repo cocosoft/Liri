@@ -716,6 +716,19 @@ export function deriveMessagesFromEvents(
   );
   const isCompactedSeq = (seq: number): boolean =>
     ranges.some((r) => seq >= r.startSeq && seq <= r.endSeq);
+  /**
+   * 2026-12-03：投影侧也要遵守压缩区间 —— 否则
+   * ① 压缩区间内的历史消息经"纯投影兜底"重新出现；
+   * ② 压缩摘要（persisted 到投影）与区间合成的 summary 同 id 重复出现。
+   */
+  const compactionSummaryIds = new Set(
+    ranges
+      .map((r) => r.summaryMessageId)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0)
+  );
+  const isCompactedProjection = (m: DerivedMessage): boolean =>
+    compactionSummaryIds.has(m.id) ||
+    (typeof m.lastEventSeq === 'number' && isCompactedSeq(m.lastEventSeq));
 
   const aggregated = new Map<string, Aggregated>();
 
@@ -1015,6 +1028,8 @@ export function deriveMessagesFromEvents(
 
   // ③ 纯投影消息（events 无该消息 chunk，存量缺失）→ 直接取投影（评审 A2'）
   for (const proj of projections) {
+    // 压缩区间内的投影 / 摘要投影 ⇒ 不回放（事件侧已折叠并合成 summary）
+    if (isCompactedProjection(proj)) continue;
     if (!usedProjectionIds.has(proj.id) && !aggregated.has(proj.id)) {
       // B-2（2026-08-23）：投影兜底消息补排序键。
       // 2026-08-24 根因修复：lastEventSeq 缺失时不再硬排 0 置顶（导致"新消息

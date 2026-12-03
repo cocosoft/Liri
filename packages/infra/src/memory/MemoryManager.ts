@@ -2,10 +2,10 @@ import {
   ensureDir,
   resolveDataDir,
   resolveTeamMemoryDir,
-} from '@openliri/infra/environment';
-import { configManager } from '@openliri/infra/config';
-import type { Memory, MemoryStats } from './types/Memory';
-import { createMemory } from './types/Memory';
+} from "@openliri/infra/environment";
+import { configManager } from "@openliri/infra/config";
+import type { Memory, MemoryStats } from "./types/Memory";
+import { createMemory } from "./types/Memory";
 // T-①07（A5 记忆分层收敛）T1-2：声明实现四个窄端口（`memory/ports/MemoryPort.ts`）。
 // 端口只覆盖本类**真实具备**的能力；本类中不属端口的能力（团队记忆／PYApp 集成／provider／
 // 内部访问器等）不受影响。见 .trae/specs/memory-port-unification.md。
@@ -14,66 +14,66 @@ import type {
   MemoryWritePort,
   MemorySearchPort,
   MemoryForgetPort,
-} from './ports/MemoryPort';
+} from "./ports/MemoryPort";
 import {
   validateMemoryId,
   validateMemoryPath,
   MemoryStoreImpl,
   MemoryStore,
-} from './stores/MemoryStore';
-import { MemoryScannerImpl } from './scanners/MemoryScanner';
-import { MemoryRetrieverImpl } from './retrievers/MemoryRetriever';
-import { MemoryType } from './types/MemoryType';
+} from "./stores/MemoryStore";
+import { MemoryScannerImpl } from "./scanners/MemoryScanner";
+import { MemoryRetrieverImpl } from "./retrievers/MemoryRetriever";
+import { MemoryType } from "./types/MemoryType";
 import {
   MemoryPromptService,
   MemoryPrompt,
-} from './services/MemoryPromptService';
+} from "./services/MemoryPromptService";
 import {
   AutoMemoryService,
   AutoMemoryConfig,
-} from './services/AutoMemoryService';
+} from "./services/AutoMemoryService";
 import {
   TeamMemoryService,
   TeamMemoryConfig,
   TeamMemorySyncStatus,
   TeamMemorySyncRecord,
-} from './services/TeamMemoryService';
+} from "./services/TeamMemoryService";
 import {
   PYAppIntegrationService,
   PYAppConfig,
   Rule,
   Preference,
-} from './services/PYAppIntegrationService';
-import { join } from 'path';
-import * as fs from 'fs';
-import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import type { MemoryProvider } from './MemoryProvider';
-import { memoryRelationGraph } from './utils/MemoryRelationGraph';
-import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
-import { MemoryConsolidator } from './consolidation/MemoryConsolidator';
-import { rebuildMemoryWiki } from './services/MemoryWikiService';
+} from "./services/PYAppIntegrationService";
+import { join } from "path";
+import * as fs from "fs";
+import { AppError, ErrorCategory, ErrorSeverity } from "@openliri/infra/error";
+import type { MemoryProvider } from "./MemoryProvider";
+import { memoryRelationGraph } from "./utils/MemoryRelationGraph";
+import { writeFileAtomic } from "@openliri/infra/utils/atomicFileWrite";
+import { MemoryConsolidator } from "./consolidation/MemoryConsolidator";
+import { rebuildMemoryWiki } from "./services/MemoryWikiService";
 import {
   appendTeamSyncHistory,
   buildTeamConflictCandidates,
   preserveNetworkConflictCandidates,
   pullTeamMemoriesFromSharedDir,
   pushTeamMemoriesToSharedDir,
-} from './services/TeamMemorySharedDirSync';
-import { isTeamMemorySyncEnabled } from './services/TeamMemorySyncService';
+} from "./services/TeamMemorySharedDirSync";
+import { isTeamMemorySyncEnabled } from "./services/TeamMemorySyncService";
 import {
   MemoryConflictDetector,
   type ConflictResult,
-} from './consolidation/MemoryConflictDetector';
-import { getLogger } from '@openliri/infra/monitoring';
-import { handleError } from '@openliri/infra/error';
+} from "./consolidation/MemoryConflictDetector";
+import { getLogger } from "@openliri/infra/monitoring";
+import { handleError } from "@openliri/infra/error";
 // D-146（2026-10-01）：`trackUsage` 改经 core SPI（`infra -> app` 倒挂收口）
-import { resolveAiAccess } from '@openliri/kernel/spi';
-import { createHash } from 'crypto';
+import { resolveAiAccess } from "@openliri/kernel/spi";
+import { createHash } from "crypto";
 import {
   encodePayload,
   decodePayload,
-} from '@openliri/infra/utils/MemoryFileEnvelope';
-import { getFrozenSnapshotService } from './FrozenSnapshotService';
+} from "@openliri/infra/utils/MemoryFileEnvelope";
+import { getFrozenSnapshotService } from "./FrozenSnapshotService";
 
 // P2-6: LLM 精选记忆检索
 import {
@@ -81,9 +81,9 @@ import {
   parseSelectionResult,
   applySelection,
   type MemoryItem,
-} from './MemoryLLMSelector';
+} from "./MemoryLLMSelector";
 
-const logger = getLogger('memory:memoryManager');
+const logger = getLogger("memory:memoryManager");
 
 /**
  * 记忆管理器接口
@@ -91,7 +91,7 @@ const logger = getLogger('memory:memoryManager');
 export interface MemoryManager {
   // 创建记忆
   createMemory(
-    memory: Omit<Memory, 'id' | 'createdAt' | 'updatedAt'>
+    memory: Omit<Memory, "id" | "createdAt" | "updatedAt">,
   ): Promise<Memory>;
 
   // 获取记忆
@@ -116,14 +116,14 @@ export interface MemoryManager {
   createMemoryFromChat(
     messages: unknown[],
     name?: string,
-    type?: string
+    type?: string,
   ): Promise<Memory>;
 
   // 团队记忆管理
   getTeamMemories(teamId: string): Promise<Memory[]>;
   createTeamMemory(
     teamId: string,
-    memory: Omit<Memory, 'id' | 'createdAt' | 'updatedAt'>
+    memory: Omit<Memory, "id" | "createdAt" | "updatedAt">,
   ): Promise<Memory>;
 
   // 记忆老化管理
@@ -155,7 +155,7 @@ export interface MemoryManager {
       role: string;
       content: string;
       timestamp: Date;
-    }>
+    }>,
   ): Promise<Memory[]>;
   setAutoMemoryConfig(config: Partial<AutoMemoryConfig>): void;
   getAutoMemoryConfig(): AutoMemoryConfig;
@@ -164,7 +164,7 @@ export interface MemoryManager {
 
   // 团队记忆功能
   createTeamMemory(
-    memory: Omit<Memory, 'id' | 'createdAt' | 'updatedAt'>
+    memory: Omit<Memory, "id" | "createdAt" | "updatedAt">,
   ): Promise<Memory>;
   getTeamMemories(): Promise<Memory[]>;
   updateTeamMemory(id: string, updates: Partial<Memory>): Promise<Memory>;
@@ -186,7 +186,7 @@ export interface MemoryManager {
   getPYAppConfig(): PYAppConfig | null;
   getPYAppRules(): Rule[];
   getPYAppRulesByCategory(category: string): Rule[];
-  getPYAppRulesByPriority(priority: 'high' | 'medium' | 'low'): Rule[];
+  getPYAppRulesByPriority(priority: "high" | "medium" | "low"): Rule[];
   getPYAppPreferences(): Preference[];
   getPYAppPreference(key: string): Preference | undefined;
   getPYAppPreferenceValue(key: string, defaultValue?: unknown): unknown;
@@ -210,11 +210,12 @@ const MEMORY_MAX_COUNT = 1000;
  * 默认 `false` = dry-run：只报告 + 落 `retention-report.json`，**不移动任何记忆**；
  * 在 `config.json` 设 `memory.retention.enforce = true` 才真归档到 `.trash`。
  */
-const MEMORY_RETENTION_ENFORCE_KEY = 'memory.retention.enforce';
+const MEMORY_RETENTION_ENFORCE_KEY = "memory.retention.enforce";
 
 function isRetentionEnforced(): boolean {
   return (
-    configManager.getValue<boolean>(MEMORY_RETENTION_ENFORCE_KEY, false) === true
+    configManager.getValue<boolean>(MEMORY_RETENTION_ENFORCE_KEY, false) ===
+    true
   );
 }
 
@@ -247,14 +248,14 @@ export interface MemoryEvidenceEntry {
  */
 export type MemoryEvidenceProvider = (
   sessionId: string,
-  query: string
+  query: string,
 ) => Promise<MemoryEvidenceEntry[]>;
 
 let evidenceProvider: MemoryEvidenceProvider | null = null;
 
 /** 注册/清除证据提供者（`null` = 关闭 Validate 阶段） */
 export function setMemoryEvidenceProvider(
-  provider: MemoryEvidenceProvider | null
+  provider: MemoryEvidenceProvider | null,
 ): void {
   evidenceProvider = provider;
 }
@@ -272,7 +273,7 @@ export interface EvictionCandidate {
 }
 
 /** 永久保护的记忆类型（量小、价值高，不参与淘汰） */
-const PROTECTED_MEMORY_TYPES = new Set(['user_fact', 'session_summary']);
+const PROTECTED_MEMORY_TYPES = new Set(["user_fact", "session_summary"]);
 
 /** 路径存在判断（等价 fs-extra 的 pathExists：不可访问即视为不存在） */
 async function pathExists(target: string): Promise<boolean> {
@@ -293,14 +294,16 @@ async function pathExists(target: string): Promise<boolean> {
  */
 export function selectEvictions(
   memories: EvictionCandidate[],
-  maxCount: number
+  maxCount: number,
 ): string[] {
   const overflow = memories.length - maxCount;
   if (overflow <= 0) return [];
   return memories
     .filter(
       (m) =>
-        !PROTECTED_MEMORY_TYPES.has(m.type) && !m.isPinned && m.importance < 0.7
+        !PROTECTED_MEMORY_TYPES.has(m.type) &&
+        !m.isPinned &&
+        m.importance < 0.7,
     )
     .sort((a, b) => {
       if (a.importance !== b.importance) return a.importance - b.importance;
@@ -416,21 +419,21 @@ export class MemoryManagerImpl
    * 构造函数
    * @param memoryDir 记忆目录路径
    */
-  constructor(memoryDir: string = join(resolveDataDir(), 'memory')) {
+  constructor(memoryDir: string = join(resolveDataDir(), "memory")) {
     this.storeDir = memoryDir;
-    this.relationGraphPath = join(memoryDir, 'memory-relation-graph.json');
+    this.relationGraphPath = join(memoryDir, "memory-relation-graph.json");
     this.store = new MemoryStoreImpl(memoryDir);
     this.scanner = new MemoryScannerImpl();
     // P1-1（2026-11-25）：把存储作为向量持久化端口注入检索器（SQLite `memory_vectors`）
     this.retriever = new MemoryRetrieverImpl(memoryDir, undefined, this.store);
     this.promptService = new MemoryPromptService(
-      this as unknown as MemoryManager
+      this as unknown as MemoryManager,
     );
     this.autoMemoryService = new AutoMemoryService(
-      this as unknown as MemoryManager
+      this as unknown as MemoryManager,
     );
     this.teamMemoryService = new TeamMemoryService(
-      this as unknown as MemoryManager
+      this as unknown as MemoryManager,
     );
     this.pyAppIntegrationService = new PYAppIntegrationService();
 
@@ -457,15 +460,15 @@ export class MemoryManagerImpl
       try {
         const allMemories = await this.getAllMemories();
         allMemories.sort(
-          (a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()
+          (a, b) => b.updatedAt.getTime() - a.updatedAt.getTime(),
         );
 
         const summaries = allMemories.map((m) => {
           const name = m.metadata?.name;
-          const content = (m.content || '').trim();
+          const content = (m.content || "").trim();
           const truncated =
-            content.length > 200 ? content.slice(0, 200) + '…' : content;
-          const prefix = name ? `[${name}] ` : '';
+            content.length > 200 ? content.slice(0, 200) + "…" : content;
+          const prefix = name ? `[${name}] ` : "";
           return `${prefix}${truncated}`;
         });
 
@@ -511,8 +514,8 @@ export class MemoryManagerImpl
       await this.store.updateMemoryIndex();
     } catch (err) {
       await handleError(err, {
-        module: 'memory:memoryManager',
-        action: 'updateMemoryIndex',
+        module: "memory:memoryManager",
+        action: "updateMemoryIndex",
       });
     }
   }
@@ -523,7 +526,7 @@ export class MemoryManagerImpl
    * @returns 创建的记忆
    */
   async createMemory(
-    memory: Omit<Memory, 'id' | 'createdAt' | 'updatedAt'>
+    memory: Omit<Memory, "id" | "createdAt" | "updatedAt">,
   ): Promise<Memory> {
     // 如果清理任务正在执行，等待完成
     while (this.isCleaning) {
@@ -549,23 +552,23 @@ export class MemoryManagerImpl
     // 全量去重已移到**空闲期维护** `runMaintenancePass()`（由 IdleScaleMonitor 驱动、分片让出）。
     // 此处只保留 **O(1) 精确去重**（contentHash 命中缓存 ⇒ 删新建、返回既有），成本可忽略。
     try {
-      const contentHash = createHash('sha256')
+      const contentHash = createHash("sha256")
         .update(newMemory.content)
-        .digest('hex');
+        .digest("hex");
       const cached = this.recentSummaryCache?.memories;
       if (cached) {
         for (const existing of cached) {
           if (existing.id === newMemory.id) continue;
-          const existingHash = createHash('sha256')
+          const existingHash = createHash("sha256")
             .update(existing.content)
-            .digest('hex');
+            .digest("hex");
           if (existingHash === contentHash) {
             logger.info(
               `contentHash 精确去重：发现与 ${existing.id} 完全相同的记忆，跳过新建`,
               {
                 newMemoryId: newMemory.id,
                 existingMemoryId: existing.id,
-              }
+              },
             );
             // 删除刚创建的新记忆（保留已有记忆）
             await this.store.deleteMemory(newMemory.id);
@@ -577,7 +580,7 @@ export class MemoryManagerImpl
       }
     } catch (err) {
       // 精确去重失败不阻塞主流程（但**不静默**：记 warn 便于排查，CS03-002）
-      logger.warn('contentHash 精确去重失败（忽略，不影响写入）', {
+      logger.warn("contentHash 精确去重失败（忽略，不影响写入）", {
         error: err instanceof Error ? err.message : String(err),
       });
     }
@@ -619,17 +622,17 @@ export class MemoryManagerImpl
     const all = await this.getAllMemories();
     const input = all.map((m) => ({
       id: m.id,
-      content: m.content ?? '',
+      content: m.content ?? "",
       createdAt: m.createdAt.getTime(),
     }));
 
     const result = await this.consolidator.findDuplicatesChunked(
       input,
-      opts?.chunkPairs
+      opts?.chunkPairs,
     );
 
     const removedIds = new Set(
-      result.duplicates.flatMap((group) => group.slice(1))
+      result.duplicates.flatMap((group) => group.slice(1)),
     );
     if (result.totalRemoved > 0) {
       logger.info(`记忆维护：发现 ${result.totalRemoved} 条重复记忆`, {
@@ -657,28 +660,28 @@ export class MemoryManagerImpl
     // 放在去重之后：索引反映的是**最终存活集合**。失败不阻断维护（下一轮空闲期再试）。
     try {
       await this.store.updateMemoryIndex(
-        all.filter((m) => !removedIds.has(m.id))
+        all.filter((m) => !removedIds.has(m.id)),
       );
     } catch (err) {
       await handleError(err, {
-        module: 'memory:memoryManager',
-        action: 'updateMemoryIndex',
+        module: "memory:memoryManager",
+        action: "updateMemoryIndex",
       });
     }
 
     // P2-1 Represent（2026-11-25）：重建 wiki 表示层（按类型分组 + 链接完整性 + 体积上限）。
     // 门禁：`memory.wiki.enabled`（默认 true）；内容未变不重写。
-    if (configManager.getValue<boolean>('memory.wiki.enabled', true) === true) {
+    if (configManager.getValue<boolean>("memory.wiki.enabled", true) === true) {
       try {
         const report = await rebuildMemoryWiki(
           this.storeDir,
-          all.filter((m) => !removedIds.has(m.id))
+          all.filter((m) => !removedIds.has(m.id)),
         );
-        logger.info('记忆表示层已重建', { ...report });
+        logger.info("记忆表示层已重建", { ...report });
       } catch (err) {
         await handleError(err, {
-          module: 'memory:memoryManager',
-          action: 'rebuildMemoryWiki',
+          module: "memory:memoryManager",
+          action: "rebuildMemoryWiki",
         });
       }
     }
@@ -686,7 +689,7 @@ export class MemoryManagerImpl
     // Phase 1（2026-11-25）：团队记忆共享目录单向拉取（默认关；只读合并、不覆盖、密钥 fail-closed）
     if (isTeamMemorySyncEnabled()) {
       const sharedDir = (
-        configManager.getValue<string>('memory.teamSync.sharedDir', '') ?? ''
+        configManager.getValue<string>("memory.teamSync.sharedDir", "") ?? ""
       ).trim();
       if (sharedDir) {
         const teamDir = resolveTeamMemoryDir();
@@ -696,12 +699,12 @@ export class MemoryManagerImpl
             localDir: teamDir,
           });
           await writeFileAtomic(
-            join(teamDir, 'pull-report.json'),
+            join(teamDir, "pull-report.json"),
             JSON.stringify(
               { generatedAt: new Date().toISOString(), ...report },
               null,
-              2
-            ) + '\n'
+              2,
+            ) + "\n",
           );
 
           // Phase 2：推送本地团队记忆到共享目录（镜像语义：异文只记冲突、不覆盖）
@@ -710,12 +713,12 @@ export class MemoryManagerImpl
             sharedDir,
           });
           await writeFileAtomic(
-            join(teamDir, 'push-report.json'),
+            join(teamDir, "push-report.json"),
             JSON.stringify(
               { generatedAt: new Date().toISOString(), ...pushReport },
               null,
-              2
-            ) + '\n'
+              2,
+            ) + "\n",
           );
 
           // Phase 3-lite：冲突候选（只供审阅，不自动改写任一侧）
@@ -727,10 +730,10 @@ export class MemoryManagerImpl
               sharedDir,
               pullConflicts: report.conflicts,
               pushConflicts: pushReport.conflicts,
-            })
+            }),
           );
           await writeFileAtomic(
-            join(teamDir, 'conflicts.json'),
+            join(teamDir, "conflicts.json"),
             JSON.stringify(
               {
                 generatedAt: new Date().toISOString(),
@@ -738,8 +741,8 @@ export class MemoryManagerImpl
                 candidates,
               },
               null,
-              2
-            ) + '\n'
+              2,
+            ) + "\n",
           );
 
           // Phase 3-lite：同步历史（审计留痕，不参与同步判定）
@@ -754,8 +757,8 @@ export class MemoryManagerImpl
           });
         } catch (err) {
           await handleError(err, {
-            module: 'memory:memoryManager',
-            action: 'pullTeamMemoriesFromSharedDir',
+            module: "memory:memoryManager",
+            action: "pullTeamMemoriesFromSharedDir",
           });
         }
       }
@@ -766,7 +769,7 @@ export class MemoryManagerImpl
     // 复用同一次 `all` 快照（零额外 I/O）；`detectChunked` 分片让出 ⇒ 不冻结事件循环。
     const found = await this.conflictDetector.detectChunked(
       all,
-      opts?.chunkPairs
+      opts?.chunkPairs,
     );
     if (found.length > 0) {
       // 措辞为「潜在冲突」：检测器是 regex 启发式（confidence 0.5），不是判定
@@ -782,7 +785,7 @@ export class MemoryManagerImpl
             memoryIdB: c.memoryIdB,
             confidence: c.confidence,
           })),
-        }
+        },
       );
     }
 
@@ -804,7 +807,7 @@ export class MemoryManagerImpl
    */
   async processConversation(
     conversationId: string,
-    messages: Array<{ role: string; content: string; timestamp: Date }>
+    messages: Array<{ role: string; content: string; timestamp: Date }>,
   ): Promise<Memory[]> {
     return this.autoMemoryService.processConversation(conversationId, messages);
   }
@@ -856,19 +859,24 @@ export class MemoryManagerImpl
         `Memory with id ${id} not found`,
         ErrorCategory.EXECUTION,
         ErrorSeverity.HIGH,
-        '1000'
+        "1000",
       );
     }
 
     // 合并更新
+    // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：顶层与 metadata 的 `updatedAt`
+    // 必须同源刷新 —— 落盘 frontmatter 与内存态各读一份，只刷一份会出现
+    // "内容已更新、文件头时间冻结"的双轨漂移。
+    const now = new Date();
     const updatedMemory: Memory = {
       ...existingMemory,
       ...updates,
       metadata: {
         ...existingMemory.metadata,
         ...(updates.metadata || {}),
+        updatedAt: now,
       },
-      updatedAt: new Date(),
+      updatedAt: now,
     };
 
     // 保存到存储
@@ -956,7 +964,7 @@ export class MemoryManagerImpl
    */
   async getRelevantMemories(
     query: string,
-    limit: number = 5
+    limit: number = 5,
   ): Promise<Memory[]> {
     // 获取更多候选（3x limit），给 LLM 精选留空间
     const candidateLimit = limit * 3;
@@ -992,7 +1000,7 @@ export class MemoryManagerImpl
       try {
         const items: MemoryItem[] = combined.map((m) => ({
           id: m.id,
-          type: (m.metadata?.type as string) ?? 'unknown',
+          type: (m.metadata?.type as string) ?? "unknown",
           content: m.content,
           createdAt: m.createdAt.getTime(),
         }));
@@ -1001,15 +1009,15 @@ export class MemoryManagerImpl
         // "避免 model: undefined 回退默认 provider 的不可控默认模型（曾导致 Kimi-K2.6 400）" 语义。
         const _trackStart = Date.now();
         const chatResult = await resolveAiAccess().chatWithRole(
-          'quick',
+          "quick",
           [
             {
-              role: 'system',
-              content: '你是记忆选择器。只返回一个由记忆 ID 组成的 JSON 数组。',
+              role: "system",
+              content: "你是记忆选择器。只返回一个由记忆 ID 组成的 JSON 数组。",
             },
-            { role: 'user', content: buildSelectionPrompt(query, items) },
+            { role: "user", content: buildSelectionPrompt(query, items) },
           ],
-          { temperature: 0.3, maxTokens: 512 }
+          { temperature: 0.3, maxTokens: 512 },
         );
 
         if (chatResult) {
@@ -1024,7 +1032,7 @@ export class MemoryManagerImpl
             const selected = applySelection(items, selectedIds);
             const selectedIdSet = new Set(selected.map((s) => s.id));
             const refined = combined.filter((m) => selectedIdSet.has(m.id));
-            logger.info('LLM 精选记忆完成', {
+            logger.info("LLM 精选记忆完成", {
               candidates: combined.length,
               selected: refined.length,
             });
@@ -1035,10 +1043,10 @@ export class MemoryManagerImpl
         }
       } catch (err) {
         await handleError(err, {
-          module: 'memory:memoryManager',
-          action: 'llmSelectMemories',
+          module: "memory:memoryManager",
+          action: "llmSelectMemories",
         });
-        logger.warn('LLM 精选记忆失败，降级为 top-K', {
+        logger.warn("LLM 精选记忆失败，降级为 top-K", {
           error: String(err),
         });
       }
@@ -1065,8 +1073,8 @@ export class MemoryManagerImpl
         await this.store.saveMemory(memory);
       } catch (err) {
         await handleError(err, {
-          module: 'memory:memoryManager',
-          action: 'recordMemoryAccess',
+          module: "memory:memoryManager",
+          action: "recordMemoryAccess",
         });
       }
     }
@@ -1126,7 +1134,7 @@ export class MemoryManagerImpl
       byType[memory.metadata.type] = (byType[memory.metadata.type] ?? 0) + 1;
 
       // 计算总大小
-      totalSize += Buffer.byteLength(memory.content, 'utf8');
+      totalSize += Buffer.byteLength(memory.content, "utf8");
 
       // 统计最近创建的记忆（7天内）
       const daysSinceCreation =
@@ -1233,7 +1241,7 @@ export class MemoryManagerImpl
           isPinned: m.metadata.isPinned ?? false,
           updatedAt: m.updatedAt,
         })),
-        MEMORY_MAX_COUNT
+        MEMORY_MAX_COUNT,
       );
 
       for (const id of expired) {
@@ -1245,9 +1253,11 @@ export class MemoryManagerImpl
       // 未开启 `memory.retention.enforce` 时只报告（P0-2：报告 + 归档预览）。
       const enforce = isRetentionEnforced();
       const evictedMemories = allMemories.filter((m) =>
-        evictions.includes(m.id)
+        evictions.includes(m.id),
       );
-      const toPreview = (m: Memory): {
+      const toPreview = (
+        m: Memory,
+      ): {
         id: string;
         type: string;
         importance: number;
@@ -1256,7 +1266,9 @@ export class MemoryManagerImpl
         id: m.id,
         type: m.metadata.type,
         importance: m.metadata.importance ?? 0.5,
-        ageDays: Math.round((now.getTime() - m.updatedAt.getTime()) / 86_400_000),
+        ageDays: Math.round(
+          (now.getTime() - m.updatedAt.getTime()) / 86_400_000,
+        ),
       });
 
       let archived = 0;
@@ -1277,7 +1289,7 @@ export class MemoryManagerImpl
             totalMemories: allMemories.length,
             limit: MEMORY_MAX_COUNT,
             preview: evictedMemories.slice(0, 5).map(toPreview),
-          }
+          },
         );
         await this.writeRetentionReport({
           total: allMemories.length,
@@ -1304,12 +1316,12 @@ export class MemoryManagerImpl
       }
       try {
         await this.store.updateMemoryIndex(
-          allMemories.filter((m) => !goneIds.has(m.id))
+          allMemories.filter((m) => !goneIds.has(m.id)),
         );
       } catch (err) {
         await handleError(err, {
-          module: 'memory:memoryManager',
-          action: 'updateMemoryIndex',
+          module: "memory:memoryManager",
+          action: "updateMemoryIndex",
         });
       }
 
@@ -1352,13 +1364,13 @@ export class MemoryManagerImpl
     };
     try {
       await writeFileAtomic(
-        join(this.storeDir, 'retention-report.json'),
-        JSON.stringify(report, null, 2) + '\n'
+        join(this.storeDir, "retention-report.json"),
+        JSON.stringify(report, null, 2) + "\n",
       );
     } catch (err) {
       await handleError(err, {
-        module: 'memory:memoryManager',
-        action: 'writeRetentionReport',
+        module: "memory:memoryManager",
+        action: "writeRetentionReport",
       });
     }
   }
@@ -1368,7 +1380,7 @@ export class MemoryManagerImpl
    * **不自动改写**任何记忆（沿用 `.trae/specs/memory-conflict-detection.md` 裁定）。
    */
   private async writeConflictCandidates(
-    conflicts: ConflictResult[]
+    conflicts: ConflictResult[],
   ): Promise<void> {
     const candidates = conflicts
       .slice(0, MAX_CONFLICT_CANDIDATES)
@@ -1383,7 +1395,7 @@ export class MemoryManagerImpl
       }));
     try {
       await writeFileAtomic(
-        join(this.storeDir, 'conflict-candidates.json'),
+        join(this.storeDir, "conflict-candidates.json"),
         JSON.stringify(
           {
             generatedAt: new Date().toISOString(),
@@ -1391,13 +1403,13 @@ export class MemoryManagerImpl
             candidates,
           },
           null,
-          2
-        ) + '\n'
+          2,
+        ) + "\n",
       );
     } catch (err) {
       await handleError(err, {
-        module: 'memory:memoryManager',
-        action: 'writeConflictCandidates',
+        module: "memory:memoryManager",
+        action: "writeConflictCandidates",
       });
     }
   }
@@ -1423,19 +1435,22 @@ export class MemoryManagerImpl
     const unverifiedIds: string[] = [];
 
     for (const memory of candidates) {
-      const probe = (memory.content || '')
-        .replace(/\s+/g, ' ')
+      const probe = (memory.content || "")
+        .replace(/\s+/g, " ")
         .trim()
         .slice(0, 60);
       if (probe.length < MIN_VALIDATION_PROBE_LENGTH) continue;
 
       try {
-        const entries = await evidenceProvider(memory.metadata.sessionId!, probe);
+        const entries = await evidenceProvider(
+          memory.metadata.sessionId!,
+          probe,
+        );
         const matched = entries.some((entry) => {
           const text =
-            typeof entry.content === 'string'
+            typeof entry.content === "string"
               ? entry.content
-              : JSON.stringify(entry.content ?? '');
+              : JSON.stringify(entry.content ?? "");
           return text.includes(probe);
         });
         if (!matched) {
@@ -1452,8 +1467,8 @@ export class MemoryManagerImpl
         verifiedIds.push(memory.id);
       } catch (err) {
         await handleError(err, {
-          module: 'memory:memoryManager',
-          action: 'validateMemory',
+          module: "memory:memoryManager",
+          action: "validateMemory",
         });
       }
     }
@@ -1465,11 +1480,11 @@ export class MemoryManagerImpl
           sampled: candidates.length,
           verified: verifiedIds.length,
           unverified: unverifiedIds.length,
-        }
+        },
       );
       try {
         await writeFileAtomic(
-          join(this.storeDir, 'validation-report.json'),
+          join(this.storeDir, "validation-report.json"),
           JSON.stringify(
             {
               generatedAt: new Date().toISOString(),
@@ -1479,13 +1494,13 @@ export class MemoryManagerImpl
               unverifiedIds,
             },
             null,
-            2
-          ) + '\n'
+            2,
+          ) + "\n",
         );
       } catch (err) {
         await handleError(err, {
-          module: 'memory:memoryManager',
-          action: 'writeValidationReport',
+          module: "memory:memoryManager",
+          action: "writeValidationReport",
         });
       }
     }
@@ -1519,15 +1534,15 @@ export class MemoryManagerImpl
 
     for (const memory of noted) {
       const note = memory.metadata.ruleNote as NonNullable<
-        Memory['metadata']['ruleNote']
+        Memory["metadata"]["ruleNote"]
       >;
       const gaps: string[] = [];
-      if (!note.rule?.trim()) gaps.push('rule');
-      if (!note.whyTrue?.trim()) gaps.push('whyTrue');
+      if (!note.rule?.trim()) gaps.push("rule");
+      if (!note.whyTrue?.trim()) gaps.push("whyTrue");
       if (!note.evidenceSeqs || note.evidenceSeqs.length === 0)
-        gaps.push('evidenceSeqs');
-      if (!note.traps || note.traps.length === 0) gaps.push('traps');
-      if (!note.testedAt) gaps.push('testedAt');
+        gaps.push("evidenceSeqs");
+      if (!note.traps || note.traps.length === 0) gaps.push("traps");
+      if (!note.testedAt) gaps.push("testedAt");
       for (const field of gaps) {
         missing[field as keyof typeof missing] += 1;
       }
@@ -1561,13 +1576,13 @@ export class MemoryManagerImpl
 
     try {
       await writeFileAtomic(
-        join(this.storeDir, 'rule-notes-report.json'),
-        JSON.stringify(report, null, 2) + '\n'
+        join(this.storeDir, "rule-notes-report.json"),
+        JSON.stringify(report, null, 2) + "\n",
       );
     } catch (err) {
       await handleError(err, {
-        module: 'memory:memoryManager',
-        action: 'writeRuleNotesReport',
+        module: "memory:memoryManager",
+        action: "writeRuleNotesReport",
       });
     }
   }
@@ -1600,7 +1615,7 @@ export class MemoryManagerImpl
         `Memory with id ${id} not found`,
         ErrorCategory.EXECUTION,
         ErrorSeverity.HIGH,
-        '1000'
+        "1000",
       );
     }
 
@@ -1646,10 +1661,10 @@ export class MemoryManagerImpl
    */
   async exportMemoryAsMarkdown(
     id: string,
-    exportDir: string = './exports'
+    exportDir: string = "./exports",
   ): Promise<string> {
     validateMemoryId(id);
-    validateMemoryPath(exportDir, 'exportDir');
+    validateMemoryPath(exportDir, "exportDir");
     return this.store.exportMemoryAsMarkdown(id, exportDir);
   }
 
@@ -1659,7 +1674,7 @@ export class MemoryManagerImpl
    * @returns 创建的记忆ID
    */
   async importMemoryFromMarkdown(filePath: string): Promise<string> {
-    validateMemoryPath(filePath, 'filePath');
+    validateMemoryPath(filePath, "filePath");
     const id = await this.store.importMemoryFromMarkdown(filePath);
 
     // 重新构建索引
@@ -1697,13 +1712,13 @@ export class MemoryManagerImpl
    * 备份记忆数据
    * @param backupDir 备份目录
    */
-  async backupMemoryData(backupDir: string = './backups'): Promise<void> {
+  async backupMemoryData(backupDir: string = "./backups"): Promise<void> {
     ensureDir(backupDir);
 
     // 复制记忆目录到备份目录
     const backupPath = join(
       backupDir,
-      `memory_backup_${new Date().toISOString().replace(/[:.]/g, '-')}`
+      `memory_backup_${new Date().toISOString().replace(/[:.]/g, "-")}`,
     );
 
     try {
@@ -1714,7 +1729,7 @@ export class MemoryManagerImpl
           `Source memory directory ${this.storeDir} does not exist`,
           ErrorCategory.EXECUTION,
           ErrorSeverity.HIGH,
-          '1000'
+          "1000",
         );
       }
 
@@ -1727,7 +1742,7 @@ export class MemoryManagerImpl
         `Failed to backup memory data from ${this.storeDir} to ${backupPath}: ${error instanceof Error ? error.message : String(error)}`,
         ErrorCategory.EXECUTION,
         ErrorSeverity.HIGH,
-        '1000'
+        "1000",
       );
     }
   }
@@ -1743,7 +1758,7 @@ export class MemoryManagerImpl
         `Backup directory ${backupDir} does not exist`,
         ErrorCategory.EXECUTION,
         ErrorSeverity.HIGH,
-        '1000'
+        "1000",
       );
     }
 
@@ -1771,11 +1786,11 @@ export class MemoryManagerImpl
       await fs.promises.access(this.relationGraphPath);
       const content = await fs.promises.readFile(
         this.relationGraphPath,
-        'utf8'
+        "utf8",
       );
       const result = decodePayload(content);
-      if (result.status === 'corrupt') {
-        logger.warn('记忆关系图文件校验失败（checksum 不匹配），已忽略', {
+      if (result.status === "corrupt") {
+        logger.warn("记忆关系图文件校验失败（checksum 不匹配），已忽略", {
           path: this.relationGraphPath,
         });
         return;
@@ -1798,7 +1813,7 @@ export class MemoryManagerImpl
    */
   async saveRelationGraph(): Promise<void> {
     const run = this.relationGraphSaveChain.then(() =>
-      this.writeRelationGraphFile()
+      this.writeRelationGraphFile(),
     );
     this.relationGraphSaveChain = run.catch(() => undefined);
     await run;
@@ -1810,12 +1825,12 @@ export class MemoryManagerImpl
       const relations = memoryRelationGraph.serialize();
       await writeFileAtomic(
         this.relationGraphPath,
-        encodePayload(JSON.stringify(relations))
+        encodePayload(JSON.stringify(relations)),
       );
     } catch (error) {
       await handleError(error, {
-        module: 'memory:manager',
-        action: 'save_relation_graph',
+        module: "memory:manager",
+        action: "save_relation_graph",
       });
     }
   }
@@ -1851,7 +1866,7 @@ export class MemoryManagerImpl
   /**
    * 获取指定优先级的Liri规则
    */
-  getPYAppRulesByPriority(priority: 'high' | 'medium' | 'low'): Rule[] {
+  getPYAppRulesByPriority(priority: "high" | "medium" | "low"): Rule[] {
     return this.pyAppIntegrationService.getRulesByPriority(priority);
   }
 

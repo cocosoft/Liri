@@ -101,6 +101,49 @@ describe('写入后重建顶层索引（MEMORY.md）', () => {
     await waitForIndex(root, (text) => text.includes('先门禁再提交'));
   });
 
+  /**
+   * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：`updateMemory` 只刷新顶层
+   * `updatedAt`，而落盘取的是 `metadata.updatedAt` ⇒ frontmatter 时间冻结在创建时刻。
+   */
+  it('updateMemory 刷新 frontmatter.updatedAt（不再冻结在创建时刻）', async () => {
+    const root = makeMemoryRoot();
+    const manager = new MemoryManagerImpl(root);
+    const memory = await manager.createMemory({
+      content: '第 1 轮',
+      metadata: createMemoryMetadata({
+        name: '会话对话',
+        description: '按会话聚合',
+        type: 'conversation',
+        tags: ['auto-extracted', 'session_x'],
+      }),
+    });
+
+    // 强制落盘（批量写队列）
+    await manager.getAllMemories();
+    const filePath = join(root, 'global', `${memory.id}.md`);
+    const createdText = readFileSync(filePath, 'utf-8');
+    const createdUpdatedAt = /updatedAt: '([^']+)'/.exec(createdText)?.[1];
+
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    await manager.updateMemory(memory.id, {
+      content: '第 1 轮\n\n第 2 轮',
+    });
+    await manager.getAllMemories();
+
+    const updatedText = readFileSync(filePath, 'utf-8');
+    const nextUpdatedAt = /updatedAt: '([^']+)'/.exec(updatedText)?.[1];
+    const createdAt = /createdAt: '([^']+)'/.exec(updatedText)?.[1];
+
+    expect(createdUpdatedAt).toBeTruthy();
+    expect(nextUpdatedAt).toBeTruthy();
+    expect(createdAt).toBeTruthy();
+    // 更新后必须晚于创建时刻（旧实现两者恒等）
+    expect(Date.parse(nextUpdatedAt!)).toBeGreaterThan(
+      Date.parse(createdUpdatedAt!)
+    );
+    expect(Date.parse(nextUpdatedAt!)).toBeGreaterThan(Date.parse(createdAt!));
+  });
+
   it('deleteMemory 后索引不再列出该条目', async () => {
     const root = makeMemoryRoot();
     const manager = new MemoryManagerImpl(root);

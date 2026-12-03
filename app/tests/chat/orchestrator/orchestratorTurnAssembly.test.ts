@@ -104,6 +104,8 @@ interface Captured {
   recordToolsSnapshot: unknown[][];
   updateMessageBlocks: Array<{ messageId: string; text?: string }>;
   appendStreamEvent: Array<{ type?: string }>;
+  /** 2026-12-03：记忆提取入参（工具轮必须拿到**最终**正文） */
+  memoryExtractions: Array<{ user: string; assistant: string }>;
 }
 
 function createHost(opts: HostOptions): {
@@ -116,6 +118,7 @@ function createHost(opts: HostOptions): {
     recordToolsSnapshot: [],
     updateMessageBlocks: [],
     appendStreamEvent: [],
+    memoryExtractions: [],
   };
   let callIndex = 0;
   const client = {
@@ -211,7 +214,9 @@ function createHost(opts: HostOptions): {
     getSessionMachine: () => ({ start: () => {}, finish: () => {} }),
     getOrAssembleSystemPrompt: async () => 'system prompt',
     extractFilePathsFromText: () => [],
-    extractMemoryFromChat: async () => {},
+    extractMemoryFromChat: async (user: string, assistant: string) => {
+      captured.memoryExtractions.push({ user, assistant });
+    },
     recordChatResponseUsage: () => {},
     sanitizeApiMessages: () => {},
     truncateApiMessages: async () => {},
@@ -311,12 +316,16 @@ describe('sendMessage 回合装配（特征化）', () => {
     ).toBe(true);
     // 无 tool_calls ⇒ 不进 TAOR
     expect(loop.state.runCalls).toBe(0);
+    // 记忆提取取护栏修复后的最终正文（与返回值/持久层同源）
+    expect(captured.memoryExtractions).toEqual([
+      { user: '画个图', assistant: '已修复的正文' },
+    ]);
   });
 
   it('③ 含 tool_calls：委托 TAOR 一次并返回会话末条 assistant', async () => {
     const session = createSession();
     const loop = makeFakeLoop(session);
-    const { host } = createHost({
+    const { host, captured } = createHost({
       session,
       loop,
       respond: () => ({
@@ -341,6 +350,11 @@ describe('sendMessage 回合装配（特征化）', () => {
     // N-42：首轮工具调用按 JSON 解析后作为种子 ACT
     expect(loop.state.seeded).toEqual([
       [{ id: 'tc1', name: 'noop_tool', input: { a: 1 } }],
+    ]);
+    // 2026-12-03 真机 `session_mx750bpp9ba2bf2918`：记忆提取必须在工具循环**之后**，
+    // 且拿到 TAOR 产出的最终正文（旧实现取首响 content='' ⇒ 记忆里"助手: 空"）。
+    expect(captured.memoryExtractions).toEqual([
+      { user: '跑个工具', assistant: '工具跑完' },
     ]);
     // TAOR 已持久化的末条 assistant 即返回值
     expect(result.id).toBe('a-taor');

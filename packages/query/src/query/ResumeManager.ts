@@ -297,6 +297,9 @@ export class ResumeManager {
     // Task 6（反目标①）+ T3-12：挂起标记检查点（budget_suspend / guard_suspend）不算"待恢复"
     // （待用户放行/继续，不自动续跑）
     if (isSuspendCheckpoint(latest)) return false;
+    // 2026-12-03：与 `scanPending` 同口径 —— `phase=completed` 是"轮次已收尾"标记，
+    // 不是待恢复中断（否则 `hasPending` 与启动扫描结论相反）。
+    if (latest.phase === 'completed') return false;
     // 过期检查
     const age = Date.now() - latest.createdAt;
     const isExpired = age > 24 * 60 * 60 * 1000;

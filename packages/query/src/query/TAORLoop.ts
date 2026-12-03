@@ -1318,9 +1318,9 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       durationMs: totalDuration,
     });
 
-    // Durable Resume: 非正常完成时落盘检查点（A6：登记进行中落盘 Promise——
-    // finalize 为同步基类方法不能 await；由宿主退出 flushCheckpoint 补 await/补录）
-    if (this.taorConfig.enableCheckpoint && this.stopReason !== 'completed') {
+    // Durable Resume: 收尾落盘检查点（A6：登记 Promise；宿主退出 flushCheckpoint 补 await）。
+    // 2026-12-03：正常完成也落 phase=completed 标记，否则中途 act 检查点会被反复恢复。
+    if (this.taorConfig.enableCheckpoint) {
       void this._queueCheckpointFlush();
     }
 

@@ -102,4 +102,25 @@ describe('Durable Resume：`phase=completed` 防护（幽灵恢复）', () => {
     );
     expect((await mgr.scanPending()).length).toBe(0);
   });
+
+  // 2026-12-03：`hasPending` 此前只排除 suspend/过期，对 completed 仍返回 true
+  // ⇒ 与启动扫描结论相反（UI/调用方会以为"可恢复"）。
+  it('④ hasPending 与 scanPending 同口径：completed ⇒ false；未收尾 ⇒ true', async () => {
+    const mgr = new ResumeManager(
+      makeStorage({
+        'sess-completed': ck({
+          id: 'cp-completed',
+          sessionId: 'sess-completed',
+          phase: 'completed',
+        }),
+        'sess-running': ck({
+          id: 'cp-running',
+          sessionId: 'sess-running',
+          phase: 'reasoning',
+        }),
+      })
+    );
+    expect(await mgr.hasPending('sess-completed')).toBe(false);
+    expect(await mgr.hasPending('sess-running')).toBe(true);
+  });
 });

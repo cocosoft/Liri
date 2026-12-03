@@ -101,7 +101,10 @@ import {
   writeInstanceLock,
 } from '@openliri/infra/runtimeHost';
 // 版本号（唯一事实来源 app/package.json）—— 供 healthcheck 模式打印（L-12.1）
-import { APP_VERSION } from '@openliri/infra/constants';
+import {
+  APP_VERSION,
+  SHUTDOWN_DRAIN_TIMEOUT_MS,
+} from '@openliri/infra/constants';
 
 /**
  * 当前实例的 HTTP 服务引用（AC-7）
@@ -138,6 +141,8 @@ import {
   runShutdownHooks,
   SHUTDOWN_HOOK_TIMEOUT_MS,
 } from './bootstrap/shutdownHooks.js';
+// 2026-12-03：退出前有界排空在飞回复（dev watch 重启不打断用户会话）
+import { waitForStreamsIdle } from './bootstrap/drainStreams.js';
 // S0（2026-11-29，`.trae/specs/boot-pipeline-switch-plan.md`）：T1 初始化步骤已外移到
 // `bootstrap/*Steps` 命名函数（纯搬运，顺序/失败语义/日志逐行不变）。
 import {
@@ -532,26 +537,82 @@ function checkSingletonInstance(): void {
    * 同步强关 HTTP：立即释放端口（新实例可绑定）+"无监听端口"成为
    * 退出中僵尸的可靠信号（closeAllConnections 防 keep-alive 拖住）。
    */
+  /** 上一次信号是否已进入关闭流程（第二次信号 ⇒ 放弃排空，立即退出） */
+  let shutdownStarted = false;
+
+  /**
+   * 2026-12-03：有界排空在飞回复。
+   *
+   * 只读探针（`hasActiveStreams`），探针失败视为"不忙"；动态导入 CoreAPI，
+   * 避免退出链把运行时静态拉进启动图。上界 `SHUTDOWN_DRAIN_TIMEOUT_MS`
+   * （`LIRI_SHUTDOWN_DRAIN_MS`，0 = 关闭排空）。
+   */
+  const drainActiveStreams = async (): Promise<void> => {
+    if (!(SHUTDOWN_DRAIN_TIMEOUT_MS > 0)) return;
+    let probe: (() => boolean) | null = null;
+    try {
+      const { getCoreAPI } = await import('./runtime/api/CoreAPIImpl.js');
+      probe = () => {
+        try {
+          return getCoreAPI().getChatManager().hasActiveStreams();
+        } catch {
+          return false;
+        }
+      };
+    } catch {
+      // CoreAPI 未就绪（CLI / 测试 / 早期退出）⇒ 无在飞回复可排空
+      return;
+    }
+    if (!probe()) return;
+    logger.info('优雅关闭：等待在飞回复完成', {
+      timeoutMs: SHUTDOWN_DRAIN_TIMEOUT_MS,
+    });
+    const outcome = await waitForStreamsIdle(probe, {
+      timeoutMs: SHUTDOWN_DRAIN_TIMEOUT_MS,
+    });
+    if (outcome === 'settled') {
+      logger.info('优雅关闭：在飞回复已完成');
+    } else if (outcome === 'timeout') {
+      logger.warning('优雅关闭：排空超时，继续退出', {
+        timeoutMs: SHUTDOWN_DRAIN_TIMEOUT_MS,
+      });
+    }
+  };
+
   const runGracefulShutdown = () => {
-    activeHttpService?.forceCloseSync();
+    // 重复信号：不再排空，立即收口（端口先释放；锁仍留给 exit 事件）
+    if (shutdownStarted) {
+      logger.warning('重复关闭信号：跳过排空，立即退出');
+      activeHttpService?.forceCloseSync();
+      void flush().finally(() => process.exit(0));
+      return;
+    }
+    shutdownStarted = true;
+
     // P0-2（2026-11-14）：每条钩子有执行上界（超时记为一条超时并继续），计时器 unref ——
     // 任一清理钩子卡死不再让进程无限挂起；超时/失败在结算后统一点名告警。
     // 钩子清单（channels / llama / mcp / proactive / 会话 flush）已外移到 bootstrap。
-    void runShutdownHooks(APP_SHUTDOWN_HOOKS)
-      .then(({ timedOut, failed }) => {
-        if (timedOut.length > 0) {
-          logger.warning(`shutdown timeout: [${timedOut.join(', ')}]`, {
-            timeoutMs: SHUTDOWN_HOOK_TIMEOUT_MS,
-            timedOut,
-          });
-        }
-        if (failed.length > 0) {
-          logger.warning(`shutdown hook failed: [${failed.join(', ')}]`, {
-            failed,
-          });
-        }
-      })
-      .then(() => flush().finally(() => process.exit(0)));
+    void (async () => {
+      // 0) 有界排空：让在飞回复先完成（dev watch 重启不打断用户会话）。
+      //    排空期间**不关闭 HTTP** —— 否则 SSE 先断，排空没有意义。
+      await drainActiveStreams();
+      // 1) 关闭链（端口此时才释放）
+      activeHttpService?.forceCloseSync();
+      const { timedOut, failed } = await runShutdownHooks(APP_SHUTDOWN_HOOKS);
+      if (timedOut.length > 0) {
+        logger.warning(`shutdown timeout: [${timedOut.join(', ')}]`, {
+          timeoutMs: SHUTDOWN_HOOK_TIMEOUT_MS,
+          timedOut,
+        });
+      }
+      if (failed.length > 0) {
+        logger.warning(`shutdown hook failed: [${failed.join(', ')}]`, {
+          failed,
+        });
+      }
+      await flush().catch(() => {});
+      process.exit(0);
+    })();
   };
 
   // 2026-11-12：HTTP 入口复用同一条关闭链 —— Windows 上结束进程不投递信号，

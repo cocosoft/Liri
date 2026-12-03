@@ -43,6 +43,13 @@ export interface RuntimeDefaults {
   requestTimeoutMs: number;
   /** 优雅退出**单条清理钩子**的执行上界（毫秒）；超时记为一条超时并继续后续钩子 */
   shutdownHookTimeoutMs: number;
+  /**
+   * 优雅退出前的**在飞回复排空**上界（毫秒）。
+   *
+   * `0` = 不排空（旧行为）；`>0` = 先等待 `hasActiveStreams()` 归零（或超时）再关闭 HTTP。
+   * 用于 dev watch / 平滑重启不打断用户正在接收的回复。
+   */
+  shutdownDrainMs: number;
   /** CodeRunner 子进程「退出事件缺失」时的 `exitCode` 轮询间隔（毫秒） */
   codeRunnerExitWatchdogMs: number;
   /**
@@ -129,7 +136,7 @@ const TOKEN_BYTES_ESTIMATE = 4;
  * 环境变量（未设置 / 非法 ⇒ 回退默认值）：
  * `LIRI_SESSION_TIMEOUT_MS` · `LIRI_MAX_CONCURRENT_TASKS` · `LIRI_MAX_RETRY_COUNT` ·
  * `LIRI_RETRY_DELAY_MS` · `LIRI_HEARTBEAT_INTERVAL_MS` · `LIRI_CONNECTION_TIMEOUT_MS` ·
- * `LIRI_REQUEST_TIMEOUT_MS` · `LIRI_SHUTDOWN_HOOK_TIMEOUT_MS` ·
+ * `LIRI_REQUEST_TIMEOUT_MS` · `LIRI_SHUTDOWN_HOOK_TIMEOUT_MS` · `LIRI_SHUTDOWN_DRAIN_MS` ·
  * `LIRI_CODE_RUNNER_EXIT_WATCHDOG_MS` · `LIRI_CLIENT_DISCONNECT_GRACE_MS` ·
  * `LIRI_MAX_LOG_FILE_SIZE` · `LIRI_MAX_CACHE_SIZE_BYTES` ·
  * `LIRI_CACHE_EXPIRY_MS` · `LIRI_DEFAULT_PORT` · `LIRI_DEFAULT_HOST` ·
@@ -166,6 +173,7 @@ export function getRuntimeDefaults(): RuntimeDefaults {
     connectionTimeoutMs: envInt('LIRI_CONNECTION_TIMEOUT_MS', 10 * 1000),
     requestTimeoutMs: envInt('LIRI_REQUEST_TIMEOUT_MS', 60 * 1000),
     shutdownHookTimeoutMs: envInt('LIRI_SHUTDOWN_HOOK_TIMEOUT_MS', 8 * 1000),
+    shutdownDrainMs: envInt('LIRI_SHUTDOWN_DRAIN_MS', 30 * 1000),
     codeRunnerExitWatchdogMs: envInt('LIRI_CODE_RUNNER_EXIT_WATCHDOG_MS', 250),
     // Spec `.trae/specs/stream-attach-grace.md` §4：默认 0 = 断开即中止（零行为变化）
     clientDisconnectGraceMs: envInt('LIRI_CLIENT_DISCONNECT_GRACE_MS', 0),

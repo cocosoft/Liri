@@ -1672,10 +1672,13 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     try {
       return yield* super.run(input);
     } finally {
-      recordTaorLoopRun(this.taorConfig.sessionId, this.startTime, this.getTerminationReason());
+      recordTaorLoopRun(
+        this.taorConfig.sessionId,
+        this.startTime,
+        this.getTerminationReason()
+      );
     }
   }
-
   /**
    * run 级状态初始化（N-42 补正：从 `reason()` 首轮块抽出，改由 `run()` 入口调用）。
    *

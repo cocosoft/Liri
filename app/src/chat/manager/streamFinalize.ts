@@ -34,6 +34,7 @@ import type {
 import type { ChatSession } from '@modules/session/types/session.js';
 
 import { getYieldRegistry } from '@modules/session/yield';
+import { countTurnToolCalls } from '../utils/messages.js';
 import { ImplicitEngineHook } from '@modules/project/ImplicitEngineHook';
 import {
   isCapabilityDirectIntent,
@@ -220,7 +221,8 @@ export class ChatStreamFinalize {
       content,
       accumulatedContent,
       responseUsage?.inputTokens ?? 0,
-      finalResponse?.tool_calls?.length ?? 0
+      // 2026-12-03：按本轮实际工具结果计数（原取最终响应的声明，多轮循环下恒 0）
+      countTurnToolCalls(session.messages)
     );
 
     options?.onComplete?.(assistantMessage);

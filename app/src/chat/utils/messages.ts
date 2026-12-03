@@ -357,6 +357,42 @@ export function countToolCalls(messages: Message[]): number {
 }
 
 /**
+ * 统计**当前轮**的工具调用次数（按 `toolCallId` 去重）。
+ *
+ * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：会话记忆的 `processedToolCalls` 原来取
+ * **最终响应**的 `tool_calls.length` —— 多轮工具循环里最终响应通常不再声明工具 ⇒ 恒为 0，
+ * 工具调用阈值形同虚设。改为从会话消息统计：以最后一条 user 消息为界，按工具结果去重
+ * （审批占位与批准后重放的真实结果共享同一 id，只记一次）。
+ *
+ * @param messages 会话消息列表（含历史）
+ * @returns 本轮工具调用次数
+ */
+export function countTurnToolCalls(messages: Message[]): number {
+  let start = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role === MessageRole.USER) {
+      start = i;
+      break;
+    }
+  }
+
+  const ids = new Set<string>();
+  let withoutId = 0;
+  for (let i = start + 1; i < messages.length; i++) {
+    const msg = messages[i];
+    if (msg.role !== MessageRole.TOOL) continue;
+    const carrier = msg as {
+      toolCallId?: unknown;
+      metadata?: { toolCallId?: unknown };
+    };
+    const id = carrier.toolCallId ?? carrier.metadata?.toolCallId;
+    if (typeof id === 'string' && id) ids.add(id);
+    else withoutId++;
+  }
+  return ids.size + withoutId;
+}
+
+/**
  * 提取标签内容
  * @param text 文本内容
  * @param tagName 标签名称

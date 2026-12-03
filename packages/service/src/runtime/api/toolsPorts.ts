@@ -135,6 +135,13 @@ export interface ToolsPort {
    * 端口只暴露元数据，避免把长提示词经 HTTP 下发。
    */
   listPdcaRoles(): Promise<PdcaRoleDto[]>;
+  /**
+   * 内部编排角色目录（Swarm verifier / synthesizer 等；不可委派）。
+   *
+   * 2026-12-03（P2-3）：与 `listBuiltinAgentTypes` / `listPdcaRoles` 同源进目录，
+   * 由目录条目 `kind='internal'` 区分「库里有」与「可委派」。
+   */
+  listInternalAgentRoles(): Promise<InternalAgentRoleDto[]>;
   /** 原 `resolveAgentToolInstance()?.stopAgent(agentId, { requesterSessionId })`（仅用于判断 ⇒ 不建 DTO） */
   stopAgent(
     agentId: string,
@@ -168,6 +175,13 @@ export interface PdcaRoleDto {
   phase: 'plan' | 'do' | 'check' | 'decide' | 'act';
   taskType: string;
   useTools: boolean;
+}
+
+/** 内部编排角色（仅元数据；不可作为 subagent_type） */
+export interface InternalAgentRoleDto {
+  agentId: string;
+  name: string;
+  description: string;
 }
 
 /** 子代理运行台账条目（**最小投影 DTO** —— `agent-control-handlers.ts:111-125` 的读取面） */

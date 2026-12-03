@@ -9,14 +9,14 @@
  *   - 前端 `deriveWaitState` 只看 `GET /v1/sessions/{id}/streaming.pendingWake`；
  *   - `sleepFor(< tickInterval)` 只在**进程内**建 `setTimeout`，进程重启（含 `bun --watch`
  *     热重载）后 timer 丢失，条目永远停在 `pending`；
- *   - 兜底扫描（`CronScheduler.extraTick → getDueWakes → fire`）的接线只做一次，且发生在
+ *   - 兜底扫描（`CronScheduler` 统一 tick → getDueWakes → fire）的接线只做一次，且发生在
  *     cron 启动**之前**（`startCg3` 在初始化管线） ⇒ 接线失败且无重试 ⇒ 永不被 `fire()`。
  *
  * 本组锁住三条修复：
  *   R1 `recoverOverdueWakes()`：过期 `timer` 补触发（落 `fired` + 续跑一次）；
  *      未来条目 / `completion` 等外部条件条目**不受影响**；
  *   R2 `collectGarbage()`：`fired` 超 24h 的条目被清理，`pending` 保留；
- *   R3 晚接线（cron 后起）：`ensureGlobalCronSchedulerStarted` 成功后会补接 `extraTick`，
+ *   R3 晚接线（cron 后起）：`ensureGlobalCronSchedulerStarted` 成功后会补接统一 tick 源，
  *      且重复接线幂等。
  */
 import {
@@ -185,7 +185,7 @@ describe('自唤醒启动期恢复（B/C）', () => {
   });
 });
 
-describe('自唤醒晚接线（A）：cron 后起也能接上 extraTick', () => {
+describe('自唤醒晚接线（A）：cron 后起也能接上统一 tick 源', () => {
   afterAll(async () => {
     await stopGlobalCronScheduler();
   });
@@ -204,14 +204,19 @@ describe('自唤醒晚接线（A）：cron 后起也能接上 extraTick', () => 
     await ensureGlobalCronSchedulerStarted({});
     const scheduler = getGlobalCronScheduler();
     expect(scheduler).not.toBeNull();
-    expect(typeof scheduler?.extraTick).toBe('function');
+    const tickNames = () =>
+      scheduler
+        ?.getTickSource()
+        .getStatus()
+        .listeners.map((l) => l.name) ?? [];
+    expect(tickNames()).toContain('selfwake');
 
     // ③ 幂等：再调一次不叠加第二条链
-    const before = scheduler?.extraTick;
+    const before = tickNames().filter((n) => n === 'selfwake').length;
     expect(await applySelfWakeCronWire()).toBe(true);
-    expect(scheduler?.extraTick).toBe(before as () => void);
+    expect(tickNames().filter((n) => n === 'selfwake').length).toBe(before);
 
-    // ④ 真跑一次：过期条目被 extraTick 扫到并落 fired
+    // ④ 真跑一次：过期条目被统一 tick 源扫到并落 fired
     const store = new WakeStore();
     const sid = `sess-late-wire-${randomUUID()}`;
     const now = Date.now();
@@ -232,7 +237,7 @@ describe('自唤醒晚接线（A）：cron 后起也能接上 extraTick', () => 
       return { ok: true };
     });
 
-    scheduler?.extraTick?.();
+    await scheduler?.getTickSource().run();
     await waitFor(async () => {
       const entries = await store.load(sid);
       return entries.some(

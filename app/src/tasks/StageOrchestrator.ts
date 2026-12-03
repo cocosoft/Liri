@@ -38,6 +38,11 @@ import {
 } from './stageDeliverable.js';
 // P2（2026-11-10）：阶段模板规模复用 PDL 的复杂度判定（同一阈值口径，避免两套判据漂移）
 import { classifyTaskComplexity } from './PlanDrivenLoop.js';
+// P1-1（2026-12-03）：阶段链每次 run 落 loop_runs（与 PDCA 步骤台账分层）
+import {
+  getLoopRunStore,
+  type LoopStopReason,
+} from '@openliri/infra/system/loopRuns';
 
 const logger = getLogger('tasks:stageOrchestrator');
 
@@ -93,6 +98,25 @@ export type StageChainPhase =
   | 'completed'
   | 'failed'
   | 'abort';
+
+/** 阶段链相位 → 统一循环停止原因（`run()` 收尾写 `loop_runs` 的唯一派生点） */
+export function stopReasonForStagePhase(
+  phase: StageChainPhase
+): LoopStopReason {
+  switch (phase) {
+    case 'completed':
+      return 'loop_completed';
+    case 'abort':
+      return 'loop_aborted';
+    case 'stage_awaiting_approval':
+      return 'loop_blocked';
+    case 'failed':
+      return 'loop_error';
+    default:
+      // 'running' 不应作为 run() 的收尾相位；如实按未完成处理
+      return 'loop_error';
+  }
+}
 
 /**
  * 阶段链相位 → checkpoint.status（与 `pdcaCheckpointStatus` 同口径：非终态 ⇒ `started`）。
@@ -414,6 +438,44 @@ export class StageOrchestrator {
 
   /** 启动/继续阶段链（遇 awaiting_approval 停在审批门） */
   async run(): Promise<StageChainRecord> {
+    const startedAt = Date.now();
+    try {
+      const record = await this._runStages();
+      this._recordLoopRun(
+        record,
+        startedAt,
+        stopReasonForStagePhase(record.phase)
+      );
+      return record;
+    } catch (err) {
+      this._recordLoopRun(this.record, startedAt, 'loop_error');
+      throw err;
+    }
+  }
+
+  /** 阶段链运行台账（fail-open；loop_runs 写失败不影响阶段推进） */
+  private _recordLoopRun(
+    record: StageChainRecord,
+    startedAt: number,
+    stopReason: LoopStopReason
+  ): void {
+    void getLoopRunStore().record({
+      loopType: 'stage',
+      loopKey: record.taskId,
+      sessionId: record.sessionId,
+      stopReason,
+      triggerKind: 'pdca',
+      startedAt,
+      endedAt: Date.now(),
+      metadata: {
+        currentStage: record.currentStage,
+        totalTokens: record.totalTokens,
+      },
+    });
+  }
+
+  /** 阶段链主体（原 `run()` 逻辑；收尾台账由 `run()` 统一写） */
+  private async _runStages(): Promise<StageChainRecord> {
     for (const stage of this.record.stages) {
       if (stage.status === 'completed') continue;
       if (stage.status === 'awaiting_approval') {

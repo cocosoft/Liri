@@ -140,7 +140,7 @@ export async function ensureGlobalCronSchedulerStarted(
 
   await instance.start();
   initialized = true;
-  // A（2026-11-19 真机根因）：CG3 自唤醒的"到期扫描"挂在 `extraTick` 上，而 `startCg3` 在
+  // A（2026-11-19 真机根因）：CG3 自唤醒的"到期扫描"挂在统一 tick 源上，而 `startCg3` 在
   // 初始化管线里执行、**早于**本调度器启动 ⇒ 彼时接线必失败且无重试 ⇒ 过期 `pending` 自唤醒
   // 永不被 `fire()`，前端「⏳ 等待中」常驻（任务早已完成也照样显示）。这里在启动成功后补接
   // （经 `selfwake/cronBridge` 注册槽，避免与 `Cg3Bootstrap` 形成静态环；幂等由接线方保证）。

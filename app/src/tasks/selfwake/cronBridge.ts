@@ -4,7 +4,7 @@
 /**
  * 自唤醒 ↔ Cron 的**接线注册槽**（2026-11-19）。
  *
- * 为什么需要它：CG3 自唤醒的"到期扫描"挂在 `CronScheduler.extraTick` 上，而两侧启动顺序不定
+ * 为什么需要它：CG3 自唤醒的"到期扫描"挂在 `CronScheduler` 的统一 tick 源上，而两侧启动顺序不定
  * （`startCg3` 在初始化管线；全局 cron 在 REPL/DAEMON 更晚建立）。若让
  * `GlobalCronScheduler` 直接动态 import `Cg3Bootstrap` 就会成环
  * （madge 实测：`tasks/cron/GlobalCronScheduler.ts > tasks/Cg3Bootstrap.ts`）⇒ CI「Check circular

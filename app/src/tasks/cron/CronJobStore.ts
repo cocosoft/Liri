@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS cron_jobs (
   base_url TEXT,
   script TEXT,
   no_agent INTEGER NOT NULL DEFAULT 0,
+  agent_id TEXT,
   context_from TEXT,
   owner_key TEXT,
   session_key TEXT,
@@ -104,6 +105,7 @@ function rowToCronJob(row: any): CronJob {
     baseUrl: row.base_url ?? undefined,
     script: row.script ?? undefined,
     noAgent: row.no_agent === 1,
+    agentId: row.agent_id ?? undefined,
     contextFrom: row.context_from ? JSON.parse(row.context_from) : undefined,
     ownerKey: row.owner_key ?? undefined,
     sessionKey: row.session_key ?? undefined,
@@ -154,6 +156,7 @@ function cronJobToRow(job: CronJob): Record<string, unknown> {
     base_url: job.baseUrl ?? null,
     script: job.script ?? null,
     no_agent: job.noAgent ? 1 : 0,
+    agent_id: job.agentId ?? null,
     context_from: job.contextFrom ? JSON.stringify(job.contextFrom) : null,
     owner_key: job.ownerKey ?? null,
     session_key: job.sessionKey ?? null,
@@ -223,7 +226,13 @@ export class CronJobStore {
                           // 迁移：添加 heartbeat_at 列（P1-8 执行期心跳续租）
                           this.db!.run(
                             `ALTER TABLE cron_jobs ADD COLUMN heartbeat_at INTEGER DEFAULT NULL`,
-                            (/* noop */) => {}
+                            (/* noop */) => {
+                              // 迁移：P2-1 按 Agent 角色执行（agent_id）
+                              this.db!.run(
+                                `ALTER TABLE cron_jobs ADD COLUMN agent_id TEXT DEFAULT NULL`,
+                                (/* noop */) => {}
+                              );
+                            }
                           );
                         }
                       );

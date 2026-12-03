@@ -10,12 +10,23 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { recordBackgroundTask } from '@openliri/infra/monitoring';
+// P1-1（2026-12-03）：知识编译循环落 loop_runs（失败分类复用统一口径）
+import { getLoopRunStore } from '@openliri/infra/system/loopRuns';
+import { classifyFailure } from '@openliri/infra/system/retry';
 import type { CompileResult } from './KnowledgeCompiler';
 import { sleepMonitor, SLEEP_EVENTS } from '@openliri/kernel';
 import { globalEventBus } from '@openliri/kernel/events/EventBus';
 import type { EventSubscription } from '@openliri/kernel/events/EventBus';
 import type { SchedulerLifecycle } from '@modules/types/schedulerLifecycle';
-import { SafeInterval } from '@openliri/infra/utils/SafeInterval';
+// P3-1（2026-12-03）：周期扫描改由统一 due 源（CronScheduler.tick）驱动
+import {
+  getGlobalSchedulerTick,
+  type SchedulerTick,
+} from '@openliri/infra/system/schedulerTick';
+import {
+  isLoopShadowObserve,
+  recordLoopShadow,
+} from '@openliri/infra/system/loopShadow';
 
 const logger = getLogger('knowledge:knowledgeCompileScheduler');
 
@@ -44,18 +55,22 @@ export type SchedulerState = 'idle' | 'running' | 'waiting' | 'stopped';
  */
 export class KnowledgeCompileScheduler implements SchedulerLifecycle {
   private config: SchedulerConfig;
-  private intervalTimer: SafeInterval | null = null;
+  /** 统一 due 源上的注销句柄（null = 未启动） */
+  private tickUnsubscribe: (() => void) | null = null;
   private delayTimer: ReturnType<typeof setTimeout> | null = null;
   private state: SchedulerState = 'stopped';
   private compileFn: (force?: boolean) => Promise<CompileResult>;
   private sleepSubs: EventSubscription[] = [];
+  private readonly tickSource: SchedulerTick;
 
   constructor(
     compileFn: (force?: boolean) => Promise<CompileResult>,
-    config?: Partial<SchedulerConfig>
+    config?: Partial<SchedulerConfig>,
+    tickSource: SchedulerTick = getGlobalSchedulerTick()
   ) {
     this.compileFn = compileFn;
     this.config = { ...DEFAULT_CONFIG, ...config };
+    this.tickSource = tickSource;
   }
 
   /**
@@ -68,18 +83,18 @@ export class KnowledgeCompileScheduler implements SchedulerLifecycle {
   /**
    * 是否处于已启动状态（`SchedulerLifecycle` 契约；T1-1）
    *
-   * 判据取 `intervalTimer !== null` —— 与 `start()` 自身的「已启动则 no-op」守卫
-   * （`if (this.intervalTimer) return;`）**同一判据**，故不引入新状态、不改现有行为。
+   * 判据取「已登记到统一 due 源」—— 与 `start()` 自身的「已启动则 no-op」守卫
+   * 为**同一判据**。
    */
   isRunning(): boolean {
-    return this.intervalTimer !== null;
+    return this.tickUnsubscribe !== null;
   }
 
   /**
    * 启动调度器
    */
   start(): void {
-    if (this.intervalTimer) {
+    if (this.tickUnsubscribe) {
       logger.warning('KnowledgeCompileScheduler 已经启动');
       return;
     }
@@ -94,11 +109,21 @@ export class KnowledgeCompileScheduler implements SchedulerLifecycle {
       this.scheduleCompile();
     }
 
-    this.intervalTimer = new SafeInterval({
-      name: 'knowledge:compileScheduler:tick',
-      // 调度器是守护进程的存活来源之一，保留保活语义（不 unref）
-      unref: false,
-      run: () => {
+    // 周期检查登记到统一 due 源（驱动来自 CronScheduler.tick；最长 60s 一次）
+    this.tickUnsubscribe = this.tickSource.register(
+      'knowledge:compile',
+      () => {
+        // P3-3：影子模式 —— 只记录不编译（默认关；文件变更触发不受影响）
+        if (isLoopShadowObserve()) {
+          void recordLoopShadow({
+            at: Date.now(),
+            loopType: 'knowledge_compile',
+            loopKey: 'knowledge-compile',
+            triggerKind: 'schedule',
+            detail: { intervalMs: this.config.intervalMs },
+          });
+          return;
+        }
         // P2 休眠检测：暂停期间跳过编译检查（避免唤醒后资源尖峰）
         const tick = sleepMonitor.detectTick(this.config.intervalMs);
         if (tick !== 'normal') {
@@ -109,8 +134,8 @@ export class KnowledgeCompileScheduler implements SchedulerLifecycle {
         }
         this.scheduleCompile();
       },
-    });
-    this.intervalTimer.start(this.config.intervalMs);
+      { minIntervalMs: this.config.intervalMs }
+    );
 
     // P2 休眠恢复：用户选择"继续"（resolve(true)）→ 补一次编译检查
     this.sleepSubs.push(
@@ -128,9 +153,9 @@ export class KnowledgeCompileScheduler implements SchedulerLifecycle {
    * 停止调度器
    */
   stop(): void {
-    if (this.intervalTimer) {
-      this.intervalTimer.stop();
-      this.intervalTimer = null;
+    if (this.tickUnsubscribe) {
+      this.tickUnsubscribe();
+      this.tickUnsubscribe = null;
     }
     if (this.delayTimer) {
       clearTimeout(this.delayTimer);
@@ -204,6 +229,20 @@ export class KnowledgeCompileScheduler implements SchedulerLifecycle {
         errors: result.errors.length,
         totalFound: result.totalFound,
       });
+      void getLoopRunStore().record({
+        loopType: 'knowledge_compile',
+        loopKey: 'knowledge-compile',
+        stopReason: 'loop_completed',
+        triggerKind: 'schedule',
+        startedAt,
+        endedAt: Date.now(),
+        metadata: {
+          totalFound: result.totalFound,
+          compiled: result.compiled,
+          skipped: result.skipped,
+          errors: result.errors.length,
+        },
+      });
     } catch (err) {
       recordBackgroundTask({
         task: 'knowledge-compile',
@@ -212,6 +251,18 @@ export class KnowledgeCompileScheduler implements SchedulerLifecycle {
         endedAt: Date.now(),
         durationMs: Date.now() - startedAt,
         status: err instanceof Error ? err.message : String(err),
+      });
+      void getLoopRunStore().record({
+        loopType: 'knowledge_compile',
+        loopKey: 'knowledge-compile',
+        stopReason: 'loop_error',
+        triggerKind: 'schedule',
+        startedAt,
+        endedAt: Date.now(),
+        metadata: {
+          failureClass: classifyFailure(err),
+          error: err instanceof Error ? err.message : String(err),
+        },
       });
       await handleError(err, {
         module: 'knowledge:scheduler',

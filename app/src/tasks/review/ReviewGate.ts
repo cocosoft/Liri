@@ -263,6 +263,8 @@ export class DefaultReviewGate implements ReviewGate {
         // **工具类别名误当工具名**，在本仓永不命中 ⇒ 实际即 0 工具；此处如实写 0，不再写假清单。
         tools: [],
         taskType: 'chat',
+        // P2-2：审查者角色的模型可由 agent_roles 覆盖
+        roleId: 'reviewer',
         isolation,
       })
     ).content;

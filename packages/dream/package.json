@@ -97,6 +97,14 @@
       "types": "./src/dream/UnifiedDreamCycle.ts",
       "import": "./src/dream/UnifiedDreamCycle.ts"
     },
+    "./dreamLoopReport": {
+      "types": "./src/dream/dreamLoopReport.ts",
+      "import": "./src/dream/dreamLoopReport.ts"
+    },
+    "./dreamLoopReport.js": {
+      "types": "./src/dream/dreamLoopReport.ts",
+      "import": "./src/dream/dreamLoopReport.ts"
+    },
     "./types": {
       "types": "./src/dream/types.ts",
       "import": "./src/dream/types.ts"

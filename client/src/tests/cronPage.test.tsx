@@ -11,7 +11,7 @@
  * i18n 用 key 直返（`t(key)=>key`），断言不依赖具体文案。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const storeState = {
   tasks: [] as Array<Record<string, unknown>>,
@@ -51,6 +51,35 @@ vi.mock("../components/Cron/CronRetryConfig", () => ({
 vi.mock("../components/common/Skeleton", () => ({
   SkeletonCard: () => <div data-testid="skeleton" />,
 }));
+vi.mock("../services/httpClient", () => ({
+  httpLegacy: {
+    get: vi.fn().mockResolvedValue({
+      entries: [
+        {
+          agentId: "analyst",
+          name: "Analyst",
+          description: "分析角色",
+          source: "db",
+          enabled: true,
+          model: null,
+          canDelegate: true,
+          supportBackground: false,
+        },
+        {
+          agentId: "swarm-verifier",
+          name: "Verifier",
+          description: "内部编排角色",
+          source: "internal",
+          kind: "internal",
+          enabled: true,
+          model: null,
+          canDelegate: false,
+          supportBackground: false,
+        },
+      ],
+    }),
+  },
+}));
 
 import CronPage from "../components/views/CronPage";
 
@@ -70,6 +99,7 @@ beforeEach(() => {
   storeState.schedulerStatus = null;
   storeState.statusLoading = false;
   storeState.isLoading = false;
+  storeState.createTask.mockClear();
 });
 
 describe("CronPage 冒烟", () => {
@@ -114,11 +144,37 @@ describe("CronPage 冒烟", () => {
     expect(screen.queryByText("beta")).toBeNull();
   });
 
-  it("点击快速模板 ⇒ 打开新建任务弹窗", () => {
+  it("点击快速模板 ⇒ 打开新建任务弹窗", async () => {
     render(<CronPage />);
     expect(screen.queryByText(/cron\.promptLabel/)).toBeNull();
 
     fireEvent.click(screen.getByText("cron.quickTemplate30min"));
     expect(screen.getByText(/cron\.promptLabel/)).toBeInTheDocument();
+    // 目录请求在打开弹窗后异步返回，等待其落地以避免 act 告警
+    await screen.findByLabelText("cron.agentMode");
+  });
+
+  it("新建弹窗可选 Agent 角色并随创建提交 agentId（P2-1）", async () => {
+    render(<CronPage />);
+    fireEvent.click(screen.getByText("cron.quickTemplate30min"));
+
+    const select = await screen.findByLabelText("cron.agentMode");
+    // 内部编排角色不可委派 ⇒ 不出现在可选项中
+    expect(screen.queryByText("Verifier")).toBeNull();
+
+    fireEvent.change(select, { target: { value: "analyst" } });
+    fireEvent.change(screen.getByPlaceholderText("cron.taskNamePlaceholder"), {
+      target: { value: "nightly" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("cron.promptPlaceholder"), {
+      target: { value: "do it" },
+    });
+    fireEvent.click(screen.getByText("cron.create"));
+
+    await waitFor(() =>
+      expect(storeState.createTask).toHaveBeenCalledWith(
+        expect.objectContaining({ agentId: "analyst" }),
+      ),
+    );
   });
 });

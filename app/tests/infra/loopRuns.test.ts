@@ -15,6 +15,7 @@ import { unlinkSync } from 'node:fs';
 import {
   LoopRunStore,
   aggregateLoopRuns,
+  aggregateLoopRunsBy,
   mapTerminationToStopReason,
   statusForStopReason,
 } from '@openliri/infra/system/loopRuns';
@@ -129,6 +130,46 @@ describe('LoopRunStore', () => {
       })
     ).resolves.toBeUndefined();
   });
+
+  it('条件查询按 loopType / roleId / triggerKind 精确过滤', async () => {
+    const { store } = makeStore();
+    const base = { startedAt: 1, endedAt: 2 } as const;
+    await store.record({
+      ...base,
+      loopType: 'cron',
+      roleId: 'reviewer',
+      triggerKind: 'schedule',
+      stopReason: 'loop_completed',
+    });
+    await store.record({
+      ...base,
+      loopType: 'pdca',
+      roleId: 'planner',
+      triggerKind: 'pdca',
+      stopReason: 'loop_completed',
+    });
+    await store.record({
+      ...base,
+      loopType: 'react',
+      triggerKind: 'chat',
+      stopReason: 'loop_error',
+    });
+
+    expect(
+      (await store.query({ loopType: 'cron' })).map((r) => r.loopType)
+    ).toEqual(['cron']);
+    expect(
+      (await store.query({ roleId: 'planner' })).map((r) => r.loopType)
+    ).toEqual(['pdca']);
+    expect(
+      (await store.query({ triggerKind: 'chat' })).map((r) => r.loopType)
+    ).toEqual(['react']);
+    // 组合条件按 AND
+    expect(await store.query({ loopType: 'cron', roleId: 'planner' })).toEqual(
+      []
+    );
+    await store.close();
+  });
 });
 
 describe('stopReason 映射（单一派生点）', () => {
@@ -178,6 +219,35 @@ describe('stopReason 映射（单一派生点）', () => {
     ]);
 
     expect(summary.map((s) => s.loopType)).toEqual(['cron', 'react']);
+  });
+
+  it('按 roleId 聚合：缺失角色归 unassigned，成功率与停止原因同口径', () => {
+    const row = (
+      id: string,
+      roleId: string | undefined,
+      status: LoopRunRow['status'],
+      stopReason: string
+    ): LoopRunRow => ({
+      id,
+      loopType: 'pdca',
+      ...(roleId ? { roleId } : {}),
+      status,
+      stopReason: stopReason as LoopRunRow['stopReason'],
+      startedAt: 0,
+      endedAt: 0,
+    });
+    const summary = aggregateLoopRunsBy(
+      [
+        row('1', 'reviewer', 'loop_succeeded', 'loop_completed'),
+        row('2', 'reviewer', 'loop_failed', 'loop_error'),
+        row('3', undefined, 'loop_aborted', 'loop_aborted'),
+      ],
+      'roleId'
+    );
+
+    expect(summary.map((s) => s.key)).toEqual(['reviewer', 'unassigned']);
+    expect(summary[0]).toMatchObject({ total: 2, succeeded: 1, failed: 1 });
+    expect(summary[1]).toMatchObject({ total: 1, aborted: 1 });
   });
 
   it('状态由原因派生（不各写一套）', () => {

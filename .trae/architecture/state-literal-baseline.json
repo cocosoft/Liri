@@ -478,6 +478,7 @@
       "client/src/utils/terminationNotice.ts",
       "client/src/utils/toolHumanSummary.ts",
       "packages/channels/src/channels/turn/TurnManager.ts",
+      "packages/dream/src/dream/dreamLoopReport.ts",
       "packages/dream/src/dream/DreamMetrics.ts",
       "packages/dream/src/dream/UnifiedDreamCycle.ts",
       "packages/evals/src/evals/online/deriveTurnSignals.ts",
@@ -1334,6 +1335,7 @@
       "packages/channels/src/channels/webhook/WebhookChannel.ts",
       "packages/dream/src/dream/DreamCheckpoint.ts",
       "packages/dream/src/dream/DreamEngine.ts",
+      "packages/dream/src/dream/dreamLoopReport.ts",
       "packages/dream/src/dream/DreamMetrics.ts",
       "packages/dream/src/dream/UnifiedDreamCycle.ts",
       "packages/evals/src/evals/repoTestJudge.ts",
@@ -2132,6 +2134,7 @@
       "client/src/types/message.ts",
       "client/src/types/project.ts",
       "packages/channels/src/channels/turn/TurnManager.ts",
+      "packages/dream/src/dream/dreamLoopReport.ts",
       "packages/dream/src/dream/UnifiedDreamCycle.ts",
       "packages/evals/src/evals/repoTestJudge.ts",
       "packages/infra/src/permission/manager/simulate.ts",
@@ -2449,8 +2452,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2026-12-03 P1-1：loopRuns 终止原因映射表以 TerminationReason 通用词作 case 键（跨域词汇 → loop_ 前缀），属显式映射而非状态写入；loopRun 已按 R09-006 豁免清单登记",
-  "generatedAt": "2026-12-03T00:59:12.683Z",
+  "reason": "2026-12-03 P1-1：Dream 周期结论映射表以 DreamCycleStatus 词作 case 键（status → loop_ 前缀），属显式映射而非状态写入",
+  "generatedAt": "2026-12-03T02:16:48.658Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

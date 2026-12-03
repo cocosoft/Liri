@@ -1,0 +1,60 @@
+/**
+ * Dream 循环台账（P1-1，2026-12-03）
+ *
+ * 梦境周期一次运行 = 一行 `loop_runs`（append-only）：写在这里而不是散落在
+ * `UnifiedDreamCycle` 的多个 return 点，保证结论映射只有一个派生点。
+ */
+import {
+  getLoopRunStore,
+  type LoopStopReason,
+} from '@openliri/infra/system/loopRuns';
+import type { DreamCycleRecord, DreamCycleStatus } from './types.js';
+
+/**
+ * 梦境周期结论 → 统一循环停止原因。
+ *
+ * `skipped` 不是失败（门槛/节流/锁跳过），但也没有真正执行 ⇒ 记 `blocked`，
+ * 由 `metadata.status` 保留细粒度结论。
+ */
+export function stopReasonForDreamStatus(
+  status: DreamCycleStatus
+): LoopStopReason {
+  switch (status) {
+    case 'completed':
+      return 'loop_completed';
+    case 'skipped':
+      return 'loop_blocked';
+    case 'partial':
+    case 'failed':
+      return 'loop_error';
+  }
+}
+
+export interface DreamCycleRunInput {
+  cycleId: string;
+  source: DreamCycleRecord['triggerSource'];
+  status: DreamCycleStatus;
+  startedAt: number;
+  endedAt: number;
+  sessionsProcessed: number;
+  insights: number;
+  errors: number;
+}
+
+/** 记录一次梦境周期（fail-open：写失败只 warn，不影响周期收尾） */
+export function recordDreamCycleRun(input: DreamCycleRunInput): void {
+  void getLoopRunStore().record({
+    loopType: 'dream',
+    loopKey: input.cycleId,
+    stopReason: stopReasonForDreamStatus(input.status),
+    triggerKind: input.source === 'manual' ? 'manual' : 'system',
+    startedAt: input.startedAt,
+    endedAt: input.endedAt,
+    metadata: {
+      status: input.status,
+      sessionsProcessed: input.sessionsProcessed,
+      insights: input.insights,
+      errors: input.errors,
+    },
+  });
+}

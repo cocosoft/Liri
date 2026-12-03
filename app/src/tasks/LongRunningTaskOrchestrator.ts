@@ -17,7 +17,7 @@ import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { Span, SpanStatusCode } from '@opentelemetry/api';
 import { configManager } from '@openliri/infra/config';
 import { resolveDbPath } from '@openliri/infra/environment';
-import { modelRouter } from '@modules/ai';
+import { resolveRoleModel } from './lro/pdcaRoleModel.js';
 import { taskOrchestrator } from './TaskOrchestrator';
 import { emitPdcaLiveEvent } from './PdcaLiveEvents';
 import type { Plan, PlanStep } from './TaskOrchestrator';
@@ -351,14 +351,17 @@ export class LongRunningTaskOrchestrator {
     this.fileLockManager = fileLockManager;
     this.reviewGate = createReviewGate();
 
-    // 默认 executor：经 ModelRouter 解析模型（任务分工 / DB 为唯一事实来源）+ 携带工具定义
+    // P2-2：角色模型覆盖按编排器缓存（同一任务内不重复读 DB）
+    const roleModelCache = new Map<string, string | null>();
+    // 默认 executor：任务分工解析模型；PDCA 角色可由 agent_roles.model 覆盖
     const baseExecutor: ExecutorFn =
       executor ??
       (async (params) => {
-        // 模型路由：任务分工配置（DB）→ 模型名。不再读 `ANTHROPIC_API_KEY`、不再写死
-        // `defaultModel: ''`（project_rules §1.1 禁止 Anthropic 内容；model-usage 要求
-        // 模型属性/选择一律读 DB）。
-        const model = modelRouter.resolve(params.taskType);
+        const model = await resolveRoleModel({
+          roleId: params.roleId,
+          taskType: params.taskType,
+          cache: roleModelCache,
+        });
         const { createAIService, AIMessageRole } = await import('@modules/ai');
         const service = createAIService({
           defaultModel: model,
@@ -450,19 +453,15 @@ export class LongRunningTaskOrchestrator {
         };
       });
 
-    // G-2/D（2026-10-11）：自定义与默认执行器**一律**经日预算收口 —— 长程任务的每一处执行器
-    // 调用（规划 / 步骤 / 验证 / 目标评估）都在闸门内。
-    // 2026-11-08：`accountUsage` 区分**默认执行器**（其内部已记账，回传 usage 只供任务级统计）
-    // 与**注入的自定义执行器**（编排器必须替它记账，否则该路径无计账）。
+    // G-2/D（2026-10-11）：自定义与默认执行器**一律**经日预算收口（规划 / 步骤 / 验证 / 目标评估）。
+    // 2026-11-08：`accountUsage` 区分默认执行器（内部已记账）与注入的自定义执行器（编排器代记）。
     this.executor = guardExecutorWithDailyBudget(baseExecutor, this.taskId, {
       accountUsage: executor !== undefined,
     });
 
-    // 2026-10-08（真机实测暴露）：`ReviewGate` 用的 VerifierAgent **从未注入模型** ⇒
-    // `VerifierAgent.verify()` 命中 `!this.callModel` 的 fail-closed 分支（ESCALATE，
-    // confidence=0）⇒ 每个步骤被覆盖判为 failed —— 即便语义审查已给 `score=78`、
-    // summary 明写"判定通过"，`ReviewGate` 仍把 `pass` 置 false ⇒ **目标永不收敛**。
-    // 此处复用同一 `executor`（同一模型路由，不禁用工具）作为验证器模型调用。
+    // 2026-10-08（真机实测暴露）：`ReviewGate` 的 VerifierAgent 从未注入模型 ⇒
+    // `verify()` 命中 `!callModel` 的 fail-closed 分支（ESCALATE）⇒ 每步被判 failed、
+    // **目标永不收敛**。此处复用同一 `executor`（同一模型路由，不禁用工具）作为验证器模型调用。
     const self = this;
     this.verifier.setCallModel(async function* (messages, _signal) {
       const res = normalizeExecutorResult(
@@ -474,6 +473,7 @@ export class LongRunningTaskOrchestrator {
             .join('\n\n'),
           tools: [],
           taskType: 'chat',
+          roleId: 'verifier',
           isolation: self.isolation,
         })
       );

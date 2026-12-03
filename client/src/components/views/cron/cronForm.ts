@@ -22,6 +22,8 @@ export interface CronFormState {
   atMinute: string;
   deliver: string;
   deliverTo: string;
+  /** P2-1：执行该任务的 Agent 角色（空串 = 纯模型） */
+  agentId: string;
   model: string;
   timezone: string;
 }
@@ -42,6 +44,7 @@ export function createEmptyCronForm(): CronFormState {
     atMinute: "00",
     deliver: "local",
     deliverTo: "",
+    agentId: "",
     model: "",
     timezone: "",
   };

@@ -42,6 +42,12 @@ import {
 } from '@openliri/infra/utils/promptEvolution';
 import { goalMetricsService } from '../db/GoalMetricsService';
 import { recordEvolutionApplied } from './EvolutionAudit';
+// P1-1（2026-12-03）：演化循环落 loop_runs（跳过 ≠ 执行成功，记 blocked）
+import { getLoopRunStore } from '@openliri/infra/system/loopRuns';
+import {
+  isLoopShadowObserve,
+  recordLoopShadow,
+} from '@openliri/infra/system/loopShadow';
 
 const logger = getLogger('tasks:evolution');
 
@@ -58,7 +64,9 @@ export type EvolutionSkipped =
   | 'throttled'
   | 'no-output'
   | 'write-failed'
-  | 'error';
+  | 'error'
+  /** P3-3：影子模式（只记录不执行） */
+  | 'shadowed';
 
 /** 一条失败样本（只保留演化所需字段；结构上兼容 `ReviewSampleRow`） */
 export interface ReviewSampleLike {
@@ -242,11 +250,48 @@ export function parseEvolutionOutput(text: string): EvolutionOutput | null {
 // ─── 编排（IO 经 deps 注入）─────────────────────────────────────────────────
 
 /**
- * 执行一次演化（幂等 + 防抖 + 失败不抛）。
+ * 执行一次演化（幂等 + 防抖 + 失败不抛），并落 `loop_runs` 台账。
  *
  * @returns 如实记录本次落了哪些产物 / 为何跳过
  */
 export async function runAdaptationEvolution(
+  deps: EvolutionDeps
+): Promise<EvolutionRunResult> {
+  const startedAt = deps.now();
+  const shadowed = isLoopShadowObserve();
+  let result: EvolutionRunResult;
+  if (shadowed) {
+    // P3-3：影子模式只记录不执行（不读样本、不调模型、不写产物）
+    void recordLoopShadow({
+      at: startedAt,
+      loopType: 'adaptation',
+      loopKey: 'evolution',
+      triggerKind: 'system',
+    });
+    result = { applied: [], skipped: 'shadowed', sampleCount: 0 };
+  } else {
+    result = await runEvolutionInternal(deps);
+  }
+  // P1-1（2026-12-03）：跳过（样本不足/未变化/间隔未到/影子）不是失败，也不是执行成功 ⇒ blocked
+  void getLoopRunStore().record({
+    loopType: 'adaptation',
+    loopKey: 'evolution',
+    stopReason: result.skipped ? 'loop_blocked' : 'loop_completed',
+    triggerKind: 'system',
+    startedAt,
+    endedAt: deps.now(),
+    metadata: {
+      skipped: result.skipped ?? null,
+      applied: result.applied.length,
+      sampleCount: result.sampleCount,
+      ...(shadowed ? { shadowed: true } : {}),
+    },
+  });
+  return result;
+}
+
+/** 演化主体（结果如实返回；所有异常在内部收敛为 skipped，不抛） */
+async function runEvolutionInternal(
   deps: EvolutionDeps
 ): Promise<EvolutionRunResult> {
   try {

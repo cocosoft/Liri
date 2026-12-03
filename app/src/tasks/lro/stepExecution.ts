@@ -484,6 +484,8 @@ export async function executeSingleStep(
             userPrompt: execPrompt + '\n\n' + conversationContext,
             tools: roleToolNames(EXECUTOR_ROLE),
             taskType: EXECUTOR_ROLE.taskType,
+            // P2-2：执行者角色的模型可由 agent_roles 覆盖
+            roleId: EXECUTOR_ROLE.roleId,
             isolation,
           });
           const result = normalizeExecutorResult(rawResult);
@@ -1085,6 +1087,8 @@ export async function executeSingleStep(
         userPrompt: execPrompt,
         tools: roleToolNames(EXECUTOR_ROLE),
         taskType: EXECUTOR_ROLE.taskType,
+        // P2-2：执行者角色的模型可由 agent_roles 覆盖
+        roleId: EXECUTOR_ROLE.roleId,
         isolation: deps.isolation,
       })
     );

@@ -281,6 +281,16 @@ async function dispatchAgentRoutes(
     await handleListAgentLoops(handlerCtx, req, res);
     return true;
   }
+  // P3-3（2026-12-03）：影子账本只读查询（`LOOP_SHADOW=observe` 时只记录不执行的候选）
+  if (
+    method === 'GET' &&
+    (url === '/v1/agents/loops/shadow' ||
+      url.startsWith('/v1/agents/loops/shadow?'))
+  ) {
+    const { handleListLoopShadow } = await import('../agent-control-handlers');
+    await handleListLoopShadow(handlerCtx, req, res);
+    return true;
+  }
   if (method === 'GET' && url === '/v1/agents/control') {
     const { handleGetAgentControl } = await import('../agent-control-handlers');
     await handleGetAgentControl(handlerCtx, req, res);

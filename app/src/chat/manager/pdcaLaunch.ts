@@ -44,6 +44,11 @@ import { isDemandSession } from '../autonomy';
 import { createProjectStore } from '../../workspace/ProjectStore.js';
 import { WorkItemStore } from '../../workspace/WorkItemStore.js';
 import { resolveDataDir } from '@openliri/infra/environment';
+// P3-3（2026-12-03）：影子模式冻结 PDCA 系统级续跑（只记录不执行）
+import {
+  isLoopShadowObserve,
+  recordLoopShadow,
+} from '@openliri/infra/system/loopShadow';
 import { eventNotificationService } from '../services/EventNotificationService.js';
 // N-4（2026-11-06）：项目沙箱与会话工具 cwd 同一事实源（裸会话不再指向不存在的默认目录）
 import { resolveToolCwd } from '../services/toolCwdScope.js';
@@ -361,14 +366,32 @@ export class PdcaLaunchCoordinator {
    * 与 `maybeLaunch` 的区别：不重新分解、不新建计划，直接把 `planId` 交给
    * `PlanDrivenLoop`（`opts.resumePlanId`）采纳既有计划继续执行。
    *
-   * @returns 是否已交给 launcher（`false` = 未装配 launcher / 会话已有 launch 在途）
+   * @returns 是否已交给 launcher（`false` = 未装配 launcher / 会话已有 launch 在途；
+   *   `'frozen'` = 影子模式冻结，只记录不执行）
    */
   resumePlan(params: {
     sessionId: string;
     planId: string;
     /** 计划描述（作为本次 PDL 的"计划源"，用于步骤 prompt 回锚） */
     description: string;
-  }): boolean {
+  }): boolean | 'frozen' {
+    // P3-3（2026-12-03）：影子模式**最先判定** —— 若先走装配/忙检查并返回 false，
+    // recovery 会回退"消息注入"把计划继续跑起来，等于没冻结。
+    if (isLoopShadowObserve()) {
+      void recordLoopShadow({
+        at: Date.now(),
+        loopType: 'pdca',
+        loopKey: params.planId,
+        sessionId: params.sessionId,
+        triggerKind: 'system',
+        detail: { action: 'resume' },
+      });
+      logger.info('计划系统级续跑冻结：影子模式只记录不执行', {
+        sessionId: params.sessionId,
+        planId: params.planId,
+      });
+      return 'frozen';
+    }
     const launcher = this.deps.getPdcaLauncher();
     if (!launcher) {
       logger.warn('计划系统级续跑跳过：PDCA launcher 未装配', {

@@ -11,6 +11,9 @@
  */
 
 import { describe, expect, it } from 'bun:test';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   PdcaLaunchCoordinator,
   type PdcaLaunchDeps,
@@ -71,6 +74,47 @@ describe('PdcaLaunchCoordinator.resumePlan（D3 三期）', () => {
       })
     ).toBe(false);
     expect(calls).toHaveLength(0);
+  });
+
+  it("影子模式 ⇒ 'frozen'：不启动、不占锁、台账留痕", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pdca-freeze-'));
+    const file = join(dir, 'shadow.jsonl');
+    const prevMode = process.env.LOOP_SHADOW;
+    const prevFile = process.env.LOOP_SHADOW_FILE;
+    process.env.LOOP_SHADOW = 'observe';
+    process.env.LOOP_SHADOW_FILE = file;
+    try {
+      const { deps, calls, launchingSessions } = makeDeps({ launcher: 'ok' });
+      const coordinator = new PdcaLaunchCoordinator(deps);
+
+      expect(
+        coordinator.resumePlan({
+          sessionId: 'sess_1',
+          planId: 'plan_a',
+          description: '目标',
+        })
+      ).toBe('frozen');
+      expect(calls).toHaveLength(0);
+      expect(launchingSessions.has('sess_1')).toBe(false);
+
+      for (let i = 0; i < 50 && !existsSync(file); i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      const lines = readFileSync(file, 'utf8').trim().split('\n');
+      expect(JSON.parse(lines[0]!)).toMatchObject({
+        loopType: 'pdca',
+        loopKey: 'plan_a',
+        sessionId: 'sess_1',
+        triggerKind: 'system',
+        detail: { action: 'resume' },
+      });
+    } finally {
+      if (prevMode === undefined) delete process.env.LOOP_SHADOW;
+      else process.env.LOOP_SHADOW = prevMode;
+      if (prevFile === undefined) delete process.env.LOOP_SHADOW_FILE;
+      else process.env.LOOP_SHADOW_FILE = prevFile;
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('成功 ⇒ 透传 resumePlanId，且锁在 settle 后释放', async () => {

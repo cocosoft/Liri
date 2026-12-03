@@ -34,7 +34,6 @@ import type { ToolAwareClient } from '@modules/ai';
 import type { ToolRegistry } from '@modules/tools';
 import type { IToolExecutor } from '@modules/ai';
 import type { QueryEngine } from '@modules/query';
-import type { CompactArtifact } from '@modules/compaction';
 import type {
   ChatStreamChunk,
   QuestionData,
@@ -361,11 +360,13 @@ export interface ChatManager {
   getQueryEngine(): QueryEngine;
 
   /**
-   * 执行会话压缩
+   * 执行会话压缩（手动入口；2026-12-04 起接事件溯源管线）
    * @param sessionId 会话ID
-   * @returns 压缩产物列表
+   * @returns `applied:true` = 已压缩且事件/投影已提交；`false` = 未产生变更（如实）
    */
-  compactSession(sessionId?: string): Promise<CompactArtifact[]>;
+  compactSession(
+    sessionId?: string
+  ): Promise<{ applied: boolean; reason?: string }>;
 
   /**
    * 创建会话检查点

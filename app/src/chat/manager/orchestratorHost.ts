@@ -304,8 +304,10 @@ export type OrchestratorHostKeysExhaustive = AssertNever<
  * 聊天消息 → 投影消息（压缩写回用；role/type/timestamp 归一化）。
  *
  * 合成消息（如 snip 边界）没有 id 时补一个稳定可读的 id，避免投影出现无主行。
+ *
+ * 2026-12-04：导出供手动压缩入口复用（唯一转换实现，避免第二份投影映射 —— R02）。
  */
-function toUnifiedMessageForProjection(
+export function toUnifiedMessageForProjection(
   sessionId: string,
   m: Message
 ): UnifiedMessage {

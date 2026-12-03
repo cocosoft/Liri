@@ -841,6 +841,8 @@ const zhBase = {
     toastDeliverableSaved: "已沉淀到成果区",
     toastDeliverableFailed: "沉淀失败，请重试",
     compactFailed: "上下文压缩失败",
+    compactDone: "上下文已压缩",
+    compactNoop: "当前无需压缩",
     // ---- P2-1 i18n 全量迁移（2026-09-27）：QuestionBlock / SessionContextMenu / TaskCard ----
     // QuestionBlock（交互问答块）
     questionDefaultHeader: "请选择一个选项",

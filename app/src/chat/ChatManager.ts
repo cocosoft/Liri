@@ -61,13 +61,15 @@ import {
 } from '@modules/session';
 // D 阶段（2026-09-02，v5 P0-⑥）：跨会话记忆适配器——静态导入保证模块加载即触发
 // session_summary 类型注册（注册动作已随 Cut C（issue #8）迁入 `manager/hostWiring.ts`）
-import { rollupSessionSummaryToLongTerm } from '@openliri/infra/memory';
 import type { LiriEvent, LiriEventData } from '@modules/session/types/events';
 import { StreamingToolCallScrubber } from '@openliri/service/streaming';
 import { SessionAccessFacade } from './services/SessionAccessFacade';
 import { SessionLifecycleManager } from './services/SessionLifecycleManager.js';
 import { ResumeCoordinator } from './services/ResumeCoordinator.js';
 import { ContextCompactor } from './services/ContextCompactor.js';
+// 2026-12-04：手动压缩入口（实现：services/manualCompaction.ts）
+import { runManualCompactionForHost } from './services/manualCompaction.js';
+import type { ManualCompactionHost } from './services/manualCompaction.js';
 import { SessionSummarizer } from './services/SessionSummarizer';
 import { SessionMemoryManager } from './services/SessionMemoryManager';
 import { TaskFacade } from './facades/TaskFacade';
@@ -262,7 +264,7 @@ import { LoopDetector } from '@modules/query';
 import { agentTelemetry } from '@modules/agent';
 import { ErrorHandler } from '@openliri/kernel';
 import { convergenceDetector } from './services/ConvergenceDetector.js';
-import { CompactServiceImpl, type CompactArtifact } from '@modules/compaction';
+import { CompactServiceImpl } from '@modules/compaction';
 import type { SessionMessage } from '@modules/session';
 import { SessionGateway, createSessionGateway } from '@modules/session';
 import {
@@ -1944,13 +1946,10 @@ export class ChatManagerImpl implements ChatManager {
     return this.queryEngine;
   }
 
-  /**
-   * 执行会话压缩
-   * @param sessionId 会话ID
-   * @returns 压缩产物列表
-   */
-  async compactSession(sessionId?: string): Promise<CompactArtifact[]> {
-    return this.contextCompactor.compactSession(sessionId);
+  /** 手动压缩（2026-12-04：接事件溯源管线，详见 `services/manualCompaction.ts`）。 */
+  async compactSession(sessionId?: string) {
+    const host = this as unknown as ManualCompactionHost;
+    return runManualCompactionForHost(host, sessionId);
   }
 
   async createCheckpoint(

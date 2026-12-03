@@ -523,6 +523,10 @@ export async function persistChatMessage(
     blocks: message.blocks as unknown as FrontendMessageBlock[] | undefined,
     // AB-11 修复：finishReason 随消息落盘，全量刷新后前端可区分截断/错误/正常
     finishReason: message.finishReason,
+    // 2026-12-03：投影版本戳随消息落盘（压缩折叠区间的依据；缺失会让重启后压缩区间不精确）
+    ...(typeof message.lastEventSeq === 'number'
+      ? { lastEventSeq: message.lastEventSeq }
+      : {}),
   };
   try {
     await gateway.sendMessage(sessionId, unifiedMessage);

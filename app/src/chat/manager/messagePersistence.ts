@@ -327,6 +327,18 @@ export class ChatMessagePersistence {
           context: { sessionId, messageId: message.id },
         }).catch(() => {});
       }
+      // 2026-12-03（投影版本戳完备性）：`lastEventSeq` 此前只由 `updateMessageBlocks`
+      // 盖章 ⇒ 用户 / 工具消息的投影行普遍无版本戳（真机 `session_mx750bpp9ba2bf2918`
+      // 79 行中 76 行缺失）。重启装载后消息失去可折叠 seq ⇒ `deriveCompactionFold`
+      // 只能取到助手消息的 seq，压缩区间边界不精确。
+      // 事件已在上一步追加 ⇒ 以当前尾 seq 补齐；**已有值不覆盖**（助手消息的精确戳优先）。
+      if (typeof message.lastEventSeq !== 'number') {
+        try {
+          message.lastEventSeq = await deps.getStreamTailSeq(sessionId);
+        } catch {
+          // @ignore-catch — 尾 seq 获取失败不阻断消息落盘（下次更新会再补戳）
+        }
+      }
       try {
         // BUG-H（2026-08-26）：透传 throwOnError——persistChatMessage 底层
         // 空 catch 已修复为可上抛，此处才能真正感知落盘失败

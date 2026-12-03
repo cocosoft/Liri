@@ -40,6 +40,8 @@ interface CheckpointData {
   phase: 'gathered' | 'analyzed' | 'generated' | 'written_all';
   timestamp: number;
   snapshotTime: number;
+  /** 2026-12-03：已完成阶段（幂等标记；用于判断中断发生在哪个阶段之后） */
+  completedStages?: string[];
 }
 
 /**

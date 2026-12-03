@@ -161,6 +161,12 @@ export class DreamTransaction {
       }
 
       const cause = error instanceof Error ? error : new Error(String(error));
+      // 2026-12-03：保留内层错误的 code ⇒ 调用方可判定「乐观锁冲突」为永久失败，
+      // 避免把用户已手动编辑的文件当瞬时错误反复重试（阶段级重试见 stageRetry.ts）。
+      const causeCode =
+        typeof (error as { code?: unknown } | null)?.code === 'string'
+          ? ((error as { code: string }).code as string)
+          : undefined;
       throw new AppError(
         `梦境事务执行失败：${cause.message}`,
         ErrorCategory.DATA,
@@ -172,6 +178,7 @@ export class DreamTransaction {
           backupCompleted: backupDone,
           rollbackFailedCount: rollbackErrors.length,
           backupRetained: rollbackErrors.length > 0,
+          ...(causeCode ? { causeCode } : {}),
         }
       );
     }

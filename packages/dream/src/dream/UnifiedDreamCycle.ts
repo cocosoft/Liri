@@ -58,6 +58,8 @@ import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
 import { DreamTransaction, fileTx, TxOperation } from './DreamTransaction.js';
 // P1-1（2026-12-03）：梦境周期落 loop_runs（结论映射单点，见 dreamLoopReport）
 import { recordDreamCycleRun } from './dreamLoopReport.js';
+// P1-2（2026-12-03）：失败分类与 cron / selfWake 同口径（仅分类，不重跑整周期）
+import { classifyFailure } from '@openliri/infra/system/retry';
 import { join } from 'path';
 import { mkdir, writeFile, unlink } from 'fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -67,6 +69,19 @@ import {
 } from '@openliri/infra/system/loopShadow';
 
 const logger = getLogger('dream:unifiedDreamCycle');
+
+/**
+ * P1-2：失败周期的统一分类（与 cron / selfWake 同口径）。
+ *
+ * 只做分类，不重跑整周期 —— 五阶段可能已部分写入，整轮重试有重复写风险。
+ */
+function failureMetadata(
+  status: DreamCycleRecord['status'],
+  errors: readonly string[]
+): { failureClass?: string } {
+  if (status === 'completed' || errors.length === 0) return {};
+  return { failureClass: classifyFailure(errors[0]) };
+}
 
 /** 首次运行回溯天数 */
 const INITIAL_BACKTRACK_DAYS = 7;
@@ -809,6 +824,7 @@ export class UnifiedDreamCycle {
       sessionsProcessed: record.sessionsProcessed,
       insights: record.insights.length,
       errors: record.errors.length,
+      ...failureMetadata(record.status, record.errors),
     });
 
     return record;

@@ -95,4 +95,23 @@ describe('recordDreamCycleRun', () => {
       triggerKind: 'system',
     });
   });
+
+  it('失败周期带 failureClass（与 cron / selfWake 同口径）', async () => {
+    installFakeStore();
+
+    recordDreamCycleRun({
+      cycleId: 'dream_3',
+      source: 'idle',
+      status: 'failed',
+      startedAt: 1,
+      endedAt: 2,
+      sessionsProcessed: 0,
+      insights: 0,
+      errors: 1,
+      failureClass: 'permanent',
+    });
+    await Promise.resolve();
+
+    expect(records[0]!.metadata).toMatchObject({ failureClass: 'permanent' });
+  });
 });

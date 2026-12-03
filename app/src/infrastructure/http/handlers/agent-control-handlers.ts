@@ -20,7 +20,15 @@ import type http from 'http';
 // service 侧端口取用入口（同 D-93 先例）
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { aggregateAgentUsage } from '@openliri/service/runtime/api/agentUsage';
-import { getLoopRunStore } from '@openliri/infra/system/loopRuns';
+import {
+  aggregateLoopRunsBy,
+  getLoopRunStore,
+  type LoopRunGroupBy,
+} from '@openliri/infra/system/loopRuns';
+import {
+  getLoopShadowMode,
+  readLoopShadow,
+} from '@openliri/infra/system/loopShadow';
 import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
 import type { HandlerCtx } from './handler-utils';
 
@@ -61,12 +69,14 @@ export async function handleGetAgentControl(
   }
 }
 
-/** Agent 目录条目（内置子代理 / DB 角色 / PDCA 角色） */
+/** Agent 目录条目（内置子代理 / DB 角色 / PDCA 角色 / 内部编排角色） */
 interface AgentCatalogEntry {
   agentId: string;
   name: string;
   description: string;
-  source: 'builtin' | 'db' | 'pdca';
+  source: 'builtin' | 'db' | 'pdca' | 'internal';
+  /** P2-3：可委派类型 vs 仅编排内部使用（不可作为 `subagent_type`） */
+  kind: 'selectable' | 'internal';
   enabled: boolean;
   model: string | null;
   canDelegate: boolean;
@@ -97,6 +107,7 @@ async function buildAgentCatalog(): Promise<AgentCatalogEntry[]> {
       name: item.name,
       description: item.description,
       source: 'builtin',
+      kind: 'selectable',
       enabled: true,
       model: null,
       canDelegate: false,
@@ -109,6 +120,7 @@ async function buildAgentCatalog(): Promise<AgentCatalogEntry[]> {
       name: role.name,
       description: role.expertise.join(' / ') || '用户自定义 Agent 角色',
       source: 'db',
+      kind: 'selectable',
       enabled: role.enabled,
       model: role.model ?? null,
       canDelegate: role.canDelegate === true,
@@ -116,16 +128,34 @@ async function buildAgentCatalog(): Promise<AgentCatalogEntry[]> {
     });
   }
   for (const role of await tools.listPdcaRoles()) {
+    // P2-2：PDCA 角色的模型/启用态可由同名 agent_roles 行覆盖（提示词仍只读）
+    const override = roles.find((item) => item.agentId === role.roleId);
     entries.set(role.roleId, {
       agentId: role.roleId,
       name: role.name,
       description: `PDCA ${role.phase} 阶段角色`,
       source: 'pdca',
+      // P2-3：PDCA 角色由编排内部使用，不是合法 subagent_type
+      kind: 'internal',
+      enabled: override?.enabled ?? true,
+      model: override?.model ?? null,
+      canDelegate: false,
+      supportBackground: false,
+      phase: role.phase,
+    });
+  }
+  // P2-3：Swarm verifier / synthesizer 等内部编排角色（不可委派，但需在目录中可见）
+  for (const role of await tools.listInternalAgentRoles()) {
+    entries.set(role.agentId, {
+      agentId: role.agentId,
+      name: role.name,
+      description: role.description,
+      source: 'internal',
+      kind: 'internal',
       enabled: true,
       model: null,
       canDelegate: false,
       supportBackground: false,
-      phase: role.phase,
     });
   }
 
@@ -266,10 +296,12 @@ export async function handleListAgentRuns(
 }
 
 /**
- * GET /v1/agents/loops?limit=N —— 循环运行台账（P1-1，2026-12-03）。
+ * GET /v1/agents/loops?limit=N&groupBy=loopType|roleId&loopType=&roleId=&triggerKind=
  *
  * 与 `/v1/agents/runs` 分源：后者只记 AgentTool 子代理；本端点记
  * ReAct / TAOR / PDCA / cron / selfWake 等循环，回答「谁跑的、什么角色、为什么停」。
+ *
+ * P1-1 验收补齐（2026-12-03）：支持按 `loopType` / `roleId` 聚合与精确过滤。
  */
 export async function handleListAgentLoops(
   ctx: HandlerCtx,
@@ -282,13 +314,57 @@ export async function handleListAgentLoops(
     const limit = Number.isFinite(rawLimit)
       ? Math.min(Math.max(Math.trunc(rawLimit), 1), 500)
       : 100;
+    const readParam = (key: string): string | undefined => {
+      const value = parsed.searchParams.get(key)?.trim();
+      return value ? value : undefined;
+    };
+    const groupBy: LoopRunGroupBy =
+      readParam('groupBy') === 'roleId' ? 'roleId' : 'loopType';
+    const filters = {
+      ...(readParam('loopType') ? { loopType: readParam('loopType') } : {}),
+      ...(readParam('roleId') ? { roleId: readParam('roleId') } : {}),
+      ...(readParam('triggerKind')
+        ? { triggerKind: readParam('triggerKind') }
+        : {}),
+    };
 
     const store = getLoopRunStore();
-    const [entries, summary] = await Promise.all([
-      store.listRecent(limit),
-      store.aggregate(1000),
+    const [entries, forSummary] = await Promise.all([
+      store.query({ limit, ...filters }),
+      store.query({ limit: 1000, ...filters }),
     ]);
-    sendJson(res, 200, { entries, summary });
+    sendJson(res, 200, {
+      entries,
+      summary: aggregateLoopRunsBy(forSummary, groupBy),
+      groupBy,
+    });
+  } catch (err) {
+    ctx.sendError(res, err);
+  }
+}
+
+/**
+ * GET /v1/agents/loops/shadow?limit=N
+ *
+ * P3-3（2026-12-03）：影子账本只读查询。
+ * `mode` 如实返回当前灰度模式；未开启时 `entries` 通常为空（文件不存在不算错误）。
+ */
+export async function handleListLoopShadow(
+  ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const parsed = new URL(
+      req.url ?? '/v1/agents/loops/shadow',
+      REQUEST_URL_PARSE_BASE
+    );
+    const rawLimit = Number(parsed.searchParams.get('limit') ?? '50');
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(Math.max(Math.trunc(rawLimit), 1), 500)
+      : 50;
+    const entries = await readLoopShadow({ limit });
+    sendJson(res, 200, { mode: getLoopShadowMode(), entries });
   } catch (err) {
     ctx.sendError(res, err);
   }

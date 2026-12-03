@@ -27,6 +27,11 @@ import {
 } from './goalEvaluator';
 // P34：派工汇报状态与持久层的**同一套取值**（只引类型，不引入运行时依赖）
 import type { ReportState } from '../ticketAssignmentStore';
+// P1-1（2026-12-03）：AlwaysOn 每轮执行落 loop_runs（触发来源 = 系统调度）
+import {
+  getLoopRunStore,
+  type LoopStopReason,
+} from '@openliri/infra/system/loopRuns';
 
 /** 用量汇总（只取桥接器关心的字段） */
 export interface AlwaysOnUsage {
@@ -513,15 +518,41 @@ export function createAlwaysOnBridge(deps: AlwaysOnBridgeDeps): AlwaysOnBridge {
 
   const execution = async (workspacePath: string): Promise<ExecutionResult> => {
     const start = Date.now();
+
+    /** P1-1：本轮执行收尾统一落 loop_runs（含提前返回的跳过分支） */
+    const finish = (
+      result: ExecutionResult,
+      stopReason: LoopStopReason
+    ): ExecutionResult => {
+      void getLoopRunStore().record({
+        loopType: 'alwayson',
+        loopKey: deps.projectId,
+        ...(turnSessionId ? { sessionId: turnSessionId } : {}),
+        stopReason,
+        triggerKind: 'system',
+        startedAt: start,
+        endedAt: Date.now(),
+        metadata: {
+          success: result.success,
+          toolCalls: result.toolCalls,
+          errors: result.errors.slice(0, 5),
+        },
+      });
+      return result;
+    };
+
     const plan = lastPlan;
     if (!plan) {
-      return {
-        success: false,
-        output: '',
-        errors: ['missing-plan'],
-        toolCalls: 0,
-        durationMs: 0,
-      };
+      return finish(
+        {
+          success: false,
+          output: '',
+          errors: ['missing-plan'],
+          toolCalls: 0,
+          durationMs: 0,
+        },
+        'loop_error'
+      );
     }
 
     const ws = workspaceState;
@@ -533,13 +564,16 @@ export function createAlwaysOnBridge(deps: AlwaysOnBridgeDeps): AlwaysOnBridge {
         projectId: deps.projectId,
         reason,
       });
-      return {
-        success: false,
-        output: '',
-        errors: [`workspace-skipped: ${reason}`],
-        toolCalls: 0,
-        durationMs: Date.now() - start,
-      };
+      return finish(
+        {
+          success: false,
+          output: '',
+          errors: [`workspace-skipped: ${reason}`],
+          toolCalls: 0,
+          durationMs: Date.now() - start,
+        },
+        'loop_blocked'
+      );
     }
 
     let toolCalls = 0;
@@ -687,7 +721,10 @@ export function createAlwaysOnBridge(deps: AlwaysOnBridgeDeps): AlwaysOnBridge {
       toolCalls,
       durationMs: result.durationMs,
     });
-    return result;
+    return finish(
+      result,
+      timedOut ? 'loop_timeout' : success ? 'loop_completed' : 'loop_error'
+    );
   };
 
   const report = async (result: ExecutionResult): Promise<string> => {

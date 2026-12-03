@@ -16,6 +16,10 @@ import { cg3Log } from '../cg3Env';
 import { handleError } from '@openliri/infra/error';
 // P1-1 / P1-2（2026-12-03）：循环台账 + 统一失败分类
 import { getLoopRunStore } from '@openliri/infra/system/loopRuns';
+import {
+  isLoopShadowObserve,
+  recordLoopShadow,
+} from '@openliri/infra/system/loopShadow';
 import { classifyFailure } from '@openliri/infra/system/retry';
 
 /**
@@ -359,6 +363,28 @@ export class SelfWakeService {
       cg3Log('tasks:selfwake', 'info', 'fire:cas_skipped', {
         wakeId,
         result: acquired,
+      });
+      return;
+    }
+
+    // P3-3：影子模式 —— 只记录不续跑（默认关）
+    if (isLoopShadowObserve()) {
+      await recordLoopShadow({
+        at: Date.now(),
+        loopType: 'selfwake',
+        loopKey: wakeId,
+        sessionId: entry.sessionId,
+        triggerKind: 'self_wake',
+        detail: {
+          kind: entry.kind,
+          taskId: entry.taskId ?? null,
+        },
+      });
+      await this.wakeStore.markFired(wakeId);
+      cg3Log('tasks:selfwake', 'info', 'fire:shadowed', {
+        wakeId,
+        sessionId: entry.sessionId,
+        kind: entry.kind,
       });
       return;
     }

@@ -29,6 +29,10 @@ afterAll(async () => {
   const { closePdcaCheckpointStore } =
     await import('../../src/tasks/PdcaWorkItemBridge');
   closePdcaCheckpointStore();
+  // P1-1（2026-12-03）：run() 收尾会写 loop_runs（同库）；先关连接再删目录，
+  // 否则 Windows 上 SQLite 句柄未释放 ⇒ rm EBUSY
+  const { getLoopRunStore } = await import('@openliri/infra/system/loopRuns');
+  await getLoopRunStore().close();
   delete process.env.LIRI_DATA_DIR;
   rmSync(dataDir, { recursive: true, force: true });
 });

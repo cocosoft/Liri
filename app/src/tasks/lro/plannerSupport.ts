@@ -43,6 +43,8 @@ import {
   type ExecutorFn,
   type RoleConfig,
 } from './contracts.js';
+// P2-2（2026-12-03）：Planner 模型可由 agent_roles.model 覆盖（预算按同一模型解析）
+import { resolvePdcaRoleModelOverride } from './pdcaRoleModel.js';
 
 const logger = getLogger('tasks:longRunning');
 
@@ -65,13 +67,17 @@ const LRO_PLANNER_FALLBACK_MAX_OUTPUT_TOKENS = 8192;
  * 模型由 `modelRouter.resolve(PLANNER_ROLE.taskType)` 解析（任务分工 / DB 唯一事实来源），
  * 与默认执行器内 `modelRouter.resolve(params.taskType)` 同一口径 ⇒ 取的正是即将调用的模型。
  *
+ * P2-2（2026-12-03）：若 `agent_roles` 为 `planner` 配了 `model`，预算按**覆盖后的模型**解析
+ * （否则覆盖到小窗口模型时仍按旧模型预算截断）。
+ *
  * 2026-11-09（真机 `pdca_mw8uz6mf`）：**纠正 / 修复重问也必须传同一预算** —— 两处此前未传
  * ⇒ 退回 provider 默认 4096 ⇒ 思考吃光后 `finish_reason=max_tokens, outputLength=0`，
  * 纠正与修复各白烧一次调用，结论只能降级为"保留原样"。
  */
-export function resolvePlannerMaxOutputTokens(): number {
+export async function resolvePlannerMaxOutputTokens(): Promise<number> {
   try {
-    const modelId = modelRouter.resolve(PLANNER_ROLE.taskType);
+    const override = await resolvePdcaRoleModelOverride(PLANNER_ROLE.roleId);
+    const modelId = override ?? modelRouter.resolve(PLANNER_ROLE.taskType);
     const maxOutput =
       ModelRegistry.getInstance().getModel(modelId)?.maxOutputTokens;
     return typeof maxOutput === 'number' && maxOutput > 0
@@ -295,8 +301,10 @@ export async function repairPlanJson(
       userPrompt: prompt,
       tools: roleToolNames(PLANNER_ROLE),
       taskType: PLANNER_ROLE.taskType,
+      // P2-2：Planner 的模型可由 agent_roles 覆盖
+      roleId: PLANNER_ROLE.roleId,
       // 2026-11-09：与主规划同预算，避免思考型模型把 4096 吃光后返回空
-      maxTokens: resolvePlannerMaxOutputTokens(),
+      maxTokens: await resolvePlannerMaxOutputTokens(),
       isolation: deps.isolation,
     });
     const text = normalizeExecutorResult(raw).content;
@@ -395,8 +403,10 @@ export async function repairAcceptanceCriteria(
       userPrompt: prompt,
       tools: roleToolNames(PLANNER_ROLE),
       taskType: PLANNER_ROLE.taskType,
+      // P2-2：Planner 的模型可由 agent_roles 覆盖
+      roleId: PLANNER_ROLE.roleId,
       // 2026-11-09：同主规划预算（见 `resolvePlannerMaxOutputTokens` 注释）
-      maxTokens: resolvePlannerMaxOutputTokens(),
+      maxTokens: await resolvePlannerMaxOutputTokens(),
       isolation: deps.isolation,
     });
     const text = normalizeExecutorResult(raw).content;

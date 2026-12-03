@@ -94,6 +94,8 @@ export interface SubAgentHandle {
  * 单一事实源派生 —— **禁止手写工具名清单**。
  */
 export interface RoleConfig {
+  /** 角色 ID（`agent_roles.agent_id`；用于模型覆盖解析，提示词仍以 `agent/pdcaRoles` 为唯一事实源） */
+  roleId: string;
   name: string;
   /** 任务类型（对齐 `modelRouter` 的 TaskType）：同时用于 ① 模型解析（任务分工/DB）② 工具范围派生 */
   taskType: TaskType;
@@ -108,6 +110,7 @@ import { resolvePdcaRole } from '../../agent/pdcaRoles';
 function toRoleConfig(roleId: string): RoleConfig {
   const role = resolvePdcaRole(roleId);
   return {
+    roleId,
     name: role.name,
     taskType: role.taskType,
     useTools: role.useTools,
@@ -189,6 +192,11 @@ export type ExecutorFn = (params: {
   }>;
   /** 模型解析用任务类型（任务分工 / DB 唯一事实来源） */
   taskType: TaskType;
+  /**
+   * 调用方角色 ID（P2-2，2026-12-03）：提供时优先读 `agent_roles.model` 覆盖
+   * （`agent_id = roleId` 且启用、model 非空）；未提供 / 未配置 ⇒ 回退 `taskType` 任务分工。
+   */
+  roleId?: string;
   /**
    * 本次调用的**输出 token 上限**（不传 ⇒ 由 provider 默认值决定，实测 4096）。
    *

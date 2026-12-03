@@ -22,6 +22,14 @@ export interface CronExecutorConfig {
   maxTokens?: number;
   /** 超时时间 (ms) */
   timeoutMs?: number;
+  /**
+   * P2-1（2026-12-03）：Agent 执行路径。缺省动态加载 `cronAgentRunner`；
+   * 测试可注入假实现（不必启动真实 AgentTool/子代理引擎）。
+   */
+  runAgent?: (
+    job: CronJob,
+    opts: { timeoutMs: number }
+  ) => Promise<CronJobResult>;
 }
 
 const DEFAULT_CONFIG: CronExecutorConfig = {
@@ -49,6 +57,19 @@ export function createCronExecutor(
 
   return async (job: CronJob): Promise<CronJobResult> => {
     const startTime = Date.now();
+
+    // P2-1（2026-12-03）：配置 agentId ⇒ 经 AgentTool 执行（角色提示词/工具面/模型来自目录）；
+    // 未配置 ⇒ 纯模型路径（显式标注 mode，便于日志与排查）。
+    if (job.agentId) {
+      logger.info('[CronExecutor] 执行模式：agent', {
+        jobId: job.id,
+        agentId: job.agentId,
+      });
+      const runAgent =
+        cfg.runAgent ?? (await import('./cronAgentRunner')).runCronAgentJob;
+      return runAgent(job, { timeoutMs: cfg.timeoutMs! });
+    }
+    logger.info('[CronExecutor] 执行模式：pure-model', { jobId: job.id });
 
     // 动态读取模型配置（通过 ModelRouter 统一路由）
     const model =

@@ -5,7 +5,7 @@
  * 从任意入口点调用，不依赖 main.ts 的具体启动流程。
  *
  * 连线：
- *   1. CronScheduler.extraTick → SelfWakeService.getDueWakes()（长时定时器批量扫描）
+ *   1. CronScheduler.tickSource → SelfWakeService.getDueWakes()（长时定时器批量扫描；P3-1 统一 due 源）
  *   2. ChatManager.onTurnEnd → AlwaysOnManager.notifyUserActivity()（更新 agent_busy 状态）
  */
 import { WakeStore } from './selfwake/WakeStore';
@@ -108,11 +108,11 @@ export function createCg3Services(options?: {
 const _wiredSchedulers = new WeakSet<object>();
 
 /**
- * 将 CronScheduler.extraTick 连线到 SelfWakeService。
+ * 将 CronScheduler 的统一 tick 源连线到 SelfWakeService。
  * 在 CronScheduler 启动后调用。
  *
  * 幂等：`startCg3`（CG3 先起）与 `ensureGlobalCronSchedulerStarted`（cron 先起）**两侧**都会调用
- * 本函数 —— 重复接线会把 `extraTick` 叠成多条链，同一条到期唤醒被扫多次。
+ * 本函数 —— 重复接线会把同一扫描登记多次，同一条到期唤醒被扫多次。
  *
  * @param selfWakeService  SelfWake 服务实例
  */
@@ -133,17 +133,9 @@ export async function wireSelfWakeToCron(
     }
     _wiredSchedulers.add(scheduler);
 
-    const prevExtraTick = scheduler.extraTick;
-    scheduler.extraTick = () => {
-      try {
-        prevExtraTick?.();
-      } catch {
-        /* best-effort */
-      }
-
-      // Fire-and-forget: SelfWake 操作异步执行，不阻塞 Cron tick 循环
-      // 如果失败，到期唤醒条目会在下次 tick 重试
-      selfWakeService
+    scheduler.getTickSource().register('selfwake', () => {
+      // 返回 Promise：SchedulerTick 会等待本轮扫描结束（失败由其记录，不影响其它监听器）
+      return selfWakeService
         .getDueWakes()
         .then((due) => {
           for (const w of due) {
@@ -155,11 +147,11 @@ export async function wireSelfWakeToCron(
           }
         })
         .catch((err) => {
-          cg3Log('tasks:cg3:selfWake', 'error', 'extraTickScanFailed', {
+          cg3Log('tasks:cg3:selfWake', 'error', 'tickScanFailed', {
             error: String(err),
           });
         });
-    };
+    });
 
     cg3Log('tasks:cg3:bootstrap', 'info', 'wireSelfWake: cron wired');
     return true;

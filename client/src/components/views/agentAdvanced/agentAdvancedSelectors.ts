@@ -9,7 +9,9 @@ export interface AgentCatalogEntry {
   agentId: string;
   name: string;
   description: string;
-  source: "builtin" | "db" | "pdca";
+  source: "builtin" | "db" | "pdca" | "internal";
+  /** P2-3：`internal` = 仅编排内部使用，不可作为 subagent_type */
+  kind?: "selectable" | "internal";
   enabled: boolean;
   model: string | null;
   canDelegate: boolean;
@@ -26,14 +28,14 @@ export interface AgentStrategyOption {
 }
 
 /**
- * 策略候选：PDCA 角色**不是**合法 `subagent_type`，选择后会被解析链 fail-closed 拒绝，
- * 因此从默认执行策略中排除；DB 角色与内置子代理保留。
+ * 策略候选：PDCA 角色与 `kind=internal` 的内部编排角色**都不是**合法 `subagent_type`，
+ * 选择后会被解析链 fail-closed 拒绝，因此从默认执行策略中排除；DB 角色与内置子代理保留。
  */
 export function buildStrategyOptions(
   catalog: readonly AgentCatalogEntry[],
 ): AgentStrategyOption[] {
   return catalog
-    .filter((entry) => entry.source !== "pdca")
+    .filter((entry) => entry.kind !== "internal" && entry.source !== "pdca")
     .map((entry) => ({
       id: entry.agentId,
       name: entry.name,

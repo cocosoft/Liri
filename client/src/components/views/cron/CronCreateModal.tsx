@@ -8,11 +8,14 @@ import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScheduleMode } from "../../../types";
 import { cronTemplates } from "../../../config/cronTemplates";
+import type { AgentStrategyOption } from "../agentAdvanced/agentAdvancedSelectors";
 import type { CronFormState } from "./cronForm";
 
 interface Props {
   form: CronFormState;
   setForm: Dispatch<SetStateAction<CronFormState>>;
+  /** P2-1：可委派的 Agent 角色（空 = 仅纯模型） */
+  agentOptions: AgentStrategyOption[];
   submitting: boolean;
   /** 点遮罩关闭（拆分前语义：只关闭，**不**重置表单） */
   onClose: () => void;
@@ -24,6 +27,7 @@ interface Props {
 export default function CronCreateModal({
   form,
   setForm,
+  agentOptions,
   submitting,
   onClose,
   onCancel,
@@ -138,6 +142,39 @@ export default function CronCreateModal({
                 rows={3}
                 className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-gray-100 placeholder-gray-400 resize-none"
               />
+            </div>
+
+            {/* P2-1：执行角色（留空 = 纯模型） */}
+            <div>
+              <label
+                htmlFor="cron-agent"
+                className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
+              >
+                {t("cron.agentMode", "执行 Agent")}
+              </label>
+              <select
+                id="cron-agent"
+                value={form.agentId}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, agentId: e.target.value }))
+                }
+                className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-gray-100"
+              >
+                <option value="">
+                  {t("cron.agentModeDefault", "纯模型（默认）")}
+                </option>
+                {agentOptions.map((agent) => (
+                  <option key={agent.id} value={agent.id}>
+                    {agent.name}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-gray-400 mt-1">
+                {t(
+                  "cron.agentModeDesc",
+                  "选择后由该 Agent 角色执行（含其提示词与工具面）",
+                )}
+              </p>
             </div>
 
             {/* 调度模式选择 */}

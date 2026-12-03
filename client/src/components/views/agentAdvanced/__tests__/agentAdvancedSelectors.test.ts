@@ -40,6 +40,26 @@ describe("buildStrategyOptions", () => {
     expect(options.some((o) => o.id === "planner")).toBe(false);
   });
 
+  it("排除 kind=internal 的内部编排角色（Swarm verifier / synthesizer）", () => {
+    const options = buildStrategyOptions([
+      entry({ agentId: "general", source: "builtin", kind: "selectable" }),
+      entry({
+        agentId: "swarm-verifier",
+        name: "Swarm 验证者",
+        source: "internal",
+        kind: "internal",
+      }),
+      entry({
+        agentId: "swarm-synthesizer",
+        name: "Swarm 综合者",
+        source: "internal",
+        kind: "internal",
+      }),
+    ]);
+
+    expect(options.map((o) => o.id)).toEqual(["general"]);
+  });
+
   it("DB 角色与内置代理使用不同图标", () => {
     const options = buildStrategyOptions([
       entry({ agentId: "general", source: "builtin" }),

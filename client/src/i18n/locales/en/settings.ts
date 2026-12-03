@@ -1275,6 +1275,10 @@ const enSettings = {
     noFilterMatch: "No matching records",
     historyCompleted: "Completed",
     silentDesc: "Skip notification on completion",
+    agentMode: "Execution Agent",
+    agentModeDefault: "Pure model (default)",
+    agentModeDesc:
+      "Run via this agent role (its prompt and tool surface apply)",
     deliveryConfig: "Delivery Config",
     deliverLocal: "Local",
     deliverAnnounce: "Announce",

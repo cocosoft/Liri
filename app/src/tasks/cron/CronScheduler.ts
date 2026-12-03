@@ -5,6 +5,14 @@
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import {
+  getGlobalSchedulerTick,
+  type SchedulerTick,
+} from '@openliri/infra/system/schedulerTick';
+import {
+  isLoopShadowObserve,
+  recordLoopShadow,
+} from '@openliri/infra/system/loopShadow';
 import type {
   CronJob,
   CronJobResult,
@@ -125,8 +133,13 @@ export class CronScheduler implements SchedulerLifecycle {
   private deliveryQueue: DeliveryQueue | null = null;
   private runLog: CronRunLog | null = null;
   private alertService: CronAlertService | null = null;
-  /** P0-1: 每次 tick 后执行的额外回调（如 SelfWakeService 长时定时器检查） */
-  public extraTick?: () => void;
+  /**
+   * P3-1（2026-12-03）：统一 due 驱动源。
+   *
+   * 每次 tick 收尾驱动一次；selfWake / KnowledgeCompile 等周期扫描在此登记，
+   * 不再各自持有独立周期定时器。
+   */
+  private readonly tickSource: SchedulerTick = getGlobalSchedulerTick();
 
   /** 状态变更时通知日历模块 */
   private emitCalendarStateChange(jobId: string, newState: string): void {
@@ -446,12 +459,93 @@ export class CronScheduler implements SchedulerLifecycle {
       });
       return 0;
     } finally {
-      // P0-1: 每次 tick 后调用 extraTick（如 SelfWake 长时定时器检查）
+      // P3-1: 每次 tick 收尾驱动统一 due 源（selfWake / KnowledgeCompile 等）
+      // 不阻塞本轮调度；监听器自身的失败由 SchedulerTick 记录。
+      void this.tickSource.run();
+    }
+  }
+
+  /** 统一 due 驱动源（登记周期扫描；P3-1） */
+  getTickSource(): SchedulerTick {
+    return this.tickSource;
+  }
+
+  /**
+   * 一次作业尝试：影子模式只记录，正常模式执行（心跳 + 开始钩子 + 执行器）。
+   *
+   * 抽离自 `runJob`（P3-3 后分支增多 ⇒ 保持其圈复杂度可控）。
+   * 调用方负责错误收敛与结果落盘；本方法只保证锁一定释放。
+   */
+  private async attemptJobRun(
+    job: CronJob,
+    startTime: number,
+    cronLock: { release: () => void }
+  ): Promise<{
+    result: CronJobResult;
+    shadowed: boolean;
+    scheduledAt?: number;
+  }> {
+    // P3-3：灰度期只记录不执行（不跑模型/工具、不发 Trigger、不投递）
+    if (isLoopShadowObserve()) {
+      await recordLoopShadow({
+        at: startTime,
+        loopType: 'cron',
+        loopKey: job.id,
+        ...(job.sessionKey ? { sessionId: job.sessionKey } : {}),
+        triggerKind: 'schedule',
+        detail: {
+          name: job.name,
+          agentId: job.agentId ?? null,
+          model: job.model ?? null,
+        },
+      });
+      cronLock.release();
+      return {
+        shadowed: true,
+        result: {
+          success: true,
+          output: '[shadow] 未执行（LOOP_SHADOW=observe）',
+          finalResponse: '',
+          durationMs: Date.now() - startTime,
+        },
+      };
+    }
+
+    // P1-8（2026-08-31）：执行期心跳续租——定期更新 heartbeat_at，
+    // 供中断恢复区分"刚启动"与"真正卡死"（对标 Hermes heartbeat_run_claim）
+    const heartbeatTimer = new SafeInterval({
+      name: `tasks:cron:jobHeartbeat:${job.id}`,
+      run: () => {
+        void this.store.updateHeartbeat(job.id).catch(() => {
+          // 心跳写失败不阻塞执行（fire-and-forget）
+        });
+      },
+    });
+    heartbeatTimer.start(JOB_HEARTBEAT_INTERVAL_MS);
+
+    let scheduledAt: number | undefined;
+    try {
+      // P35：作业开始钩子（发出 Trigger；回调失败不阻断执行）
+      const parsed = job.nextRunAt ? Date.parse(job.nextRunAt) : NaN;
+      scheduledAt = Number.isFinite(parsed) ? parsed : startTime;
       try {
-        this.extraTick?.();
-      } catch {
-        /* best-effort */
+        await this.callbacks.onJobStart?.(job, scheduledAt);
+      } catch (hookErr) {
+        logger.warn('[CronScheduler] onJobStart 回调失败（继续执行）', {
+          jobId: job.id,
+          error: hookErr instanceof Error ? hookErr.message : String(hookErr),
+        });
       }
+
+      const result = await this.executeWithTimeout(job);
+      return {
+        result,
+        shadowed: false,
+        ...(scheduledAt ? { scheduledAt } : {}),
+      };
+    } finally {
+      heartbeatTimer.stop();
+      cronLock.release();
     }
   }
 
@@ -488,6 +582,8 @@ export class CronScheduler implements SchedulerLifecycle {
     let result: CronJobResult;
     /** 本次触发所对应的计划时刻（仅在真正进入执行时赋值 ⇒ 注入拦截/抢锁失败不触发钩子） */
     let scheduledAt: number | undefined;
+    /** P3-3：本次是否被影子模式拦截（只记录不执行） */
+    let shadowed = false;
 
     try {
       logger.info('[CronScheduler] 开始执行作业', {
@@ -516,37 +612,10 @@ export class CronScheduler implements SchedulerLifecycle {
         };
       }
 
-      // P1-8（2026-08-31）：执行期心跳续租——定期更新 heartbeat_at，
-      // 供中断恢复区分"刚启动"与"真正卡死"（对标 Hermes heartbeat_run_claim）
-      const heartbeatTimer = new SafeInterval({
-        name: `tasks:cron:jobHeartbeat:${job.id}`,
-        run: () => {
-          void this.store.updateHeartbeat(job.id).catch(() => {
-            // 心跳写失败不阻塞执行（fire-and-forget）
-          });
-        },
-      });
-      heartbeatTimer.start(JOB_HEARTBEAT_INTERVAL_MS);
-
-      // P35：作业开始钩子（发出 Trigger；回调失败不阻断执行）
-      const parsed = job.nextRunAt ? Date.parse(job.nextRunAt) : NaN;
-      scheduledAt = Number.isFinite(parsed) ? parsed : startTime;
-      try {
-        await this.callbacks.onJobStart?.(job, scheduledAt);
-      } catch (hookErr) {
-        logger.warn('[CronScheduler] onJobStart 回调失败（继续执行）', {
-          jobId: job.id,
-          error: hookErr instanceof Error ? hookErr.message : String(hookErr),
-        });
-      }
-
-      // 调用外部执行器
-      try {
-        result = await this.executeWithTimeout(job);
-      } finally {
-        heartbeatTimer.stop();
-        cronLock.release();
-      }
+      const attempt = await this.attemptJobRun(job, startTime, cronLock);
+      result = attempt.result;
+      shadowed = attempt.shadowed;
+      scheduledAt = attempt.scheduledAt;
     } catch (error) {
       result = {
         success: false,
@@ -591,7 +660,11 @@ export class CronScheduler implements SchedulerLifecycle {
         loopType: 'cron',
         loopKey: job.id,
         ...(job.sessionKey ? { sessionId: job.sessionKey } : {}),
-        stopReason: result.success ? 'loop_completed' : 'loop_error',
+        stopReason: shadowed
+          ? 'loop_blocked'
+          : result.success
+            ? 'loop_completed'
+            : 'loop_error',
         triggerKind: 'schedule',
         retries: result.success ? 0 : (job.consecutiveErrors ?? 0) + 1,
         startedAt: startTime,
@@ -599,6 +672,7 @@ export class CronScheduler implements SchedulerLifecycle {
         metadata: {
           name: job.name,
           model: result.model ?? null,
+          ...(shadowed ? { shadowed: true, reason: 'loop_shadow' } : {}),
           failureClass: result.success ? null : classifyFailure(result.error),
         },
       });
@@ -612,7 +686,7 @@ export class CronScheduler implements SchedulerLifecycle {
           name: job.name,
         });
       }
-      if (this.callbacks.dispatchDelivery && !job.silent) {
+      if (!shadowed && this.callbacks.dispatchDelivery && !job.silent) {
         try {
           await this.callbacks.dispatchDelivery(job, result);
         } catch (deliveryError_) {
@@ -904,6 +978,7 @@ export class CronScheduler implements SchedulerLifecycle {
       activeJobs: this.activeJobs,
       totalJobs: 0,
       uptimeMs: this.startTime > 0 ? Date.now() - this.startTime : 0,
+      tick: this.tickSource.getStatus(),
     };
   }
 

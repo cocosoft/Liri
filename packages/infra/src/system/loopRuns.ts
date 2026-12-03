@@ -133,14 +133,43 @@ export function statusForStopReason(reason: LoopStopReason): LoopRunStatus {
   return 'loop_failed';
 }
 
-/** 按 loopType 聚合（纯函数，便于测试与 HTTP 端点复用） */
-export function aggregateLoopRuns(
-  rows: readonly LoopRunRow[]
-): LoopRunAggregate[] {
-  const byType = new Map<string, LoopRunAggregate>();
+/** 分组维度（P1-1 验收：可按 loopType / roleId 聚合） */
+export type LoopRunGroupBy = 'loopType' | 'roleId';
+
+/** 按任意维度聚合的结果（`key` = loopType 值或 roleId） */
+export interface LoopRunGroupAggregate {
+  key: string;
+  total: number;
+  succeeded: number;
+  failed: number;
+  aborted: number;
+  /** stopReason → 次数 */
+  byStopReason: Record<string, number>;
+}
+
+/** 台账查询条件（HTTP 端点 / 测试共用） */
+export interface LoopRunQuery {
+  limit?: number;
+  loopType?: string;
+  roleId?: string;
+  triggerKind?: string;
+}
+
+/**
+ * 按 `loopType` 或 `roleId` 聚合（纯函数）。
+ *
+ * `roleId` 缺失的运行归入 `unassigned`（如实展示"未归属角色"，不臆造）。
+ */
+export function aggregateLoopRunsBy(
+  rows: readonly LoopRunRow[],
+  groupBy: LoopRunGroupBy
+): LoopRunGroupAggregate[] {
+  const byKey = new Map<string, LoopRunGroupAggregate>();
   for (const row of rows) {
-    const current = byType.get(row.loopType) ?? {
-      loopType: row.loopType,
+    const key =
+      groupBy === 'roleId' ? (row.roleId ?? 'unassigned') : row.loopType;
+    const current = byKey.get(key) ?? {
+      key,
       total: 0,
       succeeded: 0,
       failed: 0,
@@ -153,9 +182,23 @@ export function aggregateLoopRuns(
     else current.failed += 1;
     current.byStopReason[row.stopReason] =
       (current.byStopReason[row.stopReason] ?? 0) + 1;
-    byType.set(row.loopType, current);
+    byKey.set(key, current);
   }
-  return [...byType.values()].sort((a, b) => b.total - a.total);
+  return [...byKey.values()].sort((a, b) => b.total - a.total);
+}
+
+/** 按 loopType 聚合（既有口径；等价于 `aggregateLoopRunsBy(rows,'loopType')`） */
+export function aggregateLoopRuns(
+  rows: readonly LoopRunRow[]
+): LoopRunAggregate[] {
+  return aggregateLoopRunsBy(rows, 'loopType').map((group) => ({
+    loopType: group.key,
+    total: group.total,
+    succeeded: group.succeeded,
+    failed: group.failed,
+    aborted: group.aborted,
+    byStopReason: group.byStopReason,
+  }));
 }
 
 /** 本模块表结构（域前缀，避免同名 DDL 常量被判重） */
@@ -301,12 +344,35 @@ export class LoopRunStore {
 
   /** 最近 N 条（按结束时间倒序） */
   async listRecent(limit = 100): Promise<LoopRunRow[]> {
+    return this.query({ limit });
+  }
+
+  /** 条件查询（精确匹配；按结束时间倒序） */
+  async query(filter: LoopRunQuery = {}): Promise<LoopRunRow[]> {
     await this.init();
-    const safeLimit = Math.max(1, Math.min(1000, Math.floor(limit)));
+    const safeLimit = Math.max(
+      1,
+      Math.min(1000, Math.floor(filter.limit ?? 100))
+    );
+    const clauses: string[] = [];
+    const params: string[] = [];
+    if (filter.loopType) {
+      clauses.push('loop_type = ?');
+      params.push(filter.loopType);
+    }
+    if (filter.roleId) {
+      clauses.push('role_id = ?');
+      params.push(filter.roleId);
+    }
+    if (filter.triggerKind) {
+      clauses.push('trigger_kind = ?');
+      params.push(filter.triggerKind);
+    }
+    const where = clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '';
     return await new Promise<LoopRunRow[]>((resolve, reject) => {
       this.db!.all(
-        `SELECT * FROM ${LOOP_RUNS_TABLE} ORDER BY ended_at DESC LIMIT ?`,
-        [safeLimit],
+        `SELECT * FROM ${LOOP_RUNS_TABLE}${where} ORDER BY ended_at DESC LIMIT ?`,
+        [...params, safeLimit],
         (err: Error | null, rows: LoopRunRawRow[]) =>
           err ? reject(err) : resolve((rows ?? []).map(toRow))
       );

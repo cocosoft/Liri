@@ -56,6 +56,8 @@ interface CronTaskResponse {
   consecutiveErrors: number;
   model: unknown;
   provider: unknown;
+  /** P2-1：按 Agent 角色执行（缺省 = 纯模型） */
+  agentId?: string | undefined;
   status: 'running' | 'error' | 'idle';
 }
 
@@ -93,6 +95,7 @@ function jobToCronTask(job: CronJobRecord): CronTaskResponse {
     consecutiveErrors: (job.consecutiveErrors as number | undefined) ?? 0,
     model: job.model,
     provider: job.provider,
+    agentId: (job.agentId as string | undefined) ?? undefined,
     status:
       job.state === 'running'
         ? ('running' as const)
@@ -164,6 +167,7 @@ export async function handleCreateCron(
     const description = str(rawBody.description);
     const bodyPrompt = str(rawBody.prompt);
     const { enabled, scheduleMode, silent, deliver, model, provider } = rawBody;
+    const agentId = str(rawBody.agentId).trim();
     const cronExpr = (expression || str(rawBody.cron)).trim();
     const jobName = (name || bodyPrompt || cronExpr || 'Untitled').trim();
     const jobPrompt = (bodyPrompt || description || jobName).trim();
@@ -210,6 +214,7 @@ export async function handleCreateCron(
       deliver: deliver ?? 'local',
       model: model ?? undefined,
       provider: provider ?? undefined,
+      ...(agentId ? { agentId } : {}),
       scheduleDisplay: parsed.display || cronExpr,
       // 多租户 P3：归属落在创建时的请求身份（本地身份 ⇒ undefined，列保持 NULL）
       ownerKey: currentCronOwnerKey(),
@@ -312,6 +317,13 @@ export async function handleUpdateCron(
     }
     if (updates.lastFiredAt !== undefined) {
       existing.lastRunAt = new Date(updates.lastFiredAt).toISOString();
+    }
+    // P2-1：agentId 可显式置空（空串 ⇒ 回退纯模型）
+    if (updates.agentId !== undefined) {
+      existing.agentId =
+        typeof updates.agentId === 'string' && updates.agentId.trim()
+          ? updates.agentId.trim()
+          : undefined;
     }
 
     await store.upsertJob(existing);

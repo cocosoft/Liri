@@ -56,8 +56,15 @@ import { handleError } from '@openliri/infra/error';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
 import { DreamTransaction, fileTx, TxOperation } from './DreamTransaction.js';
+// P1-1（2026-12-03）：梦境周期落 loop_runs（结论映射单点，见 dreamLoopReport）
+import { recordDreamCycleRun } from './dreamLoopReport.js';
 import { join } from 'path';
 import { mkdir, writeFile, unlink } from 'fs/promises';
+import { randomUUID } from 'node:crypto';
+import {
+  isLoopShadowObserve,
+  recordLoopShadow,
+} from '@openliri/infra/system/loopShadow';
 
 const logger = getLogger('dream:unifiedDreamCycle');
 
@@ -88,6 +95,11 @@ export class UnifiedDreamCycle {
       throw new Error('DREAM_CYCLE_BUSY');
     }
 
+    // P3-3：自动触发（非 manual）在影子模式下只记录不执行
+    if (source !== 'manual' && isLoopShadowObserve()) {
+      return this.recordShadowedCycle(source);
+    }
+
     this.cycleLock = this._doExecute(source);
     try {
       return await this.cycleLock;
@@ -99,6 +111,56 @@ export class UnifiedDreamCycle {
   /** 查询是否正在执行 */
   get isRunning(): boolean {
     return this.cycleLock !== null;
+  }
+
+  /**
+   * P3-3：影子模式下的"本应执行"记录（返回 `skipped` 周期，不跑任何阶段）。
+   *
+   * 仍写 `loop_runs`（`skipped ⇒ loop_blocked`），保持循环台账口径一致。
+   */
+  private async recordShadowedCycle(
+    source: DreamTriggerSource
+  ): Promise<DreamCycleRecord> {
+    const now = Date.now();
+    const cycleId = `shadow-${randomUUID()}`;
+    await recordLoopShadow({
+      at: now,
+      loopType: 'dream',
+      loopKey: cycleId,
+      triggerKind: 'system',
+      detail: { source },
+    });
+    recordDreamCycleRun({
+      cycleId,
+      source,
+      status: 'skipped',
+      startedAt: now,
+      endedAt: now,
+      sessionsProcessed: 0,
+      insights: 0,
+      errors: 0,
+    });
+    return {
+      cycleId,
+      startedAt: now,
+      completedAt: now,
+      triggerSource: source,
+      status: 'skipped',
+      snapshotTime: now,
+      sessionsScanned: 0,
+      sessionsProcessed: 0,
+      knowledgeFilesProcessed: 0,
+      memoriesCreated: 0,
+      memoriesRefined: 0,
+      knowledgeFilesUpdated: 0,
+      soulUpdated: false,
+      userProfileUpdated: false,
+      processedSessionIds: [],
+      processedKnowledgeFiles: [],
+      memoryCount: 0,
+      insights: [],
+      errors: [],
+    };
   }
 
   /**
@@ -736,6 +798,18 @@ export class UnifiedDreamCycle {
         action: 'unlinkCheckpoint',
       });
     }
+
+    // P1-1（2026-12-03）：周期收尾写 loop_runs（fail-open，不阻断返回）
+    recordDreamCycleRun({
+      cycleId,
+      source,
+      status: record.status,
+      startedAt,
+      endedAt: completedAt,
+      sessionsProcessed: record.sessionsProcessed,
+      insights: record.insights.length,
+      errors: record.errors.length,
+    });
 
     return record;
   }

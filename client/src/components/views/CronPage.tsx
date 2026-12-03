@@ -19,6 +19,13 @@ import CronListToolbar, {
 import CronTaskRow from "./cron/CronTaskRow";
 import CronCreateModal from "./cron/CronCreateModal";
 import { createEmptyCronForm, type CronFormState } from "./cron/cronForm";
+import { httpLegacy as http } from "../../services/httpClient";
+import { handleClientError } from "../../utils/handleError";
+import {
+  buildStrategyOptions,
+  type AgentCatalogEntry,
+  type AgentStrategyOption,
+} from "./agentAdvanced/agentAdvancedSelectors";
 
 function CronPage() {
   const { t } = useTranslation();
@@ -49,6 +56,8 @@ function CronPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [newCronForm, setNewCronForm] =
     useState<CronFormState>(createEmptyCronForm);
+  /** P2-1：可委派的 Agent 角色（打开新建弹窗时按目录刷新） */
+  const [agentOptions, setAgentOptions] = useState<AgentStrategyOption[]>([]);
   const [notification, setNotification] = useState<{
     message: string;
     type: "success" | "error" | "info";
@@ -74,6 +83,25 @@ function CronPage() {
   ) => {
     setNotification({ message, type });
     setTimeout(() => setNotification(null), 3000);
+  };
+
+  /** P2-1：打开新建弹窗并刷新可选 Agent 角色（失败时仅无下拉，不影响创建） */
+  const openCreateModal = () => {
+    setShowCreateModal(true);
+    void (async () => {
+      try {
+        const res = await http.get<{ entries: AgentCatalogEntry[] }>(
+          "/v1/agents/catalog",
+        );
+        setAgentOptions(buildStrategyOptions(res.entries ?? []));
+      } catch (e) {
+        handleClientError(
+          e,
+          { module: "views:CronPage", action: "loadAgentOptions" },
+          "warn",
+        );
+      }
+    })();
   };
 
   const filteredTasks = tasks
@@ -186,6 +214,7 @@ function CronPage() {
         atMinute: newCronForm.atMinute,
         deliver: newCronForm.deliver,
         deliverTo: newCronForm.deliverTo,
+        agentId: newCronForm.agentId.trim() || undefined,
       });
       setShowCreateModal(false);
       setNewCronForm(createEmptyCronForm());
@@ -257,7 +286,7 @@ function CronPage() {
             {t("cron.pageTitle", "定时任务")}
           </h2>
           <button
-            onClick={() => setShowCreateModal(true)}
+            onClick={openCreateModal}
             disabled={saving}
             className="px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
           >
@@ -306,7 +335,7 @@ function CronPage() {
 
             <CronQuickTemplates
               onApply={(template) => {
-                setShowCreateModal(true);
+                openCreateModal();
                 applyTemplate(template);
               }}
             />
@@ -395,6 +424,7 @@ function CronPage() {
         <CronCreateModal
           form={newCronForm}
           setForm={setNewCronForm}
+          agentOptions={agentOptions}
           submitting={isSubmitting}
           onClose={closeCreateModal}
           onCancel={cancelCreateModal}

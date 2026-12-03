@@ -13,6 +13,8 @@ export interface CronTask {
   description?: string;
   enabled: boolean;
   status: "running" | "idle" | "error";
+  /** P2-1：按 Agent 角色执行（缺省 = 纯模型） */
+  agentId?: string;
   lastRun?: string;
   nextRun?: string;
   scheduleMode: ScheduleMode;
@@ -30,6 +32,8 @@ export interface CronCreateParams {
   enabled?: boolean;
   scheduleMode?: ScheduleMode;
   silent?: boolean;
+  /** P2-1：按 Agent 角色执行 */
+  agentId?: string;
 }
 
 export interface CronUpdateParams {
@@ -38,6 +42,8 @@ export interface CronUpdateParams {
   description?: string;
   enabled?: boolean;
   silent?: boolean;
+  /** P2-1：空串 ⇒ 回退纯模型 */
+  agentId?: string;
 }
 
 export interface CronExecutionRecord {

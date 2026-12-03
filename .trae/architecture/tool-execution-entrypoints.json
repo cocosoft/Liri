@@ -51,6 +51,13 @@
       "note": "LRO 步骤执行；deny/ask 均在 execute 前短路。"
     },
     {
+      "file": "src/tasks/cron/cronAgentRunner.ts",
+      "status": "caller-authorized",
+      "authorizedBy": "cron 作业由已认证 HTTP 创建/启用（handleCreateCron / handleUpdateCron）；spawn 后的逐工具调用由 SubAgentEngine.authorizeToolCall 授权",
+      "occurrences": 1,
+      "note": "P2-1（2026-12-03）：定时任务配置 `agentId` 时经 `AgentTool.execute` 执行。残余风险：spawn 本身未经 ToolExecutionService 的 applyToolPermissionGate（与 LRO stepExecution 同类的直调入口）；子代理工具面仍走统一授权。"
+    },
+    {
       "file": "src/tasks/lro/stepArtifacts.ts",
       "status": "scoped-readonly",
       "authorizedBy": "仅调用 file_read（写后读回机械保障）",

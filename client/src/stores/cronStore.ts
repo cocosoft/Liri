@@ -40,6 +40,8 @@ interface CronStore {
     atMinute?: string;
     deliver?: string;
     deliverTo?: string;
+    /** P2-1：按 Agent 角色执行（缺省 = 纯模型） */
+    agentId?: string;
   }) => Promise<void>;
   updateTask: (id: string, updates: Partial<CronTask>) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;

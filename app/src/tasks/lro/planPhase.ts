@@ -244,7 +244,8 @@ ${replanSection}
 （steps / acceptanceCriteria / dependsOn）；不要只输出自然语言或代码块。`;
 
     // 2026-11-08（真机 `pdca_mw7te6i5`）：预算读 DB 的 `max_output_tokens`（见解析函数注释）
-    const plannerMaxTokens = resolvePlannerMaxOutputTokens();
+    // P2-2：若 agent_roles 覆盖 planner 模型，预算按覆盖后的模型解析
+    const plannerMaxTokens = await resolvePlannerMaxOutputTokens();
     const rawResult = await deps.executor({
       systemPrompt: PLANNER_ROLE.systemPrompt,
       userPrompt: planPrompt,
@@ -252,6 +253,8 @@ ${replanSection}
       // C9：合成工具（仅出站；不进注册表、不被执行）——结构化输出的唯一入口
       extraTools: [SUBMIT_PLAN_TOOL],
       taskType: PLANNER_ROLE.taskType,
+      // P2-2：Planner 的模型可由 agent_roles 覆盖
+      roleId: PLANNER_ROLE.roleId,
       // 2026-11-08（真机 `pdca_mw7q12pb`）：给思考型模型留出输出预算，见常量注释
       maxTokens: plannerMaxTokens,
       isolation: deps.isolation,

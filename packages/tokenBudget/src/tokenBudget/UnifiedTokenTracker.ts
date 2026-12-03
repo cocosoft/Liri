@@ -90,11 +90,16 @@ export interface CompactionDecision {
   rawInputTokens: number;
   /** E3：`rawInputTokens + outputReserve`（未校准） */
   uncalibratedTotal: number;
-  /** E4：`round(uncalibratedTotal × calibrationFactor)` —— 仅用于 `ratio` 与展示 */
+  /**
+   * E4：`round(uncalibratedTotal × calibrationFactor)` —— 仅用于 `ratio` 与展示。
+   * 下界场景（`estimateLowerBound=true`）下**钳制为不低于 `rawInputTokens`**：
+   * 校准因子可能 <1，但真实输入不可能低于其下界（见 `decideCompaction`）。
+   */
   calibratedTotal: number;
   /**
    * 下界标记：尾部估算触达 1× 窗口提前返回（D-232/D-233）⇒ `rawInputTokens` 是**下界**。
-   * 为 true 时**不得**据此计算节省率（分子分母不同源会更失真）。
+   * 为 true 时**不得**据此计算节省率（分子分母不同源会更失真），且决策必为 `trigger`
+   * （反抖动连续压不动时除外）。
    */
   estimateLowerBound: boolean;
   maxTokens: number;
@@ -146,9 +151,110 @@ export function getModelThresholds(model: string): {
 /** 消息数兜底阈值（C7 收敛：checkBeforeRequest 与 fallback 评估共享） */
 const MESSAGE_COUNT_FALLBACK = 50;
 
+/** 压缩决策的输入（已算好的口径值；判定本身不含 IO，便于单测钉住） */
+export interface CompactionDecisionInput {
+  /** E1：原始 input tokens（`estimateLowerBound=true` 时是**下界**） */
+  rawInputTokens: number;
+  /** E3：`rawInputTokens + outputReserve`（未校准） */
+  uncalibratedTotal: number;
+  /** 校准因子（调用方已处理非法值；>0） */
+  calibrationFactor: number;
+  /** 尾部估算触达 1× 窗口提前返回（D-232/D-233）⇒ `rawInputTokens` 是下界 */
+  estimateLowerBound: boolean;
+  maxTokens: number;
+  thresholds: { warn: number; compact: number };
+  messageCount: number;
+  /** 反抖动判定结果（compact 档与"已超窗"分支都消费：连续压不动 ⇒ 明确 skip） */
+  antiFlapping: boolean;
+}
+
+/**
+ * 压缩决策的**唯一判定点**（纯函数）。
+ *
+ * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）根因修复：此前用
+ * `round((下界输入 + 输出预留) × 校准因子)` 算 ratio，而校准因子**可能 <1**
+ * （真实用量低于估算；`tokenCalibration` 允许 0.25–10）。现场
+ * `rawInputTokens=128052 ≥ 窗口 128000`、`estimateLowerBound=true`、因子≈0.83
+ * ⇒ `calibratedTotal=110064`、`ratio=0.86` ⇒ 误判 `warn`。
+ * 后果：`warn` 档只跑 Tier1/2、不升级 Tier3 ⇒ 全量历史（实测 319k）永远压不回窗口，
+ * 且每轮重复空转（`still_over_budget_after_compaction` / `rejected_no_reduction`）。
+ *
+ * 两条硬约束（下界不可被缩小）：
+ * - `estimateLowerBound=true` ⇒ 真实输入 ≥ `rawInputTokens` ≥ 窗口 ⇒ **必 trigger**，
+ *   且校准总量不得低于该下界；
+ * - 精确估算（非下界）本身已 ≥ 窗口，同样 **必 trigger**（因子 <1 不能把"已超窗"修回阈值内）。
+ * 例外：反抖动已判定"连续 N 次压不动" ⇒ 明确 skip 并保留 reason，不每轮空跑 Tier3。
+ */
+export function decideCompaction(input: CompactionDecisionInput): {
+  decision: 'trigger' | 'warn' | 'skip';
+  calibratedTotal: number;
+  ratio: number;
+  reason?: string;
+} {
+  const calibratedRaw = Math.round(
+    input.uncalibratedTotal * input.calibrationFactor
+  );
+  // 下界不可被校准因子缩小（因子 <1 时 calibratedRaw 会低于真实下界）
+  const calibratedTotal = input.estimateLowerBound
+    ? Math.max(calibratedRaw, input.rawInputTokens)
+    : calibratedRaw;
+  const ratio = input.maxTokens > 0 ? calibratedTotal / input.maxTokens : 0;
+
+  const overWindow =
+    input.estimateLowerBound ||
+    (input.maxTokens > 0 && input.rawInputTokens >= input.maxTokens);
+  if (overWindow) {
+    // 已确认超窗时仍尊重反抖动：连续 N 次压不动 ⇒ 明确 skip（留 reason），
+    // 避免对"永远压不回窗口"的历史每轮空跑 Tier3（LLM 成本）。
+    if (input.antiFlapping) {
+      return {
+        decision: 'skip',
+        calibratedTotal,
+        ratio,
+        reason: 'anti-flapping: last compactions each saved < 10%',
+      };
+    }
+    return {
+      decision: 'trigger',
+      calibratedTotal,
+      ratio,
+      reason: input.estimateLowerBound
+        ? `input estimate is a lower bound >= context window (${input.rawInputTokens} >= ${input.maxTokens}); calibration cannot downscale a lower bound`
+        : `raw input >= context window (${input.rawInputTokens} >= ${input.maxTokens})`,
+    };
+  }
+  if (
+    input.messageCount > MESSAGE_COUNT_FALLBACK &&
+    ratio > 0.3 &&
+    ratio < 0.5
+  ) {
+    return {
+      decision: 'trigger',
+      calibratedTotal,
+      ratio,
+      reason: `message count ${input.messageCount} > ${MESSAGE_COUNT_FALLBACK} (token ratio ${(ratio * 100).toFixed(1)}% below warn, estimation may be off — forcing trigger for safety)`,
+    };
+  }
+  if (ratio >= input.thresholds.compact) {
+    if (input.antiFlapping) {
+      return {
+        decision: 'skip',
+        calibratedTotal,
+        ratio,
+        reason: 'anti-flapping: last compactions each saved < 10%',
+      };
+    }
+    return { decision: 'trigger', calibratedTotal, ratio };
+  }
+  if (ratio >= input.thresholds.warn) {
+    return { decision: 'warn', calibratedTotal, ratio };
+  }
+  return { decision: 'skip', calibratedTotal, ratio };
+}
+
 /**
  * 纯评估 fallback（C7 收敛）：无 UnifiedTokenTracker 实例时的同步兜底评估。
- * 与 checkBeforeRequest 共享阈值表（getModelThresholds）与消息数兜底，
+ * 与 checkBeforeRequest 共享判定函数（`decideCompaction`）与消息数兜底，
  * 仅不参与校准因子与反抖动状态。正常路径（调用方持有 unifiedTracker）不使用。
  */
 export function evaluateCompactionFallback(
@@ -157,30 +263,25 @@ export function evaluateCompactionFallback(
 ): CompactionDecision {
   const estimatedTotal = estimateMessagesTokens(messages);
   const limit = resolveContextWindow(model).tokens;
-  const ratio = limit > 0 ? estimatedTotal / limit : 0;
-  const thresholds = getModelThresholds(model);
-
-  let decision: 'trigger' | 'warn' | 'skip';
-  let reason: string | undefined;
-  if (messages.length > MESSAGE_COUNT_FALLBACK && ratio > 0.3 && ratio < 0.5) {
-    decision = 'trigger';
-    reason = `message count ${messages.length} > ${MESSAGE_COUNT_FALLBACK} (token ratio ${(ratio * 100).toFixed(1)}% below warn, estimation may be off — forcing trigger for safety)`;
-  } else if (ratio >= thresholds.compact) {
-    decision = 'trigger';
-  } else if (ratio >= thresholds.warn) {
-    decision = 'warn';
-  } else {
-    decision = 'skip';
-  }
-  return {
-    decision,
+  const verdict = decideCompaction({
     rawInputTokens: estimatedTotal,
     uncalibratedTotal: estimatedTotal,
-    calibratedTotal: estimatedTotal,
+    calibrationFactor: 1,
     estimateLowerBound: false,
     maxTokens: limit,
-    ratio,
-    reason,
+    thresholds: getModelThresholds(model),
+    messageCount: messages.length,
+    antiFlapping: false,
+  });
+  return {
+    decision: verdict.decision,
+    rawInputTokens: estimatedTotal,
+    uncalibratedTotal: estimatedTotal,
+    calibratedTotal: verdict.calibratedTotal,
+    estimateLowerBound: false,
+    maxTokens: limit,
+    ratio: verdict.ratio,
+    reason: verdict.reason,
   };
 }
 
@@ -359,36 +460,24 @@ export class UnifiedTokenTracker {
       const effectiveFactor =
         this.calibration.factor > 0 ? this.calibration.factor : 1.2;
       const estimatedTotal = state.baselineInputTokens + estimatedOutput;
-      // C7 收敛（自 AutoCompactionPolicy）：修正后 tokens + 决策快照（调用方显示水位用）
-      const tokens = Math.round(estimatedTotal * effectiveFactor);
-      const ratio = limit > 0 ? tokens / limit : 0;
       const thresholds = getModelThresholds(model);
 
-      let decision: 'trigger' | 'warn' | 'skip';
-      let reason: string | undefined;
-
-      // 消息数兜底：token 估算严重偏低时（消息数已达上限但 ratio 处于可疑区间），
-      // 强制 trigger 启动完整压缩管线，防止压缩永远不触发（水位过低 <30% 时即使
-      // 估算偏差 3 倍也不会超限，无需强制；仅 0.3-0.5 可疑区间强制）。
-      if (
-        messages.length > MESSAGE_COUNT_FALLBACK &&
-        ratio > 0.3 &&
-        ratio < 0.5
-      ) {
-        decision = 'trigger';
-        reason = `message count ${messages.length} > ${MESSAGE_COUNT_FALLBACK} (token ratio ${(ratio * 100).toFixed(1)}% below warn, estimation may be off — forcing trigger for safety)`;
-      } else if (ratio >= thresholds.compact) {
-        if (this.shouldSkipDueToAntiFlapping()) {
-          decision = 'skip';
-          reason = 'anti-flapping: last compactions each saved < 10%';
-        } else {
-          decision = 'trigger';
-        }
-      } else if (ratio >= thresholds.warn) {
-        decision = 'warn';
-      } else {
-        decision = 'skip';
-      }
+      // C7 收敛（自 AutoCompactionPolicy）：修正后 tokens + 决策快照（调用方显示水位用）。
+      // 2026-12-03：判定收敛到纯函数 `decideCompaction` —— 下界不可被校准因子缩小。
+      const verdict = decideCompaction({
+        rawInputTokens: state.baselineInputTokens,
+        uncalibratedTotal: estimatedTotal,
+        calibrationFactor: effectiveFactor,
+        estimateLowerBound: tailEstimate.capped,
+        maxTokens: limit,
+        thresholds,
+        messageCount: messages.length,
+        antiFlapping: this.shouldSkipDueToAntiFlapping(),
+      });
+      const tokens = verdict.calibratedTotal;
+      const ratio = verdict.ratio;
+      const decision = verdict.decision;
+      const reason = verdict.reason;
 
       // P2-1（2026-11-04）：无理由的 `skip`（水位远低于阈值）是**每次请求都会发生**的 steady-state
       // ⇒ 降为 debug（实测窗口内 2 217/2 663 条是 skip）。`trigger` / `warn` / 带理由的 `skip`

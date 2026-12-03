@@ -11,6 +11,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
+import type { ToolFailureKind } from '@modules/session/types/tool.js';
 const logger = getLogger('query:cascadeAbort');
 
 // ==========================================
@@ -41,6 +42,21 @@ const DEFAULT_CONFIG: CascadeAbortConfig = {
   triggers: new Set(['bash_error', 'write_error', 'permission_denied']),
   targetAbortMs: 500,
 };
+
+/**
+ * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：**未真正执行 / 无副作用**的失败不级联。
+ *
+ * 该会话中安全门拒绝的 bash（`failureKind='safety_blocked'`）触发了级联中止，同批后续工具
+ * 被跳过（日志 `TAOR 工具因级联中止被跳过`）—— 被拒绝的命令没有改变任何状态，兄弟工具
+ * 不受影响，一并中止只是白白丢掉本轮可用结果。
+ *
+ * 口径：只有**真实执行失败**（`tool_error` / 未分类）才级联；已结构化的其它分类都表示
+ * 「未执行（安全/权限/越界拒绝）」「预期结果（检查类非零退出）」「事实性回答（路径不存在）」
+ * 或「中止」⇒ 不级联。判定只取结构化字段，禁止解析错误文案（CS02）。
+ */
+function mayCascade(failureKind?: ToolFailureKind): boolean {
+  return failureKind === undefined || failureKind === 'tool_error';
+}
 
 /** 工具错误分类结果 */
 export interface ErrorClassification {
@@ -81,8 +97,18 @@ const WRITE_TOOL_PATTERNS = [
  */
 export function classifyToolError(
   toolName: string,
-  errorMessage: string
+  errorMessage: string,
+  failureKind?: ToolFailureKind
 ): ErrorClassification {
+  // 0. 未执行 / 无副作用的失败（安全拦截、权限拒绝、路径不存在等）⇒ 不级联
+  if (!mayCascade(failureKind)) {
+    return {
+      trigger: 'never',
+      shouldCascade: false,
+      reason: `Non-cascading ${failureKind} from '${toolName}': ${errorMessage}`,
+    };
+  }
+
   // 1. Bash errors — always cascade (user's command failed, subsequent reads are wasteful)
   if (CASCADE_TOOL_PATTERNS.some((p) => p.test(toolName))) {
     return {
@@ -167,12 +193,17 @@ export class CascadeAbortManager {
   reportResult(
     toolName: string,
     success: boolean,
-    errorMessage?: string
+    errorMessage?: string,
+    failureKind?: ToolFailureKind
   ): boolean {
     if (success || this.cascadeTriggered) return false;
     if (!this.config.enabled) return false;
 
-    const classification = classifyToolError(toolName, errorMessage ?? '');
+    const classification = classifyToolError(
+      toolName,
+      errorMessage ?? '',
+      failureKind
+    );
 
     if (
       classification.shouldCascade &&

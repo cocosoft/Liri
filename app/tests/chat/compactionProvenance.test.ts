@@ -17,6 +17,7 @@ import {
   type UnifiedMessage,
 } from '@modules/session/types/UnifiedMessage';
 import { deriveMessagesFromEvents } from '@modules/session';
+import type { ChatSession } from '@modules/session/types/session';
 import { toChatMessageFromStored } from '../../src/chat/manager/bootstrap.js';
 import {
   commitProjectionCompaction,
@@ -218,7 +219,10 @@ describe('A-4：压缩结果写回（拒绝时不得静默丢历史）', () => {
   };
 
   it('事件已写 ⇒ 写回会话、持久化投影并返回 true', async () => {
-    const session = { id: 'sess-1', messages: [1, 2, 3] as unknown[] };
+    const session = {
+      id: 'sess-1',
+      messages: [1, 2, 3] as unknown[],
+    } as unknown as ChatSession;
     const { logger } = makeLogger();
     const persisted: Array<unknown[]> = [];
 
@@ -237,7 +241,10 @@ describe('A-4：压缩结果写回（拒绝时不得静默丢历史）', () => {
   });
 
   it('移除了消息但事件未写 ⇒ 不写回 + 告警（事件权威）', async () => {
-    const session = { id: 'sess-1', messages: [1, 2, 3] as unknown[] };
+    const session = {
+      id: 'sess-1',
+      messages: [1, 2, 3] as unknown[],
+    } as unknown as ChatSession;
     const { warns, logger } = makeLogger();
 
     const ok = await commitProjectionCompaction(logger, session, {
@@ -254,7 +261,10 @@ describe('A-4：压缩结果写回（拒绝时不得静默丢历史）', () => {
   });
 
   it('未移除消息 ⇒ 写回（无历史替换）', async () => {
-    const session = { id: 'sess-1', messages: [1] as unknown[] };
+    const session = {
+      id: 'sess-1',
+      messages: [1] as unknown[],
+    } as unknown as ChatSession;
     const { logger } = makeLogger();
 
     const ok = await commitProjectionCompaction(logger, session, {
@@ -267,7 +277,10 @@ describe('A-4：压缩结果写回（拒绝时不得静默丢历史）', () => {
   });
 
   it('投影持久化失败 ⇒ 内存仍提交，但如实告警（重启可能回全量）', async () => {
-    const session = { id: 'sess-1', messages: [1, 2, 3] as unknown[] };
+    const session = {
+      id: 'sess-1',
+      messages: [1, 2, 3] as unknown[],
+    } as unknown as ChatSession;
     const { warns, logger } = makeLogger();
 
     const ok = await commitProjectionCompaction(logger, session, {

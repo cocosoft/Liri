@@ -1231,10 +1231,19 @@ export async function convergeSessionAfterApprovalExpiry(
           meta.approvalExpiredInboxId = item.id;
           if (needsStatus) stored.status = SessionStatus.ACTIVE;
           await gateway.updateSession(stored);
-          logger.info('审批过期：会话状态已收回 active 并登记过期标记', {
-            sessionId: item.sessionId,
-            inboxId: item.id,
-          });
+          // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：会话可能因崩溃恢复停在
+          // `paused`，此时本函数只登记过期标记、**不改状态**（是否续跑需用户决定）⇒
+          // 日志必须如实说明，不能一律写"已收回 active"。
+          logger.info(
+            needsStatus
+              ? '审批过期：会话状态已收回 active 并登记过期标记'
+              : '审批过期：会话状态非待审批，仅登记过期标记',
+            {
+              sessionId: item.sessionId,
+              inboxId: item.id,
+              status: stored.status,
+            }
+          );
         }
       }
     }

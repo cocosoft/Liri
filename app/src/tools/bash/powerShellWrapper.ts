@@ -72,6 +72,12 @@ function readStatement(text: string, start: number): string {
   let quote: '"' | "'" | null = null;
   for (let i = start; i < text.length; i++) {
     const ch = text[i];
+    // 2026-12-03：cmd 用 `\"` 传递字面双引号 ⇒ 不得当作脚本结束（否则解包在转义引号处
+    // 被截断，`\"` 之后的内容脱离安全链——真机 `session_mx750bpp9ba2bf2918` 实证）。
+    if (ch === '\\' && text[i + 1] === '"') {
+      i++;
+      continue;
+    }
     if (quote) {
       if (ch === quote) quote = null;
       continue;
@@ -95,6 +101,11 @@ function findScriptFlag(
   let quote: '"' | "'" | null = null;
   for (let i = 0; i < statement.length; i++) {
     const ch = statement[i];
+    // 转义双引号不参与定界（同 `readStatement`）
+    if (ch === '\\' && statement[i + 1] === '"') {
+      i++;
+      continue;
+    }
     if (quote) {
       if (ch === quote) quote = null;
       continue;
@@ -117,6 +128,12 @@ function stripOuterQuotes(raw: string): string {
   if (q !== '"' && q !== "'") return s;
   let out = '';
   for (let i = 1; i < s.length; i++) {
+    // cmd 的 `\"` 是字面双引号：只对双引号外层解转义（单引号保持 PowerShell 语义）
+    if (q === '"' && s[i] === '\\' && s[i + 1] === '"') {
+      out += '"';
+      i++;
+      continue;
+    }
     if (s[i] === q) {
       if (s[i + 1] === q) {
         out += q;
@@ -199,6 +216,12 @@ function splitTopLevelStatements(text: string): string[] {
   let quote: '"' | "'" | null = null;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
+    // 转义双引号不参与定界（同 `readStatement`）
+    if (ch === '\\' && text[i + 1] === '"') {
+      buf += ch + text[i + 1];
+      i++;
+      continue;
+    }
     if (quote) {
       buf += ch;
       if (ch === quote) quote = null;

@@ -723,6 +723,9 @@ export function deriveMessagesFromEvents(
    */
   const compactionSummaryIds = new Set(
     ranges
+      // 仅"事件带非空摘要"的区间才会合成 summary ⇒ 这类 id 才需要跳过投影（避免重复）；
+      // 空摘要（Tier2）不得跳过投影，否则会丢掉投影侧的真实内容。
+      .filter((r) => typeof r.summary === 'string' && r.summary.length > 0)
       .map((r) => r.summaryMessageId)
       .filter((id): id is string => typeof id === 'string' && id.length > 0)
   );
@@ -1049,11 +1052,15 @@ export function deriveMessagesFromEvents(
 
   // A-3：压缩 summary 消息合成（复用 summaryMessageId，id 与投影一致；跳过 lastEventSeq 比对由 T-D 负责）
   for (const r of ranges) {
-    if (r.summary === undefined && r.summaryMessageId === undefined) continue;
+    // 2026-12-03：**仅当事件携带非空摘要**时才合成摘要消息。
+    // Tier2 压缩事件没有摘要（summary=''），旧实现会为每个区间生成一条**空 assistant**
+    // （真机 `session_mx750bpp9ba2bf2918` 出现 `compacted_1_21` / `compacted_205_3252`），
+    // 污染 UI 历史与消息计数。
+    if (typeof r.summary !== 'string' || r.summary.length === 0) continue;
     result.push({
       id: r.summaryMessageId ?? `compacted_${r.startSeq}_${r.endSeq}`,
       role: 'assistant',
-      content: r.summary ?? '',
+      content: r.summary,
       timestamp: 0,
       lastEventSeq: r.endSeq, // 排序键：区间尾
       blocks: [

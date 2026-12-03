@@ -162,6 +162,62 @@ describe('派生读路径：压缩区间对投影同样生效', () => {
     expect(ids).toContain('u2');
     expect(ids).toContain('a2');
   });
+
+  it('空摘要区间不合成空消息；旧 Tier3 空事件摘要保留投影真实内容', () => {
+    const events = [
+      event(1, 'user/message', { content: 'u1', messageId: 'u1', callSeq: 1 }),
+      event(2, 'assistant/text', {
+        content: 'a1',
+        messageId: 'a1',
+        callSeq: 2,
+      }),
+      event(10, 'user/message', {
+        content: 'u2',
+        messageId: 'u2',
+        callSeq: 10,
+      }),
+    ];
+    const projections = [
+      {
+        id: 'u2',
+        role: 'user',
+        content: 'u2',
+        timestamp: 10,
+        lastEventSeq: 10,
+      },
+      // 旧 Tier3：事件 summary 为空，但投影里有真实摘要正文
+      {
+        id: 'summary-legacy',
+        role: 'user',
+        content: '真实旧摘要',
+        timestamp: 11,
+      },
+    ];
+
+    const derived = deriveMessagesFromEvents(
+      events as never,
+      projections as never,
+      {
+        compactionRanges: [
+          // Tier2：无摘要、无摘要消息 id
+          { startSeq: 1, endSeq: 5, summary: '' },
+          // 旧 Tier3：有摘要消息 id，但事件摘要为空
+          {
+            startSeq: 6,
+            endSeq: 9,
+            summary: '',
+            summaryMessageId: 'summary-legacy',
+          },
+        ],
+      }
+    );
+    const ids = derived.map((m) => m.id);
+
+    expect(ids.some((id) => id.startsWith('compacted_'))).toBe(false);
+    const legacy = derived.find((m) => m.id === 'summary-legacy');
+    expect(legacy).toBeDefined();
+    expect(legacy?.content).toBe('真实旧摘要');
+  });
 });
 
 describe('A-4：投影压缩提交判据', () => {

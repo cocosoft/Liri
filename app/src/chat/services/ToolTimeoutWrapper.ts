@@ -95,6 +95,9 @@ export async function withToolTimeout(
           toolName: toolCall.name,
           result: null,
           error: `工具执行超时（${effectiveTimeout}ms）`,
+          // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：超时结果此前缺 `failureKind`
+          // ⇒ 事件层 `isError=true` 但归因空（INV-EC-O2），熔断分型也无法区分执行失败。
+          failureKind: 'tool_error',
           metadata: { retryable: false, argHash, elapsedMs },
         });
       }, effectiveTimeout);

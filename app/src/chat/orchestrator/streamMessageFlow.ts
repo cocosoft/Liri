@@ -156,6 +156,7 @@ import {
   summaryMessageIdField,
   // P2-1d-1（S6 压缩段函数化）：折叠区间 / 摘要派生（纯函数）
   deriveCompactionFold,
+  commitProjectionCompaction,
   // P2-1d-4（S6 degradation 段函数化）：降级水位载荷构造（纯函数）
   buildDegradationWatermark,
   // P2-1d-2（S6 retry 段函数化）：截断重试文案**单一来源** + 续写消息构造（纯函数）
@@ -390,7 +391,7 @@ export async function* runStreamMessage(
         // 区间表持久化（回到纯投影压缩，用于紧急回滚）；默认开启。
         const eventSourceCompact =
           configManager.env('EVENT_SOURCE_COMPACT') !== 'false';
-        let compactionCommitted = false;
+        let eventWritten = false;
         try {
           if (eventSourceCompact) {
             // P2-1d（S6 压缩段函数化）：折叠区间 / 摘要派生外移为**纯函数**
@@ -515,13 +516,14 @@ export async function* runStreamMessage(
                 summaryMessageId,
                 compressedCount: compressedSeqs.length,
               });
+              eventWritten = true;
             }
           }
-          // 事件写成功（或无被压缩消息）→ 提交投影压缩（写回会话）
-          compactionCommitted = true;
-          session.messages =
-            preCompactResult.messages as unknown as typeof session.messages;
-          preCompacted = true;
+          preCompacted = commitProjectionCompaction(logger, session, {
+            after: preCompactResult.messages,
+            eventSourceCompact,
+            eventWritten,
+          });
         } catch (err) {
           // @ignore-catch — 压缩事件写入失败不阻断流式（CS03）；**不提交投影压缩**（A-4，保持一致性），
           // 派生器回退事件补充/投影兜底；pendingRepair 由 T-B 处理
@@ -533,7 +535,7 @@ export async function* runStreamMessage(
             }
           );
         }
-        if (compactionCommitted) {
+        if (preCompacted) {
           // D-245 方案 B：复用**同一同源对**（见本分支开头注释）—— 此前用
           // `snapshot.tokens` 作前值与此处 `estimateMessagesTokens` 的后值相减 ⇒ 用户可见的
           // "节省 N%" 失真（与事件"减少比例"同一根因）。

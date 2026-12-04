@@ -34,6 +34,7 @@ function makeCtx(
       detect: () => ({ stuck: false }),
       recordToolCallOutcome: () => {},
       recordTurn: () => {},
+      reset: () => {},
     },
     messageService: {
       createToolResultMessage: (result: unknown) => ({
@@ -117,6 +118,7 @@ describe('ReActToolLoop 终止语义（一期 O1-1 / PathGuard 处置粒度）',
         }),
         recordToolCallOutcome: () => {},
         recordTurn: () => {},
+        reset: () => {},
       } as never,
     });
     // maxIterations=1：act 内置 loopDetected 后，下一轮开头即 iteration >= maxIterations

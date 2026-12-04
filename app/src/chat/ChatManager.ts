@@ -612,11 +612,12 @@ export class ChatManagerImpl implements ChatManager {
   private readonly _planDrivenLoops =
     new SessionScopedRegistry<PlanDrivenLoop>();
 
-  /**
-   * P2-3: LoopDetector — 工具调用循环检测器
-   * 集成 TAORLoop 的循环检测能力到 streamMessage 工具循环
-   */
-  private _loopDetector = new LoopDetector();
+  /** P2-3: LoopDetector — 循环检测器（P0-3：按会话分桶，随会话拆除回收） */
+  private readonly _loopDetectors = new SessionScopedRegistry<LoopDetector>();
+
+  getLoopDetector(sessionId: string): LoopDetector {
+    return this._loopDetectors.getOrCreate(sessionId, () => new LoopDetector());
+  }
 
   /**
    * 回滚集成（按会话 ID 索引）
@@ -931,6 +932,7 @@ export class ChatManagerImpl implements ChatManager {
     this._taorLoops.dispose(sessionId);
     this._planDrivenLoops.dispose(sessionId);
     this._pendingInteractions.dispose(sessionId);
+    this._loopDetectors.dispose(sessionId);
     if (hadRegistration) unregisterTAORLoop(sessionId);
     // S2：删除后该会话在三张会话级表中的残留必须为 0（仅非生产环境，见方法注释）
     this._assertSessionScopedDisposed(sessionId);
@@ -944,6 +946,7 @@ export class ChatManagerImpl implements ChatManager {
     this._taorLoops.disposeAll();
     this._planDrivenLoops.disposeAll();
     this._pendingInteractions.disposeAll();
+    this._loopDetectors.disposeAll();
   }
 
   /**
@@ -961,12 +964,9 @@ export class ChatManagerImpl implements ChatManager {
       planDrivenLoopKeys: this._planDrivenLoops.keysOf(sessionId).length,
       pendingInteractionKeys:
         this._pendingInteractions.keysOf(sessionId).length,
+      loopDetectorKeys: this._loopDetectors.keysOf(sessionId).length,
     };
-    if (
-      residual.taorLoopKeys > 0 ||
-      residual.planDrivenLoopKeys > 0 ||
-      residual.pendingInteractionKeys > 0
-    ) {
+    if (Object.values(residual).some((n) => n > 0)) {
       logger.error('sessionScopedRegistry:residual_after_dispose', {
         sessionId,
         ...residual,

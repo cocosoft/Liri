@@ -193,7 +193,7 @@ export interface FacadeWiringHost {
   ENABLE_ERROR_HANDLER: boolean;
   ENABLE_TELEMETRY: boolean;
   MAX_TOOL_TURNS: number;
-  _loopDetector: LoopDetector;
+  getLoopDetector(sessionId: string): LoopDetector;
   _recovery: ChatRecovery;
 
   // —— 装配产物（本函数赋值）——
@@ -305,7 +305,7 @@ const FACADE_HOST_REQUIRED_KEYS = [
   'ENABLE_ERROR_HANDLER',
   'ENABLE_TELEMETRY',
   'MAX_TOOL_TURNS',
-  '_loopDetector',
+  'getLoopDetector',
   '_recovery',
   '_getOrCreateTAORLoop',
   'createSession',
@@ -869,7 +869,7 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     maxToolTurns: host.MAX_TOOL_TURNS,
     executeTool: (tc, opts) => host.executeTool(tc, opts),
     pendingInteractions: host._pendingInteractions,
-    loopDetector: host._loopDetector,
+    getLoopDetector: (sid) => host.getLoopDetector(sid),
     messageService: host.messageService,
     addAndPersistMessage: (sid, msg) =>
       host._msgPersist.addAndPersistMessage(sid, msg),

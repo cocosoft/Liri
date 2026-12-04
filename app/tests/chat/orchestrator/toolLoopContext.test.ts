@@ -55,7 +55,7 @@ function fakeHost() {
     messageService: { tag: 'ms' },
     checkpointService: { tag: 'cs' },
     unifiedTracker: { tag: 'ut' },
-    loopDetector: { tag: 'ld' },
+    getLoopDetector: () => ({ tag: 'ld' }),
     getToolRegistry: () => toolRegistry,
     executeTool: (tool: unknown, opts: unknown) => {
       calls.executeTool.push({ tool, opts });

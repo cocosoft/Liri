@@ -72,6 +72,7 @@ function makeCtx(counter: { calls: number }): ToolLoopContext {
       detect: () => ({ stuck: false }),
       recordToolCallOutcome: () => {},
       recordTurn: () => {},
+      reset: () => {},
     },
     messageService: {
       createToolResultMessage: (result: unknown) => ({

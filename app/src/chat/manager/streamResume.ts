@@ -113,8 +113,8 @@ export interface StreamResumeDeps {
   ) => Promise<ToolResult>;
   /** 待处理交互（与宿主共享同一 Map） */
   pendingInteractions: Map<string, PendingInteractionEntry>;
-  /** 循环检测器（与宿主共享同一实例） */
-  loopDetector: LoopDetector;
+  /** 循环检测器（按会话取；P0-3：不再共享进程级单例） */
+  getLoopDetector: (sessionId: string) => LoopDetector;
   /** 消息服务 */
   messageService: MessageService;
   /** 消息落盘（宿主 `_addAndPersistMessage`） */
@@ -601,7 +601,7 @@ export class ChatStreamResume {
             opts as ResumeExecuteToolOptions
           ),
         pendingInteractions: deps.pendingInteractions,
-        loopDetector: deps.loopDetector,
+        loopDetector: deps.getLoopDetector(sessionId),
         messageService: deps.messageService,
         addAndPersistMessage: (sid: string, msg: Message) =>
           deps.addAndPersistMessage(sid, msg),

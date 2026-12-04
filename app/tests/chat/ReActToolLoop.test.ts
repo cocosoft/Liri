@@ -41,6 +41,7 @@ function makeCtx(overrides: Partial<ToolLoopContext> = {}): ToolLoopContext {
       detect: () => ({ stuck: false }),
       recordToolCallOutcome: () => {},
       recordTurn: () => {},
+      reset: () => {},
     },
     messageService: {
       createToolResultMessage: (result: unknown) => ({
@@ -114,6 +115,25 @@ describe('ReActToolLoop (M1a)', () => {
     expect(events.some((e) => e.type === 'reasoning_start')).toBe(true);
     expect(events.some((e) => e.type === 'acting_start')).toBe(false);
     expect(result).toBeTruthy();
+  });
+
+  it('P0-3：run 开始时复位会话级 detector（上一段历史不残留）', async () => {
+    let resetCalls = 0;
+    const ctx = makeCtx({
+      loopDetector: {
+        detect: () => ({ stuck: false }),
+        recordToolCallOutcome: () => {},
+        recordTurn: () => {},
+        reset: () => {
+          resetCalls++;
+        },
+      },
+    });
+    const loop = new ReActToolLoop(ctx, makeInput(), { maxIterations: 2 });
+    for await (const _e of loop.run(makeInput())) {
+      // drain
+    }
+    expect(resetCalls).toBe(1);
   });
 
   it('工具轮：reason 产出 tool_calls → act 执行 → 事件流含 tool_start/tool_end', async () => {

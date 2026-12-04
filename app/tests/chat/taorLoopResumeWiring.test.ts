@@ -417,7 +417,8 @@ function createSendMessageHost(opts: {
     memoryManager: null,
     summarizer: null,
     pdcaLauncher: null,
-    loopDetector: {} as ChatOrchestratorHost['loopDetector'],
+    getLoopDetector:
+      (() => ({})) as unknown as ChatOrchestratorHost['getLoopDetector'],
     getLLMClient: () => client,
     getClientForModel: () => client,
     getToolRegistry: () => null,

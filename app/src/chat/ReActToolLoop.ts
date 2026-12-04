@@ -424,6 +424,8 @@ export class ReActToolLoop extends ReActLoop<
     input: ToolLoopInput
   ): AsyncGenerator<ReActEvent, Message> {
     this.resetRunState();
+    // P0-3：每 run 复位会话级 detector（与 TAOR 对齐，避免跨 run 历史污染）
+    this.ctx.loopDetector.reset();
     this.toolTurnBudget._initToolTurnBudget();
     this.config.maxIterations = this._resolveDynamicMaxIterations().max;
     return yield* super.run(input);

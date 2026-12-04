@@ -9,6 +9,7 @@ import { LoopDetector } from '@modules/query/LoopDetector';
 // 阈值由 `loop-config.ts` 从环境/配置读取（默认 3/5，但本机 config 可能覆盖为 8/15）
 // ⇒ 用例按**生效值**驱动轮次，不硬编码 3 / 5（2026-11-17：原硬编码版本因此永久 skip）
 import {
+  LOOP_GENERIC_REPEAT_CRITICAL,
   LOOP_NO_TOOL_CALL_CRITICAL,
   LOOP_NO_TOOL_CALL_WARNING,
 } from '@modules/query';
@@ -39,6 +40,17 @@ describe('LoopDetector', () => {
       expect(result.stuck).toBe(true);
       assertStuck(result);
       expect(result.level).toBe('warning');
+      expect(result.detector).toBe('generic_repeat');
+    });
+
+    test('P2-1：默认参数下 critical 可达（历史窗口自动覆盖阻断阈值）', () => {
+      const detector = new LoopDetector();
+      let result: DetectionResult = { stuck: false };
+      for (let i = 0; i < LOOP_GENERIC_REPEAT_CRITICAL; i++) {
+        result = detector.detect('read_file', { path: '/test.txt' });
+      }
+      assertStuck(result);
+      expect(result.level).toBe('critical');
       expect(result.detector).toBe('generic_repeat');
     });
 

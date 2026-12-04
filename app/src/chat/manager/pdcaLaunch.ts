@@ -118,16 +118,36 @@ function looksLikeSystemPrompt(text: string | undefined): boolean {
   return Boolean(text && SYSTEM_PROMPT_LIKE_RE.test(text));
 }
 
-/** 归一化项目名：空/系统提示类 ⇒ 回退；超长 ⇒ 截断 */
-function sanitizeProjectName(
+/**
+ * 归一化项目名（P2-3 后端侧）：
+ * - 去掉 `<system-info>` / `<snip-boundary>` 等标记片段；
+ * - 去掉成对/孤立 Markdown 粗体与行内代码；
+ * - 连续重复短句压缩（「请继续 请继续 请继续」⇒「请继续」）；
+ * - 空/系统提示类 ⇒ 回退；超长 ⇒ 截断。
+ *
+ * 导出仅供单测；业务调用仍走 `launch` 内部。
+ */
+export function sanitizeProjectName(
   raw: string | undefined,
   fallback: string
 ): string {
-  const text = (raw ?? '').replace(/\s+/g, ' ').trim();
+  const text = (raw ?? '')
+    .replace(/<\/?[^>\n]{1,60}>/g, ' ')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/\*\*|__/g, '')
+    .replace(/~~(.*?)~~/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
   if (!text || looksLikeSystemPrompt(text)) return fallback;
-  return text.length > MAX_PROJECT_NAME_CHARS
-    ? `${text.slice(0, MAX_PROJECT_NAME_CHARS)}…`
-    : text;
+
+  const deduped = text
+    .split(' ')
+    .filter((part, i, parts) => part !== parts[i - 1])
+    .join(' ');
+  return deduped.length > MAX_PROJECT_NAME_CHARS
+    ? `${deduped.slice(0, MAX_PROJECT_NAME_CHARS)}…`
+    : deduped;
 }
 
 /** 协调器注入依赖（全 getter/闭包 ⇒ 无字段初始化顺序陷阱） */

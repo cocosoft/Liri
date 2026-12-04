@@ -63,7 +63,7 @@ export function ProjectHeader({
       <div className="flex items-center gap-2 min-w-0">
         <span
           title={displayName}
-          className="text-base font-medium text-gray-800 dark:text-gray-100 truncate"
+          className="text-base font-medium text-gray-800 dark:text-gray-100 line-clamp-2 break-words"
         >
           {displayName}
         </span>

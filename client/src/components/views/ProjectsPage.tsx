@@ -39,6 +39,9 @@ import { ProjectListPanel } from "@/components/projects/ProjectListPanel";
 import { ProjectRightPanel } from "@/components/projects/ProjectRightPanel";
 import { sanitizeProjectDisplayName } from "@/utils/projectDisplay";
 
+/** 右栏展开状态（记住用户上次选择） */
+const RIGHT_PANEL_STORAGE_KEY = "liri.projects.rightPanelOpen";
+
 /* ---------- 组件 ---------- */
 
 export default function ProjectsPage() {
@@ -65,11 +68,26 @@ export default function ProjectsPage() {
   const [deleting, setDeleting] = useState(false);
   const [showSmartMenu, setShowSmartMenu] = useState(false);
   /** P0：右栏常驻会挤压中栏（1047px 下溢出）⇒ 窄视口默认收起，宽屏默认展开 */
-  const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(() =>
-    typeof window === "undefined"
-      ? true
-      : window.matchMedia("(min-width: 1280px)").matches,
-  );
+  const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    try {
+      const saved = window.localStorage.getItem(RIGHT_PANEL_STORAGE_KEY);
+      if (saved === "true" || saved === "false") return saved === "true";
+    } catch {
+      // localStorage 不可用（隐私模式）时仅放弃记忆，回退到断点默认
+    }
+    return window.matchMedia("(min-width: 1280px)").matches;
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        RIGHT_PANEL_STORAGE_KEY,
+        String(rightPanelOpen),
+      );
+    } catch {
+      // localStorage 不可用时仅放弃记忆
+    }
+  }, [rightPanelOpen]);
   /** P0：左栏可收起（窄视口给中栏让出空间） */
   const [listCollapsed, setListCollapsed] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);

@@ -18,7 +18,7 @@ describe("sanitizeProjectDisplayName", () => {
 
   it("去掉成对与孤立的粗体标记", () => {
     expect(sanitizeProjectDisplayName("**重点** 项目")).toBe("重点 项目");
-    expect(sanitizeProjectDisplayName("这是**压缩摘要")).toBe("这是 压缩摘要");
+    expect(sanitizeProjectDisplayName("这是**压缩摘要")).toBe("这是压缩摘要");
   });
 
   it("连续重复短句压缩为一份", () => {

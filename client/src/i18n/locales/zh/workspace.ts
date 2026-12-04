@@ -1489,6 +1489,8 @@ const zhWorkspace = {
     createProjectFailed: "创建项目失败: {{status}}",
     title: "项目",
     untitled: "未命名项目",
+    collapseList: "收起项目列表",
+    expandList: "展开项目列表",
     newProject: "新建项目",
     searchPlaceholder: "搜索项目...",
     clearSearch: "清除搜索",

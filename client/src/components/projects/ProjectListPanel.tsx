@@ -3,10 +3,14 @@
  *
  * P2-1：从 ProjectsPage 抽出；项目数据由 `useUserProjects` 提供，本组件只负责展示与本地交互。
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { DashboardIcon } from "@/assets/icons";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  DashboardIcon,
+} from "@/assets/icons";
 import { useRootStore } from "@/stores/root-store";
 import { sessionBelongsToProject } from "@/stores/selectors";
 import type { Workspace } from "@/stores/root-store/types";
@@ -30,6 +34,9 @@ interface Props {
   editName: string;
   setEditingId: (id: string | null) => void;
   setEditName: (name: string) => void;
+  /** 左栏是否收起为窄条 */
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
   onSelectProject: (id: string) => void;
   onCreateProject: () => void;
   onRequestRelocate: (
@@ -49,6 +56,8 @@ export function ProjectListPanel({
   editName,
   setEditingId,
   setEditName,
+  collapsed,
+  onToggleCollapsed,
   onSelectProject,
   onCreateProject,
   onRequestRelocate,
@@ -69,6 +78,7 @@ export function ProjectListPanel({
   const [contextMenuId, setContextMenuId] = useState<string | null>(null);
   const [dormantExpanded, setDormantExpanded] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const menuTriggerRef = useRef<HTMLElement | null>(null);
 
   const sessionsOfProject = useCallback(
     (projectId: string) =>
@@ -158,6 +168,36 @@ export function ProjectListPanel({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [contextMenuId]);
+
+  // P0-2：全局 `/` 聚焦项目搜索（输入控件内不拦截）
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      e.preventDefault();
+      if (collapsed) {
+        onToggleCollapsed();
+        window.setTimeout(() => {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        }, 0);
+        return;
+      }
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [searchInputRef, collapsed, onToggleCollapsed]);
 
   const highlightMatch = (text: string, query: string) => {
     if (!query) return text;
@@ -249,6 +289,7 @@ export function ProjectListPanel({
               onClick={() => onSelectProject(p.id)}
               onContextMenu={(e) => {
                 e.preventDefault();
+                menuTriggerRef.current = e.currentTarget;
                 setContextMenuId(contextMenuId === p.id ? null : p.id);
               }}
               className={`flex-1 min-w-0 text-left px-3 py-2 transition-colors ${
@@ -264,7 +305,7 @@ export function ProjectListPanel({
                 />
                 <span
                   title={displayName}
-                  className={`text-sm font-medium truncate flex-1 ${
+                  className={`text-sm font-medium line-clamp-2 break-words flex-1 ${
                     isCompleted
                       ? "text-gray-400 dark:text-gray-500 line-through"
                       : "text-gray-800 dark:text-gray-200"
@@ -323,6 +364,7 @@ export function ProjectListPanel({
               title={t("projects.moreActions")}
               onClick={(e) => {
                 e.stopPropagation();
+                menuTriggerRef.current = e.currentTarget;
                 setContextMenuId(contextMenuId === p.id ? null : p.id);
               }}
               className="mr-1 my-1.5 w-7 shrink-0 self-start rounded text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity"
@@ -343,6 +385,7 @@ export function ProjectListPanel({
               backendProject={backendProject}
               onClose={() => setContextMenuId(null)}
               className="absolute right-2 top-8 z-20"
+              triggerRef={menuTriggerRef}
               onRename={(project) => {
                 setEditingId(project.id);
                 setEditName(project.name);
@@ -373,6 +416,31 @@ export function ProjectListPanel({
     );
   };
 
+  if (collapsed) {
+    return (
+      <aside className="w-12 border-r border-gray-200 dark:border-gray-700 flex flex-col items-center gap-2 py-2 flex-shrink-0 bg-white dark:bg-gray-900">
+        <button
+          type="button"
+          onClick={onToggleCollapsed}
+          aria-label={t("projects.expandList")}
+          title={t("projects.expandList")}
+          className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+        >
+          <DashboardIcon size={18} />
+        </button>
+        <button
+          type="button"
+          onClick={onToggleCollapsed}
+          aria-label={t("projects.expandList")}
+          title={t("projects.expandList")}
+          className="p-1 rounded text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+        >
+          <ChevronRightIcon size={14} />
+        </button>
+      </aside>
+    );
+  }
+
   return (
     <aside className="w-56 border-r border-gray-200 dark:border-gray-700 flex flex-col flex-shrink-0 bg-white dark:bg-gray-900">
       <div className="flex items-center justify-between px-3 py-3 border-b border-gray-200 dark:border-gray-700">
@@ -383,26 +451,37 @@ export function ProjectListPanel({
           />
           {t("projects.title")}
         </h2>
-        <button
-          onClick={onCreateProject}
-          className="p-1 text-gray-400 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-colors"
-          title={t("projects.newProject")}
-          aria-label={t("projects.newProject")}
-        >
-          <svg
-            className="w-4 h-4"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={onToggleCollapsed}
+            className="p-1 text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-colors"
+            title={t("projects.collapseList")}
+            aria-label={t("projects.collapseList")}
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 4v16m8-8H4"
-            />
-          </svg>
-        </button>
+            <ChevronLeftIcon size={14} />
+          </button>
+          <button
+            onClick={onCreateProject}
+            className="p-1 text-gray-400 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-colors"
+            title={t("projects.newProject")}
+            aria-label={t("projects.newProject")}
+          >
+            <svg
+              className="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M12 4v16m8-8H4"
+              />
+            </svg>
+          </button>
+        </div>
       </div>
 
       <div className="px-3 py-2 border-b border-gray-200 dark:border-gray-700">

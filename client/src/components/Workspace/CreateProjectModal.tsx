@@ -8,6 +8,7 @@ import { useNavigate } from "react-router-dom";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useRootStore } from "@/stores/root-store";
 import { createProject } from "@/services/projectArtifactService";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 interface Props {
   onClose: () => void;
@@ -78,24 +79,19 @@ export default function CreateProjectModal({ onClose }: Props) {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
       }}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="create-project-title"
-        className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md p-6"
+      <DialogContent
+        showCloseButton={false}
+        className="w-full max-w-md gap-0 bg-white dark:bg-gray-800 p-6 text-gray-900 dark:text-gray-100 shadow-xl ring-0 sm:max-w-md"
       >
-        <h2
-          id="create-project-title"
-          className="text-lg font-semibold mb-4 text-gray-900 dark:text-gray-100"
-        >
+        <DialogTitle className="text-lg font-semibold mb-4">
           {t("workspace.newProject")}
-        </h2>
+        </DialogTitle>
 
         {/* 名称 */}
         <label className="block text-sm text-gray-600 dark:text-gray-400 mb-1">
@@ -161,7 +157,7 @@ export default function CreateProjectModal({ onClose }: Props) {
             {submitting ? t("workspace.creatingNow") : t("common.create")}
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

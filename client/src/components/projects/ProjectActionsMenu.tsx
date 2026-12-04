@@ -3,6 +3,8 @@
  *
  * P2-1：从 ProjectsPage 抽出；只负责菜单渲染，动作由调用方注入。
  */
+import { useEffect, useRef } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { Workspace } from "@/stores/root-store/types";
 import type { ProjectListItem } from "@/services/projectService";
@@ -22,6 +24,8 @@ export interface ProjectActionsMenuProps {
   onUndoCreate: (project: Workspace) => void;
   onDelete: (project: Workspace) => void;
   className?: string;
+  /** 菜单关闭后归还焦点的触发按钮 */
+  triggerRef?: RefObject<HTMLElement | null>;
 }
 
 export function ProjectActionsMenu({
@@ -36,8 +40,40 @@ export function ProjectActionsMenu({
   onUndoCreate,
   onDelete,
   className = "",
+  triggerRef,
 }: ProjectActionsMenuProps) {
   const { t } = useTranslation();
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // 打开后焦点进入第一项；关闭后归还触发按钮（P2-2 焦点管理）
+  useEffect(() => {
+    menuRef.current
+      ?.querySelector<HTMLButtonElement>('[role="menuitem"]')
+      ?.focus();
+    const trigger = triggerRef?.current;
+    return () => {
+      if (trigger?.isConnected) trigger.focus();
+    };
+  }, [triggerRef]);
+
+  const handleMenuKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitem"]',
+      ) ?? [],
+    );
+    if (items.length === 0) return;
+    e.preventDefault();
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    let next = 0;
+    if (e.key === "End") next = items.length - 1;
+    else if (e.key === "ArrowDown") next = (current + 1) % items.length;
+    else if (e.key === "ArrowUp")
+      next = (current - 1 + items.length) % items.length;
+    items[next]?.focus();
+  };
+
   const autonomyEnabled = backendProject?.autonomyEnabled === true;
   const isCompleted = project.status === "completed";
   const canUndo =
@@ -45,7 +81,9 @@ export function ProjectActionsMenu({
 
   return (
     <div
+      ref={menuRef}
       role="menu"
+      onKeyDown={handleMenuKeyDown}
       className={`bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-1 min-w-[140px] ${className}`}
     >
       <button

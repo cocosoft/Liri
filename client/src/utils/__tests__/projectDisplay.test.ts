@@ -21,6 +21,10 @@ describe("sanitizeProjectDisplayName", () => {
     expect(sanitizeProjectDisplayName("这是**压缩摘要")).toBe("这是 压缩摘要");
   });
 
+  it("连续重复短句压缩为一份", () => {
+    expect(sanitizeProjectDisplayName("请继续 请继续 请继续")).toBe("请继续");
+  });
+
   it("普通项目名保持不变", () => {
     expect(sanitizeProjectDisplayName("Liri 项目 A")).toBe("Liri 项目 A");
   });

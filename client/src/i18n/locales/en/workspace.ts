@@ -1532,6 +1532,8 @@ const enWorkspace = {
     createProjectFailed: "Failed to create project: {{status}}",
     title: "Projects",
     untitled: "Untitled project",
+    collapseList: "Collapse project list",
+    expandList: "Expand project list",
     newProject: "New Project",
     searchPlaceholder: "Search projects...",
     clearSearch: "Clear search",

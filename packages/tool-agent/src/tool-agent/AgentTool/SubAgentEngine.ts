@@ -1033,6 +1033,33 @@ interface SubAgentLoopResult {
  * SubAgentEngine 作为执行器外壳（abort/事件泵/otel/超时/进度/usage），循环体由本类承载，
  * 消灭第三套独立 for 循环实现（对齐决策 6：复用核心循环）。
  */
+/**
+ * P2-3（批次8，2026-12-04）：子代理终止原因的**穷尽**文案。
+ *
+ * 修复前 `finalize()` 的 switch 只覆盖 6 类，`no_progress` / `exploration_fatigue` /
+ * `loop_detected` / `timeout` / `system_aborted` / `output_budget_exhausted` 等终态返回
+ * `undefined` ⇒ 父层只看到"未完成"却没有归因。
+ *
+ * 只对既有语义需要专门措辞的少数原因分支；其余统一由 `reason` 派生（下划线转空格）——
+ * 新增 `TerminationReason` 枚举值也**不会**静默无文案。这样也避免在子代理模块新增
+ * 状态词汇裸字面量（state-literal 棘轮）。
+ */
+export function describeSubAgentTermination(
+  reason: TerminationReason,
+  maxIterations: number,
+  lastError?: string
+): string | undefined {
+  if (reason === 'completed') return undefined;
+  if (reason === 'max_turns') {
+    return `Max turns (${maxIterations}) reached without completion`;
+  }
+  if (reason === 'aborted') return 'Execution aborted';
+  if (reason === 'budget_exhausted') {
+    return 'Token budget exhausted without completion';
+  }
+  return lastError ?? reason.replace(/_/g, ' ');
+}
+
 class SubAgentLoop extends ReActLoop<
   SubAgentLoopInput,
   unknown,
@@ -1254,28 +1281,14 @@ class SubAgentLoop extends ReActLoop<
       .find((m) => m.role === 'assistant');
     const output =
       typeof lastAssistant?.content === 'string' ? lastAssistant.content : '';
-    // L4（2026-09-06）：终止语义单一判别（骨架 getTerminationReason 按 phase/abort/iteration 派生），
-    // completed/截断(max_turns)/中止(aborted)/错误(error)不再靠两布尔折叠。
+    // L4（2026-09-06）：终止语义单一判别（骨架 getTerminationReason 按 phase/abort/iteration 派生）。
     const terminationReason = this.getTerminationReason();
-    const error = ((): string | undefined => {
-      switch (terminationReason) {
-        case 'aborted':
-          return 'Execution aborted';
-        case 'max_turns':
-          return `Max turns (${this.config.maxIterations}) reached without completion`;
-        // P2-1（2026-10-27）：轮级熔断的两种终态同样透传 `lastError`
-        //（骨架已写入「最近失败的工具 + 原因」，否则子代理只会返回空 error，无从归因）
-        case 'circuit_breaker':
-        case 'environment_blocked':
-          return this.state.lastError ?? 'Circuit breaker tripped';
-        case 'error':
-          return this.state.lastError ?? 'Execution error';
-        case 'budget_exhausted':
-          return 'Token budget exhausted without completion';
-        default:
-          return undefined;
-      }
-    })();
+    // P2-3（批次8）：穷尽文案，所有非 completed 终态都必须有可读归因。
+    const error = describeSubAgentTermination(
+      terminationReason,
+      this.config.maxIterations,
+      this.state.lastError
+    );
     return {
       completed: terminationReason === 'completed',
       output,

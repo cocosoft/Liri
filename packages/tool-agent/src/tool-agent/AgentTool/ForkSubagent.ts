@@ -44,8 +44,6 @@ export interface ForkSubagentOptions {
   }>;
   /** fork 指令 */
   directive?: string;
-  /** 最大轮次（默认 200） */
-  maxTurns?: number;
   /** 可用工具定义 */
   tools?: Array<{
     name: string;
@@ -244,8 +242,8 @@ export async function executeForkSubagent(
         messages,
         tools: toolDefinitions,
         toolInstances: new Map(),
-        // 未显式指定 ⇒ 交给 `SubAgentEngineConfig.defaultMaxTurns`（单一事实源）
-        maxTurns: options.maxTurns,
+        // 不覆盖轮次上限 ⇒ 由 `SubAgentEngineConfig.defaultMaxTurns`
+        //（`DEFAULT_SUBAGENT_MAX_TURNS`）统一决定
         toolContext: childToolContext,
       },
       onProgress

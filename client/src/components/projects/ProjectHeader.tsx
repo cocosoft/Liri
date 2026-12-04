@@ -3,7 +3,7 @@
  *
  * P2-1：从 ProjectsPage 抽出。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronLeftIcon, ChevronRightIcon, SearchIcon } from "@/assets/icons";
 import type { Workspace } from "@/stores/root-store/types";
@@ -47,6 +47,7 @@ export function ProjectHeader({
   const displayName =
     sanitizeProjectDisplayName(project.name) || t("projects.untitled");
   const [showMenu, setShowMenu] = useState(false);
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!showMenu) return;
@@ -99,7 +100,10 @@ export function ProjectHeader({
         </button>
         <div className="relative">
           <button
-            onClick={() => setShowMenu((v) => !v)}
+            onClick={(e) => {
+              menuTriggerRef.current = e.currentTarget;
+              setShowMenu((v) => !v);
+            }}
             className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
             title={t("projects.projectActions")}
             aria-label={t("projects.projectActions")}
@@ -123,6 +127,7 @@ export function ProjectHeader({
                 backendProject={backendProject}
                 onClose={() => setShowMenu(false)}
                 className="absolute right-0 top-full mt-1 z-30"
+                triggerRef={menuTriggerRef}
                 onRename={onRename}
                 onRelocate={onRequestRelocate}
                 onToggleAutonomy={onToggleAutonomy}

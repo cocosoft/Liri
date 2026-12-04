@@ -213,6 +213,7 @@ export const ProjectMaterialsPanel: React.FC<Props> = ({
               disabled={uploading}
               className={`p-0.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors ${uploading ? "animate-pulse" : ""}`}
               title={t("projects.uploadFile")}
+              aria-label={t("projects.uploadFile")}
             >
               <Upload size={12} />
             </button>
@@ -221,6 +222,7 @@ export const ProjectMaterialsPanel: React.FC<Props> = ({
               disabled={fileLoading}
               className={`p-0.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors ${fileLoading ? "animate-spin" : ""}`}
               title={t("projects.manualRefresh")}
+              aria-label={t("projects.manualRefresh")}
             >
               <RefreshCw size={12} />
             </button>
@@ -256,6 +258,7 @@ export const ProjectMaterialsPanel: React.FC<Props> = ({
                   disabled={deleting === f.name}
                   className="p-0.5 rounded text-gray-400 hover:text-red-500 hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors opacity-0 group-hover:opacity-100 flex-shrink-0"
                   title={t("projects.deleteFile")}
+                  aria-label={t("projects.deleteFile")}
                 >
                   <Trash2 size={12} />
                 </button>

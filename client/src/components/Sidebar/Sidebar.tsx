@@ -14,6 +14,7 @@ import CreateProjectModal from "../Workspace/CreateProjectModal";
 import { useSettingsPanelStore } from "../../stores/settingsPanelStore";
 import { useUserProjects } from "../../hooks/useUserProjects";
 import { sanitizeProjectDisplayName } from "../../utils/projectDisplay";
+import { isPinyinQuery, toPinyinInitials } from "../../utils/projectSearch";
 // §4.3-6：导航元数据单一事实来源（高区/工作台/底栏条目均由此派生，门控在派生函数内部完成）
 import {
   highFrequencyNavEntries,
@@ -181,9 +182,13 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const visibleProjects = useMemo(() => {
     const q = projectQuery.trim().toLowerCase();
     if (!q) return userProjects;
-    return userProjects.filter((p) =>
-      sanitizeProjectDisplayName(p.name).toLowerCase().includes(q),
-    );
+    const pinyinQ = isPinyinQuery(q);
+    return userProjects.filter((p) => {
+      const name = sanitizeProjectDisplayName(p.name).toLowerCase();
+      return (
+        name.includes(q) || (pinyinQ && toPinyinInitials(name).includes(q))
+      );
+    });
   }, [userProjects, projectQuery]);
   // 关闭浮层时清空搜索，下次打开保持干净
   useEffect(() => {

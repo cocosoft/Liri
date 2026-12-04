@@ -28,6 +28,12 @@ import SessionHistorySidebar from "@/components/ChatArea/SessionHistorySidebar";
 import { DashboardIcon } from "@/assets/icons";
 import { useUserProjects } from "@/hooks/useUserProjects";
 import { useProjectInit } from "@/hooks/useProjectInit";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { ProjectHeader } from "@/components/projects/ProjectHeader";
 import { ProjectListPanel } from "@/components/projects/ProjectListPanel";
 import { ProjectRightPanel } from "@/components/projects/ProjectRightPanel";
@@ -64,6 +70,8 @@ export default function ProjectsPage() {
       ? true
       : window.matchMedia("(min-width: 1280px)").matches,
   );
+  /** P0：左栏可收起（窄视口给中栏让出空间） */
+  const [listCollapsed, setListCollapsed] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   // 重命名编辑态由页面持有：列表项菜单与头部菜单共用同一编辑入口
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -322,7 +330,7 @@ export default function ProjectsPage() {
   const hasMessages = messages.length > 0;
 
   return (
-    <div className="relative flex flex-1 h-full min-w-0 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+    <div className="relative flex flex-1 h-full min-w-0 overflow-x-hidden bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
       <ProjectListPanel
         allProjects={allUserProjects}
         backendProjects={backendProjects}
@@ -331,6 +339,8 @@ export default function ProjectsPage() {
         editName={editName}
         setEditingId={setEditingId}
         setEditName={setEditName}
+        collapsed={listCollapsed}
+        onToggleCollapsed={() => setListCollapsed((v) => !v)}
         onSelectProject={handleSelectProject}
         onCreateProject={() => setShowCreate(true)}
         onRequestRelocate={(project, backend) =>
@@ -360,6 +370,14 @@ export default function ProjectsPage() {
               rightPanelOpen={rightPanelOpen}
               onToggleRightPanel={() => setRightPanelOpen((v) => !v)}
               onFocusSearch={() => {
+                if (listCollapsed) {
+                  setListCollapsed(false);
+                  window.setTimeout(() => {
+                    searchInputRef.current?.focus();
+                    searchInputRef.current?.select();
+                  }, 0);
+                  return;
+                }
                 searchInputRef.current?.focus();
                 searchInputRef.current?.select();
               }}
@@ -473,29 +491,22 @@ export default function ProjectsPage() {
 
       {/* ---------- 重新定位弹窗（§九：只改指向，不搬文件） ---------- */}
       {relocateTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !relocating) {
-              setRelocateTarget(null);
-            }
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !relocating) setRelocateTarget(null);
           }}
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="relocate-project-title"
-            className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md p-6"
+          <DialogContent
+            showCloseButton={false}
+            className="w-full max-w-md gap-0 bg-white dark:bg-gray-800 p-6 text-gray-900 dark:text-gray-100 shadow-xl ring-0 sm:max-w-md"
           >
-            <h3
-              id="relocate-project-title"
-              className="text-lg font-semibold mb-2 text-gray-900 dark:text-gray-100"
-            >
+            <DialogTitle className="text-lg font-semibold mb-2">
               {t("projects.relocateTitle")}
-            </h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mb-3 leading-relaxed">
+            </DialogTitle>
+            <DialogDescription className="text-sm text-gray-500 dark:text-gray-400 mb-3 leading-relaxed">
               {t("projects.relocateDesc")}
-            </p>
+            </DialogDescription>
             <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
               {t("projects.relocateCurrent")}{" "}
               <code className="break-all">
@@ -533,31 +544,26 @@ export default function ProjectsPage() {
                   : t("projects.relocateSave")}
               </button>
             </div>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
 
       {/* ---------- 删除确认弹窗 ---------- */}
       {showDeleteConfirm && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowDeleteConfirm(false);
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !deleting) setShowDeleteConfirm(false);
           }}
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-project-title"
-            className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-sm p-6"
+          <DialogContent
+            showCloseButton={false}
+            className="w-full max-w-sm gap-0 bg-white dark:bg-gray-800 p-6 text-gray-900 dark:text-gray-100 shadow-xl ring-0 sm:max-w-sm"
           >
-            <h3
-              id="delete-project-title"
-              className="text-lg font-semibold mb-2 text-gray-900 dark:text-gray-100"
-            >
+            <DialogTitle className="text-lg font-semibold mb-2">
               {t("projects.deleteProject")}
-            </h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mb-5 leading-relaxed">
+            </DialogTitle>
+            <DialogDescription className="text-sm text-gray-500 dark:text-gray-400 mb-5 leading-relaxed">
               {t("projects.deleteConfirmPrefix")}{" "}
               <span className="font-medium text-gray-700 dark:text-gray-300">
                 「
@@ -566,7 +572,7 @@ export default function ProjectsPage() {
                 」
               </span>{" "}
               {t("projects.deleteConfirmSuffix")}
-            </p>
+            </DialogDescription>
             <div className="flex justify-end gap-2">
               <button
                 autoFocus
@@ -583,8 +589,8 @@ export default function ProjectsPage() {
                 {deleting ? t("projects.deleting") : t("common.delete")}
               </button>
             </div>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

@@ -7,7 +7,7 @@
 
 /** 去掉标签片段并归一化空白（清洗后可能为空，调用方用 `|| 未命名项目` 兜底） */
 export function sanitizeProjectDisplayName(name: string): string {
-  return name
+  const cleaned = name
     .replace(/<\/?[^>\n]{1,60}>/g, " ")
     .replace(/(\*\*|__)(.*?)\1/g, "$2")
     .replace(/\*\*|__/g, " ")
@@ -15,6 +15,9 @@ export function sanitizeProjectDisplayName(name: string): string {
     .replace(/`([^`]+)`/g, "$1")
     .replace(/[ \t]+/g, " ")
     .trim();
+  // 连续重复短句压缩（如「请继续 请继续 请继续」⇒「请继续」）
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  return parts.filter((part, i) => part !== parts[i - 1]).join(" ");
 }
 
 /** 将轻量 Markdown 转为纯文本（保留换行），用于讨论记录摘要等小字号展示 */

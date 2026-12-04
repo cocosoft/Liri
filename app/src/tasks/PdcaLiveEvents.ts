@@ -109,6 +109,64 @@ export function buildPdcaLivePayload(
   };
 }
 
+/** P1-4：需要写入项目快照的事件类型（阶段/终态；工具心跳不写） */
+const SNAPSHOT_EVENT_TYPES = new Set<string>([
+  'pdca:stage:phase',
+  'pdca:stage:complete',
+  'pdca:stage:fail',
+]);
+
+/** 子阶段 taskId（`pdca_<root>_<phase>`）归并到主链，便于回查父级 checkpoint */
+function rootPdcaTaskId(taskId: string): string {
+  const parts = taskId.split('_');
+  return parts[0] === 'pdca' && parts.length > 2
+    ? `${parts[0]}_${parts[1]}`
+    : taskId;
+}
+
+/**
+ * P1-4：事件 → 项目快照（fire-and-forget）。
+ *
+ * `projectId` 优先取事件 core；缺失时（部分阶段链 emit 未带）从主链 checkpoint
+ * 回查。写入失败只影响上下文摘要，不影响编排（见 `persistProjectPdcaSnapshot`）。
+ */
+async function persistSnapshotFromEvent(
+  type: PdcaLiveEventType,
+  core: PdcaLiveCore,
+  data: PdcaLiveData
+): Promise<void> {
+  if (!SNAPSHOT_EVENT_TYPES.has(type)) return;
+
+  let projectId = core.projectId;
+  if (!projectId && core.taskId) {
+    const { readPdcaCheckpoint } = await import('./PdcaWorkItemBridge');
+    const checkpoint = await readPdcaCheckpoint(rootPdcaTaskId(core.taskId));
+    projectId =
+      typeof checkpoint?.projectId === 'string'
+        ? checkpoint.projectId
+        : undefined;
+  }
+  if (!projectId) return;
+
+  const stage =
+    typeof data.stage === 'string' ? (data.stage as string) : undefined;
+  const status =
+    typeof data.status === 'string' ? (data.status as string) : undefined;
+  const { persistProjectPdcaSnapshot } =
+    await import('../workspace/projectPdcaSnapshot');
+  persistProjectPdcaSnapshot({
+    projectId,
+    ...(core.taskId ? { taskId: core.taskId } : {}),
+    ...(stage ? { stage } : {}),
+    ...(status ? { status } : {}),
+    awaitingApproval:
+      status === 'plan_pending' ||
+      status === 'stage_awaiting_approval' ||
+      stage === 'plan_pending',
+    failed: type === 'pdca:stage:fail' || status === 'failed',
+  });
+}
+
 /**
  * 广播 PDCA 独立通道事件（懒加载 broadcastEvent 避免循环依赖；失败不影响任务）
  */
@@ -123,6 +181,11 @@ export async function emitPdcaLiveEvent(
   } catch {
     // @ignore-catch — 事件广播失败不影响任务执行（CS03）
   }
+
+  // P1-4：快照写入与广播解耦（各自失败互不影响）
+  void persistSnapshotFromEvent(type, core, data).catch(() => {
+    // @ignore-catch — 快照写失败不影响编排；细节由 persistProjectPdcaSnapshot 记 warn
+  });
 }
 
 /** PDCA 实时事件的「已取消」状态词（**唯一来源**，避免调用方裸写状态字面量） */

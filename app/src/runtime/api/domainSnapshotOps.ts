@@ -1424,6 +1424,9 @@ export class DomainSnapshotOps {
           update: (projectId: string, updates: Record<string, unknown>) =>
             store.update(projectId, updates as never),
           delete: (projectId: string) => store.delete(projectId),
+          // P0-1（2026-12-05）：`pdcaIds` 唯一写入口（同步读改写）
+          addPdca: (projectId: string, pdcaId: string) =>
+            store.addPdca(projectId, pdcaId),
           // §九（2026-11-03）：只改指向，不搬文件；最小投影供 handler 用
           relocate: (projectId: string, sandboxPath: string) => {
             const result = store.relocate(projectId, sandboxPath);

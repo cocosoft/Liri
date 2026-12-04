@@ -23,6 +23,7 @@ import type {
   Project,
   ProjectBoard,
   ProjectBoardColumn,
+  ProjectPdcaSnapshot,
   WorkItemTemplate,
   WorkItem,
   WorkItemStatus,
@@ -627,6 +628,36 @@ export class ProjectStore {
       this.save(project);
     }
     return project;
+  }
+
+  /**
+   * P1-4（2026-12-05）：写入最近一次编排阶段快照。
+   *
+   * 同步读改写（与 `addPdca` 同口径）；`lastFailedAt` 在未显式传入时保留旧值，
+   * 避免阶段推进把最近失败时间冲掉。
+   */
+  setPdcaSnapshot(
+    projectId: string,
+    snapshot: Partial<Omit<ProjectPdcaSnapshot, 'updatedAt'>>
+  ): Project | null {
+    const project = this.get(projectId);
+    if (!project) return null;
+
+    const next = {
+      ...(project.pdcaSnapshot ?? {}),
+      ...Object.fromEntries(
+        Object.entries(snapshot).filter(([, value]) => value !== undefined)
+      ),
+      updatedAt: new Date().toISOString(),
+    } as ProjectPdcaSnapshot;
+
+    const merged: Project = {
+      ...project,
+      pdcaSnapshot: next,
+      updatedAt: next.updatedAt,
+    };
+    this.save(merged);
+    return merged;
   }
 
   /**

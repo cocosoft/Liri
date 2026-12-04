@@ -41,7 +41,6 @@ afterAll(() => {
 interface CapturedMessage {
   role?: unknown;
   content?: unknown;
-  fragmentKind?: unknown;
 }
 
 /**
@@ -57,7 +56,6 @@ function makeProvider(captured: CapturedMessage[][]): AIProvider {
       const snapshot = (messages as CapturedMessage[]).map((m) => ({
         role: m.role,
         content: m.content,
-        fragmentKind: m.fragmentKind,
       }));
       captured.push(snapshot);
       callIndex++;
@@ -123,18 +121,20 @@ describe('P0-1 子代理 steering 注入', () => {
     });
 
     expect(result.completed).toBe(true);
-    // 第 4 次请求应看到第 3 轮结尾注入的 steering
+    // 第 4 次请求应看到第 3 轮结尾注入的 steering（原文含"反爬"这一独有词）
     expect(captured.length).toBeGreaterThanOrEqual(4);
-    const steering = captured[3].find((m) => m.fragmentKind === 'steering');
-    expect(steering).toBeDefined();
-    expect(String(steering?.content ?? '').startsWith('[STEERING] ')).toBe(
-      true
+    const steering = captured[3].find((m) =>
+      String(m.content ?? '').includes('反爬')
     );
+    expect(steering).toBeDefined();
+    expect(String(steering?.content ?? '')).toContain('ask_user_question');
 
-    // 负向对照：前 3 轮模型输入中不得出现 steering（只在触发后注入）
+    // 负向对照：前 3 轮模型输入中不得出现 steering 正文（只在触发后注入）
     const beforeTrigger = captured
       .slice(0, 3)
-      .every((round) => round.every((m) => m.fragmentKind !== 'steering'));
+      .every((round) =>
+        round.every((m) => !String(m.content ?? '').includes('反爬'))
+      );
     expect(beforeTrigger).toBe(true);
   });
 });

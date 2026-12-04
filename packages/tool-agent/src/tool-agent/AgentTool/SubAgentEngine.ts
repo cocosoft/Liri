@@ -34,12 +34,6 @@ import {
   getDailyBudget,
   recordDailyBudgetFromUsage,
 } from '@modules/query';
-// P0-1（批次1）：steering 注入复用会话的**唯一**片段渲染入口（CC-06：禁止调用方手写前缀）
-import {
-  createFragment,
-  renderFragment,
-  FRAGMENT_KIND_FIELD,
-} from '@modules/context';
 // P2-1（2026-10-27）：子代理与主循环**同阈值**（单一事实源在 ReActLoop）
 import {
   DEFAULT_MAX_CONSECUTIVE_INVALID_TURNS,
@@ -1094,22 +1088,13 @@ class SubAgentLoop extends ReActLoop<
    * 但本子类未覆写 `onSteering`（默认 no-op）⇒ 条目被移出队列后**静默丢弃**，
    * 模型永远收不到纠偏指令，只能等熔断或 maxTurns 收尾。
    *
-   * 渲染复用会话侧唯一入口（`createFragment` / `renderFragment`，CC-06），并带
-   * `fragmentKind` 标记（CS02：读取侧按标记判别，不做前缀字符串匹配）。
-   * 子代理消息本身不落会话事件日志 ⇒ 进度面经既有 `onThinkingDelta` 透出，不新增事件类型。
+   * 注意：`packages/tool-agent` 不得新增对 app/src（片段渲染器）的反向依赖 ⇒ 此处直接
+   * 注入 steering 原文（正文本身已是可执行指令），进度面经既有 `onThinkingDelta` 透出。
    */
   protected override async onSteering(entries: SteeringEntry[]): Promise<void> {
     for (const entry of entries) {
-      const rendered = renderFragment(
-        createFragment({ kind: 'steering', text: entry.text })
-      );
-      const message: Record<string, unknown> = {
-        role: 'user',
-        content: rendered,
-        [FRAGMENT_KIND_FIELD]: 'steering',
-      };
-      this.opts.messages.push(message as unknown as ChatMessage);
-      this.opts.onThinkingDelta?.(rendered, this.state.iteration);
+      this.opts.messages.push({ role: 'user', content: entry.text });
+      this.opts.onThinkingDelta?.(entry.text, this.state.iteration);
     }
   }
 

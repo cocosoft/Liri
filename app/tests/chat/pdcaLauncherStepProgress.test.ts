@@ -20,6 +20,10 @@ import { join } from 'node:path';
 import type { PdcaLauncherDeps } from '../../src/chat/launchers/PdcaLauncher.js';
 import type { PlanDrivenLoop } from '../../src/tasks/PlanDrivenLoop.js';
 import { PdcaLauncher } from '../../src/chat/launchers/PdcaLauncher.js';
+import {
+  setLoopRunStoreForTest,
+  type LoopRunStore,
+} from '@openliri/infra/system/loopRuns';
 
 type StepProgress = {
   completed: number;
@@ -58,9 +62,14 @@ describe('PdcaLauncher.launch · PDL 进度回写（特征化）', () => {
     // writePdcaCheckpoint 写 LIRI_DATA_DIR —— 隔离到临时目录，防污染真实数据
     dataDir = mkdtempSync(join(tmpdir(), 'pdca-launcher-progress-'));
     process.env.LIRI_DATA_DIR = dataDir;
+    // P1-1 补线：launch 的 catch 分支会写 loop_runs —— fake 掉，避免真库句柄锁住临时目录
+    setLoopRunStoreForTest({
+      record: async () => {},
+    } as unknown as LoopRunStore);
   });
 
   afterAll(async () => {
+    setLoopRunStoreForTest(null);
     const { closePdcaCheckpointStore } =
       await import('../../src/tasks/PdcaWorkItemBridge.js');
     closePdcaCheckpointStore();

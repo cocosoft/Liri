@@ -42,6 +42,13 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # 2026-12-04：根 workspace（packages/*）也必须安装 —— app 的 tsc/test 会加载
+      # `packages/*/src`，其外部依赖（@opentelemetry/api、js-yaml 等）只在仓库根解析。
+      - name: Install workspace dependencies
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: bun install --frozen-lockfile
+
       - name: Typecheck
         run: bun run typecheck
 
@@ -93,6 +100,12 @@ jobs:
 
       - name: Install dependencies
         run: bun install
+
+      # 2026-12-04：根 workspace 依赖（packages/*）—— 打包脚本会解析其外部依赖。
+      - name: Install workspace dependencies
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: bun install --frozen-lockfile
 
       - name: Bundle JS
         run: bun build --target=bun --packages=external src/main.ts --outdir=dist
@@ -152,6 +165,12 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('app/bun.lock') }}
 
       - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # 2026-12-04：根 workspace 依赖（packages/*）—— 便携包构建解析其外部依赖。
+      - name: Install workspace dependencies
+        shell: bash
+        working-directory: ${{ github.workspace }}
         run: bun install --frozen-lockfile
 
       - name: Get version
@@ -505,6 +524,13 @@ jobs:
               fi
             }
           done
+
+      # 2026-12-04：根 workspace 依赖（packages/*）—— sidecar `bun build` 需要
+      # @opentelemetry/api、js-yaml 等根依赖（此前只装 app/client ⇒ 干净 runner 解析失败）。
+      - name: Install workspace dependencies
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: bun install --frozen-lockfile
 
       - name: Build sidecar (${{ matrix.config.name }})
         working-directory: ${{ github.workspace }}/app

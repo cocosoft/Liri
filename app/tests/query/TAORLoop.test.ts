@@ -100,5 +100,22 @@ describe('TAORLoop', () => {
       loop.registerStopHook(hook);
       expect(loop.getStopHookManager()).toBeDefined();
     });
+
+    it('运行结束后执行已注册钩子（reason 与 stopReason 同源）', async () => {
+      const reasons: string[] = [];
+      loop.registerStopHook({
+        name: 'spy_hook',
+        priority: 50,
+        hook: async (ctx) => {
+          reasons.push(ctx.reason);
+        },
+      });
+
+      const result = await loop.runCollect({ prompt: 'test' });
+      // finalize 为 fire-and-forget ⇒ 等一个宏任务让钩子队列跑完
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(reasons).toEqual([result.stopReason]);
+    });
   });
 });

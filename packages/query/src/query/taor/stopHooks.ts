@@ -20,8 +20,21 @@ export interface TAORStopHookDeps {
   getTurnCount: () => number;
   /** 本轮起始时刻（`this.startTime`） */
   getStartTime: () => number;
-  /** 复位三个守卫：`errorRecovery.resetAll()` + `circuitBreaker.reset()` + `loopDetector.reset()` */
-  resetGuards: () => void;
+}
+
+/**
+ * 执行已注册的停止钩子（P1-1，批次4）。
+ *
+ * `finalize()` 是同步方法 ⇒ 采用 fire-and-forget；`StopHookManager` 已逐条 catch，
+ * 此处仅兜住执行器自身的意外错误（不让观测/清理面阻断收尾）。
+ */
+export function runStopHooks(
+  manager: StopHookManager,
+  context: StopHookContext
+): void {
+  void manager.executeHooks(context).catch((err) => {
+    logger.warn('stop hooks failed', { error: String(err) });
+  });
 }
 
 export function registerDefaultStopHooks(
@@ -69,14 +82,6 @@ export function registerDefaultStopHooks(
         turns: context.turnCount,
         durationMs: context.durationMs,
       });
-    },
-  });
-
-  stopHookManager.registerHook({
-    name: 'taor_cleanup',
-    priority: DEFAULT_STOP_HOOK_PRIORITIES.LOW,
-    hook: async () => {
-      deps.resetGuards();
     },
   });
 

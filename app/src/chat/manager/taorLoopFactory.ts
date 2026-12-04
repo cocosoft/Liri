@@ -46,6 +46,11 @@ export interface TaorLoopHost {
 export interface TaorLoopOptions {
   maxTurnsMultiplier?: number;
   privateInstance?: boolean;
+  /**
+   * 执行角色（P1-1 补线 2026-12-04）：仅私有实例（LRO 步骤）使用。
+   * 缓存实例是会话级共享循环，不按角色打标，避免后续对话被误归因。
+   */
+  roleId?: string;
 }
 
 function resolveBaseMaxTurns(): number {
@@ -89,6 +94,8 @@ export function getOrCreateTaorLoop(
         checkpointInterval: 0,
         // G-3：仅在配置了 verifier 角色时注入（未配置 ⇒ 键不存在，行为零变化）
         ...(verifierModel ? { verifierModel } : {}),
+        // P1-1 补线：私有实例按调用方角色落 loop_runs.role_id
+        ...(opts?.roleId ? { roleId: opts.roleId } : {}),
       },
     });
   }

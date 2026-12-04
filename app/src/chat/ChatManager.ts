@@ -888,7 +888,11 @@ export class ChatManagerImpl implements ChatManager {
    */
   private _getOrCreateTAORLoop(
     sessionId: string,
-    opts?: { maxTurnsMultiplier?: number; privateInstance?: boolean }
+    opts?: {
+      maxTurnsMultiplier?: number;
+      privateInstance?: boolean;
+      roleId?: string;
+    }
   ): TAORLoop {
     return getOrCreateTaorLoop(
       {

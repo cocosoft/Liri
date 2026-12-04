@@ -47,6 +47,30 @@ describe('recordTaorLoopRun', () => {
     expect(records[0]!.metadata).toEqual({ terminationReason: 'max_turns' });
   });
 
+  it('带 roleId ⇒ 台账可按角色聚合（P1-1 补线）', async () => {
+    installFakeStore();
+    const startedAt = Date.now() - 100;
+
+    recordTaorLoopRun('sess-taor-role', startedAt, 'completed', 'executor');
+    await Promise.resolve();
+
+    expect(records[0]).toMatchObject({
+      loopType: 'taor',
+      loopKey: 'sess-taor-role',
+      roleId: 'executor',
+      stopReason: 'loop_completed',
+    });
+  });
+
+  it('未传 roleId ⇒ 不写该字段（不臆造归属）', async () => {
+    installFakeStore();
+
+    recordTaorLoopRun('sess-taor-no-role', Date.now(), 'completed');
+    await Promise.resolve();
+
+    expect(records[0]).not.toHaveProperty('roleId');
+  });
+
   it('开始时间缺失（0）⇒ 用当前时间兜底，不写 1970', async () => {
     installFakeStore();
     const before = Date.now();

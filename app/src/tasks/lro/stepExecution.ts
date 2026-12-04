@@ -140,7 +140,12 @@ export interface StepExecutionDeps {
   /** 每步独立实例工厂（并行安全） */
   createStepLoop: (
     taskId: string,
-    opts: { privateInstance: boolean; maxTurnsMultiplier?: number }
+    opts: {
+      privateInstance: boolean;
+      maxTurnsMultiplier?: number;
+      /** 执行角色（P1-1 补线：LRO 步骤固定 `executor`） */
+      roleId?: string;
+    }
   ) => TAORLoop | undefined;
   /** 注册在飞步骤 loop（返回 release；任务中止时由宿主逐个级联 abort） */
   registerStepLoop: (loop: TAORLoop) => () => void;
@@ -413,6 +418,8 @@ export async function executeSingleStep(
         // S2/B（PR9）：扩容续跑乘子透传工厂（翻倍轮次预算）
         maxTurnsMultiplier:
           deps.stepTurnsMultiplier > 1 ? deps.stepTurnsMultiplier : undefined,
+        // P1-1 补线：LRO 步骤的统一执行角色
+        roleId: 'executor',
       })
     : sharedLoop;
   // S4（PR9）/ 2026-10-17：把在飞 loop 登记到宿主集合（任务中止时**逐个**级联 abort）。

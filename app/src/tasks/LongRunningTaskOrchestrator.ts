@@ -134,6 +134,7 @@ import { settleGoalById } from './goal/goalRunBinding.js';
 import { finalizeEscalation } from './lro/escalationFinalize.js';
 // U-22（2026-12-03）：步骤 TAORLoop 工厂注册点外移（守 R04-001 行数上限）
 import { getStepLoopFactory } from './lro/stepLoopFactory.js';
+import type { StepLoopFactory } from './lro/stepLoopFactory.js';
 import {
   recordGoalStageMetric,
   runAdaptationEvolutionHook,
@@ -307,10 +308,7 @@ export class LongRunningTaskOrchestrator {
    * 注入工厂后 executeSingleStep 为每个步骤创建独立实例，杜绝共享实例状态串扰；
    * 未注入时回退共享 taorLoop 串行执行（现状零回归）。
    */
-  private taorLoopFactory?: (
-    sessionId: string,
-    opts?: { maxTurnsMultiplier?: number; privateInstance?: boolean }
-  ) => TAORLoop;
+  private taorLoopFactory?: StepLoopFactory;
   /** S2/B（2026-09-05，PR9）：步骤轮次预算乘子（resume 扩容续跑时=2）与累计次数 */
   private _stepTurnsMultiplier: number = 1;
   private _turnsExtensions: number = 0;

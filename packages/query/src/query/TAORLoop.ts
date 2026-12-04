@@ -250,6 +250,8 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
         (parseInt(configManager.env('MAX_TAOR_TURNS') || '') || 300),
       budgetConfig: config.budgetConfig || {},
       sessionId: config.sessionId || '',
+      // P1-1 补线：空串表示"不归属角色"（写台账时按 falsy 省略）
+      roleId: config.roleId || '',
       enableCheckpoint: config.enableCheckpoint !== false,
       checkpointInterval: config.checkpointInterval || 5,
       checkpointStorage:
@@ -1672,7 +1674,8 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       recordTaorLoopRun(
         this.taorConfig.sessionId,
         this.startTime,
-        this.getTerminationReason()
+        this.getTerminationReason(),
+        this.taorConfig.roleId
       );
     }
   }

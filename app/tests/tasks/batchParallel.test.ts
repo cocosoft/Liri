@@ -70,7 +70,11 @@ type OrchestratorWithPrivates = {
   setTAORLoopFactory: (
     f: (
       sessionId: string,
-      opts?: { maxTurnsMultiplier?: number; privateInstance?: boolean }
+      opts?: {
+        maxTurnsMultiplier?: number;
+        privateInstance?: boolean;
+        roleId?: string;
+      }
     ) => never
   ) => void;
   executeAllSteps: () => Promise<unknown>;
@@ -150,9 +154,11 @@ describe('D1: taorLoopFactory 二元签名 opts 透传（LRTO 侧）', () => {
     // 首参为 LRTO 的 taskId（工厂契约首参即归属实例标识）
     expect(received[0].sessionId).toMatch(/^d2-test-/);
     // D1：二元签名下 opts 不再静默丢失——privateInstance 恒真、乘子透传
+    // P1-1 补线：LRO 步骤统一带 executor 角色（台账可按角色聚合）
     expect(received[0].opts).toMatchObject({
       privateInstance: true,
       maxTurnsMultiplier: 2,
+      roleId: 'executor',
     });
   });
 });

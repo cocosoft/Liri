@@ -16,12 +16,14 @@ export interface TaorLoopRunInput {
 export function recordTaorLoopRun(
   sessionId: string,
   startedAt: number,
-  reason: string | undefined
+  reason: string | undefined,
+  roleId?: string
 ): void {
   void getLoopRunStore().record({
     loopType: 'taor',
     loopKey: sessionId,
     sessionId,
+    ...(roleId ? { roleId } : {}),
     stopReason: mapTerminationToStopReason(reason),
     triggerKind: 'system',
     startedAt: startedAt || Date.now(),

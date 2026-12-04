@@ -13,7 +13,12 @@ import type { TAORLoop } from '@modules/query';
 /** 步骤编排所用 TAORLoop 工厂的签名（与 `PdcaLauncher.deps.taorLoopFactory` 一致） */
 export type StepLoopFactory = (
   sessionId: string,
-  opts?: { maxTurnsMultiplier?: number; privateInstance?: boolean }
+  opts?: {
+    maxTurnsMultiplier?: number;
+    privateInstance?: boolean;
+    /** 执行角色（P1-1 补线：LRO 步骤固定 `executor`） */
+    roleId?: string;
+  }
 ) => TAORLoop;
 
 let stepLoopFactory: StepLoopFactory | undefined;

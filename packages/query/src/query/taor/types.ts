@@ -147,6 +147,11 @@ export interface TAORLoopConfig {
   maxTurns?: number;
   budgetConfig?: Partial<TokenBudgetConfig>;
   sessionId?: string;
+  /**
+   * 本次循环的执行角色（如 PDCA `executor`；P1-1 补线 2026-12-04）。
+   * 仅写入 `loop_runs.role_id` 供按角色聚合；缺省 ⇒ 不归属角色。
+   */
+  roleId?: string;
   /** 是否启用检查点自动保存 */
   enableCheckpoint?: boolean;
   /** 检查点保存间隔（轮次） */

@@ -437,6 +437,8 @@
       "client/src/components/ChatArea/ToolExecutionGroup.tsx",
       "client/src/components/ChatArea/WorkflowRunCard.tsx",
       "client/src/components/ChatInspector/LogTab.tsx",
+      "client/src/components/projects/ProjectActionsMenu.tsx",
+      "client/src/components/projects/ProjectListPanel.tsx",
       "client/src/components/views/agent-runtime/AgentRuntimePanel.tsx",
       "client/src/components/views/media/TaskCard.tsx",
       "client/src/components/views/MediaPage.tsx",
@@ -2454,8 +2456,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2026-12-04 审批后续跑状态：toolOutcome/chat-message-shared 中的 running/replied/expired 属 ToolCall 既有状态词汇，用于区分「已批准执行中」与「中断/未执行」",
-  "generatedAt": "2026-12-04T05:53:13.900Z",
+  "reason": "P2-1 项目页拆分：项目完成态判定随代码迁移到 ProjectListPanel/ProjectActionsMenu，字面量总量未增加",
+  "generatedAt": "2026-12-04T09:18:57.373Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

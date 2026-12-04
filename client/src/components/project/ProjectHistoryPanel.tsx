@@ -25,6 +25,7 @@ import {
   type ProjectSummary,
 } from "@/services/projectArtifactService";
 import { currentLocale } from "../../utils/format";
+import { stripMarkdownToPlainText } from "../../utils/projectDisplay";
 
 interface Props {
   projectId: string;
@@ -128,8 +129,8 @@ export const ProjectHistoryPanel: React.FC<Props> = ({
           <span>{cfg ? t(cfg.labelKey) : entry.type}</span>
           <span className="ml-auto text-[10px]">{entry.ts.slice(11, 16)}</span>
         </div>
-        <div className="text-gray-600 dark:text-gray-400 mt-0.5 line-clamp-2">
-          {entry.detail || entry.summary}
+        <div className="text-gray-600 dark:text-gray-400 mt-0.5 line-clamp-2 whitespace-pre-line break-words">
+          {stripMarkdownToPlainText(entry.detail || entry.summary)}
         </div>
       </div>
     );
@@ -152,7 +153,7 @@ export const ProjectHistoryPanel: React.FC<Props> = ({
               <span className="font-medium">
                 {t("projects.decisionPrefix")}
               </span>
-              {d.decision}
+              {stripMarkdownToPlainText(d.decision ?? "")}
             </div>
           ))}
 
@@ -165,7 +166,7 @@ export const ProjectHistoryPanel: React.FC<Props> = ({
                 {t("projects.phaseSummary")}
               </summary>
               <div className="text-[11px] text-blue-600 dark:text-blue-400 mt-1 whitespace-pre-wrap">
-                {ps.summary}
+                {stripMarkdownToPlainText(ps.summary)}
               </div>
             </details>
           ))}
@@ -175,7 +176,9 @@ export const ProjectHistoryPanel: React.FC<Props> = ({
               key={`ss-${i}`}
               className="px-2 py-1 rounded bg-gray-50 dark:bg-gray-800/50 text-[11px] text-gray-600 dark:text-gray-400"
             >
-              <div className="line-clamp-2">{s.summary}</div>
+              <div className="line-clamp-2 whitespace-pre-line">
+                {stripMarkdownToPlainText(s.summary)}
+              </div>
               <div className="text-gray-400 mt-0.5">
                 {new Date(s.createdAt).toLocaleDateString(currentLocale())}
               </div>
@@ -208,7 +211,7 @@ export const ProjectHistoryPanel: React.FC<Props> = ({
               <MessageCircle size={12} className="text-gray-400 shrink-0" />
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-medium text-gray-700 dark:text-gray-300 truncate">
-                  {group.summary ||
+                  {(group.summary && stripMarkdownToPlainText(group.summary)) ||
                     t("projects.sessionFallback", {
                       id: group.sessionId.slice(0, 8),
                     })}

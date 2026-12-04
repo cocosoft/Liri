@@ -703,7 +703,7 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
   }, [navigate]);
 
   return (
-    <div className="flex-1 relative bg-gray-50 dark:bg-gray-900 flex flex-col min-h-0">
+    <div className="flex-1 relative min-w-0 bg-gray-50 dark:bg-gray-900 flex flex-col min-h-0">
       {/* X11：会话级目标条（顶栏下方、消息区上方；无 sessionId 时不渲染） */}
       {/* 矮视口折叠（2026-10-29 巡检 P2 收尾，用户裁定）：569 高时目标条占 41px，
           与输入区叠加后消息区只剩 181px。这里只折叠**目标条展示**（目标数据仍可经

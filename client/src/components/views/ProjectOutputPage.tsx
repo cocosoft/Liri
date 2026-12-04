@@ -28,7 +28,7 @@ import {
   ModelIcon,
   UsersIcon,
 } from "@/assets/icons";
-import { getCreationItem } from "./ProjectsPage";
+import { getCreationItem } from "@/config/projectCreations";
 
 /* ---------- 类型 ---------- */
 
@@ -68,7 +68,6 @@ export default function ProjectOutputPage() {
 
   // 占位：未来接入真实历史，当前留空
   const [history] = useState<OutputHistoryItem[]>([]);
-  const [generating, setGenerating] = useState(false);
 
   const Icon = useMemo(() => {
     if (!outputType) return DashboardIcon;
@@ -124,14 +123,6 @@ export default function ProjectOutputPage() {
     );
   }
 
-  /* ---- 占位生成动作：点击后显示 loading，3s 后给出空结果（Phase 2 接入真实后端） ---- */
-  const handleGenerate = () => {
-    setGenerating(true);
-    // TODO: CS05-ROOTFIX — 接入统一的 Workflow / ModelRouter，按 outputType 构造 prompt 并持久化。
-    //   Phase 2: POST /v1/projects/{projectId}/outputs { type: summary }
-    setTimeout(() => setGenerating(false), 1800);
-  };
-
   return (
     <div className="flex flex-1 h-full bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
       {/* ======================================== */}
@@ -178,34 +169,12 @@ export default function ProjectOutputPage() {
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={handleGenerate}
-              disabled={generating}
-              className="px-4 py-1.5 text-sm rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 transition-colors font-medium flex items-center gap-2"
+              type="button"
+              disabled
+              title={t("projects.phase2Hint")}
+              className="px-4 py-1.5 text-sm rounded-md bg-blue-600/60 text-white disabled:cursor-not-allowed transition-colors font-medium flex items-center gap-2"
             >
-              {generating ? (
-                <svg
-                  className="w-4 h-4 animate-spin"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                >
-                  <circle
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                    className="opacity-25"
-                  />
-                  <path
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"
-                    className="opacity-75"
-                  />
-                </svg>
-              ) : null}
-              {generating
-                ? t("projects.generating")
-                : t("projects.generateNamed", { name: t(creation.labelKey) })}
+              {t("projects.generateNamed", { name: t(creation.labelKey) })}
             </button>
           </div>
         </header>
@@ -269,10 +238,7 @@ export default function ProjectOutputPage() {
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
                       {t("projects.scopeLabel")}
                     </label>
-                    <select
-                      disabled={generating}
-                      className="w-full px-3 py-2 text-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    >
+                    <select className="w-full px-3 py-2 text-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
                       <option value="all">{t("projects.scopeAll")}</option>
                       <option value="selected">
                         {t("projects.scopeSelected")}
@@ -286,10 +252,7 @@ export default function ProjectOutputPage() {
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
                       {t("projects.languageLabel")}
                     </label>
-                    <select
-                      disabled={generating}
-                      className="w-full px-3 py-2 text-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    >
+                    <select className="w-full px-3 py-2 text-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
                       <option value="zh">{t("projects.langZh")}</option>
                       <option value="en">{t("projects.langEn")}</option>
                       <option value="bilingual">
@@ -299,15 +262,14 @@ export default function ProjectOutputPage() {
                   </div>
                   <div className="pt-2">
                     <button
-                      onClick={handleGenerate}
-                      disabled={generating}
-                      className="w-full px-4 py-2.5 text-sm rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 transition-colors font-medium"
+                      type="button"
+                      disabled
+                      title={t("projects.phase2Hint")}
+                      className="w-full px-4 py-2.5 text-sm rounded-md bg-blue-600/60 text-white disabled:cursor-not-allowed transition-colors font-medium"
                     >
-                      {generating
-                        ? t("projects.generatingWait")
-                        : t("projects.startGenerate", {
-                            name: t(creation.labelKey),
-                          })}
+                      {t("projects.startGenerate", {
+                        name: t(creation.labelKey),
+                      })}
                     </button>
                     <p className="mt-2 text-xs text-gray-400 dark:text-gray-500 text-center">
                       {t("projects.phase2Hint")}

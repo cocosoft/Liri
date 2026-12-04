@@ -1304,6 +1304,7 @@ const enBase = {
       "Research mode (candidate generation + adversarial review)",
     pdcaAutoLaunched: "Project auto-created · task planning started",
     pdcaViewDetails: "View details",
+    pdcaOpenProject: "Open project",
     // SessionHeader (exported metadata / truncation note / duration / token stats line)
     exportDefaultTitle: "Session Export",
     exportMetaSessionId: "Session ID: `{{id}}`",

@@ -554,7 +554,6 @@ const enWorkspace = {
     aborted: "Aborted",
     execute: "Execute",
     abort: "Abort",
-    startPdca: "Start PDCA Flow",
     taskDescPlaceholder: "Enter task description...",
     starting: "Starting...",
     start: "Start",
@@ -1603,6 +1602,28 @@ const enWorkspace = {
     noPdcaTasks: "No PDCA tasks",
     pdcaHint:
       "PDCA starts automatically after the AI breaks down the task, forming a plan-do-check-act quality loop.",
+    pdcaNew: "New orchestration",
+    pdcaViewRunning: "View running orchestration",
+    pdcaStartTitle: "Start orchestration",
+    pdcaStartDescription:
+      "Runs in the current project session; only one orchestration per project at a time.",
+    pdcaStartPlaceholder: "Describe the goal…",
+    pdcaStartConfirm: "Start",
+    pdcaStartCancel: "Cancel",
+    pdcaStarting: "Starting…",
+    pdcaStartFailed: "Failed to start orchestration",
+    pdcaUnknownState:
+      "Unable to confirm orchestration state. Please retry.",
+    pdcaStreamingBlocked:
+      "This session is generating. Try again when it finishes.",
+    pdcaSessionUnavailable:
+      "Unable to locate the project session. Please retry.",
+    pdcaSessionCreateFailed:
+      "Failed to create a project session. Please retry.",
+    pdcaCompletedBlocked:
+      "Project is completed; new orchestration is disabled.",
+    pdcaCompletedRunning:
+      "Project is completed, but an orchestration is still running.",
     pdcaStepPlan: "Plan",
     pdcaStepExecute: "Execute",
     pdcaStepReview: "Review",

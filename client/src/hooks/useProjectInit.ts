@@ -13,17 +13,10 @@ import { useChatStore } from "@/stores/chat";
 import { chatCoordinator } from "@/stores/chat/chatCoordinator";
 import { handleClientError } from "@/utils/handleError";
 import { createLogger } from "@/utils/logger";
+import { ensureProjectSession } from "@/utils/projectSession";
 import type { Workspace } from "@/stores/root-store/types";
 
 const logger = createLogger("hooks:useProjectInit");
-
-/**
- * F-16b（2026-10-28）：正在进行「首会话自动创建」的项目 id 集合。
- *
- * 放在模块层而非组件内：StrictMode 下组件挂载两次、实例各自的 ref 互不可见，
- * 只有模块级集合能跨实例去重（真机实测同一秒写出 2 条 `对话 1`）。
- */
-const autoCreateInFlight = new Set<string>();
 
 export interface UseProjectInitParams {
   selectedProjectId: string | null;
@@ -44,7 +37,6 @@ export function useProjectInit({
   const lastProjectIdRef = useRef<string | null>(null);
 
   const switchWorkspace = useRootStore((s) => s.switchWorkspace);
-  const createChatSession = useRootStore((s) => s.createChatSession);
   const switchChatSession = useRootStore((s) => s.switchChatSession);
   const enterModule = useRootStore((s) => s.enterModule);
 
@@ -119,41 +111,17 @@ export function useProjectInit({
       // ===== 2. 无会话场景：创建首个会话（流式也允许，创建不中断现有流）=====
       if (projSessions.length === 0) {
         inited.current = wid;
-        // F-16b：幂等 —— 同一项目同一时刻只允许一个「首会话」创建在飞。
-        if (autoCreateInFlight.has(wid)) {
-          logger.debug("[ProjectsPage] 首会话创建在飞，跳过重复创建", {
-            projectId: wid,
-          });
-          return;
-        }
-        autoCreateInFlight.add(wid);
-        try {
-          logger.info("[ProjectsPage] 项目无会话，创建首个会话", {
-            projectId: wid,
-          });
-          // P0-4: 项目会话必须关联 projectId（createChatSession 从 moduleContext 读取）
-          enterModule({
-            moduleType: "project",
-            projectId: wid,
-            projectName: project.name,
-          });
-          await switchWorkspace(wid);
-          const afterSwitch = useRootStore
-            .getState()
-            .chatSessions.filter((s) => sessionBelongsToProject(s, wid));
-          if (afterSwitch.length === 0) {
-            await createChatSession("对话 1");
-            logger.info("[ProjectsPage] 首个会话创建完成", {
-              projectId: wid,
-            });
-          } else {
-            logger.info("[ProjectsPage] 等待期间已存在会话，跳过创建", {
-              projectId: wid,
-              sessionId: afterSwitch[0].id,
-            });
-          }
-        } finally {
-          autoCreateInFlight.delete(wid);
+        // F-16b：建会话与在飞去重收敛到 `ensureProjectSession`
+        // （与项目页启动编排共用同一条路径，避免第二套创建逻辑）。
+        logger.info("[ProjectsPage] 项目无会话，创建首个会话", {
+          projectId: wid,
+        });
+        const created = await ensureProjectSession({
+          projectId: wid,
+          projectName: project.name,
+        });
+        if (!created) {
+          logger.warn("[ProjectsPage] 首个会话创建失败", { projectId: wid });
         }
         return;
       }
@@ -236,7 +204,6 @@ export function useProjectInit({
     selectedProject,
     switchWorkspace,
     switchChatSession,
-    createChatSession,
     enterModule,
     isStreaming,
     sessionsLoading,

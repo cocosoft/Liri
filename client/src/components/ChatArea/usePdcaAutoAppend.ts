@@ -29,25 +29,37 @@
  * pdca_workflow 块则跳过，避免双卡）。数据来自真实 pdca:auto_launched 载荷（CS04）。
  */
 import { useEffect, useRef } from "react";
-import { useOrchestrationStore } from "@/stores/orchestrationStore";
+import {
+  useOrchestrationStore,
+  type PdcaLiveEventPayload,
+} from "@/stores/orchestrationStore";
 import { useChatStore } from "@/stores/chat";
 import type { PdcaWorkflowProgressData } from "@/types/message";
 import { generateBlockId } from "@/stores/chat/chat-toolcall.slice";
 import { AUTO_LAUNCHED_TYPE, findLatestEvent } from "./PdcaActivityStrip";
 
-/** 从 auto_launched 载荷构建快照数据（镜像后端 _persistPdcaSnapshot 语义） */
+/**
+ * 从 auto_launched 事件构建快照数据（镜像后端 _persistPdcaSnapshot 语义）。
+ *
+ * P1-3：`projectId` 在事件**顶层**（core 展开），不在 `data` 里；原实现只读
+ * `data.projectId` ⇒ 快照永远拿不到项目，卡片也就无法跳转。这里两者都读。
+ */
 function snapshotFromEvent(
-  data?: Record<string, unknown>,
+  event: Pick<PdcaLiveEventPayload, "projectId" | "data">,
 ): PdcaWorkflowProgressData {
+  const data = event.data;
   const decision =
     (data?.decision as "pdl" | "stage-chain" | "research") ?? "stage-chain";
   const message = (data?.message as string | undefined) ?? "";
+  const projectId =
+    event.projectId ??
+    (typeof data?.projectId === "string" ? data.projectId : undefined);
   return {
     decision,
     message,
     stage: "plan",
     status: "started",
-    ...(data?.projectId ? { projectId: data.projectId as string } : {}),
+    ...(projectId ? { projectId } : {}),
     ...(Array.isArray(data?.reasons)
       ? { reasons: data.reasons as string[] }
       : {}),
@@ -76,7 +88,7 @@ export function usePdcaAutoAppend(sessionId: string | undefined): void {
       const m = messages[i];
       if (m.role !== "assistant") continue;
       if ((m.blocks ?? []).some((b) => b.type === "pdca_workflow")) break; // 已含卡，跳过
-      const snap = snapshotFromEvent(autoEvent.data);
+      const snap = snapshotFromEvent(autoEvent);
       const newBlock = {
         id: generateBlockId(),
         type: "pdca_workflow" as const,

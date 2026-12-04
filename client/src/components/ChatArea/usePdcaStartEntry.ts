@@ -41,8 +41,11 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { pdcaService } from "../../services/planService";
 import { toastWarning } from "../../stores/toastStore";
 import type { TaskCardTask } from "../../types";
+import { createLogger } from "../../utils/logger";
 import { findLatestTaskCard } from "./taskCardSnapshot";
 import { usePdcaEntry } from "./usePdcaEntry";
+
+const logger = createLogger("hooks:usePdcaStartEntry");
 
 /** 未完成状态集合（StatusFloatBar 的「进度未收尾」提示复用同一判据 —— CS01 单一来源） */
 export const UNFINISHED_TASK_STATUSES: ReadonlySet<TaskCardTask["status"]> =
@@ -89,9 +92,12 @@ export function usePdcaStartEntry(): {
     if (!description) return;
 
     setStarting(true);
-    void pdcaService.start(description, sessionId).then((taskId) => {
+    void pdcaService.start(description, sessionId).then((result) => {
       setStarting(false);
-      if (!taskId) toastWarning(t("chat.pdcaStartFailed"));
+      if (!result.ok) {
+        logger.warn("启动编排失败", { error: result.error });
+        toastWarning(t("chat.pdcaStartFailed"));
+      }
     });
   }, [sessionId, starting, unfinished, card, t]);
 

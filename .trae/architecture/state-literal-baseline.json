@@ -439,6 +439,7 @@
       "client/src/components/ChatInspector/LogTab.tsx",
       "client/src/components/projects/ProjectActionsMenu.tsx",
       "client/src/components/projects/ProjectListPanel.tsx",
+      "client/src/components/projects/ProjectRightPanel.tsx",
       "client/src/components/views/agent-runtime/AgentRuntimePanel.tsx",
       "client/src/components/views/media/TaskCard.tsx",
       "client/src/components/views/MediaPage.tsx",
@@ -2457,8 +2458,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "P2-1 项目页拆分：分组纯函数 projectGrouping 承接原有项目完成态判定（completed），字面量随代码迁移、总量未增加",
-  "generatedAt": "2026-12-04T10:17:35.093Z",
+  "reason": "P2-5 项目编排入口：项目完成态门禁（completed）与既有 ProjectListPanel/ProjectActionsMenu 同源，属合法新增出现点",
+  "generatedAt": "2026-12-04T16:20:47.276Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

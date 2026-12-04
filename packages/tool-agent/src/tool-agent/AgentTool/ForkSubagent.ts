@@ -244,7 +244,8 @@ export async function executeForkSubagent(
         messages,
         tools: toolDefinitions,
         toolInstances: new Map(),
-        maxTurns: options.maxTurns || 50,
+        // 未显式指定 ⇒ 交给 `SubAgentEngineConfig.defaultMaxTurns`（单一事实源）
+        maxTurns: options.maxTurns,
         toolContext: childToolContext,
       },
       onProgress

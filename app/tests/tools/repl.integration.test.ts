@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { REPLToolImpl } from '@openliri/tool-code/repl/REPLToolImpl';
 import { replSessionManager } from '@openliri/tool-code/repl/REPLSessionManager';
 import type { REPLSession } from '@openliri/tool-code/repl/types/REPLTool';
+import { isShellWriteIsolationEffective } from '@modules/sandbox';
 
 /** 探测 python 可用性 */
 const pythonAvailable = (() => {
@@ -23,6 +24,14 @@ const pythonAvailable = (() => {
     return false;
   }
 })();
+
+/**
+ * 2026-12-04（跨平台 CI）：REPL 真实 spawn 走平台写隔离；无 helper 的环境
+ * （如 ubuntu runner）按 `sandbox.landlock.failClosed=true` **拒绝启动**（SG1 fail-closed）。
+ * 这类环境属"能力缺失"，不是回归 ⇒ 本文件的真实 spawn 用例按其跳过。
+ */
+const sandboxUsable = isShellWriteIsolationEffective();
+const canSpawn = pythonAvailable && sandboxUsable;
 
 /**
  * 执行超时（P0-8，2026-10-04）：全量并行（140+ 文件同进程抢 CPU）下 python REPL 的启动/应答
@@ -40,7 +49,7 @@ describe('REPLToolImpl 真实 spawn（P3-1 完成标记协议）', () => {
 
   beforeAll(async () => {
     testCwd = mkdtempSync(join(tmpdir(), 'repl-it-'));
-    if (!pythonAvailable) return;
+    if (!canSpawn) return;
     session = await tool.startREPL('python', {
       cwd: testCwd,
       timeout: EXEC_TIMEOUT_MS,
@@ -67,7 +76,7 @@ describe('REPLToolImpl 真实 spawn（P3-1 完成标记协议）', () => {
     }
   });
 
-  test.skipIf(!pythonAvailable)(
+  test.skipIf(!canSpawn)(
     '正常执行返回真实输出，不等满超时（根因回归）',
     async () => {
       const start = Date.now();
@@ -81,7 +90,7 @@ describe('REPLToolImpl 真实 spawn（P3-1 完成标记协议）', () => {
     }
   );
 
-  test.skipIf(!pythonAvailable)(
+  test.skipIf(!canSpawn)(
     '错误执行返回 Traceback 且 success=false',
     async () => {
       const r = await tool.executeCode(session!, '1/0');
@@ -90,23 +99,20 @@ describe('REPLToolImpl 真实 spawn（P3-1 完成标记协议）', () => {
     }
   );
 
-  test.skipIf(!pythonAvailable)(
-    '会话状态跨执行保留（REPL 非一次性）',
-    async () => {
-      await tool.executeCode(session!, 'x = 21 * 2');
-      const r = await tool.executeCode(session!, 'print(x)');
-      expect(r.success).toBe(true);
-      expect(r.output).toContain('42');
-    }
-  );
+  test.skipIf(!canSpawn)('会话状态跨执行保留（REPL 非一次性）', async () => {
+    await tool.executeCode(session!, 'x = 21 * 2');
+    const r = await tool.executeCode(session!, 'print(x)');
+    expect(r.success).toBe(true);
+    expect(r.output).toContain('42');
+  });
 
-  test.skipIf(!pythonAvailable)('无输出代码也正常返回成功', async () => {
+  test.skipIf(!canSpawn)('无输出代码也正常返回成功', async () => {
     const r = await tool.executeCode(session!, 'y = 1 + 1');
     expect(r.success).toBe(true);
     expect(r.error).toBeUndefined();
   });
 
-  test.skipIf(!pythonAvailable)(
+  test.skipIf(!canSpawn)(
     '阻塞代码超时后返回超时结果而非永久挂起（U-1 根因回归）',
     async () => {
       // U-1 修复前：executeCode 无超时（等进程退出）→ 永久挂起 → 会话锁泄漏。
@@ -136,7 +142,7 @@ describe('REPLToolImpl 真实 spawn（P3-1 完成标记协议）', () => {
    * 只在"本机确实施加了隔离"时跑（无 helper 的 CI / 关闭总开关的环境会降级为 `none`，
    * 那样的环境里"写不出去"不成立，属预期，不该假红）。
    */
-  test.skipIf(!pythonAvailable)(
+  test.skipIf(!canSpawn)(
     '沙箱生效时：可写工作区，且工作区外写入被拒',
     async () => {
       if (session?.sandbox?.mode === 'none' || !session?.sandbox) return;

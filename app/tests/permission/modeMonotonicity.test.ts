@@ -166,6 +166,17 @@ describe('plan 档不再绕过硬 deny（P0-4）', () => {
  * deny（而不是"碰巧因为默认 allow 而通过"）。
  */
 describe('default 档只读命令快车道（2026-12-02）', () => {
+  /**
+   * 2026-12-04（跨平台 CI）：S6 要求 shell 风险工具「隔离自证」；Linux CI 无 Landlock
+   * helper ⇒ 真实 `BashTool` 自证为 false，非只读命令必然 ask。本用例锁定的是
+   * 「只读快车道 + 默认行为」，与平台沙箱能力无关 ⇒ 显式提供已自证隔离的声明。
+   */
+  const PROVEN_BASH = {
+    name: 'bash',
+    riskClass: 'shell',
+    sandboxCoversAsk: () => true,
+  };
+
   function decideWithDefaultBehavior(
     behavior: 'allow' | 'deny',
     command: string
@@ -175,7 +186,7 @@ describe('default 档只读命令快车道（2026-12-02）', () => {
     try {
       const pm = createIsolatedManager();
       return pm.checkPermission(
-        'bash',
+        PROVEN_BASH as never,
         { command },
         createPermissionContext({
           toolName: 'bash',

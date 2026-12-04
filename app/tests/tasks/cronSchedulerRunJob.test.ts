@@ -257,4 +257,23 @@ describe('CronScheduler.runJob', () => {
       failureClass: 'transient',
     });
   });
+
+  it('配置 agentId ⇒ loop_runs 带 roleId（P1-1 角色聚合）', async () => {
+    installFakeLoopStore();
+    const job = makeJob({ agentId: 'architect' });
+    const { store } = makeFakeStore({
+      getJob: async () => makeJob({ agentId: 'architect' }),
+    });
+
+    const scheduler = new CronScheduler(store, {
+      executeJob: async () => OK_RESULT,
+    });
+    await scheduler.runJob(job);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(loopRecords[0]).toMatchObject({
+      loopType: 'cron',
+      roleId: 'architect',
+    });
+  });
 });

@@ -17,6 +17,11 @@ import type { PdcaLauncherDeps } from '../../src/chat/launchers/PdcaLauncher.js'
 import type { PlanDrivenLoop } from '../../src/tasks/PlanDrivenLoop.js';
 import { PdcaLauncher } from '../../src/chat/launchers/PdcaLauncher.js';
 import { getLogger } from '@openliri/infra/monitoring';
+import {
+  setLoopRunStoreForTest,
+  type LoopRunInput,
+  type LoopRunStore,
+} from '@openliri/infra/system/loopRuns';
 
 // Fake PlanDrivenLoop：构造时捕获 config（onStepProgress 在 launch 后手动触发），
 // run 直接返回完成结果（不真正跑编排）
@@ -52,9 +57,14 @@ describe('P2-C: PDCA 进度回写失败补 warn 日志', () => {
     process.env.LIRI_DATA_DIR = dataDir;
     warnSpy = mock((_msg: unknown, _data?: unknown) => {});
     logger.warn = warnSpy;
+    // P1-1 补线：launch 的 catch 分支会写 loop_runs —— 用 fake 避免真库句柄锁住临时目录
+    setLoopRunStoreForTest({
+      record: async () => {},
+    } as unknown as LoopRunStore);
   });
 
   afterAll(async () => {
+    setLoopRunStoreForTest(null);
     logger.warn = (() => {}) as unknown as (...args: unknown[]) => unknown;
     // GAI-3：checkpoint 迁入 app.db ⇒ 先关闭 DB 连接（WAL 句柄），再清理临时目录
     const { closePdcaCheckpointStore } =
@@ -174,14 +184,22 @@ class FakeBlockedPlanDrivenLoop {
 
 describe('13-P1-1 Step 2: 依赖阻断结果回灌会话（模型可见）', () => {
   let dataDir: string;
+  /** P1-1 补线（2026-12-04）：捕获 PDL 快速路径的 loop_runs 写入 */
+  const loopRecords: LoopRunInput[] = [];
 
   beforeAll(() => {
     // writePdcaCheckpoint 写 ~/.pyapp/data/pdca/ —— 隔离到独立临时目录
     dataDir = mkdtempSync(join(tmpdir(), 'pdca-launcher-blocked-'));
     process.env.LIRI_DATA_DIR = dataDir;
+    setLoopRunStoreForTest({
+      record: async (input: LoopRunInput) => {
+        loopRecords.push(input);
+      },
+    } as unknown as LoopRunStore);
   });
 
   afterAll(async () => {
+    setLoopRunStoreForTest(null);
     const { closePdcaCheckpointStore } =
       await import('../../src/tasks/PdcaWorkItemBridge.js');
     closePdcaCheckpointStore();
@@ -260,5 +278,38 @@ describe('13-P1-1 Step 2: 依赖阻断结果回灌会话（模型可见）', () 
     await launcher.launch('proj1', 'desc', 'sess2', undefined, true);
 
     expect(persisted.some((m) => m.content.includes('依赖阻断'))).toBe(false);
+  });
+
+  it('PDL 终态写 loop_runs（P1-1 补线：此前仅 checkpoint）', async () => {
+    loopRecords.length = 0;
+    FakeBlockedPlanDrivenLoop.result = {
+      aborted: false,
+      budgetExhausted: false,
+      decomposed: true,
+      stepCount: 2,
+      completedSteps: 1,
+      failedSteps: 1,
+      skippedSteps: 0,
+      blockedSteps: [],
+      totalDurationMs: 1,
+    };
+    const persisted: PersistedMsg[] = [];
+    const launcher = new PdcaLauncher(makeDeps(persisted));
+
+    await launcher.launch('proj1', 'desc', 'sess-loop', undefined, true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(loopRecords[0]).toMatchObject({
+      loopType: 'pdca',
+      sessionId: 'sess-loop',
+      stopReason: 'loop_error',
+      triggerKind: 'pdca',
+    });
+    expect(loopRecords[0]!.loopKey ?? '').toMatch(/^pdca_/);
+    expect(loopRecords[0]!.metadata).toMatchObject({
+      stepCount: 2,
+      completedSteps: 1,
+      failedSteps: 1,
+    });
   });
 });

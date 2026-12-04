@@ -33,6 +33,11 @@ import { WorkItemStore } from '../../workspace/WorkItemStore.js';
 import { createProjectStore } from '../../workspace/ProjectStore.js';
 // T2-8 / `✅-17`（2026-10-13）：编排域只读投影（形态 A）
 import { publishOrchestrationProjection } from '@openliri/infra/state/engine/orchestrationProjection';
+// P1-1 补线（2026-12-04）：PDL 快速路径的循环台账
+import {
+  getLoopRunStore,
+  type LoopStopReason,
+} from '@openliri/infra/system/loopRuns';
 
 const logger = getLogger('chat:pdcaLauncher');
 
@@ -225,6 +230,45 @@ export function planTerminalReason(input: {
 }): 'error' | 'completed' | undefined {
   if (!input.isDone) return undefined;
   return input.failed > 0 ? 'error' : 'completed';
+}
+
+/**
+ * P1-1 补线（2026-12-04）：PDL 快速路径的循环台账终态。
+ *
+ * 此前只写 checkpoint、不写 `loop_runs` ⇒ §7-4「L1–L12 全写台账」对 L3 不成立。
+ * 与 LRO 的 `recordPdcaLifecycle` 同口径（fail-open，不阻断用户回执）。
+ */
+function recordPlanLoopRun(input: {
+  taskId: string;
+  sessionId: string;
+  startedAt: number;
+  stopReason: LoopStopReason;
+  metadata?: Record<string, unknown>;
+}): void {
+  void getLoopRunStore().record({
+    loopType: 'pdca',
+    loopKey: input.taskId,
+    sessionId: input.sessionId,
+    stopReason: input.stopReason,
+    triggerKind: 'pdca',
+    startedAt: input.startedAt,
+    endedAt: Date.now(),
+    ...(input.metadata ? { metadata: input.metadata } : {}),
+  });
+}
+
+/** PDL 终态 → 停止原因（暂停/中止/预算/未达成/完成，顺序与 checkpoint 补丁一致） */
+function mapPlanLoopStopReason(input: {
+  paused: boolean;
+  aborted: boolean;
+  budgetExhausted: boolean;
+  incomplete: boolean;
+}): LoopStopReason {
+  if (input.paused) return 'loop_blocked';
+  if (input.aborted) return 'loop_aborted';
+  if (input.budgetExhausted) return 'loop_budget_exhausted';
+  if (input.incomplete) return 'loop_error';
+  return 'loop_completed';
 }
 
 /**
@@ -794,6 +838,7 @@ export class PdcaLauncher {
               fileRoundId,
             });
           }
+          const planLoopStartedAt = Date.now();
           try {
             // S3 前置（2026-09-05，4.0 审计 §9.8）：补齐 registerPlanLoop 调用点——
             // 此前 loopBySession 恒空，abortSessionPlans（req close → 会话中止）对
@@ -812,6 +857,26 @@ export class PdcaLauncher {
               result.failedSteps > 0 || result.blockedSteps.length > 0;
             // 2026-11-13：等待工具审批是**暂停态**，既不是完成也不是失败
             const paused = result.pausedForApproval === true;
+            // P1-1 补线（2026-12-04）：PDL 快速路径同样写 loop_runs（原仅 checkpoint）
+            recordPlanLoopRun({
+              taskId,
+              sessionId,
+              startedAt: planLoopStartedAt,
+              stopReason: mapPlanLoopStopReason({
+                paused,
+                aborted,
+                budgetExhausted,
+                incomplete,
+              }),
+              metadata: {
+                decomposed: result.decomposed,
+                stepCount: result.stepCount,
+                completedSteps: result.completedSteps,
+                failedSteps: result.failedSteps,
+                blockedSteps: result.blockedSteps.length,
+                paused,
+              },
+            });
             await writePdcaCheckpoint(taskId, {
               taskId,
               // 相位 / 状态 / 三个时间戳的映射自本方法外移，P3-2（2026-11-17）
@@ -869,6 +934,19 @@ export class PdcaLauncher {
               text: terminalText,
             });
           } catch (e) {
+            // P1-1 补线（2026-12-04）：异常同样落台账（与正常终态互斥）
+            recordPlanLoopRun({
+              taskId,
+              sessionId,
+              startedAt: planLoopStartedAt,
+              stopReason: 'loop_error',
+              metadata: {
+                error: (e instanceof Error ? e.message : String(e)).slice(
+                  0,
+                  200
+                ),
+              },
+            });
             await writePdcaCheckpoint(taskId, {
               taskId,
               phase: 'execute',

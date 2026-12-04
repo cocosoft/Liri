@@ -248,7 +248,7 @@ export class AgentColorManager {
   getDefaultColorForType(agentType: string): AgentColorName | undefined {
     // 根据Agent类型返回固定的默认颜色
     const defaults: Record<string, AgentColorName> = {
-      'general-purpose': 'blue',
+      general: 'blue',
       plan: 'yellow',
       explore: 'green',
       verification: 'cyan',

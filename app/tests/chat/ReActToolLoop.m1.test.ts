@@ -35,6 +35,7 @@ function makeCtx(
       detect: () => ({ stuck: false }),
       recordToolCallOutcome: () => {},
       recordTurn: () => {},
+      reset: () => {},
     },
     messageService: {
       createToolResultMessage: (result: unknown) => ({
@@ -113,6 +114,7 @@ describe('ReActToolLoop M1 细化', () => {
         }),
         recordToolCallOutcome: () => {},
         recordTurn: () => {},
+        reset: () => {},
       } as never,
       activeClient: {
         sendMessage: async () => {

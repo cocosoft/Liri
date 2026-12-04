@@ -35,6 +35,7 @@ function makeLoop(): ReActToolLoop {
       detect: () => ({ stuck: false }),
       recordToolCallOutcome: () => {},
       recordTurn: () => {},
+      reset: () => {},
     },
     messageService: {
       createToolResultMessage: (result: unknown) => ({

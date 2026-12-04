@@ -41,6 +41,7 @@ function makeCtx(
       detect: () => ({ stuck: false }),
       recordToolCallOutcome: () => {},
       recordTurn: () => {},
+      reset: () => {},
     },
     messageService: {
       createToolResultMessage: (result: unknown) => ({
@@ -184,6 +185,7 @@ describe('ReActToolLoop 终止原因（二期 F2-0/F2-1/F2-2/F2-4）', () => {
         }),
         recordToolCallOutcome: () => {},
         recordTurn: () => {},
+        reset: () => {},
       } as never,
     });
     const loop = new ReActToolLoop(ctx, makeInput(), { maxIterations: 3 });

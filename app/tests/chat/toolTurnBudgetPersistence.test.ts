@@ -67,6 +67,7 @@ function makeCtx(params: {
       detect: () => ({ stuck: false }),
       recordToolCallOutcome: () => {},
       recordTurn: () => {},
+      reset: () => {},
     },
     messageService: {
       createToolResultMessage: (r: unknown) => ({

@@ -50,6 +50,7 @@ function makeHarness(): BudgetChargeRecorder {
       detect: () => ({ stuck: false }),
       recordToolCallOutcome: () => {},
       recordTurn: () => {},
+      reset: () => {},
     },
     messageService: {
       createToolResultMessage: (result: unknown) => ({

@@ -92,7 +92,7 @@ export interface OrchestratorWiringHost {
   _pendingInteractions: SessionScopedRegistry<PendingInteractionEntry>;
   _executingPlan: boolean;
   _lastStreamBuildWindowed: boolean;
-  _loopDetector: LoopDetector;
+  getLoopDetector(sessionId: string): LoopDetector;
   ENABLE_TELEMETRY: boolean;
   MAX_TOOL_TURNS: number;
   messageService: MessageService;
@@ -230,7 +230,7 @@ const ORCHESTRATOR_HOST_REQUIRED_KEYS = [
   '_pendingInteractions',
   '_executingPlan',
   '_lastStreamBuildWindowed',
-  '_loopDetector',
+  'getLoopDetector',
   'sessionGateway',
   'ENABLE_TELEMETRY',
   'MAX_TOOL_TURNS',
@@ -434,7 +434,7 @@ export function createOrchestratorHost(
       host._requestPrep.buildToolDefinitions(schemas as ToolSchema[]),
     recordToolsSnapshot: (sid, schemas) =>
       host._requestPrep.recordToolsSnapshot(sid, schemas as ToolSchema[]),
-    loopDetector: host._loopDetector as import('@modules/query').LoopDetector,
+    getLoopDetector: (sid) => host.getLoopDetector(sid),
     addAndPersistMessage: (sid, msg) =>
       host._msgPersist.addAndPersistMessage(sid, msg),
     appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),

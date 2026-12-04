@@ -32,6 +32,8 @@ type ChatManagerInternals = {
   _taorLoops: SessionScopedRegistry<TAORLoop>;
   _planDrivenLoops: SessionScopedRegistry<unknown>;
   _pendingInteractions: SessionScopedRegistry<PendingInteractionEntry>;
+  _loopDetectors: SessionScopedRegistry<unknown>;
+  getLoopDetector(sessionId: string): unknown;
   _unregisterAllTaorLoops(): void;
 };
 
@@ -127,6 +129,27 @@ describe('会话级循环对象生命周期（D1/D2/D6）', () => {
     expect(internals(cm)._planDrivenLoops.keysOf(sid)).toHaveLength(0);
     expect(internals(cm)._pendingInteractions.keysOf(sid)).toHaveLength(0);
     expect(await registryCheckpoints(sid)).toEqual({ checkpoints: [] });
+  });
+
+  it('P0-3：LoopDetector 按会话分桶，且随会话拆除回收', async () => {
+    const cm = new ChatManagerImpl();
+    const sidA = 'loop-detector-a';
+    const sidB = 'loop-detector-b';
+
+    const a = internals(cm).getLoopDetector(sidA);
+    const b = internals(cm).getLoopDetector(sidB);
+    // 会话隔离：不同会话不得共享检测历史
+    expect(a).not.toBe(b);
+    // 同会话幂等：重复取用返回同一实例（run 内状态连续）
+    expect(internals(cm).getLoopDetector(sidA)).toBe(a);
+    expect(internals(cm)._loopDetectors.keysOf(sidA)).toEqual([sidA]);
+
+    // 拆除会话 ⇒ 该会话的 detector 必须回收（不影响其他会话）
+    await cm.deleteSession(sidA).catch(() => {});
+    expect(internals(cm)._loopDetectors.keysOf(sidA)).toHaveLength(0);
+    expect(internals(cm)._loopDetectors.keysOf(sidB)).toHaveLength(1);
+
+    internals(cm)._unregisterAllTaorLoops();
   });
 
   it('D6：同一会话多个实例只 flush 一次', async () => {

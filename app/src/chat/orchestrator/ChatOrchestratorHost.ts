@@ -70,8 +70,8 @@ export interface ChatOrchestratorHost {
   memoryManager: SessionMemoryManager | null;
   summarizer: SessionSummarizer | null;
   pdcaLauncher: PdcaLauncher | null;
-  /** 工具循环检测器（ToolLoopRunner 依赖，缺失会导致工具执行 TypeError） */
-  loopDetector: LoopDetector;
+  /** 工具循环检测器（ToolLoopRunner 依赖，缺失会导致工具执行 TypeError）；按会话分桶（P0-3） */
+  getLoopDetector(sessionId: string): LoopDetector;
 
   // ── 委托回调（编排需要触达 ChatManager 的其他能力） ─────────
   getLLMClient(): ToolAwareClient;

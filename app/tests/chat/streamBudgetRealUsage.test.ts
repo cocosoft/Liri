@@ -32,6 +32,7 @@ function makeCtx(responses: Array<() => ChatResponse>): ToolLoopContext {
       detect: () => ({ stuck: false }),
       recordToolCallOutcome: () => {},
       recordTurn: () => {},
+      reset: () => {},
     },
     messageService: {
       createToolResultMessage: (result: unknown) => ({

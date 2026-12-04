@@ -105,6 +105,8 @@ export interface ToolLoopContext {
       error?: string
     ): void;
     recordTurn(hasToolCalls: boolean): void;
+    /** P0-3（批次3）：每 run 复位（与 TAOR 的 run 前 reset 对齐） */
+    reset(): void;
   };
 
   // 消息服务

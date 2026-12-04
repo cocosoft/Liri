@@ -96,6 +96,7 @@ function makeCtx(
       detect: () => ({ stuck: false }),
       recordToolCallOutcome: () => {},
       recordTurn: () => {},
+      reset: () => {},
     },
     messageService: {
       createToolResultMessage: (result: unknown) => ({
@@ -288,6 +289,7 @@ describe('多步 ReAct 的 tool_calls 声明累积（2026-11-20 根因修复）'
       },
       recordToolCallOutcome: () => {},
       recordTurn: () => {},
+      reset: () => {},
     };
     const input = makeInput({ assistantMessage: pre });
     const loop = new ReActToolLoop(ctx, input);

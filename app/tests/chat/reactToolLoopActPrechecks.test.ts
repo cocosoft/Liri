@@ -33,6 +33,7 @@ function makeCtx(
       detect: () => ({ stuck: false }),
       recordToolCallOutcome: () => {},
       recordTurn: () => {},
+      reset: () => {},
     },
     messageService: {
       createToolResultMessage: (result: unknown) => ({
@@ -169,6 +170,7 @@ describe('ReActToolLoop.act() · 本轮前置检查（特征化）', () => {
           }),
           recordToolCallOutcome: () => {},
           recordTurn: () => {},
+          reset: () => {},
         },
       },
       () =>

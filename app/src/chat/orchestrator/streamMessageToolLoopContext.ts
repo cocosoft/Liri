@@ -180,7 +180,7 @@ export function buildToolLoopContext(
     // （工具注册表在装配期已就绪）；保留既有"非空"契约假设，运行时取值未变 ⇒ 单字段窄断言。
     toolRegistry: host.getToolRegistry() as ToolLoopContext['toolRegistry'],
     toolDefinitions,
-    loopDetector: host.loopDetector,
+    loopDetector: host.getLoopDetector(session.id),
     buildToolRoundMessages: (
       msgs: Record<string, unknown>[],
       am: Message,

@@ -15,7 +15,10 @@ import { MAX_FIRE_ATTEMPTS, WAKE_EXTERNAL_TTL_MS } from './defaults';
 import { cg3Log } from '../cg3Env';
 import { handleError } from '@openliri/infra/error';
 // P1-1 / P1-2（2026-12-03）：循环台账 + 统一失败分类
-import { getLoopRunStore } from '@openliri/infra/system/loopRuns';
+import {
+  getLoopRunStore,
+  type LoopTriggerKind,
+} from '@openliri/infra/system/loopRuns';
 import {
   isLoopShadowObserve,
   recordLoopShadow,
@@ -90,7 +93,7 @@ export function hasSelfWakeResumeHandler(): boolean {
 export function loopIdentityForWake(
   wakeId: string,
   taskId?: string
-): { loopType: string; loopKey: string; triggerKind: string } {
+): { loopType: string; loopKey: string; triggerKind: LoopTriggerKind } {
   const planPrefix = 'plan-startup:';
   if (taskId?.startsWith(planPrefix)) {
     return {
@@ -398,9 +401,12 @@ export class SelfWakeService {
       return;
     }
 
+    // P1-1 补线（2026-12-04）：终态台账按**真实下游循环**归因（与影子同源），
+    // 否则 plan/goal 续跑会全部记为 selfwake，按 loopType 聚合失真。
+    const identity = loopIdentityForWake(wakeId, entry.taskId);
+
     // P3-3：影子模式 —— 只记录不续跑（默认关）
     if (isLoopShadowObserve()) {
-      const identity = loopIdentityForWake(wakeId, entry.taskId);
       await recordLoopShadow({
         at: Date.now(),
         loopType: identity.loopType,
@@ -438,11 +444,11 @@ export class SelfWakeService {
           error,
         });
         void getLoopRunStore().record({
-          loopType: 'selfwake',
-          loopKey: wakeId,
+          loopType: identity.loopType,
+          loopKey: identity.loopKey,
           sessionId: entry.sessionId,
           stopReason: 'loop_error',
-          triggerKind: 'self_wake',
+          triggerKind: identity.triggerKind,
           retries: (entry.attempts ?? 0) + 1,
           startedAt,
           endedAt: Date.now(),
@@ -460,11 +466,11 @@ export class SelfWakeService {
         kind: entry.kind,
       });
       void getLoopRunStore().record({
-        loopType: 'selfwake',
-        loopKey: wakeId,
+        loopType: identity.loopType,
+        loopKey: identity.loopKey,
         sessionId: entry.sessionId,
         stopReason: 'loop_completed',
-        triggerKind: 'self_wake',
+        triggerKind: identity.triggerKind,
         retries: entry.attempts ?? 0,
         startedAt,
         endedAt: Date.now(),

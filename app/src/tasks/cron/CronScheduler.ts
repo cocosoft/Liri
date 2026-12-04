@@ -660,6 +660,8 @@ export class CronScheduler implements SchedulerLifecycle {
         loopType: 'cron',
         loopKey: job.id,
         ...(job.sessionKey ? { sessionId: job.sessionKey } : {}),
+        // P1-1 补线（2026-12-04）：配置了执行角色的任务按角色可聚合
+        ...(job.agentId ? { roleId: job.agentId } : {}),
         stopReason: shadowed
           ? 'loop_blocked'
           : result.success

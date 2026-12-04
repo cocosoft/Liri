@@ -55,8 +55,14 @@ export const DYNAMIC_TURNS_PER_PENDING_TODO = 5;
 export const EXTERNAL_FETCH_EXPANSION_TURNS = 20;
 /** 动态扩容硬顶（防失控兜底；续期机制下为**真实止损点**，见 ReActToolLoop 续期说明） */
 export const MAX_DYNAMIC_TOOL_TURNS_CAP = 500;
-/** 子代理默认最大轮次（SubAgentEngine，调用方分级，对标 cc_code fork 子代理 200；2026-09-01 决策 3 落地 50→200） */
-export const DEFAULT_SUBAGENT_MAX_TURNS = 200;
+/**
+ * 子代理默认最大轮次（SubAgentEngine，调用方分级，对标 cc_code fork 子代理 200；
+ * 2026-09-01 决策 3 落地 50→200）。
+ *
+ * 2026-12-04：定义收口到 `@openliri/infra/constants`（packages 侧也可直接引用），
+ * 本文件仅**转出口**保持既有公开面，不另存一份值。
+ */
+export { DEFAULT_SUBAGENT_MAX_TURNS } from '@openliri/infra/constants';
 
 /**
  * 解析主对话基础轮次阈值：

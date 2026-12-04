@@ -11,7 +11,7 @@
 
 import { randomUUID } from 'crypto';
 import type { ChatMessage, ChatResponse, ToolDefinition } from '@modules/ai';
-import { DEFAULT_SUBAGENT_MAX_TURNS } from '@modules/chat/loopTurnLimits';
+import { DEFAULT_SUBAGENT_MAX_TURNS } from '@openliri/infra/constants';
 import type { Tool } from '@openliri/infra/utils/toolContract/Tool';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';

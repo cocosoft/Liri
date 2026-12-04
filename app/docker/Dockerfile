@@ -29,9 +29,11 @@ RUN cargo build --release --locked && \
 # =============================================================================
 #  构建阶段 2：Bun 打包 JS bundle
 # =============================================================================
-# 固定 bun 版本与本地/CI 一致（1.3.14），避免 latest 漂移导致 install/build 行为差异
-# （2026-08-17 排查：Deploy Docker run 342 起 bun build 失败，root cause 为 install 环境 + 版本漂移）
-FROM oven/bun:1.3.14 AS app-builder
+# 固定 bun 版本与 `.bun-version` / CI（1.4.2）一致，避免 latest 漂移导致 install/build 行为差异
+# （2026-08-17 排查：Deploy Docker run 342 起 bun build 失败，root cause 为 install 环境 + 版本漂移；
+#  2026-12-04：镜像原钉 1.3.14 已与仓库 1.4.2 漂移 —— `bun build --target=bun` 在旧版上退化为
+#  browser target（"cannot import Node.js builtin"）且 tsconfig paths 解析异常，故对齐 1.4.2）
+FROM oven/bun:1.4.2 AS app-builder
 
 # 安装编译原生模块所需的系统依赖
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -94,7 +96,7 @@ RUN bun run scripts/copy-external-deps.ts --target=/app/dist
 # =============================================================================
 #  运行阶段：Bun 运行时
 # =============================================================================
-FROM oven/bun:1.3.14 AS runtime
+FROM oven/bun:1.4.2 AS runtime
 
 # 安装运行时系统依赖
 RUN apt-get update && apt-get install -y --no-install-recommends \

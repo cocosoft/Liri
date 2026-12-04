@@ -37,3 +37,25 @@ runs:
       # 冻结安装：CI 必须按锁文件还原，不得联网"顺手"解析出新包（与缓存精确键同口径）。
       run: bun install --frozen-lockfile
       working-directory: ${{ inputs.project }}
+
+    # ---------------------------------------------------------------------
+    # 2026-12-04：仓库根 workspace 也必须安装。
+    #
+    # `app` 的 `tsc`/`bun test` 会加载 `packages/*/src`（tsconfig include + 运行时
+    # import），这些源码的外部依赖只在**根 workspace**（`bun.lock` + `packages/*`）
+    # 里解析。此前 CI 只装 `app` ⇒ 干净环境缺 `@opentelemetry/api`、根 `typescript`
+    # 等，导致 Test Suite / 变体 / 命令测试 / 沙箱 / E2E 在 checkout 后即红。
+    # 本地之所以绿，是因为开发机额外做过根安装（`packages/*/node_modules` 存在）。
+    # ---------------------------------------------------------------------
+    - name: Cache workspace node_modules
+      uses: actions/cache@v4
+      with:
+        path: |
+          node_modules
+          packages/*/node_modules
+        key: ${{ runner.os }}-bun-workspace-v1-${{ hashFiles('bun.lock') }}
+
+    - name: Install workspace dependencies
+      shell: bash
+      run: bun install --frozen-lockfile
+      working-directory: .

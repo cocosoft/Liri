@@ -583,7 +583,7 @@ export async function applyPreSendProtection(
           // @ignore-catch: 精确计算失败保留估算值
         }
       }
-      const budget = Math.floor(sendCtxLimit * 0.6);
+      const budget = resolveToolBudget(sendCtxLimit, options?.maxTokens);
       if (msgTokens + toolsTokens > budget) {
         logger.warn(
           'streamMessage:tools — 工具定义超出上下文预算，发送时移除',
@@ -605,6 +605,28 @@ export async function applyPreSendProtection(
   } finally {
     exitPhase('presend:build');
   }
+}
+
+/**
+ * 工具定义预算（2026-12-04，真机 `session_mx750bpp9ba2bf2918` 根因修复）。
+ *
+ * 旧判定 = `窗口 × 0.6`：估算偏高时会**误删工具定义** ⇒ 模型无工具可用、只回一次正文
+ *（该会话实测估算 84,889 / 真实 27,920，窗口 128k ⇒ 误判超预算）。
+ *
+ * 新判定 = 「消息 + 工具」必须装进 **窗口 − 输出预留** 才保留工具：
+ * - 输出预留取 `maxTokens` 与 10% 窗口的较大者（未提供 maxTokens 时仍留 10%）；
+ * - 消息已由前面的 `truncateApiMessages` 压到窗口内 ⇒ 此处只在"加工具后确实装不下"时移除；
+ * - 小窗口（如 8k）仍需移除 12k 的工具集，语义不变。
+ */
+export function resolveToolBudget(
+  sendCtxLimit: number,
+  maxOutputTokens?: number
+): number {
+  const outputReserve = Math.max(
+    maxOutputTokens ?? 0,
+    Math.floor(sendCtxLimit * 0.1)
+  );
+  return Math.max(0, sendCtxLimit - outputReserve);
 }
 
 /**

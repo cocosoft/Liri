@@ -1,0 +1,127 @@
+/**
+ * 项目操作菜单（列表项右键 / 中栏头部「⋮」共用）。
+ *
+ * P2-1：从 ProjectsPage 抽出；只负责菜单渲染，动作由调用方注入。
+ */
+import { useTranslation } from "react-i18next";
+import type { Workspace } from "@/stores/root-store/types";
+import type { ProjectListItem } from "@/services/projectService";
+
+const MENU_ITEM_CLASS =
+  "w-full text-left px-3 py-1.5 text-xs hover:bg-gray-100 dark:hover:bg-gray-700";
+
+export interface ProjectActionsMenuProps {
+  project: Workspace;
+  backendProject?: ProjectListItem;
+  onClose: () => void;
+  onRename: (project: Workspace) => void;
+  onRelocate: (project: Workspace, backendProject?: ProjectListItem) => void;
+  onToggleAutonomy: (projectId: string, enabled: boolean) => void;
+  onToggleComplete: (project: Workspace) => void;
+  onTogglePin: (project: Workspace) => void;
+  onUndoCreate: (project: Workspace) => void;
+  onDelete: (project: Workspace) => void;
+  className?: string;
+}
+
+export function ProjectActionsMenu({
+  project,
+  backendProject,
+  onClose,
+  onRename,
+  onRelocate,
+  onToggleAutonomy,
+  onToggleComplete,
+  onTogglePin,
+  onUndoCreate,
+  onDelete,
+  className = "",
+}: ProjectActionsMenuProps) {
+  const { t } = useTranslation();
+  const autonomyEnabled = backendProject?.autonomyEnabled === true;
+  const isCompleted = project.status === "completed";
+  const canUndo =
+    Date.now() - (project.autoCreatedAt ?? project.createdAt) < 30 * 60 * 1000;
+
+  return (
+    <div
+      role="menu"
+      className={`bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-1 min-w-[140px] ${className}`}
+    >
+      <button
+        role="menuitem"
+        onClick={() => {
+          onRename(project);
+          onClose();
+        }}
+        className={`${MENU_ITEM_CLASS} text-gray-700 dark:text-gray-300`}
+      >
+        {t("projects.rename")}
+      </button>
+      <button
+        role="menuitem"
+        onClick={() => {
+          onRelocate(project, backendProject);
+          onClose();
+        }}
+        className={`${MENU_ITEM_CLASS} text-gray-700 dark:text-gray-300`}
+      >
+        {t("projects.relocate")}
+      </button>
+      <button
+        role="menuitem"
+        onClick={() => {
+          onToggleAutonomy(project.id, !autonomyEnabled);
+          onClose();
+        }}
+        className={`${MENU_ITEM_CLASS} text-gray-700 dark:text-gray-300`}
+      >
+        {autonomyEnabled
+          ? t("projects.pauseAutonomy")
+          : t("projects.resumeAutonomy")}
+      </button>
+      <button
+        role="menuitem"
+        onClick={() => {
+          onToggleComplete(project);
+          onClose();
+        }}
+        className={`${MENU_ITEM_CLASS} text-gray-700 dark:text-gray-300`}
+      >
+        {isCompleted ? t("projects.uncomplete") : t("projects.markComplete")}
+      </button>
+      <button
+        role="menuitem"
+        onClick={() => {
+          onTogglePin(project);
+          onClose();
+        }}
+        className={`${MENU_ITEM_CLASS} text-gray-700 dark:text-gray-300`}
+      >
+        {project.pinned ? t("projects.unpin") : t("projects.pin")}
+      </button>
+      {canUndo && (
+        <button
+          role="menuitem"
+          onClick={() => {
+            onUndoCreate(project);
+            onClose();
+          }}
+          className={`${MENU_ITEM_CLASS} text-amber-600 dark:text-amber-400`}
+        >
+          {t("projects.undoCreate")}
+        </button>
+      )}
+      <button
+        role="menuitem"
+        onClick={() => {
+          onDelete(project);
+          onClose();
+        }}
+        className={`${MENU_ITEM_CLASS} text-red-600 dark:text-red-400`}
+      >
+        {t("common.delete")}
+      </button>
+    </div>
+  );
+}

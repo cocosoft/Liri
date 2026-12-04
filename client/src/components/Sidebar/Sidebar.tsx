@@ -12,6 +12,8 @@ import { DashboardIcon, ThemeIcon, SettingsIcon } from "../../assets/icons";
 import { PreviewBadge } from "../common/PreviewBadge";
 import CreateProjectModal from "../Workspace/CreateProjectModal";
 import { useSettingsPanelStore } from "../../stores/settingsPanelStore";
+import { useUserProjects } from "../../hooks/useUserProjects";
+import { sanitizeProjectDisplayName } from "../../utils/projectDisplay";
 // §4.3-6：导航元数据单一事实来源（高区/工作台/底栏条目均由此派生，门控在派生函数内部完成）
 import {
   highFrequencyNavEntries,
@@ -172,6 +174,21 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   // §4.3-11（2026-09-20）：账户菜单（底部头像 → 浮动直达入口，对齐 Copilot 账户菜单）
   const [showAccountMenu, setShowAccountMenu] = useState(false);
   const { config: appConfig } = useConfigStore();
+  /** 项目浮层搜索（条目较多时显示） */
+  const [projectQuery, setProjectQuery] = useState("");
+  // 与 /projects 共用同一数据源：后端项目补齐 + 最近活跃排序
+  const { projects: userProjects } = useUserProjects();
+  const visibleProjects = useMemo(() => {
+    const q = projectQuery.trim().toLowerCase();
+    if (!q) return userProjects;
+    return userProjects.filter((p) =>
+      sanitizeProjectDisplayName(p.name).toLowerCase().includes(q),
+    );
+  }, [userProjects, projectQuery]);
+  // 关闭浮层时清空搜索，下次打开保持干净
+  useEffect(() => {
+    if (!showProjectsFlyout) setProjectQuery("");
+  }, [showProjectsFlyout]);
   const accountName = (
     (appConfig.user as { displayName?: string } | undefined)?.displayName ?? ""
   ).trim();
@@ -185,8 +202,6 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [showAccountMenu]);
-  const worktrees = useRootStore((s) => s.worktrees);
-
   // P2-10 / §4.3-6：高区与工作台条目来自 navRegistry，模块门控集合由 selectEnabledModules 派生
   const enabledModules = useRootStore(useShallow(selectEnabledModules));
   const enabledModuleIds = useMemo(
@@ -212,15 +227,6 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const wbGroups = useMemo(
     () => workbenchGroups(enabledModuleIds),
     [enabledModuleIds],
-  );
-
-  // A5：项目 flyout 列表——仅用户创建项目，按名称排序（与 ProjectsPage 同源过滤）
-  const userProjects = useMemo(
-    () =>
-      Object.values(worktrees)
-        .filter((w) => w.workspaceSource === "user")
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [worktrees],
   );
 
   /**
@@ -282,9 +288,21 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             <div className="px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
               {t("nav.projects")}
             </div>
+            {userProjects.length > 10 && (
+              <div className="px-2 py-1.5 border-b border-gray-200 dark:border-gray-700">
+                <input
+                  type="search"
+                  value={projectQuery}
+                  onChange={(e) => setProjectQuery(e.target.value)}
+                  placeholder={t("projects.searchPlaceholder")}
+                  aria-label={t("projects.searchPlaceholder")}
+                  className="w-full px-2 py-1 text-xs rounded border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-gray-700 dark:text-gray-300 placeholder-gray-400 focus:outline-none focus:border-blue-400"
+                />
+              </div>
+            )}
             <div className="flex-1 overflow-y-auto p-1">
-              {userProjects.length > 0 ? (
-                userProjects.map((p) => (
+              {visibleProjects.length > 0 ? (
+                visibleProjects.map((p) => (
                   <button
                     key={p.id}
                     onClick={() => {
@@ -292,18 +310,33 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                       setShowProjectsFlyout(false);
                     }}
                     className="w-full text-left px-2 py-1.5 rounded text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 truncate"
-                    title={p.name}
+                    title={
+                      sanitizeProjectDisplayName(p.name) ||
+                      t("projects.untitled")
+                    }
                   >
-                    {p.name}
+                    {sanitizeProjectDisplayName(p.name) ||
+                      t("projects.untitled")}
                   </button>
                 ))
               ) : (
                 <div className="px-2 py-3 text-xs text-gray-400 dark:text-gray-500 text-center">
-                  {t("sidebar.noProjects")}
+                  {projectQuery.trim()
+                    ? t("projects.noMatchQuery", { query: projectQuery })
+                    : t("sidebar.noProjects")}
                 </div>
               )}
             </div>
-            <div className="p-1 border-t border-gray-200 dark:border-gray-700">
+            <div className="p-1 border-t border-gray-200 dark:border-gray-700 space-y-0.5">
+              <button
+                onClick={() => {
+                  navigate("/projects");
+                  setShowProjectsFlyout(false);
+                }}
+                className="w-full text-left px-2 py-1.5 rounded text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+              >
+                {t("projects.viewAllProjects")}
+              </button>
               <button
                 onClick={() => setShowCreateModal(true)}
                 className="w-full text-left px-2 py-1.5 rounded text-sm text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-gray-700"

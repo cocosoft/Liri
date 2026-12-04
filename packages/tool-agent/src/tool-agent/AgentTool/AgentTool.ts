@@ -988,14 +988,6 @@ export class AgentTool implements Tool {
   }
 
   /**
-   * B-4：为 AgentSwarm 构造 executor 适配器 —— 把 swarm 的"裸 LLM 调用"映射到既有子代理执行器。
-   *
-   * 与 ParallelOrchestrator（B-4 已删除）的 executeSingle 同构：
-   * 空工具池 + maxTurns 20 + 外部 signal 透传，
-   * 因此 AgentSwarm 无需自建 LLM 通路，token 记账仍走同一子代理引擎链路。
-   *     该字段已在 AgentSwarm 契约中预留，待引擎支持后再接。
-   */
-  /**
    * O12-1：swarm **per-task 描述符解析**（`tasks[].subagent_type` ⇒ 角色提示词 + 推荐模型）。
    *
    * 与单代理路径**共用** `resolveAgentDescriptor`（四级回退 + fail-closed）；唯一差异：

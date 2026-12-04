@@ -53,6 +53,15 @@ export const COMMON_HEARTBEAT_INTERVAL = B.heartbeatIntervalMs;
 export const CONNECTION_TIMEOUT = B.connectionTimeoutMs;
 /** @kind B */
 export const REQUEST_TIMEOUT = B.requestTimeoutMs;
+
+/**
+ * @kind B —— 子代理默认最大轮次（**单一事实源**）。
+ *
+ * 消费方：`SubAgentEngine`（未显式指定时的默认值）与 AgentSwarm 批次 worker；
+ * 单代理 / Fork / 批次 worker 共用同一上限，避免各自维护自定义常量。
+ * 2026-09-01 决策 3：子代理上限 50 → 200；2026-12-04 收口到 infra 常量。
+ */
+export const DEFAULT_SUBAGENT_MAX_TURNS = 200;
 /**
  * @kind B —— 优雅退出**单条清理钩子**的执行上界（毫秒）。
  *

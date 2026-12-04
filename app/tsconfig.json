@@ -187,7 +187,7 @@
       "@openliri/kernel/identity/*": ["../../packages/kernel/src/core/identity/*"],
       "@openliri/kernel/events/*": ["../../packages/kernel/src/core/events/*"],
       "@openliri/kernel/connections/*": ["../../packages/kernel/src/core/connections/*"],
-      "@opentelemetry/api": ["../../packages/infra/node_modules/@opentelemetry/api"],
+      "@opentelemetry/api": ["../node_modules/@opentelemetry/api"],
       "@opentelemetry/*": ["../node_modules/@opentelemetry/*"],
       "https-proxy-agent": ["../node_modules/https-proxy-agent"],
       "@modelcontextprotocol/sdk/*": [

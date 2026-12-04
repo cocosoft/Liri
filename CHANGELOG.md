@@ -293,6 +293,18 @@
 - ✅ **macOS 假红** - `mobilePairing` 用例不再用 1ms TTL 与 runner 时钟赛跑
 <!-- EVIDENCE-VIEWS:END -->
 
+#### v0.1.4 (2026-12-04)  修复审批后续跑被误判「已中断」与跨平台 CI 红灯
+
+- ✅ **审批后续跑状态**：审批回执成功后工具调用保留 `status=running` + `approvalStatus=replied`，
+  过程组显示「执行中」而不再显示「已中断」；`expired` 仍按"未执行"处理
+  （真机 `session_mx750bpp9ba2bf2918`）。
+- ✅ **派生口径同源**：`deriveToolOutcome` 对 `replied` 分支优先返回 `running`；实时回执与历史回读
+  （`reconcileResolvedToolApprovals`）使用同一判据，避免 ChatArea 与审批卡状态自相矛盾。
+- ✅ **CI 跨平台**：权限隔离自证、REPL 真实 spawn、Windows 专用命令语法等测试按平台能力条件化，
+  并补齐 R8 skip 登记；ubuntu/macOS 不再因环境能力假红。
+- ✅ **Windows CI**：根 workspace `node_modules` 不再跨 runner 缓存，避免 Bun 链接目录 `EPERM`
+  导致 `bun test` 在首个文件即中止（1794 文件全错）。
+
 #### v0.1.3 (2026-11-22)  修复升级后白屏（桌面端误注册 Service Worker）
 
 - ✅ **根因（真机两次复现）**：`registerSW.js` 只排除 `localhost` / `127.*`，而 Tauri 生产 host 是

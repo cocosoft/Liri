@@ -24,7 +24,17 @@ import {
 import { replSessionManager } from '@openliri/tool-code/repl/REPLSessionManager';
 import { REPLSessionStatus } from '@openliri/tool-code/repl/types/REPLTool';
 import type { ReplSandboxPlan } from '@openliri/tool-code/repl/replSandboxSpawn';
-import { PROCESS_STATUS, processRegistry } from '@modules/sandbox';
+import {
+  isShellWriteIsolationEffective,
+  PROCESS_STATUS,
+  processRegistry,
+} from '@modules/sandbox';
+
+/**
+ * 2026-12-04（跨平台 CI）：下面「真实 spawn」用例依赖平台写隔离；无 helper 的环境
+ * （如 ubuntu runner）按 fail-closed 拒绝启动 ⇒ 属能力缺失，跳过而非假红。
+ */
+const sandboxUsable = isShellWriteIsolationEffective();
 
 const PLAN: ReplSandboxPlan = {
   command: 'python',
@@ -133,30 +143,33 @@ describe('ProcessRegistry：REPL 子进程登记与终态收敛', () => {
     processRegistry.removeProcess(id);
   });
 
-  it('真实 spawn（javascript）⇒ 登记 running，stop 后 killed', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'repl-proc-'));
-    const tool = new REPLToolImpl();
-    const session = await tool.startREPL('javascript', {
-      cwd: dir,
-      timeout: 5_000,
-    });
-    const id = session.processEntryId;
-    try {
-      expect(id).toBeDefined();
-      expect(processRegistry.getProcess(id!)?.status).toBe(
-        PROCESS_STATUS.running
-      );
-    } finally {
-      await tool.stopREPL(session);
-      if (id) {
-        expect(processRegistry.getProcess(id)?.status).toBe(
-          PROCESS_STATUS.killed
+  it.skipIf(!sandboxUsable)(
+    '真实 spawn（javascript）⇒ 登记 running，stop 后 killed',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'repl-proc-'));
+      const tool = new REPLToolImpl();
+      const session = await tool.startREPL('javascript', {
+        cwd: dir,
+        timeout: 5_000,
+      });
+      const id = session.processEntryId;
+      try {
+        expect(id).toBeDefined();
+        expect(processRegistry.getProcess(id!)?.status).toBe(
+          PROCESS_STATUS.running
         );
-        processRegistry.removeProcess(id);
+      } finally {
+        await tool.stopREPL(session);
+        if (id) {
+          expect(processRegistry.getProcess(id)?.status).toBe(
+            PROCESS_STATUS.killed
+          );
+          processRegistry.removeProcess(id);
+        }
+        rmSync(dir, { recursive: true, force: true });
       }
-      rmSync(dir, { recursive: true, force: true });
     }
-  });
+  );
 });
 
 describe('会话回收：查询与 kill 分离', () => {

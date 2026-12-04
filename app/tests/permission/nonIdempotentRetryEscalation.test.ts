@@ -22,7 +22,10 @@ import { unattendedMode } from '@openliri/service/runtime/UnattendedModeManager'
 import { resolvePermissionsDir } from '@openliri/infra/environment';
 // D-126 起 `permission/*` 的 runtime 依赖为**入口注入**；测试绕过入口 ⇒ 显式注入
 // （`app/tests/**` 不在门禁扫描根 `app/src` 内，此处跨层导入不触发架构规则）
-import { setPermissionRuntimeDeps } from '@openliri/infra/permission/PermissionChecker';
+import {
+  setPermissionRuntimeDeps,
+  type Tool,
+} from '@openliri/infra/permission/PermissionChecker';
 
 /** 权限规则持久化文件（`addRule` 会写盘 ⇒ 前后备份/恢复隔离） */
 const RULE_FILE = join(resolvePermissionsDir(), 'tool_rules.json');
@@ -32,6 +35,17 @@ let originalIsUnattended: typeof unattendedMode.isUnattended;
 let originalShouldAutoApprove: typeof unattendedMode.shouldAutoApprove;
 
 const REASON = "非幂等工具 'bash' 的「重试」需要用户审批";
+
+/**
+ * 2026-12-04（跨平台 CI）：S6 要求 shell 风险工具「隔离自证」；Linux CI 无 Landlock
+ * helper ⇒ 真实 `BashTool` 自证为 false，S6 会先返回 ask（理由不是 forceAskReason）。
+ * 本文件锁定的是「重试升级闸」本身 ⇒ 显式提供已自证隔离的声明，隔离平台沙箱能力。
+ */
+const PROVEN_BASH = {
+  name: 'bash',
+  riskClass: 'shell',
+  sandboxCoversAsk: () => true,
+} as unknown as Tool;
 
 beforeEach(() => {
   if (existsSync(RULE_FILE)) {
@@ -70,7 +84,7 @@ describe('R07-3 非幂等重试 ⇒ 权限升级', () => {
     const r = await pm.checkPermissionForTool(
       'bash',
       { command: 'npm publish' },
-      { sessionId: 's1', forceAskReason: REASON }
+      { sessionId: 's1', forceAskReason: REASON, tool: PROVEN_BASH }
     );
     expect(r.allowed).toBe(false);
     expect(r.decision?.behavior).toBe('ask');
@@ -86,7 +100,7 @@ describe('R07-3 非幂等重试 ⇒ 权限升级', () => {
       const r = await pm.checkPermissionForTool(
         'bash',
         { command: 'npm publish' },
-        { sessionId: 's1', forceAskReason: REASON }
+        { sessionId: 's1', forceAskReason: REASON, tool: PROVEN_BASH }
       );
       expect(r.decision?.behavior).toBe('ask');
       expect(r.submittedToInbox).toBe(false);
@@ -101,7 +115,7 @@ describe('R07-3 非幂等重试 ⇒ 权限升级', () => {
     const r = await pm.checkPermissionForTool(
       'bash',
       { command: 'npm publish' },
-      { sessionId: 's1' }
+      { sessionId: 's1', tool: PROVEN_BASH }
     );
     expect(r.allowed).toBe(true);
   });

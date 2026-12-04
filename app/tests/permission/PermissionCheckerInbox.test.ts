@@ -56,7 +56,22 @@ import { resolvePermissionsDir } from '@openliri/infra/environment';
 // 2026-09-30（台账 D-132，修复 D-126 引入的 4 处回归）：`PermissionChecker` 的 runtime 依赖
 // 自 D-126 起改为**入口注入**（消除 permission→runtime 跨层）；本测试不经 DIContainer/入口
 // ⇒ 需在测试内**显式注入**（`app/tests/**` 不在门禁扫描根 `app/src` 内，此跨层导入不触发架构规则）
-import { setPermissionRuntimeDeps } from '@openliri/infra/permission/PermissionChecker';
+import {
+  setPermissionRuntimeDeps,
+  type Tool,
+} from '@openliri/infra/permission/PermissionChecker';
+
+/**
+ * 2026-12-04（跨平台 CI）：S6 要求 shell 风险工具「隔离自证」（`sandboxCoversAsk`）。
+ * Linux CI 无 Landlock helper ⇒ 真实 `BashTool` 自证为 false，本机必然 ask。
+ * 本文件只验证权限决策/Inbox 提交链路，**不应依赖平台沙箱能力** ⇒ 显式提供
+ * 「已自证隔离」的工具声明，把沙箱可用性从断言中解耦。
+ */
+const PROVEN_BASH = {
+  name: 'bash',
+  riskClass: 'shell',
+  sandboxCoversAsk: () => true,
+} as unknown as Tool;
 
 /** 权限规则持久化文件（addRule 会写入磁盘，测试前后备份/恢复隔离） */
 const RULE_FILE = join(resolvePermissionsDir(), 'tool_rules.json');
@@ -176,7 +191,7 @@ describe('PermissionManager 统一 Inbox 提交（P1-2）', () => {
     const result = await pm.checkPermissionForTool(
       'bash',
       { command: 'rm -rf /tmp/abc' },
-      { sessionId: 'session-1' }
+      { sessionId: 'session-1', tool: PROVEN_BASH }
     );
     expect(result.allowed).toBe(true);
     expect(submittedItems.length).toBe(0);

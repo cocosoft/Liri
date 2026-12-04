@@ -207,13 +207,39 @@ const SKIP_REGISTRY: SkipEntry[] = [
     severity: 'platform',
   },
   // 2026-11-27（SG-1）：REPL 集成新增第 6 处条件 skip（沙箱双向断言同样依赖本地 python）
+  // 2026-12-04（跨平台 CI）：条件从「仅 python 可用」扩为「python + 平台写隔离可用」
+  // （无 Landlock helper 的 runner 按 fail-closed 拒绝 REPL spawn，属能力缺失而非回归）。
   ...Array.from({ length: 6 }, (_, i) => ({
     file: 'app/tests/tools/repl.integration.test.ts',
-    match: '!pythonAvailable',
-    reason: `REPL 集成（第 ${i + 1} 处）—— 需本地 python`,
+    match: '!canSpawn',
+    reason: `REPL 集成（第 ${i + 1} 处）—— 需本地 python 且平台写隔离可用`,
     module: 'tools',
     severity: 'env' as SkipSeverity,
   })),
+  {
+    file: 'app/tests/tools/replSessionLifecycle.test.ts',
+    match: 'it.skipIf(!sandboxUsable)',
+    reason:
+      'REPL 真实 spawn 需平台写隔离；无 helper 的环境（如 ubuntu runner）按 fail-closed 拒绝启动',
+    module: 'tools',
+    severity: 'env',
+  },
+  {
+    file: 'app/tests/tools/bashApprovalPreview.test.ts',
+    match: "it.skipIf(process.platform !== 'win32')",
+    reason:
+      'Windows 批处理/PowerShell 语法在 POSIX 上语义不同（先命中路径安全门），仅 Windows 可断言',
+    module: 'tools',
+    severity: 'platform',
+  },
+  {
+    file: 'app/tests/tools/bashApprovalPreview.test.ts',
+    match: "it.skipIf(process.platform !== 'win32')",
+    reason:
+      '壳包裹 PowerShell 属 Windows 形态，POSIX 上命令语义不同，仅 Windows 可断言',
+    module: 'tools',
+    severity: 'platform',
+  },
   // 2026-11-27（C-2 收尾）：typescript 语言已移除（ts-node REPL 需 TTY，见 SG-7 ④）⇒ 该文件仅余 6 处 python 位点
 
   // ── 原 `app/src/**`（2026-11-13 query 拆包后已迁入 `app/tests/query/`）──────

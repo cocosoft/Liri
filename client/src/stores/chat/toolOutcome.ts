@@ -44,6 +44,14 @@ export interface ToolOutcomeSource {
   result?: unknown;
   /** 结构化失败归因（`not_found` 等，见 INV-EC-O2） */
   failureKind?: string;
+  /**
+   * 2026-12-04（真机 `session_mx750bpp9ba2bf2918`）：审批已回执的状态。
+   *
+   * `replied` + 无终态结果 = **续跑在飞**（批准后后端继续执行，结果尚未落盘）；
+   * 此时不得按「流已结束却无终态」判 `interrupted`，否则批准后立刻显示「已中断」。
+   * `expired` = 从未执行，仍按中断（未执行）展示。
+   */
+  approvalStatus?: "replied" | "expired";
 }
 
 export interface DeriveToolOutcomeOptions {
@@ -70,6 +78,9 @@ export function deriveToolOutcome(
   if (toolCall.pendingApproval === true && !resolved) return "pending_approval";
 
   if (toolCall.status === "running") {
+    // 2026-12-04：已批准 ⇒ 后端续跑中；结果未到不得判「中断」（真机：批准后组头
+    // 立即显示「已中断」，与审批卡「已批准，正在执行…」自相矛盾）。
+    if (toolCall.approvalStatus === "replied") return "running";
     return options.isStreaming === false ? "interrupted" : "running";
   }
   if (toolCall.status === "canceled") return "interrupted";

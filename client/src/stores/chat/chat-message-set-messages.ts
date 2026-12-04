@@ -376,15 +376,19 @@ async function reconcileResolvedToolApprovals(
         }
         msgChanged = true;
         changed = true;
+        const outcome = resolved.get(tc.inboxId);
+        // 2026-12-04（真机 `session_mx750bpp9ba2bf2918`）：`replied` 是**已批准、续跑在飞**
+        // （结果可能尚未落盘 / 在下一页），不得按「已中断」展示；`expired` 才从未执行。
+        const resuming = outcome === "replied";
         return {
           ...b,
+          isStreaming: resuming ? true : b.isStreaming,
           toolCall: {
             ...tc,
             pendingApproval: undefined,
             inboxId: undefined,
-            // 没有终态结果：状态置空 ⇒ 组头按「已中断」渲染（不谎报完成/执行中）
-            status: undefined,
-            approvalStatus: resolved.get(tc.inboxId),
+            status: resuming ? ("running" as const) : undefined,
+            approvalStatus: outcome,
           },
         };
       });

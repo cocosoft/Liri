@@ -8,7 +8,6 @@
       "app/src/agent/harness/index.ts",
       "app/src/agent/ResultClassifier.ts",
       "app/src/ai/providers/ModelFetcher.ts",
-      "app/src/chat/ChatManager.ts",
       "app/src/chat/launchers/PdcaLauncher.ts",
       "app/src/chat/orchestrator/ChatOrchestrator.ts",
       "app/src/chat/reactEventsToChunks.ts",
@@ -1141,6 +1140,7 @@
       "client/src/components/views/NotificationPanel.tsx",
       "client/src/hooks/useNotificationSSE.ts",
       "client/src/stores/chat/chat-message-set-messages.ts",
+      "client/src/stores/chat/toolOutcome.ts",
       "client/src/stores/notificationStore.ts",
       "client/src/types/message.ts",
       "client/src/types/notification.ts",
@@ -1902,6 +1902,7 @@
       "client/src/components/ChatArea/InboxBlock.tsx",
       "client/src/stores/chat/chat-message-set-messages.ts",
       "client/src/stores/chat/chat-message-shared.ts",
+      "client/src/stores/chat/toolOutcome.ts",
       "client/src/types/message.ts",
       "packages/query/src/query/TAORLoop.ts",
       "packages/service/src/runtime/api/approvalBlockSelection.ts"
@@ -2018,6 +2019,7 @@
       "client/src/services/videoService.ts",
       "client/src/stores/agent/agent-list.slice.ts",
       "client/src/stores/chat/chat-message-set-messages.ts",
+      "client/src/stores/chat/chat-message-shared.ts",
       "client/src/stores/chat/chat-message-stream.ts",
       "client/src/stores/chat/chat-toolcall.slice.ts",
       "client/src/stores/chat/deriveConversationBlocks.ts",
@@ -2452,8 +2454,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2026-12-03 P1-1：Dream 周期结论映射表以 DreamCycleStatus 词作 case 键（status → loop_ 前缀），属显式映射而非状态写入",
-  "generatedAt": "2026-12-03T02:16:48.658Z",
+  "reason": "2026-12-04 审批后续跑状态：toolOutcome/chat-message-shared 中的 running/replied/expired 属 ToolCall 既有状态词汇，用于区分「已批准执行中」与「中断/未执行」",
+  "generatedAt": "2026-12-04T05:53:13.900Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

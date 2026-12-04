@@ -512,6 +512,11 @@ describe("markApprovalResolvedInMessages（审批提交后即时对账）", () =
     expect(blocks[0].inboxData?.status).toBe("replied");
     expect(blocks[1].toolCall?.pendingApproval).toBeUndefined();
     expect(blocks[1].toolCall?.inboxId).toBeUndefined();
+    // 2026-12-04：回执成功 ⇒ 后端续跑在飞，必须保留"进行中"语义（否则组头显示「已中断」，
+    // 与审批卡「✅ 已批准，正在执行…」矛盾）
+    expect(blocks[1].toolCall?.status).toBe("running");
+    expect(blocks[1].toolCall?.approvalStatus).toBe("replied");
+    expect(blocks[1].isStreaming).toBe(true);
     expect(hasPendingApproval(next)).toBe(false);
   });
 

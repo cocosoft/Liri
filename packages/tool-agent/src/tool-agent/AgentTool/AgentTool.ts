@@ -927,7 +927,8 @@ export class AgentTool implements Tool {
         },
       })),
       toolInstances: new Map(filteredPool.map((t) => [t.name, t])),
-      maxTurns: 50,
+      // P2-2（批次7）：轮次上限由 `SubAgentEngineConfig.defaultMaxTurns` 单一事实源
+      //（`DEFAULT_SUBAGENT_MAX_TURNS`）决定；调用侧不再写 50 覆盖。
       model: input.model,
       // 接线期③ ③-A（2026-09-24）：显式指派的角色（未指定 ⇒ 无分配边，不臆测）
       assignedRole: input.subagent_type,

@@ -66,6 +66,14 @@ import type { AgentInput, AgentType, SubTask } from './types';
 const logger = getLogger('tools:AgentTool');
 
 /**
+ * 批次 worker 轮次上限（包内常量）。
+ *
+ * 跨层约束：tool-agent 不得新增对 app/src（轮次上限模块）的反向依赖，
+ * 故此处保留具名常量；语义与 app 侧「批次扇出成本止损点」一致（有意低于单代理默认值）。
+ */
+const SWARM_WORKER_MAX_TURNS = 20;
+
+/**
  * O12-1：swarm 单个子任务的描述符解析结果。
  *
  * `error` 与 `systemPrompt` 互斥：解析失败 ⇒ 该任务 fail-closed（不执行）。
@@ -384,7 +392,7 @@ export function buildSwarmExecutor(
       // O12-2：只读检索工具集（修复前恒空 ⇒ worker 无任何工具可用）
       tools: toolset.definitions,
       toolInstances: toolset.instances,
-      maxTurns: 20,
+      maxTurns: SWARM_WORKER_MAX_TURNS,
       // 批次显式模型优先；未指定 ⇒ 用角色推荐模型（与单代理路径同优先级）
       model: model ?? resolved?.model,
       // 接线期③ ③-A：该 worker **被指派的类型**（未声明 ⇒ 无分配边，不臆测为 'general'）

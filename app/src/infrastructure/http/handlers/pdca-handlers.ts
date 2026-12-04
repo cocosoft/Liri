@@ -22,9 +22,6 @@
 import type http from 'http';
 // C1（2026-10-09）：工作项 id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
-import { join } from 'path';
-import { existsSync, writeFileSync, readFileSync } from 'fs';
-import { resolvePyappHome } from '@openliri/infra/environment';
 import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 // R03-002：常量必须走模块出口（B 类运行参数统一由 infra constants 供值）
 import {
@@ -589,25 +586,21 @@ export async function handlePdcaStart(
     });
 
     // 关联到项目（归属打通）
+    // P0-1（2026-12-05）：`pdcaIds` 统一经 ProjectStore 写入（唯一写入口 +
+    // 同步读改写）；原实现直接读写 project.json，与 Store 形成两条写路径。
     if (projectId) {
       try {
-        const projPath = join(
-          resolvePyappHome(),
-          'projects',
+        const store = await (
+          await getCoreAPI().getWorkspaceOpsPort()
+        ).getProjectStore();
+        store.addPdca(projectId, taskId);
+      } catch (e) {
+        // 关联失败不影响编排启动，但必须留痕（不静默吞错）
+        logger.warn('pdca:project_link_failed', {
+          taskId,
           projectId,
-          'project.json'
-        );
-        if (existsSync(projPath)) {
-          const proj = JSON.parse(readFileSync(projPath, 'utf-8'));
-          if (!proj.pdcaIds) proj.pdcaIds = [];
-          if (!proj.pdcaIds.includes(taskId)) {
-            proj.pdcaIds.push(taskId);
-            proj.updatedAt = new Date().toISOString();
-            writeFileSync(projPath, JSON.stringify(proj, null, 2), 'utf-8');
-          }
-        }
-      } catch {
-        /* 项目关联失败不影响 PDCA 启动 */
+          error: String(e),
+        });
       }
     }
 

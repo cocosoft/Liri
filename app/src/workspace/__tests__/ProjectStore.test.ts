@@ -282,3 +282,136 @@ describe('ProjectStore 默认 sandboxPath 走注册表（P1，2026-11-03）', ()
     }
   });
 });
+
+/**
+ * P0-1（2026-12-05）：`pdcaIds` 单一写入口。
+ *
+ * 背景：启动编排曾经由 HTTP 处理器直接读改写 `project.json`，与
+ * `ProjectStore.addPdca()` 形成两条写路径。本组锁定 Store 的同步读改写语义：
+ * 连续/跨实例关联都不能丢 id。
+ */
+describe('ProjectStore.addPdca（P0-1 单一写入口）', () => {
+  const readPdcaIds = (liriDir: string, projectId: string): string[] => {
+    const raw = readFileSync(
+      join(liriDir, 'projects', projectId, 'project.json'),
+      'utf-8'
+    );
+    return (JSON.parse(raw) as { pdcaIds?: string[] }).pdcaIds ?? [];
+  };
+
+  it('连续关联两个任务 id 均保留', () => {
+    const { store, liriDir } = createIsolatedStore();
+    const project = store.create({
+      workspaceId: 'default',
+      name: '关联测试',
+      delaySandbox: true,
+    });
+
+    store.addPdca(project.id, 'pdca_a');
+    store.addPdca(project.id, 'pdca_b');
+
+    expect(readPdcaIds(liriDir, project.id)).toEqual(['pdca_a', 'pdca_b']);
+  });
+
+  it('跨实例关联不丢（无跨调用内存缓存）', () => {
+    const { store, liriDir } = createIsolatedStore();
+    const project = store.create({
+      workspaceId: 'default',
+      name: '跨实例',
+      delaySandbox: true,
+    });
+
+    store.addPdca(project.id, 'pdca_a');
+    const second = new ProjectStore(liriDir, new WorkItemStore(liriDir));
+    second.addPdca(project.id, 'pdca_b');
+
+    expect(readPdcaIds(liriDir, project.id)).toEqual(['pdca_a', 'pdca_b']);
+  });
+
+  it('重复关联同一 id 幂等', () => {
+    const { store, liriDir } = createIsolatedStore();
+    const project = store.create({
+      workspaceId: 'default',
+      name: '幂等',
+      delaySandbox: true,
+    });
+
+    store.addPdca(project.id, 'pdca_a');
+    store.addPdca(project.id, 'pdca_a');
+
+    expect(readPdcaIds(liriDir, project.id)).toEqual(['pdca_a']);
+  });
+
+  it('项目不存在返回 null', () => {
+    const { store } = createIsolatedStore();
+    expect(store.addPdca('proj_missing', 'pdca_a')).toBeNull();
+  });
+});
+
+/**
+ * P1-4（2026-12-05）：编排阶段快照写入。
+ *
+ * 快照只服务项目上下文注入；`lastFailedAt` 必须在阶段推进时保留，
+ * 否则“最近失败”会被下一次 running 冲掉。
+ */
+describe('ProjectStore.setPdcaSnapshot（P1-4）', () => {
+  const readSnapshot = (
+    liriDir: string,
+    projectId: string
+  ): Record<string, unknown> | undefined => {
+    const raw = readFileSync(
+      join(liriDir, 'projects', projectId, 'project.json'),
+      'utf-8'
+    );
+    return (JSON.parse(raw) as { pdcaSnapshot?: Record<string, unknown> })
+      .pdcaSnapshot;
+  };
+
+  it('写入阶段/状态/待审批', () => {
+    const { store, liriDir } = createIsolatedStore();
+    const project = store.create({
+      workspaceId: 'default',
+      name: '快照',
+      delaySandbox: true,
+    });
+
+    store.setPdcaSnapshot(project.id, {
+      taskId: 'pdca_a',
+      stage: 'plan_pending',
+      status: 'running',
+      awaitingApproval: true,
+    });
+
+    const snapshot = readSnapshot(liriDir, project.id);
+    expect(snapshot).toMatchObject({
+      taskId: 'pdca_a',
+      stage: 'plan_pending',
+      status: 'running',
+      awaitingApproval: true,
+    });
+  });
+
+  it('未传 lastFailedAt 时保留旧值', () => {
+    const { store, liriDir } = createIsolatedStore();
+    const project = store.create({
+      workspaceId: 'default',
+      name: '快照保留',
+      delaySandbox: true,
+    });
+
+    const failedAt = new Date().toISOString();
+    store.setPdcaSnapshot(project.id, {
+      taskId: 'pdca_a',
+      stage: 'execute',
+      lastFailedAt: failedAt,
+    });
+    expect(readSnapshot(liriDir, project.id)?.lastFailedAt).toBe(failedAt);
+
+    store.setPdcaSnapshot(project.id, {
+      taskId: 'pdca_a',
+      stage: 'review',
+      status: 'running',
+    });
+    expect(readSnapshot(liriDir, project.id)?.lastFailedAt).toBe(failedAt);
+  });
+});

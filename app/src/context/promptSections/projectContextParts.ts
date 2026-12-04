@@ -54,6 +54,22 @@ export function buildProjectPhaseInfo(projectId: string): string {
       );
       if (pdcaCount > 0) lines.push(`**PDCA 任务**: ${pdcaCount} 个`);
       if (workItemCount > 0) lines.push(`**工作项**: ${workItemCount} 个`);
+      // P1-4：编排阶段快照（由 pdca:stage:* 事件写入，读取期不做远程查询）
+      const pdcaSnapshot = project.pdcaSnapshot;
+      if (pdcaSnapshot) {
+        const snapshotParts: string[] = [];
+        if (pdcaSnapshot.stage)
+          snapshotParts.push(`阶段 ${pdcaSnapshot.stage}`);
+        if (pdcaSnapshot.status)
+          snapshotParts.push(`状态 ${pdcaSnapshot.status}`);
+        if (pdcaSnapshot.awaitingApproval) snapshotParts.push('待审批');
+        if (pdcaSnapshot.lastFailedAt) {
+          snapshotParts.push(`最近失败 ${pdcaSnapshot.lastFailedAt}`);
+        }
+        if (snapshotParts.length > 0) {
+          lines.push(`**编排**: ${snapshotParts.join(' / ')}`);
+        }
+      }
       if (project.status === 'completed') lines.push('**状态**: 已完成');
       if (lines.length > 0) {
         phaseInfo = '\n\n## 项目状态\n\n' + lines.join('\n');

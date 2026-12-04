@@ -56,6 +56,11 @@ export interface ProjectStorePort {
   update(projectId: string, updates: Record<string, unknown>): unknown;
   delete(projectId: string): boolean;
   /**
+   * P0-1（2026-12-05）：把编排任务关联到项目（`pdcaIds` 唯一写入口）。
+   * 同步读改写；项目不存在返回 `null`。
+   */
+  addPdca(projectId: string, pdcaId: string): unknown;
+  /**
    * §九（2026-11-03）：项目「重新定位」—— 只改指向，不搬文件。
    * 目标必须已存在且是目录（由 `ProjectStore.relocate` 校验）；`null` = 项目不存在。
    */

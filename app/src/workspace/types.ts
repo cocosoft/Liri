@@ -257,6 +257,26 @@ export type {
   ProjectContext,
 } from '@shared/types/project-context';
 
+/**
+ * P1-4（2026-12-05）：最近一次编排阶段快照。
+ *
+ * 只存“当前阶段 / 状态 / 是否待审批 / 最近失败时间”，不存步骤明细；
+ * 写入点在 `pdca:stage:*` 事件（见 `workspace/projectPdcaSnapshot.ts`），
+ * 读取点在项目上下文注入（`context/promptSections/projectContextParts.ts`）。
+ */
+export interface ProjectPdcaSnapshot {
+  taskId?: string;
+  /** 编排阶段（plan / execute / review / decide / plan_pending 等） */
+  stage?: string;
+  /** 阶段状态（started / running / completed / failed / cancelled 等） */
+  status?: string;
+  /** 是否处于待审批 */
+  awaitingApproval: boolean;
+  /** 最近一次失败时间（ISO） */
+  lastFailedAt?: string;
+  updatedAt: string;
+}
+
 /** 项目 */
 export interface Project {
   /** 唯一标识 */
@@ -275,6 +295,8 @@ export interface Project {
   workItemIds: string[];
   /** 关联的 PDCA 任务 ID 列表 */
   pdcaIds: string[];
+  /** P1-4：最近一次编排阶段快照（项目上下文注入用） */
+  pdcaSnapshot?: ProjectPdcaSnapshot;
   /** 项目级规则文件路径（相对于 .liri/） */
   rulesFile?: string;
   /** 项目模板类型 */

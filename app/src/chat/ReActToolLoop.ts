@@ -16,7 +16,7 @@
  *  A. 首轮 currentToolCalls 直接执行（流式主路径 LLM 已产出 tool_calls，禁止重复调 LLM）
  *  B. 工具结果消息落盘（createToolResultMessage + addAndPersistMessage）
  *  C. 下一轮消息回填（buildToolRoundMessages）+ 轮次推进（nextRound）+ unifiedTracker
- *  D. LLM 结果：stripBareExploration 清洗 + tool_calls metadata + 助手消息落盘 + recordTurn
+ *  D. LLM 结果：stripBareExploration 清洗 + tool_calls metadata + 助手消息落盘
  *  E. 流式 LLM：完整清洗链（think 标签/图片修复/scrubber/orphan 标签）+ onStream + usage 上报
  *  F. 非流式 LLM：tools 参数透传（toolDefinitions）
  *  G. 流式检查点（streamingCheckpoint.onToolCompleted）+ completedToolCallIds 维护
@@ -752,9 +752,8 @@ export class ReActToolLoop extends ReActLoop<
       this.loopState.assistantMessage = assistantMsg;
     }
 
-    // 4. LoopDetector 记录轮次（对齐旧类 recordTurn(currentToolCalls.length > 0)）
-    this.ctx.loopDetector.recordTurn(toolCalls.length > 0);
-
+    // LoopDetector 的 no_tool_call 连击只由 TAOR 判定（run 内可跨轮累计）；
+    // 流式路径一旦"无工具调用"即收尾，连击结构上不可能累积 ⇒ 不再写该计数。
     return {
       text: cleanContent,
       toolCalls,

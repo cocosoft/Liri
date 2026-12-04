@@ -28,7 +28,18 @@ import type { AIProvider } from '@modules/ai';
 import { estimateMessagesTokens, providerRegistry } from '@modules/ai';
 import { resolveModelRoute, RouteKey } from '@modules/ai';
 // G-2/E（2026-10-11）：子代理用量计入每日预算（`recordDailyBudgetFromUsage` 是非 chat 管线的唯一计账助手）
-import { ReActLoop, recordDailyBudgetFromUsage } from '@modules/query';
+// P0-2（批次2）：逐轮日预算闸门复用同一个预算单例（与 chat / TAOR 同源）
+import {
+  ReActLoop,
+  getDailyBudget,
+  recordDailyBudgetFromUsage,
+} from '@modules/query';
+// P0-1（批次1）：steering 注入复用会话的**唯一**片段渲染入口（CC-06：禁止调用方手写前缀）
+import {
+  createFragment,
+  renderFragment,
+  FRAGMENT_KIND_FIELD,
+} from '@modules/context';
 // P2-1（2026-10-27）：子代理与主循环**同阈值**（单一事实源在 ReActLoop）
 import {
   DEFAULT_MAX_CONSECUTIVE_INVALID_TURNS,
@@ -43,6 +54,7 @@ import type {
   ToolCallEntry,
   ToolResultEntry,
   ReActEvent,
+  SteeringEntry,
   TerminationReason,
 } from '@modules/query';
 import {
@@ -1073,6 +1085,48 @@ class SubAgentLoop extends ReActLoop<
       maxConsecutiveBlockedTurns: DEFAULT_MAX_CONSECUTIVE_BLOCKED_TURNS,
       abortSignal: opts.abortSignal,
     });
+  }
+
+  /**
+   * P0-1（批次1，2026-12-04）：把骨架产生的 steering 注入子代理上下文。
+   *
+   * 修复前：`ReActLoop` 在「外部抓取卡住 / 探索预算到顶 / 探索疲劳」时会 `queueSteering()`，
+   * 但本子类未覆写 `onSteering`（默认 no-op）⇒ 条目被移出队列后**静默丢弃**，
+   * 模型永远收不到纠偏指令，只能等熔断或 maxTurns 收尾。
+   *
+   * 渲染复用会话侧唯一入口（`createFragment` / `renderFragment`，CC-06），并带
+   * `fragmentKind` 标记（CS02：读取侧按标记判别，不做前缀字符串匹配）。
+   * 子代理消息本身不落会话事件日志 ⇒ 进度面经既有 `onThinkingDelta` 透出，不新增事件类型。
+   */
+  protected override async onSteering(entries: SteeringEntry[]): Promise<void> {
+    for (const entry of entries) {
+      const rendered = renderFragment(
+        createFragment({ kind: 'steering', text: entry.text })
+      );
+      const message: Record<string, unknown> = {
+        role: 'user',
+        content: rendered,
+        [FRAGMENT_KIND_FIELD]: 'steering',
+      };
+      this.opts.messages.push(message as unknown as ChatMessage);
+      this.opts.onThinkingDelta?.(rendered, this.state.iteration);
+    }
+  }
+
+  /**
+   * P0-2（批次2，2026-12-04）：逐轮复检**日预算**（进程级日额度，与 `config.budget`
+   * 的上下文窗口预算正交）。
+   *
+   * 修复前：子代理只在派生前闸门一次；运行中额度转 `locked` 时只能靠 `callLLM` 内的
+   * `assertEntryBudget` **抛错**，骨架把它归为 `reasoning_error`（且子代理终止文案未覆盖
+   * 该原因）⇒ 既不是 `budget_exhausted`，也没有可读归因。
+   *
+   * 现由骨架在每轮 reason 前判定；耗尽 ⇒ 置 `budget_exhausted` 相位并正常收尾。
+   * `callLLM` 内的 `assertEntryBudget` 保留为调用边界的最后一道硬闸（同一判定式），
+   * 两者不是两套规则（INV-EC-A1：预检与执行同源）。
+   */
+  protected override dailyBudgetAllowsNextTurn(): boolean {
+    return getDailyBudget().canExecute(this.opts.toolContext?.sessionId);
   }
 
   protected async *reason(

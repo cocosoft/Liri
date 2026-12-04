@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AIProvider, ChatResponse } from '@modules/ai';
+import { PermissionManager, PermissionMode } from '@openliri/infra/permission';
 import { SubAgentEngine } from '@openliri/tool-agent/AgentTool/SubAgentEngine';
 import { createAgentTool } from '@openliri/tool-agent/AgentTool/AgentTool';
 import {
@@ -160,6 +161,68 @@ describe('T11：子代理计账与闸门（G-2/E）', () => {
 
     expect(chatCalls).toBe(0);
     expect(result.completed).toBe(false);
+  });
+
+  it('P0-2（批次2）：运行中额度转 locked ⇒ 下一轮以 budget_exhausted 收尾', async () => {
+    const pm = PermissionManager.getInstance();
+    const previousMode = pm.getMode();
+    pm.setMode(PermissionMode.BYPASS);
+    try {
+      const budget = getDailyBudget();
+      budget.setLimitUsd(1);
+
+      let round = 0;
+      const provider = makeFakeProvider();
+      // 第 1 轮已通过 `callLLM` 入口闸；在响应前把额度推入 locked，
+      // 模拟"本轮消耗后越界"——应由骨架的逐轮日预算钩子在下轮 reason 前收口。
+      provider.chat = async () => {
+        round++;
+        if (round === 1) budget.recordUsdUsage(2);
+        return {
+          content: '',
+          tool_calls: [
+            {
+              id: `budget-call-${round}`,
+              name: 'noop_tool',
+              arguments: { n: round },
+            },
+          ],
+          usage: {
+            prompt_tokens: 30,
+            completion_tokens: 20,
+            total_tokens: ROUND_USAGE,
+          },
+        } as unknown as ChatResponse;
+      };
+
+      const engine = new SubAgentEngine({ llmClientOverride: provider });
+      const result = await engine.execute({
+        agentId: 'p02-budget-gate',
+        systemPrompt: '你是测试 worker',
+        messages: [{ role: 'user', content: 'hi' }],
+        tools: [],
+        toolInstances: new Map([
+          [
+            'noop_tool',
+            {
+              name: 'noop_tool',
+              execute: async () => ({ success: true, output: 'ok' }),
+            },
+          ],
+        ]) as never,
+        maxTurns: 10,
+        model: 'fake-model',
+        toolContext: { sessionId: SID } as never,
+      });
+
+      expect(result.completed).toBe(false);
+      expect(result.terminationReason).toBe('budget_exhausted');
+      // 第 2 轮在 reason 之前即被拦住 ⇒ 只发生 1 次 provider 调用
+      expect(result.turnsUsed).toBe(1);
+      expect(round).toBe(1);
+    } finally {
+      pm.setMode(previousMode);
+    }
   });
 
   it('接线守卫：直调路径（runDirectCall）用量亦计入日预算', () => {

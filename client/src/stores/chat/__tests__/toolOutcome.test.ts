@@ -50,6 +50,33 @@ describe("deriveToolOutcome（工具结果态单一派生）", () => {
     expect(deriveToolOutcome({ status: "running" })).toBe("running");
   });
 
+  it("已批准续跑在飞（approvalStatus=replied）⇒ running，不判中断（2026-12-04 真机）", () => {
+    // 批准后后端续跑、结果尚未落盘：流已结束但这是合法的"在飞"，不得显示「已中断」
+    expect(
+      deriveToolOutcome(
+        { status: "running", approvalStatus: "replied" },
+        { isStreaming: false },
+      ),
+    ).toBe("running");
+    // 过期 = 从未执行 ⇒ 仍是中断（未执行）
+    expect(
+      deriveToolOutcome(
+        { status: "running", approvalStatus: "expired" },
+        { isStreaming: false },
+      ),
+    ).toBe("interrupted");
+    // 组头同一派生（不得与审批卡「已批准，正在执行…」矛盾）
+    expect(
+      deriveGroupOutcome([
+        {
+          type: "tool_call",
+          isStreaming: false,
+          toolCall: { status: "running", approvalStatus: "replied" },
+        },
+      ]),
+    ).toBe("running");
+  });
+
   it("终态：failed / completed / canceled", () => {
     expect(deriveToolOutcome({ status: "failed" })).toBe("failed");
     expect(deriveToolOutcome({ status: "completed" })).toBe("completed");

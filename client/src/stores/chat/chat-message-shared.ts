@@ -394,12 +394,26 @@ export function markApprovalResolvedInMessages<
         block.toolCall.pendingApproval === true
       ) {
         blockChanged = true;
+        // 2026-12-04（真机 `session_mx750bpp9ba2bf2918`）：回执成功 ⇒ 后端续跑在飞。
+        // 只清 `pendingApproval` 会让 `deriveToolOutcome` 按「流已结束却无终态」判
+        // `interrupted` ⇒ 审批卡写「✅ 已批准，正在执行…」、组头同时写「已中断」。
+        // 这里显式保留进行中语义（`status=running` + `approvalStatus=replied`）。
+        const inFlight =
+          block.toolCall.status === undefined ||
+          block.toolCall.status === "running";
         return {
           ...block,
+          isStreaming: inFlight ? true : block.isStreaming,
           toolCall: {
             ...block.toolCall,
             pendingApproval: undefined,
             inboxId: undefined,
+            ...(inFlight
+              ? {
+                  status: "running" as const,
+                  approvalStatus: "replied" as const,
+                }
+              : {}),
           },
         };
       }

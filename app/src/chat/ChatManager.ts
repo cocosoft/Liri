@@ -218,7 +218,6 @@ import type { MemorySessionContext } from '@openliri/infra/memory/types/SessionC
 import { QueryEngine, createQueryEngine } from '@modules/query';
 import {
   TokenBudgetController,
-  TokenBudgetStatus,
   type TokenBudgetParams,
   getDefaultTokenBudget,
 } from '@modules/tokenBudget';
@@ -235,12 +234,6 @@ import {
 import { registerDefaultOutputGuards } from './outputGuards/index.js';
 import { compactionOrchestrator } from '@modules/context';
 import { FileCheckpointStorage } from '@modules/session';
-import {
-  StopHookManager,
-  createStopHookManager,
-  DEFAULT_STOP_HOOK_PRIORITIES,
-} from '@modules/query';
-import type { StopHookReason } from '@modules/query';
 import { TAORLoop } from '@modules/query';
 import { createChatAgentLoop } from './createAgentLoop.js';
 // B1-4 验收缝：仅用于类型标注（启动钩子的可注入实例）
@@ -548,11 +541,6 @@ export class ChatManagerImpl implements ChatManager {
   }
 
   /**
-   * 停止钩子管理器（Phase 2：预算检查统一入口）
-   */
-  private stopHookManager: StopHookManager;
-
-  /**
    * Tracker feature flags（默认 false，灰度控制）
    */
   private readonly ENABLE_TELEMETRY =
@@ -845,8 +833,6 @@ export class ChatManagerImpl implements ChatManager {
       registerEventBufferFlusher,
       registerCleanShutdownHandler,
     });
-    this.stopHookManager = createStopHookManager();
-    this._registerStopHooks();
 
     // issue #8 · Cut C / #16：子门面装配外移（顺序不变）+ 宿主端口单点断言与契约守卫
     wireChatFacades(asWiringHost<FacadeWiringHost>(this));
@@ -1207,22 +1193,6 @@ export class ChatManagerImpl implements ChatManager {
    */
   async initialize(): Promise<void> {
     await this._bootstrap.initialize();
-  }
-
-  /**
-   * 注册停止钩子（预算告警 → 压缩/停止）
-   */
-  private _registerStopHooks(): void {
-    this.stopHookManager.registerHook({
-      name: 'token_budget_guard',
-      priority: DEFAULT_STOP_HOOK_PRIORITIES.HIGH,
-      hook: async (ctx) => {
-        const status = this.tokenBudget.checkBudget();
-        if (status === TokenBudgetStatus.EXCEEDED) {
-          ctx.reason = 'aborted';
-        }
-      },
-    });
   }
 
   /**

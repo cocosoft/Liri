@@ -114,7 +114,10 @@ import {
   ensureContextWithinBudget,
   truncateMessagesHead,
 } from './taor/helpers.js';
-import { registerDefaultStopHooks } from './taor/stopHooks.js';
+import {
+  registerDefaultStopHooks,
+  runStopHooks,
+} from './taor/stopHooks.js';
 import { extractPendingToolCallsFromMessages } from './taor/pendingToolCalls.js';
 import {
   handleTaorBudgetExhaustion,
@@ -315,7 +318,11 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     });
     // Phase 2: 运行日志记录器（默认激活，确保长程任务日志落盘）
     this.runLogger = createRunLogger();
-    this.registerDefaultStopHooks();
+    // spec §42：注册逻辑外迁 `./taor/stopHooks`；仅注入两处只读宿主状态。
+    registerDefaultStopHooks(this.stopHookManager, {
+      getTurnCount: () => this.turnCount,
+      getStartTime: () => this.startTime,
+    });
   }
   /**
    * 13-P1-3（2026-10-05）：应用 **pattern 执行配方** → 验证器配置（供装配点调用）。
@@ -329,21 +336,6 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
   /** 2026-11-03：撤销 Pattern 配方（门控关闭时）⇒ 回到构造期验证器配置。 */
   resetVerifierConfig(): void {
     this.verifier.resetConfig();
-  }
-
-  private registerDefaultStopHooks(): void {
-    // spec §42：注册逻辑外迁 `./taor/stopHooks`；仅注入两处宿主状态
-    //（`turnCount` / `startTime` 读；三守卫 reset 写）⇒ 钩子名、优先级、日志文案
-    // 与拆分前**逐字一致**。
-    registerDefaultStopHooks(this.stopHookManager, {
-      getTurnCount: () => this.turnCount,
-      getStartTime: () => this.startTime,
-      resetGuards: () => {
-        this.errorRecovery.resetAll();
-        this.circuitBreaker.reset();
-        this.loopDetector.reset();
-      },
-    });
   }
 
   registerStopHook(hook: StopHook): void {
@@ -1324,6 +1316,14 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       void this._queueCheckpointFlush();
     }
 
+    // P1-1（批次4）：执行已注册的停止钩子（观测/清理面；reason 与 stopReason 同源）。
+    runStopHooks(this.stopHookManager, {
+      sessionId: this.taorConfig.sessionId,
+      reason: this.stopReason,
+      turnCount: this.turnCount,
+      durationMs: totalDuration,
+    });
+
     return {
       turnCount: this.turnCount,
       totalTokens: finalBudget.currentTokens,
@@ -1964,7 +1964,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     this.resumedCheckpointId = null;
     this.steeringQueue = [];
     // A2/A3（2026-09-04）：run 级守卫确定路径清理——上一条消息的熔断/疲劳/重试
-    // 记录不再污染下一条消息；不再依赖从不执行的 stopHook(taor_cleanup)。
+    // 记录不再污染下一条消息；守卫复位在确定路径完成（不依赖 stopHook）。
     // 决策：loopDetector/errorRecovery/circuitBreaker/fileIOLoopDetector/verifier
     // 为 run 级噪音 → reset；dailyBudget 为跨 run 总量护栏 → 保留。
     this.loopDetector.reset();

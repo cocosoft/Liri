@@ -36,6 +36,7 @@
  */
 import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import { useOrchestrationStore } from "@/stores/orchestrationStore";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useChatStore } from "@/stores/chat";
@@ -126,6 +127,29 @@ function DetailsButton(): ReactNode {
   );
 }
 
+/**
+ * P1-3：自动升级后提供“查看项目”入口。
+ * 仅有真实 `projectId` 时渲染；不造假链接。
+ */
+function ProjectLinkButton({ projectId }: { projectId?: string }): ReactNode {
+  // 无项目 id 时不进入内层组件：避免在无 Router 的渲染环境里调用 useNavigate
+  return projectId ? <ProjectLinkButtonInner projectId={projectId} /> : null;
+}
+
+function ProjectLinkButtonInner({ projectId }: { projectId: string }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  return (
+    <button
+      type="button"
+      onClick={() => navigate(`/projects/${projectId}`)}
+      className="shrink-0 text-[10px] text-blue-600 dark:text-blue-400 hover:underline"
+    >
+      {t("chat.pdcaOpenProject")}
+    </button>
+  );
+}
+
 /** PDCA 内嵌卡片：快照 + 实时进度 */
 export default function PdcaWorkflowCard({
   blockId,
@@ -153,6 +177,7 @@ export default function PdcaWorkflowCard({
         primary={info.primary}
         statusText={statusText}
         failed={info.failed}
+        projectId={liveEv.projectId}
         // 2026-11-24（批次 5 / C3）：终态事件（complete/fail）不再渲染运行脉冲
         active={!isTerminalPdcaEvent(liveEv)}
       />
@@ -184,6 +209,7 @@ export default function PdcaWorkflowCard({
         )}
       </div>
       {/* 批次 14（P2-A）：详情入口 —— 百分比 / 计数 / 步骤明细只在抽屉 */}
+      <ProjectLinkButton projectId={data.projectId} />
       <DetailsButton />
     </div>
   );
@@ -196,6 +222,7 @@ function LivePdcaCard({
   statusText,
   failed,
   active,
+  projectId,
 }: {
   evMeta?: StageMeta;
   primary: string;
@@ -203,6 +230,7 @@ function LivePdcaCard({
   failed: boolean;
   /** 编排是否仍在进行（终态事件 ⇒ false：只显示静态点，不再脉冲） */
   active: boolean;
+  projectId?: string;
 }): ReactNode {
   const { t } = useTranslation();
   const meta = evMeta ?? FALLBACK_META;
@@ -234,6 +262,7 @@ function LivePdcaCard({
         </span>
       )}
       {/* 批次 14（P2-A）：详情入口 —— 本卡不再显示进度百分比 */}
+      <ProjectLinkButton projectId={projectId} />
       <DetailsButton />
     </div>
   );

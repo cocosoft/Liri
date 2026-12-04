@@ -4,6 +4,7 @@
  */
 import { httpLegacy as http } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
+import { isRootPdcaTaskId } from "../utils/projectPdca";
 
 /* ========== 计划管理 ========== */
 
@@ -198,6 +199,11 @@ export interface PdcaListResult {
   offset: number;
 }
 
+/** 启动结果（P0-2：结构化，失败原因不再被吞） */
+export type PdcaStartResult =
+  | { ok: true; taskId: string }
+  | { ok: false; error: string };
+
 /**
  * 从列表里挑**主链** taskId（批次 15 / P2-D 收尾）。
  *
@@ -210,7 +216,7 @@ export function pickRootTaskId(items: { taskId?: string }[]): string | null {
   for (const it of items) {
     const id = it.taskId;
     if (!id) continue;
-    if (id.startsWith("pdca_") && id.split("_").length === 2) return id;
+    if (isRootPdcaTaskId(id)) return id;
   }
   return items.find((it) => it.taskId)?.taskId ?? null;
 }
@@ -227,6 +233,32 @@ export const pdcaService = {
       return { items: [], total: 0, limit: 0, offset: 0 };
     } catch {
       return { items: [], total: 0, limit: 0, offset: 0 };
+    }
+  },
+
+  /**
+   * 严格列表查询（P0-2 准入专用）：**不吞错**。
+   *
+   * 与 `list()` 的区别仅在错误语义：`list()` 为轮询展示做了尽力而为（失败返回空），
+   * 而项目级“单活跃”门禁必须能区分“已知为空”和“查询失败”（fail-closed）。
+   */
+  listStrict: async (
+    projectId?: string,
+  ): Promise<
+    | { ok: true; items: PdcaStatus[]; total: number }
+    | { ok: false; error: string }
+  > => {
+    try {
+      const res = await http.post<PdcaListResult>(
+        ENDPOINTS.pdca.list,
+        projectId ? { projectId } : {},
+      );
+      if (!res || !Array.isArray(res.items)) {
+        return { ok: false, error: "invalid_response" };
+      }
+      return { ok: true, items: res.items, total: res.total ?? res.items.length };
+    } catch (e) {
+      return { ok: false, error: String(e) };
     }
   },
 
@@ -261,19 +293,31 @@ export const pdcaService = {
     }
   },
 
-  /** 启动 PDCA */
+  /**
+   * 启动 PDCA（结构化结果）。
+   *
+   * P0-2：失败不再被吞成 `null` —— 调用方需要区分网络失败 / 后端拒绝 / 无 taskId，
+   * 才能在弹窗里保留具体错误（方案 §5.6）。
+   */
   start: async (
     description: string,
     sessionId?: string,
-  ): Promise<string | null> => {
+    options?: { projectId?: string },
+  ): Promise<PdcaStartResult> => {
     try {
-      const res = await http.post<{ taskId: string }>(ENDPOINTS.pdca.start, {
-        description,
-        sessionId,
-      });
-      return (res as { taskId?: string } | null)?.taskId ?? null;
-    } catch {
-      return null;
+      const body: Record<string, unknown> = { description, sessionId };
+      if (options?.projectId) body.projectId = options.projectId;
+      const res = await http.post<{ taskId?: string; error?: string }>(
+        ENDPOINTS.pdca.start,
+        body,
+      );
+      const taskId = res?.taskId;
+      if (!taskId) {
+        return { ok: false, error: res?.error ?? "missing_task_id" };
+      }
+      return { ok: true, taskId };
+    } catch (e) {
+      return { ok: false, error: String(e) };
     }
   },
 };

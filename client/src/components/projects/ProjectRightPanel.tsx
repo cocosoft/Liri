@@ -3,7 +3,7 @@
  *
  * P2-1：从 ProjectsPage 抽出，Tab 与 PDCA 状态由本组件自持；页面只控制显隐。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ProjectMaterialsPanel } from "@/components/project/ProjectMaterialsPanel";
 import { ProjectDeliverablesPanel } from "@/components/project/ProjectDeliverablesPanel";
@@ -11,10 +11,22 @@ import { ProjectHistoryPanel } from "@/components/project/ProjectHistoryPanel";
 import PlansPanel from "@/components/views/PlansPanel";
 import PdcaPipeline from "@/components/Agent/PdcaPipeline";
 import OrchestrationLivePanel from "@/components/Agent/OrchestrationLivePanel";
+import { ProjectPdcaStartDialog } from "@/components/projects/ProjectPdcaStartDialog";
+import { findLatestTaskCard } from "@/components/ChatArea/taskCardSnapshot";
+import { UNFINISHED_TASK_STATUSES } from "@/components/ChatArea/usePdcaStartEntry";
 import { useOrchestrationStore } from "@/stores/orchestrationStore";
+import { useRootStore } from "@/stores/root-store";
+import { useChatStore } from "@/stores/chat";
+import { usePlanTaskStore } from "@/stores/planTaskStore";
 import { pdcaService } from "@/services/planService";
 import type { PdcaStatus } from "@/services/planService";
 import { handleClientError } from "@/utils/handleError";
+import {
+  assessProjectPdcaGate,
+  resolveProjectPdcaSession,
+  selectActiveRootPdcaTasks,
+} from "@/utils/projectPdca";
+import { ensureProjectSession } from "@/utils/projectSession";
 
 /* ---------- PDCA 四阶段维度常量（1-5 P2，2026-09-04） ---------- */
 
@@ -104,6 +116,33 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
   const [selectedPdcaTaskId, setSelectedPdcaTaskId] = useState<string | null>(
     null,
   );
+  /** P0-2：启动编排的描述弹窗与提交态 */
+  const [showStartDialog, setShowStartDialog] = useState(false);
+  const [startDescription, setStartDescription] = useState("");
+  const [startSubmitting, setStartSubmitting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+  /** 准入门禁错误（列表查询失败 / 流式 / 会话不可用） */
+  const [gateError, setGateError] = useState<string | null>(null);
+  /** 启动成功后强制刷新一次列表 */
+  const [reloadTick, setReloadTick] = useState(0);
+
+  const worktrees = useRootStore((s) => s.worktrees);
+  const currentSessionId = useRootStore((s) => s.currentSessionId);
+  const chatSessions = useRootStore((s) => s.chatSessions);
+  const streamControllers = useChatStore((s) => s.streamControllers);
+  const pausedStreams = useChatStore((s) => s.pausedStreams);
+  const project = selectedProjectId
+    ? worktrees[selectedProjectId]
+    : undefined;
+
+  const streamingSessionIds = useMemo(
+    () =>
+      new Set([
+        ...Object.keys(streamControllers),
+        ...Object.keys(pausedStreams),
+      ]),
+    [streamControllers, pausedStreams],
+  );
 
   // 编排 tab 可见时轮询 5s（其余 tab 清空状态）
   useEffect(() => {
@@ -160,7 +199,7 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [selectedProjectId, tab, t]);
+  }, [selectedProjectId, tab, t, reloadTick]);
 
   /** 活跃（非终态）与历史（终态 phase）分区；终态判断用常量表，禁止字符串前缀判断 */
   const { activePdcaTasks, historyPdcaTasks } = useMemo(() => {
@@ -172,6 +211,163 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
     );
     return { activePdcaTasks: active, historyPdcaTasks: history };
   }, [pdcaTasks]);
+
+  /** 进行中的主链编排（子阶段归并，不重复计数） */
+  const activeRootTask = useMemo(
+    () =>
+      selectActiveRootPdcaTasks(pdcaTasks, (task) =>
+        Boolean(PDCA_TERMINAL_LABEL_KEY[task.phase ?? ""]),
+      )[0],
+    [pdcaTasks],
+  );
+
+  /** 按钮禁用预览：只检查目标会话，不使用全局 isStreaming */
+  const bindingPreview = useMemo(
+    () =>
+      selectedProjectId
+        ? resolveProjectPdcaSession({
+            projectId: selectedProjectId,
+            currentSessionId,
+            sessions: chatSessions,
+            streamingSessionIds,
+          })
+        : null,
+    [selectedProjectId, currentSessionId, chatSessions, streamingSessionIds],
+  );
+
+  const projectCompleted = project?.status === "completed";
+  const streamingBlocked =
+    bindingPreview?.kind === "denied" &&
+    bindingPreview.reason === "session-streaming";
+
+  const buildDefaultDescription = useCallback(() => {
+    const card = findLatestTaskCard(
+      useChatStore.getState().messages,
+      usePlanTaskStore.getState().tasks,
+    );
+    const unfinished = (card?.tasks ?? []).filter((task) =>
+      UNFINISHED_TASK_STATUSES.has(task.status),
+    );
+    const text = [
+      card?.title?.trim() ?? "",
+      unfinished.map((task) => task.name).filter(Boolean).join("；"),
+    ]
+      .filter(Boolean)
+      .join("：");
+    return text || project?.name || "";
+  }, [project?.name]);
+
+  const jumpToTask = useCallback(
+    async (task: { taskId: string; sessionId?: string }) => {
+      if (!selectedProjectId) return;
+      if (
+        task.sessionId &&
+        task.sessionId !== useRootStore.getState().currentSessionId
+      ) {
+        const ensured = await ensureProjectSession({
+          projectId: selectedProjectId,
+          projectName: project?.name ?? "",
+          targetSessionId: task.sessionId,
+        });
+        if (!ensured) {
+          setGateError(t("projects.pdcaSessionUnavailable"));
+          return;
+        }
+      }
+      setSelectedPdcaTaskId(task.taskId);
+    },
+    [selectedProjectId, project?.name, t],
+  );
+
+  const handleStartClick = useCallback(async () => {
+    if (!selectedProjectId) return;
+    setGateError(null);
+
+    // 1) 严格查询：失败 ⇒ fail-closed（不能当作“没有活跃编排”）
+    const list = await pdcaService.listStrict(selectedProjectId);
+    const gate = assessProjectPdcaGate({
+      listOk: list.ok,
+      tasks: list.ok ? list.items : [],
+      isTerminal: (task) =>
+        Boolean(PDCA_TERMINAL_LABEL_KEY[task.phase ?? ""]),
+    });
+    if (gate.kind === "blocked_unknown") {
+      setGateError(t("projects.pdcaUnknownState"));
+      return;
+    }
+    if (gate.kind === "jump") {
+      await jumpToTask(gate.task);
+      return;
+    }
+
+    // 2) 会话绑定：只用目标会话的流式状态
+    const root = useRootStore.getState();
+    const chat = useChatStore.getState();
+    const streaming = new Set([
+      ...Object.keys(chat.streamControllers),
+      ...Object.keys(chat.pausedStreams),
+    ]);
+    const resolution = resolveProjectPdcaSession({
+      projectId: selectedProjectId,
+      currentSessionId: root.currentSessionId,
+      sessions: root.chatSessions,
+      streamingSessionIds: streaming,
+    });
+    if (resolution.kind === "denied") {
+      setGateError(
+        resolution.reason === "session-streaming"
+          ? t("projects.pdcaStreamingBlocked")
+          : t("projects.pdcaSessionUnavailable"),
+      );
+      return;
+    }
+    if (resolution.kind === "switch" || resolution.kind === "create") {
+      const ensured = await ensureProjectSession({
+        projectId: selectedProjectId,
+        projectName: project?.name ?? "",
+        targetSessionId:
+          resolution.kind === "switch" ? resolution.sessionId : undefined,
+      });
+      if (!ensured) {
+        setGateError(t("projects.pdcaSessionCreateFailed"));
+        return;
+      }
+    }
+
+    setStartDescription(buildDefaultDescription());
+    setStartError(null);
+    setShowStartDialog(true);
+  }, [
+    selectedProjectId,
+    project?.name,
+    jumpToTask,
+    buildDefaultDescription,
+    t,
+  ]);
+
+  const handleConfirmStart = useCallback(async () => {
+    if (!selectedProjectId || startSubmitting) return;
+    const description = startDescription.trim();
+    if (!description) return;
+    const sessionId = useRootStore.getState().currentSessionId;
+    if (!sessionId) {
+      setStartError(t("projects.pdcaSessionUnavailable"));
+      return;
+    }
+    setStartSubmitting(true);
+    setStartError(null);
+    const result = await pdcaService.start(description, sessionId, {
+      projectId: selectedProjectId,
+    });
+    setStartSubmitting(false);
+    if (!result.ok) {
+      setStartError(result.error || t("projects.pdcaStartFailed"));
+      return;
+    }
+    setShowStartDialog(false);
+    setSelectedPdcaTaskId(result.taskId);
+    setReloadTick((n) => n + 1);
+  }, [selectedProjectId, startSubmitting, startDescription, t]);
 
   return (
     <aside className="w-72 border-l border-gray-200 dark:border-gray-700 flex flex-col flex-shrink-0 bg-white dark:bg-gray-900 max-xl:absolute max-xl:inset-y-0 max-xl:right-0 max-xl:z-30 max-xl:shadow-2xl">
@@ -216,6 +412,44 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
 
         {tab === "orchestration" && (
           <div className="flex flex-col h-full">
+            {/* P0-2：项目页启动编排入口（活跃时转为“查看”） */}
+            <div className="shrink-0 space-y-1.5 border-b border-gray-200 px-3 py-2 dark:border-gray-700">
+              <button
+                type="button"
+                onClick={() =>
+                  void (activeRootTask
+                    ? jumpToTask(activeRootTask)
+                    : handleStartClick())
+                }
+                disabled={
+                  !selectedProjectId ||
+                  startSubmitting ||
+                  (!activeRootTask && (projectCompleted || streamingBlocked))
+                }
+                title={
+                  projectCompleted
+                    ? t("projects.pdcaCompletedBlocked")
+                    : streamingBlocked
+                      ? t("projects.pdcaStreamingBlocked")
+                      : undefined
+                }
+                className="w-full rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300 dark:disabled:bg-gray-700"
+              >
+                {activeRootTask
+                  ? t("projects.pdcaViewRunning")
+                  : t("projects.pdcaNew")}
+              </button>
+              {gateError && (
+                <p className="text-[11px] text-red-600 dark:text-red-400">
+                  {gateError}
+                </p>
+              )}
+              {projectCompleted && activeRootTask && (
+                <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                  {t("projects.pdcaCompletedRunning")}
+                </p>
+              )}
+            </div>
             <div className="flex-1 overflow-y-auto min-h-0">
               <PlansPanel projectId={selectedProjectId ?? undefined} />
             </div>
@@ -369,6 +603,18 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
           </div>
         )}
       </div>
+
+      <ProjectPdcaStartDialog
+        open={showStartDialog}
+        value={startDescription}
+        onChange={setStartDescription}
+        submitting={startSubmitting}
+        error={startError}
+        onClose={() => {
+          if (!startSubmitting) setShowStartDialog(false);
+        }}
+        onConfirm={() => void handleConfirmStart()}
+      />
     </aside>
   );
 }

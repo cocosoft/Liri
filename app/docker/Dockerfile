@@ -72,6 +72,13 @@ COPY shared/ /shared/
 # 漏掉这一步会让 `bun build` 直接报模块缺失。
 COPY packages/ /packages/
 
+# 2026-12-04：根 workspace 依赖也必须在镜像内安装。
+# `app/tsconfig.json` 把 `@opentelemetry/api` 显式映射到
+# `packages/infra/node_modules/@opentelemetry/api`（**运行期只允许一份 OTel 实例**）；
+# 只装 app 依赖时该路径不存在 ⇒ `bun build` 报 TLS2307 / "Could not resolve"。
+COPY package.json bun.lock /
+RUN cd / && bun install --frozen-lockfile
+
 # 复制编译好的原生插件
 COPY --from=native-builder /libliri_native.so native/target/release/libliri_native.so
 

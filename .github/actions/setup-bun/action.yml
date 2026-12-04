@@ -46,15 +46,13 @@ runs:
     # 里解析。此前 CI 只装 `app` ⇒ 干净环境缺 `@opentelemetry/api`、根 `typescript`
     # 等，导致 Test Suite / 变体 / 命令测试 / 沙箱 / E2E 在 checkout 后即红。
     # 本地之所以绿，是因为开发机额外做过根安装（`packages/*/node_modules` 存在）。
+    #
+    # 2026-12-04（windows-latest 实证）：**不缓存**根 `node_modules`。
+    # Bun 的 `.bun/<pkg>/node_modules/<dep>` 链接目录经 actions/cache 取出后在 Windows
+    # 上读目录抛 `EPERM`（`gray-matter@4.0.3/node_modules/section-matter`），而
+    # `bun install` 见到目录已存在不会重建 ⇒ 整个 `bun test` 首文件即中止（1794 文件全错）。
+    # 依赖由 Bun 全局缓存加速，这里始终现场安装，换取可复现的干净树。
     # ---------------------------------------------------------------------
-    - name: Cache workspace node_modules
-      uses: actions/cache@v4
-      with:
-        path: |
-          node_modules
-          packages/*/node_modules
-        key: ${{ runner.os }}-bun-workspace-v1-${{ hashFiles('bun.lock') }}
-
     - name: Install workspace dependencies
       shell: bash
       run: bun install --frozen-lockfile

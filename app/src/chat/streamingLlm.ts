@@ -38,6 +38,7 @@ import {
 } from '@openliri/service/streaming';
 import { repairImageUrls, resolveMaxOutputTokens } from './services/ChatHelper';
 import { startRequest } from './services/requestBoundary';
+import { recoverTextualToolCalls } from './textualToolCalls';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('chat:reactToolLoop');
@@ -129,6 +130,22 @@ export class StreamingLlm {
     // 每轮 LLM 响应后向骨架预算记账（用 provider **真实** prompt_tokens；无预算时 no-op）
     this._chargeStreamBudget(this._usageOf(response));
     this._logNonStreamingReasoningShape(response);
+    // 2026-12-04：非流式同样兜底"工具调用写成正文"（DSML / invoke 块）
+    const textual = recoverTextualToolCalls(response.content ?? '');
+    if (textual) {
+      logger.info('reactToolLoop:textual_tool_calls_recovered', {
+        sessionId: this.deps.getCtx().session.id,
+        nonStreaming: true,
+        toolCallCount: textual.toolCalls.length,
+        tools: textual.toolCalls.map((tc) => tc.name),
+      });
+      return {
+        ...response,
+        content: textual.content,
+        tool_calls: textual.toolCalls,
+        stop_reason: 'tool_calls',
+      };
+    }
     return response;
   }
 
@@ -437,9 +454,22 @@ export class StreamingLlm {
         thinkingChunkCount,
       });
     }
-    const rawContent = reasoningOnly
+    let rawContent = reasoningOnly
       ? ''
       : (final.content ?? textChunks.join(''));
+
+    // 2026-12-04：文本工具调用还原（DSML / invoke 块被写进正文）。
+    // 必须在清洗链**之前**：清洗会剥掉 DSML 标记，之后就无法再解析。
+    const textual = recoverTextualToolCalls(rawContent);
+    if (textual) {
+      logger.info('reactToolLoop:textual_tool_calls_recovered', {
+        sessionId: this.deps.getCtx().session.id,
+        nonStreaming: false,
+        toolCallCount: textual.toolCalls.length,
+        tools: textual.toolCalls.map((tc) => tc.name),
+      });
+      rawContent = textual.content;
+    }
 
     // 清洗链：think 标签修复 → 图片修复 → strip think → scrubber → orphan 标签
     const repairedContent = ensureThinkResponseTags(
@@ -471,6 +501,10 @@ export class StreamingLlm {
     return {
       ...final,
       content: cleanContent,
+      // 文本工具调用还原成功 ⇒ 交给上层按真实 tool_calls 执行（否则本轮会被当成回答）
+      ...(textual
+        ? { tool_calls: textual.toolCalls, stop_reason: 'tool_calls' as const }
+        : {}),
     };
   }
 

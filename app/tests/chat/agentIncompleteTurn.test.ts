@@ -335,6 +335,63 @@ describe('内联 `<think>` 正文 ⇒ 归为 reasoning（不是 empty）', () =>
 });
 
 /**
+ * 2026-12-04（真机 `session_mx750bpp9ba2bf2918`）：模型把工具调用写成正文标记 ⇒
+ * 本轮零工具执行、却当正常回答交付（用户感知"只回复一次"）。
+ *
+ * 真机形态两类：
+ * - `<｜｜DSML｜｜ invoke name="glob">…</｜｜DSML｜｜ invoke>`（非流式/未清洗路径可见）；
+ * - `<bash>\n<command>dir "E:\…"</command>\n</bash>`（清洗链不认这两个标签，会原样落盘）。
+ */
+describe('工具调用写成正文标记 ⇒ malformed 续接', () => {
+  const malformedResult = (text: string): ReasonResult<ToolLoopContext> => ({
+    text,
+    toolCalls: [],
+    finishReason: 'stop',
+  });
+
+  const bashed =
+    '<bash>\n<command>dir "E:\\PY\\Documents\\CODES\\PY_APP"</command>\n</bash>';
+
+  it('DSML invoke 块 ⇒ 接管并注入「改用标准工具调用」', async () => {
+    const h = makeDeps();
+    const handled = await onIncompleteTurn(
+      malformedResult('我先确认工程位置。\n<｜｜DSML｜｜ invoke name="glob">'),
+      h.deps
+    );
+
+    expect(handled).toBe(true);
+    expect(h.retries.malformed).toBe(1);
+    expect(lastInstruction(h.messages)).toContain('标准工具调用');
+  });
+
+  it('★ `<bash><command>…` 伪工具块 ⇒ 接管（旧判据漏掉的形态）', async () => {
+    const h = makeDeps();
+    const handled = await onIncompleteTurn(malformedResult(bashed), h.deps);
+
+    expect(handled).toBe(true);
+    expect(h.retries.malformed).toBe(1);
+    expect(lastInstruction(h.messages)).toContain('标准工具调用');
+  });
+
+  it('第 2 次 malformed ⇒ 放手（每类 1 次，防死循环）', async () => {
+    const h = makeDeps();
+    await onIncompleteTurn(malformedResult(bashed), h.deps);
+    expect(await onIncompleteTurn(malformedResult(bashed), h.deps)).toBe(false);
+  });
+
+  it('负向对照：正文里只是提到 `<bash>`（无成对块）⇒ 不接管', async () => {
+    const h = makeDeps();
+    const handled = await onIncompleteTurn(
+      malformedResult('bash 工具的标签写作 <bash>，参数用 command 传入。'),
+      h.deps
+    );
+
+    expect(handled).toBe(false);
+    expect(h.messages).toHaveLength(0);
+  });
+});
+
+/**
  * 2026-11-21（P2-1 可选强制）：终稿已给出但 todo 仍有未完成项 ⇒ **一次性**收尾提醒。
  *
  * 真机 `session_mwpit6sk32d12fe50b`：6 步任务停在 `4/6`（最后一项 `in_progress`）。

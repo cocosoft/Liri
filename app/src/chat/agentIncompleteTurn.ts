@@ -47,10 +47,17 @@ const PLANNING_ONLY_RE =
  * 响应 `hasToolCalls=false` ⇒ 本轮没有任何工具被执行，但正文非空 ⇒ 旧判据视为"已完成"，
  * 用户拿到一段垃圾，且这段垃圾还会被 PDCA 当作任务描述继续下发。
  *
- * 判据刻意收窄（不碰正常正文）：只认 DeepSeek 特殊 token 残渣 `｜｜DSML｜｜`
- * 与标签名后跟多余引号的畸形开标签（如 `<bash">`）—— 两者都不会出现在合法正文里。
+ * 判据刻意收窄（不碰正常正文）：只认 DeepSeek 特殊 token 残渣 `｜｜DSML｜｜`、
+ * 标签名后跟多余引号的畸形开标签（如 `<bash">`），以及**成对出现的伪工具标签块**
+ * （如 `<bash><command>…</command></bash>`）—— 两者都不会出现在合法正文里。
+ *
+ * 2026-12-04（真机 `session_mx750bpp9ba2bf2918`）：模型把调用写成
+ *   `<bash>\n<command>dir "E:\…"</command>\n</bash>`
+ * 旧判据只认 `<bash">`（引号形态）⇒ 该轮被当正常回答交付，用户感知"只回复一次"。
+ * 因此补「伪工具标签块」形态；用成对结构（而非任意 `<bash>`）避免误伤正文里引用标签的正常回答。
  */
-const LEAKED_TOOL_MARKUP_RE = /｜｜DSML｜｜|<[a-z_]+"\s*>/i;
+const LEAKED_TOOL_MARKUP_RE =
+  /｜｜\s*DSML\s*｜｜|<[a-z_]+"\s*>|<(?:bash|powershell)[^>]*>\s*<(?:command|parameter)\b|<(?:command|parameter)\b[^>]*>[\s\S]*?<\/(?:command|parameter)\s*>/i;
 /** 工具调用标记泄漏的续接指令（每轮至多 1 次） */
 const MALFORMED_TOOL_MARKUP_RETRY_INSTRUCTION =
   '上一轮响应把工具调用写成了正文标记（如 <bash>、</｜｜DSML｜｜ …>），系统无法解析，' +

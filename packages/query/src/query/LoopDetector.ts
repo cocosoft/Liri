@@ -237,6 +237,13 @@ export class LoopDetector {
         ...config.detectors,
       };
     }
+    // P2-1（批次6，2026-12-04）：历史窗口必须能容纳阻断阈值。
+    // 默认 historySize=15 < criticalThreshold=20 ⇒ generic_repeat 永远只能到 warning，
+    // 配置里的 critical 形同虚设。此处按阈值抬高窗口（不改阈值语义）。
+    this.config.historySize = Math.max(
+      this.config.historySize,
+      this.config.criticalThreshold
+    );
   }
 
   /**

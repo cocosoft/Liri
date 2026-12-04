@@ -142,7 +142,7 @@ function showHelp(): CommandResult {
     '',
     '示例:',
     '  /subagent list',
-    '  /subagent info general-purpose',
+    '  /subagent info general',
     '  /subagent create my-agent "我的自定义助手"',
     '  /subagent create code-reviewer "代码审查助手" --tools "file_read,file_write,grep"',
     '  /subagent delete my-agent',

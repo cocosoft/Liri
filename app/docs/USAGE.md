@@ -955,7 +955,7 @@ Agent 按来源分组，高优先级覆盖低优先级同名 Agent：
 |------|--------|------|
 | 用户设置 | 高 | `~/.pyapp/agents/` 目录下的配置文件 |
 | 项目设置 | 中 | 项目 `.pyapp/agents/` 目录下的配置文件 |
-| 内置 | 低 | 应用内置的通用 Agent（general-purpose, explore, plan, verification 等） |
+| 内置 | 低 | 应用内置的通用 Agent（general, explore, plan, verification 等） |
 
 ### 自定义 Agent 文件格式
 

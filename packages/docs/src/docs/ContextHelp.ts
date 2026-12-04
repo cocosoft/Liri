@@ -277,7 +277,7 @@ SubAgent 命令帮助:
 示例:
   /subagent
   /subagent list
-  /subagent info general-purpose
+  /subagent info general
   /subagent create my-agent "我的自定义助手" --tools "file_read,grep"
   /subagent delete my-agent
 

@@ -475,6 +475,7 @@
       "client/src/types/session.ts",
       "client/src/types/work.ts",
       "client/src/utils/planRestore.ts",
+      "client/src/utils/projectGrouping.ts",
       "client/src/utils/sessionLog.ts",
       "client/src/utils/terminationNotice.ts",
       "client/src/utils/toolHumanSummary.ts",
@@ -2456,8 +2457,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "P2-1 项目页拆分：项目完成态判定随代码迁移到 ProjectListPanel/ProjectActionsMenu，字面量总量未增加",
-  "generatedAt": "2026-12-04T09:18:57.373Z",
+  "reason": "P2-1 项目页拆分：分组纯函数 projectGrouping 承接原有项目完成态判定（completed），字面量随代码迁移、总量未增加",
+  "generatedAt": "2026-12-04T10:17:35.093Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

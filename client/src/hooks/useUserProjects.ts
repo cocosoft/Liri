@@ -10,10 +10,14 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRootStore } from "@/stores/root-store";
-import { sessionBelongsToProject } from "@/stores/selectors";
 import { listProjects, type ProjectListItem } from "@/services/projectService";
 import type { Workspace } from "@/stores/root-store/types";
 import { createLogger } from "@/utils/logger";
+import {
+  selectMissingProjects,
+  sortProjectsByRecentSession,
+  toWorkspaceCreateInput,
+} from "@/utils/projectMerge";
 
 const logger = createLogger("hooks:useUserProjects");
 
@@ -27,32 +31,6 @@ function loadProjectsOnce(): Promise<ProjectListItem[]> {
     });
   }
   return inFlight;
-}
-
-function sessionTs(session: { updatedAt?: string }): number {
-  return session.updatedAt ? Date.parse(session.updatedAt) || 0 : 0;
-}
-
-/** 按最近会话时间排序；同分用 id 兜底，保证刷新前后顺序稳定 */
-function sortByRecentSession(
-  projects: Workspace[],
-  sessions: ReadonlyArray<{
-    projectId?: string | null;
-    workspaceId?: string | null;
-    updatedAt?: string;
-  }>,
-): Workspace[] {
-  const latestOf = (projectId: string): number => {
-    let latest = 0;
-    for (const session of sessions) {
-      if (!sessionBelongsToProject(session, projectId)) continue;
-      latest = Math.max(latest, sessionTs(session));
-    }
-    return latest;
-  };
-  return [...projects].sort(
-    (a, b) => latestOf(b.id) - latestOf(a.id) || a.id.localeCompare(b.id),
-  );
 }
 
 export interface UserProjectsCatalog {
@@ -85,17 +63,12 @@ export function useUserProjects(): UserProjectsCatalog {
   // 只补缺失 id；不覆盖本地已有项（分桶/置顶/布局等字段只在本地）
   useEffect(() => {
     if (backendProjects.length === 0) return;
-    const ids = new Set(Object.keys(worktrees));
-    for (const project of backendProjects) {
-      if (ids.has(project.id)) continue;
-      createWorkspace({
-        id: project.id,
-        name: project.name,
-        description: project.description,
-        path: project.sandboxPath ?? "",
-        workspaceSource: "user",
-        workspaceType: "project",
-      });
+    const missing = selectMissingProjects(
+      backendProjects,
+      new Set(Object.keys(worktrees)),
+    );
+    for (const project of missing) {
+      createWorkspace(toWorkspaceCreateInput(project));
     }
   }, [backendProjects, worktrees, createWorkspace]);
 
@@ -103,7 +76,7 @@ export function useUserProjects(): UserProjectsCatalog {
     const list = Object.values(worktrees).filter(
       (w) => w.workspaceSource === "user",
     );
-    return sortByRecentSession(list, chatSessions);
+    return sortProjectsByRecentSession(list, chatSessions);
   }, [worktrees, chatSessions]);
 
   return { projects, backendProjects, refresh };

@@ -10,7 +10,7 @@ export function sanitizeProjectDisplayName(name: string): string {
   const cleaned = name
     .replace(/<\/?[^>\n]{1,60}>/g, " ")
     .replace(/(\*\*|__)(.*?)\1/g, "$2")
-    .replace(/\*\*|__/g, " ")
+    .replace(/\*\*|__/g, "")
     .replace(/~~(.*?)~~/g, "$1")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/[ \t]+/g, " ")
@@ -34,7 +34,7 @@ export function stripMarkdownToPlainText(text: string): string {
     .replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, "")
     .replace(/\|/g, " ")
     .replace(/(\*\*|__)(.*?)\1/g, "$2")
-    .replace(/\*\*|__/g, " ")
+    .replace(/\*\*|__/g, "")
     .replace(/(\*|_)(.*?)\1/g, "$2")
     .replace(/~~(.*?)~~/g, "$1")
     .replace(/[ \t]+/g, " ");

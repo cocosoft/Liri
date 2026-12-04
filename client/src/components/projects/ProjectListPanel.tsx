@@ -23,6 +23,7 @@ import {
 } from "@/utils/projectSearch";
 import { ProjectActionsMenu } from "@/components/projects/ProjectActionsMenu";
 import { sanitizeProjectDisplayName } from "@/utils/projectDisplay";
+import { groupProjects } from "@/utils/projectGrouping";
 
 interface Props {
   /** 全部用户项目（未搜索过滤，用于总数与搜索匹配） */
@@ -116,49 +117,15 @@ export function ProjectListPanel({
     earlierProjects,
     dormantProjects,
     archivedProjects,
-  } = useMemo(() => {
-    const now = Date.now();
-    const pinned: typeof projects = [];
-    const today: typeof projects = [];
-    const week: typeof projects = [];
-    const earlier: typeof projects = [];
-    const dormant: typeof projects = [];
-    const archived: typeof projects = [];
-
-    for (const p of projects) {
-      if (p.pinned) {
-        pinned.push(p);
-        continue;
-      }
-      const projSessions = sessionsOfProject(p.id);
-      // 无会话项目用创建时间归组，避免全部堆进「今天」
-      const latest =
-        projSessions.length > 0
-          ? Math.max(...projSessions.map((s) => sessionTs(s)))
-          : p.createdAt || 0;
-      const days = (now - latest) / (1000 * 60 * 60 * 24);
-
-      // 完结项目豁免休眠：按活跃时间进入今天/本周/更早
-      if (p.status === "completed" || projSessions.length === 0) {
-        if (days <= 1) today.push(p);
-        else if (days <= 7) week.push(p);
-        else earlier.push(p);
-        continue;
-      }
-      if (days <= 1) today.push(p);
-      else if (days <= 7) week.push(p);
-      else if (days <= 30) dormant.push(p);
-      else archived.push(p);
-    }
-    return {
-      pinnedProjects: pinned,
-      todayProjects: today,
-      weekProjects: week,
-      earlierProjects: earlier,
-      dormantProjects: dormant,
-      archivedProjects: archived,
-    };
-  }, [projects, sessionsOfProject, sessionTs]);
+  } = useMemo(
+    () =>
+      groupProjects(projects, {
+        now: Date.now(),
+        sessionsOfProject,
+        sessionTs,
+      }),
+    [projects, sessionsOfProject, sessionTs],
+  );
 
   useEffect(() => {
     if (!contextMenuId) return;

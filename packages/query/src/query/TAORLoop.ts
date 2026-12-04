@@ -114,10 +114,7 @@ import {
   ensureContextWithinBudget,
   truncateMessagesHead,
 } from './taor/helpers.js';
-import {
-  registerDefaultStopHooks,
-  runStopHooks,
-} from './taor/stopHooks.js';
+import { registerDefaultStopHooks, runStopHooks } from './taor/stopHooks.js';
 import { extractPendingToolCallsFromMessages } from './taor/pendingToolCalls.js';
 import {
   handleTaorBudgetExhaustion,

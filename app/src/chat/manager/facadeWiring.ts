@@ -257,6 +257,8 @@ export interface FacadeWiringHost {
   ): Promise<string | null>;
   flushPendingPersists(): Promise<void>;
   getLLMClient(): ToolAwareClient;
+  /** 2026-12-06：按模型名取客户端（续跑按会话模型解析后使用；与其它发送路径同源） */
+  getClientForModel(model?: string): ToolAwareClient;
   executeTool(toolCall: ToolCall, opts?: ToolExecOpts): Promise<ToolResult>;
   recordChatResponseUsage(
     sessionId: string,
@@ -330,6 +332,7 @@ const FACADE_HOST_REQUIRED_KEYS = [
   '_autoCreateProject',
   'flushPendingPersists',
   'getLLMClient',
+  'getClientForModel',
   'executeTool',
   'recordChatResponseUsage',
   'getToolRegistry',
@@ -867,7 +870,10 @@ export function wireChatFacades(host: FacadeWiringHost): void {
       host._recovery.rebuildTrailingTurnFromEvents(sid),
     getOrLoadSession: (sid) => host.sessionLifecycle.getOrLoadSession(sid),
     sessionAbortControllers: host._sessionAbortControllers,
-    getLLMClient: () => host.getLLMClient(),
+    // 2026-12-06：续跑按**会话模型**取客户端（此前用全局 getLLMClient ⇒ 模型被发给
+    // 错误供应商，真机 session_mxaxhbevc6e723c708）。
+    getClientForModel: (model) => host.getClientForModel(model),
+    getSessionMachine: (sid) => host.getSessionMachine(sid),
     getToolSchemas: () =>
       host.toolRegistry ? host.toolRegistry.getToolSchemas() : null,
     buildToolDefinitions: (schemas) =>

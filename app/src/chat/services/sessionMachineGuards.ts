@@ -46,3 +46,36 @@ export function pauseForApproval(
   machine.pause(reason);
   return true;
 }
+
+/** 续跑需要的状态机最小面（真实类型 `SessionStateMachine`；测试可传替身） */
+export interface ResumableSessionMachine {
+  canStart(): boolean;
+  start(reason?: string): unknown;
+  resume(reason?: string): unknown;
+}
+
+/**
+ * 续跑前把会话状态机复位到 `running`（P0，2026-12-06）。
+ *
+ * 背景（真机 `session_mxaxhbevc6e723c708`）：审批续跑只复位了**持久化状态**
+ *（`resumeSessionState`），没有迁移状态机 ⇒ 整段续跑期间侧栏停在「待审批」，
+ * 前端把持续执行视为无进展（INV-EC-O4）。
+ *
+ * 口径：
+ * - `idle` ⇒ `start()`（`idle → running` 合法边），并以"续跑前归一"作为审计原因；
+ * - `requires_action` ⇒ `resume()`（`requires_action → running`）；
+ * - 已在 `running` ⇒ 引擎对 `from === to` 视为幂等无操作（不抛）。
+ *
+ * @returns 是否发生了 `idle → running` 归一（`true` = 调用方应记一条日志/指标）
+ */
+export function resumeForRuntime(
+  machine: ResumableSessionMachine,
+  reason: string
+): boolean {
+  if (machine.canStart()) {
+    machine.start('续跑前归一（idle → running）');
+    return true;
+  }
+  machine.resume(reason);
+  return false;
+}

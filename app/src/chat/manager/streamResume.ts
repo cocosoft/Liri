@@ -22,8 +22,11 @@ import type {
   ToolDefinition,
 } from '@modules/ai';
 import { estimateMessagesTokens } from '@modules/ai';
+// 2026-12-06：会话模型标识（UUID / 名称）→ 模型名的单一解析实现（HTTP 边界同源）
+import { resolveModelIdentifier } from '@modules/ai/models/resolveModelIdentifier';
 import { SimpleMutex } from '@openliri/kernel';
 import { getLogger } from '@openliri/infra/monitoring';
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import type { LoopDetector } from '@modules/query';
 import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
 import type { Message } from '@modules/session/types/message.js';
@@ -53,6 +56,8 @@ import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegis
 import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 
 import { StreamingAutoCheckpoint } from '../services/StreamingAutoCheckpoint';
+// 2026-12-06：续跑前把状态机从 requires_action 复位到 running（与 pauseForApproval 同风格）
+import { resumeForRuntime } from '../services/sessionMachineGuards';
 // P1-2（2026-11-06）：会话状态复位后通知前端重取（清掉"待审批"徽标）
 import { notifySessionMetaUpdated } from '../services/sessionMetaBroadcast';
 import { stripThinkResponseTags } from '../services/context/thinkTags';
@@ -81,6 +86,15 @@ export interface ResumeExecuteToolOptions {
   }) => void;
 }
 
+/** 续跑需要的状态机最小面（真实类型 `SessionStateMachine`；测试可传替身） */
+export interface ResumeSessionMachine {
+  canStart(): boolean;
+  start(reason?: string): unknown;
+  resume(reason?: string): unknown;
+  finish(reason?: string): unknown;
+  pause(reason?: string): unknown;
+}
+
 export interface StreamResumeDeps {
   /** 会话互斥锁（与宿主共享同一 Map） */
   sessionMutexes: Map<string, SimpleMutex>;
@@ -96,8 +110,21 @@ export interface StreamResumeDeps {
   getOrLoadSession: (sessionId: string) => Promise<ChatSession>;
   /** 会话级中止控制器（与宿主共享同一 Map） */
   sessionAbortControllers: Map<string, AbortController>;
-  /** 取当前 LLM 客户端 */
-  getLLMClient: () => ToolAwareClient;
+  /**
+   * 按**会话模型**取 LLM 客户端（与 stream / send / TAOR 同一实现）。
+   *
+   * 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：续跑此前用全局绑定的客户端
+   * ⇒ DeepSeek 模型被发到 Google Gemini（5 分钟超时 + `Gemini stream error`）。
+   * 缺省模型 ⇒ 当前客户端（无模型可解析时保持既有行为）。
+   */
+  getClientForModel: (model?: string) => ToolAwareClient;
+  /**
+   * 会话状态机（续跑必须把 `requires_action` 复位为 `running`，收尾再回 idle/requires_action）。
+   *
+   * 2026-12-06：此前续跑只复位持久化状态、不迁移状态机 ⇒ 侧栏持续停在"待审批"，
+   * 前端把整段续跑视为无进展（INV-EC-O4）。
+   */
+  getSessionMachine: (sessionId: string) => ResumeSessionMachine;
   /** 当前工具 schema 清单（无注册表 ⇒ null） */
   getToolSchemas: () => ToolSchema[] | null;
   /** `ToolSchema[] → ToolDefinition[]` */
@@ -313,6 +340,11 @@ export class ChatStreamResume {
     // 否则崩溃恢复会把它当成"未闭合 turn"并合成 canceled ⇒ 前端把正常续跑标成「已中断」。
     let resumeTurnNo = 0;
     /**
+     * 2026-12-06：本轮是否已把会话状态机复位到 `running`（复位过才在 finally 收口）。
+     * 与 `resumeTurnNo` 分开：状态机在 turn/start 之前复位，即使后续没有 turn 也要回 idle。
+     */
+    let machineStarted = false;
+    /**
      * 2026-11-25（真机 `session_mww15fnr1f4e56775e`）：续跑注册的 abortController 必须在**所有出口**
      * 回收。原实现只在 `_finalizeStreamMessage` 删除；而续跑在「剩余调用重建」阶段抛错
      * （`TypeError: tc.function.arguments`）时根本走不到 finalize ⇒ controller 泄漏
@@ -504,7 +536,24 @@ export class ChatStreamResume {
         : rebuiltApiMessages;
 
       // 4. 获取工具定义（P1 收口 2026-11-05：按会话 `chatMode` 裁剪，同一实现）
-      const activeClient = deps.getLLMClient();
+      // 2026-12-06：**按会话模型取客户端**，不得使用全局绑定（见 StreamResumeDeps 注释）。
+      // 解析失败 ⇒ fail-closed（与 modelClient 的 BUG-08 同口径），避免把模型名发给错误供应商。
+      const rawSessionModel = (
+        session.metadata as Record<string, unknown> | undefined
+      )?.model;
+      const resolvedSessionModel = await resolveModelIdentifier(
+        typeof rawSessionModel === 'string' ? rawSessionModel : undefined
+      );
+      if (resolvedSessionModel.isUuid && !resolvedSessionModel.resolved) {
+        throw new AppError(
+          '会话模型无法解析（模型记录不存在）。为避免把模型名发给错误的供应商，本次续跑已中止；请重新选择模型后重试。',
+          ErrorCategory.CONFIGURATION,
+          ErrorSeverity.MEDIUM,
+          'AI_MODEL_UNRESOLVED'
+        );
+      }
+      const sessionModel = resolvedSessionModel.model;
+      const activeClient = deps.getClientForModel(sessionModel);
       const chatModePolicy = resolveChatModePolicy(
         (session.metadata as Record<string, unknown> | undefined)?.chatMode
       );
@@ -538,6 +587,28 @@ export class ChatStreamResume {
         content: `从第 ${stepIndex} 步恢复 — 剩余 ${remainingToolCalls.length} 个工具`,
         sessionId,
       } as ChatStreamChunk;
+
+      // 2026-12-06（INV-EC-O4）：续跑 = 用户已处理审批后的继续执行 ⇒ 状态机必须
+      // 从 `requires_action` 回到 `running`。此前只复位持久化状态（resumeSessionState），
+      // 侧栏一直停在"待审批"，前端把整段续跑视为无进展。
+      try {
+        const normalizedIdle = resumeForRuntime(
+          deps.getSessionMachine(sessionId),
+          '审批后续跑'
+        );
+        machineStarted = true;
+        if (normalizedIdle) {
+          logger.info('resumeStream: 会话状态机 idle → running 归一', {
+            sessionId,
+          });
+        }
+      } catch (e) {
+        // @ignore-catch — 状态机复位失败不阻断续跑（与既有 resumeSessionState 同口径）
+        logger.warn('resumeStream: 会话状态机复位失败', {
+          sessionId,
+          error: String(e),
+        });
+      }
 
       // 2026-11-12（真机 `session_mwd9bnoyc7e3051cde`）：续跑轮此前**不写 turn/start**，
       // 其 text/tool_call/tool_result 事件全部落在上一个 `turn/end` 之后 ⇒ 回放时这一段没有
@@ -591,7 +662,9 @@ export class ChatStreamResume {
       const replayedCallIds = new Set(remainingToolCalls.map((tc) => tc.id));
       const toolLoopCtx = {
         session,
-        options: {},
+        // 2026-12-06：把解析后的会话模型透传给工具轮（ReActToolLoop 用它填
+        // `ctx.options.model` 并随请求下发；缺失时保持旧行为）。
+        options: sessionModel ? { model: sessionModel } : {},
         abortSignal: streamAbortController.signal,
         toolCallSeqMap,
         replayedCallIds,
@@ -799,6 +872,24 @@ export class ChatStreamResume {
           }
         } catch {
           // @ignore-catch — 收尾事件失败不阻断（CS03）
+        }
+      }
+      // 2026-12-06：状态机收口（复位过才收）。正常/失败均回 idle（与 sendMessage 的
+      // finally 同口径）；再次挂审批 ⇒ requires_action（pause），与服务端真实状态一致。
+      if (machineStarted) {
+        try {
+          const machine = deps.getSessionMachine(sessionId);
+          if (resumeTerminationReason === TRANSIENT_AWAITING_APPROVAL) {
+            machine.pause('续跑：再次等待审批');
+          } else {
+            machine.finish('续跑完成');
+          }
+        } catch (e) {
+          // @ignore-catch — 状态机收口失败不阻断（下一条消息落盘会再同步存储态）
+          logger.warn('resumeStream: 会话状态机收口失败', {
+            sessionId,
+            error: String(e),
+          });
         }
       }
       // 2026-11-25：controller 回收（identity 守卫，避免误删后续新流注册的 controller）。

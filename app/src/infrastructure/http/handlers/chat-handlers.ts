@@ -24,8 +24,6 @@
  */
 
 import type http from 'http';
-// 硬编码治理 B5-2㉛：UUID 形态判定收敛到 `@modules/core` 单一真源（原为 8 份副本）
-import { UUID_RE } from '@openliri/kernel';
 import { randomUUID } from 'crypto';
 import type { HandlerCtx } from './handler-utils';
 // N-45：会话级 yield 状态派生（同处 handlers 层，单向依赖，无环）
@@ -246,31 +244,6 @@ interface ChatCompletionResponse {
 
 // ── 公共导出 ──────────────────────────────────────────────────────
 
-/**
- * 把请求里的 `model` **UUID**（即 `GET /v1/models` 的 `id` 字段）解析为 `modelId`。
- *
- * 背景（2026-10-04 实测）：`GET /v1/models` 对外暴露 `id = DB UUID`（`modelId` 为真实模型名），
- * 客户端按 `id` 回传时，原实现会把 **UUID 原样下发到供应商** ⇒ 实测 DeepSeek 直接 400
- * （`The supported API model names are …`）。在**系统边界**统一解析一次，后续链路行为不变。
- *
- * 非 UUID（已是 `modelId` / 供应商 wire 名）⇒ 原样返回，零行为变化。
- */
-async function resolveModelIdFromUuid(
-  model: string | undefined
-): Promise<string | undefined> {
-  const raw = model?.trim();
-  if (!raw || !UUID_RE.test(raw)) return model;
-  try {
-    const { modelPricingService } = await import('@modules/ai');
-    await modelPricingService.initialize();
-    const rec = await modelPricingService.getPricingById(raw);
-    return rec?.modelId || model;
-  } catch {
-    // @ignore-catch — 解析失败不改写入参（保持原行为，由下游如实报错）
-    return model;
-  }
-}
-
 /** 非流式 chat 失败时的**结构化**响应体（供调用方按码分流，Spec §5-D-1 B） */
 export interface ChatErrorBody {
   error: {
@@ -463,7 +436,11 @@ export async function handleChatCompletions(
 
   // 2026-10-04：`model` 允许按 `GET /v1/models` 的 `id`（DB UUID）传 —— 边界处解析为 modelId，
   // 否则 UUID 会被原样下发到供应商（实测 DeepSeek 400）。非 UUID 零行为变化。
-  request.model = await resolveModelIdFromUuid(request.model);
+  // 2026-12-06：解析实现已收敛到 `resolveModelIdentifier`（与审批续跑同一实现）。
+  const { resolveModelIdentifier } =
+    await import('@modules/ai/models/resolveModelIdentifier');
+  const resolvedModel = await resolveModelIdentifier(request.model);
+  request.model = resolvedModel.model ?? request.model;
 
   // work_mode 边界校验 + 语义应用（Spec: .trae/specs/plan-do-mode.md §5.3）
   // 纪律：外部输入非法则 fail loud（400 + ErrorTracker），禁止静默忽略。

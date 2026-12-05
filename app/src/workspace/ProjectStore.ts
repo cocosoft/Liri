@@ -505,6 +505,9 @@ export class ProjectStore {
 
     if (updates.status === 'completed' || updates.status === 'archived') {
       merged.completedAt = new Date().toISOString();
+    } else if (updates.status === 'active') {
+      // 取消完成时必须清掉完成时间，否则“活跃”项目仍带 completedAt（P2-5）
+      delete merged.completedAt;
     }
 
     this.save(merged);

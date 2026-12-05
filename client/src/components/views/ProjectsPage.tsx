@@ -414,8 +414,8 @@ export default function ProjectsPage() {
               }}
               onToggleComplete={(project) => {
                 if (project.status === "completed")
-                  uncompleteWorkspace(project.id);
-                else completeWorkspace(project.id);
+                  void uncompleteWorkspace(project.id);
+                else void completeWorkspace(project.id);
               }}
               onTogglePin={(project) => togglePinWorkspace(project.id)}
               onUndoCreate={(project) => {

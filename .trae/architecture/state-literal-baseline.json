@@ -100,6 +100,7 @@
       "client/src/components/views/office/OfficeDocPage.tsx",
       "client/src/components/views/office/OfficePage.tsx",
       "client/src/hooks/useVideoTaskPolling.ts",
+      "client/src/services/projectService.ts",
       "client/src/services/videoService.ts",
       "client/src/stores/root-store/types.ts",
       "client/src/stores/root-store/workspaceSlice.ts",
@@ -107,6 +108,7 @@
       "client/src/types/office.ts",
       "client/src/types/session.ts",
       "client/src/types/work.ts",
+      "client/src/utils/projectMerge.ts",
       "packages/channels/src/channels/claude/runtime.ts",
       "packages/channels/src/channels/dingtalk/runtime.ts",
       "packages/channels/src/channels/discord/runtime.ts",
@@ -452,6 +454,7 @@
       "client/src/hooks/useVideoTaskPolling.ts",
       "client/src/services/chatService.ts",
       "client/src/services/planService.ts",
+      "client/src/services/projectService.ts",
       "client/src/services/videoService.ts",
       "client/src/stores/agent/agent-list.slice.ts",
       "client/src/stores/chat/chat-message-set-messages.ts",
@@ -477,6 +480,7 @@
       "client/src/types/work.ts",
       "client/src/utils/planRestore.ts",
       "client/src/utils/projectGrouping.ts",
+      "client/src/utils/projectMerge.ts",
       "client/src/utils/sessionLog.ts",
       "client/src/utils/terminationNotice.ts",
       "client/src/utils/toolHumanSummary.ts",
@@ -2458,8 +2462,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "P2-5 项目编排入口：项目完成态门禁（completed）与既有 ProjectListPanel/ProjectActionsMenu 同源，属合法新增出现点",
-  "generatedAt": "2026-12-04T16:20:47.276Z",
+  "reason": "P2-5 完成状态持久化：前后端项目状态仅 active/completed 两态，与既有 ProjectListPanel/ProjectActionsMenu 同源；projectService 与 projectMerge 为新增合法出现点",
+  "generatedAt": "2026-12-05T00:16:50.477Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

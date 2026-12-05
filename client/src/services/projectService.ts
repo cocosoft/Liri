@@ -56,6 +56,32 @@ export interface RelocateProjectResult {
 }
 
 /**
+ * 持久化项目状态（完成 / 取消完成）。
+ *
+ * P2-5 前置：此前 `completeWorkspace` 只改前端 zustand，后端 ProjectStore
+ * 永远不知道项目已完成。走既有 `PATCH /v1/projects/:id`（字段白名单含 status）。
+ */
+export async function updateProjectStatus(
+  projectId: string,
+  status: "active" | "completed",
+): Promise<void> {
+  const res = await fetch(
+    `${ENDPOINTS.project.base}/${encodeURIComponent(projectId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    },
+  );
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+    throw new Error(data?.error || `更新项目状态失败（HTTP ${res.status}）`);
+  }
+}
+
+/**
  * 项目「重新定位」：**只改指向，不复制/不移动文件**（§九）。
  *
  * 后端要求目标**已存在且是目录**；失败时 `error` 里给的是可操作中文原因。

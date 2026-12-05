@@ -15,6 +15,7 @@ import type { Workspace } from "@/stores/root-store/types";
 import { createLogger } from "@/utils/logger";
 import {
   selectMissingProjects,
+  selectProjectStatusUpdates,
   sortProjectsByRecentSession,
   toWorkspaceCreateInput,
 } from "@/utils/projectMerge";
@@ -46,6 +47,7 @@ export function useUserProjects(): UserProjectsCatalog {
   const worktrees = useRootStore((s) => s.worktrees);
   const chatSessions = useRootStore((s) => s.chatSessions);
   const createWorkspace = useRootStore((s) => s.createWorkspace);
+  const updateWorkspace = useRootStore((s) => s.updateWorkspace);
   const [backendProjects, setBackendProjects] = useState<ProjectListItem[]>([]);
 
   const refresh = useCallback(async () => {
@@ -71,6 +73,19 @@ export function useUserProjects(): UserProjectsCatalog {
       createWorkspace(toWorkspaceCreateInput(project));
     }
   }, [backendProjects, worktrees, createWorkspace]);
+
+  // P2-5 前置：后端完成状态回写到本地（仅 backendProjects 变化时执行，
+  // 避免本地乐观更新触发本 effect 又把自己覆盖回去）。
+  useEffect(() => {
+    if (backendProjects.length === 0) return;
+    const updates = selectProjectStatusUpdates(
+      backendProjects,
+      useRootStore.getState().worktrees,
+    );
+    for (const update of updates) {
+      updateWorkspace(update.id, { status: update.status });
+    }
+  }, [backendProjects, updateWorkspace]);
 
   const projects = useMemo(() => {
     const list = Object.values(worktrees).filter(

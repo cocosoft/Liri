@@ -415,3 +415,38 @@ describe('ProjectStore.setPdcaSnapshot（P1-4）', () => {
     expect(readSnapshot(liriDir, project.id)?.lastFailedAt).toBe(failedAt);
   });
 });
+
+/**
+ * P2-5 前置（2026-12-05）：项目完成状态持久化。
+ *
+ * `PATCH /v1/projects/:id { status }` 最终落到 `ProjectStore.update`；
+ * 取消完成必须清掉 `completedAt`，避免“活跃项目仍带完成时间”。
+ */
+describe('ProjectStore.update 完成状态（P2-5）', () => {
+  it('status=completed 写入 completedAt', () => {
+    const { store } = createIsolatedStore();
+    const project = store.create({
+      workspaceId: 'default',
+      name: '完成态',
+      delaySandbox: true,
+    });
+
+    const updated = store.update(project.id, { status: 'completed' });
+    expect(updated?.status).toBe('completed');
+    expect(typeof updated?.completedAt).toBe('string');
+  });
+
+  it('status=active 清除 completedAt', () => {
+    const { store } = createIsolatedStore();
+    const project = store.create({
+      workspaceId: 'default',
+      name: '取消完成',
+      delaySandbox: true,
+    });
+
+    store.update(project.id, { status: 'completed' });
+    const updated = store.update(project.id, { status: 'active' });
+    expect(updated?.status).toBe('active');
+    expect(updated?.completedAt).toBeUndefined();
+  });
+});

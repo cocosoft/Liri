@@ -38,6 +38,39 @@ export function toWorkspaceCreateInput(
   };
 }
 
+export interface ProjectStatusUpdate {
+  id: string;
+  status: "active" | "completed";
+}
+
+/**
+ * 后端状态 → 本地 status 的差异（P2-5 前置：完成状态持久化后的回写）。
+ *
+ * 只返回本地已存在且状态不同的项目；未知状态（既非 active 也非 completed）
+ * 忽略，避免把后端扩展状态误映射成前端两态。
+ */
+export function selectProjectStatusUpdates(
+  backendProjects: readonly ProjectListItem[],
+  worktrees: Readonly<
+    Record<string, { status?: Workspace["status"] } | undefined>
+  >,
+): ProjectStatusUpdate[] {
+  const updates: ProjectStatusUpdate[] = [];
+  for (const project of backendProjects) {
+    const local = worktrees[project.id];
+    if (!local) continue;
+    const status =
+      project.status === "completed"
+        ? "completed"
+        : project.status === "active"
+          ? "active"
+          : undefined;
+    if (!status || local.status === status) continue;
+    updates.push({ id: project.id, status });
+  }
+  return updates;
+}
+
 interface SessionLike {
   projectId?: string | null;
   workspaceId?: string | null;

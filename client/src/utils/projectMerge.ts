@@ -5,6 +5,7 @@
  */
 import type { ProjectListItem } from "@/services/projectService";
 import type { Workspace } from "@/stores/root-store/types";
+import { createDefaultWorkspaceLayout } from "@/stores/root-store/types";
 import { sessionBelongsToProject } from "@/stores/selectors";
 
 export interface WorkspaceCreateInput {
@@ -69,6 +70,52 @@ export function selectProjectStatusUpdates(
     updates.push({ id: project.id, status });
   }
   return updates;
+}
+
+/** 后端项目 → 本地 Workspace 展示快照（本地尚无该项时使用，不写入 store） */
+export function projectToWorkspace(project: ProjectListItem): Workspace {
+  const now = Date.now();
+  const toTs = (value: string | undefined): number => {
+    if (!value) return now;
+    const ts = Date.parse(value);
+    return Number.isFinite(ts) ? ts : now;
+  };
+  return {
+    id: project.id,
+    name: project.name,
+    path: project.sandboxPath ?? "",
+    description: project.description,
+    // 只透传完成态；未知/缺省不造第二个状态
+    ...(project.status === "completed" ? { status: "completed" as const } : {}),
+    workspaceSource: "user",
+    workspaceType: "project",
+    modelConfig: { modelId: "", providerId: "" },
+    agentId: "",
+    knowledgeBaseIds: [],
+    workItems: [],
+    executionPhase: null,
+    layout: createDefaultWorkspaceLayout(),
+    createdAt: toTs(project.createdAt),
+    updatedAt: toTs(project.updatedAt),
+  };
+}
+
+/**
+ * 项目目录（后端为事实源，本地字段覆盖）。
+ *
+ * 只返回后端 `/v1/projects` 真实存在的项目：
+ * - 同 id 命中本地项 ⇒ 用本地项（保留重命名/置顶/布局等本地字段）；
+ * - 本地缺失 ⇒ 用后端字段合成展示快照；
+ * - 本地独有的 `wt-*` 等残留项 ⇒ **不进入目录**（此前首页数量大于后端项目数的根因）。
+ */
+export function reconcileProjectCatalog(
+  backendProjects: readonly ProjectListItem[],
+  localWorktrees: readonly Workspace[],
+): Workspace[] {
+  const localById = new Map(localWorktrees.map((w) => [w.id, w]));
+  return backendProjects.map(
+    (project) => localById.get(project.id) ?? projectToWorkspace(project),
+  );
 }
 
 interface SessionLike {

@@ -24,9 +24,16 @@ interface Props {
   projects: Workspace[];
   onOpen: (projectId: string) => void;
   onCreate: () => void;
+  /** 后端项目目录首次加载中（显示占位，避免先展示本地残留再跳变） */
+  loading?: boolean;
 }
 
-export function ProjectsHome({ projects, onOpen, onCreate }: Props) {
+export function ProjectsHome({
+  projects,
+  onOpen,
+  onCreate,
+  loading = false,
+}: Props) {
   const { t } = useTranslation();
   const chatSessions = useRootStore((s) => s.chatSessions);
   const [query, setQuery] = useState("");
@@ -70,7 +77,9 @@ export function ProjectsHome({ projects, onOpen, onCreate }: Props) {
               {t("projects.title")}
             </h1>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {t("projects.totalProjects", { count: projects.length })}
+              {loading
+                ? t("common.loading")
+                : t("projects.totalProjects", { count: projects.length })}
             </p>
           </div>
           <button
@@ -82,7 +91,7 @@ export function ProjectsHome({ projects, onOpen, onCreate }: Props) {
           </button>
         </div>
 
-        {projects.length > 0 && (
+        {!loading && projects.length > 0 && (
           <div className="relative mb-4 max-w-sm">
             <SearchIcon
               size={14}
@@ -99,7 +108,20 @@ export function ProjectsHome({ projects, onOpen, onCreate }: Props) {
           </div>
         )}
 
-        {filtered.length === 0 ? (
+        {loading ? (
+          <div
+            className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+            aria-busy="true"
+            aria-label={t("common.loading")}
+          >
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div
+                key={i}
+                className="h-[112px] animate-pulse rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800"
+              />
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 py-16 text-center dark:border-gray-700">
             <DashboardIcon
               size={44}

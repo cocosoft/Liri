@@ -126,6 +126,7 @@ export default function ProjectsPage() {
   const {
     projects: allUserProjects,
     backendProjects,
+    loading: projectsLoading,
     refresh: refreshBackendProjects,
   } = useUserProjects();
 
@@ -433,6 +434,7 @@ export default function ProjectsPage() {
         ) : (
           <ProjectsHome
             projects={allUserProjects}
+            loading={projectsLoading}
             onOpen={handleSelectProject}
             onCreate={() => setShowCreate(true)}
           />

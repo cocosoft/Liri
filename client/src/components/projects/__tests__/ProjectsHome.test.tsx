@@ -94,6 +94,21 @@ describe("ProjectsHome", () => {
     expect(screen.getAllByText("projects.sessionCount").length).toBe(1);
   });
 
+  it("后端目录加载中：显示占位而不是空态或旧数量", () => {
+    const { container } = render(
+      <ProjectsHome
+        projects={[]}
+        loading
+        onOpen={() => {}}
+        onCreate={() => {}}
+      />,
+    );
+
+    expect(screen.getByText("common.loading")).toBeTruthy();
+    expect(screen.queryByText("projects.noProjects")).toBeNull();
+    expect(container.querySelector('[aria-busy="true"]')).toBeTruthy();
+  });
+
   it("休眠/归档项目只显示提示徽标，不阻挡打开", () => {
     const now = Date.now();
     store.chatSessions = [

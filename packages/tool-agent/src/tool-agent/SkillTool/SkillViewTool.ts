@@ -29,6 +29,27 @@ import { skillUsageTracker } from '@modules/skills';
 const logger = getLogger('tools:SkillTool:SkillViewTool');
 
 /**
+ * 2026-12-05（真机 `sess-goal-start-*`）：技能不存在时把**可用技能名**直接写进错误，
+ * 让模型一次即可自纠 —— 此前只有「可用 skills_list 查看」提示，实测模型失败后
+ * 都追加一次 `skill op=list` 再重试（多一轮往返）。
+ *
+ * 列表上限 20 个，避免超长技能目录撑爆错误文案；为空则回退到 skills_list 指引。
+ */
+export function buildSkillNotFoundMessage(
+  name: string,
+  availableNames: readonly string[]
+): string {
+  const names = availableNames
+    .filter((n): n is string => typeof n === 'string' && n.length > 0)
+    .slice(0, 20);
+  const hint =
+    names.length > 0
+      ? `可用技能：${names.join('、')}`
+      : '可用 skills_list 查看可用技能';
+  return `Skill '${name}' not found（${hint}）`;
+}
+
+/**
  * P0-1（2026-09-02，对标 hermes skill_view 去重）：同一会话内同一技能内容未变化时，
  * 返回 status:"unchanged" stub——根治"模型反复 skill_view 加载同一技能"（实测曾
  * skill_view(zhihu) 连续 8 次，上下文膨胀 + 触发循环检测）。映射：sessionId → 技能名 → 内容 hash。
@@ -206,11 +227,14 @@ export class SkillViewTool implements Tool {
           const skill = registry?.get(name, { includeDisabled: false });
           if (!skill) {
             logger.warn('skill_view 未找到技能', { skillName: name });
+            const availableNames =
+              registry?.getAll({ includeDisabled: false }).map((s) => s.name) ??
+              [];
             return {
               status: ToolExecutionStatus.FAILURE,
               toolName: this.name,
               data: null,
-              error: `Skill '${name}' not found（可用 skills_list 查看可用技能）`,
+              error: buildSkillNotFoundMessage(name, availableNames),
               // §8（2026-12-01）：技能不存在属事实性归因（历史 17 条空归因）
               failureKind: 'not_found' as const,
             };

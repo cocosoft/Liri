@@ -49,6 +49,7 @@ function makeHarness(sessionId: string): Harness {
     getOrCreateEventLog: () => log,
     rebuildToolCallSeqMap: async () => {},
     toolCallSeqMap: new Map<string, number>(),
+    toolResultCallIds: new Set<string>(),
     requestReconcile: () => {},
     pendingPersistPromises: new Set<Promise<void>>(),
     createAssistantMessage: () => ({}) as never,

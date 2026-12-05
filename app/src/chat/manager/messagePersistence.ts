@@ -25,7 +25,9 @@ import type { ChatSession } from '@modules/session/types/session.js';
 import { DataSessionStatus } from '@modules/session/types/session.js';
 import { SessionStatus } from '@modules/session/types/UnifiedSession';
 import type { EventLogStorage, SessionGateway } from '@modules/session';
+import type { LiriEvent } from '@modules/session/types/events';
 import { MessageToEventMigrator } from '@modules/session';
+import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
 import { shrinkToolResultMessageForPersistence } from '@modules/tools';
 import { dedupeToolCallBlocks } from '@openliri/infra/utils/chatBlocks';
 import { pickMoreCompleteContent } from '@openliri/infra/utils/common';
@@ -62,6 +64,8 @@ export interface MessagePersistenceDeps {
   rebuildToolCallSeqMap: (sessionId: string) => Promise<void>;
   /** 与宿主共享的 `toolCallId → seq` 映射 */
   toolCallSeqMap: Map<string, number>;
+  /** 2026-12-05：已有终态 tool/result 的 toolCallId（重放幂等判据） */
+  toolResultCallIds: Set<string>;
   /** 事件写失败 ⇒ 触发该会话对账（宿主实现） */
   requestReconcile: (sessionId: string, eventLog: EventLogStorage) => void;
   /** 与宿主共享的待落盘 Promise 集合（`flushPendingPersists` 消费） */
@@ -71,6 +75,37 @@ export interface MessagePersistenceDeps {
     options: { sessionId: string; id: string }
   ) => Message;
   getStreamTailSeq: (sessionId: string) => Promise<number>;
+}
+
+/**
+ * 2026-12-05：过滤**已落盘**的工具事件（重放幂等）。
+ *
+ * 背景：会话恢复 / TAOR 增量持久化会把加载的历史消息再次投影为事件，导致同一
+ * `toolCallId` 出现第二条 `tool/result`（且重放路径丢失 `isError` / 嵌套包裹正文）。
+ * 以事件日志重建的 id 集合为准做确定性跳过，不再依赖内容指纹窗口。
+ *
+ * - `assistant/tool_call`：已有同 id 的事件 ⇒ 跳过；
+ * - `tool/result`：已有**终态**结果 ⇒ 跳过（`awaiting_approval` 占位不进入终态集合）；
+ * - 其他事件原样保留（正文重复由既有流式标记逻辑处理）。
+ */
+export function filterAlreadyPersistedToolEvents(
+  events: LiriEvent[],
+  // `toolCallSeqMap` 是 Map（id → seq），与 Set 一样只需 `has` 查询
+  seenToolCallIds: ReadonlySet<string> | ReadonlyMap<string, unknown>,
+  seenTerminalResultIds: ReadonlySet<string>
+): LiriEvent[] {
+  return events.filter((event) => {
+    const data = event.data as { toolCallId?: string } | undefined;
+    const toolCallId = data?.toolCallId;
+    if (!toolCallId) return true;
+    if (event.type === 'assistant/tool_call') {
+      return !seenToolCallIds.has(toolCallId);
+    }
+    if (event.type === 'tool/result') {
+      return !seenTerminalResultIds.has(toolCallId);
+    }
+    return true;
+  });
 }
 
 /**
@@ -471,6 +506,10 @@ export class ChatMessagePersistence {
       }
     }
 
+    // 2026-12-05：重放幂等前置 —— 先把已落盘事件里的 toolCallId / 终态结果集合重建出来，
+    // 供下方过滤使用。该重建按会话只扫一次（`_toolCallSeqMapRebuilt` 去重）。
+    await deps.rebuildToolCallSeqMap(sessionId);
+
     // P3-7a（2026-09-02）：批量事件在逐条 append 时统一归 0，由 append 在 mutex 内
     // 原子分配 seq——替换"getTailSeq + 1"起点，根治与实时流事件并发读同一 tailSeq 的 duplicate-seq。
     // convertMessage 生成的临时 seq（0 起）仅用于过滤与类型判定，不作为最终 seq。
@@ -535,6 +574,25 @@ export class ChatMessagePersistence {
       }
     }
 
+    // 2026-12-05：确定性幂等过滤 —— 已落盘的 tool_call / 终态 tool/result 不再重复写入。
+    // 仅靠内容指纹窗口在压缩 / 正文改写场景会失配（真机 12-04 仍出现 147 条重复结果）。
+    const beforeDedupe = filteredEvents.length;
+    filteredEvents = filterAlreadyPersistedToolEvents(
+      filteredEvents,
+      deps.toolCallSeqMap,
+      deps.toolResultCallIds
+    );
+    if (filteredEvents.length !== beforeDedupe) {
+      logger.debug(
+        'chat:appendEventsForMessage 跳过已落盘的工具事件（重放幂等）',
+        {
+          sessionId,
+          messageId: message.id,
+          removed: beforeDedupe - filteredEvents.length,
+        }
+      );
+    }
+
     // T2.2（2026-08-23）：重启后 _toolCallSeqMap 为空，tool/result.callSeq === -1 时
     // 从 events 懒重建映射（每个会话一次，结果缓存），避免 -1 占位影响前端 callSeq 配对。
     const needsRebuild = filteredEvents.some(
@@ -561,6 +619,13 @@ export class ChatMessagePersistence {
         const data = event.data as { toolCallId?: string };
         if (data.toolCallId) {
           deps.toolCallSeqMap.set(data.toolCallId, result.tailSeq);
+        }
+      }
+      // 2026-12-05：终态 tool/result 成功落盘后登记，供本次会话后续重放幂等跳过。
+      if (event.type === 'tool/result' && result.ok) {
+        const data = event.data as { toolCallId?: string; result?: unknown };
+        if (data.toolCallId && !isAwaitingApprovalPayload(data.result)) {
+          deps.toolResultCallIds.add(data.toolCallId);
         }
       }
       if (

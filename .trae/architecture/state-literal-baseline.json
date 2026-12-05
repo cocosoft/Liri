@@ -55,6 +55,7 @@
       "packages/service/src/session/types/eventPayloads.ts",
       "packages/service/src/session/types/UnifiedSession.ts",
       "packages/service/src/voice/STTStreamServer.ts",
+      "packages/tool-agent/src/tool-agent/AgentTool/agentFailureKind.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts",
       "packages/tool-office/src/tool-office/notebook/types/index.ts",
       "packages/tool-office/src/tool-office/notebook/types/NotebookTool.ts",
@@ -441,7 +442,6 @@
       "client/src/components/ChatArea/WorkflowRunCard.tsx",
       "client/src/components/ChatInspector/LogTab.tsx",
       "client/src/components/projects/ProjectActionsMenu.tsx",
-      "client/src/components/projects/ProjectListPanel.tsx",
       "client/src/components/projects/ProjectRightPanel.tsx",
       "client/src/components/views/agent-runtime/AgentRuntimePanel.tsx",
       "client/src/components/views/media/TaskCard.tsx",
@@ -2463,8 +2463,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "P2-5 完成态自动终止：project-handlers 依据 PATCH status=completed 触发编排终止，属项目两态模型的合法出现点",
-  "generatedAt": "2026-12-05T00:59:26.696Z",
+  "reason": "agentFailureKind.ts 新增 ToolFailureKind='aborted' 生产者（子代理中止归因，取值来自 TOOL_FAILURE_KINDS）",
+  "generatedAt": "2026-12-05T06:50:30.896Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

@@ -31,6 +31,7 @@ import { imageSanitizationPolicy } from '@openliri/infra/security';
 import { resolveOutputDir } from '@openliri/infra/environment';
 import { registerGeneratedMedia } from '@openliri/service/services/file/registerMediaFile';
 import { ImageGenerationRouter } from './ImageGenerationRouter';
+import { classifyImageGenerationFailure } from './failureKind';
 import type { CostRecord } from './types';
 import { RegistryImageProvider } from './providers/RegistryImageProvider';
 import { ImageUrlHelper } from '@modules/tools/ImageUrlHelper';
@@ -431,6 +432,7 @@ export class ImageGenerateTool extends BaseTool {
         return {
           success: false,
           error: 'prompt is required and must be a string',
+          failureKind: 'tool_error',
         };
       }
 
@@ -438,7 +440,11 @@ export class ImageGenerateTool extends BaseTool {
       if (count < 1 || count > 4) {
         logger.warn('ImageGenerateTool · 数量超出范围', { n: count });
         otel.endSpan(span, SpanStatusCode.ERROR, 'invalid count');
-        return { success: false, error: 'n must be between 1 and 4' };
+        return {
+          success: false,
+          error: 'n must be between 1 and 4',
+          failureKind: 'tool_error',
+        };
       }
 
       // P3-1: 分辨率自动推断（参照 openclaw）
@@ -499,7 +505,11 @@ export class ImageGenerateTool extends BaseTool {
         action: 'execute',
       });
       const errorMsg = error instanceof Error ? error.message : String(error);
-      return { success: false, error: `Failed to generate image: ${errorMsg}` };
+      return {
+        success: false,
+        error: `Failed to generate image: ${errorMsg}`,
+        failureKind: classifyImageGenerationFailure(errorMsg),
+      };
     }
   }
 
@@ -553,9 +563,12 @@ export class ImageGenerateTool extends BaseTool {
         error: result.error,
         costBreakdown,
       });
+      const errorMessage = String(result.error ?? '');
       return {
         success: false,
         error: result.error,
+        // INV-EC-O2：402 余额/配额、Provider 未配置属环境类，其余归执行异常。
+        failureKind: classifyImageGenerationFailure(errorMessage),
         data: {
           costBreakdown,
           totalCostUsd,
@@ -593,6 +606,7 @@ export class ImageGenerateTool extends BaseTool {
       return {
         success: false,
         error: 'All generated images failed security checks',
+        failureKind: 'tool_error',
       };
     }
 
@@ -704,6 +718,7 @@ export class ImageGenerateTool extends BaseTool {
       return {
         success: false,
         error: `Provider '${provider.id}' does not support image generation. Use 'openai' provider with DALL-E 3.`,
+        failureKind: 'env_unavailable',
       };
     }
 
@@ -729,7 +744,11 @@ export class ImageGenerateTool extends BaseTool {
       logger.error('ImageGenerateTool · 生成失败 (兼容模式)', {
         error: result.error,
       });
-      return { success: false, error: result.error };
+      return {
+        success: false,
+        error: result.error,
+        failureKind: classifyImageGenerationFailure(String(result.error ?? '')),
+      };
     }
 
     const images: GeneratedImage[] = [];
@@ -758,6 +777,7 @@ export class ImageGenerateTool extends BaseTool {
       return {
         success: false,
         error: 'All generated images failed security checks',
+        failureKind: 'tool_error',
       };
     }
 

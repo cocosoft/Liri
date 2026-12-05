@@ -50,6 +50,20 @@ const BASH_TOOL_SRC = readFileSync(
   new URL('../../src/tools/bash/BashTool.ts', import.meta.url),
   'utf8'
 );
+const AGENT_TOOL_SRC = readFileSync(
+  new URL(
+    '../../../packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts',
+    import.meta.url
+  ),
+  'utf8'
+);
+const AGENT_FAILURE_KIND_SRC = readFileSync(
+  new URL(
+    '../../../packages/tool-agent/src/tool-agent/AgentTool/agentFailureKind.ts',
+    import.meta.url
+  ),
+  'utf8'
+);
 // P1（2026-11-03）：权限判定的**唯一入口**（主链与 HTTP 路径共用）；
 // `denyInfo` 的结构化类型声明随判定收敛搬到这里（不再散落在各调用方）。
 const AUTHORIZE_SRC = readFileSync(
@@ -130,7 +144,9 @@ describe('failureKind 生产者接线（LRO-09 步骤 1b）', () => {
     // 2026-11-12：新增"用户在该调用上点了拒绝"的终止态（同样固定 permission_denied）⇒ 三处。
     // T3（2026-11-17）：三处随守卫/权限闸门外移到 `toolPreflight.ts` / `permissionGate.ts`，
     // 故按三文件合并计数仍为三处（结构断言意图不变）。
-    expect(hits.length).toBe(3);
+    // 2026-12-05：`UNTRUSTED_ORIGIN`（外部通道会话拒绝副作用工具）补 `permission_denied`
+    // —— 此前只返回 blocked/reason，事件层落成无分类失败 ⇒ 第四处。
+    expect(hits.length).toBe(4);
     // 开启多根 ⇒ 越界按「是否已提交审批」二分（2026-10-31，台账 §16）：
     //   已提交审批 ⇒ workspace_escape_pending_approval（熔断分型中性，等批准不烧 invalid 预算）
     //   仅被拒     ⇒ workspace_escape（可恢复，不计入 environment_blocked 的 2 轮熔断）
@@ -140,6 +156,14 @@ describe('failureKind 生产者接线（LRO-09 步骤 1b）', () => {
     );
     expect(WORKSPACE_GUARD_SRC).toContain(": 'workspace_escape'");
     expect(WORKSPACE_GUARD_SRC).toContain(": 'permission_denied'");
+  });
+
+  it('AgentTool：未完成结果按 terminationReason 归因（aborted / tool_error）', () => {
+    // 2026-12-05（真机会话 `session_mx750bpp9ba2bf2918`）：子代理未完成事件
+    // failureKind 为空 ⇒ 诊断只能看到 unknown。结构断言锁住映射。
+    expect(AGENT_TOOL_SRC).toContain('resolveAgentFailureKind(');
+    expect(AGENT_FAILURE_KIND_SRC).toContain("terminationReason === 'aborted'");
+    expect(AGENT_FAILURE_KIND_SRC).toContain(": 'tool_error'");
   });
 
   it('LRO-07：规则拒绝的结构化依据进工具结果（metadata.permissionDeny）', () => {

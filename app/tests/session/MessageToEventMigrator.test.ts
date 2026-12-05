@@ -254,6 +254,88 @@ describe('tool/result failureKind 落盘（P2-3）', () => {
 });
 
 /**
+ * 2026-12-05：历史重放会把已序列化的 `tool_result` 再包一层（真机
+ * `call_00_e4EPDdo1my6rp6ETQcEw1284`）。投影必须还原最内层正文，否则：
+ * ① 事件 `result` 变成嵌套 JSON（回灌模型、浪费 token）；
+ * ② `isError` 以 `[` 开头 ⇒ 失败被记成成功。
+ */
+describe('tool/result 嵌套包裹解包（2026-12-05）', () => {
+  const dataOf = (events: Array<{ type: string; data: unknown }>) =>
+    events.find((e) => e.type === 'tool/result')!.data as Record<
+      string,
+      unknown
+    >;
+
+  const wrap = (value: string, toolCallId: string) =>
+    JSON.stringify([{ type: 'tool_result', value, toolCallId }]);
+
+  it('单层包裹：还原正文并识别失败', () => {
+    const { events } = convert({
+      role: 'tool',
+      toolCallId: 'c_wrap1',
+      content: wrap('⚠️ 工具执行失败: 安全检查失败', 'c_wrap1'),
+    } as unknown as Partial<Message>);
+    const data = dataOf(events);
+    expect(data.result).toBe('⚠️ 工具执行失败: 安全检查失败');
+    expect(data.isError).toBe(true);
+  });
+
+  it('多层包裹：递归还原到最内层正文', () => {
+    const inner = wrap('ok', 'c_wrap2');
+    const outer = wrap(inner, 'c_wrap2');
+    const { events } = convert({
+      role: 'tool',
+      toolCallId: 'c_wrap2',
+      content: outer,
+    } as unknown as Partial<Message>);
+    const data = dataOf(events);
+    expect(data.result).toBe('ok');
+    expect(data.isError).toBe(false);
+  });
+
+  it('普通字符串不被改写', () => {
+    const { events } = convert({
+      role: 'tool',
+      toolCallId: 'c_plain',
+      content: '[not tool_result]',
+    } as unknown as Partial<Message>);
+    expect(dataOf(events).result).toBe('[not tool_result]');
+  });
+});
+
+/**
+ * 2026-12-05：`tool/result` 透传工具名，供诊断侧直接归因（无需回连 tool_call）。
+ */
+describe('tool/result toolName 透传（2026-12-05）', () => {
+  const dataOf = (events: Array<{ type: string; data: unknown }>) =>
+    events.find((e) => e.type === 'tool/result')!.data as Record<
+      string,
+      unknown
+    >;
+
+  it('metadata.toolName 有值 ⇒ 事件 data.toolName 携带', () => {
+    const { events } = convert({
+      role: 'tool',
+      toolCallId: 'c_name',
+      content: 'ok',
+      metadata: { toolName: 'bash' },
+    } as unknown as Partial<Message>);
+    expect(dataOf(events).toolName).toBe('bash');
+  });
+
+  it('无 toolName ⇒ 不写键（防 undefined 键）', () => {
+    const { events } = convert({
+      role: 'tool',
+      toolCallId: 'c_no_name',
+      content: 'ok',
+    } as unknown as Partial<Message>);
+    expect(
+      Object.prototype.hasOwnProperty.call(dataOf(events), 'toolName')
+    ).toBe(false);
+  });
+});
+
+/**
  * 2026-11-26：新会话的 `messages.jsonl` 是 0 字节空文件，旧判定「存在且无 events」为真
  * ⇒ 每个新会话都要走一遍迁移并打 2–3 条 `messages.jsonl 为空，跳过迁移` 的 warn。
  */

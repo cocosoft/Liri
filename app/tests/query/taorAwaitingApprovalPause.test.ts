@@ -130,6 +130,18 @@ describe('isAwaitingApprovalPayload（infra 契约层单一判据）', () => {
     );
   });
 
+  it('嵌套包裹（历史重放）仍能识别审批挂起', () => {
+    const wrap = (value: string) =>
+      JSON.stringify([{ type: 'tool_result', value }]);
+    expect(
+      isAwaitingApprovalPayload(wrap(JSON.stringify(AWAITING_RESULT)))
+    ).toBe(true);
+    expect(
+      isAwaitingApprovalPayload(wrap(wrap(JSON.stringify(AWAITING_RESULT))))
+    ).toBe(true);
+    expect(isAwaitingApprovalPayload(wrap('{"ok":true}'))).toBe(false);
+  });
+
   it('负向：普通结果 / 非法 JSON / 空值不得误判', () => {
     expect(isAwaitingApprovalPayload({ ok: true })).toBe(false);
     expect(isAwaitingApprovalPayload('{"ok":true}')).toBe(false);

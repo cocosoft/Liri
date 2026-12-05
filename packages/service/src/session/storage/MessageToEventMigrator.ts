@@ -25,6 +25,7 @@ import { promises as fs, existsSync, createReadStream, statSync } from 'fs';
 import { join } from 'path';
 import * as readline from 'readline';
 import { resolveLegacySessionsDir } from '@openliri/infra/environment';
+import { unwrapNestedToolResultText } from '@openliri/infra/utils/toolContract';
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 import { handleError } from '@openliri/infra/error';
 import type { LiriEvent } from '@modules/session/types/events';
@@ -413,7 +414,15 @@ export class MessageToEventMigrator {
         data: {
           callSeq,
           toolCallId: message.toolCallId,
-          result: this.extractStringContent(message.content),
+          // 2026-12-05：透传工具名，避免诊断侧只能靠 toolCallId 回连 tool_call 事件
+          // （事件重放/裁剪后回连失败会记成 unknown）。
+          ...(typeof meta.toolName === 'string' && meta.toolName
+            ? { toolName: meta.toolName }
+            : {}),
+          // 2026-12-05：工具结果可能被历史重放二次包裹为 `[{"type":"tool_result",
+          // "value":"..."}]` 字符串；投影时还原为最内层正文，避免事件里出现嵌套 JSON
+          // 与 `isError` 误判（真机 call_00_e4EPDdo1my6rp6ETQcEw1284）。
+          result: this.extractToolResultText(message.content),
           isError: this.isToolError(message),
           // P2-3（2026-10-27）：失败分类随事件落盘（缺省不写键 —— undefined 键会被
           // D1 无损 JSON 校验拒绝，见下方 messageId 同因）
@@ -616,6 +625,20 @@ export class MessageToEventMigrator {
     return '';
   }
 
+  /**
+   * 2026-12-05：提取工具结果的**最内层正文**。
+   *
+   * 历史重放/重复持久化可能把已经序列化的 `tool_result` 块再包一层（甚至多层），
+   * 形成 `[{"type":"tool_result","value":"[{\"type\":\"tool_result\",...}]"}]`。
+   * 投影侧若原样落盘，会让 `isError` 以 `[` 开头而判假、并把嵌套 JSON 回灌模型。
+   * 本方法只对 `type === 'tool_result'` 的块递归解包（最多 4 层），普通字符串原样返回。
+   */
+  private extractToolResultText(content: string | unknown[]): string {
+    // 解包实现下沉 infra（2026-12-05）：历史重放可能嵌套多层，会话装载侧
+    // （`bootstrap.toChatMessageFromStored`）需要同一判据，避免两处各写一份。
+    return unwrapNestedToolResultText(this.extractStringContent(content));
+  }
+
   /** 提取消息时间戳（epoch ms） */
   private extractTime(message: Message, baseTime: number): number {
     const ts = message.startedAt ?? message.createdAt ?? message.updatedAt;
@@ -635,8 +658,13 @@ export class MessageToEventMigrator {
     if (message.status === MessageStatus.FAILED) return true;
     // 兼容：metadata 中标记错误
     if (message.metadata?.isError === true) return true;
-    // 兼容：content 中含错误标识
-    const content = this.extractStringContent(message.content).toLowerCase();
+    // 兼容：content 中含错误标识（先还原嵌套 tool_result，避免以 `[` 开头漏判）。
+    // 失败文案实际以 `⚠️ 工具执行失败:` 开头（`createToolResultMessage` 统一前缀），
+    // 故剥掉警示符后再判，避免「嵌套包裹 + 无 isError 元数据」的历史消息漏判。
+    const content = this.extractToolResultText(message.content)
+      .toLowerCase()
+      .trimStart()
+      .replace(/^⚠️\s*/, '');
     if (content.startsWith('error:') || content.startsWith('工具执行失败')) {
       return true;
     }

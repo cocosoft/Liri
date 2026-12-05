@@ -29,6 +29,8 @@ export { createVideoExtractThumbnailTool } from './VideoExtractThumbnailTool';
 export { createQRGenerateTool } from './QRGenerateTool';
 export { createQRDecodeTool } from './QRDecodeTool';
 export { createPdfExtractTool } from './PdfExtractTool';
+// 2026-12-05：image_generate 失败归因（INV-EC-O2）—— 供单测与诊断复用
+export { classifyImageGenerationFailure } from './ImageGenerateTool/failureKind';
 
 // ── A 档（2026-11-22）：模型面媒体编辑 / 分析工具（由 app 迁入） ──
 export { MusicTool, createMusicTool } from './MusicTool';

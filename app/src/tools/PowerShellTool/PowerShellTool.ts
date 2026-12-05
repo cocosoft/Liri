@@ -1004,8 +1004,10 @@ export function buildSandboxWriteDeniedResult(
  */
 export class PowerShellTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.powershell;
+  // 2026-12-05：与 bash 描述合并计入 AC-16 可见面预算（只减不增）⇒ 等长替换，
+  // 保留「单条/控制流/重定向/命令替换被拒 + 拆分或管道替代」的关键约束。
   description =
-    '在 Windows 系统上执行 PowerShell 命令。用于 Windows 特有的管理、注册表操作和系统管理。';
+    'Windows 执行 PowerShell。仅支持单条命令或单条管道；控制流（if/foreach/for/while/switch/try）、> 重定向、$()/反引号被拒。判断/循环拆成多条命令或用 Where-Object/Select-Object 管道。';
 
   override tags = [ToolTag.CODE];
 

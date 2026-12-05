@@ -220,15 +220,22 @@ export class ProjectStore {
   }
 
   /**
-   * 列出工作空间中所有项目
+   * 列出项目。
+   *
+   * @param workspaceId 可选。传入 ⇒ 只列该 workspace 的项目（旧链路兼容）；
+   *   缺省 ⇒ 列出全部可访问项目（项目首页目录契约，2026-12-05）。
+   *   `workspaceId` 是历史字段（项目在会话内创建时可能为 `session_*`），
+   *   不应作为项目目录的可见性边界。
    */
-  list(workspaceId: string): Project[] {
+  list(workspaceId?: string): Project[] {
     this.ensureDir();
 
     try {
       const entries = readdirSync(this.storeDir, { withFileTypes: true });
       const projects: Project[] = [];
       const seen = new Set<string>();
+      const inWorkspace = (project: Project): boolean =>
+        !workspaceId || project.workspaceId === workspaceId;
 
       for (const entry of entries) {
         // 新路径：子目录中的 project.json
@@ -239,10 +246,7 @@ export class ProjectStore {
               const content = readFileSync(projectPath, 'utf-8');
               const project = JSON.parse(content) as Project;
               // 多租户 P3：已认证身份看不到他人项目（本地身份 `canAccessOwnerKey` 恒真）
-              if (
-                project.workspaceId === workspaceId &&
-                canAccessOwnerKey(project.ownerKey)
-              ) {
+              if (inWorkspace(project) && canAccessOwnerKey(project.ownerKey)) {
                 projects.push(project);
                 seen.add(project.id);
               }
@@ -260,10 +264,7 @@ export class ProjectStore {
           try {
             const content = readFileSync(legacyPath, 'utf-8');
             const project = JSON.parse(content) as Project;
-            if (
-              project.workspaceId === workspaceId &&
-              canAccessOwnerKey(project.ownerKey)
-            ) {
+            if (inWorkspace(project) && canAccessOwnerKey(project.ownerKey)) {
               // 补足缺失字段并迁移
               if (!project.phase) {
                 project.phase =

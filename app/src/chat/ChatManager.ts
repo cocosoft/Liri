@@ -638,6 +638,7 @@ export class ChatManagerImpl implements ChatManager {
     getToolCallSeqMap: () => this._toolCallSeqMap,
     getToolCallSeqMapRebuilt: () => this._toolCallSeqMapRebuilt,
     getToolResultCallIds: () => this._toolResultCallIds,
+    getToolCallNameMap: () => this._toolCallNameMap,
     getOrCreateEventLog: (sid: string) => this._getOrCreateEventLog(sid),
     getChatSessions: () => this._chatSessions,
     getContextTracker: () => this.contextTracker,
@@ -718,6 +719,14 @@ export class ChatManagerImpl implements ChatManager {
    * 与 `_toolCallSeqMap` 同批懒重建；`awaiting_approval` 占位不计入。
    */
   private _toolResultCallIds: Set<string> = new Set();
+  /**
+   * 2026-12-05：toolCallId → 工具名（供 tool/result 事件回填 `toolName`）。
+   *
+   * 来源：assistant/tool_call 的 `name`（实时写入或从事件日志懒重建）。
+   * 解决 TAOR/实时持久化创建的 tool 消息 metadata 不含 toolName，
+   * 导致诊断侧把事件记成 `unknown` 的问题。
+   */
+  private _toolCallNameMap: Map<string, string> = new Map();
   /** A-7（2026-08-23）：待对账会话集合（Phase D T-D 对账服务消费） */
   private readonly _pendingReconcileSessions: Set<string> = new Set();
 

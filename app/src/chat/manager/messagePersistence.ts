@@ -66,6 +66,8 @@ export interface MessagePersistenceDeps {
   toolCallSeqMap: Map<string, number>;
   /** 2026-12-05：已有终态 tool/result 的 toolCallId（重放幂等判据） */
   toolResultCallIds: Set<string>;
+  /** 2026-12-05：toolCallId → 工具名（回填 tool/result 的 `toolName`） */
+  toolCallNameMap: Map<string, string>;
   /** 事件写失败 ⇒ 触发该会话对账（宿主实现） */
   requestReconcile: (sessionId: string, eventLog: EventLogStorage) => void;
   /** 与宿主共享的待落盘 Promise 集合（`flushPendingPersists` 消费） */
@@ -520,6 +522,18 @@ export class ChatMessagePersistence {
     );
     const { events } = migrator.convertMessage(message, 0, Date.now());
 
+    // 2026-12-05：回填 `toolName` —— TAOR / 实时持久化路径创建的工具消息 metadata
+    // 只有 `toolResultState` / `toolCallId`，不含工具名 ⇒ 事件被诊断侧记成 `unknown`。
+    // 以 `assistant/tool_call.name` 重建的映射为准（懒重建已在上方执行）。
+    for (const event of events) {
+      if (event.type !== 'tool/result') continue;
+      const data = event.data as { toolCallId?: string; toolName?: string };
+      if (!data.toolName && data.toolCallId) {
+        const name = deps.toolCallNameMap.get(data.toolCallId);
+        if (name) data.toolName = name;
+      }
+    }
+
     // 修复（P0-根因修复，替代 tailSeq>0 的宽泛判断）：
     // 只有明确带 __streamedEventsWritten 标记的消息才跳过完整 text/thinking 事件，
     // 避免流式 chunk 与完整正文双份写入导致前端回放重复。
@@ -616,9 +630,14 @@ export class ChatMessagePersistence {
       const result = await eventLog.append(event);
       // tool_call 事件分配后回填 map（用 append 返回的真实 seq，前端按 callSeq 配对）
       if (event.type === 'assistant/tool_call' && result.ok) {
-        const data = event.data as { toolCallId?: string };
+        const data = event.data as { toolCallId?: string; name?: string };
         if (data.toolCallId) {
           deps.toolCallSeqMap.set(data.toolCallId, result.tailSeq);
+          // 2026-12-05：同步登记工具名 —— 后续同会话的 tool/result 回填依赖此映射
+          //（懒重建每会话只扫一次，看不到本方法刚写入的 tool_call）。
+          if (data.name) {
+            deps.toolCallNameMap.set(data.toolCallId, data.name);
+          }
         }
       }
       // 2026-12-05：终态 tool/result 成功落盘后登记，供本次会话后续重放幂等跳过。

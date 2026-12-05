@@ -17,6 +17,7 @@ import { handleError } from '@openliri/infra/error';
 // C1（2026-09-30 D-117，`project` 域静态面）：迁移服务改经服务层端口
 // （原相对导入**不在此处复写** —— 门禁不剥离注释，写了会让「对」复活，见台账 D-77）
 import { readBody, json } from './handler-utils';
+import { abortProjectPdcaTasks } from './pdcaProjectCleanup';
 import { LOCAL_SERVICE_HOST, globalEventBus } from '@openliri/kernel';
 // 2026-11-03：按项目的「自主执行」开关（infra 侧配置读写；service 层不得依赖 app/tasks）
 import {
@@ -478,7 +479,19 @@ export async function handleDeleteProject(
     const deleted = store.delete(projectId);
     // 2026-11-03：删项目必须通知进程内订阅者（`alwaysOnEntry` 据此注销该项目的自主执行运行时）。
     // 此前只删实体 ⇒ 运行时继续每 5 分钟 tick 一个已删项目（工作项/报告仍产出）。
-    if (deleted) globalEventBus.publish('project:deleted', { projectId });
+    if (deleted) {
+      globalEventBus.publish('project:deleted', { projectId });
+      // P2-5：中止在飞编排；checkpoint/workitem 保留为审计记录（不物理删除）
+      try {
+        const aborted = await abortProjectPdcaTasks(projectId);
+        logger.info('project:pdca_aborted_on_delete', { projectId, aborted });
+      } catch (e) {
+        logger.warn('project:pdca_cleanup_failed', {
+          projectId,
+          error: String(e),
+        });
+      }
+    }
     span.setStatus({ code: SpanStatusCode.OK });
     json(
       res,

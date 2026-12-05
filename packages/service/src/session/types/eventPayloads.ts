@@ -247,6 +247,13 @@ export interface LiriEventMap {
     callSeq: number;
     /** 工具调用 ID（与 assistant/tool_call 配对） */
     toolCallId: string;
+    /**
+     * 工具名（2026-12-05）：从 tool 消息 metadata 透传。
+     *
+     * 为什么需要：`tool/result` 原先只能靠 `toolCallId` 回连 `assistant/tool_call`
+     * 才能知道工具名；事件被重放/裁剪或跨文件时回连失败 ⇒ 诊断侧只能记成 `unknown`。
+     */
+    toolName?: string;
     /** 工具返回结果 */
     result: string;
     /** 是否为错误结果 */

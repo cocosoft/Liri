@@ -49,6 +49,7 @@ import { isSpawnPaused, getSpawnPauseState } from './spawnPause';
 import { getSettlementOutbox } from '@modules/chat';
 // O10b（v7.1）：控制面 Tier1 血缘链（会话祖先判定）
 import { isAncestorSession } from '@modules/session';
+import { resolveAgentFailureKind } from './agentFailureKind';
 import type { AgentToolProgress } from '@openliri/infra/utils/toolContract/ToolProgress';
 import { VERIFICATION_SYSTEM_PROMPT } from './strategies/VerificationStrategy';
 import { STATUSLINE_SYSTEM_PROMPT } from './strategies/StatuslineStrategy';
@@ -1727,6 +1728,14 @@ export class AgentTool implements Tool {
       executionTime: Date.now() - startTime,
       output: result.result || '',
       errorOutput: result.completed ? '' : result.error || '',
+      // INV-EC-O2（2026-12-05）：未完成必须带结构化归因（中止类 vs 执行异常）
+      ...(result.completed
+        ? {}
+        : {
+            failureKind: resolveAgentFailureKind(
+              (result as { terminationReason?: string }).terminationReason
+            ),
+          }),
       metadata: {
         agentId,
         agentType: effectiveType,

@@ -366,12 +366,14 @@ export class SessionsTool extends BaseTool {
           return {
             success: false,
             error: `Unknown action: ${action}. Supported: list, status, history, spawn, send, delete`,
+            failureKind: 'tool_error',
           };
       }
     } catch (error) {
       return {
         success: false,
         error: `Sessions operation failed: ${error instanceof Error ? error.message : String(error)}`,
+        failureKind: 'tool_error',
       };
     }
   }
@@ -412,6 +414,7 @@ export class SessionsTool extends BaseTool {
       return {
         success: false,
         error: `sessionId is required for status action. ${SESSION_ID_REQUIRED_HINT}`,
+        failureKind: 'tool_error',
       };
     }
 
@@ -420,6 +423,7 @@ export class SessionsTool extends BaseTool {
       return {
         success: false,
         error: `Session not found: ${sessionId}`,
+        failureKind: 'not_found',
       };
     }
 
@@ -447,6 +451,7 @@ export class SessionsTool extends BaseTool {
       return {
         success: false,
         error: `sessionId is required for history action. ${SESSION_ID_REQUIRED_HINT}`,
+        failureKind: 'tool_error',
       };
     }
 
@@ -514,6 +519,7 @@ export class SessionsTool extends BaseTool {
       return {
         success: false,
         error: 'Message content is required for send action',
+        failureKind: 'tool_error',
       };
     }
 
@@ -521,6 +527,7 @@ export class SessionsTool extends BaseTool {
       return {
         success: false,
         error: `sessionId is required for send action. ${SESSION_ID_REQUIRED_HINT}`,
+        failureKind: 'tool_error',
       };
     }
 
@@ -529,6 +536,7 @@ export class SessionsTool extends BaseTool {
       return {
         success: false,
         error: `Session not found: ${params.sessionId}`,
+        failureKind: 'not_found',
       };
     }
 
@@ -564,6 +572,7 @@ export class SessionsTool extends BaseTool {
       return {
         success: false,
         error: `sessionId is required for delete action. ${SESSION_ID_REQUIRED_HINT}`,
+        failureKind: 'tool_error',
       };
     }
 
@@ -572,6 +581,7 @@ export class SessionsTool extends BaseTool {
       return {
         success: false,
         error: `Session not found: ${params.sessionId}`,
+        failureKind: 'not_found',
       };
     }
 

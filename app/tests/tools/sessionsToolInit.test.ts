@@ -32,6 +32,23 @@ function makeTool(): { tool: SessionsTool; rec: GatewayRecorder } {
   return { tool: new SessionsTool(gateway as never), rec };
 }
 
+describe('SessionsTool 失败归因（INV-EC-O2，2026-12-05）', () => {
+  it('会话不存在 ⇒ not_found；未知 action ⇒ tool_error', async () => {
+    const { tool } = makeTool();
+    const missing = await tool.execute(
+      { action: 'status', sessionId: 'no-such-session' } as never,
+      {} as never
+    );
+    expect(missing.failureKind).toBe('not_found');
+
+    const unknown = await tool.execute(
+      { action: '__no_such_action__' } as never,
+      {} as never
+    );
+    expect(unknown.failureKind).toBe('tool_error');
+  });
+});
+
 describe('FIX-13 SessionsTool 初始化不得造数据', () => {
   it('初始化只拉起 gateway，不查询/创建任何会话', async () => {
     const { tool, rec } = makeTool();

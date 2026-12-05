@@ -52,6 +52,8 @@ describe('evaluateToolPreflight：入口拒绝守卫（特征化）', () => {
       toolCallId: 'call-2',
       toolName: 'file_write',
       result: { blocked: true, reason: 'UNTRUSTED_ORIGIN' },
+      failureKind: 'permission_denied',
+      metadata: { untrustedOrigin: true },
     });
     expect(String(result?.error)).toContain('不可信来源');
   });

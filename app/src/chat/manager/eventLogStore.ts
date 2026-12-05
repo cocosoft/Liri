@@ -43,6 +43,7 @@ import { join } from 'path';
 import { hasTurnEnded, markTurnEnded } from '../turnEndRegistry';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
 
 const logger = getLogger('chat:manager');
 
@@ -62,6 +63,14 @@ export interface ChatEventLogStoreDeps {
   getToolCallSeqMap: () => Map<string, number>;
   /** 已重建 toolCallSeqMap 的会话集合（与宿主共享同一 Set 实例） */
   getToolCallSeqMapRebuilt: () => Set<string>;
+  /**
+   * 已有**终态** tool/result 的 toolCallId 集合（与宿主共享同一 Set 实例）。
+   *
+   * 2026-12-05：事件重放/重复持久化时按此集合跳过已落盘的 tool/result，
+   * 避免同一调用在 events.jsonl 中出现第二条结果（并丢失 isError/failureKind）。
+   * `awaiting_approval` 占位不计入终态（批准后仍需写真实结果）。
+   */
+  getToolResultCallIds: () => Set<string>;
 }
 
 /** `session_lookup` 入参（对外契约，宿主转发共用） */
@@ -295,6 +304,13 @@ export class ChatEventLogStore {
           // TR-19 修复（2026-09-22）：`append` **不写回** `event.seq`（调用方通常传 0 =
           // 交由 mutex 原子分配）⇒ 必须取返回值，消除两处口径不一致。
           this.deps.getToolCallSeqMap().set(data.toolCallId, result.tailSeq);
+        }
+      }
+      // 2026-12-05：实时写入的终态 tool/result 同样登记，供重复持久化时幂等跳过。
+      if (result.ok && event.type === 'tool/result') {
+        const data = event.data as { toolCallId?: string; result?: unknown };
+        if (data.toolCallId && !isAwaitingApprovalPayload(data.result)) {
+          this.deps.getToolResultCallIds().add(data.toolCallId);
         }
       }
       // Fix2（2026-09-05）：turn/end 幂等中央记录——任何写者（streamMessageFlow /
@@ -535,6 +551,7 @@ export class ChatEventLogStore {
   async rebuildToolCallSeqMap(sessionId: string): Promise<void> {
     const rebuilt = this.deps.getToolCallSeqMapRebuilt();
     const seqMap = this.deps.getToolCallSeqMap();
+    const resultCallIds = this.deps.getToolResultCallIds();
     if (rebuilt.has(sessionId)) return;
     try {
       const eventLog = this.getOrCreateEventLog(sessionId);
@@ -549,6 +566,12 @@ export class ChatEventLogStore {
           if (e.type === 'assistant/tool_call') {
             const d = e.data as { toolCallId?: string };
             if (d.toolCallId) seqMap.set(d.toolCallId, e.seq);
+          } else if (e.type === 'tool/result') {
+            // 2026-12-05：同步重建「已有终态结果」集合（重放幂等判据）。
+            const d = e.data as { toolCallId?: string; result?: unknown };
+            if (d.toolCallId && !isAwaitingApprovalPayload(d.result)) {
+              resultCallIds.add(d.toolCallId);
+            }
           }
         }
         if (batch.length < 10000) break;
@@ -557,6 +580,7 @@ export class ChatEventLogStore {
       logger.debug('chat:manager 重建 _toolCallSeqMap', {
         sessionId,
         entries: seqMap.size,
+        resultCallIds: resultCallIds.size,
       });
     } catch {
       // @ignore-catch — 重建失败不影响主流程（回填走 -1 兜底）

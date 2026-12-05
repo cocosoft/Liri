@@ -637,6 +637,7 @@ export class ChatManagerImpl implements ChatManager {
     isCodeContext: () => this._lastStreamBuildCodeContext,
     getToolCallSeqMap: () => this._toolCallSeqMap,
     getToolCallSeqMapRebuilt: () => this._toolCallSeqMapRebuilt,
+    getToolResultCallIds: () => this._toolResultCallIds,
     getOrCreateEventLog: (sid: string) => this._getOrCreateEventLog(sid),
     getChatSessions: () => this._chatSessions,
     getContextTracker: () => this.contextTracker,
@@ -711,6 +712,12 @@ export class ChatManagerImpl implements ChatManager {
   private _toolCallSeqMap: Map<string, number> = new Map();
   /** T2.2（2026-08-23）：已从 events 重建过 _toolCallSeqMap 的会话集合（懒重建去重） */
   private _toolCallSeqMapRebuilt: Set<string> = new Set();
+  /**
+   * 2026-12-05：已有**终态** tool/result 的 toolCallId（重放幂等判据）。
+   *
+   * 与 `_toolCallSeqMap` 同批懒重建；`awaiting_approval` 占位不计入。
+   */
+  private _toolResultCallIds: Set<string> = new Set();
   /** A-7（2026-08-23）：待对账会话集合（Phase D T-D 对账服务消费） */
   private readonly _pendingReconcileSessions: Set<string> = new Set();
 

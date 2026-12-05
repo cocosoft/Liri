@@ -120,6 +120,52 @@ export function isToolFailureKind(value: unknown): value is ToolFailureKind {
  * **为什么落在 infra 契约层**：`query`（TAORLoop 审批暂停）与 `chat`（resume 重放 /
  * events 重建）都要用同一判据；放在任一上层模块都会造成同层反向依赖或第二份实现（CS01）。
  */
+/**
+ * 2026-12-05：还原**嵌套包裹**的工具结果正文。
+ *
+ * 历史重放/重复持久化可能把已序列化的 `tool_result` 块再包一层（甚至多层），
+ * 形成 `[{"type":"tool_result","value":"[{\"type\":\"tool_result\",...}]"}]`。
+ * 读取侧（事件投影 / 会话装载）统一还原到最内层正文，避免：
+ * ① 嵌套 JSON 回灌模型、浪费 token；② `isError` 以 `[` 开头漏判。
+ *
+ * 只递归 `type === 'tool_result'` 的块（`value` 或 `content` 字段），普通字符串原样返回。
+ * `maxDepth` 防止异常数据无限递归。
+ */
+export function unwrapNestedToolResultText(
+  text: string,
+  maxDepth = 4
+): string {
+  let current = text;
+  for (let depth = 0; depth < maxDepth; depth++) {
+    const trimmed = current.trim();
+    if (!trimmed.startsWith('[') && !trimmed.startsWith('{')) break;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      break;
+    }
+    const blocks = Array.isArray(parsed) ? parsed : [parsed];
+    const values = blocks
+      .filter(
+        (block): block is { type?: unknown; value?: unknown; content?: unknown } =>
+          typeof block === 'object' && block !== null
+      )
+      .filter((block) => block.type === 'tool_result')
+      .map((block) =>
+        typeof block.value === 'string'
+          ? block.value
+          : typeof block.content === 'string'
+            ? block.content
+            : ''
+      )
+      .filter((value) => value.length > 0);
+    if (values.length === 0) break;
+    current = values.join('');
+  }
+  return current;
+}
+
 export function isAwaitingApprovalPayload(payload: unknown): boolean {
   if (!payload) return false;
   let value: unknown = payload;
@@ -129,6 +175,20 @@ export function isAwaitingApprovalPayload(payload: unknown): boolean {
     } catch {
       return false;
     }
+  }
+  // 2026-12-05：兼容历史重放产生的嵌套工具结果
+  // `[{"type":"tool_result","value":"{\"pendingApproval\":true}"}]`。
+  // 只递归 `tool_result` 块，避免把普通数组内容误判为审批挂起。
+  if (Array.isArray(value)) {
+    return value.some((item) => {
+      if (typeof item === 'object' && item !== null) {
+        const block = item as { type?: unknown; value?: unknown };
+        if (block.type === 'tool_result' && 'value' in block) {
+          return isAwaitingApprovalPayload(block.value);
+        }
+      }
+      return false;
+    });
   }
   return (
     typeof value === 'object' &&

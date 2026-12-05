@@ -54,6 +54,10 @@ export function evaluateToolPreflight(
       error:
         `该会话由外部通道入站驱动（不可信来源），已拒绝执行有副作用的工具「${toolCall.name}」。` +
         '如需执行，请在桌面端 / REPL 继续该会话。',
+      // INV-EC-O2：拒绝必须带结构化归因，与 USER_DENIED 同口径（否则事件层
+      // failureKind 缺失，误调用率/失败分型把「不可信来源拦下」算成无分类失败）。
+      failureKind: 'permission_denied',
+      metadata: { untrustedOrigin: true },
     };
   }
 

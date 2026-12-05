@@ -180,6 +180,8 @@ export interface FacadeWiringHost {
   _pendingInteractions: SessionScopedRegistry<PendingInteractionEntry>;
   _pendingPersistPromises: Set<Promise<void>>;
   _toolCallSeqMap: Map<string, number>;
+  /** 2026-12-05：已有终态 tool/result 的 toolCallId（重放幂等判据） */
+  _toolResultCallIds: Set<string>;
   _pdcaLaunchingSessions: Set<string>;
   /**
    * 2026-11-03：会话级 TAORLoop 缓存（**非创建式**取值 —— 撤销验证器配方时不得新建循环）。
@@ -296,6 +298,7 @@ const FACADE_HOST_REQUIRED_KEYS = [
   '_pendingInteractions',
   '_pendingPersistPromises',
   '_toolCallSeqMap',
+  '_toolResultCallIds',
   '_pdcaLaunchingSessions',
   '_taorLoops',
   'compactService',
@@ -776,6 +779,7 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     rebuildToolCallSeqMap: (sid) =>
       host._eventLogStore.rebuildToolCallSeqMap(sid),
     toolCallSeqMap: host._toolCallSeqMap,
+    toolResultCallIds: host._toolResultCallIds,
     requestReconcile: (sid, eventLog) => host._requestReconcile(sid, eventLog),
     pendingPersistPromises: host._pendingPersistPromises,
     createAssistantMessage: (content, opts) =>

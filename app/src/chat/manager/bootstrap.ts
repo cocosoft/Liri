@@ -31,6 +31,7 @@ import path from 'path';
 import { homedir } from 'node:os';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import { unwrapNestedToolResultText } from '@openliri/infra/utils/toolContract';
 import { RollbackIntegration } from '@openliri/infra/security';
 import type { SessionGateway } from '@modules/session';
 import type { Message } from '@modules/session/types/message.js';
@@ -75,17 +76,23 @@ export function toChatMessageFromStored(
         .join('');
     } else {
       const toolResultBlock = m.content.find((b) => b.type === 'tool_result');
-      content = toolResultBlock
-        ? (
-            toolResultBlock as {
-              type: 'tool_result';
-              content: string;
-            }
-          ).content || ''
-        : '';
+      const block = toolResultBlock as
+        | { type: 'tool_result'; content?: unknown; value?: unknown }
+        | undefined;
+      content =
+        typeof block?.content === 'string'
+          ? block.content
+          : typeof block?.value === 'string'
+            ? block.value
+            : '';
     }
   } else {
     content = '';
+  }
+  // 2026-12-05：历史重放可能把 tool_result 再包多层（`messages.jsonl` 已是嵌套串）。
+  // 装载侧还原到最内层正文，避免嵌套 JSON 进入模型上下文；非 tool 角色不动。
+  if (m.role === 'tool') {
+    content = unwrapNestedToolResultText(content);
   }
   return {
     id: m.id,

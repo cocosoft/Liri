@@ -75,6 +75,34 @@ export async function registerAllSpis(
     markSpiRegistered('logger');
   }
 
+  // ---- R-09（2026-12-05，事故 session_mxa7h10r0a91d1ba17）：控制面文件启动快照 ----
+  // 事故中 .env / credentials.json / history.json 无可用备份 ⇒ 先建立恢复基线（保留最近 10 份）。
+  {
+    const { getLogger } =
+      await import('@openliri/infra/monitoring/logs/Logger');
+    try {
+      const { snapshotControlPlaneFiles } =
+        await import('@openliri/infra/environment/controlPlaneBackup');
+      const snapshot = await snapshotControlPlaneFiles();
+      if (snapshot.captured.length > 0 || snapshot.failures.length > 0) {
+        getLogger('entrypoints:control-plane-backup').info(
+          '控制面文件启动快照',
+          {
+            captured: snapshot.captured.map((item) => item.file),
+            unchanged: snapshot.unchanged,
+            missing: snapshot.missing,
+            failures: snapshot.failures,
+          }
+        );
+      }
+    } catch (error) {
+      getLogger('entrypoints:control-plane-backup').warn(
+        '控制面文件启动快照失败（不阻断启动）',
+        { error: String(error) }
+      );
+    }
+  }
+
   // ---- OTel Tracing SPI（三件套）----
   {
     const { getOTelTracing } =
@@ -625,8 +653,10 @@ export async function registerAllSpis(
         const { getLogger: getSandboxLogger } =
           await import('@openliri/infra/monitoring/logs/Logger');
         try {
-          const { cleanupStaleWindowsBashGrants } =
-            await import('@modules/tools/bash/bashWindowsSandbox');
+          const {
+            cleanupStaleWindowsBashGrants,
+            inspectWindowsIntegrityPosture,
+          } = await import('@modules/tools/bash/bashWindowsSandbox');
           const cleanup = await cleanupStaleWindowsBashGrants();
           if (cleanup.restored.length > 0 || cleanup.failures.length > 0) {
             getSandboxLogger('sandbox:posture').info(
@@ -634,6 +664,20 @@ export async function registerAllSpis(
               {
                 restored: cleanup.restored,
                 failures: cleanup.failures,
+              }
+            );
+          }
+          // R-04（2026-12-05）：控制面/项目根为 Low ⇒ 显式告警；授权侧 preflight 会拒绝低完整性目标
+          // （fail-closed），直到人工修复标签。
+          const posture = await inspectWindowsIntegrityPosture();
+          if (!posture.ok) {
+            getSandboxLogger('sandbox:posture').warn(
+              'windows-integrity-low：控制面/项目根完整性自检未通过（Low 或标签不可读），已按 fail-closed 拒绝沙箱写授权',
+              {
+                low: posture.low,
+                unreadable: posture.unreadable,
+                repair:
+                  '在 Medium/High 终端执行 icacls "<path>" /setintegritylevel (OI)(CI)Medium',
               }
             );
           }
@@ -658,12 +702,27 @@ export async function registerAllSpis(
         await import('./sandboxPostureSnapshot');
       startSandboxPostureSnapshotWriter({
         // 每次现取：姿态随配置变化，不复用启动时的 `sandboxPosture` 快照
-        read: () => ({
-          posture: describeSandboxPosture(),
-          // M0-①（2026-11-12）：违规记录不再是空面 —— 各平台拒绝点经
-          // `recordSandboxViolation()` 写入；数量与最近条目均由快照派生
-          violations: sandboxManager.getViolations(),
-        }),
+        read: async () => {
+          const base = {
+            posture: describeSandboxPosture(),
+            // M0-①（2026-11-12）：违规记录不再是空面 —— 各平台拒绝点经
+            // `recordSandboxViolation()` 写入；数量与最近条目均由快照派生
+            violations: sandboxManager.getViolations(),
+          };
+          if (process.platform !== 'win32') return base;
+          // R-11（2026-12-05）：把「控制面/项目根标签是否 Low」纳入围栏可见读数。
+          try {
+            const { inspectWindowsIntegrityPosture } =
+              await import('@modules/tools/bash/bashWindowsSandbox');
+            return {
+              ...base,
+              windowsIntegrity: await inspectWindowsIntegrityPosture(),
+            };
+          } catch {
+            // @ignore-catch 巡检失败不写该字段（快照仍可落盘，围栏按缺省处理）
+            return base;
+          }
+        },
       });
     }
 

@@ -19,6 +19,8 @@
  *   LOOP_PING_PONG_THRESHOLD — ping-pong 交替次数阈值，默认 10
  *   LOOP_NO_TOOL_CALL_WARNING — no_tool_call 警告阈值，默认 3
  *   LOOP_NO_TOOL_CALL_CRITICAL — no_tool_call 阻断阈值，默认 5
+ *   LOOP_NO_PROGRESS_REPEAT_CRITICAL — 相同调用+相同结果的连续次数阻断阈值，默认 2
+ *     （即：连续两次无进展后，第三次同调用被阻断；结果变化不触发）
  */
 
 import { configManager } from '@openliri/infra/config';
@@ -113,6 +115,15 @@ export const LOOP_NO_TOOL_CALL_CRITICAL = envInt(
   'LOOP_NO_TOOL_CALL_CRITICAL',
   15
 );
+/**
+ * 相同工具+相同参数且**结果完全相同**的连续次数阻断阈值（默认 2）。
+ *
+ * 只拦"无进展"：参数相同但结果变化（如改代码后重跑测试）不会触发。
+ */
+export const LOOP_NO_PROGRESS_REPEAT_CRITICAL = envInt(
+  'LOOP_NO_PROGRESS_REPEAT_CRITICAL',
+  2
+);
 
 // ─── observeOnly 辅助函数 ──────────────────────────────
 
@@ -154,6 +165,7 @@ function logLoopConfig(): void {
       pingPongThreshold: LOOP_PING_PONG_THRESHOLD,
       noToolCallWarning: LOOP_NO_TOOL_CALL_WARNING,
       noToolCallCritical: LOOP_NO_TOOL_CALL_CRITICAL,
+      noProgressRepeatCritical: LOOP_NO_PROGRESS_REPEAT_CRITICAL,
     },
   });
 }

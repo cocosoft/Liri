@@ -1166,6 +1166,22 @@ export async function execBashCommand(
       return null;
     }
 
+    if (outcome.kind === 'integrity-blocked') {
+      // R-04（2026-12-05）：控制面/目标已处于 Low ⇒ **无条件拒绝**，不受 failClosed=false 影响。
+      recordSandboxViolation(
+        'init-failed',
+        '控制面或目标目录完整性为 Low ⇒ 拒绝执行 bash（fail-closed，安全姿态拦截）',
+        { tool: 'bash' }
+      );
+      throw new AppError(
+        `完整性标签自检未通过（${outcome.detail}）⇒ 拒绝执行 bash。` +
+          '请先在 Medium/High 终端修复标签（icacls "<path>" /setintegritylevel (OI)(CI)Medium）后重试。［sandbox_denied: init］',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        'G1A_WIN_INTEGRITY_BLOCKED'
+      );
+    }
+
     if (outcome.kind === 'grant-failed') {
       // 2026-11-26（fail-closed）：同上 —— 已免审批的命令不能因授权失败而裸跑
       if (config.failClosed || input.approvalSkipped === true) {

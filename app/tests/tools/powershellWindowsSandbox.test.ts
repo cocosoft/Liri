@@ -331,11 +331,12 @@ describe('runPowerShellInWindowsSandbox', () => {
       {
         ...baseDeps,
         detect: () => ({ available: true }),
-        runIcacls: async () => ({
-          ok: false,
-          stdout: '',
-          stderr: 'Access is denied',
-        }),
+        // 2026-12-06：R-04 扩展后，**读标签**也必须成功（否则会被"无法读取控制面标签"
+        // 先按 fail-closed 拦截，测不到本用例要验证的"设置标签失败"分支）。
+        runIcacls: async (args) =>
+          args[1] === '/setintegritylevel'
+            ? { ok: false, stdout: '', stderr: 'Access is denied' }
+            : { ok: true, stdout: '', stderr: '' },
         run: async () => sandboxRunResult(),
       }
     );

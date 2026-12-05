@@ -68,6 +68,8 @@ import { configManager } from '@openliri/infra/config';
 import type { PermissionConfig } from '@openliri/infra/config/types';
 
 import { getLogger } from '@openliri/infra/monitoring';
+// R-09（2026-12-05）：写能力命令执行前抓控制面快照（内容不变不重复复制）
+import { snapshotControlPlaneFiles } from '@openliri/infra/environment/controlPlaneBackup';
 const logger = getLogger('tools:PowerShellTool:PowerShellTool');
 
 /**
@@ -1308,6 +1310,19 @@ export class PowerShellTool extends BaseTool {
         },
       });
 
+      const sandboxRequired = !this.isReadOnly({ command });
+      // R-09（2026-12-05）：写能力命令执行前建立控制面恢复基线（去重；失败不阻断执行）
+      if (sandboxRequired) {
+        try {
+          await snapshotControlPlaneFiles();
+        } catch (error) {
+          // @ignore-catch 备份失败不阻断命令（安全兜底由授权门禁/脚本门负责）
+          logger.warn('powershell: control-plane-pre-shell-snapshot-failed', {
+            error: String(error),
+          });
+        }
+      }
+
       // 2026-11-07（方案 §10.5）：Windows 且 `sandbox.landlock.bashEnabled=true` 时走
       // `win-sandbox-run.exe`（Low IL + 临时完整性标签），与 bash 同一套写隔离；
       // 未启用 / 降级时内部回退到原 `exec('pwsh …')`。
@@ -1317,7 +1332,7 @@ export class PowerShellTool extends BaseTool {
         cwd: workingDirectory,
         timeoutMs: timeout,
         env: { ...process.env, POWERSHELL_TEAPOT: '1' },
-        sandboxRequired: !this.isReadOnly({ command }),
+        sandboxRequired,
         // 2026-11-26（fail-closed 配套）：审批卡已因"沙箱覆盖"免掉 ⇒ 执行期不可隔离时必须拒绝
         approvalSkipped: sandboxCoversAsk,
         ...(context.abortController?.signal

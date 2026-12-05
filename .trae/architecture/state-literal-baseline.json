@@ -356,6 +356,7 @@
       "app/src/infrastructure/http/handlers/memory-handlers.ts",
       "app/src/infrastructure/http/handlers/orchestration-handlers.ts",
       "app/src/infrastructure/http/handlers/pdca-handlers.ts",
+      "app/src/infrastructure/http/handlers/project-handlers.ts",
       "app/src/infrastructure/http/handlers/research-handlers.ts",
       "app/src/infrastructure/http/handlers/voice-handlers.ts",
       "app/src/infrastructure/http/handlers/workflow-template-handlers.ts",
@@ -2462,8 +2463,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "P2-5 完成状态持久化：前后端项目状态仅 active/completed 两态，与既有 ProjectListPanel/ProjectActionsMenu 同源；projectService 与 projectMerge 为新增合法出现点",
-  "generatedAt": "2026-12-05T00:16:50.477Z",
+  "reason": "P2-5 完成态自动终止：project-handlers 依据 PATCH status=completed 触发编排终止，属项目两态模型的合法出现点",
+  "generatedAt": "2026-12-05T00:59:26.696Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

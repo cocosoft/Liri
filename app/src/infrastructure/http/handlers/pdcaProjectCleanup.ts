@@ -23,6 +23,9 @@ export interface ProjectPdcaTaskRef {
   workItemId?: string;
 }
 
+/** 项目级中止原因（写入 checkpoint 的 `abortedBy`，供审计区分） */
+export type ProjectPdcaAbortReason = 'project_deleted' | 'project_completed';
+
 /**
  * 纯选择器：从检查点索引中挑出该项目下**非终态**的 PDCA 任务。
  *
@@ -58,7 +61,8 @@ export function selectActiveProjectPdcaTasks(
  * 外层失败（端口不可用等）由调用方决定是否记录；本函数对单个任务的失败只记 warn。
  */
 export async function abortProjectPdcaTasks(
-  projectId: string
+  projectId: string,
+  reason: ProjectPdcaAbortReason
 ): Promise<number> {
   const port = await getCoreAPI().getTaskOpsPort();
   const [index, sets] = await Promise.all([
@@ -78,13 +82,17 @@ export async function abortProjectPdcaTasks(
         ...checkpoint,
         phase: 'abort',
         status: 'abort',
-        abortedBy: 'project_deleted',
+        abortedBy: reason,
         abortedAt: new Date().toISOString(),
       });
       if (task.workItemId) {
         await port.syncPdcaWorkItemStatus(task.taskId, 'abort');
       }
-      broadcastEvent('pdca:aborted', { taskId: task.taskId, projectId });
+      broadcastEvent('pdca:aborted', {
+        taskId: task.taskId,
+        projectId,
+        reason,
+      });
       aborted += 1;
     } catch (e) {
       logger.warn('project:pdca_abort_failed', {

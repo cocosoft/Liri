@@ -256,6 +256,24 @@ export async function handleUpdateProject(
       json(res, 404, { error: '项目不存在' });
       return;
     }
+    // P2-5：项目完成 ⇒ 自动终止进行中编排（保留 checkpoint / workitem 审计）
+    if (updates.status === 'completed') {
+      try {
+        const aborted = await abortProjectPdcaTasks(
+          projectId,
+          'project_completed'
+        );
+        logger.info('project:pdca_aborted_on_complete', {
+          projectId,
+          aborted,
+        });
+      } catch (e) {
+        logger.warn('project:pdca_cleanup_failed', {
+          projectId,
+          error: String(e),
+        });
+      }
+    }
     span.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, project);
   } catch (e) {
@@ -483,7 +501,10 @@ export async function handleDeleteProject(
       globalEventBus.publish('project:deleted', { projectId });
       // P2-5：中止在飞编排；checkpoint/workitem 保留为审计记录（不物理删除）
       try {
-        const aborted = await abortProjectPdcaTasks(projectId);
+        const aborted = await abortProjectPdcaTasks(
+          projectId,
+          'project_deleted'
+        );
         logger.info('project:pdca_aborted_on_delete', { projectId, aborted });
       } catch (e) {
         logger.warn('project:pdca_cleanup_failed', {

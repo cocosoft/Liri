@@ -546,6 +546,7 @@ export function explainPowerShellNotAllowed(
       reason:
         `命令「${verb}」不在允许列表｜允许的常用族：Get-/Test-/Select-/Where-/Format-/Out-/ConvertTo-/ConvertFrom-/Write-；` +
         `执行器：node/npm/bun/git/python；文件：New-Item/Copy-Item/Move-Item/Rename-Item/Expand-Archive；导航：cd/Set-Location` +
+        `｜写文件用 file_write / file_edit（不要用 Set-Content / Out-File）` +
         `｜等价单条写法示例：列目录「Get-ChildItem <目录>」；搜文本「Select-String -Path <文件> -Pattern '<词>'」`,
       statement: statements[i].trim().slice(0, 120),
       verb,

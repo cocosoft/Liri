@@ -178,6 +178,16 @@ describe('S1-5 路径提取与基命令归一化（统一口径）', () => {
     expect(deriveBaseCommand('./node_modules/.bin/Node.EXE -v')).toBe('node');
     expect(deriveBaseCommand('  ')).toBe('');
   });
+
+  it('基命令归一化：剥离粘在首词尾部的 shell 分隔符（真机 pwd; 误拒）', () => {
+    expect(deriveBaseCommand('pwd; echo "---"; ls')).toBe('pwd');
+    expect(deriveBaseCommand('pwd;')).toBe('pwd');
+    expect(deriveBaseCommand('C:\\Windows\\System32\\cmd.exe; dir')).toBe(
+      'cmd'
+    );
+    // 中缀复合不在此处放宽（仍由安全分析器判定，fail-closed）
+    expect(deriveBaseCommand('git&&dir')).toBe('git&&dir');
+  });
 });
 
 describe('S1-5 预处理迁移等价性（模块迁出后行为不变）', () => {

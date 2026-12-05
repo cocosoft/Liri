@@ -498,6 +498,8 @@ export function checkWhitelistAndSandbox(
         '\n' +
         '- HTTP 请求：改用 web_fetch（GET/POST 均支持，如 {"method":"POST","url":"https://…","headers":{"Content-Type":"application/json"},"body":"{…}"}）；\n' +
         '- 读文件 / 列目录：用 file_read / glob；\n' +
+        '- 写文件：用 file_write / file_edit（不要用重定向或 shell 写文件）；\n' +
+        '- 删除文件 / 目录不在自动放行范围：请用 ask_user_question 说明路径与原因，由用户确认后手动执行；\n' +
         '- 仅探测命令是否存在：用 where <cmd>（Windows）或 command -v <cmd>（POSIX）。',
       { reason: 'command_whitelist' }
     );

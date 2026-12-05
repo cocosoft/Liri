@@ -273,12 +273,20 @@ export function isUnixSensitivePath(p: string): boolean {
 /**
  * 派生基命令名（小写、去路径前缀、去 `.exe/.cmd/.bat/.ps1/.com` 扩展名）。
  * 与 `BashTool` 白名单/解释器判定的归一化口径一致（S1-5：消除重复解析）。
+ *
+ * 2026-12-05（真机 `session_mx85x4itb823d8bc4c`）：首词可能**粘着**尾部分隔符
+ * （`pwd; echo "---"; ls` ⇒ 首词 `pwd;`）⇒ 白名单误判「命令 "pwd;" 不在允许列表」。
+ * 只读串联已由安全分析器逐段判定，本函数只需剥离尾部分隔符还原真实命令名。
+ * 中缀复合（如 `git&&dir`）仍保持原样（fail-closed），不在此处放宽。
  */
 export function deriveBaseCommand(command: string): string {
   const trimmed = command.trim();
   if (!trimmed) return '';
   const firstWord = trimmed.split(/\s+/)[0].toLowerCase();
-  const baseName = firstWord.replace(/^.*[/\\]/, '');
+  const baseName = firstWord
+    .replace(/^.*[/\\]/, '')
+    // 去掉粘在命令名尾部的一次或多次 shell 分隔符（`pwd;` / `cmd&` / `ls|`）
+    .replace(/[;&|<>]+$/, '');
   return baseName.replace(/\.(exe|cmd|bat|ps1|com)$/i, '');
 }
 

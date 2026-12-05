@@ -641,6 +641,9 @@ const enBase = {
     /** #23: list count scope (this module / all) */
     sessionListScopeHint:
       "Left: sessions in this module. Right: all loaded sessions; sessions of other modules are not listed here.",
+    /** 2026-12-05: project page lists current project sessions only */
+    sessionListProjectScopeHint:
+      "Only sessions in the current project are shown",
     today: "Today",
     yesterday: "Yesterday",
     earlier: "Earlier",

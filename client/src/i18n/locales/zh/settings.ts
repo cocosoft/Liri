@@ -889,6 +889,14 @@ const zhSettings = {
       "仅影响此后新建的项目；已有项目的路径不会被改动。留空并应用即恢复默认。",
     projectsDirSaveFailed: "保存失败",
     dataMigrateExisting: "迁移现有数据",
+    dataMigrateEstimating: "正在统计现有数据体积…",
+    dataMigrateEstimate: "将迁移约 {{size}}（{{files}} 个文件）",
+    dataMigrateEstimateTruncated: "（条目过多，统计已截断）",
+    dataCleanupOldDirectory: "迁移成功后清理旧目录",
+    dataCleanupHint:
+      "下次启动并切换到新目录后执行；仅保留 settings.json 与 .env，其余旧数据将被删除（不可恢复）。",
+    dataCleanupScheduled:
+      "已登记旧目录清理：下次启动后删除旧目录内容（保留 settings.json / .env）。",
     dataMigrating: "正在迁移数据，请稍候...",
     dataApply: "应用",
     saved: "已保存",

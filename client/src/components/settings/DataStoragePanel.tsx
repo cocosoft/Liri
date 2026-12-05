@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfigSection } from "./ConfigComponents";
 
@@ -21,6 +22,14 @@ interface DataStoragePanelProps {
   dataDirSaved: boolean;
   /** P1-7（2026-12-05）：已保存但需重启才完全生效（运行中的 DB/日志仍指向旧目录） */
   dataDirRequiresRestart: boolean;
+  /** P3（2026-12-05）：现有数据体积预估（打开面板时按需请求） */
+  dataDirStats: { bytes: number; files: number; truncated?: boolean } | null;
+  dataDirStatsLoading: boolean;
+  loadDataDirStats: () => void;
+  /** P3：迁移成功后是否在下次启动清理旧目录（默认 false） */
+  cleanupOldDirectory: boolean;
+  setCleanupOldDirectory: (cleanup: boolean) => void;
+  dataDirCleanupScheduled: boolean;
   migrateData: boolean;
   setMigrateData: (migrate: boolean) => void;
   migrating: boolean;
@@ -87,6 +96,20 @@ function MigrationResult({ result }: { result: MigrationResultData }) {
   );
 }
 
+/** 人类可读体积（P3：迁移前预估展示） */
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[unit]}`;
+}
+
 /** 数据存储管理面板 — 从 SettingsPage.tsx 内联内容提取 */
 function DataStoragePanel({
   isDark,
@@ -99,6 +122,12 @@ function DataStoragePanel({
   dataDirError,
   dataDirSaved,
   dataDirRequiresRestart,
+  dataDirStats,
+  dataDirStatsLoading,
+  loadDataDirStats,
+  cleanupOldDirectory,
+  setCleanupOldDirectory,
+  dataDirCleanupScheduled,
   migrateData,
   setMigrateData,
   migrating,
@@ -116,6 +145,10 @@ function DataStoragePanel({
   handleResetProjectsDirectory,
 }: DataStoragePanelProps) {
   const { t } = useTranslation();
+  // P3（2026-12-05）：面板打开时统计一次现有数据体积（与"迁移现有数据"配套提示）
+  useEffect(() => {
+    loadDataDirStats();
+  }, [loadDataDirStats]);
   const effectiveDir = configuredDirectory || defaultDirectory || dataDirectory;
   let envInfo: string | null = null;
   if (
@@ -193,6 +226,47 @@ function DataStoragePanel({
         </label>
       </div>
 
+      {migrateData && (
+        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+          {dataDirStatsLoading
+            ? t("settings.dataMigrateEstimating")
+            : dataDirStats
+              ? `${t("settings.dataMigrateEstimate", {
+                  size: formatBytes(dataDirStats.bytes),
+                  files: dataDirStats.files,
+                })}${
+                  dataDirStats.truncated
+                    ? t("settings.dataMigrateEstimateTruncated")
+                    : ""
+                }`
+              : null}
+        </p>
+      )}
+
+      {migrateData && (
+        <div className="flex items-start gap-2 mt-2">
+          <input
+            type="checkbox"
+            id="cleanupOldDirectory"
+            checked={cleanupOldDirectory}
+            onChange={(e) => setCleanupOldDirectory(e.target.checked)}
+            disabled={dataDirLocked}
+            className="w-4 h-4 mt-0.5 disabled:opacity-60 disabled:cursor-not-allowed"
+          />
+          <div>
+            <label
+              htmlFor="cleanupOldDirectory"
+              className="text-sm text-gray-700 dark:text-gray-300"
+            >
+              {t("settings.dataCleanupOldDirectory")}
+            </label>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+              {t("settings.dataCleanupHint")}
+            </p>
+          </div>
+        </div>
+      )}
+
       {migrating && (
         <div className="mt-3 px-3 py-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded">
           <div className="flex items-center gap-2">
@@ -209,6 +283,13 @@ function DataStoragePanel({
         <div className="mt-3 px-3 py-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded text-xs">
           <p className="text-amber-700 dark:text-amber-300">
             {t("settings.dataRestartRequired")}
+          </p>
+        </div>
+      )}
+      {dataDirCleanupScheduled && (
+        <div className="mt-3 px-3 py-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded text-xs">
+          <p className="text-amber-700 dark:text-amber-300">
+            {t("settings.dataCleanupScheduled")}
           </p>
         </div>
       )}

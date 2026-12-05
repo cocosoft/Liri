@@ -205,6 +205,16 @@ export function registerStandardHandlers(): void {
         const { validatePathConsistency } =
           await import('@openliri/infra/environment');
         validatePathConsistency({ warn: (msg) => logger.warning(msg) });
+        // P3（2026-12-05）：迁移登记的旧目录清理（override 已生效）
+        const { runPendingDataDirCleanup } =
+          await import('@openliri/infra/environment/pendingCleanup');
+        const cleanup = runPendingDataDirCleanup();
+        if (cleanup && cleanup.errors.length > 0) {
+          logger.warning('旧数据目录清理未完成（下次启动重试）', {
+            oldDir: cleanup.oldDir,
+            errors: cleanup.errors.slice(0, 5),
+          });
+        }
       } catch (error) {
         // @ignore-catch — 路径校验失败不阻断启动
         logger.debug('路径一致性校验失败（忽略）', { error });

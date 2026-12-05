@@ -125,8 +125,8 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
   const [startDescription, setStartDescription] = useState("");
   const [startSubmitting, setStartSubmitting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
-  /** 独立编排会话模式（新建专用会话，不影响当前对话） */
-  const [dedicatedSession, setDedicatedSession] = useState(false);
+  /** 独立编排会话模式（新建专用会话，不影响当前对话）；默认开启 */
+  const [dedicatedSession, setDedicatedSession] = useState(true);
   /** 准入门禁错误（列表查询失败 / 流式 / 会话不可用） */
   const [gateError, setGateError] = useState<string | null>(null);
   /** 启动成功后强制刷新一次列表 */
@@ -308,7 +308,7 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
 
     // 2) 会话绑定延后到用户确认描述时（需先知道是否选择独立会话）
     setStartDescription(buildDefaultDescription());
-    setDedicatedSession(false);
+    setDedicatedSession(true);
     setStartError(null);
     setShowStartDialog(true);
   }, [selectedProjectId, jumpToTask, buildDefaultDescription, t]);

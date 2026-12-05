@@ -34,12 +34,31 @@ import type { WinSandboxRunInput, WinSandboxRunResult } from '@modules/sandbox';
 
 const workDir = mkdtempSync(join(tmpdir(), 'pwsh-win-sandbox-'));
 
+/**
+ * 假的 icacls：维护「目录 → 显式标签」，让 2026-12-06 新增的授权回读
+ * （`grantOne` 设置后必须读到 Low）在夹具里成立。
+ */
 function okIcacls(): IcaclsRunner {
-  return async (): Promise<IcaclsResult> => ({
-    ok: true,
-    stdout: '',
-    stderr: '',
-  });
+  const levels = new Map<string, string>();
+  return async (args): Promise<IcaclsResult> => {
+    const [dir, op, arg] = args;
+    if (op === '/setintegritylevel' && arg) {
+      levels.set(dir, arg.replace('(OI)(CI)', ''));
+      return { ok: true, stdout: '', stderr: '' };
+    }
+    if (op === '/remove:g') {
+      levels.delete(dir);
+      return { ok: true, stdout: '', stderr: '' };
+    }
+    const level = levels.get(dir);
+    return {
+      ok: true,
+      stdout: level
+        ? `${dir} Mandatory Label\\${level} Mandatory Level:(OI)(CI)(NW)`
+        : `${dir} NT AUTHORITY\\SYSTEM:(I)(F)`,
+      stderr: '',
+    };
+  };
 }
 
 function sandboxRunResult(

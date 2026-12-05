@@ -37,6 +37,8 @@ const GROUPS: ReadonlyArray<readonly string[]> = [
     'handleUpdateMessageBlocks',
     'handleSessionStreamingStatus',
   ],
+  // 2026-12-05（会话工作目录）：生效目录只读快照（排在泛型 GET :id 之前）
+  ['handleGetSessionWorkspace'],
   [
     'handleLatestCheckpoint',
     'handleSaveLatestCheckpoint',
@@ -99,6 +101,14 @@ describe('chat-session 路由清单', () => {
     expect(search).toBeGreaterThan(-1);
     expect(messages).toBeGreaterThan(-1);
     expect(search).toBeLessThan(messages);
+  });
+
+  it('工作目录快照路由先于泛型 GET :id（否则 workspace 被当成 sessionId）', () => {
+    const workspace = ROUTES.indexOf('/^\\/v1\\/sessions\\/(.+)\\/workspace$/');
+    const generic = ROUTES.indexOf('/^\\/v1\\/sessions\\/([^/]+)$/');
+    expect(workspace).toBeGreaterThan(-1);
+    expect(generic).toBeGreaterThan(-1);
+    expect(workspace).toBeLessThan(generic);
   });
 
   it('泛型 GET :id 使用单段匹配（BUG-4：不得贪婪吞子路径）', () => {

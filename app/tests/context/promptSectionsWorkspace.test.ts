@@ -5,14 +5,15 @@
  * 切换 `MemorySessionContext.workspacePath` 后内容随之变化（不再固定应用根），
  * 且 git 在会话工作区仓库内执行。
  */
-import { afterAll, afterEach, describe, expect, it } from 'bun:test';
+import { afterAll, afterEach, describe, expect, it, vi } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
+import { GIT_CONTEXT_CACHE_TTL_MS } from '@openliri/infra/constants';
 import { setCurrentSessionContext } from '@openliri/service/services/prompt/MemoryPromptProvider';
-import { clearGitCache } from '../../src/context/GitDetector';
+import { clearGitCache, getGitInfo } from '../../src/context/GitDetector';
 import { BUILTIN_SECTIONS } from '../../src/context/promptSections/builtinSections';
 
 const tempDirs: string[] = [];
@@ -28,6 +29,29 @@ function makeWorkspace(rules: string, tools: string, readme: string): string {
   writeFileSync(join(dir, 'AGENTS.md'), `# AGENTS\n\n${rules}\n`, 'utf8');
   writeFileSync(join(dir, 'TOOLS.md'), `# TOOLS\n\n${tools}\n`, 'utf8');
   writeFileSync(join(dir, 'README.md'), `# ${readme}\n`, 'utf8');
+  return dir;
+}
+
+/** 建一个含提交与指定分支的 git 仓库（供缓存隔离 / TTL 用例） */
+function makeRepo(branch: string): string {
+  const dir = makeDir('liri-git-cache-');
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  execFileSync(
+    'git',
+    [
+      '-c',
+      'user.name=test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '--allow-empty',
+      '-m',
+      'init',
+      '-q',
+    ],
+    { cwd: dir }
+  );
+  execFileSync('git', ['checkout', '-q', '-b', branch], { cwd: dir });
   return dir;
 }
 
@@ -112,6 +136,35 @@ describe('提示词项目类段落按会话工作区取值', () => {
 
     expect(text).toContain('## Git 上下文');
     expect(text).toContain('liri-test-branch');
+  });
+});
+
+describe('GitDetector：按 cwd 缓存 + 短 TTL（方案 §9 缓存）', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('不同 cwd 各自解析，不把 A 的 git 状态给 B', async () => {
+    const a = makeRepo('branch-a');
+    const b = makeRepo('branch-b');
+
+    expect((await getGitInfo(a)).branch).toBe('branch-a');
+    expect((await getGitInfo(b)).branch).toBe('branch-b');
+  });
+
+  it('TTL 内命中缓存；过期后重算', async () => {
+    const repo = makeRepo('branch-ttl');
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+
+    const first = await getGitInfo(repo);
+    const cached = await getGitInfo(repo);
+    // 命中缓存返回同一对象（若重新探测会是新对象）
+    expect(cached).toBe(first);
+
+    now.mockReturnValue(1_000_000 + GIT_CONTEXT_CACHE_TTL_MS + 1);
+    const refreshed = await getGitInfo(repo);
+    expect(refreshed).not.toBe(first);
+    expect(refreshed.branch).toBe('branch-ttl');
   });
 });
 

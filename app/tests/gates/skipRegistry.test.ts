@@ -225,6 +225,14 @@ const SKIP_REGISTRY: SkipEntry[] = [
     severity: 'env',
   },
   {
+    file: 'app/tests/tools/replAdapterCwd.test.ts',
+    match: 'canSpawn',
+    reason:
+      'REPL 适配器 cwd 验证需本地 python 且平台写隔离可用（能力缺失时条件跳过）',
+    module: 'tools',
+    severity: 'env',
+  },
+  {
     file: 'app/tests/tools/bashApprovalPreview.test.ts',
     match: "it.skipIf(process.platform !== 'win32')",
     reason:

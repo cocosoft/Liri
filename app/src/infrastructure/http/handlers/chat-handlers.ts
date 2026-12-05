@@ -1885,10 +1885,12 @@ export async function handleGetDataDirectory(
     let dataStats:
       | import('@openliri/infra/environment/directoryStats').DirectoryStats
       | null = null;
-    if (
-      new URL(req.url ?? '', 'http://localhost').searchParams.get('stats') ===
-      '1'
-    ) {
+    // 2026-12-06：直接解析 query string，避免用 URL 拼接 dummy base 引入 host 字面量
+    // （`lint:endpoints` 对 localhost/127.0.0.1 有棘轮；这里只关心 `?stats=1`）。
+    const statsParam = new URLSearchParams(
+      (req.url ?? '').split('?')[1] ?? ''
+    ).get('stats');
+    if (statsParam === '1') {
       // 启动面隔离：体积统计只在按需请求时加载（不进 environment/index 的 eager 图）
       const { summarizeDirectory } =
         await import('@openliri/infra/environment/directoryStats');

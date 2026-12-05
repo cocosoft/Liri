@@ -271,9 +271,13 @@ export default function ProjectsPage() {
       updateWorkspace(relocateTarget.id, { path: result.sandboxPath });
       setRelocateTarget(null);
       void refreshBackendProjects();
-      if (result.sessionsFailed > 0) {
+      if (result.noop) {
+        alert(t("projects.relocateNoop"));
+      } else if (result.sessionsFailed > 0) {
         // §9.6：元数据已改、会话部分失败 —— 明确告知而不静默
         alert(t("projects.relocatePartial", { count: result.sessionsFailed }));
+      } else {
+        alert(t("projects.relocateSuccess", { count: result.sessionsUpdated }));
       }
     } catch (e) {
       setRelocateError(e instanceof Error ? e.message : String(e));

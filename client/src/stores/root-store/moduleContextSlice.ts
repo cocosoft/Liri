@@ -161,7 +161,15 @@ export const createModuleContextSlice: StateCreator<
   },
 
   leaveModule: () => {
-    set({ _contextReady: false } as Partial<ModuleContextState>);
+    // 2026-12-05：离开模块时**清空作用域**，不能只重置 ready。
+    // 否则项目页卸载后 moduleContext 仍带着 projectId，而对话页的 effect 尚未执行的
+    // 窗口期内新建会话会被错误归到项目里（真机 11 条 moduleType=chat + projectId）。
+    set({
+      moduleContext: { moduleType: "chat", updatedAt: Date.now() },
+      _contextReady: false,
+      // 与 enterModule 同一解析口径：chat 的模块作用域 id 就是 "chat"
+      currentWorkspaceId: "chat",
+    } as unknown as Partial<ModuleContextState>);
   },
 
   setSessionId: (sessionId) => {

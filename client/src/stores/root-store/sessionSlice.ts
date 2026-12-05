@@ -55,7 +55,15 @@ function resolveSessionProjectId(
 ): string | undefined {
   const pid = md?.projectId;
   if (typeof pid === "string" && pid) return pid;
-  if (workspaceId && isProjectWorkspace(workspaceId)) return workspaceId;
+  // 2026-12-05：模块作用域标识（如 "projects"）不是项目 id —— 不得据此给会话
+  // 打上 projectId（否则对话模块的会话会被归到项目里）。
+  if (
+    workspaceId &&
+    isProjectWorkspace(workspaceId) &&
+    !isModuleScopeWorkspaceId(workspaceId)
+  ) {
+    return workspaceId;
+  }
   return existing?.projectId;
 }
 
@@ -935,7 +943,10 @@ export const createSessionSlice: StateCreator<
           workspaceId,
           workspacePath,
           moduleType: ctx.moduleType,
-          projectId: ctx.projectId,
+          // 2026-12-05：projectId 只在**项目上下文**写入 —— 此前无条件透传，
+          // 若 moduleContext 残留旧 projectId（离开项目页后的短暂窗口），
+          // 在对话模块新建的会话会被错误归到项目里。
+          projectId: ctx.moduleType === "project" ? ctx.projectId : undefined,
           // A1 临时对话：透传 temporary，后端标记 metadata.temporary
           temporary: opts?.temporary,
         });

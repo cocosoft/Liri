@@ -1532,6 +1532,7 @@ const enWorkspace = {
     title: "Projects",
     backToProjects: "Back to projects",
     completedBadge: "Completed",
+    dormantBadge: "Dormant",
     untitled: "Untitled project",
     collapseList: "Collapse project list",
     expandList: "Expand project list",

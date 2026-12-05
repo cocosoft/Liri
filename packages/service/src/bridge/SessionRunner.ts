@@ -10,6 +10,7 @@
 import { spawn, type ChildProcess } from 'child_process';
 import { createWriteStream, type WriteStream } from 'fs';
 
+import { resolveProjectRoot } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('bridge:SessionRunner');
@@ -165,7 +166,9 @@ export function createSessionRunner(
 
   const child: ChildProcess = spawn(execPath, args, {
     env,
-    cwd: cwd || process.cwd(),
+    // P3（2026-12-05）：外部桥应显式传 cwd；缺省落 L1 应用根（LIRI_PROJECT_DIR），
+    // 不取进程 cwd（宿主目录会随启动方式漂移）。
+    cwd: cwd || resolveProjectRoot(),
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
   });

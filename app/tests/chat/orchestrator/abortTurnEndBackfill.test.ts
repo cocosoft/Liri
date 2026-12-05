@@ -21,6 +21,7 @@ import {
   hasTurnEnded,
   markTurnEnded,
 } from '../../../src/chat/turnEndRegistry.js';
+import { buildTurnEndData } from '../../../src/chat/orchestrator/streamMessageHelpers.js';
 
 const SESSION_ID = 'abort-turn-end';
 
@@ -155,5 +156,31 @@ describe('中止补齐 turn/end（切会话杀长任务后不再呈现假空闲�
 
     // 兜底不得再写第二条（否则前端把"等待审批"显示成"生成中断"）
     expect(turnEnds(events).length).toBe(0);
+  });
+});
+
+// R-08（2026-12-06，事故 `session_mxa7h10r0a91d1ba17`）：turn 1 只有 `finishReason=error`、
+// 无任何详情 ⇒ 事件侧无法归因。本组钉住 `turn/end` 失败载荷的字段契约。
+describe('R-08：turn/end 错误详情', () => {
+  it('有 errorDetail ⇒ 附带 errorCode/errorMessage', () => {
+    expect(
+      buildTurnEndData({
+        turn: 3,
+        finishReason: 'error',
+        errorDetail: 'network down',
+      })
+    ).toEqual({
+      turn: 3,
+      finishReason: 'error',
+      errorCode: 'STREAM_INTERRUPTED',
+      errorMessage: 'network down',
+    });
+  });
+
+  it('无 errorDetail ⇒ 不臆造错误字段（正常/中止轮保持原载荷）', () => {
+    expect(buildTurnEndData({ turn: 1, finishReason: 'stop' })).toEqual({
+      turn: 1,
+      finishReason: 'stop',
+    });
   });
 });

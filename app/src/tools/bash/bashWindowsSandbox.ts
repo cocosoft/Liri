@@ -779,6 +779,22 @@ async function grantOne(
   const low = await setLowIntegrity(dir, run, journalPath, sid);
   if (!low.ok) return low.failure;
 
+  // R-11（2026-12-06）：`icacls` 返回 0 ≠ 标签真的生效（revoke 侧已踩过"命令成功、标签未变"）。
+  // 授权同样回读生效级别；不是 Low ⇒ 判失败、**不写台账**（fail-closed，AR-3）。
+  const grantedLevel = await readEffectiveLevel(dir, run);
+  if (grantedLevel !== 'Low') {
+    logger.warn('bash: windows-grant-readback-failed', {
+      dir,
+      expected: 'Low',
+      actual: grantedLevel,
+    });
+    return {
+      dir,
+      kind: 'icacls',
+      error: `icacls 返回成功，但回读级别为 ${grantedLevel ?? '不可读'}（期望 Low）⇒ 拒绝授权`,
+    };
+  }
+
   activeGrants.set(grantKey(dir), { refs: 1, restoreLevel });
   const journal = readIntegrityJournal(journalPath);
   writeIntegrityJournal(journalPath, {
@@ -793,6 +809,7 @@ async function grantOne(
   logger.info('bash: windows-grant', {
     dir,
     restoreLevel,
+    grantedLevel,
     addedWriteOwner: low.addedWriteOwner,
   });
   return null;

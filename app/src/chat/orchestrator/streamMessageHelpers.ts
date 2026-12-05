@@ -581,3 +581,24 @@ export function resolveStreamFinishReason(
 ): string | undefined {
   return response?.finishReason ?? response?.stop_reason;
 }
+
+/**
+ * 构造 `turn/end` 事件 data（R-08，2026-12-06）。
+ *
+ * 事故里 turn 1 只有 `finishReason=error`、无任何详情；本函数把失败原因一并写入终态，
+ * 使事件侧可直接归因（不再只能翻 `system/error`）。
+ */
+export function buildTurnEndData(input: {
+  turn: number;
+  finishReason: LiriEventMap['turn/end']['finishReason'];
+  /** 本轮流失败的结构化原因（存在 ⇒ 附带 errorCode/errorMessage） */
+  errorDetail?: string;
+}): LiriEventMap['turn/end'] {
+  return {
+    turn: input.turn,
+    finishReason: input.finishReason,
+    ...(input.errorDetail
+      ? { errorCode: 'STREAM_INTERRUPTED', errorMessage: input.errorDetail }
+      : {}),
+  };
+}

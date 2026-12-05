@@ -95,6 +95,15 @@ export interface LiriEventMap {
     /** 错误信息（finishReason=error 时） */
     error?: string;
     /**
+     * R-08（2026-12-06，事故 `session_mxa7h10r0a91d1ba17`）：失败**归因码**。
+     *
+     * 事故里 turn 1 只有 `finishReason=error`，事件侧无法判断是模型失败、网络失败
+     * 还是解析失败 ⇒ 与 `errorMessage` 成对写入（仅失败时出现）。
+     */
+    errorCode?: string;
+    /** R-08：失败详情（与 `errorCode` 成对出现） */
+    errorMessage?: string;
+    /**
      * P1-3（2026-11-04，《运行态问题排查与修复方案》）：**崩溃恢复合成的 closer**。
      *
      * 应用崩溃留下的未闭合轮次由 `EventLogRepair` 补一条 `turn/end{canceled}`；

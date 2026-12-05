@@ -494,6 +494,26 @@ describe('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）', () => {
     expect(session.granted).toEqual(['C:\\work\\ws']);
   });
 
+  it('授权命令成功但回读不是 Low ⇒ 判失败且不记台账（R-11）', async () => {
+    const journal = tempJournal();
+    const icacls = fakeIcacls({ noEffectOnSet: true });
+
+    const session = await beginWindowsBashGrants(['C:\\work\\ws'], {
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+      dataDir: TEST_DATA_DIR,
+    });
+
+    expect(session.ok).toBe(false);
+    expect(session.granted).toEqual([]);
+    expect(session.failures[0]?.dir).toBe('C:\\work\\ws');
+    expect(session.failures[0]?.kind).toBe('icacls');
+    expect(session.failures[0]?.error).toContain('回读');
+    expect(readGrantJournal(journal)).toEqual([]);
+  });
+
   it('icacls 返回成功但标签未恢复、兜底也失败 ⇒ 判失败并保留台账条目（R-02/R-03）', async () => {
     const journal = tempJournal();
     writeFileSync(

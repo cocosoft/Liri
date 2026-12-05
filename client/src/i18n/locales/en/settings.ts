@@ -931,6 +931,14 @@ const enSettings = {
       "Only affects projects created from now on; existing project paths are left untouched. Clear the field and apply to restore the default.",
     projectsDirSaveFailed: "Failed to save",
     dataMigrateExisting: "Migrate existing data",
+    dataMigrateEstimating: "Estimating current data size…",
+    dataMigrateEstimate: "About {{size}} to migrate ({{files}} files)",
+    dataMigrateEstimateTruncated: " (too many entries, estimate truncated)",
+    dataCleanupOldDirectory: "Clean up the old directory after migration",
+    dataCleanupHint:
+      "Runs on the next start after switching to the new directory. Only settings.json and .env are kept; all other old data is deleted (irreversible).",
+    dataCleanupScheduled:
+      "Old-directory cleanup scheduled: on the next start the old contents will be deleted (settings.json / .env kept).",
     dataMigrating: "Migrating data, please wait...",
     dataApply: "Apply",
     saved: "Saved",

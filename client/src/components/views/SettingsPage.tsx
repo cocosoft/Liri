@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useConfigStore } from "../../stores/configStore";
@@ -259,6 +259,14 @@ interface DataDirectoryResponse {
   defaultDirectory: string;
   envLiriHome?: string | null;
   envLiriDataDir?: string | null;
+  /** P3（2026-12-05）：`?stats=1` 时的体积预估 */
+  dataStats?: {
+    bytes: number;
+    files: number;
+    entries?: number;
+    truncated?: boolean;
+    errors?: string[];
+  } | null;
 }
 interface SetDataDirectoryResponse {
   success: boolean;
@@ -266,6 +274,9 @@ interface SetDataDirectoryResponse {
   directory: string;
   /** P1-7（2026-12-05）：目录已切换，但运行中的 DB/日志仍指向旧目录 ⇒ 需重启才完全生效 */
   requiresRestart?: boolean;
+  /** P3（2026-12-05）：旧目录清理已登记（下次启动执行） */
+  cleanupScheduled?: boolean;
+  cleanupError?: string;
   migration?: {
     copied: number;
     skipped: number;
@@ -368,6 +379,15 @@ function SettingsPage() {
   const [defaultDirectory, setDefaultDirectory] = useState("");
   const [dataDirSaved, setDataDirSaved] = useState(false);
   const [dataDirRequiresRestart, setDataDirRequiresRestart] = useState(false);
+  // P3（2026-12-05）：迁移体积预估 + 旧目录清理（默认保留旧目录）
+  const [dataDirStats, setDataDirStats] = useState<{
+    bytes: number;
+    files: number;
+    truncated?: boolean;
+  } | null>(null);
+  const [dataDirStatsLoading, setDataDirStatsLoading] = useState(false);
+  const [cleanupOldDirectory, setCleanupOldDirectory] = useState(false);
+  const [dataDirCleanupScheduled, setDataDirCleanupScheduled] = useState(false);
   const [dataDirError, setDataDirError] = useState<string | null>(null);
   const [migrateData, setMigrateData] = useState(true);
   const [migrating, setMigrating] = useState(false);
@@ -428,6 +448,24 @@ function SettingsPage() {
       /* ignore */
     }
   };
+  /** P3（2026-12-05）：按需统计数据目录体积（仅打开数据目录面板时调用） */
+  const loadDataDirectoryStats = useCallback(async () => {
+    setDataDirStatsLoading(true);
+    try {
+      const r = await http.get<DataDirectoryResponse>(
+        "/v1/settings/data-directory?stats=1",
+      );
+      const s = r?.dataStats;
+      setDataDirStats(
+        s ? { bytes: s.bytes, files: s.files, truncated: s.truncated } : null,
+      );
+    } catch {
+      /* ignore — 体积预估失败不影响目录设置 */
+      setDataDirStats(null);
+    } finally {
+      setDataDirStatsLoading(false);
+    }
+  }, []);
   const handleSaveDataDirectory = async () => {
     if (!dataDirectory.trim()) {
       setDataDirError(t("settings.dataDirRequired"));
@@ -436,16 +474,22 @@ function SettingsPage() {
     setDataDirSaved(false);
     setDataDirError(null);
     setMigrationResult(null);
+    setDataDirCleanupScheduled(false);
     setMigrating(migrateData);
     try {
       const r = await http.put<SetDataDirectoryResponse>(
         "/v1/settings/data-directory",
-        { directory: dataDirectory, migrate: migrateData },
+        {
+          directory: dataDirectory,
+          migrate: migrateData,
+          cleanupOldDirectory,
+        },
       );
       if (r?.success) {
         setConfiguredDirectory(dataDirectory);
         setDataDirSaved(true);
         setDataDirRequiresRestart(Boolean(r.requiresRestart));
+        setDataDirCleanupScheduled(Boolean(r.cleanupScheduled));
         if (r.migration) setMigrationResult(r.migration);
         setTimeout(() => {
           setDataDirSaved(false);
@@ -476,6 +520,7 @@ function SettingsPage() {
       setConfiguredDirectory(null);
       setDataDirSaved(true);
       setDataDirRequiresRestart(Boolean(r?.requiresRestart));
+      setDataDirCleanupScheduled(false);
       setTimeout(() => setDataDirSaved(false), 3000);
     } catch {
       /* ignore */
@@ -989,6 +1034,12 @@ function SettingsPage() {
             dataDirError={dataDirError}
             dataDirSaved={dataDirSaved}
             dataDirRequiresRestart={dataDirRequiresRestart}
+            dataDirStats={dataDirStats}
+            dataDirStatsLoading={dataDirStatsLoading}
+            loadDataDirStats={loadDataDirectoryStats}
+            cleanupOldDirectory={cleanupOldDirectory}
+            setCleanupOldDirectory={setCleanupOldDirectory}
+            dataDirCleanupScheduled={dataDirCleanupScheduled}
             migrateData={migrateData}
             setMigrateData={setMigrateData}
             migrating={migrating}

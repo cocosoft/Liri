@@ -13,6 +13,11 @@
  *
  * 行为不变：`projectId` 派生值才回写（已有绝对 `workspacePath` 时不覆盖）；
  * store 缓存仍由宿主持有（实例级），以引用传入。
+ *
+ * 产品决策（2026-12-05）：**保留"钉住"语义**。项目目录变更后，既有会话的批量迁移
+ * 只走 `POST /v1/projects/:id/relocate`（内部 `followSessionsToRelocatedPath`：
+ * 仅改写 `metadata.workspacePath === 旧路径` 的会话）。不按"路径缺失"自动猜测迁移，
+ * 避免覆盖用户显式设置的工作区。
  */
 
 import type { ChatSession } from '@modules/session/types/session';

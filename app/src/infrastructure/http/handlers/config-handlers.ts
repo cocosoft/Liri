@@ -586,7 +586,20 @@ export async function handleSetDataDirectory(
   try {
     const body = await ctx.readRequestBody(req);
     const payload = JSON.parse(body);
-    const { directory, migrate = true } = payload;
+    const { directory, migrate = true, cleanupOldDirectory = false } = payload;
+
+    if (typeof cleanupOldDirectory !== 'boolean') {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            message: 'cleanupOldDirectory 必须是布尔值',
+            type: 'invalid_request_error',
+          },
+        })
+      );
+      return;
+    }
 
     if (!directory || typeof directory !== 'string') {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -775,6 +788,23 @@ export async function handleSetDataDirectory(
       setUserDataDirOverride(previousOverride);
     }
 
+    // P3（2026-12-05）：旧目录清理**延后到下次启动**执行 —— 当前进程仍持有旧目录的
+    // DB/日志句柄，立即删除会破坏运行中的应用。仅当迁移成功（无错误）且用户显式勾选时登记。
+    let cleanupScheduled = false;
+    let cleanupError: string | undefined;
+    if (
+      cleanupOldDirectory &&
+      !sameDir &&
+      migrationResult &&
+      migrationResult.errors.length === 0
+    ) {
+      const { scheduleOldDataDirCleanup } =
+        await import('@openliri/infra/environment/pendingCleanup');
+      const scheduled = scheduleOldDataDirCleanup(currentDir);
+      cleanupScheduled = scheduled.ok;
+      if (!scheduled.ok) cleanupError = scheduled.error;
+    }
+
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -788,6 +818,9 @@ export async function handleSetDataDirectory(
         // P1-7：运行中的 DB / 日志 / 缓存仍指向旧目录 ⇒ 必须重启才能完全切换
         requiresRestart: !sameDir,
         migration: migrationResult,
+        // P3：旧目录清理已登记（下次启动执行；保留 settings.json / .env）
+        cleanupScheduled,
+        ...(cleanupError ? { cleanupError } : {}),
       })
     );
   } catch (error) {

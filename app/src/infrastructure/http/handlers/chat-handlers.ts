@@ -1846,7 +1846,7 @@ export async function handleQuestionAnswer(
  */
 export async function handleGetDataDirectory(
   _ctx: HandlerCtx,
-  _req: http.IncomingMessage,
+  req: http.IncomingMessage,
   res: http.ServerResponse
 ): Promise<void> {
   try {
@@ -1876,6 +1876,21 @@ export async function handleGetDataDirectory(
         : null;
     const envLiriDataDir = process.env['LIRI_DATA_DIR']?.trim() || null;
 
+    // P3（2026-12-05）：`?stats=1` ⇒ 预估迁移体积/文件数（设置页勾选"迁移现有数据"时按需请求，
+    // 避免每次打开设置页都遍历大目录）。
+    let dataStats:
+      | import('@openliri/infra/environment/directoryStats').DirectoryStats
+      | null = null;
+    if (
+      new URL(req.url ?? '', 'http://localhost').searchParams.get('stats') ===
+      '1'
+    ) {
+      // 启动面隔离：体积统计只在按需请求时加载（不进 environment/index 的 eager 图）
+      const { summarizeDirectory } =
+        await import('@openliri/infra/environment/directoryStats');
+      dataStats = await summarizeDirectory(currentDir);
+    }
+
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -1884,6 +1899,7 @@ export async function handleGetDataDirectory(
         defaultDirectory: defaultDir,
         envLiriHome,
         envLiriDataDir,
+        dataStats,
       })
     );
   } catch (error) {

@@ -12,6 +12,7 @@ import type {
   WorkspaceTransition,
   WorkItem as RootWorkItem,
 } from "./types";
+import { createDefaultWorkspaceLayout } from "./types";
 import type { RootState } from "./index";
 import type { WorkspaceListItem } from "@/services/workspaceService";
 import type {
@@ -24,16 +25,6 @@ import { createLogger } from "@/utils/logger";
 const logger = createLogger("root-store:workspaceSlice");
 
 // ─── 系统工作空间（内置模块，不持久化） ─────────────────
-
-function defaultLayout(): WorkspaceLayout {
-  return {
-    activeModuleId: null,
-    sidebarCollapsed: false,
-    sidebarWidth: 280,
-    rightPanelOpen: false,
-    uiSnapshots: {},
-  };
-}
 
 function systemWorkspace(
   id: string,
@@ -51,7 +42,7 @@ function systemWorkspace(
     knowledgeBaseIds: [],
     workItems: [],
     executionPhase: null,
-    layout: defaultLayout(),
+    layout: createDefaultWorkspaceLayout(),
     createdAt: 0,
     updatedAt: 0,
   };
@@ -151,16 +142,6 @@ export interface WorkspaceSlice {
   resetWorkspace: () => void;
 }
 
-// ─── 默认布局 ──────────────────────────────────────────
-
-const DEFAULT_LAYOUT: WorkspaceLayout = {
-  activeModuleId: null,
-  sidebarCollapsed: false,
-  sidebarWidth: 280,
-  rightPanelOpen: false,
-  uiSnapshots: {},
-};
-
 // ─── Slice 实现 ────────────────────────────────────────
 
 export const createWorkspaceSlice: StateCreator<
@@ -199,7 +180,7 @@ export const createWorkspaceSlice: StateCreator<
       knowledgeBaseIds: [],
       workItems: [],
       executionPhase: null,
-      layout: { ...DEFAULT_LAYOUT },
+      layout: createDefaultWorkspaceLayout(),
       createdAt: now,
       updatedAt: now,
     };

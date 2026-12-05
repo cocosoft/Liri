@@ -2,6 +2,8 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectListItem } from "@/services/projectService";
 import {
+  projectToWorkspace,
+  reconcileProjectCatalog,
   selectMissingProjects,
   selectProjectStatusUpdates,
   sortProjectsByRecentSession,
@@ -66,6 +68,57 @@ describe("selectProjectStatusUpdates", () => {
     expect(
       selectProjectStatusUpdates(backendStatus, { p1: { status: "active" } }),
     ).toEqual([]);
+  });
+});
+
+describe("reconcileProjectCatalog", () => {
+  const local = (id: string, patch: Partial<Workspace> = {}) =>
+    ({ id, name: `本地-${id}`, path: "", ...patch }) as Workspace;
+
+  it("本地独有残留项不进入目录（修复首页数量大于后端项目数）", () => {
+    const catalog = reconcileProjectCatalog(
+      [{ id: "p1", name: "后端项目" }],
+      [local("p1"), local("wt-1789397997212-vfeyzg")],
+    );
+    expect(catalog.map((p) => p.id)).toEqual(["p1"]);
+  });
+
+  it("同 id 保留本地字段（重命名/置顶/完成态）", () => {
+    const catalog = reconcileProjectCatalog(
+      [{ id: "p1", name: "后端旧名" }],
+      [local("p1", { name: "本地新名", pinned: true })],
+    );
+    expect(catalog[0].name).toBe("本地新名");
+    expect(catalog[0].pinned).toBe(true);
+  });
+
+  it("本地缺失的后端项目按后端字段合成快照（含完成态与时间）", () => {
+    const catalog = reconcileProjectCatalog(
+      [
+        {
+          id: "p2",
+          name: "后端新项目",
+          sandboxPath: "E:/p2",
+          status: "completed",
+          createdAt: "2026-12-01T00:00:00Z",
+        },
+      ],
+      [],
+    );
+    expect(catalog).toHaveLength(1);
+    expect(catalog[0]).toMatchObject({
+      id: "p2",
+      name: "后端新项目",
+      path: "E:/p2",
+      status: "completed",
+      workspaceSource: "user",
+      workspaceType: "project",
+    });
+    expect(catalog[0].createdAt).toBe(Date.parse("2026-12-01T00:00:00Z"));
+  });
+
+  it("projectToWorkspace 不把未知状态映射成第二个状态", () => {
+    expect(projectToWorkspace({ id: "p3", name: "x" }).status).toBeUndefined();
   });
 });
 

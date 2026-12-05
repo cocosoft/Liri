@@ -1,12 +1,10 @@
 /**
- * useUserProjects — 用户项目的**共享数据源**（项目页与侧栏浮层共用）。
+ * useUserProjects — 用户项目的**共享数据源**（项目首页与项目详情共用）。
  *
- * 收敛两处历史差异：
- * - `ProjectsPage` 会额外拉 `GET /v1/projects` 并补齐 `worktrees`；
- * - 侧栏「项目」浮层此前只读本地 `worktrees` ⇒ 冷启动可能少列后端项目。
- *
- * 本 hook 统一做「拉取 → 补缺失 id → 按最近会话排序」，并返回后端原始列表
- * （自主执行开关 / sandboxPath 等字段只在后端列表里有）。
+ * 事实源：`GET /v1/projects`（后端 ProjectStore）。
+ * - 目录 = 后端项目列表，本地同 id 项只用于覆盖展示字段（重命名/置顶/布局等）；
+ * - 本地独有的残留项（如旧链路 `wt-*`）不进入目录 —— 修复首页项目数大于后端项目数的漂移；
+ * - 后端不可用时退回本地列表（真降级：至少能打开已有项目，并记录 warn）。
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRootStore } from "@/stores/root-store";
@@ -14,6 +12,7 @@ import { listProjects, type ProjectListItem } from "@/services/projectService";
 import type { Workspace } from "@/stores/root-store/types";
 import { createLogger } from "@/utils/logger";
 import {
+  reconcileProjectCatalog,
   selectMissingProjects,
   selectProjectStatusUpdates,
   sortProjectsByRecentSession,
@@ -22,7 +21,7 @@ import {
 
 const logger = createLogger("hooks:useUserProjects");
 
-/** 并发去重：Sidebar 与 ProjectsPage 同时挂载时只发一次请求 */
+/** 并发去重：多个消费方同时挂载时只发一次请求 */
 let inFlight: Promise<ProjectListItem[]> | null = null;
 
 function loadProjectsOnce(): Promise<ProjectListItem[]> {
@@ -34,11 +33,19 @@ function loadProjectsOnce(): Promise<ProjectListItem[]> {
   return inFlight;
 }
 
+/** 后端项目列表加载态（首次失败才进入 failed，由本地列表兜底） */
+interface BackendLoadState {
+  loaded: boolean;
+  failed: boolean;
+}
+
 export interface UserProjectsCatalog {
-  /** 仅用户创建的项目（已按最近活跃排序） */
+  /** 项目目录（后端为事实源，已按最近活跃排序） */
   projects: Workspace[];
   /** 后端项目列表（含 autonomyEnabled / sandboxPath 等本地 worktree 没有的字段） */
   backendProjects: ProjectListItem[];
+  /** 首次加载中（首页据此显示占位，避免先展示本地残留再跳变） */
+  loading: boolean;
   /** 重新拉取后端项目（重新定位 / 自主执行开关变更后调用） */
   refresh: () => Promise<void>;
 }
@@ -49,18 +56,33 @@ export function useUserProjects(): UserProjectsCatalog {
   const createWorkspace = useRootStore((s) => s.createWorkspace);
   const updateWorkspace = useRootStore((s) => s.updateWorkspace);
   const [backendProjects, setBackendProjects] = useState<ProjectListItem[]>([]);
+  const [backendLoad, setBackendLoad] = useState<BackendLoadState>({
+    loaded: false,
+    failed: false,
+  });
 
   const refresh = useCallback(async () => {
     try {
       setBackendProjects(await loadProjectsOnce());
+      setBackendLoad({ loaded: true, failed: false });
     } catch (e) {
       logger.warn("加载后端项目列表失败", { error: String(e) });
+      // 已成功加载过则保留既有目录（不因一次刷新失败清空）；
+      // 首次失败才标记 failed，由本地列表兜底。
+      setBackendLoad((prev) =>
+        prev.loaded ? prev : { loaded: false, failed: true },
+      );
     }
   }, []);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const localUserProjects = useMemo(
+    () => Object.values(worktrees).filter((w) => w.workspaceSource === "user"),
+    [worktrees],
+  );
 
   // 只补缺失 id；不覆盖本地已有项（分桶/置顶/布局等字段只在本地）
   useEffect(() => {
@@ -87,12 +109,24 @@ export function useUserProjects(): UserProjectsCatalog {
     }
   }, [backendProjects, updateWorkspace]);
 
-  const projects = useMemo(() => {
-    const list = Object.values(worktrees).filter(
-      (w) => w.workspaceSource === "user",
-    );
-    return sortProjectsByRecentSession(list, chatSessions);
-  }, [worktrees, chatSessions]);
+  const loading = !backendLoad.loaded && !backendLoad.failed;
 
-  return { projects, backendProjects, refresh };
+  const projects = useMemo(() => {
+    // 加载中不展示本地残留：否则首页会先显示 41/58 再跳回后端真实数量。
+    if (!backendLoad.loaded && !backendLoad.failed) return [];
+    if (backendLoad.failed) {
+      return sortProjectsByRecentSession(localUserProjects, chatSessions);
+    }
+    return sortProjectsByRecentSession(
+      reconcileProjectCatalog(backendProjects, localUserProjects),
+      chatSessions,
+    );
+  }, [backendLoad, backendProjects, localUserProjects, chatSessions]);
+
+  return {
+    projects,
+    backendProjects,
+    loading,
+    refresh,
+  };
 }

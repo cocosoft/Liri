@@ -98,6 +98,17 @@ export interface WorkspaceLayout {
   uiSnapshots: Record<string, Record<string, unknown>>;
 }
 
+/** 默认工作区布局（唯一字面量来源；每次调用返回新对象） */
+export function createDefaultWorkspaceLayout(): WorkspaceLayout {
+  return {
+    activeModuleId: null,
+    sidebarCollapsed: false,
+    sidebarWidth: 280,
+    rightPanelOpen: false,
+    uiSnapshots: {},
+  };
+}
+
 /** 工作空间切换过程中的资源加载状态 */
 export interface WorkspaceTransition {
   targetId: string;

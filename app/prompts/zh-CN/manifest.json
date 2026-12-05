@@ -17,7 +17,7 @@
       "locale": "zh-CN",
       "source": "app/src/context/promptSections/builtinSections.ts",
       "file": "sections/identity.md",
-      "sha256": "d338142f4c3427543679bc124073a467c27bb2196fafecb2246172db67d9c338"
+      "sha256": "74a34c0a4b21a3673faf8b66f09655b7e1327a6e8051ceca13a0994c3e288b9e"
     },
     {
       "id": "section:projectRules",

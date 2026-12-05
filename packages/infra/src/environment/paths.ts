@@ -543,6 +543,11 @@ export function resolveLegacySessionPartitionRoots(
 
 /**
  * 计算当前项目根目录的 worktree hash
+ *
+ * P3（2026-12-05，报告 §11.7）：hash 源是**应用项目根**（`resolveProjectRoot()`），
+ * 不是用户当前项目/会话工作区 —— 同一部署下所有用户项目会话共享同一数据分区；
+ * 编译版 hash 为安装目录。名字沿用历史（不要误解为"每个用户项目独立分区"）。
+ *
  * 对标 BA_REF sessionStorage.ts 的 worktree 感知存储隔离。
  * P1（2026-09-18）：单一真源 —— 直接复用 resolveProjectRoot()，修复"同文件内
  * 两套命名"根因（resolveProjectRoot 读新名 LIRI_PROJECT_DIR、旧实现读旧名
@@ -1355,36 +1360,41 @@ export function validatePathConsistency(logger?: {
     warn: (msg: string) => pathsLogger.warn(`[路径验证] ${msg}`),
   };
 
-  // 1. HOME 环境变量必须已设置
+  // 1. HOME 环境变量必须已设置（用户显式 override 也算"已确定"，见 P2-12）
   const homeKey = envKey('HOME');
   const liriHome = process.env[homeKey]?.trim();
-  if (!liriHome) {
+  const override = getUserDataDirOverride();
+  if (!liriHome && !override) {
     log.warn(`环境变量 ${homeKey} 未设置，路径解析将回退到默认值`);
     return;
   }
 
-  // 2. resolvePyappHome() 应与 HOME 环境变量一致
-  const resolvedHome = resolvePyappHome();
-  if (resolvedHome !== resolve(liriHome)) {
-    log.warn(
-      `resolvePyappHome() 返回 "${resolvedHome}" 与 ${homeKey}="${liriHome}" 不一致。` +
-        '可能出现数据分散，请检查 setUserDataDirOverride() 调用栈'
-    );
+  // 2. 有 override 时，生效根 = override（此时与 LIRI_HOME 不一致是**预期**，
+  //    不得误报"数据分散"）；否则应与 HOME 环境变量一致。
+  const effectiveHome = resolvePyappHome();
+  if (!override) {
+    const resolvedHome = effectiveHome;
+    if (resolvedHome !== resolve(liriHome!)) {
+      log.warn(
+        `resolvePyappHome() 返回 "${resolvedHome}" 与 ${homeKey}="${liriHome}" 不一致。` +
+          '可能出现数据分散，请检查 setUserDataDirOverride() 调用栈'
+      );
+    }
   }
 
-  // 3. SOUL.md / USER.md 应在 HOME 根目录
-  const soulExpected = join(resolve(liriHome), 'SOUL.md');
-  const userExpected = join(resolve(liriHome), 'USER.md');
+  // 3. SOUL.md / USER.md 应在**生效根**（override 优先）根目录
+  const soulExpected = join(effectiveHome, 'SOUL.md');
+  const userExpected = join(effectiveHome, 'USER.md');
   if (SOUL_PATH !== soulExpected) {
     log.warn(
       `SOUL_PATH="${SOUL_PATH}" 与预期路径 "${soulExpected}" 不一致。` +
-        `SOUL.md 应位于 ${homeKey} 根目录（第三层）`
+        `SOUL.md 应位于生效数据根（${effectiveHome}）`
     );
   }
   if (USER_PROFILE_PATH !== userExpected) {
     log.warn(
       `USER_PROFILE_PATH="${USER_PROFILE_PATH}" 与预期路径 "${userExpected}" 不一致。` +
-        `USER.md 应位于 ${homeKey} 根目录（第三层）`
+        `USER.md 应位于生效数据根（${effectiveHome}）`
     );
   }
 }

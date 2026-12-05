@@ -18,6 +18,7 @@ import { randomIdSuffix } from '@openliri/infra/utils/common';
 import {
   resolveKnowledgeDir,
   resolvePyappHome,
+  resolveTranscriptsDir,
 } from '@openliri/infra/environment';
 // C1（2026-09-30 D-125，`R00-003` P6/G4）：知识编译改经 core SPI 端口（infra → core 合法）
 import { resolveKnowledge } from '@openliri/kernel/spi';
@@ -365,7 +366,8 @@ export async function initAutoDream(): Promise<void> {
 
     const memoryRoot =
       configManager.env('AUTO_MEM_PATH') || resolveKnowledgeDir();
-    const transcriptDir = process.cwd();
+    // P3（2026-12-05）：转写目录用统一路径注册表，不再用进程 cwd（编译版下会指向安装目录）
+    const transcriptDir = resolveTranscriptsDir();
 
     // U4（2026-10-06，`.trae/specs/online-quality-evaluation.md` §D6）：**消费在线质量分**。
     // 梦境原本只拿到"会话清单"（哪几个会话被触碰过），没有任何"哪几轮值得看"的信号；

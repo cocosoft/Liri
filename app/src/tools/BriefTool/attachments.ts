@@ -34,14 +34,16 @@ export interface AttachmentOptions {
  * 验证附件路径
  */
 export async function validateAttachmentPaths(
-  paths: string[]
+  paths: string[],
+  /** P2-4（2026-12-05）：相对路径基准（工具实际执行 cwd）；缺省回落进程 cwd */
+  baseDir?: string
 ): Promise<{ result: boolean; message?: string }> {
   if (!paths || paths.length === 0) {
     return { result: true };
   }
 
   for (const path of paths) {
-    const resolvedPath = resolvePath(path);
+    const resolvedPath = resolvePath(path, baseDir);
 
     if (!existsSync(resolvedPath)) {
       return {
@@ -74,7 +76,9 @@ export async function validateAttachmentPaths(
  */
 export async function resolveAttachments(
   paths: string[],
-  options: AttachmentOptions = {}
+  options: AttachmentOptions = {},
+  /** P2-4（2026-12-05）：相对路径基准（工具实际执行 cwd）；缺省回落进程 cwd */
+  baseDir?: string
 ): Promise<AttachmentResult[]> {
   if (!paths || paths.length === 0) {
     return [];
@@ -88,7 +92,7 @@ export async function resolveAttachments(
         break;
       }
 
-      const resolvedPath = resolvePath(path);
+      const resolvedPath = resolvePath(path, baseDir);
 
       if (!existsSync(resolvedPath)) {
         continue;
@@ -115,9 +119,9 @@ export async function resolveAttachments(
 /**
  * 解析路径（支持相对路径和绝对路径）
  */
-function resolvePath(path: string): string {
+function resolvePath(path: string, baseDir?: string): string {
   if (isAbsolute(path)) {
     return path;
   }
-  return resolve(process.cwd(), path);
+  return resolve(baseDir ?? process.cwd(), path);
 }

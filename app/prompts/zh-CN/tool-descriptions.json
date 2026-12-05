@@ -19,7 +19,7 @@
     "channel": "Unified channel management tool. List, connect, disconnect channels, check status, health, and view logs.",
     "clipboard": "Read or write system clipboard content. Supports text operations across Windows, macOS, and Linux.",
     "code_analysis": "分析代码结构、质量和依赖关系",
-    "code_run": "在受限沙箱中执行 TypeScript 编排代码。代码不得包含任何 import/require 语句；能力通过全局 __liriRuntime API（callTool/readContext/writeOutput/emitEvent/done）提供。完成时调用 __liriRuntime.done(result)。用于复杂的多步骤任务。",
+    "code_run": "在受限沙箱中执行 TypeScript 编排代码。代码不得包含任何 import/require 语句；能力通过全局 __liriRuntime API（callTool/readContext/writeOutput/emitEvent/done）提供。进程 cwd 是临时沙箱目录，访问项目文件请用 __liriRuntime.callTool('file_read'/'file_write', …)。完成时调用 __liriRuntime.done(result)。用于复杂的多步骤任务。",
     "computer_use": "Desktop automation tool supporting Windows, macOS and Linux. Supports screenshot, mouse control, keyboard input, clipboard access, and window/application management.",
     "config": "Manage application configuration",
     "create_project": "创建一个新项目，用于跟踪复杂任务。当用户明确表达\"创建项目/管理任务/追踪进度\"意图时调用。",

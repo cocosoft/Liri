@@ -30,6 +30,10 @@ export interface GitStatusInfo {
 
 /**
  * Git状态服务
+ *
+ * @deprecated P2-2（2026-12-05）：本实现**未接线**（全仓无业务消费者，且内部固定用
+ * `process.cwd()`）；生效路径是 `context/promptSections/builtinSections.ts#gitContext`
+ * （已按会话 cwd + TTL 缓存）。保留仅为可回滚存量，删除前须走 `code-deletion.md` CD01–CD07。
  */
 export class GitContextService {
   private static instance: GitContextService;

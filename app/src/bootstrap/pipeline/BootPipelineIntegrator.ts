@@ -200,6 +200,15 @@ export function registerStandardHandlers(): void {
       } catch {
         logger.debug('加载用户数据目录配置失败（使用默认值）');
       }
+      // P2-12（2026-12-05）：override 应用后复跑路径一致性检查
+      try {
+        const { validatePathConsistency } =
+          await import('@openliri/infra/environment');
+        validatePathConsistency({ warn: (msg) => logger.warning(msg) });
+      } catch (error) {
+        // @ignore-catch — 路径校验失败不阻断启动
+        logger.debug('路径一致性校验失败（忽略）', { error });
+      }
 
       // 2. 启用配置系统
       const { enableConfigs } = await import('@openliri/infra/config');

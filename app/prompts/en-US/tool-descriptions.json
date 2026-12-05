@@ -19,7 +19,7 @@
     "channel": "Unified channel management tool. List, connect, disconnect channels, check status, health, and view logs.",
     "clipboard": "Read or write system clipboard content. Supports text operations across Windows, macOS, and Linux.",
     "code_analysis": "Analyze code structure, quality, and dependency relationships.",
-    "code_run": "Execute TypeScript orchestration code in a restricted sandbox. The code must not contain any import/require statements; capabilities are provided through the global __liriRuntime API (callTool/readContext/writeOutput/emitEvent/done). Call __liriRuntime.done(result) when finished. Use for complex multi-step tasks.",
+    "code_run": "Execute TypeScript orchestration code in a restricted sandbox. The code must not contain any import/require statements; capabilities are provided through the global __liriRuntime API (callTool/readContext/writeOutput/emitEvent/done). The process cwd is a temporary sandbox directory, so use __liriRuntime.callTool('file_read'/'file_write', …) to access project files. Call __liriRuntime.done(result) when finished. Use for complex multi-step tasks.",
     "computer_use": "Desktop automation tool supporting Windows, macOS and Linux. Supports screenshot, mouse control, keyboard input, clipboard access, and window/application management.",
     "config": "Manage application configuration",
     "create_project": "Create a new project for tracking complex tasks. Call when the user explicitly expresses intent to \"create a project / manage tasks / track progress\".",

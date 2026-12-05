@@ -18,6 +18,7 @@ import type {
   WorkItem as OldWorkItem,
   WorkItemStatus,
 } from "@/stores/workStore";
+import { updateProjectStatus } from "@/services/projectService";
 import { createLogger } from "@/utils/logger";
 
 const logger = createLogger("root-store:workspaceSlice");
@@ -107,15 +108,20 @@ export interface WorkspaceSlice {
   /** @deprecated 使用 enterModule() 替代模块级操作。此方法仅保留工作空间级联动（gitStore/knowledge）。 */
   switchWorkspace: (id: string) => Promise<void>;
   deleteWorkspace: (id: string) => Promise<void>;
-  /** 更新工作空间名称或路径 */
+  /** 更新工作空间名称或路径（status 供后端列表回写使用） */
   updateWorkspace: (
     id: string,
-    updates: { name?: string; path?: string; description?: string },
+    updates: {
+      name?: string;
+      path?: string;
+      description?: string;
+      status?: Workspace["status"];
+    },
   ) => void;
-  /** S7: 标记项目为已完成 */
-  completeWorkspace: (id: string) => void;
-  /** S7: 取消项目完成标记 */
-  uncompleteWorkspace: (id: string) => void;
+  /** S7: 标记项目为已完成（前端乐观更新 + 后端持久化） */
+  completeWorkspace: (id: string) => Promise<void>;
+  /** S7: 取消项目完成标记（前端乐观更新 + 后端持久化） */
+  uncompleteWorkspace: (id: string) => Promise<void>;
   /** P2/S7: 置顶项目 */
   togglePinWorkspace: (id: string) => void;
   updateWorkspaceLayout: (layout: Partial<WorkspaceLayout>) => void;
@@ -225,32 +231,50 @@ export const createWorkspaceSlice: StateCreator<
     logger.info("工作空间更新", { workspaceId: id, ...updates });
   },
 
-  completeWorkspace: (id) => {
-    set((state) => {
-      const wt = state.worktrees[id];
-      if (!wt) return state;
-      return {
-        worktrees: {
-          ...state.worktrees,
-          [id]: { ...wt, status: "completed" as const, updatedAt: Date.now() },
-        },
-      };
-    });
-    logger.info("项目已标记完成", { workspaceId: id });
+  completeWorkspace: async (id) => {
+    const prev = get().worktrees[id];
+    if (!prev) return;
+    set((state) => ({
+      worktrees: {
+        ...state.worktrees,
+        [id]: { ...prev, status: "completed", updatedAt: Date.now() },
+      },
+    }));
+    try {
+      await updateProjectStatus(id, "completed");
+      logger.info("项目已标记完成（已持久化）", { workspaceId: id });
+    } catch (e) {
+      logger.warn("项目完成状态持久化失败，已回滚", {
+        workspaceId: id,
+        error: String(e),
+      });
+      set((state) => ({
+        worktrees: { ...state.worktrees, [id]: prev },
+      }));
+    }
   },
 
-  uncompleteWorkspace: (id) => {
-    set((state) => {
-      const wt = state.worktrees[id];
-      if (!wt) return state;
-      return {
-        worktrees: {
-          ...state.worktrees,
-          [id]: { ...wt, status: "active" as const, updatedAt: Date.now() },
-        },
-      };
-    });
-    logger.info("项目已取消完成", { workspaceId: id });
+  uncompleteWorkspace: async (id) => {
+    const prev = get().worktrees[id];
+    if (!prev) return;
+    set((state) => ({
+      worktrees: {
+        ...state.worktrees,
+        [id]: { ...prev, status: "active", updatedAt: Date.now() },
+      },
+    }));
+    try {
+      await updateProjectStatus(id, "active");
+      logger.info("项目已取消完成（已持久化）", { workspaceId: id });
+    } catch (e) {
+      logger.warn("项目完成状态持久化失败，已回滚", {
+        workspaceId: id,
+        error: String(e),
+      });
+      set((state) => ({
+        worktrees: { ...state.worktrees, [id]: prev },
+      }));
+    }
   },
 
   togglePinWorkspace: (id) => {

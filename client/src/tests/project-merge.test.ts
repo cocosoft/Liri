@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ProjectListItem } from "@/services/projectService";
 import {
   selectMissingProjects,
+  selectProjectStatusUpdates,
   sortProjectsByRecentSession,
   toWorkspaceCreateInput,
 } from "@/utils/projectMerge";
@@ -35,6 +36,36 @@ describe("toWorkspaceCreateInput", () => {
       workspaceType: "project",
     });
     expect(toWorkspaceCreateInput(backend[1]).path).toBe("");
+  });
+});
+
+describe("selectProjectStatusUpdates", () => {
+  it("只返回本地已存在且状态不同的项目", () => {
+    const backendStatus = [
+      { id: "p1", name: "a", status: "completed" },
+      { id: "p2", name: "b", status: "completed" },
+      { id: "p3", name: "c", status: "archived" },
+      { id: "p4", name: "d", status: "active" },
+    ] as ProjectListItem[];
+    const worktrees = {
+      p1: { status: "active" as const },
+      p2: { status: "completed" as const },
+      p3: { status: "active" as const },
+      p5: { status: "active" as const },
+    };
+
+    expect(selectProjectStatusUpdates(backendStatus, worktrees)).toEqual([
+      { id: "p1", status: "completed" },
+    ]);
+  });
+
+  it("后端缺 status 时忽略（不把未知状态映射成两态）", () => {
+    const backendStatus = [
+      { id: "p1", name: "a" },
+    ] as ProjectListItem[];
+    expect(
+      selectProjectStatusUpdates(backendStatus, { p1: { status: "active" } }),
+    ).toEqual([]);
   });
 });
 

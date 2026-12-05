@@ -110,17 +110,22 @@ export function resolvePyappHome(env: NodeJS.ProcessEnv = process.env): string {
   if (userDataDirOverride) {
     return resolve(userDataDirOverride);
   }
+  return resolveBuiltinPyappHome(env);
+}
 
-  // 2. 环境变量（由入口文件在启动时设置）
+/**
+ * **不含运行时 override** 的数据根（纯函数，P3 2026-12-05）。
+ *
+ * 用途：需要在"用户设置覆盖之外"计算启动默认目录时（如设置页展示默认值），
+ * 避免临时清空/恢复 `userDataDirOverride` 这种全局可变状态读写。
+ *
+ * 优先级：`LIRI_HOME`（env）> `~/.pyapp`。
+ */
+export function resolveBuiltinPyappHome(
+  env: NodeJS.ProcessEnv = process.env
+): string {
   const override = env[envKey('HOME')]?.trim();
-  if (override) {
-    return resolve(override);
-  }
-
-  // 3. 默认值：用户目录下的 .pyapp（符合 project_rules.md §1.5 三层分离架构）
-  //    统一开发模式（bun run src/main.ts 不经 pyapp.ts 设置 LIRI_HOME）与生产
-  //    模式（编译产物经 pyapp.ts 设置 LIRI_HOME）的数据目录，消除双目录并存。
-  //    2026-08-18 用户决策：统一到 ~/.pyapp，一次性数据迁移已完成。
+  if (override) return resolve(override);
   return join(os.homedir(), `.${getProductIdentity().appName}`);
 }
 

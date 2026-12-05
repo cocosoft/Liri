@@ -1852,21 +1852,19 @@ export async function handleGetDataDirectory(
   try {
     const {
       resolvePyappHome,
+      resolveBuiltinPyappHome,
       getUserDataDirOverride,
-      setUserDataDirOverride,
       arePathsEqual,
     } = await import('@openliri/infra/environment');
 
     const currentDir = resolvePyappHome();
     const configuredDir = getUserDataDirOverride();
-    // P3 简化：configuredDir 即 override 值，原实现重复读取两次；
-    // 临时清除 override 读取启动默认目录（仅内存级，随后恢复），供前端对比"生效目录"与"默认目录"。
-    if (configuredDir) setUserDataDirOverride(null);
-    const defaultDir = resolvePyappHome();
-    // P3（2026-12-05）：`main.ts`/`pyapp.ts` 在用户**未设置**时也会写 LIRI_HOME ⇒
-    // 与内置默认一致时不算"外部覆盖"，否则设置页会恒显黄色提示（误导）。
-    const builtinDir = resolvePyappHome({} as NodeJS.ProcessEnv);
-    if (configuredDir) setUserDataDirOverride(configuredDir);
+    // P3（2026-12-05）：用纯函数计算"启动默认目录"，不再临时清空/恢复 override
+    // （全局可变状态的同步窗口虽无 await，但属不必要的共享状态读写）。
+    const defaultDir = resolveBuiltinPyappHome();
+    // `main.ts`/`pyapp.ts` 在用户**未设置**时也会写 LIRI_HOME ⇒ 与内置默认一致时
+    // 不算"外部覆盖"，否则设置页会恒显黄色提示（误导）。
+    const builtinDir = resolveBuiltinPyappHome({} as NodeJS.ProcessEnv);
 
     // 读取环境变量，判断是否有外部覆盖
     const envLiriHomeRaw = process.env['LIRI_HOME']?.trim() || null;

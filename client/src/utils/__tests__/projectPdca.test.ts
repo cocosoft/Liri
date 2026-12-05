@@ -98,6 +98,17 @@ describe("selectActiveRootPdcaTasks", () => {
     );
     expect(active).toEqual([]);
   });
+
+  it("只有终态阶段子任务 ⇒ 归并后无活跃", () => {
+    const active = selectActiveRootPdcaTasks(
+      [
+        { taskId: "pdca_root3_plan", phase: "completed" },
+        { taskId: "pdca_root3_execute", phase: "failed" },
+      ],
+      terminalWhenCompleted,
+    );
+    expect(active).toEqual([]);
+  });
 });
 
 describe("assessProjectPdcaGate", () => {
@@ -129,6 +140,19 @@ describe("assessProjectPdcaGate", () => {
       assessProjectPdcaGate({
         listOk: true,
         tasks: [{ taskId: "pdca_root5", phase: "completed" }],
+        isTerminal: terminalWhenCompleted,
+      }),
+    ).toEqual({ kind: "allow" });
+  });
+
+  it("只有终态阶段子任务 ⇒ 归并后无活跃 ⇒ allow", () => {
+    expect(
+      assessProjectPdcaGate({
+        listOk: true,
+        tasks: [
+          { taskId: "pdca_root6_plan", phase: "completed" },
+          { taskId: "pdca_root6_execute", phase: "abort" },
+        ],
         isTerminal: terminalWhenCompleted,
       }),
     ).toEqual({ kind: "allow" });
@@ -169,6 +193,19 @@ describe("resolveProjectPdcaSession", () => {
         projectId: "p1",
         currentSessionId: "foreign",
         sessions: [],
+        streamingSessionIds: new Set(),
+      }),
+    ).toEqual({ kind: "create" });
+  });
+
+  it("只有其它项目的会话 ⇒ create（绝不绑定到别的项目会话）", () => {
+    expect(
+      resolveProjectPdcaSession({
+        projectId: "p1",
+        currentSessionId: "foreign",
+        sessions: [
+          { id: "foreign", projectId: "other", updatedAt: "2026-02-01T00:00:00Z" },
+        ],
         streamingSessionIds: new Set(),
       }),
     ).toEqual({ kind: "create" });

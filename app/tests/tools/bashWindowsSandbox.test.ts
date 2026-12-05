@@ -29,8 +29,10 @@ import {
   cleanupStaleWindowsBashGrants,
   describeIcaclsFailure,
   expandWindowsEnvVars,
+  inspectWindowsIntegrityPosture,
   isWindowsAccessDenied,
   isWriteDeniedWithZeroExit,
+  LOW_INTEGRITY_SID,
   parseIntegrityLevel,
   readGrantJournal,
   readIntegrityJournal,
@@ -64,7 +66,14 @@ function tempJournal(): string {
  * 不含 `WRITE_OWNER` ⇒ 不补 `(WO)` 时 `/setintegritylevel` 会 `Access is denied`。
  */
 function fakeIcacls(
-  options: { failOnSet?: boolean; needWriteOwner?: boolean } = {}
+  options: {
+    failOnSet?: boolean;
+    needWriteOwner?: boolean;
+    /** `/setintegritylevel` 返回成功但**不改变**级别（复现"命令成功、标签未恢复"） */
+    noEffectOnSet?: boolean;
+    /** `/remove:g "*S-1-16-4096"` 也失败（拒绝一切兜底恢复） */
+    failRemoveLow?: boolean;
+  } = {}
 ): {
   calls: string[][];
   levels: Map<string, string>;
@@ -82,6 +91,14 @@ function fakeIcacls(
       return { ok: true, stdout: '', stderr: '' };
     }
     if (op === '/remove:g') {
+      if (arg === `*${LOW_INTEGRITY_SID}`) {
+        if (options.failRemoveLow) {
+          return { ok: false, stdout: '', stderr: 'Access is denied.' };
+        }
+        // 摘掉显式 Low 标签 ⇒ 回落到父目录的继承级别
+        levels.delete(dir);
+        return { ok: true, stdout: '', stderr: '' };
+      }
       writeOwner.delete(dir);
       return { ok: true, stdout: '', stderr: '' };
     }
@@ -92,7 +109,9 @@ function fakeIcacls(
       if (options.needWriteOwner && !writeOwner.has(dir)) {
         return { ok: false, stdout: '', stderr: 'Access is denied.' };
       }
-      levels.set(dir, arg.replace('(OI)(CI)', ''));
+      if (!options.noEffectOnSet) {
+        levels.set(dir, arg.replace('(OI)(CI)', ''));
+      }
       return { ok: true, stdout: '', stderr: '' };
     }
     const level = levels.get(dir);
@@ -142,6 +161,13 @@ describe('§10 授权形态与解析', () => {
       'Medium'
     );
     expect(parseIntegrityLevel('X NT AUTHORITY\\SYSTEM:(I)(F)')).toBeNull();
+  });
+
+  it('同一对象残留 Low + Medium 标签 ⇒ 按 Low 判定（与输出顺序无关，R-03）', () => {
+    const low = 'X Mandatory Label\\Low Mandatory Level:(OI)(CI)(M)';
+    const medium = 'X Mandatory Label\\Medium Mandatory Level:(OI)(CI)(NW)';
+    expect(parseIntegrityLevel(`${low}\n${medium}`)).toBe('Low');
+    expect(parseIntegrityLevel(`${medium}\n${low}`)).toBe('Low');
   });
 
   it('`(IO)`（inherit-only）标签不算本对象级别（2026-11-27 真机根因）', () => {
@@ -369,6 +395,229 @@ describe('§10 授权 / 撤销（引用计数 + 台账）', () => {
 
     await session.release();
     expect(icacls.levels.get('E:\\repo')).toBe('Medium');
+  });
+});
+
+describe('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）', () => {
+  const TEST_DATA_DIR = 'C:\\Users\\u\\.pyapp\\data';
+  const TEST_APP_ROOT = 'C:\\Users\\u\\.pyapp';
+
+  it('控制面目录（~/.pyapp 根 / data）⇒ 拒绝授权，且不改任何标签', async () => {
+    const journal = tempJournal();
+    const icacls = fakeIcacls();
+    const session = await beginWindowsBashGrants(
+      [TEST_APP_ROOT, TEST_DATA_DIR, `${TEST_DATA_DIR}\\sessions`],
+      {
+        runIcacls: icacls.run,
+        journalPath: journal,
+        pathExists: () => true,
+        resolveUserSid,
+        dataDir: TEST_DATA_DIR,
+      }
+    );
+
+    expect(session.ok).toBe(false);
+    expect(session.blocked).toBe(true);
+    expect(session.granted).toEqual([]);
+    expect(session.failures.every((f) => f.kind === 'control-plane')).toBe(
+      true
+    );
+    expect(icacls.calls.some((args) => args[1] === '/setintegritylevel')).toBe(
+      false
+    );
+    expect(readGrantJournal(journal)).toEqual([]);
+  });
+
+  it('祖先目录已为 Low ⇒ 拒绝授权（不可把 Low 当恢复目标）', async () => {
+    const journal = tempJournal();
+    const icacls = fakeIcacls();
+    icacls.levels.set('C:\\work', 'Low');
+
+    const session = await beginWindowsBashGrants(['C:\\work\\ws'], {
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+      dataDir: TEST_DATA_DIR,
+    });
+
+    expect(session.ok).toBe(false);
+    expect(session.blocked).toBe(true);
+    expect(session.failures[0]?.kind).toBe('integrity-low');
+    expect(session.failures[0]?.error).toContain('C:\\work');
+    expect(icacls.calls.some((args) => args[1] === '/setintegritylevel')).toBe(
+      false
+    );
+  });
+
+  it('目标自身已为 Low 且无台账记录 ⇒ 拒绝授权', async () => {
+    const journal = tempJournal();
+    const icacls = fakeIcacls();
+    icacls.levels.set('C:\\work\\ws', 'Low');
+
+    const session = await beginWindowsBashGrants(['C:\\work\\ws'], {
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+      dataDir: TEST_DATA_DIR,
+    });
+
+    expect(session.ok).toBe(false);
+    expect(session.blocked).toBe(true);
+    expect(session.failures[0]?.kind).toBe('integrity-low');
+  });
+
+  it('目标 Low 但属本进程台账可恢复残留 ⇒ 允许重试授权', async () => {
+    const journal = tempJournal();
+    writeFileSync(
+      journal,
+      JSON.stringify({
+        version: 2,
+        entries: [{ dir: 'C:\\work\\ws', restoreLevel: 'Medium' }],
+        writeOwners: [],
+      }),
+      'utf8'
+    );
+    const icacls = fakeIcacls();
+    icacls.levels.set('C:\\work\\ws', 'Low');
+
+    const session = await beginWindowsBashGrants(['C:\\work\\ws'], {
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+      dataDir: TEST_DATA_DIR,
+    });
+
+    expect(session.ok).toBe(true);
+    expect(session.granted).toEqual(['C:\\work\\ws']);
+  });
+
+  it('icacls 返回成功但标签未恢复、兜底也失败 ⇒ 判失败并保留台账条目（R-02/R-03）', async () => {
+    const journal = tempJournal();
+    writeFileSync(
+      journal,
+      JSON.stringify({
+        version: 2,
+        entries: [{ dir: 'C:\\work\\ws', restoreLevel: 'Medium' }],
+        writeOwners: [],
+      }),
+      'utf8'
+    );
+    const icacls = fakeIcacls({ noEffectOnSet: true, failRemoveLow: true });
+    icacls.levels.set('C:\\work\\ws', 'Low');
+
+    const session = await beginWindowsBashGrants(['C:\\work\\ws'], {
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+      dataDir: TEST_DATA_DIR,
+    });
+    expect(session.ok).toBe(true);
+
+    await session.release();
+    // 恢复命令"成功"但回读仍是 Low ⇒ 必须判失败，条目保留供下次启动重试
+    expect(readGrantJournal(journal)).toEqual([
+      { dir: 'C:\\work\\ws', restoreLevel: 'Medium' },
+    ]);
+    expect(icacls.levels.get('C:\\work\\ws')).toBe('Low');
+  });
+
+  it('`/setintegritylevel` 无效时用 `/remove:g *S-1-16-4096` 兜底恢复（R-03）', async () => {
+    const journal = tempJournal();
+    writeFileSync(
+      journal,
+      JSON.stringify({
+        version: 2,
+        entries: [{ dir: 'C:\\work\\ws', restoreLevel: 'Medium' }],
+        writeOwners: [],
+      }),
+      'utf8'
+    );
+    const icacls = fakeIcacls({ noEffectOnSet: true });
+    icacls.levels.set('C:\\work\\ws', 'Low');
+
+    const session = await beginWindowsBashGrants(['C:\\work\\ws'], {
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+      dataDir: TEST_DATA_DIR,
+    });
+    expect(session.ok).toBe(true);
+
+    await session.release();
+    // 兜底摘掉 Low 标签后，回落到父目录继承的 Medium ⇒ 台账清空
+    expect(readGrantJournal(journal)).toEqual([]);
+    expect(icacls.levels.has('C:\\work\\ws')).toBe(false);
+    expect(
+      icacls.calls.some(
+        (args) => args[1] === '/remove:g' && args[2] === `*${LOW_INTEGRITY_SID}`
+      )
+    ).toBe(true);
+  });
+
+  it('启动清理回读失败且兜底失败 ⇒ 保留条目，不伪装成已恢复', async () => {
+    const journal = tempJournal();
+    writeFileSync(
+      journal,
+      JSON.stringify({
+        version: 2,
+        entries: [{ dir: 'C:\\a', restoreLevel: 'Medium' }],
+        writeOwners: [],
+      }),
+      'utf8'
+    );
+    const icacls = fakeIcacls({ noEffectOnSet: true, failRemoveLow: true });
+    icacls.levels.set('C:\\a', 'Low');
+
+    const result = await cleanupStaleWindowsBashGrants({
+      platform: 'win32',
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+    });
+
+    expect(result.restored).toEqual([]);
+    expect(result.failures.map((failure) => failure.dir)).toEqual(['C:\\a']);
+    expect(readGrantJournal(journal)).toEqual([
+      { dir: 'C:\\a', restoreLevel: 'Medium' },
+    ]);
+  });
+
+  it('启动自检：标签不可读 ⇒ ok=false（fail-closed，AR-3）', async () => {
+    const run: IcaclsRunner = async () => ({
+      ok: false,
+      stdout: '',
+      stderr: 'Access is denied',
+    });
+    const posture = await inspectWindowsIntegrityPosture({
+      runIcacls: run,
+      dataDir: TEST_DATA_DIR,
+      projectRoot: 'C:\\proj',
+      pathExists: () => true,
+    });
+    expect(posture.ok).toBe(false);
+    expect(posture.unreadable.length).toBeGreaterThan(0);
+  });
+
+  it('启动自检：控制面根为 Low ⇒ ok=false 并指明来源（R-04）', async () => {
+    const icacls = fakeIcacls();
+    icacls.levels.set(TEST_APP_ROOT, 'Low');
+
+    const posture = await inspectWindowsIntegrityPosture({
+      runIcacls: icacls.run,
+      dataDir: TEST_DATA_DIR,
+      projectRoot: 'C:\\proj',
+      pathExists: () => true,
+    });
+
+    expect(posture.ok).toBe(false);
+    expect(posture.low.map((entry) => entry.path)).toContain(TEST_APP_ROOT);
+    expect(posture.low[0]?.source).toBe(TEST_APP_ROOT);
   });
 });
 

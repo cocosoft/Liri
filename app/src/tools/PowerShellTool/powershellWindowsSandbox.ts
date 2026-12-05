@@ -324,6 +324,20 @@ export async function runPowerShellInWindowsSandbox(
     return { kind: 'plain' };
   };
 
+  if (outcome.kind === 'integrity-blocked') {
+    // R-04（2026-12-05）：控制面/目标已处于 Low ⇒ 无条件拒绝（不受 failClosed=false 影响）
+    recordSandboxViolation(
+      'init-failed',
+      '控制面或目标目录完整性为 Low ⇒ 拒绝执行 powershell（安全姿态拦截）',
+      { tool: 'powershell' }
+    );
+    return {
+      kind: 'refused',
+      message:
+        `完整性标签自检未通过（${outcome.detail}）⇒ 拒绝执行 powershell。` +
+        '请先在 Medium/High 终端修复标签（icacls "<path>" /setintegritylevel (OI)(CI)Medium）后重试。［sandbox_denied: init］',
+    };
+  }
   if (outcome.kind !== 'ran') {
     return initFailure(outcome.detail);
   }

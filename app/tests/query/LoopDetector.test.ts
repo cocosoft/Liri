@@ -93,6 +93,45 @@ describe('LoopDetector', () => {
     });
   });
 
+  describe('no_progress_repeat（R-07）', () => {
+    test('相同调用 + 相同结果连续 2 次后，第 3 次阻断', () => {
+      const detector = new LoopDetector({
+        warningThreshold: 10,
+        criticalThreshold: 20,
+        noProgressRepeatCritical: 2,
+      });
+      const args = { path: '/same.txt' };
+
+      expect(detector.detect('read_file', args).stuck).toBe(false);
+      detector.recordToolCallOutcome('read_file', args, { text: 'same' });
+      expect(detector.detect('read_file', args).stuck).toBe(false);
+      detector.recordToolCallOutcome('read_file', args, { text: 'same' });
+
+      const third = detector.detect('read_file', args);
+      expect(third.stuck).toBe(true);
+      assertStuck(third);
+      expect(third.detector).toBe('no_progress_repeat');
+      expect(third.level).toBe('critical');
+    });
+
+    test('相同调用但结果不同（合法重试）⇒ 不阻断', () => {
+      const detector = new LoopDetector({
+        warningThreshold: 10,
+        criticalThreshold: 20,
+        noProgressRepeatCritical: 2,
+      });
+      const args = { command: 'bun test' };
+
+      detector.detect('bash', args);
+      detector.recordToolCallOutcome('bash', args, { output: 'fail' });
+      detector.detect('bash', args);
+      detector.recordToolCallOutcome('bash', args, { output: 'pass' });
+
+      const third = detector.detect('bash', args);
+      expect(third.stuck).toBe(false);
+    });
+  });
+
   describe('ping_pong', () => {
     test('两个工具交替各 12 次且无进展应触发 warning', () => {
       const detector = new LoopDetector({

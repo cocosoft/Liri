@@ -105,6 +105,23 @@ describe('M0-③：沙箱姿态快照（纯构造）', () => {
     expect(snapshot.openRisks).toHaveLength(1);
   });
 
+  it('R-11：windowsIntegrity 仅在来源提供时写入（附加字段，version 不变）', () => {
+    const none = buildSandboxPostureSnapshot(source());
+    expect(none.windowsIntegrity).toBeUndefined();
+    expect(none.schemaVersion).toBe(SANDBOX_POSTURE_SNAPSHOT_SCHEMA_VERSION);
+
+    const withIntegrity = buildSandboxPostureSnapshot({
+      ...source(),
+      windowsIntegrity: {
+        ok: false,
+        low: [{ path: 'C:\\Users\\u\\.pyapp', source: 'C:\\Users\\u\\.pyapp' }],
+        unreadable: [],
+      },
+    });
+    expect(withIntegrity.windowsIntegrity?.ok).toBe(false);
+    expect(withIntegrity.windowsIntegrity?.low[0]?.path).toContain('.pyapp');
+  });
+
   it('风险数组是副本（不与采集源共享引用）', () => {
     const input = source();
     const snapshot = buildSandboxPostureSnapshot(input);

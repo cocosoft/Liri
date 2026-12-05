@@ -58,6 +58,17 @@ export interface SandboxPostureSnapshot {
   openRiskCodes: string[];
   /** 同上的人类可读说明（仅供取证展示） */
   openRisks: string[];
+  /**
+   * R-11（2026-12-05）：Windows 完整性巡检（控制面/项目根是否为 Low）。
+   *
+   * **附加字段**：非 Windows 或缺省 ⇒ 不写；保持 `schemaVersion=1` 的向后兼容
+   * （围栏解析忽略未知字段，旧快照读取方零影响）。
+   */
+  windowsIntegrity?: {
+    ok: boolean;
+    low: Array<{ path: string; source: string }>;
+    unreadable: string[];
+  };
   /** 沙箱违规累计数（内存保留上限见 `MAX_RECORDED_SANDBOX_VIOLATIONS`） */
   violationCount: number;
   /** 最近若干条违规（按时间升序；供围栏取证，不落完整历史） */
@@ -74,6 +85,8 @@ export interface SandboxPostureSnapshotSource {
   posture: SandboxPosture;
   /** 当前内存中的违规记录（数量与最近条目均从此派生，避免计数与列表不一致） */
   violations: ReadonlyArray<SandboxViolationEvent>;
+  /** R-11：Windows 完整性巡检结果（缺省 ⇒ 快照不写该字段） */
+  windowsIntegrity?: SandboxPostureSnapshot['windowsIntegrity'];
 }
 
 /**
@@ -113,6 +126,10 @@ export function buildSandboxPostureSnapshot(
     capabilities: { ...posture.capabilities },
     openRiskCodes: [...posture.openRiskCodes],
     openRisks: [...posture.openRisks],
+    // R-11：仅来源提供时写入（附加字段，保持 schemaVersion=1 兼容）
+    ...(source.windowsIntegrity
+      ? { windowsIntegrity: source.windowsIntegrity }
+      : {}),
     violationCount: violations.length,
     recentViolations: violations
       .slice(-SANDBOX_POSTURE_SNAPSHOT_RECENT_VIOLATIONS)
@@ -125,8 +142,10 @@ export function buildSandboxPostureSnapshot(
 }
 
 export interface SandboxPostureSnapshotWriterOptions {
-  /** 每次落盘时现取（不缓存启动态） */
-  read: () => SandboxPostureSnapshotSource;
+  /** 每次落盘时现取（不缓存启动态；允许异步以纳入完整性巡检） */
+  read: () =>
+    | SandboxPostureSnapshotSource
+    | Promise<SandboxPostureSnapshotSource>;
   /** 刷新间隔（缺省取 B 类运行参数 `sandboxPostureSnapshotIntervalMs`；单测可注入极小值） */
   intervalMs?: number;
   /** 目标文件（默认 `<securityDir>/sandbox-posture.json`；单测注入临时目录） */
@@ -166,7 +185,7 @@ export function startSandboxPostureSnapshotWriter(
 
   const runFlush = async (): Promise<void> => {
     try {
-      const snapshot = buildSandboxPostureSnapshot(options.read());
+      const snapshot = buildSandboxPostureSnapshot(await options.read());
       await writeFile(targetPath, `${JSON.stringify(snapshot, null, 2)}\n`);
       if (lastError !== null) {
         logger.info('沙箱姿态快照恢复写入', { targetPath });

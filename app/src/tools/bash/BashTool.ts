@@ -32,6 +32,8 @@ import {
   BashSecurityAnalyzer,
   securityIntegrationService,
 } from '@openliri/infra/security';
+// R-09（2026-12-05）：写能力命令执行前抓控制面快照（内容不变不重复复制）
+import { snapshotControlPlaneFiles } from '@openliri/infra/environment/controlPlaneBackup';
 import type { ExecOptions } from 'child_process';
 import { analyzeBashCommandType, isSilentBashCommand } from './BashSemantics';
 // P2-2（2026-11-04）：cmd 内置命令 → 等价命令提示（仅"命令未找到"证据成立时生效）
@@ -75,6 +77,8 @@ import {
   checkInterpreterGuard,
   checkApprovalWouldBeBlocked,
 } from './bashSecurityGate';
+// R-06（2026-12-05）：解释器执行脚本前扫描脚本内容（事故：探针脚本覆盖控制面文件）
+import { checkScriptExecutionSafety } from './bashScriptSafety';
 // G-07（2026-10-19）：`powershell/pwsh -Command "…"` 包裹的内层脚本不得绕过安全链 ——
 // 复用 PowerShellTool 的同一判定入口（不新增第二套危险词表）。
 import {
@@ -1112,6 +1116,34 @@ export class BashTool extends BaseTool {
       if (!skip) return appendReadOnlyProbeHint(whitelistBlock, command);
     }
 
+    // R-06（2026-12-05 事故 `session_mxa7h10r0a91d1ba17`）：解释器执行脚本前扫描脚本内容。
+    // 事故链条：`bun run output/il-probe40.ts` 的脚本遍历 `~/.pyapp` 并把每个文件覆盖成 1 字节；
+    // 命令层判据看不到脚本正文 ⇒ 这里对“解释器 + 脚本文件”形态补一层内容门（命中转人工确认）。
+    const scriptBlock = checkScriptExecutionSafety({
+      command,
+      ...(cwd ? { cwd } : {}),
+      ...(sessionId ? { sessionId } : {}),
+      isApproved: bypassAsk,
+      approvalScope,
+      approvalSnapshot,
+    });
+    if (scriptBlock) {
+      if (skipAskByPolicy(scriptBlock)) {
+        logger.warn('bash: policy_auto_skip_ask', {
+          sessionId,
+          commandPreview: command.slice(0, 200),
+          reason: 'script_destructive',
+        });
+      } else {
+        logger.warn('bash: security_gate_blocked', {
+          sessionId,
+          commandPreview: command.slice(0, 200),
+          reason: 'script_destructive',
+        });
+        return scriptBlock;
+      }
+    }
+
     // A4（2026-10-09）：高能力解释器命令不得仅凭"白名单内"自动放行
     // G18 下沉（2026-10-11）：抽为 `checkInterpreterGuard(...)`（含 O1-B2 观测日志），语义不变。
     const interpreterBlock = checkInterpreterGuard({
@@ -1164,6 +1196,19 @@ export class BashTool extends BaseTool {
       approvalSkipped,
       onProgress,
     } = params;
+
+    // R-09（2026-12-05）：写能力命令执行前建立控制面恢复基线（去重；失败不阻断执行）。
+    if (sandboxRequired) {
+      try {
+        await snapshotControlPlaneFiles();
+      } catch (error) {
+        // @ignore-catch 备份失败不阻断命令（安全兜底由授权门禁/脚本门负责）
+        logger.warn('bash: control-plane-pre-shell-snapshot-failed', {
+          sessionId: context.sessionId,
+          error: String(error),
+        });
+      }
+    }
 
     // F5 修复：操作审计日志
     // A1（2026-10-09）：sessionId 必须取 context.sessionId（此前误用 toolUseId，

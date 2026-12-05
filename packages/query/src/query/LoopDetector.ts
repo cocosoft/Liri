@@ -36,6 +36,7 @@ import {
   LOOP_PING_PONG_THRESHOLD,
   LOOP_NO_TOOL_CALL_WARNING,
   LOOP_NO_TOOL_CALL_CRITICAL,
+  LOOP_NO_PROGRESS_REPEAT_CRITICAL,
   isLoopObserveOnly,
 } from './loop-config.js';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -47,7 +48,9 @@ type DetectorKind =
   | 'ping_pong'
   | 'unknown_tool_repeat'
   | 'unknown_tool_aggregate'
-  | 'no_tool_call';
+  | 'no_tool_call'
+  /** 相同工具+相同参数且**结果相同**（无进展） */
+  | 'no_progress_repeat';
 
 /** 检测结果 */
 type LoopDetectionResult =
@@ -80,7 +83,14 @@ interface LoopDetectorConfig {
     unknownToolRepeat: boolean;
     /** 未知工具聚合检测 */
     unknownToolAggregate: boolean;
+    /**
+     * 无进展重复检测：相同工具+相同参数且**结果完全相同**（2026-12-06）。
+     * 与 generic_repeat 的区别：结果变化（合法重试）不触发。
+     */
+    noProgressRepeat: boolean;
   };
+  /** 无进展重复阻断阈值（连续出现次数；默认 2） */
+  noProgressRepeatCritical: number;
   /** 未知工具警告阈值，默认 5 */
   unknownToolWarningThreshold: number;
   /** 未知工具阻断阈值，默认 10 */
@@ -119,7 +129,10 @@ const DEFAULT_CONFIG: LoopDetectorConfig = {
     pingPong: true,
     unknownToolRepeat: true,
     unknownToolAggregate: true,
+    noProgressRepeat: true,
   },
+  /** 无进展重复阻断阈值（可通过 LOOP_NO_PROGRESS_REPEAT_CRITICAL 覆盖） */
+  noProgressRepeatCritical: LOOP_NO_PROGRESS_REPEAT_CRITICAL,
   /** unknown_tool_repeat 阈值（可通过 LOOP_UNKNOWN_TOOL_* 环境变量覆盖） */
   unknownToolWarningThreshold: LOOP_UNKNOWN_TOOL_WARNING,
   unknownToolCriticalThreshold: LOOP_UNKNOWN_TOOL_CRITICAL,
@@ -242,7 +255,9 @@ export class LoopDetector {
     // 配置里的 critical 形同虚设。此处按阈值抬高窗口（不改阈值语义）。
     this.config.historySize = Math.max(
       this.config.historySize,
-      this.config.criticalThreshold
+      this.config.criticalThreshold,
+      // 无进展重复需要至少「阈值 + 当前调用」条历史
+      this.config.noProgressRepeatCritical + 1
     );
   }
 
@@ -409,6 +424,17 @@ export class LoopDetector {
       }
     }
 
+    // 1.5. No-Progress Repeat Detection（相同调用 + 相同结果）
+    // 放在 generic_repeat 之后：显式配置了更小阈值（如测试的 3）时保持原判定口径；
+    // 默认阈值（generic=20）下它会在第 3 次同调用时更早止损。
+    if (this.config.detectors.noProgressRepeat) {
+      const result = this._detectNoProgressRepeat(toolName, argsHash);
+      if (result.stuck) {
+        this.logDetection(result);
+        return this.resolveObserve(result);
+      }
+    }
+
     // 2. Ping-Pong Detection
     if (this.config.detectors.pingPong) {
       const result = this._detectPingPong(toolName, argsHash);
@@ -487,6 +513,47 @@ export class LoopDetector {
     } else {
       logger.warn('Loop detected (warning)', logData);
     }
+  }
+
+  /**
+   * 无进展重复检测：相同 toolName + argsHash 且**结果 hash 完全相同**的连续次数。
+   *
+   * 与 generic_repeat 的差异（2026-12-06，R-07）：
+   * - 参数相同但结果变化（改代码后重跑测试）⇒ **不触发**；
+   * - 结果相同 ⇒ 说明这次调用没有带来任何新信息，达到阈值即阻断下一次。
+   *
+   * 当前调用刚被 `recordToolCall` 推入（`resultHash` 尚为空），这里跳过未完成记录。
+   */
+  private _detectNoProgressRepeat(
+    toolName: string,
+    argsHash: string
+  ): LoopDetectionResult {
+    let count = 0;
+    let resultHash: string | undefined;
+    for (let i = this.history.length - 1; i >= 0; i--) {
+      const record = this.history[i];
+      if (record.toolName !== toolName || record.argsHash !== argsHash) break;
+      if (record.resultHash === undefined) continue;
+      if (resultHash === undefined) {
+        resultHash = record.resultHash;
+      } else if (record.resultHash !== resultHash) {
+        return { stuck: false };
+      }
+      count++;
+    }
+
+    if (count >= this.config.noProgressRepeatCritical) {
+      return {
+        stuck: true,
+        level: 'critical',
+        detector: 'no_progress_repeat',
+        count,
+        message:
+          `工具 "${toolName}" 使用相同参数连续 ${count} 次得到相同结果（无进展），已阻断。` +
+          '请改变参数、改用其他工具，或基于已有结果继续。',
+      };
+    }
+    return { stuck: false };
   }
 
   /**

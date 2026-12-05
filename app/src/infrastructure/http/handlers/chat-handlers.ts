@@ -1402,7 +1402,13 @@ export async function handleStopSessionStream(
   try {
     const chatManager = getCoreAPI().chatManager;
     const streaming = chatManager?.isSessionStreaming(sessionId) ?? false;
-    if (streaming) chatManager?.abortSessionStream(sessionId);
+    // 2026-12-05（事故 session_mxa7h10r0a91d1ba17）：**无条件**调用。
+    // 上一版仅在 `streaming=true` 时调用，导致「流已结束、但编排计划仍在跑」时
+    // 停止接口返回 stopped=false 且 `abortSessionPlans` 不执行 ⇒ 失控计划继续消耗预算。
+    // `abortSessionStream` 内部先 `abortSessionPlans`（无活跃计划时是 no-op），对显式停止是正确语义；
+    // 注意与 SSE `res.on('close')` 的 `abortSessionOnClose` 区分：那里必须保留 streaming 判据，
+    // 否则会把正常完成的 PDL 误中止。
+    chatManager?.abortSessionStream(sessionId);
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ sessionId, stopped: streaming }));
   } catch (err) {

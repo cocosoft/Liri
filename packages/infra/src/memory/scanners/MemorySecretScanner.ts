@@ -124,6 +124,24 @@ const SECRET_RULES: SecretRule[] = [
     id: 'jwt-token',
     source: 'eyJ[a-zA-Z0-9_-]*\\.eyJ[a-zA-Z0-9_-]*\\.[a-zA-Z0-9_-]*',
   },
+  // 2026-12-05（事故 session_mxa7h10r0a91d1ba17）：凭据文件中的**键值型能力凭据**。
+  // 事故里 credentials.json 的 claim_url / verification_code 原样进入 events.jsonl；
+  // 既有规则只覆盖密钥形态（sk-/ghp_/…），这类"短码 / 能力 URL"未被识别。
+  {
+    id: 'claim-credential',
+    source:
+      "\\b(?:claim[_-]?url|verification[_-]?url|activation[_-]?url)[\"']?\\s*[:=]\\s*[\"']?https?://[^\\s\"',}]+[\"']?",
+  },
+  {
+    id: 'verification-code',
+    source:
+      "\\b(?:verification[_-]?code|verify[_-]?code|otp|totp|mfa[_-]?code|recovery[_-]?code)[\"']?\\s*[:=]\\s*[\"']?[A-Za-z0-9._-]{4,}[\"']?",
+  },
+  {
+    id: 'refresh-token',
+    source:
+      "\\b(?:refresh[_-]?token|access[_-]?token|id[_-]?token|session[_-]?token|csrf[_-]?token|xsrf[_-]?token|client[_-]?secret|private[_-]?key)[\"']?\\s*[:=]\\s*[\"']?[^\\s\"',}]{6,}[\"']?",
+  },
 
   // Slack
   {
@@ -181,6 +199,9 @@ const RULE_LABELS: Record<string, string> = {
   'generic-secret': 'Generic Secret',
   'bearer-token': 'Bearer Token',
   'jwt-token': 'JWT Token',
+  'claim-credential': 'Claim Credential',
+  'verification-code': 'Verification Code',
+  'refresh-token': 'Refresh Token',
   'slack-token': 'Slack Token',
   'stripe-api-key': 'Stripe API Key',
   'stripe-publishable-key': 'Stripe Publishable Key',

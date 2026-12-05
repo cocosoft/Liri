@@ -18,7 +18,7 @@ import { join } from 'node:path';
 
 import { GrepTool } from '../../src/tools/GrepTool/GrepTool';
 import { GlobTool } from '../../src/tools/search/GlobTool';
-import { SkillViewTool } from '@openliri/tool-agent';
+import { SkillViewTool, buildSkillNotFoundMessage } from '@openliri/tool-agent';
 import { TaskUpdateStatusTool } from '@openliri/tool-task';
 import { ReadProjectFileTool } from '@openliri/tool-workspace';
 import { CanvasTool, createImageConvertTool } from '@openliri/tool-media';
@@ -67,6 +67,17 @@ describe('失败出口归类（§8）', () => {
       ctx
     );
     expect(r.failureKind).toBe('not_found');
+    // 2026-12-05：错误里必须给出可自纠的指引（可用技能名或 skills_list）
+    expect(String(r.error)).toMatch(/可用技能|skills_list/);
+  });
+
+  it('skill_view：not-found 文案内联可用技能名（免去一次 op=list 往返）', () => {
+    const withNames = buildSkillNotFoundMessage('stuck', ['batch', 'stuck']);
+    expect(withNames).toContain("Skill 'stuck' not found");
+    expect(withNames).toContain('可用技能：batch、stuck');
+
+    const empty = buildSkillNotFoundMessage('stuck', []);
+    expect(empty).toContain('可用 skills_list 查看可用技能');
   });
 
   it('update_task_status：任务不存在 ⇒ not_found', async () => {

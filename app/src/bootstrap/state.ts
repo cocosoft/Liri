@@ -68,6 +68,8 @@ function createInitialStartupState(): AppStartupState {
     startTime: Date.now(),
     phase: 'initializing',
 
+    // P3（2026-12-05）：这里的 cwd 是**应用项目根（L1）**，不是会话工具 cwd；
+    // 工具实际执行目录由 `ToolUseContext.options.cwd`（会话工作区）决定，勿混用。
     originalCwd: configManager.env('LIRI_PROJECT_DIR') || process.cwd(),
     projectRoot: configManager.env('LIRI_PROJECT_DIR') || process.cwd(),
     cwd: configManager.env('LIRI_PROJECT_DIR') || process.cwd(),

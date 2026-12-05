@@ -1535,6 +1535,8 @@ const zhWorkspace = {
     relocating: "处理中…",
     relocatePartial:
       "项目已重新定位，但有 {{count}} 个会话未能同步更新工作区（详见服务端日志）",
+    relocateSuccess: "项目已重新定位；已同步 {{count}} 个会话工作区",
+    relocateNoop: "目标与当前路径相同，未做改动",
     // 2026-11-03：按项目的「自主执行」开关（暂停后不再 5 分钟 tick）
     pauseAutonomy: "暂停自主执行",
     resumeAutonomy: "恢复自主执行",

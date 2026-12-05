@@ -157,7 +157,9 @@ export async function writeCronTasksFile(
     }
   }
 
-  const baseDir = dir ?? process.cwd();
+  // P3（2026-12-05）：回退落盘与 getCronFilePath 的默认值同源（chronos 目录），
+  // 不再落到进程 cwd（编译版会指向安装目录）。
+  const baseDir = dir ?? resolveChronosDir();
   ensureDir(baseDir);
   const filePath = getCronFilePath(baseDir);
 

@@ -1579,6 +1579,8 @@ const enWorkspace = {
     relocating: "Working…",
     relocatePartial:
       "Project relocated, but {{count}} session(s) could not be updated (see server logs)",
+    relocateSuccess: "Project relocated; synced {{count}} session workspace(s)",
+    relocateNoop: "Target matches the current path; nothing changed",
     // 2026-11-03: per-project autonomous execution switch (paused ⇒ no 5-minute tick)
     pauseAutonomy: "Pause autonomous run",
     resumeAutonomy: "Resume autonomous run",

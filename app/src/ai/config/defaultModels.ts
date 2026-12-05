@@ -50,14 +50,14 @@ const DEFAULT_MODELS_YAML_PATH = join(
 
 /**
  * 尝试找到 YAML 文件的路径
+ *
+ * P3（2026-12-05）：只按**应用项目根**解析，不再用 `process.cwd()` 候选 ——
+ * 编译版 cwd 可能是安装目录/任意目录，首启播种会读错文件。
  */
 function findYamlPath(): string | null {
   const candidates = [
-    join(process.cwd(), 'src/ai/config/models.default.yaml'),
     DEFAULT_MODELS_YAML_PATH,
-    join(process.cwd(), 'dist/ai/config/models.default.yaml'),
-    // 支持从脚本目录执行的情况
-    join(process.cwd(), '../app/src/ai/config/models.default.yaml'),
+    join(resolveProjectRoot(), 'dist/ai/config/models.default.yaml'),
   ];
 
   for (const p of candidates) {
@@ -114,8 +114,7 @@ export function persistDefaultModels(data: DefaultModelsData): string {
     noRefs: true,
     sortKeys: true,
   });
-  const yamlPath =
-    findYamlPath() || join(process.cwd(), 'src/ai/config/models.default.yaml');
+  const yamlPath = findYamlPath() || DEFAULT_MODELS_YAML_PATH;
   const dir = dirname(yamlPath);
   if (!existsSync(dir)) {
     const { mkdirSync } = require('fs');

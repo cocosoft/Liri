@@ -911,7 +911,12 @@ const enSettings = {
     dataEnvLiriHomePriority:
       "Environment variable LIRI_HOME is set → {{dir}} (the directory saved in settings takes precedence)",
     dataEnvLiriHome: "Environment variable LIRI_HOME is set → {{dir}}",
-    dataEnvLiriDataDir: "Environment variable LIRI_DATA_DIR is set → {{dir}}",
+    dataEnvLiriDataDir:
+      "Environment variable LIRI_DATA_DIR is set → {{dir}} (it takes over; this setting cannot be saved or changed)",
+    dataLockedByEnv:
+      "The data directory is controlled by the LIRI_DATA_DIR environment variable, so settings on this page have no effect. Remove that variable to change it.",
+    dataRestartRequired:
+      "Data directory saved. Running databases, logs and caches still point to the old directory — restart the app for the change to take full effect.",
     dataEffectiveDir: "Effective directory: ",
     dataDirPlaceholder: "Enter a data directory path",
     dataDirCustomConfigured: "A custom directory is currently configured",

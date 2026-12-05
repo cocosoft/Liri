@@ -869,7 +869,12 @@ const zhSettings = {
     dataEnvLiriHomePriority:
       "环境变量 LIRI_HOME 已设置 → {{dir}}（设置页保存的目录优先）",
     dataEnvLiriHome: "环境变量 LIRI_HOME 已设置 → {{dir}}",
-    dataEnvLiriDataDir: "环境变量 LIRI_DATA_DIR 已设置 → {{dir}}",
+    dataEnvLiriDataDir:
+      "环境变量 LIRI_DATA_DIR 已设置 → {{dir}}（由它接管，设置不可保存/不可修改）",
+    dataLockedByEnv:
+      "当前数据目录由环境变量 LIRI_DATA_DIR 接管，本页设置不会生效；如需修改请移除该环境变量。",
+    dataRestartRequired:
+      "数据目录已保存。运行中的数据库、日志与缓存仍指向旧目录，请重启应用后完全生效。",
     dataEffectiveDir: "当前生效目录：",
     dataDirPlaceholder: "请输入数据目录路径",
     dataDirCustomConfigured: "当前已配置自定义目录",

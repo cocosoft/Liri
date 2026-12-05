@@ -264,6 +264,8 @@ interface SetDataDirectoryResponse {
   success: boolean;
   message: string;
   directory: string;
+  /** P1-7（2026-12-05）：目录已切换，但运行中的 DB/日志仍指向旧目录 ⇒ 需重启才完全生效 */
+  requiresRestart?: boolean;
   migration?: {
     copied: number;
     skipped: number;
@@ -365,6 +367,7 @@ function SettingsPage() {
   );
   const [defaultDirectory, setDefaultDirectory] = useState("");
   const [dataDirSaved, setDataDirSaved] = useState(false);
+  const [dataDirRequiresRestart, setDataDirRequiresRestart] = useState(false);
   const [dataDirError, setDataDirError] = useState<string | null>(null);
   const [migrateData, setMigrateData] = useState(true);
   const [migrating, setMigrating] = useState(false);
@@ -442,6 +445,7 @@ function SettingsPage() {
       if (r?.success) {
         setConfiguredDirectory(dataDirectory);
         setDataDirSaved(true);
+        setDataDirRequiresRestart(Boolean(r.requiresRestart));
         if (r.migration) setMigrationResult(r.migration);
         setTimeout(() => {
           setDataDirSaved(false);
@@ -461,13 +465,17 @@ function SettingsPage() {
   };
   const handleResetDataDirectory = async () => {
     try {
-      await http.put("/v1/settings/data-directory", {
-        directory: defaultDirectory,
-        migrate: migrateData,
-      });
+      const r = await http.put<SetDataDirectoryResponse>(
+        "/v1/settings/data-directory",
+        {
+          directory: defaultDirectory,
+          migrate: migrateData,
+        },
+      );
       setDataDirectory(defaultDirectory);
       setConfiguredDirectory(null);
       setDataDirSaved(true);
+      setDataDirRequiresRestart(Boolean(r?.requiresRestart));
       setTimeout(() => setDataDirSaved(false), 3000);
     } catch {
       /* ignore */
@@ -980,6 +988,7 @@ function SettingsPage() {
             setDataDirectory={setDataDirectory}
             dataDirError={dataDirError}
             dataDirSaved={dataDirSaved}
+            dataDirRequiresRestart={dataDirRequiresRestart}
             migrateData={migrateData}
             setMigrateData={setMigrateData}
             migrating={migrating}

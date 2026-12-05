@@ -19,6 +19,8 @@ interface DataStoragePanelProps {
   setDataDirectory: (dir: string) => void;
   dataDirError: string | null;
   dataDirSaved: boolean;
+  /** P1-7（2026-12-05）：已保存但需重启才完全生效（运行中的 DB/日志仍指向旧目录） */
+  dataDirRequiresRestart: boolean;
   migrateData: boolean;
   setMigrateData: (migrate: boolean) => void;
   migrating: boolean;
@@ -96,6 +98,7 @@ function DataStoragePanel({
   setDataDirectory,
   dataDirError,
   dataDirSaved,
+  dataDirRequiresRestart,
   migrateData,
   setMigrateData,
   migrating,
@@ -129,6 +132,8 @@ function DataStoragePanel({
 
   const projectsEffectiveDir =
     envProjectsDir || projectsConfiguredDirectory || projectsDefaultDirectory;
+  // P2-11（2026-12-05）：LIRI_DATA_DIR 接管时，设置值不会生效 ⇒ 禁用保存（明确告知）
+  const dataDirLocked = Boolean(envLiriDataDir);
 
   return (
     <>
@@ -150,8 +155,14 @@ function DataStoragePanel({
         value={dataDirectory}
         onChange={(e) => setDataDirectory(e.target.value)}
         placeholder={t("settings.dataDirPlaceholder")}
-        className="w-full px-3 py-2 text-sm border rounded bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600"
+        disabled={dataDirLocked}
+        className="w-full px-3 py-2 text-sm border rounded bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 disabled:opacity-60 disabled:cursor-not-allowed"
       />
+      {dataDirLocked && (
+        <p className="text-xs text-yellow-600 dark:text-yellow-400 mt-2">
+          {t("settings.dataLockedByEnv")}
+        </p>
+      )}
       {configuredDirectory && (
         <p className="text-xs text-gray-500 mt-2">
           {t("settings.dataDirCustomConfigured")}
@@ -171,7 +182,8 @@ function DataStoragePanel({
           id="migrateData"
           checked={migrateData}
           onChange={(e) => setMigrateData(e.target.checked)}
-          className="w-4 h-4"
+          disabled={dataDirLocked}
+          className="w-4 h-4 disabled:opacity-60 disabled:cursor-not-allowed"
         />
         <label
           htmlFor="migrateData"
@@ -193,10 +205,17 @@ function DataStoragePanel({
       )}
 
       {migrationResult && <MigrationResult result={migrationResult} />}
+      {dataDirRequiresRestart && (
+        <div className="mt-3 px-3 py-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded text-xs">
+          <p className="text-amber-700 dark:text-amber-300">
+            {t("settings.dataRestartRequired")}
+          </p>
+        </div>
+      )}
       <div className="flex gap-2 mt-3">
         <button
           onClick={handleSaveDataDirectory}
-          disabled={migrating}
+          disabled={migrating || dataDirLocked}
           className="px-3 py-1.5 text-sm rounded bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {t("settings.dataApply")}
@@ -204,7 +223,7 @@ function DataStoragePanel({
         {configuredDirectory && (
           <button
             onClick={handleResetDataDirectory}
-            disabled={migrating}
+            disabled={migrating || dataDirLocked}
             className="px-3 py-1.5 text-sm rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {t("settings.restoreDefault")}

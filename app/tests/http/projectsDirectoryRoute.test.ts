@@ -171,3 +171,36 @@ describe('/v1/settings/projects-directory（P2）', () => {
     expect(body).not.toHaveProperty('namespace');
   });
 });
+
+describe('/v1/settings/data-directory 边界（P2-10 / P2-11）', () => {
+  const originalDataDir = process.env['LIRI_DATA_DIR'];
+
+  afterEach(() => {
+    if (originalDataDir === undefined) delete process.env['LIRI_DATA_DIR'];
+    else process.env['LIRI_DATA_DIR'] = originalDataDir;
+  });
+
+  it('目标目录位于当前数据目录内 ⇒ 400（拒绝递归复制）', async () => {
+    const { status, body } = await call('PUT', '/v1/settings/data-directory', {
+      directory: join(home, 'nested'),
+    });
+    expect(status).toBe(400);
+    expect(JSON.stringify(body)).toContain('不能位于当前数据目录内');
+  });
+
+  it('目标目录包含当前数据目录 ⇒ 400', async () => {
+    const { status } = await call('PUT', '/v1/settings/data-directory', {
+      directory: resolve(home, '..'),
+    });
+    expect(status).toBe(400);
+  });
+
+  it('LIRI_DATA_DIR 接管时禁止保存 ⇒ 400 且说明原因', async () => {
+    process.env['LIRI_DATA_DIR'] = join(home, 'env-takeover');
+    const { status, body } = await call('PUT', '/v1/settings/data-directory', {
+      directory: join(home, 'elsewhere'),
+    });
+    expect(status).toBe(400);
+    expect(JSON.stringify(body)).toContain('LIRI_DATA_DIR');
+  });
+});

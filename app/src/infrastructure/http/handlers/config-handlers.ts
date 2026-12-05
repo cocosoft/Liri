@@ -458,7 +458,9 @@ function copyDirectory(
     ): Array<{ name: string; isDirectory(): boolean }>;
     copyFileSync(src: string, dest: string): void;
   },
-  path: { join(...segments: string[]): string }
+  path: { join(...segments: string[]): string },
+  /** SQLite 一致性复制（`VACUUM INTO`）；缺省 ⇒ 普通 `copyFileSync` */
+  copyDbFile?: (src: string, dest: string) => void
 ): { copied: number; skipped: number; errors: string[] } {
   let copied = 0;
   let skipped = 0;
@@ -479,18 +481,28 @@ function copyDirectory(
     if (entry.name === '.migrating' || entry.name === '.migration_committed') {
       continue;
     }
+    // P1-8（2026-12-05）：WAL/SHM 不单独复制 —— 数据已由一致性快照覆盖，
+    // 复制活动 WAL 反而会得到"两个不同时刻"的库。
+    if (/\.(db-wal|db-shm|db-journal)$/i.test(entry.name)) {
+      skipped++;
+      continue;
+    }
     const srcPath = path.join(src, entry.name);
     const destPath = path.join(dest, entry.name);
 
     try {
       if (entry.isDirectory()) {
-        const result = copyDirectory(srcPath, destPath, fs, path);
+        const result = copyDirectory(srcPath, destPath, fs, path, copyDbFile);
         copied += result.copied;
         skipped += result.skipped;
         errors.push(...result.errors);
       } else {
         if (!fs.existsSync(destPath)) {
-          fs.copyFileSync(srcPath, destPath);
+          if (copyDbFile && /\.db$/i.test(entry.name)) {
+            copyDbFile(srcPath, destPath);
+          } else {
+            fs.copyFileSync(srcPath, destPath);
+          }
           copied++;
         } else {
           skipped++;
@@ -591,22 +603,22 @@ export async function handleSetDataDirectory(
 
     const fs = await import('fs');
     const path = await import('path');
+    const {
+      resolvePyappHome,
+      setUserDataDirOverride,
+      getUserDataDirOverride,
+      isPathWithin,
+    } = await import('@openliri/infra/environment');
     const resolvedDir = path.resolve(directory);
 
-    // 验证目录可写
-    try {
-      if (!fs.existsSync(resolvedDir)) {
-        fs.mkdirSync(resolvedDir, { recursive: true });
-      }
-      const testFile = path.join(resolvedDir, '.write_test');
-      fs.writeFileSync(testFile, '');
-      fs.unlinkSync(testFile);
-    } catch (err) {
+    // P2-11（2026-12-05）：`LIRI_DATA_DIR` 优先级高于设置 ⇒ 存在时禁止"看起来生效"的保存
+    const envDataDir = process.env['LIRI_DATA_DIR']?.trim();
+    if (envDataDir) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
           error: {
-            message: `无法创建或写入目录: ${(err as Error).message}`,
+            message: `当前由环境变量 LIRI_DATA_DIR（${envDataDir}）接管数据目录，请移除该变量后再从设置中修改`,
             type: 'invalid_request_error',
           },
         })
@@ -614,10 +626,51 @@ export async function handleSetDataDirectory(
       return;
     }
 
-    // 获取当前数据目录
-    const { resolvePyappHome, setUserDataDirOverride } =
-      await import('@openliri/infra/environment');
     const currentDir = resolvePyappHome();
+    // P2-10（2026-12-05）：拒绝源/目标互相包含（含相等）—— 否则递归复制会把目标自己列进去
+    const sameDir =
+      isPathWithin(currentDir, resolvedDir) &&
+      isPathWithin(resolvedDir, currentDir);
+    if (
+      !sameDir &&
+      (isPathWithin(currentDir, resolvedDir) ||
+        isPathWithin(resolvedDir, currentDir))
+    ) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            message:
+              '目标目录不能位于当前数据目录内，也不能包含当前数据目录（请选择其他目录）',
+            type: 'invalid_request_error',
+          },
+        })
+      );
+      return;
+    }
+
+    // 验证目录可写（同路径 ⇒ 无需创建/探测）
+    if (!sameDir) {
+      try {
+        if (!fs.existsSync(resolvedDir)) {
+          fs.mkdirSync(resolvedDir, { recursive: true });
+        }
+        const testFile = path.join(resolvedDir, '.write_test');
+        fs.writeFileSync(testFile, '');
+        fs.unlinkSync(testFile);
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            error: {
+              message: `无法创建或写入目录: ${(err as Error).message}`,
+              type: 'invalid_request_error',
+            },
+          })
+        );
+        return;
+      }
+    }
 
     // 执行数据迁移（两阶段：先复制，成功后再切换）
     let migrationResult: {
@@ -625,7 +678,7 @@ export async function handleSetDataDirectory(
       skipped: number;
       errors: string[];
     } | null = null;
-    if (migrate && currentDir !== resolvedDir && fs.existsSync(currentDir)) {
+    if (migrate && !sameDir && fs.existsSync(currentDir)) {
       // 阶段一：写迁移令牌，标记迁移进行中
       try {
         fs.writeFileSync(
@@ -642,7 +695,30 @@ export async function handleSetDataDirectory(
         });
       }
 
-      migrationResult = copyDirectory(currentDir, resolvedDir, fs, path);
+      // P1-8（2026-12-05）：SQLite 用 `VACUUM INTO` 生成**一致性快照**，
+      // 不再直接复制活动 WAL/SHM（两者可能来自不同时刻）。
+      const { openBunDatabase } = await import('@openliri/infra/external');
+      const copyDbFile = (src: string, dest: string): void => {
+        const destParent = path.dirname(dest);
+        if (!fs.existsSync(destParent)) {
+          fs.mkdirSync(destParent, { recursive: true });
+        }
+        if (fs.existsSync(dest)) fs.unlinkSync(dest);
+        const db = openBunDatabase(src, { readonly: true });
+        try {
+          // 路径转义后内联（VACUUM INTO 的目标是表达式，不同驱动对占位符支持不一）
+          db.run(`VACUUM INTO '${dest.replace(/'/g, "''")}'`);
+        } finally {
+          db.close();
+        }
+      };
+      migrationResult = copyDirectory(
+        currentDir,
+        resolvedDir,
+        fs,
+        path,
+        copyDbFile
+      );
 
       // 检查迁移是否出错，出错则执行回滚
       if (migrationResult.errors.length > 0) {
@@ -682,23 +758,35 @@ export async function handleSetDataDirectory(
       }
     }
 
-    // 设置全局覆盖
-    setUserDataDirOverride(resolvedDir);
+    // 设置全局覆盖（当前进程 + 下次启动）
+    if (!sameDir) setUserDataDirOverride(resolvedDir);
 
     // 持久化：ConfigManager（新） + settings.json（向后兼容）
-    const { configManager } = await import('@openliri/infra/config');
+    const { configManager, updateUserSettings } =
+      await import('@openliri/infra/config');
     configManager.setConfigValue('system.dataDirectory', resolvedDir);
-    const { updateUserSettings } = await import('@openliri/infra/config');
-    await updateUserSettings({ dataDirectory: resolvedDir });
+    // P1-7（2026-12-05）：settings.json 必须写在**启动时读取的位置**（默认 home）。
+    // 若带着 override 写，文件会落到新目录 ⇒ 下次启动仍读旧文件，配置"保存了但没生效"。
+    const previousOverride = getUserDataDirOverride();
+    setUserDataDirOverride(null);
+    try {
+      updateUserSettings({ dataDirectory: resolvedDir });
+    } finally {
+      setUserDataDirOverride(previousOverride);
+    }
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
         success: true,
-        message: migrationResult
-          ? `数据目录已更新，已迁移 ${migrationResult.copied} 个文件，跳过 ${migrationResult.skipped} 个文件`
-          : '数据目录已更新',
+        message: sameDir
+          ? '数据目录未变化'
+          : migrationResult
+            ? `数据目录已更新并完成迁移（${migrationResult.copied} 个文件）；请**重启应用**后生效`
+            : '数据目录已更新；请**重启应用**后生效',
         directory: resolvedDir,
+        // P1-7：运行中的 DB / 日志 / 缓存仍指向旧目录 ⇒ 必须重启才能完全切换
+        requiresRestart: !sameDir,
         migration: migrationResult,
       })
     );

@@ -92,11 +92,14 @@ export interface ModeHandlerDeps {
 /**
  * P1-1（2026-12-05）：相对路径的判定基准 —— 必须与工具**实际执行 cwd** 同源。
  *
- * 取值：会话工作区（`workspacePath`）→ 首根 → undefined（由 guard 回落 `process.cwd()`）。
+ * 取值：执行 cwd（`executionCwd`）→ 会话工作区（`workspacePath`）→ 首根 → undefined
+ * （由 guard 回落 `process.cwd()`）。
  * 此前 guard 一律用 `process.cwd()`，同一相对路径在权限层与工具层可能指向不同文件
  * ⇒ deny 可能被绕过（或误伤）。
  */
 function resolveExecutionBase(context?: PermissionContext): string | undefined {
+  const executionCwd = context?.executionCwd?.trim();
+  if (executionCwd) return executionCwd;
   const primary = context?.workspacePath?.trim();
   if (primary) return primary;
   const root = context?.workspaceRoots?.find((r) => r.trim().length > 0);
@@ -170,7 +173,12 @@ function outOfWorkspaceAsk(
       : context.workspacePath
         ? [context.workspacePath]
         : [];
-  const hit = evaluateOutOfWorkspaceWrite(toolName, input, roots);
+  const hit = evaluateOutOfWorkspaceWrite(
+    toolName,
+    input,
+    roots,
+    context.executionCwd
+  );
   if (!hit) return null;
   logger.info('写入目标在工作区之外，需确认', {
     toolName,
@@ -991,6 +999,8 @@ function resolveMatchRoots(
         {
           permissionMode: context.permissionMode,
           ...(context.autonomy ? { autonomy: context.autonomy } : {}),
+          // P2-8（2026-12-05）：分类器"工作区内"判定以实际执行 cwd 为基准
+          ...(context.executionCwd ? { cwd: context.executionCwd } : {}),
         }
       );
 

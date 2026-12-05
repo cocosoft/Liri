@@ -46,6 +46,8 @@ export interface ToolHookContext {
   error?: string;
   permissionMode: PermissionMode;
   abortSignal?: AbortSignal;
+  /** P2-7（2026-12-05）：命令型 hook 的工作目录；缺省回落到项目根 */
+  cwd?: string;
 }
 
 /**

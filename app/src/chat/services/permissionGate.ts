@@ -85,6 +85,8 @@ export interface ToolPermissionGateDeps {
 export interface ToolPermissionGateParams {
   toolCall: { id: string; name: string; sessionId?: string };
   args: Record<string, unknown>;
+  /** P2-6（2026-12-05）：本次执行 cwd（相对路径/越界判定的优先基准） */
+  executionCwd?: string;
   deps: ToolPermissionGateDeps;
 }
 
@@ -203,6 +205,8 @@ export async function applyToolPermissionGate(
         // 与执行前严格边界用多根的口径不一致）。取不到 ⇒ 权限层回落单根。
         workspaceRoots:
           deps.getSessionWorkspaceRoots?.(toolCall.sessionId) ?? undefined,
+        // P2-6（2026-12-05）：实际执行 cwd（相对路径判定优先基准）
+        executionCwd: params.executionCwd,
         // PR-3a（2026-10-23）：沙箱信号 —— 审批卡留证 + PR-3b 豁免判定。
         // 方案 A（同批）：文件类工具（`file-io`）若真在容器/远端工作区执行，则由
         // `modeHint` 如实上报（Landlock 只包命令子进程，不代表文件 IO 被隔离）；

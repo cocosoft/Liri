@@ -207,7 +207,9 @@ export function evaluateProtectedReadPath(
 export function evaluateOutOfWorkspaceWrite(
   toolName: string,
   input: Record<string, unknown>,
-  workspaceRoots: readonly string[] | undefined
+  workspaceRoots: readonly string[] | undefined,
+  /** P2-6（2026-12-05）：相对路径基准（工具实际执行 cwd）；缺省沿用首根 */
+  baseDir?: string
 ): OutOfWorkspaceHit | null {
   if (!WRITE_PATH_GATED_TOOLS.has(toolName)) return null;
   const roots = (workspaceRoots ?? []).filter((root) => root.trim().length > 0);
@@ -215,7 +217,7 @@ export function evaluateOutOfWorkspaceWrite(
 
   const candidates = collectPathArgs(input);
   for (const candidate of candidates) {
-    const absolute = toAbsolute(candidate, roots);
+    const absolute = toAbsolute(candidate, roots, baseDir);
     // 受保护路径由 `evaluateProtectedWritePath` 负责（deny 优先），这里只判边界
     if (isWriteProtected(absolute)) continue;
     if (!roots.some((root) => isPathWithin(root, absolute))) {

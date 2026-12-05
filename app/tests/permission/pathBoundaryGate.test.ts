@@ -393,4 +393,26 @@ describe('D4 集成：五档一致 + simulate 同源', () => {
     expect(simulated.decision).toBe('ask');
     expect(toDecision(executed)).toBe('ask');
   });
+
+  it('P2-6：相对路径按 executionCwd 解析（不是 roots[0]）', async () => {
+    manager.setMode('default');
+    const ws = join(dir, 'ws');
+    const worktree = join(dir, 'worktree');
+    const input = { file_path: 'in.txt', content: 'x' };
+
+    // roots[0] 视角：相对 in.txt 落在工作区内 ⇒ allow
+    const withoutCwd = await manager.checkPermissionForTool(
+      'file_write',
+      input,
+      { workspaceRoots: [ws] }
+    );
+    expect(toDecision(withoutCwd)).toBe('allow');
+
+    // 实际执行 cwd 在 roots 之外 ⇒ 同一相对路径应判"工作区外 ⇒ ask"
+    const withCwd = await manager.checkPermissionForTool('file_write', input, {
+      workspaceRoots: [ws],
+      executionCwd: worktree,
+    });
+    expect(toDecision(withCwd)).toBe('ask');
+  });
 });

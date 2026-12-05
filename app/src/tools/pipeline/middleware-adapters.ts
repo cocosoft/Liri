@@ -66,6 +66,7 @@ export function createPreHookMiddleware(): ToolMiddleware {
         input: { ...ctx.input },
         permissionMode: 'auto' as never,
         abortSignal: undefined,
+        cwd: ctx.toolUseContext.options?.cwd,
       };
 
       for await (const hookResult of hookManager.executePreToolUseHooks(
@@ -106,6 +107,7 @@ export function createPostHookMiddleware(): ToolMiddleware {
         input: { ...ctx.input },
         permissionMode: 'auto' as never,
         abortSignal: undefined,
+        cwd: ctx.toolUseContext.options?.cwd,
       };
 
       await hookManager.executePostToolUseHooks(hookContext, {});

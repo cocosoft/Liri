@@ -820,10 +820,19 @@ export class ToolExecutionService {
     if (preflightResult) return preflightResult;
 
     // ── 权限检查（T3 stage 3，2026-11-17：实现外移 `./permissionGate`，行为逐字保留）──
-    // 四条出口（ask 已批准 / ask 等审批 / ask 审批通道不可用 / DENY）与判上下文透传均不变。
+    // 四条出口（ask 已批准 / ask 待审批 / ask 审批通道不可用 / DENY）与判上下文透传均不变。
+    // P2-6（2026-12-05）：先解析本次执行的 cwd —— 权限层判定相对路径/越界时与实际执行同源，
+    // 不再用 `workspaceRoots[0]` 代替（多根 / worktree 隔离下两者可能不同）。
+    const sessionWorkspacePath = this.deps.getSessionWorkspacePath(
+      toolCall.sessionId
+    );
+    const cwdDecision = resolveToolCwd(sessionWorkspacePath, undefined, {
+      sessionId: toolCall.sessionId,
+    });
     const permissionGate = await applyToolPermissionGate({
       toolCall,
       args: normalizedToolCall.arguments,
+      executionCwd: cwdDecision.cwd,
       deps: {
         getPermissionManager: () =>
           this.deps.getPermissionManager() as
@@ -911,15 +920,6 @@ export class ToolExecutionService {
         const sessionAbortController = this.deps.getSessionAbortController?.(
           toolCall.sessionId
         );
-        const sessionWorkspacePath = this.deps.getSessionWorkspacePath(
-          toolCall.sessionId
-        );
-        // 多租户 P3：cwd 按请求身份分治（本地身份与改造前逐字相同；已认证身份只落在
-        // 自己的 `<scoped>/workspace` 内，越界的会话工作区被忽略）
-        // P2-4（2026-10-27）：本地身份的**裸会话**在编译版下改用会话级 workspace（传 sessionId）
-        const cwdDecision = resolveToolCwd(sessionWorkspacePath, undefined, {
-          sessionId: toolCall.sessionId,
-        });
         // G8（2026-11-03）：会话工作区不可用 ⇒ 首次向事件流投影一条系统提示。
         // 修复前只写 `logger.warning`，用户看不到「项目路径失效」才是根因（导出记录里
         // 用户与模型都在猜 `cmd.exe` 缺失）。去重由 `toolCwdScope` 按（会话, 路径）完成。
@@ -1108,6 +1108,8 @@ export class ToolExecutionService {
           resultData: toolResult.data as Record<string, unknown> | undefined,
           hasError: Boolean(error),
           deps: { imageContextService: this.deps.imageContextService },
+          // P2-5（2026-12-05）：glob/FileSearch 无 path 参数时的目录基准 = 实际执行 cwd
+          cwd: cwdDecision.cwd,
         });
 
         return {

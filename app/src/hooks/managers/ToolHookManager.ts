@@ -15,6 +15,7 @@ import {
 import { PermissionBehavior } from '@openliri/infra/permission/types/PermissionRule';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
+import { resolveProjectRoot } from '@openliri/infra/environment';
 
 const logger = getLogger('ToolHookManager');
 
@@ -334,7 +335,8 @@ export class ToolHookManager {
         const shellArgs = isWindows ? ['/c', command] : ['-c', command];
 
         const proc = spawn(shell, shellArgs, {
-          cwd: process.cwd(),
+          // P2-7（2026-12-05）：与会话工作区一致；无上下文才回落项目根（不再是进程 cwd）
+          cwd: context.cwd ?? resolveProjectRoot(),
           env: { ...process.env, ...this.buildHookEnv(context) },
         });
 

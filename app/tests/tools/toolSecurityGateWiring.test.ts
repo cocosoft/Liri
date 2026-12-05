@@ -525,6 +525,8 @@ describe('FIX-3/4：PS 方法/静态调用与键值行的白名单边界', () =>
     expect(verbWhy).not.toBeNull();
     expect(verbWhy!.reason).toContain('允许的常用族');
     expect(verbWhy!.reason).toContain('Get-/Test-/Select-');
+    // 2026-12-05：写文件类命令（Set-Content）被拒时应指向 file_write
+    expect(verbWhy!.reason).toContain('file_write');
 
     const methodWhy = explainPowerShellNotAllowed(
       '$x = (Get-Item a).OpenText()'

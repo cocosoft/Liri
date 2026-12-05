@@ -50,6 +50,24 @@ describe('previewBashApproval：注定被硬拦截的命令', () => {
     expect(block?.message).not.toContain('批处理循环');
   });
 
+  // 2026-12-05（真机 `session_mx85x4itb823d8bc4c`）：`pwd; echo "---"; ls` 的只读
+  // 串联已由分析器逐段放行，但白名单把首词取成 `pwd;` ⇒ 误拒。基命令派生剥离尾分隔符后放行。
+  it('只读串联的首词粘着分号（pwd;）⇒ 不再误判为未知命令', () => {
+    const block = previewBashApproval({ command: 'pwd; echo "---"; ls' });
+    if (block) {
+      expect(block.message).not.toContain('"pwd;"');
+    }
+  });
+
+  // 2026-12-05：删除类命令（del / rmdir）被白名单拒时，替代写法必须**可执行**
+  // （此前只给 web_fetch / file_read / where，对"删除"没有任何指导）。
+  it('删除类命令被拒 ⇒ 指向 ask_user_question / file_write', () => {
+    const block = previewBashApproval({ command: 'del x.txt' });
+    expect(block).not.toBeNull();
+    expect(block?.message).toContain('ask_user_question');
+    expect(block?.message).toContain('file_write');
+  });
+
   it('cmd if/else 复合语句 ⇒ 拦截', () => {
     const block = previewBashApproval({
       command: 'if exist "C:\\tmp" (echo YES) else (echo NO)',

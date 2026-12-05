@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
   assessProjectPdcaGate,
   isRootPdcaTaskId,
+  isTerminalProjectPdcaTask,
   resolveProjectPdcaSession,
   selectActiveRootPdcaTasks,
   toOrchestrationSessionTitleSnippet,
@@ -18,6 +19,24 @@ import {
 const notTerminal = () => false;
 const terminalWhenCompleted = (task: { phase?: string }) =>
   task.phase === "completed" || task.phase === "failed" || task.phase === "abort";
+
+describe("终态判定（phase / status 任一命中）", () => {
+  it("phase=execute + status=abort ⇒ 终态", () => {
+    expect(
+      isTerminalProjectPdcaTask({ phase: "execute", status: "abort" }),
+    ).toBe(true);
+  });
+
+  it("phase=completed ⇒ 终态（即使 status 缺失）", () => {
+    expect(isTerminalProjectPdcaTask({ phase: "completed" })).toBe(true);
+  });
+
+  it("phase=execute + status=running ⇒ 非终态", () => {
+    expect(
+      isTerminalProjectPdcaTask({ phase: "execute", status: "running" }),
+    ).toBe(false);
+  });
+});
 
 describe("独立编排会话标题片段", () => {
   it("折叠空白并保留可读文本", () => {

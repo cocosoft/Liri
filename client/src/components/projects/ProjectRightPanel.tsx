@@ -23,6 +23,8 @@ import type { PdcaStatus } from "@/services/planService";
 import { handleClientError } from "@/utils/handleError";
 import {
   assessProjectPdcaGate,
+  isTerminalProjectPdcaTask,
+  PROJECT_PDCA_TERMINAL_LABEL_KEY,
   resolveProjectPdcaSession,
   selectActiveRootPdcaTasks,
   toOrchestrationSessionTitleSnippet,
@@ -56,13 +58,6 @@ const PDCA_AWAIT_APPROVAL = new Set([
   "plan_pending",
   "stage_awaiting_approval",
 ]);
-
-/** 终态集合（与后端 PDCA_TERMINAL_PHASES 口径一致，phase 判定，禁止字符串前缀判断） */
-const PDCA_TERMINAL_LABEL_KEY: Record<string, string> = {
-  completed: "projects.pdcaTerminalCompleted",
-  abort: "projects.pdcaTerminalAbort",
-  failed: "projects.pdcaTerminalFailed",
-};
 
 const PDCA_TERMINAL_DOT: Record<string, string> = {
   completed: "bg-green-500",
@@ -173,7 +168,7 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
           useOrchestrationStore.getState().replay(
             tasks
               .filter(
-                (task) => task.taskId && !PDCA_TERMINAL_LABEL_KEY[task.phase],
+                (task) => task.taskId && !isTerminalProjectPdcaTask(task),
               )
               .map((task) => ({
                 schemaVersion: 1,
@@ -210,10 +205,10 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
   /** 活跃（非终态）与历史（终态 phase）分区；终态判断用常量表，禁止字符串前缀判断 */
   const { activePdcaTasks, historyPdcaTasks } = useMemo(() => {
     const active = pdcaTasks.filter(
-      (task) => !PDCA_TERMINAL_LABEL_KEY[task.phase],
+      (task) => !isTerminalProjectPdcaTask(task),
     );
-    const history = pdcaTasks.filter(
-      (task) => PDCA_TERMINAL_LABEL_KEY[task.phase],
+    const history = pdcaTasks.filter((task) =>
+      isTerminalProjectPdcaTask(task),
     );
     return { activePdcaTasks: active, historyPdcaTasks: history };
   }, [pdcaTasks]);
@@ -221,8 +216,9 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
   /** 进行中的主链编排（子阶段归并，不重复计数） */
   const activeRootTask = useMemo(
     () =>
-      selectActiveRootPdcaTasks(pdcaTasks, (task) =>
-        Boolean(PDCA_TERMINAL_LABEL_KEY[task.phase ?? ""]),
+      selectActiveRootPdcaTasks(
+        pdcaTasks,
+        (task) => isTerminalProjectPdcaTask(task),
       )[0],
     [pdcaTasks],
   );
@@ -294,8 +290,7 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
     const gate = assessProjectPdcaGate({
       listOk: list.ok,
       tasks: list.ok ? list.items : [],
-      isTerminal: (task) =>
-        Boolean(PDCA_TERMINAL_LABEL_KEY[task.phase ?? ""]),
+      isTerminal: (task) => isTerminalProjectPdcaTask(task),
     });
     if (gate.kind === "blocked_unknown") {
       setGateError(t("projects.pdcaUnknownState"));
@@ -580,17 +575,21 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
                       >
                         <div className="flex items-center gap-2">
                           <span
-                            className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${PDCA_TERMINAL_DOT[task.phase] ?? "bg-gray-400"}`}
+                            className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${PDCA_TERMINAL_DOT[task.phase] ?? PDCA_TERMINAL_DOT[task.status ?? ""] ?? "bg-gray-400"}`}
                           />
                           <span className="text-gray-500 dark:text-gray-400 truncate flex-1">
                             {task.description || task.taskId.slice(0, 8)}
                           </span>
                           <span
-                            className={`text-[9px] flex-shrink-0 ${PDCA_TERMINAL_TEXT[task.phase] ?? ""}`}
+                            className={`text-[9px] flex-shrink-0 ${PDCA_TERMINAL_TEXT[task.phase] ?? PDCA_TERMINAL_TEXT[task.status ?? ""] ?? ""}`}
                           >
-                            {PDCA_TERMINAL_LABEL_KEY[task.phase]
-                              ? t(PDCA_TERMINAL_LABEL_KEY[task.phase])
-                              : task.phase}
+                            {t(
+                              PROJECT_PDCA_TERMINAL_LABEL_KEY[task.phase] ??
+                                PROJECT_PDCA_TERMINAL_LABEL_KEY[
+                                  task.status ?? ""
+                                ] ??
+                                task.phase,
+                            )}
                           </span>
                         </div>
                       </button>

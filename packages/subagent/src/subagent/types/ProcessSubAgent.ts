@@ -18,6 +18,15 @@ import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 
 const logger = getLogger('subagent:process');
 
+/** 可注入依赖（`spawn` 注入仅测试用；缺省 `node:child_process.spawn`） */
+export interface ProcessSubAgentDeps {
+  spawnFn?: (
+    command: string,
+    args: string[],
+    options: Record<string, unknown>
+  ) => ChildProcess;
+}
+
 /**
  * 进程外子agent
  */
@@ -31,18 +40,21 @@ export class ProcessSubAgent implements SubAgent {
 
   private process: ChildProcess | null = null;
   private messageQueue: any[] = [];
+  private readonly spawnFn: NonNullable<ProcessSubAgentDeps['spawnFn']>;
 
   /**
    * 构造函数
    * @param config 进程外子agent配置
+   * @param deps 可注入依赖（测试用）
    */
-  constructor(config: ProcessSubAgentConfig) {
+  constructor(config: ProcessSubAgentConfig, deps: ProcessSubAgentDeps = {}) {
     this.id = config.id;
     this.name = config.name;
     this.type = SubAgentType.PROCESS;
     this.status = SubAgentStatus.CREATED;
     this.config = config;
     this.metadata = {};
+    this.spawnFn = deps.spawnFn ?? spawn;
   }
 
   /**
@@ -77,7 +89,7 @@ export class ProcessSubAgent implements SubAgent {
       };
 
       // 启动子进程
-      this.process = spawn(executable, args, {
+      this.process = this.spawnFn(executable, args, {
         cwd,
         env,
         stdio: ['pipe', 'pipe', 'pipe', 'ipc'],

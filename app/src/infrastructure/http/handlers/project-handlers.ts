@@ -49,7 +49,9 @@ export async function handleListProjects(
       req.url || '/',
       `http://${req.headers.host || LOCAL_SERVICE_HOST}`
     );
-    const workspaceId = url.searchParams.get('workspaceId') || 'default';
+    // 列表契约（2026-12-05）：不带 `workspaceId` ⇒ 全部可访问项目（项目首页目录，
+    // 含历史 `workspaceId=session_*` 的会话内项目）；带 `workspaceId` ⇒ 仅该 workspace（旧链路）。
+    const workspaceId = url.searchParams.get('workspaceId') || undefined;
     const store = await getProjectStore();
     // 2026-11-03：附带按项目的「自主执行」开关（前端右键菜单据此显示暂停/恢复）
     // 端口 `list()` 的返回是 `unknown`（跨层最小投影）⇒ 这里只声明用到的 `id`

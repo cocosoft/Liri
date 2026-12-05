@@ -450,3 +450,44 @@ describe('ProjectStore.update 完成状态（P2-5）', () => {
     expect(updated?.completedAt).toBeUndefined();
   });
 });
+
+/**
+ * 列表契约（2026-12-05）：项目首页需要看到会话内创建的项目。
+ * 项目在会话内创建时 `workspaceId` 可能是 `session_*`，旧实现按 `default` 过滤会漏列。
+ */
+describe('ProjectStore.list 列表契约（2026-12-05）', () => {
+  it('缺省 workspaceId ⇒ 返回全部项目（含 session_* 会话内项目）', () => {
+    const { store } = createIsolatedStore();
+    const d = store.create({
+      workspaceId: 'default',
+      name: '默认项目',
+      delaySandbox: true,
+    });
+    const s = store.create({
+      workspaceId: 'session_abc123',
+      name: '会话内项目',
+      delaySandbox: true,
+    });
+
+    const ids = store.list().map((p) => p.id);
+    expect(ids).toContain(d.id);
+    expect(ids).toContain(s.id);
+  });
+
+  it('显式 workspaceId ⇒ 仍按 workspace 过滤（旧链路兼容）', () => {
+    const { store } = createIsolatedStore();
+    const d = store.create({
+      workspaceId: 'default',
+      name: '默认项目',
+      delaySandbox: true,
+    });
+    const s = store.create({
+      workspaceId: 'session_abc123',
+      name: '会话内项目',
+      delaySandbox: true,
+    });
+
+    expect(store.list('default').map((p) => p.id)).toEqual([d.id]);
+    expect(store.list('session_abc123').map((p) => p.id)).toEqual([s.id]);
+  });
+});

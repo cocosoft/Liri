@@ -50,7 +50,8 @@ export interface ProjectItemBriefDto {
 export interface ProjectStorePort {
   /** 原 `store.get(projectId)`（`null` = 项目不存在） */
   get(projectId: string): { sandboxPath?: string | undefined } | null;
-  list(workspaceId: string): unknown;
+  /** 传入 workspaceId ⇒ 仅该 workspace（旧链路）；缺省 ⇒ 全部可访问项目（首页目录） */
+  list(workspaceId?: string): unknown;
   /** app 侧返回值仅被读 `id` ⇒ 最小投影 */
   create(data: Record<string, unknown>): { id: string };
   update(projectId: string, updates: Record<string, unknown>): unknown;

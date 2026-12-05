@@ -120,6 +120,11 @@ export default [
           // 若改走 `@modules/query` 桶，会把 TAORLoop / QueryEngine 等整条查询面拉进启动与恢复热路径
           // ⇒ 与上面 8 个 query 窄入口、`query/patterns` 同口径，按文件名精确豁免。
           '\\/query\\/featureGate$',
+          // 2026-12-06（Phase1，审批续跑模型错配修复）：`ai/models/resolveModelIdentifier` 是
+          // **纯叶子工具**（UUID → model_id 解析；无实例/无生命周期），HTTP 边界与审批续跑共用。
+          // 走 `@modules/ai` 桶会把整个 AI 面（providers / 路由器）拉进恢复热路径
+          // ⇒ 与上面各窄入口同口径，按文件名精确豁免。
+          '\\/models\\/resolveModelIdentifier$',
         ],
       }],
       'no-restricted-imports': ['warn', {

@@ -1443,7 +1443,9 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     // 7 个消费文件：不再有本地 `const UUID_RE` / 内联正则，一律引用真源
     const consumers = [
       'src/ai/models/orphanModels.ts',
-      'src/infrastructure/http/handlers/chat-handlers.ts',
+      // 2026-12-06（Phase 0）：UUID→model_id 解析收敛到 `resolveModelIdentifier`，
+      // chat-handlers 不再直接使用 UUID_RE ⇒ 消费文件随之迁移（单一真源约束不变）。
+      'src/ai/models/resolveModelIdentifier.ts',
       'src/ai/modelRouter.ts',
       'src/session/key/LegacyKeyAdapter.ts',
       '../packages/tool-media/src/tool-media/VideoGenerateTool/VideoGenerateTool.ts',

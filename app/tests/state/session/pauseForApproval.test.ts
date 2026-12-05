@@ -14,6 +14,7 @@ import { SessionStateMachine } from '@openliri/infra/state/session/SessionStateM
 import { IllegalTransitionError } from '@openliri/infra/state/errors';
 import {
   pauseForApproval,
+  resumeForRuntime,
   type PauseableSessionMachine,
 } from '../../../src/chat/services/sessionMachineGuards';
 
@@ -73,5 +74,61 @@ describe('pauseForApproval：idle 归一后暂停', () => {
   it('负向对照：转移表契约不变 —— idle 直接 pause 仍抛 IllegalTransitionError', () => {
     const machine = new SessionStateMachine('sess-contract');
     expect(() => machine.pause('绕过归一')).toThrow(IllegalTransitionError);
+  });
+});
+
+describe('resumeForRuntime：续跑前把状态机复位到 running', () => {
+  it('requires_action ⇒ resume，状态回 running（单条合法边）', () => {
+    const machine = new SessionStateMachine('sess-resume-action');
+    machine.start('回合开始');
+    machine.pause('等待审批');
+
+    expect(resumeForRuntime(machine, '审批后续跑')).toBe(false);
+
+    expect(machine.getState()).toBe('running');
+    const edges = machine.getHistory().map((r) => `${r.from}->${r.to}`);
+    expect(edges).toEqual([
+      'idle->running',
+      'running->requires_action',
+      'requires_action->running',
+    ]);
+  });
+
+  it('idle ⇒ 走 idle→running 归一，返回 true', () => {
+    const machine = new SessionStateMachine('sess-resume-idle');
+
+    expect(resumeForRuntime(machine, '审批后续跑')).toBe(true);
+
+    expect(machine.getState()).toBe('running');
+    expect(machine.getHistory().map((r) => `${r.from}->${r.to}`)).toEqual([
+      'idle->running',
+    ]);
+  });
+
+  it('已在 running ⇒ 幂等无操作（不新增历史）', () => {
+    const machine = new SessionStateMachine('sess-resume-running');
+    machine.start('回合开始');
+    const before = machine.getHistory().length;
+
+    expect(resumeForRuntime(machine, '审批后续跑')).toBe(false);
+
+    expect(machine.getState()).toBe('running');
+    expect(machine.getHistory().length).toBe(before);
+  });
+
+  it('替身记录：idle 时只调 start，不调 resume', () => {
+    const calls: string[] = [];
+    const stub = {
+      canStart: () => true,
+      start: (reason?: string) => {
+        calls.push(`start:${reason ?? ''}`);
+      },
+      resume: (reason?: string) => {
+        calls.push(`resume:${reason ?? ''}`);
+      },
+    };
+
+    expect(resumeForRuntime(stub, '审批后续跑')).toBe(true);
+    expect(calls).toEqual(['start:续跑前归一（idle → running）']);
   });
 });

@@ -611,6 +611,8 @@ const zhBase = {
     /** #23：列表条数口径（本模块 / 全部） */
     sessionListScopeHint:
       "左侧为本模块会话数，右侧为已加载的全部会话；其他模块的会话不在本列表显示。",
+    /** 2026-12-05：项目页只列当前项目会话 */
+    sessionListProjectScopeHint: "仅显示当前项目的会话",
     today: "今天",
     yesterday: "昨天",
     earlier: "更早",

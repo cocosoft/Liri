@@ -10,6 +10,7 @@ import { getOTelTracing } from "../../monitoring/otel/OTelTracing";
 import { handleClientError } from "../../utils/handleError";
 import {
   resolveSessionWorkspaceId,
+  sessionBelongsToProject,
   sessionMatchesModuleScope,
 } from "@/stores/selectors";
 import { createLogger } from "@/utils/logger";
@@ -410,13 +411,19 @@ function SessionHistorySidebar({
   const scopedSessions = useMemo(() => {
     // 0. 模块类型 + 项目过滤（替代旧的 worktree 作用域过滤）
     //    判据已收敛进 `sessionMatchesModuleScope`（可单测，见 selectors.ts）
+    //    2026-12-05：项目作用域走**显式严格分支** —— 只认当前项目归属，
+    //    不再与任何模块级 fallback 混用（列表里绝不出现其它项目的会话）。
+    const projectScope =
+      effectiveModuleType === "project" && Boolean(effectiveProjectId);
     let result = sessions.filter((s) =>
-      sessionMatchesModuleScope(
-        s,
-        rootSessions[s.id]?.moduleType,
-        effectiveModuleType,
-        effectiveProjectId,
-      ),
+      projectScope
+        ? sessionBelongsToProject(s, effectiveProjectId as string)
+        : sessionMatchesModuleScope(
+            s,
+            rootSessions[s.id]?.moduleType,
+            effectiveModuleType,
+            effectiveProjectId,
+          ),
     );
 
     // 1. 搜索过滤（§4.3-8：标题/ID 本地匹配 **或** 消息正文 FTS 命中）
@@ -858,10 +865,15 @@ function SessionHistorySidebar({
               用 scopedSessions（不含 tab/搜索/折叠）⇒ 数字不受临时筛选影响。 */}
           <span
             className="ml-1.5 text-[10px] font-normal text-gray-400 dark:text-gray-500"
-            title={t("chat.sessionListScopeHint")}
+            title={
+              scopeProjectId
+                ? t("chat.sessionListProjectScopeHint")
+                : t("chat.sessionListScopeHint")
+            }
             data-testid="session-list-scope-count"
           >
-            {scopedSessions.length}/{sessions.length}
+            {scopedSessions.length}
+            {!scopeProjectId && `/${sessions.length}`}
           </span>
         </h3>
         <div className="flex items-center gap-1">

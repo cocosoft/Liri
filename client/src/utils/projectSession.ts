@@ -31,13 +31,21 @@ function latestProjectSessionId(projectId: string): string | null {
   return sessions[0]?.id ?? null;
 }
 
+/** 进入项目作用域（createChatSession 从 moduleContext 读取 projectId） */
+async function prepareProjectContext(
+  projectId: string,
+  projectName: string,
+): Promise<void> {
+  const root = useRootStore.getState();
+  root.enterModule({ moduleType: "project", projectId, projectName });
+  await root.switchWorkspace(projectId);
+}
+
 async function createFirstSession(
   projectId: string,
   projectName: string,
 ): Promise<string | null> {
-  const root = useRootStore.getState();
-  root.enterModule({ moduleType: "project", projectId, projectName });
-  await root.switchWorkspace(projectId);
+  await prepareProjectContext(projectId, projectName);
 
   const existing = latestProjectSessionId(projectId);
   if (existing) return existing;
@@ -64,9 +72,7 @@ export async function ensureProjectSession(params: {
   const { projectId, projectName, targetSessionId } = params;
 
   if (targetSessionId) {
-    const root = useRootStore.getState();
-    root.enterModule({ moduleType: "project", projectId, projectName });
-    await root.switchWorkspace(projectId);
+    await prepareProjectContext(projectId, projectName);
     if (useRootStore.getState().currentSessionId !== targetSessionId) {
       await chatCoordinator.clearMessages();
       await useRootStore.getState().switchChatSession(targetSessionId);
@@ -92,4 +98,32 @@ export async function ensureProjectSession(params: {
     });
   creatingSessions.set(projectId, task);
   return task;
+}
+
+/**
+ * 新建一个**编排专用会话**并切换过去（独立编排会话模式）。
+ *
+ * 与 `ensureProjectSession` 的区别：这里明确要新建（不复用已有会话）；
+ * 标题由调用方从用户描述派生（不造假）。失败返回 null。
+ */
+export async function createProjectOrchestrationSession(params: {
+  projectId: string;
+  projectName: string;
+  title: string;
+}): Promise<string | null> {
+  try {
+    await prepareProjectContext(params.projectId, params.projectName);
+    const session = await useRootStore
+      .getState()
+      .createChatSession(params.title);
+    return (
+      session?.id ?? useRootStore.getState().currentSessionId ?? null
+    );
+  } catch (e) {
+    logger.warn("编排专用会话创建失败", {
+      projectId: params.projectId,
+      error: String(e),
+    });
+    return null;
+  }
 }

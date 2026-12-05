@@ -23,6 +23,19 @@ export interface PdcaSessionLike {
   updatedAt?: string;
 }
 
+/**
+ * 独立编排会话的标题片段（来自用户描述，不造假）。
+ * 折叠空白并截断到 `maxChars`；空描述返回空串，由调用方回退固定文案。
+ */
+export function toOrchestrationSessionTitleSnippet(
+  description: string,
+  maxChars = 20,
+): string {
+  const text = description.replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  return text.length > maxChars ? `${text.slice(0, maxChars)}…` : text;
+}
+
 /** 主链 taskId 形如 `pdca_<base36>`；阶段子任务追加 `_<phase>` 后缀 */
 export function isRootPdcaTaskId(taskId: string): boolean {
   return taskId.startsWith("pdca_") && taskId.split("_").length === 2;

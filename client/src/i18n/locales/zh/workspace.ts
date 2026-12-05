@@ -1564,6 +1564,10 @@ const zhWorkspace = {
     pdcaStartDescription:
       "将使用当前项目会话执行；同一项目同一时间只允许一个进行中的编排。",
     pdcaStartPlaceholder: "描述要实现的目标…",
+    pdcaDedicated: "在独立会话中运行（不影响当前对话）",
+    pdcaDedicatedHint: "将新建一个编排专用会话，当前对话保持原样。",
+    pdcaDedicatedTitle: "编排：{{text}}",
+    pdcaDedicatedTitleFallback: "编排会话",
     pdcaStartConfirm: "启动",
     pdcaStartCancel: "取消",
     pdcaStarting: "启动中…",

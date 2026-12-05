@@ -29,6 +29,8 @@ import {
   PDCA_LIST_MAX_LIMIT,
 } from '@openliri/infra/constants';
 import { sendError, readRequestBody, broadcastEvent } from './handler-utils';
+// 2026-12-05（方案 §5.7 可选后续）：项目级单活跃门禁（纯选择器，同层复用）
+import { pickActiveProjectPdcaTask } from './pdcaProjectCleanup';
 
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -484,6 +486,31 @@ export async function handlePdcaStart(
             status: ck?.status || 'started',
             workItemId: ck?.workItemId,
             existing: true,
+          })
+        );
+        return;
+      }
+    }
+
+    // 2026-12-05（方案 §5.7 可选后续）：**项目级单活跃门禁** —— 跨标签页/快速双击时，
+    // 前端门禁可能同时通过；第二请求在此直接复用已有编排，不再创建第二条。
+    // 如实边界：检查与创建之间仍有极窄窗口（无项目级锁）；前端门禁 + session 幂等是主防线。
+    if (projectId) {
+      const taskOps = await getCoreAPI().getTaskOpsPort();
+      const [index, statusSets] = await Promise.all([
+        taskOps.getPdcaCheckpointIndex(),
+        taskOps.getPdcaStatusSets(),
+      ]);
+      const active = pickActiveProjectPdcaTask(index, projectId, statusSets);
+      if (active) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            taskId: active.taskId,
+            status: active.status || 'started',
+            workItemId: active.workItemId,
+            existing: true,
+            projectActive: true,
           })
         );
         return;

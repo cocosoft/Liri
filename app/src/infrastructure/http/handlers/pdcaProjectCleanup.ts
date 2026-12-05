@@ -23,6 +23,11 @@ export interface ProjectPdcaTaskRef {
   workItemId?: string;
 }
 
+/** 项目级单活跃门禁的选中结果（附检查点状态，供启动接口原样回执） */
+export interface ActiveProjectPdcaTaskRef extends ProjectPdcaTaskRef {
+  status?: string;
+}
+
 /** 项目级中止原因（写入 checkpoint 的 `abortedBy`，供审计区分） */
 export type ProjectPdcaAbortReason = 'project_deleted' | 'project_completed';
 
@@ -53,6 +58,35 @@ export function selectActiveProjectPdcaTasks(
     });
   }
   return result;
+}
+
+/**
+ * 项目级单活跃门禁（2026-12-05，方案 §5.7 可选后续）。
+ *
+ * 跨标签页/快速双击时，前端门禁可能同时通过；第二个 `/v1/pdca/start` 在此直接复用
+ * 已有编排（返回 200 + 既有 taskId），不再创建第二条。优先返回**主链** taskId
+ * （`pdca_<base36>`；阶段子任务带 `_<stage>` 后缀，前端会再归并）。
+ *
+ * 如实边界：检查与创建之间仍有极窄窗口（无项目级锁）；前端门禁 + session 幂等是
+ * 主防线，本函数用于收窄跨标签页竞态，不宣称严格串行。
+ */
+export function pickActiveProjectPdcaTask(
+  index: ReadonlyMap<string, Record<string, unknown>>,
+  projectId: string,
+  sets: Pick<PdcaStatusSetsDto, 'terminal' | 'terminalPhases'>
+): ActiveProjectPdcaTaskRef | null {
+  const active = selectActiveProjectPdcaTasks(index, projectId, sets);
+  if (active.length === 0) return null;
+  // 主链形如 pdca_<base36>（2 段）；阶段子任务为 3 段。没有主链时回退首条（不造假）。
+  const picked =
+    active.find((task) => task.taskId.split('_').length === 2) ?? active[0];
+  const checkpoint = index.get(picked.taskId) ?? {};
+  return {
+    ...picked,
+    ...(typeof checkpoint.status === 'string' && checkpoint.status
+      ? { status: checkpoint.status }
+      : {}),
+  };
 }
 
 /**

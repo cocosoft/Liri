@@ -31,6 +31,8 @@ import {
 import { sendError, readRequestBody, broadcastEvent } from './handler-utils';
 // 2026-12-05（方案 §5.7 可选后续）：项目级单活跃门禁（纯选择器，同层复用）
 import { pickActiveProjectPdcaTask } from './pdcaProjectCleanup';
+// 2026-12-05（§7.2）：项目关联旁路（失败不阻塞启动；独立函数便于直驱测试）
+import { linkPdcaToProject } from './pdcaProjectLink';
 
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -615,20 +617,14 @@ export async function handlePdcaStart(
     // 关联到项目（归属打通）
     // P0-1（2026-12-05）：`pdcaIds` 统一经 ProjectStore 写入（唯一写入口 +
     // 同步读改写）；原实现直接读写 project.json，与 Store 形成两条写路径。
+    // 失败只记 warn（`linkPdcaToProject` 内部），不阻塞编排启动。
     if (projectId) {
-      try {
-        const store = await (
-          await getCoreAPI().getWorkspaceOpsPort()
-        ).getProjectStore();
-        store.addPdca(projectId, taskId);
-      } catch (e) {
-        // 关联失败不影响编排启动，但必须留痕（不静默吞错）
-        logger.warn('pdca:project_link_failed', {
-          taskId,
-          projectId,
-          error: String(e),
-        });
-      }
+      await linkPdcaToProject(
+        async () =>
+          (await getCoreAPI().getWorkspaceOpsPort()).getProjectStore(),
+        projectId,
+        taskId
+      );
     }
 
     // 立即返回 taskId，前端可轮询 GET /v1/pdca/:taskId 获取进度

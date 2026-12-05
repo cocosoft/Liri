@@ -934,9 +934,16 @@ const enSettings = {
     dataMigrateEstimating: "Estimating current data size…",
     dataMigrateEstimate: "About {{size}} to migrate ({{files}} files)",
     dataMigrateEstimateTruncated: " (too many entries, estimate truncated)",
+    dataMigrateBreakdown: "Main folders:",
+    dataMigrateEta: "About {{seconds}}s (rough estimate; depends on disk speed)",
     dataCleanupOldDirectory: "Clean up the old directory after migration",
     dataCleanupHint:
-      "Runs on the next start after switching to the new directory. Only settings.json and .env are kept; all other old data is deleted (irreversible).",
+      "Cleanup only removes old files that have a same-size copy in the new directory, and keeps settings.json / .env.",
+    dataCleanupMode: "When",
+    dataCleanupModeDeferred: "Next start (safe, recommended)",
+    dataCleanupModeImmediate: "Try immediately after saving",
+    dataCleanupImmediateHint:
+      "Immediate cleanup may fail on files still in use; failures automatically fall back to cleanup on the next start.",
     dataCleanupScheduled:
       "Old-directory cleanup scheduled: on the next start the old contents will be deleted (settings.json / .env kept).",
     dataMigrating: "Migrating data, please wait...",

@@ -266,6 +266,8 @@ interface DataDirectoryResponse {
     entries?: number;
     truncated?: boolean;
     errors?: string[];
+    topLevel?: Array<{ name: string; bytes: number; files: number }>;
+    estimatedSeconds?: number;
   } | null;
 }
 interface SetDataDirectoryResponse {
@@ -276,6 +278,7 @@ interface SetDataDirectoryResponse {
   requiresRestart?: boolean;
   /** P3（2026-12-05）：旧目录清理已登记（下次启动执行） */
   cleanupScheduled?: boolean;
+  cleanupMode?: "deferred" | "immediate";
   cleanupError?: string;
   migration?: {
     copied: number;
@@ -384,9 +387,14 @@ function SettingsPage() {
     bytes: number;
     files: number;
     truncated?: boolean;
+    topLevel?: Array<{ name: string; bytes: number; files: number }>;
+    estimatedSeconds?: number;
   } | null>(null);
   const [dataDirStatsLoading, setDataDirStatsLoading] = useState(false);
   const [cleanupOldDirectory, setCleanupOldDirectory] = useState(false);
+  const [cleanupMode, setCleanupMode] = useState<"deferred" | "immediate">(
+    "deferred",
+  );
   const [dataDirCleanupScheduled, setDataDirCleanupScheduled] = useState(false);
   const [dataDirError, setDataDirError] = useState<string | null>(null);
   const [migrateData, setMigrateData] = useState(true);
@@ -457,7 +465,15 @@ function SettingsPage() {
       );
       const s = r?.dataStats;
       setDataDirStats(
-        s ? { bytes: s.bytes, files: s.files, truncated: s.truncated } : null,
+        s
+          ? {
+              bytes: s.bytes,
+              files: s.files,
+              truncated: s.truncated,
+              topLevel: s.topLevel,
+              estimatedSeconds: s.estimatedSeconds,
+            }
+          : null,
       );
     } catch {
       /* ignore — 体积预估失败不影响目录设置 */
@@ -483,6 +499,7 @@ function SettingsPage() {
           directory: dataDirectory,
           migrate: migrateData,
           cleanupOldDirectory,
+          cleanupMode,
         },
       );
       if (r?.success) {
@@ -1039,6 +1056,8 @@ function SettingsPage() {
             loadDataDirStats={loadDataDirectoryStats}
             cleanupOldDirectory={cleanupOldDirectory}
             setCleanupOldDirectory={setCleanupOldDirectory}
+            cleanupMode={cleanupMode}
+            setCleanupMode={setCleanupMode}
             dataDirCleanupScheduled={dataDirCleanupScheduled}
             migrateData={migrateData}
             setMigrateData={setMigrateData}

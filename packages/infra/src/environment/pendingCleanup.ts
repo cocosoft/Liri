@@ -102,6 +102,41 @@ export function scheduleOldDataDirCleanup(oldDir: string): ScheduleCleanupResult
 }
 
 /**
+ * 立即清理旧目录（复用同一安全口径）。
+ *
+ * 与 {@link runPendingDataDirCleanup} 的差别：不发标记、不等重启；用于用户在设置页
+ * 显式选择"立即清理"。运行中的文件可能删除失败 ⇒ 调用方应把 `errors` 如实展示，
+ * 并可回退到"下次启动清理"。
+ */
+export function cleanupOldDataDirNow(oldDir: string): RunCleanupResult {
+  const home = resolvePyappHome();
+  const checked = validateOldDir(oldDir, home);
+  if (!checked.ok) {
+    return { oldDir: resolve(oldDir), removed: 0, errors: [checked.error] };
+  }
+
+  const result = cleanupDirContents(resolve(oldDir), home);
+  // 已登记过延迟清理且本次成功 ⇒ 消费掉标记，避免下次启动重复执行
+  if (result.errors.length === 0) {
+    const path = markerPath(home);
+    try {
+      const marker = JSON.parse(
+        readFileSync(path, 'utf-8')
+      ) as PendingCleanupMarker;
+      if (
+        typeof marker.oldDir === 'string' &&
+        resolve(marker.oldDir) === resolve(oldDir)
+      ) {
+        safeUnlink(path);
+      }
+    } catch {
+      /* @ignore-catch — 无标记 / 解析失败：无需消费 */
+    }
+  }
+  return result;
+}
+
+/**
  * 启动期执行待清理任务（幂等）。
  *
  * @returns 执行结果；无待清理标记 ⇒ `null`
@@ -134,11 +169,33 @@ export function runPendingDataDirCleanup(): RunCleanupResult | null {
     return null;
   }
 
-  const result: RunCleanupResult = { oldDir, removed: 0, errors: [] };
+  const result = cleanupDirContents(oldDir, home);
   if (!existsSync(oldDir)) {
     safeUnlink(path);
     return result;
   }
+
+  if (result.errors.length === 0) {
+    safeUnlink(path);
+    logger.info('旧数据目录已清理（保留 settings.json / .env）', {
+      oldDir,
+      removed: result.removed,
+    });
+  } else {
+    logger.warn('旧数据目录清理未完成（下次启动重试）', {
+      oldDir,
+      removed: result.removed,
+      errors: result.errors.slice(0, 5),
+    });
+  }
+
+  return result;
+}
+
+/** 清理目录内容（新旧目录同尺寸副本才删；保留 settings.json / .env） */
+function cleanupDirContents(oldDir: string, home: string): RunCleanupResult {
+  const result: RunCleanupResult = { oldDir, removed: 0, errors: [] };
+  if (!existsSync(oldDir)) return result;
 
   let entries;
   try {
@@ -156,21 +213,6 @@ export function runPendingDataDirCleanup(): RunCleanupResult | null {
       result
     );
   }
-
-  if (result.errors.length === 0) {
-    safeUnlink(path);
-    logger.info('旧数据目录已清理（保留 settings.json / .env）', {
-      oldDir,
-      removed: result.removed,
-    });
-  } else {
-    logger.warn('旧数据目录清理未完成（下次启动重试）', {
-      oldDir,
-      removed: result.removed,
-      errors: result.errors.slice(0, 5),
-    });
-  }
-
   return result;
 }
 

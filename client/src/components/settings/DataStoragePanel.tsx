@@ -23,12 +23,21 @@ interface DataStoragePanelProps {
   /** P1-7（2026-12-05）：已保存但需重启才完全生效（运行中的 DB/日志仍指向旧目录） */
   dataDirRequiresRestart: boolean;
   /** P3（2026-12-05）：现有数据体积预估（打开面板时按需请求） */
-  dataDirStats: { bytes: number; files: number; truncated?: boolean } | null;
+  dataDirStats: {
+    bytes: number;
+    files: number;
+    truncated?: boolean;
+    topLevel?: Array<{ name: string; bytes: number; files: number }>;
+    estimatedSeconds?: number;
+  } | null;
   dataDirStatsLoading: boolean;
   loadDataDirStats: () => void;
   /** P3：迁移成功后是否在下次启动清理旧目录（默认 false） */
   cleanupOldDirectory: boolean;
   setCleanupOldDirectory: (cleanup: boolean) => void;
+  /** P3：deferred = 下次启动；immediate = 本次保存后立即尝试 */
+  cleanupMode: "deferred" | "immediate";
+  setCleanupMode: (mode: "deferred" | "immediate") => void;
   dataDirCleanupScheduled: boolean;
   migrateData: boolean;
   setMigrateData: (migrate: boolean) => void;
@@ -127,6 +136,8 @@ function DataStoragePanel({
   loadDataDirStats,
   cleanupOldDirectory,
   setCleanupOldDirectory,
+  cleanupMode,
+  setCleanupMode,
   dataDirCleanupScheduled,
   migrateData,
   setMigrateData,
@@ -243,6 +254,21 @@ function DataStoragePanel({
         </p>
       )}
 
+      {migrateData && dataDirStats?.topLevel?.length ? (
+        <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+          <p>
+            {t("settings.dataMigrateBreakdown")}{" "}
+            {dataDirStats.topLevel
+              .slice(0, 3)
+              .map((item) => `${item.name} ${formatBytes(item.bytes)}`)
+              .join(" · ")}
+          </p>
+          {dataDirStats.estimatedSeconds !== undefined && (
+            <p>{t("settings.dataMigrateEta", { seconds: dataDirStats.estimatedSeconds })}</p>
+          )}
+        </div>
+      ) : null}
+
       {migrateData && (
         <div className="flex items-start gap-2 mt-2">
           <input
@@ -263,6 +289,37 @@ function DataStoragePanel({
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
               {t("settings.dataCleanupHint")}
             </p>
+            <div className="flex items-center gap-2 mt-1">
+              <label
+                htmlFor="cleanupMode"
+                className="text-xs text-gray-500 dark:text-gray-400"
+              >
+                {t("settings.dataCleanupMode")}
+              </label>
+              <select
+                id="cleanupMode"
+                value={cleanupMode}
+                onChange={(e) =>
+                  setCleanupMode(
+                    e.target.value === "immediate" ? "immediate" : "deferred",
+                  )
+                }
+                disabled={dataDirLocked || migrating}
+                className="text-xs px-2 py-1 border rounded bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 disabled:opacity-60"
+              >
+                <option value="deferred">
+                  {t("settings.dataCleanupModeDeferred")}
+                </option>
+                <option value="immediate">
+                  {t("settings.dataCleanupModeImmediate")}
+                </option>
+              </select>
+            </div>
+            {cleanupMode === "immediate" && (
+              <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
+                {t("settings.dataCleanupImmediateHint")}
+              </p>
+            )}
           </div>
         </div>
       )}

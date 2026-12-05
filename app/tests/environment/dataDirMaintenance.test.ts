@@ -45,6 +45,10 @@ describe('summarizeDirectory — 迁移前体积预估', () => {
     expect(stats.files).toBe(2);
     expect(stats.bytes).toBe(7);
     expect(stats.truncated).toBe(false);
+    // 顶层占比：sub=4B，根级文件=3B
+    expect(stats.topLevel.map((x) => x.name)).toEqual(['sub', '(root)']);
+    expect(stats.topLevel.find((x) => x.name === 'sub')?.bytes).toBe(4);
+    expect(stats.estimatedSeconds).toBeGreaterThanOrEqual(1);
   });
 
   it('超过条目上限 ⇒ truncated', async () => {

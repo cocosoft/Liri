@@ -586,7 +586,12 @@ export async function handleSetDataDirectory(
   try {
     const body = await ctx.readRequestBody(req);
     const payload = JSON.parse(body);
-    const { directory, migrate = true, cleanupOldDirectory = false } = payload;
+    const {
+      directory,
+      migrate = true,
+      cleanupOldDirectory = false,
+      cleanupMode = 'deferred',
+    } = payload;
 
     if (typeof cleanupOldDirectory !== 'boolean') {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -594,6 +599,18 @@ export async function handleSetDataDirectory(
         JSON.stringify({
           error: {
             message: 'cleanupOldDirectory 必须是布尔值',
+            type: 'invalid_request_error',
+          },
+        })
+      );
+      return;
+    }
+    if (cleanupMode !== 'deferred' && cleanupMode !== 'immediate') {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            message: "cleanupMode 只能是 'deferred' 或 'immediate'",
             type: 'invalid_request_error',
           },
         })
@@ -690,6 +707,8 @@ export async function handleSetDataDirectory(
       copied: number;
       skipped: number;
       errors: string[];
+      cleaned?: number;
+      cleanedErrors?: string[];
     } | null = null;
     if (migrate && !sameDir && fs.existsSync(currentDir)) {
       // 阶段一：写迁移令牌，标记迁移进行中
@@ -788,38 +807,61 @@ export async function handleSetDataDirectory(
       setUserDataDirOverride(previousOverride);
     }
 
-    // P3（2026-12-05）：旧目录清理**延后到下次启动**执行 —— 当前进程仍持有旧目录的
-    // DB/日志句柄，立即删除会破坏运行中的应用。仅当迁移成功（无错误）且用户显式勾选时登记。
+    // P3（2026-12-05）：旧目录清理。默认延后到下次启动（当前进程仍持有旧目录
+    // DB/日志句柄）；用户显式选 immediate 时立即尝试，失败自动回退为下次启动重试。
     let cleanupScheduled = false;
     let cleanupError: string | undefined;
+    let cleaned: number | undefined;
+    let cleanedErrors: string[] | undefined;
     if (
       cleanupOldDirectory &&
       !sameDir &&
       migrationResult &&
       migrationResult.errors.length === 0
     ) {
-      const { scheduleOldDataDirCleanup } =
+      const { scheduleOldDataDirCleanup, cleanupOldDataDirNow } =
         await import('@openliri/infra/environment/pendingCleanup');
-      const scheduled = scheduleOldDataDirCleanup(currentDir);
-      cleanupScheduled = scheduled.ok;
-      if (!scheduled.ok) cleanupError = scheduled.error;
+      if (cleanupMode === 'immediate') {
+        const now = cleanupOldDataDirNow(currentDir);
+        cleaned = now.removed;
+        if (now.errors.length > 0) {
+          cleanedErrors = now.errors.slice(0, 10);
+          // 运行中文件占用等失败 ⇒ 保留延迟清理，下次启动重试
+          const scheduled = scheduleOldDataDirCleanup(currentDir);
+          cleanupScheduled = scheduled.ok;
+          if (!scheduled.ok) cleanupError = scheduled.error;
+        }
+      } else {
+        const scheduled = scheduleOldDataDirCleanup(currentDir);
+        cleanupScheduled = scheduled.ok;
+        if (!scheduled.ok) cleanupError = scheduled.error;
+      }
+      if (migrationResult) {
+        if (cleaned !== undefined) migrationResult.cleaned = cleaned;
+        if (cleanedErrors) migrationResult.cleanedErrors = cleanedErrors;
+      }
     }
+
+    let message = sameDir
+      ? '数据目录未变化'
+      : migrationResult
+        ? `数据目录已更新并完成迁移（${migrationResult.copied} 个文件）；请**重启应用**后生效`
+        : '数据目录已更新；请**重启应用**后生效';
+    if (cleaned !== undefined) message += `；已立即清理旧目录 ${cleaned} 项`;
+    if (cleanupScheduled) message += '；旧目录将在下次启动继续清理';
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
         success: true,
-        message: sameDir
-          ? '数据目录未变化'
-          : migrationResult
-            ? `数据目录已更新并完成迁移（${migrationResult.copied} 个文件）；请**重启应用**后生效`
-            : '数据目录已更新；请**重启应用**后生效',
+        message,
         directory: resolvedDir,
         // P1-7：运行中的 DB / 日志 / 缓存仍指向旧目录 ⇒ 必须重启才能完全切换
         requiresRestart: !sameDir,
         migration: migrationResult,
-        // P3：旧目录清理已登记（下次启动执行；保留 settings.json / .env）
+        // P3：cleanupScheduled = 已登记下次启动清理（deferred 或 immediate 失败回退）
         cleanupScheduled,
+        cleanupMode,
         ...(cleanupError ? { cleanupError } : {}),
       })
     );

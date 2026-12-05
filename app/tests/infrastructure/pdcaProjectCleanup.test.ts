@@ -9,7 +9,10 @@
  * - phase / status 任一为终态即跳过（与 `handlePdcaAbortTask` 同源）。
  */
 import { describe, expect, it } from 'bun:test';
-import { selectActiveProjectPdcaTasks } from '../../src/infrastructure/http/handlers/pdcaProjectCleanup';
+import {
+  pickActiveProjectPdcaTask,
+  selectActiveProjectPdcaTasks,
+} from '../../src/infrastructure/http/handlers/pdcaProjectCleanup';
 
 const sets = {
   terminal: new Set(['completed', 'failed', 'abort', 'cancelled']),
@@ -59,5 +62,51 @@ describe('selectActiveProjectPdcaTasks', () => {
       ['pdca_f', { phase: 'execute', status: 'running' }],
     ]);
     expect(selectActiveProjectPdcaTasks(index, 'p1', sets)).toEqual([]);
+  });
+});
+
+describe('pickActiveProjectPdcaTask（项目级单活跃门禁）', () => {
+  it('同一项目有主链与阶段子任务 ⇒ 优先返回主链', () => {
+    const index = indexOf([
+      [
+        'pdca_root',
+        {
+          projectId: 'p1',
+          phase: 'execute',
+          status: 'running',
+          workItemId: 'wi_root',
+        },
+      ],
+      [
+        'pdca_root_execute',
+        { projectId: 'p1', phase: 'execute', status: 'running' },
+      ],
+    ]);
+    expect(pickActiveProjectPdcaTask(index, 'p1', sets)).toEqual({
+      taskId: 'pdca_root',
+      workItemId: 'wi_root',
+      status: 'running',
+    });
+  });
+
+  it('只有阶段子任务也返回真实 taskId（不造假主链）', () => {
+    const index = indexOf([
+      ['pdca_only_plan', { projectId: 'p1', phase: 'plan', status: 'started' }],
+    ]);
+    expect(pickActiveProjectPdcaTask(index, 'p1', sets)).toEqual({
+      taskId: 'pdca_only_plan',
+      status: 'started',
+    });
+  });
+
+  it('无活跃编排 / 只有其它项目 ⇒ null（允许启动）', () => {
+    const index = indexOf([
+      [
+        'pdca_done',
+        { projectId: 'p1', phase: 'completed', status: 'completed' },
+      ],
+      ['pdca_other', { projectId: 'p2', phase: 'execute', status: 'running' }],
+    ]);
+    expect(pickActiveProjectPdcaTask(index, 'p1', sets)).toBeNull();
   });
 });

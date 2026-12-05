@@ -163,6 +163,7 @@ import {
   // P2-1m（请求级延迟载荷函数化）：`metric/timing` 载荷构造（纯函数）
   buildRequestTimingPayload,
   resolveStreamFinishReason,
+  buildTurnEndData,
 } from './streamMessageHelpers.js';
 // 2026-12-03：压缩提交（事件溯源 + 投影持久化）收敛为单一实现，预压缩与后台压缩共用
 import { commitCompactionToSession } from './compactionCommit.js';
@@ -620,6 +621,8 @@ export async function* runStreamMessage(
       createDegradationState(initialCtxLimit);
 
     let streamHadError = false;
+    /** R-08：本轮流失败原因（写入 turn/end，便于事件侧归因） */
+    let streamErrorDetail: string | undefined;
     // 流式统计（跨重试轮次，循环外声明供结束后日志使用）
     const streamStats = createStreamLoopStats();
     // P0-fix: 防止重试循环重复写入 turn/start 事件
@@ -1176,6 +1179,7 @@ export async function* runStreamMessage(
             genErr instanceof Error
               ? genErr.message.slice(0, 200)
               : String(genErr).slice(0, 200);
+          streamErrorDetail = errorMsg;
           // P0/P2-1c：错误落 system/error（单一 append 入口，见 streamMessageEvents.ts）
           await emitEvent({
             type: 'system/error',
@@ -1397,11 +1401,7 @@ export async function* runStreamMessage(
       }
     }
 
-    // M1 事件溯源：流式正常结束追加 turn/end 事件
-    // P0-fix-3（2026-08-23，顺序错乱根因）：若本次回复带有工具调用，
-    // 工具执行（ReActToolLoop）发生在 turn/end 写入之后，导致 tool/result 事件
-    // 无 turn 包裹、出现在 turn 外（回放时工具结果与对话错位）。
-    // 修复：有工具调用时延迟 turn/end，待工具循环结束后（下方工具循环块）补写。
+    // M1：正常结束追加 turn/end；有工具调用时延迟到工具循环后补写（P0-fix-3，防 tool/result 落 turn 外）。
     const hasToolCalls =
       Array.isArray(finalResponse?.tool_calls) &&
       finalResponse!.tool_calls.length > 0;
@@ -1421,15 +1421,15 @@ export async function* runStreamMessage(
         seq: 0,
         time: Date.now(),
         sessionId: session.id,
-        data: {
+        data: buildTurnEndData({
           // P0-fix-2：复用 turn/start 写入的编号（重启后从事件日志恢复，不重复）
           turn: currentTurnNo > 0 ? currentTurnNo : host.toolRoundCount + 1,
           finishReason,
-        },
+          ...(streamErrorDetail ? { errorDetail: streamErrorDetail } : {}),
+        }),
       });
       turnTrace.ended = true;
     }
-
     const responseUsage = extractUsageFromResponse(finalResponse);
     streamSpan.addEvent('streamMessage.llm.done', {
       'content.length': accumulatedContent.length,

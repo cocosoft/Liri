@@ -10,11 +10,7 @@ import { useRootStore } from "../../stores/root-store";
 import { selectEnabledModules } from "../../stores/selectors";
 import { DashboardIcon, ThemeIcon, SettingsIcon } from "../../assets/icons";
 import { PreviewBadge } from "../common/PreviewBadge";
-import CreateProjectModal from "../Workspace/CreateProjectModal";
 import { useSettingsPanelStore } from "../../stores/settingsPanelStore";
-import { useUserProjects } from "../../hooks/useUserProjects";
-import { sanitizeProjectDisplayName } from "../../utils/projectDisplay";
-import { isPinyinQuery, toPinyinInitials } from "../../utils/projectSearch";
 // §4.3-6：导航元数据单一事实来源（高区/工作台/底栏条目均由此派生，门控在派生函数内部完成）
 import {
   highFrequencyNavEntries,
@@ -158,42 +154,9 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const location = useLocation();
   const navigate = useNavigate();
   const activeRoute = location.pathname.replace("/", "") || "home";
-  // A5：项目浮动子面板 + 新建项目弹窗
-  const [showProjectsFlyout, setShowProjectsFlyout] = useState(false);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-
-  // N-23（2026-09-20）：项目浮动面板此前只有"点遮罩 / 点选项目"两种关闭途径，
-  // 键盘用户缺少退出路径 ⇒ 补 Escape 关闭（与 SettingsPanel 等浮层行为一致）。
-  useEffect(() => {
-    if (!showProjectsFlyout) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setShowProjectsFlyout(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showProjectsFlyout]);
   // §4.3-11（2026-09-20）：账户菜单（底部头像 → 浮动直达入口，对齐 Copilot 账户菜单）
   const [showAccountMenu, setShowAccountMenu] = useState(false);
   const { config: appConfig } = useConfigStore();
-  /** 项目浮层搜索（条目较多时显示） */
-  const [projectQuery, setProjectQuery] = useState("");
-  // 与 /projects 共用同一数据源：后端项目补齐 + 最近活跃排序
-  const { projects: userProjects } = useUserProjects();
-  const visibleProjects = useMemo(() => {
-    const q = projectQuery.trim().toLowerCase();
-    if (!q) return userProjects;
-    const pinyinQ = isPinyinQuery(q);
-    return userProjects.filter((p) => {
-      const name = sanitizeProjectDisplayName(p.name).toLowerCase();
-      return (
-        name.includes(q) || (pinyinQ && toPinyinInitials(name).includes(q))
-      );
-    });
-  }, [userProjects, projectQuery]);
-  // 关闭浮层时清空搜索，下次打开保持干净
-  useEffect(() => {
-    if (!showProjectsFlyout) setProjectQuery("");
-  }, [showProjectsFlyout]);
   const accountName = (
     (appConfig.user as { displayName?: string } | undefined)?.displayName ?? ""
   ).trim();
@@ -220,11 +183,6 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       icon: entry.icon,
       path: entry.path,
       preview: entry.preview,
-      // A5：项目项点击切换浮动子面板，不直接跳转 /projects
-      onClickOverride:
-        entry.id === "projects"
-          ? () => setShowProjectsFlyout((v) => !v)
-          : undefined,
     }));
   }, [enabledModuleIds]);
 
@@ -281,85 +239,6 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           ))}
         </div>
       </div>
-
-      {/* A5：项目浮动子面板（对齐 Copilot Projects 折叠二级导航） */}
-      {showProjectsFlyout && (
-        <>
-          <div
-            className="fixed inset-0 z-40"
-            onClick={() => setShowProjectsFlyout(false)}
-          />
-          <div className="absolute left-full top-0 ml-1 z-50 w-60 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 flex flex-col max-h-[70vh]">
-            <div className="px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
-              {t("nav.projects")}
-            </div>
-            {userProjects.length > 10 && (
-              <div className="px-2 py-1.5 border-b border-gray-200 dark:border-gray-700">
-                <input
-                  type="search"
-                  value={projectQuery}
-                  onChange={(e) => setProjectQuery(e.target.value)}
-                  placeholder={t("projects.searchPlaceholder")}
-                  aria-label={t("projects.searchPlaceholder")}
-                  className="w-full px-2 py-1 text-xs rounded border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-gray-700 dark:text-gray-300 placeholder-gray-400 focus:outline-none focus:border-blue-400"
-                />
-              </div>
-            )}
-            <div className="flex-1 overflow-y-auto p-1">
-              {visibleProjects.length > 0 ? (
-                visibleProjects.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => {
-                      navigate(`/projects/${p.id}?open=${p.id}`);
-                      setShowProjectsFlyout(false);
-                    }}
-                    className="w-full text-left px-2 py-1.5 rounded text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 truncate"
-                    title={
-                      sanitizeProjectDisplayName(p.name) ||
-                      t("projects.untitled")
-                    }
-                  >
-                    {sanitizeProjectDisplayName(p.name) ||
-                      t("projects.untitled")}
-                  </button>
-                ))
-              ) : (
-                <div className="px-2 py-3 text-xs text-gray-400 dark:text-gray-500 text-center">
-                  {projectQuery.trim()
-                    ? t("projects.noMatchQuery", { query: projectQuery })
-                    : t("sidebar.noProjects")}
-                </div>
-              )}
-            </div>
-            <div className="p-1 border-t border-gray-200 dark:border-gray-700 space-y-0.5">
-              <button
-                onClick={() => {
-                  navigate("/projects");
-                  setShowProjectsFlyout(false);
-                }}
-                className="w-full text-left px-2 py-1.5 rounded text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
-              >
-                {t("projects.viewAllProjects")}
-              </button>
-              <button
-                onClick={() => setShowCreateModal(true)}
-                className="w-full text-left px-2 py-1.5 rounded text-sm text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-gray-700"
-              >
-                + {t("sidebar.newProject")}
-              </button>
-            </div>
-          </div>
-        </>
-      )}
-      {showCreateModal && (
-        <CreateProjectModal
-          onClose={() => {
-            setShowCreateModal(false);
-            setShowProjectsFlyout(false);
-          }}
-        />
-      )}
 
       {/* 工作台入口（2026-10-22：由"内联展开 30 项抽屉"改为整页目录 /workbench） */}
       <div className="p-1 border-t border-gray-300 dark:border-gray-700">

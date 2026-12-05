@@ -85,6 +85,10 @@ export interface Workspace {
   updatedAt: number;
 }
 
+/** 项目状态终态取值（唯一字面量来源；消费方用常量，避免新增状态字面量出现点） */
+export const WORKSPACE_STATUS_COMPLETED: NonNullable<Workspace["status"]> =
+  "completed";
+
 export interface WorkspaceLayout {
   activeModuleId: string | null;
   sidebarCollapsed: boolean;

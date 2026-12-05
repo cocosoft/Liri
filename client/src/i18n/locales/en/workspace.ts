@@ -1530,6 +1530,8 @@ const enWorkspace = {
     fileDeleteFailed: "Failed to delete: {{status}}",
     createProjectFailed: "Failed to create project: {{status}}",
     title: "Projects",
+    backToProjects: "Back to projects",
+    completedBadge: "Completed",
     untitled: "Untitled project",
     collapseList: "Collapse project list",
     expandList: "Expand project list",

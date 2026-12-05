@@ -204,6 +204,24 @@ describe("项目页编排入口（方案 §7.3）", () => {
     );
   });
 
+  it("项目已完成但仍有活跃编排 ⇒ 转为「查看」并给异常兜底提示", async () => {
+    state.root.worktrees = {
+      p1: { id: "p1", name: "项目A", status: "completed" },
+    };
+    pdca.list.mockResolvedValue({
+      items: [{ taskId: "pdca_root", phase: "execute", sessionId: "cur" }],
+      total: 1,
+    });
+    await renderOnOrchestrationTab();
+
+    await waitFor(() =>
+      expect(screen.getByText("projects.pdcaViewRunning")).toBeTruthy(),
+    );
+    expect(screen.getByText("projects.pdcaCompletedRunning")).toBeTruthy();
+    const button = screen.getByText("projects.pdcaViewRunning").closest("button");
+    expect(button?.disabled).toBe(false);
+  });
+
   it("提交失败 ⇒ 弹窗不关闭并展示具体错误", async () => {
     pdca.start.mockResolvedValue({ ok: false, error: "boom" });
     await renderOnOrchestrationTab();

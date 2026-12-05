@@ -70,6 +70,8 @@ import {
   handleDeleteMessage,
   handleTruncateMessages,
 } from '../message-handlers';
+// 2026-12-05（会话工作目录显示与修改）：生效工作目录只读快照
+import { handleGetSessionWorkspace } from '../session-workspace-handlers';
 import { handleSteerSession } from '../steer-handlers';
 import {
   handleDeleteLatestCheckpoint,
@@ -274,6 +276,13 @@ async function dispatchSessionMessageRoutes(
     const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/streaming$/, res);
     if (sid === null) return true;
     await handleSessionStreamingStatus(handlerCtx, req, res, sid);
+    return true;
+  }
+  // 2026-12-05：生效工作目录（会话自定义 / 项目目录 / 兜底）+ 来源 + 可用性 + 流式态
+  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/workspace$/)) {
+    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/workspace$/, res);
+    if (sid === null) return true;
+    await handleGetSessionWorkspace(handlerCtx, req, res, sid);
     return true;
   }
   // 2026-12-02（B4）：停止后端该会话的回复（含审批后续跑 —— 本页无本地 controller）

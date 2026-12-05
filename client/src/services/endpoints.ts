@@ -278,6 +278,8 @@ export const ENDPOINTS = {
     base: "/v1/sessions",
     byId: (id: string) => `/v1/sessions/${id}`,
     meta: (id: string) => `/v1/sessions/${id}/meta`,
+    // 2026-12-05（会话工作目录显示与修改）：生效工作目录只读快照
+    workspace: (id: string) => `/v1/sessions/${id}/workspace`,
     fork: (sourceId: string) => `/v1/sessions/${sourceId}/fork`,
     switchById: (id: string) => `/v1/sessions/${id}/switch`,
     current: "/v1/sessions/current",

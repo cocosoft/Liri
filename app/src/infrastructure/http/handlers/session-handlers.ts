@@ -35,6 +35,7 @@ import { dedupeMessagesToolCallBlocks } from '@openliri/infra/utils/chatBlocks';
 import { isWorkMode } from '@openliri/infra/utils/contracts/workMode';
 import { isKnownToolProfileTag } from '@openliri/infra/utils/contracts/toolProfileTags';
 import type { LiriEventType } from '@modules/session/types/events';
+import type { SessionWorkspaceInfo } from '@modules/runtime/api/CoreAPI';
 import {
   deriveSessionStats,
   getYieldRegistry,
@@ -1319,14 +1320,54 @@ export async function handleUpdateSessionMeta(
 
     // P0-1（2026-11-05）：会话工作区**重新定位**（工作区被删后的一键恢复入口）。
     // 边界校验 fail loud（同 work_mode / tool_profile 口径）：只接受绝对路径 + 已存在目录。
-    let nextWorkspacePath: string | undefined;
+    // 2026-12-05：`null` = 清除会话覆盖（回落到项目目录 / 裸会话兜底），属合法入参。
+    let workspaceChange: { path: string | null } | null = null;
     if (data.workspace_path !== undefined) {
-      const checked = validateWorkspacePathInput(data.workspace_path);
-      if (!checked.ok) {
-        sendBadRequest(res, checked.error);
+      if (data.workspace_path === null) {
+        workspaceChange = { path: null };
+      } else {
+        const checked = validateWorkspacePathInput(data.workspace_path);
+        if (!checked.ok) {
+          sendBadRequest(res, checked.error);
+          return;
+        }
+        workspaceChange = { path: checked.path };
+      }
+    }
+
+    // 2026-12-05：目录变更走专用端口（流式中 / 严格边界会话 = 409；并落审计事件）。
+    // 先处理它：被拒绝时直接返回，不再写其它字段。
+    let workspace: SessionWorkspaceInfo | undefined;
+    if (workspaceChange) {
+      const result = await coreAPI.updateSessionWorkspace(
+        sessionId,
+        workspaceChange.path
+      );
+      if (!result.ok) {
+        if (result.reason === 'not_found') {
+          sendNotFound(res, 'Session not found');
+          return;
+        }
+        const message =
+          result.reason === 'turn_in_progress'
+            ? '会话正在输出中，结束后才能修改工作目录'
+            : '该会话的工作目录由任务隔离区管理，不允许修改';
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            error: {
+              message,
+              type: 'conflict',
+              code:
+                result.reason === 'turn_in_progress'
+                  ? 'SESSION_STREAMING'
+                  : 'WORKSPACE_STRICT',
+            },
+          })
+        );
         return;
       }
-      nextWorkspacePath = checked.path;
+      workspace = result.workspace;
     }
 
     await coreAPI.updateSessionMeta(sessionId, {
@@ -1343,11 +1384,12 @@ export async function handleUpdateSessionMeta(
         rawPermissionMode === null
           ? null
           : (rawPermissionMode as PermissionMode | undefined),
-      workspacePath: nextWorkspacePath,
     });
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ success: true }));
+    res.end(
+      JSON.stringify({ success: true, ...(workspace ? { workspace } : {}) })
+    );
     ctx.broadcastEvent('session:meta_updated', { id: sessionId, ...data });
   } catch (err) {
     // 2026-11-11：`autonomy` × `permission_mode` 互斥（许愿式 × 逐次询问档）

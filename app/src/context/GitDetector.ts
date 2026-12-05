@@ -9,6 +9,8 @@ import * as fs from 'fs';
 import { handleError } from '@openliri/infra/error';
 
 import { getLogger } from '@openliri/infra/monitoring';
+// 2026-12-05：缓存 TTL 收敛到 infra 常量（禁止在 app 层新增裸超时/上限字面量）
+import { GIT_CONTEXT_CACHE_TTL_MS } from '@openliri/infra/constants';
 const logger = getLogger('context:gitDetector');
 
 /**
@@ -55,23 +57,46 @@ export interface GitInfo {
   root: string | null;
 }
 
-let cachedGitInfo: GitInfo | null = null;
+/**
+ * 2026-12-05（P1-5）：按 **cwd 缓存 + 短 TTL**（原为全局单值永久缓存）。
+ *
+ * 背景：会话工作目录可不同（多会话 / 会话切换目录），全局单值会把 A 会话的 git 状态
+ * 注入给 B 会话；永久缓存又让同一目录的 git 状态整场会话不再刷新。
+ * TTL 与 `gitContext` 段"每轮重算"的成本折中：同一轮多次组装不重复起 3 个 git 进程
+ * （取值见 infra `GIT_CONTEXT_CACHE_TTL_MS`）。
+ */
+/** 缓存条目上限（会话数 × 目录数有限，防无界增长） */
+const GIT_INFO_CACHE_MAX = 64;
+const gitInfoCache = new Map<string, { info: GitInfo; at: number }>();
 
 export async function getGitInfo(
   cwd: string = process.cwd()
 ): Promise<GitInfo> {
-  if (cachedGitInfo) return cachedGitInfo;
+  const key = path.resolve(cwd);
+  const hit = gitInfoCache.get(key);
+  if (hit && Date.now() - hit.at < GIT_CONTEXT_CACHE_TTL_MS) {
+    return hit.info;
+  }
 
+  const info = await detectGitInfo(cwd);
+  if (gitInfoCache.size >= GIT_INFO_CACHE_MAX) {
+    // 简单淘汰：删最早插入的一条（Map 保持插入顺序；缓存条目很少，无需 LRU）
+    const oldest = gitInfoCache.keys().next().value;
+    if (oldest !== undefined) gitInfoCache.delete(oldest);
+  }
+  gitInfoCache.set(key, { info, at: Date.now() });
+  return info;
+}
+
+async function detectGitInfo(cwd: string): Promise<GitInfo> {
   const available = await checkGitAvailable();
   if (!available) {
-    cachedGitInfo = { branch: null, status: null, isGit: false, root: null };
-    return cachedGitInfo;
+    return { branch: null, status: null, isGit: false, root: null };
   }
 
   const root = await findGitRoot(cwd);
   if (!root) {
-    cachedGitInfo = { branch: null, status: null, isGit: false, root: null };
-    return cachedGitInfo;
+    return { branch: null, status: null, isGit: false, root: null };
   }
 
   let branch: string | null = null;
@@ -106,8 +131,7 @@ export async function getGitInfo(
     });
   }
 
-  cachedGitInfo = { branch, status, isGit: true, root };
-  return cachedGitInfo;
+  return { branch, status, isGit: true, root };
 }
 
 export function getDefaultBranch(gitRoot: string): string {
@@ -115,6 +139,6 @@ export function getDefaultBranch(gitRoot: string): string {
 }
 
 export function clearGitCache(): void {
-  cachedGitInfo = null;
+  gitInfoCache.clear();
   gitAvailable = null;
 }

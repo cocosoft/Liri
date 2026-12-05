@@ -73,6 +73,29 @@ export interface WorkspaceStatus {
   missingRoots: string[];
 }
 
+/**
+ * 2026-12-05（会话工作目录显示与修改）：生效工作目录快照
+ * （后端 `GET /v1/sessions/:id/workspace`）。
+ *
+ * 与工具实际 cwd / 系统提示使用的目录**同源**。
+ */
+export type SessionWorkspaceSource = "session" | "project" | "bare-default";
+
+export interface SessionWorkspaceInfo {
+  effectiveCwd: string;
+  source: SessionWorkspaceSource;
+  /** 会话级覆盖（仅绝对路径）；null = 无会话覆盖 */
+  configuredWorkspace: string | null;
+  projectId: string | null;
+  /** 主根 + 已批准的追加根 */
+  roots: string[];
+  status: "ok" | "missing";
+  /** 严格边界会话（任务隔离区管理）⇒ 只读 */
+  strict: boolean;
+  /** 当前是否流式输出（流式中禁止修改） */
+  isStreaming: boolean;
+}
+
 export interface Session {
   id: string;
   /** 会话持久化状态（缺省 = 后端未提供，按正常会话处理） */

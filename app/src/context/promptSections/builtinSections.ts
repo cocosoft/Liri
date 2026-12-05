@@ -86,7 +86,9 @@ export const BUILTIN_SECTIONS = {
   projectRules: DANGEROUS_uncachedSystemPromptSection(
     'projectRules',
     () => {
-      const cwd = resolveProjectRoot();
+      // 2026-12-05（P1-5）：按**会话工作区**取 AGENTS.md；无会话工作区才回落应用根。
+      const cwd =
+        getCurrentSessionContext()?.workspacePath ?? resolveProjectRoot();
       const agentsContent = readAgentsMd(cwd);
       if (!agentsContent) return null;
       return `## 项目规则\n\n${agentsContent}`;
@@ -97,7 +99,9 @@ export const BUILTIN_SECTIONS = {
   toolsConvention: DANGEROUS_uncachedSystemPromptSection(
     'toolsConvention',
     () => {
-      const cwd = resolveProjectRoot();
+      // 2026-12-05（P1-5）：与 projectRules 同口径（会话工作区优先）
+      const cwd =
+        getCurrentSessionContext()?.workspacePath ?? resolveProjectRoot();
       const toolsContent = readToolsMd(cwd);
       if (!toolsContent) return null;
       return `## 工具约定\n\n${toolsContent}`;
@@ -307,7 +311,10 @@ ${overlay}`;
   gitContext: DANGEROUS_uncachedSystemPromptSection(
     'gitContext',
     async () => {
-      const gitInfo = await getGitInfo(resolveProjectRoot());
+      // 2026-12-05（P1-5）：在**会话工作区**执行 git（与工具 cwd 一致）；无则回落应用根。
+      const cwd =
+        getCurrentSessionContext()?.workspacePath ?? resolveProjectRoot();
+      const gitInfo = await getGitInfo(cwd);
       if (!gitInfo.isGit) return null;
       const parts: string[] = ['## Git 上下文'];
       if (gitInfo.branch) {
@@ -324,7 +331,9 @@ ${overlay}`;
   projectMeta: DANGEROUS_uncachedSystemPromptSection(
     'projectMeta',
     async () => {
-      const cwd = resolveProjectRoot();
+      // 2026-12-05（P1-5）：项目信息（README / 规则 / 名称）按会话工作区读取
+      const cwd =
+        getCurrentSessionContext()?.workspacePath ?? resolveProjectRoot();
       const projectFiles = readProjectFiles(cwd);
       const projectName = basename(cwd);
       const parts: string[] = [`## 项目信息\n\n项目名称: ${projectName}`];

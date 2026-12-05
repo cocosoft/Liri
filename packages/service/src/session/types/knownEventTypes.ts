@@ -100,6 +100,9 @@ const ALL_SESSION_EVENT_TYPES = [
   'evolution/applied',
   // ─── 标题（D5，2026-08-24） ───
   'session/title',
+  // 2026-12-05（会话工作目录显示与修改）：工作目录变更审计（log-only）。
+  // 工具 cwd 与系统提示（git / AGENTS / 项目信息）都跟它走 ⇒ 模型可见输入的基准变更必须可重建。
+  'session/workspace_changed',
   // S2-b-1（2026-11-30）：审批调用级挂起快照的生命周期审计（saved / hit / miss；log-only）
   'session/suspension',
   // 2026-10-07（`.trae/specs/pattern-catalog-reachability-and-persistence.md`）：

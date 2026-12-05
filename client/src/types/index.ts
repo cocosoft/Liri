@@ -13,6 +13,8 @@ export type {
   ApprovalMode,
   SessionPermissionMode,
   ReplyEffortLevel,
+  SessionWorkspaceInfo,
+  SessionWorkspaceSource,
 } from "./session";
 
 // ─── 事件溯源（M1） ───

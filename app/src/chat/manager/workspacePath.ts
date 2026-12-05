@@ -23,7 +23,12 @@ import {
   resolveProjectRoot,
   resolveSessionWorkspaceDir,
 } from '@openliri/infra/environment';
+import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope';
 import { resolveSessionWorkspacePath } from '../services/toolCwdScope';
+import {
+  resolveSessionWorkspaceInfo,
+  type ResolvedSessionWorkspaceInfo,
+} from '../services/sessionWorkspaceInfo';
 import {
   getProjectSandboxPath,
   type ProjectStoreLike,
@@ -96,6 +101,44 @@ export function resolveRegisteredSessionWorkspace(
     getSessionWorkspacePath(registeredHost, sessionId) ??
     bareSessionWorkspace(sessionId)
   );
+}
+
+/** 冷会话（未载入内存）解析项目 sandboxPath 时的 store 缓存（实例级） */
+const coldProjectSandboxStoreRef: { current?: ProjectStoreLike } = {};
+
+/**
+ * 2026-12-05：会话工作目录**生效快照**（来源 + 生效 cwd + 可用性）。
+ *
+ * 与工具面共用同一解析口径（`resolveSessionWorkspaceInfo` 内部复用
+ * `resolveSessionWorkspacePath`）；**不**回写 metadata（来源判定不能被回写污染）。
+ * 项目 sandboxPath 走已注册宿主的 store 缓存（冷会话用模块级缓存兜底）。
+ */
+export function resolveSessionWorkspaceInfoFromMetadata(input: {
+  sessionId: string;
+  metadata: Record<string, unknown> | undefined;
+}): ResolvedSessionWorkspaceInfo {
+  const cacheRef =
+    registeredHost?.projectSandboxStoreRef ?? coldProjectSandboxStoreRef;
+  return resolveSessionWorkspaceInfo({
+    sessionId: input.sessionId,
+    metadata: input.metadata,
+    getProjectSandboxPath: (projectId) =>
+      getProjectSandboxPath({ cacheRef }, projectId),
+    principal: getRequestPrincipal(),
+  });
+}
+
+/** 已注册宿主 + 会话已载入时的生效快照；未注册 / 未载入 ⇒ `undefined` */
+export function resolveRegisteredSessionWorkspaceInfo(
+  sessionId?: string
+): ResolvedSessionWorkspaceInfo | undefined {
+  if (!registeredHost || !sessionId) return undefined;
+  const session = registeredHost.getSession(sessionId);
+  if (!session) return undefined;
+  return resolveSessionWorkspaceInfoFromMetadata({
+    sessionId,
+    metadata: session.metadata as Record<string, unknown> | undefined,
+  });
 }
 
 /**

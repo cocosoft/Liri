@@ -101,6 +101,16 @@ export const INSIGHTS_SLOW_OPERATION_THRESHOLD_MS =
  */
 export const PENDING_INTERACTION_TTL_MS = 5 * 60 * 1000;
 
+/**
+ * 系统提示 Git 上下文缓存 TTL（毫秒）。
+ *
+ * 口径（2026-12-05）：`gitContext` 段每轮可能重算，但同一目录的 `git status` / `branch`
+ * 无需每轮起子进程；30s 为"同一轮多次组装不重复调用"与"状态足够新"的折中。
+ *
+ * @kind A
+ */
+export const GIT_CONTEXT_CACHE_TTL_MS = 30 * 1000;
+
 /** 时间换算：1 秒（毫秒） @kind A */
 export const MS_PER_SECOND = 1000;
 /** 时间换算：1 分钟（毫秒） @kind A */

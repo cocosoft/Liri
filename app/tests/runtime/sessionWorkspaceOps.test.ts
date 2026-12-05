@@ -1,0 +1,137 @@
+/**
+ * 2026-12-05（会话工作目录显示与修改）：CoreAPI 端口的行为守卫。
+ *
+ * 覆盖：
+ *   - `getSessionWorkspaceInfo`：返回与工具面同源的生效目录 + 流式态；
+ *   - `updateSessionWorkspace`：成功写 metadata 并落 `session/workspace_changed` 事件；
+ *   - fail-closed：流式中 / 严格边界会话拒绝（409 语义）、会话不存在（404 语义）。
+ */
+import { describe, it, expect, beforeAll, afterAll, vi } from 'bun:test';
+import { mkdirSync, rmSync } from 'fs';
+import { join } from 'path';
+import { tmpdir } from 'os';
+import { randomUUID } from 'crypto';
+import type { ChatManager } from '@modules/chat';
+import { CoreAPIImpl } from '../../src/runtime/api/CoreAPIImpl.js';
+
+const base = join(tmpdir(), `session-workspace-ops-${randomUUID()}`);
+const live = join(base, 'live');
+const next = join(base, 'next');
+
+beforeAll(() => {
+  mkdirSync(live, { recursive: true });
+  mkdirSync(next, { recursive: true });
+});
+
+afterAll(() => {
+  try {
+    rmSync(base, { recursive: true, force: true });
+  } catch {
+    /* best-effort */
+  }
+});
+
+function setup(options: {
+  metadata?: Record<string, unknown> | null;
+  streaming?: boolean;
+}) {
+  const metadata = options.metadata === null ? null : (options.metadata ?? {});
+  const memorySession = metadata ? { id: 'sess-1', metadata } : undefined;
+  const persisted = metadata ? { id: 'sess-1', metadata } : null;
+  const appendStreamEvent = vi.fn(async () => undefined);
+  const updateSession = vi.fn(async () => undefined);
+  const chatManager = {
+    getSessions: () => (memorySession ? [memorySession] : []),
+    getSessionGateway: () => ({
+      getSession: async () => persisted,
+      updateSession,
+    }),
+    isSessionStreaming: () => options.streaming === true,
+    appendStreamEvent,
+  } as unknown as ChatManager;
+  const api = new CoreAPIImpl({ chatManager });
+  return { api, metadata, appendStreamEvent, updateSession };
+}
+
+describe('getSessionWorkspaceInfo', () => {
+  it('会话自定义目录 ⇒ source=session + 生效目录 + 流式态', async () => {
+    const { api } = setup({ metadata: { workspacePath: live } });
+    const info = await api.getSessionWorkspaceInfo('sess-1');
+    expect(info?.effectiveCwd).toBe(live);
+    expect(info?.source).toBe('session');
+    expect(info?.configuredWorkspace).toBe(live);
+    expect(info?.status).toBe('ok');
+    expect(info?.isStreaming).toBe(false);
+  });
+
+  it('会话不存在 ⇒ undefined（handler 映射 404）', async () => {
+    const { api } = setup({ metadata: null });
+    expect(await api.getSessionWorkspaceInfo('sess-1')).toBeUndefined();
+  });
+});
+
+describe('updateSessionWorkspace', () => {
+  it('成功 ⇒ 写 metadata、重算快照并落审计事件', async () => {
+    const { api, metadata, appendStreamEvent, updateSession } = setup({
+      metadata: { workspacePath: live },
+    });
+    const result = await api.updateSessionWorkspace('sess-1', next);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.workspace.effectiveCwd).toBe(next);
+      expect(result.workspace.source).toBe('session');
+    }
+    expect(metadata?.workspacePath).toBe(next);
+    expect(updateSession).toHaveBeenCalled();
+    expect(appendStreamEvent).toHaveBeenCalledWith(
+      'sess-1',
+      expect.objectContaining({
+        type: 'session/workspace_changed',
+        data: expect.objectContaining({
+          workspacePath: next,
+          source: 'session',
+          effectiveCwd: next,
+        }),
+      })
+    );
+  });
+
+  it('null ⇒ 清除会话覆盖（回落裸会话兜底）', async () => {
+    const { api, metadata } = setup({ metadata: { workspacePath: live } });
+    const result = await api.updateSessionWorkspace('sess-1', null);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.workspace.configuredWorkspace).toBeNull();
+      expect(result.workspace.source).toBe('bare-default');
+    }
+    expect(metadata && 'workspacePath' in metadata).toBe(false);
+  });
+
+  it('流式中 ⇒ 拒绝（不写 metadata、不落事件）', async () => {
+    const { api, metadata, appendStreamEvent } = setup({
+      metadata: { workspacePath: live },
+      streaming: true,
+    });
+    const result = await api.updateSessionWorkspace('sess-1', next);
+    expect(result).toEqual({ ok: false, reason: 'turn_in_progress' });
+    expect(metadata?.workspacePath).toBe(live);
+    expect(appendStreamEvent).not.toHaveBeenCalled();
+  });
+
+  it('严格边界会话 ⇒ 拒绝（任务隔离区管理）', async () => {
+    const { api, metadata } = setup({
+      metadata: { workspacePath: live, workspaceStrict: true },
+    });
+    const result = await api.updateSessionWorkspace('sess-1', next);
+    expect(result).toEqual({ ok: false, reason: 'strict' });
+    expect(metadata?.workspacePath).toBe(live);
+  });
+
+  it('会话不存在 ⇒ not_found', async () => {
+    const { api } = setup({ metadata: null });
+    expect(await api.updateSessionWorkspace('sess-1', next)).toEqual({
+      ok: false,
+      reason: 'not_found',
+    });
+  });
+});

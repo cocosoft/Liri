@@ -4,6 +4,7 @@ import type {
   Session,
   SessionPermissionMode,
   SessionStatus,
+  SessionWorkspaceInfo,
 } from "../types";
 import { http as apiHttp, unwrapOrThrow } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
@@ -873,6 +874,32 @@ export const sessionService = {
       .catch(() => null);
   },
 
+  /**
+   * 2026-12-05（会话工作目录显示与修改）：生效工作目录快照。
+   *
+   * HTTP-only（无 Tauri IPC）：接口不可用 ⇒ `null`（调用方显示"未知"，不臆造目录）。
+   */
+  getWorkspaceInfo: async (
+    id: string,
+  ): Promise<SessionWorkspaceInfo | null> => {
+    try {
+      const res = await apiHttp.get<SessionWorkspaceInfo>(
+        ENDPOINTS.session.workspace(id),
+      );
+      if (res.ok) {
+        _isUsingFallback = false;
+        return res.data;
+      }
+      logger.warn("获取会话工作目录失败", { id, error: res.error });
+    } catch (e) {
+      handleClientError(e, {
+        module: "services:session",
+        action: "getWorkspaceInfo",
+      });
+    }
+    return null;
+  },
+
   getMessages: (sessionId: string): Promise<Message[]> => {
     return getOTelTracing().asyncWrap(
       "services:session:getMessages",
@@ -1179,8 +1206,9 @@ export const sessionService = {
       /**
        * P0-1（2026-11-05）：会话工作区**重新定位**（绝对路径；后端校验「已存在目录」）。
        * 用户在工作区失效提示条里选中新目录后写入，下一轮工具 cwd 即跟随。
+       * 2026-12-05：`null` = 清除会话覆盖（回落到项目目录 / 兜底目录）。
        */
-      workspacePath?: string;
+      workspacePath?: string | null;
     },
   ): Promise<boolean> => {
     try {

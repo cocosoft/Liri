@@ -289,6 +289,45 @@ export interface SessionCreateParams {
   metadata?: Record<string, unknown>;
 }
 
+/**
+ * 2026-12-05（会话工作目录显示与修改）：生效工作目录的来源。
+ * - `session` = 会话自定义（`metadata.workspacePath`）
+ * - `project` = 项目目录（`projectId → sandboxPath`）
+ * - `bare-default` = 平台兜底（编译版会话目录 / 开发版项目根 / 租户工作区）
+ */
+export type SessionWorkspaceSource = 'session' | 'project' | 'bare-default';
+
+/**
+ * 2026-12-05：会话工作目录**生效快照**（`GET /v1/sessions/:id/workspace` 的响应体）。
+ *
+ * 与工具执行 cwd / 系统提示使用的目录**同源**（`chat/services/sessionWorkspaceInfo`）。
+ */
+export interface SessionWorkspaceInfo {
+  /** 工具下一次执行实际使用的 cwd */
+  effectiveCwd: string;
+  source: SessionWorkspaceSource;
+  /** 会话级覆盖（`metadata.workspacePath`，仅绝对路径）；null = 无覆盖 */
+  configuredWorkspace: string | null;
+  projectId: string | null;
+  /** 主根 + 用户已批准的追加根 */
+  roots: string[];
+  /** 生效目录是否可用（存在且为目录） */
+  status: 'ok' | 'missing';
+  /** 严格边界会话（AlwaysOn 隔离轮）⇒ 只读 */
+  strict: boolean;
+  /** 该会话当前是否正在流式输出（流式中禁止修改目录） */
+  isStreaming: boolean;
+}
+
+/** 2026-12-05：修改会话工作目录的结果（供 HTTP 映射 404 / 409） */
+export type UpdateSessionWorkspaceResult =
+  | { ok: true; workspace: SessionWorkspaceInfo }
+  | {
+      ok: false;
+      /** `turn_in_progress` = 会话正在输出（流式中禁止修改） */
+      reason: 'not_found' | 'turn_in_progress' | 'strict';
+    };
+
 /** Agent 任务参数 */
 export interface AgentTaskParams {
   description: string;
@@ -616,6 +655,27 @@ export interface CoreAPI {
   getSession(sessionId: string): Promise<SessionInfo | undefined>;
 
   /**
+   * 2026-12-05：会话工作目录**生效快照**（只读）。
+   *
+   * 与工具执行 cwd / 系统提示同源解析；会话不存在（含跨身份）⇒ `undefined`（handler 映射 404）。
+   */
+  getSessionWorkspaceInfo(
+    sessionId: string
+  ): Promise<SessionWorkspaceInfo | undefined>;
+
+  /**
+   * 2026-12-05：修改**当前会话**工作目录（仅写 `metadata.workspacePath`）。
+   *
+   * - `workspacePath: null` ⇒ 清除会话覆盖，回落到项目目录 / 兜底目录；
+   * - 会话不存在 ⇒ `not_found`；流式中 ⇒ `busy`；严格边界会话 ⇒ `strict`（均 409）；
+   * - 成功时追加 `session/workspace_changed` 事件并返回变更后的生效快照。
+   */
+  updateSessionWorkspace(
+    sessionId: string,
+    workspacePath: string | null
+  ): Promise<UpdateSessionWorkspaceResult>;
+
+  /**
    * P2-7 / G4（2026-09-25）：**派生一致性校验**（比对纯事件派生基线 vs 落盘投影）。
    *
    * **只报告事实、不改写**（自动修复会掩盖根因）。`available=false` 表示该会话
@@ -782,8 +842,9 @@ export interface CoreAPI {
        *
        * 仅用于"项目重新定位"时把 `metadata.workspacePath === 旧路径` 的会话**同步跟随**到新路径；
        * 常规客户端切换工作区仍走请求体 `workspace_path`（见 `resolveRequestWorkspaceUpdate`）。
+       * 2026-12-05：`null` = 清除会话覆盖（回落到项目目录 / 裸会话兜底）。
        */
-      workspacePath?: string;
+      workspacePath?: string | null;
     }
   ): Promise<void>;
 

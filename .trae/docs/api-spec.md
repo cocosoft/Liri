@@ -229,7 +229,8 @@
 | GET | `/v1/sessions/current` | ✅ | `sessionService.getCurrent` |
 | GET | `/v1/sessions/{id}` | ✅ | `sessionService.get` |
 | PUT | `/v1/sessions/{id}` | ✅ | `sessionService.rename` |
-| PATCH | `/v1/sessions/{id}/meta` | ✅ M1-T1.3 | `sessionService.updateSessionMeta` / `sessionService.setPinned`（body `{ model?, provider_id?, workspace_id?, tasks_override?, pinned?, work_mode?, tool_profile? }`；**pinned-only 更新不 touch updatedAt**，防列表重排；`pinned` 必须严格 boolean，非法值 400；`work_mode` 取值 `plan`\|`do`（写入会话 `metadata.workMode`，配置类字段会 touch updatedAt），非法值 400；**`tool_profile`（P4b，2026-10-16）**：字符串数组，元素须为已登记能力标签（`tools/toolProfile.ts` 的 `TOOL_PROFILE_CATEGORIES` 键集，当前 `media`\|`coding`）⇒ 写入会话 `metadata.toolProfile`，经 `resolveToolProfileCategories()` 把对应工具类别追加进本会话可见白名单（TG-4）；非数组 / 含非字符串 / 含未登记标签 ⇒ **400**（fail loud，不静默忽略）；配置类字段会 touch updatedAt；**程序化写入口**——用户级可见性控制仍走 `PUT /v1/settings/tools`；驱动侧栏「固定到顶部」持久化 + 会话列表置顶排序 + 输入区 Plan/Do 切换） |
+| PATCH | `/v1/sessions/{id}/meta` | ✅ M1-T1.3 | `sessionService.updateSessionMeta` / `sessionService.setPinned`（body `{ model?, provider_id?, workspace_id?, tasks_override?, pinned?, work_mode?, tool_profile?, workspace_path? }`；**pinned-only 更新不 touch updatedAt**，防列表重排；`pinned` 必须严格 boolean，非法值 400；`work_mode` 取值 `plan`\|`do`（写入会话 `metadata.workMode`，配置类字段会 touch updatedAt），非法值 400；**`tool_profile`（P4b，2026-10-16）**：字符串数组，元素须为已登记能力标签（`tools/toolProfile.ts` 的 `TOOL_PROFILE_CATEGORIES` 键集，当前 `media`\|`coding`）⇒ 写入会话 `metadata.toolProfile`，经 `resolveToolProfileCategories()` 把对应工具类别追加进本会话可见白名单（TG-4）；非数组 / 含非字符串 / 含未登记标签 ⇒ **400**（fail loud，不静默忽略）；配置类字段会 touch updatedAt；**程序化写入口**——用户级可见性控制仍走 `PUT /v1/settings/tools`；驱动侧栏「固定到顶部」持久化 + 会话列表置顶排序 + 输入区 Plan/Do 切换；**`workspace_path`（2026-12-05）**：绝对路径 + 已存在目录，写入会话 `metadata.workspacePath`；`null` = **清除会话覆盖**（回落到项目目录 / 兜底目录）；流式中 / 严格边界会话 ⇒ **409**（`SESSION_STREAMING` / `WORKSPACE_STRICT`）；成功响应追加 `workspace`（同 `GET .../workspace` 载荷）并落 `session/workspace_changed` 事件） |
+| GET | `/v1/sessions/{id}/workspace` | ✅ **2026-12-05 新增** | `sessionService.getWorkspaceInfo`（头部「工作目录」chip）。返回 `{ effectiveCwd, source: 'session'\|'project'\|'bare-default', configuredWorkspace, projectId, roots, status: 'ok'\|'missing', strict, isStreaming }`；与工具实际 cwd / 系统提示同源解析（`chat/services/sessionWorkspaceInfo`）；会话不存在 / 跨身份 ⇒ 404 |
 | DELETE | `/v1/sessions/{id}` | ✅ | `sessionService.delete`（**M2-T2.2** 级联：会话删除 → 引擎中止 ✓ → 孤儿审批项关闭（pending/processing → dismissed，/v1/inbox 不残留可答复项）→ 检查点/事件日志/协商状态清理 ✓；通道为 bot 级长连接，无 per-session 订阅需退订） |
 | POST | `/v1/sessions/{id}/switch` | ✅ | `sessionService.switch` |
 | GET | `/v1/sessions/{id}/messages` | ✅ | `sessionService.getMessages` / `sessionService.loadConversation`（KB-LONG-SESSION：支持 `?limit&before` 分页——`limit>0` 取末尾 limit 条并返回 `{ messages, hasMore }`，`before` 为 lastEventSeq 游标加载更早；不传 limit 返回数组全量，兼容旧格式） |
@@ -993,6 +994,7 @@ data: {"type":"done","result":{...}}
 | | `delete` | `DELETE /v1/sessions/{id}` | `delete_session` | ✅ |
 | | `rename` | `PUT /v1/sessions/{id}` | `rename_session` | ✅ |
 | | `updateSessionMeta` | `PATCH /v1/sessions/{id}/meta` | — | ✅ (HTTP only) |
+| | `getWorkspaceInfo` | `GET /v1/sessions/{id}/workspace` | — | ✅ (HTTP only, 2026-12-05；工作目录 chip) |
 | | `setPinned` | `PATCH /v1/sessions/{id}/meta`（pinned-only） | — | ✅ (HTTP only) |
 | | `getCurrent` | `GET /v1/sessions/current` | `get_current_session` | ✅ |
 | | `get` | `GET /v1/sessions/{id}` | `get_session` | ❌ |

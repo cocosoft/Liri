@@ -28,4 +28,12 @@ export interface MemorySessionContext {
 
   /** 关联的项目 ID（用于注入项目上下文到 system prompt） */
   projectId?: string;
+
+  /**
+   * 2026-12-05（P1-5）：会话工作区（绝对路径）。
+   *
+   * 系统提示的 git / AGENTS.md / 项目信息 / 工具约定按此目录读取 —— 必须与工具实际 cwd
+   * 同源，否则模型看到的是「另一个目录」。
+   */
+  workspacePath?: string;
 }

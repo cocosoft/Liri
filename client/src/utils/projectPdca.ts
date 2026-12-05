@@ -36,6 +36,34 @@ export function toOrchestrationSessionTitleSnippet(
   return text.length > maxChars ? `${text.slice(0, maxChars)}…` : text;
 }
 
+/**
+ * 编排终态文案键（**phase / status 两个字段共用**）。
+ *
+ * 后端判终态口径是「phase ∈ 终态 或 status ∈ 终态」（`PDCA_TERMINAL_PHASES` /
+ * `PDCA_TERMINAL_STATUSES`）；前端此前只看 phase ⇒ `phase=execute, status=abort`
+ * 的历史任务被误判为“进行中”（验收实测）。本表即前端唯一终态词汇来源。
+ */
+export const PROJECT_PDCA_TERMINAL_LABEL_KEY: Record<string, string> = {
+  completed: "projects.pdcaTerminalCompleted",
+  abort: "projects.pdcaTerminalAbort",
+  failed: "projects.pdcaTerminalFailed",
+};
+
+const PROJECT_PDCA_TERMINAL_VALUES = new Set(
+  Object.keys(PROJECT_PDCA_TERMINAL_LABEL_KEY),
+);
+
+/** 任务是否终态：phase 或 status 任一命中终态词汇 */
+export function isTerminalProjectPdcaTask(task: {
+  phase?: string;
+  status?: string;
+}): boolean {
+  return (
+    (task.phase ? PROJECT_PDCA_TERMINAL_VALUES.has(task.phase) : false) ||
+    (task.status ? PROJECT_PDCA_TERMINAL_VALUES.has(task.status) : false)
+  );
+}
+
 /** 主链 taskId 形如 `pdca_<base36>`；阶段子任务追加 `_<phase>` 后缀 */
 export function isRootPdcaTaskId(taskId: string): boolean {
   return taskId.startsWith("pdca_") && taskId.split("_").length === 2;

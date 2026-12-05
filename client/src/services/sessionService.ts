@@ -888,7 +888,7 @@ export const sessionService = {
       );
       if (res.ok) {
         _isUsingFallback = false;
-        return res.data;
+        return res.data ?? null;
       }
       logger.warn("获取会话工作目录失败", { id, error: res.error });
     } catch (e) {

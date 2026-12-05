@@ -71,6 +71,12 @@ export interface ChatEventLogStoreDeps {
    * `awaiting_approval` 占位不计入终态（批准后仍需写真实结果）。
    */
   getToolResultCallIds: () => Set<string>;
+  /**
+   * 2026-12-05：toolCallId → 工具名（与宿主共享同一 Map 实例）。
+   *
+   * 来源 `assistant/tool_call.name`，供 `tool/result` 事件回填缺失的 `toolName`。
+   */
+  getToolCallNameMap: () => Map<string, string>;
 }
 
 /** `session_lookup` 入参（对外契约，宿主转发共用） */
@@ -299,11 +305,15 @@ export class ChatEventLogStore {
       // toolCallId→seq 映射，保证后续 tool/result 事件的 callSeq 能正确回填
       // （与 `ChatManager._appendEventsForMessage` 中的回填逻辑保持一致）。
       if (result.ok && event.type === 'assistant/tool_call') {
-        const data = event.data as { toolCallId: string };
+        const data = event.data as { toolCallId: string; name?: string };
         if (data.toolCallId) {
           // TR-19 修复（2026-09-22）：`append` **不写回** `event.seq`（调用方通常传 0 =
           // 交由 mutex 原子分配）⇒ 必须取返回值，消除两处口径不一致。
           this.deps.getToolCallSeqMap().set(data.toolCallId, result.tailSeq);
+          // 2026-12-05：同步登记工具名，供后续 tool/result 回填 `toolName`。
+          if (data.name) {
+            this.deps.getToolCallNameMap().set(data.toolCallId, data.name);
+          }
         }
       }
       // 2026-12-05：实时写入的终态 tool/result 同样登记，供重复持久化时幂等跳过。
@@ -552,6 +562,7 @@ export class ChatEventLogStore {
     const rebuilt = this.deps.getToolCallSeqMapRebuilt();
     const seqMap = this.deps.getToolCallSeqMap();
     const resultCallIds = this.deps.getToolResultCallIds();
+    const nameMap = this.deps.getToolCallNameMap();
     if (rebuilt.has(sessionId)) return;
     try {
       const eventLog = this.getOrCreateEventLog(sessionId);
@@ -564,8 +575,12 @@ export class ChatEventLogStore {
         const batch = await eventLog.read({ fromSeq, limit: 10000 });
         for (const e of batch) {
           if (e.type === 'assistant/tool_call') {
-            const d = e.data as { toolCallId?: string };
-            if (d.toolCallId) seqMap.set(d.toolCallId, e.seq);
+            const d = e.data as { toolCallId?: string; name?: string };
+            if (d.toolCallId) {
+              seqMap.set(d.toolCallId, e.seq);
+              // 2026-12-05：同步重建工具名映射（重启后回填 `toolName` 的依据）。
+              if (d.name) nameMap.set(d.toolCallId, d.name);
+            }
           } else if (e.type === 'tool/result') {
             // 2026-12-05：同步重建「已有终态结果」集合（重放幂等判据）。
             const d = e.data as { toolCallId?: string; result?: unknown };

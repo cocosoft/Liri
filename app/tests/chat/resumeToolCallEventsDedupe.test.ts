@@ -30,6 +30,7 @@ function makePersistence(log: EventLogStorage): ChatMessagePersistence {
     rebuildToolCallSeqMap: async () => {},
     toolCallSeqMap: new Map(),
     toolResultCallIds: new Set<string>(),
+    toolCallNameMap: new Map<string, string>(),
     requestReconcile: () => {},
     pendingPersistPromises: new Set(),
     createAssistantMessage: () => ({}) as never,

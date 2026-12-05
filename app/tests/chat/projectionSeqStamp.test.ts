@@ -50,6 +50,7 @@ function makeHarness(sessionId: string): Harness {
     rebuildToolCallSeqMap: async () => {},
     toolCallSeqMap: new Map<string, number>(),
     toolResultCallIds: new Set<string>(),
+    toolCallNameMap: new Map<string, string>(),
     requestReconcile: () => {},
     pendingPersistPromises: new Set<Promise<void>>(),
     createAssistantMessage: () => ({}) as never,

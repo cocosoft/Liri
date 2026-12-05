@@ -109,16 +109,22 @@ describe('appendEventsForMessage：重放幂等（集成）', () => {
 
     const toolCallSeqMap = new Map<string, number>();
     const toolResultCallIds = new Set<string>();
+    const toolCallNameMap = new Map<string, string>();
     const persistence = new ChatMessagePersistence({
       chatSessions: new Map(),
       sessionGateway: {} as never,
       getOrCreateEventLog: () => log,
       rebuildToolCallSeqMap: async () => {
         for (const e of await log.read()) {
-          const d = e.data as { toolCallId?: string; result?: unknown };
+          const d = e.data as {
+            toolCallId?: string;
+            result?: unknown;
+            name?: string;
+          };
           if (!d.toolCallId) continue;
           if (e.type === 'assistant/tool_call') {
             toolCallSeqMap.set(d.toolCallId, e.seq);
+            if (d.name) toolCallNameMap.set(d.toolCallId, d.name);
           } else if (e.type === 'tool/result') {
             toolResultCallIds.add(d.toolCallId);
           }
@@ -126,6 +132,7 @@ describe('appendEventsForMessage：重放幂等（集成）', () => {
       },
       toolCallSeqMap,
       toolResultCallIds,
+      toolCallNameMap,
       requestReconcile: () => {},
       pendingPersistPromises: new Set(),
       createAssistantMessage: () => ({}) as never,
@@ -149,5 +156,75 @@ describe('appendEventsForMessage：重放幂等（集成）', () => {
     );
     expect(results).toHaveLength(1);
     expect((results[0]!.data as { result?: string }).result).toBe('原结果');
+  });
+
+  it('新 tool/result 事件回填 assistant/tool_call 的工具名', async () => {
+    const sid = 'sess-name';
+    mkdirSync(join(dir, 'default', sid), { recursive: true });
+    const log = new EventLogStorage(sid, 'default', dir);
+
+    // 流式路径已实时写入 tool_call（带 name），TAOR 持久化的 tool 消息 metadata 无 toolName
+    await log.append({
+      type: 'assistant/tool_call',
+      schemaVersion: 1,
+      seq: 0,
+      time: Date.now(),
+      sessionId: sid,
+      data: {
+        toolCallId: 'call_named',
+        name: 'glob',
+        args: { pattern: '*.ts' },
+      },
+    });
+
+    const toolCallSeqMap = new Map<string, number>();
+    const toolResultCallIds = new Set<string>();
+    const toolCallNameMap = new Map<string, string>();
+    const persistence = new ChatMessagePersistence({
+      chatSessions: new Map(),
+      sessionGateway: {} as never,
+      getOrCreateEventLog: () => log,
+      rebuildToolCallSeqMap: async () => {
+        for (const e of await log.read()) {
+          const d = e.data as {
+            toolCallId?: string;
+            result?: unknown;
+            name?: string;
+          };
+          if (!d.toolCallId) continue;
+          if (e.type === 'assistant/tool_call') {
+            toolCallSeqMap.set(d.toolCallId, e.seq);
+            if (d.name) toolCallNameMap.set(d.toolCallId, d.name);
+          } else if (e.type === 'tool/result') {
+            toolResultCallIds.add(d.toolCallId);
+          }
+        }
+      },
+      toolCallSeqMap,
+      toolResultCallIds,
+      toolCallNameMap,
+      requestReconcile: () => {},
+      pendingPersistPromises: new Set(),
+      createAssistantMessage: () => ({}) as never,
+      getStreamTailSeq: async () => log.getTailSeq(),
+    } as never);
+
+    await persistence.appendEventsForMessage(sid, {
+      id: 'msg-tool-named',
+      role: 'tool',
+      toolCallId: 'call_named',
+      sessionId: sid,
+      content: '结果正文',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as unknown as Message);
+
+    const result = (await log.read()).find(
+      (e) =>
+        e.type === 'tool/result' &&
+        (e.data as { toolCallId?: string }).toolCallId === 'call_named'
+    );
+    expect(result).toBeDefined();
+    expect((result!.data as { toolName?: string }).toolName).toBe('glob');
   });
 });

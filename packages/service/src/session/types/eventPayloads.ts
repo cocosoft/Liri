@@ -838,6 +838,21 @@ export interface LiriEventMap {
   };
 
   /**
+   * 会话工作目录变更（2026-12-05，方案 `会话工作目录显示与修改-方案.md` §5.3）。
+   *
+   * 为什么需要：工具 cwd 与系统提示的 git / AGENTS.md / 项目信息都跟随该目录；
+   * 用户改目录后，模型可见输入的基准发生变化 ⇒ 必须能从持久层重建（log-only，不入消息 surface）。
+   */
+  'session/workspace_changed': {
+    /** 显式写入的会话工作区；`null` = 清除会话覆盖（回落到项目目录 / 平台兜底） */
+    workspacePath: string | null;
+    /** 变更后的生效来源 */
+    source: 'session' | 'project' | 'bare-default';
+    /** 变更后的生效 cwd（与工具面同一解析结果） */
+    effectiveCwd: string;
+  };
+
+  /**
    * 审批「调用级挂起」快照的生命周期审计（S2-b-1，2026-11-30；log-only，不入消息 surface）。
    *
    * 立项理由 = **可观测**：快照是进程内的优化面，"存了没有 / 命中没有 / 为什么没命中"

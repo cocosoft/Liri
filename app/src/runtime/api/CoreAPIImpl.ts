@@ -72,6 +72,8 @@ import type {
   ToolInfo,
   SessionInfo,
   SessionCreateParams,
+  SessionWorkspaceInfo,
+  UpdateSessionWorkspaceResult,
   AgentTaskParams,
   AgentProgress,
   AgentResult,
@@ -855,6 +857,89 @@ export class CoreAPIImpl implements CoreAPI {
 
   async getSession(sessionId: string): Promise<SessionInfo | undefined> {
     return this.sessionAgentOps.getSession(sessionId);
+  }
+
+  /**
+   * 2026-12-05（会话工作目录显示与修改）：生效工作目录快照。
+   *
+   * 分层：解析实现属 app 层（`chat/manager/workspacePath`），本文件是 service→app 的
+   * sanctioned 缝 ⇒ 沿用本仓既有动态导入口径（同 `getToolsPort()`）。
+   */
+  async getSessionWorkspaceInfo(
+    sessionId: string
+  ): Promise<SessionWorkspaceInfo | undefined> {
+    const chat = this.chatManager;
+    const memory = chat.getSessions().find((s) => s.id === sessionId);
+    let metadata = memory?.metadata as Record<string, unknown> | undefined;
+    if (!memory) {
+      const stored = await chat.getSessionGateway().getSession(sessionId);
+      if (!stored) return undefined;
+      metadata = stored.metadata as Record<string, unknown> | undefined;
+    }
+    const workspaceModule = await import('@modules/chat/manager/workspacePath');
+    const resolved =
+      workspaceModule.resolveRegisteredSessionWorkspaceInfo(sessionId) ??
+      workspaceModule.resolveSessionWorkspaceInfoFromMetadata({
+        sessionId,
+        metadata,
+      });
+    return {
+      ...resolved,
+      isStreaming: chat.isSessionStreaming(sessionId),
+    };
+  }
+
+  /**
+   * 2026-12-05：修改当前会话工作目录（`null` = 清除会话覆盖）。
+   *
+   * 与 UI 同口径的 fail-closed：流式中 / 严格边界会话拒绝（409），会话不存在 404。
+   * 成功追加 `session/workspace_changed` 事件（log-only，供重启后重建 UI 状态）。
+   */
+  async updateSessionWorkspace(
+    sessionId: string,
+    workspacePath: string | null
+  ): Promise<UpdateSessionWorkspaceResult> {
+    const chat = this.chatManager;
+    const memory = chat.getSessions().find((s) => s.id === sessionId);
+    const stored = memory
+      ? undefined
+      : await chat.getSessionGateway().getSession(sessionId);
+    if (!memory && !stored) return { ok: false, reason: 'not_found' };
+    const metadata = (memory ?? stored)?.metadata as
+      | Record<string, unknown>
+      | undefined;
+    if (metadata?.workspaceStrict === true)
+      return { ok: false, reason: 'strict' };
+    if (chat.isSessionStreaming(sessionId)) {
+      return { ok: false, reason: 'turn_in_progress' };
+    }
+
+    await this.sessionAgentOps.updateSessionMeta(sessionId, { workspacePath });
+    const workspace = await this.getSessionWorkspaceInfo(sessionId);
+    if (!workspace) return { ok: false, reason: 'not_found' };
+
+    try {
+      await chat.appendStreamEvent(sessionId, {
+        type: 'session/workspace_changed',
+        // seq 0 ⇒ 交 EventLog 在 mutex 内原子分配（与标题事件同口径）
+        seq: 0,
+        time: Date.now(),
+        sessionId,
+        data: {
+          workspacePath,
+          source: workspace.source,
+          effectiveCwd: workspace.effectiveCwd,
+        },
+      } as LiriEvent);
+    } catch (err) {
+      /* @ignore-catch — 审计事件写入失败不阻断目录变更主流程 */
+      logger.warn('session/workspace_changed 事件写入失败（不影响目录变更）', {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    return { ok: true, workspace };
   }
 
   // ---- B2 纯搬迁（2026-10-05）：以下「消息读取 / 事件派生 / 派生校验 / 事件流 / 审批块」

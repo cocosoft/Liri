@@ -322,6 +322,12 @@ export interface LiriEventMap {
     title: string;
     source: "preliminary" | "final" | "manual";
   };
+  // 2026-12-05（会话工作目录显示与修改）：工作目录变更审计（log-only；镜像 app 侧同名载荷）
+  "session/workspace_changed": {
+    workspacePath: string | null;
+    source: "session" | "project" | "bare-default";
+    effectiveCwd: string;
+  };
   // S2-b-1（2026-11-30）：审批调用级挂起快照的生命周期审计（log-only；镜像 app 侧同名载荷）
   "session/suspension": {
     phase: "saved" | "hit" | "miss";

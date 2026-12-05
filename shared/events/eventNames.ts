@@ -114,6 +114,10 @@ export const LIRI_EVENT_NAMES = [
   'evolution/applied',
   // ─── 标题（D5，2026-08-24：标题事件化，log-only 不入消息 surface） ───
   'session/title',
+  // 2026-12-05（会话工作目录显示与修改）：工作目录变更审计。
+  // 工具 cwd 与系统提示（git/AGENTS/项目信息）都跟它走，属"模型可见输入"的基准变更 ⇒
+  // 必须可从持久层重建（log-only，不入消息 surface）。
+  'session/workspace_changed',
   // S2-b-1（2026-11-30）：审批「调用级挂起」快照的生命周期审计 —— saved / hit / miss
   // （expired 暂只有 logger，见 `.trae/architecture` 证据条目）。log-only：它描述的是
   // "暂停时的模型输入有没有被复用"，不是模型看到的内容；输入本身仍由

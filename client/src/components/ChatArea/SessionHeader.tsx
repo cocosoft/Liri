@@ -4,6 +4,8 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { useChatStore } from "../../stores/chat";
 import { toastSuccess } from "../../stores/toastStore";
 import { sessionService } from "../../services/sessionService";
+// 2026-12-05（会话工作目录显示与修改）：头部常驻目录 chip
+import WorkspaceChip from "./WorkspaceChip";
 import type { Message } from "../../types";
 import { getMessageSearchText } from "../../utils/messageText";
 import { decodeToolResultContent } from "../../utils/toolResultText";
@@ -621,8 +623,9 @@ function SessionHeader({ inline = false }: { inline?: boolean } = {}) {
         )}
       </div>
 
-      {/* 右侧：导出按钮 */}
+      {/* 右侧：工作目录 chip + 导出按钮 */}
       <div className="flex items-center gap-1 flex-shrink-0">
+        {currentSession && <WorkspaceChip sessionId={currentSession.id} />}
         {/* 导出按钮 */}
         {currentSession && (
           <div ref={exportRef} className="relative flex-shrink-0">

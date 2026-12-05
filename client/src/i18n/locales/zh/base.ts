@@ -1018,6 +1018,28 @@ const zhBase = {
     workspaceRelocateUnavailable:
       "当前环境无法打开目录选择器，请在桌面客户端中操作。",
     workspaceRelocateFailed: "重新定位失败：目标目录不可用或保存失败。",
+    // 2026-12-05（会话工作目录显示与修改）：头部目录 chip
+    workspaceChip: {
+      label: "工作目录",
+      aria: "当前会话工作目录：{{path}}",
+      hint: "点击查看或修改本会话的工作目录",
+      loading: "工作目录…",
+      source: "来源",
+      sourceSession: "会话自定义",
+      sourceProject: "项目目录",
+      sourceBare: "默认目录（未指定）",
+      missing: "目录不存在",
+      defaultDirPending: "默认目录尚未创建（首次使用时自动创建）",
+      extraRoots: "附加目录",
+      change: "更改目录…",
+      restoreProject: "恢复跟随项目目录",
+      streamingDisabled: "对话进行中，结束后可修改",
+      strictDisabled: "由任务隔离区管理，不可修改",
+      changeHint: "仅改变后续工具执行目录，不移动已有文件",
+      changeFailed: "修改工作目录失败",
+      pickUnavailable: "当前环境无法打开目录选择器，请在桌面客户端中操作。",
+      copyPath: "复制路径",
+    },
     // ChatMessageList（欢迎页官网）
     welcomeOfficialSite: "官网: https://openliri.com",
     // ---- i18n 残留收尾（2026-09-27，第 8 批取证清单）----

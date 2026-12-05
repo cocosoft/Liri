@@ -1062,6 +1062,31 @@ const enBase = {
       "This environment cannot open a folder picker. Please use the desktop app.",
     workspaceRelocateFailed:
       "Relocation failed: the target folder is unavailable or could not be saved.",
+    // 2026-12-05 (session workspace visibility/editing): header workspace chip
+    workspaceChip: {
+      label: "Working directory",
+      aria: "Current session working directory: {{path}}",
+      hint: "View or change this session's working directory",
+      loading: "Working dir…",
+      source: "Source",
+      sourceSession: "Session override",
+      sourceProject: "Project folder",
+      sourceBare: "Default (not set)",
+      missing: "Folder does not exist",
+      defaultDirPending:
+        "Default folder not created yet (created on first use)",
+      extraRoots: "Additional folders",
+      change: "Change folder…",
+      restoreProject: "Follow project folder",
+      streamingDisabled: "Available after the current reply finishes",
+      strictDisabled: "Managed by the task sandbox and cannot be changed",
+      changeHint:
+        "Only affects where future tools run; existing files are not moved",
+      changeFailed: "Failed to change the working directory",
+      pickUnavailable:
+        "This environment cannot open a folder picker. Please use the desktop app.",
+      copyPath: "Copy path",
+    },
     // ChatMessageList (welcome page official site)
     welcomeOfficialSite: "Official site: https://openliri.com",
     // ---- i18n residual cleanup (2026-09-27, batch-8 evidence list) ----

@@ -377,6 +377,8 @@ export async function assembleContextualSystemPrompt(
   // 避免"照代码仓习惯写绝对路径 ⇒ 越界 ⇒ 弹审批"（指标 2 的唯一实证来源）。
   // 2026-11-24（P3）：附带一级目录，免去"先探一层才知道代码根在哪"。
   const workspaceRoot = getSessionWorkspacePath?.(session.id);
+  // 2026-12-05（P1-5）：让 git / AGENTS / 项目信息 / 工具约定四段与会话工作区同源
+  sessionContext.workspacePath = workspaceRoot;
   const workspaceSection = buildWorkspaceRootSection(
     workspaceRoot,
     workspaceRoot ? listTopLevelDirs(workspaceRoot) : undefined

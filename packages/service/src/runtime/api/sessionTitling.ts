@@ -397,8 +397,8 @@ export class SessionTitling {
        * `null` ⇒ 清除会话覆盖、跟随进程默认档（`PERMISSION_MODE`）。
        */
       permissionMode?: PermissionMode | null;
-      /** §九（2026-11-03）：项目重新定位时同步会话工作区（绝对路径） */
-      workspacePath?: string;
+      /** §九（2026-11-03）：项目重新定位时同步会话工作区（绝对路径）；`null` = 清除会话覆盖 */
+      workspacePath?: string | null;
     }
   ): Promise<void> {
     // 2026-11-11：自主度 × 权限档一致性 —— **写入口唯一拦截点**，且必须早于任何
@@ -477,7 +477,9 @@ export class SessionTitling {
         session.metadata.permission_mode = meta.permissionMode;
       // §九（2026-11-03）：项目重新定位 ⇒ 会话跟随新路径（**不**计入 hasMetaField，
       // 避免一次批量修复把几十个会话的 updatedAt 全部顶到列表最前）
-      if (meta.workspacePath !== undefined)
+      // 2026-12-05：`null` = 清除会话覆盖（回落到 projectId / 裸会话兜底）
+      if (meta.workspacePath === null) delete session.metadata.workspacePath;
+      else if (meta.workspacePath !== undefined)
         session.metadata.workspacePath = meta.workspacePath;
       if (shouldTouchUpdatedAt) session.updatedAt = new Date();
     }
@@ -512,7 +514,10 @@ export class SessionTitling {
           else if (meta.permissionMode !== undefined)
             storedSession.metadata.permission_mode = meta.permissionMode;
           // §九（2026-11-03）：与内存同口径（项目重新定位 ⇒ 会话工作区跟随）
-          if (meta.workspacePath !== undefined)
+          // 2026-12-05：`null` = 清除会话覆盖（与内存同口径）
+          if (meta.workspacePath === null)
+            delete storedSession.metadata.workspacePath;
+          else if (meta.workspacePath !== undefined)
             storedSession.metadata.workspacePath = meta.workspacePath;
           await gateway.updateSession(storedSession);
         }

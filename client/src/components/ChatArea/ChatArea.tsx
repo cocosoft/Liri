@@ -23,8 +23,8 @@ import {
   shouldOfferWorkspaceRelocate,
 } from "../../utils/workspaceStatusNotice";
 // P0-1（2026-11-05）：重新定位时打开系统目录选择器（非 Tauri 环境会抛错 ⇒ 明确告知）
-import { open as openDirectoryDialog } from "@tauri-apps/plugin-dialog";
-import { toastWarning, useToastStore } from "../../stores/toastStore";
+// 2026-12-05：选择器统一收敛进头部 `WorkspaceChip`（本文件只负责打开其浮层）
+import { toastWarning } from "../../stores/toastStore";
 import { usageService } from "../../services/usageService";
 import type {
   DailyBudgetUnit,
@@ -231,57 +231,14 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
     };
   }, [currentSid]);
 
-  // P0-1（2026-11-05）：工作区失效后的**一键重新定位**（只改指向：不移动 / 不重建目录）。
-  // 后端 PATCH `/v1/sessions/:id/meta` 校验「绝对路径 + 已存在目录」，写错路径不会造空目录。
-  const [relocatingWorkspace, setRelocatingWorkspace] = useState(false);
+  // P0-1（2026-11-05）：工作区失效后的**一键重新定位**。
+  // 2026-12-05：选择/落库逻辑统一收敛进头部 `WorkspaceChip`（避免两套实现）；
+  // 本提示条只负责把用户带到同一个浮层（跨组件用一次性 DOM 事件，保持零耦合）。
   const canRelocateWorkspace = shouldOfferWorkspaceRelocate(
     currentSession?.workspaceStatus,
   );
-  const handleRelocateWorkspace = async () => {
-    if (!currentSid || relocatingWorkspace) return;
-    let selected: string | null = null;
-    try {
-      const picked = await openDirectoryDialog({
-        directory: true,
-        multiple: false,
-        title: t("chat.workspaceRelocatePick"),
-      });
-      selected = typeof picked === "string" ? picked : null;
-    } catch {
-      /* @ignore-catch — 非 Tauri（浏览器 dev）无系统目录对话框 ⇒ 明确告知，不静默 */
-      toastWarning(t("chat.workspaceRelocateUnavailable"));
-      return;
-    }
-    if (!selected) return;
-    setRelocatingWorkspace(true);
-    try {
-      const ok = await sessionService.updateSessionMeta(currentSid, {
-        workspacePath: selected,
-      });
-      if (!ok) {
-        useToastStore
-          .getState()
-          .push(t("chat.workspaceRelocateFailed"), "error");
-        return;
-      }
-      // 落库后重取详情：`workspaceStatus` 是读时派生，必须重算才能让提示条消失
-      const detail = await sessionService.get(currentSid);
-      const latest = useSessionStore.getState().currentSession;
-      if (latest?.id === currentSid) {
-        useSessionStore.setState({
-          currentSession: {
-            ...latest,
-            workspacePath: detail?.workspacePath ?? selected,
-            workspaceStatus: detail?.workspaceStatus,
-          },
-        });
-      }
-    } catch {
-      /* @ignore-catch — 失败已在下方统一提示（用户可见，不静默） */
-      useToastStore.getState().push(t("chat.workspaceRelocateFailed"), "error");
-    } finally {
-      setRelocatingWorkspace(false);
-    }
+  const openWorkspaceChip = () => {
+    window.dispatchEvent(new CustomEvent("liri:workspace-chip-open"));
   };
 
   // 拉取**当前会话**的挂起项（挂载时 + 切换会话时；失败静默 ⇒ 退化为无挂起卡片）。
@@ -732,13 +689,10 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
             {canRelocateWorkspace && (
               <button
                 type="button"
-                onClick={() => void handleRelocateWorkspace()}
-                disabled={relocatingWorkspace}
-                className="mt-2 px-3 py-1.5 text-xs rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-60 disabled:cursor-not-allowed"
+                onClick={openWorkspaceChip}
+                className="mt-2 px-3 py-1.5 text-xs rounded-lg bg-red-600 text-white hover:bg-red-700"
               >
-                {relocatingWorkspace
-                  ? t("chat.workspaceRelocating")
-                  : t("chat.workspaceRelocateAction")}
+                {t("chat.workspaceRelocateAction")}
               </button>
             )}
           </div>

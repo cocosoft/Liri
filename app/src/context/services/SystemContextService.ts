@@ -40,6 +40,9 @@ export interface SystemContextInfo {
 
 /**
  * 系统上下文服务类
+ *
+ * @deprecated P2-2（2026-12-05）：本实现**未接线**（`contextCollector` 单例无外部消费者）；
+ * 生效路径是 `context/promptSections/builtinSections.ts`。删除前须走 `code-deletion.md` CD01–CD07。
  */
 export class SystemContextService {
   private static instance: SystemContextService;

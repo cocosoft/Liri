@@ -299,6 +299,8 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
     '在受限沙箱中执行 TypeScript 编排代码。' +
     '代码不得包含任何 import/require 语句；能力通过全局 ' +
     '__liriRuntime API（callTool/readContext/writeOutput/emitEvent/done）提供。' +
+    // P2-3（2026-12-05）：进程 cwd 是临时沙箱目录 —— 相对路径读不到工作区文件，必须走 callTool
+    "进程 cwd 是临时沙箱目录，访问项目文件请用 __liriRuntime.callTool('file_read'/'file_write', …)。" +
     '完成时调用 __liriRuntime.done(result)。用于复杂的多步骤任务。';
 
   /**

@@ -18,7 +18,7 @@ import * as fs from 'fs/promises';
 import { existsSync } from 'fs';
 import { homedir } from 'os';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
-import { PROJECT_ROOT, LIRI_HOME } from '@openliri/infra/environment';
+import { PROJECT_ROOT, resolvePyappHome } from '@openliri/infra/environment';
 import type { SessionConfirmedPaths } from './SessionConfirmedPaths';
 import { defaultWhitelist } from './PathWhitelist';
 
@@ -204,7 +204,9 @@ export function getGuardBypass(): boolean | 'dry-run' {
 
 function getPathAliasMap(): Record<string, string> {
   const projectRoot = PROJECT_ROOT;
-  const pyappHome = LIRI_HOME;
+  // P2-12（2026-12-05）：`~/` 别名必须跟运行时 override（自定义数据目录），
+  // 不能用模块级常量 `LIRI_HOME`（它在 override 之前求值 ⇒ 恒指默认 home）。
+  const pyappHome = resolvePyappHome();
   return {
     '@modules/': path.join(projectRoot, 'app', 'src'),
     '@/': path.join(projectRoot, 'app', 'src'),

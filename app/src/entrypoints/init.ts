@@ -135,6 +135,15 @@ export async function init(): Promise<void> {
   // 1. 加载用户数据目录配置（在配置系统启用前）
   profileCheckpoint('load_user_data_dir_start');
   await loadUserDataDirectory();
+  // P2-12（2026-12-05）：override 应用后复跑路径一致性检查（此前只在 override 前跑）。
+  try {
+    const { validatePathConsistency } =
+      await import('@openliri/infra/environment');
+    validatePathConsistency({ warn: (msg) => logger.warning(msg) });
+  } catch (error) {
+    // @ignore-catch — 路径校验失败不阻断启动
+    logger.debug('路径一致性校验失败（忽略）', { error });
+  }
   profileCheckpoint('load_user_data_dir_end');
 
   // 2. 启用配置系统

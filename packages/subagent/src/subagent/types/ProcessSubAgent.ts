@@ -66,7 +66,9 @@ export class ProcessSubAgent implements SubAgent {
           'process-subagent.js'
         ),
       ];
-      const cwd = this.config.cwd || process.cwd();
+      // P2-1（2026-12-05）：编译版 `process.cwd()` 是 exe 目录，与项目根不一致 ⇒
+      // 调用方未显式给 cwd 时回落到 L1 项目根（与会话工作区分离时须由调用方显式传）。
+      const cwd = this.config.cwd || resolveProjectRoot();
       const env = {
         ...process.env,
         SUBAGENT_ID: this.id,

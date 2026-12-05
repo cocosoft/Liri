@@ -11,12 +11,31 @@ import {
   isRootPdcaTaskId,
   resolveProjectPdcaSession,
   selectActiveRootPdcaTasks,
+  toOrchestrationSessionTitleSnippet,
   toRootPdcaTaskId,
 } from "../projectPdca";
 
 const notTerminal = () => false;
 const terminalWhenCompleted = (task: { phase?: string }) =>
   task.phase === "completed" || task.phase === "failed" || task.phase === "abort";
+
+describe("独立编排会话标题片段", () => {
+  it("折叠空白并保留可读文本", () => {
+    expect(toOrchestrationSessionTitleSnippet("  做一个\n记账   工具 ")).toBe(
+      "做一个 记账 工具",
+    );
+  });
+
+  it("超长描述截断并加省略号", () => {
+    const snippet = toOrchestrationSessionTitleSnippet("很长的描述".repeat(10));
+    expect(snippet.endsWith("…")).toBe(true);
+    expect(snippet.length).toBe(21);
+  });
+
+  it("空描述返回空串（由调用方回退文案）", () => {
+    expect(toOrchestrationSessionTitleSnippet("   ")).toBe("");
+  });
+});
 
 describe("主链识别", () => {
   it("主链形如 pdca_<base36>，子阶段带 _<phase> 后缀", () => {

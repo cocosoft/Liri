@@ -20,6 +20,11 @@ interface Props {
   onChange: (value: string) => void;
   submitting: boolean;
   error: string | null;
+  /** 独立编排会话模式（新建专用会话，不影响当前对话） */
+  dedicated: boolean;
+  onDedicatedChange: (value: boolean) => void;
+  /** 当前会话正在生成时禁止切换（避免打断） */
+  dedicatedDisabled: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }
@@ -30,6 +35,9 @@ export function ProjectPdcaStartDialog({
   onChange,
   submitting,
   error,
+  dedicated,
+  onDedicatedChange,
+  dedicatedDisabled,
   onClose,
   onConfirm,
 }: Props) {
@@ -58,6 +66,24 @@ export function ProjectPdcaStartDialog({
           placeholder={t("projects.pdcaStartPlaceholder")}
           className="w-full resize-none rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
         />
+
+        <label className="flex items-start gap-2 rounded-md border border-gray-200 px-3 py-2 text-xs dark:border-gray-700">
+          <input
+            type="checkbox"
+            checked={dedicated}
+            onChange={(e) => onDedicatedChange(e.target.checked)}
+            disabled={submitting || dedicatedDisabled}
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-blue-600 disabled:cursor-not-allowed"
+          />
+          <span className="min-w-0">
+            <span className="block font-medium text-gray-700 dark:text-gray-200">
+              {t("projects.pdcaDedicated")}
+            </span>
+            <span className="mt-0.5 block text-gray-500 dark:text-gray-400">
+              {t("projects.pdcaDedicatedHint")}
+            </span>
+          </span>
+        </label>
 
         {error && (
           <p className="text-xs text-red-600 dark:text-red-400">{error}</p>

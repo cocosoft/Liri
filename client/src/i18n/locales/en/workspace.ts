@@ -1608,6 +1608,11 @@ const enWorkspace = {
     pdcaStartDescription:
       "Runs in the current project session; only one orchestration per project at a time.",
     pdcaStartPlaceholder: "Describe the goal…",
+    pdcaDedicated: "Run in a dedicated session (keeps this chat untouched)",
+    pdcaDedicatedHint:
+      "Creates a new session for this orchestration; the current chat stays as is.",
+    pdcaDedicatedTitle: "Orchestration: {{text}}",
+    pdcaDedicatedTitleFallback: "Orchestration session",
     pdcaStartConfirm: "Start",
     pdcaStartCancel: "Cancel",
     pdcaStarting: "Starting…",

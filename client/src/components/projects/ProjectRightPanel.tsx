@@ -25,8 +25,12 @@ import {
   assessProjectPdcaGate,
   resolveProjectPdcaSession,
   selectActiveRootPdcaTasks,
+  toOrchestrationSessionTitleSnippet,
 } from "@/utils/projectPdca";
-import { ensureProjectSession } from "@/utils/projectSession";
+import {
+  createProjectOrchestrationSession,
+  ensureProjectSession,
+} from "@/utils/projectSession";
 
 /* ---------- PDCA 四阶段维度常量（1-5 P2，2026-09-04） ---------- */
 
@@ -121,6 +125,8 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
   const [startDescription, setStartDescription] = useState("");
   const [startSubmitting, setStartSubmitting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
+  /** 独立编排会话模式（新建专用会话，不影响当前对话） */
+  const [dedicatedSession, setDedicatedSession] = useState(false);
   /** 准入门禁错误（列表查询失败 / 流式 / 会话不可用） */
   const [gateError, setGateError] = useState<string | null>(null);
   /** 启动成功后强制刷新一次列表 */
@@ -300,74 +306,108 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
       return;
     }
 
-    // 2) 会话绑定：只用目标会话的流式状态
-    const root = useRootStore.getState();
-    const chat = useChatStore.getState();
-    const streaming = new Set([
-      ...Object.keys(chat.streamControllers),
-      ...Object.keys(chat.pausedStreams),
-    ]);
-    const resolution = resolveProjectPdcaSession({
-      projectId: selectedProjectId,
-      currentSessionId: root.currentSessionId,
-      sessions: root.chatSessions,
-      streamingSessionIds: streaming,
-    });
-    if (resolution.kind === "denied") {
-      setGateError(
-        resolution.reason === "session-streaming"
-          ? t("projects.pdcaStreamingBlocked")
-          : t("projects.pdcaSessionUnavailable"),
-      );
-      return;
-    }
-    if (resolution.kind === "switch" || resolution.kind === "create") {
-      const ensured = await ensureProjectSession({
-        projectId: selectedProjectId,
-        projectName: project?.name ?? "",
-        targetSessionId:
-          resolution.kind === "switch" ? resolution.sessionId : undefined,
-      });
-      if (!ensured) {
-        setGateError(t("projects.pdcaSessionCreateFailed"));
-        return;
-      }
-    }
-
+    // 2) 会话绑定延后到用户确认描述时（需先知道是否选择独立会话）
     setStartDescription(buildDefaultDescription());
+    setDedicatedSession(false);
     setStartError(null);
     setShowStartDialog(true);
-  }, [
-    selectedProjectId,
-    project?.name,
-    jumpToTask,
-    buildDefaultDescription,
-    t,
-  ]);
+  }, [selectedProjectId, jumpToTask, buildDefaultDescription, t]);
 
   const handleConfirmStart = useCallback(async () => {
     if (!selectedProjectId || startSubmitting) return;
     const description = startDescription.trim();
     if (!description) return;
-    const sessionId = useRootStore.getState().currentSessionId;
-    if (!sessionId) {
-      setStartError(t("projects.pdcaSessionUnavailable"));
-      return;
-    }
+
     setStartSubmitting(true);
     setStartError(null);
-    const result = await pdcaService.start(description, sessionId, {
-      projectId: selectedProjectId,
-    });
-    setStartSubmitting(false);
-    if (!result.ok) {
-      setStartError(result.error || t("projects.pdcaStartFailed"));
-      return;
+    try {
+      const chat = useChatStore.getState();
+      const projectName = project?.name ?? "";
+      let sessionId: string | null = null;
+
+      if (dedicatedSession) {
+        // 新建会话会 stopAndFlush 当前流 ⇒ 当前会话生成中时禁止切换
+        const currentId = useRootStore.getState().currentSessionId;
+        if (
+          currentId &&
+          (chat.streamControllers[currentId] || chat.pausedStreams[currentId])
+        ) {
+          setStartError(t("projects.pdcaStreamingBlocked"));
+          return;
+        }
+        const snippet = toOrchestrationSessionTitleSnippet(description);
+        const title = snippet
+          ? t("projects.pdcaDedicatedTitle", { text: snippet })
+          : t("projects.pdcaDedicatedTitleFallback");
+        sessionId = await createProjectOrchestrationSession({
+          projectId: selectedProjectId,
+          projectName,
+          title,
+        });
+      } else {
+        const root = useRootStore.getState();
+        const streaming = new Set([
+          ...Object.keys(chat.streamControllers),
+          ...Object.keys(chat.pausedStreams),
+        ]);
+        const resolution = resolveProjectPdcaSession({
+          projectId: selectedProjectId,
+          currentSessionId: root.currentSessionId,
+          sessions: root.chatSessions,
+          streamingSessionIds: streaming,
+        });
+        if (resolution.kind === "denied") {
+          setStartError(
+            resolution.reason === "session-streaming"
+              ? t("projects.pdcaStreamingBlocked")
+              : t("projects.pdcaSessionUnavailable"),
+          );
+          return;
+        }
+        if (resolution.kind === "use") {
+          sessionId = resolution.sessionId;
+        } else {
+          sessionId = await ensureProjectSession({
+            projectId: selectedProjectId,
+            projectName,
+            targetSessionId:
+              resolution.kind === "switch" ? resolution.sessionId : undefined,
+          });
+        }
+      }
+
+      if (!sessionId) {
+        setStartError(
+          t(
+            dedicatedSession
+              ? "projects.pdcaSessionCreateFailed"
+              : "projects.pdcaSessionUnavailable",
+          ),
+        );
+        return;
+      }
+
+      const result = await pdcaService.start(description, sessionId, {
+        projectId: selectedProjectId,
+      });
+      if (!result.ok) {
+        setStartError(result.error || t("projects.pdcaStartFailed"));
+        return;
+      }
+      setShowStartDialog(false);
+      setSelectedPdcaTaskId(result.taskId);
+      setReloadTick((n) => n + 1);
+    } finally {
+      setStartSubmitting(false);
     }
-    setShowStartDialog(false);
-    setSelectedPdcaTaskId(result.taskId);
-    setReloadTick((n) => n + 1);
-  }, [selectedProjectId, startSubmitting, startDescription, t]);
+  }, [
+    selectedProjectId,
+    startSubmitting,
+    startDescription,
+    dedicatedSession,
+    project?.name,
+    t,
+  ]);
 
   return (
     <aside className="w-72 border-l border-gray-200 dark:border-gray-700 flex flex-col flex-shrink-0 bg-white dark:bg-gray-900 max-xl:absolute max-xl:inset-y-0 max-xl:right-0 max-xl:z-30 max-xl:shadow-2xl">
@@ -610,6 +650,12 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
         onChange={setStartDescription}
         submitting={startSubmitting}
         error={startError}
+        dedicated={dedicatedSession}
+        onDedicatedChange={setDedicatedSession}
+        dedicatedDisabled={
+          Boolean(currentSessionId) &&
+          streamingSessionIds.has(currentSessionId ?? "")
+        }
         onClose={() => {
           if (!startSubmitting) setShowStartDialog(false);
         }}

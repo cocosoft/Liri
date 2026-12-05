@@ -317,6 +317,8 @@ async function resumeFromCheckpointCore(
     step.terminationReason = s.terminationReason as string | undefined;
     // LRO-12（2026-10-26）：产物台账回填 —— 与快照同批（缺失时保持 undefined ⇒ 旧口径）
     step.artifacts = s.artifacts as string[] | undefined;
+    // 2026-12-05：文本交付证据回填（缺失 ⇒ undefined，旧检查点保持原口径）
+    step.textDeliverable = s.textDeliverable === true ? true : undefined;
     // S2/B（PR9）：扩容候选步骤置回 pending 重跑（决策谓词见纯函数 shouldReRollExtendedStep，
     // 本轮完成时由 markStepCompleted 重新落盘新 reason）
     if (

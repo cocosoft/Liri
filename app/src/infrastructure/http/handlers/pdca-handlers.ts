@@ -800,7 +800,9 @@ function deriveCheckpointProgress(steps: Array<Record<string, unknown>>):
     if (
       arts === undefined ||
       arts.length > 0 ||
-      (outcomes?.successCount ?? 0) > 0
+      (outcomes?.successCount ?? 0) > 0 ||
+      // 2026-12-05：与 `TaskOrchestrator.getPlanProgress` 同口径 —— 文本交付完成步计数
+      s.textDeliverable === true
     ) {
       artifactBackedCompleted++;
     }

@@ -9,6 +9,8 @@
  *
  * 1. 进度只由**产物存在性**推进：已采集台账（`artifacts` 为数组）的完成步，
  *    **空台账不计数**；未采集台账（`undefined`，如 PlanDrivenLoop 快速路径）沿旧口径。
+ *    2026-12-05（reopen 条件）：空台账但**文本交付**（正常收尾 + 零工具调用 + 非空最终答复）
+ *    的完成步同样计数 —— 分析/写作类步骤天然不写文件，不能永久压成 0%。
  * 2. `percent` 与 `completed` **解耦**：`completed` 是事实（步骤状态），`percent` 是
  *    产物支撑的进度。
  * 3. `artifactGated` 为真 ⇒ 供 UI/日志解释"为什么步骤完成了但进度不涨"。
@@ -173,6 +175,50 @@ describe('LRO-12：0 产物 ⇒ 进度不得报完成', () => {
     const p = progressOf(plan.id);
     expect(p.percent).toBe(0);
     expect(p.artifactGated).toBe(true);
+  });
+
+  // 2026-12-05（LRO-12 reopen 条件）：真机 `pdca_mx9qluth` 的纯文本步骤
+  // 1/1 完成、目标门 accepted，接口仍报 percent=0 + artifactGated=true。
+  it('空台账但文本交付（正常收尾 + 零工具 + 非空答复）⇒ 计入进度', () => {
+    const plan = planWithSteps(1);
+    const step = planOf(plan.id).steps[0]!;
+    orchestrator.markStepCompleted(
+      step.id,
+      '[TAORLoop] turns=1 tokens=20 elapsed=400ms\n[assistant] 验收通过：仅输出一行文本。',
+      {
+        artifacts: [],
+        terminationReason: 'completed',
+        textDeliverable: true,
+        toolOutcomes: {
+          outcomes: [],
+          total: 0,
+          successCount: 0,
+          failedCount: 0,
+          securityIntercepted: 0,
+          pendingApproval: 0,
+        },
+      }
+    );
+
+    const p = progressOf(plan.id);
+    expect(p.completed).toBe(1);
+    expect(p.percent).toBe(100);
+    expect(p.artifacts).toBe(0);
+    expect(p.artifactGated).toBe(false);
+  });
+
+  it('文本交付与文件产物混合 ⇒ 全部完成步都推进进度', () => {
+    const plan = planWithSteps(2);
+    complete(plan.id, 0, ['out/a.txt']);
+    orchestrator.markStepCompleted(planOf(plan.id).steps[1]!.id, '文本结论', {
+      artifacts: [],
+      terminationReason: 'completed',
+      textDeliverable: true,
+    });
+
+    const p = progressOf(plan.id);
+    expect(p.percent).toBe(100);
+    expect(p.artifactGated).toBe(false);
   });
 });
 

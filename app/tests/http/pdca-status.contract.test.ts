@@ -203,6 +203,33 @@ await writePdcaCheckpoint('pdca_st_evidence', {
   ],
 });
 
+// 2026-12-05（LRO-12 reopen 条件）：纯文本交付的完成步（零工具、空台账）同样要计入进度，
+// 否则重启后跨重启读模型仍把「已通过验收的纯文本任务」报成 0%。
+await writePdcaCheckpoint('pdca_st_text', {
+  taskId: 'pdca_st_text',
+  planId: 'plan_st_text',
+  phase: 'completed',
+  status: 'completed',
+  description: '纯文本交付的已完成任务',
+  sessionId: 'sess_st',
+  steps: [
+    {
+      ...makeStep('s1', '输出一行验收文本', 'completed'),
+      artifacts: [],
+      terminationReason: 'completed',
+      textDeliverable: true,
+      toolOutcomes: {
+        outcomes: [],
+        total: 0,
+        successCount: 0,
+        failedCount: 0,
+        securityIntercepted: 0,
+        pendingApproval: 0,
+      },
+    },
+  ],
+});
+
 // G5-D2（2026-11-18）：验收子态随读模型透出（已执行待验收：步骤全完成但计划仍在跑）。
 await writePdcaCheckpoint('pdca_st_pending_acceptance', {
   taskId: 'pdca_st_pending_acceptance',
@@ -262,6 +289,17 @@ describe('GET /v1/pdca/:taskId 契约（1-5 P2 跨重启详情适配）', () => 
     expect(progress.completed).toBe(2);
     expect(progress.total).toBe(2);
     expect(progress.percent).toBe(100);
+    expect(progress.artifactGated).toBe(false);
+  });
+
+  test('空台账但文本交付 ⇒ 进度 100%、不被产物门压住', async () => {
+    const { status, body } = await call('pdca_st_text');
+    expect(status).toBe(200);
+    const progress = body.progress as Record<string, unknown>;
+    expect(progress.completed).toBe(1);
+    expect(progress.total).toBe(1);
+    expect(progress.percent).toBe(100);
+    expect(progress.artifacts).toBe(0);
     expect(progress.artifactGated).toBe(false);
   });
 

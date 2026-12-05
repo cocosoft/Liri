@@ -37,5 +37,7 @@ export function projectCheckpointSteps(
     // 2026-11-08：进度读模型需要「成功工具证据」才能正确判定只读完成步
     // （与 `TaskOrchestrator.getPlanProgress` 同口径）—— 丢失会让重启后进度掉回门后。
     toolOutcomes: s.toolOutcomes,
+    // 2026-12-05：文本交付证据同样随快照持久化（否则重启后纯文本步进度回落 0%）
+    textDeliverable: s.textDeliverable,
   }));
 }

@@ -117,6 +117,14 @@ export interface PlanStep {
    * `undefined` ⇒ 沿用旧口径（不误伤）。
    */
   artifacts?: string[];
+  /**
+   * 2026-12-05（LRO-12 reopen 条件）：本步的交付物是**文本**。
+   *
+   * 由 TAOR 执行链在「正常收尾（`terminationReason='completed'`）+ 本步零工具调用 +
+   * 存在非空最终答复」时置真 —— 分析/写作/回答类步骤天然不写文件，不能因空产物台账
+   * 被产物门永久压成 0%。纯自述完成（无任一证据）仍不置真，产物门语义不放松。
+   */
+  textDeliverable?: boolean;
 }
 
 /**
@@ -726,6 +734,11 @@ export class TaskOrchestrator implements ISnapshotCapable {
       // + `artifactGated=true`，与 `phase=completed` 自相矛盾。
       // 产物门的原意是拦「模型纯自述完成、什么都没做」；有成功工具调用即不属于该形态。
       if ((step.toolOutcomes?.successCount ?? 0) > 0) artifactBackedCompleted++;
+      // 2026-12-05（LRO-12 reopen 条件）：**文本交付**的完成步同样推进进度 ——
+      // 分析/写作/回答类步骤天然不写文件，此前被产物门永久压成 0%（真机 `pdca_mx9qluth`：
+      // 纯文本步骤 1/1 完成、目标门 accepted，接口仍报 percent=0 + artifactGated=true）。
+      // 该标记只由执行器在「正常收尾 + 零工具调用 + 非空最终答复」时置真，纯自述完成不置真。
+      else if (step.textDeliverable === true) artifactBackedCompleted++;
     }
     const artifactCount = artifactPaths.size;
 
@@ -789,6 +802,8 @@ export class TaskOrchestrator implements ISnapshotCapable {
       toolOutcomes?: ToolOutcomeSummary;
       /** LRO-12：本步真实产物路径台账（空数组 = 跑了但没产物，**不推进进度**） */
       artifacts?: string[];
+      /** 2026-12-05：本步交付物是文本（TAOR 正常收尾 + 零工具调用 + 非空最终答复） */
+      textDeliverable?: boolean;
     }
   ): PlanStep | undefined {
     const plan = this.getPlanByStepId(stepId);
@@ -805,6 +820,10 @@ export class TaskOrchestrator implements ISnapshotCapable {
     if (meta?.toolOutcomes) step.toolOutcomes = meta.toolOutcomes;
     // LRO-12（2026-10-26）：产物台账（**空数组也要落**，与"未采集"区分）
     if (meta?.artifacts) step.artifacts = [...new Set(meta.artifacts)];
+    // 2026-12-05：文本交付证据（重试时保留前一次尝试的文本证据，与 artifacts 合并口径一致）
+    if (meta?.textDeliverable === true || step.textDeliverable === true) {
+      step.textDeliverable = true;
+    }
 
     const task = taskRegistry.getTask(step.taskId);
     if (task && task instanceof NoteTask) {

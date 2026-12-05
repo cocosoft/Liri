@@ -922,6 +922,13 @@ export async function executeSingleStep(
         buildToolCallEvidence(executedToolResults) +
         readBackEvidence;
       const terminationReason = result.terminationReason;
+      // 2026-12-05（LRO-12 reopen 条件）：文本交付证据 —— 正常收尾、本步零工具调用、
+      // 且有非空最终答复。分析/写作类步骤天然不写文件，需要它把进度从产物门后放出来；
+      // 纯自述完成（无工具、无答复）不满足 ⇒ 产物门语义不放松。
+      const textDeliverable =
+        terminationReason === 'completed' &&
+        toolOutcomes.total === 0 &&
+        loop.getLastAssistantText().trim().length > 0;
       if (terminationReason === 'awaiting_approval') {
         // 2026-11-06（审批根因簇 P0-2）：TAOR 遇"工具已提交审批"即收尾 ⇒ 本步是**暂停**，
         // 不是"预算内未收敛"，更不是完成。批准后由 resumeStream 续跑；
@@ -965,6 +972,8 @@ export async function executeSingleStep(
           // LRO-12（2026-10-26）：产物台账（**空数组也传**）⇒ 进度只由产物存在性推进；
           // 本步跑了但没写出任何文件时不推进进度，避免"步骤打勾即完成"的假进度
           artifacts: mergedArtifacts,
+          // 2026-12-05：文本交付（无产物但确有最终答复）同样计入进度
+          textDeliverable,
         });
       }
       await deps.persistCheckpoint(); // P0(M2)

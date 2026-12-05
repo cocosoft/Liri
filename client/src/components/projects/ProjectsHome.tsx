@@ -18,6 +18,7 @@ import {
   toPinyinInitials,
 } from "@/utils/projectSearch";
 import { sanitizeProjectDisplayName } from "@/utils/projectDisplay";
+import { groupProjects } from "@/utils/projectGrouping";
 
 interface Props {
   projects: Workspace[];
@@ -44,6 +45,21 @@ export function ProjectsHome({ projects, onOpen, onCreate }: Props) {
 
   const sessionCount = (projectId: string) =>
     chatSessions.filter((s) => sessionBelongsToProject(s, projectId)).length;
+
+  // P2-5：休眠/归档仅作提示，不参与启动门禁（沿用与旧列表同一分组纯函数）。
+  const dormantIds = useMemo(() => {
+    const groups = groupProjects(projects, {
+      now: Date.now(),
+      sessionsOfProject: (projectId) =>
+        chatSessions.filter((s) => sessionBelongsToProject(s, projectId)),
+      sessionTs: (session) =>
+        session.updatedAt ? Date.parse(session.updatedAt) || 0 : 0,
+    });
+    return {
+      dormant: new Set(groups.dormantProjects.map((p) => p.id)),
+      archived: new Set(groups.archivedProjects.map((p) => p.id)),
+    };
+  }, [projects, chatSessions]);
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto bg-gray-50 dark:bg-gray-900">
@@ -129,11 +145,19 @@ export function ProjectsHome({ projects, onOpen, onCreate }: Props) {
                     >
                       {name}
                     </span>
-                    {project.status === WORKSPACE_STATUS_COMPLETED && (
+                    {project.status === WORKSPACE_STATUS_COMPLETED ? (
                       <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-gray-700 dark:text-gray-300">
                         {t("projects.completedBadge")}
                       </span>
-                    )}
+                    ) : dormantIds.dormant.has(project.id) ? (
+                      <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-600 dark:bg-amber-900/30 dark:text-amber-300">
+                        {t("projects.dormantBadge")}
+                      </span>
+                    ) : dormantIds.archived.has(project.id) ? (
+                      <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-gray-700 dark:text-gray-300">
+                        {t("projects.archived")}
+                      </span>
+                    ) : null}
                   </div>
                   {project.description?.trim() && (
                     <p className="mt-1 line-clamp-2 text-xs text-gray-500 dark:text-gray-400">

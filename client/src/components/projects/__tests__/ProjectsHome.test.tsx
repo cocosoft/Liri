@@ -93,4 +93,32 @@ describe("ProjectsHome", () => {
     );
     expect(screen.getAllByText("projects.sessionCount").length).toBe(1);
   });
+
+  it("休眠/归档项目只显示提示徽标，不阻挡打开", () => {
+    const now = Date.now();
+    store.chatSessions = [
+      {
+        id: "s1",
+        projectId: "p1",
+        updatedAt: new Date(now - 20 * 864e5).toISOString(),
+      },
+      {
+        id: "s2",
+        projectId: "p2",
+        updatedAt: new Date(now - 40 * 864e5).toISOString(),
+      },
+    ];
+    render(
+      <ProjectsHome
+        projects={[project("p1", "休眠项目"), project("p2", "归档项目")]}
+        onOpen={() => {}}
+        onCreate={() => {}}
+      />,
+    );
+
+    expect(screen.getByText("projects.dormantBadge")).toBeTruthy();
+    expect(screen.getByText("projects.archived")).toBeTruthy();
+    expect(screen.getByText("休眠项目")).toBeTruthy();
+    expect(screen.getByText("归档项目")).toBeTruthy();
+  });
 });

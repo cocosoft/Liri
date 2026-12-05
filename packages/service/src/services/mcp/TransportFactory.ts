@@ -9,6 +9,7 @@ import { StdioTransport } from './transports/StdioTransport';
 import { WebSocketTransport } from './transports/WebSocketTransport';
 import { SSETransport } from './transports/SSETransport';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { resolveProjectRoot } from '@openliri/infra/environment';
 import type { MCPServerConfig } from './types';
 import type { McpTlsConfig } from './transports/McpTlsManager';
 
@@ -23,6 +24,8 @@ export interface TransportConfig {
   url?: string;
   command?: string;
   args?: string[];
+  /** P1-4：stdio server 工作目录（缺省 ⇒ `resolveProjectRoot()`） */
+  cwd?: string;
   headers?: Record<string, string>;
   env?: Record<string, string>;
   connectTimeout?: number;
@@ -63,6 +66,8 @@ export class TransportFactory {
         return new StdioTransport({
           command: config.command,
           args: config.args,
+          // P1-4（2026-12-05）：显式 cwd，避免继承进程 cwd（编译版 = 安装目录）
+          cwd: config.cwd ?? resolveProjectRoot(),
           env: config.env,
         });
 
@@ -120,6 +125,7 @@ export class TransportFactory {
       url: serverConfig.url,
       command: serverConfig.command,
       args: serverConfig.args,
+      cwd: serverConfig.cwd,
       headers: serverConfig.headers,
       env: serverConfig.env,
       tls: serverConfig.tls,
@@ -207,6 +213,7 @@ export class TransportFactory {
       url: urlOrConfig.url,
       command: urlOrConfig.command,
       args: urlOrConfig.args,
+      cwd: urlOrConfig.cwd,
       headers: urlOrConfig.headers,
       env: urlOrConfig.env,
       tls: urlOrConfig.tls,

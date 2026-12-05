@@ -125,7 +125,7 @@ export class EnterWorktreeTool extends BaseTool<
    */
   async execute(
     input: EnterWorktreeInput,
-    _context: ToolUseContext,
+    context: ToolUseContext,
     _onProgress?: ToolCallProgress
   ): Promise<ToolResult<EnterWorktreeOutput>> {
     const { slug, branch } = input;
@@ -169,7 +169,13 @@ export class EnterWorktreeTool extends BaseTool<
     }
 
     try {
-      const result = await enterWorktree(slug, branch, process.cwd());
+      // P1-2（2026-12-05）：worktree 必须创建在**工具实际执行 cwd** 的仓库里；
+      // 此前恒用 process.cwd() ⇒ 多项目 / 安装版会操作错误仓库。
+      const result = await enterWorktree(
+        slug,
+        branch,
+        context.options?.cwd ?? process.cwd()
+      );
 
       if (result.success) {
         return createToolResult(

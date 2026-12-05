@@ -110,10 +110,12 @@ describe('T25-08 P1 · 握手 + env 白名单 + 工具代理 + 审计', () => {
     const registry = fakeRegistry();
     const audits: PluginToolAuditRecord[] = [];
     let spawnEnv: Record<string, string> = {};
+    let spawnCwd: unknown;
 
     const sup = new PluginHostSupervisor(target, {
       spawnFn: (_cmd, _args, opts) => {
         spawnEnv = (opts['env'] ?? {}) as Record<string, string>;
+        spawnCwd = opts['cwd'];
         return asChild(child);
       },
       registry,
@@ -129,6 +131,8 @@ describe('T25-08 P1 · 握手 + env 白名单 + 工具代理 + 审计', () => {
 
     expect(spawnEnv['OPENAI_API_KEY']).toBeUndefined();
     expect(spawnEnv['PATH']).toBe('/bin');
+    // P1-4：spawn 必须显式给 cwd（插件目录），不得继承进程 cwd
+    expect(spawnCwd).toBe(target.pluginDir);
     expect(sup.getRegisteredToolNames()).toEqual(['echo']);
 
     const tool = registry.tools.get('echo')!;

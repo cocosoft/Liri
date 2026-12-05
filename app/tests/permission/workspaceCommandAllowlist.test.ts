@@ -25,6 +25,7 @@ import { buildApprovalOptions } from '@openliri/infra/permission/toolApprovalSub
 import { RiskClass } from '@openliri/infra/permission/types/RiskClass.js';
 import { PermissionManager } from '@openliri/infra/permission/PermissionManager';
 import type { ToolPermissionResult } from '@openliri/infra/permission/manager/toolPermission';
+import { resolveWorkspaceTrustRoot } from '@openliri/service/runtime/inboxApproval';
 
 const WORKSPACE = 'e:\\PY\\Documents\\CODES\\PY_APP';
 
@@ -195,5 +196,34 @@ describe('G3 本工作区永久信任 —— 去重与档位', () => {
       risk: RiskClass.READ,
     });
     expect(nonCommandOptions).not.toContain('allowlist_workspace_command');
+  });
+});
+
+/**
+ * P1-6（2026-12-05）：审批写入的信任根必须与会话实际 cwd 同源。
+ *
+ * 修复前 `persistWorkspaceCommandRule` 恒写 `process.cwd()`（编译版 = 安装目录），
+ * 而匹配用的是会话工作区根 ⇒ 规则永远不命中。
+ */
+describe('P1-6 本工作区信任根解析（2026-12-05）', () => {
+  it('优先会话生效 cwd', () => {
+    expect(
+      resolveWorkspaceTrustRoot({
+        effectiveCwd: 'E:/projects/demo',
+        workspaceRoots: ['E:/other'],
+      })
+    ).toBe('E:/projects/demo');
+  });
+
+  it('无生效 cwd ⇒ 首个工作区根', () => {
+    expect(
+      resolveWorkspaceTrustRoot({
+        workspaceRoots: ['E:/other', 'E:/second'],
+      })
+    ).toBe('E:/other');
+  });
+
+  it('都缺 ⇒ process.cwd 兜底（无上下文时的显式退化）', () => {
+    expect(resolveWorkspaceTrustRoot({})).toBe(process.cwd());
   });
 });

@@ -1781,6 +1781,22 @@ async function persistAllowlistRule(
 }
 
 /**
+ * P1-6（2026-12-05）：解析「本工作区永久信任」要写入的作用域根。
+ *
+ * 优先级：会话**生效 cwd**（与工具执行同源）→ 会话工作区根 → `process.cwd()` 兜底。
+ * 修复前恒用 `process.cwd()` ⇒ 编译版把安装目录写成信任根，匹配用的会话根永远不命中。
+ */
+export function resolveWorkspaceTrustRoot(input: {
+  effectiveCwd?: string;
+  workspaceRoots?: readonly string[];
+}): string {
+  const primary = input.effectiveCwd?.trim();
+  if (primary) return primary;
+  const root = input.workspaceRoots?.find((r) => r.trim().length > 0)?.trim();
+  return root || process.cwd();
+}
+
+/**
  * G3（2026-11-14）：持久化「本工作区永久信任」规则 —— **精确命令**（`^…$`）+ 工作区根。
  *
  * 与 `allowlist_command`（前 2 token 前缀、全局）的差异：
@@ -1804,7 +1820,17 @@ async function persistWorkspaceCommandRule(current: {
     });
     return;
   }
-  const workspaceRoot = process.cwd();
+  // P1-6：作用域根 = 会话实际 cwd（读不到才退化为 metadata 根 / 进程 cwd）
+  const info = current.sessionId
+    ? await getRuntimeCoreApi()?.getSessionWorkspaceInfo?.(current.sessionId)
+    : undefined;
+  const metadataRoots = info?.roots?.length
+    ? info.roots
+    : await readSessionWorkspaceRoots(current.sessionId);
+  const workspaceRoot = resolveWorkspaceTrustRoot({
+    effectiveCwd: info?.effectiveCwd,
+    workspaceRoots: metadataRoots,
+  });
   const { PermissionManager } =
     await import('@openliri/infra/permission/PermissionManager');
   const { createPermissionRule, PermissionBehavior, PermissionRuleSource } =

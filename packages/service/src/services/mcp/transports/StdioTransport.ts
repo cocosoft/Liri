@@ -33,6 +33,8 @@ interface StdioTransportOptions {
   command: string;
   /** 参数 */
   args?: string[];
+  /** 工作目录（P1-4：显式传入，避免继承进程 cwd） */
+  cwd?: string;
   /** 环境变量 */
   env?: Record<string, string>;
 }
@@ -43,6 +45,7 @@ interface StdioTransportOptions {
 export class StdioTransport extends MCPTransport {
   private readonly command: string;
   private readonly args: string[];
+  private readonly cwd?: string;
   private readonly env: Record<string, string>;
   private process: ChildProcess | null = null;
   private stdoutBuffer: string = '';
@@ -55,6 +58,7 @@ export class StdioTransport extends MCPTransport {
     super();
     this.command = options.command;
     this.args = options.args || [];
+    this.cwd = options.cwd;
     // P2-4：仅传递**宿主**安全基线环境变量（白名单），而非全部 process.env。
     // G-2（2026-10-12）收紧：把「宿主继承」与「显式配置」两条来源**分离**——
     //   旧实现 `{ ...buildSafeEnv(Object.keys(options.env)), ...options.env }` 把 config 键喂给
@@ -106,6 +110,7 @@ export class StdioTransport extends MCPTransport {
 
     this.process = spawn(spawnCmd, spawnArgs, {
       stdio: ['pipe', 'pipe', 'pipe'],
+      cwd: this.cwd,
       env: this.env,
     });
 

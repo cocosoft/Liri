@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { homedir } from 'node:os';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
 import { PermissionManager } from '@openliri/infra/permission/PermissionManager';
 import type { PermissionMode } from '@openliri/infra/permission/PermissionMode';
@@ -60,6 +60,41 @@ describe('D4 判定单元：evaluateProtectedWritePath', () => {
         content: 'x',
       })
     ).toBeNull();
+  });
+});
+
+/**
+ * P1-1（2026-12-05）：相对路径的判定基准必须与工具实际 cwd 一致。
+ *
+ * 修复前 `toAbsolute(..., [])` 一律按 `process.cwd()` 解析 ⇒ 同一相对路径在权限层与
+ * 工具层可能指向不同文件（安全地板可被绕过 / 误伤）。现在由 `PermissionContext`
+ * 的会话工作区作为 baseDir。
+ */
+describe('P1-1 相对路径按执行 cwd 解析（2026-12-05）', () => {
+  it('写闸：相对受保护路径按 baseDir 命中（无 baseDir 时仍走 process.cwd 兜底）', () => {
+    const rel = relative(homedir(), PROTECTED);
+    expect(
+      evaluateProtectedWritePath('file_write', { file_path: rel }, homedir())
+    ).not.toBeNull();
+    // 负向对照：不给 baseDir ⇒ 按 process.cwd 解析，不应命中（除非仓库根恰好是 home）
+    if (process.cwd() !== homedir()) {
+      expect(
+        evaluateProtectedWritePath('file_write', { file_path: rel })
+      ).toBeNull();
+    }
+  });
+
+  it('读闸：相对凭据路径按 baseDir 命中', () => {
+    const credential = join(homedir(), '.ssh', 'id_rsa');
+    const rel = relative(homedir(), credential);
+    expect(
+      evaluateProtectedReadPath('file_read', { file_path: rel }, homedir())
+    ).not.toBeNull();
+    if (process.cwd() !== homedir()) {
+      expect(
+        evaluateProtectedReadPath('file_read', { file_path: rel })
+      ).toBeNull();
+    }
   });
 });
 

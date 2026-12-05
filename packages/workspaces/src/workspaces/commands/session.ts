@@ -134,12 +134,19 @@ export async function enterWorktree(
 
   try {
     try {
-      await execAsync(`git show-ref --verify --quiet refs/heads/${branchName}`);
+      await execAsync(
+        `git show-ref --verify --quiet refs/heads/${branchName}`,
+        {
+          cwd: gitRoot,
+        }
+      );
     } catch {
-      await execAsync(`git branch ${branchName}`);
+      await execAsync(`git branch ${branchName}`, { cwd: gitRoot });
     }
 
-    await execAsync(`git worktree add "${worktreePath}" ${branchName}`);
+    await execAsync(`git worktree add "${worktreePath}" ${branchName}`, {
+      cwd: gitRoot,
+    });
 
     logger.info(`Worktree 已创建: ${slug} (${worktreePath})`);
 
@@ -183,12 +190,13 @@ export async function exitWorktree(
 
   try {
     const currentBranch = (
-      await execAsync('git branch --show-current')
+      await execAsync('git branch --show-current', { cwd })
     ).stdout.trim();
 
     const isInWorktree =
-      (await execAsync('git rev-parse --is-inside-work-tree')).stdout.trim() ===
-      'true';
+      (
+        await execAsync('git rev-parse --is-inside-work-tree', { cwd })
+      ).stdout.trim() === 'true';
 
     if (!isInWorktree) {
       return {
@@ -200,7 +208,8 @@ export async function exitWorktree(
     }
 
     const { stdout: worktreeList } = await execAsync(
-      'git worktree list --porcelain'
+      'git worktree list --porcelain',
+      { cwd }
     );
 
     // 首条 worktree 条目 = 主仓库路径（linked worktree 的 --show-toplevel 返回
@@ -230,11 +239,15 @@ export async function exitWorktree(
     // G4（2026-08-31）：路径归一化比较——git 输出用正斜杠（C:/...），join() 在
     // Windows 用反斜杠（C:\...），原直接 === 比较在 Windows 恒不等 → 未 chdir 离开
     // worktree → `git worktree remove` 因 cwd 在待删目录内而 Permission denied。
+    //
+    // P1-2（2026-12-05）：不再 `process.chdir()`（全局状态会污染并发会话）；
+    // 改为把 `cwd` 传给每条 git 命令 —— 从主仓库执行 remove 即可避免"cwd 在待删目录内"。
     const normPath = (p: string): string => p.replace(/\\/g, '/');
     const chdirTarget = mainRepoPath || (await getGitRoot(cwd));
-    if (normPath(worktreePath) === normPath(cwd) && chdirTarget) {
-      process.chdir(chdirTarget);
-    }
+    const removeCwd =
+      normPath(worktreePath) === normPath(cwd) && chdirTarget
+        ? chdirTarget
+        : cwd;
 
     // G4（2026-08-31）：移除前检查未提交改动——防止 --force 静默丢弃数据。
     // 原实现 remove=false 时走 `git worktree remove --force`，未提交/未跟踪改动
@@ -268,7 +281,9 @@ export async function exitWorktree(
     }
 
     const flag = remove ? '' : '--force';
-    await execAsync(`git worktree remove ${flag} "${worktreePath}"`.trim());
+    await execAsync(`git worktree remove ${flag} "${worktreePath}"`.trim(), {
+      cwd: removeCwd,
+    });
 
     logger.info(`Worktree 已移除: ${slug}`);
 

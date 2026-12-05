@@ -116,7 +116,7 @@ export class ExitWorktreeTool extends BaseTool<
    */
   async execute(
     input: ExitWorktreeInput,
-    _context: ToolUseContext,
+    context: ToolUseContext,
     _onProgress?: ToolCallProgress
   ): Promise<ToolResult<ExitWorktreeOutput>> {
     const { slug, remove = false } = input;
@@ -140,7 +140,12 @@ export class ExitWorktreeTool extends BaseTool<
     }
 
     try {
-      const result = await exitWorktree(slug, remove, process.cwd());
+      // P1-2（2026-12-05）：与进入时同一 cwd（工具实际执行目录），避免操作错误仓库
+      const result = await exitWorktree(
+        slug,
+        remove,
+        context.options?.cwd ?? process.cwd()
+      );
 
       if (result.success) {
         return createToolResult(

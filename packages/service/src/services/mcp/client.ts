@@ -12,6 +12,7 @@ import { resolveProjectRoot } from '@openliri/infra/environment';
 const logger = getLogger('services:mcp:client');
 import type {
   MCPServerConnection,
+  McpStdioServerConfig,
   ScopedMcpServerConfig,
   ServerResource,
   SerializedTool,
@@ -26,6 +27,31 @@ import {
 
 // 重连常量
 const MCP_CLIENT_MAX_RECONNECT_ATTEMPTS = 5;
+
+/** stdio 传输的 spawn 选项（纯值，便于单测断言 cwd） */
+export interface StdioTransportOptions {
+  command: string;
+  args: string[];
+  cwd: string;
+  env?: Record<string, string>;
+}
+
+/**
+ * P1-4（2026-12-05）：stdio server 的 spawn 选项。
+ *
+ * cwd 显式给：配置有 `cwd` 用配置，否则回落 L1 项目根 —— 不继承进程 cwd
+ * （编译版真实 cwd = exe 目录，依赖相对路径的 server 会读错位置）。
+ */
+export function buildStdioTransportOptions(
+  config: McpStdioServerConfig
+): StdioTransportOptions {
+  return {
+    command: config.command,
+    args: config.args ?? [],
+    cwd: config.cwd ?? resolveProjectRoot(),
+    env: config.env,
+  };
+}
 
 /**
  * 从MCP服务器获取工具
@@ -190,13 +216,10 @@ export async function reconnectMcpServerImpl(
       case 'stdio': {
         const { StdioClientTransport } =
           await import('@modelcontextprotocol/sdk/client/stdio.js');
-        transport = new StdioClientTransport({
-          command: config.command!,
-          args: config.args || [],
-          // P1-4（2026-12-05）：显式 cwd，避免 stdio server 继承进程 cwd
-          cwd: config.cwd ?? resolveProjectRoot(),
-          env: (config.env as Record<string, string>) || undefined,
-        });
+        transport = new StdioClientTransport(
+          // switch 已判定 stdio（联合类型判别式可选，显式收窄）
+          buildStdioTransportOptions(config as McpStdioServerConfig)
+        );
         break;
       }
       case 'ws': {

@@ -12,7 +12,7 @@
     "typescript": "^5.6.0"
   },
   "scripts": {
-    "typecheck": "bun run --filter '*' typecheck"
+    "typecheck": "cd app && bun run typecheck && cd .. && bun run --filter '*' --sequential --no-orphans typecheck"
   },
   "trustedDependencies": [
     "protobufjs",

@@ -76,6 +76,7 @@ import { http } from "../services/httpClient";
 import { chatCoordinator } from "../stores/chat/chatCoordinator";
 import { _getCachedMessages } from "../stores/chat";
 import { handleClientError } from "../utils/handleError";
+import { modelSwitchService } from "../services/modelSwitchService";
 import { useToastStore } from "../stores/toastStore";
 
 const mockHttp = vi.mocked(http);
@@ -375,8 +376,7 @@ describe("P0 前端四项（F-01/F-04/F-05）", () => {
     expect(useTestStore.getState().currentSessionId).toBe("sess-B");
   });
 
-  it("F-05：createChatSession 失败后 _pendingCreate 被清理，且不产生额外 unhandled rejection", async () => {
-    // assert 复用后并发调用返回同一 Promise
+  it("F-05：createChatSession 失败后 _pendingCreate 被清理，且不产生额外 unhandled rejection", async () => {    // assert 复用后并发调用返回同一 Promise
     // create 失败（http.post reject）
     mockHttp.post.mockRejectedValue(new Error("create failed"));
     // moduleContext 为 chat，避免走 project workspace 分支
@@ -402,6 +402,36 @@ describe("P0 前端四项（F-01/F-04/F-05）", () => {
     // 再次创建返回新 Promise（非复用的旧失败 Promise）
     const p3 = useTestStore.getState().createChatSession("新会话2");
     expect(p3).not.toBe(p1);
+  });
+
+  it("对话模块即使 moduleContext 残留 projectId，也不把新会话归到项目", async () => {
+    mockHttp.post.mockResolvedValue({
+      ok: true,
+      data: makeSession("sess-chat"),
+    } as never);
+    vi.mocked(modelSwitchService.getCurrent).mockResolvedValue({
+      modelUuid: "model-uuid",
+    } as never);
+    vi.mocked(modelSwitchService.getTasks).mockResolvedValue({} as never);
+    useTestStore.setState({
+      currentSessionId: null,
+      chatSessions: [],
+      // 模拟离开项目页后 moduleContext 仍残留 projectId 的窗口期
+      moduleContext: {
+        moduleType: "chat",
+        projectId: "proj_stale",
+        updatedAt: 0,
+      },
+    } as never);
+
+    await useTestStore.getState().createChatSession("聊天会话");
+
+    const calls = mockHttp.post.mock.calls;
+    const call = calls[calls.length - 1];
+    const body = (call?.[1] ?? {}) as Record<string, unknown>;
+    expect(body.moduleType).toBe("chat");
+    expect(body.projectId).toBeUndefined();
+    expect(body.workspaceId).toBeUndefined();
   });
 
   it("togglePin 失败时上抛且不回写错误 pinned 状态", async () => {

@@ -892,9 +892,16 @@ const zhSettings = {
     dataMigrateEstimating: "正在统计现有数据体积…",
     dataMigrateEstimate: "将迁移约 {{size}}（{{files}} 个文件）",
     dataMigrateEstimateTruncated: "（条目过多，统计已截断）",
+    dataMigrateBreakdown: "主要目录：",
+    dataMigrateEta: "预计约 {{seconds}} 秒（粗略值，受磁盘速度影响）",
     dataCleanupOldDirectory: "迁移成功后清理旧目录",
     dataCleanupHint:
-      "下次启动并切换到新目录后执行；仅保留 settings.json 与 .env，其余旧数据将被删除（不可恢复）。",
+      "清理只删除新目录已有同尺寸副本的文件，并保留 settings.json 与 .env。",
+    dataCleanupMode: "执行时机",
+    dataCleanupModeDeferred: "下次启动（安全，推荐）",
+    dataCleanupModeImmediate: "本次保存后立即尝试",
+    dataCleanupImmediateHint:
+      "立即清理可能因文件被占用而失败；失败会自动改为下次启动重试。",
     dataCleanupScheduled:
       "已登记旧目录清理：下次启动后删除旧目录内容（保留 settings.json / .env）。",
     dataMigrating: "正在迁移数据，请稍候...",

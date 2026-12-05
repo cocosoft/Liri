@@ -352,6 +352,8 @@ const BASH_GATE_FILE = 'app/src/tools/bash/bashSecurityGate.ts';
 const ASK_SITE_PREFLIGHT: Record<string, string> = {
   [BASH_GATE_FILE]: 'BashTool.approvalPreflight',
   'app/src/tools/bash/powerShellWrapper.ts': 'BashTool.approvalPreflight',
+  // R-06（2026-12-05 事故）：解释器脚本内容门命中也会产生 ask ⇒ 同批接入终局预检。
+  'app/src/tools/bash/bashScriptSafety.ts': 'BashTool.approvalPreflight',
 };
 /**
  * 豁免登记（2026-11-28，11-26 盘点 §11.4③ 全仓化）：这些 ask 出口**没有**第二道硬拦截

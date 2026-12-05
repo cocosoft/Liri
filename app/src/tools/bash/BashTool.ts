@@ -1140,7 +1140,9 @@ export class BashTool extends BaseTool {
           commandPreview: command.slice(0, 200),
           reason: 'script_destructive',
         });
-        return scriptBlock;
+        // 2026-12-06（审批可执行性契约）：脚本内容门也是 ask 出口 ⇒ 先预检
+        // "批准后是否仍会被硬拦截"；会则直接返回硬拦截，避免空转审批卡。
+        return approvalPreflight(scriptBlock) ?? scriptBlock;
       }
     }
 

@@ -29,6 +29,7 @@
     "evidence:orchestration-window": "一次性取证脚本（编排窗口度量），结论回填台账。",
     "evidence:compaction-escalation": "一次性取证脚本（压缩升级报告），结论回填台账。",
     "evidence:tool-params-locale": "一次性取证脚本（工具参数 locale 核对），结论回填台账。",
+    "evidence:incident": "一次性取证脚本（事故证据包导出），人工在事故处置时执行；输出到用户本机目录，非周期门禁。",
     "codegen": "交互式代码生成器 CLI（src/tools/codegen），非门禁。",
     "i18n:snapshot": "i18n 快照生成器（按需生成），新鲜度由 i18n:check 断言。",
     "version:sync": "发布运维命令（版本号同步），本机人工执行。",

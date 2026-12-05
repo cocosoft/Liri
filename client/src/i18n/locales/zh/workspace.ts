@@ -1487,6 +1487,8 @@ const zhWorkspace = {
     fileDeleteFailed: "删除失败: {{status}}",
     createProjectFailed: "创建项目失败: {{status}}",
     title: "项目",
+    backToProjects: "返回项目首页",
+    completedBadge: "已完成",
     untitled: "未命名项目",
     collapseList: "收起项目列表",
     expandList: "展开项目列表",

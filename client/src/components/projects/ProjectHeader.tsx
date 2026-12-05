@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronLeftIcon, ChevronRightIcon, SearchIcon } from "@/assets/icons";
+import { ChevronLeftIcon, ChevronRightIcon } from "@/assets/icons";
 import type { Workspace } from "@/stores/root-store/types";
 import type { ProjectListItem } from "@/services/projectService";
 import { ProjectActionsMenu } from "@/components/projects/ProjectActionsMenu";
@@ -16,7 +16,14 @@ interface Props {
   backendProject?: ProjectListItem;
   rightPanelOpen: boolean;
   onToggleRightPanel: () => void;
-  onFocusSearch: () => void;
+  /** 2026-12-05：返回「项目」模块首页 */
+  onBack: () => void;
+  /** 2026-12-05：详情页内联重命名（原由左侧项目列表承载） */
+  editing: boolean;
+  editName: string;
+  onEditNameChange: (value: string) => void;
+  onSubmitRename: () => void;
+  onCancelRename: () => void;
   onRename: (project: Workspace) => void;
   onRequestRelocate: (
     project: Workspace,
@@ -34,7 +41,12 @@ export function ProjectHeader({
   backendProject,
   rightPanelOpen,
   onToggleRightPanel,
-  onFocusSearch,
+  onBack,
+  editing,
+  editName,
+  onEditNameChange,
+  onSubmitRename,
+  onCancelRename,
   onRename,
   onRequestRelocate,
   onToggleAutonomy,
@@ -61,22 +73,38 @@ export function ProjectHeader({
   return (
     <header className="flex items-center justify-between px-5 py-3 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
       <div className="flex items-center gap-2 min-w-0">
-        <span
-          title={displayName}
-          className="text-base font-medium text-gray-800 dark:text-gray-100 line-clamp-2 break-words"
+        <button
+          type="button"
+          onClick={onBack}
+          className="shrink-0 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
+          title={t("projects.backToProjects")}
+          aria-label={t("projects.backToProjects")}
         >
-          {displayName}
-        </span>
+          <ChevronLeftIcon size={16} />
+        </button>
+        {editing ? (
+          <input
+            type="text"
+            value={editName}
+            onChange={(e) => onEditNameChange(e.target.value)}
+            onBlur={onSubmitRename}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") onSubmitRename();
+              if (e.key === "Escape") onCancelRename();
+            }}
+            autoFocus
+            className="min-w-0 flex-1 rounded border border-blue-400 bg-white px-2 py-1 text-base font-medium text-gray-800 outline-none dark:bg-gray-800 dark:text-gray-100"
+          />
+        ) : (
+          <span
+            title={displayName}
+            className="text-base font-medium text-gray-800 dark:text-gray-100 line-clamp-2 break-words"
+          >
+            {displayName}
+          </span>
+        )}
       </div>
       <div className="flex items-center gap-1 text-gray-500 dark:text-gray-400">
-        <button
-          onClick={onFocusSearch}
-          className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-          title={t("common.search")}
-          aria-label={t("common.search")}
-        >
-          <SearchIcon size={16} />
-        </button>
         <button
           onClick={onToggleRightPanel}
           className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"

@@ -25,7 +25,6 @@ import { relocateProject, setProjectAutonomy } from "@/services/projectService";
 import CreateProjectModal from "@/components/Workspace/CreateProjectModal";
 import ChatArea from "@/components/ChatArea/ChatArea";
 import SessionHistorySidebar from "@/components/ChatArea/SessionHistorySidebar";
-import { DashboardIcon } from "@/assets/icons";
 import { useUserProjects } from "@/hooks/useUserProjects";
 import { useProjectInit } from "@/hooks/useProjectInit";
 import {
@@ -35,7 +34,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ProjectHeader } from "@/components/projects/ProjectHeader";
-import { ProjectListPanel } from "@/components/projects/ProjectListPanel";
+import { ProjectsHome } from "@/components/projects/ProjectsHome";
 import { ProjectRightPanel } from "@/components/projects/ProjectRightPanel";
 import { sanitizeProjectDisplayName } from "@/utils/projectDisplay";
 
@@ -88,14 +87,12 @@ export default function ProjectsPage() {
       // localStorage 不可用时仅放弃记忆
     }
   }, [rightPanelOpen]);
-  /** P0：左栏可收起（窄视口给中栏让出空间） */
-  const [listCollapsed, setListCollapsed] = useState(false);
+  /** 右栏刷新键（项目内容变化后重取资料/成果） */
   const [refreshKey, setRefreshKey] = useState(0);
   // 重命名编辑态由页面持有：列表项菜单与头部菜单共用同一编辑入口
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const lastProcessedMsgId = useRef<string | null>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
 
   // Root Store 订阅
   const worktrees = useRootStore((s) => s.worktrees);
@@ -164,23 +161,26 @@ export default function ProjectsPage() {
     return () => leaveModule();
   }, [enterModule, leaveModule]);
 
-  // S5a/A5: URL ?open= 参数用于选中项目，选中后清除参数避免刷新重复选中。
-  // 独立 effect 响应 openParam 变化（含侧边栏项目 flyout 点击时导航带 ?open= 的联动）
+  // 兼容旧入口：`/projects?open=<id>` ⇒ 规范化为 `/projects/<id>`（并清掉查询参数）。
   useEffect(() => {
-    if (openParam && worktrees[openParam]) {
-      setSelectedProjectId(openParam);
-      searchParams.delete("open");
-      setSearchParams(searchParams, { replace: true });
-    }
-  }, [openParam, worktrees, searchParams]);
+    if (!openParam || !worktrees[openParam]) return;
+    navigate(`/projects/${openParam}`, { replace: true });
+    searchParams.delete("open");
+    setSearchParams(searchParams, { replace: true });
+  }, [openParam, worktrees, navigate, searchParams, setSearchParams]);
 
   /**
-   * N-62（2026-09-20）：`/projects/:projectId` 深链支持。
-   * 仅在 `worktrees` 已加载**且该 id 存在**时采纳路由参数（避免把已删除/拼错的 id 当作选中项）；
-   * 若 id 不存在则回退到项目列表（`replace` 不留历史）。
+   * 路由 → 选中项目（URL 是唯一导航来源）。
+   *
+   * - `/projects/:projectId` 且项目存在 ⇒ 选中；
+   * - `/projects`（无参数）⇒ 清空选中，显示项目模块首页；
+   * - 项目 id 不存在（已删除/拼错）⇒ 回退首页（`replace` 不留历史）。
    */
   useEffect(() => {
-    if (!routeProjectId) return;
+    if (!routeProjectId) {
+      if (selectedProjectId !== null) setSelectedProjectId(null);
+      return;
+    }
     if (worktrees[routeProjectId]) {
       if (routeProjectId !== selectedProjectId) {
         setSelectedProjectId(routeProjectId);
@@ -191,18 +191,7 @@ export default function ProjectsPage() {
     if (Object.keys(worktrees).length > 0) {
       navigate("/projects", { replace: true });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeProjectId, worktrees]);
-
-  /**
-   * N-62：把选中项目**镜像到 URL**（URL 是状态的镜像，不作为唯一来源）。
-   * 仅在 id 不一致时写入，且用 `replace` 避免历史堆积。
-   */
-  useEffect(() => {
-    if (!selectedProjectId) return;
-    if (routeProjectId === selectedProjectId) return;
-    navigate(`/projects/${selectedProjectId}`, { replace: true });
-  }, [selectedProjectId, routeProjectId, navigate]);
+  }, [routeProjectId, worktrees, selectedProjectId, navigate]);
 
   /** P0：窄视口默认收起右栏，宽屏恢复展开（与三栏固定宽溢出问题配套） */
   useEffect(() => {
@@ -256,6 +245,7 @@ export default function ProjectsPage() {
     if (id !== selectedProjectId) {
       setSelectedProjectId(id);
     }
+    navigate(`/projects/${id}`);
   };
 
   /* ---- 项目重新定位（§九：只改指向，不搬文件） ---- */
@@ -336,6 +326,7 @@ export default function ProjectsPage() {
       await deleteWorkspace(selectedProjectId);
       setSelectedProjectId(null);
       setShowDeleteConfirm(false);
+      navigate("/projects", { replace: true });
     } catch (e) {
       setDeleting(false);
       handleClientError(e, {
@@ -349,33 +340,8 @@ export default function ProjectsPage() {
 
   return (
     <div className="relative flex flex-1 h-full min-w-0 overflow-x-hidden bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
-      <ProjectListPanel
-        allProjects={allUserProjects}
-        backendProjects={backendProjects}
-        selectedProjectId={selectedProjectId}
-        editingId={editingId}
-        editName={editName}
-        setEditingId={setEditingId}
-        setEditName={setEditName}
-        collapsed={listCollapsed}
-        onToggleCollapsed={() => setListCollapsed((v) => !v)}
-        onSelectProject={handleSelectProject}
-        onCreateProject={() => setShowCreate(true)}
-        onRequestRelocate={(project, backend) =>
-          openRelocate(project.id, backend?.sandboxPath ?? project.path ?? "")
-        }
-        onToggleAutonomy={(projectId, enabled) => {
-          void handleToggleAutonomy(projectId, enabled);
-        }}
-        onRequestDelete={(project) => {
-          setSelectedProjectId(project.id);
-          setShowDeleteConfirm(true);
-        }}
-        searchInputRef={searchInputRef}
-      />
-
       {/* ======================================== */}
-      {/*  中栏：项目主区域                          */}
+      {/*  主区域：无选中 ⇒ 项目模块首页；有选中 ⇒ 单项目视图 */}
       {/* ======================================== */}
       <main className="flex-1 flex flex-col min-w-0">
         {selectedProject ? (
@@ -387,18 +353,19 @@ export default function ProjectsPage() {
               )}
               rightPanelOpen={rightPanelOpen}
               onToggleRightPanel={() => setRightPanelOpen((v) => !v)}
-              onFocusSearch={() => {
-                if (listCollapsed) {
-                  setListCollapsed(false);
-                  window.setTimeout(() => {
-                    searchInputRef.current?.focus();
-                    searchInputRef.current?.select();
-                  }, 0);
-                  return;
+              onBack={() => navigate("/projects")}
+              editing={editingId === selectedProject.id}
+              editName={editName}
+              onEditNameChange={setEditName}
+              onSubmitRename={() => {
+                if (editName.trim()) {
+                  updateWorkspace(selectedProject.id, {
+                    name: editName.trim(),
+                  });
                 }
-                searchInputRef.current?.focus();
-                searchInputRef.current?.select();
+                setEditingId(null);
               }}
+              onCancelRename={() => setEditingId(null)}
               onRename={(project) => {
                 setEditingId(project.id);
                 setEditName(project.name);
@@ -464,25 +431,18 @@ export default function ProjectsPage() {
             </div>
           </>
         ) : (
-          <div className="flex flex-col items-center justify-center h-full text-gray-500 dark:text-gray-500">
-            <DashboardIcon
-              size={48}
-              className="mb-3 text-gray-300 dark:text-gray-700"
-            />
-            <p className="text-lg mb-1 font-medium text-gray-700 dark:text-gray-300">
-              {t("projects.selectProject")}
-            </p>
-            <p className="text-sm text-gray-400 dark:text-gray-600">
-              {t("projects.selectProjectHint")}
-            </p>
-          </div>
+          <ProjectsHome
+            projects={allUserProjects}
+            onOpen={handleSelectProject}
+            onCreate={() => setShowCreate(true)}
+          />
         )}
       </main>
 
       {/* ======================================== */}
       {/*  右栏：资料 / 编排 / 成果 / 讨论记录（Tab） */}
       {/* ======================================== */}
-      {rightPanelOpen && (
+      {rightPanelOpen && selectedProject && (
         <>
           {/* 窄视口下右栏改为覆盖式抽屉：点击遮罩关闭，不挤压中栏 */}
           <div

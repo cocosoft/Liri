@@ -33,6 +33,11 @@ export interface CommandContext {
 
   /**
    * 当前工作目录
+   *
+   * CLI/REPL 语义：用户当前 Shell 目录（用户视角），命令内可
+   * `context.cwd || process.cwd()`。它**不等于**聊天工具的会话 cwd
+   * （`ToolUseContext.options.cwd`，由会话工作区 / 项目 sandboxPath 解析），
+   * 不可用作工具路径边界或沙箱判定依据。
    */
   cwd?: string;
 

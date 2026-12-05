@@ -115,6 +115,14 @@ export interface PermissionContext {
    * 缺省 ⇒ 与改造前一致（逐条按档判定）。
    */
   autonomy?: 'interactive' | 'demand';
+
+  /**
+   * P2-6（2026-12-05）：本次执行的**实际工具 cwd**（`ToolUseContext.options.cwd`）。
+   *
+   * 多根 / worktree 隔离下 `workspaceRoots[0]` 未必是相对路径的真实基准；
+   * 判定层优先用它，取不到再回落 `workspacePath` / `workspaceRoots[0]`。
+   */
+  executionCwd?: string;
 }
 
 /**
@@ -148,6 +156,8 @@ export function createPermissionContext(params: {
   sandbox?: SandboxExecutionSignal;
   /** P0（2026-11-17）：会话自主度（仅 `demand` 参与判定，见 `PermissionContext.autonomy`） */
   autonomy?: 'interactive' | 'demand';
+  /** P2-6（2026-12-05）：本次执行的实际工具 cwd（相对路径判定优先基准） */
+  executionCwd?: string;
 }): PermissionContext {
   return {
     sessionId: params.sessionId,
@@ -165,6 +175,7 @@ export function createPermissionContext(params: {
     taskId: params.taskId,
     sandbox: params.sandbox,
     autonomy: params.autonomy,
+    executionCwd: params.executionCwd,
   };
 }
 

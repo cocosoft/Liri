@@ -23,12 +23,13 @@ export interface ToolImageResultParams {
   /** 本段仅在**无错误**时执行（与原 `!error` 判据同口径） */
   hasError: boolean;
   deps: { imageContextService: ImageContextService };
+  /** P2-5（2026-12-05）：本次工具执行 cwd（glob/FileSearch 未给 path 时的目录基准） */
+  cwd?: string;
 }
 
 export function registerImageToolResults(params: ToolImageResultParams): void {
   const { toolCall, args, resultData, hasError, deps } = params;
   const { imageContextService } = deps;
-
   if (!resultData || hasError || !toolCall.sessionId) return;
 
   const extractedPaths = imageContextService.extractImagePathsFromResult(
@@ -51,7 +52,7 @@ export function registerImageToolResults(params: ToolImageResultParams): void {
     Array.isArray(resultData) &&
     toolCall.sessionId
   ) {
-    const searchPath = (args?.path as string) || process.cwd();
+    const searchPath = (args?.path as string) || params.cwd || process.cwd();
     imageContextService.confirmedPaths.addDirectoryListing(
       searchPath,
       resultData as string[]

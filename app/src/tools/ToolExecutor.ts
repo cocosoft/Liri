@@ -142,6 +142,8 @@ export class ToolExecutor {
       // F20（2026-11-22）：hooks 上下文同样不得写死 auto（按最保守 default）
       permissionMode: PermissionMode.DEFAULT,
       abortSignal: undefined,
+      // P2-7（2026-12-05）：hook 命令与工具同 cwd（会话工作区），不再落进程 cwd
+      cwd: context.options?.cwd,
     };
 
     let tracingSpan: Span | undefined;

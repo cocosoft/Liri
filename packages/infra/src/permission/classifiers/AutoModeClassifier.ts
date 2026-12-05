@@ -135,6 +135,8 @@ const DOWNLOADER_CMDLETS = new Set([
 export interface ClassifierContext {
   permissionMode?: string;
   autonomy?: string;
+  /** P2-8（2026-12-05）：实际执行 cwd —— "工作区内"判定优先基准；缺省回落进程 cwd */
+  cwd?: string;
 }
 
 const logger = getLogger('permission:classifier');
@@ -195,13 +197,13 @@ function explainComposition(segments: readonly CommandSegment[]): string {
  * 只改文案，不改档位（重定向仍按既有硬拦口径 deny）；目的是让用户一眼看出
  * "这条命令要把内容写到哪里"，而不是只看到"含 ` > `"。
  */
-function explainRedirectTarget(surface: string): string {
+function explainRedirectTarget(surface: string, baseDir?: string): string {
   const targets = extractWriteTargets(surface);
   if (targets.length === 0) return '';
   return targets
     .slice(0, 2)
     .map((target) => {
-      const inside = isWithinWorkingDirectory(target, process.cwd());
+      const inside = isWithinWorkingDirectory(target, baseDir ?? process.cwd());
       return `"${target}" ${inside ? 'inside' : 'outside'} the workspace`;
     })
     .join('; ')
@@ -564,13 +566,13 @@ export class AutoModeClassifier implements IAutoModeClassifier {
         /^(?:bash|sh|zsh|ksh|powershell|pwsh|cmd|cmd\.exe)$/.test(firstWord);
 
       // 2026-11-12（P3）：下载器族的写目标全部在工作区内 ⇒ 允许（工作区外仍 ask）。
-      // 用 `process.cwd()` 作边界基准：shell 命令就在该目录下执行，与 `Write` 工具口径一致。
+      // P2-8（2026-12-05）：边界基准取实际执行 cwd（缺省才回落 `process.cwd()`）。
       if (DOWNLOADER_CMDLETS.has(firstWord)) {
         const writeTargets = extractWriteTargets(executionSurface);
         downloaderInWorkspace =
           writeTargets.length > 0 &&
           writeTargets.every((target) =>
-            isWithinWorkingDirectory(target, process.cwd())
+            isWithinWorkingDirectory(target, context?.cwd ?? process.cwd())
           );
       }
       // 2026-11-12（P0）：脚本体必须取自**原文** —— 小写面里的 base64 是乱码，
@@ -648,7 +650,10 @@ export class AutoModeClassifier implements IAutoModeClassifier {
           const hint = COMPOSITION_TOKENS.has(trimmedPattern)
             ? explainComposition(segments)
             : REDIRECT_TOKENS.has(trimmedPattern)
-              ? explainRedirectTarget(rawExecutionSurface ?? executionSurface)
+              ? explainRedirectTarget(
+                  rawExecutionSurface ?? executionSurface,
+                  context?.cwd
+                )
               : '';
           return {
             shouldBlock: true,

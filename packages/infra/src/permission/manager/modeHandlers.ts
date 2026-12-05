@@ -90,6 +90,20 @@ export interface ModeHandlerDeps {
 }
 
 /**
+ * P1-1（2026-12-05）：相对路径的判定基准 —— 必须与工具**实际执行 cwd** 同源。
+ *
+ * 取值：会话工作区（`workspacePath`）→ 首根 → undefined（由 guard 回落 `process.cwd()`）。
+ * 此前 guard 一律用 `process.cwd()`，同一相对路径在权限层与工具层可能指向不同文件
+ * ⇒ deny 可能被绕过（或误伤）。
+ */
+function resolveExecutionBase(context?: PermissionContext): string | undefined {
+  const primary = context?.workspacePath?.trim();
+  if (primary) return primary;
+  const root = context?.workspaceRoots?.find((r) => r.trim().length > 0);
+  return root?.trim() || undefined;
+}
+
+/**
  * D4（2026-11-27）：写类工具的**路径地板** —— 受保护路径一律 deny。
  *
  * 放在每个档位**最前面**（含 bypass / dontAsk）：它不参与"规则 vs 档位"的取舍，
@@ -97,9 +111,14 @@ export interface ModeHandlerDeps {
  */
 function protectedWriteDeny(
   toolName: string,
-  input: Record<string, unknown>
+  input: Record<string, unknown>,
+  context?: PermissionContext
 ): PermissionDecision | null {
-  const hit = evaluateProtectedWritePath(toolName, input);
+  const hit = evaluateProtectedWritePath(
+    toolName,
+    input,
+    resolveExecutionBase(context)
+  );
   if (!hit) return null;
   logger.warn('写入被拒绝：命中受保护路径', {
     toolName,
@@ -117,9 +136,14 @@ function protectedWriteDeny(
  */
 function protectedReadDeny(
   toolName: string,
-  input: Record<string, unknown>
+  input: Record<string, unknown>,
+  context?: PermissionContext
 ): PermissionDecision | null {
-  const hit = evaluateProtectedReadPath(toolName, input);
+  const hit = evaluateProtectedReadPath(
+    toolName,
+    input,
+    resolveExecutionBase(context)
+  );
   if (!hit) return null;
   logger.warn('读取被拒绝：命中受保护凭据路径', {
     toolName,
@@ -184,7 +208,8 @@ function resolveMatchRoots(
    */
   export function handleBypassPermissions(
     toolOrName?: Tool | string,
-    input: Record<string, unknown> = {}
+    input: Record<string, unknown> = {},
+    context?: PermissionContext
   ): PermissionDecision {
     // D4（2026-11-27）：安全地板先于 killswitch —— 受保护路径在 bypass 档同样不得写入
     const protectedDeny =
@@ -192,7 +217,8 @@ function resolveMatchRoots(
         ? null
         : protectedWriteDeny(
             typeof toolOrName === 'string' ? toolOrName : toolOrName.name,
-            input
+            input,
+            context
           );
     if (protectedDeny) return protectedDeny;
     // D4 二期：读凭据面同样不受档位影响（含 bypass）
@@ -201,7 +227,8 @@ function resolveMatchRoots(
         ? null
         : protectedReadDeny(
             typeof toolOrName === 'string' ? toolOrName : toolOrName.name,
-            input
+            input,
+            context
           );
     if (readDeny) return readDeny;
     // F12（2026-11-22）：接入 killswitch —— 显式禁用（运行时 `disable()` 或
@@ -298,7 +325,7 @@ function resolveMatchRoots(
     context: PermissionContext,
     ruleContext?: RuleContext
   ): Promise<PermissionDecision> {
-    const base = handleBypassPermissions(toolOrName, input);
+    const base = handleBypassPermissions(toolOrName, input, context);
     if (base.type === PermissionDecisionType.DENY) return base;
     const hardDeny = await evaluateHardDeny(
       deps,
@@ -328,10 +355,10 @@ function resolveMatchRoots(
       typeof toolOrName === 'string' ? toolOrName : toolOrName.name;
 
     // D4（2026-11-27）：受保护路径地板 —— 先于一切规则（含允许规则与指纹放行）
-    const protectedDeny = protectedWriteDeny(toolName, input);
+    const protectedDeny = protectedWriteDeny(toolName, input, context);
     if (protectedDeny) return protectedDeny;
     // D4 二期：读凭据面地板
-    const readDeny = protectedReadDeny(toolName, input);
+    const readDeny = protectedReadDeny(toolName, input, context);
     if (readDeny) return readDeny;
 
     // 1. A 体系工具级 deny：deny 永远优先于任何 allow（含 RBAC allow）
@@ -459,9 +486,9 @@ function resolveMatchRoots(
       typeof toolOrName === 'string' ? toolOrName : toolOrName.name;
 
     // D4（2026-11-27）：受保护路径地板 —— 先于一切规则
-    const protectedDeny = protectedWriteDeny(toolName, input);
+    const protectedDeny = protectedWriteDeny(toolName, input, context);
     if (protectedDeny) return protectedDeny;
-    const readDeny = protectedReadDeny(toolName, input);
+    const readDeny = protectedReadDeny(toolName, input, context);
     if (readDeny) return readDeny;
 
     // 使用新的规则管理器检查
@@ -688,9 +715,9 @@ function resolveMatchRoots(
       typeof toolOrName === 'string' ? toolOrName : toolOrName.name;
 
     // D4（2026-11-27）：受保护路径地板 —— "每步确认"也不得把受保护写入变成"可批准"
-    const protectedDenyPlan = protectedWriteDeny(toolName, input);
+    const protectedDenyPlan = protectedWriteDeny(toolName, input, context);
     if (protectedDenyPlan) return protectedDenyPlan;
-    const readDenyPlan = protectedReadDeny(toolName, input);
+    const readDenyPlan = protectedReadDeny(toolName, input, context);
     if (readDenyPlan) return readDenyPlan;
 
     // P0-4（2026-11-11）：本档此前**无条件 ask** ⇒ 显式 deny / 命令黑名单 / RBAC deny
@@ -815,9 +842,9 @@ function resolveMatchRoots(
       typeof toolOrName === 'string' ? toolOrName : toolOrName.name;
 
     // D4（2026-11-27）：受保护路径地板 —— 先于一切规则
-    const protectedDenyAuto = protectedWriteDeny(toolName, input);
+    const protectedDenyAuto = protectedWriteDeny(toolName, input, context);
     if (protectedDenyAuto) return protectedDenyAuto;
-    const readDenyAuto = protectedReadDeny(toolName, input);
+    const readDenyAuto = protectedReadDeny(toolName, input, context);
     if (readDenyAuto) return readDenyAuto;
 
     // 检查规则

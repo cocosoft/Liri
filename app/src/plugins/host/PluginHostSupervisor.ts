@@ -171,6 +171,9 @@ export class PluginHostSupervisor {
     const spawnFn = this.deps.spawnFn ?? spawn;
     const child = spawnFn(runtime, [script], {
       stdio: ['pipe', 'pipe', 'pipe'],
+      // P1-4（2026-12-05）：插件宿主显式落在**插件目录**，不继承进程 cwd
+      // （编译版进程 cwd = 安装目录；插件相对资源会读错位置）。
+      cwd: this.target.pluginDir,
       env: buildPluginHostEnv(this.deps.baseEnv ?? process.env, {
         pluginId: this.target.pluginId,
         pluginDir: this.target.pluginDir,

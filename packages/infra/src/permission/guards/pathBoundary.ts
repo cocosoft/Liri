@@ -118,21 +118,29 @@ function collectPathArgs(
   return out;
 }
 
-/** 相对路径按"第一个工作区根"解析；无根时按进程 cwd（与工具自身行为对齐） */
-function toAbsolute(candidate: string, roots: readonly string[]): string {
+/** 相对路径基准：调用方显式 baseDir → 第一个工作区根 → 进程 cwd（与工具自身行为对齐） */
+function toAbsolute(
+  candidate: string,
+  roots: readonly string[],
+  baseDir?: string
+): string {
   if (isAbsolute(candidate)) return resolve(candidate);
-  const base = roots[0] ?? process.cwd();
+  const explicit = baseDir?.trim();
+  const base = explicit || roots[0] || process.cwd();
   return resolve(base, candidate);
 }
 
 /**
  * 写类工具是否写向**受保护路径**（系统 / 凭据 / 持久化劫持面）。
  *
+ * @param baseDir 相对路径的基准目录（应为**工具实际执行 cwd** / 会话工作区）；
+ *   缺省回落 `process.cwd()`（仅无上下文时的兜底，见报告 P1-1）
  * @returns 命中 ⇒ 详情；未命中 / 非写类工具 ⇒ `null`
  */
 export function evaluateProtectedWritePath(
   toolName: string,
-  input: Record<string, unknown>
+  input: Record<string, unknown>,
+  baseDir?: string
 ): ProtectedWriteHit | null {
   if (!WRITE_PATH_GATED_TOOLS.has(toolName)) return null;
   const candidates = collectPathArgs(input);
@@ -143,7 +151,7 @@ export function evaluateProtectedWritePath(
     const expanded = candidate.startsWith('~')
       ? candidate.replace(/^~(?=$|[\\/])/, homedir())
       : candidate;
-    const absolute = toAbsolute(expanded, []);
+    const absolute = toAbsolute(expanded, [], baseDir);
     if (!isWriteProtected(absolute)) continue;
     return {
       path: absolute,
@@ -162,11 +170,14 @@ export function evaluateProtectedWritePath(
  * 与写闸的差别：读闸的范围**只到凭据面** —— 读 shell rc、`/etc/hosts` 等系统配置文件
  * 是常见调试动作，仍按普通读取处理（口径见 `ProtectedPaths` 的读保护注释）。
  *
+ * @param baseDir 相对路径的基准目录（应为**工具实际执行 cwd** / 会话工作区）；
+ *   缺省回落 `process.cwd()`（仅无上下文时的兜底，见报告 P1-1）
  * @returns 命中 ⇒ 详情；未命中 / 非读类工具 ⇒ `null`
  */
 export function evaluateProtectedReadPath(
   toolName: string,
-  input: Record<string, unknown>
+  input: Record<string, unknown>,
+  baseDir?: string
 ): ProtectedWriteHit | null {
   if (!READ_PATH_GATED_TOOLS.has(toolName)) return null;
   const candidates = collectPathArgs(input, READ_PATH_ARG_KEYS);
@@ -176,7 +187,7 @@ export function evaluateProtectedReadPath(
     const expanded = candidate.startsWith('~')
       ? candidate.replace(/^~(?=$|[\\/])/, homedir())
       : candidate;
-    const absolute = toAbsolute(expanded, []);
+    const absolute = toAbsolute(expanded, [], baseDir);
     if (!isReadProtected(absolute)) continue;
     return {
       path: absolute,

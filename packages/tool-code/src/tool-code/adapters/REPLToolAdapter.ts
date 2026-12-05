@@ -236,7 +236,10 @@ export class REPLToolAdapter implements Tool {
 
       switch (action) {
         case 'start':
-          const session = await this.replTool.startREPL(language!);
+          // P1-3（2026-12-05）：REPL 进程 cwd = 工具实际执行 cwd（安装版不再落到安装目录）
+          const session = await this.replTool.startREPL(language!, {
+            cwd: context.options?.cwd,
+          });
           this.sessions.set(session.id, session);
           return {
             success: true,

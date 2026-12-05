@@ -242,6 +242,8 @@ export const McpStdioServerConfigSchema = z.object({
   type: z.literal('stdio').optional(),
   command: z.string().min(1, 'Command cannot be empty'),
   args: z.array(z.string()).default([]),
+  /** P1-4（2026-12-05）：stdio server 工作目录（缺省 ⇒ 应用项目根） */
+  cwd: z.string().min(1).optional(),
   env: z.record(z.string(), z.string()).optional(),
 });
 
@@ -450,6 +452,13 @@ export interface MCPServerConfig {
     | 'claudeai-proxy';
   command?: string;
   args?: string[];
+  /**
+   * P1-4（2026-12-05）：stdio server 的工作目录（缺省 ⇒ 应用项目根）。
+   *
+   * 此前 spawn 不传 cwd ⇒ 继承进程 cwd（编译版 = 安装目录）；需要相对路径资源的
+   * MCP server 会读错位置。
+   */
+  cwd?: string;
   env?: Record<string, string>;
   url?: string;
   headers?: Record<string, string>;

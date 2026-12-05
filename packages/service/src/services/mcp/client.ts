@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { ServerCapabilities } from '@modelcontextprotocol/sdk/types.js';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
+import { resolveProjectRoot } from '@openliri/infra/environment';
 
 const logger = getLogger('services:mcp:client');
 import type {
@@ -192,6 +193,8 @@ export async function reconnectMcpServerImpl(
         transport = new StdioClientTransport({
           command: config.command!,
           args: config.args || [],
+          // P1-4（2026-12-05）：显式 cwd，避免 stdio server 继承进程 cwd
+          cwd: config.cwd ?? resolveProjectRoot(),
           env: (config.env as Record<string, string>) || undefined,
         });
         break;

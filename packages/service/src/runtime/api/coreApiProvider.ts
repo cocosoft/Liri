@@ -67,6 +67,19 @@ export interface RuntimeChatManagerPort {
 
 export interface RuntimeCoreApiPort {
   chatManager?: RuntimeChatManagerPort;
+  /**
+   * P1-6（2026-12-05）：会话工作目录**生效值**（审批「本工作区永久信任」的落点）。
+   *
+   * 审批写入规则时必须用**会话实际 cwd**，不得用进程 cwd（编译版 = 安装目录）。
+   * 未注册 / 会话不存在 ⇒ `undefined`（调用方退化为 metadata 根 / process.cwd）。
+   */
+  getSessionWorkspaceInfo?(sessionId: string): Promise<
+    | {
+        effectiveCwd?: string;
+        roots?: string[];
+      }
+    | undefined
+  >;
   getTaskOpsPort?(): Promise<RuntimeTaskOpsPort>;
   /**
    * P1（2026-11-13，session 并入 service）：`session/bootstrap/SessionSystemBootstrap`

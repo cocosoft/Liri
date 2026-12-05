@@ -191,6 +191,19 @@ describe("项目页编排入口（方案 §7.3）", () => {
     );
   });
 
+  it("项目已完成 ⇒ 按钮禁用并提示原因", async () => {
+    state.root.worktrees = {
+      p1: { id: "p1", name: "项目A", status: "completed" },
+    };
+    await renderOnOrchestrationTab();
+
+    const button = screen.getByText("projects.pdcaNew").closest("button");
+    expect(button?.disabled).toBe(true);
+    expect(button?.getAttribute("title")).toBe(
+      "projects.pdcaCompletedBlocked",
+    );
+  });
+
   it("提交失败 ⇒ 弹窗不关闭并展示具体错误", async () => {
     pdca.start.mockResolvedValue({ ok: false, error: "boom" });
     await renderOnOrchestrationTab();
@@ -229,5 +242,24 @@ describe("项目页编排入口（方案 §7.3）", () => {
     await waitFor(() =>
       expect(pdca.list.mock.calls.length).toBeGreaterThan(listCallsBefore),
     );
+  });
+
+  it("会话创建失败 ⇒ 弹窗保留并提示，不调用启动接口", async () => {
+    session.createProjectOrchestrationSession.mockResolvedValue(null);
+    await renderOnOrchestrationTab();
+
+    fireEvent.click(screen.getByText("projects.pdcaNew"));
+    await waitFor(() =>
+      expect(screen.getByTestId("start-dialog")).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByText("confirm"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("dialog-error").textContent).toBe(
+        "projects.pdcaSessionCreateFailed",
+      ),
+    );
+    expect(screen.getByTestId("start-dialog")).toBeTruthy();
+    expect(pdca.start).not.toHaveBeenCalled();
   });
 });

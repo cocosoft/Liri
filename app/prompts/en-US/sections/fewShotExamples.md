@@ -2,7 +2,7 @@
 
 The following are examples of correct tool calls, meant to guide your behavior:
 
-## read_file
+## file_read
 
 Usage: Always use offset+limit for large files. Results use cat -n format with line numbers. Check file existence first. Always read a file before editing it.
 
@@ -15,17 +15,17 @@ Usage: Always use offset+limit for large files. Results use cat -n format with l
   - Avoid: reading an oversized image without specifying compression
 - **Read a nonexistent file (error recovery)**: returns an error saying the file does not exist
   - Avoid: reading without checking existence first; continuing after an unhandled error
-## write_file
+## file_write
 
-IMPORTANT: Must read existing file first. Prefer edit_file for modifications. NEVER create .md documentation unless explicitly requested. Parent directories must exist.
+IMPORTANT: Must read existing file first. Prefer file_edit for modifications. NEVER create .md documentation unless explicitly requested. Parent directories must exist.
 
 ### Examples
 - **Create a new file**: file created successfully
   - Avoid: not creating the parent directory first; not reading the existing file state before writing
 - **Overwrite an existing file**: file replaced with new content
-  - Avoid: not calling read_file first to confirm the current state; losing important existing configuration on overwrite
+  - Avoid: not calling file_read first to confirm the current state; losing important existing configuration on overwrite
 - **Write an oversized file (edge case)**: may trigger a size warning; prefer splitting
-  - Avoid: writing extremely long content in one call; use edit_file for piecewise changes
+  - Avoid: writing extremely long content in one call; use file_edit for piecewise changes
 ## grep
 
 Use grep NOT shell grep/find. Supports regex with -i for case-insensitive. Use glob to filter by file pattern. Always use output_mode: "content" when you need to see matching lines.
@@ -48,9 +48,9 @@ Shell command execution. Use absolute paths. Check exit code. Prefer dedicated t
   - Avoid: running outside the project root; setting the timeout too short
 - **Run tests and check results**: returns the first 50 lines of test output
   - Avoid: assuming success without checking the exit code; not truncating overly long output
-## edit_file
+## file_edit
 
-Exact string replacement. Prefer this over write_file for modifications. Only edit files you have read. old_string MUST be unique in the file. Use replace_all for mass replacements.
+Exact string replacement. Prefer this over file_write for modifications. Only edit files you have read. old_string MUST be unique in the file. Use replace_all for mass replacements.
 
 ### Examples
 - **Replace a function body precisely**: a single precise replacement succeeds

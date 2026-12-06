@@ -183,7 +183,7 @@
       "locale": "zh-CN",
       "source": "app/src/context/promptSections/builtinSections.ts",
       "file": "sections/fewShotExamples.md",
-      "sha256": "9b73e1d71ff1836ce7e055f67653ee9f289753014a7494e409e2ee2660862736"
+      "sha256": "a6f70c99a406f73ca9db6712a17372708e55b73160ec1b3d93c787a8af5fb43b"
     },
     {
       "id": "section:knowledgeSaveGuide",

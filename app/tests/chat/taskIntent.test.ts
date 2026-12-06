@@ -16,6 +16,7 @@ import {
   hasResearchIntent,
   hasVerifyIntent,
   isCapabilityDirectIntent,
+  isConversationalClosing,
 } from '../../src/chat/taskIntent';
 
 // 2026-11-07（真机）：单次能力请求否决编排 —— 识图 / 读文件 / 查版本不该走 PDCA
@@ -164,5 +165,33 @@ describe('hasImageArtifactIntent — 造图意图（2026-11-28）', () => {
     expect(hasImageArtifactIntent('附上一份简历')).toBe(false);
     expect(hasImageArtifactIntent('配上背景音乐')).toBe(false);
     expect(hasImageArtifactIntent('这张配图不错')).toBe(false);
+  });
+});
+
+// 2026-12-06（真机 session_mxaxhbevc6e723c708）：收尾/确认类短句不得触发编排。
+// 现场：用户说"可以了，仅仅是测试验证。"，因含"测试"被 isExecutionTaskIntent 命中，
+// 叠加最近 3 条 user 聚合（前一条 979 字提示词）⇒ 误判复杂任务并启动阶段链。
+describe('isConversationalClosing — 收尾/确认/继续判定', () => {
+  it('真机原句与常见收尾 ⇒ 命中', () => {
+    expect(isConversationalClosing('可以了，仅仅是测试验证。')).toBe(true);
+    expect(isConversationalClosing('可以了，只是测试')).toBe(true);
+    expect(isConversationalClosing('收到')).toBe(true);
+    expect(isConversationalClosing('好的，谢谢！')).toBe(true);
+    expect(isConversationalClosing('继续')).toBe(true);
+    expect(isConversationalClosing('先这样')).toBe(true);
+  });
+
+  it('任务型 / 长文本 / 空串 ⇒ 不命中（防误伤）', () => {
+    expect(isConversationalClosing('帮我实现分页组件')).toBe(false);
+    expect(
+      isConversationalClosing(
+        '可以了，但是请继续把剩下的三个模块也实现并补测试'
+      )
+    ).toBe(false);
+    // 长文本（>40 字）一律不当作收尾，避免句中出现"可以了"被误判
+    expect(isConversationalClosing(`可以了。${'补充说明'.repeat(12)}`)).toBe(
+      false
+    );
+    expect(isConversationalClosing('')).toBe(false);
   });
 });

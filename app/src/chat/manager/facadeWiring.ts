@@ -249,6 +249,8 @@ export interface FacadeWiringHost {
     session: ChatSession;
     assistantContent: string;
     lastUserContent: string;
+    /** 2026-12-06：分流判定用的本轮消息（缺省回退 lastUserContent） */
+    routingUserContent?: string;
   }): Promise<void>;
   _autoCreateProject(
     session: ChatSession,

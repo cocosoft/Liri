@@ -99,6 +99,8 @@ export interface StreamFinalizeDeps {
     session: ChatSession;
     assistantContent: string;
     lastUserContent: string;
+    /** 2026-12-06：分流判定用的本轮消息（缺省回退 lastUserContent） */
+    routingUserContent?: string;
   }) => Promise<void>;
   /** 自动建项目（goal + 产出物达标且会话未关联项目） */
   autoCreateProject: (
@@ -243,6 +245,10 @@ export class ChatStreamFinalize {
     // P0-1 修正（走查发现）：任务轮内模型可能 ask_user_question 澄清，澄清回答/后续
     // 消息会占住"最后一条 user"位置使任务原句被覆盖 → 判定聚合最近 3 条 user 文本。
     const bareLastContent = deps.recentUserText(session, 3);
+    // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：分流判定只读**本轮**消息。
+    // `bareLastContent` 聚合最近 3 条，长提示词会污染后续短指令的复杂度/意图判定
+    // （"可以了，仅仅是测试验证。"被 979 字提示词带成复杂任务 ⇒ 误启动阶段链）。
+    const currentUserContent = deps.recentUserText(session, 1).trim();
     // BUG-A（2026-10-27，真机长程任务）：本轮若以「空输出兜底」收尾，正文是**系统文案**
     // 而非模型产出 ⇒ 不得作为编排任务描述流转（实测被当作 PDCA 需求，建出无关需求并灌入
     // 89 条无关消息）。判定用**结构化标记** `metadata.emptyOutputFallback`，
@@ -264,6 +270,7 @@ export class ChatStreamFinalize {
       contextId,
       assistantMessage,
       lastUserContent: bareLastContent,
+      routingUserContent: currentUserContent,
       userTexts,
       emptyOutputFallback,
       outputBudgetExhausted,

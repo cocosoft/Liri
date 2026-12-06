@@ -107,4 +107,37 @@ describe('T-⑥11 ChatOrchestrator.streamMessage — 静默心跳', () => {
       expect(chunks.filter(isHeartbeat).length).toBe(0);
     });
   });
+
+  // 2026-12-06（真机 session_mxaxhbevc6e723c708）：sessionId 在 turn 开始时即可取得，
+  // 首包前必须有一条立即反馈；旧实现只在首包后赋值 ⇒ 首包等待期完全静默（实测 300s）。
+  it('首包前：options.sessionId ⇒ 立即发出"已收到/正在准备"status（带 sessionId）', async () => {
+    await withHeartbeatMs('100000', async () => {
+      const session = createTestSession({ id: 'hb-pre-first-chunk' });
+      const host = createTestHost({
+        session,
+        llmChunks: [{ content: 'hi' }],
+        llmOptions: { ttfDelayMs: 50 },
+      });
+      const orch = new ChatOrchestrator({ host });
+
+      const chunks: unknown[] = [];
+      for await (const c of orch.streamMessage('hi', {
+        sessionId: session.id,
+      })) {
+        chunks.push(c);
+      }
+
+      const first = asChunk(chunks[0]);
+      expect(first.type).toBe('status');
+      expect(first.content ?? '').toContain('正在准备本轮请求');
+      expect(first.sessionId).toBe(session.id);
+      // 最终仍能正常产出正文
+      expect(
+        chunks.some((c) => {
+          const x = asChunk(c);
+          return x.type === 'text' && (x.content ?? '').includes('hi');
+        })
+      ).toBe(true);
+    });
+  });
 });

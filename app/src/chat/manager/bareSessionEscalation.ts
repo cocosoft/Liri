@@ -15,6 +15,7 @@ import type { Message } from '@modules/session/types/message.js';
 import type { ChatSession } from '@modules/session/types/session.js';
 
 import {
+  isConversationalClosing,
   isDemandGoalIntent,
   isExecutionTaskIntent,
   isStrongBuildIntent,
@@ -82,6 +83,14 @@ export interface BareSessionEscalationParams {
   assistantMessage: Message;
   /** 最近 3 条 user 文本的聚合（轮次闸与编排描述用） */
   lastUserContent: string;
+  /**
+   * 2026-12-06：**本轮**用户消息（最后一条 user 原文）—— 复杂度/危险意图/收尾判定用它。
+   *
+   * 真机 `session_mxaxhbevc6e723c708`：`lastUserContent` 聚合最近 3 条，被前一条 979 字
+   * 提示词污染 ⇒ 用户说"可以了，仅仅是测试验证。"仍被判为复杂任务并启动阶段链。
+   * 缺省回退 `lastUserContent`（兼容旧调用/测试）。
+   */
+  routingUserContent?: string;
   userTexts: BareUserTexts;
   emptyOutputFallback: boolean;
   outputBudgetExhausted: boolean;
@@ -103,6 +112,8 @@ export interface BareSessionEscalationParams {
     session: ChatSession;
     assistantContent: string;
     lastUserContent: string;
+    /** 2026-12-06：分流判定用的本轮消息（见 `BareSessionEscalationParams.routingUserContent`） */
+    routingUserContent?: string;
   }) => Promise<void>;
 }
 
@@ -120,6 +131,7 @@ export async function applyBareSessionEscalation(
     contextId,
     assistantMessage,
     lastUserContent,
+    routingUserContent,
     userTexts,
     emptyOutputFallback,
     outputBudgetExhausted,
@@ -131,6 +143,17 @@ export async function applyBareSessionEscalation(
   } = params;
 
   if (!contextId) {
+    // 2026-12-06：分流只读**本轮**消息（`lastUserContent` 仍作为编排描述上下文）。
+    const routingText = routingUserContent ?? lastUserContent;
+    // 收尾/确认/继续类短句不启动编排（真机："可以了，仅仅是测试验证。" 被当成复杂任务）。
+    if (isConversationalClosing(routingText)) {
+      logger.info('pdca:bare_session_escalation_skipped', {
+        sessionId: session.id,
+        reason: 'conversational_closing',
+        intent: routingText.slice(0, 60),
+      });
+      return true;
+    }
     // 2026-11-18：等待审批收尾不是任务阶段结束（批准后 `resumeStream` 会接着跑），
     // 且此时出口正文是**系统提示语**而非模型产出 ⇒ 不得作为编排任务描述流转。
     // 判定走结构化终止原因，禁止比对文案（CS02）。
@@ -154,18 +177,19 @@ export async function applyBareSessionEscalation(
         ? isDemandGoalIntent(userTexts.lastSingleContent)
         : (userTexts.count >= 2 ||
             isStrongBuildIntent(userTexts.firstContent)) &&
-          isExecutionTaskIntent(lastUserContent)) &&
-      !shouldUseCodeMode(lastUserContent)
+          isExecutionTaskIntent(routingText)) &&
+      !shouldUseCodeMode(routingText)
     ) {
       logger.info('pdca:bare_session_intent_detected', {
         sessionId: session.id,
         autonomy: demandMode ? 'demand' : 'interactive',
-        intent: lastUserContent.slice(0, 60),
+        intent: routingText.slice(0, 60),
       });
       await escalate({
         session,
         assistantContent: assistantMessage.content as string,
         lastUserContent,
+        routingUserContent: routingText,
       });
       return true;
     }

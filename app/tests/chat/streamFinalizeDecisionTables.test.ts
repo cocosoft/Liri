@@ -272,6 +272,36 @@ describe('裸会话升级判定（外移自 finalize）', () => {
     expect(handled).toBe(false);
     expect(escalated).toHaveLength(0);
   });
+
+  // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：分流判定只读本轮消息。
+  // lastUserContent 聚合最近 3 条（被 979 字提示词污染），routingUserContent 才是本轮收尾句。
+  it('routingUserContent 是收尾短句（lastUserContent 为长聚合）⇒ 不升级', async () => {
+    const escalated: unknown[] = [];
+    const longAggregate = `${'很长的生图提示词与约束'.repeat(40)}\n可以了，仅仅是测试验证。`;
+    const handled = await applyBareSessionEscalation({
+      session: makeSession([STRONG_FIRST, '可以了，仅仅是测试验证。']),
+      contextId: undefined,
+      assistantMessage: makeAssistant('收到，那就到这儿。'),
+      lastUserContent: longAggregate,
+      routingUserContent: '可以了，仅仅是测试验证。',
+      userTexts: {
+        count: 2,
+        firstContent: STRONG_FIRST,
+        lastSingleContent: '可以了，仅仅是测试验证。',
+      },
+      emptyOutputFallback: false,
+      outputBudgetExhausted: false,
+      awaitingApprovalStop: false,
+      capabilityDirect: false,
+      demandMode: false,
+      shouldUseCodeMode: () => false,
+      escalate: async (params) => {
+        escalated.push(params);
+      },
+    });
+    expect(handled).toBe(true);
+    expect(escalated).toHaveLength(0);
+  });
 });
 
 describe('工具活动轮次的 turn/end 补写（外移自 finalize）', () => {

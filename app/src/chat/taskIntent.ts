@@ -69,6 +69,35 @@ export function isDemandGoalIntent(text: string): boolean {
 }
 
 /**
+ * 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：**收尾 / 确认 / 继续**类短句判定。
+ *
+ * 现场：用户说"可以了，仅仅是测试验证。"（12 字）之后，系统仍启动了经典 PDCA 阶段链。
+ * 根因之一是该句包含"测试" ⇒ `isExecutionTaskIntent` 命中；再叠加"最近 3 条 user 文本"
+ * 被前一条 979 字提示词污染 ⇒ 判为复杂任务。
+ *
+ * 判据（消息意图分类，非状态判断，与 `isDemandGoalIntent` 的寒暄排除同族）：
+ * - 只对**短句**生效（>40 字视为新任务，避免误伤长句中的"可以了"）；
+ * - 命中即表示"本轮不值得拉起编排"，由普通对话循环处理（用户仍可 `/goal start` 显式编排）。
+ */
+export function isConversationalClosing(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > 40) return false;
+  // 纯收尾/确认/继续：整句只由这些词（可带标点/语气词）组成，允许 1–4 个词
+  //（如"好的，谢谢！"）。长词优先，避免"好的"被拆成"好"+"的"。
+  const CLOSING_TOKEN =
+    '(?:可以了|知道了|明白了|了解|先不用了|暂时不用|到此为止|请继续|就这样|先这样|到这儿|到这里|不用了|收到|谢谢|多谢|感谢|辛苦了|好的|可以|继续|暂停|结束|没了|没事了|okay|ok|嗯嗯|嗯|好|行|停)';
+  const closingOnly = new RegExp(
+    `^(?:${CLOSING_TOKEN}[\\s!！。.,，?？~～]*){1,4}$`,
+    'i'
+  );
+  if (closingOnly.test(trimmed)) return true;
+  // 收尾 + "仅测试/验证"组合（如"可以了，仅仅是测试验证。"）
+  return /^(?:可以了|行了|好了)[，,。.\s]*(?:仅仅|只是|仅)?(?:是)?(?:测试|测试验证|验证一下|试一下|试试)[\s!！。.,，?？~～]*$/.test(
+    trimmed
+  );
+}
+
+/**
  * 取消息列表最后一条非空 user 文本（供工具类别裁剪等场景读"本轮用户意图"）。
  * 找不到返回空串。
  */

@@ -69,4 +69,15 @@ export type CompactionOutcome = {
    * 仅 **Tier 3** 产出（Tier 1/2 按设计有损、无摘要 ⇒ 缺省）。**仅观测，不改压缩行为**。
    */
   retention?: RetentionResult;
+  /**
+   * 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：压缩已进入**降级冷却**。
+   *
+   * 连续多次 trigger 却压不动（含 Tier3 超时）时，本轮**不再调用 LLM 压缩**，
+   * 直接交给调用方走截断兜底。存在即表示"本次主动跳过"，与"未触发/无效果"区分。
+   */
+  degraded?: {
+    reason: 'consecutive_no_effect';
+    /** 冷却截止时间（ms epoch）；到期后允许再试 */
+    until: number;
+  };
 };

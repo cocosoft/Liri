@@ -163,6 +163,30 @@ describe('派生读路径：压缩区间对投影同样生效', () => {
     expect(ids).toContain('a2');
   });
 
+  // 2026-12-06：摘要消息是喂给模型的内部历史，前端据此折叠为「历史摘要」
+  it('合成的压缩摘要消息带结构化标记（metadata.compactionSummary）', () => {
+    const events = [
+      event(1, 'user/message', { content: 'u1', messageId: 'u1', callSeq: 1 }),
+      event(2, 'assistant/text', {
+        content: 'a1',
+        messageId: 'a1',
+        callSeq: 2,
+      }),
+    ];
+    const derived = deriveMessagesFromEvents(events as never, [], {
+      compactionRanges: [
+        {
+          startSeq: 1,
+          endSeq: 2,
+          summary: '摘要正文',
+          summaryMessageId: 'summary-marked',
+        },
+      ],
+    });
+    const summary = derived.find((m) => m.id === 'summary-marked');
+    expect(summary?.metadata?.compactionSummary).toBe(true);
+  });
+
   it('空摘要区间不合成空消息；旧 Tier3 空事件摘要保留投影真实内容', () => {
     const events = [
       event(1, 'user/message', { content: 'u1', messageId: 'u1', callSeq: 1 }),

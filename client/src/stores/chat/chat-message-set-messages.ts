@@ -518,6 +518,14 @@ export function setMessagesImpl(
       ) {
         continue;
       }
+      // 2026-12-06：目标/续跑链路注入的合成提示（结构化标记 `metadata.systemResume`）
+      // 同样是模型输入而非用户发言 —— 渲染成 user 气泡会让用户误以为是自己说的。
+      if (
+        msg.role === "user" &&
+        (msg.metadata as Record<string, unknown> | undefined)?.systemResume === true
+      ) {
+        continue;
+      }
       if (msg.role === "tool" && msg.toolCallId) {
         const rawContent = typeof msg.content === "string" ? msg.content : "";
         // P0-2（2026-09-27 真机排查）：tool 消息 content 是"工具结果信封"JSON

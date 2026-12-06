@@ -209,4 +209,22 @@ describe("setMessagesImpl — 端点态气泡不合并（N-5）", () => {
     expect(out[0].blocks?.some((b) => b.type === "tool_call")).toBe(true);
     expect(out[0].content).toContain("读完了");
   });
+
+  // 2026-12-06（真机 `sess-query-1`）：目标续跑提示是系统注入的模型输入，
+  // 以 user 气泡显示会让用户误以为是自己说的话。
+  it("系统续跑提示（metadata.systemResume）不进入用户消息流", () => {
+    const h = harness();
+    h.run([
+      msg({ id: "u1", role: "user", content: "真实提问", lastEventSeq: 1 }),
+      msg({ id: "a1", role: "assistant", content: "回复", lastEventSeq: 2 }),
+      msg({
+        id: "u2",
+        role: "user",
+        content: "未完成的目标仍处于打开状态，请继续推进",
+        lastEventSeq: 3,
+        metadata: { systemResume: true, idleContinuation: true },
+      }),
+    ]);
+    expect(h.messages().map((m) => m.id)).toEqual(["u1", "a1"]);
+  });
 });

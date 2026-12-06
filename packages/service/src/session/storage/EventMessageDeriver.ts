@@ -1063,6 +1063,8 @@ export function deriveMessagesFromEvents(
       content: r.summary,
       timestamp: 0,
       lastEventSeq: r.endSeq, // 排序键：区间尾
+      // 2026-12-06：结构化标记 —— 前端据此把摘要折叠为「历史摘要」，不再当助手回复原样渲染
+      metadata: { compactionSummary: true },
       blocks: [
         {
           id: `blk_compacted_${r.startSeq}_${r.endSeq}`,

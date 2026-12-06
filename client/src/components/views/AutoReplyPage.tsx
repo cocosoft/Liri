@@ -5,8 +5,20 @@ import {
   autoReplyService,
   type AutoReplyRule,
   type AutoReplyPattern,
+  type AutoReplyStats,
+  type AutoReplySkipReason,
 } from "../../services/autoReplyService";
 import { handleClientError } from "../../utils/handleError";
+
+/** 跳过原因的 i18n key（M3 观测） */
+const SKIP_REASON_KEYS: Record<AutoReplySkipReason, string> = {
+  ignored_sender: "autoReply.skipReason.ignored_sender",
+  group: "autoReply.skipReason.group",
+  cooldown: "autoReply.skipReason.cooldown",
+  rate_limit: "autoReply.skipReason.rate_limit",
+  no_match: "autoReply.skipReason.no_match",
+  error: "autoReply.skipReason.error",
+};
 
 /** 关键词（逗号分隔）→ pattern：单关键词用 substring，多关键词拼正则 */
 function keywordsToPattern(keywords: string): AutoReplyPattern {
@@ -34,6 +46,7 @@ function AutoReplyPage() {
   const { config, loadConfig } = useConfigStore();
   const isDark = config.theme === "dark";
   const [rules, setRules] = useState<AutoReplyRule[]>([]);
+  const [stats, setStats] = useState<AutoReplyStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingRule, setEditingRule] = useState<AutoReplyRule | null>(null);
@@ -49,6 +62,7 @@ function AutoReplyPage() {
     try {
       const data = await autoReplyService.listRules();
       setRules(data.rules);
+      setStats(data.stats);
     } catch (e) {
       handleClientError(e, { module: "views:AutoReplyPage", action: "load" });
     } finally {
@@ -133,6 +147,11 @@ function AutoReplyPage() {
     return t("autoReply.priorityLow");
   };
 
+  const skippedTotal = stats?.skip
+    ? Object.values(stats.skip).reduce((sum, n) => sum + n, 0)
+    : 0;
+  const recentEvents = stats?.recent ?? [];
+
   return (
     <div
       className={`flex-1 overflow-y-auto ${isDark ? "bg-gray-900" : "bg-gray-50"}`}
@@ -151,17 +170,75 @@ function AutoReplyPage() {
               {t("autoReply.desc")}
             </p>
           </div>
-          <button
-            onClick={() => {
-              setEditingRule(null);
-              setNewRule({ name: "", keywords: "", reply: "", priority: 1 });
-              setShowForm(true);
-            }}
-            className="px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg"
-          >
-            {t("autoReply.addRule")}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => load()}
+              className={`px-3 py-1.5 text-sm rounded-lg ${isDark ? "bg-gray-700 hover:bg-gray-600 text-gray-200" : "bg-gray-100 hover:bg-gray-200 text-gray-700"}`}
+            >
+              {t("autoReply.stats.refresh")}
+            </button>
+            <button
+              onClick={() => {
+                setEditingRule(null);
+                setNewRule({
+                  name: "",
+                  keywords: "",
+                  reply: "",
+                  priority: 1,
+                });
+                setShowForm(true);
+              }}
+              className="px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg"
+            >
+              {t("autoReply.addRule")}
+            </button>
+          </div>
         </div>
+
+        {stats && (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+            {[
+              {
+                label: t("autoReply.stats.processed"),
+                value: stats.totalProcessed,
+              },
+              { label: t("autoReply.stats.matched"), value: stats.matched },
+              { label: t("autoReply.stats.skipped"), value: skippedTotal },
+              { label: t("autoReply.stats.rules"), value: stats.ruleCount },
+            ].map((card) => (
+              <div
+                key={card.label}
+                className={`rounded-lg border p-4 ${isDark ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}`}
+              >
+                <div
+                  className={`text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                >
+                  {card.label}
+                </div>
+                <div
+                  className={`text-2xl font-semibold ${isDark ? "text-gray-100" : "text-gray-900"}`}
+                >
+                  {card.value}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {stats?.skip && skippedTotal > 0 && (
+          <div className="flex flex-wrap gap-2 mb-6">
+            {Object.entries(stats.skip)
+              .filter(([, count]) => count > 0)
+              .map(([reason, count]) => (
+                <span
+                  key={reason}
+                  className={`text-xs px-2 py-1 rounded-full ${isDark ? "bg-gray-800 text-gray-300" : "bg-gray-100 text-gray-600"}`}
+                >
+                  {t(SKIP_REASON_KEYS[reason as AutoReplySkipReason])}: {count}
+                </span>
+              ))}
+          </div>
+        )}
 
         {showForm && (
           <div
@@ -406,6 +483,61 @@ function AutoReplyPage() {
             </div>
           )}
         </div>
+
+        {recentEvents.length > 0 && (
+          <div
+            className={`mt-6 rounded-lg border ${isDark ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}`}
+          >
+            <div
+              className={`px-4 py-3 border-b ${isDark ? "border-gray-700" : "border-gray-200"}`}
+            >
+              <h3
+                className={`text-sm font-semibold ${isDark ? "text-gray-100" : "text-gray-900"}`}
+              >
+                {t("autoReply.recentEvents")}
+              </h3>
+            </div>
+            <div
+              className={`divide-y ${isDark ? "divide-gray-700" : "divide-gray-200"}`}
+            >
+              {recentEvents.slice(0, 20).map((event, index) => (
+                <div
+                  key={`${event.at}-${index}`}
+                  className="flex items-center gap-4 px-4 py-2 text-xs"
+                >
+                  <span
+                    className={isDark ? "text-gray-400" : "text-gray-500"}
+                  >
+                    {new Date(event.at).toLocaleTimeString()}
+                  </span>
+                  <span
+                    className={isDark ? "text-gray-300" : "text-gray-700"}
+                  >
+                    {event.channel}
+                  </span>
+                  <span
+                    className={`font-mono ${isDark ? "text-gray-500" : "text-gray-400"}`}
+                  >
+                    {event.sender}
+                  </span>
+                  <span
+                    className={`ml-auto px-2 py-0.5 rounded-full ${
+                      event.outcome === "handled"
+                        ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+                        : isDark
+                          ? "bg-gray-700 text-gray-300"
+                          : "bg-gray-100 text-gray-600"
+                    }`}
+                  >
+                    {event.outcome === "handled"
+                      ? t("autoReply.eventHandled")
+                      : t(SKIP_REASON_KEYS[event.reason ?? "error"])}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

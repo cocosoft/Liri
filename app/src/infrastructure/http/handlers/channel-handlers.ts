@@ -66,37 +66,23 @@ async function getDisplayOptions(channelId: string): Promise<{
   return { config: credentials, unreadableFields };
 }
 
-/** 自动回复预处理钩子（M2：冷却/速率状态驻留在钩子闭包内 ⇒ 全进程必须唯一） */
-let preChatAutoReplyHook: PreChatHook | null = null;
-let preChatAutoReplyHookInit: Promise<PreChatHook | null> | null = null;
-
 /**
- * 获取自动回复预处理钩子（懒加载单例）。
+ * 获取自动回复预处理钩子（懒加载，全进程唯一）。
  *
- * - 规则/守卫实现见 `app/src/auto-reply/preChatAutoReply.ts`（经服务层端口取用引擎，channels 包不 import app，D2）；
+ * - 守卫与统计实现见 `app/src/auto-reply/preChatAutoReply.ts`（经服务层端口取用引擎，channels 包不 import app，D2）；
  * - v1 仅 DM、bot/自身过滤、发送者冷却、每分钟上限均在钩子内判定；
  * - 取用失败 ⇒ 返回 `undefined` 并留痕：自动回复是增强能力，**不得**阻断入站（D4 fail-open）。
  */
 async function getPreChatAutoReplyHook(): Promise<PreChatHook | undefined> {
-  if (preChatAutoReplyHook) return preChatAutoReplyHook;
-  // ⚠️ `auto-reply` 模块**无 `@modules/*` 别名**（同 `coreApiAppDepsFacades.ts`）⇒ 相对路径
-  if (!preChatAutoReplyHookInit) {
-    preChatAutoReplyHookInit = (async () => {
-      const { createPreChatAutoReplyHook } =
-        await import('../../../auto-reply/index');
-      const port = await getCoreAPI().getAutoReplyPort();
-      const hook = createPreChatAutoReplyHook({
-        process: (message, channel, sender) =>
-          port.process(message, channel, sender),
-      });
-      preChatAutoReplyHook = hook;
-      return hook;
-    })();
-  }
   try {
-    return (await preChatAutoReplyHookInit) ?? undefined;
+    // ⚠️ `auto-reply` 模块**无 `@modules/*` 别名**（同 `coreApiAppDepsFacades.ts`）⇒ 相对路径
+    const { initPreChatAutoReplyHook } =
+      await import('../../../auto-reply/index');
+    const port = await getCoreAPI().getAutoReplyPort();
+    return await initPreChatAutoReplyHook((message, channel, sender) =>
+      port.process(message, channel, sender)
+    );
   } catch (err) {
-    preChatAutoReplyHookInit = null;
     await handleError(err, {
       module: 'infra:http',
       action: 'auto_reply_hook_init',

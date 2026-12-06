@@ -7,11 +7,12 @@
  * 本用例锁住结构本身，防止后续"加一个入口"把组又撑回 9 项：
  *  ① 组数固定为 7，且顺序 = WORKBENCH_GROUPS_META；
  *  ② 每组 1..6 项（上限 6 是本次改造的核心约束）；
- *  ③ 条目总数 = 29 且 id 唯一（防止拆分时漏项/重复登记）；
+ *  ③ 条目总数 = 30 且 id 唯一（防止拆分时漏项/重复登记）；
  *
  * 数量沿革（如实）：拆分时 32 项；`def565eb0`（2026-11-25「收敛 /dream 双入口」）移除
  * `wb-dream` 条目 ⇒ 31 项；2026-12-03（Agent 治理）移除 `wb-loops` / `wb-autoreply`
- * （前者合并到定时任务，后者接线前隐藏）并把定时任务归入「自动化」组 ⇒ 29 项 / 7 组。
+ * （前者合并到定时任务，后者接线前隐藏）并把定时任务归入「自动化」组 ⇒ 29 项 / 7 组；
+ * 2026-12-06（M3）自动回复接线验收后恢复 `wb-autoreply`（「自动化」组，order 20）⇒ 30 项。
  *  ④ 工作台条目不得再借用 `settings.*` 命名（这些页只存在于工作台，名字应自己拥有）；
  *  ⑤ 同组内 `order.workbench` 唯一（否则渲染顺序依赖数组下标，改一行就乱）。
  */
@@ -24,7 +25,7 @@ import {
   workbenchGroups,
 } from "../navRegistry";
 
-/** 全模块可见（取 NAV_ENTRIES 里声明的全部 moduleId），确保拿到完整 31 项 */
+/** 全模块可见（取 NAV_ENTRIES 里声明的全部 moduleId），确保拿到完整条目集 */
 const allModules = NAV_ENTRIES.filter((entry) => entry.moduleId).map(
   (entry) => ({
     id: entry.moduleId as string,
@@ -47,9 +48,9 @@ describe("工作台分组结构（7 组 × ≤6 项）", () => {
     }
   });
 
-  it("条目总数 29 且 id 唯一（拆分不漏项、不重复登记）", () => {
+  it("条目总数 30 且 id 唯一（拆分不漏项、不重复登记）", () => {
     const items = groups.flatMap((group) => group.items);
-    expect(items).toHaveLength(29);
+    expect(items).toHaveLength(30);
     expect(new Set(items.map((item) => item.id)).size).toBe(items.length);
     // 工作台条目必须是页面型（无 path 的动作型入口不该出现在目录页）
     expect(items.filter((item) => !item.path)).toEqual([]);
@@ -82,14 +83,17 @@ describe("工作台分组结构（7 组 × ≤6 项）", () => {
     ]);
   });
 
-  it("「自动化」组只放定时任务（循环已合并、自动回复已隐藏）", () => {
+  it("「自动化」组放定时任务 / 自动回复（循环已合并）", () => {
     const automation = groups.find((group) => group.id === "automation");
-    expect(automation?.items.map((item) => item.id)).toEqual(["wb-cron"]);
+    expect(automation?.items.map((item) => item.id)).toEqual([
+      "wb-cron",
+      "wb-autoreply",
+    ]);
   });
 
-  it("循环 / 自动回复 / 重复任务入口不再出现在工作台", () => {
+  it("循环 / 重复任务入口不再出现在工作台", () => {
     const ids = groups.flatMap((group) => group.items.map((item) => item.id));
-    for (const legacy of ["wb-loops", "wb-autoreply", "wb-tasks"]) {
+    for (const legacy of ["wb-loops", "wb-tasks"]) {
       expect(ids).not.toContain(legacy);
     }
   });

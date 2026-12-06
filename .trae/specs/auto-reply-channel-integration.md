@@ -1,6 +1,6 @@
 # 自动回复接渠道入站 —— 立项与实施方案
 
-> 版本 0.1 ｜ 日期 2026-12-06 ｜ 状态：**已立项；M1 接线、M2 安全与限流已实施（2026-12-06）**
+> 版本 0.1 ｜ 日期 2026-12-06 ｜ 状态：**已立项；M1 接线、M2 安全限流、M3 UI 与观测已实施（2026-12-06）**
 > 来源：`dev_docs/20261203/Agent治理方案-20261203.md` §10.3「自动回复：入口已隐藏；接渠道入站待单独立项」
 > 边界：本方案只做**渠道入站 → 规则自动回复**；不改变 Agent 对话链路、不新增 IM 平台适配。
 
@@ -185,3 +185,27 @@ export type PreChatHook = (
 - `bun run lint:arch`：**exit 0**（错误 0 / 警告 14；R00-003 动态跨层 36→37，新增 1 处钩子懒加载导入，仅上报）
 
 **边界说明**：`auto_reply/handled|skipped` 结构化事件归 M3（UI 与观测）；当前拒绝路径以 logger（debug/warn）留痕。
+
+### M3 UI 与观测（2026-12-06，已实施）
+
+| 文件 | 变更 |
+|---|---|
+| `client/src/config/navRegistry.ts` | 恢复 `wb-autoreply`（工作台「自动化」组，order 20） |
+| `app/src/auto-reply/preChatAutoReply.ts` | 命中/跳过**按原因计数**（ignored_sender / group / cooldown / rate_limit / no_match / error）+ **有界**最近事件（50 条，sender 仅 sha256 前 12 位，不存原文/回复正文）；`initPreChatAutoReplyHook` 全进程唯一实例、`getPreChatAutoReplyStats`、`mergeAutoReplyStats` |
+| `app/src/auto-reply/defaults.ts` | `MAX_RECENT_EVENTS = 50` |
+| `app/src/entrypoints/coreApiAppDepsFacades.ts` | `getStats` = 引擎统计 + 预处理统计（`skip` / `recent`） |
+| `app/src/infrastructure/http/handlers/channel-handlers.ts` | 钩子单例下沉到 auto-reply 域（`initPreChatAutoReplyHook`），handler 只注入端口 |
+| `client/src/services/autoReplyService.ts` | `AutoReplyStats` / `AutoReplyEvent` / `AutoReplySkipReason` 类型 |
+| `client/src/components/views/AutoReplyPage.tsx` | 统计卡片（已处理/命中/跳过/规则数）+ 跳过原因标签 + 最近事件列表 + 刷新按钮 |
+| `client/src/i18n/locales/{zh,en}/workspace.ts` | `autoReply.stats.*` / `autoReply.skipReason.*` / `recentEvents` / `eventHandled` |
+| `app/tests/auto-reply/preChatAutoReply.test.ts` | 新增 7 项：事件隐私/哈希、拒绝原因计数、error 计数 + 上抛、事件上限、统计合并 |
+| `client/src/tests/agentGovernanceWiring.test.ts`、`client/src/config/__tests__/workbenchGroups.test.ts` | 更新为 M3 口径（入口恢复、自动化组 2 项、总数 30） |
+
+**验证读数（2026-12-06）**
+
+- `bun test tests/auto-reply/preChatAutoReply.test.ts tests/http/auto-reply-handlers.test.ts tests/channels/MessageRouter.test.ts`：**45 pass / 0 fail**
+- `cd client && bun run test`：**1328 pass / 0 fail**（194 文件）
+- 后端 `bun run typecheck` / 前端 `bun run typecheck`：**exit 0**
+- `bun run lint:arch`：**exit 0**（错误 0 / 警告 14；R00-003 动态跨层 37 处，仅上报）
+
+**M3 剩余（M4 真机验收前）**：结构化 `auto_reply/*` 事件尚未接入全局事件日志（当前为进程内有界事件 + 日志留痕），如需跨重启审计归 M4 决定。

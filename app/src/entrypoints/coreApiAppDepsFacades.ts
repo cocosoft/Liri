@@ -92,10 +92,16 @@ export function createAutoReplyOpsFacade(): () => Promise<AutoReplyPort> {
   return async () => {
     // ⚠️ `auto-reply` 模块**无 `@modules/*` 别名**（tsconfig 逐模块显式声明）
     // ⇒ 入口层用相对路径导入（原 service 侧同样只能走相对路径）。
-    const { autoReplyEngine } = await import('../auto-reply/index.js');
+    const { autoReplyEngine, getPreChatAutoReplyStats, mergeAutoReplyStats } =
+      await import('../auto-reply/index.js');
     return {
       getAllRules: () => autoReplyEngine.getAllRules(),
-      getStats: () => autoReplyEngine.getStats(),
+      // M3（2026-12-06）：引擎统计 + 渠道预处理统计（命中/跳过 + 最近事件）
+      getStats: () =>
+        mergeAutoReplyStats(
+          autoReplyEngine.getStats(),
+          getPreChatAutoReplyStats()
+        ),
       registerRule: (rule) => autoReplyEngine.registerRule(rule as never),
       updateRule: (ruleId, updates) =>
         autoReplyEngine.updateRule(ruleId, updates as never),

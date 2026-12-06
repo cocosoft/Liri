@@ -1186,6 +1186,24 @@ const zhWorkspace = {
     empty: "暂无自动回复规则",
     matchRegexp: "关键词组",
     matchSubstring: "包含匹配",
+    // M3：运行统计与最近事件
+    stats: {
+      processed: "已处理",
+      matched: "命中",
+      skipped: "跳过",
+      rules: "规则数",
+      refresh: "刷新",
+    },
+    skipReason: {
+      ignored_sender: "自身/机器人",
+      group: "群聊",
+      cooldown: "冷却中",
+      rate_limit: "超出频率",
+      no_match: "未命中",
+      error: "规则异常",
+    },
+    recentEvents: "最近事件",
+    eventHandled: "已回复",
   },
   // 后台任务运行状况面板
   backgroundStatus: {

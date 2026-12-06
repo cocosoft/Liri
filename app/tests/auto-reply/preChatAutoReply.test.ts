@@ -31,7 +31,17 @@ import type { PreChatHookContext } from '@modules/channels/routing/messageRouter
 import {
   createPreChatAutoReplyHook,
   isIgnoredSender,
+  mergeAutoReplyStats,
 } from '../../src/auto-reply/preChatAutoReply';
+
+const ZERO_SKIP = {
+  ignored_sender: 0,
+  group: 0,
+  cooldown: 0,
+  rate_limit: 0,
+  no_match: 0,
+  error: 0,
+};
 
 function makeCtx(
   overrides: Partial<PreChatHookContext> = {}
@@ -191,5 +201,122 @@ describe('createPreChatAutoReplyHook（M2）', () => {
     });
     expect(await hook(makeCtx())).toEqual({ handled: false });
     expect(await hook(makeCtx())).toEqual({ handled: true, response: 'ok' });
+  });
+});
+
+describe('统计与最近事件（M3）', () => {
+  it('命中 ⇒ handled 事件；sender 只落 12 位哈希，不含原文与回复正文', async () => {
+    const hook = createPreChatAutoReplyHook({
+      process: async () => ({ handled: true, response: '规则回复' }),
+    });
+    await hook(makeCtx({ senderId: 'secret-user-id' }));
+
+    const stats = hook.getStats();
+    expect(stats.skip).toEqual(ZERO_SKIP);
+    expect(stats.recent).toHaveLength(1);
+    expect(stats.recent[0]!.outcome).toBe('handled');
+    expect(stats.recent[0]!.replyLength).toBe(4);
+    expect(stats.recent[0]!.sender).toHaveLength(12);
+    expect(stats.recent[0]!.sender).not.toBe('secret-user-id');
+    expect(JSON.stringify(stats.recent)).not.toContain('规则回复');
+  });
+
+  it('自身/bot 与群聊 ⇒ 分别计入 ignored_sender / group', async () => {
+    const hook = createPreChatAutoReplyHook({
+      process: async () => {
+        throw new Error('不应调用规则引擎');
+      },
+    });
+    await hook(makeCtx({ senderId: 'unknown' }));
+    await hook(makeCtx({ metadata: { isDirectMessage: false } }));
+
+    const stats = hook.getStats();
+    expect(stats.skip.ignored_sender).toBe(1);
+    expect(stats.skip.group).toBe(1);
+    expect(stats.recent.map((e) => e.reason)).toEqual([
+      'group',
+      'ignored_sender',
+    ]);
+  });
+
+  it('未命中 / 冷却 / 速率上限 ⇒ 分别计数', async () => {
+    const clock = makeClock();
+    const missHook = createPreChatAutoReplyHook({
+      now: clock.now,
+      process: async () => ({ handled: false }),
+    });
+    await missHook(makeCtx());
+    expect(missHook.getStats().skip.no_match).toBe(1);
+
+    const cooldownHook = createPreChatAutoReplyHook({
+      now: clock.now,
+      process: async () => ({ handled: true, response: 'ok' }),
+    });
+    await cooldownHook(makeCtx());
+    await cooldownHook(makeCtx());
+    expect(cooldownHook.getStats().skip.cooldown).toBe(1);
+
+    const rateHook = createPreChatAutoReplyHook({
+      now: clock.now,
+      cooldownMs: 0,
+      maxPerMinute: 1,
+      process: async () => ({ handled: true, response: 'ok' }),
+    });
+    await rateHook(makeCtx());
+    await rateHook(makeCtx());
+    expect(rateHook.getStats().skip.rate_limit).toBe(1);
+  });
+
+  it('规则异常 ⇒ error 计数 + error 事件，且异常继续向上抛（由路由 fail-open）', async () => {
+    const hook = createPreChatAutoReplyHook({
+      process: async () => {
+        throw new Error('engine down');
+      },
+    });
+    await expect(hook(makeCtx())).rejects.toThrow('engine down');
+
+    const stats = hook.getStats();
+    expect(stats.skip.error).toBe(1);
+    expect(stats.recent[0]!.reason).toBe('error');
+  });
+
+  it('最近事件有界（最多 50 条）', async () => {
+    const hook = createPreChatAutoReplyHook({
+      cooldownMs: 0,
+      maxPerMinute: 1000,
+      process: async () => ({ handled: true, response: 'ok' }),
+    });
+    for (let i = 0; i < 55; i++) await hook(makeCtx());
+    expect(hook.getStats().recent).toHaveLength(50);
+  });
+});
+
+describe('mergeAutoReplyStats（M3）', () => {
+  it('保留引擎统计字段并附加 skip / recent', () => {
+    const recent = [
+      {
+        at: 1,
+        channel: 'qq',
+        sender: 'abcdef123456',
+        outcome: 'handled' as const,
+      },
+    ];
+    const merged = mergeAutoReplyStats(
+      { totalProcessed: 3, matched: 1 },
+      { skip: { ...ZERO_SKIP, no_match: 2 }, recent }
+    );
+    expect(merged['totalProcessed']).toBe(3);
+    expect(merged['matched']).toBe(1);
+    expect(merged['skip']).toEqual({ ...ZERO_SKIP, no_match: 2 });
+    expect(merged['recent']).toEqual(recent);
+  });
+
+  it('引擎统计缺失 ⇒ 仅返回预处理统计', () => {
+    const merged = mergeAutoReplyStats(undefined, {
+      skip: ZERO_SKIP,
+      recent: [],
+    });
+    expect(merged['skip']).toEqual(ZERO_SKIP);
+    expect(merged['recent']).toEqual([]);
   });
 });

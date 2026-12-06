@@ -225,10 +225,20 @@ export const NAV_ENTRIES: NavEntry[] = [
     icon: CronIcon,
     path: "/cron",
     // 2026-12-03（Agent 治理）：定时任务 / 自动回复属「自动化」而非 Agent 定义；
-    // `/loops` 已合并到本页（路由重定向），`/autoreply` 在接线前不提供导航入口。
+    // `/loops` 已合并到本页（路由重定向）。
     surfaces: ["workbench"],
     workbenchGroup: "automation",
     order: { workbench: 10 },
+  },
+  {
+    id: "wb-autoreply",
+    labelKey: "workbench.autoreply",
+    icon: ChatIcon,
+    path: "/autoreply",
+    // 2026-12-06（M3）：渠道入站预处理已接线（M1/M2），验收后恢复入口
+    surfaces: ["workbench"],
+    workbenchGroup: "automation",
+    order: { workbench: 20 },
   },
 
   // ── 工作台「模型与能力」 ────────────────────────────────

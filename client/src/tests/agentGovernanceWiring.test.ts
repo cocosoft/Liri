@@ -3,7 +3,7 @@
  *
  * 锁住 P0 的关键口径，防止后续改动回退：
  * - `/agent` = Agent 任务，`/agent/roles` = Agent 管理；
- * - 循环 / 自动回复不再出现在工作台导航；
+ * - 循环不再出现在工作台导航；自动回复于 M3（2026-12-06）接线验收后恢复入口；
  * - 定时任务归入「自动化」组；
  * - 前端不得再引入假成功兜底。
  */
@@ -24,9 +24,11 @@ describe("Agent 治理接线守卫", () => {
     expect(nav).toContain('labelKey: "nav.agentManagement"');
   });
 
-  it("循环 / 自动回复不再有工作台导航入口", () => {
+  it("循环不再有工作台导航入口；自动回复于 M3 恢复入口", () => {
     expect(nav.includes("wb-loops")).toBe(false);
-    expect(nav.includes("wb-autoreply")).toBe(false);
+    // 2026-12-06（M3）：自动回复接线验收后恢复工作台「自动化」组入口
+    expect(nav).toContain('id: "wb-autoreply"');
+    expect(nav).toContain('path: "/autoreply"');
   });
 
   it("定时任务归入 automation 组", () => {

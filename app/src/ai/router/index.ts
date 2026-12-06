@@ -66,6 +66,7 @@ export {
   classifyComplexity,
   transitionComplexity,
   getConfidenceThreshold,
+  toPatternComplexity,
 } from './TaskComplexityClassifier.js';
 export type {
   Complexity,

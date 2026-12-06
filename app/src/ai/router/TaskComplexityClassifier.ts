@@ -61,8 +61,7 @@ export function classifyComplexity(ctx: ClassifyContext): Complexity {
     return 'medium';
   }
 
-  // 关键词判断
-  const text = String(descriptionLength); // 简化：用长度判断
+  // 按描述长度分档（B7，2026-12-06：删除误导性死变量 `text` 与「关键词判断」错误注释）
   if (descriptionLength > 200) {
     return 'complex';
   }
@@ -71,6 +70,19 @@ export function classifyComplexity(ctx: ClassifyContext): Complexity {
   }
 
   return 'simple';
+}
+
+/**
+ * 编排模式选择的**复杂度词表适配**（B7，2026-12-06）。
+ *
+ * `PatternSelector` 只接受 `'simple' | 'complex'`，本分类器有三档 ⇒ `medium` 归入
+ * `complex`（与现有调用点"一律 complex"的保守取向一致）。**本函数不改变任何调用点行为**，
+ * 仅供未来把分类器接入编排选择时使用，避免两套词表再次漂移。
+ */
+export function toPatternComplexity(
+  complexity: Complexity
+): 'simple' | 'complex' {
+  return complexity === 'simple' ? 'simple' : 'complex';
 }
 
 /** 第二阶段（执行中动态调整）：双向状态机 */

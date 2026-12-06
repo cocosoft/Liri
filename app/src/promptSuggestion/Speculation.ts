@@ -1,5 +1,8 @@
 /**
  * Speculation 超前执行模块
+ *
+ * @deprecated B9（2026-12-06）：全仓**无调用点**（`startSpeculation` 仅定义 + 桶再导出）。
+ *   保留而非删除（超前执行属关键链路候选，CD07）；若要启用，先补接线、失败边界与门禁。
  */
 
 import { getLogger } from '@openliri/infra/monitoring';

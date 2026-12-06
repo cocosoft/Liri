@@ -13,13 +13,22 @@ import {
   runManualCompaction,
   type ManualCompactionDeps,
 } from '../../src/chat/services/manualCompaction';
-import type { CompactionCommitHost } from '../../src/chat/orchestrator/compactionCommit';
+import {
+  buildExtractiveSummary,
+  commitCompactionToSession,
+  type CompactionCommitHost,
+} from '../../src/chat/orchestrator/compactionCommit';
 
 interface Msg {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   lastEventSeq?: number;
+  tool_calls?: Array<{
+    id: string;
+    type: 'function';
+    function: { name: string; arguments: string };
+  }>;
 }
 
 function makeSession(messages: Msg[]): ChatSession {
@@ -164,3 +173,153 @@ describe('runManualCompaction', () => {
     expect(events).toHaveLength(0);
   });
 });
+
+// 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：Tier2 折叠没有摘要，
+// 旧实现仍写空 `session/summary`（5 条）并上卷空记忆 ⇒ 长期记忆永远为空。
+describe('压缩提交：无摘要时不写空 session/summary', () => {
+  it('Tier2（after 无新摘要消息）⇒ 只写 context/compaction', async () => {
+    const session = makeSession(before.map((m) => ({ ...m })));
+    const { host, events } = makeHost();
+    const afterTier2: Msg[] = [
+      { id: 'u2', role: 'user', content: '问题二', lastEventSeq: 3 },
+      { id: 'a2', role: 'assistant', content: '回答二', lastEventSeq: 4 },
+    ];
+
+    const result = await commitCompactionToSession({
+      host,
+      session,
+      beforeMessages: before,
+      afterMessages: afterTier2,
+    });
+
+    expect(result.committed).toBe(true);
+    expect(events.map((e) => e.type)).toEqual(['context/compaction']);
+    const compaction = events[0].data as { summary: string };
+    expect(compaction.summary).toBe('');
+  });
+});
+
+// 2026-12-06（R9 第二部分）：Tier3 摘要失败/未产出时，用**确定性提取式摘要**兜底，
+// 让长期记忆与重启恢复仍有语义（路径/命令为机器可判定事实，不做结论猜测）。
+describe('压缩提交：无 LLM 摘要时的确定性提取式摘要', () => {
+  const withFacts: Msg[] = [
+    { id: 'u1', role: 'user', content: '读一下这份 PDF', lastEventSeq: 1 },
+    {
+      id: 'a1',
+      role: 'assistant',
+      content: '',
+      lastEventSeq: 2,
+      tool_calls: [
+        {
+          id: 'c1',
+          type: 'function',
+          function: {
+            name: 'file_read',
+            arguments: '{"file_path":"E:\\\\docs\\\\design.pdf"}',
+          },
+        },
+        {
+          id: 'c2',
+          type: 'function',
+          function: {
+            name: 'bash',
+            arguments: '{"command":"python extract.py"}',
+          },
+        },
+      ],
+    },
+    { id: 'u2', role: 'user', content: '问题二', lastEventSeq: 3 },
+    { id: 'a2', role: 'assistant', content: '回答二', lastEventSeq: 4 },
+  ];
+
+  it('折叠区含路径/命令 ⇒ 写 session/summary（summaryKind=extractive）并上卷', async () => {
+    const session = makeSession(withFacts.map((m) => ({ ...m })));
+    const { host, events } = makeHost();
+    const afterTier2 = withFacts.filter((m) => m.lastEventSeq! >= 3);
+
+    const result = await commitCompactionToSession({
+      host,
+      session,
+      beforeMessages: withFacts,
+      afterMessages: afterTier2,
+    });
+
+    expect(result.committed).toBe(true);
+    expect(events.map((e) => e.type)).toEqual([
+      'context/compaction',
+      'session/summary',
+    ]);
+    const summary = events[1].data as {
+      content: string;
+      summaryKind?: string;
+      keywords?: string[];
+      compactedRange?: { startSeq: number; endSeq: number };
+    };
+    expect(summary.summaryKind).toBe('extractive');
+    expect(summary.content).toContain('确定性提取');
+    expect(summary.content).toContain('E:\\docs\\design.pdf');
+    expect(summary.content).toContain('python extract.py');
+    expect(summary.compactedRange).toEqual({ startSeq: 1, endSeq: 2 });
+    expect(summary.keywords?.length ?? 0).toBeGreaterThan(0);
+  });
+
+  it('折叠区无结构化事实 ⇒ 不写 summary（不造假摘要）', async () => {
+    const plain: Msg[] = [
+      { id: 'u1', role: 'user', content: '闲聊一', lastEventSeq: 1 },
+      { id: 'a1', role: 'assistant', content: '闲聊二', lastEventSeq: 2 },
+    ];
+    const { host, events } = makeHost();
+
+    await commitCompactionToSession({
+      host,
+      session: makeSession(plain.map((m) => ({ ...m }))),
+      beforeMessages: plain,
+      afterMessages: [],
+    });
+
+    expect(events.map((e) => e.type)).toEqual(['context/compaction']);
+  });
+});
+
+describe('buildExtractiveSummary：纯函数口径', () => {
+  it('路径/命令按事实块渲染，并带折叠区间', () => {
+    const summary = buildExtractiveSummary({
+      messages: withFactsMessages(),
+      compactedRange: { startSeq: 10, endSeq: 20 },
+    });
+
+    expect(summary).toContain('seq 10–20');
+    expect(summary).toContain('【结构化事实（压缩时原样保留）】');
+    expect(summary).toContain('涉及路径：');
+    expect(summary).toContain('E:\\docs\\design.pdf');
+  });
+
+  it('无 tool_calls ⇒ 空串', () => {
+    expect(
+      buildExtractiveSummary({
+        messages: [{ role: 'user', content: '只有文本' }],
+        compactedRange: { startSeq: 1, endSeq: 2 },
+      })
+    ).toBe('');
+  });
+});
+
+function withFactsMessages(): Msg[] {
+  return [
+    {
+      id: 'a1',
+      role: 'assistant',
+      content: '',
+      tool_calls: [
+        {
+          id: 'c1',
+          type: 'function',
+          function: {
+            name: 'file_read',
+            arguments: '{"file_path":"E:\\\\docs\\\\design.pdf"}',
+          },
+        },
+      ],
+    },
+  ];
+}

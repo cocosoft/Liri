@@ -424,6 +424,11 @@ export interface LiriEventMap {
   'session/summary': {
     /** 摘要正文 */
     content: string;
+    /**
+     * 摘要来源：`extractive` = 压缩时确定性提取（路径/命令，无 LLM）；
+     * 缺省 = LLM 摘要（Tier3）。
+     */
+    summaryKind?: 'llm' | 'extractive';
     /** 检索关键词（轻量词频提取，供索引读取视图筛选） */
     keywords?: string[];
     /** 投影 summary 消息的真实 id（与 context/compaction done 对齐） */

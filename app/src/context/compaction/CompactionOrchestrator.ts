@@ -156,6 +156,46 @@ const FOLD_TARGET_TOKENS =
 const COMPACTION_BG_CAS_MAX_RETRIES = 1;
 
 /**
+ * 2026-12-06（R1-4）：压缩/摘要模型的**独立路由**判据（纯函数，导出便于单测）。
+ *
+ * - 未在「模型管理 → 任务分工」配置 `summary` ⇒ 回退本轮主模型（行为不变）；
+ * - 已配置但解析为空（UUID 未预载等）⇒ 同样回退，避免拿空模型发请求。
+ *
+ * 动机：真机 `session_mxaxhbevc6e723c708` 的 Tier3 摘要 5 次全部 60s 超时，
+ * 因为摘要与主模型同源；独立路由后可为摘要配响应更快的模型。
+ */
+export function pickCompactionSummaryModel(params: {
+  configured?: string;
+  routed: string;
+  fallback: string;
+}): string {
+  if (!params.configured) return params.fallback;
+  return params.routed || params.fallback;
+}
+
+/** 解析压缩摘要模型（DB/任务分工 → 模型名）；失败不阻断压缩，回退主模型 */
+async function resolveCompactionSummaryModel(
+  fallbackModel: string
+): Promise<string> {
+  try {
+    const { modelRouter } = await import('@modules/ai');
+    const configured = modelRouter.getTasks().summary;
+    if (!configured) return fallbackModel;
+    const routed = await modelRouter.resolveAsync('summary');
+    return pickCompactionSummaryModel({
+      configured,
+      routed,
+      fallback: fallbackModel,
+    });
+  } catch (err) {
+    logger.warn('compaction:summary_route_resolve_failed', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return fallbackModel;
+  }
+}
+
+/**
  * R1（2026-09-16）：从旧→新的待折叠消息流取出**最早的一小批**——累积到接近 budgetTokens 即封批，
  * 单条超大消息不被打散（自成一批，保证折叠批内 tool 配对尽可能完整）。
  * @param pool 待折叠消息（旧→新）
@@ -1254,6 +1294,15 @@ export class CompactionOrchestrator {
       // 降 token（批内降易达标），保证渐进真实下降。
       // R1：AI 服务优先用注入实例（端到端测试），缺省动态 import 生产 @modules/ai 的 default 导出
       const aiService = this.aiService ?? (await getAiService()).default;
+      // 2026-12-06（R1-4）：摘要模型独立路由（未配置 summary ⇒ 回退主模型）
+      const summaryModel = await resolveCompactionSummaryModel(ctx.model || '');
+      if (summaryModel && summaryModel !== ctx.model) {
+        logger.info('compaction:using_summary_model', {
+          sessionId: ctx.sessionId,
+          mainModel: ctx.model,
+          summaryModel,
+        });
+      }
       // P2-15: 优先使用结构化 prompt（5 字段），解析失败时回退到自由文本
       const {
         COMPACTION_USER_PROMPT,
@@ -1307,6 +1356,8 @@ export class CompactionOrchestrator {
           headMessages,
           batch,
           ctx,
+          // 2026-12-06（R1-4）：摘要走独立路由模型（空 ⇒ 内部回退 ctx.model）
+          summaryModel,
           signal,
           // P1-16：把本批摘要调用的 usage 累加进跨批累加器
           usageCollector,
@@ -1539,6 +1590,8 @@ export class CompactionOrchestrator {
     headMessages: ChatMessage[],
     batch: ChatMessage[],
     ctx: CompactionContext,
+    /** 2026-12-06（R1-4）：本批摘要使用的模型（空 ⇒ 回退 ctx.model） */
+    summaryModel: string,
     signal?: AbortSignal,
     usageCollector?: CompactionUsageCollector,
     /**
@@ -1555,13 +1608,17 @@ export class CompactionOrchestrator {
     // （reason='compaction'，与普通请求共用编号序列），结束后补请求级 `metric/timing`
     // （用量/延迟能拿才写）⇒ 此前完全不产请求级事件、区间无边界。
     const requestStartedAt = Date.now();
-    const requestId = await this._reportRequestStart(ctx);
+    // 2026-12-06（R1-4）：请求级事件与真实调用使用同一模型（摘要模型 ≠ 主模型时）
+    const effectiveModel = summaryModel || ctx.model;
+    const requestCtx =
+      effectiveModel === ctx.model ? ctx : { ...ctx, model: effectiveModel };
+    const requestId = await this._reportRequestStart(requestCtx);
     let requestFinishReported = false;
     /** 闭合本请求区间（**恰好一次**；用量能拿才写，拿不到只写真实墙钟耗时） */
     const closeRequest = async (usage?: unknown): Promise<void> => {
       if (requestFinishReported) return;
       requestFinishReported = true;
-      await this._reportRequestFinish(ctx, requestId, {
+      await this._reportRequestFinish(requestCtx, requestId, {
         usage,
         durationMs: Date.now() - requestStartedAt,
       });
@@ -1577,13 +1634,17 @@ export class CompactionOrchestrator {
         { role: 'user', content: procs.COMPACTION_USER_PROMPT } as ChatMessage,
       ]);
 
-      const response = await aiService.generate(apiMessages, ctx.model || '', {
-        // 超时治理：max_tokens 4096 → 2560——5 字段摘要上限共 ~1400 字（≈2000-2500 tokens），
-        // 2560 足够且显著缩短 LLM 生成时间（4096 上限是浪费），降低 Tier3 超时概率
-        temperature: 0.3,
-        max_tokens: 2560,
-        signal,
-      });
+      const response = await aiService.generate(
+        apiMessages,
+        effectiveModel || '',
+        {
+          // 超时治理：max_tokens 4096 → 2560——5 字段摘要上限共 ~1400 字（≈2000-2500 tokens），
+          // 2560 足够且显著缩短 LLM 生成时间（4096 上限是浪费），降低 Tier3 超时概率
+          temperature: 0.3,
+          max_tokens: 2560,
+          signal,
+        }
+      );
 
       // 完成侧：usage 取自 provider 原始返回（**能拿才写**；缺失/全 0 由宿主侧守卫处理）
       const responseUsage = (response as { usage?: unknown } | null | undefined)

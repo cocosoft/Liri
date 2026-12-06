@@ -127,6 +127,8 @@ export interface TaskModelConfig {
   quick?: string;
   agent?: string;
   scheduled?: string;
+  /** 上下文压缩 / 会话摘要（建议配置响应更快的模型） */
+  summary?: string;
   local?: string;
   embedding?: string;
   image?: string;

@@ -101,6 +101,7 @@ export type TaskType =
   | 'quick' // 简单问答、摘要（低成本）
   | 'agent' // SubAgent / 自主代理任务
   | 'scheduled' // 定时任务
+  | 'summary' // 上下文压缩/摘要（建议配置响应更快的模型）
   | 'local' // 本地模型（Ollama 等）
   | 'embedding' // 文本向量化（知识库）
   | 'image' // 图片生成（DALL-E / Stable Diffusion 等）
@@ -189,6 +190,7 @@ export const ALL_TASK_TYPES: TaskType[] = [
   'quick',
   'agent',
   'scheduled',
+  'summary',
   'local',
   'embedding',
   'image',
@@ -216,6 +218,7 @@ export interface TaskModelConfig {
   quick?: string;
   agent?: string;
   scheduled?: string;
+  summary?: string;
   local?: string;
   embedding?: string;
   image?: string;
@@ -291,6 +294,12 @@ export const TASK_DEFINITIONS: TaskDefinition[] = [
     icon: '🤖',
   },
   { type: 'scheduled', label: '定时', description: '定时任务', icon: '⏰' },
+  {
+    type: 'summary',
+    label: '摘要压缩',
+    description: '上下文压缩 / 会话摘要（建议配置响应更快的模型）',
+    icon: '🗜️',
+  },
   {
     type: 'local',
     label: '本地',

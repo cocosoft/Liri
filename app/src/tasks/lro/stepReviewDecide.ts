@@ -93,6 +93,16 @@ export interface StepReviewDecideDeps {
    * 账本在编排器（进程内一次），不落检查点：重启后最多再来一次，不新增持久字段。
    */
   takeDegradation?: (category: StepFailureCategory) => DegradationAction | null;
+  /**
+   * 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：retry 时**显式重开**已结算计划。
+   *
+   * 计划可能已被步骤完成结算为 `completed`（或目标门判 `failed`）；retry 必须重开为
+   * `running` 并清空 `completedAt`，否则下一轮 `executeAllSteps` 会出现无原因的
+   * `completed → running` 回退（与「假完成」同源）。
+   *
+   * 缺省不重开：手工构造 deps 的旧用例行为不变。
+   */
+  reopenPlan?: (planId: string, reason: string) => boolean;
 }
 
 /** 构建 ReviewGate 执行上下文（Orchestrator 运行时依赖注入） */
@@ -322,6 +332,9 @@ export async function decideStep(
         // 重置状态准备重试
         // 2026-11-08（真机 `pdca_mw6zsuks`）：审查自评 pass 仍可能被门判 retry（阻塞级 major /
         // 分数门槛）—— 生命周期里写明原因，避免"上一条 ✅ 通过、下一条就 Retry"看起来自相矛盾。
+        // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：计划可能已被步骤完成结算为
+        // completed；retry 前必须显式重开，避免下一轮出现 `completed → running` 的无原因回退。
+        deps.reopenPlan?.(plan.id, 'retry_reopen');
         const selfPassed = step.reviewResult?.pass === true;
         step.status = 'pending';
         step.retryCount++;

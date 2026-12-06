@@ -126,6 +126,7 @@ import {
   rejectUnadmittedPlan,
   reviewAndDecideRound,
   ROUND_STOP_EXTERNAL,
+  runWithSettlementDeferred,
 } from './lro/executeRoundGuards.js';
 // PR-5（2026-10-23）：目标级收敛判定与「未收敛」收尾（同上，外移守行数上限）
 import { runGoalConvergenceGate } from './lro/goalConvergence.js';
@@ -603,6 +604,7 @@ export class LongRunningTaskOrchestrator {
       recordLifecycle: (phase, status, detail) =>
         this._recordLifecycle(phase as LifecyclePhase, status, detail),
       recordEscalation: (step) => this._recordEscalation(step),
+      reopenPlan: taskOrchestrator.reopenPlan.bind(taskOrchestrator),
       previousStepDurationMs: (stepId) => {
         const d = this.stepDurations.get(stepId);
         return d?.endMs ? d.endMs - d.startMs : undefined;
@@ -657,10 +659,7 @@ export class LongRunningTaskOrchestrator {
     if (!this.planId) throw new Error('No plan created');
 
     await this.setPhase('execute');
-    const plan = taskOrchestrator.getPlan(this.planId)!;
-    auditPlanStatusChange(plan, 'running', 'lro_execute_all_steps');
-    plan.status = 'running';
-
+    const plan = taskOrchestrator.preparePlanForExecution(this.planId);
     // D2（M3，2026-08-13）：无依赖步骤批次并行（依赖 step.dependsOn 拓扑分组）
     const batches = this._groupStepsByDependency(plan.steps);
     for (const batch of batches) {
@@ -1254,22 +1253,23 @@ export class LongRunningTaskOrchestrator {
         failureReason = admissionFailure;
         break;
       }
-
-      // Execute（2026-11-28：整轮文件回滚录制 —— 此前非聊天路径无轮生命周期）
-      await runWithPlanFileRound(
-        this._sessionId,
-        [this.isolation.workspace],
-        this.planId ?? this.taskId,
-        () => this.executeAllSteps()
+      const roundStop = await runWithSettlementDeferred(
+        this.requirePlan().id,
+        () =>
+          runWithPlanFileRound(
+            this._sessionId,
+            [this.isolation.workspace],
+            this.planId ?? this.taskId,
+            () => this.executeAllSteps()
+          ),
+        () =>
+          reviewAndDecideRound(this.requirePlan(), {
+            taskId: this.taskId,
+            planId: this.planId,
+            savePlan: (p) => taskOrchestrator['savePlan']?.(p),
+            autoDecideStep: (stepId) => this.autoDecideStep(stepId),
+          })
       );
-
-      // Review + Decide
-      const roundStop = await reviewAndDecideRound(this.requirePlan(), {
-        taskId: this.taskId,
-        planId: this.planId,
-        savePlan: (p) => taskOrchestrator['savePlan']?.(p),
-        autoDecideStep: (stepId) => this.autoDecideStep(stepId),
-      });
       if (roundStop) {
         // 外部闸门（如等待审批）只退出循环，不记失败原因（与改造前一致）
         if (roundStop !== ROUND_STOP_EXTERNAL) failureReason = roundStop;
@@ -1472,6 +1472,7 @@ export class LongRunningTaskOrchestrator {
     finalPlan.status = succeeded ? 'completed' : 'failed';
     finalPlan.completedAt = new Date().toISOString();
     taskOrchestrator['savePlan']?.(finalPlan);
+    taskOrchestrator.emitPlanSettled(finalPlan.id);
 
     // U-02（2026-10-19）：PDCA 终态 ↔ 目标状态（按 goalId 精确落定，无 goalId ⇒ no-op）。
     // escalate 属"未达成但可续跑"⇒ blocked（非终态，replan 后可继续）。

@@ -246,6 +246,17 @@ export class TaskOrchestrator implements ISnapshotCapable {
   private lastProgressEmit: Map<string, number> = new Map();
   /** 计划持久化目录，默认用户数据目录；测试可通过 setPlansDir 指向临时目录避免污染 */
   private plansDir: string = PLANS_DIR;
+  /**
+   * 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：执行循环内的**结算暂缓**集合。
+   *
+   * 背景：轮尾 review/decide 可能把已完成步骤重新置 pending（retry）。若步骤完成时
+   * 就结算计划，就会先发 `completed`，下一轮再被 `executeAllSteps` 改回 `running`
+   * —— 真机出现 `completed → running` 回退与「假完成」。
+   *
+   * 约定：只有 LRO 的执行循环会在 `execute` + `review` 期间置位；其余调用方
+   * （PlanDrivenLoop / 手工步骤操作）不置位，行为与旧实现一致。
+   */
+  private readonly settlementDeferred = new Set<string>();
 
   /**
    * U-14：冻结内存中的计划与步骤索引（可序列化句柄）。
@@ -831,7 +842,10 @@ export class TaskOrchestrator implements ISnapshotCapable {
     }
 
     // 2026-11-02（根因修复）：终态**如实化** —— "步骤都到达终态" ≠ "目标达成"
-    const allDone = this._settlePlanFinalStatus(plan);
+    // 2026-12-06：执行循环内暂缓结算 —— 轮尾 review 可能 retry 重开步骤，结算必须等 review 之后。
+    const allDone = this.settlementDeferred.has(plan.id)
+      ? false
+      : this._settlePlanFinalStatus(plan);
 
     this.savePlan(plan);
 
@@ -893,7 +907,9 @@ export class TaskOrchestrator implements ISnapshotCapable {
       task.setStatusDirect(TaskStatus.FAILED, error);
     }
 
-    const allDone = this._settlePlanFinalStatus(plan);
+    const allDone = this.settlementDeferred.has(plan.id)
+      ? false
+      : this._settlePlanFinalStatus(plan);
 
     this.savePlan(plan);
 
@@ -1008,7 +1024,9 @@ export class TaskOrchestrator implements ISnapshotCapable {
       task.setStatusDirect(TaskStatus.KILLED);
     }
 
-    const allDone = this._settlePlanFinalStatus(plan);
+    const allDone = this.settlementDeferred.has(plan.id)
+      ? false
+      : this._settlePlanFinalStatus(plan);
 
     this.savePlan(plan);
 
@@ -1059,6 +1077,83 @@ export class TaskOrchestrator implements ISnapshotCapable {
     plan.status = allAchieved ? 'completed' : 'failed';
     plan.completedAt = new Date().toISOString();
     return true;
+  }
+
+  /**
+   * 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：进入**结算暂缓**窗口。
+   *
+   * LRO 执行循环在 `execute → review/decide` 期间调用；期间 `markStep*` 只记步骤
+   * 状态，不结算计划、不发 `PLAN_COMPLETED`。循环在 review 完成后调用
+   * {@link endPlanSettlementDeferral} 退出窗口。
+   */
+  beginPlanSettlementDeferral(planId: string): void {
+    this.settlementDeferred.add(planId);
+  }
+
+  /** 退出结算暂缓窗口（幂等）。 */
+  endPlanSettlementDeferral(planId: string): void {
+    this.settlementDeferred.delete(planId);
+  }
+
+  /** 当前计划是否处于结算暂缓窗口（测试/诊断用）。 */
+  isPlanSettlementDeferred(planId: string): boolean {
+    return this.settlementDeferred.has(planId);
+  }
+
+  /**
+   * **唯一允许**的计划回退入口：`completed | failed → running`。
+   *
+   * 适用场景：
+   *  - 轮尾 review 判 retry，需要把已结算的计划重新打开；
+   *  - 执行循环在已结算计划上继续执行（`lro_reopen_for_execute`）。
+   *
+   * 语义：显式记录状态迁移原因、清空 `completedAt`（避免 `running` 与旧完成时间并存），
+   * 并落盘 + 发进度事件。`aborted` 计划不可重开（返回 false）。
+   */
+  reopenPlan(planId: string, reason: string): boolean {
+    const plan = this.getPlan(planId);
+    if (!plan) return false;
+    if (plan.status !== 'completed' && plan.status !== 'failed') return false;
+    auditPlanStatusChange(plan, 'running', reason);
+    plan.status = 'running';
+    delete plan.completedAt;
+    this.savePlan(plan);
+    this.emitPlanProgress(plan);
+    return true;
+  }
+
+  /**
+   * 执行入口：把计划置 `running`（2026-12-06）。
+   *
+   * `completed/failed → running` 只能走 {@link reopenPlan} 显式重开（清 `completedAt`
+   * + 留审计原因）；`aborted` 计划 fail-fast，避免中止后又被执行。
+   */
+  preparePlanForExecution(planId: string): Plan {
+    const plan = this.getPlan(planId);
+    if (!plan) throw new Error(`Plan not found: ${planId}`);
+    if (plan.status === 'aborted') {
+      throw new Error('Plan is aborted; refusing to execute steps');
+    }
+    if (!this.reopenPlan(planId, 'lro_reopen_for_execute')) {
+      auditPlanStatusChange(plan, 'running', 'lro_execute_all_steps');
+      plan.status = 'running';
+    }
+    return plan;
+  }
+
+  /**
+   * 计划终态已由执行循环裁决后，**补发终态事件**（不改变 status / completedAt）。
+   *
+   * 与 `markStep*` 内联结算的差别：本方法只负责 UI / 历史通道的 `PLAN_COMPLETED`，
+   * 状态由 LRO 的终态裁决（含目标门、准入拒绝、超轮次等）决定，避免"先 completed
+   * 再 failed"或"先 completed 再 running"。
+   */
+  emitPlanSettled(planId: string): void {
+    const plan = this.getPlan(planId);
+    if (!plan) return;
+    if (plan.status !== 'completed' && plan.status !== 'failed') return;
+    this.emitPlanProgress(plan);
+    this.emitPlanCompleted(plan);
   }
 
   /**

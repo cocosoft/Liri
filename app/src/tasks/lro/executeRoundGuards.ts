@@ -19,6 +19,7 @@ import {
   PLAN_STATUS_FAILED,
   STEP_STATUS_COMPLETED,
   STEP_STATUS_PENDING,
+  taskOrchestrator,
 } from '../TaskOrchestrator';
 import { validatePlanAdmission } from '../planAdmission';
 // P2-1（2026-11-24，R09-013）：计划状态转移审计（唯一入口）
@@ -34,6 +35,27 @@ export interface RoundGuardDeps {
 
 /** 轮尾停止哨兵：外部闸门（如等待人工审批）命中 ⇒ 宿主仅退出循环，不记失败原因。 */
 export const ROUND_STOP_EXTERNAL = 'round_stop:external';
+
+/**
+ * 在**结算暂缓窗口**内执行一轮 `execute → review/decide`（2026-12-06）。
+ *
+ * 轮尾 review 可能把已完成步骤重新置 pending（retry）；若步骤完成时立即结算计划，
+ * 会先发 `completed`、下一轮再改回 `running`（真机 `session_mxbt7dyl9a56812e89`）。
+ * 这里用 `finally` 保证窗口一定退出，避免异常路径把计划永久留在暂缓态。
+ */
+export async function runWithSettlementDeferred<T>(
+  planId: string,
+  execute: () => Promise<unknown>,
+  review: () => Promise<T>
+): Promise<T> {
+  taskOrchestrator.beginPlanSettlementDeferral(planId);
+  try {
+    await execute();
+    return await review();
+  } finally {
+    taskOrchestrator.endPlanSettlementDeferral(planId);
+  }
+}
 
 /** 落失败终态（与循环内原写法一致：status/completedAt + 持久化）。 */
 function markPlanFailed(

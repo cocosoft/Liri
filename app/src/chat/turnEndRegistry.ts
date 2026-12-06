@@ -34,6 +34,34 @@ export function hasTurnEnded(sessionId: string, turn: number): boolean {
   return endedTurnsBySession.get(sessionId)?.has(turn) ?? false;
 }
 
+/**
+ * 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：**原子占位** turn/end。
+ *
+ * 背景：原先各写者先 `hasTurnEnded` 再 `await append`，检查与写入之间可被另一写者
+ * 插入（真机同一 turn 出现 synthetic `canceled` 与 `no_progress` 两条 end）。
+ * 本函数在**同步段**完成「检查 + 占位」（JS 单线程 ⇒ 不会被打断），调用方拿到 true
+ * 才允许写；写入失败时用 {@link releaseTurnEndReservation} 归还。
+ */
+export function tryReserveTurnEnd(sessionId: string, turn: number): boolean {
+  if (turn <= 0) return false;
+  let set = endedTurnsBySession.get(sessionId);
+  if (!set) {
+    set = new Set<number>();
+    endedTurnsBySession.set(sessionId, set);
+  }
+  if (set.has(turn)) return false;
+  set.add(turn);
+  return true;
+}
+
+/** 占位后写入失败 ⇒ 归还，允许后续写者补写终态。 */
+export function releaseTurnEndReservation(
+  sessionId: string,
+  turn: number
+): void {
+  endedTurnsBySession.get(sessionId)?.delete(turn);
+}
+
 /** 清空登记（仅测试用；生产无需重置——进程内单次运行） */
 export function __resetTurnEndRegistry(): void {
   endedTurnsBySession.clear();

@@ -20,6 +20,8 @@ import {
   __resetTurnEndRegistry,
   hasTurnEnded,
   markTurnEnded,
+  releaseTurnEndReservation,
+  tryReserveTurnEnd,
 } from '../../../src/chat/turnEndRegistry.js';
 import { buildTurnEndData } from '../../../src/chat/orchestrator/streamMessageHelpers.js';
 
@@ -156,6 +158,24 @@ describe('中止补齐 turn/end（切会话杀长任务后不再呈现假空闲�
 
     // 兜底不得再写第二条（否则前端把"等待审批"显示成"生成中断"）
     expect(turnEnds(events).length).toBe(0);
+  });
+});
+
+describe('turn/end 原子占位（并发写者只允许一个）', () => {
+  it('首次占位成功，重复占位失败；归还可再次占位', () => {
+    expect(tryReserveTurnEnd(SESSION_ID, 7)).toBe(true);
+    expect(tryReserveTurnEnd(SESSION_ID, 7)).toBe(false);
+    expect(hasTurnEnded(SESSION_ID, 7)).toBe(true);
+
+    releaseTurnEndReservation(SESSION_ID, 7);
+    expect(hasTurnEnded(SESSION_ID, 7)).toBe(false);
+    expect(tryReserveTurnEnd(SESSION_ID, 7)).toBe(true);
+  });
+
+  it('不同 turn / 不同会话互不影响', () => {
+    expect(tryReserveTurnEnd(SESSION_ID, 1)).toBe(true);
+    expect(tryReserveTurnEnd(SESSION_ID, 2)).toBe(true);
+    expect(tryReserveTurnEnd('other-session', 1)).toBe(true);
   });
 });
 

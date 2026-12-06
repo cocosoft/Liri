@@ -216,6 +216,13 @@ export interface TerminationOutputInput {
   maxIterationsSummary?: string;
   /** 长任务信号（触顶时给出编排建议） */
   isLongTaskSignal: boolean;
+  /**
+   * P2（2026-12-06）：工具轮次预算读数 —— 接近上限时给**用户可见**提示。
+   *
+   * 此前预算只活在日志/steering（模型可见），用户不知道还剩多少轮；
+   * 缺省 ⇒ 不追加（保持既有测试桩/调用点零行为变更）。
+   */
+  toolBudget?: { consumedTurns: number; maxTurns: number; toolCalls: number };
   /** 循环检测事实（与 `max_turns` 并列上报） */
   loopDetected?: { detector: string; message: string } | null;
   /** 预算耗尽事实（`loop` = 窗口预算；`daily` = 日限额，可能已挂起可续跑） */
@@ -676,6 +683,19 @@ export function resolveTerminationOutput(
             blockTypes.includes('thinking') && !blockTypes.includes('text'),
         }
       );
+    }
+  }
+
+  // P2（2026-12-06）：接近工具轮次上限时给用户可见读数（不只在日志/steering 里）。
+  // `max_turns` 已有专属触顶文案 ⇒ 不重复追加。
+  const budget = input.toolBudget;
+  if (budget && budget.maxTurns > 0 && input.reason !== 'max_turns') {
+    const percent = Math.round((budget.consumedTurns / budget.maxTurns) * 100);
+    if (percent >= 80) {
+      suffix +=
+        `\n\n⚠️ 本轮工具轮次已用 ${budget.consumedTurns}/${budget.maxTurns}` +
+        `（约 ${percent}%），累计工具调用 ${budget.toolCalls} 次。` +
+        '接近上限时建议先收尾；如需分步推进，可使用 `/goal start <描述>`。';
     }
   }
 

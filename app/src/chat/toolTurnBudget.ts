@@ -44,6 +44,8 @@ export interface ToolTurnBudgetLoopState {
   hasExternalFetchActivity?: boolean;
   /** 本段已完成的工具名（长任务信号据此区分"只读调查"） */
   completedToolNames?: string[];
+  /** 本段累计完成的工具调用次数（预算可见性读数） */
+  totalCompletedToolCount?: number;
 }
 
 /** `ToolTurnBudget` 的宿主依赖（全部 getter：宿主状态在 run 期内可变） */
@@ -318,6 +320,23 @@ export class ToolTurnBudget {
       isLongTask: this._isLongTaskSignal(),
       pendingTodoCount: this._pendingTodoCount(),
       consumedTurns: this._taskConsumedTurns(),
+    };
+  }
+
+  /**
+   * P2（2026-12-06）：预算读数（轮次 + 累计工具调用）。
+   *
+   * 供收尾文案生成用户可见提示；纯读数、无副作用。
+   */
+  readBudget(maxTurns: number): {
+    consumedTurns: number;
+    maxTurns: number;
+    toolCalls: number;
+  } {
+    return {
+      consumedTurns: this._taskConsumedTurns(),
+      maxTurns,
+      toolCalls: this.deps.getLoopState().totalCompletedToolCount ?? 0,
     };
   }
 

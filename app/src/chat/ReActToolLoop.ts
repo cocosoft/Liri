@@ -1859,6 +1859,7 @@ export class ReActToolLoop extends ReActLoop<
       maxIterations: this.config.maxIterations,
       maxIterationsSummary: this.loopState.maxIterationsSummary,
       isLongTaskSignal: this.toolTurnBudget._isLongTaskSignal(),
+      toolBudget: this.toolTurnBudget.readBudget(this.config.maxIterations), // P2 预算读数
       loopDetected: this.loopState.loopDetected,
       lastBudgetExhausted: this._lastBudgetExhausted,
       lastError: this.state.lastError,

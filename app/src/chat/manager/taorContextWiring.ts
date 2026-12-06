@@ -24,6 +24,8 @@ import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInter
 import type { SessionScopedRegistry } from '@openliri/infra/utils/SessionScopedRegistry';
 import type { SessionLifecycleManager } from '../services/SessionLifecycleManager.js';
 import type { MessageService } from '../services/MessageService.js';
+// P2（2026-12-06）：计划步骤消息归属（读取当前正在执行的 plan/step）
+import { taskOrchestrator } from '@modules/tasks';
 import { buildTAORContext } from './taorContext';
 import type { ChatMessagePersistence } from './messagePersistence';
 import {
@@ -122,5 +124,7 @@ export function buildTAORContextFor(
       host._msgPersist.addAndPersistMessage(sid, message),
     appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
     flushPendingPersists: () => host.flushPendingPersists(),
+    // P2（2026-12-06）：计划步骤的 assistant/tool 消息带 planId/stepId/isTaskMessage
+    getRunningStep: (id) => taskOrchestrator.getRunningStepForSession(id),
   });
 }

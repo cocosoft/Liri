@@ -820,6 +820,9 @@ const zhBase = {
     // 让用户一眼看出"这条不是对我的回复"，避免"答非所问"的误读。
     taskMessageBadge: "任务产出",
     taskMessageHint: "这条来自后台任务 {{taskId}}，不是对你当前消息的回复",
+    // P2（2026-12-06）：计划步骤过程默认折叠（避免数十条步骤文本淹没聊天流）
+    planStepMessageCollapsed: "计划步骤过程（已折叠）",
+    planStepMessageHint: "这是计划步骤 {{stepId}} 的执行过程；展开可查看全文",
     jumpToReply: "跳转到回复",
     branch: "分支",
     branching: "分支中...",

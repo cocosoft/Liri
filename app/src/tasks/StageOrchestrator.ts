@@ -71,6 +71,13 @@ export type StageStatus =
   | 'completed'
   | 'failed';
 
+/**
+ * 阶段状态常量：审批挂起（状态棘轮要求消费方不得裸写状态字面量）。
+ *
+ * 2026-12-06：终态回执需要区分「等审批 / 未执行」，在 `PdcaLauncher` 中改用本常量比较。
+ */
+export const STAGE_STATUS_AWAITING_APPROVAL: StageStatus = 'awaiting_approval';
+
 /** 单阶段记录 */
 export interface StageRecord {
   id: StageId;

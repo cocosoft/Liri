@@ -472,6 +472,9 @@ export type { CrossProcessLockOptions } from './CrossProcessLock';
 
 export * from './cron';
 
+// 2026-12-06：任务完成总结（终态回执的「完成情况」要点，纯函数）
+export * from './completionSummary';
+
 export * from './PdcaWorkItemBridge.js';
 // 2026-11-07（真机）：审计报告落盘读取（重启后恢复）经 barrel 暴露给服务层端口
 export * from './lro/reporting.js';

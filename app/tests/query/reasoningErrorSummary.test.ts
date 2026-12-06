@@ -38,7 +38,7 @@ describe('summarizeReasoningError', () => {
     ).toContain('暂时不可用');
   });
 
-  it('上下文超窗 / 网络异常分别给对应出路', () => {
+  it('上下文超窗 / 连接层网络异常分别给对应出路', () => {
     expect(
       summarizeReasoningError(
         new Error("This model's maximum context length is 128000 tokens")
@@ -47,6 +47,26 @@ describe('summarizeReasoningError', () => {
     expect(
       summarizeReasoningError(new Error('fetch failed: ETIMEDOUT'))
     ).toContain('网络');
+  });
+
+  it('请求窗口超时 ⇒ 点名 provider + 换模型出路（不再误报网络/代理）', () => {
+    // 真机证据（session_mxaxhbevc6e723c708）：同一文案出现 5 次，
+    // 实际错误是 `Gemini chat failed: The operation timed out.`
+    const text = summarizeReasoningError(
+      new Error('Gemini chat failed: The operation timed out.')
+    );
+    expect(text).toContain('响应超时');
+    expect(text).toContain('Gemini');
+    expect(text).toContain('任务分工');
+    expect(text).not.toContain('网络异常');
+  });
+
+  it('连接层失败仍归因网络（不因通用 timeout 分支被误判为模型超时）', () => {
+    const text = summarizeReasoningError(
+      new Error('OpenAI chat failed: socket hang up')
+    );
+    expect(text).toContain('网络异常');
+    expect(text).toContain('OpenAI');
   });
 
   it('无法归类 ⇒ 回退首行（截断），空错误给通用文案', () => {

@@ -546,9 +546,12 @@ async function routeChannelMessageInner(
       messageTraceBuffer.addStage(traceId, 'auto_reply', 'ok');
       messageTraceBuffer.finish(traceId, 'ok', 'auto_reply_handled');
       otel.endSpan(routeSpan);
-      logger.info(`[TRACE] ${traceId} 阶段通过: auto_reply（已短路，未建会话）`, {
-        messageId: message.messageId,
-      });
+      logger.info(
+        `[TRACE] ${traceId} 阶段通过: auto_reply（已短路，未建会话）`,
+        {
+          messageId: message.messageId,
+        }
+      );
       return { valid: true, response: 'auto_reply_handled' };
     }
     messageTraceBuffer.addStage(traceId, 'auto_reply', 'skip', 'no_match');

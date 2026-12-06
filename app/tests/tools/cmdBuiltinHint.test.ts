@@ -113,6 +113,18 @@ describe('反向：POSIX 命令写在 cmd.exe 上（2026-11-24 会话复盘）',
     expect(hint).toContain('Get-Content');
   });
 
+  it('wc -l 也给出 PowerShell 等价写法（2026-12-06 真机）', () => {
+    const hint = buildPosixOnCmdHint(
+      'git -C E:/repo ls-tree -r --name-only HEAD -- app/src | wc -l',
+      {
+        platform: 'win32',
+        message: "'wc' 不是内部或外部命令，也不是可运行的程序或批处理文件。",
+      }
+    );
+    expect(hint).toContain('「wc」');
+    expect(hint).toContain('Measure-Object -Line');
+  });
+
   it('命令里带引号路径时，仍取紧邻报错文案的词（不误取路径片段）', () => {
     const hint = buildPosixOnCmdHint('cd /d "E:\\proj\\app" && pwd', {
       platform: 'win32',

@@ -271,19 +271,19 @@ export class PdcaLaunchCoordinator {
         userMessageCount,
       });
       // LRO-11（2026-10-26）：**用户可见**告知"仍在普通对话循环"——此前只在日志里，
-      // 用户会以为长任务已被编排接管。仅对"项目会话"提示（裸会话会走升级分支），
-      // 且每会话只提示一次（防每回合刷屏）。
-      if (
-        (session.metadata?.projectId ?? session.metadata?.workspaceId) &&
-        !this._longTaskHinted.has(session.id)
-      ) {
+      // 用户会以为长任务已被编排接管。
+      // P2（2026-12-06）：不只打印提示——给出**显式选择**（继续 / 升级 /goal / 收尾），
+      // 避免用户不知道该回复什么而让长任务继续无边界空转。每会话只提示一次（防刷屏）。
+      if (!this._longTaskHinted.has(session.id)) {
         this._longTaskHinted.add(session.id);
         this.deps.notifyUser?.(
           session.id,
-          `🧭 检测到长任务信号（未完成待办 ${fact.pendingTodoCount} 个 / 已耗 ${fact.consumedTurns} 轮），` +
-            '但本次仍将在**普通对话循环**中继续（项目会话不自动升级）。' +
-            '若需要分步执行与逐步验收，请用 `/goal start <描述>`。',
-          { taskType: 'pdca-mode' }
+          `🧭 检测到长任务信号（未完成待办 ${fact.pendingTodoCount} 个 / 已耗 ${fact.consumedTurns} 轮）。` +
+            '本次未自动切换编排，请选择下一步：\n' +
+            '- 回复「继续」：在当前对话循环继续推进；\n' +
+            '- 发送 `/goal start <描述>`：改为分步执行 + 逐步验收；\n' +
+            '- 回复「先收尾」：我立即汇总当前进展与未完成项。',
+          { taskType: 'pdca-mode', isTaskMessage: false }
         );
       }
       return;

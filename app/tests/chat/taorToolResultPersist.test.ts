@@ -18,9 +18,18 @@ interface Captured {
     error?: string;
     failureKind?: string;
   };
+  /** P2：createToolResultMessage 的 options.metadata（计划归属等） */
+  metadata?: Record<string, unknown>;
 }
 
-function makeContext(captured: Captured[]) {
+function makeContext(
+  captured: Captured[],
+  getRunningStep?: (sessionId: string) => {
+    planId: string;
+    stepId: string;
+  } | null,
+  assistantMessages: Array<{ metadata?: Record<string, unknown> }> = []
+) {
   const deps = {
     getToolInteraction: () => undefined,
     pendingInteractions: new Map(),
@@ -28,14 +37,24 @@ function makeContext(captured: Captured[]) {
       sendMessage: async () => ({ content: '' }),
     }),
     executeTool: async () => ({ toolCallId: 'noop' }),
-    createToolResultMessage: (toolResult: Captured['toolResult']) => {
-      captured.push({ toolResult });
+    createToolResultMessage: (
+      toolResult: Captured['toolResult'],
+      opts?: { metadata?: Record<string, unknown> }
+    ) => {
+      captured.push({ toolResult, metadata: opts?.metadata });
       return { id: 'msg-tool' };
     },
-    createAssistantMessage: () => ({ id: 'msg-assistant' }),
+    createAssistantMessage: (
+      _content: string,
+      opts?: { metadata?: Record<string, unknown> }
+    ) => {
+      assistantMessages.push({ metadata: opts?.metadata });
+      return { id: 'msg-assistant' };
+    },
     addAndPersistMessage: () => undefined,
     appendStreamEvent: async () => ({ ok: true }),
     flushPendingPersists: async () => undefined,
+    ...(getRunningStep ? { getRunningStep } : {}),
   } as unknown as TaorContextDeps;
   return buildTAORContext('session-test', [], undefined, deps);
 }
@@ -73,5 +92,34 @@ describe('TAOR tool 结果持久化：失败归因', () => {
     });
     expect(captured[0]!.toolResult.error).toBeUndefined();
     expect(captured[0]!.toolResult.failureKind).toBeUndefined();
+  });
+
+  it('计划步骤消息带 planId/stepId/isTaskMessage（assistant + tool）', () => {
+    const captured: Captured[] = [];
+    const assistants: Array<{ metadata?: Record<string, unknown> }> = [];
+    const ctx = makeContext(
+      captured,
+      () => ({ planId: 'plan_1', stepId: 'step_2' }),
+      assistants
+    );
+
+    ctx.persistMessage('session-test', '步骤正文', 'assistant', undefined, {
+      toolName: 'file_read',
+    });
+    expect(assistants[0]?.metadata).toMatchObject({
+      planId: 'plan_1',
+      stepId: 'step_2',
+      isTaskMessage: true,
+    });
+
+    ctx.persistMessage('session-test', 'ok', 'tool', 'call_3', {
+      toolName: 'bash',
+    });
+    expect(captured[0]?.metadata).toMatchObject({
+      planId: 'plan_1',
+      stepId: 'step_2',
+      isTaskMessage: true,
+      toolName: 'bash',
+    });
   });
 });

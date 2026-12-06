@@ -92,7 +92,7 @@ function makeSession(metadata: Record<string, unknown>): ChatSession {
 }
 
 describe('LRO-11：长任务信号跳过升级时的可见告知', () => {
-  it('项目会话跳过升级 ⇒ 告知"仍在普通对话循环"，且每会话只提示一次', async () => {
+  it('项目会话跳过升级 ⇒ 告知对话循环并给出「继续 / /goal / 收尾」选择，且每会话只提示一次', async () => {
     const hints: string[] = [];
     const coordinator = makeCoordinator(hints);
     const session = makeSession({ projectId: 'proj_1' });
@@ -107,8 +107,10 @@ describe('LRO-11：长任务信号跳过升级时的可见告知', () => {
     });
 
     expect(hints).toHaveLength(1);
-    expect(hints[0]).toContain('普通对话循环');
+    expect(hints[0]).toContain('对话循环');
+    expect(hints[0]).toContain('继续');
     expect(hints[0]).toContain('/goal start');
+    expect(hints[0]).toContain('先收尾');
   });
 
   it('裸会话升级 ⇒ 透传 forceDecompose=true（不再被长度门降级为单步）', async () => {

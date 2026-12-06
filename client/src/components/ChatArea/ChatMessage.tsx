@@ -333,6 +333,16 @@ const ChatMessageMemo = memo(
     );
     // P0-4（2026-11-05）：后台任务消息（PDCA 等）与用户会话共用 sessionId —— 加徽标区分来源
     const taskTag = readTaskMessageTag(message.metadata);
+    // P2（2026-12-06）：计划步骤过程默认折叠（依据结构化 planId/stepId，不做文案匹配）
+    const planStep = (() => {
+      const meta = message.metadata as
+        { planId?: unknown; stepId?: unknown } | undefined;
+      return taskTag.isTaskMessage &&
+        typeof meta?.planId === "string" &&
+        typeof meta?.stepId === "string"
+        ? { planId: meta.planId, stepId: meta.stepId }
+        : null;
+    })();
 
     /** 查找被回复的原始消息（P0-5：replyTarget 已由上方 selector 精准订阅，无需 useMemo） */
     const formatTime = (timestamp: number) => {
@@ -647,8 +657,8 @@ const ChatMessageMemo = memo(
                 : isUser
                   ? "bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-gray-100 shadow-sm rounded-2xl rounded-br-md"
                   : isTool
-                  ? "bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl"
-                  : "bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-2xl rounded-bl-md"
+                    ? "bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl"
+                    : "bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-2xl rounded-bl-md"
             }`}
           >
             {/* 被回复的引用 */}
@@ -724,6 +734,25 @@ const ChatMessageMemo = memo(
               ) : (
                 <ToolResultMessage message={message} />
               )
+            ) : planStep ? (
+              // P2（2026-12-06）：计划步骤过程默认折叠，避免数十条步骤文本淹没聊天流；
+              // 终态回执 / 依赖阻断等用户结论消息不带 planId/stepId ⇒ 仍完整展示。
+              <details className="text-sm">
+                <summary
+                  className="cursor-pointer select-none text-xs text-gray-500 dark:text-gray-400"
+                  title={t("chat.planStepMessageHint", {
+                    stepId: planStep.stepId,
+                  })}
+                >
+                  {t("chat.planStepMessageCollapsed")}
+                </summary>
+                <div className="mt-2">
+                  <AssistantMessage
+                    message={message}
+                    isStreaming={isStreaming}
+                  />
+                </div>
+              </details>
             ) : (
               <AssistantMessage message={message} isStreaming={isStreaming} />
             )}
@@ -1854,9 +1883,7 @@ function renderBlocksWithGroups(
     -1,
   );
   const isNarrationText = (block: MessageBlock, idx: number): boolean =>
-    block.type === "text" &&
-    block.pinned !== true &&
-    idx < lastToolCallIndex;
+    block.type === "text" && block.pinned !== true && idx < lastToolCallIndex;
 
   const isGroupable = (idx: number): boolean => {
     const b = blocks[idx];
@@ -1962,7 +1989,10 @@ function renderBlocksWithGroups(
         blocks={toolBlocks}
         isStreaming={messageIsStreaming}
         variant={
-          hasPendingApproval || hasHighRiskTool || hasThinking || hasNarrationText
+          hasPendingApproval ||
+          hasHighRiskTool ||
+          hasThinking ||
+          hasNarrationText
             ? "full"
             : "inline"
         }

@@ -497,7 +497,8 @@ const enBase = {
       "Abort this research orchestration (generated candidates will be discarded)",
     researchStopping: "Stopping…",
     researchStopNoop: "No research task is currently running",
-    researchStopFailed: "Failed to stop the research task (backend not responding)",
+    researchStopFailed:
+      "Failed to stop the research task (backend not responding)",
     // "Advance with orchestration" entry (shown when unfinished todos exist and no PDCA is running)
     pdcaSuggest: "Many tasks? Advance with orchestration",
     pdcaSuggestHint:
@@ -860,6 +861,10 @@ const enBase = {
     taskMessageBadge: "Task output",
     taskMessageHint:
       "This came from background task {{taskId}}, not a reply to your current message",
+    // P2 (2026-12-06): plan-step output is collapsed by default to keep the chat readable.
+    planStepMessageCollapsed: "Plan step output (collapsed)",
+    planStepMessageHint:
+      "Execution output of plan step {{stepId}}; expand to read it in full",
     jumpToReply: "Jump to reply",
     branch: "Branch",
     branching: "Branching...",

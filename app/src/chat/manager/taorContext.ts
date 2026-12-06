@@ -139,6 +139,15 @@ export interface TaorContextDeps {
   getSessionMetadata?: (
     sessionId: string
   ) => Record<string, unknown> | undefined;
+  /**
+   * P2（2026-12-06）：当前会话**正在执行的计划步骤**（无 ⇒ null）。
+   *
+   * 计划步骤的 assistant/tool 消息据此带上 `{ planId, stepId, isTaskMessage: true }`
+   * ⇒ 前端可默认折叠过程文本，审计/回放也能把消息归属到具体计划步骤。
+   */
+  getRunningStep?: (
+    sessionId: string
+  ) => { planId: string; stepId: string } | null;
 }
 
 /** 构建 TAORLoopDeps 上下文（批次4：sendMessage 路径）。 */
@@ -277,6 +286,19 @@ export function buildTAORContext(
       const meta = metadata as
         | { error?: unknown; failureKind?: unknown; toolName?: unknown }
         | undefined;
+      // P2（2026-12-06）：计划步骤归属随消息落盘（assistant/tool 共用）。
+      // 无正在执行的步骤 ⇒ 原样透传，不伪造任务标记。
+      const runningStep = deps.getRunningStep?.(sid);
+      const planMetadata = runningStep
+        ? {
+            planId: runningStep.planId,
+            stepId: runningStep.stepId,
+            isTaskMessage: true,
+          }
+        : undefined;
+      const mergedMetadata = planMetadata
+        ? { ...(metadata ?? {}), ...planMetadata }
+        : metadata;
       const msg =
         role === 'tool'
           ? deps.createToolResultMessage(
@@ -301,11 +323,16 @@ export function buildTAORContext(
                   ? { failureKind: meta.failureKind as ToolFailureKind }
                   : {}),
               },
-              { sessionId: sid }
+              // 2026-12-06：把消息 metadata 一并交给唯一构造点（此前丢弃 ⇒
+              // `deduped` / `planId` / `stepId` 不进 messages/events）。
+              {
+                sessionId: sid,
+                ...(mergedMetadata ? { metadata: mergedMetadata } : {}),
+              }
             )
           : deps.createAssistantMessage(content, {
               sessionId: sid,
-              metadata,
+              metadata: mergedMetadata,
             });
       await deps.addAndPersistMessage(sid, msg);
     },

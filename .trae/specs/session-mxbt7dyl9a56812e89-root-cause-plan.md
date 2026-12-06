@@ -486,6 +486,19 @@ interface EnvironmentProfile {
 
 ### 3.7 P2：观测与收敛
 
+> **实施状态（2026-12-06）：已实施。**
+> - **计划事件归属**：TAOR 落盘时读取 `taskOrchestrator.getRunningStepForSession()`，
+>   计划步骤的 assistant/tool 消息统一带 `{ planId, stepId, isTaskMessage: true }`
+>   （`taorContext.ts`；工具消息 metadata 此前被丢弃，本次一并透传）。
+> - **UI 默认折叠**：仅对带 `planId + stepId` 的计划步骤消息折叠（`ChatMessage.tsx`），
+>   终态回执 / 依赖阻断等用户结论消息不折叠。
+> - **单一终态**：已由 `6b5bb6a65` 的 `turnEndRegistry` + `eventLogStore` 原子占位落地。
+> - **长任务信号**：跳过自动升级时不再只打印提示，而是给出「继续 / `/goal start` / 先收尾」
+>   三个显式选择（`pdcaLaunch.ts`）。
+> - **预算可见**：收尾文案在工具轮次 ≥80% 时追加「已用 X/Y、累计工具调用 N 次」并给出
+>   收尾/编排出路（`ToolTurnBudget.readBudget` + `resolveTerminationOutput`）；
+>   token 预算耗尽仍走既有 `budget_exhausted` 专属文案。
+
 - **计划事件**：计划步骤的 `assistant/text` 与工具调用统一带
   `metadata: { planId, stepId, taskId, isTaskMessage: true }`；
   UI 侧默认折叠，避免 41 条过程文本污染聊天流。至少保证「模型可见 ⇔ 已落盘」。

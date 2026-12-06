@@ -140,7 +140,60 @@ const TERMINAL_ASSISTANT_REASONS: ReadonlySet<string> = new Set([
   "canceled",
 ]);
 
+/**
+ * 含以下任一块 ⇒ 片段"仍在继续或已有可见成果"，不属于端点态：
+ * - `tool_call`：本轮还会继续（工具结果 → 下一段回复），必须与后续片段合并；
+ * - `text/question/todo/code_run/workflow_run/deliverable/inbox`：已有用户可见内容。
+ *
+ * 反过来说：`content` 为空且只剩 `status/thinking/progress` 的片段，是**失败/中止的收尾残片**。
+ */
+const NON_TERMINAL_BLOCK_TYPES: ReadonlySet<string> = new Set([
+  "tool_call",
+  "text",
+  "question",
+  "todo",
+  "code_run",
+  "workflow_run",
+  "deliverable",
+  "inbox",
+]);
+
+/**
+ * 2026-12-06（真机 `session_mxa7h10r0a91d1ba17`）：**只有状态块的失败残片**。
+ *
+ * 现场：`❌ 模型服务认证失败` + `⚠️ 本次回复未生成内容` 两段 status 组成的 assistant 片段
+ * 没有 `finishReason` / `terminationReason` / metadata ⇒ 旧判据漏判 ⇒ 被 Phase 2 并入
+ * 重试成功的那条回复，气泡顶部残留错误文案（用户看到的"AI 回复破裂"）。
+ *
+ * 判据只读结构化字段（`content` 是否为空 + 块类型），不比对文案（CS02）。
+ */
+function isBlockOnlyTerminalFragment(message: Message): boolean {
+  if ((message.content ?? "").trim()) return false;
+  const blocks = message.blocks ?? [];
+  if (blocks.length === 0) return false;
+  return blocks.every((b) => !NON_TERMINAL_BLOCK_TYPES.has(b.type));
+}
+
+/**
+ * 2026-12-06：端点残片若只有 status/thinking 块，单独成气泡时会因
+ * `hasMeaningfulContentBlocks=false` 渲染成**空气泡**。这里把其文本提升到 `content`，
+ * 让失败/中止提示仍可见（不合并、不丢失）。
+ */
+function withTerminalTextFallback(message: Message): Message {
+  if (!isBlockOnlyTerminalFragment(message)) return message;
+  const text = (message.blocks ?? [])
+    .filter(
+      (b) =>
+        (b.type === "status" || b.type === "thinking") &&
+        (b.content ?? "").trim(),
+    )
+    .map((b) => (b.content ?? "").trim())
+    .join("\n");
+  return text ? { ...message, content: text } : message;
+}
+
 function isTerminalAssistantFragment(message: Message): boolean {
+  if (isBlockOnlyTerminalFragment(message)) return true;
   const meta = message.metadata as Record<string, unknown> | undefined;
   if (meta?.emptyOutputFallback === true) return true;
   const finish =
@@ -542,20 +595,27 @@ export function setMessagesImpl(
     //   避免 Phase 2 把相同内容 ×2 / ×4 叠加。同时记录 warn 便于观测。
     const mergedMessages: Message[] = [];
     let duplicateAssistantSkipCount = 0;
-    for (const msg of dedupMessages) {
+    /** 上一段 assistant 是否为端点残片（用**归一化前**的原始消息判定，避免 content 兜底后误判） */
+    let lastAssistantWasTerminal = false;
+    for (const rawMsg of dedupMessages) {
+      // 端点残片（仅 status/thinking 块）单独成气泡时补齐可见文本，避免空气泡
+      const msg =
+        rawMsg.role === "assistant" ? withTerminalTextFallback(rawMsg) : rawMsg;
       if (msg.role !== "assistant") {
         mergedMessages.push(msg);
+        lastAssistantWasTerminal = false;
         continue;
       }
 
       const lastIdx = mergedMessages.length - 1;
       const lastMsg = mergedMessages[lastIdx];
+      const terminal = isTerminalAssistantFragment(rawMsg);
       if (
         lastMsg &&
         lastMsg.role === "assistant" &&
         // N-5：端点态（暂停/失败/空输出/中止）各自成气泡，不与相邻片段合并
-        !isTerminalAssistantFragment(lastMsg) &&
-        !isTerminalAssistantFragment(msg)
+        !lastAssistantWasTerminal &&
+        !terminal
       ) {
         // 检测：完全相同 content 的重复 assistant → 跳过
         const lastContent = lastMsg.content ?? "";
@@ -624,6 +684,7 @@ export function setMessagesImpl(
         };
       } else {
         mergedMessages.push({ ...msg });
+        lastAssistantWasTerminal = terminal;
       }
     }
     if (duplicateAssistantSkipCount > 0) {

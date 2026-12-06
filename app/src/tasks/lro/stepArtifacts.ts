@@ -21,6 +21,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { getToolRegistry } from '../../tools/index.js';
 import type { ToolUseContext } from '../../tools/types/Tool.js';
 import type { PlanStep } from '../TaskOrchestrator';
+import { findForeignRequirementIdsInText } from './planScope.js';
 
 const logger = getLogger('tasks:longRunning');
 
@@ -126,11 +127,94 @@ export async function readBackWrittenArtifacts(
   return lines.join('\n');
 }
 
+/** 产物作用域校验所需的最小依赖（只读回读，不写盘/不落检查点） */
+export interface ArtifactScopeCheckDeps {
+  taskId: string;
+  createToolContext: () => ToolUseContext;
+}
+
+/** 产物作用域越界（本步写入的文件正文引用了当前需求之外的 `req_*`） */
+export interface ArtifactScopeViolation {
+  filePath: string;
+  foreignRequirementIds: string[];
+}
+
+/** 单步最多校验的产物数（超出的不读，避免收尾阶段读满盘） */
+const ARTIFACT_SCOPE_MAX_FILES = 5;
+/** 单文件最多校验的字符数（大文件只看前段，避免拖慢步骤收尾） */
+const ARTIFACT_SCOPE_MAX_CHARS = 200_000;
+
+/**
+ * P0-C 残留（2026-12-07）：产物正文写入后的**二次作用域校验**。
+ *
+ * 真机缺陷：规划期已拦下「计划引用无关 req_*」，但执行期模型仍可把其他需求的编号
+ * 写进产物正文（PRD 头部 `关联需求：req_3afc…`），绕过规划期校验。
+ *
+ * 本函数对**本步写入**的文件做只读回读，按计划描述的作用域找出越界 `req_*`。
+ * 读失败/工具缺失 ⇒ 返回空（证据不足不判违规，避免误伤）；命中才返回违规清单，
+ * 由调用方 fail-closed 标记步骤失败。
+ */
+export async function inspectArtifactRequirementScope(
+  deps: ArtifactScopeCheckDeps,
+  written: ReadonlySet<string>,
+  description: string
+): Promise<ArtifactScopeViolation[]> {
+  if (written.size === 0) return [];
+  const tool = getToolRegistry().getTool('file_read');
+  if (!tool) {
+    logger.warn('[orchestrator] 产物作用域校验跳过：file_read 未注册', {
+      taskId: deps.taskId,
+    });
+    return [];
+  }
+  const toolContext = deps.createToolContext();
+  const violations: ArtifactScopeViolation[] = [];
+  for (const filePath of [...new Set(written)].slice(
+    0,
+    ARTIFACT_SCOPE_MAX_FILES
+  )) {
+    try {
+      const res = (await tool.execute({ file_path: filePath }, toolContext)) as
+        | { success?: boolean; data?: unknown; error?: string }
+        | null
+        | undefined;
+      const failed = !res || res.error !== undefined || res.success === false;
+      if (failed) continue;
+      const text =
+        typeof res.data === 'string'
+          ? res.data
+          : res.data === undefined || res.data === null
+            ? ''
+            : JSON.stringify(res.data);
+      if (!text) continue;
+      const foreignRequirementIds = findForeignRequirementIdsInText(
+        text.slice(0, ARTIFACT_SCOPE_MAX_CHARS),
+        description
+      );
+      if (foreignRequirementIds.length > 0) {
+        violations.push({ filePath, foreignRequirementIds });
+      }
+    } catch (e) {
+      await handleError(e, {
+        module: 'tasks:longRunning',
+        action: 'inspectArtifactRequirementScope',
+        context: { taskId: deps.taskId, filePath },
+      });
+    }
+  }
+  if (violations.length > 0) {
+    logger.warn('[orchestrator] 产物引用了当前需求之外的编号', {
+      taskId: deps.taskId,
+      violations,
+    });
+  }
+  return violations;
+}
+
 /**
  * D5（M6，2026-08-13）：捕获 escalate 缺陷 → 增量 replan 输入（基线 + 缺陷清单）
  * 缺陷取自步骤 reviewResult.issues（severity + description），落 checkpoint 支持跨重启恢复。
- */
-export async function recordEscalation(
+ */ export async function recordEscalation(
   deps: StepArtifactsDeps,
   step: PlanStep
 ): Promise<void> {

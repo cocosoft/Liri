@@ -14,6 +14,22 @@
 /** P2-2（2026-11-06）：步骤 prompt 注入的任务源上限（防超长计划吃满上下文） */
 export const MAX_STEP_PLAN_CHARS = 6000;
 
+/**
+ * P2-3（2026-12-07，会话 `session_mxbt7dyl9a56812e89`）：大产物写入的**默认策略**。
+ *
+ * 真机：计划步骤一次性复述 ~8k 字符的 PRD ⇒ 工具参数 JSON 被截断
+ * （`Missing required parameter: file_path`，原始长度 5925/8077），随后重试。
+ * 现有错误文案已建议「分段写入 / source_file」，本常量把该策略前置到**步骤提示词**，
+ * 让模型默认按「骨架 + 逐章 append」或「复用已有文件」写入，而不是先失败再改。
+ *
+ * LRO 与 PDL 两个执行器共用同一文案（单一事实源，避免两套提示词漂移）。
+ */
+export const LARGE_ARTIFACT_WRITE_RULE =
+  '写入长文档/长产物（如 PRD、报告、方案，预计超过约 2000 字）时：' +
+  '先用 `file_write` 写「骨架 + 章节标题」，再用 `file_write` 的 `append=true` 逐章追加；' +
+  '不要在单次调用里复述全文。若正文已在本地文件（如上一步产物、证据文件）中，' +
+  '改用 `source_file` 传路径（0 输出 token），不要重新复制全文。';
+
 export interface StepPromptInput {
   task: { id: string; description: string };
   allTasks: Array<{ id: string; description: string }>;
@@ -59,6 +75,8 @@ export function buildStepPrompt(input: StepPromptInput): string {
       ? `工作区（所有文件读写以此目录为准）：${input.workspacePath}`
       : '',
     '如需查看/修改文件，请直接调用当前可用的文件/终端工具；若确实不可用，错误信息会说明原因。',
+    // P2-3（2026-12-07）：大产物默认走「骨架 + 逐章追加」或「复用已有文件」，避免参数截断重试
+    LARGE_ARTIFACT_WRITE_RULE,
     // P1-C（2026-12-06）：去重短路结果不是失败 —— 模型曾把它读成"被拦截"并更换参数重试。
     '若工具结果以 `[未重复执行]` 开头，表示本步已取得相同结果，属于**已有证据**：' +
       '直接引用该结果继续；不得当作失败重试，也不要为了绕过去重而改变参数。',

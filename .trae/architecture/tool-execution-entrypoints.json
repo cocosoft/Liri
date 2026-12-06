@@ -60,9 +60,9 @@
     {
       "file": "src/tasks/lro/stepArtifacts.ts",
       "status": "scoped-readonly",
-      "authorizedBy": "仅调用 file_read（写后读回机械保障）",
-      "occurrences": 1,
-      "note": "固定只读工具调用；不接受模型指定工具名（stepArtifacts.ts:80-91）。"
+      "authorizedBy": "仅调用 file_read（写后读回机械保障 + 产物正文作用域二次校验）",
+      "occurrences": 2,
+      "note": "固定只读工具调用；不接受模型指定工具名（readBackWrittenArtifacts / inspectArtifactRequirementScope）。"
     },
     {
       "file": "../packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts",

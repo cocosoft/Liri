@@ -14,6 +14,8 @@ import {
   ErrorSeverity,
   handleError,
 } from '@openliri/infra/error';
+import { getLogger } from '@openliri/infra/monitoring';
+import { MS_PER_MINUTE, MS_PER_SECOND } from '@openliri/infra/constants';
 import type { Plan, PlanStep } from '../TaskOrchestrator';
 import {
   PLAN_STATUS_FAILED,
@@ -31,6 +33,75 @@ export interface RoundGuardDeps {
   taskId: string;
   planId: string | null;
   savePlan: (plan: Plan) => void;
+}
+
+const logger = getLogger('tasks:longRunning');
+
+/** P0-A 残留（2026-12-07）：批次边界让位用户回合的轮询间隔 */
+export const USER_TURN_YIELD_POLL_MS = MS_PER_SECOND / 2;
+/** 让位上限：超过则放弃等待并继续（避免会话标记卡死时任务永久阻塞） */
+export const USER_TURN_YIELD_MAX_WAIT_MS = MS_PER_MINUTE * 10;
+
+/**
+ * 会话侧「用户回合是否在飞」端口（由 chat 装配期注册一次）。
+ *
+ * 为什么用端口：tasks 层不得反向依赖 chat 层；`ExecuteRoundGuards` 又需要在**批次边界**
+ * 感知同会话的用户回合（流式/非流式都经会话互斥）。未注册 ⇒ 视为无用户回合（no-op）。
+ */
+export interface SessionTurnPort {
+  isTurnActive: (sessionId: string) => boolean;
+}
+
+let sessionTurnPort: SessionTurnPort | undefined;
+
+/** 注册/注销端口（装配期调用一次；`undefined` = 注销，供测试隔离） */
+export function setSessionTurnPort(next: SessionTurnPort | undefined): void {
+  sessionTurnPort = next;
+}
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * 批次边界让位用户回合（P0-A 残留，会话 `session_mxbt7dyl9a56812e89`）。
+ *
+ * 缺陷实证：计划在回合结束后自主执行；用户发新消息时计划仍在跑，双方抢同一会话上下文。
+ * 现口径：每个批次开始前检查同会话是否有用户回合在飞 —— 有则**等待**（不中止、不改计划
+ * 状态），回合结束后自动继续。既避免抢上下文，又保留后续可续跑（无需重建计划）。
+ *
+ * @returns `true` ⇒ 调用方必须停止（任务已中止）；`false` ⇒ 可继续执行
+ */
+export async function yieldBatchToUserTurn(
+  isAborted: () => boolean,
+  sessionId: string | null,
+  opts?: { pollMs?: number; maxWaitMs?: number }
+): Promise<boolean> {
+  if (isAborted()) return true;
+  if (!sessionId || !sessionTurnPort) return false;
+  if (!sessionTurnPort.isTurnActive(sessionId)) return false;
+
+  const pollMs = opts?.pollMs ?? USER_TURN_YIELD_POLL_MS;
+  const maxWaitMs = opts?.maxWaitMs ?? USER_TURN_YIELD_MAX_WAIT_MS;
+  const startedAt = Date.now();
+  logger.info('[orchestrator] 同会话有用户回合在飞，计划在批次边界暂停推进', {
+    sessionId,
+  });
+  while (sessionTurnPort.isTurnActive(sessionId)) {
+    if (isAborted()) return true;
+    if (Date.now() - startedAt >= maxWaitMs) {
+      logger.warn('[orchestrator] 让位用户回合超时，恢复计划推进', {
+        sessionId,
+        waitedMs: Date.now() - startedAt,
+      });
+      return false;
+    }
+    await sleep(pollMs);
+  }
+  logger.info('[orchestrator] 用户回合结束，计划继续推进', {
+    sessionId,
+    waitedMs: Date.now() - startedAt,
+  });
+  return false;
 }
 
 /** 轮尾停止哨兵：外部闸门（如等待人工审批）命中 ⇒ 宿主仅退出循环，不记失败原因。 */

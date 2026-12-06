@@ -18,6 +18,12 @@
 import { getLogger } from '@openliri/infra/monitoring';
 // 2026-11-28：计划执行轮「写前 pre-image」追踪（本链直调 tool.execute，不经 chat 执行服务）
 import { trackPlanWriteBeforeExecute } from './planWriteTracking.js';
+// P0-C 残留（2026-12-07）：产物正文作用域二次校验（回读本步写入的文件）
+import { inspectArtifactRequirementScope } from './stepArtifacts.js';
+// P0-A 残留（2026-12-07）：用户回合在飞时，计划步骤开始前让位
+import { yieldBatchToUserTurn } from './executeRoundGuards.js';
+// P2-3（2026-12-07）：大产物写入策略（与 PDL 步骤提示词共用同一事实源）
+import { LARGE_ARTIFACT_WRITE_RULE } from './stepPromptAssembly.js';
 import { isAbsolute, resolve } from 'node:path';
 // #28（2026-10-30）：任务回写内容只取可读字段（工具结果契约类型，避免裸字面量）
 import type { ToolResult } from '@openliri/infra/utils/toolContract';
@@ -353,6 +359,8 @@ function buildStepExecutionPrompt(
       // 改去**另一个目录**（`app/packages/office`）取清单 ⇒ 形式合规、内容错目标，审查也按字面放行，
       // 只有目标门（2.3M token 后）才拦下。此处把"换目标凑字面"直接定为禁止项。
       '- 禁止**换目标凑字面**：若验收标准的字面要求（某个文件名 / 目录 / 数量）与本步描述的**目标对象**对不上，**以步骤描述的目标为准**并如实报告"该目标不存在 / 验收前提不成立"；不得改去别的目录、文件、接口或数据集取数来满足字面条件 —— 这类结果即使形式合规也属未达成。',
+      // P2-3（2026-12-07）：大产物默认走「骨架 + 逐章追加」或「复用已有文件」，避免参数截断重试
+      `- ${LARGE_ARTIFACT_WRITE_RULE}`,
     ].join('\n'),
   ]
     .filter(Boolean)
@@ -367,6 +375,16 @@ export async function executeSingleStep(
   // B8（2026-11-09，设计稿 §5-3）：本轮日预算已耗尽 ⇒ 剩余步骤保持 pending（放行后可续跑），
   // 不再逐个撞闸门（每次撞都会落 failed，续跑就丢了候选）。
   if (budgetStopped(plan)) return;
+  // P0-A 残留（2026-12-07）：同会话有用户回合在飞 ⇒ 本步开始前**让位**（不中止、不改计划
+  // 状态；回合结束后自动继续）。中止 ⇒ 直接返回，由批次循环按 aborted 收尾。
+  if (
+    await yieldBatchToUserTurn(
+      () => deps.isolation.abortController.signal.aborted,
+      deps.getSessionId()
+    )
+  ) {
+    return;
+  }
   taskOrchestrator.markStepRunning(step.id);
   await deps.persistCheckpoint(); // P0(M2)：步骤状态变更即落盘
   deps.stepDurations.set(step.id, { startMs: Date.now() });
@@ -891,6 +909,15 @@ export async function executeSingleStep(
         readPaths
       );
 
+      // P0-C 残留（2026-12-07）：产物正文写入后的**二次作用域校验**。
+      // 规划期只校验计划文本；执行期模型仍可能把无关 req_* 写进产物正文
+      // ⇒ 此处回读本步写入的文件，命中越界编号即 fail-closed（不记完成）。
+      const artifactScopeViolations = await inspectArtifactRequirementScope(
+        { taskId: deps.taskId, createToolContext: deps.createToolContext },
+        writtenPaths,
+        plan.description
+      );
+
       // PR-5（2026-10-23）：把本步工具调用汇总为**结构化清单**（成功/失败/拦截/待审批），
       // 并把关键失败行前置进证据（不参与 12×800 窗口截断）。
       const toolOutcomes = summarizeToolOutcomes(executedToolResults);
@@ -907,6 +934,16 @@ export async function executeSingleStep(
 
       // 执行证据（助手文本 + 工具结果）—— Reviewer 的唯一"实际输出"输入，
       // 只写循环统计会让审查必然判"无证据"（见 buildTaorStepResult 注释）
+      const artifactScopeEvidence =
+        artifactScopeViolations.length === 0
+          ? ''
+          : '\n【产物作用域校验】\n' +
+            artifactScopeViolations
+              .map(
+                (v) =>
+                  `- ${v.filePath}：引用了当前需求之外的编号 ${v.foreignRequirementIds.join('、')}`
+              )
+              .join('\n');
       const stepEvidence =
         buildTaorStepResult(
           lastMessagesSnapshot,
@@ -920,7 +957,8 @@ export async function executeSingleStep(
         // 2026-11-08（真机 `pdca_mw70c49j`）：把本次调用的**入参（命令原文）**并入证据 ——
         // 只给结果时审查员无法核验"命令原样执行"，会为此反复 retry。
         buildToolCallEvidence(executedToolResults) +
-        readBackEvidence;
+        readBackEvidence +
+        artifactScopeEvidence;
       const terminationReason = result.terminationReason;
       // 2026-12-05（LRO-12 reopen 条件）：文本交付证据 —— 正常收尾、本步零工具调用、
       // 且有非空最终答复。分析/写作类步骤天然不写文件，需要它把进度从产物门后放出来；
@@ -949,6 +987,23 @@ export async function executeSingleStep(
         taskOrchestrator.markStepFailed(
           step.id,
           `[NON_CONVERGED:${terminationReason}] 步骤未在预算内收敛（turns=${result.turnCount}）`,
+          {
+            partialOutput: stepEvidence,
+            terminationReason,
+            toolOutcomes,
+          }
+        );
+      } else if (artifactScopeViolations.length > 0) {
+        // P0-C 残留（2026-12-07）：产物正文引用了当前需求之外的 req_* ⇒ fail-closed。
+        // 记 failed（不记完成），审查/决策可据此重试；证据里已列明违规文件与编号。
+        taskOrchestrator.markStepFailed(
+          step.id,
+          `[ARTIFACT_SCOPE_VIOLATION] 产物引用了当前需求之外的编号：` +
+            artifactScopeViolations
+              .map(
+                (v) => `${v.filePath}（${v.foreignRequirementIds.join('、')}）`
+              )
+              .join('；'),
           {
             partialOutput: stepEvidence,
             terminationReason,
@@ -986,7 +1041,9 @@ export async function executeSingleStep(
         stepId: step.id,
         status: isNonConvergedTermination(terminationReason)
           ? 'failed(non_converged)'
-          : 'completed',
+          : artifactScopeViolations.length > 0
+            ? 'failed(artifact_scope_violation)'
+            : 'completed',
         terminationReason,
         turns: result.turnCount,
         totalTokens: stepTokens,

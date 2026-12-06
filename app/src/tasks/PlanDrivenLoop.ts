@@ -63,6 +63,8 @@ import {
   type StepState,
 } from './lro/planLoopResult.js';
 import { buildStepPrompt } from './lro/stepPromptAssembly.js';
+// P0-A 残留（2026-12-07）：用户回合在飞时，计划批次开始前让位（不中止）
+import { yieldBatchToUserTurn } from './lro/executeRoundGuards.js';
 import { emitPdcaLiveEvent } from './PdcaLiveEvents.js';
 import { writePdcaCheckpoint } from './PdcaWorkItemBridge.js';
 import { goalMetricsService } from './db/GoalMetricsService.js';
@@ -1006,6 +1008,8 @@ export class PlanDrivenLoop {
     await this._writeDecomposedPhaseCheckpoint('execute');
     for (const batch of topoBatches) {
       if (this.aborted) break;
+      // P0-A 残留（2026-12-07）：同会话有用户回合在飞 ⇒ 让位（回合结束后自动继续）
+      if (await yieldBatchToUserTurn(() => this.aborted, this.sessionId)) break;
       // 2026-11-13：有步骤在等用户审批 ⇒ 不再开新批次（与 LRO 的 batch 短路同口径）
       if (this.pausedForApproval) break;
       // 2026-11-02：连续自述受阻达阈值 ⇒ 不再开新批次（熔断；剩余步下面统一置 cancelled）

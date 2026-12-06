@@ -67,7 +67,8 @@ function plan(over: Partial<Plan> = {}): Plan {
     description: '给登录页加深色主题',
     status: 'running',
     createdAt: heartbeat,
-    sessionId: 'sess_1',
+    // 2026-12-06：不得用 `sess-*` / `sess_*` 夹具前缀（启动续接闸门会拒绝，见 userSessionGuard）
+    sessionId: 'session_1',
     lastHeartbeatAt: heartbeat,
     steps: [
       step({

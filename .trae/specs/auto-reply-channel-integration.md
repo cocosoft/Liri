@@ -1,6 +1,6 @@
 # 自动回复接渠道入站 —— 立项与实施方案
 
-> 版本 0.1 ｜ 日期 2026-12-06 ｜ 状态：**已立项；M1 接线、M2 安全限流、M3 UI 与观测已实施（2026-12-06）**
+> 版本 0.1 ｜ 日期 2026-12-06 ｜ 状态：**M1–M3 已实施；M4 本机端到端（mobile 通道）已通过；外部 IM 待人工复验**
 > 来源：`dev_docs/20261203/Agent治理方案-20261203.md` §10.3「自动回复：入口已隐藏；接渠道入站待单独立项」
 > 边界：本方案只做**渠道入站 → 规则自动回复**；不改变 Agent 对话链路、不新增 IM 平台适配。
 
@@ -209,3 +209,16 @@ export type PreChatHook = (
 - `bun run lint:arch`：**exit 0**（错误 0 / 警告 14；R00-003 动态跨层 37 处，仅上报）
 
 **M3 剩余（M4 真机验收前）**：结构化 `auto_reply/*` 事件尚未接入全局事件日志（当前为进程内有界事件 + 日志留痕），如需跨重启审计归 M4 决定。
+
+### M4 本机端到端验收（2026-12-06，mobile 通道已通过）
+
+后端以当前代码重启（`bun app/src/main.ts --http-port 18990 --http-only`），用移动端通道完成闭环：
+
+1. `POST /v1/channels/mobile/pairing/code` + `verify` ⇒ 设备 token；
+2. `POST /v1/auto-reply/rules`（`enabled=true`）建规则（pattern `m4-ping`）；
+3. `POST /v1/channels/mobile/messages`（`Authorization: Bearer <device token>`，文本含关键词）；
+4. 读数：`stats.matched` **0 → 1**、`totalProcessed` 0 → 1、`recent[0] = {channel:"mobile", outcome:"handled", replyLength:7}`、`skip` 全 0；
+5. `GET /v1/sessions`：**191 → 191，未创建会话**（命中短路生效）；
+6. 清理：删除测试规则。
+
+**仍需外部 IM 的人工复验（不在自动化能力内）**：QQ / 微信 / Discord 需真人从客户端发消息；建议按 §6 M4 的四项口径复验（命中回复、无新会话、冷却不重复、事件可查）。另：当前结构化事件为进程内（重启清空），跨重启审计需接入全局事件日志（另行评估）。

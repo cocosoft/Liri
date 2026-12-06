@@ -96,6 +96,11 @@ export interface PowerShellRunInput {
   env: NodeJS.ProcessEnv;
   signal?: AbortSignal;
   /**
+   * 原始命令文本：仅用于「退出码 0 但 stderr 含拒绝访问」判定的写意图上下文，
+   * 不参与执行（执行走 `invocation`）。缺省时保持旧 fail-safe 行为。
+   */
+  commandIntent?: string;
+  /**
    * 2026-11-26（与 bash 同口径）：**非只读命令强制写隔离**，不再受
    * `sandbox.landlock.bashEnabled` 约束（该开关从此只管辖"只读命令"——它们不写盘，本来也不进沙箱）。
    */
@@ -133,12 +138,15 @@ export function classifyPowerShellWriteDenial(input: {
   sandboxRequired?: boolean;
   exitCode: number | null | undefined;
   stderr: string | undefined;
+  /** 原始命令文本（弱证据「拒绝访问」需命令含写意图） */
+  command?: string;
 }): 'write' | undefined {
   return isWriteDeniedWithZeroExit({
     sandboxRequired: input.sandboxRequired === true,
     exitCode: input.exitCode,
     stderr: input.stderr,
     windowsLowIl: true,
+    command: input.command,
   })
     ? 'write'
     : undefined;
@@ -448,7 +456,7 @@ export async function runPowerShellCommand(
   }
   if (result.exitCode !== 0) {
     // 写被 MIC 拒绝时如实归因（与 bash 的 `［sandbox_denied: write］` 同形）
-    const denied = isWindowsAccessDenied(result.stderr);
+    const denied = isWindowsAccessDenied(result.stderr, input.commandIntent);
     if (denied) {
       // G4 围栏 M0-①：写入越界记一条违规（不落命令行正文）
       recordSandboxViolation(
@@ -475,6 +483,7 @@ export async function runPowerShellCommand(
     sandboxRequired: input.sandboxRequired,
     exitCode: result.exitCode,
     stderr: result.stderr,
+    command: input.commandIntent,
   });
   if (sandboxDenied) {
     recordSandboxViolation(

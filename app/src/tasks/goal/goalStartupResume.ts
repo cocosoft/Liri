@@ -35,6 +35,7 @@ import {
   type TaskGoalUpdateReason,
 } from './TaskGoalStore';
 import { IDLE_CONTINUE_TASK_PREFIX } from './goalIdleContinuation';
+import { isResumableUserSessionId } from '../userSessionGuard';
 
 const logger = getLogger('tasks:goalStartupResume');
 
@@ -171,7 +172,12 @@ export async function enqueueStartupGoalResumes(
   report.scanned = goals.length;
 
   const candidates = goals
-    .filter((goal) => !!goal.sessionId && goal.updatedAt >= freshCutoff)
+    .filter(
+      (goal) =>
+        !!goal.sessionId &&
+        isResumableUserSessionId(goal.sessionId) &&
+        goal.updatedAt >= freshCutoff
+    )
     .sort((a, b) => b.updatedAt - a.updatedAt);
   report.skipped = goals.length - candidates.length;
 
@@ -232,6 +238,8 @@ export async function resolveStartupGoalResume(params: {
   const store = params.store ?? getTaskGoalStore();
   const goal = await store.get(parsed.goalId);
   if (!goal || !goal.sessionId) return null;
+  // 2026-12-06：只续接真实用户会话（测试夹具 `sess-*` 泄漏进真实库时不得触发模型调用）
+  if (!isResumableUserSessionId(goal.sessionId)) return null;
   if (isTerminalGoalStatus(goal.status)) return null;
   if (goal.updatedAt !== parsed.updatedAt) return null;
 

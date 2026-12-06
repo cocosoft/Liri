@@ -34,6 +34,7 @@ import {
   type PlanImpactOptions,
 } from './planImpactPreview';
 import { isNonTerminalStep } from './planStepStatus';
+import { isResumableUserSessionId } from '../userSessionGuard';
 
 const logger = getLogger('tasks:plan:startupResume');
 
@@ -106,6 +107,8 @@ export function isPlanResumable(
     options.staleAfterMinutes ?? PLAN_RESUME_STALE_AFTER_MINUTES;
 
   if (!plan.sessionId) return false;
+  // 2026-12-06：与 goal 续接同口径 —— 测试夹具会话（`sess-*`）不触发续跑
+  if (!isResumableUserSessionId(plan.sessionId)) return false;
   if (plan.status !== PLAN_STATUS_RUNNING) return false;
   /**
    * Q3（2026-11-30，真机 `session_mx1oo7p87e3cdfc741`）：`paused` = **正在等用户审批**。

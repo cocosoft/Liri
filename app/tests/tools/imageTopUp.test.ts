@@ -4,9 +4,10 @@
  * 现场：模型请求 `n:2`，Provider 只返回 1 张，工具仍报 success ⇒ 用户少拿到图。
  * 本文件钉住补足编排（次数/剩余张数/失败归因）与 Router 的缓存绕过。
  */
-import { describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it } from 'bun:test';
 
 import {
+  isImageAutoTopUpEnabled,
   topUpMissingImages,
   type TopUpImageItem,
 } from '../../../packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerateTool';
@@ -103,6 +104,26 @@ describe('topUpMissingImages：按剩余张数补齐', () => {
       },
     });
     expect(thrown.failure).toContain('连接超时');
+  });
+});
+
+describe('isImageAutoTopUpEnabled：自动补足开关（默认关闭）', () => {
+  const original = process.env.IMAGE_GEN_AUTO_TOPUP;
+
+  afterEach(() => {
+    if (original === undefined) delete process.env.IMAGE_GEN_AUTO_TOPUP;
+    else process.env.IMAGE_GEN_AUTO_TOPUP = original;
+  });
+
+  it('缺省 / false ⇒ 关闭；true ⇒ 开启', () => {
+    delete process.env.IMAGE_GEN_AUTO_TOPUP;
+    expect(isImageAutoTopUpEnabled()).toBe(false);
+
+    process.env.IMAGE_GEN_AUTO_TOPUP = 'false';
+    expect(isImageAutoTopUpEnabled()).toBe(false);
+
+    process.env.IMAGE_GEN_AUTO_TOPUP = 'true';
+    expect(isImageAutoTopUpEnabled()).toBe(true);
   });
 });
 

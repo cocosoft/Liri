@@ -1,4 +1,5 @@
 import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
+import { configManager } from '@openliri/infra/config';
 import {
   IMAGE_GENERATION_COUNT_MAX,
   IMAGE_GENERATION_COUNT_MIN,
@@ -285,6 +286,17 @@ export function describePixelLimitViolation(params: {
 export interface TopUpImageItem {
   url: string;
   provider: string;
+}
+
+/**
+ * 2026-12-06：`n` 不足时**是否自动补足**（默认关闭）。
+ *
+ * 自动补足会发起额外生成请求并产生费用，因此必须显式开启：
+ * 环境变量 `IMAGE_GEN_AUTO_TOPUP=true`。
+ * 关闭时行为 = 如实回显「请求 N 张、实际 M 张」，不追加请求。
+ */
+export function isImageAutoTopUpEnabled(): boolean {
+  return configManager.env('IMAGE_GEN_AUTO_TOPUP') === 'true';
 }
 
 /**
@@ -871,44 +883,50 @@ export class ImageGenerateTool extends BaseTool {
     let extraCostUsd = 0;
     let extraDurationMs = 0;
     const extraCostBreakdown: CostRecord[] = [];
-    const topUp = await topUpMissingImages({
-      requested: requestedCount,
-      already: images.length,
-      generate: async (n) => {
-        const extra = await router.generate(
-          {
-            prompt: params.prompt,
-            model: params.model,
-            negativePrompt: params.negativePrompt,
-            size: effectiveSize,
-            aspectRatio: params.aspectRatio,
-            quality: params.quality,
-            style: params.style,
-            n,
-            format: params.format,
+    const topUp: {
+      items: TopUpImageItem[];
+      attempts: number;
+      failure?: string;
+    } = isImageAutoTopUpEnabled()
+      ? await topUpMissingImages({
+          requested: requestedCount,
+          already: images.length,
+          generate: async (n) => {
+            const extra = await router.generate(
+              {
+                prompt: params.prompt,
+                model: params.model,
+                negativePrompt: params.negativePrompt,
+                size: effectiveSize,
+                aspectRatio: params.aspectRatio,
+                quality: params.quality,
+                style: params.style,
+                n,
+                format: params.format,
+              },
+              { skipCache: true }
+            );
+            extraCostUsd += extra.totalCostUsd;
+            extraDurationMs += extra.result.durationMs ?? 0;
+            extraCostBreakdown.push(...extra.costBreakdown);
+            if (!extra.result.success) {
+              return {
+                success: false,
+                error: String(extra.result.error ?? ''),
+                items: [],
+              };
+            }
+            const items = extra.result.data
+              .map((img) => img.url)
+              .filter(
+                (url): url is string =>
+                  typeof url === 'string' && url.trim().length > 0
+              )
+              .map((url) => ({ url, provider: extra.usedProvider }));
+            return { success: true, items };
           },
-          { skipCache: true }
-        );
-        extraCostUsd += extra.totalCostUsd;
-        extraDurationMs += extra.result.durationMs ?? 0;
-        extraCostBreakdown.push(...extra.costBreakdown);
-        if (!extra.result.success) {
-          return {
-            success: false,
-            error: String(extra.result.error ?? ''),
-            items: [],
-          };
-        }
-        const items = extra.result.data
-          .map((img) => img.url)
-          .filter(
-            (url): url is string =>
-              typeof url === 'string' && url.trim().length > 0
-          )
-          .map((url) => ({ url, provider: extra.usedProvider }));
-        return { success: true, items };
-      },
-    });
+        })
+      : { items: [], attempts: 0 };
     for (const item of topUp.items) {
       images.push({
         url: item.url,
@@ -1142,38 +1160,44 @@ export class ImageGenerateTool extends BaseTool {
     // 2026-12-06：`n` 不足自动补足（与 Router 路径同口径；兼容模式无缓存层）
     const requestedCount = params.n ?? 1;
     let extraDurationMs = 0;
-    const topUp = await topUpMissingImages({
-      requested: requestedCount,
-      already: images.length,
-      generate: async (n) => {
-        const extra = await provider.generateImage!({
-          prompt: params.prompt,
-          model: params.model,
-          negativePrompt: params.negativePrompt,
-          size: effectiveSize,
-          quality: params.quality,
-          style: params.style,
-          n,
-          format: params.format,
-        });
-        extraDurationMs += extra.durationMs ?? 0;
-        if (!extra.success) {
-          return {
-            success: false,
-            error: String(extra.error ?? ''),
-            items: [],
-          };
-        }
-        const items = extra.data
-          .map((img) => img.url)
-          .filter(
-            (url): url is string =>
-              typeof url === 'string' && url.trim().length > 0
-          )
-          .map((url) => ({ url, provider: params.provider ?? '' }));
-        return { success: true, items };
-      },
-    });
+    const topUp: {
+      items: TopUpImageItem[];
+      attempts: number;
+      failure?: string;
+    } = isImageAutoTopUpEnabled()
+      ? await topUpMissingImages({
+          requested: requestedCount,
+          already: images.length,
+          generate: async (n) => {
+            const extra = await provider.generateImage!({
+              prompt: params.prompt,
+              model: params.model,
+              negativePrompt: params.negativePrompt,
+              size: effectiveSize,
+              quality: params.quality,
+              style: params.style,
+              n,
+              format: params.format,
+            });
+            extraDurationMs += extra.durationMs ?? 0;
+            if (!extra.success) {
+              return {
+                success: false,
+                error: String(extra.error ?? ''),
+                items: [],
+              };
+            }
+            const items = extra.data
+              .map((img) => img.url)
+              .filter(
+                (url): url is string =>
+                  typeof url === 'string' && url.trim().length > 0
+              )
+              .map((url) => ({ url, provider: params.provider ?? '' }));
+            return { success: true, items };
+          },
+        })
+      : { items: [], attempts: 0 };
     for (const item of topUp.items) {
       images.push({
         url: item.url,

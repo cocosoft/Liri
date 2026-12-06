@@ -40,6 +40,21 @@ export function abortSessionStream(
   // S4/BUG-7 修复（2026-08-23）：停止会话流时顺带中止该会话的活跃计划循环
   // （方案 A：前端现有停止路径自动生效，无需透传 planId）
   abortSessionPlans(sessionId);
+  // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：经典 PDCA 阶段链走 LRO，
+  // 不在上面的 PDL 注册表里；不单独中止 ⇒ 用户取消回合后计划仍继续执行。
+  // 动态 import 防顶层循环（与 sessionTeardown 同口径）。
+  void (async () => {
+    try {
+      const { abortSessionOrchestrators } =
+        await import('../../tasks/lro/sessionAbort.js');
+      abortSessionOrchestrators(sessionId);
+    } catch (e) {
+      logger.warn('abortSessionStream: 中止会话 LRO 失败', {
+        sessionId,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  })();
   const controller = host.getAbortController(sessionId);
   if (controller) {
     logger.info('req.on(close) 触发 — 中止会话流', { sessionId });

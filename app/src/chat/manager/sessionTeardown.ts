@@ -178,13 +178,9 @@ export class ChatSessionTeardown {
       try {
         // S4（PR9，③）：会话级联中止——该会话 LRTO 任务 abort（taskId 私有
         // 实例安全；abort 会级联中止其当前步骤私有 loop）。动态 import 防顶层循环。
-        const { getAllOrchestrators } =
-          await import('../../tasks/LongRunningTaskOrchestrator.js');
-        for (const orch of getAllOrchestrators()) {
-          if (orch.getSessionId() === sessionId) {
-            void orch.abort();
-          }
-        }
+        const { abortSessionOrchestrators } =
+          await import('../../tasks/lro/sessionAbort.js');
+        abortSessionOrchestrators(sessionId);
       } catch (e) {
         logger.warn('deleteSession:级联中止 orchestrator 失败', {
           sessionId,

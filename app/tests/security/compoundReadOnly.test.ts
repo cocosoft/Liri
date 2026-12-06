@@ -335,9 +335,23 @@ describe('G5（2026-11-03）：Bash 侧拒绝必须自带「等价单条写法�
     expect(r.message ?? '').toContain('字面值');
   });
 
-  it('非常规命令名（路径前缀）⇒ 给出裸命令名写法', () => {
+  it('Windows 路径前缀：按 basename 判定，不再误报"非常规命令名"', () => {
+    // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：旧实现把 `\` 当转义符，
+    // `D:\Python\Python313\python.exe` 被吞成 `D:PythonPython313python.exe`。
+    const v = checkCompoundReadOnly(
+      'D:\\Python\\Python313\\python.exe script.py',
+      { platform: 'win32' }
+    );
+    expect(v.allowed).toBe(false);
+    // 诊断文案保留真实路径 / 命令名（不再出现被吞反斜杠的拼接串）
+    expect(v.reason).toContain('python.exe');
+    expect(v.reason).not.toContain('D:PythonPython313');
+  });
+
+  it('Windows 路径 + 非只读段 ⇒ 转人工审批（不再结构风险硬拒）', () => {
     const r = analyzer.analyze('C:\\Windows\\System32\\cmd.exe /c dir; dir');
-    expect(r.message ?? '').toContain('裸命令名');
+    expect(r.behavior).toBe('ask');
+    expect(r.message ?? '').toContain('cmd.exe');
   });
 });
 

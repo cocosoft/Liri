@@ -22,6 +22,12 @@ export interface ConversionResult {
   markdown: string;
   title?: string;
   metadata?: Record<string, unknown>;
+  /**
+   * 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：分页文档的**逐页文本**（仅 PDF 等
+   * 天然分页格式提供）。`file_read` 的 `page/pageRange` 参数据此按页读取，避免模型
+   * 只能按行 offset 盲探或退回 bash+python。
+   */
+  pages?: string[];
 }
 
 export interface FileInfo {

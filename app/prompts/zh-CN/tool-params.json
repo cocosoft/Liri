@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 71,
-    "params": 388
+    "params": 390
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -132,6 +132,8 @@
     "file_read.file_path": "文件路径",
     "file_read.limit": "最多读取的行数",
     "file_read.offset": "起始行号",
+    "file_read.page": "PDF 页码（1-based；仅 PDF，与 pageRange 二选一）",
+    "file_read.pageRange": "PDF 页码范围，如 \"3\" / \"3-5\" / \"5-\"（到末页）/ \"-3\"（从第 1 页）；仅 PDF，优先于 page",
     "file_write.append": "追加内容到文件，而非覆盖",
     "file_write.content": "要写入的内容。仅当未使用 source_file 时必填。",
     "file_write.file_path": "目标文件路径。绝对路径按原样使用；相对路径会解析到**会话工作目录**（无工作目录时才回退 `~/.pyapp/output`）。回执返回实际绝对路径，回复中请直接引用它。",

@@ -109,6 +109,29 @@ function compileTermPatterns(terms: string[]): Map<string, TermPattern> {
 }
 
 /**
+ * 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：**否定句不参与正向命中**。
+ *
+ * 现场：查询 `pdf 读取 解析 提取文本` 时，生成型 `pdf` 工具的描述里有一句
+ * "Reading an existing PDF is NOT supported here: use file_read…" —— 其中 "Reading"
+ * 被当成正向命中（+2），把真正能读 PDF 的工具挤到后面，模型因此以为"没有读取工具"。
+ *
+ * 口径：按句切分，丢弃含否定标记的**整句**（该句通常是"某能力不支持"的排他说明，
+ * 不应为工具贡献正向分）。无否定句时逐字不变。
+ */
+export function stripNegatedSentences(text: string): string {
+  return text
+    .split(/(?<=[。.!?！？\n])\s*/)
+    .filter(
+      (sentence) =>
+        !/(?:not\s+(?:supported|available|possible)|unsupported|不支持|不可用|无法读取)/i.test(
+          sentence
+        )
+    )
+    .join(' ')
+    .trim();
+}
+
+/**
  * 单词对单个工具的贡献分（0 = 未命中）。
  *
  * 2026-11-23：抽出为独立函数，供三处共用 —— 评分 / 泛词 df 统计 / 覆盖度计数。
@@ -120,7 +143,8 @@ function scoreTermAgainstTool(
   pattern: TermPattern
 ): number {
   const parsed = parseToolName(tool.name);
-  const description = tool.description.toLowerCase();
+  // 2026-12-06：描述里的否定句不贡献正向命中（见 stripNegatedSentences）。
+  const description = stripNegatedSentences(tool.description).toLowerCase();
   const hintNormalized = tool.searchHint?.toLowerCase() ?? '';
   const termSpaced = term.replace(/_/g, ' ');
 
@@ -376,6 +400,16 @@ function buildToolDetail(
   const info = tool.getInfo();
   const report = visibility.get(tool.name);
   const raw = info.description ?? '';
+  // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：把 `searchHint` 一并带给模型。
+  // 背景：`file_read` 的源码描述保持极简（AC-16 披露面预算只减不增），
+  // 但"PDF 自动转 Markdown / 分页"这类能力词只存在于 searchHint ⇒ 检索命中后
+  // 若详情不展示，模型仍不知道它能读 PDF（真机因此退回 bash+python）。
+  // 仅在 searchHint 有内容且未被描述覆盖时追加，避免重复。
+  const hint = tool.searchHint?.trim();
+  const rawWithHint =
+    hint && !raw.toLowerCase().includes(hint.toLowerCase())
+      ? `${raw}（检索词：${hint}）`
+      : raw;
   const reasons = (report?.reasons ?? []).filter((r) => r !== 'mandatory');
   // 2026-11-23（会话复测 P3）：字段语义正名 —— 它只表示"本轮是否**自动下发**"，
   // 不代表"能否调用"（预算收窄/任务裁剪时仍可按名调用）。
@@ -392,7 +426,7 @@ function buildToolDetail(
   );
   return {
     name: tool.name,
-    description: truncateToolDescription(raw),
+    description: truncateToolDescription(rawWithHint),
     requiredParams: params.filter((p) => p.required).map((p) => p.name),
     // 2026-11-23：条件必填（OR-of-ANDs / 按 action）—— 只报无条件必填会漏 content|content_file
     ...(info.requiredAnyOf

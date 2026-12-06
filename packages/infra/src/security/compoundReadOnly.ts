@@ -106,7 +106,7 @@ function readWhitelistedVariable(
 
 function splitSafely(
   command: string,
-  ampersandSeparator: boolean
+  windows: boolean
 ): {
   segments: string[];
   forbidden?: string;
@@ -165,6 +165,13 @@ function splitSafely(
 
     // 普通态
     if (ch === '\\') {
+      // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：Windows 下 `\` 是**路径分隔符**，
+      // 不是转义符。旧实现无条件吞掉下一个字符 ⇒ `D:\Python\Python313\python.exe`
+      // 变成 `D:PythonPython313python.exe`，安全提示显示成"非常规命令名（D:Python...）"。
+      if (windows) {
+        buf += ch;
+        continue;
+      }
       if (next !== undefined) {
         buf += next;
         i++;
@@ -215,8 +222,7 @@ function splitSafely(
         continue;
       }
       // FIX-2：cmd.exe 下 `&` 是分隔符（单 `&`），按段切开继续逐段判定
-      if (ampersandSeparator) {
-        segments.push(buf);
+      if (windows) {        segments.push(buf);
         buf = '';
         continue;
       }
@@ -282,9 +288,19 @@ export function checkCompoundReadOnly(
     }
 
     const first = seg.split(/\s+/)[0] ?? '';
-    // 只认裸命令名：路径（`./x`、`C:\x`）与通配一律拒绝
-    if (!/^[A-Za-z][A-Za-z0-9_.-]*$/.test(first)) {
-      return { allowed: false, reason: `非常规命令名（${first}）`, segments };
+    // 只认裸命令名：路径（`./x`、`C:\x`）与通配一律拒绝。
+    // 2026-12-06（Windows）：路径前缀只取 **basename** 参与"命令名形态"校验——
+    // 否则 `D:\Python\...\python.exe` 会被误报为非常规命令名（诊断文案也不可读）。
+    // 安全性不降低：后续只读族判定仍按**完整段**匹配，带路径命令不会因此被自动放行，
+    // 只会落到"非只读命令"（可审批）而不是结构风险硬拒。
+    const commandName =
+      platform === 'win32' ? (first.split(/[\\/]/).pop() ?? first) : first;
+    if (!/^[A-Za-z][A-Za-z0-9_.-]*$/.test(commandName)) {
+      return {
+        allowed: false,
+        reason: `非常规命令名（${commandName}）`,
+        segments,
+      };
     }
 
     // 2026-11-09（真机：`node -v 2>nul & python --version 2>nul & echo --` 被判"非只读命令"）：

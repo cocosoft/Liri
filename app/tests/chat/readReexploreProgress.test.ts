@@ -77,4 +77,32 @@ describe('F8：重读守卫按增量进展判定', () => {
     probe._detectReadReExplore(readCall);
     expect(steerings).toHaveLength(0);
   });
+
+  // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：同一 PDF 的**分页**读取
+  //（不同 offset/limit）曾被按"同一资源累计 5 次"误判为空转（seq 3099）。
+  it('同一路径、不同 offset/limit 的分页读取 ⇒ 不算重读', () => {
+    const { probe, steerings } = makeProc();
+    for (const offset of [1, 41, 120, 300, 600, 1600]) {
+      probe._detectReadReExplore({
+        name: 'file_read',
+        input: {
+          file_path: 'C:/docs/book.pdf',
+          offset,
+          limit: 40,
+        },
+      });
+    }
+    expect(steerings).toHaveLength(0);
+  });
+
+  it('同一路径、参数完全相同累计 5 次 ⇒ 仍注入收敛提示', () => {
+    const { probe, steerings } = makeProc();
+    const same = {
+      name: 'file_read',
+      input: { file_path: 'C:/docs/book.pdf', offset: 120, limit: 40 },
+    };
+    for (let i = 0; i < 5; i++) probe._detectReadReExplore(same);
+    expect(steerings).toHaveLength(1);
+    expect(steerings[0]).toContain('累计 5 次');
+  });
 });

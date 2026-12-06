@@ -257,10 +257,65 @@ const FILE_READ_BINARY_EXTENSIONS = new Set([
   '.msg',
 ]);
 
+/** 2026-12-06：单次按页读取的页数上限（防一次拉回整本书撑爆上下文） */
+export const MAX_PDF_PAGES_PER_READ = 20;
+
+/**
+ * 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：解析 PDF 页码/页码范围（纯函数）。
+ *
+ * 支持 `pageRange`：`"3"` / `"3-5"` / `"5-"`（到末页）/ `"-3"`（从第 1 页）；
+ * `page` 为单页快捷方式；两者同时给出时 **pageRange 优先**。
+ * 非法/越界返回 `{ error }`（面向模型的可行动说明），不静默截断。
+ */
+export function resolvePdfPageRange(
+  totalPages: number,
+  page?: number,
+  pageRange?: string
+): { start: number; end: number } | { error: string } {
+  if (!Number.isFinite(totalPages) || totalPages <= 0) {
+    return { error: 'PDF 未解析出任何页面，无法按页读取' };
+  }
+  let start: number;
+  let end: number;
+  const raw = pageRange?.trim();
+  if (raw) {
+    const single = /^(\d+)$/.exec(raw);
+    const range = /^(\d+)\s*-\s*(\d*)$/.exec(raw);
+    const fromStart = /^-\s*(\d+)$/.exec(raw);
+    if (single) {
+      start = end = Number(single[1]);
+    } else if (range) {
+      start = Number(range[1]);
+      end = range[2] ? Number(range[2]) : totalPages;
+    } else if (fromStart) {
+      start = 1;
+      end = Number(fromStart[1]);
+    } else {
+      return {
+        error: `无法解析 pageRange="${raw}"；支持 "3" / "3-5" / "5-" / "-3"`,
+      };
+    }
+  } else if (typeof page === 'number' && Number.isFinite(page)) {
+    start = end = Math.floor(page);
+  } else {
+    return { error: '需要 page（单页）或 pageRange（页码范围）' };
+  }
+  if (start < 1 || end < 1 || start > totalPages || end > totalPages) {
+    return {
+      error: `页码越界：请求第 ${start}-${end} 页，但 PDF 共 ${totalPages} 页`,
+    };
+  }
+  if (end < start) {
+    return { error: `页码范围倒置：${start}-${end}` };
+  }
+  return { start, end };
+}
+
 export class FileReadTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.file_read;
+  // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：PDF 读取能力放在 `searchHint`
+  //（tool_search 详情会带出），不改源码 description —— AC-16 默认披露面预算只减不增。
   description = '读取文件内容';
-
   override tags = [ToolTag.FILE, ToolTag.READ];
 
   /**
@@ -310,10 +365,24 @@ export class FileReadTool extends BaseTool {
       description: '最多读取的行数',
       required: false,
     },
+    {
+      name: 'page',
+      type: 'number',
+      description: 'PDF 页码（1-based；仅 PDF，与 pageRange 二选一）',
+      required: false,
+    },
+    {
+      name: 'pageRange',
+      type: 'string',
+      description:
+        'PDF 页码范围，如 "3" / "3-5" / "5-"（到末页）/ "-3"（从第 1 页）；仅 PDF，优先于 page',
+      required: false,
+    },
   ];
 
   override aliases = ['read', 'cat'];
-  override searchHint = 'Read content from a file';
+  override searchHint =
+    'Read content from a file; PDF/binary is converted to Markdown; PDF page/pageRange pagination';
   override maxResultSizeChars = Infinity;
 
   override async execute(
@@ -355,6 +424,20 @@ export class FileReadTool extends BaseTool {
 
       const ext = path.extname(filePath).toLowerCase();
 
+      // 2026-12-06：page/pageRange 只对 PDF 有意义；文本文件请用 offset/limit。
+      if (
+        (input.page !== undefined || input.pageRange !== undefined) &&
+        ext !== '.pdf'
+      ) {
+        const msg =
+          'page/pageRange 仅支持 PDF；文本文件请改用 offset/limit 按行读取';
+        return createToolResult(msg, {
+          success: false,
+          error: msg,
+          newMessages: [{ role: 'system', content: msg }],
+        });
+      }
+
       if (FILE_READ_BINARY_EXTENSIONS.has(ext)) {
         // 2026-08-24 修复：二进制转换路径透传 offset/limit——
         // 大文档（如 18 万字符 docx）可按行分段读取全文，不再被 30K 截断只读头尾
@@ -362,7 +445,9 @@ export class FileReadTool extends BaseTool {
           filePath,
           onProgress,
           input.offset as number | undefined,
-          input.limit as number | undefined
+          input.limit as number | undefined,
+          input.page as number | undefined,
+          input.pageRange as string | undefined
         );
       }
 
@@ -451,7 +536,9 @@ export class FileReadTool extends BaseTool {
     filePath: string,
     onProgress?: ToolCallProgress<any>,
     offset?: number,
-    limit?: number
+    limit?: number,
+    page?: number,
+    pageRange?: string
   ): Promise<ToolResult<unknown>> {
     try {
       if (onProgress) {
@@ -488,6 +575,49 @@ export class FileReadTool extends BaseTool {
       this.autoIngestFile(filePath);
 
       const fullMarkdown = result.markdown;
+
+      // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：PDF 按页读取。
+      // 优先于 offset/limit（行口径）：分页文档用页码定位比盲探行号可靠得多。
+      if (page !== undefined || pageRange !== undefined) {
+        const pages = result.pages;
+        if (!Array.isArray(pages) || pages.length === 0) {
+          const msg =
+            '当前文件不支持按页读取（page/pageRange 仅支持 PDF）；请改用 offset/limit';
+          return createToolResult(msg, {
+            success: false,
+            error: msg,
+            newMessages: [{ role: 'system', content: msg }],
+          });
+        }
+        const selection = resolvePdfPageRange(pages.length, page, pageRange);
+        if ('error' in selection) {
+          return createToolResult(selection.error, {
+            success: false,
+            error: selection.error,
+            newMessages: [{ role: 'system', content: selection.error }],
+          });
+        }
+        const end = Math.min(
+          selection.end,
+          selection.start + MAX_PDF_PAGES_PER_READ - 1
+        );
+        const body = pages
+          .slice(selection.start - 1, end)
+          .map((text, i) => `[第 ${selection.start + i} 页]\n${text}`)
+          .join('\n\n');
+        const capped = end < selection.end;
+        const header =
+          `PDF 共 ${pages.length} 页；本次读取第 ${selection.start}-${end} 页` +
+          (capped
+            ? `（单次上限 ${MAX_PDF_PAGES_PER_READ} 页，可用 pageRange 继续）`
+            : '');
+        const text = `${header}\n\n${body}`;
+        return createToolResult(text, {
+          success: true,
+          output: text,
+          newMessages: [{ role: 'system', content: header }],
+        });
+      }
 
       // 2026-08-24 修复：指定 offset/limit 时按行分段（与文本文件 readFile 的
       // offset/limit 行语义一致）——大文档精读可逐段读取完整内容，中间不再丢失。

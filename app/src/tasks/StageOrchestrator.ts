@@ -83,6 +83,11 @@ export interface StageRecord {
   /** 本阶段产物（下一阶段输入基线） */
   artifact?: string;
   /**
+   * 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：阶段失败的真实原因。
+   * 供终态回执显示"哪个阶段 + 为什么失败"，不再只报固定文案"阶段执行失败"。
+   */
+  error?: string;
+  /**
    * P0（2026-11-24）：本阶段审批门的 Inbox 卡 ID。
    *
    * 有此字段 ⇒ 重启后不重复建卡；启动扫描也能凭"收件箱仍有 pending 卡"判定任务可续跑
@@ -221,6 +226,8 @@ export interface StageRunnerResult {
    * 父级 `completed`（需求阶段已失败却报"任务完成"）。
    */
   failed?: boolean;
+  /** 2026-12-06：失败原因（子 PDCA 的 lastError / 阶段异常），供终态回执如实显示 */
+  error?: string;
 }
 
 /** StageOrchestrator 外部依赖（子 PDCA 执行由调用方注入，保持编排器与执行解耦） */
@@ -289,20 +296,40 @@ export function createDefaultStageRunner(
 export function readStageChildOutcome(child: {
   getStatus: () => {
     phase: string;
+    /** 2026-12-06：子 PDCA 的最近错误（存在即带回终态回执，避免只报"阶段执行失败"） */
+    lastError?: string;
     plan?: {
       status?: string;
       steps?: ReadonlyArray<{ status?: string }>;
     };
   };
-}): { paused?: true; failed?: true } {
+}): { paused?: true; failed?: true; error?: string } {
   const status = child.getStatus();
   if (status.phase === 'stage_awaiting_approval') return { paused: true };
-  if (status.phase === 'failed' || status.phase === 'abort')
-    return { failed: true };
+  if (status.phase === 'failed' || status.phase === 'abort') {
+    return {
+      failed: true,
+      ...(typeof status.lastError === 'string' && status.lastError.trim()
+        ? { error: status.lastError.trim() }
+        : {}),
+    };
+  }
   const plan = status.plan;
-  if (plan?.status === PLAN_STATUS_FAILED) return { failed: true };
+  if (plan?.status === PLAN_STATUS_FAILED) {
+    return {
+      failed: true,
+      ...(typeof status.lastError === 'string' && status.lastError.trim()
+        ? { error: status.lastError.trim() }
+        : {}),
+    };
+  }
   if ((plan?.steps ?? []).some((step) => step.status === 'failed')) {
-    return { failed: true };
+    return {
+      failed: true,
+      ...(typeof status.lastError === 'string' && status.lastError.trim()
+        ? { error: status.lastError.trim() }
+        : {}),
+    };
   }
   return {};
 }
@@ -508,6 +535,7 @@ export class StageOrchestrator {
         // B13：子 PDCA 失败/中止 ⇒ 阶段链同样失败收尾（不得当作阶段完成）
         if (result.failed) {
           stage.status = 'failed';
+          if (result.error) stage.error = result.error;
           this.record.phase = 'failed';
           await this.persist();
           return this.record;
@@ -549,6 +577,7 @@ export class StageOrchestrator {
         }
       } catch (err) {
         stage.status = 'failed';
+        stage.error = err instanceof Error ? err.message : String(err);
         this.record.phase = 'failed';
         await this.persist();
         throw err;

@@ -10,6 +10,7 @@ import {
   getFewShotToolNames,
   type FewShotEntry,
 } from '../../src/tools/FewShotRegistry';
+import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants/toolNameConstants';
 
 describe('FewShotRegistry — 示例管理系统', () => {
   describe('BUILTIN_EXAMPLES', () => {
@@ -44,12 +45,32 @@ describe('FewShotRegistry — 示例管理系统', () => {
       const uniqueNames = new Set(names);
       expect(uniqueNames.size).toBe(names.length);
     });
+
+    /**
+     * 2026-12-06 真机 `session_mwpj4amge75a67ec4f`：系统提示词注入的示例使用
+     * Claude Code 名称 `read_file`/`write_file`/`edit_file`，模型照抄后得到
+     * `Tool read_file not found`。示例里的工具名必须是本仓真实注册名。
+     */
+    it('所有示例工具名均为真实注册名（禁止 CC 别名）', () => {
+      const valid = new Set<string>(Object.values(TOOL_NAME_CONSTANTS));
+      for (const entry of BUILTIN_EXAMPLES) {
+        expect(valid.has(entry.toolName)).toBe(true);
+      }
+    });
+
+    it('注入文本不再出现 read_file / write_file / edit_file 或 CC 风格参数', () => {
+      const prompt = BUILTIN_EXAMPLES.map(renderFewShotPrompt).join('\n');
+      expect(prompt).not.toMatch(/\b(read_file|write_file|edit_file)\b/);
+      expect(prompt).not.toContain('output_mode');
+      expect(prompt).not.toContain('-C 参数');
+      expect(prompt).not.toContain('-i 标志');
+    });
   });
 
   describe('renderFewShotPrompt', () => {
     it('renders prompt with tool name and usage guide', () => {
       const result = renderFewShotPrompt(BUILTIN_EXAMPLES[0]);
-      expect(result).toContain('## read_file');
+      expect(result).toContain('## file_read');
       expect(result).toContain('Usage:');
       expect(result).toContain('### Examples');
     });
@@ -72,9 +93,9 @@ describe('FewShotRegistry — 示例管理系统', () => {
 
   describe('findFewShotEntry', () => {
     it('finds entry by tool name', () => {
-      const entry = findFewShotEntry('read_file');
+      const entry = findFewShotEntry('file_read');
       expect(entry).toBeDefined();
-      expect(entry!.toolName).toBe('read_file');
+      expect(entry!.toolName).toBe('file_read');
     });
 
     it('returns undefined for unknown tool', () => {
@@ -84,11 +105,11 @@ describe('FewShotRegistry — 示例管理系统', () => {
 
     it('finds all registered tools', () => {
       const names = [
-        'read_file',
-        'write_file',
+        'file_read',
+        'file_write',
         'grep',
         'bash',
-        'edit_file',
+        'file_edit',
         'glob',
         'web_search',
         'web_fetch',
@@ -104,7 +125,7 @@ describe('FewShotRegistry — 示例管理系统', () => {
   describe('getFewShotToolNames', () => {
     it('returns all registered tool names', () => {
       const names = getFewShotToolNames();
-      expect(names).toContain('read_file');
+      expect(names).toContain('file_read');
       expect(names).toContain('glob');
       expect(names).toContain('todo_write');
     });

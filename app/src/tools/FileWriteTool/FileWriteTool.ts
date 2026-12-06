@@ -244,7 +244,8 @@ export class FileWriteTool extends BaseTool {
     },
   ];
 
-  override aliases = ['write', 'echo'];
+  // 2026-12-06：兼容模型惯用的 `write_file`（非本仓注册名）
+  override aliases = ['write', 'echo', 'write_file'];
   override searchHint = 'Write content to a file';
   override maxResultSizeChars = 10000;
 

@@ -380,7 +380,9 @@ export class FileReadTool extends BaseTool {
     },
   ];
 
-  override aliases = ['read', 'cat'];
+  // 2026-12-06：模型训练语料里常见 `read_file`（非本仓注册名）⇒ 作为别名解析到 file_read，
+  // 避免 `Tool read_file not found` 白烧一轮（真机 `session_mwpj4amge75a67ec4f`）。
+  override aliases = ['read', 'cat', 'read_file'];
   override searchHint =
     'Read content from a file; PDF/binary is converted to Markdown; PDF page/pageRange pagination';
   override maxResultSizeChars = Infinity;

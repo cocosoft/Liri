@@ -4,7 +4,7 @@
  * 对标 hermes `tools/tool_result_storage.py` 的三级防御：
  *   一级：工具内 cap（maxResultSizeChars，已有）
  *   二级：单条超限结果落盘 `~/.pyapp/data/tool-results/{toolCallId}.txt`，
- *         上下文替换为 preview + 路径引用（模型可 read_file 读全量）
+ *         上下文替换为 preview + 路径引用（模型可 file_read 读全量）
  *   三级：单轮全部结果聚合超预算（TURN_BUDGET_CHARS）→ spill 未持久化结果
  *
  * 背景（2026-08-31）：历史 822KB 工具结果直接全量进上下文引发 OOM；
@@ -50,7 +50,7 @@ const TOOL_RESULTS_DIR = 'tool-results';
 
 /** 生成路径引用替换文本 */
 export function buildPathRefNotice(path: string): string {
-  return `\n\n[工具结果超出上下文预算，完整内容已保存到 ${path}；如需查看可用 read_file 工具读取该路径]`;
+  return `\n\n[工具结果超出上下文预算，完整内容已保存到 ${path}；如需查看可用 file_read 工具读取该路径]`;
 }
 
 /**

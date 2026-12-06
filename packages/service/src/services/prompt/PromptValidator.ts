@@ -26,11 +26,18 @@ import {
   TOOL_RESOURCE_FILES,
 } from './PromptVersionManager';
 
-/** T1：工具 wire 名（禁译） */
+/**
+ * T1：工具 wire 名（禁译）。
+ *
+ * 2026-12-06：保留 CC 别名（存量 locale 资源可能仍出现），同时补入本仓真实注册名
+ * `file_read` / `file_edit`（`file_write` 已在列）—— 否则真实工具名被翻译时无人拦截。
+ */
 export const PROMPT_T1_TOOL_NAMES: readonly string[] = [
   'read_file',
   'write_file',
   'edit_file',
+  'file_read',
+  'file_edit',
   'grep',
   'glob',
   'bash',

@@ -100,6 +100,12 @@ const POSIX_ON_CMD_EQUIVALENTS: Readonly<Record<string, string>> = {
   env: 'set',
   ps: 'tasklist',
   kill: 'taskkill /PID <pid>',
+  // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：`wc -l` 在 Windows 上不存在，
+  // 旧表未覆盖 ⇒ 模型没有出路信息，只能再试一轮。
+  wc: 'powershell -Command "(Get-Content <file> | Measure-Object -Line).Lines"',
+  uniq: 'powershell -Command "Get-Content <file> | Get-Unique"',
+  sed: "powershell -Command \"Get-Content <file> -Replace '<old>', '<new>'\"",
+  awk: 'powershell -Command "Get-Content <file> | ForEach-Object { … }"',
 };
 
 /**

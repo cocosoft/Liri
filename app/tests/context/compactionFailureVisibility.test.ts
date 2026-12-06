@@ -127,6 +127,57 @@ describe('B3-3 ①：压缩失败的**结构化归因**（编排器异常分支�
     expect(outcome.applied).toBe(false);
     expect(outcome.failure).toBeUndefined();
   });
+
+  // 2026-12-06（INV-EC-O2）：真机 `session_mxaxhbevc6e723c708` —— Tier2 压不动 +
+  // Tier3 摘要请求 60s 超时，最终被记成「Tier1/2/3 均无效果」。Tier3 的真实失败
+  // 必须带出到最终 outcome，否则上层无法区分"没内容可压"和"压缩请求失败"。
+  test('Tier2 无效果 + Tier3 失败 ⇒ 保留 Tier3 的真实失败归因（不误报"无效果"）', async () => {
+    const orch = new CompactionOrchestrator();
+    const priv = orch as unknown as {
+      _runFullCompactionWithTimeout: (
+        ...args: unknown[]
+      ) => Promise<CompactionOutcome>;
+    };
+    const original = priv._runFullCompactionWithTimeout;
+    priv._runFullCompactionWithTimeout = async (msgs: unknown) => ({
+      messages: msgs as ChatMessage[],
+      applied: false,
+      failure: {
+        reason: 'exception',
+        message: 'Tier3 摘要请求超时（60s 未返回）',
+        probePhase: null,
+        elapsedMs: 60_000,
+      },
+    });
+
+    let outcome: CompactionOutcome;
+    try {
+      outcome = await orch.compact(
+        [
+          { role: 'user', content: '任务' } as ChatMessage,
+          { role: 'assistant', content: '短回复' } as ChatMessage,
+        ],
+        { model: 'test-model', sessionId: 'sess-tier2-tier3-fail' },
+        {
+          preEvaluated: {
+            decision: 'trigger' as const,
+            rawInputTokens: 1_000,
+            uncalibratedTotal: 1_000,
+            calibratedTotal: 1_000,
+            estimateLowerBound: false,
+            maxTokens: 1,
+            ratio: 1_000,
+          },
+        }
+      );
+    } finally {
+      priv._runFullCompactionWithTimeout = original;
+    }
+
+    expect(outcome.applied).toBe(false);
+    expect(outcome.failure?.reason).toBe('exception');
+    expect(outcome.failure?.message).toContain('超时');
+  });
 });
 
 /**

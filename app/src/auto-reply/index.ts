@@ -24,11 +24,18 @@
 export { AutoReplyEngine, autoReplyEngine } from './AutoReplyEngine.js';
 export {
   createPreChatAutoReplyHook,
+  getPreChatAutoReplyStats,
+  initPreChatAutoReplyHook,
   isIgnoredSender,
+  mergeAutoReplyStats,
 } from './preChatAutoReply.js';
 export type {
+  PreChatAutoReplyEvent,
+  PreChatAutoReplyHook,
   PreChatAutoReplyOptions,
   PreChatAutoReplyProcess,
+  PreChatAutoReplyStats,
+  PreChatSkipReason,
 } from './preChatAutoReply.js';
 export type {
   ReplyRule,

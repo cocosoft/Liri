@@ -32,27 +32,49 @@ export interface AutoReplyRuleInput {
   cooldown?: number;
 }
 
+/** 跳过原因（与后端 PreChatSkipReason 一致） */
+export type AutoReplySkipReason =
+  | "ignored_sender"
+  | "group"
+  | "cooldown"
+  | "rate_limit"
+  | "no_match"
+  | "error";
+
+/** 最近的自动回复事件（M3；不含消息原文） */
+export interface AutoReplyEvent {
+  at: number;
+  channel: string;
+  /** sender 哈希（后端 sha256 前 12 位） */
+  sender: string;
+  outcome: "handled" | "skipped";
+  reason?: AutoReplySkipReason;
+  replyLength?: number;
+}
+
+/** 运行统计（引擎统计 + 渠道预处理统计） */
+export interface AutoReplyStats {
+  totalProcessed: number;
+  matched: number;
+  failed: number;
+  ruleCount: number;
+  /** M3：按原因累计的跳过数（钩子未初始化时后端给零值） */
+  skip?: Record<AutoReplySkipReason, number>;
+  /** M3：最近事件（后端保留最近 50 条） */
+  recent?: AutoReplyEvent[];
+}
+
 /** 自动回复服务（S2：对应后端 /v1/auto-reply/rules） */
 export const autoReplyService = {
   /** 列出规则 + 统计 */
   async listRules(): Promise<{
     rules: AutoReplyRule[];
-    stats: {
-      totalProcessed: number;
-      matched: number;
-      failed: number;
-      ruleCount: number;
-    };
+    stats: AutoReplyStats;
   }> {
     try {
       return await http.get<{
         rules: AutoReplyRule[];
-        stats: {
-          totalProcessed: number;
-          matched: number;
-          failed: number;
-          ruleCount: number;
-        };
+        stats: AutoReplyStats;
       }>(ENDPOINTS.autoReply.rules);
     } catch (e) {
       handleClientError(e, { module: "services:autoReply", action: "list" });

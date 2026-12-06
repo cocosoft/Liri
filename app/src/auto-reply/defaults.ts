@@ -22,3 +22,6 @@ export const SENDER_COOLDOWN_MS = 3000;
  * 超限后只记录并放行到对话链路，不再自动回复。
  */
 export const MAX_AUTO_REPLIES_PER_MINUTE = 20;
+
+/** 最近事件环形缓冲容量（M3 观测；只保留最近 N 条，防无界增长） */
+export const MAX_RECENT_EVENTS = 50;

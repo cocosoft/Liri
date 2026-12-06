@@ -1227,6 +1227,24 @@ const enWorkspace = {
     empty: "No auto reply rules",
     matchRegexp: "Keyword Group",
     matchSubstring: "Contains",
+    // M3: runtime stats and recent events
+    stats: {
+      processed: "Processed",
+      matched: "Matched",
+      skipped: "Skipped",
+      rules: "Rules",
+      refresh: "Refresh",
+    },
+    skipReason: {
+      ignored_sender: "Self/Bot",
+      group: "Group chat",
+      cooldown: "Cooldown",
+      rate_limit: "Rate limited",
+      no_match: "No match",
+      error: "Rule error",
+    },
+    recentEvents: "Recent Events",
+    eventHandled: "Replied",
   },
   // Background task health panel
   backgroundStatus: {

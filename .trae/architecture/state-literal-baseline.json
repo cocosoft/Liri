@@ -609,6 +609,7 @@
       "app/src/ai/translation/TranslationService.ts",
       "app/src/ai/translation/types.ts",
       "app/src/ai/transports/types.ts",
+      "app/src/auto-reply/preChatAutoReply.ts",
       "app/src/bootstrap/moduleBridge/ModuleBridgeRuntime.ts",
       "app/src/bootstrap/state.ts",
       "app/src/chat/components/MessageSelector.tsx",
@@ -832,6 +833,7 @@
       "client/src/components/settings/SoulPanel.tsx",
       "client/src/components/settings/UserPanel.tsx",
       "client/src/components/views/AgentAdvancedPage.tsx",
+      "client/src/components/views/AutoReplyPage.tsx",
       "client/src/components/views/cron/CronListToolbar.tsx",
       "client/src/components/views/cron/CronStatsGrid.tsx",
       "client/src/components/views/CronPage.tsx",
@@ -861,6 +863,7 @@
       "client/src/hooks/useInitApp.ts",
       "client/src/main.tsx",
       "client/src/monitoring/otel/SpanCollector.ts",
+      "client/src/services/autoReplyService.ts",
       "client/src/services/chatService.ts",
       "client/src/services/httpClient.ts",
       "client/src/services/llamaService.ts",
@@ -2115,6 +2118,7 @@
       "app/src/ai/local/llama/LlamaCppServerManager.ts",
       "app/src/ai/router/TaskDecomposer.ts",
       "app/src/ai/services/ModelCapabilityProbe.ts",
+      "app/src/auto-reply/preChatAutoReply.ts",
       "app/src/chat/manager/bootstrap.ts",
       "app/src/chat/services/ToolExecutionService.ts",
       "app/src/commands/migrate/MigrateCommand.ts",
@@ -2138,6 +2142,7 @@
       "client/src/components/views/ModelPage.tsx",
       "client/src/hooks/useBuddyNotification.ts",
       "client/src/i18n/locales/en/workspace.ts",
+      "client/src/services/autoReplyService.ts",
       "client/src/services/llamaService.ts",
       "client/src/services/modelService.ts",
       "client/src/stores/chat/deriveConversationBlocks.ts",
@@ -2466,8 +2471,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "自动回复钩子需识别渠道适配器缺失 senderId 时的 'unknown' 占位（bluebubbles/dingtalk 等回退值），非状态机词汇用法",
-  "generatedAt": "2026-12-06T09:31:21.771Z",
+  "reason": "M3 自动回复观测事件使用 outcome=handled|skipped 与 reason=error；属事件词汇而非状态机迁移，登记这些合法出现点",
+  "generatedAt": "2026-12-06T09:44:40.782Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

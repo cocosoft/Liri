@@ -1,4 +1,10 @@
 import type { ChannelMessageToolHints } from '@modules/channels/types';
+// 2026-12-06（P1-B）：启动环境能力快照（命令可用性注入）
+// 走子路径：该模块静态依赖 child_process，不能进入启动面的 environment 桶。
+import {
+  formatEnvironmentProfileForPrompt,
+  getEnvironmentProfile,
+} from '@openliri/infra/environment/environmentProfile';
 
 /**
  * 平台格式提示 — 简短描述各平台格式规则
@@ -315,12 +321,17 @@ export function buildPlatformContext(platform: string): string {
 export function buildEnvironmentHints(): string {
   const hints: string[] = [];
   const isWindows = process.platform === 'win32';
+  // 2026-12-06（P1-B）：启动探测得到的命令能力快照（无快照 ⇒ 退回静态结论）
+  const profile = getEnvironmentProfile();
 
   hints.push(`操作系统：${process.platform}`);
   hints.push(
     `Shell：${process.env['SHELL'] || process.env['ComSpec'] || '未知'}`
   );
   hints.push(`日期：${new Date().toISOString()}`);
+  if (profile) {
+    hints.push(formatEnvironmentProfileForPrompt(profile));
+  }
 
   const username = process.env['USER'] || process.env['USERNAME'];
   if (username) {
@@ -334,9 +345,15 @@ export function buildEnvironmentHints(): string {
     hints.push(
       '你运行在 Windows 上。"bash" 工具实际执行的是 cmd.exe，而不是 bash。请只使用 Windows 命令。'
     );
-    hints.push(
-      '以下 Unix 命令不可用：head、tail、sed、awk、xargs、tee、grep（改用 findstr）、cat（改用 type）'
-    );
+    if (!profile) {
+      hints.push(
+        '以下 Unix 命令不可用：head、tail、sed、awk、xargs、tee、grep（改用 findstr）、cat（改用 type）'
+      );
+    } else {
+      hints.push(
+        '命令可用性以上面的「平台能力快照」为准；不可用命令不要反复现场探测。'
+      );
+    }
     hints.push(
       '路径：使用 \\ 分隔符与盘符（C:\\...）。/tmp 不存在 —— 请使用 %TEMP% 或 $env:TEMP'
     );

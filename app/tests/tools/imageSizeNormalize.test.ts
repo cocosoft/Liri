@@ -6,7 +6,10 @@
  * 1024² 面积等比、宽高各自对齐 64 的倍数。
  */
 import { describe, expect, it } from 'bun:test';
-import { normalizeImageSize } from '../../../packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerateTool';
+import {
+  describePixelLimitViolation,
+  normalizeImageSize,
+} from '../../../packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerateTool';
 import {
   IMAGE_GENERATION_COUNT_MAX,
   IMAGE_GENERATION_COUNT_MIN,
@@ -62,5 +65,46 @@ describe('生图参数双端契约（媒体页 ↔ 对话工具）', () => {
       expect(w % 64).toBe(0);
       expect(h % 64).toBe(0);
     }
+  });
+});
+
+describe('describePixelLimitViolation：调用前像素上限预检', () => {
+  it('真机 1088x1920（2,088,960）超过 2,073,600 ⇒ 可行动错误', () => {
+    const message = describePixelLimitViolation({
+      size: '1088x1920',
+      maxPixels: 2073600,
+      model: 'Z-Image',
+    });
+
+    expect(message).toBeDefined();
+    expect(message).toContain('1088x1920');
+    expect(message).toContain('2088960');
+    expect(message).toContain('2073600');
+    expect(message).toContain('Z-Image');
+    expect(message).toContain('已取消本次生成');
+  });
+
+  it('未超限 / 未配置上限 / 尺寸不可解析 ⇒ 不拦截', () => {
+    expect(
+      describePixelLimitViolation({
+        size: '1024x1024',
+        maxPixels: 2073600,
+        model: 'm',
+      })
+    ).toBeNull();
+    expect(
+      describePixelLimitViolation({
+        size: '4096x4096',
+        maxPixels: 0,
+        model: 'm',
+      })
+    ).toBeNull();
+    expect(
+      describePixelLimitViolation({
+        size: 'not-a-size',
+        maxPixels: 100,
+        model: 'm',
+      })
+    ).toBeNull();
   });
 });

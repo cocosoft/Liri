@@ -60,6 +60,8 @@ interface ModelAdminState {
     providerId: string;
     contextWindow?: number;
     maxOutputTokens?: number;
+    /** 生图单张最大像素数（0/缺省 = 未配置） */
+    maxPixels?: number;
     inputCostPerMillion?: number;
     outputCostPerMillion?: number;
     cacheReadCostPerMillion?: number;

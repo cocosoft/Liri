@@ -73,6 +73,7 @@ export async function handleCreateCustomModel(
       providerId: body.providerId as string | undefined,
       contextWindow: (body.contextWindow as number) || 200000,
       maxOutputTokens: (body.maxOutputTokens as number) || 4096,
+      maxPixels: (body.maxPixels as number) || undefined,
       capabilities: body.capabilities as string[] | undefined,
       inputCostPerMillion: (body.inputCostPerMillion as number) || 0,
       outputCostPerMillion: (body.outputCostPerMillion as number) || 0,
@@ -308,6 +309,8 @@ export async function handleUpdateModel(
       params.contextWindow = body.contextWindow as number;
     if (body.maxOutputTokens !== undefined)
       params.maxOutputTokens = body.maxOutputTokens as number;
+    if (body.maxPixels !== undefined)
+      params.maxPixels = body.maxPixels as number;
     if (body.inputCostPerMillion !== undefined)
       params.inputCostPerMillion = body.inputCostPerMillion as number;
     if (body.outputCostPerMillion !== undefined)

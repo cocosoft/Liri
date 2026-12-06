@@ -48,6 +48,8 @@ export interface UpdateModelParams {
   cacheWriteCostPerMillion?: number;
   contextWindow?: number;
   maxOutputTokens?: number;
+  /** 生图单张最大像素数（0/缺省 = 未配置） */
+  maxPixels?: number;
   billingMode?: BillingMode;
   pricePerRequest?: number;
   timeBasedPricing?: TimeBasedPrice[];

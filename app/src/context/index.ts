@@ -94,6 +94,12 @@ export {
   measureRetention,
   type RetentionResult,
 } from './compaction/retentionProbe';
+// 2026-12-06：结构化事实抽取（确定性，无 LLM）—— 压缩链路与提交侧共用
+export {
+  extractStructuredFacts,
+  hasStructuredFacts,
+  renderStructuredFactsBlock,
+} from './compaction/structuredFacts';
 export {
   compactionMetricsTracker,
   type ContextSnapshot,

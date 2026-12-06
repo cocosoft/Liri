@@ -24,6 +24,12 @@ import {
   extractSummaryKeywords,
   summaryMessageIdField,
 } from './streamMessageHelpers.js';
+import {
+  extractStructuredFacts,
+  hasStructuredFacts,
+  renderStructuredFactsBlock,
+} from '@modules/context';
+import type { ChatMessage } from '@modules/ai';
 
 const logger = getLogger('chat:compactionCommit');
 
@@ -63,6 +69,29 @@ export interface CompactionCommitResult {
   committed: boolean;
   beforeTokens: number;
   afterTokens: number;
+}
+
+/**
+ * 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：**确定性提取式摘要**（无 LLM）。
+ *
+ * 现场：Tier3 摘要 5 次全部 60s 超时，Tier2 折叠又没有摘要 ⇒ `memory.md` 永远为空，
+ * 长会话重启后无法从摘要恢复任何语义。这里复用 `structuredFacts` 的确定性抽取
+ * （路径 / shell 命令，均为机器可判定事实，不做"结论猜测"），产出可检索的摘要。
+ *
+ * 无任何结构化事实 ⇒ 返回空串（调用方保持"不写 summary 事件"，不造假摘要）。
+ */
+export function buildExtractiveSummary(params: {
+  messages: readonly unknown[];
+  compactedRange: { startSeq: number; endSeq: number };
+}): string {
+  const facts = extractStructuredFacts(params.messages as ChatMessage[]);
+  if (!hasStructuredFacts(facts)) return '';
+  const { startSeq, endSeq } = params.compactedRange;
+  return [
+    `【压缩摘要（确定性提取，未调用 LLM）】折叠区间 seq ${startSeq}–${endSeq}，` +
+      `共 ${params.messages.length} 条消息。`,
+    renderStructuredFactsBlock(facts),
+  ].join('\n');
 }
 
 /**
@@ -122,51 +151,76 @@ export async function commitCompactionToSession(params: {
             `appendStreamEvent failed: ${appendResult.reason ?? 'unknown'}`
           );
         }
-        const summaryKeywords = extractSummaryKeywords(summary);
-        let summaryTailSeq: number | undefined;
-        try {
-          const appendRes = await host.appendStreamEvent(session.id, {
-            type: 'session/summary',
-            schemaVersion: 1,
-            seq: 0,
-            time: Date.now(),
-            sessionId: session.id,
-            data: {
-              content: summary,
-              keywords: summaryKeywords,
-              ...summaryMessageIdField(summaryMessageId),
+        // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：Tier2 折叠没有摘要（summary=''），
+        // 旧实现仍写 5 条空 `session/summary` 事件并上卷空字符串 ⇒ 长期记忆永远为空。
+        // 现分三种情况：① LLM 摘要 ⇒ 原样写；② 无 LLM 摘要但折叠区有结构化事实
+        // （路径/命令）⇒ 写**确定性提取式摘要**（summaryKind=extractive）；③ 两者皆无 ⇒ 不写。
+        const llmSummary = summary.trim();
+        const removedSeqs = new Set(compressedSeqs);
+        const extractiveSummary = llmSummary
+          ? ''
+          : buildExtractiveSummary({
+              messages: params.beforeMessages.filter((m) => {
+                const seq = (m as { lastEventSeq?: number }).lastEventSeq;
+                return typeof seq === 'number' && removedSeqs.has(seq);
+              }),
               compactedRange,
-              sourceEventSeqs: compressedSeqs,
-            },
-          });
-          if (appendRes.ok) summaryTailSeq = appendRes.tailSeq;
-        } catch (summaryErr) {
-          logger.warn('compaction:session/summary 事件写入失败', {
-            sessionId: session.id,
-            error:
-              summaryErr instanceof Error
-                ? summaryErr.message
-                : String(summaryErr),
-          });
-        }
-        try {
-          host.memoryManager?.rollupSummary(
-            session.id,
-            summary,
-            summaryKeywords
-          );
-          if (summaryTailSeq !== undefined) {
-            await host.rollupSessionSummaryToLongTerm?.({
+            });
+        const effectiveSummary = llmSummary || extractiveSummary;
+        const summaryKeywords = extractSummaryKeywords(effectiveSummary);
+        if (effectiveSummary) {
+          let summaryTailSeq: number | undefined;
+          try {
+            const appendRes = await host.appendStreamEvent(session.id, {
+              type: 'session/summary',
+              schemaVersion: 1,
+              seq: 0,
+              time: Date.now(),
               sessionId: session.id,
-              content: summary,
-              keywords: summaryKeywords,
-              compactedRange,
-              sourceEventSeqs: compressedSeqs,
-              summarySeq: summaryTailSeq,
+              data: {
+                content: effectiveSummary,
+                ...(llmSummary ? {} : { summaryKind: 'extractive' as const }),
+                keywords: summaryKeywords,
+                ...summaryMessageIdField(summaryMessageId),
+                compactedRange,
+                sourceEventSeqs: compressedSeqs,
+              },
+            });
+            if (appendRes.ok) summaryTailSeq = appendRes.tailSeq;
+          } catch (summaryErr) {
+            logger.warn('compaction:session/summary 事件写入失败', {
+              sessionId: session.id,
+              error:
+                summaryErr instanceof Error
+                  ? summaryErr.message
+                  : String(summaryErr),
             });
           }
-        } catch {
-          // @ignore-catch — 记忆上卷失败不阻断主流程
+          try {
+            host.memoryManager?.rollupSummary(
+              session.id,
+              effectiveSummary,
+              summaryKeywords
+            );
+            if (summaryTailSeq !== undefined) {
+              await host.rollupSessionSummaryToLongTerm?.({
+                sessionId: session.id,
+                content: effectiveSummary,
+                keywords: summaryKeywords,
+                compactedRange,
+                sourceEventSeqs: compressedSeqs,
+                summarySeq: summaryTailSeq,
+              });
+            }
+          } catch {
+            // @ignore-catch — 记忆上卷失败不阻断主流程
+          }
+        } else {
+          logger.info('compaction:skip_empty_summary_event', {
+            sessionId: session.id,
+            compactedRange,
+            reason: 'tier2_or_empty_summary',
+          });
         }
         const existing = session.metadata?.trajectoryCompactions as
           | Array<{
@@ -194,7 +248,12 @@ export async function commitCompactionToSession(params: {
         logger.info('compaction:已写 context/compaction 事件', {
           sessionId: session.id,
           compactedRange,
-          summaryLen: summary.length,
+          summaryLen: effectiveSummary.length,
+          summaryKind: llmSummary
+            ? 'llm'
+            : effectiveSummary
+              ? 'extractive'
+              : 'none',
           summaryMessageId,
           compressedCount: compressedSeqs.length,
         });

@@ -226,6 +226,34 @@ const IMAGE_GENERATE_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
   required: ['costBreakdown', 'totalCostUsd'],
 };
 
+/**
+ * 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：把 `aspectRatio` 归一化为**显式 size**。
+ *
+ * 现场：`aspectRatio:"9:16"` 被 provider 完全忽略，返回 1024×1024 方形；工具回执 success，
+ * 两张图作废。接口文档写的是"aspectRatio 优先于 size"，但 provider 适配层没人实现它。
+ *
+ * 口径（provider 无关）：以 1024×1024 面积等比计算，宽高各自对齐到 64 的倍数，
+ * 再由宽反推高以保证比例；无 aspectRatio 时原样返回 size（不臆造）。
+ * 例：9:16 ⇒ 768x1344（真机最终成功的尺寸）；16:9 ⇒ 1344x768；4:3 ⇒ 1152x896。
+ */
+export function normalizeImageSize(params: {
+  aspectRatio?: string;
+  size?: string;
+}): string | undefined {
+  const ratio = params.aspectRatio?.trim();
+  if (!ratio) return params.size;
+  const m = /^(\d+)\s*:\s*(\d+)$/.exec(ratio);
+  if (!m) return params.size;
+  const rw = Number(m[1]);
+  const rh = Number(m[2]);
+  if (!(rw > 0) || !(rh > 0)) return params.size;
+  const AREA = 1024 * 1024;
+  const snap = (n: number) => Math.max(64, Math.round(n / 64) * 64);
+  const width = snap(Math.sqrt((AREA * rw) / rh));
+  const height = snap((width * rh) / rw);
+  return `${width}x${height}`;
+}
+
 export class ImageGenerateTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.image_generate;
 
@@ -551,6 +579,12 @@ export class ImageGenerateTool extends BaseTool {
   ): Promise<ToolResult> {
     const router = await this.getRouter();
 
+    // 2026-12-06：aspectRatio → 显式 size（provider 不会消费 aspectRatio）。
+    const effectiveSize = normalizeImageSize({
+      aspectRatio: params.aspectRatio,
+      size: params.size,
+    });
+
     // 预先显示费用估算
     const providers = router.getProviders();
     const costEstimates = await Promise.all(
@@ -560,7 +594,7 @@ export class ImageGenerateTool extends BaseTool {
           prompt: params.prompt,
           model: params.model,
           negativePrompt: params.negativePrompt,
-          size: params.size,
+          size: effectiveSize,
           aspectRatio: params.aspectRatio,
           quality: params.quality,
           style: params.style,
@@ -574,7 +608,7 @@ export class ImageGenerateTool extends BaseTool {
       prompt: params.prompt.slice(0, 80),
       providers: providers.map((p) => p.name),
       count: params.n ?? 1,
-      size: params.size,
+      size: effectiveSize,
     });
 
     const { result, costBreakdown, totalCostUsd, usedProvider } =
@@ -582,7 +616,7 @@ export class ImageGenerateTool extends BaseTool {
         prompt: params.prompt,
         model: params.model,
         negativePrompt: params.negativePrompt,
-        size: params.size,
+        size: effectiveSize,
         aspectRatio: params.aspectRatio,
         quality: params.quality,
         style: params.style,
@@ -633,7 +667,7 @@ export class ImageGenerateTool extends BaseTool {
         url: img.url,
         alt: params.prompt.slice(0, 100),
         // B2：先记请求值；落盘后若有本地文件，用**实际尺寸**覆盖（见下方注册段）
-        size: params.size ?? '',
+        size: effectiveSize ?? '',
         format: params.format ?? 'png',
         provider: usedProvider,
       });
@@ -686,7 +720,7 @@ export class ImageGenerateTool extends BaseTool {
             ...img,
             ...(dims
               ? { size: `${dims.width}x${dims.height}` }
-              : { size: img.size || params.size || '' }),
+              : { size: img.size || effectiveSize || '' }),
             fileId: result?.fileId,
             localUrl: result?.savedPath
               ? ImageUrlHelper.toDisplayUrl(result.savedPath)
@@ -724,7 +758,7 @@ export class ImageGenerateTool extends BaseTool {
           ? `（请求 ${params.n} 张，实际返回 ${persistedImages.length} 张）\n`
           : '') +
         `Prompt: "${params.prompt}"\n` +
-        `Size: ${persistedImages[0]?.size || params.size || (params.aspectRatio ? `ratio ${params.aspectRatio}` : 'unknown')} | Style: ${params.style ?? 'vivid'} | Quality: ${params.quality ?? 'standard'}\n` +
+        `Size: ${persistedImages[0]?.size || effectiveSize || (params.aspectRatio ? `ratio ${params.aspectRatio}` : 'unknown')} | Style: ${params.style ?? 'vivid'} | Quality: ${params.quality ?? 'standard'}\n` +
         `Cost: $${totalCostUsd.toFixed(4)}\n` +
         persistedImages
           .map((img, i) =>
@@ -745,6 +779,8 @@ export class ImageGenerateTool extends BaseTool {
         prompt: params.prompt,
         params: {
           size: params.size,
+          // 2026-12-06：aspectRatio 归一化后的实际请求尺寸（provider 实际收到的）
+          effectiveSize,
           aspectRatio: params.aspectRatio,
           style: params.style,
           quality: params.quality,
@@ -786,18 +822,24 @@ export class ImageGenerateTool extends BaseTool {
       };
     }
 
+    // 2026-12-06：aspectRatio → 显式 size（兼容模式同口径）
+    const effectiveSize = normalizeImageSize({
+      aspectRatio: params.aspectRatio,
+      size: params.size,
+    });
+
     logger.info('ImageGenerateTool · 开始生成 (兼容模式)', {
       prompt: params.prompt.slice(0, 80),
       provider: provider.id,
       count: params.n ?? 1,
-      size: params.size,
+      size: effectiveSize,
     });
 
     const result = await provider.generateImage({
       prompt: params.prompt,
       model: params.model,
       negativePrompt: params.negativePrompt,
-      size: params.size,
+      size: effectiveSize,
       quality: params.quality,
       style: params.style,
       n: params.n ?? 1,
@@ -835,7 +877,7 @@ export class ImageGenerateTool extends BaseTool {
       images.push({
         url: img.url,
         alt: params.prompt.slice(0, 100),
-        size: params.size ?? '',
+        size: effectiveSize ?? '',
         format: params.format ?? 'png',
         provider: params.provider ?? '',
       });
@@ -884,7 +926,7 @@ export class ImageGenerateTool extends BaseTool {
             ...img,
             ...(dims
               ? { size: `${dims.width}x${dims.height}` }
-              : { size: img.size || params.size || '' }),
+              : { size: img.size || effectiveSize || '' }),
             fileId: result?.fileId,
             localUrl: result?.savedPath
               ? ImageUrlHelper.toDisplayUrl(result.savedPath)
@@ -917,7 +959,7 @@ export class ImageGenerateTool extends BaseTool {
           ? `（请求 ${params.n} 张，实际返回 ${persistedImages.length} 张）\n`
           : '') +
         `Prompt: "${params.prompt}"\n` +
-        `Size: ${persistedImages[0]?.size || params.size || (params.aspectRatio ? `ratio ${params.aspectRatio}` : 'unknown')} | Style: ${params.style ?? 'vivid'} | Quality: ${params.quality ?? 'standard'}\n` +
+        `Size: ${persistedImages[0]?.size || effectiveSize || (params.aspectRatio ? `ratio ${params.aspectRatio}` : 'unknown')} | Style: ${params.style ?? 'vivid'} | Quality: ${params.quality ?? 'standard'}\n` +
         persistedImages
           .map((img, i) =>
             img.localUrl
@@ -937,6 +979,8 @@ export class ImageGenerateTool extends BaseTool {
         prompt: params.prompt,
         params: {
           size: params.size,
+          // 2026-12-06：aspectRatio 归一化后的实际请求尺寸（provider 实际收到的）
+          effectiveSize,
           aspectRatio: params.aspectRatio,
           style: params.style,
           quality: params.quality,

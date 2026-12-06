@@ -240,6 +240,7 @@ export interface LiriEventMap {
   };
   "session/summary": {
     content: string;
+    summaryKind?: "llm" | "extractive";
     keywords?: string[];
     summaryMessageId?: string;
     compactedRange?: { startSeq: number; endSeq: number };

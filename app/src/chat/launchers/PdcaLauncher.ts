@@ -38,6 +38,8 @@ import {
   getLoopRunStore,
   type LoopStopReason,
 } from '@openliri/infra/system/loopRuns';
+// 2026-12-06：任务完成总结（把步骤/阶段产出压成用户可读要点）
+import { buildCompletionSummary, summarizeTaskOutput } from '@modules/tasks';
 
 const logger = getLogger('chat:pdcaLauncher');
 
@@ -182,6 +184,13 @@ export function formatPdcaTerminalNotice(input: {
    * `/goal approve stage <taskId>` 这条确定可用的命令。
    */
   taskId?: string;
+  /**
+   * 2026-12-06：完成情况要点（`buildCompletionSummary` 的产物）。
+   *
+   * 用户反馈「执行完任务后只有 X/Y 步完成，没有总结」—— 终态回执只报计数，
+   * 各步骤真实产出从未被消费。传入即追加在结论行之后；为空/缺省 ⇒ 保持原回执。
+   */
+  details?: string;
 }): string {
   const unit = input.unit ?? '步';
   const progress = `${input.completed}/${input.total} ${unit}完成`;
@@ -193,28 +202,37 @@ export function formatPdcaTerminalNotice(input: {
     extra.push(`${input.blocked} ${unit}因依赖阻断未执行`);
   }
   const suffix = extra.length > 0 ? `（${extra.join('，')}）` : '';
+  let notice: string;
   if (input.awaitingApproval) {
-    if (input.approvalSource === 'tool') {
-      return `⏸ 编排任务暂停：等待**工具审批**（${progress}${suffix}）。请在审批卡片（或收件箱）处理后继续；批准后会自动续跑，剩余步骤不会被执行。`;
+    notice =
+      input.approvalSource === 'tool'
+        ? `⏸ 编排任务暂停：等待**工具审批**（${progress}${suffix}）。请在审批卡片（或收件箱）处理后继续；批准后会自动续跑，剩余步骤不会被执行。`
+        : `⏸ 编排任务暂停：等待阶段审批（${progress}${suffix}）。请在编排面板确认后继续${
+            input.taskId ? `，或执行 /goal approve stage ${input.taskId}` : ''
+          }。`;
+  } else {
+    switch (input.outcome ?? 'completed') {
+      case 'completed':
+        notice = `✅ 编排任务完成：${progress}${suffix}。步骤详情见编排面板。`;
+        break;
+      case 'partial':
+        notice = `⚠️ 编排任务未完全达成：${progress}${suffix}。步骤详情见编排面板。`;
+        break;
+      case 'aborted':
+        notice = `⏹ 编排任务已中止：${progress}${suffix}。重新发送需求可继续。`;
+        break;
+      case 'budget':
+        notice = `⚠️ 编排任务因预算耗尽结束：${progress}${suffix}。步骤详情见编排面板。`;
+        break;
+      case 'failed':
+        notice = `❌ 编排任务执行失败${input.error ? `：${input.error}` : ''}。可重新发送需求重试。`;
+        break;
+      default:
+        notice = `⚠️ 编排任务结束：${progress}${suffix}。`;
     }
-    return `⏸ 编排任务暂停：等待阶段审批（${progress}${suffix}）。请在编排面板确认后继续${
-      input.taskId ? `，或执行 /goal approve stage ${input.taskId}` : ''
-    }。`;
   }
-  switch (input.outcome ?? 'completed') {
-    case 'completed':
-      return `✅ 编排任务完成：${progress}${suffix}。步骤详情见编排面板。`;
-    case 'partial':
-      return `⚠️ 编排任务未完全达成：${progress}${suffix}。步骤详情见编排面板。`;
-    case 'aborted':
-      return `⏹ 编排任务已中止：${progress}${suffix}。重新发送需求可继续。`;
-    case 'budget':
-      return `⚠️ 编排任务因预算耗尽结束：${progress}${suffix}。步骤详情见编排面板。`;
-    case 'failed':
-      return `❌ 编排任务执行失败${input.error ? `：${input.error}` : ''}。可重新发送需求重试。`;
-    default:
-      return `⚠️ 编排任务结束：${progress}${suffix}。`;
-  }
+  const details = input.details?.trim();
+  return details ? `${notice}\n\n${details}` : notice;
 }
 
 /**
@@ -324,29 +342,52 @@ function buildPlanLoopTerminalNotice(input: {
   result: PlanDrivenLoopResult;
 }): string {
   const { paused, aborted, budgetExhausted, result } = input;
-  return formatPdcaTerminalNotice(
-    paused
-      ? {
-          awaitingApproval: true,
-          approvalSource: 'tool',
-          completed: result.completedSteps,
-          total: result.stepCount,
-          blocked: result.blockedSteps.length,
-        }
-      : {
-          outcome: aborted
-            ? 'aborted'
-            : budgetExhausted
-              ? 'budget'
-              : result.failedSteps > 0
-                ? 'partial'
-                : 'completed',
-          completed: result.completedSteps,
-          total: result.stepCount,
-          failed: result.failedSteps,
-          blocked: result.blockedSteps.length,
-        }
-  );
+  // 2026-12-06：把各步骤真实产出压成「完成情况」要点（此前只报 X/Y 步完成）。
+  // 直接执行（未分解）的正文已在对话流中，不重复追加。
+  const stepItems = result.stepResults.map((step) => ({
+    label: step.description,
+    status: step.paused
+      ? ('waiting' as const)
+      : step.state === 'completed'
+        ? ('success' as const)
+        : step.state === 'failed'
+          ? ('failure' as const)
+          : ('omitted' as const),
+    detail: summarizeTaskOutput(
+      step.state === 'completed' ? step.output : (step.error ?? step.output)
+    ),
+  }));
+  const blockedItems = result.blockedSteps.map((blocked) => ({
+    label: blocked.description,
+    status: 'omitted' as const,
+    detail: summarizeTaskOutput(blocked.reason),
+  }));
+  const details =
+    result.decomposed && stepItems.length + blockedItems.length > 0
+      ? buildCompletionSummary([...stepItems, ...blockedItems])
+      : '';
+  const base = paused
+    ? {
+        awaitingApproval: true as const,
+        approvalSource: 'tool' as const,
+        completed: result.completedSteps,
+        total: result.stepCount,
+        blocked: result.blockedSteps.length,
+      }
+    : {
+        outcome: aborted
+          ? ('aborted' as const)
+          : budgetExhausted
+            ? ('budget' as const)
+            : result.failedSteps > 0
+              ? ('partial' as const)
+              : ('completed' as const),
+        completed: result.completedSteps,
+        total: result.stepCount,
+        failed: result.failedSteps,
+        blocked: result.blockedSteps.length,
+      };
+  return formatPdcaTerminalNotice(details ? { ...base, details } : base);
 }
 
 /**
@@ -1012,6 +1053,7 @@ export class PdcaLauncher {
         // 审批，approve 才进设计（"先商量后执行"真正落地）。父 checkpoint 承载阶段链状态。
         const {
           StageOrchestrator,
+          STAGE_STATUS_AWAITING_APPROVAL,
           buildStagePrompt,
           collectStageArtifact,
           readStageChildOutcome,
@@ -1185,6 +1227,25 @@ export class PdcaLauncher {
                       : ''
                   }`
                 : undefined;
+            // 2026-12-06：阶段产物 → 「完成情况」要点（此前只报 X/Y 阶段完成）
+            const details = buildCompletionSummary(
+              s.stages.map((stage) => ({
+                label: stage.name,
+                status:
+                  stage.status === 'completed'
+                    ? ('success' as const)
+                    : stage.status === 'failed'
+                      ? ('failure' as const)
+                      : stage.status === STAGE_STATUS_AWAITING_APPROVAL
+                        ? ('waiting' as const)
+                        : ('omitted' as const),
+                detail: summarizeTaskOutput(
+                  stage.status === 'completed'
+                    ? stage.artifact
+                    : (stage.error ?? stage.artifact)
+                ),
+              }))
+            );
             this._persistTerminalNotice(
               sessionId,
               taskId,
@@ -1203,6 +1264,7 @@ export class PdcaLauncher {
                 total: s.stages.length,
                 unit: '阶段',
                 error: failedReason,
+                ...(details ? { details } : {}),
               })
             );
           })

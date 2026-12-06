@@ -21,6 +21,22 @@ describe('P0-5 任务终态回执', () => {
     expect(text).toContain('编排面板');
   });
 
+  it('传入完成情况 ⇒ 追加在结论之后（不再只有计数）', () => {
+    const text = formatPdcaTerminalNotice({
+      outcome: 'completed',
+      completed: 2,
+      total: 2,
+      details: '完成情况：\n- ✅ 实现登录\n- ✅ 补充测试',
+    });
+    expect(text).toContain('2/2 步完成');
+    expect(text).toContain('完成情况：');
+    expect(text).toContain('✅ 实现登录');
+    // 结论行仍在前，完成情况在后
+    expect(text.indexOf('编排任务完成')).toBeLessThan(
+      text.indexOf('完成情况：')
+    );
+  });
+
   it('未完全达成 ⇒ ⚠️ + 未达成数', () => {
     const text = formatPdcaTerminalNotice({
       outcome: 'partial',

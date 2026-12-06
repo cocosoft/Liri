@@ -1,6 +1,9 @@
 # 方案：`session_mxbt7dyl9a56812e89` 问题分析与治理
 
-> 状态：**第 1 组（P0-B 计划状态机）已实施（2026-12-06）**，其余组待实施。
+> 状态：**第 1 组（P0-B 计划状态机）、第 2 组（P0-A 取消传播 / 单终态）、
+> 第 3 组（P0-A 咨询意图闸门）、第 4 组（P0-C 计划产物作用域）、
+> 第 5 组（P1-A 工具归因）、第 6 组（P1-B 环境能力快照）与
+> 第 7 组（P1-C 去重短路与结果状态标记）已实施（2026-12-06）**，其余组待实施。
 > 数据来源：`C:\Users\csdnc\.pyapp\data\sessions\57971aa3\session_mxbt7dyl9a56812e89`
 > （`events.jsonl` / `session.json` / `messages.jsonl`）+ 计划文件
 > `C:\Users\csdnc\.pyapp\data\plans\plan_plan_mxbtxg79_cd19.json` + 当前源码复核。
@@ -313,24 +316,32 @@ stderr: "File Not Found"
 
 ### 3.1 P0-A：把自主计划关进回合所有权
 
-**A1. 增加持久化意图标记 `intentScope`**
+**A1. 增加持久化意图标记 `intentScope`（已实施）**
 
-- 在用户消息入库时确定 `session.metadata.intentScope: 'consult' | 'execute'`（默认 `execute`）。
-- 判定来源优先级：显式用户指令（「只是沟通/不要改代码/先商量」）> 任务协商 section 的结论 > 复杂度启发式。
-- 所有下游只读这个标记，不在各模块重复做字符串判断（遵循 `coding-standards.md` CS02）。
-- `pdcaLaunch.maybeLaunch()` 在 `intentScope === 'consult'` 时直接返回，不创建项目/计划、不写文件。
+- 已在 `SessionMetadata` 增加 `intentScope?: 'consult' | 'execute'`；判定入口
+  `taskIntent.isConsultOnlyIntent` / `resolveIntentScope`。
+- `streamFinalize` 收尾时按**最后一条** user 文本判定并写入会话 metadata；首次默认
+  `execute` 不落盘（普通会话零额外 IO），`consult` 或 `consult→execute` 才持久化。
+- `pdcaLaunch.maybeLaunch` / `escalateViaBareSession` / `autoCreateProject` 调用点
+  均按标记或本轮文本短路，不再重复做文本判定。
 
-**A2. 计划执行绑定会话所有权**
+**A2. 计划执行绑定会话所有权（取消传播已实施）**
 
-- 在 `PdcaLauncher.launch()/resumePlan()` 前增加「当前会话是否有用户回合在跑」检查
-  （复用 `ExecutionManager.getBySession` 或 session state machine）。
-- 用户回合开始 → 计划暂停（持久化 `paused=true`）；用户取消 → 计划 `abortPlan()`。
-- `turn/end` 后不得再向会话写计划过程文本；计划只在独立任务面板展示进度。
+- 已实施：`abortSessionStream` 除中止 PDL 外，新增 `abortSessionOrchestrators` 级联中止
+  该会话的经典 PDCA/LRO 计划（此前 stage-chain 不在 PDL 注册表，取消后仍继续执行）。
+- 已实施：`turn/end` 改为**原子占位**（`tryReserveTurnEnd`），写入失败归还；
+  杜绝 synthetic `canceled` 与后续 `no_progress` 同一 turn 双终态。
+- 待实施：用户**新回合开始**时暂停（而非中止）正在跑的计划；`turn/end` 后计划过程文本
+  不再写入会话聊天流。
+- 验收（已落地部分）：用户取消后，计划在下一次 LRO 批次边界内进入 `aborted`，
+  且同一 turn 只出现一条 `turn/end`。
 
-**A3. 咨询会话不自动立项**
+**A3. 咨询会话不自动立项（已实施）**
 
-- `maybeLaunch` 里对 `intentScope === 'consult'` 不创建 project；已有 project 的命名不得直接取用户原句，
-  应从任务协商结果生成短标题。
+- `streamFinalize` 的自动建项目条件加入 `!consultOnly`；纯咨询轮不创建 project。
+- `applyBareSessionEscalation` 与 `escalateViaBareSession` 在咨询轮直接短路，
+  不建项目、不起计划。
+- 项目命名仍沿用既有 `buildProjectGoalSummary` / `sanitizeProjectName`，本轮不扩大改动面。
 
 **验收**
 
@@ -362,20 +373,21 @@ stderr: "File Not Found"
 - 用本会话计划复刻：6 步全部完成 + 一次 retry，事件序列中不得出现 `completed → running`。
 - `plan.status === 'completed'` 时 `completedAt` 必有值；重开后 `completedAt` 必为空。
 
-### 3.3 P0-C：计划产物作用域
+### 3.3 P0-C：计划产物作用域（已实施）
 
-- `runPlanPhase` 接收 `projectId/requirementId`；规划器只能读取：
-  当前项目登记的 requirement 文档 + 模板白名单，不得扫描 `docs/` 下的任意旧 PRD。
-- 产物后置校验：文中出现的需求编号必须等于本计划的 `requirementId`，否则判失败并重规划。
-- 没有 requirementId 时，不得虚构编号；产物头部写「本计划未关联需求编号」。
-- 产物写入路径限定到项目目录；`docs/` 若继续被 gitignore，则同步在任务面板展示产物路径，避免"写了但没人知道"。
+- 已实施（规划期提示词）：`lro/planScope.ts` 的 `buildRequirementScopeSection` 注入硬约束：
+  当前需求编号（或「未关联需求」）、只允许的 `docs/req-*.md` 路径、禁止把其他需求文档当模板。
+- 已实施（规划后校验）：`assertPlanRequirementScope` 扫描 steps + 验收标准中的 `req_*`；
+  与任务描述中的当前/显式编号不一致 ⇒ 抛 `PLAN_REQUIREMENT_SCOPE_VIOLATION`，不创建计划。
+- 已实施（放行边界）：任务描述里显式出现的 `req_*`（如「按 docs/req_abc.md 实现」）视为在作用域内。
+- 待实施（残留）：产物正文写入后的二次校验；产物路径面板展示。
 
 **验收**
 
 - 构造夹具：`docs/` 下放一个无关 `PRD-req-other.md`，本计划不得引用它；
   产物中不得出现 `req_3afc25b4c355`。
 
-### 3.4 P1-A：工具归因修正（小步、可单测）
+### 3.4 P1-A：工具归因修正（已实施）
 
 | 编号 | 修改点 | 具体做法 | 测试 |
 |---|---|---|---|
@@ -383,8 +395,16 @@ stderr: "File Not Found"
 | F2 | `searchNoMatch.ts` 目标探测 | `hasExistingSearchFileTarget` 展开 `%VAR%` / 通配符：通配符只校验父目录存在 + 至少一个匹配；变量先展开再校验 | 本会话两条 `findstr` 用例 |
 | F3 | 复合只读 + 部分 stdout | 允许 `2>nul`；全部段只读且 stdout 非空时，返回成功结果（保留 stdout），metadata 标 `partialReadonly: true` | seq 880 原命令 |
 | F4 | `dir -la` 类开关 | 只读命令首词后出现 `-x` / `--x` 时，不判「路径不存在」；返回「参数写法不适用于 cmd」+ 等价写法（`dir /a` / `Get-ChildItem -Force`） | 本会话 `dir -la` |
-| F5 | sandbox init 拒绝 | 执行层抛错带 `sandboxDenied:'init'`；`BashTool` 映射 `failureKind='sandbox_denied'`，不再把 `G1A_WIN_INTEGRITY_BLOCKED` 写成「退出码」 | seq 1815 原命令 |
-| F6 | PowerShell 回执 | `normalizeExecFailure` 带上 `code/signal`；沙箱拒绝返回 `sandbox_denied`，不要只留 `<脚本预览>` | seq 413 |
+| F5 | sandbox init 拒绝 | 执行层抛错带 `G1A_*` 结构化错误码；`BashTool` 经 `isSandboxInitDeniedError` 归 `safety_blocked`（既有枚举无 sandbox_denied），不再把错误码写成「退出码」 | seq 1815 原命令 |
+| F6 | PowerShell 回执 | 失败回执追加 `[code]`；`G1A_*` 初始化拒绝归 `safety_blocked`，不再只留 `<脚本预览>` | seq 413 |
+
+**实施结果（2026-12-06）**
+
+- F1：`isEnvironmentProbeFailure` 先剥离 `2>&1` / `1>&2` 再按 `&` 切段 ⇒ `where head 2>&1` 归 `env_unavailable`。
+- F2：`hasExistingSearchFileTarget` 展开 `%VAR%` / `$VAR`；通配符只校验所在目录存在（目录不存在仍 fail-closed）。
+- F3：新增 `isPartialReadonlyListing`；部分成功返回 stdout + `metadata.partialReadonly=true`，不再归 `tool_error`。
+- F4：`pathNotFound` 对 `dir -la` / `dir --all` 返回 false；`buildCmdPosixSwitchHint` 给出 `dir /a` / `Get-ChildItem -Force`。
+- F5/F6：新增 `isSandboxInitDeniedError`（只认 `G1A_*` 结构化码），bash / powershell 统一归 `safety_blocked`，并保留错误码供排查。
 
 **约束**
 
@@ -398,6 +418,16 @@ stderr: "File Not Found"
 - `bun test app/tests/tools` 全绿；`bun run typecheck` 全绿。
 
 ### 3.5 P1-B：环境能力快照（用户诉求的根因）
+
+> **实施状态（2026-12-06）：已实施。**
+> 落点：`packages/infra/src/environment/environmentProfile.ts`（探测/TTL/落盘/反向失效）、
+> `app/src/ai/prompts/PlatformHints.ts`（提示注入）、`app/src/bootstrap/prefetchSteps.ts`
+> （T1.76 非阻塞启动探测）、`app/src/tools/bash/BashTool.ts`（命令缺失反向失效）。
+> 与下方草案的差异（以代码为准）：落盘 `<data>/state/env.json`（`resolveDataSubDir('state')`，
+> 非 `~/.pyapp/state`）；TTL 24h；`source` 取 `startup | cache`；shell 探针只做 `-c "exit 0"`
+> / `-NoProfile -Command "exit 0"`；`environmentProfile` **不经 environment 桶导出**（子路径导入）
+> 且启动探测改为动态导入，避免 eager 图增长（`lint:startup-graph` 129 → 129）。
+> 单测：`app/tests/environment/environmentProfile.test.ts`（6 用例）。
 
 **目标**：启动时探测一次 → 落盘 → 注入系统提示 → 运行期反向失效。
 
@@ -432,6 +462,17 @@ interface EnvironmentProfile {
 
 ### 3.6 P1-C：去重短路与结果可读性
 
+> **实施状态（2026-12-06）：已实施。**
+> - 去重文案改为「已在上文，可直接引用；不要为了绕过去重而改变参数」，并返回 `metadata.deduped=true`
+>   （`app/src/tasks/lro/repeatedReads.ts`；经 `RawToolResult.metadata` → TAOR 工具消息 → 落盘事件透传）。
+> - 步骤 prompt 明确：`[未重复执行]` 是**已有证据**，不得当失败重试（`lro/stepPromptAssembly.ts`）。
+> - 工具结果首行状态标记 `[OK]` / `[EMPTY]` / `[NO_MATCH]` / `[NOT_FOUND]` / `[FAILED:<kind>]`：
+>   统一判据 `packages/infra/src/utils/toolContract/toolResultStatus.ts`，
+>   接入 `MessageService.createToolResultMessage`（ReAct / 落盘）与 `buildTaorToolMessage`（TAOR 模型消息）。
+> - `pathNotFound` 文案改为「目标不存在（事实结果）」。
+> 单测：`tests/tasks/repeatedReads.test.ts`、`tests/query/taorToolMessage.test.ts`、
+> `tests/chat/toolResultContract.test.ts`。
+
 - `repeatedReads` 文案改为：
   「该结果已在上文，可直接引用；**不要为了绕过去重而改变参数**。若确实需要不同内容，请说明你要验证的新事实。」
   并在结果 metadata 中加 `deduped: true`。
@@ -452,6 +493,20 @@ interface EnvironmentProfile {
 - **长任务信号**：普通对话循环达到阈值时，必须显式选择：询问用户 / 升级 `/goal` / 收尾；
   不允许仅打印提示后继续 130 次调用。
 - **预算可见**：把 `toolTurnBudget` 从「轮」扩展到「工具调用数 / token」，在接近上限时给出用户可见提示。
+
+### 3.7.1 补充：编排任务完成总结（2026-12-06 已实施）
+
+**问题**：终态回执只有「✅ 编排任务完成：X/Y 步完成。步骤详情见编排面板。」，
+各步骤真实产出（`StepResult.output` / `StageRecord.artifact`）从未被消费 ⇒ 用户看不到总结。
+
+**实施**：
+
+- 新增 `app/src/tasks/completionSummary.ts`：剥离 `[STEP_STATUS]` 等标记，取每步结论行（≤160 字），
+  生成「完成情况」要点（✅ / ⚠️ / ⛔ / ⏸），最多 8 条。
+- PDL 快路径：`buildPlanLoopTerminalNotice` 对**分解模式**追加步骤要点；
+  阶段链：追加各阶段产物摘要。
+- `formatPdcaTerminalNotice` 增加可选 `details`：结论行在前、完成情况在后；无产出不追加空标题。
+- 单测：`tests/tasks/completionSummary.test.ts`、`tests/chat/pdcaTerminalNotice.test.ts`。
 
 ---
 

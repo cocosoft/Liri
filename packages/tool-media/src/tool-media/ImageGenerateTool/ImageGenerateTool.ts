@@ -30,6 +30,7 @@ import type { AIProvider } from '@modules/ai';
 import { imageSanitizationPolicy } from '@openliri/infra/security';
 import { resolveOutputDir } from '@openliri/infra/environment';
 import { registerGeneratedMedia } from '@openliri/service/services/file/registerMediaFile';
+import { imageProcessor } from '@openliri/infra/media/image/ImageProcessor';
 import { ImageGenerationRouter } from './ImageGenerationRouter';
 import { classifyImageGenerationFailure } from './failureKind';
 import type { CostRecord } from './types';
@@ -46,6 +47,12 @@ export interface ImageGenerateParams {
   negativePrompt?: string;
   /** 图片尺寸，如 "1024x1024"。Provider 决定支持的尺寸 */
   size?: string;
+  /**
+   * 纵横比，如 "1:1" | "16:9" | "9:16"（优先级高于 size）。
+   *
+   * B2（2026-12-06）：此前 schema 声明了该参数但**接口/转发都缺失** ⇒ 静默丢弃。
+   */
+  aspectRatio?: string;
   /** DALL-E 专用：图片质量 */
   quality?: 'standard' | 'hd';
   /** DALL-E 专用：图片风格 */
@@ -69,6 +76,29 @@ export interface GeneratedImage {
   localUrl?: string;
   /** 完整文件系统路径，供后续工具（如 image_analysis）直接读取 */
   filePath?: string;
+}
+
+/**
+ * B2（2026-12-06，INV-EC-O2）：空产出的**如实归因**（导出供单测）。
+ *
+ * 此前无论"Provider 没返回图"还是"URL 全空"，都报
+ * `All generated images failed security checks` —— 把"通道/返回无效"误报成"安全检查拦截"。
+ */
+export function describeEmptyImageOutcome(params: {
+  returnedCount: number;
+  invalidUrlCount: number;
+  provider: string;
+}): string {
+  if (params.invalidUrlCount > 0) {
+    return (
+      `Provider「${params.provider}」返回了 ${params.returnedCount} 张图片，但 URL 均为空或无效` +
+      '（未进入内容安全检查）。请稍后重试或更换生图模型。'
+    );
+  }
+  return (
+    `Provider「${params.provider}」未返回任何图片。` +
+    '请检查该生图模型/供应商是否可用，或更换模型后重试。'
+  );
 }
 
 /**
@@ -531,6 +561,7 @@ export class ImageGenerateTool extends BaseTool {
           model: params.model,
           negativePrompt: params.negativePrompt,
           size: params.size,
+          aspectRatio: params.aspectRatio,
           quality: params.quality,
           style: params.style,
           n: params.n,
@@ -552,6 +583,7 @@ export class ImageGenerateTool extends BaseTool {
         model: params.model,
         negativePrompt: params.negativePrompt,
         size: params.size,
+        aspectRatio: params.aspectRatio,
         quality: params.quality,
         style: params.style,
         n: params.n ?? 1,
@@ -580,32 +612,49 @@ export class ImageGenerateTool extends BaseTool {
     }
 
     const images: GeneratedImage[] = [];
+    let invalidUrlCount = 0;
     for (const img of result.data) {
       if (
         !img.url ||
         typeof img.url !== 'string' ||
         img.url.trim().length === 0
       ) {
-        logger.warn('ImageGenerateTool · 生成的图片 URL 无效', {
-          url: img.url,
-        });
+        invalidUrlCount += 1;
+        logger.warn(
+          'ImageGenerateTool · 生成的图片 URL 无效（未进入安全检查）',
+          {
+            url: img.url,
+          }
+        );
         continue;
       }
 
       images.push({
         url: img.url,
         alt: params.prompt.slice(0, 100),
-        size: params.size ?? '1024x1024',
+        // B2：先记请求值；落盘后若有本地文件，用**实际尺寸**覆盖（见下方注册段）
+        size: params.size ?? '',
         format: params.format ?? 'png',
         provider: usedProvider,
       });
     }
 
     if (images.length === 0) {
-      logger.error('ImageGenerateTool · 所有生成的图片均未通过安全检查');
+      // B2（2026-12-06，INV-EC-O2）：此前无论"没返回图"还是"URL 全空"，都报
+      // "failed security checks" —— 归因撒谎（真机日志即如此）。改为如实归因。
+      const error = describeEmptyImageOutcome({
+        returnedCount: result.data.length,
+        invalidUrlCount,
+        provider: usedProvider,
+      });
+      logger.error('ImageGenerateTool · 未产出可用图片', {
+        returnedCount: result.data.length,
+        invalidUrlCount,
+        usedProvider,
+      });
       return {
         success: false,
-        error: 'All generated images failed security checks',
+        error,
         failureKind: 'tool_error',
       };
     }
@@ -629,8 +678,15 @@ export class ImageGenerateTool extends BaseTool {
             'images',
             fmt
           );
+          // B2：有本地文件时以**实际像素尺寸**回显（此前回显请求值 / 硬编码 1024x1024）
+          const dims = result?.savedFullPath
+            ? imageProcessor.getDimensions(result.savedFullPath)
+            : null;
           return {
             ...img,
+            ...(dims
+              ? { size: `${dims.width}x${dims.height}` }
+              : { size: img.size || params.size || '' }),
             fileId: result?.fileId,
             localUrl: result?.savedPath
               ? ImageUrlHelper.toDisplayUrl(result.savedPath)
@@ -662,9 +718,13 @@ export class ImageGenerateTool extends BaseTool {
       // 增强的上下文回传：完整 prompt + 参数，让 AI 后续对话可引用图片元数据
       output:
         `[IMAGE_GENERATED]\n` +
-        `Generated ${params.n ?? 1} image(s) using ${usedProvider} (${result.model}).\n` +
+        // B2：回显**实际返回张数**（请求 n 与实际可能不一致，此前直接报请求值）
+        `Generated ${persistedImages.length} image(s) using ${usedProvider} (${result.model}).\n` +
+        (params.n && params.n !== persistedImages.length
+          ? `（请求 ${params.n} 张，实际返回 ${persistedImages.length} 张）\n`
+          : '') +
         `Prompt: "${params.prompt}"\n` +
-        `Size: ${params.size ?? '1024x1024'} | Style: ${params.style ?? 'vivid'} | Quality: ${params.quality ?? 'standard'}\n` +
+        `Size: ${persistedImages[0]?.size || params.size || (params.aspectRatio ? `ratio ${params.aspectRatio}` : 'unknown')} | Style: ${params.style ?? 'vivid'} | Quality: ${params.quality ?? 'standard'}\n` +
         `Cost: $${totalCostUsd.toFixed(4)}\n` +
         persistedImages
           .map((img, i) =>
@@ -675,7 +735,7 @@ export class ImageGenerateTool extends BaseTool {
           .join('\n') +
         `\n(You can reference these images in follow-up requests, e.g. "change the style to watercolor" or "make it larger".)`,
       metadata: {
-        images: images.map((img) => ({
+        images: persistedImages.map((img) => ({
           alt: img.alt,
           size: img.size,
           format: img.format,
@@ -685,10 +745,14 @@ export class ImageGenerateTool extends BaseTool {
         prompt: params.prompt,
         params: {
           size: params.size,
+          aspectRatio: params.aspectRatio,
           style: params.style,
           quality: params.quality,
           n: params.n,
         },
+        // B2：请求量 vs 实际量（n 不生效对模型可见，不再静默）
+        requestedCount: params.n ?? 1,
+        actualCount: persistedImages.length,
         costUsd: totalCostUsd,
         durationMs: result.durationMs,
       },
@@ -752,31 +816,45 @@ export class ImageGenerateTool extends BaseTool {
     }
 
     const images: GeneratedImage[] = [];
+    let invalidUrlCount = 0;
     for (const img of result.data) {
       if (
         !img.url ||
         typeof img.url !== 'string' ||
         img.url.trim().length === 0
       ) {
-        logger.warn('ImageGenerateTool · 生成的图片 URL 无效', {
-          url: img.url,
-        });
+        invalidUrlCount += 1;
+        logger.warn(
+          'ImageGenerateTool · 生成的图片 URL 无效（未进入安全检查）',
+          {
+            url: img.url,
+          }
+        );
         continue;
       }
       images.push({
         url: img.url,
         alt: params.prompt.slice(0, 100),
-        size: params.size ?? '1024x1024',
+        size: params.size ?? '',
         format: params.format ?? 'png',
         provider: params.provider ?? '',
       });
     }
 
     if (images.length === 0) {
-      logger.error('ImageGenerateTool · 所有生成的图片均未通过安全检查');
+      // B2（INV-EC-O2）：如实归因（不再一律报"安全检查拦截"）
+      const error = describeEmptyImageOutcome({
+        returnedCount: result.data.length,
+        invalidUrlCount,
+        provider: params.provider ?? '',
+      });
+      logger.error('ImageGenerateTool · 未产出可用图片 (兼容模式)', {
+        returnedCount: result.data.length,
+        invalidUrlCount,
+      });
       return {
         success: false,
-        error: 'All generated images failed security checks',
+        error,
         failureKind: 'tool_error',
       };
     }
@@ -798,8 +876,15 @@ export class ImageGenerateTool extends BaseTool {
             'images',
             fmt
           );
+          // B2：有本地文件时以**实际像素尺寸**回显（此前回显请求值 / 硬编码 1024x1024）
+          const dims = result?.savedFullPath
+            ? imageProcessor.getDimensions(result.savedFullPath)
+            : null;
           return {
             ...img,
+            ...(dims
+              ? { size: `${dims.width}x${dims.height}` }
+              : { size: img.size || params.size || '' }),
             fileId: result?.fileId,
             localUrl: result?.savedPath
               ? ImageUrlHelper.toDisplayUrl(result.savedPath)
@@ -827,9 +912,12 @@ export class ImageGenerateTool extends BaseTool {
       // 增强的上下文回传：完整 prompt + 参数 + 文件路径，让 AI 后续可引用图片
       output:
         `[IMAGE_GENERATED]\n` +
-        `Generated ${params.n ?? 1} image(s) using ${params.provider ?? 'openai'} (${result.model}).\n` +
+        `Generated ${persistedImages.length} image(s) using ${params.provider ?? 'openai'} (${result.model}).\n` +
+        (params.n && params.n !== persistedImages.length
+          ? `（请求 ${params.n} 张，实际返回 ${persistedImages.length} 张）\n`
+          : '') +
         `Prompt: "${params.prompt}"\n` +
-        `Size: ${params.size ?? '1024x1024'} | Style: ${params.style ?? 'vivid'} | Quality: ${params.quality ?? 'standard'}\n` +
+        `Size: ${persistedImages[0]?.size || params.size || (params.aspectRatio ? `ratio ${params.aspectRatio}` : 'unknown')} | Style: ${params.style ?? 'vivid'} | Quality: ${params.quality ?? 'standard'}\n` +
         persistedImages
           .map((img, i) =>
             img.localUrl
@@ -839,7 +927,7 @@ export class ImageGenerateTool extends BaseTool {
           .join('\n') +
         `\n(You can reference these images in follow-up requests, e.g. "change the style to watercolor" or "make it larger".)`,
       metadata: {
-        images: images.map((img) => ({
+        images: persistedImages.map((img) => ({
           alt: img.alt,
           size: img.size,
           format: img.format,
@@ -849,10 +937,14 @@ export class ImageGenerateTool extends BaseTool {
         prompt: params.prompt,
         params: {
           size: params.size,
+          aspectRatio: params.aspectRatio,
           style: params.style,
           quality: params.quality,
           n: params.n,
         },
+        // B2：请求量 vs 实际量（n 不生效对模型可见，不再静默）
+        requestedCount: params.n ?? 1,
+        actualCount: persistedImages.length,
         durationMs: result.durationMs,
       },
     };

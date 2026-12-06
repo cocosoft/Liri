@@ -23,6 +23,13 @@ import ToolResultGroup from "./ToolResultGroup";
 import { readGroupedToolResults } from "../../utils/groupedToolResults";
 import BlockRenderer from "./BlockRenderer";
 import { isMediaDisplayToolName } from "../../utils/toolHumanSummary";
+// 2026-12-07：协议边界消息的展示分类外移（守 lint:size 的 2000 行上限）
+import {
+  isCompactionSummaryMessage,
+  isSnipBoundaryMessage,
+  stripSnipBoundaryTags,
+  stripSystemInfoTags,
+} from "./messageBoundaryTags";
 // P0-4（2026-11-05）：后台任务消息标记（与导出侧共用同一读取实现）
 import { readTaskMessageTag } from "../../utils/taskMessageTag";
 // P0-5（2026-11-05）：终止原因 → 可见提示（未知原因兜底，不再静默）
@@ -1404,22 +1411,8 @@ function TokenInfoSection({
  * 它把早期对话压成一段文字**喂给模型**，不是助手回复 —— 旧实现原样渲染成 3000+ 字
  * 气泡，并把 `<system-info>` 协议标签直接暴露给用户（真机 `sess-query-1`）。
  *
- * 判据：结构化 `metadata.compactionSummary === true`（新数据）；存量数据无标记，
- * 按派生/投影 id 前缀 `compaction-summary-` / `compacted_` 识别。
+ * 判据见 `messageBoundaryTags.isCompactionSummaryMessage`（本文件已到 lint:size 上限）。
  */
-function isCompactionSummaryMessage(message: Message): boolean {
-  const meta = message.metadata as Record<string, unknown> | undefined;
-  if (meta?.compactionSummary === true) return true;
-  return (
-    message.id.startsWith("compaction-summary-") ||
-    message.id.startsWith("compacted_")
-  );
-}
-
-/** 摘要是模型输入，`<system-info>` 是协议包装 —— 展示前剥掉 */
-function stripSystemInfoTags(text: string): string {
-  return text.replace(/<\/?system-info>/gi, "").trim();
-}
 
 /** 压缩摘要折叠块：默认只显示一行入口，点开可查看摘要正文（排障/追溯用） */
 function CompactionSummaryBubble({ message }: { message: Message }) {
@@ -1447,19 +1440,8 @@ function CompactionSummaryBubble({ message }: { message: Message }) {
  *
  * 后端把该提示作为 `role=user` 注入模型上下文；写入会话后，旧前端会把它当作用户
  * 发言原样渲染（真机 `session_mxa7h10r0a91d1ba17`：用户看到自己"说"了一段
- * `<snip-boundary>` 协议文本）。这里只做**展示分类**，不影响消息语义与模型输入。
+ * `<snip-boundary>` 协议文本）。分类与剥标签实现见 `messageBoundaryTags`。
  */
-function isSnipBoundaryMessage(message: Message): boolean {
-  return (
-    message.role === "user" &&
-    typeof message.content === "string" &&
-    message.content.includes("<snip-boundary>")
-  );
-}
-
-function stripSnipBoundaryTags(text: string): string {
-  return text.replace(/<\/?snip-boundary>/gi, "").trim();
-}
 
 /** 内部裁剪提示：与压缩摘要同款折叠入口，避免协议标签与"用户发言"误导 */
 function SnipBoundaryBubble({ message }: { message: Message }) {

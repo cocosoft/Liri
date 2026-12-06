@@ -29,6 +29,7 @@ import {
 } from '../utils/ToolUtils';
 import {
   buildPowerShellInvocation,
+  isSandboxWriteDeniedError,
   runPowerShellCommand,
 } from './powershellWindowsSandbox';
 // 2026-11-28（§7.6）：安全门登记表 —— 拦截码唯一来源（与 bash `commandGateRegistry` 对称）
@@ -1343,6 +1344,10 @@ export class PowerShellTool extends BaseTool {
         return createFailureResult(runResult.message, {
           executionTime: Date.now() - startTime,
           errorLevel: ErrorLevel.FATAL,
+          // 2026-12-06（近期会话复查）：沙箱不可用属**环境层**阻塞（helper 未就绪），
+          // 此前未带 failureKind ⇒ `classifyTurn` 计 invalid；与 ToolFailureKind 的
+          // `env_unavailable` 定义（「沙箱 helper 不可用」）一致。
+          failureKind: 'env_unavailable',
           metadata: {
             errorCategory: 'security',
             errorCode: 'SANDBOX_UNAVAILABLE',
@@ -1401,6 +1406,9 @@ export class PowerShellTool extends BaseTool {
 
       const psMsg = error instanceof Error ? error.message : String(error);
       const executionTime = Date.now() - startTime;
+      // 2026-12-06（近期会话复查）：执行层给出的**结构化标记**（非文案解析）。
+      // 写被沙箱拒绝此前落 `tool_error` ⇒ `classifyTurn` 计 invalid；与安全门同口径改判 safety_blocked。
+      const sandboxWriteDenied = isSandboxWriteDeniedError(error);
 
       // 排查锚点：powershell 失败时必须记录命令、超时配置、错误分类与耗时，
       // 否则日志只有"权限通过"，circuit_breaker 触发时无法定位是超时/命令错误/输出过大。
@@ -1449,9 +1457,17 @@ export class PowerShellTool extends BaseTool {
         executionTime,
         errorLevel: ErrorLevel.RETRYABLE,
         // 2026-12-01（真机 `session_mx4j0bqj027f79a7d0`）：执行失败此前不带 failureKind
-        // ⇒ 落盘归因空（INV-EC-O2）。通用执行失败归 `tool_error`。
-        failureKind: 'tool_error',
-        metadata: { errorCategory: 'execution', errorCode: 'EXECUTION_FAILED' },
+        // ⇒ 落盘归因空（INV-EC-O2）。通用执行失败归 `tool_error`；
+        // 2026-12-06：沙箱写拒绝按结构化标记归 `safety_blocked`（不再烧 invalid 预算）。
+        failureKind: sandboxWriteDenied ? 'safety_blocked' : 'tool_error',
+        metadata: sandboxWriteDenied
+          ? {
+              errorCategory: 'security',
+              errorCode: 'SANDBOX_WRITE_DENIED',
+              securityIntercepted: true,
+              sandboxDenied: 'write',
+            }
+          : { errorCategory: 'execution', errorCode: 'EXECUTION_FAILED' },
       });
     }
   }

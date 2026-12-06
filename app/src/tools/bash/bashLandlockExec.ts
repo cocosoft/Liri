@@ -647,6 +647,8 @@ function commandFailedError(input: {
   exitCode: number;
   /** 追加在错误信息末尾的归因标记（如 `［sandbox_denied: write］`） */
   suffix?: string;
+  /** 结构化归因（沙箱写拒绝）：供 `BashTool` 的 failureKind 判定，不解析文案 */
+  sandboxDenied?: 'write';
 }): Error {
   const error = new Error(
     `Command failed: ${input.command}${input.stderr ? `\n${input.stderr}` : ''}${input.suffix ?? ''}`
@@ -655,10 +657,12 @@ function commandFailedError(input: {
     code?: number;
     stderr?: string;
     stdout?: string;
+    sandboxDenied?: 'write';
   };
   enriched.code = input.exitCode;
   enriched.stderr = input.stderr;
   enriched.stdout = input.stdout;
+  if (input.sandboxDenied) enriched.sandboxDenied = input.sandboxDenied;
   return error;
 }
 
@@ -846,6 +850,7 @@ async function finalizeBashSandboxResult(params: {
       stderr: result.stderr,
       exitCode: result.exitCode,
       ...(sandboxDenied ? { suffix: '［sandbox_denied: write］' } : {}),
+      ...(sandboxDenied ? { sandboxDenied: 'write' as const } : {}),
     });
   }
   // 2026-11-28（11-26 盘点 §7.10 的 bash 同形态）：写隔离的拒绝**只体现在 stderr**，
@@ -879,6 +884,7 @@ async function finalizeBashSandboxResult(params: {
       exitCode: 0,
       suffix:
         '［sandbox_denied: write］（退出码为 0，但 stderr 出现拒绝访问 ⇒ 写操作被沙箱拒绝）',
+      sandboxDenied: 'write',
     });
   }
   logger.info('bash: exec_ok', {

@@ -30,6 +30,7 @@
 
 pub mod app_config;
 pub mod backend_ctrl;
+pub mod browser;
 pub mod chat;
 pub mod config;
 pub mod model;

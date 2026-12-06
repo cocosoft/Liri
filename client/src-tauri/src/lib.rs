@@ -381,6 +381,15 @@ pub fn run() {
             commands::config::get_config,
             commands::config::set_config,
             commands::config::list_config,
+            // 2026-12-06：独立浏览器窗口（M1–M4，见 .trae/specs/tauri-browser-panel.md）
+            commands::browser::browser_open,
+            commands::browser::browser_navigate,
+            commands::browser::browser_back,
+            commands::browser::browser_forward,
+            commands::browser::browser_reload,
+            commands::browser::browser_close,
+            commands::browser::browser_get_url,
+            commands::browser::browser_read_page,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

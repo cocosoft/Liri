@@ -1,6 +1,6 @@
 # 自动回复接渠道入站 —— 立项与实施方案
 
-> 版本 0.1 ｜ 日期 2026-12-06 ｜ 状态：**已立项；M1 接线已实施（2026-12-06）**
+> 版本 0.1 ｜ 日期 2026-12-06 ｜ 状态：**已立项；M1 接线、M2 安全与限流已实施（2026-12-06）**
 > 来源：`dev_docs/20261203/Agent治理方案-20261203.md` §10.3「自动回复：入口已隐藏；接渠道入站待单独立项」
 > 边界：本方案只做**渠道入站 → 规则自动回复**；不改变 Agent 对话链路、不新增 IM 平台适配。
 
@@ -165,3 +165,23 @@ export type PreChatHook = (
 - `bun test tests/channels/messageRouterContract.test.ts tests/channels/messageRouterOrdering.test.ts tests/http/auto-reply-handlers.test.ts`：**16 pass / 0 fail**
 - `bun run typecheck`：**exit 0**
 - `bun run lint:arch`：**exit 0**（错误 0 / 警告 14，均为存量）
+
+### M2 安全与限流（2026-12-06，已实施）
+
+| 文件 | 变更 |
+|---|---|
+| `app/src/auto-reply/preChatAutoReply.ts`（新增） | 钩子工厂：仅 DM、自身/bot/unknown 过滤、发送者冷却（默认 3s）、会话每分钟上限（默认 20）；只有**真正回复**才计入冷却/速率；异常不吞（由路由 fail-open） |
+| `app/src/auto-reply/defaults.ts`（新增） | 冷却/速率默认值单一事实源（`lint:consts` B 类豁免位） |
+| `app/src/auto-reply/index.ts` | 导出钩子工厂与常量 |
+| `app/src/infrastructure/http/handlers/channel-handlers.ts` | 改为**懒加载单例**（冷却/速率状态驻留闭包，必须全进程唯一）；初始化失败 ⇒ 返回 `undefined` 并留痕（不阻断入站） |
+| `app/src/infrastructure/http/handlers/auto-reply-handlers.ts` | `parsePattern`：长度上限 512 + 注册期拒绝非法正则（400） |
+| `app/tests/auto-reply/preChatAutoReply.test.ts`（新增） | 9 项：命中 / 未命中不占冷却 / 冷却 / 跨渠道隔离 / 每分钟上限 / 群聊 / bot 过滤 / 空回复 / selfIds |
+| `app/tests/http/auto-reply-handlers.test.ts` | 新增 2 项：pattern 超长 400、非法正则 400 |
+
+**验证读数（2026-12-06）**
+
+- `bun test tests/auto-reply/preChatAutoReply.test.ts tests/http/auto-reply-handlers.test.ts tests/channels/MessageRouter.test.ts`：**38 pass / 0 fail**
+- `bun run typecheck`：**exit 0**
+- `bun run lint:arch`：**exit 0**（错误 0 / 警告 14；R00-003 动态跨层 36→37，新增 1 处钩子懒加载导入，仅上报）
+
+**边界说明**：`auto_reply/handled|skipped` 结构化事件归 M3（UI 与观测）；当前拒绝路径以 logger（debug/warn）留痕。

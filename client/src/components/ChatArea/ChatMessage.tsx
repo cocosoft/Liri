@@ -1484,6 +1484,8 @@ function AssistantMessage({
           : t("chat.interruptedHintGeneration", INTERRUPTED_HINT_GENERATION),
         isStreaming: false,
         groupId: "fb_interrupt_" + message.id,
+        // 2026-12-06：中断提示必须直接可见，不参与「过程旁白」折叠
+        pinned: true,
       },
       ...blocks,
     ];
@@ -1507,6 +1509,8 @@ function AssistantMessage({
         ),
         isStreaming: false,
         groupId: "fb_interrupt_" + message.id,
+        // 2026-12-06：中断提示必须直接可见，不参与「过程旁白」折叠
+        pinned: true,
       },
       ...blocks,
     ];
@@ -1740,6 +1744,31 @@ function renderBlocksWithGroups(
   const result: React.ReactNode[] = [];
   let i = 0;
 
+  /**
+   * 2026-12-06（真机 `session_mxa7h10r0a91d1ba17`）：**过程旁白折叠**。
+   *
+   * 现场：一轮回复里有 16 段"我先把…/让我再…"的短旁白 text 块，它们与最终答案
+   * 同屏铺开，用户看到的是碎裂的多段回复。
+   *
+   * 判据只读结构（CS02）：**其后仍存在 tool_call 的 text 块**属于过程旁白
+   * （模型边做边说，后续还要继续调工具）；最终答案在最后一次工具调用之后，
+   * 不存在后续 tool_call ⇒ 保持直接可见。`pinned` 块（中断/失败提示）不折叠。
+   */
+  const lastToolCallIndex = blocks.reduce(
+    (acc, b, idx) => (b.type === "tool_call" ? idx : acc),
+    -1,
+  );
+  const isNarrationText = (block: MessageBlock, idx: number): boolean =>
+    block.type === "text" &&
+    block.pinned !== true &&
+    idx < lastToolCallIndex;
+
+  const isGroupable = (idx: number): boolean => {
+    const b = blocks[idx];
+    if (!b) return false;
+    return isProcessBlock(b) || isNarrationText(b, idx);
+  };
+
   const getGroupKey = (b: MessageBlock): string | undefined => {
     return b.groupId || b.toolCallId || b.toolCall?.id;
   };
@@ -1758,7 +1787,7 @@ function renderBlocksWithGroups(
   while (i < blocks.length) {
     const block = blocks[i];
 
-    if (!isProcessBlock(block)) {
+    if (!isGroupable(i)) {
       result.push(renderBlock(block));
       i++;
       continue;
@@ -1772,6 +1801,8 @@ function renderBlocksWithGroups(
      * 把**连续的过程块**（思考 / 状态 / 工具调用）归入同一组，遇到正文等
      * 非过程块才断开，由 `ToolExecutionGroup` 渲染为「组 → 每条步骤 → 详情」的树。
      * 多媒体展示类单独成组（图片/视频必须直接可见，不能混进折叠树）。
+     *
+     * 2026-12-06：过程旁白 text 块同样并入该组（见 `isNarrationText`）。
      */
     const isMediaBlock = (b: MessageBlock): boolean =>
       b.type === "tool_call" && isMediaDisplayToolName(b.toolCall?.name);
@@ -1779,11 +1810,7 @@ function renderBlocksWithGroups(
       toolBlocks.push(block);
       i++;
     } else {
-      while (
-        i < blocks.length &&
-        isProcessBlock(blocks[i]) &&
-        !isMediaBlock(blocks[i])
-      ) {
+      while (i < blocks.length && isGroupable(i) && !isMediaBlock(blocks[i])) {
         toolBlocks.push(blocks[i]);
         i++;
       }
@@ -1830,6 +1857,8 @@ function renderBlocksWithGroups(
     const hasHighRiskTool = toolBlocks.some(isHighRiskToolBlock);
     // 含思考的组：思考行只能落在树里（ToolInlineTags 不渲染思考块，降级会丢内容）
     const hasThinking = toolBlocks.some((b) => b.type === "thinking");
+    // 含过程旁白的组：ToolInlineTags 只渲染工具标签，旁白文本会丢失 ⇒ 必须走完整树
+    const hasNarrationText = toolBlocks.some((b) => b.type === "text");
     // 2026-12-02（用户裁定方案 1）：过程组默认完全隐藏，只留「查看过程」入口。
     // 点开后仍按原口径选择渲染形态（完整树 / 行内标签），不改变既有展开行为。
     result.push(
@@ -1838,7 +1867,7 @@ function renderBlocksWithGroups(
         blocks={toolBlocks}
         isStreaming={messageIsStreaming}
         variant={
-          hasPendingApproval || hasHighRiskTool || hasThinking
+          hasPendingApproval || hasHighRiskTool || hasThinking || hasNarrationText
             ? "full"
             : "inline"
         }

@@ -27,7 +27,14 @@ export interface RuntimeSessionLike {
 /** 会话网关的最小结构（`SessionGateway` 可结构赋值） */
 export interface RuntimeSessionGatewayPort {
   getSession(id: string): Promise<RuntimeSessionLike | null | undefined>;
-  updateSession(session: RuntimeSessionLike): Promise<void>;
+  /**
+   * @param options.touch 默认 `true`（视为用户活动并刷新 `updatedAt`）；
+   *   维护类写入（审批过期收敛 / 启动对账）传 `false`，避免污染会话列表时间。
+   */
+  updateSession(
+    session: RuntimeSessionLike,
+    options?: { touch?: boolean }
+  ): Promise<void>;
   /** 2026-11-21：启动期对账「卡已过期但状态仍 requires_action」的历史会话 */
   listSessions?(): Promise<RuntimeSessionLike[]>;
 }

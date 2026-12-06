@@ -1230,7 +1230,8 @@ export async function convergeSessionAfterApprovalExpiry(
           meta.approvalExpiredAt = Date.now();
           meta.approvalExpiredInboxId = item.id;
           if (needsStatus) stored.status = SessionStatus.ACTIVE;
-          await gateway.updateSession(stored);
+          // 维护类写入：只登记"上次审批已过期"，不刷新会话的最近活动时间
+          await gateway.updateSession(stored, { touch: false });
           // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：会话可能因崩溃恢复停在
           // `paused`，此时本函数只登记过期标记、**不改状态**（是否续跑需用户决定）⇒
           // 日志必须如实说明，不能一律写"已收回 active"。
@@ -1292,7 +1293,8 @@ export async function reconcileStuckApprovalSessions(): Promise<number> {
     if (pending.total > 0) continue;
     try {
       session.status = SessionStatus.ACTIVE;
-      await gateway.updateSession(session);
+      // 启动对账属维护类写入：不得把历史会话的 updatedAt 改成"现在"
+      await gateway.updateSession(session, { touch: false });
       converged += 1;
     } catch (err) {
       await handleError(err, {

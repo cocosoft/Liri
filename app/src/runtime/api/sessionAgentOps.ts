@@ -864,7 +864,11 @@ export class SessionAgentOps {
       (stored.status === SessionStatus.PAUSED ||
         stored.status === SessionStatus.ERROR)
     ) {
-      await gateway.updateSession({ ...stored, status: SessionStatus.ACTIVE });
+      await gateway.updateSession(
+        { ...stored, status: SessionStatus.ACTIVE },
+        // 维护类写入：会话只是被打开/复位，不等于产生新活动
+        { touch: false }
+      );
     }
     const session = this.deps.getSessionManager().getSession(sessionId);
     if (session) {

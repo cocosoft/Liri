@@ -184,7 +184,9 @@ export async function reconcileInterruptedSessionStatuses(deps: {
     try {
       session.status = next;
       session.metadata = nextMetadata;
-      await deps.gateway.updateSession(session);
+      // 维护类写入：不得刷新 updatedAt/lastActivityAt（否则历史会话会被排到
+      // 列表最前并显示为"刚刚更新"，掩盖真实最后活动时间）。
+      await deps.gateway.updateSession(session, { touch: false });
       stats.reconciled += 1;
     } catch (err) {
       logger.warn('会话状态对账：写回失败，保持原状', {

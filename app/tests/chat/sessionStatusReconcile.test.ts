@@ -55,8 +55,18 @@ function fakeGateway(sessions: UnifiedSession[]) {
     async listSessions() {
       return [...byId.values()].map((s) => ({ ...s }));
     },
-    async updateSession(session: UnifiedSession) {
-      byId.set(session.id, session);
+    // 与真实 `SessionGateway.updateSession` 同语义：默认把写入视为活动并刷新时间，
+    // 显式 `{ touch: false }` 才保留原值 —— 这样"维护写入不得污染列表时间"才可回归。
+    async updateSession(
+      session: UnifiedSession,
+      options?: { touch?: boolean }
+    ) {
+      const saved = { ...session };
+      if (options?.touch !== false) {
+        saved.updatedAt = Date.now();
+        saved.lastActivityAt = Date.now();
+      }
+      byId.set(session.id, saved);
     },
   } as unknown as Pick<SessionGateway, 'listSessions' | 'updateSession'>;
   return { gateway, byId };
@@ -286,6 +296,29 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     expect(byId.get('s11')?.metadata?.crashRecovery).toBe('recovered_paused');
     expect(stats.reconciled).toBe(0);
     expect(stats.kept).toBe(1);
+  });
+
+  /**
+   * 2026-12-06 真机：`session_mx750bpp9ba2bf2918` / `session_mwq5ookl21aa28ea96` /
+   * `session_mx4utj3v99c9e5977b` 的最后一条事件分别在 12-03/12-04，但启动维护后
+   * `updatedAt` 被改成 12-06 18:11 ⇒ 列表把数天未用的会话排到最前并显示"刚刚更新"。
+   * 维护写入必须保留真实最近活动时间。
+   */
+  it('维护写入保留 updatedAt / lastActivityAt（不污染会话列表时间）', async () => {
+    const { gateway, byId } = fakeGateway([
+      makeSession('s13', SessionStatus.PAUSED, {
+        crashRecovery: 'recovered_paused',
+      }),
+    ]);
+    await reconcileInterruptedSessionStatuses({
+      gateway,
+      getOrCreateEventLog: () => fakeLog(closedCompleted),
+    });
+
+    const saved = byId.get('s13');
+    expect(saved?.status).toBe(SessionStatus.ACTIVE);
+    expect(saved?.updatedAt).toBe(2000);
+    expect(saved?.lastActivityAt).toBe(2000);
   });
 
   it('active + 无 turn 事件（旧会话）⇒ 清痕迹', async () => {

@@ -40,6 +40,7 @@ import {
   isCapabilityDirectIntent,
   isDemandGoalIntent,
   isExecutionTaskIntent,
+  resolveIntentScope,
 } from '../taskIntent';
 import { isDemandSession } from '../autonomy';
 import {
@@ -249,6 +250,28 @@ export class ChatStreamFinalize {
     // `bareLastContent` 聚合最近 3 条，长提示词会污染后续短指令的复杂度/意图判定
     // （"可以了，仅仅是测试验证。"被 979 字提示词带成复杂任务 ⇒ 误启动阶段链）。
     const currentUserContent = deps.recentUserText(session, 1).trim();
+    // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：意图范围标记（只讨论 / 执行）。
+    // 只讨论 ⇒ 不自动建项目、不起计划、不写产物；下游只读标记，不重复做文本判定。
+    const intentScope = resolveIntentScope(
+      currentUserContent || bareLastContent
+    );
+    const previousIntentScope = session.metadata.intentScope;
+    if (previousIntentScope !== intentScope) {
+      session.metadata.intentScope = intentScope;
+      // 首次默认 execute 不落盘（普通会话保持零额外 IO）；consult / consult→execute 才持久化
+      if (previousIntentScope !== undefined || intentScope === 'consult') {
+        try {
+          await deps.persistSessionMetadata(session);
+        } catch (err) {
+          logger.warn('intentScope 持久化失败（继续收尾）', {
+            sessionId: session.id,
+            intentScope,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+    }
+    const consultOnly = intentScope === 'consult';
     // BUG-A（2026-10-27，真机长程任务）：本轮若以「空输出兜底」收尾，正文是**系统文案**
     // 而非模型产出 ⇒ 不得作为编排任务描述流转（实测被当作 PDCA 需求，建出无关需求并灌入
     // 89 条无关消息）。判定用**结构化标记** `metadata.emptyOutputFallback`，
@@ -334,6 +357,7 @@ export class ChatStreamFinalize {
           // projectId —— 消除"首轮只建项目、绝不 launch PDCA"的时序互斥。
           // 失败返回 null 仅告警，不阻塞消息流（CS03）。
           if (
+            !consultOnly &&
             result.hasGoal &&
             result.deliverables >= deliverableThreshold &&
             !session.metadata?.projectId &&
@@ -346,7 +370,14 @@ export class ChatStreamFinalize {
           // 升级通道：检测到目标时自动发起完整 PDCA 循环（统一出口 _maybeLaunchPdca，
           // P0-1 提取：含会话级 launch 锁防重复卡片、分流决策 trace、双路径 launch）
           // CM-6 互斥（2026-08-25）：Code Mode 分流命中时跳过 PDCA，避免双引擎并发
-          if (goalTriggered && session.metadata?.projectId) {
+          if (consultOnly) {
+            // 2026-12-06：纯咨询/讨论轮不拉起编排（不建项目、不起计划、不写产物）
+            logger.info('pdca:launch_skip_consult_only', {
+              sessionId: session.id,
+              projectId: session.metadata?.projectId,
+              intent: lastUserContent.slice(0, 60),
+            });
+          } else if (goalTriggered && session.metadata?.projectId) {
             if (capabilityDirect) {
               // P2（2026-11-07）：单次能力请求（识图 / 读文件 / 查版本）不拉起编排
               logger.info('pdca:launch_skip_capability_direct', {

@@ -36,7 +36,11 @@ import type {
   PdcaLiveEventType,
 } from '../../tasks/PdcaLiveEvents';
 
-import { hasResearchIntent, isConversationalClosing } from '../taskIntent';
+import {
+  hasResearchIntent,
+  isConsultOnlyIntent,
+  isConversationalClosing,
+} from '../taskIntent';
 import { shouldEscalateLongTask } from '../longTaskEscalation';
 // P2-1（2026-11-28）：升级描述只取**本轮**助手正文（结构判定，见 sessionAccessors 头注）
 import { lastAssistantTextInCurrentTurn } from './sessionAccessors';
@@ -354,6 +358,15 @@ export class PdcaLaunchCoordinator {
   }): Promise<void> {
     const { session, assistantContent, lastUserContent } = params;
     const routingUserContent = params.routingUserContent ?? lastUserContent;
+    // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：纯咨询/讨论轮不建项目、不起编排。
+    if (isConsultOnlyIntent(routingUserContent)) {
+      logger.info('pdca:bare_session_escalation_skipped', {
+        sessionId: session.id,
+        reason: 'consult_only',
+        intent: routingUserContent.slice(0, 60),
+      });
+      return;
+    }
     // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：收尾/确认类短句不建项目、不启动编排。
     // 真机用户说"可以了，仅仅是测试验证。"后仍建项目并启动阶段链（约 10 分钟）。
     if (isConversationalClosing(routingUserContent)) {
@@ -489,6 +502,15 @@ export class PdcaLaunchCoordinator {
     const routingText = opts?.routingUserContent ?? lastUserContent ?? '';
     if (isConversationalClosing(routingText)) {
       logger.info('pdca:launch_skip_conversational_closing', {
+        sessionId: session.id,
+        projectId,
+        intent: routingText.slice(0, 60),
+      });
+      return;
+    }
+    // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：纯咨询/讨论轮不启动编排。
+    if (isConsultOnlyIntent(routingText)) {
+      logger.info('pdca:launch_skip_consult_only', {
         sessionId: session.id,
         projectId,
         intent: routingText.slice(0, 60),

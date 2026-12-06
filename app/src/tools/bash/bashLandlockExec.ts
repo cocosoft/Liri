@@ -825,7 +825,8 @@ async function finalizeBashSandboxResult(params: {
   if (result.exitCode !== 0) {
     // 2026-11-07（方案 §10）：Windows 写隔离生效时，越界写会以「拒绝访问」失败 ⇒ 可归因
     const sandboxDenied =
-      gate.mode === 'windows-low-il' && isWindowsAccessDenied(result.stderr)
+      gate.mode === 'windows-low-il' &&
+      isWindowsAccessDenied(result.stderr, input.command)
         ? 'write'
         : undefined;
     if (sandboxDenied) {
@@ -862,6 +863,9 @@ async function finalizeBashSandboxResult(params: {
     exitCode: result.exitCode,
     stderr: result.stderr,
     windowsLowIl: gate.mode === 'windows-low-il',
+    // 只有命令自身含写意图时，裸「拒绝访问」才归因到沙箱写拒绝；
+    // 测试/脚本日志里恰好出现该措辞不得把成功改判为失败。
+    command: input.command,
   });
   if (successPathDenied) {
     // 与上面非 0 退出分支同一记账入口（不新增第二套）

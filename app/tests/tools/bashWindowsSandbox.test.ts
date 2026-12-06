@@ -186,6 +186,45 @@ describe('§10 授权形态与解析', () => {
     expect(isWindowsAccessDenied(undefined)).toBe(false);
   });
 
+  /**
+   * 2026-12-06 真机 `session_mxa7h10r0a91d1ba17`：`bun test tests/governance` 全部通过
+   * （exit 0），但测试日志里出现「拒绝访问」措辞 ⇒ 旧判据把成功改判成"写被沙箱拒绝"。
+   * 弱证据必须结合命令写意图；强证据（路径/EPERM/Errno 13）不受限。
+   */
+  it('弱拒绝措辞需命令含写意图，避免把测试日志判成沙箱写拒绝', () => {
+    expect(
+      isWindowsAccessDenied('Access is denied.', 'bun test tests/governance')
+    ).toBe(false);
+    expect(
+      isWindowsAccessDenied('拒绝访问。', 'bun test tests/governance')
+    ).toBe(false);
+    expect(
+      isWindowsAccessDenied('permission denied', 'node -e "console.log(1)"')
+    ).toBe(false);
+    expect(isWindowsAccessDenied('Access is denied.', 'mkdir C:\\probe')).toBe(
+      true
+    );
+    expect(
+      isWindowsAccessDenied(
+        '拒绝访问。',
+        'New-Item C:\\probe -ItemType Directory'
+      )
+    ).toBe(true);
+    // 强证据：即使命令是测试/脚本，也能识别真实写拒绝
+    expect(
+      isWindowsAccessDenied(
+        "EPERM: operation not permitted, open 'C:\\probe'",
+        'bun test'
+      )
+    ).toBe(true);
+    expect(
+      isWindowsAccessDenied(
+        "PermissionError: [Errno 13] Permission denied: 'C:/probe'",
+        'bun run probe.ts'
+      )
+    ).toBe(true);
+  });
+
   // 2026-11-28（11-26 盘点 §7.10）：退出码为 0 但写被沙箱拒绝（bash/powershell 同源判据）
   it('退出码为 0 + stderr 拒绝访问 ⇒ 仅「非只读命令」判为写拒绝', () => {
     const base = {
@@ -206,6 +245,17 @@ describe('§10 授权形态与解析', () => {
       false
     );
     expect(isWriteDeniedWithZeroExit({ ...base, stderr: 'boom' })).toBe(false);
+    // 2026-12-06：命令本身无写意图（测试/脚本日志）⇒ 不把 exit 0 改判为失败
+    expect(
+      isWriteDeniedWithZeroExit({
+        ...base,
+        command: 'bun test tests/governance',
+      })
+    ).toBe(false);
+    // 命令本身含写意图 ⇒ 保留"写被拒但退出码 0"的如实归因
+    expect(
+      isWriteDeniedWithZeroExit({ ...base, command: 'mkdir C:\\probe' })
+    ).toBe(true);
   });
 });
 

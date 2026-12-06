@@ -274,6 +274,21 @@ describe('PowerShell allowlist：按语句动词判定', () => {
     ).toBe(false);
   });
 
+  it('允许只读正则静态调用（[regex]::Matches / 全限定名）', () => {
+    expect(isPowerShellCommandAllowed("[regex]::Matches('a1b2', '\\d+')")).toBe(
+      true
+    );
+    expect(
+      isPowerShellCommandAllowed(
+        "[System.Text.RegularExpressions.Regex]::IsMatch('abc', '^a')"
+      )
+    ).toBe(true);
+    // 静态白名单不得连带放行文件写
+    expect(isPowerShellCommandAllowed("[System.IO.File]::Delete('a')")).toBe(
+      false
+    );
+  });
+
   // F4（2026-10-27）：拒绝报文必须指向**真实原因**，不能再拿首词背锅
   //（真机实测 83 次都写成「PowerShell 命令 "Select-String" 不在允许列表」）。
   // §12.4 方案 B（2026-10-27 安全评审）：只读字符串方法**放行**（真机 3 例

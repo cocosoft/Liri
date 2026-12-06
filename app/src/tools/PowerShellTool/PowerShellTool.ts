@@ -349,6 +349,12 @@ const ALLOWED_STATIC_TYPES = new Set([
   'convert',
   'guid',
   'timespan',
+  // 2026-12-06（真机 `session_mwq5ookl21aa28ea96` / `session_mx750bpp9ba2bf2918`）：
+  // `[regex]::Matches(...)` 是纯读操作，却因类型不在白名单被整条拒绝
+  //（模型被迫改用 Select-String，多烧一轮）。正则类型的静态方法均无副作用。
+  'regex',
+  // `System.` 前缀会被去掉 ⇒ 全限定名归一为 `text.regularexpressions.regex`
+  'text.regularexpressions.regex',
 ]);
 
 /**
@@ -1333,6 +1339,8 @@ export class PowerShellTool extends BaseTool {
         cwd: workingDirectory,
         timeoutMs: timeout,
         env: { ...process.env, POWERSHELL_TEAPOT: '1' },
+        // 原始脚本仅供"写拒绝"归因的写意图判定（不参与执行）
+        commandIntent: command,
         sandboxRequired,
         // 2026-11-26（fail-closed 配套）：审批卡已因"沙箱覆盖"免掉 ⇒ 执行期不可隔离时必须拒绝
         approvalSkipped: sandboxCoversAsk,

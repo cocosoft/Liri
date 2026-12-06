@@ -45,6 +45,7 @@ import {
   LAYERING_HINT_CODE,
 } from '../services/context/contextLayering';
 import {
+  extractVisibleMessageText,
   isEmptyAssistantWithoutToolCalls,
   toToolResultRawText,
   TOOL_RESULT_MAX_LENGTH,
@@ -183,6 +184,16 @@ export class ChatStreamMessageLifecycle {
         typeof msg.content === 'string'
           ? msg.content
           : JSON.stringify(msg.content);
+
+      // 2026-12-06：content 为空但正文在 `blocks`（典型：中止提示）时不得丢正文 ——
+      // 否则会被下方的空消息判据/发送前清洗当成污染丢弃。
+      if (
+        msg.role === 'assistant' &&
+        (content === '' || content === null || content === undefined)
+      ) {
+        const blocksText = extractVisibleMessageText({ blocks: msg.blocks });
+        if (blocksText.trim() !== '') content = blocksText;
+      }
 
       if (
         msg.role === 'tool' &&

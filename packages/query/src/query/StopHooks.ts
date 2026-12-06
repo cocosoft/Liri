@@ -26,7 +26,12 @@ export type StopHookReason =
    * `no_tool_call` = 连续多轮无工具调用；`io_loop` = 文件 IO 循环守卫命中。
    */
   | 'no_tool_call'
-  | 'io_loop';
+  | 'io_loop'
+  /**
+   * 2026-12-06（INV-EC-C2）：断路器 OPEN 是**系统侧**终止。此前与 `aborted` 混用
+   * ⇒ 收尾文案误报"已按你的请求停止"（真机 `session_mxaxhbevc6e723c708`）。
+   */
+  | 'circuit_breaker';
 
 export interface StopHookContext {
   sessionId: string;

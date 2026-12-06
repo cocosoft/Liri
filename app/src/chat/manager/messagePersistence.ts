@@ -607,12 +607,12 @@ export class ChatMessagePersistence {
       );
     }
 
-    // T2.2（2026-08-23）：重启后 _toolCallSeqMap 为空，tool/result.callSeq === -1 时
-    // 从 events 懒重建映射（每个会话一次，结果缓存），避免 -1 占位影响前端 callSeq 配对。
+    // T2.2（2026-08-23）：重启后 _toolCallSeqMap 为空，tool/result.callSeq 未指定时
+    // 从 events 懒重建映射（每个会话一次，结果缓存），避免 -1/0 占位影响前端 callSeq 配对。
     const needsRebuild = filteredEvents.some(
       (e) =>
         e.type === 'tool/result' &&
-        (e.data as { callSeq: number }).callSeq === -1
+        !((e.data as { callSeq: number }).callSeq > 0)
     );
     if (needsRebuild) await deps.rebuildToolCallSeqMap(sessionId);
 
@@ -620,11 +620,26 @@ export class ChatMessagePersistence {
     for (const event of filteredEvents) {
       // P3-7a：seq 归 0 交由 append 在 mutex 内原子分配（根治并发 duplicate-seq）
       event.seq = 0;
-      // tool/result 的 callSeq === -1 → 从 map 回填真实 tool_call 事件 seq（A1 闭环）
+      // tool/result 的 callSeq 未指向具体调用（0/-1）→ 从 map 回填真实 tool_call 事件 seq（A1 闭环）。
+      // 2026-12-06：不再只认 `-1`；映射缺失时保持 -1 并告警 —— 绝不交给存储层填成
+      // "事件自身 seq"（那会让前端按 callSeq 配对错位，真机 session_mxaxhbevc6e723c708）。
       if (event.type === 'tool/result') {
         const data = event.data as { callSeq: number; toolCallId: string };
-        if (data.callSeq === -1) {
-          data.callSeq = deps.toolCallSeqMap.get(data.toolCallId) ?? -1;
+        if (!(data.callSeq > 0)) {
+          const resolved = deps.toolCallSeqMap.get(data.toolCallId);
+          if (resolved && resolved > 0) {
+            data.callSeq = resolved;
+          } else {
+            data.callSeq = -1;
+            logger.warn(
+              'chat:tool/result.callSeq 无法回填（对应 tool_call 事件缺失）',
+              {
+                sessionId,
+                toolCallId: data.toolCallId,
+                messageId: message.id,
+              }
+            );
+          }
         }
       }
       const result = await eventLog.append(event);

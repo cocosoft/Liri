@@ -46,21 +46,59 @@ const logger = getLogger('chat:helper');
 export { TOOL_RESULT_MAX_LENGTH };
 
 /**
+ * 提取消息的**可见正文**（2026-12-06）。
+ *
+ * 背景（真机 `session_mxaxhbevc6e723c708`）：部分 assistant 消息的 `content` 为空串，
+ * 正文只落在 `blocks`（典型：中止提示「⏹ 已按你的请求停止…」）。只读 `content` 的
+ * 空消息判据会把它当污染丢掉 ⇒ 正文不进后续上下文。
+ *
+ * 口径：`content` 为非空字符串 ⇒ 原样返回；否则合并 `blocks` 的 text/code 正文。
+ * 仅用于"是否为空 / 构建 API 消息"的判据，不做格式化。
+ */
+export function extractVisibleMessageText(msg: {
+  content?: unknown;
+  blocks?: unknown;
+}): string {
+  if (typeof msg.content === 'string' && msg.content.trim() !== '') {
+    return msg.content;
+  }
+  const blocks = Array.isArray(msg.blocks) ? msg.blocks : [];
+  const parts: string[] = [];
+  for (const raw of blocks) {
+    if (!raw || typeof raw !== 'object') continue;
+    const block = raw as { type?: unknown; content?: unknown; value?: unknown };
+    if (block.type !== 'text' && block.type !== 'code') continue;
+    const text =
+      typeof block.content === 'string'
+        ? block.content
+        : typeof block.value === 'string'
+          ? block.value
+          : '';
+    if (text) parts.push(text);
+  }
+  return parts.join('\n');
+}
+
+/**
  * 判断是否为"空正文且无 tool_calls"的 assistant 消息。
  * 工具循环中模型只回 tool_calls 但未解析/落盘、或空响应产生的中间消息，
  * 进入 API 上下文会污染模型（多轮空 assistant 消息）并浪费 token，
  * 构建 API 消息列表时应跳过（_buildApiMessagesForStream / prepareApiMessages 共用）。
+ *
+ * 2026-12-06：空正文判定补 `blocks` 正文（见 `extractVisibleMessageText`）；
+ * 非字符串 content 维持原行为（不判定为空），避免改变既有路径。
  */
 export function isEmptyAssistantWithoutToolCalls(msg: Message): boolean {
   if (msg.role !== MessageRole.ASSISTANT) return false;
-  if (typeof msg.content !== 'string' || msg.content.trim() !== '')
-    return false;
+  if (typeof msg.content !== 'string') return false;
   const metaToolCalls = msg.metadata?.tool_calls as unknown;
   const hasMetaToolCalls =
     Array.isArray(metaToolCalls) && metaToolCalls.length > 0;
   const hasMsgToolCalls =
     Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0;
-  return !hasMetaToolCalls && !hasMsgToolCalls;
+  if (hasMetaToolCalls || hasMsgToolCalls) return false;
+  if (msg.content.trim() !== '') return false;
+  return extractVisibleMessageText({ blocks: msg.blocks }).trim() === '';
 }
 
 /**

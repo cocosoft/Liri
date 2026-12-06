@@ -3,7 +3,10 @@
 
 // isEmptyAssistantWithoutToolCalls — 空正文 assistant 消息过滤（避免污染 API 上下文）
 import { describe, it, expect } from 'bun:test';
-import { isEmptyAssistantWithoutToolCalls } from '../../src/chat/services/ChatHelper';
+import {
+  extractVisibleMessageText,
+  isEmptyAssistantWithoutToolCalls,
+} from '../../src/chat/services/ChatHelper';
 import type { Message } from '@modules/session/types/message.js';
 
 function asst(partial: Partial<Message>): Message {
@@ -57,5 +60,39 @@ describe('isEmptyAssistantWithoutToolCalls', () => {
         content: '',
       } as Message)
     ).toBe(false);
+  });
+
+  it('2026-12-06：content 为空但 blocks 有正文 ⇒ 不判为空（不再丢正文）', () => {
+    expect(
+      isEmptyAssistantWithoutToolCalls(
+        asst({
+          content: '',
+          blocks: [{ type: 'text', content: '⏹ 已按你的请求停止本轮生成。' }],
+        } as Partial<Message>)
+      )
+    ).toBe(false);
+  });
+});
+
+describe('extractVisibleMessageText', () => {
+  it('content 非空 ⇒ 原样返回', () => {
+    expect(extractVisibleMessageText({ content: '正文' })).toBe('正文');
+  });
+
+  it('content 为空 ⇒ 合并 blocks 的 text/code 正文', () => {
+    expect(
+      extractVisibleMessageText({
+        content: '',
+        blocks: [
+          { type: 'text', content: '第一段' },
+          { type: 'text', value: '第二段' },
+          { type: 'tool_call', content: '不应包含' },
+        ],
+      })
+    ).toBe('第一段\n第二段');
+  });
+
+  it('无正文 ⇒ 空串', () => {
+    expect(extractVisibleMessageText({ content: '', blocks: [] })).toBe('');
   });
 });

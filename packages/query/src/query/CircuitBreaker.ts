@@ -76,6 +76,11 @@ interface TurnRecord {
 interface BreakerCheckResult {
   break: boolean;
   reason?: string;
+  /**
+   * 2026-12-06：结构化终止原因 —— 供调用方直接映射 `stopReason`，避免把
+   * "轮次上限/预算耗尽/断路器"折叠成 `aborted`（那会被文案层误报成"用户停止"）。
+   */
+  stopReason?: 'max_turns' | 'budget_exhausted' | 'circuit_breaker';
 }
 
 /** 默认配置 */
@@ -200,6 +205,7 @@ export class CircuitBreaker {
       }
       return {
         break: true,
+        stopReason: 'circuit_breaker',
         reason: '断路器 OPEN — 连续违规次数已达上限，等待恢复窗口',
       };
     }
@@ -220,6 +226,7 @@ export class CircuitBreaker {
     if (turnCount >= this.config.maxTurnsHardCap) {
       return {
         break: true,
+        stopReason: 'max_turns',
         reason: `达到最大轮数上限 (${this.config.maxTurnsHardCap})`,
       };
     }
@@ -230,6 +237,7 @@ export class CircuitBreaker {
     ) {
       return {
         break: true,
+        stopReason: 'budget_exhausted',
         reason: `Token 预算耗尽 (${((tokenUsage / maxTokens) * 100).toFixed(0)}%)`,
       };
     }

@@ -211,7 +211,15 @@ export interface LiriEventMap {
       | "compaction_not_applied"
       | "compaction_exception"
       | "presend_estimate"
-      | "presend_precise";
+      | "presend_precise"
+      // 2026-12-06：发送前历史污染清洗丢弃（与窗口截断区分来源）
+      | "history_sanitize";
+    /** 2026-12-06：`history_sanitize` 的丢弃样本（前 N 条；只含形态与下标） */
+    droppedSamples?: Array<{
+      index: number;
+      contentType: "empty-string" | "null" | "undefined";
+      hasToolCalls: boolean;
+    }>;
     message?: string;
   };
   "context/summary": { summary: string; compactedSeqs: number[] };
@@ -563,16 +571,23 @@ export interface LiriEventMap {
     text: string;
   };
   // T-②02（2026-10-03）：目标偏差（turn 预算消耗速率越既有阈值；不改状态机）
+  // B3（2026-12-06）：新增 review_quality 维度（评审失败率），字段按 kind 可选
   "goal/deviation": {
+    /** 偏差维度（缺省 = turn_budget） */
+    kind?: "turn_budget" | "review_quality";
     goalId: string;
     /** 阶段标识（`goal_metrics.stage_id`） */
     stage: string;
-    /** turn 预算 */
-    expected: number;
-    /** 实际消耗 turn */
-    actual: number;
-    /** actual / expected */
-    ratio: number;
+    /** turn_budget：turn 预算 */
+    expected?: number;
+    /** turn_budget：实际消耗 turn */
+    actual?: number;
+    /** turn_budget：actual / expected */
+    ratio?: number;
+    /** review_quality：平均评审通过率 0..1 */
+    passRate?: number;
+    /** review_quality：失败率 = 1 - passRate */
+    failureRate?: number;
     severity: GoalDeviationSeverity;
   };
   "agent/recovery": {

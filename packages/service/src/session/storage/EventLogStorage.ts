@@ -643,11 +643,16 @@ export class EventLogStorage {
 
         // P3-7a（2026-09-02）：seq<=0 → mutex 内原子分配。根治"getTailSeq + 1"两步
         // 非原子竞争（多个生产者并发读到同一 tailSeq 分配相同 seq → duplicate-seq 纠正）。
-        // append 由 queueAppend 串行化，此处 tailSeq 是队列内最新值，分配 tailSeq+1 即唯一；
-        // data.callSeq 为 0/-1（未指定）时同步填分配值（A1 闭环：tool/result 与 tool_call
-        // 的 callSeq 必须等于事件 seq，前端按 callSeq 配对）。
-        // H11 修复：callSeq 重写逻辑提取为内联 helper，冲突纠正分支（guard 1）共用——
-        // 冲突分支此前只改 seq 不改 data.callSeq，破坏 A1 闭环、前端配对错位。
+        // append 由 queueAppend 串行化，此处 tailSeq 是队列内最新值，分配 tailSeq+1 即唯一。
+        //
+        // 2026-12-06（真机 session_mxaxhbevc6e723c708）：callSeq 语义按事件类型区分 ——
+        // - `assistant/tool_call`：callSeq = **本事件自身** seq（未指定 ⇒ 填分配值）；
+        // - `tool/result` / `tool/canceled`：callSeq = **对应 tool_call 的** seq（未指定 ⇒
+        //   保留 -1，绝不自引用；自引用会让前端按 callSeq 配对错位）。
+        // 此前两处统一填"分配值"，TAOR 并发落盘时把结果填成自身 seq ⇒ 56/108 配对错位。
+        // H11 修复：callSeq 重写逻辑提取为内联 helper，冲突纠正分支（guard 1）共用。
+        const isToolPairEvent =
+          frozen.type === 'tool/result' || frozen.type === 'tool/canceled';
         let toWrite = frozen;
         // H11：记录是否发生 seq 纠正，成功返回时带出 correctedSeq
         let correctedSeqOut: number | undefined;
@@ -656,7 +661,17 @@ export class EventLogStorage {
           const rawData = frozen.data as { callSeq?: number } | undefined;
           const curCallSeq =
             typeof rawData?.callSeq === 'number' ? rawData.callSeq : -1;
-          const finalCallSeq = curCallSeq > 0 ? curCallSeq : allocated;
+          const finalCallSeq =
+            curCallSeq > 0 ? curCallSeq : isToolPairEvent ? -1 : allocated;
+          if (isToolPairEvent && curCallSeq <= 0) {
+            logger.warn('event-log: tool 配对事件 callSeq 未指定，保留 -1', {
+              sessionId: this.sessionId,
+              type: frozen.type,
+              eventSeq: allocated,
+              toolCallId: (frozen.data as { toolCallId?: string } | undefined)
+                ?.toolCallId,
+            });
+          }
           toWrite =
             finalCallSeq === curCallSeq
               ? (Object.freeze({ ...frozen, seq: allocated }) as LiriEvent)
@@ -675,17 +690,17 @@ export class EventLogStorage {
           correctedSeqOut = correctedSeq;
           // P1-2：seq 纠正新建对象需浅冻结（data 与 frozen 共享，已深冻结），
           // 维持"落盘对象冻结"契约（D1），快照缓存可直接共享安全引用
-          // H11 修复：与 seq<=0 分支共用 callSeq 同步逻辑——data.callSeq 为 0/-1
-          // 或与旧 seq 一致时，改写为纠正后的 seq（A1 闭环：callSeq 恒等于事件 seq）。
           const rawData = frozen.data as { callSeq?: number } | undefined;
           const curCallSeq =
             typeof rawData?.callSeq === 'number' ? rawData.callSeq : -1;
-          // H11 完整闭环：callSeq 为 0/-1（未指定）或与旧 seq 一致（随 seq 被纠正而失效）
-          // 时，一律改写为纠正后的 seq；仅显式指向其他事件的 callSeq 才保留。
+          // 2026-12-06：tool 配对事件的 callSeq 指向**其它事件**才有意义；0/-1 或
+          // "指向自身旧 seq"（随纠正失效）⇒ 保留 -1 交由调用方回填（不得改成自身新 seq）。
           const finalCallSeq =
             curCallSeq > 0 && curCallSeq !== frozen.seq
               ? curCallSeq
-              : correctedSeq;
+              : isToolPairEvent
+                ? -1
+                : correctedSeq;
           toWrite =
             finalCallSeq === curCallSeq
               ? (Object.freeze({ ...frozen, seq: correctedSeq }) as LiriEvent)

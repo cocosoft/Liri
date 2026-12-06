@@ -69,7 +69,7 @@ describe('P4 — 非流式 TAOR 适配器产出 assistant/todo', () => {
             },
           },
         }) as never,
-      persistMessage: () => {},
+      persistMessage: async () => {},
       appendStreamEvent: async (_sid, event) => {
         appended.push(event as unknown as Record<string, unknown>);
         return { ok: true };
@@ -111,7 +111,7 @@ describe('P4 — 非流式 TAOR 适配器产出 assistant/todo', () => {
       },
       sendModelRequest: async () => ({ content: '' }),
       executeTool: async () => ({ result: { text: '普通结果' } }) as never,
-      persistMessage: () => {},
+      persistMessage: async () => {},
       appendStreamEvent: async (_sid, _event) => {
         appendedCount++;
         return { ok: true };

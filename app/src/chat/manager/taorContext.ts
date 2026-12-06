@@ -27,6 +27,8 @@ import type {
 } from '@modules/session/types/message.js';
 import type { ToolCall, ToolResult } from '@modules/session/types/tool.js';
 import type { ToolFailureKind } from '@openliri/infra/utils/toolContract';
+// 2026-12-06（P1）：TAOR 每轮 provider 调用也要有 request 边界（与流式路径同源）
+import { startRequest, finishRequest } from '../services/requestBoundary';
 // S4（2026-10-19）：条目形状收敛到单一真源（含 `expiresAt`）
 import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInteractions';
 // 2026-10-23（`/effort` 第二步）：会话元数据 → 本轮思考配置
@@ -110,11 +112,15 @@ export interface TaorContextDeps {
     content: string,
     options: { sessionId: string; metadata?: Record<string, unknown> }
   ) => Message;
-  addAndPersistMessage: (sessionId: string, message: Message) => void;
+  /**
+   * 2026-12-06：**必须可 await** —— 声明先于结果落盘是 `tool/result.callSeq`
+   * 正确回填的前提（此前 fire-and-forget ⇒ 结果先于声明写入、callSeq 被填成自身 seq）。
+   */
+  addAndPersistMessage: (sessionId: string, message: Message) => Promise<void>;
   appendStreamEvent: (
     sessionId: string,
     event: LiriEvent
-  ) => Promise<{ ok: boolean }>;
+  ) => Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
   flushPendingPersists: () => Promise<void>;
   /**
    * 读取**已落盘**的会话消息（2026-12-03）。
@@ -176,6 +182,16 @@ export function buildTAORContext(
         });
       }
       const client = deps.getClientForModel(options?.model);
+      // 2026-12-06（P1）：每轮 provider 调用落 request/start，结束落请求级 metric/timing
+      //（与流式路径同一实现，见 `services/requestBoundary.ts`）。此前 TAOR 整轮只有
+      // 首轮一个 request/start ⇒ 前端/回放看不出后面 59 轮在跑什么。
+      const requestStartedAt = Date.now();
+      const appendEvent = (sid: string, event: LiriEvent) =>
+        deps.appendStreamEvent(sid, event);
+      const requestId = await startRequest(appendEvent, sessionId, {
+        model: options?.model ?? client.getConfiguredModel?.(),
+        reason: 'chat',
+      });
       // 2026-10-23（`/effort` 第二步）：会话 effort/thinkingBudget → 本轮 thinking 配置。
       // 模型不具备 `thinking` 能力 ⇒ 不注入；元数据缺失 / auto ⇒ 不注入（零行为变更）。
       const thinking = resolveThinkingForSession(
@@ -194,6 +210,11 @@ export function buildTAORContext(
         tools: (opts?.tools as Array<Record<string, unknown>>)?.length
           ? (opts?.tools as unknown as ToolDefinition[])
           : undefined,
+      });
+      // 请求级完成事件（缺字段不写；失败不影响主流程）
+      await finishRequest(appendEvent, sessionId, requestId, {
+        usage: (response.usage as Record<string, unknown> | undefined) ?? null,
+        durationMs: Date.now() - requestStartedAt,
       });
       // 2026-11-09：TAOR **工具轮**（每轮一次 provider 调用）此前**完全不记账** ⇒ 日预算 /
       // 成本台账只覆盖首轮响应，长程任务可用任意轮次绕过日限额（也是 `dailyBudget:usd_skip`
@@ -247,7 +268,9 @@ export function buildTAORContext(
           : {}),
       };
     }),
-    persistMessage: (sid, content, role, toolCallId, metadata) => {
+    // 2026-12-06：改为 async + await —— 保证 assistant 声明先于工具结果落盘，
+    // 否则 `tool/result` 的 callSeq 回填会因 tool_callSeqMap 尚未登记而错位。
+    persistMessage: async (sid, content, role, toolCallId, metadata) => {
       const isToolError =
         role === 'tool' &&
         (metadata as { isError?: unknown } | undefined)?.isError === true;
@@ -284,7 +307,7 @@ export function buildTAORContext(
               sessionId: sid,
               metadata,
             });
-      deps.addAndPersistMessage(sid, msg);
+      await deps.addAndPersistMessage(sid, msg);
     },
     onProgress: options?.onProgress
       ? (p) =>

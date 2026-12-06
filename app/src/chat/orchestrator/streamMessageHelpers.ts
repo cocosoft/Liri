@@ -426,6 +426,15 @@ export function buildRequestTimingPayload(params: {
 /**
  * 「发送前历史污染清洗」结果（纯数据）
  */
+export interface HistorySanitizeDroppedSample {
+  /** 在 `apiMessages` 中的下标（便于对照构建日志定位） */
+  index: number;
+  /** 正文形态（诊断用，不含正文） */
+  contentType: 'empty-string' | 'null' | 'undefined';
+  /** 是否带 tool_calls（带 tool_calls 的不丢 —— 见规则 a） */
+  hasToolCalls: boolean;
+}
+
 export interface HistorySanitizeResult {
   /** 清洗后的消息列表（保留的条目为**浅拷贝**；输入数组与输入条目均未被改写） */
   messages: Array<Record<string, unknown>>;
@@ -433,6 +442,64 @@ export interface HistorySanitizeResult {
   droppedEmpty: number;
   /** 规则 b：被合并的连续纯文本 assistant 次数 */
   mergedRuns: number;
+  /** 2026-12-06：前 N 条丢弃样本（B3 留痕；默认最多 20 条） */
+  droppedSamples: HistorySanitizeDroppedSample[];
+}
+
+/** 历史清洗留痕所需的最小宿主面（结构类型，避免本模块依赖宿主实现） */
+interface HistorySanitizeEventSink {
+  appendStreamEvent(
+    sessionId: string,
+    event: {
+      type: 'context/compaction';
+      schemaVersion: 1;
+      seq: number;
+      time: number;
+      sessionId: string;
+      data: LiriEventMap['context/compaction'];
+    }
+  ): Promise<{ ok: boolean }>;
+}
+
+/**
+ * 2026-12-06（INV-EC-B3）：历史清洗留痕的**事件写入器**工厂。
+ *
+ * 清洗是**有损**操作（丢弃空 assistant / 合并连续 assistant）⇒ 必须落
+ * `context/compaction{phase:'truncated', truncateReason:'history_sanitize'}` 可对账。
+ * 外移为工厂是为了不撑大 `runStreamMessage`（函数/文件行数棘轮只允许缩小）。
+ */
+export function createHistorySanitizeReporter(
+  host: HistorySanitizeEventSink,
+  sessionId: string
+): (info: {
+  beforeCount: number;
+  afterCount: number;
+  droppedEmpty: number;
+  mergedRuns: number;
+  droppedSamples?: HistorySanitizeDroppedSample[];
+}) => void {
+  return (info) => {
+    void host
+      .appendStreamEvent(sessionId, {
+        type: 'context/compaction',
+        schemaVersion: 1,
+        seq: 0,
+        time: Date.now(),
+        sessionId,
+        data: {
+          phase: 'truncated',
+          truncateReason: 'history_sanitize',
+          droppedMessages: info.droppedEmpty,
+          message: `发送前历史清洗：丢弃 ${info.droppedEmpty} 条空 assistant、合并 ${info.mergedRuns} 次连续 assistant（${info.beforeCount} → ${info.afterCount}）`,
+          ...(info.droppedSamples
+            ? { droppedSamples: info.droppedSamples }
+            : {}),
+        },
+      })
+      .catch(() => {
+        // @ignore-catch — 留痕失败不阻断发送（CS03）
+      });
+  };
 }
 
 /**
@@ -457,13 +524,15 @@ export function sanitizeHistoryPollution(
 ): HistorySanitizeResult {
   let droppedEmpty = 0;
   let mergedRuns = 0;
+  const droppedSamples: HistorySanitizeDroppedSample[] = [];
   const sanitized: Array<Record<string, unknown>> = [];
-  for (const msg of apiMessages) {
+  for (let index = 0; index < apiMessages.length; index++) {
+    const msg = apiMessages[index];
     const role = msg.role as string;
     const content = msg.content;
     const hasToolCalls =
       Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0;
-    // 规则 a：空 assistant 丢弃
+    // 规则 a：空 assistant 丢弃（带 tool_calls 的不丢 —— 否则工具结果成孤儿）
     if (
       role === 'assistant' &&
       !hasToolCalls &&
@@ -472,6 +541,19 @@ export function sanitizeHistoryPollution(
         (typeof content === 'string' && content.trim() === ''))
     ) {
       droppedEmpty++;
+      // 2026-12-06（B3）：留前 N 条样本，供事后定位"61 条"从哪来（只记形态，不记正文）
+      if (droppedSamples.length < 20) {
+        droppedSamples.push({
+          index,
+          contentType:
+            content === null
+              ? 'null'
+              : content === undefined
+                ? 'undefined'
+                : 'empty-string',
+          hasToolCalls,
+        });
+      }
       continue;
     }
     const prev = sanitized[sanitized.length - 1];
@@ -490,7 +572,7 @@ export function sanitizeHistoryPollution(
     }
     sanitized.push({ ...msg });
   }
-  return { messages: sanitized, droppedEmpty, mergedRuns };
+  return { messages: sanitized, droppedEmpty, mergedRuns, droppedSamples };
 }
 
 /**

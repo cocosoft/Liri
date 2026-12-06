@@ -702,8 +702,11 @@ describe('EventLogStorage 事件快照缓存（P1-2）', () => {
   });
 
   // ─── H11（2026-09-17）：seq 冲突自动纠正时 callSeq 同步改写（A1 闭环） ───
+  // 2026-12-06：callSeq 语义按事件类型区分 —— tool_call 的 callSeq = 自身 seq；
+  // tool/result / tool/canceled 的 callSeq 必须指向对应 tool_call，未指定时保留 -1
+  //（不得自引用；真机 session_mxaxhbevc6e723c708 的 56/108 配对错位即由此产生）。
   describe('H11 seq 冲突纠正 callSeq 同步（A1 闭环）', () => {
-    it('callSeq 与旧 seq 一致 → 纠正后 callSeq === seq', async () => {
+    it('assistant/tool_call：callSeq 与旧 seq 一致 → 纠正后 callSeq === seq', async () => {
       const { storage, dir } = makeStorage('h11-callseq-match');
       writeEvents(dir, 'h11-callseq-match', [
         ev(1, 'user/message', { content: 'hi' }),
@@ -711,7 +714,12 @@ describe('EventLogStorage 事件快照缓存（P1-2）', () => {
 
       // seq=1 与 tailSeq=1 冲突（duplicate-seq），callSeq=1 与旧 seq 一致
       const res = await storage.append(
-        ev(1, 'tool/result', { toolCallId: 'tc-1', callSeq: 1 })
+        ev(1, 'assistant/tool_call', {
+          toolCallId: 'tc-1',
+          name: 'bash',
+          args: { command: 'echo hi' },
+          callSeq: 1,
+        })
       );
       expect(res.ok).toBe(true);
       expect((res as { correctedSeq?: number }).correctedSeq).toBe(2);
@@ -720,11 +728,11 @@ describe('EventLogStorage 事件快照缓存（P1-2）', () => {
       expect(persisted.length).toBe(2);
       const corrected = persisted[1];
       expect(corrected.seq).toBe(2);
-      // A1 闭环：callSeq 恒等于事件最终 seq
+      // A1 闭环：tool_call 的 callSeq 恒等于事件最终 seq
       expect((corrected.data as { callSeq?: number }).callSeq).toBe(2);
     });
 
-    it('callSeq 未指定（0）→ 纠正后 callSeq === seq', async () => {
+    it('tool/result：callSeq 未指定（0）→ 保留 -1（不得自引用）', async () => {
       const { storage, dir } = makeStorage('h11-callseq-zero');
       writeEvents(dir, 'h11-callseq-zero', [
         ev(1, 'user/message', { content: 'hi' }),
@@ -732,6 +740,43 @@ describe('EventLogStorage 事件快照缓存（P1-2）', () => {
 
       const res = await storage.append(
         ev(1, 'tool/result', { toolCallId: 'tc-2', callSeq: 0 })
+      );
+      expect(res.ok).toBe(true);
+      expect((res as { correctedSeq?: number }).correctedSeq).toBe(2);
+      const persisted = await storage.read();
+      expect(persisted[1].seq).toBe(2);
+      // 未指定 ⇒ 保留占位，由调用方（messagePersistence）按 toolCallId 回填
+      expect((persisted[1].data as { callSeq?: number }).callSeq).toBe(-1);
+    });
+
+    it('tool/result：seq 未指定、callSeq 未指定 → 分配 seq 且 callSeq 保留 -1', async () => {
+      const { storage, dir } = makeStorage('h11-callseq-unset');
+      writeEvents(dir, 'h11-callseq-unset', [
+        ev(1, 'user/message', { content: 'hi' }),
+      ]);
+
+      const res = await storage.append(
+        ev(0, 'tool/result', { toolCallId: 'tc-3', callSeq: 0 })
+      );
+      expect(res.ok).toBe(true);
+      const persisted = await storage.read();
+      expect(persisted[1].seq).toBe(2);
+      expect((persisted[1].data as { callSeq?: number }).callSeq).toBe(-1);
+    });
+
+    it('assistant/tool_call：seq/callSeq 未指定 → callSeq 填自身 seq', async () => {
+      const { storage, dir } = makeStorage('h11-callseq-toolcall-unset');
+      writeEvents(dir, 'h11-callseq-toolcall-unset', [
+        ev(1, 'user/message', { content: 'hi' }),
+      ]);
+
+      const res = await storage.append(
+        ev(0, 'assistant/tool_call', {
+          toolCallId: 'tc-4',
+          name: 'bash',
+          args: { command: 'echo hi' },
+          callSeq: 0,
+        })
       );
       expect(res.ok).toBe(true);
       const persisted = await storage.read();

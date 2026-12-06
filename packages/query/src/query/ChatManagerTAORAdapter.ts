@@ -145,7 +145,7 @@ export interface ChatManagerTAORContext {
     role: string,
     toolCallId?: string,
     metadata?: Record<string, unknown>
-  ) => void;
+  ) => Promise<void>;
 
   /** 会话 ID */
   sessionId: string;
@@ -801,22 +801,30 @@ export function createChatManagerTAORDeps(
           // 2026-11-09：**空正文 + tool_calls** 的声明也必须落盘 —— 否则其工具结果在历史里
           // 无主，回放时被 `MessageProjector` 剥离，模型实际看不到这些工具输出。
           if (!visible && !hasDeclarations) continue;
-          ctx.persistMessage(ctx.sessionId, visible, 'assistant', undefined, {
-            // 2026-11-25：**统一落盘形状** —— TAOR 的 `msg.tool_calls` 是内部
-            // `{id,name,arguments}`，原样写入会让同一会话的 `metadata.tool_calls`
-            // 出现 OpenAI 形状/内部形状并存（续跑侧 `tc.function.arguments` 抛 TypeError）。
-            ...(hasDeclarations
-              ? {
-                  tool_calls: toPersistedToolCallDeclarations(
-                    msg.tool_calls ?? []
-                  ),
-                }
-              : {}),
-          });
+          // 2026-12-06：await —— 保证同一轮的 assistant 声明先于其 tool 结果落盘
+          //（否则 tool_callSeqMap 尚未登记，tool/result.callSeq 会被填成自身 seq）。
+          await ctx.persistMessage(
+            ctx.sessionId,
+            visible,
+            'assistant',
+            undefined,
+            {
+              // 2026-11-25：**统一落盘形状** —— TAOR 的 `msg.tool_calls` 是内部
+              // `{id,name,arguments}`，原样写入会让同一会话的 `metadata.tool_calls`
+              // 出现 OpenAI 形状/内部形状并存（续跑侧 `tc.function.arguments` 抛 TypeError）。
+              ...(hasDeclarations
+                ? {
+                    tool_calls: toPersistedToolCallDeclarations(
+                      msg.tool_calls ?? []
+                    ),
+                  }
+                : {}),
+            }
+          );
           persistedFingerprints.add(fp);
           persisted++;
         } else if (msg.role === 'tool') {
-          ctx.persistMessage(
+          await ctx.persistMessage(
             ctx.sessionId,
             msg.content as string,
             'tool',

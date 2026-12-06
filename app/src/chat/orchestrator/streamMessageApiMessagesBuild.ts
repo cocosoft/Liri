@@ -37,6 +37,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import type { Message } from '@modules/session/types/message.js';
 import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
 import { sleep, sanitizeHistoryPollution } from './streamMessageHelpers.js';
+import type { HistorySanitizeDroppedSample } from './streamMessageHelpers.js';
 
 const logger = getLogger('chat:streamFlow');
 
@@ -56,6 +57,20 @@ export interface BuildStreamApiMessagesParams {
     maxContextTokens?: number,
     outputBudgetTokens?: number
   ) => Promise<Record<string, unknown>[]>;
+  /**
+   * 2026-12-06（INV-EC-B3）：历史污染清洗的留痕回调。
+   *
+   * 发送前丢弃消息是**有损**操作，必须可对账；宿主据此写
+   * `context/compaction{phase:'truncated', truncateReason:'history_sanitize'}`。
+   * 缺省 ⇒ 仅日志（不阻断）。
+   */
+  onSanitized?: (info: {
+    beforeCount: number;
+    afterCount: number;
+    droppedEmpty: number;
+    mergedRuns: number;
+    droppedSamples: HistorySanitizeDroppedSample[];
+  }) => void;
 }
 
 /**
@@ -147,10 +162,20 @@ export async function* buildStreamApiMessages(
       afterCount: apiMessages.length,
       droppedEmptyAssistant: sanitizeResult.droppedEmpty,
       mergedConsecutiveAssistant: sanitizeResult.mergedRuns,
+      // 2026-12-06（B3）：前 N 条丢弃样本（只记形态与下标，不含正文）
+      droppedSamples: sanitizeResult.droppedSamples,
       // 2026-11-20：旧文案只说"旧版全量重写 bug 落盘"，但真机核实（sess-goal-start-1795051871550，
       // messages.jsonl 有 50 对相邻 assistant）当前目标/编排循环也会产出**纯叙事 assistant**
       // （"我会先读取 …"这类无 tool_calls 的自述），两者都被本条合并 —— 文案按事实改准，避免误导排查。
       hint: '历史含相邻纯文本 assistant（旧版全量重写 bug 遗留 或 目标/编排循环的叙事轮次）；已合并防止 LLM 空响应',
+    });
+    // 2026-12-06（INV-EC-B3）：有损丢弃必须留事件（不得只打日志）
+    params.onSanitized?.({
+      beforeCount: beforeSanitize,
+      afterCount: apiMessages.length,
+      droppedEmpty: sanitizeResult.droppedEmpty,
+      mergedRuns: sanitizeResult.mergedRuns,
+      droppedSamples: sanitizeResult.droppedSamples,
     });
   }
   logger.info('compaction:build_done', {

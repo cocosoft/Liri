@@ -244,6 +244,14 @@ export function envFailureKindOf(
 }
 
 /**
+ * B2（2026-12-06）：视觉分析结果是否**空**（非字符串 / 空白串）。
+ * 导出供单测锁定「空描述不得当成功」的判据。
+ */
+export function isEmptyVisionDescription(description: unknown): boolean {
+  return typeof description !== 'string' || description.trim().length === 0;
+}
+
+/**
  * 获取 L2 分析端口
  *
  * · `TOOL_SIDECAR_MEDIA` 关（默认）⇒ 既有 `WorkerGuard` 路径（与本改动前**逐字等价**，零行为变更）；
@@ -1181,6 +1189,20 @@ export class ImageAnalysisTool extends BaseTool {
     );
     if (!result.success) {
       return { success: false, error: result.error };
+    }
+    // B2（2026-12-06，INV-EC-O2）：空描述**不得**当成功 —— 真机 vision 通道曾两次返回空，
+    // 模型只拿到 "success" 却无内容，只能盲猜图片质量（与「失败如实」同源）。
+    if (isEmptyVisionDescription(result.description)) {
+      logger.warn('ImageAnalysisTool · 视觉模型返回空结果', {
+        filePath: actualPath,
+      });
+      return {
+        success: false,
+        error:
+          '视觉模型返回了空结果（未产生任何描述）。' +
+          '请检查「模型管理→任务分工」中"视觉识别"模型是否支持图片输入并已启用，或稍后重试。',
+        failureKind: 'tool_error',
+      };
     }
     return {
       success: true,

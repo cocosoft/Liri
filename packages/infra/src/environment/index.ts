@@ -42,3 +42,6 @@
 export * from './paths';
 export * from './mediaRoots';
 export * from './storageScope';
+// P1-B（2026-12-06）：环境快照**不**从本桶导出 —— 它静态依赖 `node:child_process`，
+// 而本模块被启动面静态加载（见文件头）。消费方按子路径导入：
+// `@openliri/infra/environment/environmentProfile`，避免 eager 图增长（lint:startup-graph）。

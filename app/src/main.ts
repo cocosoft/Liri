@@ -177,6 +177,7 @@ import { startPdcaPreheat } from './bootstrap/pdcaPreheatStep';
 import {
   awaitCriticalPrefetches,
   startAcpModuleBridge,
+  startEnvironmentProfileProbe,
 } from './bootstrap/prefetchSteps';
 const logger = getLogger('main');
 
@@ -1442,6 +1443,8 @@ export async function launch(options: LaunchOptions): Promise<void> {
 
       // T1.75: 初始化 ACP 模块桥接（非阻塞，失败不影响主流程）
       startAcpModuleBridge(stepDeps);
+      // T1.76: 环境能力探测（非阻塞；结果注入系统提示）
+      startEnvironmentProfileProbe(stepDeps);
 
       // T1.8: 初始化 SmartRouter 智能路由（非阻塞，失败不影响主流程）
       await initializeSmartRouter({

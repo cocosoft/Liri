@@ -1,6 +1,7 @@
-# 方案：`session_mxaxhbevc6e723c708` 根因治理（待评审）
+# 方案：`session_mxaxhbevc6e723c708` 根因治理（已实施）
 
-> 状态：**只出方案，不实施**
+> 状态：**P0–P2 已实施（2026-12-06）** —— P0 `267b97c0f`、P1 `67df31cb2`、P2 `22d36c7f0`；
+> 后续收口 `946019765` / `959440913` / `f1def027c` / `d4d1920c5` / `f44133342`（见 §8）。
 > 数据来源：会话 `C:\Users\csdnc\.pyapp\data\sessions\57971aa3\session_mxaxhbevc6e723c708`
 > （`events.jsonl` / `messages.jsonl` / `session.json` / `memory.md`）+ 同进程运行日志 + 当前源码
 > 复核口径：所有数字均可由上述两个文件重新统计；代码位置以当前分支为准。
@@ -407,13 +408,11 @@ reason="message count 51 > 50 (token ratio 33.7% below warn, estimation may be o
 
 ---
 
-## 5. 需要产品决策的 3 个选项
+## 5. 需要产品决策的 3 个选项（2026-12-06 已按建议裁定并落地）
 
-1. **`n` 不生效时是否自动补足**：自动补足会产生额外费用；建议默认"不补足 + 明确告知"，
-   提供设置项允许自动补足。
-2. **压缩降级后的行为**：进入 degraded 时，是"硬截断到窗口"（丢细节但保证可用）还是"保留上下文 + 提示换模型"
-   （不丢但可能继续超窗）。建议默认硬截断一次并提示，用户可切换大窗口模型。
-3. **PDCA 自动启动范围**：是否只允许"显式任务型指令"启动；问答/确认类一律不启动。建议是。
+1. **`n` 不生效时是否自动补足**：**不补足 + 明确告知**为默认；自动补足由 `IMAGE_GEN_AUTO_TOPUP=true` 显式开启（`946019765` → `d4d1920c5` 默认关）。
+2. **压缩降级后的行为**：**硬截断一次到目标窗口 + 提示**（degraded 冷却，不再每轮跑 Tier3）（`267b97c0f`）。
+3. **PDCA 自动启动范围**：**仅显式任务型指令**；收尾/确认/问答类短句一律不启动（`267b97c0f`）。
 
 ---
 
@@ -438,4 +437,18 @@ reason="message count 51 > 50 (token ratio 33.7% below warn, estimation may be o
 | Golden | `bun run contract:golden` | 四标本读数不退化 |
 | 真机 | 用本会话同型 PDF + 同模型重跑 | 不再写 Python 读 PDF；无 5 分钟静默；无 PDCA 误触发 |
 
-**本方案不含任何代码改动**；确认优先级与 §5 的 3 个决策后，再按批次提交。
+## 8. 实施记录（2026-12-06）
+
+| 根因 | 状态 | 落地提交 / 证据 |
+|---|---|---|
+| R1 压缩收敛（消息数软信号 + degraded 硬截断 + 单飞 + 摘要模型路由） | ✅ | `267b97c0f`（P0）、`f1def027c`（summary 路由）、`app/tests/context/compactionConvergence.test.ts` |
+| R2 首包前反馈（sessionId 先播种 + 看门狗前移 + 准备/等待心跳） | ✅ | `267b97c0f`、`f44133342`（Agent 长工具部分进度回传）、`app/tests/chat/orchestrator/streamHeartbeat.test.ts` |
+| R3 PDCA 分流只读本轮 + 收尾短句不编排 | ✅ | `267b97c0f`（`routingUserContent` / `isConversationalClosing`）、`app/tests/chat/taskIntent.test.ts` |
+| R4 PDCA 失败归因点名阶段 | ✅ | `67df31cb2`（P1） |
+| R5 PDF 读取链（file_read 分页 + 描述正名 + tool_search 否定句/中文词表） | ✅（一等 `doc_read` 未单列，按"扩展 file_read"落地） | `67df31cb2`（P1） |
+| R6 重读守卫 key 纳入分页参数 | ✅ | `67df31cb2`（P1） |
+| R7 Windows 路径安全（反斜杠字面量 + basename 判定） | ✅ | `67df31cb2`（P1） |
+| R8 生图参数（aspectRatio 归一化 + 像素上限预检 + n 默认不补足） | ✅ | `22d36c7f0`（P2）、`959440913`（max_pixels）、`946019765`/`d4d1920c5`（n 语义） |
+| R9 空摘要事件 + 提取式摘要兜底 | ✅ | `22d36c7f0`（P2） |
+
+> 原"只出方案、不实施"的边界已失效：本轮（以及同日更早批次）已按 §4 批次全部落地。

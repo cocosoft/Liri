@@ -439,9 +439,9 @@
       "title": "拦截提示必须可照抄执行",
       "statement": "每次拦截都要给出可执行的替代写法，且该写法必须真实通过判定；禁止给出仍会被拦的建议。",
       "sources": ["app/src/tools/bash/bashSecurityGate.ts", "app/src/tools/bash/BashTool.ts"],
-      "tests": [],
+      "tests": ["app/tests/tools/bashSuggestionActionable.test.ts"],
       "level": "integration",
-      "status": "gap",
+      "status": "partial",
       "reopenWhen": "修改拦截文案、替代写法提示或安全门提示拼装时。",
       "specs": [".trae/specs/tool-security-governance-plan.md"]
     },

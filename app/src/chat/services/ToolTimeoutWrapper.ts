@@ -22,17 +22,63 @@ import type { ToolCall, ToolResult } from '@modules/session/types/tool.js';
 
 const logger = getLogger('chat:toolTimeout');
 
+/** 超时前可回传的**部分进度**（不是最终结果，必须显式标注“可能不完整”） */
+export interface TimeoutPartialProgress {
+  /** 模型/用户可读的部分进度文本 */
+  output: string;
+  /** 已采集到的进度事件数 */
+  eventCount: number;
+}
+
+/**
+ * 2026-12-06（R2-5）：把 Agent 工具的进度事件压缩成**可回传的部分结果**。
+ *
+ * 背景：真机 `session_mxaxhbevc6e723c708` 的 `agent` 工具 300s 超时只返回
+ * `result:null, error:'工具执行超时'`，模型拿不到"子代理已经做到哪一步"，
+ * 只能整段重来。进度事件（工具调用/轮次）是超时瞬间唯一可用的信号。
+ *
+ * 无可用进度 ⇒ 返回 `null`（不编造部分结果，CS04）。
+ */
+export function buildAgentProgressPartial(
+  events: ReadonlyArray<{ data?: Record<string, unknown> }>
+): TimeoutPartialProgress | null {
+  const lines: string[] = [];
+  for (const event of events) {
+    const data = event.data ?? {};
+    const agentName =
+      typeof data.agentName === 'string' && data.agentName
+        ? data.agentName
+        : 'agent';
+    const message =
+      typeof data.message === 'string' && data.message
+        ? data.message
+        : typeof data.action === 'string'
+          ? data.action
+          : '';
+    if (message) lines.push(`- [${agentName}] ${message}`);
+  }
+  if (lines.length === 0) return null;
+  return {
+    output: ['【超时前的部分进度（非最终结果，可能不完整）】', ...lines].join(
+      '\n'
+    ),
+    eventCount: lines.length,
+  };
+}
+
 /**
  * 带超时保护的工具执行包装器。
  *
  * @param executor - 工具执行函数
  * @param toolCall - 工具调用信息
  * @param timeoutMs - 超时毫秒数（默认 300_000 = 5 分钟）
+ * @param getPartial - 超时瞬间读取“已获得的部分进度”（Agent 等长工具；返回 null ⇒ 不编造）
  */
 export async function withToolTimeout(
   executor: () => Promise<ToolResult>,
   toolCall: ToolCall,
-  timeoutMs?: number
+  timeoutMs?: number,
+  getPartial?: () => TimeoutPartialProgress | null
 ): Promise<ToolResult> {
   const otel = getOTelTracing();
   const span = otel.startSpan('chat:toolTimeout', {
@@ -90,15 +136,27 @@ export async function withToolTimeout(
           }
         );
         // 风险 2：超时结果标记 retryable: false，防止 LLM 重试导致副作用翻倍
+        // 2026-12-06（R2-5）：Agent 长工具超时时回传**已获得的部分进度**（显式标注非最终结果）
+        const partial = getPartial?.() ?? null;
         resolve({
           toolCallId: toolCall.id,
           toolName: toolCall.name,
-          result: null,
-          error: `工具执行超时（${effectiveTimeout}ms）`,
+          result: partial?.output ?? null,
+          error: partial
+            ? `工具执行超时（${effectiveTimeout}ms）；已返回超时前的部分进度` +
+              `（${partial.eventCount} 条，非最终结果）`
+            : `工具执行超时（${effectiveTimeout}ms）`,
           // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：超时结果此前缺 `failureKind`
           // ⇒ 事件层 `isError=true` 但归因空（INV-EC-O2），熔断分型也无法区分执行失败。
           failureKind: 'tool_error',
-          metadata: { retryable: false, argHash, elapsedMs },
+          metadata: {
+            retryable: false,
+            argHash,
+            elapsedMs,
+            ...(partial
+              ? { partial: true, partialEventCount: partial.eventCount }
+              : {}),
+          },
         });
       }, effectiveTimeout);
     }),

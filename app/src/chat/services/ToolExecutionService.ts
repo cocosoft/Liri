@@ -53,7 +53,12 @@ import { estimateTokens } from '@modules/ai';
 import { configManager } from '@openliri/infra/config';
 // D7 三期（2026-11-14）：把文件副作用归属到"当前正在执行的计划步骤"（无则不属于任何计划）
 import { taskOrchestrator } from '@modules/tasks';
-import { withToolTimeout } from './ToolTimeoutWrapper.js';
+import {
+  buildAgentProgressPartial,
+  withToolTimeout,
+  type TimeoutPartialProgress,
+} from './ToolTimeoutWrapper.js';
+import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
 // T3（2026-11-17）：本地查询工具（get_tool_result / session_lookup / list_tool_calls）短路
 import { tryHandleLocalQueryTool } from './localQueryTools';
 // T3 stage 2（2026-11-17）：入口预检守卫（渠道来源 Taint / 用户「拒绝」终态）
@@ -661,9 +666,34 @@ export class ToolExecutionService {
       'tool.name': toolCall.name,
     });
     // 让工具 span 在执行期间**活动**：下游出站（MCP 等）据此注入 traceparent（§6-#6）
+    /**
+     * 2026-12-06（R2-5）：`agent` 长工具超时时回传**超时前的部分进度**。
+     *
+     * 仅 agent 启用：其他工具的进度事件语义各异，不能当作"部分结果"喂回模型。
+     * 环形缓冲只保留最近 20 条，避免长任务无限增长。
+     */
+    const isAgentTool = toolCall.name === TOOL_NAME_CONSTANTS.agent;
+    const recentProgress: Array<{
+      toolUseID: string;
+      data: Record<string, unknown>;
+    }> = [];
+    const progressTap = (progress: {
+      toolUseID: string;
+      data: Record<string, unknown>;
+    }) => {
+      if (isAgentTool) {
+        recentProgress.push(progress);
+        if (recentProgress.length > 20) recentProgress.shift();
+      }
+      opts?.onProgress?.(progress);
+    };
+    const getPartial = isAgentTool
+      ? (): TimeoutPartialProgress | null =>
+          buildAgentProgressPartial(recentProgress)
+      : undefined;
     const runTool = () =>
       runWithActiveSpan(toolSpan, () =>
-        this._executeInternal(toolCall, opts?.onProgress)
+        this._executeInternal(toolCall, progressTap)
       );
     const startedAt = Date.now();
     // #5（2026-09-24）：留存本次结果，供 finally 的耗时构成分解读取（工具自报规模/耗时）
@@ -681,7 +711,7 @@ export class ToolExecutionService {
             toolCall.arguments
           );
           const handled = await ErrorHandler.handleAsync(
-            () => withToolTimeout(runTool, toolCall),
+            () => withToolTimeout(runTool, toolCall, undefined, getPartial),
             retryBudget
           );
           if (!handled.success && retryBudget.maxRetries === 0) {
@@ -711,11 +741,21 @@ export class ToolExecutionService {
           logger.warn('ErrorHandler failed, falling back to direct execution', {
             error: err instanceof Error ? err.message : String(err),
           });
-          latestResult = await withToolTimeout(runTool, toolCall);
+          latestResult = await withToolTimeout(
+            runTool,
+            toolCall,
+            undefined,
+            getPartial
+          );
           return latestResult;
         }
       }
-      const result = await withToolTimeout(runTool, toolCall);
+      const result = await withToolTimeout(
+        runTool,
+        toolCall,
+        undefined,
+        getPartial
+      );
       latestResult = result;
       // Phase 2: 收敛检测
       try {

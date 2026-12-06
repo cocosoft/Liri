@@ -8,6 +8,7 @@
 // ⇒ 外移前先按下表把每条 SSE 行为的可见结果钉住。
 import { afterEach, describe, expect, it } from 'bun:test';
 import { AzureOpenAIProvider } from '../../../src/ai/providers/AzureOpenAIProvider';
+import { ARG_PARSE_ERROR_KEY } from '@openliri/infra/utils/toolContract/argParseError';
 
 const originalFetch = globalThis.fetch;
 
@@ -224,7 +225,13 @@ describe('Azure OpenAI 流式：tool_calls 分片累积', () => {
     ]);
     const { response } = await consume(makeProvider());
     expect(response.tool_calls).toEqual([
-      { id: 'call_x', name: 'f', arguments: { _raw: '{bad' } },
+      {
+        id: 'call_x',
+        name: 'f',
+        arguments: {
+          [ARG_PARSE_ERROR_KEY]: { rawLength: 4, truncated: true },
+        },
+      },
     ]);
   });
 

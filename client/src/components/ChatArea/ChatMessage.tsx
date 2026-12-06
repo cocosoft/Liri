@@ -690,7 +690,9 @@ const ChatMessageMemo = memo(
             )}
 
             {/* 消息内容 */}
-            {isUser ? (
+            {isCompactionSummaryMessage(message) ? (
+              <CompactionSummaryBubble message={message} />
+            ) : isUser ? (
               <div className="text-sm break-words leading-relaxed">
                 <BlockRenderer
                   block={{
@@ -1354,6 +1356,50 @@ function TokenInfoSection({
             )}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * 2026-12-06：压缩摘要消息识别（`session/summary` 事件派生 / 压缩提交写入）。
+ *
+ * 它把早期对话压成一段文字**喂给模型**，不是助手回复 —— 旧实现原样渲染成 3000+ 字
+ * 气泡，并把 `<system-info>` 协议标签直接暴露给用户（真机 `sess-query-1`）。
+ *
+ * 判据：结构化 `metadata.compactionSummary === true`（新数据）；存量数据无标记，
+ * 按派生/投影 id 前缀 `compaction-summary-` / `compacted_` 识别。
+ */
+function isCompactionSummaryMessage(message: Message): boolean {
+  const meta = message.metadata as Record<string, unknown> | undefined;
+  if (meta?.compactionSummary === true) return true;
+  return (
+    message.id.startsWith("compaction-summary-") ||
+    message.id.startsWith("compacted_")
+  );
+}
+
+/** 摘要是模型输入，`<system-info>` 是协议包装 —— 展示前剥掉 */
+function stripSystemInfoTags(text: string): string {
+  return text.replace(/<\/?system-info>/gi, "").trim();
+}
+
+/** 压缩摘要折叠块：默认只显示一行入口，点开可查看摘要正文（排障/追溯用） */
+function CompactionSummaryBubble({ message }: { message: Message }) {
+  const { t } = useTranslation();
+  const text = useMemo(
+    () => stripSystemInfoTags(message.content ?? ""),
+    [message.content],
+  );
+  return (
+    <div className="text-sm break-words max-w-none">
+      <details className="rounded-[10px] border border-gray-400/20 bg-gray-400/[0.04] px-2.5 py-1.5">
+        <summary className="cursor-pointer select-none text-[11px] text-gray-500 dark:text-gray-400">
+          📦 {t("chat.compactionSummary", "历史摘要（已压缩）")}
+        </summary>
+        <pre className="mt-1 max-h-[320px] overflow-y-auto whitespace-pre-wrap break-words text-[11px] leading-relaxed text-gray-600 dark:text-gray-300">
+          {text}
+        </pre>
+      </details>
     </div>
   );
 }

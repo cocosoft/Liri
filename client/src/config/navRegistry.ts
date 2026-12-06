@@ -19,6 +19,7 @@
  */
 
 import type { ComponentType } from "react";
+import { isTauriRuntime } from "@/lib/tauriRuntime";
 import {
   BookOpenIcon,
   BuddyIcon,
@@ -101,6 +102,11 @@ export interface NavEntry {
   badge?: "unread";
   /** 未完全成熟的新能力：true 时渲染 Preview 角标 */
   preview?: boolean;
+  /**
+   * 2026-12-06：仅 Tauri 桌面端可见（浏览器模式隐藏）。
+   * 判定统一走 `lib/tauriRuntime.ts`，在各派生函数的模块门控里执行。
+   */
+  tauriOnly?: boolean;
 }
 
 /**
@@ -273,6 +279,17 @@ export const NAV_ENTRIES: NavEntry[] = [
     homeSection: "tool",
     descKey: "home.card.terminalDesc",
     order: { workbench: 150, home: 60 },
+  },
+  // 2026-12-06：独立浏览器窗口（仅桌面端；浏览器模式下入口不出现）
+  {
+    id: "wb-browser",
+    labelKey: "nav.browser",
+    icon: LinkIcon,
+    path: "/browser",
+    surfaces: ["workbench"],
+    workbenchGroup: "capability",
+    order: { workbench: 160 },
+    tauriOnly: true,
   },
 
   // ── 工作台「接入与凭据」 ────────────────────────────────
@@ -545,7 +562,12 @@ function filterByEnabledModules(
   entries: NavEntry[],
   enabledModuleIds: ReadonlySet<string>,
 ): NavEntry[] {
-  return entries.filter((e) => !e.moduleId || enabledModuleIds.has(e.moduleId));
+  return entries.filter(
+    (e) =>
+      (!e.moduleId || enabledModuleIds.has(e.moduleId)) &&
+      // 2026-12-06：桌面专属入口（如独立浏览器窗口）在浏览器模式下不出现
+      (!e.tauriOnly || isTauriRuntime()),
+  );
 }
 
 /** 由模块列表构造门控集合（避免各调用点各写 `new Set(...)`） */

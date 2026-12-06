@@ -24,6 +24,7 @@ import {
   fetchProjectContext,
 } from "../../services/projectArtifactService";
 import { APP_EVENTS } from "../../constants/events";
+import { registerComposerInsert } from "../../lib/composerBridge";
 import VoiceInputButton, { type VoiceInputHandle } from "../VoiceInputButton";
 import FileAttachmentBar from "./FileAttachmentBar";
 import type { FileAttachmentBarHandle } from "./FileAttachmentBar";
@@ -216,6 +217,22 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
 
   // 草稿持久化（P0-4：setInput 内部已统一走持久化，无 setInputWithDraft 双轨）
   const { input, setInput, clearDraft } = useChatDraft(currentSession?.id);
+
+  // 2026-12-06：独立浏览器窗口「插入输入框」——登记插入函数（卸载自动注销）。
+  // 用 ref 保存最新输入，避免把整个 input 放进 effect 依赖导致每次按键重注册。
+  const inputRef = useRef(input);
+  useEffect(() => {
+    inputRef.current = input;
+  }, [input]);
+  useEffect(
+    () =>
+      registerComposerInsert((text) => {
+        const prev = inputRef.current;
+        setInput(prev.trim() ? `${prev}\n\n${text}` : text);
+        textareaRef.current?.focus();
+      }),
+    [setInput],
+  );
 
   // P2a（2026-12-02）：选择器回显会话最后生效的档位。
   // 只在**会话切换 / 首次加载**时同步；不跟随同一会话内 metadata 的后续变化

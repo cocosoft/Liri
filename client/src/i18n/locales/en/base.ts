@@ -289,6 +289,37 @@ const enBase = {
     office: "Office",
     media: "Media",
     knowledge: "Knowledge",
+    browser: "Browser",
+  },
+  // 2026-12-06: standalone browser window (desktop only; see .trae/specs/tauri-browser-panel.md)
+  browser: {
+    title: "Browser",
+    unsupported: "Desktop only: open this page in the Liri desktop app.",
+    address: "Address",
+    addressPlaceholder: "Enter a URL, e.g. example.com",
+    invalidUrl: "Invalid address: only http/https is supported",
+    open: "Open",
+    opened: "Browser window opened",
+    back: "Back",
+    forward: "Forward",
+    reload: "Reload",
+    read: "Read page",
+    readSuccess: "Page content read ({{chars}} chars)",
+    copy: "Copy text",
+    copySuccess: "Copied",
+    insert: "Insert into chat",
+    insertSuccess: "Inserted into the chat input (not sent)",
+    insertPending:
+      "Chat input is not mounted yet; the text will be inserted once you enter chat",
+    external: "Open in system browser",
+    close: "Close window",
+    closed: "Browser window closed",
+    syncAddress: "Sync current address",
+    untitled: "(untitled)",
+    pageMeta: "{{chars}} chars",
+    truncated: "truncated (max {{max}})",
+    empty:
+      "Click “Read page” to capture the current page content (works for logged-in pages).",
   },
   taskInbox: {
     title: "Tasks",
@@ -972,6 +1003,8 @@ const enBase = {
     processStageLabel: "Process",
     // 2026-12-02 (user decision, option 1): process groups hidden by default
     viewProcess: "View process",
+    // 2026-12-06: compaction summary is internal model history; collapsed by default
+    compactionSummary: "History summary (compacted)",
     processStatsEditedFiles: "{{count}} files edited",
     processStatsReadFiles: "{{count}} files read",
     processStatsSearches: "{{count}} searches",

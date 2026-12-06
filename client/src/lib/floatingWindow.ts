@@ -25,6 +25,9 @@ import {
   saveFloatingGeometry,
   type Rect,
 } from "./floatingGeometry";
+// 2026-12-06：Tauri 运行时判定收敛为单一实现（同时供导航门控使用）
+import { isTauriRuntime } from "./tauriRuntime";
+export { isTauriRuntime };
 
 /** 副窗口 label（Tauri 内唯一） */
 export const FLOATING_WINDOW_LABEL = "floating";
@@ -36,14 +39,6 @@ export const FLOATING_QUERY_KEY = "floating";
 export const FLOATING_GEOMETRY_SAVE_DEBOUNCE_MS = 300;
 
 export type OpenFloatingResult = "opened" | "focused" | "unsupported";
-
-/** 当前是否运行在 Tauri WebView 内 */
-export function isTauriRuntime(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    "__TAURI_INTERNALS__" in (window as unknown as Record<string, unknown>)
-  );
-}
 
 /** 该 `search` 是否为悬浮窗入口（`?floating=1` / `?floating=true`，值无所谓，键存在即可） */
 export function isFloatingEntry(search: string): boolean {

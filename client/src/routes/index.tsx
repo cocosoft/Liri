@@ -112,6 +112,8 @@ const WorkItemsPage = lazy(
 const WorkbenchDirectoryPage = lazy(
   () => import("../components/workbench/WorkbenchDirectoryPage"),
 );
+// 2026-12-06：独立浏览器窗口面板（仅 Tauri 桌面端；入口经 navRegistry 的 tauriOnly 门控）
+const BrowserPage = lazy(() => import("../components/views/BrowserPage"));
 
 /** 完整路由表——**本文件是唯一路由表**：`App.tsx` 仅 `import routes` + `useRoutes(routes)`（App.tsx:15/95），
  *  自身不再定义路由。（2026-09-19 更正：原注释称"App.tsx（33 条）…同名路由 App.tsx 优先（含 AuthGuard）"，
@@ -523,6 +525,16 @@ export const routes: RouteObject[] = [
     element: (
       <AuthGuard>
         <TerminalPage />
+      </AuthGuard>
+    ),
+  },
+
+  // 独立浏览器窗口（2026-12-06，仅桌面端可用；非 Tauri 环境页内显示降级提示）
+  {
+    path: "/browser",
+    element: (
+      <AuthGuard>
+        <BrowserPage />
       </AuthGuard>
     ),
   },

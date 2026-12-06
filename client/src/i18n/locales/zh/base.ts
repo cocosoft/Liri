@@ -961,6 +961,8 @@ const zhBase = {
     viewProcess: "查看过程",
     // 2026-12-06：压缩摘要是喂给模型的内部历史，折叠为一行入口
     compactionSummary: "历史摘要（已压缩）",
+    // 2026-12-06：Tier2 中间轮次裁剪是内部上下文提示，不是用户发言
+    snipBoundary: "历史消息已裁剪",
     processStatsEditedFiles: "编辑 {{count}} 个文件",
     processStatsReadFiles: "读取 {{count}} 个文件",
     processStatsSearches: "搜索 {{count}} 次",

@@ -321,6 +321,11 @@ const ChatMessageMemo = memo(
     const isDark = configTheme === "dark";
     const isUser = message.role === "user";
     const isTool = message.role === "tool";
+    /**
+     * 2026-12-06：Tier2 裁剪提示虽以 `user` 角色注入模型，但**不是用户发言**。
+     * 不得按用户气泡右对齐，也不得给"编辑/删除/回复"等用户消息操作。
+     */
+    const isSnipBoundary = isSnipBoundaryMessage(message);
     /** 2026-11-24：连续孤儿工具结果（setMessages 合并态）—— 走折叠树渲染 */
     const groupedToolResults = useMemo(
       () => (message.role === "tool" ? readGroupedToolResults(message) : []),
@@ -578,8 +583,8 @@ const ChatMessageMemo = memo(
 
     return (
       <div
-        className={`flex w-full items-start gap-3 px-3 py-2 ${isUser ? "justify-end" : "justify-start"}`}
-        onContextMenu={handleContextMenu}
+        className={`flex w-full items-start gap-3 px-3 py-2 ${isUser && !isSnipBoundary ? "justify-end" : "justify-start"}`}
+        onContextMenu={isSnipBoundary ? undefined : handleContextMenu}
       >
         {/* AI 头像（左侧，38px） */}
         {!isUser && !isTool && (
@@ -637,9 +642,11 @@ const ChatMessageMemo = memo(
           {/* 气泡主体 */}
           <div
             className={`px-4 py-2.5 ${
-              isUser
-                ? "bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-gray-100 shadow-sm rounded-2xl rounded-br-md"
-                : isTool
+              isSnipBoundary
+                ? "bg-white dark:bg-gray-800 border border-dashed border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 rounded-xl"
+                : isUser
+                  ? "bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-gray-100 shadow-sm rounded-2xl rounded-br-md"
+                  : isTool
                   ? "bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl"
                   : "bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-2xl rounded-bl-md"
             }`}
@@ -692,6 +699,8 @@ const ChatMessageMemo = memo(
             {/* 消息内容 */}
             {isCompactionSummaryMessage(message) ? (
               <CompactionSummaryBubble message={message} />
+            ) : isSnipBoundary ? (
+              <SnipBoundaryBubble message={message} />
             ) : isUser ? (
               <div className="text-sm break-words leading-relaxed">
                 <BlockRenderer
@@ -730,7 +739,7 @@ const ChatMessageMemo = memo(
           </div>
 
           {/* 底部：时间戳 + 操作按钮（同一行） */}
-          {!message.error && (
+          {!message.error && !isSnipBoundary && (
             <div
               className={`flex items-center gap-2 mt-1 text-[10px] text-gray-400 dark:text-gray-500 ${isUser ? "justify-end flex-row-reverse" : "justify-start"}`}
             >
@@ -1057,8 +1066,8 @@ const ChatMessageMemo = memo(
           )}
         </div>
 
-        {/* 用户头像（右侧，32px） */}
-        {isUser && (
+        {/* 用户头像（右侧，32px；内部裁剪提示不是用户发言，不显示头像） */}
+        {isUser && !isSnipBoundary && (
           <div
             className="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold text-white"
             style={{
@@ -1397,6 +1406,46 @@ function CompactionSummaryBubble({ message }: { message: Message }) {
           📦 {t("chat.compactionSummary", "历史摘要（已压缩）")}
         </summary>
         <pre className="mt-1 max-h-[320px] overflow-y-auto whitespace-pre-wrap break-words text-[11px] leading-relaxed text-gray-600 dark:text-gray-300">
+          {text}
+        </pre>
+      </details>
+    </div>
+  );
+}
+
+/**
+ * Tier2 中间轮次裁剪（`<snip-boundary>`）识别。
+ *
+ * 后端把该提示作为 `role=user` 注入模型上下文；写入会话后，旧前端会把它当作用户
+ * 发言原样渲染（真机 `session_mxa7h10r0a91d1ba17`：用户看到自己"说"了一段
+ * `<snip-boundary>` 协议文本）。这里只做**展示分类**，不影响消息语义与模型输入。
+ */
+function isSnipBoundaryMessage(message: Message): boolean {
+  return (
+    message.role === "user" &&
+    typeof message.content === "string" &&
+    message.content.includes("<snip-boundary>")
+  );
+}
+
+function stripSnipBoundaryTags(text: string): string {
+  return text.replace(/<\/?snip-boundary>/gi, "").trim();
+}
+
+/** 内部裁剪提示：与压缩摘要同款折叠入口，避免协议标签与"用户发言"误导 */
+function SnipBoundaryBubble({ message }: { message: Message }) {
+  const { t } = useTranslation();
+  const text = useMemo(
+    () => stripSnipBoundaryTags(message.content ?? ""),
+    [message.content],
+  );
+  return (
+    <div className="text-sm break-words max-w-none">
+      <details className="rounded-[10px] border border-dashed border-gray-400/30 bg-gray-400/[0.04] px-2.5 py-1.5">
+        <summary className="cursor-pointer select-none text-[11px] text-gray-500 dark:text-gray-400">
+          ✂️ {t("chat.snipBoundary", "历史消息已裁剪")}
+        </summary>
+        <pre className="mt-1 max-h-[240px] overflow-y-auto whitespace-pre-wrap break-words text-[11px] leading-relaxed text-gray-600 dark:text-gray-300">
           {text}
         </pre>
       </details>

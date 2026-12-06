@@ -1005,6 +1005,8 @@ const enBase = {
     viewProcess: "View process",
     // 2026-12-06: compaction summary is internal model history; collapsed by default
     compactionSummary: "History summary (compacted)",
+    // 2026-12-06: Tier2 middle-turn trimming is an internal context notice, not a user message
+    snipBoundary: "Older messages trimmed",
     processStatsEditedFiles: "{{count}} files edited",
     processStatsReadFiles: "{{count}} files read",
     processStatsSearches: "{{count}} searches",

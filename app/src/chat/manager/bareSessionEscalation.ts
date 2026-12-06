@@ -15,6 +15,7 @@ import type { Message } from '@modules/session/types/message.js';
 import type { ChatSession } from '@modules/session/types/session.js';
 
 import {
+  isConsultOnlyIntent,
   isConversationalClosing,
   isDemandGoalIntent,
   isExecutionTaskIntent,
@@ -145,6 +146,15 @@ export async function applyBareSessionEscalation(
   if (!contextId) {
     // 2026-12-06：分流只读**本轮**消息（`lastUserContent` 仍作为编排描述上下文）。
     const routingText = routingUserContent ?? lastUserContent;
+    // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：纯咨询/讨论轮不拉起编排。
+    if (isConsultOnlyIntent(routingText)) {
+      logger.info('pdca:bare_session_escalation_skipped', {
+        sessionId: session.id,
+        reason: 'consult_only',
+        intent: routingText.slice(0, 60),
+      });
+      return true;
+    }
     // 收尾/确认/继续类短句不启动编排（真机："可以了，仅仅是测试验证。" 被当成复杂任务）。
     if (isConversationalClosing(routingText)) {
       logger.info('pdca:bare_session_escalation_skipped', {

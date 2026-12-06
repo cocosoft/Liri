@@ -16,7 +16,9 @@ import {
   hasResearchIntent,
   hasVerifyIntent,
   isCapabilityDirectIntent,
+  isConsultOnlyIntent,
   isConversationalClosing,
+  resolveIntentScope,
 } from '../../src/chat/taskIntent';
 
 // 2026-11-07（真机）：单次能力请求否决编排 —— 识图 / 读文件 / 查版本不该走 PDCA
@@ -165,6 +167,48 @@ describe('hasImageArtifactIntent — 造图意图（2026-11-28）', () => {
     expect(hasImageArtifactIntent('附上一份简历')).toBe(false);
     expect(hasImageArtifactIntent('配上背景音乐')).toBe(false);
     expect(hasImageArtifactIntent('这张配图不错')).toBe(false);
+  });
+});
+
+// 2026-12-06（真机 session_mxbt7dyl9a56812e89）：纯咨询/讨论轮不得自动建项目、起计划。
+describe('isConsultOnlyIntent — 纯咨询/讨论判定', () => {
+  it('真机会话原句 ⇒ 命中', () => {
+    expect(
+      isConsultOnlyIntent(
+        '那有没有更好的解决方案呢？例如：运行时就确定运行环境？【注意，我仅仅是与你沟通，征求意见，并不是请你直接改代码】'
+      )
+    ).toBe(true);
+    expect(
+      isConsultOnlyIntent(
+        'liri如果连安装部署后都不知道所在平台，是不是太弱智了？你在运行过程中，觉得难受，好多是环境影响的？'
+      )
+    ).toBe(true);
+    expect(
+      isConsultOnlyIntent(
+        '这也是为什么与你商量的原因，需要商量，然后分析，我们再想办法解决。要求是从根源上分析。'
+      )
+    ).toBe(true);
+  });
+
+  it('问句形态（纯提问 / 求分析）⇒ 咨询', () => {
+    expect(isConsultOnlyIntent('什么是依赖注入？')).toBe(true);
+    expect(isConsultOnlyIntent('这个测试为什么失败？')).toBe(true);
+    expect(isConsultOnlyIntent('如何实现登录页？')).toBe(true);
+    expect(isConsultOnlyIntent('这个方案可行吗？')).toBe(true);
+  });
+
+  it('显式执行请求 ⇒ 不命中（不得拦住真实任务）', () => {
+    expect(isConsultOnlyIntent('帮我实现一个分页组件')).toBe(false);
+    expect(isConsultOnlyIntent('给我写一个脚本')).toBe(false);
+    expect(isConsultOnlyIntent('请检查项目里有没有未使用依赖')).toBe(false);
+    expect(isConsultOnlyIntent('能不能帮我写一个脚本？')).toBe(false);
+    expect(isConsultOnlyIntent('帮我做个记账软件，分步做完')).toBe(false);
+    expect(isConsultOnlyIntent('')).toBe(false);
+  });
+
+  it('resolveIntentScope 映射一致', () => {
+    expect(resolveIntentScope('需要商量，先分析')).toBe('consult');
+    expect(resolveIntentScope('帮我实现分页组件')).toBe('execute');
   });
 });
 

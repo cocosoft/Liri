@@ -215,6 +215,23 @@ describe('裸会话升级判定（外移自 finalize）', () => {
     expect(capture.escalation).toBeUndefined();
   });
 
+  // 2026-12-06（真机 session_mxbt7dyl9a56812e89）：纯咨询/讨论轮不得启动编排。
+  it('纯咨询/问句 ⇒ 不升级（即使含"测试"等执行词）', async () => {
+    const capture = await decide({
+      userContents: [STRONG_FIRST, '这个测试为什么失败？'],
+      recentUserText: '这个测试为什么失败？',
+    });
+    expect(capture.escalation).toBeUndefined();
+  });
+
+  it('问句形态的显式执行请求 ⇒ 仍升级', async () => {
+    const capture = await decide({
+      userContents: [STRONG_FIRST, '能不能帮我写一个脚本？'],
+      recentUserText: '能不能帮我写一个脚本？',
+    });
+    expect(capture.escalation).toBeDefined();
+  });
+
   // 2026-11-18 真机 `session_mwkthat73b80a6724f`：等待审批收尾时正文被追加系统提示语
   // （`⏸ 有工具调用正在等待你的审批…`）⇒ 旧闸门因"正文非空"放行，用该提示语当任务描述
   // 建出无关项目 + 阶段链 PDCA。此处锁住结构化否决位。

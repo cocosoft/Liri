@@ -98,6 +98,44 @@ export function isConversationalClosing(text: string): boolean {
 }
 
 /**
+ * 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：**纯咨询 / 仅讨论**意图判定。
+ *
+ * 现场：用户说「我仅仅是与你沟通，征求意见，并不是请你直接改代码」「需要商量，然后分析」，
+ * 系统仍自动建项目并产出 PRD（计划 `plan_mxbtxg79_cd19`）。
+ *
+ * 判据（消息意图分类，非状态判断；与 `isConversationalClosing` 同族）：
+ *  ① 显式执行请求（`帮我/请/我要 + 动词`）优先 ⇒ execute；
+ *  ② 显式咨询措辞（沟通/征求意见/先商量/不要改代码/从根源上分析…）⇒ consult；
+ *  ③ 问句形态（`?` / 是不是 / 为什么 / 怎么 / 如何…）⇒ consult。
+ *
+ * 误判代价 = 留在普通对话循环（仍可用 `/goal start` 显式编排），所以判定偏保守。
+ */
+const EXPLICIT_ACTION_REQUEST =
+  /(?:帮我|帮忙|给我|请|我要|我想)[\s\S]{0,8}(?:做|开发|写|创建|实现|搭建|建|修复|修改|检查|验证|跑|执行|生成|设计)/;
+
+const CONSULT_ONLY_SIGNAL =
+  /(?:仅仅是?与你(?:沟通|讨论|聊聊)|只是(?:和你|与你)?(?:沟通|讨论|聊聊|商量)|征求意见|(?:需要|先|要)商量|先讨论|先分析|从根源上分析|不要(?:直接)?改代码|别(?:直接)?改代码|不是请你(?:直接)?改代码|先别(?:改|动)(?:代码)?|只要(?:方案|建议|分析)|不要(?:执行|动手))/;
+
+const QUESTION_SHAPE =
+  /[?？]\s*$|(?:是不是|有没有|能不能|可不可以|为什么|怎么|如何|是否|要不要|该不该)/;
+
+export function isConsultOnlyIntent(text: string): boolean {
+  if (!text) return false;
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (isStrongBuildIntent(trimmed) || EXPLICIT_ACTION_REQUEST.test(trimmed)) {
+    return false;
+  }
+  if (CONSULT_ONLY_SIGNAL.test(trimmed)) return true;
+  return QUESTION_SHAPE.test(trimmed);
+}
+
+/** 解析本轮意图范围（供 `session.metadata.intentScope` 持久化） */
+export function resolveIntentScope(text: string): 'consult' | 'execute' {
+  return isConsultOnlyIntent(text) ? 'consult' : 'execute';
+}
+
+/**
  * 取消息列表最后一条非空 user 文本（供工具类别裁剪等场景读"本轮用户意图"）。
  * 找不到返回空串。
  */

@@ -356,3 +356,46 @@ describe('2026-12-06：收尾短句不建项目、不 launch（routingUserConten
     expect(calls).toHaveLength(0);
   });
 });
+
+// 2026-12-06（真机 session_mxbt7dyl9a56812e89）：纯咨询/讨论轮不得启动编排。
+describe('maybeLaunch：纯咨询轮不启动编排', () => {
+  const makeConsultSession = () =>
+    makeSession([
+      { role: 'user', content: '这个测试为什么失败？' },
+      { role: 'assistant', content: '可能是环境问题。' },
+    ]);
+
+  it('咨询/问句 ⇒ launcher 不被调用', async () => {
+    const calls: string[] = [];
+    const coordinator = new PdcaLaunchCoordinator(
+      makeDeps({ launcher: makeLauncher(calls) })
+    );
+
+    coordinator.maybeLaunch(
+      makeConsultSession(),
+      '可能是环境问题。',
+      'proj-consult',
+      '这个测试为什么失败？'
+    );
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(calls).toHaveLength(0);
+  });
+
+  it('显式执行请求 ⇒ 仍调用 launcher', async () => {
+    const calls: string[] = [];
+    const coordinator = new PdcaLaunchCoordinator(
+      makeDeps({ launcher: makeLauncher(calls) })
+    );
+
+    coordinator.maybeLaunch(
+      makeConsultSession(),
+      '好的，我开始实现。',
+      'proj-exec',
+      '帮我实现一个分页组件'
+    );
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(calls).toHaveLength(1);
+  });
+});

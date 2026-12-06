@@ -60,6 +60,18 @@ export interface SessionMetadata {
   domain?: string;
 
   /**
+   * 会话级**意图范围**（2026-12-06，会话 `session_mxbt7dyl9a56812e89`）。
+   *
+   * `consult`：本轮是只讨论 / 要方案 / 让先分析 —— 不得自动建项目、起计划或写产物；
+   * `execute`：正常任务分流（默认）。
+   *
+   * 写入点：`chat/manager/streamFinalize.ts` 收尾时按最后一条 user 文本判定并持久化；
+   * 读取点：`pdcaLaunch`（maybeLaunch / escalateViaBareSession）与自动建项目闸门。
+   * 下游只读本标记，不重复做文本判定（CS02）。
+   */
+  intentScope?: 'consult' | 'execute';
+
+  /**
    * **预留**（2026-10-22）：由 `effortLevel` 推导的思考预算（token）。
    * 当前无 provider 消费，仅随会话元数据落库，供后续 thinking 接线使用。
    */

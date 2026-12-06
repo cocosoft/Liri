@@ -177,6 +177,11 @@ export interface OrchIntelligencePort {
       resources: unknown,
       priority: number
     ): unknown;
+    /**
+     * B4（2026-12-06）：释放本工作项持有的资源（此前端口只暴露 request ⇒ 资源锁只进不出）。
+     * 与 `requestResource` 对称；是否真正释放由实现按"持有者 = 传入 workItemId"校验。
+     */
+    releaseResource(resource: string, workItemId: string): void;
     getResourceStatus(): unknown;
   };
 }

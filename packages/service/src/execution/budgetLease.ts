@@ -1,6 +1,9 @@
 /**
  * Budget Lease · **判定内核**（P5-6，2026-10-28）
  *
+ * @deprecated B4（2026-12-06）：全仓**无生产消费者**（仅单测 + `execution/index.ts` 再导出）。
+ *   保留而非删除（会话预算关键域，CD07）；待「并发子执行预算让渡」落地时重新评估接线或退役。
+ *
  * 规格：`.trae/specs/p5-runtime-hardening-specs.md` §2。
  *
  * ## 现状与要补的缺口

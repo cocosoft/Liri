@@ -470,3 +470,10 @@ taskMappings:
     requiredCapabilities: []
     optionalCapabilities: []
     sortOrder: 19
+
+  # 2026-12-06（R1-4）：上下文压缩/摘要独立路由。
+  # 摘要只需文本生成能力，不强制工具调用（否则会误伤轻量摘要模型）。
+  - taskType: summary
+    requiredCapabilities: []
+    optionalCapabilities: ["streaming"]
+    sortOrder: 20

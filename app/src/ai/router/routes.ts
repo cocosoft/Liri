@@ -40,6 +40,8 @@ export const RouteKey = {
   RERANKING: 'reranking',
   AGENT: 'agent',
   SCHEDULED: 'scheduled',
+  /** 上下文压缩 / 会话摘要（独立模型路由，避免慢模型拖垮 Tier3） */
+  SUMMARY: 'summary',
   TRANSLATION: 'translation',
   CODING: 'coding',
   /** Goal-based Loop 执行器 */
@@ -67,6 +69,7 @@ export const ROUTE_TO_TASK: Record<RouteKey, TaskType> = {
   [RouteKey.RERANKING]: 'reranking',
   [RouteKey.AGENT]: 'agent',
   [RouteKey.SCHEDULED]: 'scheduled',
+  [RouteKey.SUMMARY]: 'summary',
   [RouteKey.TRANSLATION]: 'translation',
   [RouteKey.CODING]: 'coding',
   [RouteKey.GOAL_EXECUTOR]: 'agent',

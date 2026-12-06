@@ -5,7 +5,11 @@
  * （WARNING = 0.75 / CRITICAL = 0.92，零新增常量）。纯函数，覆盖阈值与边界。
  */
 import { describe, test, expect } from 'bun:test';
-import { evaluateGoalDeviation } from '../../../src/tasks/review/GoalDeviation';
+import {
+  evaluateGoalDeviation,
+  evaluateGoalReviewDeviation,
+  REVIEW_DEVIATION_THRESHOLDS,
+} from '../../../src/tasks/review/GoalDeviation';
 import { UNIFIED_THRESHOLDS } from '@modules/tokenBudget/BudgetPolicy';
 
 describe('evaluateGoalDeviation（纯函数：turn 预算消耗速率）', () => {
@@ -92,5 +96,81 @@ describe('evaluateGoalDeviation（纯函数：turn 预算消耗速率）', () =>
     ]);
     expect(findings.map((f) => f.stage)).toEqual(['warn', 'crit']);
     expect(findings.map((f) => f.severity)).toEqual(['warning', 'critical']);
+  });
+});
+
+/**
+ * B3（2026-12-06）：评审质量维度（失败率 = 1 - passRate）。
+ * 与 turn 预算维度同文件、同纯函数约定；阈值见 `REVIEW_DEVIATION_THRESHOLDS`。
+ */
+describe('evaluateGoalReviewDeviation（纯函数：评审质量失败率）', () => {
+  test('阈值取值（0.25 / 0.5；与预算阈值语义相反，不复用）', () => {
+    expect(REVIEW_DEVIATION_THRESHOLDS.WARNING).toBe(0.25);
+    expect(REVIEW_DEVIATION_THRESHOLDS.CRITICAL).toBe(0.5);
+  });
+
+  test('空样本 ⇒ 无发现', () => {
+    expect(evaluateGoalReviewDeviation([])).toEqual([]);
+  });
+
+  test('passRate 非法（null / NaN / 越界）⇒ 跳过，不臆测', () => {
+    expect(
+      evaluateGoalReviewDeviation([
+        { stage: 'a', passRate: null },
+        { stage: 'b', passRate: Number.NaN },
+        { stage: 'c', passRate: -0.1 },
+        { stage: 'd', passRate: 1.1 },
+      ])
+    ).toEqual([]);
+  });
+
+  test('失败率 < WARNING(0.25) ⇒ 不产出', () => {
+    expect(
+      evaluateGoalReviewDeviation([{ stage: 'a', passRate: 0.8 }])
+    ).toEqual([]);
+  });
+
+  test('失败率恰达 WARNING(0.25) ⇒ warning（边界含等号）', () => {
+    const findings = evaluateGoalReviewDeviation([
+      { stage: 'a', passRate: 0.75 },
+    ]);
+    expect(findings).toEqual([
+      { stage: 'a', passRate: 0.75, failureRate: 0.25, severity: 'warning' },
+    ]);
+  });
+
+  test('失败率恰达 CRITICAL(0.5) ⇒ critical（边界含等号）', () => {
+    const findings = evaluateGoalReviewDeviation([
+      { stage: 'a', passRate: 0.5 },
+    ]);
+    expect(findings[0].severity).toBe('critical');
+  });
+
+  test('同 stage 多样本 ⇒ 取平均通过率（不按最后一条覆盖）', () => {
+    const findings = evaluateGoalReviewDeviation([
+      { stage: 'a', passRate: 1 },
+      { stage: 'a', passRate: 0.5 },
+    ]);
+    expect(findings).toHaveLength(1);
+    expect(findings[0].passRate).toBeCloseTo(0.75, 6);
+    expect(findings[0].failureRate).toBeCloseTo(0.25, 6);
+    expect(findings[0].severity).toBe('warning');
+  });
+
+  test('converged === 0（明确未收敛）⇒ 即使通过率高也判 critical', () => {
+    const findings = evaluateGoalReviewDeviation([
+      { stage: 'a', passRate: 0.95, converged: 0 },
+    ]);
+    expect(findings[0].severity).toBe('critical');
+  });
+
+  test('converged 1 / null 不额外升级（仍按失败率分层）', () => {
+    const findings = evaluateGoalReviewDeviation([
+      { stage: 'a', passRate: 0.95, converged: 1 },
+      { stage: 'b', passRate: 0.6, converged: null },
+    ]);
+    expect(findings.map((f) => [f.stage, f.severity])).toEqual([
+      ['b', 'warning'],
+    ]);
   });
 });

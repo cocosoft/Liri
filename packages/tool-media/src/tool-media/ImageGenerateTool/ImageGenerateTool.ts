@@ -258,10 +258,44 @@ export function normalizeImageSize(params: {
   return `${width}x${height}`;
 }
 
+/**
+ * 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：生图尺寸**像素上限预检**（纯函数）。
+ *
+ * 现场：`size:"1088x1920"` = 2,088,960 像素，超过供应商上限 2,073,600 ⇒ 服务端 400，
+ * 白跑一次（可能已计费）。现在在调用前用模型配置的 `maxPixels` 拦截。
+ *
+ * 返回 `null` ⇒ 未超限 / 未配置 / 尺寸不可解析（不臆造上限）。
+ */
+export function describePixelLimitViolation(params: {
+  size: string;
+  maxPixels: number;
+  model: string;
+}): string | null {
+  const m = /^(\d+)\s*x\s*(\d+)$/i.exec(params.size.trim());
+  if (!m) return null;
+  const pixels = Number(m[1]) * Number(m[2]);
+  if (!(params.maxPixels > 0) || pixels <= params.maxPixels) return null;
+  return (
+    `请求尺寸 ${params.size}（${pixels} 像素）超过模型「${params.model}」的上限 ` +
+    `${params.maxPixels} 像素，已取消本次生成。` +
+    '请改用更小的 size 或 aspectRatio；上限可在「模型管理」中为生图模型配置。'
+  );
+}
+
 export interface TopUpImageItem {
   url: string;
   provider: string;
 }
+
+/**
+ * 应用层注入的「模型像素上限」读取器。
+ *
+ * 为什么用注入：packages 不得反向依赖 `app/src`（`lint:package-independence`），
+ * 而 `model_registry.max_pixels` 的读取属于应用层（`@modules/ai`）。
+ */
+export type ImageMaxPixelsResolver = (
+  modelRef: string | undefined
+) => Promise<{ maxPixels: number; label: string } | null>;
 
 export interface TopUpGenerationResult {
   success: boolean;
@@ -324,6 +358,14 @@ export async function topUpMissingImages(params: {
 
 export class ImageGenerateTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.image_generate;
+
+  /** 应用层注入（见 `ImageMaxPixelsResolver`）；未注入 ⇒ 不做像素预检 */
+  private static maxPixelsResolver: ImageMaxPixelsResolver | null = null;
+
+  /** 由应用启动接线调用（幂等；传 null 可卸载） */
+  static setMaxPixelsResolver(resolver: ImageMaxPixelsResolver | null): void {
+    ImageGenerateTool.maxPixelsResolver = resolver;
+  }
 
   description =
     'Generate AI images from text descriptions (prompts). Use this when the user ' +
@@ -581,6 +623,28 @@ export class ImageGenerateTool extends BaseTool {
         };
       }
 
+      // 2026-12-06：调用前像素上限预检（模型级 maxPixels；未配置则跳过）
+      const pixelLimitError = await this.checkPixelLimit(
+        params,
+        normalizeImageSize({
+          aspectRatio: params.aspectRatio,
+          size: params.size,
+        })
+      );
+      if (pixelLimitError) {
+        logger.warn('ImageGenerateTool · 尺寸超过模型像素上限，未发起生成', {
+          size: params.size,
+          aspectRatio: params.aspectRatio,
+          model: params.model,
+        });
+        otel.endSpan(span, SpanStatusCode.ERROR, 'pixel limit exceeded');
+        return {
+          success: false,
+          error: pixelLimitError,
+          failureKind: 'tool_error',
+        };
+      }
+
       // P3-1: 分辨率自动推断（参照 openclaw）
       // 如果有输入参考图且未指定 resolution，自动从图片尺寸推断
       if (!(params as any).resolution && (params as any).inputImage) {
@@ -644,6 +708,38 @@ export class ImageGenerateTool extends BaseTool {
         error: `Failed to generate image: ${errorMsg}`,
         failureKind: classifyImageGenerationFailure(errorMsg),
       };
+    }
+  }
+
+  /**
+   * 2026-12-06：按模型配置的 `maxPixels` 做**调用前**像素上限预检。
+   *
+   * 数据来源：`model_registry.max_pixels`（DB 唯一事实源；`0` = 未配置 ⇒ 不预检）。
+   * 读取失败不阻断生成（本地 DB 读取异常不应让生图整体不可用），仅留痕。
+   */
+  private async checkPixelLimit(
+    params: ImageGenerateParams,
+    size?: string
+  ): Promise<string | null> {
+    if (!size) return null;
+    const resolver = ImageGenerateTool.maxPixelsResolver;
+    if (!resolver) return null;
+    try {
+      const ref =
+        params.model || (await resolveModelRoute(RouteKey.IMAGE_GENERATE));
+      const limit = await resolver(ref);
+      if (!limit || !(limit.maxPixels > 0)) return null;
+      return describePixelLimitViolation({
+        size,
+        maxPixels: limit.maxPixels,
+        model: limit.label,
+      });
+    } catch (err) {
+      logger.warn('ImageGenerateTool · 像素上限预检读取失败（跳过）', {
+        model: params.model,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return null;
     }
   }
 

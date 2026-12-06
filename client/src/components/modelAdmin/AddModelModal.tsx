@@ -16,6 +16,8 @@ interface AddModelFormData {
   providerId: string;
   contextWindow: number;
   maxOutputTokens: number;
+  /** 生图单张最大像素数（0 = 未配置） */
+  maxPixels: number;
   inputCostPerMillion: number;
   outputCostPerMillion: number;
   cacheReadCostPerMillion: number;
@@ -59,6 +61,7 @@ export default function AddModelModal({
     providerId: providers.length > 0 ? providers[0].id : "",
     contextWindow: 200000,
     maxOutputTokens: 4096,
+    maxPixels: 0,
     inputCostPerMillion: 0,
     outputCostPerMillion: 0,
     cacheReadCostPerMillion: 0,
@@ -175,6 +178,26 @@ export default function AddModelModal({
                 className={inputCls}
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              {t("model.maxPixelsLabel")}
+            </label>
+            <input
+              type="number"
+              value={form.maxPixels}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  maxPixels: parseInt(e.target.value) || 0,
+                })
+              }
+              className={inputCls}
+            />
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+              {t("model.maxPixelsHint")}
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

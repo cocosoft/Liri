@@ -574,6 +574,9 @@ const zhSettings = {
     modelCapabilitiesPlaceholder: "如: embedding, streaming, reranking",
     modelCapabilitiesHint:
       "可选: streaming, function_calling, vision, thinking, tool_use, embedding, image_generation, video_generation, text_to_speech, speech_recognition, reranking, code_execution 等",
+    modelMaxPixelsLabel: "生图最大像素",
+    modelMaxPixelsHint:
+      "单张图片宽×高的上限（如 2073600）；留空/0 表示不预检，交由供应商校验",
     modelSaving: "保存中...",
     networkStatus: "网络状态",
     neverUsed: "从未使用",

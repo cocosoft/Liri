@@ -135,6 +135,7 @@ import {
   createPushNotificationTool as buildPushNotificationTool,
   createSubscribePRTool as buildSubscribePRTool,
 } from './kairosNotificationFactories.js';
+import { installImagePixelLimitResolver } from './imagePixelLimitResolver.js';
 
 /**
  * 内置工具构造表（**唯一来源**）。
@@ -234,7 +235,11 @@ export const BUILTIN_TOOL_FACTORIES = {
   // ── 媒体 ──
   createImageTool: () => new ImageTool(),
   createImageAnalysisTool: () => new ImageAnalysisTool(),
-  createImageGenerateTool: () => new ImageGenerateTool(),
+  createImageGenerateTool: () => {
+    // 2026-12-06：创建时注入应用层 maxPixels 读取器（packages 不得反向依赖 app/src）
+    installImagePixelLimitResolver();
+    return new ImageGenerateTool();
+  },
   createImageSvgTool: () => new ImageSvgTool(),
   createImageDisplayTool: () => new ImageDisplayTool(),
   createVideoTool: () => new VideoTool(),

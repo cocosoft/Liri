@@ -7,7 +7,11 @@ import type { Plugin, PluginMetadata } from '../types';
 import { PluginStatus } from '../types/Plugin.js';
 import type { IPluginAPI } from '../api/PluginAPI.js';
 import { getLogger } from '@openliri/infra/monitoring';
-import { ImageGenerateTool, ImageAnalysisTool } from '@modules/tools';
+import {
+  ImageGenerateTool,
+  ImageAnalysisTool,
+  installImagePixelLimitResolver,
+} from '@modules/tools';
 import type { ToolUseContext } from '../../tools/types/ToolUseContext';
 
 const logger = getLogger('plugins:bundled:mediaPlugin');
@@ -54,6 +58,8 @@ export class MediaPlugin implements Plugin {
   }
 
   async initialize(): Promise<void> {
+    // 2026-12-06：插件路径也需注入像素上限读取器（幂等；放进 initialize 避免模块初始化顺序问题）
+    installImagePixelLimitResolver();
     this._imageGenerateTool = new ImageGenerateTool();
     this._imageAnalysisTool = new ImageAnalysisTool();
     logger.info('[MediaPlugin] 多媒体工具已创建');

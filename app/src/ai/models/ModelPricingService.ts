@@ -72,6 +72,7 @@ const COLUMN_MAP: Record<string, string> = {
   display_name: 'displayName',
   context_window: 'contextWindow',
   max_output_tokens: 'maxOutputTokens',
+  max_pixels: 'maxPixels',
   input_price: 'inputCostPerMillion',
   output_price: 'outputCostPerMillion',
   cache_read_price: 'cacheReadCostPerMillion',
@@ -99,6 +100,12 @@ export interface ModelPricingRecord {
   displayName: string;
   contextWindow: number;
   maxOutputTokens: number;
+  /**
+   * 生图单张最大像素数（宽 × 高）。
+   * `0` = 未配置（不做本地预检，交由供应商校验）。
+   * 2026-12-06：真机请求 1088×1920（2,088,960 像素）被供应商 400 拒绝 ⇒ 需要模型级上限。
+   */
+  maxPixels: number;
   capabilities: string[];
   /** JSON: {"firstParty":"gpt-4o","openai":"gpt-4o"} */
   providerMappings: Record<string, string>;
@@ -127,6 +134,8 @@ export interface UpsertPricingParams {
   displayName?: string;
   contextWindow?: number;
   maxOutputTokens?: number;
+  /** 生图单张最大像素数；`0`/缺省 = 未配置 */
+  maxPixels?: number;
   capabilities?: string[];
   providerMappings?: Record<string, string>;
   inputCostPerMillion: number;
@@ -176,6 +185,7 @@ function rowToRecord(row: Record<string, unknown>): ModelPricingRecord {
     displayName: row.display_name as string,
     contextWindow: (row.context_window as number) || 200000,
     maxOutputTokens: (row.max_output_tokens as number) || 8192,
+    maxPixels: (row.max_pixels as number) || 0,
     capabilities,
     providerMappings,
     inputCostPerMillion: (row.input_price as number) || 0,
@@ -342,6 +352,7 @@ export class ModelPricingService {
           display_name       TEXT NOT NULL DEFAULT '',
           context_window     INTEGER NOT NULL DEFAULT 200000,
           max_output_tokens  INTEGER NOT NULL DEFAULT 8192,
+          max_pixels         INTEGER NOT NULL DEFAULT 0,
           capabilities       TEXT NOT NULL DEFAULT '[]',
           provider_mappings  TEXT NOT NULL DEFAULT '{}',
           input_price        REAL NOT NULL DEFAULT 0,
@@ -365,6 +376,14 @@ export class ModelPricingService {
           if (err) reject(err);
           else resolve();
         }
+      );
+    });
+
+    // 兼容旧列：生图最大像素（0 = 未配置）
+    await new Promise<void>((resolve) => {
+      this.db!.run(
+        `ALTER TABLE ${REGISTRY_TABLE} ADD COLUMN max_pixels INTEGER NOT NULL DEFAULT 0`,
+        () => resolve()
       );
     });
 
@@ -759,6 +778,7 @@ export class ModelPricingService {
         this.db!.run(
           `UPDATE ${REGISTRY_TABLE} SET
            display_name = ?, context_window = ?, max_output_tokens = ?,
+           max_pixels = ?,
            capabilities = ?, provider_mappings = ?,
            input_price = ?, output_price = ?,
            cache_read_price = ?, cache_write_price = ?,
@@ -770,6 +790,7 @@ export class ModelPricingService {
             params.displayName || existing.displayName,
             params.contextWindow ?? existing.contextWindow,
             params.maxOutputTokens ?? existing.maxOutputTokens,
+            params.maxPixels ?? existing.maxPixels ?? 0,
             capabilities,
             providerMappings,
             params.inputCostPerMillion ?? existing.inputCostPerMillion ?? 0,
@@ -847,18 +868,19 @@ export class ModelPricingService {
         this.db!.run(
           `INSERT INTO ${REGISTRY_TABLE}
            (id, model_id, display_name, context_window, max_output_tokens,
-            capabilities, provider_mappings,
+            max_pixels, capabilities, provider_mappings,
             input_price, output_price, cache_read_price, cache_write_price,
             cost_multiplier, pricing_source,
             provider_id, billing_mode, price_per_request, time_based_pricing,
             enabled, is_custom, created_at, updated_at, owner_key)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
           [
             id,
             params.modelId,
             params.displayName || params.modelId,
             params.contextWindow ?? 200000,
             params.maxOutputTokens ?? 8192,
+            params.maxPixels ?? 0,
             capabilities,
             providerMappings,
             params.inputCostPerMillion,

@@ -87,6 +87,8 @@ function ProviderPage() {
   const [editMetaId, setEditMetaId] = useState<string | null>(null);
   const [editingModelId, setEditingModelId] = useState<string | null>(null);
   const [editCaps, setEditCaps] = useState("");
+  /** 生图单张最大像素数（字符串态便于输入；空/0 = 未配置） */
+  const [editMaxPixels, setEditMaxPixels] = useState("");
   const [savingModel, setSavingModel] = useState(false);
   const [fetchedModels, setFetchedModels] = useState<FetchedModel[] | null>(
     null,
@@ -255,6 +257,7 @@ function ProviderPage() {
 
   const handleStartEditModel = useCallback((model: ModelInfo) => {
     setEditingModelId(model.id);
+    setEditMaxPixels(model.maxPixels ? String(model.maxPixels) : "");
     // capabilities 不直接在 ModelInfo 中，用 type 兜底
     setEditCaps(
       model.type === "embedding"
@@ -279,6 +282,8 @@ function ProviderPage() {
         .filter(Boolean);
       await updateModel(editingModelId, {
         capabilities: caps.length > 0 ? caps : undefined,
+        // 0 / 空 ⇒ 清除上限（不预检）
+        maxPixels: editMaxPixels.trim() ? parseInt(editMaxPixels, 10) || 0 : 0,
       });
       setEditingModelId(null);
     } catch {
@@ -286,7 +291,7 @@ function ProviderPage() {
     } finally {
       setSavingModel(false);
     }
-  }, [editingModelId, editCaps, updateModel]);
+  }, [editingModelId, editCaps, editMaxPixels, updateModel]);
 
   const handleCancelEditModel = useCallback(() => {
     setEditingModelId(null);
@@ -346,6 +351,7 @@ function ProviderPage() {
       providerId: string;
       contextWindow: number;
       maxOutputTokens: number;
+      maxPixels: number;
       inputCostPerMillion: number;
       outputCostPerMillion: number;
       cacheReadCostPerMillion: number;
@@ -1200,6 +1206,21 @@ function ProviderPage() {
                     />
                     <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
                       {t("settings.modelCapabilitiesHint")}
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                      {t("settings.modelMaxPixelsLabel")}
+                    </label>
+                    <input
+                      type="number"
+                      value={editMaxPixels}
+                      onChange={(e) => setEditMaxPixels(e.target.value)}
+                      placeholder="2073600"
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                    />
+                    <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                      {t("settings.modelMaxPixelsHint")}
                     </p>
                   </div>
                   <div className="flex justify-end gap-3 pt-2">

@@ -597,6 +597,9 @@ const enSettings = {
     modelCapabilitiesPlaceholder: "e.g. embedding, streaming, reranking",
     modelCapabilitiesHint:
       "Available: streaming, function_calling, vision, thinking, tool_use, embedding, image_generation, video_generation, text_to_speech, speech_recognition, reranking, code_execution, etc.",
+    modelMaxPixelsLabel: "Max Image Pixels",
+    modelMaxPixelsHint:
+      "Max width × height per image (e.g. 2073600); empty/0 = no local pre-check (provider validates)",
     modelSaving: "Saving...",
     networkStatus: "Network Status",
     neverUsed: "Never used",

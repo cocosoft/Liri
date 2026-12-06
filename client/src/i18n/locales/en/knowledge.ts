@@ -1136,6 +1136,9 @@ const enKnowledge = {
     displayNameLabel: "Display Name",
     contextWindowLabel: "Context Window",
     maxOutputTokensLabel: "Max Output Tokens",
+    maxPixelsLabel: "Max Image Pixels",
+    maxPixelsHint:
+      "Max width × height per image; 0 or empty = no local pre-check (provider validates)",
     pricingLabel: "Pricing ($ / 1M tokens)",
     inputPriceLabel: "Input",
     outputPriceLabel: "Output",

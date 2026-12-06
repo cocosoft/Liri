@@ -76,6 +76,7 @@ export async function handleListModels(
           outputCostPerMillion: number;
           cacheReadCostPerMillion: number;
           cacheWriteCostPerMillion: number;
+          maxPixels?: number;
           billingMode?: string;
           pricePerRequest?: number;
           timeBasedPricing?: unknown[];
@@ -95,6 +96,8 @@ export async function handleListModels(
       context_length: number;
       enabled: boolean;
       requiresAuth: boolean;
+      /** 生图单张最大像素数（0/缺省 = 未配置） */
+      maxPixels?: number;
       pricing?: {
         inputPer1M: number;
         outputPer1M: number;
@@ -183,6 +186,7 @@ export async function handleListModels(
         context_length: getModelContextWindow(pr.modelId),
         enabled:
           pr.enabled !== undefined ? pr.enabled : matchingProvider.isActive,
+        ...(pr.maxPixels ? { maxPixels: pr.maxPixels } : {}),
         pricing: {
           inputPer1M: pr.inputCostPerMillion,
           outputPer1M: pr.outputCostPerMillion,

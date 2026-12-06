@@ -61,7 +61,14 @@ export interface AutoReplyRuleDto {
 /** 规则写入载荷（`registerRule` / `updateRule` 的入参；`id` 由实现侧生成） */
 export type AutoReplyRuleInput = Omit<AutoReplyRuleDto, 'id'>;
 
-/** 自动回复端口（5 个方法 = handler 的**实际调用面**；实现侧方法均为**同步**） */
+/** 规则执行结果（`process` 的返回；M1，2026-12-06） */
+export interface AutoReplyProcessResult {
+  handled: boolean;
+  /** 命中时的文本回复（v1 仅文本；由渠道管线统一发送） */
+  response?: string;
+}
+
+/** 自动回复端口（6 个方法 = handler 的**实际调用面**；实现侧方法均为**同步**，`process` 为异步） */
 export interface AutoReplyPort {
   /** 规则列表（按 `priority` 降序，同 app 层 `getAllRules()`） */
   getAllRules(): AutoReplyRuleDto[];
@@ -76,4 +83,13 @@ export interface AutoReplyPort {
   ): AutoReplyRuleDto | null;
   /** 删除规则，返回是否命中 */
   deleteRule(ruleId: string): boolean;
+  /**
+   * 对一条渠道入站消息执行规则匹配（M1，2026-12-06）。
+   * 命中 ⇒ `{ handled: true, response }`；未命中 / 引擎关闭 ⇒ `{ handled: false }`。
+   */
+  process(
+    message: string,
+    channel: string,
+    sender: string
+  ): Promise<AutoReplyProcessResult>;
 }

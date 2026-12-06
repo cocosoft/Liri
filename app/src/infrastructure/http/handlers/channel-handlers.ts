@@ -32,6 +32,7 @@ import {
   isChannelDroppedByBuild,
 } from '@modules/channels/ChannelCatalog';
 import type { IChannelPlugin } from '@modules/channels/types/IChannel';
+import type { PreChatHook } from '@modules/channels/routing/messageRouterContract';
 import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 import { feature as buildFeature } from 'bun:bundle';
 
@@ -63,6 +64,27 @@ async function getDisplayOptions(channelId: string): Promise<{
   const { credentials, unreadableFields } =
     ChannelSecretStore.getInstance().getForDisplay(channelId);
   return { config: credentials, unreadableFields };
+}
+
+/**
+ * M1（2026-12-06）：自动回复接入渠道入站前的预处理钩子（方案 `.trae/specs/auto-reply-channel-integration.md`）。
+ *
+ * - 规则匹配/回复由 `AutoReplyEngine` 承担，经服务层端口取用（`channels` 包不 import app，D2）；
+ * - v1 仅 DM（决策 3）：`isDirectMessage === false` 的群聊不触发；渠道未标注时按 DM 处理；
+ * - 返回 `handled=true` 时由路由管线统一 `onOutbound` 发送并**短路**（不建会话，D3）；
+ * - 异常不在此吞掉 —— 由路由管线 fail-open 继续对话（D4）。
+ */
+async function buildPreChatAutoReplyHook(): Promise<PreChatHook> {
+  const port = await getCoreAPI().getAutoReplyPort();
+  return async (ctx) => {
+    if (ctx.metadata?.['isDirectMessage'] === false) {
+      return { handled: false };
+    }
+    const result = await port.process(ctx.content, ctx.channel, ctx.senderId);
+    return result.handled && result.response
+      ? { handled: true, response: result.response }
+      : { handled: false };
+  };
 }
 
 // 通道动态注册元信息统一取自 `channels/channelCatalog.ts`（单一事实源）
@@ -686,6 +708,7 @@ function bindInboundHandler(channelType: string, plugin: IChannelPlugin): void {
         coreAPI,
         channelName: channelType,
         enableTracing: true,
+        preChatHook: await buildPreChatAutoReplyHook(),
         dmPolicy: {
           policy: plugin.security?.dmPolicy ?? 'open',
           allowFrom: plugin.security?.allowFrom ?? [],
@@ -943,6 +966,7 @@ export async function handleMobileInboundMessage(
       coreAPI: getCoreAPI(),
       channelName: 'mobile',
       enableTracing: true,
+      preChatHook: await buildPreChatAutoReplyHook(),
       // 移动端是「某人的 Liri」的接入端：设备信任由传输层 + 后续配对 token 承担
       dmPolicy: { policy: 'open', allowFrom: [] },
       onOutbound: async (content, target) => {

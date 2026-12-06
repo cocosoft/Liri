@@ -199,7 +199,7 @@ describe('auto-reply HTTP handlers（P1-10 盲区补齐）', () => {
     expect(registered[0].pattern).toBeInstanceOf(RegExp);
     expect((registered[0].pattern as RegExp).source).toBe('a+b');
     expect(registered[0].priority).toBe(1);
-    expect(registered[0].enabled).toBe(true);
+    expect(registered[0].enabled).toBe(false);
 
     expect(read()).toEqual({
       status: 200,
@@ -209,7 +209,7 @@ describe('auto-reply HTTP handlers（P1-10 盲区补齐）', () => {
         pattern: { type: 'regexp', value: 'a+b', flags: 'i' },
         response: 'r',
         priority: 1,
-        enabled: true,
+        enabled: false,
       },
     });
   });

@@ -139,7 +139,8 @@ export async function handleCreateAutoReplyRule(
       pattern,
       response: body.response,
       priority: body.priority ?? 1,
-      enabled: body.enabled ?? true,
+      // 2026-12-06 用户裁定「默认关」：新建规则默认不启用，由用户显式开启后才参与渠道预处理
+      enabled: body.enabled ?? false,
       channel: body.channel,
       cooldown: body.cooldown,
     });

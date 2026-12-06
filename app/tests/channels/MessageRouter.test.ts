@@ -146,6 +146,109 @@ describe('routeChannelMessage 安全拦截（4.11）', () => {
   });
 });
 
+describe('自动回复预处理钩子（M1，2026-12-06）', () => {
+  it('命中 ⇒ onOutbound 收到规则文本且不进入对话链路', async () => {
+    let chatStreamCalled = false;
+    const outbounds: Array<{ content: string; target: string }> = [];
+    const result = await routeChannelMessage(
+      makeMessage({ senderId: 'ar-hit', conversationId: 'dm-ar-hit' }),
+      {
+        coreAPI: {
+          chat: async () => {
+            chatStreamCalled = true;
+            return { content: 'x' };
+          },
+          chatStream: async function* () {
+            chatStreamCalled = true;
+            yield { type: 'text', content: 'x', sessionId: '' } as const;
+            return { content: 'x', finishReason: 'stop' };
+          },
+        },
+        channelName: 'telegram',
+        dmPolicy: { policy: 'allowlist', allowFrom: ['ar-hit'] },
+        preChatHook: async () => ({ handled: true, response: '规则回复' }),
+        onOutbound: async (content, target) => {
+          outbounds.push({ content, target });
+        },
+      }
+    );
+    expect(result.valid).toBe(true);
+    expect(result.response).toBe('auto_reply_handled');
+    expect(outbounds).toEqual([{ content: '规则回复', target: 'dm-ar-hit' }]);
+    expect(chatStreamCalled).toBe(false);
+  });
+
+  it('未命中 ⇒ 继续对话链路', async () => {
+    let chatStreamCalled = false;
+    const result = await routeChannelMessage(
+      makeMessage({ senderId: 'ar-miss' }),
+      {
+        coreAPI: {
+          chat: async () => ({ content: 'x' }),
+          chatStream: async function* () {
+            chatStreamCalled = true;
+            yield { type: 'text', content: 'pong', sessionId: '' } as const;
+            return { content: 'pong', finishReason: 'stop' };
+          },
+        },
+        channelName: 'telegram',
+        dmPolicy: { policy: 'allowlist', allowFrom: ['ar-miss'] },
+        preChatHook: async () => ({ handled: false }),
+      }
+    );
+    expect(result.valid).toBe(true);
+    expect(result.response).not.toBe('auto_reply_handled');
+    expect(chatStreamCalled).toBe(true);
+  });
+
+  it('钩子抛错 ⇒ fail-open 继续对话（消息不丢失）', async () => {
+    let chatStreamCalled = false;
+    const result = await routeChannelMessage(
+      makeMessage({ senderId: 'ar-err' }),
+      {
+        coreAPI: {
+          chat: async () => ({ content: 'x' }),
+          chatStream: async function* () {
+            chatStreamCalled = true;
+            yield { type: 'text', content: 'pong', sessionId: '' } as const;
+            return { content: 'pong', finishReason: 'stop' };
+          },
+        },
+        channelName: 'telegram',
+        dmPolicy: { policy: 'allowlist', allowFrom: ['ar-err'] },
+        preChatHook: async () => {
+          throw new Error('rule engine down');
+        },
+      }
+    );
+    expect(result.valid).toBe(true);
+    expect(result.response).not.toBe('auto_reply_handled');
+    expect(chatStreamCalled).toBe(true);
+  });
+
+  it('命中但 response 为空 ⇒ 视为未命中，继续对话', async () => {
+    let chatStreamCalled = false;
+    const result = await routeChannelMessage(
+      makeMessage({ senderId: 'ar-empty' }),
+      {
+        coreAPI: {
+          chat: async () => ({ content: 'x' }),
+          chatStream: async function* () {
+            chatStreamCalled = true;
+            yield { type: 'text', content: 'pong', sessionId: '' } as const;
+            return { content: 'pong', finishReason: 'stop' };
+          },
+        },
+        channelName: 'telegram',
+        dmPolicy: { policy: 'allowlist', allowFrom: ['ar-empty'] },
+        preChatHook: async () => ({ handled: true, response: '' }),
+      }
+    );
+    expect(result.response).not.toBe('auto_reply_handled');
+    expect(chatStreamCalled).toBe(true);
+  });
+});
+
 describe('PR1 Execution 生命周期接线（2026-10-09）', () => {
   it('路由成功 ⇒ acquire + complete 各一次，结束后无残留执行', async () => {
     const mgr = getExecutionManager();

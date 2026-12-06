@@ -34,6 +34,14 @@ export interface RouteMessageOptions {
    */
   onOutboundFile?: (filePath: string, target: string) => Promise<void>;
   /**
+   * 自动回复预处理钩子（M1，2026-12-06；方案见 `.trae/specs/auto-reply-channel-integration.md`）。
+   *
+   * 位置 = 帧验证 / DM 授权 / 去重 / 限流 / IngestFunnel **之后**、写共享会话与创建会话**之前**：
+   * - 命中（`handled=true` 且 `response` 非空）⇒ 直接经 `onOutbound` 回复并短路，**不建会话**；
+   * - 未命中 / 抛错 ⇒ **fail-open** 继续既有对话链路（自动回复不得成为消息丢失点）。
+   */
+  preChatHook?: PreChatHook;
+  /**
    * AC-5③（2026-08-20 渠道对齐）：启用长任务占位提示。
    * 仅平台存在被动回复窗口的渠道（capabilities.passiveReplyWindow，如 QQ）
    * 需要——占位消耗一次被动回复配额以保活；无窗口约束的渠道
@@ -52,6 +60,30 @@ export interface RouteMessageOptions {
   /** 2026-08-06 新增（P0-2）：DM 策略配置（pairing/allowlist/open），提供则执行授权检查 */
   dmPolicy?: Partial<DmPolicyConfig>;
 }
+
+// ─── 自动回复预处理钩子（M1，2026-12-06）─────────────────
+
+/** 预处理钩子上下文（渠道侧只提供事实，不做规则判定） */
+export interface PreChatHookContext {
+  channel: string;
+  senderId: string;
+  content: string;
+  messageId: string;
+  /** 附加事实（`conversationId` / `isDirectMessage` 等；由管道按 `MessageContext` 透传） */
+  metadata?: Record<string, unknown>;
+}
+
+/** 预处理钩子结果：`handled=true` 且 `response` 非空 ⇒ 管线直接回复并短路 */
+export interface PreChatHookResult {
+  handled: boolean;
+  /** handled=true 时的文本回复（由管线统一经 `onOutbound` 发送，v1 仅文本） */
+  response?: string;
+}
+
+/** 预处理钩子（app 侧注入；抛错/超时 ⇒ 管线按 fail-open 继续对话） */
+export type PreChatHook = (
+  ctx: PreChatHookContext
+) => Promise<PreChatHookResult>;
 
 // ─── 入站 DTO 标准化（阶段 2.4）─────────────────────────
 

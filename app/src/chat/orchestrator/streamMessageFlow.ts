@@ -329,7 +329,7 @@ export async function* runStreamMessage(
         // 归因与文案由 `resolveCompactionFailureAttribution()` **单一来源**给出
         //（来源是 `CompactionOutcome.failure.reason` 结构化归因，机器可读，非文案判别）。
         const attribution = resolveCompactionFailureAttribution(
-          preCompactResult.failure
+          preCompactResult.failure ?? preCompactResult.degraded
         );
         try {
           // P3-7a: seq 由 append 原子分配（seq: 0）

@@ -36,7 +36,7 @@ import type {
   PdcaLiveEventType,
 } from '../../tasks/PdcaLiveEvents';
 
-import { hasResearchIntent } from '../taskIntent';
+import { hasResearchIntent, isConversationalClosing } from '../taskIntent';
 import { shouldEscalateLongTask } from '../longTaskEscalation';
 // P2-1（2026-11-28）：升级描述只取**本轮**助手正文（结构判定，见 sessionAccessors 头注）
 import { lastAssistantTextInCurrentTurn } from './sessionAccessors';
@@ -347,10 +347,23 @@ export class PdcaLaunchCoordinator {
     session: ChatSession;
     assistantContent: string;
     lastUserContent: string;
+    /** 2026-12-06：分流判定用的本轮消息（缺省回退 lastUserContent） */
+    routingUserContent?: string;
     /** LRO-11：长任务信号升级 ⇒ 强制分解 */
     forceDecompose?: boolean;
   }): Promise<void> {
     const { session, assistantContent, lastUserContent } = params;
+    const routingUserContent = params.routingUserContent ?? lastUserContent;
+    // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：收尾/确认类短句不建项目、不启动编排。
+    // 真机用户说"可以了，仅仅是测试验证。"后仍建项目并启动阶段链（约 10 分钟）。
+    if (isConversationalClosing(routingUserContent)) {
+      logger.info('pdca:bare_session_escalation_skipped', {
+        sessionId: session.id,
+        reason: 'conversational_closing',
+        intent: routingUserContent.slice(0, 60),
+      });
+      return;
+    }
     // P0（2026-11-24）：空描述**不得**建项目 / 建任务（真机空目标 3 阶段链事故）。
     // 放在自动建项目之前，避免留下一个无人认领的空项目。
     const description = assistantContent.trim()
@@ -376,6 +389,7 @@ export class PdcaLaunchCoordinator {
     if (projectId) {
       this.maybeLaunch(session, description, projectId, lastUserContent, {
         forceDecompose: params.forceDecompose,
+        routingUserContent,
       });
     }
   }
@@ -463,9 +477,24 @@ export class PdcaLaunchCoordinator {
     projectId: string,
     lastUserContent: string | undefined,
     /** LRO-11：长任务信号升级 ⇒ 强制分解 */
-    opts?: { forceDecompose?: boolean }
+    opts?: {
+      forceDecompose?: boolean;
+      /** 2026-12-06：分流判定用的本轮消息（缺省回退 lastUserContent） */
+      routingUserContent?: string;
+    }
   ): void {
     const launcher = this.deps.getPdcaLauncher();
+    // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：收尾/确认类短句不启动编排。
+    // 描述仍可用 lastUserContent（上下文），但**分流判定**必须只读本轮消息。
+    const routingText = opts?.routingUserContent ?? lastUserContent ?? '';
+    if (isConversationalClosing(routingText)) {
+      logger.info('pdca:launch_skip_conversational_closing', {
+        sessionId: session.id,
+        projectId,
+        intent: routingText.slice(0, 60),
+      });
+      return;
+    }
     // P0（2026-11-24）：描述为空不得进入编排（真机空目标 3 阶段链事故）。
     // 工具型收尾的 `assistantContent` 常为 `''`（S6 既有注释），此处回退最近用户文本；
     // 两者都空 ⇒ 放弃本次 launch（不建任务、不留空项目）。
@@ -500,7 +529,7 @@ export class PdcaLaunchCoordinator {
     // #4（2026-11-15，`.trae/specs/self-verify-turn-surface.md` §3.4）：**验证线路**（verify /
     // refine）的判定与配方应用已前移到**每轮入口**（`chat/manager/verifyRecipeTurn.ts`）——
     // 同一 `lastUserContent` ⇒ 结论相同，故本层只承担研究分流，不再重复判定/应用。
-    const researchIntent = hasResearchIntent(lastUserContent || '');
+    const researchIntent = hasResearchIntent(routingText);
     const researchPattern = selectPattern({
       complexity: 'complex',
       research: researchIntent,
@@ -577,9 +606,7 @@ export class PdcaLaunchCoordinator {
     // 共用同一个复杂度门：简单目标走 PDL 快路径（省掉两段子 PDCA），复杂/危险才上阶段链。
     const demandMode = isDemandSession(session.metadata);
     // OBS（M3a）：分流决策 trace——记录走 PDL 快速路径还是经典阶段链
-    const usePlanDriven = this.deps.shouldUsePlanDrivenLoop(
-      lastUserContent || ''
-    );
+    const usePlanDriven = this.deps.shouldUsePlanDrivenLoop(routingText);
     const decisionReasons = demandMode
       ? usePlanDriven
         ? ['demand-goal', 'simple']

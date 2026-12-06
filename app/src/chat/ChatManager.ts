@@ -1445,6 +1445,8 @@ export class ChatManagerImpl implements ChatManager {
     session: ChatSession;
     assistantContent: string;
     lastUserContent: string;
+    /** 2026-12-06：分流判定用的本轮消息（缺省回退 lastUserContent） */
+    routingUserContent?: string;
   }): Promise<void> {
     return this._pdcaLaunch.escalateViaBareSession(params);
   } /** D3：运行中长任务信号 ⇒ 升级入口（U-22/S1 外移；闸门与动作见 `manager/pdcaLaunch.ts`） */

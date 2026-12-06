@@ -223,16 +223,34 @@ export function decideCompaction(input: CompactionDecisionInput): {
         : `raw input >= context window (${input.rawInputTokens} >= ${input.maxTokens})`,
     };
   }
+  // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：**消息数只作软信号**。
+  //
+  // 旧实现：`messageCount > 50` 且 ratio ∈ (0.3, 0.5) ⇒ `trigger`。工具型会话每条
+  // tool_call/tool_result 都是消息，消息数很容易突破 50，而 token 仅占窗口 30%–40%
+  // ⇒ 每轮强制走完整压缩（含 Tier3 LLM）。真机实测：同一会话 161 次 trigger、
+  // 150 次 Tier2 applied、5 次 Tier3 60s 超时，形成压缩抖动。
+  //
+  // 现口径：软信号降级为 `warn`（只走 Tier1/2 毫秒级路径，不升级 Tier3）；
+  // 且与其它 trigger 分支同口径消费 `antiFlapping`（连续压不动 ⇒ 明确 skip）。
   if (
     input.messageCount > MESSAGE_COUNT_FALLBACK &&
     ratio > 0.3 &&
-    ratio < 0.5
+    ratio < input.thresholds.warn
   ) {
+    if (input.antiFlapping) {
+      return {
+        decision: 'skip',
+        calibratedTotal,
+        ratio,
+        reason:
+          'anti-flapping: last compactions each saved < 10% (message-count soft signal)',
+      };
+    }
     return {
-      decision: 'trigger',
+      decision: 'warn',
       calibratedTotal,
       ratio,
-      reason: `message count ${input.messageCount} > ${MESSAGE_COUNT_FALLBACK} (token ratio ${(ratio * 100).toFixed(1)}% below warn, estimation may be off — forcing trigger for safety)`,
+      reason: `message count ${input.messageCount} > ${MESSAGE_COUNT_FALLBACK} (token ratio ${(ratio * 100).toFixed(1)}% below warn) — cheap compaction only, no Tier3`,
     };
   }
   if (ratio >= input.thresholds.compact) {

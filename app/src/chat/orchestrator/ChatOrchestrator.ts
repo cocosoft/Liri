@@ -1482,9 +1482,18 @@ export class ChatOrchestrator {
       await withTurnBudget(options, this.host.getClientForModel(options?.model))
     );
     let started = false;
-    let sessionId: string | undefined;
+    /**
+     * 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：sessionId **在 turn 开始即可取得**。
+     *
+     * 旧实现只在第一个 chunk 到达后赋值 ⇒ 首包前的心跳分支被 `sessionId !== undefined`
+     * 拦住、看门狗也尚未启动；模型首包慢/挂起时用户零反馈（实测 turn 2 静默 300s）。
+     * 这里先从 `options.sessionId` 播种，首包到达后再以 chunk 携带值为准校准。
+     */
+    let sessionId: string | undefined = options?.sessionId;
     /** 最近一次真实 chunk 产出时刻（供心跳文案计算"已 N 秒无新输出"） */
     let lastActivityAt = Date.now();
+    // 视窗开始就有 sessionId ⇒ 看门狗立即生效（首包挂起同样受安全网约束）
+    if (sessionId) watchdog.start(sessionId);
     // turn 收尾保底（2026-09-25，P3-3「看门狗孤儿条目」修复）：
     // 原先 `watchdog.stop()` 只在 `while` **正常走完**时执行，两条路径会跳过它 ——
     //   ① `await gen.next()` 抛错（中止/异常从流中向上传播，实测见
@@ -1493,6 +1502,17 @@ export class ChatOrchestrator {
     // 跳过即定时器常驻 ⇒ `timeoutMs`（默认 10 分钟）后对**已结束的 turn** 触发
     // onStall（"尝试中断"误报 + 定时器/闭包泄漏）。改 try/finally 让三条路径统一收尾。
     try {
+      // 2026-12-06：首包前的**立即反馈**。此前首个 chunk 之前聊天区完全静默，
+      // 用户无法区分"在等模型"与"已经挂了"。纯前端可见，不落库、不入模型请求。
+      if (sessionId) {
+        yield {
+          type: 'status',
+          content: `⏳ 已收到，正在准备本轮请求${
+            options?.model ? `（${options.model}）` : ''
+          }…`,
+          sessionId,
+        } as ChatStreamChunk;
+      }
       let pending = gen.next();
       while (true) {
         // 等待下一个 chunk；期间每 heartbeatMs 无产出 ⇒ 补发一条心跳（继续等待同一 pending）
@@ -1503,13 +1523,16 @@ export class ChatOrchestrator {
             next = raced;
             break;
           }
-          // 首个 chunk 之前尚无 sessionId（ChatStreamChunk.sessionId 必填）⇒ 不补发
           if (sessionId !== undefined) {
+            const silentSeconds = Math.round(
+              (Date.now() - lastActivityAt) / 1000
+            );
+            // 首包前用"等待模型响应"，首包后用"仍在运行"（便于用户区分慢与挂）
             yield {
               type: 'status',
-              content: `⏳ 仍在运行…（已 ${Math.round(
-                (Date.now() - lastActivityAt) / 1000
-              )} 秒无新输出）`,
+              content: started
+                ? `⏳ 仍在运行…（已 ${silentSeconds} 秒无新输出）`
+                : `⏳ 仍在等待模型响应…（已 ${silentSeconds} 秒）`,
               sessionId,
             } as ChatStreamChunk;
           }
@@ -1518,12 +1541,13 @@ export class ChatOrchestrator {
         if (next.done) return next.value;
 
         if (!started) {
-          // 首个 chunk 携带 sessionId（status chunk 等），迟滞提取后启动采样
+          // 首个 chunk 可能携带更准确的 sessionId ⇒ 以 chunk 值为准（不覆盖为 undefined）
           const chunk = next.value as { sessionId?: string };
-          sessionId =
+          const chunkSessionId =
             typeof chunk === 'object' && chunk !== null
               ? chunk.sessionId
               : undefined;
+          if (chunkSessionId) sessionId = chunkSessionId;
           watchdog.start(sessionId);
           started = true;
         }

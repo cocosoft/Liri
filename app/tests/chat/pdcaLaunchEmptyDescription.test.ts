@@ -304,3 +304,55 @@ describe('maybeLaunch：launch 出口的空描述闸门', () => {
     expect(calls).toEqual(['梳理面板']);
   });
 });
+
+// 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：分流判定只读**本轮**消息。
+// 现场：用户"可以了，仅仅是测试验证。"（12 字）之后仍建项目 + 启动阶段链；
+// 根因是 lastUserContent 聚合最近 3 条（前一条 979 字提示词）⇒ 被判为复杂任务。
+describe('2026-12-06：收尾短句不建项目、不 launch（routingUserContent 只读本轮）', () => {
+  const LONG_AGGREGATE = `${'很长的生图提示词与约束'.repeat(40)}\n迭代一下\n可以了，仅仅是测试验证。`;
+
+  it('escalateViaBareSession：lastUserContent 是长聚合、routing 是收尾 ⇒ 不建项目', async () => {
+    const coordinator = new PdcaLaunchCoordinator(
+      makeDeps({ launcher: makeLauncher([]) })
+    );
+    const created: unknown[] = [];
+    (
+      coordinator as unknown as {
+        autoCreateProject: (...args: unknown[]) => Promise<string>;
+      }
+    ).autoCreateProject = async (...args) => {
+      created.push(args);
+      return 'proj_should_not_exist';
+    };
+
+    await coordinator.escalateViaBareSession({
+      session: makeSession([
+        { role: 'user', content: LONG_AGGREGATE },
+        { role: 'user', content: '可以了，仅仅是测试验证。' },
+      ]),
+      assistantContent: '收到，那就到这儿。',
+      lastUserContent: LONG_AGGREGATE,
+      routingUserContent: '可以了，仅仅是测试验证。',
+    });
+
+    expect(created).toHaveLength(0);
+  });
+
+  it('maybeLaunch：routingUserContent 是收尾 ⇒ 不调用 launcher.launch', async () => {
+    const calls: string[] = [];
+    const coordinator = new PdcaLaunchCoordinator(
+      makeDeps({ launcher: makeLauncher(calls) })
+    );
+
+    coordinator.maybeLaunch(
+      makeSession([{ role: 'user', content: '可以了，仅仅是测试验证。' }]),
+      '收到',
+      'proj_1',
+      LONG_AGGREGATE,
+      { routingUserContent: '可以了，仅仅是测试验证。' }
+    );
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(calls).toHaveLength(0);
+  });
+});

@@ -127,6 +127,17 @@ const COMPACTION_TIMEOUT_MS = 60_000;
  */
 const TIER3_ABORT_GRACE_MS = Math.min(5_000, COMPACTION_TIMEOUT_MS);
 
+/**
+ * 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：压缩收敛阈值。
+ *
+ * 该会话 2 小时内 161 次 trigger、150 次 Tier2 applied（只省 2%–22%）、5 次 Tier3
+ * 60s 超时 ⇒ 每轮都在压缩但永远压不回预算。连续 N 次"trigger 但未应用"后进入
+ * 降级冷却：冷却期内**不再调用 LLM 压缩**，由调用方直接走截断兜底，避免无限抖动。
+ */
+const COMPACTION_DEGRADED_AFTER_STREAK = 2;
+/** 降级冷却时长：10 个 Tier3 超时周期（=10 分钟）；到期后允许重新尝试一次 */
+const COMPACTION_DEGRADED_COOLDOWN_MS = COMPACTION_TIMEOUT_MS * 10;
+
 /** R1（2026-09-16）：Tier3 迭代折叠——单批折叠源 token 预算（≤约 5 倍 max_tokens=2560，单次摘要可覆盖） */
 const FOLD_BATCH_SOURCE_TOKENS = 12_000;
 /** R1：Tier3 单次压缩的批折叠上限（LLM 摘要调用数上限，防极端长上下文失控） */
@@ -296,6 +307,15 @@ export class CompactionOrchestrator {
   private aiService: { generate: Function } | null = null;
   /** P2-2（2026-09-23）：请求边界上报器；null ⇒ 不产请求事件（如实缺省，不伪造） */
   private requestReporter: CompactionRequestReporter | null = null;
+  /**
+   * 2026-12-06：压缩收敛状态（按会话）。
+   * - `consecutiveNoEffect`：连续 "trigger 但未应用" 次数；
+   * - `degradedUntil`：降级冷却截止时间（epoch ms）。
+   */
+  private consecutiveNoEffect = new Map<string, number>();
+  private degradedUntil = new Map<string, number>();
+  /** 2026-12-06：后台压缩单飞（同一会话已有在途任务 ⇒ 复用其 Promise，不重复启动） */
+  private bgCompactionInFlight = new Map<string, Promise<boolean>>();
 
   constructor(options: CompactionOrchestratorOptions = {}) {
     this.tracker = options.tracker ?? null;
@@ -441,6 +461,36 @@ export class CompactionOrchestrator {
           windowBasis: 'model',
         });
 
+        // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：收敛冷却。
+        // 连续 `COMPACTION_DEGRADED_AFTER_STREAK` 次 trigger 但未应用（含 Tier3 超时）
+        // ⇒ 冷却期内不再调用 LLM 压缩，直接返回未应用（调用方走截断兜底）。
+        if (decision.decision === 'trigger' && ctx.sessionId) {
+          const until = this.degradedUntil.get(ctx.sessionId);
+          if (until !== undefined) {
+            if (until > Date.now()) {
+              logger.warn(
+                'compaction:degraded_skip — 压缩降级冷却中，跳过本轮 LLM 压缩',
+                {
+                  sessionId: ctx.sessionId,
+                  until,
+                  remainingMs: until - Date.now(),
+                  consecutiveNoEffect:
+                    this.consecutiveNoEffect.get(ctx.sessionId) ?? 0,
+                  beforeTokens: decision.rawInputTokens,
+                }
+              );
+              return {
+                messages,
+                applied: false,
+                degraded: { reason: 'consecutive_no_effect', until },
+              };
+            }
+            // 冷却到期 ⇒ 重置计数，允许重新尝试一次
+            this.degradedUntil.delete(ctx.sessionId);
+            this.consecutiveNoEffect.delete(ctx.sessionId);
+          }
+        }
+
         // Skip：无需压缩（可被「预算低水位 × Schema 熵」升级，默认关）
         if (decision.decision === 'skip') {
           const escalated = await this.escalateSkipIfNeeded(decision, ctx);
@@ -506,6 +556,38 @@ export class CompactionOrchestrator {
           // INV-EC-B4：前后值**同一估值器**（内容口径）⇒ 可相减；与分层窗口无换算关系
           windowBasis: 'model',
         });
+
+        // 2026-12-06：收敛计数 —— 只有"明确要压（trigger）却没压动"才累计；
+        // 成功应用一次即清零；达到阈值进入降级冷却（见上方 degraded_skip）。
+        if (ctx.sessionId) {
+          if (result.applied) {
+            this.consecutiveNoEffect.delete(ctx.sessionId);
+            this.degradedUntil.delete(ctx.sessionId);
+          } else if (
+            decision.decision === 'trigger' &&
+            // 发送路径（skipTier3Sync）只跑 Tier1/2，压不动是"便宜路径没效果"，
+            // 不足以证明 LLM 压缩不可用 ⇒ 只有真正跑过 Tier3 的尝试才累计降级。
+            !options?.skipTier3Sync
+          ) {
+            const next = (this.consecutiveNoEffect.get(ctx.sessionId) ?? 0) + 1;
+            this.consecutiveNoEffect.set(ctx.sessionId, next);
+            if (next >= COMPACTION_DEGRADED_AFTER_STREAK) {
+              const until = Date.now() + COMPACTION_DEGRADED_COOLDOWN_MS;
+              this.degradedUntil.set(ctx.sessionId, until);
+              logger.warn(
+                'compaction:degraded_enter — 连续压缩未应用，进入降级冷却',
+                {
+                  sessionId: ctx.sessionId,
+                  consecutiveNoEffect: next,
+                  cooldownMs: COMPACTION_DEGRADED_COOLDOWN_MS,
+                  until,
+                  beforeTokens: decision.rawInputTokens,
+                  failure: result.failure?.message,
+                }
+              );
+            }
+          }
+        }
         return result;
       } finally {
         if (ctx.sessionId && lockCompactionId) {
@@ -564,13 +646,44 @@ export class CompactionOrchestrator {
       ) => Promise<boolean>;
     }
   ): Promise<boolean> {
-    return this._compactSessionInBackground(
+    // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：**单飞**。
+    // 每轮 finalize 都 fire-and-forget 启动后台压缩；上一轮未结束时下一轮可再启动，
+    // 叠加 60s Tier3 超时 ⇒ 同一会话出现两条并行/相邻的压缩请求（实测锁获取 182 次）。
+    // 同一会话已有在途任务 ⇒ 直接复用其 Promise，不重复启动（不改变最终结果语义）。
+    const key = ctx.sessionId;
+    if (!key) {
+      return this._compactSessionInBackground(
+        getMessages,
+        setMessages,
+        ctx,
+        0,
+        options
+      );
+    }
+    const running = this.bgCompactionInFlight.get(key);
+    if (running) {
+      logger.info(
+        'compaction:bg_skip_inflight — 后台压缩已在途，跳过重复启动',
+        {
+          sessionId: key,
+          model: ctx.model,
+        }
+      );
+      return running;
+    }
+    const promise = this._compactSessionInBackground(
       getMessages,
       setMessages,
       ctx,
       0,
       options
-    );
+    ).finally(() => {
+      if (this.bgCompactionInFlight.get(key) === promise) {
+        this.bgCompactionInFlight.delete(key);
+      }
+    });
+    this.bgCompactionInFlight.set(key, promise);
+    return promise;
   }
 
   /**

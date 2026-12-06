@@ -43,17 +43,30 @@ export function isStreamedContentSuperset(
  * 不按文案判别，CS02）；无 ⇒ 压不动（Tier1/2/3 均无效果）。
  */
 export function resolveCompactionFailureAttribution(
-  failure: { reason: 'exception'; message: string } | undefined
+  failureOrDegraded:
+    | { reason: 'exception'; message: string }
+    | { reason: 'consecutive_no_effect'; until?: number }
+    | undefined
 ): {
   reason: 'exception' | 'no_effect';
   failureMessage?: string;
   message: string;
 } {
-  if (failure) {
+  if (failureOrDegraded?.reason === 'exception') {
     return {
-      reason: failure.reason,
-      failureMessage: failure.message,
-      message: `压缩异常（${failure.reason}）：${failure.message}——上下文将走截断兜底`,
+      reason: 'exception',
+      failureMessage: failureOrDegraded.message,
+      message: `压缩异常（exception）：${failureOrDegraded.message}——上下文将走截断兜底`,
+    };
+  }
+  // 2026-12-06：降级冷却不是"压不动"，而是"连续压不动后主动停止 LLM 压缩" ——
+  // 必须给出可行动的说明（换更快的摘要模型），否则用户只看到"均无效果"。
+  if (failureOrDegraded?.reason === 'consecutive_no_effect') {
+    return {
+      reason: 'no_effect',
+      message:
+        '压缩已降级（连续多次未降低体积）：本轮跳过 LLM 压缩，直接走截断兜底。' +
+        '可在「模型管理 → 任务分工」更换响应更快的摘要模型后重试。',
     };
   }
   return {

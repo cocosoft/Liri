@@ -72,6 +72,7 @@ import type { SessionScopedRegistry } from '@openliri/infra/utils/SessionScopedR
 import {
   getActiveTaskIdForSession,
   setPdcaReceiptSink,
+  setSessionTurnPort,
   setStepLoopFactory,
   setTaskSessionPolicyPort,
   // 2026-11-28：计划执行轮（PDCA / 长程任务）的文件回滚录制
@@ -471,6 +472,13 @@ export function wireChatFacades(host: FacadeWiringHost): void {
       if (patch.workspaceRoots !== undefined)
         metadata.workspaceRoots = patch.workspaceRoots;
     },
+  });
+
+  // P0-A 残留（2026-12-07）：计划在批次边界让位同会话的用户回合。
+  // 会话互斥在**流式/非流式**回合期间均被持有 ⇒ 直接以其锁定状态判定「回合在飞」，
+  // 不新增第二套"回合中"标记（避免与 mutex 生命周期漂移）。
+  setSessionTurnPort({
+    isTurnActive: (sid) => host._sessionMutexes.get(sid)?.isLocked() === true,
   });
 
   // B7（2026-11-09，设计稿 §5-4）：demand 问询预算落盘 —— 「最多问 1 次」需跨重启保持。

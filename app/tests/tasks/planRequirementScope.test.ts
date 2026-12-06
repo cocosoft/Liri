@@ -19,6 +19,7 @@ import { taskOrchestrator } from '../../src/tasks/TaskOrchestrator';
 import {
   buildRequirementScopeSection,
   findForeignRequirementIds,
+  findForeignRequirementIdsInText,
   resolveRequirementId,
 } from '../../src/tasks/lro/planScope';
 
@@ -128,6 +129,33 @@ describe('planScope 纯函数', () => {
     expect(buildRequirementScopeSection(DESC_NO_ID)).toContain(
       '本计划未关联需求追踪 ID'
     );
+  });
+});
+
+describe('产物正文作用域（P0-C 残留）', () => {
+  it('产物正文引用无关 req_* ⇒ 命中越界', () => {
+    const body =
+      '# PRD\n\n关联需求：req_3afc25b4c355\n基线：docs/PRD-req_3afc25b4c355.md';
+    expect(findForeignRequirementIdsInText(body, DESC_NO_ID)).toEqual([
+      'req_3afc25b4c355',
+    ]);
+  });
+
+  it('产物正文只引用当前需求编号 ⇒ 不越界', () => {
+    const body = '# PRD\n\n关联需求：req_self123';
+    expect(findForeignRequirementIdsInText(body, DESC_SELF)).toEqual([]);
+  });
+
+  it('大小写不一致的同一编号不判越界', () => {
+    expect(
+      findForeignRequirementIdsInText('关联需求：REQ_SELF123', DESC_SELF)
+    ).toEqual([]);
+  });
+
+  it('产物正文无 req_* ⇒ 不越界', () => {
+    expect(
+      findForeignRequirementIdsInText('# 环境探测矩阵', DESC_NO_ID)
+    ).toEqual([]);
   });
 });
 

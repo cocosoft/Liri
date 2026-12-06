@@ -32,6 +32,35 @@ export function resolveRequirementId(description: string): string | undefined {
 }
 
 /**
+ * 任务描述允许引用的需求编号（小写）。
+ *
+ * - 描述里的「需求追踪 ID: req_xxx」是当前需求；
+ * - 描述里**显式出现**的任何 `req_*` 都视为在作用域内（如「按 docs/req_abc.md 实现」）。
+ */
+function collectAllowedRequirementIds(description: string): Set<string> {
+  const allowed = new Set<string>();
+  for (const match of description.matchAll(REQUIREMENT_ID_RE)) {
+    allowed.add(match[0].toLowerCase());
+  }
+  const currentRequirementId = resolveRequirementId(description);
+  if (currentRequirementId) allowed.add(currentRequirementId.toLowerCase());
+  return allowed;
+}
+
+/** 从任意文本中找出当前作用域之外的 `req_*` 编号（大小写不敏感去重）。 */
+export function findForeignRequirementIdsInText(
+  text: string,
+  description: string
+): string[] {
+  const allowed = collectAllowedRequirementIds(description);
+  const found = new Set<string>();
+  for (const match of text.matchAll(REQUIREMENT_ID_RE)) {
+    if (!allowed.has(match[0].toLowerCase())) found.add(match[0]);
+  }
+  return [...found];
+}
+
+/**
  * 找出计划里**不属于当前需求**的 req_* 编号。
  *
  * - 当前需求从 `description` 解析；
@@ -47,12 +76,7 @@ export function findForeignRequirementIds(input: {
   foreignRequirementIds: string[];
 } {
   const currentRequirementId = resolveRequirementId(input.description);
-  // 任务描述里**显式出现**的 req_* 都视为在作用域内（如「按 docs/req_abc.md 实现」）
-  const allowed = new Set<string>();
-  for (const match of input.description.matchAll(REQUIREMENT_ID_RE)) {
-    allowed.add(match[0].toLowerCase());
-  }
-  if (currentRequirementId) allowed.add(currentRequirementId.toLowerCase());
+  const allowed = collectAllowedRequirementIds(input.description);
 
   const found = new Set<string>();
   for (const text of [...input.steps, ...(input.acceptanceCriteria ?? [])]) {

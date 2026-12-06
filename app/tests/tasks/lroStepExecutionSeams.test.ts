@@ -120,6 +120,9 @@ describe('① 步骤执行提示词（buildStepExecutionPrompt 外移前特征�
     expect(prompt).toContain('注意: 上次审查发现以下问题，本次请修正：');
     expect(prompt).toContain('- 问题甲\n- 问题乙');
     expect(prompt).toContain('【硬约束】');
+    // P2-3（2026-12-07）：大产物写入策略进入 LRO 硬约束（与 PDL 提示词同一事实源）
+    expect(prompt).toContain('`append=true`');
+    expect(prompt).toContain('`source_file`');
   });
 
   it('工作区路径作为确定性事实前置声明（越界守卫的提示面对齐）', async () => {

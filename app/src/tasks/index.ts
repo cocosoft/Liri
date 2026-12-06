@@ -358,6 +358,9 @@ export type {
 // P2（2026-11-04，方案 §3.3）：长程策略快照的会话侧端口（chat 装配期注册一次）
 export { setTaskSessionPolicyPort } from './lro/taskSessionPolicyPort';
 export type { TaskSessionPolicyPort } from './lro/taskSessionPolicyPort';
+// P0-A 残留（2026-12-07）：用户回合在飞时让位计划推进的会话侧端口（chat 装配期注册一次）
+export { setSessionTurnPort } from './lro/executeRoundGuards';
+export type { SessionTurnPort } from './lro/executeRoundGuards';
 // 2026-11-08：PDCA 终态回执（chat 装配期注册会话落点；见 `lro/terminalReceipt`）
 export { setPdcaReceiptSink } from './lro/terminalReceipt';
 // 2026-11-08：崩溃遗留被启动扫描标 abort 后的中断回执（入口层调用）

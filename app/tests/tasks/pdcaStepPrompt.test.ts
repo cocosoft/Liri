@@ -75,4 +75,13 @@ describe('P2-2：步骤 prompt 携带完整计划源', () => {
     const { build } = makeLoop('E:\\work');
     expect(build(0)).toContain('请直接调用当前可用的文件/终端工具');
   });
+
+  // P2-3（2026-12-07）：大产物不得一次性复述全文（真机参数 JSON 截断后重试）
+  it('步骤 prompt 含大产物写入策略：骨架 + append 追加 / source_file 复用', () => {
+    const { build } = makeLoop('E:\\work');
+    const prompt = build(0);
+    expect(prompt).toContain('`append=true`');
+    expect(prompt).toContain('`source_file`');
+    expect(prompt).toContain('不要在单次调用里复述全文');
+  });
 });

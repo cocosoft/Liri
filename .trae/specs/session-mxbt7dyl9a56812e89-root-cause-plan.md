@@ -2,8 +2,11 @@
 
 > 状态：**第 1 组（P0-B 计划状态机）、第 2 组（P0-A 取消传播 / 单终态）、
 > 第 3 组（P0-A 咨询意图闸门）、第 4 组（P0-C 计划产物作用域）、
-> 第 5 组（P1-A 工具归因）、第 6 组（P1-B 环境能力快照）与
-> 第 7 组（P1-C 去重短路与结果状态标记）已实施（2026-12-06）**，其余组待实施。
+> 第 5 组（P1-A 工具归因）、第 6 组（P1-B 环境能力快照）、
+> 第 7 组（P1-C 去重短路与结果状态标记）、
+> 第 8 组（P0-C 残留：产物正文二次校验）、
+> 第 9 组（P0-A 残留：用户回合让位）与
+> 第 10 组（P2-3：大产物分段写入策略）已实施（2026-12-06 / 12-07）**，方案各组均已实施。
 > 数据来源：`C:\Users\csdnc\.pyapp\data\sessions\57971aa3\session_mxbt7dyl9a56812e89`
 > （`events.jsonl` / `session.json` / `messages.jsonl`）+ 计划文件
 > `C:\Users\csdnc\.pyapp\data\plans\plan_plan_mxbtxg79_cd19.json` + 当前源码复核。
@@ -306,6 +309,11 @@ stderr: "File Not Found"
   `Missing required parameter: file_path（本次调用的参数 JSON 不完整…原始长度 5925/8077 字符）`，retry=1。
 - 现有错误文案已经给出「分段写入 / `source_file`」建议（这是好的），但计划步骤仍默认让模型一次性复述整篇文档；
   建议在计划执行器层提供「骨架 + 分段追加」或「从证据文件引用」的默认写入策略，减少参数截断与重试。
+- **已实施（2026-12-07）**：PDL 与 LRO 的步骤提示词统一注入 `LARGE_ARTIFACT_WRITE_RULE`
+  （`lro/stepPromptAssembly.ts`，单一事实源）：长文档先写「骨架 + 章节标题」，再用
+  `file_write` 的 `append=true` 逐章追加；正文已在本地文件时改用 `source_file`
+  （0 输出 token），不要在单次调用里复述全文。单测见
+  `tests/tasks/pdcaStepPrompt.test.ts`、`tests/tasks/lroStepExecutionSeams.test.ts`。
 
 ---
 
@@ -331,8 +339,13 @@ stderr: "File Not Found"
   该会话的经典 PDCA/LRO 计划（此前 stage-chain 不在 PDL 注册表，取消后仍继续执行）。
 - 已实施：`turn/end` 改为**原子占位**（`tryReserveTurnEnd`），写入失败归还；
   杜绝 synthetic `canceled` 与后续 `no_progress` 同一 turn 双终态。
-- 待实施：用户**新回合开始**时暂停（而非中止）正在跑的计划；`turn/end` 后计划过程文本
-  不再写入会话聊天流。
+- 已实施（残留，2026-12-07）：用户新回合在飞时，计划在**批次/步骤边界让位**
+  （`lro/executeRoundGuards.ts#yieldBatchToUserTurn`）：同会话互斥被持有（流式/非流式回合
+  均持有）⇒ LRO 步骤开始前 / PDL 批次开始前等待，回合结束后自动继续；任务中止则立即停止。
+  不改 `plan.status`、不落 `aborted`，保留后续可续跑；让位上限 10 分钟（防会话标记卡死时永久阻塞）。
+  接线：`chat/manager/facadeWiring.ts` 注册 `setSessionTurnPort`（基于会话互斥锁定态）。
+- 计划过程文本：P2 已为计划步骤消息带 `planId/stepId/isTaskMessage`，UI 默认折叠；
+  本组不改变落盘口径（模型可见 ⇔ 已落盘）。
 - 验收（已落地部分）：用户取消后，计划在下一次 LRO 批次边界内进入 `aborted`，
   且同一 turn 只出现一条 `turn/end`。
 
@@ -380,7 +393,14 @@ stderr: "File Not Found"
 - 已实施（规划后校验）：`assertPlanRequirementScope` 扫描 steps + 验收标准中的 `req_*`；
   与任务描述中的当前/显式编号不一致 ⇒ 抛 `PLAN_REQUIREMENT_SCOPE_VIOLATION`，不创建计划。
 - 已实施（放行边界）：任务描述里显式出现的 `req_*`（如「按 docs/req_abc.md 实现」）视为在作用域内。
-- 待实施（残留）：产物正文写入后的二次校验；产物路径面板展示。
+- 已实施（残留，2026-12-07）：产物正文写入后的**二次作用域校验**
+  （`lro/stepArtifacts.ts#inspectArtifactRequirementScope`）：回读本步写入的文件
+  （最多 5 个、单文件前 200k 字符），用 `planScope.findForeignRequirementIdsInText`
+  找出作用域外的 `req_*`；命中即 `markStepFailed('[ARTIFACT_SCOPE_VIOLATION] …')`
+  （fail-closed，违规文件与编号并入步骤证据）。单测见
+  `app/tests/tasks/planRequirementScope.test.ts`（产物正文作用域 4 例）。
+- 产物路径展示：终态回执已含 `📦 产物：` 清单（`lro/terminalReceipt.ts`）；
+  项目级另有 `client/src/components/project/ProjectDeliverablesPanel.tsx`，本组不新增面板。
 
 **验收**
 

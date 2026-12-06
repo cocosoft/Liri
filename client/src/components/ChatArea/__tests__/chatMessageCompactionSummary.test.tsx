@@ -63,6 +63,36 @@ describe("压缩摘要折叠（2026-12-06）", () => {
     expect(container.querySelector("details")).toBeTruthy();
   });
 
+  /**
+   * 2026-12-06 真机 `session_mxa7h10r0a91d1ba17`：Tier2 裁剪提示以 `user` 角色注入，
+   * 旧前端把它渲染成用户发言并原样显示 `<snip-boundary>` 协议标签。
+   */
+  it("Tier2 裁剪提示 ⇒ 折叠为「历史消息已裁剪」，不伪装成用户发言", () => {
+    const { container } = render(
+      <ChatMessage
+        message={
+          {
+            id: "u-snip",
+            role: "user",
+            session_id: "s-snip",
+            timestamp: 1_700_000_000_000,
+            content:
+              "<snip-boundary>\n  为控制上下文体积，已裁剪中间的 39 个工具调用轮次。\n</snip-boundary>",
+          } as Message
+        }
+      />,
+    );
+
+    expect(screen.getByText(/chat\.snipBoundary/)).toBeTruthy();
+    const details = container.querySelector("details");
+    expect(details).toBeTruthy();
+    expect(details?.open).toBe(false);
+    expect(container.textContent).not.toContain("snip-boundary");
+    expect(container.textContent).toContain("39 个工具调用轮次");
+    // 不是用户发言 ⇒ 不提供复制/回复/编辑等用户消息操作
+    expect(screen.queryByText(/chat\.copyMessage/)).toBeNull();
+  });
+
   it("普通 assistant 消息不受影响", () => {
     const { container } = render(
       <ChatMessage

@@ -231,6 +231,48 @@ describe('auto-reply HTTP handlers（P1-10 盲区补齐）', () => {
     expect(registered).toEqual([]);
   });
 
+  test('create：pattern 超长（>512）⇒ 400（M2 规则安全）', async () => {
+    const { res, read } = makeRes();
+    await handleCreateAutoReplyRule(
+      makeReq(
+        JSON.stringify({
+          name: 'x',
+          pattern: 'a'.repeat(513),
+          response: 'r',
+        })
+      ),
+      res
+    );
+
+    const r = read();
+    expect(r.status).toBe(400);
+    expect(String((r.body.error as { message: string }).message)).toContain(
+      'pattern'
+    );
+    expect(registered).toEqual([]);
+  });
+
+  test('create：非法正则 ⇒ 400（注册期拒绝）', async () => {
+    const { res, read } = makeRes();
+    await handleCreateAutoReplyRule(
+      makeReq(
+        JSON.stringify({
+          name: 'x',
+          pattern: { type: 'regexp', value: '([' },
+          response: 'r',
+        })
+      ),
+      res
+    );
+
+    const r = read();
+    expect(r.status).toBe(400);
+    expect(String((r.body.error as { message: string }).message)).toContain(
+      'pattern'
+    );
+    expect(registered).toEqual([]);
+  });
+
   test('update：规则不存在 ⇒ 404', async () => {
     rules = [];
     const { res, read } = makeRes();

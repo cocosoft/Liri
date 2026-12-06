@@ -72,12 +72,35 @@ type PatternPayload = {
   flags?: string;
 };
 
+/** 规则 pattern 长度上限（M2，2026-12-06）：收窄正则回溯爆炸面 */
+const MAX_PATTERN_LENGTH = 512;
+
+function assertPatternLength(value: string): void {
+  if (value.length > MAX_PATTERN_LENGTH) {
+    throw new Error(`pattern 长度超过上限 ${MAX_PATTERN_LENGTH}`);
+  }
+}
+
 /** 解析前端传入的 pattern（string 或 { type, value, flags }） */
 function parsePattern(p: unknown): RegExp | string {
-  if (typeof p === 'string') return p;
+  if (typeof p === 'string') {
+    assertPatternLength(p);
+    return p;
+  }
   if (p && typeof p === 'object') {
-    const sp = p as PatternPayload;
-    if (sp.type === 'regexp') return new RegExp(sp.value, sp.flags ?? '');
+    const sp = p as Partial<PatternPayload>;
+    if (typeof sp.value !== 'string') {
+      throw new Error('pattern 的 value 必须是字符串');
+    }
+    assertPatternLength(sp.value);
+    if (sp.type === 'regexp') {
+      try {
+        return new RegExp(sp.value, sp.flags ?? '');
+      } catch (e) {
+        // 注册期拒绝非法正则（错误文案含 `pattern` ⇒ handler 回 400）
+        throw new Error(`pattern 不是合法正则：${String(e)}`);
+      }
+    }
     if (sp.type === 'substring') return sp.value;
   }
   throw new Error('pattern 必须是字符串或 { type, value, flags } 结构');

@@ -66,25 +66,43 @@ async function getDisplayOptions(channelId: string): Promise<{
   return { config: credentials, unreadableFields };
 }
 
+/** 自动回复预处理钩子（M2：冷却/速率状态驻留在钩子闭包内 ⇒ 全进程必须唯一） */
+let preChatAutoReplyHook: PreChatHook | null = null;
+let preChatAutoReplyHookInit: Promise<PreChatHook | null> | null = null;
+
 /**
- * M1（2026-12-06）：自动回复接入渠道入站前的预处理钩子（方案 `.trae/specs/auto-reply-channel-integration.md`）。
+ * 获取自动回复预处理钩子（懒加载单例）。
  *
- * - 规则匹配/回复由 `AutoReplyEngine` 承担，经服务层端口取用（`channels` 包不 import app，D2）；
- * - v1 仅 DM（决策 3）：`isDirectMessage === false` 的群聊不触发；渠道未标注时按 DM 处理；
- * - 返回 `handled=true` 时由路由管线统一 `onOutbound` 发送并**短路**（不建会话，D3）；
- * - 异常不在此吞掉 —— 由路由管线 fail-open 继续对话（D4）。
+ * - 规则/守卫实现见 `app/src/auto-reply/preChatAutoReply.ts`（经服务层端口取用引擎，channels 包不 import app，D2）；
+ * - v1 仅 DM、bot/自身过滤、发送者冷却、每分钟上限均在钩子内判定；
+ * - 取用失败 ⇒ 返回 `undefined` 并留痕：自动回复是增强能力，**不得**阻断入站（D4 fail-open）。
  */
-async function buildPreChatAutoReplyHook(): Promise<PreChatHook> {
-  const port = await getCoreAPI().getAutoReplyPort();
-  return async (ctx) => {
-    if (ctx.metadata?.['isDirectMessage'] === false) {
-      return { handled: false };
-    }
-    const result = await port.process(ctx.content, ctx.channel, ctx.senderId);
-    return result.handled && result.response
-      ? { handled: true, response: result.response }
-      : { handled: false };
-  };
+async function getPreChatAutoReplyHook(): Promise<PreChatHook | undefined> {
+  if (preChatAutoReplyHook) return preChatAutoReplyHook;
+  // ⚠️ `auto-reply` 模块**无 `@modules/*` 别名**（同 `coreApiAppDepsFacades.ts`）⇒ 相对路径
+  if (!preChatAutoReplyHookInit) {
+    preChatAutoReplyHookInit = (async () => {
+      const { createPreChatAutoReplyHook } =
+        await import('../../../auto-reply/index');
+      const port = await getCoreAPI().getAutoReplyPort();
+      const hook = createPreChatAutoReplyHook({
+        process: (message, channel, sender) =>
+          port.process(message, channel, sender),
+      });
+      preChatAutoReplyHook = hook;
+      return hook;
+    })();
+  }
+  try {
+    return (await preChatAutoReplyHookInit) ?? undefined;
+  } catch (err) {
+    preChatAutoReplyHookInit = null;
+    await handleError(err, {
+      module: 'infra:http',
+      action: 'auto_reply_hook_init',
+    });
+    return undefined;
+  }
 }
 
 // 通道动态注册元信息统一取自 `channels/channelCatalog.ts`（单一事实源）
@@ -708,7 +726,7 @@ function bindInboundHandler(channelType: string, plugin: IChannelPlugin): void {
         coreAPI,
         channelName: channelType,
         enableTracing: true,
-        preChatHook: await buildPreChatAutoReplyHook(),
+        preChatHook: await getPreChatAutoReplyHook(),
         dmPolicy: {
           policy: plugin.security?.dmPolicy ?? 'open',
           allowFrom: plugin.security?.allowFrom ?? [],
@@ -966,7 +984,7 @@ export async function handleMobileInboundMessage(
       coreAPI: getCoreAPI(),
       channelName: 'mobile',
       enableTracing: true,
-      preChatHook: await buildPreChatAutoReplyHook(),
+      preChatHook: await getPreChatAutoReplyHook(),
       // 移动端是「某人的 Liri」的接入端：设备信任由传输层 + 后续配对 token 承担
       dmPolicy: { policy: 'open', allowFrom: [] },
       onOutbound: async (content, target) => {

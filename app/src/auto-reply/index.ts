@@ -22,6 +22,14 @@
  * AutoReply 自动回复系统导出
  */
 export { AutoReplyEngine, autoReplyEngine } from './AutoReplyEngine.js';
+export {
+  createPreChatAutoReplyHook,
+  isIgnoredSender,
+} from './preChatAutoReply.js';
+export type {
+  PreChatAutoReplyOptions,
+  PreChatAutoReplyProcess,
+} from './preChatAutoReply.js';
 export type {
   ReplyRule,
   ReplyContext,

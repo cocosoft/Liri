@@ -2211,6 +2211,7 @@
       "app/src/ai/services/ModelCapabilityProbe.ts",
       "app/src/ai/translation/LanguageDetector.ts",
       "app/src/ai/UsageTracker.ts",
+      "app/src/auto-reply/preChatAutoReply.ts",
       "app/src/chat/ChatModuleTest.ts",
       "app/src/chat/hooks/useAwaySummary.ts",
       "app/src/chat/manager/streamSetup.ts",
@@ -2465,8 +2466,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2026-12-06 Phase1: new shared turn-boundary module turnRuntime maps existing stopReason/finishReason vocabulary (aborted/completed/error); legitimate consumers, not a new state machine",
-  "generatedAt": "2026-12-05T22:49:35.702Z",
+  "reason": "自动回复钩子需识别渠道适配器缺失 senderId 时的 'unknown' 占位（bluebubbles/dingtalk 等回退值），非状态机词汇用法",
+  "generatedAt": "2026-12-06T09:31:21.771Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

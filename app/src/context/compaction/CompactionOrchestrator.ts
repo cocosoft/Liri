@@ -752,6 +752,12 @@ export class CompactionOrchestrator {
     let result: CompactionOutcome;
     let tier: 1 | 2 | 3;
     let triggerLabel: string;
+    /**
+     * 2026-12-06（INV-EC-O2）：Tier3 已如实归因的失败（超时/异常）。
+     * Tier2 也无效时 result 仍是 Tier2 的 `applied:false`，若不把 Tier3 的失败带出去，
+     * 上层会继续把"摘要请求超时"记成「Tier1/2/3 均无效果」。
+     */
+    let tier3Failure: CompactionFailure | undefined;
 
     if (decision.decision === 'warn') {
       // Warn 阶段：尝试 Tier 1 MicroCompaction
@@ -811,6 +817,7 @@ export class CompactionOrchestrator {
             result.messages,
             ctx
           );
+          if (fullResult.failure) tier3Failure = fullResult.failure;
           if (fullResult.applied) {
             // 2026-11-18（真机 `session_mwkthat73b80a6724f`）：**折叠后必须真的变小**。
             // 实测两次 Tier3 都是"消息 779→560 条、token 169331→196778（+16%）"——折叠产物
@@ -842,8 +849,14 @@ export class CompactionOrchestrator {
         tier,
         trigger: triggerLabel,
         beforeTokens,
+        // 2026-12-06：若 Tier3 已明确失败（超时/异常），此处不再谎报"仅无效果"
+        tier3Failure: tier3Failure?.message,
       });
-      return { messages, applied: false };
+      return {
+        messages,
+        applied: false,
+        ...(tier3Failure ? { failure: tier3Failure } : {}),
+      };
     }
 
     // 计算节省（**前后同口径**：都用 `estimateMessagesTokens`）
@@ -1062,6 +1075,21 @@ export class CompactionOrchestrator {
           sessionId: ctx.sessionId,
           timeoutMs: COMPACTION_TIMEOUT_MS,
         });
+        // 2026-12-06（INV-EC-O2）：超时**必须如实归因**。此前只返回 applied:false，
+        // 上层把"摘要请求超时"误报成「Tier1/2/3 均无效果」（真机
+        // `session_mxaxhbevc6e723c708`：Gemini 摘要调用 60s 超时 4 次，全部被这样记）。
+        return {
+          ...outcome,
+          applied: false,
+          failure: {
+            reason: 'exception',
+            message:
+              `Tier3 摘要请求超时（${COMPACTION_TIMEOUT_MS / 1000}s 未返回）；` +
+              '可在「模型管理 → 任务分工」更换响应更快的模型后重试',
+            probePhase: null,
+            elapsedMs: COMPACTION_TIMEOUT_MS,
+          },
+        };
       }
     }
     return outcome;
@@ -1077,6 +1105,10 @@ export class CompactionOrchestrator {
     ctx: CompactionContext,
     signal?: AbortSignal
   ): Promise<CompactionOutcome> {
+    /** 本次压缩尝试的起始时刻（失败归因的 elapsedMs 口径） */
+    const startedAt = Date.now();
+    /** 单批摘要失败的**首个真实原因**（INV-EC-O2：不让"超时"被记成"无效果"） */
+    const foldFailure: { message?: string } = {};
     try {
       // C1 修复（压缩链路排查 2026-08-13）：保留头部连续的 system 消息（system prompt
       // 应在列表开头），而非仅取前 2 条过滤——原实现若前 2 条无 system（被 isTaskMessage
@@ -1164,7 +1196,9 @@ export class CompactionOrchestrator {
           ctx,
           signal,
           // P1-16：把本批摘要调用的 usage 累加进跨批累加器
-          usageCollector
+          usageCollector,
+          // INV-EC-O2：真实失败原因上报（见 _foldBatchSummary 的 failureSink 说明）
+          foldFailure
         );
         if (summary === null) break;
 
@@ -1250,7 +1284,23 @@ export class CompactionOrchestrator {
         logger.warn('compaction:tier3_no_fold', {
           beforeTokens,
           shadowedTokens,
+          // 2026-12-06：区分"可折叠内容不足"与"折叠请求失败（如 provider 超时）"
+          foldError: foldFailure.message,
         });
+        // INV-EC-O2：一批都没折成且确有异常 ⇒ 结构化 failure，上层据此显示
+        // 「压缩异常：<真实原因>」而不是「Tier1/2/3 均无效果」（真机据此误判）。
+        if (foldFailure.message) {
+          return {
+            messages,
+            applied: false,
+            failure: {
+              reason: 'exception',
+              message: foldFailure.message,
+              probePhase: null,
+              elapsedMs: Date.now() - startedAt,
+            },
+          };
+        }
         return { messages, applied: false };
       }
 
@@ -1332,7 +1382,17 @@ export class CompactionOrchestrator {
       };
     } catch (err) {
       await handleError(err, { module: 'context:compaction', action: 'full' });
-      return { messages, applied: false };
+      // INV-EC-O2：异常也必须可归因（此前只返回 applied:false，上层误报"无效果"）
+      return {
+        messages,
+        applied: false,
+        failure: {
+          reason: 'exception',
+          message: err instanceof Error ? err.message : String(err),
+          probePhase: null,
+          elapsedMs: Date.now() - startedAt,
+        },
+      };
     }
   }
 
@@ -1367,7 +1427,16 @@ export class CompactionOrchestrator {
     batch: ChatMessage[],
     ctx: CompactionContext,
     signal?: AbortSignal,
-    usageCollector?: CompactionUsageCollector
+    usageCollector?: CompactionUsageCollector,
+    /**
+     * 2026-12-06（INV-EC-O2）：失败原因**上报口**。
+     *
+     * 真机 `session_mxaxhbevc6e723c708`：Tier3 每批摘要都因 provider 超时失败
+     * （`Gemini chat failed: The operation timed out.`），但 `runFullCompaction`
+     * 只拿到 `null` ⇒ 返回 `applied:false` 且**无 failure** ⇒ 上层把"请求超时"
+     * 误报成「Tier1/2/3 均无效果」。这里把真实错误写进 sink，供调用方结构化归因。
+     */
+    failureSink?: { message?: string }
   ): Promise<string | null> {
     // P2-2（2026-09-23）：本批摘要调用**也是一次请求**：发出前落 `request/start`
     // （reason='compaction'，与普通请求共用编号序列），结束后补请求级 `metric/timing`
@@ -1435,6 +1504,10 @@ export class CompactionOrchestrator {
       // 单批折叠失败不整体回退——调用方保留残余并停止折叠（暂不需 handleError 上报主链路）
       // @ignore-catch: Tier3 所有批都失败时 runFullCompaction 走 applied:false；此处避免
       //  汇总多次 handleError 刷 ErrorTracker。
+      // INV-EC-O2：真实失败原因交给调用方归因（否则上层只能看到"无效果"）。
+      if (failureSink && !failureSink.message) {
+        failureSink.message = err instanceof Error ? err.message : String(err);
+      }
       logger.warn('compaction:tier3_fold_batch_error', {
         error: String(err),
         // 归因（C5）：`The operation was aborted` 既可能是 tier3 超时，也可能是上层取消；

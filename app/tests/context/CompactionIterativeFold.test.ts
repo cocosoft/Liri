@@ -139,6 +139,43 @@ describe('R1 Tier3 迭代折叠：runFullCompaction 折叠循环端到端', () =
     expect(after).toBeLessThan(before);
     expect(after).toBeLessThan(45_000); // 进入 FOLD_TARGET_TOKENS 窗口
   });
+
+  // 2026-12-06（INV-EC-O2）：真机 `session_mxaxhbevc6e723c708` 中 Tier3 每批摘要都因
+  // provider 超时失败，却被上层记成「Tier1/2/3 均无效果」——失败原因不可见、不可归因。
+  it('所有批摘要失败 ⇒ applied:false 且带 failure（不得误报"无效果"）', async () => {
+    const head = { role: 'system' as const, content: '你是助手，保持中文。' };
+    const history = Array.from({ length: 3 }, (_, i) =>
+      user(`第 ${i + 1} 轮 ${'你'.repeat(8000)}`)
+    );
+    const orch = new CompactionOrchestrator({
+      aiService: {
+        generate: async () => {
+          throw new Error('Gemini chat failed: The operation timed out.');
+        },
+      },
+    });
+    const result = await (
+      orch as unknown as {
+        runFullCompaction: (
+          messages: ChatMessage[],
+          ctx: { model: string; sessionId?: string },
+          signal?: AbortSignal
+        ) => Promise<{
+          messages: ChatMessage[];
+          applied: boolean;
+          failure?: { reason: string; message: string };
+        }>;
+      }
+    ).runFullCompaction.call(orch, [head, ...history] as ChatMessage[], {
+      model: 'm',
+      sessionId: SID,
+    });
+
+    expect(result.applied).toBe(false);
+    // 真实失败原因必须可归因（而非"无效果"）
+    expect(result.failure?.reason).toBe('exception');
+    expect(result.failure?.message).toContain('timed out');
+  });
 });
 
 // R1（2026-09-16）：_foldBatchSummary 单批折叠 + 失败分支（tier3_fold_batch_error）。

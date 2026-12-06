@@ -80,7 +80,14 @@ export class ImageGenerationRouter {
    * 管线：缓存检查 → 安全检查 → prompt 增强 → 单 Provider 调用
    * Provider 级别回退由上层 SmartRouter.execute() 的 FallbackChain 处理。
    */
-  async generate(params: ImageGenerationParams): Promise<{
+  /**
+   * @param options.skipCache 跳过读/写缓存（自动补足 `n` 时必须开启）：
+   *   缓存 key 只含 prompt/format/size、不含 `n`，复用会返回**同一批图** ⇒ 补足变成重复图。
+   */
+  async generate(
+    params: ImageGenerationParams,
+    options?: { skipCache?: boolean }
+  ): Promise<{
     result: ImageGenerationResult;
     costBreakdown: CostRecord[];
     totalCostUsd: number;
@@ -98,8 +105,8 @@ export class ImageGenerationRouter {
       providers: this.providers.map((p) => p.name),
     });
 
-    // 检查缓存
-    if (this.config.cache.enabled) {
+    // 检查缓存（自动补足时必须绕过，否则会命中同一批图）
+    if (this.config.cache.enabled && !options?.skipCache) {
       const cached = this.cache.get(params);
       if (cached) {
         logger.info('ImageGenerationRouter · 缓存命中', {
@@ -266,7 +273,7 @@ export class ImageGenerationRouter {
             latencyMs,
           });
 
-          if (this.config.cache.enabled) {
+          if (this.config.cache.enabled && !options?.skipCache) {
             this.cache.set(currentParams, result);
           }
 

@@ -7,6 +7,11 @@
  */
 import { describe, expect, it } from 'bun:test';
 import { normalizeImageSize } from '../../../packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerateTool';
+import {
+  IMAGE_GENERATION_COUNT_MAX,
+  IMAGE_GENERATION_COUNT_MIN,
+  IMAGE_GENERATION_COUNT_OPTIONS,
+} from '@shared/constants/imageGeneration';
 
 describe('normalizeImageSize：aspectRatio → 显式 size', () => {
   it('常用比例换算为对齐 64 的尺寸', () => {
@@ -32,5 +37,30 @@ describe('normalizeImageSize：aspectRatio → 显式 size', () => {
     expect(normalizeImageSize({ aspectRatio: '9:16', size: '1024x1024' })).toBe(
       '768x1344'
     );
+  });
+});
+
+describe('生图参数双端契约（媒体页 ↔ 对话工具）', () => {
+  it('媒体页张数选项都落在工具允许范围内', () => {
+    expect(IMAGE_GENERATION_COUNT_OPTIONS.length).toBeGreaterThan(0);
+    expect(new Set(IMAGE_GENERATION_COUNT_OPTIONS).size).toBe(
+      IMAGE_GENERATION_COUNT_OPTIONS.length
+    );
+    for (const count of IMAGE_GENERATION_COUNT_OPTIONS) {
+      expect(count).toBeGreaterThanOrEqual(IMAGE_GENERATION_COUNT_MIN);
+      expect(count).toBeLessThanOrEqual(IMAGE_GENERATION_COUNT_MAX);
+    }
+  });
+
+  it('媒体页常用比例经唯一换算后不超过 2,073,600 像素', () => {
+    const pixelLimit = 2073600;
+    for (const ratio of ['1:1', '16:9', '9:16', '2:3', '3:2', '21:9']) {
+      const size = normalizeImageSize({ aspectRatio: ratio });
+      expect(size).toBeDefined();
+      const [w, h] = size!.split('x').map(Number);
+      expect(w * h).toBeLessThanOrEqual(pixelLimit);
+      expect(w % 64).toBe(0);
+      expect(h % 64).toBe(0);
+    }
   });
 });

@@ -29,7 +29,6 @@ import { MasonryGallery } from "./media/MasonryGallery";
 import { MediaGridView } from "./media/MediaGridView";
 import {
   extractFileName,
-  ratioToSize,
   extractFormat,
   extractDate,
   formatFileSize,
@@ -749,10 +748,12 @@ function MediaPage() {
       });
 
       try {
-        // 2026-08-26：长宽比 → 像素 size 传给后端（此前仅传 n，尺寸选择不生效）
+        // 2026-12-06：宽高比交给后端**唯一实现**（`normalizeImageSize`）换算
+        // 像素 size —— 与对话路径同源；此前媒体页自带一套换算（长边/8 对齐），
+        // 同一比例在两个入口得到不同尺寸。
         const genOptions: Record<string, unknown> = {
           n: params.count || 1,
-          size: ratioToSize(params.aspectRatio || "1:1"),
+          aspectRatio: params.aspectRatio || "1:1",
         };
         if (selectedImageUrl && imageMeta?.path) {
           genOptions.inputImage = imageMeta.path;

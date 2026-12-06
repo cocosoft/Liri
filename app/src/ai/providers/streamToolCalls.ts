@@ -16,6 +16,40 @@
  */
 
 import type { ParsedToolCall } from '../models/types';
+import { repairModelJson } from '@openliri/infra/utils/json';
+import { withArgParseError } from '@openliri/infra/utils/toolContract/argParseError';
+
+/**
+ * 解析一条完整 tool_call 的参数串（2026-12-06）。
+ *
+ * 旧实现解析失败时把原文塞进 `{_raw}` 并**当作可执行调用**下发 —— 工具执行层只看到
+ * `_raw` 键 ⇒ 报「Missing required parameter: action」，模型实际上传了 action 却不知道
+ * 参数被丢了（真机 `session_mxaxhbevc6e723c708` seq 2945/2946）。
+ *
+ * 现按 `toolContract/argParseError` 的既有契约处理：
+ * 1. 先常规解析；
+ * 2. 失败再尝试 `repairModelJson`；
+ * 3. 仍失败 ⇒ 写入**解析失败保留键**（由 ToolRegistry/ToolManager 转成可操作建议，
+ *    执行前剥除），不再把 `_raw` 当参数执行。
+ * 半截调用（finish_reason=length）仍走 `{_raw,_partial}`，绝不执行。
+ */
+export function parseToolCallArguments(raw: string): Record<string, unknown> {
+  try {
+    return JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    // 继续尝试修复
+  }
+  try {
+    return JSON.parse(repairModelJson(raw)) as Record<string, unknown>;
+  } catch {
+    // 仍失败：保留结构化诊断（长度 + 是否像被截断）
+  }
+  return withArgParseError({
+    rawLength: raw.length,
+    // 以 `}` 收尾多半是转义写坏；否则更可能是输出上限截断
+    truncated: !raw.trim().endsWith('}'),
+  });
+}
 
 /** 累积中的 tool_call 分片（同一 index 跨片合并） */
 export type PendingToolCall = {
@@ -33,21 +67,11 @@ export function collectPendingToolCalls(
 ): ParsedToolCall[] {
   return Array.from(pendingToolCalls.entries())
     .sort(([a], [b]) => a - b)
-    .map(([_, tc]) => {
-      try {
-        return {
-          id: tc.id,
-          name: tc.name,
-          arguments: JSON.parse(tc.arguments) as Record<string, unknown>,
-        };
-      } catch {
-        return {
-          id: tc.id,
-          name: tc.name,
-          arguments: { _raw: tc.arguments },
-        };
-      }
-    });
+    .map(([_, tc]) => ({
+      id: tc.id,
+      name: tc.name,
+      arguments: parseToolCallArguments(tc.arguments),
+    }));
 }
 
 /** 结束原因（与 `ChatResponse.stop_reason` 同域） */

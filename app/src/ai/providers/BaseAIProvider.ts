@@ -56,7 +56,10 @@ import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 // P2-1（2026-11-04）：逐请求延迟日志的级别判定（慢尾/失败才 INFO）
 import { shouldLogLatencyAtInfo } from './providerLatencyNotice.js';
 // 2026-11-23（R02-002）：分片累积类型以 `streamToolCalls` 为唯一真源（本文件曾再定义一份逐字相同的副本）
-import type { PendingToolCall } from './streamToolCalls';
+import {
+  parseToolCallArguments,
+  type PendingToolCall,
+} from './streamToolCalls';
 import { MS_PER_SECOND } from '@openliri/infra/constants';
 import { resolveModelRoute, RouteKey } from '../router/resolveModelRoute.js';
 import type { RouteKey as RouteKeyType } from '../router/routes.js';
@@ -73,7 +76,6 @@ import {
   tripProviderBalanceCircuit,
   ProviderBalanceCircuitOpenError,
 } from './providerCircuitBreaker';
-import { repairModelJson } from '@openliri/infra/utils/json';
 import {
   getCACertificates,
   findCACertFilePath,
@@ -1577,23 +1579,11 @@ export abstract class BaseAIProvider implements AIProvider {
     ) {
       const sortedCalls = Array.from(pendingToolCalls.entries())
         .sort(([a], [b]) => a - b)
-        .map(([_, tc]) => {
-          try {
-            // 修复可能的 Windows 路径反斜杠问题后解析
-            const repaired = repairModelJson(tc.arguments);
-            return {
-              id: tc.id,
-              name: tc.name,
-              arguments: JSON.parse(repaired) as Record<string, unknown>,
-            };
-          } catch (err) {
-            return {
-              id: tc.id,
-              name: tc.name,
-              arguments: { _raw: tc.arguments },
-            };
-          }
-        });
+        .map(([_, tc]) => ({
+          id: tc.id,
+          name: tc.name,
+          arguments: parseToolCallArguments(tc.arguments),
+        }));
 
       onEvent({
         type: 'tool_call',
@@ -1718,24 +1708,11 @@ export abstract class BaseAIProvider implements AIProvider {
         ) {
           const sortedCalls = Array.from(pendingToolCalls.entries())
             .sort(([a], [b]) => a - b)
-            .map(([_, tc]) => {
-              try {
-                return {
-                  id: tc.id,
-                  name: tc.name,
-                  arguments: JSON.parse(tc.arguments) as Record<
-                    string,
-                    unknown
-                  >,
-                };
-              } catch (err) {
-                return {
-                  id: tc.id,
-                  name: tc.name,
-                  arguments: { _raw: tc.arguments },
-                };
-              }
-            });
+            .map(([_, tc]) => ({
+              id: tc.id,
+              name: tc.name,
+              arguments: parseToolCallArguments(tc.arguments),
+            }));
 
           onEvent({
             type: 'tool_call',

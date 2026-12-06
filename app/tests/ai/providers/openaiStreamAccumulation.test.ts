@@ -16,6 +16,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 
 import { OpenAIProvider } from '../../../src/ai/providers/OpenAIProvider.js';
+import { ARG_PARSE_ERROR_KEY } from '@openliri/infra/utils/toolContract/argParseError';
 
 const MODEL = { model: 'test-model' };
 const USER_TURN = [{ role: 'user' as const, content: 'hi' }];
@@ -150,7 +151,7 @@ describe('OpenAIProvider.chatStream · SSE 增量累积（特征化）', () => {
     expect(final.partial_tool_calls).toBeUndefined();
   });
 
-  it('参数非法 JSON：保留 _raw 原文，不抛错', async () => {
+  it('参数非法 JSON：写入解析失败保留键（不再把 _raw 当参数执行）', async () => {
     stubSse([
       jsonLine({
         choices: [
@@ -174,7 +175,13 @@ describe('OpenAIProvider.chatStream · SSE 增量累积（特征化）', () => {
     const { final } = await drain(makeProvider().chatStream(USER_TURN, MODEL));
 
     expect(final.tool_calls).toEqual([
-      { id: 'call_x', name: 'file_read', arguments: { _raw: '{not-json' } },
+      {
+        id: 'call_x',
+        name: 'file_read',
+        arguments: {
+          [ARG_PARSE_ERROR_KEY]: { rawLength: 9, truncated: true },
+        },
+      },
     ]);
   });
 

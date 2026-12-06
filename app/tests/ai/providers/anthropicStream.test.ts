@@ -8,6 +8,7 @@
 // ⇒ 外移事件分派前先按下表把每种事件的可见结果钉住。
 import { afterEach, describe, expect, it } from 'bun:test';
 import { AnthropicProvider } from '../../../src/ai/providers/AnthropicProvider';
+import { ARG_PARSE_ERROR_KEY } from '@openliri/infra/utils/toolContract/argParseError';
 
 const originalFetch = globalThis.fetch;
 
@@ -209,7 +210,13 @@ describe('Anthropic 流式：tool_use 累积', () => {
     ]);
     const { response } = await consume(makeProvider());
     expect(response.tool_calls).toEqual([
-      { id: 'toolu_x', name: 'f', arguments: { _raw: '{bad' } },
+      {
+        id: 'toolu_x',
+        name: 'f',
+        arguments: {
+          [ARG_PARSE_ERROR_KEY]: { rawLength: 4, truncated: true },
+        },
+      },
     ]);
   });
 });

@@ -133,6 +133,38 @@ describe('D2+：启动扫描登记', () => {
     expect(calls[0]!.seconds).toBe(STARTUP_RESUME_DELAY_SEC);
   });
 
+  it('测试夹具会话（sess-*）⇒ 不登记、也不续跑（2026-12-06 事故）', async () => {
+    const { scheduler, calls } = recorder();
+    const store = source([
+      goal({
+        id: 'g-fixture',
+        sessionId: 'sess-goal-1',
+        status: 'active',
+        updatedAt: RECENT,
+      }),
+      goal({
+        id: 'g-real',
+        sessionId: 's1',
+        status: 'active',
+        updatedAt: RECENT,
+      }),
+    ]);
+
+    const report = await enqueueStartupGoalResumes({
+      scheduler,
+      now: NOW,
+      store,
+    });
+    expect(report.enqueued).toBe(1);
+    expect(calls.map((c) => c.sessionId)).toEqual(['s1']);
+    expect(
+      await resolveStartupGoalResume({
+        taskId: `${STARTUP_RESUME_TASK_PREFIX}g-fixture:${RECENT}`,
+        store,
+      })
+    ).toBeNull();
+  });
+
   it('会话已有该目标的 pending 唤醒（idle 续接 / 上次启动）⇒ 跳过', async () => {
     const { scheduler, calls } = recorder({
       s1: ['goal-continue:g-idle:2'],

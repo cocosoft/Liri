@@ -53,7 +53,7 @@ function plan(over: Partial<Plan> = {}): Plan {
     description: '给登录页加深色主题',
     status: 'running',
     createdAt: heartbeat,
-    sessionId: 'sess_1',
+    sessionId: 'session_plan_1',
     lastHeartbeatAt: heartbeat,
     steps: [
       step(),
@@ -122,6 +122,12 @@ afterAll(() => {
 describe('isPlanResumable / selectResumablePlans', () => {
   it('running + 心跳过期 + 24h 内 + 有未终态步骤 ⇒ 可续跑', () => {
     expect(isPlanResumable(plan(), NOW)).toBe(true);
+  });
+
+  it('测试夹具会话（sess-*）⇒ 不可续跑（2026-12-06 事故）', () => {
+    expect(isPlanResumable(plan({ sessionId: 'sess-plan-1' }), NOW)).toBe(
+      false
+    );
   });
 
   it('心跳新鲜（可能正在跑）⇒ 不选', () => {
@@ -298,7 +304,7 @@ describe('resolveStartupPlanResume：二次校验', () => {
       now: NOW,
     });
     expect(target?.planId).toBe('plan_a');
-    expect(target?.sessionId).toBe('sess_1');
+    expect(target?.sessionId).toBe('session_plan_1');
     // 提前复位会让计划在下次重启变成 ghost（running 但无 running 步骤）⇒ 由调用方按路径复位
     expect(source.resetCalls).toEqual([]);
   });

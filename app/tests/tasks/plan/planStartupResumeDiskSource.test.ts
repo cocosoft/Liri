@@ -49,7 +49,7 @@ describe('enqueueStartupPlanResumes：真实磁盘计划源（重启续跑）', 
       JSON.stringify({
         id: 'plan_disk',
         description: '重启续跑验证',
-        sessionId: 'sess-disk-1',
+        sessionId: 'session_disk_1',
         status: 'running',
         createdAt: new Date(HEARTBEAT_MS - 3_600_000).toISOString(),
         lastHeartbeatAt: new Date(HEARTBEAT_MS).toISOString(),
@@ -95,7 +95,7 @@ describe('enqueueStartupPlanResumes：真实磁盘计划源（重启续跑）', 
     expect(report.scanned).toBeGreaterThanOrEqual(1);
     expect(report.enqueued).toBe(1);
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.sessionId).toBe('sess-disk-1');
+    expect(calls[0]?.sessionId).toBe('session_disk_1');
     expect(
       calls[0]?.taskId.startsWith(
         `${PLAN_STARTUP_RESUME_TASK_PREFIX}plan_disk:`

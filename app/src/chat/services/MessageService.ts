@@ -23,13 +23,43 @@ import type { ToolUse, ToolResult } from '@modules/session/types/tool';
 import { runRegisteredOutputGuards } from '@openliri/infra/security/outputGuardRegistry';
 import { redactSecretsFully } from '@openliri/infra/security/scanner/secret';
 import { getLogger } from '@openliri/infra/monitoring';
+// 2026-12-06（P1-C）：工具结果首行状态标记（OK / EMPTY / NO_MATCH / NOT_FOUND / FAILED:kind）
+import {
+  resolveToolResultStatusMarker,
+  withToolResultStatusMarker,
+  type ToolResultStatusMarker,
+} from '@openliri/infra/utils/toolContract';
 import {
   EMPTY_SUCCESS_TOOL_RESULT_TEXT,
   classifyToolResult,
   toolResultPayloadText,
+  type ToolResultTristate,
 } from './toolResultContract';
 
 const logger = getLogger('chat:messageService');
+
+/**
+ * P1-C（2026-12-06）：工具结果状态标记的**唯一判据**（从 `createToolResultMessage` 外移，
+ * 避免把该方法的圈复杂度推过 40 的棘轮）。
+ *
+ * 审批挂起不是终态 ⇒ 返回 `null`（不加标记，避免被误读为已完成）。
+ */
+function resolveMarkerForToolResult(
+  toolResult: ToolResult,
+  hasError: boolean,
+  tristate: ToolResultTristate
+): ToolResultStatusMarker | null {
+  if (tristate === 'pending-approval') return null;
+  return resolveToolResultStatusMarker({
+    isError: hasError,
+    ...(toolResult.failureKind ? { failureKind: toolResult.failureKind } : {}),
+    isEmpty: tristate === 'empty-success',
+    noMatch:
+      toolResult.metadata?.['searchNoMatch'] === true ||
+      toolResult.metadata?.['listingNoMatch'] === true,
+    notFound: toolResult.metadata?.['pathNotFound'] === true,
+  });
+}
 
 /**
  * 消息路由目标
@@ -566,7 +596,7 @@ export class MessageServiceImpl implements MessageService {
     const errorPrefix = hasError
       ? `⚠️ 工具执行失败: ${errorText}\n\n请基于此错误调整后续方案，不要默默切换为其他工具。`
       : '';
-    const value = hasError
+    const baseValue = hasError
       ? payloadText.length === 0 || payloadIsSameAsError
         ? errorPrefix
         : `${errorPrefix}\n\n---\n\n${resultJson}`
@@ -575,6 +605,12 @@ export class MessageServiceImpl implements MessageService {
         : // 空串兜底：`toolResultPayloadText` 对 `undefined`（函数/symbol 等不可序列化值）
           // 仍返回 undefined；此时三态已判为 empty-success，正常不会走到这里
           (resultJson ?? '');
+    // P1-C（2026-12-06）：首行状态标记 —— 模型一眼区分「事实结果 / 空输出 / 失败」。
+    // 审批挂起不是终态（批准后会产出真正结果）⇒ 不加标记，避免被误读为已完成。
+    const marker = resolveMarkerForToolResult(toolResult, hasError, tristate);
+    const value = marker
+      ? withToolResultStatusMarker(baseValue, marker)
+      : baseValue;
 
     const content: ContentBlock[] = [
       {

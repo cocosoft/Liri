@@ -73,7 +73,7 @@ describe('shrinkOversizedRawResults — 工具结果体积闸', () => {
     expect(preview.length).toBeGreaterThan(PREVIEW_CHARS);
     expect(preview.length).toBeLessThan(big.length);
     expect(preview).toContain('完整内容已保存到');
-    expect(preview).toContain('read_file');
+    expect(preview).toContain('file_read');
 
     const path = replaced.metadata?.toolResultPath;
     expect(path).toContain('tool-results');

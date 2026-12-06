@@ -352,6 +352,8 @@ export interface RawToolResult {
   result?: unknown;
   error?: string;
   failureKind?: ToolFailureKind;
+  /** P1-C（2026-12-06）：工具结果结构化标记（如 `deduped` / `searchNoMatch`） */
+  metadata?: Record<string, unknown>;
 }
 
 /** 中间结果 → `ActResult.results`（`failureKind` 原样透传，未分类不臆造） */

@@ -44,18 +44,18 @@ describe('工具结果三态契约', () => {
     expect(classifyToolResult({ result: false })).toBe('success');
   });
 
-  it('成功有输出 ⇒ 原样透传（字符串不套引号，对象仍 JSON 化）', () => {
+  it('成功有输出 ⇒ [OK] 首行标记 + 原样透传（字符串不套引号，对象仍 JSON 化）', () => {
     // 2026-11-24（会话 session_mwurduuh1b0b38db30）：字符串载荷直通 —— 原实现会变成 '"hello"'
-    expect(valueOf(toolResult({ result: 'hello' }))).toBe('hello');
-    expect(valueOf(toolResult({ result: 'a\r\nb' }))).toBe('a\r\nb');
-    expect(valueOf(toolResult({ result: { a: 1 } }))).toBe('{"a":1}');
+    expect(valueOf(toolResult({ result: 'hello' }))).toBe('[OK]\nhello');
+    expect(valueOf(toolResult({ result: 'a\r\nb' }))).toBe('[OK]\na\r\nb');
+    expect(valueOf(toolResult({ result: { a: 1 } }))).toBe('[OK]\n{"a":1}');
   });
 
-  it('空容器不套标记（grep 零命中 / 空对象是结论）', () => {
-    expect(valueOf(toolResult({ result: [] }))).toBe('[]');
-    expect(valueOf(toolResult({ result: {} }))).toBe('{}');
-    expect(valueOf(toolResult({ result: 0 }))).toBe('0');
-    expect(valueOf(toolResult({ result: false }))).toBe('false');
+  it('空容器不套 EMPTY 标记（grep 零命中 / 空对象是结论）', () => {
+    expect(valueOf(toolResult({ result: [] }))).toBe('[OK]\n[]');
+    expect(valueOf(toolResult({ result: {} }))).toBe('[OK]\n{}');
+    expect(valueOf(toolResult({ result: 0 }))).toBe('[OK]\n0');
+    expect(valueOf(toolResult({ result: false }))).toBe('[OK]\nfalse');
   });
 
   it.each([
@@ -63,17 +63,18 @@ describe('工具结果三态契约', () => {
     ['空白字符串', '   '],
     ['undefined', undefined],
     ['null', null],
-  ])('成功但无输出（%s）⇒ 显式标记', (_label, result) => {
+  ])('成功但无输出（%s）⇒ [EMPTY] 首行标记 + 显式说明', (_label, result) => {
     const value = valueOf(toolResult({ result }));
-    expect(value).toBe(EMPTY_SUCCESS_TOOL_RESULT_TEXT);
+    expect(value).toBe(`[EMPTY]\n${EMPTY_SUCCESS_TOOL_RESULT_TEXT}`);
     expect(String(value)).not.toBe('""');
     // 必须同时说明"不是失败"与"不要原样重调"
     expect(String(value)).toContain('不代表失败');
     expect(String(value)).toContain('请勿使用相同参数重复调用');
   });
 
-  it('失败 ⇒ 保留失败前缀，不出现"工具执行成功"', () => {
+  it('失败 ⇒ [FAILED:<kind>] + 保留失败前缀，不出现"工具执行成功"', () => {
     const value = String(valueOf(toolResult({ result: '', error: 'boom' })));
+    expect(value.startsWith('[FAILED:tool_error]\n')).toBe(true);
     expect(value).toContain('⚠️ 工具执行失败: boom');
     expect(value).not.toContain('工具执行成功');
 
@@ -84,6 +85,28 @@ describe('工具结果三态契约', () => {
     expect(
       (msg.metadata as Record<string, unknown> | undefined)?.['isError']
     ).toBe(true);
+  });
+
+  it('事实结果标记：not_found / 检索无匹配 / 目标不存在', () => {
+    expect(
+      valueOf(toolResult({ result: 'missing', failureKind: 'not_found' }))
+    ).toBe('[NOT_FOUND]\nmissing');
+    expect(
+      valueOf(
+        toolResult({
+          result: '检索无匹配',
+          metadata: { searchNoMatch: true },
+        })
+      )
+    ).toBe('[NO_MATCH]\n检索无匹配');
+    expect(
+      valueOf(
+        toolResult({
+          result: '目标不存在',
+          metadata: { pathNotFound: true, emptyResult: true },
+        })
+      )
+    ).toBe('[NOT_FOUND]\n目标不存在');
   });
 
   it('三态落盘为可审计标记（便于度量空转占比）', () => {

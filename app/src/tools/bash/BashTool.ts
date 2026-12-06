@@ -694,6 +694,10 @@ export class BashTool extends BaseTool {
     const stderr = (error as { stderr?: string }).stderr;
     const exitCode = (error as { code?: number }).code;
     const stdout = (error as { stdout?: string }).stdout;
+    // 2026-12-06（近期会话复查）：沙箱写拒绝此前落 `tool_error` ⇒ `classifyTurn` 计 invalid。
+    // 由执行层给出**结构化标记**（不解析文案），与安全门同口径归 `safety_blocked`。
+    const sandboxWriteDenied =
+      (error as { sandboxDenied?: string }).sandboxDenied === 'write';
     // P3（2026-11-04，前端会话跟踪）：**检索无匹配 ≠ 执行失败**。
     // 实测 `dir /b /s /ad 2>nul | findstr /i "mario"` —— findstr 无匹配的约定退出码就是 1，
     // stdout/stderr 均空，却被计为工具失败（3 次即触发 `all-tools-failed` 熔断），
@@ -926,13 +930,15 @@ export class BashTool extends BaseTool {
       timestamp: Date.now(),
       // 2026-12-01（真机 `session_mx4j7x0gb232b2c97b`）：其余真实执行失败兜底 `tool_error`
       // （此前落空 ⇒ 事件层归因缺口；与 ToolResultEntry 的兜底同口径）。
-      ...(expectedNonzeroExit
-        ? { failureKind: 'expected_nonzero_exit' as const }
-        : envProbeFailure
-          ? { failureKind: 'env_unavailable' as const }
-          : notFoundProbe
-            ? { failureKind: 'not_found' as const }
-            : { failureKind: 'tool_error' as const }),
+      ...(sandboxWriteDenied
+        ? { failureKind: 'safety_blocked' as const }
+        : expectedNonzeroExit
+          ? { failureKind: 'expected_nonzero_exit' as const }
+          : envProbeFailure
+            ? { failureKind: 'env_unavailable' as const }
+            : notFoundProbe
+              ? { failureKind: 'not_found' as const }
+              : { failureKind: 'tool_error' as const }),
       newMessages: [
         {
           role: 'system',

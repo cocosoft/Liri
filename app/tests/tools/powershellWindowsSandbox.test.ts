@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { resolveTempDir } from '@openliri/infra/environment';
 import {
   buildPowerShellInvocation,
+  isSandboxWriteDeniedError,
   normalizeExecFailure,
   resolvePowerShellFailClosed,
   runPowerShellInWindowsSandbox,
@@ -319,6 +320,15 @@ describe('runPowerShellInWindowsSandbox', () => {
         stderr: 'Access is denied.',
       })
     ).toBeUndefined();
+  });
+
+  // 2026-12-06（近期会话复查）：结构化标记仅供 failureKind 判定，不解析文案
+  test('isSandboxWriteDeniedError：仅认结构化标记', () => {
+    const marked = Object.assign(new Error('boom'), { sandboxDenied: 'write' });
+    expect(isSandboxWriteDeniedError(marked)).toBe(true);
+    expect(isSandboxWriteDeniedError(new Error('boom'))).toBe(false);
+    expect(isSandboxWriteDeniedError(null)).toBe(false);
+    expect(isSandboxWriteDeniedError('［sandbox_denied: write］')).toBe(false);
   });
 
   test('helper 缺失 + failClosed=false ⇒ 降级 plain', async () => {

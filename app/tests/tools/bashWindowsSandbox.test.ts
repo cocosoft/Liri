@@ -1005,6 +1005,10 @@ describe('§10 execBashCommand：Windows 写隔离接线', () => {
       caught = error as Error;
     }
     expect(caught?.message).toContain('sandbox_denied: write');
+    // 2026-12-06：结构化归因（供 BashTool 写 failureKind=safety_blocked，不解析文案）
+    expect(
+      (caught as (Error & { sandboxDenied?: string }) | null)?.sandboxDenied
+    ).toBe('write');
     const violations = manager.getViolations();
     expect(violations.some((v) => v.type === 'write-denied')).toBe(true);
     manager.clearViolations();
@@ -1042,6 +1046,9 @@ describe('§10 execBashCommand：Windows 写隔离接线', () => {
     }
     expect(caught?.message).toContain('sandbox_denied: write');
     expect(caught?.message).toContain('退出码为 0');
+    expect(
+      (caught as (Error & { sandboxDenied?: string }) | null)?.sandboxDenied
+    ).toBe('write');
     expect((caught as (Error & { code?: number }) | null)?.code).toBe(0);
     expect(manager.getViolations().some((v) => v.type === 'write-denied')).toBe(
       true

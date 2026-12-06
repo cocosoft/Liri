@@ -144,17 +144,34 @@ export function classifyPowerShellWriteDenial(input: {
     : undefined;
 }
 
+/**
+ * 2026-12-06（近期会话复查）：执行错误是否携带「沙箱写拒绝」结构化标记。
+ *
+ * 只读错误对象上的标记（由 `executionFailure` 附加），**不解析文案**。
+ */
+export function isSandboxWriteDeniedError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { sandboxDenied?: unknown }).sandboxDenied === 'write'
+  );
+}
+
 /** 携带 stdout/stderr 的执行错误（让 `PowerShellTool` 的 catch 能回填 stderr 末 40 行） */
 function executionFailure(
   message: string,
-  streams: { stdout: string; stderr: string }
+  streams: { stdout: string; stderr: string },
+  opts?: { sandboxDenied?: 'write' }
 ): never {
   const error = new Error(message) as Error & {
     stdout?: string;
     stderr?: string;
+    sandboxDenied?: 'write';
   };
   error.stdout = streams.stdout;
   error.stderr = streams.stderr;
+  // 2026-12-06：结构化归因（不解析文案），供调用方写 failureKind
+  if (opts?.sandboxDenied) error.sandboxDenied = opts.sandboxDenied;
   throw error;
 }
 
@@ -446,7 +463,8 @@ export async function runPowerShellCommand(
       {
         stdout: result.stdout,
         stderr: result.stderr,
-      }
+      },
+      denied ? { sandboxDenied: 'write' } : undefined
     );
   }
 

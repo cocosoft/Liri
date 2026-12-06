@@ -100,6 +100,15 @@ export function createAutoReplyOpsFacade(): () => Promise<AutoReplyPort> {
       updateRule: (ruleId, updates) =>
         autoReplyEngine.updateRule(ruleId, updates as never),
       deleteRule: (ruleId) => autoReplyEngine.deleteRule(ruleId),
+      // M1（2026-12-06）：渠道入站预处理只在命中且确有文本时短路（空回复视为未命中，防发空消息）
+      process: async (message, channel, sender) => {
+        const result = await autoReplyEngine.process(message, channel, sender);
+        return result.handled &&
+          typeof result.response === 'string' &&
+          result.response.trim().length > 0
+          ? { handled: true, response: result.response }
+          : { handled: false };
+      },
     };
   };
 }

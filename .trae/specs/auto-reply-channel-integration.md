@@ -1,6 +1,6 @@
 # 自动回复接渠道入站 —— 立项与实施方案
 
-> 版本 0.1 ｜ 日期 2026-12-06 ｜ 状态：**已立项，M1 实施中**
+> 版本 0.1 ｜ 日期 2026-12-06 ｜ 状态：**已立项；M1 接线已实施（2026-12-06）**
 > 来源：`dev_docs/20261203/Agent治理方案-20261203.md` §10.3「自动回复：入口已隐藏；接渠道入站待单独立项」
 > 边界：本方案只做**渠道入站 → 规则自动回复**；不改变 Agent 对话链路、不新增 IM 平台适配。
 
@@ -137,8 +137,31 @@ export type PreChatHook = (
 ## 8. 已确认决策（2026-12-06 用户裁定）
 
 1. 默认开关：全局 `enabled` 默认 **关**，由用户在 `/autoreply` 显式开启。
-   > 落地方式：引擎当前无全局开关持久化 —— M2 增加 `AutoReplyConfig.enabled` 的持久化与切换端口；
-   > M1 阶段以「规则默认 `enabled=false` + 无规则即无回复」等效保证（现有规则保留原状态）。
+   > M1 落地：新建规则经 `POST /v1/auto-reply/rules` 默认 `enabled=false`（用户显式传 `true` 才启用）；
+   > 引擎级全局开关的持久化与切换端口留至 M2（当前以「无启用规则即无回复」等效保证）。
 2. 回复形态：v1 **仅文本**（富媒体归后续版本）。
 3. 适用范围：v1 **仅 DM**（与既有 `dmPolicy` 同口径，群聊不触发）。
 4. 导航入口：**M3 验收通过后**恢复 `/autoreply`，避免"配置了但不生效"重演。
+
+---
+
+## 9. 实施记录
+
+### M1 接线（2026-12-06，已实施）
+
+| 文件 | 变更 |
+|---|---|
+| `packages/channels/src/channels/routing/messageRouterContract.ts` | 新增 `PreChatHookContext` / `PreChatHookResult` / `PreChatHook`；`RouteMessageOptions.preChatHook?` |
+| `packages/channels/src/channels/routing/messageRouter.ts` | 在 IngestFunnel 之后、共享会话写入之前执行 hook；命中 ⇒ `onOutbound` 回复 + `finalizeMessage` + 链追踪 `auto_reply/ok` + 返回 `auto_reply_handled`；未命中/异常 ⇒ fail-open 继续对话 |
+| `packages/service/src/runtime/api/autoReplyPorts.ts` | `AutoReplyPort.process(message, channel, sender)` + `AutoReplyProcessResult` |
+| `app/src/entrypoints/coreApiAppDepsFacades.ts` | `process` 门面实现（仅命中且非空文本才短路） |
+| `app/src/infrastructure/http/handlers/channel-handlers.ts` | `buildPreChatAutoReplyHook()`（v1 仅 DM；`isDirectMessage === false` 跳过）+ 两个 `routeChannelMessage` 调用点接线 |
+| `app/src/infrastructure/http/handlers/auto-reply-handlers.ts` | 新建规则默认 `enabled=false`（决策 1） |
+| `app/tests/channels/MessageRouter.test.ts` | 新增 4 项：命中短路 / 未命中继续 / 抛错 fail-open / 空回复继续 |
+
+**验证读数（2026-12-06）**
+
+- `bun test tests/channels/MessageRouter.test.ts`：**18 pass / 0 fail**
+- `bun test tests/channels/messageRouterContract.test.ts tests/channels/messageRouterOrdering.test.ts tests/http/auto-reply-handlers.test.ts`：**16 pass / 0 fail**
+- `bun run typecheck`：**exit 0**
+- `bun run lint:arch`：**exit 0**（错误 0 / 警告 14，均为存量）

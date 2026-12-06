@@ -504,6 +504,56 @@ async function routeChannelMessageInner(
     });
   }
 
+  // ②-⑤ 自动回复预处理（M1，2026-12-06）：去重 / DM 授权 / 限流 / 漏斗之后，
+  // 写共享会话与创建会话之前（方案 `.trae/specs/auto-reply-channel-integration.md` D1/D3）。
+  // 命中 ⇒ 经 onOutbound 直接回复并短路（不建会话、零模型成本）；未命中 / 异常 ⇒ fail-open 继续对话（D4）。
+  if (options.preChatHook) {
+    let hookResult: { handled: boolean; response?: string } | null = null;
+    try {
+      hookResult = await options.preChatHook({
+        channel: channelName,
+        senderId: message.senderId,
+        content: message.content,
+        messageId: message.messageId,
+        metadata: {
+          conversationId: message.conversationId,
+          isDirectMessage: message.isDirectMessage,
+        },
+      });
+    } catch (hookErr) {
+      // @ignore-catch — 自动回复是增强能力，失败必须放行到对话链路（D4 fail-open）
+      await handleError(hookErr, {
+        module: 'channels:routing',
+        action: 'preChatHook',
+        context: { traceId, channelName },
+      });
+    }
+    if (hookResult?.handled && hookResult.response && onOutbound) {
+      try {
+        await onOutbound(
+          hookResult.response,
+          message.conversationId ?? message.senderId
+        );
+      } catch (outboundErr) {
+        await handleError(outboundErr, {
+          module: 'channels:routing',
+          action: 'preChatAutoReplyOutbound',
+          context: { traceId, channelName },
+        });
+      }
+      finalizeMessage(dedupKey, true);
+      recordMessageProcessing(channelName, Date.now() - processingStartMs);
+      messageTraceBuffer.addStage(traceId, 'auto_reply', 'ok');
+      messageTraceBuffer.finish(traceId, 'ok', 'auto_reply_handled');
+      otel.endSpan(routeSpan);
+      logger.info(`[TRACE] ${traceId} 阶段通过: auto_reply（已短路，未建会话）`, {
+        messageId: message.messageId,
+      });
+      return { valid: true, response: 'auto_reply_handled' };
+    }
+    messageTraceBuffer.addStage(traceId, 'auto_reply', 'skip', 'no_match');
+  }
+
   try {
     // ③ 共享会话写入
     try {

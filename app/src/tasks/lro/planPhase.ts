@@ -52,6 +52,11 @@ import {
   roleToolNames,
   workspacePathConstraint,
 } from './plannerSupport.js';
+// P0-C（2026-12-06）：计划产物只能引用当前需求，禁止复用 docs/ 下其他需求的 PRD
+import {
+  assertPlanRequirementScope,
+  buildRequirementScopeSection,
+} from './planScope.js';
 // P1（2026-11-10）：demand 计划剔除纯校验步骤（纯函数，含依赖重映射）
 import { dropVerificationOnlySteps } from './stepPlanFilter.js';
 
@@ -228,6 +233,7 @@ ${
     const planPrompt = `请分析以下任务并输出 JSON 格式的执行计划：
 任务描述: ${description}
 ${workspacePathConstraint(deps.isolation.workspace)}
+${buildRequirementScopeSection(description)}
 ${replanSection}
 
 输出格式：
@@ -484,6 +490,16 @@ ${replanSection}
         });
       }
     }
+
+    // P0-C（2026-12-06，会话 `session_mxbt7dyl9a56812e89`）：计划只能引用当前需求。
+    // 真机规划器把其他需求的 docs/req-brief-req_3afc25b4c355.md 当模板 ⇒ PRD 需求链指错。
+    // 发现越界即 fail-closed（不带着无关需求开工）；纠正后的验收标准也在此一并复核。
+    assertPlanRequirementScope({
+      taskId: deps.taskId,
+      description,
+      steps,
+      acceptanceCriteria: acceptance,
+    });
 
     // 创建 Plan（workspaceId 从会话解析，用于项目编排面板隔离）
     const workspaceId = await deps.resolveWorkspaceId(sessionId);

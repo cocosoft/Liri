@@ -547,17 +547,26 @@ interface EnvironmentProfile {
 
 | 顺序 | 提交 | 内容 | 依赖 |
 |---|---|---|---|
-| 1 | `fix(plan): settle after review and forbid completed→running` | B1/B2/B3 + 单测 | 无 |
-| 2 | `fix(chat): bind implicit plan to turn ownership and cancel` | A2 + 取消传播 + 双终态修复 | 1 |
-| 3 | `feat(chat): honour consult-only intent before project/plan launch` | A1/A3 + 分流闸门 | 2 |
-| 4 | `fix(plan): scope PRD artifacts to the current requirement` | P0-C + 污染夹具 | 3 |
-| 5 | `fix(tools): correct shell failure attribution (redirection/env paths/compound/dir switches)` | F1–F4 + 单测 | 无（可与 1 并行） |
-| 6 | `fix(tools): classify sandbox init denial and complete PowerShell failure receipts` | F5/F6 + 单测 | 5 |
-| 7 | `feat(env): startup environment profile with cache and prompt injection` | P1-B | 无（可独立） |
-| 8 | `fix(tools): clarify dedup short-circuit and result status markers` | P1-C | 5 |
-| 9 | `fix(observability): plan step events carry planId/stepId and never double turn/end` | P2 | 2 |
+| 1 | `17aba12fd` `fix(plan): settle after review and forbid completed→running` | B1/B2/B3 + 单测 | 无 |
+| 2 | `6b5bb6a65` `fix(chat): abort session plans on cancel and dedupe turn/end` | A2 + 取消传播 + 双终态修复 | 1 |
+| 3 | `2d08b2a91` `feat(chat): honour consult-only intent before project/plan launch` | A1/A3 + 分流闸门 | 2 |
+| 4 | `d957cc092` `fix(plan): scope generated plans to the current requirement` | P0-C + 污染夹具 | 3 |
+| 5 | `deca85f95` `fix(tools): correct shell failure attribution and actionable hints` | F1–F4 + 单测 | 无（可与 1 并行） |
+| 6 | `deca85f95`（同批）`fix(tools): …` | F5/F6 + 单测 | 5 |
+| 7 | `0c4f9c76d` `feat(env): startup environment capability profile` | P1-B | 无（可独立） |
+| 8 | `8300da801` `fix(tools): clarify dedup short-circuit and add result status markers` | P1-C | 5 |
+| 9 | `5c00f8b48` `feat(chat): surface plan-step ownership and budget visibility` | P2 | 2 |
 
-每组独立提交；提交信息写明「本会话 seq 证据 + 回滚方式」。P0 组优先，P1-B 可与 P0 并行。
+**残留组与收尾提交（实际落地）**
+
+| 顺序 | 提交 | 内容 |
+|---|---|---|
+| 10 | `1fdd45dd1` `feat(chat): summarize orchestrated task completion` | P2 补充：编排完成总结 |
+| 11 | `0b27de93a` `fix(plan): finish plan ownership, artifact scope, and long-write guardrails` | P0-C 残留（产物正文二次校验）+ P0-A 残留（用户回合让位）+ P2-3（大产物写入策略） |
+| 12 | `0de7218fb` / `650442019` / `e10fd2686` | CI 收口：channels 格式、ChatMessage 拆分、提示词导出与门禁修复 |
+
+说明：实际落地按「同一子系统合并提交」执行（如 F1–F6 合并为 `deca85f95`、三项残留合并为 `0b27de93a`），
+未逐条拆成 9 个独立提交；回滚时按上表哈希整组 revert。
 
 ---
 

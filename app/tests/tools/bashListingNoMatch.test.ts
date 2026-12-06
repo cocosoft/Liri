@@ -20,6 +20,7 @@ import {
   buildAndChainHint,
   buildStderrSuppressedHint,
   isListingNoMatch,
+  isPartialReadonlyListing,
 } from '../../src/tools/bash/listingNoMatch';
 
 const root = mkdtempSync(join(tmpdir(), 'liri-listing-'));
@@ -222,5 +223,52 @@ describe('失败可观测性提示', () => {
     expect(buildAndChainHint({ command: 'dir a && dir b', exitCode: 0 })).toBe(
       ''
     );
+  });
+});
+
+// 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：复合只读列举**部分成功**。
+describe('isPartialReadonlyListing：部分成功保留 stdout', () => {
+  const command =
+    'dir /b "C:\\missing" 2>nul & echo ==== & dir /b "C:\\docs" 2>nul';
+
+  it('exit=1 + 有 stdout + 全段只读 ⇒ true', () => {
+    expect(
+      isPartialReadonlyListing({
+        command,
+        exitCode: 1,
+        stdout: '====\r\nconfig.json\r\n====\r\n',
+        stderr: '',
+      })
+    ).toBe(true);
+  });
+
+  it('无 stdout / 有 stderr / 含写段 / 纯 echo ⇒ false', () => {
+    expect(
+      isPartialReadonlyListing({ command, exitCode: 1, stdout: '   ' })
+    ).toBe(false);
+    expect(
+      isPartialReadonlyListing({
+        command,
+        exitCode: 1,
+        stdout: 'config.json',
+        stderr: '拒绝访问',
+      })
+    ).toBe(false);
+    expect(
+      isPartialReadonlyListing({
+        command: 'dir /b docs 2>nul & del a.txt',
+        exitCode: 1,
+        stdout: 'docs',
+        stderr: '',
+      })
+    ).toBe(false);
+    expect(
+      isPartialReadonlyListing({
+        command: 'echo a & echo b',
+        exitCode: 1,
+        stdout: 'a',
+        stderr: '',
+      })
+    ).toBe(false);
   });
 });

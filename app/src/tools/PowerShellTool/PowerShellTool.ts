@@ -32,6 +32,8 @@ import {
   isSandboxWriteDeniedError,
   runPowerShellCommand,
 } from './powershellWindowsSandbox';
+// 2026-12-06：沙箱初始化拒绝（G1A_*）的结构化识别（与 bash 共用）
+import { isSandboxInitDeniedError } from '../bash/sandboxErrorAttribution';
 // 2026-11-28（§7.6）：安全门登记表 —— 拦截码唯一来源（与 bash `commandGateRegistry` 对称）
 import {
   PS_GATE_CODES,
@@ -1417,6 +1419,10 @@ export class PowerShellTool extends BaseTool {
       // 2026-12-06（近期会话复查）：执行层给出的**结构化标记**（非文案解析）。
       // 写被沙箱拒绝此前落 `tool_error` ⇒ `classifyTurn` 计 invalid；与安全门同口径改判 safety_blocked。
       const sandboxWriteDenied = isSandboxWriteDeniedError(error);
+      // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：AppError 的 `G1A_*` 是沙箱初始化
+      // 结构化错误码（不是退出码 / 命令失败），回执必须保留它并归入安全拦截。
+      const rawCode = (error as { code?: unknown }).code;
+      const sandboxInitDenied = isSandboxInitDeniedError(error);
 
       // 排查锚点：powershell 失败时必须记录命令、超时配置、错误分类与耗时，
       // 否则日志只有"权限通过"，circuit_breaker 触发时无法定位是超时/命令错误/输出过大。
@@ -1433,6 +1439,7 @@ export class PowerShellTool extends BaseTool {
         timeout: timeoutConfig,
         executionTimeMs: executionTime,
         isTimeout,
+        ...(sandboxInitDenied ? { errorCode: String(rawCode) } : {}),
         errorPreview: psMsg.slice(0, 200),
       });
 
@@ -1455,19 +1462,20 @@ export class PowerShellTool extends BaseTool {
       // 实测（Liri 报告 P2-1）：模型/用户看到一串不可读编码 + 无 stderr，无法定位原因。
       // 现：①把 base64 载荷替换为**真实脚本预览**；②回填 stderr 末 40 行。
       const errWithStreams = error as { stdout?: string; stderr?: string };
-      const failureDetail = describePowerShellFailure(
-        psMsg,
-        commandPreview,
-        errWithStreams
-      );
+      const failureDetail =
+        describePowerShellFailure(psMsg, commandPreview, errWithStreams) +
+        (sandboxInitDenied ? `\n[code] ${String(rawCode)}` : '');
 
       return createFailureResult(failureDetail, {
         executionTime,
         errorLevel: ErrorLevel.RETRYABLE,
         // 2026-12-01（真机 `session_mx4j0bqj027f79a7d0`）：执行失败此前不带 failureKind
         // ⇒ 落盘归因空（INV-EC-O2）。通用执行失败归 `tool_error`；
-        // 2026-12-06：沙箱写拒绝按结构化标记归 `safety_blocked`（不再烧 invalid 预算）。
-        failureKind: sandboxWriteDenied ? 'safety_blocked' : 'tool_error',
+        // 2026-12-06：沙箱写拒绝/初始化拒绝按结构化标记归 `safety_blocked`。
+        failureKind:
+          sandboxWriteDenied || sandboxInitDenied
+            ? 'safety_blocked'
+            : 'tool_error',
         metadata: sandboxWriteDenied
           ? {
               errorCategory: 'security',
@@ -1475,7 +1483,13 @@ export class PowerShellTool extends BaseTool {
               securityIntercepted: true,
               sandboxDenied: 'write',
             }
-          : { errorCategory: 'execution', errorCode: 'EXECUTION_FAILED' },
+          : sandboxInitDenied
+            ? {
+                errorCategory: 'security',
+                errorCode: 'SANDBOX_INIT_DENIED',
+                securityIntercepted: true,
+              }
+            : { errorCategory: 'execution', errorCode: 'EXECUTION_FAILED' },
       });
     }
   }

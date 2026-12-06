@@ -88,6 +88,27 @@ function isReadonlyLookupCommand(command: string): boolean {
 }
 
 /**
+ * 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：`dir -la` 这类 **POSIX 开关误用**
+ * 在 cmd 下会输出 `File Not Found`（把 `-la` 当文件名），旧判据因此把它当成
+ * 「路径不存在」的成功结果，掩盖了真正的写法错误。
+ *
+ * 本函数只识别 `dir` + `-x`/`--x`（单段命令）；命中 ⇒ 不走 pathNotFound。
+ */
+function hasPosixStyleDirSwitch(command: string): boolean {
+  const trimmed = command.trim();
+  if (!trimmed || /[|;&]/.test(trimmed)) return false;
+  const tokens = trimmed.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+  const first = (tokens[0] ?? '')
+    .replace(/^["']|["']$/g, '')
+    .replace(/\.exe$/i, '')
+    .toLowerCase();
+  if (first !== 'dir') return false;
+  return tokens
+    .slice(1)
+    .some((t) => /^--?[A-Za-z]/.test(t.replace(/^["']|["']$/g, '')));
+}
+
+/**
  * P1-1（2026-11-05）：解包 `powershell -Command "<cmdlet>"`，返回内层命令。
  *
  * 真机：只读查询常写成 `powershell -Command "Get-Content PRD.md"`，首词是 `powershell`
@@ -120,6 +141,8 @@ export function isPathNotFound(params: {
   const text = `${params.stderr ?? ''}\n${params.message ?? ''}`.toLowerCase();
   if (!PATH_MISSING_TEXTS.some((t) => text.includes(t))) return false;
   const command = params.command ?? '';
+  // POSIX 开关误用（`dir -la`）不是"路径不存在"：交给通用失败 + 等价写法提示
+  if (hasPosixStyleDirSwitch(command)) return false;
   if (isReadonlyLookupCommand(command)) return true;
   const unwrapped = unwrapPowerShellCommand(command);
   return !!unwrapped && isReadonlyLookupCommand(unwrapped);

@@ -25,6 +25,7 @@
 
 import { statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
+import { isBenignReadonlySegment } from './searchNoMatch';
 
 /** `2>nul` / `2> nul`（cmd 的 stderr 丢弃） */
 const STDERR_TO_NUL_RE = /2>\s*nul\b/i;
@@ -161,6 +162,45 @@ export function isListingNoMatch(params: {
     : (params.cwd ?? process.cwd());
   const target = parseDirTarget(segment, base);
   return !!target && isExistingDir(target.probePath);
+}
+
+/**
+ * 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：**复合只读列举的部分成功**。
+ *
+ * 真机 `dir /b "…\system" 2>nul & echo ==== & dir /b "…\*.json" 2>nul …`：
+ * 目标目录有的不存在（exit 1），但 stdout 里有成功的 `config.json` 等结果；
+ * 旧判据 `isListingNoMatch` 要求双空、`isSearchNoMatch` 又拒绝任意 `<>`
+ * ⇒ 落入 `tool_error`，模型把"部分成功"读成"全部失败"。
+ *
+ * 判据（收窄）：
+ *  - exit 恰为 1、stderr 空、stdout 非空；
+ *  - 至少 2 段，且**每一段**去掉 `2>nul` 后都是只读检索/列举/echo/cd/git 只读段；
+ *  - 至少一段是 `dir`/`ls`/`findstr`/`grep`/`rg`/`select-string`/`find`（排除纯 echo）。
+ */
+export function isPartialReadonlyListing(params: {
+  command: string | undefined;
+  exitCode?: number;
+  stdout?: string;
+  stderr?: string;
+}): boolean {
+  if (params.exitCode !== 1) return false;
+  if (!(params.stdout ?? '').trim()) return false;
+  if ((params.stderr ?? '').trim()) return false;
+  const command = params.command ?? '';
+  if (!command) return false;
+  const segments = splitSegments(command);
+  if (segments.length < 2) return false;
+  const cleaned = segments.map((s) =>
+    s
+      .replace(STDERR_TO_NUL_RE, '')
+      .replace(/\d*>&\d+/g, '')
+      .trim()
+  );
+  const hasListing = cleaned.some((s) =>
+    /^(?:dir|ls|findstr|grep|egrep|fgrep|rg|select-string|find)\b/i.test(s)
+  );
+  if (!hasListing) return false;
+  return cleaned.every((s) => isBenignReadonlySegment(s));
 }
 
 /**

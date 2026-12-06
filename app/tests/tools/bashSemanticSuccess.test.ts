@@ -55,7 +55,7 @@ describe.skipIf(process.platform !== 'win32')(
       const result = await run('dir "__f5_no_such_dir_9c1f__"');
       expect(result.success).toBe(true);
       expect(result.metadata?.pathNotFound).toBe(true);
-      expect(String(result.data ?? '')).toContain('路径不存在');
+      expect(String(result.data ?? '')).toContain('目标不存在');
     });
 
     it('dir | findstr 无匹配 ⇒ 成功 + searchNoMatch 标记', async () => {

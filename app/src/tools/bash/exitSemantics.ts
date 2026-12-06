@@ -156,7 +156,11 @@ export function isEnvironmentProbeFailure(params: {
   if (!command) return false;
   // 2026-11-28：模块导入探测 —— 单条或 `&` 串联时按整条判形（体内含 `;`，按 `;` 切段会失效）
   if (isModuleProbeChain(command)) return true;
-  const segments = command
+  // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：`2>&1` 里的 `&` **不是命令分隔符**。
+  // 先抹掉 fd 重定向，避免 `where head 2>&1` 被切成 "where head 2>" + "1"，
+  // 末段变成 "1" ⇒ 不再命中 where 族，错误归为 tool_error（真机 seq 1124）。
+  const normalized = command.replace(/\d*>&\d+/g, ' ');
+  const segments = normalized
     .split(/\|\||&&|[|;&]/)
     .map((s) => s.trim().replace(/^["']|["']$/g, ''))
     .filter(Boolean);

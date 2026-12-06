@@ -165,6 +165,10 @@ describe('isEnvironmentProbeFailure：安装失败 / 命令不存在探测', () 
     yes('where magick & where inkscape & where rsvg-convert');
     yes('which magick');
     yes('command -v magick');
+    // 2026-12-06：`2>&1` 的 `&` 不是命令分隔符（真机 seq 1124 被误归 tool_error）
+    yes('where head 2>&1');
+    yes('where head 1>&2');
+    no('where head 2>&1 | findstr head');
   });
 
   it('负向：普通命令 / 非安装脚本 / exit=0 / 无退出码 ⇒ 不得误判', () => {

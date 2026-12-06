@@ -11,6 +11,7 @@
 import { describe, expect, it } from 'bun:test';
 import {
   buildCmdBuiltinHint,
+  buildCmdPosixSwitchHint,
   buildPosixOnCmdHint,
   isCommandNotFoundError,
 } from '../../src/tools/bash/cmdBuiltinHint.js';
@@ -166,5 +167,25 @@ describe('反向：POSIX 命令写在 cmd.exe 上（2026-11-24 会话复盘）',
         message: "'ls' 不是内部或外部命令，也不是可运行的程序或批处理文件。",
       })
     ).toContain('dir');
+  });
+});
+
+// 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：`dir -la` 不是"路径不存在"，
+// 而是 POSIX 开关误用；回执必须给出 cmd / PowerShell 等价写法。
+describe('dir + POSIX 开关误用提示', () => {
+  it('dir -la / dir --all ⇒ 给出 dir /a 与 Get-ChildItem -Force', () => {
+    for (const command of ['dir -la', 'dir --all']) {
+      const hint = buildCmdPosixSwitchHint(command);
+      expect(hint).toContain('不使用 POSIX 开关');
+      expect(hint).toContain('dir /a');
+      expect(hint).toContain('Get-ChildItem -Force');
+    }
+  });
+
+  it('正常 dir / 复合命令 / 非 dir ⇒ 不提示', () => {
+    expect(buildCmdPosixSwitchHint('dir /a')).toBe('');
+    expect(buildCmdPosixSwitchHint('dir -la | findstr x')).toBe('');
+    expect(buildCmdPosixSwitchHint('ls -la')).toBe('');
+    expect(buildCmdPosixSwitchHint(undefined)).toBe('');
   });
 });

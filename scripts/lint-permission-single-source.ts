@@ -219,12 +219,111 @@ const PERMISSION_FACTORY_FILE =
   'packages/infra/src/permission/PermissionManager.ts';
 const PERMISSION_FACTORY_CALL = 'createPermissionManager(';
 
-/** 去掉字符串字面量（含模板串），只留可执行代码 —— ⑥ 只判调用，不判文案里的提及 */
+/**
+ * 去掉字符串字面量（含模板串）与**正则字面量**，只留可执行代码 —— ⑥ 只判调用，不判文案里的提及。
+ *
+ * 2026-12-07（真机 CI）：旧实现用单条正则匹配引号，遇到正则字面量里的引号/反引号
+ * （如 `/['"`]?(…)/i`）会把后半个文件当成"未闭合模板串"整段吞掉 ⇒ `runSecurityGates`
+ * 定位失败。改为逐字符扫描：单/双引号、模板串、正则字面量分别按语法边界消费。
+ */
 function stripStrings(text: string): string {
-  return text.replace(
-    /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g,
-    "''"
-  );
+  /** `/` 处于这些前导字符之后时按正则起始处理（除法 `a / b` 不命中） */
+  const REGEX_PREV = new Set([
+    '(',
+    ',',
+    '=',
+    ':',
+    '[',
+    '!',
+    '&',
+    '|',
+    '?',
+    '{',
+    '}',
+    ';',
+    '>',
+    '<',
+    '*',
+    '+',
+    '-',
+    '%',
+    '^',
+    '~',
+  ]);
+  let out = '';
+  let i = 0;
+  let prevSignificant = '';
+  const n = text.length;
+  while (i < n) {
+    const ch = text[i]!;
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      i += 1;
+      while (i < n) {
+        const c = text[i]!;
+        if (c === '\\') {
+          i += 2;
+          continue;
+        }
+        if (c === quote) {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      out += "''";
+      prevSignificant = "'";
+      continue;
+    }
+    if (ch === '`') {
+      i += 1;
+      while (i < n) {
+        const c = text[i]!;
+        if (c === '\\') {
+          i += 2;
+          continue;
+        }
+        if (c === '`') {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      out += "''";
+      prevSignificant = "'";
+      continue;
+    }
+    if (
+      ch === '/' &&
+      (prevSignificant === '' || REGEX_PREV.has(prevSignificant))
+    ) {
+      i += 1;
+      let inClass = false;
+      while (i < n) {
+        const c = text[i]!;
+        if (c === '\\') {
+          i += 2;
+          continue;
+        }
+        if (c === '\n') break; // 跨行不是合法正则 ⇒ 放弃，按原样继续
+        if (c === '[') inClass = true;
+        else if (c === ']') inClass = false;
+        else if (c === '/' && !inClass) {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      while (i < n && /[a-z]/i.test(text[i]!)) i += 1;
+      out += "''";
+      prevSignificant = "'";
+      continue;
+    }
+    out += ch;
+    if (!/\s/.test(ch)) prevSignificant = ch;
+    i += 1;
+  }
+  return out;
 }
 
 // ─── ⑦ deny 必须先于 allowlist（2026-11-27，二次复查 §13.4 ②）──────────────────

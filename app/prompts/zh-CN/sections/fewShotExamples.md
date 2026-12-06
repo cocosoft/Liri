@@ -2,7 +2,7 @@
 
 以下为正确工具调用的示例，用于引导你的行为：
 
-## read_file
+## file_read
 
 Usage: Always use offset+limit for large files. Results use cat -n format with line numbers. Check file existence first. Always read a file before editing it.
 
@@ -15,28 +15,28 @@ Usage: Always use offset+limit for large files. Results use cat -n format with l
   - Avoid: 读取超大图片不指定压缩
 - **读不存在的文件（错误恢复）**: 返回错误信息，提示文件不存在
   - Avoid: 不检查文件是否存在就直接读; 不处理错误继续执行
-## write_file
+## file_write
 
-IMPORTANT: Must read existing file first. Prefer edit_file for modifications. NEVER create .md documentation unless explicitly requested. Parent directories must exist.
+IMPORTANT: Must read existing file first. Prefer file_edit for modifications. NEVER create .md documentation unless explicitly requested. Parent directories must exist.
 
 ### Examples
 - **创建新文件**: 文件创建成功
   - Avoid: 不先创建父目录; 写入前不读已有文件状态
 - **覆盖已有文件**: 文件被新内容覆盖
-  - Avoid: 未先 read_file 确认当前状态; 覆盖时丢失原有重要配置
+  - Avoid: 未先 file_read 确认当前状态; 覆盖时丢失原有重要配置
 - **写入超大文件（边缘情况）**: 可能触发大小警告，建议拆分
-  - Avoid: 单次写入超长内容，应用 edit_file 分段修改
+  - Avoid: 单次写入超长内容，应用 file_edit 分段修改
 ## grep
 
-Use grep NOT shell grep/find. Supports regex with -i for case-insensitive. Use glob to filter by file pattern. Always use output_mode: "content" when you need to see matching lines.
+Use grep NOT shell grep/find. Supports regex; set caseInsensitive: true for case-insensitive. Use include to filter by file pattern (e.g. include: "*.ts"). Always use outputMode: "content" when you need to see matching lines.
 
 ### Examples
 - **搜索函数定义**: 返回匹配行及上下文
-  - Avoid: 不使用 glob 过滤导致匹配过量; Pattern 忘记转义特殊字符
+  - Avoid: 不使用 include 过滤导致匹配过量; Pattern 忘记转义特殊字符
 - **搜索接口实现（带上下文）**: 返回匹配行及前后3行上下文
-  - Avoid: 忘记 -C 参数导致缺少关键上下文
+  - Avoid: 忘记 contextAround 参数导致缺少关键上下文
 - **大小写不敏感搜索**: 匹配 apiKey, APIKEY, apikey 等
-  - Avoid: 需要不区分大小写时忘记 -i 标志
+  - Avoid: 需要不区分大小写时忘记 caseInsensitive: true
 ## bash
 
 Shell command execution. Use absolute paths. Check exit code. Prefer dedicated tools (grep/glob) over shell equivalents. Avoid destructive commands (rm -rf).
@@ -46,11 +46,11 @@ Shell command execution. Use absolute paths. Check exit code. Prefer dedicated t
   - Avoid: 使用 rm -rf（触发危险模式检测）; command 中包含分号串联多个命令
 - **安装项目依赖**: 依赖安装成功，返回安装日志
   - Avoid: 不在项目根目录执行; 超时时间设置过短
-- **运行测试并检查结果**: 返回前50行测试输出
-  - Avoid: 不检查退出码就认为成功; 输出过长不截断
-## edit_file
+- **运行测试并检查结果**: 返回测试输出（结果超长时由工具按结果上限截断）
+  - Avoid: 不检查退出码就认为成功
+## file_edit
 
-Exact string replacement. Prefer this over write_file for modifications. Only edit files you have read. old_string MUST be unique in the file. Use replace_all for mass replacements.
+Exact string replacement. Prefer this over file_write for modifications. Only edit files you have read. old_string MUST be unique in the file. Use replace_all for mass replacements.
 
 ### Examples
 - **精确替换函数体**: 单处精确替换成功
@@ -80,7 +80,7 @@ Search the web for real-time information. Use for accessing data beyond AI knowl
 - **搜索错误解决方案**: 返回相关解决方案链接
   - Avoid: 不引用搜索来源直接输出; 一次搜索后不验证就下结论
 - **限定语言搜索**: 返回英文搜索结果
-  - Avoid: 需要英文结果时不指定 lr 参数
+  - Avoid: 需要英文结果时不指定 language 参数
 ## web_fetch
 
 Fetch and extract content from a URL. Returns readable markdown format. HTTP URLs are auto-upgraded to HTTPS. Results may be truncated for very large pages.
@@ -94,15 +94,15 @@ Fetch and extract content from a URL. Returns readable markdown format. HTTP URL
   - Avoid: 不检查返回内容是否有效就使用; 对认证页面重试多次
 ## todo_write
 
-Create and manage structured task lists. Use for complex tasks with 3+ distinct steps. Mark tasks complete IMMEDIATELY after finishing. Only ONE task in_progress at a time.
+Create and manage structured task lists. ALWAYS pass action: "write" (batch todos), "list", "add", "update", "delete", or "clear_completed". For complex tasks with 3+ distinct steps. Mark tasks complete IMMEDIATELY after finishing. Only ONE task in_progress at a time.
 
 ### Examples
 - **创建多步骤任务计划**: 创建新任务列表，前端显示两个任务
-  - Avoid: 简单任务不需要 todo; merge=false 覆盖了已有任务
+  - Avoid: 简单任务不需要 todo; action 缺失（必填）或值不在 list/add/update/delete/clear_completed/write 内
 - **标记任务完成并更新进度**: 任务1标记完成，任务2自动变为in_progress
-  - Avoid: 完成任务后不写 summary; 多个任务同时标记 in_progress
+  - Avoid: update 时缺 todo_id; 多个任务同时标记 in_progress
 - **增量添加新任务**: 新任务追加到已有列表
-  - Avoid: merge: true 时 id 与已有任务冲突
+  - Avoid: action: add 时 content 为空
 ## ask_user_question
 
 Ask the user clarifying questions when you need input on implementation choices or ambiguous requirements. Use multiSelect for multi-choice questions. Show options with clear labels and descriptions.

@@ -152,7 +152,12 @@ describe('StageOrchestrator — 2 阶段链（D1/M7）', () => {
       {
         runStage: async (stage) => {
           calls.push(stage.id);
-          return { artifact: '', tokens: 5, failed: true };
+          return {
+            artifact: '',
+            tokens: 5,
+            failed: true,
+            error: '子 PDCA 计划失败：需求不清晰',
+          };
         },
       },
       undefined,
@@ -167,6 +172,10 @@ describe('StageOrchestrator — 2 阶段链（D1/M7）', () => {
     expect(status.deliveryManifest).toBeUndefined();
     expect(status.stages.find((s) => s.id === 'requirement')?.status).toBe(
       'failed'
+    );
+    // 2026-12-06：失败原因随阶段记录保留，供终态回执如实显示
+    expect(status.stages.find((s) => s.id === 'requirement')?.error).toContain(
+      '需求不清晰'
     );
   });
 
@@ -239,6 +248,7 @@ describe('StageOrchestrator — 2 阶段链（D1/M7）', () => {
 describe('阶段子任务结局判据（真机 pdca_mw9uuur1 修复）', () => {
   const child = (status: {
     phase: string;
+    lastError?: string;
     plan?: { status?: string; steps?: Array<{ status?: string }> };
   }) => ({ getStatus: () => status });
 
@@ -258,6 +268,22 @@ describe('阶段子任务结局判据（真机 pdca_mw9uuur1 修复）', () => {
       readStageChildOutcome(
         child({ phase: 'execute', plan: { status: 'failed', steps: [] } })
       )
+    ).toEqual({ failed: true });
+  });
+
+  // 2026-12-06（真机 session_mxaxhbevc6e723c708）：失败必须带回真实原因。
+  it('子 PDCA 带 lastError ⇒ 结局携带 error（供终态回执点名阶段原因）', () => {
+    expect(
+      readStageChildOutcome(
+        child({
+          phase: 'failed',
+          lastError: '需求评审未通过：验收标准缺失',
+        })
+      )
+    ).toEqual({ failed: true, error: '需求评审未通过：验收标准缺失' });
+    // 空白 lastError 不携带（不制造空错误）
+    expect(
+      readStageChildOutcome(child({ phase: 'failed', lastError: '  ' }))
     ).toEqual({ failed: true });
   });
 

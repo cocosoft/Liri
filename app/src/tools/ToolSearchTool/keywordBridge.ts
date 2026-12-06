@@ -41,6 +41,12 @@ const ZH_TOOL_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
   链接: ['web', 'url'],
   pdf: ['pdf'],
   word: ['doc', 'document'],
+  提取: ['extract', 'read'],
+  解析: ['parse', 'read'],
+  文本: ['text', 'read'],
+  章节: ['chapter', 'section'],
+  页码: ['page'],
+  页面: ['page'],
   // 文件与读写
   文件: ['file'],
   读取: ['read'],

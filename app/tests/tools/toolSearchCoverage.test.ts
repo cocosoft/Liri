@@ -36,6 +36,7 @@ import { ToolSearchTool } from '../../src/tools/ToolSearchTool/ToolSearchTool';
 import { searchToolsWithKeywords } from '../../src/tools/ToolSearchTool/ToolSearchTool';
 import { describeHiddenReasons } from '../../src/tools/ToolSearchTool/ToolSearchTool';
 import { truncateToolDescription } from '../../src/tools/ToolSearchTool/ToolSearchTool';
+import { stripNegatedSentences } from '../../src/tools/ToolSearchTool/ToolSearchTool';
 import { createVfsFamilyTool } from '@openliri/tool-workspace';
 import { createWorktreeFamilyTool } from '@openliri/tool-workspace';
 import { createSkillFamilyTool } from '@openliri/tool-agent';
@@ -360,5 +361,42 @@ describe('tool_search 可解释性（2026-11-23 回归清单）', () => {
       expect(typeof factories[key]).toBe('function');
       expect(keys.has(key)).toBe(true);
     }
+  });
+});
+
+// 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：读取 PDF 的工具查不到。
+// 现场 `tool_search "pdf 读取 解析 提取文本"` 只回 `pdf`（生成型，描述里还写着
+// "Reading ... NOT supported"）⇒ 模型以为没有读取工具，退回 bash+python。
+describe('2026-12-06：PDF 读取工具可被检索到（否定句不计正向）', () => {
+  it('查询 pdf 读取 解析 提取文本 ⇒ 读取/渲染工具排在生成型 pdf 之前', async () => {
+    const tools = [
+      fakeTool(
+        'pdf',
+        'Generate simple PDF documents from text content. Reading an existing PDF is NOT supported here: use file_read.'
+      ),
+      fakeTool(
+        'media_pdf_extract',
+        'Render PDF pages to images (not text extraction; use file_read for PDF text/markdown)'
+      ),
+      fakeTool(
+        'file_read',
+        '读取文件内容（PDF/二进制自动转 Markdown；可用 offset/limit 分页读取）'
+      ),
+    ];
+    const matches = await searchToolsWithKeywords(
+      'pdf 读取 解析 提取文本',
+      tools,
+      3
+    );
+    expect(matches).toContain('media_pdf_extract');
+    expect(matches[0]).toBe('media_pdf_extract');
+  });
+
+  it('stripNegatedSentences：否定句整句丢弃（不贡献正向命中）', () => {
+    const text = stripNegatedSentences(
+      'Generate PDF. Reading an existing PDF is NOT supported here: use file_read.'
+    );
+    expect(text).toContain('Generate PDF');
+    expect(text).not.toContain('Reading');
   });
 });

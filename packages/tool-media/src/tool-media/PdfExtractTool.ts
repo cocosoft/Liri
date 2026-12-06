@@ -23,7 +23,10 @@ const logger = getLogger('media:tool:pdf-extract');
 export function createPdfExtractTool(): Tool {
   return {
     name: 'media_pdf_extract',
-    description: 'Extract pages from a PDF file as images',
+    // 2026-12-06：明确"只把页面渲染成图片"——旧文案 `Extract pages ...` 被模型理解成
+    // "提取文本"，真正读取文字请用 file_read（PDF 自动转 Markdown）。
+    description:
+      'Render PDF pages to images (not text extraction; use file_read for PDF text/markdown)',
     params: [
       {
         name: 'input',
@@ -57,7 +60,7 @@ export function createPdfExtractTool(): Tool {
       },
     ],
     aliases: ['pdf_extract', 'pdf_extract_pages'],
-    searchTips: ['pdf', 'extract', 'pages', 'image'],
+    searchTips: ['pdf', 'render', 'pages', 'image'],
     isEnabled: () => true,
     isReadOnly: () => true,
     isDestructive: () => false,
@@ -181,7 +184,8 @@ export function createPdfExtractTool(): Tool {
     getInfo(): ToolInfo {
       return {
         name: 'media_pdf_extract',
-        description: 'Extract pages from a PDF file as images',
+        description:
+          'Render PDF pages to images (not text extraction; use file_read for PDF text/markdown)',
         params: [
           {
             name: 'input',
@@ -215,7 +219,7 @@ export function createPdfExtractTool(): Tool {
           },
         ],
         aliases: ['pdf_extract', 'pdf_extract_pages'],
-        searchTips: ['pdf', 'extract', 'pages', 'image'],
+        searchTips: ['pdf', 'render', 'pages', 'image'],
         enabled: true,
         readOnly: true,
         destructive: false,

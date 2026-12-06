@@ -101,12 +101,14 @@ export class PdfConverter extends BaseConverter {
       const page = await doc.getPage(i);
       const content = await page.getTextContent();
       const text = content.items.map((item: any) => item.str).join(' ');
-      const pageText = text.trim();
-      if (pageText) {
-        pages.push(pageText);
-      }
+      // 2026-12-06：保留**逐页数组**（空页也占位），供 file_read 的 page/pageRange 使用；
+      // markdown 仍保持原行为（跳过空页、双换行拼接）。
+      pages.push(text.trim());
     }
 
-    return { markdown: pages.join('\n\n') };
+    return {
+      markdown: pages.filter(Boolean).join('\n\n'),
+      pages,
+    };
   }
 }

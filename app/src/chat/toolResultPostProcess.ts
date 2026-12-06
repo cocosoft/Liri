@@ -324,7 +324,23 @@ export class ToolResultPostProcess {
       (typeof inp.query === 'string' ? inp.query : undefined);
     if (!resource) return;
 
-    const key = `${name}:${resource}`;
+    // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：key 必须包含**分页/检索参数**。
+    // 旧实现只按 `工具名:路径` 计数 ⇒ 同一 PDF 的 16 次不同 offset 读取（1/41/120/1600/300/600…）
+    // 被累计成"同一资源重读 5 次"，注入"未获得新结论"的错误收敛提示。
+    // 只有**参数完全相同**的读取才算重读；分页推进是正常探索。
+    const paginationKey = [
+      typeof inp.offset === 'number' ? `offset=${inp.offset}` : '',
+      typeof inp.limit === 'number' ? `limit=${inp.limit}` : '',
+      typeof inp.page === 'number' ? `page=${inp.page}` : '',
+      typeof inp.pageRange === 'string' ? `pageRange=${inp.pageRange}` : '',
+      typeof inp.outputMode === 'string' ? `mode=${inp.outputMode}` : '',
+      typeof inp.include === 'string' ? `include=${inp.include}` : '',
+    ]
+      .filter(Boolean)
+      .join('|');
+    const key = paginationKey
+      ? `${name}:${resource}|${paginationKey}`
+      : `${name}:${resource}`;
 
     // F8：期间有新产物 ⇒ 属"边做边查"，重置该资源的计数（不判空转）
     const artifactCount = this.deps.getCompletedWork().length;

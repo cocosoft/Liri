@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 71,
-    "params": 388
+    "params": 390
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -132,6 +132,8 @@
     "file_read.file_path": "File path",
     "file_read.limit": "Maximum number of lines to read",
     "file_read.offset": "Starting line number",
+    "file_read.page": "PDF page number (1-based; PDF only; use page or pageRange)",
+    "file_read.pageRange": "PDF page range, e.g. \"3\" / \"3-5\" / \"5-\" (to last page) / \"-3\" (from page 1); PDF only, takes precedence over page",
     "file_write.append": "Append content to the file instead of overwriting",
     "file_write.content": "Content to write. Required unless source_file is used.",
     "file_write.file_path": "Target file path. Absolute paths are used as-is; relative paths resolve against the **session working directory** (falling back to `~/.pyapp/output` only when no working directory is set). The receipt returns the actual absolute path; reference it directly in your reply.",

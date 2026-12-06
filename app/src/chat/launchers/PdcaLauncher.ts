@@ -1172,6 +1172,19 @@ export class PdcaLauncher {
             const doneStages = s.stages.filter(
               (stage) => stage.status === 'completed'
             ).length;
+            // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：失败回执必须点名**阶段 + 真实原因**。
+            // 旧实现固定写"阶段执行失败" ⇒ 用户/排查都无法知道卡在哪一阶段。
+            const failedStage = s.stages.find(
+              (stage) => stage.status === 'failed'
+            );
+            const failedReason =
+              s.phase === 'failed'
+                ? `阶段「${failedStage?.name ?? s.currentStage}」执行失败${
+                    failedStage?.error
+                      ? `：${failedStage.error.slice(0, 160)}`
+                      : ''
+                  }`
+                : undefined;
             this._persistTerminalNotice(
               sessionId,
               taskId,
@@ -1189,7 +1202,7 @@ export class PdcaLauncher {
                 completed: doneStages,
                 total: s.stages.length,
                 unit: '阶段',
-                error: s.phase === 'failed' ? '阶段执行失败' : undefined,
+                error: failedReason,
               })
             );
           })

@@ -152,7 +152,7 @@ export function generateDiagnosticsReport(
     );
   if (toolResultPct > 15)
     suggestions.push(
-      `Tool results consume ${toolResultPct}% — use offset/limit on read_file and truncate large outputs.`
+      `Tool results consume ${toolResultPct}% — use offset/limit on file_read and truncate large outputs.`
     );
   if (dynamicPct > 20)
     suggestions.push(

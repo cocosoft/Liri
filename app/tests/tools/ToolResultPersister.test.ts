@@ -60,7 +60,7 @@ describe('prepareToolResultsForContext — 工具结果二级防御', () => {
     expect(replaced.length).toBeLessThan(big.length);
     expect(replaced.length).toBeGreaterThan(PREVIEW_CHARS);
     expect(replaced).toContain('完整内容已保存到');
-    expect(replaced).toContain('read_file');
+    expect(replaced).toContain('file_read');
     expect(items[0]!.result.metadata?.toolResultPath).toContain('tool-results');
     expect(items[0]!.result.metadata?.toolResultFullChars).toBe(big.length);
   });

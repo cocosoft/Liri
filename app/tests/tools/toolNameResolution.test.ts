@@ -20,6 +20,9 @@ import type { Tool } from '../../src/tools/types/Tool';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import { TodoWriteTool } from '../../src/tools/TodoWriteTool/TodoWriteTool';
 import { VideoGenerateTool } from '@openliri/tool-media';
+import { FileReadTool } from '../../src/tools/FileReadTool/FileReadTool';
+import { FileWriteTool } from '../../src/tools/FileWriteTool/FileWriteTool';
+import { FileEditTool } from '../../src/tools/FileEditTool/FileEditTool';
 
 /** 别名持有者（其别名与他人真实名相同 —— 即本次缺陷形态） */
 const ALIAS_HOLDER = {
@@ -49,6 +52,25 @@ describe('findToolByName — 真实名优先于别名', () => {
 
   it('完全未命中 ⇒ undefined', () => {
     expect(findToolByName([PLAIN_TOOL], 'nope')).toBeUndefined();
+  });
+});
+
+/**
+ * 2026-12-06 真机 `session_mwpj4amge75a67ec4f`：模型按训练语料调用 `read_file`，
+ * 得到 `Tool read_file not found`。提示词已改为真实名，这里再提供**运行时别名兜底**。
+ */
+describe('CC 惯用名 → 本仓真实文件工具（别名兜底）', () => {
+  it('read_file / write_file / edit_file 均可解析到真实工具', () => {
+    const registry = new ToolRegistry();
+    registry.registerTool(new FileReadTool());
+    registry.registerTool(new FileWriteTool());
+    registry.registerTool(new FileEditTool());
+
+    expect(registry.getTool('read_file')?.name).toBe('file_read');
+    expect(registry.getTool('write_file')?.name).toBe('file_write');
+    expect(registry.getTool('edit_file')?.name).toBe('file_edit');
+    // 真实名不受影响
+    expect(registry.getTool('file_read')?.name).toBe('file_read');
   });
 });
 

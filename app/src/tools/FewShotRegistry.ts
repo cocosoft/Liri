@@ -38,7 +38,7 @@ export interface FewShotEntry {
 
 export const BUILTIN_EXAMPLES: FewShotEntry[] = [
   {
-    toolName: 'read_file',
+    toolName: 'file_read',
     usageGuide:
       'Usage: Always use offset+limit for large files. Results use cat -n format with line numbers. Check file existence first. Always read a file before editing it.',
     examples: [
@@ -69,9 +69,9 @@ export const BUILTIN_EXAMPLES: FewShotEntry[] = [
     ],
   },
   {
-    toolName: 'write_file',
+    toolName: 'file_write',
     usageGuide:
-      'IMPORTANT: Must read existing file first. Prefer edit_file for modifications. NEVER create .md documentation unless explicitly requested. Parent directories must exist.',
+      'IMPORTANT: Must read existing file first. Prefer file_edit for modifications. NEVER create .md documentation unless explicitly requested. Parent directories must exist.',
     examples: [
       {
         scenario: '创建新文件',
@@ -87,7 +87,7 @@ export const BUILTIN_EXAMPLES: FewShotEntry[] = [
         },
         expectedBehavior: '文件被新内容覆盖',
         commonMistakes: [
-          '未先 read_file 确认当前状态',
+          '未先 file_read 确认当前状态',
           '覆盖时丢失原有重要配置',
         ],
       },
@@ -95,14 +95,14 @@ export const BUILTIN_EXAMPLES: FewShotEntry[] = [
         scenario: '写入超大文件（边缘情况）',
         input: { file_path: '/src/large.ts', content: '/* 10000+ 行代码 */' },
         expectedBehavior: '可能触发大小警告，建议拆分',
-        commonMistakes: ['单次写入超长内容，应用 edit_file 分段修改'],
+        commonMistakes: ['单次写入超长内容，应用 file_edit 分段修改'],
       },
     ],
   },
   {
     toolName: 'grep',
     usageGuide:
-      'Use grep NOT shell grep/find. Supports regex with -i for case-insensitive. Use glob to filter by file pattern. Always use output_mode: "content" when you need to see matching lines.',
+      'Use grep NOT shell grep/find. Supports regex; set caseInsensitive: true for case-insensitive. Use include to filter by file pattern (e.g. include: "*.ts"). Always use outputMode: "content" when you need to see matching lines.',
     examples: [
       {
         scenario: '搜索函数定义',
@@ -113,7 +113,7 @@ export const BUILTIN_EXAMPLES: FewShotEntry[] = [
         },
         expectedBehavior: '返回匹配行及上下文',
         commonMistakes: [
-          '不使用 glob 过滤导致匹配过量',
+          '不使用 include 过滤导致匹配过量',
           'Pattern 忘记转义特殊字符',
         ],
       },
@@ -126,13 +126,13 @@ export const BUILTIN_EXAMPLES: FewShotEntry[] = [
           '-C': 3,
         },
         expectedBehavior: '返回匹配行及前后3行上下文',
-        commonMistakes: ['忘记 -C 参数导致缺少关键上下文'],
+        commonMistakes: ['忘记 contextAround 参数导致缺少关键上下文'],
       },
       {
         scenario: '大小写不敏感搜索',
         input: { pattern: 'apikey', path: '/src', '-i': true, glob: '*.ts' },
         expectedBehavior: '匹配 apiKey, APIKEY, apikey 等',
-        commonMistakes: ['需要不区分大小写时忘记 -i 标志'],
+        commonMistakes: ['需要不区分大小写时忘记 caseInsensitive: true'],
       },
     ],
   },
@@ -158,16 +158,16 @@ export const BUILTIN_EXAMPLES: FewShotEntry[] = [
       },
       {
         scenario: '运行测试并检查结果',
-        input: { command: 'bun test 2>&1 | head -50', timeout: 30000 },
-        expectedBehavior: '返回前50行测试输出',
-        commonMistakes: ['不检查退出码就认为成功', '输出过长不截断'],
+        input: { command: 'bun test', timeout: 30000 },
+        expectedBehavior: '返回测试输出（结果超长时由工具按结果上限截断）',
+        commonMistakes: ['不检查退出码就认为成功'],
       },
     ],
   },
   {
-    toolName: 'edit_file',
+    toolName: 'file_edit',
     usageGuide:
-      'Exact string replacement. Prefer this over write_file for modifications. Only edit files you have read. old_string MUST be unique in the file. Use replace_all for mass replacements.',
+      'Exact string replacement. Prefer this over file_write for modifications. Only edit files you have read. old_string MUST be unique in the file. Use replace_all for mass replacements.',
     examples: [
       {
         scenario: '精确替换函数体',

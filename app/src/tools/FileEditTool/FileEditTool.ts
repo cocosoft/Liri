@@ -260,6 +260,8 @@ const logger = getLogger('tools:FileEditTool:FileEditTool');
 export class FileEditTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.file_edit;
   description = '通过替换文本编辑文件';
+  // 2026-12-06：兼容模型惯用的 `edit_file`（非本仓注册名）
+  override aliases = ['edit_file'];
 
   /**
    * U-03（2026-10-19）：模型可见出参结构。
@@ -331,8 +333,8 @@ export class FileEditTool extends BaseTool {
    * B1：写前快照新鲜度校验（read-before-edit）
    *
    * 仅对已存在的文件生效（新文件走 Write 工具，无需先读）。
-   * - 无读快照 → 要求先 read_file
-   * - 快照 mtime 与磁盘不一致（文件已被外部修改）→ 要求重新 read_file
+   * - 无读快照 → 要求先 file_read
+   * - 快照 mtime 与磁盘不一致（文件已被外部修改）→ 要求重新 file_read
    * 返回 null 表示校验通过。
    */
   private checkWriteFreshness(
@@ -342,13 +344,13 @@ export class FileEditTool extends BaseTool {
     if (!fs.existsSync(resolvedPath)) return null; // 新文件：不校验
     const snapshot = cache.get(resolvedPath);
     if (!snapshot) {
-      return `文件 ${resolvedPath} 尚未被读取。请先使用 read_file 读取该文件，再执行编辑（read-before-edit）。`;
+      return `文件 ${resolvedPath} 尚未被读取。请先使用 file_read 读取该文件，再执行编辑（read-before-edit）。`;
     }
     if (snapshot.mtimeMs !== undefined) {
       try {
         const currentMtime = fs.statSync(resolvedPath).mtimeMs;
         if (currentMtime !== snapshot.mtimeMs) {
-          return `文件 ${resolvedPath} 自上次读取后已被修改（mtime 变化）。请重新 read_file 后再编辑，避免基于过期内容修改。`;
+          return `文件 ${resolvedPath} 自上次读取后已被修改（mtime 变化）。请重新 file_read 后再编辑，避免基于过期内容修改。`;
         }
       } catch {
         // @ignore-catch — stat 失败按"文件已不存在"处理，不阻断（editFile 会给出文件不存在错误）

@@ -34,6 +34,16 @@ const IMAGE_INPUT_TOOL_NAME_LIST = [
 ] as const satisfies readonly ToolName[];
 const IMAGE_INPUT_TOOLS = new Set<string>(IMAGE_INPUT_TOOL_NAME_LIST);
 
+/**
+ * 是否为需要 `inputPath` 的图像输入工具。
+ *
+ * 2026-12-06（B1）：工作区边界**前置预检**要跳过这类工具 —— 它们的 `inputPath`
+ * 会在 `guardImageInputPath` 中被补全/修正（可能落回工作区内），提前按原始入参判越界会误拒。
+ */
+export function isImageInputTool(toolName: string): boolean {
+  return IMAGE_INPUT_TOOLS.has(toolName);
+}
+
 /** 沙箱目录内视为「图像产物」的扩展名（扫描补全已知路径用） */
 const SANDBOX_IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.svg', '.webp'];
 

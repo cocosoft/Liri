@@ -16,7 +16,12 @@
 import { describe, expect, it } from 'bun:test';
 import { tmpdir } from 'node:os';
 
-import { guardWorkspaceBoundary } from '../../src/chat/services/workspaceBoundaryGuard';
+import { PermissionMode } from '@openliri/infra/permission';
+import {
+  guardWorkspaceBoundary,
+  precheckWorkspaceBoundaryBeforePermission,
+  shouldPrecheckWorkspaceBoundaryBeforePermission,
+} from '../../src/chat/services/workspaceBoundaryGuard';
 
 const realRoot = tmpdir();
 
@@ -108,5 +113,126 @@ describe('guardWorkspaceBoundary：严格边界守卫（特征化）', () => {
       result: null,
     });
     expect(String(result?.error)).toContain('工作区已失效');
+  });
+});
+
+/**
+ * B1（2026-12-06，INV-EC-A2）：权限判定**前置**边界预检。
+ *
+ * 目标：严格边界会话里，越界调用在**权限发卡前**就被边界守卫拦下，
+ * 不再出现「批准后被边界否决」的白卡 + 双重审批；dontAsk 档与图像工具保持原顺序。
+ */
+describe('precheckWorkspaceBoundaryBeforePermission：权限前置边界预检', () => {
+  const escapeArgs = { file_path: '/definitely-outside-of-workspace/z.txt' };
+  const inBoundArgs = { file_path: 'inside.txt' };
+
+  it('判据：严格边界 + 有工作区 + 非 dontAsk + 非图像工具 ⇒ 启用', () => {
+    expect(
+      shouldPrecheckWorkspaceBoundaryBeforePermission({
+        toolName: 'file_read',
+        sessionWorkspacePath: realRoot,
+        isSessionWorkspaceStrict: true,
+        permissionMode: PermissionMode.DEFAULT,
+      })
+    ).toBe(true);
+  });
+
+  it('判据：非严格 / 无工作区 / dontAsk / 图像工具 ⇒ 不启用', () => {
+    const base = {
+      toolName: 'file_read',
+      sessionWorkspacePath: realRoot,
+      isSessionWorkspaceStrict: true,
+      permissionMode: PermissionMode.DEFAULT,
+    };
+    expect(
+      shouldPrecheckWorkspaceBoundaryBeforePermission({
+        ...base,
+        isSessionWorkspaceStrict: false,
+      })
+    ).toBe(false);
+    expect(
+      shouldPrecheckWorkspaceBoundaryBeforePermission({
+        ...base,
+        sessionWorkspacePath: undefined,
+      })
+    ).toBe(false);
+    expect(
+      shouldPrecheckWorkspaceBoundaryBeforePermission({
+        ...base,
+        permissionMode: PermissionMode.DONT_ASK,
+      })
+    ).toBe(false);
+    expect(
+      shouldPrecheckWorkspaceBoundaryBeforePermission({
+        ...base,
+        toolName: 'image_analysis',
+      })
+    ).toBe(false);
+  });
+
+  it('越界 ⇒ 权限前即返回边界拒绝（不进入权限链）', async () => {
+    const result = await precheckWorkspaceBoundaryBeforePermission({
+      toolCall: { id: 'p1', name: 'file_read', sessionId: 's1' },
+      args: escapeArgs,
+      sessionWorkspacePath: realRoot,
+      permissionMode: PermissionMode.DEFAULT,
+      deps: {
+        isSessionWorkspaceStrict: () => true,
+        requestWorkspaceScopeApproval: async () => false,
+      },
+    });
+
+    expect(result).not.toBeNull();
+    expect(String(result?.error)).toContain('路径越界');
+  });
+
+  it('未越界 ⇒ 放行（返回 null，后续权限链照常）', async () => {
+    const result = await precheckWorkspaceBoundaryBeforePermission({
+      toolCall: { id: 'p2', name: 'file_read', sessionId: 's2' },
+      args: inBoundArgs,
+      sessionWorkspacePath: realRoot,
+      permissionMode: PermissionMode.DEFAULT,
+      deps: {
+        isSessionWorkspaceStrict: () => true,
+        requestWorkspaceScopeApproval: async () => false,
+      },
+    });
+
+    expect(result).toBeNull();
+  });
+
+  it('dontAsk 档：越界也不前置（交由权限链"不建卡直接拒绝"）', async () => {
+    let approvalRequested = 0;
+    const result = await precheckWorkspaceBoundaryBeforePermission({
+      toolCall: { id: 'p3', name: 'file_read', sessionId: 's3' },
+      args: escapeArgs,
+      sessionWorkspacePath: realRoot,
+      permissionMode: PermissionMode.DONT_ASK,
+      deps: {
+        isSessionWorkspaceStrict: () => true,
+        requestWorkspaceScopeApproval: async () => {
+          approvalRequested += 1;
+          return false;
+        },
+      },
+    });
+
+    expect(result).toBeNull();
+    expect(approvalRequested).toBe(0);
+  });
+
+  it('图像输入工具：越界也不前置（留给 guardImageInputPath 补全/修正）', async () => {
+    const result = await precheckWorkspaceBoundaryBeforePermission({
+      toolCall: { id: 'p4', name: 'image_analysis', sessionId: 's4' },
+      args: escapeArgs,
+      sessionWorkspacePath: realRoot,
+      permissionMode: PermissionMode.DEFAULT,
+      deps: {
+        isSessionWorkspaceStrict: () => true,
+        requestWorkspaceScopeApproval: async () => false,
+      },
+    });
+
+    expect(result).toBeNull();
   });
 });

@@ -15,6 +15,7 @@
  * `null` ⇒ 未越界或未启用严格边界，继续执行。
  */
 import { getLogger } from '@openliri/infra/monitoring';
+import { PermissionMode } from '@openliri/infra/permission';
 import { feature } from '@openliri/kernel';
 import {
   findWorkspaceEscape,
@@ -23,6 +24,7 @@ import {
 import type { ToolFailureKind } from '@modules/session/types/tool.js';
 import type { ToolResult } from '@modules/session/types/tool.js';
 import { isUsableDirectory } from './toolCwdScope';
+import { isImageInputTool } from './imagePathGuard';
 
 const logger = getLogger('chat:toolExecution');
 
@@ -215,4 +217,53 @@ export async function guardWorkspaceBoundary(
         : 'workspace_escape'
       : 'permission_denied') as ToolFailureKind,
   };
+}
+
+/**
+ * B1（2026-12-06，INV-EC-A2）：「权限判定**前置**工作区边界预检」的启用判据。
+ *
+ * 事故形态：严格边界会话里，越界调用先走权限链 —— 若权限层判 `ask`，会提交一张
+ * 「批准后可继续执行」的工具审批卡；用户批准后重放到 `guardWorkspaceBoundary`
+ * 才被越界拒绝（另发一张「允许访问该目录」卡）⇒ 白卡 + 双重审批。
+ *
+ * 判据（全部满足才前置）：
+ * - 会话声明了工作区且启用严格边界（否则守卫本就放行）；
+ * - 权限档不是 `dontAsk`（该档要求"不建卡直接拒绝" ⇒ 必须由权限链先否决）；
+ * - 不是图像输入工具（其 `inputPath` 会被 `guardImageInputPath` 补全/修正，提前判会误拒）。
+ */
+export function shouldPrecheckWorkspaceBoundaryBeforePermission(params: {
+  toolName: string;
+  sessionWorkspacePath?: string | null;
+  isSessionWorkspaceStrict?: boolean;
+  permissionMode?: PermissionMode;
+}): boolean {
+  if (!params.sessionWorkspacePath) return false;
+  if (params.isSessionWorkspaceStrict !== true) return false;
+  if (params.permissionMode === PermissionMode.DONT_ASK) return false;
+  if (isImageInputTool(params.toolName)) return false;
+  return true;
+}
+
+/**
+ * 权限判定前先跑**同一** `guardWorkspaceBoundary`（同实现、同 deps）：
+ * 越界 ⇒ 直接返回边界结果（含 `workspace_escape*` 分型与目录授权申请），
+ * 不再进入权限链、不提交工具审批卡；未越界 / 不适用 ⇒ `null`，行为零变更。
+ */
+export async function precheckWorkspaceBoundaryBeforePermission(
+  params: WorkspaceBoundaryParams & { permissionMode?: PermissionMode }
+): Promise<ToolResult | null> {
+  const { toolCall, args, sessionWorkspacePath, deps, permissionMode } = params;
+  if (
+    !shouldPrecheckWorkspaceBoundaryBeforePermission({
+      toolName: toolCall.name,
+      sessionWorkspacePath,
+      isSessionWorkspaceStrict: deps.isSessionWorkspaceStrict?.(
+        toolCall.sessionId
+      ),
+      ...(permissionMode ? { permissionMode } : {}),
+    })
+  ) {
+    return null;
+  }
+  return guardWorkspaceBoundary({ toolCall, args, sessionWorkspacePath, deps });
 }

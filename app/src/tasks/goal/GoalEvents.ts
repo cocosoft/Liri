@@ -201,11 +201,36 @@ export async function emitGoalDeviation(params: {
   severity: GoalDeviationSeverity;
 }): Promise<void> {
   await appendGoalEvent(params.sessionId, 'goal/deviation', {
+    kind: 'turn_budget',
     goalId: params.goalId,
     stage: params.stage,
     expected: params.expected,
     actual: params.actual,
     ratio: params.ratio,
+    severity: params.severity,
+  });
+}
+
+/**
+ * 目标**评审质量偏差**落盘（B3，2026-12-06）。
+ *
+ * 与 turn 预算偏差共用 `goal/deviation` 事件，以 `kind: 'review_quality'` 区分维度；
+ * 载荷只带评审通过率/失败率（不伪造 expected/actual）。同样不改 goal 状态机。
+ */
+export async function emitGoalReviewDeviation(params: {
+  sessionId?: string;
+  goalId: string;
+  stage: string;
+  passRate: number;
+  failureRate: number;
+  severity: GoalDeviationSeverity;
+}): Promise<void> {
+  await appendGoalEvent(params.sessionId, 'goal/deviation', {
+    kind: 'review_quality',
+    goalId: params.goalId,
+    stage: params.stage,
+    passRate: params.passRate,
+    failureRate: params.failureRate,
     severity: params.severity,
   });
 }

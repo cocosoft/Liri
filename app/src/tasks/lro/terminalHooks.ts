@@ -12,8 +12,11 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { taskOrchestrator } from '../TaskOrchestrator';
 import { goalMetricsService } from '../db/GoalMetricsService';
-import { evaluateGoalDeviation } from '../review/GoalDeviation';
-import { emitGoalDeviation } from '../goal/GoalEvents';
+import {
+  evaluateGoalDeviation,
+  evaluateGoalReviewDeviation,
+} from '../review/GoalDeviation';
+import { emitGoalDeviation, emitGoalReviewDeviation } from '../goal/GoalEvents';
 import {
   runAdaptationEvolution,
   createEvolutionDeps,
@@ -134,6 +137,34 @@ export async function evaluateGoalDeviationHook(params: {
         severity: finding.severity,
       });
       await emitGoalDeviation({
+        sessionId: sessionId ?? undefined,
+        goalId: taskId,
+        ...finding,
+      });
+    }
+
+    // B3（2026-12-06）：**评审质量**维度 —— 复用 `queryReviewSamples`（按 pdcaTaskId 过滤）
+    // 的 `review_pass_rate` / `converged`，按 stage 聚合后判定失败率是否越阈值。
+    const reviewRows = await goalMetricsService.queryReviewSamples({
+      pdcaTaskId: taskId,
+    });
+    const reviewFindings = evaluateGoalReviewDeviation(
+      reviewRows.map((row) => ({
+        stage: row.stage || 'unknown',
+        passRate: row.reviewPassRate,
+        converged: row.converged === 0 ? 0 : row.converged === 1 ? 1 : null,
+      }))
+    );
+    for (const finding of reviewFindings) {
+      logger.info('[orchestrator] 目标偏差：评审质量失败率越阈值', {
+        taskId,
+        goalId: taskId,
+        stage: finding.stage,
+        passRate: finding.passRate,
+        failureRate: finding.failureRate,
+        severity: finding.severity,
+      });
+      await emitGoalReviewDeviation({
         sessionId: sessionId ?? undefined,
         goalId: taskId,
         ...finding,

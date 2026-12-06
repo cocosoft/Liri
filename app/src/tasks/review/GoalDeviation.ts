@@ -23,6 +23,18 @@
 import { UNIFIED_THRESHOLDS } from '@modules/tokenBudget';
 import type { GoalDeviationSeverity } from '@modules/types/goal';
 
+/**
+ * 评审质量偏差阈值（B3，2026-12-06）。
+ *
+ * 单位 = **失败率**（`1 - reviewPassRate`）。与 turn 预算的"消耗率"语义相反，
+ * **不能**直接复用 `UNIFIED_THRESHOLDS`（0.75/0.92 会让"75% 评审失败"才算 warning）。
+ * 取 0.25 / 0.5：四分之一失败即预警，过半失败即严重。
+ */
+export const REVIEW_DEVIATION_THRESHOLDS = {
+  WARNING: 0.25,
+  CRITICAL: 0.5,
+} as const;
+
 /** 一条 stage 的 turn 预算消耗样本（调用方从 `goal_metrics` 行派生，本模块不依赖其类型） */
 export interface StageTurnSample {
   /** 阶段标识（`goal_metrics.stage_id`） */
@@ -73,6 +85,90 @@ export function evaluateGoalDeviation(
       ratio,
       severity: ratio >= UNIFIED_THRESHOLDS.CRITICAL ? 'critical' : 'warning',
     });
+  }
+  return findings;
+}
+
+// ─── B3（2026-12-06）：评审质量维度 ───────────────────────────────────────────
+
+/** 一条 stage 的评审质量样本（调用方从 `queryReviewSamples` 行派生） */
+export interface StageReviewSample {
+  stage: string;
+  /**
+   * 评审通过率 0..1（`goal_metrics.review_pass_rate`）。
+   * `null` / 非有限 / 越界（<0 或 >1）⇒ 跳过（数据异常不臆测，CS04）。
+   */
+  passRate: number | null;
+  /**
+   * 模型是否判收敛（`goal_metrics.converged`）：
+   * `1` = 收敛 / `0` = **明确未收敛** / `null` = 未给结论。
+   * `0` 是最强信号 ⇒ 直接 `critical`，不依赖通过率阈值。
+   */
+  converged?: 0 | 1 | null;
+}
+
+/** 评审质量偏差发现（按 stage 聚合后，越过阈值才产出） */
+export interface GoalReviewDeviationFinding {
+  stage: string;
+  /** 该 stage 的平均通过率（0..1） */
+  passRate: number;
+  /** 失败率 = `1 - passRate` */
+  failureRate: number;
+  severity: GoalDeviationSeverity;
+}
+
+/**
+ * 判定**评审质量**偏差：按 stage 聚合通过率，失败率越 {@link REVIEW_DEVIATION_THRESHOLDS} 才产出。
+ *
+ * 边界口径：
+ * - 单个样本 `passRate` 非法（null / 非有限 / 越界）⇒ 跳过该样本；
+ * - 同一 stage 多个样本 ⇒ 取**平均**通过率（不按最后一条覆盖）；
+ * - 任一命中样本来明确 `converged === 0` ⇒ 该 stage 直接 `critical`；
+ * - 其余按失败率分层：`≥ CRITICAL` ⇒ critical，`≥ WARNING` ⇒ warning，否则不产出。
+ *
+ * 纯函数、无 IO（与 `evaluateGoalDeviation` 同一约定）。
+ */
+export function evaluateGoalReviewDeviation(
+  samples: readonly StageReviewSample[]
+): GoalReviewDeviationFinding[] {
+  const byStage = new Map<
+    string,
+    { passRates: number[]; explicitlyNotConverged: boolean }
+  >();
+  for (const sample of samples) {
+    const { passRate } = sample;
+    if (
+      passRate === null ||
+      !Number.isFinite(passRate) ||
+      passRate < 0 ||
+      passRate > 1
+    ) {
+      continue;
+    }
+    const entry = byStage.get(sample.stage) ?? {
+      passRates: [],
+      explicitlyNotConverged: false,
+    };
+    entry.passRates.push(passRate);
+    if (sample.converged === 0) entry.explicitlyNotConverged = true;
+    byStage.set(sample.stage, entry);
+  }
+
+  const findings: GoalReviewDeviationFinding[] = [];
+  for (const [stage, entry] of byStage) {
+    const passRate =
+      entry.passRates.reduce((sum, value) => sum + value, 0) /
+      entry.passRates.length;
+    const failureRate = 1 - passRate;
+    const severity: GoalDeviationSeverity | null = entry.explicitlyNotConverged
+      ? 'critical'
+      : failureRate >= REVIEW_DEVIATION_THRESHOLDS.CRITICAL
+        ? 'critical'
+        : failureRate >= REVIEW_DEVIATION_THRESHOLDS.WARNING
+          ? 'warning'
+          : null;
+    if (!severity) continue;
+    findings.push({ stage, passRate, failureRate, severity });
   }
   return findings;
 }

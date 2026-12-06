@@ -752,8 +752,16 @@ export class SessionGateway {
 
   /**
    * 更新会话
+   *
+   * @param options.touch 是否把本次写入视为"用户活动"并刷新
+   *   `updatedAt` / `lastActivityAt`（默认 `true`，保持既有语义）。
+   *   维护类写入（崩溃对账、审批过期收敛、元数据修复）应显式传 `false`，
+   *   否则会让数天未使用的会话在列表中跳到最前并显示为"刚刚更新"。
    */
-  async updateSession(session: UnifiedSession): Promise<void> {
+  async updateSession(
+    session: UnifiedSession,
+    options?: { touch?: boolean }
+  ): Promise<void> {
     // M4（2026-09-17）：会话重新激活（ACTIVE/RUNNING）时清除 cleanShutdown 标记——
     // 避免"上次优雅关闭"标记残留掩盖后续真实崩溃（恢复被跳过的误判）。
     if (
@@ -763,8 +771,10 @@ export class SessionGateway {
     ) {
       delete session.metadata[CLEAN_SHUTDOWN_MARKER];
     }
-    session.updatedAt = Date.now();
-    session.lastActivityAt = Date.now();
+    if (options?.touch !== false) {
+      session.updatedAt = Date.now();
+      session.lastActivityAt = Date.now();
+    }
     await (await this.store()).updateSession(session);
     // M2：直写 storage 后失效 SessionStore 缓存对应 key（底层共用同一存储实例）
     this.sessionStore?.invalidate(session.id);

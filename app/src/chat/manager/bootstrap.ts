@@ -739,13 +739,17 @@ export class ChatBootstrap {
               )
             ) {
               try {
-                await this.deps.getSessionGateway().updateSession({
-                  ...stored,
-                  metadata: {
-                    ...stored.metadata,
-                    totalMessages: dedupedMessages.length,
+                await this.deps.getSessionGateway().updateSession(
+                  {
+                    ...stored,
+                    metadata: {
+                      ...stored.metadata,
+                      totalMessages: dedupedMessages.length,
+                    },
                   },
-                });
+                  // 维护类写入：保留原 updatedAt/lastActivityAt
+                  { touch: false }
+                );
                 logger.info('chat:manager 崩溃恢复重算 totalMessages 落盘', {
                   sessionId: stored.id,
                   before: stored.metadata?.totalMessages,

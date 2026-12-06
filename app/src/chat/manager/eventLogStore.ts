@@ -53,6 +53,62 @@ const logger = getLogger('chat:manager');
  */
 const EVENT_LOG_CACHE_MAX = 8;
 
+/** `session_lookup` 单次最多读取的事件条数（与既有实现一致） */
+const SESSION_LOOKUP_MAX_EVENTS = 3000;
+/** `session_lookup` 读取上限硬顶（防单次读入过多） */
+const SESSION_LOOKUP_HARD_CAP = 10_000;
+
+/**
+ * `session_lookup` 的读取窗口（纯函数，便于单测）。
+ *
+ * 2026-12-06 真机 `session_mxaxhbevc6e723c708`：模型用 `offset=10, limit=12` 翻页时，
+ * 旧实现先按 `limit=12` 读 12 条、再丢掉前 10 条 ⇒ 本页实际只剩 2 条，且大概率全是
+ * metrics/status 等不可读事件 ⇒ 返回「区间内无可读内容」，模型误以为历史已取完。
+ * 正确口径：`limit` 约束的是**本页条数**，读取窗口必须是 `offset + limit`。
+ */
+export function resolveSessionLookupWindow(args: {
+  fromSeq?: number;
+  offset?: number;
+  limit?: number;
+}): { from: number; startIdx: number; readLimit: number } {
+  const requested = Math.min(
+    args.limit ?? SESSION_LOOKUP_MAX_EVENTS,
+    SESSION_LOOKUP_HARD_CAP
+  );
+  const from = args.fromSeq && args.fromSeq > 0 ? args.fromSeq : 1;
+  const offset =
+    args.offset && args.offset > 0 && !args.fromSeq ? args.offset : 0;
+  return {
+    from,
+    startIdx: offset,
+    readLimit: Math.min(offset + requested, SESSION_LOOKUP_HARD_CAP),
+  };
+}
+
+/**
+ * 计算下一页游标（纯函数）。
+ *
+ * 除“按页容量截断”外，还覆盖**空页**：本页全是不可读事件时也必须给出
+ * `nextFromSeq`，否则模型看到「区间内无可读内容」会误判会话已结束。
+ */
+export function resolveSessionLookupCursor(params: {
+  events: ReadonlyArray<{ seq: number }>;
+  breakAt: number;
+  readLimit: number;
+  toSeq?: number;
+}): number | undefined {
+  const { events, breakAt, readLimit, toSeq } = params;
+  if (breakAt < events.length) return events[breakAt]?.seq;
+  // 2026-12-06：读完整个读取窗口（即使本页有内容）也必须给续页游标。
+  // 旧实现只在"遇到超预算的轮次起点"时设 breakAt ⇒ 首页读满 limit 但没遇到轮次起点时
+  // `nextFromSeq` 为空（真机 seq=9511：limit=60 返回 7930 字符但无游标），模型无法续页。
+  if (events.length > 0 && events.length >= readLimit) {
+    const last = events[events.length - 1];
+    if (typeof toSeq !== 'number' || last.seq < toSeq) return last.seq + 1;
+  }
+  return undefined;
+}
+
 /** 本模块所需的注入依赖（跨簇共享状态仍归宿主 `ChatManager` 所有，经 getter / 同引用访问） */
 export interface ChatEventLogStoreDeps {
   /** 当前会话 ID（`session_lookup` 的"仅当前会话"判定） */
@@ -408,14 +464,18 @@ export class ChatEventLogStore {
       // 代码/文档会话翻倍（D5② 取回增强，2026-09-02）：代码原文按页取回更完整，
       // 仍受 LLM 输出预算与 truncation 约束
       const PAGE_CHARS = this.deps.isCodeContext() ? 16000 : 8000; // ≈2K tokens（4 chars/token 保守口径）
-      const MAX_EVENTS = 3000;
-      const from = fromSeq && fromSeq > 0 ? fromSeq : 1;
-      const events = await eventLog.read({
-        fromSeq: from,
-        toSeq: toSeq ?? Number.MAX_SAFE_INTEGER,
-        limit: Math.min(args.limit ?? MAX_EVENTS, 10000),
+      // 2026-12-06：limit 约束"本页条数"，读取窗口 = offset + limit（旧实现先 limit 再丢 offset）
+      const window = resolveSessionLookupWindow({
+        fromSeq,
+        offset,
+        limit: args.limit,
       });
-      const startIdx = offset && offset > 0 && !fromSeq ? offset : 0;
+      const events = await eventLog.read({
+        fromSeq: window.from,
+        toSeq: toSeq ?? Number.MAX_SAFE_INTEGER,
+        limit: window.readLimit,
+      });
+      const startIdx = window.startIdx;
       if (startIdx >= events.length) {
         return { ok: true, content: '（无更多记录）' };
       }
@@ -441,8 +501,13 @@ export class ChatEventLogStore {
       }
       const content =
         lines.length > 0 ? lines.join('\n') : '（区间内无可读内容）';
-      const nextFromSeq =
-        breakAt < events.length ? events[breakAt].seq : undefined;
+      // 空页也给续页游标：否则模型会把"本页全是内部事件"误判为历史已取完
+      const nextFromSeq = resolveSessionLookupCursor({
+        events,
+        breakAt,
+        readLimit: window.readLimit,
+        toSeq,
+      });
       return {
         ok: true,
         content,

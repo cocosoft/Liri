@@ -1,4 +1,8 @@
 import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
+import {
+  IMAGE_GENERATION_COUNT_MAX,
+  IMAGE_GENERATION_COUNT_MIN,
+} from '@shared/constants/imageGeneration';
 /**
  * ImageGenerateTool
  * AI 图片生成工具 — 多后端 Provider + fallback 链架构
@@ -254,6 +258,70 @@ export function normalizeImageSize(params: {
   return `${width}x${height}`;
 }
 
+export interface TopUpImageItem {
+  url: string;
+  provider: string;
+}
+
+export interface TopUpGenerationResult {
+  success: boolean;
+  error?: string;
+  items: TopUpImageItem[];
+}
+
+/**
+ * 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：`n` 不足时**自动补足**。
+ *
+ * 现场：模型请求 `n:2`，Provider 只返回 1 张，工具仍报 success ⇒ 用户少拿到图。
+ * 口径：
+ * - 仅当实际有效图数 < 请求数时补足，每次以**剩余张数**为 `n` 重新请求；
+ * - 每次只要拿到 ≥1 张有效图就继续（因此最多 `requested - already` 次，不会无限重试）；
+ * - 任一次失败 / 0 张即停止，并把真实原因带回（不隐藏、不谎报成功）。
+ *
+ * 纯编排函数（无 I/O），调用方注入 `generate` 以便单测。
+ */
+export async function topUpMissingImages(params: {
+  requested: number;
+  already: number;
+  generate: (n: number) => Promise<TopUpGenerationResult>;
+}): Promise<{
+  items: TopUpImageItem[];
+  attempts: number;
+  failure?: string;
+}> {
+  const items: TopUpImageItem[] = [];
+  const maxAttempts = Math.max(0, params.requested - params.already);
+  let attempts = 0;
+  let failure: string | undefined;
+  while (
+    params.already + items.length < params.requested &&
+    attempts < maxAttempts
+  ) {
+    attempts += 1;
+    const remaining = params.requested - params.already - items.length;
+    try {
+      const attempt = await params.generate(remaining);
+      if (!attempt.success) {
+        failure = attempt.error?.trim() || '补足请求失败';
+        break;
+      }
+      if (attempt.items.length === 0) {
+        failure = '供应商未返回可用图片';
+        break;
+      }
+      items.push(...attempt.items);
+    } catch (err) {
+      failure = err instanceof Error ? err.message : String(err);
+      break;
+    }
+  }
+  return {
+    items,
+    attempts,
+    ...(failure !== undefined ? { failure } : {}),
+  };
+}
+
 export class ImageGenerateTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.image_generate;
 
@@ -319,7 +387,10 @@ export class ImageGenerateTool extends BaseTool {
     {
       name: 'n',
       type: 'number',
-      description: 'Number of images to generate (1-4)',
+      // 张数契约的双端单一事实源见 `shared/constants/imageGeneration.ts`
+      description:
+        `Number of images to generate (` +
+        `${IMAGE_GENERATION_COUNT_MIN}-${IMAGE_GENERATION_COUNT_MAX})`,
       required: false,
       default: 1,
     },
@@ -495,12 +566,17 @@ export class ImageGenerateTool extends BaseTool {
       }
 
       const count = params.n ?? 1;
-      if (count < 1 || count > 4) {
+      if (
+        count < IMAGE_GENERATION_COUNT_MIN ||
+        count > IMAGE_GENERATION_COUNT_MAX
+      ) {
         logger.warn('ImageGenerateTool · 数量超出范围', { n: count });
         otel.endSpan(span, SpanStatusCode.ERROR, 'invalid count');
         return {
           success: false,
-          error: 'n must be between 1 and 4',
+          error:
+            `n must be between ${IMAGE_GENERATION_COUNT_MIN} and ` +
+            `${IMAGE_GENERATION_COUNT_MAX}`,
           failureKind: 'tool_error',
         };
       }
@@ -693,12 +769,70 @@ export class ImageGenerateTool extends BaseTool {
       };
     }
 
+    // 2026-12-06：`n` 不足自动补足（Provider 常忽略 n 只返回 1 张）。
+    // 补足必须绕过缓存（缓存 key 不含 n，否则会拿到同一批图）。
+    const requestedCount = params.n ?? 1;
+    let extraCostUsd = 0;
+    let extraDurationMs = 0;
+    const extraCostBreakdown: CostRecord[] = [];
+    const topUp = await topUpMissingImages({
+      requested: requestedCount,
+      already: images.length,
+      generate: async (n) => {
+        const extra = await router.generate(
+          {
+            prompt: params.prompt,
+            model: params.model,
+            negativePrompt: params.negativePrompt,
+            size: effectiveSize,
+            aspectRatio: params.aspectRatio,
+            quality: params.quality,
+            style: params.style,
+            n,
+            format: params.format,
+          },
+          { skipCache: true }
+        );
+        extraCostUsd += extra.totalCostUsd;
+        extraDurationMs += extra.result.durationMs ?? 0;
+        extraCostBreakdown.push(...extra.costBreakdown);
+        if (!extra.result.success) {
+          return {
+            success: false,
+            error: String(extra.result.error ?? ''),
+            items: [],
+          };
+        }
+        const items = extra.result.data
+          .map((img) => img.url)
+          .filter(
+            (url): url is string =>
+              typeof url === 'string' && url.trim().length > 0
+          )
+          .map((url) => ({ url, provider: extra.usedProvider }));
+        return { success: true, items };
+      },
+    });
+    for (const item of topUp.items) {
+      images.push({
+        url: item.url,
+        alt: params.prompt.slice(0, 100),
+        size: effectiveSize ?? '',
+        format: params.format ?? 'png',
+        provider: item.provider,
+      });
+    }
+    const finalCostBreakdown = [...costBreakdown, ...extraCostBreakdown];
+    const finalCostUsd = totalCostUsd + extraCostUsd;
+    const finalDurationMs = (result.durationMs ?? 0) + extraDurationMs;
+
     logger.info('ImageGenerateTool · 生成完成 (Router)', {
       count: images.length,
       usedProvider,
       model: result.model,
-      durationMs: result.durationMs,
-      totalCostUsd,
+      durationMs: finalDurationMs,
+      totalCostUsd: finalCostUsd,
+      topUpAttempts: topUp.attempts,
     });
 
     // 同步注册生成的图片到 FileRegistry，返回本地持久化路径
@@ -743,10 +877,10 @@ export class ImageGenerateTool extends BaseTool {
         images: persistedImages,
         params,
         model: result.model,
-        durationMs: result.durationMs,
+        durationMs: finalDurationMs,
         usedProvider,
-        costBreakdown,
-        totalCostUsd,
+        costBreakdown: finalCostBreakdown,
+        totalCostUsd: finalCostUsd,
         costEstimates,
       },
       // 增强的上下文回传：完整 prompt + 参数，让 AI 后续对话可引用图片元数据
@@ -755,11 +889,16 @@ export class ImageGenerateTool extends BaseTool {
         // B2：回显**实际返回张数**（请求 n 与实际可能不一致，此前直接报请求值）
         `Generated ${persistedImages.length} image(s) using ${usedProvider} (${result.model}).\n` +
         (params.n && params.n !== persistedImages.length
-          ? `（请求 ${params.n} 张，实际返回 ${persistedImages.length} 张）\n`
+          ? `（请求 ${params.n} 张，实际返回 ${persistedImages.length} 张` +
+            (topUp.failure ? `；补足中止：${topUp.failure}` : '') +
+            `）\n`
+          : '') +
+        (topUp.attempts > 0 && !topUp.failure
+          ? `（自动补足：额外请求 ${topUp.attempts} 次，额外费用 $${extraCostUsd.toFixed(4)}）\n`
           : '') +
         `Prompt: "${params.prompt}"\n` +
         `Size: ${persistedImages[0]?.size || effectiveSize || (params.aspectRatio ? `ratio ${params.aspectRatio}` : 'unknown')} | Style: ${params.style ?? 'vivid'} | Quality: ${params.quality ?? 'standard'}\n` +
-        `Cost: $${totalCostUsd.toFixed(4)}\n` +
+        `Cost: $${finalCostUsd.toFixed(4)}\n` +
         persistedImages
           .map((img, i) =>
             img.localUrl
@@ -773,7 +912,7 @@ export class ImageGenerateTool extends BaseTool {
           alt: img.alt,
           size: img.size,
           format: img.format,
-          provider: usedProvider,
+          provider: img.provider,
         })),
         model: result.model,
         prompt: params.prompt,
@@ -789,8 +928,11 @@ export class ImageGenerateTool extends BaseTool {
         // B2：请求量 vs 实际量（n 不生效对模型可见，不再静默）
         requestedCount: params.n ?? 1,
         actualCount: persistedImages.length,
-        costUsd: totalCostUsd,
-        durationMs: result.durationMs,
+        topUpAttempts: topUp.attempts,
+        ...(extraCostUsd > 0 ? { topUpCostUsd: extraCostUsd } : {}),
+        ...(topUp.failure ? { topUpFailure: topUp.failure } : {}),
+        costUsd: finalCostUsd,
+        durationMs: finalDurationMs,
       },
     };
   }
@@ -901,10 +1043,57 @@ export class ImageGenerateTool extends BaseTool {
       };
     }
 
+    // 2026-12-06：`n` 不足自动补足（与 Router 路径同口径；兼容模式无缓存层）
+    const requestedCount = params.n ?? 1;
+    let extraDurationMs = 0;
+    const topUp = await topUpMissingImages({
+      requested: requestedCount,
+      already: images.length,
+      generate: async (n) => {
+        const extra = await provider.generateImage!({
+          prompt: params.prompt,
+          model: params.model,
+          negativePrompt: params.negativePrompt,
+          size: effectiveSize,
+          quality: params.quality,
+          style: params.style,
+          n,
+          format: params.format,
+        });
+        extraDurationMs += extra.durationMs ?? 0;
+        if (!extra.success) {
+          return {
+            success: false,
+            error: String(extra.error ?? ''),
+            items: [],
+          };
+        }
+        const items = extra.data
+          .map((img) => img.url)
+          .filter(
+            (url): url is string =>
+              typeof url === 'string' && url.trim().length > 0
+          )
+          .map((url) => ({ url, provider: params.provider ?? '' }));
+        return { success: true, items };
+      },
+    });
+    for (const item of topUp.items) {
+      images.push({
+        url: item.url,
+        alt: params.prompt.slice(0, 100),
+        size: effectiveSize ?? '',
+        format: params.format ?? 'png',
+        provider: item.provider,
+      });
+    }
+    const finalDurationMs = (result.durationMs ?? 0) + extraDurationMs;
+
     logger.info('ImageGenerateTool · 生成完成 (兼容模式)', {
       count: images.length,
       model: result.model,
-      durationMs: result.durationMs,
+      durationMs: finalDurationMs,
+      topUpAttempts: topUp.attempts,
     });
 
     // 同步注册并返回本地持久化路径
@@ -949,14 +1138,19 @@ export class ImageGenerateTool extends BaseTool {
         images: persistedImages,
         params,
         model: result.model,
-        durationMs: result.durationMs,
+        durationMs: finalDurationMs,
       },
       // 增强的上下文回传：完整 prompt + 参数 + 文件路径，让 AI 后续可引用图片
       output:
         `[IMAGE_GENERATED]\n` +
         `Generated ${persistedImages.length} image(s) using ${params.provider ?? 'openai'} (${result.model}).\n` +
         (params.n && params.n !== persistedImages.length
-          ? `（请求 ${params.n} 张，实际返回 ${persistedImages.length} 张）\n`
+          ? `（请求 ${params.n} 张，实际返回 ${persistedImages.length} 张` +
+            (topUp.failure ? `；补足中止：${topUp.failure}` : '') +
+            `）\n`
+          : '') +
+        (topUp.attempts > 0 && !topUp.failure
+          ? `（自动补足：额外请求 ${topUp.attempts} 次，费用以供应商账单为准）\n`
           : '') +
         `Prompt: "${params.prompt}"\n` +
         `Size: ${persistedImages[0]?.size || effectiveSize || (params.aspectRatio ? `ratio ${params.aspectRatio}` : 'unknown')} | Style: ${params.style ?? 'vivid'} | Quality: ${params.quality ?? 'standard'}\n` +
@@ -989,7 +1183,9 @@ export class ImageGenerateTool extends BaseTool {
         // B2：请求量 vs 实际量（n 不生效对模型可见，不再静默）
         requestedCount: params.n ?? 1,
         actualCount: persistedImages.length,
-        durationMs: result.durationMs,
+        topUpAttempts: topUp.attempts,
+        ...(topUp.failure ? { topUpFailure: topUp.failure } : {}),
+        durationMs: finalDurationMs,
       },
     };
   }

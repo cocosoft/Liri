@@ -164,6 +164,8 @@ export const imageService = {
     prompt: string,
     options?: {
       size?: string;
+      /** 纵横比（如 "1:1" / "16:9" / "9:16"）；后端统一换算为像素 size */
+      aspectRatio?: string;
       quality?: string;
       style?: string;
       n?: number;

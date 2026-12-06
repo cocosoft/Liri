@@ -8,6 +8,7 @@
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMediaStore } from "../../../stores/mediaStore";
+import { IMAGE_GENERATION_COUNT_OPTIONS } from "@shared/constants/imageGeneration";
 
 /**
  * 长宽比选项（含面向小白用户的语义标签）
@@ -352,9 +353,11 @@ export const BottomInputBar: React.FC<{
                     : "border-gray-200 bg-gray-100 text-gray-600"
                 }`}
               >
-                <option value={1}>{t("media.countImages", { n: 1 })}</option>
-                <option value={2}>{t("media.countImages", { n: 2 })}</option>
-                <option value={4}>{t("media.countImages", { n: 4 })}</option>
+                {IMAGE_GENERATION_COUNT_OPTIONS.map((count) => (
+                  <option key={count} value={count}>
+                    {t("media.countImages", { n: count })}
+                  </option>
+                ))}
               </select>
             )}
 

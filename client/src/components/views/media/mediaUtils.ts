@@ -19,23 +19,6 @@ export function extractFileName(url: string): string {
   return parts[parts.length - 1] || url;
 }
 
-/**
- * 长宽比 → 像素 size（长边 1024，8 的倍数对齐）
- * 2026-08-26：图片生成后端 size 为像素格式（如 "1024x576"），
- * 长宽比选择器/自定义比例经此映射后生效
- */
-export function ratioToSize(ratio: string): string {
-  const [w, h] = ratio.split(":").map(Number);
-  if (!w || !h || w < 1 || h < 1) return "1024x1024";
-  const LONG = 1024;
-  if (w >= h) {
-    const height = Math.max(8, Math.round((LONG * h) / w / 8) * 8);
-    return `${LONG}x${height}`;
-  }
-  const width = Math.max(8, Math.round((LONG * w) / h / 8) * 8);
-  return `${width}x${LONG}`;
-}
-
 /** 从文件名提取格式 */
 export function extractFormat(name: string, fallback: string): string {
   const ext = name.split(".").pop()?.toUpperCase();

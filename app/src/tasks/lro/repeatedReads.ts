@@ -48,6 +48,8 @@ export interface RepeatedReadShortCircuit {
   toolCallId: string;
   toolName: string;
   result: string;
+  /** P1-C（2026-12-06）：结构化标记 —— 供 UI/事件区分「缓存结果」与「新执行」 */
+  metadata?: { deduped: true };
 }
 
 /** 该调用是否属于可短路的只读调用（命令类工具一律排除） */
@@ -94,9 +96,12 @@ export function takeRepeatedRead(
     toolCallId: call.id,
     toolName: call.name,
     result:
-      `[未重复执行] 本步骤内已用相同参数调用过 ${call.name}，结果与上次一致，故不再重复执行。` +
-      `上次结果预览：${previewOf(entry.result)}。` +
-      '完整内容见上文该次调用的结果，请直接基于它继续；若需要不同内容，请更换参数或工具。',
+      `[未重复执行] 本步骤内已用相同参数调用过 ${call.name}，结果与上次一致，已在上文。` +
+      `可直接引用该结果继续；不要为了绕过去重而改变参数。` +
+      `若确实需要不同内容，请说明你要验证的新事实。` +
+      `上次结果预览：${previewOf(entry.result)}。`,
+    // P1-C（2026-12-06）：结构化标记（模型可见正文仍以 `[未重复执行]` 开头）
+    metadata: { deduped: true },
   };
 }
 

@@ -27,3 +27,5 @@ export * from './pathArgs';
 export * from './pathBoundary';
 // 2026-10-27：参数 JSON 解析失败的保留键契约（适配器写入 → 工具执行层读并给可操作建议）
 export * from './argParseError';
+// 2026-12-06（P1-C）：工具结果首行状态标记（OK / EMPTY / NO_MATCH / NOT_FOUND / FAILED:kind）
+export * from './toolResultStatus';

@@ -730,14 +730,9 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
 
     // batch executeTools（保留 batch 语义，不逐工具；**仅**执行未被 PathGuard 跳过的调用）
     const executableCalls = calls.filter((tc) => !pathBlockedById.has(tc.id));
-    let executedResults: Array<{
-      toolCallId?: string;
-      toolName?: string;
-      result?: unknown;
-      error?: string;
-      /** LRO-09：工具侧结构化失败分类（如 safety_blocked / permission_denied） */
-      failureKind?: RawToolResult['failureKind'];
-    }>;
+    // `RawToolResult` 已含 toolCallId/toolName/result/error/failureKind/metadata，
+    // 直接复用契约（P1-C：metadata 透传给工具消息，不再本地重复声明）。
+    let executedResults: RawToolResult[];
     try {
       executedResults = await this.deps.executeTools(
         executableCalls.map((tc) => ({

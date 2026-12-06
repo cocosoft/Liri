@@ -33,6 +33,10 @@ describe('repeatedReads：同参只读调用短路', () => {
     expect(hit?.toolName).toBe('file_read');
     expect(String(hit?.result)).toContain('[未重复执行]');
     expect(String(hit?.result)).toContain('hello');
+    // P1-C（2026-12-06）：明确"已有证据"与"不要为绕过去重改参数"
+    expect(String(hit?.result)).toContain('已在上文');
+    expect(String(hit?.result)).toContain('不要为了绕过去重而改变参数');
+    expect(hit?.metadata).toEqual({ deduped: true });
   });
 
   it('参数不同不命中（offset/limit 等分段读取不受影响）', () => {

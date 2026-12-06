@@ -57,8 +57,8 @@ describe('工具失败结果去重（FIX-7）', () => {
     expect(text).toContain(err);
   });
 
-  it('无 error ⇒ 原文不变（零行为变更）', () => {
+  it('无 error ⇒ 正文前加 [OK] 状态标记（内容不变）', () => {
     const text = valueOf({ ok: true });
-    expect(text).toBe(JSON.stringify({ ok: true }));
+    expect(text).toBe(`[OK]\n${JSON.stringify({ ok: true })}`);
   });
 });

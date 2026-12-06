@@ -405,6 +405,8 @@ export function createChatManagerTAORDeps(
         error?: string;
         /** LRO-D5（2026-10-26）：失败分类透传（权限拒绝/安全拦截/工具自身失败） */
         failureKind?: ToolFailureKind;
+        /** P1-C（2026-12-06）：结构化标记（如 `searchNoMatch`）透传 */
+        metadata?: Record<string, unknown>;
       }> = [];
 
       // P1-5: 级联中止 — 启动新一轮，创建 cascade controller
@@ -691,6 +693,8 @@ export function createChatManagerTAORDeps(
             error: toolResult.error,
             // LRO-D5（2026-10-26）：分类透传（权限拒绝/安全拦截/工具自身失败）
             failureKind: toolResult.failureKind,
+            // P1-C（2026-12-06）：结构化标记（检索无匹配 / 目标不存在）随消息透传
+            ...(toolResult.metadata ? { metadata: toolResult.metadata } : {}),
           });
 
           // P4（2026-09-17）：非流式路径 todo 链路——工具结果含 _todoData 时产出

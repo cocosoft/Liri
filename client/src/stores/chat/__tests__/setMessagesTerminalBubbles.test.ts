@@ -132,4 +132,81 @@ describe("setMessagesImpl — 端点态气泡不合并（N-5）", () => {
     expect(out[0].content).toContain("第一段");
     expect(out[0].content).toContain("第二段");
   });
+
+  // 2026-12-06（真机 `session_mxa7h10r0a91d1ba17`）：失败残片只有 status 块、
+  // 无 finishReason/terminationReason ⇒ 旧判据漏判，被并入重试成功回复的同一气泡。
+  it("content 为空、仅失败 status 块（无终态字段）⇒ 独立气泡，不并入重试回复", () => {
+    const h = harness();
+    h.run([
+      msg({
+        id: "a1",
+        role: "assistant",
+        content: "",
+        lastEventSeq: 2,
+        blocks: [
+          { id: "b1", type: "status", content: "❌ 模型服务认证失败，请检查 API Key 是否正确" },
+          { id: "b2", type: "status", content: "⚠️ 本次回复未生成内容，请重试或检查模型/网络状态。" },
+        ],
+      }),
+      msg({
+        id: "a2",
+        role: "assistant",
+        content: "我先重新取证，不凭记忆下结论。",
+        lastEventSeq: 3,
+        blocks: [
+          { id: "b3", type: "text", content: "我先重新取证，不凭记忆下结论。" },
+        ],
+      }),
+    ]);
+
+    const out = h.messages();
+    expect(out.map((m) => m.id)).toEqual(["a1", "a2"]);
+    // 失败残片单独成气泡，且状态文案被提升为 content（不渲染空气泡）
+    expect(out[0].content).toContain("模型服务认证失败");
+    // 成功回复不得携带上一段失败状态
+    expect(out[1].blocks?.some((b) => b.type === "status")).toBe(false);
+    expect(out[1].content).toContain("我先重新取证");
+  });
+
+  it("content 为空、仅 thinking 块 ⇒ 同样视为端点残片，不并入后续回复", () => {
+    const h = harness();
+    h.run([
+      msg({
+        id: "a1",
+        role: "assistant",
+        content: "",
+        lastEventSeq: 2,
+        blocks: [{ id: "b1", type: "thinking", content: "思考中断" }],
+      }),
+      msg({ id: "a2", role: "assistant", content: "继续", lastEventSeq: 3 }),
+    ]);
+    expect(h.messages().map((m) => m.id)).toEqual(["a1", "a2"]);
+    expect(h.messages()[0].content).toContain("思考中断");
+  });
+
+  it("content 为空、仅 tool_call 块 ⇒ 仍合并（过程中间片段）", () => {
+    const h = harness();
+    h.run([
+      msg({
+        id: "a1",
+        role: "assistant",
+        content: "",
+        lastEventSeq: 2,
+        blocks: [
+          {
+            id: "b1",
+            type: "tool_call",
+            content: "file_read",
+            toolCallId: "call_1",
+            toolCall: { id: "call_1", name: "file_read", arguments: "{}", status: "completed" },
+          },
+        ],
+      }),
+      msg({ id: "a2", role: "assistant", content: "读完了", lastEventSeq: 3 }),
+    ]);
+    const out = h.messages();
+    expect(out).toHaveLength(1);
+    expect(out[0].blocks?.some((b) => b.type === "tool_call")).toBe(true);
+    expect(out[0].content).toContain("读完了");
+  });
 });

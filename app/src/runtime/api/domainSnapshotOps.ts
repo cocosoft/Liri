@@ -1608,6 +1608,9 @@ export class DomainSnapshotOps {
                 resources as never,
                 priority
               ),
+            // B4（2026-12-06）：与 requestResource 对称，工作项结束时释放资源锁
+            releaseResource: (resource, workItemId) =>
+              resourceScheduler.releaseResource(resource, workItemId),
             getResourceStatus: () => resourceScheduler.getResourceStatus(),
           },
         };

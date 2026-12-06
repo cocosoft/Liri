@@ -102,6 +102,7 @@ import {
   handleGetEscalations,
   handleGetResources,
   handleImpactAnalysis,
+  handleResourceRelease,
   handleResourceSchedule,
   handleRiskDetection,
 } from '../orch-intelligence-handlers';
@@ -614,6 +615,13 @@ async function dispatchOrchIntelligenceRoutes(
     url.match(/^\/v1\/workspaces\/(.+)\/intelligence\/schedule$/)
   ) {
     await handleResourceSchedule(handlerCtx, req, res);
+    return true;
+  }
+  if (
+    method === 'POST' &&
+    url.match(/^\/v1\/workspaces\/(.+)\/intelligence\/release$/)
+  ) {
+    await handleResourceRelease(handlerCtx, req, res);
     return true;
   }
   if (

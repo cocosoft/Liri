@@ -1,6 +1,9 @@
 /**
  * 工具并行批处理
  * 支持信号量并发控制、超时熔断、部分失败容错
+ *
+ * @deprecated B4（2026-12-06）：全仓**无 `new ToolCallBatch` 调用者**（仅导出）。
+ *   当前并发由 `ParallelAgentScheduler` / `AgentRunLedger` 承担；保留待收敛，不删除（CD07）。
  */
 import type { ToolUseContext } from '../tools/types/ToolUseContext';
 import type { ToolResult } from '../tools/types/ToolResult';

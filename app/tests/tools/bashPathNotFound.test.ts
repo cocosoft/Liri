@@ -46,6 +46,33 @@ describe('isPathNotFound：只读列举的"路径不存在"判定', () => {
     ).toBe(true);
   });
 
+  // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：`dir -la` 在 cmd 下把 `-la` 当文件名，
+  // 输出 File Not Found ⇒ 旧判据归成"路径不存在"成功结果，掩盖了 POSIX 开关误用。
+  it('Windows dir + POSIX 开关（dir -la）⇒ false', () => {
+    expect(
+      isPathNotFound({
+        command: 'dir -la',
+        exitCode: 1,
+        stderr: 'File Not Found',
+      })
+    ).toBe(false);
+    expect(
+      isPathNotFound({
+        command: 'dir --all',
+        exitCode: 1,
+        stderr: 'File Not Found',
+      })
+    ).toBe(false);
+    // 正常 cmd 开关仍按路径不存在处理
+    expect(
+      isPathNotFound({
+        command: 'dir /a missing',
+        exitCode: 1,
+        stderr: 'File Not Found',
+      })
+    ).toBe(true);
+  });
+
   it('退出码非 1 ⇒ false（语法/IO 错误照旧失败）', () => {
     expect(
       isPathNotFound({

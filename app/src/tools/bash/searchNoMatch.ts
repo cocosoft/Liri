@@ -127,7 +127,7 @@ const GIT_READONLY_SUBCOMMANDS = new Set([
 ]);
 
 /** 单段是否"只读检索/列举/纯输出/git 只读子命令" */
-function isBenignReadonlySegment(segment: string): boolean {
+export function isBenignReadonlySegment(segment: string): boolean {
   const s = segment.trim().replace(/^["']|["']$/g, '');
   if (!s) return false;
   const tokens = s.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
@@ -192,9 +192,40 @@ export function isSearchNoMatch(params: {
 }
 
 /**
+ * 展开 `%VAR%` / `$VAR` / `${VAR}`；任一变量未定义 ⇒ `undefined`（fail-closed）。
+ *
+ * 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：模型用
+ * `findstr … "%USERPROFILE%\.pyapp\config.json"` 检索无匹配，旧实现因参数含 `%`
+ * 直接跳过 ⇒ 无"目标存在"证据 ⇒ 被判 `tool_error`。
+ */
+function expandEnvVars(raw: string): string | undefined {
+  let unresolved = false;
+  const expanded = raw
+    .replace(/%([^%]+)%/g, (_m, name: string) => {
+      const value = process.env[name];
+      if (value === undefined) {
+        unresolved = true;
+        return '';
+      }
+      return value;
+    })
+    .replace(/\$\{([^}]+)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (_m, a, b) => {
+      const name = (a ?? b) as string;
+      const value = process.env[name];
+      if (value === undefined) {
+        unresolved = true;
+        return '';
+      }
+      return value;
+    });
+  return unresolved ? undefined : expanded;
+}
+
+/**
  * 末段检索命令是否指向**真实存在的文件**（供 `isSearchNoMatch` 的无管道判据使用）。
  *
- * 解析口径：跳过 `findstr` 的 `/开关`、`grep` 族的 `-开关`、变量/通配参数；
+ * 解析口径：跳过 `findstr` 的 `/开关`、`grep` 族的 `-开关`；参数先展开环境变量；
+ * 通配符只校验**所在目录存在**（通配符目标"无匹配"本身就是要判定的事实）；
  * 其余参数按"相对最后一次 `cd` 目标（缺省 `cwd`）"解析，任一命中真实文件即返回 true。
  * 任何探测失败都按"不存在"处理（fail-closed：维持旧口径，不把真失败洗白）。
  */
@@ -209,13 +240,31 @@ export function hasExistingSearchFileTarget(
     ? resolve(cwd ?? process.cwd(), cdDir)
     : (cwd ?? process.cwd());
   for (const raw of parsed.args) {
-    const arg = raw.replace(/^["']|["']$/g, '');
-    if (!arg) continue;
-    if (parsed.first === 'findstr' && /^\/[A-Za-z]/.test(arg)) continue;
-    if (arg.startsWith('-')) continue;
-    if (/[%$`]/.test(arg)) continue;
-    if (/[*?]/.test(arg)) continue;
-    const target = isAbsolute(arg) ? arg : resolve(base, arg);
+    const quoted = raw.replace(/^["']|["']$/g, '');
+    if (!quoted) continue;
+    if (parsed.first === 'findstr' && /^\/[A-Za-z]/.test(quoted)) continue;
+    if (quoted.startsWith('-')) continue;
+    const expanded = expandEnvVars(quoted);
+    if (!expanded) continue;
+    if (/[*?]/.test(expanded)) {
+      // 通配符：只校验所在目录存在（目录不存在 ⇒ 仍是缺路径，fail-closed）
+      const sep = Math.max(
+        expanded.lastIndexOf('\\'),
+        expanded.lastIndexOf('/')
+      );
+      const dirPart = sep >= 0 ? expanded.slice(0, sep) : '.';
+      if (/[*?]/.test(dirPart)) continue;
+      const targetDir = isAbsolute(dirPart)
+        ? dirPart
+        : resolve(base, dirPart || '.');
+      try {
+        if (statSync(targetDir).isDirectory()) return true;
+      } catch {
+        // @ignore-catch — 目录探测失败按"不存在"处理
+      }
+      continue;
+    }
+    const target = isAbsolute(expanded) ? expanded : resolve(base, expanded);
     try {
       if (statSync(target).isFile()) return true;
     } catch {

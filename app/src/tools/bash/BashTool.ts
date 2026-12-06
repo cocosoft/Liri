@@ -39,17 +39,24 @@ import { analyzeBashCommandType, isSilentBashCommand } from './BashSemantics';
 // P2-2（2026-11-04）：cmd 内置命令 → 等价命令提示（仅"命令未找到"证据成立时生效）
 import {
   buildCmdBuiltinHint,
+  buildCmdPosixSwitchHint,
   buildPosixOnCmdHint,
   isCommandNotFoundError,
 } from './cmdBuiltinHint';
 import { hasExistingSearchFileTarget, isSearchNoMatch } from './searchNoMatch';
 import { isPathNotFound } from './pathNotFound';
+// 2026-12-06：沙箱初始化拒绝（G1A_*）的结构化识别（bash / powershell 共用）
+import { isSandboxInitDeniedError } from './sandboxErrorAttribution';
+// 2026-12-06（P1-B）：运行期命令缺失 ⇒ 反向失效环境快照
+// 走子路径：该模块静态依赖 child_process，不能进入启动面的 environment 桶。
+import { markCommandUnavailable } from '@openliri/infra/environment/environmentProfile';
 // 2026-11-24（会话 session_mwurduuh1b0b38db30 复盘）：`dir` 无匹配（exit 1 + `2>nul` 吞诊断）
 // 与 `&&` 短路 —— 前者判为事实结果，后者给可观测性提示（均不改安全判定）
 import {
   buildAndChainHint,
   buildStderrSuppressedHint,
   isListingNoMatch,
+  isPartialReadonlyListing,
 } from './listingNoMatch';
 // P1-1（2026-11-06）：检查/测试类命令的非零退出 = 有效证据（不烧熔断 invalid 预算）
 // P0-2（2026-11-27）：安装失败 / 命令不存在探测失败 = 环境层阻塞（不按"模型无效"熔断）
@@ -240,6 +247,18 @@ export function buildBashSpawnEnv(
     env['GIT_SSL_BACKEND'] = 'schannel';
   }
   return { env, stripped: sanitized.stripped };
+}
+
+/**
+ * 2026-12-06（P1-B）：从失败回执里提取"没找到的命令名"，用于环境快照反向失效。
+ *
+ * 只提取命令名（不是做状态判断）；提取不到 ⇒ 不更新。
+ */
+function extractMissingCommandName(message: string): string | undefined {
+  const match = message.match(
+    /['"`]?([A-Za-z0-9_.-]+)['"`]?\s+(?:is not recognized|不是内部或外部命令|command not found|not found)/i
+  );
+  return match?.[1];
 }
 
 export class BashTool extends BaseTool {
@@ -692,7 +711,11 @@ export class BashTool extends BaseTool {
     const executionTime = ToolUtils.calculateExecutionTime(startTime);
     const rawMsg = error instanceof Error ? error.message : String(error);
     const stderr = (error as { stderr?: string }).stderr;
-    const exitCode = (error as { code?: number }).code;
+    // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：AppError 的 `G1A_*` 是**结构化错误码**，
+    // 不是退出码；旧实现直接当 `exitCode` 打印（「退出码: G1A_WIN_INTEGRITY_BLOCKED」）。
+    const rawCode = (error as { code?: unknown }).code;
+    const sandboxInitDenied = isSandboxInitDeniedError(error);
+    const exitCode = typeof rawCode === 'number' ? rawCode : undefined;
     const stdout = (error as { stdout?: string }).stdout;
     // 2026-12-06（近期会话复查）：沙箱写拒绝此前落 `tool_error` ⇒ `classifyTurn` 计 invalid。
     // 由执行层给出**结构化标记**（不解析文案），与安全门同口径归 `safety_blocked`。
@@ -753,7 +776,7 @@ export class BashTool extends BaseTool {
       })
     ) {
       const missingMsg =
-        '路径不存在：目标路径确实没有（这是事实查询结果，不是命令执行失败）。' +
+        '目标不存在（事实结果）：目标路径确实没有（这是事实查询结果，不是命令执行失败）。' +
         '如需确认路径，请用 glob / list 工具；如需创建目录，请用对应的写工具。';
       logger.info('bash: path_not_found', {
         sessionId: context.sessionId,
@@ -821,6 +844,42 @@ export class BashTool extends BaseTool {
         ],
       });
     }
+    // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：**复合只读列举部分成功**。
+    // 真机 `dir … 2>nul & echo ==== & dir … 2>nul` 有有效 stdout，却因 exit 1 被判
+    // tool_error，模型把"部分成功"读成"全部失败"。这里保留 stdout 并标注事实。
+    if (
+      isPartialReadonlyListing({
+        command: executedCommand,
+        exitCode,
+        stdout,
+        stderr,
+      })
+    ) {
+      const stdoutText = (stdout ?? '').trim();
+      const partialMsg =
+        '部分列举成功（退出码 1 来自其中一段无匹配/路径不存在；以下为已成功列举的内容）。' +
+        '命令含 `2>nul`，无法区分权限错误；需要确认时去掉 `2>nul` 重试。\n' +
+        stdoutText;
+      logger.info('bash: partial_readonly_listing', {
+        sessionId: context.sessionId,
+        commandPreview: executedCommandPreview ?? '',
+      });
+      return ToolUtils.createSuccessResult(partialMsg, {
+        output: partialMsg,
+        errorOutput: '',
+        executionTime,
+        toolName: 'bash',
+        executionId: ToolUtils.generateExecutionId('bash'),
+        timestamp: Date.now(),
+        metadata: { partialReadonly: true },
+        newMessages: [
+          {
+            role: 'system',
+            content: `Command partially succeeded in ${executionTime}ms (partial readonly listing)`,
+          },
+        ],
+      });
+    }
     // 2026-10-31：非 0 退出时**必须**把退出码与 stdout 摘要交回模型。
     // 真机 app.log 单窗口 `bash: execute_error` 120 次，其中大量是
     // `findstr` 无匹配（退出码 1、stdout 为空、stderr 为空）——原消息只有
@@ -850,6 +909,9 @@ export class BashTool extends BaseTool {
     // 2026-11-24（会话 session_mwurduuh1b0b38db30）：反方向 —— 在 cmd.exe 上写 POSIX 命令
     // （`pwd` / `… | head -3`）没有出路信息，模型只能换写法重试。只认 cmd 专属"未找到"文案。
     const posixHint = buildPosixOnCmdHint(executedCommand, { message: rawMsg });
+    // 2026-12-06：`dir -la` 这类 POSIX 开关误用（cmd 会报 File Not Found）⇒ 不判"路径不存在"，
+    // 在失败回执里给出等价写法。
+    const posixSwitchHint = buildCmdPosixSwitchHint(executedCommand);
     // 2026-11-24（会话 session_mwurduuh1b0b38db30）：两条**只补事实**的提示 ——
     // ① `2>nul` 吞掉 stderr ⇒ 无法区分无匹配/权限错误；② `&&` 前段非 0 会跳过其后所有段。
     // 均不改判定（真失败照旧失败），只避免模型把"未执行/无输出"读成"不存在"。
@@ -862,13 +924,20 @@ export class BashTool extends BaseTool {
       command: executedCommand,
       exitCode,
     });
+    // 2026-12-06：沙箱初始化/写隔离失败不是命令失败，不能让模型误读成"命令退出码"
+    const sandboxInitHint = sandboxInitDenied
+      ? '\n提示: 这是沙箱初始化/写隔离失败（不是命令退出码）。请按上面的修复建议处理后重试；' +
+        '不要为了绕过失败而切换到无隔离执行。'
+      : '';
     const msg =
       (detail ? `${rawMsg}\n（${detail}）` : rawMsg) +
       enoentHint +
       cmdHint +
       posixHint +
+      posixSwitchHint +
       suppressedHint +
-      andChainHint;
+      andChainHint +
+      sandboxInitHint;
 
     // P1-1（2026-11-06，熔断根因簇）：检查/测试类命令的非零退出是**有效结果**。
     // `tsc` / `bun test` / `eslint` 的"未通过"本来就以非零退出表达；旧实现统一按
@@ -888,6 +957,20 @@ export class BashTool extends BaseTool {
         // （`sort` / `uniq` / `head` …）根本不存在 ⇒ `'sort' 不是内部或外部命令`。
         // 这是**本机缺件**，不是模型输出无效 ⇒ 归 `env_unavailable`。
         isCommandNotFoundError(exitCode, `${rawMsg}\n${stderr ?? ''}`));
+    // 2026-12-06（P1-B）：命令缺失 ⇒ 环境快照反向失效（下次提示词不再推荐它）
+    if (!sandboxInitDenied) {
+      const missing = extractMissingCommandName(`${rawMsg}\n${stderr ?? ''}`);
+      if (missing) {
+        markCommandUnavailable(missing);
+      } else if (
+        envProbeFailure &&
+        executedCommand &&
+        /^(?:where|which)\b/i.test(executedCommand.trim())
+      ) {
+        const name = executedCommand.trim().split(/\s+/)[1];
+        if (name) markCommandUnavailable(name);
+      }
+    }
     // 2026-12-01（真机 `session_mx4j0bqj027f79a7d0`）：`git ls-files --error-unmatch <path>`
     // 非零退出 = **该路径未被跟踪**（事实性结论）⇒ 归 `not_found`，不停留未分类。
     const notFoundProbe =
@@ -902,9 +985,13 @@ export class BashTool extends BaseTool {
       commandPreview: executedCommandPreview ?? '',
       error: rawMsg.slice(0, 500),
       ...(exitCode !== undefined ? { exitCode } : {}),
+      ...(sandboxInitDenied ? { errorCode: String(rawCode) } : {}),
       ...(stderr ? { stderr: stderr.slice(0, 300) } : {}),
     };
-    if (expectedNonzeroExit) {
+    if (sandboxInitDenied) {
+      // 沙箱初始化/写隔离失败：安全姿态拦截，不按"命令执行失败"统计
+      logger.warn('bash: sandbox_init_denied', errorLogMeta);
+    } else if (expectedNonzeroExit) {
       logger.info('bash: expected_nonzero_exit', errorLogMeta);
     } else if (envProbeFailure) {
       // 环境层失败单独一条（可统计"本机缺依赖"频次，且不与真实工具故障混在一起）
@@ -930,7 +1017,7 @@ export class BashTool extends BaseTool {
       timestamp: Date.now(),
       // 2026-12-01（真机 `session_mx4j7x0gb232b2c97b`）：其余真实执行失败兜底 `tool_error`
       // （此前落空 ⇒ 事件层归因缺口；与 ToolResultEntry 的兜底同口径）。
-      ...(sandboxWriteDenied
+      ...(sandboxWriteDenied || sandboxInitDenied
         ? { failureKind: 'safety_blocked' as const }
         : expectedNonzeroExit
           ? { failureKind: 'expected_nonzero_exit' as const }

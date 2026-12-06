@@ -74,6 +74,33 @@ export function buildCmdBuiltinHint(
   );
 }
 
+/**
+ * 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：`dir -la` 这类 **POSIX 开关误用**提示。
+ *
+ * 真机 `dir -la` 在 cmd 下输出 `File Not Found` + exit 1，被 `pathNotFound` 判成
+ * 「路径不存在」的成功结果 ⇒ 模型以为目录没有，继续换写法试探。
+ * 本函数只在**单段 `dir` + `-x`/`--x`** 时给出等价写法；复合命令不猜。
+ */
+export function buildCmdPosixSwitchHint(command: string | undefined): string {
+  const trimmed = (command ?? '').trim();
+  if (!trimmed || /[|;&]/.test(trimmed)) return '';
+  const tokens = trimmed.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+  const first = (tokens[0] ?? '')
+    .replace(/^["']|["']$/g, '')
+    .replace(/\.exe$/i, '')
+    .toLowerCase();
+  if (first !== 'dir') return '';
+  const posixSwitch = tokens
+    .slice(1)
+    .some((t) => /^--?[A-Za-z]/.test(t.replace(/^["']|["']$/g, '')));
+  if (!posixSwitch) return '';
+  return (
+    '\n提示: Windows 的 dir 不使用 POSIX 开关（如 `-la`）。' +
+    '列全部文件用 `dir /a`（或 `dir /b`），PowerShell 用 `Get-ChildItem -Force`；' +
+    '若只是想列目录，优先用 glob 工具。'
+  );
+}
+
 // ─── 反方向：POSIX 命令用在 Windows cmd 上（2026-11-24，会话 session_mwurduuh1b0b38db30） ───
 
 /**

@@ -261,4 +261,34 @@ describe('无管道 + 目标文件存在 ⇒ 同样判「无匹配」', () => {
       )
     ).toBe(false);
   });
+
+  // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：环境变量/通配符目标也要能证明"存在"
+  it('环境变量路径 ⇒ 展开后探测存在', () => {
+    process.env['LIRI_NO_MATCH_DIR'] = dir;
+    try {
+      expect(
+        hasExistingSearchFileTarget(
+          `findstr /n /c:"x" "%LIRI_NO_MATCH_DIR%${sep}tests${sep}run-tests.mjs"`,
+          dir
+        )
+      ).toBe(true);
+    } finally {
+      delete process.env['LIRI_NO_MATCH_DIR'];
+    }
+  });
+
+  it('通配符目标 ⇒ 所在目录存在即可证明（无匹配是事实结果）', () => {
+    expect(
+      hasExistingSearchFileTarget(
+        `findstr /n /c:"x" "${dir}${sep}tests${sep}*.mjs"`,
+        dir
+      )
+    ).toBe(true);
+    expect(
+      hasExistingSearchFileTarget(
+        `findstr /n /c:"x" "${dir}${sep}missing${sep}*.mjs"`,
+        dir
+      )
+    ).toBe(false);
+  });
 });

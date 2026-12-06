@@ -64,6 +64,11 @@ describe('FewShotRegistry — 示例管理系统', () => {
       expect(prompt).not.toContain('output_mode');
       expect(prompt).not.toContain('-C 参数');
       expect(prompt).not.toContain('-i 标志');
+      // todo_write / web_search 的真实参数契约（2026-12-06）
+      expect(prompt).not.toContain('merge');
+      expect(prompt).not.toContain('summary');
+      expect(prompt).not.toContain('priority');
+      expect(prompt).not.toContain('lr 参数');
     });
   });
 

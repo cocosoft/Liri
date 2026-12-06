@@ -240,13 +240,13 @@ export const BUILTIN_EXAMPLES: FewShotEntry[] = [
     examples: [
       {
         scenario: '搜索最新技术文档',
-        input: { query: 'React 19 new features 2026', num: 5 },
+        input: { query: 'React 19 new features 2026', maxResults: 5 },
         expectedBehavior: '返回5条搜索结果，含标题和URL',
         commonMistakes: ['忘记指定年份导致获取过时信息', '查询词过于泛化'],
       },
       {
         scenario: '搜索错误解决方案',
-        input: { query: 'TypeScript error TS2345 fix', num: 3 },
+        input: { query: 'TypeScript error TS2345 fix', maxResults: 3 },
         expectedBehavior: '返回相关解决方案链接',
         commonMistakes: ['不引用搜索来源直接输出', '一次搜索后不验证就下结论'],
       },
@@ -254,11 +254,11 @@ export const BUILTIN_EXAMPLES: FewShotEntry[] = [
         scenario: '限定语言搜索',
         input: {
           query: 'Python asyncio best practices',
-          num: 5,
-          lr: 'lang_en',
+          maxResults: 5,
+          language: 'en-US',
         },
         expectedBehavior: '返回英文搜索结果',
-        commonMistakes: ['需要英文结果时不指定 lr 参数'],
+        commonMistakes: ['需要英文结果时不指定 language 参数'],
       },
     ],
   },
@@ -293,59 +293,53 @@ export const BUILTIN_EXAMPLES: FewShotEntry[] = [
   {
     toolName: 'todo_write',
     usageGuide:
-      'Create and manage structured task lists. Use for complex tasks with 3+ distinct steps. Mark tasks complete IMMEDIATELY after finishing. Only ONE task in_progress at a time.',
+      'Create and manage structured task lists. ALWAYS pass action: "write" (batch todos), "list", "add", "update", "delete", or "clear_completed". For complex tasks with 3+ distinct steps. Mark tasks complete IMMEDIATELY after finishing. Only ONE task in_progress at a time.',
     examples: [
       {
         scenario: '创建多步骤任务计划',
         input: {
+          action: 'write',
           todos: [
             {
               id: '1',
               content: '分析错误根因',
               status: 'in_progress',
-              priority: 'high',
+              activeForm: '分析错误根因',
             },
             {
               id: '2',
               content: '修复代码',
               status: 'pending',
-              priority: 'high',
+              activeForm: '修复代码',
             },
           ],
-          merge: false,
         },
         expectedBehavior: '创建新任务列表，前端显示两个任务',
-        commonMistakes: ['简单任务不需要 todo', 'merge=false 覆盖了已有任务'],
+        commonMistakes: [
+          '简单任务不需要 todo',
+          'action 缺失（必填）或值不在 list/add/update/delete/clear_completed/write 内',
+        ],
       },
       {
         scenario: '标记任务完成并更新进度',
         input: {
-          todos: [
-            { id: '1', status: 'completed', summary: '根因：空指针异常' },
-          ],
-          merge: true,
+          action: 'update',
+          todo_id: '1',
+          status: 'completed',
         },
         expectedBehavior: '任务1标记完成，任务2自动变为in_progress',
-        commonMistakes: [
-          '完成任务后不写 summary',
-          '多个任务同时标记 in_progress',
-        ],
+        commonMistakes: ['update 时缺 todo_id', '多个任务同时标记 in_progress'],
       },
       {
         scenario: '增量添加新任务',
         input: {
-          todos: [
-            {
-              id: '3',
-              content: '编写单元测试',
-              status: 'pending',
-              priority: 'medium',
-            },
-          ],
-          merge: true,
+          action: 'add',
+          content: '编写单元测试',
+          status: 'pending',
+          activeForm: '编写单元测试',
         },
         expectedBehavior: '新任务追加到已有列表',
-        commonMistakes: ['merge: true 时 id 与已有任务冲突'],
+        commonMistakes: ['action: add 时 content 为空'],
       },
     ],
   },

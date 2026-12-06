@@ -5,6 +5,8 @@
  * 确保压缩后 tool_call ↔ tool_result 配对完整
  */
 import type { ChatMessage } from '@modules/ai';
+// 2026-12-06（P0-3）：标记合成消息，展示侧据此过滤（模型请求侧仍保留）
+import { SYNTHETIC_TRAILING_USER_FLAG } from '@shared/constants/syntheticMessages';
 
 /**
  * 收集所有 tool_call 引用 ID（调用声明 + 结果标注的 tool_call_id 并集）
@@ -79,6 +81,9 @@ export function stripUnpairedToolResults(
 /**
  * 确保消息数组以 user 消息结尾（API 要求）
  * 如果以 assistant 结尾，追加 continue 标记
+ *
+ * 2026-12-06（P0-3）：合成消息带结构化标记 —— 它只服务上游协议，
+ * 展示接口会把它过滤掉，避免用户看到凭空的「Continue.」气泡。
  */
 export function ensureTrailingUserMessage(
   messages: ChatMessage[]
@@ -89,7 +94,11 @@ export function ensureTrailingUserMessage(
   if (last.role !== 'user') {
     return [
       ...messages,
-      { role: 'user', content: 'Continue.' } as unknown as ChatMessage,
+      {
+        role: 'user',
+        content: 'Continue.',
+        metadata: { [SYNTHETIC_TRAILING_USER_FLAG]: true },
+      } as unknown as ChatMessage,
     ];
   }
   return messages;

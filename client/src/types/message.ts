@@ -140,6 +140,11 @@ export interface MessageBlock {
   isStreaming?: boolean;
   toolCallId?: string;
   groupId?: string;
+  /**
+   * 2026-12-06：固定可见块（如中断 / 失败提示）。
+   * 渲染侧不把它折进「查看过程」组，保证提示始终直接可见。
+   */
+  pinned?: boolean;
   taskCard?: TaskCardData;
   questionData?: QuestionData;
   deliverableData?: DeliverableData;

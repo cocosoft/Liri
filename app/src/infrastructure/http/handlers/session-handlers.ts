@@ -30,6 +30,9 @@ import { MessageRole } from '@modules/session/types/message';
 // —— 原经 `@modules/chat`(app) 取值构成 1 条 `infrastructure(service) -> chat(app)` 倒挂；
 // 改指 infra ⇒ `service -> infra` **合法**（该边消失）。其类型阻断（`Message` / `LiriEventType`）已由 B11 迁 `session/types/` 解除。
 import { dedupeMessagesToolCallBlocks } from '@openliri/infra/utils/chatBlocks';
+// 2026-12-06（P0-3）：压缩链路合成的尾随 `Continue.` 用户消息只服务上游协议，
+// 展示接口必须过滤（模型请求侧不受影响）
+import { isSyntheticTrailingUserMessage } from '@shared/constants/syntheticMessages';
 // 2026-11-24（R00-003 下沉）：`work_mode` / `tool_profile` 的取值契约移到 infra
 // ⇒ 本文件不再动态导入 `@modules/chat` / `@modules/tools`（两条 service→app 盲区边消失）。
 import { isWorkMode } from '@openliri/infra/utils/contracts/workMode';
@@ -451,6 +454,23 @@ async function lastTurnYielded(sessionId: string): Promise<boolean> {
 }
 
 /**
+ * 2026-12-06（P0-3）：展示接口过滤压缩链路合成的 `Continue.` 用户消息。
+ *
+ * 判据见 `isSyntheticTrailingUserMessage`（结构化标记优先，存量按投影 id + 固定正文识别）。
+ * 只作用于**展示读**；模型请求历史仍保留该消息（上游要求以 user 结尾）。
+ */
+function dropSyntheticTrailingUserMessages<
+  T extends {
+    role?: unknown;
+    id?: unknown;
+    content?: unknown;
+    metadata?: unknown;
+  },
+>(messages: T[]): T[] {
+  return messages.filter((m) => !isSyntheticTrailingUserMessage(m));
+}
+
+/**
  * 处理获取会话消息列表请求
  */
 export async function handleGetSessionMessages(
@@ -489,7 +509,9 @@ export async function handleGetSessionMessages(
     // 历史双写或 SSE 重复发送导致的同 call 重复块不再外溢到接口（实测 189 块 → 186 唯一）。
     let payload: unknown = result;
     if (Array.isArray(result)) {
-      payload = dedupeMessagesToolCallBlocks(result);
+      payload = dropSyntheticTrailingUserMessages(
+        dedupeMessagesToolCallBlocks(result)
+      );
     } else if (
       result &&
       typeof result === 'object' &&
@@ -497,8 +519,10 @@ export async function handleGetSessionMessages(
     ) {
       payload = {
         ...result,
-        messages: dedupeMessagesToolCallBlocks(
-          (result as { messages: Array<Record<string, unknown>> }).messages
+        messages: dropSyntheticTrailingUserMessages(
+          dedupeMessagesToolCallBlocks(
+            (result as { messages: Array<Record<string, unknown>> }).messages
+          )
         ),
       };
     }

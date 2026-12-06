@@ -68,6 +68,8 @@ import { trackFileOpBeforeExecute } from './rollbackTracker';
 import {
   formatWorkspaceRootsHint,
   guardWorkspaceBoundary,
+  precheckWorkspaceBoundaryBeforePermission,
+  type WorkspaceBoundaryDeps,
 } from './workspaceBoundaryGuard';
 // 既有导入路径兼容：三个越界文案纯函数已外移，此处按原模块名 re-export
 export {
@@ -96,7 +98,11 @@ import type { RollbackIntegration } from '@openliri/infra/security';
 import type {
   ApprovalScope,
   ApprovalSnapshot,
+} from '@openliri/infra/permission';
+// B1（2026-12-06）：前置边界预检需要与权限闸门**同一**权限档解析（会话档 > 实例档）
+import {
   PermissionMode,
+  resolveEffectiveMode,
 } from '@openliri/infra/permission';
 // D2（2026-10-11）：权限管理器注入断言（生产 fail-fast，G9）
 // T3 stage 3（2026-11-17）：权限闸门（注入断言 / authorizeToolCall / 四条出口）已外移
@@ -485,6 +491,19 @@ export class ToolExecutionService {
   }
 
   /**
+   * 工作区严格边界守卫的依赖面（权限**前置预检**与执行前守卫**共用同一组**，
+   * 避免两处各拼一份 deps 造成口径漂移 —— INV-EC-A1）。
+   */
+  private _workspaceBoundaryDeps(): WorkspaceBoundaryDeps {
+    return {
+      isSessionWorkspaceStrict: this.deps.isSessionWorkspaceStrict,
+      getSessionWorkspaceRoots: this.deps.getSessionWorkspaceRoots,
+      requestWorkspaceScopeApproval: (sessionId, resolved) =>
+        this._requestWorkspaceScopeApproval(sessionId, resolved),
+    };
+  }
+
+  /**
    * B1（2026-10-30，issue #35）：越界时提交「允许本会话访问 `<target>`」审批卡。
    *
    * 同一会话 + 同一目标**只建一张**（查询既有 pending 卡去重，避免每轮重复刷屏）。
@@ -829,6 +848,26 @@ export class ToolExecutionService {
     const cwdDecision = resolveToolCwd(sessionWorkspacePath, undefined, {
       sessionId: toolCall.sessionId,
     });
+    // B1（2026-12-06，INV-EC-A2）：严格工作区边界**前置**预检 —— 越界调用不再进入权限链、
+    // 不提交"批准后仍会被边界否决"的工具审批卡（避免白卡 + 双重审批）。
+    // 非严格会话 / 未越界 / dontAsk / 图像输入工具 ⇒ null，行为零变更。
+    const permissionManager = this.deps.getPermissionManager() as
+      | ToolPermissionPort
+      | null
+      | undefined;
+    if (permissionManager) {
+      const boundaryPrecheck = await precheckWorkspaceBoundaryBeforePermission({
+        toolCall,
+        args: normalizedToolCall.arguments,
+        sessionWorkspacePath: sessionWorkspacePath ?? undefined,
+        permissionMode: resolveEffectiveMode(
+          this.deps.getSessionPermissionMode?.(toolCall.sessionId),
+          permissionManager.getMode?.() ?? PermissionMode.DEFAULT
+        ),
+        deps: this._workspaceBoundaryDeps(),
+      });
+      if (boundaryPrecheck) return boundaryPrecheck;
+    }
     const permissionGate = await applyToolPermissionGate({
       toolCall,
       args: normalizedToolCall.arguments,
@@ -993,12 +1032,7 @@ export class ToolExecutionService {
           toolCall,
           args: normalizedToolCall.arguments,
           sessionWorkspacePath: sessionWorkspacePath ?? undefined,
-          deps: {
-            isSessionWorkspaceStrict: this.deps.isSessionWorkspaceStrict,
-            getSessionWorkspaceRoots: this.deps.getSessionWorkspaceRoots,
-            requestWorkspaceScopeApproval: (sessionId, resolved) =>
-              this._requestWorkspaceScopeApproval(sessionId, resolved),
-          },
+          deps: this._workspaceBoundaryDeps(),
         });
         if (boundaryBlock) return boundaryBlock;
 

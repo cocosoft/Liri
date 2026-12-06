@@ -150,6 +150,11 @@ export {
   createTAORLoopDeps,
   MemoryCheckpointStorage,
 } from './TAORLoop.js';
+// 2026-12-06：停止原因 → 统一终止原因的纯映射（测试与上层归因复用）
+export { mapTaorStopReasonToTermination } from './taor/helpers.js';
+// 2026-12-06：TAOR 工具消息构造（成功结果也必须带 toolName；测试锁定）
+export { buildTaorToolMessage } from './taor/toolMessages.js';
+export type { TaorToolChatMessage } from './taor/toolMessages.js';
 export { createChatManagerTAORDeps } from './ChatManagerTAORAdapter.js';
 export type { ChatManagerTAORContext } from './ChatManagerTAORAdapter.js';
 export { TAORPhase } from './types.js';

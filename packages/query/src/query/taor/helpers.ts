@@ -251,6 +251,9 @@ export function mapTaorStopReasonToTermination(
       return 'no_tool_call';
     case 'io_loop':
       return 'io_loop';
+    // 2026-12-06（INV-EC-C2）：断路器 OPEN 是系统侧终止，不得折叠成 aborted
+    case 'circuit_breaker':
+      return 'circuit_breaker';
     case 'timeout':
       return 'timeout';
     case 'aborted':

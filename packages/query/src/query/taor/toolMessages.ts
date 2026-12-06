@@ -20,8 +20,10 @@ export interface TaorToolChatMessage {
   content: string;
   tool_call_id: string;
   metadata?: {
-    isError: true;
-    error: string;
+    /** 仅失败结果有；成功结果缺省（不得伪造失败） */
+    isError?: true;
+    error?: string;
+    /** 2026-12-06：成功结果也带工具名 —— 事件层 `tool/result.toolName` 的回填依据 */
     toolName: string;
     failureKind?: string;
   };
@@ -48,15 +50,17 @@ export function buildTaorToolMessage(
           hint: '工具调用失败，未获取到任何结果，请告知用户',
         }),
     tool_call_id: toolCallId,
-    ...(r?.error
-      ? {
-          metadata: {
+    // 2026-12-06：**无条件**携带 toolName（此前只在失败时带 metadata ⇒ 成功结果的
+    // `tool/result` 事件缺工具名，诊断/前端回连只能显示 unknown）。
+    metadata: {
+      toolName,
+      ...(r?.error
+        ? {
             isError: true as const,
             error: String(r.error),
-            toolName,
             ...(r.failureKind ? { failureKind: r.failureKind } : {}),
-          },
-        }
-      : {}),
+          }
+        : {}),
+    },
   };
 }

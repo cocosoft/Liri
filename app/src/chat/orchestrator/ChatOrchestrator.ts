@@ -46,6 +46,7 @@ import {
   SYSTEM_ABORTED_SUFFIX,
   USER_ABORTED_SUFFIX,
   buildEmptyReplyFallback,
+  buildTaorTerminalNotice,
   hasVisibleAssistantText,
   isEmptyOutputFallbackMessage,
   shouldSuppressUserAbortNotice,
@@ -131,6 +132,13 @@ import { SensitiveErrorType } from '@openliri/infra/security';
 import type { SessionCheckpointService } from '../services/SessionCheckpointService.js';
 import type { ChatManagerTAORContext } from '@modules/query';
 import type { LoopDetector } from '@modules/query';
+// 2026-12-06（P1）：非流式 TAOR 也必须有 turn 边界（此前整轮无 turn/start/end）
+import {
+  beginTurn,
+  endTurn,
+  resolveTurnFinishReason,
+  TURN_FINISH_REASONS,
+} from '../services/turnRuntime.js';
 
 const logger = getLogger('chat:orchestrator');
 
@@ -683,9 +691,36 @@ export class ChatOrchestrator {
               // 循环不再继续「模型→工具」空转（此前只有工具内部拿到 signal，循环照跑）。
               // T3（2026-11-17）：桥接/解绑**原样搬运**到 `_bridgeTaorAbort`。
               const detachAbort = this._bridgeTaorAbort(taorLoop, turnAbort);
-              const taorResult = await taorLoop
-                .runCollect({ messages: taorMessages, deps })
-                .finally(detachAbort);
+              // 2026-12-06（P1）：非流式 TAOR 也必须有 turn 边界 —— 此前整轮没有
+              // `turn/start`/`turn/end`，回放无归属、收尾无 finishReason（真机
+              // session_mxaxhbevc6e723c708 的 60 轮 TAOR 轮即如此）。
+              const turnHandle = await beginTurn(this.host, session.id);
+              let taorResult: Awaited<ReturnType<typeof taorLoop.runCollect>>;
+              try {
+                taorResult = await taorLoop
+                  .runCollect({ messages: taorMessages, deps })
+                  .finally(detachAbort);
+              } catch (taorErr) {
+                // 异常也要闭合 turn（否则崩溃恢复会把这段当"未闭合 turn"合成 canceled）
+                await endTurn(this.host, session.id, turnHandle, {
+                  finishReason: TURN_FINISH_REASONS.error,
+                  errorCode: 'TAOR_THROWN',
+                  error:
+                    taorErr instanceof Error
+                      ? taorErr.message
+                      : String(taorErr),
+                });
+                throw taorErr;
+              }
+              await endTurn(this.host, session.id, turnHandle, {
+                finishReason: resolveTurnFinishReason(
+                  taorResult.stopReason,
+                  taorResult.terminationReason
+                ),
+                ...(taorResult.terminationReason
+                  ? { terminationReason: taorResult.terminationReason }
+                  : {}),
+              });
               logger.info('sendMessage TAORLoop 完成', {
                 sessionId: session.id,
                 turns: taorResult.turnCount,
@@ -1119,6 +1154,13 @@ export class ChatOrchestrator {
       : taorResult.stopReason === 'aborted' && !suppressUserAbort
         ? USER_ABORTED_SUFFIX
         : undefined;
+    // 2026-12-06（INV-EC-C2）：轮次上限 / 预算耗尽 / 断路器是**系统侧**终止，
+    // 不得拼成"已按你的请求停止"（真机 session_mxaxhbevc6e723c708 的 60 轮即此）。
+    const terminalNotice = cancelledSuffix
+      ? undefined
+      : buildTaorTerminalNotice(
+          taorResult.terminationReason ?? taorResult.stopReason
+        );
 
     // 2026-11-06（审批根因簇 P0-2）：TAOR 在"工具已提交审批"时立即收尾，
     // 但 finalize 不产出消息 ⇒ 不补一条用户可见提示的话，用户只看到一片空白
@@ -1157,6 +1199,26 @@ export class ChatOrchestrator {
       };
       this.host.addAndPersistMessage(session.id, cancelMsg);
       assistantMessage = cancelMsg;
+    } else if (
+      terminalNotice &&
+      !hasVisibleAssistantText(
+        lastAssistant?.content as
+          | string
+          | Array<{ type: string; value?: unknown }>
+          | undefined
+      )
+    ) {
+      // 2026-12-06：如实说明"为什么停"（轮次上限/预算/熔断），并给出可执行出路。
+      const noticeMsg = this.host.messageService.createAssistantMessage(
+        terminalNotice,
+        { sessionId: session.id }
+      );
+      noticeMsg.metadata = {
+        ...(noticeMsg.metadata ?? {}),
+        finishReason: taorResult.terminationReason ?? taorResult.stopReason,
+      };
+      this.host.addAndPersistMessage(session.id, noticeMsg);
+      assistantMessage = noticeMsg;
     } else if (
       !cancelledSuffix &&
       // Q5（2026-11-30）：中止提示被"新消息已到"抑制时，旧轮保持无提示即可 ——

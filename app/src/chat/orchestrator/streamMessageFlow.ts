@@ -164,6 +164,7 @@ import {
   buildRequestTimingPayload,
   resolveStreamFinishReason,
   buildTurnEndData,
+  createHistorySanitizeReporter,
 } from './streamMessageHelpers.js';
 // 2026-12-03：压缩提交（事件溯源 + 投影持久化）收敛为单一实现，预压缩与后台压缩共用
 import { commitCompactionToSession } from './compactionCommit.js';
@@ -397,9 +398,7 @@ export async function* runStreamMessage(
     // 耗时日志（2026-08-19 超时排查）：构建开始/结束 + 心跳次数——若构建阻塞
     // 事件循环，心跳会被拖慢，heartbeatCount 能反映"阻塞了几轮 10s"辅助定位
     let apiMessages: Array<Record<string, unknown>>;
-    // P2-1o（U-18 收尾切片，2026-10-17）：构建段（构建期切窗 + 心跳保活 + 总超时 +
-    // 发送前污染清洗）外移为**内层 async generator**，`yield*` **逐帧转发**其中的 status
-    // chunk（顺序与拆分前等价）；返回值为构建结果（唯一出口变量）。
+    // P2-1o：构建段外移为内层 generator，`yield*` 逐帧转发 status chunk（顺序等价）。
     apiMessages = yield* buildStreamApiMessages({
       sessionId: session.id,
       messages: session.messages,
@@ -407,6 +406,7 @@ export async function* runStreamMessage(
       maxContextTokens: resolveMaxContextTokens(turnModel),
       maxTokens: options?.maxTokens,
       buildApiMessages: _buildApiMessagesForStream,
+      onSanitized: createHistorySanitizeReporter(host, session.id),
     });
     // 诊断日志：压缩前 token 基线
     await logTokenSnapshot(

@@ -1100,7 +1100,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       budgetState.maxTokens
     );
     if (breakerLimit.break) {
-      this.stopReason = 'aborted';
+      this.stopReason = breakerLimit.stopReason ?? 'circuit_breaker';
       this.stopped = true;
       return;
     }
@@ -1202,7 +1202,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       }
     }
     if (this.circuitBreaker.shouldBreak().break) {
-      this.stopReason = 'aborted';
+      this.stopReason = 'circuit_breaker';
       this.stopped = true;
       return;
     }

@@ -90,5 +90,21 @@ describe('P2-1g S1 请求准备 · 发送前历史污染清洗', () => {
     expect(r.droppedEmpty).toBe(0);
     expect(r.mergedRuns).toBe(0);
     expect(r.messages).toHaveLength(2);
+    expect(r.droppedSamples).toEqual([]);
+  });
+
+  it('2026-12-06（B3）：丢弃样本记录形态与下标（不含正文，最多 20 条）', () => {
+    const input: Msg[] = [
+      assistant(null),
+      assistant(undefined),
+      assistant('   '),
+      assistant('有效'),
+    ];
+    const r = sanitizeHistoryPollution(input);
+    expect(r.droppedSamples).toEqual([
+      { index: 0, contentType: 'null', hasToolCalls: false },
+      { index: 1, contentType: 'undefined', hasToolCalls: false },
+      { index: 2, contentType: 'empty-string', hasToolCalls: false },
+    ]);
   });
 });

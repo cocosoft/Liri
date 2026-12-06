@@ -340,7 +340,22 @@ export interface LiriEventMap {
       | 'compaction_not_applied'
       | 'compaction_exception'
       | 'presend_estimate'
-      | 'presend_precise';
+      | 'presend_precise'
+      /**
+       * 2026-12-06（INV-EC-B3）：发送前"历史污染清洗"丢弃空 assistant ——
+       * 与窗口截断不同来源，必须可区分（真机 `session_mxaxhbevc6e723c708` 一次丢 61 条）。
+       */
+      | 'history_sanitize';
+    /**
+     * 2026-12-06：`truncateReason='history_sanitize'` 的**丢弃样本**（前 N 条）。
+     *
+     * 只记形态与下标，不含正文；用于事后定位"这些空 assistant 从哪来"。
+     */
+    droppedSamples?: Array<{
+      index: number;
+      contentType: 'empty-string' | 'null' | 'undefined';
+      hasToolCalls: boolean;
+    }>;
     /** 阶段说明 */
     message?: string;
     /**
@@ -664,16 +679,27 @@ export interface LiriEventMap {
    * 阈值**零新增常量**：`warning = ratio ≥ WARNING(0.75)`、`critical = ratio ≥ CRITICAL(0.92)`。
    */
   'goal/deviation': {
+    /**
+     * 偏差维度（B3，2026-12-06）：
+     * - `turn_budget`：turn 预算消耗速率（T-②02 既有维度）；
+     * - `review_quality`：评审质量（失败率 = 1 - 通过率）。
+     * 缺省 = `turn_budget`（历史落盘无该字段）。
+     */
+    kind?: 'turn_budget' | 'review_quality';
     /** 目标标识（PDCA 口径 = `taskId`，与 `goal_metrics.goal_id` 同源） */
     goalId: string;
     /** 阶段标识（`goal_metrics.stage_id`，如 `pdca_completed` / `pdca_aborted`） */
     stage: string;
-    /** 该阶段的 turn 预算（`goal_metrics.max_turns`） */
-    expected: number;
-    /** 实际消耗的 turn（`goal_metrics.total_turns`） */
-    actual: number;
-    /** 消耗速率 `actual / expected`（> 1 表示超预算） */
-    ratio: number;
+    /** turn_budget：该阶段的 turn 预算（`goal_metrics.max_turns`） */
+    expected?: number;
+    /** turn_budget：实际消耗的 turn（`goal_metrics.total_turns`） */
+    actual?: number;
+    /** turn_budget：消耗速率 `actual / expected`（> 1 表示超预算） */
+    ratio?: number;
+    /** review_quality：该 stage 的平均评审通过率 0..1（`review_pass_rate`） */
+    passRate?: number;
+    /** review_quality：失败率 = `1 - passRate` */
+    failureRate?: number;
     /** 严重度（复用既有预算阈值分层，机器可读，禁止按文案判定） */
     severity: GoalDeviationSeverity;
   };

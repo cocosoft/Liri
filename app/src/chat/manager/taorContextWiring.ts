@@ -117,9 +117,9 @@ export function buildTAORContextFor(
       host.messageService.createToolResultMessage(toolResult, opts),
     createAssistantMessage: (content, opts) =>
       host.messageService.createAssistantMessage(content, opts),
-    addAndPersistMessage: (sid, message) => {
-      host._msgPersist.addAndPersistMessage(sid, message);
-    },
+    // 2026-12-06：返回 Promise（TAOR 落盘需按"声明先于结果"的顺序 await）
+    addAndPersistMessage: (sid, message) =>
+      host._msgPersist.addAndPersistMessage(sid, message),
     appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
     flushPendingPersists: () => host.flushPendingPersists(),
   });

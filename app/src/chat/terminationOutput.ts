@@ -351,6 +351,36 @@ export function buildEmptyReplyFallback(
 }
 
 /**
+ * TAOR / 非流式路径的**终止提示**（2026-12-06，INV-EC-C2）。
+ *
+ * 该路径的 `TAORLoop.finalize()` 不产出消息，上层只取"最后一条 assistant"；当本轮以
+ * 轮次上限 / 预算 / 熔断收尾且没有可见正文时，必须给一条**如实**的可操作提示 ——
+ * 此前或落到 `buildEmptyReplyFallback`（"本次未能生成回复"），或因 `stopReason=aborted`
+ * 被拼成"已按你的请求停止"（真机 `session_mxaxhbevc6e723c708`）。
+ *
+ * 与 `resolveTerminationOutput` **同一原因词表**（不新增状态词），只覆盖非流式收尾需要的
+ * 子集；流式路径仍走 `resolveTerminationOutput`（文案更细分）。
+ */
+export function buildTaorTerminalNotice(
+  reason: string | undefined
+): string | undefined {
+  switch (reason) {
+    case 'max_turns':
+      return '⚠️ 本轮已达到工具轮次上限，已停止继续探索。直接回复「继续」可接着推进，或把任务拆小后重试。';
+    case 'budget_exhausted':
+      return '⚠️ 本轮 token 预算已耗尽，已停止。请在「用量中心 → 日限额」放行后重发本条消息继续。';
+    case 'circuit_breaker':
+      return '⚠️ 检测到连续失败，本轮已熔断停止。请检查最近的错误后重试。';
+    case 'timeout':
+      return '⚠️ 本轮已达到总时长上限，已停止继续执行。';
+    case 'no_progress':
+      return '⚠️ 连续多轮没有进展，本轮已停止。请换一种思路或补充信息后重试。';
+    default:
+      return undefined;
+  }
+}
+
+/**
  * `max_turns` 的收尾提示（从 `resolveTerminationOutput` 外移，行为逐字不变；P3-2 降复杂度）。
  *
  * 达 maxIterations 时才附加：

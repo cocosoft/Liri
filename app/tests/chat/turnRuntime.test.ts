@@ -1,0 +1,109 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * TurnRuntime —— 非流式/TAOR 回合边界的最小实现（2026-12-06，P1）。
+ *
+ * 锁定：编号 = 最大 turn + 1；`started=false` 时 `endTurn` 为 no-op；写入失败不阻断；
+ * 停止原因 → `finishReason` 的口径（等待审批 ≠ 用户中止 ≠ 系统终止）。
+ */
+import { describe, expect, it } from 'bun:test';
+import {
+  beginTurn,
+  endTurn,
+  resolveTurnFinishReason,
+  type TurnRuntimeHost,
+} from '../../src/chat/services/turnRuntime';
+import type { LiriEvent } from '@modules/session/types/events';
+
+function makeHost(maxTurn = 4): {
+  host: TurnRuntimeHost;
+  events: LiriEvent[];
+} {
+  const events: LiriEvent[] = [];
+  let tail = 100;
+  const host: TurnRuntimeHost = {
+    appendStreamEvent: async (_sid, event) => {
+      tail += 1;
+      events.push({ ...event, seq: tail } as LiriEvent);
+      return { ok: true, tailSeq: tail };
+    },
+    getStreamMaxTurn: async () => maxTurn,
+  };
+  return { host, events };
+}
+
+describe('turnRuntime', () => {
+  it('beginTurn：编号 = 最大 turn + 1，写入 turn/start', async () => {
+    const { host, events } = makeHost(4);
+
+    const handle = await beginTurn(host, 's1');
+
+    expect(handle).toEqual({ turn: 5, started: true });
+    expect(events).toHaveLength(1);
+    expect(events[0].type).toBe('turn/start');
+    expect((events[0].data as { turn: number }).turn).toBe(5);
+  });
+
+  it('endTurn：按 handle 写 turn/end；未 started 则 no-op', async () => {
+    const { host, events } = makeHost(4);
+
+    await endTurn(
+      host,
+      's1',
+      { turn: 0, started: false },
+      { finishReason: 'stop' }
+    );
+    expect(events).toHaveLength(0);
+
+    await endTurn(
+      host,
+      's1',
+      { turn: 5, started: true },
+      { finishReason: 'error', terminationReason: 'max_turns' }
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0].type).toBe('turn/end');
+    expect(events[0].data).toMatchObject({
+      turn: 5,
+      finishReason: 'error',
+      terminationReason: 'max_turns',
+    });
+  });
+
+  it('append 失败 ⇒ started=false（不阻断主流程）', async () => {
+    const host: TurnRuntimeHost = {
+      appendStreamEvent: async () => ({ ok: false, tailSeq: 0 }),
+      getStreamMaxTurn: async () => 0,
+    };
+
+    expect(await beginTurn(host, 's1')).toEqual({ turn: 0, started: false });
+  });
+
+  it('append 抛错 ⇒ started=false（不阻断主流程）', async () => {
+    const host: TurnRuntimeHost = {
+      appendStreamEvent: async () => {
+        throw new Error('disk full');
+      },
+      getStreamMaxTurn: async () => 3,
+    };
+
+    expect(await beginTurn(host, 's1')).toEqual({ turn: 0, started: false });
+  });
+
+  it('resolveTurnFinishReason：等待审批/用户中止/系统终止/正常', () => {
+    expect(resolveTurnFinishReason('completed', 'awaiting_approval')).toBe(
+      'tool_use'
+    );
+    expect(resolveTurnFinishReason('aborted', 'aborted')).toBe('canceled');
+    expect(resolveTurnFinishReason('max_turns', 'max_turns')).toBe('error');
+    expect(
+      resolveTurnFinishReason('budget_exhausted', 'budget_exhausted')
+    ).toBe('error');
+    expect(resolveTurnFinishReason('circuit_breaker', 'circuit_breaker')).toBe(
+      'error'
+    );
+    expect(resolveTurnFinishReason('completed', 'completed')).toBe('stop');
+    expect(resolveTurnFinishReason(undefined, undefined)).toBe('stop');
+  });
+});

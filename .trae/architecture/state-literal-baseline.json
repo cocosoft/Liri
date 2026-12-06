@@ -13,6 +13,7 @@
       "app/src/chat/reactEventsToChunks.ts",
       "app/src/chat/ReActToolLoop.ts",
       "app/src/chat/services/ChatHelper.ts",
+      "app/src/chat/services/turnRuntime.ts",
       "app/src/chat/terminationOutput.ts",
       "app/src/chat/toolResultPostProcess.ts",
       "app/src/commands/tasks/tasks.ts",
@@ -333,6 +334,7 @@
       "app/src/chat/orchestrator/ChatOrchestrator.ts",
       "app/src/chat/services/ChatHelper.ts",
       "app/src/chat/services/MessageService.ts",
+      "app/src/chat/services/turnRuntime.ts",
       "app/src/chat/streaming/AdvancedStreamingProcessor.ts",
       "app/src/chat/terminationOutput.ts",
       "app/src/cli/ink-cli.tsx",
@@ -620,6 +622,7 @@
       "app/src/chat/ReActToolLoop.ts",
       "app/src/chat/services/MessageService.ts",
       "app/src/chat/services/toolResultContract.ts",
+      "app/src/chat/services/turnRuntime.ts",
       "app/src/chat/streaming/AdvancedStreamingProcessor.ts",
       "app/src/chat/terminationOutput.ts",
       "app/src/chat/toolResultPostProcess.ts",
@@ -807,7 +810,6 @@
       "client/src/App.tsx",
       "client/src/components/Agent/AgentIdentityConfig.tsx",
       "client/src/components/Agent/AgentSwarmView.tsx",
-      "client/src/components/ChatArea/ChatArea.tsx",
       "client/src/components/ChatArea/ChatInput.tsx",
       "client/src/components/ChatArea/GlobalSearchModal.tsx",
       "client/src/components/ChatArea/InboxBlock.tsx",
@@ -2463,8 +2465,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "agentFailureKind.ts 新增 ToolFailureKind='aborted' 生产者（子代理中止归因，取值来自 TOOL_FAILURE_KINDS）",
-  "generatedAt": "2026-12-05T06:50:30.896Z",
+  "reason": "2026-12-06 Phase1: new shared turn-boundary module turnRuntime maps existing stopReason/finishReason vocabulary (aborted/completed/error); legitimate consumers, not a new state machine",
+  "generatedAt": "2026-12-05T22:49:35.702Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

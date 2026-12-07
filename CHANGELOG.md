@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **TASK-STATUS-HONESTY**：回合结束但未收尾：任务卡/浮栏谎报完成、续跑丢 todo 快照、终态归因 completed —— 验证 app2125|client808|tsc0|gate5；基线 phase/status 错配致标题栏无徽标；审批续跑 systemResume=false 清空 todoExpansion；terminationReason=completed 与 3/5 并存（详情见 archive/evidence-detail.jsonl#TASK-STATUS-HONESTY）
 - ✅ **RESEARCH-STOP-AFTER-RELOAD**：刷新后事件流为空 ⇒ 研究任务进行中判据丢失、停止入口消失，而后端仍在跑 —— 验证 status3|stop7|app14844|client1195|tsc0|e2e1；基线 停止入口只由 orchestrationStore 的实时事件派生；刷新后内存为空 ⇒ pdca.active=false，状态栏与按钮都不渲染（详情见 archive/evidence-detail.jsonl#RESEARCH-STOP-AFTER-RELOAD）
 - ✅ **RESEARCH-STOP-ABORT**：研究编排不可中止：AbortController 永不 abort，且无停止端点与 UI 入口 —— 验证 stop4|orchAbort2|app14841|client1195|tsc0|e2e1；基线 research-handlers 内 new AbortController().signal 恒不 abort；activeResearch 仅为 Set 幂等键；前端无研究停止入口（详情见 archive/evidence-detail.jsonl#RESEARCH-STOP-ABORT）
 - ✅ **REPLY-QUOTE-ENTRY**：引用回复链路（store/横幅/ replyToId /发送前缀）完整但消息操作无入口 ⇒ replyMessage 恒空，整条链路不可达 —— 验证 replyEntry3|client1195|tsc0|e2e1；基线 ChatMessage 仅声明未使用的 onReply；setReplyMessage 在 client 无任何 UI 调用点（详情见 archive/evidence-detail.jsonl#REPLY-QUOTE-ENTRY）

@@ -9,7 +9,8 @@
  * `not in known image paths` 拒绝 —— 只能继续用 bash 找渲染器（38 次调用 / 15 次失败 / 熔断）。
  * 现口径：工作区内的绝对路径直接放行；工作区外未登记路径仍拒绝。
  */
-import { describe, expect, it } from 'bun:test';
+import { afterAll, describe, expect, it } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 
@@ -20,6 +21,19 @@ const WS = join(tmpdir(), 'liri-image-guard-ws');
 const INSIDE = join(WS, 'output', 'pelican-bicycle.svg');
 const OUTSIDE = join(tmpdir(), 'liri-image-guard-other', 'unknown.png');
 const KNOWN = join(tmpdir(), 'liri-image-guard-media', 'uploaded.png');
+// 2026-12-07：受管媒体目录内的既有文件（应用自有产物）应可被图像工具读取
+const MEDIA_ROOT = mkdtempSync(join(tmpdir(), 'liri-media-images-'));
+const MEDIA_EXISTING = join(MEDIA_ROOT, 'f_generated_1.png');
+const MEDIA_MISSING = join(MEDIA_ROOT, 'f_generated_missing.png');
+writeFileSync(MEDIA_EXISTING, 'png');
+
+afterAll(() => {
+  try {
+    rmSync(MEDIA_ROOT, { recursive: true, force: true });
+  } catch {
+    // @ignore-catch — 临时目录清理失败不影响断言
+  }
+});
 
 function makeDeps(over: Partial<ImagePathGuardDeps> = {}): ImagePathGuardDeps {
   return {
@@ -87,5 +101,33 @@ describe('guardImageInputPath · P1-2 工作区内图件放行', () => {
       deps: makeDeps({ getSessionWorkspacePath: () => WS }),
     });
     expect(outcome.result).toBeNull();
+  });
+});
+
+describe('guardImageInputPath · 受管媒体目录内的既有文件', () => {
+  it('media/images 下真实存在的应用生成图 ⇒ 放行（真机 image_analysis 被自拒）', async () => {
+    const outcome = await call(
+      MEDIA_EXISTING,
+      makeDeps({ mediaImagesRoot: MEDIA_ROOT })
+    );
+    expect(outcome.result).toBeNull();
+    expect(outcome.patchedArgs).toBeUndefined();
+  });
+
+  it('media/images 下但文件不存在 ⇒ 仍拒绝（不凭路径前缀放行）', async () => {
+    const outcome = await call(
+      MEDIA_MISSING,
+      makeDeps({ mediaImagesRoot: MEDIA_ROOT })
+    );
+    expect(outcome.result).not.toBeNull();
+    expect(outcome.result?.failureKind).toBe('tool_error');
+  });
+
+  it('受管媒体目录之外且未登记 ⇒ 仍拒绝（不放宽越界面）', async () => {
+    const outcome = await call(
+      OUTSIDE,
+      makeDeps({ mediaImagesRoot: MEDIA_ROOT })
+    );
+    expect(outcome.result).not.toBeNull();
   });
 });

@@ -19,7 +19,11 @@
 import fs from 'fs';
 import { isAbsolute, join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
-import { isPathWithin, resolveDataDir } from '@openliri/infra/environment';
+import {
+  isPathWithin,
+  MEDIA_IMAGES_ROOT,
+  resolveDataDir,
+} from '@openliri/infra/environment';
 import type { ToolName } from '@openliri/infra/constants/toolNames.generated';
 import type { ChatSession } from '@modules/session/types/session.js';
 import type { ToolResult } from '@modules/session/types/tool.js';
@@ -60,6 +64,11 @@ export interface ImagePathGuardDeps {
    * 图像工具入参；否则"写 SVG → 转 PNG"永远被 known-paths 判据拒绝。未注入 ⇒ 行为不变。
    */
   getSessionWorkspacePath?(sessionId: string): string | null | undefined;
+  /**
+   * 受管媒体图像根（`~/.pyapp/media/images`）。测试可注入临时目录；
+   * 缺省使用 `MEDIA_IMAGES_ROOT`。
+   */
+  mediaImagesRoot?: string;
 }
 
 export interface ImagePathGuardParams {
@@ -73,6 +82,22 @@ export interface ImagePathGuardOutcome {
   result: ToolResult | null;
   /** 非空 ⇒ 用其替换工具入参（`inputPath` 自动补全 / 修正） */
   patchedArgs?: Record<string, unknown>;
+}
+
+/** 受管媒体目录内**真实存在**的图件（应用自有产物） */
+function isExistingManagedMediaImage(
+  inputPath: string,
+  mediaImagesRoot: string
+): boolean {
+  if (!isAbsolute(inputPath) || !isPathWithin(mediaImagesRoot, inputPath)) {
+    return false;
+  }
+  try {
+    return fs.existsSync(inputPath);
+  } catch {
+    // @ignore-catch — 存在性探测失败按"未登记"处理（维持已知集合判定）
+    return false;
+  }
 }
 
 export async function guardImageInputPath(
@@ -134,6 +159,15 @@ export async function guardImageInputPath(
     if (isPathWithin(workspaceRoot, inputPath)) {
       return { result: null, patchedArgs };
     }
+  }
+
+  // 2026-12-07（近期会话 `session_mxaxhbevc6e723c708`）：模型用 bash 列出
+  // `~/.pyapp/media/images/` 下**真实存在**的应用生成图（可能来自更早的回合/其他工具），
+  // 但不在本会话 knownPaths ⇒ `image_analysis` 被自拒，只能再用 powershell 绕行确认。
+  // 口径：受管媒体目录内的**既有文件**是应用自有产物，存在即可分析；不放松到任意系统路径。
+  const mediaImagesRoot = deps.mediaImagesRoot ?? MEDIA_IMAGES_ROOT;
+  if (isExistingManagedMediaImage(inputPath, mediaImagesRoot)) {
+    return { result: null, patchedArgs };
   }
 
   let knownPaths = deps.imageContextService.getKnownImagePaths(sessionId);

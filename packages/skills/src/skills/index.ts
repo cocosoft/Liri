@@ -109,4 +109,12 @@ export {
   type SkillUsageStats,
   type SkillQualitySummary,
 } from './services/SkillUsageTracker.js';
+export {
+  analyzeSkillSessionQuality,
+  readSkillRunName,
+  type SkillQualityEvent,
+  type SkillInvocationQuality,
+  type SkillAggregateQuality,
+  type SkillSessionQuality,
+} from './services/SkillQualityAnalyzer.js';
 export { registerSkillsCommands } from './cli/skills.js';

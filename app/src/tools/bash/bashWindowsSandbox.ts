@@ -335,6 +335,32 @@ function managedLandingPoints(dataDir: string): string[] {
   );
 }
 
+/**
+ * Low 拒绝的**归因后缀**（2026-12-07 会话取证：原提示只说"怎么修"，不说"为什么"）。
+ *
+ * 只陈述可核对事实：台账是否有记录、台账位置、只读命令不受影响；不猜具体进程。
+ */
+function describeLowAttribution(params: {
+  dir: string;
+  kind: 'control-plane' | 'target';
+  journalPath: string;
+  journalEntries: IntegrityGrantEntry[];
+}): string {
+  const entry = params.journalEntries.find(
+    (item) =>
+      grantKey(item.dir) === grantKey(params.dir) ||
+      isSameOrInside(params.dir, item.dir)
+  );
+  const origin = entry
+    ? `本进程授权台账有记录（${entry.dir}，原级别 ${entry.restoreLevel}）⇒ 疑似上次释放失败，重启或重试可自愈`
+    : '本进程授权台账无记录 ⇒ 可能是历史沙箱异常退出遗留，或由外部工具/安装器降级';
+  const scope =
+    params.kind === 'control-plane'
+      ? '这是控制面目录，本进程不会为其授权'
+      : '目标目录已为 Low';
+  return `［归因：${scope}；${origin}；台账：${params.journalPath}；只读命令不受写隔离限制］`;
+}
+
 function matchControlPlaneTarget(
   dir: string,
   dataDir: string
@@ -424,7 +450,13 @@ async function preflightGrants(
         kind: 'integrity-low',
         error:
           `${target.label}处于 Low 完整性（${resolvedControl.source ?? target.path}）⇒ 拒绝任何沙箱写授权。` +
-          `请先在 Medium/High 终端执行：icacls "${resolvedControl.source ?? target.path}" /setintegritylevel (OI)(CI)Medium`,
+          `请先在 Medium/High 终端执行：icacls "${resolvedControl.source ?? target.path}" /setintegritylevel (OI)(CI)Medium` +
+          describeLowAttribution({
+            dir: target.path,
+            kind: 'control-plane',
+            journalPath,
+            journalEntries,
+          }),
       });
     }
   }
@@ -509,7 +541,13 @@ async function preflightGrants(
       kind: 'integrity-low',
       error:
         `完整性标签为 Low（${source}）：低完整性进程可写该目录 ⇒ 拒绝授权。` +
-        `请先在 Medium/High 终端执行：icacls "${source}" /setintegritylevel (OI)(CI)Medium`,
+        `请先在 Medium/High 终端执行：icacls "${source}" /setintegritylevel (OI)(CI)Medium` +
+        describeLowAttribution({
+          dir,
+          kind: 'target',
+          journalPath,
+          journalEntries,
+        }),
     });
   }
 

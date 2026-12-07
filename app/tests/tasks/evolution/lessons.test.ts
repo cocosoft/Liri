@@ -250,7 +250,7 @@ describe('buildLessonDrafts（候选 → 草稿，确定性映射）', () => {
 });
 
 describe('createLessonCommand（命令层）', () => {
-  function setup(events: LiriEvent[]) {
+  function setup(events: LiriEvent[], teamDir?: string) {
     dir = mkdtempSync(join(tmpdir(), 'lesson-cmd-'));
     const store = new LessonStore(dir);
     const cmd = createLessonCommand({
@@ -259,6 +259,7 @@ describe('createLessonCommand（命令层）', () => {
       listSessionIds: async () => ['s1'],
       readEvents: async () => events,
       readScoreCutoff: async () => 0.45,
+      ...(teamDir ? { teamDir: () => teamDir } : {}),
     });
     return { store, cmd };
   }
@@ -446,6 +447,39 @@ describe('createLessonCommand（命令层）', () => {
     const stats = await cmd.execute('stats', {} as never);
     expect((stats.data as { global: number }).global).toBe(1);
     expect(String(stats.message)).toContain('全局教训：1 条');
+  });
+
+  it('sync：默认关闭；开启后镜像全局教训并提示注入开关', async () => {
+    const teamDir = mkdtempSync(join(tmpdir(), 'lesson-team-'));
+    const { store, cmd } = setup(scanEvents(), teamDir);
+    await cmd.execute('scan 1', {} as never);
+    const id = store.list()[0].id;
+    await cmd.execute(`set ${id} --correction "先读日志"`, {} as never);
+    await cmd.execute(`enable ${id}`, {} as never);
+    await cmd.execute(`promote ${id} --confirm "跨项目复现"`, {} as never);
+
+    const previous = process.env.LIRI_LESSON_TEAM;
+    try {
+      delete process.env.LIRI_LESSON_TEAM;
+      const disabled = await cmd.execute('sync', {} as never);
+      expect(disabled.success).toBe(false);
+      expect(String(disabled.error)).toContain('LIRI_LESSON_TEAM=1');
+
+      process.env.LIRI_LESSON_TEAM = '1';
+      const synced = await cmd.execute('sync', {} as never);
+      expect(synced.success).toBe(true);
+      expect((synced.data as { written: number }).written).toBe(1);
+      expect(String(synced.message)).toContain('LIRI_LESSON=1');
+      expect(String(synced.message)).toContain('LIRI_LESSON_GLOBAL=1');
+
+      const again = await cmd.execute('sync', {} as never);
+      expect((again.data as { unchanged: number }).unchanged).toBe(1);
+      expect((again.data as { written: number }).written).toBe(0);
+    } finally {
+      if (previous === undefined) delete process.env.LIRI_LESSON_TEAM;
+      else process.env.LIRI_LESSON_TEAM = previous;
+      rmSync(teamDir, { recursive: true, force: true });
+    }
   });
 
   it('delete 要求完整 id；完整 id 删除成功', async () => {

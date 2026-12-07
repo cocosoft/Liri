@@ -574,6 +574,38 @@ describe('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）', () => {
     expect(session.ok).toBe(false);
     expect(session.blocked).toBe(true);
     expect(session.failures[0]?.kind).toBe('integrity-low');
+    // 归因：不只说"怎么修"，还说清"台账有没有记录 / 台账在哪"
+    expect(session.failures[0]?.error).toContain('本进程授权台账无记录');
+    expect(session.failures[0]?.error).toContain(journal);
+    expect(session.failures[0]?.error).toContain('只读命令不受写隔离限制');
+  });
+
+  it('Low 归因：台账内有祖先授权记录 ⇒ 指出疑似释放失败（可自愈）', async () => {
+    const journal = tempJournal();
+    writeFileSync(
+      journal,
+      JSON.stringify({
+        version: 2,
+        entries: [{ dir: 'C:\\work', restoreLevel: 'Medium' }],
+        writeOwners: [],
+      }),
+      'utf8'
+    );
+    const icacls = fakeIcacls();
+    icacls.levels.set('C:\\work\\ws', 'Low');
+
+    const session = await beginWindowsBashGrants(['C:\\work\\ws'], {
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+      dataDir: TEST_DATA_DIR,
+    });
+
+    expect(session.ok).toBe(false);
+    expect(session.failures[0]?.kind).toBe('integrity-low');
+    expect(session.failures[0]?.error).toContain('本进程授权台账有记录');
+    expect(session.failures[0]?.error).toContain('重启或重试可自愈');
   });
 
   it('受管落点（~/.pyapp/output）已为 Low 且无台账 ⇒ 视为可写，不再自愈死锁', async () => {

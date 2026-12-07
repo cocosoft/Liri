@@ -6,11 +6,28 @@ import { useChatStore } from "../../stores/chat";
 import { hasPendingApproval } from "../../stores/chat/chat-message-shared";
 import DAGMiniMap from "./DAGMiniMap";
 import DAGFullScreen from "./DAGFullScreen";
+// RC-4（2026-12-07）：回合已结束但未收尾的判定，复用「未完成状态」单一来源
+import { UNFINISHED_TASK_STATUSES } from "./usePdcaStartEntry";
 // 2026-11-24（批次 5 / C2）：状态图标/颜色/文案键的单一事实源
-import { TASK_STATUS_STYLES } from "../../constants/taskStatus";
+import {
+  TASK_STATUS_STYLES,
+  resolveTaskCardStatus,
+} from "../../constants/taskStatus";
 
 interface TaskCardProps {
   data: TaskCardData;
+  /**
+   * RC-4（2026-12-07）：承载该卡的消息所属回合是否已结束（非流式、非等待审批）。
+   * 为 `true` 且仍有未完成项时，标题栏必须显示「已结束（x/y，N 项未完成）」，
+   * 不能继续显示「执行中」。
+   */
+  turnEnded?: boolean;
+  /**
+   * D3（2026-12-07）：本回合是否存在成功完成的工具调用（回合级执行证据）。
+   * `false` 且已有完成项 ⇒ 完成状态仅来自模型自报，标「待验证」。
+   * 缺省（`undefined`）= 不判断（兼容单测/独立使用）。
+   */
+  hasToolEvidence?: boolean;
 }
 
 /** 2026-11-24（批次 5 / C2）：本表已收敛到 `constants/taskStatus`（别名保留调用点不动） */
@@ -35,7 +52,11 @@ function resolveDepNames(
     .join(", ");
 }
 
-export default function TaskCard({ data }: TaskCardProps) {
+export default function TaskCard({
+  data,
+  turnEnded,
+  hasToolEvidence,
+}: TaskCardProps) {
   const { t } = useTranslation();
   // P2（08-09）：当有 planId 时，从 planTaskStore 读取实时数据
   const liveData = usePlanTaskStore((s) =>
@@ -64,7 +85,10 @@ export default function TaskCard({ data }: TaskCardProps) {
   })();
   const pendingApproval = isLatestCard && hasPendingApproval(messages);
 
-  const { title, tasks, status, acceptance } = merged;
+  const { title, tasks, acceptance } = merged;
+  // RC-2（2026-12-07）：历史落盘块可能缺 `status`（旧版读错 `phase`）⇒ 按任务项派生，
+  // 避免标题栏徽标整块消失。
+  const status = resolveTaskCardStatus(merged);
   const isExecuting = status === "executing";
   /**
    * G5-D4（2026-11-18）：**已执行待验收**（后端 `Plan.acceptance='pending'`）。
@@ -82,6 +106,25 @@ export default function TaskCard({ data }: TaskCardProps) {
   const total = tasks.length;
   const completed = tasks.filter((t) => t.status === "completed").length;
   const failed = tasks.filter((t) => t.status === "failed").length;
+  const unfinished = tasks.filter((t) =>
+    UNFINISHED_TASK_STATUSES.has(t.status),
+  ).length;
+  /**
+   * RC-4（2026-12-07）：回合已结束但仍有未完成项 —— 卡片不能继续显示「执行中」，
+   * 否则与浮栏/真实状态自相矛盾（真机：idle 后卡片仍写「执行中」）。
+   * 只对**最新卡**生效：历史卡保持其当时的结算态。
+   */
+  const endedUnfinished =
+    isLatestCard &&
+    turnEnded === true &&
+    !pendingApproval &&
+    status === "executing" &&
+    unfinished > 0;
+  /**
+   * D3（2026-12-07）：有完成项、但本回合**没有任何成功完成的工具调用** ⇒
+   * 完成状态只能算「模型自报」⇒ 标「待验证」（不把自报当已验证）。
+   */
+  const unverified = completed > 0 && hasToolEvidence === false;
   const hasDependencies = tasks.some((t) => t.dependsOn.length > 0);
   const [expanded, setExpanded] = useState(false);
   const [showDAG, setShowDAG] = useState(false);
@@ -128,8 +171,44 @@ export default function TaskCard({ data }: TaskCardProps) {
           ) : (
             <>
               {isAllCompleted && (
-                <span className="text-xs px-2 py-0.5 bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 rounded-full">
-                  {t("chat.allCompleted", "全部完成")}
+                <span
+                  className="text-xs px-2 py-0.5 bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 rounded-full"
+                  title={
+                    unverified
+                      ? t(
+                          "chat.taskUnverifiedHint",
+                          "本回合没有成功完成的工具调用；完成状态仅来自模型自报",
+                        )
+                      : undefined
+                  }
+                >
+                  {unverified
+                    ? t("chat.allCompletedUnverified", "全部完成（待验证）")
+                    : t("chat.allCompleted", "全部完成")}
+                </span>
+              )}
+              {/* D3（2026-12-07）：有完成项但无回合级执行证据 ⇒ 待验证 */}
+              {unverified && !isAllCompleted && (
+                <span
+                  className="text-xs px-2 py-0.5 bg-gray-100 dark:bg-gray-700/40 text-gray-600 dark:text-gray-300 rounded-full"
+                  title={t(
+                    "chat.taskUnverifiedHint",
+                    "本回合没有成功完成的工具调用；完成状态仅来自模型自报",
+                  )}
+                >
+                  {t("chat.taskUnverified", "待验证")}
+                </span>
+              )}
+              {/* RC-4（2026-12-07）：回合已结束但仍有未完成项 —— 不能继续显示「执行中」 */}
+              {endedUnfinished && (
+                <span className="text-xs px-2 py-0.5 bg-orange-50 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 rounded-full">
+                  {t("chat.taskEndedUnfinished", {
+                    completed,
+                    total,
+                    unfinished,
+                    defaultValue:
+                      "已结束（{{completed}}/{{total}}，{{unfinished}} 项未完成）",
+                  })}
                 </span>
               )}
               {(status === "done" || status === "paused") &&
@@ -153,12 +232,12 @@ export default function TaskCard({ data }: TaskCardProps) {
                   })}
                 </span>
               )}
-              {isExecuting && !isPendingAcceptance && (
+              {isExecuting && !isPendingAcceptance && !endedUnfinished && (
                 <span className="text-xs px-2 py-0.5 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 rounded-full">
                   {t("chat.taskProgressCompleted", {
                     completed,
                     total,
-                    defaultValue: "已完成 {{completed}}/{{total}}",
+                    defaultValue: "进度 {{completed}}/{{total}}",
                   })}
                   {failed > 0 &&
                     `, ${t("chat.taskProgressFailed", {

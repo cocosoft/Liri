@@ -60,6 +60,8 @@ const NON_TRIGGER_REASONS: Record<NonTriggerReason, true> = {
   compaction_failed: true,
   awaiting_approval: true,
   output_budget_exhausted: true,
+  // RC-3 / D10（2026-12-07）：任务未收尾 = 正常收口，不应触发模型回退
+  todo_unfinished: true,
 };
 
 describe('T2.5 负向对照（10 条：什么情况不该回退）', () => {

@@ -131,6 +131,10 @@ interface BlockRendererProps {
   sessionId?: string;
   knownFilePaths?: string[];
   onQuestionResponse?: (content: string) => void;
+  /** RC-4（2026-12-07）：承载该块的消息所属回合是否已结束（任务卡据此显示终态） */
+  turnEnded?: boolean;
+  /** D3（2026-12-07）：本回合是否有成功完成的工具调用（任务卡「待验证」判定） */
+  hasToolEvidence?: boolean;
 }
 
 function BlockRenderer({
@@ -138,6 +142,8 @@ function BlockRenderer({
   sessionId,
   knownFilePaths,
   onQuestionResponse,
+  turnEnded,
+  hasToolEvidence,
 }: BlockRendererProps) {
   const readFileToPreview = useChatStore((s) => s.readFileToPreview);
 
@@ -188,7 +194,13 @@ function BlockRenderer({
     case "task_decomposition":
     case "todo":
       if (block.taskCard) {
-        return <TaskCard data={block.taskCard} />;
+        return (
+          <TaskCard
+            data={block.taskCard}
+            turnEnded={turnEnded}
+            hasToolEvidence={hasToolEvidence}
+          />
+        );
       }
       return <MissingDataFallback type="task" block={block} />;
     case "progress":

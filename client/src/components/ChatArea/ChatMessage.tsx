@@ -82,6 +82,11 @@ interface ChatMessageProps {
     cacheCreationTokens?: number;
   };
   onReply?: (message: Message) => void;
+  /**
+   * RC-4（2026-12-07）：会话是否已空闲（无在跑回合）。
+   * 由 ChatArea 依据 `useWaitState` 会话级信号统一给出；缺省时回退消息级判定。
+   */
+  turnEnded?: boolean;
 }
 
 /** R-L 修复：字符求和哈希（用于头像颜色等按字符串取色的场景），替代 id.length 哈希 */
@@ -208,6 +213,7 @@ const ChatMessageMemo = memo(
     hasReplies,
     sessionUsage,
     onReply,
+    turnEnded,
   }: ChatMessageProps) {
     const { t } = useTranslation();
     const setEditTarget = useChatStore((s) => s.setEditTarget);
@@ -757,11 +763,16 @@ const ChatMessageMemo = memo(
                   <AssistantMessage
                     message={message}
                     isStreaming={isStreaming}
+                    turnEnded={turnEnded}
                   />
                 </div>
               </details>
             ) : (
-              <AssistantMessage message={message} isStreaming={isStreaming} />
+              <AssistantMessage
+                message={message}
+                isStreaming={isStreaming}
+                turnEnded={turnEnded}
+              />
             )}
 
             {/* Token/成本信息（默认隐藏，点 📊 图标展开） */}
@@ -1467,9 +1478,12 @@ function SnipBoundaryBubble({ message }: { message: Message }) {
 function AssistantMessage({
   message,
   isStreaming,
+  turnEnded,
 }: {
   message: Message;
   isStreaming?: boolean;
+  /** RC-4（2026-12-07）：会话已空闲（无在跑回合）——任务卡终态判定 */
+  turnEnded?: boolean;
 }) {
   const { t } = useTranslation();
   const sessionFiles = useChatStore(useShallow((s) => s.sessionFiles));
@@ -1622,6 +1636,26 @@ function AssistantMessage({
     ];
   }
 
+  /**
+   * RC-4（2026-12-07）：本消息所属回合是否**已结束**（非流式、非挂起）。
+   * 任务卡据此把「执行中」改判为「已结束（x/y，N 项未完成）」，避免 idle 后仍谎报执行中。
+   */
+  const messageTurnEnded =
+    turnEnded ??
+    (!isStreaming &&
+      message.finishReason !== "tool_use" &&
+      !isAwaitingApprovalTurn(message) &&
+      !isYieldFinish);
+
+  /**
+   * D3（2026-12-07）：本回合是否存在**成功完成的工具调用**（回合级执行证据）。
+   * 任务卡的「已完成」若没有任何执行证据，只能标「待验证」（完成状态仅来自模型自报）。
+   * ⚠️ 边界：这是回合级证据，不是逐项证据（逐项需 todo_write 扩展证据字段，未做）。
+   */
+  const hasToolEvidence = blocks.some(
+    (b) => b.type === "tool_call" && b.toolCall?.status === "completed",
+  );
+
   const renderedContent = renderBlocksWithGroups(
     blocks,
     message.session_id,
@@ -1648,6 +1682,10 @@ function AssistantMessage({
     },
     // 2026-11-24（批次 1）：过程组需要消息级流式状态 —— 执行中不得显示终态图标
     isStreaming,
+    // RC-4（2026-12-07）：任务卡终态判定（回合已结束但未收尾）
+    messageTurnEnded,
+    // D3（2026-12-07）：任务卡「待验证」判定（无成功工具调用 ⇒ 完成仅来自模型自报）
+    hasToolEvidence,
   );
 
   return (
@@ -1846,6 +1884,8 @@ function renderBlocksWithGroups(
   knownFilePaths?: string[],
   onQuestionResponse?: (content: string) => void,
   messageIsStreaming?: boolean,
+  turnEnded?: boolean,
+  hasToolEvidence?: boolean,
 ): React.ReactNode[] {
   const result: React.ReactNode[] = [];
   let i = 0;
@@ -1885,6 +1925,8 @@ function renderBlocksWithGroups(
       sessionId={sessionId}
       knownFilePaths={knownFilePaths}
       onQuestionResponse={onQuestionResponse}
+      turnEnded={turnEnded}
+      hasToolEvidence={hasToolEvidence}
     />
   );
 

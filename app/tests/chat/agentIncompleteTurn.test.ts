@@ -421,6 +421,20 @@ describe('P2-1：todo 未收尾的一次性 guard', () => {
     expect(h.messages).toHaveLength(1);
   });
 
+  it('提醒已用过仍留未完成项 ⇒ 不注入，但置终态相位 todo_unfinished（RC-3/D10）', async () => {
+    const h = makeDeps();
+    h.deps.getUnfinishedTodoCount = () => 2;
+    h.deps.incompleteRetries.todoFinalize = 1;
+    let markedCount = 0;
+    h.deps.setPhaseTodoUnfinished = () => {
+      markedCount++;
+    };
+
+    expect(await onIncompleteTurn(completeResult(), h.deps)).toBe(false);
+    expect(h.messages).toHaveLength(0);
+    expect(markedCount).toBe(1);
+  });
+
   it('无未完成项 / 未提供读数 ⇒ 不注入（零行为）', async () => {
     const zero = makeDeps();
     zero.deps.getUnfinishedTodoCount = () => 0;

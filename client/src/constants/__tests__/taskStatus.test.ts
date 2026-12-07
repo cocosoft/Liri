@@ -13,6 +13,7 @@ import {
   DAG_STATUS_COLORS,
   TASK_STATUS_STYLES,
   getTaskStatusStyle,
+  resolveTaskCardStatus,
 } from "../taskStatus";
 
 const ALL_STATUSES: TaskCardTask["status"][] = [
@@ -49,5 +50,62 @@ describe("taskStatus 常量表", () => {
   it("进度卡的 `done` 别名归一为 completed；未知取值回退 pending", () => {
     expect(getTaskStatusStyle("done")).toEqual(TASK_STATUS_STYLES.completed);
     expect(getTaskStatusStyle("nonsense")).toEqual(TASK_STATUS_STYLES.pending);
+  });
+});
+
+/**
+ * RC-2（2026-12-07）：历史落盘块缺 `taskCard.status` 时，按任务项派生整体状态，
+ * 使任务卡标题栏徽标可恢复（旧版流映射把后端 `phase` 读成了 `status`）。
+ */
+describe("resolveTaskCardStatus — 缺 status 的派生兜底", () => {
+  const task = (id: string, status: TaskCardTask["status"]): TaskCardTask => ({
+    id,
+    name: id,
+    status,
+    dependsOn: [],
+  });
+
+  it("缺 status + 含 in_progress ⇒ executing", () => {
+    expect(
+      resolveTaskCardStatus({
+        tasks: [
+          task("1", "completed"),
+          task("2", "in_progress"),
+          task("3", "pending"),
+        ],
+      }),
+    ).toBe("executing");
+  });
+
+  it("缺 status + 全部 completed ⇒ done", () => {
+    expect(
+      resolveTaskCardStatus({
+        tasks: [task("1", "completed"), task("2", "completed")],
+      }),
+    ).toBe("done");
+  });
+
+  it("缺 status + 全部 pending ⇒ planning", () => {
+    expect(
+      resolveTaskCardStatus({
+        tasks: [task("1", "pending"), task("2", "pending")],
+      }),
+    ).toBe("planning");
+  });
+
+  it("空任务列表 ⇒ planning（不谎报完成）", () => {
+    expect(resolveTaskCardStatus({ tasks: [] })).toBe("planning");
+  });
+
+  it("已登记状态（含 plan 通道 paused）原样保留", () => {
+    expect(
+      resolveTaskCardStatus({
+        status: "paused",
+        tasks: [task("1", "pending")],
+      }),
+    ).toBe("paused");
+    expect(
+      resolveTaskCardStatus({ status: "done", tasks: [task("1", "pending")] }),
+    ).toBe("done");
   });
 });

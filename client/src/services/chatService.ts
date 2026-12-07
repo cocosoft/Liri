@@ -1,4 +1,7 @@
 import type { Message, BackendStatus, ToolCall, AttachedImage } from "../types";
+// RC-2（2026-12-07）：待办流式载荷是 `shared/types/todo-block` 的 TodoBlockData（字段为 `phase`），
+// 不是消息块里的 TaskCardData（字段为 `status`）——按后者收会导致 status 恒为 undefined。
+import type { TodoBlockData } from "@shared/types/todo-block";
 import { getBackendBaseUrl, getBackendPort, getApiSecret } from "./backendUrl";
 import { useModelSwitchStore } from "../stores/modelSwitchStore";
 import { useConfigStore } from "../stores/configStore";
@@ -130,7 +133,7 @@ export interface StreamChunk {
   content: string;
   toolCall?: ToolCall;
   questionData?: QuestionData;
-  todoData?: import("../types").TaskCardData;
+  todoData?: TodoBlockData;
   /** P1-7（2026-08-23）：text/thinking chunk 携带归属 assistant 消息 id（后端 SSE 透传） */
   messageId?: string;
   /**
@@ -363,7 +366,7 @@ function parseSseChunk(chunk: Record<string, unknown>): StreamChunk | null {
     return {
       type: "todo",
       content: "",
-      todoData: chunk.__pyapp_todo as import("../types").TaskCardData,
+      todoData: chunk.__pyapp_todo as TodoBlockData,
     };
   }
   // AB-9 修复：execution_phase 心跳此前无解析分支，工具执行进度全链路丢失。

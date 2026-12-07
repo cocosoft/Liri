@@ -908,8 +908,16 @@ const zhBase = {
     phaseImplementing: "实现中",
     phaseVerifying: "验证中",
     phasePresenting: "呈现中",
-    taskProgressCompleted: "已完成 {{completed}}/{{total}}",
+    taskProgressCompleted: "进度 {{completed}}/{{total}}",
     taskProgressFailed: "失败 {{count}}",
+    taskProgressSkipped: "取消/跳过 {{count}}",
+    // RC-1（2026-12-07）：回合已结束但任务未清零时，浮栏/任务卡必须给出终态词
+    taskEndedUnfinished:
+      "已结束（{{completed}}/{{total}}，{{unfinished}} 项未完成）",
+    // D3（2026-12-07）：完成状态仅来自模型自报、本回合无成功工具调用
+    taskUnverified: "待验证",
+    allCompletedUnverified: "全部完成（待验证）",
+    taskUnverifiedHint: "本回合没有成功完成的工具调用；完成状态仅来自模型自报",
     saveAsDeliverable: "沉淀为成果",
     saveAsDeliverableHint: "将当前回复保存到项目成果区",
     saveAsDeliverableShort: "沉淀",

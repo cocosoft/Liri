@@ -203,6 +203,9 @@ export const SUCCESS_TURN_REASONS: ReadonlySet<string> = new Set([
   'completed',
   'tool_calls',
   'tool_use',
+  // RC-3 / D10（2026-12-07）：回合正常收口，只是任务清单仍有未完成项
+  //（会话可继续对话 ⇒ 启动对账按"已闭合"处理，不标 paused/error）。
+  'todo_unfinished',
 ]);
 
 export interface TerminationOutputInput {
@@ -639,6 +642,9 @@ export function resolveTerminationOutput(
     case 'completed':
     case 'verifier_escalate':
     case 'diminishing_returns':
+    // RC-3 / D10（2026-12-07）：任务未收尾不追加收尾文案 —— 任务卡/浮动栏已给出
+    // 「已结束（x/y，N 项未完成）」，此处再叠一段会重复。
+    case 'todo_unfinished':
       break;
     default: {
       // 二期 F2-1：**穷尽断言** —— 新增 TerminationReason 成员而未在此补文案 ⇒ 编译失败
@@ -769,6 +775,8 @@ export function mapTerminationToGoalReason(
     // 2026-11-06（审批根因簇 P0-3）：等待审批是**中性暂停**（用户侧有待办），
     // 不是无进展也不是中断 ⇒ 不落目标原因码，避免把暂停记成目标退化。
     case 'awaiting_approval':
+    // RC-3 / D10（2026-12-07）：任务未收尾属正常收口（会话可继续），不落目标退化。
+    case 'todo_unfinished':
       return null;
     default: {
       // 穷尽断言：新增 TerminationReason 成员而未在此映射 ⇒ 编译失败

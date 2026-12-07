@@ -309,6 +309,24 @@ function resetStaleApprovalTurn(messages: Message[]): Message | null {
   return null;
 }
 
+/**
+ * 续跑段交给 ReActToolLoop 的 options（RC-3，2026-12-07）。
+ *
+ * 审批 / 预算续跑属于**同一任务的系统续跑**：必须带 `metadata.systemResume=true`，
+ * 否则 `toolTurnBudget` 不继承 todo/预算快照，且在初始化时用**空快照**覆盖
+ * `session.metadata.todoExpansion` ⇒ 终稿后「仍有未完成 todo」的收尾提醒读到 0，
+ * 回合被误判为 completed（真机 `session_mxcs0lx8583bdea594`）。
+ */
+export function buildResumeLoopOptions(sessionModel?: string): {
+  model?: string;
+  metadata: { systemResume: true };
+} {
+  return {
+    ...(sessionModel ? { model: sessionModel } : {}),
+    metadata: { systemResume: true },
+  };
+}
+
 export class ChatStreamResume {
   constructor(private readonly deps: StreamResumeDeps) {}
 
@@ -664,7 +682,8 @@ export class ChatStreamResume {
         session,
         // 2026-12-06：把解析后的会话模型透传给工具轮（ReActToolLoop 用它填
         // `ctx.options.model` 并随请求下发；缺失时保持旧行为）。
-        options: sessionModel ? { model: sessionModel } : {},
+        // RC-3（2026-12-07）：同时声明本段是**同一任务的系统续跑**（见 buildResumeLoopOptions）。
+        options: buildResumeLoopOptions(sessionModel),
         abortSignal: streamAbortController.signal,
         toolCallSeqMap,
         replayedCallIds,

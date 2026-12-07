@@ -243,6 +243,8 @@ const RESTORE_INITIAL_GRACE_MS = 800;
 interface ChatMessageListProps {
   messages: Message[];
   isStreaming: boolean;
+  /** RC-4（2026-12-07）：会话是否已空闲（无在跑回合）——任务卡终态判定用 */
+  turnEnded?: boolean;
   sessionUsage?: {
     inputTokens: number;
     outputTokens: number;
@@ -273,6 +275,7 @@ interface ChatMessageListProps {
 export default function ChatMessageList({
   messages,
   isStreaming,
+  turnEnded,
   sessionUsage,
   hasSession,
   sessionTitle,
@@ -1000,6 +1003,7 @@ export default function ChatMessageList({
                           message.role === "assistant" &&
                           i === lastAssistantIdx
                         }
+                        turnEnded={turnEnded}
                         hasReplies={hasReplies}
                         sessionUsage={sessionUsage}
                       />

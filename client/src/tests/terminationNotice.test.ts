@@ -39,6 +39,8 @@ const BACKEND_TERMINATION_REASONS = [
   "compaction_failed",
   "awaiting_approval",
   "output_budget_exhausted",
+  // RC-3 / D10（2026-12-07）：回合结束但任务未收尾（由任务卡/浮栏承载提示）
+  "todo_unfinished",
 ] as const;
 
 describe("P0-5 终止原因覆盖面", () => {

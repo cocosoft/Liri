@@ -165,6 +165,38 @@ describe("EventBasedStreamAggregator — M3-1", () => {
     expect(data.callSeq).toBeGreaterThan(0);
   });
 
+  /**
+   * RC-2（2026-12-07）：后端 todo 载荷是 `TodoBlockData.phase`，旧实现读 `status` ⇒
+   * 任务卡 `status` 恒为 undefined（标题栏徽标全部消失）。本用例锁住 phase → status 映射。
+   */
+  it("todo chunk：phase 映射为 taskCard.status（RC-2）", () => {
+    agg.init([], SID);
+    agg.appendChunk(
+      chunk("todo", "", {
+        todoData: {
+          title: "任务",
+          phase: "executing",
+          createdAt: 1,
+          tasks: [
+            { id: "1", name: "a", status: "completed", dependsOn: [] },
+            { id: "2", name: "b", status: "in_progress", dependsOn: [] },
+          ],
+        },
+      }),
+    );
+
+    const todoEvent = agg.getEvents().find((e) => e.type === "assistant/todo");
+    expect(todoEvent).toBeDefined();
+    expect(
+      (todoEvent!.data as { taskCard: { status: string } }).taskCard.status,
+    ).toBe("executing");
+
+    // 流式视图与回放同源：派生出的块也必须带 status
+    const assistant = agg.deriveMessages().find((m) => m.role === "assistant");
+    const block = assistant?.blocks?.find((b) => b.type === "todo");
+    expect(block?.taskCard?.status).toBe("executing");
+  });
+
   it("status(compaction) chunk → context/compaction 事件", () => {
     agg.init([], SID);
     agg.appendChunk(

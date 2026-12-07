@@ -12,7 +12,7 @@
 
 | 来源 | 位置 | 说明 |
 |------|------|------|
-| **内置** | 程序化定义（BundledSkillLoader） | 系统预定义 10 个核心技能，不可删除 |
+| **内置** | 程序化定义（BundledSkillLoader） | 系统预定义 14 个核心技能，不可删除（以 `BUNDLED_SKILL_NAMES` 为准） |
 | **用户** | `~/.pyapp/skills/<name>/SKILL.md` | 用户手工创建的自定义技能 |
 | **第三方** | `~/.pyapp/skills/vendor/<name>/` | 从 ClawHub 市场安装的技能 |
 
@@ -35,7 +35,9 @@
 
 ---
 
-## 内置技能详解（10 个）
+## 内置技能详解（14 个）
+
+<!-- SKILL_LIST: debug,loop,simplify,remember,verify,batch,stuck,update-config,skillify,skill-creator,doc-workflow,office-inventory,office-generate,office-verify -->
 
 ### 1. debug - 调试诊断
 
@@ -165,6 +167,66 @@
 **示例**:
 ```bash
 /skill skill-creator "帮我设计一个每周生成项目周报的技能"
+```
+
+---
+
+### 11. doc-workflow - 分阶段文档工作流
+
+**描述**: 按「大纲 → 内容+配图 → 成稿」三阶段生成图文混编文档，支持 docx/pptx/html/pdf。
+
+**使用场景**: 做周报、PPT、方案、会议纪要等职场文档。
+
+**说明**: 阶段①必须等待用户确认大纲；阶段②用 `image_generate` 处理配图占位；阶段③调用 `doc_generate` 成稿。PPT 额外约束：标题 ≤6 字、每页 ≤3 要点、16:9。
+
+**示例**:
+```bash
+/skill doc-workflow "做一份 2026 年 Q4 项目周报，docx"
+```
+
+---
+
+### 12. office-inventory - 办公能力盘点
+
+**描述**: 盘点 Liri 办公能力（生成/转换/PDF/画布/邮件/日历），输出工具、边界与推荐路径。
+
+**使用场景**: 用户问"你能做什么办公能力/办公模块现状/如何优化/与 DSH 对比"。
+
+**说明**: 硬约束 ≤5 次工具调用、≤2k tokens；只读 `app/docs/SKILLS.md` 与 `packages/tool-office/src/tool-office/index.ts` 两个事实源，禁止逐目录翻代码；必须列出未实现项。
+
+**示例**:
+```bash
+/skill office-inventory "盘点文档生成与格式转换能力"
+```
+
+---
+
+### 13. office-generate - 办公文档生成规范
+
+**描述**: 按格式规范生成 docx/xlsx/pptx/html，包含模板、配图、保真限制说明与收尾验收。
+
+**使用场景**: 用户要求生成周报/PPT/方案/纪要/报告。
+
+**说明**: 需要分阶段打磨时复用 `doc-workflow`；配图失败保留占位符并说明；`officecli` 不可用时走原生回退，必须如实告知"无目录/页眉页脚/图表/图片/复杂表格"的限制。
+
+**示例**:
+```bash
+/skill office-generate "做一份技术方案 pptx，面向管理层"
+```
+
+---
+
+### 14. office-verify - 文档机械验收
+
+**描述**: 对生成的 docx/pptx/pdf 做机械验收：存在、可渲染、页数/非空、可选截图抽查。
+
+**使用场景**: 任何文档生成完成后，或用户质疑版式/产出质量时。
+
+**说明**: 尝试 `soffice --headless --convert-to pdf`；依赖不可用时结论只能是"无法验证"，**不得判 PASS**。结论仅允许 PASS / FAIL / 无法验证，并附证据与可照抄的修复命令。
+
+**示例**:
+```bash
+/skill office-verify "output/项目周报.docx"
 ```
 
 ---

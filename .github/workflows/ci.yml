@@ -119,6 +119,12 @@ jobs:
       if: matrix.os == 'ubuntu-latest'
       run: bun run lint:scripts
 
+    - name: "Skill docs parity (BundledSkillLoader ↔ 两份文档)"
+      # 2026-12-08：内置技能清单漂移（代码 14 个、文档仍写 10 个）⇒ 代码/文档不一致
+      # 必须在 CI 阻断；判据见 scripts/lint-skill-docs-parity.ts。
+      if: matrix.os == 'ubuntu-latest'
+      run: bun run lint:skills-parity
+
     # 2026-12-01（S5 / D3 季度门禁减法）：33 条 per-package linter 合并为 1 次聚合调用。
     # 判据不变：`app/eslint.packages.config.js` 只做既有 33 份配置的数组拼接（files 互不重叠），
     # 已用 `--format json` 逐文件对拍证明 941 文件 / 459 条消息与逐包调用完全一致。

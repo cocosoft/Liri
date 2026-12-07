@@ -33,7 +33,8 @@
  */
 
 import { EventEmitter } from 'events';
-import { existsSync, renameSync, rmSync } from 'fs';
+import { existsSync, readFileSync, renameSync, rmSync } from 'fs';
+import { join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { SkillSource, SkillLoadMethod } from '@modules/skills/types';
 import type { Skill } from '@modules/skills/types';
@@ -50,6 +51,7 @@ import {
 } from '@modules/skills/BuiltinEnabledStore';
 import { LocalSkillStore } from './LocalSkillStore';
 import { SkillAuditService } from './SkillAuditService';
+import { skillMdRequiresApproval } from './SkillPermission';
 import { SkillSearchEngine } from './SkillSearchEngine';
 import type {
   ThirdPartySkillAdapter,
@@ -58,6 +60,20 @@ import type {
 import type { InstalledThirdPartySkill } from './types';
 
 const logger = getLogger('skills:baseAdapter');
+
+/**
+ * 2026-12-08（P1-3）：版本锁判定（纯函数，供门禁用例断言）。
+ * - 未锁定 ⇒ 允许更新；
+ * - 已锁定且远端版本相同 ⇒ 允许（幂等重装/修复）；
+ * - 已锁定且版本不同 ⇒ 拒绝，保留旧版本。
+ */
+export function isUpdateAllowedByPin(
+  pinnedVersion: string | undefined,
+  remoteVersion: string | undefined
+): boolean {
+  if (!pinnedVersion) return true;
+  return pinnedVersion === remoteVersion;
+}
 
 /**
  * 第三方技能适配器抽象基类
@@ -312,6 +328,21 @@ export abstract class BaseThirdPartyAdapter<
   }
 
   /**
+   * 2026-12-08（P1-3）：读取安装目录的 SKILL.md 判定是否需要审批。
+   * 读取失败（无 SKILL.md / 权限问题）按"不需要审批"处理——不因审计失败阻断安装，
+   * 但仍受 `SkillPermission` 的显式权限声明约束。
+   */
+  private requiresApproval(installed: T): boolean {
+    try {
+      const mdPath = join(installed.installPath, 'SKILL.md');
+      if (!existsSync(mdPath)) return false;
+      return skillMdRequiresApproval(readFileSync(mdPath, 'utf-8'));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * 安装技能
    * @param skillId 技能 ID
    * @param sourceUrl 来源 URL（可选）
@@ -323,6 +354,18 @@ export abstract class BaseThirdPartyAdapter<
     return this.withSkillLock(skillId, async () => {
       try {
         const installed = await this.doInstall(skillId, sourceUrl);
+
+        // 2026-12-08（P1-3）：敏感权限（command/file-write/host-access）默认禁用。
+        // 安装成功 ≠ 可信：先落盘但不可见/不可执行，等用户在技能页显式启用。
+        if (this.requiresApproval(installed)) {
+          installed.enabled = false;
+          logger.warn('第三方技能声明敏感权限，安装后默认禁用', {
+            skillId,
+            name: installed.meta.name,
+            version: installed.meta.version,
+            installPath: installed.installPath,
+          });
+        }
 
         await this.localStore.addSkill(installed);
 
@@ -379,6 +422,30 @@ export abstract class BaseThirdPartyAdapter<
           tmpPath
         );
 
+        // 1.5 版本锁定（P1-3）：版本在下载后才可知，故在临时目录落盘后判定。
+        // 已锁定且远端版本不同 ⇒ 丢弃临时目录，保留旧版本（不影响正式目录）。
+        if (
+          !isUpdateAllowedByPin(existing.pinnedVersion, updated.meta.version)
+        ) {
+          if (existsSync(tmpPath)) {
+            rmSync(tmpPath, { recursive: true, force: true });
+          }
+          this.auditService.recordUpdate(
+            skillId,
+            existing.meta.name,
+            existing.meta.version,
+            updated.meta.version,
+            false,
+            `版本已锁定于 ${existing.pinnedVersion}，远端为 ${updated.meta.version}`
+          );
+          logger.warn('技能版本已锁定，跳过更新', {
+            skillId,
+            pinnedVersion: existing.pinnedVersion,
+            remoteVersion: updated.meta.version,
+          });
+          return null;
+        }
+
         // 2. 原子替换：正式 → .bak，临时 → 正式
         if (existsSync(installPath)) {
           renameSync(installPath, bakPath);
@@ -428,6 +495,45 @@ export abstract class BaseThirdPartyAdapter<
         return null;
       }
     });
+  }
+
+  /**
+   * 锁定 / 解除锁定第三方技能版本（P1-3）
+   *
+   * 只允许锁定**当前已安装**的版本：锁定到未安装版本会让 `updateSkill()` 永远拒绝更新，
+   * 属误配置，故直接拒绝。`version` 为空 = 解除锁定（跟随远端）。
+   * @param skillId 技能 ID
+   * @param version 目标版本（缺省 = 解除锁定）
+   * @returns 是否写入成功（技能未安装 / 版本与已安装不一致 ⇒ false）
+   */
+  async setPinnedVersion(skillId: string, version?: string): Promise<boolean> {
+    const existing = await this.localStore.getSkill(skillId);
+    if (!existing) {
+      logger.warn(`技能未安装，无法设置版本锁定: ${skillId}`);
+      return false;
+    }
+    if (version && version !== existing.meta.version) {
+      logger.warn('版本锁定仅允许锁定当前已安装版本', {
+        skillId,
+        installedVersion: existing.meta.version,
+        requestedVersion: version,
+      });
+      return false;
+    }
+
+    if (version) {
+      existing.pinnedVersion = version;
+    } else {
+      delete existing.pinnedVersion;
+    }
+    await this.localStore.updateSkill(skillId, existing);
+    this.emit('skill:pinned', { id: skillId, version: version ?? null });
+    logger.info(
+      version
+        ? `技能版本已锁定: ${skillId}@${version}`
+        : `技能版本锁定已解除: ${skillId}`
+    );
+    return true;
   }
 
   /**

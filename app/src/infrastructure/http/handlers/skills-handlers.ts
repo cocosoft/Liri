@@ -1158,6 +1158,48 @@ export async function handleUpdateSkill(
   }
 }
 
+export async function handlePinSkill(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  skillId: string
+): Promise<void> {
+  try {
+    // 第三方技能 ID 可能是 `owner/repo`（仓库形态），不能用 validateSkillId 的
+    // 本地文件名字符集校验；本操作只做索引键查找，不拼路径。
+    const decoded = decodeURIComponent(skillId);
+
+    const body = JSON.parse((await readRequestBody(req)) || '{}');
+    // P1-3：version 为空字符串 / null / 缺省 ⇒ 解除锁定（跟随远端）
+    const version =
+      typeof body.version === 'string' && body.version.length > 0
+        ? body.version
+        : undefined;
+
+    const adapter = await getClawHubAdapter();
+    const success = await adapter.setPinnedVersion(decoded, version);
+
+    res.writeHead(success ? 200 : 400, {
+      'Content-Type': 'application/json; charset=utf-8',
+    });
+    res.end(
+      JSON.stringify({
+        success,
+        pinnedVersion: version ?? null,
+        ...(success
+          ? {}
+          : {
+              error: {
+                code: 'PIN_FAILED',
+                message: '技能未安装，或锁定版本与当前已安装版本不一致',
+              },
+            }),
+      })
+    );
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
 export async function handleToggleSkill(
   req: http.IncomingMessage,
   res: http.ServerResponse,

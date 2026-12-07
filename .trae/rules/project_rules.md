@@ -338,7 +338,7 @@ import { resolveOutputDir, resolveDbPath } from '@openliri/infra/environment';  
 
 | 来源 | 唯一事实源 | 位置 |
 |------|-----------|------|
-| 内置 | `BundledSkillLoader`（程序化数组，10 个 prompt 型） | `packages/skills/src/skills/loaders/sources/BundledSkillLoader.ts`，启动经 `initBuiltinSkills` 注册到 `skillRegistry` 单例 |
+| 内置 | `BundledSkillLoader`（程序化数组，以 `BUNDLED_SKILL_NAMES` 为准；当前 14 个 prompt 型） | `packages/skills/src/skills/loaders/sources/BundledSkillLoader.ts`，启动经 `initBuiltinSkills` 注册到 `skillRegistry` 单例 |
 | 用户 | SKILL.md（YAML front matter） | `~/.pyapp/skills/<name>/SKILL.md` |
 | 第三方 | ClawHub 等市场安装 | `~/.pyapp/skills/vendor/<safeId>/`（`resolveVendorSkillsDir()`，`LocalSkillStore` 默认路径，`getSkillInstallPath` 做 `[:\/\\]→_` 映射） |
 

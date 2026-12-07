@@ -554,6 +554,7 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | POST | `/v1/skills/install` | ✅ | `skillMarketService.install` |
 | POST | `/v1/skills/{id}/uninstall` | ✅ | `skillMarketService.uninstall` |
 | POST | `/v1/skills/{id}/update` | ✅ | `skillMarketService.update` |
+| POST | `/v1/skills/{id}/pin` | ✅ | 无前端调用方 |
 | POST | `/v1/skills/{id}/toggle` | ✅ | `skillMarketService.toggleEnabled` |
 | POST | `/v1/skills` | ✅ | `skillService.create` |
 | PUT | `/v1/skills/{id}` | ✅ | `skillService.update` |

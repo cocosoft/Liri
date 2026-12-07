@@ -87,6 +87,13 @@ export interface Skill {
   aliases?: string[];
   argumentHint?: string;
   whenToUse?: string;
+  /**
+   * 2026-12-08：注入块中的一行路由提示（仅 domain 技能使用）。
+   *
+   * 渐进披露默认只注入技能名；对"做PPT/盘点办公能力"这类需要快速路由的技能，
+   * 额外注入一行 `when` 可显著降低模型"先翻代码再想起技能"的探索成本。
+   */
+  routingHint?: string;
   allowedTools?: string[];
   userInvocable?: boolean;
 

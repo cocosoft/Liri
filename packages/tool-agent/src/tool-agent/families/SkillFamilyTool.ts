@@ -22,7 +22,7 @@ const SKILL_RUN_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
   description: '技能执行结果文本（不同分支仅文案不同，结构一致）',
 };
 
-/** 2026-11-20（U-03 补齐）：list 分支的 `data` 为 `{skills:[{name,description}], total}` */
+/** 2026-11-20（U-03 补齐）：list 分支的 `data` 为 `{skills:[{name,description,…}], total}` */
 const SKILL_LIST_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
   type: 'object',
   properties: {
@@ -36,6 +36,22 @@ const SKILL_LIST_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
           description: {
             type: 'string',
             description: '技能描述（缺失补空串）',
+          },
+          // 2026-12-08：补齐"选技能"所需元数据（均可选，缺失不臆造）
+          whenToUse: { type: 'string', description: '适用场景' },
+          allowedTools: {
+            type: 'array',
+            description: '允许的工具（真实注册名）',
+            items: { type: 'string' },
+          },
+          argumentHint: { type: 'string', description: '参数提示' },
+          routingHint: {
+            type: 'string',
+            description: '一行路由提示（domain 技能）',
+          },
+          userInvocable: {
+            type: 'boolean',
+            description: '是否可由用户显式调用（false 时省略）',
           },
         },
         required: ['name', 'description'],

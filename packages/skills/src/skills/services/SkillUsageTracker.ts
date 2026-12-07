@@ -31,12 +31,54 @@ export interface SkillUsageStats {
   viewCount: number;
   /** 执行次数（Skill 工具执行成功） */
   useCount: number;
+  /**
+   * 2026-12-08（P1-2）：执行失败次数（Skill 工具抛错/返回失败）。
+   * 与 `useCount` 合计即总执行次数；成功率 = useCount / (useCount + failureCount)。
+   */
+  failureCount?: number;
+  /** 累计执行耗时（成功 + 失败，毫秒） */
+  totalDurationMs?: number;
+  /** 最近一次执行耗时（毫秒） */
+  lastDurationMs?: number;
+  /** 最近失败时间戳 */
+  lastFailedAt?: number;
   /** 首次记录时间戳 */
   firstUsedAt: number;
   /** 最近查看时间戳 */
   lastViewedAt?: number;
   /** 最近执行时间戳 */
   lastUsedAt?: number;
+}
+
+/**
+ * 纯函数：把一次执行结果写入统计（导出仅供门禁用例断言）。
+ *
+ * - success=true ⇒ useCount+1、lastUsedAt=now
+ * - success=false ⇒ failureCount+1、lastFailedAt=now
+ * - 两者都累计 totalDurationMs/lastDurationMs（传入时）
+ */
+export function applySkillOutcome(
+  stats: SkillUsageStats,
+  outcome: { success: boolean; durationMs?: number; now?: number }
+): SkillUsageStats {
+  const now = outcome.now ?? Date.now();
+  const next: SkillUsageStats = {
+    ...stats,
+    failureCount: stats.failureCount ?? 0,
+    totalDurationMs: stats.totalDurationMs ?? 0,
+  };
+  if (outcome.success) {
+    next.useCount += 1;
+    next.lastUsedAt = now;
+  } else {
+    next.failureCount = (next.failureCount ?? 0) + 1;
+    next.lastFailedAt = now;
+  }
+  if (typeof outcome.durationMs === 'number') {
+    next.totalDurationMs = (next.totalDurationMs ?? 0) + outcome.durationMs;
+    next.lastDurationMs = outcome.durationMs;
+  }
+  return next;
 }
 
 /** 遥测侧车文件路径：~/.pyapp/data/skills-usage.json */
@@ -86,7 +128,7 @@ class SkillUsageTracker {
   }
 
   /** 记录一次技能执行（Skill 工具执行成功） */
-  async bumpUse(skillName: string): Promise<void> {
+  async bumpUse(skillName: string, durationMs?: number): Promise<void> {
     if (!skillName) return;
     await this.ensureLoaded();
     const rec = this.records.get(skillName) ?? {
@@ -95,9 +137,30 @@ class SkillUsageTracker {
       useCount: 0,
       firstUsedAt: Date.now(),
     };
-    rec.useCount += 1;
-    rec.lastUsedAt = Date.now();
-    this.records.set(skillName, rec);
+    this.records.set(
+      skillName,
+      applySkillOutcome(rec, { success: true, durationMs })
+    );
+    this.scheduleSave();
+  }
+
+  /**
+   * 2026-12-08（P1-2）：记录一次技能执行失败（含耗时）。
+   * 与 `bumpUse` 共同构成"执行成功率"读数；查看次数不计入。
+   */
+  async bumpFailure(skillName: string, durationMs?: number): Promise<void> {
+    if (!skillName) return;
+    await this.ensureLoaded();
+    const rec = this.records.get(skillName) ?? {
+      skillName,
+      viewCount: 0,
+      useCount: 0,
+      firstUsedAt: Date.now(),
+    };
+    this.records.set(
+      skillName,
+      applySkillOutcome(rec, { success: false, durationMs })
+    );
     this.scheduleSave();
   }
 

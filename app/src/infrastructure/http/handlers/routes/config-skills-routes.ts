@@ -85,6 +85,7 @@ import {
   handleInstallSkill,
   handleListSkills,
   handleListSystemSkills,
+  handlePinSkill,
   handleRecommendedSkills,
   handleRemoveSkillSource,
   handleSearchSkills,
@@ -517,6 +518,11 @@ async function dispatchSkillItemRoutes(
       res,
       url.match(/^\/v1\/skills\/(.+)\/toggle$/)![1]
     );
+    return true;
+  }
+  // P1-3：版本锁定（body `{version}`；空 = 解除锁定）
+  if (method === 'POST' && url.match(/^\/v1\/skills\/(.+)\/pin$/)) {
+    await handlePinSkill(req, res, url.match(/^\/v1\/skills\/(.+)\/pin$/)![1]);
     return true;
   }
   if (method === 'POST' && url === '/v1/skills') {

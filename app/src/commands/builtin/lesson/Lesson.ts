@@ -15,7 +15,7 @@
  *   `/lesson confirm <id>`             记录一次正向确认
  *   `/lesson promote <id> --confirm "…"` 提升为全局教训（P3；全局注入默认关闭）
  *   `/lesson sync`                     与团队记忆目录同步全局教训（P3-2；默认关闭）
- *   `/lesson import <文件或目录> [--update] [--dry-run] [--print] [--trigger …] [--tool …] [--task-type …] [--min-confidence …] [--max-confidence …] [--ids …]` 从 JSON / 团队记忆 Markdown 导入（P3-3/5/7/9/11；只落草稿）
+ *   `/lesson import <文件或目录> [--update] [--dry-run] [--print] [--trigger …] [--tool …] [--task-type …] [--min-confidence …] [--max-confidence …] [--ids …] [--sort …] [--order …] [--limit …]` 从 JSON / 团队记忆 Markdown 导入（P3-3/5/7/9/11/13；只落草稿）
  *   `/lesson export <文件或目录> [--dry-run] [--trigger …] [--tool …] [--task-type …] [--min-confidence …] [--max-confidence …] [--ids …] [--sort …] [--order …] [--limit …] [--print]` 导出生效教训（P3-4/6/8/10/12）
  *   `/lesson stats`                    统计（注入 / 正向 / 复发 / 全局）
  *   `/lesson delete <id>`              删除（不可逆）
@@ -52,6 +52,8 @@ import {
   type LessonExportFormat,
   type LessonExportOrder,
   type LessonExportSort,
+  type LessonImportOrder,
+  type LessonImportSort,
   renderLessonSection,
   selectActiveLessons,
   syncLessonsWithTeam,
@@ -78,8 +80,8 @@ const LESSON_USAGE = [
   '  /lesson confirm <id>                 记录一次正向确认（人工判断，置信度上调）',
   '  /lesson promote <id> --confirm "理由" 提升为全局教训（仅已生效的项目教训；理由必填）',
   '  /lesson sync                         与团队记忆目录同步全局教训（需 LIRI_LESSON_TEAM=1）',
-  '  /lesson import <文件或目录> [--update] [--dry-run] [--print] [--trigger <类别,类别>] [--tool <工具,工具>] [--task-type <类型,类型>] [--min-confidence 0..1] [--max-confidence 0..1] [--ids <id,id>]',
-  '      从 JSON / 团队记忆 Markdown 导入（默认跳过已存在；--dry-run 只预览；--print 输出规范化条目）',
+  '  /lesson import <文件或目录> [--update] [--dry-run] [--print] [--trigger <类别,类别>] [--tool <工具,工具>] [--task-type <类型,类型>] [--min-confidence 0..1] [--max-confidence 0..1] [--ids <id,id>] [--sort confidence|id|mistake] [--order asc|desc] [--limit N]',
+  '      从 JSON / 团队记忆 Markdown 导入（默认跳过已存在；--dry-run 只预览；--print 输出规范化条目；--sort / --order / --limit 控制排序与条数）',
   '  /lesson export <文件或目录> [--format json|md] [--global|--project]',
   '      [--dry-run] [--trigger <类别,类别>] [--tool <工具,工具>] [--task-type <类型,类型>]',
   '      [--min-confidence 0..1] [--max-confidence 0..1] [--ids <id,id>]',
@@ -381,7 +383,7 @@ function parseLessonExportArgs(
   };
 }
 
-/** `/lesson import` 参数解析结果（P3-7/P3-9/P3-11） */
+/** `/lesson import` 参数解析结果（P3-7/P3-9/P3-11/P3-13） */
 interface ParsedLessonImportArgs {
   target: string;
   update: boolean;
@@ -393,6 +395,9 @@ interface ParsedLessonImportArgs {
   minConfidence?: number;
   maxConfidence?: number;
   ids: string[];
+  sort?: LessonImportSort;
+  order?: LessonImportOrder;
+  limit?: number;
 }
 
 function parseLessonImportArgs(
@@ -405,6 +410,9 @@ function parseLessonImportArgs(
   let print = false;
   let minConfidence: number | undefined;
   let maxConfidence: number | undefined;
+  let sort: LessonImportSort | undefined;
+  let order: LessonImportOrder | undefined;
+  let limit: number | undefined;
   const triggers: BadcaseCategory[] = [];
   const tools: string[] = [];
   const taskTypes: string[] = [];
@@ -504,6 +512,40 @@ function parseLessonImportArgs(
       maxConfidence = parsed;
       continue;
     }
+    if (part === '--sort' || part.startsWith('--sort=')) {
+      const value =
+        part === '--sort' ? parts[i + 1] : part.slice('--sort='.length);
+      if (part === '--sort') i++;
+      if (value !== 'confidence' && value !== 'id' && value !== 'mistake') {
+        return {
+          ok: false,
+          message: '--sort 仅支持 confidence / id / mistake',
+        };
+      }
+      sort = value;
+      continue;
+    }
+    if (part === '--order' || part.startsWith('--order=')) {
+      const value =
+        part === '--order' ? parts[i + 1] : part.slice('--order='.length);
+      if (part === '--order') i++;
+      if (value !== 'asc' && value !== 'desc') {
+        return { ok: false, message: '--order 仅支持 asc / desc' };
+      }
+      order = value;
+      continue;
+    }
+    if (part === '--limit' || part.startsWith('--limit=')) {
+      const value =
+        part === '--limit' ? parts[i + 1] : part.slice('--limit='.length);
+      if (part === '--limit') i++;
+      const parsed = Number(value);
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        return { ok: false, message: '--limit 需要正整数' };
+      }
+      limit = parsed;
+      continue;
+    }
     pathParts.push(part);
   }
 
@@ -525,6 +567,9 @@ function parseLessonImportArgs(
       tools,
       taskTypes,
       ids,
+      ...(sort ? { sort } : {}),
+      ...(order ? { order } : {}),
+      ...(limit !== undefined ? { limit } : {}),
       ...(minConfidence !== undefined ? { minConfidence } : {}),
       ...(maxConfidence !== undefined ? { maxConfidence } : {}),
     },
@@ -1043,6 +1088,9 @@ export function createLessonCommand(deps: LessonCommandDeps) {
         minConfidence,
         maxConfidence,
         ids,
+        sort,
+        order,
+        limit,
       } = parsed.value;
       const result = importLessonsFromPath({
         path: target,
@@ -1057,6 +1105,9 @@ export function createLessonCommand(deps: LessonCommandDeps) {
         ...(minConfidence !== undefined ? { minConfidence } : {}),
         ...(maxConfidence !== undefined ? { maxConfidence } : {}),
         ...(ids.length > 0 ? { ids } : {}),
+        ...(sort ? { sort } : {}),
+        ...(order ? { order } : {}),
+        ...(limit !== undefined ? { limit } : {}),
       });
       const skipLine = formatSkippedLine(
         result.skipped,
@@ -1064,7 +1115,7 @@ export function createLessonCommand(deps: LessonCommandDeps) {
           `${shortImportFileName(entry.file)}${entry.id ? `(${entry.id})` : ''}`
       );
       const filterHint =
-        '\n可用 --trigger / --tool / --task-type / --min-confidence / --max-confidence / --ids 调整筛选。';
+        '\n可用 --trigger / --tool / --task-type / --min-confidence / --max-confidence / --ids 调整筛选；--sort / --order / --limit 控制排序与条数。';
       const metadata = {
         imported: result.imported.length,
         updated: result.updated.length,

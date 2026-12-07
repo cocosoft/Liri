@@ -128,6 +128,30 @@ describe('Windows `find /c` 计数为 0 ⇒ 无匹配（stdout 为 "0"，非双�
     ).toBe(true);
   });
 
+  // 2026-12-07（近期会话）：`2>nul` 是 stderr 丢弃，不是"结果写文件"；
+  // 旧实现把 `>` 一票否决 ⇒ 计数 0 仍被判失败。
+  it('`2>nul` 丢弃 stderr 不影响计数判定 ⇒ true', () => {
+    expect(
+      isSearchNoMatch({
+        command: 'git ls-files logs 2>nul | find /c /v ""',
+        exitCode: 1,
+        stdout: '0',
+        stderr: '',
+      })
+    ).toBe(true);
+  });
+
+  it('结果重定向到文件（> out.txt）仍 ⇒ false', () => {
+    expect(
+      isSearchNoMatch({
+        command: 'git ls-files | find /c /v "" > out.txt',
+        exitCode: 1,
+        stdout: '0',
+        stderr: '',
+      })
+    ).toBe(false);
+  });
+
   it('计数非 0（有匹配）⇒ false', () => {
     expect(
       isSearchNoMatch({

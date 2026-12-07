@@ -284,7 +284,12 @@ function compoundRejectHint(reason: string): string {
     );
   }
   if (/变量|命令替换|反引号/.test(reason)) {
-    return '等价单条写法：把变量/命令替换展开成字面值后，作为一条单一命令重试';
+    return (
+      '等价单条写法：把变量/命令替换展开成字面值后，作为一条单一命令重试；' +
+      // 2026-12-07（近期会话）：模型反复用 `$VAR`（14 次）——Windows cmd 的变量写法是
+      // `%VAR%`，且安全层对 `$` 替换一律硬拒；直接写字面值最省事。
+      '注意 Windows cmd 的环境变量写法是 %VAR%（不是 $VAR），本安全层会拒绝 $ 替换'
+    );
   }
   if (/后台执行/.test(reason)) {
     return '等价单条写法：去掉 &，改为逐条单独执行';

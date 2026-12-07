@@ -271,4 +271,65 @@ describe('isPartialReadonlyListing：部分成功保留 stdout', () => {
       })
     ).toBe(false);
   });
+
+  // 2026-12-07（会话 `session_mxbt7dyl9a56812e89`）：`where` 探针链部分命中。
+  // 真机 `where head 2>nul & where grep 2>nul & …`：rg/bash/pwsh 存在、其余缺失，
+  // 整条 exit 1 但 stdout 有有效路径；旧判据不收 `where` ⇒ 归 tool_error ⇒ 模型反复探测。
+  it('复合 where 探针部分命中 ⇒ true（stdout 保留为结果）', () => {
+    expect(
+      isPartialReadonlyListing({
+        command:
+          'where head 2>nul & where grep 2>nul & where rg 2>nul & where bash 2>nul',
+        exitCode: 1,
+        stdout: 'd:\\tools\\rg.exe\r\nC:\\Windows\\System32\\bash.exe\r\n',
+        stderr: '',
+      })
+    ).toBe(true);
+  });
+
+  it('单段 where（无 stdout）不按部分成功处理', () => {
+    expect(
+      isPartialReadonlyListing({
+        command: 'where head 2>nul',
+        exitCode: 1,
+        stdout: '',
+        stderr: '',
+      })
+    ).toBe(false);
+  });
+
+  // 2026-12-07（近期会话）：`dir a b c 2>nul` —— 部分目标存在，stdout 有结果。
+  it('单段 dir 多目标：存在 + 缺失 ⇒ true', () => {
+    expect(
+      isPartialReadonlyListing({
+        command:
+          'dir /b client\\src client\\src\\services client\\src\\store 2>nul',
+        exitCode: 1,
+        stdout: 'api\nApp.tsx\nservices',
+        stderr: '',
+      })
+    ).toBe(true);
+  });
+
+  it('单段 dir 单目标（可能只有卷标输出）⇒ false', () => {
+    expect(
+      isPartialReadonlyListing({
+        command: 'dir /b missing 2>nul',
+        exitCode: 1,
+        stdout: ' Volume in drive C has no label.',
+        stderr: '',
+      })
+    ).toBe(false);
+  });
+
+  it('单段 dir 多目标但有结果重定向 ⇒ false', () => {
+    expect(
+      isPartialReadonlyListing({
+        command: 'dir /b a b > out.txt 2>nul',
+        exitCode: 1,
+        stdout: 'a',
+        stderr: '',
+      })
+    ).toBe(false);
+  });
 });

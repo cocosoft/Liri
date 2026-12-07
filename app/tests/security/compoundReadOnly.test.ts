@@ -329,10 +329,11 @@ describe('G5（2026-11-03）：Bash 侧拒绝必须自带「等价单条写法�
     expect(r.message ?? '').toContain('file_write');
   });
 
-  it('变量/命令替换 ⇒ 给出展开写法', () => {
+  it('变量/命令替换 ⇒ 给出展开写法（含 Windows %VAR% 提示）', () => {
     const r = analyzer.analyze('echo $(whoami) | findstr a');
     expect(r.message ?? '').toContain('等价单条写法');
     expect(r.message ?? '').toContain('字面值');
+    expect(r.message ?? '').toContain('%VAR%');
   });
 
   it('Windows 路径前缀：按 basename 判定，不再误报"非常规命令名"', () => {

@@ -551,6 +551,12 @@ export function explainPowerShellNotAllowed(
       };
     }
     if (isAllowedPowerShellVerb(verb)) continue;
+    // 2026-12-07（近期会话）：沙箱初始化报错让用户执行 `icacls`，模型反复在 powershell
+    // 里尝试（3 次被白名单拒绝）⇒ 明确"只能用户执行"。
+    const integrityHint =
+      verb === 'icacls' || verb === 'takeown'
+        ? '｜完整性标签修复只能由用户在 Medium/High 终端执行；助手侧不要重试该命令'
+        : '';
     return {
       // FIX-6（2026-10-27）：报文补**允许摘要** —— 真机 65 次白名单拒绝中模型只能靠试错
       // 反推边界（信息熵黑洞）。给一句"允许哪几族"，一次拒绝即可自纠。
@@ -558,7 +564,8 @@ export function explainPowerShellNotAllowed(
         `命令「${verb}」不在允许列表｜允许的常用族：Get-/Test-/Select-/Where-/Format-/Out-/ConvertTo-/ConvertFrom-/Write-；` +
         `执行器：node/npm/bun/git/python；文件：New-Item/Copy-Item/Move-Item/Rename-Item/Expand-Archive；导航：cd/Set-Location` +
         `｜写文件用 file_write / file_edit（不要用 Set-Content / Out-File）` +
-        `｜等价单条写法示例：列目录「Get-ChildItem <目录>」；搜文本「Select-String -Path <文件> -Pattern '<词>'」`,
+        `｜等价单条写法示例：列目录「Get-ChildItem <目录>」；搜文本「Select-String -Path <文件> -Pattern '<词>'」` +
+        integrityHint,
       statement: statements[i].trim().slice(0, 120),
       verb,
     };

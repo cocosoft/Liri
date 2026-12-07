@@ -360,7 +360,8 @@ export async function runPowerShellInWindowsSandbox(
       kind: 'refused',
       message:
         `完整性标签自检未通过（${outcome.detail}）⇒ 拒绝执行 powershell。` +
-        '请先在 Medium/High 终端修复标签（icacls "<path>" /setintegritylevel (OI)(CI)Medium）后重试。［sandbox_denied: init］',
+        '请先在 Medium/High 终端修复标签（icacls "<path>" /setintegritylevel (OI)(CI)Medium）后重试。' +
+        '（该 icacls 修复只能由用户在其终端执行；助手侧调用会被安全层拒绝，不要重试）［sandbox_denied: init］',
     };
   }
   if (outcome.kind !== 'ran') {

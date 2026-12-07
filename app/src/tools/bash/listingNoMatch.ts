@@ -25,13 +25,14 @@
 
 import { statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
-import { isBenignReadonlySegment } from './searchNoMatch';
+import {
+  hasResultRedirect,
+  isBenignReadonlySegment,
+  stripStderrDiscard,
+} from './searchNoMatch';
 
 /** `2>nul` / `2> nul`（cmd 的 stderr 丢弃） */
-const STDERR_TO_NUL_RE = /2>\s*nul\b/i;
-
-/** 输出重定向（判完 `2>nul` 后仍残留 ⇒ 有写盘意图，不判"无匹配"） */
-const OUTPUT_REDIRECT_RE = />>?/;
+const STDERR_TO_NUL_PROBE_RE = /2>\s*nul\b/i;
 
 /** 按引号外的 `&` / `|` / `;` 切段（`&&`、`||` 整体切掉） */
 function splitSegments(command: string): string[] {
@@ -151,9 +152,9 @@ export function isListingNoMatch(params: {
   // 含 `&&` ⇒ 无法确定哪段失败（末段可能根本没跑）⇒ 不判无匹配，只给提示
   if (command.includes('&&')) return false;
   const segment = lastSegment(command);
-  if (!STDERR_TO_NUL_RE.test(segment)) return false;
+  if (!STDERR_TO_NUL_PROBE_RE.test(segment)) return false;
   // 去掉 `2>nul` 后仍有输出重定向 ⇒ 有写盘意图，不能当"无匹配"
-  if (OUTPUT_REDIRECT_RE.test(segment.replace(STDERR_TO_NUL_RE, ''))) {
+  if (hasResultRedirect(segment)) {
     return false;
   }
   const cd = lastCdTarget(command);
@@ -162,6 +163,20 @@ export function isListingNoMatch(params: {
     : (params.cwd ?? process.cwd());
   const target = parseDirTarget(segment, base);
   return !!target && isExistingDir(target.probePath);
+}
+
+/** 解析 `dir` 的多目标参数（去掉开关与重定向；用于"部分存在"判定） */
+function countDirTargets(segment: string): number {
+  const cleaned = stripStderrDiscard(segment)
+    .replace(/\d*>&\d+/g, '')
+    .trim();
+  const tokens = cleaned.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+  const head = (tokens[0] ?? '').replace(/^["']|["']$/g, '').toLowerCase();
+  if (head !== 'dir') return 0;
+  return tokens.slice(1).filter((t) => {
+    const token = t.replace(/^["']|["']$/g, '');
+    return token && !/^\d*>>?/.test(token) && !/^\/[a-z0-9]{1,2}$/i.test(token);
+  }).length;
 }
 
 /**
@@ -175,7 +190,10 @@ export function isListingNoMatch(params: {
  * 判据（收窄）：
  *  - exit 恰为 1、stderr 空、stdout 非空；
  *  - 至少 2 段，且**每一段**去掉 `2>nul` 后都是只读检索/列举/echo/cd/git 只读段；
- *  - 至少一段是 `dir`/`ls`/`findstr`/`grep`/`rg`/`select-string`/`find`（排除纯 echo）。
+ *  - 至少一段是 `dir`/`ls`/`findstr`/`grep`/`rg`/`select-string`/`find`/`where`（排除纯 echo）。
+ *
+ * 2026-12-07（近期会话）：单段 `dir` 带**多个目标**（`dir a b c 2>nul`）同理 ——
+ * 存在的目标有 stdout、缺失的导致 exit 1；单目标不复用本判据（避免把卷标输出当结果）。
  */
 export function isPartialReadonlyListing(params: {
   command: string | undefined;
@@ -189,15 +207,23 @@ export function isPartialReadonlyListing(params: {
   const command = params.command ?? '';
   if (!command) return false;
   const segments = splitSegments(command);
-  if (segments.length < 2) return false;
+  if (segments.length < 2) {
+    const segment = segments[0] ?? '';
+    const cleaned = stripStderrDiscard(segment).replace(/\d*>&\d+/g, '');
+    // 单段 `dir`：必须**多目标**且无结果重定向；单目标可能是"卷标输出 + 缺失"
+    if (!/^dir\b/i.test(cleaned)) return false;
+    if (hasResultRedirect(segment)) return false;
+    return countDirTargets(segment) >= 2;
+  }
   const cleaned = segments.map((s) =>
-    s
-      .replace(STDERR_TO_NUL_RE, '')
+    stripStderrDiscard(s)
       .replace(/\d*>&\d+/g, '')
       .trim()
   );
   const hasListing = cleaned.some((s) =>
-    /^(?:dir|ls|findstr|grep|egrep|fgrep|rg|select-string|find)\b/i.test(s)
+    /^(?:dir|ls|findstr|grep|egrep|fgrep|rg|select-string|find|where)\b/i.test(
+      s
+    )
   );
   if (!hasListing) return false;
   return cleaned.every((s) => isBenignReadonlySegment(s));
@@ -215,7 +241,8 @@ export function buildStderrSuppressedHint(params: {
 }): string {
   if (params.exitCode === undefined || params.exitCode === 0) return '';
   if ((params.stderr ?? '').trim()) return '';
-  if (!STDERR_TO_NUL_RE.test(params.command ?? '')) return '';
+  const command = params.command ?? '';
+  if (stripStderrDiscard(command) === command) return '';
   return (
     '\n提示: 命令里的 `2>nul` 丢弃了错误输出 —— 退出码非 0 时无法区分「无匹配」与「路径/权限错误」。' +
     '请去掉 `2>nul` 重试；若只是想按名字找文件，用 glob 工具更快。'

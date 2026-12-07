@@ -319,6 +319,16 @@ describe('PowerShell allowlist：按语句动词判定', () => {
     expect(isPowerShellCommandAllowed('$x | Remove-Item -Force')).toBe(false);
   });
 
+  // 2026-12-07（近期会话）：沙箱初始化提示让用户执行 icacls，模型在 powershell 里反复尝试。
+  it('icacls 白名单拒绝 ⇒ 明示只能由用户执行', async () => {
+    const { explainPowerShellNotAllowed } =
+      await import('../../src/tools/PowerShellTool/PowerShellTool.js');
+    const why = explainPowerShellNotAllowed(
+      'icacls "C:\\temp" /setintegritylevel (OI)(CI)Medium'
+    );
+    expect(why?.reason ?? '').toContain('只能由用户');
+  });
+
   // 2026-12-01（真机 `session_mx4hzi6zec39f9ec16`）：按扩展名分组被整类静态白名单误伤
   it('允许 `[System.IO.Path]` 只读方法；`GetTempFileName` 仍拒', () => {
     expect(

@@ -300,4 +300,147 @@ describe('importLessonsFromPath（P3-3 / P3-5）', () => {
       skipped: [],
     });
   });
+
+  it('dry-run ⇒ 只预览，不写台账；结果与真实导入一致', () => {
+    const source = tempDir('lesson-import-dry-');
+    const file = join(source, 'x.json');
+    writeFileSync(
+      file,
+      JSON.stringify([
+        {
+          id: 'dry1dry1dry1',
+          mistake: '未先定位失败原因',
+          correction: '先读日志',
+          trigger: { categories: ['tool_failure'] },
+        },
+        { mistake: '' },
+      ]),
+      'utf-8'
+    );
+    const store = new LessonStore(tempDir('lesson-import-dry-dst-'));
+
+    const preview = importLessonsFromPath({
+      path: file,
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      dryRun: true,
+    });
+    expect(preview.dryRun).toBe(true);
+    expect(preview.imported).toEqual(['dry1dry1dry1']);
+    expect(preview.skipped.map((entry) => entry.reason)).toEqual([
+      'missing_mistake',
+    ]);
+    expect(store.list()).toEqual([]);
+
+    const actual = importLessonsFromPath({
+      path: file,
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+    });
+    expect(actual.imported).toEqual(preview.imported);
+    expect(store.list()).toHaveLength(1);
+  });
+
+  it('dry-run + update ⇒ 报告 updated 但不改本地', () => {
+    const source = tempDir('lesson-import-dry-update-');
+    const file = join(source, 'up.json');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        id: 'dry2dry2dry2',
+        mistake: '未先定位失败原因',
+        correction: '新的正确做法',
+        confidence: 0.9,
+      }),
+      'utf-8'
+    );
+    const store = new LessonStore(tempDir('lesson-import-dry-update-dst-'));
+    store.importLesson(
+      lesson({
+        id: 'dry2dry2dry2',
+        status: LESSON_ACTIVE,
+        correction: '旧的正确做法',
+        confidence: 0.5,
+      })
+    );
+
+    const preview = importLessonsFromPath({
+      path: file,
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      update: true,
+      dryRun: true,
+    });
+    expect(preview.updated).toEqual(['dry2dry2dry2']);
+    const local = store.list()[0];
+    expect(local.correction).toBe('旧的正确做法');
+    expect(local.confidence).toBe(0.5);
+  });
+
+  it('--trigger / --min-confidence 筛选：不匹配记 filtered_out', () => {
+    const source = tempDir('lesson-import-filter-');
+    const file = join(source, 'f.json');
+    writeFileSync(
+      file,
+      JSON.stringify([
+        {
+          id: 'f1f1f1f1f1f1',
+          mistake: 'a',
+          correction: 'a-ok',
+          trigger: { categories: ['tool_failure'] },
+          confidence: 0.8,
+        },
+        {
+          id: 'f2f2f2f2f2f2',
+          mistake: 'b',
+          correction: 'b-ok',
+          trigger: { categories: ['retry_loop'] },
+          confidence: 0.3,
+        },
+        {
+          id: 'f3f3f3f3f3f3',
+          mistake: 'c',
+          correction: 'c-ok',
+          trigger: { categories: ['retry_loop'] },
+          confidence: 0.9,
+        },
+      ]),
+      'utf-8'
+    );
+
+    const byTriggerStore = new LessonStore(
+      tempDir('lesson-import-filter-trigger-')
+    );
+    const byTrigger = importLessonsFromPath({
+      path: file,
+      store: byTriggerStore,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      triggers: ['retry_loop'],
+    });
+    expect(byTrigger.imported.sort()).toEqual(['f2f2f2f2f2f2', 'f3f3f3f3f3f3']);
+    expect(
+      byTrigger.skipped.filter((entry) => entry.reason === 'filtered_out')
+        .length
+    ).toBe(1);
+    expect(byTriggerStore.list()).toHaveLength(2);
+
+    const bothStore = new LessonStore(tempDir('lesson-import-filter-both-'));
+    const both = importLessonsFromPath({
+      path: file,
+      store: bothStore,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      triggers: ['retry_loop'],
+      minConfidence: 0.5,
+    });
+    expect(both.imported).toEqual(['f3f3f3f3f3f3']);
+    expect(
+      both.skipped.filter((entry) => entry.reason === 'filtered_out')
+    ).toHaveLength(2);
+    expect(bothStore.list()).toHaveLength(1);
+  });
 });

@@ -15,7 +15,7 @@
  *   `/lesson confirm <id>`             记录一次正向确认
  *   `/lesson promote <id> --confirm "…"` 提升为全局教训（P3；全局注入默认关闭）
  *   `/lesson sync`                     与团队记忆目录同步全局教训（P3-2；默认关闭）
- *   `/lesson import <文件或目录> [--update]` 从 JSON / 团队记忆 Markdown 导入（P3-3/5；只落草稿）
+ *   `/lesson import <文件或目录> [--update] [--dry-run] [--trigger …] [--min-confidence …]` 从 JSON / 团队记忆 Markdown 导入（P3-3/5/7；只落草稿）
  *   `/lesson export <文件或目录> [--dry-run] [--trigger …] [--min-confidence …]` 导出生效教训（P3-4/P3-6）
  *   `/lesson stats`                    统计（注入 / 正向 / 复发 / 全局）
  *   `/lesson delete <id>`              删除（不可逆）
@@ -76,7 +76,8 @@ const LESSON_USAGE = [
   '  /lesson confirm <id>                 记录一次正向确认（人工判断，置信度上调）',
   '  /lesson promote <id> --confirm "理由" 提升为全局教训（仅已生效的项目教训；理由必填）',
   '  /lesson sync                         与团队记忆目录同步全局教训（需 LIRI_LESSON_TEAM=1）',
-  '  /lesson import <文件或目录> [--update] 从 JSON / 团队记忆 Markdown 导入（默认跳过已存在）',
+  '  /lesson import <文件或目录> [--update] [--dry-run] [--trigger <类别,类别>] [--min-confidence 0..1]',
+  '      从 JSON / 团队记忆 Markdown 导入（默认跳过已存在；--dry-run 只预览）',
   '  /lesson export <文件或目录> [--format json|md] [--global|--project]',
   '      [--dry-run] [--trigger <类别,类别>] [--min-confidence 0..1]',
   '      仅导出生效且未过期的教训；--dry-run 只预览不写文件',
@@ -84,21 +85,57 @@ const LESSON_USAGE = [
   '  /lesson delete <id>                  删除（不可逆）',
 ].join('\n');
 
-/** 导出跳过明细：按原因分组并附 id（P3-6；比逐条 id:reason 更易读） */
-function formatLessonExportSkipped(
-  skipped: readonly { id: string; reason: string }[]
+/** 跳过明细：按原因分组并附标签（导出用 id；导入用「文件(id)」） */
+function formatSkippedLine<T extends { reason: string }>(
+  skipped: readonly T[],
+  label: (entry: T) => string
 ): string {
   if (skipped.length === 0) return '';
   const grouped = new Map<string, string[]>();
   for (const entry of skipped) {
-    const ids = grouped.get(entry.reason) ?? [];
-    ids.push(entry.id);
-    grouped.set(entry.reason, ids);
+    const labels = grouped.get(entry.reason) ?? [];
+    labels.push(label(entry));
+    grouped.set(entry.reason, labels);
   }
   const detail = [...grouped.entries()]
-    .map(([reason, ids]) => `${reason} ×${ids.length}（${ids.join('、')}）`)
+    .map(
+      ([reason, labels]) =>
+        `${reason} ×${labels.length}（${labels.join('、')}）`
+    )
     .join('；');
   return `\n  跳过 ${skipped.length} 条：${detail}`;
+}
+
+/** 解析 `--trigger` 值；返回错误文案或类别数组（导出 / 导入共用） */
+function parseTriggerTokens(
+  value: string | undefined
+): BadcaseCategory[] | string {
+  const tokens = (value ?? '')
+    .split(',')
+    .map((token) => token.trim())
+    .filter(Boolean);
+  if (tokens.length === 0) {
+    return `--trigger 需要一个归因类别：${BADCASE_CATEGORIES.join(' / ')}`;
+  }
+  const allowed: ReadonlySet<string> = new Set(BADCASE_CATEGORIES);
+  const categories: BadcaseCategory[] = [];
+  for (const token of tokens) {
+    if (!allowed.has(token)) {
+      return `--trigger 仅支持：${BADCASE_CATEGORIES.join(' / ')}`;
+    }
+    const category = token as BadcaseCategory;
+    if (!categories.includes(category)) categories.push(category);
+  }
+  return categories;
+}
+
+/** 解析 `--min-confidence` 值；返回错误文案或数字（导出 / 导入共用） */
+function parseConfidenceValue(value: string | undefined): number | string {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
+    return '--min-confidence 需要 0..1 之间的数字';
+  }
+  return parsed;
 }
 
 /** `/lesson export` 参数解析结果（P3-6；把分支从命令方法里抽出来，保持可读与复杂度上限） */
@@ -124,7 +161,6 @@ function parseLessonExportArgs(
   let minConfidence: number | undefined;
   const triggers: BadcaseCategory[] = [];
   const pathParts: string[] = [];
-  const categorySet: ReadonlySet<string> = new Set(BADCASE_CATEGORIES);
 
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
@@ -154,24 +190,11 @@ function parseLessonExportArgs(
       const value =
         part === '--trigger' ? parts[i + 1] : part.slice('--trigger='.length);
       if (part === '--trigger') i++;
-      const tokens = (value ?? '')
-        .split(',')
-        .map((token) => token.trim())
-        .filter(Boolean);
-      if (tokens.length === 0) {
-        return {
-          ok: false,
-          message: `--trigger 需要一个归因类别：${BADCASE_CATEGORIES.join(' / ')}`,
-        };
+      const categories = parseTriggerTokens(value);
+      if (typeof categories === 'string') {
+        return { ok: false, message: categories };
       }
-      for (const token of tokens) {
-        if (!categorySet.has(token)) {
-          return {
-            ok: false,
-            message: `--trigger 仅支持：${BADCASE_CATEGORIES.join(' / ')}`,
-          };
-        }
-        const category = token as BadcaseCategory;
+      for (const category of categories) {
         if (!triggers.includes(category)) triggers.push(category);
       }
       continue;
@@ -182,12 +205,9 @@ function parseLessonExportArgs(
           ? parts[i + 1]
           : part.slice('--min-confidence='.length);
       if (part === '--min-confidence') i++;
-      const parsed = Number(value);
-      if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
-        return {
-          ok: false,
-          message: '--min-confidence 需要 0..1 之间的数字',
-        };
+      const parsed = parseConfidenceValue(value);
+      if (typeof parsed === 'string') {
+        return { ok: false, message: parsed };
       }
       minConfidence = parsed;
       continue;
@@ -212,6 +232,84 @@ function parseLessonExportArgs(
       ...(format ? { format } : {}),
       globalOnly,
       projectOnly,
+      dryRun,
+      triggers,
+      ...(minConfidence !== undefined ? { minConfidence } : {}),
+    },
+  };
+}
+
+/** `/lesson import` 参数解析结果（P3-7） */
+interface ParsedLessonImportArgs {
+  target: string;
+  update: boolean;
+  dryRun: boolean;
+  triggers: BadcaseCategory[];
+  minConfidence?: number;
+}
+
+function parseLessonImportArgs(
+  parts: readonly string[]
+):
+  | { ok: true; value: ParsedLessonImportArgs }
+  | { ok: false; message: string } {
+  let update = false;
+  let dryRun = false;
+  let minConfidence: number | undefined;
+  const triggers: BadcaseCategory[] = [];
+  const pathParts: string[] = [];
+
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (part === '--update') {
+      update = true;
+      continue;
+    }
+    if (part === '--dry-run') {
+      dryRun = true;
+      continue;
+    }
+    if (part === '--trigger' || part.startsWith('--trigger=')) {
+      const value =
+        part === '--trigger' ? parts[i + 1] : part.slice('--trigger='.length);
+      if (part === '--trigger') i++;
+      const categories = parseTriggerTokens(value);
+      if (typeof categories === 'string') {
+        return { ok: false, message: categories };
+      }
+      for (const category of categories) {
+        if (!triggers.includes(category)) triggers.push(category);
+      }
+      continue;
+    }
+    if (part === '--min-confidence' || part.startsWith('--min-confidence=')) {
+      const value =
+        part === '--min-confidence'
+          ? parts[i + 1]
+          : part.slice('--min-confidence='.length);
+      if (part === '--min-confidence') i++;
+      const parsed = parseConfidenceValue(value);
+      if (typeof parsed === 'string') {
+        return { ok: false, message: parsed };
+      }
+      minConfidence = parsed;
+      continue;
+    }
+    pathParts.push(part);
+  }
+
+  const target = unquote(pathParts.join(' '));
+  if (!target) {
+    return {
+      ok: false,
+      message: `用法：/lesson import <文件或目录> [--update]\n${LESSON_USAGE}`,
+    };
+  }
+  return {
+    ok: true,
+    value: {
+      target,
+      update,
       dryRun,
       triggers,
       ...(minConfidence !== undefined ? { minConfidence } : {}),
@@ -716,51 +814,60 @@ export function createLessonCommand(deps: LessonCommandDeps) {
     },
 
     importFile(payload: string): CommandResult {
-      const parts = payload.split(/\s+/).filter(Boolean);
-      let update = false;
-      const pathParts: string[] = [];
-      for (const part of parts) {
-        if (part === '--update') {
-          update = true;
-          continue;
-        }
-        pathParts.push(part);
-      }
-      const target = unquote(pathParts.join(' '));
-      if (!target) {
-        return fail(
-          `用法：/lesson import <文件或目录> [--update]\n${LESSON_USAGE}`
-        );
-      }
+      const parsed = parseLessonImportArgs(
+        payload.split(/\s+/).filter(Boolean)
+      );
+      if (!parsed.ok) return fail(parsed.message);
+      const { target, update, dryRun, triggers, minConfidence } = parsed.value;
       const result = importLessonsFromPath({
         path: target,
         store: deps.store,
         workspaceId: deps.workspaceId(),
         ...(update ? { update: true } : {}),
+        ...(dryRun ? { dryRun: true } : {}),
+        ...(triggers.length > 0 ? { triggers } : {}),
+        ...(minConfidence !== undefined ? { minConfidence } : {}),
       });
-      const skipLine =
-        result.skipped.length > 0
-          ? `\n  跳过 ${result.skipped.length} 条：${result.skipped
-              .map(
-                (entry) =>
-                  `${shortImportFileName(entry.file)}${
-                    entry.id ? `(${entry.id})` : ''
-                  }:${entry.reason}`
-              )
-              .join('、')}`
-          : '';
+      const skipLine = formatSkippedLine(
+        result.skipped,
+        (entry) =>
+          `${shortImportFileName(entry.file)}${entry.id ? `(${entry.id})` : ''}`
+      );
+      const filterHint = '\n可用 --trigger / --min-confidence 调整筛选。';
+      const metadata = {
+        imported: result.imported.length,
+        updated: result.updated.length,
+        existing: result.existing.length,
+        skipped: result.skipped.length,
+        ...(dryRun ? { dryRun: true } : {}),
+      };
+      if (result.dryRun) {
+        if (
+          result.imported.length === 0 &&
+          result.updated.length === 0 &&
+          result.existing.length === 0
+        ) {
+          return ok(
+            `[dry-run] 没有可导入的教训（未写台账）${skipLine}${filterHint}`,
+            metadata
+          );
+        }
+        return ok(
+          [
+            `[dry-run] 从 ${target} 导入教训（未写台账）：`,
+            `  将新增草稿 ${result.imported.length} 条 / 更新 ${result.updated.length} 条 / 已存在 ${result.existing.length} 条${skipLine}`,
+            '去掉 --dry-run 即写入。',
+          ].join('\n'),
+          metadata
+        );
+      }
       return ok(
         [
           `从 ${target} 导入教训：`,
           `  新增草稿 ${result.imported.length} 条 / 更新 ${result.updated.length} 条 / 已存在 ${result.existing.length} 条${skipLine}`,
           '导入只落项目级草稿：用 /lesson set <id> --correction "…" 补齐后 enable；全局教训请用 /lesson promote。',
         ].join('\n'),
-        {
-          imported: result.imported.length,
-          updated: result.updated.length,
-          existing: result.existing.length,
-          skipped: result.skipped.length,
-        }
+        metadata
       );
     },
 
@@ -797,7 +904,7 @@ export function createLessonCommand(deps: LessonCommandDeps) {
       if (result.error === 'write_failed') {
         return fail(`导出失败：无法写入 ${result.path}`);
       }
-      const skipLine = formatLessonExportSkipped(result.skipped);
+      const skipLine = formatSkippedLine(result.skipped, (entry) => entry.id);
       const filterHint =
         '\n可用 --global / --project / --trigger / --min-confidence 调整筛选。';
       if (result.dryRun) {

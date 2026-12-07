@@ -73,6 +73,11 @@ describe('findReadonlyArgViolation：不误伤只读形态', () => {
     'date',
     'date +%Y-%m-%d',
     'date -u',
+    // 2026-12-07（会话取证）：Windows `date /t` 只显示日期；`& time /t` 的参数
+    // 不得被当成 date 的参数（段边界 token 处停止扫描）。
+    'date /t',
+    'date /T',
+    'date /t & time /t',
     'file package.json',
     // 非守卫面命令：整串里出现 `-exec` / `-o` 等字样也不得误判
     'echo find . -exec',
@@ -100,6 +105,26 @@ describe('消费方同口径：checkBashAllowlist / isReadOnlyBashCommand', () =
     expect(isReadOnlyBashCommand('sort in.txt')).toBe(true);
     expect(isReadOnlyBashCommand('uniq in.txt out.txt')).toBe(false);
     expect(isReadOnlyBashCommand('uniq in.txt')).toBe(true);
+  });
+
+  /**
+   * 2026-12-07（N3）：全段只读的**串联**与单条只读同口径。
+   * 真机（会话 1）：`git status --porcelain | find /c /v ""` 因含 `|` 被判"非只读"
+   * ⇒ 仍启动写隔离，在控制面目录异常时被连带拒绝。
+   */
+  it('复合只读串联 ⇒ 只读（不再触发写隔离）', () => {
+    expect(isReadOnlyBashCommand('dir /b *.ts | find /c /v ""')).toBe(true);
+    expect(isReadOnlyBashCommand('git log --oneline | head -3')).toBe(true);
+    expect(isReadOnlyBashCommand('cat a.txt && dir /b')).toBe(true);
+    // 良性重定向剥离后再判（与 checkBashAllowlist 同口径）
+    expect(isReadOnlyBashCommand('node -v 2>nul')).toBe(true);
+  });
+
+  it('复合里出现写/执行段 ⇒ 仍非只读（负向边界）', () => {
+    expect(isReadOnlyBashCommand('dir /b > out.txt')).toBe(false);
+    expect(isReadOnlyBashCommand('dir | tee out.txt')).toBe(false);
+    expect(isReadOnlyBashCommand('dir && del important.txt')).toBe(false);
+    expect(isReadOnlyBashCommand('git log --output=x.txt')).toBe(false);
   });
 });
 

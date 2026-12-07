@@ -782,11 +782,21 @@ export class BashSecurityAnalyzer {
             ? nativeResult.injection_types
             : [];
           const injectionTypes = rawInjections.filter(
-            (inj: string) =>
-              !(
+            (inj: string) => {
+              if (
                 inj === 'semicolon_chaining' &&
                 !hasUnquotedSemicolon(trimmedCommand)
-              )
+              ) {
+                return false;
+              }
+              // 2026-12-07（会话取证）：原生分析器把 `&& curl` / `&& wget` 标成
+              // `or_operator_abuse` ⇒ 直接 deny。实测 `cd output && curl -sL -o img/a.jpg URL`
+              // 是普通"先切目录再下载"的串联，不是注入。真正的"下载即执行"
+              // （`curl … | sh`）由原生危险模式 / `curl_pipe_bash` 单独 deny，不依赖本条。
+              // ⇒ 该注入类型一律不采纳（native `security.rs` 的启发式误报）。
+              if (inj === 'or_operator_abuse') return false;
+              return true;
+            }
           );
           // 若"可疑"判定**只**来自被过滤掉的假阳性（且无危险模式命中）⇒ 视同 safe，
           // 否则 `node -e "a; b"` 仍会停在 suspicious/ask（原为 deny）。

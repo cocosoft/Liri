@@ -15,7 +15,10 @@ import {
   findReadonlyArgViolation,
 } from './readOnlyCommands';
 // P1-3（2026-11-06）：丢弃/合并型重定向不算 shell operator（与 compoundReadOnly 同口径）
-import { stripHarmlessRedirects } from './compoundReadOnly';
+import {
+  checkCompoundReadOnly,
+  stripHarmlessRedirects,
+} from './compoundReadOnly';
 
 // Shell operators that indicate injection risk
 const SHELL_OPERATORS = /[;&|><`$]/;
@@ -141,17 +144,26 @@ export function checkBashAllowlist(command: string): AllowlistResult {
  */
 export function isReadOnlyBashCommand(command: string): boolean {
   if (!command || command.trim().length === 0) return false;
-  if (SHELL_OPERATORS.test(command.trim())) return false;
+  const trimmed = command.trim();
+  // 与 checkBashAllowlist 同口径：先剥离 `2>&1` / `2>nul` 这类良性重定向
+  const probe = stripHarmlessRedirects(trimmed);
+  // 2026-12-07（N3）：**全段只读的串联**（`dir /b *.ts | find /c /v ""`、
+  // `cd X && dir /b`）与单条只读同口径。此前含 shell operator 一律判"非只读"
+  // ⇒ 写隔离仍会启动，读取沙箱白名单之外的路径时仍可能被拒（Landlock 是封闭白名单）。
+  // 判据复用 `checkCompoundReadOnly`（安全分析器对该形态的放行即基于它），不新增第二套。
+  if (SHELL_OPERATORS.test(probe)) {
+    return checkCompoundReadOnly(probe).allowed;
+  }
   // P0（2026-11-22）：带写/执行开关的只读命令不算只读（与 checkBashAllowlist 同口径）
-  if (findReadonlyArgViolation(command.trim())) return false;
+  if (findReadonlyArgViolation(probe)) return false;
   // 2026-12-07（N1）：`bun --version` / `node -v` 这类**版本查询**是只读的 ——
   // 与 `checkBashAllowlist` 的 2.1 档同口径（此前只在 allowlist 里认，isReadOnly 漏掉，
   // 导致 PowerShell 把它们判成写命令 ⇒ 被写隔离的完整性校验连带拒绝）。
-  if (VERSION_ONLY_QUERY_PATTERN.test(command.trim())) return true;
-  if (isGitReadOnlyCommand(command.trim())) return true;
+  if (VERSION_ONLY_QUERY_PATTERN.test(probe)) return true;
+  if (isGitReadOnlyCommand(probe)) return true;
 
   for (const prefix of readOnlyPrefixes) {
-    if (prefix.test(command.trim())) return true;
+    if (prefix.test(probe)) return true;
   }
   return false;
 }

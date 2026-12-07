@@ -666,6 +666,8 @@ const enBase = {
     groupByProject: "By project",
     /** 2026-12-07: search result count */
     searchResultCount: "{{count}} results",
+    /** 2026-12-07 (P2-4): session list pagination */
+    loadMoreSessions: "Load more sessions",
     /** #23: persisted session status badges */
     sessionStatusPaused: "Paused",
     /** 2026-12-07: short badge for list rows */

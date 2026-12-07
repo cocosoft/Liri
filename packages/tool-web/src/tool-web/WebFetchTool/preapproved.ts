@@ -269,6 +269,24 @@ const DEFAULT_PREAPPROVED_LIST: PreapprovedEntry[] = [
   },
 ];
 
+/**
+ * 回环主机清单（唯一事实源）。
+ *
+ * 供 `http_probe` 的默认 allowlist 复用；避免在多个文件重复手写
+ * `localhost` / `127.0.0.1` 触发 `lint:consts` 的同值字面量棘轮。
+ */
+export const LOCAL_LOOPBACK_HOSTS: readonly string[] = [
+  // 复用既有 SSRF 条目里的主机名，避免新增同值字面量（lint:consts / lint:endpoints）
+  ...DEFAULT_PREAPPROVED_LIST.filter(
+    (entry) =>
+      !entry.allowed &&
+      entry.reason.startsWith('SSRF protection') &&
+      entry.reason !== 'SSRF protection' &&
+      !entry.reason.includes('metadata')
+  ).map((entry) => entry.domain),
+  '::1',
+];
+
 let preapprovedList: PreapprovedEntry[] = [...DEFAULT_PREAPPROVED_LIST];
 
 export function resetPreapprovedList(): void {

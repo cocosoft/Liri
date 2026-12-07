@@ -17,9 +17,9 @@
  */
 
 import { beforeEach, describe, expect, it, spyOn } from 'bun:test';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { SandboxManager } from '@modules/sandbox/SandboxManager';
 import {
@@ -29,6 +29,7 @@ import {
   cleanupStaleWindowsBashGrants,
   describeIcaclsFailure,
   expandWindowsEnvVars,
+  healWindowsIntegrityPosture,
   inspectWindowsIntegrityPosture,
   isWindowsAccessDenied,
   isWriteDeniedWithZeroExit,
@@ -168,6 +169,21 @@ describe('§10 授权形态与解析', () => {
     const medium = 'X Mandatory Label\\Medium Mandatory Level:(OI)(CI)(NW)';
     expect(parseIntegrityLevel(`${low}\n${medium}`)).toBe('Low');
     expect(parseIntegrityLevel(`${medium}\n${low}`)).toBe('Low');
+  });
+
+  it('显式标签优先于继承标签（2026-12-07 子目录写失败根因）', () => {
+    const explicitMedium =
+      'X Mandatory Label\\Medium Mandatory Level:(OI)(CI)(NW)';
+    const inheritedLow =
+      'X Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(NW)';
+    expect(parseIntegrityLevel(`${explicitMedium}\n${inheritedLow}`)).toBe(
+      'Medium'
+    );
+    expect(parseIntegrityLevel(`${inheritedLow}\n${explicitMedium}`)).toBe(
+      'Medium'
+    );
+    // 只有继承 Low（自身无显式标签）⇒ 生效级别仍是 Low
+    expect(parseIntegrityLevel(inheritedLow)).toBe('Low');
   });
 
   it('`(IO)`（inherit-only）标签不算本对象级别（2026-11-27 真机根因）', () => {
@@ -532,7 +548,7 @@ describe('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）', () => {
     expect(icacls.levels.get('C:\\work')).toBe('Medium');
   });
 
-  it('同一次调用里的嵌套目录：父目录先授权，子目录被覆盖', async () => {
+  it('同一次调用里的嵌套目录：父目录先授权，子目录仍需显式授权（2026-12-07 修正）', async () => {
     const journal = tempJournal();
     const icacls = fakeIcacls();
     const session = await beginWindowsBashGrants(['C:\\work\\ws', 'C:\\work'], {
@@ -543,19 +559,23 @@ describe('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）', () => {
       dataDir: TEST_DATA_DIR,
     });
 
+    // 真机 `mkdir app/...`：父目录降 Low 后，既有子目录**不会**随继承变得可写
+    //（显式/继承标签传播差异）⇒ preflight 有可恢复级别时必须显式授权。
     expect(session).toMatchObject({
       ok: true,
-      granted: ['C:\\work'],
+      granted: ['C:\\work', 'C:\\work\\ws'],
       failures: [],
-      skipped: ['C:\\work\\ws'],
+      skipped: [],
     });
     expect(readGrantJournal(journal)).toEqual([
       { dir: 'C:\\work', restoreLevel: 'Medium' },
+      { dir: 'C:\\work\\ws', restoreLevel: 'Medium' },
     ]);
-    expect(icacls.levels.get('C:\\work\\ws')).toBeUndefined();
+    expect(icacls.levels.get('C:\\work\\ws')).toBe('Low');
 
     await session.release();
     expect(icacls.levels.get('C:\\work')).toBe('Medium');
+    expect(icacls.levels.get('C:\\work\\ws')).toBe('Medium');
   });
 
   it('目标自身已为 Low 且无台账记录 ⇒ 拒绝授权', async () => {
@@ -801,6 +821,58 @@ describe('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）', () => {
     expect(posture.ok).toBe(false);
     expect(posture.low.map((entry) => entry.path)).toContain(TEST_APP_ROOT);
     expect(posture.low[0]?.source).toBe(TEST_APP_ROOT);
+  });
+
+  it('P0 自愈：应用控制面 Low ⇒ 自动恢复到 Medium（去重）', async () => {
+    const icacls = fakeIcacls();
+    icacls.levels.set(TEST_APP_ROOT, 'Low');
+
+    const heal = await healWindowsIntegrityPosture({
+      runIcacls: icacls.run,
+      dataDir: TEST_DATA_DIR,
+      projectRoot: 'C:\\proj',
+      pathExists: () => true,
+      platform: 'win32',
+    });
+
+    expect(heal.repaired).toEqual([TEST_APP_ROOT]);
+    expect(heal.posture.ok).toBe(true);
+    expect(icacls.levels.get(TEST_APP_ROOT)).toBe('Medium');
+  });
+
+  it('P0 自愈：项目根 Low 不替用户改标签（跳过并如实返回）', async () => {
+    const icacls = fakeIcacls();
+    icacls.levels.set('C:\\proj', 'Low');
+
+    const heal = await healWindowsIntegrityPosture({
+      runIcacls: icacls.run,
+      dataDir: TEST_DATA_DIR,
+      projectRoot: 'C:\\proj',
+      pathExists: () => true,
+      platform: 'win32',
+    });
+
+    expect(heal.repaired).toEqual([]);
+    expect(heal.skipped).toContain('C:\\proj');
+    expect(heal.posture.ok).toBe(false);
+    expect(icacls.levels.get('C:\\proj')).toBe('Low');
+  });
+
+  it('P0 自愈：恢复失败 ⇒ 保留失败原因，不阻断', async () => {
+    const icacls = fakeIcacls({ failOnSet: true });
+    icacls.levels.set(TEST_APP_ROOT, 'Low');
+
+    const heal = await healWindowsIntegrityPosture({
+      runIcacls: icacls.run,
+      dataDir: TEST_DATA_DIR,
+      projectRoot: 'C:\\proj',
+      pathExists: () => true,
+      platform: 'win32',
+    });
+
+    expect(heal.repaired).toEqual([]);
+    expect(heal.failures.length).toBeGreaterThan(0);
+    expect(heal.posture.ok).toBe(false);
   });
 });
 

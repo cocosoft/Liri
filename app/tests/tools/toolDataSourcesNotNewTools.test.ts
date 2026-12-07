@@ -135,6 +135,11 @@ const NEW_TOOL_REGISTRY: Readonly<Record<string, string>> = {
     '合并 enter_worktree/exit_worktree（同一工作树状态机；实现复用原两个工具）',
   task_list:
     '合并 create_task_list/get_task_list/update_task_status（同一 taskRegistry；实现复用原三个工具）',
+  // 2026-12-07（P0）：本机/开发 HTTP 探测。
+  // 不挂 VFS：探测对象是运行中的 HTTP 服务，不是文件挂载；不走 MCP：
+  // 需要与 web_fetch 的 SSRF 边界分离（默认仅回环），并由本仓统一控制 allowlist。
+  http_probe:
+    '本机/开发 HTTP 探测；需独立 allowlist + 回环边界，不能挂 VFS，也不宜经 MCP 转手',
   // 2026-11-23：code_analysis 接线（默认关，受 CODE_ANALYSIS 门控）。
   // 它不是"新数据源"：分析对象是本地代码树，结果直接回给模型，既无 VFS 挂载点语义，
   // 也不宜经 MCP 转手（MCP 侧无对应只读能力）。

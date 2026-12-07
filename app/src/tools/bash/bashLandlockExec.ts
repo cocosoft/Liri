@@ -58,9 +58,9 @@
  */
 
 import { exec, execFile } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
@@ -286,6 +286,50 @@ export function buildShellManagedWritableDirs(input: {
   if (input.includeDev) dirs.push('/dev');
   dirs.push(...(input.extraWritablePaths ?? []));
   return dirs;
+}
+
+/**
+ * 从命令里出现的路径推导**工作区内需要写授权的既有目录**（2026-12-07 真机取证）。
+ *
+ * 背景：Windows Low IL 授权只把 `cwd` 本体的显式标签降为 Low，**已存在的子目录**
+ * （如 `app/` / `output/`）的生效标签不会随父目录改变 ⇒ `mkdir output/x` 仍被 MIC
+ * 拒绝。调用方 `cwd` 已经整体授予 Low，因此把这些"目标路径最近已存在的祖先目录"
+ * 一并显式授权**不扩大写范围**，只是让继承失效的既有子目录可用。
+ *
+ * 安全边界：只接受 `cwd` 内的路径；控制面 / 工作区外一律丢弃（仍由 preflight 拒绝）。
+ */
+export function collectWorkspaceWriteTargetDirs(
+  paths: readonly string[],
+  cwd: string
+): string[] {
+  const root = resolve(cwd);
+  const insideRoot = (target: string): boolean => {
+    const rel = relative(root, target);
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  };
+  const out = new Set<string>();
+  for (const raw of paths) {
+    if (!raw || raw.startsWith('-')) continue;
+    const abs = resolve(root, raw);
+    if (!insideRoot(abs)) continue;
+    let probe = abs;
+    for (let depth = 0; depth < 32 && !existsSync(probe); depth++) {
+      const parent = dirname(probe);
+      if (parent === probe) break;
+      probe = parent;
+    }
+    try {
+      if (existsSync(probe) && statSync(probe).isFile()) {
+        probe = dirname(probe);
+      }
+      if (!existsSync(probe) || !statSync(probe).isDirectory()) continue;
+      if (!insideRoot(probe)) continue;
+      out.add(probe);
+    } catch {
+      // @ignore-catch 探测失败 ⇒ 不放宽写授权（fail-closed）
+    }
+  }
+  return [...out];
 }
 
 /** 门控判定结果（`refuse` 时 `message` 必填，供用户可操作地排障） */
@@ -636,6 +680,12 @@ export interface BashExecInput {
    * 不可用 ⇒ 降级 plain 并保留审批。
    */
   approvalSkipped?: boolean;
+  /**
+   * 2026-12-07：命令路径推导出的、工作区内需要写授权的既有目录。
+   *
+   * 仅 Windows Low IL 使用（修复"父目录降 Low 后既有子目录仍不可写"）；其他平台忽略。
+   */
+  writeTargetDirs?: string[];
   deps?: BashExecDeps;
 }
 
@@ -1108,7 +1158,11 @@ export async function execBashCommand(
       // （实测 `~/.bun` 单次 ≈ 9s ⇒ 每条非只读命令多付 ≈ 18s，`bun test` 的 5s 超时直接爆）。
       // 需要让 `bun install` / `npm install` 这类命令写缓存的用户，把这些目录加到
       // `sandbox.landlock.bashExtraWritablePaths`（与 Linux 策略同名的既有配置项）。
-      extraWritablePaths: config.bashExtraWritablePaths,
+      // 2026-12-07：叠加命令路径推导出的工作区既有目录（修复子目录继承失效）。
+      extraWritablePaths: [
+        ...config.bashExtraWritablePaths,
+        ...(input.writeTargetDirs ?? []),
+      ],
     });
 
   /**

@@ -29,7 +29,7 @@
 | 面 | 总数 | core | community |
 |---|---:|---:|---:|
 | 消息通道 | 27 | 26 | 0 |
-| 内建工具 | 71 | 51 | 20 |
+| 内建工具 | 72 | 52 | 20 |
 
 ## 消息通道
 
@@ -92,6 +92,7 @@
 | `file_write` | core | `app/tests/tools/fileWriteReadBeforeWrite.test.ts`（测试文件名） | write · pass |
 | `glob` | core | `app/tests/tools/GlobTool/GlobTool-braces.test.ts`（测试文件名） | read · pass |
 | `grep` | core | `app/tests/commands/grepArgsParity.test.ts`（测试文件名） | read · pass |
+| `http_probe` | core | `app/tests/tools/httpProbeTool.test.ts`（测试文件名） | read · pass |
 | `image` | core | `app/tests/chat/imagePathGuard.test.ts`（测试文件名） | write · pass |
 | `image_analysis` | core | `app/tests/tools/imageAnalysisEnvFailure.test.ts`（测试文件名） | read · pass |
 | `image_display` | community | —（无专属测试） | read · pass |

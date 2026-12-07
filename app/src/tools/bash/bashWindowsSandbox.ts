@@ -156,8 +156,10 @@ export function buildIntegrityLevelArgs(
  * 目录被永久留在 Low。现显式忽略含 `(IO)` 的标签行。
  */
 export function parseIntegrityLevel(text: string): IntegrityLevel | null {
-  let first: IntegrityLevel | null = null;
-  let sawLow = false;
+  let explicitFirst: IntegrityLevel | null = null;
+  let explicitLow = false;
+  let inheritedFirst: IntegrityLevel | null = null;
+  let inheritedLow = false;
   for (const line of text.split(/\r?\n/)) {
     if (!/mandatory level|强制级别/i.test(line)) continue;
     // 继承专用（(IO)）⇒ 不作用于该对象本身
@@ -168,12 +170,24 @@ export function parseIntegrityLevel(text: string): IntegrityLevel | null {
     else if (/\bhigh\b|高/i.test(line)) level = 'High';
     else if (/\bsystem\b|系统/i.test(line)) level = 'System';
     if (!level) continue;
-    // 同一对象可能残留多条标签 ACE（旧版 `/grant *S-1-16-4096` + 新 `/setintegritylevel`）：
-    // 只要还存在 Low 标签，就按 Low 判定（安全侧），不依赖 icacls 的输出顺序。
-    if (level === 'Low') sawLow = true;
-    else if (!first) first = level;
+    // 2026-12-07（真机 `mkdir app/...`）：`(I)` = 从父目录**继承**的标签。
+    // 父目录被临时降 Low 时，子目录的 icacls 输出会同时出现「显式 Medium + 继承 Low」；
+    // 旧实现"见 Low 即 Low" ⇒ 把显式 Medium 的子目录误判为 Low，进而以"祖先已覆盖"
+    // 跳过授权，命令实际仍被 MIC 拒绝。改为**显式优先**：显式标签决定本对象级别，
+    // 继承标签只在无显式标签时兜底。
+    const inherited = /\(I\)/i.test(line);
+    if (inherited) {
+      if (level === 'Low') inheritedLow = true;
+      else if (!inheritedFirst) inheritedFirst = level;
+    } else {
+      // 同一对象可能残留多条**显式**标签 ACE（旧版 `/grant` + 新 `/setintegritylevel`）：
+      // 只要还存在显式 Low，就按 Low 判定（安全侧），不依赖输出顺序。
+      if (level === 'Low') explicitLow = true;
+      else if (!explicitFirst) explicitFirst = level;
+    }
   }
-  return sawLow ? 'Low' : first;
+  if (explicitLow) return 'Low';
+  return explicitFirst ?? (inheritedLow ? 'Low' : inheritedFirst);
 }
 
 /** 沿父目录向上找**生效**的完整性级别（都没有显式标签 ⇒ NTFS 默认 Medium） */
@@ -1139,9 +1153,11 @@ export async function beginWindowsBashGrants(
       skipped.push(dir);
       continue;
     }
-    // 同一次调用内：父目录已先授权 ⇒ 子目录已被继承覆盖，不再重复降级/记账。
+    // 同一次调用内：父目录已先授权时，**只有 preflight 没有为该目录记录可恢复级别**才跳过。
+    // 2026-12-07：既有子目录的生效标签不会随父目录下降（显式/继承标签的传播差异）⇒
+    // `preflight.restoreLevels` 有值时必须显式授权，否则 `mkdir app/...` 仍被 MIC 拒绝。
     const covering = findCoveringGrantAncestor(dir, activeGrants.keys());
-    if (covering) {
+    if (covering && !preflight.restoreLevels.has(grantKey(dir))) {
       skipped.push(dir);
       logger.info('bash: windows-grant-covered-by-ancestor', {
         dir,
@@ -1315,6 +1331,113 @@ export async function inspectWindowsIntegrityPosture(
 export interface StaleGrantCleanupResult {
   restored: string[];
   failures: WindowsBashGrantFailure[];
+}
+
+/** 沙箱姿态自愈结果（P0，2026-12-07） */
+export interface WindowsIntegrityHealResult {
+  /** 已恢复到 Medium 的路径 */
+  repaired: string[];
+  /** 非应用自有目录（如项目根），需用户自行处理 */
+  skipped: string[];
+  /** 自愈失败（保留原因；不阻断启动） */
+  failures: Array<{ path: string; error: string }>;
+  /** 自愈后重新巡检的姿态 */
+  posture: WindowsIntegrityPosture;
+}
+
+/**
+ * 沙箱姿态自愈（P0，2026-12-07）。
+ *
+ * 背景：控制面目录被误留在 Low 时，工具会拒绝所有写授权，并提示用户手工执行
+ * `icacls`；助手侧不能执行 `icacls`（安全层拒绝）⇒ 形成死路。
+ *
+ * 边界（**只修应用自有控制面**）：
+ * - `~/.pyapp` 根 / data / sessions / memory / permissions 处于 Low ⇒ 尝试恢复到 Medium；
+ * - 项目根 Low **不自动修**（用户仓库的标签策略不属于应用控制面，跳过并如实返回）；
+ * - 只处理 Low；High/System 需 `SeRelabelPrivilege`，不在自愈范围；
+ * - 任一步失败只记结果，不抛错、不阻断启动。
+ */
+export async function healWindowsIntegrityPosture(
+  deps: {
+    runIcacls?: IcaclsRunner;
+    dataDir?: string;
+    projectRoot?: string;
+    pathExists?: (path: string) => boolean;
+    platform?: NodeJS.Platform;
+  } = {}
+): Promise<WindowsIntegrityHealResult> {
+  const platform = deps.platform ?? process.platform;
+  if (platform !== 'win32') {
+    return {
+      repaired: [],
+      skipped: [],
+      failures: [],
+      posture: { ok: true, low: [], unreadable: [] },
+    };
+  }
+
+  const run = deps.runIcacls ?? defaultIcaclsRunner;
+  const dataDir = deps.dataDir ?? resolveDataDir();
+  const pathExists = deps.pathExists ?? existsSync;
+  const projectRoot = deps.projectRoot ?? process.cwd();
+  const posture = await inspectWindowsIntegrityPosture({
+    runIcacls: run,
+    dataDir,
+    projectRoot,
+    pathExists,
+  });
+
+  const controlPaths = controlPlaneTargets(dataDir).map(
+    (target) => target.path
+  );
+  const controlRoot = dirname(resolve(dataDir));
+  const repaired: string[] = [];
+  const skipped: string[] = [];
+  const failures: Array<{ path: string; error: string }> = [];
+  const attemptedSources = new Set<string>();
+
+  for (const low of posture.low) {
+    const isControlPlane = controlPaths.some(
+      (path) =>
+        normalizePathForCompare(path) === normalizePathForCompare(low.path)
+    );
+    if (!isControlPlane) {
+      // 项目根等非应用自有目录：不替用户改标签策略
+      skipped.push(low.path);
+      continue;
+    }
+    const source = low.source;
+    const sourceKey = normalizePathForCompare(source);
+    if (attemptedSources.has(sourceKey)) continue;
+    attemptedSources.add(sourceKey);
+    const sourceInsideApp = isSameOrInside(source, controlRoot);
+    if (!sourceInsideApp) {
+      failures.push({
+        path: low.path,
+        error: `Low 来自应用目录之外的祖先（${source}）⇒ 需用户在 Medium/High 终端修复`,
+      });
+      continue;
+    }
+    const result = await run(buildIntegrityLevelArgs(source, 'Medium'));
+    if (!result.ok) {
+      failures.push({
+        path: source,
+        error:
+          result.error ?? (result.stderr.trim() || 'icacls 恢复完整性标签失败'),
+      });
+      continue;
+    }
+    repaired.push(source);
+    logger.info('bash: windows-integrity-heal', { path: source });
+  }
+
+  const after = await inspectWindowsIntegrityPosture({
+    runIcacls: run,
+    dataDir,
+    projectRoot,
+    pathExists,
+  });
+  return { repaired, skipped, failures, posture: after };
 }
 
 /**

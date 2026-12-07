@@ -3,8 +3,8 @@
   "locale": "en-US",
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
-    "tools": 71,
-    "params": 393
+    "tools": 72,
+    "params": 399
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -377,6 +377,12 @@
     "video_generate.resolution": "Video resolution (e.g. \"720p\", \"1080p\")",
     "video_generate.seed": "Random seed for reproducible generation",
     "video_generate.style": "Video style (e.g., cinematic, anime, realistic)",
+    "http_probe.body": "POST request body (optional, max 100000 chars)",
+    "http_probe.headers": "Request headers (optional)",
+    "http_probe.maxContentLength": "Max response body chars (default 20000, max 200000)",
+    "http_probe.method": "HTTP method: GET / HEAD / POST",
+    "http_probe.timeout": "Timeout in milliseconds (max 30000)",
+    "http_probe.url": "URL to probe (loopback by default; set LIRI_HTTP_PROBE_ALLOWLIST for other dev hosts)",
     "web_fetch.body": "Request body for POST/PUT requests",
     "web_fetch.headers": "HTTP headers to send",
     "web_fetch.maxContentLength": "Maximum content length (in characters)",

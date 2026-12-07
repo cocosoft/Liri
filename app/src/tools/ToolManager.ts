@@ -22,7 +22,7 @@ import { runWithToolDeadline } from './utils/toolDeadline';
 import { guardShieldedToolCall } from './shieldGuard';
 import { ToolFactory } from './ToolFactory';
 import { setAgentToolManager } from '@openliri/tool-agent';
-import { ToolRegistry, getToolRegistry } from './ToolRegistry';
+import { ToolRegistry, getToolRegistry, suggestToolName } from './ToolRegistry';
 import { profileCheckpoint } from '@openliri/infra/performance/StartupProfiler';
 import { optimizedExecuteTool } from './utils/OptimizedToolManagerUtils.js';
 import {
@@ -440,10 +440,22 @@ export class ToolManager extends EventEmitter {
       // 后者才是系统故障 ⇒ 保持 HIGH。判据只看**注册表是否为空**：懒加载失败的加载器会在
       // 真正执行时抛自己的 `1004`，不会落到本分支 ⇒ 不会把加载故障误判成"名字写错"。
       const registryEmpty = this.getAllTools().length === 0;
+      // 2026-12-07（会话取证）：HTTP/CoreAPI 路径走这里（不是 ToolRegistry.executeTool）。
+      // 未知工具名同样给最近候选，避免模型把 `read_file` / `edit_file` 原样重试。
+      const suggestion = suggestToolName(name, [
+        ...this.registry.getToolNames(),
+        ...this.registry.getToolAliases().keys(),
+      ]);
+      const suggestedName = suggestion
+        ? (this.registry.getToolAliases().get(suggestion) ?? suggestion)
+        : null;
+      const notFound = suggestedName
+        ? `Tool ${name} not found; did you mean "${suggestedName}"?`
+        : `Tool ${name} not found`;
       throw new AppError(
         registryEmpty
-          ? `Tool ${name} not found（工具注册表为空：可能工具面加载失败）`
-          : `Tool ${name} not found`,
+          ? `${notFound}（工具注册表为空：可能工具面加载失败）`
+          : notFound,
         ErrorCategory.EXECUTION,
         registryEmpty ? ErrorSeverity.HIGH : ErrorSeverity.MEDIUM,
         '1005'

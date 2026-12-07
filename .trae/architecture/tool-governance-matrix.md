@@ -1,7 +1,7 @@
 # 工具治理矩阵（自动生成）
 
 > 由 `bun run gen:tool-governance` 生成，**请勿手改**。规范见 `.trae/specs/tool-security-governance-plan.md`。
-> 实测工具 **90** 个 · pass 90 · accepted-gap 0 · gap 0
+> 实测工具 **91** 个 · pass 91 · accepted-gap 0 · gap 0
 
 ## shell（4）
 
@@ -78,7 +78,7 @@
 | `media_video_extract_thumbnail` | local | none | write / write / declared:module | no | — | — | — | pass |
 | `workflow:run-template` | local | none | write / write / declared:dynamic | no | — | — | — | pass |
 
-## read（29）
+## read（30）
 
 | 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -90,6 +90,7 @@
 | `file_read` | none | none | — / read / derived:effects | yes | Infinity | — | — | pass |
 | `glob` | none | none | — / read / derived:effects | yes | — | — | yes | pass |
 | `grep` | none | none | — / read / derived:effects | yes | — | — | yes | pass |
+| `http_probe` | none | none | read / read / declared:dynamic | yes | — | — | — | pass |
 | `image_analysis` | none | none | — / read / derived:effects | yes | — | — | — | pass |
 | `image_display` | none | none | — / read / derived:effects | yes | — | — | — | pass |
 | `list_peers` | none | none | — / read / derived:effects | yes | 100000 | — | — | pass |

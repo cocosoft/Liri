@@ -61,7 +61,9 @@ import {
 } from '../permission-rbac-handlers';
 import {
   handleGetSandboxConfig,
+  handleGetSandboxIntegrity,
   handleGetSandboxStatus,
+  handleRepairSandboxIntegrity,
   handleUpdateSandboxConfig,
 } from '../sandbox-handlers';
 import {
@@ -327,6 +329,15 @@ async function dispatchSandboxRoutes(
   }
   if (method === 'GET' && url === '/v1/sandbox/status') {
     await handleGetSandboxStatus(req, res);
+    return true;
+  }
+  // P0（2026-12-07）：Windows 控制面完整性巡检 / 自愈
+  if (method === 'GET' && url === '/v1/sandbox/integrity') {
+    await handleGetSandboxIntegrity(req, res);
+    return true;
+  }
+  if (method === 'POST' && url === '/v1/sandbox/integrity/repair') {
+    await handleRepairSandboxIntegrity(req, res);
     return true;
   }
   return false;

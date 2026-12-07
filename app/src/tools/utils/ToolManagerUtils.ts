@@ -183,6 +183,8 @@ function buildBuiltinToolLoaders(
     byKey('createKnowledgeSaveTool'),
     byKey('createWebFetchTool'),
     byKey('createWebSearchTool'),
+    // P0（2026-12-07）：本机/开发 HTTP 探测（默认仅回环；替代被拦截的 curl）
+    byKey('createHttpProbeTool'),
     byKey('createAgentTool'),
     // P4b（2026-10-23，Q-18 `rewrite` 处置）：`agents_list` 由影子工具接线 ——
     // 数据源 = `AgentTool.getActiveAgents()`（与 `GET /v1/agents/control` 同源），

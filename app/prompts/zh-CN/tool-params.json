@@ -3,8 +3,8 @@
   "locale": "zh-CN",
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
-    "tools": 71,
-    "params": 393
+    "tools": 72,
+    "params": 399
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -149,6 +149,12 @@
     "grep.pattern": "用于匹配的正则表达式模式",
     "grep.searchPath": "搜索的根目录路径（兼容别名 path），默认为当前工作目录",
     "grep.type": "文件类型过滤（如 ts, js, rs, py）",
+    "http_probe.body": "POST 请求体（可选，最大 100000 字符）",
+    "http_probe.headers": "请求头（可选）",
+    "http_probe.maxContentLength": "响应体最大字符数（默认 20000，最大 200000）",
+    "http_probe.method": "HTTP 方法：GET / HEAD / POST",
+    "http_probe.timeout": "超时时间（毫秒，最大 30000）",
+    "http_probe.url": "要探测的 URL（默认仅允许回环；其它开发主机需 LIRI_HTTP_PROBE_ALLOWLIST）",
     "image.action": "Image editing action to perform",
     "image.brightness": "Brightness multiplier (1.0 = unchanged)",
     "image.concurrency": "Max concurrent operations for batch (default 4)",

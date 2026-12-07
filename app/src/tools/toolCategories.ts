@@ -88,6 +88,8 @@ const TOOL_CATEGORY_ENTRIES = {
 
   // ── network 网络 ──
   web_fetch: 'network',
+  // P0（2026-12-07）：本机/开发 HTTP 探测（替代被拦截的 curl）
+  http_probe: 'network',
 
   // ── image 图像 ──
   image: 'image',
@@ -875,7 +877,7 @@ export const CAPABILITY_PACKS: Readonly<
     summary: '网络抓取 / 搜索（当前默认披露面成员，故 `standard` 也算默认）',
     defaultIn: ['standard', 'full'],
     risk: 'read',
-    tools: ['web_fetch', 'web_search'],
+    tools: ['web_fetch', 'web_search', 'http_probe'],
   },
   code: {
     flag: 'TOOL_PACK_CODE',

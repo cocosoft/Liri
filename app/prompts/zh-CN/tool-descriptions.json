@@ -3,7 +3,7 @@
   "locale": "zh-CN",
   "generatedBy": "app/scripts/export-tool-descriptions.ts",
   "counts": {
-    "tools": 71
+    "tools": 72
   },
   "descriptions": {
     "agent": "创建一个专用子代理来执行特定任务",
@@ -31,6 +31,7 @@
     "file_write": "把内容写入文件。当内容已存在于磁盘上（例如其它工具已产出本地文件）时，必须传入 source_file，而不是把完整内容作为字符串复述——这样可避免输出 token 爆炸、JSON 截断与内存膨胀。路径解析：绝对路径按原样使用；**相对路径/纯文件名解析到会话工作目录**（无工作目录时才回退全局输出目录 `~/.pyapp/output/`）。回执会给出**实际写入的绝对路径**——在回复里转述位置时请用它，不要自行改写为 `~/...` 或其它目录。若该文件须归入某项目的交付物，请改用 write_project_file 写入该项目 output/。",
     "glob": "查找匹配指定模式的文件（按路径模式，不列目录内容）。**递归要显式写 `**/`**：pattern 不含 `**/` 时只在 path 当层匹配（`*.ts` 不递归，`**/*.ts` 才递归）。不确定目录里有什么时，先用 `**/*` 或 `*` 探测，再按名精确匹配。",
     "grep": "基于 ripgrep 的强大搜索工具。在指定目录下搜索特定文本（通过 pattern 参数）。\n\n用法：\n- 精确的符号 / 字符串搜索优先用 grep；条件允许时用它替代终端 grep/rg —— 本工具更快，且遵循 .gitignore。\n- 支持完整正则语法，例如 \"log.*Error\"、\"function\\s+\\w+\"。需要精确匹配时请转义特殊字符，例如 \"functionCall\\(\"\n- 支持按文件类型过滤与上下文行。\n- **关键**：目录必须是绝对路径，不接受相对路径。\n- **关键**：pattern 参数必填，且需在其它参数之前给出。\n- **关键**：目录参数名为 searchPath（也接受别名 path）。传绝对路径，例如 searchPath=/abs/path。\n- headLimit：最大结果行数（默认 200，必须是正整数）。输出被截断时调大 headLimit 可取回更多。\n- 正则必须是合法的 JS 正则语法，否则工具降级为字面量搜索并返回 invalidRegex 提示。使用标准 JS 转义：中文范围用 [\\u4e00-\\u9fa5]，不要用 [\\x{4e00}-\\x{9fa5}]（后者在 JS 正则中非法，会触发降级）。",
+    "http_probe": "探测本机/显式允许的开发 HTTP 服务（默认仅回环）。返回状态码、响应头与截断后的响应体；用于自测本地后端 API，替代被安全门拦截的 curl。",
     "image": "Edit images with operations: resize, crop, rotate, flip, add watermark, adjust brightness/contrast/saturation, convert format, or grayscale. Use when the user asks to modify or transform an existing image.",
     "image_analysis": "Analyze image content including metadata, colors, OCR text recognition, object detection, visual description (vision), and image similarity. Use when the user asks what is in an image, requests analysis, or needs to compare images. inputPath can be obtained from attachedImages or previous tool results.",
     "image_display": "Display/preview images directly in the chat conversation. MUST call this after generating images with image_generate to show results to the user. Users cannot open file paths themselves — images are only visible when you use this tool. Accepts local file paths or URLs. Supports thumbnail grid, click-to-enlarge, and citation.",

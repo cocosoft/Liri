@@ -54,6 +54,54 @@ const VALID_PERMISSION_LEVELS: SandboxPermissionLevel[] = [
 ];
 
 /**
+ * P0（2026-12-07）：Windows 控制面完整性巡检 / 自愈。
+ *
+ * 实现经 `ISandboxPort` 转发（infrastructure 不直接 import app 工具层）。
+ */
+export async function handleGetSandboxIntegrity(
+  _req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const report = await resolveSandbox().inspectIntegrity?.();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        platform: process.platform,
+        supported: report !== undefined,
+        ...(report ?? { ok: true, low: [], unreadable: [] }),
+      })
+    );
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
+export async function handleRepairSandboxIntegrity(
+  _req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const result = await resolveSandbox().repairIntegrity?.();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        platform: process.platform,
+        supported: result !== undefined,
+        ...(result ?? {
+          repaired: [],
+          skipped: [],
+          failures: [],
+          posture: { ok: true, low: [], unreadable: [] },
+        }),
+      })
+    );
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
+/**
  * 读取当前生效的权限级别：配置优先，环境变量回退，默认 `standard`。
  *
  * ⚠️ 默认值与解析口径的**单一事实源**在 `app/src/sandbox/sandboxExecutionSignal.ts`

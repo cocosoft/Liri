@@ -56,6 +56,27 @@ describe('BashTool cwd 先验（P0，2026-11-03）', () => {
     }
   });
 
+  it('显式 cwd 的 %VAR% / ${VAR} 会展开（2026-12-07 会话取证）', async () => {
+    const { tool, dispose } = makeTool();
+    const dir = mkdtempSync(join(tmpdir(), 'liri-cwd-env-'));
+    const key = 'LIRI_CWD_PROBE';
+    const previous = process.env[key];
+    process.env[key] = dir;
+    try {
+      const result = await tool.execute(
+        { command: 'echo probe', cwd: `%${key}%` },
+        makeContext('session-cwd-env')
+      );
+      expect(result.success).toBe(true);
+      expect(String(result.data ?? '')).toContain('probe');
+    } finally {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+      dispose();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('cwd 是文件（存在但不是目录）⇒ 拒绝', async () => {
     const { tool, dispose } = makeTool();
     const dir = mkdtempSync(join(tmpdir(), 'liri-cwd-file-'));

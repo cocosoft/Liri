@@ -83,6 +83,19 @@ describe('isDelegatedPowerShellCommand：只读 cd 前缀可委托（2026-11-09�
     expect(isDelegatedPowerShellCommand(SINGLE)).toBe(true);
   });
 
+  it('cmd 单 `&` 与 `&&` 同义 ⇒ 同形命令委托结论一致（2026-12-07）', () => {
+    expect(
+      isDelegatedPowerShellCommand(
+        `cd /d "E:\\work" & powershell -Command "Get-ChildItem"`
+      )
+    ).toBe(true);
+    expect(
+      isDelegatedPowerShellCommand(
+        `cd /d "E:\\work" & powershell -Command "Get-ChildItem" & del x`
+      )
+    ).toBe(false);
+  });
+
   it('前缀含非 cd 命令 / 管道 / 重定向 / 变量 ⇒ 不委托（fail-closed）', () => {
     expect(
       isDelegatedPowerShellCommand(`del /f x && powershell -Command "1"`)

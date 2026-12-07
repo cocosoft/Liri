@@ -19,6 +19,7 @@ import {
 } from '@openliri/infra/security';
 import {
   extractPowerShellStatementVerb,
+  isReadOnlyArithmeticExpression,
   isReadOnlyFormatExpression,
   splitPowerShellStatements,
 } from './powerShellStatementParser';
@@ -129,7 +130,7 @@ function isBenignNonCommandSegment(segment: string): boolean {
       (assignment[1] ?? '').trim()
     );
   }
-  return isReadOnlyFormatExpression(s);
+  return isReadOnlyFormatExpression(s) || isReadOnlyArithmeticExpression(s);
 }
 
 /** 单段是否只读（`verb` 为 `extractPowerShellStatementVerb` 的结果） */

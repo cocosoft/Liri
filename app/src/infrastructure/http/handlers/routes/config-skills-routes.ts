@@ -91,6 +91,7 @@ import {
   handleSearchSkills,
   handleSkillCategories,
   handleSkillFiles,
+  handleSkillQuality,
   handleSkillSources,
   handleSkillUsage,
   handleSystemSkillContent,
@@ -402,6 +403,10 @@ async function dispatchSkillCollectionRoutes(
   // P1-2：技能质量读数（须在单项 `/v1/skills/{id}` 之前）
   if (method === 'GET' && url === '/v1/skills/usage') {
     await handleSkillUsage(req, res);
+    return true;
+  }
+  if (method === 'GET' && url === '/v1/skills/quality') {
+    await handleSkillQuality(req, res);
     return true;
   }
   if (method === 'GET' && url === '/v1/skills/system') {

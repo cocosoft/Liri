@@ -96,6 +96,45 @@ export async function handleSkillUsage(
   }
 }
 
+/**
+ * 2026-12-08（P1-2 续）：单会话技能质量分析（平均工具调用数 / 工具成功率 / 返工）。
+ *
+ * 数据源为会话事件流（`events.jsonl`，单一事实源），只读派生，不新增状态。
+ * 归因窗口：一次 skill 执行 → 下一条 user/message 或会话结束。
+ */
+export async function handleSkillQuality(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    // 只取查询串，不做绝对 URL 解析（避免硬编码主机字面量，lint:endpoints 棘轮）
+    const query = (req.url ?? '').split('?')[1] ?? '';
+    const sessionId = new URLSearchParams(query).get('sessionId') ?? '';
+    if (!sessionId) {
+      res.writeHead(400, {
+        'Content-Type': 'application/json; charset=utf-8',
+      });
+      res.end(
+        JSON.stringify({
+          error: { code: 'INVALID_PARAM', message: 'sessionId is required' },
+        })
+      );
+      return;
+    }
+
+    const { events } = await getCoreAPI().getSessionEvents(sessionId, {
+      types: ['user/message', 'assistant/tool_call', 'tool/result'],
+    });
+    const { analyzeSkillSessionQuality } = await import('@modules/skills');
+    const report = analyzeSkillSessionQuality(sessionId, events);
+
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(report));
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
 export async function handleListSystemSkills(
   req: http.IncomingMessage,
   res: http.ServerResponse

@@ -1,0 +1,262 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/**
+ * SkillQualityAnalyzer（P1-2 续，2026-12-08）
+ *
+ * 从**会话事件流**（单一事实源）派生每技能的质量读数：
+ * 平均工具调用数、工具成功率、返工次数。
+ *
+ * 归因规则（窗口 = 一次 skill 执行 → 下一条 user/message 或会话结束）：
+ * - 仅 `skill` 工具且 `op` 缺省/为 `run` 计入执行（`view` / `list` 不计）；
+ * - 窗口内其余 `assistant/tool_call` 归因给该技能，`tool/result.isError` 决定成功/失败；
+ * - 返工 = 窗口内同一「工具名 + 参数」重复出现（含失败后重试）。
+ *
+ * 事件名/字段按 `LiriEventType` 的结构契约读取，但**不导入** session 类型，
+ * 保持 skills 包不反向依赖会话层（R00-001）。
+ */
+
+/** 分析输入的最小事件形状（结构兼容 `LiriEvent`） */
+export interface SkillQualityEvent {
+  type: string;
+  data?: unknown;
+}
+
+/** 单次技能执行的质量读数 */
+export interface SkillInvocationQuality {
+  skillName: string;
+  /** 归因窗口内的工具调用数（不含本次 skill 调用） */
+  toolCallCount: number;
+  /** 已拿到结果（成功或失败）的工具调用数 */
+  toolCompletedCount: number;
+  toolFailureCount: number;
+  /** 工具成功率（0–1）；无已完成调用 ⇒ null（不伪造 0） */
+  toolSuccessRate: number | null;
+  /** 返工次数：同一「工具名 + 参数」在窗口内重复出现 */
+  reworkCount: number;
+}
+
+/** 按技能聚合的质量读数 */
+export interface SkillAggregateQuality {
+  skillName: string;
+  invocationCount: number;
+  /** 每次执行的平均工具调用数（保留 1 位小数） */
+  avgToolCalls: number;
+  /** 总体工具成功率（0–1）；无已完成调用 ⇒ null */
+  toolSuccessRate: number | null;
+  reworkCount: number;
+}
+
+/** 单会话的技能质量报告 */
+export interface SkillSessionQuality {
+  sessionId: string;
+  invocations: SkillInvocationQuality[];
+  bySkill: SkillAggregateQuality[];
+}
+
+interface CallRecord {
+  toolCallId: string;
+  name: string;
+  argsKey: string;
+  completed: boolean;
+  failed: boolean;
+}
+
+interface AttributionWindow {
+  skillName: string;
+  calls: CallRecord[];
+}
+
+// 与 tool-agent 的 SKILL_TOOL_NAME 同值但**不同名**：skills 包不反向依赖 tool-agent
+//（前者是后者的依赖），且 lint:consts 的同名常量棘轮不允许跨包重名。
+const SKILL_RUN_TOOL = 'skill';
+const EVENT_USER_MESSAGE = 'user/message';
+const EVENT_TOOL_CALL = 'assistant/tool_call';
+const EVENT_TOOL_RESULT = 'tool/result';
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object'
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+/**
+ * 识别一次真实的技能执行，返回技能名；非执行（`view`/`list`/非 skill 工具）返回 null。
+ * 导出仅供门禁用例断言。
+ */
+export function readSkillRunName(
+  toolName: string,
+  rawArgs: unknown
+): string | null {
+  if (toolName !== SKILL_RUN_TOOL) return null;
+  const args = asRecord(rawArgs);
+  if (!args) return null;
+  const op = typeof args.op === 'string' ? args.op : 'run';
+  if (op !== 'run') return null;
+  return typeof args.name === 'string' && args.name.length > 0
+    ? args.name
+    : null;
+}
+
+/** 参数指纹：用于识别窗口内的重复调用（失败后重试也计入返工） */
+function argsFingerprint(args: unknown): string {
+  try {
+    return JSON.stringify(args ?? {});
+  } catch {
+    return '';
+  }
+}
+
+function finalizeWindow(
+  window: AttributionWindow,
+  out: SkillInvocationQuality[]
+): void {
+  const completed = window.calls.filter((call) => call.completed);
+  const failures = completed.filter((call) => call.failed).length;
+
+  const seen = new Set<string>();
+  let reworkCount = 0;
+  for (const call of window.calls) {
+    const key = `${call.name}\u0000${call.argsKey}`;
+    if (seen.has(key)) {
+      reworkCount += 1;
+    } else {
+      seen.add(key);
+    }
+  }
+
+  out.push({
+    skillName: window.skillName,
+    toolCallCount: window.calls.length,
+    toolCompletedCount: completed.length,
+    toolFailureCount: failures,
+    toolSuccessRate:
+      completed.length > 0 ? 1 - failures / completed.length : null,
+    reworkCount,
+  });
+}
+
+function aggregateBySkill(
+  invocations: readonly SkillInvocationQuality[]
+): SkillAggregateQuality[] {
+  const acc = new Map<
+    string,
+    {
+      invocationCount: number;
+      calls: number;
+      completed: number;
+      failures: number;
+      rework: number;
+    }
+  >();
+
+  for (const invocation of invocations) {
+    const item = acc.get(invocation.skillName) ?? {
+      invocationCount: 0,
+      calls: 0,
+      completed: 0,
+      failures: 0,
+      rework: 0,
+    };
+    item.invocationCount += 1;
+    item.calls += invocation.toolCallCount;
+    item.completed += invocation.toolCompletedCount;
+    item.failures += invocation.toolFailureCount;
+    item.rework += invocation.reworkCount;
+    acc.set(invocation.skillName, item);
+  }
+
+  return [...acc.entries()]
+    .map(([skillName, item]) => ({
+      skillName,
+      invocationCount: item.invocationCount,
+      avgToolCalls: Math.round((item.calls / item.invocationCount) * 10) / 10,
+      toolSuccessRate:
+        item.completed > 0 ? 1 - item.failures / item.completed : null,
+      reworkCount: item.rework,
+    }))
+    .sort((a, b) => a.skillName.localeCompare(b.skillName));
+}
+
+/**
+ * 分析一个会话事件流，得到每技能的质量读数。
+ * @param sessionId 会话 ID（仅回填报告）
+ * @param events 事件流（须包含 user/message、assistant/tool_call、tool/result）
+ */
+export function analyzeSkillSessionQuality(
+  sessionId: string,
+  events: readonly SkillQualityEvent[]
+): SkillSessionQuality {
+  const invocations: SkillInvocationQuality[] = [];
+  let window: AttributionWindow | null = null;
+
+  const closeWindow = (): void => {
+    if (window) {
+      finalizeWindow(window, invocations);
+      window = null;
+    }
+  };
+
+  for (const event of events) {
+    const data = asRecord(event.data) ?? {};
+
+    if (event.type === EVENT_USER_MESSAGE) {
+      closeWindow();
+      continue;
+    }
+
+    if (event.type === EVENT_TOOL_CALL) {
+      const toolName = typeof data.name === 'string' ? data.name : '';
+      const skillName = readSkillRunName(toolName, data.args);
+      if (skillName) {
+        closeWindow();
+        window = { skillName, calls: [] };
+        continue;
+      }
+      const toolCallId =
+        typeof data.toolCallId === 'string' ? data.toolCallId : '';
+      if (window && toolCallId) {
+        window.calls.push({
+          toolCallId,
+          name: toolName,
+          argsKey: argsFingerprint(data.args),
+          completed: false,
+          failed: false,
+        });
+      }
+      continue;
+    }
+
+    if (event.type === EVENT_TOOL_RESULT && window) {
+      const toolCallId =
+        typeof data.toolCallId === 'string' ? data.toolCallId : '';
+      const call = window.calls.find((item) => item.toolCallId === toolCallId);
+      if (call) {
+        call.completed = true;
+        call.failed = data.isError === true;
+      }
+    }
+  }
+
+  closeWindow();
+
+  return { sessionId, invocations, bySkill: aggregateBySkill(invocations) };
+}

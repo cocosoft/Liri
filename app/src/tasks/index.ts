@@ -329,6 +329,20 @@ export type {
   LessonImportSkipReason,
   LessonImportSkippedEntry,
 } from './evolution/lessonImport';
+// P3-4（2026-12-07）：生效教训导出（JSON 可回灌 /lesson import；Markdown 复用团队记忆格式）
+export {
+  exportLessonsToPath,
+  selectExportableLessons,
+} from './evolution/lessonExport';
+export type {
+  LessonExportError,
+  LessonExportFilter,
+  LessonExportFormat,
+  LessonExportItem,
+  LessonExportResult,
+  LessonExportSkippedEntry,
+  LessonExportSkipReason,
+} from './evolution/lessonExport';
 // 2026-11-15：编排模式决策只读统计（判据① 度量；/patterns stats 的数据源）
 export {
   PATTERN_DECISION_GATE_MIN_SESSIONS,

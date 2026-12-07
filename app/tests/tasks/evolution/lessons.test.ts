@@ -7,7 +7,7 @@
  * ③ **采集是确定性映射**：候选 → 草稿，`correction` 不生成；取不到事件序号不产出；
  * ④ **命令面**：scan / set / enable / disable / delete 的校验与可照抄提示。
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'bun:test';
@@ -508,6 +508,43 @@ describe('createLessonCommand（命令层）', () => {
       expect(String(imported.message)).toContain('导入只落项目级草稿');
     } finally {
       rmSync(source, { recursive: true, force: true });
+    }
+  });
+
+  it('export：导出生效教训为 JSON；参数冲突与缺路径给出提示', async () => {
+    const { store, cmd } = setup(scanEvents());
+    await cmd.execute('scan 1', {} as never);
+    const id = store.list()[0].id;
+    await cmd.execute(`set ${id} --correction "先读日志"`, {} as never);
+    await cmd.execute(`enable ${id}`, {} as never);
+
+    const outDir = mkdtempSync(join(tmpdir(), 'lesson-export-'));
+    const file = join(outDir, 'out.json');
+    try {
+      const missing = await cmd.execute('export', {} as never);
+      expect(missing.success).toBe(false);
+      expect(String(missing.error)).toContain('/lesson export');
+
+      const conflict = await cmd.execute(
+        `export "${file}" --global --project`,
+        {} as never
+      );
+      expect(conflict.success).toBe(false);
+      expect(String(conflict.error)).toContain('不能同时使用');
+
+      const badFormat = await cmd.execute(
+        `export "${file}" --format yaml`,
+        {} as never
+      );
+      expect(badFormat.success).toBe(false);
+
+      const exported = await cmd.execute(`export "${file}"`, {} as never);
+      expect(exported.success).toBe(true);
+      expect((exported.data as { written: number }).written).toBe(1);
+      expect(existsSync(file)).toBe(true);
+      expect(String(exported.message)).toContain('/lesson import');
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
     }
   });
 

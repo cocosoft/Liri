@@ -38,6 +38,8 @@ import { isPendingApprovalPayload } from './services/approvalSuspension';
 import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
 import type { TodoBlockData } from '@openliri/service/runtime/api/todo-types';
 import { getLogger } from '@openliri/infra/monitoring';
+// 2026-12-07：只读 shell 判定复用 Bash 安全层（与 ReActLoop 的探索分类同源）
+import { checkCompoundReadOnly } from '@openliri/infra/security/compoundReadOnly';
 
 const logger = getLogger('chat:reactToolLoop');
 
@@ -144,6 +146,11 @@ export interface ToolResultPostProcessDeps {
   getCompletedWork: () => string[];
   /** todo 登记（宿主 `_recordPendingTodo` 薄壳，转调 B1 模块） */
   recordPendingTodo: (todoData: TodoBlockData) => void;
+  /**
+   * 2026-12-07：重读守卫连续触发（同一资源第 2 次、或第 2 个资源达阈值）⇒ 请求宿主收敛。
+   * 宿主实现为 `ReActLoop.requestForceConverge()`（限制剩余轮次 → 文字总结收尾）。
+   */
+  requestForceConverge?: (reason: string) => void;
 }
 
 /**
@@ -171,8 +178,13 @@ export class ToolResultPostProcess {
   private fileWriteLoopPrompted = false;
   /** BUG-05（2026-09-16）：重读收敛——被重读/重搜资源 → 累计次数（键 = 工具名:资源） */
   private readReExploreCounts = new Map<string, number>();
-  /** BUG-05：是否已注入一次"重读收敛" steering（避免重复刷屏） */
-  private readReExploreSteered = false;
+  /**
+   * 2026-12-07：每个资源上次注入 steering 时的累计次数（阈值 5 ⇒ 5/10/15… 递增提示）。
+   * 旧实现用**每轮只提示一次**的全局标记，首次提示后同一资源可无限重读。
+   */
+  private readReExploreLastSteerAt = new Map<string, number>();
+  /** 2026-12-07：本 run 的重读 steering 次数；第 2 次 ⇒ 请求强制收敛 */
+  private readReExploreSteerCount = 0;
   /**
    * F8（2026-10-27）：每次重读计数开始时的"已完成工作"条数基线。
    *
@@ -304,40 +316,54 @@ export class ToolResultPostProcess {
    */
   private _detectReadReExplore(tc: ToolCallEntry): void {
     const name = tc.name;
-    // 写/改/执行类工具排除：避免把"反复编辑同一文件/重复运行"误判为"重读"
-    if (
-      /(write|edit|create|delete|remove|save|append|apply|run|exec|bash)/i.test(
-        name
-      )
-    )
-      return;
-    // 只关心读/搜/列目录类工具
-    if (!/(read|grep|glob|search|view|list|explore|cat|open)/i.test(name))
-      return;
-
     const inp = (tc.input ?? {}) as Record<string, unknown>;
-    // 取"被重读的资源"签名：文件路径或搜索 pattern（读类工具的核心是资源本身）
-    const resource =
-      (typeof inp.file_path === 'string' ? inp.file_path : undefined) ??
-      (typeof inp.path === 'string' ? inp.path : undefined) ??
-      (typeof inp.pattern === 'string' ? inp.pattern : undefined) ??
-      (typeof inp.query === 'string' ? inp.query : undefined);
-    if (!resource) return;
+    const isShell = name === 'bash' || name === 'BashTool';
+    let resource: string | undefined;
+
+    if (isShell) {
+      // 2026-12-07（真机 `session_mxd9pwvi7a66313739`）：只读 shell（dir/where/findstr…）
+      // 同样会重复执行；旧实现把整个 bash 排除 ⇒ 222 次只读 bash 完全不计入重读判定。
+      // 写/执行类 shell 仍不纳入（避免把"反复构建/运行"误判为重读）。
+      const command = typeof inp.command === 'string' ? inp.command : undefined;
+      if (!command || !checkCompoundReadOnly(command).allowed) return;
+      resource = command.replace(/\s+/g, ' ').trim();
+    } else {
+      // 写/改/执行类工具排除：避免把"反复编辑同一文件/重复运行"误判为"重读"
+      if (
+        /(write|edit|create|delete|remove|save|append|apply|run|exec|bash)/i.test(
+          name
+        )
+      )
+        return;
+      // 只关心读/搜/列目录类工具
+      if (!/(read|grep|glob|search|view|list|explore|cat|open)/i.test(name))
+        return;
+
+      // 取"被重读的资源"签名：文件路径或搜索 pattern（读类工具的核心是资源本身）
+      resource =
+        (typeof inp.file_path === 'string' ? inp.file_path : undefined) ??
+        (typeof inp.path === 'string' ? inp.path : undefined) ??
+        (typeof inp.pattern === 'string' ? inp.pattern : undefined) ??
+        (typeof inp.query === 'string' ? inp.query : undefined);
+      if (!resource) return;
+    }
 
     // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：key 必须包含**分页/检索参数**。
     // 旧实现只按 `工具名:路径` 计数 ⇒ 同一 PDF 的 16 次不同 offset 读取（1/41/120/1600/300/600…）
     // 被累计成"同一资源重读 5 次"，注入"未获得新结论"的错误收敛提示。
     // 只有**参数完全相同**的读取才算重读；分页推进是正常探索。
-    const paginationKey = [
-      typeof inp.offset === 'number' ? `offset=${inp.offset}` : '',
-      typeof inp.limit === 'number' ? `limit=${inp.limit}` : '',
-      typeof inp.page === 'number' ? `page=${inp.page}` : '',
-      typeof inp.pageRange === 'string' ? `pageRange=${inp.pageRange}` : '',
-      typeof inp.outputMode === 'string' ? `mode=${inp.outputMode}` : '',
-      typeof inp.include === 'string' ? `include=${inp.include}` : '',
-    ]
-      .filter(Boolean)
-      .join('|');
+    const paginationKey = isShell
+      ? ''
+      : [
+          typeof inp.offset === 'number' ? `offset=${inp.offset}` : '',
+          typeof inp.limit === 'number' ? `limit=${inp.limit}` : '',
+          typeof inp.page === 'number' ? `page=${inp.page}` : '',
+          typeof inp.pageRange === 'string' ? `pageRange=${inp.pageRange}` : '',
+          typeof inp.outputMode === 'string' ? `mode=${inp.outputMode}` : '',
+          typeof inp.include === 'string' ? `include=${inp.include}` : '',
+        ]
+          .filter(Boolean)
+          .join('|');
     const key = paginationKey
       ? `${name}:${resource}|${paginationKey}`
       : `${name}:${resource}`;
@@ -350,6 +376,7 @@ export class ToolResultPostProcess {
     } else if (artifactCount > baseline) {
       this.readReExploreArtifactBaseline.set(key, artifactCount);
       this.readReExploreCounts.set(key, 0);
+      this.readReExploreLastSteerAt.delete(key);
       logger.info('reactToolLoop:read_reexplore_reset_by_progress', {
         sessionId: this.deps.getCtx().session.id,
         toolName: name,
@@ -361,14 +388,18 @@ export class ToolResultPostProcess {
 
     const count = (this.readReExploreCounts.get(key) ?? 0) + 1;
     this.readReExploreCounts.set(key, count);
-    if (
-      count < ToolResultPostProcess.READ_REEXPLORE_STEER_THRESHOLD ||
-      this.readReExploreSteered
-    ) {
+    const threshold = ToolResultPostProcess.READ_REEXPLORE_STEER_THRESHOLD;
+    if (count < threshold) {
+      return;
+    }
+    // 2026-12-07：按资源递增提示（5/10/15…），不再"每轮只提示一次"。
+    const lastSteered = this.readReExploreLastSteerAt.get(key) ?? 0;
+    if (count - lastSteered < threshold) {
       return;
     }
 
-    this.readReExploreSteered = true;
+    this.readReExploreLastSteerAt.set(key, count);
+    this.readReExploreSteerCount += 1;
     // 2026-10-19：文案去掉「直接向用户交付最终结论」这一"收尾"指向——长任务中该措辞
     // 会被当作结束本轮的许可（实测会话 session_mve0gkth422d248037 多次据此停下，
     // 用户被迫反复回「继续」）。保留"停止重复读取"的本意，但允许在末尾继续推进。
@@ -385,6 +416,10 @@ export class ToolResultPostProcess {
       count,
       toolTurn: this.deps.getLoopState().toolTurnCount,
     });
+    // 2026-12-07：同一资源第 2 次触发（或第 2 个资源触发）⇒ 宿主强制收敛（限制剩余轮次）。
+    if (this.readReExploreSteerCount >= 2) {
+      this.deps.requestForceConverge?.('read_reexplore');
+    }
   }
 
   /**

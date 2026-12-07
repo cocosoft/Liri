@@ -40,8 +40,13 @@ const MICROCOMPACT_CLEARED = '[Old tool result content cleared]';
 
 export interface MicroCompactionInput {
   messages: ChatMessage[];
-  nowMs?: number;
-  ttlMs?: number;
+  /**
+   * 保留最近 N 条工具结果（默认 8）。
+   *
+   * 2026-12-07（会话 `session_mxd9pwvi7a66313739`）：原默认 1 ⇒ 一旦进入 warn 阶段，
+   * 除最后一条外的**全部**工具结果立即被清空，模型刚读到的内容随即丢失 → 反复重读
+   * （同一文件 12 次）。提高到 8，给当前工作集留出可用窗口。
+   */
   keepLatest?: number;
 }
 
@@ -53,20 +58,15 @@ export interface MicroCompactionResult {
 }
 
 /**
- * Tier 1 微压缩：将 TTL 过期的 tool_result 替换为占位符
+ * Tier 1 微压缩：将**最近 keepLatest 条之外**的可压缩 tool_result 替换为占位符。
  *
- * 触发条件：tool_result 的 timestamp > ttlMs（默认 5 分钟）
- * 保留最近 keepLatest 条结果（默认 1）
+ * 注意（2026-12-07）：`ChatMessage` 没有 timestamp 字段，**无法按时间 TTL 判定**
+ * （旧注释中的 `ttlMs` 从未生效）。本函数只按"最近 N 条"保护工作集。
  */
 export function applyMicroCompaction(
   input: MicroCompactionInput
 ): MicroCompactionResult {
-  const {
-    messages,
-    nowMs = Date.now(),
-    ttlMs = 5 * 60 * 1000,
-    keepLatest = 1,
-  } = input;
+  const { messages, keepLatest = 8 } = input;
 
   const result: ChatMessage[] = [];
   const rewrittenToolCallIds: string[] = [];
@@ -148,7 +148,7 @@ export function applyMicroCompaction(
   if (rewrittenCount > 0) {
     logger.info('compaction:triggered', {
       tier: 1,
-      reason: 'TTL expired',
+      reason: 'keep_latest_window',
       rewrittenCount,
       messageCount: messages.length,
     });

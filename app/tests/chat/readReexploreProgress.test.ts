@@ -24,9 +24,11 @@ function makeProc(): {
   probe: Probe;
   steerings: string[];
   completedWork: string[];
+  forceConverges: string[];
 } {
   const steerings: string[] = [];
   const completedWork: string[] = [];
+  const forceConverges: string[] = [];
   const deps = {
     getCtx: () => ({ session: { id: 's-f8' } }),
     getLoopState: () => ({
@@ -42,10 +44,11 @@ function makeProc(): {
     pushSteering: (text: string) => steerings.push(text),
     getCompletedWork: () => completedWork,
     recordPendingTodo: () => {},
+    requestForceConverge: (reason: string) => forceConverges.push(reason),
   } as unknown as ToolResultPostProcessDeps;
 
   const proc = new ToolResultPostProcess(deps) as unknown as Probe;
-  return { probe: proc, steerings, completedWork };
+  return { probe: proc, steerings, completedWork, forceConverges };
 }
 
 const readCall = {
@@ -104,5 +107,60 @@ describe('F8：重读守卫按增量进展判定', () => {
     for (let i = 0; i < 5; i++) probe._detectReadReExplore(same);
     expect(steerings).toHaveLength(1);
     expect(steerings[0]).toContain('累计 5 次');
+  });
+});
+
+/**
+ * 2026-12-07（会话 `session_mxd9pwvi7a66313739`）：重读守卫升级。
+ *
+ * 旧行为：`bash` 被整体排除、每轮只提示一次 ⇒ 222 次只读 shell + 12 次同文件重读
+ * 只产生 1 条提示，模型继续空转。新口径：只读 shell 计入、按资源递增提示、
+ * 第 2 次提示即请求宿主强制收敛。
+ */
+describe('2026-12-07：重读守卫升级（只读 bash / 递增提示 / 强制收敛）', () => {
+  it('只读 bash 计入重读；写类 bash 不计入', () => {
+    const readOnly = makeProc();
+    for (let i = 0; i < 5; i++) {
+      readOnly.probe._detectReadReExplore({
+        name: 'bash',
+        input: { command: 'ls -la' },
+      });
+    }
+    expect(readOnly.steerings).toHaveLength(1);
+
+    const writeOnly = makeProc();
+    for (let i = 0; i < 6; i++) {
+      writeOnly.probe._detectReadReExplore({
+        name: 'bash',
+        input: { command: 'mkdir out' },
+      });
+    }
+    expect(writeOnly.steerings).toHaveLength(0);
+  });
+
+  it('同一资源累计 10 次 ⇒ 第 2 次提示并请求强制收敛', () => {
+    const { probe, steerings, forceConverges } = makeProc();
+    for (let i = 0; i < 10; i++) probe._detectReadReExplore(readCall);
+    expect(steerings).toHaveLength(2);
+    expect(forceConverges).toEqual(['read_reexplore']);
+  });
+
+  it('两个不同资源各 5 次 ⇒ 第 2 个资源触发时收敛', () => {
+    const { probe, steerings, forceConverges } = makeProc();
+    for (let i = 0; i < 5; i++) {
+      probe._detectReadReExplore({
+        name: 'file_read',
+        input: { file_path: 'E:/repo/A.ts' },
+      });
+    }
+    expect(forceConverges).toHaveLength(0);
+    for (let i = 0; i < 5; i++) {
+      probe._detectReadReExplore({
+        name: 'file_read',
+        input: { file_path: 'E:/repo/B.ts' },
+      });
+    }
+    expect(steerings).toHaveLength(2);
+    expect(forceConverges).toEqual(['read_reexplore']);
   });
 });

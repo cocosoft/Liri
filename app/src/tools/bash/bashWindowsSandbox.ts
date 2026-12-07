@@ -265,6 +265,29 @@ function isSameOrInside(path: string, root: string): boolean {
 }
 
 /**
+ * 找到能覆盖 `dir` 的**本进程授权祖先**（严格祖先；返回最深的一个）。
+ *
+ * 2026-12-07（N2）：只认台账里"仍待恢复"的条目与进程内活动授权 —— 不把用户环境里
+ * 来历不明的 Low 当成自己人（那仍应 fail-closed 拒绝）。
+ */
+function findCoveringGrantAncestor(
+  dir: string,
+  roots: Iterable<string>
+): string | null {
+  const target = normalizePathForCompare(dir);
+  let best: string | null = null;
+  for (const root of roots) {
+    const normalized = normalizePathForCompare(root);
+    if (normalized === target) continue;
+    if (!isSameOrInside(dir, root)) continue;
+    if (!best || normalized.length > normalizePathForCompare(best).length) {
+      best = root;
+    }
+  }
+  return best;
+}
+
+/**
  * 控制面目录（**禁止**作为 Low 写授权目标）。
  *
  * 背景（2026-12-05 事故）：`~/.pyapp` 整树 Low 时，Low 沙箱进程可写 `.env` / `credentials.json`
@@ -315,6 +338,13 @@ interface GrantPreflight {
   failures: WindowsBashGrantFailure[];
   /** 当前级别 High/System（降级后无法恢复）⇒ 跳过，不算失败 */
   skipped: Set<string>;
+  /**
+   * 被**本进程授权的祖先目录**覆盖的目录（2026-12-07，N2）。
+   *
+   * 祖先已被临时降为 Low ⇒ 子目录通过继承已可写，无需再打显式标签；
+   * 释放时随祖先一起恢复，避免"每个嵌套目录各记一条台账、各自恢复"。
+   */
+  coveredByAncestor: Set<string>;
   /** key = `grantKey(dir)` ⇒ 授权前的生效级别（供 `grantOne` 复用，避免嵌套目录互相污染） */
   restoreLevels: Map<string, IntegrityLevel>;
 }
@@ -335,6 +365,7 @@ async function preflightGrants(
 ): Promise<GrantPreflight> {
   const failures: WindowsBashGrantFailure[] = [];
   const skipped = new Set<string>();
+  const coveredByAncestor = new Set<string>();
   const restoreLevels = new Map<string, IntegrityLevel>();
   const memo = new Map<string, ResolvedIntegrityLevel>();
   const journalEntries = readGrantJournal(journalPath);
@@ -342,6 +373,17 @@ async function preflightGrants(
   const journalLevelOf = (dir: string): IntegrityLevel | undefined =>
     journalEntries.find((entry) => grantKey(entry.dir) === grantKey(dir))
       ?.restoreLevel;
+
+  /**
+   * 本进程已授权（可覆盖子孙）的根：台账里"仍待恢复"的条目 + 进程内活动授权。
+   * 2026-12-07（N2）：子目录若已被祖先覆盖，不再重复打 Low、不再重复记台账。
+   */
+  const ownGrantRoots: string[] = [
+    ...journalEntries
+      .filter((entry) => entry.restoreLevel !== 'Low')
+      .map((entry) => entry.dir),
+    ...activeGrants.keys(),
+  ];
 
   // 控制面目录必须先健康：它们污染时，任何叶子授权都没有意义（R-04 的授权侧落点）。
   // 2026-12-06：覆盖范围从「根 + data」扩到 sessions / memory / permissions ——
@@ -372,7 +414,7 @@ async function preflightGrants(
     }
   }
   if (failures.length > 0) {
-    return { failures, skipped, restoreLevels };
+    return { failures, skipped, coveredByAncestor, restoreLevels };
   }
 
   for (const dir of dirs) {
@@ -417,6 +459,22 @@ async function preflightGrants(
       restoreLevels.set(grantKey(dir), journalLevel);
       continue;
     }
+    // 2026-12-07（N2）：Low 来自**祖先**且祖先是本进程授权的 ⇒ 子目录已被继承覆盖，
+    // 无需重复降级/记账（释放时随祖先恢复）。仅当 Low 不是目录自身的显式标签时才走此分支，
+    // 避免把"子目录自己的残留 Low"误判成可跳过。
+    const lowIsOwnExplicit =
+      source !== undefined && grantKey(source) === grantKey(dir);
+    if (!lowIsOwnExplicit) {
+      const covering = findCoveringGrantAncestor(dir, ownGrantRoots);
+      if (covering) {
+        coveredByAncestor.add(grantKey(dir));
+        logger.info('bash: windows-grant-covered-by-ancestor', {
+          dir,
+          ancestor: covering,
+        });
+        continue;
+      }
+    }
     failures.push({
       dir,
       kind: 'integrity-low',
@@ -426,7 +484,7 @@ async function preflightGrants(
     });
   }
 
-  return { failures, skipped, restoreLevels };
+  return { failures, skipped, coveredByAncestor, restoreLevels };
 }
 
 /** 台账条目（崩溃兜底用；`restoreLevel` = 授权前的**显式**级别或生效级别） */
@@ -629,6 +687,13 @@ export interface WindowsBashGrantDeps {
   dataDir?: string;
 }
 
+/** 路径深度（用于"父目录先授权"的排序；不依赖平台分隔符） */
+function pathDepth(dir: string): number {
+  return resolve(dir)
+    .split(/[\\/]+/)
+    .filter(Boolean).length;
+}
+
 /** 去重 + 去不存在（不存在的目录**跳过**，不当作失败：如受管产物目录可能尚未创建） */
 function normalizeDirs(
   dirs: string[],
@@ -643,6 +708,9 @@ function normalizeDirs(
     seen.add(key);
     out.push(dir);
   }
+  // 2026-12-07（N2）：父目录先授权 —— 同一次调用里的嵌套子目录随后会被祖先覆盖，
+  // 不再各打一条 Low 标签 / 各记一条台账。
+  out.sort((a, b) => pathDepth(a) - pathDepth(b));
   return out;
 }
 
@@ -997,8 +1065,21 @@ export async function beginWindowsBashGrants(
   const failures: WindowsBashGrantFailure[] = [];
   const skipped: string[] = [];
   for (const dir of targets) {
-    if (preflight.skipped.has(grantKey(dir))) {
+    if (
+      preflight.skipped.has(grantKey(dir)) ||
+      preflight.coveredByAncestor.has(grantKey(dir))
+    ) {
       skipped.push(dir);
+      continue;
+    }
+    // 同一次调用内：父目录已先授权 ⇒ 子目录已被继承覆盖，不再重复降级/记账。
+    const covering = findCoveringGrantAncestor(dir, activeGrants.keys());
+    if (covering) {
+      skipped.push(dir);
+      logger.info('bash: windows-grant-covered-by-ancestor', {
+        dir,
+        ancestor: covering,
+      });
       continue;
     }
     const active = activeGrants.get(grantKey(dir));

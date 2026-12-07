@@ -29,6 +29,7 @@ import {
   type Lesson,
   type LessonTrigger,
 } from './lessons';
+import type { BadcaseCategory } from './badcaseAttribution';
 
 const logger = getLogger('tasks:evolution:lessonExport');
 
@@ -53,13 +54,17 @@ export type LessonExportError = 'md_single_requires_one' | 'write_failed';
 
 /** 导出结果 */
 export interface LessonExportResult {
-  /** 实际写入的目标（文件路径，或 Markdown 目录） */
+  /** 实际写入的目标（文件路径，或 Markdown 目录）；dry-run 时为"将要写入"的目标 */
   path: string;
   format: LessonExportFormat;
-  /** 已写入的教训 id */
+  /** 已写入的教训 id（dry-run 恒为空） */
   written: string[];
+  /** 通过内容校验、本应导出的教训 id（dry-run / 写失败时也能看到计划） */
+  planned: string[];
   skipped: LessonExportSkippedEntry[];
   error?: LessonExportError;
+  /** true ⇒ 只计算不落盘 */
+  dryRun?: boolean;
 }
 
 /** 一条可导入的导出项（与 `/lesson import` 的 JSON 结构一致） */
@@ -78,13 +83,18 @@ export interface LessonExportFilter {
   globalOnly?: boolean;
   /** 仅当前项目的项目级教训 */
   projectOnly?: boolean;
+  /** 仅保留 `trigger.categories` 命中任一给定类别的教训 */
+  triggers?: BadcaseCategory[];
+  /** 最低置信度（含） */
+  minConfidence?: number;
   now: number;
 }
 
 /**
  * 选出可导出的教训（纯函数）。
  *
- * 默认：当前项目的项目级教训 + 全局教训；`globalOnly` / `projectOnly` 二选一收窄。
+ * 默认：当前项目的项目级教训 + 全局教训；`globalOnly` / `projectOnly` 二选一收窄；
+ * `triggers` / `minConfidence` 可在其上继续收窄。
  */
 export function selectExportableLessons(
   lessons: readonly Lesson[],
@@ -95,17 +105,46 @@ export function selectExportableLessons(
     if (lesson.expiresAt !== undefined && lesson.expiresAt <= filter.now) {
       return false;
     }
-    if (filter.globalOnly) return lesson.scope === 'global';
-    if (filter.projectOnly) {
+    if (filter.globalOnly) {
       return (
-        lesson.scope === 'project' && lesson.workspaceId === filter.workspaceId
+        lesson.scope === 'global' && matchesTriggerAndConfidence(lesson, filter)
       );
     }
-    if (lesson.scope === 'project') {
-      return lesson.workspaceId === filter.workspaceId;
+    if (filter.projectOnly) {
+      if (
+        lesson.scope !== 'project' ||
+        lesson.workspaceId !== filter.workspaceId
+      ) {
+        return false;
+      }
+      return matchesTriggerAndConfidence(lesson, filter);
     }
-    return true;
+    if (lesson.scope === 'project') {
+      if (lesson.workspaceId !== filter.workspaceId) return false;
+      return matchesTriggerAndConfidence(lesson, filter);
+    }
+    return matchesTriggerAndConfidence(lesson, filter);
   });
+}
+
+/** 触发类别 / 置信度收窄（未指定 ⇒ 不影响） */
+function matchesTriggerAndConfidence(
+  lesson: Lesson,
+  filter: LessonExportFilter
+): boolean {
+  if (filter.triggers && filter.triggers.length > 0) {
+    const categories = lesson.trigger.categories ?? [];
+    if (!categories.some((category) => filter.triggers?.includes(category))) {
+      return false;
+    }
+  }
+  if (
+    filter.minConfidence !== undefined &&
+    lesson.confidence < filter.minConfidence
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function isFile(path: string): boolean {
@@ -150,6 +189,8 @@ function writeFileAtomicSync(path: string, content: string): void {
  * 路径语义：
  * - JSON：`.json` ⇒ 单文件；目录（或其它路径）⇒ `<dir>/lessons-export.json`；
  * - Markdown：`.md` ⇒ 单文件（要求恰好 1 条）；目录 ⇒ 每条一个 `lesson-<id>.md`。
+ *
+ * `dryRun` ⇒ 只做筛选 / 内容校验并返回 `planned`，不创建目录、不写文件。
  */
 export function exportLessonsToPath(options: {
   path: string;
@@ -158,6 +199,12 @@ export function exportLessonsToPath(options: {
   format?: LessonExportFormat;
   globalOnly?: boolean;
   projectOnly?: boolean;
+  /** 仅保留 trigger.categories 命中任一给定类别的教训 */
+  triggers?: BadcaseCategory[];
+  /** 最低置信度（含） */
+  minConfidence?: number;
+  /** 只计算不落盘 */
+  dryRun?: boolean;
   now?: number;
 }): LessonExportResult {
   const now = options.now ?? Date.now();
@@ -166,11 +213,18 @@ export function exportLessonsToPath(options: {
   const explicitFormat = options.format;
   const format: LessonExportFormat =
     explicitFormat ?? (lower.endsWith('.md') ? 'md' : 'json');
+  const dryRun = options.dryRun === true;
 
   const selected = selectExportableLessons(options.store.list(), {
     workspaceId: options.workspaceId,
     ...(options.globalOnly ? { globalOnly: true } : {}),
     ...(options.projectOnly ? { projectOnly: true } : {}),
+    ...(options.triggers && options.triggers.length > 0
+      ? { triggers: options.triggers }
+      : {}),
+    ...(options.minConfidence !== undefined
+      ? { minConfidence: options.minConfidence }
+      : {}),
     now,
   });
 
@@ -181,6 +235,7 @@ export function exportLessonsToPath(options: {
     if (reason) skipped.push({ id: lesson.id, reason });
     else exportable.push(lesson);
   }
+  const planned = exportable.map((lesson) => lesson.id);
 
   const writeJsonFile = (filePath: string): void => {
     mkdirSync(dirname(filePath), { recursive: true });
@@ -190,7 +245,14 @@ export function exportLessonsToPath(options: {
 
   if (exportable.length === 0) {
     // 不写空文件（用户可能误以为导出成功却没有内容）。
-    return { path: target, format, written: [], skipped };
+    return {
+      path: target,
+      format,
+      written: [],
+      planned: [],
+      skipped,
+      ...(dryRun ? { dryRun: true } : {}),
+    };
   }
 
   try {
@@ -198,13 +260,18 @@ export function exportLessonsToPath(options: {
       // `.json` 或已存在的普通文件 ⇒ 视为文件；其余视为目录（默认文件名固定）。
       const asFile = lower.endsWith('.json') || isFile(target);
       const filePath = asFile ? target : join(target, 'lessons-export.json');
+      if (dryRun) {
+        return {
+          path: filePath,
+          format,
+          written: [],
+          planned,
+          skipped,
+          dryRun: true,
+        };
+      }
       writeJsonFile(filePath);
-      return {
-        path: filePath,
-        format,
-        written: exportable.map((lesson) => lesson.id),
-        skipped,
-      };
+      return { path: filePath, format, written: planned, planned, skipped };
     }
 
     // Markdown
@@ -214,15 +281,42 @@ export function exportLessonsToPath(options: {
           path: target,
           format,
           written: [],
+          planned,
           skipped,
           error: 'md_single_requires_one',
         };
       }
+      if (dryRun) {
+        return {
+          path: target,
+          format,
+          written: [],
+          planned,
+          skipped,
+          dryRun: true,
+        };
+      }
       mkdirSync(dirname(target), { recursive: true });
       writeFileAtomicSync(target, renderLessonTeamFile(exportable[0]));
-      return { path: target, format, written: [exportable[0].id], skipped };
+      return {
+        path: target,
+        format,
+        written: [exportable[0].id],
+        planned,
+        skipped,
+      };
     }
 
+    if (dryRun) {
+      return {
+        path: target,
+        format,
+        written: [],
+        planned,
+        skipped,
+        dryRun: true,
+      };
+    }
     mkdirSync(target, { recursive: true });
     const written: string[] = [];
     for (const lesson of exportable) {
@@ -232,15 +326,17 @@ export function exportLessonsToPath(options: {
       );
       written.push(lesson.id);
     }
-    return { path: target, format, written, skipped };
+    return { path: target, format, written, planned, skipped };
   } catch (err) {
     logger.warn('教训导出写入失败', { target, error: String(err) });
     return {
       path: target,
       format,
       written: [],
+      planned,
       skipped,
       error: 'write_failed',
+      ...(dryRun ? { dryRun: true } : {}),
     };
   }
 }

@@ -560,6 +560,31 @@ describe('createLessonCommand（命令层）', () => {
       );
       expect(badFormat.success).toBe(false);
 
+      // P3-6：dry-run 只预览、不落盘
+      const preview = await cmd.execute(
+        `export "${file}" --dry-run`,
+        {} as never
+      );
+      expect(preview.success).toBe(true);
+      expect((preview.data as { dryRun?: boolean }).dryRun).toBe(true);
+      expect((preview.data as { planned?: number }).planned).toBe(1);
+      expect(String(preview.message)).toContain('[dry-run]');
+      expect(existsSync(file)).toBe(false);
+
+      const badTrigger = await cmd.execute(
+        `export "${file}" --trigger nope`,
+        {} as never
+      );
+      expect(badTrigger.success).toBe(false);
+      expect(String(badTrigger.error)).toContain('--trigger 仅支持');
+
+      const badConfidence = await cmd.execute(
+        `export "${file}" --min-confidence 2`,
+        {} as never
+      );
+      expect(badConfidence.success).toBe(false);
+      expect(String(badConfidence.error)).toContain('0..1');
+
       const exported = await cmd.execute(`export "${file}"`, {} as never);
       expect(exported.success).toBe(true);
       expect((exported.data as { written: number }).written).toBe(1);

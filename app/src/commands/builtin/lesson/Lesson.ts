@@ -29,15 +29,18 @@ import {
   LESSON_DRAFT,
   LESSON_RETIRED,
   LessonStore,
+  renderLessonSection,
+  selectActiveLessons,
   type Lesson,
 } from '@modules/tasks';
 // 项目作用域键（项目根归一）；创建与后续召回必须同源
-import { promptSnippetWorkspaceId } from '@modules/context';
+import { LESSON_ENABLE_ENV, promptSnippetWorkspaceId } from '@modules/context';
 
 const LESSON_USAGE = [
   '用法：',
   '  /lesson                              列出教训台账',
   '  /lesson scan [会话数]                扫描低分轮生成教训草稿（默认 5）',
+  '  /lesson preview                      预览当前项目会注入哪些教训（不改系统提示词）',
   '  /lesson show <id>                    查看教训详情',
   '  /lesson set <id> --correction "…"    补 / 修改「正确做法」（正确做法必须人工撰写）',
   '  /lesson enable <id>                  启用（必须先补 correction；P0 仍不注入）',
@@ -132,6 +135,7 @@ export function createLessonCommand(deps: LessonCommandDeps) {
       if (action === 'list' || action === '') return this.list();
       if (action === 'show') return this.show(payload);
       if (action === 'scan') return this.scan(payload);
+      if (action === 'preview') return this.preview();
       if (action === 'set') return this.set(payload);
       if (action === 'enable') return this.enable(payload);
       if (action === 'disable') return this.disable(payload);
@@ -258,6 +262,34 @@ export function createLessonCommand(deps: LessonCommandDeps) {
           '草稿不含「正确做法」：用 /lesson set <id> --correction "…" 补齐后再 enable。',
         ].join('\n'),
         { created, existing, scannedSessions: scanned }
+      );
+    },
+
+    preview(): CommandResult {
+      const workspaceId = deps.workspaceId();
+      const selected = selectActiveLessons(deps.store.list(), { workspaceId });
+      const rendered = renderLessonSection(selected);
+      const skipLine =
+        rendered.skipped.length > 0
+          ? `；跳过 ${rendered.skipped.length} 条：${rendered.skipped
+              .map((s) => `${s.id}:${s.reason}`)
+              .join('、')}`
+          : '';
+      return ok(
+        [
+          `教训预览（项目 ${workspaceId}）：`,
+          rendered.text
+            ? ''
+            : '  无可用教训（需 lesson_active + 已补 correction + 未过期 + 项目匹配）',
+          ...(rendered.text ? [rendered.text, ''] : []),
+          `注入 ${rendered.injected.length} 条 / ${rendered.text.length} 字符${skipLine}`,
+          `注入还需总开关 ${LESSON_ENABLE_ENV}=1（当前默认关闭）。`,
+        ].join('\n'),
+        {
+          injected: rendered.injected.length,
+          chars: rendered.text.length,
+          skipped: rendered.skipped.length,
+        }
       );
     },
 

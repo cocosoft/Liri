@@ -32,6 +32,7 @@ import type {
   IcaclsRunner,
 } from '../../src/tools/bash/bashWindowsSandbox';
 import type { WinSandboxRunInput, WinSandboxRunResult } from '@modules/sandbox';
+import { PowerShellTool } from '../../src/tools/PowerShellTool/PowerShellTool';
 
 const workDir = mkdtempSync(join(tmpdir(), 'pwsh-win-sandbox-'));
 
@@ -151,6 +152,18 @@ describe('shouldSandboxPowerShell（门控判据）', () => {
         enabled: true,
         bashEnabled: true,
         required: true,
+      })
+    ).toBe(false);
+  });
+
+  // 2026-12-07（N1）：只读命令零写入 ⇒ 即使 bashEnabled 开启也不进写隔离。
+  test('显式只读（required=false）⇒ 即使 bashEnabled 开启也不走写隔离', () => {
+    expect(
+      shouldSandboxPowerShell({
+        platform: 'win32',
+        enabled: true,
+        bashEnabled: true,
+        required: false,
       })
     ).toBe(false);
   });
@@ -395,5 +408,24 @@ describe('runPowerShellInWindowsSandbox', () => {
     if (attempt.kind === 'refused') {
       expect(attempt.message).toContain('CreateProcessAsUser failed');
     }
+  });
+});
+
+describe('PowerShellTool.isReadOnly（2026-12-07 N1）', () => {
+  const tool = new PowerShellTool();
+
+  test('shell 风格只读命令进入只读快车道（不再被写隔离连带拒绝）', () => {
+    expect(tool.isReadOnly({ command: 'git log --oneline -3' })).toBe(true);
+    expect(tool.isReadOnly({ command: 'bun --version' })).toBe(true);
+    expect(tool.isReadOnly({ command: 'git status' })).toBe(true);
+  });
+
+  test('PowerShell 只读 cmdlet 仍按原清单判定', () => {
+    expect(tool.isReadOnly({ command: 'Get-ChildItem' })).toBe(true);
+  });
+
+  test('写命令 / 带写开关的只读命令不算只读', () => {
+    expect(tool.isReadOnly({ command: 'New-Item test.txt' })).toBe(false);
+    expect(tool.isReadOnly({ command: 'git status > out.txt' })).toBe(false);
   });
 });

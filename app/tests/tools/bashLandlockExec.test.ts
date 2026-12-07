@@ -310,6 +310,39 @@ describe('G1-A: 危险/需审批命令强制沙箱（required）', () => {
     expect(spy.calls).toEqual([]);
   });
 
+  // 2026-12-07（N1）：只读命令零写入 ⇒ 不需要写隔离，不能被控制面 Low 连带拒绝。
+  it('exec 层：只读命令（sandboxRequired=false）⇒ 开关开启也直接 plain', async () => {
+    const spy = plainSpy();
+    let helperCalls = 0;
+    const out = await execBashCommand({
+      command: 'git log --oneline -3',
+      env: {},
+      timeoutMs: 1000,
+      maxBufferChars: 1024,
+      sandboxRequired: false,
+      deps: {
+        config: cfg({ bashEnabled: true }),
+        platform: 'linux',
+        detect: async () => AVAILABLE,
+        pathExists: () => true,
+        runHelper: async () => {
+          helperCalls++;
+          return {
+            stdout: 'sandbox-out',
+            stderr: '',
+            exitCode: 0,
+            timedOut: false,
+          };
+        },
+        runPlain: spy.runPlain,
+      },
+    });
+
+    expect(out).toEqual({ stdout: 'plain-out', stderr: '' });
+    expect(helperCalls).toBe(0);
+    expect(spy.calls).toHaveLength(1);
+  });
+
   it('exec 层：sandboxRequired 但能力不可用 + 卡已弹过（approvalSkipped=false）⇒ 降级 plain', async () => {
     const spy = plainSpy();
     const out = await execBashCommand({

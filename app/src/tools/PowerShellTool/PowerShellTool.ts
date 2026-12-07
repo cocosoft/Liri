@@ -47,6 +47,9 @@ import {
   POWERSHELL_DELETION_ALIASES,
   POWERSHELL_ALLOWED_COMMAND_PREFIXES,
   POWERSHELL_READ_ONLY_COMMAND_PATTERNS,
+  // 2026-12-07（N1）：shell 风格只读命令（git log / bun --version …）复用 bash 的单一判据，
+  // 避免 PowerShell 另建一份目录 ⇒ 只读命令不再被写隔离的完整性校验连带拒绝。
+  isReadOnlyBashCommand,
   securityIntegrationService,
 } from '@openliri/infra/security';
 import { SandboxSecurityChecker } from '@modules/sandbox';
@@ -1142,10 +1145,22 @@ export class PowerShellTool extends BaseTool {
   }
 
   override isReadOnly(input?: Record<string, unknown>): boolean {
-    const command = (input?.command as string)?.toLowerCase() || '';
-    return POWERSHELL_READ_ONLY_COMMAND_PATTERNS.some((pattern) =>
-      pattern.test(command)
-    );
+    const raw =
+      typeof input?.['command'] === 'string'
+        ? (input['command'] as string).trim()
+        : '';
+    if (!raw) return false;
+    const command = raw.toLowerCase();
+    if (
+      POWERSHELL_READ_ONLY_COMMAND_PATTERNS.some((pattern) =>
+        pattern.test(command)
+      )
+    ) {
+      return true;
+    }
+    // 2026-12-07（N1）：`git log` / `bun --version` 等 shell 风格只读命令
+    // 走与 bash 同源的判据（含只读参数禁区检查）。
+    return isReadOnlyBashCommand(raw);
   }
 
   override isConcurrencySafe(input?: Record<string, unknown>): boolean {

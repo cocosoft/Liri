@@ -144,6 +144,10 @@ export function isReadOnlyBashCommand(command: string): boolean {
   if (SHELL_OPERATORS.test(command.trim())) return false;
   // P0（2026-11-22）：带写/执行开关的只读命令不算只读（与 checkBashAllowlist 同口径）
   if (findReadonlyArgViolation(command.trim())) return false;
+  // 2026-12-07（N1）：`bun --version` / `node -v` 这类**版本查询**是只读的 ——
+  // 与 `checkBashAllowlist` 的 2.1 档同口径（此前只在 allowlist 里认，isReadOnly 漏掉，
+  // 导致 PowerShell 把它们判成写命令 ⇒ 被写隔离的完整性校验连带拒绝）。
+  if (VERSION_ONLY_QUERY_PATTERN.test(command.trim())) return true;
   if (isGitReadOnlyCommand(command.trim())) return true;
 
   for (const prefix of readOnlyPrefixes) {

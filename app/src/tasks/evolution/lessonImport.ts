@@ -4,13 +4,15 @@
 /**
  * 教训导入（P3-3，2026-12-07）
  *
- * `/lesson import <文件或目录>`：从**外部文件**导入教训到本地台账。
+ * `/lesson import <文件或目录> [--update]`：从**外部文件**导入教训到本地台账。
  * 支持两种格式：
  * - **JSON**：单条对象 / 对象数组 / `{ lessons: [...] }`；
  * - **Markdown**：团队记忆格式（P3-2 `lesson-*.md`，frontmatter + 错误做法/正确做法）。
  *
  * 三条纪律：
  * - **只落草稿**：导入 ≠ 生效；仍需人工补 correction（若缺）并 `/lesson enable`；
+ * - **默认不覆盖**：同 id 已存在 ⇒ 跳过；显式 `--update` 才合并 correction / trigger / confidence，
+ *   且保留本地状态、证据、有效期与使用统计；
  * - **一律项目级**：全局教训必须经 `/lesson promote` 人工批准，导入侧拒绝 `scope=global`；
  * - **校验 fail-closed**：内容红线 / 密钥 / 超长 / 非法 id / 不可读文件 ⇒ 该条跳过，不猜；
  *   外部 `evidence` **不采信**（无法指回本机事件，不落任何"证据"）。
@@ -65,7 +67,17 @@ export interface LessonImportSkippedEntry {
 export interface LessonImportResult {
   /** 新建的草稿 id */
   imported: string[];
+  /** 已存在且按 `--update` 合并成功的 id（保留本地状态与统计） */
+  updated: string[];
   /** 已存在、未覆盖的 id */
+  existing: string[];
+  skipped: LessonImportSkippedEntry[];
+}
+
+/** 单个文件的导入结果（`imported` / `updated` / `existing` 三态互斥） */
+interface LessonImportFileResult {
+  imported: string[];
+  updated: string[];
   existing: string[];
   skipped: LessonImportSkippedEntry[];
 }
@@ -152,19 +164,66 @@ function toDraft(params: {
   };
 }
 
-function clampConfidence(value: unknown): number {
+/** 显式提供的置信度（缺失 ⇒ `undefined`，合并时不覆盖本地值） */
+function explicitConfidence(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.min(1, Math.max(0, value))
-    : LESSON_INITIAL_CONFIDENCE;
+    : undefined;
 }
 
-/** 单个 JSON 条目的规范化与落库 */
+function hasTrigger(trigger: LessonTrigger): boolean {
+  return (
+    (trigger.categories?.length ?? 0) > 0 ||
+    (trigger.tools?.length ?? 0) > 0 ||
+    (trigger.taskTypes?.length ?? 0) > 0 ||
+    (trigger.keywords?.length ?? 0) > 0
+  );
+}
+
+function findLocalLesson(store: LessonStore, id: string): Lesson | undefined {
+  return store.find(id).find((lesson) => lesson.id === id);
+}
+
+/**
+ * `--update` 合并：**只覆盖导入侧显式提供的字段**（correction / trigger / confidence）。
+ *
+ * 状态、证据、有效期与使用统计（hits / positiveOutcomes / 复发 / 反馈时间）全部保留 ——
+ * 外部文件不拥有本地生命周期。
+ */
+function applyImportUpdate(
+  store: LessonStore,
+  local: Lesson,
+  patch: { correction?: string; trigger?: LessonTrigger; confidence?: number }
+): 'updated' | 'existing' {
+  const next: Lesson = {
+    ...local,
+    ...(patch.correction ? { correction: patch.correction } : {}),
+    ...(patch.trigger && hasTrigger(patch.trigger)
+      ? { trigger: patch.trigger }
+      : {}),
+    ...(patch.confidence !== undefined ? { confidence: patch.confidence } : {}),
+  };
+  const changed =
+    next.correction !== local.correction ||
+    next.confidence !== local.confidence ||
+    JSON.stringify(next.trigger) !== JSON.stringify(local.trigger);
+  if (!changed) return 'existing';
+  store.update(next);
+  return 'updated';
+}
+
+/** 单个 JSON 条目的规范化与落库（`update` ⇒ 同 id 合并而非跳过） */
 function importJsonItem(
   item: unknown,
   store: LessonStore,
   workspaceId: string,
-  now: number
-): { id?: string; reason?: LessonImportSkipReason } {
+  now: number,
+  update: boolean
+): {
+  id?: string;
+  outcome?: 'created' | 'updated' | 'existing';
+  reason?: LessonImportSkipReason;
+} {
   if (!item || typeof item !== 'object' || Array.isArray(item)) {
     return { reason: 'invalid' };
   }
@@ -184,18 +243,33 @@ function importJsonItem(
     return { reason: 'unsafe_id' };
   }
   const id = declaredId ?? computeImportedLessonId(mistake, trigger);
+  const confidence = explicitConfidence(raw.confidence);
+
+  const local = findLocalLesson(store, id);
+  if (local) {
+    if (!update) return { id, outcome: 'existing' };
+    return {
+      id,
+      outcome: applyImportUpdate(store, local, {
+        ...(correction ? { correction } : {}),
+        ...(hasTrigger(trigger) ? { trigger } : {}),
+        ...(confidence !== undefined ? { confidence } : {}),
+      }),
+    };
+  }
+
   const draft = toDraft({
     id,
     workspaceId,
     trigger,
     mistake,
     ...(correction ? { correction } : {}),
-    confidence: clampConfidence(raw.confidence),
+    confidence: confidence ?? LESSON_INITIAL_CONFIDENCE,
     now,
   });
   return store.importLesson(draft) === 'created'
-    ? { id }
-    : { id, reason: 'existing' };
+    ? { id, outcome: 'created' }
+    : { id, outcome: 'existing' };
 }
 
 /** JSON 文件：单条 / 数组 / `{ lessons: [...] }` */
@@ -204,12 +278,9 @@ function importJsonFile(
   file: string,
   store: LessonStore,
   workspaceId: string,
-  now: number
-): {
-  imported: string[];
-  existing: string[];
-  skipped: LessonImportSkippedEntry[];
-} {
+  now: number,
+  update: boolean
+): LessonImportFileResult {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -217,6 +288,7 @@ function importJsonFile(
     logger.warn('教训导入 JSON 解析失败', { file, error: String(err) });
     return {
       imported: [],
+      updated: [],
       existing: [],
       skipped: [{ file, reason: 'invalid_json' }],
     };
@@ -235,49 +307,48 @@ function importJsonFile(
   } else {
     return {
       imported: [],
+      updated: [],
       existing: [],
       skipped: [{ file, reason: 'invalid' }],
     };
   }
 
   const imported: string[] = [];
+  const updated: string[] = [];
   const existing: string[] = [];
   const skipped: LessonImportSkippedEntry[] = [];
   for (const item of items) {
-    const outcome = importJsonItem(item, store, workspaceId, now);
-    if (outcome.reason === 'existing') {
-      if (outcome.id) existing.push(outcome.id);
-      continue;
-    }
+    const outcome = importJsonItem(item, store, workspaceId, now, update);
     if (outcome.reason) {
       skipped.push({
         file,
         ...(outcome.id ? { id: outcome.id } : {}),
         reason: outcome.reason,
       });
-    } else if (outcome.id) {
-      imported.push(outcome.id);
+      continue;
     }
+    if (!outcome.id) continue;
+    if (outcome.outcome === 'created') imported.push(outcome.id);
+    else if (outcome.outcome === 'updated') updated.push(outcome.id);
+    else existing.push(outcome.id);
   }
-  return { imported, existing, skipped };
+  return { imported, updated, existing, skipped };
 }
 
-/** Markdown 文件：复用团队记忆格式，导入后一律转项目级草稿 */
+/** Markdown 文件：复用团队记忆格式，导入后一律转项目级草稿（`update` ⇒ 合并） */
 function importMarkdownFile(
   raw: string,
   file: string,
   store: LessonStore,
   workspaceId: string,
-  now: number
-): {
-  imported: string[];
-  existing: string[];
-  skipped: LessonImportSkippedEntry[];
-} {
+  now: number,
+  update: boolean
+): LessonImportFileResult {
   const parsed = parseLessonTeamFile(raw, now);
   if (!parsed.lesson) {
     return {
       imported: [],
+      updated: [],
       existing: [],
       skipped: [{ file, reason: toImportReason(parsed.reason) }],
     };
@@ -286,10 +357,32 @@ function importMarkdownFile(
   if (!correction) {
     return {
       imported: [],
+      updated: [],
       existing: [],
       skipped: [{ file, reason: 'invalid' }],
     };
   }
+
+  const local = findLocalLesson(store, parsed.lesson.id);
+  if (local) {
+    if (!update) {
+      return { imported: [], updated: [], existing: [local.id], skipped: [] };
+    }
+    const outcome = applyImportUpdate(store, local, {
+      correction,
+      ...(hasTrigger(parsed.lesson.trigger)
+        ? { trigger: parsed.lesson.trigger }
+        : {}),
+      confidence: parsed.lesson.confidence,
+    });
+    return {
+      imported: [],
+      updated: outcome === 'updated' ? [local.id] : [],
+      existing: outcome === 'existing' ? [local.id] : [],
+      skipped: [],
+    };
+  }
+
   const status = store.importLesson(
     toDraft({
       id: parsed.lesson.id,
@@ -302,8 +395,8 @@ function importMarkdownFile(
     })
   );
   return status === 'created'
-    ? { imported: [parsed.lesson.id], existing: [], skipped: [] }
-    : { imported: [], existing: [parsed.lesson.id], skipped: [] };
+    ? { imported: [parsed.lesson.id], updated: [], existing: [], skipped: [] }
+    : { imported: [], updated: [], existing: [parsed.lesson.id], skipped: [] };
 }
 
 /** 目标路径 → 待导入文件（目录只取顶层 `.json` / `.md`，按文件名排序保证确定性） */
@@ -336,29 +429,33 @@ function collectImportFiles(target: string): {
 }
 
 /**
- * 从文件 / 目录导入教训（只落**项目级草稿**）。
+ * 从文件 / 目录导入教训（只落**项目级草稿**；`update` ⇒ 同 id 合并）。
  *
  * @param options.path 文件或目录
  * @param options.store 本地台账
  * @param options.workspaceId 当前项目作用域键
+ * @param options.update 同 id 已存在时合并 correction / trigger / confidence
  * @param options.now 当前时间（测试注入）
  */
 export function importLessonsFromPath(options: {
   path: string;
   store: LessonStore;
   workspaceId: string;
+  update?: boolean;
   now?: number;
 }): LessonImportResult {
   const now = options.now ?? Date.now();
   const target = options.path.trim();
+  const update = options.update === true;
   const imported: string[] = [];
+  const updated: string[] = [];
   const existing: string[] = [];
   const skipped: LessonImportSkippedEntry[] = [];
 
   const collected = collectImportFiles(target);
   if (collected.error) {
     skipped.push({ file: target, reason: collected.error });
-    return { imported, existing, skipped };
+    return { imported, updated, existing, skipped };
   }
 
   for (const file of collected.files) {
@@ -371,14 +468,29 @@ export function importLessonsFromPath(options: {
       continue;
     }
     const result = file.toLowerCase().endsWith('.json')
-      ? importJsonFile(raw, file, options.store, options.workspaceId, now)
-      : importMarkdownFile(raw, file, options.store, options.workspaceId, now);
+      ? importJsonFile(
+          raw,
+          file,
+          options.store,
+          options.workspaceId,
+          now,
+          update
+        )
+      : importMarkdownFile(
+          raw,
+          file,
+          options.store,
+          options.workspaceId,
+          now,
+          update
+        );
     imported.push(...result.imported);
+    updated.push(...result.updated);
     existing.push(...result.existing);
     skipped.push(...result.skipped);
   }
 
-  return { imported, existing, skipped };
+  return { imported, updated, existing, skipped };
 }
 
 /** 供命令展示：来源文件名（目录批量导入时避免刷屏完整路径） */

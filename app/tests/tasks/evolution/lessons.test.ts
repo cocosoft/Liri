@@ -506,6 +506,28 @@ describe('createLessonCommand（命令层）', () => {
       expect(store.list()[0].scope).toBe('project');
       expect(store.list()[0].correction).toBe('先定位失败原因');
       expect(String(imported.message)).toContain('导入只落项目级草稿');
+
+      // 默认重复导入不覆盖；--update 才合并
+      writeFileSync(
+        file,
+        JSON.stringify({
+          mistake: '工具失败后继续推进',
+          correction: '更新后的正确做法',
+        }),
+        'utf-8'
+      );
+      const skipped = await cmd.execute(`import "${file}"`, {} as never);
+      expect(skipped.success).toBe(true);
+      expect((skipped.data as { existing: number }).existing).toBe(1);
+      expect(store.list()[0].correction).toBe('先定位失败原因');
+
+      const merged = await cmd.execute(
+        `import "${file}" --update`,
+        {} as never
+      );
+      expect(merged.success).toBe(true);
+      expect((merged.data as { updated: number }).updated).toBe(1);
+      expect(store.list()[0].correction).toBe('更新后的正确做法');
     } finally {
       rmSync(source, { recursive: true, force: true });
     }

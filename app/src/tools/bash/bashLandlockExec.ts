@@ -946,6 +946,21 @@ export async function execBashCommand(
     });
   }
 
+  // 2026-12-07（N1）：**只读命令不需要写隔离** —— 即使全局开关开着也直接 plain。
+  // 真机背景（session_mxcv9h0hbc7e5835f5）：控制面目录被标 Low 后沙箱初始化拒绝，
+  // 连 `git log` / `bun --version` 这类零写入命令也一起被拒，agent 失去只读能力。
+  // 判据只认显式 `false`（BashTool 传 `!isReadOnlyBashCommand`）；缺省 `undefined`
+  // 不推断为只读（其他调用方未声明时保持原有沙箱姿态）。
+  if (input.sandboxRequired === false) {
+    return runPlainFallback({
+      runPlain,
+      command: input.command,
+      options: plainOptions,
+      commandPreview,
+      startedAt,
+    });
+  }
+
   const platform = deps.platform ?? process.platform;
   // 非 Linux 不探测（避免无谓 IO）；capability 留 null ⇒ 判据给出 refuse
   const capability =
@@ -1185,6 +1200,7 @@ export async function execBashCommand(
       );
       throw new AppError(
         `完整性标签自检未通过（${outcome.detail}）⇒ 拒绝执行 bash。` +
+          '该标签通常由 Liri 早前执行写隔离时临时降级、恢复失败/台账被剪除，或从祖先目录继承而来。' +
           '请先在 Medium/High 终端修复标签（icacls "<path>" /setintegritylevel (OI)(CI)Medium）后重试。' +
           '（该 icacls 修复只能由用户在其终端执行；助手侧调用会被安全层拒绝，不要重试）［sandbox_denied: init］',
         ErrorCategory.EXECUTION,

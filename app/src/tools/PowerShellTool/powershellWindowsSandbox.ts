@@ -265,11 +265,13 @@ export function shouldSandboxPowerShell(input: {
   bashEnabled: boolean;
   required?: boolean;
 }): boolean {
-  return (
-    input.platform === 'win32' &&
-    input.enabled &&
-    (input.bashEnabled || input.required === true)
-  );
+  if (input.platform !== 'win32' || !input.enabled) return false;
+  // 2026-12-07（N1）：显式只读命令（`required === false`）不写盘 ⇒ 不需要写隔离。
+  // 真机背景（session_mxcv9h0hbc7e5835f5）：控制面标签为 Low 时沙箱初始化拒绝，
+  // 连 `git log` / `bun --version` 都被拒；只读命令必须能绕开写授权校验。
+  // 缺省 `undefined`（其他调用方未声明）仍沿用 bashEnabled 开关，不在此推断。
+  if (input.required === false) return false;
+  return input.bashEnabled || input.required === true;
 }
 
 /** 沙箱相关配置（由调用方从 `readLandlockConfig()` 取，测试可直接构造） */
@@ -360,6 +362,7 @@ export async function runPowerShellInWindowsSandbox(
       kind: 'refused',
       message:
         `完整性标签自检未通过（${outcome.detail}）⇒ 拒绝执行 powershell。` +
+        '该标签通常由 Liri 早前执行写隔离时临时降级、恢复失败/台账被剪除，或从祖先目录继承而来。' +
         '请先在 Medium/High 终端修复标签（icacls "<path>" /setintegritylevel (OI)(CI)Medium）后重试。' +
         '（该 icacls 修复只能由用户在其终端执行；助手侧调用会被安全层拒绝，不要重试）［sandbox_denied: init］',
     };

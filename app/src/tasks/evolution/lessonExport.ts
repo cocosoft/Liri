@@ -93,8 +93,14 @@ export interface LessonExportFilter {
   projectOnly?: boolean;
   /** 仅保留 `trigger.categories` 命中任一给定类别的教训 */
   triggers?: BadcaseCategory[];
+  /** 仅保留 `trigger.tools` 命中任一给定工具的教训（大小写不敏感） */
+  tools?: string[];
+  /** 仅保留 `trigger.taskTypes` 命中任一给定任务类型的教训（大小写不敏感） */
+  taskTypes?: string[];
   /** 最低置信度（含） */
   minConfidence?: number;
+  /** 最高置信度（含） */
+  maxConfidence?: number;
   now: number;
 }
 
@@ -135,7 +141,7 @@ export function selectExportableLessons(
   });
 }
 
-/** 触发类别 / 置信度收窄（未指定 ⇒ 不影响） */
+/** 触发类别 / 工具 / 任务类型 / 置信度收窄（未指定 ⇒ 不影响） */
 function matchesTriggerAndConfidence(
   lesson: Lesson,
   filter: LessonExportFilter
@@ -146,13 +152,31 @@ function matchesTriggerAndConfidence(
       return false;
     }
   }
+  if (!matchesAny(lesson.trigger.tools, filter.tools)) return false;
+  if (!matchesAny(lesson.trigger.taskTypes, filter.taskTypes)) return false;
   if (
     filter.minConfidence !== undefined &&
     lesson.confidence < filter.minConfidence
   ) {
     return false;
   }
+  if (
+    filter.maxConfidence !== undefined &&
+    lesson.confidence > filter.maxConfidence
+  ) {
+    return false;
+  }
   return true;
+}
+
+/** 触发字段任一命中（未指定筛选 ⇒ true；比较大小写不敏感） */
+function matchesAny(
+  actual: readonly string[] | undefined,
+  wanted: readonly string[] | undefined
+): boolean {
+  if (!wanted || wanted.length === 0) return true;
+  const wantedSet = new Set(wanted.map((value) => value.toLowerCase()));
+  return (actual ?? []).some((value) => wantedSet.has(value.toLowerCase()));
 }
 
 /**
@@ -246,8 +270,14 @@ export function exportLessonsToPath(options: {
   projectOnly?: boolean;
   /** 仅保留 trigger.categories 命中任一给定类别的教训 */
   triggers?: BadcaseCategory[];
+  /** 仅保留 trigger.tools 命中任一给定工具的教训 */
+  tools?: string[];
+  /** 仅保留 trigger.taskTypes 命中任一给定任务类型的教训 */
+  taskTypes?: string[];
   /** 最低置信度（含） */
   minConfidence?: number;
+  /** 最高置信度（含） */
+  maxConfidence?: number;
   /** 只导出指定 id（P3-8） */
   ids?: string[];
   /** 只计算不落盘 */
@@ -272,8 +302,17 @@ export function exportLessonsToPath(options: {
     ...(options.triggers && options.triggers.length > 0
       ? { triggers: options.triggers }
       : {}),
+    ...(options.tools && options.tools.length > 0
+      ? { tools: options.tools }
+      : {}),
+    ...(options.taskTypes && options.taskTypes.length > 0
+      ? { taskTypes: options.taskTypes }
+      : {}),
     ...(options.minConfidence !== undefined
       ? { minConfidence: options.minConfidence }
+      : {}),
+    ...(options.maxConfidence !== undefined
+      ? { maxConfidence: options.maxConfidence }
       : {}),
     now,
   };

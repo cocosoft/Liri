@@ -607,6 +607,20 @@ describe('createLessonCommand（命令层）', () => {
       );
       expect(badFormat.success).toBe(false);
 
+      const badMax = await cmd.execute(
+        `export "${file}" --max-confidence 2`,
+        {} as never
+      );
+      expect(badMax.success).toBe(false);
+      expect(String(badMax.error)).toContain('--max-confidence');
+
+      const missingTool = await cmd.execute(
+        `export "${file}" --tool`,
+        {} as never
+      );
+      expect(missingTool.success).toBe(false);
+      expect(String(missingTool.error)).toContain('--tool');
+
       // P3-6：dry-run 只预览、不落盘
       const preview = await cmd.execute(
         `export "${file}" --dry-run`,

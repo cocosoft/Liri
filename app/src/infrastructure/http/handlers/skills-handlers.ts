@@ -135,6 +135,26 @@ export async function handleSkillQuality(
   }
 }
 
+/**
+ * 2026-12-08（P2 阶段 1）：列出可执行技能包（**只读登记，不执行**）。
+ *
+ * 默认关闭（`EXECUTABLE_SKILLS=false`）⇒ `enabled=false` 且列表为空。
+ * 开启后仅返回清单校验结果；入口脚本不会在此被运行。
+ */
+export async function handleListExecutableSkillPacks(
+  _req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const { loadExecutableSkillPacks } = await import('@modules/skills');
+    const result = loadExecutableSkillPacks();
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(result));
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
 export async function handleListSystemSkills(
   req: http.IncomingMessage,
   res: http.ServerResponse

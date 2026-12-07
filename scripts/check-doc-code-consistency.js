@@ -317,6 +317,8 @@ const REVIEW_GATE_REGISTRY = '.trae/specs/default-off-switches-review-gates.md';
  */
 const REGISTRATION_REQUIRED_FLAGS = [
     ...SAFETY_SWITCHES.filter((s) => s.def === false).map((s) => s.name),
+    // 2026-12-08（P2 阶段 1）：可执行技能包（默认关，仅登记不执行）⇒ 必须登记触发条件。
+    'EXECUTABLE_SKILLS',
     // 2026-11-16：`SELF_VERIFY_PATTERN` 按用户裁定翻转为默认 `true`（登记表 §2 #11 / §2.4.3），
     // 不再是默认关项 ⇒ 从本清单移除（登记表行保留，改为记「已翻转 + 回退方式」）。
 ];

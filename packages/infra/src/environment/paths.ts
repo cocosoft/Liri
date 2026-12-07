@@ -937,6 +937,18 @@ export function resolveVendorSkillsDir(
   return join(resolveUserSkillsDir(env), 'vendor');
 }
 
+/**
+ * 可执行技能包目录（~/.pyapp/skills-executable/，P2，2026-12-08）
+ *
+ * 与 prompt 型技能目录（`~/.pyapp/skills/`）**物理隔离**：仅存放 `skill.json` 包，
+ * 默认关闭（`EXECUTABLE_SKILLS=false`），不参与 prompt 技能注册。
+ */
+export function resolveExecutableSkillsDir(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolvePyappHome(env), 'skills-executable');
+}
+
 // ─── 插件系统路径（~/.pyapp/plugins/，2026-08-06 纳入注册表） ────
 
 /**
@@ -1268,6 +1280,7 @@ export function ensureDataDirectories(
     resolveInboundBaseDir(env),
     resolveUserSkillsDir(env),
     resolveVendorSkillsDir(env),
+    resolveExecutableSkillsDir(env),
     resolvePluginsDir(env),
     resolvePluginsInstalledDir(env),
     resolvePluginsCacheDir(env),

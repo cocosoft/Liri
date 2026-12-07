@@ -543,6 +543,7 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | GET | `/v1/skills` | ✅ | `skillMarketService.getInstalledSkills` |
 | GET | `/v1/skills/usage` | ✅ | 无前端调用方 |
 | GET | `/v1/skills/quality?sessionId=` | ✅ | 无前端调用方 |
+| GET | `/v1/skills/executable` | ✅ | 无前端调用方 |
 | GET | `/v1/skills/system` | ✅ | `skillService.list` |
 | GET | `/v1/skills/system/{id}/content` | ✅ | `skillService.getContent` |
 | GET | `/v1/skills/system/{id}/files/content` | ✅ | `skillService.getFileContent` |

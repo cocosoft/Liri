@@ -84,6 +84,7 @@ import {
   handleImportSkill,
   handleInstallSkill,
   handleListSkills,
+  handleListExecutableSkillPacks,
   handleListSystemSkills,
   handlePinSkill,
   handleRecommendedSkills,
@@ -403,6 +404,11 @@ async function dispatchSkillCollectionRoutes(
   // P1-2：技能质量读数（须在单项 `/v1/skills/{id}` 之前）
   if (method === 'GET' && url === '/v1/skills/usage') {
     await handleSkillUsage(req, res);
+    return true;
+  }
+  // P2 阶段 1：可执行技能包清单（只读登记，默认关闭）
+  if (method === 'GET' && url === '/v1/skills/executable') {
+    await handleListExecutableSkillPacks(req, res);
     return true;
   }
   if (method === 'GET' && url === '/v1/skills/quality') {

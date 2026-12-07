@@ -77,6 +77,20 @@ export interface LessonImportResult {
   skipped: LessonImportSkippedEntry[];
   /** true ⇒ 只预览，未写台账（P3-7） */
   dryRun?: boolean;
+  /** true ⇒ 输出规范化条目到控制台，未写台账（P3-9） */
+  print?: boolean;
+  /** print 时的规范化条目 JSON */
+  content?: string;
+}
+
+/** 一条将被导入的规范化条目（仅用于 `--print` 预览） */
+export interface LessonImportPreviewEntry {
+  id: string;
+  action: 'created' | 'updated' | 'existing';
+  mistake: string;
+  correction?: string;
+  trigger: LessonTrigger;
+  confidence: number;
 }
 
 /** 单个文件的导入结果（`imported` / `updated` / `existing` 三态互斥） */
@@ -198,6 +212,8 @@ interface ImportLessonSink {
   find(id: string): Lesson | undefined;
   create(lesson: Lesson): 'created' | 'existing';
   update(lesson: Lesson): void;
+  /** 记录最终条目（print 预览；其他 sink 为 no-op） */
+  record(lesson: Lesson, action: 'created' | 'updated' | 'existing'): void;
 }
 
 function createStoreSink(store: LessonStore): ImportLessonSink {
@@ -205,6 +221,7 @@ function createStoreSink(store: LessonStore): ImportLessonSink {
     find: (id) => findLocalLesson(store, id),
     create: (lesson) => store.importLesson(lesson),
     update: (lesson) => store.update(lesson),
+    record: () => {},
   };
 }
 
@@ -221,6 +238,42 @@ function createDryRunSink(store: LessonStore): ImportLessonSink {
     },
     update: (lesson) => {
       planned.set(lesson.id, lesson);
+    },
+    record: () => {},
+  };
+}
+
+/** `--print` 的写入面：与 dry-run 同样的覆盖层，并记录规范化条目 */
+function createPrintSink(store: LessonStore): {
+  sink: ImportLessonSink;
+  previews: LessonImportPreviewEntry[];
+} {
+  const planned = new Map<string, Lesson>();
+  const previews: LessonImportPreviewEntry[] = [];
+  return {
+    previews,
+    sink: {
+      find: (id) => planned.get(id) ?? findLocalLesson(store, id),
+      create: (lesson) => {
+        if (planned.has(lesson.id) || findLocalLesson(store, lesson.id)) {
+          return 'existing';
+        }
+        planned.set(lesson.id, lesson);
+        return 'created';
+      },
+      update: (lesson) => {
+        planned.set(lesson.id, lesson);
+      },
+      record: (lesson, action) => {
+        previews.push({
+          id: lesson.id,
+          action,
+          mistake: lesson.mistake,
+          ...(lesson.correction ? { correction: lesson.correction } : {}),
+          trigger: lesson.trigger,
+          confidence: lesson.confidence,
+        });
+      },
     },
   };
 }
@@ -271,8 +324,12 @@ function applyImportUpdate(
     next.correction !== local.correction ||
     next.confidence !== local.confidence ||
     JSON.stringify(next.trigger) !== JSON.stringify(local.trigger);
-  if (!changed) return 'existing';
+  if (!changed) {
+    sink.record(local, 'existing');
+    return 'existing';
+  }
   sink.update(next);
+  sink.record(next, 'updated');
   return 'updated';
 }
 
@@ -281,6 +338,7 @@ function importJsonItem(
   item: unknown,
   sink: ImportLessonSink,
   filter: ImportFilter,
+  ids: ReadonlySet<string> | undefined,
   workspaceId: string,
   now: number,
   update: boolean
@@ -309,6 +367,10 @@ function importJsonItem(
   }
   const id = declaredId ?? computeImportedLessonId(mistake, trigger);
   const confidence = explicitConfidence(raw.confidence);
+  // P3-9：`--ids` 只处理指定 id（不匹配的显式记 filtered_out，便于核对批量来源）
+  if (ids && !ids.has(id)) {
+    return { id, reason: 'filtered_out' };
+  }
 
   const local = sink.find(id);
   // 筛选取值：显式字段优先；更新场景沿用本地值（不因外层文件未写该字段而误判）
@@ -322,7 +384,10 @@ function importJsonItem(
   }
 
   if (local) {
-    if (!update) return { id, outcome: 'existing' };
+    if (!update) {
+      sink.record(local, 'existing');
+      return { id, outcome: 'existing' };
+    }
     return {
       id,
       outcome: applyImportUpdate(sink, local, {
@@ -342,7 +407,9 @@ function importJsonItem(
     confidence: confidence ?? LESSON_INITIAL_CONFIDENCE,
     now,
   });
-  return sink.create(draft) === 'created'
+  const status = sink.create(draft);
+  sink.record(draft, status === 'created' ? 'created' : 'existing');
+  return status === 'created'
     ? { id, outcome: 'created' }
     : { id, outcome: 'existing' };
 }
@@ -353,6 +420,7 @@ function importJsonFile(
   file: string,
   sink: ImportLessonSink,
   filter: ImportFilter,
+  ids: ReadonlySet<string> | undefined,
   workspaceId: string,
   now: number,
   update: boolean
@@ -398,6 +466,7 @@ function importJsonFile(
       item,
       sink,
       filter,
+      ids,
       workspaceId,
       now,
       update
@@ -424,6 +493,7 @@ function importMarkdownFile(
   file: string,
   sink: ImportLessonSink,
   filter: ImportFilter,
+  ids: ReadonlySet<string> | undefined,
   workspaceId: string,
   now: number,
   update: boolean
@@ -447,6 +517,16 @@ function importMarkdownFile(
     };
   }
 
+  // P3-9：`--ids` 只处理指定 id
+  if (ids && !ids.has(parsed.lesson.id)) {
+    return {
+      imported: [],
+      updated: [],
+      existing: [],
+      skipped: [{ file, id: parsed.lesson.id, reason: 'filtered_out' }],
+    };
+  }
+
   const local = sink.find(parsed.lesson.id);
   const effectiveTrigger = hasTrigger(parsed.lesson.trigger)
     ? parsed.lesson.trigger
@@ -462,6 +542,7 @@ function importMarkdownFile(
 
   if (local) {
     if (!update) {
+      sink.record(local, 'existing');
       return { imported: [], updated: [], existing: [local.id], skipped: [] };
     }
     const outcome = applyImportUpdate(sink, local, {
@@ -479,17 +560,17 @@ function importMarkdownFile(
     };
   }
 
-  const status = sink.create(
-    toDraft({
-      id: parsed.lesson.id,
-      workspaceId,
-      trigger: parsed.lesson.trigger,
-      mistake: parsed.lesson.mistake,
-      correction,
-      confidence: parsed.lesson.confidence,
-      now,
-    })
-  );
+  const draft = toDraft({
+    id: parsed.lesson.id,
+    workspaceId,
+    trigger: parsed.lesson.trigger,
+    mistake: parsed.lesson.mistake,
+    correction,
+    confidence: parsed.lesson.confidence,
+    now,
+  });
+  const status = sink.create(draft);
+  sink.record(draft, status === 'created' ? 'created' : 'existing');
   return status === 'created'
     ? { imported: [parsed.lesson.id], updated: [], existing: [], skipped: [] }
     : { imported: [], updated: [], existing: [parsed.lesson.id], skipped: [] };
@@ -534,6 +615,8 @@ function collectImportFiles(target: string): {
  * @param options.dryRun 只预览（不写台账；同批内同 id 语义与真实导入一致）
  * @param options.triggers 仅导入 trigger.categories 命中任一给定类别的条目
  * @param options.minConfidence 仅导入不低于该置信度的条目
+ * @param options.ids 只处理指定 id（P3-9）
+ * @param options.print 输出规范化条目到控制台（不写台账；P3-9）
  * @param options.now 当前时间（测试注入）
  */
 export function importLessonsFromPath(options: {
@@ -544,15 +627,23 @@ export function importLessonsFromPath(options: {
   dryRun?: boolean;
   triggers?: BadcaseCategory[];
   minConfidence?: number;
+  ids?: string[];
+  print?: boolean;
   now?: number;
 }): LessonImportResult {
   const now = options.now ?? Date.now();
   const target = options.path.trim();
   const update = options.update === true;
   const dryRun = options.dryRun === true;
-  const sink = dryRun
-    ? createDryRunSink(options.store)
-    : createStoreSink(options.store);
+  const print = options.print === true;
+  const printSink = print ? createPrintSink(options.store) : null;
+  const sink: ImportLessonSink = printSink
+    ? printSink.sink
+    : dryRun
+      ? createDryRunSink(options.store)
+      : createStoreSink(options.store);
+  const ids =
+    options.ids && options.ids.length > 0 ? new Set(options.ids) : undefined;
   const filter: ImportFilter = {
     ...(options.triggers && options.triggers.length > 0
       ? { triggers: options.triggers }
@@ -565,12 +656,24 @@ export function importLessonsFromPath(options: {
   const updated: string[] = [];
   const existing: string[] = [];
   const skipped: LessonImportSkippedEntry[] = [];
-  const dryRunFlag = dryRun ? { dryRun: true } : {};
+  const buildResult = (): LessonImportResult => ({
+    imported,
+    updated,
+    existing,
+    skipped,
+    ...(dryRun ? { dryRun: true } : {}),
+    ...(print
+      ? {
+          print: true,
+          content: JSON.stringify(printSink?.previews ?? [], null, 2) + '\n',
+        }
+      : {}),
+  });
 
   const collected = collectImportFiles(target);
   if (collected.error) {
     skipped.push({ file: target, reason: collected.error });
-    return { imported, updated, existing, skipped, ...dryRunFlag };
+    return buildResult();
   }
 
   for (const file of collected.files) {
@@ -588,6 +691,7 @@ export function importLessonsFromPath(options: {
           file,
           sink,
           filter,
+          ids,
           options.workspaceId,
           now,
           update
@@ -597,6 +701,7 @@ export function importLessonsFromPath(options: {
           file,
           sink,
           filter,
+          ids,
           options.workspaceId,
           now,
           update
@@ -607,7 +712,7 @@ export function importLessonsFromPath(options: {
     skipped.push(...result.skipped);
   }
 
-  return { imported, updated, existing, skipped, ...dryRunFlag };
+  return buildResult();
 }
 
 /** 供命令展示：来源文件名（目录批量导入时避免刷屏完整路径） */

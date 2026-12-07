@@ -5,12 +5,16 @@
  */
 const zhMisc = {
   chatInspector: {
-    tabContext: "上下文",
+    tabContext: "概览",
     tabTrajectory: "轨迹",
     tabFiles: "文件",
     tabLog: "日志",
     timelineView: "时间线",
     tabSettings: "设置",
+    /** 2026-12-07（IA）：面板常驻状态条 / 概览分区 / 轨迹高级分区 */
+    statusStripHint: "查看上下文详情",
+    parameters: "参数",
+    requestMetrics: "请求指标",
     // PC-6（2026-10-07）：编排模式只读清单（模式注册表 + 装配状态）
     tabPatterns: "模式",
     patternsTitle: "编排模式",
@@ -37,7 +41,6 @@ const zhMisc = {
     collapsePanel: "收起面板",
     scopeSession: "仅当前会话",
     scopeGlobal: "全局默认（影响新对话）",
-    scopeModel: "模型预设（切换模型时自动应用）",
     temperature: "温度 Temperature",
     appliesAfterSave: "保存后生效",
     topP: "多样性 Top P",

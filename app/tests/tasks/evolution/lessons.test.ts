@@ -615,6 +615,32 @@ describe('createLessonCommand（命令层）', () => {
       expect((exported.data as { written: number }).written).toBe(1);
       expect(existsSync(file)).toBe(true);
       expect(String(exported.message)).toContain('/lesson import');
+
+      // P3-8：按 id 打印到控制台，不写文件
+      const printed = await cmd.execute(
+        `export --ids ${id} --print`,
+        {} as never
+      );
+      expect(printed.success).toBe(true);
+      expect((printed.data as { print?: boolean }).print).toBe(true);
+      expect((printed.data as { planned?: number }).planned).toBe(1);
+      expect(String(printed.message)).toContain('[print]');
+      expect(String(printed.message)).toContain(id);
+
+      // 不存在的 id ⇒ 成功但 0 条，并给出 not_found
+      const missingId = await cmd.execute(
+        'export --ids missing-id --print',
+        {} as never
+      );
+      expect(missingId.success).toBe(true);
+      expect(String(missingId.message)).toContain('not_found');
+
+      const printWithPath = await cmd.execute(
+        `export "${file}" --print`,
+        {} as never
+      );
+      expect(printWithPath.success).toBe(false);
+      expect(String(printWithPath.error)).toContain('不接受文件路径');
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }

@@ -98,16 +98,16 @@ export async function outboundFetch(
   const resolution = resolveProxyForUrl(url);
   const merged: FetchInitWithProxy = { ...init };
 
-  if (resolution.proxyUrl && !resolution.bypassed) {
-    if (isBunRuntime()) {
-      merged.proxy = resolution.proxyUrl;
-    } else {
-      logger.debug('出站代理需由环境变量生效（Node 运行时）', {
-        url,
-        proxy: redactProxyUrl(resolution.proxyUrl),
-        source: resolution.source,
-      });
-    }
+  const proxyUrl = resolution.proxyUrl;
+  const proxyApplied = !!proxyUrl && !resolution.bypassed && isBunRuntime();
+  if (proxyApplied && proxyUrl) {
+    merged.proxy = proxyUrl;
+  } else if (proxyUrl && !resolution.bypassed) {
+    logger.debug('出站代理需由环境变量生效（Node 运行时）', {
+      url,
+      proxy: redactProxyUrl(proxyUrl),
+      source: resolution.source,
+    });
   }
 
   try {
@@ -115,6 +115,32 @@ export async function outboundFetch(
   } catch (error) {
     // 超时 / 用户取消不是"通道不可达"：原样抛出，由调用方按 AbortError 处理
     if (error instanceof Error && error.name === 'AbortError') throw error;
+
+    // 2026-12-07（近期会话 `session_mxc03qo0310bf4e002`）：本机系统代理已失效
+    // （`ECONNRESET`，直连正常）⇒ 所有 web_fetch 连续失败。代理属"外部通道"，
+    // 允许**一次**直连兜底（CS03）：成功则继续；仍失败则按直连错误如实上报。
+    if (proxyApplied) {
+      logger.warn('代理通道失败，尝试直连兜底', {
+        url,
+        proxy: redactProxyUrl(proxyUrl ?? ''),
+        transportCode: extractErrorCode(error),
+      });
+      try {
+        return await fetch(url, { ...init } as RequestInit);
+      } catch (directError) {
+        if (directError instanceof Error && directError.name === 'AbortError') {
+          throw directError;
+        }
+        // 直连也失败 ⇒ 仍以**代理侧错误**为准（保留代理来源，便于定位是本机代理问题）；
+        // 直连错误码只进日志，避免把"代理不可用"伪装成"目标不存在"。
+        logger.warn('直连兜底仍失败', {
+          url,
+          directTransportCode: extractErrorCode(directError),
+        });
+        throw new OutboundTransportError(url, resolution, error);
+      }
+    }
+
     throw new OutboundTransportError(url, resolution, error);
   }
 }

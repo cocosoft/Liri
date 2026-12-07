@@ -158,6 +158,49 @@ describe('outboundFetch（统一出站）', () => {
     );
   });
 
+  // 2026-12-07（会话 `session_mxc03qo0310bf4e002`）：本机系统代理 127.0.0.1:17897
+  // 已失效（ECONNRESET），直连正常 ⇒ 之前每次 web_fetch 都直接失败。
+  // 代理属外部通道，允许一次直连兜底（CS03）。
+  it('代理通道 ECONNRESET ⇒ 直连兜底一次并成功', async () => {
+    process.env['HTTPS_PROXY'] = '127.0.0.1:17897';
+    const seenProxy: Array<string | undefined> = [];
+
+    globalThis.fetch = (async (
+      _input: RequestInfo | URL,
+      init?: RequestInit
+    ) => {
+      const proxy = (init as (RequestInit & { proxy?: string }) | undefined)
+        ?.proxy;
+      seenProxy.push(proxy);
+      if (proxy) {
+        const err = new Error('reset');
+        (err as NodeJS.ErrnoException).code = 'ECONNRESET';
+        throw err;
+      }
+      return new Response('direct-ok', { status: 200 });
+    }) as typeof fetch;
+
+    const res = await outboundFetch('https://www.bing.com/search?q=test');
+    expect(await res.text()).toBe('direct-ok');
+    expect(seenProxy).toEqual(['http://127.0.0.1:17897', undefined]);
+  });
+
+  it('代理通道 AbortError ⇒ 不做直连重试（取消语义优先）', async () => {
+    process.env['HTTPS_PROXY'] = '127.0.0.1:9999';
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      const err = new Error('aborted');
+      err.name = 'AbortError';
+      throw err;
+    }) as unknown as typeof fetch;
+
+    await expect(outboundFetch('https://www.bing.com/search')).rejects.toThrow(
+      'aborted'
+    );
+    expect(calls).toBe(1);
+  });
+
   it('连接失败包装为 OutboundTransportError 并带代理来源', async () => {
     process.env['HTTPS_PROXY'] = '127.0.0.1:9999';
     globalThis.fetch = (async () => {

@@ -9,6 +9,18 @@
 
 export { WebFetchTool, createWebFetchTool } from './WebFetchTool/WebFetchTool';
 export {
+  HttpProbeTool,
+  createHttpProbeTool,
+  HTTP_PROBE_ALLOWLIST_ENV,
+  parseHttpProbeAllowlist,
+  isHttpProbeTargetAllowed,
+} from './HttpProbeTool/HttpProbeTool';
+export type {
+  HttpProbeAllowEntry,
+  HttpProbeResult,
+  HttpProbeTargetCheck,
+} from './HttpProbeTool/HttpProbeTool';
+export {
   WebSearchTool,
   createWebSearchTool,
 } from './WebSearchTool/WebSearchTool';

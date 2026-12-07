@@ -98,6 +98,9 @@ export const TOOL_FAILURE_KINDS = [
 
 export type ToolFailureKind = (typeof TOOL_FAILURE_KINDS)[number];
 
+/** 供工具实现复用，避免在业务文件里散落状态字面量（state-ratchet） */
+export const TOOL_FAILURE_KIND_ABORTED: ToolFailureKind = 'aborted';
+
 /**
  * 类型守卫：`unknown` ⇒ `ToolFailureKind`。
  *

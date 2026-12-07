@@ -26,6 +26,8 @@ import {
   // LRO-10（2026-10-26）：空输出判定/文案与 BashTool 同一口径（禁止双轨）
   isEmptyOutput,
   EMPTY_OUTPUT_HINT,
+  // 2026-12-07：显式工作目录与 bash/file 工具同口径展开 `%VAR%` / `${VAR}`
+  expandEnvVarsInPath,
 } from '../utils/ToolUtils';
 import {
   buildPowerShellInvocation,
@@ -34,6 +36,7 @@ import {
 } from './powershellWindowsSandbox';
 import {
   extractPowerShellStatementVerb,
+  isReadOnlyArithmeticExpression,
   isReadOnlyFormatExpression,
   splitPowerShellStatements,
 } from './powerShellStatementParser';
@@ -343,7 +346,9 @@ export function explainPowerShellNotAllowed(
       /\[\s*[A-Za-z_][\w.]*\s*\]\s*::/.test(command) ||
       // G3（2026-11-03）：`'{0} | {1}' -f $a,$b` 一类纯格式化表达式（逐语句判定，
       // 引号外的重定向/管道/命令替换已在 `isReadOnlyFormatExpression` 内排除）
-      statements.some(isReadOnlyFormatExpression);
+      statements.some(isReadOnlyFormatExpression) ||
+      // 2026-12-07：纯算术（`1+1`）同样无副作用，不再误判为空脚本
+      statements.some(isReadOnlyArithmeticExpression);
     if (hasReadOnlyExpression) return null;
     return {
       reason:
@@ -1017,7 +1022,9 @@ export class PowerShellTool extends BaseTool {
       const command = input.command as string;
       const timeout = (input.timeout as number) || 60000;
       const workingDirectory = resolvePowerShellWorkingDirectory(
-        input.workingDirectory as string | undefined,
+        typeof input.workingDirectory === 'string'
+          ? expandEnvVarsInPath(input.workingDirectory)
+          : undefined,
         contextCwdOf(context)
       );
       const executionPolicy = (input.executionPolicy as string) || 'Bypass';

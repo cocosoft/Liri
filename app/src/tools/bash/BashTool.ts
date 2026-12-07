@@ -25,6 +25,9 @@ import {
   EMPTY_OUTPUT_HINT,
   checkPathAccessibility,
   isDirectoryPath,
+  // 2026-12-07（会话取证）：`cwd: "%TEMP%"` 被当作字面目录名 ⇒ 报"工作目录不存在"。
+  // 显式 cwd 与文件工具同口径展开 `%VAR%` / `${VAR}`（未定义时保持原样，由校验给可操作错误）。
+  expandEnvVarsInPath,
 } from '../utils/ToolUtils';
 import type { InterruptBehavior } from '../types/Tool';
 import { ToolTag } from '../types/Tool';
@@ -99,7 +102,10 @@ import {
 } from './bashOutputTruncate';
 // G1-A（2026-09-26）：bash 执行的唯一收敛入口 —— 配置显式开启时在 Landlock 域内执行
 // （G1-C 的顾问性提示已随之收敛到该入口的"普通路径"分支内）
-import { execBashCommand } from './bashLandlockExec';
+import {
+  collectWorkspaceWriteTargetDirs,
+  execBashCommand,
+} from './bashLandlockExec';
 import {
   completeSecuritySystem,
   stripSensitiveEnv,
@@ -672,6 +678,13 @@ export class BashTool extends BaseTool {
         // 2026-11-26（fail-closed 配套）：本命令是否已因"沙箱覆盖"免掉审批卡
         approvalSkipped: sandboxCoversAsk,
         onProgress,
+        // 2026-12-07：由 `execute`（`std` 在作用域内）预先推导，避免下层重新解析命令
+        writeTargetDirs: sandboxRequired
+          ? collectWorkspaceWriteTargetDirs(
+              std.paths,
+              expandEnvVarsInPath(cwd ?? context?.options?.cwd ?? process.cwd())
+            )
+          : undefined,
       });
     } catch (error) {
       // P3-2（复杂度清理）：失败收尾整体外移（**逐字搬迁**，分类/日志/文案不变）
@@ -1278,6 +1291,8 @@ export class BashTool extends BaseTool {
     sandboxRequired: boolean;
     /** 2026-11-26：审批卡是否已因"沙箱覆盖"免掉（执行期无法隔离时按 fail-closed 拒绝） */
     approvalSkipped: boolean;
+    /** 2026-12-07：命令路径推导出的工作区既有目录（Windows 写隔离补授权） */
+    writeTargetDirs?: string[];
     onProgress?: ToolCallProgress<any>;
   }): Promise<ToolResult<unknown>> {
     const {
@@ -1289,6 +1304,7 @@ export class BashTool extends BaseTool {
       startTime,
       sandboxRequired,
       approvalSkipped,
+      writeTargetDirs,
       onProgress,
     } = params;
 
@@ -1322,7 +1338,9 @@ export class BashTool extends BaseTool {
     const execOptions: ExecOptions = {};
 
     if (cwd) {
-      execOptions.cwd = cwd;
+      // 2026-12-07：展开 `%VAR%` / `${VAR}` 后再交给 spawn（否则只在先验时常量展开，
+      // 实际 spawn 仍拿字面 `%TEMP%` ⇒ ENOENT）。
+      execOptions.cwd = expandEnvVarsInPath(cwd);
     } else if (context?.options?.cwd) {
       // G3：cwd 隔离——工具参数未指定 cwd 时，回退上下文 options.cwd
       //（worktree 隔离 / 会话工作目录），使 bash 在隔离目录内执行。
@@ -1342,7 +1360,9 @@ export class BashTool extends BaseTool {
     // `ENOENT … uv_spawn`（导出记录里「未指定 cwd ⇒ 也 ENOENT」的对照实验即此形态）。
     // ⇒ 两种情况一并先验；连 `process.cwd()` 都读不到时按不可用处理（不猜默认目录）。
     const explicitCwd =
-      typeof execOptions.cwd === 'string' ? execOptions.cwd : undefined;
+      typeof execOptions.cwd === 'string'
+        ? expandEnvVarsInPath(execOptions.cwd)
+        : undefined;
     // 显式 cwd 缺省 ⇒ 实际生效的是进程工作目录（读不到时 `safeProcessCwd` 返回 undefined，
     // 交给下方失败分支，不猜默认目录）
     const effectiveCwd = explicitCwd ?? safeProcessCwd();
@@ -1436,6 +1456,9 @@ export class BashTool extends BaseTool {
     const { stdout: rawStdout, stderr: rawStderr } = await execBashCommand({
       command,
       cwd: typeof execOptions.cwd === 'string' ? execOptions.cwd : undefined,
+      ...(writeTargetDirs && writeTargetDirs.length > 0
+        ? { writeTargetDirs }
+        : {}),
       env: mergedEnv,
       timeoutMs: timeout,
       maxBufferChars: maxBuffer,

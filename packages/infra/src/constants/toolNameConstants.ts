@@ -115,6 +115,8 @@ export const TOOL_NAME_CONSTANTS = {
   vfs: 'vfs',
   web_fetch: 'web_fetch',
   web_search: 'web_search',
+  // P0（2026-12-07）：本机/开发 HTTP 探测（默认仅回环），替代被拦截的 curl
+  http_probe: 'http_probe',
   write_project_file: 'write_project_file',
   write_vfs: 'write_vfs',
   worktree: 'worktree',

@@ -84,6 +84,8 @@ export const READ_ONLY_BASE_COMMANDS: ReadonlySet<string> = new Set([
   'md5sum',
   'sha256sum',
   'date',
+  // 2026-12-07（会话取证）：Windows `time /t` 只显示当前时间；非 `/t` 形态由参数级禁区拒绝。
+  'time',
 ]);
 
 // ─── bash：前缀白名单 ────────────────────────────────────────
@@ -110,6 +112,7 @@ export const BASH_READ_ONLY_PREFIX_PATTERNS: readonly RegExp[] = [
   /^sort\b/i,
   /^uniq\b/i,
   /^date\b/i,
+  /^time\b/i,
   /^whoami\b/i,
   /^id\b/i,
   /^uname\b/i,
@@ -659,6 +662,16 @@ function isUnsafeDateArg(arg: string): boolean {
   return !arg.startsWith('-');
 }
 
+/**
+ * `time` 的只读形态（仅 Windows `/t` 显示时间）。
+ *
+ * 无参数（Windows 会进入交互式设置）/ 位置参数（POSIX `time <cmd>` 会执行命令）都不是只读，
+ * 一律交给参数级禁区拒绝，避免把"计时/执行"误当只读。
+ */
+function isReadOnlyTimeInvocation(args: readonly string[]): boolean {
+  return args.length === 1 && (args[0] ?? '').toLowerCase() === '/t';
+}
+
 /** `file` 的 magic 缓存编译开关（会写文件） */
 function isUnsafeFileArg(arg: string): boolean {
   return arg === '-c' || arg === '--compile' || arg === '--compile-only';
@@ -802,6 +815,15 @@ export function findReadonlyArgViolation(
       return violation(
         flags,
         `date 的设置形态（${flags.join(' ')}）会修改系统时间，已拒绝执行。等价只读写法：Windows「date /t」、POSIX「date +%Y-%m-%d」。`
+      );
+    }
+  }
+
+  if (name === 'time') {
+    if (!isReadOnlyTimeInvocation(args)) {
+      return violation(
+        args.length > 0 ? args : ['(无参数)'],
+        'time 只有 Windows「time /t」（显示当前时间）是只读形态；设置时间或 `time <命令>` 会改系统状态/执行命令，已拒绝。等价只读写法：Windows「time /t」；需要计时请由用户在其终端执行。'
       );
     }
   }

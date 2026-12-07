@@ -610,6 +610,17 @@ export async function registerAllSpis(
           sandboxEnforced: governanceConfigManager.getConfig().enforceSandbox,
         },
       }),
+      // P0（2026-12-07）：Windows 控制面完整性巡检 / 自愈（按需动态导入，避免启动图增长）
+      inspectIntegrity: async () => {
+        const { inspectWindowsIntegrityPosture } =
+          await import('@modules/tools/bash/bashWindowsSandbox');
+        return inspectWindowsIntegrityPosture();
+      },
+      repairIntegrity: async () => {
+        const { healWindowsIntegrityPosture } =
+          await import('@modules/tools/bash/bashWindowsSandbox');
+        return healWindowsIntegrityPosture();
+      },
     });
 
     // issue #7（2026-10-29）：把「本次执行是否受内核级约束」写进**启动日志**。
@@ -653,10 +664,8 @@ export async function registerAllSpis(
         const { getLogger: getSandboxLogger } =
           await import('@openliri/infra/monitoring/logs/Logger');
         try {
-          const {
-            cleanupStaleWindowsBashGrants,
-            inspectWindowsIntegrityPosture,
-          } = await import('@modules/tools/bash/bashWindowsSandbox');
+          const { cleanupStaleWindowsBashGrants, healWindowsIntegrityPosture } =
+            await import('@modules/tools/bash/bashWindowsSandbox');
           const cleanup = await cleanupStaleWindowsBashGrants();
           if (cleanup.restored.length > 0 || cleanup.failures.length > 0) {
             getSandboxLogger('sandbox:posture').info(
@@ -667,9 +676,26 @@ export async function registerAllSpis(
               }
             );
           }
+          // P0（2026-12-07）：控制面被误留 Low 时先**自愈**应用自有目录，再巡检。
+          // 项目根等非应用目录仍由用户自行处理；自愈失败只告警，不阻断启动。
+          const heal = await healWindowsIntegrityPosture();
+          if (
+            heal.repaired.length > 0 ||
+            heal.failures.length > 0 ||
+            heal.skipped.length > 0
+          ) {
+            getSandboxLogger('sandbox:posture').info(
+              'windows-integrity-heal（应用控制面）',
+              {
+                repaired: heal.repaired,
+                skipped: heal.skipped,
+                failures: heal.failures,
+              }
+            );
+          }
           // R-04（2026-12-05）：控制面/项目根为 Low ⇒ 显式告警；授权侧 preflight 会拒绝低完整性目标
-          // （fail-closed），直到人工修复标签。
-          const posture = await inspectWindowsIntegrityPosture();
+          // （fail-closed），直到自愈成功或用户修复标签。
+          const posture = heal.posture;
           if (!posture.ok) {
             getSandboxLogger('sandbox:posture').warn(
               'windows-integrity-low：控制面/项目根完整性自检未通过（Low 或标签不可读），已按 fail-closed 拒绝沙箱写授权',
@@ -677,7 +703,7 @@ export async function registerAllSpis(
                 low: posture.low,
                 unreadable: posture.unreadable,
                 repair:
-                  '在 Medium/High 终端执行 icacls "<path>" /setintegritylevel (OI)(CI)Medium',
+                  '应用已尝试自愈控制面；项目根等非应用目录请在 Medium/High 终端执行 icacls "<path>" /setintegritylevel (OI)(CI)Medium',
               }
             );
           }

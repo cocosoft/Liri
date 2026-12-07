@@ -43,6 +43,10 @@ describe('findReadonlyArgViolation：命中写 / 执行型开关', () => {
     ['date -s', 'date -s 2020-01-01'],
     ['date --set', 'date --set=2020-01-01'],
     ['date 位置参数（Windows）', 'date 01/01/2020'],
+    // 2026-12-07（会话取证）：time 只有 `/t` 是只读；交互式设置 / POSIX `time <cmd>` 不是
+    ['time 无参数（Windows 交互式设置）', 'time'],
+    ['time 位置参数（POSIX 执行命令）', 'time ls'],
+    ['time 设置形态', 'time 10:30'],
     ['file -C', 'file -C'],
   ];
 
@@ -78,6 +82,8 @@ describe('findReadonlyArgViolation：不误伤只读形态', () => {
     'date /t',
     'date /T',
     'date /t & time /t',
+    'time /t',
+    'time /T',
     'file package.json',
     // 非守卫面命令：整串里出现 `-exec` / `-o` 等字样也不得误判
     'echo find . -exec',
@@ -116,6 +122,8 @@ describe('消费方同口径：checkBashAllowlist / isReadOnlyBashCommand', () =
     expect(isReadOnlyBashCommand('dir /b *.ts | find /c /v ""')).toBe(true);
     expect(isReadOnlyBashCommand('git log --oneline | head -3')).toBe(true);
     expect(isReadOnlyBashCommand('cat a.txt && dir /b')).toBe(true);
+    // 2026-12-07：`date /t & time /t` 两段都是只读显示命令（此前 time 未登记 ⇒ 误 ask）
+    expect(isReadOnlyBashCommand('date /t & time /t')).toBe(true);
     // 良性重定向剥离后再判（与 checkBashAllowlist 同口径）
     expect(isReadOnlyBashCommand('node -v 2>nul')).toBe(true);
   });

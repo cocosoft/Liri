@@ -27,7 +27,7 @@ import { FileEditTool } from '../FileEditTool/FileEditTool';
 import { GrepTool } from '../GrepTool/GrepTool';
 import { GlobTool } from '../search/GlobTool';
 // J 档（2026-11-23）：Web/检索域已下沉 `@openliri/tool-web`
-import { WebFetchTool } from '@openliri/tool-web';
+import { HttpProbeTool, WebFetchTool } from '@openliri/tool-web';
 import { WebSearchTool } from '@openliri/tool-web';
 // ── 代码理解（LSP / REPL / Notebook） ──
 // D 档（2026-11-22）：代码理解域已下沉 `@openliri/tool-code`
@@ -155,6 +155,8 @@ export const BUILTIN_TOOL_FACTORIES = {
   createGlobTool: () => new GlobTool(),
   createWebFetchTool: () => new WebFetchTool(),
   createWebSearchTool: () => new WebSearchTool(),
+  // P0（2026-12-07）：本机/开发 HTTP 探测（替代被安全门拦截的 curl）
+  createHttpProbeTool: () => new HttpProbeTool(),
   // ── 代码理解 ──
   createLSPTool: () => new LSPToolAdapter(),
   createREPLTool: () => new REPLToolAdapter(),

@@ -17,8 +17,10 @@ import {
   resolveAttachmentsDir,
   resolveOutputDir,
 } from '@openliri/infra/environment';
+import { resolve } from 'node:path';
 import {
   buildBashLandlockPolicy,
+  collectWorkspaceWriteTargetDirs,
   decideBashLandlockGate,
   execBashCommand,
   type LandlockHelperRunner,
@@ -717,5 +719,30 @@ describe('G1-A: Landlock 域内执行（argv 形状 + 成败承接）', () => {
         })),
       })
     ).rejects.toThrow(/ENOENT/);
+  });
+});
+
+/**
+ * 2026-12-07（真机取证）：Windows Low IL 只降 cwd 本体标签，既有子目录仍不可写。
+ * 从命令路径推导"最近已存在的祖先目录"补授权；只接受 cwd 内路径。
+ */
+describe('collectWorkspaceWriteTargetDirs', () => {
+  const repo = resolve(import.meta.dir, '../../..');
+
+  it('工作区内的新叶子路径 ⇒ 取其最近已存在的祖先目录', () => {
+    const dirs = collectWorkspaceWriteTargetDirs(
+      [resolve(repo, 'app/src/__tool_audit_new.ts')],
+      repo
+    );
+    expect(dirs).toContain(resolve(repo, 'app/src'));
+  });
+
+  it('工作区外 / 不存在祖先 ⇒ 不授权（fail-closed）', () => {
+    expect(
+      collectWorkspaceWriteTargetDirs(
+        [resolve(repo, '..', 'outside-workspace', 'x.ts')],
+        repo
+      )
+    ).toEqual([]);
   });
 });

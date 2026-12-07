@@ -176,6 +176,8 @@ export const TOOL_EFFECTS: Record<ToolName, ToolEffect> = {
   worktree: LOCAL,
   web_fetch: NONE,
   web_search: NONE,
+  // P0（2026-12-07）：本机/开发 HTTP 探测（只读；POST 形态由 riskClassFor 收紧为 external）
+  http_probe: NONE,
   write_project_file: LOCAL,
 };
 

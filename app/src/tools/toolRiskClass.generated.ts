@@ -40,6 +40,7 @@ export const TOOL_RISK_CLASSES: Readonly<Record<string, ToolRiskClass>> = {
 export const TOOL_RISK_PER_ACTION: ReadonlySet<string> = new Set([
   'browser',
   'computer_use',
+  'http_probe',
   'notebook',
   'pdf',
   'plan',

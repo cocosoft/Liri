@@ -3,7 +3,7 @@
   "locale": "en-US",
   "generatedBy": "manual translation (T2 tool descriptions)",
   "counts": {
-    "tools": 71
+    "tools": 72
   },
   "descriptions": {
     "agent": "Create a dedicated sub-agent to perform a specific task.",
@@ -74,6 +74,7 @@
     "video_display": "Display/preview videos directly in the chat conversation. MUST call this after generating videos with video_generate to show results to the user. Users cannot open file paths themselves — videos are only visible when you use this tool. Accepts local file paths or URLs. Supports video playback with controls.",
     "video_generate": "Generate videos using AI. Supports text-to-video and image-to-video via FAL.ai (Kling, Runway, MiniMax, etc.).",
     "web_fetch": "Fetch content from a URL. Use to retrieve web page content, API responses, or other HTTP resources.",
+    "http_probe": "Probe a local or explicitly allowed development HTTP service (defaults to loopback 127.0.0.1 / localhost / ::1). Returns status, headers and a truncated body; use it to self-test local backend APIs instead of curl. Set LIRI_HTTP_PROBE_ALLOWLIST for other dev hosts.",
     "web_search": "Search the web for information. Use to find current events, facts, documentation, or any topic that needs up-to-date internet resources.",
     "worktree": "Unified git worktree entry (op dispatch): enter creates and switches to an isolated worktree; exit leaves it (remove=true also deletes the directory).",
     "write_project_file": "Write a file into a project folder. Pass the project ID, a relative path, and the file content. AI outputs are saved to the project folder automatically. Only files inside the project sandbox can be written. When the content already exists in a local file (e.g. an md/html/docx/plan document the AI just generated), pass the source_file path instead of reciting long content — 0 output tokens, no truncation or memory blow-up."

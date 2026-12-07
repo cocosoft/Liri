@@ -188,6 +188,19 @@ export function hasUnquotedChar(statement: string, chars: string): boolean {
  *  2. **引号外**无 `> < | &`（重定向 / 管道 / 调用运算符）；
  *  3. 全文无 `$(`（命令替换，双引号内也会执行 ⇒ 不分引号内外一律排除）。
  */
+/**
+ * 纯算术表达式（2026-12-07 会话取证）。
+ *
+ * `1+1` / `2 * 3.5` 这类无 I/O 的表达式此前被判「脚本没有可执行命令（纯赋值/注释）」⇒
+ * 模型做一次快速自检也被拒。只认数字与 `+ - * / %`，出现引号/管道/重定向/变量一律不放行。
+ */
+export function isReadOnlyArithmeticExpression(statement: string): boolean {
+  const trimmed = statement.trim();
+  if (!trimmed) return false;
+  if (hasUnquotedChar(trimmed, '><|&;`$')) return false;
+  return /^-?\d+(?:\.\d+)?(?:\s*[-+*/%]\s*-?\d+(?:\.\d+)?)+$/.test(trimmed);
+}
+
 export function isReadOnlyFormatExpression(statement: string): boolean {
   const trimmed = statement.trim();
   const quote = trimmed[0];

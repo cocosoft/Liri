@@ -3,9 +3,9 @@
   "generatedBy": "app/scripts/gen-tool-governance.ts",
   "note": "由 gen:tool-governance 生成，勿手改；矩阵是派生结论的快照，不是新的事实源。",
   "counts": {
-    "total": 90,
-    "runtime": 81,
-    "pass": 90,
+    "total": 91,
+    "runtime": 82,
+    "pass": 91,
     "acceptedGap": 0,
     "gap": 0,
     "riskUndeclared": 0
@@ -774,6 +774,36 @@
       "approvalFingerprint": false,
       "checkPermissions": true,
       "checkPermissionsOverridden": true,
+      "getPath": true,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "http_probe",
+      "pack": "web",
+      "category": "network",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "none",
+        "idempotent": true,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "read",
+        "derived": "read",
+        "source": "declared:dynamic"
+      },
+      "readOnly": true,
+      "destructive": false,
+      "concurrencySafe": false,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": true,
+      "checkPermissionsOverridden": false,
       "getPath": true,
       "getPathOverridden": false,
       "resolveFileIoRoot": false,

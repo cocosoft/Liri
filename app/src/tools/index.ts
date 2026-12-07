@@ -473,6 +473,7 @@ export { GlobTool } from './search/GlobTool';
 export { GrepTool } from './GrepTool/GrepTool';
 export { createWebSearchTool } from '@openliri/tool-web';
 export { createWebFetchTool } from '@openliri/tool-web';
+export { createHttpProbeTool } from '@openliri/tool-web';
 export { TimeTool } from '@openliri/tool-task';
 export {
   AgentTool,

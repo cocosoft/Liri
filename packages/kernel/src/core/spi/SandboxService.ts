@@ -193,6 +193,33 @@ export interface ISandboxPort {
   refreshDefaultWorkspacePermissions(): boolean;
   /** 沙箱运行时状态快照（未注册时返回全零快照，见 `SandboxRuntimeStatus`） */
   getRuntimeStatus(): SandboxRuntimeStatus;
+  /**
+   * P0（2026-12-07）：Windows 控制面完整性巡检（只读）。
+   *
+   * 非 Windows / 未注册 ⇒ 返回空结果（`ok: true`），不伪造失败。
+   */
+  inspectIntegrity?(): Promise<SandboxIntegrityReport>;
+  /**
+   * P0（2026-12-07）：Windows 控制面完整性自愈。
+   *
+   * 只修应用自有目录（`~/.pyapp` 控制面）；项目根等非应用目录跳过并如实返回。
+   */
+  repairIntegrity?(): Promise<SandboxIntegrityHealReport>;
+}
+
+/** 完整性巡检结果（语言中立，供 HTTP 直接序列化） */
+export interface SandboxIntegrityReport {
+  ok: boolean;
+  low: Array<{ path: string; source: string }>;
+  unreadable: string[];
+}
+
+/** 完整性自愈结果 */
+export interface SandboxIntegrityHealReport {
+  repaired: string[];
+  skipped: string[];
+  failures: Array<{ path: string; error: string }>;
+  posture: SandboxIntegrityReport;
 }
 
 /** SPI 服务标识符常量 */
@@ -229,6 +256,15 @@ const _proxy: ISandboxPort = {
   refreshDefaultWorkspacePermissions: () =>
     _service?.refreshDefaultWorkspacePermissions() ?? false,
   getRuntimeStatus: () => _service?.getRuntimeStatus() ?? _EMPTY_RUNTIME_STATUS,
+  inspectIntegrity: async () =>
+    _service?.inspectIntegrity?.() ?? { ok: true, low: [], unreadable: [] },
+  repairIntegrity: async () =>
+    _service?.repairIntegrity?.() ?? {
+      repaired: [],
+      skipped: [],
+      failures: [],
+      posture: { ok: true, low: [], unreadable: [] },
+    },
 };
 
 /** 获取沙箱端口（未注册时返回空值语义代理） */

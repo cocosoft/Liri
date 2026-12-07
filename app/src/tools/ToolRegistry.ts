@@ -44,6 +44,62 @@ import { getSectionCacheLocale } from '@openliri/infra/constants';
 import { resolveConfiguredLanguage } from '@openliri/infra/system/i18n/languageProfiles';
 const logger = getLogger('tools:ToolRegistry');
 
+/**
+ * 未知工具名的**最近候选**（INV-EC-A4：拦截/失败必须可行动）。
+ *
+ * 真机（2026-12-07）：模型偶尔用训练语料里的名字（`read_file` / `edit_file`），
+ * 只回 `Tool x not found` 会让它原样重试。这里按「分词集合相同」优先、编辑距离兜底
+ * 给出一个候选；不做模糊自动执行（避免把拼写错误静默路由到错误工具）。
+ */
+export function suggestToolName(
+  input: string,
+  candidates: readonly string[]
+): string | null {
+  const normalize = (value: string) =>
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+  const target = normalize(input);
+  if (!target) return null;
+  const targetTokens = new Set(target.split('_').filter(Boolean));
+
+  const editDistance = (a: string, b: string): number => {
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const next = [i];
+      for (let j = 1; j <= b.length; j++) {
+        next[j] = Math.min(
+          (prev[j] ?? 0) + 1,
+          (next[j - 1] ?? 0) + 1,
+          (prev[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1)
+        );
+      }
+      prev = next;
+    }
+    return prev[b.length] ?? Math.max(a.length, b.length);
+  };
+
+  let best: { name: string; score: number } | null = null;
+  for (const raw of new Set(candidates)) {
+    const candidate = normalize(raw);
+    if (!candidate || candidate === target) continue;
+    const candidateTokens = new Set(candidate.split('_').filter(Boolean));
+    const sameTokens =
+      targetTokens.size === candidateTokens.size &&
+      [...targetTokens].every((token) => candidateTokens.has(token));
+    const distance = editDistance(target, candidate);
+    const threshold = Math.max(
+      2,
+      Math.floor(Math.max(target.length, candidate.length) * 0.34)
+    );
+    if (!sameTokens && distance > threshold) continue;
+    const score = sameTokens ? 0 : distance;
+    if (!best || score < best.score) best = { name: raw, score };
+  }
+  return best?.name ?? null;
+}
+
 export interface ToolSchema {
   name: string;
   description: string;
@@ -552,7 +608,16 @@ export class ToolRegistry {
       // 「（工具执行成功，无输出）… 请勿重复调用」——把「调了个不存在的工具」说成成功。
       // 实测：会话 `session_mw375o4312e5f31d38` 13:21:27Z 的 `edit_file`（真实工具名 `file_edit`）
       // 回执即为此文案，而同一批次里并行的 `file_edit` 才真正改了文件。
-      const notFound = `Tool ${toolCall.toolName} not found`;
+      const suggestion = suggestToolName(toolCall.toolName, [
+        ...this.tools.keys(),
+        ...this.aliases.keys(),
+      ]);
+      const suggestedName = suggestion
+        ? (this.aliases.get(suggestion) ?? suggestion)
+        : null;
+      const notFound = suggestedName
+        ? `Tool ${toolCall.toolName} not found; did you mean "${suggestedName}"?`
+        : `Tool ${toolCall.toolName} not found`;
       return createToolResult(null, {
         success: false,
         error: notFound,

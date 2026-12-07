@@ -212,7 +212,11 @@ export function isSinglePowerShellWrapperCommand(command: string): boolean {
   return trimmed.slice(head[0].length + statement.length).trim() === '';
 }
 
-/** 引号外按 `&&` / `;` / 换行切分；遇 `|` 或单 `&`（后台/分隔）⇒ 空数组（不可委托，fail-closed） */
+/**
+ * 引号外按 `&&` / 单 `&` / `;` / 换行切分；遇 `|`（管道会改变语义）⇒ 空数组（不可委托，fail-closed）。
+ *
+ * 单 `&` 在 cmd 中与 `&&` 同为语句分隔；是否可委托仍由调用方的"只读 cd 前缀 + 单条包裹"判据决定。
+ */
 function splitTopLevelStatements(text: string): string[] {
   const parts: string[] = [];
   let buf = '';
@@ -247,7 +251,14 @@ function splitTopLevelStatements(text: string): string[] {
         i++;
         continue;
       }
-      return [];
+      // 2026-12-07（真机 `session_mxcs0lx8583bdea594`）：cmd 的单 `&` 与 `&&` 同为
+      // 语句分隔符。此前一律判"不可委托" ⇒ `cd X & powershell -Command "…"` 被拒，
+      // 而等价的 `cd X && powershell -Command "…"` 放行（同一意图两种结论）。
+      // 委托边界仍由 `isDelegatedPowerShellCommand` 收紧：前缀只能是只读 `cd`，
+      // 末段只能是单条 PowerShell 包裹；其它形态照旧 fail-closed。
+      parts.push(buf);
+      buf = '';
+      continue;
     }
     if (ch === '|') return [];
     buf += ch;
@@ -275,7 +286,8 @@ function isReadOnlyCdStatement(statement: string): boolean {
  * 同一轮内第二次环境阻塞即触发 `environment_blocked` 中断。
  *
  * 边界（fail-closed）：前缀**只允许** `cd <路径>`；出现管道 / 重定向 / 变量展开 / 其它命令、
- * 或包裹后面还有兄弟段 ⇒ 不委托，维持原 deny。
+ * 或包裹后面还有兄弟段 ⇒ 不委托，维持原 deny。`&&` 与 cmd 的单 `&` 均视为语句分隔
+ * （2026-12-07：两者语义等价，不能再出现"`&&` 放行、`&` 拒绝"的同一意图两种结论）。
  */
 export function isDelegatedPowerShellCommand(command: string): boolean {
   const trimmed = command.trim();

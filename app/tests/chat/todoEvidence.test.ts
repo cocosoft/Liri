@@ -142,4 +142,63 @@ describe('D3：todo 逐项执行证据', () => {
 
     expect(snap.tasks[0].verified).toBe(false);
   });
+
+  // 2026-12-07 回归：原实现把 total 先减 1 再与 evidenceToolCount 比较，
+  // 连续两次 todo_write（中间无任何工具）会算出 delta=1 ⇒ 自报完成被误判为有证据。
+  it('连续两次 todo_write 之间无任何工具 ⇒ 不构成执行证据', () => {
+    const loopState = {
+      pendingTodos: [] as TodoBlockData[],
+      toolTurnCount: 0,
+      totalCompletedToolCount: 1, // 第 1 次 todo_write 自身
+    };
+    const budget = makeDeps(loopState);
+    budget._recordPendingTodo(snapshot([{ id: 'a', status: 'pending' }]));
+
+    loopState.totalCompletedToolCount = 2; // 第 2 次 todo_write 自身
+    const snap = snapshot([{ id: 'a', status: 'completed' }]);
+    budget._recordPendingTodo(snap);
+
+    expect(snap.tasks[0].verified).toBe(false);
+  });
+
+  it('已完成项补证可单向升级：首次 false，后续带合法 cited ⇒ true', () => {
+    const loopState = {
+      pendingTodos: [] as TodoBlockData[],
+      toolTurnCount: 0,
+      totalCompletedToolCount: 1,
+      completedToolCallIds: [] as string[],
+    };
+    const budget = makeDeps(loopState);
+    const first = snapshot([{ id: 'a', status: 'completed' }]);
+    budget._recordPendingTodo(first);
+    expect(first.tasks[0].verified).toBe(false);
+
+    loopState.totalCompletedToolCount = 2;
+    loopState.completedToolCallIds.push('c1');
+    const second = snapshot([
+      { id: 'a', status: 'completed', evidenceToolCallIds: ['c1'] },
+    ]);
+    budget._recordPendingTodo(second);
+
+    expect(second.tasks[0].verified).toBe(true);
+  });
+
+  it('resetRunState 清空证据字段：复用实例不继承上一任务的验证结论', () => {
+    const loopState = {
+      pendingTodos: [] as TodoBlockData[],
+      toolTurnCount: 0,
+      totalCompletedToolCount: 2, // 1 个真实工具 + 本次 todo_write
+    };
+    const budget = makeDeps(loopState);
+    const firstRun = snapshot([{ id: 'a', status: 'completed' }]);
+    budget._recordPendingTodo(firstRun);
+    expect(firstRun.tasks[0].verified).toBe(true);
+
+    budget.resetRunState();
+    loopState.totalCompletedToolCount = 1; // 新 run 仅本次 todo_write 自身
+    const secondRun = snapshot([{ id: 'a', status: 'completed' }]);
+    budget._recordPendingTodo(secondRun);
+
+    expect(secondRun.tasks[0].verified).toBe(false);
+  });
 });

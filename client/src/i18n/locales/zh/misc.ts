@@ -9,6 +9,7 @@ const zhMisc = {
     tabTrajectory: "轨迹",
     tabFiles: "文件",
     tabLog: "日志",
+    timelineView: "时间线",
     tabSettings: "设置",
     // PC-6（2026-10-07）：编排模式只读清单（模式注册表 + 装配状态）
     tabPatterns: "模式",

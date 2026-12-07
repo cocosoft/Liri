@@ -9,6 +9,7 @@ const enMisc = {
     tabTrajectory: "Trajectory",
     tabFiles: "Files",
     tabLog: "Log",
+    timelineView: "Timeline",
     tabSettings: "Settings",
     // PC-6 (2026-10-07): read-only orchestration-pattern catalog (registry + assembly status)
     tabPatterns: "Patterns",

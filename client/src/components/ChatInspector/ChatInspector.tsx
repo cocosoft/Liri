@@ -12,6 +12,7 @@ import {
   useEffect,
   useMemo,
   useDeferredValue,
+  useState,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -23,8 +24,6 @@ import CollapsedBar from "./CollapsedBar";
 import ApiMetricsSection from "./ApiMetricsSection";
 import FilesTab from "./FilesTab";
 import SettingsTab from "./SettingsTab";
-// PC-6（2026-10-07）：编排模式只读清单（`GET /v1/patterns`）
-import PatternsTab from "./PatternsTab";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useChatStore } from "../../stores/chat";
 import { useTrajectoryStore } from "../../stores/chat/trajectoryStore";
@@ -94,19 +93,6 @@ const TABS: { id: InspectorTab; icon: React.ReactNode; labelKey: string }[] = [
     labelKey: "chatInspector.tabFiles",
   },
   {
-    id: "log",
-    // R-3 挂载（2026-08-23）：会话日志面板（LogTab）——从事件流构建的
-    // AI 思考/工具调用/系统事件时间轴
-    icon: (
-      <svg className="w-5 h-5" viewBox="0 0 20 20" fill="currentColor">
-        <path d="M3 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z" />
-        <path d="M3 10a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z" />
-        <path d="M3 15a1 1 0 011-1h8a1 1 0 110 2H4a1 1 0 01-1-1z" />
-      </svg>
-    ),
-    labelKey: "chatInspector.tabLog",
-  },
-  {
     id: "settings",
     // FIX(2026-08-23)：① 手写 cog SVG 的 arc flag 在部分浏览器报 "Expected arc flag"；
     // ② lucide-react 1.25.0 无 Settings 导出（SettingsIcon is not defined）。
@@ -132,24 +118,6 @@ const TABS: { id: InspectorTab; icon: React.ReactNode; labelKey: string }[] = [
     ),
     labelKey: "chatInspector.tabSettings",
   },
-  {
-    // PC-6（2026-10-07）：编排模式只读清单（注册表 + 装配状态；数据源 GET /v1/patterns）
-    id: "patterns",
-    icon: (
-      <svg className="w-5 h-5" viewBox="0 0 20 20" fill="currentColor">
-        <circle cx="5" cy="5" r="2.2" />
-        <circle cx="15" cy="5" r="2.2" />
-        <circle cx="10" cy="15" r="2.2" />
-        <path
-          d="M6.6 6.6l2.8 6.8M13.4 6.6l-2.8 6.8M7.2 5h5.6"
-          stroke="currentColor"
-          strokeWidth="1.2"
-          fill="none"
-        />
-      </svg>
-    ),
-    labelKey: "chatInspector.tabPatterns",
-  },
 ];
 
 // ─── 子组件 ───────────────────────────────────────
@@ -160,6 +128,8 @@ const TABS: { id: InspectorTab; icon: React.ReactNode; labelKey: string }[] = [
 /** 内嵌版轨迹面板（放在 ChatInspector Tab 里的版本，不带外层独立抽屉壳） */
 function TrajectoryTabContentImpl() {
   const { t } = useTranslation();
+  // 2026-12-07：右侧面板压缩——原「日志」Tab 并入轨迹，作为视图切换
+  const [view, setView] = useState<"timeline" | "log">("timeline");
   const currentSession = useSessionStore((s) => s.currentSession);
   const sessionId = currentSession?.id ?? null;
 
@@ -416,195 +386,219 @@ function TrajectoryTabContentImpl() {
             tailSeq: liveTailSeq,
           })}
         </span>
-        {/* P7：导出事件（jsonl） */}
-        <button
-          onClick={() => sessionId && trajectoryService.exportEvents(sessionId)}
-          disabled={!sessionId || events.length === 0}
-          className="px-2 py-0.5 text-[10px] rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
-          title={t("trajectory.header.exportTitle")}
-        >
-          {t("trajectory.header.export")}
-        </button>
-      </div>
-      <TrajectoryPlayer
-        totalRows={flatRows.length}
-        playing={playing}
-        playbackSpeed={playbackSpeed}
-        playbackIndex={playbackIndex}
-        onToggle={togglePlay}
-        onSpeed={setPlaybackSpeed}
-        onSeek={seekPlayback}
-        onPrevTurn={() => jumpTurn(-1)}
-        onNextTurn={() => jumpTurn(1)}
-      />
-      <TrajectoryFilter
-        filter={filter}
-        onChange={setFilter}
-        availableTypes={availableTypes}
-      />
-      {/* P1-4（2026-09-22）只读时间线：与列表使用**同一份过滤后事件**（口径一致） */}
-      <TrajectoryTimeline
-        events={filteredEvents}
-        selectedSeq={selectedSeq}
-        onSelect={selectEvent}
-      />
-      {/* API 指标展示（2026-09-23）：请求级聚合分区 —— 时间线之下、事件列表之上，
-          与过滤后事件同源（口径与时间线/列表一致） */}
-      <ApiMetricsSection events={filteredEvents} />
-      <div
-        ref={flatParentRef}
-        className="flex-1 overflow-y-auto"
-        onScroll={handleTrajectoryScroll}
-      >
-        {/* P1-1（2026-09-22）：向前补页入口（仅当后端 hasEarlier 为真时出现；
-            滚动到顶部也会自动触发，见 handleTrajectoryScroll） */}
-        {hasEarlier && (
-          <div className="p-2 text-center">
-            <button
-              onClick={handleLoadOlder}
-              disabled={loading}
-              className="px-3 py-1.5 text-xs text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded disabled:opacity-40 disabled:cursor-not-allowed"
-              title={t("trajectory.list.loadOlderTitle")}
-            >
-              {loading
-                ? t("trajectory.list.loading")
-                : t("trajectory.list.loadOlder")}
-            </button>
+        <div className="flex items-center gap-2">
+          {/* 时间线 / 日志视图切换（原「日志」Tab 并入轨迹） */}
+          <div className="flex items-center rounded border border-gray-300 dark:border-gray-600 overflow-hidden">
+            {(["timeline", "log"] as const).map((v) => (
+              <button
+                key={v}
+                onClick={() => setView(v)}
+                className={`px-2 py-0.5 text-[10px] transition-colors ${
+                  view === v
+                    ? "bg-blue-500 text-white"
+                    : "text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700"
+                }`}
+              >
+                {v === "timeline"
+                  ? t("chatInspector.timelineView")
+                  : t("chatInspector.tabLog")}
+              </button>
+            ))}
           </div>
-        )}
-        {loading && events.length === 0 ? (
-          <div className="p-4 text-sm text-gray-500 dark:text-gray-400">
-            {t("trajectory.list.loading")}
-          </div>
-        ) : error ? (
-          <div className="p-4 text-sm text-red-600 dark:text-red-400">
-            {t("trajectory.list.loadError", { error })}
-          </div>
-        ) : filteredEvents.length === 0 ? (
-          <div className="p-4 text-sm text-gray-500 dark:text-gray-400">
-            {events.length === 0
-              ? t("trajectory.list.noEvents")
-              : t("trajectory.list.noMatch")}
-          </div>
-        ) : (
-          <div
-            style={{
-              height: rowVirtualizer.getTotalSize(),
-              position: "relative",
-              width: "100%",
-            }}
+          {/* P7：导出事件（jsonl） */}
+          <button
+            onClick={() =>
+              sessionId && trajectoryService.exportEvents(sessionId)
+            }
+            disabled={!sessionId || events.length === 0}
+            className="px-2 py-0.5 text-[10px] rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
+            title={t("trajectory.header.exportTitle")}
           >
-            {rowVirtualizer.getVirtualItems().map((vi) => {
-              const row = flatRows[vi.index];
-              if (!row) return null;
-              // P2-2：本 turn 覆盖的请求编号（无请求 / 非 turn 头 ⇒ undefined，不占位）
-              const rq =
-                row.kind === "turn-header"
-                  ? requestsByTurn.get(row.turn.turn)
-                  : undefined;
-              return (
-                <div
-                  key={vi.key}
-                  data-index={vi.index}
-                  ref={rowVirtualizer.measureElement}
-                  style={{
-                    position: "absolute",
-                    top: 0,
-                    left: 0,
-                    width: "100%",
-                    transform: `translateY(${vi.start}px)`,
-                  }}
+            {t("trajectory.header.export")}
+          </button>
+        </div>
+      </div>
+      {view === "timeline" ? (
+        <>
+          <TrajectoryPlayer
+            totalRows={flatRows.length}
+            playing={playing}
+            playbackSpeed={playbackSpeed}
+            playbackIndex={playbackIndex}
+            onToggle={togglePlay}
+            onSpeed={setPlaybackSpeed}
+            onSeek={seekPlayback}
+            onPrevTurn={() => jumpTurn(-1)}
+            onNextTurn={() => jumpTurn(1)}
+          />
+          <TrajectoryFilter
+            filter={filter}
+            onChange={setFilter}
+            availableTypes={availableTypes}
+          />
+          {/* P1-4（2026-09-22）只读时间线：与列表使用**同一份过滤后事件**（口径一致） */}
+          <TrajectoryTimeline
+            events={filteredEvents}
+            selectedSeq={selectedSeq}
+            onSelect={selectEvent}
+          />
+          {/* API 指标展示（2026-09-23）：请求级聚合分区 —— 时间线之下、事件列表之上，
+          与过滤后事件同源（口径与时间线/列表一致） */}
+          <ApiMetricsSection events={filteredEvents} />
+          <div
+            ref={flatParentRef}
+            className="flex-1 overflow-y-auto"
+            onScroll={handleTrajectoryScroll}
+          >
+            {/* P1-1（2026-09-22）：向前补页入口（仅当后端 hasEarlier 为真时出现；
+            滚动到顶部也会自动触发，见 handleTrajectoryScroll） */}
+            {hasEarlier && (
+              <div className="p-2 text-center">
+                <button
+                  onClick={handleLoadOlder}
+                  disabled={loading}
+                  className="px-3 py-1.5 text-xs text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                  title={t("trajectory.list.loadOlderTitle")}
                 >
-                  {row.kind === "turn-header" ? (
-                    /* Turn 分组头（P1：独立 virtual item，不再使用 sticky）
-                       P1-6（2026-09-22）：整行作为折叠开关（点击折叠/展开该 turn 的事件行） */
-                    <button
-                      type="button"
-                      onClick={() => toggleTurn(row.turn.turn)}
-                      className="w-full px-3 py-1.5 text-[11px] flex items-center gap-2 text-left bg-gray-50/80 dark:bg-gray-900/80 border-b border-gray-100 dark:border-gray-800"
+                  {loading
+                    ? t("trajectory.list.loading")
+                    : t("trajectory.list.loadOlder")}
+                </button>
+              </div>
+            )}
+            {loading && events.length === 0 ? (
+              <div className="p-4 text-sm text-gray-500 dark:text-gray-400">
+                {t("trajectory.list.loading")}
+              </div>
+            ) : error ? (
+              <div className="p-4 text-sm text-red-600 dark:text-red-400">
+                {t("trajectory.list.loadError", { error })}
+              </div>
+            ) : filteredEvents.length === 0 ? (
+              <div className="p-4 text-sm text-gray-500 dark:text-gray-400">
+                {events.length === 0
+                  ? t("trajectory.list.noEvents")
+                  : t("trajectory.list.noMatch")}
+              </div>
+            ) : (
+              <div
+                style={{
+                  height: rowVirtualizer.getTotalSize(),
+                  position: "relative",
+                  width: "100%",
+                }}
+              >
+                {rowVirtualizer.getVirtualItems().map((vi) => {
+                  const row = flatRows[vi.index];
+                  if (!row) return null;
+                  // P2-2：本 turn 覆盖的请求编号（无请求 / 非 turn 头 ⇒ undefined，不占位）
+                  const rq =
+                    row.kind === "turn-header"
+                      ? requestsByTurn.get(row.turn.turn)
+                      : undefined;
+                  return (
+                    <div
+                      key={vi.key}
+                      data-index={vi.index}
+                      ref={rowVirtualizer.measureElement}
+                      style={{
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                        width: "100%",
+                        transform: `translateY(${vi.start}px)`,
+                      }}
                     >
-                      <span className="font-semibold text-blue-600 dark:text-blue-400">
-                        Turn {row.turn.turn}
-                      </span>
-                      <span className="text-gray-400">
-                        {t("trajectory.turn.meta", {
-                          start: row.turn.startSeq,
-                          end: row.turn.endSeq,
-                          count: row.turn.eventCount,
-                        })}
-                      </span>
-                      {row.turn.completed ? (
-                        <span className="text-green-600 dark:text-green-400">
-                          {t("trajectory.turn.completed")}
-                        </span>
-                      ) : row.turn.interrupted ? (
-                        <span className="text-orange-500">
-                          {t("trajectory.turn.interrupted")}
-                        </span>
+                      {row.kind === "turn-header" ? (
+                        /* Turn 分组头（P1：独立 virtual item，不再使用 sticky）
+                       P1-6（2026-09-22）：整行作为折叠开关（点击折叠/展开该 turn 的事件行） */
+                        <button
+                          type="button"
+                          onClick={() => toggleTurn(row.turn.turn)}
+                          className="w-full px-3 py-1.5 text-[11px] flex items-center gap-2 text-left bg-gray-50/80 dark:bg-gray-900/80 border-b border-gray-100 dark:border-gray-800"
+                        >
+                          <span className="font-semibold text-blue-600 dark:text-blue-400">
+                            Turn {row.turn.turn}
+                          </span>
+                          <span className="text-gray-400">
+                            {t("trajectory.turn.meta", {
+                              start: row.turn.startSeq,
+                              end: row.turn.endSeq,
+                              count: row.turn.eventCount,
+                            })}
+                          </span>
+                          {row.turn.completed ? (
+                            <span className="text-green-600 dark:text-green-400">
+                              {t("trajectory.turn.completed")}
+                            </span>
+                          ) : row.turn.interrupted ? (
+                            <span className="text-orange-500">
+                              {t("trajectory.turn.interrupted")}
+                            </span>
+                          ) : (
+                            <span className="text-amber-500">
+                              {t("trajectory.turn.running")}
+                            </span>
+                          )}
+                          {/* P2-2（2026-09-23）：本轮覆盖的请求编号（R#n；compaction 带标记） */}
+                          {rq && (
+                            <span className="text-orange-600 dark:text-orange-400">
+                              {t("trajectory.turn.requestRange", {
+                                range:
+                                  rq.first === rq.last
+                                    ? `R#${rq.first}`
+                                    : `R#${rq.first}~R#${rq.last}`,
+                                compaction: rq.compaction
+                                  ? t("trajectory.turn.requestCompaction")
+                                  : "",
+                              })}
+                            </span>
+                          )}
+                          <span className="ml-auto text-gray-400 dark:text-gray-500 shrink-0">
+                            {isCollapsed(row.turn.turn)
+                              ? t("trajectory.turn.expand")
+                              : t("trajectory.turn.collapse")}
+                          </span>
+                        </button>
                       ) : (
-                        <span className="text-amber-500">
-                          {t("trajectory.turn.running")}
-                        </span>
-                      )}
-                      {/* P2-2（2026-09-23）：本轮覆盖的请求编号（R#n；compaction 带标记） */}
-                      {rq && (
-                        <span className="text-orange-600 dark:text-orange-400">
-                          {t("trajectory.turn.requestRange", {
-                            range:
-                              rq.first === rq.last
-                                ? `R#${rq.first}`
-                                : `R#${rq.first}~R#${rq.last}`,
-                            compaction: rq.compaction
-                              ? t("trajectory.turn.requestCompaction")
-                              : "",
-                          })}
-                        </span>
-                      )}
-                      <span className="ml-auto text-gray-400 dark:text-gray-500 shrink-0">
-                        {isCollapsed(row.turn.turn)
-                          ? t("trajectory.turn.expand")
-                          : t("trajectory.turn.collapse")}
-                      </span>
-                    </button>
-                  ) : (
-                    <>
-                      <TrajectoryRow
-                        event={row.event}
-                        selected={
-                          row.event.seq === selectedSeq ||
-                          vi.index === playbackIndex
-                        }
-                        onClick={() =>
-                          selectEvent(
-                            row.event.seq === selectedSeq
-                              ? null
-                              : row.event.seq,
-                          )
-                        }
-                      />
-                      {/* TB-6（2026-09-23）：详情**不再行内展开**（见本组件末尾的浮层渲染）。
+                        <>
+                          <TrajectoryRow
+                            event={row.event}
+                            selected={
+                              row.event.seq === selectedSeq ||
+                              vi.index === playbackIndex
+                            }
+                            onClick={() =>
+                              selectEvent(
+                                row.event.seq === selectedSeq
+                                  ? null
+                                  : row.event.seq,
+                              )
+                            }
+                          />
+                          {/* TB-6（2026-09-23）：详情**不再行内展开**（见本组件末尾的浮层渲染）。
                           行内展开会把详情高度并入"滚动内容高度"，实测展开时浏览器内部会把
                           `scrollTop` 同步 +Δ（无任何 JS 参与，`overflow-anchor: none` 亦无效）
                           ⇒ 列表整体下滚、被点行随之上移出视口。故改为移出滚动内容流。 */}
-                    </>
-                  )}
-                </div>
-              );
-            })}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {hasMore && !loading && (
+              <div className="p-3 text-center">
+                <button
+                  onClick={loadMore}
+                  className="px-3 py-1.5 text-xs text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded"
+                >
+                  {t("trajectory.list.loadMore")}
+                </button>
+              </div>
+            )}
           </div>
-        )}
-        {hasMore && !loading && (
-          <div className="p-3 text-center">
-            <button
-              onClick={loadMore}
-              className="px-3 py-1.5 text-xs text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded"
-            >
-              {t("trajectory.list.loadMore")}
-            </button>
-          </div>
-        )}
-      </div>
-      {/* TB-6（2026-09-23，方案 B 根治）：详情以**绝对定位浮层**覆盖在列表下沿 —— 移出滚动内容流。
+          {/* TB-6（2026-09-23，方案 B 根治）：详情以**绝对定位浮层**覆盖在列表下沿 —— 移出滚动内容流。
           为什么：实测（探针打桩 `scrollTop` setter + `scrollTo/scrollBy/scrollIntoView/focus` +
           容器 `scroll`/`ResizeObserver`，真实鼠标点击）证明"展开详情 ⇒ 内容高度 +Δ ⇒ `scrollTop` 被
           浏览器内部同步 +Δ"这条路**完全无 JS 参与**，且 `overflow-anchor: none` 无效。既然无法关掉
@@ -612,15 +606,21 @@ function TrajectoryTabContentImpl() {
           不出现"详情挤压列表 ⇒ clientHeight 变小 ⇒ scrollTop 被钳制"（曾实测 −633px）。
           外层 `pointer-events-none`：浮层空白区不挡住列表点击；详情自身已设 `pointer-events-auto`。
           详情内部的 `max-h-[50%]` 仍生效 —— 其包含块是本浮层（`inset-0`，高度确定）⇒ 上限为面板高度一半。 */}
-      <div className="absolute inset-0 z-10 flex flex-col justify-end pointer-events-none">
-        {selectedEvent && (
-          <TrajectoryDetail
-            event={selectedEvent}
-            onClose={() => selectEvent(null)}
-            allEvents={events}
-          />
-        )}
-      </div>
+          <div className="absolute inset-0 z-10 flex flex-col justify-end pointer-events-none">
+            {selectedEvent && (
+              <TrajectoryDetail
+                event={selectedEvent}
+                onClose={() => selectEvent(null)}
+                allEvents={events}
+              />
+            )}
+          </div>
+        </>
+      ) : (
+        <div className="flex-1 overflow-hidden">
+          <LogTab />
+        </div>
+      )}
     </div>
   );
 }
@@ -637,12 +637,8 @@ function TabContentImpl({ tabId }: { tabId: InspectorTab }) {
       return <TrajectoryTabContent />;
     case "files":
       return <FilesTab />;
-    case "log":
-      return <LogTab />;
     case "settings":
       return <SettingsTab />;
-    case "patterns":
-      return <PatternsTab />;
   }
 }
 const TabContent = React.memo(TabContentImpl);

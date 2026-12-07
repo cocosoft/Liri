@@ -499,6 +499,31 @@ describe('createLessonCommand（命令层）', () => {
       expect(missing.success).toBe(false);
       expect(String(missing.error)).toContain('/lesson import');
 
+      // P3-7：dry-run 只预览、不写台账
+      const preview = await cmd.execute(
+        `import "${file}" --dry-run`,
+        {} as never
+      );
+      expect(preview.success).toBe(true);
+      expect((preview.data as { dryRun?: boolean }).dryRun).toBe(true);
+      expect((preview.data as { imported: number }).imported).toBe(1);
+      expect(String(preview.message)).toContain('[dry-run]');
+      expect(store.list()).toHaveLength(0);
+
+      const badTrigger = await cmd.execute(
+        `import "${file}" --trigger nope`,
+        {} as never
+      );
+      expect(badTrigger.success).toBe(false);
+      expect(String(badTrigger.error)).toContain('--trigger 仅支持');
+
+      const badConfidence = await cmd.execute(
+        `import "${file}" --min-confidence 2`,
+        {} as never
+      );
+      expect(badConfidence.success).toBe(false);
+      expect(String(badConfidence.error)).toContain('0..1');
+
       const imported = await cmd.execute(`import "${file}"`, {} as never);
       expect(imported.success).toBe(true);
       expect((imported.data as { imported: number }).imported).toBe(1);

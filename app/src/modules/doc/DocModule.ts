@@ -27,6 +27,7 @@ import {
   detectOfficeCLI,
   buildOfficeCLIMcpConfig,
   getVersionConstraint,
+  resolveNativeBinary,
 } from './detection/OfficeCLIDetector';
 import { parseOfficeCLIError } from './detection/OfficeCLIErrorParser';
 import {
@@ -480,7 +481,9 @@ export class DocModule {
         {
           officecli: buildOfficeCLIMcpConfig({
             installed: true,
-            path: 'officecli',
+            // 修复：原来硬编码 'officecli'，Windows 下 MCP stdio 会 spawn 到
+            // .cmd shim 而 ENOENT。必须用原生二进制绝对路径；解析不到则放弃直连。
+            path: resolveNativeBinary() ?? undefined,
           }) as any,
         }
       );
@@ -502,7 +505,8 @@ export class DocModule {
     try {
       const mcpConfig = buildOfficeCLIMcpConfig({
         installed: true,
-        path: 'officecli',
+        // 同上：使用原生二进制绝对路径，避免 Windows 下 spawn .cmd 失败
+        path: resolveNativeBinary() ?? undefined,
       });
 
       const { getMcpToolsCommandsAndResources } =

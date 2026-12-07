@@ -9,6 +9,7 @@ export {
   detectOfficeCLI,
   buildOfficeCLIMcpConfig,
   getVersionConstraint,
+  resolveNativeBinary,
 } from './detection/OfficeCLIDetector';
 export { parseOfficeCLIError } from './detection/OfficeCLIErrorParser';
 export {

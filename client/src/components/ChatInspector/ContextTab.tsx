@@ -29,29 +29,6 @@ import { useSessionRoundSummaries } from "../../hooks/useSessionRoundSummaries";
 /** 默认上下文窗口大小（模型未加载时使用，与后端 ContextWindowResolver 一致） */
 const DEFAULT_CONTEXT = 200_000;
 
-/**
- * "会产出文件"的工具名集合 — 用于结构化统计文件数 (CS02)。
- *
- * 语义说明（2026-09-26，与后端 `WRITE_TOOLS` 系列的命名对齐）：本集合**不是**后端那个
- * "文件写类"（`file_write` / `file_edit`，语义 = 按文件读写配对 / 写类判定），而是**产物类** ——
- * 凡会写出、生成、转换出文件的工具都算（含 `image_generate` / `pdf` / `tts` 等生成类）。
- * 11 项均已核对为**本仓真实注册名**（`src/tools/**`，含 `utility-io-tools.ts` 的对象字面量声明）
- * ⇒ 与后端同名集合**取值不同属预期**、非漂移；此处改名以消除"同名不同义"的误读。
- */
-const FILE_PRODUCING_TOOLS = new Set([
-  "file_write",
-  "file_edit",
-  "file_copy",
-  "temp_file",
-  "file_convert",
-  "image_generate",
-  "image_svg_generate",
-  "video_generate",
-  "pdf",
-  "tts",
-  "update_soul_or_user",
-]);
-
 /** 从消息列表聚合 Token 用量 */
 function aggregateTokens(messages: Message[]) {
   let totalInput = 0;
@@ -420,27 +397,9 @@ function ContextTab() {
     [messages.length],
   );
 
-  // 基于 blocks 结构化数据统计文件操作数 (CS02)
-  // deliverable 块有 files[] 数组，diff 块有 file 字段，tool_call 块按工具名判断
-  const fileCount = useMemo(
-    () =>
-      messages.filter((m) => {
-        if (m.role !== "assistant") return false;
-        return m.blocks?.some((b) => {
-          if (b.type === "deliverable" && b.deliverableData?.files?.length)
-            return true;
-          if (b.type === "diff" && b.diffData?.file) return true;
-          if (
-            b.type === "tool_call" &&
-            b.toolCall?.name &&
-            FILE_PRODUCING_TOOLS.has(b.toolCall.name)
-          )
-            return true;
-          return false;
-        });
-      }).length,
-    [messages.length],
-  );
+  // 文件计数与文件面板同源（`sessionFiles`），避免"上下文 0 / 文件面板 5"的口径矛盾
+  const sessionFiles = useChatStore((s) => s.sessionFiles);
+  const fileCount = sessionFiles.length;
 
   // 跳转到对应轮次：设置 highlightedRoundId 触发 ChatArea 滚动
   const handleRoundClick = (userMsgId: string) => {

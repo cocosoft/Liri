@@ -89,6 +89,7 @@ const enMisc = {
     aiGeneratesFiles: "AI generates files when needed",
     backToFileList: "Back to file list",
     sessionFiles: "Session Files ({{count}})",
+    readFiles: "Files read by AI",
     clearFileList: "Clear file list",
     contextWindow: "Context Window",
     contextHigh: "⚠ High",

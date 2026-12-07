@@ -42,7 +42,11 @@ const EDIT_TOOLS = new Set([
 ]);
 
 /** 只读文件类工具 */
-const READ_TOOLS = new Set(["file_read", "read_file", "read_project_file"]);
+export const READ_TOOLS = new Set([
+  "file_read",
+  "read_file",
+  "read_project_file",
+]);
 
 /** 搜索类工具 */
 const SEARCH_TOOLS = new Set(["grep", "glob", "web_search", "search_files"]);

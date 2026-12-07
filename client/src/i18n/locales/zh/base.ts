@@ -1014,6 +1014,8 @@ const zhBase = {
     // OfficePreview（Office 文件预览）
     fileLoadFailed: "文件加载失败",
     unsupportedOfficeFormat: "不支持的 Office 格式: {{type}}",
+    legacyOfficeFormat:
+      "旧版 Office 格式（{{ext}}）无法内联预览，请另存为 .docx/.pptx 后再试",
     previewRenderFailed: "预览渲染失败",
     // DocWorkflowProgress（文档工作流进度）
     docAwaitingConfirm: "等待确认",

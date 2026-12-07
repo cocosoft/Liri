@@ -26,6 +26,7 @@ import SettingsTab from "./SettingsTab";
 // PC-6（2026-10-07）：编排模式只读清单（`GET /v1/patterns`）
 import PatternsTab from "./PatternsTab";
 import { useSessionStore } from "../../stores/sessionStore";
+import { useChatStore } from "../../stores/chat";
 import { useTrajectoryStore } from "../../stores/chat/trajectoryStore";
 import { TrajectoryFilter } from "../Trajectory/TrajectoryFilter";
 import { TrajectoryRow } from "../Trajectory/TrajectoryRow";
@@ -657,6 +658,14 @@ function ChatInspector() {
   const setActiveTab = useChatInspectorStore((s) => s.setActiveTab);
   const setPanelWidth = useChatInspectorStore((s) => s.setPanelWidth);
 
+  // 2026-12-07：项目会话需要把 sandbox 目录扫描结果并入文件面板
+  // （`bash` 等通用写路径不会产生 tool_call 结果路径）。切会话 / 流结束 / 分页 / 切 Tab 时刷新。
+  const projectId = useSessionStore((s) => s.currentSession?.projectId);
+  const activeSessionId = useChatStore((s) => s.messages[0]?.session_id);
+  const messageCount = useChatStore((s) => s.messages.length);
+  const isStreaming = useChatStore((s) => s.isStreaming);
+  const syncProjectFiles = useChatStore((s) => s.syncProjectFiles);
+
   const wrapperRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
 
@@ -664,6 +673,19 @@ function ChatInspector() {
     () => TABS.map((tab) => ({ ...tab, label: t(tab.labelKey) })),
     [t],
   );
+
+  // 项目 sandbox 文件同步：会话/消息列表/流状态/当前 Tab 变化时刷新一次（幂等合并）
+  useEffect(() => {
+    if (!projectId) return;
+    void syncProjectFiles(projectId);
+  }, [
+    projectId,
+    activeSessionId,
+    messageCount,
+    isStreaming,
+    activeTab,
+    syncProjectFiles,
+  ]);
 
   // 小屏 (<1024px) 自动收起
   //

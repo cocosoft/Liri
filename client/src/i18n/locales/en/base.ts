@@ -1060,6 +1060,8 @@ const enBase = {
     // OfficePreview
     fileLoadFailed: "Failed to load file",
     unsupportedOfficeFormat: "Unsupported Office format: {{type}}",
+    legacyOfficeFormat:
+      "Legacy Office formats ({{ext}}) cannot be previewed inline. Save as .docx/.pptx and try again.",
     previewRenderFailed: "Preview rendering failed",
     // DocWorkflowProgress
     docAwaitingConfirm: "Awaiting confirmation",

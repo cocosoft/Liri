@@ -12,13 +12,16 @@
  * 纯函数、无 I/O，便于单测。
  */
 
-/** 交付类扩展名（与后端 `WriteProjectFileTool` 自动登记口径一致） */
+/** 交付类扩展名（含旧版 Office：.doc/.ppt/.xls 仍属于可预览/可交付产物） */
 export const DELIVERABLE_EXTENSIONS = [
   ".docx",
+  ".doc",
   ".pptx",
+  ".ppt",
   ".pdf",
   ".html",
   ".xlsx",
+  ".xls",
   ".md",
   ".png",
   ".jpg",

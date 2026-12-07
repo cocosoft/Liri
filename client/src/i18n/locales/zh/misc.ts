@@ -87,6 +87,7 @@ const zhMisc = {
     aiGeneratesFiles: "AI 会在需要时生成文件",
     backToFileList: "返回文件列表",
     sessionFiles: "会话文件 ({{count}})",
+    readFiles: "AI 读取过的文件",
     clearFileList: "清除文件列表",
     contextWindow: "上下文窗口",
     contextHigh: "⚠ 偏高",

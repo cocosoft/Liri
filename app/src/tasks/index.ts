@@ -182,6 +182,7 @@ export type {
 // M2（2026-11-15）：结构化校验 → 批准 → 语料种子导出 / 撤销
 export {
   attributeBadcase,
+  BADCASE_CATEGORIES,
   collectTurnToolObservations,
 } from './evolution/badcaseAttribution';
 export type {

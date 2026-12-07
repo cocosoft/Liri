@@ -16,7 +16,7 @@
  *   `/lesson promote <id> --confirm "…"` 提升为全局教训（P3；全局注入默认关闭）
  *   `/lesson sync`                     与团队记忆目录同步全局教训（P3-2；默认关闭）
  *   `/lesson import <文件或目录> [--update]` 从 JSON / 团队记忆 Markdown 导入（P3-3/5；只落草稿）
- *   `/lesson export <文件或目录>`       导出生效教训（P3-4；JSON 可回灌 import）
+ *   `/lesson export <文件或目录> [--dry-run] [--trigger …] [--min-confidence …]` 导出生效教训（P3-4/P3-6）
  *   `/lesson stats`                    统计（注入 / 正向 / 复发 / 全局）
  *   `/lesson delete <id>`              删除（不可逆）
  *
@@ -28,6 +28,7 @@ import type { LiriEvent } from '@modules/session/types/events';
 import { resolveTeamMemoryDir } from '@openliri/infra/environment';
 import {
   applyLessonRelapses,
+  BADCASE_CATEGORIES,
   buildLearningCandidates,
   buildLessonDrafts,
   collectTurnQualityTimes,
@@ -47,6 +48,7 @@ import {
   importLessonsFromPath,
   isLessonTeamSyncEnabled,
   shortImportFileName,
+  type BadcaseCategory,
   type LessonExportFormat,
   renderLessonSection,
   selectActiveLessons,
@@ -76,9 +78,146 @@ const LESSON_USAGE = [
   '  /lesson sync                         与团队记忆目录同步全局教训（需 LIRI_LESSON_TEAM=1）',
   '  /lesson import <文件或目录> [--update] 从 JSON / 团队记忆 Markdown 导入（默认跳过已存在）',
   '  /lesson export <文件或目录> [--format json|md] [--global|--project]',
+  '      [--dry-run] [--trigger <类别,类别>] [--min-confidence 0..1]',
+  '      仅导出生效且未过期的教训；--dry-run 只预览不写文件',
   '  /lesson stats                        统计（注入 / 正向 / 复发 / 全局）',
   '  /lesson delete <id>                  删除（不可逆）',
 ].join('\n');
+
+/** 导出跳过明细：按原因分组并附 id（P3-6；比逐条 id:reason 更易读） */
+function formatLessonExportSkipped(
+  skipped: readonly { id: string; reason: string }[]
+): string {
+  if (skipped.length === 0) return '';
+  const grouped = new Map<string, string[]>();
+  for (const entry of skipped) {
+    const ids = grouped.get(entry.reason) ?? [];
+    ids.push(entry.id);
+    grouped.set(entry.reason, ids);
+  }
+  const detail = [...grouped.entries()]
+    .map(([reason, ids]) => `${reason} ×${ids.length}（${ids.join('、')}）`)
+    .join('；');
+  return `\n  跳过 ${skipped.length} 条：${detail}`;
+}
+
+/** `/lesson export` 参数解析结果（P3-6；把分支从命令方法里抽出来，保持可读与复杂度上限） */
+interface ParsedLessonExportArgs {
+  target: string;
+  format?: LessonExportFormat;
+  globalOnly: boolean;
+  projectOnly: boolean;
+  dryRun: boolean;
+  triggers: BadcaseCategory[];
+  minConfidence?: number;
+}
+
+function parseLessonExportArgs(
+  parts: readonly string[]
+):
+  | { ok: true; value: ParsedLessonExportArgs }
+  | { ok: false; message: string } {
+  let format: LessonExportFormat | undefined;
+  let globalOnly = false;
+  let projectOnly = false;
+  let dryRun = false;
+  let minConfidence: number | undefined;
+  const triggers: BadcaseCategory[] = [];
+  const pathParts: string[] = [];
+  const categorySet: ReadonlySet<string> = new Set(BADCASE_CATEGORIES);
+
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (part === '--global') {
+      globalOnly = true;
+      continue;
+    }
+    if (part === '--project') {
+      projectOnly = true;
+      continue;
+    }
+    if (part === '--dry-run') {
+      dryRun = true;
+      continue;
+    }
+    if (part === '--format' || part.startsWith('--format=')) {
+      const value =
+        part === '--format' ? parts[i + 1] : part.slice('--format='.length);
+      if (part === '--format') i++;
+      if (value !== 'json' && value !== 'md') {
+        return { ok: false, message: '--format 仅支持 json 或 md' };
+      }
+      format = value;
+      continue;
+    }
+    if (part === '--trigger' || part.startsWith('--trigger=')) {
+      const value =
+        part === '--trigger' ? parts[i + 1] : part.slice('--trigger='.length);
+      if (part === '--trigger') i++;
+      const tokens = (value ?? '')
+        .split(',')
+        .map((token) => token.trim())
+        .filter(Boolean);
+      if (tokens.length === 0) {
+        return {
+          ok: false,
+          message: `--trigger 需要一个归因类别：${BADCASE_CATEGORIES.join(' / ')}`,
+        };
+      }
+      for (const token of tokens) {
+        if (!categorySet.has(token)) {
+          return {
+            ok: false,
+            message: `--trigger 仅支持：${BADCASE_CATEGORIES.join(' / ')}`,
+          };
+        }
+        const category = token as BadcaseCategory;
+        if (!triggers.includes(category)) triggers.push(category);
+      }
+      continue;
+    }
+    if (part === '--min-confidence' || part.startsWith('--min-confidence=')) {
+      const value =
+        part === '--min-confidence'
+          ? parts[i + 1]
+          : part.slice('--min-confidence='.length);
+      if (part === '--min-confidence') i++;
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
+        return {
+          ok: false,
+          message: '--min-confidence 需要 0..1 之间的数字',
+        };
+      }
+      minConfidence = parsed;
+      continue;
+    }
+    pathParts.push(part);
+  }
+
+  if (globalOnly && projectOnly) {
+    return { ok: false, message: '--global 与 --project 不能同时使用' };
+  }
+  const target = unquote(pathParts.join(' '));
+  if (!target) {
+    return {
+      ok: false,
+      message: `用法：/lesson export <文件或目录>\n${LESSON_USAGE}`,
+    };
+  }
+  return {
+    ok: true,
+    value: {
+      target,
+      ...(format ? { format } : {}),
+      globalOnly,
+      projectOnly,
+      dryRun,
+      triggers,
+      ...(minConfidence !== undefined ? { minConfidence } : {}),
+    },
+  };
+}
 
 /** 命令依赖（测试注入；生产用默认实现） */
 export interface LessonCommandDeps {
@@ -626,47 +765,19 @@ export function createLessonCommand(deps: LessonCommandDeps) {
     },
 
     exportLessons(payload: string): CommandResult {
-      const parts = payload.split(/\s+/).filter(Boolean);
-      let format: LessonExportFormat | undefined;
-      let globalOnly = false;
-      let projectOnly = false;
-      const pathParts: string[] = [];
-      for (let i = 0; i < parts.length; i++) {
-        const part = parts[i];
-        if (part === '--global') {
-          globalOnly = true;
-          continue;
-        }
-        if (part === '--project') {
-          projectOnly = true;
-          continue;
-        }
-        if (part === '--format') {
-          const value = parts[i + 1];
-          if (value !== 'json' && value !== 'md') {
-            return fail('--format 仅支持 json 或 md');
-          }
-          format = value;
-          i++;
-          continue;
-        }
-        if (part.startsWith('--format=')) {
-          const value = part.slice('--format='.length);
-          if (value !== 'json' && value !== 'md') {
-            return fail('--format 仅支持 json 或 md');
-          }
-          format = value;
-          continue;
-        }
-        pathParts.push(part);
-      }
-      if (globalOnly && projectOnly) {
-        return fail('--global 与 --project 不能同时使用');
-      }
-      const target = unquote(pathParts.join(' '));
-      if (!target) {
-        return fail(`用法：/lesson export <文件或目录>\n${LESSON_USAGE}`);
-      }
+      const parsed = parseLessonExportArgs(
+        payload.split(/\s+/).filter(Boolean)
+      );
+      if (!parsed.ok) return fail(parsed.message);
+      const {
+        target,
+        format,
+        globalOnly,
+        projectOnly,
+        dryRun,
+        triggers,
+        minConfidence,
+      } = parsed.value;
       const result = exportLessonsToPath({
         path: target,
         store: deps.store,
@@ -674,28 +785,53 @@ export function createLessonCommand(deps: LessonCommandDeps) {
         ...(format ? { format } : {}),
         ...(globalOnly ? { globalOnly: true } : {}),
         ...(projectOnly ? { projectOnly: true } : {}),
+        ...(triggers.length > 0 ? { triggers } : {}),
+        ...(minConfidence !== undefined ? { minConfidence } : {}),
+        ...(dryRun ? { dryRun: true } : {}),
       });
       if (result.error === 'md_single_requires_one') {
         return fail(
-          'Markdown 单文件导出要求恰好 1 条生效教训；请改用目录，或用 --global / --project 收窄'
+          'Markdown 单文件导出要求恰好 1 条生效教训；请改用目录，或用 --global / --project / --trigger / --min-confidence 收窄'
         );
       }
       if (result.error === 'write_failed') {
         return fail(`导出失败：无法写入 ${result.path}`);
       }
-      const skipLine =
-        result.skipped.length > 0
-          ? `\n  跳过 ${result.skipped.length} 条：${result.skipped
-              .map((entry) => `${entry.id}:${entry.reason}`)
-              .join('、')}`
-          : '';
+      const skipLine = formatLessonExportSkipped(result.skipped);
+      const filterHint =
+        '\n可用 --global / --project / --trigger / --min-confidence 调整筛选。';
+      if (result.dryRun) {
+        const metadata = {
+          path: result.path,
+          format: result.format,
+          written: 0,
+          planned: result.planned.length,
+          dryRun: true,
+          skipped: result.skipped.length,
+        };
+        if (result.planned.length === 0) {
+          return ok(
+            `没有符合条件的生效教训（dry-run，未写入文件）${skipLine}${filterHint}`,
+            metadata
+          );
+        }
+        return ok(
+          [
+            `[dry-run] 将导出 ${result.planned.length} 条生效教训到 ${result.path}（${result.format}），未写入文件${skipLine}`,
+            `  ${result.planned.join('、')}`,
+            '去掉 --dry-run 即写入。',
+          ].join('\n'),
+          metadata
+        );
+      }
       if (result.written.length === 0) {
         return ok(
-          `没有符合条件的生效教训（未写入文件）${skipLine}\n可用 --global / --project 调整筛选。`,
+          `没有符合条件的生效教训（未写入文件）${skipLine}${filterHint}`,
           {
             path: result.path,
             format: result.format,
             written: 0,
+            planned: 0,
             skipped: result.skipped.length,
           }
         );
@@ -710,6 +846,7 @@ export function createLessonCommand(deps: LessonCommandDeps) {
           path: result.path,
           format: result.format,
           written: result.written.length,
+          planned: result.planned.length,
           skipped: result.skipped.length,
         }
       );

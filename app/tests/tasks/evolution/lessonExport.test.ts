@@ -214,4 +214,76 @@ describe('exportLessonsToPath（P3-4）', () => {
     expect(result.written).toEqual([]);
     expect(existsSync(join(outDir, 'out.json'))).toBe(false);
   });
+
+  it('dry-run ⇒ 只返回 planned，不创建目录/文件', () => {
+    const store = storeWith([
+      lesson({ id: 'p1' }),
+      lesson({ id: 'nocorr1', correction: undefined }),
+    ]);
+    const outDir = tempDir('lesson-export-dry-');
+    const target = join(outDir, 'nested', 'out.json');
+    const result = exportLessonsToPath({
+      path: target,
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      dryRun: true,
+    });
+    expect(result.dryRun).toBe(true);
+    expect(result.planned).toEqual(['p1']);
+    expect(result.written).toEqual([]);
+    expect(result.skipped.map((entry) => entry.id)).toEqual(['nocorr1']);
+    expect(existsSync(target)).toBe(false);
+    // dry-run 也不应创建父目录
+    expect(existsSync(join(outDir, 'nested'))).toBe(false);
+  });
+
+  it('--trigger / --min-confidence 收窄筛选（trigger 为任一命中）', () => {
+    const store = storeWith([
+      lesson({
+        id: 't1',
+        trigger: { categories: ['tool_failure'] },
+        confidence: 0.8,
+      }),
+      lesson({
+        id: 't2',
+        trigger: { categories: ['retry_loop'] },
+        confidence: 0.3,
+      }),
+      lesson({
+        id: 't3',
+        trigger: { categories: ['retry_loop'] },
+        confidence: 0.9,
+      }),
+    ]);
+    const outDir = tempDir('lesson-export-filter-');
+
+    const byTrigger = exportLessonsToPath({
+      path: join(outDir, 'trigger.json'),
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      triggers: ['retry_loop'],
+    });
+    expect(byTrigger.written.sort()).toEqual(['t2', 't3']);
+
+    const byConfidence = exportLessonsToPath({
+      path: join(outDir, 'confidence.json'),
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      minConfidence: 0.5,
+    });
+    expect(byConfidence.written.sort()).toEqual(['t1', 't3']);
+
+    const both = exportLessonsToPath({
+      path: join(outDir, 'both.json'),
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      triggers: ['retry_loop'],
+      minConfidence: 0.5,
+    });
+    expect(both.written).toEqual(['t3']);
+  });
 });

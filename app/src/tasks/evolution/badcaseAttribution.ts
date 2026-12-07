@@ -22,14 +22,17 @@ import type { LiriEventMap } from '@modules/session/types/eventPayloads';
 /** `turn/quality` 事件载荷（取自事件契约，**不复制形状**） */
 export type TurnQualityPayload = LiriEventMap['turn/quality'];
 
-/** 归因类别（六类；语义见 spec §3-S2 / §5-M10） */
-export type BadcaseCategory =
-  | 'tool_failure'
-  | 'retry_loop'
-  | 'budget_exhausted'
-  | 'verifier_reject'
-  | 'repeated_question'
-  | 'low_value_answer';
+/** 归因类别（六类；语义见 spec §3-S2 / §5-M10）—— 运行时校验与类型共用同一份清单 */
+export const BADCASE_CATEGORIES = [
+  'tool_failure',
+  'retry_loop',
+  'budget_exhausted',
+  'verifier_reject',
+  'repeated_question',
+  'low_value_answer',
+] as const;
+
+export type BadcaseCategory = (typeof BADCASE_CATEGORIES)[number];
 
 /** 该轮的工具观测（由 `assistant/tool_call` + `tool/result` 配对得到） */
 export interface AttributionToolObservation {

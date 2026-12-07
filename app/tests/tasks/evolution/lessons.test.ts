@@ -514,6 +514,20 @@ describe('createLessonCommand（命令层）', () => {
       expect(badIds.success).toBe(false);
       expect(String(badIds.error)).toContain('--ids');
 
+      const badMax = await cmd.execute(
+        `import "${file}" --max-confidence 2`,
+        {} as never
+      );
+      expect(badMax.success).toBe(false);
+      expect(String(badMax.error)).toContain('--max-confidence');
+
+      const missingTaskType = await cmd.execute(
+        `import "${file}" --task-type`,
+        {} as never
+      );
+      expect(missingTaskType.success).toBe(false);
+      expect(String(missingTaskType.error)).toContain('--task-type');
+
       const filtered = await cmd.execute(
         `import "${file}" --ids missing --print`,
         {} as never

@@ -26,6 +26,7 @@ import { renderLessonTeamFile } from './lessonTeamSync';
 import {
   LESSON_ACTIVE,
   LessonStore,
+  matchesLessonTriggerValue,
   type Lesson,
   type LessonTrigger,
 } from './lessons';
@@ -152,8 +153,12 @@ function matchesTriggerAndConfidence(
       return false;
     }
   }
-  if (!matchesAny(lesson.trigger.tools, filter.tools)) return false;
-  if (!matchesAny(lesson.trigger.taskTypes, filter.taskTypes)) return false;
+  if (!matchesLessonTriggerValue(lesson.trigger.tools, filter.tools)) {
+    return false;
+  }
+  if (!matchesLessonTriggerValue(lesson.trigger.taskTypes, filter.taskTypes)) {
+    return false;
+  }
   if (
     filter.minConfidence !== undefined &&
     lesson.confidence < filter.minConfidence
@@ -167,16 +172,6 @@ function matchesTriggerAndConfidence(
     return false;
   }
   return true;
-}
-
-/** 触发字段任一命中（未指定筛选 ⇒ true；比较大小写不敏感） */
-function matchesAny(
-  actual: readonly string[] | undefined,
-  wanted: readonly string[] | undefined
-): boolean {
-  if (!wanted || wanted.length === 0) return true;
-  const wantedSet = new Set(wanted.map((value) => value.toLowerCase()));
-  return (actual ?? []).some((value) => wantedSet.has(value.toLowerCase()));
 }
 
 /**

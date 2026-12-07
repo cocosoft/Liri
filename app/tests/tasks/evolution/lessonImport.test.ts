@@ -480,6 +480,87 @@ describe('importLessonsFromPath（P3-3 / P3-5）', () => {
     expect(store.list()).toHaveLength(1);
   });
 
+  it('--tool / --task-type / --max-confidence 筛选（大小写不敏感）', () => {
+    const source = tempDir('lesson-import-extra-filter-');
+    const file = join(source, 'filter.json');
+    writeFileSync(
+      file,
+      JSON.stringify([
+        {
+          id: 'v1v1v1v1v1v1',
+          mistake: 'a',
+          correction: 'a-ok',
+          trigger: { categories: ['tool_failure'], tools: ['Bash'] },
+          confidence: 0.8,
+        },
+        {
+          id: 'v2v2v2v2v2v2',
+          mistake: 'b',
+          correction: 'b-ok',
+          trigger: { categories: ['retry_loop'], tools: ['powershell'] },
+          confidence: 0.4,
+        },
+        {
+          id: 'v3v3v3v3v3v3',
+          mistake: 'c',
+          correction: 'c-ok',
+          trigger: { categories: ['tool_failure'], taskTypes: ['Coding'] },
+          confidence: 0.9,
+        },
+      ]),
+      'utf-8'
+    );
+
+    const byToolStore = new LessonStore(tempDir('lesson-import-extra-tool-'));
+    const byTool = importLessonsFromPath({
+      path: file,
+      store: byToolStore,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      tools: ['bash'],
+    });
+    expect(byTool.imported).toEqual(['v1v1v1v1v1v1']);
+    expect(byToolStore.list()).toHaveLength(1);
+
+    const byTaskTypeStore = new LessonStore(
+      tempDir('lesson-import-extra-task-')
+    );
+    const byTaskType = importLessonsFromPath({
+      path: file,
+      store: byTaskTypeStore,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      taskTypes: ['coding'],
+    });
+    expect(byTaskType.imported).toEqual(['v3v3v3v3v3v3']);
+
+    const byMaxStore = new LessonStore(tempDir('lesson-import-extra-max-'));
+    const byMax = importLessonsFromPath({
+      path: file,
+      store: byMaxStore,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      maxConfidence: 0.5,
+    });
+    expect(byMax.imported).toEqual(['v2v2v2v2v2v2']);
+
+    const combinedStore = new LessonStore(
+      tempDir('lesson-import-extra-combined-')
+    );
+    const combined = importLessonsFromPath({
+      path: file,
+      store: combinedStore,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      tools: ['BASH', 'PowerShell'],
+      maxConfidence: 0.5,
+    });
+    expect(combined.imported).toEqual(['v2v2v2v2v2v2']);
+    expect(
+      combined.skipped.filter((entry) => entry.reason === 'filtered_out')
+    ).toHaveLength(2);
+  });
+
   it('--print ⇒ 返回规范化条目且不写台账', () => {
     const source = tempDir('lesson-import-print-');
     const file = join(source, 'p.json');

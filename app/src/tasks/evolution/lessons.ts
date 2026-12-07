@@ -65,6 +65,19 @@ export interface LessonTrigger {
   keywords?: string[];
 }
 
+/**
+ * 触发字段任一命中（未指定筛选 ⇒ true；比较大小写不敏感）。
+ * 导出 / 导入筛选共用，避免两份「任一命中」语义漂移。
+ */
+export function matchesLessonTriggerValue(
+  actual: readonly string[] | undefined,
+  wanted: readonly string[] | undefined
+): boolean {
+  if (!wanted || wanted.length === 0) return true;
+  const wantedSet = new Set(wanted.map((value) => value.toLowerCase()));
+  return (actual ?? []).some((value) => wantedSet.has(value.toLowerCase()));
+}
+
 /** 一条结构化证据（不落用户原文） */
 export interface LessonEvidence {
   sessionId: string;

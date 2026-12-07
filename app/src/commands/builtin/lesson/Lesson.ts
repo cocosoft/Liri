@@ -15,7 +15,7 @@
  *   `/lesson confirm <id>`             记录一次正向确认
  *   `/lesson promote <id> --confirm "…"` 提升为全局教训（P3；全局注入默认关闭）
  *   `/lesson sync`                     与团队记忆目录同步全局教训（P3-2；默认关闭）
- *   `/lesson import <文件或目录> [--update] [--dry-run] [--print] [--trigger …] [--min-confidence …] [--ids …]` 从 JSON / 团队记忆 Markdown 导入（P3-3/5/7/9；只落草稿）
+ *   `/lesson import <文件或目录> [--update] [--dry-run] [--print] [--trigger …] [--tool …] [--task-type …] [--min-confidence …] [--max-confidence …] [--ids …]` 从 JSON / 团队记忆 Markdown 导入（P3-3/5/7/9/11；只落草稿）
  *   `/lesson export <文件或目录> [--dry-run] [--trigger …] [--tool …] [--task-type …] [--min-confidence …] [--max-confidence …] [--ids …] [--print]` 导出生效教训（P3-4/P3-6/P3-8/P3-10）
  *   `/lesson stats`                    统计（注入 / 正向 / 复发 / 全局）
  *   `/lesson delete <id>`              删除（不可逆）
@@ -76,7 +76,7 @@ const LESSON_USAGE = [
   '  /lesson confirm <id>                 记录一次正向确认（人工判断，置信度上调）',
   '  /lesson promote <id> --confirm "理由" 提升为全局教训（仅已生效的项目教训；理由必填）',
   '  /lesson sync                         与团队记忆目录同步全局教训（需 LIRI_LESSON_TEAM=1）',
-  '  /lesson import <文件或目录> [--update] [--dry-run] [--print] [--trigger <类别,类别>] [--min-confidence 0..1] [--ids <id,id>]',
+  '  /lesson import <文件或目录> [--update] [--dry-run] [--print] [--trigger <类别,类别>] [--tool <工具,工具>] [--task-type <类型,类型>] [--min-confidence 0..1] [--max-confidence 0..1] [--ids <id,id>]',
   '      从 JSON / 团队记忆 Markdown 导入（默认跳过已存在；--dry-run 只预览；--print 输出规范化条目）',
   '  /lesson export <文件或目录> [--format json|md] [--global|--project]',
   '      [--dry-run] [--trigger <类别,类别>] [--tool <工具,工具>] [--task-type <类型,类型>]',
@@ -335,14 +335,17 @@ function parseLessonExportArgs(
   };
 }
 
-/** `/lesson import` 参数解析结果（P3-7/P3-9） */
+/** `/lesson import` 参数解析结果（P3-7/P3-9/P3-11） */
 interface ParsedLessonImportArgs {
   target: string;
   update: boolean;
   dryRun: boolean;
   print: boolean;
   triggers: BadcaseCategory[];
+  tools: string[];
+  taskTypes: string[];
   minConfidence?: number;
+  maxConfidence?: number;
   ids: string[];
 }
 
@@ -355,7 +358,10 @@ function parseLessonImportArgs(
   let dryRun = false;
   let print = false;
   let minConfidence: number | undefined;
+  let maxConfidence: number | undefined;
   const triggers: BadcaseCategory[] = [];
+  const tools: string[] = [];
+  const taskTypes: string[] = [];
   const ids: string[] = [];
   const pathParts: string[] = [];
 
@@ -415,6 +421,43 @@ function parseLessonImportArgs(
       minConfidence = parsed;
       continue;
     }
+    if (part === '--tool' || part.startsWith('--tool=')) {
+      const value =
+        part === '--tool' ? parts[i + 1] : part.slice('--tool='.length);
+      if (part === '--tool') i++;
+      const parsed = parseTagList('--tool', value);
+      if (typeof parsed === 'string') return { ok: false, message: parsed };
+      for (const tool of parsed) {
+        if (!tools.includes(tool)) tools.push(tool);
+      }
+      continue;
+    }
+    if (part === '--task-type' || part.startsWith('--task-type=')) {
+      const value =
+        part === '--task-type'
+          ? parts[i + 1]
+          : part.slice('--task-type='.length);
+      if (part === '--task-type') i++;
+      const parsed = parseTagList('--task-type', value);
+      if (typeof parsed === 'string') return { ok: false, message: parsed };
+      for (const taskType of parsed) {
+        if (!taskTypes.includes(taskType)) taskTypes.push(taskType);
+      }
+      continue;
+    }
+    if (part === '--max-confidence' || part.startsWith('--max-confidence=')) {
+      const value =
+        part === '--max-confidence'
+          ? parts[i + 1]
+          : part.slice('--max-confidence='.length);
+      if (part === '--max-confidence') i++;
+      const parsed = parseConfidenceValue('--max-confidence', value);
+      if (typeof parsed === 'string') {
+        return { ok: false, message: parsed };
+      }
+      maxConfidence = parsed;
+      continue;
+    }
     pathParts.push(part);
   }
 
@@ -433,8 +476,11 @@ function parseLessonImportArgs(
       dryRun,
       print,
       triggers,
+      tools,
+      taskTypes,
       ids,
       ...(minConfidence !== undefined ? { minConfidence } : {}),
+      ...(maxConfidence !== undefined ? { maxConfidence } : {}),
     },
   };
 }
@@ -940,8 +986,18 @@ export function createLessonCommand(deps: LessonCommandDeps) {
         payload.split(/\s+/).filter(Boolean)
       );
       if (!parsed.ok) return fail(parsed.message);
-      const { target, update, dryRun, print, triggers, minConfidence, ids } =
-        parsed.value;
+      const {
+        target,
+        update,
+        dryRun,
+        print,
+        triggers,
+        tools,
+        taskTypes,
+        minConfidence,
+        maxConfidence,
+        ids,
+      } = parsed.value;
       const result = importLessonsFromPath({
         path: target,
         store: deps.store,
@@ -950,7 +1006,10 @@ export function createLessonCommand(deps: LessonCommandDeps) {
         ...(dryRun ? { dryRun: true } : {}),
         ...(print ? { print: true } : {}),
         ...(triggers.length > 0 ? { triggers } : {}),
+        ...(tools.length > 0 ? { tools } : {}),
+        ...(taskTypes.length > 0 ? { taskTypes } : {}),
         ...(minConfidence !== undefined ? { minConfidence } : {}),
+        ...(maxConfidence !== undefined ? { maxConfidence } : {}),
         ...(ids.length > 0 ? { ids } : {}),
       });
       const skipLine = formatSkippedLine(
@@ -959,7 +1018,7 @@ export function createLessonCommand(deps: LessonCommandDeps) {
           `${shortImportFileName(entry.file)}${entry.id ? `(${entry.id})` : ''}`
       );
       const filterHint =
-        '\n可用 --trigger / --min-confidence / --ids 调整筛选。';
+        '\n可用 --trigger / --tool / --task-type / --min-confidence / --max-confidence / --ids 调整筛选。';
       const metadata = {
         imported: result.imported.length,
         updated: result.updated.length,

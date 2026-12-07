@@ -35,6 +35,7 @@ import {
   LESSON_DRAFT,
   LESSON_INITIAL_CONFIDENCE,
   LessonStore,
+  matchesLessonTriggerValue,
   type Lesson,
   type LessonTrigger,
 } from './lessons';
@@ -278,10 +279,13 @@ function createPrintSink(store: LessonStore): {
   };
 }
 
-/** 导入筛选条件（P3-7；未指定 ⇒ 不筛） */
+/** 导入筛选条件（P3-7/P3-11；未指定 ⇒ 不筛） */
 interface ImportFilter {
   triggers?: BadcaseCategory[];
+  tools?: string[];
+  taskTypes?: string[];
   minConfidence?: number;
+  maxConfidence?: number;
 }
 
 function passesImportFilter(
@@ -295,7 +299,14 @@ function passesImportFilter(
       return false;
     }
   }
+  if (!matchesLessonTriggerValue(trigger.tools, filter.tools)) return false;
+  if (!matchesLessonTriggerValue(trigger.taskTypes, filter.taskTypes)) {
+    return false;
+  }
   if (filter.minConfidence !== undefined && confidence < filter.minConfidence) {
+    return false;
+  }
+  if (filter.maxConfidence !== undefined && confidence > filter.maxConfidence) {
     return false;
   }
   return true;
@@ -614,7 +625,10 @@ function collectImportFiles(target: string): {
  * @param options.update 同 id 已存在时合并 correction / trigger / confidence
  * @param options.dryRun 只预览（不写台账；同批内同 id 语义与真实导入一致）
  * @param options.triggers 仅导入 trigger.categories 命中任一给定类别的条目
+ * @param options.tools 仅导入 trigger.tools 命中任一给定工具的条目（P3-11）
+ * @param options.taskTypes 仅导入 trigger.taskTypes 命中任一给定任务类型的条目（P3-11）
  * @param options.minConfidence 仅导入不低于该置信度的条目
+ * @param options.maxConfidence 仅导入不高于该置信度的条目（P3-11）
  * @param options.ids 只处理指定 id（P3-9）
  * @param options.print 输出规范化条目到控制台（不写台账；P3-9）
  * @param options.now 当前时间（测试注入）
@@ -626,7 +640,10 @@ export function importLessonsFromPath(options: {
   update?: boolean;
   dryRun?: boolean;
   triggers?: BadcaseCategory[];
+  tools?: string[];
+  taskTypes?: string[];
   minConfidence?: number;
+  maxConfidence?: number;
   ids?: string[];
   print?: boolean;
   now?: number;
@@ -648,8 +665,17 @@ export function importLessonsFromPath(options: {
     ...(options.triggers && options.triggers.length > 0
       ? { triggers: options.triggers }
       : {}),
+    ...(options.tools && options.tools.length > 0
+      ? { tools: options.tools }
+      : {}),
+    ...(options.taskTypes && options.taskTypes.length > 0
+      ? { taskTypes: options.taskTypes }
+      : {}),
     ...(options.minConfidence !== undefined
       ? { minConfidence: options.minConfidence }
+      : {}),
+    ...(options.maxConfidence !== undefined
+      ? { maxConfidence: options.maxConfidence }
       : {}),
   };
   const imported: string[] = [];

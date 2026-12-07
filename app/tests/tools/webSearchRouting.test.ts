@@ -11,12 +11,14 @@ import {
   buildCoreUrl,
   buildCrossrefUrl,
   buildOpenAlexUrl,
+  buildSearchCacheKey,
   buildSemanticScholarUrl,
   expandQueryVariants,
   mergeRankedResults,
   parseBaseResults,
   parseCoreResults,
   resolveBingLanguage,
+  resolveChannelTimeoutMs,
   resolveDuckDuckGoRegion,
   resolveSearchQueries,
 } from '@openliri/tool-web/WebSearchTool/WebSearchTool';
@@ -208,5 +210,31 @@ describe('WebSearch P2 — 查询分解', () => {
       ])
     ).toEqual(['元史', '机构', '学者', '期刊', '会议']);
     expect(resolveSearchQueries('元史')).toEqual(['元史']);
+  });
+});
+
+describe('WebSearch 通道超时 / 缓存 key（2026-12-07）', () => {
+  it('网页通道 8s、学术通道 12s，且不超过用户总超时', () => {
+    expect(resolveChannelTimeoutMs('duckduckgo', 30000)).toBe(8000);
+    expect(resolveChannelTimeoutMs('bing', 30000)).toBe(8000);
+    expect(resolveChannelTimeoutMs('openalex', 30000)).toBe(12000);
+    expect(resolveChannelTimeoutMs('semanticscholar', 30000)).toBe(12000);
+    // 用户显式更短的总超时优先
+    expect(resolveChannelTimeoutMs('duckduckgo', 3000)).toBe(3000);
+  });
+
+  it('可用通道集变化 ⇒ 缓存 key 不同（配置 CORE key 后不命中旧快照）', () => {
+    const base = {
+      query: '元史',
+      language: 'zh-CN',
+      maxResults: 10,
+      safeSearch: true,
+      fetchTopN: 0,
+    };
+    const none = buildSearchCacheKey({ ...base, channels: [] });
+    const withCore = buildSearchCacheKey({ ...base, channels: ['core'] });
+    expect(none).not.toBe(withCore);
+    // 同集合稳定（幂等）
+    expect(buildSearchCacheKey({ ...base, channels: ['core'] })).toBe(withCore);
   });
 });

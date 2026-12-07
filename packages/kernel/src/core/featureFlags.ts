@@ -194,6 +194,16 @@ export const FEATURE_FLAGS = {
   PLUGIN_HOST_PROCESS: true,
   /** 技能系统 */
   ENABLE_SKILLS: true,
+  /**
+   * P2（2026-12-08）：**可执行技能包**（`~/.pyapp/skills-executable/<name>/skill.json`）。
+   *
+   * 默认 **false**：关闭时加载器不扫描、接口返回空列表。开启后**仅登记与校验**清单，
+   * **不执行**入口脚本 —— 执行器（沙箱 / 权限 / 审计）需单独评审后再接。
+   * 与 prompt 型技能**物理隔离**（不同目录、不同注册面），不得混入 `skillRegistry`。
+   * 记录：`output/Liri-Skill升级方案-20261208.md` §七；触发条件登记
+   * `.trae/specs/default-off-switches-review-gates.md` §2 #23。
+   */
+  EXECUTABLE_SKILLS: false,
   /** 高级命令 */
   ENABLE_ADVANCED_COMMANDS: false,
   /** 命令管道 */

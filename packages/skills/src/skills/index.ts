@@ -117,4 +117,11 @@ export {
   type SkillAggregateQuality,
   type SkillSessionQuality,
 } from './services/SkillQualityAnalyzer.js';
+export {
+  loadExecutableSkillPacks,
+  parseExecutableSkillPack,
+  type ExecutableSkillPack,
+  type ExecutableSkillPackIssue,
+  type ExecutableSkillPacksResult,
+} from './loaders/executable/ExecutableSkillPackLoader.js';
 export { registerSkillsCommands } from './cli/skills.js';

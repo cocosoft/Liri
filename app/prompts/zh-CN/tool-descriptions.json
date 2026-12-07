@@ -3,7 +3,7 @@
   "locale": "zh-CN",
   "generatedBy": "app/scripts/export-tool-descriptions.ts",
   "counts": {
-    "tools": 72
+    "tools": 73
   },
   "descriptions": {
     "agent": "创建一个专用子代理来执行特定任务",
@@ -58,6 +58,7 @@
     "sessions": "统一的会话管理工具。可列出会话、查询状态、查看历史、派生会话、发送消息以及删除会话。",
     "sessions_yield": "在委派的子代理完成期间，将当前轮次交还给会话，以便等待它们的结果；之后该轮次会带着这些结果继续。这是唯一能交还轮次的工具 —— `sessions` 工具负责管理会话，不能交还轮次。",
     "skill": "技能统一入口（op 分派）：op=\"run\" 执行指定技能（可传 arguments）；op=\"view\" 查看技能内容（SKILL.md / prompt 原文）；op=\"list\" 列出可用技能。省略 op 时按旧的 `skill{name,arguments}` 语义执行（run）。",
+    "skill_run": "在平台沙箱内执行已登记的可执行技能包（~/.pyapp/skills-executable/<name>/skill.json）。默认关闭（EXECUTABLE_SKILLS=false）；启用后每次调用仍需审批。",
     "sleep": "等待/定时唤醒的统一入口（mode 分派）：mode=\"duration\" 本地阻塞等待 durationMs 毫秒（100–300000）；mode=\"wake\" 登记 seconds 秒后自唤醒并续跑本会话（非阻塞，需会话上下文）；mode=\"until\" 登记在指定 ISO 时间自唤醒（非阻塞，需会话上下文）。",
     "task_list": "长任务清单统一入口（op 分派）：op=\"create\" 建清单（tasks 为任务描述数组）；op=\"get\" 查询清单与统计；op=\"update\" 更新某个任务状态（task_id + status）。省略 op 时按只读的 get 处理；后台任务输出/停止用 task_output / task_stop。",
     "task_output": "按其 ID 获取运行中或已完成任务的输出",

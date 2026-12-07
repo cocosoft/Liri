@@ -348,7 +348,7 @@ import { resolveOutputDir, resolveDbPath } from '@openliri/infra/environment';  
 3. ❌ 禁止用 `path.join(homedir(), '.pyapp', 'skills')` 等拼路径——统一 `resolveUserSkillsDir()` / `resolveVendorSkillsDir()`
 4. **verify 不是技能**：机械验证是工具函数 `packages/query/src/query/verifyProject.ts`（TAORLoop/PDCA reviewStep 直连），禁以 skill 形式重造；BundledSkillLoader 中的 `verify` 仅为 prompt 型指导技能
 5. **启动自动加载**：已安装第三方技能由 `init.ts` `adapter.loadSkills()` 注册进 registry（仅安装时实时注册不够）
-6. **技能仅提示词注入**：❌ 禁止 shell 执行（SkillPreprocessor 无 execSync、SkillTool 无 shell 分支）；危险能力（shell/paths/allowed-tools/hooks）必须用户确认
+6. **技能执行边界（2026-12-08 P2 起，用户裁定方案 A）**：**提示词技能**仅注入提示词，❌ 禁止 shell 执行（SkillPreprocessor 无 execSync、`SkillTool` 无 shell 分支）；**可执行技能包**（`~/.pyapp/skills-executable/<name>/skill.json`，默认关 `EXECUTABLE_SKILLS=false`）只能经**受治理的 `skill_run` 工具**在平台沙箱内运行（`sandboxLevel='execution'` ⇒ `shell` 风险档 + 审批；环境变量白名单、cwd 固定为包根、输出截断、超时强杀；不注册进 prompt 技能 registry）。危险能力（shell/paths/allowed-tools/hooks）必须用户确认
 7. **文件操作入口**：删除/克隆/列表/关联内容/启用禁用/导入一律 `validateSkillId`（safeSkillId.ts 在 `skills/loaders/adapter/`）
 8. **文档一致性**：`app/docs/SKILLS.md` 与 `插件系统/skills.md` 列出的内置技能必须与 BundledSkillLoader 实际数组一致，禁止虚构技能名
 9. **统一来源契约（SkillProvider）**：新增技能来源必须实现 `SkillProvider`（`skills/loaders/SkillProvider.ts`：name/list/get/invalidate，候选含 rank/locator）；Bundled/File/MCP/Plugin 四加载器 + ClawHub 适配器已实现。❌ 禁止新增"只实现 loadSkills 的来源"——统一经 `collectSkillsFromProviders` 聚合

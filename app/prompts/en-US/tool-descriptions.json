@@ -3,7 +3,7 @@
   "locale": "en-US",
   "generatedBy": "manual translation (T2 tool descriptions)",
   "counts": {
-    "tools": 72
+    "tools": 73
   },
   "descriptions": {
     "agent": "Create a dedicated sub-agent to perform a specific task.",
@@ -57,6 +57,7 @@
     "sessions": "Unified session management tool. List sessions, query status, view history, fork sessions, send messages, and delete sessions.",
     "sessions_yield": "While delegated sub-agents are running, yield the current turn back to the session so their results can be awaited; the turn then continues with those results. This is the only tool that yields a turn — the `sessions` tool manages sessions and cannot yield.",
     "skill": "Execute a registered skill.",
+    "skill_run": "Run a registered executable skill pack (~/.pyapp/skills-executable/<name>/skill.json) inside the platform sandbox. Disabled by default (EXECUTABLE_SKILLS=false); every call still requires approval when enabled.",
     "sleep": "Pause execution for a specified duration. Use when you need to wait before continuing (e.g. waiting for a resource, rate limiting, or timing).",
     "task_list": "Unified long-task checklist entry (op dispatch): create a list, get lists/stats, or update a task status. Omitting op defaults to the read-only get; use task_output/task_stop for background tasks.",
     "task_output": "Get the output of a running or completed task by its ID.",

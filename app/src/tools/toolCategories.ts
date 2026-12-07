@@ -74,6 +74,8 @@ const TOOL_CATEGORY_ENTRIES = {
   code_run: 'code',
   // 2026-11-23：`code_analysis` 接线（只读静态分析，默认关；类别与能力包同 `code`）
   code_analysis: 'code',
+  // P2（2026-12-08）：可执行技能包（沙箱内执行入口脚本，默认关）
+  skill_run: 'code',
 
   // ── search 搜索（含技能发现/加载：tool_search 同链） ──
   grep: 'search',

@@ -3,8 +3,8 @@
   "locale": "en-US",
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
-    "tools": 72,
-    "params": 399
+    "tools": 73,
+    "params": 402
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -300,6 +300,9 @@
     "skill.arguments": "Arguments passed to the skill",
     "skill.name": "Name of the skill to run",
     "skill.op": "Operation: run | view | list (default run)",
+    "skill_run.args": "Arguments object passed to the entry script (JSON via LIRI_SKILL_ARGS)",
+    "skill_run.name": "Skill pack name (skill.json name under skills-executable)",
+    "skill_run.timeoutMs": "Timeout in milliseconds (default 120000, max 600000)",
     "sleep.durationMs": "Sleep duration in milliseconds (min 100, max 300000)",
     "sleep.mode": "Wait mode: duration (block locally) | wake (self-wake after N seconds) | until (self-wake at an ISO time)",
     "sleep.reason": "Optional reason for sleeping",

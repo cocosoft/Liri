@@ -86,6 +86,8 @@ import { createComputerUseTool } from '@openliri/tool-desktop';
 // ── 网络 / 浏览器 / 计划 ──
 import { BrowserTool, BrowserVisionTool } from '@openliri/tool-browser';
 import { ToolSearchTool } from '../ToolSearchTool/ToolSearchTool';
+// P2（2026-12-08）：可执行技能包（默认关；沙箱内执行）
+import { SkillRunTool } from '../SkillRunTool/SkillRunTool';
 // ── 通道 / 团队 ──
 // （已并入上方 `@openliri/tool-session` 导入）
 // ── 工作区 / 项目文件 / VFS ──
@@ -157,6 +159,8 @@ export const BUILTIN_TOOL_FACTORIES = {
   createWebSearchTool: () => new WebSearchTool(),
   // P0（2026-12-07）：本机/开发 HTTP 探测（替代被安全门拦截的 curl）
   createHttpProbeTool: () => new HttpProbeTool(),
+  // P2（2026-12-08）：可执行技能包（注册由 EXECUTABLE_SKILLS 条件门控）
+  createSkillRunTool: () => new SkillRunTool(),
   // ── 代码理解 ──
   createLSPTool: () => new LSPToolAdapter(),
   createREPLTool: () => new REPLToolAdapter(),

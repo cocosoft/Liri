@@ -117,6 +117,8 @@ export const TOOL_NAME_CONSTANTS = {
   web_search: 'web_search',
   // P0（2026-12-07）：本机/开发 HTTP 探测（默认仅回环），替代被拦截的 curl
   http_probe: 'http_probe',
+  // P2（2026-12-08）：可执行技能包（默认关；沙箱内执行，风险档 shell）
+  skill_run: 'skill_run',
   write_project_file: 'write_project_file',
   write_vfs: 'write_vfs',
   worktree: 'worktree',

@@ -781,7 +781,8 @@ export class PermissionChecker {
         });
         return createDenyDecision(
           '该命令含重定向/命令替换/变量/后台执行等结构，Bash 安全层无条件拒绝' +
-            '（人工批准也不会放行）。请改用 file_write 写文件，或拆成单条只读命令后重试。'
+            '（人工批准也不会放行）。请改用 file_write 写文件，或拆成单条只读命令后重试；' +
+            'Windows cmd 的变量写法是 %VAR%（$VAR 会被安全层拒绝）。'
         );
       }
 

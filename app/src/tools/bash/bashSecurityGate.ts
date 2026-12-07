@@ -491,10 +491,18 @@ export function checkWhitelistAndSandbox(
           '换成 client / packages 再各跑一条；只需总计则合并成一条：' +
           '`git ls-files app client packages | find /c /v ""`。'
         : '';
+    // 2026-12-07（近期会话）：沙箱初始化报错让用户执行 `icacls` 修完整性标签，模型却把它
+    // 当成可调用的修复命令反复尝试（13 次被白名单拒绝）⇒ 明确"只能用户执行"。
+    const integrityHint =
+      std.baseCommand === 'icacls' || std.baseCommand === 'takeown'
+        ? '\n- 完整性标签修复（icacls /setintegritylevel …）只能由**用户**在 Medium/High 终端执行；' +
+          '助手侧不要重试该命令（安全层会拒绝，且无权修改系统安全标签）。'
+        : '';
     return blockedResult(
       `安全检查: 命令 "${std.baseCommand || command.split(/\s+/)[0]}" 不在允许列表中${wrapperNote}。` +
         '可照抄的替代写法：' +
         batchLoopHint +
+        integrityHint +
         '\n' +
         '- HTTP 请求：改用 web_fetch（GET/POST 均支持，如 {"method":"POST","url":"https://…","headers":{"Content-Type":"application/json"},"body":"{…}"}）；\n' +
         '- 读文件 / 列目录：用 file_read / glob；\n' +

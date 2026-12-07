@@ -33,14 +33,27 @@ const SEARCH_COMMANDS = [
   'select-string',
 ];
 
+/** `2>nul` 是 stderr 丢弃，不是"结果写盘"——判输出重定向前先剥离（2026-12-07） */
+const STDERR_TO_NUL_RE = /2>\s*nul\b/gi;
+
+/** 去掉 `2>nul` 丢弃（供"是否需要判重定向"的调用方共用，CS01） */
+export function stripStderrDiscard(segment: string): string {
+  return segment.replace(STDERR_TO_NUL_RE, '');
+}
+
+/** 去掉 stderr 丢弃后，仍含 `>` 才视为"结果写文件" */
+export function hasResultRedirect(segment: string): boolean {
+  return stripStderrDiscard(segment).includes('>');
+}
+
 /** 解析末段检索命令（首个词 + 参数）；非检索命令 / 含输出重定向 ⇒ `null` */
 function parseLastSearchSegment(
   command: string
 ): { first: string; args: string[] } | null {
   const segment = lastCommandSegment(command);
   if (!segment) return null;
-  // 输出重定向 ⇒ "无匹配"与"结果写进文件"不可区分
-  if (segment.includes('>')) return null;
+  // 输出重定向 ⇒ "无匹配"与"结果写进文件"不可区分（`2>nul` 除外）
+  if (hasResultRedirect(segment)) return null;
   const tokens = segment.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
   const head = tokens[0];
   if (!head) return null;
@@ -78,7 +91,7 @@ function lastCdTarget(command: string): string | undefined {
  */
 function isWindowsFindCountSegment(command: string): boolean {
   const segment = lastCommandSegment(command);
-  if (!segment || segment.includes('>')) return false;
+  if (!segment || hasResultRedirect(segment)) return false;
   const tokens = segment.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
   const head = (tokens[0] ?? '')
     .replace(/^["']|["']$/g, '')
@@ -110,6 +123,9 @@ const MATCHING_SEGMENT_HEADS = new Set([
   'find',
   'dir',
   'ls',
+  // 2026-12-07（会话 `session_mxbt7dyl9a56812e89`）：`where a & where b` 是
+  // 只读的"命令是否存在"探针；部分未命中时整条 exit 1，但 stdout 有有效结果。
+  'where',
 ]);
 
 /** git 只读子命令（`stash` 只放行 `stash list/show`，`git stash` 无参是写） */

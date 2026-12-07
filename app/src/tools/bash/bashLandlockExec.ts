@@ -1185,7 +1185,8 @@ export async function execBashCommand(
       );
       throw new AppError(
         `完整性标签自检未通过（${outcome.detail}）⇒ 拒绝执行 bash。` +
-          '请先在 Medium/High 终端修复标签（icacls "<path>" /setintegritylevel (OI)(CI)Medium）后重试。［sandbox_denied: init］',
+          '请先在 Medium/High 终端修复标签（icacls "<path>" /setintegritylevel (OI)(CI)Medium）后重试。' +
+          '（该 icacls 修复只能由用户在其终端执行；助手侧调用会被安全层拒绝，不要重试）［sandbox_denied: init］',
         ErrorCategory.EXECUTION,
         ErrorSeverity.HIGH,
         'G1A_WIN_INTEGRITY_BLOCKED'

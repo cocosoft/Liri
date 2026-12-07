@@ -44,6 +44,18 @@ describe('previewBashApproval：注定被硬拦截的命令', () => {
     }
   );
 
+  // 2026-12-07（近期会话）：沙箱初始化提示让用户执行 icacls，模型却反复尝试 ⇒ 明确边界。
+  it.skipIf(process.platform !== 'win32')(
+    'icacls 白名单拒绝 ⇒ 明示只能由用户执行',
+    () => {
+      const block = previewBashApproval({
+        command: 'icacls "C:\\temp" /setintegritylevel (OI)(CI)Medium',
+      });
+      expect(block?.message).toContain('只能由');
+      expect(block?.message).toContain('不要重试');
+    }
+  );
+
   it('非 for 的白名单外命令不带批处理循环提示', () => {
     const block = previewBashApproval({ command: 'reg query HKLM' });
     expect(block).not.toBeNull();

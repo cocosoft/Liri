@@ -219,6 +219,8 @@ export function buildTodoEventData(
         dependsOn: t.dependsOn,
         ...(t.result !== undefined ? { result: t.result } : {}),
         ...(t.durationMs !== undefined ? { durationMs: t.durationMs } : {}),
+        // D3（2026-12-07）：逐项执行证据（缺省不写键，遵守 D1 无损 JSON 口径）
+        ...(t.verified !== undefined ? { verified: t.verified } : {}),
       })),
     },
   };

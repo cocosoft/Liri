@@ -22,6 +22,12 @@ export interface TodoTaskItem {
   result?: string;
   durationMs?: number;
   error?: string;
+  /**
+   * D3（2026-12-07）：逐项执行证据——该项转为 `completed` 时，本轮是否已有
+   * 成功完成的工具调用。`false` = 仅模型自报（UI 显示「待验证」）；
+   * 缺省 = 旧数据/无可判信息（保持原展示）。
+   */
+  verified?: boolean;
 }
 
 /** Todo 块数据（三阶段共享结构） */

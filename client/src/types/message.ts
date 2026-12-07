@@ -234,6 +234,8 @@ export interface TaskCardTask {
   dependsOn: string[];
   result?: string;
   durationMs?: number;
+  /** D3（2026-12-07）：逐项执行证据——`false` ⇒「待验证」；缺省 = 旧数据 */
+  verified?: boolean;
 }
 
 /** 2026-11-24（批次 19/20）：`ProgressData` / `progress` 块已下线（用户裁定简化前端显示）；

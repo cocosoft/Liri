@@ -338,6 +338,7 @@
       "app/src/chat/services/turnRuntime.ts",
       "app/src/chat/streaming/AdvancedStreamingProcessor.ts",
       "app/src/chat/terminationOutput.ts",
+      "app/src/chat/toolTurnBudget.ts",
       "app/src/cli/ink-cli.tsx",
       "app/src/commands/builtin/goal/Goal.ts",
       "app/src/commands/builtin/plan/Plan.ts",
@@ -2475,8 +2476,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "RC-1/RC-3/D10: task item and tool-call status comparisons (cancelled/skipped/completed/paused) are legitimate registered state vocabulary occurrences",
-  "generatedAt": "2026-12-07T05:34:45.712Z",
+  "reason": "D3: toolTurnBudget marks per-item todo evidence on completed transition (registered state vocabulary)",
+  "generatedAt": "2026-12-07T05:51:12.221Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

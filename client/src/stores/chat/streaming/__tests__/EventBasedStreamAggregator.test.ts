@@ -179,7 +179,13 @@ describe("EventBasedStreamAggregator — M3-1", () => {
           createdAt: 1,
           tasks: [
             { id: "1", name: "a", status: "completed", dependsOn: [] },
-            { id: "2", name: "b", status: "in_progress", dependsOn: [] },
+            {
+              id: "2",
+              name: "b",
+              status: "in_progress",
+              dependsOn: [],
+              verified: false,
+            },
           ],
         },
       }),
@@ -195,6 +201,8 @@ describe("EventBasedStreamAggregator — M3-1", () => {
     const assistant = agg.deriveMessages().find((m) => m.role === "assistant");
     const block = assistant?.blocks?.find((b) => b.type === "todo");
     expect(block?.taskCard?.status).toBe("executing");
+    // D3：逐项 verified 必须透传到块（UI 据此显示「待验证」）
+    expect(block?.taskCard?.tasks?.[1]?.verified).toBe(false);
   });
 
   it("status(compaction) chunk → context/compaction 事件", () => {

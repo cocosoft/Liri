@@ -1023,6 +1023,8 @@ export interface LiriEventMap {
         dependsOn: string[];
         result?: string;
         durationMs?: number;
+        /** D3（2026-12-07）：逐项执行证据（false ⇒ 待验证；缺省 = 旧数据） */
+        verified?: boolean;
       }>;
       planId?: string;
     };

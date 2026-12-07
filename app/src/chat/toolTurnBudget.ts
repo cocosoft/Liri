@@ -88,6 +88,12 @@ export class ToolTurnBudget {
    * （判据与 `budgetBaseline` 同源）；用户消息 / 换任务则随 `resetRunState()` 清空。
    */
   private todoExpansionSnapshot = new Map<string, number>();
+  /** D3（2026-12-07）：上次 todo 快照时的已完成工具数（逐项证据窗口起点） */
+  private evidenceToolCount = 0;
+  /** D3：各项上次快照状态（识别"首次转为 completed"） */
+  private readonly todoStatusById = new Map<string, string>();
+  /** D3：各项首次完成时的验证结论（跨快照保留） */
+  private readonly todoVerifiedById = new Map<string, boolean>();
   /**
    * 跨 run 预算基线（**同一任务累计已消耗**的工具轮次，2026-09-25）。
    *
@@ -108,6 +114,10 @@ export class ToolTurnBudget {
   /** todo 登记（消费队列 + 扩容快照双写；见 `todoExpansionSnapshot` 注释） */
   _recordPendingTodo(todoData: TodoBlockData): void {
     this.deps.getLoopState().pendingTodos.push(todoData);
+    // D3（2026-12-07）：排除本次 todo_write 自身，只统计此前的工具完成数
+    const completedTools =
+      this.deps.getLoopState().totalCompletedToolCount ?? 0;
+    this._annotateTodoEvidence(todoData, Math.max(0, completedTools - 1));
     this.todoExpansionSnapshot.set(
       todoData.planId ?? todoData.title,
       ToolTurnBudget.countUnfinishedTodoTasks(todoData.tasks)
@@ -115,6 +125,42 @@ export class ToolTurnBudget {
     // 跨 run 持久化（spec §3.4-1）：快照变化即同步内存 metadata（零 IO）；
     // 落盘复用既有「每 5 轮检查点 + 轮次边界 persistSessionMetadata」
     this._publishTodoExpansion();
+  }
+
+  /**
+   * D3（2026-12-07）：逐项执行证据标注。
+   *
+   * 判据（结构化，CS02）：某项**首次**转为 `completed` 时，若自上次 todo 快照以来
+   * 已有成功完成的工具调用（`completedToolCount` 的增量 > 0）⇒ `verified=true`；
+   * 否则 `verified=false`（UI 显示「待验证」）。已完成的项沿用首次结论（跨快照保留）。
+   *
+   * ⚠️ 边界：证据粒度是"两次 todo 快照之间的工具窗口"，不是"哪个工具做了哪一项"；
+   * 逐项精确映射需要 `todo_write` 扩展证据字段（见方案 §19.9）。
+   */
+  private _annotateTodoEvidence(
+    todoData: TodoBlockData,
+    completedToolCount: number
+  ): void {
+    const delta = Math.max(0, completedToolCount - this.evidenceToolCount);
+    this.evidenceToolCount = Math.max(
+      this.evidenceToolCount,
+      completedToolCount
+    );
+    for (const task of todoData.tasks) {
+      const prevStatus = this.todoStatusById.get(task.id);
+      if (task.status === 'completed') {
+        if (prevStatus === 'completed') {
+          const kept = this.todoVerifiedById.get(task.id);
+          if (kept !== undefined) task.verified = kept;
+        } else {
+          task.verified = delta > 0;
+        }
+        this.todoVerifiedById.set(task.id, task.verified === true);
+      } else {
+        this.todoVerifiedById.delete(task.id);
+      }
+      this.todoStatusById.set(task.id, task.status);
+    }
   }
 
   /** 「未完成」= `pending` / `in_progress`（口径与修复前逐字一致） */

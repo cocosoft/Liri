@@ -1,0 +1,328 @@
+/**
+ * 教训台账（P0，2026-12-07）
+ *
+ * 钉住四件事：
+ * ① **台账幂等**：同会话同轮同类 ⇒ 同 id；重复扫描不新增、不覆盖人工补充；
+ * ② **状态迁移**：`lesson_draft → lesson_active → lesson_retired`，启用前必须有 correction；
+ * ③ **采集是确定性映射**：候选 → 草稿，`correction` 不生成；取不到事件序号不产出；
+ * ④ **命令面**：scan / set / enable / disable / delete 的校验与可照抄提示。
+ */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'bun:test';
+
+import type { LiriEvent } from '@modules/session/types/events';
+import {
+  buildLearningCandidates,
+  buildLessonDrafts,
+  computeLessonId,
+  LESSON_ACTIVE,
+  LESSON_DRAFT,
+  LESSON_MISTAKE_BY_CATEGORY,
+  LESSON_RETIRED,
+  LessonStore,
+  type LessonContent,
+  type TurnQualityPayload,
+} from '@modules/tasks';
+import { createLessonCommand } from '../../../src/commands/builtin/lesson/Lesson';
+
+function quality(over: Partial<TurnQualityPayload> = {}): TurnQualityPayload {
+  return {
+    turnNumber: 1,
+    score: 0.2,
+    evaluatorVersion: 'v1',
+    components: { completion: 1, verdict: 0.5, toolThrash: 1, cost: 1 },
+    signals: {
+      status: 'completed',
+      toolCalls: 2,
+      inputTokens: 10,
+      outputTokens: 10,
+    },
+    reviewed: false,
+    ...over,
+  };
+}
+
+function ev(
+  type: string,
+  seq: number,
+  data: Record<string, unknown>
+): LiriEvent {
+  return {
+    type,
+    seq,
+    time: seq,
+    sessionId: 's1',
+    data,
+  } as unknown as LiriEvent;
+}
+
+function content(over: Partial<LessonContent> = {}): LessonContent {
+  return {
+    id: 'abc123abc123',
+    scope: 'project',
+    workspaceId: 'ws1',
+    trigger: { categories: ['low_value_answer'] },
+    mistake: LESSON_MISTAKE_BY_CATEGORY.low_value_answer,
+    evidence: [
+      {
+        sessionId: 's1',
+        turnNumber: 1,
+        eventSeqs: [1, 2],
+        attribution: 'low_value_answer',
+        source: 'turn_quality',
+      },
+    ],
+    confidence: 0.5,
+    ...over,
+  };
+}
+
+let dir: string;
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+function tempStore(): LessonStore {
+  dir = mkdtempSync(join(tmpdir(), 'lesson-store-'));
+  return new LessonStore(dir);
+}
+
+describe('LessonStore（P0 台账）', () => {
+  it('save 幂等：同 id 第二次 existing，不覆盖已补的 correction', () => {
+    const store = tempStore();
+    expect(store.save(content(), 100)).toBe('created');
+    const draft = store.list()[0];
+    expect(draft.status).toBe(LESSON_DRAFT);
+    expect(draft.hits).toBe(0);
+    expect(draft.correction).toBeUndefined();
+
+    const updated = store.setCorrection(draft, '先定位失败原因再继续');
+    expect(updated?.correction).toBe('先定位失败原因再继续');
+
+    expect(store.save(content(), 200)).toBe('existing');
+    expect(store.list()[0].correction).toBe('先定位失败原因再继续');
+    expect(store.list()[0].createdAt).toBe(100);
+  });
+
+  it('enable 要求 correction；启用后写 expiresAt，disable 后终态且幂等', () => {
+    const store = tempStore();
+    store.save(content(), 100);
+    const draft = store.list()[0];
+
+    expect(store.enable(draft, 200)).toBeNull();
+
+    const withCorrection = store.setCorrection(draft, '先读日志再改代码')!;
+    const active = store.enable(withCorrection, 300)!;
+    expect(active.status).toBe(LESSON_ACTIVE);
+    expect(active.expiresAt).toBeGreaterThan(300);
+
+    const retired = store.disable(active, 400);
+    expect(retired.status).toBe(LESSON_RETIRED);
+    expect(retired.retiredAt).toBe(400);
+    // 已停用 ⇒ 原样返回（不重复写）
+    expect(store.disable(retired, 500)).toBe(retired);
+    // 停用后不可再改 / 再启用
+    expect(store.setCorrection(retired, 'x')).toBeNull();
+    expect(store.enable(retired, 600)).toBeNull();
+  });
+
+  it('delete 删除文件；重复删除返回 false', () => {
+    const store = tempStore();
+    store.save(content(), 100);
+    expect(store.list()).toHaveLength(1);
+    expect(store.delete('abc123abc123')).toBe(true);
+    expect(store.list()).toHaveLength(0);
+    expect(store.delete('abc123abc123')).toBe(false);
+  });
+
+  it('find 支持前缀且返回全部匹配', () => {
+    const store = tempStore();
+    store.save(content({ id: 'aaa111aaa111' }), 100);
+    store.save(content({ id: 'aaa222aaa222' }), 200);
+    expect(
+      store
+        .find('aaa')
+        .map((l) => l.id)
+        .sort()
+    ).toEqual(['aaa111aaa111', 'aaa222aaa222']);
+    expect(store.find('aaa111')[0].id).toBe('aaa111aaa111');
+  });
+});
+
+describe('buildLessonDrafts（候选 → 草稿，确定性映射）', () => {
+  it('从低分候选生成草稿：id 可复算、mistake 按类别映射、correction 不生成', () => {
+    const events = [
+      ev('turn/start', 1, { turn: 1 }),
+      ev('turn/quality', 2, quality({ turnNumber: 1, score: 0.2 })),
+    ];
+    const candidates = buildLearningCandidates({
+      sessionId: 's1',
+      events,
+      scoreCutoff: 0.45,
+    });
+    expect(candidates).toHaveLength(1);
+
+    const drafts = buildLessonDrafts({
+      events,
+      candidates,
+      scope: 'project',
+      workspaceId: 'ws1',
+    });
+    expect(drafts).toHaveLength(1);
+    const draft = drafts[0];
+    expect(draft.id).toBe(computeLessonId('s1', 1, 'low_value_answer'));
+    expect(draft.mistake).toBe(LESSON_MISTAKE_BY_CATEGORY.low_value_answer);
+    expect(draft.correction).toBeUndefined();
+    expect(draft.scope).toBe('project');
+    expect(draft.workspaceId).toBe('ws1');
+    expect(draft.trigger.categories).toEqual(['low_value_answer']);
+    expect(draft.evidence[0].eventSeqs).toEqual([1, 2]);
+    expect(draft.evidence[0].source).toBe('turn_quality');
+  });
+
+  it('取不到该轮事件序号 ⇒ 不产出（证据必须可指回）', () => {
+    const drafts = buildLessonDrafts({
+      events: [],
+      candidates: [
+        {
+          id: 'c1',
+          sessionId: 's1',
+          turnNumber: 99,
+          category: 'tool_failure',
+          score: 0.2,
+          evidence: ['score=0.20'],
+          summary: '第 99 轮 tool_failure',
+        },
+      ],
+      scope: 'project',
+      workspaceId: 'ws1',
+    });
+    expect(drafts).toHaveLength(0);
+  });
+
+  it('同候选重复进入 ⇒ 去重为一条', () => {
+    const events = [
+      ev('turn/start', 1, { turn: 1 }),
+      ev('turn/quality', 2, quality({ turnNumber: 1, score: 0.2 })),
+    ];
+    const candidates = buildLearningCandidates({
+      sessionId: 's1',
+      events,
+      scoreCutoff: 0.45,
+    });
+    const drafts = buildLessonDrafts({
+      events,
+      candidates: [...candidates, ...candidates],
+      scope: 'global',
+    });
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0].scope).toBe('global');
+    expect(drafts[0].workspaceId).toBeUndefined();
+  });
+});
+
+describe('createLessonCommand（命令层）', () => {
+  function setup(events: LiriEvent[]) {
+    dir = mkdtempSync(join(tmpdir(), 'lesson-cmd-'));
+    const store = new LessonStore(dir);
+    const cmd = createLessonCommand({
+      store,
+      workspaceId: () => 'ws1',
+      listSessionIds: async () => ['s1'],
+      readEvents: async () => events,
+      readScoreCutoff: async () => 0.45,
+    });
+    return { store, cmd };
+  }
+
+  const scanEvents = () => [
+    ev('turn/start', 1, { turn: 1 }),
+    ev('turn/quality', 2, quality({ turnNumber: 1, score: 0.2 })),
+  ];
+
+  it('scan 生成草稿；重复 scan 不新增；list 可见', async () => {
+    const { store, cmd } = setup(scanEvents());
+    const first = await cmd.execute('scan 1', {} as never);
+    expect(first.success).toBe(true);
+    expect((first.data as { created: number }).created).toBe(1);
+    expect(store.list()[0].status).toBe(LESSON_DRAFT);
+
+    const second = await cmd.execute('scan 1', {} as never);
+    expect((second.data as { created: number }).created).toBe(0);
+    expect((second.data as { existing: number }).existing).toBe(1);
+
+    const listed = await cmd.execute('list', {} as never);
+    expect(String(listed.message)).toContain('待补 correction');
+    expect((listed.data as { total: number }).total).toBe(1);
+  });
+
+  it('enable 前必须有 correction，并给出可照抄命令', async () => {
+    const { store, cmd } = setup(scanEvents());
+    await cmd.execute('scan 1', {} as never);
+    const id = store.list()[0].id;
+
+    const res = await cmd.execute(`enable ${id}`, {} as never);
+    expect(res.success).toBe(false);
+    expect(String(res.error)).toContain(
+      `/lesson set ${id} --correction "正确做法"`
+    );
+    expect(store.list()[0].status).toBe(LESSON_DRAFT);
+  });
+
+  it('set → enable → disable 全链路', async () => {
+    const { store, cmd } = setup(scanEvents());
+    await cmd.execute('scan 1', {} as never);
+    const id = store.list()[0].id;
+
+    const set = await cmd.execute(
+      `set ${id} --correction "先读失败日志再改代码"`,
+      {} as never
+    );
+    expect(set.success).toBe(true);
+    expect(store.list()[0].correction).toBe('先读失败日志再改代码');
+
+    const enabled = await cmd.execute(`enable ${id}`, {} as never);
+    expect(enabled.success).toBe(true);
+    expect(store.list()[0].status).toBe(LESSON_ACTIVE);
+
+    const shown = await cmd.execute(`show ${id}`, {} as never);
+    expect(String(shown.message)).toContain('先读失败日志再改代码');
+
+    const disabled = await cmd.execute(`disable ${id}`, {} as never);
+    expect(disabled.success).toBe(true);
+    expect(store.list()[0].status).toBe(LESSON_RETIRED);
+
+    const setAfterRetired = await cmd.execute(
+      `set ${id} --correction "改不了"`,
+      {} as never
+    );
+    expect(setAfterRetired.success).toBe(false);
+  });
+
+  it('set 支持成对引号与空正文拒绝', async () => {
+    const { store, cmd } = setup(scanEvents());
+    await cmd.execute('scan 1', {} as never);
+    const id = store.list()[0].id;
+
+    await cmd.execute(`set ${id} --correction 「先看日志」`, {} as never);
+    expect(store.list()[0].correction).toBe('先看日志');
+
+    const empty = await cmd.execute(`set ${id} --correction`, {} as never);
+    expect(empty.success).toBe(false);
+    expect(String(empty.error)).toContain('不能为空');
+  });
+
+  it('delete 要求完整 id；完整 id 删除成功', async () => {
+    const { store, cmd } = setup(scanEvents());
+    await cmd.execute('scan 1', {} as never);
+    const id = store.list()[0].id;
+
+    const prefix = await cmd.execute(`delete ${id.slice(0, 6)}`, {} as never);
+    expect(prefix.success).toBe(false);
+    expect(String(prefix.error)).toContain('删除需完整 id');
+
+    const removed = await cmd.execute(`delete ${id}`, {} as never);
+    expect(removed.success).toBe(true);
+    expect(store.list()).toHaveLength(0);
+  });
+});

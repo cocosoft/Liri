@@ -25,7 +25,7 @@
 
 import type { CommandContext, CommandResult } from '@modules/commands';
 import { MS_PER_DAY } from '@openliri/infra/constants';
-import type { LiriEvent, LiriEventType } from '@modules/session/types/events';
+import type { LiriEvent } from '@modules/session/types/events';
 import type { LiriEventMap } from '@modules/session/types/eventPayloads';
 import {
   buildLearningCandidates,
@@ -39,6 +39,9 @@ import {
   LEARNING_CANDIDATE_VERIFIED,
   LEARNING_POLICY_MIN_DECIDED,
   LEARNING_POLICY_REJECTION_SHARE,
+  LEARNING_SCAN_DEFAULT_SESSIONS,
+  LEARNING_SCAN_EVENTS_PER_SESSION,
+  LEARNING_SCAN_EVENT_TYPES,
   LearningCandidateStore,
   PROMPT_SNIPPET_ACTIVE,
   PROMPT_SNIPPET_DEFAULT_APPROVER,
@@ -75,21 +78,6 @@ const LEARN_USAGE = [
   '  /learn snippet preview [项目] 预览渲染结果（只渲染，未接入装配）',
   '  /learn snippet observe <id> [天数] 观察期度量（默认 7 天 / 需 ≥ 20 轮）',
 ].join('\n');
-
-/** 扫描时读取的事件类型（最小面；水位由 `turn/quality` 决定） */
-const SCAN_EVENT_TYPES: LiriEventType[] = [
-  'user/message',
-  'turn/start',
-  'assistant/tool_call',
-  'tool/result',
-  'turn/quality',
-];
-
-/** 单会话读取上限（覆盖数轮；与 U4 评估器的 1000 同量级） */
-const SCAN_EVENTS_PER_SESSION = 1000;
-
-/** 默认扫描会话数 */
-const DEFAULT_SCAN_SESSIONS = 5;
 
 /** 命令依赖（测试注入；生产用默认实现） */
 export interface LearnCommandDeps {
@@ -289,7 +277,7 @@ export function createLearnCommand(deps: LearnCommandDeps) {
     },
 
     async scan(payload: string): Promise<CommandResult> {
-      const parsed = payload ? Number(payload) : DEFAULT_SCAN_SESSIONS;
+      const parsed = payload ? Number(payload) : LEARNING_SCAN_DEFAULT_SESSIONS;
       if (!Number.isInteger(parsed) || parsed <= 0) {
         return fail(`会话数必须是正整数：${payload}`);
       }
@@ -315,7 +303,10 @@ export function createLearnCommand(deps: LearnCommandDeps) {
       for (const sessionId of sessionIds) {
         let events: LiriEvent[];
         try {
-          events = await deps.readEvents(sessionId, SCAN_EVENTS_PER_SESSION);
+          events = await deps.readEvents(
+            sessionId,
+            LEARNING_SCAN_EVENTS_PER_SESSION
+          );
         } catch {
           // @ignore-catch — 单会话读取失败 ⇒ 跳过（不中断整轮扫描）
           continue;
@@ -717,7 +708,10 @@ export function createLearnCommand(deps: LearnCommandDeps) {
       for (const sessionId of sessionIds) {
         let events: LiriEvent[];
         try {
-          events = await deps.readEvents(sessionId, SCAN_EVENTS_PER_SESSION);
+          events = await deps.readEvents(
+            sessionId,
+            LEARNING_SCAN_EVENTS_PER_SESSION
+          );
         } catch {
           // @ignore-catch — 单会话读取失败 ⇒ 跳过（不中断观测）
           continue;
@@ -760,7 +754,7 @@ const learnCommand = createLearnCommand({
   readEvents: async (sessionId, limit) => {
     const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl');
     return await getCoreAPI().getChatManager().readSessionEvents(sessionId, {
-      types: SCAN_EVENT_TYPES,
+      types: LEARNING_SCAN_EVENT_TYPES,
       limit,
     });
   },

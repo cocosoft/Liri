@@ -142,6 +142,8 @@ export class BuiltinCommandLoader implements CommandLoader {
       { path: '../builtin/command-registry.js', name: 'sop' },
       // M1（2026-11-15）：学习候选（低分轮归因；只读 + 拒绝，不产生行为变更）
       { path: '../builtin/command-registry.js', name: 'learn' },
+      // P0（2026-12-07）：教训台账（候选 → 教训草稿；只落库不注入）
+      { path: '../builtin/command-registry.js', name: 'lesson' },
       // 2026-11-15：编排模式决策只读统计（判据① 度量）
       { path: '../builtin/command-registry.js', name: 'patterns' },
       { path: '../builtin/command-registry.js', name: 'hooks' },

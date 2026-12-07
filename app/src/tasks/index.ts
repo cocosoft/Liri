@@ -226,9 +226,35 @@ export {
   buildLearningCandidates,
   collectRepeatTurns,
   collectTurnUserInputs,
+  LEARNING_SCAN_DEFAULT_SESSIONS,
+  LEARNING_SCAN_EVENTS_PER_SESSION,
+  LEARNING_SCAN_EVENT_TYPES,
   LEARNING_SCAN_MAX_CANDIDATES,
 } from './evolution/learningScan';
 export type { BuildLearningCandidatesOptions } from './evolution/learningScan';
+// P0（2026-12-07）：教训台账 —— 候选 → 教训草稿（确定性映射，只落库不注入）
+export {
+  buildLessonDrafts,
+  computeLessonId,
+  LESSON_ACTIVE,
+  LESSON_DRAFT,
+  LESSON_INITIAL_CONFIDENCE,
+  LESSON_MISTAKE_BY_CATEGORY,
+  LESSON_RETIRED,
+  LESSON_TTL_DAYS,
+  LessonStore,
+} from './evolution/lessons';
+export type {
+  BuildLessonDraftsOptions,
+  Lesson,
+  LessonContent,
+  LessonEvidence,
+  LessonEvidenceSource,
+  LessonSaveResult,
+  LessonScope,
+  LessonStatus,
+  LessonTrigger,
+} from './evolution/lessons';
 // 2026-11-15：编排模式决策只读统计（判据① 度量；/patterns stats 的数据源）
 export {
   PATTERN_DECISION_GATE_MIN_SESSIONS,

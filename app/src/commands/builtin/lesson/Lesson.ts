@@ -1,0 +1,409 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * `/lesson` —— 教训台账（P0，2026-12-07）
+ *
+ * 设计：`dev_docs/20261207/Liri教训吸取能力设计与现状差距-20261207.md` §8-P0。
+ *
+ *   `/lesson`                          列出教训台账
+ *   `/lesson scan [会话数]`            扫描低分轮生成教训草稿（默认 5；确定性映射，不跑模型）
+ *   `/lesson show <id>`                查看教训详情
+ *   `/lesson set <id> --correction "…"` 补 / 修改「正确做法」
+ *   `/lesson enable <id>`              启用（必须先补 correction）
+ *   `/lesson disable <id>`             停用
+ *   `/lesson delete <id>`              删除（不可逆）
+ *
+ * **P0 只落库**：不注入上下文、不改提示词 ⇒ 对模型行为零影响；`enable` 也不接线到装配层。
+ */
+
+import type { CommandContext, CommandResult } from '@modules/commands';
+import type { LiriEvent } from '@modules/session/types/events';
+import {
+  buildLearningCandidates,
+  buildLessonDrafts,
+  LEARNING_SCAN_DEFAULT_SESSIONS,
+  LEARNING_SCAN_EVENTS_PER_SESSION,
+  LEARNING_SCAN_EVENT_TYPES,
+  LESSON_ACTIVE,
+  LESSON_DRAFT,
+  LESSON_RETIRED,
+  LessonStore,
+  type Lesson,
+} from '@modules/tasks';
+// 项目作用域键（项目根归一）；创建与后续召回必须同源
+import { promptSnippetWorkspaceId } from '@modules/context';
+
+const LESSON_USAGE = [
+  '用法：',
+  '  /lesson                              列出教训台账',
+  '  /lesson scan [会话数]                扫描低分轮生成教训草稿（默认 5）',
+  '  /lesson show <id>                    查看教训详情',
+  '  /lesson set <id> --correction "…"    补 / 修改「正确做法」（正确做法必须人工撰写）',
+  '  /lesson enable <id>                  启用（必须先补 correction；P0 仍不注入）',
+  '  /lesson disable <id>                 停用',
+  '  /lesson delete <id>                  删除（不可逆）',
+].join('\n');
+
+/** 命令依赖（测试注入；生产用默认实现） */
+export interface LessonCommandDeps {
+  store: LessonStore;
+  /** 项目作用域键（项目级教训写入；与片段注入同源） */
+  workspaceId: () => string;
+  listSessionIds: (limit: number) => Promise<string[]>;
+  readEvents: (sessionId: string, limit: number) => Promise<LiriEvent[]>;
+  readScoreCutoff: () => Promise<number>;
+}
+
+/**
+ * 结果构造：**不写 `type` 字段**（`'error'` / `'text'` 属状态词汇表既有取值，
+ * 在本文件写裸字面量会被 `lint:state-ratchet` 判为未报备；同族命令文件同理）。
+ */
+function ok(message: string, data?: unknown): CommandResult {
+  return { success: true, message, data };
+}
+
+function fail(error: string): CommandResult {
+  return { success: false, error };
+}
+
+/** 去掉命令里成对包裹的引号（`"…"` / `'…'` / `「…」`） */
+function unquote(text: string): string {
+  const t = text.trim();
+  if (t.length < 2) return t;
+  const first = t[0];
+  const last = t[t.length - 1];
+  if (
+    (first === '"' && last === '"') ||
+    (first === "'" && last === "'") ||
+    (first === '「' && last === '」')
+  ) {
+    return t.slice(1, -1).trim();
+  }
+  return t;
+}
+
+/** 解析唯一教训（前缀匹配；歧义/未命中 ⇒ `lesson: null` + 文案） */
+function resolveLesson(
+  store: LessonStore,
+  idOrPrefix: string
+): { lesson: Lesson | null; error?: string } {
+  if (!idOrPrefix)
+    return { lesson: null, error: `缺少教训 id\n${LESSON_USAGE}` };
+  const matches = store.find(idOrPrefix);
+  if (matches.length === 0) {
+    return {
+      lesson: null,
+      error: `未找到教训：${idOrPrefix}（用 /lesson list 查看）`,
+    };
+  }
+  if (matches.length > 1) {
+    return {
+      lesson: null,
+      error: `教训 id 前缀「${idOrPrefix}」不唯一：${matches
+        .map((l) => l.id)
+        .join(', ')}`,
+    };
+  }
+  return { lesson: matches[0] };
+}
+
+/** 统计行 */
+function statsLine(items: readonly Lesson[]): string {
+  const count = (status: string): number =>
+    items.filter((l) => l.status === status).length;
+  return `草稿 ${count(LESSON_DRAFT)} / 生效 ${count(
+    LESSON_ACTIVE
+  )} / 停用 ${count(LESSON_RETIRED)}（共 ${items.length}）`;
+}
+
+export function createLessonCommand(deps: LessonCommandDeps) {
+  return {
+    async execute(
+      args: string,
+      _context: CommandContext
+    ): Promise<CommandResult> {
+      const [action = 'list', ...rest] = args.trim().split(/\s+/);
+      const payload = rest.join(' ').trim();
+
+      if (action === 'help' || action === '--help' || action === '-h') {
+        return ok(LESSON_USAGE);
+      }
+      if (action === 'list' || action === '') return this.list();
+      if (action === 'show') return this.show(payload);
+      if (action === 'scan') return this.scan(payload);
+      if (action === 'set') return this.set(payload);
+      if (action === 'enable') return this.enable(payload);
+      if (action === 'disable') return this.disable(payload);
+      if (action === 'delete' || action === 'rm') return this.remove(payload);
+      return fail(`未知子命令：${action}\n${LESSON_USAGE}`);
+    },
+
+    list(): CommandResult {
+      const items = deps.store.list();
+      const rows = items.map((l) => {
+        const category = l.trigger.categories?.join(',') ?? '未分类';
+        const pending = l.correction ? '' : '（待补 correction）';
+        return `  [${l.status}] ${l.id}  ${category}：${l.mistake}${pending}`;
+      });
+      return ok(
+        [
+          `教训台账（${deps.store.getDir()}）：`,
+          rows.length > 0
+            ? rows.join('\n')
+            : '  （暂无教训；用 /lesson scan 从最近会话的低分轮生成草稿）',
+          '',
+          `统计：${statsLine(items)}`,
+          'P0 只落库：enable 不会改变模型行为（注入在后续阶段接入）。',
+        ].join('\n'),
+        {
+          total: items.length,
+          draft: items.filter((l) => l.status === LESSON_DRAFT).length,
+          active: items.filter((l) => l.status === LESSON_ACTIVE).length,
+          retired: items.filter((l) => l.status === LESSON_RETIRED).length,
+        }
+      );
+    },
+
+    show(payload: string): CommandResult {
+      const found = resolveLesson(deps.store, payload);
+      if (!found.lesson) return fail(found.error ?? '教训不可用');
+      const l = found.lesson;
+      return ok(
+        [
+          `教训 ${l.id}`,
+          `  状态：${l.status}`,
+          `  作用域：${l.scope}${l.workspaceId ? `（${l.workspaceId}）` : ''}`,
+          `  触发：${describeTrigger(l)}`,
+          `  错误做法：${l.mistake}`,
+          `  正确做法：${l.correction ?? '（未补；用 /lesson set 补后再 enable）'}`,
+          '  证据：',
+          ...l.evidence.map(
+            (e) =>
+              `    - ${e.sessionId}#${e.turnNumber} seq=[${e.eventSeqs.join(
+                ','
+              )}]${e.attribution ? ` attr=${e.attribution}` : ''}（${
+                e.source
+              }）`
+          ),
+          `  置信度：${l.confidence.toFixed(2)} / 命中 ${l.hits} / 正向 ${l.positiveOutcomes}`,
+          `  创建：${new Date(l.createdAt).toISOString()}`,
+          ...(l.expiresAt
+            ? [`  有效期至：${new Date(l.expiresAt).toISOString()}`]
+            : []),
+          ...(l.retiredAt
+            ? [`  停用于：${new Date(l.retiredAt).toISOString()}`]
+            : []),
+        ].join('\n'),
+        { id: l.id, status: l.status, scope: l.scope }
+      );
+    },
+
+    async scan(payload: string): Promise<CommandResult> {
+      const parsed = payload ? Number(payload) : LEARNING_SCAN_DEFAULT_SESSIONS;
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        return fail(`会话数必须是正整数：${payload}`);
+      }
+      let sessionIds: string[];
+      try {
+        sessionIds = await deps.listSessionIds(parsed);
+      } catch (e) {
+        return fail(
+          `读取会话列表失败：${e instanceof Error ? e.message : String(e)}`
+        );
+      }
+      if (sessionIds.length === 0) {
+        return ok('没有可扫描的会话（还没有已落盘的会话事件）');
+      }
+
+      const cutoff = await deps.readScoreCutoff();
+      const workspaceId = deps.workspaceId();
+      let created = 0;
+      let existing = 0;
+      let scanned = 0;
+      for (const sessionId of sessionIds) {
+        let events: LiriEvent[];
+        try {
+          events = await deps.readEvents(
+            sessionId,
+            LEARNING_SCAN_EVENTS_PER_SESSION
+          );
+        } catch {
+          // @ignore-catch — 单会话读取失败 ⇒ 跳过（不中断整轮扫描）
+          continue;
+        }
+        scanned++;
+        const candidates = buildLearningCandidates({
+          sessionId,
+          events,
+          scoreCutoff: cutoff,
+        });
+        const drafts = buildLessonDrafts({
+          events,
+          candidates,
+          scope: 'project',
+          workspaceId,
+        });
+        for (const draft of drafts) {
+          if (deps.store.save(draft) === 'created') created++;
+          else existing++;
+        }
+      }
+
+      const items = deps.store.list();
+      return ok(
+        [
+          `已扫描 ${scanned} 个会话（低分阈值 ${cutoff}）：新增教训草稿 ${created} 条，已存在 ${existing} 条。`,
+          `统计：${statsLine(items)}`,
+          '草稿不含「正确做法」：用 /lesson set <id> --correction "…" 补齐后再 enable。',
+        ].join('\n'),
+        { created, existing, scannedSessions: scanned }
+      );
+    },
+
+    set(payload: string): CommandResult {
+      const [idOrPrefix = '', ...flagParts] = payload.split(/\s+/);
+      const flagIndex = flagParts.findIndex(
+        (part) => part === '--correction' || part.startsWith('--correction=')
+      );
+      if (!idOrPrefix || flagIndex < 0) {
+        return fail(
+          `用法：/lesson set <id> --correction "正确做法"\n${LESSON_USAGE}`
+        );
+      }
+      const inline = flagParts[flagIndex].startsWith('--correction=')
+        ? flagParts[flagIndex].slice('--correction='.length)
+        : '';
+      const correction = unquote(
+        [inline, ...flagParts.slice(flagIndex + 1)].join(' ').trim()
+      );
+      if (!correction) {
+        return fail(
+          `「正确做法」不能为空：/lesson set <id> --correction "正确做法"`
+        );
+      }
+      const found = resolveLesson(deps.store, idOrPrefix);
+      if (!found.lesson) return fail(found.error ?? '教训不可用');
+      const lesson = found.lesson;
+      if (lesson.status === LESSON_RETIRED) {
+        return fail(
+          `教训 ${lesson.id} 已停用，不能再修改（可重新 scan 或删除）`
+        );
+      }
+      const updated = deps.store.setCorrection(lesson, correction);
+      if (!updated) return fail(`教训 ${lesson.id} 更新失败（状态未变）`);
+      return ok(
+        `已更新教训 ${updated.id} 的「正确做法」；${
+          updated.status === LESSON_DRAFT
+            ? `可执行 /lesson enable ${updated.id} 启用`
+            : '当前已启用'
+        }`,
+        { id: updated.id, status: updated.status }
+      );
+    },
+
+    enable(payload: string): CommandResult {
+      const found = resolveLesson(deps.store, payload);
+      if (!found.lesson) return fail(found.error ?? '教训不可用');
+      const lesson = found.lesson;
+      if (lesson.status === LESSON_ACTIVE) {
+        return ok(`教训 ${lesson.id} 已启用（未重复启用）`);
+      }
+      if (lesson.status === LESSON_RETIRED) {
+        return fail(`教训 ${lesson.id} 已停用，不能重新启用`);
+      }
+      if (!lesson.correction?.trim()) {
+        return fail(
+          `教训 ${lesson.id} 还缺「正确做法」：先执行 /lesson set ${lesson.id} --correction "正确做法"，再 enable`
+        );
+      }
+      const updated = deps.store.enable(lesson);
+      if (!updated) return fail(`教训 ${lesson.id} 启用失败（状态未变）`);
+      return ok(
+        [
+          `已启用教训 ${updated.id}（有效期至 ${new Date(
+            updated.expiresAt ?? Date.now()
+          ).toISOString()}）`,
+          'P0 只落库：这条教训暂不会被注入；注入在后续阶段接入。',
+        ].join('\n'),
+        { id: updated.id, status: updated.status }
+      );
+    },
+
+    disable(payload: string): CommandResult {
+      const found = resolveLesson(deps.store, payload);
+      if (!found.lesson) return fail(found.error ?? '教训不可用');
+      const lesson = found.lesson;
+      if (lesson.status === LESSON_RETIRED) {
+        return ok(`教训 ${lesson.id} 已停用（未重复操作）`);
+      }
+      const updated = deps.store.disable(lesson);
+      return ok(`已停用教训 ${updated.id}`, {
+        id: updated.id,
+        status: updated.status,
+      });
+    },
+
+    remove(payload: string): CommandResult {
+      // 删除不可逆：要求完整 id（前缀只用于解析歧义提示）
+      const id = payload.trim();
+      if (!id) return fail(`缺少教训 id\n${LESSON_USAGE}`);
+      const matches = deps.store.find(id);
+      if (matches.length === 0) {
+        return fail(`未找到教训：${id}（用 /lesson list 查看）`);
+      }
+      if (matches.length > 1) {
+        return fail(
+          `教训 id 前缀「${id}」不唯一：${matches
+            .map((l) => l.id)
+            .join(', ')}（删除请用完整 id）`
+        );
+      }
+      const lesson = matches[0];
+      if (lesson.id !== id) {
+        return fail(`删除需完整 id：${lesson.id}（当前只给了前缀「${id}」）`);
+      }
+      if (!deps.store.delete(lesson.id)) {
+        return fail(`删除教训 ${lesson.id} 失败（文件不存在或写入受限）`);
+      }
+      return ok(`已删除教训 ${lesson.id}（不可恢复）`, { id: lesson.id });
+    },
+  };
+}
+
+/** 触发条件的人读描述 */
+function describeTrigger(lesson: Lesson): string {
+  const parts: string[] = [];
+  if (lesson.trigger.categories?.length)
+    parts.push(`categories=${lesson.trigger.categories.join(',')}`);
+  if (lesson.trigger.tools?.length)
+    parts.push(`tools=${lesson.trigger.tools.join(',')}`);
+  if (lesson.trigger.taskTypes?.length)
+    parts.push(`taskTypes=${lesson.trigger.taskTypes.join(',')}`);
+  if (lesson.trigger.keywords?.length)
+    parts.push(`keywords=${lesson.trigger.keywords.join(',')}`);
+  return parts.length > 0 ? parts.join('；') : '（无）';
+}
+
+const lessonCommand = createLessonCommand({
+  store: new LessonStore(),
+  workspaceId: () => promptSnippetWorkspaceId(),
+  listSessionIds: async (limit) => {
+    const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl');
+    return await getCoreAPI().getChatManager().listRecentSessionIds(limit);
+  },
+  readEvents: async (sessionId, limit) => {
+    const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl');
+    return await getCoreAPI().getChatManager().readSessionEvents(sessionId, {
+      // 与 `/learn scan` 同源：含工具事件，归因才能看到 tool_failure
+      types: LEARNING_SCAN_EVENT_TYPES,
+      limit,
+    });
+  },
+  readScoreCutoff: async () => {
+    const { SUSPICIOUS_SCORE_THRESHOLD } = await import('@modules/evals');
+    return SUSPICIOUS_SCORE_THRESHOLD;
+  },
+});
+
+export default lessonCommand;

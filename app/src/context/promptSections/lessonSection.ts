@@ -32,12 +32,26 @@ import { promptSnippetWorkspaceId } from './promptSnippetSection';
 /** 总开关环境变量名（缺省关闭；仅 `1` / `true` 视为打开） */
 export const LESSON_ENABLE_ENV = 'LIRI_LESSON';
 
+/**
+ * 全局教训开关环境变量名（P3；缺省关闭）。
+ *
+ * 与总开关**叠加**生效：`LIRI_LESSON=1` 且 `LIRI_LESSON_GLOBAL=1|true` 时才纳入全局教训。
+ * 提升（`/lesson promote`）本身不改动任何模型的输入。
+ */
+export const LESSON_GLOBAL_ENABLE_ENV = 'LIRI_LESSON_GLOBAL';
+
 /** 动态段名（不进 `SECTION_NAMES`，只作 extra 段标识） */
 export const LESSON_SECTION_NAME = 'lesson';
 
 /** 是否启用（kill switch；读统一配置门面，不直接读 `process.env`） */
 export function isLessonInjectionEnabled(): boolean {
   const raw = configManager.env(LESSON_ENABLE_ENV)?.trim().toLowerCase();
+  return raw === '1' || raw === 'true';
+}
+
+/** 是否纳入全局教训（P3 kill switch；缺省关闭） */
+export function isLessonGlobalEnabled(): boolean {
+  const raw = configManager.env(LESSON_GLOBAL_ENABLE_ENV)?.trim().toLowerCase();
   return raw === '1' || raw === 'true';
 }
 
@@ -70,6 +84,8 @@ export function buildLessonSection(options?: {
     ...(options?.now !== undefined ? { now: options.now } : {}),
     ...(options?.taskTypes ? { taskTypes: options.taskTypes } : {}),
     ...(options?.tools ? { tools: options.tools } : {}),
+    // P3：全局教训默认不注入，仅在 `LIRI_LESSON_GLOBAL` 打开时纳入。
+    includeGlobal: isLessonGlobalEnabled(),
   });
   const rendered = renderLessonSection(selected);
   if (!rendered.text) {

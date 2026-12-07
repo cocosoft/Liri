@@ -74,6 +74,25 @@ describe('selectActiveLessons（检索）', () => {
     ).toEqual(['a']);
   });
 
+  it('全局教训默认不注入；includeGlobal=true 才纳入（项目匹配规则不变）', () => {
+    const items = [
+      lesson({ id: 'a1' }),
+      lesson({ id: 'z1', scope: 'global', workspaceId: undefined }),
+    ];
+    expect(
+      selectActiveLessons(items, { workspaceId: 'ws1', now: NOW }).map(
+        (l) => l.id
+      )
+    ).toEqual(['a1']);
+    expect(
+      selectActiveLessons(items, {
+        workspaceId: 'ws1',
+        now: NOW,
+        includeGlobal: true,
+      }).map((l) => l.id)
+    ).toEqual(['a1', 'z1']);
+  });
+
   it(`最多 ${LESSON_MAX_ITEMS} 条，按置信度降序（同分按创建时间 / id 确定性）`, () => {
     const items = [
       lesson({ id: 'id0', confidence: 0.4 }),

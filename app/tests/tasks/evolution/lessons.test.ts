@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'bun:test';
 
+import { MS_PER_DAY } from '@openliri/infra/constants';
 import type { LiriEvent } from '@modules/session/types/events';
 import {
   buildLearningCandidates,
@@ -19,6 +20,7 @@ import {
   computeLessonId,
   LESSON_ACTIVE,
   LESSON_DRAFT,
+  LESSON_GLOBAL_TTL_DAYS,
   LESSON_MISTAKE_BY_CATEGORY,
   LESSON_RETIRED,
   LessonStore,
@@ -133,6 +135,32 @@ describe('LessonStore（P0 台账）', () => {
     expect(store.delete('abc123abc123')).toBe(true);
     expect(store.list()).toHaveLength(0);
     expect(store.delete('abc123abc123')).toBe(false);
+  });
+
+  it('promote 只接受已生效的项目教训；理由必填；提升后 14 天且移除项目键', () => {
+    const store = tempStore();
+    store.save(content(), 100);
+    const draft = store.list()[0];
+    // 草稿尚未生效 ⇒ 不可提升
+    expect(store.promote(draft, '跨项目复现', 200)).toBeNull();
+
+    const active = store.enable(store.setCorrection(draft, '先读日志')!, 300)!;
+    // 理由必填（空白视为空）
+    expect(store.promote(active, '   ', 400)).toBeNull();
+
+    const promoted = store.promote(active, '多个项目都遇到同类失败', 400)!;
+    expect(promoted.scope).toBe('global');
+    expect(promoted.workspaceId).toBeUndefined();
+    // 状态保持生效，不要求重新 enable
+    expect(promoted.status).toBe(LESSON_ACTIVE);
+    expect(promoted.promotedAt).toBe(400);
+    expect(promoted.promotionNote).toBe('多个项目都遇到同类失败');
+    expect(promoted.expiresAt).toBe(400 + LESSON_GLOBAL_TTL_DAYS * MS_PER_DAY);
+
+    // 已是全局 ⇒ 不重复提升；已停用 ⇒ 不可提升
+    expect(store.promote(promoted, '再来一次', 500)).toBeNull();
+    const retired = store.disable(promoted, 600);
+    expect(store.promote(retired, '停用后不可提升', 700)).toBeNull();
   });
 
   it('find 支持前缀且返回全部匹配', () => {
@@ -365,6 +393,59 @@ describe('createLessonCommand（命令层）', () => {
       '注入 0 次 / 正向确认 1 次 / 复发 0 次'
     );
     expect((stats.data as { positives: number }).positives).toBe(1);
+  });
+
+  it('promote：必须生效且带 --confirm 理由；成功后转全局并在 list / stats 可见', async () => {
+    const { store, cmd } = setup(scanEvents());
+    await cmd.execute('scan 1', {} as never);
+    const id = store.list()[0].id;
+    await cmd.execute(`set ${id} --correction "先读日志"`, {} as never);
+
+    // 草稿态不可提升
+    const notActive = await cmd.execute(
+      `promote ${id} --confirm "多个项目复现"`,
+      {} as never
+    );
+    expect(notActive.success).toBe(false);
+
+    await cmd.execute(`enable ${id}`, {} as never);
+
+    // 缺 --confirm / 理由为空 ⇒ 拒绝
+    const noFlag = await cmd.execute(`promote ${id}`, {} as never);
+    expect(noFlag.success).toBe(false);
+    expect(String(noFlag.error)).toContain('--confirm');
+    const emptyNote = await cmd.execute(`promote ${id} --confirm`, {} as never);
+    expect(emptyNote.success).toBe(false);
+    expect(String(emptyNote.error)).toContain('不能为空');
+
+    const promoted = await cmd.execute(
+      `promote ${id} --confirm "多个项目都遇到同类失败"`,
+      {} as never
+    );
+    expect(promoted.success).toBe(true);
+    expect(store.list()[0].scope).toBe('global');
+    expect(store.list()[0].workspaceId).toBeUndefined();
+    expect(store.list()[0].promotionNote).toBe('多个项目都遇到同类失败');
+    expect(String(promoted.message)).toContain('LIRI_LESSON_GLOBAL=1');
+
+    // 重复提升 ⇒ 幂等提示
+    const again = await cmd.execute(
+      `promote ${id} --confirm "重复"`,
+      {} as never
+    );
+    expect(again.success).toBe(true);
+    expect(String(again.message)).toContain('已是全局教训');
+
+    const listed = await cmd.execute('list', {} as never);
+    expect(String(listed.message)).toContain('（全局）');
+
+    const shown = await cmd.execute(`show ${id}`, {} as never);
+    expect(String(shown.message)).toContain('提升于');
+    expect(String(shown.message)).toContain('多个项目都遇到同类失败');
+
+    const stats = await cmd.execute('stats', {} as never);
+    expect((stats.data as { global: number }).global).toBe(1);
+    expect(String(stats.message)).toContain('全局教训：1 条');
   });
 
   it('delete 要求完整 id；完整 id 删除成功', async () => {

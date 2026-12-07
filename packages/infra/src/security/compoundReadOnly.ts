@@ -102,6 +102,16 @@ function readWhitelistedVariable(
   };
 }
 
+/**
+ * shell 包装器标记（2026-12-07）。
+ *
+ * Windows 上命令默认由 `cmd.exe` 执行，`$` **不展开**；但 `bash -c "…"` /
+ * `powershell -Command "…"` 这类包装器会让内层按 POSIX / PowerShell 语义展开。
+ * 含包装器时维持严格的 `$` 判定（fail-closed）；不含时双引号内的 `$` 按字面量处理。
+ */
+const SHELL_WRAPPER_TOKEN =
+  /\b(?:bash|sh|zsh|dash|ksh|mksh|ash|fish|pwsh|powershell|osascript)\b/i;
+
 /** 引号感知切段；同时拒绝重定向 / 命令替换 / 后台执行（白名单变量除外，见上）。 */
 
 function splitSafely(
@@ -115,6 +125,13 @@ function splitSafely(
   let buf = '';
   let inSingle = false;
   let inDouble = false;
+  /**
+   * 2026-12-07（真机 `session_mxd9pwvi7a66313739`）：Windows cmd.exe 不展开 `$`，
+   * 但 `findstr /i "\.ts$"` 这类**只读过滤**被误判「变量/命令替换（$）」硬拒（同会话 2 次）。
+   * 仅当命令不含 shell 包装器时，双引号内的 `$` 才按字面量放行；其余形态维持原口径。
+   */
+  const literalDollarInDoubleQuotes =
+    windows && !SHELL_WRAPPER_TOKEN.test(command);
 
   for (let i = 0; i < command.length; i++) {
     const ch = command[i];
@@ -142,6 +159,16 @@ function splitSafely(
       // 双引号内仍会展开 —— 但白名单只读变量（参数位置）例外（D-2）
       if (ch === '`') return { segments, forbidden: '反引号命令替换' };
       if (ch === '$') {
+        // 仅 `$` **后面不可能构成变量/命令替换**时才按字面量（如 findstr 的 `\.ts$`）；
+        // `$(` / `${` / `$NAME` / `$1` 等仍走严格分支（Windows 下也可能出现在包装器内层）。
+        const nextCh = command[i + 1];
+        const dollarIsLiteral =
+          literalDollarInDoubleQuotes &&
+          (nextCh === undefined || !/[A-Za-z0-9_{($?]/.test(nextCh));
+        if (dollarIsLiteral) {
+          buf += ch;
+          continue;
+        }
         const variable =
           buf.trim().length === 0
             ? null

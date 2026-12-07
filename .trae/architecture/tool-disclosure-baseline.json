@@ -1,7 +1,7 @@
 {
   "version": 1,
   "measuredFrom": "loadTools(getAllBuiltinToolLoaders) → ToolRegistry.getToolSchemas() → filterToolsByTask(…, 'default')",
-  "note": "AC-16 棘轮：五项数值指标 + 披露集成员名单只减不增。structuralTokens = 抹 description/searchTips 后 JSON 字符数 / 4（可加总、与 locale 无关；勿改用 estimateTokens —— 它对无空格 JSON 低估约 5 倍）。providerSurfaceTokens = 同一算法作用在 buildToolDefinitions() 的投影上（真正下发给 provider 的 name/description/parameters；output_schema / aliases / searchTips 从不出现在任何 provider 请求里，output_schema 全仓零读取方）⇒ AC-16b 的目标以它为准（2026-10-28 口径纠正，两个数都记账：旧口径 2253 继续冻结防事件载荷膨胀）。sourceDescriptionChars 取**跨平台最大值** 3481（ubuntu 3481 / windows+macos 3411，某工具源码描述含 ≥70 字符的平台差异；棘轮以最差平台为准，仍只减不增）。2026-11-23 一次性评审：structuralTokens 2737→2786 系「默认披露面 9 个工具补齐 outputJsonSchema（U-03）」所致；output_schema 不下发 provider ⇒ providerSurfaceTokens 仍 1512、披露名单不变。2026-11-23 二次评审：structuralTokens 2786→2796 系「`tool_search` 出参字段正名（visible→autoDisclosed 等，消除『不可见≠不可用』的误读）」所致；同样不下发 provider、披露名单不变。2026-12-06 评审（真机 session_mxaxhbevc6e723c708）：`file_read` 新增 `page/pageRange` 用于 PDF 按页读取（替代模型写 bash+python 提取全文），providerSurfaceTokens 1512→1534、sourceDescriptionChars 3879→3979、structuralTokens 2796→2818；披露名单不变。2026-12-07 评审：structuralTokens 2818→2831 系「file_read / file_write / file_edit 新增模型惯用别名 read_file / write_file / edit_file（运行时解析兜底，不改变 wire 名）」所致；aliases 不下发 provider ⇒ providerSurfaceTokens 仍 1534、披露名单不变。",
+  "note": "AC-16 棘轮：五项数值指标 + 披露集成员名单只减不增。structuralTokens = 抹 description/searchTips 后 JSON 字符数 / 4（可加总、与 locale 无关；勿改用 estimateTokens —— 它对无空格 JSON 低估约 5 倍）。providerSurfaceTokens = 同一算法作用在 buildToolDefinitions() 的投影上（真正下发给 provider 的 name/description/parameters；output_schema / aliases / searchTips 从不出现在任何 provider 请求里，output_schema 全仓零读取方）⇒ AC-16b 的目标以它为准（2026-10-28 口径纠正，两个数都记账：旧口径 2253 继续冻结防事件载荷膨胀）。sourceDescriptionChars 取**跨平台最大值** 3481（ubuntu 3481 / windows+macos 3411，某工具源码描述含 ≥70 字符的平台差异；棘轮以最差平台为准，仍只减不增）。2026-11-23 一次性评审：structuralTokens 2737→2786 系「默认披露面 9 个工具补齐 outputJsonSchema（U-03）」所致；output_schema 不下发 provider ⇒ providerSurfaceTokens 仍 1512、披露名单不变。2026-11-23 二次评审：structuralTokens 2786→2796 系「`tool_search` 出参字段正名（visible→autoDisclosed 等，消除『不可见≠不可用』的误读）」所致；同样不下发 provider、披露名单不变。2026-12-06 评审（真机 session_mxaxhbevc6e723c708）：`file_read` 新增 `page/pageRange` 用于 PDF 按页读取（替代模型写 bash+python 提取全文），providerSurfaceTokens 1512→1534、sourceDescriptionChars 3879→3979、structuralTokens 2796→2818；披露名单不变。2026-12-07 评审：structuralTokens 2818→2831 系「file_read / file_write / file_edit 新增模型惯用别名 read_file / write_file / edit_file（运行时解析兜底，不改变 wire 名）」所致；aliases 不下发 provider ⇒ providerSurfaceTokens 仍 1534、披露名单不变。2026-12-07 二次评审：provider 1534→1577、structural 2831→2898、sourceDescriptionChars 3979→4054 系研究级检索能力（web_search 新增 queries/fetchTopN 与学术通道说明，9d9b83434/e8cc7e73c）及工具失败提示细化（7c4d8023c/8300da801）所致；默认披露名单仍 13 个、未新增工具。perTask 同步上调：coding 2685→2729、agent 2837→2880。",
   "perTaskNote": "P0-1（2026-10-30）：perTask 冻结 coding / agent 两个任务面的披露面（数量、provider 结构 token、成员名单，均只减不增）。此前这两个面没有任何门禁，实测 coding 53 个工具 / 4727 token、agent 59 个 / 5311 token。strict 模式（FEATURE_TOOL_DISCLOSURE_STRICT=true）把它们裁到 25 个；缩小后须用 bun run measure:tool-disclosure --update 下调本文件锁定成果。",
   "targets": {
     "disclosureCount": 12,
@@ -10,9 +10,9 @@
   "targetMet": false,
   "totalToolCount": 71,
   "disclosureCount": 13,
-  "structuralTokens": 2831,
-  "providerSurfaceTokens": 1534,
-  "sourceDescriptionChars": 3979,
+  "structuralTokens": 2898,
+  "providerSurfaceTokens": 1577,
+  "sourceDescriptionChars": 4054,
   "disclosureNames": [
     "agent",
     "ask_user_question",
@@ -31,7 +31,7 @@
   "perTask": {
     "default": {
       "disclosureCount": 13,
-      "providerSurfaceTokens": 1534,
+      "providerSurfaceTokens": 1577,
       "disclosureNames": [
         "agent",
         "ask_user_question",
@@ -50,7 +50,7 @@
     },
     "coding": {
       "disclosureCount": 25,
-      "providerSurfaceTokens": 2685,
+      "providerSurfaceTokens": 2729,
       "disclosureNames": [
         "agent",
         "bash",
@@ -81,7 +81,7 @@
     },
     "agent": {
       "disclosureCount": 25,
-      "providerSurfaceTokens": 2837,
+      "providerSurfaceTokens": 2880,
       "disclosureNames": [
         "agent",
         "bash",

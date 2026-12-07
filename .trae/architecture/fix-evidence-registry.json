@@ -20600,6 +20600,42 @@
       "changelog": [],
       "reopenWhen": "刷新/重进会话后再次看不到进行中的研究任务或停止入口时重开。（全文见 archive/evidence-detail.jsonl#RESEARCH-STOP-AFTER-RELOAD）",
       "notes": "新增 GET /v1/research/status?sessionId=…（与停止端点共用 activeResearch 事实源）；ChatArea 按会话 id 查一次并仅在 running 时恢复 taskId，事件终态或 stop 成功后清空；StatusFloatBar 的渲染闸门、状态文案与 keepVi…（全文见 archive/evidence-detail.jsonl#RESEARCH-STOP-AFTER-RELOAD）"
+    },
+    {
+      "id": "TASK-STATUS-HONESTY",
+      "title": "",
+      "source": "",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/chat/agentIncompleteTurn.ts",
+        "app/src/chat/ReActToolLoop.ts",
+        "app/src/chat/terminationOutput.ts",
+        "app/src/chat/manager/streamResume.ts",
+        "app/src/chat/toolTurnBudget.ts",
+        "client/src/components/ChatArea/TaskCard.tsx",
+        "client/src/components/ChatArea/StatusFloatBar.tsx",
+        "packages/query/src/query/ReActLoop.ts"
+      ],
+      "tests": [
+        "app/tests/chat/agentIncompleteTurn.test.ts",
+        "app/tests/chat/todoEvidence.test.ts",
+        "client/src/components/ChatArea/__tests__/taskCardEndedUnfinished.test.tsx",
+        "app/tests/chat/longTaskRouting.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "（全文见 archive/evidence-detail.jsonl#TASK-STATUS-HONESTY）",
+      "notes": "RC-1–RC-4/D3/D4/D10：phase/status 映射与历史兜底；审批续跑继承 todo/预算快照；浮栏与最新任务卡终态「已结束（x/y，N 项未完成）」；todo_unfinished 归因（max_turns 优先）；逐项执行证据（窗口 + metadata.evidenceToolCallIds…（全文见 archive/evidence-detail.jsonl#TASK-STATUS-HONESTY）"
     }
   ]
 }

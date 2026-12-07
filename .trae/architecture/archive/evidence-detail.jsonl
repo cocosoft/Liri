@@ -9427,3 +9427,16 @@
 {"id":"RESEARCH-STOP-AFTER-RELOAD","k":"code#5","i":0,"c":"client/src/components/ChatArea/StatusFloatBar.tsx"}
 {"id":"RESEARCH-STOP-AFTER-RELOAD","k":"tests#0","i":0,"c":"app/tests/http/researchStop.test.ts"}
 {"id":"RESEARCH-STOP-AFTER-RELOAD","k":"tests#1","i":0,"c":"app/tests/http/planFlowRoutesInventory.test.ts"}
+{"id":"TASK-STATUS-HONESTY","k":"notes","i":0,"c":"RC-1–RC-4/D3/D4/D10：phase/status 映射与历史兜底；审批续跑继承 todo/预算快照；浮栏与最新任务卡终态「已结束（x/y，N 项未完成）」；todo_unfinished 归因（max_turns 优先）；逐项执行证据（窗口 + metadata.evidenceToolCallIds 精确校验）；收尾指令收紧。验证：app 2125 / client 808 / typecheck 0 / 状态棘轮与披露预算绿。commits 09b27adda、6940e4f68、5c2ff5cb5、d6ba0f227、e51457944。"}
+{"id":"TASK-STATUS-HONESTY","k":"code#0","i":0,"c":"app/src/chat/agentIncompleteTurn.ts"}
+{"id":"TASK-STATUS-HONESTY","k":"code#1","i":0,"c":"app/src/chat/ReActToolLoop.ts"}
+{"id":"TASK-STATUS-HONESTY","k":"code#2","i":0,"c":"app/src/chat/terminationOutput.ts"}
+{"id":"TASK-STATUS-HONESTY","k":"code#3","i":0,"c":"app/src/chat/manager/streamResume.ts"}
+{"id":"TASK-STATUS-HONESTY","k":"code#4","i":0,"c":"app/src/chat/toolTurnBudget.ts"}
+{"id":"TASK-STATUS-HONESTY","k":"code#5","i":0,"c":"client/src/components/ChatArea/TaskCard.tsx"}
+{"id":"TASK-STATUS-HONESTY","k":"code#6","i":0,"c":"client/src/components/ChatArea/StatusFloatBar.tsx"}
+{"id":"TASK-STATUS-HONESTY","k":"code#7","i":0,"c":"packages/query/src/query/ReActLoop.ts"}
+{"id":"TASK-STATUS-HONESTY","k":"tests#0","i":0,"c":"app/tests/chat/agentIncompleteTurn.test.ts"}
+{"id":"TASK-STATUS-HONESTY","k":"tests#1","i":0,"c":"app/tests/chat/todoEvidence.test.ts"}
+{"id":"TASK-STATUS-HONESTY","k":"tests#2","i":0,"c":"client/src/components/ChatArea/__tests__/taskCardEndedUnfinished.test.tsx"}
+{"id":"TASK-STATUS-HONESTY","k":"tests#3","i":0,"c":"app/tests/chat/longTaskRouting.test.ts"}

@@ -417,11 +417,12 @@ export async function assembleContextualSystemPrompt(
   // 故 `trigger.tools` 仅在明确提供时才参与过滤（不因未知而误杀）。
   const chatMode = (session.metadata as Record<string, unknown> | undefined)
     ?.chatMode;
-  const lessonSection = buildLessonSection(
-    typeof chatMode === 'string' && chatMode.trim()
+  const lessonSection = buildLessonSection({
+    sessionId: session.id,
+    ...(typeof chatMode === 'string' && chatMode.trim()
       ? { taskTypes: [chatMode] }
-      : undefined
-  );
+      : {}),
+  });
   if (lessonSection) {
     extraDynamicSections.push(lessonSection);
   }

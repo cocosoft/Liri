@@ -20,18 +20,24 @@
 import type { CommandContext, CommandResult } from '@modules/commands';
 import type { LiriEvent } from '@modules/session/types/events';
 import {
+  applyLessonRelapses,
   buildLearningCandidates,
   buildLessonDrafts,
+  collectTurnQualityTimes,
+  confirmLessonPositive,
   LEARNING_SCAN_DEFAULT_SESSIONS,
   LEARNING_SCAN_EVENTS_PER_SESSION,
   LEARNING_SCAN_EVENT_TYPES,
   LESSON_ACTIVE,
   LESSON_DRAFT,
   LESSON_RETIRED,
+  LESSON_RETIRE_CONFIDENCE,
+  LESSON_RETIRE_RELAPSES,
   LessonStore,
   renderLessonSection,
   selectActiveLessons,
   type Lesson,
+  type LessonFeedbackCandidate,
 } from '@modules/tasks';
 // 项目作用域键（项目根归一）；创建与后续召回必须同源
 import { LESSON_ENABLE_ENV, promptSnippetWorkspaceId } from '@modules/context';
@@ -45,6 +51,8 @@ const LESSON_USAGE = [
   '  /lesson set <id> --correction "…"    补 / 修改「正确做法」（正确做法必须人工撰写）',
   '  /lesson enable <id>                  启用（必须先补 correction；P0 仍不注入）',
   '  /lesson disable <id>                 停用',
+  '  /lesson confirm <id>                 记录一次正向确认（人工判断，置信度上调）',
+  '  /lesson stats                        统计（注入 / 正向 / 复发）',
   '  /lesson delete <id>                  删除（不可逆）',
 ].join('\n');
 
@@ -139,6 +147,8 @@ export function createLessonCommand(deps: LessonCommandDeps) {
       if (action === 'set') return this.set(payload);
       if (action === 'enable') return this.enable(payload);
       if (action === 'disable') return this.disable(payload);
+      if (action === 'confirm') return this.confirm(payload);
+      if (action === 'stats') return this.stats();
       if (action === 'delete' || action === 'rm') return this.remove(payload);
       return fail(`未知子命令：${action}\n${LESSON_USAGE}`);
     },
@@ -190,7 +200,10 @@ export function createLessonCommand(deps: LessonCommandDeps) {
                 e.source
               }）`
           ),
-          `  置信度：${l.confidence.toFixed(2)} / 命中 ${l.hits} / 正向 ${l.positiveOutcomes}`,
+          `  置信度：${l.confidence.toFixed(2)} / 命中 ${l.hits} / 正向 ${l.positiveOutcomes} / 复发 ${l.relapses ?? 0}`,
+          ...(l.lastRelapseAt
+            ? [`  最近复发：${new Date(l.lastRelapseAt).toISOString()}`]
+            : []),
           `  创建：${new Date(l.createdAt).toISOString()}`,
           ...(l.expiresAt
             ? [`  有效期至：${new Date(l.expiresAt).toISOString()}`]
@@ -225,6 +238,7 @@ export function createLessonCommand(deps: LessonCommandDeps) {
       let created = 0;
       let existing = 0;
       let scanned = 0;
+      const feedbackCandidates: LessonFeedbackCandidate[] = [];
       for (const sessionId of sessionIds) {
         let events: LiriEvent[];
         try {
@@ -242,6 +256,15 @@ export function createLessonCommand(deps: LessonCommandDeps) {
           events,
           scoreCutoff: cutoff,
         });
+        const qualityTimes = collectTurnQualityTimes(events);
+        for (const candidate of candidates) {
+          const time = qualityTimes.get(candidate.turnNumber);
+          feedbackCandidates.push({
+            id: candidate.id,
+            category: candidate.category,
+            ...(time !== undefined ? { time } : {}),
+          });
+        }
         const drafts = buildLessonDrafts({
           events,
           candidates,
@@ -254,14 +277,34 @@ export function createLessonCommand(deps: LessonCommandDeps) {
         }
       }
 
+      // P2：复发结算 —— 同类 badcase 再次出现 ⇒ 扣置信度，达阈值自动停用。
+      const relapseChanges = applyLessonRelapses(deps.store.list(), {
+        workspaceId,
+        candidates: feedbackCandidates,
+        now: Date.now(),
+      });
+      for (const change of relapseChanges) deps.store.update(change.lesson);
+      const newRelapses = relapseChanges.reduce(
+        (sum, change) => sum + change.newRelapses,
+        0
+      );
+      const autoRetired = relapseChanges.filter((c) => c.retired).length;
+
       const items = deps.store.list();
       return ok(
         [
           `已扫描 ${scanned} 个会话（低分阈值 ${cutoff}）：新增教训草稿 ${created} 条，已存在 ${existing} 条。`,
+          `复发结算：新增 ${newRelapses} 次（${relapseChanges.length} 条教训），自动停用 ${autoRetired} 条；门槛：复发 ≥ ${LESSON_RETIRE_RELAPSES} 或置信度 < ${LESSON_RETIRE_CONFIDENCE}。`,
           `统计：${statsLine(items)}`,
           '草稿不含「正确做法」：用 /lesson set <id> --correction "…" 补齐后再 enable。',
         ].join('\n'),
-        { created, existing, scannedSessions: scanned }
+        {
+          created,
+          existing,
+          scannedSessions: scanned,
+          newRelapses,
+          autoRetired,
+        }
       );
     },
 
@@ -356,7 +399,7 @@ export function createLessonCommand(deps: LessonCommandDeps) {
           `已启用教训 ${updated.id}（有效期至 ${new Date(
             updated.expiresAt ?? Date.now()
           ).toISOString()}）`,
-          'P0 只落库：这条教训暂不会被注入；注入在后续阶段接入。',
+          '注入还需总开关 LIRI_LESSON=1（默认关闭）；可先用 /lesson preview 查看。',
         ].join('\n'),
         { id: updated.id, status: updated.status }
       );
@@ -374,6 +417,77 @@ export function createLessonCommand(deps: LessonCommandDeps) {
         id: updated.id,
         status: updated.status,
       });
+    },
+
+    confirm(payload: string): CommandResult {
+      const found = resolveLesson(deps.store, payload);
+      if (!found.lesson) return fail(found.error ?? '教训不可用');
+      const lesson = found.lesson;
+      if (lesson.status !== LESSON_ACTIVE) {
+        return fail(
+          `教训 ${lesson.id} 当前状态 ${lesson.status}，只有生效教训可正向确认`
+        );
+      }
+      const updated = confirmLessonPositive(lesson);
+      deps.store.update(updated);
+      return ok(
+        `已记录教训 ${updated.id} 的正向确认：正向 ${updated.positiveOutcomes}，置信度 ${lesson.confidence.toFixed(
+          2
+        )} → ${updated.confidence.toFixed(2)}`,
+        {
+          id: updated.id,
+          confidence: updated.confidence,
+          positiveOutcomes: updated.positiveOutcomes,
+        }
+      );
+    },
+
+    stats(): CommandResult {
+      const items = deps.store.list();
+      const count = (status: Lesson['status']): number =>
+        items.filter((l) => l.status === status).length;
+      const active = items.filter((l) => l.status === LESSON_ACTIVE);
+      const sum = (pick: (l: Lesson) => number): number =>
+        items.reduce((acc, l) => acc + pick(l), 0);
+      const hits = sum((l) => l.hits ?? 0);
+      const positives = sum((l) => l.positiveOutcomes ?? 0);
+      const relapses = sum((l) => l.relapses ?? 0);
+      const avg =
+        active.length > 0
+          ? active.reduce((acc, l) => acc + l.confidence, 0) / active.length
+          : null;
+      const top = active
+        .filter((l) => (l.relapses ?? 0) > 0)
+        .sort(
+          (a, b) =>
+            (b.relapses ?? 0) - (a.relapses ?? 0) || a.confidence - b.confidence
+        )
+        .slice(0, 5)
+        .map(
+          (l) =>
+            `  ${l.id}  复发 ${l.relapses ?? 0}  置信度 ${l.confidence.toFixed(
+              2
+            )}  ${l.trigger.categories?.join(',') ?? '未分类'}`
+        );
+      return ok(
+        [
+          `教训统计（${deps.store.getDir()}）：`,
+          `  草稿 ${count(LESSON_DRAFT)} / 生效 ${count(
+            LESSON_ACTIVE
+          )} / 停用 ${count(LESSON_RETIRED)}（共 ${items.length}）`,
+          `  生效平均置信度：${avg === null ? '暂无生效教训' : avg.toFixed(2)}`,
+          `  注入 ${hits} 次 / 正向确认 ${positives} 次 / 复发 ${relapses} 次`,
+          ...(top.length > 0 ? ['复发中的生效教训：', ...top] : []),
+          `自动停用门槛：复发 ≥ ${LESSON_RETIRE_RELAPSES} 或置信度 < ${LESSON_RETIRE_CONFIDENCE}`,
+        ].join('\n'),
+        {
+          total: items.length,
+          active: active.length,
+          hits,
+          positives,
+          relapses,
+        }
+      );
     },
 
     remove(payload: string): CommandResult {

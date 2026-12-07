@@ -225,6 +225,7 @@ export type {
 export {
   buildLearningCandidates,
   collectRepeatTurns,
+  collectTurnQualityTimes,
   collectTurnUserInputs,
   LEARNING_SCAN_DEFAULT_SESSIONS,
   LEARNING_SCAN_EVENTS_PER_SESSION,
@@ -257,20 +258,45 @@ export type {
 } from './evolution/lessons';
 // P1（2026-12-07）：教训检索与渲染（纯函数；注入段默认关闭）
 export {
+  applyLessonRelapses,
+  buildLessonChecklist,
+  buildLessonToolHint,
+  confirmLessonPositive,
+  LESSON_CHECKLIST_ITEM_MAX_CHARS,
+  LESSON_CHECKLIST_MAX_ITEMS,
   LESSON_MAX_CHARS,
+  LESSON_MAX_CONFIDENCE,
   LESSON_MAX_ITEMS,
   LESSON_MARKER_VERSION,
+  LESSON_MIN_CONFIDENCE,
+  LESSON_POSITIVE_CONFIDENCE_STEP,
+  LESSON_RELAPSE_CONFIDENCE_STEP,
+  LESSON_RETIRE_CONFIDENCE,
+  LESSON_RETIRE_RELAPSES,
+  LESSON_TOOL_HINT_MAX_CHARS,
   LESSON_TOTAL_MAX_CHARS,
   renderLessonSection,
   selectActiveLessons,
 } from './evolution/lessonApply';
 export type {
+  LessonFeedbackCandidate,
   LessonInjectedEntry,
   LessonMatchContext,
+  LessonRelapseChange,
+  LessonRelapseOptions,
   LessonRenderResult,
   LessonSkippedEntry,
   LessonSkipReason,
 } from './evolution/lessonApply';
+// P2（2026-12-07）：本轮已注入教训的进程内登记（工具前提示 / 收尾检查共用）
+export {
+  clearLessonApplication,
+  getAppliedLessons,
+  LESSON_APPLIED_TTL_MS,
+  recordLessonApplication,
+  resetLessonApplicationsForTest,
+} from './evolution/lessonApplicationRegistry';
+export type { AppliedLessonSummary } from './evolution/lessonApplicationRegistry';
 // 2026-11-15：编排模式决策只读统计（判据① 度量；/patterns stats 的数据源）
 export {
   PATTERN_DECISION_GATE_MIN_SESSIONS,

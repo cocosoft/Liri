@@ -76,6 +76,13 @@ export interface ToolApprovalCardInput {
   approvalSnapshot?: ApprovalSnapshot;
   /** PR-3a：沙箱上下文（仅留证，不参与判定） */
   sandbox?: SandboxExecutionSignal;
+  /**
+   * P2（2026-12-07）：教训工具前提示（纯文案）。
+   *
+   * 只追加到卡片 `message`，**不参与**风险分级 / 放行档位 / 指纹与 hash 计算 ⇒
+   * 不改变任何审批判定。
+   */
+  lessonHint?: string;
 }
 
 /** 审批卡（Inbox `submit` 的 `title/message/options/metadata` + 链 id 与哈希） */
@@ -184,10 +191,12 @@ export function buildToolApprovalCard(
   const approvalId = newApprovalId();
 
   const previewText = buildRedactedInputPreview(input, INPUT_PREVIEW_MAX_CHARS);
+  const lessonHint = params.lessonHint?.trim() ?? '';
   const message =
     (params.approvalReason ? `${params.approvalReason}\n` : '') +
     `工具 '${toolName}' 请求执行（风险等级: ${risk}）\n` +
-    (command ? `命令: ${command}` : `参数: ${previewText}`);
+    (command ? `命令: ${command}` : `参数: ${previewText}`) +
+    (lessonHint ? `\n${lessonHint}` : '');
 
   const metadata: Record<string, unknown> = {
     toolName,
@@ -209,6 +218,7 @@ export function buildToolApprovalCard(
     sandboxMode: params.sandbox?.mode,
     sandboxPermissionLevel: params.sandbox?.permissionLevel,
     inputPreview: previewText,
+    ...(lessonHint ? { lessonHint } : {}),
   };
 
   return {

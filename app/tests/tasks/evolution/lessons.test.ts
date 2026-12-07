@@ -628,6 +628,27 @@ describe('createLessonCommand（命令层）', () => {
       expect(badMax.success).toBe(false);
       expect(String(badMax.error)).toContain('--max-confidence');
 
+      const badSort = await cmd.execute(
+        `export "${file}" --sort name`,
+        {} as never
+      );
+      expect(badSort.success).toBe(false);
+      expect(String(badSort.error)).toContain('--sort');
+
+      const badOrder = await cmd.execute(
+        `export "${file}" --order up`,
+        {} as never
+      );
+      expect(badOrder.success).toBe(false);
+      expect(String(badOrder.error)).toContain('--order');
+
+      const badLimit = await cmd.execute(
+        `export "${file}" --limit 0`,
+        {} as never
+      );
+      expect(badLimit.success).toBe(false);
+      expect(String(badLimit.error)).toContain('--limit');
+
       const missingTool = await cmd.execute(
         `export "${file}" --tool`,
         {} as never
@@ -676,6 +697,13 @@ describe('createLessonCommand（命令层）', () => {
       expect((printed.data as { planned?: number }).planned).toBe(1);
       expect(String(printed.message)).toContain('[print]');
       expect(String(printed.message)).toContain(id);
+
+      const limitedPrint = await cmd.execute(
+        'export --sort confidence --limit 1 --print',
+        {} as never
+      );
+      expect(limitedPrint.success).toBe(true);
+      expect((limitedPrint.data as { planned?: number }).planned).toBe(1);
 
       // 不存在的 id ⇒ 成功但 0 条，并给出 not_found
       const missingId = await cmd.execute(

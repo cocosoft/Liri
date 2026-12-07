@@ -509,13 +509,44 @@ const searchResultCache = new TTLCache<WebSearchResult>(
   SEARCH_RESULT_CACHE_TTL_MS
 );
 
-function buildSearchCacheKey(params: {
+/**
+ * 单通道超时预算（2026-12-07）。
+ *
+ * 真机背景（session_mxcv9h0hbc7e5835f5）：此前所有通道共享一个 30s 全局超时，
+ * 整体耗时由最慢通道决定；研究级检索里学术 API 偶发挂起会把网页结果一起拖住。
+ * 现改为"谁回来算谁"：网页 8s、学术 12s，均不超过用户总超时。
+ */
+const WEB_CHANNEL_TIMEOUT_MS = 8000;
+const ACADEMIC_CHANNEL_TIMEOUT_MS = 12000;
+const ACADEMIC_ENGINES: ReadonlySet<string> = new Set([
+  'openalex',
+  'arxiv',
+  'crossref',
+  'semanticscholar',
+  'core',
+  'base',
+]);
+
+/** 单通道超时（导出供单测锁定预算口径） */
+export function resolveChannelTimeoutMs(
+  engine: string,
+  overallTimeoutMs: number
+): number {
+  const budget = ACADEMIC_ENGINES.has(engine)
+    ? ACADEMIC_CHANNEL_TIMEOUT_MS
+    : WEB_CHANNEL_TIMEOUT_MS;
+  return Math.max(1000, Math.min(budget, overallTimeoutMs));
+}
+
+export function buildSearchCacheKey(params: {
   query: string;
   language: string;
   maxResults: number;
   safeSearch: boolean;
   fetchTopN: number;
   queries?: string[];
+  /** 当前可用通道集（2026-12-07）：配置了 CORE/BASE key 后不应命中旧快照 */
+  channels?: string[];
 }): string {
   return JSON.stringify([
     params.query.trim().toLowerCase(),
@@ -524,6 +555,7 @@ function buildSearchCacheKey(params: {
     params.safeSearch,
     params.fetchTopN,
     (params.queries ?? []).map((q) => q.trim().toLowerCase()),
+    [...(params.channels ?? [])].sort(),
   ]);
 }
 
@@ -785,6 +817,9 @@ export class WebSearchTool extends BaseTool {
         Math.max((input.fetchTopN as number) || 0, 0),
         5
       );
+      // 2026-12-07：可选学术通道是否可用（进缓存 key，避免"配了 key 仍命中旧快照"）
+      const coreApiKey = process.env.CORE_API_KEY?.trim();
+      const baseApiKey = process.env.BASE_API_KEY?.trim();
       // P2-10：模型显式传入的研究级子查询（最多 5 条，含主查询）
       const searchQueries = resolveSearchQueries(query, input.queries);
 
@@ -807,6 +842,9 @@ export class WebSearchTool extends BaseTool {
         safeSearch,
         fetchTopN,
         queries: searchQueries,
+        channels: [coreApiKey ? 'core' : '', baseApiKey ? 'base' : ''].filter(
+          Boolean
+        ),
       });
       const cached = searchResultCache.get(cacheKey);
       if (cached) {
@@ -831,9 +869,6 @@ export class WebSearchTool extends BaseTool {
           isComplete: false,
         },
       });
-
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), timeout);
 
       // 2026-12-07（P1-7/8/9）：多引擎 + DDG 多页 + 学术通道并行，RRF 融合。
       const parseByChannel = {
@@ -864,8 +899,6 @@ export class WebSearchTool extends BaseTool {
         headers?: Record<string, string>;
         parse: (text: string) => SearchResult[] | null;
       };
-      const coreApiKey = process.env.CORE_API_KEY?.trim();
-      const baseApiKey = process.env.BASE_API_KEY?.trim();
       const tasks: SearchTask[] = [
         ...primaryChannels.map((channel) => ({
           engine: channel.name,
@@ -939,9 +972,15 @@ export class WebSearchTool extends BaseTool {
         | { engine: string; kind: 'parse' }
         | { engine: string; kind: 'transport'; error: unknown }
       >;
-      try {
-        outcomes = await Promise.all(
-          tasks.map(async (task) => {
+      outcomes = await Promise.all(
+        tasks.map(async (task) => {
+          // 2026-12-07：**按通道**超时（最慢通道不再拖住整体）；超时记 transport 后丢弃。
+          const controller = new AbortController();
+          const timeoutId = setTimeout(
+            () => controller.abort(),
+            resolveChannelTimeoutMs(task.engine, timeout)
+          );
+          try {
             try {
               // 统一出站层：继承 env / Windows 系统代理（2026-11-03）
               const response = await outboundFetch(task.url, {
@@ -978,11 +1017,11 @@ export class WebSearchTool extends BaseTool {
                 error,
               };
             }
-          })
-        );
-      } finally {
-        clearTimeout(timeoutId);
-      }
+          } finally {
+            clearTimeout(timeoutId);
+          }
+        })
+      );
 
       const connected = outcomes.filter(
         (o) => o.kind === 'ok' || o.kind === 'parse'

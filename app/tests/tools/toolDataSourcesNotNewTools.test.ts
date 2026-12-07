@@ -150,6 +150,11 @@ const NEW_TOOL_REGISTRY: Readonly<Record<string, string>> = {
   // 无对应 VFS scheme，也不宜经 MCP 转手。
   recall_memory:
     '记忆召回（会话记忆 / 全局长期记忆），只读检索既有记忆数据，不引入新数据源；不挂 VFS、不经 MCP',
+  // 2026-12-08（P2）：可执行技能包的沙箱执行入口。
+  // 它不是"新数据源"：输入来自已登记的本地技能包目录，不涉及可挂载数据源；
+  // 也不宜经 MCP 转手（需与 bash/code_run 共用审批与平台沙箱）。
+  skill_run:
+    '可执行技能包在平台沙箱内执行入口脚本；输入是本地 skills-executable 目录，不引入新数据源，不挂 VFS、不经 MCP',
 };
 
 /** 判据（纯函数，供真实门禁与**负向自证**共用）：返回"非基线且未登记理由"的新工具名 */

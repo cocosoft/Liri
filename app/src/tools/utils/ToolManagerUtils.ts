@@ -185,6 +185,8 @@ function buildBuiltinToolLoaders(
     byKey('createWebSearchTool'),
     // P0（2026-12-07）：本机/开发 HTTP 探测（默认仅回环；替代被拦截的 curl）
     byKey('createHttpProbeTool'),
+    // P2（2026-12-08）：可执行技能包（默认关；EXECUTABLE_SKILLS=false ⇒ 不注册）
+    cond(coreFeature('EXECUTABLE_SKILLS'), byKey('createSkillRunTool')),
     byKey('createAgentTool'),
     // P4b（2026-10-23，Q-18 `rewrite` 处置）：`agents_list` 由影子工具接线 ——
     // 数据源 = `AgentTool.getActiveAgents()`（与 `GET /v1/agents/control` 同源），

@@ -29,6 +29,7 @@ const EXPECTED_HIGH = [
   'mcp_tool',
   'powershell',
   'send_message',
+  'skill_run',
   'team_create',
   'team_delete',
 ].sort();

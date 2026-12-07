@@ -3,8 +3,8 @@
   "locale": "zh-CN",
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
-    "tools": 72,
-    "params": 399
+    "tools": 73,
+    "params": 402
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -306,6 +306,9 @@
     "skill.arguments": "op=run：传给技能的参数对象（可选）",
     "skill.name": "技能名（op=run/view 需要）",
     "skill.op": "操作：run（执行）| view（查看）| list（列出）；缺省 run",
+    "skill_run.args": "传给入口脚本的参数对象（以 LIRI_SKILL_ARGS 环境变量提供 JSON）",
+    "skill_run.name": "技能包名称（对应 skills-executable 下的 skill.json name）",
+    "skill_run.timeoutMs": "超时时间（毫秒，默认 120000，最大 600000）",
     "sleep.durationMs": "mode=duration：阻塞时长（毫秒，100–300000）",
     "sleep.mode": "等待方式：duration（本地阻塞）/ wake（N 秒后自唤醒）/ until（到指定时间自唤醒）",
     "sleep.reason": "mode=duration：可选的等待原因",

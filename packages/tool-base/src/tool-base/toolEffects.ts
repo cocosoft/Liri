@@ -178,6 +178,8 @@ export const TOOL_EFFECTS: Record<ToolName, ToolEffect> = {
   web_search: NONE,
   // P0（2026-12-07）：本机/开发 HTTP 探测（只读；POST 形态由 riskClassFor 收紧为 external）
   http_probe: NONE,
+  // P2（2026-12-08）：可执行技能包在沙箱内执行任意入口脚本 ⇒ 外部副作用、禁止盲重试
+  skill_run: EXTERNAL,
   write_project_file: LOCAL,
 };
 

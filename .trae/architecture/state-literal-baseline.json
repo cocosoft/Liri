@@ -792,6 +792,7 @@
       "app/src/tools/monitoring/ToolMonitor.ts",
       "app/src/tools/PowerShellTool/PowerShellTool.ts",
       "app/src/tools/sidecar/ToolSidecarSupervisor.ts",
+      "app/src/tools/SkillRunTool/SkillRunTool.ts",
       "app/src/tools/TodoWriteTool/TodoWriteTool.ts",
       "app/src/tools/ToolExecutor.ts",
       "app/src/tools/ToolRegistry.ts",
@@ -2479,8 +2480,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "拆分 PowerShellTool 语句解析后，原有的 progress stage（completed/error）与 unknown 默认值重新进入扫描面；均为既存合法出现点（非状态机迁移）",
-  "generatedAt": "2026-12-07T10:36:40.649Z",
+  "reason": "skill_run: Node child_process 的事件名 'error' 不是应用状态词汇（词法误报），随新文件收编基线",
+  "generatedAt": "2026-12-07T23:29:40.189Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

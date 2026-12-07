@@ -3,9 +3,9 @@
   "generatedBy": "app/scripts/gen-tool-governance.ts",
   "note": "由 gen:tool-governance 生成，勿手改；矩阵是派生结论的快照，不是新的事实源。",
   "counts": {
-    "total": 91,
+    "total": 92,
     "runtime": 82,
-    "pass": 91,
+    "pass": 92,
     "acceptedGap": 0,
     "gap": 0,
     "riskUndeclared": 0
@@ -1581,6 +1581,36 @@
       "destructive": false,
       "concurrencySafe": false,
       "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": true,
+      "checkPermissionsOverridden": false,
+      "getPath": true,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "skill_run",
+      "pack": null,
+      "category": "code",
+      "runtimeRegistered": false,
+      "effects": {
+        "sideEffect": "external",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "execution",
+      "risk": {
+        "declared": null,
+        "derived": "shell",
+        "source": "derived:sandboxLevel"
+      },
+      "readOnly": false,
+      "destructive": false,
+      "concurrencySafe": false,
+      "maxResultSizeChars": 100000,
       "approvalFingerprint": false,
       "checkPermissions": true,
       "checkPermissionsOverridden": false,

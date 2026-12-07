@@ -29,7 +29,7 @@
 | 面 | 总数 | core | community |
 |---|---:|---:|---:|
 | 消息通道 | 27 | 26 | 0 |
-| 内建工具 | 72 | 52 | 20 |
+| 内建工具 | 73 | 53 | 20 |
 
 ## 消息通道
 
@@ -119,6 +119,7 @@
 | `sessions` | core | `app/tests/ai/sessionStickyRouting.test.ts`（测试文件名） | write · pass |
 | `sessions_yield` | core | `app/tests/tools/sessionsYield.test.ts`（测试文件名） | write · pass |
 | `skill` | core | `app/tests/memory/utils/SkillMemoryGraph.test.ts`（测试文件名） | write · pass |
+| `skill_run` | core | `app/tests/tools/skillRunTool.test.ts`（测试文件名） | shell · pass |
 | `sleep` | core | `app/tests/chat/orchestrator/abortTurnEndBackfill.test.ts`（实现类导入） | write · pass |
 | `task_list` | community | —（无专属测试） | read · pass |
 | `task_output` | community | —（无专属测试） | read · pass |

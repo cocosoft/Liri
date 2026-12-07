@@ -257,9 +257,11 @@ user-invocable: true
 
 从 ClawHub 市场安装的技能自动存储到 `~/.pyapp/skills/vendor/`，与用户技能物理隔离。安装/更新/卸载通过技能市场界面完成。
 
-### 可执行技能包（预留，默认关闭）
+### 可执行技能包（默认关闭）
 
-独立目录 `~/.pyapp/skills-executable/<name>/skill.json`，与提示词技能物理隔离。**当前仅登记与校验，不会执行入口脚本**；需 `EXECUTABLE_SKILLS=true` 才会扫描，扫描结果可通过 `GET /v1/skills/executable` 查看。
+独立目录 `~/.pyapp/skills-executable/<name>/skill.json`，与提示词技能物理隔离（不注册进提示词技能列表）。开启方式：`EXECUTABLE_SKILLS=true`（或设置页功能开关）；清单查询：`GET /v1/skills/executable`。
+
+开启后由 `skill_run` 工具在平台沙箱内执行入口脚本：风险档 `shell`（每次调用需审批）、cwd 固定为包根目录、只透传白名单环境变量、输出截断、超时强杀（默认 120s）。默认关闭时工具不注册。
 
 ```json
 {
@@ -279,7 +281,7 @@ user-invocable: true
 
 ## 技能安全说明
 
-- **技能不执行系统命令**：提示词技能仅作为提示词注入，Shell 执行已永久禁用；可执行技能包目前**只登记不执行**
+- **技能不执行系统命令**：提示词技能仅作为提示词注入，Shell 执行永久禁用；可执行技能包只能经 `skill_run` 在平台沙箱内运行（默认关，逐次审批）
 - **敏感技能需审批**：声明 `file-write` / `command` / `host-access` 等敏感能力的技能导入后默认"未启用"，需你显式审批
 - **危险能力需确认**：技能含 shell / paths / allowed-tools / hooks 任一能力时，执行前必须经你确认
 - **下载安全**：远程技能下载经过 SSRF 校验，拦截内网/元数据地址访问

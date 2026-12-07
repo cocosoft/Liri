@@ -25,3 +25,11 @@
 export * from './types/index.js';
 export * from './REPLSessionManager.js';
 export * from './REPLToolImpl.js';
+// P2（2026-12-08）：可执行技能包复用同一套三平台沙箱 spawn 规划
+export {
+  planReplSandboxSpawn,
+  assertReplSandboxPlanUsable,
+  type ReplSandboxPlan,
+  type ReplSandboxPlanMode,
+  type ReplSandboxSpawnInput,
+} from './replSandboxSpawn.js';

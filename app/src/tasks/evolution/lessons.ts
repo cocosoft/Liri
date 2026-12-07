@@ -403,6 +403,19 @@ export class LessonStore {
     return next;
   }
 
+  /**
+   * 写入一条来自团队记忆的已决教训（P3-2）。
+   *
+   * **不覆盖**：同 id 已存在 ⇒ `existing`（本地人工修改优先，团队副本不回流）。
+   */
+  importLesson(lesson: Lesson): LessonSaveResult {
+    const path = this.filePath(lesson.id);
+    if (existsSync(path)) return 'existing';
+    mkdirSync(this.dir, { recursive: true });
+    this.writeFile(path, lesson);
+    return 'created';
+  }
+
   /** 覆盖写入一条已存在的教训（P2 反馈 / 置信度更新用；状态语义由调用方负责） */
   update(lesson: Lesson): void {
     this.writeFile(this.filePath(lesson.id), lesson);

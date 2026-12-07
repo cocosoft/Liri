@@ -298,6 +298,26 @@ export {
   resetLessonApplicationsForTest,
 } from './evolution/lessonApplicationRegistry';
 export type { AppliedLessonSummary } from './evolution/lessonApplicationRegistry';
+// P3-2（2026-12-07）：教训 ↔ 团队记忆同步（镜像到 team-memory，由既有同步器跨机传输）
+export {
+  isLessonTeamSyncEnabled,
+  LESSON_TEAM_ENABLE_ENV,
+  LESSON_TEAM_FILE_PREFIX,
+  LESSON_TEAM_KNOWN_MAX,
+  LESSON_TEAM_SOURCE,
+  LESSON_TEAM_STATE_FILE,
+  lessonTeamFileName,
+  loadLessonTeamSyncState,
+  parseLessonTeamFile,
+  renderLessonTeamFile,
+  syncLessonsWithTeam,
+} from './evolution/lessonTeamSync';
+export type {
+  LessonTeamSkipReason,
+  LessonTeamSkippedEntry,
+  LessonTeamSyncResult,
+  LessonTeamSyncState,
+} from './evolution/lessonTeamSync';
 // 2026-11-15：编排模式决策只读统计（判据① 度量；/patterns stats 的数据源）
 export {
   PATTERN_DECISION_GATE_MIN_SESSIONS,

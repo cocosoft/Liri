@@ -14,6 +14,7 @@
  *   `/lesson disable <id>`             停用
  *   `/lesson confirm <id>`             记录一次正向确认
  *   `/lesson promote <id> --confirm "…"` 提升为全局教训（P3；全局注入默认关闭）
+ *   `/lesson sync`                     与团队记忆目录同步全局教训（P3-2；默认关闭）
  *   `/lesson stats`                    统计（注入 / 正向 / 复发 / 全局）
  *   `/lesson delete <id>`              删除（不可逆）
  *
@@ -22,6 +23,7 @@
 
 import type { CommandContext, CommandResult } from '@modules/commands';
 import type { LiriEvent } from '@modules/session/types/events';
+import { resolveTeamMemoryDir } from '@openliri/infra/environment';
 import {
   applyLessonRelapses,
   buildLearningCandidates,
@@ -37,9 +39,12 @@ import {
   LESSON_RETIRED,
   LESSON_RETIRE_CONFIDENCE,
   LESSON_RETIRE_RELAPSES,
+  LESSON_TEAM_ENABLE_ENV,
   LessonStore,
+  isLessonTeamSyncEnabled,
   renderLessonSection,
   selectActiveLessons,
+  syncLessonsWithTeam,
   type Lesson,
   type LessonFeedbackCandidate,
 } from '@modules/tasks';
@@ -62,6 +67,7 @@ const LESSON_USAGE = [
   '  /lesson disable <id>                 停用',
   '  /lesson confirm <id>                 记录一次正向确认（人工判断，置信度上调）',
   '  /lesson promote <id> --confirm "理由" 提升为全局教训（仅已生效的项目教训；理由必填）',
+  '  /lesson sync                         与团队记忆目录同步全局教训（需 LIRI_LESSON_TEAM=1）',
   '  /lesson stats                        统计（注入 / 正向 / 复发 / 全局）',
   '  /lesson delete <id>                  删除（不可逆）',
 ].join('\n');
@@ -74,6 +80,8 @@ export interface LessonCommandDeps {
   listSessionIds: (limit: number) => Promise<string[]>;
   readEvents: (sessionId: string, limit: number) => Promise<LiriEvent[]>;
   readScoreCutoff: () => Promise<number>;
+  /** 团队记忆目录（P3-2；缺省 `resolveTeamMemoryDir()`，测试注入临时目录） */
+  teamDir?: () => string;
 }
 
 /**
@@ -159,6 +167,7 @@ export function createLessonCommand(deps: LessonCommandDeps) {
       if (action === 'disable') return this.disable(payload);
       if (action === 'confirm') return this.confirm(payload);
       if (action === 'promote') return this.promote(payload);
+      if (action === 'sync') return this.sync();
       if (action === 'stats') return this.stats();
       if (action === 'delete' || action === 'rm') return this.remove(payload);
       return fail(`未知子命令：${action}\n${LESSON_USAGE}`);
@@ -524,6 +533,39 @@ export function createLessonCommand(deps: LessonCommandDeps) {
       );
     },
 
+    sync(): CommandResult {
+      if (!isLessonTeamSyncEnabled()) {
+        return fail(
+          `团队记忆同步未启用：设置 ${LESSON_TEAM_ENABLE_ENV}=1 后重试（默认关闭，避免误共享）`
+        );
+      }
+      const dir = deps.teamDir?.() ?? resolveTeamMemoryDir();
+      const result = syncLessonsWithTeam({ dir, store: deps.store });
+      const skipLine =
+        result.skipped.length > 0
+          ? `\n  跳过 ${result.skipped.length} 条：${result.skipped
+              .map((entry) => `${entry.source}:${entry.id}:${entry.reason}`)
+              .join('、')}`
+          : '';
+      return ok(
+        [
+          `团队记忆同步（${dir}）：`,
+          `  镜像：写入 ${result.written.length} / 未变 ${result.unchanged.length}（仅全局教训）`,
+          `  导入：新增 ${result.imported.length} / 更新 ${result.updated.length} / 撤回 ${result.removed.length}`,
+          `  提示：全局教训注入仍需 ${LESSON_ENABLE_ENV}=1 与 ${LESSON_GLOBAL_ENABLE_ENV}=1。${skipLine}`,
+        ].join('\n'),
+        {
+          dir,
+          written: result.written.length,
+          unchanged: result.unchanged.length,
+          imported: result.imported.length,
+          updated: result.updated.length,
+          removed: result.removed.length,
+          skipped: result.skipped.length,
+        }
+      );
+    },
+
     stats(): CommandResult {
       const items = deps.store.list();
       const count = (status: Lesson['status']): number =>
@@ -637,6 +679,7 @@ const lessonCommand = createLessonCommand({
     const { SUSPICIOUS_SCORE_THRESHOLD } = await import('@modules/evals');
     return SUSPICIOUS_SCORE_THRESHOLD;
   },
+  teamDir: () => resolveTeamMemoryDir(),
 });
 
 export default lessonCommand;

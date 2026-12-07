@@ -30,6 +30,7 @@ import {
   stripSnipBoundaryTags,
   stripSystemInfoTags,
 } from "./messageBoundaryTags";
+import { getBodyContent, hashString } from "./chatMessageText";
 // P0-4（2026-11-05）：后台任务消息标记（与导出侧共用同一读取实现）
 import { readTaskMessageTag } from "../../utils/taskMessageTag";
 // P0-5（2026-11-05）：终止原因 → 可见提示（未知原因兜底，不再静默）
@@ -87,15 +88,6 @@ interface ChatMessageProps {
    * 由 ChatArea 依据 `useWaitState` 会话级信号统一给出；缺省时回退消息级判定。
    */
   turnEnded?: boolean;
-}
-
-/** R-L 修复：字符求和哈希（用于头像颜色等按字符串取色的场景），替代 id.length 哈希 */
-function hashString(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) {
-    h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  }
-  return h;
 }
 
 /**
@@ -173,30 +165,6 @@ function getFullContent(
     }
     flushText();
     flushThinking();
-  }
-
-  return parts.join("\n\n").trim();
-}
-
-/**
- * 提取消息正文（仅 content + text 块，不含 thinking/tool_call）
- * 用于 HTML/Word 导出——思考过程与工具调用不进文档，只导出最终正文
- */
-function getBodyContent(message: Message): string {
-  const parts: string[] = [];
-
-  if (message.content) {
-    parts.push(message.content);
-  }
-
-  if (message.blocks && message.blocks.length > 0) {
-    for (const block of message.blocks) {
-      if (block.type === "text" && block.content) {
-        if (!message.content || !message.content.includes(block.content)) {
-          parts.push(block.content);
-        }
-      }
-    }
   }
 
   return parts.join("\n\n").trim();

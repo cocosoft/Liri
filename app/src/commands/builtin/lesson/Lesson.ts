@@ -15,7 +15,7 @@
  *   `/lesson confirm <id>`             记录一次正向确认
  *   `/lesson promote <id> --confirm "…"` 提升为全局教训（P3；全局注入默认关闭）
  *   `/lesson sync`                     与团队记忆目录同步全局教训（P3-2；默认关闭）
- *   `/lesson import <文件或目录>`       从 JSON / 团队记忆 Markdown 导入（P3-3；只落草稿）
+ *   `/lesson import <文件或目录> [--update]` 从 JSON / 团队记忆 Markdown 导入（P3-3/5；只落草稿）
  *   `/lesson export <文件或目录>`       导出生效教训（P3-4；JSON 可回灌 import）
  *   `/lesson stats`                    统计（注入 / 正向 / 复发 / 全局）
  *   `/lesson delete <id>`              删除（不可逆）
@@ -74,7 +74,7 @@ const LESSON_USAGE = [
   '  /lesson confirm <id>                 记录一次正向确认（人工判断，置信度上调）',
   '  /lesson promote <id> --confirm "理由" 提升为全局教训（仅已生效的项目教训；理由必填）',
   '  /lesson sync                         与团队记忆目录同步全局教训（需 LIRI_LESSON_TEAM=1）',
-  '  /lesson import <文件或目录>           从 JSON / 团队记忆 Markdown 导入（只落草稿）',
+  '  /lesson import <文件或目录> [--update] 从 JSON / 团队记忆 Markdown 导入（默认跳过已存在）',
   '  /lesson export <文件或目录> [--format json|md] [--global|--project]',
   '  /lesson stats                        统计（注入 / 正向 / 复发 / 全局）',
   '  /lesson delete <id>                  删除（不可逆）',
@@ -577,14 +577,27 @@ export function createLessonCommand(deps: LessonCommandDeps) {
     },
 
     importFile(payload: string): CommandResult {
-      const target = unquote(payload);
+      const parts = payload.split(/\s+/).filter(Boolean);
+      let update = false;
+      const pathParts: string[] = [];
+      for (const part of parts) {
+        if (part === '--update') {
+          update = true;
+          continue;
+        }
+        pathParts.push(part);
+      }
+      const target = unquote(pathParts.join(' '));
       if (!target) {
-        return fail(`用法：/lesson import <文件或目录>\n${LESSON_USAGE}`);
+        return fail(
+          `用法：/lesson import <文件或目录> [--update]\n${LESSON_USAGE}`
+        );
       }
       const result = importLessonsFromPath({
         path: target,
         store: deps.store,
         workspaceId: deps.workspaceId(),
+        ...(update ? { update: true } : {}),
       });
       const skipLine =
         result.skipped.length > 0
@@ -600,11 +613,12 @@ export function createLessonCommand(deps: LessonCommandDeps) {
       return ok(
         [
           `从 ${target} 导入教训：`,
-          `  新增草稿 ${result.imported.length} 条 / 已存在 ${result.existing.length} 条${skipLine}`,
+          `  新增草稿 ${result.imported.length} 条 / 更新 ${result.updated.length} 条 / 已存在 ${result.existing.length} 条${skipLine}`,
           '导入只落项目级草稿：用 /lesson set <id> --correction "…" 补齐后 enable；全局教训请用 /lesson promote。',
         ].join('\n'),
         {
           imported: result.imported.length,
+          updated: result.updated.length,
           existing: result.existing.length,
           skipped: result.skipped.length,
         }

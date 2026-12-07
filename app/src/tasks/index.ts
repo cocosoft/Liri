@@ -318,7 +318,7 @@ export type {
   LessonTeamSyncResult,
   LessonTeamSyncState,
 } from './evolution/lessonTeamSync';
-// P3-3（2026-12-07）：外部文件 / 目录导入（只落项目级草稿）
+// P3-3 / P3-5（2026-12-07）：外部文件 / 目录导入（只落项目级草稿；--update 可合并）
 export {
   computeImportedLessonId,
   importLessonsFromPath,

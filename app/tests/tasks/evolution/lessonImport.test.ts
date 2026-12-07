@@ -1,11 +1,12 @@
 /**
- * 教训导入（P3-3，2026-12-07）
+ * 教训导入（P3-3 / P3-5，2026-12-07）
  *
- * 钉住四件事：
+ * 钉住五件事：
  * ① JSON（单条 / 数组 / `{lessons}`）与团队记忆 Markdown 都能导入；
  * ② 导入只落**项目级草稿**（不生效、不落全局、不采信外部 evidence）；
- * ③ 重复导入幂等（同 id ⇒ existing，不覆盖本地）；
- * ④ 红线 / 密钥 / 超长 / 全局 / 非法 id / 不可读 ⇒ 跳过。
+ * ③ 重复导入幂等（同 id ⇒ existing，默认不覆盖本地）；
+ * ④ `--update` 只合并 correction / trigger / confidence，保留本地状态与统计；
+ * ⑤ 红线 / 密钥 / 超长 / 全局 / 非法 id / 不可读 ⇒ 跳过。
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -66,7 +67,7 @@ function importFrom(path: string, store: LessonStore) {
   });
 }
 
-describe('importLessonsFromPath（P3-3）', () => {
+describe('importLessonsFromPath（P3-3 / P3-5）', () => {
   it('目录导入 JSON 与 Markdown：只落项目级草稿，重复导入幂等', () => {
     const source = tempDir('lesson-import-src-');
     // 单条 JSON（无 id ⇒ 内容哈希 id）
@@ -195,11 +196,108 @@ describe('importLessonsFromPath（P3-3）', () => {
     ]);
   });
 
+  it('--update：同 id 合并 correction / trigger / confidence，保留本地状态与统计', () => {
+    const source = tempDir('lesson-import-update-');
+    const file = join(source, 'up.json');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        id: 'upd1upd1upd1',
+        mistake: '未先定位失败原因',
+        correction: '新的正确做法',
+        trigger: { categories: ['retry_loop'] },
+        confidence: 0.9,
+      }),
+      'utf-8'
+    );
+
+    const store = new LessonStore(tempDir('lesson-import-update-dst-'));
+    // 本地已有一条生效教训（带使用统计）——导入默认不覆盖。
+    store.importLesson(
+      lesson({
+        id: 'upd1upd1upd1',
+        status: LESSON_ACTIVE,
+        correction: '旧的正确做法',
+        confidence: 0.5,
+        hits: 3,
+        positiveOutcomes: 2,
+        lastAppliedAt: NOW - 5,
+        trigger: { categories: ['tool_failure'] },
+      })
+    );
+
+    const skippedUpdate = importFrom(file, store);
+    expect(skippedUpdate.existing).toEqual(['upd1upd1upd1']);
+    expect(store.list()[0].correction).toBe('旧的正确做法');
+
+    const updated = importLessonsFromPath({
+      path: file,
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      update: true,
+    });
+    expect(updated.updated).toEqual(['upd1upd1upd1']);
+    expect(updated.existing).toEqual([]);
+    const merged = store.list()[0];
+    expect(merged.correction).toBe('新的正确做法');
+    expect(merged.trigger.categories).toEqual(['retry_loop']);
+    expect(merged.confidence).toBe(0.9);
+    // 本地生命周期与统计不变
+    expect(merged.status).toBe(LESSON_ACTIVE);
+    expect(merged.hits).toBe(3);
+    expect(merged.positiveOutcomes).toBe(2);
+    expect(merged.lastAppliedAt).toBe(NOW - 5);
+  });
+
+  it('--update 只覆盖显式提供的字段（缺 correction / trigger 时保留本地值）', () => {
+    const source = tempDir('lesson-import-update2-');
+    const file = join(source, 'partial.json');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        id: 'upd2upd2upd2',
+        mistake: '未先定位失败原因',
+        confidence: 0.7,
+      }),
+      'utf-8'
+    );
+
+    const store = new LessonStore(tempDir('lesson-import-update2-dst-'));
+    store.importLesson(
+      lesson({
+        id: 'upd2upd2upd2',
+        status: LESSON_ACTIVE,
+        correction: '保留我',
+        confidence: 0.5,
+        trigger: { categories: ['tool_failure'] },
+      })
+    );
+
+    const result = importLessonsFromPath({
+      path: file,
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      update: true,
+    });
+    expect(result.updated).toEqual(['upd2upd2upd2']);
+    const merged = store.list()[0];
+    expect(merged.correction).toBe('保留我');
+    expect(merged.trigger.categories).toEqual(['tool_failure']);
+    expect(merged.confidence).toBe(0.7);
+  });
+
   it('空目录 ⇒ 无导入、无跳过（不是失败）', () => {
     const source = tempDir('lesson-import-empty-');
     mkdirSync(join(source, 'nested'), { recursive: true });
     const store = new LessonStore(tempDir('lesson-import-dst-'));
     const result = importFrom(source, store);
-    expect(result).toEqual({ imported: [], existing: [], skipped: [] });
+    expect(result).toEqual({
+      imported: [],
+      updated: [],
+      existing: [],
+      skipped: [],
+    });
   });
 });

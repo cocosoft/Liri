@@ -9,23 +9,14 @@ import { create } from "zustand";
 
 // ─── 类型 ─────────────────────────────────────────
 
-export type InspectorTab =
-  | "context"
-  | "trajectory"
-  | "files"
-  | "log"
-  | "settings"
-  // PC-6（2026-10-07）：编排模式只读清单
-  | "patterns";
+export type InspectorTab = "context" | "trajectory" | "files" | "settings";
 
-/** 合法 Tab 列表（localStorage 旧值防护：旧版 "tools" 已废弃） */
+/** 合法 Tab 列表（2026-12-07 面板压缩：log 并入轨迹、patterns 移入设置） */
 const VALID_TABS: readonly InspectorTab[] = [
   "context",
   "trajectory",
   "files",
-  "log",
   "settings",
-  "patterns",
 ];
 
 export interface ChatInspectorState {

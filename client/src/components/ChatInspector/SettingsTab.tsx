@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { useModelSwitchStore } from "../../stores/modelSwitchStore";
 import { useConfigStore } from "../../stores/configStore";
 import { useSessionStore } from "../../stores/sessionStore";
+import PatternsTab from "./PatternsTab";
 
 const SAVE_SCOPES = [
   { value: "session", labelKey: "chatInspector.scopeSession" },
@@ -201,6 +202,15 @@ function SettingsTab() {
       >
         {t("common.save")}
       </button>
+      {/* 2026-12-07：右侧面板压缩——原「模式」Tab 移入设置，保留只读编排清单入口 */}
+      <details className="border-t border-gray-200 dark:border-gray-700 pt-3">
+        <summary className="cursor-pointer text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+          {t("chatInspector.tabPatterns")}
+        </summary>
+        <div className="-mx-4 mt-2">
+          <PatternsTab />
+        </div>
+      </details>
     </div>
   );
 }

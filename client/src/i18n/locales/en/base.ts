@@ -873,6 +873,9 @@ const enBase = {
     // D6（2026-09-27）：完整版导出（与 zh 同步）
     exportAsMarkdownFull: "Export as Markdown (Full)",
     exportAsJson: "Export as JSON",
+    /** 2026-12-07: sidebar export contains metadata only; full export lives in the session header */
+    exportMetaAsJson: "Export metadata (JSON)",
+    exportMetaAsMarkdown: "Export metadata (Markdown)",
     exportAsHtml: "Export as HTML",
     exportAsWord: "Export as Word",
     welcomeTitle: "Welcome to Liri",

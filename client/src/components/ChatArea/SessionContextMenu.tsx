@@ -85,13 +85,13 @@ function SessionContextMenu({
         onClick={() => onExport(sessionId, "json")}
         className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
       >
-        📤 {t("chat.exportAsJson", "导出为 JSON")}
+        📤 {t("chat.exportMetaAsJson", "导出元数据（JSON）")}
       </button>
       <button
         onClick={() => onExport(sessionId, "md")}
         className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
       >
-        📝 {t("chat.exportAsMarkdown", "导出为 Markdown")}
+        📝 {t("chat.exportMetaAsMarkdown", "导出元数据（Markdown）")}
       </button>
       <div className="border-t border-gray-100 dark:border-gray-700 my-1" />
       {onCompact && (

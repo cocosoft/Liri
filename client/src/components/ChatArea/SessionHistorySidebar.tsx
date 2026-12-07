@@ -21,6 +21,14 @@ import {
 } from "@/utils/sessionStatus";
 import { groupSessionsByTime } from "@/utils/sessionGrouping";
 import { useSidebarWidth } from "./useSidebarWidth";
+import {
+  readSessionFilter,
+  readSessionGroupMode,
+  writeSessionFilter,
+  writeSessionGroupMode,
+  type SessionFilter,
+  type SessionGroupMode,
+} from "./sessionListPrefs";
 
 const logger = createLogger("SessionHistorySidebar");
 import ConfirmDialog from "../common/ConfirmDialog";
@@ -85,8 +93,6 @@ const FILTER_LABELS = {
   approval: "chat.filterPending",
   abnormal: "chat.filterAbnormal",
 } as const;
-
-type SessionFilter = keyof typeof FILTER_LABELS;
 
 /**
  * 根据会话 source 获取来源显示标签
@@ -187,9 +193,13 @@ function SessionHistorySidebar({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterTab, setFilterTab] = useState<SessionFilter>("all");
+  const [filterTab, setFilterTab] = useState<SessionFilter>(() =>
+    readSessionFilter(window.localStorage),
+  );
   /** 2026-12-07（P1-1）：默认按时间分组；项目分组保留为可切换视图 */
-  const [groupMode, setGroupMode] = useState<"time" | "project">("time");
+  const [groupMode, setGroupMode] = useState<SessionGroupMode>(() =>
+    readSessionGroupMode(window.localStorage),
+  );
   /** 2026-12-07（P1-4）：键盘上下键选中的搜索结果 */
   const [activeResultId, setActiveResultId] = useState<string | null>(null);
   /** 2026-12-07（P2-2）：可拖拽侧栏宽度（持久化） */
@@ -696,6 +706,17 @@ function SessionHistorySidebar({
     } else {
       setSelectedIds(new Set(filteredSessions.map((s) => s.id)));
     }
+  };
+
+  /** 2026-12-07：筛选 / 分组偏好写盘（刷新后保持） */
+  const handleFilterChange = (tab: SessionFilter) => {
+    setFilterTab(tab);
+    writeSessionFilter(window.localStorage, tab);
+  };
+
+  const handleGroupModeChange = (mode: SessionGroupMode) => {
+    setGroupMode(mode);
+    writeSessionGroupMode(window.localStorage, mode);
   };
 
   const handleBatchPin = async () => {
@@ -1212,7 +1233,7 @@ function SessionHistorySidebar({
         {(Object.keys(FILTER_LABELS) as SessionFilter[]).map((tab) => (
           <button
             key={tab}
-            onClick={() => setFilterTab(tab)}
+            onClick={() => handleFilterChange(tab)}
             className={`px-1.5 py-0.5 text-[11px] rounded whitespace-nowrap transition-colors ${
               filterTab === tab
                 ? "bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 font-medium"
@@ -1315,7 +1336,7 @@ function SessionHistorySidebar({
             <button
               key={mode}
               type="button"
-              onClick={() => setGroupMode(mode)}
+              onClick={() => handleGroupModeChange(mode)}
               aria-pressed={groupMode === mode}
               className={`px-2 py-0.5 text-[10px] rounded transition-colors ${
                 groupMode === mode

@@ -834,6 +834,9 @@ const zhBase = {
     // D6（2026-09-27）：完整版导出——思考/工具结果不截断、工具调用附参数（体积可能较大）
     exportAsMarkdownFull: "导出为 Markdown（完整版）",
     exportAsJson: "导出为 JSON",
+    /** 2026-12-07：侧栏导出仅含会话元数据，与顶栏完整导出区分 */
+    exportMetaAsJson: "导出元数据（JSON）",
+    exportMetaAsMarkdown: "导出元数据（Markdown）",
     exportAsHtml: "导出为 HTML",
     exportAsWord: "导出为 Word",
     welcomeTitle: "欢迎使用 Liri",

@@ -640,6 +640,7 @@ function handleEvent(
             dependsOn: string[];
             result?: string;
             durationMs?: number;
+            verified?: boolean;
           }>;
           planId?: string;
         };
@@ -678,6 +679,7 @@ function handleEvent(
               dependsOn: t.dependsOn || [],
               result: t.result,
               durationMs: t.durationMs,
+              verified: t.verified,
             })),
             planId: data.taskCard.planId,
           },

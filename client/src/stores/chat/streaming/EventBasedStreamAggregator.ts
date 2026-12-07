@@ -426,6 +426,7 @@ export class EventBasedStreamAggregator {
                   dependsOn: t.dependsOn || [],
                   result: t.result,
                   durationMs: t.durationMs,
+                  verified: t.verified,
                 })),
                 planId: chunk.todoData.planId,
               },

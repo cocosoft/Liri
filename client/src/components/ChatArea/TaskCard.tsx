@@ -304,6 +304,16 @@ export default function TaskCard({
                     <span className="text-xs text-blue-500 dark:text-blue-400 flex-shrink-0">
                       {t(cfg.labelKey)}
                     </span>
+                  ) : task.status === "completed" && task.verified === false ? (
+                    <span
+                      className="text-xs text-amber-600 dark:text-amber-400 flex-shrink-0"
+                      title={t(
+                        "chat.taskUnverifiedHint",
+                        "本回合没有成功完成的工具调用；完成状态仅来自模型自报",
+                      )}
+                    >
+                      {t("chat.taskUnverified", "待验证")}
+                    </span>
                   ) : task.durationMs !== undefined ? (
                     <span className="text-xs text-gray-400 dark:text-gray-500 flex-shrink-0">
                       {formatDuration(task.durationMs)}

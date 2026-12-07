@@ -6,7 +6,7 @@
  * 「已结束（x/y，N 项未完成）」，不能继续显示「进度 x/y」（会被读成仍在执行）。
  */
 import { describe, it, expect, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import TaskCard from "../TaskCard";
 import { useChatStore } from "../../../stores/chat";
 import type { TaskCardData } from "../../../types";
@@ -137,6 +137,48 @@ describe("TaskCard —— 完成可信度（D3）", () => {
     expect(screen.queryByText("待验证")).toBeNull();
 
     rerender(<TaskCard data={card} />);
+    expect(screen.queryByText("待验证")).toBeNull();
+  });
+
+  it("逐项证据：completed + verified=false ⇒ 展开后该项标「待验证」", () => {
+    const card: TaskCardData = {
+      title: "计划",
+      status: "executing",
+      tasks: [
+        {
+          id: "1",
+          name: "a",
+          status: "completed",
+          dependsOn: [],
+          verified: false,
+        },
+        { id: "2", name: "b", status: "in_progress", dependsOn: [] },
+      ],
+    };
+    render(<TaskCard data={card} hasToolEvidence />);
+    fireEvent.click(screen.getByRole("button", { name: /任务分解/ }));
+
+    expect(screen.getByText("待验证")).toBeTruthy();
+  });
+
+  it("逐项证据：verified=true ⇒ 不标「待验证」", () => {
+    const card: TaskCardData = {
+      title: "计划",
+      status: "executing",
+      tasks: [
+        {
+          id: "1",
+          name: "a",
+          status: "completed",
+          dependsOn: [],
+          verified: true,
+        },
+        { id: "2", name: "b", status: "in_progress", dependsOn: [] },
+      ],
+    };
+    render(<TaskCard data={card} hasToolEvidence />);
+    fireEvent.click(screen.getByRole("button", { name: /任务分解/ }));
+
     expect(screen.queryByText("待验证")).toBeNull();
   });
 });

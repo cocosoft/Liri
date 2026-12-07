@@ -33,7 +33,13 @@
  * 执行器（沙箱 / 权限授予 / 审计）属后续独立阶段，需单独评审。
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from 'fs';
 import { extname, join, resolve, sep } from 'path';
 import { resolveExecutableSkillsDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -82,7 +88,41 @@ export interface ExecutableSkillPacksResult {
 }
 
 function isInsideRoot(root: string, candidate: string): boolean {
-  return candidate === root || candidate.startsWith(root + sep);
+  const normalize = (value: string): string =>
+    process.platform === 'win32' ? value.toLowerCase() : value;
+  const normalizedRoot = normalize(root);
+  return (
+    normalize(candidate) === normalizedRoot ||
+    normalize(candidate).startsWith(normalizedRoot + sep)
+  );
+}
+
+/**
+ * 真实路径校验（防符号链接 / Windows junction 逃逸）。
+ *
+ * 词法 `resolve` 无法识别链接：包内一个指向外部目录的链接，词法上仍在包内。
+ * 因此在**存在性校验通过后**再按 `realpath` 复核一次。
+ */
+function assertRealPathInsideRoot(
+  root: string,
+  absolute: string,
+  field: string,
+  errors: string[]
+): boolean {
+  try {
+    const realRoot = realpathSync(root);
+    const realTarget = realpathSync(absolute);
+    if (!isInsideRoot(realRoot, realTarget)) {
+      errors.push(`${field} 的真实路径越出技能包目录（符号链接/链接目录）`);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    errors.push(
+      `${field} 真实路径解析失败: ${error instanceof Error ? error.message : String(error)}`
+    );
+    return false;
+  }
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -149,6 +189,9 @@ function readEntry(
     errors.push('entry 指向的文件不存在');
     return null;
   }
+  if (!assertRealPathInsideRoot(root, entry, 'entry', errors)) {
+    return null;
+  }
   return entry;
 }
 
@@ -178,6 +221,9 @@ function readAssets(root: string, value: unknown, errors: string[]): string[] {
     if (!absolute) continue;
     if (!existsSync(absolute) || !statSync(absolute).isDirectory()) {
       errors.push(`assets 条目不存在或不是目录: ${String(item)}`);
+      continue;
+    }
+    if (!assertRealPathInsideRoot(root, absolute, 'assets 条目', errors)) {
       continue;
     }
     assets.push(absolute);
@@ -252,6 +298,7 @@ export function loadExecutableSkillPacks(
     packs: [],
     invalid: [],
   };
+  const seenNames = new Set<string>();
   if (!existsSync(rootDir)) return result;
 
   let entries;
@@ -273,6 +320,14 @@ export function loadExecutableSkillPacks(
 
     const { pack, errors } = parseExecutableSkillPack(packDir, manifestPath);
     if (pack) {
+      if (seenNames.has(pack.name)) {
+        result.invalid.push({
+          pack: entry.name,
+          errors: [`name 与已加载技能包重复: ${pack.name}`],
+        });
+        continue;
+      }
+      seenNames.add(pack.name);
       result.packs.push(pack);
     } else {
       result.invalid.push({ pack: entry.name, errors });

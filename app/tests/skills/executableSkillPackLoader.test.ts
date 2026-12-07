@@ -5,7 +5,13 @@
  * 敏感权限标记；违规包进入 invalid 而不是让扫描整体失败。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -146,6 +152,72 @@ describe('可执行技能包登记', () => {
       expect(allErrors).toContain('entry 指向的文件不存在');
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('拒绝重复 name 与链接目录逃逸', () => {
+    process.env[ENV_KEY] = 'true';
+    const root = mkdtempSync(join(tmpdir(), 'exec-skill-dup-'));
+    const outside = mkdtempSync(join(tmpdir(), 'exec-skill-outside-'));
+    try {
+      withPack(root, 'dup-a', {
+        name: 'dup',
+        version: '1.0.0',
+        entry: 'main.js',
+      });
+      withPack(root, 'dup-b', {
+        name: 'dup',
+        version: '1.0.0',
+        entry: 'main.js',
+      });
+      const linkedDir = withPack(root, 'linked', {
+        name: 'linked',
+        version: '1.0.0',
+        entry: 'main.js',
+        assets: ['assets'],
+      });
+
+      let linked = false;
+      try {
+        symlinkSync(
+          outside,
+          join(linkedDir, 'assets'),
+          process.platform === 'win32' ? 'junction' : 'dir'
+        );
+        linked = true;
+      } catch {
+        // 无权限创建链接（如未开开发者模式）⇒ 跳过该子断言
+      }
+
+      const result = loadExecutableSkillPacks(root);
+      expect(
+        result.invalid.some((item) =>
+          item.errors.join('\n').includes('name 与已加载技能包重复')
+        )
+      ).toBe(true);
+      expect(result.packs.filter((pack) => pack.name === 'dup')).toHaveLength(
+        1
+      );
+
+      if (linked) {
+        expect(
+          result.invalid.some(
+            (item) =>
+              item.pack === 'linked' &&
+              item.errors.join('\n').includes('真实路径越出')
+          )
+        ).toBe(true);
+        expect(result.packs.map((pack) => pack.name)).toEqual(['dup']);
+      } else {
+        // 链接创建失败 ⇒ assets 目录不存在，同样应判非法
+        expect(result.packs.map((pack) => pack.name)).toEqual(['dup']);
+        expect(result.invalid.some((item) => item.pack === 'linked')).toBe(
+          true
+        );
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
     }
   });
 });

@@ -39,7 +39,11 @@ import {
   type SystemPromptSection,
 } from '@openliri/infra/constants';
 // 红线 S3（2026-11-15）：prompt_snippet 动态段（默认关闭）
-import { buildPromptSnippetSection } from '@modules/context';
+// P1（2026-12-07）：lesson 动态段（默认关闭）
+import {
+  buildLessonSection,
+  buildPromptSnippetSection,
+} from '@modules/context';
 
 const logger = getLogger('chat:context-pipeline');
 
@@ -406,6 +410,20 @@ export async function assembleContextualSystemPrompt(
   const promptSnippetSection = buildPromptSnippetSection();
   if (promptSnippetSection) {
     extraDynamicSections.push(promptSnippetSection);
+  }
+  // P1（2026-12-07）：lesson —— 同样**默认关闭**（LIRI_LESSON=1 才注入）；
+  // 关闭时返回 null ⇒ 不追加任何段，装配结果与今天逐字一致。
+  // 任务类型取会话 `metadata.chatMode`（与工具选择同源）；工具清单在此层不可得，
+  // 故 `trigger.tools` 仅在明确提供时才参与过滤（不因未知而误杀）。
+  const chatMode = (session.metadata as Record<string, unknown> | undefined)
+    ?.chatMode;
+  const lessonSection = buildLessonSection(
+    typeof chatMode === 'string' && chatMode.trim()
+      ? { taskTypes: [chatMode] }
+      : undefined
+  );
+  if (lessonSection) {
+    extraDynamicSections.push(lessonSection);
   }
 
   const prompt = await assembleSystemPrompt({

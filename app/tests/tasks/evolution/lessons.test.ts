@@ -312,6 +312,23 @@ describe('createLessonCommand（命令层）', () => {
     expect(String(empty.error)).toContain('不能为空');
   });
 
+  it('preview 只渲染当前项目已生效教训，并提示总开关', async () => {
+    const { store, cmd } = setup(scanEvents());
+    await cmd.execute('scan 1', {} as never);
+    const id = store.list()[0].id;
+
+    const empty = await cmd.execute('preview', {} as never);
+    expect(String(empty.message)).toContain('无可用教训');
+
+    await cmd.execute(`set ${id} --correction "先读日志再改代码"`, {} as never);
+    await cmd.execute(`enable ${id}`, {} as never);
+
+    const preview = await cmd.execute('preview', {} as never);
+    expect(String(preview.message)).toContain('LESSON:BEGIN');
+    expect(String(preview.message)).toContain('LIRI_LESSON=1');
+    expect((preview.data as { injected: number }).injected).toBe(1);
+  });
+
   it('delete 要求完整 id；完整 id 删除成功', async () => {
     const { store, cmd } = setup(scanEvents());
     await cmd.execute('scan 1', {} as never);

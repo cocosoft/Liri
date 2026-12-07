@@ -1,0 +1,120 @@
+/**
+ * lesson 动态段（P1，2026-12-07）
+ *
+ * 钉住三件事：
+ * ① 总开关默认关闭（缺省 / 非法值 ⇒ 不注入，零行为变更）；
+ * ② 打开后只渲染当前项目、已生效、未过期的教训；
+ * ③ 段必须 `cacheBreak: true`（只在动态区，不击穿稳定前缀）。
+ */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+
+import { MS_PER_DAY } from '@openliri/infra/constants';
+import { LessonStore, type LessonContent } from '@modules/tasks';
+import {
+  buildLessonSection,
+  isLessonInjectionEnabled,
+} from '../../src/context/promptSections/lessonSection';
+
+const WORKSPACE = 'ws1';
+
+let dir: string;
+let previous: string | undefined;
+
+beforeEach(() => {
+  previous = process.env.LIRI_LESSON;
+  dir = mkdtempSync(join(tmpdir(), 'lesson-section-'));
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+  if (previous === undefined) delete process.env.LIRI_LESSON;
+  else process.env.LIRI_LESSON = previous;
+});
+
+function content(over: Partial<LessonContent> = {}): LessonContent {
+  return {
+    id: 'abc123abc123',
+    scope: 'project',
+    workspaceId: WORKSPACE,
+    trigger: { categories: ['tool_failure'] },
+    mistake: '未先定位失败原因',
+    evidence: [
+      {
+        sessionId: 's1',
+        turnNumber: 1,
+        eventSeqs: [1, 2],
+        attribution: 'tool_failure',
+        source: 'turn_quality',
+      },
+    ],
+    confidence: 0.5,
+    ...over,
+  };
+}
+
+function seed(store: LessonStore, now = 1_000): void {
+  store.save(content(), now);
+  const draft = store.list()[0];
+  const withCorrection = store.setCorrection(draft, '先读失败日志再改代码')!;
+  store.enable(withCorrection, now);
+}
+
+describe('buildLessonSection（默认关闭 + 动态段）', () => {
+  it('总开关缺省 / 非法值 ⇒ 返回 null（零行为变更）', () => {
+    delete process.env.LIRI_LESSON;
+    expect(isLessonInjectionEnabled()).toBe(false);
+    const store = new LessonStore(dir);
+    seed(store);
+    expect(buildLessonSection({ store, workspaceId: WORKSPACE })).toBeNull();
+
+    process.env.LIRI_LESSON = 'yes';
+    expect(isLessonInjectionEnabled()).toBe(false);
+    expect(buildLessonSection({ store, workspaceId: WORKSPACE })).toBeNull();
+  });
+
+  it('打开但无生效教训 ⇒ 返回 null', () => {
+    process.env.LIRI_LESSON = '1';
+    const store = new LessonStore(dir);
+    expect(buildLessonSection({ store, workspaceId: WORKSPACE })).toBeNull();
+  });
+
+  it('打开 + 项目匹配 ⇒ 返回 cacheBreak 段，正文带教训 id', async () => {
+    process.env.LIRI_LESSON = 'true';
+    const store = new LessonStore(dir);
+    seed(store);
+
+    const section = buildLessonSection({
+      store,
+      workspaceId: WORKSPACE,
+      now: 2_000,
+    });
+    expect(section).not.toBeNull();
+    expect(section?.name).toBe('lesson');
+    expect(section?.cacheBreak).toBe(true);
+
+    const text = String(await section?.compute());
+    expect(text).toContain('## 教训');
+    expect(text).toContain('<!-- LESSON:BEGIN id=abc123abc123');
+    expect(text).toContain('先读失败日志再改代码');
+  });
+
+  it('项目不匹配 / 已过期 ⇒ 返回 null', () => {
+    process.env.LIRI_LESSON = '1';
+    const store = new LessonStore(dir);
+    seed(store, 1_000);
+
+    expect(
+      buildLessonSection({ store, workspaceId: 'other-ws', now: 2_000 })
+    ).toBeNull();
+    expect(
+      buildLessonSection({
+        store,
+        workspaceId: WORKSPACE,
+        now: 1_000 + 31 * MS_PER_DAY,
+      })
+    ).toBeNull();
+  });
+});

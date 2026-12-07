@@ -36,6 +36,13 @@ export {
   PROMPT_SNIPPET_ENABLE_ENV,
   PROMPT_SNIPPET_SECTION_NAME,
 } from './promptSections/promptSnippetSection';
+// P1（2026-12-07）：lesson 动态段（默认关闭；只作 extra 段追加）
+export {
+  buildLessonSection,
+  isLessonInjectionEnabled,
+  LESSON_ENABLE_ENV,
+  LESSON_SECTION_NAME,
+} from './promptSections/lessonSection';
 export {
   ProjectRulesLoaderImpl,
   createProjectRulesLoader,

@@ -255,6 +255,22 @@ export type {
   LessonStatus,
   LessonTrigger,
 } from './evolution/lessons';
+// P1（2026-12-07）：教训检索与渲染（纯函数；注入段默认关闭）
+export {
+  LESSON_MAX_CHARS,
+  LESSON_MAX_ITEMS,
+  LESSON_MARKER_VERSION,
+  LESSON_TOTAL_MAX_CHARS,
+  renderLessonSection,
+  selectActiveLessons,
+} from './evolution/lessonApply';
+export type {
+  LessonInjectedEntry,
+  LessonMatchContext,
+  LessonRenderResult,
+  LessonSkippedEntry,
+  LessonSkipReason,
+} from './evolution/lessonApply';
 // 2026-11-15：编排模式决策只读统计（判据① 度量；/patterns stats 的数据源）
 export {
   PATTERN_DECISION_GATE_MIN_SESSIONS,

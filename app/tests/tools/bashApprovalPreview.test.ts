@@ -27,6 +27,13 @@ describe('previewBashApproval：注定被硬拦截的命令', () => {
     expect(block?.failureKind).toBe('safety_blocked');
   });
 
+  it('未知下载命令 ⇒ 提示 web_fetch saveToFile（会话 2：curl 被拒 6 次）', () => {
+    const block = previewBashApproval({
+      command: 'curl -sL -o out.jpg https://example.com/a.jpg',
+    });
+    expect(block?.message).toContain('saveToFile');
+  });
+
   // 2026-12-01（全量会话复查 §7-1）：该形态 24 次被拦，通用替代对"批处理循环"无指导 ⇒
   // 补可照抄的逐目录展开写法（循环体等价于任意命令串联，不能整体放行）
   // 2026-12-04（跨平台 CI）：下面两条是 **Windows 批处理/PowerShell 语法**。

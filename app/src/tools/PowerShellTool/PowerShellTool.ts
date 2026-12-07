@@ -348,6 +348,7 @@ export function explainPowerShellNotAllowed(
     return {
       reason:
         '脚本没有可执行命令（纯赋值/注释），不在允许列表' +
+        '｜变量不跨工具调用保留（每次调用都是新的 pwsh 进程）：请把赋值与使用放在同一条命令里（用 ; 分隔）' +
         '｜等价单条写法：去掉赋值直接执行，如「Get-ChildItem <目录> | Select-Object Name,Length」',
     };
   }

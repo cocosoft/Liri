@@ -249,6 +249,11 @@ describe('PowerShell allowlist：按语句动词判定', () => {
     expect(isPowerShellCommandAllowed("$f='a.md'")).toBe(false);
   });
 
+  it('纯赋值/注释的拒绝报文说明变量不跨工具调用保留', () => {
+    const why = explainPowerShellNotAllowed("$u=@('https://a','https://b')");
+    expect(why?.reason).toContain('不跨工具调用');
+  });
+
   // 2026-10-19 真机回归：`& node …` 的调用运算符此前使动词解析为 null ⇒
   // 整条脚本被误判"不在允许列表" ⇒ 连续 3 轮全失败触发 circuit_breaker。
   it('允许调用运算符 & + 白名单可执行（& node …）', () => {

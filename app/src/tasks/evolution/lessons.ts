@@ -111,6 +111,10 @@ export interface Lesson extends LessonContent {
   relapseCandidateIds?: string[];
   /** 最近一次反馈结算时间（P2：正向确认 / 复发） */
   lastFeedbackAt?: number;
+  /** 提升为全局教训的时间（P3；只有 `scope === 'global'` 且经人工提升的条目才有） */
+  promotedAt?: number;
+  /** 提升理由（P3：人工必填，供审计追溯"为什么值得跨项目共享"） */
+  promotionNote?: string;
 }
 
 /** 保存结果：新建 / 已存在（同 id 幂等） */
@@ -121,6 +125,9 @@ export const LESSON_INITIAL_CONFIDENCE = 0.5;
 
 /** 启用后的默认有效期（天；设计 §7：项目级 30 天） */
 export const LESSON_TTL_DAYS = 30;
+
+/** 提升为全局后的有效期（天；设计 §7：全局 14 天，到期需人工复核） */
+export const LESSON_GLOBAL_TTL_DAYS = 14;
 
 const LESSON_FILE_PREFIX = 'lesson_';
 
@@ -363,6 +370,37 @@ export class LessonStore {
       updated++;
     }
     return updated;
+  }
+
+  /**
+   * 提升为全局教训（P3）：**只能由人工从已生效的项目教训提升**，理由必填。
+   *
+   * 提升后：`scope = global`、删除项目键、有效期重置为 `LESSON_GLOBAL_TTL_DAYS`、
+   * 记录 `promotedAt` / `promotionNote`；状态保持 `lesson_active`（无需重新启用）。
+   * 全局注入默认关闭（`LIRI_LESSON_GLOBAL`），提升本身不改变任何模型的输入。
+   *
+   * @returns 提升后的教训；非生效态 / 已是全局 / 理由为空 ⇒ `null`
+   */
+  promote(
+    lesson: Lesson,
+    note: string,
+    now: number = Date.now()
+  ): Lesson | null {
+    if (lesson.status !== LESSON_ACTIVE) return null;
+    if (lesson.scope === 'global') return null;
+    const text = note.trim();
+    if (!text) return null;
+    const next: Lesson = {
+      ...lesson,
+      scope: 'global',
+      expiresAt: now + LESSON_GLOBAL_TTL_DAYS * MS_PER_DAY,
+      promotedAt: now,
+      promotionNote: text,
+    };
+    // 全局教训不带项目键：否则召回侧会被误判为项目级。
+    delete next.workspaceId;
+    this.writeFile(this.filePath(lesson.id), next);
+    return next;
   }
 
   /** 覆盖写入一条已存在的教训（P2 反馈 / 置信度更新用；状态语义由调用方负责） */

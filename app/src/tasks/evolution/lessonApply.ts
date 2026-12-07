@@ -8,8 +8,9 @@
  *
  * 三条纪律（与 `prompt_snippet` 红线同口径）：
  * - **只读纯函数**：不写台账、不调模型、不产生事件（可单测、可预览）；
- * - **宁缺毋滥**：只取 `lesson_active` + 项目作用域 + 未过期 + 已补 correction；
- *   超限**整条不注入**（不截断），条数 ≤3、单条 ≤300 字、总量 ≤800 字；
+ * - **宁缺毋滥**：只取 `lesson_active` + 作用域匹配 + 未过期 + 已补 correction；
+ *   全局教训默认不注入（需 `includeGlobal`），超限**整条不注入**（不截断），
+ *   条数 ≤3、单条 ≤300 字、总量 ≤800 字；
  * - **复用内容红线**：正文过一遍 `validatePromptSnippet`（禁止覆盖约束 / 越权 / 协议标签）。
  *
  * 注入面本身在 `app/src/context/promptSections/lessonSection.ts`，默认关闭。
@@ -47,6 +48,13 @@ export interface LessonMatchContext {
   taskTypes?: readonly string[];
   /** 当前可用工具名（可选；提供时才按 `trigger.tools` 过滤） */
   tools?: readonly string[];
+  /**
+   * 是否纳入全局教训（P3；缺省 `false`）。
+   *
+   * 全局教训由人工从项目教训提升，但**默认不注入**：只有显式传 `true`
+   * （`LIRI_LESSON_GLOBAL=1|true`）才参与检索，避免跨项目影响悄悄扩大。
+   */
+  includeGlobal?: boolean;
 }
 
 /** 渲染跳过原因 */
@@ -85,7 +93,7 @@ function hasIntersection(
 /**
  * 选出本次可注入的教训（纯函数）。
  *
- * 过滤顺序：状态 → 作用域 → 项目键 → correction → 有效期 → 触发条件。
+ * 过滤顺序：状态 → 作用域（项目键 / 全局开关）→ correction → 有效期 → 触发条件。
  * 排序：置信度降序 → 创建时间升序 → id 升序（确定性，刷新前后一致）。
  */
 export function selectActiveLessons(
@@ -96,9 +104,12 @@ export function selectActiveLessons(
   return items
     .filter((lesson) => {
       if (lesson.status !== LESSON_ACTIVE) return false;
-      // P1 只注入项目级；全局教训需人工二次确认（设计 §7），暂不放开。
-      if (lesson.scope !== 'project') return false;
-      if (lesson.workspaceId !== context.workspaceId) return false;
+      if (lesson.scope === 'project') {
+        if (lesson.workspaceId !== context.workspaceId) return false;
+      } else {
+        // P3：全局教训默认不注入；仅在开关显式打开时纳入（设计 §7 二次确认）。
+        if (context.includeGlobal !== true) return false;
+      }
       if (!lesson.correction?.trim()) return false;
       if (lesson.expiresAt !== undefined && lesson.expiresAt <= now)
         return false;
@@ -230,6 +241,7 @@ export function applyLessonRelapses(
   const changes: LessonRelapseChange[] = [];
   for (const lesson of lessons) {
     if (lesson.status !== LESSON_ACTIVE) continue;
+    // 复发按项目隔离结算：全局教训无项目键，跨项目的 badcase 不能算到它头上。
     if (lesson.scope !== 'project') continue;
     if (lesson.workspaceId !== options.workspaceId) continue;
     // 从未被注入 ⇒ 不构成复发（教训没有被模型看到，不能算它失效）。

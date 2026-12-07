@@ -27,9 +27,13 @@ const WORKSPACE = 'ws1';
 
 let dir: string;
 let previous: string | undefined;
+let previousGlobal: string | undefined;
 
 beforeEach(() => {
   previous = process.env.LIRI_LESSON;
+  previousGlobal = process.env.LIRI_LESSON_GLOBAL;
+  // 测试隔离：两个开关都从「未设置」起跑（单个用例内再显式打开）。
+  delete process.env.LIRI_LESSON_GLOBAL;
   dir = mkdtempSync(join(tmpdir(), 'lesson-section-'));
   resetLessonApplicationsForTest();
 });
@@ -38,6 +42,8 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
   if (previous === undefined) delete process.env.LIRI_LESSON;
   else process.env.LIRI_LESSON = previous;
+  if (previousGlobal === undefined) delete process.env.LIRI_LESSON_GLOBAL;
+  else process.env.LIRI_LESSON_GLOBAL = previousGlobal;
 });
 
 function content(over: Partial<LessonContent> = {}): LessonContent {
@@ -138,6 +144,31 @@ describe('buildLessonSection（默认关闭 + 动态段）', () => {
       sessionId: 'sess-1',
     });
     expect(getAppliedLessons('sess-1', 3_000)).toEqual([]);
+  });
+
+  it('全局教训默认不注入；LIRI_LESSON_GLOBAL=1 时才纳入', async () => {
+    process.env.LIRI_LESSON = '1';
+    const store = new LessonStore(dir);
+    seed(store, 1_000);
+    // 人工提升为全局（14 天有效期从提升时刻起算）
+    expect(
+      store.promote(store.list()[0], '多个项目复现', 1_500)
+    ).not.toBeNull();
+
+    expect(
+      buildLessonSection({ store, workspaceId: WORKSPACE, now: 2_000 })
+    ).toBeNull();
+
+    process.env.LIRI_LESSON_GLOBAL = '1';
+    const section = buildLessonSection({
+      store,
+      workspaceId: WORKSPACE,
+      now: 2_000,
+    });
+    expect(section).not.toBeNull();
+    expect(String(await section?.compute())).toContain(
+      '<!-- LESSON:BEGIN id=abc123abc123'
+    );
   });
 
   it('项目不匹配 / 已过期 ⇒ 返回 null', () => {

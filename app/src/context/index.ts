@@ -39,8 +39,10 @@ export {
 // P1（2026-12-07）：lesson 动态段（默认关闭；只作 extra 段追加）
 export {
   buildLessonSection,
+  isLessonGlobalEnabled,
   isLessonInjectionEnabled,
   LESSON_ENABLE_ENV,
+  LESSON_GLOBAL_ENABLE_ENV,
   LESSON_SECTION_NAME,
 } from './promptSections/lessonSection';
 export {

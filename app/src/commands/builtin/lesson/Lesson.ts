@@ -12,6 +12,9 @@
  *   `/lesson set <id> --correction "…"` 补 / 修改「正确做法」
  *   `/lesson enable <id>`              启用（必须先补 correction）
  *   `/lesson disable <id>`             停用
+ *   `/lesson confirm <id>`             记录一次正向确认
+ *   `/lesson promote <id> --confirm "…"` 提升为全局教训（P3；全局注入默认关闭）
+ *   `/lesson stats`                    统计（注入 / 正向 / 复发 / 全局）
  *   `/lesson delete <id>`              删除（不可逆）
  *
  * **P0 只落库**：不注入上下文、不改提示词 ⇒ 对模型行为零影响；`enable` 也不接线到装配层。
@@ -30,6 +33,7 @@ import {
   LEARNING_SCAN_EVENT_TYPES,
   LESSON_ACTIVE,
   LESSON_DRAFT,
+  LESSON_GLOBAL_TTL_DAYS,
   LESSON_RETIRED,
   LESSON_RETIRE_CONFIDENCE,
   LESSON_RETIRE_RELAPSES,
@@ -40,7 +44,12 @@ import {
   type LessonFeedbackCandidate,
 } from '@modules/tasks';
 // 项目作用域键（项目根归一）；创建与后续召回必须同源
-import { LESSON_ENABLE_ENV, promptSnippetWorkspaceId } from '@modules/context';
+import {
+  isLessonGlobalEnabled,
+  LESSON_ENABLE_ENV,
+  LESSON_GLOBAL_ENABLE_ENV,
+  promptSnippetWorkspaceId,
+} from '@modules/context';
 
 const LESSON_USAGE = [
   '用法：',
@@ -52,7 +61,8 @@ const LESSON_USAGE = [
   '  /lesson enable <id>                  启用（必须先补 correction；P0 仍不注入）',
   '  /lesson disable <id>                 停用',
   '  /lesson confirm <id>                 记录一次正向确认（人工判断，置信度上调）',
-  '  /lesson stats                        统计（注入 / 正向 / 复发）',
+  '  /lesson promote <id> --confirm "理由" 提升为全局教训（仅已生效的项目教训；理由必填）',
+  '  /lesson stats                        统计（注入 / 正向 / 复发 / 全局）',
   '  /lesson delete <id>                  删除（不可逆）',
 ].join('\n');
 
@@ -148,6 +158,7 @@ export function createLessonCommand(deps: LessonCommandDeps) {
       if (action === 'enable') return this.enable(payload);
       if (action === 'disable') return this.disable(payload);
       if (action === 'confirm') return this.confirm(payload);
+      if (action === 'promote') return this.promote(payload);
       if (action === 'stats') return this.stats();
       if (action === 'delete' || action === 'rm') return this.remove(payload);
       return fail(`未知子命令：${action}\n${LESSON_USAGE}`);
@@ -158,7 +169,8 @@ export function createLessonCommand(deps: LessonCommandDeps) {
       const rows = items.map((l) => {
         const category = l.trigger.categories?.join(',') ?? '未分类';
         const pending = l.correction ? '' : '（待补 correction）';
-        return `  [${l.status}] ${l.id}  ${category}：${l.mistake}${pending}`;
+        const scope = l.scope === 'global' ? '（全局）' : '';
+        return `  [${l.status}] ${l.id}${scope}  ${category}：${l.mistake}${pending}`;
       });
       return ok(
         [
@@ -187,7 +199,13 @@ export function createLessonCommand(deps: LessonCommandDeps) {
         [
           `教训 ${l.id}`,
           `  状态：${l.status}`,
-          `  作用域：${l.scope}${l.workspaceId ? `（${l.workspaceId}）` : ''}`,
+          `  作用域：${l.scope}${
+            l.workspaceId
+              ? `（${l.workspaceId}）`
+              : l.scope === 'global'
+                ? `（跨项目；需 ${LESSON_GLOBAL_ENABLE_ENV}=1 才注入）`
+                : ''
+          }`,
           `  触发：${describeTrigger(l)}`,
           `  错误做法：${l.mistake}`,
           `  正确做法：${l.correction ?? '（未补；用 /lesson set 补后再 enable）'}`,
@@ -203,6 +221,13 @@ export function createLessonCommand(deps: LessonCommandDeps) {
           `  置信度：${l.confidence.toFixed(2)} / 命中 ${l.hits} / 正向 ${l.positiveOutcomes} / 复发 ${l.relapses ?? 0}`,
           ...(l.lastRelapseAt
             ? [`  最近复发：${new Date(l.lastRelapseAt).toISOString()}`]
+            : []),
+          ...(l.promotedAt
+            ? [
+                `  提升于：${new Date(l.promotedAt).toISOString()}${
+                  l.promotionNote ? `（理由：${l.promotionNote}）` : ''
+                }`,
+              ]
             : []),
           `  创建：${new Date(l.createdAt).toISOString()}`,
           ...(l.expiresAt
@@ -310,7 +335,11 @@ export function createLessonCommand(deps: LessonCommandDeps) {
 
     preview(): CommandResult {
       const workspaceId = deps.workspaceId();
-      const selected = selectActiveLessons(deps.store.list(), { workspaceId });
+      const includeGlobal = isLessonGlobalEnabled();
+      const selected = selectActiveLessons(deps.store.list(), {
+        workspaceId,
+        includeGlobal,
+      });
       const rendered = renderLessonSection(selected);
       const skipLine =
         rendered.skipped.length > 0
@@ -320,13 +349,15 @@ export function createLessonCommand(deps: LessonCommandDeps) {
           : '';
       return ok(
         [
-          `教训预览（项目 ${workspaceId}）：`,
+          `教训预览（项目 ${workspaceId}；全局教训${
+            includeGlobal ? '已纳入' : '未纳入'
+          }）：`,
           rendered.text
             ? ''
-            : '  无可用教训（需 lesson_active + 已补 correction + 未过期 + 项目匹配）',
+            : '  无可用教训（需 lesson_active + 已补 correction + 未过期 + 作用域匹配）',
           ...(rendered.text ? [rendered.text, ''] : []),
           `注入 ${rendered.injected.length} 条 / ${rendered.text.length} 字符${skipLine}`,
-          `注入还需总开关 ${LESSON_ENABLE_ENV}=1（当前默认关闭）。`,
+          `注入还需总开关 ${LESSON_ENABLE_ENV}=1（当前默认关闭）；全局教训另需 ${LESSON_GLOBAL_ENABLE_ENV}=1。`,
         ].join('\n'),
         {
           injected: rendered.injected.length,
@@ -442,11 +473,63 @@ export function createLessonCommand(deps: LessonCommandDeps) {
       );
     },
 
+    promote(payload: string): CommandResult {
+      const [idOrPrefix = '', ...flagParts] = payload.split(/\s+/);
+      const flagIndex = flagParts.findIndex(
+        (part) => part === '--confirm' || part.startsWith('--confirm=')
+      );
+      if (!idOrPrefix || flagIndex < 0) {
+        return fail(
+          `用法：/lesson promote <id> --confirm "提升理由"（理由必填）\n${LESSON_USAGE}`
+        );
+      }
+      const inline = flagParts[flagIndex].startsWith('--confirm=')
+        ? flagParts[flagIndex].slice('--confirm='.length)
+        : '';
+      const note = unquote(
+        [inline, ...flagParts.slice(flagIndex + 1)].join(' ').trim()
+      );
+      if (!note) {
+        return fail(
+          `提升理由不能为空：/lesson promote <id> --confirm "为什么值得跨项目共享"`
+        );
+      }
+      const found = resolveLesson(deps.store, idOrPrefix);
+      if (!found.lesson) return fail(found.error ?? '教训不可用');
+      const lesson = found.lesson;
+      if (lesson.scope === 'global') {
+        return ok(`教训 ${lesson.id} 已是全局教训（无需重复提升）`);
+      }
+      if (lesson.status !== LESSON_ACTIVE) {
+        return fail(
+          `教训 ${lesson.id} 当前状态 ${lesson.status}，只有已生效的项目教训可提升为全局`
+        );
+      }
+      const promoted = deps.store.promote(lesson, note);
+      if (!promoted)
+        return fail(`教训 ${lesson.id} 提升失败（状态或理由不满足）`);
+      return ok(
+        [
+          `已将教训 ${promoted.id} 提升为全局教训（理由：${promoted.promotionNote}）`,
+          `有效期至 ${new Date(
+            promoted.expiresAt ?? Date.now()
+          ).toISOString()}（全局 ${LESSON_GLOBAL_TTL_DAYS} 天）`,
+          `全局注入默认关闭：需同时设置 ${LESSON_ENABLE_ENV}=1 与 ${LESSON_GLOBAL_ENABLE_ENV}=1。`,
+        ].join('\n'),
+        {
+          id: promoted.id,
+          scope: promoted.scope,
+          expiresAt: promoted.expiresAt,
+        }
+      );
+    },
+
     stats(): CommandResult {
       const items = deps.store.list();
       const count = (status: Lesson['status']): number =>
         items.filter((l) => l.status === status).length;
       const active = items.filter((l) => l.status === LESSON_ACTIVE);
+      const globals = items.filter((l) => l.scope === 'global');
       const sum = (pick: (l: Lesson) => number): number =>
         items.reduce((acc, l) => acc + pick(l), 0);
       const hits = sum((l) => l.hits ?? 0);
@@ -475,6 +558,9 @@ export function createLessonCommand(deps: LessonCommandDeps) {
           `  草稿 ${count(LESSON_DRAFT)} / 生效 ${count(
             LESSON_ACTIVE
           )} / 停用 ${count(LESSON_RETIRED)}（共 ${items.length}）`,
+          `  全局教训：${globals.length} 条（${
+            globals.filter((l) => l.status === LESSON_ACTIVE).length
+          } 条生效；注入需 ${LESSON_GLOBAL_ENABLE_ENV}=1）`,
           `  生效平均置信度：${avg === null ? '暂无生效教训' : avg.toFixed(2)}`,
           `  注入 ${hits} 次 / 正向确认 ${positives} 次 / 复发 ${relapses} 次`,
           ...(top.length > 0 ? ['复发中的生效教训：', ...top] : []),
@@ -483,6 +569,7 @@ export function createLessonCommand(deps: LessonCommandDeps) {
         {
           total: items.length,
           active: active.length,
+          global: globals.length,
           hits,
           positives,
           relapses,

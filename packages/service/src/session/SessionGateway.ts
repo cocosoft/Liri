@@ -109,7 +109,7 @@ import type {
   PermissionResponse,
 } from './types/UnifiedMessage.js';
 import type { Transcript } from './types/Transcript.js';
-import type { FTSSearchResult } from './FTS5SearchEngine.js';
+import type { FTSSearchResult, FTSSearchMeta } from './FTS5SearchEngine.js';
 
 import { SessionTokenTracker } from './TokenTracker.js';
 import type { PruningDecider } from './pruning/PruningDecider.js';
@@ -1240,7 +1240,28 @@ export class SessionGateway {
     allowedSessionIds?: Set<string>
   ): Promise<FTSSearchResult[]> {
     // 实现已外迁 `session/gateway/GatewayFtsIndex.ts`（spec §34）；本方法保留为对外契约入口
-    return this.fts.search(query, sessionId, limit, allowedSessionIds);
+    return (
+      await this.searchMessagesFTSWithMeta(
+        query,
+        sessionId,
+        limit,
+        allowedSessionIds
+      )
+    ).results;
+  }
+
+  /**
+   * 全文搜索消息（带元信息）
+   *
+   * 2026-12-07：返回 `skippedShards` / `timedOut`，供上层如实提示"部分结果"。
+   */
+  async searchMessagesFTSWithMeta(
+    query: string,
+    sessionId?: string,
+    limit?: number,
+    allowedSessionIds?: Set<string>
+  ): Promise<{ results: FTSSearchResult[]; meta: FTSSearchMeta }> {
+    return this.fts.searchWithMeta(query, sessionId, limit, allowedSessionIds);
   }
 
   /**

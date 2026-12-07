@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 71,
-    "params": 390
+    "params": 393
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -384,8 +384,11 @@
     "web_fetch.saveToFile": "Save fetched content to a file and register it in the file system",
     "web_fetch.timeout": "Timeout in milliseconds",
     "web_fetch.url": "URL to fetch",
+    "web_search.fetchTopN": "Fetch body excerpts for the first N results (0 = snippets only, 1-5 = research-grade excerpts)",
     "web_search.language": "Result language code (e.g. \"zh-CN\", \"en-US\")",
     "web_search.maxResults": "Maximum number of results",
+    "web_search.queries": "Research sub-queries (optional; up to 5, run in parallel and merged with RRF)",
+    "web_search.queries.items": "Sub-query",
     "web_search.query": "Search query keywords",
     "web_search.safeSearch": "Enable safe search to filter adult content",
     "web_search.timeout": "Timeout in milliseconds",

@@ -46,6 +46,7 @@ export const TOOL_RISK_PER_ACTION: ReadonlySet<string> = new Set([
   'skill',
   'sleep',
   'task_list',
+  'web_fetch',
   'workflow:run-template',
   'worktree',
 ]);

@@ -116,7 +116,30 @@ function extractDomain(url: string): string {
   }
 }
 
+/**
+ * Bing 结果常包成 `https://www.bing.com/ck/a?...&u=a1<base64url>`。
+ * `u` 去掉 `a1` 前缀后是 URL-safe base64，解码即真实地址（2026-12-07）。
+ */
+function tryDecodeBingRedirect(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    if (!/(^|\.)bing\.com$/i.test(parsed.hostname)) return null;
+    if (!parsed.pathname.startsWith('/ck/a')) return null;
+    const raw = parsed.searchParams.get('u');
+    if (!raw) return null;
+    const base64 = raw.startsWith('a1') ? raw.slice(2) : raw;
+    const padded = base64.replace(/-/g, '+').replace(/_/g, '/');
+    const decoded = Buffer.from(padded, 'base64').toString('utf8');
+    new URL(decoded);
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
 function tryExtractRedirectUrl(url: string): string {
+  const bing = tryDecodeBingRedirect(url);
+  if (bing) return bing;
   for (const { pattern, extractIndex } of SEARCH_REDIRECT_PATTERNS) {
     const match = url.match(pattern);
     if (match && match[extractIndex]) {

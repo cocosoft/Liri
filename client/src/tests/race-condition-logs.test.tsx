@@ -26,7 +26,14 @@ vi.mock("../services/knowledgeService", () => ({
 // 但本测试当时未同步 mock 该服务 ⇒ 真实 HTTP 调用在测试环境不返回，执行卡在该 await，
 // 导致其后的 `search:complete` 埋点永不打印（`:161` 断言失败）。此处补齐 mock。
 vi.mock("../services/sessionService", () => ({
-  sessionService: { searchMessages: vi.fn().mockResolvedValue([]) },
+  sessionService: {
+    searchMessages: vi.fn().mockResolvedValue([]),
+    // 2026-12-07：GlobalSearchModal 改用 searchMessagesWithMeta（并行三路 + 部分结果元信息）
+    searchMessagesWithMeta: vi.fn().mockResolvedValue({
+      results: [],
+      meta: { skippedShards: 0, timedOut: false },
+    }),
+  },
 }));
 import { fileService } from "../services/fileService";
 import { knowledgeService } from "../services/knowledgeService";
@@ -156,7 +163,8 @@ describe("竞态条件回归测试", () => {
       String(c[1]).includes("search:staleDrop"),
     );
     expect(staleLog).toBeTruthy();
-    expect(staleLog![2]).toMatchObject({ stage: "files" });
+    // 2026-12-07：三路远程搜索已并行（Promise.allSettled），过期判定在汇总点，stage="all"
+    expect(staleLog![2]).toMatchObject({ stage: "all" });
 
     // 新请求完成 → search:complete 日志（start/complete 成对）
     await act(async () => {

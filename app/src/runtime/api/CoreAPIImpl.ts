@@ -1063,6 +1063,7 @@ export class CoreAPIImpl implements CoreAPI {
     Array<{
       id: string;
       sessionId?: string;
+      messageId?: string;
       title: string;
       content: string;
       snippet: string;
@@ -1071,6 +1072,31 @@ export class CoreAPIImpl implements CoreAPI {
     }>
   > {
     return this.sessionAgentOps.searchMessagesFTS(
+      query,
+      limit,
+      allowedSessionIds
+    );
+  }
+
+  /** 全文搜索消息（带元信息；2026-12-07 供 UI 提示部分结果） */
+  async searchMessagesFTSWithMeta(
+    query: string,
+    limit?: number,
+    allowedSessionIds?: Set<string>
+  ): Promise<{
+    results: Array<{
+      id: string;
+      sessionId?: string;
+      messageId?: string;
+      title: string;
+      content: string;
+      snippet: string;
+      score: number;
+      timestamp: number;
+    }>;
+    meta: { skippedShards: number; timedOut: boolean };
+  }> {
+    return this.sessionAgentOps.searchMessagesFTSWithMeta(
       query,
       limit,
       allowedSessionIds

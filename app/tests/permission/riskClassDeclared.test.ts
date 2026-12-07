@@ -22,6 +22,7 @@ import { PDFTool } from '@openliri/tool-office';
 import { FileReadTool } from '../../src/tools/FileReadTool/FileReadTool.js';
 import { FileWriteTool } from '../../src/tools/FileWriteTool/FileWriteTool.js';
 import { BashTool } from '../../src/tools/bash/BashTool.js';
+import { WebFetchTool } from '@openliri/tool-web';
 import { PermissionChecker } from '@openliri/infra/permission/PermissionChecker';
 import { RuleManager } from '@openliri/infra/permission/RuleManager';
 import { PermissionDecisionType } from '@openliri/infra/permission/types/PermissionDecision';
@@ -45,6 +46,28 @@ describe('PR-0：工具声明式风险（混合工具）', () => {
     expect(deriveToolRiskClass(new BashTool(), { command: 'dir' })).toBe(
       'shell'
     );
+  });
+
+  it('web_fetch：GET 只读 / saveToFile 写 / 非 GET 外发', () => {
+    const webFetch = new WebFetchTool();
+    expect(
+      deriveToolRiskClass(webFetch, {
+        url: 'https://example.com',
+        method: 'GET',
+      })
+    ).toBe('read');
+    expect(
+      deriveToolRiskClass(webFetch, {
+        url: 'https://example.com',
+        saveToFile: true,
+      })
+    ).toBe('write');
+    expect(
+      deriveToolRiskClass(webFetch, {
+        url: 'https://example.com',
+        method: 'POST',
+      })
+    ).toBe('external');
   });
 
   it('未声明的工具 ⇒ undeclared（不按名字猜、也不放行）', () => {

@@ -41,6 +41,7 @@ import {
   type FTS5SearchEngine,
   type FTSDocument,
   type FTSSearchResult,
+  type FTSSearchMeta,
 } from '../FTS5SearchEngine.js';
 import { FTSIndexStore } from '../persistence/FTSIndexStore.js';
 import type {
@@ -409,6 +410,23 @@ export class SessionGatewayFtsIndex {
     limit?: number,
     allowedSessionIds?: Set<string>
   ): Promise<FTSSearchResult[]> {
+    return (
+      await this.searchWithMeta(query, sessionId, limit, allowedSessionIds)
+    ).results;
+  }
+
+  /**
+   * 全文搜索消息（带元信息）
+   *
+   * 2026-12-07：额外返回 `skippedShards` / `timedOut`，供 HTTP 层与 UI 如实提示
+   * "部分结果"，而不是把扇出超时读成零命中。
+   */
+  async searchWithMeta(
+    query: string,
+    sessionId?: string,
+    limit?: number,
+    allowedSessionIds?: Set<string>
+  ): Promise<{ results: FTSSearchResult[]; meta: FTSSearchMeta }> {
     // 片选择（作用域）与谓词（N-66 下推）各司其职：前者决定读哪些片，后者保证
     // 「命中先于 limit 截断」的语义与整索引时代一致
     const sessionIds = allowedSessionIds ?? (sessionId ? [sessionId] : null);
@@ -419,7 +437,7 @@ export class SessionGatewayFtsIndex {
         ? (doc: { metadata?: Record<string, unknown> }) =>
             doc.metadata?.sessionId === sessionId
         : undefined;
-    return this.engine().search(query, {
+    return this.engine().searchWithMeta(query, {
       category: 'message',
       limit,
       sessionIds,

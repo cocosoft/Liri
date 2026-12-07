@@ -29,7 +29,7 @@
 | 面 | 总数 | core | community |
 |---|---:|---:|---:|
 | 消息通道 | 27 | 26 | 0 |
-| 内建工具 | 71 | 50 | 21 |
+| 内建工具 | 71 | 51 | 20 |
 
 ## 消息通道
 
@@ -135,6 +135,6 @@
 | `video_display` | community | —（无专属测试） | read · pass |
 | `video_generate` | core | `app/tests/tools/VideoGenerateTool.test.ts`（测试文件名） | write · pass |
 | `web_fetch` | core | `app/tests/tools/webFetchFailureAttribution.test.ts`（测试文件名） | read · pass |
-| `web_search` | community | —（无专属测试） | read · pass |
+| `web_search` | core | `app/tests/tools/webSearchRouting.test.ts`（测试文件名） | read · pass |
 | `worktree` | core | `app/tests/tools/worktreeContextCwd.test.ts`（测试文件名） | write · pass |
 | `write_project_file` | core | `app/tests/tools/writeProjectFile-failure.test.ts`（测试文件名） | write · pass |

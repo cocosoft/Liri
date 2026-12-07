@@ -161,6 +161,16 @@ function FileExplorerPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
+  // 2026-12-07：全局搜索点击文件结果 → 带着关键词进入文件页（消费一次后清空）
+  const pendingFileSearch = useNavigationStore((s) => s.pendingFileSearch);
+  const setPendingFileSearch = useNavigationStore(
+    (s) => s.setPendingFileSearch,
+  );
+  useEffect(() => {
+    if (!pendingFileSearch) return;
+    setSearchQuery(pendingFileSearch);
+    setPendingFileSearch(null);
+  }, [pendingFileSearch, setPendingFileSearch]);
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("grid");

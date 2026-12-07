@@ -189,6 +189,19 @@ export async function handleSearchMessagesFTS(
           .map((s) => s.id)
       );
     }
+    // 2026-12-07：`meta=1` 时返回 `{results, meta}` —— UI 据此如实提示
+    // “扇出超时/坏片跳过 ⇒ 部分结果”，未带该参数时保持原数组契约。
+    const wantMeta = url.searchParams.get('meta') === '1';
+    if (wantMeta) {
+      const payload = await coreAPI.searchMessagesFTSWithMeta(
+        q,
+        limit,
+        allowedSessionIds
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(payload));
+      return;
+    }
     const results = await coreAPI.searchMessagesFTS(
       q,
       limit,

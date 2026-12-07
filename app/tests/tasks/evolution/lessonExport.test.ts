@@ -316,6 +316,64 @@ describe('exportLessonsToPath（P3-4）', () => {
     expect(raw.map((item) => item.id)).toEqual(['p2']);
   });
 
+  it('--tool / --task-type / --max-confidence 筛选（大小写不敏感）', () => {
+    const store = storeWith([
+      lesson({
+        id: 'u1',
+        trigger: { categories: ['tool_failure'], tools: ['Bash'] },
+        confidence: 0.8,
+      }),
+      lesson({
+        id: 'u2',
+        trigger: { categories: ['retry_loop'], tools: ['powershell'] },
+        confidence: 0.4,
+      }),
+      lesson({
+        id: 'u3',
+        trigger: { categories: ['tool_failure'], taskTypes: ['Coding'] },
+        confidence: 0.9,
+      }),
+    ]);
+    const outDir = tempDir('lesson-export-extra-filter-');
+
+    const byTool = exportLessonsToPath({
+      path: join(outDir, 'tool.json'),
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      tools: ['bash'],
+    });
+    expect(byTool.written).toEqual(['u1']);
+
+    const byTaskType = exportLessonsToPath({
+      path: join(outDir, 'task.json'),
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      taskTypes: ['coding'],
+    });
+    expect(byTaskType.written).toEqual(['u3']);
+
+    const byMax = exportLessonsToPath({
+      path: join(outDir, 'max.json'),
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      maxConfidence: 0.5,
+    });
+    expect(byMax.written).toEqual(['u2']);
+
+    const combined = exportLessonsToPath({
+      path: join(outDir, 'combined.json'),
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      tools: ['BASH', 'PowerShell'],
+      maxConfidence: 0.5,
+    });
+    expect(combined.written).toEqual(['u2']);
+  });
+
   it('--print ⇒ 返回内容且不落盘；Markdown 多条用显式分隔标记', () => {
     const store = storeWith([lesson({ id: 'p1' }), lesson({ id: 'p2' })]);
 

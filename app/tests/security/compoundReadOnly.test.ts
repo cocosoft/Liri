@@ -174,6 +174,57 @@ describe('checkCompoundReadOnly：负向（必须仍拒绝）', () => {
 
 // D-2（2026-11-27）：`$` 不再一律硬拒 —— 只放行「参数位置 + 只读环境变量白名单」；
 // 命令替换 / 段首变量 / 非白名单变量 / 重定向 / 后台 仍按原样拒绝（fail-closed）。
+describe('D-3（2026-12-07）：Windows cmd 不展开 `$`', () => {
+  // 真机 `session_mxd9pwvi7a66313739`：`dir /b /s … | findstr /i "\.ts$"` 是纯只读过滤，
+  // 却被判「变量/命令替换（$）」硬拒（同会话 2 次），模型只能改用 grep 绕行。
+  it('双引号内的 `$`（findstr 正则锚点）⇒ allow', () => {
+    expect(
+      checkCompoundReadOnly(
+        'dir /b /s packages\\tool-office\\src | findstr /i "\\.ts$"',
+        { platform: 'win32' }
+      ).allowed
+    ).toBe(true);
+    expect(
+      checkCompoundReadOnly('findstr /i "\\.ts$" app.ts', {
+        platform: 'win32',
+      }).allowed
+    ).toBe(true);
+  });
+
+  it('含 shell 包装器 ⇒ 仍按展开语义严格判定（fail-closed）', () => {
+    expect(
+      checkCompoundReadOnly('dir /b | findstr /i "\\.ts$" bash', {
+        platform: 'win32',
+      }).allowed
+    ).toBe(false);
+  });
+
+  it('命令替换 `$(` / 变量 `$NAME` 即使在双引号内 ⇒ 仍拒绝', () => {
+    expect(
+      checkCompoundReadOnly('echo "$(whoami)"', { platform: 'win32' }).allowed
+    ).toBe(false);
+    expect(
+      checkCompoundReadOnly('echo "$FILE"', { platform: 'win32' }).allowed
+    ).toBe(false);
+  });
+
+  it('POSIX 平台不变：双引号内 `$` 仍按展开判定', () => {
+    expect(
+      checkCompoundReadOnly('dir /b | findstr /i "\\.ts$"', {
+        platform: 'linux',
+      }).allowed
+    ).toBe(false);
+  });
+
+  it('analyzer 端到端：结论与平台语义一致', () => {
+    const analyzer = new BashSecurityAnalyzer();
+    // Windows cmd 不展开 `$` ⇒ 只读过滤放行；POSIX 侧仍按展开判定拒绝。
+    expect(
+      analyzer.analyze('dir /b /s packages | findstr /i "\\.ts$"').behavior
+    ).toBe(process.platform === 'win32' ? 'allow' : 'deny');
+  });
+});
+
 describe('D-2：白名单变量展开', () => {
   const analyzer = new BashSecurityAnalyzer();
 

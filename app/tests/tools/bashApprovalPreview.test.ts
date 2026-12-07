@@ -32,6 +32,8 @@ describe('previewBashApproval：注定被硬拦截的命令', () => {
       command: 'curl -sL -o out.jpg https://example.com/a.jpg',
     });
     expect(block?.message).toContain('saveToFile');
+    // 2026-12-07：本机/回环探测的替代必须是 http_probe（web_fetch 会按 SSRF 拒绝回环）
+    expect(block?.message).toContain('http_probe');
   });
 
   // 2026-12-01（全量会话复查 §7-1）：该形态 24 次被拦，通用替代对"批处理循环"无指导 ⇒

@@ -504,8 +504,9 @@ export function checkWhitelistAndSandbox(
         batchLoopHint +
         integrityHint +
         '\n' +
-        '- HTTP 请求：改用 web_fetch（GET/POST 均支持，如 {"method":"POST","url":"https://…","headers":{"Content-Type":"application/json"},"body":"{…}"}）；' +
-        '需要把响应/图片保存到磁盘时传 {"saveToFile":true}（写入受管 downloads 目录并登记 FileRegistry）；\n' +
+        '- HTTP 请求：公网用 web_fetch（GET/POST 均支持，如 {"method":"POST","url":"https://…","headers":{"Content-Type":"application/json"},"body":"{…}"}）；' +
+        '本机/回环或显式允许的开发主机用 http_probe（默认仅回环，先 tool_search({"query":"select:http_probe"}) 查看参数，如 {"url":"http://<host>:<port>/v1/tools"}）；' +
+        '需要把响应/图片保存到磁盘时给 web_fetch 传 {"saveToFile":true}（写入受管 downloads 目录并登记 FileRegistry）；\n' +
         '- 读文件 / 列目录：用 file_read / glob；\n' +
         '- 写文件：用 file_write / file_edit（不要用重定向或 shell 写文件）；\n' +
         '- 删除文件 / 目录不在自动放行范围：请用 ask_user_question 说明路径与原因，由用户确认后手动执行；\n' +

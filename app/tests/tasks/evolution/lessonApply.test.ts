@@ -10,14 +10,22 @@
 import { describe, expect, it } from 'bun:test';
 
 import {
+  applyLessonRelapses,
+  buildLessonChecklist,
+  buildLessonToolHint,
+  confirmLessonPositive,
   LESSON_ACTIVE,
   LESSON_DRAFT,
+  LESSON_MAX_CONFIDENCE,
   LESSON_MAX_ITEMS,
   LESSON_RETIRED,
+  LESSON_RETIRE_CONFIDENCE,
   LESSON_TOTAL_MAX_CHARS,
   renderLessonSection,
   selectActiveLessons,
+  type AppliedLessonSummary,
   type Lesson,
+  type LessonFeedbackCandidate,
 } from '@modules/tasks';
 
 const NOW = 1_000_000;
@@ -159,5 +167,157 @@ describe('renderLessonSection（渲染）', () => {
     expect(rendered.skipped).toEqual([{ id: 'c', reason: 'total_limit' }]);
     // 不截断：跳过的条目完全不出现在正文里
     expect(rendered.text).not.toContain('id=c v=1');
+  });
+});
+
+describe('P2 复发结算 / 正向确认', () => {
+  const candidate = (
+    over: Partial<LessonFeedbackCandidate> = {}
+  ): LessonFeedbackCandidate => ({
+    id: 'cand1',
+    category: 'tool_failure',
+    time: 2_000,
+    ...over,
+  });
+
+  it('注入后的同类候选 ⇒ 复发 +1、置信度 -0.1；同一候选重复扫描不重复扣', () => {
+    const target = lesson({
+      id: 'a',
+      confidence: 0.5,
+      lastAppliedAt: 1_000,
+    });
+    const first = applyLessonRelapses([target], {
+      workspaceId: 'ws1',
+      candidates: [candidate()],
+      now: 3_000,
+    });
+    expect(first).toHaveLength(1);
+    expect(first[0].newRelapses).toBe(1);
+    expect(first[0].retired).toBe(false);
+    expect(first[0].lesson.relapses).toBe(1);
+    expect(first[0].lesson.confidence).toBeCloseTo(0.4);
+    expect(first[0].lesson.lastRelapseAt).toBe(3_000);
+
+    const second = applyLessonRelapses([first[0].lesson], {
+      workspaceId: 'ws1',
+      candidates: [candidate({ time: 4_000 })],
+      now: 5_000,
+    });
+    expect(second).toEqual([]);
+  });
+
+  it('从未注入 / 候选早于注入 ⇒ 不构成复发', () => {
+    const neverApplied = lesson({ id: 'a', confidence: 0.5 });
+    expect(
+      applyLessonRelapses([neverApplied], {
+        workspaceId: 'ws1',
+        candidates: [candidate()],
+        now: 3_000,
+      })
+    ).toEqual([]);
+
+    const appliedLater = lesson({
+      id: 'b',
+      confidence: 0.5,
+      lastAppliedAt: 10_000,
+    });
+    expect(
+      applyLessonRelapses([appliedLater], {
+        workspaceId: 'ws1',
+        candidates: [candidate({ time: 2_000 })],
+        now: 11_000,
+      })
+    ).toEqual([]);
+  });
+
+  it('复发累计达阈值 / 置信度低于门槛 ⇒ 自动停用', () => {
+    const target = lesson({
+      id: 'a',
+      confidence: 0.5,
+      lastAppliedAt: 1_000,
+    });
+    const changes = applyLessonRelapses([target], {
+      workspaceId: 'ws1',
+      candidates: [
+        candidate({ id: 'c1' }),
+        candidate({ id: 'c2' }),
+        candidate({ id: 'c3' }),
+      ],
+      now: 3_000,
+    });
+    expect(changes[0].newRelapses).toBe(3);
+    expect(changes[0].retired).toBe(true);
+    expect(changes[0].lesson.status).toBe(LESSON_RETIRED);
+    expect(changes[0].lesson.confidence).toBeLessThan(LESSON_RETIRE_CONFIDENCE);
+    expect(changes[0].lesson.retiredAt).toBe(3_000);
+  });
+
+  it('类别 / 项目不匹配 ⇒ 不结算', () => {
+    const target = lesson({ id: 'a', lastAppliedAt: 1_000 });
+    expect(
+      applyLessonRelapses([target], {
+        workspaceId: 'ws1',
+        candidates: [candidate({ category: 'retry_loop' })],
+        now: 3_000,
+      })
+    ).toEqual([]);
+    expect(
+      applyLessonRelapses([target], {
+        workspaceId: 'ws2',
+        candidates: [candidate()],
+        now: 3_000,
+      })
+    ).toEqual([]);
+  });
+
+  it('正向确认：positiveOutcomes +1、置信度 +0.05，封顶 0.9', () => {
+    const confirmed = confirmLessonPositive(
+      lesson({ id: 'a', confidence: 0.5 }),
+      2_000
+    );
+    expect(confirmed.positiveOutcomes).toBe(1);
+    expect(confirmed.confidence).toBeCloseTo(0.55);
+    expect(confirmed.lastFeedbackAt).toBe(2_000);
+
+    const capped = confirmLessonPositive(
+      lesson({ id: 'b', confidence: LESSON_MAX_CONFIDENCE }),
+      3_000
+    );
+    expect(capped.confidence).toBe(LESSON_MAX_CONFIDENCE);
+  });
+});
+
+describe('P2 工具前提示 / 收尾检查清单', () => {
+  const applied: AppliedLessonSummary[] = [
+    {
+      id: 'a',
+      mistake: '工具失败未先定位原因',
+      correction: '先读失败日志再改代码',
+      tools: ['Bash'],
+    },
+    {
+      id: 'b',
+      mistake: '回答未解决核心诉求',
+      correction: '先确认需求再作答',
+      tools: [],
+    },
+  ];
+
+  it('工具前提示：trigger.tools 命中才生成，且不改审批判定（纯文案）', () => {
+    const hint = buildLessonToolHint(applied, 'Bash');
+    expect(hint).toContain('上次此类操作失败过');
+    expect(hint).toContain('先读失败日志再改代码');
+    expect(buildLessonToolHint(applied, 'Read')).toBeNull();
+    expect(
+      buildLessonToolHint([{ ...applied[0], correction: '' }], 'Bash')
+    ).toBeNull();
+  });
+
+  it('收尾检查清单：只列错误做法，最多 3 条', () => {
+    const text = buildLessonChecklist(applied);
+    expect(text).toContain('本轮已应用 2 条教训');
+    expect(text).toContain('确认没有重犯：工具失败未先定位原因');
+    expect(text).not.toContain('先读失败日志再改代码');
+    expect(buildLessonChecklist([])).toBeNull();
   });
 });

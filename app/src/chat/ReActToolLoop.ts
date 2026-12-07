@@ -47,8 +47,9 @@ import { ToolTurnBudget } from './toolTurnBudget.js';
 import {
   mergeResponseToolCalls,
   toToolCallDeclarations,
-  inheritToolCallDeclarations,
 } from './utils/toolCallDeclarations.js';
+// 2026-12-07：最终消息投影外移（控制文件体量；行为不变）
+import { projectFinalMessage } from './finalMessageProjection.js';
 import { persistAssistantBeforeToolResults } from './toolOrderPersist.js';
 import { StreamingLlm } from './streamingLlm.js';
 import {
@@ -1735,42 +1736,13 @@ export class ReActToolLoop extends ReActLoop<
    * 漂移，"流里提示"与"落库提示"就会对不上）。
    */
   private computeFinalMessage(): Message {
-    const { suffix, finishReason, concurrentReasons, emptyOutputFallback } =
-      this.resolveTerminationOutput();
-
-    // 无终止提示且已有消息（正文非空）⇒ 原样返回，零行为变更（`finishReason` 存在时仍需投影）
-    if (!suffix && !finishReason && this.loopState.assistantMessage) {
-      return this.loopState.assistantMessage;
-    }
-
-    const rawContent = this.loopState.assistantMessage?.content;
-    const base = typeof rawContent === 'string' ? rawContent : '';
-    const msg = this.ctx.messageService.createAssistantMessage(base + suffix, {
+    return projectFinalMessage({
+      termination: this.resolveTerminationOutput(),
+      assistantMessage: this.loopState.assistantMessage ?? undefined,
       sessionId: this.ctx.session.id,
-      // 复用流式主路径已创建的消息 id（P0-fix 同源意图）：否则新消息换 id，前端流式 chunk
-      // （见 streamMessageFlow 的补发点）会挂到另一个气泡上，兜底文案反而"看不见"。
-      ...(this.loopState.assistantMessage
-        ? { id: this.loopState.assistantMessage.id }
-        : {}),
+      createAssistantMessage: (content, options) =>
+        this.ctx.messageService.createAssistantMessage(content, options),
     });
-    // 2026-11-20：终止投影须继承已累积声明（否则同 id 落盘覆盖为空、工具结果全成孤儿）
-    inheritToolCallDeclarations(msg, this.loopState.assistantMessage?.metadata);
-    if (finishReason || concurrentReasons?.length || emptyOutputFallback) {
-      // A3（2026-09-05）：截断/循环/预算终止消息 metadata 落 finishReason
-      //（自由 Record、JSON 落库无需 schema 扩展）
-      // 一期 O1-1（2026-09-24）：并列上报的**并发终止原因**一并落 metadata —— 此前循环信号
-      // 只出现在文案里（metadata.finishReason 仍为 max_turns）⇒ 按 metadata 消费的下游丢事实。
-      const withMeta = msg as { metadata?: Record<string, unknown> };
-      withMeta.metadata = {
-        ...withMeta.metadata,
-        ...(finishReason ? { finishReason } : {}),
-        ...(concurrentReasons?.length ? { concurrentReasons } : {}),
-        // BUG-A（2026-10-27）：兜底文案的结构化标记 —— 下游据此区分"模型产出"与
-        // "系统兜底"，**禁止**对文案做字符串匹配（CS02）。
-        ...(emptyOutputFallback ? { emptyOutputFallback: true } : {}),
-      };
-    }
-    return msg;
   }
 
   /**

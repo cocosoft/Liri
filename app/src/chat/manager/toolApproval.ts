@@ -206,6 +206,18 @@ export async function submitToolApproval(
     // B8（2026-11-18）：本条 ask 所属工具轮次（批量合并的同轮次限定依据）
     const roundId = ports.getCurrentRoundId?.(sid);
 
+    // P2（2026-12-07）：工具执行前提示 —— 本轮注入的教训若命中该工具，附一行到卡片文案。
+    // 纯文案，不参与风险/放行判定；失败不影响审批。
+    let lessonHint: string | undefined;
+    try {
+      const { buildLessonToolHint, getAppliedLessons } =
+        await import('@modules/tasks');
+      const hint = buildLessonToolHint(getAppliedLessons(sid), toolName);
+      if (hint) lessonHint = hint;
+    } catch {
+      // @ignore-catch — 提示失败不阻断审批
+    }
+
     const card = buildToolApprovalCard({
       toolOrName: tool ?? toolName,
       input,
@@ -217,6 +229,7 @@ export async function submitToolApproval(
       approvalScope,
       approvalSnapshot,
       ...(typeof roundId === 'number' ? { roundId } : {}),
+      ...(lessonHint ? { lessonHint } : {}),
     });
 
     // PR-1（2026-10-23）：同指纹的待审批项已存在 ⇒ 复用，不重复建卡（也不重复开审批链）

@@ -12,7 +12,12 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import { MS_PER_DAY } from '@openliri/infra/constants';
-import { LessonStore, type LessonContent } from '@modules/tasks';
+import {
+  getAppliedLessons,
+  LessonStore,
+  resetLessonApplicationsForTest,
+  type LessonContent,
+} from '@modules/tasks';
 import {
   buildLessonSection,
   isLessonInjectionEnabled,
@@ -26,6 +31,7 @@ let previous: string | undefined;
 beforeEach(() => {
   previous = process.env.LIRI_LESSON;
   dir = mkdtempSync(join(tmpdir(), 'lesson-section-'));
+  resetLessonApplicationsForTest();
 });
 
 afterEach(() => {
@@ -90,6 +96,7 @@ describe('buildLessonSection（默认关闭 + 动态段）', () => {
       store,
       workspaceId: WORKSPACE,
       now: 2_000,
+      sessionId: 'sess-1',
     });
     expect(section).not.toBeNull();
     expect(section?.name).toBe('lesson');
@@ -99,6 +106,38 @@ describe('buildLessonSection（默认关闭 + 动态段）', () => {
     expect(text).toContain('## 教训');
     expect(text).toContain('<!-- LESSON:BEGIN id=abc123abc123');
     expect(text).toContain('先读失败日志再改代码');
+    // 设计 §6：整段上下文增量 ≤800 字
+    expect(text.length).toBeLessThanOrEqual(800);
+    // P2：注入即记命中（hits +1 / lastAppliedAt）
+    expect(store.list()[0].hits).toBe(1);
+    expect(store.list()[0].lastAppliedAt).toBe(2_000);
+    // P2：本轮注入登记（供工具前提示 / 收尾检查）
+    expect(getAppliedLessons('sess-1', 2_000).map((l) => l.id)).toEqual([
+      'abc123abc123',
+    ]);
+  });
+
+  it('关闭开关 ⇒ 清空上一轮的注入登记', () => {
+    process.env.LIRI_LESSON = '1';
+    const store = new LessonStore(dir);
+    seed(store);
+
+    buildLessonSection({
+      store,
+      workspaceId: WORKSPACE,
+      now: 2_000,
+      sessionId: 'sess-1',
+    });
+    expect(getAppliedLessons('sess-1', 2_000)).toHaveLength(1);
+
+    delete process.env.LIRI_LESSON;
+    buildLessonSection({
+      store,
+      workspaceId: WORKSPACE,
+      now: 3_000,
+      sessionId: 'sess-1',
+    });
+    expect(getAppliedLessons('sess-1', 3_000)).toEqual([]);
   });
 
   it('项目不匹配 / 已过期 ⇒ 返回 null', () => {

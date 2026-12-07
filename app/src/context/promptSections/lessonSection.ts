@@ -21,7 +21,9 @@ import {
   type SystemPromptSection,
 } from '@openliri/infra/constants/systemPromptSections';
 import {
+  clearLessonApplication,
   LessonStore,
+  recordLessonApplication,
   renderLessonSection,
   selectActiveLessons,
 } from '@modules/tasks';
@@ -52,8 +54,15 @@ export function buildLessonSection(options?: {
   now?: number;
   taskTypes?: readonly string[];
   tools?: readonly string[];
+  /** 会话 id（P2：登记本轮注入的教训，供工具前提示 / 收尾检查使用） */
+  sessionId?: string;
 }): SystemPromptSection | null {
-  if (!isLessonInjectionEnabled()) return null;
+  const sessionId = options?.sessionId;
+  if (!isLessonInjectionEnabled()) {
+    // 开关关闭 ⇒ 本轮没有教训可用，清掉上一轮的登记（避免陈旧提示）。
+    clearLessonApplication(sessionId);
+    return null;
+  }
   const store = options?.store ?? new LessonStore();
   const workspaceId = options?.workspaceId ?? promptSnippetWorkspaceId();
   const selected = selectActiveLessons(store.list(), {
@@ -63,7 +72,23 @@ export function buildLessonSection(options?: {
     ...(options?.tools ? { tools: options.tools } : {}),
   });
   const rendered = renderLessonSection(selected);
-  if (!rendered.text) return null;
+  if (!rendered.text) {
+    clearLessonApplication(sessionId);
+    return null;
+  }
+  const now = options?.now ?? Date.now();
+  // P2：记录本次注入（hits +1 / lastAppliedAt）。按**装配次数**计（≈ 每轮一次；
+  // 模型重试时可能重复）—— 足够驱动复发/正向反馈，不额外新增埋点。
+  store.recordApplication(
+    rendered.injected.map((entry) => entry.id),
+    now
+  );
+  const injectedIds = new Set(rendered.injected.map((entry) => entry.id));
+  recordLessonApplication(
+    sessionId,
+    selected.filter((lesson) => injectedIds.has(lesson.id)),
+    now
+  );
   return DANGEROUS_uncachedSystemPromptSection(
     LESSON_SECTION_NAME,
     () => `## 教训（来自历史失败，人工启用，带有效期）\n${rendered.text}`,

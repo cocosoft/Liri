@@ -94,15 +94,23 @@ export interface LessonContent {
 /** 一条已落盘教训 */
 export interface Lesson extends LessonContent {
   status: LessonStatus;
-  /** 被注入次数（P0 恒为 0；P1 起累加） */
+  /** 被注入次数（P2：装配时累加） */
   hits: number;
-  /** 注入后未复发 / 质量良好次数（P2 起累加） */
+  /** 注入后未复发 / 质量良好次数（P2：人工 confirm 累加） */
   positiveOutcomes: number;
   createdAt: number;
   /** 启用后的有效期（毫秒时间戳） */
   expiresAt?: number;
   retiredAt?: number;
   lastAppliedAt?: number;
+  /** 复发次数（P2：同类 badcase 再次出现；按候选 id 去重） */
+  relapses?: number;
+  /** 最近一次复发时间 */
+  lastRelapseAt?: number;
+  /** 已计入复发的候选 id（去重键；防重复扫描重复扣分） */
+  relapseCandidateIds?: string[];
+  /** 最近一次反馈结算时间（P2：正向确认 / 复发） */
+  lastFeedbackAt?: number;
 }
 
 /** 保存结果：新建 / 已存在（同 id 幂等） */
@@ -331,6 +339,35 @@ export class LessonStore {
     };
     this.writeFile(this.filePath(lesson.id), next);
     return next;
+  }
+
+  /**
+   * 记录一次注入（P2）：`hits +1`、`lastAppliedAt = now`。
+   *
+   * 按**装配次数**计（≈ 每轮一次；模型重试时可能重复）；只对仍为 `lesson_active`
+   * 的条目生效，文件损坏 / 已停用 ⇒ 跳过。
+   *
+   * @returns 实际更新的条数
+   */
+  recordApplication(ids: readonly string[], now: number = Date.now()): number {
+    let updated = 0;
+    for (const id of ids) {
+      const path = this.filePath(id);
+      const lesson = this.readFile(path);
+      if (!lesson || lesson.status !== LESSON_ACTIVE) continue;
+      this.writeFile(path, {
+        ...lesson,
+        hits: (lesson.hits ?? 0) + 1,
+        lastAppliedAt: now,
+      });
+      updated++;
+    }
+    return updated;
+  }
+
+  /** 覆盖写入一条已存在的教训（P2 反馈 / 置信度更新用；状态语义由调用方负责） */
+  update(lesson: Lesson): void {
+    this.writeFile(this.filePath(lesson.id), lesson);
   }
 
   /** 删除（不可逆）：文件不存在 ⇒ `false` */

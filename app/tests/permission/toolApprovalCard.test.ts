@@ -75,6 +75,28 @@ describe('P1：审批卡唯一构造点', () => {
     );
   });
 
+  it('lessonHint 只追加到 message 与 metadata，不改风险 / hash / 选项', () => {
+    const base = {
+      toolOrName: 'bash',
+      input: { command: 'npm test' },
+      sessionId: 's',
+    };
+    const plain = buildToolApprovalCard(base);
+    const withHint = buildToolApprovalCard({
+      ...base,
+      lessonHint: '上次此类操作失败过：先读日志',
+    });
+
+    expect(withHint.message).toContain('上次此类操作失败过：先读日志');
+    expect(withHint.commandHash).toBe(plain.commandHash);
+    expect(withHint.fingerprintHash).toBe(plain.fingerprintHash);
+    expect(withHint.options).toEqual(plain.options);
+    expect(withHint.risk).toBe(plain.risk);
+    expect(withHint.metadata['lessonHint']).toBe(
+      '上次此类操作失败过：先读日志'
+    );
+  });
+
   // 2026-11-25：危险命令不提供任何"永久/会话/前缀"放行档 ——
   // `^git push.*` 会把 `git push origin main` 放大成 `--force / --mirror`。
   it('危险命令 ⇒ 仅「这次 / 拒绝」（不给命令级/工作区/会话/工具级）', () => {

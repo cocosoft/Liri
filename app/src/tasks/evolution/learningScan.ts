@@ -58,6 +58,24 @@ export interface BuildLearningCandidatesOptions {
   limit?: number;
 }
 
+/**
+ * 轮次 → 该轮质量事件的时间戳（P2 复发基线用；同轮重评取最后一条）。
+ *
+ * `buildLearningCandidates` 的候选不带时间；命令层据此判断"badcase 是否发生在
+ * 教训被注入之后"，避免把启用前的旧候选误算成复发。
+ */
+export function collectTurnQualityTimes(
+  events: readonly LiriEvent[]
+): Map<number, number> {
+  const times = new Map<number, number>();
+  for (const event of events) {
+    if (event.type !== 'turn/quality') continue;
+    const payload = event.data as LiriEventMap['turn/quality'];
+    times.set(payload.turnNumber, event.time);
+  }
+  return times;
+}
+
 /** 汇总文案（供 `/learn list` 单行展示；**只拼结构化字段**，不做语义推测） */
 function summarize(
   turnNumber: number,

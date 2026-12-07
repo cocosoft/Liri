@@ -329,6 +329,44 @@ describe('createLessonCommand（命令层）', () => {
     expect((preview.data as { injected: number }).injected).toBe(1);
   });
 
+  it('scan 复发结算：注入后的同类候选扣置信；重复扫描不重复扣', async () => {
+    const { store, cmd } = setup(scanEvents());
+    await cmd.execute('scan 1', {} as never);
+    const id = store.list()[0].id;
+    await cmd.execute(`set ${id} --correction "先读日志"`, {} as never);
+    await cmd.execute(`enable ${id}`, {} as never);
+    // 模拟一次注入（lastAppliedAt=0）；测试事件的 time=seq，均晚于该基线。
+    store.recordApplication([id], 0);
+
+    const first = await cmd.execute('scan 1', {} as never);
+    expect((first.data as { newRelapses: number }).newRelapses).toBe(1);
+    expect(store.list()[0].confidence).toBeCloseTo(0.4);
+    expect(store.list()[0].relapses).toBe(1);
+
+    const second = await cmd.execute('scan 1', {} as never);
+    expect((second.data as { newRelapses: number }).newRelapses).toBe(0);
+    expect(store.list()[0].confidence).toBeCloseTo(0.4);
+  });
+
+  it('confirm 上调置信度；stats 汇总注入 / 正向 / 复发', async () => {
+    const { store, cmd } = setup(scanEvents());
+    await cmd.execute('scan 1', {} as never);
+    const id = store.list()[0].id;
+    await cmd.execute(`set ${id} --correction "先读日志"`, {} as never);
+    await cmd.execute(`enable ${id}`, {} as never);
+
+    const confirmed = await cmd.execute(`confirm ${id}`, {} as never);
+    expect(confirmed.success).toBe(true);
+    expect(store.list()[0].positiveOutcomes).toBe(1);
+    expect(store.list()[0].confidence).toBeCloseTo(0.55);
+
+    const stats = await cmd.execute('stats', {} as never);
+    expect(String(stats.message)).toContain(
+      '注入 0 次 / 正向确认 1 次 / 复发 0 次'
+    );
+    expect((stats.data as { positives: number }).positives).toBe(1);
+  });
+
   it('delete 要求完整 id；完整 id 删除成功', async () => {
     const { store, cmd } = setup(scanEvents());
     await cmd.execute('scan 1', {} as never);

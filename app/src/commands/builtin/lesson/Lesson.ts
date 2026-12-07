@@ -16,6 +16,7 @@
  *   `/lesson promote <id> --confirm "…"` 提升为全局教训（P3；全局注入默认关闭）
  *   `/lesson sync`                     与团队记忆目录同步全局教训（P3-2；默认关闭）
  *   `/lesson import <文件或目录>`       从 JSON / 团队记忆 Markdown 导入（P3-3；只落草稿）
+ *   `/lesson export <文件或目录>`       导出生效教训（P3-4；JSON 可回灌 import）
  *   `/lesson stats`                    统计（注入 / 正向 / 复发 / 全局）
  *   `/lesson delete <id>`              删除（不可逆）
  *
@@ -42,9 +43,11 @@ import {
   LESSON_RETIRE_RELAPSES,
   LESSON_TEAM_ENABLE_ENV,
   LessonStore,
+  exportLessonsToPath,
   importLessonsFromPath,
   isLessonTeamSyncEnabled,
   shortImportFileName,
+  type LessonExportFormat,
   renderLessonSection,
   selectActiveLessons,
   syncLessonsWithTeam,
@@ -72,6 +75,7 @@ const LESSON_USAGE = [
   '  /lesson promote <id> --confirm "理由" 提升为全局教训（仅已生效的项目教训；理由必填）',
   '  /lesson sync                         与团队记忆目录同步全局教训（需 LIRI_LESSON_TEAM=1）',
   '  /lesson import <文件或目录>           从 JSON / 团队记忆 Markdown 导入（只落草稿）',
+  '  /lesson export <文件或目录> [--format json|md] [--global|--project]',
   '  /lesson stats                        统计（注入 / 正向 / 复发 / 全局）',
   '  /lesson delete <id>                  删除（不可逆）',
 ].join('\n');
@@ -173,6 +177,7 @@ export function createLessonCommand(deps: LessonCommandDeps) {
       if (action === 'promote') return this.promote(payload);
       if (action === 'sync') return this.sync();
       if (action === 'import') return this.importFile(payload);
+      if (action === 'export') return this.exportLessons(payload);
       if (action === 'stats') return this.stats();
       if (action === 'delete' || action === 'rm') return this.remove(payload);
       return fail(`未知子命令：${action}\n${LESSON_USAGE}`);
@@ -601,6 +606,96 @@ export function createLessonCommand(deps: LessonCommandDeps) {
         {
           imported: result.imported.length,
           existing: result.existing.length,
+          skipped: result.skipped.length,
+        }
+      );
+    },
+
+    exportLessons(payload: string): CommandResult {
+      const parts = payload.split(/\s+/).filter(Boolean);
+      let format: LessonExportFormat | undefined;
+      let globalOnly = false;
+      let projectOnly = false;
+      const pathParts: string[] = [];
+      for (let i = 0; i < parts.length; i++) {
+        const part = parts[i];
+        if (part === '--global') {
+          globalOnly = true;
+          continue;
+        }
+        if (part === '--project') {
+          projectOnly = true;
+          continue;
+        }
+        if (part === '--format') {
+          const value = parts[i + 1];
+          if (value !== 'json' && value !== 'md') {
+            return fail('--format 仅支持 json 或 md');
+          }
+          format = value;
+          i++;
+          continue;
+        }
+        if (part.startsWith('--format=')) {
+          const value = part.slice('--format='.length);
+          if (value !== 'json' && value !== 'md') {
+            return fail('--format 仅支持 json 或 md');
+          }
+          format = value;
+          continue;
+        }
+        pathParts.push(part);
+      }
+      if (globalOnly && projectOnly) {
+        return fail('--global 与 --project 不能同时使用');
+      }
+      const target = unquote(pathParts.join(' '));
+      if (!target) {
+        return fail(`用法：/lesson export <文件或目录>\n${LESSON_USAGE}`);
+      }
+      const result = exportLessonsToPath({
+        path: target,
+        store: deps.store,
+        workspaceId: deps.workspaceId(),
+        ...(format ? { format } : {}),
+        ...(globalOnly ? { globalOnly: true } : {}),
+        ...(projectOnly ? { projectOnly: true } : {}),
+      });
+      if (result.error === 'md_single_requires_one') {
+        return fail(
+          'Markdown 单文件导出要求恰好 1 条生效教训；请改用目录，或用 --global / --project 收窄'
+        );
+      }
+      if (result.error === 'write_failed') {
+        return fail(`导出失败：无法写入 ${result.path}`);
+      }
+      const skipLine =
+        result.skipped.length > 0
+          ? `\n  跳过 ${result.skipped.length} 条：${result.skipped
+              .map((entry) => `${entry.id}:${entry.reason}`)
+              .join('、')}`
+          : '';
+      if (result.written.length === 0) {
+        return ok(
+          `没有符合条件的生效教训（未写入文件）${skipLine}\n可用 --global / --project 调整筛选。`,
+          {
+            path: result.path,
+            format: result.format,
+            written: 0,
+            skipped: result.skipped.length,
+          }
+        );
+      }
+      return ok(
+        [
+          `已导出 ${result.written.length} 条生效教训到 ${result.path}（${result.format}）${skipLine}`,
+          `  ${result.written.join('、')}`,
+          '提示：JSON 可用 /lesson import 在另一台机器导入为项目级草稿；全局需重新 /lesson promote。',
+        ].join('\n'),
+        {
+          path: result.path,
+          format: result.format,
+          written: result.written.length,
           skipped: result.skipped.length,
         }
       );

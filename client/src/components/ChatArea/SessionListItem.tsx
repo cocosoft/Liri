@@ -7,12 +7,13 @@
  * - 删除按钮（hover 显示）
  * - 右键菜单触发
  */
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import SessionTitle from "./SessionTitle";
 import { createLogger } from "@/utils/logger";
 import { formatRelativeTime } from "../../utils/format";
 import { resolveSessionBadge } from "../../utils/sessionStatus";
+import { shouldShowSourceLabel } from "../../utils/sessionGrouping";
 import { useRootStore } from "../../stores/root-store";
 import type { SessionStatus } from "../../types";
 
@@ -42,6 +43,16 @@ interface SessionListItemProps {
   contentHit?: boolean;
   /** §4.3-8 增强②：正文命中的首个片段（用于列表内上下文预览） */
   contentSnippet?: string;
+  /** 2026-12-07：当前搜索词（用于片段高亮） */
+  searchQuery?: string;
+  /** 2026-12-07：键盘上下键选中的行（与当前会话区分） */
+  keyboardActive?: boolean;
+  /** 2026-12-07（P2-3）：批量管理模式 */
+  manageMode?: boolean;
+  /** 2026-12-07（P2-3）：该行是否已选中 */
+  selected?: boolean;
+  /** 2026-12-07（P2-3）：切换选中状态 */
+  onToggleSelect?: (id: string) => void;
   /**
    * U-04（2026-10-19）：该会话的实时状态。
    * 非当前会话也要可见 —— 挂起/流式时侧栏若显示“空闲”，恢复后就变成“假空闲”。
@@ -55,6 +66,35 @@ interface SessionListItemProps {
   onEditKeyDown: (e: React.KeyboardEvent) => void;
   onDelete: (e: React.MouseEvent, id: string) => void;
   onContextMenu: (e: React.MouseEvent, id: string) => void;
+  /** 2026-12-07：行内 `⋯` 按钮打开同一套会话菜单 */
+  onOpenMenu: (e: React.MouseEvent, id: string) => void;
+}
+
+/** 搜索结果片段高亮：按查询词切分纯文本（FTS snippet 不含 HTML），避免 innerHTML */
+function highlightSnippet(text: string, query?: string): ReactNode {
+  const needle = query?.trim().toLowerCase();
+  if (!needle) return text;
+  const lower = text.toLowerCase();
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  let index = lower.indexOf(needle, cursor);
+  let key = 0;
+  while (index >= 0) {
+    if (index > cursor) parts.push(text.slice(cursor, index));
+    parts.push(
+      <mark
+        key={`hit-${key++}`}
+        className="bg-amber-200/70 dark:bg-amber-500/30 text-inherit rounded-sm"
+      >
+        {text.slice(index, index + needle.length)}
+      </mark>,
+    );
+    cursor = index + needle.length;
+    index = lower.indexOf(needle, cursor);
+  }
+  if (cursor === 0) return text;
+  if (cursor < text.length) parts.push(text.slice(cursor));
+  return parts;
 }
 
 function SessionListItem({
@@ -66,6 +106,11 @@ function SessionListItem({
   isDreamProcessed,
   contentHit = false,
   contentSnippet,
+  searchQuery,
+  keyboardActive = false,
+  manageMode = false,
+  selected = false,
+  onToggleSelect,
   streamState = null,
   getSourceLabel,
   onSwitch,
@@ -75,6 +120,7 @@ function SessionListItem({
   onEditKeyDown,
   onDelete,
   onContextMenu,
+  onOpenMenu,
 }: SessionListItemProps) {
   const { t } = useTranslation();
   // 工作空间归属信息（用于显示归属前缀）
@@ -138,18 +184,39 @@ function SessionListItem({
   return (
     <div
       key={session.id}
+      id={`session-item-${session.id}`}
       onContextMenu={(e) => onContextMenu(e, session.id)}
       className={`relative flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors group ${
         isActive
           ? "bg-blue-100 dark:bg-blue-900/50 text-blue-600 dark:text-blue-400"
-          : "hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-400"
-      }`}
+          : selected
+            ? "bg-blue-50 dark:bg-blue-900/30 text-gray-700 dark:text-gray-200"
+            : "hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-400"
+      }${keyboardActive && !isActive ? " ring-1 ring-blue-400/70 bg-blue-50/60 dark:bg-blue-900/30" : ""}`}
     >
       <button
-        onClick={() => handleItemClick(session.id)}
-        onDoubleClick={() => onDoubleClick(session.id, session.title)}
+        onClick={() =>
+          manageMode
+            ? onToggleSelect?.(session.id)
+            : handleItemClick(session.id)
+        }
+        onDoubleClick={() => {
+          if (!manageMode) onDoubleClick(session.id, session.title);
+        }}
         className="flex-1 flex items-center gap-2 truncate text-left min-w-0"
       >
+        {manageMode && (
+          <span
+            aria-hidden
+            className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 text-[10px] leading-none ${
+              selected
+                ? "bg-blue-500 border-blue-500 text-white"
+                : "border-gray-300 dark:border-gray-600"
+            }`}
+          >
+            {selected ? "✓" : ""}
+          </span>
+        )}
         {isEditing ? (
           <input
             type="text"
@@ -211,20 +278,29 @@ function SessionListItem({
                 />
               )}
               {/* #23：持久化状态徽标 —— `paused` / `error` 会话此前与正常会话外观相同，
-                  用户必须能一眼看出"这轮没正常结束"（悬停给出说明，不暴露内部错误细节） */}
+                  用户必须能一眼看出"这轮没正常结束"（悬停给出说明，不暴露内部错误细节）。
+                  2026-12-07：改为「圆点 + 短词」，不再用背景胶囊挤占标题宽度。 */}
               {statusBadge && (
                 <span
                   role="status"
-                  className={`text-[10px] leading-4 px-1 rounded flex-shrink-0 ${
+                  className={`inline-flex items-center gap-1 flex-shrink-0 text-[10px] leading-4 ${
                     statusBadge.tone === "danger"
-                      ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
-                      : "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
+                      ? "text-red-600 dark:text-red-400"
+                      : "text-amber-600 dark:text-amber-400"
                   }`}
                   title={statusHint}
                   aria-label={statusHint}
                   data-testid={`session-status-${session.id}`}
                 >
-                  {t(statusBadge.labelKey)}
+                  <span
+                    aria-hidden
+                    className={`inline-block w-1.5 h-1.5 rounded-full ${
+                      statusBadge.tone === "danger"
+                        ? "bg-red-500"
+                        : "bg-amber-500"
+                    }`}
+                  />
+                  {t(statusBadge.shortLabelKey ?? statusBadge.labelKey)}
                 </span>
               )}
               <SessionTitle
@@ -234,7 +310,8 @@ function SessionListItem({
               />
             </div>
             <div className="text-xs text-gray-400 dark:text-gray-500 truncate">
-              {session.source ? (
+              {/* 2026-12-07：Web 是桌面端默认来源，逐行展示只是噪音；仅跨渠道来源保留 */}
+              {shouldShowSourceLabel(session.source) ? (
                 <span className="font-medium text-gray-400 dark:text-gray-500 mr-1">
                   {getSourceLabel(session.source)}
                 </span>
@@ -253,13 +330,35 @@ function SessionListItem({
                 className="text-xs text-gray-400 dark:text-gray-500 truncate italic mt-0.5"
                 title={contentSnippet}
               >
-                {contentSnippet}
+                {highlightSnippet(contentSnippet, searchQuery)}
               </div>
             ) : null}
           </div>
         )}
       </button>
-      {!isEditing && (
+      {!isEditing && !manageMode && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenMenu(e, session.id);
+          }}
+          className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity p-1 text-gray-400 hover:text-blue-500 dark:text-gray-500 dark:hover:text-blue-400 flex-shrink-0"
+          title={t("chat.moreActions")}
+          aria-label={t("chat.moreActions")}
+        >
+          <svg
+            className="w-3.5 h-3.5"
+            fill="currentColor"
+            viewBox="0 0 24 24"
+            aria-hidden
+          >
+            <circle cx="5" cy="12" r="2" />
+            <circle cx="12" cy="12" r="2" />
+            <circle cx="19" cy="12" r="2" />
+          </svg>
+        </button>
+      )}
+      {!isEditing && !manageMode && (
         <button
           onClick={(e) => onDelete(e, session.id)}
           className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity p-1 hover:text-red-500 dark:hover:text-red-400 flex-shrink-0"

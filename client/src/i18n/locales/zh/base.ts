@@ -606,11 +606,41 @@ const zhBase = {
     contentMatch: "正文",
     filterHistory: "历史记录",
     filterPinned: "已固定",
+    /** 2026-12-07（P2-1）：新增筛选 chip */
+    filterRunning: "运行中",
+    filterPending: "待审批",
+    filterAbnormal: "异常",
+    /** 2026-12-07（P2-3）：批量管理 */
+    manageSessions: "管理会话",
+    exitManage: "完成",
+    selectAll: "全选",
+    clearSelection: "取消全选",
+    selectedCount: "已选 {{count}}",
+    batchPin: "置顶",
+    batchExport: "导出",
+    batchDelete: "删除",
+    batchDeleteConfirmTitle: "删除所选会话",
+    batchDeleteConfirm: "将删除 {{count}} 个会话，且不可恢复。继续？",
+    batchDeleteDone: "已删除 {{count}} 个会话",
+    batchDeletePartial: "{{count}} 个会话删除失败",
+    batchPinDone: "已置顶 {{count}} 个会话",
+    batchPinFailed: "{{count}} 个会话置顶失败",
+    batchExportDone: "已导出 {{count}} 个会话元数据",
+    /** 2026-12-07（P2-2）：拖拽宽度 */
+    resizeSidebar: "拖动调整侧边栏宽度",
+    /** 2026-12-07：分组视图切换 */
+    groupByTime: "按时间",
+    groupByProject: "按项目",
+    /** 2026-12-07：搜索结果计数 */
+    searchResultCount: "{{count}} 个结果",
     /** #23：会话状态徽标（持久化状态 ⇒ 用户可见） */
     sessionStatusPaused: "已暂停",
+    /** 2026-12-07：列表行内短徽标（减少对标题宽度的挤占） */
+    sessionStatusPausedShort: "暂停",
     sessionStatusPausedHint:
       "该会话已暂停：上一轮回复未正常结束（后端中断/等待恢复）。",
     sessionStatusError: "出错",
+    sessionStatusErrorShort: "出错",
     sessionStatusErrorHint:
       "该会话上一轮执行出错，未正常完成；可打开查看已有消息后重试。",
     // A6（2026-12-02）：徽标原因摘要（仅来自后端持久化标记，不猜）
@@ -622,10 +652,12 @@ const zhBase = {
       "原因：该会话创建后从未使用，启动对账已将其置为暂停。",
     // P1-2（2026-11-06）：等待审批（requires_action）
     sessionStatusRequiresAction: "待审批",
+    sessionStatusRequiresActionShort: "待审批",
     sessionStatusRequiresActionHint:
       "该会话正在等待你的审批：打开会话处理审批卡片后会自动继续。",
     // 2026-11-21（真机治理 P1-2 产品决策）：申请已过期、卡不可回复（会话已收敛为可继续）
     sessionStatusApprovalExpired: "审批已过期",
+    sessionStatusApprovalExpiredShort: "审批过期",
     sessionStatusApprovalExpiredHint:
       "该会话上一次审批卡已过期且未执行（不会自动重放）。可直接继续对话，或重新发起该操作。",
     /** #23：空会话（0 条消息）默认折叠，可展开查看 */
@@ -640,12 +672,14 @@ const zhBase = {
     clearEmptySessionsDone: "已清理 {{count}} 个空会话",
     clearEmptySessionsFailed: "有 {{count}} 个空会话清理失败，请稍后重试",
     /** #23：列表条数口径（本模块 / 全部） */
-    sessionListScopeHint:
-      "左侧为本模块会话数，右侧为已加载的全部会话；其他模块的会话不在本列表显示。",
     /** 2026-12-05：项目页只列当前项目会话 */
     sessionListProjectScopeHint: "仅显示当前项目的会话",
+    /** 2026-12-07：主展示只保留本模块会话数，总数放在 tooltip */
+    sessionListScopeCountHint:
+      "仅显示当前模块的会话；已加载全部会话 {{total}} 个",
     today: "今天",
     yesterday: "昨天",
+    last7Days: "近 7 天",
     earlier: "更早",
     deleteSession: "删除会话",
     renameSession: "重命名",

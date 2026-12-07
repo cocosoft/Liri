@@ -16,6 +16,8 @@ export interface SessionStatusBadge {
   tone: SessionStatusTone;
   /** 徽标短文案（列表项内直接显示） */
   labelKey: string;
+  /** 列表行内使用的更短文案（2026-12-07：减少对标题宽度的挤占） */
+  shortLabelKey?: string;
   /** 悬停/无障碍提示（说明发生了什么，不暴露内部错误细节） */
   hintKey: string;
   /**
@@ -35,17 +37,20 @@ const STATUS_BADGES: Partial<Record<SessionStatus, SessionStatusBadge>> = {
   paused: {
     tone: "warning",
     labelKey: "chat.sessionStatusPaused",
+    shortLabelKey: "chat.sessionStatusPausedShort",
     hintKey: "chat.sessionStatusPausedHint",
   },
   error: {
     tone: "danger",
     labelKey: "chat.sessionStatusError",
+    shortLabelKey: "chat.sessionStatusErrorShort",
     hintKey: "chat.sessionStatusErrorHint",
   },
   // P1-2（2026-11-06）：等待审批 ⇒ 列表可辨（此前该状态恒不出现，用户看不出"卡在等批"）
   requires_action: {
     tone: "warning",
     labelKey: "chat.sessionStatusRequiresAction",
+    shortLabelKey: "chat.sessionStatusRequiresActionShort",
     hintKey: "chat.sessionStatusRequiresActionHint",
   },
 };
@@ -82,6 +87,7 @@ export function resolveApprovalExpiredBadge(): SessionStatusBadge {
   return {
     tone: "warning",
     labelKey: "chat.sessionStatusApprovalExpired",
+    shortLabelKey: "chat.sessionStatusApprovalExpiredShort",
     hintKey: "chat.sessionStatusApprovalExpiredHint",
   };
 }
@@ -139,6 +145,26 @@ export function resolveSessionBadge(session: {
   return typeof session.approvalExpiredAt === "number"
     ? resolveApprovalExpiredBadge()
     : null;
+}
+
+/**
+ * 2026-12-07（P2-1）：异常会话筛选（暂停 / 出错 / 上次审批已过期）。
+ *
+ * `requires_action` 归入「待审批」单列，不重复计入异常；
+ * 审批已过期后状态会收敛为 `active`，只能靠持久化 `approvalExpiredAt` 识别。
+ */
+export function isAbnormalSession(session: {
+  status?: string | null;
+  approvalExpiredAt?: number;
+}): boolean {
+  if (session.status === SESSION_STATUS.REQUIRES_ACTION) return false;
+  if (
+    session.status === SESSION_STATUS.PAUSED ||
+    session.status === SESSION_STATUS.ERROR
+  ) {
+    return true;
+  }
+  return typeof session.approvalExpiredAt === "number";
 }
 
 /**

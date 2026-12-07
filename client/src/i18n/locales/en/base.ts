@@ -639,11 +639,41 @@ const enBase = {
     contentMatch: "Body",
     filterHistory: "History",
     filterPinned: "Pinned",
+    /** 2026-12-07 (P2-1): additional filter chips */
+    filterRunning: "Running",
+    filterPending: "Pending",
+    filterAbnormal: "Issues",
+    /** 2026-12-07 (P2-3): batch management */
+    manageSessions: "Manage sessions",
+    exitManage: "Done",
+    selectAll: "Select all",
+    clearSelection: "Clear selection",
+    selectedCount: "{{count}} selected",
+    batchPin: "Pin",
+    batchExport: "Export",
+    batchDelete: "Delete",
+    batchDeleteConfirmTitle: "Delete selected sessions",
+    batchDeleteConfirm: "Delete {{count}} session(s)? This cannot be undone.",
+    batchDeleteDone: "Deleted {{count}} session(s)",
+    batchDeletePartial: "{{count}} session(s) failed to delete",
+    batchPinDone: "Pinned {{count}} session(s)",
+    batchPinFailed: "{{count}} session(s) failed to pin",
+    batchExportDone: "Exported metadata for {{count}} session(s)",
+    /** 2026-12-07 (P2-2): drag to resize */
+    resizeSidebar: "Drag to resize sidebar",
+    /** 2026-12-07: grouping view switch */
+    groupByTime: "By time",
+    groupByProject: "By project",
+    /** 2026-12-07: search result count */
+    searchResultCount: "{{count}} results",
     /** #23: persisted session status badges */
     sessionStatusPaused: "Paused",
+    /** 2026-12-07: short badge for list rows */
+    sessionStatusPausedShort: "Paused",
     sessionStatusPausedHint:
       "This session is paused: the previous turn did not finish (backend interruption / awaiting resume).",
     sessionStatusError: "Error",
+    sessionStatusErrorShort: "Error",
     sessionStatusErrorHint:
       "The previous turn failed and did not finish; open the session to review the messages and retry.",
     // A6 (2026-12-02): reason summaries, sourced only from persisted markers
@@ -655,10 +685,12 @@ const enBase = {
       "Reason: this session was never used; startup reconciliation marked it as paused.",
     // P1-2 (2026-11-06): awaiting approval (requires_action)
     sessionStatusRequiresAction: "Needs approval",
+    sessionStatusRequiresActionShort: "Approval",
     sessionStatusRequiresActionHint:
       "This session is waiting for your approval; open it and handle the approval card to continue automatically.",
     // 2026-11-21 (P1-2 product decision): the card expired unreplied; the session is resumable
     sessionStatusApprovalExpired: "Approval expired",
+    sessionStatusApprovalExpiredShort: "Expired",
     sessionStatusApprovalExpiredHint:
       "The last approval card expired without being executed (it will not be replayed automatically). You can keep chatting or start the action again.",
     /** #23: empty sessions (0 messages) are collapsed by default */
@@ -672,14 +704,15 @@ const enBase = {
     clearEmptySessionsAction: "Clean",
     clearEmptySessionsDone: "Cleaned {{count}} empty session(s)",
     clearEmptySessionsFailed: "{{count}} empty session(s) failed to delete",
-    /** #23: list count scope (this module / all) */
-    sessionListScopeHint:
-      "Left: sessions in this module. Right: all loaded sessions; sessions of other modules are not listed here.",
+    /** 2026-12-07: main count is module scope; total goes to tooltip */
+    sessionListScopeCountHint:
+      "Only sessions in this module are shown; {{total}} sessions loaded in total",
     /** 2026-12-05: project page lists current project sessions only */
     sessionListProjectScopeHint:
       "Only sessions in the current project are shown",
     today: "Today",
     yesterday: "Yesterday",
+    last7Days: "Last 7 days",
     earlier: "Earlier",
     deleteSession: "Delete Session",
     renameSession: "Rename",

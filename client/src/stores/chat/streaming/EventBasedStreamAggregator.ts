@@ -416,7 +416,9 @@ export class EventBasedStreamAggregator {
               action: "write",
               taskCard: {
                 title: chunk.todoData.title,
-                status: chunk.todoData.status,
+                // RC-2（2026-12-07）：后端 todo 载荷字段是 `phase`（TodoBlockData），
+                // 原读 `status`（TaskCardData 的字段）⇒ 恒为 undefined ⇒ 任务卡丢失整体状态。
+                status: chunk.todoData.phase,
                 tasks: chunk.todoData.tasks.map((t) => ({
                   id: t.id,
                   name: t.name,

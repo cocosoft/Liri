@@ -12,7 +12,10 @@
  *      （不得说"任务已全部完成"）。
  */
 import { describe, expect, it } from 'bun:test';
-import { ChatStreamResume } from '../../src/chat/manager/streamResume';
+import {
+  ChatStreamResume,
+  buildResumeLoopOptions,
+} from '../../src/chat/manager/streamResume';
 import { DataSessionStatus } from '@modules/session/types/session';
 
 type Chunk = { statusType?: string; content?: string };
@@ -193,5 +196,25 @@ describe('ChatStreamResume：声明形状兼容与 abortController 回收（2026
       >
     );
     expect(controllers.size).toBe(0);
+  });
+});
+
+/**
+ * RC-3（2026-12-07）：审批 / 预算续跑是**同一任务的系统续跑**。
+ * 不携带 `systemResume` 时，toolTurnBudget 不会继承 todo 快照，还会用空快照覆盖
+ * `session.metadata.todoExpansion` ⇒ 终稿后的「未完成 todo」收尾提醒读到 0。
+ */
+describe('ChatStreamResume：续跑 loop options（RC-3）', () => {
+  it('无模型时仍必须携带 systemResume', () => {
+    expect(buildResumeLoopOptions()).toEqual({
+      metadata: { systemResume: true },
+    });
+  });
+
+  it('有模型时同时透传 model 与 systemResume', () => {
+    expect(buildResumeLoopOptions('m-1')).toEqual({
+      model: 'm-1',
+      metadata: { systemResume: true },
+    });
   });
 });

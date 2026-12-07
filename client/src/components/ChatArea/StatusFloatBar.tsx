@@ -40,6 +40,11 @@ function TaskProgress({ data }: { data: TaskCardData }) {
   const total = data.tasks.length;
   const completed = data.tasks.filter((t) => t.status === "completed").length;
   const failed = data.tasks.filter((t) => t.status === "failed").length;
+  // RC-1（2026-12-07，D9）：取消/跳过是终态但既不算完成也不算失败 —— 必须显式列出，
+  // 否则「3/5、失败 0」会掩盖 2 项已取消/跳过。
+  const inactive = data.tasks.filter(
+    (t) => t.status === "cancelled" || t.status === "skipped",
+  ).length;
 
   if (total === 0) return null;
 
@@ -49,6 +54,11 @@ function TaskProgress({ data }: { data: TaskCardData }) {
       {failed > 0 && (
         <span className="text-red-500 ml-1">
           | {t("chat.taskProgressFailed", { count: failed })}
+        </span>
+      )}
+      {inactive > 0 && (
+        <span className="text-gray-400 dark:text-gray-500 ml-1">
+          | {t("chat.taskProgressSkipped", { count: inactive })}
         </span>
       )}
     </span>
@@ -239,13 +249,6 @@ export default function StatusFloatBar({
     () => collectApprovalInboxIds(messages).resolved.size,
     [messages],
   );
-  const keepVisible =
-    isActive ||
-    isWaiting ||
-    pendingApproval ||
-    remoteStreaming ||
-    // 2026-12-02：研究任务进行中（刷新后由状态查询恢复）⇒ 常驻，不参与 2s 渐隐
-    Boolean(research);
   /**
    * 2026-11-18（Run HUD）：运行秒表 + 后端心跳年龄。
    * 原状态条只有一句静态「AI 正在生成回复」—— 一个字不变的 UI 和真死掉的 UI
@@ -254,26 +257,6 @@ export default function StatusFloatBar({
    */
   const runClock = useRunClock(sessionId);
   const [fadingOut, setFadingOut] = useState(false);
-
-  /**
-   * keepVisible 从 true → false 时渐隐：先 `opacity-0`（1s 过渡），2s 后置回 `fadingOut=false`
-   * 让末尾 `if (!keepVisible && !fadingOut) return null` 生效、组件真正卸载。
-   *
-   * N-49 根因修复（2026-09-20）：本 effect 原先依赖 `[isActive, fadingOut]` —— 进入渐隐
-   * （`fadingOut` 被置 true）会**重跑 effect**，而它的 cleanup 会把刚设好的 2 秒定时器清掉
-   * ⇒ `fadingOut` **永久为 true** ⇒ 组件**永不卸载**：以 `opacity-0` 常驻 DOM（仍订阅 store、
-   * 仍占位、仍可拦截指针事件，并曾让两次浏览器验证误判为"状态条仍在显示"）。
-   * 故改为**只依赖 `keepVisible`**：cleanup 只在可见态切换时清定时器，不再自清。
-   */
-  useEffect(() => {
-    if (keepVisible) {
-      setFadingOut(false);
-      return;
-    }
-    setFadingOut(true);
-    const timer = setTimeout(() => setFadingOut(false), 2000);
-    return () => clearTimeout(timer);
-  }, [keepVisible]);
 
   // BUG-9 修复（2026-08-23）：从 planTaskStore 订阅实时任务数据（SSE 驱动），
   // 与 TaskCard 组件同源；按消息中最后一个 planId 定位并优先取实时数据
@@ -305,6 +288,48 @@ export default function StatusFloatBar({
     !remoteStreaming &&
     !pdca?.visible &&
     !!sessionId;
+
+  /** RC-1（2026-12-07）：终态文案需要「完成数/总数」，与 TaskProgress 同源。 */
+  const totalCount = taskCard?.tasks.length ?? 0;
+  const completedCount = (taskCard?.tasks ?? []).filter(
+    (task) => task.status === "completed",
+  ).length;
+
+  /**
+   * RC-1（2026-12-07）：回合已结束但仍有未完成项时，浮动栏需要常驻并给出终态文案。
+   * 把这些「空闲期入口」并入 keepVisible（原先只在渲染闸门单独放行）——
+   * 否则 keepVisible=false 会触发 2s 渐隐、而闸门仍渲染 ⇒ 状态条闪一下又回来（D7）。
+   */
+  const keepVisible =
+    isActive ||
+    isWaiting ||
+    pendingApproval ||
+    remoteStreaming ||
+    // 2026-12-02：研究任务进行中（刷新后由状态查询恢复）⇒ 常驻，不参与 2s 渐隐
+    Boolean(research) ||
+    showTodoFinalizeHint ||
+    orchestrate?.visible === true ||
+    pdca?.visible === true;
+
+  /**
+   * keepVisible 从 true → false 时渐隐：先 `opacity-0`（1s 过渡），2s 后置回 `fadingOut=false`
+   * 让末尾 `if (!keepVisible && !fadingOut) return null` 生效、组件真正卸载。
+   *
+   * N-49 根因修复（2026-09-20）：本 effect 原先依赖 `[isActive, fadingOut]` —— 进入渐隐
+   * （`fadingOut` 被置 true）会**重跑 effect**，而它的 cleanup 会把刚设好的 2 秒定时器清掉
+   * ⇒ `fadingOut` **永久为 true** ⇒ 组件**永不卸载**：以 `opacity-0` 常驻 DOM（仍订阅 store、
+   * 仍占位、仍可拦截指针事件，并曾让两次浏览器验证误判为"状态条仍在显示"）。
+   * 故改为**只依赖 `keepVisible`**：cleanup 只在可见态切换时清定时器，不再自清。
+   */
+  useEffect(() => {
+    if (keepVisible) {
+      setFadingOut(false);
+      return;
+    }
+    setFadingOut(true);
+    const timer = setTimeout(() => setFadingOut(false), 2000);
+    return () => clearTimeout(timer);
+  }, [keepVisible]);
 
   const requestTodoFinalize = () => {
     if (!sessionId || finalizing) return;
@@ -342,16 +367,8 @@ export default function StatusFloatBar({
   // 若仍只在 isActive 时渲染，会**丢失空闲态入口**（回归）。
   // 「用编排推进」入口同理：空闲且仍有未完成 todo 时常驻（否则入口无处可点）。
   // 等待态（2026-09-27）：等待期同样常驻 —— 见 `keepVisible` 注释。
-  if (
-    !keepVisible &&
-    !fadingOut &&
-    !pdca?.visible &&
-    !orchestrate?.visible &&
-    !showTodoFinalizeHint &&
-    // 2026-12-02：刷新后研究任务仍在跑（事件流为空、由状态查询恢复）⇒ 浮动栏必须常驻
-    !research
-  )
-    return null;
+  // RC-1（2026-12-07）：常驻判据已统一并入 keepVisible，此处不再重复放行。
+  if (!keepVisible && !fadingOut) return null;
 
   /**
    * 等待态文案（2026-09-27 Spec D7：**只报真实测量值**）
@@ -405,8 +422,19 @@ export default function StatusFloatBar({
       if (remoteStreaming) return t("chat.remoteStreamingLabel");
       if (pdca?.visible || research)
         return research ? t("chat.researchRunning") : t("chat.pdcaIdle");
+      /**
+       * RC-1（2026-12-07）：回合结束但任务未收尾 —— 必须给出**终态词**，
+       * 不能只剩一个「已完成 x/y」进度计数（会被读成"任务已完成"）。
+       */
+      if (showTodoFinalizeHint) {
+        return t("chat.taskEndedUnfinished", {
+          completed: completedCount,
+          total: totalCount,
+          unfinished: unfinishedCount,
+        });
+      }
       // 空闲且仅"用编排推进"入口常驻：左侧不谎报运行态也不与右侧入口文案重复，
-      // 未完成进度由 TaskProgress（已完成 x/y）承担
+      // 未完成进度由 TaskProgress（进度 x/y）承担
       if (orchestrate?.visible) return "";
       /**
        * 2026-11-24：其余情形浮动栏只是为「进度未收尾」等右侧入口常驻（见渲染闸门），
@@ -516,13 +544,9 @@ export default function StatusFloatBar({
                   )}
                 </span>
               )}
-              {/* 等待审批期间不展示「已完成 x/y」——它会被读成"任务结束" */}
-              {taskCard && !pendingApproval && <TaskProgress data={taskCard} />}
-              {/* 2026-11-21（P2-1）：回合结束但仍有未完成项 ⇒ 明确说「未收尾」 */}
-              {showTodoFinalizeHint && (
-                <span className="ml-2 shrink-0 text-xs text-amber-600 dark:text-amber-400">
-                  {t("chat.todoUnfinished", { count: unfinishedCount })}
-                </span>
+              {/* 等待审批期间不展示进度计数 —— 它会被读成"任务结束" */}
+              {taskCard && !pendingApproval && !showTodoFinalizeHint && (
+                <TaskProgress data={taskCard} />
               )}
             </div>
 

@@ -949,8 +949,17 @@ const enBase = {
     phaseImplementing: "Implementing",
     phaseVerifying: "Verifying",
     phasePresenting: "Presenting",
-    taskProgressCompleted: "{{completed}}/{{total}} completed",
+    taskProgressCompleted: "Progress {{completed}}/{{total}}",
     taskProgressFailed: "{{count}} failed",
+    taskProgressSkipped: "{{count}} cancelled/skipped",
+    // RC-1（2026-12-07）：回合已结束但任务未清零时，浮栏/任务卡必须给出终态词
+    taskEndedUnfinished:
+      "Ended ({{completed}}/{{total}}, {{unfinished}} unfinished)",
+    // D3（2026-12-07）：完成状态仅来自模型自报、本回合无成功工具调用
+    taskUnverified: "Unverified",
+    allCompletedUnverified: "All completed (unverified)",
+    taskUnverifiedHint:
+      "No successful tool call in this turn; completion is model-reported only",
     saveAsDeliverable: "Save as deliverable",
     saveAsDeliverableHint: "Save this reply to project deliverables",
     saveAsDeliverableShort: "Save",

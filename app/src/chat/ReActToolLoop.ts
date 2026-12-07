@@ -1504,9 +1504,9 @@ export class ReActToolLoop extends ReActLoop<
       compactionStalled: this.isCompactionStalled(),
       consecutiveCompactNoEffect: this.loopState.consecutiveCompactNoEffect,
       lastCompactRatio: this.loopState.lastCompactRatio,
-      // 2026-11-21（P2-1）：终稿后仍留未完成 todo ⇒ 一次性收尾提醒（读扩容快照，纯读数）
       getUnfinishedTodoCount: () =>
         this.toolTurnBudget.getLongTaskSignal().pendingTodoCount,
+      setPhaseTodoUnfinished: () => (this.state.phase = 'todo_unfinished'),
       messages: this.loopState.messages,
       setTerminalSettle: (promise) => {
         this._terminalSettle = promise;

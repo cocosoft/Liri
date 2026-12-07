@@ -135,6 +135,11 @@ export type TerminationReason =
   // 此前该形态静默落通用兜底（用户只看得到"本次未能生成回复"），无法归因。
   | 'output_budget_exhausted'
   /**
+   * RC-3 / D10（2026-12-07）：**任务清单未收尾**——终稿完整，但仍有 `pending` /
+   * `in_progress` 项，且一次性收尾提醒已用过。此前落 `completed` ⇒ 归因与事实相反。
+   */
+  | 'todo_unfinished'
+  /**
    * P0-3（2026-11-10）：循环守卫细分（对齐 `StopHookReason`）——
    * 此前两类守卫都折叠为 `aborted`，与用户/任务中止不可区分。
    */
@@ -251,7 +256,12 @@ export interface ReActState {
     // 批准后由 `resumeStream` 重放该 tool_call（既非完成也非失败）。
     | 'awaiting_approval'
     // N-13（2026-11-06）：截断续接额度用尽且预算被推理耗尽 ⇒ 专门相位（收尾可见"为何停下"）
-    | 'output_budget_exhausted';
+    | 'output_budget_exhausted'
+    /**
+     * RC-3 / D10（2026-12-07）：终稿已完整，但任务清单仍有未完成项，且一次性收尾提醒
+     * 已用过 ⇒ 本回合按「任务未收尾」收口（既非正常完成，也非失败）。
+     */
+    | 'todo_unfinished';
   pendingToolCalls: ToolCallEntry[];
   lastError?: string;
   /**
@@ -837,6 +847,8 @@ export abstract class ReActLoop<
     // truncated/max_turns 折叠，否则会被 `phase==='truncated'` 误报成"到轮次上限"。
     if (this.state.phase === 'output_budget_exhausted')
       return 'output_budget_exhausted';
+    // RC-3 / D10（2026-12-07）：任务未收尾也必须早于 max_turns/completed 判别。
+    if (this.state.phase === 'todo_unfinished') return 'todo_unfinished';
     if (
       this.state.phase === 'truncated' ||
       this.state.iteration >= this.config.maxIterations

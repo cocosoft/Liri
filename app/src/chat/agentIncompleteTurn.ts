@@ -72,8 +72,8 @@ const MALFORMED_TOOL_MARKUP_RETRY_INSTRUCTION =
  */
 const TODO_FINALIZE_INSTRUCTION =
   '你的答复已经给出，但任务清单里仍有未完成项。请**按真实情况收尾**：' +
-  '① 已完成的项调用 todo_write 标记为 completed；' +
-  '② 未完成/放弃的项说明原因（不要标为 completed）；' +
+  '① 只有**实际完成并核验过**的项才标 completed；失败或被截断的项标 failed；' +
+  '② 未做/放弃的项说明原因（不要标为 completed）；' +
   '③ 若任务仍需继续，直接发起下一步工具调用；' +
   '④ **不要重复已给出的正文/答案**，只用一两句话说明收尾状态。';
 
@@ -189,6 +189,11 @@ export interface AgentIncompleteTurnDeps {
    * 缺省 ⇒ 不启用收尾提醒（纯单测 / 无 todo 场景零行为）。
    */
   getUnfinishedTodoCount?: () => number;
+  /**
+   * RC-3 / D10（2026-12-07）：终稿完整、但仍有未完成 todo 且一次性收尾提醒**已用过**
+   * ⇒ 置终态相位 `todo_unfinished`（回合归因不再写成 completed）。
+   */
+  setPhaseTodoUnfinished?: () => void;
   /** 本轮 LLM 输入消息（就地 push 续接指令） */
   messages: Record<string, unknown>[];
   /** 登记终止副作用 promise（供 `flushTerminalSettlement` await） */
@@ -239,6 +244,37 @@ function classifyIncompleteTurn(
   return null;
 }
 
+/**
+ * P2-1（2026-11-21）+ RC-3/D10（2026-12-07）：终稿后仍有未完成 todo 的处置。
+ *
+ * - 第一次：注入一次性收尾提醒，返回 `true`（骨架再给一轮）；
+ * - 提醒已用过：置终态相位 `todo_unfinished` 并放行（归因如实，不写成 completed）。
+ * 只提醒/归因，**不替模型改状态**（不伪造 completed）。
+ */
+function handleUnfinishedTodos(
+  deps: AgentIncompleteTurnDeps,
+  unfinished: number
+): boolean {
+  if (unfinished <= 0) return false;
+  if (deps.incompleteRetries.todoFinalize < 1) {
+    deps.incompleteRetries.todoFinalize++;
+    deps.messages.push({
+      role: 'user',
+      content: renderFragment(
+        createFragment({ kind: 'system', text: TODO_FINALIZE_INSTRUCTION })
+      ),
+      [FRAGMENT_KIND_FIELD]: 'system',
+    } as Record<string, unknown>);
+    logger.info('reactToolLoop:todo_finalize_retry', {
+      sessionId: deps.sessionId,
+      unfinished,
+    });
+    return true;
+  }
+  deps.setPhaseTodoUnfinished?.();
+  return false;
+}
+
 /** 对标 openclaw（2026-09-01）：不完整回合检测——空回复 / 只思考无答案 / 只计划不行动，
  *  注入重试指令（每类最多 1 次，防死循环）让骨架再给一次机会。 */
 export async function onIncompleteTurn(
@@ -273,25 +309,9 @@ export async function onIncompleteTurn(
 
   const kind = classifyIncompleteTurn(result, text, hadThinking);
   if (!kind) {
-    // 2026-11-21（P2-1，一次性）：终稿看起来完整，但 todo 仍有未完成项 ⇒ 提醒收尾一次。
-    // 只提醒、不替模型改状态（不伪造 completed）；计数随 run 重置（INITIAL_INCOMPLETE_RETRIES）。
-    const unfinished = deps.getUnfinishedTodoCount?.() ?? 0;
-    if (unfinished > 0 && deps.incompleteRetries.todoFinalize < 1) {
-      deps.incompleteRetries.todoFinalize++;
-      deps.messages.push({
-        role: 'user',
-        content: renderFragment(
-          createFragment({ kind: 'system', text: TODO_FINALIZE_INSTRUCTION })
-        ),
-        [FRAGMENT_KIND_FIELD]: 'system',
-      } as Record<string, unknown>);
-      logger.info('reactToolLoop:todo_finalize_retry', {
-        sessionId: deps.sessionId,
-        unfinished,
-      });
-      return true;
-    }
-    return false;
+    // 2026-11-21（P2-1，一次性）：终稿看起来完整，但 todo 仍有未完成项 ⇒ 提醒收尾一次；
+    // 提醒用尽仍未收尾 ⇒ RC-3/D10：归因 todo_unfinished（见 handleUnfinishedTodos）。
+    return handleUnfinishedTodos(deps, deps.getUnfinishedTodoCount?.() ?? 0);
   }
   // R4（2026-09-16）：已注入强制收尾 steering（接近上限）后，截断输出**不再续接重发**——
   // 续接会用放大后的 maxTokens 重发并加剧上下文膨胀；此时直接取当前部分文本作为最终

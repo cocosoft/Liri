@@ -73,6 +73,11 @@ export const KNOWN_TERMINATION_REASONS = Object.freeze(Object.keys(NOTICES));
  */
 export const SUPPRESSED_TERMINATION_REASONS = Object.freeze([
   "awaiting_approval",
+  /**
+   * RC-3 / D10（2026-12-07）：回合结束但任务清单未清零。任务卡与浮动栏已显示
+   * 「已结束（x/y，N 项未完成）」⇒ 不再叠一条"异常结束"提示（避免重复/误读）。
+   */
+  "todo_unfinished",
 ]);
 
 const SUPPRESSED = new Set<string>(SUPPRESSED_TERMINATION_REASONS);

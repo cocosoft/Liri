@@ -274,6 +274,7 @@
       "app/src/workspace/WorkflowTemplateProvider.ts",
       "app/src/workspace/workflowTemplateRunner.ts",
       "client/src/components/ChatArea/GoalBar.tsx",
+      "client/src/components/ChatArea/StatusFloatBar.tsx",
       "client/src/components/ChatArea/WorkflowRunCard.tsx",
       "client/src/components/views/office/CalendarAddDialog.tsx",
       "client/src/components/views/office/OfficeCalendarPage.tsx",
@@ -432,6 +433,7 @@
       "client/src/components/Agent/PdcaPipeline.tsx",
       "client/src/components/Buddy/DreamCycleDetail.tsx",
       "client/src/components/Buddy/DreamLogTab.tsx",
+      "client/src/components/ChatArea/ChatMessage.tsx",
       "client/src/components/ChatArea/DocWorkflowProgress.tsx",
       "client/src/components/ChatArea/GoalBar.tsx",
       "client/src/components/ChatArea/GroupStatusLine.tsx",
@@ -1703,6 +1705,7 @@
       "client/src/components/ChatArea/SessionListItem.tsx",
       "client/src/components/ChatArea/TaskCard.tsx",
       "client/src/components/views/office/OfficeCalendarPage.tsx",
+      "client/src/constants/taskStatus.ts",
       "client/src/services/chatService.ts",
       "client/src/stores/chat/chat-message-stream.ts",
       "client/src/stores/chat/deriveConversationBlocks.ts",
@@ -2139,6 +2142,7 @@
       "app/src/tasks/types.ts",
       "client/src/components/Buddy/DreamCycleDetail.tsx",
       "client/src/components/Buddy/DreamLogTab.tsx",
+      "client/src/components/ChatArea/StatusFloatBar.tsx",
       "client/src/components/views/ModelPage.tsx",
       "client/src/hooks/useBuddyNotification.ts",
       "client/src/i18n/locales/en/workspace.ts",
@@ -2471,8 +2475,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "M3 自动回复观测事件使用 outcome=handled|skipped 与 reason=error；属事件词汇而非状态机迁移，登记这些合法出现点",
-  "generatedAt": "2026-12-06T09:44:40.782Z",
+  "reason": "RC-1/RC-3/D10: task item and tool-call status comparisons (cancelled/skipped/completed/paused) are legitimate registered state vocabulary occurrences",
+  "generatedAt": "2026-12-07T05:34:45.712Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

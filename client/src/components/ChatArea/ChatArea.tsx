@@ -43,6 +43,7 @@ import ResourceGovernanceNoticeBar from "./ResourceGovernanceNoticeBar";
 import GoalBar from "./GoalBar";
 // 等待态可见性（2026-09-27 Spec `wait-state-visibility.md` D3）：会话级等待态的单一拉取点
 import { useWaitState } from "./useWaitState";
+import { isRequiresAction } from "../../utils/sessionStatus";
 import { usePdcaAutoAppend } from "./usePdcaAutoAppend";
 import ChatPdcaDrawer from "./ChatPdcaDrawer";
 import ChatInput from "./ChatInput";
@@ -278,6 +279,16 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
   // 本组件统一订阅会话等待态（含低频轮询）后下传，避免 YieldNoticeBar 与 StatusFloatBar
   // 各自请求同一端点；`waiting` 文案由浮动栏承载，`unresolved` 仍走独立提示条。
   const wait = useWaitState(currentSid, isStreaming, runtimeProbeNonce);
+
+  /**
+   * RC-4（2026-12-07）：会话是否**空闲**（无在跑回合 / 无等待 / 非后台运行 / 非待审批）。
+   * 任务卡的终态「已结束（x/y，N 项未完成）」只在此前提下成立；其余情形保持原状态。
+   */
+  const sessionIdle =
+    !isStreaming &&
+    !wait?.waiting &&
+    !wait?.remoteStreaming &&
+    !isRequiresAction(wait?.sessionStatus);
 
   /** 诊断：会话变化时记录 */
   useEffect(() => {
@@ -809,6 +820,7 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
               <ChatMessageList
                 messages={messages}
                 isStreaming={isStreaming}
+                turnEnded={sessionIdle}
                 sessionUsage={sessionUsage}
                 hasSession={!!currentSession}
                 sessionTitle={currentSession?.title}

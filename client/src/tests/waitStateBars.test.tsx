@@ -12,7 +12,7 @@
  *
  * 文案断言走测试基座的真实 zh 字典（`createTestT`，缺键即抛错）⇒ 字典漏拷会在此暴露。
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import StatusFloatBar from "../components/ChatArea/StatusFloatBar";
 import YieldNoticeBar from "../components/ChatArea/YieldNoticeBar";
@@ -216,6 +216,73 @@ describe("StatusFloatBar —— 只读接入入口（2026-11-18）", () => {
     await waitFor(() =>
       expect(stopSessionStreamMock).toHaveBeenCalledWith("s1"),
     );
+  });
+});
+
+/**
+ * RC-1（2026-12-07）：回合已结束但任务未收尾时，浮动栏必须给出**终态词**，
+ * 不能只剩「已完成 x/y」进度计数；取消/跳过必须显式列出。
+ */
+describe("StatusFloatBar —— 回合结束但任务未收尾（RC-1）", () => {
+  const makeTodoMessage = (
+    statuses: Array<"completed" | "in_progress" | "pending" | "cancelled">,
+  ) => ({
+    id: "m-rc1",
+    role: "assistant" as const,
+    content: "",
+    timestamp: Date.now(),
+    blocks: [
+      {
+        id: "b-rc1",
+        type: "todo" as const,
+        content: "计划",
+        taskCard: {
+          title: "计划",
+          status: "executing" as const,
+          tasks: statuses.map((status, idx) => ({
+            id: String(idx + 1),
+            name: `任务 ${idx + 1}`,
+            status,
+            dependsOn: [],
+          })),
+        },
+      },
+    ],
+  });
+
+  afterEach(() => {
+    useChatStore.setState({ messages: [] as never });
+  });
+
+  it("idle + 未收尾 ⇒ 显示「已结束（x/y，N 项未完成）」且常驻（不渐隐）", () => {
+    useChatStore.setState({
+      messages: [makeTodoMessage(["completed", "in_progress", "pending"])],
+      isStreaming: false,
+      isSending: false,
+      isUploading: false,
+    } as never);
+
+    render(<StatusFloatBar sessionId="s1" />);
+
+    expect(screen.getByText(/已结束（1\/3，2 项未完成）/)).toBeTruthy();
+    // 不得再出现以「已完成」开头的整体状态
+    expect(screen.queryByText(/已完成 1\/3/)).toBeNull();
+    // 未收尾必须常驻（keepVisible 已纳入该入口，不再 2s 渐隐）
+    expect(document.querySelector(".opacity-0")).toBeNull();
+  });
+
+  it("运行中 ⇒ 计数改为「进度 x/y」，并显式列出取消/跳过数（D9）", () => {
+    useChatStore.setState({
+      messages: [makeTodoMessage(["completed", "in_progress", "cancelled"])],
+      isStreaming: true,
+      isSending: false,
+      isUploading: false,
+    } as never);
+
+    render(<StatusFloatBar sessionId="s1" />);
+
+    expect(screen.getByText(/进度 1\/3/)).toBeTruthy();
+    expect(screen.getByText(/取消\/跳过 1/)).toBeTruthy();
   });
 });
 

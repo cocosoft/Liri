@@ -8,7 +8,7 @@
  * 口径：**状态取值**仍是领域类型（`TaskCardTask["status"]`）；本模块只做展示映射。
  * 未登记取值回退 `pending` 样式（不臆造新状态）。
  */
-import type { TaskCardTask } from "@/types";
+import type { TaskCardData, TaskCardTask } from "@/types";
 
 export type TaskStatusCode = TaskCardTask["status"];
 
@@ -55,6 +55,38 @@ export function getTaskStatusStyle(status: string): TaskStatusStyle {
   return (
     TASK_STATUS_STYLES[key as TaskStatusCode] ?? TASK_STATUS_STYLES.pending
   );
+}
+
+/**
+ * 任务卡整体状态（RC-2 兜底，2026-12-07）。
+ *
+ * 旧版流映射把后端载荷的 `phase` 读成了 `status` ⇒ 历史落盘块的 `taskCard.status`
+ * 缺失，任务卡标题栏的「执行中 / 全部完成 / 已结束」徽标全部不渲染。这里按任务项
+ * 派生兜底，口径与后端 `TodoWriteTool._buildTodoData()` 的 phase 一致；已登记取值
+ * （含 plan 通道的 `paused`）原样返回，不臆造新状态（CS02）。
+ */
+export function resolveTaskCardStatus(card: {
+  status?: string | null;
+  tasks: TaskCardTask[];
+}): TaskCardData["status"] {
+  const known = card.status;
+  if (
+    known === "planning" ||
+    known === "executing" ||
+    known === "done" ||
+    known === "paused"
+  ) {
+    return known;
+  }
+  const tasks = card.tasks ?? [];
+  if (tasks.length === 0) return "planning";
+  if (tasks.every((t) => t.status === "completed")) return "done";
+  if (
+    tasks.some((t) => t.status === "in_progress" || t.status === "completed")
+  ) {
+    return "executing";
+  }
+  return "planning";
 }
 
 export interface DagStatusColors {

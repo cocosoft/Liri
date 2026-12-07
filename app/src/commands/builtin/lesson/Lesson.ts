@@ -16,7 +16,7 @@
  *   `/lesson promote <id> --confirm "…"` 提升为全局教训（P3；全局注入默认关闭）
  *   `/lesson sync`                     与团队记忆目录同步全局教训（P3-2；默认关闭）
  *   `/lesson import <文件或目录> [--update] [--dry-run] [--print] [--trigger …] [--tool …] [--task-type …] [--min-confidence …] [--max-confidence …] [--ids …]` 从 JSON / 团队记忆 Markdown 导入（P3-3/5/7/9/11；只落草稿）
- *   `/lesson export <文件或目录> [--dry-run] [--trigger …] [--tool …] [--task-type …] [--min-confidence …] [--max-confidence …] [--ids …] [--print]` 导出生效教训（P3-4/P3-6/P3-8/P3-10）
+ *   `/lesson export <文件或目录> [--dry-run] [--trigger …] [--tool …] [--task-type …] [--min-confidence …] [--max-confidence …] [--ids …] [--sort …] [--order …] [--limit …] [--print]` 导出生效教训（P3-4/6/8/10/12）
  *   `/lesson stats`                    统计（注入 / 正向 / 复发 / 全局）
  *   `/lesson delete <id>`              删除（不可逆）
  *
@@ -50,6 +50,8 @@ import {
   shortImportFileName,
   type BadcaseCategory,
   type LessonExportFormat,
+  type LessonExportOrder,
+  type LessonExportSort,
   renderLessonSection,
   selectActiveLessons,
   syncLessonsWithTeam,
@@ -81,6 +83,7 @@ const LESSON_USAGE = [
   '  /lesson export <文件或目录> [--format json|md] [--global|--project]',
   '      [--dry-run] [--trigger <类别,类别>] [--tool <工具,工具>] [--task-type <类型,类型>]',
   '      [--min-confidence 0..1] [--max-confidence 0..1] [--ids <id,id>]',
+  '      [--sort confidence|created|id] [--order asc|desc] [--limit N]',
   '      [--print]（不写文件，直接把 JSON / Markdown 输出到控制台）',
   '  /lesson stats                        统计（注入 / 正向 / 复发 / 全局）',
   '  /lesson delete <id>                  删除（不可逆）',
@@ -169,6 +172,9 @@ interface ParsedLessonExportArgs {
   minConfidence?: number;
   maxConfidence?: number;
   ids: string[];
+  sort?: LessonExportSort;
+  order?: LessonExportOrder;
+  limit?: number;
 }
 
 function parseLessonExportArgs(
@@ -183,6 +189,9 @@ function parseLessonExportArgs(
   let print = false;
   let minConfidence: number | undefined;
   let maxConfidence: number | undefined;
+  let sort: LessonExportSort | undefined;
+  let order: LessonExportOrder | undefined;
+  let limit: number | undefined;
   const triggers: BadcaseCategory[] = [];
   const tools: string[] = [];
   const taskTypes: string[] = [];
@@ -296,6 +305,40 @@ function parseLessonExportArgs(
       maxConfidence = parsed;
       continue;
     }
+    if (part === '--sort' || part.startsWith('--sort=')) {
+      const value =
+        part === '--sort' ? parts[i + 1] : part.slice('--sort='.length);
+      if (part === '--sort') i++;
+      if (value !== 'confidence' && value !== 'created' && value !== 'id') {
+        return {
+          ok: false,
+          message: '--sort 仅支持 confidence / created / id',
+        };
+      }
+      sort = value;
+      continue;
+    }
+    if (part === '--order' || part.startsWith('--order=')) {
+      const value =
+        part === '--order' ? parts[i + 1] : part.slice('--order='.length);
+      if (part === '--order') i++;
+      if (value !== 'asc' && value !== 'desc') {
+        return { ok: false, message: '--order 仅支持 asc / desc' };
+      }
+      order = value;
+      continue;
+    }
+    if (part === '--limit' || part.startsWith('--limit=')) {
+      const value =
+        part === '--limit' ? parts[i + 1] : part.slice('--limit='.length);
+      if (part === '--limit') i++;
+      const parsed = Number(value);
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        return { ok: false, message: '--limit 需要正整数' };
+      }
+      limit = parsed;
+      continue;
+    }
     pathParts.push(part);
   }
 
@@ -329,6 +372,9 @@ function parseLessonExportArgs(
       tools,
       taskTypes,
       ids,
+      ...(sort ? { sort } : {}),
+      ...(order ? { order } : {}),
+      ...(limit !== undefined ? { limit } : {}),
       ...(minConfidence !== undefined ? { minConfidence } : {}),
       ...(maxConfidence !== undefined ? { maxConfidence } : {}),
     },
@@ -1091,6 +1137,9 @@ export function createLessonCommand(deps: LessonCommandDeps) {
         minConfidence,
         maxConfidence,
         ids,
+        sort,
+        order,
+        limit,
       } = parsed.value;
       const result = exportLessonsToPath({
         path: target,
@@ -1105,6 +1154,9 @@ export function createLessonCommand(deps: LessonCommandDeps) {
         ...(minConfidence !== undefined ? { minConfidence } : {}),
         ...(maxConfidence !== undefined ? { maxConfidence } : {}),
         ...(ids.length > 0 ? { ids } : {}),
+        ...(sort ? { sort } : {}),
+        ...(order ? { order } : {}),
+        ...(limit !== undefined ? { limit } : {}),
         ...(dryRun ? { dryRun: true } : {}),
         ...(print ? { print: true } : {}),
       });
@@ -1118,7 +1170,7 @@ export function createLessonCommand(deps: LessonCommandDeps) {
       }
       const skipLine = formatSkippedLine(result.skipped, (entry) => entry.id);
       const filterHint =
-        '\n可用 --global / --project / --trigger / --tool / --task-type / --min-confidence / --max-confidence / --ids 调整筛选。';
+        '\n可用 --global / --project / --trigger / --tool / --task-type / --min-confidence / --max-confidence / --ids 调整筛选；--sort / --order / --limit 控制排序与条数。';
       if (result.print) {
         const metadata = {
           format: result.format,

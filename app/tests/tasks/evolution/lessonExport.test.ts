@@ -374,6 +374,62 @@ describe('exportLessonsToPath（P3-4）', () => {
     expect(combined.written).toEqual(['u2']);
   });
 
+  it('--sort / --order / --limit 控制输出顺序与条数', () => {
+    const store = storeWith([
+      lesson({ id: 's1', confidence: 0.3, createdAt: 300 }),
+      lesson({ id: 's2', confidence: 0.9, createdAt: 100 }),
+      lesson({ id: 's3', confidence: 0.6, createdAt: 200 }),
+    ]);
+    const outDir = tempDir('lesson-export-sort-');
+
+    const byConfidence = exportLessonsToPath({
+      path: join(outDir, 'confidence.json'),
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      sort: 'confidence',
+    });
+    expect(byConfidence.written).toEqual(['s2', 's3', 's1']);
+
+    const ascending = exportLessonsToPath({
+      path: join(outDir, 'asc.json'),
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      sort: 'confidence',
+      order: 'asc',
+    });
+    expect(ascending.written).toEqual(['s1', 's3', 's2']);
+
+    const byCreated = exportLessonsToPath({
+      path: join(outDir, 'created.json'),
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      sort: 'created',
+    });
+    expect(byCreated.written).toEqual(['s1', 's3', 's2']);
+
+    const byId = exportLessonsToPath({
+      path: join(outDir, 'id.json'),
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      sort: 'id',
+    });
+    expect(byId.written).toEqual(['s1', 's2', 's3']);
+
+    const limited = exportLessonsToPath({
+      path: join(outDir, 'limit.json'),
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      sort: 'confidence',
+      limit: 2,
+    });
+    expect(limited.written).toEqual(['s2', 's3']);
+  });
+
   it('--print ⇒ 返回内容且不落盘；Markdown 多条用显式分隔标记', () => {
     const store = storeWith([lesson({ id: 'p1' }), lesson({ id: 'p2' })]);
 

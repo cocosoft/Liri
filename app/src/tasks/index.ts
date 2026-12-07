@@ -340,9 +340,11 @@ export type {
   LessonExportFilter,
   LessonExportFormat,
   LessonExportItem,
+  LessonExportOrder,
   LessonExportResult,
   LessonExportSkippedEntry,
   LessonExportSkipReason,
+  LessonExportSort,
 } from './evolution/lessonExport';
 // 2026-11-15：编排模式决策只读统计（判据① 度量；/patterns stats 的数据源）
 export {

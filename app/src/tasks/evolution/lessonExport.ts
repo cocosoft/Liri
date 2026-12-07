@@ -37,6 +37,12 @@ const logger = getLogger('tasks:evolution:lessonExport');
 /** 导出格式 */
 export type LessonExportFormat = 'json' | 'md';
 
+/** 导出排序键（P3-12） */
+export type LessonExportSort = 'confidence' | 'created' | 'id';
+
+/** 导出排序方向（P3-12） */
+export type LessonExportOrder = 'asc' | 'desc';
+
 /** 跳过原因（与导入侧同口径的校验失败） */
 export type LessonExportSkipReason =
   | 'missing_correction'
@@ -245,6 +251,24 @@ function writeFileAtomicSync(path: string, content: string): void {
   renameSync(tmp, path);
 }
 
+/** 排序（返回新数组；未指定方向时 confidence/created 默认降序，id 默认升序） */
+function sortExportable(
+  lessons: readonly Lesson[],
+  sort: LessonExportSort,
+  order?: LessonExportOrder
+): Lesson[] {
+  const dir = (order ?? (sort === 'id' ? 'asc' : 'desc')) === 'asc' ? 1 : -1;
+  const sorted = [...lessons];
+  if (sort === 'id') {
+    sorted.sort((a, b) => a.id.localeCompare(b.id) * dir);
+  } else if (sort === 'created') {
+    sorted.sort((a, b) => (a.createdAt - b.createdAt) * dir);
+  } else {
+    sorted.sort((a, b) => (a.confidence - b.confidence) * dir);
+  }
+  return sorted;
+}
+
 /**
  * 导出教训到文件或目录。
  *
@@ -275,6 +299,12 @@ export function exportLessonsToPath(options: {
   maxConfidence?: number;
   /** 只导出指定 id（P3-8） */
   ids?: string[];
+  /** 排序键（P3-12；不指定 ⇒ 保持选择顺序） */
+  sort?: LessonExportSort;
+  /** 排序方向（P3-12） */
+  order?: LessonExportOrder;
+  /** 最多导出条数（P3-12；在内容校验与排序之后截断） */
+  limit?: number;
   /** 只计算不落盘 */
   dryRun?: boolean;
   /** 输出到控制台（不落盘） */
@@ -318,11 +348,17 @@ export function exportLessonsToPath(options: {
       ? selectRequestedLessons(all, options.ids, filter, skipped)
       : selectExportableLessons(all, filter);
 
-  const exportable: Lesson[] = [];
+  let exportable: Lesson[] = [];
   for (const lesson of selected) {
     const reason = validateExportContent(lesson);
     if (reason) skipped.push({ id: lesson.id, reason });
     else exportable.push(lesson);
+  }
+  if (options.sort) {
+    exportable = sortExportable(exportable, options.sort, options.order);
+  }
+  if (options.limit !== undefined) {
+    exportable = exportable.slice(0, options.limit);
   }
   const planned = exportable.map((lesson) => lesson.id);
 

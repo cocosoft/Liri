@@ -45,10 +45,10 @@ function Header() {
             alt="Liri Logo"
             className="h-7 w-7 object-contain self-center"
           />
-          <h1 className="text-[28px] font-bold leading-none text-gray-900 dark:text-white">
+          <h1 className="hidden lg:block text-[28px] font-bold leading-none text-gray-900 dark:text-white">
             Liri
           </h1>
-          <span className="text-sm text-gray-400 dark:text-gray-500 hidden sm:inline">
+          <span className="text-sm text-gray-400 dark:text-gray-500 hidden lg:inline">
             {t("header.productZh")}
           </span>
         </button>

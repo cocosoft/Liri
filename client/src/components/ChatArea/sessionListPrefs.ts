@@ -1,0 +1,59 @@
+/**
+ * 会话列表筛选 / 分组偏好的持久化（2026-12-07 收尾优化）
+ *
+ * 侧栏的筛选 chip 与分组视图此前每次刷新都回到默认值；这里按既有
+ * `useSidebarCollapse` 的口径做「读偏好 → 校验 → 缺省回默认」，非法存量值不会破坏渲染。
+ */
+
+export const SESSION_FILTER_KEY = "liri-session-filter-v1";
+export const SESSION_GROUP_MODE_KEY = "liri-session-group-mode-v1";
+
+/** 筛选 chip 的合法取值（键名避开状态机词汇表，见 lint:state-ratchet） */
+export const SESSION_FILTERS = [
+  "all",
+  "pinned",
+  "live",
+  "approval",
+  "abnormal",
+] as const;
+
+export type SessionFilter = (typeof SESSION_FILTERS)[number];
+export type SessionGroupMode = "time" | "project";
+
+function isSessionFilter(value: unknown): value is SessionFilter {
+  return (
+    typeof value === "string" &&
+    (SESSION_FILTERS as readonly string[]).includes(value)
+  );
+}
+
+export function readSessionFilter(
+  storage: Pick<Storage, "getItem">,
+  key: string = SESSION_FILTER_KEY,
+): SessionFilter {
+  const raw = storage.getItem(key);
+  return isSessionFilter(raw) ? raw : "all";
+}
+
+export function writeSessionFilter(
+  storage: Pick<Storage, "setItem">,
+  value: SessionFilter,
+  key: string = SESSION_FILTER_KEY,
+): void {
+  storage.setItem(key, value);
+}
+
+export function readSessionGroupMode(
+  storage: Pick<Storage, "getItem">,
+  key: string = SESSION_GROUP_MODE_KEY,
+): SessionGroupMode {
+  return storage.getItem(key) === "project" ? "project" : "time";
+}
+
+export function writeSessionGroupMode(
+  storage: Pick<Storage, "setItem">,
+  value: SessionGroupMode,
+  key: string = SESSION_GROUP_MODE_KEY,
+): void {
+  storage.setItem(key, value);
+}

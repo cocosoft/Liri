@@ -318,6 +318,17 @@ export type {
   LessonTeamSyncResult,
   LessonTeamSyncState,
 } from './evolution/lessonTeamSync';
+// P3-3（2026-12-07）：外部文件 / 目录导入（只落项目级草稿）
+export {
+  computeImportedLessonId,
+  importLessonsFromPath,
+  shortImportFileName,
+} from './evolution/lessonImport';
+export type {
+  LessonImportResult,
+  LessonImportSkipReason,
+  LessonImportSkippedEntry,
+} from './evolution/lessonImport';
 // 2026-11-15：编排模式决策只读统计（判据① 度量；/patterns stats 的数据源）
 export {
   PATTERN_DECISION_GATE_MIN_SESSIONS,

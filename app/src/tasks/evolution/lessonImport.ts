@@ -1,0 +1,387 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * 教训导入（P3-3，2026-12-07）
+ *
+ * `/lesson import <文件或目录>`：从**外部文件**导入教训到本地台账。
+ * 支持两种格式：
+ * - **JSON**：单条对象 / 对象数组 / `{ lessons: [...] }`；
+ * - **Markdown**：团队记忆格式（P3-2 `lesson-*.md`，frontmatter + 错误做法/正确做法）。
+ *
+ * 三条纪律：
+ * - **只落草稿**：导入 ≠ 生效；仍需人工补 correction（若缺）并 `/lesson enable`；
+ * - **一律项目级**：全局教训必须经 `/lesson promote` 人工批准，导入侧拒绝 `scope=global`；
+ * - **校验 fail-closed**：内容红线 / 密钥 / 超长 / 非法 id / 不可读文件 ⇒ 该条跳过，不猜；
+ *   外部 `evidence` **不采信**（无法指回本机事件，不落任何"证据"）。
+ */
+
+import { readdirSync, readFileSync, statSync } from 'fs';
+import { basename, join } from 'path';
+import { createHash } from 'crypto';
+import { getLogger } from '@openliri/infra/monitoring';
+import { validateMemoryContent } from '@openliri/infra/memory';
+import { validatePromptSnippet } from './promptSnippet';
+import { LESSON_MAX_CHARS } from './lessonApply';
+import {
+  parseLessonTeamFile,
+  parseLessonTrigger,
+  type LessonTeamSkipReason,
+} from './lessonTeamSync';
+import {
+  LESSON_DRAFT,
+  LESSON_INITIAL_CONFIDENCE,
+  LessonStore,
+  type Lesson,
+  type LessonTrigger,
+} from './lessons';
+
+const logger = getLogger('tasks:evolution:lessonImport');
+
+/** 跳过原因（外部输入校验失败，或与本地已有冲突） */
+export type LessonImportSkipReason =
+  | 'unreadable'
+  | 'invalid_json'
+  | 'invalid'
+  | 'missing_mistake'
+  | 'missing_correction'
+  | 'too_long'
+  | 'content_redline'
+  | 'secret'
+  | 'unsafe_id'
+  | 'global_not_allowed'
+  | 'not_active'
+  | 'past_expiry'
+  | 'existing';
+
+/** 一条跳过记录（`file` 为来源文件路径） */
+export interface LessonImportSkippedEntry {
+  file: string;
+  id?: string;
+  reason: LessonImportSkipReason;
+}
+
+/** 导入结果 */
+export interface LessonImportResult {
+  /** 新建的草稿 id */
+  imported: string[];
+  /** 已存在、未覆盖的 id */
+  existing: string[];
+  skipped: LessonImportSkippedEntry[];
+}
+
+function isSafeLessonId(id: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id);
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+/** 触发条件的稳定键（数组排序 + 固定顺序；用于内容哈希 id 的可复算） */
+function stableTriggerKey(trigger: LessonTrigger): string {
+  const part = (list: readonly string[] | undefined): string =>
+    [...(list ?? [])].sort().join(',');
+  return [
+    part(trigger.categories),
+    part(trigger.tools),
+    part(trigger.taskTypes),
+    part(trigger.keywords),
+  ].join('|');
+}
+
+/**
+ * 导入条目缺 id 时的**确定性** id（内容哈希）。
+ *
+ * 不编造会话证据：id 只由「错误做法 + 触发条件」派生，同内容重复导入幂等。
+ */
+export function computeImportedLessonId(
+  mistake: string,
+  trigger: LessonTrigger
+): string {
+  return createHash('sha256')
+    .update(`${mistake.trim()}#${stableTriggerKey(trigger)}`)
+    .digest('hex')
+    .slice(0, 12);
+}
+
+/** 团队记忆解析原因 → 导入原因（`write_failed` 不会由纯解析产生，归为 invalid） */
+function toImportReason(
+  reason: LessonTeamSkipReason | undefined
+): LessonImportSkipReason {
+  if (!reason || reason === 'write_failed') return 'invalid';
+  return reason;
+}
+
+/** 内容红线 / 密钥 / 长度（与注入侧同口径；拒绝而非清洗） */
+function validateImportedContent(
+  mistake: string,
+  correction: string | undefined
+): LessonImportSkipReason | null {
+  const content =
+    `错误做法：${mistake}` + (correction ? `\n正确做法：${correction}` : '');
+  if (content.length > LESSON_MAX_CHARS) return 'too_long';
+  if (!validatePromptSnippet(content).ok) return 'content_redline';
+  if (!validateMemoryContent(content).valid) return 'secret';
+  return null;
+}
+
+/** 构造一条项目级草稿（导入的唯一落库形态） */
+function toDraft(params: {
+  id: string;
+  workspaceId: string;
+  trigger: LessonTrigger;
+  mistake: string;
+  correction?: string;
+  confidence: number;
+  now: number;
+}): Lesson {
+  return {
+    id: params.id,
+    scope: 'project',
+    workspaceId: params.workspaceId,
+    trigger: params.trigger,
+    mistake: params.mistake,
+    ...(params.correction ? { correction: params.correction } : {}),
+    evidence: [],
+    confidence: params.confidence,
+    status: LESSON_DRAFT,
+    hits: 0,
+    positiveOutcomes: 0,
+    createdAt: params.now,
+  };
+}
+
+function clampConfidence(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(1, Math.max(0, value))
+    : LESSON_INITIAL_CONFIDENCE;
+}
+
+/** 单个 JSON 条目的规范化与落库 */
+function importJsonItem(
+  item: unknown,
+  store: LessonStore,
+  workspaceId: string,
+  now: number
+): { id?: string; reason?: LessonImportSkipReason } {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
+    return { reason: 'invalid' };
+  }
+  const raw = item as Record<string, unknown>;
+  // 全局教训必须经 /lesson promote 人工提升，导入侧不放开。
+  if (raw.scope === 'global') return { reason: 'global_not_allowed' };
+
+  const mistake = nonEmptyString(raw.mistake);
+  if (!mistake) return { reason: 'missing_mistake' };
+  const correction = nonEmptyString(raw.correction);
+  const invalidReason = validateImportedContent(mistake, correction);
+  if (invalidReason) return { reason: invalidReason };
+
+  const trigger = parseLessonTrigger(raw.trigger);
+  const declaredId = nonEmptyString(raw.id);
+  if (declaredId && !isSafeLessonId(declaredId)) {
+    return { reason: 'unsafe_id' };
+  }
+  const id = declaredId ?? computeImportedLessonId(mistake, trigger);
+  const draft = toDraft({
+    id,
+    workspaceId,
+    trigger,
+    mistake,
+    ...(correction ? { correction } : {}),
+    confidence: clampConfidence(raw.confidence),
+    now,
+  });
+  return store.importLesson(draft) === 'created'
+    ? { id }
+    : { id, reason: 'existing' };
+}
+
+/** JSON 文件：单条 / 数组 / `{ lessons: [...] }` */
+function importJsonFile(
+  raw: string,
+  file: string,
+  store: LessonStore,
+  workspaceId: string,
+  now: number
+): {
+  imported: string[];
+  existing: string[];
+  skipped: LessonImportSkippedEntry[];
+} {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    logger.warn('教训导入 JSON 解析失败', { file, error: String(err) });
+    return {
+      imported: [],
+      existing: [],
+      skipped: [{ file, reason: 'invalid_json' }],
+    };
+  }
+  let items: unknown[];
+  if (Array.isArray(parsed)) {
+    items = parsed;
+  } else if (
+    parsed &&
+    typeof parsed === 'object' &&
+    Array.isArray((parsed as { lessons?: unknown }).lessons)
+  ) {
+    items = (parsed as { lessons: unknown[] }).lessons;
+  } else if (parsed && typeof parsed === 'object') {
+    items = [parsed];
+  } else {
+    return {
+      imported: [],
+      existing: [],
+      skipped: [{ file, reason: 'invalid' }],
+    };
+  }
+
+  const imported: string[] = [];
+  const existing: string[] = [];
+  const skipped: LessonImportSkippedEntry[] = [];
+  for (const item of items) {
+    const outcome = importJsonItem(item, store, workspaceId, now);
+    if (outcome.reason === 'existing') {
+      if (outcome.id) existing.push(outcome.id);
+      continue;
+    }
+    if (outcome.reason) {
+      skipped.push({
+        file,
+        ...(outcome.id ? { id: outcome.id } : {}),
+        reason: outcome.reason,
+      });
+    } else if (outcome.id) {
+      imported.push(outcome.id);
+    }
+  }
+  return { imported, existing, skipped };
+}
+
+/** Markdown 文件：复用团队记忆格式，导入后一律转项目级草稿 */
+function importMarkdownFile(
+  raw: string,
+  file: string,
+  store: LessonStore,
+  workspaceId: string,
+  now: number
+): {
+  imported: string[];
+  existing: string[];
+  skipped: LessonImportSkippedEntry[];
+} {
+  const parsed = parseLessonTeamFile(raw, now);
+  if (!parsed.lesson) {
+    return {
+      imported: [],
+      existing: [],
+      skipped: [{ file, reason: toImportReason(parsed.reason) }],
+    };
+  }
+  const correction = parsed.lesson.correction;
+  if (!correction) {
+    return {
+      imported: [],
+      existing: [],
+      skipped: [{ file, reason: 'invalid' }],
+    };
+  }
+  const status = store.importLesson(
+    toDraft({
+      id: parsed.lesson.id,
+      workspaceId,
+      trigger: parsed.lesson.trigger,
+      mistake: parsed.lesson.mistake,
+      correction,
+      confidence: parsed.lesson.confidence,
+      now,
+    })
+  );
+  return status === 'created'
+    ? { imported: [parsed.lesson.id], existing: [], skipped: [] }
+    : { imported: [], existing: [parsed.lesson.id], skipped: [] };
+}
+
+/** 目标路径 → 待导入文件（目录只取顶层 `.json` / `.md`，按文件名排序保证确定性） */
+function collectImportFiles(target: string): {
+  files: string[];
+  error?: LessonImportSkipReason;
+} {
+  try {
+    const stat = statSync(target);
+    if (stat.isDirectory()) {
+      const files = readdirSync(target)
+        .filter((name) => {
+          const lower = name.toLowerCase();
+          return lower.endsWith('.json') || lower.endsWith('.md');
+        })
+        .sort()
+        .map((name) => join(target, name));
+      return { files };
+    }
+    if (!stat.isFile()) return { files: [], error: 'invalid' };
+    const lower = target.toLowerCase();
+    if (!lower.endsWith('.json') && !lower.endsWith('.md')) {
+      return { files: [], error: 'invalid' };
+    }
+    return { files: [target] };
+  } catch (err) {
+    logger.warn('教训导入路径不可读', { target, error: String(err) });
+    return { files: [], error: 'unreadable' };
+  }
+}
+
+/**
+ * 从文件 / 目录导入教训（只落**项目级草稿**）。
+ *
+ * @param options.path 文件或目录
+ * @param options.store 本地台账
+ * @param options.workspaceId 当前项目作用域键
+ * @param options.now 当前时间（测试注入）
+ */
+export function importLessonsFromPath(options: {
+  path: string;
+  store: LessonStore;
+  workspaceId: string;
+  now?: number;
+}): LessonImportResult {
+  const now = options.now ?? Date.now();
+  const target = options.path.trim();
+  const imported: string[] = [];
+  const existing: string[] = [];
+  const skipped: LessonImportSkippedEntry[] = [];
+
+  const collected = collectImportFiles(target);
+  if (collected.error) {
+    skipped.push({ file: target, reason: collected.error });
+    return { imported, existing, skipped };
+  }
+
+  for (const file of collected.files) {
+    let raw: string;
+    try {
+      raw = readFileSync(file, 'utf-8');
+    } catch (err) {
+      logger.warn('教训导入文件不可读', { file, error: String(err) });
+      skipped.push({ file, reason: 'unreadable' });
+      continue;
+    }
+    const result = file.toLowerCase().endsWith('.json')
+      ? importJsonFile(raw, file, options.store, options.workspaceId, now)
+      : importMarkdownFile(raw, file, options.store, options.workspaceId, now);
+    imported.push(...result.imported);
+    existing.push(...result.existing);
+    skipped.push(...result.skipped);
+  }
+
+  return { imported, existing, skipped };
+}
+
+/** 供命令展示：来源文件名（目录批量导入时避免刷屏完整路径） */
+export function shortImportFileName(file: string): string {
+  return basename(file);
+}

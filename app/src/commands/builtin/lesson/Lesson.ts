@@ -15,6 +15,7 @@
  *   `/lesson confirm <id>`             记录一次正向确认
  *   `/lesson promote <id> --confirm "…"` 提升为全局教训（P3；全局注入默认关闭）
  *   `/lesson sync`                     与团队记忆目录同步全局教训（P3-2；默认关闭）
+ *   `/lesson import <文件或目录>`       从 JSON / 团队记忆 Markdown 导入（P3-3；只落草稿）
  *   `/lesson stats`                    统计（注入 / 正向 / 复发 / 全局）
  *   `/lesson delete <id>`              删除（不可逆）
  *
@@ -41,7 +42,9 @@ import {
   LESSON_RETIRE_RELAPSES,
   LESSON_TEAM_ENABLE_ENV,
   LessonStore,
+  importLessonsFromPath,
   isLessonTeamSyncEnabled,
+  shortImportFileName,
   renderLessonSection,
   selectActiveLessons,
   syncLessonsWithTeam,
@@ -68,6 +71,7 @@ const LESSON_USAGE = [
   '  /lesson confirm <id>                 记录一次正向确认（人工判断，置信度上调）',
   '  /lesson promote <id> --confirm "理由" 提升为全局教训（仅已生效的项目教训；理由必填）',
   '  /lesson sync                         与团队记忆目录同步全局教训（需 LIRI_LESSON_TEAM=1）',
+  '  /lesson import <文件或目录>           从 JSON / 团队记忆 Markdown 导入（只落草稿）',
   '  /lesson stats                        统计（注入 / 正向 / 复发 / 全局）',
   '  /lesson delete <id>                  删除（不可逆）',
 ].join('\n');
@@ -168,6 +172,7 @@ export function createLessonCommand(deps: LessonCommandDeps) {
       if (action === 'confirm') return this.confirm(payload);
       if (action === 'promote') return this.promote(payload);
       if (action === 'sync') return this.sync();
+      if (action === 'import') return this.importFile(payload);
       if (action === 'stats') return this.stats();
       if (action === 'delete' || action === 'rm') return this.remove(payload);
       return fail(`未知子命令：${action}\n${LESSON_USAGE}`);
@@ -561,6 +566,41 @@ export function createLessonCommand(deps: LessonCommandDeps) {
           imported: result.imported.length,
           updated: result.updated.length,
           removed: result.removed.length,
+          skipped: result.skipped.length,
+        }
+      );
+    },
+
+    importFile(payload: string): CommandResult {
+      const target = unquote(payload);
+      if (!target) {
+        return fail(`用法：/lesson import <文件或目录>\n${LESSON_USAGE}`);
+      }
+      const result = importLessonsFromPath({
+        path: target,
+        store: deps.store,
+        workspaceId: deps.workspaceId(),
+      });
+      const skipLine =
+        result.skipped.length > 0
+          ? `\n  跳过 ${result.skipped.length} 条：${result.skipped
+              .map(
+                (entry) =>
+                  `${shortImportFileName(entry.file)}${
+                    entry.id ? `(${entry.id})` : ''
+                  }:${entry.reason}`
+              )
+              .join('、')}`
+          : '';
+      return ok(
+        [
+          `从 ${target} 导入教训：`,
+          `  新增草稿 ${result.imported.length} 条 / 已存在 ${result.existing.length} 条${skipLine}`,
+          '导入只落项目级草稿：用 /lesson set <id> --correction "…" 补齐后 enable；全局教训请用 /lesson promote。',
+        ].join('\n'),
+        {
+          imported: result.imported.length,
+          existing: result.existing.length,
           skipped: result.skipped.length,
         }
       );

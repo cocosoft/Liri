@@ -404,9 +404,9 @@ export class LessonStore {
   }
 
   /**
-   * 写入一条来自团队记忆的已决教训（P3-2）。
+   * 写入一条外部导入的已决教训（团队记忆 P3-2 / 文件导入 P3-3）。
    *
-   * **不覆盖**：同 id 已存在 ⇒ `existing`（本地人工修改优先，团队副本不回流）。
+   * **不覆盖**：同 id 已存在 ⇒ `existing`（本地人工修改优先，外部内容不回流）。
    */
   importLesson(lesson: Lesson): LessonSaveResult {
     const path = this.filePath(lesson.id);

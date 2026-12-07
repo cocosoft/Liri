@@ -7,7 +7,7 @@
  * ③ **采集是确定性映射**：候选 → 草稿，`correction` 不生成；取不到事件序号不产出；
  * ④ **命令面**：scan / set / enable / disable / delete 的校验与可照抄提示。
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'bun:test';
@@ -479,6 +479,35 @@ describe('createLessonCommand（命令层）', () => {
       if (previous === undefined) delete process.env.LIRI_LESSON_TEAM;
       else process.env.LIRI_LESSON_TEAM = previous;
       rmSync(teamDir, { recursive: true, force: true });
+    }
+  });
+
+  it('import：文件导入只落草稿；缺路径给出用法', async () => {
+    const source = mkdtempSync(join(tmpdir(), 'lesson-import-'));
+    const file = join(source, 'one.json');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        mistake: '工具失败后继续推进',
+        correction: '先定位失败原因',
+      }),
+      'utf-8'
+    );
+    const { store, cmd } = setup(scanEvents());
+    try {
+      const missing = await cmd.execute('import', {} as never);
+      expect(missing.success).toBe(false);
+      expect(String(missing.error)).toContain('/lesson import');
+
+      const imported = await cmd.execute(`import "${file}"`, {} as never);
+      expect(imported.success).toBe(true);
+      expect((imported.data as { imported: number }).imported).toBe(1);
+      expect(store.list()[0].status).toBe(LESSON_DRAFT);
+      expect(store.list()[0].scope).toBe('project');
+      expect(store.list()[0].correction).toBe('先定位失败原因');
+      expect(String(imported.message)).toContain('导入只落项目级草稿');
+    } finally {
+      rmSync(source, { recursive: true, force: true });
     }
   });
 

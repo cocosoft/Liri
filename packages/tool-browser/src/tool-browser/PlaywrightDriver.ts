@@ -13,7 +13,9 @@
  *    空闲 `idleCloseMs` 自动关闭；进程退出/供 stop hook 调 `closeAllBrowserSessions()`。
  * 3. **动作集合**（对外见 `BrowserTool`）：navigate / click / fill / screenshot /
  *    get_content / get_tabs / back / reload / close。
- * 4. **安全**：只允许 http/https；`file:` / `data:` / `javascript:` 一律拒绝；
+ * 4. **安全**：默认只允许 http/https；`data:` / `javascript:` 一律拒绝；
+ *    `file:` 默认拒绝，仅当 `allowLocalFiles` 显式开启且位于 `localFileRoots`
+ *    （默认工作区根）内时允许（用于自检本地 HTML 交付物，realpath 防符号链接逃逸）；
  *    内网/环回/云元数据/内部域名默认拒绝（`allowPrivateNetwork` 显式放行）；
  *    P1（2026-11-22）：与 `web_fetch` 共用 `checkSsrf`（DNS 解析 / 混淆 IP），
  *    且对**导航请求逐跳**校验（重定向、点击跳转）；`acceptDownloads: false`；
@@ -21,6 +23,9 @@
  * 5. **不开放 `evaluate`**（任意 JS ≈ 代码执行，需单独立项）。
  */
 
+import { realpathSync } from 'node:fs';
+import { isAbsolute, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolResult';
@@ -92,6 +97,10 @@ export interface BrowserDriverConfig {
   allowedDomains: string[];
   /** 是否允许环回/内网地址（默认 false：需要显式放行） */
   allowPrivateNetwork: boolean;
+  /** 是否允许 `file://` 本地文件（默认 false；仅用于预览本地交付物） */
+  allowLocalFiles: boolean;
+  /** `file://` 允许的根目录（空数组 ⇒ 默认 `process.cwd()`） */
+  localFileRoots: string[];
   /** 空闲自动关闭（毫秒；0 = 不自动关闭） */
   idleCloseMs: number;
   /** 正文返回上限（字符） */
@@ -104,6 +113,8 @@ const DEFAULT_CONFIG: BrowserDriverConfig = {
   viewport: { width: 1280, height: 800 },
   allowedDomains: [],
   allowPrivateNetwork: false,
+  allowLocalFiles: false,
+  localFileRoots: [],
   idleCloseMs: 5 * 60_000,
   maxContentChars: 8_000,
 };
@@ -179,8 +190,71 @@ function isPrivateHost(hostname: string): boolean {
   );
 }
 
+/** Windows 路径比较不区分大小写（`path.relative` 本身不保证） */
+function comparablePath(path: string): string {
+  return process.platform === 'win32' ? path.toLowerCase() : path;
+}
+
+function isPathInside(file: string, root: string): boolean {
+  const rel = relative(comparablePath(root), comparablePath(file));
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
 /**
- * URL 安全校验（唯一入口）：scheme + 域名白名单 + 内网规则。
+ * `file://` 白名单：必须显式开启，且 realpath 后位于 `localFileRoots` 内。
+ *
+ * 背景（2026-12-07 会话）：模型生成 HTML 交付物后无法用 browser 自检渲染
+ * （`file:` 被一律拒绝）。本地预览是常见需求，但必须限定目录，避免浏览任意本地文件。
+ */
+function assertLocalFileAllowed(
+  parsed: URL,
+  config: BrowserDriverConfig
+): void {
+  let filePath: string;
+  try {
+    filePath = fileURLToPath(parsed);
+  } catch {
+    throw new AppError(
+      `file:// 路径无效：${parsed.toString()}`,
+      ErrorCategory.VALIDATION,
+      ErrorSeverity.HIGH,
+      'INVALID_INPUT'
+    );
+  }
+  let realFile: string;
+  try {
+    realFile = realpathSync(filePath);
+  } catch {
+    throw new AppError(
+      `本地文件不存在：${filePath}`,
+      ErrorCategory.VALIDATION,
+      ErrorSeverity.HIGH,
+      'INVALID_INPUT'
+    );
+  }
+  const roots =
+    config.localFileRoots.length > 0 ? config.localFileRoots : [process.cwd()];
+  const inside = roots.some((root) => {
+    let realRoot = root;
+    try {
+      realRoot = realpathSync(root);
+    } catch {
+      // 根不存在 ⇒ 用字面值比较（最终仍会因不在根内而拒绝）
+    }
+    return isPathInside(realFile, realRoot);
+  });
+  if (!inside) {
+    throw new AppError(
+      `本地文件不在允许目录内：${realFile}（允许根：${roots.join('、')}）`,
+      ErrorCategory.PERMISSION,
+      ErrorSeverity.HIGH,
+      'PERMISSION_DENIED'
+    );
+  }
+}
+
+/**
+ * URL 安全校验（唯一入口）：scheme + 本地文件白名单 + 域名白名单 + 内网规则。
  * @throws AppError（PERMISSION / VALIDATION）
  */
 export function assertUrlAllowed(
@@ -198,9 +272,21 @@ export function assertUrlAllowed(
       'INVALID_INPUT'
     );
   }
+  if (parsed.protocol === 'file:') {
+    if (!config.allowLocalFiles) {
+      throw new AppError(
+        '仅允许 http/https，当前为 file:（如需预览本地交付物，请设置 BROWSER_ALLOW_LOCAL_FILES=true，并用 BROWSER_LOCAL_FILE_ROOTS 限定目录）',
+        ErrorCategory.PERMISSION,
+        ErrorSeverity.HIGH,
+        'PERMISSION_DENIED'
+      );
+    }
+    assertLocalFileAllowed(parsed, config);
+    return parsed;
+  }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new AppError(
-      `仅允许 http/https，当前为 ${parsed.protocol}（file:/data:/javascript: 一律拒绝）`,
+      `仅允许 http/https，当前为 ${parsed.protocol}（data:/javascript: 一律拒绝）`,
       ErrorCategory.PERMISSION,
       ErrorSeverity.HIGH,
       'PERMISSION_DENIED'
@@ -243,6 +329,8 @@ export async function assertUrlAllowedDeep(
   config: BrowserDriverConfig
 ): Promise<URL> {
   const parsed = assertUrlAllowed(url, config);
+  // 本地文件已由 `assertUrlAllowed` 做目录白名单；不走 SSRF（file: 无主机名）。
+  if (parsed.protocol === 'file:') return parsed;
   if (config.allowPrivateNetwork) return parsed;
   const ssrf = await checkSsrf(parsed.toString());
   if (ssrf.blocked) {
@@ -269,6 +357,11 @@ export function resolveBrowserDriverConfig(
     ...DEFAULT_CONFIG,
     headless: env.BROWSER_HEADLESS === 'true',
     allowPrivateNetwork: env.BROWSER_ALLOW_PRIVATE === 'true',
+    allowLocalFiles: env.BROWSER_ALLOW_LOCAL_FILES === 'true',
+    localFileRoots: (env.BROWSER_LOCAL_FILE_ROOTS ?? '')
+      .split(',')
+      .map((root) => root.trim())
+      .filter(Boolean),
     timeoutMs:
       Number(env.BROWSER_TIMEOUT_MS) > 0
         ? Number(env.BROWSER_TIMEOUT_MS)

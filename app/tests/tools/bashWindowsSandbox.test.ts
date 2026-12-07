@@ -576,6 +576,29 @@ describe('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）', () => {
     expect(session.failures[0]?.kind).toBe('integrity-low');
   });
 
+  it('受管落点（~/.pyapp/output）已为 Low 且无台账 ⇒ 视为可写，不再自愈死锁', async () => {
+    const journal = tempJournal();
+    const icacls = fakeIcacls();
+    const landing = `${TEST_APP_ROOT}\\output`;
+    icacls.levels.set(landing, 'Low');
+
+    const session = await beginWindowsBashGrants([landing], {
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+      dataDir: TEST_DATA_DIR,
+    });
+
+    expect(session.ok).toBe(true);
+    expect(session.failures).toEqual([]);
+    expect(session.granted).toEqual([]);
+    expect(session.skipped).toEqual([landing]);
+    // 不改标签、也不记恢复台账（本轮没有降级它）
+    expect(icacls.levels.get(landing)).toBe('Low');
+    expect(readGrantJournal(journal)).toEqual([]);
+  });
+
   it('目标 Low 但属本进程台账可恢复残留 ⇒ 允许重试授权', async () => {
     const journal = tempJournal();
     writeFileSync(

@@ -422,7 +422,9 @@ export const POWERSHELL_READ_ONLY_COMMAND_PATTERNS: readonly RegExp[] = [
   /^test-/,
   /^resolve-/,
   /^get-.*-readonly/i,
-  /^out-/i,
+  // 2026-12-07（会话复查）：`Out-File` 是写盘命令，此前 `/^out-/` 把它整族判成只读
+  // ⇒ `Get-Date | Out-File x` 会跳过审批与写隔离（沙箱旁路）。仅保留非落盘的 `Out-*`。
+  /^out-(?!file\b)/i,
 ];
 
 // ─── auto 模式：单一命令只读白名单（B4 follow-up，2026-11-09） ────
@@ -650,6 +652,9 @@ function isUnsafeTreeArg(arg: string): boolean {
 /** `date` 的设置形态（`-s` / `--set` / 位置参数 —— Windows `date 01/01/2020` 会改系统日期） */
 function isUnsafeDateArg(arg: string): boolean {
   if (arg.startsWith('+')) return false; // 只读格式串（`date +%Y-%m-%d`）
+  // 2026-12-07（会话取证）：Windows `date /t` 只**显示**当前日期（/t = display only），
+  // 不是设置形态；此前被下一行「非 '-' 开头 ⇒ 位置参数」误判并硬拒。
+  if (arg === '/t') return false;
   if (arg === '-s' || arg.startsWith('--set')) return true;
   return !arg.startsWith('-');
 }
@@ -681,16 +686,38 @@ function normalizeShellToken(token: string): string {
   return out;
 }
 
+/**
+ * 参数位出现的**段边界 token**：从这里开始已经不是本命令的参数。
+ *
+ * 2026-12-07（会话取证）：`date /t & time /t` 的 `&` / `time` / `/t` 曾被当作 date 的参数
+ * ⇒ 报「date 的设置形态（/t & time /t）会修改系统时间」。守卫只应看**本段**。
+ */
+function isShellBoundaryToken(token: string): boolean {
+  return (
+    token === '&' ||
+    token === '&&' ||
+    token === '|' ||
+    token === '||' ||
+    token === ';' ||
+    /^(?:[0-9]?>{1,2}|<)/.test(token)
+  );
+}
+
 /** 取首 token（去引号、去目录、去 `.exe/.cmd/.bat`、小写）与其余参数 */
 function splitHeadAndArgs(command: string): { name: string; args: string[] } {
   const tokens = command.trim().split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return { name: '', args: [] };
   const head = (tokens[0] ?? '').replace(/^["']|["']$/g, '').replace(/[\\/]$/, '');
   const base = head.split(/[\\/]/).pop() ?? head;
+  const args: string[] = [];
+  for (const token of tokens.slice(1)) {
+    if (isShellBoundaryToken(token)) break;
+    // 引号/转义归一后再判禁区（否则 `"-exec"` / `\-exec` 可绕过参数级守卫）
+    args.push(normalizeShellToken(token));
+  }
   return {
     name: base.replace(/\.(exe|cmd|bat|com)$/i, '').toLowerCase(),
-    // 引号/转义归一后再判禁区（否则 `"-exec"` / `\-exec` 可绕过参数级守卫）
-    args: tokens.slice(1).map(normalizeShellToken),
+    args,
   };
 }
 
@@ -774,7 +801,7 @@ export function findReadonlyArgViolation(
     if (flags.length > 0) {
       return violation(
         flags,
-        `date 的设置形态（${flags.join(' ')}）会修改系统时间，已拒绝执行。等价只读写法：「date」或「date +%Y-%m-%d」。`
+        `date 的设置形态（${flags.join(' ')}）会修改系统时间，已拒绝执行。等价只读写法：Windows「date /t」、POSIX「date +%Y-%m-%d」。`
       );
     }
   }

@@ -412,6 +412,7 @@
       "app/src/tasks/types.ts",
       "app/src/tools/bash/bashLandlockExec.ts",
       "app/src/tools/FewShotRegistry.ts",
+      "app/src/tools/PowerShellTool/PowerShellTool.ts",
       "app/src/tools/TodoWriteTool/TodoWriteTool.ts",
       "app/src/tools/version/ToolVersionManager.ts",
       "app/src/types/orchestrationSnapshot.ts",
@@ -789,6 +790,7 @@
       "app/src/tools/GrepTool/grep.ts",
       "app/src/tools/monitoring/ToolMetrics.ts",
       "app/src/tools/monitoring/ToolMonitor.ts",
+      "app/src/tools/PowerShellTool/PowerShellTool.ts",
       "app/src/tools/sidecar/ToolSidecarSupervisor.ts",
       "app/src/tools/TodoWriteTool/TodoWriteTool.ts",
       "app/src/tools/ToolExecutor.ts",
@@ -2303,6 +2305,7 @@
       "app/src/tools/cache/ToolCacheManager.ts",
       "app/src/tools/CompatibilityValidator.ts",
       "app/src/tools/MCPToolClassifier.ts",
+      "app/src/tools/PowerShellTool/PowerShellTool.ts",
       "app/src/tools/ToolInputSelfCorrector.ts",
       "app/src/tools/toolVisibilityReport.ts",
       "app/src/workspace/ProjectItemStore.ts",
@@ -2476,8 +2479,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "D3: toolTurnBudget marks per-item todo evidence on completed transition (registered state vocabulary)",
-  "generatedAt": "2026-12-07T05:51:12.221Z",
+  "reason": "拆分 PowerShellTool 语句解析后，原有的 progress stage（completed/error）与 unknown 默认值重新进入扫描面；均为既存合法出现点（非状态机迁移）",
+  "generatedAt": "2026-12-07T10:36:40.649Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

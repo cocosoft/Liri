@@ -428,4 +428,59 @@ describe('PowerShellTool.isReadOnly（2026-12-07 N1）', () => {
     expect(tool.isReadOnly({ command: 'New-Item test.txt' })).toBe(false);
     expect(tool.isReadOnly({ command: 'git status > out.txt' })).toBe(false);
   });
+
+  /**
+   * 2026-12-07（会话复查）：首动词只读不代表整条只读。
+   * 此前 `Get-Date | Out-File x` 被判只读 ⇒ 跳过审批与写隔离（沙箱旁路）。
+   */
+  test('只读首动词 + 写管道段 ⇒ 非只读', () => {
+    expect(tool.isReadOnly({ command: 'Get-Date | Out-File out.txt' })).toBe(
+      false
+    );
+    expect(tool.isReadOnly({ command: 'Get-Item a | Remove-Item b' })).toBe(
+      false
+    );
+    expect(
+      tool.isReadOnly({ command: 'Get-Content a.txt | Set-Content b.txt' })
+    ).toBe(false);
+    expect(tool.isReadOnly({ command: 'Get-ChildItem | rm x' })).toBe(false);
+  });
+
+  test('纯只读管道仍判只读（不误伤）', () => {
+    expect(
+      tool.isReadOnly({ command: 'Get-Content a.txt | Select-Object -First 3' })
+    ).toBe(true);
+    expect(
+      tool.isReadOnly({ command: 'Get-ChildItem | Select-String foo' })
+    ).toBe(true);
+    expect(tool.isReadOnly({ command: 'Get-Item a 2>&1' })).toBe(true);
+    expect(
+      tool.isReadOnly({
+        command: "Invoke-WebRequest -Uri 'https://x' -Method Head",
+      })
+    ).toBe(true);
+    expect(tool.isReadOnly({ command: "$p='a.txt'; Get-Content $p" })).toBe(
+      true
+    );
+  });
+
+  test('后续段非只读 ⇒ 整条非只读', () => {
+    expect(tool.isReadOnly({ command: 'Get-Date; node script.js' })).toBe(
+      false
+    );
+    // 点源脚本可执行任意代码（动词提取为 null，不得当作"无命令"跳过）
+    expect(tool.isReadOnly({ command: 'Get-Date; . evil.ps1' })).toBe(false);
+    // 脚本块可执行代码
+    expect(
+      tool.isReadOnly({
+        command: 'Get-ChildItem | Where-Object { $_.Length -gt 0 }',
+      })
+    ).toBe(false);
+    // 下载落盘
+    expect(
+      tool.isReadOnly({
+        command: "Invoke-WebRequest -Uri 'https://x' -OutFile a.jpg",
+      })
+    ).toBe(false);
+  });
 });

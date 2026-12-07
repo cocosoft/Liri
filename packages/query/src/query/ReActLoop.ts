@@ -18,6 +18,9 @@
 
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 import { handleError } from '@openliri/infra/error/handleError';
+// 2026-12-07（会话 mxd9pwvi7a66313739）：本地只读 shell 的探索判定复用 Bash 安全层同一事实源，
+// 避免按命令名把所有 `bash` 都算作"产出型"（本轮 222 次只读 bash 因此绕过了探索疲劳）。
+import { checkCompoundReadOnly } from '@openliri/infra/security/compoundReadOnly';
 // P1-3（2026-11-06）：推理错误 ⇒ 用户可读摘要（原文仍进日志/handleError，不丢排查证据）
 import { summarizeReasoningError } from './reasoningErrorSummary.js';
 // 2026-09-25 §6.8：预期中断判据（常量 / 品牌 / isAbortReason）已**下沉**到 `error/`，
@@ -70,6 +73,17 @@ export const EXTERNAL_FETCH_TOOLS = new Set([
 const EXPLORE_BUDGET = 14;
 const EXPLORE_FATIGUE_WINDOW = 8;
 const EXPLORE_FATIGUE_RATIO = 5;
+/**
+ * 2026-12-07（会话 `session_mxd9pwvi7a66313739`）：**本地检索**同样计入探索预算。
+ *
+ * 旧口径只统计 `EXTERNAL_FETCH_TOOLS`（web / skill / tool_search），而该会话 713 次工具调用中
+ * `file_read` 256 / `grep` 174 / 只读 `bash` 222 —— 全部落在预算之外 ⇒ 探索预算与疲劳从未生效。
+ * 本地检索阈值高于外部（60 次），避免正常的长代码库阅读被误判。
+ */
+const LOCAL_EXPLORE_TOOLS = new Set(['file_read', 'read_file', 'grep', 'glob']);
+const LOCAL_EXPLORE_BUDGET = 60;
+/** 本地探索累计到此值 ⇒ 请求强制收敛（两倍阈值，给出一次软提示的机会）。 */
+const LOCAL_EXPLORE_FORCE_BUDGET = 120;
 
 /** 产出型工具（写操作/任务落地）——探索疲劳判定中"无产出"的对照 */
 const PRODUCTIVE_TOOLS = new Set([
@@ -82,12 +96,39 @@ const PRODUCTIVE_TOOLS = new Set([
   'file_edit',
   'FileEditTool',
   'edit_file',
-  'bash',
-  'BashTool',
+  // `bash` / `BashTool` 不再无条件算产出：只读 shell（dir/where/findstr…）属探索，
+  // 由 `isProductiveCall()` 按命令内容判定（2026-12-07）。
   // P1（2026-10-30）：`cron_create` 并入 `cron`（op=create 为写分支）
   'cron',
   'CronCreateTool',
 ]);
+
+/** 只读 shell 判定：复用 Bash 安全层（命令名 / 复合结构同一口径）。 */
+function isReadOnlyShellCall(tc: ToolCallEntry): boolean {
+  const command = tc.input?.command;
+  if (typeof command !== 'string' || command.trim().length === 0) return false;
+  return checkCompoundReadOnly(command).allowed;
+}
+
+/** 本地探索：文件读 / 检索 / 列目录，以及**只读** shell。 */
+export function isLocalExploreCall(tc: ToolCallEntry): boolean {
+  if (LOCAL_EXPLORE_TOOLS.has(tc.name)) return true;
+  if (tc.name === 'bash' || tc.name === 'BashTool')
+    return isReadOnlyShellCall(tc);
+  return false;
+}
+
+/** 导出仅供门禁用例断言（防"本地检索不计预算 / 只读 bash 算产出"回归）。 */
+export function isExploreCall(tc: ToolCallEntry): boolean {
+  return EXTERNAL_FETCH_TOOLS.has(tc.name) || isLocalExploreCall(tc);
+}
+
+/** 产出型判定：只读 bash 不算产出（2026-12-07）。导出仅供门禁用例断言。 */
+export function isProductiveCall(tc: ToolCallEntry): boolean {
+  if (tc.name === 'bash' || tc.name === 'BashTool')
+    return !isReadOnlyShellCall(tc);
+  return PRODUCTIVE_TOOLS.has(tc.name);
+}
 
 // ==========================================
 // Core Types
@@ -640,6 +681,11 @@ export abstract class ReActLoop<
   protected repeatCorrectionDeferred = false;
   /** P14（2026-09-01）：探索预算——累计探索类工具调用数（跨轮） */
   protected exploreCalls = 0;
+  /** 2026-12-07：外部抓取（web/skill/tool_search）与本地检索（file_read/grep/glob/只读 shell）分开计数 */
+  protected externalExploreCalls = 0;
+  protected localExploreCalls = 0;
+  /** 2026-12-07：已请求强制收敛（限制剩余轮次 ⇒ 走 `onMaxIterations` 的文字总结） */
+  protected forceConvergeRequested = false;
   /** P14（2026-09-01）：探索疲劳窗口——最近 EXPLORE_FATIGUE_WINDOW 轮是否含探索工具 */
   protected exploreRecentWindow: boolean[] = [];
   /** P14（2026-09-01）：探索预算提示是否已触发（只提示 1 次） */
@@ -667,6 +713,9 @@ export abstract class ReActLoop<
     this.repeatCorrectionPending = false;
     this.repeatCorrectionDeferred = false;
     this.exploreCalls = 0;
+    this.externalExploreCalls = 0;
+    this.localExploreCalls = 0;
+    this.forceConvergeRequested = false;
     this.exploreRecentWindow = [];
     this.exploreBudgetPrompted = false;
     this.exploreFatiguePrompted = false;
@@ -675,6 +724,33 @@ export abstract class ReActLoop<
     this.environmentSteeringQueued = false;
     this.completedWork = [];
     this.steeringQueue = [];
+  }
+
+  /**
+   * 2026-12-07（会话 `session_mxd9pwvi7a66313739`）：**强制收敛**。
+   *
+   * 背景：循环守卫（重读 / 探索预算 / 探索疲劳）此前只注入一次 steering，模型可以继续
+   * 调用数百轮，直到上下文 128k → 压缩 no_effect → 工具结果被清空 → 重读的死循环。
+   *
+   * 口径：把 `maxIterations` 收到当前轮 ⇒ 下一次循环顶部命中上限分支，执行
+   * `onMaxIterations()`（**不带 tools** 的文字总结）后收尾。既保留"交付已掌握信息"的
+   * 机会，又不允许继续放大上下文。
+   *
+   * 幂等：同一 run 只生效一次（后续调用直接返回）。
+   */
+  protected requestForceConverge(reason: string): void {
+    if (this.forceConvergeRequested) return;
+    this.forceConvergeRequested = true;
+    const target = Math.max(1, this.state.iteration);
+    if (this.config.maxIterations > target) {
+      this.config.maxIterations = target;
+    }
+    logger.warn('reActLoop:force_converge', {
+      sessionId: this.config.sessionId,
+      reason,
+      iteration: this.state.iteration,
+      maxIterations: this.config.maxIterations,
+    });
   }
 
   constructor(config?: Partial<ReActLoopConfig>) {
@@ -1530,21 +1606,22 @@ export abstract class ReActLoop<
         // ==========================================
         // P14（2026-09-01）：探索预算 + 探索疲劳——信息收集任务收敛保护
         // ==========================================
-        const roundToolNames = reasonResult.toolCalls
-          .map((tc) => tc.name)
-          .filter(Boolean);
-        const roundExploreCount = roundToolNames.filter((n) =>
-          EXTERNAL_FETCH_TOOLS.has(n)
+        const externalExploreCount = reasonResult.toolCalls.filter((tc) =>
+          EXTERNAL_FETCH_TOOLS.has(tc.name)
         ).length;
-        const roundHasProductive = roundToolNames.some((n) =>
-          PRODUCTIVE_TOOLS.has(n)
-        );
+        const localExploreCount =
+          reasonResult.toolCalls.filter(isLocalExploreCall).length;
+        const roundExploreCount = externalExploreCount + localExploreCount;
+        const roundHasProductive =
+          reasonResult.toolCalls.some(isProductiveCall);
         if (roundExploreCount > 0) {
-          this.exploreCalls += roundExploreCount;
           this.exploreRecentWindow.push(true);
         } else {
           this.exploreRecentWindow.push(false);
         }
+        this.exploreCalls += roundExploreCount;
+        this.externalExploreCalls += externalExploreCount;
+        this.localExploreCalls += localExploreCount;
         if (this.exploreRecentWindow.length > EXPLORE_FATIGUE_WINDOW) {
           this.exploreRecentWindow.shift();
         }
@@ -1554,11 +1631,11 @@ export abstract class ReActLoop<
           fatigueRounds >= EXPLORE_FATIGUE_RATIO &&
           !roundHasProductive;
 
-        // 方案 A：探索预算——累计探索达阈值且未提示过 → 强制整合（软提示，只 1 次）
-        if (
-          this.exploreCalls >= EXPLORE_BUDGET &&
-          !this.exploreBudgetPrompted
-        ) {
+        // 方案 A：探索预算——外部/本地任一达阈值且未提示过 → 强制整合（软提示，只 1 次）
+        const budgetReached =
+          this.externalExploreCalls >= EXPLORE_BUDGET ||
+          this.localExploreCalls >= LOCAL_EXPLORE_BUDGET;
+        if (budgetReached && !this.exploreBudgetPrompted) {
           this.exploreBudgetPrompted = true;
           this.queueSteering(
             '探索预算已达上限：你已调用大量搜索/浏览/技能加载类工具。请立即停止搜索，' +
@@ -1570,6 +1647,8 @@ export abstract class ReActLoop<
           logger.warn('reActLoop:explore_budget_reached', {
             iteration: this.state.iteration,
             exploreCalls: this.exploreCalls,
+            externalExploreCalls: this.externalExploreCalls,
+            localExploreCalls: this.localExploreCalls,
           });
         } else if (exploreFatigue && !this.exploreFatiguePrompted) {
           // 方案 B（第一步）：探索疲劳——窗口内探索占比高且无产出 → 软提示
@@ -1586,19 +1665,23 @@ export abstract class ReActLoop<
             fatigueRounds,
           });
         } else if (exploreFatigue && this.exploreFatiguePrompted) {
-          // 方案 B（第二步）：软提示后仍疲劳 → 硬熔断（降级提示，非 error 事件）
+          // 方案 B（第二步）：软提示后仍疲劳 ⇒ 强制收敛（限制剩余轮次，走文字总结），
+          // 2026-12-07：不再直接硬熔断——先让模型用 `onMaxIterations` 交付已掌握信息。
           logger.warn('reActLoop:explore_fatigue_loop', {
             iteration: this.state.iteration,
             fatigueRounds,
             exploreCalls: this.exploreCalls,
           });
-          this.state.phase = 'exploration_fatigue';
-          const completedTip =
-            this.completedWork.length > 0
-              ? `已完成：${this.completedWork.join('；')}。`
-              : '';
-          this.state.lastError = `${completedTip}你连续多轮陷入搜索/浏览循环，未产生实质进展，已停止。请明确告诉用户需要什么具体信息（提供正文/链接/明确问题），或基于已有内容继续输出。`;
-          return this.finalize(this.state, context);
+          this.requestForceConverge('exploration_fatigue');
+        }
+
+        // 2026-12-07：预算二次触顶（外部 2× / 本地 2×）⇒ 强制收敛。
+        // 一次软提示后仍持续探索、且无产出型工具 ⇒ 继续跑只会放大重复读取与上下文压力。
+        if (
+          this.externalExploreCalls >= EXPLORE_BUDGET * 2 ||
+          this.localExploreCalls >= LOCAL_EXPLORE_FORCE_BUDGET
+        ) {
+          this.requestForceConverge('explore_budget_exhausted');
         }
 
         // --- Advance iteration ---

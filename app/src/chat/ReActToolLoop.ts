@@ -366,6 +366,8 @@ export class ReActToolLoop extends ReActLoop<
     },
     getCompletedWork: () => this.completedWork,
     recordPendingTodo: (todoData) => this._recordPendingTodo(todoData),
+    // 2026-12-07：重读守卫连续触发 ⇒ 收口（限制剩余轮次，走 onMaxIterations 文字总结）
+    requestForceConverge: (reason) => this.requestForceConverge(reason),
   });
 
   constructor(

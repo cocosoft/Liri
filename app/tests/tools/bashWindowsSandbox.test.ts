@@ -500,6 +500,64 @@ describe('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）', () => {
     );
   });
 
+  // 2026-12-07（N2）：祖先由本进程临时降级 ⇒ 子目录已被继承覆盖，不再重复打标签/记账。
+  it('本进程祖先已授权 ⇒ 子目录跳过（只记祖先一条台账）', async () => {
+    const journal = tempJournal();
+    const icacls = fakeIcacls();
+    const deps = {
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+      dataDir: TEST_DATA_DIR,
+    };
+    const parent = await beginWindowsBashGrants(['C:\\work'], deps);
+    expect(parent.ok).toBe(true);
+
+    const child = await beginWindowsBashGrants(['C:\\work\\ws'], deps);
+    expect(child).toMatchObject({
+      ok: true,
+      granted: [],
+      failures: [],
+      skipped: ['C:\\work\\ws'],
+    });
+    expect(readGrantJournal(journal)).toEqual([
+      { dir: 'C:\\work', restoreLevel: 'Medium' },
+    ]);
+    // 子目录没有被显式打 Low（继承父目录即可写）
+    expect(icacls.levels.get('C:\\work\\ws')).toBeUndefined();
+
+    await child.release();
+    await parent.release();
+    expect(icacls.levels.get('C:\\work')).toBe('Medium');
+  });
+
+  it('同一次调用里的嵌套目录：父目录先授权，子目录被覆盖', async () => {
+    const journal = tempJournal();
+    const icacls = fakeIcacls();
+    const session = await beginWindowsBashGrants(['C:\\work\\ws', 'C:\\work'], {
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+      dataDir: TEST_DATA_DIR,
+    });
+
+    expect(session).toMatchObject({
+      ok: true,
+      granted: ['C:\\work'],
+      failures: [],
+      skipped: ['C:\\work\\ws'],
+    });
+    expect(readGrantJournal(journal)).toEqual([
+      { dir: 'C:\\work', restoreLevel: 'Medium' },
+    ]);
+    expect(icacls.levels.get('C:\\work\\ws')).toBeUndefined();
+
+    await session.release();
+    expect(icacls.levels.get('C:\\work')).toBe('Medium');
+  });
+
   it('目标自身已为 Low 且无台账记录 ⇒ 拒绝授权', async () => {
     const journal = tempJournal();
     const icacls = fakeIcacls();

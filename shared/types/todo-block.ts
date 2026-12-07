@@ -28,6 +28,11 @@ export interface TodoTaskItem {
    * 缺省 = 旧数据/无可判信息（保持原展示）。
    */
   verified?: boolean;
+  /**
+   * D3 精确证据（2026-12-07）：模型在 `todo_write` 的该项 `metadata` 中声明的
+   * 工具调用 id（服务端校验其存在且已完成后才置 `verified=true`）。
+   */
+  evidenceToolCallIds?: string[];
 }
 
 /** Todo 块数据（三阶段共享结构） */

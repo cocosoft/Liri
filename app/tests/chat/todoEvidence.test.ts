@@ -17,6 +17,7 @@ function makeDeps(loopState: {
   pendingTodos: TodoBlockData[];
   toolTurnCount: number;
   totalCompletedToolCount: number;
+  completedToolCallIds?: string[];
 }): ToolTurnBudget {
   const ctx = {
     session: { id: 'sess-todo-evidence', metadata: {} },
@@ -25,6 +26,7 @@ function makeDeps(loopState: {
     getLoopState: () => ({
       ...loopState,
       completedToolNames: [],
+      completedToolCallIds: loopState.completedToolCallIds ?? [],
     }),
     getCtx: () => ctx,
     getBaseMaxToolTurns: () => 6,
@@ -35,6 +37,7 @@ function snapshot(
   tasks: Array<{
     id: string;
     status: 'pending' | 'in_progress' | 'completed';
+    evidenceToolCallIds?: string[];
   }>
 ): TodoBlockData {
   return {
@@ -104,5 +107,39 @@ describe('D3：todo 逐项执行证据', () => {
 
     expect(snap.tasks[0].verified).toBe(false);
     expect(snap.tasks[1].verified).toBe(false);
+  });
+
+  it('精确证据：引用的工具调用 id 已成功完成 ⇒ verified=true（即使窗口无增量）', () => {
+    const loopState = {
+      pendingTodos: [] as TodoBlockData[],
+      toolTurnCount: 0,
+      totalCompletedToolCount: 1,
+      completedToolCallIds: ['c1'],
+    };
+    const budget = makeDeps(loopState);
+    const snap = snapshot([
+      { id: 'a', status: 'completed', evidenceToolCallIds: ['c1'] },
+    ]);
+
+    budget._recordPendingTodo(snap);
+
+    expect(snap.tasks[0].verified).toBe(true);
+  });
+
+  it('精确证据：引用未完成的 id ⇒ verified=false，且不回退窗口猜测', () => {
+    const loopState = {
+      pendingTodos: [] as TodoBlockData[],
+      toolTurnCount: 0,
+      totalCompletedToolCount: 3, // 窗口内有工具（若回退会被判 true）
+      completedToolCallIds: ['c1', 'c2'],
+    };
+    const budget = makeDeps(loopState);
+    const snap = snapshot([
+      { id: 'a', status: 'completed', evidenceToolCallIds: ['c9'] },
+    ]);
+
+    budget._recordPendingTodo(snap);
+
+    expect(snap.tasks[0].verified).toBe(false);
   });
 });

@@ -73,6 +73,7 @@ const MALFORMED_TOOL_MARKUP_RETRY_INSTRUCTION =
 const TODO_FINALIZE_INSTRUCTION =
   '你的答复已经给出，但任务清单里仍有未完成项。请**按真实情况收尾**：' +
   '① 只有**实际完成并核验过**的项才标 completed；失败或被截断的项标 failed；' +
+  '标记 completed 时，可在该项 `metadata.evidenceToolCallIds` 附上所用工具调用 id（便于系统核验）；' +
   '② 未做/放弃的项说明原因（不要标为 completed）；' +
   '③ 若任务仍需继续，直接发起下一步工具调用；' +
   '④ **不要重复已给出的正文/答案**，只用一两句话说明收尾状态。';

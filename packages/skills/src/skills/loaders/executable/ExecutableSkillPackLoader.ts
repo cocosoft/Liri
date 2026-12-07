@@ -54,6 +54,7 @@ const logger = getLogger('skills:executablePacks');
 
 const MANIFEST_FILE = 'skill.json';
 const ENTRY_EXTENSIONS: readonly string[] = ['.js', '.mjs', '.cjs', '.ts'];
+const RUNTIMES: readonly string[] = ['node', 'bun'];
 const PACK_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** 校验通过的可执行技能包（**尚未执行过**） */
@@ -67,6 +68,11 @@ export interface ExecutableSkillPack {
   permissions: SkillPermission[];
   /** 资产目录绝对路径列表 */
   assets: string[];
+  /**
+   * 声明/推断的运行时（仅登记；阶段 2 执行器据此选择解释器）。
+   * 缺省规则：`.ts` ⇒ bun，其余 ⇒ node。
+   */
+  runtime: 'node' | 'bun';
   /** 包根目录绝对路径 */
   rootPath: string;
   /** 是否声明了敏感权限（command / file-write / host-access） */
@@ -195,6 +201,19 @@ function readEntry(
   return entry;
 }
 
+function readRuntime(
+  value: unknown,
+  entry: string,
+  errors: string[]
+): 'node' | 'bun' {
+  const fallback: 'node' | 'bun' =
+    extname(entry).toLowerCase() === '.ts' ? 'bun' : 'node';
+  if (value === undefined) return fallback;
+  if (value === 'node' || value === 'bun') return value;
+  errors.push(`runtime 必须是 ${RUNTIMES.join(' / ')}`);
+  return fallback;
+}
+
 function readPermissions(value: unknown, errors: string[]): SkillPermission[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
@@ -255,6 +274,7 @@ export function parseExecutableSkillPack(
     typeof manifest.description === 'string' ? manifest.description : '';
 
   const entry = readEntry(rootPath, manifest.entry, errors);
+  const runtime = entry ? readRuntime(manifest.runtime, entry, errors) : 'node';
   const permissions = readPermissions(manifest.permissions, errors);
   const assets = readAssets(rootPath, manifest.assets, errors);
 
@@ -275,6 +295,7 @@ export function parseExecutableSkillPack(
       entry,
       permissions,
       assets,
+      runtime,
       rootPath,
       sensitive: hasSensitivePermission(permissions),
     },

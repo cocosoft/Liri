@@ -257,17 +257,35 @@ user-invocable: true
 
 从 ClawHub 市场安装的技能自动存储到 `~/.pyapp/skills/vendor/`，与用户技能物理隔离。安装/更新/卸载通过技能市场界面完成。
 
+### 可执行技能包（预留，默认关闭）
+
+独立目录 `~/.pyapp/skills-executable/<name>/skill.json`，与提示词技能物理隔离。**当前仅登记与校验，不会执行入口脚本**；需 `EXECUTABLE_SKILLS=true` 才会扫描，扫描结果可通过 `GET /v1/skills/executable` 查看。
+
+```json
+{
+  "name": "office-render",
+  "version": "1.0.0",
+  "description": "渲染办公文档",
+  "entry": "main.js",
+  "runtime": "node",
+  "permissions": ["file-write"],
+  "assets": ["assets"]
+}
+```
+
+校验规则：`name` 仅字母数字与 `.` `_` `-`；`entry`/`assets` 必须位于包目录内（含符号链接真实路径复核）；`runtime` 仅 `node` / `bun`（`.ts` 缺省为 `bun`）。
+
 ---
 
 ## 技能安全说明
 
-- **技能不执行系统命令**：技能内容仅作为提示词注入，Shell 执行已永久禁用
+- **技能不执行系统命令**：提示词技能仅作为提示词注入，Shell 执行已永久禁用；可执行技能包目前**只登记不执行**
 - **敏感技能需审批**：声明 `file-write` / `command` / `host-access` 等敏感能力的技能导入后默认"未启用"，需你显式审批
 - **危险能力需确认**：技能含 shell / paths / allowed-tools / hooks 任一能力时，执行前必须经你确认
 - **下载安全**：远程技能下载经过 SSRF 校验，拦截内网/元数据地址访问
 
 ---
 
-**文档版本**: v2.0  
-**最后更新**: 2026-08-06  
+**文档版本**: v2.1  
+**最后更新**: 2026-12-08  
 **适用版本**: Liri v7.10+

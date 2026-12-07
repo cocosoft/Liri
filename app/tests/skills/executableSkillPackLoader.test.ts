@@ -97,6 +97,33 @@ describe('可执行技能包登记', () => {
       expect(pack.entry).toBe(join(packDir, 'main.js'));
       expect(pack.assets).toEqual([join(packDir, 'assets')]);
       expect(pack.sensitive).toBe(true);
+      expect(pack.runtime).toBe('node');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('runtime：ts 推断 bun；显式非法值拒绝', () => {
+    process.env[ENV_KEY] = 'true';
+    const root = mkdtempSync(join(tmpdir(), 'exec-skill-runtime-'));
+    try {
+      withPack(
+        root,
+        'ts-pack',
+        { name: 'ts-pack', version: '1.0.0', entry: 'main.ts' },
+        ['main.ts']
+      );
+      withPack(root, 'bad-runtime', {
+        name: 'bad-runtime',
+        version: '1.0.0',
+        entry: 'main.js',
+        runtime: 'deno',
+      });
+
+      const result = loadExecutableSkillPacks(root);
+      expect(result.packs.map((pack) => pack.name)).toEqual(['ts-pack']);
+      expect(result.packs[0]!.runtime).toBe('bun');
+      expect(result.invalid.map((item) => item.pack)).toEqual(['bad-runtime']);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

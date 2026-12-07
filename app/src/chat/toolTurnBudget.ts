@@ -116,10 +116,11 @@ export class ToolTurnBudget {
   /** todo 登记（消费队列 + 扩容快照双写；见 `todoExpansionSnapshot` 注释） */
   _recordPendingTodo(todoData: TodoBlockData): void {
     this.deps.getLoopState().pendingTodos.push(todoData);
-    // D3（2026-12-07）：排除本次 todo_write 自身，只统计此前的工具完成数
+    // D3（2026-12-07 修正）：传**含本次 todo_write 自身**的 total，由标注函数统一排除，
+    // 避免调用方与窗口口径各减一次（曾因此让"连续两次 todo_write"被算成有执行证据）。
     const completedTools =
       this.deps.getLoopState().totalCompletedToolCount ?? 0;
-    this._annotateTodoEvidence(todoData, Math.max(0, completedTools - 1));
+    this._annotateTodoEvidence(todoData, completedTools);
     this.todoExpansionSnapshot.set(
       todoData.planId ?? todoData.title,
       ToolTurnBudget.countUnfinishedTodoTasks(todoData.tasks)
@@ -141,12 +142,17 @@ export class ToolTurnBudget {
    */
   private _annotateTodoEvidence(
     todoData: TodoBlockData,
-    completedToolCount: number
+    completedToolCountIncludingSelf: number
   ): void {
-    const delta = Math.max(0, completedToolCount - this.evidenceToolCount);
+    // 2026-12-07（D3 修正）：本次 todo_write 自身已计入 total ⇒ 计算窗口时排除它。
+    // `evidenceToolCount` 存的是**上一次快照时的含自身 total**，故窗口增量必须是
+    // `(本次 total - 1) - 上次 total`；若改成存"排除自身"的值，连续两次 todo_write
+    // 之间没有任何工具也会算出 delta=1（原缺陷）。
+    const effective = Math.max(0, completedToolCountIncludingSelf - 1);
+    const delta = Math.max(0, effective - this.evidenceToolCount);
     this.evidenceToolCount = Math.max(
       this.evidenceToolCount,
-      completedToolCount
+      completedToolCountIncludingSelf
     );
     const completedIds = new Set(
       this.deps.getLoopState().completedToolCallIds ?? []
@@ -155,8 +161,13 @@ export class ToolTurnBudget {
       const prevStatus = this.todoStatusById.get(task.id);
       if (task.status === 'completed') {
         if (prevStatus === 'completed') {
-          const kept = this.todoVerifiedById.get(task.id);
-          if (kept !== undefined) task.verified = kept;
+          // 2026-12-07（D3 修正）：已完成的项允许从「待验证」**单向升级**为「已验证」
+          // （补引精确证据能补上）；但已验证绝不降级 —— 首次结论仍然保留。
+          const kept = this.todoVerifiedById.get(task.id) === true;
+          const cited = task.evidenceToolCallIds ?? [];
+          const citedOk =
+            cited.length > 0 && cited.every((id) => completedIds.has(id));
+          task.verified = kept || citedOk;
         } else {
           const cited = task.evidenceToolCallIds ?? [];
           // 有精确证据 ⇒ 只认"引用的调用 id 确实成功完成"；否则回退窗口判据。
@@ -460,5 +471,10 @@ export class ToolTurnBudget {
     this.budgetBaseline = 0;
     this.budgetTaskKey = ToolTurnBudget.DEFAULT_BUDGET_TASK_KEY;
     this.budgetIsContinuation = false;
+    // 2026-12-07（D3 修正）：三个证据字段必须随 run 归零 —— 否则复用实例（batch 缓存 /
+    // 测试）会把上一任务的 `todoVerifiedById` 带给下一个任务，同 id 项直接继承旧结论。
+    this.evidenceToolCount = 0;
+    this.todoStatusById.clear();
+    this.todoVerifiedById.clear();
   }
 }

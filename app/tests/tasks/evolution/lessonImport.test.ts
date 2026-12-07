@@ -561,6 +561,155 @@ describe('importLessonsFromPath（P3-3 / P3-5）', () => {
     ).toHaveLength(2);
   });
 
+  it('--sort / --order / --limit：排序后截断，超出记 limited_out', () => {
+    const source = tempDir('lesson-import-sort-');
+    const file = join(source, 's.json');
+    writeFileSync(
+      file,
+      JSON.stringify([
+        {
+          id: 's1s1s1s1s1s1',
+          mistake: 'a',
+          correction: 'a-ok',
+          trigger: { categories: ['tool_failure'] },
+          confidence: 0.9,
+        },
+        {
+          id: 's2s2s2s2s2s2',
+          mistake: 'b',
+          correction: 'b-ok',
+          trigger: { categories: ['tool_failure'] },
+          confidence: 0.3,
+        },
+        {
+          id: 's3s3s3s3s3s3',
+          mistake: 'c',
+          correction: 'c-ok',
+          trigger: { categories: ['tool_failure'] },
+          confidence: 0.6,
+        },
+      ]),
+      'utf-8'
+    );
+
+    const store = new LessonStore(tempDir('lesson-import-sort-dst-'));
+    const result = importLessonsFromPath({
+      path: file,
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      sort: 'confidence',
+      order: 'asc',
+      limit: 2,
+    });
+
+    expect(result.imported).toEqual(['s2s2s2s2s2s2', 's3s3s3s3s3s3']);
+    expect(
+      result.skipped.filter((entry) => entry.reason === 'limited_out')
+    ).toEqual([{ file, id: 's1s1s1s1s1s1', reason: 'limited_out' }]);
+    expect(
+      store
+        .list()
+        .map((item) => item.id)
+        .sort()
+    ).toEqual(['s2s2s2s2s2s2', 's3s3s3s3s3s3'].sort());
+  });
+
+  it('--print + --sort / --limit：输出排序后的条目不写台账', () => {
+    const source = tempDir('lesson-import-sort-print-');
+    const file = join(source, 'sp.json');
+    writeFileSync(
+      file,
+      JSON.stringify([
+        {
+          id: 'p1p1p1p1p1p1',
+          mistake: 'a',
+          correction: 'a-ok',
+          trigger: { categories: ['tool_failure'] },
+          confidence: 0.2,
+        },
+        {
+          id: 'p2p2p2p2p2p2',
+          mistake: 'b',
+          correction: 'b-ok',
+          trigger: { categories: ['tool_failure'] },
+          confidence: 0.9,
+        },
+      ]),
+      'utf-8'
+    );
+
+    const store = new LessonStore(tempDir('lesson-import-sort-print-dst-'));
+    const result = importLessonsFromPath({
+      path: file,
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      sort: 'confidence',
+      order: 'desc',
+      limit: 1,
+      print: true,
+    });
+
+    expect(result.print).toBe(true);
+    expect(store.list()).toEqual([]);
+    const preview = JSON.parse(result.content ?? '[]') as Array<
+      Record<string, unknown>
+    >;
+    expect(preview).toHaveLength(1);
+    expect(preview[0]).toMatchObject({
+      file,
+      id: 'p2p2p2p2p2p2',
+      action: 'created',
+      confidence: 0.9,
+    });
+    expect(
+      result.skipped.filter((entry) => entry.reason === 'limited_out')
+    ).toEqual([{ file, id: 'p1p1p1p1p1p1', reason: 'limited_out' }]);
+  });
+
+  it('--sort / --limit + dry-run ⇒ 只预览，不写台账', () => {
+    const source = tempDir('lesson-import-sort-dry-');
+    const file = join(source, 'sd.json');
+    writeFileSync(
+      file,
+      JSON.stringify([
+        {
+          id: 'd1d1d1d1d1d1',
+          mistake: 'a',
+          correction: 'a-ok',
+          trigger: { categories: ['tool_failure'] },
+          confidence: 0.8,
+        },
+        {
+          id: 'd2d2d2d2d2d2',
+          mistake: 'b',
+          correction: 'b-ok',
+          trigger: { categories: ['tool_failure'] },
+          confidence: 0.4,
+        },
+      ]),
+      'utf-8'
+    );
+    const store = new LessonStore(tempDir('lesson-import-sort-dry-dst-'));
+    const result = importLessonsFromPath({
+      path: file,
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      sort: 'id',
+      limit: 1,
+      dryRun: true,
+    });
+
+    expect(result.dryRun).toBe(true);
+    expect(result.imported).toEqual(['d1d1d1d1d1d1']);
+    expect(
+      result.skipped.filter((entry) => entry.reason === 'limited_out')
+    ).toEqual([{ file, id: 'd2d2d2d2d2d2', reason: 'limited_out' }]);
+    expect(store.list()).toEqual([]);
+  });
+
   it('--print ⇒ 返回规范化条目且不写台账', () => {
     const source = tempDir('lesson-import-print-');
     const file = join(source, 'p.json');

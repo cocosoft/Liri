@@ -560,6 +560,35 @@ describe('createLessonCommand（命令层）', () => {
       expect(badConfidence.success).toBe(false);
       expect(String(badConfidence.error)).toContain('0..1');
 
+      const badSort = await cmd.execute(
+        `import "${file}" --sort name`,
+        {} as never
+      );
+      expect(badSort.success).toBe(false);
+      expect(String(badSort.error)).toContain('--sort');
+
+      const badOrder = await cmd.execute(
+        `import "${file}" --order up`,
+        {} as never
+      );
+      expect(badOrder.success).toBe(false);
+      expect(String(badOrder.error)).toContain('--order');
+
+      const badLimit = await cmd.execute(
+        `import "${file}" --limit 0`,
+        {} as never
+      );
+      expect(badLimit.success).toBe(false);
+      expect(String(badLimit.error)).toContain('--limit');
+
+      const limitedPrint = await cmd.execute(
+        `import "${file}" --sort confidence --limit 1 --print`,
+        {} as never
+      );
+      expect(limitedPrint.success).toBe(true);
+      expect((limitedPrint.data as { print?: boolean }).print).toBe(true);
+      expect(store.list()).toHaveLength(0);
+
       const imported = await cmd.execute(`import "${file}"`, {} as never);
       expect(imported.success).toBe(true);
       expect((imported.data as { imported: number }).imported).toBe(1);

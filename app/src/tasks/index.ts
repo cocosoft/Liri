@@ -326,9 +326,12 @@ export {
   shortImportFileName,
 } from './evolution/lessonImport';
 export type {
+  LessonImportOrder,
+  LessonImportPreviewEntry,
   LessonImportResult,
   LessonImportSkipReason,
   LessonImportSkippedEntry,
+  LessonImportSort,
 } from './evolution/lessonImport';
 // P3-4（2026-12-07）：生效教训导出（JSON 可回灌 /lesson import；Markdown 复用团队记忆格式）
 export {

@@ -6,7 +6,10 @@
  */
 import { describe, expect, it } from 'bun:test';
 
-import { applySkillOutcome } from '@modules/skills/services/SkillUsageTracker';
+import {
+  applySkillOutcome,
+  summarizeSkillUsage,
+} from '@modules/skills/services/SkillUsageTracker';
 import type { SkillUsageStats } from '@modules/skills/services/SkillUsageTracker';
 
 const base: SkillUsageStats = {
@@ -52,5 +55,26 @@ describe('技能执行结果读数', () => {
     expect(s.totalDurationMs).toBe(60);
     const rate = s.useCount / (s.useCount + (s.failureCount ?? 0));
     expect(rate).toBeCloseTo(2 / 3, 5);
+  });
+
+  it('质量读数：成功率与平均耗时由累计统计派生', () => {
+    const summary = summarizeSkillUsage({
+      skillName: 'office-verify',
+      viewCount: 3,
+      useCount: 2,
+      failureCount: 1,
+      totalDurationMs: 300,
+      firstUsedAt: 1,
+    });
+    expect(summary.totalRuns).toBe(3);
+    expect(summary.successRate).toBeCloseTo(2 / 3, 5);
+    expect(summary.avgDurationMs).toBe(100);
+  });
+
+  it('质量读数：无执行样本时不伪造 0', () => {
+    const summary = summarizeSkillUsage(base);
+    expect(summary.totalRuns).toBe(0);
+    expect(summary.successRate).toBeNull();
+    expect(summary.avgDurationMs).toBeNull();
   });
 });

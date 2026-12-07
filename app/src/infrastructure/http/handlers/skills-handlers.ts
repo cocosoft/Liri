@@ -77,6 +77,25 @@ export async function handleListSkills(
   }
 }
 
+/**
+ * 2026-12-08（P1-2）：技能质量读数（每技能成功率 / 平均耗时 / 最近失败）。
+ * 数据源为本地遥测侧车 `skills-usage.json`，只读查询。
+ */
+export async function handleSkillUsage(
+  _req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const { skillUsageTracker, summarizeSkillUsage } =
+      await import('@modules/skills');
+    const stats = await skillUsageTracker.getAll();
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ skills: stats.map(summarizeSkillUsage) }));
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
 export async function handleListSystemSkills(
   req: http.IncomingMessage,
   res: http.ServerResponse

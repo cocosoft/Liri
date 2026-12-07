@@ -92,6 +92,7 @@ import {
   handleSkillCategories,
   handleSkillFiles,
   handleSkillSources,
+  handleSkillUsage,
   handleSystemSkillContent,
   handleSystemSkillFileContent,
   handleToggleSkill,
@@ -396,6 +397,11 @@ async function dispatchSkillCollectionRoutes(
   // ---- Skills (ClawHub 生态对接) ----
   if (method === 'GET' && url === '/v1/skills') {
     await handleListSkills(req, res);
+    return true;
+  }
+  // P1-2：技能质量读数（须在单项 `/v1/skills/{id}` 之前）
+  if (method === 'GET' && url === '/v1/skills/usage') {
+    await handleSkillUsage(req, res);
     return true;
   }
   if (method === 'GET' && url === '/v1/skills/system') {

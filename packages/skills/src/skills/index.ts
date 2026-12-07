@@ -105,6 +105,8 @@ export { skillRegistry, skillInjectionService } from './skillSingletons.js';
 // U-21（D-3-c 批次⑥，2026-10-17）：services/cli 子入口入桶（原仅叶子直连）
 export {
   skillUsageTracker,
+  summarizeSkillUsage,
   type SkillUsageStats,
+  type SkillQualitySummary,
 } from './services/SkillUsageTracker.js';
 export { registerSkillsCommands } from './cli/skills.js';

@@ -81,6 +81,53 @@ export function applySkillOutcome(
   return next;
 }
 
+/**
+ * 2026-12-08（P1-2）：每技能质量读数（由累计统计派生）。
+ * `successRate` / `avgDurationMs` 在无执行样本时为 `null`（不伪造 0）。
+ *
+ * 命名用 `SkillQualitySummary` 而非 `SkillUsageSummary`：后者已被
+ * `skills/SkillUsageTracker.ts`（单次使用记录聚合）占用，避免同名歧义（R02-002 同类教训）。
+ */
+export interface SkillQualitySummary {
+  skillName: string;
+  /** 成功执行次数 */
+  useCount: number;
+  /** 失败执行次数 */
+  failureCount: number;
+  /** 总执行次数 = useCount + failureCount */
+  totalRuns: number;
+  /** 成功率（0–1）；无执行样本 ⇒ null */
+  successRate: number | null;
+  /** 平均执行耗时（毫秒）；无耗时样本 ⇒ null */
+  avgDurationMs: number | null;
+  /** 最近成功执行时间戳 */
+  lastUsedAt?: number;
+  /** 最近失败时间戳 */
+  lastFailedAt?: number;
+}
+
+/** 纯函数：把累计统计折叠成可查询的质量读数（导出供门禁用例断言）。 */
+export function summarizeSkillUsage(
+  stats: SkillUsageStats
+): SkillQualitySummary {
+  const failureCount = stats.failureCount ?? 0;
+  const totalRuns = stats.useCount + failureCount;
+  const totalDurationMs = stats.totalDurationMs ?? 0;
+  return {
+    skillName: stats.skillName,
+    useCount: stats.useCount,
+    failureCount,
+    totalRuns,
+    successRate: totalRuns > 0 ? stats.useCount / totalRuns : null,
+    avgDurationMs:
+      totalRuns > 0 && totalDurationMs > 0
+        ? Math.round(totalDurationMs / totalRuns)
+        : null,
+    lastUsedAt: stats.lastUsedAt,
+    lastFailedAt: stats.lastFailedAt,
+  };
+}
+
 /** 遥测侧车文件路径：~/.pyapp/data/skills-usage.json */
 function usageFilePath(env: NodeJS.ProcessEnv = process.env): string {
   return join(resolveDataDir(env), 'skills-usage.json');

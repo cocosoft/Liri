@@ -847,8 +847,6 @@ export abstract class ReActLoop<
     // truncated/max_turns 折叠，否则会被 `phase==='truncated'` 误报成"到轮次上限"。
     if (this.state.phase === 'output_budget_exhausted')
       return 'output_budget_exhausted';
-    // RC-3 / D10（2026-12-07）：任务未收尾也必须早于 max_turns/completed 判别。
-    if (this.state.phase === 'todo_unfinished') return 'todo_unfinished';
     if (
       this.state.phase === 'truncated' ||
       this.state.iteration >= this.config.maxIterations
@@ -857,6 +855,9 @@ export abstract class ReActLoop<
     }
     if (this.isLoopDetectedReason()) return 'loop_detected';
     if (this.isBudgetExhaustedReason()) return 'budget_exhausted';
+    // RC-3 / D10（2026-12-07）：任务未收尾——必须**晚于** max_turns/loop/budget 判别：
+    // 那些是更具体的终止原因（触顶时用户更需要「/goal start」建议，而不是"任务未收尾"）。
+    if (this.state.phase === 'todo_unfinished') return 'todo_unfinished';
     return 'completed';
   }
 

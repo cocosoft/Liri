@@ -141,7 +141,8 @@ function timestampMs(value: unknown): number | undefined {
   return Number.isFinite(ms) ? ms : undefined;
 }
 
-function parseTrigger(value: unknown): LessonTrigger {
+/** 解析前端触发条件（外部输入；只保留已知字段的字符串数组） */
+export function parseLessonTrigger(value: unknown): LessonTrigger {
   if (!value || typeof value !== 'object') return {};
   const raw = value as Record<string, unknown>;
   const trigger: LessonTrigger = {};
@@ -270,7 +271,7 @@ export function parseLessonTeamFile(
     lesson: {
       id,
       scope: 'global',
-      trigger: parseTrigger(data.lessonTrigger),
+      trigger: parseLessonTrigger(data.lessonTrigger),
       mistake,
       correction,
       // 跨机事件序号不可指回本机事件 ⇒ 不放证据（不编造，CS04）。

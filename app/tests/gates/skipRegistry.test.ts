@@ -248,6 +248,14 @@ const SKIP_REGISTRY: SkipEntry[] = [
     module: 'tools',
     severity: 'platform',
   },
+  {
+    file: 'app/tests/tools/bashApprovalPreview.test.ts',
+    match: "it.skipIf(process.platform !== 'win32')",
+    reason:
+      'icacls 完整性标签提示为 Windows 专用语法，POSIX 无对应语义，仅 Windows 可断言',
+    module: 'tools',
+    severity: 'platform',
+  },
   // 2026-11-27（C-2 收尾）：typescript 语言已移除（ts-node REPL 需 TTY，见 SG-7 ④）⇒ 该文件仅余 6 处 python 位点
 
   // ── 原 `app/src/**`（2026-11-13 query 拆包后已迁入 `app/tests/query/`）──────

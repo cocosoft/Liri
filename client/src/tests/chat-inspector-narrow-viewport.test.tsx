@@ -67,13 +67,14 @@ describe("ChatInspector：窄视口可达性（S28）", () => {
     setInnerWidth(800);
     const { getByTitle } = render(<ChatInspector />);
 
-    // 收起态：CollapsedBar 的「模式」按钮（title 形如 "展开到模式 Tab"）
-    const patternsBtn = getByTitle("展开到模式 Tab");
+    // 收起态：CollapsedBar 的 Tab 按钮（title 形如 "展开到设置 Tab"）
+    // 2026-12-07：右侧面板已由 6 Tab 压缩为 4 Tab（模式并入设置），此处改用「设置」
+    const settingsBtn = getByTitle("展开到设置 Tab");
     act(() => {
-      fireEvent.click(patternsBtn);
+      fireEvent.click(settingsBtn);
     });
 
-    expect(useChatInspectorStore.getState().activeTab).toBe("patterns");
+    expect(useChatInspectorStore.getState().activeTab).toBe("settings");
     expect(useChatInspectorStore.getState().isOpen).toBe(true);
     // 面板确已展开（出现"收起面板"按钮）
     expect(getByTitle("收起面板")).toBeTruthy();

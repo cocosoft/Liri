@@ -72,6 +72,7 @@ const sessionProps = {
   onEditKeyDown: noop,
   onDelete: noop,
   onContextMenu: noop,
+  onOpenMenu: noop,
 };
 
 describe("竞态条件回归测试", () => {

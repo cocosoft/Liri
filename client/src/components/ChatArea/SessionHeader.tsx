@@ -333,10 +333,13 @@ function dedupeCrossMessageToolBlocks(
 }
 
 /**
- * @param inline P2-9（2026-11-05）：内联进全局顶栏（`/chat` 只有一行 header）。
- *   内联形态不自带背景/边框/内边距，只占剩余横向空间。
+ * 会话页头部（2026-12-07：方案 C）
+ *
+ * 会话标题 / 轮次 / CWD / 导出属于**会话页作用域**，由 `ChatPageLayout` 挂载在
+ * 聊天区顶部；全局顶栏只保留品牌与全局动作（搜索/帮助/通知）。
+ * 导出、复制 ID、会话详情统一收进右侧 `⋯` 菜单，避免与标题争抢横向空间。
  */
-function SessionHeader({ inline = false }: { inline?: boolean } = {}) {
+function SessionHeader() {
   const { currentSession, renameSession } = useSessionStore();
   const messages = useChatStore((s) => s.messages);
   const { t } = useTranslation();
@@ -347,7 +350,7 @@ function SessionHeader({ inline = false }: { inline?: boolean } = {}) {
   const cancelledRef = useRef(false);
   const [showInfo, setShowInfo] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const exportRef = useRef<HTMLDivElement>(null);
 
@@ -393,17 +396,17 @@ function SessionHeader({ inline = false }: { inline?: boolean } = {}) {
     }
   };
 
-  // 导出按钮点击外部关闭
+  // 会话操作菜单：点击外部关闭
   useEffect(() => {
-    if (!exportOpen) return;
+    if (!menuOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
       if (exportRef.current && !exportRef.current.contains(e.target as Node)) {
-        setExportOpen(false);
+        setMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [exportOpen]);
+  }, [menuOpen]);
 
   /** 导出前统一从持久层拉取最新消息（P0 修复 1.7：两次导出内容一致，不依赖内存快照） */
   const resolveExportMessages = async (): Promise<Message[]> => {
@@ -460,7 +463,7 @@ function SessionHeader({ inline = false }: { inline?: boolean } = {}) {
     } finally {
       setExporting(false);
     }
-    setExportOpen(false);
+    setMenuOpen(false);
   };
 
   /**
@@ -487,7 +490,7 @@ function SessionHeader({ inline = false }: { inline?: boolean } = {}) {
     } finally {
       setExporting(false);
     }
-    setExportOpen(false);
+    setMenuOpen(false);
   };
 
   /** 导出 JSON */
@@ -510,19 +513,15 @@ function SessionHeader({ inline = false }: { inline?: boolean } = {}) {
     } finally {
       setExporting(false);
     }
-    setExportOpen(false);
+    setMenuOpen(false);
   };
 
-  // P2-9：两种形态共用同一套内容与状态，只有外壳不同
-  const Wrapper = inline ? "div" : "header";
-  const wrapperClass = inline
-    ? "relative flex flex-1 items-center justify-between gap-3 min-w-0"
-    : "relative bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 py-3 flex items-center justify-between";
+  const exportDisabled = exporting || messages.length === 0;
 
   return (
     // #20 修复：wrapper 补 relative——详情面板 absolute top-full 需以其为定位基准
-    <Wrapper className={wrapperClass}>
-      <div className="flex items-center gap-3 min-w-0">
+    <header className="relative bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 py-3 flex items-center justify-between">
+      <div className="flex items-center gap-3 min-w-0 flex-1">
         {currentSession ? (
           <>
             <div className="flex items-center gap-2 min-w-0">
@@ -549,7 +548,7 @@ function SessionHeader({ inline = false }: { inline?: boolean } = {}) {
                         as="h2"
                         onClick={() => setShowInfo(!showInfo)}
                         onDoubleClick={handleDoubleClick}
-                        className="text-sm font-medium text-gray-900 dark:text-gray-100 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                        className="text-sm font-medium text-gray-900 dark:text-gray-100 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition-colors min-w-0"
                       />
                     }
                   />
@@ -559,20 +558,11 @@ function SessionHeader({ inline = false }: { inline?: boolean } = {}) {
                 </Tooltip>
               )}
               {!isEditing && (
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-gray-400 dark:text-gray-500 flex-shrink-0">
-                    {t("chat.roundCountWithCount", {
-                      count: currentSession.roundCount,
-                    })}
-                  </span>
-                  <button
-                    onClick={handleCopyId}
-                    className="text-xs text-gray-400 hover:text-blue-500 dark:hover:text-blue-400 transition-colors flex-shrink-0"
-                    title={t("chat.copySessionId", "复制会话 ID")}
-                  >
-                    {copied ? "✅" : "📋"}
-                  </button>
-                </div>
+                <span className="text-xs text-gray-400 dark:text-gray-500 flex-shrink-0">
+                  {t("chat.roundCountWithCount", {
+                    count: currentSession.roundCount,
+                  })}
+                </span>
               )}
             </div>
 
@@ -623,74 +613,86 @@ function SessionHeader({ inline = false }: { inline?: boolean } = {}) {
         )}
       </div>
 
-      {/* 右侧：工作目录 chip + 导出按钮 */}
+      {/* 右侧：工作目录 chip + 会话操作菜单（详情 / 复制 ID / 导出） */}
       <div className="flex items-center gap-1 flex-shrink-0">
         {currentSession && <WorkspaceChip sessionId={currentSession.id} />}
-        {/* 导出按钮 */}
         {currentSession && (
           <div ref={exportRef} className="relative flex-shrink-0">
             <button
-              onClick={() => setExportOpen((prev) => !prev)}
-              // P2-6（2026-09-27 审计）：空会话/导出中禁用并给出原因——原实现可点，
-              // 空会话会下载只含分隔符的空文件且无任何提示
-              disabled={exporting || messages.length === 0}
-              className="p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
-              title={
-                messages.length === 0
-                  ? t("chat.exportEmptyHint", "当前会话暂无消息可导出")
-                  : t("chat.exportSession")
-              }
+              onClick={() => setMenuOpen((prev) => !prev)}
+              className="p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+              title={t("chat.moreActions")}
+              aria-label={t("chat.moreActions")}
+              aria-expanded={menuOpen}
             >
-              {exporting ? (
-                <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <svg
-                  className="w-4 h-4"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                  />
-                </svg>
-              )}
+              <svg
+                className="w-4 h-4"
+                fill="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden
+              >
+                <circle cx="5" cy="12" r="2" />
+                <circle cx="12" cy="12" r="2" />
+                <circle cx="19" cy="12" r="2" />
+              </svg>
             </button>
 
-            {exportOpen && (
+            {menuOpen && (
               <div className="absolute right-0 top-full mt-1 w-56 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-1 z-30">
                 <button
-                  onClick={() => handleExportMarkdown(false)}
+                  onClick={() => {
+                    setShowInfo((prev) => !prev);
+                    setMenuOpen(false);
+                  }}
                   className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                >
+                  {t("chat.viewDetails")}
+                </button>
+                <button
+                  onClick={() => {
+                    handleCopyId();
+                    setMenuOpen(false);
+                  }}
+                  className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                >
+                  {copied ? "✅" : "📋"} {t("chat.copySessionId")}
+                </button>
+                <div className="border-t border-gray-100 dark:border-gray-700 my-1" />
+                <button
+                  onClick={() => handleExportMarkdown(false)}
+                  disabled={exportDisabled}
+                  title={exportDisabled ? t("chat.exportEmptyHint") : undefined}
+                  className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {t("chat.exportAsMarkdown")}
                 </button>
                 {/* D6（2026-09-27）= B：默认轻量 + 完整版（思考/工具结果不截断、工具调用附参数） */}
                 <button
                   onClick={() => handleExportMarkdown(true)}
-                  className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                  disabled={exportDisabled}
+                  className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {t("chat.exportAsMarkdownFull")}
                 </button>
                 <button
                   onClick={handleExportJson}
-                  className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                  disabled={exportDisabled}
+                  className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {t("chat.exportAsJson")}
                 </button>
                 {/* D2（2026-09-27）：与会话级导出对齐，补 HTML / Word（复用单条导出渲染） */}
                 <button
                   onClick={() => handleExportHtmlOrWord("html")}
-                  className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                  disabled={exportDisabled}
+                  className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {t("chat.exportAsHtml")}
                 </button>
                 <button
                   onClick={() => handleExportHtmlOrWord("word")}
-                  className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                  disabled={exportDisabled}
+                  className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {t("chat.exportAsWord")}
                 </button>
@@ -699,7 +701,7 @@ function SessionHeader({ inline = false }: { inline?: boolean } = {}) {
           </div>
         )}
       </div>
-    </Wrapper>
+    </header>
   );
 }
 

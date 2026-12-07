@@ -1,9 +1,8 @@
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useNotificationStore } from "../../stores/notificationStore";
 import { BellIcon, BookOpenIcon, SearchIcon } from "../../assets/icons";
 import { APP_EVENTS } from "../../constants/events";
-import SessionHeader from "../ChatArea/SessionHeader";
 
 /**
  * 页面顶部 Header
@@ -21,11 +20,13 @@ import SessionHeader from "../ChatArea/SessionHeader";
  * P2-9（2026-11-05）：顶栏合并为**一行** —— `/chat` 的会话标题/轮次/导出内联到本顶栏，
  * 不再在其下方额外渲染第二行 `SessionHeader`。全局搜索/帮助/通知仍在右侧常驻，
  * 品牌保留在最左（三者都不迁移，只合并行高）。
+ *
+ * 2026-12-07（方案 C）：撤销上述内联 —— 会话标题/CWD/导出属于会话页作用域，
+ * 已移回 `ChatPageLayout` 内的 sticky `SessionHeader`；本顶栏只保留品牌与全局动作。
  */
 function Header() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const isChat = useLocation().pathname === "/chat";
 
   // 通知中心
   const openPanel = useNotificationStore((s) => s.openPanel);
@@ -51,17 +52,6 @@ function Header() {
             {t("header.productZh")}
           </span>
         </button>
-
-        {/* P2-9：会话信息（标题 / 轮次 / 导出）内联进同一条顶栏 */}
-        {isChat && (
-          <>
-            <span
-              aria-hidden
-              className="h-6 w-px bg-gray-200 dark:bg-gray-700 flex-shrink-0"
-            />
-            <SessionHeader inline />
-          </>
-        )}
       </div>
 
       {/* 右上：全局搜索 + 消息中心 */}

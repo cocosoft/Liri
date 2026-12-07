@@ -443,4 +443,125 @@ describe('importLessonsFromPath（P3-3 / P3-5）', () => {
     ).toHaveLength(2);
     expect(bothStore.list()).toHaveLength(1);
   });
+
+  it('--ids ⇒ 只导入指定 id；其余记 filtered_out', () => {
+    const source = tempDir('lesson-import-ids-');
+    const file = join(source, 'ids.json');
+    writeFileSync(
+      file,
+      JSON.stringify([
+        {
+          id: 'i1i1i1i1i1i1',
+          mistake: 'a',
+          correction: 'a-ok',
+          trigger: { categories: ['tool_failure'] },
+        },
+        {
+          id: 'i2i2i2i2i2i2',
+          mistake: 'b',
+          correction: 'b-ok',
+          trigger: { categories: ['retry_loop'] },
+        },
+      ]),
+      'utf-8'
+    );
+    const store = new LessonStore(tempDir('lesson-import-ids-dst-'));
+    const result = importLessonsFromPath({
+      path: file,
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      ids: ['i2i2i2i2i2i2'],
+    });
+    expect(result.imported).toEqual(['i2i2i2i2i2i2']);
+    expect(
+      result.skipped.filter((entry) => entry.reason === 'filtered_out')
+    ).toEqual([{ file, id: 'i1i1i1i1i1i1', reason: 'filtered_out' }]);
+    expect(store.list()).toHaveLength(1);
+  });
+
+  it('--print ⇒ 返回规范化条目且不写台账', () => {
+    const source = tempDir('lesson-import-print-');
+    const file = join(source, 'p.json');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        id: 'pr1pr1pr1pr1',
+        mistake: '未先定位失败原因',
+        correction: '先读日志',
+        trigger: { categories: ['tool_failure'] },
+      }),
+      'utf-8'
+    );
+    const store = new LessonStore(tempDir('lesson-import-print-dst-'));
+    const result = importLessonsFromPath({
+      path: file,
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      print: true,
+    });
+    expect(result.print).toBe(true);
+    expect(result.imported).toEqual(['pr1pr1pr1pr1']);
+    expect(store.list()).toEqual([]);
+    const preview = JSON.parse(result.content ?? '[]') as Array<
+      Record<string, unknown>
+    >;
+    expect(preview).toHaveLength(1);
+    expect(preview[0]).toMatchObject({
+      id: 'pr1pr1pr1pr1',
+      action: 'created',
+      mistake: '未先定位失败原因',
+      correction: '先读日志',
+      confidence: LESSON_INITIAL_CONFIDENCE,
+    });
+    expect(
+      (preview[0]?.trigger as { categories?: string[] }).categories
+    ).toEqual(['tool_failure']);
+  });
+
+  it('--print + update ⇒ 预览 updated，但本地保持不变', () => {
+    const source = tempDir('lesson-import-print-update-');
+    const file = join(source, 'u.json');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        id: 'pr2pr2pr2pr2',
+        mistake: '未先定位失败原因',
+        correction: '新的正确做法',
+        confidence: 0.9,
+      }),
+      'utf-8'
+    );
+    const store = new LessonStore(tempDir('lesson-import-print-update-dst-'));
+    store.importLesson(
+      lesson({
+        id: 'pr2pr2pr2pr2',
+        status: LESSON_ACTIVE,
+        correction: '旧的正确做法',
+        confidence: 0.5,
+      })
+    );
+    const result = importLessonsFromPath({
+      path: file,
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      update: true,
+      print: true,
+    });
+    expect(result.print).toBe(true);
+    expect(result.updated).toEqual(['pr2pr2pr2pr2']);
+    const preview = JSON.parse(result.content ?? '[]') as Array<
+      Record<string, unknown>
+    >;
+    expect(preview[0]).toMatchObject({
+      id: 'pr2pr2pr2pr2',
+      action: 'updated',
+      correction: '新的正确做法',
+      confidence: 0.9,
+    });
+    expect(store.list()[0].correction).toBe('旧的正确做法');
+    expect(store.list()[0].confidence).toBe(0.5);
+  });
 });

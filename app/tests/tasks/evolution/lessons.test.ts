@@ -499,6 +499,28 @@ describe('createLessonCommand（命令层）', () => {
       expect(missing.success).toBe(false);
       expect(String(missing.error)).toContain('/lesson import');
 
+      // P3-9：--print 输出规范化条目，不写台账
+      const printed = await cmd.execute(
+        `import "${file}" --print`,
+        {} as never
+      );
+      expect(printed.success).toBe(true);
+      expect((printed.data as { print?: boolean }).print).toBe(true);
+      expect(String(printed.message)).toContain('[print]');
+      expect(String(printed.message)).toContain('先定位失败原因');
+      expect(store.list()).toHaveLength(0);
+
+      const badIds = await cmd.execute(`import "${file}" --ids`, {} as never);
+      expect(badIds.success).toBe(false);
+      expect(String(badIds.error)).toContain('--ids');
+
+      const filtered = await cmd.execute(
+        `import "${file}" --ids missing --print`,
+        {} as never
+      );
+      expect(filtered.success).toBe(true);
+      expect(String(filtered.message)).toContain('filtered_out');
+
       // P3-7：dry-run 只预览、不写台账
       const preview = await cmd.execute(
         `import "${file}" --dry-run`,

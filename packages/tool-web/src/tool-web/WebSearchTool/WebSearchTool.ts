@@ -232,6 +232,134 @@ export function buildBaseUrl(
   return url.toString();
 }
 
+/** DC 字段可能是字符串或数组，统一取第一个非空字符串 */
+function firstTextValue(value: unknown): string {
+  if (typeof value === 'string') return value.trim();
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (typeof item === 'string' && item.trim()) return item.trim();
+    }
+  }
+  return '';
+}
+
+/** DC 字段转字符串列表（供 identifier 里挑可点击的 http 链接） */
+function toStringList(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) {
+    return value.filter((item): item is string => typeof item === 'string');
+  }
+  return [];
+}
+
+/**
+ * 解析 CORE v3 JSON（P3；需 `CORE_API_KEY`）
+ *
+ * 字段依据 CORE v3 `search/works` 响应：`results[]` 含
+ * `title / abstract|fullText / doi / downloadUrl / id / yearPublished`。
+ */
+export function parseCoreResults(
+  json: string,
+  maxResults: number
+): SearchResult[] | null {
+  try {
+    const data = JSON.parse(json) as {
+      results?: Array<Record<string, unknown>>;
+    };
+    if (!Array.isArray(data.results)) return null;
+    const results: SearchResult[] = [];
+    for (const item of data.results) {
+      if (results.length >= maxResults) break;
+      const title = firstTextValue(item.title);
+      const doi = firstTextValue(item.doi);
+      const downloadUrl = firstTextValue(item.downloadUrl);
+      const id =
+        typeof item.id === 'string' || typeof item.id === 'number'
+          ? String(item.id)
+          : '';
+      const url =
+        downloadUrl ||
+        (doi
+          ? `https://doi.org/${doi}`
+          : id
+            ? `https://core.ac.uk/works/${id}`
+            : '');
+      if (!title || !url) continue;
+      const abstract =
+        firstTextValue(item.abstract) || firstTextValue(item.fullText);
+      const year =
+        typeof item.yearPublished === 'number'
+          ? ` (${item.yearPublished})`
+          : '';
+      results.push({
+        title: decodeSearchText(title),
+        url,
+        snippet: `${decodeSearchText(abstract)}${year}`.trim().slice(0, 300),
+        source: 'core',
+      });
+    }
+    return results.length > 0 ? results : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 解析 BASE JSON（P3；需 `BASE_API_KEY`）
+ *
+ * BASE 的 JSON 走 Dublin Core 小写拼接字段（`dctitle` / `dcdescription` /
+ * `dcidentifier` / `dcyear`），而不是 `title`。此前只读 `title` 会导致
+ * 真实响应被整体丢弃（解析结果为空）。
+ */
+export function parseBaseResults(
+  json: string,
+  maxResults: number
+): SearchResult[] | null {
+  try {
+    const root = JSON.parse(json) as Record<string, unknown>;
+    const response = (root.response ?? root) as Record<string, unknown>;
+    const docs = response.docs ?? root.docs;
+    if (!Array.isArray(docs)) return null;
+    const results: SearchResult[] = [];
+    for (const raw of docs) {
+      if (results.length >= maxResults) break;
+      if (!raw || typeof raw !== 'object') continue;
+      const doc = raw as Record<string, unknown>;
+      const title = firstTextValue(doc.dctitle) || firstTextValue(doc.title);
+      const url = toStringList(doc.dcidentifier).find((value) =>
+        /^https?:\/\//i.test(value)
+      );
+      if (!title || !url) continue;
+      const abstract =
+        firstTextValue(doc.dcdescription) || firstTextValue(doc.description);
+      const year = firstTextValue(doc.dcyear) || firstTextValue(doc.year);
+      results.push({
+        title: decodeSearchText(title),
+        url,
+        snippet: `${decodeSearchText(abstract)}${year ? ` (${year})` : ''}`
+          .trim()
+          .slice(0, 300),
+        source: 'base',
+      });
+    }
+    return results.length > 0 ? results : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 需 API Key 的学术通道鉴权失败时给出可排查提示（密钥缺失时根本不会建任务） */
+function warnIfAcademicAuthFailed(engine: string, status: number): void {
+  if (
+    (engine === 'core' || engine === 'base') &&
+    (status === 401 || status === 403)
+  ) {
+    logger.warn(
+      `${engine} 鉴权失败（HTTP ${status}）：请检查 ${engine.toUpperCase()}_API_KEY 是否有效`
+    );
+  }
+}
+
 /** 把 OpenAlex 的倒排摘要还原成可读文本（只取前 300 字） */
 function reconstructOpenAlexAbstract(index: unknown): string {
   if (!index || typeof index !== 'object') return '';
@@ -783,8 +911,7 @@ export class WebSearchTool extends BaseTool {
                 url: buildCoreUrl(query, maxResults),
                 accept: 'application/json',
                 headers: { Authorization: `Bearer ${coreApiKey}` },
-                parse: (text: string) =>
-                  this.parseCoreResults(text, maxResults),
+                parse: (text: string) => parseCoreResults(text, maxResults),
               },
             ]
           : []),
@@ -794,8 +921,7 @@ export class WebSearchTool extends BaseTool {
                 engine: 'base',
                 url: buildBaseUrl(query, maxResults, baseApiKey),
                 accept: 'application/json',
-                parse: (text: string) =>
-                  this.parseBaseResults(text, maxResults),
+                parse: (text: string) => parseBaseResults(text, maxResults),
               },
             ]
           : []),
@@ -828,6 +954,7 @@ export class WebSearchTool extends BaseTool {
                 signal: controller.signal,
               });
               if (!response.ok) {
+                warnIfAcademicAuthFailed(task.engine, response.status);
                 return {
                   engine: task.engine,
                   kind: 'http' as const,
@@ -1158,112 +1285,6 @@ export class WebSearchTool extends BaseTool {
       });
     } finally {
       clearTimeout(timer);
-    }
-  }
-
-  /** 解析 CORE v3 JSON（P3；需 `CORE_API_KEY`） */
-  private parseCoreResults(
-    json: string,
-    maxResults: number
-  ): SearchResult[] | null {
-    try {
-      const data = JSON.parse(json) as {
-        results?: Array<Record<string, unknown>>;
-      };
-      if (!Array.isArray(data.results)) return null;
-      const results: SearchResult[] = [];
-      for (const item of data.results) {
-        if (results.length >= maxResults) break;
-        const title = typeof item.title === 'string' ? item.title : '';
-        const doi = typeof item.doi === 'string' ? item.doi : '';
-        const downloadUrl =
-          typeof item.downloadUrl === 'string' ? item.downloadUrl : '';
-        const id =
-          typeof item.id === 'string' || typeof item.id === 'number'
-            ? String(item.id)
-            : '';
-        const url =
-          downloadUrl ||
-          (doi
-            ? `https://doi.org/${doi}`
-            : id
-              ? `https://core.ac.uk/works/${id}`
-              : '');
-        if (!title || !url) continue;
-        const abstract = typeof item.abstract === 'string' ? item.abstract : '';
-        const year =
-          typeof item.yearPublished === 'number'
-            ? ` (${item.yearPublished})`
-            : '';
-        results.push({
-          title,
-          url,
-          snippet: `${abstract}${year}`.trim().slice(0, 300),
-          source: 'core',
-        });
-      }
-      return results.length > 0 ? results : null;
-    } catch {
-      return null;
-    }
-  }
-
-  /** 解析 BASE JSON（P3；需 `BASE_API_KEY`；字段名按 BASE 的 DC 映射保守解析） */
-  private parseBaseResults(
-    json: string,
-    maxResults: number
-  ): SearchResult[] | null {
-    try {
-      const root = JSON.parse(json) as Record<string, unknown>;
-      const response = (root.response ?? root) as Record<string, unknown>;
-      const docs = response.docs ?? root.docs;
-      if (!Array.isArray(docs)) return null;
-      const results: SearchResult[] = [];
-      for (const raw of docs) {
-        if (results.length >= maxResults) break;
-        if (!raw || typeof raw !== 'object') continue;
-        const doc = raw as Record<string, unknown>;
-        const rawTitle = Array.isArray(doc.title) ? doc.title[0] : doc.title;
-        const title = typeof rawTitle === 'string' ? rawTitle : '';
-        const identifiers = Array.isArray(doc.dcidentifier)
-          ? doc.dcidentifier
-          : typeof doc.dcidentifier === 'string'
-            ? [doc.dcidentifier]
-            : [];
-        const url = identifiers.find(
-          (value): value is string =>
-            typeof value === 'string' && /^https?:\/\//i.test(value)
-        );
-        if (!title || !url) continue;
-        const descriptions = Array.isArray(doc.dcdescription)
-          ? doc.dcdescription
-          : typeof doc.dcdescription === 'string'
-            ? [doc.dcdescription]
-            : [];
-        const abstract =
-          descriptions.find(
-            (value): value is string => typeof value === 'string'
-          ) ?? '';
-        const years = Array.isArray(doc.dcyear)
-          ? doc.dcyear
-          : typeof doc.dcyear === 'string'
-            ? [doc.dcyear]
-            : [];
-        const year =
-          years.find((value): value is string => typeof value === 'string') ??
-          '';
-        results.push({
-          title,
-          url,
-          snippet: `${abstract}${year ? ` (${year})` : ''}`
-            .trim()
-            .slice(0, 300),
-          source: 'base',
-        });
-      }
-      return results.length > 0 ? results : null;
-    } catch {
-      return null;
     }
   }
 

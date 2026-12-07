@@ -12,7 +12,7 @@
  * - **可重放**：同会话同轮同类 ⇒ 候选 id 相同（{@link computeLearningCandidateId}），重复扫描幂等。
  */
 
-import type { LiriEvent } from '@modules/session/types/events';
+import type { LiriEvent, LiriEventType } from '@modules/session/types/events';
 import type { LiriEventMap } from '@modules/session/types/eventPayloads';
 import {
   attributeBadcase,
@@ -26,6 +26,21 @@ import {
 
 /** 单次扫描单会话最多产出的候选数（防一次刷屏；超出的低分轮按分数升序截断） */
 export const LEARNING_SCAN_MAX_CANDIDATES = 20;
+
+/** 扫描时读取的事件类型（最小面；水位由 `turn/quality` 决定） */
+export const LEARNING_SCAN_EVENT_TYPES: LiriEventType[] = [
+  'user/message',
+  'turn/start',
+  'assistant/tool_call',
+  'tool/result',
+  'turn/quality',
+];
+
+/** 单会话读取上限（覆盖数轮；与 U4 评估器的 1000 同量级） */
+export const LEARNING_SCAN_EVENTS_PER_SESSION = 1000;
+
+/** 默认扫描会话数 */
+export const LEARNING_SCAN_DEFAULT_SESSIONS = 5;
 
 /** 扫描参数 */
 export interface BuildLearningCandidatesOptions {

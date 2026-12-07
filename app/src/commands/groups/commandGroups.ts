@@ -6,8 +6,8 @@
  * 个内置命令（+ 运行期技能命令），其中 14 个是与工具同名的"影子命令"。
  *
  * 落地口径（用户 2026-10-30 裁定）：
- * - **务实 27 个顶层** = 9 个分组父命令（`help` / `git` / `session` / `usage` / `config` /
- *   `setup` / `diagnose` / `work` / `media`）+ 18 个独立命令（`KEEP_TOP_LEVEL`，含 3 个
+ * - **务实 32 个顶层** = 9 个分组父命令（`help` / `git` / `session` / `usage` / `config` /
+ *   `setup` / `diagnose` / `work` / `media`）+ 24 个独立命令（`KEEP_TOP_LEVEL`，含 3 个
  *   不能分组的 prompt 型：`branch` / `diff` / `commit-push-pr`）；
  * - 其余命令**照常注册、照常可执行**，只是 `isHidden: true`（不出现在 `/help` 与补全里）；
  * - 每个被隐藏的命令都必须能经「`/分组 <子命令>`」到达（本表 `subcommands`），
@@ -185,7 +185,7 @@ export const COMMAND_GROUPS: Readonly<Record<string, CommandGroupSpec>> = {
 /**
  * **独立保留**的顶层命令（2026-10-30 用户裁定：务实收敛）。
  *
- * = 9 个分组父命令（含 `help`）+ 下列 20 个（含 `help` 自身去重后共 29 个顶层面）。
+ * = 9 个分组父命令（含 `help`）+ 下列 24 个（含 `help` 自身去重后共 32 个顶层面）。
  * 其中 `branch` / `diff` / `commit-push-pr` 是 **prompt 型**命令（依赖
  * `expandPromptCommand()` 按名字注入）⇒ 不能进分组，只能保留为顶层。
  */
@@ -204,6 +204,8 @@ export const KEEP_TOP_LEVEL: readonly string[] = [
   'sop',
   // M1（2026-11-15）：学习候选（低分轮归因；只读 + 拒绝，顶层与 sop 并列）
   'learn',
+  // P0（2026-12-07）：教训台账（与 learn 同属学习面，顶层）
+  'lesson',
   // 2026-11-15：编排模式决策只读统计（与 learn 同属观测面，顶层）
   'patterns',
   'copy',

@@ -697,6 +697,17 @@ export const learnCommand: Command = {
   load: loadDefault('./learn/Learn.js'),
 };
 
+/** 教训台账（P0，2026-12-07）：候选 → 教训草稿；只落库不注入 */
+export const lessonCommand: Command = {
+  type: 'local',
+  name: 'lesson',
+  description: '教训台账（P0：只落库不注入）',
+  aliases: ['lessons'],
+  argumentHint:
+    '[list] [scan [会话数]] [show <id>] [set <id> --correction "…"] [enable <id>] [disable <id>] [delete <id>]',
+  load: loadDefault('./lesson/Lesson.js'),
+};
+
 /** 编排模式决策只读统计（2026-11-15）：`verify` 意图命中会话数 = 登记表 §2 #11 判据① */
 export const patternsCommand: Command = {
   type: 'local',

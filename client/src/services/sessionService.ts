@@ -469,6 +469,24 @@ function flattenSession<S extends Session | null>(session: S): S {
  * @param title 会话标题
  * @param options 可选：绑定模型ID、工作空间ID
  */
+/** 消息全文搜索命中（/v1/sessions/messages/search） */
+export interface MessageSearchHit {
+  id: string;
+  sessionId?: string;
+  messageId?: string;
+  title: string;
+  content: string;
+  snippet: string;
+  score: number;
+  timestamp: number;
+}
+
+/** 消息全文搜索元信息（meta=1 时返回） */
+export interface MessageSearchMeta {
+  skippedShards: number;
+  timedOut: boolean;
+}
+
 export const sessionService = {
   /**
    * 列出会话。
@@ -524,17 +542,7 @@ export const sessionService = {
     q: string,
     limit?: number,
     opts?: { moduleType?: string },
-  ): Promise<
-    Array<{
-      id: string;
-      sessionId?: string;
-      title: string;
-      content: string;
-      snippet: string;
-      score: number;
-      timestamp: number;
-    }>
-  > => {
+  ): Promise<MessageSearchHit[]> => {
     return getOTelTracing().asyncWrap(
       "services:session:searchMessages",
       async () => {
@@ -542,18 +550,44 @@ export const sessionService = {
         if (limit) params.set("limit", String(limit));
         // N-66：作用域下推 —— 仅侧栏传（当前模块）；全局搜索不传 ⇒ 保持跨模块语义
         if (opts?.moduleType) params.set("moduleType", opts.moduleType);
-        const res = await apiHttp.get<
-          Array<{
-            id: string;
-            sessionId?: string;
-            title: string;
-            content: string;
-            snippet: string;
-            score: number;
-            timestamp: number;
-          }>
-        >(`${ENDPOINTS.session.messagesSearch}?${params.toString()}`);
+        const res = await apiHttp.get<MessageSearchHit[]>(
+          `${ENDPOINTS.session.messagesSearch}?${params.toString()}`,
+        );
         if (res.ok) return res.data ?? [];
+        throw new Error(
+          res.error?.message ?? i18n.t("chat.searchMessagesFailed"),
+        );
+      },
+    );
+  },
+
+  /**
+   * 全文搜索历史消息（带元信息）
+   * 2026-12-07：`meta=1` ⇒ 后端返回 `{results, meta}`，UI 可提示“部分结果”。
+   */
+  searchMessagesWithMeta: (
+    q: string,
+    limit?: number,
+    opts?: { moduleType?: string },
+  ): Promise<{ results: MessageSearchHit[]; meta: MessageSearchMeta }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:searchMessagesWithMeta",
+      async () => {
+        const params = new URLSearchParams({ q, meta: "1" });
+        if (limit) params.set("limit", String(limit));
+        if (opts?.moduleType) params.set("moduleType", opts.moduleType);
+        const res = await apiHttp.get<{
+          results: MessageSearchHit[];
+          meta: MessageSearchMeta;
+        }>(`${ENDPOINTS.session.messagesSearch}?${params.toString()}`);
+        if (res.ok) {
+          return (
+            res.data ?? {
+              results: [],
+              meta: { skippedShards: 0, timedOut: false },
+            }
+          );
+        }
         throw new Error(
           res.error?.message ?? i18n.t("chat.searchMessagesFailed"),
         );

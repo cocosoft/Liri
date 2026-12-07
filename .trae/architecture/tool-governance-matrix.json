@@ -2053,9 +2053,9 @@
       },
       "sandboxLevel": "none",
       "risk": {
-        "declared": null,
+        "declared": "read",
         "derived": "read",
-        "source": "derived:effects"
+        "source": "declared:dynamic"
       },
       "readOnly": true,
       "destructive": false,

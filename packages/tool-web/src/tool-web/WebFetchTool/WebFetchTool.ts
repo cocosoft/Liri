@@ -8,7 +8,10 @@ import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
 
 import { z } from 'zod';
 import { BaseTool } from '@openliri/tool-base';
-import { ToolTag } from '@openliri/infra/utils/toolContract/Tool';
+import {
+  ToolTag,
+  type ToolRiskClass,
+} from '@openliri/infra/utils/toolContract/Tool';
 import type {
   ToolResult,
   ToolUseContext,
@@ -188,6 +191,20 @@ export class WebFetchTool extends BaseTool {
       return { result: false, message: `WebFetch输入验证失败: ${errors}` };
     }
     return { result: true };
+  }
+
+  /**
+   * 2026-12-07：显式声明三种形态的风险，避免 `saveToFile` / 非 GET 落到 `undeclared`
+   *（`undeclared` 的语义是“每次调用都询问”，对研究场景过吵）。
+   * - 非 GET：可能有外部副作用 → external（优先于本地保存，保守取更高风险）
+   * - saveToFile：写 downloads + FileRegistry → write
+   * - GET/HEAD/OPTIONS：只读 → read
+   */
+  override riskClassFor(input: Record<string, unknown>): ToolRiskClass {
+    const method = String(input?.method ?? 'GET').toUpperCase();
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) return 'external';
+    if (input?.saveToFile === true) return 'write';
+    return 'read';
   }
 
   override isReadOnly(input?: Record<string, unknown>): boolean {

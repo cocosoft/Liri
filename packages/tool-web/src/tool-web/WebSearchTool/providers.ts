@@ -28,7 +28,14 @@ export interface SearchResult {
   url: string;
   snippet: string;
   source?: string;
+  /** 注意：当前两个生产通道均未解析该字段；模型出参已不再声明（2026-12-07） */
   publishedDate?: string;
+  /** P1-6：fetchTopN>0 时抓取的正文摘录（复用 readability 提取） */
+  contentExcerpt?: string;
+  /** P2-12 证据账本：跳转前的原始链接（保留可回溯性） */
+  originalUrl?: string;
+  /** P2-12 证据账本：本次检索/抓取时间（ISO 8601） */
+  fetchedAt?: string;
   rank?: number;
 }
 
@@ -110,6 +117,13 @@ const PROVIDER_CONFIGS: Record<SearchProvider, ProviderConfig> = {
   },
 };
 
+/**
+ * 多 Provider 搜索管理器。
+ *
+ * @deprecated 2026-12-07：当前 `WebSearchTool` **未调用**本管理器（生产通道为
+ * DDG/Bing 直连）。保留用于 P1「多 Provider 并行 + RRF 融合」接线；接线前请勿
+ * 据此判断线上搜索能力（Google/Brave/SearXNG 目前是死代码）。
+ */
 export class SearchProviderManager {
   private apiKeys: Partial<Record<SearchProvider, string>>;
   private defaultProvider: SearchProvider;

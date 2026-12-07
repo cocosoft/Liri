@@ -4,6 +4,8 @@ import SessionTitle from "./SessionTitle";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useRootStore } from "../../stores/root-store";
 import { useNavigationStore } from "../../stores/navigationStore";
+import { useChatInspectorStore } from "../../stores/chatInspectorStore";
+import { useKnowledgeStore } from "../../stores/knowledgeStore";
 import type { AppPage } from "../../stores/navigationStore";
 import { getModuleMeta } from "../../stores/root-store/moduleRegistry";
 import { fileService } from "../../services/fileService";
@@ -23,6 +25,8 @@ type SearchResultSession = Session & { moduleType?: string };
 type MessageSearchResult = {
   id: string;
   sessionId?: string;
+  /** 原始消息 id（FTS 文档 id 是 `msg_<messageId>`，跳转定位需要裸 id） */
+  messageId?: string;
   title: string;
   content: string;
   snippet: string;
@@ -83,14 +87,15 @@ export default function GlobalSearchModal({
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [sessionResults, setSessionResults] = useState<SearchResultSession[]>(
-    [],
-  );
   const [fileResults, setFileResults] = useState<FileRegistryRecord[]>([]);
   const [knowledgeResults, setKnowledgeResults] = useState<KnowledgeItem[]>([]);
   const [messageResults, setMessageResults] = useState<MessageSearchResult[]>(
     [],
   );
+  const [messageSearchMeta, setMessageSearchMeta] = useState<{
+    skippedShards: number;
+    timedOut: boolean;
+  } | null>(null);
   const [searching, setSearching] = useState(false);
   // M4 修复：请求序号，旧请求晚返回时丢弃（防抖竞态）
   const searchSeqRef = useRef(0);
@@ -103,19 +108,44 @@ export default function GlobalSearchModal({
     () => Object.values(sessionsRecord),
     [sessionsRecord],
   );
+  // 会话标题命中是**纯客户端过滤**：不参与远程防抖，流式期间 session 列表更新也能即时反映
+  const sessionResults = useMemo<SearchResultSession[]>(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return allSessions
+      .filter((s) => s.title?.toLowerCase().includes(q))
+      .slice(0, 5)
+      .map(
+        (s) =>
+          ({
+            id: s.id,
+            title: s.title,
+            createdAt: new Date(s.createdAt).toISOString(),
+            updatedAt: new Date(s.updatedAt).toISOString(),
+            messageCount: 0,
+            roundCount: 0,
+            // 携带归属信息：workspaceId（worktree ID）+ moduleType（模块类型，用于跳转）
+            workspaceId: s.workspaceId,
+            moduleType: s.moduleType,
+          }) as SearchResultSession,
+      );
+  }, [allSessions, query]);
   const switchWorkspace = useRootStore((s) => s.switchWorkspace);
   const switchSession = useSessionStore((s) => s.switchSession);
   const setActivePage = useNavigationStore((s) => s.setActivePage);
+  const setPendingFileSearch = useNavigationStore(
+    (s) => s.setPendingFileSearch,
+  );
 
   /** 聚焦输入框 */
   useEffect(() => {
     if (isOpen) {
       // §4.2-4（方案 B）：打开时可预填关键词（`/search 关键词`）；非预填场景传 ""
       setQuery(initialQuery);
-      setSessionResults([]);
       setFileResults([]);
       setKnowledgeResults([]);
       setMessageResults([]);
+      setMessageSearchMeta(null);
       setTimeout(() => inputRef.current?.focus(), 50);
     }
   }, [isOpen, initialQuery]);
@@ -125,116 +155,71 @@ export default function GlobalSearchModal({
     if (!query.trim()) {
       searchSeqRef.current += 1; // 使在途请求全部失效
       setSearching(false);
-      setSessionResults([]);
       setFileResults([]);
       setKnowledgeResults([]);
       setMessageResults([]);
+      setMessageSearchMeta(null);
       return;
     }
 
     const timer = setTimeout(async () => {
       setSearching(true);
-      const q = query.toLowerCase();
+      const q = query.trim();
       const seq = ++searchSeqRef.current;
       // 竞态排查：本次请求序号——若后续"stale:drop"日志与完成日志交错，
       // 说明存在旧请求晚返回覆盖新结果的风险（序号机制应丢弃旧请求）
       logger.info("search:start", { query: q, seq });
 
-      // 1. 客户端过滤所有模块会话标题（SessionHub 全量）
-      //    SessionRecord 有 title 字段，转为 Session-like 结构用于搜索
-      const matchedSessions = allSessions
-        .filter((s) => s.title?.toLowerCase().includes(q))
-        .slice(0, 5);
+      // 2026-12-07：三路远程搜索**并行**（此前串行 await，总延迟 = 三段之和）。
+      // 会话标题命中已改为纯客户端 useMemo，不再参与本次防抖。
+      const [fileOutcome, knowledgeOutcome, messageOutcome] =
+        await Promise.allSettled([
+          fileService.searchFiles({ query: q, limit: 5 }),
+          knowledgeService.search(q),
+          sessionService.searchMessagesWithMeta(q, 20),
+        ]);
+
       if (seq !== searchSeqRef.current) {
-        // 竞态排查：旧请求在"会话过滤"阶段被新请求取代
         logger.info("search:staleDrop", {
           seq,
           current: searchSeqRef.current,
-          stage: "sessions",
+          stage: "all",
         });
         return;
       }
-      setSessionResults(
-        matchedSessions.map(
-          (s) =>
-            ({
-              id: s.id,
-              title: s.title,
-              createdAt: new Date(s.createdAt).toISOString(),
-              updatedAt: new Date(s.updatedAt).toISOString(),
-              messageCount: 0,
-              roundCount: 0,
-              // 携带归属信息：workspaceId（worktree ID）+ moduleType（模块类型，用于跳转）
-              workspaceId: s.workspaceId,
-              moduleType: s.moduleType,
-            }) as SearchResultSession,
-        ),
-      );
 
-      // 2. 异步搜索文件
-      try {
-        const fileRes = await fileService.searchFiles({ query: q, limit: 5 });
-        if (seq !== searchSeqRef.current) {
-          logger.info("search:staleDrop", {
-            seq,
-            current: searchSeqRef.current,
-            stage: "files",
-          });
-          return;
-        }
-        setFileResults(fileRes.items.slice(0, 5));
-      } catch (e) {
-        if (seq !== searchSeqRef.current) return;
-        handleClientError(e, {
+      if (fileOutcome.status === "fulfilled") {
+        setFileResults(fileOutcome.value.items.slice(0, 5));
+      } else {
+        handleClientError(fileOutcome.reason, {
           module: "components:chat:GlobalSearch",
           action: "searchFiles",
         });
         setFileResults([]);
       }
 
-      // 3. 异步搜索知识库
-      try {
-        const kbRes = await knowledgeService.search(q);
-        if (seq !== searchSeqRef.current) {
-          logger.info("search:staleDrop", {
-            seq,
-            current: searchSeqRef.current,
-            stage: "knowledge",
-          });
-          return;
-        }
-        setKnowledgeResults((kbRes as KnowledgeItem[]).slice(0, 5));
-      } catch (e) {
-        if (seq !== searchSeqRef.current) return;
-        handleClientError(e, {
+      if (knowledgeOutcome.status === "fulfilled") {
+        setKnowledgeResults(
+          (knowledgeOutcome.value as KnowledgeItem[]).slice(0, 5),
+        );
+      } else {
+        handleClientError(knowledgeOutcome.reason, {
           module: "components:chat:GlobalSearch",
           action: "searchKnowledge",
         });
         setKnowledgeResults([]);
       }
 
-      // 4. 异步全文搜索历史消息（FTS5 倒排索引）
-      // 2026-09-18：此前只过滤会话标题，搜不到消息内容；接入后端
-      // /v1/sessions/messages/search 后可按消息正文检索历史记录。
-      let msgRes: MessageSearchResult[] = [];
-      try {
-        msgRes = await sessionService.searchMessages(q, 20);
-        if (seq !== searchSeqRef.current) {
-          logger.info("search:staleDrop", {
-            seq,
-            current: searchSeqRef.current,
-            stage: "messages",
-          });
-          return;
-        }
-        setMessageResults(msgRes);
-      } catch (e) {
-        if (seq !== searchSeqRef.current) return;
-        handleClientError(e, {
+      if (messageOutcome.status === "fulfilled") {
+        setMessageResults(messageOutcome.value.results);
+        setMessageSearchMeta(messageOutcome.value.meta);
+      } else {
+        handleClientError(messageOutcome.reason, {
           module: "components:chat:GlobalSearch",
           action: "searchMessages",
         });
         setMessageResults([]);
+        setMessageSearchMeta(null);
       }
 
       // 竞态排查：请求完成（未被新请求取代）——与 search:start 成对出现；
@@ -242,14 +227,24 @@ export default function GlobalSearchModal({
       logger.info("search:complete", {
         query: q,
         seq,
-        sessionCount: matchedSessions.length,
-        messageCount: msgRes.length,
+        fileCount:
+          fileOutcome.status === "fulfilled"
+            ? fileOutcome.value.items.length
+            : 0,
+        knowledgeCount:
+          knowledgeOutcome.status === "fulfilled"
+            ? knowledgeOutcome.value.length
+            : 0,
+        messageCount:
+          messageOutcome.status === "fulfilled"
+            ? messageOutcome.value.results.length
+            : 0,
       });
       setSearching(false);
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [query, allSessions]);
+  }, [query]);
 
   /** M4 修复：扁平化结果列表，供键盘导航定位（顺序 = 会话 → 文件 → 知识库 → 消息） */
   const items = useMemo<readonly SearchItem[]>(
@@ -355,17 +350,43 @@ export default function GlobalSearchModal({
     };
   };
 
-  /** 点击文件结果：跳转文件页面 */
+  /** 点击文件结果：带着关键词跳到文件页（文件页消费 pendingFileSearch） */
   const handleFileClick = useCallback(() => {
+    setPendingFileSearch(query.trim() || null);
     setActivePage("files");
     onClose();
-  }, [setActivePage, onClose]);
+  }, [query, setPendingFileSearch, setActivePage, onClose]);
 
-  /** 点击知识库结果：跳转知识库页面 */
+  /** 点击知识库结果：带着关键词跳到知识库页 */
   const handleKnowledgeClick = useCallback(() => {
+    useKnowledgeStore.getState().setSearch({ query: query.trim() });
     setActivePage("knowledge");
     onClose();
-  }, [setActivePage, onClose]);
+  }, [query, setActivePage, onClose]);
+
+  /** 点击消息结果：切换会话后滚动并高亮命中消息（虚拟列表内部定位） */
+  const handleMessageClick = useCallback(
+    async (message: MessageSearchResult) => {
+      if (!message.sessionId) {
+        handleFileClick();
+        return;
+      }
+      await handleSessionClick({
+        id: message.sessionId,
+        title: message.title,
+        createdAt: new Date(message.timestamp).toISOString(),
+        updatedAt: new Date(message.timestamp).toISOString(),
+        messageCount: 0,
+        roundCount: 0,
+      } as SearchResultSession);
+      // FTS 文档 id 形如 `msg_<messageId>`；优先用后端返回的裸 id，回退剥离前缀
+      const messageId = message.messageId ?? message.id.replace(/^msg_/, "");
+      if (messageId) {
+        useChatInspectorStore.getState().setHighlightedRoundId(messageId);
+      }
+    },
+    [handleFileClick, handleSessionClick],
+  );
 
   /** M4 修复：Escape 关闭 + ↑↓ 导航 + Enter 打开（此前提示存在但未实现） */
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -387,18 +408,7 @@ export default function GlobalSearchModal({
       if (item.kind === "session") void handleSessionClick(item.session);
       else if (item.kind === "file") handleFileClick();
       else if (item.kind === "message") {
-        if (item.message.sessionId) {
-          void handleSessionClick({
-            id: item.message.sessionId,
-            title: item.message.title,
-            createdAt: new Date(item.message.timestamp).toISOString(),
-            updatedAt: new Date(item.message.timestamp).toISOString(),
-            messageCount: 0,
-            roundCount: 0,
-          } as SearchResultSession);
-        } else {
-          handleFileClick();
-        }
+        void handleMessageClick(item.message);
       } else handleKnowledgeClick();
     }
   };
@@ -410,7 +420,11 @@ export default function GlobalSearchModal({
     fileResults.length > 0 ||
     knowledgeResults.length > 0 ||
     messageResults.length > 0;
-  const noResults = !searching && query && !hasResults;
+  const partialMessageSearch =
+    !!messageSearchMeta?.timedOut ||
+    (messageSearchMeta?.skippedShards ?? 0) > 0;
+  const noResults =
+    !searching && !!query && !hasResults && !partialMessageSearch;
 
   return (
     <>
@@ -585,11 +599,19 @@ export default function GlobalSearchModal({
             )}
 
             {/* 消息结果（FTS5 全文搜索，2026-09-18 新增） */}
-            {messageResults.length > 0 && (
+            {(messageResults.length > 0 ||
+              messageSearchMeta?.timedOut ||
+              (messageSearchMeta?.skippedShards ?? 0) > 0) && (
               <div>
                 <div className="px-4 py-2 text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider border-t border-gray-100 dark:border-gray-700">
                   {t("chat.messages")}
                 </div>
+                {(messageSearchMeta?.timedOut ||
+                  (messageSearchMeta?.skippedShards ?? 0) > 0) && (
+                  <div className="px-4 pb-1 text-[11px] text-amber-600 dark:text-amber-400">
+                    {t("chat.searchPartialResults")}
+                  </div>
+                )}
                 {messageResults.map((msg, i) => {
                   const globalIdx =
                     sessionResults.length +
@@ -601,18 +623,7 @@ export default function GlobalSearchModal({
                     <button
                       key={msg.id || i}
                       onClick={() => {
-                        if (msg.sessionId) {
-                          void handleSessionClick({
-                            id: msg.sessionId,
-                            title: msg.title,
-                            createdAt: new Date(msg.timestamp).toISOString(),
-                            updatedAt: new Date(msg.timestamp).toISOString(),
-                            messageCount: 0,
-                            roundCount: 0,
-                          } as SearchResultSession);
-                        } else {
-                          handleFileClick();
-                        }
+                        void handleMessageClick(msg);
                       }}
                       onMouseEnter={() => setActiveIndex(globalIdx)}
                       className={`w-full flex items-start gap-3 px-4 py-2.5 text-left transition-colors ${

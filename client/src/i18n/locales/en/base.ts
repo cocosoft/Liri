@@ -469,6 +469,8 @@ const enBase = {
     sessionListFailed:
       "Failed to load sessions: neither HTTP nor Tauri is available",
     searchMessagesFailed: "Failed to search messages",
+    searchPartialResults:
+      "Partial results: the search timed out or some index shards were unavailable; showing collected hits.",
     createSessionUnavailable:
       "Unable to create session: the backend service is unavailable",
     branchCreateFailed: "Failed to create branch",

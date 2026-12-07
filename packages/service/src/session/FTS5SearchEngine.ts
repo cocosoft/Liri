@@ -43,6 +43,12 @@ export interface FTSSearchResult {
   snippet: string;
 }
 
+/** 检索元信息（2026-12-07）：超时 / 坏片跳过的如实读数，供 UI 提示"部分结果" */
+export interface FTSSearchMeta {
+  skippedShards: number;
+  timedOut: boolean;
+}
+
 /**
  * FTS5 搜索配置
  *
@@ -222,11 +228,26 @@ export class FTS5SearchEngine {
     query: string,
     options: FTSSearchOptions = {}
   ): Promise<FTSSearchResult[]> {
+    return (await this.searchWithMeta(query, options)).results;
+  }
+
+  /**
+   * 全文搜索（带元信息）
+   *
+   * 与 {@link search} 结果一致，额外返回 `skippedShards` / `timedOut`：
+   * 全局扇出超时或坏片跳过时，UI 可据此提示"这是部分结果"，而不是让用户误读为零命中。
+   */
+  async searchWithMeta(
+    query: string,
+    options: FTSSearchOptions = {}
+  ): Promise<{ results: FTSSearchResult[]; meta: FTSSearchMeta }> {
     const tokens = tokenize(query);
-    if (tokens.length === 0) return [];
+    if (tokens.length === 0) {
+      return { results: [], meta: { skippedShards: 0, timedOut: false } };
+    }
     const limit = options.limit ?? this.config.maxResults;
 
-    const { items, skipped } = await this.collectFromShards(
+    const { items, skipped, timedOut } = await this.collectFromShards(
       options.sessionIds ?? null,
       (data) => this.scoreShard(data, tokens, options),
       options.fanout
@@ -243,7 +264,10 @@ export class FTS5SearchEngine {
     if (skipped > 0) {
       logger.warn('FTS 检索跳过不可用分片（待重建）', { skipped });
     }
-    return items.slice(0, limit);
+    return {
+      results: items.slice(0, limit),
+      meta: { skippedShards: skipped, timedOut },
+    };
   }
 
   /**
@@ -418,7 +442,7 @@ export class FTS5SearchEngine {
     sessionIds: Iterable<string> | null,
     perShard: (data: FTSShardData) => R[],
     fanout?: { concurrency?: number; timeoutMs?: number }
-  ): Promise<{ items: R[]; skipped: number }> {
+  ): Promise<{ items: R[]; skipped: number; timedOut: boolean }> {
     const known = await this.store.knownShardIds();
     const scoped = sessionIds === null ? null : new Set(sessionIds);
     const targets = (
@@ -454,14 +478,15 @@ export class FTS5SearchEngine {
       )
     );
 
-    if (cursor < targets.length) {
+    const timedOut = cursor < targets.length;
+    if (timedOut) {
       logger.warn('FTS 扇出检索超时，已返回部分结果', {
         scanned: cursor,
         total: targets.length,
         timeoutMs,
       });
     }
-    return { items, skipped };
+    return { items, skipped, timedOut };
   }
 
   /**

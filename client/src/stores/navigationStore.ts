@@ -40,10 +40,13 @@ type NavigateFn = (path: string) => void;
 export interface NavigationStore {
   activePage: AppPage;
   _navigate: NavigateFn | null;
+  /** 全局搜索点击文件结果时携带的关键词（文件页消费一次后清空） */
+  pendingFileSearch: string | null;
 
   setActivePage: (page: AppPage) => void;
   /** 仅同步状态，不触发导航（URL → activePage 方向，避免抹掉 query） */
   syncActivePage: (page: AppPage) => void;
+  setPendingFileSearch: (query: string | null) => void;
   _setNavigate: (fn: NavigateFn) => void;
 }
 
@@ -52,6 +55,7 @@ export interface NavigationStore {
 export const useNavigationStore = create<NavigationStore>((set, get) => ({
   activePage: "home",
   _navigate: null,
+  pendingFileSearch: null,
 
   /** 设置当前活跃页面并触发路由导航 */
   setActivePage: (page) => {
@@ -66,6 +70,8 @@ export const useNavigationStore = create<NavigationStore>((set, get) => ({
   syncActivePage: (page) => {
     set({ activePage: page });
   },
+
+  setPendingFileSearch: (query) => set({ pendingFileSearch: query }),
 
   /** 注入路由导航函数（由 App.tsx 在 useEffect 中调用） */
   _setNavigate: (fn) => set({ _navigate: fn }),

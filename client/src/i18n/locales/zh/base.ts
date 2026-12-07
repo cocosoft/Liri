@@ -455,6 +455,8 @@ const zhBase = {
     fastModeUpdateFailed: "快速模式切换失败",
     sessionListFailed: "获取会话列表失败：HTTP 与 Tauri 均不可用",
     searchMessagesFailed: "搜索消息失败",
+    searchPartialResults:
+      "部分结果：检索超时或部分索引暂不可用，已返回已收集的命中",
     createSessionUnavailable: "无法创建会话：后端服务不可用",
     branchCreateFailed: "分支创建失败",
     batchDeleteSessionsFailed: "批量删除会话失败",

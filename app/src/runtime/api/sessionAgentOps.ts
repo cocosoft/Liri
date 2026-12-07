@@ -1085,6 +1085,7 @@ export class SessionAgentOps {
     Array<{
       id: string;
       sessionId?: string;
+      messageId?: string;
       title: string;
       content: string;
       snippet: string;
@@ -1092,25 +1093,58 @@ export class SessionAgentOps {
       timestamp: number;
     }>
   > {
+    return (
+      await this.searchMessagesFTSWithMeta(query, limit, allowedSessionIds)
+    ).results;
+  }
+
+  /**
+   * 全文搜索消息（带元信息）
+   *
+   * 2026-12-07：返回 `skippedShards` / `timedOut`，供 HTTP 层与 UI 如实提示部分结果。
+   */
+  async searchMessagesFTSWithMeta(
+    query: string,
+    limit?: number,
+    allowedSessionIds?: Set<string>
+  ): Promise<{
+    results: Array<{
+      id: string;
+      sessionId?: string;
+      messageId?: string;
+      title: string;
+      content: string;
+      snippet: string;
+      score: number;
+      timestamp: number;
+    }>;
+    meta: { skippedShards: number; timedOut: boolean };
+  }> {
     const gateway = this.deps.getChatManager().getSessionGateway();
     // N-66：`allowedSessionIds` 由调用方（HTTP handler 按 moduleType 算好）下推，
     // 谓词在 FTS 引擎内生效 ⇒ 见 SessionGateway.searchMessagesFTS 的说明
-    const results = await gateway.searchMessagesFTS(
+    const { results, meta } = await gateway.searchMessagesFTSWithMeta(
       query,
       undefined,
       limit ?? 10,
       allowedSessionIds
     );
-    return results.map((r) => ({
-      id: r.document.id,
-      sessionId: (r.document.metadata as Record<string, unknown> | undefined)
-        ?.sessionId as string | undefined,
-      title: r.document.title,
-      content: r.document.content,
-      snippet: r.snippet,
-      score: r.score,
-      timestamp: r.document.timestamp,
-    }));
+    return {
+      results: results.map((r) => ({
+        id: r.document.id,
+        sessionId: (r.document.metadata as Record<string, unknown> | undefined)
+          ?.sessionId as string | undefined,
+        // 2026-12-07：返回裸消息 id，供前端全局搜索点击后滚动定位到命中消息
+        messageId: (r.document.metadata as Record<string, unknown> | undefined)
+          ?.messageId as string | undefined,
+        title: r.document.title,
+        content: r.document.content,
+        snippet: r.snippet,
+        score: r.score,
+        timestamp: r.document.timestamp,
+      })),
+      meta,
+    };
   }
 
   /** 轻量列出会话元数据 — 只读文件头 64KB，不加载完整会话（P2：含作用域字段） */

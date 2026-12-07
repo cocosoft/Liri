@@ -103,7 +103,7 @@
 | `trace_recording` | none | none | — / read / derived:effects | yes | — | — | — | pass |
 | `video_analysis` | none | none | — / read / derived:effects | yes | — | — | — | pass |
 | `video_display` | none | none | — / read / derived:effects | yes | — | — | — | pass |
-| `web_fetch` | none | none | — / read / derived:effects | yes | 500000 | — | — | pass |
+| `web_fetch` | none | none | read / read / declared:dynamic | yes | 500000 | — | — | pass |
 | `web_search` | none | none | — / read / derived:effects | yes | 100000 | — | — | pass |
 | `get_tool_result` | none | none | read / read / declared:module | yes | — | — | — | pass |
 | `list_tool_calls` | none | none | read / read / declared:module | yes | — | — | — | pass |

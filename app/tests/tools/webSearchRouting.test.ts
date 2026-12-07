@@ -1,0 +1,148 @@
+/**
+ * WebSearch 区域/语言路由回归（2026-12-07）
+ *
+ * 真机背景（session_mxc03qo0310bf4e002）：西里尔蒙古语查询在默认 `zh-CN` 下被映射成
+ * `kl=cn-zh`，返回影视站与无关站点。这里锁定「区域由查询文字体系决定」的两条根因修复。
+ */
+import { describe, expect, it } from 'bun:test';
+import {
+  buildArxivSearchUrl,
+  buildBaseUrl,
+  buildCoreUrl,
+  buildCrossrefUrl,
+  buildOpenAlexUrl,
+  buildSemanticScholarUrl,
+  expandQueryVariants,
+  mergeRankedResults,
+  resolveBingLanguage,
+  resolveDuckDuckGoRegion,
+  resolveSearchQueries,
+} from '@openliri/tool-web/WebSearchTool/WebSearchTool';
+import { resolveCitationUrl } from '@openliri/tool-web/WebSearchTool/citationRedirect';
+
+describe('WebSearch 区域/语言路由', () => {
+  it('西里尔查询不再被默认 zh-CN 劫持到中文区', () => {
+    const query = 'Их Монгол Улс судалгаа';
+    expect(resolveDuckDuckGoRegion('zh-CN', query)).toBe('wt-wt');
+    expect(resolveBingLanguage('zh-CN', query)).toBeNull();
+  });
+
+  it('拉丁查询 + 默认中文同样不塞中文区', () => {
+    const query = 'Yuan dynasty historiography';
+    expect(resolveDuckDuckGoRegion('zh-CN', query)).toBe('wt-wt');
+    expect(resolveBingLanguage('zh-CN', query)).toBe('en-US');
+  });
+
+  it('汉字/日文/韩文按文字体系选择区域', () => {
+    expect(resolveDuckDuckGoRegion('zh-CN', '元史研究')).toBe('cn-zh');
+    expect(resolveDuckDuckGoRegion('zh-CN', '元朝の研究')).toBe('jp-jp');
+    expect(resolveDuckDuckGoRegion('zh-CN', '원나라 연구')).toBe('kr-kr');
+  });
+});
+
+describe('citationRedirect — Bing ck/a 解码', () => {
+  it('把 ck/a 包装链接解成真实地址', () => {
+    const target = 'https://example.com/paper?id=1';
+    const b64 = Buffer.from(target)
+      .toString('base64')
+      .replace(/=+$/, '')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_');
+    const wrapped = `https://www.bing.com/ck/a?!&&p=abc&u=a1${b64}`;
+    expect(resolveCitationUrl(wrapped).resolvedUrl).toBe(target);
+  });
+});
+
+describe('WebSearch P1 — 并行多引擎 / 学术通道', () => {
+  it('RRF 融合：多引擎命中的 URL 去重并排在单引擎结果之前', () => {
+    const merged = mergeRankedResults(
+      [
+        {
+          engine: 'duckduckgo',
+          results: [
+            { title: 'A', url: 'https://a.com/x', snippet: '', source: 'ddg' },
+            { title: 'B', url: 'https://b.com/', snippet: '', source: 'ddg' },
+          ],
+        },
+        {
+          engine: 'bing',
+          results: [
+            {
+              title: 'B',
+              url: 'https://www.b.com',
+              snippet: '',
+              source: 'bing',
+            },
+            { title: 'C', url: 'https://c.com/', snippet: '', source: 'bing' },
+          ],
+        },
+      ],
+      10
+    );
+    expect(merged.map((r) => r.title)).toEqual(['B', 'A', 'C']);
+    expect(merged[0].source).toBe('bing');
+    expect(merged[0].rank).toBe(1);
+  });
+
+  it('学术通道 URL 带上查询与条数限制', () => {
+    const openAlex = new URL(buildOpenAlexUrl('元史', 10));
+    expect(openAlex.searchParams.get('search')).toBe('元史');
+    expect(openAlex.searchParams.get('per-page')).toBe('10');
+
+    const arxiv = new URL(buildArxivSearchUrl('Yuan dynasty', 10));
+    expect(arxiv.searchParams.get('search_query')).toBe('all:Yuan dynasty');
+    expect(arxiv.searchParams.get('max_results')).toBe('10');
+
+    const crossref = new URL(buildCrossrefUrl('元史', 10));
+    expect(crossref.searchParams.get('query')).toBe('元史');
+    expect(crossref.searchParams.get('rows')).toBe('10');
+
+    const semanticScholar = new URL(
+      buildSemanticScholarUrl('Yuan dynasty', 10)
+    );
+    expect(semanticScholar.searchParams.get('query')).toBe('Yuan dynasty');
+    expect(semanticScholar.searchParams.get('fields')).toContain('abstract');
+
+    const core = new URL(buildCoreUrl('元史', 10));
+    expect(core.searchParams.get('q')).toBe('元史');
+    expect(core.searchParams.get('limit')).toBe('10');
+
+    const base = new URL(buildBaseUrl('元史', 10, 'secret-key'));
+    expect(base.searchParams.get('func')).toBe('PerformSearch');
+    expect(base.searchParams.get('query')).toBe('元史');
+    expect(base.searchParams.get('format')).toBe('json');
+    expect(base.searchParams.get('apikey')).toBe('secret-key');
+  });
+});
+
+describe('WebSearch P2 — 术语桥', () => {
+  it('西里尔蒙古语查询扩写出中文/英文变体', () => {
+    const variants = expandQueryVariants('Их Монгол Улс судалгаа');
+    expect(variants.length).toBeGreaterThan(1);
+    expect(variants.some((v) => v.includes('Mongolia'))).toBe(true);
+    expect(variants.some((v) => v.includes('蒙古'))).toBe(true);
+  });
+
+  it('无术语命中时只返回原查询', () => {
+    expect(expandQueryVariants('random gibberish')).toEqual([
+      'random gibberish',
+    ]);
+  });
+});
+
+describe('WebSearch P2 — 查询分解', () => {
+  it('子查询去空、去重、最多 5 条（含主查询）', () => {
+    expect(
+      resolveSearchQueries('元史', [
+        '机构',
+        ' 学者 ',
+        '元史',
+        '',
+        '期刊',
+        '会议',
+        '史料',
+      ])
+    ).toEqual(['元史', '机构', '学者', '期刊', '会议']);
+    expect(resolveSearchQueries('元史')).toEqual(['元史']);
+  });
+});

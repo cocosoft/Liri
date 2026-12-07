@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 71,
-    "params": 390
+    "params": 393
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -384,8 +384,11 @@
     "web_fetch.saveToFile": "将抓取内容保存到文件并注册到文件系统",
     "web_fetch.timeout": "超时时间（毫秒）",
     "web_fetch.url": "要获取内容的 URL",
+    "web_search.fetchTopN": "抓取前 N 条结果的正文摘录（0=仅 snippet，1-5=研究级正文）",
     "web_search.language": "结果语言代码（如 \"zh-CN\"、\"en-US\"）",
     "web_search.maxResults": "最大返回结果数",
+    "web_search.queries": "研究级子查询（可选；最多 5 条，与 query 并行检索后 RRF 融合）",
+    "web_search.queries.items": "子查询",
     "web_search.query": "搜索查询关键词",
     "web_search.safeSearch": "启用安全搜索以过滤成人内容",
     "web_search.timeout": "超时时间（毫秒）",

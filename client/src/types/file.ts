@@ -73,6 +73,9 @@ export type FileCategory =
   | "artifact"
   | "notebook";
 
+/** 文件来源：工具产物 / AI 读取 / 项目 sandbox 扫描 */
+export type FileOrigin = "generated" | "read" | "project";
+
 export interface FilePreview {
   path: string;
   name: string;
@@ -96,6 +99,8 @@ export interface FilePreview {
   size?: number;
   /** 音视频文件的静态流 URL（/api/file/stream），供 <audio>/<video> 直接播放 */
   staticUrl?: string;
+  /** 来源标记（缺省按 generated 处理）：用于文件面板区分产物与 AI 读取过的文件 */
+  origin?: FileOrigin;
 }
 
 export interface FileRegistryRecord {

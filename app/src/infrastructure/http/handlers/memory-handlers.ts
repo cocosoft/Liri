@@ -1345,11 +1345,11 @@ export async function handleFileStream(
       return;
     }
 
-    // 安全校验
-    const { isPathWithin, resolvePyappHome } =
-      await import('@openliri/infra/environment');
-    const home = resolvePyappHome();
-    if (!isPathWithin(home, filePath)) {
+    // 安全校验：与 read/preview/html 共用同一白名单。
+    // 2026-12-07 修复：此前只允许 `~/.pyapp` ⇒ 项目 sandbox 内的
+    // docx/xlsx/pptx（OfficePreview 走本接口）与音视频一律 403、无法预览。
+    const { isPathAllowed } = await import('./file-access-handlers');
+    if (!(await isPathAllowed(filePath))) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: { message: 'Access denied' } }));
       return;

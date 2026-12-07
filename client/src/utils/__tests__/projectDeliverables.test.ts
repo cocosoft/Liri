@@ -21,6 +21,10 @@ describe("isDeliverableFile", () => {
     expect(isDeliverableFile("index.html")).toBe(true);
     expect(isDeliverableFile("output/tetris/index.html")).toBe(true);
     expect(isDeliverableFile("output\\报告.docx")).toBe(true);
+    // 旧版 Office 也属于交付产物
+    expect(isDeliverableFile("output/旧报告.doc")).toBe(true);
+    expect(isDeliverableFile("output/旧幻灯片.ppt")).toBe(true);
+    expect(isDeliverableFile("output/旧表格.xls")).toBe(true);
   });
 
   it("输入/过程目录、临时文件、非交付扩展 ⇒ false", () => {

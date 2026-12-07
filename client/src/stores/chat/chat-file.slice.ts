@@ -11,6 +11,12 @@ import { httpLegacy as http } from "@/services/httpClient";
 import { resolveFilePath } from "@/services/filePathResolver";
 import { handleClientError } from "@/utils/handleError";
 import { createLogger } from "@/utils/logger";
+import { READ_TOOLS } from "@/utils/processStats";
+import { isDeliverableFile } from "@/utils/projectDeliverables";
+import {
+  fetchProjectFiles,
+  type ProjectFilesResult,
+} from "@/services/projectArtifactService";
 import { useChatInspectorStore } from "@/stores/chatInspectorStore";
 import { parseToolResultObject } from "./chat-message-shared";
 
@@ -61,6 +67,10 @@ const EXT_TO_TYPE: Record<string, FileType> = {
   ".docx": "docx",
   ".pptx": "pptx",
   ".xlsx": "xlsx",
+  // 旧版 Office：xls 由 SheetJS 直接读取；doc/ppt 由 OfficePreview 给出明确提示
+  ".xls": "xlsx",
+  ".doc": "docx",
+  ".ppt": "pptx",
   // 数据
   ".json": "json",
   ".jsonc": "json",
@@ -206,6 +216,34 @@ export function extractFilePathFromToolCall(toolCall: ToolCall): string | null {
   return null;
 }
 
+/** 是否绝对路径（Windows 盘符 / UNC / POSIX 根） */
+function isAbsoluteFilePath(filePath: string): boolean {
+  return (
+    /^[A-Za-z]:[\\/]/.test(filePath) ||
+    /^\\\\/.test(filePath) ||
+    filePath.startsWith("/")
+  );
+}
+
+/**
+ * 沙箱产物路径补全：`write_project_file` 等工具结果的 `path` 是**相对沙箱**的，
+ * 直接交给 `/api/file/resolve-path` 会按项目根解析而找不到文件
+ * （真机：沙箱内 HTML/图片/Office 产物预览 403 或空白）。
+ * 结果同时带 `sandboxPath` 时先拼成绝对路径，再走既有解析链路。
+ */
+function joinSandboxPath(sandboxPath: string, filePath: string): string {
+  if (isAbsoluteFilePath(filePath)) return filePath;
+  const base = sandboxPath.trim().replace(/[\\/]+$/, "");
+  if (!base) return filePath;
+  const sep = base.includes("\\") ? "\\" : "/";
+  const relative = filePath
+    .trim()
+    .replace(/^\.?[\\/]+/, "")
+    .replace(/[\\/]+/g, sep);
+  if (!relative) return base;
+  return `${base}${sep}${relative}`;
+}
+
 /**
  * 从工具调用结果中提取最精确的文件路径
  * 优先取 result 中的路径（含嵌套 data.filePath），fallback 到 arguments 中的路径
@@ -228,7 +266,17 @@ export function resolveFilePathFromResult(toolCall: ToolCall): string | null {
       (data?.file_path as string) ||
       (data?.outputPath as string) ||
       (data?.output_path as string);
-    if (resultPath && typeof resultPath === "string") return resultPath;
+    if (resultPath && typeof resultPath === "string") {
+      // 2026-12-07：沙箱产物路径是相对 sandboxPath 的，先补全为绝对路径
+      const sandboxPath =
+        (result.sandboxPath as string) ||
+        (result.sandbox_path as string) ||
+        (data?.sandboxPath as string) ||
+        (data?.sandbox_path as string);
+      return typeof sandboxPath === "string" && sandboxPath
+        ? joinSandboxPath(sandboxPath, resultPath)
+        : resultPath;
+    }
   }
 
   // fallback 到 arguments 中的路径
@@ -261,6 +309,8 @@ export function addFilePathsFromBlocks(
           content: "",
           type: inferFileType(filePath),
           size: undefined,
+          // 2026-12-07：按工具语义区分“产物”与“AI 读取过的文件”，文件面板分组展示
+          origin: READ_TOOLS.has(block.toolCall.name) ? "read" : "generated",
         });
         pendingResolves.push({ filePath });
       }
@@ -321,6 +371,41 @@ export function addFilePathsFromBlocks(
   }
 }
 
+/**
+ * 合并项目 sandbox 文件列表（`GET /v1/projects/:projectId/files`）到会话文件。
+ *
+ * 2026-12-07：文件面板此前只收 `tool_call` 结果里的路径 ⇒ 沙箱内由 `bash` 等
+ * 通用写路径产生、或会话开始前就存在的产物不会出现。这里补上项目目录扫描，
+ * 只收录交付类文件（复用 `isDeliverableFile` 口径），避免 `_probe.js` 之类过程文件刷屏。
+ */
+export function mergeProjectFiles(
+  existing: FilePreview[],
+  result: Pick<ProjectFilesResult, "files" | "sandboxPath">,
+): FilePreview[] {
+  const base = result.sandboxPath?.trim();
+  if (!base) return existing;
+  const merged = [...existing];
+  for (const entry of result.files) {
+    const relative = (entry.path || entry.name || "").trim();
+    if (!relative || !isDeliverableFile(relative)) continue;
+    // 只取项目约定产物目录（output/）与根目录产物：避免把 sandbox 指向仓库根时
+    // 把既有 docs/ 文档整批带进会话文件面板。
+    const normalized = relative.replace(/\\/g, "/").replace(/^\.\//, "");
+    if (!normalized.startsWith("output/") && normalized.includes("/")) continue;
+    const absolute = joinSandboxPath(base, relative);
+    if (merged.some((f) => isSameSessionFilePath(f.path, absolute))) continue;
+    merged.push({
+      path: absolute,
+      name: entry.name || extractFileName(absolute),
+      content: "",
+      type: inferFileType(absolute),
+      size: entry.size,
+      origin: "project",
+    });
+  }
+  return merged;
+}
+
 /** File Slice 状态和操作 */
 export interface FileSlice {
   /** 当前预览的文件 */
@@ -342,6 +427,8 @@ export interface FileSlice {
   clearSessionFiles: () => void;
   /** 读取文件内容并添加到预览 */
   readFileToPreview: (filePath: string) => Promise<void>;
+  /** 拉取项目 sandbox 文件列表并合并进会话文件（fail-soft） */
+  syncProjectFiles: (projectId: string) => Promise<void>;
 }
 
 /**
@@ -529,7 +616,10 @@ export const createFileSlice: StateCreator<FileSlice, [], [], FileSlice> = (
       );
       if (existingIdx !== -1) {
         const updated = [...currentFiles];
-        updated[existingIdx] = filePreview;
+        updated[existingIdx] = {
+          ...filePreview,
+          origin: currentFiles[existingIdx].origin,
+        };
         set({ sessionFiles: updated });
       } else {
         // 如果路径被后端纠正（resolvedPath !== filePath），尝试用原始路径查找并更新
@@ -537,7 +627,10 @@ export const createFileSlice: StateCreator<FileSlice, [], [], FileSlice> = (
           const oldIdx = currentFiles.findIndex((f) => f.path === filePath);
           if (oldIdx !== -1) {
             const updated = [...currentFiles];
-            updated[oldIdx] = filePreview;
+            updated[oldIdx] = {
+              ...filePreview,
+              origin: currentFiles[oldIdx].origin,
+            };
             set({ sessionFiles: updated });
           } else {
             get().addSessionFile(filePreview);
@@ -562,6 +655,25 @@ export const createFileSlice: StateCreator<FileSlice, [], [], FileSlice> = (
         content: `错误: ${err instanceof Error ? err.message : String(err)}`,
         type: inferFileType(filePath),
       });
+    }
+  },
+
+  syncProjectFiles: async (projectId) => {
+    try {
+      // 竞态防护：会话切换 / 分页会重建 sessionFiles（新数组引用）⇒ 过期响应直接丢弃
+      const before = get().sessionFiles;
+      const result = await fetchProjectFiles(projectId);
+      if (!result || get().sessionFiles !== before) return;
+      const merged = mergeProjectFiles(before, result);
+      if (merged.length !== before.length) {
+        set({ sessionFiles: merged });
+      }
+    } catch (e) {
+      handleClientError(
+        e,
+        { module: "stores:chat:file", action: "syncProjectFiles" },
+        "warn",
+      );
     }
   },
 });

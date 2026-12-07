@@ -33,7 +33,9 @@ export async function fetchArtifacts(
   kind?: "input" | "output",
 ): Promise<ProjectArtifact[]> {
   const params = kind ? `?kind=${kind}` : "";
-  const res = await fetch(`${ARTIFACT_API_BASE}/${projectId}/artifacts${params}`);
+  const res = await fetch(
+    `${ARTIFACT_API_BASE}/${projectId}/artifacts${params}`,
+  );
   if (!res.ok)
     throw new Error(
       i18n.t("projects.artifactFetchFailed", { status: res.status }),
@@ -48,11 +50,14 @@ export async function saveArtifact(
     content: string;
   },
 ): Promise<ProjectArtifact> {
-  const res = await fetch(`${ARTIFACT_API_BASE}/${artifact.projectId}/artifacts`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(artifact),
-  });
+  const res = await fetch(
+    `${ARTIFACT_API_BASE}/${artifact.projectId}/artifacts`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(artifact),
+    },
+  );
   if (!res.ok)
     throw new Error(
       i18n.t("projects.artifactSaveFailed", { status: res.status }),
@@ -64,9 +69,12 @@ export async function deleteArtifact(
   projectId: string,
   artifactId: string,
 ): Promise<void> {
-  const res = await fetch(`${ARTIFACT_API_BASE}/${projectId}/artifacts/${artifactId}`, {
-    method: "DELETE",
-  });
+  const res = await fetch(
+    `${ARTIFACT_API_BASE}/${projectId}/artifacts/${artifactId}`,
+    {
+      method: "DELETE",
+    },
+  );
   if (!res.ok)
     throw new Error(
       i18n.t("projects.artifactDeleteFailed", { status: res.status }),
@@ -105,6 +113,8 @@ export interface ProjectFileEntry {
   name: string;
   size: number;
   type: string;
+  /** 相对 sandbox 的路径（后端同 `name`，显式保留字段名以便调用方区分） */
+  path?: string;
 }
 
 /** S4: sandbox 文件列表响应 */
@@ -315,7 +325,9 @@ export async function updateProject(
 
 /** P0b: 删除项目 */
 export async function deleteProject(projectId: string): Promise<boolean> {
-  const res = await fetch(`${ARTIFACT_API_BASE}/${projectId}`, { method: "DELETE" });
+  const res = await fetch(`${ARTIFACT_API_BASE}/${projectId}`, {
+    method: "DELETE",
+  });
   return res.ok;
 }
 

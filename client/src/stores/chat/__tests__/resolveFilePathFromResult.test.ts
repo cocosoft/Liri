@@ -51,3 +51,61 @@ describe("resolveFilePathFromResult — 字符串结果归一", () => {
     ).toBe("C:\\tmp\\input.txt");
   });
 });
+
+describe("resolveFilePathFromResult — 沙箱相对路径补全", () => {
+  it("write_project_file 的相对 path 与 sandboxPath 拼成绝对路径", () => {
+    expect(
+      resolveFilePathFromResult(
+        toolCall(
+          JSON.stringify({
+            path: "output/super-mario-4levels.html",
+            sandboxPath: "C:\\Users\\csdnc\\Documents\\LiriProjects\\proj_1",
+            size: 1024,
+            verified: true,
+          }),
+        ),
+      ),
+    ).toBe(
+      "C:\\Users\\csdnc\\Documents\\LiriProjects\\proj_1\\output\\super-mario-4levels.html",
+    );
+  });
+
+  it("已是绝对路径时不被 sandboxPath 二次拼接", () => {
+    expect(
+      resolveFilePathFromResult(
+        toolCall(
+          JSON.stringify({
+            path: "C:\\tmp\\report.pdf",
+            sandboxPath: "D:\\projects\\p1",
+          }),
+        ),
+      ),
+    ).toBe("C:\\tmp\\report.pdf");
+  });
+
+  it("嵌套 data.sandboxPath + data.path 同样补全", () => {
+    expect(
+      resolveFilePathFromResult(
+        toolCall(
+          JSON.stringify({
+            success: true,
+            data: { path: "report.pptx", sandboxPath: "C:\\projects\\p1" },
+          }),
+        ),
+      ),
+    ).toBe("C:\\projects\\p1\\report.pptx");
+  });
+
+  it("POSIX 沙箱按 / 拼接", () => {
+    expect(
+      resolveFilePathFromResult(
+        toolCall(
+          JSON.stringify({
+            path: "output/a.png",
+            sandboxPath: "/home/me/projects/p1",
+          }),
+        ),
+      ),
+    ).toBe("/home/me/projects/p1/output/a.png");
+  });
+});

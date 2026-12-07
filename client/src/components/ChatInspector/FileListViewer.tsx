@@ -43,16 +43,14 @@ function EmptyState() {
   );
 }
 
-/** 文件列表（从 FilePreviewPanel 内部 FileList 抽取） */
-function FileList({
-  files,
+/** 单个文件行 */
+function FileRow({
+  file,
   onSelect,
 }: {
-  files: FilePreview[];
+  file: FilePreview;
   onSelect: (file: FilePreview) => void;
 }) {
-  if (files.length === 0) return null;
-
   const formatBytes = (bytes?: number) => {
     if (!bytes) return "";
     if (bytes < 1024) return `${bytes} B`;
@@ -61,26 +59,54 @@ function FileList({
   };
 
   return (
+    <button
+      onClick={() => onSelect(file)}
+      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors group"
+    >
+      <FileTypeBadge type={file.type} />
+      <div className="flex-1 min-w-0">
+        <div className="text-sm text-gray-700 dark:text-gray-300 truncate">
+          {file.name}
+        </div>
+        <div className="text-xs text-gray-400 truncate">{file.path}</div>
+      </div>
+      {file.size && (
+        <span className="text-xs text-gray-400 flex-shrink-0">
+          {formatBytes(file.size)}
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** 文件列表（从 FilePreviewPanel 内部 FileList 抽取） */
+function FileList({
+  files,
+  onSelect,
+}: {
+  files: FilePreview[];
+  onSelect: (file: FilePreview) => void;
+}) {
+  const { t } = useTranslation();
+  if (files.length === 0) return null;
+
+  // 2026-12-07：产物（工具写出 / 项目 sandbox）优先，AI 仅读取过的文件单独分组，
+  // 避免把源码阅读记录混进“会话产物”里。
+  const deliverables = files.filter((f) => f.origin !== "read");
+  const readFiles = files.filter((f) => f.origin === "read");
+
+  return (
     <div className="flex-1 overflow-y-auto p-2 space-y-1">
-      {[...files].reverse().map((file) => (
-        <button
-          key={file.path}
-          onClick={() => onSelect(file)}
-          className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors group"
-        >
-          <FileTypeBadge type={file.type} />
-          <div className="flex-1 min-w-0">
-            <div className="text-sm text-gray-700 dark:text-gray-300 truncate">
-              {file.name}
-            </div>
-            <div className="text-xs text-gray-400 truncate">{file.path}</div>
-          </div>
-          {file.size && (
-            <span className="text-xs text-gray-400 flex-shrink-0">
-              {formatBytes(file.size)}
-            </span>
-          )}
-        </button>
+      {[...deliverables].reverse().map((file) => (
+        <FileRow key={`gen-${file.path}`} file={file} onSelect={onSelect} />
+      ))}
+      {readFiles.length > 0 && (
+        <div className="px-3 pt-3 pb-1 text-[11px] font-medium text-gray-400 dark:text-gray-500">
+          {t("chatInspector.readFiles")}
+        </div>
+      )}
+      {[...readFiles].reverse().map((file) => (
+        <FileRow key={`read-${file.path}`} file={file} onSelect={onSelect} />
       ))}
     </div>
   );

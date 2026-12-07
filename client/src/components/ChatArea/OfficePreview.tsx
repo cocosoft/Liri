@@ -52,6 +52,21 @@ export default function OfficePreview({ file }: OfficePreviewProps) {
       setLoading(true);
       setError(null);
 
+      // 旧版 Office（.doc/.ppt）不是 OOXML 包，mammoth / pptx-viewer 无法解析 ⇒ 给出明确提示，
+      // 避免用户看到库抛出的原始解析错误。
+      const legacyMatch = /\.(doc|ppt)$/i.exec(file.path);
+      if (legacyMatch) {
+        setError(
+          t("chat.legacyOfficeFormat", {
+            ext: legacyMatch[0],
+            defaultValue:
+              "旧版 Office 格式（{{ext}}）无法内联预览，请另存为 .docx/.pptx 后再试",
+          }),
+        );
+        setLoading(false);
+        return;
+      }
+
       try {
         // G-10 修复：改用 httpClient（自动携带 API-Key/Bearer 鉴权头），
         // 原原生 fetch 在配置 LIRI_API_SECRET 后必 401

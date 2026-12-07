@@ -97,6 +97,42 @@ function sortSessionsForList(sessions: Session[]): Session[] {
   return [...pinned, ...normal];
 }
 
+/**
+ * 2026-12-07（P2-4）：列出会话分页大小。
+ *
+ * 取 100 而非 50：当前本机约 130 条，首屏 100 条已接近原有体验，
+ * 「加载更多」只在真正偏大的历史（>100）出现；后续可随数据量再调。
+ */
+const SESSION_LIST_PAGE_SIZE = 100;
+
+/** 会话 → Hub 记录（loadChatSessions / loadMoreChatSessions 共用，避免双实现） */
+function buildHubSyncRecords(
+  sessions: Session[],
+  existingRecords: Record<string, SessionRecord>,
+): Record<string, SessionRecord> {
+  const hubSync: Record<string, SessionRecord> = {};
+  for (const s of sessions) {
+    const existing = existingRecords[s.id];
+    const md = s.metadata as Record<string, unknown> | undefined;
+    const workspaceId = s.workspaceId ?? "";
+    hubSync[s.id] = {
+      id: s.id,
+      moduleType: resolveSessionModuleType(md, existing, workspaceId),
+      projectId: resolveSessionProjectId(md, existing, workspaceId),
+      workspaceId,
+      title: s.title,
+      createdAt: new Date(s.createdAt).getTime(),
+      updatedAt: new Date(s.updatedAt).getTime(),
+      context: {
+        moduleType: "chat" as const,
+        modelId: s.modelId,
+        agentId: s.agentId,
+      },
+    };
+  }
+  return hubSync;
+}
+
 // BUG-6 修复：loadChatSessions 的 isLoading 超时兜底——
 // fetchWithRetry 最坏 3 次重试约 90s+，期间 isLoading 恒 true，SSE 触发的列表刷新
 // 全部被早退拦截（删除会话残留、标题不更新）。记录加载开始时间，超过
@@ -220,6 +256,16 @@ export interface SessionSlice {
    */
   clearingCount: number;
 
+  // ── P2-4（2026-12-07）：会话列表分页 ──
+  /** 已从列表接口加载的条数（不含为解析当前会话而单独合并的项） */
+  chatSessionsLoadedCount: number;
+  /** 后端按作用域统计的会话总数 */
+  chatSessionsTotal: number;
+  /** 是否还有未加载的会话 */
+  sessionsHasMore: boolean;
+  /** 正在加载更多会话 */
+  loadingMoreSessions: boolean;
+
   // ─── SessionHub 动作 ───
   createSession: (
     moduleType: string,
@@ -241,6 +287,10 @@ export interface SessionSlice {
   // ─── 旧 sessionStore 兼容动作（异步，调用 sessionService）───
   /** 从后端加载会话列表 + 当前会话 */
   loadChatSessions: () => Promise<void>;
+  /** P2-4：加载下一页会话并合并（侧栏「加载更多」） */
+  loadMoreChatSessions: () => Promise<void>;
+  /** P2-4：加载剩余全部会话（全文搜索需要覆盖未加载历史时使用） */
+  loadAllChatSessions: () => Promise<void>;
   /** 创建新会话（调用 sessionService.create，联动 chatStore） */
   createChatSession: (
     title: string,
@@ -286,6 +336,10 @@ export const createSessionSlice: StateCreator<
   chatSessions: [],
   switching: false,
   clearingCount: 0,
+  chatSessionsLoadedCount: 0,
+  chatSessionsTotal: 0,
+  sessionsHasMore: false,
+  loadingMoreSessions: false,
 
   // ─── SessionHub 动作 ────────────────────────────────
 
@@ -614,38 +668,21 @@ export const createSessionSlice: StateCreator<
     loadStartedAt = Date.now();
     try {
       const { sessionService } = await import("@/services/sessionService");
-      let sessions = await sessionService.list();
-      sessions = sortSessionsForList(sessions);
+      // P2-4（2026-12-07）：首屏只取一页；SSE/操作触发的刷新按**已加载条数**重取，
+      // 避免把用户已经「加载更多」出来的页丢掉。
+      const loadedCount = get().chatSessions.length;
+      const page = await sessionService.listPage({
+        limit: Math.max(SESSION_LIST_PAGE_SIZE, loadedCount),
+        offset: 0,
+      });
+      let sessions = page.items;
       let currentSession = await sessionService.getCurrent();
       // A1 临时对话：listSessions 已排除 temporary 会话，但后端当前会话
       //（getCurrent）可能是临时会话 → 提取出来单独持有，不并入历史列表。
       const tempSession =
         currentSession?.metadata?.temporary === true ? currentSession : null;
-
-      // Hub 同步：moduleType/projectId 判定收敛（阶段一 4.2.1）——由
-      // metadata.projectId/moduleType + workspaceId（`project-` 前缀兜底）统一换算
-      // （镜像后端 4.2.3 双读口径），不再散落硬编码；workspaceId 取后端权威值
-      // （chat 会话无 workspaceId，归一为空串）。
-      const hubSync: Record<string, SessionRecord> = {};
-      for (const s of sessions) {
-        const existing = get().sessions[s.id];
-        const md = s.metadata as Record<string, unknown> | undefined;
-        const workspaceId = s.workspaceId ?? "";
-        hubSync[s.id] = {
-          id: s.id,
-          moduleType: resolveSessionModuleType(md, existing, workspaceId),
-          projectId: resolveSessionProjectId(md, existing, workspaceId),
-          workspaceId,
-          title: s.title,
-          createdAt: new Date(s.createdAt).getTime(),
-          updatedAt: new Date(s.updatedAt).getTime(),
-          context: {
-            moduleType: "chat" as const,
-            modelId: s.modelId,
-            agentId: s.agentId,
-          },
-        };
-      }
+      // P2-4：还有后续页时，当前会话不在首页不能据此判定为幽灵。
+      const pageHasMore = page.items.length < page.total;
 
       // N6 修复：切换进行中（switching=true）不覆盖 currentSessionId——
       // SSE 回环（autoGenerateTitle 等广播 session:renamed → 本端 SSE → loadChatSessions）
@@ -667,6 +704,7 @@ export const createSessionSlice: StateCreator<
       if (
         !switching &&
         resolvedCurrentId &&
+        !pageHasMore &&
         !sessions.some((s) => s.id === resolvedCurrentId) &&
         // A1 临时对话：当前为临时会话时不做幽灵回退（临时会话本就不在列表）
         resolvedCurrentId !== (tempSession?.id ?? null)
@@ -702,6 +740,21 @@ export const createSessionSlice: StateCreator<
           sessionCount: sessions.length,
         });
       }
+      // 当前会话有效但不在已加载页 ⇒ 并入列表以保持高亮（不计入已加载条数）
+      if (
+        currentSession &&
+        resolvedCurrentId === currentSession.id &&
+        !sessions.some((s) => s.id === currentSession.id)
+      ) {
+        sessions = [...sessions, currentSession];
+      }
+      sessions = sortSessionsForList(sessions);
+      // Hub 同步：moduleType/projectId 判定收敛（阶段一 4.2.1）——由
+      // metadata.projectId/moduleType + workspaceId（`project-` 前缀兜底）统一换算
+      // （镜像后端 4.2.3 双读口径），不再散落硬编码；workspaceId 取后端权威值
+      // （chat 会话无 workspaceId，归一为空串）。
+      const hubSync = buildHubSyncRecords(sessions, get().sessions);
+
       // N-63（2026-09-20）：Hub 记录改为**以服务端列表为准**。
       // 原实现是 merge（`{ ...get().sessions, ...hubSync }`）⇒ **只增不减**：
       // 后端已删除的会话、以及本地乐观创建但未落库的会话会永久残留
@@ -726,6 +779,9 @@ export const createSessionSlice: StateCreator<
         currentTempSession: tempSession,
         isLoading: false,
         sessions: { ...keepRecentLocal, ...hubSync },
+        chatSessionsLoadedCount: page.items.length,
+        chatSessionsTotal: Math.max(page.total, page.items.length),
+        sessionsHasMore: page.items.length < page.total,
       });
       loadStartedAt = 0; // BUG-6：加载完成复位超时计时
       // T-2/A2 修复：加载期间排队的刷新在此重跑（合并多次为一次）
@@ -849,6 +905,57 @@ export const createSessionSlice: StateCreator<
       );
       set({ error: String(error), isLoading: false });
       loadStartedAt = 0; // BUG-6：加载失败复位超时计时
+    }
+  },
+
+  /**
+   * P2-4（2026-12-07）：加载下一页会话并合并。
+   * 失败只记录并保留现有列表（不把分页失败当成"列表清空"）。
+   */
+  loadMoreChatSessions: async () => {
+    if (get().loadingMoreSessions || !get().sessionsHasMore) return;
+    set({ loadingMoreSessions: true });
+    try {
+      const { sessionService } = await import("@/services/sessionService");
+      const offset = get().chatSessionsLoadedCount;
+      const page = await sessionService.listPage({
+        limit: SESSION_LIST_PAGE_SIZE,
+        offset,
+      });
+      const existing = get().chatSessions;
+      const seen = new Set(existing.map((s) => s.id));
+      const appended = page.items.filter((s) => !seen.has(s.id));
+      const merged = sortSessionsForList([...existing, ...appended]);
+      const hubSync = buildHubSyncRecords(appended, get().sessions);
+      const loadedCount = offset + page.items.length;
+      set({
+        chatSessions: merged,
+        sessions: { ...get().sessions, ...hubSync },
+        chatSessionsLoadedCount: loadedCount,
+        chatSessionsTotal: Math.max(page.total, loadedCount),
+        // 空页防御：后端返回 0 条但 total 更大时不无限提供「加载更多」
+        sessionsHasMore: page.items.length > 0 && loadedCount < page.total,
+        loadingMoreSessions: false,
+      });
+    } catch (e) {
+      const { handleClientError } = await import("@/utils/handleError");
+      handleClientError(
+        e,
+        { module: "stores:sessionSlice", action: "loadMoreChatSessions" },
+        "warn",
+      );
+      set({ loadingMoreSessions: false });
+    }
+  },
+
+  /** P2-4：搜索需要全量时循环加载剩余页（最多 20 页，且无进展即停止） */
+  loadAllChatSessions: async () => {
+    let guard = 0;
+    while (get().sessionsHasMore && guard < 20) {
+      guard += 1;
+      const before = get().chatSessionsLoadedCount;
+      await get().loadMoreChatSessions();
+      if (get().chatSessionsLoadedCount === before) break;
     }
   },
 

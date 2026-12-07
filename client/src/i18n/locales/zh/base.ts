@@ -633,6 +633,8 @@ const zhBase = {
     groupByProject: "按项目",
     /** 2026-12-07：搜索结果计数 */
     searchResultCount: "{{count}} 个结果",
+    /** 2026-12-07（P2-4）：会话列表分页 */
+    loadMoreSessions: "加载更多会话",
     /** #23：会话状态徽标（持久化状态 ⇒ 用户可见） */
     sessionStatusPaused: "已暂停",
     /** 2026-12-07：列表行内短徽标（减少对标题宽度的挤占） */

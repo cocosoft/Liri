@@ -20,7 +20,17 @@ interface SessionStore {
   /** 清空历史进行中的目标会话数（0 = 空闲） */
   clearingCount: number;
   error: string | null;
+  /** P2-4：会话列表是否还有未加载页 */
+  hasMoreSessions: boolean;
+  /** P2-4：后端统计的会话总数 */
+  sessionsTotal: number;
+  /** P2-4：正在加载更多 */
+  loadingMoreSessions: boolean;
   loadSessions: () => Promise<void>;
+  /** P2-4：加载下一页（侧栏「加载更多」） */
+  loadMoreSessions: () => Promise<void>;
+  /** P2-4：加载全部（搜索需要全量覆盖） */
+  loadAllSessions: () => Promise<void>;
   createSession: (
     title: string,
     opts?: { temporary?: boolean },
@@ -44,6 +54,9 @@ function deriveState(root: ReturnType<typeof useRootStore.getState>): {
   switching: boolean;
   clearingCount: number;
   error: string | null;
+  hasMoreSessions: boolean;
+  sessionsTotal: number;
+  loadingMoreSessions: boolean;
 } {
   const currentId = root.currentSessionId;
   const temp = root.currentTempSession;
@@ -57,6 +70,9 @@ function deriveState(root: ReturnType<typeof useRootStore.getState>): {
     switching: root.switching,
     clearingCount: root.clearingCount ?? 0,
     error: root.error,
+    hasMoreSessions: root.sessionsHasMore ?? false,
+    sessionsTotal: root.chatSessionsTotal ?? 0,
+    loadingMoreSessions: root.loadingMoreSessions ?? false,
   };
 }
 
@@ -71,6 +87,8 @@ export const useSessionStore = create<SessionStore>()(() => ({
   ...deriveState(useRootStore.getState()),
 
   loadSessions: () => useRootStore.getState().loadChatSessions(),
+  loadMoreSessions: () => useRootStore.getState().loadMoreChatSessions(),
+  loadAllSessions: () => useRootStore.getState().loadAllChatSessions(),
   createSession: (title, opts) =>
     useRootStore.getState().createChatSession(title, opts),
   switchSession: (id) => useRootStore.getState().switchChatSession(id),

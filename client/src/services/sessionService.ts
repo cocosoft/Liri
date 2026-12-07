@@ -534,6 +534,72 @@ export const sessionService = {
   },
 
   /**
+   * P2-4（2026-12-07）：分页列出会话（仅列表首屏/加载更多使用）。
+   *
+   * 后端契约：`GET /v1/sessions?paginated=1&limit=N&offset=M` ⇒
+   * `{ items, total, limit, offset }`；不传 `paginated=1` 时仍返回数组，
+   * 既有调用方（统计页、项目计数等）行为不变。
+   */
+  listPage: (opts: {
+    limit: number;
+    offset: number;
+    moduleType?: string;
+    projectId?: string;
+  }): Promise<{ items: Session[]; total: number }> => {
+    return getOTelTracing().asyncWrap("services:session:listPage", async () => {
+      try {
+        const params = new URLSearchParams();
+        params.set("paginated", "1");
+        params.set("limit", String(Math.max(1, Math.floor(opts.limit))));
+        params.set("offset", String(Math.max(0, Math.floor(opts.offset))));
+        if (opts.moduleType?.trim()) {
+          params.set("moduleType", opts.moduleType.trim());
+        }
+        if (opts.projectId?.trim()) {
+          params.set("projectId", opts.projectId.trim());
+        }
+        const res = await apiHttp.get<{
+          items?: Session[];
+          total?: number;
+        }>(`${ENDPOINTS.session.base}?${params.toString()}`);
+        if (res.ok) {
+          _isUsingFallback = false;
+          const data = res.data as unknown;
+          // 兼容旧后端：未识别 paginated=1 时仍返回数组 ⇒ 本地切片
+          if (Array.isArray(data)) {
+            const all = (data as Session[]).map(flattenSession);
+            const offset = Math.max(0, Math.floor(opts.offset));
+            return {
+              items: all.slice(offset, offset + Math.max(1, opts.limit)),
+              total: all.length,
+            };
+          }
+          const page = data as { items?: Session[]; total?: number } | null;
+          const items = (page?.items ?? []).map(flattenSession);
+          return { items, total: page?.total ?? items.length };
+        }
+        logger.warn("获取会话分页失败", { error: res.error });
+      } catch (e) {
+        handleClientError(e, {
+          module: "services:session",
+          action: "listPage",
+        });
+      }
+      // Tauri 降级：无分页接口 ⇒ 全量拉取后本地切片（语义与后端一致）
+      const result = await tryTauri<Session[]>("list_sessions");
+      if (result) {
+        const all = result.map(flattenSession);
+        const offset = Math.max(0, Math.floor(opts.offset));
+        return {
+          items: all.slice(offset, offset + Math.max(1, opts.limit)),
+          total: all.length,
+        };
+      }
+      throw new Error(i18n.t("chat.sessionListFailed"));
+    });
+  },
+
+  /**
    * 全文搜索历史消息（后端 FTS5 倒排索引）
    * 2026-09-18：全局搜索"搜不到历史消息"根因是只过滤会话标题，
    * 未调用后端消息全文搜索；此方法接入 /v1/sessions/messages/search。

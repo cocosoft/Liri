@@ -52,6 +52,7 @@ import {
   normalizeTimestamp,
   validateWorkspacePathInput,
 } from './session-handlers-utils';
+import { paginateSessions } from './sessionPagination';
 // 2026-11-11：`AppError` 用于把自主度 × 权限档冲突映射成 400（见下方 catch）
 import {
   AppError,
@@ -270,6 +271,26 @@ export async function handleListSessions(
         scope,
         (s) => s.metadata as Record<string, unknown> | undefined
       );
+    }
+
+    // P2-4：分页契约（`paginated=1`）——默认不启用，保持数组响应不变
+    if (url.searchParams.get('paginated') === '1') {
+      const rawLimit = Number.parseInt(url.searchParams.get('limit') ?? '', 10);
+      const rawOffset = Number.parseInt(
+        url.searchParams.get('offset') ?? '',
+        10
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify(
+          paginateSessions(
+            sessions as unknown[],
+            Number.isFinite(rawLimit) ? rawLimit : 100,
+            Number.isFinite(rawOffset) ? rawOffset : 0
+          )
+        )
+      );
+      return;
     }
 
     res.writeHead(200, { 'Content-Type': 'application/json' });

@@ -338,6 +338,12 @@ describe("P0 前端四项（F-01/F-04/F-05）", () => {
     mockHttp.get.mockImplementation((url: string) => {
       if (url.includes("/sessions/current"))
         return Promise.resolve({ ok: true, data: makeSession("sess-A") });
+      // P2-4：列表请求带 `paginated=1` 查询串，兼容旧的无查询串形态
+      if (url.includes("/v1/sessions?"))
+        return Promise.resolve({
+          ok: true,
+          data: [makeSession("sess-A"), makeSession("sess-B")],
+        });
       if (url.endsWith("/v1/sessions"))
         return Promise.resolve({
           ok: true,

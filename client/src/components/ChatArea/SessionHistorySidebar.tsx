@@ -140,6 +140,10 @@ function SessionHistorySidebar({
     switching,
     clearingCount,
     loadSessions,
+    loadMoreSessions,
+    loadAllSessions,
+    hasMoreSessions,
+    loadingMoreSessions,
     createSession,
     switchSession,
     deleteSession,
@@ -404,6 +408,15 @@ function SessionHistorySidebar({
   useEffect(() => {
     if (!manageMode) setSelectedIds(new Set());
   }, [manageMode]);
+
+  // 2026-12-07（P2-4）：搜索需要覆盖未加载历史 ⇒ 有查询时自动补齐剩余页。
+  // 仅搜索期间触发，平时仍按页加载。
+  useEffect(() => {
+    if (!debouncedQuery.trim() || !hasMoreSessions || loadingMoreSessions) {
+      return;
+    }
+    void loadAllSessions();
+  }, [debouncedQuery, hasMoreSessions, loadingMoreSessions, loadAllSessions]);
 
   // N-66（2026-09-20）：当前**作用域模块** —— 与 `filteredSessions` 内的判定同源
   // （`scopeModuleType ?? moduleContext.moduleType`），用于把搜索作用域下推给后端。
@@ -1362,6 +1375,7 @@ function SessionHistorySidebar({
         ref={listContainerRef}
         onScroll={handleScroll}
         className="flex-1 overflow-y-auto p-2"
+        data-testid="session-list-scroll"
       >
         {!contextReady && sessions.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-8 text-center">
@@ -1527,6 +1541,20 @@ function SessionHistorySidebar({
               )}
             </div>
           </div>
+        )}
+        {/* P2-4：分页加载更多（搜索态会自动补齐剩余页，不显示此按钮） */}
+        {hasMoreSessions && !debouncedQuery.trim() && (
+          <button
+            type="button"
+            onClick={() => void loadMoreSessions()}
+            disabled={loadingMoreSessions}
+            className="w-full mt-1 px-2 py-1.5 text-xs text-blue-500 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors disabled:opacity-50"
+            data-testid="session-load-more"
+          >
+            {loadingMoreSessions
+              ? t("common.loading")
+              : t("chat.loadMoreSessions")}
+          </button>
         )}
       </div>
 

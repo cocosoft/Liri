@@ -46,6 +46,8 @@ export interface ToolTurnBudgetLoopState {
   completedToolNames?: string[];
   /** 本段累计完成的工具调用次数（预算可见性读数） */
   totalCompletedToolCount?: number;
+  /** D3（2026-12-07）：本段已成功完成的工具调用 id（精确证据校验用） */
+  completedToolCallIds?: string[];
 }
 
 /** `ToolTurnBudget` 的宿主依赖（全部 getter：宿主状态在 run 期内可变） */
@@ -146,6 +148,9 @@ export class ToolTurnBudget {
       this.evidenceToolCount,
       completedToolCount
     );
+    const completedIds = new Set(
+      this.deps.getLoopState().completedToolCallIds ?? []
+    );
     for (const task of todoData.tasks) {
       const prevStatus = this.todoStatusById.get(task.id);
       if (task.status === 'completed') {
@@ -153,7 +158,12 @@ export class ToolTurnBudget {
           const kept = this.todoVerifiedById.get(task.id);
           if (kept !== undefined) task.verified = kept;
         } else {
-          task.verified = delta > 0;
+          const cited = task.evidenceToolCallIds ?? [];
+          // 有精确证据 ⇒ 只认"引用的调用 id 确实成功完成"；否则回退窗口判据。
+          task.verified =
+            cited.length > 0
+              ? cited.every((id) => completedIds.has(id))
+              : delta > 0;
         }
         this.todoVerifiedById.set(task.id, task.verified === true);
       } else {

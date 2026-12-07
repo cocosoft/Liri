@@ -697,6 +697,15 @@ export class TodoWriteTool extends BaseTool<Record<string, unknown>> {
         dependsOn: t.metadata?.dependsOn
           ? [t.metadata.dependsOn as string]
           : [],
+        // D3 精确证据（2026-12-07）：模型在 metadata 中声明的工具调用 id，
+        // 由 toolTurnBudget 用本轮 completedToolCallIds 校验后置 verified。
+        ...(Array.isArray(t.metadata?.evidenceToolCallIds)
+          ? {
+              evidenceToolCallIds: (
+                t.metadata.evidenceToolCallIds as unknown[]
+              ).filter((x): x is string => typeof x === 'string'),
+            }
+          : {}),
       })),
     };
   }

@@ -65,6 +65,13 @@ export interface InstalledThirdPartySkill {
   updatedAt: number;
   /** 是否启用 */
   enabled: boolean;
+  /**
+   * 2026-12-08（P1-3）：锁定的版本号。
+   *
+   * 设置后 `updateSkill()` 只允许升级到该版本；远端版本不同则拒绝更新并保留旧版本。
+   * 空/undefined = 不锁定（跟随远端）。解除锁定由 `setPinnedVersion(id, undefined)`。
+   */
+  pinnedVersion?: string;
   /** 技能文件路径列表 */
   files: string[];
   /** 来源 URL */

@@ -469,7 +469,8 @@ export class SkillTool implements Tool {
 
       this.activeExecutions.get(executionId)!.status = 'completed';
       // P2-2（2026-09-02）：技能使用遥测——执行成功才计数（对标 hermes skill_usage bump_use）
-      void skillUsageTracker.bumpUse(skill.name);
+      // 2026-12-08（P1-2）：补记耗时，供成功率/平均耗时读数使用
+      void skillUsageTracker.bumpUse(skill.name, Date.now() - startTime);
 
       return {
         status: ToolExecutionStatus.SUCCESS,
@@ -489,6 +490,8 @@ export class SkillTool implements Tool {
       };
     } catch (error) {
       this.activeExecutions.get(executionId)!.status = 'failed';
+      // 2026-12-08（P1-2）：失败也计入遥测（成功率 = 成功 / (成功 + 失败)）
+      void skillUsageTracker.bumpFailure(skill.name, Date.now() - startTime);
 
       // 2026-08-30 §1.9：统一 handleError（Logger + ErrorTracker），工具失败以结构化结果返回
       await handleError(error, {

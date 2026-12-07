@@ -21,9 +21,42 @@ import {
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import type { Skill } from '@modules/skills/types';
 import { loadSkillRegistry } from './skillRegistryAccess';
 
 const logger = getLogger('tools:SkillTool:SkillListTool');
+
+/**
+ * 列表条目（2026-12-08：补充适用场景 / 允许工具 / 参数提示 / 路由提示）。
+ *
+ * 为什么加：`skill(op=list)` 此前只有 name+description，模型无法判断
+ * "这个技能能不能用、需要哪些工具、要传什么参数"，只能再 `skill_view` 一次；
+ * 补齐元数据可把"选技能"的成本压到一次调用。
+ */
+export interface SkillListEntry {
+  name: string;
+  description: string;
+  whenToUse?: string;
+  allowedTools?: string[];
+  argumentHint?: string;
+  routingHint?: string;
+  userInvocable?: boolean;
+}
+
+/** 纯函数：Skill → 列表条目（导出仅供门禁用例断言） */
+export function toSkillListEntry(skill: Skill): SkillListEntry {
+  const entry: SkillListEntry = {
+    name: skill.name,
+    description: skill.description || '',
+  };
+  if (skill.whenToUse?.trim()) entry.whenToUse = skill.whenToUse.trim();
+  if (skill.allowedTools?.length) entry.allowedTools = [...skill.allowedTools];
+  if (skill.argumentHint?.trim())
+    entry.argumentHint = skill.argumentHint.trim();
+  if (skill.routingHint?.trim()) entry.routingHint = skill.routingHint.trim();
+  if (skill.userInvocable === false) entry.userInvocable = false;
+  return entry;
+}
 
 /**
  * SkillListTool参数定义（无必填参数；category 过滤留待后续）
@@ -129,7 +162,7 @@ export class SkillListTool implements Tool {
                 s.impl.kind === 'prompt' &&
                 !(s.isEnabled && s.isEnabled() === false)
             )
-            .map((s) => ({ name: s.name, description: s.description || '' }));
+            .map((s) => toSkillListEntry(s));
           logger.info('skills_list', { total: list.length });
           // ToolResult 契约字段是 `data`/`output`：写成 `result` 会被执行链路
           // （ToolExecutionService 只读 `output || data`）丢弃 ⇒ 模型收到「工具执行成功，无输出」

@@ -106,3 +106,13 @@ export function hasSensitivePermission(
 ): boolean {
   return permissions.some((p) => SENSITIVE_PERMISSIONS.includes(p));
 }
+
+/**
+ * 2026-12-08（P1-3）：从 SKILL.md 原文判定是否需要用户审批。
+ *
+ * 第三方技能安装时复用本判据：含 `command` / `file-write` / `host-access`
+ * ⇒ 安装后默认禁用，等待用户显式启用（与 `.enabled` 审批口径一致）。
+ */
+export function skillMdRequiresApproval(rawContent: string): boolean {
+  return hasSensitivePermission(parseSkillPermissions(rawContent));
+}

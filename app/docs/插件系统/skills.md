@@ -8,13 +8,15 @@
 
 | 来源 | 定义位置 | 加载方式 |
 |------|---------|---------|
-| **内置** | `BundledSkillLoader` 内联数组（10 个，程序化定义，非 SKILL.md 文件） | 启动时 `initBuiltinSkills` 注册到 SkillRegistry |
+| **内置** | `BundledSkillLoader` 内联数组（14 个，程序化定义，非 SKILL.md 文件；以 `BUNDLED_SKILL_NAMES` 为准） | 启动时 `initBuiltinSkills` 注册到 SkillRegistry |
 | **用户** | `~/.pyapp/skills/<name>/SKILL.md`（Markdown + YAML front matter） | 启动扫描 + 写盘后 `reloadUserSkills` 热注册 |
 | **第三方** | `~/.pyapp/skills/vendor/<safeId>/`（ClawHub 等市场安装） | 启动 `adapter.loadSkills()` + 安装时实时注册 |
 
 三个来源物理隔离，互不混淆：用户目录排除 `vendor/` 子目录扫描。
 
-## 内置技能（10 个）
+## 内置技能（14 个）
+
+<!-- SKILL_LIST: debug,loop,simplify,remember,verify,batch,stuck,update-config,skillify,skill-creator,doc-workflow,office-inventory,office-generate,office-verify -->
 
 | 技能 | 说明 |
 |------|------|
@@ -28,6 +30,10 @@
 | update-config | 用自然语言管理配置——权限、环境变量、hooks 等 |
 | skillify | 把当前会话中的可复用流程沉淀为技能（别名：capture / makeskill / 创建技能） |
 | skill-creator | 按技能设计方法论创建/编辑/审查 SKILL.md（剥离 Python 依赖，仅提示词注入） |
+| doc-workflow | 三阶段图文文档工作流：大纲 → 内容+配图 → 成稿（docx/pptx/html/pdf） |
+| office-inventory | 办公能力盘点（生成/转换/PDF/画布/邮件/日历），输出边界与推荐路径 |
+| office-generate | 办公文档生成规范（格式/模板/配图/保真限制），复用 doc-workflow 的分阶段流程 |
+| office-verify | 文档机械验收（渲染/页数/非空）；无法验证时不得判 PASS |
 
 > 新增内置技能：修改 `src/skills/loaders/sources/BundledSkillLoader.ts` 数组即可，启动自动注册。
 

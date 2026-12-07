@@ -29,6 +29,8 @@
  * 可插拔：通过 ThirdPartyAdapterRegistry 注册，无需在 init.ts 中硬编码。
  */
 
+import { existsSync, readFileSync } from 'fs';
+import { join } from 'path';
 import { Skill, SkillSource, SkillLoadMethod } from '@modules/skills/types';
 import { BaseThirdPartyAdapter } from '../BaseThirdPartyAdapter';
 import { LocalSkillStore } from '../LocalSkillStore';
@@ -53,6 +55,46 @@ export interface ClawHubAdapterConfig {
   apiBaseUrl?: string;
   /** 请求超时（毫秒） */
   timeout?: number;
+}
+
+/**
+ * 2026-12-08（P1-3）：把已安装的 ClawHub 技能转成**真正可用**的 prompt 型 Skill。
+ *
+ * 旧实现用 `impl.kind:'executable'` + 占位 execute ⇒ 模型执行技能只会得到
+ * `[ClawHub] 执行技能: name (路径)`，SKILL.md 正文从未进入上下文（技能等于不可用）。
+ * 现改为 prompt 型：读取安装目录的 SKILL.md 作为指令；仍不执行 shell，符合安全边界。
+ *
+ * 导出仅为门禁用例断言（读取/启用映射）。
+ */
+export function buildClawHubSkill(internal: InstalledClawHubSkill): Skill {
+  const skillMdPath = join(internal.installPath, 'SKILL.md');
+  let content = internal.meta.description ?? '';
+  try {
+    if (existsSync(skillMdPath)) {
+      content = readFileSync(skillMdPath, 'utf-8');
+    }
+  } catch {
+    // SKILL.md 不可读 ⇒ 退回 description（仍可执行，不阻断注册）
+  }
+
+  return {
+    name: internal.meta.name,
+    description: internal.meta.description,
+    source: SkillSource.THIRD_PARTY,
+    loadMethod: SkillLoadMethod.ADAPTER,
+    loadedFrom: `clawhub:${internal.meta.id}`,
+    version: internal.meta.version,
+    author: internal.meta.author,
+    aliases: [internal.meta.id],
+    dependencies: internal.meta.dependencies,
+    userInvocable: true,
+    skillRoot: internal.installPath,
+    isEnabled: () => internal.enabled,
+    impl: {
+      kind: 'prompt',
+      getPromptForCommand: async () => [{ type: 'text', text: content }],
+    },
+  };
 }
 
 /**
@@ -104,26 +146,10 @@ export class ClawHubAdapter extends BaseThirdPartyAdapter<InstalledClawHubSkill>
   // ============================================================
 
   /**
-   * 将 InstalledClawHubSkill 转换为统一 Skill 类型
+   * 将 InstalledClawHubSkill 转换为统一 Skill 类型（2026-12-08：prompt 型，读取 SKILL.md）
    */
   protected toSkill(internal: InstalledClawHubSkill): Skill {
-    return {
-      name: internal.meta.name,
-      description: internal.meta.description,
-      source: SkillSource.THIRD_PARTY,
-      loadMethod: SkillLoadMethod.ADAPTER,
-      loadedFrom: `clawhub:${internal.meta.id}`,
-      version: internal.meta.version,
-      author: internal.meta.author,
-      aliases: [internal.meta.id],
-      dependencies: internal.meta.dependencies,
-      impl: {
-        kind: 'executable',
-        execute: async () => {
-          return `[ClawHub] 执行技能: ${internal.meta.name} (路径: ${internal.installPath})`;
-        },
-      },
-    };
+    return buildClawHubSkill(internal);
   }
 
   /**

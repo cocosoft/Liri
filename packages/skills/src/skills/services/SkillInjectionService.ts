@@ -77,6 +77,43 @@ const DEFAULT_CONFIG: SkillInjectionConfig = {
  * 技能注入服务
  * 从 SkillRegistry 读取技能，应用条件匹配后注入到系统提示
  */
+/**
+ * 渲染 `<available_skills>` 注入块（纯函数，2026-12-08）。
+ *
+ * 默认只列技能名；带 `routingHint` 的 domain 技能额外给一行 `<when>`。
+ * 导出仅为门禁用例断言（渐进披露 / 路由提示 / token 预算）。
+ */
+export function renderAvailableSkillsBlock(skills: readonly Skill[]): string {
+  if (skills.length === 0) return '';
+  const parts: string[] = ['<available_skills>'];
+  for (const s of skills) {
+    if (s.routingHint?.trim()) {
+      parts.push('  <skill>');
+      parts.push(`    <name>${escapeXml(s.name)}</name>`);
+      parts.push(`    <when>${escapeXml(s.routingHint.trim())}</when>`);
+      parts.push('  </skill>');
+    } else {
+      parts.push(`  <skill><name>${escapeXml(s.name)}</name></skill>`);
+    }
+  }
+  parts.push('</available_skills>');
+  parts.push(
+    // P1（2026-10-30）：`skills_list` / `skill_view` 已并入 `skill`（op=list|view|run）
+    '用 skill(op="list") 查看全部技能与描述；用 skill(op="view", name=…) 加载完整内容；用 skill(op="run", name=…) 执行技能。'
+  );
+  return parts.join('\n');
+}
+
+/** XML 转义（与类内 `escapeXml` 同口径；纯函数供渲染器复用） */
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
 export class SkillInjectionService {
   private config: SkillInjectionConfig;
   private cache: SkillCache;
@@ -228,51 +265,13 @@ export class SkillInjectionService {
    * 对标 Hermes <available_skills><skill> XML 格式
    *
    * T9'（2026-08-30）：渐进式披露——注入块仅列技能名（索引，token 高效），
-   * 描述与正文由 skills_list / skill_view 按需加载（对齐 hermes progressive disclosure，
-   * 缓解 M-2 token 双份）。
+   * 描述与正文由 `skill`（op=list|view）按需加载（对齐 hermes progressive disclosure）。
+   *
+   * 2026-12-08：**仅 domain 技能**额外带一行 `<when>`（`routingHint`），
+   * 解决"模型只看到名字、先翻代码才想起技能"的发现成本；core 技能仍保持名字-only。
    */
   getInjectionPrompt(): string {
-    const active = this.getActiveSkills();
-    if (active.length === 0) return '';
-
-    const parts: string[] = ['<available_skills>'];
-    for (const s of active) {
-      parts.push(`  <skill><name>${this.escapeXml(s.name)}</name></skill>`);
-    }
-    parts.push('</available_skills>');
-    parts.push(
-      // P1（2026-10-30）：`skills_list` / `skill_view` 已并入 `skill`（op=list|view|run）
-      '用 skill(op="list") 查看全部技能与描述；用 skill(op="view", name=…) 加载完整内容；用 skill(op="run", name=…) 执行技能。'
-    );
-
-    return parts.join('\n');
-  }
-
-  /**
-   * 构建技能上下文，注入到系统提示中
-   * 对标 Hermes SkillInjector.inject_skills()
-   *
-   * @param systemPrompt 原始系统提示
-   * @returns 注入技能描述后的系统提示
-   */
-  buildSkillContext(systemPrompt: string): string {
-    const active = this.getActiveSkills();
-    if (active.length === 0) return systemPrompt;
-
-    const descriptions = active
-      .map((s) => `- ${s.name}: ${s.description || '(无描述)'}`)
-      .join('\n');
-
-    const injectionBlock = [
-      '',
-      '以下是当前可用的技能列表。当用户请求与技能描述匹配时，',
-      '可以调用对应技能来完成该任务：',
-      '',
-      descriptions,
-      '',
-    ].join('\n');
-
-    return `${systemPrompt}\n${injectionBlock}`;
+    return renderAvailableSkillsBlock(this.getActiveSkills());
   }
 
   /**
@@ -517,18 +516,6 @@ export class SkillInjectionService {
       metadata: { __skills_injection: true },
     });
     return result;
-  }
-
-  /**
-   * XML 转义
-   */
-  private escapeXml(text: string): string {
-    return text
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&apos;');
   }
 
   /**

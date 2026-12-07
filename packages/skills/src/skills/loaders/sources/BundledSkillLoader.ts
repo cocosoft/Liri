@@ -25,6 +25,8 @@ interface BundledSkillDefinition {
   description: string;
   aliases?: string[];
   whenToUse?: string;
+  /** 2026-12-08：注入块中的一行路由提示（仅 domain 技能；见 SkillInjectionService） */
+  routingHint?: string;
   argumentHint?: string;
   allowedTools?: string[];
   userInvocable?: boolean;
@@ -522,6 +524,8 @@ skill-name/
     description:
       '分阶段生成图文混编文档（周报/PPT/方案/纪要）。按「大纲→内容+配图→成稿」三阶段执行，支持 docx/pptx/html/pdf。触发词：做份周报/做份PPT/生成方案/写文档/做报告。Generate documents in stages: outline → content+images → compose.',
     aliases: ['做文档', '做报告', '做PPT', '做周报', '生成文档'],
+    routingHint:
+      '做文档/做PPT/做周报/生成方案；办公能力盘点用 office-inventory',
     whenToUse:
       '用户要求生成图文混编文档时使用，特别是周报、PPT、方案、会议纪要等职场场景。当用户说"做份周报"、"做份PPT"、"生成方案"时触发。',
     allowedTools: ['doc_generate', 'image_generate', 'ask_user_question'],
@@ -561,6 +565,11 @@ skill-name/
 2. 调用 doc_generate 生成最终文档
 3. 返回文件路径
 
+### 阶段④：验收（2026-12-08）
+1. 调用 \`office-verify\`（或至少执行其步骤）对产物做机械验收。
+2. \`soffice\` 不可用时如实说明"无法验证"，**不得判 PASS**。
+3. FAIL 时按验收结论修复后重试一次；仍失败则如实交付并说明缺口。
+
 ## PPT 精炼规则（仅 pptx 格式）
 - 标题精炼：每页标题 ≤6 字，不是截断而是改写
 - 要点精炼：每页 ≤3 条要点，每条为主语+动作+结果结构
@@ -582,7 +591,161 @@ skill-name/
       ];
     },
   },
+  {
+    name: 'office-inventory',
+    description:
+      '盘点 Liri 办公能力（生成/转换/PDF/画布/邮件/日历），给出工具、输入输出、边界与推荐路径。触发词：办公能力、能做什么、盘点、评估、office 模块现状。',
+    aliases: ['办公能力', '办公盘点', '办公评估'],
+    routingHint: '盘点办公能力/评估办公模块/与 DSH 对比',
+    whenToUse:
+      '用户询问办公模块能力、优化建议、与 DSH 对比时，先调用本技能；禁止直接逐个目录翻代码。',
+    argumentHint: '[关注点，如 文档生成/格式转换/DSH 对比]',
+    allowedTools: [
+      'tool_search',
+      'file_read',
+      'grep',
+      'glob',
+      'doc_generate',
+      'file_convert',
+      'pdf',
+    ],
+    userInvocable: true,
+    async getPromptForCommand(args) {
+      return [
+        {
+          type: 'text',
+          text: `# 办公能力盘点
+
+用户关注点：${args || '（未指定，按全量能力盘点）'}
+
+## 硬约束（必须遵守）
+- 最多 5 次工具调用、总计 ≤2k tokens。
+- 禁止逐个目录翻文件；只读"事实源"文件。
+- 不猜测工具能力：以 \`tool_search\` 与代码出口为准。
+
+## 执行步骤
+1. 调用 \`tool_search\`（query: "office 文档 生成 转换 pdf"）确认当前注册工具。
+2. 读两个事实源：
+   - \`app/docs/SKILLS.md\`
+   - \`packages/tool-office/src/tool-office/index.ts\`
+3. 输出表格：能力域 | 工具 | 输入输出 | 关键限制 | 推荐场景。
+4. 必须单列"未实现/弱项"：既有文档读改、渲染验收、独立 xlsx/pptx 模块、邮件/日历是否注册为工具。
+5. 结尾给出 3 条以内优化优先级（按影响/成本）。
+
+## 已知事实（可直接引用，仍需用 tool_search 核实注册名）
+- 生成：\`doc_generate\`（docx/xlsx/pptx/html，officecli 优先 + 原生回退）
+- PDF：\`pdf\`（生成/提取）
+- 转换：\`file_convert\`（docx/xlsx/xls/pptx/pdf/csv/epub/html/ipynb/outlook_msg/image/audio/rss/zip/plain_text）
+- 画布：\`canvas\`；图像：\`image\` 系列
+- 邮件/日历：\`app/packages/office/{email,calendar}\`，主要经模块/HTTP 接线，需核实是否注册为 LLM 工具
+
+## 输出要求
+- 明确"能做什么/不能做什么/推荐用什么"。
+- 禁止写"我再看看某个文件"式探索计划。`,
+        },
+      ];
+    },
+  },
+  {
+    name: 'office-generate',
+    description:
+      '按规范生成 docx/xlsx/pptx/html（周报/PPT/方案/纪要/报告），包含格式选择、模板、配图与保真限制说明。',
+    aliases: ['做文档', '做PPT', '做周报', '生成方案'],
+    routingHint: '做周报/PPT/方案/纪要/报告',
+    whenToUse:
+      '用户要求生成办公文档时使用；若需要"大纲确认"的分阶段流程，按 doc-workflow 的三阶段执行。',
+    argumentHint: '[主题 + 格式 + 受众]',
+    allowedTools: [
+      'doc_generate',
+      'image_generate',
+      'ask_user_question',
+      'file_read',
+    ],
+    userInvocable: true,
+    async getPromptForCommand(args) {
+      return [
+        {
+          type: 'text',
+          text: `# 办公文档生成
+
+用户请求：${args || '（未指定主题，请先询问）'}
+
+## 执行流程
+1. 明确格式（docx/xlsx/pptx/html/pdf）与受众；信息不足时用 \`ask_user_question\` 一次问清。
+2. 需要分阶段打磨时，按 doc-workflow 执行：大纲 → 用户确认 → 内容+配图 → 成稿。
+3. 配图：含 imageHint 的节点用 \`image_generate\` 生成；失败保留占位符并说明，不要伪造图片。
+4. 调用 \`doc_generate\` 生成，返回文件路径与格式。
+5. 生成后调用 \`office-verify\` 或至少执行其验收步骤。
+
+## 格式约束
+- pptx：标题 ≤6 字、每页 ≤3 要点、16:9、≥80% 页面标注配图意图。
+- docx：标题层级清晰；表格用 Markdown 表格；不要依赖原生回退不支持的目录/页眉页脚/图表/图片。
+- xlsx：首行表头；一列一字段；避免合并单元格（原生回退不支持）。
+- html：自包含、可直接打开；本地预览用回环 HTTP，不要用 file://。
+
+## 保真限制（必须如实告知）
+- \`officecli\` 可用时走高保真路径。
+- 不可用时走原生回退：**无目录、页眉页脚、图表、图片、复杂表格**；必须向用户说明这些限制。
+- 文件输出到 \`~/.pyapp/output/\`。
+
+## 收尾
+- 给出：文件路径、格式、使用的模板、是否走回退、下一步可选项。`,
+        },
+      ];
+    },
+  },
+  {
+    name: 'office-verify',
+    description:
+      '对生成的 docx/pptx/pdf 做机械验收：文件存在、可渲染、页数/非空、可选截图抽查；无法验证时如实说明。',
+    aliases: ['文档验收', '检查文档'],
+    routingHint: '文档生成后的验收/渲染/页数检查',
+    whenToUse: '任何文档生成完成后，或用户质疑产出质量/版式时使用。',
+    argumentHint: '<文件路径>',
+    allowedTools: ['bash', 'file_read', 'glob', 'pdf'],
+    userInvocable: true,
+    async getPromptForCommand(args) {
+      return [
+        {
+          type: 'text',
+          text: `# 办公文档验收
+
+待验收文件：${args || '（未指定，请先询问路径）'}
+
+## 验收步骤（按顺序）
+1. **存在性**：文件存在且大小 > 0；否则 FAIL。
+2. **可渲染**：尝试
+   \`soffice --headless --convert-to pdf --outdir <临时目录> <文件>\`
+   - 若 \`soffice\` 不存在或转换失败：结论写"无法验证"并给出安装/替代建议，**不得判 PASS**。
+3. **PDF 检查**：导出 PDF 存在、大小 > 0；能取页数时校验页数 > 0。
+4. **可选抽查**：\`pdftoppm -png -r 96 <pdf> <前缀>\` 或用 ImageMagick 转 PNG，抽查图片非空/尺寸合理。
+5. **内容抽查**：用 \`pdf\` 工具或 \`file_read\` 检查关键标题/段落是否存在。
+6. 清理临时目录。
+
+## 结论格式（只允许三种）
+- PASS：附证据（文件大小、PDF 页数、抽查结果）。
+- FAIL：附失败步骤 + 可照抄的修复命令/参数。
+- 无法验证：说明缺少哪个依赖（如 soffice），以及用户可执行的安装命令。
+
+## 禁止
+- 不得在未渲染时判 PASS。
+- 不得用"看起来没问题"代替证据。
+- 不得删除用户原始文件；只清理临时产物。`,
+        },
+      ];
+    },
+  },
 ];
+
+/**
+ * 内置技能名清单（**文档一致性门禁的唯一事实源**，2026-12-08）。
+ *
+ * `scripts/lint-skill-docs-parity.ts` 与用例据此校验：
+ * `app/docs/SKILLS.md` / `app/docs/插件系统/skills.md` 的 `SKILL_LIST` 标记必须与它一致。
+ */
+export const BUNDLED_SKILL_NAMES: readonly string[] = bundledSkills.map(
+  (s) => s.name
+);
 
 /**
  * 内置技能加载器
@@ -618,6 +781,7 @@ export class BundledSkillLoader extends SkillLoader implements SkillProvider {
         allowedTools: def.allowedTools || [],
         argumentHint: def.argumentHint,
         whenToUse: def.whenToUse,
+        routingHint: def.routingHint,
         userInvocable: def.userInvocable ?? true,
         disableModelInvocation: false,
         contentLength: 0,

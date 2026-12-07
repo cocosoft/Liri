@@ -83,6 +83,8 @@ export interface ThirdPartySkillAdapterPort {
   installSkill(id: string, sourceUrl?: string): Promise<unknown>;
   uninstallSkill(id: string): Promise<unknown>;
   updateSkill(id: string): Promise<unknown>;
+  /** 锁定 / 解除锁定版本（空 = 解除；仅允许锁定当前已安装版本） */
+  setPinnedVersion(id: string, version?: string): Promise<boolean>;
   enableSkill(id: string): Promise<void>;
   disableSkill(id: string): Promise<void>;
   getLocalStore(): LocalSkillStorePort;

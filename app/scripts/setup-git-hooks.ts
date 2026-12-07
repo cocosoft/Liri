@@ -186,7 +186,7 @@ done
 # 动机（台账 2026-10-31 全量门禁审计）：7 项 CI 红里有 4 项（startup-graph / kernel K08 /
 # architecture-boundaries W4 / params 资源）都是「pre-commit 不跑 ⇒ 提交后才发现」。
 # 四项均 <3s，前移后可在提交时拦住；lint:complexity（≈42s）仍留 CI。
-for GATE in lint:startup-graph lint:kernel lint:architecture-boundaries params:check lint:tool-governance; do
+for GATE in lint:startup-graph lint:kernel lint:architecture-boundaries params:check lint:tool-governance lint:skills-parity; do
   echo "  生成物门禁: $GATE ..."
   if ! bun run "$GATE" > /dev/null 2>&1; then
     echo ""

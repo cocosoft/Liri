@@ -14,6 +14,8 @@ import {
   buildSemanticScholarUrl,
   expandQueryVariants,
   mergeRankedResults,
+  parseBaseResults,
+  parseCoreResults,
   resolveBingLanguage,
   resolveDuckDuckGoRegion,
   resolveSearchQueries,
@@ -112,6 +114,68 @@ describe('WebSearch P1 — 并行多引擎 / 学术通道', () => {
     expect(base.searchParams.get('query')).toBe('元史');
     expect(base.searchParams.get('format')).toBe('json');
     expect(base.searchParams.get('apikey')).toBe('secret-key');
+  });
+});
+
+describe('WebSearch P3 — CORE / BASE 响应解析', () => {
+  it('CORE：从 results 取 title/摘要/年份，缺链接时回退到 work 页', () => {
+    const json = JSON.stringify({
+      results: [
+        {
+          id: 287146253,
+          title: 'Yuan Dynasty <b>Studies</b>',
+          abstract: 'A paper about the Yuan dynasty.',
+          doi: '10.1234/demo',
+          yearPublished: 2020,
+        },
+        { id: 'abc', title: 'No downloadable link' },
+        { title: 'No id and no link' },
+      ],
+    });
+    const results = parseCoreResults(json, 10);
+    expect(results).not.toBeNull();
+    expect(results).toHaveLength(2);
+    expect(results?.[0]).toMatchObject({
+      title: 'Yuan Dynasty Studies',
+      url: 'https://doi.org/10.1234/demo',
+      source: 'core',
+    });
+    expect(results?.[0].snippet).toContain('2020');
+    expect(results?.[1].url).toBe('https://core.ac.uk/works/abc');
+  });
+
+  it('BASE：识别 DC 小写字段（dctitle/dcidentifier/dcdescription/dcyear）', () => {
+    const json = JSON.stringify({
+      response: {
+        numFound: 2,
+        docs: [
+          {
+            dctitle: ['Attention Is All You Need'],
+            dcidentifier: ['https://example.org/paper.pdf'],
+            dcdescription: ['Transformer paper'],
+            dcyear: ['2017'],
+          },
+          {
+            dctitle: 'No http identifier',
+            dcidentifier: ['ftp://example.org/doc'],
+          },
+        ],
+      },
+    });
+    const results = parseBaseResults(json, 10);
+    expect(results).not.toBeNull();
+    expect(results).toHaveLength(1);
+    expect(results?.[0]).toMatchObject({
+      title: 'Attention Is All You Need',
+      url: 'https://example.org/paper.pdf',
+      source: 'base',
+    });
+    expect(results?.[0].snippet).toContain('2017');
+  });
+
+  it('非法 JSON 返回 null（与"零命中"区分）', () => {
+    expect(parseCoreResults('<html>', 10)).toBeNull();
+    expect(parseBaseResults('<html>', 10)).toBeNull();
   });
 });
 

@@ -6,15 +6,13 @@
  */
 
 import React from "react";
-import { useMemo, useEffect } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Message } from "../../types";
+import type { Message } from "../../types";
 import { useChatStore } from "../../stores/chat";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useModelSwitchStore } from "../../stores/modelSwitchStore";
 import { useChatInspectorStore } from "../../stores/chatInspectorStore";
-import { useContextWatermarkStore } from "../../stores/contextWatermarkStore";
-import { useModelStore } from "../../stores/modelStore";
 import { currentLocale } from "../../utils/format";
 // B3（2026-10-30）：轮次摘要算法抽到 utils（左右两侧共用同一实现，CS01）
 import {
@@ -23,36 +21,11 @@ import {
 } from "../../utils/roundSummaries";
 // B2（2026-10-30）：后端按轮摘要（`userMsgId → 绝对轮号`），用于统一左右轮号口径
 import { useSessionRoundSummaries } from "../../hooks/useSessionRoundSummaries";
+// 2026-12-07（Inspector IA）：上下文用量聚合与「概览/状态条」共用同一实现
+import { useContextSummary } from "./useContextSummary";
 
-// ─── 工具函数 ─────────────────────────────────────
-
-/** 默认上下文窗口大小（模型未加载时使用，与后端 ContextWindowResolver 一致） */
-const DEFAULT_CONTEXT = 200_000;
-
-/** 从消息列表聚合 Token 用量 */
-function aggregateTokens(messages: Message[]) {
-  let totalInput = 0;
-  let totalOutput = 0;
-  let estimatedCost = 0;
-  let cacheRead = 0;
-
-  for (const msg of messages) {
-    if (msg.usage) {
-      totalInput += msg.usage.inputTokens || 0;
-      totalOutput += msg.usage.outputTokens || 0;
-      estimatedCost += msg.usage.estimatedCostUsd || 0;
-      cacheRead += msg.usage.cacheReadTokens || 0;
-    }
-  }
-
-  return {
-    totalTokens: totalInput + totalOutput,
-    totalInput,
-    totalOutput,
-    estimatedCost,
-    cacheRead,
-  };
-}
+/** 稳定空数组：避免每次渲染生成新引用导致 useMemo 依赖抖动 */
+const EMPTY_CONTEXT_MESSAGES: Message[] = [];
 
 // ─── 子组件 ───────────────────────────────────────
 
@@ -186,41 +159,33 @@ function MessageSummaryListImpl({
   if (rounds.length === 0) return null;
 
   return (
-    <div className="space-y-2">
-      <h4 className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-        {t("chatInspector.messageSummary")}
-        <span className="ml-1 text-gray-400">
-          {t("chatInspector.clickToJump")}
-        </span>
-      </h4>
-      <div className="space-y-1">
-        {rounds.map((round) => (
-          <button
-            key={round.roundIndex}
-            onClick={() => onRoundClick(round.userMsgId)}
-            className="w-full text-left px-2 py-1.5 rounded text-xs hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-          >
-            <span className="text-gray-400 mr-1.5">#{round.roundIndex}</span>
-            <span className="text-gray-600 dark:text-gray-300 truncate">
-              {round.userMsg}
-            </span>
-            {/* B3（2026-10-30）：AI 回复摘要原先算出来**没渲染**（只有用户问题）。补齐第二行；
+    <div className="space-y-1">
+      {rounds.map((round) => (
+        <button
+          key={round.roundIndex}
+          onClick={() => onRoundClick(round.userMsgId)}
+          className="w-full text-left px-2 py-1.5 rounded text-xs hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+        >
+          <span className="text-gray-400 mr-1.5">#{round.roundIndex}</span>
+          <span className="text-gray-600 dark:text-gray-300 truncate">
+            {round.userMsg}
+          </span>
+          {/* B3（2026-10-30）：AI 回复摘要原先算出来**没渲染**（只有用户问题）。补齐第二行；
                 尚未回复时保持单行，流式中给"进行中"提示。 */}
-            {round.assistantMsg ? (
-              <div className="mt-0.5 pl-5 text-[11px] text-gray-400 dark:text-gray-500 truncate">
-                {round.assistantMsg}
-              </div>
-            ) : (
-              streaming &&
-              rounds.indexOf(round) === rounds.length - 1 && (
-                <span className="text-blue-500 ml-1">
-                  {t("chatInspector.inProgressEllipsis")}
-                </span>
-              )
-            )}
-          </button>
-        ))}
-      </div>
+          {round.assistantMsg ? (
+            <div className="mt-0.5 pl-5 text-[11px] text-gray-400 dark:text-gray-500 truncate">
+              {round.assistantMsg}
+            </div>
+          ) : (
+            streaming &&
+            rounds.indexOf(round) === rounds.length - 1 && (
+              <span className="text-blue-500 ml-1">
+                {t("chatInspector.inProgressEllipsis")}
+              </span>
+            )
+          )}
+        </button>
+      ))}
     </div>
   );
 }
@@ -307,7 +272,7 @@ const SessionStats = React.memo(SessionStatsImpl);
 
 function ContextTab() {
   const { t } = useTranslation();
-  const messages = useChatStore((s) => s.messages) || [];
+  const messages = useChatStore((s) => s.messages) ?? EMPTY_CONTEXT_MESSAGES;
   const isStreaming = useChatStore((s) => s.isStreaming);
   const currentSession = useSessionStore((s) => s.currentSession);
   const currentModelName = useModelSwitchStore((s) => s.currentModelName);
@@ -315,53 +280,9 @@ function ContextTab() {
   const setHighlightedRoundId = useChatInspectorStore(
     (s) => s.setHighlightedRoundId,
   );
-  const setTokenWarning = useChatInspectorStore((s) => s.setTokenWarning);
-  const watermark = useContextWatermarkStore((s) => s.watermark);
-  const models = useModelStore((s) => s.models);
-
-  // 从模型列表获取当前模型的实际上下文窗口（非流式时使用）
-  const modelContextLength = useMemo(() => {
-    if (!currentModelName) return DEFAULT_CONTEXT;
-    // 精确匹配 → 模糊匹配（模型名可能有路径前缀如 /models/xxx）
-    const found =
-      models.find(
-        (m) => m.modelId === currentModelName || m.name === currentModelName,
-      ) ??
-      models.find(
-        (m) =>
-          m.modelId?.includes(currentModelName) ||
-          m.name?.includes(currentModelName),
-      );
-    return found?.context_length || DEFAULT_CONTEXT;
-  }, [currentModelName, models]);
-
-  // 实时水位数据 → tokenWarning 角标同步
-  useEffect(() => {
-    if (watermark && watermark.severity !== "normal") {
-      setTokenWarning(true);
-    } else if (!watermark || watermark.severity === "normal") {
-      setTokenWarning(false);
-    }
-  }, [watermark?.severity, watermark?.ratio, setTokenWarning]);
-
-  const tokenStats = useMemo(
-    () => aggregateTokens(messages),
-    [messages.length, messages[messages.length - 1]?.usage],
-  );
-
-  // 流式输出中：融合实时水位数据与历史累积
-  // 非流式：保持原有行为（消息 usage 聚合）
-  const hasRealtime = isStreaming && watermark && watermark.currentTokens > 0;
-  const usedTokens = hasRealtime
-    ? Math.max(watermark.currentTokens, tokenStats.totalTokens)
-    : tokenStats.totalTokens;
-  const contextLength = hasRealtime
-    ? watermark.contextLimit
-    : modelContextLength;
-  const percentage =
-    contextLength > 0 ? Math.min((usedTokens / contextLength) * 100, 100) : 0;
-  const realTimeSeverity = hasRealtime ? watermark.severity : undefined;
-  const realTimeTokens = hasRealtime ? watermark.currentTokens : undefined;
+  // 2026-12-07（Inspector IA）：用量/窗口/费用与状态条共用同一实现
+  const summary = useContextSummary();
+  const { contextLength } = summary;
 
   /**
    * B2（2026-10-30）：轮号统一为**绝对轮号** —— 左侧导航按整会话历史编号，
@@ -394,6 +315,7 @@ function ContextTab() {
   const toolCallCount = useMemo(
     () =>
       messages.filter((m) => m.role === "tool" || m.tool_calls?.length).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅条数变化时重算，避免流式 chunk 反复全量遍历
     [messages.length],
   );
 
@@ -455,65 +377,82 @@ function ContextTab() {
   return (
     <div className="p-3 space-y-4">
       <ContextWindowBar
-        used={usedTokens}
-        contextLength={contextLength}
-        percentage={percentage}
-        totalInput={tokenStats.totalInput}
-        totalOutput={tokenStats.totalOutput}
-        cacheRead={tokenStats.cacheRead}
-        severity={realTimeSeverity}
-        isStreaming={isStreaming}
-        realTimeTokens={realTimeTokens}
+        used={summary.usedTokens}
+        contextLength={summary.contextLength}
+        percentage={summary.percentage}
+        totalInput={summary.totalInput}
+        totalOutput={summary.totalOutput}
+        cacheRead={summary.cacheRead}
+        severity={summary.severity}
+        isStreaming={summary.isStreaming}
+        realTimeTokens={summary.realTimeTokens}
       />
       <hr className="border-gray-200 dark:border-gray-700" />
 
-      {/* 系统提示词（只读） */}
-      <div className="space-y-1.5">
-        <h4 className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-          {t("chatInspector.systemPrompt")}
-          <span className="ml-1 text-gray-400 text-[10px] font-normal">
-            {t("chatInspector.readOnly")}
-          </span>
-        </h4>
-        <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-2.5">
-          <p className="text-xs text-gray-600 dark:text-gray-400 line-clamp-3 whitespace-pre-wrap">
-            {systemPromptText || t("chatInspector.noSystemPrompt")}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          {systemPromptText && (
-            <button
-              onClick={handleCopySystemPrompt}
-              className="text-xs text-gray-500 hover:text-blue-500 dark:text-gray-400 dark:hover:text-blue-400 transition-colors"
-              title={t("chatInspector.copySystemPrompt")}
-            >
-              {t("common.copy")}
-            </button>
-          )}
-          <button
-            onClick={handleGoToSettings}
-            className="text-xs text-blue-500 hover:text-blue-600 dark:text-blue-400 underline transition-colors"
-          >
-            {t("chatInspector.goEditSettings")}
-          </button>
-        </div>
-      </div>
-      <hr className="border-gray-200 dark:border-gray-700" />
-
-      <MessageSummaryList
-        rounds={rounds}
-        streaming={isStreaming}
-        onRoundClick={handleRoundClick}
-      />
-      <hr className="border-gray-200 dark:border-gray-700" />
+      {/* 2026-12-07（IA）：统计上移，首屏即可看到会话规模与费用 */}
       <SessionStats
         roundCount={currentSession?.roundCount || rounds.length}
         messageCount={currentSession?.messageCount || messages.length}
         toolCallCount={toolCallCount}
         fileCount={fileCount}
-        estimatedCost={tokenStats.estimatedCost}
+        estimatedCost={summary.estimatedCost}
         createdAt={currentSession?.createdAt || new Date().toISOString()}
       />
+
+      {rounds.length > 0 && (
+        <>
+          <hr className="border-gray-200 dark:border-gray-700" />
+          <details className="group">
+            <summary className="flex items-center justify-between cursor-pointer text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+              <span>{t("chatInspector.messageSummary")}</span>
+              <span className="text-[10px] font-normal normal-case text-gray-400">
+                {rounds.length} · {t("chatInspector.clickToJump")}
+              </span>
+            </summary>
+            <div className="mt-2 max-h-64 overflow-y-auto pr-1">
+              <MessageSummaryList
+                rounds={rounds}
+                streaming={isStreaming}
+                onRoundClick={handleRoundClick}
+              />
+            </div>
+          </details>
+        </>
+      )}
+
+      <hr className="border-gray-200 dark:border-gray-700" />
+      <details className="group">
+        <summary className="flex items-center gap-1 cursor-pointer text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+          <span>{t("chatInspector.systemPrompt")}</span>
+          <span className="text-[10px] font-normal normal-case text-gray-400">
+            {t("chatInspector.readOnly")}
+          </span>
+        </summary>
+        <div className="mt-2 space-y-1.5">
+          <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-2.5">
+            <p className="text-xs text-gray-600 dark:text-gray-400 line-clamp-3 whitespace-pre-wrap">
+              {systemPromptText || t("chatInspector.noSystemPrompt")}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            {systemPromptText && (
+              <button
+                onClick={handleCopySystemPrompt}
+                className="text-xs text-gray-500 hover:text-blue-500 dark:text-gray-400 dark:hover:text-blue-400 transition-colors"
+                title={t("chatInspector.copySystemPrompt")}
+              >
+                {t("common.copy")}
+              </button>
+            )}
+            <button
+              onClick={handleGoToSettings}
+              className="text-xs text-blue-500 hover:text-blue-600 dark:text-blue-400 underline transition-colors"
+            >
+              {t("chatInspector.goEditSettings")}
+            </button>
+          </div>
+        </div>
+      </details>
     </div>
   );
 }

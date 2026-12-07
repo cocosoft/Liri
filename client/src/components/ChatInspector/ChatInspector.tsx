@@ -24,6 +24,7 @@ import CollapsedBar from "./CollapsedBar";
 import ApiMetricsSection from "./ApiMetricsSection";
 import FilesTab from "./FilesTab";
 import SettingsTab from "./SettingsTab";
+import InspectorStatusStrip from "./InspectorStatusStrip";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useChatStore } from "../../stores/chat";
 import { useTrajectoryStore } from "../../stores/chat/trajectoryStore";
@@ -443,8 +444,14 @@ function TrajectoryTabContentImpl() {
             onSelect={selectEvent}
           />
           {/* API 指标展示（2026-09-23）：请求级聚合分区 —— 时间线之下、事件列表之上，
-          与过滤后事件同源（口径与时间线/列表一致） */}
-          <ApiMetricsSection events={filteredEvents} />
+          与过滤后事件同源（口径与时间线/列表一致）。
+          2026-12-07（IA）：默认折叠，避免首屏同时堆叠回放/筛选/时间线/指标四层控件。 */}
+          <details className="border-y border-gray-100 dark:border-gray-800 bg-gray-50/40 dark:bg-gray-900/30">
+            <summary className="px-4 py-1.5 cursor-pointer text-[11px] text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+              {t("chatInspector.requestMetrics")}
+            </summary>
+            <ApiMetricsSection events={filteredEvents} />
+          </details>
           <div
             ref={flatParentRef}
             className="flex-1 overflow-y-auto"
@@ -789,22 +796,43 @@ function ChatInspector() {
         onMouseDown={handleResizeStart}
       />
       <div className="flex border-b border-gray-200 dark:border-gray-700">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => handleTabClick(tab.id)}
-            className={`flex-1 flex flex-col items-center gap-1 py-2.5 text-xs transition-colors ${
-              activeTab === tab.id
-                ? "text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 dark:border-blue-400"
-                : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
-            }`}
-            title={tab.label}
-          >
-            {tab.icon}
-            <span>{tab.label}</span>
-          </button>
-        ))}
+        {tabs
+          .filter((tab) => tab.id !== "settings")
+          .map((tab, index) => (
+            <button
+              key={tab.id}
+              onClick={() => handleTabClick(tab.id)}
+              className={`flex-1 flex flex-col items-center gap-1 py-2.5 text-xs transition-colors ${
+                activeTab === tab.id
+                  ? "text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 dark:border-blue-400"
+                  : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
+              }`}
+              title={`${tab.label} (Ctrl+${index + 1})`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+            </button>
+          ))}
+        {/* 2026-12-07（IA）：设置属工具位，与内容 Tab 拉开层级（与收起态底部署性一致） */}
+        {tabs
+          .filter((tab) => tab.id === "settings")
+          .map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => handleTabClick(tab.id)}
+              className={`w-14 flex flex-col items-center gap-1 py-2.5 text-[10px] border-l border-gray-200 dark:border-gray-700 transition-colors ${
+                activeTab === tab.id
+                  ? "text-blue-600 dark:text-blue-400 border-b-2 border-blue-600 dark:border-blue-400"
+                  : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
+              }`}
+              title={`${tab.label} (Ctrl+4)`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+            </button>
+          ))}
       </div>
+      <InspectorStatusStrip />
       <div className="flex-1 overflow-y-auto">
         <TabContent tabId={activeTab} />
       </div>

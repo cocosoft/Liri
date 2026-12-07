@@ -5,12 +5,16 @@
  */
 const enMisc = {
   chatInspector: {
-    tabContext: "Context",
+    tabContext: "Overview",
     tabTrajectory: "Trajectory",
     tabFiles: "Files",
     tabLog: "Log",
     timelineView: "Timeline",
     tabSettings: "Settings",
+    /** 2026-12-07 (IA): status strip / overview sections / trajectory advanced section */
+    statusStripHint: "View context details",
+    parameters: "Parameters",
+    requestMetrics: "Request metrics",
     // PC-6 (2026-10-07): read-only orchestration-pattern catalog (registry + assembly status)
     tabPatterns: "Patterns",
     patternsTitle: "Orchestration Patterns",
@@ -37,7 +41,6 @@ const enMisc = {
     collapsePanel: "Collapse panel",
     scopeSession: "Current session only",
     scopeGlobal: "Global default (applies to new chats)",
-    scopeModel: "Model preset (applied automatically on model switch)",
     temperature: "Temperature",
     appliesAfterSave: "Takes effect after saving",
     topP: "Diversity Top P",

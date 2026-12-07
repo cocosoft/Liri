@@ -17,6 +17,7 @@ import {
   mergeRankedResults,
   parseBaseResults,
   parseCoreResults,
+  resolveAcademicRrfWeight,
   resolveBingLanguage,
   resolveChannelTimeoutMs,
   resolveDuckDuckGoRegion,
@@ -116,6 +117,47 @@ describe('WebSearch P1 — 并行多引擎 / 学术通道', () => {
     expect(base.searchParams.get('query')).toBe('元史');
     expect(base.searchParams.get('format')).toBe('json');
     expect(base.searchParams.get('apikey')).toBe('secret-key');
+  });
+
+  // 2026-12-07（P3）：学术通道短列表不再与网页结果同权挤占名额。
+  it('学术权重按查询意图：普通查询让位网页，学术查询优先', () => {
+    const lists = [
+      {
+        engine: 'duckduckgo',
+        results: [
+          {
+            title: 'Web',
+            url: 'https://web.example/a',
+            snippet: '',
+            source: 'duckduckgo',
+          },
+        ],
+      },
+      {
+        engine: 'openalex',
+        results: [
+          {
+            title: 'Paper',
+            url: 'https://paper.example/a',
+            snippet: '',
+            source: 'openalex',
+          },
+        ],
+      },
+    ];
+
+    expect(
+      mergeRankedResults(lists, 10, resolveAcademicRrfWeight('元史')).map(
+        (r) => r.title
+      )
+    ).toEqual(['Web', 'Paper']);
+    expect(
+      mergeRankedResults(
+        lists,
+        10,
+        resolveAcademicRrfWeight('元史研究论文')
+      ).map((r) => r.title)
+    ).toEqual(['Paper', 'Web']);
   });
 });
 

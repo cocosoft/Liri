@@ -389,13 +389,30 @@ function normalizeResultUrl(url: string): string {
   }
 }
 
+/** 学术通道（超时预算与 RRF 权重共用同一份清单） */
+const ACADEMIC_ENGINES: ReadonlySet<string> = new Set([
+  'openalex',
+  'arxiv',
+  'crossref',
+  'semanticscholar',
+  'core',
+  'base',
+]);
+
 /**
  * Reciprocal Rank Fusion（P1-7）：多引擎/多页结果按排名融合。
  * 同一 URL 被多个引擎命中 ⇒ 分数累加，排在单引擎结果之前。
  */
 export function mergeRankedResults(
   lists: Array<{ engine: string; results: SearchResult[] }>,
-  limit: number
+  limit: number,
+  /**
+   * 学术通道的 RRF 权重（2026-12-07，P3）。
+   *
+   * 学术通道通常只回 3~5 条，与网页 30 条同权会让"纯网页意图"被少量学术条目挤占名额。
+   * 默认 1 = 不改变既有行为；由调用方按查询意图传入温和系数（见 `resolveAcademicRrfWeight`）。
+   */
+  academicWeight = 1
 ): SearchResult[] {
   const merged = new Map<
     string,
@@ -408,9 +425,10 @@ export function mergeRankedResults(
   >();
 
   for (const { engine, results } of lists) {
+    const weight = ACADEMIC_ENGINES.has(engine) ? academicWeight : 1;
     results.forEach((result, index) => {
       const key = normalizeResultUrl(result.url);
-      const rrf = 1 / (60 + index + 1);
+      const rrf = (1 / (60 + index + 1)) * weight;
       const existing = merged.get(key);
       if (existing) {
         existing.score += rrf;
@@ -518,14 +536,6 @@ const searchResultCache = new TTLCache<WebSearchResult>(
  */
 const WEB_CHANNEL_TIMEOUT_MS = 8000;
 const ACADEMIC_CHANNEL_TIMEOUT_MS = 12000;
-const ACADEMIC_ENGINES: ReadonlySet<string> = new Set([
-  'openalex',
-  'arxiv',
-  'crossref',
-  'semanticscholar',
-  'core',
-  'base',
-]);
 
 /** 单通道超时（导出供单测锁定预算口径） */
 export function resolveChannelTimeoutMs(
@@ -536,6 +546,23 @@ export function resolveChannelTimeoutMs(
     ? ACADEMIC_CHANNEL_TIMEOUT_MS
     : WEB_CHANNEL_TIMEOUT_MS;
   return Math.max(1000, Math.min(budget, overallTimeoutMs));
+}
+
+/**
+ * 查询意图 → 学术通道 RRF 权重（2026-12-07，P3）。
+ *
+ * 只做**温和**偏置，不是硬过滤：学术查询略微提前，普通查询略微让位网页；
+ * 同 URL 多通道命中仍会累加分（RRF 主体不变）。
+ */
+const ACADEMIC_RRF_WEIGHT_DEFAULT = 0.85;
+const ACADEMIC_RRF_WEIGHT_ACADEMIC_QUERY = 1.2;
+const ACADEMIC_QUERY_PATTERN =
+  /(?:\b(?:paper|papers|study|studies|research|journal|arxiv|doi|review|literature)\b|文献|论文|研究|期刊|学术|综述|史料)/i;
+
+export function resolveAcademicRrfWeight(query: string): number {
+  return ACADEMIC_QUERY_PATTERN.test(query)
+    ? ACADEMIC_RRF_WEIGHT_ACADEMIC_QUERY
+    : ACADEMIC_RRF_WEIGHT_DEFAULT;
 }
 
 export function buildSearchCacheKey(params: {
@@ -1045,7 +1072,11 @@ export class WebSearchTool extends BaseTool {
       const usedEngines = [...new Set(lists.map((l) => l.engine))];
       const channelUrl = tasks[0]?.url ?? '';
       const channelUsed = usedEngines.join(' + ') || 'no-channel';
-      const results = mergeRankedResults(lists, maxResults);
+      const results = mergeRankedResults(
+        lists,
+        maxResults,
+        resolveAcademicRrfWeight(query)
+      );
 
       logger.debug(`Total results found: ${results.length}`, {
         engines: usedEngines,

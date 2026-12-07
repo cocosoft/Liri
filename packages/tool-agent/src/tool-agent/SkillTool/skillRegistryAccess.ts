@@ -17,19 +17,29 @@ export type SkillRegistryReader = {
 };
 
 let lazySkillRegistry: SkillRegistryReader | null = null;
-let registryLoading = false;
+let registryPromise: Promise<SkillRegistryReader | null> | null = null;
 
-/** 获取 skillRegistry 惰性引用（可能为 null=尚未就绪/不可用） */
-export function getSkillRegistryLazy(): SkillRegistryReader | null {
-  if (!lazySkillRegistry && !registryLoading) {
-    registryLoading = true;
-    import('@modules/skills')
+/**
+ * 等待 registry 就绪（首次调用会真正等待异步 import 完成）。
+ *
+ * 2026-12-07（会话取证）：`skill(op="list")` 首次调用拿到空表 —— 同步 getter 在
+ * import 完成前返回 null，执行侧直接当成"0 个技能"。异步 execute 必须用本函数。
+ */
+export function loadSkillRegistry(): Promise<SkillRegistryReader | null> {
+  if (lazySkillRegistry) return Promise.resolve(lazySkillRegistry);
+  if (!registryPromise) {
+    registryPromise = import('@modules/skills')
       .then((m) => {
         lazySkillRegistry = m.skillRegistry as unknown as SkillRegistryReader;
+        return lazySkillRegistry;
       })
-      .catch(() => {
-        // registry 不可用：保持 null
-      });
+      .catch(() => null);
   }
+  return registryPromise;
+}
+
+/** 获取 skillRegistry 惰性引用（可能为 null=尚未就绪/不可用；同步接口用） */
+export function getSkillRegistryLazy(): SkillRegistryReader | null {
+  if (!lazySkillRegistry) void loadSkillRegistry();
   return lazySkillRegistry;
 }

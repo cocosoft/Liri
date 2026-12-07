@@ -21,7 +21,7 @@ import {
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { getSkillRegistryLazy } from './skillRegistryAccess';
+import { loadSkillRegistry } from './skillRegistryAccess';
 
 const logger = getLogger('tools:SkillTool:SkillListTool');
 
@@ -120,7 +120,8 @@ export class SkillListTool implements Tool {
       { name: 'skill.list', attributes: { tool: this.name } },
       async () => {
         try {
-          const registry = getSkillRegistryLazy();
+          // 必须 await：首次调用时 registry 仍在异步 import ⇒ 同步读会得到空表。
+          const registry = await loadSkillRegistry();
           const skills = registry?.getAll({ includeDisabled: false }) ?? [];
           const list = skills
             .filter(

@@ -23,7 +23,7 @@ import {
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { getSkillRegistryLazy } from './skillRegistryAccess';
+import { loadSkillRegistry } from './skillRegistryAccess';
 import { skillUsageTracker } from '@modules/skills';
 
 const logger = getLogger('tools:SkillTool:SkillViewTool');
@@ -223,7 +223,8 @@ export class SkillViewTool implements Tool {
       },
       async () => {
         try {
-          const registry = getSkillRegistryLazy();
+          // 与 skills_list 同源：首次调用必须等待 registry 异步就绪。
+          const registry = await loadSkillRegistry();
           const skill = registry?.get(name, { includeDisabled: false });
           if (!skill) {
             logger.warn('skill_view 未找到技能', { skillName: name });

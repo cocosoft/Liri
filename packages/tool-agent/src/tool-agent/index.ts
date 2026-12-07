@@ -64,7 +64,10 @@ export {
   SKILL_VIEW_OUTPUT_JSON_SCHEMA,
   buildSkillNotFoundMessage,
 } from './SkillTool/SkillViewTool';
-export { getSkillRegistryLazy } from './SkillTool/skillRegistryAccess';
+export {
+  getSkillRegistryLazy,
+  loadSkillRegistry,
+} from './SkillTool/skillRegistryAccess';
 export type { SkillDefinition } from './SkillTool/types';
 export { createSkillFamilyTool } from './families/SkillFamilyTool';
 

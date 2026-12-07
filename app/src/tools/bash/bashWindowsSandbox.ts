@@ -320,6 +320,21 @@ function controlPlaneTargets(
   ];
 }
 
+/**
+ * 受管落点（`~/.pyapp/{output,downloads,temp,attachments}`）。
+ *
+ * 2026-12-07（会话取证）：这些目录本就是给低完整性沙箱写的合法落点。若某次沙箱
+ * 异常退出把它们留在 Low，下一次授权**不应**要求用户先手工 `icacls` 修回 Medium
+ * （修复手段本身需要写权限 ⇒ 自愈死锁）。已为 Low ⇒ 视为"本就该可写"，跳过授权
+ * （不改标签、也不记恢复台账）。
+ */
+function managedLandingPoints(dataDir: string): string[] {
+  const root = dirname(resolve(dataDir));
+  return ['output', 'downloads', 'temp', 'attachments'].map((name) =>
+    join(root, name)
+  );
+}
+
 function matchControlPlaneTarget(
   dir: string,
   dataDir: string
@@ -458,6 +473,20 @@ async function preflightGrants(
     if (isOwnResidue) {
       restoreLevels.set(grantKey(dir), journalLevel);
       continue;
+    }
+    // 受管落点已为 Low（无台账）⇒ 本就允许写入，直接跳过（消除自愈死锁）。
+    if (journalLevel === undefined) {
+      const landing = managedLandingPoints(dataDir).find((root) =>
+        isSameOrInside(dir, root)
+      );
+      if (landing) {
+        skipped.add(grantKey(dir));
+        logger.info('bash: windows-grant-landing-already-low', {
+          dir,
+          landing,
+        });
+        continue;
+      }
     }
     // 2026-12-07（N2）：Low 来自**祖先**且祖先是本进程授权的 ⇒ 子目录已被继承覆盖，
     // 无需重复降级/记账（释放时随祖先恢复）。仅当 Low 不是目录自身的显式标签时才走此分支，

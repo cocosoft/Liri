@@ -16,7 +16,7 @@
  *   `/lesson promote <id> --confirm "…"` 提升为全局教训（P3；全局注入默认关闭）
  *   `/lesson sync`                     与团队记忆目录同步全局教训（P3-2；默认关闭）
  *   `/lesson import <文件或目录> [--update] [--dry-run] [--trigger …] [--min-confidence …]` 从 JSON / 团队记忆 Markdown 导入（P3-3/5/7；只落草稿）
- *   `/lesson export <文件或目录> [--dry-run] [--trigger …] [--min-confidence …]` 导出生效教训（P3-4/P3-6）
+ *   `/lesson export <文件或目录> [--dry-run] [--trigger …] [--min-confidence …] [--ids …] [--print]` 导出生效教训（P3-4/P3-6/P3-8）
  *   `/lesson stats`                    统计（注入 / 正向 / 复发 / 全局）
  *   `/lesson delete <id>`              删除（不可逆）
  *
@@ -79,8 +79,8 @@ const LESSON_USAGE = [
   '  /lesson import <文件或目录> [--update] [--dry-run] [--trigger <类别,类别>] [--min-confidence 0..1]',
   '      从 JSON / 团队记忆 Markdown 导入（默认跳过已存在；--dry-run 只预览）',
   '  /lesson export <文件或目录> [--format json|md] [--global|--project]',
-  '      [--dry-run] [--trigger <类别,类别>] [--min-confidence 0..1]',
-  '      仅导出生效且未过期的教训；--dry-run 只预览不写文件',
+  '      [--dry-run] [--trigger <类别,类别>] [--min-confidence 0..1] [--ids <id,id>]',
+  '      [--print]（不写文件，直接把 JSON / Markdown 输出到控制台）',
   '  /lesson stats                        统计（注入 / 正向 / 复发 / 全局）',
   '  /lesson delete <id>                  删除（不可逆）',
 ].join('\n');
@@ -138,15 +138,17 @@ function parseConfidenceValue(value: string | undefined): number | string {
   return parsed;
 }
 
-/** `/lesson export` 参数解析结果（P3-6；把分支从命令方法里抽出来，保持可读与复杂度上限） */
+/** `/lesson export` 参数解析结果（P3-6/P3-8；把分支从命令方法里抽出来，保持可读与复杂度上限） */
 interface ParsedLessonExportArgs {
   target: string;
   format?: LessonExportFormat;
   globalOnly: boolean;
   projectOnly: boolean;
   dryRun: boolean;
+  print: boolean;
   triggers: BadcaseCategory[];
   minConfidence?: number;
+  ids: string[];
 }
 
 function parseLessonExportArgs(
@@ -158,8 +160,10 @@ function parseLessonExportArgs(
   let globalOnly = false;
   let projectOnly = false;
   let dryRun = false;
+  let print = false;
   let minConfidence: number | undefined;
   const triggers: BadcaseCategory[] = [];
+  const ids: string[] = [];
   const pathParts: string[] = [];
 
   for (let i = 0; i < parts.length; i++) {
@@ -174,6 +178,26 @@ function parseLessonExportArgs(
     }
     if (part === '--dry-run') {
       dryRun = true;
+      continue;
+    }
+    if (part === '--print') {
+      print = true;
+      continue;
+    }
+    if (part === '--ids' || part.startsWith('--ids=')) {
+      const value =
+        part === '--ids' ? parts[i + 1] : part.slice('--ids='.length);
+      if (part === '--ids') i++;
+      const requested = (value ?? '')
+        .split(',')
+        .map((id) => id.trim())
+        .filter(Boolean);
+      if (requested.length === 0) {
+        return { ok: false, message: '--ids 需要至少一个教训 id' };
+      }
+      for (const id of requested) {
+        if (!ids.includes(id)) ids.push(id);
+      }
       continue;
     }
     if (part === '--format' || part.startsWith('--format=')) {
@@ -219,7 +243,14 @@ function parseLessonExportArgs(
     return { ok: false, message: '--global 与 --project 不能同时使用' };
   }
   const target = unquote(pathParts.join(' '));
-  if (!target) {
+  if (print) {
+    if (target) {
+      return {
+        ok: false,
+        message: '--print 直接输出到控制台，不接受文件路径',
+      };
+    }
+  } else if (!target) {
     return {
       ok: false,
       message: `用法：/lesson export <文件或目录>\n${LESSON_USAGE}`,
@@ -233,7 +264,9 @@ function parseLessonExportArgs(
       globalOnly,
       projectOnly,
       dryRun,
+      print,
       triggers,
+      ids,
       ...(minConfidence !== undefined ? { minConfidence } : {}),
     },
   };
@@ -882,8 +915,10 @@ export function createLessonCommand(deps: LessonCommandDeps) {
         globalOnly,
         projectOnly,
         dryRun,
+        print,
         triggers,
         minConfidence,
+        ids,
       } = parsed.value;
       const result = exportLessonsToPath({
         path: target,
@@ -894,7 +929,9 @@ export function createLessonCommand(deps: LessonCommandDeps) {
         ...(projectOnly ? { projectOnly: true } : {}),
         ...(triggers.length > 0 ? { triggers } : {}),
         ...(minConfidence !== undefined ? { minConfidence } : {}),
+        ...(ids.length > 0 ? { ids } : {}),
         ...(dryRun ? { dryRun: true } : {}),
+        ...(print ? { print: true } : {}),
       });
       if (result.error === 'md_single_requires_one') {
         return fail(
@@ -906,7 +943,29 @@ export function createLessonCommand(deps: LessonCommandDeps) {
       }
       const skipLine = formatSkippedLine(result.skipped, (entry) => entry.id);
       const filterHint =
-        '\n可用 --global / --project / --trigger / --min-confidence 调整筛选。';
+        '\n可用 --global / --project / --trigger / --min-confidence / --ids 调整筛选。';
+      if (result.print) {
+        const metadata = {
+          format: result.format,
+          written: 0,
+          planned: result.planned.length,
+          print: true,
+          skipped: result.skipped.length,
+        };
+        if (result.planned.length === 0) {
+          return ok(
+            `没有符合条件的生效教训（print，未写文件）${skipLine}${filterHint}`,
+            metadata
+          );
+        }
+        return ok(
+          [
+            `[print] ${result.planned.length} 条生效教训（${result.format}，未写文件）${skipLine}`,
+            result.content ?? '',
+          ].join('\n'),
+          metadata
+        );
+      }
       if (result.dryRun) {
         const metadata = {
           path: result.path,

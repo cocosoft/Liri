@@ -286,4 +286,66 @@ describe('exportLessonsToPath（P3-4）', () => {
     });
     expect(both.written).toEqual(['t3']);
   });
+
+  it('--ids ⇒ 只导出指定 id；不存在 / 不满足条件记 not_found / filtered_out', () => {
+    const store = storeWith([
+      lesson({ id: 'p1' }),
+      lesson({ id: 'p2' }),
+      lesson({ id: 'draft1', status: LESSON_DRAFT }),
+    ]);
+    const outDir = tempDir('lesson-export-ids-');
+    const result = exportLessonsToPath({
+      path: join(outDir, 'ids.json'),
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      ids: ['p2', 'missing', 'draft1'],
+    });
+    expect(result.written).toEqual(['p2']);
+    expect(
+      Object.fromEntries(
+        result.skipped.map((entry) => [entry.id, entry.reason])
+      )
+    ).toEqual({
+      missing: 'not_found',
+      draft1: 'filtered_out',
+    });
+    const raw = JSON.parse(readFileSync(result.path, 'utf-8')) as Array<
+      Record<string, unknown>
+    >;
+    expect(raw.map((item) => item.id)).toEqual(['p2']);
+  });
+
+  it('--print ⇒ 返回内容且不落盘；Markdown 多条用显式分隔标记', () => {
+    const store = storeWith([lesson({ id: 'p1' }), lesson({ id: 'p2' })]);
+
+    const json = exportLessonsToPath({
+      path: '',
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      print: true,
+    });
+    expect(json.print).toBe(true);
+    expect(json.written).toEqual([]);
+    expect(json.planned.sort()).toEqual(['p1', 'p2']);
+    const parsed = JSON.parse(json.content ?? '[]') as Array<
+      Record<string, unknown>
+    >;
+    expect(parsed.map((item) => item.id).sort()).toEqual(['p1', 'p2']);
+
+    const md = exportLessonsToPath({
+      path: '',
+      store,
+      workspaceId: WORKSPACE,
+      now: NOW,
+      format: 'md',
+      print: true,
+    });
+    expect(md.print).toBe(true);
+    expect(md.written).toEqual([]);
+    expect(
+      (md.content ?? '').split('<!-- lesson-export-split -->')
+    ).toHaveLength(2);
+  });
 });

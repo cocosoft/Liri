@@ -41,7 +41,11 @@ export type LessonExportSkipReason =
   | 'missing_correction'
   | 'too_long'
   | 'content_redline'
-  | 'secret';
+  | 'secret'
+  /** `--ids` 指定的 id 在台账中不存在 */
+  | 'not_found'
+  /** 存在但不满足生效 / 未过期 / 作用域 / 筛选条件 */
+  | 'filtered_out';
 
 /** 一条跳过记录 */
 export interface LessonExportSkippedEntry {
@@ -65,6 +69,10 @@ export interface LessonExportResult {
   error?: LessonExportError;
   /** true ⇒ 只计算不落盘 */
   dryRun?: boolean;
+  /** true ⇒ 输出到调用方（控制台），未写文件 */
+  print?: boolean;
+  /** print 时的完整导出内容（JSON 或 Markdown） */
+  content?: string;
 }
 
 /** 一条可导入的导出项（与 `/lesson import` 的 JSON 结构一致） */
@@ -147,6 +155,41 @@ function matchesTriggerAndConfidence(
   return true;
 }
 
+/**
+ * `--ids` 显式选择（P3-8）：只导出指定 id，并为每个无法导出的 id 留下原因。
+ *
+ * 复用 `selectExportableLessons` 作为"可导出集合"的唯一判据，不复制状态 / 过期 / 作用域规则。
+ */
+function selectRequestedLessons(
+  all: readonly Lesson[],
+  ids: readonly string[],
+  filter: LessonExportFilter,
+  skipped: LessonExportSkippedEntry[]
+): Lesson[] {
+  const eligible = new Set(
+    selectExportableLessons(all, filter).map((lesson) => lesson.id)
+  );
+  const byId = new Map(all.map((lesson) => [lesson.id, lesson]));
+  const selected: Lesson[] = [];
+  const seen = new Set<string>();
+  for (const raw of ids) {
+    const id = raw.trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const lesson = byId.get(id);
+    if (!lesson) {
+      skipped.push({ id, reason: 'not_found' });
+      continue;
+    }
+    if (!eligible.has(id)) {
+      skipped.push({ id, reason: 'filtered_out' });
+      continue;
+    }
+    selected.push(lesson);
+  }
+  return selected;
+}
+
 function isFile(path: string): boolean {
   if (!existsSync(path)) return false;
   try {
@@ -191,6 +234,8 @@ function writeFileAtomicSync(path: string, content: string): void {
  * - Markdown：`.md` ⇒ 单文件（要求恰好 1 条）；目录 ⇒ 每条一个 `lesson-<id>.md`。
  *
  * `dryRun` ⇒ 只做筛选 / 内容校验并返回 `planned`，不创建目录、不写文件。
+ * `print` ⇒ 不落盘，把完整内容放在 `content` 返回（供控制台输出）。
+ * `ids` ⇒ 只导出指定 id；不存在 / 不满足条件的 id 记入 `skipped`。
  */
 export function exportLessonsToPath(options: {
   path: string;
@@ -203,8 +248,12 @@ export function exportLessonsToPath(options: {
   triggers?: BadcaseCategory[];
   /** 最低置信度（含） */
   minConfidence?: number;
+  /** 只导出指定 id（P3-8） */
+  ids?: string[];
   /** 只计算不落盘 */
   dryRun?: boolean;
+  /** 输出到控制台（不落盘） */
+  print?: boolean;
   now?: number;
 }): LessonExportResult {
   const now = options.now ?? Date.now();
@@ -214,8 +263,9 @@ export function exportLessonsToPath(options: {
   const format: LessonExportFormat =
     explicitFormat ?? (lower.endsWith('.md') ? 'md' : 'json');
   const dryRun = options.dryRun === true;
+  const print = options.print === true;
 
-  const selected = selectExportableLessons(options.store.list(), {
+  const filter: LessonExportFilter = {
     workspaceId: options.workspaceId,
     ...(options.globalOnly ? { globalOnly: true } : {}),
     ...(options.projectOnly ? { projectOnly: true } : {}),
@@ -226,9 +276,14 @@ export function exportLessonsToPath(options: {
       ? { minConfidence: options.minConfidence }
       : {}),
     now,
-  });
-
+  };
   const skipped: LessonExportSkippedEntry[] = [];
+  const all = options.store.list();
+  const selected =
+    options.ids && options.ids.length > 0
+      ? selectRequestedLessons(all, options.ids, filter, skipped)
+      : selectExportableLessons(all, filter);
+
   const exportable: Lesson[] = [];
   for (const lesson of selected) {
     const reason = validateExportContent(lesson);
@@ -252,6 +307,29 @@ export function exportLessonsToPath(options: {
       planned: [],
       skipped,
       ...(dryRun ? { dryRun: true } : {}),
+      ...(print
+        ? { print: true, content: format === 'json' ? '[]\n' : '' }
+        : {}),
+    };
+  }
+
+  if (print) {
+    // P3-8：直接输出内容，不落盘；Markdown 多条目用显式分隔标记
+    //（不能用 `---`：团队记忆格式的 frontmatter 本身就以 `---` 包裹）。
+    const content =
+      format === 'json'
+        ? JSON.stringify(exportable.map(toExportItem), null, 2) + '\n'
+        : exportable
+            .map(renderLessonTeamFile)
+            .join('\n\n<!-- lesson-export-split -->\n\n');
+    return {
+      path: target,
+      format,
+      written: [],
+      planned,
+      skipped,
+      print: true,
+      content,
     };
   }
 

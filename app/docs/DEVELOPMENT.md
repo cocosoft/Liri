@@ -232,8 +232,8 @@ export class MyCommand implements Command {
   }
 }
 
-// src/commands/builtin/index.ts
-export * from './mycommand';
+// src/commands/builtin/command-registry.ts
+// 在 BUILTIN_COMMANDS 中登记（或经 load: loadDefault('./mycommand/index.js') 惰性加载）
 
 // src/commands/loader/CommandLoader.ts
 // 命令会自动加载

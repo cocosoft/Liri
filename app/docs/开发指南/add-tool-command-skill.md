@@ -42,7 +42,7 @@ const myCommand: Command = {
 };
 ```
 
-注册：修改 `src/commands/builtin/index.ts`。
+注册：修改 `src/commands/builtin/command-registry.ts`。
 
 参考：`advisor.ts`、`Compact.ts`。
 

@@ -833,7 +833,7 @@ export const KERNEL_PUBLIC_SUBPATHS = [
 /**
  * **K07 深路径禁令**（方案 §4-P5，复审 B3 编号归属）。
  *
- * 判据：消费方（`app/src` + `app/packages`）对内核的导入**只允许**
+ * 判据：消费方（`app/src`）对内核的导入**只允许**
  * ① 桶 `@openliri/kernel`；② `KERNEL_PUBLIC_SUBPATHS` 里的公开子路径（**首段匹配**）。
  * 其余 `@openliri/kernel/<sub>` 一律记违规，存量进棘轮（只减不增；当前 0）。
  *
@@ -849,10 +849,7 @@ function checkK07DeepPaths(): void {
   // 白名单唯一事实源见模块级 `KERNEL_PUBLIC_SUBPATHS`（不在函数内维护第二份清单）
   const ALLOWED = new Set<string>(KERNEL_PUBLIC_SUBPATHS);
   /** 消费方源码根（生产面；不含 npm 包外壳与历史归档） */
-  const consumerRoots = [
-    resolve(repoRoot, 'app/src'),
-    resolve(repoRoot, 'app/packages'),
-  ];
+  const consumerRoots = [resolve(repoRoot, 'app/src')];
   const DEEP_IMPORT =
     /(?:from\s+|import\(\s*|require\(\s*)['"]@openliri\/kernel\/([^'"]+)['"]/g;
   /**

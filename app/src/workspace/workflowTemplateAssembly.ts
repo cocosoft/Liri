@@ -35,7 +35,7 @@
  * `orderSteps()` 做静态校验 + 拓扑排序。
  */
 import type { WorkflowTemplate, WorkflowStep } from './types';
-import type { WorkflowDefinition, WorkflowStepSpec } from '@modules/workflow';
+import type { WorkflowDefinition, WorkflowStepSpec } from '@openliri/workflow';
 
 /** 可执行定义名的**来源前缀**（防与 seam 既有工作流名撞名） */
 export const TEMPLATE_WORKFLOW_PREFIX = 'template:';

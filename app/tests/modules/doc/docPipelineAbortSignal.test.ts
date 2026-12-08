@@ -23,7 +23,7 @@ import {
   type WorkflowDefinition,
   type WorkflowProvider,
   type WorkflowRunResult,
-} from '../../../src/modules/workflow/index.js';
+} from '@openliri/workflow';
 import { ToolExecutionStatus } from '../../../src/tools/types/ToolResult';
 import type { ToolUseContext } from '../../../src/tools/types/Tool';
 

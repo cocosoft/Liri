@@ -13,7 +13,7 @@
  *  6. **③ 权限策略**：仅非破坏性工具（`sideEffect==='none'`）；越界/未声明 ⇒ **执行前拒绝**。
  */
 import { describe, expect, it } from 'bun:test';
-import { WorkflowEngine } from '@modules/workflow';
+import { WorkflowEngine } from '@openliri/workflow';
 import {
   WorkflowTemplateProvider,
   WORKFLOW_TEMPLATE_PROVIDER_ID,

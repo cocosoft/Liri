@@ -9,11 +9,8 @@
 
 import { describe, it, expect } from 'bun:test';
 
-import { WorkflowEngine } from '../../../src/modules/workflow/index.js';
-import type {
-  WorkflowDefinition,
-  WorkflowStepSpec,
-} from '../../../src/modules/workflow/index.js';
+import { WorkflowEngine } from '@openliri/workflow';
+import type { WorkflowDefinition, WorkflowStepSpec } from '@openliri/workflow';
 
 function define(steps: WorkflowStepSpec[]): WorkflowDefinition {
   return { name: 'test-flow', description: 'orderSteps 回归', steps };
@@ -102,5 +99,28 @@ describe('orderSteps：图不可用时回退（既有兜底语义，且不抛错
       'a',
       'b',
     ]);
+  });
+});
+
+describe('validate：成环检测（迁包后由图内核判定，与既有 hasCycle 语义一致）', () => {
+  function expectCycle(steps: WorkflowStepSpec[]): void {
+    const engine = new WorkflowEngine();
+    let caught: unknown;
+    try {
+      engine.validate(define(steps));
+    } catch (error) {
+      caught = error;
+    }
+    expect((caught as { code?: string }).code).toBe(
+      'WORKFLOW_DEPENDENCY_CYCLE'
+    );
+  }
+
+  it('互环 ⇒ WORKFLOW_DEPENDENCY_CYCLE', () => {
+    expectCycle([step('a', ['b']), step('b', ['a'])]);
+  });
+
+  it('自环 ⇒ 同样判为成环（图内核自环错误归一为同一领域错误码）', () => {
+    expectCycle([step('a', ['a'])]);
   });
 });

@@ -114,6 +114,9 @@ export const CONSUMER_ROOTS = [
   'packages/office',
   'packages/plugins',
   'packages/mcp',
+  // 2026-12-08：workflow seam 迁入 `packages/workflow` 后同理 —— 不纳入会把
+  // `projectTaskGraph` / `RootCauseCandidate` / `TaskStepLike` 误判为 internal。
+  'packages/workflow',
 ] as const;
 
 /** 从消费方源码文本中提取「引用了哪些内核符号名」 */

@@ -45,7 +45,7 @@ import type {
   WorkflowProvider,
   WorkflowRunResult,
   WorkflowStepReporter,
-} from '@modules/workflow';
+} from '@openliri/workflow';
 // 类型位镜像（③ 权限策略的取值域来自工具效果声明表；type-only ⇒ 无运行时依赖）
 import type { ToolSideEffect } from '@modules/tools';
 

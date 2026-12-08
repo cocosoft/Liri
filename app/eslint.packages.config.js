@@ -53,6 +53,7 @@ import cfg_tool_web from './eslint.tool-web.config.js';
 import cfg_tool_workspace from './eslint.tool-workspace.config.js';
 import cfg_tool from './eslint.tool.config.js';
 import cfg_vfs from './eslint.vfs.config.js';
+import cfg_workflow from './eslint.workflow.config.js';
 import cfg_workspaces from './eslint.workspaces.config.js';
 
 export default [
@@ -91,5 +92,6 @@ export default [
   ...cfg_tool_workspace,
   ...cfg_tool,
   ...cfg_vfs,
+  ...cfg_workflow,
   ...cfg_workspaces,
 ];

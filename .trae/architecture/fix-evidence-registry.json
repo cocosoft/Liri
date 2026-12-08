@@ -18891,7 +18891,7 @@
     {
       "id": "WORKFLOW-RUN-PROJECTION-STALE-CLAIM",
       "title": "订正 workflow run 记录的陈旧声明：②b 落盘投影早已接通",
-      "source": ".trae/specs/graph-engineering-p0.md §2.4/§六/§7.3；app/src/modules/workflow/types.ts",
+      "source": ".trae/specs/graph-engineering-p0.md §2.4/§六/§7.3；packages/workflow/src/workflow/types.ts",
       "stages": {
         "discovered": true,
         "fixed": false,
@@ -18905,7 +18905,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/modules/workflow/types.ts"
+        "packages/workflow/src/workflow/types.ts"
       ],
       "tests": [],
       "changelog": [],

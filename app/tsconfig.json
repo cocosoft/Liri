@@ -101,6 +101,8 @@
       "@openliri/tool-media/*": ["../../packages/tool-media/src/tool-media/*"],
       "@openliri/office": ["../../packages/office/src/office/index.ts"],
       "@openliri/office/*": ["../../packages/office/src/office/*"],
+      "@openliri/workflow": ["../../packages/workflow/src/workflow/index.ts"],
+      "@openliri/workflow/*": ["../../packages/workflow/src/workflow/*"],
       "@openliri/plugins": ["../../packages/plugins/src/plugins/index.ts"],
       "@openliri/plugins/*": ["../../packages/plugins/src/plugins/*"],
       "@openliri/mcp": ["../../packages/mcp/src/mcp/index.ts"],
@@ -377,11 +379,7 @@
       "@modules/ui/*": ["ui/*"],
       "@modules/ink": ["ink"],
       "@modules/ink/*": ["ink/*"],
-      "@modules/remote": ["remote"],
-      "@modules/remote/*": ["remote/*"],
       "@modules/doc": ["modules/doc"],
-      "@modules/workflow": ["modules/workflow"],
-      "@modules/workflow/*": ["modules/workflow/*"],
       "@modules/doc/*": ["modules/doc/*"],
       "@modules/mail": ["modules/mail"],
       "@modules/mail/*": ["modules/mail/*"],
@@ -489,6 +487,7 @@
     "../packages/office/src/office/declarations.d.ts",
     "../packages/plugins/src/**/*",
     "../packages/mcp/src/**/*",
+    "../packages/workflow/src/**/*",
     "../packages/service/src/session/**/*"
   ],
   "exclude": [

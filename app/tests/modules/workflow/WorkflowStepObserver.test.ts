@@ -23,8 +23,8 @@ import {
   type WorkflowStepEndInfo,
   type WorkflowStepReporter,
   type WorkflowStepStartInfo,
-} from '../../../src/modules/workflow/index.js';
-import { WorkflowStepLedger } from '../../../src/modules/workflow/WorkflowStepLedger.js';
+} from '@openliri/workflow';
+import { WorkflowStepLedger } from '@openliri/workflow/WorkflowStepLedger';
 
 /** Provider 行为模式（桩：精确控制上报以验证账本不变式） */
 type StubMode = 'pair' | 'no-end' | 'throw' | 'hang' | 'slow';

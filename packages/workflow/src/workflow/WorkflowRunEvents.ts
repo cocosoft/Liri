@@ -33,8 +33,8 @@
  */
 
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
-import type { LiriEvent } from '@modules/session/types/events';
-import type { LiriEventMap } from '@modules/session/types/eventPayloads';
+import type { LiriEvent } from '@openliri/service/session/types/events';
+import type { LiriEventMap } from '@openliri/service/session/types/eventPayloads';
 
 import type {
   WorkflowRunEndInfo,

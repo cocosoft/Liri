@@ -10,12 +10,12 @@
 
 import { describe, it, expect } from 'bun:test';
 
-import { WorkflowEngine } from '../../../src/modules/workflow/index.js';
+import { WorkflowEngine } from '@openliri/workflow';
 import type {
   WorkflowRunEndInfo,
   WorkflowRunObserver,
   WorkflowStepEndInfo,
-} from '../../../src/modules/workflow/index.js';
+} from '@openliri/workflow';
 import {
   DOC_PROVIDER_ID,
   DOC_PIPELINE_WORKFLOW,

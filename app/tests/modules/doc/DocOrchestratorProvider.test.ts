@@ -10,10 +10,7 @@
 
 import { describe, it, expect } from 'bun:test';
 
-import {
-  WorkflowEngine,
-  createRunRecordCollector,
-} from '../../../src/modules/workflow/index.js';
+import { WorkflowEngine, createRunRecordCollector } from '@openliri/workflow';
 import { DocOrchestrator } from '@openliri/office/doc/orchestration/DocOrchestrator.js';
 import {
   DOC_ORCHESTRATOR_PROVIDER_ID,

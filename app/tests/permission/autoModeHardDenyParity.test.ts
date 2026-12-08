@@ -136,6 +136,9 @@ describe('AutoModeClassifier：收敛前后的允许 / 拦截对照', () => {
       'git fetch origin',
       'git add .',
       'mkdir -p ws/out',
+      // 只读 config 查询不受危险配置面影响（即使查询的是危险键）
+      'git config --get user.name',
+      'git config --global --get core.pager',
     ]) {
       const decision = await classifier.classify('bash', { command }, []);
       expect(decision.shouldBlock).toBe(false);
@@ -150,6 +153,15 @@ describe('AutoModeClassifier：收敛前后的允许 / 拦截对照', () => {
       'mkfs.ext4 /dev/sda',
       'git push origin main',
       'git reset --hard HEAD~1',
+      'git checkout .',
+      'git bisect run sh -c id',
+      'git branch -f main HEAD~1',
+      'git tag -f v1',
+      'git config alias.pwn "!sh"',
+      'git config --global core.sshCommand "sh -c id"',
+      // 值里含 `--get` 不能把写配置误判成只读查询
+      'git config core.pager "sh --get"',
+      'git -c core.pager=sh log',
       'powershell -Command "Remove-Item C:/x -Recurse"',
     ]) {
       const decision = await classifier.classify('bash', { command }, []);
@@ -536,10 +548,12 @@ describe('auto 模式审批档：cp / mv 转 ask（P5-approval）', () => {
   });
 
   it('P3：外壳命令 + 内层 shell 参数不再整条放行', async () => {
-    // 曾因"串里含 `sh -c`"被当成内层只读整条放行
+    // 曾因"串里含 `sh -c`"被当成内层只读整条放行。
+    // 2026-12-08：`core.sshCommand` 这类危险配置面已升级为硬拦（见下方 git 治理用例），
+    // 这里改用同样携带 `sh -c` 但**非危险键**的配置项验证"内层参数不导致整条放行"。
     const outer = await classifier.classify(
       'bash',
-      { command: 'git config --global core.sshCommand "sh -c id"' },
+      { command: 'git config --global user.name "sh -c id"' },
       []
     );
     expect(outer.shouldBlock).toBe(false);

@@ -369,10 +369,16 @@ const STRUCTURAL_HARD_DENY_TOKENS = [
   'git push',
   'git pull',
   'git clone',
+  // 2026-12-08 如实订正：`git reset` 全族并非都丢改动（`--soft` / `--mixed` 只移动
+  // HEAD 或索引，`--keep` / `--merge` 会保留本地改动）⇒ 通用形态仍留在审批档，
+  // 只把**真正丢弃工作区改动**的 `--hard` 提到硬拦。
   'git reset --hard',
   'git clean ',
   'git checkout --',
+  // 2026-12-08：`git checkout .` 会丢弃工作区改动（旧表只覆盖 `--` 形态）
+  'git checkout .',
   'git restore ',
+  'git switch --discard-changes',
   'git rebase ',
   'git filter-branch',
   'git reflog expire',
@@ -380,7 +386,11 @@ const STRUCTURAL_HARD_DENY_TOKENS = [
   'git update-ref',
   'git branch -D',
   'git branch -d',
+  'git branch -f',
   'git tag -d',
+  'git tag -f',
+  // 2026-12-08：`git bisect run <cmd>` 会执行任意命令
+  'git bisect run',
   'git stash drop',
   'git stash clear',
   'git remote add',

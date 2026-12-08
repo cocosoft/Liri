@@ -301,6 +301,8 @@ export {
   denyTokensFromSpecs,
   equivalenceGroupsFromSpecs,
   readonlySubcommandsFor,
+  // 2026-12-08：git 危险配置面（alias/sshCommand/pager/-c 注入）统一判据
+  isDangerousGitConfigSurface,
 } from './patterns';
 export type { UnifiedRulePlatform } from './patterns';
 // P2-3（2026-11-03）：只读命令目录单一来源（bash / cmd / PowerShell 按 shell 引用）

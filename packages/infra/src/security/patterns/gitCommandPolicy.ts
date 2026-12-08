@@ -1,0 +1,84 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * git 危险配置面判定（2026-12-08，git 整体治理补齐）。
+ *
+ * 背景：`git config` 的写入形态无法用「命令前缀令牌」表达完整：
+ * - `git config alias.pwn '!sh'`（点号 + 空格/等号）不在硬拦 token 表；
+ * - `git config --global core.sshCommand 'sh -c id'` / `core.pager` / `core.editor`
+ *   / `diff.external` / `credential.helper` / `include.path` 都会执行外部程序或读取凭据；
+ * - `git -c <dangerous-key>=…` 等价于临时配置注入（pager/alias 可执行任意程序）。
+ *
+ * 本模块只回答「这条 git 命令是否命中危险配置面」，供三处共用（CS01）：
+ * - `AutoModeClassifier`：auto 档硬拦；
+ * - `commandPatterns.isDangerousApprovalCommand`：危险命令不得按前缀/会话级放大；
+ * - 后续若加 git 预检，复用同一判据。
+ *
+ * 只读查询（`--get` / `--get-all` / `--get-regexp` / `--list` / `-l`）**不算危险**。
+ */
+
+/** 危险配置键（可执行外部程序 / 读取凭据） */
+const DANGEROUS_CONFIG_KEY_RE =
+  /(?:^|[\s"'=])(?:alias\.[^\s=]+(?:\s+|\s*=\s*)["']?!|core\.(?:sshcommand|pager|editor|fsmonitor|hookspath)|diff\.external|credential\.helper|include\.path)\b/i;
+
+/** `git -c <dangerous-key>=…` 临时配置注入 */
+const GIT_C_INJECTION_RE =
+  /\bgit\b[\s\S]*?\s-c\s+["']?(?:alias\.|core\.(?:sshcommand|pager|editor|fsmonitor|hookspath)|diff\.external|credential\.helper|include\.path)/i;
+
+/** `git config` 的作用域开关（不影响"读 / 写"判定，跳过） */
+const CONFIG_SCOPE_FLAGS: ReadonlySet<string> = new Set([
+  '--global',
+  '--system',
+  '--local',
+  '--worktree',
+]);
+
+/** `git config` 的只读查询开关 */
+const CONFIG_READONLY_FLAGS: ReadonlySet<string> = new Set([
+  '--get',
+  '--get-all',
+  '--get-regexp',
+  '--list',
+  '-l',
+]);
+
+/**
+ * 按 shell 语义粗略切词（保留引号内空格）。
+ *
+ * 只用于判断 `config` 后的**第一个非作用域 token** 是否为只读开关 —— 不能用
+ * 「整串包含 `--get`」判定，否则 `git config core.pager "sh --get"` 这类**值里含
+ * `--get`** 的写配置会被误判成只读查询。
+ */
+function tokenize(command: string): string[] {
+  return command.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [];
+}
+
+/** `git config` 是否为只读查询（首非作用域 token 是 `--get*` / `--list` / `-l`） */
+function isReadOnlyConfigQuery(tokens: readonly string[]): boolean {
+  const configIndex = tokens.findIndex(
+    (token) => token.toLowerCase() === 'config'
+  );
+  if (configIndex === -1) return false;
+  for (let i = configIndex + 1; i < tokens.length; i += 1) {
+    const token = tokens[i]!.toLowerCase();
+    if (CONFIG_SCOPE_FLAGS.has(token)) continue;
+    // `--file <path>` / `-f <path>` 也跳过其值
+    if (token === '--file' || token === '-f') {
+      i += 1;
+      continue;
+    }
+    return CONFIG_READONLY_FLAGS.has(token);
+  }
+  return false;
+}
+
+/** 是否命中 git 危险配置面 */
+export function isDangerousGitConfigSurface(command: string): boolean {
+  const trimmed = command.trim();
+  if (!trimmed || !/^git\b/i.test(trimmed)) return false;
+  if (GIT_C_INJECTION_RE.test(trimmed)) return true;
+  if (!/\bconfig\b/i.test(trimmed)) return false;
+  if (isReadOnlyConfigQuery(tokenize(trimmed))) return false;
+  return DANGEROUS_CONFIG_KEY_RE.test(trimmed);
+}

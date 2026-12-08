@@ -23,11 +23,18 @@
  * 工作空间会话命令
  * 负责 Agent 会话级别的 Git Worktree 进入/退出
  * 同时暴露为 CLI 子命令 (workspace enter/exit) 和 Agent 工具 (EnterWorktreeTool/ExitWorktreeTool)
+ *
+ * 安全口径（2026-12-08，来源 session_mxea0490cddd2065b9 的受控实验）：
+ * - 所有 git 调用走 `execFile('git', [...])` **数组参数**，不经 shell；加引号在 cmd.exe
+ *   下挡不住 `&`（实测 `evil & echo PWNED> marker &` 会真的执行）。
+ * - `branch` 必须同时通过字符白名单与 `git check-ref-format --branch`。
+ * - 落点统一为 `<gitRoot>/../worktrees/<slug>`，与 `WorkspaceGit` / `WorkspacePruner` 同域；
+ *   exit 兼容旧落点 `<gitRoot>/../<slug>-worktree`。
  */
-import { exec as nodeExec } from 'child_process';
+import { execFile as nodeExecFile } from 'child_process';
 import { promisify } from 'util';
-import { existsSync } from 'fs';
-import { dirname, join, resolve } from 'path';
+import { existsSync, mkdirSync } from 'fs';
+import { basename, dirname, join, resolve } from 'path';
 import type { CommandContext, CommandResult } from '@shared/types/command';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('Workspace');
@@ -36,9 +43,19 @@ const logger = getLogger('Workspace');
  * 外部命令执行（**异步**，阻塞源收敛 2026-10-04，台账 V-2）。
  *
  * 原 `execSync` 让 worktree 的 add/remove/status 等 git 调用同步阻塞事件循环
- * （`git worktree add`/`status` 在中大仓可达秒级）。两个对外函数本就 async ⇒ 改 `promisify(exec)`。
+ * （`git worktree add`/`status` 在中大仓可达秒级）。两个对外函数本就 async ⇒ 改 `promisify(execFile)`。
+ * 2026-12-08：`exec` → `execFile`，参数数组化以根治命令注入。
  */
-const execAsync = promisify(nodeExec);
+const execFileAsync = promisify(nodeExecFile);
+
+/** 执行 git（数组参数，不经 shell） */
+async function git(
+  args: string[],
+  cwd: string
+): Promise<{ stdout: string; stderr: string }> {
+  const { stdout, stderr } = await execFileAsync('git', args, { cwd });
+  return { stdout: String(stdout), stderr: String(stderr) };
+}
 
 /**
  * 验证 worktree slug 格式
@@ -49,13 +66,25 @@ function validateSlug(slug: string): boolean {
 }
 
 /**
+ * 验证 branch 名（字符白名单；再经 `git check-ref-format --branch` 权威校验）
+ *
+ * 白名单只负责挡住 shell 元字符；`..` / 首尾 `/` / 首字符 `-` 明确拒绝，
+ * 避免 `refs/heads/../..` 之类的路径穿越与选项注入。
+ */
+function validateBranchName(branch: string): boolean {
+  if (!/^[a-zA-Z0-9._/-]+$/.test(branch)) return false;
+  if (branch.startsWith('-')) return false;
+  if (branch.includes('..')) return false;
+  if (branch.startsWith('/') || branch.endsWith('/')) return false;
+  return true;
+}
+
+/**
  * 获取 Git 根目录
  */
 async function getGitRoot(cwd: string): Promise<string | null> {
   try {
-    const { stdout } = await execAsync('git rev-parse --show-toplevel', {
-      cwd,
-    });
+    const { stdout } = await git(['rev-parse', '--show-toplevel'], cwd);
     return stdout.trim();
   } catch {
     return null;
@@ -120,7 +149,33 @@ export async function enterWorktree(
     };
   }
 
-  const worktreePath = join(gitRoot, '..', `${slug}-worktree`);
+  const branchName = branch || `worktree/${slug}`;
+  if (!validateBranchName(branchName)) {
+    return {
+      success: false,
+      type: 'error',
+      error:
+        'branch 格式无效。只允许字母、数字、点、连字符、下划线和斜杠，且不得包含 ".." 或以 "-" 开头。',
+      message:
+        'branch 格式无效。只允许字母、数字、点、连字符、下划线和斜杠，且不得包含 ".." 或以 "-" 开头。',
+    };
+  }
+
+  try {
+    // git 权威校验（与字符白名单双保险）
+    await git(['check-ref-format', '--branch', branchName], gitRoot);
+  } catch {
+    return {
+      success: false,
+      type: 'error',
+      error: `branch 名称不合法: ${branchName}`,
+      message: `branch 名称不合法: ${branchName}`,
+    };
+  }
+
+  // 落点与 WorkspaceGit / WorkspacePruner 对齐：<gitRoot>/../worktrees/<slug>
+  const worktreesDir = join(gitRoot, '..', 'worktrees');
+  const worktreePath = join(worktreesDir, slug);
   if (existsSync(worktreePath)) {
     return {
       success: false,
@@ -130,23 +185,31 @@ export async function enterWorktree(
     };
   }
 
-  const branchName = branch || `worktree/${slug}`;
-
   try {
+    mkdirSync(worktreesDir, { recursive: true });
+
     try {
-      await execAsync(
-        `git show-ref --verify --quiet refs/heads/${branchName}`,
-        {
-          cwd: gitRoot,
-        }
+      await git(
+        ['show-ref', '--verify', '--quiet', `refs/heads/${branchName}`],
+        gitRoot
       );
     } catch {
-      await execAsync(`git branch ${branchName}`, { cwd: gitRoot });
+      await git(['branch', '--', branchName], gitRoot);
     }
 
-    await execAsync(`git worktree add "${worktreePath}" ${branchName}`, {
-      cwd: gitRoot,
-    });
+    try {
+      await git(['worktree', 'add', '--', worktreePath, branchName], gitRoot);
+    } catch (error) {
+      // 目录被手工删除但 git 注册残留 ⇒ `worktree add` 会失败。
+      // 自愈：prune 失效注册后重试一次（Pruner 里已有同类逻辑）。
+      if (existsSync(worktreePath)) throw error;
+      try {
+        await git(['worktree', 'prune'], gitRoot);
+      } catch {
+        // @ignore-catch — prune 失败则由下面的重试如实报错
+      }
+      await git(['worktree', 'add', '--', worktreePath, branchName], gitRoot);
+    }
 
     logger.info(`Worktree 已创建: ${slug} (${worktreePath})`);
 
@@ -169,9 +232,14 @@ export async function enterWorktree(
 
 /**
  * 退出 Worktree
- * 退出 git worktree 并返回原分支，可选删除 worktree 目录
+ *
+ * 语义（2026-12-08 修正）：`git worktree remove` 本身**必然删除目录**，没有"只脱离不删"模式。
+ * 因此 `remove` 表示"是否允许强制"：
+ * - `remove=false`（默认）：仅当工作树干净时移除；有未提交改动则拒绝（防数据丢失）。
+ * - `remove=true`：强制移除（`--force`，含未提交 / ignored 文件），高危。
+ *
  * @param slug 工作区标识符
- * @param remove 是否删除 worktree 目录
+ * @param remove 是否强制移除（默认 false）
  * @param cwd 当前工作目录
  */
 export async function exitWorktree(
@@ -184,50 +252,49 @@ export async function exitWorktree(
       success: false,
       type: 'error',
       error: 'slug 是必需的',
-      message: '用法: /workspace exit <slug> [--remove]',
+      message: '用法: /workspace exit <slug> [--force]',
     };
   }
 
   try {
     const currentBranch = (
-      await execAsync('git branch --show-current', { cwd })
+      await git(['branch', '--show-current'], cwd)
     ).stdout.trim();
 
-    const isInWorktree =
-      (
-        await execAsync('git rev-parse --is-inside-work-tree', { cwd })
-      ).stdout.trim() === 'true';
-
-    if (!isInWorktree) {
-      return {
-        success: false,
-        type: 'error',
-        error: '不在 git worktree 中',
-        message: '当前不在 git worktree 中。',
-      };
-    }
-
-    const { stdout: worktreeList } = await execAsync(
-      'git worktree list --porcelain',
-      { cwd }
+    const { stdout: worktreeList } = await git(
+      ['worktree', 'list', '--porcelain'],
+      cwd
     );
 
     // 首条 worktree 条目 = 主仓库路径（linked worktree 的 --show-toplevel 返回
-    // worktree 自身，不能用作 chdir 目标）；后续按 slug 匹配目标 worktree。
-    const worktreeLines = worktreeList.split('\n');
+    // worktree 自身，不能用作 chdir 目标）；后续按 **basename 精确匹配** 目标。
+    // 兼容两种落点：新 `worktrees/<slug>`（basename=slug）与旧 `<slug>-worktree`。
+    const wanted = new Set([slug, `${slug}-worktree`]);
+    const blocks = worktreeList.split(/\r?\n\s*\r?\n/);
     let mainRepoPath = '';
     let worktreePath = '';
-    for (const line of worktreeLines) {
-      if (line.startsWith('worktree ')) {
-        const p = line.replace('worktree ', '').trim();
-        if (!mainRepoPath) mainRepoPath = p;
-        if (!worktreePath && p.includes(slug) && p !== mainRepoPath) {
-          worktreePath = p;
-        }
+    for (const block of blocks) {
+      const line = block.split(/\r?\n/).find((l) => l.startsWith('worktree '));
+      if (!line) continue;
+      const p = line.slice('worktree '.length).trim();
+      if (!mainRepoPath) {
+        mainRepoPath = p;
+        continue;
+      }
+      if (!worktreePath && wanted.has(basename(p))) {
+        worktreePath = p;
       }
     }
 
     if (!worktreePath || !existsSync(worktreePath)) {
+      // 目录已被手工删除但注册残留 ⇒ 清一次失效注册，保持 git 台账干净
+      if (worktreePath) {
+        try {
+          await git(['worktree', 'prune'], cwd);
+        } catch {
+          // @ignore-catch — prune 失败不改变"未找到"结论
+        }
+      }
       return {
         success: false,
         type: 'error',
@@ -250,47 +317,48 @@ export async function exitWorktree(
         : cwd;
 
     // G4（2026-08-31）：移除前检查未提交改动——防止 --force 静默丢弃数据。
-    // 原实现 remove=false 时走 `git worktree remove --force`，未提交/未跟踪改动
-    // 会被静默丢弃。此处统一先拦截：有改动则拒绝移除，要求先 commit/stash/生成 diff。
-    let porcelain = '';
-    try {
-      porcelain = (
-        await execAsync('git status --porcelain', { cwd: worktreePath })
-      ).stdout.trim();
-    } catch {
-      // @ignore-catch — status 执行失败不阻断（git worktree remove 自身仍有保护）
-    }
-    if (porcelain.length > 0) {
-      const changedLines = porcelain.split('\n');
-      const preview = changedLines.slice(0, 20).join('\n');
-      const more =
-        changedLines.length > 20
-          ? `\n... 共 ${changedLines.length} 个改动/新增文件`
-          : '';
-      logger.warn('exitWorktree 拒绝移除：存在未提交改动', {
-        slug,
-        worktreePath,
-        changedCount: changedLines.length,
-      });
-      return {
-        success: false,
-        type: 'error',
-        error: `Worktree "${slug}" 存在未提交改动，拒绝移除（防止数据丢失）`,
-        message: `Worktree "${slug}" 存在未提交改动，请先 commit / stash / 生成 diff 后再退出：\n${preview}${more}`,
-      };
+    // 2026-12-08：仅在**非强制**档拦截；`remove=true` 是显式高危意图，允许强删。
+    if (!remove) {
+      let porcelain = '';
+      try {
+        porcelain = (
+          await git(['status', '--porcelain'], worktreePath)
+        ).stdout.trim();
+      } catch {
+        // @ignore-catch — status 执行失败不阻断（git worktree remove 自身仍有保护）
+      }
+      if (porcelain.length > 0) {
+        const changedLines = porcelain.split('\n');
+        const preview = changedLines.slice(0, 20).join('\n');
+        const more =
+          changedLines.length > 20
+            ? `\n... 共 ${changedLines.length} 个改动/新增文件`
+            : '';
+        logger.warn('exitWorktree 拒绝移除：存在未提交改动', {
+          slug,
+          worktreePath,
+          changedCount: changedLines.length,
+        });
+        return {
+          success: false,
+          type: 'error',
+          error: `Worktree "${slug}" 存在未提交改动，拒绝移除（可用 remove=true 强制）`,
+          message: `Worktree "${slug}" 存在未提交改动，请先 commit / stash / 生成 diff 后再退出；确需丢弃请传 remove=true：\n${preview}${more}`,
+        };
+      }
     }
 
-    const flag = remove ? '' : '--force';
-    await execAsync(`git worktree remove ${flag} "${worktreePath}"`.trim(), {
-      cwd: removeCwd,
-    });
+    const args = ['worktree', 'remove'];
+    if (remove) args.push('--force');
+    args.push('--', worktreePath);
+    await git(args, removeCwd);
 
-    logger.info(`Worktree 已移除: ${slug}`);
+    logger.info(`Worktree 已移除: ${slug}${remove ? '（强制）' : ''}`);
 
     return {
       success: true,
       type: 'text',
-      message: `Worktree "${slug}" 已移除。已返回到主分支。`,
+      message: `Worktree "${slug}" 已移除${remove ? '（强制）' : ''}。已返回到主分支。`,
       data: { slug, previous_branch: currentBranch },
     };
   } catch (error) {
@@ -325,7 +393,7 @@ export default {
         return await enterWorktree(slug, branch, context.cwd || process.cwd());
       }
       case 'exit': {
-        const remove = args.includes('--remove');
+        const remove = args.includes('--force') || args.includes('--remove');
         return await exitWorktree(slug, remove, context.cwd || process.cwd());
       }
       default:

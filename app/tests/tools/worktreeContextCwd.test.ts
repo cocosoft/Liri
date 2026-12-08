@@ -9,7 +9,7 @@
 import { describe, it, expect, afterAll } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/Tool';
 import { getEmptyToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
@@ -60,8 +60,9 @@ describe('P1-2：Worktree 工具按 context cwd 操作仓库', () => {
       const entered = await new EnterWorktreeTool().execute({ slug }, context);
       expect(entered.data?.success).toBe(true);
       const worktreePath = entered.data?.worktree_path ?? '';
-      expect(worktreePath).toContain(`${slug}-worktree`);
-      expect(dirname(worktreePath)).toBe(base);
+      // 2026-12-08：落点统一为 <gitRoot>/../worktrees/<slug>（与 WorkspaceGit/Pruner 同域）
+      expect(basename(worktreePath)).toBe(slug);
+      expect(dirname(worktreePath)).toBe(join(base, 'worktrees'));
 
       const exited = await new ExitWorktreeTool().execute(
         { slug, remove: true },

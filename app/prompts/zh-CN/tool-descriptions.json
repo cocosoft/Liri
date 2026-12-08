@@ -77,7 +77,7 @@
     "video_generate": "Generate videos using AI. Supports text-to-video and image-to-video via FAL.ai (Kling, Runway, MiniMax, etc.).",
     "web_fetch": "从 URL 获取内容。用于检索网页内容、API 响应或其他 HTTP 资源。",
     "web_search": "搜索网络信息。用于查找时事、事实、文档或任何需要最新互联网资源的主题。",
-    "worktree": "工作树（git worktree）进出统一入口（op 分派）：op=\"enter\" 以 slug 创建并进入隔离工作树（可指定基线 branch）；op=\"exit\" 退出指定工作树（remove=true 时一并删除目录）。",
+    "worktree": "工作树（git worktree）进出统一入口（op 分派）：op=\"enter\" 以 slug 创建并进入隔离工作树（可指定基线 branch）；op=\"exit\" 移除指定工作树（默认仅干净时可移除；remove=true 强制移除，含未提交/ignored 文件）。",
     "write_project_file": "向项目文件夹写入文件。传入项目 ID、相对路径和文件内容。AI 产出物自动保存到项目文件夹。仅允许写入项目 sandbox 内的文件。当内容已存在于本地文件（如 AI 刚生成的 md/html/docx/方案文档），必须优先传 source_file 路径而非复述长内容——0 输出 token，无截断与内存爆炸风险。"
   }
 }

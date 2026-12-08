@@ -403,7 +403,7 @@
     "web_search.timeout": "超时时间（毫秒）",
     "worktree.branch": "op=enter：基于的分支（可选，默认新建 worktree/<slug>）",
     "worktree.op": "操作：enter（进入/创建）| exit（退出）",
-    "worktree.remove": "op=exit：是否同时删除 worktree 目录（默认 false）",
+    "worktree.remove": "op=exit：是否强制移除（含未提交/ignored 文件，高危）；默认仅在干净时移除",
     "worktree.slug": "worktree 标识（仅字母/数字/连字符/下划线）",
     "write_project_file.content": "要写入的文件内容（小内容推荐；大内容推荐 source_file）",
     "write_project_file.projectId": "项目 ID",

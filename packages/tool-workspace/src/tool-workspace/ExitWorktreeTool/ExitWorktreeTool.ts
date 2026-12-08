@@ -31,7 +31,7 @@ export interface ExitWorktreeInput {
   slug: string;
 
   /**
-   * 是否删除worktree目录
+   * 是否强制移除（含未提交 / ignored 文件）；默认仅干净时移除
    */
   remove?: boolean;
 }
@@ -86,7 +86,8 @@ export class ExitWorktreeTool extends BaseTool<
     {
       name: 'remove',
       type: 'boolean',
-      description: '是否删除worktree目录',
+      description:
+        '强制移除（含未提交 / ignored 文件，高危）；默认仅在干净时移除，脏工作树会被拒绝',
       required: false,
       default: false,
     },

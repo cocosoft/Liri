@@ -5,13 +5,17 @@
  * `{"data":…,"success":false,"error":…}` —— `stepExecution` 对非字符串 content 直接
  * `JSON.stringify(...)`，`PdcaLauncher.onTaskMessage` 又把所有 role 都当成 assistant 落盘。
  *
- * 本用例钉住两个纯函数：
+ * 本用例钉住三个纯函数：
  *  - `toReadableTaskContent`：对象只取可读字段，取不到返回空串（调用方据此丢弃）；
+ *  - `summarizeTaskMessageContent`：超限保留头尾并标注省略量（禁止静默 slice 丢结论）；
  *  - `looksLikeSerializedJson`：整包 JSON 兜底识别（不误伤普通叙述）。
  */
 import { describe, expect, it } from 'bun:test';
 
-import { toReadableTaskContent } from '../../src/tasks/lro/stepExecution';
+import {
+  summarizeTaskMessageContent,
+  toReadableTaskContent,
+} from '../../src/tasks/lro/stepExecution';
 import { looksLikeSerializedJson } from '../../src/chat/launchers/PdcaLauncher';
 
 describe('toReadableTaskContent（#28 写入侧：禁止 JSON.stringify 工具结果）', () => {
@@ -44,6 +48,23 @@ describe('toReadableTaskContent（#28 写入侧：禁止 JSON.stringify 工具�
     expect(toReadableTaskContent({ data: [], success: true })).toBe('');
     expect(toReadableTaskContent(null)).toBe('');
     expect(toReadableTaskContent(42)).toBe('');
+  });
+});
+
+describe('summarizeTaskMessageContent（正文裁剪可感知，结论不丢）', () => {
+  it('未超限 ⇒ 原样返回', () => {
+    expect(summarizeTaskMessageContent('任务步骤已完成')).toBe(
+      '任务步骤已完成'
+    );
+  });
+
+  it('超限 ⇒ 保留头尾 + 显式标注省略量（不再静默 slice）', () => {
+    const text = `HEAD-CONCLUSION: 已完成\n${'x'.repeat(2000)}\nTAIL-CONCLUSION: 产物已写入`;
+    const out = summarizeTaskMessageContent(text);
+
+    expect(out.startsWith('HEAD-CONCLUSION: 已完成')).toBe(true);
+    expect(out.endsWith('TAIL-CONCLUSION: 产物已写入')).toBe(true);
+    expect(out).toContain('已省略');
   });
 });
 

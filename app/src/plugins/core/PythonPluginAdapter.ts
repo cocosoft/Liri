@@ -36,7 +36,7 @@ import {
   resolvePluginConfigPort,
   type PluginConfigPort,
 } from '@openliri/plugins/host/pluginConfigPort';
-import { migrateLegacyPythonConfig } from './pythonPluginConfigMigration';
+import { migrateLegacyPythonConfig } from '@openliri/plugins/core/pythonPluginConfigMigration';
 import {
   resolveDataSubDir,
   resolveProjectRoot,

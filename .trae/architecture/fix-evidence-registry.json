@@ -12259,7 +12259,7 @@
       },
       "code": [
         "app/src/plugins/core/PythonPluginAdapter.ts",
-        "app/src/plugins/core/pythonPluginConfigMigration.ts",
+        "packages/plugins/src/plugins/core/pythonPluginConfigMigration.ts",
         ".trae/specs/plugin-process-isolation.md",
         "app/docs/插件系统/manifest.md"
       ],
@@ -12346,7 +12346,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/plugins/core/pythonPluginConfigMigration.ts",
+        "packages/plugins/src/plugins/core/pythonPluginConfigMigration.ts",
         "app/src/plugins/core/PythonPluginAdapter.ts",
         ".trae/specs/plugin-process-isolation.md"
       ],

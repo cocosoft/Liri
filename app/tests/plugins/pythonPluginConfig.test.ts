@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { PluginConfigPort } from '@openliri/plugins/host/pluginConfigPort';
-import { migrateLegacyPythonConfig } from '../../src/plugins/core/pythonPluginConfigMigration';
+import { migrateLegacyPythonConfig } from '@openliri/plugins/core/pythonPluginConfigMigration';
 
 const PLUGIN_ID = 'py-probe';
 const temps: string[] = [];

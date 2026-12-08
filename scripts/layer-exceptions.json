@@ -20,17 +20,7 @@
     }
   ],
   "fileSizeExceptions": [],
-  "barrelExceptions": [
-    {
-      "id": "BRL-001",
-      "ruleId": "R06-010",
-      "file": "app/src/commands/builtin/index.ts",
-      "exports": 102,
-      "plan": "命令注册表 barrel：为保持公共 API 命名导出兼容，命令归集期间保留。二期按域拆分 barrel 后移除",
-      "expiresAt": "2026-11-30",
-      "owner": "@arch-lead"
-    }
-  ],
+  "barrelExceptions": [],
   "tinyFileExceptions": [
     {
       "id": "TNY-001",

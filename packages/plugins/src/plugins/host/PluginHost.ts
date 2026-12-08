@@ -97,9 +97,8 @@ async function getHotloadManagerLazy(): Promise<
   import('../hotload/PluginHotloadManager').PluginHotloadManager
 > {
   if (!_hotloadManager) {
-    const { getHotloadManager } = await import(
-      '../hotload/PluginHotloadManager'
-    );
+    const { getHotloadManager } =
+      await import('../hotload/PluginHotloadManager');
     _hotloadManager = getHotloadManager();
   }
   return _hotloadManager;
@@ -690,9 +689,7 @@ export class PluginHost {
    */
   async getHotloadHistory(
     limit = 0
-  ): Promise<
-    import('../hotload/PluginHotloadManager').HotloadRecord[]
-  > {
+  ): Promise<import('../hotload/PluginHotloadManager').HotloadRecord[]> {
     const hm = await getHotloadManagerLazy();
     return hm.getHotloadHistory(limit);
   }

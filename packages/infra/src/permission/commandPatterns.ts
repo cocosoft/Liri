@@ -18,6 +18,7 @@
 import {
   AUTO_MODE_HARD_DENY_TOKENS,
   DANGEROUS_BASE_COMMANDS,
+  isDangerousGitConfigSurface,
 } from '../security/patterns/index.js';
 // S8-c-2（2026-11-28，§7.4）：基命令登记面（未登记 ⇒ 不得因"写隔离"免审批）
 // 走 bash 子模块的规范出口（R03-002：禁止子目录直连）
@@ -246,7 +247,27 @@ export function findDangerousCommandHead(
 export function isDangerousApprovalCommand(command: string): boolean {
   const trimmed = command.trim();
   if (!trimmed) return false;
+  // 2026-12-08：git 危险配置面（含点号，无法用前缀 token 表达）单独判定
+  if (isDangerousGitConfigSurface(trimmed)) return true;
+  // 2026-12-08：`extractCommandHead` 在正则元字符（`.` / `+` …）处截断
+  // ⇒ `git checkout .` 会被截成 `git checkout`，漏判硬拦令牌。这里按**字面命令**
+  // 再判一次（只认命令位前缀，不扫参数位）。
+  if (startsWithHardDenyToken(trimmed)) return true;
   return findDangerousCommandHead(`^${escapeRegExp(trimmed)}$`) !== null;
+}
+
+/** 字面命令是否以某个硬拦令牌开头（命令位判定；纯函数） */
+function startsWithHardDenyToken(command: string): string | null {
+  const lowered = command.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!lowered) return null;
+  for (const token of AUTO_MODE_HARD_DENY_TOKENS) {
+    const normalized = token.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!/^[a-z][a-z0-9]/.test(normalized)) continue;
+    if (lowered === normalized || lowered.startsWith(`${normalized} `)) {
+      return normalized;
+    }
+  }
+  return null;
 }
 
 /**

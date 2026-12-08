@@ -53,6 +53,8 @@ export type {
   CommandTier,
   OperationKind,
 } from './commandSpecs';
+// 2026-12-08：git 危险配置面（alias/sshCommand/pager/-c 注入）统一判据
+export { isDangerousGitConfigSurface } from './gitCommandPolicy';
 export type { UnifiedRulePlatform } from './dangerousCommands';
 export {
   INJECTION_PATTERNS,

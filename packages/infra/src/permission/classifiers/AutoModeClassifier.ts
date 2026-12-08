@@ -43,6 +43,7 @@ import {
   AUTO_MODE_HARD_DENY_TOKENS,
   AUTO_MODE_APPROVAL_TOKENS,
   expandTokenAliases,
+  isDangerousGitConfigSurface,
 } from '@openliri/infra/security';
 import { SENSITIVE_PATH_PATTERNS } from './sensitive-path-patterns';
 import { ENV_POLLUTION_PATTERNS } from './env-pollution-patterns';
@@ -632,6 +633,16 @@ export class AutoModeClassifier implements IAutoModeClassifier {
         readonlySegments.every((segment) =>
           checkReadonlyCommand(segment.text).allowed
         );
+
+      // 2026-12-08：git 危险配置面（alias/core.sshCommand/pager/-c 注入）——
+      // 这些形态含点号/引号，无法用前缀 token 表达，单独用结构化判据硬拦。
+      if (commandSurfaces.some(isDangerousGitConfigSurface)) {
+        return {
+          shouldBlock: true,
+          reason:
+            'Input contains dangerous git config pattern (alias / sshCommand / pager / -c injection)',
+        };
+      }
 
       // 检查危险命令模式（按**命令位**匹配，见 `containsCommandToken`）
       for (const pattern of AUTO_MODE_HARD_DENY_TOKENS) {

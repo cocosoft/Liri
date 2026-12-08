@@ -39,6 +39,7 @@ import {
   computeScopeDigest,
   getBaseCommand,
   commandApprovalSignature,
+  isSessionToolAllowApplicable,
 } from '@openliri/infra/permission/ApprovedCommandRegistry';
 
 describe('ApprovedCommandRegistry 放行缓存', () => {
@@ -112,6 +113,61 @@ describe('ApprovedCommandRegistry 放行缓存', () => {
     expect(reg.isCommandAllowedForSession('session-1', 'bash', 'ls -la')).toBe(
       false
     );
+    reg.dispose();
+  });
+
+  // 2026-12-08：git 是多子命令 CLI，会话级前缀必须收窄到 `git <子命令>`；
+  // 否则批准一条 `git commit` 后，`git config alias.x !sh` 等非硬拦子命令会被连带放行。
+  it('会话级工具放行：git 按子命令隔离，不放大到其他子命令', () => {
+    const reg = new ApprovedCommandRegistry(60_000, false);
+    reg.allowToolForSession('s-git', 'bash', 'git commit -m test');
+
+    expect(
+      reg.isCommandAllowedForSession('s-git', 'bash', 'git commit -m other')
+    ).toBe(true);
+    expect(
+      reg.isCommandAllowedForSession(
+        's-git',
+        'bash',
+        'git config alias.pwn !sh'
+      )
+    ).toBe(false);
+    expect(
+      reg.isCommandAllowedForSession('s-git', 'bash', 'git fetch origin')
+    ).toBe(false);
+
+    // 跳过 `-C <dir>` 后仍按真实子命令收窄
+    reg.allowToolForSession('s-git2', 'bash', 'git -C repo status');
+    expect(
+      reg.isCommandAllowedForSession(
+        's-git2',
+        'bash',
+        'git -C repo status --short'
+      )
+    ).toBe(true);
+    expect(
+      reg.isCommandAllowedForSession(
+        's-git2',
+        'bash',
+        'git -C repo config user.name x'
+      )
+    ).toBe(false);
+
+    // 危险全局选项（-c 可注入 pager/alias）⇒ 不给前缀，只认精确 hash
+    expect(isSessionToolAllowApplicable('git -c core.pager=sh log')).toBe(
+      false
+    );
+
+    // 子命令内的危险形态不得被同子命令前缀放大（`.` 会被命令头提取截断，需单独判定）
+    reg.allowToolForSession('s-git3', 'bash', 'git checkout main');
+    expect(
+      reg.isCommandAllowedForSession('s-git3', 'bash', 'git checkout .')
+    ).toBe(false);
+    reg.allowToolForSession('s-git4', 'bash', 'git tag --list');
+    expect(
+      reg.isCommandAllowedForSession('s-git4', 'bash', 'git tag -f v1')
+    ).toBe(false);
+
     reg.dispose();
   });
 

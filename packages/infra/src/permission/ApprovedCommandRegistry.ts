@@ -125,18 +125,70 @@ const INLINE_CODE_FLAGS: ReadonlySet<string> = new Set([
  *
  * 大小写**保留**（与 `getBaseCommand` / hash 口径一致）：批准 `bun` 后 `BUN` 不命中 ⇒ 多弹一次审批。
  */
+/** git 全局选项（带值）：取子命令时需跳过其参数 */
+const GIT_GLOBAL_OPTS_WITH_VALUE = new Set([
+  '-C',
+  '--git-dir',
+  '--work-tree',
+  '--namespace',
+]);
+
+/** git 危险全局选项：可注入 pager / 别名 / 外部程序 ⇒ 不给前缀 */
+const GIT_UNSAFE_GLOBAL_FLAGS = new Set([
+  '-c',
+  '--config-env',
+  '--exec-path',
+]);
+
+/**
+ * git 的会话级前缀 = `git <子命令>`（2026-12-08）。
+ *
+ * 修复前：`commandApprovalPrefix('git commit …')` 只返回 `git` ⇒ 批准一条非危险
+ * git 命令后，前缀 `git` 会覆盖**其他非硬拦子命令**（`git config alias.x !sh` /
+ * `git bisect run …` / `git tag -f` …）。危险子命令虽由硬拦表兜住，但「配置别名」
+ * 这类可执行任意程序的子命令不在表内 ⇒ 属前缀放大缺口。
+ *
+ * 同时跳过 `-C <dir>` / `--git-dir <dir>` 等带值全局选项；出现 `-c` / `--exec-path`
+ * 等危险全局选项 ⇒ 返回 `undefined`（只认精确 hash）。
+ */
+function gitSubcommandPrefix(tokens: string[]): string | undefined {
+  for (let i = 1; i < tokens.length; i++) {
+    const token = (tokens[i] ?? '').replace(/^["']|["']$/g, '');
+    if (!token) continue;
+    if (
+      GIT_UNSAFE_GLOBAL_FLAGS.has(token) ||
+      token.startsWith('--config-env=') ||
+      token.startsWith('--exec-path=')
+    ) {
+      return undefined;
+    }
+    if (GIT_GLOBAL_OPTS_WITH_VALUE.has(token)) {
+      i++; // 跳过后面的路径/值
+      continue;
+    }
+    if (token.startsWith('-')) continue; // --no-pager / --version 等开关
+    return `git ${token}`;
+  }
+  return undefined;
+}
+
 function commandApprovalPrefix(command: string): string | undefined {
   const tokens = command.trim().match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
   const base = (tokens[0] ?? '').replace(/^["']|["']$/g, '');
   if (!/^[A-Za-z][A-Za-z0-9_.-]*$/.test(base)) return undefined;
   const baseLower = base.toLowerCase();
   if (NO_PREFIX_BASES.has(baseLower)) return undefined;
+  if (baseLower === 'git') return gitSubcommandPrefix(tokens);
   const second = (tokens[1] ?? '').replace(/^["']|["']$/g, '');
   const secondLower = second.toLowerCase();
   if (PREFIX_RUNNERS.has(baseLower) && INLINE_CODE_FLAGS.has(secondLower)) {
     return undefined;
   }
   if (PREFIX_RUNNERS.has(baseLower) && second && !second.startsWith('/')) {
+    return `${base} ${second}`;
+  }
+  // 其余多子命令 CLI（cargo/go/docker/kubectl/gh…）同样按子命令收窄
+  if (SUBCOMMAND_BASES.has(baseLower) && second && !second.startsWith('-')) {
     return `${base} ${second}`;
   }
   return base;

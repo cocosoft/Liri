@@ -29,7 +29,7 @@
 | 面 | 总数 | core | community |
 |---|---:|---:|---:|
 | 消息通道 | 27 | 26 | 0 |
-| 内建工具 | 73 | 53 | 20 |
+| 内建工具 | 73 | 54 | 19 |
 
 ## 消息通道
 
@@ -85,7 +85,7 @@
 | `config` | core | `app/tests/config/ConfigLayers.test.ts`（测试文件名） | write · pass |
 | `create_project` | core | `app/tests/tools/createProjectIdentity.test.ts`（测试文件名） | write · pass |
 | `cron` | core | `app/tests/chronos/cron.test.ts`（测试文件名） | read · pass |
-| `doc_generate` | community | —（无专属测试） | write · pass |
+| `doc_generate` | core | `app/tests/tools/docGeneratePptxGuard.test.ts`（测试文件名） | write · pass |
 | `file_convert` | core | `app/tests/tools/FileConvertTool.test.ts`（测试文件名） | read · pass |
 | `file_edit` | core | `app/tests/tools/fileEditNoMatch.test.ts`（测试文件名） | write · pass |
 | `file_read` | core | `app/tests/tools/FileReadTool.test.ts`（测试文件名） | read · pass |

@@ -12,7 +12,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   validatePluginAbi,
   type PluginAbi,
-} from '../../src/plugins/types/PluginAbi';
+} from '@openliri/plugins/types/PluginAbi';
 
 function makeAbi(overrides: Partial<PluginAbi> = {}): PluginAbi {
   return {

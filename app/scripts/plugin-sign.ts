@@ -31,7 +31,7 @@ import {
   PLUGIN_SIGNATURE_ENFORCE_ENV,
   PLUGIN_TRUSTED_KEYS_DIR_ENV,
   checkPluginSignature,
-} from '../src/plugins/utils/pluginSignature';
+} from '@openliri/plugins/utils/pluginSignature';
 
 const DEFAULT_KEY_FILE = 'plugin-signing.key';
 const DEFAULT_PUBLIC_FILE = 'plugin-signing.pub.pem';

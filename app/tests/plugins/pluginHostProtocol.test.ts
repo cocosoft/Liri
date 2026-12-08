@@ -18,11 +18,11 @@ import {
   parseStartFailed,
   parseToolDeclarations,
   readPluginHostTarget,
-} from '../../src/plugins/host/pluginHostProtocol';
+} from '@openliri/plugins/host/pluginHostProtocol';
 import {
   collectTools,
   resolvePluginObject,
-} from '../../src/plugins/host/pluginHostEntry';
+} from '@openliri/plugins/host/pluginHostEntry';
 
 describe('T25-08 P1 · env 白名单（宿主密钥不外泄）', () => {
   it('宿主 .env 里的密钥不进入子进程 env', () => {
@@ -208,7 +208,10 @@ describe('T25-08 P1 · 子进程入口纯函数', () => {
 describe('T25-08 P1 · 接线防回流（源码级）', () => {
   it('PluginLoader：宿主分支在 import(entryPath) 之前，卸载时停宿主', () => {
     const src = readFileSync(
-      new URL('../../src/plugins/core/PluginLoader.ts', import.meta.url),
+      new URL(
+        '../../../packages/plugins/src/plugins/core/PluginLoader.ts',
+        import.meta.url
+      ),
       'utf8'
     );
     const hostBranch = src.indexOf("feature('PLUGIN_HOST_PROCESS')");

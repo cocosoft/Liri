@@ -41,7 +41,7 @@ import { ClawHubAPIClient } from './ClawHubAPIClient';
 import { ClawHubInstaller } from './ClawHubInstaller';
 import { getLogger } from '@openliri/infra/monitoring';
 import { GITEE_SITE_URL, GITHUB_RAW_BASE } from '@openliri/infra/constants';
-import type { PluginRegistry } from '@modules/plugins';
+import type { PluginRegistry } from '@openliri/plugins/core/PluginRegistry';
 
 const logger = getLogger('skills:clawHubAdapter');
 

@@ -11,9 +11,24 @@ import { describe, expect, it } from 'bun:test';
 import {
   buildRegisteredTool,
   toRuntimeToolMeta,
-} from '../../src/plugins/utils/toolRegistration';
-import type { PluginToolDeclaration } from '../../src/plugins/utils/toolRegistration';
+} from '@openliri/plugins/utils/toolRegistration';
+import type { PluginToolDeclaration } from '@openliri/plugins/utils/toolRegistration';
 import { deriveToolRiskClass } from '../../src/tools/toolRiskClass';
+import { registerPluginToolRuntimeProvider } from '@openliri/plugins/host/pluginToolRuntimePort';
+import { getToolRegistry } from '../../src/tools/ToolRegistry';
+import { isKnownToolCategory } from '../../src/tools/toolCategories';
+import {
+  registerRuntimeToolMeta,
+  unregisterRuntimeToolMeta,
+} from '../../src/tools/runtimeToolMeta';
+
+// 2026-12-08：插件运行时已迁包，工具侧能力由 app 注入（测试同理）
+registerPluginToolRuntimeProvider({
+  getToolRegistry,
+  isKnownToolCategory,
+  registerRuntimeToolMeta,
+  unregisterRuntimeToolMeta,
+});
 
 const decl = (
   extra: Partial<PluginToolDeclaration> = {}

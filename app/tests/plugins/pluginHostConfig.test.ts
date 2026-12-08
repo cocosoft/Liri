@@ -25,13 +25,13 @@ import {
   isPluginHostChildRequest,
   parseChildConfigSet,
   readPluginConfigSnapshot,
-} from '../../src/plugins/host/pluginHostProtocol';
+} from '@openliri/plugins/host/pluginHostProtocol';
 import {
   pluginConfigPortFromManager,
   type PluginConfigManagerLike,
-} from '../../src/plugins/host/pluginConfigPort';
-import { PluginHostSupervisor } from '../../src/plugins/host/PluginHostSupervisor';
-import { startPluginHostChild } from '../../src/plugins/host/pluginHostEntry';
+} from '@openliri/plugins/host/pluginConfigPort';
+import { PluginHostSupervisor } from '@openliri/plugins/host/PluginHostSupervisor';
+import { startPluginHostChild } from '@openliri/plugins/host/pluginHostEntry';
 import {
   SIDECAR_IPC_PROTOCOL_VERSION,
   SIDECAR_STARTUP_TYPE,

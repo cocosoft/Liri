@@ -461,7 +461,7 @@ export async function registerAllSpis(
     const { TTSRegistry } =
       await import('@openliri/service/services/voice/services/ttsProvider');
     const { channelRegistry } = await import('@modules/channels');
-    const { mcpSystem } = await import('@openliri/service/services/mcp');
+    const { mcpSystem } = await import('@openliri/mcp');
     const { registerDiagnosticsProbeSpi } =
       await import('@openliri/kernel/spi');
 

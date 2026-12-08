@@ -1,3 +1,4 @@
+import './pluginRuntimeTestSetup';
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 //
@@ -11,8 +12,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PluginLoader } from '../../src/plugins/core/PluginLoader';
-import { PluginState } from '../../src/plugins/types/PluginTypes';
+import { PluginLoader } from '@openliri/plugins/core/PluginLoader';
+import { PluginState } from '@openliri/plugins/types/PluginTypes';
 import { getToolRegistry } from '../../src/tools/ToolRegistry';
 
 const PLUGIN_ID = 'wired-probe';

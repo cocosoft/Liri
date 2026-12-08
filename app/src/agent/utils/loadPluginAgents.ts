@@ -15,7 +15,7 @@ import {
   parseAgentFromMarkdown,
   parseAgentsFromJson,
 } from '@openliri/service/services/agent/parseAgent';
-import type { LoadedPlugin } from '@modules/plugins/types/PluginTypes.js';
+import type { LoadedPlugin } from '@openliri/plugins/types/PluginTypes.js';
 // C1（2026-09-30 D-122，`R00-003` P3/G5）：插件读取改经 core SPI 端口（infra → core 合法）
 import { resolvePluginSystem } from '@openliri/kernel/spi';
 

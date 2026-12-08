@@ -15,11 +15,11 @@ import { join } from 'node:path';
 import {
   PluginInstallManager,
   PluginInstallPaths,
-} from '../../src/plugins/install/PluginInstallManager';
-import type { PluginRegistry } from '../../src/plugins/core/PluginRegistry';
-import type { NpmDistributor } from '../../src/plugins/distribution/NpmDistributor';
-import { PLUGIN_CAPABILITY_GRANTS_ENV } from '../../src/plugins/utils/pluginCapabilities';
-import { PLUGIN_SIGNATURE_ENFORCE_ENV } from '../../src/plugins/utils/pluginSignature';
+} from '@openliri/plugins/install/PluginInstallManager';
+import type { PluginRegistry } from '@openliri/plugins/core/PluginRegistry';
+import type { NpmDistributor } from '@openliri/plugins/distribution/NpmDistributor';
+import { PLUGIN_CAPABILITY_GRANTS_ENV } from '@openliri/plugins/utils/pluginCapabilities';
+import { PLUGIN_SIGNATURE_ENFORCE_ENV } from '@openliri/plugins/utils/pluginSignature';
 
 const ENV_GRANTS = PLUGIN_CAPABILITY_GRANTS_ENV;
 const ENV_SIGN = PLUGIN_SIGNATURE_ENFORCE_ENV;

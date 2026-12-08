@@ -13,7 +13,7 @@ import {
 import { validateSkillFrontmatter } from '@modules/skills/utils/skillValidator';
 import { join, resolve, sep } from 'path';
 import { existsSync } from 'fs';
-import { PluginManager } from '@modules/plugins';
+import { PluginManager } from '@openliri/plugins/managers/PluginManager';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 const logger = getLogger('skills:pluginLoader');

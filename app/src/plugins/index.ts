@@ -23,22 +23,22 @@
  * 采用懒加载模式：子系统在首次访问时按需创建
  */
 
-import PluginLoader from './core/PluginLoader';
-import PluginRegistry from './core/PluginRegistry';
-import PluginLifecycleManager from './core/PluginLifecycleManager';
-import PluginDependencyManager from './management/PluginDependencyManager';
-import PluginConfigManager from './management/PluginConfigManager';
+import PluginLoader from '@openliri/plugins/core/PluginLoader';
+import PluginRegistry from '@openliri/plugins/core/PluginRegistry';
+import PluginLifecycleManager from '@openliri/plugins/core/PluginLifecycleManager';
+import PluginDependencyManager from '@openliri/plugins/management/PluginDependencyManager';
+import PluginConfigManager from '@openliri/plugins/management/PluginConfigManager';
 import { join } from 'path';
-import PluginEventSystem from './core/PluginEventSystem';
+import PluginEventSystem from '@openliri/plugins/core/PluginEventSystem';
 import {
   KernelServiceRegistry,
   KernelServiceId,
   getKernelServiceRegistry,
   createPluginAPI,
-} from './api/index.js';
-import type { IPluginAPI } from './api/index.js';
+} from '@openliri/plugins/api/index.js';
+import type { IPluginAPI } from '@openliri/plugins/api/index.js';
 import { BundledPluginManager } from './bundled/BundledPluginManager';
-import { registerPluginConfigManagerProvider } from './host/pluginConfigPort';
+import { registerPluginConfigManagerProvider } from '@openliri/plugins/host/pluginConfigPort';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import {
@@ -52,20 +52,23 @@ import {
   PluginEventType,
   PluginEvent,
   PluginDependency,
-} from './types/PluginTypes';
-import type { PluginInfo, SkillInfo } from './types/PluginDisplay.js';
+} from '@openliri/plugins/types/PluginTypes';
+import type {
+  PluginInfo,
+  SkillInfo,
+} from '@openliri/plugins/types/PluginDisplay.js';
 import type { Plugin, SkillContext } from '@modules/plugin-sdk';
-import { SdkPluginAdapter } from './core/SdkPluginAdapter';
+import { SdkPluginAdapter } from '@openliri/plugins/core/SdkPluginAdapter';
 import {
   PythonPluginAdapter,
   type PythonPluginConfig,
 } from './core/PythonPluginAdapter';
-import { resolvePythonPluginConfig } from './install/PythonPluginInstaller';
-import type { ServiceRegisteredEvent } from './api/index.js';
+import { resolvePythonPluginConfig } from '@openliri/plugins/install/PythonPluginInstaller';
+import type { ServiceRegisteredEvent } from '@openliri/plugins/api/index.js';
 import {
   mapPluginStateToStatus,
   PLUGIN_PENDING_STATE,
-} from './core/PluginStateMapper';
+} from '@openliri/plugins/core/PluginStateMapper';
 const logger = getLogger('plugins:index');
 
 /** 响应式挂起默认超时（毫秒）：超时后标记 timedOut，供 UI 展示与手动重试（4.4 死锁防护） */
@@ -85,18 +88,18 @@ type PendingContextExtras = Partial<
  * 使用动态 import() 在运行时解析，而非模块顶层静态导入
  */
 let _hotloadManager:
-  | import('./hotload/PluginHotloadManager').PluginHotloadManager
+  | import('@openliri/plugins/hotload/PluginHotloadManager').PluginHotloadManager
   | null = null;
 
 /**
  * 获取热加载管理器实例（惰性加载）
  */
 async function getHotloadManagerLazy(): Promise<
-  import('./hotload/PluginHotloadManager').PluginHotloadManager
+  import('@openliri/plugins/hotload/PluginHotloadManager').PluginHotloadManager
 > {
   if (!_hotloadManager) {
     const { getHotloadManager } =
-      await import('./hotload/PluginHotloadManager');
+      await import('@openliri/plugins/hotload/PluginHotloadManager');
     _hotloadManager = getHotloadManager();
   }
   return _hotloadManager;
@@ -285,7 +288,8 @@ export class PluginSystem {
     // 评审修订 v4（P0-2）：加载期安全降级（demoteOnLoad 默认开启，仅 loader 文件插件）
     const demoted = new Set<string>();
     if (this._demoteOnLoad) {
-      const { verifyAndDemote } = await import('./utils/dependencyResolver.js');
+      const { verifyAndDemote } =
+        await import('@openliri/plugins/utils/dependencyResolver.js');
       const result = verifyAndDemote(plugins);
       for (const id of result.demoted) demoted.add(id);
       if (result.errors.length > 0) {
@@ -341,7 +345,7 @@ export class PluginSystem {
   ): Promise<void> {
     try {
       const { normalizeDependency } =
-        await import('./utils/dependencyResolver.js');
+        await import('@openliri/plugins/utils/dependencyResolver.js');
       const hotloadManager = await getHotloadManagerLazy();
 
       const graph: Record<string, string[]> = {};
@@ -554,7 +558,7 @@ export class PluginSystem {
       let enabled = true;
       if (this._demoteOnLoad) {
         const { verifyAndDemote } =
-          await import('./utils/dependencyResolver.js');
+          await import('@openliri/plugins/utils/dependencyResolver.js');
         const { demoted } = verifyAndDemote([result.plugin]);
         if (demoted.has(result.plugin.source)) enabled = false;
       }
@@ -687,7 +691,9 @@ export class PluginSystem {
    */
   async getHotloadHistory(
     limit = 0
-  ): Promise<import('./hotload/PluginHotloadManager').HotloadRecord[]> {
+  ): Promise<
+    import('@openliri/plugins/hotload/PluginHotloadManager').HotloadRecord[]
+  > {
     const hm = await getHotloadManagerLazy();
     return hm.getHotloadHistory(limit);
   }
@@ -1394,7 +1400,7 @@ export const pluginSystem = new PluginSystem();
 registerPluginConfigManagerProvider(() => pluginSystem.getConfigManager());
 
 // 将自身注入 PluginManager（DI 模式，避免循环依赖）
-import('./managers/PluginManager')
+import('@openliri/plugins/managers/PluginManager')
   .then(({ setPluginSystem }) => {
     setPluginSystem(pluginSystem);
   })
@@ -1412,43 +1418,43 @@ export type {
   PluginLoadResult,
   PluginEventType,
   PluginEvent,
-} from './types/PluginTypes';
-export { default as PluginLoader } from './core/PluginLoader';
-export { default as PluginRegistry } from './core/PluginRegistry';
-export { default as PluginLifecycleManager } from './core/PluginLifecycleManager';
-export { default as PluginDependencyManager } from './management/PluginDependencyManager';
-export { default as PluginConfigManager } from './management/PluginConfigManager';
-export { default as PluginEventSystem } from './core/PluginEventSystem';
+} from '@openliri/plugins/types/PluginTypes';
+export { default as PluginLoader } from '@openliri/plugins/core/PluginLoader';
+export { default as PluginRegistry } from '@openliri/plugins/core/PluginRegistry';
+export { default as PluginLifecycleManager } from '@openliri/plugins/core/PluginLifecycleManager';
+export { default as PluginDependencyManager } from '@openliri/plugins/management/PluginDependencyManager';
+export { default as PluginConfigManager } from '@openliri/plugins/management/PluginConfigManager';
+export { default as PluginEventSystem } from '@openliri/plugins/core/PluginEventSystem';
 
 export * from './bundled';
-export * from './distribution';
+export * from '@openliri/plugins/distribution';
 
 // 2026-08-29 R03-002 收敛：utils / managers 统一出口
-export { PluginSecurityScanner } from './utils/pluginSecurityScanner';
+export { PluginSecurityScanner } from '@openliri/plugins/utils/pluginSecurityScanner';
 export type {
   SecurityIssue,
   SecurityScanResult,
   DangerPattern,
   RiskLevel,
-} from './utils/pluginSecurityScanner';
+} from '@openliri/plugins/utils/pluginSecurityScanner';
 // 2026-10-26：`readPluginConfig` / `writePluginConfig`（`~/.pyapp/settings.json` 的
 // `plugins.{repositories,enabled,disabled}`）不再导出 —— 它既非插件配置项的事实源，
 // 也已被 `PluginConfigManager` 取代（CLI `plugin-settings` 与 HTTP config 端点同口径）。
 export {
   validatePluginConfig,
   mergeWithDefaults,
-} from './utils/pluginConfigSchema.js';
-export type { PluginConfigSchema } from './utils/pluginConfigSchema.js';
+} from '@openliri/plugins/utils/pluginConfigSchema.js';
+export type { PluginConfigSchema } from '@openliri/plugins/utils/pluginConfigSchema.js';
 // 2026-10-26：插件配置项的视图 / 写入校验（HTTP config 端点与 CLI `plugin-settings` 共用）。
 // 按 R03-002 从 index 出口导出，供 commands 层按模块入口引用。
 export {
   buildPluginConfigView,
   extractPluginConfigSchema,
   validatePluginConfigPatch,
-} from './utils/pluginConfigValues.js';
+} from '@openliri/plugins/utils/pluginConfigValues.js';
 export type {
   PluginConfigItemView,
   PluginConfigPatchResult,
   PluginConfigView,
-} from './utils/pluginConfigValues.js';
-export { PluginManager } from './managers/PluginManager';
+} from '@openliri/plugins/utils/pluginConfigValues.js';
+export { PluginManager } from '@openliri/plugins/managers/PluginManager';

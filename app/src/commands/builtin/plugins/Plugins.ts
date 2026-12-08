@@ -604,7 +604,7 @@ async function updatePlugin(name: string): Promise<CommandResult> {
  */
 async function searchPlugins(query: string): Promise<CommandResult> {
   try {
-    const { pluginMarketplace } = await import('@modules/plugins/marketplace');
+    const { pluginMarketplace } = await import('@openliri/plugins/marketplace');
     const result = pluginMarketplace.search({ query, page: 1, pageSize: 20 });
 
     if (result.plugins.length === 0) {

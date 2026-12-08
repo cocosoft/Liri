@@ -1,3 +1,4 @@
+import './pluginRuntimeTestSetup';
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 //
@@ -12,7 +13,7 @@ import {
   decidePluginTrust,
   isThirdPartyPluginTrusted,
   parseTrustedPluginIds,
-} from '../../src/plugins/utils/pluginTrust';
+} from '@openliri/plugins/utils/pluginTrust';
 
 const ENV_IDS = 'LIRI_PLUGIN_TRUSTED_IDS';
 const ENV_FLAG = 'FEATURE_PLUGIN_THIRD_PARTY_INPROCESS';
@@ -115,7 +116,10 @@ describe('T25-08：开关默认值与加载器闸位', () => {
 
   it('加载器在 `import(entryPath)` 之前调用准入闸（源码级防回流）', () => {
     const src = readFileSync(
-      new URL('../../src/plugins/core/PluginLoader.ts', import.meta.url),
+      new URL(
+        '../../../packages/plugins/src/plugins/core/PluginLoader.ts',
+        import.meta.url
+      ),
       'utf8'
     );
     const gate = src.indexOf('isThirdPartyPluginTrusted(');

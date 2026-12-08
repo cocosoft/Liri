@@ -230,6 +230,20 @@ export async function init(): Promise<void> {
         getStartupChainProfiler().markPhaseStart('extensibility_init');
         const startTime = Date.now();
         try {
+          // 2026-12-08：插件运行时已迁 `@openliri/plugins`；工具侧能力由 app 注入端口。
+          const { registerPluginToolRuntimeProvider } =
+            await import('@openliri/plugins/host/pluginToolRuntimePort');
+          const { getToolRegistry } = await import('../tools/ToolRegistry');
+          const { isKnownToolCategory } =
+            await import('../tools/toolCategories');
+          const { registerRuntimeToolMeta, unregisterRuntimeToolMeta } =
+            await import('../tools/runtimeToolMeta');
+          registerPluginToolRuntimeProvider({
+            getToolRegistry,
+            isKnownToolCategory,
+            registerRuntimeToolMeta,
+            unregisterRuntimeToolMeta,
+          });
           const { pluginSystem } = await import('@modules/plugins');
           await pluginSystem.initialize();
           // 2026-08-06 修复（Q1）：启动即发现并加载已安装文件插件（~/.pyapp/plugins/installed/），

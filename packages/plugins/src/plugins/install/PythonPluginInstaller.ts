@@ -14,7 +14,7 @@ import { existsSync, readFileSync, writeFileSync, rmSync } from 'fs';
 import { join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import type { PythonPluginConfig } from '../core/PythonPluginAdapter';
+import type { PythonPluginConfig } from '../types/PythonPluginConfig';
 
 const logger = getLogger('plugins:install:pythonPluginInstaller');
 

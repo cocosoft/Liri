@@ -16,7 +16,7 @@ import {
   ErrorSeverity,
   handleError,
 } from '@openliri/infra/error';
-import { EffectScope } from '@modules/context';
+import { EffectScope } from '@openliri/infra/utils/EffectScope';
 
 const logger = getLogger('plugins:core:pluginLifecycleManager');
 

@@ -196,6 +196,18 @@ const ALLOWED_IO_PATH_METHODS = new Set([
   'ispathrooted',
 ]);
 
+/**
+ * `[Environment]` 的**方法级**只读白名单（2026-12-08，真机 `session_mxene16h360a2fef4b`）。
+ *
+ * 模型想读 `LIRI_HOME` 时写了 `[Environment]::GetEnvironmentVariable(...)`，被静态类型
+ * 白名单整类拒绝（报 `tool_error`），多烧一轮。读取类方法无副作用（`Set*` 仍拒绝）。
+ */
+const ALLOWED_ENVIRONMENT_METHODS = new Set([
+  'getenvironmentvariable',
+  'getenvironmentvariables',
+  'expandenvironmentvariables',
+]);
+
 /** 取第一处**不在**只读类型白名单的静态调用（无 ⇒ `null`） */
 function findDisallowedStaticCall(command: string): string | null {
   for (const match of command.matchAll(
@@ -207,6 +219,11 @@ function findDisallowedStaticCall(command: string): string | null {
     // 2026-12-01：`System.IO.Path` 走方法级白名单（整类放行会放过 `GetTempFileName`）
     if (normalized === 'io.path') {
       if (ALLOWED_IO_PATH_METHODS.has(match[2].toLowerCase())) continue;
+      return `${rawType}::${match[2]}`;
+    }
+    // 2026-12-08：`[Environment]` 只放行读取类方法；`SetEnvironmentVariable` 等仍拒绝
+    if (normalized === 'environment') {
+      if (ALLOWED_ENVIRONMENT_METHODS.has(match[2].toLowerCase())) continue;
       return `${rawType}::${match[2]}`;
     }
     if (!ALLOWED_STATIC_TYPES.has(normalized)) {
@@ -329,7 +346,7 @@ export function explainPowerShellNotAllowed(
         `检测到静态方法调用「${disallowedStatic}(…)」不在只读类型白名单（仅 ${[
           ...ALLOWED_STATIC_TYPES,
         ].join('/')}）；请改写为单一命令` +
-        `｜等价单条写法：读文件用「Get-Content <路径>」；列目录用「Get-ChildItem <路径>」；存在性判断用「Test-Path <路径>」`,
+        `｜等价单条写法：读文件用「Get-Content <路径>」；列目录用「Get-ChildItem <路径>」；存在性判断用「Test-Path <路径>」；读环境变量用「$env:NAME」`,
     };
   }
 

@@ -325,6 +325,9 @@ export async function createWithOfficeCLI(
     jsonSize: batchJson.length,
   });
 
+  /** 成功写入的内容块数（0 ⇒ 空壳，必须失败） */
+  let addSucceeded = 0;
+
   try {
     const batchResult = await runOfficeCLI([
       'batch',
@@ -334,7 +337,9 @@ export async function createWithOfficeCLI(
       '--json',
     ]);
 
-    if (!batchResult.ok) {
+    if (batchResult.ok) {
+      addSucceeded = commands.length;
+    } else {
       logger.warn('officecli batch 失败，尝试逐条添加', {
         error: batchResult.error,
       });
@@ -349,7 +354,8 @@ export async function createWithOfficeCLI(
             }
           }
           addArgs.push('--json');
-          await runOfficeCLI(addArgs);
+          const addResult = await runOfficeCLI(addArgs);
+          if (addResult.ok) addSucceeded++;
         }
       }
     }
@@ -359,6 +365,25 @@ export async function createWithOfficeCLI(
     } catch {
       /* 忽略 */
     }
+  }
+
+  // 关键：officecli 的 save/close 在「一个内容都没写进去」时也可能成功，
+  // 留下「只有容器、零幻灯片/零正文」的空壳（2026-12-08 真机 session_mxdzglk5d965aa8649：
+  // pptx 全部 add 失败仍返回成功，产物 8.9KB 且 ppt/slides 为空）。
+  // 零成功写入必须视为失败，交给上层回退原生生成器；禁止把空壳当成功交付。
+  if (commands.length > 0 && addSucceeded === 0) {
+    // 先 close 释放 officecli 对文件的占用，再删空壳 ——
+    // 否则 Windows 上原生 fallback 覆盖同名文件会 EBUSY。
+    await runOfficeCLI(['close', filePath, '--json']);
+    for (let i = 0; i < 3; i++) {
+      try {
+        unlinkSync(filePath);
+        break;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
+    throw new Error('officecli 未能写入任何内容（内容添加全部失败）');
   }
 
   // 4. 保存并关闭文档
@@ -375,6 +400,65 @@ export async function createWithOfficeCLI(
   });
 
   return { fileName, filePath };
+}
+
+/**
+ * officecli 生成 + 空壳校验 + 失败回退原生（2026-12-08）。
+ *
+ * `cliFailureFallback=true` 表示「officecli 可用但生成失败/空壳」——
+ * 与「officecli 未安装」区分，用于给出不同的提示文案。
+ */
+async function generateOfficeDocument(
+  title: string,
+  content: string,
+  type: Exclude<DocType, 'html'>,
+  outputDir: string,
+  cliAvailable: boolean,
+  opts: { language: LangKey; fontName?: string; fontSize?: number }
+): Promise<{
+  result: { fileName: string; filePath: string };
+  cliFailureFallback: boolean;
+}> {
+  const buildNative = (): { fileName: string; filePath: string } => {
+    if (type === 'docx') {
+      return createNativeDocx(title, content, outputDir, {
+        fontName: opts.fontName,
+        fontSize: opts.fontSize,
+        language: opts.language,
+      });
+    }
+    if (type === 'xlsx') {
+      return createNativeXlsx(title, content, outputDir, {
+        language: opts.language,
+      });
+    }
+    return createNativePptx(title, content, outputDir, {
+      language: opts.language,
+    });
+  };
+
+  if (!cliAvailable) {
+    logger.info(`DocGenerateTool: officecli 不可用，使用原生 ${type} 生成`, {
+      lang: opts.language,
+    });
+    return { result: buildNative(), cliFailureFallback: false };
+  }
+
+  try {
+    const result = await createWithOfficeCLI(title, content, type, outputDir);
+    // 空壳防线（2026-12-08）：pptx 容器存在但零幻灯片 ⇒ 视为失败并回退原生生成。
+    // 真机实证：officecli 全部 add 失败仍 save 成功，产出 8.9KB 无 slide 的 pptx。
+    if (type === 'pptx' && countPptxSlides(result.filePath) === 0) {
+      throw new Error('officecli 生成的 pptx 不含任何幻灯片（空壳）');
+    }
+    return { result, cliFailureFallback: false };
+  } catch (err) {
+    logger.warn('DocGenerateTool: officecli 生成失败或产物为空，回退原生生成', {
+      type,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return { result: buildNative(), cliFailureFallback: true };
+  }
 }
 
 /**
@@ -908,7 +992,25 @@ function slideXml(
 </p:sld>`;
 }
 
-function createNativePptx(
+/**
+ * 统计 pptx 包内的幻灯片 XML 条目数（2026-12-08 空壳防线）。
+ *
+ * zip 本地文件头中的条目名是**明文 ASCII**（无论是否 deflate），因此直接在字节串里
+ * 匹配 `ppt/slides/slideN.xml` 即可，无需引入 zip 解析依赖。
+ * 用于拦截「容器存在但零幻灯片」的空壳产物（officecli 全部 add 失败仍 save 成功）。
+ */
+export function countPptxSlideEntries(buffer: Buffer): number {
+  const names =
+    buffer.toString('latin1').match(/ppt\/slides\/slide\d+\.xml/g) ?? [];
+  return new Set(names).size;
+}
+
+/** 读取 pptx 文件并统计幻灯片数（0 ⇒ 空壳产物） */
+export function countPptxSlides(filePath: string): number {
+  return countPptxSlideEntries(readFileSync(filePath));
+}
+
+export function createNativePptx(
   title: string,
   content: string,
   outputDir: string,
@@ -1120,9 +1222,19 @@ function createNativePptx(
 
   writeFileSync(filePath, zipBuffer);
 
+  const slideCount = countPptxSlideEntries(zipBuffer);
+  if (slideCount === 0) {
+    try {
+      unlinkSync(filePath);
+    } catch {
+      /* 清理失败不掩盖主错误 */
+    }
+    throw new Error('原生 pptx 生成失败：产物不含任何幻灯片');
+  }
+
   logger.info('原生 pptx 生成成功（officecli 不可用，fallback）', {
     fileName,
-    slideCount: slides.length,
+    slideCount,
     size: zipBuffer.length,
   });
 
@@ -1507,6 +1619,8 @@ export class DocGenerateTool extends BaseTool {
       });
 
       let result: { fileName: string; filePath: string };
+      /** officecli 路径失败/空壳后回退原生生成（用于提示文案，区别于「未安装」） */
+      let cliFailureFallback = false;
 
       // 多语言解析：工具参数 language → 通用设置 → 系统语言 → 内容检测（收敛到表内 key）
       const lang = resolveLanguage(
@@ -1526,42 +1640,22 @@ export class DocGenerateTool extends BaseTool {
         result = createNativeHtml(finalTitle, finalContent, outputDir, {
           language: lang,
         });
-      } else if (cliAvailable) {
-        logger.info('DocGenerateTool: 使用 officecli 路径');
-        result = await createWithOfficeCLI(
+      } else if (
+        docType === 'docx' ||
+        docType === 'xlsx' ||
+        docType === 'pptx'
+      ) {
+        if (cliAvailable) logger.info('DocGenerateTool: 使用 officecli 路径');
+        const generated = await generateOfficeDocument(
           finalTitle,
           finalContent,
           docType,
-          outputDir
+          outputDir,
+          cliAvailable,
+          { language: lang, fontName: fontNameOpt, fontSize: fontSizeOpt }
         );
-      } else if (docType === 'docx') {
-        // 方案六 P1-3：officecli 不可用且目标为 docx 时，使用原生 OOXML 生成 fallback
-        logger.info('DocGenerateTool: officecli 不可用，使用原生 docx 生成', {
-          lang,
-          fontName: fontNameOpt,
-          fontSize: fontSizeOpt,
-        });
-        result = createNativeDocx(finalTitle, finalContent, outputDir, {
-          fontName: fontNameOpt,
-          fontSize: fontSizeOpt,
-          language: lang,
-        });
-      } else if (docType === 'xlsx') {
-        // 原生 xlsx fallback（表格：`# ` 加粗、`|` 拆列）
-        logger.info('DocGenerateTool: officecli 不可用，使用原生 xlsx 生成', {
-          lang,
-        });
-        result = createNativeXlsx(finalTitle, finalContent, outputDir, {
-          language: lang,
-        });
-      } else if (docType === 'pptx') {
-        // 原生 pptx fallback（`---` 分页，每页标题+正文）
-        logger.info('DocGenerateTool: officecli 不可用，使用原生 pptx 生成', {
-          lang,
-        });
-        result = createNativePptx(finalTitle, finalContent, outputDir, {
-          language: lang,
-        });
+        result = generated.result;
+        cliFailureFallback = generated.cliFailureFallback;
       } else {
         // 理论不可达（type 仅 docx/xlsx/pptx/html），保留 Markdown 降级兜底
         logger.info('DocGenerateTool: officecli 不可用，使用 Markdown 回退');
@@ -1588,6 +1682,28 @@ export class DocGenerateTool extends BaseTool {
       // 获取文件大小
       const size = statSync(result.filePath).size;
 
+      // 空壳终检（2026-12-08）：无论走哪条路径，pptx 必须真的含幻灯片。
+      // 0 张幻灯片 ⇒ 返回失败并清理空壳，禁止「看起来成功」的交付。
+      if (docType === 'pptx') {
+        const slideCount = countPptxSlides(result.filePath);
+        if (slideCount === 0) {
+          logger.error('DocGenerateTool: pptx 产物为空壳（0 张幻灯片）', {
+            filePath: result.filePath,
+            size,
+          });
+          try {
+            unlinkSync(result.filePath);
+          } catch {
+            /* 清理失败不掩盖主错误 */
+          }
+          return {
+            success: false,
+            error: `pptx 生成失败：产物不含任何幻灯片（${result.fileName}）。请安装 officecli 或检查内容格式。`,
+          };
+        }
+        logger.info('DocGenerateTool: pptx 幻灯片校验通过', { slideCount });
+      }
+
       logger.info('DocGenerateTool: 文档生成成功！', {
         fileName: result.fileName,
         filePath: result.filePath,
@@ -1606,9 +1722,11 @@ export class DocGenerateTool extends BaseTool {
       const cliNote =
         docType === 'html'
           ? ''
-          : cliAvailable
-            ? ''
-            : '\n\n⚠️ officecli 未安装，已使用内置原生生成器生成 .docx/.xlsx/.pptx。安装 officecli 可获得更丰富的格式支持。';
+          : cliFailureFallback
+            ? '\n\n⚠️ officecli 生成失败或产物为空，已改用内置原生生成器。若格式不完整，请检查 officecli 安装与版本。'
+            : cliAvailable
+              ? ''
+              : '\n\n⚠️ officecli 未安装，已使用内置原生生成器生成 .docx/.xlsx/.pptx。安装 officecli 可获得更丰富的格式支持。';
 
       return {
         success: true,

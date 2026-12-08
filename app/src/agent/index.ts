@@ -104,12 +104,6 @@ import type {
   AgentIdentitySystemConfig,
 } from './identity';
 
-import { ToolCallBatch } from './ToolCallBatch';
-import type {
-  ToolCallItem,
-  ToolCallBatchResult,
-  BatchConfig,
-} from './ToolCallBatch';
 import { ContextCompressor } from './ContextCompressor';
 import type {
   CompressibleMessage,
@@ -196,8 +190,6 @@ export {
   resolveResponsePrefix,
   resolveEffectiveMessagesConfig,
   resolveHumanDelayConfig,
-  // ToolCallBatch
-  ToolCallBatch,
   // ContextCompressor
   ContextCompressor,
   // AgentRegistry
@@ -205,11 +197,6 @@ export {
   getAgentRegistry,
   agentRegistry,
 };
-export type {
-  ToolCallItem,
-  ToolCallBatchResult,
-  BatchConfig,
-} from './ToolCallBatch';
 export type {
   CompressibleMessage,
   ContextCompressionConfig,

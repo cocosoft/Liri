@@ -4,7 +4,16 @@
  * 判断哪些 tool call 可以安全并行，哪些必须串行。
  * 参考 hermes run_agent.py 的 _PARALLEL_SAFE_TOOLS / _NEVER_PARALLEL_TOOLS / _PATH_SCOPED_TOOLS 设计。
  */
-import type { ToolCallItem } from '@modules/agent';
+
+/**
+ * 分区所需的最小结构（结构类型，避免 query 反向依赖 app 的 `PartitionableToolCall`）。
+ * 调用方传入的工具对象只需具备 `name`；其余字段不参与分区判定。
+ */
+export interface PartitionableToolCall {
+  id: string;
+  tool: { name: string };
+  input: Record<string, unknown>;
+}
 
 /** 必须串行执行的工具（交互型 / 用户面朝工具） */
 const NEVER_PARALLEL_TOOLS = new Set([
@@ -39,15 +48,15 @@ const PATH_SCOPED_TOOLS = new Set(['read_file', 'write_file', 'patch', 'edit']);
 
 export interface PartitionedCalls {
   /** 可安全并行执行的第一组 */
-  parallel: ToolCallItem[];
+  parallel: PartitionableToolCall[];
   /** 必须串行执行的后续组（每组内可并行） */
-  sequential: ToolCallItem[];
+  sequential: PartitionableToolCall[];
 }
 
 /**
- * 从 ToolCallItem 中提取文件路径（用于冲突检测）
+ * 从 PartitionableToolCall 中提取文件路径（用于冲突检测）
  */
-function extractPath(item: ToolCallItem): string | null {
+function extractPath(item: PartitionableToolCall): string | null {
   const input = item.input;
   const rawPath =
     input?.path ?? input?.file ?? input?.filePath ?? input?.file_path;
@@ -81,13 +90,13 @@ function normalizePathForCompare(p: string): string {
  *
  * @returns 分区结果：parallel 安全并行组，sequential 需逐个串行的组
  */
-export function partitionToolCalls(calls: ToolCallItem[]): PartitionedCalls {
+export function partitionToolCalls(calls: PartitionableToolCall[]): PartitionedCalls {
   if (calls.length <= 1) {
     return { parallel: calls, sequential: [] };
   }
 
-  const parallel: ToolCallItem[] = [];
-  const sequential: ToolCallItem[] = [];
+  const parallel: PartitionableToolCall[] = [];
+  const sequential: PartitionableToolCall[] = [];
   const seenPaths: string[] = [];
 
   for (const call of calls) {
@@ -130,7 +139,7 @@ export function partitionToolCalls(calls: ToolCallItem[]): PartitionedCalls {
 /**
  * 检查整批是否可以完全并行
  */
-export function canParallelizeAll(calls: ToolCallItem[]): boolean {
+export function canParallelizeAll(calls: PartitionableToolCall[]): boolean {
   const { sequential } = partitionToolCalls(calls);
   return calls.length > 1 && sequential.length === 0;
 }

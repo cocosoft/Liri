@@ -15,7 +15,7 @@ import {
 } from './KernelServiceRegistry';
 import type { PluginEvent, PluginEventType } from '../types/PluginTypes';
 // 2026-11-28（§10.5.1）：插件工具撞名不得静默覆盖内建/已注册工具
-import { getToolRegistry } from '../../tools/ToolRegistry';
+import { resolvePluginToolRuntimeProvider } from '../host/pluginToolRuntimePort';
 
 const logger = getLogger('plugins:api:pluginAPI');
 
@@ -208,7 +208,9 @@ export class PluginAPIImpl implements IPluginAPI {
       // 同名工具（`canvas` / `image_generate` / `image_analysis`）在插件激活路径上
       // 此前会被 `ToolRegistry.registerTool` 的默认 `overwrite` 顶掉 ⇒ 风险档随装配顺序漂移。
       // 现：撞名即**放弃插件侧注册**（保留内建实现），并留结构化审计。
-      const existing = getToolRegistry().getTool(tool.name);
+      const existing = resolvePluginToolRuntimeProvider()
+        .getToolRegistry()
+        .getTool(tool.name);
       if (existing) {
         logger.warn('plugin_tool_shadowed_by_builtin', {
           pluginId: this.pluginId,

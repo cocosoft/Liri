@@ -26,18 +26,14 @@ import {
   isCompatibleVersion,
   isHeartbeatFrame,
 } from '@openliri/infra/utils/sidecarIpc';
-import type { Tool } from '@modules/tools/types/Tool';
-import { getToolRegistry } from '../../tools/ToolRegistry';
+import type { Tool } from '@openliri/infra/utils/toolContract/Tool';
+import { resolvePluginToolRuntimeProvider } from './pluginToolRuntimePort';
 import {
   buildRegisteredTool,
   toRuntimeToolMeta,
 } from '../utils/toolRegistration';
 import type { PluginToolDeclaration } from '../utils/toolRegistration';
 // C3（2026-11-21）：子进程插件的工具同样需要类别 / 风险登记（与进程内路径同口径）
-import {
-  registerRuntimeToolMeta,
-  unregisterRuntimeToolMeta,
-} from '../../tools/runtimeToolMeta';
 import {
   PLUGIN_HOST_CHILD_METHOD,
   PLUGIN_HOST_METHOD,
@@ -332,7 +328,9 @@ export class PluginHostSupervisor {
 
   /** 工具登记表端口（缺省全局单例；懒取 ⇒ import 期不碰内核） */
   private registry(): PluginHostToolRegistryPort {
-    this.registryPort ??= this.deps.registry ?? getToolRegistry();
+    this.registryPort ??=
+      this.deps.registry ??
+      resolvePluginToolRuntimeProvider().getToolRegistry();
     return this.registryPort;
   }
 
@@ -392,7 +390,7 @@ export class PluginHostSupervisor {
         port.registerTool(tool, { onConflict: 'error' });
         this.registeredTools.add(decl.name);
         // C3：注册成功后再登记元数据（撞名被拒 ⇒ 不留下无工具的孤儿元数据）
-        registerRuntimeToolMeta(
+        resolvePluginToolRuntimeProvider().registerRuntimeToolMeta(
           decl.name,
           toRuntimeToolMeta(this.target.pluginId, decl)
         );
@@ -420,7 +418,7 @@ export class PluginHostSupervisor {
         });
       } finally {
         // C3：无论注销成败都撤销元数据（不让报表残留已停止插件的条目）
-        unregisterRuntimeToolMeta(name);
+        resolvePluginToolRuntimeProvider().unregisterRuntimeToolMeta(name);
       }
     }
     this.registeredTools.clear();

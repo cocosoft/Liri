@@ -31,18 +31,18 @@ import { createToolResult } from '../../tools/types/ToolResult';
 import {
   KernelServiceRegistry,
   KernelServiceId,
-} from '../api/KernelServiceRegistry';
+} from '@openliri/plugins/api/KernelServiceRegistry';
 import {
   resolvePluginConfigPort,
   type PluginConfigPort,
-} from '../host/pluginConfigPort';
+} from '@openliri/plugins/host/pluginConfigPort';
 import { migrateLegacyPythonConfig } from './pythonPluginConfigMigration';
 import {
   resolveDataSubDir,
   resolveProjectRoot,
 } from '@openliri/infra/environment';
 import { join, delimiter } from 'path';
-import { trackProcess } from '@openliri/service/services/mcp/transports/ChildProcessTracker';
+import { trackProcess } from '@openliri/mcp/transports/ChildProcessTracker';
 import { globalEventBus } from '@openliri/kernel/events/EventBus';
 
 const logger = getLogger('plugins:core:pythonPluginAdapter');
@@ -55,23 +55,10 @@ export type PythonPluginState =
   | 'failed'
   | 'stopped';
 
-/** PythonPluginAdapter 配置 */
-export interface PythonPluginConfig {
-  pluginId: string;
-  pluginName: string;
-  version: string;
-  /** venv 内解释器路径（spawn 必传，杜绝 PATH 误用） */
-  pythonPath: string;
-  /** 插件入口脚本（main.py） */
-  workerScript: string;
-  /** 启动超时（默认 15s，大依赖场景） */
-  startupTimeoutMs?: number;
-  /** 受限 env（buildSafeEnv 基线 + PYTHONPATH 注入 vendored SDK） */
-  env?: NodeJS.ProcessEnv;
-  /** 注入白名单（manifest inject） */
-  inject?: string[];
-  /** 注入白名单（manifest injectOptional） */
-  injectOptional?: string[];
+import type { PythonPluginConfig as PythonPluginConfigBase } from '@openliri/plugins/types/PythonPluginConfig';
+
+/** PythonPluginAdapter 配置（在包的公共类型上追加 app 侧测试注入位） */
+export interface PythonPluginConfig extends PythonPluginConfigBase {
   /**
    * 配置端口覆盖（测试 / 自定义宿主用）。
    * 缺省 ⇒ `resolvePluginConfigPort()` 解析全局唯一 `PluginConfigManager`（生产路径）。

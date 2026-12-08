@@ -1,3 +1,4 @@
+import './pluginRuntimeTestSetup';
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 //
@@ -16,7 +17,7 @@ import type { Tool } from '../../src/tools/types/Tool';
 import {
   PluginHostSupervisor,
   type PluginHostToolRegistryPort,
-} from '../../src/plugins/host/PluginHostSupervisor';
+} from '@openliri/plugins/host/PluginHostSupervisor';
 
 /** 插件入口（纯 JS 语义；子进程真 `import` 它） */
 const PLUGIN_ENTRY = `

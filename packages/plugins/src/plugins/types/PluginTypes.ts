@@ -2,7 +2,7 @@
  * 定义插件元数据、生命周期、依赖关系、事件等核心类型
  */
 
-import type { PluginManifest } from '@modules/types/plugin.js';
+import type { PluginManifest } from './pluginJson.js';
 
 /**
  * 插件生命周期状态

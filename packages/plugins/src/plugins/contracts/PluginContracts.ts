@@ -8,8 +8,8 @@ import { getLogger } from '@openliri/infra/monitoring';
 import {
   PLUGIN_CATEGORIES,
   validatePluginInterfaces,
-} from '@modules/plugins/categories/PluginCategories';
-import type { PluginCapability } from '@modules/plugins/categories/PluginCategories';
+} from '../categories/PluginCategories';
+import type { PluginCapability } from '../categories/PluginCategories';
 
 const logger = getLogger('plugins:contracts:pluginContracts');
 

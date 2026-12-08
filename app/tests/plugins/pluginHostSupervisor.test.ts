@@ -1,3 +1,4 @@
+import './pluginRuntimeTestSetup';
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 //
@@ -12,11 +13,11 @@ import {
   PluginHostSupervisor,
   type PluginHostToolRegistryPort,
   type PluginToolAuditRecord,
-} from '../../src/plugins/host/PluginHostSupervisor';
+} from '@openliri/plugins/host/PluginHostSupervisor';
 import {
   PLUGIN_HOST_EVENT,
   PLUGIN_HOST_METHOD,
-} from '../../src/plugins/host/pluginHostProtocol';
+} from '@openliri/plugins/host/pluginHostProtocol';
 import {
   SIDECAR_IPC_PROTOCOL_VERSION,
   SIDECAR_STARTUP_TYPE,

@@ -8,14 +8,14 @@ import { PassThrough } from 'node:stream';
 import {
   startPluginHostChild,
   type PluginHostChildHandle,
-} from '../../src/plugins/host/pluginHostEntry';
+} from '@openliri/plugins/host/pluginHostEntry';
 import {
   PLUGIN_HOST_ENV_DIR,
   PLUGIN_HOST_ENV_ENTRY,
   PLUGIN_HOST_ENV_ID,
   PLUGIN_HOST_EVENT,
   PLUGIN_HOST_METHOD,
-} from '../../src/plugins/host/pluginHostProtocol';
+} from '@openliri/plugins/host/pluginHostProtocol';
 import {
   SIDECAR_IPC_PROTOCOL_VERSION,
   SIDECAR_STARTUP_TYPE,

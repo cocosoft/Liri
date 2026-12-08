@@ -11,8 +11,8 @@ import {
   buildPluginConfigView,
   extractPluginConfigSchema,
   validatePluginConfigPatch,
-} from '../../src/plugins/utils/pluginConfigValues';
-import type { PluginConfigSchema } from '../../src/plugins/utils/pluginConfigSchema';
+} from '@openliri/plugins/utils/pluginConfigValues';
+import type { PluginConfigSchema } from '@openliri/plugins/utils/pluginConfigSchema';
 
 const schema: PluginConfigSchema = {
   pluginId: 'demo',

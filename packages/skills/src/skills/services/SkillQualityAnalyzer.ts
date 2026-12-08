@@ -19,6 +19,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
+
 /**
  * SkillQualityAnalyzer（P1-2 续，2026-12-08）
  *
@@ -107,7 +109,7 @@ interface AttributionWindow {
 
 // 与 tool-agent 的 SKILL_TOOL_NAME 同值但**不同名**：skills 包不反向依赖 tool-agent
 //（前者是后者的依赖），且 lint:consts 的同名常量棘轮不允许跨包重名。
-const SKILL_RUN_TOOL = 'skill';
+const SKILL_RUN_TOOL = TOOL_NAME_CONSTANTS.skill;
 const EVENT_USER_MESSAGE = 'user/message';
 const EVENT_TOOL_CALL = 'assistant/tool_call';
 const EVENT_TOOL_RESULT = 'tool/result';
@@ -137,8 +139,11 @@ function isVerificationCall(toolName: string, rawArgs: unknown): boolean {
     const args = asRecord(rawArgs);
     return args?.['name'] === OFFICE_VERIFY_SKILL;
   }
-  if (toolName === 'pdf') return true;
-  if (toolName === 'bash' || toolName === 'powershell') {
+  if (toolName === TOOL_NAME_CONSTANTS.pdf) return true;
+  if (
+    toolName === TOOL_NAME_CONSTANTS.bash ||
+    toolName === TOOL_NAME_CONSTANTS.powershell
+  ) {
     const args = asRecord(rawArgs);
     const command =
       typeof args?.['command'] === 'string' ? args['command'] : '';

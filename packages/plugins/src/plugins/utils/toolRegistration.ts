@@ -9,11 +9,11 @@
  * 声明形状 = SDK `ToolRegistration` 的**可序列化子集**（去掉 `execute`）——
  * 子进程把声明经 `notify` 帧送上来时，字段名与 SDK 完全一致，避免第二套词汇。
  */
-import { buildTool } from '@modules/tools/types/Tool';
-import type { Tool, ToolParam } from '@modules/tools/types/Tool';
-import { createToolResult } from '@modules/tools/types/ToolResult';
-import { isKnownToolCategory } from '../../tools/toolCategories';
-import type { RuntimeToolMeta } from '../../tools/runtimeToolMeta';
+import { buildTool } from '@openliri/infra/utils/toolContract/Tool';
+import type { Tool, ToolParam } from '@openliri/infra/utils/toolContract/Tool';
+import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
+import { resolvePluginToolRuntimeProvider } from '../host/pluginToolRuntimePort';
+import type { RuntimeToolMetaPort } from '../host/pluginToolRuntimePort';
 
 /** 插件可声明的风险类别（与 `ToolRegistration.riskClass` 同值；非法值一律丢弃） */
 export type PluginToolRiskClass =
@@ -58,9 +58,10 @@ export interface PluginToolDeclaration {
 export function toRuntimeToolMeta(
   pluginId: string,
   decl: PluginToolDeclaration
-): RuntimeToolMeta {
+): RuntimeToolMetaPort {
   const category =
-    typeof decl.category === 'string' && isKnownToolCategory(decl.category)
+    typeof decl.category === 'string' &&
+    resolvePluginToolRuntimeProvider().isKnownToolCategory(decl.category)
       ? decl.category
       : 'plugin';
   const riskClass =

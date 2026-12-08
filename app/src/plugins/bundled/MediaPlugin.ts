@@ -3,9 +3,9 @@
  * 多媒体 Bundled 插件
  * 将 image/voice 工具封装为插件接口，供插件系统发现和调用
  */
-import type { Plugin, PluginMetadata } from '../types';
-import { PluginStatus } from '../types/Plugin.js';
-import type { IPluginAPI } from '../api/PluginAPI.js';
+import type { Plugin, PluginMetadata } from '@openliri/plugins/types';
+import { PluginStatus } from '@openliri/plugins/types/Plugin.js';
+import type { IPluginAPI } from '@openliri/plugins/api/PluginAPI.js';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   ImageGenerateTool,

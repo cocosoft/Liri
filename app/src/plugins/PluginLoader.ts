@@ -5,8 +5,8 @@
  * 新代码请直接使用 @modules/plugins/core/PluginLoader。
  */
 
-import { PluginLoader as RealPluginLoader } from './core/PluginLoader';
-import type { PluginLoadResult } from './types/PluginTypes';
+import { PluginLoader as RealPluginLoader } from '@openliri/plugins/core/PluginLoader';
+import type { PluginLoadResult } from '@openliri/plugins/types/PluginTypes';
 
 export class PluginLoader {
   private realLoader: RealPluginLoader;

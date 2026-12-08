@@ -1,3 +1,4 @@
+import './pluginRuntimeTestSetup';
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 
@@ -14,11 +15,11 @@ import { describe, expect, it } from 'bun:test';
 
 import { CanvasTool } from '@modules/tools';
 import { getToolRegistry } from '../../src/tools/ToolRegistry';
-import { PluginAPIImpl } from '../../src/plugins/api/PluginAPI';
+import { PluginAPIImpl } from '@openliri/plugins/api/PluginAPI';
 import {
   KernelServiceRegistry,
   KernelServiceId,
-} from '../../src/plugins/api/KernelServiceRegistry';
+} from '@openliri/plugins/api/KernelServiceRegistry';
 
 function makePluginApi(pluginId: string): PluginAPIImpl {
   const kernel = new KernelServiceRegistry();

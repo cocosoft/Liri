@@ -25,7 +25,7 @@ const pluginTemplates: PluginTemplate[] = [
  * 基础插件模板
  */
 
-import type { PluginDefinition, PluginContext } from '@modules/plugins/types';
+import type { PluginDefinition, PluginContext } from '@openliri/plugins/types';
 
 export const plugin: PluginDefinition = {
   name: 'basic-plugin',
@@ -98,7 +98,7 @@ export default plugin;
  * 工具插件模板
  */
 
-import type { PluginDefinition, PluginContext } from '@modules/plugins/types';
+import type { PluginDefinition, PluginContext } from '@openliri/plugins/types';
 import type { ToolDefinition } from '@modules/tools/types';
 
 const customTool: ToolDefinition = {
@@ -199,7 +199,7 @@ export default plugin;
  * 聊天插件模板
  */
 
-import type { PluginDefinition, PluginContext } from '@modules/plugins/types';
+import type { PluginDefinition, PluginContext } from '@openliri/plugins/types';
 import type { Message, ChatHandler } from '@modules/session/types/chat';
 
 const chatHandler: ChatHandler = {

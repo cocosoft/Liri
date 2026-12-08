@@ -7,7 +7,7 @@ import {
   toCandidates,
 } from '../SkillProvider';
 import { createSkillCommand } from '@modules/skills/utils/skillParser';
-import { getMCPServerManager } from '@openliri/service/services/mcp/MCPServerManager';
+import { getMCPServerManager } from '@openliri/mcp/MCPServerManager';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 const logger = getLogger('skills:mcpLoader');

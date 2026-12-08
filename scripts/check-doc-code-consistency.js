@@ -276,7 +276,7 @@ const PLUGIN_SIGNATURE_ASSERTIONS = [
         id: 'safety-switch-plugin-require-signature-env',
         why: '插件清单签名闸的 env 名须与 project_rules.md §1.4 登记一致（R07-2）',
         code: {
-            file: 'app/src/plugins/utils/pluginSignature.ts',
+            file: 'packages/plugins/src/plugins/utils/pluginSignature.ts',
             contains: /PLUGIN_SIGNATURE_ENFORCE_ENV\s*=\s*'LIRI_PLUGIN_REQUIRE_SIGNATURE'/,
         },
         docs: [
@@ -290,7 +290,7 @@ const PLUGIN_SIGNATURE_ASSERTIONS = [
         id: 'safety-switch-plugin-require-signature-default',
         why: '「信任锚即意图」：信任锚有 `*.pem` 即默认开启校验，不得静默退回「有钥也不校验」',
         code: {
-            file: 'app/src/plugins/utils/pluginSignature.ts',
+            file: 'packages/plugins/src/plugins/utils/pluginSignature.ts',
             contains: /return resolveTrustedKeysDirs\(env\)\.length > 0;/,
         },
     },

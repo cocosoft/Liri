@@ -1,0 +1,20 @@
+{
+  "name": "@openliri/plugins",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Liri 插件运行时包 —— 加载/注册/生命周期/依赖/配置/事件、安装、市场、分发、热载、子进程宿主、分类、通道契约与类型。层归属 app：可依赖 app / service / infra / core；entry / ui 不得依赖本包（R43）。PluginSystem 装配与 bundled/ 第一方插件仍留 app。",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/plugins/index.ts",
+      "import": "./src/plugins/index.ts"
+    },
+    "./*": {
+      "types": "./src/plugins/*.ts",
+      "import": "./src/plugins/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""
+  }
+}

@@ -25,14 +25,14 @@ import {
   readCapabilityGrants,
   resolveCapabilityGrantsPath,
   writeCapabilityGrants,
-} from '../../src/plugins/utils/pluginCapabilityGrantsStore';
+} from '@openliri/plugins/utils/pluginCapabilityGrantsStore';
 import {
   PLUGIN_CAPABILITY_GRANTS_ENV,
   isCapabilityEnforcementEnabled,
   mergeCapabilityGrants,
   readMergedCapabilityGrants,
   resolvePluginCapabilities,
-} from '../../src/plugins/utils/pluginCapabilities';
+} from '@openliri/plugins/utils/pluginCapabilities';
 
 const ENV_GRANTS = PLUGIN_CAPABILITY_GRANTS_ENV;
 const saved: Record<string, string | undefined> = {};

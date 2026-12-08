@@ -21,9 +21,9 @@ import {
   parseCapabilityGrants,
   parseDeclaredCapabilities,
   resolvePluginCapabilities,
-} from '../../src/plugins/utils/pluginCapabilities';
-import { PluginLoader } from '../../src/plugins/core/PluginLoader';
-import { PluginState } from '../../src/plugins/types/PluginTypes';
+} from '@openliri/plugins/utils/pluginCapabilities';
+import { PluginLoader } from '@openliri/plugins/core/PluginLoader';
+import { PluginState } from '@openliri/plugins/types/PluginTypes';
 
 const ENV_GRANTS = PLUGIN_CAPABILITY_GRANTS_ENV;
 const ENV_TRUSTED = 'LIRI_PLUGIN_TRUSTED_IDS';
@@ -269,7 +269,10 @@ describe('T25-08 P2 · 加载器闸位（拒绝未授权能力）', () => {
 
   it('源码级防回流：能力闸在 import(entryPath) 之前', () => {
     const src = readFileSync(
-      new URL('../../src/plugins/core/PluginLoader.ts', import.meta.url),
+      new URL(
+        '../../../packages/plugins/src/plugins/core/PluginLoader.ts',
+        import.meta.url
+      ),
       'utf8'
     );
     const gate = src.indexOf('resolvePluginCapabilities(');

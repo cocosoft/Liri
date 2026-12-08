@@ -17,7 +17,7 @@ import type {
   MCPServerConnectionInfo,
   ServerResource,
 } from '@openliri/service/mcp/types/index.js';
-import type { LoadedPlugin } from '@modules/plugins/types/PluginTypes.js';
+import type { LoadedPlugin } from '@openliri/plugins/types/PluginTypes.js';
 import type { PluginError } from '@openliri/infra/error';
 // 2026-10-01 D-164（`R00-001`）：本文件由 `system/state/`（infra）改归 **app 层** `appState/`
 // ⇒ `TaskState` 原经同目录 `./types.js`（留在 infra）取得，现直连其**规范来源** `@modules/tasks/types`

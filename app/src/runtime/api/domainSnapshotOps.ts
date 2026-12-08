@@ -215,9 +215,9 @@ export class DomainSnapshotOps {
 
   async getPluginAdminPort() {
     const { pluginSystem, NpmDistributor } = await import('@modules/plugins');
-    const { pluginMarketplace } = await import('@modules/plugins/marketplace');
+    const { pluginMarketplace } = await import('@openliri/plugins/marketplace');
     const { PLUGIN_CATEGORIES } =
-      await import('@modules/plugins/categories/PluginCategories');
+      await import('@openliri/plugins/categories/PluginCategories');
 
     /**
      * 取清单里的**能力声明**：优先已加载插件的 manifest（与闸门读到的是同一份），
@@ -259,7 +259,7 @@ export class DomainSnapshotOps {
         resolvePluginCapabilities,
         readMergedCapabilityGrants,
         PLUGIN_CAPABILITIES_IMPLEMENTED,
-      } = await import('@modules/plugins/utils/pluginCapabilities');
+      } = await import('@openliri/plugins/utils/pluginCapabilities');
       const declared = await declaredCapabilitiesOf(pluginId);
       const decision = resolvePluginCapabilities(pluginId, declared);
       const grantedSet = readMergedCapabilityGrants(pluginId);
@@ -292,7 +292,7 @@ export class DomainSnapshotOps {
       // 2026-10-26：插件配置项（唯一事实源 = PluginConfigManager；schema 来自已加载清单）
       getPluginConfig: async (pluginId: string) => {
         const { buildPluginConfigView, extractPluginConfigSchema } =
-          await import('@modules/plugins/utils/pluginConfigValues');
+          await import('@openliri/plugins/utils/pluginConfigValues');
         return buildPluginConfigView(
           pluginId,
           extractPluginConfigSchema(pluginSystem.getPlugin(pluginId)?.manifest),
@@ -307,7 +307,7 @@ export class DomainSnapshotOps {
           buildPluginConfigView,
           extractPluginConfigSchema,
           validatePluginConfigPatch,
-        } = await import('@modules/plugins/utils/pluginConfigValues');
+        } = await import('@openliri/plugins/utils/pluginConfigValues');
         const schema = extractPluginConfigSchema(
           pluginSystem.getPlugin(pluginId)?.manifest
         );
@@ -336,7 +336,7 @@ export class DomainSnapshotOps {
         granted: string[]
       ) => {
         const { writeCapabilityGrants } =
-          await import('@modules/plugins/utils/pluginCapabilityGrantsStore');
+          await import('@openliri/plugins/utils/pluginCapabilityGrantsStore');
         writeCapabilityGrants(pluginId, granted);
         return capabilityStateOf(pluginId);
       },

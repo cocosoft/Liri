@@ -3,8 +3,8 @@
  * 提供系统状态监控功能
  */
 
-import type { Plugin, PluginMetadata } from '../types';
-import { PluginStatus } from '../types/Plugin.js';
+import type { Plugin, PluginMetadata } from '@openliri/plugins/types';
+import { PluginStatus } from '@openliri/plugins/types/Plugin.js';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('plugins:bundled:statusPlugin');
 

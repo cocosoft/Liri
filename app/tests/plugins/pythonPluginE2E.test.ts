@@ -13,9 +13,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { getKernelServiceRegistry } from '../../src/plugins/api/KernelServiceRegistry';
+import { getKernelServiceRegistry } from '@openliri/plugins/api/KernelServiceRegistry';
 import { PythonPluginAdapter } from '../../src/plugins/core/PythonPluginAdapter';
-import type { PluginConfigPort } from '../../src/plugins/host/pluginConfigPort';
+import type { PluginConfigPort } from '@openliri/plugins/host/pluginConfigPort';
 
 const PLUGIN_ID = 'py-cfg-probe';
 const WORKER_SCRIPT = join(

@@ -17,16 +17,20 @@ import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
 const SRC = readFileSync(
-  new URL('../../src/plugins/api/PluginAPI.ts', import.meta.url),
+  new URL(
+    '../../../packages/plugins/src/plugins/api/PluginAPI.ts',
+    import.meta.url
+  ),
   'utf8'
 );
 
 describe('插件工具撞名：不得静默覆盖内建（§10.5.1）', () => {
   it('PluginAPI.tools.registerTool 必须先查全局注册表并放弃同名注册', () => {
-    expect(SRC).toContain('getToolRegistry().getTool(tool.name)');
+    expect(SRC).toContain('resolvePluginToolRuntimeProvider()');
+    expect(SRC).toContain('.getTool(tool.name)');
     expect(SRC).toContain('tools.registerTool.shadowedByBuiltin');
     // 撞名分支必须在写入插件私有表**之前**返回（否则仍会"插件侧注册成功"）
-    const conflictAt = SRC.indexOf('getToolRegistry().getTool(tool.name)');
+    const conflictAt = SRC.indexOf('resolvePluginToolRuntimeProvider()');
     const setAt = SRC.indexOf('this._toolMap.set(tool.id, tool)');
     expect(conflictAt).toBeGreaterThan(0);
     expect(setAt).toBeGreaterThan(conflictAt);
@@ -34,7 +38,10 @@ describe('插件工具撞名：不得静默覆盖内建（§10.5.1）', () => {
 
   it('SDK 插件路径保持 onConflict:error（不得回退为 overwrite）', () => {
     const adapter = readFileSync(
-      new URL('../../src/plugins/core/SdkPluginAdapter.ts', import.meta.url),
+      new URL(
+        '../../../packages/plugins/src/plugins/core/SdkPluginAdapter.ts',
+        import.meta.url
+      ),
       'utf8'
     );
     expect(adapter).toContain("onConflict: 'error'");

@@ -3,8 +3,8 @@
  * 提供欢迎信息和快速入门指南
  */
 
-import type { Plugin, PluginMetadata } from '../types';
-import { PluginStatus } from '../types/Plugin.js';
+import type { Plugin, PluginMetadata } from '@openliri/plugins/types';
+import { PluginStatus } from '@openliri/plugins/types/Plugin.js';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('plugins:bundled:welcomePlugin');
 

@@ -5,7 +5,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { handleError } from '@openliri/infra/error/handleError';
 import { pluginSystem } from '@modules/plugins';
-import { PluginState } from '@modules/plugins/types/PluginTypes';
+import { PluginState } from '@openliri/plugins/types/PluginTypes';
 import { EffectScope } from '@modules/context';
 
 const logger = getLogger('agent:managers:pluginLoader');

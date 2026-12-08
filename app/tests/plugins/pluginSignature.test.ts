@@ -24,9 +24,9 @@ import {
   normalizeSignature,
   resolveTrustedKeysDirs,
   verifyDetachedSignature,
-} from '../../src/plugins/utils/pluginSignature';
-import { PluginLoader } from '../../src/plugins/core/PluginLoader';
-import { PluginState } from '../../src/plugins/types/PluginTypes';
+} from '@openliri/plugins/utils/pluginSignature';
+import { PluginLoader } from '@openliri/plugins/core/PluginLoader';
+import { PluginState } from '@openliri/plugins/types/PluginTypes';
 
 const ENV_SIGN = PLUGIN_SIGNATURE_ENFORCE_ENV;
 const ENV_KEYS = PLUGIN_TRUSTED_KEYS_DIR_ENV;

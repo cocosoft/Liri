@@ -8,7 +8,7 @@ import prettierPlugin from 'eslint-plugin-prettier';
  * **为什么必须单独一份**：ESLint 9 的 flat config 以**配置文件所在目录**为 basePath，并**静默跳过**
  * basePath 之外的文件。`bun run lint`（cwd=app）只扫 `src tests`，无法覆盖 `packages/office/src`。
  *
- * **规则口径**：`modules/{doc,mail,calendar}` 与 `app/packages/office` 拆包前未出现在 app 主配置的
+ * **规则口径**：办公域（`modules/{doc,mail,calendar}` 与原 `app/packages/office`）拆包前未出现在 app 主配置的
  * 任何专项名单 ⇒ 本配置沿用默认口径（`no-explicit-any` / `no-unused-vars` 保持 `warn`）。
  */
 export default [

@@ -4,7 +4,7 @@
 /**
  * MediaModule — Media 模块生命周期管理
  *
- * 在应用启动时注册 16 个 media 工具到 ToolManager。
+ * 在应用启动时注册 15 个 media 工具到 ToolManager。
  */
 
 import { getLogger } from '@openliri/infra/monitoring';

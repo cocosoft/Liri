@@ -87,7 +87,7 @@ import { createComputerUseTool } from '@openliri/tool-desktop';
 import { BrowserTool, BrowserVisionTool } from '@openliri/tool-browser';
 import { ToolSearchTool } from '../ToolSearchTool/ToolSearchTool';
 // P2（2026-12-08）：可执行技能包（默认关；沙箱内执行）
-import { SkillRunTool } from '../SkillRunTool/SkillRunTool';
+import { SkillRunTool } from '@openliri/tool-agent';
 // ── 通道 / 团队 ──
 // （已并入上方 `@openliri/tool-session` 导入）
 // ── 工作区 / 项目文件 / VFS ──

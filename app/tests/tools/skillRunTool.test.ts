@@ -37,7 +37,7 @@ import {
   SkillRunTool,
   buildSkillRunEnv,
   runPlannedProcess,
-} from '../../src/tools/SkillRunTool/SkillRunTool';
+} from '@openliri/tool-agent';
 import type { ExecutableSkillPacksResult } from '@modules/skills';
 import type { ToolUseContext } from '../../src/tools/types/ToolUseContext';
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';

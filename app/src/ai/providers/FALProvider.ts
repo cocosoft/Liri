@@ -42,7 +42,7 @@ import type {
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { randomUUID } from 'crypto';
-import { normalizeByCaps } from '../media-generation/index.js';
+import { normalizeByCaps } from '@openliri/tool-media/media-generation/index.js';
 // P3-2（2026-11-15）：视频模型/能力解析外移（纯函数，含单测 `tests/ai/falVideoModelPlan.test.ts`）
 import { resolveFalVideoModelPlan } from './falVideoModelPlan.js';
 

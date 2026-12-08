@@ -33,6 +33,18 @@ describe("reorderExplorationBlocks — 纯文本回答不抽离", () => {
     expect(out[0].content).toBe(content);
   });
 
+  it("最后一次工具调用之后的最终答案不抽离（即使含「找不到」等词）", () => {
+    const answer = "找不到配置文件时，会回落到默认配置，这是预期行为。";
+    const out = reorderExplorationBlocks([toolCallBlock(), textBlock(answer)]);
+
+    expect(out.some((b) => b.type === "thinking")).toBe(false);
+    const text = out
+      .filter((b) => b.type === "text")
+      .map((b) => b.content)
+      .join("");
+    expect(text).toBe(answer);
+  });
+
   it("有 tool_call ⇒ 过程旁白抽进 thinking，正文保留", () => {
     const out = reorderExplorationBlocks([
       textBlock("让我先看一下文件。\n\n## 结论\n\n实现正确。"),

@@ -1485,10 +1485,16 @@ export function reorderExplorationBlocks(
 ): MessageBlock[] {
   // 2026-12-08：仅当消息确有工具调用时才抽离探索段。纯文本回答没有"工具过程叙述"，
   // 任何内容正则判定都可能把正文抽进折叠的思考块（真机 session_mwimnz3w19d293532a）。
-  if (!blocks.some((b) => b.type === "tool_call")) return blocks;
+  const lastToolCallIndex = blocks.reduce(
+    (acc, b, idx) => (b.type === "tool_call" ? idx : acc),
+    -1,
+  );
+  if (lastToolCallIndex < 0) return blocks;
   const result: MessageBlock[] = [];
-  for (const block of blocks) {
+  blocks.forEach((block, idx) => {
+    // 最后一次工具调用之后的正文是**最终答案**，不是探索段（与 isNarrationText 同口径）。
     if (
+      idx < lastToolCallIndex &&
       block.type === "text" &&
       typeof block.content === "string" &&
       block.content.length > 0
@@ -1503,10 +1509,10 @@ export function reorderExplorationBlocks(
           groupId: block.groupId,
         });
         result.push({ ...block, content: text });
-        continue;
+        return;
       }
     }
     result.push(block);
-  }
+  });
   return result;
 }

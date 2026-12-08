@@ -66,9 +66,24 @@ describe('技能执行结果读数', () => {
       totalDurationMs: 300,
       firstUsedAt: 1,
     });
+    expect(summary.viewCount).toBe(3);
     expect(summary.totalRuns).toBe(3);
     expect(summary.successRate).toBeCloseTo(2 / 3, 5);
     expect(summary.avgDurationMs).toBe(100);
+  });
+
+  it('view 口径纳入读数：只查看未执行时 viewCount > 0，成功率仍为 null', () => {
+    const summary = summarizeSkillUsage({
+      skillName: 'office-generate',
+      viewCount: 5,
+      useCount: 0,
+      firstUsedAt: 1,
+      lastViewedAt: 1234,
+    });
+    expect(summary.viewCount).toBe(5);
+    expect(summary.lastViewedAt).toBe(1234);
+    expect(summary.totalRuns).toBe(0);
+    expect(summary.successRate).toBeNull();
   });
 
   it('质量读数：无执行样本时不伪造 0', () => {

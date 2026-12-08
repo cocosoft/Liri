@@ -90,6 +90,16 @@ export function applySkillOutcome(
  */
 export interface SkillQualitySummary {
   skillName: string;
+  /**
+   * 查看次数（`skill(op=view)` 实际加载成功的次数）。
+   *
+   * 2026-12-08：**纳入技能读数但不等同于执行** —— 模型常以 view 读取技能流程后
+   * 直接按其执行（不再 `op=run`），只看 `totalRuns` 会让这类技能显示为"从未使用"。
+   * 成功率/平均耗时仍只按执行样本计算，避免把"读了一次"算成"成功执行一次"。
+   */
+  viewCount: number;
+  /** 最近查看时间戳（从未查看 ⇒ 缺省） */
+  lastViewedAt?: number;
   /** 成功执行次数 */
   useCount: number;
   /** 失败执行次数 */
@@ -115,6 +125,10 @@ export function summarizeSkillUsage(
   const totalDurationMs = stats.totalDurationMs ?? 0;
   return {
     skillName: stats.skillName,
+    viewCount: stats.viewCount ?? 0,
+    ...(stats.lastViewedAt !== undefined
+      ? { lastViewedAt: stats.lastViewedAt }
+      : {}),
     useCount: stats.useCount,
     failureCount,
     totalRuns,

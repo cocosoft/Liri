@@ -40,8 +40,17 @@ export interface SkillListEntry {
   allowedTools?: string[];
   argumentHint?: string;
   routingHint?: string;
+  /** 2026-12-08（P1-1）：典型用法示例（缺失不输出） */
+  examples?: string[];
+  /** 2026-12-08（P1-1）：硬边界（如 prompt 型技能不执行 shell） */
+  limits?: string[];
   userInvocable?: boolean;
 }
+
+/** prompt 型技能的硬边界：只注入提示词，不执行 shell（`project_rules §1.15-6`） */
+const PROMPT_SKILL_LIMITS: readonly string[] = [
+  '不执行 shell（仅注入提示词与命令模板）',
+];
 
 /** 纯函数：Skill → 列表条目（导出仅供门禁用例断言） */
 export function toSkillListEntry(skill: Skill): SkillListEntry {
@@ -54,6 +63,8 @@ export function toSkillListEntry(skill: Skill): SkillListEntry {
   if (skill.argumentHint?.trim())
     entry.argumentHint = skill.argumentHint.trim();
   if (skill.routingHint?.trim()) entry.routingHint = skill.routingHint.trim();
+  if (skill.examples?.length) entry.examples = [...skill.examples];
+  if (skill.impl?.kind === 'prompt') entry.limits = [...PROMPT_SKILL_LIMITS];
   if (skill.userInvocable === false) entry.userInvocable = false;
   return entry;
 }

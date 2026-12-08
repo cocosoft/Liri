@@ -35,7 +35,6 @@ import { CodeAgentStrategy } from './strategies/CodeAgentStrategy';
 import { ExploreAgentStrategy } from './strategies/ExploreAgentStrategy';
 import { PlanAgentStrategy } from './strategies/PlanAgentStrategy';
 
-import { PluginLoader } from './managers/PluginLoader';
 import { AgentUIManager } from './ui/AgentUIManager';
 
 import {
@@ -141,7 +140,6 @@ export {
   CodeAgentStrategy,
   ExploreAgentStrategy,
   PlanAgentStrategy,
-  PluginLoader,
   AgentUIManager,
   // Remote
   RemoteAgentExecutorImpl,

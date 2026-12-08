@@ -1,0 +1,25 @@
+{
+  "name": "@openliri/office",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Liri 办公业务包 —— doc（文档流水线/模板/检测/编排）+ mail（邮件工具/类型）+ calendar（日历工具/日程索引/合并/提醒钩子）。层归属 app：可依赖 app / service / infra / core；entry / ui 不得依赖本包，包内不得依赖 entry / ui 层（R42）。三个 *Module 生命周期、HTTP handlers、workflow seam 注册与 CronJobStore 装配仍留 app（经端口注入）。",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/office/index.ts",
+      "import": "./src/office/index.ts"
+    },
+    "./*": {
+      "types": "./src/office/*.ts",
+      "import": "./src/office/*.ts"
+    }
+  },
+  "dependencies": {
+    "imapflow": "^1.0.0",
+    "ical.js": "^2.0.0",
+    "nodemailer": "^6.9.0"
+  },
+  "scripts": {
+    "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""
+  }
+}

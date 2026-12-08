@@ -9,7 +9,7 @@
  * 口径：与 `DocChannelHandler`（G-12）一致 —— 未接线一律**显式报错**，不假装成功。
  */
 import { describe, expect, it } from 'bun:test';
-import { MailChannelHandler } from '../../src/modules/mail/channel/MailChannelHandler';
+import { MailChannelHandler } from '@openliri/office/mail/channel/MailChannelHandler';
 
 describe('MailChannelHandler：未接线必须如实报错', () => {
   it('sendFromChannel ⇒ 抛 MAIL_CHANNEL_UNIMPLEMENTED（不再静默成功）', async () => {

@@ -2,10 +2,10 @@
  * 日历工具 — 注册到 ToolManager，供 AI Agent 调用日程管理
  */
 
-import type { Tool, ToolParam } from '../../../tools/types/Tool';
-import type { ToolResult } from '../../../tools/types/ToolResult';
-import { ToolExecutionStatus } from '../../../tools/types/ToolResult';
-import type { ToolUseContext } from '../../../tools/types/ToolUseContext';
+import type { Tool, ToolParam } from '@openliri/infra/utils/toolContract/Tool';
+import type { ToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
+import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
+import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 const logger = getLogger('calendar:tool');
 
@@ -113,8 +113,7 @@ export function createCalendarAddTool(): Tool {
       }
 
       try {
-        const { CalendarTool } =
-          await import('../../../../packages/office/calendar/CalendarTool');
+        const { CalendarTool } = await import('../CalendarTool');
         const cal = new CalendarTool();
         const event = await cal.add({
           summary,
@@ -204,8 +203,7 @@ export function createCalendarListTool(): Tool {
     ): Promise<ToolResult> {
       const startTime = Date.now();
       try {
-        const { CalendarTool } =
-          await import('../../../../packages/office/calendar/CalendarTool');
+        const { CalendarTool } = await import('../CalendarTool');
         const cal = new CalendarTool();
 
         const query = (input.query as string) || '';
@@ -295,8 +293,7 @@ export function createCalendarUpdateTool(): Tool {
       }
 
       try {
-        const { CalendarTool } =
-          await import('../../../../packages/office/calendar/CalendarTool');
+        const { CalendarTool } = await import('../CalendarTool');
         const cal = new CalendarTool();
 
         const updates: Record<string, unknown> = {};
@@ -309,7 +306,7 @@ export function createCalendarUpdateTool(): Tool {
 
         await cal.update(
           id,
-          updates as Partial<import('@modules/calendar/types').CalendarEvent>
+          updates as Partial<import('../types').CalendarEvent>
         );
 
         return {
@@ -396,8 +393,7 @@ export function createCalendarDeleteTool(): Tool {
       }
 
       try {
-        const { CalendarTool } =
-          await import('../../../../packages/office/calendar/CalendarTool');
+        const { CalendarTool } = await import('../CalendarTool');
         const cal = new CalendarTool();
 
         // G-3 修复：真正执行删除（原实现只有审批壳，审批通过后无任何删除代码）

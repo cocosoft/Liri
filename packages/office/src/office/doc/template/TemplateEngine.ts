@@ -220,7 +220,7 @@ export class TemplateEngine {
     const selfDir =
       typeof (import.meta as any).dir === 'string'
         ? ((import.meta as any).dir as string)
-        : join(resolveProjectRoot(), 'app/src/modules/doc/template');
+        : join(resolveProjectRoot(), 'packages/office/src/office/doc/template');
     return resolveDocTemplateDir([
       selfDir,
       join(selfDir, 'modules/doc/template'),

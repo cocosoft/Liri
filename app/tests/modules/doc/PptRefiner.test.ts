@@ -19,15 +19,15 @@ import {
   checkTextRefinement,
   refineNode,
   refineOutline,
-} from '../../../src/modules/doc/workflow/PptRefiner';
+} from '@openliri/office/doc/workflow/PptRefiner';
 import {
   validatePptConfig,
   DEFAULT_PPT_CONFIG,
-} from '../../../src/modules/doc/types/outline';
+} from '@openliri/office/doc/types/outline';
 import type {
   DocOutlineNode,
   PptRefineConfig,
-} from '../../../src/modules/doc/types/outline';
+} from '@openliri/office/doc/types/outline';
 
 describe('PptRefiner', () => {
   const defaultConfig: PptRefineConfig = DEFAULT_PPT_CONFIG;

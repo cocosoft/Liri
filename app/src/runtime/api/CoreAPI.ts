@@ -30,7 +30,7 @@ import type {
   ToolVisibilityReport,
 } from '@modules/tools';
 import type { TodoBlockData } from '@openliri/service/runtime/api/todo-types';
-import type { DocWorkflowProgressData } from '@modules/doc/types/outline';
+import type { DocWorkflowProgressData } from '@openliri/office/doc/types/outline';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { RequestPriority } from '@modules/types/requestPriority';
 // 状态机方案 阶段 2.1（2026-10-12）：工具调用状态**唯一事实源** = `execution/types.ts`（G14 收敛）。

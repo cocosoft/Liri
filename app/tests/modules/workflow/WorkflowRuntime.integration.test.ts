@@ -24,8 +24,8 @@ import {
   createRunRecordCollector,
   type WorkflowRunRecord,
 } from '../../../src/modules/workflow/index.js';
-import { DocOrchestrator } from '../../../src/modules/doc/orchestration/DocOrchestrator.js';
-import { DocOrchestratorProvider } from '../../../src/modules/doc/orchestration/DocOrchestratorProvider.js';
+import { DocOrchestrator } from '@openliri/office/doc/orchestration/DocOrchestrator.js';
+import { DocOrchestratorProvider } from '@openliri/office/doc/orchestration/DocOrchestratorProvider.js';
 import { MessageToEventMigrator } from '@modules/session/storage/MessageToEventMigrator.js';
 import { EventLogStorage } from '@modules/session/storage/EventLogStorage.js';
 import { deriveMessagesFromEvents } from '@modules/session/storage/EventMessageDeriver.js';

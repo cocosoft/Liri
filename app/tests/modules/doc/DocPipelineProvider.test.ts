@@ -20,7 +20,7 @@ import {
   DOC_PROVIDER_ID,
   DOC_PIPELINE_WORKFLOW,
   DocWorkflowProvider,
-} from '../../../src/modules/doc/workflow/DocWorkflowProvider.js';
+} from '@openliri/office/doc/workflow/DocWorkflowProvider.js';
 
 /** 组装一份最小合法 params（docx 格式避开 PPT 精炼规则，聚焦接线本身） */
 function params(

@@ -32,8 +32,8 @@ import { describe, it, expect } from 'bun:test';
 import {
   DocWorkflowProvider,
   DOC_PIPELINE_WORKFLOW,
-} from '../../../src/modules/doc/workflow/DocWorkflowProvider';
-import type { DocWorkflowProgressData } from '../../../src/modules/doc/types/outline';
+} from '@openliri/office/doc/workflow/DocWorkflowProvider';
+import type { DocWorkflowProgressData } from '@openliri/office/doc/types/outline';
 
 function buildParams(onProgress: (d: DocWorkflowProgressData) => void) {
   return {

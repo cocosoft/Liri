@@ -14,11 +14,11 @@ import {
   WorkflowEngine,
   createRunRecordCollector,
 } from '../../../src/modules/workflow/index.js';
-import { DocOrchestrator } from '../../../src/modules/doc/orchestration/DocOrchestrator.js';
+import { DocOrchestrator } from '@openliri/office/doc/orchestration/DocOrchestrator.js';
 import {
   DOC_ORCHESTRATOR_PROVIDER_ID,
   DocOrchestratorProvider,
-} from '../../../src/modules/doc/orchestration/DocOrchestratorProvider.js';
+} from '@openliri/office/doc/orchestration/DocOrchestratorProvider.js';
 
 /** 组装 seam：桩执行器按序记录被调用的工具名；`failOn` 命中时返回失败状态 */
 function setup(options: { failOn?: string } = {}) {

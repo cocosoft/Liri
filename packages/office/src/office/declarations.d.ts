@@ -14,8 +14,12 @@ declare module 'imapflow' {
     constructor(config: Record<string, unknown>);
     connect(): Promise<void>;
     logout(): Promise<void>;
+    close(): Promise<void>;
     mailboxOpen(mailbox: string): Promise<{ exists: number }>;
-    fetch(range: { start: number; end: number }, options: Record<string, unknown>): AsyncIterable<any>;
+    fetch(
+      range: { start: number; end: number },
+      options: Record<string, unknown>
+    ): AsyncIterable<any>;
     search(query: Record<string, unknown>): Promise<any[]>;
   }
 }

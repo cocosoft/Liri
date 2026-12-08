@@ -23,28 +23,28 @@
  *
  * 把 `DocOrchestrator.workflows`（`send-report` / `reply-with-doc` / `meeting-to-all`，
  * 即 `office:workflow` 工具真实执行的那三个跨模块工作流）声明为 seam 可调度的
- * `WorkflowDefinition`，从而让 workflow seam（拓扑序 + 成员级账本 + 失败归因）
+ * `WorkflowDefinitionPort`，从而让 workflow seam（拓扑序 + 成员级账本 + 失败归因）
  * 对**真实生产链路**生效。
  *
  * **实现唯一性（关键设计约束）**：本 Provider **不复制**步骤循环 —— 步骤序列与
  * 步骤间参数传递（如 `doc:create-docx` 产物注入后续 `mail:send` 的附件）仍由
  * `DocOrchestrator.execute()` 独占实现，Provider 只：
- *  ① 声明定义；② 把 `DocStepHooks` 桥接为 seam 的 `WorkflowStepReporter`；③ 把
- * `WorkflowResult` 映射为 `WorkflowRunResult`。抄第二份循环会直接违反 CS01 / R02。
+ *  ① 声明定义；② 把 `DocStepHooks` 桥接为 seam 的 `WorkflowStepReporterPort`；③ 把
+ * `WorkflowResult` 映射为 `WorkflowRunResultPort`。抄第二份循环会直接违反 CS01 / R02。
  *
  * **步骤 id = 工具名**（沿用 P1-3 §11.1 已验证结论：`step.id === step.tool`），故
- * `WorkflowRunResult.completedSteps` 与既有 `office:workflow` 工具返回的
+ * `WorkflowRunResultPort.completedSteps` 与既有 `office:workflow` 工具返回的
  * `metadata.completedSteps`（工具名数组）语义一致。**代价**：同一工作流内同一工具
  * 不得出现两次 —— 该约束由 `WorkflowEngine.validate()` 在**注册期**拦截（fail loud）。
  */
 
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import type {
-  WorkflowDefinition,
-  WorkflowProvider,
-  WorkflowRunResult,
-  WorkflowStepReporter,
-} from '@modules/workflow';
+  WorkflowDefinitionPort,
+  WorkflowProviderPort,
+  WorkflowRunResultPort,
+  WorkflowStepReporterPort,
+} from '../../ports';
 import { DocOrchestrator } from './DocOrchestrator';
 
 const logger = getLogger('doc:orchestrator-provider');
@@ -52,12 +52,12 @@ const logger = getLogger('doc:orchestrator-provider');
 /** doc 编排域 Provider 标识 */
 export const DOC_ORCHESTRATOR_PROVIDER_ID = 'doc-orchestrator';
 
-export class DocOrchestratorProvider implements WorkflowProvider {
+export class DocOrchestratorProvider implements WorkflowProviderPort {
   readonly providerId = DOC_ORCHESTRATOR_PROVIDER_ID;
 
   constructor(private readonly orchestrator: DocOrchestrator) {}
 
-  listWorkflows(): WorkflowDefinition[] {
+  listWorkflows(): WorkflowDefinitionPort[] {
     return Object.entries(DocOrchestrator.workflows).map(([name, steps]) => ({
       name,
       description: `跨模块编排：${steps.map((s) => s.tool).join(' → ')}`,
@@ -81,11 +81,11 @@ export class DocOrchestratorProvider implements WorkflowProvider {
    * 宽限期强制结算兜底（`WorkflowEngine.raceWithCancelGrace`）。
    */
   async execute(
-    definition: WorkflowDefinition,
+    definition: WorkflowDefinitionPort,
     params: Record<string, unknown>,
     _signal?: AbortSignal,
-    stepReporter?: WorkflowStepReporter
-  ): Promise<WorkflowRunResult> {
+    stepReporter?: WorkflowStepReporterPort
+  ): Promise<WorkflowRunResultPort> {
     const result = await this.orchestrator.execute(definition.name, params, {
       onStepStart: (info) => {
         stepReporter?.onStepStart?.({

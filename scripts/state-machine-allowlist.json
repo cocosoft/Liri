@@ -49,22 +49,22 @@
       "reason": "与上一条同域（同步态）；同名不同文件，均属记忆域本地状态"
     },
     {
-      "file": "app/src/modules/calendar/types/index.ts",
+      "file": "packages/office/src/office/calendar/types.ts",
       "exportName": "EventStatus",
       "reason": "功能模块（calendar）的领域实体状态（日程事件），属业务数据而非编排状态机"
     },
     {
-      "file": "app/src/modules/calendar/types/index.ts",
+      "file": "packages/office/src/office/calendar/types.ts",
       "exportName": "CalendarModuleStatus",
       "reason": "功能模块自身的启停/健康态（模块本地生命周期，对齐 R10 模块管理，非 R09 编排状态机）"
     },
     {
-      "file": "app/src/modules/doc/types/index.ts",
+      "file": "packages/office/src/office/doc/types.ts",
       "exportName": "DocModuleStatus",
       "reason": "同上：功能模块自身的启停/健康态"
     },
     {
-      "file": "app/src/modules/mail/types/index.ts",
+      "file": "packages/office/src/office/mail/types.ts",
       "exportName": "MailModuleStatus",
       "reason": "同上：功能模块自身的启停/健康态"
     },
@@ -89,17 +89,17 @@
       "reason": "插件 SDK 对外契约的运行态（第三方插件可见），属插件体系（R10）而非编排状态机"
     },
     {
-      "file": "app/src/plugins/hotload/PluginHotloadManager.ts",
+      "file": "packages/plugins/src/plugins/hotload/PluginHotloadManager.ts",
       "exportName": "HotloadStatus",
       "reason": "插件热加载过程态，域内自管"
     },
     {
-      "file": "app/src/plugins/types/Plugin.ts",
+      "file": "packages/plugins/src/plugins/types/Plugin.ts",
       "exportName": "PluginStatus",
       "reason": "插件生命周期态（与上条 PluginState 同域，两处均属插件体系治理）"
     },
     {
-      "file": "app/src/plugins/types/PluginTypes.ts",
+      "file": "packages/plugins/src/plugins/types/PluginTypes.ts",
       "exportName": "PluginState",
       "reason": "插件状态枚举（插件体系治理范围，非 R09 编排状态机）"
     },
@@ -129,7 +129,7 @@
       "reason": "SSH 连接态 —— 属 R09-001 明确列出的「Connection 域待专项」，本方案不扩大范围"
     },
     {
-      "file": "packages/service/src/services/mcp/types/index.ts",
+      "file": "packages/mcp/src/mcp/types/index.ts",
       "exportName": "MCPServerStatus",
       "reason": "MCP 服务端连接态（外部进程管理），属集成域而非编排状态机"
     },

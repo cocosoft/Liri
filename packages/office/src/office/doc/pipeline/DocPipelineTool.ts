@@ -21,24 +21,25 @@
  * **为何独立成文件**：R04-001（文件 ≤1000 行）—— 本工具约 280 行，留在 `DocModule.ts`
  * 会把该文件推过上限（实测 1006 行被门禁拦下）。
  */
-import { getToolRegistry } from '@modules/tools';
-import type { Tool, ToolUseContext } from '@modules/tools/types/Tool';
-import { ToolExecutionStatus } from '@modules/tools/types/ToolResult';
-import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
+import type {
+  Tool,
+  ToolUseContext,
+} from '@openliri/infra/utils/toolContract/Tool';
+import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
+import type { DocPipelinePorts, ToolLookupPort } from '../../ports';
 import { handleError } from '@openliri/infra/error/handleError';
 import {
   AppError,
   ErrorCategory,
   ErrorSeverity,
 } from '@openliri/infra/error/types';
-import { getWorkflowEngine, createRunRecordCollector } from '@modules/workflow';
+import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
 // F23（2026-11-22）：内层工具（image_generate / doc_generate）单独授权
 import {
   authorizeToolCall,
   getEffectivePermissionRoles,
   PermissionManager,
 } from '@openliri/infra/permission';
-import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
 import {
   DOC_PIPELINE_WORKFLOW,
   type DocPipelineParams,
@@ -59,10 +60,11 @@ const PIPELINE_FORMATS: readonly DocFormat[] = ['docx', 'pptx', 'html'];
  * ⇒ 编译期无法收窄成败形状（见台账「全仓 ≥4 处同名 ToolResult」条）。
  */
 async function pipelineGenerateImage(
+  lookup: ToolLookupPort,
   prompt: string,
   context: ToolUseContext
 ): Promise<string> {
-  const tool = getToolRegistry().getTool('image_generate');
+  const tool = lookup.getTool('image_generate');
   if (!tool) {
     throw new AppError(
       'image_generate 工具未注册，无法生成配图',
@@ -127,12 +129,13 @@ async function pipelineGenerateImage(
  * 失败 `{ success: false, error }`；其入参为 `type`（取值 docx/xlsx/pptx/html，**无 pdf**）。
  */
 async function pipelineGenerateDoc(
+  lookup: ToolLookupPort,
   title: string,
   content: string,
   format: DocFormat,
   context: ToolUseContext
 ): Promise<{ filePath: string; format: string }> {
-  const tool = getToolRegistry().getTool('doc_generate');
+  const tool = lookup.getTool('doc_generate');
   if (!tool) {
     throw new AppError(
       'doc_generate 工具未注册，无法成稿',
@@ -179,7 +182,7 @@ async function pipelineGenerateDoc(
 }
 
 /** 创建 `office:doc-pipeline` 工具（见文件头注释） */
-export function createDocPipelineTool(): Tool {
+export function createDocPipelineTool(ports: DocPipelinePorts): Tool {
   return {
     name: 'office:doc-pipeline',
     description:
@@ -293,9 +296,11 @@ export function createDocPipelineTool(): Tool {
         // 直通：填充阶段的"LLM 结果"由模型随参数给出（工具内不回调 chat，避免重入）
         fillNode: async (node) =>
           node.content ?? (node.bullets ?? []).join('\n'),
-        generateImage: (prompt) => pipelineGenerateImage(prompt, context),
+        generateImage: (prompt) =>
+          pipelineGenerateImage(ports.getToolRegistry(), prompt, context),
         generateDoc: (params) =>
           pipelineGenerateDoc(
+            ports.getToolRegistry(),
             params.title,
             params.content,
             params.format,
@@ -310,7 +315,8 @@ export function createDocPipelineTool(): Tool {
         onProgress: (data) => {
           if (!sessionId) return;
           // 不 await：进度落盘失败不得阻断流水线（appendStreamEvent 内部已 try/catch）
-          void getCoreAPI()
+          void ports
+            .getCoreAPI()
             .getChatManager()
             .persistDocWorkflowProgress(sessionId, data);
         },
@@ -323,20 +329,22 @@ export function createDocPipelineTool(): Tool {
           observer,
           record: workflowRun,
           drain,
-        } = createRunRecordCollector({ sessionId });
-        const runResult = await getWorkflowEngine().execute(
-          DOC_PIPELINE_WORKFLOW,
-          pipelineParams as unknown as Record<string, unknown>,
-          {
-            observer,
-            // P1-19 ⑤：与 office:workflow 同源 —— 透传会话级中止信号
-            // （未注入 abortController 时不传，行为不变）；
-            // grace=0：用户中止 ⇒ 立即结算 cancelled（用户裁定，2026-10-05）
-            ...(context?.abortController
-              ? { signal: context.abortController.signal, gracePeriodMs: 0 }
-              : {}),
-          }
-        );
+        } = ports.createRunRecordCollector({ sessionId });
+        const runResult = await ports
+          .getWorkflowEngine()
+          .execute(
+            DOC_PIPELINE_WORKFLOW,
+            pipelineParams as unknown as Record<string, unknown>,
+            {
+              observer,
+              // P1-19 ⑤：与 office:workflow 同源 —— 透传会话级中止信号
+              // （未注入 abortController 时不传，行为不变）；
+              // grace=0：用户中止 ⇒ 立即结算 cancelled（用户裁定，2026-10-05）
+              ...(context?.abortController
+                ? { signal: context.abortController.signal, gracePeriodMs: 0 }
+                : {}),
+            }
+          );
         await drain();
         const success = runResult.stopReason === 'completed';
         const composed = success

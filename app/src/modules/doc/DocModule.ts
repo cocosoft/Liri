@@ -6,7 +6,8 @@
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { resolveOutputDir } from '@openliri/infra/environment';
 import { feature } from '@openliri/kernel';
-import { globalToolManager } from '@modules/tools';
+import { globalToolManager, getToolRegistry } from '@modules/tools';
+import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { join } from 'path';
 import { readdirSync, statSync } from 'fs';
 
@@ -14,44 +15,44 @@ import type {
   OfficeCLIInfo,
   DocModuleStatus,
   DocCapabilityReport,
-} from './types';
+} from '@openliri/office/doc/types';
 
-import { DocModuleStatus as Status } from './types';
+import { DocModuleStatus as Status } from '@openliri/office/doc/types';
 import type { Tool, ToolUseContext } from '@modules/tools/types/Tool';
 import { ToolExecutionStatus } from '@modules/tools/types/ToolResult';
 
 // P1-3（2026-09-26）：office:doc-pipeline 接线（实现已拆至子目录，见 R04-001）
-import { createDocPipelineTool } from './pipeline/DocPipelineTool';
+import { createDocPipelineTool } from '@openliri/office/doc/pipeline/DocPipelineTool';
 
 import {
   detectOfficeCLI,
   buildOfficeCLIMcpConfig,
   getVersionConstraint,
   resolveNativeBinary,
-} from './detection/OfficeCLIDetector';
-import { parseOfficeCLIError } from './detection/OfficeCLIErrorParser';
+} from '@openliri/office/doc/detection/OfficeCLIDetector';
+import { parseOfficeCLIError } from '@openliri/office/doc/detection/OfficeCLIErrorParser';
 import {
   registerOfficeCLIInstallPrompt,
   registerVersionMismatchPrompt,
-} from './detection/elicitationPrompts';
-import { MCPRequestQueue } from './concurrency/MCPRequestQueue';
-import { ExecutionGuardian } from './execution/ExecutionGuardian';
-import { docMetrics } from './observability/OfficeMetrics';
-import { OfficeAuditLogger } from './audit/OfficeAuditLogger';
-import { DocChannelHandler } from './channel/DocChannelHandler';
-import { DocOrchestrator } from './orchestration/DocOrchestrator';
-import { TemplateEngine } from './template/TemplateEngine';
-import { TemplateMarketplace } from './template/TemplateMarketplace';
+} from '@openliri/office/doc/detection/elicitationPrompts';
+import { MCPRequestQueue } from '@openliri/office/doc/concurrency/MCPRequestQueue';
+import { ExecutionGuardian } from '@openliri/office/doc/execution/ExecutionGuardian';
+import { docMetrics } from '@openliri/office/doc/observability/OfficeMetrics';
+import { OfficeAuditLogger } from '@openliri/office/doc/audit/OfficeAuditLogger';
+import { DocChannelHandler } from '@openliri/office/doc/channel/DocChannelHandler';
+import { DocOrchestrator } from '@openliri/office/doc/orchestration/DocOrchestrator';
+import { TemplateEngine } from '@openliri/office/doc/template/TemplateEngine';
+import { TemplateMarketplace } from '@openliri/office/doc/template/TemplateMarketplace';
 import { getWorkflowEngine, createRunRecordCollector } from '@modules/workflow';
 import {
   DOC_PIPELINE_WORKFLOW,
   DOC_PROVIDER_ID,
   DocWorkflowProvider,
-} from './workflow/DocWorkflowProvider';
+} from '@openliri/office/doc/workflow/DocWorkflowProvider';
 import {
   DOC_ORCHESTRATOR_PROVIDER_ID,
   DocOrchestratorProvider,
-} from './orchestration/DocOrchestratorProvider';
+} from '@openliri/office/doc/orchestration/DocOrchestratorProvider';
 
 const logger = getLogger('doc:lifecycle');
 
@@ -303,11 +304,16 @@ export class DocModule {
   /**
    * 创建 `office:doc-pipeline` 工具（P1-3 接线）
    *
-   * 实现已拆至 `./pipeline/DocPipelineTool.ts`（R04-001：本文件原因此超 1000 行上限）。
+   * 实现已拆至 `@openliri/office/doc/pipeline/DocPipelineTool.ts`（R04-001：本文件原因此超 1000 行上限）。
    * 四个阶段与进度发射由 `DocWorkflowProvider` 独占（方案 3 收口"临时双轨"）。
    */
   private createPipelineTool(): Tool {
-    return createDocPipelineTool();
+    return createDocPipelineTool({
+      getToolRegistry,
+      getCoreAPI,
+      getWorkflowEngine,
+      createRunRecordCollector,
+    });
   }
 
   /**
@@ -443,7 +449,7 @@ export class DocModule {
 
     try {
       const { getMCPServerManager } =
-        await import('@openliri/service/services/mcp/MCPServerManager');
+        await import('@openliri/mcp/MCPServerManager');
       const manager = getMCPServerManager();
 
       if (manager.getServer('officecli')) {
@@ -463,9 +469,9 @@ export class DocModule {
   private async tryDirectMcpConnect(): Promise<boolean> {
     try {
       const { getMcpToolsCommandsAndResources } =
-        await import('@openliri/service/services/mcp/client');
+        await import('@openliri/mcp/client');
       const { getMCPServerManager } =
-        await import('@openliri/service/services/mcp/MCPServerManager');
+        await import('@openliri/mcp/MCPServerManager');
 
       let connected = false;
 
@@ -510,9 +516,9 @@ export class DocModule {
       });
 
       const { getMcpToolsCommandsAndResources } =
-        await import('@openliri/service/services/mcp/client');
+        await import('@openliri/mcp/client');
       const { mcpConnectionManager } =
-        await import('@openliri/service/services/mcp/MCPConnectionManager');
+        await import('@openliri/mcp/MCPConnectionManager');
 
       // 通过 MCP 客户端连接 officecli 并获取工具列表
       await getMcpToolsCommandsAndResources(
@@ -528,7 +534,7 @@ export class DocModule {
       );
 
       // 触发 MCPToolBridge 从 toolsCache 同步到 ToolManager
-      const { mcpSystem } = await import('@openliri/service/services/mcp');
+      const { mcpSystem } = await import('@openliri/mcp');
       const count = await mcpSystem.refreshAllTools();
       // D-9：同步成功后缓存工具数，供 getCapabilities 只读
       this.toolCount = count;
@@ -583,7 +589,7 @@ export class DocModule {
   } | null> {
     try {
       const { getMCPServerManager } =
-        await import('@openliri/service/services/mcp/MCPServerManager');
+        await import('@openliri/mcp/MCPServerManager');
       const manager = getMCPServerManager();
       const server = manager.getServer('officecli');
 
@@ -611,7 +617,7 @@ export class DocModule {
     try {
       // 动态导入 MCP 服务（避免循环依赖）
       const { getMCPServerManager } =
-        await import('@openliri/service/services/mcp/MCPServerManager');
+        await import('@openliri/mcp/MCPServerManager');
       const manager = getMCPServerManager();
 
       // 注册 OfficeCLI 为 MCP Server
@@ -682,9 +688,8 @@ export class DocModule {
     if (this.reconnectInFlight) return;
     try {
       const { getMCPServerManager } =
-        await import('@openliri/service/services/mcp/MCPServerManager');
-      const { MCPServerStatus } =
-        await import('@openliri/service/services/mcp/types');
+        await import('@openliri/mcp/MCPServerManager');
+      const { MCPServerStatus } = await import('@openliri/mcp/types');
       const connStatus = getMCPServerManager()
         .getServer('officecli')
         ?.getStatus();

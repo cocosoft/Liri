@@ -9,9 +9,9 @@
  */
 
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
-import { CronJobStore } from '@modules/tasks';
 import { resolveTenantDbPath } from '@openliri/infra/environment';
-import { computeNextCronRunMs } from '@modules/tasks';
+import { computeNextCronRunMs } from '@openliri/infra/utils/cron';
+import type { CronJobStorePort } from '../ports';
 import { AIScheduleIndex, type AIScheduleEvent } from './AIScheduleIndex';
 import { EventStatus } from './types';
 import type { CalendarEvent } from './types';
@@ -64,12 +64,13 @@ export interface MergedCalendarParams {
  * 聚合三种数据源，提供 getMergedEvents API
  */
 export class CalendarMerger {
-  private cronStore: CronJobStore;
+  private cronStore: CronJobStorePort;
   private aiIndex: AIScheduleIndex;
 
-  constructor(cronStore?: CronJobStore, aiIndex?: AIScheduleIndex) {
-    // T25-02 补（2026-10-25）：按**当前身份**解析库路径（本地身份下与 `resolveDbPath()` 等值）。
-    this.cronStore = cronStore ?? new CronJobStore(resolveTenantDbPath());
+  constructor(cronStore: CronJobStorePort, aiIndex?: AIScheduleIndex) {
+    // T25-02 补（2026-10-25）：AI 索引按**当前身份**解析库路径（本地身份下与 `resolveDbPath()` 等值）。
+    // Cron 存储由 app 经 `CronJobStorePort` 注入（包内不 import `@modules/tasks`）。
+    this.cronStore = cronStore;
     this.aiIndex = aiIndex ?? new AIScheduleIndex(resolveTenantDbPath());
   }
 

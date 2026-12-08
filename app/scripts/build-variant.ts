@@ -254,8 +254,11 @@ function copyTemplateFiles(distRoot: string): void {
   const srcDir = path.resolve(
     __dirname,
     '..',
+    '..',
+    'packages',
+    'office',
     'src',
-    'modules',
+    'office',
     'doc',
     'template',
     'builtin'

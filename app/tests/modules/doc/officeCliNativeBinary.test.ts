@@ -11,7 +11,7 @@ import * as path from 'node:path';
 import {
   buildPathBinaryCandidates,
   resolveNativeBinary,
-} from '../../../src/modules/doc/detection/OfficeCLIDetector.js';
+} from '@openliri/office/doc/detection/OfficeCLIDetector.js';
 
 describe('OfficeCLI 原生二进制解析', () => {
   it('Windows：PATH 候选补 `.exe`，且不出现 `.exe.exe`', () => {

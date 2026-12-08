@@ -14,7 +14,8 @@
     "src/**/*",
     "tests/**/*",
     "../scripts/**/*",
-    "scripts/bun-env.d.ts"
+    "scripts/bun-env.d.ts",
+    "../packages/office/src/office/declarations.d.ts"
   ],
   "exclude": [
     "node_modules",

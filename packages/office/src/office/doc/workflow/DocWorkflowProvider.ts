@@ -22,7 +22,7 @@
  * doc 工作流 Provider（P0-1 **接入点**；临时双轨已于 2026-09-26 收口）
  *
  * 把 doc 四阶段流水线（`buildOutline → fillContent → generateImages → compose`）声明为
- * seam 可调度的 `WorkflowDefinition`，让 workflow seam（拓扑序 + 成员级账本 + 失败归因）
+ * seam 可调度的 `WorkflowDefinitionPort`，让 workflow seam（拓扑序 + 成员级账本 + 失败归因）
  * 对 doc 流水线**真实生效**（方案见 `.trae/specs/graph-engineering-p0.md` §七）。
  *
  * **✅ 序列单一事实源（原 `TODO: CS05-ROOTFIX` 已结）**：第一刀期间本文件与
@@ -40,12 +40,12 @@ import {
   ErrorSeverity,
 } from '@openliri/infra/error/types';
 import type {
-  WorkflowDefinition,
-  WorkflowProvider,
-  WorkflowRunResult,
-  WorkflowStepReporter,
-  WorkflowStepSpec,
-} from '@modules/workflow';
+  WorkflowDefinitionPort,
+  WorkflowProviderPort,
+  WorkflowRunResultPort,
+  WorkflowStepReporterPort,
+  WorkflowStepSpecPort,
+} from '../../ports';
 import type { DocOutline } from '../types/outline';
 import {
   buildOutline,
@@ -101,10 +101,10 @@ const STEP_FILL = 'fill_content';
 const STEP_IMAGES = 'images';
 const STEP_COMPOSE = 'compose';
 
-export class DocWorkflowProvider implements WorkflowProvider {
+export class DocWorkflowProvider implements WorkflowProviderPort {
   readonly providerId = DOC_PROVIDER_ID;
 
-  listWorkflows(): WorkflowDefinition[] {
+  listWorkflows(): WorkflowDefinitionPort[] {
     return [
       {
         name: DOC_PIPELINE_WORKFLOW,
@@ -139,11 +139,11 @@ export class DocWorkflowProvider implements WorkflowProvider {
   }
 
   async execute(
-    definition: WorkflowDefinition,
+    definition: WorkflowDefinitionPort,
     params: Record<string, unknown>,
     signal?: AbortSignal,
-    stepReporter?: WorkflowStepReporter
-  ): Promise<WorkflowRunResult> {
+    stepReporter?: WorkflowStepReporterPort
+  ): Promise<WorkflowRunResultPort> {
     if (definition.name !== DOC_PIPELINE_WORKFLOW) {
       return {
         stopReason: 'error',
@@ -165,7 +165,7 @@ export class DocWorkflowProvider implements WorkflowProvider {
       );
     }
 
-    const planned = new Map<string, WorkflowStepSpec>(
+    const planned = new Map<string, WorkflowStepSpecPort>(
       definition.steps.map((step) => [step.id, step])
     );
     const completedSteps: string[] = [];
@@ -208,7 +208,7 @@ export class DocWorkflowProvider implements WorkflowProvider {
     };
 
     /** 每个阶段边界检查取消（seam 契约：Provider 在步骤边界返回 cancelled） */
-    const cancelled = (): WorkflowRunResult | undefined =>
+    const cancelled = (): WorkflowRunResultPort | undefined =>
       signal?.aborted
         ? {
             stopReason: 'cancelled',

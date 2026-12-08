@@ -16,7 +16,7 @@ export function registerOfficeCLIInstallPrompt(): void {
   void (async () => {
     try {
       const { registerElicitationPrompts } =
-        await import('@openliri/service/services/mcp/elicitationHandler');
+        await import('@openliri/mcp/elicitationHandler');
       registerElicitationPrompts('officecli', [
         {
           type: 'confirm',

@@ -2,10 +2,10 @@
  * 邮件发送工具 — 注册到 ToolManager，供 AI Agent 调用
  */
 
-import type { Tool, ToolParam } from '../../../tools/types/Tool';
-import type { ToolResult } from '../../../tools/types/ToolResult';
-import { ToolExecutionStatus } from '../../../tools/types/ToolResult';
-import type { ToolUseContext } from '../../../tools/types/ToolUseContext';
+import type { Tool, ToolParam } from '@openliri/infra/utils/toolContract/Tool';
+import type { ToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
+import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
+import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 const logger = getLogger('mail:send');
 
@@ -72,8 +72,7 @@ export function createMailSendTool(): Tool {
       }
 
       try {
-        const { EmailTool } =
-          await import('../../../../packages/office/email/EmailTool');
+        const { EmailTool } = await import('../../email/EmailTool');
         const emailTool = new EmailTool();
         const result = await emailTool.send({
           to: to.split(',').map((s) => s.trim()),

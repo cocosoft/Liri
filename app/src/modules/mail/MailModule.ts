@@ -7,9 +7,9 @@ import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { feature } from '@openliri/kernel';
 import { globalToolManager } from '@modules/tools';
 
-import { MailModuleStatus as Status } from './types';
-import type { MailModuleStatus } from './types';
-import { createMailSendTool } from './tools/MailSendTool';
+import { MailModuleStatus as Status } from '@openliri/office/mail/types';
+import type { MailModuleStatus } from '@openliri/office/mail/types';
+import { createMailSendTool } from '@openliri/office/mail/tools/MailSendTool';
 
 const logger = getLogger('mail:lifecycle');
 
@@ -41,8 +41,7 @@ export class MailModule {
     }
 
     try {
-      const { EmailTool } =
-        await import('../../../packages/office/email/EmailTool');
+      const { EmailTool } = await import('@openliri/office/email/EmailTool');
       this.emailTool = new EmailTool();
       await this.emailTool.configService.load();
 

@@ -14,7 +14,7 @@ import type {
   EmailSendArgs,
   EmailSendResult,
   EmailAccount,
-} from '@modules/mail/types';
+} from '../mail/types';
 
 const logger = new Logger({
   module: 'mail:tool',
@@ -85,7 +85,9 @@ export class EmailTool {
     try {
       var { ImapFlow } = await import('imapflow');
     } catch {
-      throw new Error('MAIL_MODULE: imapflow 未安装，无法测试 IMAP 连接。请运行 bun add imapflow');
+      throw new Error(
+        'MAIL_MODULE: imapflow 未安装，无法测试 IMAP 连接。请运行 bun add imapflow'
+      );
     }
 
     const client = new ImapFlow({

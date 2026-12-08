@@ -11,8 +11,8 @@
 
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import type { EventSubscription } from '@openliri/kernel/events/EventBus';
-import { CronJobStore } from '@modules/tasks';
 import { resolveTenantDbPath } from '@openliri/infra/environment';
+import type { CronJobStorePort } from '../ports';
 import {
   getCalendarEventBus,
   CalendarEvents,
@@ -51,7 +51,7 @@ export interface CalendarNoticeSink {
  * 管理日历事件与 Cron 提醒之间的生命周期同步
  */
 export class ScheduleHook {
-  private cronStore: CronJobStore;
+  private cronStore: CronJobStorePort;
   private aiIndex: AIScheduleIndex;
   /** N-5：保存订阅对象，destroy 时统一退订，避免热重载/重复 init 后监听器叠加 */
   private unsubscribes: EventSubscription[] = [];
@@ -59,13 +59,14 @@ export class ScheduleHook {
   private readonly noticeSink?: CalendarNoticeSink;
 
   constructor(
-    cronStore?: CronJobStore,
+    cronStore: CronJobStorePort,
     aiIndex?: AIScheduleIndex,
     noticeSink?: CalendarNoticeSink
   ) {
-    // T25-02 补（2026-10-25）：库路径按**当前身份**解析 —— 此前钉死 `resolveDbPath()`
+    // T25-02 补（2026-10-25）：AI 索引按**当前身份**解析库路径 —— 此前钉死 `resolveDbPath()`
     // ⇒ 租户请求读写的是本地库。本地身份下两者等值（`tenantScopedDataRoot` 对本地原样返回）⇒ 桌面零变更。
-    this.cronStore = cronStore ?? new CronJobStore(resolveTenantDbPath());
+    // Cron 存储由 app 经 `CronJobStorePort` 注入（包内不 import `@modules/tasks`）。
+    this.cronStore = cronStore;
     this.aiIndex = aiIndex ?? new AIScheduleIndex(resolveTenantDbPath());
     this.noticeSink = noticeSink;
   }

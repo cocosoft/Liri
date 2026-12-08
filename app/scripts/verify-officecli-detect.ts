@@ -6,7 +6,7 @@ import {
   detectOfficeCLI,
   resolveNativeBinary,
   buildOfficeCLIMcpConfig,
-} from '../src/modules/doc/detection/OfficeCLIDetector';
+} from '@openliri/office/doc/detection/OfficeCLIDetector';
 
 const bin = resolveNativeBinary();
 console.log('[1] resolveNativeBinary() =>', bin);

@@ -1,5 +1,6 @@
 /**
- * chatMessageFold —— 「过程旁白」折叠判据（2026-12-08 从 ChatMessage.tsx 外移）。
+ * chatMessageFold —— 「过程旁白」折叠判据（2026-12-08 从 ChatMessage.tsx 外移；
+ * 2026-12-09 迁入 utils，供渲染层与 Store 层共用同一组保护条件）。
  *
  * 2026-12-06（真机 `session_mxa7h10r0a91d1ba17`）：一轮回复里有 16 段
  * "我先把…/让我再…"的短旁白 text 块，与最终答案同屏铺开，观感是"回复碎裂"。
@@ -14,8 +15,12 @@
  * - `session_mx7p4id5869b8e72f2`：901 字答复后紧跟 ask_user_question ⇒ 答复被折叠。
  * 旁白折叠的目标只是短插话（真机旁白均 ≤115 字），因此增加长度上限 +
  * "后面还有正文"两个条件：长正文与最后一段正文始终直接可见。
+ *
+ * ⚠️ `MAX_NARRATION_CHARS` / `computeNarrationFold` 是**单一事实源**：
+ * `stores/chat/chat-toolcall.slice.ts` 的 `reorderExplorationBlocks`（有落盘副作用）
+ * 也复用它们，禁止在别处再写一份阈值或下标计算（2026-12-09 Q2）。
  */
-import type { MessageBlock } from "../../types";
+import type { MessageBlock } from "../types";
 
 /** 过程旁白的字符上限：超过视为正文，即使后面继续调工具也保持可见 */
 export const MAX_NARRATION_CHARS = 200;

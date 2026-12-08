@@ -42,6 +42,33 @@ function fakeProvider(content: string): AIProvider {
   } as unknown as AIProvider;
 }
 
+// P0-1（2026-12-08）：分解结果携带"承诺产物"，PDL 建计划时写入 PlanStep.expectedArtifacts
+describe('TaskDecomposer — expectedArtifacts 透传（P0-1）', () => {
+  it('子任务声明产物 ⇒ 归一化后保留（去空白/空项）', async () => {
+    const payload = {
+      mainTier: 'medium',
+      reasoning: 'x',
+      subTasks: [
+        {
+          id: 'step-1',
+          description: '写报告',
+          dependsOn: [],
+          expectedArtifacts: [' output/a.md ', ''],
+        },
+        { id: 'step-2', description: '只读检查', dependsOn: ['step-1'] },
+      ],
+    };
+    const decomposer = new TaskDecomposer(
+      null,
+      fakeProvider(JSON.stringify(payload))
+    );
+    const result = await decomposer.decompose('做一件事');
+    expect(result.subTasks[0]!.expectedArtifacts).toEqual(['output/a.md']);
+    // 未声明 ⇒ undefined（不校验，保持旧行为）
+    expect(result.subTasks[1]!.expectedArtifacts).toBeUndefined();
+  });
+});
+
 describe('M1 validateDecompositionShape — 纯校验', () => {
   it('合法输入 ⇒ ok:true（字段原样透传）', () => {
     const shape = validateDecompositionShape(

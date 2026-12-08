@@ -816,6 +816,15 @@ export function describePowerShellFailure(
       `-Command "<脚本预览: ${commandPreview.replace(/\s+/g, ' ').slice(0, 120)}>"`
     );
   }
+  // P1-4（2026-12-08）：非零退出时 stdout 也是有效证据（如测试汇总）。
+  // 真机 `session_mxene16h360a2fef4b` seq548：`bun test … | Select-Object -Last 80`
+  // 的 stdout 完全丢失，模型只看到「PowerShell 退出码 1」，无法判断测试结果。
+  const stdoutText =
+    typeof streams.stdout === 'string' ? streams.stdout.trim() : '';
+  if (stdoutText) {
+    const stdoutTail = stdoutText.split(/\r?\n/).slice(-40).join('\n');
+    failureDetail += `\n[stdout]\n${stdoutTail}`;
+  }
   const stderrText =
     typeof streams.stderr === 'string' ? streams.stderr.trim() : '';
   if (stderrText) {
@@ -842,8 +851,9 @@ export function buildSandboxWriteDeniedResult(
     {
       executionTime,
       errorLevel: ErrorLevel.FATAL,
-      // 2026-12-01：沙箱写拒绝属安全拦截 ⇒ 与安全门同口径（此前归因空）
-      failureKind: 'safety_blocked',
+      // P0-2（2026-12-08）：命令已执行（退出码 0），只是写被沙箱拒绝 ⇒
+      // 与"执行前拦截"（safety_blocked）区分，避免被判定为"未真正执行"。
+      failureKind: 'sandbox_write_denied',
       metadata: {
         errorCategory: 'security',
         errorCode: 'SANDBOX_WRITE_DENIED',
@@ -1265,7 +1275,7 @@ export class PowerShellTool extends BaseTool {
       const psMsg = error instanceof Error ? error.message : String(error);
       const executionTime = Date.now() - startTime;
       // 2026-12-06（近期会话复查）：执行层给出的**结构化标记**（非文案解析）。
-      // 写被沙箱拒绝此前落 `tool_error` ⇒ `classifyTurn` 计 invalid；与安全门同口径改判 safety_blocked。
+      // 写被沙箱拒绝（命令已执行）⇒ 结构化标 `sandbox_write_denied`，与执行前拦截区分。
       const sandboxWriteDenied = isSandboxWriteDeniedError(error);
       // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：AppError 的 `G1A_*` 是沙箱初始化
       // 结构化错误码（不是退出码 / 命令失败），回执必须保留它并归入安全拦截。
@@ -1319,10 +1329,12 @@ export class PowerShellTool extends BaseTool {
         errorLevel: ErrorLevel.RETRYABLE,
         // 2026-12-01（真机 `session_mx4j0bqj027f79a7d0`）：执行失败此前不带 failureKind
         // ⇒ 落盘归因空（INV-EC-O2）。通用执行失败归 `tool_error`；
-        // 2026-12-06：沙箱写拒绝/初始化拒绝按结构化标记归 `safety_blocked`。
-        failureKind:
-          sandboxWriteDenied || sandboxInitDenied
-            ? 'safety_blocked'
+        // 2026-12-06：沙箱**初始化**拒绝按结构化标记归 `safety_blocked`（未执行）；
+        // P0-2（2026-12-08）：**写**被沙箱拒绝但命令已执行 ⇒ `sandbox_write_denied`。
+        failureKind: sandboxInitDenied
+          ? 'safety_blocked'
+          : sandboxWriteDenied
+            ? 'sandbox_write_denied'
             : 'tool_error',
         metadata: sandboxWriteDenied
           ? {

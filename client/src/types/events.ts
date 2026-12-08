@@ -608,7 +608,8 @@ export interface LiriEventMap {
   // P1-1②（2026-09-28）：输出校验回喂 —— 终稿未通过服务端结构预检（mermaid）时，
   // 注入模型的修正指令（log-only，不入消息 surface；镜像 app 侧同名字段，勿单端改）
   "validation/injected": {
-    kind: "mermaid";
+    // R5（2026-12-08）：mermaid 结构预检 / 结论-证据绑定（evidence 时 issues 为空）
+    kind: "mermaid" | "evidence";
     issues: Array<{ blockIndex: number; line: number; reason: string }>;
     channel: "steering";
     text: string;

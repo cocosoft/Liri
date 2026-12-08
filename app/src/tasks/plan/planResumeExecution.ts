@@ -77,6 +77,10 @@ export function buildResumeDecomposition(plan: Plan): DecompositionResult {
       ...(step.acceptanceCriteria
         ? { acceptanceCriteria: step.acceptanceCriteria }
         : {}),
+      // P0-1（2026-12-08）：承诺产物随续跑投影保留（缺失 ⇒ 不校验）
+      ...(step.expectedArtifacts && step.expectedArtifacts.length > 0
+        ? { expectedArtifacts: [...step.expectedArtifacts] }
+        : {}),
     })),
   };
 }

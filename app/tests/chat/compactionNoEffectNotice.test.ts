@@ -73,6 +73,9 @@ function makeDeps(options: {
     publishToolTurnBudget: () => {},
     isConvergeSteeringPrompted: () => true,
     setConvergeSteeringPrompted: () => {},
+    // R3：本用例关注压缩告知，中期结论置为已提示（不干扰）
+    isMidtermConclusionPrompted: () => true,
+    setMidtermConclusionPrompted: () => {},
     getLastLayerCompactAt: () => 0,
     setLastLayerCompactAt: () => {},
     consts: {

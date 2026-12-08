@@ -351,10 +351,11 @@ describe('PowerShell allowlist：按语句动词判定', () => {
     ).toBe(false);
   });
 
-  it('沙箱写拒绝带 failureKind=safety_blocked；执行失败带 tool_error', () => {
+  it('沙箱写拒绝带 failureKind=sandbox_write_denied；执行失败带 tool_error', () => {
     // 2026-12-01（真机 `session_mx4j0bqj027f79a7d0`）：这两条此前落 `isError=true` 但归因空
+    // P0-2（2026-12-08）：命令已执行（退出码 0）的写拒绝与"执行前拦截"分开归因
     expect(buildSandboxWriteDeniedResult('拒绝访问', 1).failureKind).toBe(
-      'safety_blocked'
+      'sandbox_write_denied'
     );
     const src = readFileSync(
       new URL(
@@ -474,6 +475,20 @@ describe('F7b：PowerShell 失败报文（base64 → 脚本预览 + stderr 末 4
     expect(tail).toHaveLength(40);
     expect(tail[0]).toBe('line-21');
     expect(tail[39]).toBe('line-60');
+  });
+
+  // P1-4（2026-12-08）：非零退出时 stdout 也是证据（如测试汇总），不得丢
+  it('回填 stdout 末 40 行（只有 stdout 时也能看到有效输出）', () => {
+    const stdout = Array.from({ length: 60 }, (_, i) => `out-${i + 1}`).join(
+      '\n'
+    );
+    const detail = describePowerShellFailure(encodedError, 'bun test', {
+      stdout,
+    });
+    const tail = detail.split('\n[stdout]\n')[1].split('\n');
+    expect(tail).toHaveLength(40);
+    expect(tail[0]).toBe('out-21');
+    expect(tail[39]).toBe('out-60');
   });
 
   it('取不到 stderr 时不追加 [stderr] 段（不臆造）', () => {

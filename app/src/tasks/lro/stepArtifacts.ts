@@ -15,6 +15,9 @@
  * **行为等价**：日志文案/级别、失败留痕与 `undefined` 返回语义**逐字未变**。
  */
 
+import { existsSync } from 'node:fs';
+import { isAbsolute, resolve } from 'node:path';
+
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 
@@ -57,6 +60,34 @@ export function collectPendingReadBacks(
     if (pending.length >= max) break;
   }
   return pending;
+}
+
+/**
+ * P0-1（2026-12-08）：校验**计划声明**的产物是否真的落盘。
+ *
+ * 真机 `session_mxene16h360a2fef4b`：步骤 3 的说明与后续摘要都声称产出了
+ * `output/factual_findings.md`，但磁盘上从未出现该文件，步骤仍被标记完成、
+ * 最终汇总报 4/4 完成。根因是"完成态"只信本步写入台账/文本交付，不校验**计划承诺**。
+ *
+ * 本函数是完成门的存在性判据（纯函数、无 I/O 之外副作用）：
+ * - 入参为**计划声明**的路径（工作区相对；兼容历史绝对路径）；
+ * - 返回缺失项（空数组 ⇒ 全部存在或无声明）。
+ *
+ * 只判断"存在"，不判断内容质量（验收仍由 ReviewGate 负责）。
+ */
+export function findMissingExpectedArtifacts(
+  expected: readonly string[] | undefined,
+  workspace: string
+): string[] {
+  if (!expected || expected.length === 0) return [];
+  const missing: string[] = [];
+  for (const rel of expected) {
+    const trimmed = rel.trim();
+    if (!trimmed) continue;
+    const abs = isAbsolute(trimmed) ? trimmed : resolve(workspace, trimmed);
+    if (!existsSync(abs)) missing.push(trimmed);
+  }
+  return missing;
 }
 
 /**

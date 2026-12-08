@@ -85,6 +85,21 @@ export const TOOL_FAILURE_KINDS = [
    */
   'not_found',
   /**
+   * P0-2（2026-12-08）：命令**已执行**，但其中部分写入被沙箱（写隔离）拒绝。
+   *
+   * 与 `safety_blocked` 的区别是"到底跑没跑"：
+   * - `safety_blocked`：**执行前**被安全门拒绝（零副作用、无输出）；
+   * - `sandbox_write_denied`：**已 spawn 并产出输出**，只是越界写入被拒（如测试跑完后
+   *   写临时目录/日志失败）。
+   *
+   * 为什么必须拆开：真机 `session_mxene16h360a2fef4b` 的 `bun test` 实际跑了 297KB
+   * 输出，却因 stderr 含"拒绝访问"被归 `safety_blocked` ⇒ 编排 steering 判"本轮工具
+   * 未真正执行，请改道"，把有效测试证据当成环境阻塞丢弃。
+   *
+   * 分型：`classifyTurn()` 判为 `progress`（输出即证据，不算无效轮次）。
+   */
+  'sandbox_write_denied',
+  /**
    * Q5（2026-11-30，真机 `session_mx1oo7p87e3cdfc741`）：**外部/用户中止**（abort signal）。
    *
    * 为什么独立成类：中止此前被当成 `tool_error` 回填 ⇒ 熔断分型计 `invalid`、

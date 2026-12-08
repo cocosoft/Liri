@@ -181,7 +181,9 @@ export function guardFileIoAccesses(
       args.limit as number | undefined,
       // 2026-10-31：把 `glob` / `grep` 的 pattern 纳入判定键 —— 同一目录下不同 pattern
       // 是**不同查询**，此前被算作「连续读同一文件」，第 4 次即终止整轮。
-      typeof args.pattern === 'string' ? args.pattern : undefined
+      typeof args.pattern === 'string' ? args.pattern : undefined,
+      // R2（2026-12-08）：`file_write append=true` 是分节追加，不按"连续写"计
+      args.append === true
     );
     if (ioCheck.blocked) {
       // 只读、无副作用（列举 / 检索 / 内容读）⇒ 降级为预警（见 `STEER_ONLY_IO_TOOLS` 注释）

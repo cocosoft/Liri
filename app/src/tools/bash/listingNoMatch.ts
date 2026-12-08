@@ -259,9 +259,17 @@ export function buildAndChainHint(params: {
   exitCode?: number;
 }): string {
   if (params.exitCode === undefined || params.exitCode === 0) return '';
-  if (!(params.command ?? '').includes('&&')) return '';
+  const command = params.command ?? '';
+  if (!command.includes('&&')) return '';
+  // P1-1（2026-12-08）：`cd <dir> && …` 是重复的目录切换 —— 工具本身支持 cwd 参数，
+  // 且前段 `cd` 失败会跳过后续全部段（真机 `session_mxene16h360a2fef4b` seq293：
+  // cwd 已是 app，命令又写 `cd app && …`）。
+  const startsWithCd = /^\s*(?:cd|chdir)\b/i.test(command);
   return (
     '\n提示: 命令含 `&&` 串联 —— 任一段非 0 退出都会**跳过其后所有段**' +
-    '（例如 `dir` 无匹配即退出码 1）。若后续段本应执行，请分开调用，或改用 `&`（无条件串联）。'
+    '（例如 `dir` 无匹配即退出码 1）。若后续段本应执行，请分开调用，或改用 `&`（无条件串联）。' +
+    (startsWithCd
+      ? '若已用 cwd 参数指定目录，可去掉 `cd` 前缀（前段失败会拖累后续全部段）。'
+      : '')
   );
 }

@@ -216,6 +216,16 @@ describe('失败可观测性提示', () => {
     expect(hint).toContain('跳过');
   });
 
+  // P1-1（2026-12-08）：`cd <dir> && …` 且失败 ⇒ 提示用 cwd 参数替代前缀
+  it('`cd … && …` 失败 ⇒ 提示可改用 cwd 参数（避免前段失败拖累后续）', () => {
+    const hint = buildAndChainHint({
+      command: 'cd app && bun test tests/chat/',
+      exitCode: 1,
+    });
+    expect(hint).toContain('cwd');
+    expect(hint).toContain('cd');
+  });
+
   it('无 `&&` 或退出码 0 ⇒ 不给 `&&` 提示', () => {
     expect(buildAndChainHint({ command: 'dir a & dir b', exitCode: 1 })).toBe(
       ''

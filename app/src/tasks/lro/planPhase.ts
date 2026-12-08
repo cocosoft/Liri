@@ -91,6 +91,12 @@ const SUBMIT_PLAN_TOOL = {
           '可选：第 i 步依赖的前置步骤下标（0-based，不允许自依赖/依赖后续）',
         items: { type: 'array', items: { type: 'integer', minimum: 0 } },
       },
+      expectedArtifacts: {
+        type: 'array',
+        description:
+          '与 steps 等长：每步执行后**必须存在**的产物（工作区相对路径）；该步不产出文件时填空数组 []',
+        items: { type: 'array', items: { type: 'string' } },
+      },
     },
     required: ['steps'],
   },
@@ -117,7 +123,8 @@ export interface PlanPhaseDeps {
     existingTaskIds: string[] | undefined,
     acceptanceCriteria: string[],
     workspaceId: string | undefined,
-    dependsOn: number[][] | undefined
+    dependsOn: number[][] | undefined,
+    expectedArtifacts?: string[][]
   ) => Plan;
   setPlanId: (planId: string) => void;
   /**
@@ -240,14 +247,17 @@ ${replanSection}
 {
   "steps": ["步骤1描述", "步骤2描述"],
   "acceptanceCriteria": ["步骤1的验收标准", "步骤2的验收标准"],
+  "expectedArtifacts": [["output/a.md"], []],
   "dependsOn": [[], [0], [0, 1]]
 }
 说明：dependsOn 为可选字段，长度与 steps 对齐；
 第 i 步依赖 steps 中哪些前置步骤，填这些步骤的下标（0-based）；无依赖填 []；
 不允许依赖自身或后续步骤（依赖错误时执行器会按无依赖/串行安全兜底）。
+expectedArtifacts 与 steps 等长：每步**承诺产出**的文件（工作区相对路径），
+执行器会在该步结束时逐个校验存在性，缺失即判该步失败；不产出文件的步骤填 []。
 
 输出要求（C9）：**必须调用 \`${SUBMIT_PLAN_TOOL_NAME}\` 工具**提交计划
-（steps / acceptanceCriteria / dependsOn）；不要只输出自然语言或代码块。`;
+（steps / acceptanceCriteria / expectedArtifacts / dependsOn）；不要只输出自然语言或代码块。`;
 
     // 2026-11-08（真机 `pdca_mw7te6i5`）：预算读 DB 的 `max_output_tokens`（见解析函数注释）
     // P2-2：若 agent_roles 覆盖 planner 模型，预算按覆盖后的模型解析
@@ -278,6 +288,8 @@ ${replanSection}
     // 1-1a（2026-09-03）：可选依赖（按步骤 0-based 序号）。仅首轮规划解析——
     // 增量 replan（缺陷修订）时步骤编号与旧计划可能漂移，填充错误依赖风险大于收益，保持串行保守。
     let dependsOn: number[][] | undefined;
+    // P0-1（2026-12-08）：每步声明的产物路径（与 steps 索引对齐；缺省 ⇒ 不校验）
+    let expectedArtifacts: string[][] | undefined;
 
     const structured = draftFromSubmitPlanToolCalls(result.toolCalls);
     let draft = structured?.draft;
@@ -356,11 +368,15 @@ ${replanSection}
 
     steps = draft.steps;
     acceptance = draft.acceptanceCriteria;
+    // 长度与 steps 对齐（多出的忽略；缺失的步骤视为"未声明产物"）
+    expectedArtifacts = draft.expectedArtifacts?.slice(0, draft.steps.length);
     logger.info('[orchestrator] Planner 计划解析成功', {
       taskId: deps.taskId,
       source: planSource,
       steps: draft.steps.length,
       hasDependsOn: Array.isArray(draft.dependsOn),
+      declaredArtifactSteps:
+        expectedArtifacts?.filter((paths) => paths.length > 0).length ?? 0,
     });
     if (deps.lastEscalations.length === 0 && Array.isArray(draft.dependsOn)) {
       dependsOn = draft.dependsOn.map((deps2) =>
@@ -384,6 +400,10 @@ ${replanSection}
           dropped: filtered.droppedIndexes.map((index) => index + 1),
           kept: filtered.steps.length,
         });
+        // 产物声明与步骤索引同源：被剔除的步骤，其声明一并移除（防错位）
+        expectedArtifacts = expectedArtifacts?.filter(
+          (_, index) => !filtered.droppedIndexes.includes(index)
+        );
         steps = filtered.steps;
         acceptance = filtered.acceptance ?? acceptance;
         dependsOn = filtered.dependsOn ?? dependsOn;
@@ -510,7 +530,8 @@ ${replanSection}
       undefined,
       acceptance,
       workspaceId,
-      dependsOn
+      dependsOn,
+      expectedArtifacts
     );
 
     deps.setPlanId(plan.id);

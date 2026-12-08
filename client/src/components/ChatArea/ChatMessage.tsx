@@ -31,6 +31,8 @@ import {
   stripSystemInfoTags,
 } from "./messageBoundaryTags";
 import { getBodyContent, hashString } from "./chatMessageText";
+// 2026-12-08：过程旁白折叠判据外移（守 lint:size 的 2000 行上限）
+import { computeNarrationFold, isNarrationText } from "./chatMessageFold";
 // P0-4（2026-11-05）：后台任务消息标记（与导出侧共用同一读取实现）
 import { readTaskMessageTag } from "../../utils/taskMessageTag";
 // P0-5（2026-11-05）：终止原因 → 可见提示（未知原因兜底，不再静默）
@@ -1756,6 +1758,8 @@ function buildFallbackBlocks(message: Message): MessageBlock[] {
       content: message.content,
       isStreaming: false,
       groupId,
+      // 兜底正文来自权威 content 字段：必须直接可见，不得被「过程旁白」折叠
+      pinned: true,
     });
   }
 
@@ -1858,27 +1862,13 @@ function renderBlocksWithGroups(
   const result: React.ReactNode[] = [];
   let i = 0;
 
-  /**
-   * 2026-12-06（真机 `session_mxa7h10r0a91d1ba17`）：**过程旁白折叠**。
-   *
-   * 现场：一轮回复里有 16 段"我先把…/让我再…"的短旁白 text 块，它们与最终答案
-   * 同屏铺开，用户看到的是碎裂的多段回复。
-   *
-   * 判据只读结构（CS02）：**其后仍存在 tool_call 的 text 块**属于过程旁白
-   * （模型边做边说，后续还要继续调工具）；最终答案在最后一次工具调用之后，
-   * 不存在后续 tool_call ⇒ 保持直接可见。`pinned` 块（中断/失败提示）不折叠。
-   */
-  const lastToolCallIndex = blocks.reduce(
-    (acc, b, idx) => (b.type === "tool_call" ? idx : acc),
-    -1,
-  );
-  const isNarrationText = (block: MessageBlock, idx: number): boolean =>
-    block.type === "text" && block.pinned !== true && idx < lastToolCallIndex;
+  // 过程旁白折叠判据与真机依据见 chatMessageFold.ts
+  const fold = computeNarrationFold(blocks);
 
   const isGroupable = (idx: number): boolean => {
     const b = blocks[idx];
     if (!b) return false;
-    return isProcessBlock(b) || isNarrationText(b, idx);
+    return isProcessBlock(b) || isNarrationText(b, idx, fold);
   };
 
   const getGroupKey = (b: MessageBlock): string | undefined => {

@@ -142,7 +142,9 @@ export interface MessageBlock {
   groupId?: string;
   /**
    * 2026-12-06：固定可见块（如中断 / 失败提示）。
-   * 渲染侧不把它折进「查看过程」组，保证提示始终直接可见。
+   * 2026-12-08：也用于从权威 `message.content` 兜底生成的正文块
+   * （其插入位置可能早于工具调用，但不能因此被当作过程旁白折叠）。
+   * 渲染侧不把它折进「查看过程」组，保证内容始终直接可见。
    */
   pinned?: boolean;
   taskCard?: TaskCardData;

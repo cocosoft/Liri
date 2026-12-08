@@ -107,8 +107,28 @@ import {
   takeRepeatedReadForTool,
 } from './repeatedReads.js';
 import type { RepeatedReadCache } from './repeatedReads.js';
+// 2026-12-08：任务消息正文超限时复用既有「head 75% + tail 25% + 显式省略标注」裁剪，
+// 不再用 `.slice(0, 500)` 静默丢掉结尾结论（与 AgentTool 摘要裁剪同一实现，CS01）。
+import { trimSummaryWithFooter } from '@openliri/tool-agent/AgentTool/summaryTrim';
 
 const logger = getLogger('tasks:longRunning');
+
+/**
+ * 任务消息正文上限（字符）。
+ *
+ * 超限时用 `trimSummaryWithFooter` 保留头尾并显式标注省略量；禁止 `.slice(0, N)`
+ * 静默截断（真机 `session_mxbt7dyl9a56812e89`：8 条消息恰好 500 字，结尾断在代码块中间，
+ * 用户看不到结论）。
+ */
+export const TASK_MESSAGE_MAX_CHARS = 500;
+
+/** 任务回写正文：可读化 + 头尾保留裁剪（结尾结论不丢，截断可感知） */
+export function summarizeTaskMessageContent(content: unknown): string {
+  return trimSummaryWithFooter(
+    toReadableTaskContent(content),
+    TASK_MESSAGE_MAX_CHARS
+  ).text;
+}
 
 /**
  * #28（2026-10-30）：把任务消息的 content 归一为**可读文本**。
@@ -1106,7 +1126,7 @@ export async function executeSingleStep(
             role: (m.role === 'user'
               ? 'user'
               : 'assistant') as TaskMessage['role'],
-            content: toReadableTaskContent(m.content).slice(0, 500),
+            content: summarizeTaskMessageContent(m.content),
           }))
           .filter((m) => m.content.trim().length > 0)
           .slice(-10);
@@ -1199,7 +1219,7 @@ export async function executeSingleStep(
     deps.emitTaskMessage([
       {
         role: 'assistant',
-        content: `[任务步骤完成] ${step.description}\n${(result || '').slice(0, 500)}`,
+        content: `[任务步骤完成] ${step.description}\n${summarizeTaskMessageContent(result || '')}`,
       },
     ]);
 

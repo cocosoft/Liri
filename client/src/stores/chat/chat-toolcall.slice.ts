@@ -1074,6 +1074,9 @@ export function ensureTextBlockFromContent(
     content: cleanContent,
     isStreaming: false,
     groupId: generateGroupId(),
+    // 兜底正文来自权威 content 字段：按历史时序插到工具调用之前，
+    // 必须标记为固定可见，否则会被「过程旁白」折叠（详见 ChatMessage 的 isNarrationText）
+    pinned: true,
   };
 
   // 关键修复（2026-08-23，顺序错乱根因之一）：
@@ -1135,6 +1138,9 @@ export function rebuildBlocksFromContent(
     return ensureTextBlockFromContent(normalized, { content: msg.content });
   }
 
+  // 本函数所有 text 块都由权威 `msg.content` 派生 ⇒ 一律 `pinned`（固定可见）：
+  // 重建时会把正文排在工具调用之前，若参与「过程旁白」折叠，正文会整段消失
+  // （2026-12-08 与 ChatMessage 的 isNarrationText 同批修复）。
   const newBlocks: MessageBlock[] = [];
   const rawToolCalls = msg.tool_calls || [];
   // 统一规范化 tool_calls 格式
@@ -1168,6 +1174,7 @@ export function rebuildBlocksFromContent(
       content: fullText,
       isStreaming: false,
       groupId: gid,
+      pinned: true,
     });
     for (const tc of toolCalls) {
       newBlocks.push({
@@ -1205,6 +1212,7 @@ export function rebuildBlocksFromContent(
         content: remainingText,
         isStreaming: false,
         groupId: generateGroupId(),
+        pinned: true,
       });
     }
     return ensureTextBlockFromContent(newBlocks, { content: msg.content });
@@ -1255,6 +1263,7 @@ export function rebuildBlocksFromContent(
         content: fullText,
         isStreaming: false,
         groupId: gid,
+        pinned: true,
       });
     }
     for (let i = 0; i < toolCalls.length; i++) {
@@ -1287,6 +1296,7 @@ export function rebuildBlocksFromContent(
         content: before,
         isStreaming: false,
         groupId: gid,
+        pinned: true,
       });
     }
     newBlocks.push({
@@ -1309,6 +1319,7 @@ export function rebuildBlocksFromContent(
       content: tail,
       isStreaming: false,
       groupId: generateGroupId(),
+      pinned: true,
     });
   }
 

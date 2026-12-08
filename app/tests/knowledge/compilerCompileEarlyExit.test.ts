@@ -19,7 +19,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { KnowledgeCompiler } from '../../src/knowledge/KnowledgeCompiler';
+import { KnowledgeCompiler } from '@openliri/knowledge/KnowledgeCompiler';
 import type { AIService } from '@modules/ai';
 
 let home: string;

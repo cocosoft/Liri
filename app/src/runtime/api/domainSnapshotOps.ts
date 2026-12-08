@@ -597,11 +597,11 @@ export class DomainSnapshotOps {
   async getKnowledgeOpsPort() {
     /** FAQ 单例取用（原 handler 每处都 `getFAQService()`） */
     const faq = async () =>
-      (await import('@modules/knowledge/faq/FAQService')).getFAQService();
+      (await import('@openliri/knowledge/faq/FAQService')).getFAQService();
     /** 知识图谱：原实现每次 `new` + `init()` */
     const graph = async () => {
       const { KnowledgeGraph } =
-        await import('@modules/knowledge/graph/KnowledgeGraph');
+        await import('@openliri/knowledge/graph/KnowledgeGraph');
       const g = new KnowledgeGraph();
       await g['init']();
       return g;
@@ -609,7 +609,7 @@ export class DomainSnapshotOps {
     /** 知识库注册表单例取用（原 handler 每处 `getDefaultKnowledgeBaseRegistry()`） */
     const registry = async () =>
       (
-        await import('@modules/knowledge/KnowledgeBaseRegistry')
+        await import('@openliri/knowledge/KnowledgeBaseRegistry')
       ).getDefaultKnowledgeBaseRegistry();
 
     return {
@@ -620,7 +620,7 @@ export class DomainSnapshotOps {
         maxItems?: number | undefined;
       }) => {
         const { RSSConnector } =
-          await import('@modules/knowledge/datasource/RSSConnector');
+          await import('@openliri/knowledge/datasource/RSSConnector');
         const connector = new RSSConnector({
           type: 'rss',
           enabled: true,
@@ -647,9 +647,9 @@ export class DomainSnapshotOps {
         registerNotifyFileChanged: (notify: () => void) => void
       ) => {
         const { runKnowledgeCompile } =
-          await import('@modules/knowledge/KnowledgeCompiler');
+          await import('@openliri/knowledge/KnowledgeCompiler');
         const { KnowledgeCompileScheduler } =
-          await import('@modules/knowledge/KnowledgeCompileScheduler');
+          await import('@openliri/knowledge/KnowledgeCompileScheduler');
         const scheduler = new KnowledgeCompileScheduler(
           // aiService 为 service 层持有对象（原 handler 亦直接透传）⇒ 边界收窄
           (force?: boolean) =>
@@ -705,18 +705,18 @@ export class DomainSnapshotOps {
       // ---- 语义索引（P2）----
       readSemanticIndexStamp: async (indexDir: string) => {
         const { readIndexMeta } =
-          await import('@modules/knowledge/semantic/store');
+          await import('@openliri/knowledge/semantic/store');
         const meta = await readIndexMeta(indexDir);
         return meta?.updatedAt ?? '';
       },
       readSemanticIndexMeta: async (indexDir: string) => {
         const { readIndexMeta } =
-          await import('@modules/knowledge/semantic/store');
+          await import('@openliri/knowledge/semantic/store');
         return readIndexMeta(indexDir);
       },
       createSemanticStore: async (indexDir: string) => {
         const { SemanticStore } =
-          await import('@modules/knowledge/semantic/store');
+          await import('@openliri/knowledge/semantic/store');
         const store = new SemanticStore(indexDir, {
           provider: 'local',
           model: 'nomic-embed-text',
@@ -726,17 +726,17 @@ export class DomainSnapshotOps {
       },
       wipeSemanticStoreFiles: async (indexDir: string) => {
         const { wipeStoreFiles } =
-          await import('@modules/knowledge/semantic/store');
+          await import('@openliri/knowledge/semantic/store');
         await wipeStoreFiles(indexDir);
       },
       createSemanticIndexBuilder: async () => {
         const { IndexBuilder } =
-          await import('@modules/knowledge/semantic/builder');
+          await import('@openliri/knowledge/semantic/builder');
         return new IndexBuilder();
       },
       getDefaultKnowledgeRoot: async () => {
         const { getDefaultKnowledgeBaseRegistry } =
-          await import('@modules/knowledge/KnowledgeBaseRegistry');
+          await import('@openliri/knowledge/KnowledgeBaseRegistry');
         return getDefaultKnowledgeBaseRegistry().getKnowledgeRoot();
       },
 
@@ -759,11 +759,11 @@ export class DomainSnapshotOps {
       // ---- frontmatter（P3）----
       parseKnowledgeFrontmatter: async (content: string) => {
         const { parseFrontmatter } =
-          await import('@modules/knowledge/frontmatter');
+          await import('@openliri/knowledge/frontmatter');
         return parseFrontmatter(content);
       },
       parseKnowledgeTags: async (raw: string) => {
-        const { parseTags } = await import('@modules/knowledge/frontmatter');
+        const { parseTags } = await import('@openliri/knowledge/frontmatter');
         return parseTags(raw);
       },
 
@@ -777,7 +777,7 @@ export class DomainSnapshotOps {
         }
       ) => {
         const { getKnowledgeRouter } =
-          await import('@modules/knowledge/KnowledgeRouter');
+          await import('@openliri/knowledge/KnowledgeRouter');
         const router = await getKnowledgeRouter();
         return router.search(query, {
           maxResults: opts.maxResults,
@@ -794,9 +794,9 @@ export class DomainSnapshotOps {
         }
       ) => {
         const { getKnowledgeRouter } =
-          await import('@modules/knowledge/KnowledgeRouter');
+          await import('@openliri/knowledge/KnowledgeRouter');
         const { createUnifiedSearchService } =
-          await import('@modules/knowledge/search/UnifiedSearchService');
+          await import('@openliri/knowledge/search/UnifiedSearchService');
         const router = await getKnowledgeRouter();
         const svc = createUnifiedSearchService(router);
         return svc.searchBucketed(query, {
@@ -809,7 +809,7 @@ export class DomainSnapshotOps {
       // ---- 摘要 / 编译 / 血缘 / 体检（P3）----
       rebuildKnowledgeDigest: async () => {
         const { getDefaultDigestService } =
-          await import('@modules/knowledge/KnowledgeDigestService');
+          await import('@openliri/knowledge/KnowledgeDigestService');
         await getDefaultDigestService().buildDigest();
       },
       runKnowledgeCompile: async (
@@ -817,13 +817,13 @@ export class DomainSnapshotOps {
         opts: { force?: boolean; model?: string; domain?: string }
       ) => {
         const { runKnowledgeCompile: runCompile } =
-          await import('@modules/knowledge/KnowledgeCompiler');
+          await import('@openliri/knowledge/KnowledgeCompiler');
         // 原样转发三个选项（少传 domain 会静默退回全局目录，PR #14）
         await runCompile(aiService as never, opts);
       },
       getKnowledgeCompileProgress: async () => {
         const { getCompileProgress } =
-          await import('@modules/knowledge/CompileProgressTracker');
+          await import('@openliri/knowledge/CompileProgressTracker');
         return getCompileProgress();
       },
       queryKnowledgeLineage: async (query: {
@@ -834,23 +834,23 @@ export class DomainSnapshotOps {
         version?: number | undefined;
       }) => {
         const { getLineageStore } =
-          await import('@modules/knowledge/lineage/LineageStore');
+          await import('@openliri/knowledge/lineage/LineageStore');
         // 2026-10-25 租户级 DB §6.1：请求作用域内按当前身份取租户库单例（血缘互不可见）
         const store = getLineageStore();
         return await store.query(query);
       },
       runKnowledgeLint: async () =>
         (
-          await import('@modules/knowledge/KnowledgeLinter.js')
+          await import('@openliri/knowledge/KnowledgeLinter.js')
         ).runKnowledgeLint(),
       // C4（2026-11-10）：与编译后 lint 同源（`WikiLinter` + 编译状态基线），只读
       getKnowledgeLintRatchet: async () =>
         (
-          await import('@modules/knowledge/KnowledgeCompiler.js')
+          await import('@openliri/knowledge/KnowledgeCompiler.js')
         ).readLintRatchetSnapshot(),
       getKnowledgePdfOcrInfo: async () => {
         const { isPdfOcrEnabled, SCAN_MIN_CHARS_PER_PAGE } =
-          await import('@modules/knowledge/ingestion/extractors/PdfOcrExtractor.js');
+          await import('@openliri/knowledge/ingestion/extractors/PdfOcrExtractor.js');
         return {
           enabled: isPdfOcrEnabled(),
           scanMinCharsPerPage: SCAN_MIN_CHARS_PER_PAGE,
@@ -860,25 +860,25 @@ export class DomainSnapshotOps {
       // ---- 快照 / 配置（P3）----
       listKnowledgeSnapshots: async (title: string) => {
         const { KnowledgeBaseWriter } =
-          await import('@modules/knowledge/KnowledgeBaseWriter.js');
+          await import('@openliri/knowledge/KnowledgeBaseWriter.js');
         const writer = new KnowledgeBaseWriter();
         return writer.listSnapshots(title);
       },
       restoreKnowledgeSnapshot: async (title: string, snapshot: string) => {
         const { KnowledgeBaseWriter } =
-          await import('@modules/knowledge/KnowledgeBaseWriter.js');
+          await import('@openliri/knowledge/KnowledgeBaseWriter.js');
         const writer = new KnowledgeBaseWriter();
         return writer.restoreSnapshot(title, snapshot);
       },
       getKnowledgeConfig: async () => {
         const { KnowledgeConfig } =
-          await import('@modules/knowledge/KnowledgeConfig');
+          await import('@openliri/knowledge/KnowledgeConfig');
         const config = await KnowledgeConfig.load();
         return config.toJSON();
       },
       updateKnowledgeConfig: async (partial: Record<string, unknown>) => {
         const { KnowledgeConfig } =
-          await import('@modules/knowledge/KnowledgeConfig');
+          await import('@openliri/knowledge/KnowledgeConfig');
         const config = await KnowledgeConfig.load();
         // partial 源自 JSON.parse（无静态类型）⇒ 边界收窄
         const updated = config.update(partial as never);

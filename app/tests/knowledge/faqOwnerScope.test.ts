@@ -21,7 +21,7 @@ import { join } from 'node:path';
 import {
   getFAQService,
   resetFAQServiceScopedForTest,
-} from '../../src/knowledge/faq/FAQService';
+} from '@openliri/knowledge/faq/FAQService';
 import type { Principal } from '@openliri/kernel/identity/principal';
 import { runWithPrincipal } from '@openliri/kernel/identity/requestScope.js';
 
@@ -158,7 +158,10 @@ describe('faq_entries：行级隔离', () => {
 describe('门禁：faq_entries 的读写 SQL 不许漏 owner_key；单例按租户分桶', () => {
   it('所有读写带 owner_key；表定义与单例都带归属结构', () => {
     const src = readFileSync(
-      new URL('../../src/knowledge/faq/FAQService.ts', import.meta.url),
+      new URL(
+        '../../../packages/knowledge/src/knowledge/faq/FAQService.ts',
+        import.meta.url
+      ),
       'utf8'
     );
 

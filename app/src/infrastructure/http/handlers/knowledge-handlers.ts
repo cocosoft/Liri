@@ -1190,7 +1190,7 @@ export async function handleKnowledgeCompile(
     // 避免"拼错域名 ⇒ 202 已启动 ⇒ 实际什么都没编"的静默失败。
     if (domain) {
       const { DomainManager } =
-        await import('@modules/knowledge/domain/DomainManager');
+        await import('@openliri/knowledge/domain/DomainManager');
       const config = await new DomainManager().getConfig(domain);
       if (!config) {
         res.writeHead(400, { 'Content-Type': 'application/json' });

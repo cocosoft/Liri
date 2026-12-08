@@ -240,7 +240,7 @@ function wireServiceDeps(): void {
   // 附件自动摄取：知识库实现（P30，原 `services/file/attachments` 方法内动态 import app 的 knowledge）
   setAttachmentIngestionPortLoader(async () => {
     const { getDefaultIngestionService } =
-      await import('../knowledge/ingestion/FileIngestionService');
+      await import('@openliri/knowledge/ingestion/FileIngestionService');
     return {
       ingestFile: (path, meta) =>
         getDefaultIngestionService().ingestFile(path, 'attachment', meta),

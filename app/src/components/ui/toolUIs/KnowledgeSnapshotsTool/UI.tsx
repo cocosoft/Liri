@@ -3,7 +3,7 @@ import React from 'react';
 // 领域输出类型经 `@modules/knowledge/tools/types`（`types` 段 ⇒ R03-002 豁免）反向引用（ui -> app 合法）。
 import { Text, Box } from '@modules/ink';
 import { parseToolOutput } from '../knowledge/parseToolOutput';
-import type { KnowledgeSnapshotsOutput } from '@modules/knowledge/tools/types';
+import type { KnowledgeSnapshotsOutput } from '@openliri/knowledge/tools/types';
 
 /** 快照条目显示名：工具 result 直接是文件名数组（字符串元素），兼容对象形式 */
 function snapshotLabel(s: unknown, i: number): string {

@@ -6,7 +6,7 @@ import React from 'react';
 // 领域输出类型经 `@modules/knowledge/tools/types`（`types` 段 ⇒ R03-002 豁免）反向引用（ui -> app 合法）。
 import { Text, Box } from '@modules/ink';
 import { parseToolOutput } from '../knowledge/parseToolOutput';
-import type { KnowledgeSearchOutput } from '@modules/knowledge/tools/types';
+import type { KnowledgeSearchOutput } from '@openliri/knowledge/tools/types';
 
 function scoreColor(score: number): string {
   if (score >= 0.7) return 'green';

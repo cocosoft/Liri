@@ -23,7 +23,7 @@ import {
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { KnowledgeBaseRegistry } from '../../src/knowledge/KnowledgeBaseRegistry';
+import { KnowledgeBaseRegistry } from '@openliri/knowledge/KnowledgeBaseRegistry';
 
 let root: string;
 let registry: KnowledgeBaseRegistry;

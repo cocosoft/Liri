@@ -3,7 +3,7 @@
 
 # app 残留 / 重复审计（第三轮）：workflow 迁出后的复核与清理方案
 
-- **状态**：✅ **P0 已执行（2026-12-08）**；P1/P2/P3 仍待评审 —— 审计读数与后续方案见下
+- **状态**：✅ **P0 / P3 已执行（2026-12-08）**；P1/P2 仍待评审 —— 审计读数与后续方案见下
 - **前置**：第一轮 [app-residue-audit-and-cleanup.md](./app-residue-audit-and-cleanup.md)、第二轮 [app-residue-audit-round2.md](./app-residue-audit-round2.md)、workflow 已迁出为 `packages/workflow`（`e4bed14e7`）
 - **目标**：回答 ① app 内是否还有**未迁移**实现；② 是否存在**重复**；③ 给出可执行的清理方案。
 
@@ -68,7 +68,7 @@
 | P0 | 删 5 个空目录（本地）；删 D1 `cli/exports.ts`；删 D2 `commands/builtin/index.ts` 并移除 `layer-exceptions.json#BRL-001` | 低 | `typecheck` + `lint:arch` + `lint:refs` 全绿；无新增基线 |
 | P1 | D3–D5（wizard / ai-policy / ToolExecutionOptimizer）：先摘导出与登记（`ModuleDefinitions` 的 wizard id 需同批判定），观察一个提交后再删实现 | 中 | 全量 `ci`；启动冒烟；`lint:critical-modules` / `lint:startup-graph` 不变 |
 | P2 | D6/D7：逐项确认旧钩子引擎/旧 chat 服务是否被字符串或按名加载；确认后同 P1 两步删除 | 中高 | 全量 `ci`；钩子相关测试全绿 |
-| P3 | `knowledge` 下沉：先定义 `AIProviderPort`（embedding/modelRouter/aiService），再纯移动到 `packages/knowledge` | 高 | 新增包独立 typecheck；`lint:package-independence` 不增 |
+| P3 | `knowledge` 下沉：先定义 `AIProviderPort`（embedding/modelRouter/aiService），再纯移动到 `packages/knowledge` | 高 | ✅ 已执行（见 §9） |
 
 **提交纪律**：删除项在提交信息写明 CD01–CD06 核查结论（静态/动态/配置/构建变体/运行模式/回滚方式）；迁移项写明"纯移动、行为逐字不变"。
 
@@ -110,3 +110,39 @@ Grep "class (MCPConnectionManager|MCPToolBridge|MCPServerManager|MCPMarketplace|
 **文档同步**：`app/docs/DEVELOPMENT.md`、`app/docs/开发指南/add-tool-command-skill.md` 的命令注册指引改为 `builtin/command-registry.ts`。
 
 **验证**：`typecheck`（含 `packages/workflow`）通过；`lint:arch` / `lint:refs` / `lint:doc-code` / `lint:state-ratchet` / `lint:logger-name` / `lint:startup-graph`（129 未增长）/ `lint:critical-modules` / `lint:orphan-gates` / `check:circular`（2117 文件无环）全绿。
+
+---
+
+## 9. 实施记录：P3 知识库下沉（2026-12-08）
+
+**新包**：`packages/knowledge`（`@openliri/knowledge`），`src/knowledge/` 73 个文件 / ~21k 行；
+`app/src/knowledge/__tests__/` 2 个文件迁至 `app/tests/knowledge/`（与全仓测试约定一致）。
+
+**断 app 依赖（三层）**
+
+1. **AI 契约下沉**：`AIModelType` / `AIMessageRole` / `AIMessage` / `AIResponse` / `AIRequestParams` /
+   `AIService` / `ToolCall` / `RerankRequest` 等纯类型+枚举下沉到
+   `packages/infra/src/utils/aiContract/`；app 的 `ai/models/types.ts` 与 `ai/providers/AIProvider.ts`
+   **原样再导出** ⇒ 既有导入面与运行时身份不变，real `AIService` 实例结构性直接可用。
+2. **运行时端口**：`packages/knowledge/src/knowledge/runtime.ts` 定义 `KnowledgeRuntimePort`
+   （`modelRouter.resolve/resolveAsync`、`providerRegistry`、`globalEmbeddingManager`、
+   `LLMPerformanceMonitor`、max_output 重试、`isInsufficientBalanceError`、`WorkerGuard`、
+   模型定价 `getMaxOutputTokens`、SSE `broadcastEvent`）；未注册 **fail-closed 抛错**。
+3. **装配**：app 组合根 `bootstrap/knowledgeRuntime.ts` 注入同一实现；
+   生产在 `entrypoints/init.ts` 开头注册，测试由 `app/tests/setupKnowledgeRuntimePorts.ts` preload 覆盖。
+
+**其余依赖改写**：`@modules/docs` → `@openliri/docs`（tsconfig 新增 `@openliri/docs*`）；
+`@modules/knowledge` 内部引用 → 相对路径；`@modules/types/schedulerLifecycle` → `@shared/types/scheduler-lifecycle`；
+工具契约 → `@openliri/infra/utils/toolContract/*`；`packages/tool-agent` / `tool-media` 的
+`@modules/knowledge` → `@openliri/knowledge`。
+
+**台账同步**：`modules-to-layers`（knowledge 描述）、`kernel-api-surface` 消费根、
+`state-literal-baseline`（20 处）、`hardcode-gate-baseline`（3 处）、`invariant-registry` / `invariants.md`、
+`lint-tool-schema` 扫描面、`lint-permission-single-source` 豁免路径、证据源 JSONL 后重新生成 registry、
+`app/package.json#lint:packages` + `eslint.knowledge.config.js`、`bunfig.toml` preload。
+
+**验证**：`typecheck` 全绿；knowledge 相关 **2117 pass / 1 skip / 0 fail**；
+`lint:arch` / `lint:infra` / `lint:package-independence`（187→185 处，未增）/
+`lint:state-ratchet` / `lint:invariants` / `lint:kernel-api` / `lint:startup-graph`（129 未增长）/
+`lint:tool-schema`（77 工具全覆盖）/ `lint:permission-single-source` / `lint:fix-evidence` /
+`lint:evidence-views-drift` / `check:circular` 全绿。

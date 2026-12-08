@@ -143,7 +143,7 @@ describe('HD-P1-1 · 产品 User-Agent 单一真源', () => {
       'src/cli/updater/GitHubReleaseFetcher.ts',
       'src/chat/services/ImageDownloader.ts',
       '../packages/skills/src/skills/loaders/adapter/clawhub/ClawHubAPIClient.ts',
-      'src/knowledge/datasource/RSSConnector.ts',
+      '../packages/knowledge/src/knowledge/datasource/RSSConnector.ts',
       '../packages/mcp/src/mcp/marketplace/adapters/SmitheryRegistryAdapter.ts',
       '../packages/mcp/src/mcp/marketplace/adapters/NPMRegistryAdapter.ts',
       '../packages/mcp/src/mcp/marketplace/adapters/GitHubRegistryAdapter.ts',

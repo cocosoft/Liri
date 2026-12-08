@@ -51,7 +51,7 @@
     "tasks":    { "layer": "app", "description": "任务系统" },
     "buddy":    { "layer": "app", "description": "虚拟伙伴" },
     "dream":    { "layer": "app", "description": "梦境模块" },
-    "knowledge":{ "layer": "app", "description": "知识库" },
+    "knowledge":{ "layer": "app", "description": "知识库物理包（`packages/knowledge`，2026-12-08 由 `app/src/knowledge` 迁入）：路由/编译/摘要/检查/迁移/摄取、索引与向量存储、图谱、FAQ、规则、语义分块、搜索与知识工具。AI 运行时（modelRouter / providerRegistry / embedding / 性能监控 / OCR worker / 定价）与实时广播经 `runtime.ts` 端口注入，由 app 组合根装配" },
     "governance": { "layer": "app", "description": "治理模块" },
     "sandbox":  { "layer": "app", "description": "沙箱执行" },
     "vfs":      { "layer": "app", "description": "AI-VFS（虚拟文件系统）：命名空间挂载点 + 驱动契约 + 4 系统调用工具（read/list/stat/write_vfs）。2026-10-08 新增（`.trae/specs/ai-vfs-readonly-pilot.md`）。归 app：驱动底座复用 `core/paths`（core）+ `query/PathGuard`（app），工具面落 `tools`（app）⇒ 出向全为 app/core，合法。**内核化触发条件（2026-10-31 登记）**：仅当出现「跨驱动统一内核语义」的**真实消费者**（如第三方/跨进程驱动必须共用同一挂载与权限语义）时，才把 `IVfsDriver` 与挂载类型抽到 `kernel/spi` 作为窄端口；驱动实现与挂载装配**仍留在 app**，且**不建** `VfsKernel`（`boundary-convergence-plan` P2-1）。" },

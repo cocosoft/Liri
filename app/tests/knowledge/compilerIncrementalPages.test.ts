@@ -33,7 +33,7 @@ import { join } from 'node:path';
 import {
   KnowledgeCompiler,
   decideDigestCheck,
-} from '../../src/knowledge/KnowledgeCompiler';
+} from '@openliri/knowledge/KnowledgeCompiler';
 import type { AIService } from '@modules/ai';
 
 /** 被测私有方法的最小结构（只声明本测试用到的签名） */

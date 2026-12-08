@@ -18,7 +18,7 @@
 import { Database } from '@openliri/infra/external';
 import { resolveTenantDbPath } from '@openliri/infra/environment';
 
-import { normalizeRelationType } from '../src/knowledge/graph/ontology';
+import { normalizeRelationType } from '@openliri/knowledge/graph/ontology';
 
 /** 表名（与 `KnowledgeGraph.KG_EDGES_TABLE` 同值；脚本不 import 实现类以免拉起整图初始化） */
 const KG_EDGES = 'kg_edges';

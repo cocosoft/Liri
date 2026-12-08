@@ -811,7 +811,7 @@ export class FileReadTool extends BaseTool {
       try {
         // Step 2: 知识库同步（原逻辑）
         const { getDefaultIngestionService } =
-          await import('../../knowledge/ingestion/FileIngestionService');
+          await import('@openliri/knowledge/ingestion/FileIngestionService');
         const service = getDefaultIngestionService();
         await service.ingestFile(filePath, 'file_read', {
           skipClassification: true,

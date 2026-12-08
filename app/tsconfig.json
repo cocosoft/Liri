@@ -103,6 +103,10 @@
       "@openliri/office/*": ["../../packages/office/src/office/*"],
       "@openliri/workflow": ["../../packages/workflow/src/workflow/index.ts"],
       "@openliri/workflow/*": ["../../packages/workflow/src/workflow/*"],
+      "@openliri/knowledge": ["../../packages/knowledge/src/knowledge/index.ts"],
+      "@openliri/knowledge/*": ["../../packages/knowledge/src/knowledge/*"],
+      "@openliri/docs": ["../../packages/docs/src/docs/index.ts"],
+      "@openliri/docs/*": ["../../packages/docs/src/docs/*"],
       "@openliri/plugins": ["../../packages/plugins/src/plugins/index.ts"],
       "@openliri/plugins/*": ["../../packages/plugins/src/plugins/*"],
       "@openliri/mcp": ["../../packages/mcp/src/mcp/index.ts"],
@@ -278,8 +282,6 @@
       "@modules/modules/*": ["modules/*"],
       "@modules/infrastructure": ["infrastructure"],
       "@modules/infrastructure/*": ["infrastructure/*"],
-      "@modules/knowledge": ["knowledge"],
-      "@modules/knowledge/*": ["knowledge/*"],
       "@modules/bridge": ["bridge"],
       "@modules/bridge/*": ["bridge/*"],
       "@openliri/infra/attention": [
@@ -488,6 +490,7 @@
     "../packages/plugins/src/**/*",
     "../packages/mcp/src/**/*",
     "../packages/workflow/src/**/*",
+    "../packages/knowledge/src/**/*",
     "../packages/service/src/session/**/*"
   ],
   "exclude": [

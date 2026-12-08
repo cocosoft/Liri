@@ -16,7 +16,7 @@ import { describe, it, expect } from 'bun:test';
 import {
   buildLintRatchetSnapshot,
   decideLintRatchet,
-} from '../../src/knowledge/KnowledgeCompiler.js';
+} from '@openliri/knowledge/KnowledgeCompiler.js';
 
 describe('decideLintRatchet — lint 错误数棘轮判定', () => {
   it('无基线（首轮 / 旧状态文件）⇒ 采纳当前值为基线，不阻断', () => {

@@ -1647,14 +1647,14 @@
       },
       "code": [
         "packages/infra/src/utils/rrf.ts",
-        "app/src/knowledge/KnowledgeRouter.ts",
+        "packages/knowledge/src/knowledge/KnowledgeRouter.ts",
         "packages/kernel/src/core/knowledge-types.ts",
         "client/src/types/knowledge.ts",
         "client/src/components/Knowledge/SearchHitCard.tsx"
       ],
       "tests": [
         "app/tests/utils/rrf.test.ts",
-        "app/src/knowledge/__tests__/KnowledgeRouter.test.ts"
+        "app/tests/knowledge/KnowledgeRouter.test.ts"
       ],
       "changelog": [
         "v0.4.75"
@@ -4295,7 +4295,7 @@
         "app/src/cli/updater/GitHubReleaseFetcher.ts",
         "app/src/chat/services/ImageDownloader.ts",
         "packages/skills/src/skills/loaders/adapter/clawhub/ClawHubAPIClient.ts",
-        "app/src/knowledge/datasource/RSSConnector.ts",
+        "packages/knowledge/src/knowledge/datasource/RSSConnector.ts",
         "packages/mcp/src/mcp/marketplace/adapters/SmitheryRegistryAdapter.ts",
         "packages/mcp/src/mcp/marketplace/adapters/NPMRegistryAdapter.ts",
         "packages/mcp/src/mcp/marketplace/adapters/GitHubRegistryAdapter.ts"
@@ -6279,7 +6279,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/knowledge/KnowledgeSchemaMigration.ts",
+        "packages/knowledge/src/knowledge/KnowledgeSchemaMigration.ts",
         "app/src/context/persistence/ContextPersistence.ts",
         "app/tests/constants/sameNameConstsB2.test.ts",
         ".trae/architecture/hardcode-gate-baseline.json"

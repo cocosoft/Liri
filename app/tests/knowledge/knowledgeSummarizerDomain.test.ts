@@ -27,8 +27,8 @@ import {
   resolveDomainDir,
   resolveKnowledgeDir,
 } from '@openliri/infra/environment/paths';
-import { KnowledgeSummarizer } from '../../src/knowledge/KnowledgeSummarizer';
-import { KnowledgeDigestService } from '../../src/knowledge/KnowledgeDigestService';
+import { KnowledgeSummarizer } from '@openliri/knowledge/KnowledgeSummarizer';
+import { KnowledgeDigestService } from '@openliri/knowledge/KnowledgeDigestService';
 import type { IKnowledgeSearch } from '@modules/docs/knowledge-types';
 
 const HOME_KEY = 'LIRI_HOME';

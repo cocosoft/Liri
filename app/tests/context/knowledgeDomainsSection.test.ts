@@ -18,7 +18,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { resolveDomainsRoot } from '@openliri/infra/environment/paths';
-import { DomainManager } from '../../src/knowledge/domain';
+import { DomainManager } from '@openliri/knowledge/domain';
 import { BUILTIN_SECTIONS } from '../../src/context/promptSections/builtinSections';
 
 const HOME_KEY = 'LIRI_HOME';

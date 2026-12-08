@@ -43,8 +43,8 @@ import { join } from 'node:path';
 import {
   KnowledgeCompiler,
   resolveSchemaDirForDomain,
-} from '../../src/knowledge/KnowledgeCompiler';
-import { WikiLinter } from '../../src/knowledge/lint/WikiLinter';
+} from '@openliri/knowledge/KnowledgeCompiler';
+import { WikiLinter } from '@openliri/knowledge/lint/WikiLinter';
 
 const home = mkdtempSync(join(tmpdir(), 'knowledge-domain-'));
 const previousHome = process.env['LIRI_HOME'];

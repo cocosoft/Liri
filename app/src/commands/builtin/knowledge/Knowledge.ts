@@ -432,7 +432,7 @@ const knowledgeCommand = {
     const offset = (page - 1) * pageSize;
 
     const { getKnowledgeRouter } =
-      await import('@modules/knowledge/KnowledgeRouter.js');
+      await import('@openliri/knowledge/KnowledgeRouter.js');
     const router = await getKnowledgeRouter();
     // KB-SEARCH-PAGE（2026-08-28，Liri 第五轮导出发现）：router.search 按 maxResults
     // 截断返回，原实现按截断后长度算 totalPages 永远 ≤ 2，无法翻到第 3 页。
@@ -590,7 +590,7 @@ const knowledgeCommand = {
    */
   async lintDocs(): Promise<CommandResult> {
     const { runKnowledgeLint, formatLintResult } =
-      await import('@modules/knowledge/KnowledgeLinter.js');
+      await import('@openliri/knowledge/KnowledgeLinter.js');
 
     const result = await runKnowledgeLint();
     const report = formatLintResult(result);

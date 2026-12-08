@@ -41,7 +41,7 @@ import {
   getSessionRouterStore,
   resetSessionRouterStoreForTest,
 } from '../../src/ai/router/SessionRouterStore';
-import { KnowledgeGraph } from '../../src/knowledge/graph/KnowledgeGraph';
+import { KnowledgeGraph } from '@openliri/knowledge/graph/KnowledgeGraph';
 import { getProviderManager } from '../../src/ai/providers/ProviderManager';
 import { getCredentialStore } from '../../src/ai/credentials/CredentialStore';
 import { Database } from '@openliri/infra/external';

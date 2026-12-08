@@ -33,7 +33,7 @@ import { PassThrough } from 'node:stream';
 import type http from 'http';
 
 import { CoreAPIImpl } from '../../src/runtime/api/CoreAPIImpl';
-import { DomainManager } from '../../src/knowledge/domain/DomainManager';
+import { DomainManager } from '@openliri/knowledge/domain/DomainManager';
 import { handleKnowledgeCompile } from '../../src/infrastructure/http/handlers/knowledge-handlers';
 
 const compileCalls: Array<Record<string, unknown> | undefined> = [];

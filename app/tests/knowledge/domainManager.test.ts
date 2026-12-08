@@ -20,7 +20,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { resolveDomainsRoot } from '@openliri/infra/environment/paths';
-import { DomainManager } from '../../src/knowledge/domain';
+import { DomainManager } from '@openliri/knowledge/domain';
 
 const HOME_KEY = 'LIRI_HOME';
 

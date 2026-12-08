@@ -6,8 +6,8 @@
  */
 import { afterEach, describe, expect, it } from 'bun:test';
 
-import { KnowledgeCompileScheduler } from '@modules/knowledge/KnowledgeCompileScheduler';
-import type { CompileResult } from '@modules/knowledge/KnowledgeCompiler';
+import { KnowledgeCompileScheduler } from '@openliri/knowledge/KnowledgeCompileScheduler';
+import type { CompileResult } from '@openliri/knowledge/KnowledgeCompiler';
 import {
   setLoopRunStoreForTest,
   type LoopRunInput,

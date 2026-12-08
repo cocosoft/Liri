@@ -239,12 +239,12 @@
       "title": "混合检索对外分值域与命中类型收敛",
       "statement": "`KnowledgeRouter.mergeResults` 对外的 `score` 必须落在 `(0, 1]`（按 `rrfMaxScore` 上界归一化、保序），且同一 `docPath` 同时被关键词路与语义路召回时 `matchType` 必须为 `'hybrid'`（单路命中保留该路原值）。",
       "sources": [
-        "app/src/knowledge/KnowledgeRouter.ts",
+        "packages/knowledge/src/knowledge/KnowledgeRouter.ts",
         "packages/infra/src/utils/rrf.ts"
       ],
       "tests": [
         "app/tests/utils/rrf.test.ts",
-        "app/src/knowledge/__tests__/KnowledgeRouter.test.ts"
+        "app/tests/knowledge/KnowledgeRouter.test.ts"
       ],
       "level": "unit",
       "status": "verified",

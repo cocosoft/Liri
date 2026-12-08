@@ -8,27 +8,18 @@
 // 对外符号与实现逐字搬迁，行为不变。
 
 /**
- * 检测指定位置是否在 markdown fenced code block (```) 内部
- */
-function isInsideFencedBlock(content: string, pos: number): boolean {
-  const fenceRegex = /```/g;
-  let inside = false;
-  let match: RegExpExecArray | null;
-  while ((match = fenceRegex.exec(content)) !== null) {
-    if (match.index >= pos) break;
-    inside = !inside;
-  }
-  return inside;
-}
-
-/**
  * 内容标签兜底处理：当模型未按要求使用 <think>/<response> 标签时，
- * 检测并补全标签结构，防止推理内容泄漏到用户可见回复中。
+ * 补全标签结构，保证下游 `stripThinkResponseTags` 能找到并剥离标签。
  *
  * 检测策略：
- * 1. 已有 <think> 或 <response> 标签 → 不作处理
- * 2. 无标签且内容以"规划语言"开头 → 尝试找到响应起点并分别包裹
- * 3. 无标签且无规划特征 → 包裹在 <response> 中
+ * 1. 已有 <think> 或 <response> 标签 → 不作处理；
+ * 2. 无标签 → **整体**包裹为 `<response>`，正文零改动。
+ *
+ * 2026-12-08 修复「正文被折叠」：原实现对"规划语言前缀"（好的/让我/我先…）
+ * 按后续 Markdown 标题切分，把前缀包成 `<think>` 后被整体删除 —— 前缀里的
+ * 实质正文也被连带删掉（真机 `session_mwimnz3w19d293532a`：
+ * 「是的，而且不止是…这比一般的…要深一层。」随前缀消失）。
+ * 该启发式属"内容正则猜结构"，不再使用；宁可漏过（前缀可见），不可错杀正文。
  *
  * @param content 原始累积内容
  * @returns 处理后的内容（可能被包裹在标签中）
@@ -41,46 +32,6 @@ export function ensureThinkResponseTags(content: string): string {
     return content;
   }
 
-  // 规划语言特征词（中英文混合）
-  const planningPatterns = [
-    /^(好的|OK|让我|我先|先看看|现在让我|我需要|我需要先|我来|I('ll| will)|Let me|First|Now let me)/,
-    /^(用户想要|用户想让|用户要求|The user (want|ask|need))/,
-  ];
-
-  const hasPlanningPrefix = planningPatterns.some((p) =>
-    p.test(content.trim())
-  );
-
-  if (!hasPlanningPrefix) {
-    // 无规划特征 → 直接包裹为 <response>
-    return `<response>${content}</response>`;
-  }
-
-  // 有规划前缀 → 尝试找到响应正文的起点
-  // 常用分隔标记：markdown 标题、水平线、明确的"结论"段落
-  const responseMarkers = [
-    /\n(#{1,3}\s)/, // markdown heading: ## 标题
-    /\n(---)/, // 水平线
-    /\n(一句话结论|核心发现|总结|建议如下|报告|结果)\n/, // 中文结论标记
-    /\n\*\*(结论|发现|建议|总结)\*\*/, // 粗体标记
-  ];
-
-  let splitIdx = -1;
-  for (const marker of responseMarkers) {
-    const m = content.match(marker);
-    if (m?.index && m.index > 20 && !isInsideFencedBlock(content, m.index)) {
-      splitIdx = m.index;
-      break;
-    }
-  }
-
-  if (splitIdx > 0) {
-    const thinking = content.slice(0, splitIdx).trim();
-    const response = content.slice(splitIdx).trim();
-    return `<think>${thinking}</think>\n<response>${response}</response>`;
-  }
-
-  // 无法找到分隔点 → 整体包裹为 <response>（宁可漏过不可错杀）
   return `<response>${content}</response>`;
 }
 

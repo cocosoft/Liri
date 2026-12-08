@@ -256,6 +256,23 @@ const SKIP_REGISTRY: SkipEntry[] = [
     module: 'tools',
     severity: 'platform',
   },
+  // 2026-12-08（三平台 CI 红灯）：Windows 完整性标签 / 写隔离只在 Windows 有语义 ——
+  // 条件跳过；windows-latest 的 CI Test job 常态执行同一组用例，覆盖不因 POSIX 跳过而缺失。
+  ...Array.from({ length: 4 }, (_, i) => ({
+    file: 'app/tests/tools/bashWindowsSandbox.test.ts',
+    match: 'describe.skipIf(!win)',
+    reason: `Windows 完整性标签（icacls Low IL）与写隔离接线（第 ${i + 1} 组）`,
+    module: 'tools:bash',
+    severity: 'platform' as SkipSeverity,
+  })),
+  {
+    file: 'app/tests/security/compoundReadOnly.test.ts',
+    match: 'it.skipIf(!win)',
+    reason:
+      'Windows 路径语义（盘符 + 反斜杠外壳）在 POSIX 上不同，仅 Windows 可断言',
+    module: 'tools:bash',
+    severity: 'platform',
+  },
   // 2026-11-27（C-2 收尾）：typescript 语言已移除（ts-node REPL 需 TTY，见 SG-7 ④）⇒ 该文件仅余 6 处 python 位点
 
   // ── 原 `app/src/**`（2026-11-13 query 拆包后已迁入 `app/tests/query/`）──────

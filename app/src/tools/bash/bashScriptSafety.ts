@@ -152,7 +152,9 @@ export function extractScriptTargets(
   const baseCwd = cwd && cwd.trim() ? cwd : process.cwd();
   const targets: string[] = [];
   for (const token of tokens.slice(baseIndex + 1)) {
-    if (token.startsWith('-') || token.startsWith('/')) continue;
+    // 只跳过 `-` 开关；`/` 开头既可能是 Windows 开关（`cmd /c`），也可能是 POSIX
+    // 绝对路径（`/tmp/probe.ts`）⇒ 交给下一行的扩展名判定区分（`/c` 无扩展名被跳过）。
+    if (token.startsWith('-')) continue;
     if (!SCRIPT_EXTENSIONS.has(extname(token).toLowerCase())) continue;
     const absolute = isAbsolute(token) ? token : resolve(baseCwd, token);
     if (!targets.includes(absolute)) targets.push(absolute);

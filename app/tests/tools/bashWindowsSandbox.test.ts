@@ -275,7 +275,9 @@ describe('§10 授权形态与解析', () => {
   });
 });
 
-describe('§10 授权 / 撤销（引用计数 + 台账）', () => {
+// Windows 专用：授权/撤销依赖 `icacls` 与路径归一化的 Windows 语义（POSIX 上 beginWindowsBashGrants 不适用）
+const win = process.platform === 'win32';
+describe.skipIf(!win)('§10 授权 / 撤销（引用计数 + 台账）', () => {
   it('授权打 Low，释放后恢复到授权前级别（无显式标签 ⇒ 继承 Medium）', async () => {
     const journal = tempJournal();
     const icacls = fakeIcacls();
@@ -464,7 +466,8 @@ describe('§10 授权 / 撤销（引用计数 + 台账）', () => {
   });
 });
 
-describe('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）', () => {
+// Windows 专用：完整性标签（Low IL）预检/自愈只在 Windows 有语义
+describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）', () => {
   const TEST_DATA_DIR = 'C:\\Users\\u\\.pyapp\\data';
   const TEST_APP_ROOT = 'C:\\Users\\u\\.pyapp';
 
@@ -876,7 +879,8 @@ describe('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）', () => {
   });
 });
 
-describe('§10 崩溃兜底：启动清理', () => {
+// Windows 专用：启动清理读取的是 Windows 完整性授权台账（POSIX 无对应语义）
+describe.skipIf(!win)('§10 崩溃兜底：启动清理', () => {
   it('按台账恢复并清空；恢复失败的条目保留重试', async () => {
     const journal = tempJournal();
     writeFileSync(
@@ -1043,7 +1047,8 @@ describe('§10 命令转交（环境变量 + cmd.exe）', () => {
   });
 });
 
-describe('§10 execBashCommand：Windows 写隔离接线', () => {
+// Windows 专用：内部授权链按进程平台判定（注入的 platform 只作用于 execBashCommand 的 helper 选择）
+describe.skipIf(!win)('§10 execBashCommand：Windows 写隔离接线', () => {
   const baseDeps = (over: Partial<BashExecDeps> = {}) => {
     const icacls = fakeIcacls();
     const winCalls: WinSandboxRunInput[] = [];

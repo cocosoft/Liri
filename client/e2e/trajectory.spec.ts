@@ -109,14 +109,15 @@ test.describe("轨迹模块 E2E", () => {
     }
   }
 
-  test("展开轨迹 Tab：五个 Tab 标签与轨迹内容区均渲染", async ({ page }) => {
+  test("展开轨迹 Tab：四个 Tab 标签与轨迹内容区均渲染", async ({ page }) => {
     const inspector = await openTrajectoryTab(page);
 
-    // 五个 Tab 标签（ChatInspector.tsx TABS）；严格用 title 精确匹配，
-    // 避免命中收起栏的"展开到轨迹 Tab"。
-    for (const label of ["上下文", "轨迹", "文件", "日志", "设置"]) {
+    // 四个 Tab 标签（ChatInspector.tsx TABS，2026-12-07 起「日志」并入「轨迹」，
+    // 「上下文」更名为「概览」）；title 形如「概览 (Ctrl+1)」⇒ 用**前缀**匹配，
+    // 避免命中收起栏的"展开到概览 Tab"（已按 inspector 限定作用域）。
+    for (const label of ["概览", "轨迹", "文件", "设置"]) {
       await expect(
-        inspector.locator(`button[title="${label}"]`).first(),
+        inspector.locator(`button[title^="${label}"]`).first(),
       ).toBeVisible({ timeout: 10_000 });
     }
 

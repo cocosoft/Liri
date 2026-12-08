@@ -50,28 +50,35 @@ beforeEach(() => {
 });
 
 describe('R-06 脚本目标提取', () => {
-  it('`bun run x.ts` / `node x.js` / `pwsh -File x.ps1` / `cmd /c x.bat`', () => {
-    expect(extractScriptTargets('bun run output/probe.ts', 'C:\\ws')).toEqual([
-      'C:\\ws\\output\\probe.ts',
+  // 以当前平台的 cwd 为基准：POSIX 绝对路径同样以 `/` 开头，不能拿 `C:\ws` 跨平台断言。
+  const cwd = process.cwd();
+
+  it('`bun run x.ts` / `node x.js` / `cmd /c x.bat`（相对路径按 cwd 解析）', () => {
+    expect(extractScriptTargets('bun run output/probe.ts', cwd)).toEqual([
+      join(cwd, 'output', 'probe.ts'),
     ]);
-    expect(extractScriptTargets('node output/probe.js', 'C:\\ws')).toEqual([
-      'C:\\ws\\output\\probe.js',
+    expect(extractScriptTargets('node output/probe.js', cwd)).toEqual([
+      join(cwd, 'output', 'probe.js'),
     ]);
-    expect(
-      extractScriptTargets('pwsh -NoProfile -File C:\\ws\\probe.ps1', 'C:\\ws')
-    ).toEqual(['C:\\ws\\probe.ps1']);
-    expect(extractScriptTargets('cmd /c probe.bat', 'C:\\ws')).toEqual([
-      'C:\\ws\\probe.bat',
+    expect(extractScriptTargets('cmd /c probe.bat', cwd)).toEqual([
+      join(cwd, 'probe.bat'),
     ]);
+    // 带盘符的 Windows 绝对路径只在 Windows 具备 `isAbsolute` 语义
+    if (process.platform === 'win32') {
+      expect(
+        extractScriptTargets(
+          'pwsh -NoProfile -File C:\\ws\\probe.ps1',
+          'C:\\ws'
+        )
+      ).toEqual(['C:\\ws\\probe.ps1']);
+    }
   });
 
   it('内联代码 / 非解释器命令 / 无脚本扩展名 ⇒ 不取目标', () => {
-    expect(extractScriptTargets('node -e "console.log(1)"', 'C:\\ws')).toEqual(
-      []
-    );
-    expect(extractScriptTargets('git status', 'C:\\ws')).toEqual([]);
-    expect(extractScriptTargets('bun test tests/a.test.ts', 'C:\\ws')).toEqual([
-      'C:\\ws\\tests\\a.test.ts',
+    expect(extractScriptTargets('node -e "console.log(1)"', cwd)).toEqual([]);
+    expect(extractScriptTargets('git status', cwd)).toEqual([]);
+    expect(extractScriptTargets('bun test tests/a.test.ts', cwd)).toEqual([
+      join(cwd, 'tests', 'a.test.ts'),
     ]);
   });
 });

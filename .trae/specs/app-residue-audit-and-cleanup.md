@@ -3,7 +3,7 @@
 
 # app 残留与重复审计：六域拆包后的收口与清理方案
 
-- **状态**：📝 **方案待评审（未执行，2026-12-08）**
+- **状态**：✅ **已执行（2026-12-08）** —— P0 / P1 / P2 落地（5 个提交）；P3（M3）经分层门禁否决后**取消**；`bun run typecheck` 通过，`tests/plugins` 137 pass
 - **前置**：[module-extraction-to-packages.md](./module-extraction-to-packages.md) 已执行（office / plugins / mcp 三个新包 + media/skills 补迁，`4b201c1a4` → `d6ff29423`）
 - **目标**：回答三个问题 —— ① `app/` 内是否还有**未迁移**的实现；② 是否还有**重复**（实现 / 兼容层 / 陈旧物）；③ 如何**重组或清理**，且不引入新基线、每步可独立 revert。
 - **事实源**：`scripts/modules-to-layers.json` · `app/tsconfig.json` · `scripts/lib/sourceRoots.ts` · `lint:arch` / `lint:infra` / `lint:package-independence` / `lint:kernel-api`
@@ -116,12 +116,15 @@ app 对六包的依赖面（`@openliri/<pkg>` 非测试命中）：office 8 文�
   - `JsonRpcBridge`/`WorkerGuard` 从 `@modules/ai` 下沉 `infra`（或经端口注入）。
   - 在此之前**保留在 app 并记录理由**，不做"半迁"。
 
-### M3 `officeHandlers` 位置重组【P3，低风险，可选】
+### M3 `officeHandlers` 位置重组【P3，❌ 已取消（分层门禁否决）】
 
 - **证据**：`app/src/modules/doc/api/officeHandlers.ts` 1384 行 / 38 个 `handle*`，是纯 HTTP 适配；其余 HTTP handler 均在 `app/src/infrastructure/http/handlers/`。
 - **消费者**：`app/src/modules/doc/index.ts:49`（重导出）、`app/tests/tasks/cronWiringTenantScope.test.ts:22,25`。
-- **处置**：移动到 `app/src/infrastructure/http/handlers/officeHandlers.ts`，更新上述 3 处引用；不改逻辑。
-- **收益**：`modules/doc` 只剩生命周期；层归属与其它 handler 一致。**不迁包**（HTTP 属 app 层）。
+- **原拟处置**：移动到 `app/src/infrastructure/http/handlers/officeHandlers.ts`，更新上述 3 处引用；不改逻辑。
+- **否决结论（2026-12-08，实测）**：尝试移动后 `lint:arch` / `lint:infra` 报 **分层倒挂**：
+  `infrastructure (service) → doc (app) × 2`（officeHandlers 静态/相对导入 doc 层）。
+  ⇒ 文件**保留在 `modules/doc/api/`**（app 层），移动方案作废；已 `git reset` + 恢复原文件，未产生提交。
+- **替代结论**："HTTP 适配应在基础设施层"的直觉在本仓分层约定下不成立 —— `infrastructure` 是 service 层，不能反向依赖 app 的 `modules/*`。
 
 ---
 
@@ -143,7 +146,7 @@ app 对六包的依赖面（`@openliri/<pkg>` 非测试命中）：office 8 文�
 | P0 | C1（死桩 + 3 处扫描根/描述/注释）、C2（shim + lint 例外）、C4（DESIGN.md 与注释） | 低 | `lint:kernel-api` 分级不变；`typecheck`；`ci` 全绿；`contract:golden` 无退化 |
 | P1 | C3 第一步（摘桶导出）→ 观察 → C3 第二步（删实现） | 中 | 全量测试 + 启动冒烟；无消费者告警 |
 | P2 | M2a（迁 `pythonPluginConfigMigration`）→ M1（PluginHost 纯移动）→ M2b（适配器端口化后再迁，视情况） | 中高 | `tests/plugins` 全绿；`lint:package-independence` 零新增；不新增基线 |
-| P3 | M3（officeHandlers 位置） | 低 | `typecheck` + `tests/tasks` + `ci` |
+| P3 | M3（officeHandlers 位置） | —— | ❌ **取消**：实测分层倒挂 `infrastructure(service) → doc(app)`，保留原位 |
 
 **提交信息要求**：删除项写明 CD01–CD06 核查结论（静态/动态/配置/构建变体/运行模式/回滚哈希）；迁移项写明"纯移动、行为逐字不变"。
 
@@ -159,14 +162,12 @@ app 对六包的依赖面（`@openliri/<pkg>` 非测试命中）：office 8 文�
 
 ---
 
-## 8. 待裁定决策
+## 8. 决策（已裁定，2026-12-08）
 
-1. **C3**：直接「摘导出 → 删实现」，还是先 `@deprecated` 观察一个版本？
-2. **C4 DESIGN.md**：重写为对齐现状的 README，还是直接删除？
-3. **M1**：本轮是否执行 `PluginSystem` → `packages/plugins/host/PluginHost` 下沉？
-4. **M3**：是否执行 `officeHandlers` 位置重组（仅位置，不改逻辑）？
-
-> 未裁定前不进入执行；默认建议：P0 立即做；C3 走两步删除；M1 做但拆两个提交；M3 做（成本最低）。
+1. **C3**：✅ 两步删除 —— 先摘桶导出并验证，再删实现（`ed9fb81ed` → `c831ddb5d`）。
+2. **C4 DESIGN.md**：✅ 重写为对齐现状的 README（`packages/office/README.md`）。
+3. **M1**：✅ 执行 `PluginSystem` → `packages/plugins/host/PluginHost` 下沉（`560edd61f`）。
+4. **M3**：✅ 用户批准执行，但**实测被分层门禁否决**（`infrastructure(service) → doc(app)` 倒挂）⇒ 取消，保留 `modules/doc/api/officeHandlers.ts`。
 
 ---
 
@@ -185,3 +186,22 @@ Grep "@modules/plugins/PluginLoader|@pyapp/office|managers/PluginLoader" （排�
 # 死桩引用面
 Grep "app/packages" scripts app --glob '!**/node_modules/**'
 ```
+
+---
+
+## 10. 实施记录（2026-12-08）
+
+| 阶段 | 提交 | 内容 | 验证 |
+|---|---|---|---|
+| P0 | `8dc4d0245` | 删除 `app/packages/office` 死桩 + `app/src/plugins/PluginLoader.ts` shim；3 处扫描根（kernel-api / kernel-purity / codemod）与 `modules-to-layers`、eslint 注释同步；`packages/office/DESIGN.md` → `README.md`；MediaModule 注释 16→15 | `lint:arch` / `lint:package-independence` / `lint:kernel` / `lint:kernel-api` 全绿（ABI 644 符号分级不变） |
+| P1-1 | `ed9fb81ed` | agent 桶移除 `PluginLoader` 导出（先摘入口） | `typecheck` 通过 |
+| P1-2 | `c831ddb5d` | 删除 `app/src/agent/managers/PluginLoader.ts`（435 行，零消费者） | `typecheck` 通过 |
+| P2a | `3a104b83c` | `pythonPluginConfigMigration` → `packages/plugins/core/`（纯逻辑） | `pythonPluginConfig.test.ts` 5 pass；证据台账 T25-08-P2-* 路径同步 |
+| P2b | `560edd61f` | `PluginSystem`（1400 行）→ `packages/plugins/host/PluginHost.ts`；新增 `pluginHostPorts`（bundled / skillsFallback / python）；app 只留装配与单例 | `typecheck` 通过；`tests/plugins` 137 pass / 0 fail |
+| P3 | —— | **取消**：移动 `officeHandlers` 至 infrastructure 触发分层倒挂（`service → app` ×2），已撤回 | 保留 `modules/doc/api/officeHandlers.ts` |
+
+**P3 取消的技术依据**：`infrastructure` 在本仓属 **service 层**（见 `modules-to-layers.json`），`modules/doc` 属 **app 层**；HTTP handler 若移入 infrastructure 即形成 `service → app` 反向依赖，`lint:arch` / `lint:infra` 直接拒绝。原"与其它 handler 同层"的判断只看了目录名，未核层归属 —— 已在 §4 M3 记录。
+
+**后续候选（未排期）**：
+- `PythonPluginAdapter` 端口化（工具注册走 `pluginToolRuntimePort`、`JsonRpcBridge/WorkerGuard` 下沉或注入）后再迁 `packages/plugins`；
+- `app/src/modules/workflow` → `packages/workflow`（需先定义端口与依赖方向）。

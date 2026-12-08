@@ -117,10 +117,10 @@ function getRunLogsDir(): string {
   return join(resolveDataDir(), 'run-logs');
 }
 
-/** 当天日志文件路径 */
-function getDailyLogPath(): string {
+/** 当天日志文件路径（dir 缺省为默认 run-logs） */
+function getDailyLogPath(dir: string = getRunLogsDir()): string {
   const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
-  return join(getRunLogsDir(), `${today}.jsonl`);
+  return join(dir, `${today}.jsonl`);
 }
 
 export class RunLogger {
@@ -177,7 +177,10 @@ export class RunLogger {
     entry: RunLogEntry | TAORTraceEntry
   ): Promise<void> {
     const line = JSON.stringify(entry) + '\n';
-    await appendFile(getDailyLogPath(), line, 'utf-8');
+    // 2026-12-08 修复：写入必须与 `_ensureDir()` 使用同一个 `this.dir`。
+    // 原实现固定走默认 `resolveDataDir()/run-logs` ⇒ 构造时传自定义 dir 会
+    // “建 A 目录、写 B 目录”，trace 全部 ENOENT 静默丢失（真机测试日志实证）。
+    await appendFile(getDailyLogPath(this.dir), line, 'utf-8');
   }
 
   /**

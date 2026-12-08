@@ -70,6 +70,12 @@ export {
 } from './SkillTool/skillRegistryAccess';
 export type { SkillDefinition } from './SkillTool/types';
 export { createSkillFamilyTool } from './families/SkillFamilyTool';
+export {
+  SkillRunTool,
+  createSkillRunTool,
+  buildSkillRunEnv,
+  runPlannedProcess,
+} from './SkillRunTool/SkillRunTool';
 
 // ── Knowledge ──
 export { KnowledgeSaveTool } from './KnowledgeSaveTool/KnowledgeSaveTool';

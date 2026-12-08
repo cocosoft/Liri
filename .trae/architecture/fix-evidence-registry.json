@@ -20636,6 +20636,83 @@
       "changelog": [],
       "reopenWhen": "（全文见 archive/evidence-detail.jsonl#TASK-STATUS-HONESTY）",
       "notes": "RC-1–RC-4/D3/D4/D10：phase/status 映射与历史兜底；审批续跑继承 todo/预算快照；浮栏与最新任务卡终态「已结束（x/y，N 项未完成）」；todo_unfinished 归因（max_turns 优先）；逐项执行证据（窗口 + metadata.evidenceToolCallIds…（全文见 archive/evidence-detail.jsonl#TASK-STATUS-HONESTY）"
+    },
+    {
+      "id": "GIT-CMD-GOVERNANCE",
+      "title": "GIT-CMD-GOVERNANCE：git 命令整体治理（审批前缀/危险配置面/硬拦令牌）",
+      "source": "真实会话 session_mxene16h360a2fef4b 与 git 审批前缀放大复核",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/infra/src/security/patterns/gitCommandPolicy.ts",
+        "packages/infra/src/security/patterns/autoModeCommandTokens.ts",
+        "packages/infra/src/permission/ApprovedCommandRegistry.ts",
+        "packages/infra/src/permission/commandPatterns.ts",
+        "packages/infra/src/permission/classifiers/AutoModeClassifier.ts"
+      ],
+      "tests": [
+        "app/tests/permission/ApprovedCommandRegistry.test.ts",
+        "app/tests/permission/autoModeHardDenyParity.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "新增 git 子命令/危险配置键，或审批前缀出现跨子命令放大时（全文见 archive/evidence-detail.jsonl#GIT-CMD-GOVERNANCE）",
+      "notes": "前缀=git <子命令>；-c/--exec-path 不给前缀；危险配置面结构化拦截；reset 仅 --hard 硬拦（全文见 archive/evidence-detail.jsonl#GIT-CMD-GOVERNANCE）"
+    },
+    {
+      "id": "AGENT-EXEC-ARTIFACT-GUARD",
+      "title": "AGENT-EXEC-ARTIFACT-GUARD：执行归因、计划产物门与模型行为护栏",
+      "source": "真实会话 session_mxene16h360a2fef4b 的 14 次非成功结果与 2 次 max_turns",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/tasks/lro/stepExecution.ts",
+        "app/src/tasks/lro/stepArtifacts.ts",
+        "app/src/tasks/lro/planPhase.ts",
+        "app/src/ai/router/TaskDecomposer.ts",
+        "packages/infra/src/utils/toolContract/ToolResult.ts",
+        "packages/query/src/query/ReActLoop.ts",
+        "packages/query/src/query/FileIOLoopDetector.ts",
+        "app/src/chat/ReActToolLoop.ts",
+        "app/src/chat/readReuseCache.ts",
+        "app/src/chat/evidenceBinding.ts",
+        "app/src/chat/finalOutputValidation.ts",
+        "app/src/chat/agentPreReasoning.ts",
+        "app/src/tools/bash/BashTool.ts",
+        "app/src/tools/bash/cmdBuiltinHint.ts"
+      ],
+      "tests": [
+        "app/tests/tasks/expectedArtifactsGate.test.ts",
+        "app/tests/tools/expectedNonzeroExit.test.ts",
+        "app/tests/tools/bashPosixOnCmdPreflight.test.ts",
+        "app/tests/query/exploreFatigue.test.ts",
+        "app/tests/query/fileIoLoopDetectorCore.test.ts",
+        "app/tests/chat/midtermConclusion.test.ts",
+        "app/tests/chat/readReuseCache.test.ts",
+        "app/tests/chat/evidenceBinding.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "出现新的归因混用、产物谎报或护栏误伤时；证据绑定/读取复用阈值需调优时（全文见 archive/evidence-detail.jsonl#AGENT-EXEC-ARTIFACT-GUARD）",
+      "notes": "P0-1 产物门；P0-2 sandbox_write_denied；P1 工具提示；R1-R7 护栏；提示词与事件类型同步（全文见 archive/evidence-detail.jsonl#AGENT-EXEC-ARTIFACT-GUARD）"
     }
   ]
 }

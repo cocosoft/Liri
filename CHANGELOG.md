@@ -28,6 +28,8 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **AGENT-EXEC-ARTIFACT-GUARD**：执行归因、计划产物门与模型行为护栏：P0-P1 / R1-R7 —— 验证 app4507|gates4262|tsc0；基线 标记完成不校验声明产物；已执行命令被判未执行；长任务护栏与取证复用缺失（详情见 archive/evidence-detail.jsonl#AGENT-EXEC-ARTIFACT-GUARD）
+- ✅ **GIT-CMD-GOVERNANCE**：git 命令整体治理：审批前缀收窄到子命令、危险配置面拦截、硬拦令牌补齐 —— 验证 gitGov68|perm1620|tsc0；基线 审批前缀仅 git（一次批准放大到全部子命令）；alias/core.sshCommand 等配置面不在硬拦表（详情见 archive/evidence-detail.jsonl#GIT-CMD-GOVERNANCE）
 - ✅ **TASK-STATUS-HONESTY**：回合结束但未收尾：任务卡/浮栏谎报完成、续跑丢 todo 快照、终态归因 completed —— 验证 app2125|client808|tsc0|gate5；基线 phase/status 错配致标题栏无徽标；审批续跑 systemResume=false 清空 todoExpansion；terminationReason=completed 与 3/5 并存（详情见 archive/evidence-detail.jsonl#TASK-STATUS-HONESTY）
 - ✅ **RESEARCH-STOP-AFTER-RELOAD**：刷新后事件流为空 ⇒ 研究任务进行中判据丢失、停止入口消失，而后端仍在跑 —— 验证 status3|stop7|app14844|client1195|tsc0|e2e1；基线 停止入口只由 orchestrationStore 的实时事件派生；刷新后内存为空 ⇒ pdca.active=false，状态栏与按钮都不渲染（详情见 archive/evidence-detail.jsonl#RESEARCH-STOP-AFTER-RELOAD）
 - ✅ **RESEARCH-STOP-ABORT**：研究编排不可中止：AbortController 永不 abort，且无停止端点与 UI 入口 —— 验证 stop4|orchAbort2|app14841|client1195|tsc0|e2e1；基线 research-handlers 内 new AbortController().signal 恒不 abort；activeResearch 仅为 Set 幂等键；前端无研究停止入口（详情见 archive/evidence-detail.jsonl#RESEARCH-STOP-ABORT）

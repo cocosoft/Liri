@@ -9440,3 +9440,40 @@
 {"id":"TASK-STATUS-HONESTY","k":"tests#1","i":0,"c":"app/tests/chat/todoEvidence.test.ts"}
 {"id":"TASK-STATUS-HONESTY","k":"tests#2","i":0,"c":"client/src/components/ChatArea/__tests__/taskCardEndedUnfinished.test.tsx"}
 {"id":"TASK-STATUS-HONESTY","k":"tests#3","i":0,"c":"app/tests/chat/longTaskRouting.test.ts"}
+{"id":"GIT-CMD-GOVERNANCE","k":"title","i":0,"c":"GIT-CMD-GOVERNANCE：git 命令整体治理（审批前缀/危险配置面/硬拦令牌）"}
+{"id":"GIT-CMD-GOVERNANCE","k":"source","i":0,"c":"真实会话 session_mxene16h360a2fef4b 与 git 审批前缀放大复核"}
+{"id":"GIT-CMD-GOVERNANCE","k":"reopenWhen","i":0,"c":"新增 git 子命令/危险配置键，或审批前缀出现跨子命令放大时"}
+{"id":"GIT-CMD-GOVERNANCE","k":"code#0","i":0,"c":"packages/infra/src/security/patterns/gitCommandPolicy.ts"}
+{"id":"GIT-CMD-GOVERNANCE","k":"code#1","i":0,"c":"packages/infra/src/security/patterns/autoModeCommandTokens.ts"}
+{"id":"GIT-CMD-GOVERNANCE","k":"code#2","i":0,"c":"packages/infra/src/permission/ApprovedCommandRegistry.ts"}
+{"id":"GIT-CMD-GOVERNANCE","k":"code#3","i":0,"c":"packages/infra/src/permission/commandPatterns.ts"}
+{"id":"GIT-CMD-GOVERNANCE","k":"code#4","i":0,"c":"packages/infra/src/permission/classifiers/AutoModeClassifier.ts"}
+{"id":"GIT-CMD-GOVERNANCE","k":"tests#0","i":0,"c":"app/tests/permission/ApprovedCommandRegistry.test.ts"}
+{"id":"GIT-CMD-GOVERNANCE","k":"tests#1","i":0,"c":"app/tests/permission/autoModeHardDenyParity.test.ts"}
+{"id":"GIT-CMD-GOVERNANCE","k":"notes","i":0,"c":"前缀=git <子命令>；-c/--exec-path 不给前缀；危险配置面结构化拦截；reset 仅 --hard 硬拦"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"title","i":0,"c":"AGENT-EXEC-ARTIFACT-GUARD：执行归因、计划产物门与模型行为护栏"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"source","i":0,"c":"真实会话 session_mxene16h360a2fef4b 的 14 次非成功结果与 2 次 max_turns"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"reopenWhen","i":0,"c":"出现新的归因混用、产物谎报或护栏误伤时；证据绑定/读取复用阈值需调优时"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#0","i":0,"c":"app/src/tasks/lro/stepExecution.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#1","i":0,"c":"app/src/tasks/lro/stepArtifacts.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#2","i":0,"c":"app/src/tasks/lro/planPhase.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#3","i":0,"c":"app/src/ai/router/TaskDecomposer.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#4","i":0,"c":"packages/infra/src/utils/toolContract/ToolResult.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#5","i":0,"c":"packages/query/src/query/ReActLoop.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#6","i":0,"c":"packages/query/src/query/FileIOLoopDetector.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#7","i":0,"c":"app/src/chat/ReActToolLoop.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#8","i":0,"c":"app/src/chat/readReuseCache.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#9","i":0,"c":"app/src/chat/evidenceBinding.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#10","i":0,"c":"app/src/chat/finalOutputValidation.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#11","i":0,"c":"app/src/chat/agentPreReasoning.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#12","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#13","i":0,"c":"app/src/tools/bash/cmdBuiltinHint.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"tests#0","i":0,"c":"app/tests/tasks/expectedArtifactsGate.test.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"tests#1","i":0,"c":"app/tests/tools/expectedNonzeroExit.test.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"tests#2","i":0,"c":"app/tests/tools/bashPosixOnCmdPreflight.test.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"tests#3","i":0,"c":"app/tests/query/exploreFatigue.test.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"tests#4","i":0,"c":"app/tests/query/fileIoLoopDetectorCore.test.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"tests#5","i":0,"c":"app/tests/chat/midtermConclusion.test.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"tests#6","i":0,"c":"app/tests/chat/readReuseCache.test.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"tests#7","i":0,"c":"app/tests/chat/evidenceBinding.test.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"notes","i":0,"c":"P0-1 产物门；P0-2 sandbox_write_denied；P1 工具提示；R1-R7 护栏；提示词与事件类型同步"}

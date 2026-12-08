@@ -8,9 +8,20 @@
  * hotload / host / management / managers / lifecycle / categories / channel / contracts /
  * types / utils。
  *
- * **不在本包**：`PluginSystem`（`app/src/plugins/index.ts`）与 `bundled/` 第一方插件
- * —— 它们是 app 侧装配（依赖 ToolManager / AI 适配器 / 具体工具实现）。
+ * **不在本包**：`app/src/plugins/index.ts` 的装配层（端口实现 / 全局单例 `pluginSystem`）与
+ * `bundled/` 第一方插件 —— 它们依赖 ToolManager / AI 适配器 / 具体工具实现。
  */
+
+export { PluginHost } from './host/PluginHost';
+export type {
+  PluginHostPorts,
+  BundledPluginMeta,
+  BundledPluginProvider,
+  SkillsPluginFallbackProvider,
+  PythonPluginHandle,
+  PythonPluginConfig,
+  PythonPluginRuntimePort,
+} from './host/pluginHostPorts';
 
 export type {
   PluginState,

@@ -397,7 +397,7 @@
 {"id":"PLAN-P2-8","k":"notes","i":2,"c":")` → `killOrphanedProcesses(true)` 后两 PID 均死、计数归 0）。**e2e 已实测**：④ 例（免门控，默认套件）4 pass；真实 server 端到端由**既有** `realServerE2E.test.ts`（官方 `server-everything`，`MCP_E2E=1` 门控）**13 pass** 复"}
 {"id":"PLAN-P2-8","k":"notes","i":3,"c":"核关闭（CS01：未新增同类 e2e）。如实边界：真实协议 server 上**同时挂两轨**未跑；硬崩溃场景两轨同等残留（非 SDK 轨独有）。"}
 {"id":"PLAN-P2-8","k":"code#0","i":0,"c":".trae/specs/mcp-client-dual-track-convergence-assessment.md"}
-{"id":"PLAN-P2-8","k":"code#1","i":0,"c":"packages/service/src/services/mcp/index.ts"}
+{"id":"PLAN-P2-8","k":"code#1","i":0,"c":"packages/mcp/src/mcp/index.ts"}
 {"id":"PLAN-P2-8","k":"tests#0","i":0,"c":"app/tests/mcp/sdkStdioTrackBoundary.test.ts"}
 {"id":"PLAN-P2-8","k":"tests#1","i":0,"c":"app/tests/mcp/realServerE2E.test.ts"}
 {"id":"PLAN-P2-8","k":"changelog#0","i":0,"c":"v0.4.76"}
@@ -631,7 +631,7 @@
 {"id":"TOOLGOV-S2-2","k":"notes","i":2,"c":"externalSignal])` 合并「超时」与「上下文取消」；③ WebFetch 的 `AbortError` catch 分支区分「用户取消」（报 `Request canceled`）与「超时」（报 `Request timed out after Xms`）—— 原实现一律报超时 ⇒ 误导（此为消除新语义回归的必要改动）；④ 测试 `"}
 {"id":"TOOLGOV-S2-2","k":"notes","i":3,"c":"toolCancellation.test.ts` 打桩 fetch / 假 SDK client，断言「取消 ⇒ 捕获到的 signal.aborted === true」。e2eVerified=false。"}
 {"id":"TOOLGOV-S2-2","k":"code#0","i":0,"c":"packages/service/src/mcp/MCPTool.ts"}
-{"id":"TOOLGOV-S2-2","k":"code#1","i":0,"c":"packages/service/src/services/mcp/McpToolWrapper.ts"}
+{"id":"TOOLGOV-S2-2","k":"code#1","i":0,"c":"packages/mcp/src/mcp/McpToolWrapper.ts"}
 {"id":"TOOLGOV-S2-2","k":"code#2","i":0,"c":"packages/tool-web/src/tool-web/WebFetchTool/WebFetchTool.ts"}
 {"id":"TOOLGOV-S2-2","k":"tests#0","i":0,"c":"app/tests/tools/toolCancellation.test.ts"}
 {"id":"TOOLGOV-S2-6","k":"title","i":0,"c":"工具治理 S2-6：工具调用可观测性补全（统一指标 + Tool-Use Context Entropy）"}
@@ -863,9 +863,9 @@
 {"id":"MCP-SEC-G1","k":"notes","i":2,"c":"脱敏），并把 `MCPServerManager` 的内联 JSON 脱敏收敛到同一 helper（消除重复实现）。③ **`sessionId` 不外传**（同批核查）：wrapper 只发 `{name, arguments}` + `{signal}`；`MCPTool` 的 `context.sessionId` 仅用于本地会话级 dispose "}
 {"id":"MCP-SEC-G1","k":"notes","i":3,"c":"scope。④ 测试新增 `app/tests/mcp/mcpResultRedaction.test.ts`（文本脱敏 / 结构化脱敏 / 无密钥零变更 / `redactMcpPayload` 单元）。⑤ CHANGELOG 已在 `## [未发布]` 段记录本条；`postReleaseReviewed` 待正式发版 + tag 后按 `"}
 {"id":"MCP-SEC-G1","k":"notes","i":4,"c":".trae/rules/versioning.md` 判据置位。e2eVerified=false（未接真实外部 MCP server 做端到端验证）。"}
-{"id":"MCP-SEC-G1","k":"code#0","i":0,"c":"packages/service/src/services/mcp/McpToolWrapper.ts"}
-{"id":"MCP-SEC-G1","k":"code#1","i":0,"c":"packages/service/src/services/mcp/MCPSecurityFilter.ts"}
-{"id":"MCP-SEC-G1","k":"code#2","i":0,"c":"packages/service/src/services/mcp/MCPServerManager.ts"}
+{"id":"MCP-SEC-G1","k":"code#0","i":0,"c":"packages/mcp/src/mcp/McpToolWrapper.ts"}
+{"id":"MCP-SEC-G1","k":"code#1","i":0,"c":"packages/mcp/src/mcp/MCPSecurityFilter.ts"}
+{"id":"MCP-SEC-G1","k":"code#2","i":0,"c":"packages/mcp/src/mcp/MCPServerManager.ts"}
 {"id":"MCP-SEC-G1","k":"tests#0","i":0,"c":"app/tests/mcp/mcpResultRedaction.test.ts"}
 {"id":"MCP-SEC-G2","k":"title","i":0,"c":"MCP 安全 G-2：Stdio 子进程显式 env 审计收紧（消除「声称拦截却透传」矛盾）"}
 {"id":"MCP-SEC-G2","k":"source","i":0,"c":"dev_docs/20261012/五方案总览-20261012.md §6.3；用户裁定「需要收紧」（2026-10-12）"}
@@ -874,8 +874,8 @@
 {"id":"MCP-SEC-G2","k":"notes","i":1,"c":"...options.env` **原样透传** ⇒ **语义自相矛盾**（声称已拦、实际放行）。② **收紧**：宿主继承与显式配置**分离** —— 宿主只取白名单基线 `buildSafeEnv()`；显式配置经新增 `auditExplicitEnv()` **审计后合并**（按设计放行 MCP server 自身凭据，**不按名硬拦**以免破坏正常"}
 {"id":"MCP-SEC-G2","k":"notes","i":2,"c":"接入；命中敏感名 ⇒ `mcp:explicit_env_sensitive` 告警；值与同名宿主变量一致 ⇒ `mcp:explicit_env_value_from_host` 高信号告警；**告警只含键名、绝不含值**）。③ 测试：宿主非白名单变量不被隐式继承 + 显式配置放行 + 白名单变量正常继承。④ CHANGELOG 已在 `## [未发布]`"}
 {"id":"MCP-SEC-G2","k":"notes","i":3,"c":" 段记录本条。e2eVerified=false。"}
-{"id":"MCP-SEC-G2","k":"code#0","i":0,"c":"packages/service/src/services/mcp/transports/StdioTransport.ts"}
-{"id":"MCP-SEC-G2","k":"code#1","i":0,"c":"packages/service/src/services/mcp/MCPSecurityFilter.ts"}
+{"id":"MCP-SEC-G2","k":"code#0","i":0,"c":"packages/mcp/src/mcp/transports/StdioTransport.ts"}
+{"id":"MCP-SEC-G2","k":"code#1","i":0,"c":"packages/mcp/src/mcp/MCPSecurityFilter.ts"}
 {"id":"MCP-SEC-G2","k":"tests#0","i":0,"c":"app/tests/mcp/mcpResultRedaction.test.ts"}
 {"id":"TOOLGOV-TG1","k":"title","i":0,"c":"工具治理 TG-1：capabilityDigest 归属边界登记（权限域 ≠ 能力域，严禁并入工具契约）"}
 {"id":"TOOLGOV-TG1","k":"source","i":0,"c":"dev_docs/20261012/工具治理方案-20261012.md §7（TG-1 裁断）→ §5 阶段 1.1"}
@@ -2111,9 +2111,9 @@
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#9","i":0,"c":"app/src/chat/services/ImageDownloader.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#10","i":0,"c":"packages/skills/src/skills/loaders/adapter/clawhub/ClawHubAPIClient.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#11","i":0,"c":"app/src/knowledge/datasource/RSSConnector.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#12","i":0,"c":"packages/service/src/services/mcp/marketplace/adapters/SmitheryRegistryAdapter.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#13","i":0,"c":"packages/service/src/services/mcp/marketplace/adapters/NPMRegistryAdapter.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#14","i":0,"c":"packages/service/src/services/mcp/marketplace/adapters/GitHubRegistryAdapter.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#12","i":0,"c":"packages/mcp/src/mcp/marketplace/adapters/SmitheryRegistryAdapter.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#13","i":0,"c":"packages/mcp/src/mcp/marketplace/adapters/NPMRegistryAdapter.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#14","i":0,"c":"packages/mcp/src/mcp/marketplace/adapters/GitHubRegistryAdapter.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"tests#0","i":0,"c":"app/tests/constants/userAgentSingleSource.test.ts"}
 {"id":"HARDCODE-HDP2-2-FORMAT-I18N","k":"title","i":0,"c":"硬编码治理 **HD-P2-2**（优先项）：`formatRelativeTime` 文案入 i18n + 时间/日期格式随语言（原**写死 `zh-CN`**）"}
 {"id":"HARDCODE-HDP2-2-FORMAT-I18N","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §3 + §7.2（HD-P2-2）"}
@@ -3042,7 +3042,7 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-DEFAULT-TIMEOUT-MS","k":"code#3","i":0,"c":"packages/sandbox/src/sandbox/utils/TimeoutController.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-DEFAULT-TIMEOUT-MS","k":"code#4","i":0,"c":"packages/sandbox/src/sandbox/SandboxManager.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-DEFAULT-TIMEOUT-MS","k":"code#5","i":0,"c":"packages/service/src/session/lock/PrioritySessionLock.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-DEFAULT-TIMEOUT-MS","k":"code#6","i":0,"c":"packages/service/src/services/mcp/transports/StreamableHttpTransport.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-DEFAULT-TIMEOUT-MS","k":"code#6","i":0,"c":"packages/mcp/src/mcp/transports/StreamableHttpTransport.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-DEFAULT-TIMEOUT-MS","k":"code#7","i":0,"c":"packages/tool-code/src/tool-code/CodeRunner/CrossPlatformRunner.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-DEFAULT-TIMEOUT-MS","k":"code#8","i":0,"c":"packages/tool-code/src/tool-code/CodeRunner/CodeRunnerTool.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-DEFAULT-TIMEOUT-MS","k":"code#9","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
@@ -3126,7 +3126,7 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#6","i":0,"c":"app/src/tasks/cron/DeliveryQueue.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#7","i":0,"c":"app/src/tasks/cron/CronRunLog.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#8","i":0,"c":"app/src/tasks/cron/CronJobStore.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#9","i":0,"c":"app/src/modules/calendar/AIScheduleIndex.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#9","i":0,"c":"packages/office/src/office/calendar/AIScheduleIndex.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#10","i":0,"c":"app/scripts/seed-test-tasks.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#11","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#12","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
@@ -3309,8 +3309,8 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-10-MAX-RECONNECT-ATTEMPTS","k":"code#0","i":0,"c":"packages/channels/src/channels/qq/types.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-10-MAX-RECONNECT-ATTEMPTS","k":"code#1","i":0,"c":"packages/channels/src/channels/qq/QQChannel.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-10-MAX-RECONNECT-ATTEMPTS","k":"code#2","i":0,"c":"packages/service/src/session/websocket/SessionsWebSocket.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-10-MAX-RECONNECT-ATTEMPTS","k":"code#3","i":0,"c":"packages/service/src/services/mcp/MCPConnectionManager.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-10-MAX-RECONNECT-ATTEMPTS","k":"code#4","i":0,"c":"packages/service/src/services/mcp/client.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-10-MAX-RECONNECT-ATTEMPTS","k":"code#3","i":0,"c":"packages/mcp/src/mcp/MCPConnectionManager.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-10-MAX-RECONNECT-ATTEMPTS","k":"code#4","i":0,"c":"packages/mcp/src/mcp/client.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-10-MAX-RECONNECT-ATTEMPTS","k":"code#5","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-10-MAX-RECONNECT-ATTEMPTS","k":"code#6","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-10-MAX-RECONNECT-ATTEMPTS","k":"tests#0","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
@@ -3788,7 +3788,7 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"notes","i":0,"c":"**自证**：app typecheck 0（三 tsconfig 全绿）· 守卫第 64 例（chat 侧无裸定义 + envInt 真源 + env 键名 + 使用点；plugins 侧无裸定义 + 取值钉住 + 使用点）64 pass / 596 expect · `lint:consts` 重新播种基线：`同名常量"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"notes","i":1,"c":":DEFAULT_CACHE_TTL_MS` **2→0**（207→206 键），且可下调键仅此一个（无意外新增）· 门禁族 6 把 exit 0（含 drift）· 两处均文件内私有，改名后取值与行为零变化；plugins 侧 3 处使用点（348/404 与 408）缩进不同，第二处需单独替换（首轮 replace_all 漏一行，已补）。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"code#0","i":0,"c":"app/src/chat/services/ImageDownloader.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"code#1","i":0,"c":"app/src/plugins/marketplace/PluginMarketplace.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"code#1","i":0,"c":"packages/plugins/src/plugins/marketplace/PluginMarketplace.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"code#2","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"code#3","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"tests#0","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
@@ -4096,7 +4096,7 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-52-SKIP-DIRS","k":"notes","i":2,"c":"commands/builtin/files/Files.ts`（9 项 —— clean/tree/find 的递归守卫，**含 `.next`**、不含 `coverage`/`logs`）。合并任两处都会**改变行为**（多跳或少跳目录）⇒ 按域消歧是唯一不改变行为的收敛方式。② **改法**：②→`PLUGIN_SCAN_SKIP_DIRS`、③→`"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-52-SKIP-DIRS","k":"notes","i":3,"c":"FILES_SKIP_DIRS`（与同文件既有 `FILES_MAX_DEPTH` 前缀对齐），各自文件内引用同步；三处清单的**字符串元素一字未改**。③ 附注：门禁 `CONST_DEF_RE` 只纳入**标量**类型标注，故真源⑧（`export const SKIP_DIRS: ReadonlySet<string>`）本就不计入同名常量（这也是它当"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-52-SKIP-DIRS","k":"notes","i":4,"c":"前只报 2 处的原因）。④ 守卫：`sameNameConstsB2.test.ts` 新增 `B5-2-52`。⑤ 棘轮：`同名常量:SKIP_DIRS` 由 2 归零。⑥ 验证：`tsc` exit 0；`sameNameConstsB2` 等 3 个测试文件 **76 例全绿**；6 门禁全 exit 0。"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-52-SKIP-DIRS","k":"code#0","i":0,"c":"app/src/plugins/utils/pluginSecurityScanner.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-52-SKIP-DIRS","k":"code#0","i":0,"c":"packages/plugins/src/plugins/utils/pluginSecurityScanner.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-52-SKIP-DIRS","k":"code#1","i":0,"c":"app/src/commands/builtin/files/Files.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-52-SKIP-DIRS","k":"tests#0","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-53-AGENT-TYPES","k":"title","i":0,"c":"`AGENT_TYPES` ×2 已合一到真源（= `BUILTIN_AGENTS` 的键；CLI 两命令改引用，取值/顺序一字未改）⇒ 同名常量:AGENT_TYPES 2>0"}
@@ -5886,7 +5886,7 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-77","k":"title","i":0,"c":"U-20/B5-2-77：STORE_VERSION / PROBE_TIMEOUT_MS / OPS 按域消歧"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-77","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §7.2；lint:consts 同名常量组"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-77","k":"notes","i":0,"c":"三对同名常量语义不同（知识语义库 vs MCP 本地清单；MCP CLI vs ffprobe；pdfjs 操作码 vs shell 运算符）⇒ 按域改名；mcpCommand 的 PROBE_TIMEOUT_MS 零引用随批删除；基线 170→167。"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-77","k":"code#0","i":0,"c":"packages/service/src/services/mcp/marketplace/LocalServerStore.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-77","k":"code#0","i":0,"c":"packages/mcp/src/mcp/marketplace/LocalServerStore.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-77","k":"code#1","i":0,"c":"packages/infra/src/media/ffmpeg/FFmpegWrapper.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-77","k":"code#2","i":0,"c":"packages/infra/src/media/pdf/PdfPageExtractor.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-77","k":"code#3","i":0,"c":"packages/infra/src/permission/ApprovedCommandRegistry.ts"}
@@ -5908,9 +5908,9 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-80","k":"title","i":0,"c":"U-20/B5-2-80：MCP 重连退避收敛与 PathGuard 别名集按域命名"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-80","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §7.2；lint:consts 同名常量组"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-80","k":"notes","i":0,"c":"INITIAL/MAX_BACKOFF_MS 收敛到 services/mcp/types（client 侧原为零引用死常量）；PathGuard 的 SEARCH/WRITE_TOOL_NAMES 是含别名的本地集合，改名 *_ALIASES 以免与注册名清单混淆；基线 163→159。"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-80","k":"code#0","i":0,"c":"packages/service/src/services/mcp/types/index.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-80","k":"code#1","i":0,"c":"packages/service/src/services/mcp/MCPConnectionManager.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-80","k":"code#2","i":0,"c":"packages/service/src/services/mcp/client.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-80","k":"code#0","i":0,"c":"packages/mcp/src/mcp/types/index.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-80","k":"code#1","i":0,"c":"packages/mcp/src/mcp/MCPConnectionManager.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-80","k":"code#2","i":0,"c":"packages/mcp/src/mcp/client.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-80","k":"code#3","i":0,"c":"packages/query/src/query/PathGuard.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-80","k":"code#4","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-81","k":"title","i":0,"c":"U-20/B5-2-81：PERMISSION_MODES / SCHEMA_VERSION 按域命名，EMAIL_PATTERN 收敛"}
@@ -6048,7 +6048,7 @@
 {"id":"HARDCODE-ENDPOINTS-B5-2-94","k":"code#3","i":0,"c":"packages/channels/src/channels/webhook/config-schema.ts"}
 {"id":"HARDCODE-ENDPOINTS-B5-2-94","k":"code#4","i":0,"c":"packages/channels/src/channels/bluebubbles/config-schema.ts"}
 {"id":"HARDCODE-ENDPOINTS-B5-2-94","k":"code#5","i":0,"c":"packages/infra/src/trace-recording/live/LiveViewServer.ts"}
-{"id":"HARDCODE-ENDPOINTS-B5-2-94","k":"code#6","i":0,"c":"packages/service/src/services/mcp/MCPConnection.ts"}
+{"id":"HARDCODE-ENDPOINTS-B5-2-94","k":"code#6","i":0,"c":"packages/mcp/src/mcp/MCPConnection.ts"}
 {"id":"HARDCODE-ENDPOINTS-B5-2-94","k":"code#7","i":0,"c":"app/src/ai/ModelManagementBootstrap.ts"}
 {"id":"HARDCODE-ENDPOINTS-B5-2-94","k":"code#8","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-ENDPOINTS-B5-2-95","k":"title","i":0,"c":"U-20/B5-2-95：CLI OAuth 回调与本地应用基址收敛"}
@@ -6077,7 +6077,7 @@
 {"id":"HARDCODE-CONSTS-B5-2-98","k":"notes","i":0,"c":"新增 core/providerEndpoints.ts（OPENAI/ANTHROPIC 的 BASE/V1 常量）并在 core/index 再导出；19 个消费方改用常量；lint-consts 真源白名单登记该文件；放在 core 而非 ai，避免 service→app 分层倒挂（R00-001）。"}
 {"id":"HARDCODE-CONSTS-B5-2-98","k":"code#0","i":0,"c":"packages/kernel/src/core/providerEndpoints.ts"}
 {"id":"HARDCODE-CONSTS-B5-2-98","k":"code#1","i":1,"c":"app/src/ai/providers/providerPresetsData.ts"}
-{"id":"HARDCODE-CONSTS-B5-2-98","k":"code#2","i":2,"c":"app/src/plugins/provider/ProviderDiscovery.ts"}
+{"id":"HARDCODE-CONSTS-B5-2-98","k":"code#2","i":2,"c":"packages/plugins/src/plugins/provider/ProviderDiscovery.ts"}
 {"id":"HARDCODE-CONSTS-B5-2-98","k":"code#3","i":3,"c":"scripts/lint-consts.ts"}
 {"id":"HARDCODE-CONSTS-B5-2-99","k":"title","i":0,"c":"U-20/B5-2-99：供应商 API/站点地址收敛到双端真源"}
 {"id":"HARDCODE-CONSTS-B5-2-99","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §8 阶段②；棘轮存量收敛"}
@@ -6243,7 +6243,7 @@
 {"id":"T25-08-P2-BUNDLED-KEYS","k":"source","i":0,"c":"dev_docs/20261025/待完成工作任务清单-20261025.md §33"}
 {"id":"T25-08-P2-BUNDLED-KEYS","k":"reopenWhen","i":0,"c":"官方公钥 *.pem 由发布方发版前放入 app/trusted-keys；若需密钥轮换/吊销，先补轮换机制再开"}
 {"id":"T25-08-P2-BUNDLED-KEYS","k":"code#0","i":0,"c":"packages/infra/src/environment/paths.ts"}
-{"id":"T25-08-P2-BUNDLED-KEYS","k":"code#1","i":0,"c":"app/src/plugins/utils/pluginSignature.ts"}
+{"id":"T25-08-P2-BUNDLED-KEYS","k":"code#1","i":0,"c":"packages/plugins/src/plugins/utils/pluginSignature.ts"}
 {"id":"T25-08-P2-BUNDLED-KEYS","k":"code#2","i":0,"c":"app/scripts/copy-seed-data.ts"}
 {"id":"T25-08-P2-BUNDLED-KEYS","k":"code#3","i":0,"c":"app/scripts/plugin-sign.ts"}
 {"id":"T25-08-P2-BUNDLED-KEYS","k":"code#4","i":0,"c":"client/src-tauri/tauri.conf.json"}
@@ -6301,7 +6301,7 @@
 {"id":"T25-08-P2-CONFIG-PORT-DI","k":"title","i":0,"c":"配置端口改 DI 注入，消除 madge 判环（CI Static Checks 实证）"}
 {"id":"T25-08-P2-CONFIG-PORT-DI","k":"source","i":0,"c":"dev_docs/20261025/待完成工作任务清单-20261025.md §34.3"}
 {"id":"T25-08-P2-CONFIG-PORT-DI","k":"reopenWhen","i":0,"c":"端口模块若再 import 上层（含动态 import）即复发；新增端口解析请用 register*Provider 注入而非反向 import"}
-{"id":"T25-08-P2-CONFIG-PORT-DI","k":"code#0","i":0,"c":"app/src/plugins/host/pluginConfigPort.ts"}
+{"id":"T25-08-P2-CONFIG-PORT-DI","k":"code#0","i":0,"c":"packages/plugins/src/plugins/host/pluginConfigPort.ts"}
 {"id":"T25-08-P2-CONFIG-PORT-DI","k":"code#1","i":0,"c":"app/src/plugins/index.ts"}
 {"id":"T25-08-P2-CONFIG-PORT-DI","k":"tests#0","i":0,"c":"app/tests/plugins/pluginHostConfig.test.ts"}
 {"id":"T25-08-P2-CONFIG-PORT-DI","k":"changelog#0","i":0,"c":"配置端口改 DI 注入（registerPluginConfigManagerProvider），消除 pluginConfigPort 反向 import 成环"}
@@ -6339,13 +6339,13 @@
 {"id":"SAFETY-SWITCH-PLUGIN-REQUIRE-SIGNATURE","k":"code#1","i":0,"c":"scripts/check-doc-code-consistency.js"}
 {"id":"SAFETY-SWITCH-PLUGIN-REQUIRE-SIGNATURE","k":"changelog#0","i":0,"c":"安全开关清单 21→22：登记第三方插件签名闸（LIRI_PLUGIN_REQUIRE_SIGNATURE）"}
 {"id":"PLUGIN-CONFIG-SCHEMA-HOLLOW","k":"reopenWhen","i":0,"c":"宿主侧若需配置 schema 校验，接 pluginConfigSchema.ts 的 validatePluginConfig（勿再建第二份类型）"}
-{"id":"PLUGIN-CONFIG-SCHEMA-HOLLOW","k":"code#0","i":0,"c":"app/src/plugins/management/PluginConfigManager.ts"}
-{"id":"PLUGIN-CONFIG-SCHEMA-HOLLOW","k":"code#1","i":0,"c":"app/src/plugins/host/pluginConfigPort.ts"}
+{"id":"PLUGIN-CONFIG-SCHEMA-HOLLOW","k":"code#0","i":0,"c":"packages/plugins/src/plugins/management/PluginConfigManager.ts"}
+{"id":"PLUGIN-CONFIG-SCHEMA-HOLLOW","k":"code#1","i":0,"c":"packages/plugins/src/plugins/host/pluginConfigPort.ts"}
 {"id":"PLUGIN-CONFIG-SCHEMA-HOLLOW","k":"code#2","i":0,"c":"app/src/plugins/index.ts"}
 {"id":"PLUGIN-CONFIG-SCHEMA-HOLLOW","k":"code#3","i":0,"c":"app/tests/plugins/pluginHostConfig.test.ts"}
 {"id":"PLUGIN-CONFIG-SCHEMA-HOLLOW","k":"changelog#0","i":0,"c":"删除插件配置空壳 schema 层（setSchema 生产零调用；唯一实现仍在 pluginConfigSchema.ts）"}
 {"id":"PLUGIN-CONFIG-API","k":"reopenWhen","i":0,"c":"UI 接表单时直接调 GET/PUT config；若需按租户隔离插件配置，需改 PluginConfigManager 的存储分片"}
-{"id":"PLUGIN-CONFIG-API","k":"code#0","i":0,"c":"app/src/plugins/utils/pluginConfigValues.ts"}
+{"id":"PLUGIN-CONFIG-API","k":"code#0","i":0,"c":"packages/plugins/src/plugins/utils/pluginConfigValues.ts"}
 {"id":"PLUGIN-CONFIG-API","k":"code#1","i":0,"c":"app/src/plugins/index.ts"}
 {"id":"PLUGIN-CONFIG-API","k":"code#2","i":0,"c":"packages/service/src/runtime/api/pluginAdminPorts.ts"}
 {"id":"PLUGIN-CONFIG-API","k":"code#3","i":0,"c":"app/src/runtime/api/domainSnapshotOps.ts"}
@@ -7040,7 +7040,7 @@
 {"id":"MAIL-CHANNEL-HONESTY","k":"source","i":0,"c":"功能缺口 P0.5（排期）：sendFromChannel 只打 info 后正常返回（什么都没发）；registerTools 声称「工具已注册」但零注册"}
 {"id":"MAIL-CHANNEL-HONESTY","k":"reopenWhen","i":0,"c":"真接线渠道邮件（mail:send + ChannelRegistry.sendMessage）时改回正常路径并补用例"}
 {"id":"MAIL-CHANNEL-HONESTY","k":"notes","i":0,"c":"与 DocChannelHandler（G-12）同口径：未接线一律显式错误。sendFromChannel 抛 AppError(OPERATION, MEDIUM, MAIL_CHANNEL_UNIMPLEMENTED)；registerTools 改 warn。无生产调用方（grep 0 命中）⇒ 零回归。"}
-{"id":"MAIL-CHANNEL-HONESTY","k":"code#0","i":0,"c":"app/src/modules/mail/channel/MailChannelHandler.ts"}
+{"id":"MAIL-CHANNEL-HONESTY","k":"code#0","i":0,"c":"packages/office/src/office/mail/channel/MailChannelHandler.ts"}
 {"id":"MAIL-CHANNEL-HONESTY","k":"tests#0","i":0,"c":"app/tests/modules/mailChannelHandler.test.ts"}
 {"id":"DOC-HEALTHCHECK-RECONNECT","k":"title","i":0,"c":"Doc 健康检查探测 officecli MCP 存活并复用崩溃重连（单飞防风暴）"}
 {"id":"DOC-HEALTHCHECK-RECONNECT","k":"source","i":0,"c":"功能缺口 P1（排期）：DocModule 30s 健康检查 tick 只打 debug（TODO: 检查 OfficeCLI MCP 连接状态）⇒ 崩溃后仍自报 FULL"}
@@ -7675,8 +7675,8 @@
 {"id":"INFRA-PACKAGE-P10-FEATUREFLAGS","k":"code#3","i":0,"c":"app/src/bootstrap/generatedLazyLoaders.ts"}
 {"id":"INFRA-PACKAGE-P10-FEATUREFLAGS","k":"code#4","i":0,"c":"app/tsconfig.json"}
 {"id":"INFRA-PACKAGE-P10-FEATUREFLAGS","k":"code#5","i":0,"c":"packages/infra/package.json"}
-{"id":"INFRA-PACKAGE-P10-FEATUREFLAGS","k":"code#6","i":0,"c":"packages/service/src/services/mcp/MCPConnection.ts"}
-{"id":"INFRA-PACKAGE-P10-FEATUREFLAGS","k":"code#7","i":0,"c":"packages/service/src/services/mcp/auth/MCPAuth.ts"}
+{"id":"INFRA-PACKAGE-P10-FEATUREFLAGS","k":"code#6","i":0,"c":"packages/mcp/src/mcp/MCPConnection.ts"}
+{"id":"INFRA-PACKAGE-P10-FEATUREFLAGS","k":"code#7","i":0,"c":"packages/mcp/src/mcp/auth/MCPAuth.ts"}
 {"id":"INFRA-PACKAGE-P10-FEATUREFLAGS","k":"tests#0","i":0,"c":"app/tests/core/lazyLoaderRegistry.test.ts"}
 {"id":"INFRA-PACKAGE-P11-DAEMON","k":"title","i":0,"c":"P11：daemon 迁入 packages/infra（7 文件 / 8 处引用）"}
 {"id":"INFRA-PACKAGE-P11-DAEMON","k":"source","i":0,"c":"dev_docs/20261101/infra包化可行性-20261101.md §五-4.9"}
@@ -8118,7 +8118,7 @@
 {"id":"SERVICE-PACKAGE-P30-SERVICES","k":"notes","i":3,"c":"包 tsconfig 三个必填项：`@openliri/service/*` 自引用（否则包拉入的 app 文件用包别名即 TS2307）、第三方 paths（zod 目录形态可用；modelcontextprotocol/sdk 需指 dist/esm；growthbook 目录可用）、`../infra/src/bun-env.d.ts`。**实测**：bun 读包 tsconfig paths，目录形态对 zod/growthbook 有效、对 uuid 无效。"}
 {"id":"SERVICE-PACKAGE-P30-SERVICES","k":"notes","i":4,"c":"资源根：PromptVersionManager 的 PROMPT_RESOURCE_ROOT 增加「上移 5 级到仓库根 /app/prompts」候选（原 3 级随迁失效 ⇒ lint:prompt-parity 报 MANIFEST_MISSING）。台账随迁 121 条 + 证据 code[] 26 + kernel-api-surface 重生成。"}
 {"id":"SERVICE-PACKAGE-P30-SERVICES","k":"notes","i":5,"c":"读源码文本守卫随迁 6 处：sameNameConstsB2（32）· userAgentSingleSource（6）· instanceExplicitPath · sdkStdioTrackBoundary · localeParity · promptExportParity · defaultLocaleTimezone（含 VoiceProvider 双处）；sdkClientApiShape 增加包扫描面（否则受检规模 <20 空集）。校验：两侧 typecheck 绿；CI 9766 pass · 0 fail；探针通过；R8 反证点名 services/mcp/index.ts:470。"}
-{"id":"SERVICE-PACKAGE-P30-SERVICES","k":"code#0","i":0,"c":"packages/service/src/services/mcp/index.ts"}
+{"id":"SERVICE-PACKAGE-P30-SERVICES","k":"code#0","i":0,"c":"packages/mcp/src/mcp/index.ts"}
 {"id":"SERVICE-PACKAGE-P30-SERVICES","k":"code#1","i":0,"c":"packages/service/src/services/prompt/PromptAssembler.ts"}
 {"id":"SERVICE-PACKAGE-P30-SERVICES","k":"code#2","i":0,"c":"packages/service/src/services/file/attachments.ts"}
 {"id":"SERVICE-PACKAGE-P30-SERVICES","k":"code#3","i":0,"c":"packages/service/src/services/file/FileRegistry.ts"}
@@ -8562,7 +8562,7 @@
 {"id":"TOOL-GOV-S9-PLUGIN-SHADOW","k":"title","i":0,"c":"插件工具撞名不再静默覆盖内建（保留内建 + 结构化审计）"}
 {"id":"TOOL-GOV-S9-PLUGIN-SHADOW","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §9"}
 {"id":"TOOL-GOV-S9-PLUGIN-SHADOW","k":"reopenWhen","i":0,"c":"插件可注册工具名与内建同名策略变化（改名/命名空间化）时重开。"}
-{"id":"TOOL-GOV-S9-PLUGIN-SHADOW","k":"code#0","i":0,"c":"app/src/plugins/api/PluginAPI.ts"}
+{"id":"TOOL-GOV-S9-PLUGIN-SHADOW","k":"code#0","i":0,"c":"packages/plugins/src/plugins/api/PluginAPI.ts"}
 {"id":"TOOL-GOV-S9-PLUGIN-SHADOW","k":"code#1","i":0,"c":".trae/rules/tool-governance.md"}
 {"id":"TOOL-GOV-S9-PLUGIN-SHADOW","k":"tests#0","i":0,"c":"app/tests/plugins/pluginToolConflict.test.ts"}
 {"id":"TOOL-GOV-S7A-POSTURE-HONEST","k":"title","i":0,"c":"状态面如实报出 fail-open 与治理沙箱未启用"}
@@ -8596,9 +8596,9 @@
 {"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"title","i":0,"c":"MCP stdio server 启动按配置指纹准入（未登记即拒）"}
 {"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §5"}
 {"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"reopenWhen","i":0,"c":"MCP 配置注入面新增（渠道/远程下发）或引入 Inbox 审批界面时重开。"}
-{"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"code#0","i":0,"c":"packages/service/src/services/mcp/serverLaunchGate.ts"}
-{"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"code#1","i":0,"c":"packages/service/src/services/mcp/client.ts"}
-{"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"code#2","i":0,"c":"packages/service/src/services/mcp/EnhancedMCPConfigManager.ts"}
+{"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"code#0","i":0,"c":"packages/mcp/src/mcp/serverLaunchGate.ts"}
+{"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"code#1","i":0,"c":"packages/mcp/src/mcp/client.ts"}
+{"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"code#2","i":0,"c":"packages/mcp/src/mcp/EnhancedMCPConfigManager.ts"}
 {"id":"TOOL-GOV-S5-MCP-LAUNCH-GATE","k":"tests#0","i":0,"c":"app/tests/mcp/serverLaunchGate.test.ts"}
 {"id":"TOOL-GOV-Q1-BYPASS-HARD-DENY","k":"title","i":0,"c":"bypass 档不再越过硬 deny（deny 规则 / 命令黑名单 / 指纹 deny）"}
 {"id":"TOOL-GOV-Q1-BYPASS-HARD-DENY","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §10 Q1"}
@@ -8646,7 +8646,7 @@
 {"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"reopenWhen","i":0,"c":"PluginAPI 注册路径或 ToolRegistry 冲突语义变化时重开本条。"}
 {"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"notes","i":0,"c":"真机探针输出 S9_PROBE={\"builtinPreserved\":true,\"pluginSideRegistered\":false}，并打出 plugin_tool_shadowed_by_builtin（pluginId / toolName / existingSource）。为何不用真实插件安装：bundled 插件 "}
 {"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"notes","i":1,"c":"autoActivate=false 且无 HTTP 激活入口，为不污染用户插件目录，改用真实类在独立进程走同一注册路径；行为已固化为入库测试。Q2 仍仅前端单测覆盖（需待审批卡 UI 才能真机观察折叠）。"}
-{"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"code#0","i":0,"c":"app/src/plugins/api/PluginAPI.ts"}
+{"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"code#0","i":0,"c":"packages/plugins/src/plugins/api/PluginAPI.ts"}
 {"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"tests#0","i":0,"c":"app/tests/plugins/pluginToolConflictBehavior.test.ts"}
 {"id":"TOOL-GOV-S9B-BEHAVIOR-PROBE","k":"tests#1","i":0,"c":"app/tests/plugins/pluginToolConflict.test.ts"}
 {"id":"TOOL-GOV-Q2B-RENDER-PROBE","k":"title","i":0,"c":"Q2 复验：真实审批卡含高风险档，组件层默认折叠（展开/收起可逆）"}

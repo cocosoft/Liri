@@ -1201,7 +1201,7 @@
       },
       "code": [
         ".trae/specs/mcp-client-dual-track-convergence-assessment.md",
-        "packages/service/src/services/mcp/index.ts"
+        "packages/mcp/src/mcp/index.ts"
       ],
       "tests": [
         "app/tests/mcp/sdkStdioTrackBoundary.test.ts",
@@ -1913,7 +1913,7 @@
       },
       "code": [
         "packages/service/src/mcp/MCPTool.ts",
-        "packages/service/src/services/mcp/McpToolWrapper.ts",
+        "packages/mcp/src/mcp/McpToolWrapper.ts",
         "packages/tool-web/src/tool-web/WebFetchTool/WebFetchTool.ts"
       ],
       "tests": [
@@ -2453,9 +2453,9 @@
         "e2eVerified": false
       },
       "code": [
-        "packages/service/src/services/mcp/McpToolWrapper.ts",
-        "packages/service/src/services/mcp/MCPSecurityFilter.ts",
-        "packages/service/src/services/mcp/MCPServerManager.ts"
+        "packages/mcp/src/mcp/McpToolWrapper.ts",
+        "packages/mcp/src/mcp/MCPSecurityFilter.ts",
+        "packages/mcp/src/mcp/MCPServerManager.ts"
       ],
       "tests": [
         "app/tests/mcp/mcpResultRedaction.test.ts"
@@ -2481,8 +2481,8 @@
         "e2eVerified": false
       },
       "code": [
-        "packages/service/src/services/mcp/transports/StdioTransport.ts",
-        "packages/service/src/services/mcp/MCPSecurityFilter.ts"
+        "packages/mcp/src/mcp/transports/StdioTransport.ts",
+        "packages/mcp/src/mcp/MCPSecurityFilter.ts"
       ],
       "tests": [
         "app/tests/mcp/mcpResultRedaction.test.ts"
@@ -4296,9 +4296,9 @@
         "app/src/chat/services/ImageDownloader.ts",
         "packages/skills/src/skills/loaders/adapter/clawhub/ClawHubAPIClient.ts",
         "app/src/knowledge/datasource/RSSConnector.ts",
-        "packages/service/src/services/mcp/marketplace/adapters/SmitheryRegistryAdapter.ts",
-        "packages/service/src/services/mcp/marketplace/adapters/NPMRegistryAdapter.ts",
-        "packages/service/src/services/mcp/marketplace/adapters/GitHubRegistryAdapter.ts"
+        "packages/mcp/src/mcp/marketplace/adapters/SmitheryRegistryAdapter.ts",
+        "packages/mcp/src/mcp/marketplace/adapters/NPMRegistryAdapter.ts",
+        "packages/mcp/src/mcp/marketplace/adapters/GitHubRegistryAdapter.ts"
       ],
       "tests": [
         "app/tests/constants/userAgentSingleSource.test.ts"
@@ -5564,7 +5564,7 @@
         "packages/sandbox/src/sandbox/utils/TimeoutController.ts",
         "packages/sandbox/src/sandbox/SandboxManager.ts",
         "packages/service/src/session/lock/PrioritySessionLock.ts",
-        "packages/service/src/services/mcp/transports/StreamableHttpTransport.ts",
+        "packages/mcp/src/mcp/transports/StreamableHttpTransport.ts",
         "packages/tool-code/src/tool-code/CodeRunner/CrossPlatformRunner.ts",
         "packages/tool-code/src/tool-code/CodeRunner/CodeRunnerTool.ts",
         "app/tests/constants/sameNameConstsB2.test.ts",
@@ -5670,7 +5670,7 @@
         "app/src/tasks/cron/DeliveryQueue.ts",
         "app/src/tasks/cron/CronRunLog.ts",
         "app/src/tasks/cron/CronJobStore.ts",
-        "app/src/modules/calendar/AIScheduleIndex.ts",
+        "packages/office/src/office/calendar/AIScheduleIndex.ts",
         "app/scripts/seed-test-tasks.ts",
         "app/tests/constants/sameNameConstsB2.test.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
@@ -5921,8 +5921,8 @@
         "packages/channels/src/channels/qq/types.ts",
         "packages/channels/src/channels/qq/QQChannel.ts",
         "packages/service/src/session/websocket/SessionsWebSocket.ts",
-        "packages/service/src/services/mcp/MCPConnectionManager.ts",
-        "packages/service/src/services/mcp/client.ts",
+        "packages/mcp/src/mcp/MCPConnectionManager.ts",
+        "packages/mcp/src/mcp/client.ts",
         "app/tests/constants/sameNameConstsB2.test.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
       ],
@@ -7081,7 +7081,7 @@
       },
       "code": [
         "app/src/chat/services/ImageDownloader.ts",
-        "app/src/plugins/marketplace/PluginMarketplace.ts",
+        "packages/plugins/src/plugins/marketplace/PluginMarketplace.ts",
         "app/tests/constants/sameNameConstsB2.test.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
       ],
@@ -7611,7 +7611,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/plugins/utils/pluginSecurityScanner.ts",
+        "packages/plugins/src/plugins/utils/pluginSecurityScanner.ts",
         "app/src/commands/builtin/files/Files.ts"
       ],
       "tests": [
@@ -10891,7 +10891,7 @@
         "e2eVerified": false
       },
       "code": [
-        "packages/service/src/services/mcp/marketplace/LocalServerStore.ts",
+        "packages/mcp/src/mcp/marketplace/LocalServerStore.ts",
         "packages/infra/src/media/ffmpeg/FFmpegWrapper.ts",
         "packages/infra/src/media/pdf/PdfPageExtractor.ts",
         "packages/infra/src/permission/ApprovedCommandRegistry.ts",
@@ -10973,9 +10973,9 @@
         "e2eVerified": false
       },
       "code": [
-        "packages/service/src/services/mcp/types/index.ts",
-        "packages/service/src/services/mcp/MCPConnectionManager.ts",
-        "packages/service/src/services/mcp/client.ts",
+        "packages/mcp/src/mcp/types/index.ts",
+        "packages/mcp/src/mcp/MCPConnectionManager.ts",
+        "packages/mcp/src/mcp/client.ts",
         "packages/query/src/query/PathGuard.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
       ],
@@ -11393,7 +11393,7 @@
         "packages/channels/src/channels/webhook/config-schema.ts",
         "packages/channels/src/channels/bluebubbles/config-schema.ts",
         "packages/infra/src/trace-recording/live/LiveViewServer.ts",
-        "packages/service/src/services/mcp/MCPConnection.ts",
+        "packages/mcp/src/mcp/MCPConnection.ts",
         "app/src/ai/ModelManagementBootstrap.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
       ],
@@ -11502,7 +11502,7 @@
       "code": [
         "packages/kernel/src/core/providerEndpoints.ts",
         "app/src/ai/providers/providerPresetsData.ts",
-        "app/src/plugins/provider/ProviderDiscovery.ts",
+        "packages/plugins/src/plugins/provider/ProviderDiscovery.ts",
         "scripts/lint-consts.ts"
       ],
       "tests": [],
@@ -12191,7 +12191,7 @@
       },
       "code": [
         "packages/infra/src/environment/paths.ts",
-        "app/src/plugins/utils/pluginSignature.ts",
+        "packages/plugins/src/plugins/utils/pluginSignature.ts",
         "app/scripts/copy-seed-data.ts",
         "app/scripts/plugin-sign.ts",
         "client/src-tauri/tauri.conf.json",
@@ -12375,7 +12375,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/plugins/host/pluginConfigPort.ts",
+        "packages/plugins/src/plugins/host/pluginConfigPort.ts",
         "app/src/plugins/index.ts"
       ],
       "tests": [
@@ -12559,8 +12559,8 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/plugins/management/PluginConfigManager.ts",
-        "app/src/plugins/host/pluginConfigPort.ts",
+        "packages/plugins/src/plugins/management/PluginConfigManager.ts",
+        "packages/plugins/src/plugins/host/pluginConfigPort.ts",
         "app/src/plugins/index.ts",
         "app/tests/plugins/pluginHostConfig.test.ts"
       ],
@@ -12587,7 +12587,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/plugins/utils/pluginConfigValues.ts",
+        "packages/plugins/src/plugins/utils/pluginConfigValues.ts",
         "app/src/plugins/index.ts",
         "packages/service/src/runtime/api/pluginAdminPorts.ts",
         "app/src/runtime/api/domainSnapshotOps.ts",
@@ -14751,7 +14751,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/modules/mail/channel/MailChannelHandler.ts"
+        "packages/office/src/office/mail/channel/MailChannelHandler.ts"
       ],
       "tests": [
         "app/tests/modules/mailChannelHandler.test.ts"
@@ -16402,8 +16402,8 @@
         "app/src/bootstrap/generatedLazyLoaders.ts",
         "app/tsconfig.json",
         "packages/infra/package.json",
-        "packages/service/src/services/mcp/MCPConnection.ts",
-        "packages/service/src/services/mcp/auth/MCPAuth.ts"
+        "packages/mcp/src/mcp/MCPConnection.ts",
+        "packages/mcp/src/mcp/auth/MCPAuth.ts"
       ],
       "tests": [
         "app/tests/core/lazyLoaderRegistry.test.ts"
@@ -17139,7 +17139,7 @@
         "e2eVerified": false
       },
       "code": [
-        "packages/service/src/services/mcp/index.ts",
+        "packages/mcp/src/mcp/index.ts",
         "packages/service/src/services/prompt/PromptAssembler.ts",
         "packages/service/src/services/file/attachments.ts",
         "packages/service/src/services/file/FileRegistry.ts",
@@ -18207,7 +18207,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/plugins/api/PluginAPI.ts",
+        "packages/plugins/src/plugins/api/PluginAPI.ts",
         ".trae/rules/tool-governance.md"
       ],
       "tests": [
@@ -18301,9 +18301,9 @@
         "e2eVerified": false
       },
       "code": [
-        "packages/service/src/services/mcp/serverLaunchGate.ts",
-        "packages/service/src/services/mcp/client.ts",
-        "packages/service/src/services/mcp/EnhancedMCPConfigManager.ts"
+        "packages/mcp/src/mcp/serverLaunchGate.ts",
+        "packages/mcp/src/mcp/client.ts",
+        "packages/mcp/src/mcp/EnhancedMCPConfigManager.ts"
       ],
       "tests": [
         "app/tests/mcp/serverLaunchGate.test.ts"
@@ -18446,7 +18446,7 @@
         "e2eVerified": true
       },
       "code": [
-        "app/src/plugins/api/PluginAPI.ts"
+        "packages/plugins/src/plugins/api/PluginAPI.ts"
       ],
       "tests": [
         "app/tests/plugins/pluginToolConflictBehavior.test.ts",

@@ -18,8 +18,8 @@
 
 import { describe, expect, it } from 'bun:test';
 
-import { McpToolWrapper } from '@openliri/service/services/mcp/McpToolWrapper';
-import { fetchToolsForClient } from '@openliri/service/services/mcp/client';
+import { McpToolWrapper } from '@openliri/mcp/McpToolWrapper';
+import { fetchToolsForClient } from '@openliri/mcp/client';
 import {
   RiskClass,
   resolveRiskClass,

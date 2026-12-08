@@ -18,10 +18,10 @@ import {
   type McpAuthManagerLike,
   type McpServerManagerLike,
 } from '@openliri/tool-mcp';
-import { deriveOAuthConfig } from '@openliri/service/services/mcp/auth/deriveOAuthConfig';
+import { deriveOAuthConfig } from '@openliri/mcp/auth/deriveOAuthConfig';
 import { deriveToolRiskClass } from '../../src/tools/toolRiskClass';
-import type { MCPServerConfig } from '@openliri/service/services/mcp/types';
-import type { MCPOAuthConfig } from '@openliri/service/services/mcp/auth/types';
+import type { MCPServerConfig } from '@openliri/mcp/types';
+import type { MCPOAuthConfig } from '@openliri/mcp/auth/types';
 
 const OAUTH_SERVER: MCPServerConfig = {
   name: 'octo',

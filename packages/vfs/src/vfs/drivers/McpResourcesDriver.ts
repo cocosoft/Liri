@@ -43,7 +43,7 @@
  */
 
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { mcpConnectionManager } from '@openliri/service/services/mcp/MCPConnectionManager';
+import { mcpConnectionManager } from '@openliri/mcp/MCPConnectionManager';
 import {
   vfsError,
   type IVfsDriver,

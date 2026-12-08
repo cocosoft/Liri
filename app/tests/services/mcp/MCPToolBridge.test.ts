@@ -20,14 +20,11 @@ import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import {
   MCPToolBridge,
   type McpToolRegistrationPort,
-} from '@openliri/service/services/mcp/MCPToolBridge';
-import { mcpConnectionManager } from '@openliri/service/services/mcp/MCPConnectionManager';
-import { mcpToolRegistry } from '@openliri/service/services/mcp/MCPToolRegistry';
+} from '@openliri/mcp/MCPToolBridge';
+import { mcpConnectionManager } from '@openliri/mcp/MCPConnectionManager';
+import { mcpToolRegistry } from '@openliri/mcp/MCPToolRegistry';
 import { dependencyRegistry } from '@openliri/kernel/DependencyRegistry';
-import type {
-  MCPServerConnection,
-  SerializedTool,
-} from '@openliri/service/services/mcp/types';
+import type { MCPServerConnection, SerializedTool } from '@openliri/mcp/types';
 
 /** 当前 `getAllTools()` 的返回值（每个用例前重置） */
 let allTools = new Map<

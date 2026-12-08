@@ -10,8 +10,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { buildStdioTransportOptions } from '@openliri/service/services/mcp/client';
-import type { McpStdioServerConfig } from '@openliri/service/services/mcp/types';
+import { buildStdioTransportOptions } from '@openliri/mcp/client';
+import type { McpStdioServerConfig } from '@openliri/mcp/types';
 
 const BASE: McpStdioServerConfig = {
   type: 'stdio',

@@ -40,7 +40,7 @@ import {
   getActiveProcessCount,
   getOrphanPids,
   clearAllTracking,
-} from '@openliri/service/services/mcp/transports/ChildProcessTracker';
+} from '@openliri/mcp/transports/ChildProcessTracker';
 
 interface FakeProc {
   emitter: ChildProcess;

@@ -6,10 +6,7 @@ import type http from 'http';
 import { sendError, readRequestBody } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
-import type {
-  RegistryType,
-  ThirdPartyRegistry,
-} from '@openliri/service/services/mcp';
+import type { RegistryType, ThirdPartyRegistry } from '@openliri/mcp';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
 
 const logger = getLogger('infra:http:mcp-marketplace');
@@ -34,7 +31,7 @@ export async function handleMCPMarketplaceSearch(
       (parsedUrl.searchParams.get('sourceRegistry') as ThirdPartyRegistry) ||
       undefined;
 
-    const { mcpSystem } = await import('@openliri/service/services/mcp');
+    const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
       res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -83,7 +80,7 @@ export async function handleMCPMarketplaceRegistries(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { mcpSystem } = await import('@openliri/service/services/mcp');
+    const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
       res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -137,7 +134,7 @@ export async function handleMCPMarketplaceCategories(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { mcpSystem } = await import('@openliri/service/services/mcp');
+    const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
       res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -181,7 +178,7 @@ export async function handleMCPMarketplaceServerDetail(
   serverId: string
 ): Promise<void> {
   try {
-    const { mcpSystem } = await import('@openliri/service/services/mcp');
+    const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
       res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -224,7 +221,7 @@ export async function handleMCPInstalledServers(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { mcpSystem } = await import('@openliri/service/services/mcp');
+    const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
       res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -276,7 +273,7 @@ export async function handleMCPInstallServer(
   serverId: string
 ): Promise<void> {
   try {
-    const { mcpSystem } = await import('@openliri/service/services/mcp');
+    const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
       res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -315,7 +312,7 @@ export async function handleMCPUninstallServer(
   serverId: string
 ): Promise<void> {
   try {
-    const { mcpSystem } = await import('@openliri/service/services/mcp');
+    const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
       res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -368,7 +365,7 @@ export async function handleMCPToggleServer(
       return;
     }
 
-    const { mcpSystem } = await import('@openliri/service/services/mcp');
+    const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
       res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -408,8 +405,8 @@ export async function handleMCPVerifyServer(
 ): Promise<void> {
   try {
     const { getMCPServerManager } =
-      await import('@openliri/service/services/mcp/MCPServerManager');
-    const { mcpSystem } = await import('@openliri/service/services/mcp');
+      await import('@openliri/mcp/MCPServerManager');
+    const { mcpSystem } = await import('@openliri/mcp');
 
     const manager = getMCPServerManager();
     const detail = mcpSystem.marketplace.getInstalledServerDetail(serverId);
@@ -493,8 +490,8 @@ export async function handleMCPListTools(
 ): Promise<void> {
   try {
     const { getMCPServerManager } =
-      await import('@openliri/service/services/mcp/MCPServerManager');
-    const { mcpSystem } = await import('@openliri/service/services/mcp');
+      await import('@openliri/mcp/MCPServerManager');
+    const { mcpSystem } = await import('@openliri/mcp');
     const manager = getMCPServerManager();
     const { infos: serverInfos, degraded } = readMcpServerInfos(manager);
     if (degraded) {
@@ -563,7 +560,7 @@ export async function handleMCPToggleTool(
     }
 
     // 工具级启用/禁用通过 marketplace 的 tool toggle 实现
-    const { mcpSystem } = await import('@openliri/service/services/mcp');
+    const { mcpSystem } = await import('@openliri/mcp');
     await mcpSystem.marketplace.toggleTool(
       serverName || toolName,
       toolName,

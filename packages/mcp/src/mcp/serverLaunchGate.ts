@@ -33,8 +33,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('services:mcp:launchGate');
 
 /** 登记表文件名（默认落在 `<data>/mcp/` 下） */
-export const MCP_SERVER_LAUNCH_APPROVAL_FILE =
-  'server-launch-approvals.json';
+export const MCP_SERVER_LAUNCH_APPROVAL_FILE = 'server-launch-approvals.json';
 
 /** 结构化拒绝原因码（供连接失败信息与审计消费，CS02：不靠文案判断） */
 export const MCP_SERVER_NOT_APPROVED = 'mcp_server_not_approved';
@@ -144,7 +143,10 @@ function readStore(filePath: string): StoreReadResult {
     }
     return {
       kind: 'ok',
-      store: { version: MCP_SERVER_LAUNCH_APPROVAL_SCHEMA_VERSION, servers: normalized },
+      store: {
+        version: MCP_SERVER_LAUNCH_APPROVAL_SCHEMA_VERSION,
+        servers: normalized,
+      },
     };
   } catch (error) {
     return {
@@ -191,7 +193,11 @@ export function checkMcpServerLaunchApproved(
   const read = readStore(filePath);
 
   if (read.kind === 'missing') {
-    return { approved: true, fingerprint, detail: '登记表不存在（升级迁移窗口）' };
+    return {
+      approved: true,
+      fingerprint,
+      detail: '登记表不存在（升级迁移窗口）',
+    };
   }
   if (read.kind === 'corrupt') {
     logger.warn('MCP 启动批准登记表不可读，按未批准处理（fail-closed）', {

@@ -18,7 +18,7 @@ import {
   checkMcpServerLaunchApproved,
   computeMcpServerLaunchFingerprint,
   seedMcpLaunchApprovalsIfMissing,
-} from '@openliri/service/services/mcp/serverLaunchGate';
+} from '@openliri/mcp/serverLaunchGate';
 
 const tmpDirs: string[] = [];
 
@@ -155,10 +155,7 @@ describe('S5：登记表与判定', () => {
 describe('S5：接线边界（可执行断言）', () => {
   it('client.ts 在构造 stdio transport 之前检查准入闸', () => {
     const src = readFileSync(
-      join(
-        import.meta.dir,
-        '../../../packages/service/src/services/mcp/client.ts'
-      ),
+      join(import.meta.dir, '../../../packages/mcp/src/mcp/client.ts'),
       'utf8'
     );
     const iGate = src.indexOf('checkMcpServerLaunchApproved(');
@@ -172,7 +169,7 @@ describe('S5：接线边界（可执行断言）', () => {
     const src = readFileSync(
       join(
         import.meta.dir,
-        '../../../packages/service/src/services/mcp/EnhancedMCPConfigManager.ts'
+        '../../../packages/mcp/src/mcp/EnhancedMCPConfigManager.ts'
       ),
       'utf8'
     );

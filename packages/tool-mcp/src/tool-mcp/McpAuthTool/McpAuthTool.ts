@@ -1,4 +1,4 @@
-﻿/**
+/**
  * McpAuthTool — `mcp_auth`（Q-18 `rewrite` 接线，2026-10-23）
  *
  * **语义（与 CLI / HTTP 回调同一套认证实现）**
@@ -22,11 +22,11 @@ import type {
   ToolParam,
 } from '@openliri/infra/utils/toolContract';
 import { feature } from '@openliri/kernel';
-import { getMCPServerManager } from '@openliri/service/services/mcp/MCPServerManager';
-import { mcpAuthManager } from '@openliri/service/services/mcp/auth/MCPAuth';
-import { deriveOAuthConfig } from '@openliri/service/services/mcp/auth/deriveOAuthConfig';
-import type { MCPServerConfig } from '@openliri/service/services/mcp/types';
-import type { MCPOAuthConfig } from '@openliri/service/services/mcp/auth/types';
+import { getMCPServerManager } from '@openliri/mcp/MCPServerManager';
+import { mcpAuthManager } from '@openliri/mcp/auth/MCPAuth';
+import { deriveOAuthConfig } from '@openliri/mcp/auth/deriveOAuthConfig';
+import type { MCPServerConfig } from '@openliri/mcp/types';
+import type { MCPOAuthConfig } from '@openliri/mcp/auth/types';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:McpAuthTool:McpAuthTool');

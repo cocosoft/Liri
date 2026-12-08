@@ -110,6 +110,11 @@ export const CONSUMER_ROOTS = [
   'packages/tool-mcp',
   // J 档（2026-11-23）：Web/检索工具迁入 `packages/tool-web` —— 其消费面同样需计入。
   'packages/tool-web',
+  // 2026-12-08：office / plugins / mcp 迁包后同理 —— 不纳入会把仅由它们消费的内核符号
+  // （如 `DEFAULT_MCP_OAUTH_CALLBACK_PORT`）误降为 internal。
+  'packages/office',
+  'packages/plugins',
+  'packages/mcp',
 ] as const;
 
 /** 从消费方源码文本中提取「引用了哪些内核符号名」 */

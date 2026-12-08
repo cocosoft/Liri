@@ -26,7 +26,7 @@ interface ServerInfo {
 async function getServers(): Promise<ServerInfo[]> {
   try {
     const { mcpConnectionManager } =
-      await import('@openliri/service/services/mcp/MCPConnectionManager');
+      await import('@openliri/mcp/MCPConnectionManager');
     const connections = mcpConnectionManager.getServers();
 
     return connections.map((conn: any) => ({
@@ -55,7 +55,7 @@ async function getServers(): Promise<ServerInfo[]> {
 async function getServerTools(serverName: string): Promise<string[]> {
   try {
     const { mcpConnectionManager } =
-      await import('@openliri/service/services/mcp/MCPConnectionManager');
+      await import('@openliri/mcp/MCPConnectionManager');
     const tools = mcpConnectionManager.getServerTools(serverName);
     return tools.map((t: any) => t.name);
   } catch {
@@ -167,7 +167,7 @@ const mcpCommand = {
    */
   async installServer(serverName: string) {
     try {
-      const { mcpSystem } = await import('@openliri/service/services/mcp');
+      const { mcpSystem } = await import('@openliri/mcp');
       if (!mcpSystem || !mcpSystem.marketplace) {
         return { success: false, message: 'MCP 市场服务未初始化' };
       }

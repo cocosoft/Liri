@@ -37,7 +37,6 @@
     "flows":    { "layer": "app", "description": "工作流引擎" },
     "workflow": { "layer": "app", "description": "工作流能力 seam 物理包（`packages/workflow`，2026-12-08 由 `app/src/modules/workflow` 迁入）：Provider 注册表 / 静态校验 / 拓扑排序 / 步骤配对账本 / run 记录装配 / 失败归因。各领域 Provider 注册、会话事件注入与 ModuleDefinitions 生命周期仍留 app" },
     "skills":   { "layer": "app", "description": "技能系统" },
-    "wizard":   { "layer": "app", "description": "配置向导" },
     "agent":    { "layer": "app", "description": "Agent 系统" },
     "ai":       { "layer": "app", "description": "AI 模型路由" },
     "models":   { "layer": "app", "description": "模型类型" },

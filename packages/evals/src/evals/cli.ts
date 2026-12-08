@@ -148,7 +148,7 @@ import type {
  */
 process.env[ENV_EVAL_BASH_LANDLOCK] = '1';
 
-/** CLI 输出（项目禁 console；与 WizardEngine/ProgressBar 一致走 stdout） */
+/** CLI 输出（项目禁 console；与 ProgressBar 一致走 stdout） */
 const out = (line = ''): void => void process.stdout.write(`${line}\n`);
 const err = (line: string): void => void process.stderr.write(`${line}\n`);
 

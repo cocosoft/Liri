@@ -14,7 +14,7 @@
  *   - 预算类 ⇒ `extra_attempt`（在既有 `retry` 上多给一次尝试；单次调用内的
  *     max_output 翻倍见 `TAORLoop` C1）；
  *   - 单步工具持续失败 ⇒ `replan`（既有 `recordEscalation` → 增量 replan，**降低计划粒度**）；
- *   - 供应商暂缓 ⇒ 无额外动作（`ai/policy` 的 failover 已换过供应商，走既有 retry 即可）。
+ *   - 供应商暂缓 ⇒ 无额外动作（供应商故障转移已由 modelRouter / provider 层完成，走既有 retry 即可）。
  */
 
 /** 失败分类（结构化；`unclassified` 表示未命中已知可恢复类） */

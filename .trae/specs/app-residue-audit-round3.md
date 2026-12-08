@@ -3,7 +3,7 @@
 
 # app 残留 / 重复审计（第三轮）：workflow 迁出后的复核与清理方案
 
-- **状态**：✅ **P0 / P3 已执行（2026-12-08）**；P1/P2 仍待评审 —— 审计读数与后续方案见下
+- **状态**：✅ **P0 / P1 / P3 已执行（2026-12-08）**；P2 仍待评审 —— 审计读数与后续方案见下
 - **前置**：第一轮 [app-residue-audit-and-cleanup.md](./app-residue-audit-and-cleanup.md)、第二轮 [app-residue-audit-round2.md](./app-residue-audit-round2.md)、workflow 已迁出为 `packages/workflow`（`e4bed14e7`）
 - **目标**：回答 ① app 内是否还有**未迁移**实现；② 是否存在**重复**；③ 给出可执行的清理方案。
 
@@ -66,7 +66,7 @@
 | 阶段 | 内容 | 风险 | 验收 |
 |---|---|---|---|
 | P0 | 删 5 个空目录（本地）；删 D1 `cli/exports.ts`；删 D2 `commands/builtin/index.ts` 并移除 `layer-exceptions.json#BRL-001` | 低 | `typecheck` + `lint:arch` + `lint:refs` 全绿；无新增基线 |
-| P1 | D3–D5（wizard / ai-policy / ToolExecutionOptimizer）：先摘导出与登记（`ModuleDefinitions` 的 wizard id 需同批判定），观察一个提交后再删实现 | 中 | 全量 `ci`；启动冒烟；`lint:critical-modules` / `lint:startup-graph` 不变 |
+| P1 | D3–D5（wizard / ai-policy / ToolExecutionOptimizer）：先摘导出与登记（`ModuleDefinitions` 的 wizard id 需同批判定），观察一个提交后再删实现 | 中 | ✅ 已执行（见 §10） |
 | P2 | D6/D7：逐项确认旧钩子引擎/旧 chat 服务是否被字符串或按名加载；确认后同 P1 两步删除 | 中高 | 全量 `ci`；钩子相关测试全绿 |
 | P3 | `knowledge` 下沉：先定义 `AIProviderPort`（embedding/modelRouter/aiService），再纯移动到 `packages/knowledge` | 高 | ✅ 已执行（见 §9） |
 
@@ -146,3 +146,22 @@ Grep "class (MCPConnectionManager|MCPToolBridge|MCPServerManager|MCPMarketplace|
 `lint:state-ratchet` / `lint:invariants` / `lint:kernel-api` / `lint:startup-graph`（129 未增长）/
 `lint:tool-schema`（77 工具全覆盖）/ `lint:permission-single-source` / `lint:fix-evidence` /
 `lint:evidence-views-drift` / `check:circular` 全绿。
+
+---
+
+## 10. 实施记录：P1（D3–D5，2026-12-08）
+
+**两步删除（CD05）**
+
+1. **先摘入口**（`8091857ba`）：移除 `wizard` 的全部登记 —— `MODULE_DEFINITIONS`、
+   `MODULE_INITIALIZATION_ORDER`、`LazyModuleStrategy`（含 `PURE_ACCOUNTING_ON_DEMAND_MODULES`），
+   并修正两处计数断言（`moduleTiering.test.ts` 17→16、`DIContainerIntegration.test.ts` 71→70）；
+   观察：`test:guarded` **15693 pass / 0 fail**。
+2. **再删实现**：删除 `app/src/wizard/WizardEngine.ts`（571 行）、
+   `app/src/ai/policy/index.ts`（382 行）、`app/src/tools/ToolExecutionOptimizer.ts`（469 行）
+   与两个空目录；同步移除 `modules-to-layers` 的 `wizard` 键、state-literal 基线的
+   `ai/policy/index.ts` 条目，并订正两处提及已删实现的注释。
+
+**CD01–CD06 核查**：三者均为 0 静态/动态/字符串消费者（wizard 仅有元数据登记，无实现注册；
+ai/policy 仅 1 处注释提及；optimizer 无引用且无 CLI main 守卫）；不属 `code-deletion.md` §2
+关键模块白名单；删除落在独立提交，可按提交 revert。

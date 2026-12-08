@@ -98,6 +98,75 @@ describe('技能质量分析', () => {
     expect(aggregate.avgToolCalls).toBe(1.5);
     expect(aggregate.toolSuccessRate).toBeCloseTo(2 / 3, 5);
     expect(aggregate.reworkCount).toBe(0);
+    // 两次都没有验收动作 ⇒ 未过验收 2 次（2026-12-08）
+    expect(aggregate.unverifiedCount).toBe(2);
+  });
+
+  it('doc-workflow 未过验收可被识别（missing）', () => {
+    const report = analyzeSkillSessionQuality('sess-4', [
+      USER(),
+      skillCall('s1', 'doc-workflow'),
+      toolCall('c1', 'doc_generate', { type: 'pptx' }),
+      toolResult('c1'),
+      USER(),
+    ]);
+    expect(report.invocations[0]!.verification).toBe('missing');
+    expect(report.invocations[0]!.trigger).toBe('run');
+    expect(report.bySkill[0]!.unverifiedCount).toBe(1);
+  });
+
+  it('view 驱动的 doc-workflow 也纳入验收识别（trigger=view）', () => {
+    const report = analyzeSkillSessionQuality('sess-7', [
+      USER(),
+      skillCall('s1', 'doc-workflow', 'view'),
+      toolCall('c1', 'doc_generate', { type: 'pptx' }),
+      toolResult('c1'),
+      USER(),
+    ]);
+    expect(report.invocations).toHaveLength(1);
+    expect(report.invocations[0]!.trigger).toBe('view');
+    expect(report.invocations[0]!.verification).toBe('missing');
+  });
+
+  it('非验收要求技能的 view 不单独计入执行', () => {
+    const report = analyzeSkillSessionQuality('sess-8', [
+      USER(),
+      skillCall('s1', 'office-inventory', 'view'),
+      USER(),
+    ]);
+    expect(report.invocations).toHaveLength(0);
+  });
+
+  it('执行验收后标记 ran；非工作流技能为 n/a', () => {
+    const report = analyzeSkillSessionQuality('sess-5', [
+      USER(),
+      skillCall('s1', 'office-generate'),
+      toolCall('c1', 'doc_generate', { type: 'pptx' }),
+      toolResult('c1'),
+      toolCall('c2', 'skill', { op: 'view', name: 'office-verify' }),
+      toolResult('c2'),
+      USER(),
+      skillCall('s2', 'office-verify'),
+      USER(),
+    ]);
+    expect(report.invocations[0]!.verification).toBe('ran');
+    expect(report.invocations[1]!.verification).toBe('n/a');
+    const aggregate = report.bySkill.find(
+      (item) => item.skillName === 'office-generate'
+    )!;
+    expect(aggregate.unverifiedCount).toBe(0);
+  });
+
+  it('bash 验收命令也计入 ran（soffice / officecli 等）', () => {
+    const report = analyzeSkillSessionQuality('sess-6', [
+      USER(),
+      skillCall('s1', 'doc-workflow'),
+      toolCall('c1', 'bash', { command: 'soffice --version' }),
+      toolResult('c1', true),
+      USER(),
+    ]);
+    expect(report.invocations[0]!.verification).toBe('ran');
+    expect(report.bySkill[0]!.unverifiedCount).toBe(0);
   });
 
   it('无工具调用时成功率为 null（不伪造 0）', () => {

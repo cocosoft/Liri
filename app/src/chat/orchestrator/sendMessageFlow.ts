@@ -711,7 +711,11 @@ export function buildAssistantMessage(
   assistantMessageContent = stripThinkResponseTags(
     ensureThinkResponseTags(assistantMessageContent)
   );
-  const explorationStripped = stripBareExploration(assistantMessageContent);
+  // 2026-12-08：仅当本轮有工具调用时剥离裸探索段；纯文本最终回答不得被内容正则误删。
+  const explorationStripped =
+    (response.tool_calls?.length ?? 0) > 0
+      ? stripBareExploration(assistantMessageContent)
+      : assistantMessageContent;
   const scrubber = new StreamingToolCallScrubber();
   const scrubbed = scrubber.scrub({
     content: explorationStripped,

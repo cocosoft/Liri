@@ -100,13 +100,6 @@
       "note": "G6（2026-11-22 静态取证）：app/src/agent/** 无任何授权原语；该链唯一生产入口 AgentUIManager.sendCommand 全仓无调用方，MultiSourceAgentManager.checkAgentHealth 仅健康探针。当前不可达；接入前必须先补授权（默认工具集含 command/file_write）。"
     },
     {
-      "file": "src/agent/ToolCallBatch.ts",
-      "status": "unreachable",
-      "authorizedBy": null,
-      "occurrences": 1,
-      "note": "G6：全仓无 `new ToolCallBatch`；仅 index 再导出，无生产调用方。接入前必须补授权（且它直接调 BaseTool.execute，绕过 checkPermissions）。"
-    },
-    {
       "file": "src/agent/strategies/agentStrategy.ts",
       "status": "unreachable",
       "authorizedBy": null,

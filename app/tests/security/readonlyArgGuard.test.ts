@@ -123,7 +123,10 @@ describe('消费方同口径：checkBashAllowlist / isReadOnlyBashCommand', () =
     expect(isReadOnlyBashCommand('git log --oneline | head -3')).toBe(true);
     expect(isReadOnlyBashCommand('cat a.txt && dir /b')).toBe(true);
     // 2026-12-07：`date /t & time /t` 两段都是只读显示命令（此前 time 未登记 ⇒ 误 ask）
-    expect(isReadOnlyBashCommand('date /t & time /t')).toBe(true);
+    // `/t` 是 Windows 专用显示形态（POSIX 的 `time <cmd>` 会执行命令）⇒ 仅 Windows 断言。
+    if (process.platform === 'win32') {
+      expect(isReadOnlyBashCommand('date /t & time /t')).toBe(true);
+    }
     // 良性重定向剥离后再判（与 checkBashAllowlist 同口径）
     expect(isReadOnlyBashCommand('node -v 2>nul')).toBe(true);
   });

@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, afterAll } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/Tool';
@@ -62,7 +62,10 @@ describe('P1-2：Worktree 工具按 context cwd 操作仓库', () => {
       const worktreePath = entered.data?.worktree_path ?? '';
       // 2026-12-08：落点统一为 <gitRoot>/../worktrees/<slug>（与 WorkspaceGit/Pruner 同域）
       expect(basename(worktreePath)).toBe(slug);
-      expect(dirname(worktreePath)).toBe(join(base, 'worktrees'));
+      // Windows CI 的 tmpdir 是 8.3 短名（RUNNER~1），实现返回的是长名 ⇒ 两侧都归一后比较
+      expect(realpathSync.native(dirname(worktreePath))).toBe(
+        realpathSync.native(join(base, 'worktrees'))
+      );
 
       const exited = await new ExitWorktreeTool().execute(
         { slug, remove: true },

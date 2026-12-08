@@ -15,6 +15,8 @@ import {
   isUnconditionallyDeniedBashCommand,
 } from '@openliri/infra/security/BashSecurityAnalyzer';
 
+const win = process.platform === 'win32';
+
 describe('checkCompoundReadOnly：正向（全段只读）', () => {
   it('cd + dir 串联', () => {
     const v = checkCompoundReadOnly(
@@ -400,11 +402,15 @@ describe('G5（2026-11-03）：Bash 侧拒绝必须自带「等价单条写法�
     expect(v.reason).not.toContain('D:PythonPython313');
   });
 
-  it('Windows 路径 + 非只读段 ⇒ 转人工审批（不再结构风险硬拒）', () => {
-    const r = analyzer.analyze('C:\\Windows\\System32\\cmd.exe /c dir; dir');
-    expect(r.behavior).toBe('ask');
-    expect(r.message ?? '').toContain('cmd.exe');
-  });
+  // Windows 专用：`C:\...` 路径语义在 POSIX 上不同（analyzer 按进程平台解析）
+  it.skipIf(!win)(
+    'Windows 路径 + 非只读段 ⇒ 转人工审批（不再结构风险硬拒）',
+    () => {
+      const r = analyzer.analyze('C:\\Windows\\System32\\cmd.exe /c dir; dir');
+      expect(r.behavior).toBe('ask');
+      expect(r.message ?? '').toContain('cmd.exe');
+    }
+  );
 });
 
 // ─── P1-3（2026-11-06，审批/熔断根因簇）：丢弃型重定向不得让单条命令落入"复合"硬拒 ───

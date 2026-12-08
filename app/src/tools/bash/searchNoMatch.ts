@@ -238,6 +238,16 @@ function expandEnvVars(raw: string): string | undefined {
 }
 
 /**
+ * `findstr` 的 `/开关`（如 `/n`、`/c:"x"`）。
+ *
+ * POSIX 绝对路径同样以 `/` 开头（`/tmp/.../tests/*.mjs`）⇒ 不能只看首字符；
+ * 开关形态是「`/字母…` 且其后不再出现路径分隔符」（`:` 后的参数字段除外）。
+ */
+function isFindstrSwitchToken(token: string): boolean {
+  return /^\/[A-Za-z]+(?:[:=][^/\\]*)?$/.test(token);
+}
+
+/**
  * 末段检索命令是否指向**真实存在的文件**（供 `isSearchNoMatch` 的无管道判据使用）。
  *
  * 解析口径：跳过 `findstr` 的 `/开关`、`grep` 族的 `-开关`；参数先展开环境变量；
@@ -258,7 +268,7 @@ export function hasExistingSearchFileTarget(
   for (const raw of parsed.args) {
     const quoted = raw.replace(/^["']|["']$/g, '');
     if (!quoted) continue;
-    if (parsed.first === 'findstr' && /^\/[A-Za-z]/.test(quoted)) continue;
+    if (parsed.first === 'findstr' && isFindstrSwitchToken(quoted)) continue;
     if (quoted.startsWith('-')) continue;
     const expanded = expandEnvVars(quoted);
     if (!expanded) continue;

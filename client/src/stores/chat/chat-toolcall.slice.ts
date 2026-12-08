@@ -23,6 +23,10 @@ import { createLogger } from "@/utils/logger";
 import { resolveApprovalFlags } from "./chat-message-shared";
 // 状态块 statusType 契约（CS02）：判据的单一事实来源，双端共用
 import { isTransientStatusType, STATUS_TYPE } from "@shared/types";
+import {
+  computeNarrationFold,
+  MAX_NARRATION_CHARS,
+} from "@/utils/chatMessageFold";
 
 const logger = createLogger("stores:chat:toolcall");
 
@@ -1485,19 +1489,22 @@ export function reorderExplorationBlocks(
 ): MessageBlock[] {
   // 2026-12-08：仅当消息确有工具调用时才抽离探索段。纯文本回答没有"工具过程叙述"，
   // 任何内容正则判定都可能把正文抽进折叠的思考块（真机 session_mwimnz3w19d293532a）。
-  const lastToolCallIndex = blocks.reduce(
-    (acc, b, idx) => (b.type === "tool_call" ? idx : acc),
-    -1,
-  );
-  if (lastToolCallIndex < 0) return blocks;
+  const fold = computeNarrationFold(blocks);
+  if (fold.lastToolCallIndex < 0) return blocks;
   const result: MessageBlock[] = [];
   blocks.forEach((block, idx) => {
-    // 最后一次工具调用之后的正文是**最终答案**，不是探索段（与 isNarrationText 同口径）。
+    // 2026-12-09（session_mxene16h360a2fef4b Q2）：与渲染层 `isNarrationText` 共用
+    // 同一组保护 —— `pinned` 块永不折叠、长正文（> MAX_NARRATION_CHARS）不当作旁白。
+    // 本函数会**改写 blocks 并落盘**，漏掉保护即构成二次损伤，故阈值必须复用单一事实源。
+    // 注意：这里**不**复用 `idx < lastTextIndex` —— 本函数只把旁白句拆进 thinking，
+    // 正文仍以 `text` 保留；渲染层是「整块折叠」才需要"后面还有正文"。
     if (
-      idx < lastToolCallIndex &&
+      idx < fold.lastToolCallIndex &&
       block.type === "text" &&
+      block.pinned !== true &&
       typeof block.content === "string" &&
-      block.content.length > 0
+      block.content.trim().length > 0 &&
+      block.content.trim().length <= MAX_NARRATION_CHARS
     ) {
       const { thinking, text } = splitBareExploration(block.content);
       if (thinking.length > 0 && text.length > 0) {

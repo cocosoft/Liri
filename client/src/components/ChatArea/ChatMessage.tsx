@@ -32,7 +32,7 @@ import {
 } from "./messageBoundaryTags";
 import { getBodyContent, hashString } from "./chatMessageText";
 // 2026-12-08：过程旁白折叠判据外移（守 lint:size 的 2000 行上限）
-import { computeNarrationFold, isNarrationText } from "./chatMessageFold";
+import { computeNarrationFold, isNarrationText } from "@/utils/chatMessageFold";
 // P0-4（2026-11-05）：后台任务消息标记（与导出侧共用同一读取实现）
 import { readTaskMessageTag } from "../../utils/taskMessageTag";
 // P0-5（2026-11-05）：终止原因 → 可见提示（未知原因兜底，不再静默）

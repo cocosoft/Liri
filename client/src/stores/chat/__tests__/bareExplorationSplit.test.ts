@@ -59,4 +59,33 @@ describe("reorderExplorationBlocks — 纯文本回答不抽离", () => {
     expect(text).toContain("实现正确");
     expect(text).not.toContain("让我先看一下文件");
   });
+
+  // 2026-12-09（session_mxene16h360a2fef4b Q2）：Store 层会改写 blocks 并落盘，
+  // 必须与渲染层 `isNarrationText` 共用 `pinned` / 长度上限保护，否则形成二次损伤。
+  it("pinned 块永不抽离（渲染层承诺「永不折叠」的块不得被落盘改写）", () => {
+    const content = "让我先看一下文件。\n\n## 结论\n\n实现正确。";
+    const pinned: MessageBlock = { ...textBlock(content), pinned: true };
+
+    const out = reorderExplorationBlocks([pinned, toolCallBlock()]);
+
+    expect(out.some((b) => b.type === "thinking")).toBe(false);
+    const text = out
+      .filter((b) => b.type === "text")
+      .map((b) => b.content)
+      .join("");
+    expect(text).toBe(content);
+  });
+
+  it("长正文（> 200 字）整体保留，不把开头旁白抽进 thinking", () => {
+    const content = "让我先看一下文件。\n\n" + "这是正文内容。".repeat(40);
+
+    const out = reorderExplorationBlocks([textBlock(content), toolCallBlock()]);
+
+    expect(out.some((b) => b.type === "thinking")).toBe(false);
+    const text = out
+      .filter((b) => b.type === "text")
+      .map((b) => b.content)
+      .join("");
+    expect(text).toBe(content);
+  });
 });

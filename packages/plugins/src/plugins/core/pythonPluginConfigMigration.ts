@@ -13,7 +13,7 @@
  * 纯逻辑 + 可控 IO（路径由调用方传入）⇒ 可直接单测，不需要 spawn Python。
  */
 import { existsSync, readFileSync, renameSync } from 'node:fs';
-import type { PluginConfigPort } from '@openliri/plugins/host/pluginConfigPort';
+import type { PluginConfigPort } from '../host/pluginConfigPort';
 
 /** 迁移结论（调用方据此记日志；`schema-rejected`/`invalid` 都保留旧文件） */
 export type LegacyConfigMigrationStatus =

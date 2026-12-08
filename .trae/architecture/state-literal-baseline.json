@@ -598,7 +598,6 @@
       "app/src/agent/AgentTelemetry.ts",
       "app/src/agent/display/index.ts",
       "app/src/agent/events/OrchestrationEvents.ts",
-      "app/src/agent/managers/PluginLoader.ts",
       "app/src/agent/remote/RemoteAgentExecutor.ts",
       "app/src/agent/remote/types.ts",
       "app/src/agent/ResultClassifier.ts",
@@ -1056,8 +1055,6 @@
       "packages/plugins/src/plugins/core/PluginLoader.ts",
       "packages/plugins/src/plugins/core/PluginStateMapper.ts",
       "packages/plugins/src/plugins/core/SdkPluginAdapter.ts",
-      "packages/plugins/src/plugins/host/pluginHostEntry.ts",
-      "packages/plugins/src/plugins/host/PluginHostSupervisor.ts",
       "packages/plugins/src/plugins/host/pluginToolRuntimePort.ts",
       "packages/plugins/src/plugins/hotload/PluginHotloadManager.ts",
       "packages/plugins/src/plugins/provider/ProviderRuntime.ts",
@@ -2487,8 +2484,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2026-12-08 office/plugins/mcp 迁包：状态词汇出现点路径随迁包重定位，出现次数不变",
-  "generatedAt": "2026-12-08T04:12:34.061Z",
+  "reason": "2026-12-08 清理：agent/managers/PluginLoader.ts 已删除（零消费者）⇒ 移除其基线条目（防幽灵台账）；pluginHostEntry/PluginHostSupervisor 作为状态机事实源纳入白名单，其 error 字面量不再计为消费点",
+  "generatedAt": "2026-12-08T07:06:06.407Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

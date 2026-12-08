@@ -90,7 +90,9 @@ function normalizePathForCompare(p: string): string {
  *
  * @returns 分区结果：parallel 安全并行组，sequential 需逐个串行的组
  */
-export function partitionToolCalls(calls: PartitionableToolCall[]): PartitionedCalls {
+export function partitionToolCalls(
+  calls: PartitionableToolCall[]
+): PartitionedCalls {
   if (calls.length <= 1) {
     return { parallel: calls, sequential: [] };
   }

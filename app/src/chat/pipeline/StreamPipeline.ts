@@ -625,7 +625,11 @@ export class StreamPipeline {
     );
     const stripped = stripThinkResponseTags(repaired);
     // P0 修复：剥离"裸探索段"（模型未走 thinking 通道、直接泄漏进正文的工具过程叙述）
-    const explorationStripped = stripBareExploration(stripped);
+    // 2026-12-08：仅当本轮有工具调用时剥离；纯文本最终回答不得被内容正则误删。
+    const explorationStripped =
+      (this.ctx.finalResponse?.tool_calls?.length ?? 0) > 0
+        ? stripBareExploration(stripped)
+        : stripped;
     const scrubber = new StreamingToolCallScrubber();
     const scrubbed = scrubber.scrub({
       content: explorationStripped,

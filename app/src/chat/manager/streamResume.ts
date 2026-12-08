@@ -817,9 +817,13 @@ export class ChatStreamResume {
       const assistantMessage =
         loopMessage ??
         deps.messageService.createAssistantMessage(
-          stripBareExploration(
-            stripThinkResponseTags(repairImageUrls(accumulatedContent))
-          ),
+          // 2026-12-08：异常回退路径仅在确有工具调用事件时剥离裸探索段；
+          // 无法确认有工具调用时保留原文，避免误删最终回答。
+          toolCallEventsWritten > 0
+            ? stripBareExploration(
+                stripThinkResponseTags(repairImageUrls(accumulatedContent))
+              )
+            : stripThinkResponseTags(repairImageUrls(accumulatedContent)),
           { sessionId }
         );
       assistantMessage.sessionId = sessionId;

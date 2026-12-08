@@ -704,7 +704,11 @@ export class ReActToolLoop extends ReActLoop<
     }
 
     // D. 对齐旧类 _prepareNextRound：清洗叙述 + tool_calls metadata + 助手消息落盘
-    const repairedContent = stripBareExploration(cleanContent);
+    // 2026-12-08：只在**本轮确有工具调用**时剥离裸探索段。纯文本轮是最终回答，
+    // 任何"探索句"判定都可能误删正文（真机 session_mwimnz3w19d293532a：0 工具调用的
+    // 幂等回答被删掉 3 句结论）。
+    const repairedContent =
+      toolCalls.length > 0 ? stripBareExploration(cleanContent) : cleanContent;
     const resp = response as unknown as {
       finishReason?: string;
       stop_reason?: string;

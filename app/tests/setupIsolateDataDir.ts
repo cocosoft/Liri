@@ -36,12 +36,33 @@
  * 仅在"变量已缺失"时补回默认值，既修复删除泄漏，又不覆盖用例显式设置的值。
  */
 import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
 import { beforeEach } from 'bun:test';
+import {
+  getUserDataDirOverride,
+  setUserDataDirOverride,
+} from '@openliri/infra/environment';
 
 const KEY = 'LIRI_HOME';
 const PREFIX = 'liri-test-home-';
+/** 真实用户根：测试绝不允许路径解析落在这里 */
+const REAL_HOME = join(homedir(), '.pyapp');
+
+/** override 是否指向真实用户根（Windows 大小写不敏感） */
+function isRealHomePath(dir: string): boolean {
+  const normalized = resolve(dir).toLowerCase();
+  const real = REAL_HOME.toLowerCase();
+  return normalized === real || normalized.startsWith(real + sep);
+}
+
+/** 清掉被 preload/前置用例设成真实根的 override（保留用例自己的临时目录） */
+function resetRealOverride(): void {
+  const override = getUserDataDirOverride();
+  if (override && isRealHomePath(override)) {
+    setUserDataDirOverride(null);
+  }
+}
 
 /**
  * 兜底清扫：删除**上一轮遗留**的同前缀临时 home（实测 `bun test` worker 终止时
@@ -71,13 +92,18 @@ sweepStaleHomes();
 
 const tempHome = mkdtempSync(join(tmpdir(), PREFIX));
 
-// 幂等：CI / 开发者显式指定了用户级根时尊重之（与 setupIsolateSecurityAudit 同口径）
-if (!process.env[KEY]?.trim()) {
-  process.env[KEY] = tempHome;
-}
+// 2026-12-08 修复隔离失效：不再"已设则尊重"。
+// 真机 `session_mxene16h360a2fef4b`：开发机 `LIRI_HOME=C:\Users\csdnc\.pyapp`
+// 被 preload 当成显式配置保留 ⇒ 测试直接解析到真实根，隔离形同虚设。
+// 测试进程必须无条件指向临时 home；用例内部的显式临时目录（override /
+// LIRI_DATA_DIR）仍按原优先级生效。
+process.env[KEY] = tempHome;
+resetRealOverride();
 
 beforeEach(() => {
-  // 只补"被 afterAll 删掉"的默认值；用例自己设的临时目录保持不动
+  // 兜底：清掉被其他 preload / 前置用例设成真实根的 override；
+  // 只补"被 afterAll 删掉"的默认值，用例自己设的临时目录保持不动。
+  resetRealOverride();
   if (!process.env[KEY]?.trim()) {
     process.env[KEY] = tempHome;
   }

@@ -14,14 +14,14 @@ import { join } from 'node:path';
 import {
   ScheduleHook,
   type CalendarNoticeSink,
-} from '../../src/modules/calendar/ScheduleHook';
-import { AIScheduleIndex } from '../../src/modules/calendar/AIScheduleIndex';
+} from '@openliri/office/calendar/ScheduleHook';
+import { AIScheduleIndex } from '@openliri/office/calendar/AIScheduleIndex';
 import {
   CalendarEvents,
   getCalendarEventBus,
   type CalendarEventCreatedPayload,
   type CalendarEventUpdatedPayload,
-} from '../../src/modules/calendar/CalendarEventBus';
+} from '@openliri/office/calendar/CalendarEventBus';
 import { CronJobStore } from '../../src/tasks/cron/CronJobStore';
 
 const MINUTE = 60 * 1000;

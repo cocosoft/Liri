@@ -19,21 +19,28 @@ function read(rel: string): string {
 }
 
 describe('T25-02 补：Cron/日历装配按身份取库', () => {
-  it('ScheduleHook 用 resolveTenantDbPath 构造 CronJobStore / AIScheduleIndex', () => {
-    const src = read('../../src/modules/calendar/ScheduleHook.ts');
-    expect(src).toContain('resolveTenantDbPath');
-    expect(src).toContain('new CronJobStore(resolveTenantDbPath())');
-    expect(src).toContain('new AIScheduleIndex(resolveTenantDbPath())');
-    expect(src).not.toContain('new CronJobStore(resolveDbPath())');
-    expect(src).not.toContain('new AIScheduleIndex(resolveDbPath())');
+  it('app 装配点（CalendarModule / officeHandlers）用 resolveTenantDbPath 构造 CronJobStore', () => {
+    for (const rel of [
+      '../../src/modules/calendar/CalendarModule.ts',
+      '../../src/modules/doc/api/officeHandlers.ts',
+    ]) {
+      const src = read(rel);
+      expect(src).toContain('resolveTenantDbPath');
+      expect(src).toContain('new CronJobStore(resolveTenantDbPath())');
+      expect(src).not.toContain('new CronJobStore(resolveDbPath())');
+    }
   });
 
-  it('CalendarMerger 同口径', () => {
-    const src = read('../../src/modules/calendar/CalendarMerger.ts');
-    expect(src).toContain('new CronJobStore(resolveTenantDbPath())');
-    expect(src).toContain('new AIScheduleIndex(resolveTenantDbPath())');
-    expect(src).not.toContain('new CronJobStore(resolveDbPath())');
-    expect(src).not.toContain('new AIScheduleIndex(resolveDbPath())');
+  it('包内（ScheduleHook / CalendarMerger）只经端口用库，且 AI 索引按身份取库', () => {
+    for (const rel of [
+      '../../../packages/office/src/office/calendar/ScheduleHook.ts',
+      '../../../packages/office/src/office/calendar/CalendarMerger.ts',
+    ]) {
+      const src = read(rel);
+      expect(src).toContain('new AIScheduleIndex(resolveTenantDbPath())');
+      expect(src).not.toContain('new AIScheduleIndex(resolveDbPath())');
+      expect(src).not.toContain('new CronJobStore(');
+    }
   });
 
   it('domainSnapshotOps 的 Cron 句柄工厂按身份取库', () => {

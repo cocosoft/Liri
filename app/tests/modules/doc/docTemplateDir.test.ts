@@ -25,7 +25,7 @@ import { join } from 'path';
 import {
   TemplateEngine,
   resolveDocTemplateDir,
-} from '../../../src/modules/doc/template/TemplateEngine.js';
+} from '@openliri/office/doc/template/TemplateEngine.js';
 
 const tempDirs: string[] = [];
 

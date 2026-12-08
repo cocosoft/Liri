@@ -5,9 +5,9 @@
  */
 
 import { Logger, LogLevel } from '@openliri/infra/monitoring';
-import type { EmailSendArgs, EmailSendResult } from '@modules/mail/types';
+import type { EmailSendArgs, EmailSendResult } from '../mail/types';
 import { EmailConfigService } from './EmailConfigService';
-import type { EmailAccount } from '@modules/mail/types';
+import type { EmailAccount } from '../mail/types';
 import { resolvePlainPassword } from './crypto';
 import { resolveAttachmentsDir } from '@openliri/infra/environment';
 

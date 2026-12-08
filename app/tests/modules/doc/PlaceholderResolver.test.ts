@@ -14,7 +14,7 @@ import {
   replacePlaceholders,
   deduplicatePlaceholders,
   buildPlaceholderText,
-} from '../../../src/modules/doc/placeholder/PlaceholderResolver';
+} from '@openliri/office/doc/placeholder/PlaceholderResolver';
 
 describe('PlaceholderResolver', () => {
   // ─── parsePlaceholders ────────────────────────────────

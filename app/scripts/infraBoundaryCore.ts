@@ -137,7 +137,13 @@ export type BoundaryRule =
   // I 档（2026-11-23）：tool-mcp 物理包（`packages/tool-mcp`）边界专用号
   | 'R40'
   // J 档（2026-11-23）：tool-web 物理包（`packages/tool-web`）边界专用号
-  | 'R41';
+  | 'R41'
+  // 2026-12-08：office 业务包（`packages/office`）边界专用号
+  | 'R42'
+  // 2026-12-08：plugins 运行时包（`packages/plugins`）边界专用号
+  | 'R43'
+  // 2026-12-08：mcp 标准层包（`packages/mcp`）边界专用号
+  | 'R44';
 
 /** 单条规则的检查结论 */
 export interface BoundaryReport {
@@ -965,23 +971,32 @@ export function compareInfraPackageBoundary(
     }
   }
 
-  const aliasPrefix = `@openliri/${pkgName}/`;
+  // 2026-12-08：若**包名本身**已登记层（tool-agent / office / plugins 等），
+  // `@openliri/<pkg>/sub/...` 一律按该包判定；否则（如 `infra` 本身不在模块表）
+  // 退回取子路径首段（`@openliri/infra/monitoring` ⇒ `monitoring`）。
+  const aliasPrefix = `@openliri/${pkgName}`;
+  const packageItselfRegistered = input.layerOf.has(pkgName);
   for (const file of input.appFiles) {
     for (const ref of parseFileImports(file)) {
-      if (!ref.specifier.startsWith(aliasPrefix)) continue;
+      const spec = ref.specifier;
+      if (spec !== aliasPrefix && !spec.startsWith(`${aliasPrefix}/`)) continue;
       checked += 1;
-      const target = ref.specifier.slice(aliasPrefix.length).split('/')[0] ?? '';
+      const sub = spec === aliasPrefix ? '' : spec.slice(aliasPrefix.length + 1);
+      const target = packageItselfRegistered
+        ? pkgName
+        : (sub.split('/')[0] ?? '');
+      if (!target) continue;
       const targetLayer = input.layerOf.get(target);
       if (targetLayer !== pkgLayer) {
         violations.push(
-          `${file.path}:${ref.line} ${aliasPrefix}${target} 未登记为 ${pkgLayer}（实际：${targetLayer ?? '未登记'}）`
+          `${file.path}:${ref.line} ${spec} 所属包未登记为 ${pkgLayer}（实际：${targetLayer ?? '未登记'}）`
         );
         continue;
       }
       const importerModule = file.path.split('/')[0] ?? '';
       if (input.layerOf.get(importerModule) === 'core') {
         violations.push(
-          `${file.path}:${ref.line} core 层不得依赖 ${pkgName} 包（${aliasPrefix}${target}）`
+          `${file.path}:${ref.line} core 层不得依赖 ${pkgName} 包（${spec}）`
         );
       }
     }

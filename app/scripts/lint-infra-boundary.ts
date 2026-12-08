@@ -355,6 +355,30 @@ const TOOL_MCP_PACKAGE_SRC = process.env['TOOL_MCP_PACKAGE_SRC']
 const TOOL_WEB_PACKAGE_SRC = process.env['TOOL_WEB_PACKAGE_SRC']
   ? resolve(process.env['TOOL_WEB_PACKAGE_SRC'])
   : join(REPO_ROOT, 'packages', 'tool-web', 'src');
+/**
+ * 2026-12-08：office 业务包根（R42 扫描面）。
+ *
+ * 层归属仍是 app（`modules-to-layers.json`），与前述 app 层包同口径。
+ */
+const OFFICE_PACKAGE_SRC = process.env['OFFICE_PACKAGE_SRC']
+  ? resolve(process.env['OFFICE_PACKAGE_SRC'])
+  : join(REPO_ROOT, 'packages', 'office', 'src');
+/**
+ * 2026-12-08：plugins 运行时包根（R43 扫描面）。
+ *
+ * 层归属 app（`modules-to-layers.json`）；`bundled/` 与 PluginSystem 装配仍留 app。
+ */
+const PLUGINS_PACKAGE_SRC = process.env['PLUGINS_PACKAGE_SRC']
+  ? resolve(process.env['PLUGINS_PACKAGE_SRC'])
+  : join(REPO_ROOT, 'packages', 'plugins', 'src');
+/**
+ * 2026-12-08：mcp 标准层包根（R44 扫描面）。
+ *
+ * 层归属 service（`modules-to-layers.json`）；增强层 `packages/service/src/mcp` 与 app 装配仍留原处。
+ */
+const MCP_PACKAGE_SRC = process.env['MCP_PACKAGE_SRC']
+  ? resolve(process.env['MCP_PACKAGE_SRC'])
+  : join(REPO_ROOT, 'packages', 'mcp', 'src');
 const LAYERS_FILE = process.env['INFRA_LAYERS']
   ? resolve(process.env['INFRA_LAYERS'])
   : join(REPO_ROOT, 'scripts', 'modules-to-layers.json');
@@ -888,6 +912,30 @@ function main(): number {
     collect(TOOL_WEB_PACKAGE_SRC, toolWebPackageFiles, TOOL_WEB_PACKAGE_SRC);
   }
 
+  // R42 扫描面：office 业务包（2026-12-08；未建包时为空数组）
+  const officePackageFiles: SourceFile[] = [];
+  if (
+    existsSync(OFFICE_PACKAGE_SRC) &&
+    statSync(OFFICE_PACKAGE_SRC).isDirectory()
+  ) {
+    collect(OFFICE_PACKAGE_SRC, officePackageFiles, OFFICE_PACKAGE_SRC);
+  }
+
+  // R43 扫描面：plugins 运行时包（2026-12-08；未建包时为空数组）
+  const pluginsPackageFiles: SourceFile[] = [];
+  if (
+    existsSync(PLUGINS_PACKAGE_SRC) &&
+    statSync(PLUGINS_PACKAGE_SRC).isDirectory()
+  ) {
+    collect(PLUGINS_PACKAGE_SRC, pluginsPackageFiles, PLUGINS_PACKAGE_SRC);
+  }
+
+  // R44 扫描面：mcp 标准层包（2026-12-08；未建包时为空数组）
+  const mcpPackageFiles: SourceFile[] = [];
+  if (existsSync(MCP_PACKAGE_SRC) && statSync(MCP_PACKAGE_SRC).isDirectory()) {
+    collect(MCP_PACKAGE_SRC, mcpPackageFiles, MCP_PACKAGE_SRC);
+  }
+
   const commonFiles = infraFiles.filter((f) => f.path.startsWith('common/'));
   const utilsFiles = infraFiles.filter((f) => f.path.startsWith('utils/'));
 
@@ -1219,13 +1267,40 @@ function main(): number {
       packageLayer: 'app',
       forbiddenLayers: APP_LAYER_PACKAGE_FORBIDDEN_TARGET_LAYERS,
     }),
+    compareInfraPackageBoundary({
+      packageFiles: officePackageFiles,
+      appFiles: allSrcFiles,
+      layerOf: layers,
+      rule: 'R42',
+      packageName: 'office',
+      packageLayer: 'app',
+      forbiddenLayers: APP_LAYER_PACKAGE_FORBIDDEN_TARGET_LAYERS,
+    }),
+    compareInfraPackageBoundary({
+      packageFiles: pluginsPackageFiles,
+      appFiles: allSrcFiles,
+      layerOf: layers,
+      rule: 'R43',
+      packageName: 'plugins',
+      packageLayer: 'app',
+      forbiddenLayers: APP_LAYER_PACKAGE_FORBIDDEN_TARGET_LAYERS,
+    }),
+    compareInfraPackageBoundary({
+      packageFiles: mcpPackageFiles,
+      appFiles: allSrcFiles,
+      layerOf: layers,
+      rule: 'R44',
+      packageName: 'mcp',
+      packageLayer: 'service',
+      forbiddenLayers: SERVICE_FORBIDDEN_TARGET_LAYERS,
+    }),
     compareInfraCycles(
       findInfraCycleMembers(buildInfraEdges(infraFiles), infraModules),
       loadCycleBaseline()
     ),
   ];
 
-  console.log('=== infra 层边界契约门禁（R1–R41）===');
+  console.log('=== infra 层边界契约门禁（R1–R44）===');
   console.log(
     `infra 模块 ${infraModules.length} 个（无目录 ${missing.length}）· 生产源文件 ${infraFiles.length} 个` +
       ` · common ${commonFiles.length} / utils ${utilsFiles.length}` +
@@ -1251,7 +1326,7 @@ function main(): number {
     );
     return 1;
   }
-  console.log('\n✅ 合规（R1–R41 无未登记违规）');
+  console.log('\n✅ 合规（R1–R44 无未登记违规）');
   return 0;
 }
 

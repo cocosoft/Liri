@@ -4,10 +4,12 @@
  */
 
 import type http from 'http';
-import type { EmailAccount } from '../../mail/types';
+import type { EmailAccount } from '@openliri/office/mail/types';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { handleError } from '@openliri/infra/error/handleError';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
+import { resolveTenantDbPath } from '@openliri/infra/environment';
+import { CronJobStore } from '@modules/tasks';
 
 const logger = getLogger('doc:api');
 
@@ -136,7 +138,7 @@ export async function handleOfficeCLIStatus(
 ): Promise<void> {
   try {
     const { officeCliInstallService } =
-      await import('../installation/OfficeCliInstallService');
+      await import('@openliri/office/doc/installation/OfficeCliInstallService');
     const status = await officeCliInstallService.getStatus();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -174,7 +176,7 @@ export async function handleOfficeCLIInstall(
     }
 
     const { officeCliInstallService } =
-      await import('../installation/OfficeCliInstallService');
+      await import('@openliri/office/doc/installation/OfficeCliInstallService');
     const status = await officeCliInstallService.install();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -211,7 +213,7 @@ export async function handleDocStatus(
     // 诊断：输出 MCPServerManager 中所有已注册服务器
     try {
       const { getMCPServerManager } =
-        await import('@openliri/service/services/mcp/MCPServerManager');
+        await import('@openliri/mcp/MCPServerManager');
       const mgr = getMCPServerManager();
       const serverNames = mgr.listServers();
       const officecliServer = mgr.getServer('officecli');
@@ -304,7 +306,7 @@ export async function handleDocDetect(
 
     // 先尝试重新检测本地 PATH 上的 officecli
     const { detectOfficeCLI, buildOfficeCLIMcpConfig } =
-      await import('../detection/OfficeCLIDetector');
+      await import('@openliri/office/doc/detection/OfficeCLIDetector');
     const info = await detectOfficeCLI();
 
     // 再动态刷新 MCP 状态：即使用户通过 UI 连接，也能识别
@@ -368,7 +370,8 @@ export async function handleDocGraph(
     const url = new URL(req.url!, `http://${req.headers.host}`);
     const docPath = url.searchParams.get('path') || '';
 
-    const { DocumentGraph } = await import('../document/DocumentGraph');
+    const { DocumentGraph } =
+      await import('@openliri/office/doc/document/DocumentGraph');
     const graph = await DocumentGraph.load();
     const related = graph.getRelatedDocuments(docPath, 2);
 
@@ -400,8 +403,7 @@ export async function handleMailPatchRead(
     const body = JSON.parse(await readBody(req));
     const read = body.read === true;
 
-    const { EmailTool } =
-      await import('../../../../packages/office/email/EmailTool');
+    const { EmailTool } = await import('@openliri/office/email/EmailTool');
     const emailTool = new EmailTool();
     await emailTool.configService.load();
     await emailTool.reader.markRead(uid, read);
@@ -433,8 +435,7 @@ export async function handleMailSearch(
     const q = url.searchParams.get('q') || '';
     const limit = parseInt(url.searchParams.get('limit') || '20');
 
-    const { EmailTool } =
-      await import('../../../../packages/office/email/EmailTool');
+    const { EmailTool } = await import('@openliri/office/email/EmailTool');
     const emailTool = new EmailTool();
     await emailTool.configService.load();
 
@@ -528,8 +529,7 @@ export async function handleMailConfig(
       return;
     }
 
-    const { encryptPassword } =
-      await import('../../../../packages/office/email/crypto');
+    const { encryptPassword } = await import('@openliri/office/email/crypto');
 
     // 构建 EmailAccount 对象（从 JSON body 转换）
     const account: EmailAccount = {
@@ -562,8 +562,7 @@ export async function handleMailConfig(
       account.imapPort = Number(body.imapPort) || 993;
     }
 
-    const { EmailTool } =
-      await import('../../../../packages/office/email/EmailTool');
+    const { EmailTool } = await import('@openliri/office/email/EmailTool');
     const emailTool = new EmailTool();
 
     // 保存前先做 IMAP 连通性测试（用明文密码）
@@ -620,8 +619,7 @@ export async function handleMailConfigRead(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { EmailTool } =
-      await import('../../../../packages/office/email/EmailTool');
+    const { EmailTool } = await import('@openliri/office/email/EmailTool');
     const emailTool = new EmailTool();
     await emailTool.configService.load();
     const accounts = emailTool.getAccounts();
@@ -698,8 +696,7 @@ export async function handleMailSend(
       return;
     }
 
-    const { EmailTool } =
-      await import('../../../../packages/office/email/EmailTool');
+    const { EmailTool } = await import('@openliri/office/email/EmailTool');
     const emailTool = new EmailTool();
     await emailTool.configService.load();
 
@@ -715,7 +712,8 @@ export async function handleMailSend(
 
     // 记录已发送（G-8：写入失败仅记日志，不返回 500——否则已发出邮件被误报失败，用户重试导致重复发送）
     try {
-      const { recordSentMail } = await import('./officeSentRecorder');
+      const { recordSentMail } =
+        await import('@openliri/office/doc/officeSentRecorder');
       await recordSentMail({ to: body.to, subject: body.subject });
     } catch (recordErr) {
       logger.warn('已发送记录写入失败', { error: String(recordErr) });
@@ -747,8 +745,7 @@ export async function handleMailDelete(
   try {
     const uid = extractMailUid(req);
 
-    const { EmailTool } =
-      await import('../../../../packages/office/email/EmailTool');
+    const { EmailTool } = await import('@openliri/office/email/EmailTool');
     const emailTool = new EmailTool();
     await emailTool.configService.load();
 
@@ -779,8 +776,7 @@ export async function handleMailRefresh(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { EmailTool } =
-      await import('../../../../packages/office/email/EmailTool');
+    const { EmailTool } = await import('@openliri/office/email/EmailTool');
     const emailTool = new EmailTool();
     await emailTool.configService.load();
 
@@ -814,8 +810,7 @@ export async function handleMailInbox(
     const url = new URL(req.url!, `http://${req.headers.host}`);
     const limit = parseInt(url.searchParams.get('limit') || '20');
 
-    const { EmailTool } =
-      await import('../../../../packages/office/email/EmailTool');
+    const { EmailTool } = await import('@openliri/office/email/EmailTool');
     const emailTool = new EmailTool();
     await emailTool.configService.load();
 
@@ -852,7 +847,8 @@ export async function handleMailSent(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { getSentMails } = await import('./officeSentRecorder');
+    const { getSentMails } =
+      await import('@openliri/office/doc/officeSentRecorder');
     const mails = getSentMails();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -881,7 +877,7 @@ export async function handleCalendarList(
     const q = url.searchParams.get('q') || '';
 
     const { CalendarTool } =
-      await import('../../../../packages/office/calendar/CalendarTool');
+      await import('@openliri/office/calendar/CalendarTool');
     const cal = new CalendarTool();
     let events = await cal.list();
 
@@ -922,7 +918,7 @@ export async function handleCalendarAdd(
     }
 
     const { CalendarTool } =
-      await import('../../../../packages/office/calendar/CalendarTool');
+      await import('@openliri/office/calendar/CalendarTool');
     const cal = new CalendarTool();
     const event = await cal.add({
       summary: body.summary,
@@ -969,11 +965,11 @@ export async function handleCalendarUpdate(
     const body = JSON.parse(await readBody(req));
 
     const { CalendarTool } =
-      await import('../../../../packages/office/calendar/CalendarTool');
+      await import('@openliri/office/calendar/CalendarTool');
     const cal = new CalendarTool();
     await cal.update(
       id,
-      body as Partial<import('@modules/calendar/types').CalendarEvent>
+      body as Partial<import('@openliri/office/calendar/types').CalendarEvent>
     );
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -1002,7 +998,7 @@ export async function handleCalendarDelete(
     const id = url.pathname.split('/v1/calendar/events/')[1];
 
     const { CalendarTool } =
-      await import('../../../../packages/office/calendar/CalendarTool');
+      await import('@openliri/office/calendar/CalendarTool');
     const cal = new CalendarTool();
     await cal.delete(id);
 
@@ -1320,7 +1316,7 @@ export async function handleCalendarExport(
     const id = req.url!.split('/v1/calendar/export/')[1];
 
     const { CalendarTool } =
-      await import('../../../../packages/office/calendar/CalendarTool');
+      await import('@openliri/office/calendar/CalendarTool');
     const cal = new CalendarTool();
     const filePath = await cal.export(id);
 
@@ -1376,8 +1372,8 @@ export async function handleCalendarUpdateStatus(
     }
 
     const { CalendarTool } =
-      await import('../../../../packages/office/calendar/CalendarTool');
-    const { EventStatus } = await import('../../../modules/calendar/types');
+      await import('@openliri/office/calendar/CalendarTool');
+    const { EventStatus } = await import('@openliri/office/calendar/types');
     const cal = new CalendarTool();
     const event = await cal.updateStatus(
       id,
@@ -1420,8 +1416,8 @@ export async function handleCalendarBatchStatus(
     }
 
     const { CalendarTool } =
-      await import('../../../../packages/office/calendar/CalendarTool');
-    const { EventStatus } = await import('../../../modules/calendar/types');
+      await import('@openliri/office/calendar/CalendarTool');
+    const { EventStatus } = await import('@openliri/office/calendar/types');
     const cal = new CalendarTool();
     const count = await cal.batchUpdateStatus(
       body.ids,
@@ -1456,7 +1452,7 @@ export async function handleCalendarOverdueCheck(
 ): Promise<void> {
   try {
     const { CalendarTool } =
-      await import('../../../../packages/office/calendar/CalendarTool');
+      await import('@openliri/office/calendar/CalendarTool');
     const cal = new CalendarTool();
     const overdueIds = await cal.checkOverdue();
 
@@ -1502,14 +1498,14 @@ export async function handleCalendarMerged(
     }
 
     const { CalendarTool } =
-      await import('../../../../packages/office/calendar/CalendarTool');
+      await import('@openliri/office/calendar/CalendarTool');
     const { CalendarMerger } =
-      await import('../../../modules/calendar/CalendarMerger');
+      await import('@openliri/office/calendar/CalendarMerger');
 
     const cal = new CalendarTool();
     const events = await cal.list();
 
-    const merger = new CalendarMerger();
+    const merger = new CalendarMerger(new CronJobStore(resolveTenantDbPath()));
     try {
       await merger.init();
       const result = await merger.getMergedEvents(

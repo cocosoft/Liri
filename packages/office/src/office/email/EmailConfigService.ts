@@ -8,7 +8,7 @@ import * as path from 'path';
 import { resolvePyappHome } from '@openliri/infra/environment';
 import { Logger, LogLevel } from '@openliri/infra/monitoring';
 
-import type { EmailConfig, EmailAccount } from '@modules/mail/types';
+import type { EmailConfig, EmailAccount } from '../mail/types';
 
 const logger = new Logger({
   module: 'mail:config',
@@ -50,7 +50,9 @@ export class EmailConfigService {
         }
       }
 
-      logger.info('邮箱配置已加载', { accountCount: this.config.accounts.length });
+      logger.info('邮箱配置已加载', {
+        accountCount: this.config.accounts.length,
+      });
       return this.config;
     } catch (error) {
       // D-6 修复：JSON 损坏时备份原文件，避免下次 save 直接覆盖丢失

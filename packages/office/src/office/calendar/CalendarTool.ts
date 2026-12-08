@@ -10,13 +10,10 @@ import { resolvePyappHome, isPathWithin } from '@openliri/infra/environment';
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { Logger, LogLevel } from '@openliri/infra/monitoring';
 import { ICalParser } from './ICalParser';
-import {
-  getCalendarEventBus,
-  CalendarEvents,
-} from '@modules/calendar/CalendarEventBus';
+import { getCalendarEventBus, CalendarEvents } from './CalendarEventBus';
 
-import { EventStatus } from '@modules/calendar/types';
-import type { CalendarEvent, CalendarAddArgs } from '@modules/calendar/types';
+import { EventStatus } from './types';
+import type { CalendarEvent, CalendarAddArgs } from './types';
 
 const logger = new Logger({
   module: 'calendar:tool',
@@ -271,7 +268,11 @@ export class CalendarTool {
         logger.warn('批量更新状态跳过', { id, error: String(err) });
       }
     }
-    logger.info('批量状态更新完成', { total: ids.length, updated: count, status });
+    logger.info('批量状态更新完成', {
+      total: ids.length,
+      updated: count,
+      status,
+    });
     return count;
   }
 

@@ -9,7 +9,8 @@
   "include": [
     "src/**/*",
     "tests/**/*",
-    "scripts/**/*"
+    "scripts/**/*",
+    "../packages/office/src/office/declarations.d.ts"
   ],
   "exclude": [
     "node_modules",

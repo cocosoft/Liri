@@ -16,11 +16,11 @@ import {
   generateImages,
   compose,
   diffOutline,
-} from '../../../src/modules/doc/workflow/DocWorkflow';
+} from '@openliri/office/doc/workflow/DocWorkflow';
 import type {
   DocOutlineNode,
   DocOutline,
-} from '../../../src/modules/doc/types/outline';
+} from '@openliri/office/doc/types/outline';
 
 describe('DocWorkflow', () => {
   // ─── buildOutline ───────────────────────────────────

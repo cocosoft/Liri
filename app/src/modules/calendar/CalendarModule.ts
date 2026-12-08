@@ -7,15 +7,17 @@ import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { feature } from '@openliri/kernel';
 import { globalToolManager } from '@modules/tools';
 
-import { CalendarModuleStatus as Status } from './types';
-import type { CalendarModuleStatus } from './types';
+import { CalendarModuleStatus as Status } from '@openliri/office/calendar/types';
+import type { CalendarModuleStatus } from '@openliri/office/calendar/types';
 import {
   createCalendarAddTool,
   createCalendarListTool,
   createCalendarUpdateTool,
   createCalendarDeleteTool,
-} from './tools/CalendarToolWrap';
-import { ScheduleHook } from './ScheduleHook';
+} from '@openliri/office/calendar/tools/CalendarToolWrap';
+import { ScheduleHook } from '@openliri/office/calendar/ScheduleHook';
+import { resolveTenantDbPath } from '@openliri/infra/environment';
+import { CronJobStore } from '@modules/tasks';
 
 const logger = getLogger('calendar:lifecycle');
 
@@ -49,7 +51,7 @@ export class CalendarModule {
     try {
       // 验证 CalendarTool 可用性（预加载确保 .ics 存储目录就绪）
       const { CalendarTool } =
-        await import('../../../packages/office/calendar/CalendarTool');
+        await import('@openliri/office/calendar/CalendarTool');
       new CalendarTool(); // 触发 ensureStorageDir()
 
       // 注册日历工具到全局 ToolManager
@@ -59,7 +61,9 @@ export class CalendarModule {
       globalToolManager.registerTool(createCalendarDeleteTool());
 
       // 初始化 ScheduleHook（事件总线 + Cron 提醒 + AI 索引）
-      this.scheduleHook = new ScheduleHook();
+      this.scheduleHook = new ScheduleHook(
+        new CronJobStore(resolveTenantDbPath())
+      );
       await this.scheduleHook.init();
 
       this.status = Status.READY;

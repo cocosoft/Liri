@@ -25,7 +25,7 @@ import { CronJobStore } from './CronJobStore';
 import {
   getCalendarEventBus,
   CalendarEvents,
-} from '@modules/calendar/CalendarEventBus';
+} from '@openliri/office/calendar/CalendarEventBus';
 import type { CronRunLog } from './CronRunLog';
 import type { DeliveryQueue, DeliveryQueueEntry } from './DeliveryQueue';
 // 2026-10-01 D-161（`R00-001`）：cron 求值工具已整模块搬迁至 `utils/cron.ts`（infra）

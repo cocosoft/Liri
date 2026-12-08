@@ -1583,7 +1583,7 @@ export class DocGenerateTool extends BaseTool {
       if (params.template) {
         try {
           const { TemplateEngine } =
-            await import('@modules/doc/template/TemplateEngine');
+            await import('@openliri/office/doc/template/TemplateEngine');
           const engine = new TemplateEngine();
           const rendered = engine.render(params.template, {
             title: params.title,

@@ -14,9 +14,11 @@
 
 import { describe, it, expect, afterAll } from 'bun:test';
 
-import { createDocPipelineTool } from '../../../src/modules/doc/pipeline/DocPipelineTool';
-import { DOC_PIPELINE_WORKFLOW } from '../../../src/modules/doc/workflow/DocWorkflowProvider';
+import { createDocPipelineTool } from '@openliri/office/doc/pipeline/DocPipelineTool';
+import { DOC_PIPELINE_WORKFLOW } from '@openliri/office/doc/workflow/DocWorkflowProvider';
+import type { DocPipelinePorts } from '@openliri/office/ports';
 import {
+  createRunRecordCollector,
   getWorkflowEngine,
   type WorkflowDefinition,
   type WorkflowProvider,
@@ -24,6 +26,21 @@ import {
 } from '../../../src/modules/workflow/index.js';
 import { ToolExecutionStatus } from '../../../src/tools/types/ToolResult';
 import type { ToolUseContext } from '../../../src/tools/types/Tool';
+
+/** 测试用端口：工具查找/进度落盘为空操作，工作流走真实 seam（桩 Provider 顶替） */
+function makeTool() {
+  const ports: DocPipelinePorts = {
+    getToolRegistry: () => ({ getTool: () => null }),
+    getCoreAPI: () => ({
+      getChatManager: () => ({
+        persistDocWorkflowProgress: async () => {},
+      }),
+    }),
+    getWorkflowEngine,
+    createRunRecordCollector,
+  };
+  return createDocPipelineTool(ports);
+}
 
 const PROVIDER_ID = 'stub-doc-pipeline-signal';
 
@@ -101,10 +118,7 @@ describe('doc 编排工具透传会话中止信号（P1-19 ⑤ 传输行守卫�
     const controller = new AbortController();
     controller.abort();
 
-    const result = await createDocPipelineTool().execute(
-      INPUT,
-      makeContext(controller)
-    );
+    const result = await makeTool().execute(INPUT, makeContext(controller));
 
     // 信号已透传 ⇒ pre-check 短路，Provider 完全不被调用
     expect(stub.executeCalled).toBe(0);
@@ -116,10 +130,7 @@ describe('doc 编排工具透传会话中止信号（P1-19 ⑤ 传输行守卫�
     const stub = installStub();
     const controller = new AbortController();
 
-    const result = await createDocPipelineTool().execute(
-      INPUT,
-      makeContext(controller)
-    );
+    const result = await makeTool().execute(INPUT, makeContext(controller));
 
     expect(stub.executeCalled).toBe(1);
     expect(result.status).toBe(ToolExecutionStatus.SUCCESS);
@@ -130,10 +141,7 @@ describe('doc 编排工具透传会话中止信号（P1-19 ⑤ 传输行守卫�
     const stub = installStub(150); // Provider 需 150ms 才结束
     const controller = new AbortController();
 
-    const pending = createDocPipelineTool().execute(
-      INPUT,
-      makeContext(controller)
-    );
+    const pending = makeTool().execute(INPUT, makeContext(controller));
     // 等 Provider 真正进入（此后中止 ⇒ 落在"运行中"而非 pre-check）
     await waitFor(() => stub.executeCalled === 1);
     controller.abort();

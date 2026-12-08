@@ -55,6 +55,16 @@ const MIGRATED_PREFIXES: ReadonlyArray<
   ['src/skills/', (repo, rest) => skillPath(repo, rest)],
   ['src/tokenBudget/', (repo, rest) => tokenBudgetPath(repo, rest)],
   ['src/compaction/', (repo, rest) => compactionPath(repo, rest)],
+  // 2026-12-08：office / plugins 迁包（本测试的 SCHEMA / 常量守卫读它们）
+  [
+    'src/modules/calendar/',
+    (repo, rest) =>
+      join(repo, 'packages', 'office', 'src', 'office', 'calendar', rest),
+  ],
+  [
+    'src/plugins/',
+    (repo, rest) => join(repo, 'packages', 'plugins', 'src', 'plugins', rest),
+  ],
   // P1（2026-11-14）：`dream` 迁入 `packages/dream`（仅本测试的 SCHEMA 守卫读它 ⇒ 内联解析，不新建 *Paths.ts）
   [
     'src/dream/',
@@ -416,7 +426,7 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
         '30_000',
       ],
       [
-        '../packages/service/src/services/mcp/transports/StreamableHttpTransport.ts',
+        '../packages/mcp/src/mcp/transports/StreamableHttpTransport.ts',
         'MCP_TRANSPORT_DEFAULT_TIMEOUT_MS',
         '30_000',
       ],
@@ -819,12 +829,12 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
         '5',
       ],
       [
-        '../packages/service/src/services/mcp/MCPConnectionManager.ts',
+        '../packages/mcp/src/mcp/MCPConnectionManager.ts',
         'MCP_MANAGER_MAX_RECONNECT_ATTEMPTS',
         '5',
       ],
       [
-        '../packages/service/src/services/mcp/client.ts',
+        '../packages/mcp/src/mcp/client.ts',
         'MCP_CLIENT_MAX_RECONNECT_ATTEMPTS',
         '5',
       ],

@@ -20,11 +20,14 @@ export type ToolResultStatusMarker =
   | '[EMPTY]'
   | '[NO_MATCH]'
   | '[NOT_FOUND]'
+  // 2026-12-08：检查/测试类命令的非零退出是**有效结果**（tsc 报错 / 测试失败），
+  // 不是工具故障；用独立标记避免模型读成 [FAILED] 后重试（真机 session_mxene16…）。
+  | '[EXIT_NONZERO]'
   | `[FAILED:${string}]`;
 
 /** 已带标记的正文（含历史去重结果）不再重复加前缀（幂等） */
 const EXISTING_MARKER_RE =
-  /^\[(?:OK|EMPTY|NO_MATCH|NOT_FOUND|FAILED:[A-Za-z0-9_]+|未重复执行)\]/;
+  /^\[(?:OK|EMPTY|NO_MATCH|NOT_FOUND|EXIT_NONZERO|FAILED:[A-Za-z0-9_]+|未重复执行)\]/;
 
 /**
  * 解析状态标记（优先级：失败 > 目标不存在 > 无匹配 > 空输出 > 正常）。
@@ -43,6 +46,9 @@ export function resolveToolResultStatusMarker(input: {
   notFound?: boolean;
 }): ToolResultStatusMarker {
   if (input.isError) {
+    // 非零退出但命令本身执行成功（测试未通过 / 类型检查有错）⇒ 事实结果标记，
+    // 不写 [FAILED]，避免模型把它当工具故障而重试。
+    if (input.failureKind === 'expected_nonzero_exit') return '[EXIT_NONZERO]';
     return `[FAILED:${input.failureKind || 'tool_error'}]`;
   }
   if (input.notFound || input.failureKind === 'not_found') return '[NOT_FOUND]';

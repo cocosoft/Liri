@@ -174,6 +174,24 @@ describe('BashTool.execute catch 收尾（P3-2 外移前特征化）', () => {
     expect(callsOf('bash: execute_error').length).toBe(0);
   });
 
+  it('命令未找到优先于 expected_nonzero_exit（不再把 tail 缺失读成测试失败）', async () => {
+    const result = await runWithExecError(
+      'bun test 2>&1 | nonexistenttool',
+      makeExecError({
+        message:
+          "Command failed: bun test 2>&1 | nonexistenttool\n'nonexistenttool' 不是内部或外部命令，也不是可运行的程序",
+        code: 1,
+        stderr: "'nonexistenttool' 不是内部或外部命令，也不是可运行的程序",
+      }),
+      { bypassAsk: true }
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.failureKind).toBe('env_unavailable');
+    expect(callsOf('bash: env_unavailable').length).toBe(1);
+    expect(callsOf('bash: expected_nonzero_exit').length).toBe(0);
+  });
+
   /**
    * P0-2（2026-11-27，真机 `session_mwz477wj251057474e`）：依赖安装失败 / 命令不存在探测失败
    * ⇒ `failureKind=env_unavailable`（环境层阻塞 2 轮即给结论），而不是按工具失败烧

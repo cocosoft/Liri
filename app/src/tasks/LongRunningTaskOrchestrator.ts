@@ -628,24 +628,8 @@ export class LongRunningTaskOrchestrator {
       lastEscalations: this._lastEscalations,
       executor: this.executor,
       resolveWorkspaceId: (sid) => taskOrchestrator.resolveWorkspaceId(sid),
-      createPlan: (
-        desc,
-        steps,
-        sid,
-        existingTaskIds,
-        acceptance,
-        workspaceId,
-        dependsOn
-      ) =>
-        taskOrchestrator.createPlan(
-          desc,
-          steps,
-          sid,
-          existingTaskIds,
-          acceptance,
-          workspaceId,
-          dependsOn
-        ),
+      // 透传全部参数（含 P0-1 expectedArtifacts）；Rest 参数避免与 createPlan 签名漂移
+      createPlan: (...args) => taskOrchestrator.createPlan(...args),
       setPlanId: (planId) => {
         this.planId = planId;
       },

@@ -87,6 +87,14 @@ export interface SubTask {
    */
   acceptanceCriteria?: string;
   /**
+   * P0-1（2026-12-08）：本子任务**承诺产出**的文件（工作区相对路径）。
+   *
+   * 由分解 prompt 产出，PDL 建计划时写入 `PlanStep.expectedArtifacts`；
+   * 执行器在该步结束时逐个校验存在性，缺失即判失败（修复"声称产出但文件不存在"）。
+   * 无文件产物的子任务缺省/空数组。
+   */
+  expectedArtifacts?: string[];
+  /**
    * 13-P1-1：依赖模式 —— `'hard'` = 前驱失败则本步跳过（阻断传播）；`'soft'` = 不阻断
    * （前驱失败时仍执行，但会收到显式 `[DEPENDENCY_DEGRADED]` 标注，见 Step 1）。
    *
@@ -132,6 +140,9 @@ const DECOMPOSE_PROMPT = `你是任务分解专家。请把用户的请求拆解
    目录类用「glob 在 <相对路径> 下能列出 <名>」。禁止把 shell 当判定动作，禁止字节级/元数据类条件。
 8. 不要把"单纯校验/复查/读取确认"拆成独立子任务：产物读回与验收由编排器机械完成，
    请并入产出它的子任务，避免同一产物被反复读写。
+9. 每个子任务给出 "expectedArtifacts"：**该步执行后必须存在的文件**（工作区相对路径数组）。
+   执行器会逐个校验存在性，缺失即判该步失败；不产出文件的子任务填空数组 []。
+   这里只能写**该步自己会写出**的文件，不要写"读取/检查"的输入文件。
 
 只返回一个 JSON 对象：
 {
@@ -144,6 +155,7 @@ const DECOMPOSE_PROMPT = `你是任务分解专家。请把用户的请求拆解
       "tier": "simple|medium|complex|reasoning",
       "dependsOn": [],
       "dependsOnMode": "hard",
+      "expectedArtifacts": ["output/report.md"],
       "acceptanceCriteria": "file_read 读取 output/report.md 返回内容包含 \"## 结论\""
     }
   ]
@@ -278,6 +290,14 @@ export class TaskDecomposer {
           // P0-1（2026-11-10）：透传验收标准（留空 ⇒ 由消费方按 demand 口径处置）
           ...(st.acceptanceCriteria?.trim()
             ? { acceptanceCriteria: st.acceptanceCriteria.trim() }
+            : {}),
+          // P0-1（2026-12-08）：透传"承诺产物"（空/缺省 ⇒ 不校验，保持旧行为）
+          ...(st.expectedArtifacts && st.expectedArtifacts.length > 0
+            ? {
+                expectedArtifacts: st.expectedArtifacts
+                  .map((p) => p.trim())
+                  .filter((p) => p.length > 0),
+              }
             : {}),
           status: 'pending' as const,
         }));

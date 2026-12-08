@@ -201,7 +201,7 @@
       "locale": "zh-CN",
       "source": "app/src/context/promptSections/builtinSections.ts",
       "file": "sections/outputArtifactBoundary.md",
-      "sha256": "0a5a4b3965ee61b8bd647908328b5c3e6b730004eabc8db01985d93f56a051d4"
+      "sha256": "a9dd62a4c15df4f5db78d6acc43de39f9c52261094106f65481308d5dff79d92"
     },
     {
       "id": "tool:FileEditTool/getEditToolDescription",

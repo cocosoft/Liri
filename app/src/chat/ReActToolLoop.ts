@@ -79,17 +79,7 @@ import {
 } from '@modules/context';
 import { registerYieldFromResults } from '@modules/session/yield';
 // M-7（2026-09-22）：续接指令文案**单一来源**（续接指令随 `agentIncompleteTurn.ts` 外移）
-// 保留子路径直连（不走 `@modules/tasks` 桶）：桶求值期 tasks 桶可能仍在循环中未初始化
-// ⇒ 走桶会触发 `ReferenceError: Cannot access 'CONTINUATION_TEMPLATES' before initialization`
-// （2026-09-24 R03-002 收敛时实测复现）。goalTemplates 是无依赖叶子模块，子路径直连为循环安全入口。
-import { renderGoalTemplate } from '@openliri/infra/constants/goalTemplates';
-// P1-1②（2026-09-28）：终稿 mermaid **结构预检**（零依赖启发式，边界见该模块头注释）。
-// 该模块无任何 import ⇒ 叶子，无循环风险。
-import {
-  lintMermaidBlocks,
-  formatMermaidIssues,
-  type MermaidLintIssue,
-} from '@openliri/infra/utils/mermaidLint';
+// 终稿 mermaid 预检与 R5 证据绑定已外移到 `./finalOutputValidation`（守 R04-001 行数）。
 import type { LiriEvent } from '@modules/session/types/events';
 // P1-2 / P1-4（B2-4，2026-09-23）：轮级熔断 / 压缩停滞 ⇒ **落 Goal**（目标层可见"为何停下"）。
 // 注意：`tasks/` 不是 `chat/`，此处不构成"反向层依赖"（与 goalTemplates 同向）。
@@ -103,6 +93,13 @@ import { stripBareExploration } from './services/bareExplorationStripper';
 import { extractTodoData } from './services/ChatHelper';
 // 2026-11-01：工具调用纠偏（同参数重复 / 跨轮重读已读文件）外移到 manager（守 R04-001 行数）
 import { ToolCallCorrection } from './manager/toolCallCorrection';
+// R4（2026-12-08）：同文件未变更的读取复用（主对话链；LRO 侧已有 repeatedReads）
+import { ReadReuseCache } from './readReuseCache';
+// R5（2026-12-08）：终稿校验（mermaid + 结论-证据绑定）外移，守 R04-001 行数
+import {
+  emitValidationInjectedEvent,
+  validateFinalOutput,
+} from './finalOutputValidation';
 import { saveApprovalSuspensionSnapshot } from './services/approvalSuspension';
 import { toolCallArgsKey } from '@openliri/infra/utils/toolCallKey';
 import type { TodoBlockData } from '@openliri/service/runtime/api/todo-types';
@@ -230,6 +227,14 @@ export class ReActToolLoop extends ReActLoop<
    */
   private _outputValidationRetried = false;
   /**
+   * R5（2026-12-08）：**结论-证据绑定**回喂是否已用掉（每 run 至多 1 次）。
+   *
+   * 触发条件见 `needsEvidenceBinding`：已做过实质工具取证（≥6 次）且终稿较长，
+   * 但正文里没有任何可追溯依据（文件路径/行号、命令、事件 seq、或"未验证"标注）。
+   * 只回喂一次，避免启发式误判造成循环。
+   */
+  private _evidenceBindingRetried = false;
+  /**
    * 二期 F2-0/F2-2（2026-09-23 修复计划 §六）：本轮因**外部拦停**（超时）而未执行的
    * tool_calls 数量（0 = 无）。
    *
@@ -304,6 +309,10 @@ export class ReActToolLoop extends ReActLoop<
   });
   /** R4（2026-09-16）：任务硬收敛——是否已注入强制收尾 steering（每会话仅 1 次，避免反复打扰） */
   private convergeSteeringPrompted = false;
+  /** R3（2026-12-08）：中期结论 steering 是否已注入（预算 60%，每会话仅 1 次） */
+  private midtermConclusionPrompted = false;
+  /** R4（2026-12-08）：同文件未变更时的读取复用（每 run 复位） */
+  private readonly readReuse = new ReadReuseCache();
   /** 动态上限固定基础值（构造时确定，env MAX_TOOL_TURNS/MAX_TAOR_TURNS 覆盖），
    *  动态扩容基于此值而非已扩容值，避免每轮重复叠加 */
   private readonly baseMaxToolTurns: number;
@@ -545,6 +554,11 @@ export class ReActToolLoop extends ReActLoop<
       isConvergeSteeringPrompted: () => this.convergeSteeringPrompted,
       setConvergeSteeringPrompted: (value) => {
         this.convergeSteeringPrompted = value;
+      },
+      // R3（2026-12-08）：预算 60% 的中期结论（与 converge 同属"每会话 1 次"）
+      isMidtermConclusionPrompted: () => this.midtermConclusionPrompted,
+      setMidtermConclusionPrompted: (value) => {
+        this.midtermConclusionPrompted = value;
       },
       getLastLayerCompactAt: () => this._lastLayerCompactAt,
       setLastLayerCompactAt: (value) => {
@@ -1057,8 +1071,18 @@ export class ReActToolLoop extends ReActLoop<
         // 其余严格串行（对齐 openworker _parallel_safe：low-risk 读并发、写/shell 独占）。
         // 并发工具 start 顺序保持调用顺序；结果落盘/检查点由 _flushParallelBatch 统一
         // 按序后处理（_postProcessToolResult），保证 tool/result 消息与检查点顺序一致。
-        const executeRun = () =>
-          this.ctx.executeTool(
+        const executeRun = async (): Promise<ToolResult> => {
+          // R4（2026-12-08）：同一文件未变更且上次结果仍在上下文 ⇒ 复用，不重复读盘。
+          const reused = this.readReuse.tryReuse(tc, this.loopState.messages);
+          if (reused) {
+            logger.info('reactToolLoop:read_reused', {
+              sessionId: this.ctx.session.id,
+              toolName: tc.name,
+              basedOnCallId: reused.metadata['basedOnCallId'],
+            });
+            return reused;
+          }
+          const result = await this.ctx.executeTool(
             {
               id: tc.id,
               name: tc.name,
@@ -1075,6 +1099,9 @@ export class ReActToolLoop extends ReActLoop<
               },
             }
           );
+          this.readReuse.record(tc, result);
+          return result;
+        };
         const toolMeta = this.ctx.toolRegistry.getTool(tc.name);
         const concurrencySafe =
           toolMeta?.isConcurrencySafe?.(tc.input) ?? false;
@@ -1551,66 +1578,46 @@ export class ReActToolLoop extends ReActLoop<
     result: ReasonResult<ToolLoopContext>,
     _context?: ToolLoopContext
   ): Promise<boolean> {
-    if (this._outputValidationRetried) return false;
-    // 与本类 `onIncompleteTurn` 同款守卫：骨架通常在无 tool_calls 时才走到这里，但**外部拦停**
-    // （超时）路径下 `shouldContinue=false` 而 tool_calls 仍在（F2-0）——那不是"终稿"，不校验。
-    if (result.toolCalls.length > 0) return false;
-    const text = (result.text ?? '').trim();
-    if (!text) return false;
-
-    const issues = lintMermaidBlocks(text);
-    if (issues.length === 0) return false;
-
-    const instruction = renderGoalTemplate('mermaid_repair', {
-      issues: formatMermaidIssues(issues),
-    });
-    // 先落盘（§1.6：模型将看到什么，必须先从事件日志可重建），再注入。
-    await this._emitValidationInjected(issues, instruction);
-
-    this._outputValidationRetried = true;
-    // 与 O2-4 同款：修正轮正文**取代**坏正文（避免坏图与修正图并存于同一回复）。
-    this._supersedeNextRoundText = true;
-    // 经既有 steering 通道注入：下一轮 reason 前由 `onSteering` 消费为 `[STEERING] …`
-    // 2026-10-08（§1.6）：来源 = 终稿校验回喂（与上面 `validation/injected` 同一动作的两面）
-    this.steeringQueue.push({ text: instruction, source: 'validation' });
-
+    const outcome = await validateFinalOutput(
+      {
+        text: result.text ?? '',
+        toolCallCount: result.toolCalls.length,
+        completedToolCalls: this.loopState.totalCompletedToolCount,
+        outputValidationRetried: this._outputValidationRetried,
+        evidenceBindingRetried: this._evidenceBindingRetried,
+      },
+      {
+        markOutputValidationRetried: () => {
+          this._outputValidationRetried = true;
+        },
+        markEvidenceBindingRetried: () => {
+          this._evidenceBindingRetried = true;
+        },
+        emitValidationInjected: (kind, issues, text) =>
+          emitValidationInjectedEvent({
+            sessionId: this.ctx.session.id,
+            appendStreamEvent: this.ctx.appendStreamEvent,
+            kind,
+            issues,
+            text,
+          }),
+        // 经既有 steering 通道注入：下一轮 reason 前由 `onSteering` 消费为 `[STEERING] …`
+        pushSteering: (text) =>
+          this.steeringQueue.push({ text, source: 'validation' }),
+        // 与 O2-4 同款：修正轮正文**取代**原稿（避免两版并存于同一回复）
+        supersedeNextRoundText: () => {
+          this._supersedeNextRoundText = true;
+        },
+      }
+    );
+    if (!outcome.retried) return false;
     logger.warn('reactToolLoop:final_output_validation_retry', {
       sessionId: this.ctx.session.id,
-      kind: 'mermaid',
-      issueCount: issues.length,
-      issues,
-      textLength: text.length,
+      kind: outcome.kind,
+      issueCount: outcome.issueCount,
+      textLength: (result.text ?? '').length,
     });
     return true;
-  }
-
-  /**
-   * P1-1②：落一条 `validation/injected` 事件。
-   *
-   * 不复用 `_appendStreamEvent`：后者是**工具轮 chunk 事件**专用（强制附 `_activeToolRoundMessageId`），
-   * 本事件不属任何 assistant 消息。`seq: 0` ⇒ 由 append 在 mutex 内原子分配（既有约定，
-   * 与 `GoalEvents.appendGoalEvent` 同款）。
-   */
-  private async _emitValidationInjected(
-    issues: MermaidLintIssue[],
-    text: string
-  ): Promise<void> {
-    const { appendStreamEvent } = this.ctx;
-    // 观测面能力缺失（如单测替身未装配）⇒ 如实不落（不伪造）
-    if (!appendStreamEvent) return;
-    const event: LiriEvent<'validation/injected'> = {
-      type: 'validation/injected',
-      schemaVersion: 1,
-      seq: 0,
-      time: Date.now(),
-      sessionId: this.ctx.session.id,
-      data: { kind: 'mermaid', issues, channel: 'steering', text },
-    };
-    try {
-      await appendStreamEvent(this.ctx.session.id, event);
-    } catch {
-      // @ignore-catch — 事件落盘属观测面，失败不得中断自纠回路（CS03）
-    }
   }
 
   /** 下沉自 TAORLoop（2026-09-01）：steering 消息注入到工具轮对话上下文，下一轮 reason 生效 */
@@ -1692,6 +1699,10 @@ export class ReActToolLoop extends ReActLoop<
     // P1-1②（2026-09-28）：终稿校验回喂配额随 run 归零（"每 run 至多 1 次"，
     // 与 `_incompleteRetries` 同批——否则第二次坏图直接放行）
     this._outputValidationRetried = false;
+    // R5（2026-12-08）：证据绑定回喂配额随 run 归零
+    this._evidenceBindingRetried = false;
+    // R4（2026-12-08）：读取复用缓存随 run 归零（跨 run 不假定文件未变）
+    this.readReuse.reset();
   }
 
   /** A2（2026-09-05）：循环检测终止由 loopState.loopDetected 判别（供骨架访问器） */

@@ -95,6 +95,47 @@ describe('FileIOLoopDetector', () => {
       const result = detector.checkBeforeAccess('file_write', '/test.txt');
       expect(result.blocked).toBe(true);
     });
+
+    // R2（2026-12-08）：`append=true` 是分节追加（骨架 + 逐章），不是重复覆盖
+    test('连续 append 同一文件不告警（分节追加是正常产出）', () => {
+      const detector = new FileIOLoopDetector({
+        warningThreshold: 3,
+        blockThreshold: 4,
+      });
+
+      for (let i = 0; i < 5; i++) {
+        const result = detector.checkBeforeAccess(
+          'file_write',
+          '/report.md',
+          undefined,
+          undefined,
+          undefined,
+          true
+        );
+        expect(result.warning).toBe(false);
+        expect(result.blocked).toBe(false);
+      }
+    });
+
+    test('append 不打断"整文件覆盖"的连续写计数', () => {
+      const detector = new FileIOLoopDetector({
+        warningThreshold: 3,
+        blockThreshold: 4,
+      });
+      detector.checkBeforeAccess('file_write', '/a.md');
+      detector.checkBeforeAccess('file_write', '/a.md');
+      // append 不计入，也不清零已有计数
+      detector.checkBeforeAccess(
+        'file_write',
+        '/a.md',
+        undefined,
+        undefined,
+        undefined,
+        true
+      );
+      const third = detector.checkBeforeAccess('file_write', '/a.md');
+      expect(third.warning).toBe(true);
+    });
   });
 
   /**

@@ -97,6 +97,9 @@ export interface AgentPreReasoningDeps {
   publishToolTurnBudget: () => void;
   isConvergeSteeringPrompted: () => boolean;
   setConvergeSteeringPrompted: (value: boolean) => void;
+  /** R3（2026-12-08）：中期结论提示是否已注入（每会话 1 次） */
+  isMidtermConclusionPrompted: () => boolean;
+  setMidtermConclusionPrompted: (value: boolean) => void;
   getLastLayerCompactAt: () => number;
   setLastLayerCompactAt: (value: number) => void;
   /** 宿主静态阈值（单一来源仍在 `ReActToolLoop`；此处仅接收值） */
@@ -114,6 +117,31 @@ export interface AgentPreReasoningDeps {
    * 缺省 ⇒ 仅日志（单测 / 无事件面的嵌入场景）。写入实现见 `./compactionNotice`。
    */
   appendStreamEvent?: AppendStreamEvent;
+}
+
+/**
+ * R3（2026-12-08）：中期结论提示的预算比例。
+ *
+ * 真机 `session_mxene16h360a2fef4b`：第 1、2 回合都以 `max_turns` 收尾（30 轮上限），
+ * 模型自述"用盘查仓库替代了回答问题" —— 判断题直到预算耗尽才产出结论。
+ * 现于 60% 轮次注入一次"先给阶段结论"，与 `CONVERGE_WINDOW`（距上限 5 轮）分工：
+ * 前者保证**中途有可交付结论**，后者保证**收尾不空转**。
+ */
+const MIDTERM_CONCLUSION_RATIO = 0.6;
+
+/** R3：是否应注入中期结论（纯函数，导出供门禁用例）。 */
+export function shouldInjectMidtermConclusion(input: {
+  toolTurnCount: number;
+  maxIterations: number;
+  alreadyPrompted: boolean;
+  convergePrompted: boolean;
+}): boolean {
+  if (input.alreadyPrompted || input.convergePrompted) return false;
+  if (input.maxIterations <= 0) return false;
+  return (
+    input.toolTurnCount >=
+    Math.ceil(input.maxIterations * MIDTERM_CONCLUSION_RATIO)
+  );
 }
 
 /**
@@ -183,6 +211,29 @@ export async function runBeforeReasoning(
   }
   // 跨 run 预算：内存写（每轮，零 IO）—— 落盘节流见 `_publishToolTurnBudget` 注释
   deps.publishToolTurnBudget();
+
+  // R3（2026-12-08）：预算 60% 时注入一次"中期结论"，避免判断题拖到 max_turns 才收口。
+  if (
+    shouldInjectMidtermConclusion({
+      toolTurnCount: deps.loopState.toolTurnCount,
+      maxIterations: deps.config.maxIterations,
+      alreadyPrompted: deps.isMidtermConclusionPrompted(),
+      convergePrompted: deps.isConvergeSteeringPrompted(),
+    })
+  ) {
+    deps.setMidtermConclusionPrompted(true);
+    deps.queueSteering(
+      `已使用约 ${Math.round(MIDTERM_CONCLUSION_RATIO * 100)}% 的工具轮次（${deps.loopState.toolTurnCount} / ${deps.config.maxIterations}）。` +
+        '请先用 3–5 行给出**当前结论**：已核实的事实（附证据）、仍未验证的项；' +
+        '若还要继续，只补关键缺口，不要重新铺开检索。',
+      'loop-guard'
+    );
+    logger.info('reactToolLoop:midterm_conclusion_injected', {
+      sessionId: deps.sessionId,
+      toolTurn: deps.loopState.toolTurnCount,
+      maxIterations: deps.config.maxIterations,
+    });
+  }
 
   // R4（2026-09-16）：任务硬收敛——工具轮次距上限还剩 CONVERGE_WINDOW 轮时，注入强制
   // 收尾 steering。软收敛（非硬熔断多轮）：提示模型停止新探索、基于已掌握信息产出最终

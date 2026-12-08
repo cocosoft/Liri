@@ -19,7 +19,10 @@ import { getLogger } from '@openliri/infra/monitoring';
 // 2026-11-28：计划执行轮「写前 pre-image」追踪（本链直调 tool.execute，不经 chat 执行服务）
 import { trackPlanWriteBeforeExecute } from './planWriteTracking.js';
 // P0-C 残留（2026-12-07）：产物正文作用域二次校验（回读本步写入的文件）
-import { inspectArtifactRequirementScope } from './stepArtifacts.js';
+import {
+  findMissingExpectedArtifacts,
+  inspectArtifactRequirementScope,
+} from './stepArtifacts.js';
 // P0-A 残留（2026-12-07）：用户回合在飞时，计划步骤开始前让位
 import { yieldBatchToUserTurn } from './executeRoundGuards.js';
 // P2-3（2026-12-07）：大产物写入策略（与 PDL 步骤提示词共用同一事实源）
@@ -987,6 +990,12 @@ export async function executeSingleStep(
         terminationReason === 'completed' &&
         toolOutcomes.total === 0 &&
         loop.getLastAssistantText().trim().length > 0;
+      // P0-1（2026-12-08）：计划**声明**的产物必须真的落盘，才允许标记完成。
+      // 修复"摘要声称产出 / 实际文件不存在 / 仍报完成"（真机 `session_mxene16h360a2fef4b`）。
+      const missingExpectedArtifacts = findMissingExpectedArtifacts(
+        step.expectedArtifacts,
+        deps.isolation.workspace
+      );
       if (terminationReason === 'awaiting_approval') {
         // 2026-11-06（审批根因簇 P0-2）：TAOR 遇"工具已提交审批"即收尾 ⇒ 本步是**暂停**，
         // 不是"预算内未收敛"，更不是完成。批准后由 resumeStream 续跑；
@@ -1026,6 +1035,21 @@ export async function executeSingleStep(
               .join('；'),
           {
             partialOutput: stepEvidence,
+            terminationReason,
+            toolOutcomes,
+          }
+        );
+      } else if (missingExpectedArtifacts.length > 0) {
+        // P0-1（2026-12-08）：文本交付/工具跑完都不足以证明"计划承诺的产物已存在"。
+        // fail-closed 记 failed，让审查/重试/汇总看到真实缺口，而不是"打勾即完成"。
+        const missingEvidence =
+          `\n【声明产物缺失】\n` +
+          missingExpectedArtifacts.map((p) => `- ${p}（不存在）`).join('\n');
+        taskOrchestrator.markStepFailed(
+          step.id,
+          `[ARTIFACT_MISSING] 计划声明的产物未落盘：${missingExpectedArtifacts.join('、')}`,
+          {
+            partialOutput: stepEvidence + missingEvidence,
             terminationReason,
             toolOutcomes,
           }

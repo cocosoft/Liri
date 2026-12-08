@@ -136,7 +136,13 @@ export class FileIOLoopDetector {
     filePath: string,
     offset?: number,
     limit?: number,
-    querySignature?: string
+    querySignature?: string,
+    /**
+     * R2（2026-12-08）：`file_write append=true` —— 分节追加是正常产出方式
+     * （真机 `session_mxene16h360a2fef4b`：骨架 + 逐章追加被记成"连续写 ×3"告警）。
+     * 追加不进入"连续写"计数；异常循环由 `no_progress` / 轮次预算兜底。
+     */
+    append?: boolean
   ): FileIOBlockResult {
     if (!this.config.enabled) return { blocked: false, warning: false };
 
@@ -227,6 +233,11 @@ export class FileIOLoopDetector {
     if (isWrite) {
       // 写打断“连续读”链（读→改→读 属正常迭代，不叠加读计数）
       this.currentRead = null;
+      // R2（2026-12-08）：append 是"分节追加"，不是重复覆盖 ⇒ 不计数，也不清零
+      // 已有的"整文件覆盖"计数（两类写混用时仍能识别真实重复覆盖）。
+      if (append === true) {
+        return { blocked: false, warning: false };
+      }
       const w = this.currentWrite;
       if (
         w &&

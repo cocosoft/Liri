@@ -118,6 +118,16 @@ export interface PlanStep {
    */
   artifacts?: string[];
   /**
+   * 2026-12-08（P0-1）：**计划声明**的本步产物路径（工作区相对路径）。
+   *
+   * 与 `artifacts`（真实写入台账）是两个概念：`artifacts` 是"本步实际写了什么"，
+   * 本字段是"计划承诺本步必须产出什么"。执行器在标记 `completed` 前逐个校验存在性，
+   * 缺失即 `[ARTIFACT_MISSING]` 失败 —— 修复"标记完成但文件不存在"（真机
+   * `session_mxene16h360a2fef4b`：步骤 3 声称产出 `output/factual_findings.md`，
+   * 磁盘上根本没有，最终仍报 4/4 完成）。
+   */
+  expectedArtifacts?: string[];
+  /**
    * 2026-12-05（LRO-12 reopen 条件）：本步的交付物是**文本**。
    *
    * 由 TAOR 执行链在「正常收尾（`terminationReason='completed'`）+ 本步零工具调用 +
@@ -495,6 +505,8 @@ export class TaskOrchestrator implements ISnapshotCapable {
    * @param dependsOn 可选（1-1b，2026-09-03）：每步前置依赖的步骤序号（0-based 下标），
    *   按索引与 stepDescriptions 对齐；仅允许前置序号（防环），非法引用自愈忽略。
    *   由 createPlan 转换为 stepId 引用写入 PlanStep.dependsOn。
+   * @param expectedArtifacts 可选（P0-1，2026-12-08）：每步**声明**的产物路径（工作区相对），
+   *   按索引与 stepDescriptions 对齐；执行器在完成前校验存在性。
    * @returns 创建的 Plan 对象
    */
   createPlan(
@@ -504,7 +516,8 @@ export class TaskOrchestrator implements ISnapshotCapable {
     existingTaskIds?: string[],
     acceptanceCriteria?: string[],
     workspaceId?: string,
-    dependsOn?: number[][]
+    dependsOn?: number[][],
+    expectedArtifacts?: string[][]
   ): Plan {
     // U-02（2026-10-17）：同步加载完成后再创建，避免与加载过程交叉。
     this.ensureInitializedSync();
@@ -532,6 +545,10 @@ export class TaskOrchestrator implements ISnapshotCapable {
         acceptanceCriteria: acceptanceCriteria?.[i],
         // 13-P0-2：自由文本 → 结构化骨架（无有效条目 ⇒ undefined，保持旧路径）
         successCriteria: parseSuccessCriteria(acceptanceCriteria?.[i]),
+        // P0-1（2026-12-08）：计划声明的产物（空数组 ⇒ 不写字段，保持旧存档形态）
+        ...(expectedArtifacts?.[i]?.length
+          ? { expectedArtifacts: expectedArtifacts[i] }
+          : {}),
       };
     });
 

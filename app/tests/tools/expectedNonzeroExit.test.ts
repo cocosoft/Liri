@@ -111,6 +111,47 @@ describe('lastCommandSegment：与检索无匹配判定共用同一实现', () =
   });
 });
 
+/**
+ * P0-2（2026-12-08）：`sandbox_write_denied` = 命令**已执行**、仅部分写入被沙箱拒绝。
+ *
+ * 真机 `session_mxene16h360a2fef4b`：`bun test` 实际跑了 297KB 输出，却因 stderr 含
+ * "拒绝访问"被归 `safety_blocked` ⇒ steering 说"未真正执行，请改道"，丢弃有效证据。
+ */
+describe('classifyTurn：sandbox_write_denied 属已执行（progress）', () => {
+  it('只有写拒绝 ⇒ progress（不触发环境阻塞改道）', () => {
+    expect(
+      classifyTurn([{ status: 'error', failureKind: 'sandbox_write_denied' }])
+    ).toBe('progress');
+  });
+
+  it('与非零退出混合 ⇒ 仍 progress（两者都有输出）', () => {
+    expect(
+      classifyTurn([
+        { status: 'error', failureKind: 'sandbox_write_denied' },
+        { status: 'error', failureKind: 'expected_nonzero_exit' },
+      ])
+    ).toBe('progress');
+  });
+
+  it('与真正未执行的拦截混合 ⇒ environment_blocked（不洗白）', () => {
+    expect(
+      classifyTurn([
+        { status: 'error', failureKind: 'sandbox_write_denied' },
+        { status: 'error', failureKind: 'safety_blocked' },
+      ])
+    ).toBe('environment_blocked');
+  });
+
+  it('与 tool_error 混合 ⇒ invalid（真实工具故障仍计数）', () => {
+    expect(
+      classifyTurn([
+        { status: 'error', failureKind: 'sandbox_write_denied' },
+        { status: 'error', failureKind: 'tool_error' },
+      ])
+    ).toBe('invalid');
+  });
+});
+
 describe('classifyTurn：expected_nonzero_exit 不计入 invalid', () => {
   it('连续 3 轮检查未通过 ⇒ progress（不再触发 circuit_breaker）', () => {
     expect(

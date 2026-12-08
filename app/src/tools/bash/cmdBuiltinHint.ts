@@ -133,6 +133,8 @@ const POSIX_ON_CMD_EQUIVALENTS: Readonly<Record<string, string>> = {
   uniq: 'powershell -Command "Get-Content <file> | Get-Unique"',
   sed: "powershell -Command \"Get-Content <file> -Replace '<old>', '<new>'\"",
   awk: 'powershell -Command "Get-Content <file> | ForEach-Object { … }"',
+  xargs: 'powershell -Command "… | ForEach-Object { … }"',
+  tee: 'powershell -Command "… | Tee-Object -FilePath <file>"',
 };
 
 /**
@@ -162,6 +164,102 @@ function offendingToken(command: string | undefined, message: string): string {
   const m = CMD_OFFENDING_EN.exec(message) ?? CMD_OFFENDING_ZH.exec(message);
   if (m) return m[1].toLowerCase();
   return firstToken(command ?? '');
+}
+
+/**
+ * **执行前预检**：win32 下命令是否使用了 cmd 不存在的 POSIX 工具。
+ *
+ * 2026-12-08（真机 `session_mxene16h360a2fef4b`）：`bun test | tail -40` 连续失败 3 次，
+ * 事后提示虽给了等价写法，但已经白跑一轮。这里按管道/串联段首 token 预检，
+ * 让调用方**不 spawn** 直接返回等价写法。
+ *
+ * @returns 首个命中的 token 与等价写法；不适用 ⇒ `null`
+ */
+export function findUnavailablePosixOnCmd(
+  command: string | undefined,
+  platform: NodeJS.Platform = process.platform
+): { token: string; equivalent: string } | null {
+  if (platform !== 'win32') return null;
+  const segments = (command ?? '').split(/\|\||&&|[|;&]/);
+  for (const segment of segments) {
+    const token = firstToken(segment);
+    if (!token) continue;
+    // `mkdir` 是 cmd 自带命令（且支持逐级创建）；不能预检拦截
+    if (token === 'mkdir') continue;
+    const equivalent = POSIX_ON_CMD_EQUIVALENTS[token];
+    if (equivalent) return { token, equivalent };
+  }
+  return null;
+}
+
+/**
+ * P1-4（2026-12-08）：`npx` 在本仓会触发 npm 依赖解析并命中 overrides 冲突
+ * （`EOVERRIDE`），真机 `session_mxene16h360a2fef4b` seq585 因此白跑一轮。
+ * 只在**失败报文确含 EOVERRIDE** 时给出可照抄的替代（不按命令名误伤正常的 npx）。
+ */
+export function buildNpxOverrideHint(
+  command: string | undefined,
+  message: string
+): string {
+  if (!/\bnpx\b/i.test(command ?? '')) return '';
+  if (
+    !/EOVERRIDE|Override for .* conflicts with direct dependency/i.test(message)
+  )
+    return '';
+  return (
+    '\n提示: 本仓使用 bun 管理依赖；`npx` 走 npm 解析会命中 overrides 冲突（EOVERRIDE）。' +
+    '请改用 `bunx <cli>` 或仓库脚本（如 `bun run --cwd client test`），不要用 npx。'
+  );
+}
+
+/**
+ * R4（2026-12-08）：**全量测试**失败时的收敛提示。
+ *
+ * 真机 `session_mxene16h360a2fef4b`：同一轮里跑了 3 次全量 `bun test`（再管道过滤），
+ * 既慢又掩盖失败文件。只在"无路径参数的全量测试 + 非零退出"时提示先跑定向用例。
+ */
+export function buildFullSuiteTestHint(
+  command: string | undefined,
+  exitCode: number | undefined
+): string {
+  if (exitCode === undefined || exitCode === 0) return '';
+  const normalized = (command ?? '').trim().replace(/\s+/g, ' ');
+  if (
+    !/^(?:.*?&&\s*)?(?:bun|npm|pnpm|yarn)\s+(?:run\s+)?test(?:\s+2>&1)?(?:\s*\|.*)?$/i.test(
+      normalized
+    )
+  ) {
+    return '';
+  }
+  return (
+    '\n提示: 这是**全量测试**。先跑失败文件的定向用例（如 `bun test <path>`）定位，' +
+    '再跑全量；避免同一轮反复全量。'
+  );
+}
+
+/**
+ * R7（2026-12-08）：**客户端测试入口**提示。
+ *
+ * 真机 `session_mxene16h360a2fef4b`：`npx vitest` 命中 npm overrides（EOVERRIDE），
+ * 随后 `.\node_modules\.bin\vitest.cmd` 又不存在 ⇒ 客户端测试一次都没跑成。
+ * 只在命令**引用 `node_modules/.bin` 且确实失败**时提示改用仓库脚本（不误伤正常路径）。
+ */
+export function buildClientTestEntryHint(
+  command: string | undefined,
+  message: string
+): string {
+  if (!/node_modules[\\/]\.bin/i.test(command ?? '')) return '';
+  if (
+    !/不是内部或外部命令|not recognized|ENOENT|no such file|无法将.*识别/i.test(
+      message
+    )
+  ) {
+    return '';
+  }
+  return (
+    '\n提示: 不要手拼 `node_modules/.bin` 路径；客户端测试用仓库脚本' +
+    ' `bun run --cwd client test`（vitest），依赖由 bun 管理。'
+  );
 }
 
 /**

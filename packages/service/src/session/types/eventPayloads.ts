@@ -717,11 +717,12 @@ export interface LiriEventMap {
    * **不含通道前缀**（前缀由通道/片段类型拼装）。
    */
   'validation/injected': {
-    /** 校验器类别（当前仅 mermaid 结构预检；新增校验器在此加值，不新增事件类型） */
-    kind: 'mermaid';
+    /** 校验器类别（mermaid 结构预检 / R5 结论-证据绑定；新增校验器在此加值，不新增事件类型） */
+    kind: 'mermaid' | 'evidence';
     /**
      * 未通过的结构性问题（结构化可判定，不依赖日志文本）。
-     * 形状与 `@modules/utils/mermaidLint` 的 `MermaidLintIssue` **同源**（单一事实来源）。
+     * 形状与 `@modules/utils/mermaidLint` 的 `MermaidLintIssue` **同源**（单一事实来源）；
+     * `kind='evidence'` 时为 `[]`（非结构缺陷，是缺失可追溯依据）。
      */
     issues: MermaidLintIssue[];
     /** 回喂通道：经循环内 steering 队列在**下一轮请求前**注入 */

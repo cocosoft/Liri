@@ -587,6 +587,11 @@ ${overlay}`;
       '- **若当前会话没有项目上下文**（不知道 projectId）而用户要求把成果归入项目：**直接向用户询问项目**' +
         '（或请用户到项目页发起会话）；**不要用 `grep`/`glob`/`read` 在工作区里搜寻项目**（会陷入无进展的探索），' +
         '也不要用生成类工具顶替（产物不会登记为「成果」）。',
+      // R6（2026-12-08）：纯问答/判断题不落过程文档（真机 `session_mxene16h360a2fef4b`
+      // 未请求就写了 4 份过程文档，并用它替代直接回答）。
+      '- **纯问答 / 判断题不要创建过程文档**（例如在工作区 `output/` 下写 `context_snapshot.md` /' +
+        ' `reality_gap.md`）：直接在回复里作答；只有用户明确要求产物、或计划步骤声明了 `expectedArtifacts` 时才写文件；' +
+        '确需落盘时先在回复中说明用途。',
     ].join('\n');
   }),
 } satisfies Record<StaticPromptSectionName, SystemPromptSection>;

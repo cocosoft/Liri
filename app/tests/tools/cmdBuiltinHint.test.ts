@@ -10,8 +10,11 @@
  */
 import { describe, expect, it } from 'bun:test';
 import {
+  buildClientTestEntryHint,
   buildCmdBuiltinHint,
   buildCmdPosixSwitchHint,
+  buildFullSuiteTestHint,
+  buildNpxOverrideHint,
   buildPosixOnCmdHint,
   isCommandNotFoundError,
 } from '../../src/tools/bash/cmdBuiltinHint.js';
@@ -187,5 +190,65 @@ describe('dir + POSIX 开关误用提示', () => {
     expect(buildCmdPosixSwitchHint('dir -la | findstr x')).toBe('');
     expect(buildCmdPosixSwitchHint('ls -la')).toBe('');
     expect(buildCmdPosixSwitchHint(undefined)).toBe('');
+  });
+});
+
+// R4（2026-12-08）：同一轮跑了 3 次全量 bun test ⇒ 失败时提示先跑定向用例
+describe('全量测试失败提示（R4）', () => {
+  it('无路径参数的 bun/npm test 非零退出 ⇒ 提示先跑定向用例', () => {
+    for (const command of [
+      'bun test',
+      'cd app && bun test',
+      'bun test 2>&1 | findstr /C:" fail"',
+      'npm test',
+    ]) {
+      const hint = buildFullSuiteTestHint(command, 1);
+      expect(hint).toContain('全量测试');
+      expect(hint).toContain('bun test <path>');
+    }
+  });
+
+  it('带路径的定向测试 / 退出码 0 ⇒ 不提示', () => {
+    expect(buildFullSuiteTestHint('bun test tests/chat', 1)).toBe('');
+    expect(buildFullSuiteTestHint('bun test', 0)).toBe('');
+  });
+});
+
+// R7（2026-12-08）：手拼 node_modules/.bin 不存在 ⇒ 指向客户端仓库脚本
+describe('客户端测试入口提示（R7）', () => {
+  it('node_modules/.bin 路径 + 未找到 ⇒ 指向 bun run --cwd client test', () => {
+    const hint = buildClientTestEntryHint(
+      'cd client && .\\node_modules\\.bin\\vitest.cmd run',
+      "'vitest.cmd' 不是内部或外部命令，也不是可运行的程序"
+    );
+    expect(hint).toContain('bun run --cwd client test');
+  });
+
+  it('非 .bin 路径 / 非"未找到"失败 ⇒ 不提示', () => {
+    expect(buildClientTestEntryHint('bun test', 'test failed')).toBe('');
+    expect(
+      buildClientTestEntryHint(
+        './node_modules/.bin/vitest run',
+        '3 tests failed'
+      )
+    ).toBe('');
+  });
+});
+
+// P1-4（2026-12-08，真机 `session_mxene16h360a2fef4b` seq585）：npx 走 npm 解析
+// 命中 overrides 冲突（EOVERRIDE）⇒ 指向 bunx / 仓库脚本。
+describe('npx + EOVERRIDE 提示', () => {
+  const msg =
+    'npm error code EOVERRIDE\nnpm error Override for vite@^7.0.0 conflicts with direct dependency';
+
+  it('npx 且报文含 EOVERRIDE ⇒ 提示改用 bunx / bun run', () => {
+    const hint = buildNpxOverrideHint('cd client && npx vitest run', msg);
+    expect(hint).toContain('bunx');
+    expect(hint).toContain('bun run');
+  });
+
+  it('非 npx / 无 EOVERRIDE ⇒ 空串（不误伤正常命令）', () => {
+    expect(buildNpxOverrideHint('bun test', msg)).toBe('');
+    expect(buildNpxOverrideHint('npx tsc --noEmit', 'error TS1234')).toBe('');
   });
 });

@@ -71,8 +71,18 @@ export const EXTERNAL_FETCH_TOOLS = new Set([
  * 窗口内探索占比高且无产出型工具 → 先软提示，仍不收敛则硬熔断。
  */
 const EXPLORE_BUDGET = 14;
-const EXPLORE_FATIGUE_WINDOW = 8;
-const EXPLORE_FATIGUE_RATIO = 5;
+/**
+ * R1（2026-12-08）：探索疲劳窗口 8 → 12、占比 5 → 8。
+ *
+ * 真机 `session_mxene16h360a2fef4b`：用户问的是"现在能不能推出去"这类**判断题**，
+ * 模型需要跨多个模块取证；第 8 轮即被判"探索疲劳"并要求立即停止（5 次 steering），
+ * 模型 thinking 明确写"但 steering 提示我已陷入探索疲劳……还需要确认一点关键事实"。
+ * 窗口放宽后仍有 `EXPLORE_BUDGET`（外部 14 / 本地 60）与 `no_progress` 兜底。
+ */
+const EXPLORE_FATIGUE_WINDOW = 12;
+const EXPLORE_FATIGUE_RATIO = 8;
+/** R1：本轮已产出"实质性文字结论"的判定阈值（字符） */
+const SUBSTANTIVE_TEXT_MIN_CHARS = 200;
 /**
  * 2026-12-07（会话 `session_mxd9pwvi7a66313739`）：**本地检索**同样计入探索预算。
  *
@@ -128,6 +138,26 @@ export function isProductiveCall(tc: ToolCallEntry): boolean {
   if (tc.name === 'bash' || tc.name === 'BashTool')
     return !isReadOnlyShellCall(tc);
   return PRODUCTIVE_TOOLS.has(tc.name);
+}
+
+/**
+ * R1（2026-12-08）：探索疲劳判定（纯函数，导出供门禁用例）。
+ *
+ * 与旧内联式的唯一差异：本轮已产出**实质性文字结论**（≥200 字）时不算疲劳 ——
+ * "给出阶段结论"本身就是进展，不能因为没写文件就判定"无任何实质产出"。
+ */
+export function isExploreFatigue(input: {
+  exploreWindow: readonly boolean[];
+  fatigueRounds: number;
+  roundHasProductive: boolean;
+  roundHasSubstantiveText: boolean;
+}): boolean {
+  if (input.roundHasSubstantiveText) return false;
+  return (
+    input.exploreWindow.length >= EXPLORE_FATIGUE_WINDOW &&
+    input.fatigueRounds >= EXPLORE_FATIGUE_RATIO &&
+    !input.roundHasProductive
+  );
 }
 
 // ==========================================
@@ -437,6 +467,9 @@ const ENVIRONMENT_BLOCKING_KINDS = new Set<ToolFailureKind>([
   'permission_denied',
   'safety_blocked',
   'env_unavailable',
+  // P0-2（2026-12-08）：写隔离拒绝（同步/混合轮次里仍属环境阻塞；纯此类由
+  // `allExecutedWithOutput` 先判 progress ⇒ 不会被误说成"未执行"）。
+  'sandbox_write_denied',
 ]);
 
 /**
@@ -486,6 +519,16 @@ export function classifyTurn(
     (r) => r.failureKind === 'expected_nonzero_exit'
   );
   if (allExpectedNonzero) return 'progress';
+  // P0-2（2026-12-08）：`sandbox_write_denied` = 命令**已执行**（有输出），只是部分写入
+  // 被沙箱拒绝 ⇒ 与"非零退出"同属**有效结果**，判 progress。
+  // 反例（真机 `session_mxene16h360a2fef4b`）：`bun test` 跑了 297KB 输出却因 stderr 含
+  // "拒绝访问"被判 environment_blocked ⇒ steering 说"未真正执行，请改道"，丢弃有效证据。
+  const allExecutedWithOutput = decisive.every(
+    (r) =>
+      r.failureKind === 'expected_nonzero_exit' ||
+      r.failureKind === 'sandbox_write_denied'
+  );
+  if (allExecutedWithOutput) return 'progress';
   // 2026-10-31（台账 §16）：全部失败且**都**是「越界 + 已提交审批」⇒ 中性。
   // 用户侧有待办，模型重试不会有不同结果；若计 invalid（3 轮）会在批准前就熔断整轮。
   const allAwaitingApproval = decisive.every(
@@ -1160,6 +1203,18 @@ export abstract class ReActLoop<
     const kinds = [
       ...new Set(blocked.map((r) => r.failureKind ?? '未分类')),
     ].join(' / ');
+    // P0-2（2026-12-08）：只有"执行前被拦"才算未真正执行；`sandbox_write_denied`
+    // 的命令已经跑过，其输出是有效证据，不得一并说成"未执行"。
+    const executedWithOutput = blocked.filter(
+      (r) => r.failureKind === 'sandbox_write_denied'
+    );
+    const notExecuted = blocked.filter(
+      (r) => r.failureKind !== 'sandbox_write_denied'
+    );
+    const executedNote =
+      executedWithOutput.length > 0
+        ? `，另有 ${executedWithOutput.length} 个已执行但部分写入被沙箱拒绝（其输出仍可参考）`
+        : '';
     const details = blocked
       .slice(0, 3)
       .map(
@@ -1170,8 +1225,8 @@ export abstract class ReActLoop<
       )
       .join('\n');
     return (
-      `环境阻塞（${kinds}）：本轮 ${blocked.length} 个工具调用未真正执行，` +
-      `重复同一写法不会改变结果。请先改道再重试：\n${details}\n` +
+      `环境阻塞（${kinds}）：本轮 ${notExecuted.length} 个工具调用未真正执行` +
+      `${executedNote}，重复同一写法不会改变结果。请先改道再重试：\n${details}\n` +
       '改道指引：\n' +
       '- 安全拦截 / 权限拒绝：把复合命令拆成单条、去掉重定向与管道；只读查询改用专用只读工具；需要放行时向用户说明是哪条规则。\n' +
       '- 环境不可用：先探测工作区与命令是否存在（如 pwd / where），再决定下一步。\n' +
@@ -1614,6 +1669,11 @@ export abstract class ReActLoop<
         const roundExploreCount = externalExploreCount + localExploreCount;
         const roundHasProductive =
           reasonResult.toolCalls.some(isProductiveCall);
+        // R1（2026-12-08）：本轮已给出实质文字结论 ⇒ 也算产出（并清空疲劳窗口），
+        // 避免"只读检索 + 阶段结论"被误判为"无任何实质产出"。
+        const roundHasSubstantiveText =
+          (reasonResult.text ?? '').trim().length >= SUBSTANTIVE_TEXT_MIN_CHARS;
+        if (roundHasSubstantiveText) this.exploreRecentWindow = [];
         if (roundExploreCount > 0) {
           this.exploreRecentWindow.push(true);
         } else {
@@ -1626,10 +1686,12 @@ export abstract class ReActLoop<
           this.exploreRecentWindow.shift();
         }
         const fatigueRounds = this.exploreRecentWindow.filter(Boolean).length;
-        const exploreFatigue =
-          this.exploreRecentWindow.length >= EXPLORE_FATIGUE_WINDOW &&
-          fatigueRounds >= EXPLORE_FATIGUE_RATIO &&
-          !roundHasProductive;
+        const exploreFatigue = isExploreFatigue({
+          exploreWindow: this.exploreRecentWindow,
+          fatigueRounds,
+          roundHasProductive,
+          roundHasSubstantiveText,
+        });
 
         // 方案 A：探索预算——外部/本地任一达阈值且未提示过 → 强制整合（软提示，只 1 次）
         const budgetReached =
@@ -1655,8 +1717,9 @@ export abstract class ReActLoop<
           this.exploreFatiguePrompted = true;
           this.exploreRecentWindow = []; // 重置窗口，给模型收敛空间
           this.queueSteering(
-            '工具使用陷入探索疲劳：连续多轮只调用搜索/浏览类工具，无任何实质产出。' +
-              '请立即停止搜索，基于已有结果输出；若必须继续获取信息，请调用 ask_user_question 向用户确认。',
+            '收敛提示：已连续多轮只调用搜索/浏览类工具且尚未落盘产出。' +
+              '请先输出一段**阶段性结论**（已核实的事实 + 仍未验证的项），再决定是否继续；' +
+              '若要继续，只补关键缺口，不要重新铺开检索。信息确实不足时再向用户确认。',
             'loop-guard'
           );
           this.recentRoundSignatures = [];

@@ -65,6 +65,11 @@ export const parsedSubTaskSchema = z.object({
    * 按 demand 口径 fail-closed 处置，不在此判整次分解失败。
    */
   acceptanceCriteria: z.string().optional(),
+  /**
+   * P0-1（2026-12-08）：该子任务**承诺产出**的文件（工作区相对路径）。
+   * **宽进**：缺省/噪声不判整次分解失败（消费方按"未声明 ⇒ 不校验"处理）。
+   */
+  expectedArtifacts: z.array(z.string()).optional(),
 });
 
 export type ParsedSubTaskJson = z.infer<typeof parsedSubTaskSchema>;

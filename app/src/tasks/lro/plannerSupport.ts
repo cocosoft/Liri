@@ -290,8 +290,9 @@ export async function repairPlanJson(
     originalOutput.slice(0, 6000),
     '',
     '【输出格式】',
-    '{"steps": ["步骤1描述", "步骤2描述"], "acceptanceCriteria": ["步骤1验收", "步骤2验收"], "dependsOn": [[], [0]]}',
+    '{"steps": ["步骤1描述", "步骤2描述"], "acceptanceCriteria": ["步骤1验收", "步骤2验收"], "expectedArtifacts": [["output/a.md"], []], "dependsOn": [[], [0]]}',
     'steps 必须是非空字符串数组（1–10 条）；acceptanceCriteria 条数须与 steps 一致；',
+    'expectedArtifacts 与 steps 等长：每步承诺产出的文件（工作区相对路径），不产出文件的步骤填空数组；',
     'dependsOn 可选，只允许引用更早步骤的下标（0-based）。',
   ].join('\n');
 

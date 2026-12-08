@@ -113,7 +113,9 @@ describe('failureKind 生产者接线（LRO-09 步骤 1b）', () => {
 
   it('BashTool：命令未找到（POSIX 工具在 Windows 缺失）⇒ env_unavailable，不停留未分类', () => {
     // 2026-12-01（真机 `session_mx4fjfgf793972603c`）：`sort` / `uniq` 不存在 ⇒ 原为未分类
-    expect(BASH_TOOL_SRC).toContain('isCommandNotFoundError(exitCode');
+    // 2026-12-08：命令未找到优先于 expected_nonzero_exit；并新增执行前预检。
+    expect(BASH_TOOL_SRC).toContain('isCommandNotFoundError(');
+    expect(BASH_TOOL_SRC).toContain('findUnavailablePosixOnCmd(');
     expect(BASH_TOOL_SRC).toContain("failureKind: 'env_unavailable' as const");
   });
 

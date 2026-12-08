@@ -147,4 +147,20 @@ describe('FileReadTool — 不存在路径的结构化归因（INV-EC-O2）', ()
     );
     expect(String(res.data)).toContain('不存在');
   });
+
+  // P1-3（2026-12-08）：真机 `file_read app/src/**/RunLogger.ts` 只会得到"目录不存在"，
+  // 模型据此误判源码缺失 ⇒ 明确指向 glob 工具。
+  test('路径含通配符 ⇒ 提示改用 glob（不猜路径）', async () => {
+    const tool = new FileReadTool();
+    const res = await tool.execute(
+      { file_path: join(dir, 'src', '**', 'RunLogger.ts') },
+      {
+        sessionId: 'p1-3',
+        options: { cwd: dir },
+      } as unknown as ToolUseContext
+    );
+    expect(res.failureKind).toBe('not_found');
+    expect(String(res.data)).toContain('glob');
+    expect(String(res.data)).toContain('通配符');
+  });
 });

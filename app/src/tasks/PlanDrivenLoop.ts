@@ -1371,7 +1371,9 @@ export class PlanDrivenLoop {
       undefined,
       acceptance,
       workspaceId,
-      dependsOnIdx
+      dependsOnIdx,
+      // P0-1（2026-12-08）：分解阶段声明的产物 → 执行期完成门校验
+      subtasks.map((t) => t.expectedArtifacts ?? [])
     );
   }
 

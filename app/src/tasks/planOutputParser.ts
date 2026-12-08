@@ -18,6 +18,11 @@ export interface PlanDraft {
   acceptanceCriteria: string[];
   /** 仅首轮规划使用；调用方仍需做防环/越界过滤 */
   dependsOn?: number[][];
+  /**
+   * P0-1（2026-12-08）：每步**声明**的产物路径（工作区相对），按 steps 索引对齐。
+   * 无产物的步骤用空数组表示；执行器在标记完成前校验存在性。
+   */
+  expectedArtifacts?: string[][];
 }
 
 export type PlanParseResult =
@@ -125,12 +130,26 @@ export function parsePlanDraft(text: string): PlanParseResult {
     return { ok: false, reason: 'depends-on-invalid' };
   }
 
+  const expectedArtifactsRaw = record.expectedArtifacts;
+  if (
+    expectedArtifactsRaw !== undefined &&
+    (!Array.isArray(expectedArtifactsRaw) ||
+      !expectedArtifactsRaw.every(
+        (paths) =>
+          Array.isArray(paths) &&
+          paths.every((p) => typeof p === 'string' && p.trim().length > 0)
+      ))
+  ) {
+    return { ok: false, reason: 'expected-artifacts-invalid' };
+  }
+
   return {
     ok: true,
     draft: {
       steps: stepsRaw as string[],
       acceptanceCriteria: (acceptanceRaw as string[] | undefined) ?? [],
       dependsOn: dependsRaw as number[][] | undefined,
+      expectedArtifacts: expectedArtifactsRaw as string[][] | undefined,
     },
   };
 }

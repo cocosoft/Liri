@@ -41,9 +41,13 @@ import type { ExecOptions } from 'child_process';
 import { analyzeBashCommandType, isSilentBashCommand } from './BashSemantics';
 // P2-2（2026-11-04）：cmd 内置命令 → 等价命令提示（仅"命令未找到"证据成立时生效）
 import {
+  buildClientTestEntryHint,
   buildCmdBuiltinHint,
   buildCmdPosixSwitchHint,
+  buildFullSuiteTestHint,
+  buildNpxOverrideHint,
   buildPosixOnCmdHint,
+  findUnavailablePosixOnCmd,
   isCommandNotFoundError,
 } from './cmdBuiltinHint';
 import { hasExistingSearchFileTarget, isSearchNoMatch } from './searchNoMatch';
@@ -541,6 +545,12 @@ export class BashTool extends BaseTool {
         cwd = this.translateWindowsPath(cwd);
       }
 
+      // P0-2（2026-12-08，真机 `session_mxene16h360a2fef4b`）：Windows cmd 下使用
+      // `tail/head/wc/sed/awk/xargs/tee` 等 POSIX 工具**执行前**直接拒绝，
+      // 给出等价写法，不 spawn。此前是失败后才提示，模型连续白跑 3 轮。
+      // ⚠️ 必须放在安全门**之后**：危险命令（如 `rm -rf /`）要先得到 safety_blocked
+      // 归类，不能被「命令不存在」提前吞掉（否则安全测试/审计会失真）。
+
       // W1（2026-10-19）：把工作区信任级别透传给分析器。
       // `analyze(command, trustLevel)` 的信任分级（development/work 下非危险命令不硬拒）
       // 此前在工具路径上恒为 `undefined`（本门只传 command）⇒ 该分支是死代码，
@@ -663,6 +673,37 @@ export class BashTool extends BaseTool {
         permissionMode: context.policyContext?.permissionMode,
       });
       if (securityBlock) return securityBlock;
+
+      // P0-2（2026-12-08）：安全门通过后再做 POSIX-on-cmd 预检（不在安全判定之前，
+      // 避免把 `rm -rf /` 这类危险命令误归为 env_unavailable）；命中即不 spawn。
+      const unavailablePosix = findUnavailablePosixOnCmd(
+        std.effectiveCommand,
+        this.isWindows ? 'win32' : process.platform
+      );
+      if (unavailablePosix) {
+        const msg =
+          `命令未执行：Windows cmd.exe 没有「${unavailablePosix.token}」。` +
+          `等价写法: ${unavailablePosix.equivalent}。` +
+          'cmd 也没有 tail/head/grep/wc/sed/awk 等 POSIX 工具；' +
+          '本工具的**输出已自动截断**，直接运行命令即可，不要用 `| tail` / `| head` 截取。' +
+          '需要 POSIX 语法时可用 `powershell -Command "…"`；按名字找文件优先用 glob 工具。';
+        logger.info('bash: posix_on_cmd_preflight', {
+          sessionId: context.sessionId,
+          commandPreview: command.slice(0, 200),
+          token: unavailablePosix.token,
+        });
+        return createToolResult(msg, {
+          status: ToolExecutionStatus.FAILURE,
+          error: msg,
+          failureKind: 'env_unavailable',
+          newMessages: [
+            {
+              role: 'system',
+              content: `Error: ${msg}`,
+            },
+          ],
+        });
+      }
 
       // G18 下沉（2026-10-11）：审计 + env 构建 + 执行 + 截断 + 成功结果构造，抽为
       // `this.runCommandAndBuildResult(...)`（逐字搬迁）；其内**不吞异常** ⇒ 仍由本方法
@@ -913,15 +954,29 @@ export class BashTool extends BaseTool {
         ? '\n提示: spawn ENOENT 可能来自「cwd 不存在」或「shell 可执行文件缺失」；' +
           '本工具已在执行前校验 cwd，若仍失败请检查 shell 与 PATH。'
         : '';
+    // 2026-12-08：命令未找到是**环境事实**，后续分类必须优先于「检查类非零退出」。
+    // 反例：`cd app && bun test | tail -40` 里 `bun test` 命中 expected-nonzero，
+    // 旧实现会把真正原因（`tail` 不存在）误标成 expected_nonzero_exit。
+    const commandNotFound = isCommandNotFoundError(
+      exitCode,
+      `${rawMsg}\n${stderr ?? ''}`
+    );
     // P2-2（2026-11-04）：Windows 上把 cmd 内置命令当 bash 命令用（`dir /b` 等）时给出等价写法。
     // **只在"命令未找到"证据成立时**提示 —— 实测同类命令也有 exit 1（路径不存在）的形态，
     // 那种情况加"这是 cmd 内置命令"会误导模型。
-    const cmdHint = buildCmdBuiltinHint(executedCommand, {
-      commandNotFound: isCommandNotFoundError(exitCode, rawMsg),
-    });
+    const cmdHint = buildCmdBuiltinHint(executedCommand, { commandNotFound });
     // 2026-11-24（会话 session_mwurduuh1b0b38db30）：反方向 —— 在 cmd.exe 上写 POSIX 命令
     // （`pwd` / `… | head -3`）没有出路信息，模型只能换写法重试。只认 cmd 专属"未找到"文案。
     const posixHint = buildPosixOnCmdHint(executedCommand, { message: rawMsg });
+    // P1-4（2026-12-08）：`npx` 命中 npm overrides 冲突 ⇒ 指向 bunx / 仓库脚本
+    const npxHint = buildNpxOverrideHint(executedCommand, rawMsg);
+    // R4（2026-12-08）：全量测试失败 ⇒ 先跑定向用例（真机同一轮跑了 3 次全量）
+    const fullSuiteHint = buildFullSuiteTestHint(executedCommand, exitCode);
+    // R7（2026-12-08）：手拼 node_modules/.bin 失败 ⇒ 指向客户端仓库脚本
+    const clientTestHint = buildClientTestEntryHint(
+      executedCommand,
+      `${rawMsg}\n${stderr ?? ''}`
+    );
     // 2026-12-06：`dir -la` 这类 POSIX 开关误用（cmd 会报 File Not Found）⇒ 不判"路径不存在"，
     // 在失败回执里给出等价写法。
     const posixSwitchHint = buildCmdPosixSwitchHint(executedCommand);
@@ -947,6 +1002,9 @@ export class BashTool extends BaseTool {
       enoentHint +
       cmdHint +
       posixHint +
+      npxHint +
+      fullSuiteHint +
+      clientTestHint +
       posixSwitchHint +
       suppressedHint +
       andChainHint +
@@ -956,20 +1014,23 @@ export class BashTool extends BaseTool {
     // `tsc` / `bun test` / `eslint` 的"未通过"本来就以非零退出表达；旧实现统一按
     // 工具失败处理 ⇒ 计入 `consecutiveInvalidTurns` ⇒ 真机连续 3 次 tsc 报错即熔断。
     // 这里只改**分类**（失败状态照旧，UI/日志仍可见），供 `classifyTurn()` 判为 progress。
-    const expectedNonzeroExit = isExpectedNonzeroExit({
-      command: executedCommand,
-      exitCode,
-    });
+    // 2026-12-08：命令未找到时不得判成 expected_nonzero_exit（优先级修正）。
+    const expectedNonzeroExit =
+      !commandNotFound &&
+      isExpectedNonzeroExit({
+        command: executedCommand,
+        exitCode,
+      });
     // P0-2（2026-11-27，真机 `session_mwz477wj251057474e`）：安装失败 / `where` 探测无此命令
     // ⇒ **环境层**阻塞（本机缺依赖），不得按"模型无效输出"烧 invalid 预算（3 轮即 circuit_breaker）。
     // 判据为命令族 + 非零退出（结构化），不解析错误文案（CS02）。
     const envProbeFailure =
-      !expectedNonzeroExit &&
-      (isEnvironmentProbeFailure({ command: executedCommand, exitCode }) ||
-        // 2026-12-01（真机 `session_mx4fjfgf793972603c`）：Windows 上 POSIX 工具
-        // （`sort` / `uniq` / `head` …）根本不存在 ⇒ `'sort' 不是内部或外部命令`。
-        // 这是**本机缺件**，不是模型输出无效 ⇒ 归 `env_unavailable`。
-        isCommandNotFoundError(exitCode, `${rawMsg}\n${stderr ?? ''}`));
+      isEnvironmentProbeFailure({ command: executedCommand, exitCode }) ||
+      // 2026-12-01（真机 `session_mx4fjfgf793972603c`）：Windows 上 POSIX 工具
+      // （`sort` / `uniq` / `head` …）根本不存在 ⇒ `'sort' 不是内部或外部命令`。
+      // 这是**本机缺件**，不是模型输出无效 ⇒ 归 `env_unavailable`。
+      // 2026-12-08：`commandNotFound` 已包含 exit 127 / cmd 文案，优先于 expected-nonzero。
+      (!expectedNonzeroExit && commandNotFound);
     // 2026-12-06（P1-B）：命令缺失 ⇒ 环境快照反向失效（下次提示词不再推荐它）
     if (!sandboxInitDenied) {
       const missing = extractMissingCommandName(`${rawMsg}\n${stderr ?? ''}`);
@@ -1030,15 +1091,19 @@ export class BashTool extends BaseTool {
       timestamp: Date.now(),
       // 2026-12-01（真机 `session_mx4j7x0gb232b2c97b`）：其余真实执行失败兜底 `tool_error`
       // （此前落空 ⇒ 事件层归因缺口；与 ToolResultEntry 的兜底同口径）。
-      ...(sandboxWriteDenied || sandboxInitDenied
+      ...(sandboxInitDenied
         ? { failureKind: 'safety_blocked' as const }
-        : expectedNonzeroExit
-          ? { failureKind: 'expected_nonzero_exit' as const }
-          : envProbeFailure
-            ? { failureKind: 'env_unavailable' as const }
-            : notFoundProbe
-              ? { failureKind: 'not_found' as const }
-              : { failureKind: 'tool_error' as const }),
+        : sandboxWriteDenied
+          ? // P0-2（2026-12-08）：命令已执行（有输出），只是部分写入被沙箱拒绝 ⇒
+            // 与"执行前拦截"区分，避免被 steering 判成"未真正执行"。
+            { failureKind: 'sandbox_write_denied' as const }
+          : expectedNonzeroExit
+            ? { failureKind: 'expected_nonzero_exit' as const }
+            : envProbeFailure
+              ? { failureKind: 'env_unavailable' as const }
+              : notFoundProbe
+                ? { failureKind: 'not_found' as const }
+                : { failureKind: 'tool_error' as const }),
       newMessages: [
         {
           role: 'system',

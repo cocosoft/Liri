@@ -19,24 +19,25 @@
  */
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import {
-  JsonRpcBridge,
-  BRIDGE_PROTOCOL_VERSION,
-  WorkerGuard,
-} from '@modules/ai';
-import { getToolRegistry } from '../../tools/ToolRegistry';
-import { buildTool } from '../../tools/types/Tool';
-import type { ToolParam } from '../../tools/types/Tool';
-import { createToolResult } from '../../tools/types/ToolResult';
+import { SIDECAR_IPC_PROTOCOL_VERSION } from '@openliri/infra/utils/sidecarIpc';
+import { buildTool } from '@openliri/infra/utils/toolContract/Tool';
+import type { ToolParam } from '@openliri/infra/utils/toolContract/Tool';
+import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
 import {
   KernelServiceRegistry,
   KernelServiceId,
-} from '@openliri/plugins/api/KernelServiceRegistry';
+} from '../api/KernelServiceRegistry';
 import {
   resolvePluginConfigPort,
   type PluginConfigPort,
-} from '@openliri/plugins/host/pluginConfigPort';
-import { migrateLegacyPythonConfig } from '@openliri/plugins/core/pythonPluginConfigMigration';
+} from '../host/pluginConfigPort';
+import { resolvePluginToolRuntimeProvider } from '../host/pluginToolRuntimePort';
+import { migrateLegacyPythonConfig } from './pythonPluginConfigMigration';
+import type {
+  PythonWorkerGuardFactory,
+  PythonWorkerGuardPort,
+} from './pythonWorkerPort';
+import type { PythonPluginConfig as PythonPluginConfigBase } from '../types/PythonPluginConfig';
 import {
   resolveDataSubDir,
   resolveProjectRoot,
@@ -55,10 +56,8 @@ export type PythonPluginState =
   | 'failed'
   | 'stopped';
 
-import type { PythonPluginConfig as PythonPluginConfigBase } from '@openliri/plugins/types/PythonPluginConfig';
-
-/** PythonPluginAdapter 配置（在包的公共类型上追加 app 侧测试注入位） */
-export interface PythonPluginConfig extends PythonPluginConfigBase {
+/** PythonPluginAdapter 配置（在包的公共类型上追加测试注入位） */
+export interface PythonPluginAdapterConfig extends PythonPluginConfigBase {
   /**
    * 配置端口覆盖（测试 / 自定义宿主用）。
    * 缺省 ⇒ `resolvePluginConfigPort()` 解析全局唯一 `PluginConfigManager`（生产路径）。
@@ -87,34 +86,35 @@ export interface PythonSkillInfo {
  * 实现生命周期 + 工具注册 + 服务注入桥接。
  */
 export class PythonPluginAdapter {
-  private guard: WorkerGuard;
+  private guard: PythonWorkerGuardPort;
   private state: PythonPluginState = 'created';
   private tools: PythonToolInfo[] = [];
   private skills: PythonSkillInfo[] = [];
-  private config: PythonPluginConfig;
+  private config: PythonPluginAdapterConfig;
   private registry: KernelServiceRegistry;
   /** 宿主侧配置端口（懒解析；唯一事实源 = `PluginConfigManager`，见 `pluginConfigPort.ts`） */
   private configPortPromise?: Promise<PluginConfigPort | null>;
   /** 插件订阅的事件列表 */
   private subscribedEvents: Set<string> = new Set();
 
-  constructor(config: PythonPluginConfig, registry: KernelServiceRegistry) {
+  constructor(
+    config: PythonPluginAdapterConfig,
+    registry: KernelServiceRegistry,
+    createGuard: PythonWorkerGuardFactory
+  ) {
     this.config = config;
     this.registry = registry;
-    // PY-5：WorkerGuard 看护（bridge factory 注入 venv 解释器配置；崩溃指数退避重启 + 熔断）
-    this.guard = new WorkerGuard({
-      createBridge: () =>
-        new JsonRpcBridge({
-          pythonPath: config.pythonPath,
-          workerScript: config.workerScript,
-          startupTimeoutMs: config.startupTimeoutMs ?? 15000,
-          // PY-3 vendored 定位：默认把 vendored liri-sdk 目录注入 PYTHONPATH，
-          // 使「无 pip 依赖的插件能 import liri」默认成立（调用方可覆盖）
-          env: buildSpawnEnv(config),
-          onChildRequest: (method, params) =>
-            this.handleChildRequest(method, params),
-          onNotify: (frame) => this.handleNotify(frame),
-        }),
+    // PY-5：app 注入看护器工厂（WorkerGuard + JsonRpcBridge）；包内只依赖结构端口
+    this.guard = createGuard({
+      pythonPath: config.pythonPath,
+      workerScript: config.workerScript,
+      startupTimeoutMs: config.startupTimeoutMs ?? 15000,
+      // PY-3 vendored 定位：默认把 vendored liri-sdk 目录注入 PYTHONPATH，
+      // 使「无 pip 依赖的插件能 import liri」默认成立（调用方可覆盖）
+      env: buildSpawnEnv(config),
+      onChildRequest: (method, params) =>
+        this.handleChildRequest(method, params),
+      onNotify: (frame) => this.handleNotify(frame),
       circuitMessage: `Python plugin ${config.pluginId} 已熔断停用（连续崩溃）`,
       // M2：崩溃自动恢复后复检协议版本（initialize RPC）
       onRecovered: () => this.renegotiateProtocol(),
@@ -127,10 +127,10 @@ export class PythonPluginAdapter {
       const init = await this.guard.requestResult<{
         protocolVersion: number;
       }>('initialize', {});
-      if (init.protocolVersion !== BRIDGE_PROTOCOL_VERSION) {
+      if (init.protocolVersion !== SIDECAR_IPC_PROTOCOL_VERSION) {
         logger.warn(
           `Python plugin ${this.config.pluginId} 恢复后协议版本不匹配: ` +
-            `${init.protocolVersion} vs ${BRIDGE_PROTOCOL_VERSION}`
+            `${init.protocolVersion} vs ${SIDECAR_IPC_PROTOCOL_VERSION}`
         );
         this.state = 'failed';
       } else {
@@ -153,10 +153,10 @@ export class PythonPluginAdapter {
       const init = await this.guard.requestResult<{
         protocolVersion: number;
       }>('initialize', { sessionId });
-      if (init.protocolVersion !== BRIDGE_PROTOCOL_VERSION) {
+      if (init.protocolVersion !== SIDECAR_IPC_PROTOCOL_VERSION) {
         throw new AppError(
           `Python plugin ${this.config.pluginId} 协议版本不兼容: ` +
-            `子进程 ${init.protocolVersion} vs 主进程 ${BRIDGE_PROTOCOL_VERSION}`,
+            `子进程 ${init.protocolVersion} vs 主进程 ${SIDECAR_IPC_PROTOCOL_VERSION}`,
           ErrorCategory.EXECUTION,
           ErrorSeverity.HIGH,
           'PYTHON_PLUGIN_PROTOCOL_MISMATCH'
@@ -188,7 +188,7 @@ export class PythonPluginAdapter {
     this.skills = skills ?? [];
 
     // 注册工具到全局单例 ToolRegistry（撞名报错，不静默覆盖）
-    const registry = getToolRegistry();
+    const registry = resolvePluginToolRuntimeProvider().getToolRegistry();
     for (const tool of this.tools) {
       registry.registerTool(
         toRegisteredTool(tool, (args) => this.callTool(tool.name, args)),
@@ -231,7 +231,7 @@ export class PythonPluginAdapter {
 
   /** 注销该插件注册的全部工具 */
   private unregisterTools(): void {
-    const registry = getToolRegistry();
+    const registry = resolvePluginToolRuntimeProvider().getToolRegistry();
     for (const tool of this.tools) {
       registry.unregisterTool(tool.name);
     }
@@ -479,7 +479,7 @@ function resolveVendoredSdkDir(): string {
  * 构造 spawn env：默认把 vendored liri-sdk 目录注入 PYTHONPATH（3.6 可用方向），
  * 使「无 pip 依赖的插件能 import liri」默认成立；调用方 config.env 可覆盖/追加。
  */
-function buildSpawnEnv(config: PythonPluginConfig): NodeJS.ProcessEnv {
+function buildSpawnEnv(config: PythonPluginAdapterConfig): NodeJS.ProcessEnv {
   const env = { ...(config.env ?? {}) };
   const sdkDir = resolveVendoredSdkDir();
   const existing = env.PYTHONPATH;

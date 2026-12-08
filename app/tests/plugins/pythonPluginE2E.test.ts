@@ -14,7 +14,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { getKernelServiceRegistry } from '@openliri/plugins/api/KernelServiceRegistry';
-import { PythonPluginAdapter } from '../../src/plugins/core/PythonPluginAdapter';
+import { PythonPluginAdapter } from '@openliri/plugins/core/PythonPluginAdapter';
+import { createPythonWorkerGuard } from '../../src/plugins/pythonWorkerGuardFactory';
 import type { PluginConfigPort } from '@openliri/plugins/host/pluginConfigPort';
 
 const PLUGIN_ID = 'py-cfg-probe';
@@ -127,7 +128,8 @@ describeE2E('Python 插件 config 真链（反向 RPC）', () => {
         },
         configPort: port,
       },
-      getKernelServiceRegistry()
+      getKernelServiceRegistry(),
+      createPythonWorkerGuard
     );
 
     try {

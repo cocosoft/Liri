@@ -23,6 +23,20 @@ export type {
   PythonPluginRuntimePort,
 } from './host/pluginHostPorts';
 
+export { PythonPluginAdapter } from './core/PythonPluginAdapter';
+export type {
+  PythonPluginAdapterConfig,
+  PythonPluginState,
+  PythonToolInfo,
+  PythonSkillInfo,
+} from './core/PythonPluginAdapter';
+export type {
+  PythonWorkerGuardFactory,
+  PythonWorkerGuardOptions,
+  PythonWorkerGuardPort,
+  PythonWorkerBridgePort,
+} from './core/pythonWorkerPort';
+
 export type {
   PluginState,
   PluginType,

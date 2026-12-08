@@ -3,7 +3,7 @@
 
 # app 残留 / 重复审计（第二轮）：拆包后的收口与再组织
 
-- **状态**：📝 **方案待评审（未执行，2026-12-08）**
+- **状态**：✅ **已执行（2026-12-08）** —— R2-P1（死代码）与 R2-P2（Python 适配器下沉）已提交；R2-P4 因 app 版本已删除而自然消解；R2-P3（workflow）按决策未执行
 - **前置**：第一轮 [app-residue-audit-and-cleanup.md](./app-residue-audit-and-cleanup.md) 已执行（P0/P1/P2，7 个提交；P3 被分层门禁否决）
 - **目标**：在第一轮清理后的现状上，再回答：① app 内是否仍有**未迁移**实现；② 是否存在**重复**；③ 哪些可以**继续下沉/清理**。
 - **审计口径**：静态扫描 + 逐字节/近似重复比对 + 消费者计数（不修改代码）
@@ -26,15 +26,11 @@
 
 ## 2. 仍未迁移 / 名义重复
 
-### 2.1 唯一未迁移的实现：`PythonPluginAdapter`
+### 2.1 唯一未迁移的实现：`PythonPluginAdapter`（✅ 已迁，2026-12-08）
 
-- **位置**：`app/src/plugins/core/PythonPluginAdapter.ts`（485 行）。
-- **为什么还在 app**（第一轮已记录）：依赖 app 侧 `tools/ToolRegistry`、`tools/types/{Tool,ToolResult}` 与 `@modules/ai` 的 `JsonRpcBridge`/`WorkerGuard`。
-- **判定**：属**真实未迁移**，但迁移前置是端口化，不是"搬文件"。
-- **建议（R2-P2）**：
-  1. 工具注册改走 `packages/plugins/host/pluginToolRuntimePort.ts` 的既有端口；
-  2. `JsonRpcBridge`/`WorkerGuard` 下沉 `packages/infra`（或经 `AIProviderPort` 注入）；
-  3. 端口就绪后再把适配器迁 `packages/plugins`。
+- **新位置**：`packages/plugins/src/plugins/core/PythonPluginAdapter.ts`
+- **迁移方式**：WorkerGuard/JsonRpcBridge 不搬（tool-media/OCR 仍在用），改为 `pythonWorkerPort.ts` 结构端口；app 侧 `pythonWorkerGuardFactory.ts` 注入真实实现；工具注册走 `pluginToolRuntimePort`；`buildTool/createToolResult/ToolParam` 改用 infra `toolContract`。
+- **结果**：`lint:package-independence` 命中 188→187 处 / 79→78 文件（adapter 不再 import app）。
 
 ### 2.2 118 组同名文件：抽查结论（不是重复）
 
@@ -86,12 +82,12 @@
 
 ## 5. 分阶段实施
 
-| 阶段 | 内容 | 风险 | 验收 |
+| 阶段 | 内容 | 风险 | 状态 |
 |---|---|---|---|
-| R2-P1 | 删除 `app/src/remote/**` + `RemoteSessionManagerUI` + `ToolCallBatch`（CD05 两步：先摘入口/桶导出 → 观察 → 删实现） | 中（需确认无动态入口） | 全量测试；基线/文档同步；`git revert` 可恢复 |
-| R2-P2 | `PythonPluginAdapter` 端口化 → 迁 `packages/plugins` | 中高 | `tests/plugins` 全绿；`lint:package-independence` 零新增 |
-| R2-P3 | `packages/workflow`：先定义端口（tasks / session events），再纯移动 | 中高 | `typecheck` + `tests/modules/workflow` + `ci` |
-| R2-P4 | （可选）`RemoteSessionManager` 改名消歧 | 低 | 仅重命名 + 引用更新 |
+| R2-P1 | 删除 `app/src/remote/**` + `RemoteSessionManagerUI` + `ToolCallBatch` | 中 | ✅ `62525e2c9` |
+| R2-P2 | `PythonPluginAdapter` 端口化 → 迁 `packages/plugins` | 中高 | ✅ 随本轮提交 |
+| R2-P3 | `packages/workflow`：先定义端口（tasks / session events），再纯移动 | 中高 | ⏸ 未执行（按决策登记） |
+| R2-P4 | （可选）`RemoteSessionManager` 改名消歧 | 低 | ✅ 自然消解：app 版本已随 P1 删除，仅剩 service 一份 |
 
 **提交纪律**：每阶段独立提交；删除项提交信息写明 CD01–CD06 结论与回滚哈希；迁移项写明"纯移动、行为逐字不变"。
 
@@ -116,11 +112,27 @@
 
 ---
 
-## 8. 待裁定决策
+## 8. 决策（已裁定，2026-12-08）
 
-1. **R2-P1** 是否执行（删除 remote / RemoteSessionManagerUI / ToolCallBatch）？
-2. **R2-P2** 是否执行（PythonPluginAdapter 端口化）？
-3. **R2-P3** 是否执行（workflow 独立包），还是仅登记？
-4. **R2-P4** 是否做 `RemoteSessionManager` 改名？
+1. **R2-P1**：✅ 执行 —— 死代码已删（`62525e2c9`）。
+2. **R2-P2**：✅ 执行 —— `PythonPluginAdapter` 已端口化并迁包。
+3. **R2-P3**：⏸ 本轮不执行，仅登记为后续候选（workflow 独立包）。
+4. **R2-P4**：✅ 自然消解 —— app 侧 `RemoteSessionManager` 已随 P1 删除，仅剩 `packages/service` 一份，无同名歧义。
 
-> 默认建议：P1 做（收益最大、风险可控）；P2 做；P3 本轮只登记（改动面大，宜单独立项）；P4 暂缓。
+---
+
+## 9. 实施记录（2026-12-08）
+
+**R2-P1（`62525e2c9`）**
+- 删除 `app/src/remote/**`（6 文件 / 1832 行）、`ui/RemoteSessionManagerUI.ts`（390 行）、`agent/ToolCallBatch.ts`（158 行）；
+- 删除依据：全仓无外部 import / 动态 import / `new`；`ToolCallItem` 唯一消费者 `packages/query` 改为结构类型 `PartitionableToolCall`（同时消除 query→app 反向依赖）；
+- 台账：state-literal 基线、tool-execution-entrypoints、`app/docs/API.md` 同步；
+- 验证：`typecheck` + `tests/query` + `tests/agent` + stateLiteralRatchet = **745 pass / 0 fail**。
+
+**R2-P2（本轮提交）**
+- `PythonPluginAdapter`（485 行）迁入 `packages/plugins/src/plugins/core/`；
+- 新增 `pythonWorkerPort.ts`（结构端口：start/requestResult/destroy/isReady/getBridge）；
+- app 新增 `plugins/pythonWorkerGuardFactory.ts` 注入真实 `WorkerGuard` + `JsonRpcBridge`（视觉链路/OCR/tool-media 继续复用，不搬家）；
+- 工具注册改走 `resolvePluginToolRuntimeProvider().getToolRegistry()`；`buildTool/createToolResult/ToolParam` 改用 `@openliri/infra/utils/toolContract/*`；
+- 台账：evidence T25-08-P2-* 三条 code 路径、state-literal 基线同步；
+- 验证：`typecheck` 通过；`tests/plugins` **137 pass / 0 fail**；`lint:infra`（R1–R44）、`lint:arch`、`lint:fix-evidence`、`check:circular`、`lint:package-independence` 全绿（命中 188→187 / 79→78）。

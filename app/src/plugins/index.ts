@@ -35,10 +35,11 @@ import type { PluginHostPorts } from '@openliri/plugins/host/pluginHostPorts';
 import { registerPluginConfigManagerProvider } from '@openliri/plugins/host/pluginConfigPort';
 import { getKernelServiceRegistry } from '@openliri/plugins/api/index.js';
 import { resolvePythonPluginConfig } from '@openliri/plugins/install/PythonPluginInstaller';
+import { PythonPluginAdapter } from '@openliri/plugins/core/PythonPluginAdapter';
 import { getLogger } from '@openliri/infra/monitoring';
 import { ClawHubAdapter } from '@modules/skills/loaders/adapter/clawhub/ClawHubAdapter';
 import { BundledPluginManager } from './bundled/BundledPluginManager';
-import { PythonPluginAdapter } from './core/PythonPluginAdapter';
+import { createPythonWorkerGuard } from './pythonWorkerGuardFactory';
 
 const logger = getLogger('plugins:index');
 
@@ -58,7 +59,8 @@ const appHostPorts: PluginHostPorts = {
     async create(config) {
       const adapter = new PythonPluginAdapter(
         config,
-        getKernelServiceRegistry()
+        getKernelServiceRegistry(),
+        createPythonWorkerGuard
       );
       await adapter.initialize();
       await adapter.activate();

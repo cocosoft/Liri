@@ -119,16 +119,6 @@
       "reason": "查询内的工具追踪瞬态（局部计数器态），非工具调用持久态（后者 = ToolCallStatus，已登记）"
     },
     {
-      "file": "app/src/remote/RemoteFileSyncService.ts",
-      "exportName": "SyncStatus",
-      "reason": "远端文件同步服务的本地同步态，域内自管"
-    },
-    {
-      "file": "app/src/remote/SSHConnection.ts",
-      "exportName": "SSHConnectionStatus",
-      "reason": "SSH 连接态 —— 属 R09-001 明确列出的「Connection 域待专项」，本方案不扩大范围"
-    },
-    {
       "file": "packages/mcp/src/mcp/types/index.ts",
       "exportName": "MCPServerStatus",
       "reason": "MCP 服务端连接态（外部进程管理），属集成域而非编排状态机"

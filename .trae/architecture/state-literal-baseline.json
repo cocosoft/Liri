@@ -745,7 +745,6 @@
       "app/src/modules/ModuleInitializer.ts",
       "app/src/modules/moduleStateTypes.ts",
       "app/src/modules/workflow/WorkflowEngine.ts",
-      "app/src/plugins/core/PythonPluginAdapter.ts",
       "app/src/runtime/api/chatStreamOps.ts",
       "app/src/runtime/api/llmChatOps.ts",
       "app/src/tasks/alwayson/DiscoveryScheduler.ts",
@@ -1049,6 +1048,7 @@
       "packages/plugins/src/plugins/core/PluginLifecycleManager.ts",
       "packages/plugins/src/plugins/core/PluginLoader.ts",
       "packages/plugins/src/plugins/core/PluginStateMapper.ts",
+      "packages/plugins/src/plugins/core/PythonPluginAdapter.ts",
       "packages/plugins/src/plugins/core/SdkPluginAdapter.ts",
       "packages/plugins/src/plugins/host/pluginToolRuntimePort.ts",
       "packages/plugins/src/plugins/hotload/PluginHotloadManager.ts",
@@ -1230,7 +1230,6 @@
       "app/src/knowledge/MigrationService.ts",
       "app/src/knowledge/TaskQueue.ts",
       "app/src/modules/workflow/WorkflowStepLedger.ts",
-      "app/src/plugins/core/PythonPluginAdapter.ts",
       "app/src/runtime/api/domainSnapshotOps.ts",
       "app/src/runtime/api/sessionAgentOps.ts",
       "app/src/subagents/SubAgentEventPump.ts",
@@ -1380,6 +1379,7 @@
       "packages/office/src/office/doc/orchestration/DocOrchestrator.ts",
       "packages/office/src/office/doc/workflow/DocWorkflowProvider.ts",
       "packages/office/src/office/ports.ts",
+      "packages/plugins/src/plugins/core/PythonPluginAdapter.ts",
       "packages/plugins/src/plugins/hotload/PluginHotloadManager.ts",
       "packages/plugins/src/plugins/types/PluginTypes.ts",
       "packages/query/src/query/ChatManagerTAORAdapter.ts",
@@ -1978,7 +1978,6 @@
       "app/src/ink/repl/types.ts",
       "app/src/knowledge/KnowledgeCompileScheduler.ts",
       "app/src/knowledge/TaskQueue.ts",
-      "app/src/plugins/core/PythonPluginAdapter.ts",
       "app/src/runtime/api/domainSnapshotOps.ts",
       "app/src/runtime/api/sessionAgentOps.ts",
       "app/src/subagents/SubAgentEventPump.ts",
@@ -2072,6 +2071,7 @@
       "packages/kernel/src/core/events/UiEvents.ts",
       "packages/kernel/src/core/spi/TaskRegistryService.ts",
       "packages/office/src/office/doc/installation/OfficeCliInstallService.ts",
+      "packages/plugins/src/plugins/core/PythonPluginAdapter.ts",
       "packages/query/src/query/QueryEngine.ts",
       "packages/sandbox/src/sandbox/ProcessRegistry.ts",
       "packages/service/src/bridge/channel/BridgeChannelReporter.ts",
@@ -2476,8 +2476,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2026-12-08 R2-P1：删除 app/src/agent/ToolCallBatch.ts（无实例化；query 改用结构类型 PartitionableToolCall），移除其状态字面量基线条目",
-  "generatedAt": "2026-12-08T08:12:44.980Z",
+  "reason": "2026-12-08 R2-P2：PythonPluginAdapter 由 app/src/plugins/core 迁入 packages/plugins/src/plugins/core（端口注入 WorkerGuard），状态词汇出现点路径重定位",
+  "generatedAt": "2026-12-08T08:33:44.633Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

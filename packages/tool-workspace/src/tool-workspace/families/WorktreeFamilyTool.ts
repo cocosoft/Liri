@@ -19,7 +19,7 @@ export function createWorktreeFamilyTool(): FamilyTool {
     description:
       '工作树（git worktree）进出统一入口（op 分派）：' +
       'op="enter" 以 slug 创建并进入隔离工作树（可指定基线 branch）；' +
-      'op="exit" 退出指定工作树（remove=true 时一并删除目录）。',
+      'op="exit" 移除指定工作树（默认仅干净时可移除；remove=true 强制移除，含未提交/ignored 文件）。',
     discriminator: 'op',
     discriminatorDescription: '操作：enter（进入/创建）| exit（退出）',
     searchTips: ['worktree', 'git', 'branch', 'isolate'],
@@ -41,7 +41,8 @@ export function createWorktreeFamilyTool(): FamilyTool {
       {
         name: 'remove',
         type: 'boolean',
-        description: 'op=exit：是否同时删除 worktree 目录（默认 false）',
+        description:
+          'op=exit：是否强制移除（含未提交/ignored 文件，高危）；默认仅在干净时移除',
         required: false,
         default: false,
       },

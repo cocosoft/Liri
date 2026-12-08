@@ -7,7 +7,7 @@
 
 import { describe, it, expect } from 'bun:test';
 
-import { WorkflowEngine } from '../../../src/modules/workflow/index.js';
+import { WorkflowEngine } from '@openliri/workflow';
 import type {
   WorkflowDefinition,
   WorkflowProvider,
@@ -15,8 +15,8 @@ import type {
   WorkflowRunObserver,
   WorkflowRunResult,
   WorkflowStepSpec,
-} from '../../../src/modules/workflow/index.js';
-import { attributeFailure } from '../../../src/modules/workflow/failureAttribution.js';
+} from '@openliri/workflow';
+import { attributeFailure } from '@openliri/workflow/failureAttribution';
 
 function step(id: string, dependsOn?: string[]): WorkflowStepSpec {
   return {

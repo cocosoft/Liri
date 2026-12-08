@@ -264,7 +264,7 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
     id: 'workflowStopReason',
     title: 'Workflow 停止原因（WorkflowStopReason）',
     kind: 'persistent',
-    sourceFile: 'app/src/modules/workflow/types.ts',
+    sourceFile: 'packages/workflow/src/workflow/types.ts',
     states: ['completed', 'cancelled', 'error'],
     verification: 'source-read',
     hasTransitionFn: false,
@@ -273,12 +273,12 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
     terminalStates: ['completed', 'cancelled', 'error'],
     reconcile: {
       strategy: 'none',
-      evidence: 'app/src/modules/workflow/types.ts#WorkflowRunResult',
+      evidence: 'packages/workflow/src/workflow/types.ts#WorkflowRunResult',
     },
     audit: {
       mode: 'session-event',
       event: 'assistant/workflow_run_end',
-      evidence: 'app/src/modules/workflow/WorkflowRunEvents.ts#toRunEnd',
+      evidence: 'packages/workflow/src/workflow/WorkflowRunEvents.ts#toRunEnd',
       note: 'run 结束事件的载荷已含 `stopReason`（`WorkflowRunEvents.ts`）。',
     },
     note: '同文件另有步骤级 `WorkflowStepOutcome`（`:144`，3 值不同）—— 属不同粒度，未合并。',

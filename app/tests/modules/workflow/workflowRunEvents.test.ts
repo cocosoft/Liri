@@ -13,13 +13,13 @@ import {
   WorkflowEngine,
   createRunRecordCollector,
   setWorkflowRunEventSink,
-} from '../../../src/modules/workflow/index.js';
-import { WorkflowStepLedger } from '../../../src/modules/workflow/WorkflowStepLedger.js';
+} from '@openliri/workflow';
+import { WorkflowStepLedger } from '@openliri/workflow/WorkflowStepLedger';
 import type {
   WorkflowStepObserver,
   WorkflowStepStartInfo,
   WorkflowStepEndInfo,
-} from '../../../src/modules/workflow/index.js';
+} from '@openliri/workflow';
 import { DocOrchestrator } from '@openliri/office/doc/orchestration/DocOrchestrator.js';
 import { DocOrchestratorProvider } from '@openliri/office/doc/orchestration/DocOrchestratorProvider.js';
 import { MessageToEventMigrator } from '@modules/session/storage/MessageToEventMigrator.js';

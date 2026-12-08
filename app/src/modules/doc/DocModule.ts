@@ -43,7 +43,10 @@ import { DocChannelHandler } from '@openliri/office/doc/channel/DocChannelHandle
 import { DocOrchestrator } from '@openliri/office/doc/orchestration/DocOrchestrator';
 import { TemplateEngine } from '@openliri/office/doc/template/TemplateEngine';
 import { TemplateMarketplace } from '@openliri/office/doc/template/TemplateMarketplace';
-import { getWorkflowEngine, createRunRecordCollector } from '@modules/workflow';
+import {
+  getWorkflowEngine,
+  createRunRecordCollector,
+} from '@openliri/workflow';
 import {
   DOC_PIPELINE_WORKFLOW,
   DOC_PROVIDER_ID,

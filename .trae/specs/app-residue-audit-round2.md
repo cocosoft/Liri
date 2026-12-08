@@ -3,7 +3,7 @@
 
 # app 残留 / 重复审计（第二轮）：拆包后的收口与再组织
 
-- **状态**：✅ **已执行（2026-12-08）** —— R2-P1（死代码）与 R2-P2（Python 适配器下沉）已提交；R2-P4 因 app 版本已删除而自然消解；R2-P3（workflow）按决策未执行
+- **状态**：✅ **已执行（2026-12-08）** —— R2-P1（死代码）、R2-P2（Python 适配器下沉）、R2-P3（workflow 独立包）均已落地；R2-P4 因 app 版本已删除而自然消解
 - **前置**：第一轮 [app-residue-audit-and-cleanup.md](./app-residue-audit-and-cleanup.md) 已执行（P0/P1/P2，7 个提交；P3 被分层门禁否决）
 - **目标**：在第一轮清理后的现状上，再回答：① app 内是否仍有**未迁移**实现；② 是否存在**重复**；③ 哪些可以**继续下沉/清理**。
 - **审计口径**：静态扫描 + 逐字节/近似重复比对 + 消费者计数（不修改代码）
@@ -116,7 +116,7 @@
 
 1. **R2-P1**：✅ 执行 —— 死代码已删（`62525e2c9`）。
 2. **R2-P2**：✅ 执行 —— `PythonPluginAdapter` 已端口化并迁包。
-3. **R2-P3**：⏸ 本轮不执行，仅登记为后续候选（workflow 独立包）。
+3. **R2-P3**：✅ 执行 —— `workflow` 已下沉为 `packages/workflow`（见 §10）。
 4. **R2-P4**：✅ 自然消解 —— app 侧 `RemoteSessionManager` 已随 P1 删除，仅剩 `packages/service` 一份，无同名歧义。
 
 ---
@@ -136,3 +136,13 @@
 - 工具注册改走 `resolvePluginToolRuntimeProvider().getToolRegistry()`；`buildTool/createToolResult/ToolParam` 改用 `@openliri/infra/utils/toolContract/*`；
 - 台账：evidence T25-08-P2-* 三条 code 路径、state-literal 基线同步；
 - 验证：`typecheck` 通过；`tests/plugins` **137 pass / 0 fail**；`lint:infra`（R1–R44）、`lint:arch`、`lint:fix-evidence`、`check:circular`、`lint:package-independence` 全绿（命中 188→187 / 79→78）。
+
+**R2-P3（2026-12-08，workflow 下沉）**
+- 新包：`packages/workflow`（`@openliri/workflow`），`src/workflow/` 9 文件 / 1514 行；**纯移动**，Provider 契约与事件形状逐字不变；
+- 断 app 依赖：
+  - `@modules/tasks`（`TaskDependencyService`/`TaskRegistry`）→ 复用既有图内核 `projectTaskGraph(...).topologicalOrder('task')` 判成环；`SYSTEM_GRAPH_CYCLE` / `SYSTEM_GRAPH_SELF_LOOP` 统一映射 `WORKFLOW_DEPENDENCY_CYCLE`（错误码/文案不变）；新增互环 + 自环 2 个回归用例；
+  - `@modules/session/types/{events,eventPayloads}` → `@openliri/service/session/types/*`（该别名本就指向 service 包）。
+- app 侧：7 处 `@modules/workflow` → `@openliri/workflow`（含 `domainSnapshotOps` 1 处动态导入）；9 个测试文件改导入；
+- tsconfig：移除 `@modules/workflow*` 别名与**失效的** `@modules/remote*` 别名（第二轮已删目录）；新增 `@openliri/workflow*` 与 `include`；
+- 台账同步：`modules-to-layers.json`（新增 `workflow` 条目、`core/systemgraph` 描述）、`kernel-api-surface.ts` 消费根、`state-literal-baseline.json`、`stateMachineCatalog.ts`、`ModuleDefinitions`（依赖去掉 `tasks`）、`lint:packages` + `eslint.workflow.config.js`；证据台账改**源**（`archive/evidence-detail.jsonl`）后跑 `gen-evidence-views.ts` 重新生成 registry（不手改生成物）；
+- 验证：`typecheck` 全绿；workflow/doc/workspace 相关 **150 pass / 0 fail**；`lint:arch` / `lint:infra` / `lint:package-independence`（维持 187 处 / 78 文件）/ `lint:state-ratchet` / `lint:fix-evidence` / `check:circular` / `lint:kernel-api` / `lint:startup-graph`（129 未增长）/ `lint:critical-modules` / `lint:invariants` 全绿；`bun run ci` 全绿。

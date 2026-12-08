@@ -1508,7 +1508,7 @@ export class DomainSnapshotOps {
         ] = await Promise.all([
           import('@modules/workspace'),
           import('@modules/workspace/WorkflowTemplateStore'),
-          import('@modules/workflow'),
+          import('@openliri/workflow'),
         ]);
         return await runWorkflowTemplate(templateId, params, {
           getTemplate: (id: string) => getWorkflowTemplateStore().get(id),

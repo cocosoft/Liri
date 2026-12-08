@@ -34,7 +34,7 @@
  * 本模块**纯逻辑 + 依赖注入**（`getTemplate` / `execute` 由调用方注入）⇒ 可单测，
  * 且不把 store / seam 拖进模块顶层。
  */
-import type { WorkflowRunResult } from '@modules/workflow';
+import type { WorkflowRunResult } from '@openliri/workflow';
 
 import type { WorkflowTemplate } from './types';
 import { templateToDefinition } from './workflowTemplateAssembly';

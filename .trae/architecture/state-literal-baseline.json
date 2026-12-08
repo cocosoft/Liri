@@ -255,8 +255,6 @@
       "app/src/infrastructure/http/handlers/workspaces-handlers.ts",
       "app/src/knowledge/TaskQueue.ts",
       "app/src/modules/doc/api/officeHandlers.ts",
-      "app/src/modules/workflow/WorkflowEngine.ts",
-      "app/src/modules/workflow/WorkflowStepLedger.ts",
       "app/src/tasks/AuditReport.ts",
       "app/src/tasks/goal/goalRunBinding.ts",
       "app/src/tasks/goal/TaskGoalStore.ts",
@@ -304,7 +302,9 @@
       "packages/tool-media/src/tool-media/VideoGenerateTool/VideoTaskPersistence.ts",
       "packages/tool-task/src/tool-task/PlanTool/PlanTool.ts",
       "packages/tool-task/src/tool-task/PlanTool/schemas.ts",
-      "packages/tool-task/src/tool-task/TaskOrchestratorTools/schemas.ts"
+      "packages/tool-task/src/tool-task/TaskOrchestratorTools/schemas.ts",
+      "packages/workflow/src/workflow/WorkflowEngine.ts",
+      "packages/workflow/src/workflow/WorkflowStepLedger.ts"
     ],
     "CANCELLED": [
       "app/src/tools/sidecar/lspSidecar.ts",
@@ -371,7 +371,6 @@
       "app/src/ink/repl/types.ts",
       "app/src/modules/doc/api/officeHandlers.ts",
       "app/src/modules/doc/DocModule.ts",
-      "app/src/modules/workflow/WorkflowStepLedger.ts",
       "app/src/runtime/api/CoreAPI.ts",
       "app/src/runtime/api/domainSnapshotOps.ts",
       "app/src/runtime/api/sessionAgentOps.ts",
@@ -564,7 +563,8 @@
       "packages/tool-session/src/tool-session/SessionsTool/SessionsTool.ts",
       "packages/tool-task/src/tool-task/PlanTool/PlanTool.ts",
       "packages/tool-task/src/tool-task/PlanTool/schemas.ts",
-      "packages/tool-task/src/tool-task/TaskOrchestratorTools/schemas.ts"
+      "packages/tool-task/src/tool-task/TaskOrchestratorTools/schemas.ts",
+      "packages/workflow/src/workflow/WorkflowStepLedger.ts"
     ],
     "COMPLETED": [
       "app/src/ai/providers/FALProvider.ts",
@@ -744,7 +744,6 @@
       "app/src/modules/ModuleDefinitions.ts",
       "app/src/modules/ModuleInitializer.ts",
       "app/src/modules/moduleStateTypes.ts",
-      "app/src/modules/workflow/WorkflowEngine.ts",
       "app/src/runtime/api/chatStreamOps.ts",
       "app/src/runtime/api/llmChatOps.ts",
       "app/src/tasks/alwayson/DiscoveryScheduler.ts",
@@ -1139,6 +1138,7 @@
       "packages/tool-session/src/tool-session/ChannelTool/ChannelTool.ts",
       "packages/tool-session/src/tool-session/SessionsTool/SessionsTool.ts",
       "packages/tool-task/src/tool-task/TaskTool/TaskStopTool.ts",
+      "packages/workflow/src/workflow/WorkflowEngine.ts",
       "packages/workspaces/src/workspaces/apply/WorkspaceApply.ts",
       "packages/workspaces/src/workspaces/apply/WorkspaceSnapshot.ts",
       "packages/workspaces/src/workspaces/commands/lifecycle.ts",
@@ -1229,7 +1229,6 @@
       "app/src/knowledge/faq/types.ts",
       "app/src/knowledge/MigrationService.ts",
       "app/src/knowledge/TaskQueue.ts",
-      "app/src/modules/workflow/WorkflowStepLedger.ts",
       "app/src/runtime/api/domainSnapshotOps.ts",
       "app/src/runtime/api/sessionAgentOps.ts",
       "app/src/subagents/SubAgentEventPump.ts",
@@ -1426,7 +1425,8 @@
       "packages/tool-office/src/tool-office/notebook/types/NotebookTool.ts",
       "packages/tool-session/src/tool-session/SessionsTool/SessionsTool.ts",
       "packages/tool-task/src/tool-task/PlanTool/PlanTool.ts",
-      "packages/tool-task/src/tool-task/TaskOrchestratorTools/schemas.ts"
+      "packages/tool-task/src/tool-task/TaskOrchestratorTools/schemas.ts",
+      "packages/workflow/src/workflow/WorkflowStepLedger.ts"
     ],
     "FAILED": [
       "app/src/ai/providers/FALProvider.ts",

@@ -23,7 +23,7 @@ import {
   WorkflowEngine,
   createRunRecordCollector,
   type WorkflowRunRecord,
-} from '../../../src/modules/workflow/index.js';
+} from '@openliri/workflow';
 import { DocOrchestrator } from '@openliri/office/doc/orchestration/DocOrchestrator.js';
 import { DocOrchestratorProvider } from '@openliri/office/doc/orchestration/DocOrchestratorProvider.js';
 import { MessageToEventMigrator } from '@modules/session/storage/MessageToEventMigrator.js';

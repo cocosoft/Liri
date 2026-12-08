@@ -2172,8 +2172,8 @@ class ArchitectureLinter {
       'security/outputGuardRegistry',
       // 循环安全子入口（2026-09-24）：`core/systemgraph` 只依赖 `@modules/error`（叶子级），
       // 而 `@modules/core` 桶会拉入 `core/loop/PlanDrivenLoop`（其依赖 `@modules/tasks`）；
-      // `modules/workflow/WorkflowEngine` 已依赖 `@modules/tasks`，若改走 core 桶将把整条
-      // core 链路引入工作流路径、增加求值闭环风险。图内核是独立纯模块 ⇒ 子入口直连更精确。
+      // 工作流 seam（现 `packages/workflow`）若改走 core 桶将把整条 core 链路引入工作流路径、
+      // 增加求值闭环风险。图内核是独立纯模块 ⇒ 子入口直连更精确。
       'core/systemgraph',
       // 桶精确化（2026-10-21，多租户 P0 阶段 1）：`core/identity/principal` 是**零依赖叶子**
       // （纯类型 + 纯函数，不 import 任何模块）；`permission/PermissionManager` 只消费其中

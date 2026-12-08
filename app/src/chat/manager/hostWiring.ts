@@ -26,7 +26,7 @@ import {
   setSelfWakeAuditSink,
   sweepOrphanAssignments,
 } from '@modules/tasks';
-import { setWorkflowRunEventSink } from '@modules/workflow';
+import { setWorkflowRunEventSink } from '@openliri/workflow';
 import {
   setExecutionEventSink,
   setSessionOwnerLoader,

@@ -6,11 +6,11 @@
 
 import { describe, it, expect } from 'bun:test';
 
-import { createRunRecordCollector } from '../../../src/modules/workflow/index.js';
+import { createRunRecordCollector } from '@openliri/workflow';
 import type {
   WorkflowStepEndInfo,
   WorkflowStepStartInfo,
-} from '../../../src/modules/workflow/index.js';
+} from '@openliri/workflow';
 
 const start = (stepId: string): WorkflowStepStartInfo => ({
   runId: 'wf_1_1',

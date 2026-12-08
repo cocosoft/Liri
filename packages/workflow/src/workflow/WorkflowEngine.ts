@@ -24,13 +24,12 @@
  * 单一入口：各领域模块把自身编排能力实现为 `WorkflowProvider` 注册进来，
  * 调用方只依赖本 seam，不直接依赖具体实现（CS01 归一化 / R01 基础设施复用）。
  *
- * 依赖调度：**排序**复用 `core/systemgraph` 的图内核（P0-1 接线期①，投影成图后算拓扑序）；
- * `validate()` 的三重静态校验仍复用 `TaskDependencyService`（其拓扑排序与环检测不依赖 TaskRegistry）。
+ * 依赖调度：**排序**与**成环检测**都复用 `core/systemgraph` 的图内核（投影成图后算拓扑序 /
+ * 由成环错误判定），不依赖 app 的 `TaskDependencyService`（迁包时收口，语义不变）。
  */
 
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { projectTaskGraph } from '@openliri/kernel';
-import { TaskDependencyService, TaskRegistry } from '@modules/tasks';
 
 import { WorkflowError } from './WorkflowError';
 import { WorkflowStepLedger } from './WorkflowStepLedger';
@@ -176,7 +175,7 @@ export class WorkflowEngine {
       }
     }
 
-    if (this.buildDependencyGraph(definition).hasCycle()) {
+    if (this.hasDependencyCycle(definition)) {
       throw new WorkflowError(`工作流 ${definition.name} 的步骤依赖成环`, {
         code: 'WORKFLOW_DEPENDENCY_CYCLE',
         context: { workflow: definition.name },
@@ -560,19 +559,22 @@ export class WorkflowEngine {
     return undefined;
   }
 
-  /** 用步骤依赖构建 TaskDependencyService（只用其图算法：拓扑序 + 环检测） */
-  private buildDependencyGraph(
-    definition: WorkflowDefinition
-  ): TaskDependencyService {
-    // 当前 main 的 TaskDependencyService 构造要求 registry；图算法（拓扑序/环检测）
-    // 不依赖 registry，空实例即可。TaskDependency 需含 taskId。
-    const service = new TaskDependencyService(new TaskRegistry());
-    for (const step of definition.steps) {
-      service.register(step.id, {
-        taskId: step.id,
-        blockedBy: [...(step.dependsOn ?? [])],
-      });
+  /**
+   * 成环检测：投影为任务子图后由图内核判定（与 `orderSteps()` 共用同一把尺子）。
+   *
+   * 与既往 `TaskDependencyService.hasCycle()` 语义一致：依赖缺失已在 `validate()` 前段拦截，
+   * 故此处只需把「环 / 自环」映射为 `WORKFLOW_DEPENDENCY_CYCLE`；其它投影错误不吞。
+   */
+  private hasDependencyCycle(definition: WorkflowDefinition): boolean {
+    try {
+      projectTaskGraph(definition.steps).topologicalOrder('task');
+      return false;
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === 'SYSTEM_GRAPH_CYCLE' || code === 'SYSTEM_GRAPH_SELF_LOOP') {
+        return true;
+      }
+      throw error;
     }
-    return service;
   }
 }

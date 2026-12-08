@@ -53,7 +53,7 @@ import {
   createRunRecordCollector,
   getWorkflowEngine,
   type WorkflowRunResult,
-} from '@modules/workflow';
+} from '@openliri/workflow';
 
 import { getWorkflowTemplateStore } from './WorkflowTemplateStore';
 import {
@@ -415,7 +415,7 @@ export async function registerWorkflowTemplateDomain(
     (async () => {
       const { registerWorkflowTemplateProvider } =
         await import('./WorkflowTemplateProvider');
-      const { getWorkflowEngine } = await import('@modules/workflow');
+      const { getWorkflowEngine } = await import('@openliri/workflow');
       return registerWorkflowTemplateProvider(getWorkflowEngine());
     });
   const registerTool = wiring.registerTool ?? registerWorkflowTemplateTool;

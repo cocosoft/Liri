@@ -13,6 +13,15 @@
       "@openliri/kernel": ["../kernel/src/index.ts"],
       "@openliri/kernel/*": ["../kernel/src/core/*"],
       "@openliri/infra/*": ["../infra/src/*"],
+      "@openliri/mcp": ["../mcp/src/mcp/index.ts"],
+      "@openliri/mcp/*": ["../mcp/src/mcp/*"],
+      // mcp 包迁出后，其外部依赖由本包（service）编译时仍需可解析；
+      // 依赖其实体在 packages/service/node_modules（workspace 子树）。
+      "@modelcontextprotocol/sdk/*": [
+        "./node_modules/@modelcontextprotocol/sdk/dist/esm/*"
+      ],
+      "zod": ["./node_modules/zod"],
+      "zod/*": ["./node_modules/zod/*"],
       "@shared/*": ["../../shared/*"]
     }
   },

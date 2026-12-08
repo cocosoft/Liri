@@ -89,7 +89,7 @@ describe('SDK 客户端 API 形状守卫（C-1 防回流）', () => {
   const pkgServiceDir = join(import.meta.dir, '../../../packages/service/src');
   const files = [
     ...SCAN_DIRS.flatMap((d) => walk(join(srcDir, d))),
-    ...walk(join(pkgServiceDir, 'services/mcp')),
+    ...walk(join(import.meta.dir, '../../../packages/mcp/src/mcp')),
     // P32：增强层 `mcp`（MCPTool 等）已迁入 packages/service —— 继续受检
     ...walk(join(pkgServiceDir, 'mcp')),
     // I 档（2026-11-23）：`tools/MCPResourceTool` 迁入 packages/tool-mcp —— 继续受检

@@ -2,7 +2,7 @@
  * Agent MCP服务器支持
  */
 
-import { McpServerConfig } from '../mcp/types';
+import { McpServerConfig } from '@openliri/mcp/types';
 
 /**
  * Agent MCP服务器规格

@@ -39,9 +39,9 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mcpConnectionManager } from '@openliri/service/services/mcp/MCPConnectionManager';
-import { McpToolWrapper } from '@openliri/service/services/mcp/McpToolWrapper';
-import type { ScopedMcpServerConfig } from '@openliri/service/services/mcp/types';
+import { mcpConnectionManager } from '@openliri/mcp/MCPConnectionManager';
+import { McpToolWrapper } from '@openliri/mcp/McpToolWrapper';
+import type { ScopedMcpServerConfig } from '@openliri/mcp/types';
 import { MCPTool, type MCPToolParams } from '@openliri/service/mcp/MCPTool.js';
 import { MCPResourceTool } from '@openliri/tool-mcp';
 import { ListVfsTool } from '@openliri/tool-workspace';

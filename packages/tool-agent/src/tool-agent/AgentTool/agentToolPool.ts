@@ -33,7 +33,7 @@ import {
   validateToolsetRequest,
 } from './AgentToolsetContract';
 import { toWireToolName } from '@modules/tools/toolNameCodec';
-import { isValidMcpName } from '@openliri/service/services/mcp/normalization';
+import { isValidMcpName } from '@openliri/mcp/normalization';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('tools:agentTool');

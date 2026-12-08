@@ -26,6 +26,9 @@ import cfg_docs from './eslint.docs.config.js';
 import cfg_dream from './eslint.dream.config.js';
 import cfg_evals from './eslint.evals.config.js';
 import cfg_governance from './eslint.governance.config.js';
+import cfg_office from './eslint.office.config.js';
+import cfg_plugins from './eslint.plugins.config.js';
+import cfg_mcp from './eslint.mcp.config.js';
 import cfg_plugin_sdk from './eslint.plugin-sdk.config.js';
 import cfg_proactive from './eslint.proactive.config.js';
 import cfg_project from './eslint.project.config.js';
@@ -61,6 +64,9 @@ export default [
   ...cfg_dream,
   ...cfg_evals,
   ...cfg_governance,
+  ...cfg_office,
+  ...cfg_plugins,
+  ...cfg_mcp,
   ...cfg_plugin_sdk,
   ...cfg_proactive,
   ...cfg_project,

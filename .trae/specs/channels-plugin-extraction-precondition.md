@@ -21,7 +21,7 @@
 
 # 评估：通道插件化前置（`packages/channels` 的跨包引用）
 
-- **状态**：✅ **只读评估已收口（2026-11-15）** —— **不改代码**（插件化未排期，CS03）
+- **状态**：✅ **已完成独立（2026-12-08 复核）** —— `packages/channels` 内非自引用 `@modules/*` 实测 **0 处**（仅注释提及）；本文 §3 的前置清单已全部收口，保留作沿革记录
 - **来源**：`dev_docs/20261114/今日计划-2026-11-14.md` §3 P2「通道适配器外移成插件」
 - **关联**：`scripts/modules-to-layers.json`（分层唯一事实源）· `layer-inversion-service-app-app-ui.md`（`runtime`/`infrastructure` 归 service 的既有裁定）
 
@@ -29,12 +29,11 @@
 
 ## 1. 结论
 
-原记录「channels 真正向上的 app 依赖 **5 处**」**已过期**，实测只剩 **3 处，且全部是 `import type`**；
-按**分层映射**它们都不构成越层（`lint:arch` / `lint:infra` 全绿）。真正残留的是**物理路径耦合**
-（`packages/channels` 源码指向 `app/src/**`，抽包即断），故：
+原记录「channels 真正向上的 app 依赖 **5 处**」**已过期**。2026-12-08 复核：包内**非自引用** `@modules/*`
+实测 **0 处**（`@modules/channels/*` 之外的命中仅剩两行注释），即 §3 的下沉前置动作已全部完成：
 
-- **现在不动**（插件化未排期，CS03：不做未被要求的前置重构）；
-- 一旦排期，**前置动作 = 把两个类型下沉到包**，清单见 §3。
+- 渠道已完成独立，`packages/channels` 不再指向 `app/src/**`；
+- 本文 §3 保留为沿革记录，无需再执行。
 
 ---
 
@@ -42,13 +41,16 @@
 
 ### 2.1 剩余跨包引用（channels 内，排除 `@modules/channels/*` 自引用）
 
+**2026-12-08 复核：0 处**。
+
 | 文件 | 引用 | 形态 |
 |---|---|---|
-| `packages/channels/src/channels/routing/streamConsumption.ts:20` | `ChatStreamChunk`（`@modules/runtime/api/CoreAPI`） | `import type` |
-| `packages/channels/src/channels/runtimePorts.ts:16` | 同上 | `import type` |
-| `packages/channels/src/channels/runtimePorts.ts:17` | `RequestPriority`（`@modules/types/requestPriority`） | `import type` |
+| —— | 无 | —— |
 
-原列的 `infrastructure/http/LocalHTTPServiceSSE` 与 `session/types/UnifiedMessage` 两处**已不在** channels 中（实测 grep 0 命中）。
+本节 2026-11-15 曾列出 3 处 type-only 引用（`ChatStreamChunk` ×2、`RequestPriority` ×1），
+均已随类型下沉与路径改写消除；`infrastructure/http/LocalHTTPServiceSSE` 与
+`session/types/UnifiedMessage` 两处更早已不在 channels 中（实测 grep 0 命中）。
+当前包内仅两行注释提及 `@modules/*`，不构成导入。
 
 ### 2.2 层映射（`scripts/modules-to-layers.json`）
 

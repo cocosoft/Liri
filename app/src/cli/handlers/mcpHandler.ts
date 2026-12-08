@@ -1,10 +1,10 @@
-﻿/**
+/**
  * MCP处理器
  * 处理CLI中的MCP（Model Context Protocol）相关命令
  */
 
 import chalk from 'chalk';
-import { mcpConnectionManager } from '@openliri/service/services/mcp/MCPConnectionManager';
+import { mcpConnectionManager } from '@openliri/mcp/MCPConnectionManager';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { ErrorCodes } from '@openliri/infra/error';

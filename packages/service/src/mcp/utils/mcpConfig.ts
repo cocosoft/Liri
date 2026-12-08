@@ -7,7 +7,7 @@ import { MCPServerConfig } from '../types';
 import {
   enhancedMcpConfigManager,
   EnhancedMCPConfigManager,
-} from '@openliri/service/services/mcp/EnhancedMCPConfigManager';
+} from '@openliri/mcp/EnhancedMCPConfigManager';
 
 /**
  * 读取MCP配置

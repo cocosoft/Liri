@@ -1,0 +1,20 @@
+{
+  "name": "@openliri/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Liri MCP 标准层包 —— 客户端/连接管理、服务器管理、工具桥接与注册、传输（stdio/SSE/HTTP/WS/InProcess）、OAuth 授权、官方注册表、市场、安全过滤、配置与类型。层归属 service：仅 service / app / entry 可依赖；infra / kernel 不得依赖本包（R44）。app 侧装配（spiWiring / ModuleDefinitions / gracefulShutdown / CLI）仍留 app。",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/mcp/index.ts",
+      "import": "./src/mcp/index.ts"
+    },
+    "./*": {
+      "types": "./src/mcp/*.ts",
+      "import": "./src/mcp/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""
+  }
+}

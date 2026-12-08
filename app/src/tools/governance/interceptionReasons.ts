@@ -98,7 +98,7 @@ export const INTERCEPTION_REASONS: readonly InterceptionReasonSpec[] = [
   {
     code: 'mcp_not_connected',
     domain: 'mcp',
-    sources: ['packages/service/src/services/mcp/McpToolWrapper.ts'],
+    sources: ['packages/mcp/src/mcp/McpToolWrapper.ts'],
   },
 ];
 

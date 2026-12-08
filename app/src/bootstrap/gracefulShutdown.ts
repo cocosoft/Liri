@@ -61,7 +61,7 @@ async function gracefulLlamaShutdown(): Promise<void> {
  */
 async function gracefulMcpShutdown(): Promise<void> {
   try {
-    const { mcpSystem } = await import('@openliri/service/services/mcp');
+    const { mcpSystem } = await import('@openliri/mcp');
     await mcpSystem.cleanup();
   } catch {
     // @ignore-catch — MCP 清理失败不阻塞应用退出

@@ -21,20 +21,20 @@
 /**
  * MCP 增强层统一入口
  * 引用标准层 (services/mcp/) 接口和类型，提供增强层功能
- * 标准层功能请从 @openliri/service/services/mcp 导入
+ * 标准层功能请从 @openliri/mcp 导入
  */
 
 // ── 认证 ──
 export {
   MCPAuthManager,
   mcpAuthManager,
-} from '@openliri/service/services/mcp/auth/index';
+} from '@openliri/mcp/auth/index';
 export type {
   MCPOAuthConfig,
   MCPOAuthToken,
   MCPOAuthState,
   MCPOAuthDiscoveryState,
-} from '@openliri/service/services/mcp/auth/index';
+} from '@openliri/mcp/auth/index';
 
 // ── 类型 ──
 export { MCP_PROTOCOL_VERSION, MCPServerStatus } from './types/index.js';
@@ -67,16 +67,16 @@ export type {
 } from './types/index.js';
 
 // ── 传输层（直接引用 services/mcp/transports/）──
-export { MCPTransport as MCPTransportBase } from '@openliri/service/services/mcp/transports/MCPTransport';
-export { TransportFactory } from '@openliri/service/services/mcp/TransportFactory';
-export { SSETransport } from '@openliri/service/services/mcp/transports/SSETransport';
-export { WebSocketTransport } from '@openliri/service/services/mcp/transports/WebSocketTransport';
-export { HTTPTransport } from '@openliri/service/services/mcp/transports/HTTPTransport';
-export { StdioTransport } from '@openliri/service/services/mcp/transports/StdioTransport';
+export { MCPTransport as MCPTransportBase } from '@openliri/mcp/transports/MCPTransport';
+export { TransportFactory } from '@openliri/mcp/TransportFactory';
+export { SSETransport } from '@openliri/mcp/transports/SSETransport';
+export { WebSocketTransport } from '@openliri/mcp/transports/WebSocketTransport';
+export { HTTPTransport } from '@openliri/mcp/transports/HTTPTransport';
+export { StdioTransport } from '@openliri/mcp/transports/StdioTransport';
 export {
   createLinkedTransportPair,
   InProcessTransportFactory,
-} from '@openliri/service/services/mcp/transports/InProcessTransport';
+} from '@openliri/mcp/transports/InProcessTransport';
 
 // ── 客户端（C3）──
 // 2026-10-08（MCP 双轨收敛 C-3）：原 `export { MCPClientImpl }`（增强层自建客户端，
@@ -90,12 +90,12 @@ export {
 export {
   MCPServerManager,
   getMCPServerManager,
-} from '@openliri/service/services/mcp/MCPServerManager';
-export { MCPConnection as MCPServerConnection } from '@openliri/service/services/mcp/MCPConnection';
+} from '@openliri/mcp/MCPServerManager';
+export { MCPConnection as MCPServerConnection } from '@openliri/mcp/MCPConnection';
 
 // ── 工具注册表 ──
-export { MCPToolRegistry } from '@openliri/service/services/mcp/MCPToolRegistry';
-export type { MCPToolInfo } from '@openliri/service/services/mcp/MCPToolRegistry';
+export { MCPToolRegistry } from '@openliri/mcp/MCPToolRegistry';
+export type { MCPToolInfo } from '@openliri/mcp/MCPToolRegistry';
 
 // ── 工具 ──
 export { MCPTool } from './MCPTool.js';
@@ -122,12 +122,12 @@ export {
   getOfficialServersByCategory,
   getOfficialServer,
   getCategories,
-} from '@openliri/service/services/mcp/MCPOfficialRegistry';
+} from '@openliri/mcp/MCPOfficialRegistry';
 
 export {
   MCPResourceManager,
   mcpResourceManager,
-} from '@openliri/service/services/mcp/resourceManager';
+} from '@openliri/mcp/resourceManager';
 export type {
   MCPResourceType,
   MCPResource,
@@ -135,7 +135,7 @@ export type {
   MCPImageResource,
   MCPBinaryResource,
   ResourceProcessingConfig,
-} from '@openliri/service/services/mcp/resourceManager';
+} from '@openliri/mcp/resourceManager';
 
 export {
   ChannelPermissionRelay,
@@ -157,7 +157,7 @@ export {
   needsNormalization,
   denormalizeMcpName,
   isValidMcpName,
-} from '@openliri/service/services/mcp/normalization';
+} from '@openliri/mcp/normalization';
 
 export {
   mcpElicitationQueue,
@@ -166,7 +166,7 @@ export {
   buildElicitResponse,
   getElicitInputType,
   validateElicitParams,
-} from '@openliri/service/services/mcp/elicitationHandler';
+} from '@openliri/mcp/elicitationHandler';
 export type {
   ElicitationRequestEvent,
   ElicitResponseType,
@@ -176,7 +176,7 @@ export type {
   ElicitationWaitingState,
   MCPElicitHandler,
   ElicitToolParams,
-} from '@openliri/service/services/mcp/elicitationHandler';
+} from '@openliri/mcp/elicitationHandler';
 
 // ── CLI ──
 export { createMcpCommand } from './cli/mcpCommand.js';
@@ -185,5 +185,5 @@ export { createMcpCommand } from './cli/mcpCommand.js';
 export {
   createPluginMCPTools,
   getPluginSummary,
-} from '@openliri/service/services/mcp/PluginMCPToolServer';
-export type { PluginMCPToolOptions } from '@openliri/service/services/mcp/PluginMCPToolServer';
+} from '@openliri/mcp/PluginMCPToolServer';
+export type { PluginMCPToolOptions } from '@openliri/mcp/PluginMCPToolServer';

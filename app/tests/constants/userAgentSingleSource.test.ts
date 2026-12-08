@@ -144,9 +144,9 @@ describe('HD-P1-1 · 产品 User-Agent 单一真源', () => {
       'src/chat/services/ImageDownloader.ts',
       '../packages/skills/src/skills/loaders/adapter/clawhub/ClawHubAPIClient.ts',
       'src/knowledge/datasource/RSSConnector.ts',
-      '../packages/service/src/services/mcp/marketplace/adapters/SmitheryRegistryAdapter.ts',
-      '../packages/service/src/services/mcp/marketplace/adapters/NPMRegistryAdapter.ts',
-      '../packages/service/src/services/mcp/marketplace/adapters/GitHubRegistryAdapter.ts',
+      '../packages/mcp/src/mcp/marketplace/adapters/SmitheryRegistryAdapter.ts',
+      '../packages/mcp/src/mcp/marketplace/adapters/NPMRegistryAdapter.ts',
+      '../packages/mcp/src/mcp/marketplace/adapters/GitHubRegistryAdapter.ts',
     ];
     // 只看**用法**（排除 import 行）—— 否则"只 import 不引用"也会蒙混过关
     const missing = consumers.filter((r) => {

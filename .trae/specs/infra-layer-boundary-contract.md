@@ -49,7 +49,7 @@ infra 禁止依赖：entry、ui、app、service
 | **纯常量与工具** | `constants` · `common` · `utils` | 无状态、可被任意层使用 | `common`/`utils` **双包并存**，见 §6.3 |
 | **待裁定** | `system`（"聚合容器：auth/i18n/state/theme"） | 聚合容器天然有"跨模块编排"风险 | 见 §6.4 |
 
-> 层声明口径提醒：`logger` 与 `doc` 这类**逻辑模块 id 无同名目录**的条目，层归属以事实源为准，不以"有没有目录"推断。
+> 层声明口径提醒：`logger` 等**逻辑模块 id 无同名顶层目录**的条目，层归属以事实源为准，不以"有没有目录"推断；`doc` 虽同为逻辑 id（无 `app/src/doc`），其实现已落在 `app/src/modules/doc`（编排/工作流/模板/安装/审计/API），工具实现拆至 `packages/tool-office`。
 
 ## 5. 出入口与实现规范（新增/改造 infra 模块时强制）
 

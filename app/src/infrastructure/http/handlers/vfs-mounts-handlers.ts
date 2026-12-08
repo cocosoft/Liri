@@ -37,7 +37,7 @@
 import type http from 'http';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { mcpConnectionManager } from '@openliri/service/services/mcp/MCPConnectionManager';
+import { mcpConnectionManager } from '@openliri/mcp/MCPConnectionManager';
 import { readBody, json } from './handler-utils';
 import type { VfsConfig, VfsMountConfigEntry } from '@openliri/infra/config';
 // 2026-11-24（R00-003 下沉）：生效计划推导在 infra（service 层可静态引用）

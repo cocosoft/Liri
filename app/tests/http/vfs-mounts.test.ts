@@ -51,7 +51,7 @@ import {
   setConfigManagerForTest,
 } from '@openliri/infra/config';
 import { vfsMountRegistry } from '@modules/vfs/VfsMountRegistry.js';
-import { mcpConnectionManager } from '@openliri/service/services/mcp/MCPConnectionManager';
+import { mcpConnectionManager } from '@openliri/mcp/MCPConnectionManager';
 import { createHandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils.js';
 import {
   handleGetVfsMounts,

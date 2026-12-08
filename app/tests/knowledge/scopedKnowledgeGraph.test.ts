@@ -17,7 +17,7 @@ import { join } from 'path';
 
 import type { Principal } from '@openliri/kernel/identity/principal';
 import { runWithPrincipal } from '@openliri/kernel/identity/requestScope';
-import { ScopedKnowledgeGraph } from '../../src/knowledge/graph/ScopedKnowledgeGraph';
+import { ScopedKnowledgeGraph } from '@openliri/knowledge/graph/ScopedKnowledgeGraph';
 
 const ALICE: Principal = { tenantId: 'acme', userId: 'alice', roles: ['user'] };
 const BOB: Principal = { tenantId: 'acme', userId: 'bob', roles: ['user'] };

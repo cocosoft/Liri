@@ -10,8 +10,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { KnowledgeCompileScheduler } from '@modules/knowledge/KnowledgeCompileScheduler';
-import type { CompileResult } from '@modules/knowledge/KnowledgeCompiler';
+import { KnowledgeCompileScheduler } from '@openliri/knowledge/KnowledgeCompileScheduler';
+import type { CompileResult } from '@openliri/knowledge/KnowledgeCompiler';
 import { SchedulerTick } from '@openliri/infra/system/schedulerTick';
 
 const shadowDir = mkdtempSync(join(tmpdir(), 'knowledge-shadow-'));

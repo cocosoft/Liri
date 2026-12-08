@@ -360,11 +360,11 @@ export async function registerAllSpis(
   // 现改为经 `IKnowledgeGraphPort` 解析（端口只暴露"能拿到哪些对象"，业务语义留在消费方）。
   {
     const { KnowledgeGraph } =
-      await import('@modules/knowledge/graph/KnowledgeGraph');
+      await import('@openliri/knowledge/graph/KnowledgeGraph');
     const { SchemaLoader } =
-      await import('@modules/knowledge/schema/SchemaLoader');
+      await import('@openliri/knowledge/schema/SchemaLoader');
     const { DomainManager } =
-      await import('@modules/knowledge/domain/DomainManager');
+      await import('@openliri/knowledge/domain/DomainManager');
     const { registerKnowledgeGraphSpi } = await import('@openliri/kernel/spi');
 
     await registerKnowledgeGraphSpi(container, {
@@ -787,11 +787,11 @@ export async function registerAllSpis(
   // ⚠️ 依赖 `AiAccess` 已注册（编译经 `resolveAiAccess()` 取 `aiService`）
   {
     const { runKnowledgeCompile } =
-      await import('@modules/knowledge/KnowledgeCompiler');
+      await import('@openliri/knowledge/KnowledgeCompiler');
     const { runKnowledgeLint } =
-      await import('@modules/knowledge/KnowledgeLinter');
+      await import('@openliri/knowledge/KnowledgeLinter');
     const { getDefaultDigestService } =
-      await import('@modules/knowledge/KnowledgeDigestService');
+      await import('@openliri/knowledge/KnowledgeDigestService');
     const { registerKnowledgeSpi, resolveAiAccess } =
       await import('@openliri/kernel/spi');
 

@@ -115,6 +115,13 @@ async function loadUserDataDirectory(): Promise<void> {
  * 不再需要外部直接调用。将在未来版本中移除。
  */
 export async function init(): Promise<void> {
+  // 2026-12-08（知识库迁包）：先装配 knowledge 运行时端口（AI / 广播），
+  // 后续 knowledge 调用（语义索引 / 编译 / 搜索）才有实现可用；测试期由 preload 同一映射。
+  {
+    const { registerKnowledgeRuntimePorts } =
+      await import('../bootstrap/knowledgeRuntime');
+    registerKnowledgeRuntimePorts();
+  }
   // 记录初始化开�?
   profileCheckpoint('init_function_start');
   getStartupChainProfiler().markPhaseStart('env_init');
@@ -874,13 +881,13 @@ async function startDeferredPrefetches(): Promise<void> {
           const { knowledgeDocsProvider, fileDocsProvider } =
             await import('@modules/docs/FileDocsProvider.js');
           const { KnowledgeSummarizer } =
-            await import('../knowledge/KnowledgeSummarizer.js');
+            await import('@openliri/knowledge/KnowledgeSummarizer.js');
           const { setKnowledgeQueryProvider } =
             await import('@openliri/service/services/prompt/KnowledgePromptProvider');
           const { createVectorStore } =
-            await import('@modules/knowledge/semantic/VectorStoreFactory.js');
+            await import('@openliri/knowledge/semantic/VectorStoreFactory.js');
           const { SemanticIndexUpdater } =
-            await import('@modules/knowledge/SemanticIndexUpdater.js');
+            await import('@openliri/knowledge/SemanticIndexUpdater.js');
           const { globalEmbeddingManager } = await import('@modules/ai');
           const { resolveDataSubDir } =
             await import('@openliri/infra/environment');
@@ -898,7 +905,7 @@ async function startDeferredPrefetches(): Promise<void> {
           // 初始化语义索引增量更新器（监听 knowledge:changed 事件）
           // KB-SEM（2026-08-27）：传入知识库根目录，updater 归一化路径与 builder 一致
           const { getDefaultKnowledgeBaseRegistry } =
-            await import('@modules/knowledge/KnowledgeBaseRegistry.js');
+            await import('@openliri/knowledge/KnowledgeBaseRegistry.js');
           const semanticIndexUpdater = new SemanticIndexUpdater(
             globalEmbeddingManager,
             {
@@ -914,7 +921,7 @@ async function startDeferredPrefetches(): Promise<void> {
           // 创建 KnowledgeRouter 并注入 vectorStore（新接口）
           // 使用共享单例 knowledgeRouter，确保 KnowledgeDeleteTool 等模块可共享索引
           const { knowledgeRouter } =
-            await import('@modules/knowledge/KnowledgeRouter.js');
+            await import('@openliri/knowledge/KnowledgeRouter.js');
           knowledgeRouter['providers'] = [
             fileDocsProvider,
             knowledgeDocsProvider,
@@ -927,11 +934,11 @@ async function startDeferredPrefetches(): Promise<void> {
             // 图谱实例（本地身份 ⇒ 共享 app.db，零变更；已认证 ⇒ `<scoped>/app.db`）。
             // 原先在此显式传 `resolveDbPath()` 会把路由器的图谱永久钉在共享库上。
             const { ScopedKnowledgeGraph } =
-              await import('@modules/knowledge/graph/ScopedKnowledgeGraph.js');
+              await import('@openliri/knowledge/graph/ScopedKnowledgeGraph.js');
             const graph = new ScopedKnowledgeGraph();
             await graph.init();
             knowledgeRouter['knowledgeGraph'] =
-              graph as unknown as import('@modules/knowledge/graph/KnowledgeGraph.js').KnowledgeGraph;
+              graph as unknown as import('@openliri/knowledge/graph/KnowledgeGraph.js').KnowledgeGraph;
             logger.info('KnowledgeGraph 已注入 KnowledgeRouter');
           } catch (graphErr) {
             // GraphRAG 初始化失败不阻塞搜索
@@ -984,9 +991,9 @@ async function startDeferredPrefetches(): Promise<void> {
         try {
           // 延迟获取 KnowledgeRouter 中的 KnowledgeGraph（异步初始化可能尚未完成）
           const { knowledgeRouter: kr } =
-            await import('@modules/knowledge/KnowledgeRouter.js');
+            await import('@openliri/knowledge/KnowledgeRouter.js');
           const graph = kr['knowledgeGraph'] as
-            | import('@modules/knowledge/graph/KnowledgeGraph').KnowledgeGraph
+            | import('@openliri/knowledge/graph/KnowledgeGraph').KnowledgeGraph
             | undefined;
 
           if (!graph) {
@@ -1043,7 +1050,7 @@ async function startDeferredPrefetches(): Promise<void> {
           }
 
           const { migrateKnowledgeBase } =
-            await import('../knowledge/KnowledgeMigration.js');
+            await import('@openliri/knowledge/KnowledgeMigration.js');
           const result = await migrateKnowledgeBase();
           if (result.migrated > 0) {
             logger.info(

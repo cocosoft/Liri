@@ -524,12 +524,12 @@
 {"id":"RRF-CONV","k":"reopenWhen","i":0,"c":"修改 mergeResults 的融合/归一化、matchType 取值域或下游分档阈值时"}
 {"id":"RRF-CONV","k":"notes","i":0,"c":"值域由 Σw/(k+rank+1)（≈1/61 量级）收敛为除以 rrfMaxScore 上界的 (0,1]；重叠文档 matchType 由 keyword/semantic 收敛为 'hybrid'。"}
 {"id":"RRF-CONV","k":"code#0","i":0,"c":"packages/infra/src/utils/rrf.ts"}
-{"id":"RRF-CONV","k":"code#1","i":0,"c":"app/src/knowledge/KnowledgeRouter.ts"}
+{"id":"RRF-CONV","k":"code#1","i":0,"c":"packages/knowledge/src/knowledge/KnowledgeRouter.ts"}
 {"id":"RRF-CONV","k":"code#2","i":0,"c":"packages/kernel/src/core/knowledge-types.ts"}
 {"id":"RRF-CONV","k":"code#3","i":0,"c":"client/src/types/knowledge.ts"}
 {"id":"RRF-CONV","k":"code#4","i":0,"c":"client/src/components/Knowledge/SearchHitCard.tsx"}
 {"id":"RRF-CONV","k":"tests#0","i":0,"c":"app/tests/utils/rrf.test.ts"}
-{"id":"RRF-CONV","k":"tests#1","i":0,"c":"app/src/knowledge/__tests__/KnowledgeRouter.test.ts"}
+{"id":"RRF-CONV","k":"tests#1","i":0,"c":"app/tests/knowledge/KnowledgeRouter.test.ts"}
 {"id":"RRF-CONV","k":"changelog#0","i":0,"c":"v0.4.75"}
 {"id":"TOOLVIS-1","k":"title","i":0,"c":"工具可见性：shell 回归通用任务集 + tool_search 检索面覆盖全量（真机长程任务事故）"}
 {"id":"TOOLVIS-1","k":"source","i":0,"c":"导出会话 chat-export-1791690397582.md + 运行日志 `streamMessage:tools — 按任务裁剪工具集`（taskType=default，removedNames 含 bash/powershell）"}
@@ -2110,7 +2110,7 @@
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#8","i":0,"c":"app/src/cli/updater/GitHubReleaseFetcher.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#9","i":0,"c":"app/src/chat/services/ImageDownloader.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#10","i":0,"c":"packages/skills/src/skills/loaders/adapter/clawhub/ClawHubAPIClient.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#11","i":0,"c":"app/src/knowledge/datasource/RSSConnector.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#11","i":0,"c":"packages/knowledge/src/knowledge/datasource/RSSConnector.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#12","i":0,"c":"packages/mcp/src/mcp/marketplace/adapters/SmitheryRegistryAdapter.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#13","i":0,"c":"packages/mcp/src/mcp/marketplace/adapters/NPMRegistryAdapter.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#14","i":0,"c":"packages/mcp/src/mcp/marketplace/adapters/GitHubRegistryAdapter.ts"}
@@ -3451,7 +3451,7 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-22-CURRENT-SCHEMA-VERSION","k":"reopenWhen","i":0,"c":"① 承接 **B5-2 续项**（先全仓 grep，整键改完才消键）；② 若 memory / knowledge / context 三域 schema 版本日后要**统一编排**（同一迁移注册表）⇒ 属架构选择，须单独裁定；③ 副本写回 ⇒ 守卫或棘轮（233 键）阻断。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-22-CURRENT-SCHEMA-VERSION","k":"notes","i":0,"c":"取证：三处**域与取值均不同**（memory `2` · knowledge `1` · context `'1.0'`）⇒ 按域消歧。处置：① `memory/…MemoryMetadata.ts` **导出真源保留原名**；② `knowledge/…` ⇒ `KNOWLEDGE_SCHEMA_VERSION`；③ `context/…` ⇒ `"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-22-CURRENT-SCHEMA-VERSION","k":"notes","i":1,"c":"CONTEXT_PERSISTENCE_SCHEMA_VERSION`。取值一字未改；效果 234 → 233 键。验证 typecheck 0 · 守卫 38 pass · 5 门禁 exit 0。"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-22-CURRENT-SCHEMA-VERSION","k":"code#0","i":0,"c":"app/src/knowledge/KnowledgeSchemaMigration.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-22-CURRENT-SCHEMA-VERSION","k":"code#0","i":0,"c":"packages/knowledge/src/knowledge/KnowledgeSchemaMigration.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-22-CURRENT-SCHEMA-VERSION","k":"code#1","i":0,"c":"app/src/context/persistence/ContextPersistence.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-22-CURRENT-SCHEMA-VERSION","k":"code#2","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-22-CURRENT-SCHEMA-VERSION","k":"code#3","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}

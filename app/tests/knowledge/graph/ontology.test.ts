@@ -33,8 +33,8 @@ import {
   normalizeRelationType,
   parseEntityKind,
   validateEdgeAgainstSchemas,
-} from '../../../src/knowledge/graph/ontology';
-import { KnowledgeGraph } from '../../../src/knowledge/graph/KnowledgeGraph';
+} from '@openliri/knowledge/graph/ontology';
+import { KnowledgeGraph } from '@openliri/knowledge/graph/KnowledgeGraph';
 
 /** 取 `AppError.code`（未抛错 ⇒ `null`） */
 async function codeOf(fn: () => Promise<unknown>): Promise<string | null> {

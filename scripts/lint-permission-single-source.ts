@@ -465,9 +465,9 @@ const ASK_SITE_EXEMPTIONS: Record<string, string> = {
     '纯本地文件删除：批准后无白名单/沙箱层会否决（工具自身校验目标路径）',
   'packages/tool-media/src/tool-media/MediaDeleteBatchTool.ts':
     '纯本地批量删除：同上',
-  'app/src/knowledge/tools/KnowledgeWriteTool.ts':
+  'packages/knowledge/src/knowledge/tools/KnowledgeWriteTool.ts':
     '纯本地知识库写：批准后无第二道硬拦截',
-  'app/src/knowledge/tools/KnowledgeImportTool.ts':
+  'packages/knowledge/src/knowledge/tools/KnowledgeImportTool.ts':
     '纯本地知识库导入：批准后无第二道硬拦截',
 };
 const ASK_SITE_RE = /requireApproval\s*:\s*true/;

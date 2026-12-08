@@ -16,6 +16,9 @@ preload = [
   # 2026-12-01（packages 独立化 P2）：project 不再 import app/src/workspace 的存储实现，
   # 同一映射注册（否则隐式引擎 / 需求追踪 / 迁移路径 fail-closed）。
   "./tests/setupProjectWorkspacePorts.ts",
+  # 2026-12-08（知识库迁包）：knowledge 不再 import app 的 AI / 广播单例，
+  # 测试期按生产同一映射注册（否则端口 fail-closed 抛错）。
+  "./tests/setupKnowledgeRuntimePorts.ts",
 ]
 pathIgnorePatterns = [
   "data/testing/**",

@@ -5,6 +5,10 @@ import type {
 } from '../models/types';
 import type { ThinkingConfig } from '../clients/thinking';
 import type { IToolExecutor, ToolRegistry } from '../interfaces/ToolExecutor';
+import type {
+  RerankRequest,
+  RerankResult,
+} from '@openliri/infra/utils/aiContract';
 
 export interface ProviderConfig {
   apiKey?: string;
@@ -226,33 +230,10 @@ export interface AIProvider {
 }
 
 /**
- * 重排序请求参数
+ * 重排序契约（`RerankRequest` / `RerankResult`）已于 2026-12-08 下沉至
+ * `@openliri/infra/utils/aiContract`；此处原样再导出，既有导入面不变。
  */
-export interface RerankRequest {
-  /** 重排序模型名（由调用方通过 modelRouter.resolve('reranking') 解析后传入） */
-  model?: string;
-  /** 查询文本 */
-  query: string;
-  /** 候选文档列表 */
-  documents: string[];
-  /** 返回条数 */
-  topN?: number;
-  /** 是否返回原文 */
-  returnDocuments?: boolean;
-}
-
-/**
- * 重排序结果
- */
-export interface RerankResult {
-  results: Array<{
-    /** 原始 documents 数组中的索引 */
-    index: number;
-    /** 原文（returnDocuments=true 时返回） */
-    document?: string;
-    /** 相关度分数 0-1 */
-    relevanceScore: number;
-  }>;
-  model: string;
-  usage?: { totalTokens: number };
-}
+export type {
+  RerankRequest,
+  RerankResult,
+} from '@openliri/infra/utils/aiContract';

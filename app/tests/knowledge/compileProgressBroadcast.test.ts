@@ -13,7 +13,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 
-import { shouldBroadcastProgress } from '../../src/knowledge/CompileProgressTracker';
+import { shouldBroadcastProgress } from '@openliri/knowledge/CompileProgressTracker';
 
 const base = {
   current: 10,

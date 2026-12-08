@@ -1,0 +1,26 @@
+{
+  "name": "@openliri/knowledge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Liri 知识库物理包（2026-12-08 由 `app/src/knowledge` 迁入）：路由/编译/摘要/检查/迁移/摄取、索引与向量存储、图谱、FAQ、规则、语义分块、搜索与知识工具。层归属 app：可依赖 app / service / infra / core；entry / ui 不得依赖本包。AI 运行时（modelRouter / providerRegistry / embedding / 性能监控 / OCR worker / 模型定价）与实时广播经 `runtime.ts` 端口注入，由 app 组合根装配。",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/knowledge/index.ts",
+      "import": "./src/knowledge/index.ts"
+    },
+    "./*": {
+      "types": "./src/knowledge/*.ts",
+      "import": "./src/knowledge/*.ts"
+    }
+  },
+  "dependencies": {
+    "js-yaml": "^4.2.0",
+    "mammoth": "^1.12.0",
+    "pdfjs-dist": "^5.7.284",
+    "xlsx": "file:../../vendor/xlsx-0.20.2.tgz"
+  },
+  "scripts": {
+    "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""
+  }
+}

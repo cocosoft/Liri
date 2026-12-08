@@ -23,7 +23,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { KnowledgeGraph } from '../../src/knowledge/graph/KnowledgeGraph';
+import { KnowledgeGraph } from '@openliri/knowledge/graph/KnowledgeGraph';
 
 /**
  * P2-12（2026-10-06）回归守卫：`rowToEdge` 统一保留 `domain: ''`。

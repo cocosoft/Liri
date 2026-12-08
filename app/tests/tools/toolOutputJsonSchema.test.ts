@@ -105,7 +105,7 @@ import { BriefTool } from '../../src/tools/BriefTool/BriefTool';
 import { FileConvertTool } from '@openliri/tool-office';
 import { SendMessageTool } from '@openliri/tool-session';
 import { GlobTool as SearchGlobTool } from '../../src/tools/search/GlobTool';
-import { createKnowledgeSnapshotsTool } from '../../src/knowledge/tools/KnowledgeSnapshotsTool';
+import { createKnowledgeSnapshotsTool } from '@openliri/knowledge/tools/KnowledgeSnapshotsTool';
 import type { Tool } from '../../src/tools/types/Tool';
 
 /** 取 JSON Schema 片段的顶层属性键（排序后便于比较） */

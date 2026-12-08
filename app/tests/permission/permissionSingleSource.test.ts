@@ -213,7 +213,7 @@ const READ_ONLY_BASES = READ_ONLY_BASE_COMMANDS;
   it('豁免登记：纯本地写 ask 出口（带理由）⇒ exit 0', () => {
     const dir = fixture(
       `export const ask = { requireApproval: true };\n`,
-      'app/src/knowledge/tools/KnowledgeWriteTool.ts'
+      'packages/knowledge/src/knowledge/tools/KnowledgeWriteTool.ts'
     );
     const r = run(dir);
     expect(r.status).toBe(0);

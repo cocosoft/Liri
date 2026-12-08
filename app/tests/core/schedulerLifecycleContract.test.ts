@@ -2,11 +2,11 @@
 // Copyright (c) 2026 190615273@qq.com
 import { describe, it, expect } from 'bun:test';
 import { DiscoveryScheduler } from '../../src/tasks/alwayson/DiscoveryScheduler';
-import { KnowledgeCompileScheduler } from '../../src/knowledge/KnowledgeCompileScheduler';
+import { KnowledgeCompileScheduler } from '@openliri/knowledge/KnowledgeCompileScheduler';
 import type { SchedulerLifecycle } from '../../src/types/schedulerLifecycle';
 import type { DreamScheduler } from '@modules/dream';
 import type { CronScheduler } from '../../src/tasks/cron/CronScheduler';
-import type { CompileResult } from '../../src/knowledge/KnowledgeCompiler';
+import type { CompileResult } from '@openliri/knowledge/KnowledgeCompiler';
 
 /**
  * A4 残留项 T1-2 —— `SchedulerLifecycle` 窄契约用例（spec `orchestration-lifecycle-contract.md`）。

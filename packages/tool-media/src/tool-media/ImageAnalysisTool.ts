@@ -28,7 +28,7 @@ import { imageFormatDetector } from '@openliri/infra/media/image/ImageFormatDete
 import { providerRegistry } from '@modules/ai';
 import { RouteKey } from '@modules/ai';
 import { imageSanitizationPolicy } from '@openliri/infra/security';
-import { KnowledgeBaseWriter } from '@modules/knowledge/KnowledgeBaseWriter';
+import { KnowledgeBaseWriter } from '@openliri/knowledge/KnowledgeBaseWriter';
 import { WorkerGuard } from '@modules/ai';
 import { imageDownloader } from '@modules/chat';
 import { isMediaSidecarEnabled } from '@modules/tools/sidecar/mediaSidecarLifecycle';

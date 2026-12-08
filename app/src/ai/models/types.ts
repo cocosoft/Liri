@@ -20,13 +20,36 @@
 // SOFTWARE.
 import { readFileSync } from 'node:fs';
 
+import type {
+  AIMessage,
+  AIModelType,
+  AIRequestParams,
+  AIResponse,
+  ParsedToolCall,
+  ToolCall,
+} from '@openliri/infra/utils/aiContract';
+
 /**
- * AI模型类型 — 字符串别名
- *
- * 此前为硬编码枚举（CLAUDE_3_* / GPT_3_5_TURBO / GPT_4 / GPT_4_TURBO），
- * 已删除。模型名现在完全由 DB model_registry 定义，代码中不硬编码具体名称。
+ * AI 消息 / 服务契约（`AIModelType` / `AIMessage` / `AIResponse` / `AIService` /
+ * `ToolCall` / `RerankRequest` …）已于 2026-12-08 **下沉**至
+ * `@openliri/infra/utils/aiContract`；本文件**原样再导出**，既有导入面与运行时身份不变。
+ * 目的：让 `packages/*`（如 knowledge）可依赖 AI 契约而**不 import app**（R00-001）。
  */
-export type AIModelType = string;
+export {
+  AIMessageRole,
+  type AIMessage,
+  type AIModelType,
+  type AIRequestParams,
+  type AIResponse,
+  type AIResponseUsage,
+  type AIService,
+  type AIServiceConfig,
+  type ParsedToolCall,
+  type RerankRequest,
+  type RerankResult,
+  type ToolCall,
+  type ToolDefinition,
+} from '@openliri/infra/utils/aiContract';
 
 /**
  * API 供应商列表 — 唯一事实来源
@@ -157,91 +180,12 @@ export function deriveModelType(
   return 'chat';
 }
 
-export enum AIMessageRole {
-  USER = 'user',
-  ASSISTANT = 'assistant',
-  SYSTEM = 'system',
-  TOOL = 'tool',
-}
-
-export interface AIMessage {
-  role: AIMessageRole;
-  content: string;
-  timestamp?: number;
-  id?: string;
-  tool_calls?: ToolCall[];
-  tool_call_id?: string;
-}
-
-export interface AIResponseUsage {
-  prompt_tokens: number;
-  cache_read_input_tokens?: number;
-  cache_creation_input_tokens?: number;
-  completion_tokens: number;
-  total_tokens: number;
-}
-
-export interface AIResponse {
-  id: string;
-  model: string;
-  content: string;
-  usage?: AIResponseUsage;
-  timestamp: number;
-  finish_reason?: string;
-  tool_calls?: ParsedToolCall[];
-}
-
-export interface AIRequestParams {
-  model: AIModelType;
-  messages: AIMessage[];
-  temperature?: number;
-  max_tokens?: number;
-  top_p?: number;
-  stop?: string[];
-  stream?: boolean;
-  tools?: ToolDefinition[];
-  /** 取消信号（P0 压缩超时治理 2026-08-13：CompactionOrchestrator 超时需真正中断 LLM 请求） */
-  signal?: AbortSignal;
-}
-
 export interface AIClient {
   generate(params: AIRequestParams): Promise<AIResponse>;
   stream(params: AIRequestParams): AsyncGenerator<AIResponse>;
   getModelInfo(
     model: AIModelType
   ): Promise<{ name: string; contextWindow: number }>;
-}
-
-export interface AIServiceConfig {
-  defaultModel: string;
-  apiKey: string;
-  baseUrl?: string;
-  timeout?: number;
-  maxRetries?: number;
-  /**
-   * 本次调用的归属会话 ID（2026-11-08，真机 `pdca_mw7rsd9j`）。
-   *
-   * 缺省 ⇒ `llm_call_records` / `cost_records` 落到 `'default'` 桶；非 chat 管线
-   * （长程任务、子代理）须显式传任务/会话 ID，否则用量无法按任务归属。
-   */
-  sessionId?: string;
-}
-
-export interface AIService {
-  generate(
-    messages: AIMessage[],
-    model?: string,
-    options?: Partial<AIRequestParams>
-  ): Promise<AIResponse>;
-  stream(
-    messages: AIMessage[],
-    model?: string,
-    options?: Partial<AIRequestParams>
-  ): AsyncGenerator<AIResponse>;
-  setDefaultModel(model: string): void;
-  getDefaultModel(): string;
-  updateConfig(config: Partial<AIServiceConfig>): void;
-  getConfig(): AIServiceConfig;
 }
 
 // LLM类型定义（从llm/types.ts整合）
@@ -294,30 +238,6 @@ export interface ChatMessage {
     content: string;
     is_error: boolean;
   };
-}
-
-export interface ToolCall {
-  id: string;
-  type: 'function';
-  function: {
-    name: string;
-    arguments: string;
-  };
-}
-
-export interface ToolDefinition {
-  type: 'function';
-  function: {
-    name: string;
-    description: string;
-    parameters: Record<string, unknown>;
-  };
-}
-
-export interface ParsedToolCall {
-  id: string;
-  name: string;
-  arguments: Record<string, unknown>;
 }
 
 export interface ChatResponse {

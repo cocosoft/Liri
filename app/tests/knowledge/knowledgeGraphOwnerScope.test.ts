@@ -26,7 +26,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { KnowledgeGraph } from '../../src/knowledge/graph/KnowledgeGraph';
+import { KnowledgeGraph } from '@openliri/knowledge/graph/KnowledgeGraph';
 import type { Principal } from '@openliri/kernel/identity/principal';
 import { runWithPrincipal } from '@openliri/kernel/identity/requestScope.js';
 
@@ -119,7 +119,10 @@ describe('KnowledgeGraph：行级隔离', () => {
 describe('门禁：KnowledgeGraph 的读写 SQL 不许漏 owner_key', () => {
   it('除动态 WHERE 外，每条读写 SQL 都必须带 owner_key', () => {
     const src = readFileSync(
-      new URL('../../src/knowledge/graph/KnowledgeGraph.ts', import.meta.url),
+      new URL(
+        '../../../packages/knowledge/src/knowledge/graph/KnowledgeGraph.ts',
+        import.meta.url
+      ),
       'utf8'
     );
     const templates = [

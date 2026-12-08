@@ -49,7 +49,7 @@
 | **INV-SEC-003** | 沙箱边界由运行时强制执行 | e2e-security | ⚠️ partial | `sandbox/landlock/runWithLandlock.ts` · `tools/bash/bashLandlockExec.ts` | `sandbox/negativeEnforcement.test.ts` · `spawnPathRestrictions.test.ts` |
 | **INV-SEC-004** | 深扫未完成不得折叠为放行 | unit | ✅ verified | `tools/CodeRunner/staticValidation.ts` · `security/decision.ts` | `tests/security/securityVerdict.test.ts` |
 | **INV-ARCH-001** | SPI 装配顺序约束 | unit | ✅ verified | `entrypoints/spiWiring.ts` · `core/spi/wiringGuard.ts` | `packages/kernel/tests/spiWiringOrder.test.ts` |
-| **INV-KB-001** | 混合检索分值域 `(0,1]` + 重叠命中 `hybrid` | unit | ✅ verified | `knowledge/KnowledgeRouter.ts` · `utils/rrf.ts` | `tests/utils/rrf.test.ts` · `src/knowledge/__tests__/KnowledgeRouter.test.ts` |
+| **INV-KB-001** | 混合检索分值域 `(0,1]` + 重叠命中 `hybrid` | unit | ✅ verified | `packages/knowledge/src/knowledge/KnowledgeRouter.ts` · `utils/rrf.ts` | `tests/utils/rrf.test.ts` · `tests/knowledge/KnowledgeRouter.test.ts` |
 | **INV-PLUGIN-001** | 第三方插件代码不在主进程执行 | integration | ✅ verified | `plugins/utils/pluginTrust.ts` · `plugins/core/PluginLoader.ts` · `plugins/host/PluginHostSupervisor.ts` | `pluginTrust` · `pluginLoaderHostWiring` |
 | **INV-PLUGIN-002** | 插件子进程不继承宿主环境 | e2e-security | ✅ verified | `plugins/host/pluginHostProtocol.ts` | `pluginHostProtocol` · `pluginHostChildE2E` · `pluginLoaderHostWiring` |
 | **INV-PLUGIN-003** | 能力未授权即不提供对应能力面 | unit | ✅ verified | `plugins/utils/pluginCapabilities.ts` · `plugins/core/PluginLoader.ts` | `pluginCapabilities` · `pluginInstallCapabilities` · `pluginHostConfig` |

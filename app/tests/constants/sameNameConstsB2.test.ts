@@ -1183,7 +1183,9 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
       read('../packages/infra/src/memory/types/MemorySchemaRegistry.ts')
     ).toContain("import { CURRENT_SCHEMA_VERSION } from './MemoryMetadata';");
     // knowledge：文件私有（值 1）⇒ 按域消歧
-    const kh = read('src/knowledge/KnowledgeSchemaMigration.ts');
+    const kh = read(
+      '../packages/knowledge/src/knowledge/KnowledgeSchemaMigration.ts'
+    );
     expect(kh).not.toMatch(/const CURRENT_SCHEMA_VERSION = /);
     expect(kh).toContain('const KNOWLEDGE_SCHEMA_VERSION = 1;');
     // context：文件私有，且为**字符串**版本（'1.0'）⇒ 按域消歧

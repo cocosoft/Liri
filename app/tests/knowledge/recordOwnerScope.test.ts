@@ -30,7 +30,7 @@ import {
   getRecordStore,
   resetRecordStoreScopedForTest,
   type UpsertRecordInput,
-} from '../../src/knowledge/record/RecordStore';
+} from '@openliri/knowledge/record/RecordStore';
 import type { Principal } from '@openliri/kernel/identity/principal';
 import { runWithPrincipal } from '@openliri/kernel/identity/requestScope.js';
 
@@ -172,7 +172,10 @@ describe('knowledge_records：行级隔离', () => {
 describe('门禁：knowledge_records 的读写 SQL 不许漏 owner_key；单例按租户分桶', () => {
   it('所有读写带 owner_key；表定义与单例都带归属结构', () => {
     const src = readFileSync(
-      new URL('../../src/knowledge/record/RecordStore.ts', import.meta.url),
+      new URL(
+        '../../../packages/knowledge/src/knowledge/record/RecordStore.ts',
+        import.meta.url
+      ),
       'utf8'
     );
 

@@ -34,8 +34,8 @@ import {
   getCurrentKnowledgeDomain,
 } from '@openliri/service/services/prompt/KnowledgePromptProvider';
 import { getLogger } from '@openliri/infra/monitoring';
-import { generateDigestContext } from '@modules/knowledge';
-import { DomainManager } from '@modules/knowledge';
+import { generateDigestContext } from '@openliri/knowledge';
+import { DomainManager } from '@openliri/knowledge';
 import { truncateMemoryContent } from '@openliri/infra/memory';
 import { getGitInfo } from '@modules/context';
 import { readProjectFiles } from '@modules/context';

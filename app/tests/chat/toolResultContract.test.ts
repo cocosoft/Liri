@@ -87,6 +87,18 @@ describe('工具结果三态契约', () => {
     ).toBe(true);
   });
 
+  it('检查/测试类命令非零退出 ⇒ [EXIT_NONZERO]（事实结果，不写 [FAILED]）', () => {
+    expect(
+      valueOf(
+        toolResult({
+          result: 'tests failed',
+          error: 'exit 1',
+          failureKind: 'expected_nonzero_exit',
+        })
+      )
+    ).toBe('[EXIT_NONZERO]\ntests failed');
+  });
+
   it('事实结果标记：not_found / 检索无匹配 / 目标不存在', () => {
     expect(
       valueOf(toolResult({ result: 'missing', failureKind: 'not_found' }))

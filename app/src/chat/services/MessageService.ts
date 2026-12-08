@@ -593,18 +593,28 @@ export class MessageServiceImpl implements MessageService {
       normalizeForCompare(payloadText) ===
         normalizeForCompare(String(errorText));
 
-    const errorPrefix = hasError
-      ? `⚠️ 工具执行失败: ${errorText}\n\n请基于此错误调整后续方案，不要默默切换为其他工具。`
-      : '';
-    const baseValue = hasError
-      ? payloadText.length === 0 || payloadIsSameAsError
-        ? errorPrefix
-        : `${errorPrefix}\n\n---\n\n${resultJson}`
-      : tristate === 'empty-success'
-        ? EMPTY_SUCCESS_TOOL_RESULT_TEXT
-        : // 空串兜底：`toolResultPayloadText` 对 `undefined`（函数/symbol 等不可序列化值）
-          // 仍返回 undefined；此时三态已判为 empty-success，正常不会走到这里
-          (resultJson ?? '');
+    // 2026-12-08：检查/测试类命令的非零退出是**有效结果**（tsc 报错 / 测试失败），
+    // 不是工具故障。不加「工具执行失败」前缀，避免模型被误导重试
+    //（真机 `session_mxene16h360a2fef4b`：`bun test` 失败被读成工具故障）。
+    const expectedNonzeroExit =
+      hasError && toolResult.failureKind === 'expected_nonzero_exit';
+    const errorPrefix =
+      hasError && !expectedNonzeroExit
+        ? `⚠️ 工具执行失败: ${errorText}\n\n请基于此错误调整后续方案，不要默默切换为其他工具。`
+        : '';
+    const baseValue = expectedNonzeroExit
+      ? payloadText.length > 0
+        ? payloadText
+        : '命令以非零退出结束（检查/测试未通过），无额外输出。'
+      : hasError
+        ? payloadText.length === 0 || payloadIsSameAsError
+          ? errorPrefix
+          : `${errorPrefix}\n\n---\n\n${resultJson}`
+        : tristate === 'empty-success'
+          ? EMPTY_SUCCESS_TOOL_RESULT_TEXT
+          : // 空串兜底：`toolResultPayloadText` 对 `undefined`（函数/symbol 等不可序列化值）
+            // 仍返回 undefined；此时三态已判为 empty-success，正常不会走到这里
+            (resultJson ?? '');
     // P1-C（2026-12-06）：首行状态标记 —— 模型一眼区分「事实结果 / 空输出 / 失败」。
     // 审批挂起不是终态（批准后会产出真正结果）⇒ 不加标记，避免被误读为已完成。
     const marker = resolveMarkerForToolResult(toolResult, hasError, tristate);

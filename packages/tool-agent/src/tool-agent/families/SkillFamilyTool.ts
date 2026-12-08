@@ -49,6 +49,16 @@ const SKILL_LIST_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
             type: 'string',
             description: '一行路由提示（domain 技能）',
           },
+          examples: {
+            type: 'array',
+            description: '典型用法示例（缺失不输出）',
+            items: { type: 'string' },
+          },
+          limits: {
+            type: 'array',
+            description: '硬边界（如 prompt 型技能不执行 shell）',
+            items: { type: 'string' },
+          },
           userInvocable: {
             type: 'boolean',
             description: '是否可由用户显式调用（false 时省略）',

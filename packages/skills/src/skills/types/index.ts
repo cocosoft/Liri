@@ -95,6 +95,13 @@ export interface Skill {
    */
   routingHint?: string;
   allowedTools?: string[];
+  /**
+   * 2026-12-08（P1-1）：典型用法示例（1–2 条，真实可照抄的请求）。
+   *
+   * `skill(op=list)` 直接返回，模型无需再 `view` 一次即可判断"这个技能能不能用"。
+   * 缺失 ⇒ 不输出（不臆造示例）。
+   */
+  examples?: string[];
   userInvocable?: boolean;
 
   /** LLM 相关 */

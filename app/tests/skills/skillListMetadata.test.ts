@@ -52,4 +52,30 @@ describe('skill(op=list) 元数据', () => {
       entries.find((e) => e.name === 'office-inventory')?.whenToUse
     ).toBeTruthy();
   });
+
+  it('prompt 型技能输出硬边界，示例按需透传（P1-1）', () => {
+    const entry = toSkillListEntry({
+      name: 'office-generate',
+      description: 'd',
+      examples: ['做一份 8 页的产品发布方案（pptx）'],
+      impl: { kind: 'prompt' },
+    } as never);
+    expect(entry.limits).toContain('不执行 shell（仅注入提示词与命令模板）');
+    expect(entry.examples).toEqual(['做一份 8 页的产品发布方案（pptx）']);
+  });
+
+  it('内置办公技能带示例与硬边界（P1-1）', async () => {
+    const skills = await new BundledSkillLoader().loadSkills();
+    const entries = skills.map((s) => toSkillListEntry(s));
+    for (const name of [
+      'doc-workflow',
+      'office-inventory',
+      'office-generate',
+      'office-verify',
+    ]) {
+      const entry = entries.find((e) => e.name === name);
+      expect(entry?.examples?.length).toBeGreaterThan(0);
+      expect(entry?.limits).toContain('不执行 shell（仅注入提示词与命令模板）');
+    }
+  });
 });

@@ -29,6 +29,8 @@ interface BundledSkillDefinition {
   routingHint?: string;
   argumentHint?: string;
   allowedTools?: string[];
+  /** 2026-12-08（P1-1）：典型用法示例（真实可照抄的请求；缺失不输出） */
+  examples?: string[];
   userInvocable?: boolean;
   getPromptForCommand: (
     args: string,
@@ -530,6 +532,10 @@ skill-name/
       '用户要求生成图文混编文档时使用，特别是周报、PPT、方案、会议纪要等职场场景。当用户说"做份周报"、"做份PPT"、"生成方案"时触发。',
     allowedTools: ['doc_generate', 'image_generate', 'ask_user_question'],
     argumentHint: '[文档主题和格式]',
+    examples: [
+      '做一份 2026 年 Q4 产品周报（docx）',
+      '做一份 10 页的季度总结 PPT（pptx）',
+    ],
     userInvocable: true,
     async getPromptForCommand(args) {
       return [
@@ -609,6 +615,7 @@ skill-name/
       'file_convert',
       'pdf',
     ],
+    examples: ['盘点 Liri 的办公能力，重点看文档生成与格式转换'],
     userInvocable: true,
     async getPromptForCommand(args) {
       return [
@@ -661,6 +668,10 @@ skill-name/
       'ask_user_question',
       'file_read',
     ],
+    examples: [
+      '为市场部生成一份 8 页的产品发布方案（pptx）',
+      '生成一份含表格的月度数据报告（xlsx）',
+    ],
     userInvocable: true,
     async getPromptForCommand(args) {
       return [
@@ -703,6 +714,7 @@ skill-name/
     whenToUse: '任何文档生成完成后，或用户质疑产出质量/版式时使用。',
     argumentHint: '<文件路径>',
     allowedTools: ['bash', 'file_read', 'glob', 'pdf'],
+    examples: ['验收 ~/.pyapp/output/季度总结.pptx'],
     userInvocable: true,
     async getPromptForCommand(args) {
       return [
@@ -782,6 +794,7 @@ export class BundledSkillLoader extends SkillLoader implements SkillProvider {
         argumentHint: def.argumentHint,
         whenToUse: def.whenToUse,
         routingHint: def.routingHint,
+        examples: def.examples,
         userInvocable: def.userInvocable ?? true,
         disableModelInvocation: false,
         contentLength: 0,

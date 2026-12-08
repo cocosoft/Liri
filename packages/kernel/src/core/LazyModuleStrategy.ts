@@ -323,10 +323,6 @@ const LAZY_MODULE_STRATEGY: Record<string, LazyModuleConfig> = {
     priority: ModuleLoadPriority.DEFERRED,
     trigger: '对话洞察首次触发时加载',
   },
-  wizard: {
-    priority: ModuleLoadPriority.DEFERRED,
-    trigger: '设置向导首次触发时加载',
-  },
   // 办公模块（mail/calendar 已在 eager 阶段加载，此处声明优先级保持与 MODULE_INITIALIZATION_ORDER 一致）
   mail: {
     priority: ModuleLoadPriority.DEFERRED,
@@ -373,7 +369,6 @@ export const PURE_ACCOUNTING_ON_DEMAND_MODULES: readonly string[] = [
   'auto-reply',
   'extensions',
   'insights',
-  'wizard',
   'mail',
   'calendar',
 ];

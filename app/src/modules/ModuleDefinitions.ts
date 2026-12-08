@@ -800,17 +800,6 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
     optionalDependencies: ['monitoring'],
   },
 
-  wizard: {
-    id: 'wizard',
-    name: 'wizard',
-    displayName: '设置向导模块',
-    version: '1.0.0',
-    category: ModuleCategory.OTHER,
-    description: '设置向导引擎，提供 CLI 交互式配置和引导流程',
-    dependencies: ['core'],
-    optionalDependencies: ['error'],
-  },
-
   // ==================== AppCore 核心模块（从 AppCore.initializeCoreModules 合并） ====================
 
   logger: {
@@ -997,7 +986,6 @@ export const MODULE_INITIALIZATION_ORDER: string[] = [
   'diagnostics',
   'extensions',
   'insights',
-  'wizard',
   // 办公模块（mail/calendar）—— 归 **DEFERRED** 阶段：启动后由 `scheduleDeferredModules` 后台批次加载
   // （2026-10-05 订正：原注释写「已在 eager 阶段加载」与本处 DEFERRED 段自相矛盾；
   //  与 `LazyModuleStrategy` 的 `ModulePriority.DEFERRED` 声明对齐。⚠️ 同族的 `doc` 属 **CRITICAL**（见 :941），勿混）

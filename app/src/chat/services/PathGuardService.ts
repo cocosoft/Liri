@@ -274,7 +274,7 @@ async function checkPathExistsWithCache(p: string): Promise<boolean> {
 
   recordCacheMiss();
   const otel = getOTelTracing();
-  const span = otel.startSpan('PathGuard.fsAccess', {
+  const span = otel.startSpanSafe('PathGuard.fsAccess', {
     path: p,
     'path.cached': false,
   });
@@ -286,7 +286,7 @@ async function checkPathExistsWithCache(p: string): Promise<boolean> {
     addToCache(p, false);
     return false;
   } finally {
-    otel.endSpan(span);
+    otel.endSpanSafe(span);
   }
 }
 
@@ -562,7 +562,7 @@ export async function validatePathsInOutput(
     return { text, corrections: [] };
   }
 
-  const span = otel.startSpan('PathGuard.validate', {
+  const span = otel.startSpanSafe('PathGuard.validate', {
     'path.count': candidates.length,
     'path.textLength': text.length,
   });
@@ -593,7 +593,7 @@ export async function validatePathsInOutput(
       MAX_CONCURRENT
     );
   } finally {
-    otel.endSpan(span);
+    otel.endSpanSafe(span);
   }
 }
 

@@ -54,7 +54,7 @@ export class SessionSummarizer {
     if (messageCount < 3) return;
 
     const otel = getOTelTracing();
-    const span = otel.startSpan('chat:summarize', {
+    const span = otel.startSpanSafe('chat:summarize', {
       'session.id': session.id,
       'message.count': messageCount,
     });
@@ -62,7 +62,7 @@ export class SessionSummarizer {
     const projectId = session.metadata?.projectId as string | undefined;
 
     try {
-      span.addEvent('summarize.start', {
+      span?.addEvent('summarize.start', {
         messageCount: session.messages?.length ?? 0,
       });
       if (!projectId) return;
@@ -235,7 +235,7 @@ ${llmPhaseSummary}`;
       });
     } finally {
       try {
-        otel.endSpan(span);
+        otel.endSpanSafe(span);
       } catch {
         /* span 可能已结束 */
       }

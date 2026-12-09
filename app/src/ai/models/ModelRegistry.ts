@@ -365,7 +365,7 @@ export class ModelRegistry {
   /** 从 ModelPricingService（DB）加载定价到内存缓存 */
   async loadDbPricing(): Promise<void> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('model.registry.loadPricing', {});
+    const span = otel.startSpanSafe('model.registry.loadPricing', {});
 
     try {
       const { modelPricingService } = await import('@modules/ai');
@@ -383,13 +383,13 @@ export class ModelRegistry {
       }
       // 整桶替换：只覆盖**当前身份**的定价，别的用户分桶不受影响
       this.cache().dbPricing = scopedPricing;
-      otel.endSpan(span, SpanStatusCode.OK);
+      otel.endSpanSafe(span, SpanStatusCode.OK);
     } catch (err) {
       void handleError(err, {
         module: 'ai:registry',
         action: 'loadDbPricing',
       });
-      otel.endSpan(span, SpanStatusCode.ERROR, (err as Error).message);
+      otel.endSpanSafe(span, SpanStatusCode.ERROR, (err as Error).message);
     }
   }
 

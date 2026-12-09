@@ -750,7 +750,7 @@ export class PdcaLauncher {
     }
   ): Promise<void> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('chat:pdcaLaunch', {
+    const span = otel.startSpanSafe('chat:pdcaLaunch', {
       'session.id': sessionId,
       'project.id': projectId,
     });
@@ -1294,7 +1294,7 @@ export class PdcaLauncher {
       }
     } finally {
       try {
-        otel.endSpan(span);
+        otel.endSpanSafe(span);
       } catch {
         /* span 可能已结束 */
       }
@@ -1317,7 +1317,7 @@ export class PdcaLauncher {
     userMessage?: string
   ): Promise<void> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('chat:researchLaunch', {
+    const span = otel.startSpanSafe('chat:researchLaunch', {
       'session.id': sessionId,
       'project.id': projectId,
     });
@@ -1406,7 +1406,7 @@ export class PdcaLauncher {
       );
     } finally {
       try {
-        otel.endSpan(span);
+        otel.endSpanSafe(span);
       } catch {
         /* span 可能已结束 */
       }

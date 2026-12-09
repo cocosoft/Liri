@@ -165,7 +165,7 @@ export class SmartRouter {
     options?: { skipJudge?: boolean; tierHint?: RouterTier }
   ): Promise<RouteDecision> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('ai.smart-router.decide', {
+    const span = otel.startSpanSafe('ai.smart-router.decide', {
       'message.length': message.length,
       'session.id': sessionId ?? '',
       skip_judge: options?.skipJudge ?? false,
@@ -173,7 +173,7 @@ export class SmartRouter {
 
     // 层 1：开关检测
     if (!this.config.enabled) {
-      otel.endSpan(span, SpanStatusCode.OK);
+      otel.endSpanSafe(span, SpanStatusCode.OK);
       return this.fallbackToModelRouter(message, '用户已关闭智能路由');
     }
 
@@ -183,7 +183,7 @@ export class SmartRouter {
     if (sessionId && this.config.sessionSticky !== false) {
       const sticky = await this.trySessionSticky(sessionId);
       if (sticky && !this.shouldRevalidateSticky(message, sticky.tier)) {
-        otel.endSpan(span, SpanStatusCode.OK);
+        otel.endSpanSafe(span, SpanStatusCode.OK);
         return sticky;
       }
       if (sticky) {
@@ -246,7 +246,7 @@ export class SmartRouter {
       provider: decision.provider,
     });
 
-    otel.endSpan(span, SpanStatusCode.OK);
+    otel.endSpanSafe(span, SpanStatusCode.OK);
 
     return decision;
   }

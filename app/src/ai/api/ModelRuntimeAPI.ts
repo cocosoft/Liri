@@ -49,7 +49,7 @@ export async function handleListModels(
   _match: RegExpMatchArray | null
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('model.list', {});
+  const span = otel.startSpanSafe('model.list', {});
 
   try {
     const { getProviderManager } =
@@ -203,7 +203,7 @@ export async function handleListModels(
     // 不返回 mock 数据。若无活跃供应商对应的模型，返回空列表，
     // 前端据此引导用户前往配置页面。
 
-    otel.endSpan(span, SpanStatusCode.OK);
+    otel.endSpanSafe(span, SpanStatusCode.OK);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ object: 'list', data: models }));
@@ -212,7 +212,7 @@ export async function handleListModels(
       module: 'ai:modelManagement',
       action: 'listModels',
     });
-    otel.endSpan(span, SpanStatusCode.ERROR, (err as Error).message);
+    otel.endSpanSafe(span, SpanStatusCode.ERROR, (err as Error).message);
     res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
       JSON.stringify({ error: `获取模型列表失败: ${(err as Error).message}` })

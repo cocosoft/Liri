@@ -81,7 +81,7 @@ export async function withToolTimeout(
   getPartial?: () => TimeoutPartialProgress | null
 ): Promise<ToolResult> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('chat:toolTimeout', {
+  const span = otel.startSpanSafe('chat:toolTimeout', {
     'tool.name': toolCall.name,
     'tool.timeoutMs':
       timeoutMs ??
@@ -163,7 +163,7 @@ export async function withToolTimeout(
   ]).finally(() => {
     if (timer) clearTimeout(timer);
     try {
-      otel.endSpan(span);
+      otel.endSpanSafe(span);
     } catch {
       /* span 可能已结束 */
     }

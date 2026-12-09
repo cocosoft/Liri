@@ -214,6 +214,13 @@ export const EFFECT_CLAIM_STALE_MS = MS_PER_MINUTE;
 export const EFFECT_REPLY_POLL_MS = 15_000;
 
 /**
+ * 定时任务中断恢复：`running` 作业的心跳陈旧阈值。
+ * 只有心跳（或启动时刻）早于该窗口的 running 作业才允许被恢复，
+ * 避免多进程下把另一进程正在执行的作业误重置。 @kind A
+ */
+export const CRON_RUNNING_JOB_STALE_MS = 5 * MS_PER_MINUTE;
+
+/**
  * 文件删除的瞬时占用重试基数（Windows：AV / 残留句柄 ⇒ `EPERM` / `EBUSY`）。
  * 按次数线性退避（50ms、100ms…），用于"删除失败即永久残留"的清理路径（如检查点）。 @kind A
  */

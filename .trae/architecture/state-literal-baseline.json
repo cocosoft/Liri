@@ -379,6 +379,7 @@
       "app/src/tasks/AuditReport.ts",
       "app/src/tasks/autonomy/ticketRunConsumer.ts",
       "app/src/tasks/BackgroundAgentTask.ts",
+      "app/src/tasks/cron/CronJobStore.ts",
       "app/src/tasks/cron/CronScheduler.ts",
       "app/src/tasks/cron/cronTriggerWiring.ts",
       "app/src/tasks/cron/DeliveryQueue.ts",
@@ -1985,6 +1986,7 @@
       "app/src/subagents/SubAgentEventPump.ts",
       "app/src/tasks/alwayson/AlwaysOnBridge.ts",
       "app/src/tasks/BackgroundAgentTask.ts",
+      "app/src/tasks/cron/CronJobStore.ts",
       "app/src/tasks/cron/CronScheduler.ts",
       "app/src/tasks/cron/types.ts",
       "app/src/tasks/LongRunningTaskOrchestrator.ts",
@@ -2480,8 +2482,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "入站 channel.routeMessage 的 OTel 属性 channel.outcome（rejected/skipped/failed）是观测标签，非状态机取值；新增合法出现点",
-  "generatedAt": "2026-12-09T03:40:21.827Z",
+  "reason": "CronJobStore.finishJobRun/markJobRunning 新增 SQL 中的状态取值（running/completed）属 cron_jobs 状态机合法写路径；该状态机尚未登记 stateMachineCatalog，先收编基线",
+  "generatedAt": "2026-12-09T04:35:20.321Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

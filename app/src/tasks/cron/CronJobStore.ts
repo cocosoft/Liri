@@ -66,6 +66,21 @@ CREATE INDEX IF NOT EXISTS idx_cron_jobs_owner ON cron_jobs(owner_key);
 CREATE INDEX IF NOT EXISTS idx_cron_jobs_session ON cron_jobs(session_key);
 `;
 
+/**
+ * 兼容旧库的增量迁移（列已存在时由 `runDDL` 按幂等忽略）。
+ * 2026-12-09：原实现是嵌套回调 fire-and-forget，`init()` 会在第一层 ALTER 回来前就 resolve。
+ */
+const CRON_JOB_MIGRATIONS: readonly string[] = [
+  `ALTER TABLE cron_jobs ADD COLUMN silent INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE cron_jobs ADD COLUMN running_at_ms INTEGER DEFAULT NULL`,
+  `ALTER TABLE cron_jobs ADD COLUMN consecutive_errors INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE cron_jobs ADD COLUMN consecutive_skipped INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE cron_jobs ADD COLUMN schedule_error_count INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE cron_jobs ADD COLUMN schedule_tz TEXT DEFAULT NULL`,
+  `ALTER TABLE cron_jobs ADD COLUMN heartbeat_at INTEGER DEFAULT NULL`,
+  `ALTER TABLE cron_jobs ADD COLUMN agent_id TEXT DEFAULT NULL`,
+];
+
 function rowToCronJob(row: any): CronJob {
   const schedule: CronSchedule = JSON.parse(row.schedule);
   const skills: string[] = JSON.parse(row.skills || '[]');
@@ -169,6 +184,17 @@ function cronJobToRow(job: CronJob): Record<string, unknown> {
   };
 }
 
+export class CronStateConflictError extends Error {
+  constructor(
+    readonly jobId: string,
+    readonly from: CronJobState,
+    readonly to: CronJobState
+  ) {
+    super(`作业状态冲突: ${jobId} 期望 ${from} → ${to}，但已被其他写入方改变`);
+    this.name = 'CronStateConflictError';
+  }
+}
+
 export class CronJobStore {
   private db: Database | null = null;
   private dbPath: string;
@@ -198,52 +224,18 @@ export class CronJobStore {
             reject(schemaErr);
             return;
           }
-          // 迁移：添加 silent 列（兼容旧库）
-          this.db!.run(
-            `ALTER TABLE cron_jobs ADD COLUMN silent INTEGER NOT NULL DEFAULT 0`,
-            (/* noop */) => {
-              // 忽略 "column already exists" 错误
+          // 迁移：旧库补列（2026-12-09 P2-2：逐条 await，init() 返回即迁移完成）
+          void (async () => {
+            try {
+              for (const ddl of CRON_JOB_MIGRATIONS) {
+                await this.runDDL(ddl);
+              }
+              logger.info('[CronJobStore] 数据库初始化完成');
+              resolve();
+            } catch (err) {
+              reject(err);
             }
-          );
-          // 迁移：添加 running_at_ms 列
-          this.db!.run(
-            `ALTER TABLE cron_jobs ADD COLUMN running_at_ms INTEGER DEFAULT NULL`,
-            (/* noop */) => {}
-          );
-          // 迁移：添加连续错误保护列
-          this.db!.run(
-            `ALTER TABLE cron_jobs ADD COLUMN consecutive_errors INTEGER NOT NULL DEFAULT 0`,
-            (/* noop */) => {
-              this.db!.run(
-                `ALTER TABLE cron_jobs ADD COLUMN consecutive_skipped INTEGER NOT NULL DEFAULT 0`,
-                (/* noop */) => {
-                  this.db!.run(
-                    `ALTER TABLE cron_jobs ADD COLUMN schedule_error_count INTEGER NOT NULL DEFAULT 0`,
-                    (/* noop */) => {
-                      this.db!.run(
-                        `ALTER TABLE cron_jobs ADD COLUMN schedule_tz TEXT DEFAULT NULL`,
-                        (/* noop */) => {
-                          // 迁移：添加 heartbeat_at 列（P1-8 执行期心跳续租）
-                          this.db!.run(
-                            `ALTER TABLE cron_jobs ADD COLUMN heartbeat_at INTEGER DEFAULT NULL`,
-                            (/* noop */) => {
-                              // 迁移：P2-1 按 Agent 角色执行（agent_id）
-                              this.db!.run(
-                                `ALTER TABLE cron_jobs ADD COLUMN agent_id TEXT DEFAULT NULL`,
-                                (/* noop */) => {}
-                              );
-                            }
-                          );
-                        }
-                      );
-                    }
-                  );
-                }
-              );
-            }
-          );
-          logger.info('[CronJobStore] 数据库初始化完成');
-          resolve();
+          })();
         });
       });
     });
@@ -271,17 +263,49 @@ export class CronJobStore {
     return this.db;
   }
 
-  /** 插入或更新作业 */
+  /**
+   * 执行一条迁移 DDL。
+   * “列已存在”属幂等预期（新库 DDL 已含全列）；其他错误记 warn 但不阻断初始化
+   * （与迁移前的 noop 行为一致，避免升级路径因单列失败整体不可用）。
+   */
+  private runDDL(sql: string): Promise<void> {
+    return new Promise((resolve) => {
+      this.db!.run(sql, (err) => {
+        if (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          if (!/duplicate column name|already exists/i.test(message)) {
+            logger.warn('[CronJobStore] 迁移 DDL 执行失败（跳过）', {
+              sql,
+              error: message,
+            });
+          }
+        }
+        resolve();
+      });
+    });
+  }
+
+  /**
+   * 插入或更新作业（创建/编辑入口专用）。
+   *
+   * 2026-12-09（P2-4）：由 `INSERT OR REPLACE` 改为 `ON CONFLICT(id) DO UPDATE`。
+   * REPLACE 语义是 delete+insert，可能触发外键级联/清空子表；UPSERT 只更新目标行。
+   * 注意：**执行热路径不得调用本方法**（运行态写入统一走 `markJobRunning` /
+   * `updateJobState` 等字段级路径）。
+   */
   async upsertJob(job: CronJob): Promise<void> {
     const db = this.ensureDb();
     const row = cronJobToRow(job);
-    const columns = Object.keys(row).join(', ');
-    const placeholders = Object.keys(row)
-      .map(() => '?')
+    const columns = Object.keys(row);
+    const placeholders = columns.map(() => '?').join(', ');
+    const updates = columns
+      .filter((column) => column !== 'id')
+      .map((column) => `${column} = excluded.${column}`)
       .join(', ');
     const values = Object.values(row);
 
-    const sql = `INSERT OR REPLACE INTO ${TABLE_CRON_JOBS} (${columns}) VALUES (${placeholders})`;
+    const sql = `INSERT INTO ${TABLE_CRON_JOBS} (${columns.join(', ')}) VALUES (${placeholders})
+      ON CONFLICT(id) DO UPDATE SET ${updates}`;
 
     return new Promise((resolve, reject) => {
       db.run(sql, values, (err) => {
@@ -360,8 +384,87 @@ export class CronJobStore {
   }
 
   /**
+   * 标记作业进入运行态（2026-12-09）。
+   *
+   * **唯一**允许 `scheduled → running` 的写路径：单条字段级 UPDATE + CAS 校验，
+   * 不再用 `upsertJob`（整行 REPLACE）回写内存快照，避免把 `running` 覆盖回 `scheduled`。
+   */
+  async markJobRunning(jobId: string, runningAtMs: number): Promise<void> {
+    const db = this.ensureDb();
+    const sql = `UPDATE ${TABLE_CRON_JOBS}
+      SET state = 'running', running_at_ms = ?, updated_at = ?
+      WHERE id = ? AND state = 'scheduled'`;
+
+    return new Promise((resolve, reject) => {
+      db.run(
+        sql,
+        [runningAtMs, Date.now(), jobId],
+        function (this: { changes?: number }, err: Error | null) {
+          if (err) {
+            handleError(err, {
+              module: 'tasks:cron:store',
+              action: '标记作业运行失败',
+            });
+            reject(err);
+            return;
+          }
+          if ((this.changes ?? 0) !== 1) {
+            reject(new CronStateConflictError(jobId, 'scheduled', 'running'));
+            return;
+          }
+          resolve();
+        }
+      );
+    });
+  }
+
+  /**
+   * 运行结束收尾（内部写路径，2026-12-09）。
+   *
+   * `running → scheduled` 表示“本轮结束、等待下一次触发”。它**不**属于用户可见的
+   * 通用状态机（`CRON_JOB_STATE_TRANSITIONS` 故意不收录，避免 `resumeJob` 对运行中
+   * 作业放行）；历史实现靠 `upsertJob` 整行覆盖“顺带”回 scheduled，这里收敛为专用方法。
+   *
+   * @returns 是否命中 `state='running'` 的行（0 行 ⇒ 已被其他写方接管）
+   */
+  async finishJobRun(
+    jobId: string,
+    nextState: 'scheduled' | 'completed'
+  ): Promise<boolean> {
+    const db = this.ensureDb();
+    const terminal = nextState === 'completed';
+    const sql = terminal
+      ? `UPDATE ${TABLE_CRON_JOBS}
+      SET state = 'completed', next_run_at = NULL, updated_at = ?
+      WHERE id = ? AND state = 'running'`
+      : `UPDATE ${TABLE_CRON_JOBS}
+      SET state = 'scheduled', updated_at = ?
+      WHERE id = ? AND state = 'running'`;
+
+    return new Promise((resolve, reject) => {
+      db.run(
+        sql,
+        [Date.now(), jobId],
+        function (this: { changes?: number }, err: Error | null) {
+          if (err) {
+            handleError(err, {
+              module: 'tasks:cron:store',
+              action: '运行结束收尾失败',
+            });
+            reject(err);
+            return;
+          }
+          resolve((this.changes ?? 0) === 1);
+        }
+      );
+    });
+  }
+
+  /**
    * 更新作业状态（含状态流转守卫验证）
    * NEW-BUG-1 fix: WHERE state=? 原子守卫防 TOCTOU
+   * 2026-12-09：校验影响行数 —— 0 行 ⇒ CAS 失败，抛 `CronStateConflictError`
+   * （此前静默 resolve，调用方误以为状态已写入）。
    */
   async updateJobState(jobId: string, newState: CronJobState): Promise<void> {
     const job = await this.getJob(jobId);
@@ -393,17 +496,25 @@ export class CronJobStore {
       WHERE id = ? AND state = ?`;
 
     return new Promise((resolve, reject) => {
-      db.run(sql, [newState, Date.now(), jobId, job.state], (err) => {
-        if (err) {
-          handleError(err, {
-            module: 'tasks:cron:store',
-            action: '更新状态失败',
-          });
-          reject(err);
-          return;
+      db.run(
+        sql,
+        [newState, Date.now(), jobId, job.state],
+        function (this: { changes?: number }, err: Error | null) {
+          if (err) {
+            handleError(err, {
+              module: 'tasks:cron:store',
+              action: '更新状态失败',
+            });
+            reject(err);
+            return;
+          }
+          if ((this.changes ?? 0) !== 1) {
+            reject(new CronStateConflictError(jobId, job.state, newState));
+            return;
+          }
+          resolve();
         }
-        resolve();
-      });
+      );
     });
   }
 
@@ -436,13 +547,15 @@ export class CronJobStore {
    * BUG-2 fix: 原子恢复中断作业 — 单步 SQL 完成 running→scheduled
    * 避免 failed→scheduled 两步窗口在进程崩溃时导致作业永久丢失。
    * NEW-BUG-3 fix: consecutiveErrors 不 +1 — 进程崩溃非作业自身失败。
+   *
+   * 2026-12-09：返回是否真正恢复（CAS 0 行 ⇒ 其他实例已处理，调用方跳过后续写）。
    */
   async atomicRecoverJob(
     jobId: string,
     prevErrors: number,
     prevSkipped: number,
     scheduleErrors: number
-  ): Promise<void> {
+  ): Promise<boolean> {
     const db = this.ensureDb();
     const now = Date.now();
     const sql = `UPDATE ${TABLE_CRON_JOBS}
@@ -457,7 +570,7 @@ export class CronJobStore {
       db.run(
         sql,
         [prevErrors, prevSkipped, scheduleErrors, now, jobId],
-        (err) => {
+        function (this: { changes?: number }, err: Error | null) {
           if (err) {
             handleError(err, {
               module: 'tasks:cron:store',
@@ -466,7 +579,7 @@ export class CronJobStore {
             reject(err);
             return;
           }
-          resolve();
+          resolve((this.changes ?? 0) === 1);
         }
       );
     });
@@ -586,7 +699,12 @@ export class CronJobStore {
     });
   }
 
-  /** 暂停作业（含状态守卫验证） */
+  /**
+   * 暂停作业（含状态守卫验证）
+   *
+   * 2026-12-09（P1-2）：同批清空 `next_run_at` —— 否则暂停后的过期时间仍参与
+   * `computeNextWakeTime`，调度器会以 `now+100ms` 反复唤醒（100ms 空转）。
+   */
   async pauseJob(jobId: string, reason?: string): Promise<void> {
     const job = await this.getJob(jobId);
     if (!job) {
@@ -600,6 +718,7 @@ export class CronJobStore {
       SET state = 'paused',
           paused_at = ?,
           paused_reason = ?,
+          next_run_at = NULL,
           updated_at = ?
       WHERE id = ? AND state = ?`;
 
@@ -607,13 +726,17 @@ export class CronJobStore {
       db.run(
         sql,
         [Date.now(), reason ?? null, Date.now(), jobId, job.state],
-        (err) => {
+        function (this: { changes?: number }, err: Error | null) {
           if (err) {
             handleError(err, {
               module: 'tasks:cron:store',
               action: '暂停作业失败',
             });
             reject(err);
+            return;
+          }
+          if ((this.changes ?? 0) !== 1) {
+            reject(new CronStateConflictError(jobId, job.state, 'paused'));
             return;
           }
           resolve();
@@ -641,17 +764,25 @@ export class CronJobStore {
       WHERE id = ? AND state = ?`;
 
     return new Promise((resolve, reject) => {
-      db.run(sql, [nextRunAt, Date.now(), jobId, job.state], (err) => {
-        if (err) {
-          handleError(err, {
-            module: 'tasks:cron:store',
-            action: '恢复作业失败',
-          });
-          reject(err);
-          return;
+      db.run(
+        sql,
+        [nextRunAt, Date.now(), jobId, job.state],
+        function (this: { changes?: number }, err: Error | null) {
+          if (err) {
+            handleError(err, {
+              module: 'tasks:cron:store',
+              action: '恢复作业失败',
+            });
+            reject(err);
+            return;
+          }
+          if ((this.changes ?? 0) !== 1) {
+            reject(new CronStateConflictError(jobId, job.state, 'scheduled'));
+            return;
+          }
+          resolve();
         }
-        resolve();
-      });
+      );
     });
   }
 
@@ -729,25 +860,33 @@ export class CronJobStore {
     });
   }
 
-  /** 查找所有 running 状态的作业（用于启动恢复） */
-  async findRunningJobs(): Promise<CronJob[]> {
+  /**
+   * 查找所有 running 状态的作业（用于启动恢复）。
+   *
+   * @param staleBeforeMs 可选：仅返回心跳（或启动时刻）早于该绝对时间戳的作业。
+   *   2026-12-09（P1-5）：多进程下不能把另一进程**正在执行**的作业一并恢复；
+   *   传入 `now - RUNNING_JOB_STALE_MS` 可只认领真正陈旧的中断作业。
+   */
+  async findRunningJobs(staleBeforeMs?: number): Promise<CronJob[]> {
     const db = this.ensureDb();
+    const params: unknown[] = [];
+    let sql = `SELECT * FROM ${TABLE_CRON_JOBS} WHERE state = 'running'`;
+    if (staleBeforeMs !== undefined) {
+      sql += ` AND COALESCE(heartbeat_at, running_at_ms, 0) < ?`;
+      params.push(staleBeforeMs);
+    }
     return new Promise((resolve, reject) => {
-      db.all(
-        `SELECT * FROM ${TABLE_CRON_JOBS} WHERE state = 'running'`,
-        [],
-        (err, rows) => {
-          if (err) {
-            handleError(err, {
-              module: 'tasks:cron:store',
-              action: '查询运行中作业失败',
-            });
-            reject(err);
-            return;
-          }
-          resolve((rows as any[]).map(rowToCronJob));
+      db.all(sql, params, (err, rows) => {
+        if (err) {
+          handleError(err, {
+            module: 'tasks:cron:store',
+            action: '查询运行中作业失败',
+          });
+          reject(err);
+          return;
         }
-      );
+        resolve((rows as any[]).map(rowToCronJob));
+      });
     });
   }
 

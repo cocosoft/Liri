@@ -1863,6 +1863,69 @@ export async function handleChannelDeliveryDeadLetters(
 }
 
 /**
+ * 出站统计（按渠道聚合，只读；出站监视 P2，2026-12-09）
+ * GET /v1/channels/deliveries/stats?channel&from&to
+ *
+ * 返回各渠道 `total/success/failed/failureRate/avgDurationMs/lastFailureAtMs/deadLetters`，
+ * 供告警阈值校准与运维报表使用。
+ */
+export async function handleChannelDeliveryStats(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  const t0 = Date.now();
+  logger.info('[DELIVERY] GET /v1/channels/deliveries/stats 请求开始', {
+    url: req.url,
+  });
+  try {
+    const parsed = new URL(req.url || '/', LOCAL_REQUEST_BASE_URL);
+    const invalid: string[] = [];
+    const parseTs = (name: 'from' | 'to'): number | undefined => {
+      const raw = parsed.searchParams.get(name);
+      if (!raw) return undefined;
+      const value = Number(raw);
+      if (!Number.isFinite(value) || value <= 0) {
+        invalid.push(name);
+        return undefined;
+      }
+      return value;
+    };
+    const fromMs = parseTs('from');
+    const toMs = parseTs('to');
+
+    if (invalid.length > 0) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: { message: `invalid query params: ${invalid.join(',')}` },
+        })
+      );
+      return;
+    }
+
+    const stats = await getDeliveryTraceStore().stats({
+      channel: parsed.searchParams.get('channel') || undefined,
+      fromMs,
+      toMs,
+    });
+    logger.info('[DELIVERY] GET /v1/channels/deliveries/stats 查询成功', {
+      channelCount: stats.channels.length,
+      total: stats.total,
+      failed: stats.failed,
+      elapsedMs: Date.now() - t0,
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ...stats, updatedAt: Date.now() }));
+  } catch (err) {
+    logger.warning('[DELIVERY] GET /v1/channels/deliveries/stats 查询失败', {
+      error: String(err),
+      elapsedMs: Date.now() - t0,
+    });
+    sendError(res, err);
+  }
+}
+
+/**
  * 单条消息全链路详情（方案 A）
  * GET /v1/channels/messages/trace/:traceId
  */

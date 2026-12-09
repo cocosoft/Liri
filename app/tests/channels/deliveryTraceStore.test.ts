@@ -227,6 +227,55 @@ describe('P2 出站投递轨迹持久化', () => {
     expect(page.traces[0].status).toBe('success');
     expect(await store.deadLetters({ channel })).toHaveLength(0);
   });
+
+  it('统计：按渠道聚合成功/失败/失败率/耗时/最近失败/死信', async () => {
+    const channel = `stats-${Date.now()}`;
+    const base = Date.now() - 60_000;
+    await store.record(
+      makeTrace({
+        channel,
+        status: 'success',
+        durationMs: 10,
+        startedAtMs: base,
+        finishedAtMs: base + 10,
+      })
+    );
+    await store.record(
+      makeTrace({
+        channel,
+        status: 'failed',
+        error: 'e1',
+        durationMs: 30,
+        startedAtMs: base + 1,
+        finishedAtMs: base + 31,
+      })
+    );
+    await store.record(
+      makeTrace({
+        channel,
+        status: 'failed',
+        error: 'e2',
+        durationMs: 20,
+        startedAtMs: base + 2,
+        finishedAtMs: base + 22,
+      })
+    );
+
+    const stats = await store.stats({ channel });
+    expect(stats.total).toBe(3);
+    expect(stats.success).toBe(1);
+    expect(stats.failed).toBe(2);
+    expect(stats.deadLetters).toBe(2);
+    expect(stats.channels).toHaveLength(1);
+
+    const item = stats.channels[0];
+    expect(item.channel).toBe(channel);
+    expect(item.total).toBe(3);
+    expect(item.failureRate).toBeCloseTo(2 / 3, 5);
+    expect(item.avgDurationMs).toBe(20);
+    expect(item.lastFailureAtMs).toBe(base + 31);
+    expect(item.deadLetters).toBe(2);
+  });
 });
 
 /** 极简假注册中心（只实现 DeliveryRouter 用到的 get / getEnabled） */

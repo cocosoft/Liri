@@ -141,6 +141,47 @@ export interface DeliveryDeadLetter {
   createdAtMs: number;
 }
 
+/** 统计查询条件（只读聚合） */
+export interface DeliveryStatsQuery {
+  channel?: string;
+  /** 起始时间（epoch ms，含） */
+  fromMs?: number;
+  /** 结束时间（epoch ms，含） */
+  toMs?: number;
+}
+
+/** 单渠道出站统计（终态轨迹 + 死信聚合） */
+export interface DeliveryChannelStats {
+  channel: string;
+  total: number;
+  success: number;
+  failed: number;
+  /** 失败率 0–1（total=0 ⇒ 0） */
+  failureRate: number;
+  avgDurationMs: number;
+  /** 最近一次失败时间（无失败 ⇒ undefined） */
+  lastFailureAtMs?: number;
+  /** 同窗口内死信行数 */
+  deadLetters: number;
+}
+
+export interface DeliveryStats {
+  channels: DeliveryChannelStats[];
+  total: number;
+  success: number;
+  failed: number;
+  deadLetters: number;
+}
+
+interface StatsRow {
+  channel: string;
+  total: number;
+  success: number;
+  failed: number;
+  avg_duration: number | null;
+  last_failure_at: number | null;
+}
+
 interface TraceRow {
   delivery_id: string;
   channel: string;
@@ -455,6 +496,98 @@ export class DeliveryTraceStore {
       [...values, limit]
     );
     return rows.map((row) => this.toDeadLetter(row));
+  }
+
+  /**
+   * 出站统计（按渠道聚合；只读，供告警阈值校准与运维报表）。
+   *
+   * 轨迹按 `started_at` 取窗口；死信按 `created_at` 取同一窗口，两者口径一致。
+   */
+  async stats(query: DeliveryStatsQuery = {}): Promise<DeliveryStats> {
+    await this.init();
+
+    const conditions: string[] = [];
+    const values: (string | number)[] = [];
+    if (query.channel) {
+      conditions.push('channel = ?');
+      values.push(query.channel);
+    }
+    if (query.fromMs !== undefined) {
+      conditions.push('started_at >= ?');
+      values.push(query.fromMs);
+    }
+    if (query.toMs !== undefined) {
+      conditions.push('started_at <= ?');
+      values.push(query.toMs);
+    }
+    const where =
+      conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const rows = await this.all<StatsRow>(
+      `SELECT channel,
+         COUNT(*) AS total,
+         SUM(CASE WHEN status = '${DELIVERY_TRACE_STATUS.success}' THEN 1 ELSE 0 END) AS success,
+         SUM(CASE WHEN status = '${DELIVERY_TRACE_STATUS.failed}' THEN 1 ELSE 0 END) AS failed,
+         AVG(duration_ms) AS avg_duration,
+         MAX(CASE WHEN status = '${DELIVERY_TRACE_STATUS.failed}' THEN finished_at END) AS last_failure_at
+       FROM ${DELIVERY_TRACES_TABLE} ${where}
+       GROUP BY channel`,
+      values
+    );
+
+    const deadConditions: string[] = [];
+    const deadValues: (string | number)[] = [];
+    if (query.channel) {
+      deadConditions.push('channel = ?');
+      deadValues.push(query.channel);
+    }
+    if (query.fromMs !== undefined) {
+      deadConditions.push('created_at >= ?');
+      deadValues.push(query.fromMs);
+    }
+    if (query.toMs !== undefined) {
+      deadConditions.push('created_at <= ?');
+      deadValues.push(query.toMs);
+    }
+    const deadWhere =
+      deadConditions.length > 0
+        ? `WHERE ${deadConditions.join(' AND ')}`
+        : '';
+    const deadRows = await this.all<{ channel: string; cnt: number }>(
+      `SELECT channel, COUNT(*) AS cnt FROM ${DELIVERY_DEADLETTER_TABLE}
+       ${deadWhere} GROUP BY channel`,
+      deadValues
+    );
+    const deadMap = new Map(deadRows.map((row) => [row.channel, row.cnt]));
+
+    const channels = rows.map((row): DeliveryChannelStats => {
+      const total = row.total ?? 0;
+      const failed = row.failed ?? 0;
+      return {
+        channel: row.channel,
+        total,
+        success: row.success ?? 0,
+        failed,
+        failureRate: total > 0 ? failed / total : 0,
+        avgDurationMs: Math.round(row.avg_duration ?? 0),
+        lastFailureAtMs: row.last_failure_at ?? undefined,
+        deadLetters: deadMap.get(row.channel) ?? 0,
+      };
+    });
+    channels.sort(
+      (a, b) =>
+        b.failed - a.failed ||
+        b.total - a.total ||
+        a.channel.localeCompare(b.channel)
+    );
+
+    return {
+      channels,
+      total: channels.reduce((sum, item) => sum + item.total, 0),
+      success: channels.reduce((sum, item) => sum + item.success, 0),
+      failed: channels.reduce((sum, item) => sum + item.failed, 0),
+      deadLetters: channels.reduce((sum, item) => sum + item.deadLetters, 0),
+    };
   }
 
   /** 裁剪：先按时间（7 天），再按行数（各表保留最近 5000 行）；返回删除行数 */

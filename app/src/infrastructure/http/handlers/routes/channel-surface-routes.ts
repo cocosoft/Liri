@@ -18,6 +18,7 @@ import {
   handleChannelMessageTraces,
   handleChannelDeliveryTraceHistory,
   handleChannelDeliveryDeadLetters,
+  handleChannelDeliveryStats,
   handleChannelMonitorStream,
   handleChannelSchema,
   handleDeleteChannel,
@@ -181,6 +182,13 @@ async function dispatchChannelObservabilityRoutes(
     url.startsWith('/v1/channels/deliveries/deadletters?')
   ) {
     await handleChannelDeliveryDeadLetters(req, res);
+    return true;
+  }
+  if (
+    url === '/v1/channels/deliveries/stats' ||
+    url.startsWith('/v1/channels/deliveries/stats?')
+  ) {
+    await handleChannelDeliveryStats(req, res);
     return true;
   }
   return false;

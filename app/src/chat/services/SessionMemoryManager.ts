@@ -11,6 +11,40 @@ import type { SessionAccessFacade } from './SessionAccessFacade';
 const logger = getLogger('chat:memoryManager');
 
 /**
+ * 构建会话记忆提炼用的对话文本（2026-12-09）。
+ *
+ * 真机 `session_mxfjn8dbc7d45a8931`：工具型长轮结束后，`session.messages.slice(-10)`
+ * 几乎全是工具结果 ⇒ 当前用户问题与助手结论被挤出窗口，`memory.md` 的摘要只覆盖了
+ * 更早一轮。这里：
+ * - 只取 user / assistant 文本消息（排除 tool / status / 系统消息）；
+ * - 历史保留最近 8 条（单条截断 500 字）；
+ * - **始终追加本轮 user / assistant**（若历史尾部已是同一内容则不重复），
+ *   保证提炼至少能看到当前轮。
+ *
+ * 导出仅供单测（纯函数，无副作用）。
+ */
+export function buildMemoryConversationText(
+  messages: readonly { role: string; content: unknown }[],
+  userMessage: string,
+  assistantResponse: string
+): string {
+  const format = (role: string, content: unknown, limit = 500): string =>
+    `[${role}]: ${typeof content === 'string' ? content.slice(0, limit) : ''}`;
+
+  const history = messages
+    .filter((m) => m.role === 'user' || m.role === 'assistant')
+    .slice(-8)
+    .map((m) => format(m.role, m.content));
+
+  const currentUser = format('user', userMessage);
+  const currentAssistant = format('assistant', assistantResponse, 1500);
+  if (history[history.length - 1] === currentAssistant) history.pop();
+  if (history[history.length - 1] === currentUser) history.pop();
+
+  return [...history, currentUser, currentAssistant].join('\n');
+}
+
+/**
  * Session Memory 管理器
  * 提取自 ChatManager._accumulateSessionMemory（L6954-L7064）
  *
@@ -78,14 +112,13 @@ export class SessionMemoryManager {
         if (llmClient && session) {
           setImmediate(async () => {
             try {
-              // 构建最近对话文本
-              const recentMsgs = (session.messages || []).slice(-10);
-              const conversationText = recentMsgs
-                .map(
-                  (m: { role: string; content: unknown }) =>
-                    `[${m.role}]: ${typeof m.content === 'string' ? m.content.slice(0, 500) : ''}`
-                )
-                .join('\n');
+              // 2026-12-09：只取 user/assistant 文本并强制包含当前轮 —— 工具型长轮
+              // 的尾部几乎全是工具结果，直接 slice(-10) 会把当前问题/结论挤出窗口。
+              const conversationText = buildMemoryConversationText(
+                session.messages || [],
+                userMessage,
+                assistantResponse
+              );
 
               const existingMemory =
                 mm.readRawMemory(sessionId) ||

@@ -197,7 +197,9 @@ export class ChatStreamFinalize {
     if (terminationReason === TRANSIENT_AWAITING_APPROVAL) {
       deps.pauseSessionMachine(session.id, '等待审批');
     } else {
-      deps.finishSessionMachine(session.id, '工具执行完成');
+      // 2026-12-09：收尾原因不再写死「工具执行完成」——纯文本轮（0 次工具调用）
+      // 也会走到这里，旧文案与事实不符（真机 `session_mxfjn8dbc7d45a8931`）。
+      deps.finishSessionMachine(session.id, '本轮完成');
     }
     getOTelTracing().endSpan(streamSpan, SpanStatusCode.OK);
 

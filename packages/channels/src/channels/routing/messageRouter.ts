@@ -33,6 +33,8 @@
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
+// 2026-12-09：入站 → 出站 span 父子关系（此前 `delivery.send` 是 root，trace 断链）
+import { runWithActiveSpan } from '@openliri/infra/monitoring/tracing/traceContextInjector';
 import { messageTraceBuffer } from '../monitoring/MessageTraceBuffer';
 import {
   recordInboundMessage,
@@ -1147,15 +1149,20 @@ async function routeChannelMessageInner(
     // ⑥b 出站回调 + 追踪完成（C3-S3：出站已内聚到 `./channelOutbound`，语义不变）
     // `runStartedAtMs` = 本轮起点 ⇒ 出站文件资格判定用它识别「本轮新产出」（2026-10-17 修订）
     if (outboundContent !== null) {
-      await deliverChannelOutbound({
-        responseContent: outboundContent,
-        target: message.conversationId ?? message.senderId,
-        traceId,
-        messageId: message.messageId,
-        runStartedAtMs: llmStartMs,
-        onOutbound,
-        onOutboundFile,
-      });
+      const content = outboundContent;
+      // 2026-12-09：把入站 `channel.routeMessage` 设为活动 span ⇒ 其内创建的
+      // `delivery.send` / `delivery.sendFile` 自动成为子 span（同一 trace 可串联）。
+      await runWithActiveSpan(routeSpan, () =>
+        deliverChannelOutbound({
+          responseContent: content,
+          target: message.conversationId ?? message.senderId,
+          traceId,
+          messageId: message.messageId,
+          runStartedAtMs: llmStartMs,
+          onOutbound,
+          onOutboundFile,
+        })
+      );
     } else {
       logger.info('[TRACE] 挂起卡片已送达且正文无额外内容 ⇒ 跳过重复文本投递', {
         messageId: message.messageId,

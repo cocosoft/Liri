@@ -12,6 +12,7 @@ import type {
   MessageTraceHistoryResponse,
   DeliveryTraceHistoryResponse,
   DeliveryDeadLettersResponse,
+  DeliveryStatsResponse,
 } from "../types";
 import { httpLegacy as http } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
@@ -163,6 +164,22 @@ export const channelService = {
     if (params.channel) search.set("channel", params.channel);
     return http.get<DeliveryDeadLettersResponse>(
       `${ENDPOINTS.channels.deliveriesDeadletters}?${search.toString()}`,
+    );
+  },
+
+  /** 获取**出站统计**（按渠道聚合失败率/耗时/死信量） */
+  getDeliveryStats: async (params: {
+    fromMs?: number;
+    toMs?: number;
+    channel?: string;
+  }): Promise<DeliveryStatsResponse> => {
+    const search = new URLSearchParams();
+    if (params.fromMs !== undefined) search.set("from", String(params.fromMs));
+    if (params.toMs !== undefined) search.set("to", String(params.toMs));
+    if (params.channel) search.set("channel", params.channel);
+    const suffix = search.toString();
+    return http.get<DeliveryStatsResponse>(
+      `${ENDPOINTS.channels.deliveriesStats}${suffix ? `?${suffix}` : ""}`,
     );
   },
 

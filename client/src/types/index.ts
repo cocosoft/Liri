@@ -153,6 +153,8 @@ export type {
   DeliveryTraceHistoryResponse,
   DeliveryDeadLetter,
   DeliveryDeadLettersResponse,
+  DeliveryChannelStats,
+  DeliveryStatsResponse,
   PlatformFieldDef,
   ChannelSchema,
   ChannelPluginInfo,

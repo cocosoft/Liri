@@ -34,7 +34,9 @@ import { channelService } from "../../services/channelService";
 import { handleClientError } from "../../utils/handleError";
 import { createLogger } from "../../utils/logger";
 import type {
+  DeliveryChannelStats,
   DeliveryDeadLetter,
+  DeliveryStatsResponse,
   DeliveryTrace,
   DeliveryTraceStatus,
 } from "../../types";
@@ -77,6 +79,8 @@ export function ChannelDeliveryPanel() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [traces, setTraces] = useState<DeliveryTrace[]>([]);
   const [deadLetters, setDeadLetters] = useState<DeliveryDeadLetter[]>([]);
+  const [stats, setStats] = useState<DeliveryStatsResponse | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -132,11 +136,30 @@ export function ChannelDeliveryPanel() {
     [view, range, statusFilter],
   );
 
+  /** 统计条：与列表同时间窗；失败只留痕，不覆盖上次成功数据（观测面不反噬列表） */
+  const loadStats = useCallback(async () => {
+    setStatsLoading(true);
+    try {
+      const resp = await channelService.getDeliveryStats({
+        fromMs: Date.now() - RANGE_MS[range],
+      });
+      setStats(resp);
+    } catch (error) {
+      logger.warn("出站统计查询失败", { range, error: String(error) });
+    } finally {
+      setStatsLoading(false);
+    }
+  }, [range]);
+
   useEffect(() => {
     cursorRef.current = null;
     setExpandedId(null);
     void load("reset");
   }, [load]);
+
+  useEffect(() => {
+    void loadStats();
+  }, [loadStats]);
 
   const viewButtons: [DeliveryView, string][] = [
     ["traces", t("common.deliveryTracesTab")],
@@ -150,6 +173,11 @@ export function ChannelDeliveryPanel() {
 
   return (
     <div>
+      <DeliveryStatsStrip
+        stats={stats}
+        loading={statsLoading}
+        rangeLabel={t(RANGE_LABEL_KEY[range])}
+      />
       <div className="flex items-center justify-between mb-1.5 gap-2 flex-wrap">
         <div className="flex gap-1">
           {viewButtons.map(([key, label]) => (
@@ -202,7 +230,10 @@ export function ChannelDeliveryPanel() {
           )}
           <button
             type="button"
-            onClick={() => void load("reset")}
+            onClick={() => {
+              void load("reset");
+              void loadStats();
+            }}
             className="text-[11px] px-2 py-0.5 rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
           >
             {t("common.refresh")}
@@ -221,6 +252,94 @@ export function ChannelDeliveryPanel() {
         />
       ) : (
         <DeadLetterList deadLetters={deadLetters} loading={loading} />
+      )}
+    </div>
+  );
+}
+
+/** 渠道统计条：整体失败率 + 分渠道聚合（失败率/平均耗时/死信/最近失败） */
+function DeliveryStatsStrip({
+  stats,
+  loading,
+  rangeLabel,
+}: {
+  stats: DeliveryStatsResponse | null;
+  loading: boolean;
+  rangeLabel: string;
+}) {
+  const { t } = useTranslation();
+  const overallRate = stats && stats.total > 0 ? stats.failed / stats.total : 0;
+
+  return (
+    <div className="mb-2 rounded border border-gray-200 dark:border-gray-700 px-2 py-1.5">
+      <div className="flex items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400 flex-wrap">
+        <span className="font-medium text-gray-600 dark:text-gray-300">
+          {t("common.deliveryStatsTitle")} · {rangeLabel}
+        </span>
+        {loading ? (
+          <span>{t("common.loadingEllipsis")}</span>
+        ) : stats && stats.total > 0 ? (
+          <>
+            <span>
+              {t("common.deliveryStatsTotal")}: {stats.total}
+            </span>
+            <span
+              className={
+                stats.failed > 0 ? "text-red-500 dark:text-red-400" : undefined
+              }
+            >
+              {t("common.deliveryStatsFailureRate")}:{" "}
+              {Math.round(overallRate * 100)}%
+            </span>
+            <span>
+              {t("common.deliveryStatsDeadLetters")}: {stats.deadLetters}
+            </span>
+          </>
+        ) : (
+          <span>{t("common.deliveryStatsEmpty")}</span>
+        )}
+      </div>
+
+      {stats && stats.channels.length > 0 && (
+        <div className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-0.5">
+          {stats.channels.map((item) => (
+            <ChannelStatsRow key={item.channel} item={item} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ChannelStatsRow({ item }: { item: DeliveryChannelStats }) {
+  const { t } = useTranslation();
+  const rate = Math.round(item.failureRate * 100);
+  return (
+    <div className="flex items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400 min-w-0">
+      <span className="font-medium text-gray-700 dark:text-gray-200 w-20 truncate shrink-0">
+        {item.channel}
+      </span>
+      <span
+        className={
+          item.failed > 0
+            ? "text-red-500 dark:text-red-400 shrink-0"
+            : "shrink-0"
+        }
+      >
+        {t("common.deliveryStatsFailureRate")} {rate}%（{item.failed}/
+        {item.total}）
+      </span>
+      <span className="shrink-0">
+        {t("common.deliveryStatsAvgMs")} {item.avgDurationMs}ms
+      </span>
+      <span className="shrink-0">
+        {t("common.deliveryStatsDeadLetters")} {item.deadLetters}
+      </span>
+      {item.lastFailureAtMs !== undefined && (
+        <span className="truncate">
+          {t("common.deliveryStatsLastFailure")}{" "}
+          {formatTime(item.lastFailureAtMs)}
+        </span>
       )}
     </div>
   );

@@ -30,6 +30,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { channelService } from "../../services/channelService";
+import { ChannelDeliveryPanel } from "./ChannelDeliveryPanel";
 import { getBackendBaseUrl } from "../../services/backendUrl";
 import { handleClientError } from "../../utils/handleError";
 import { createLogger } from "../../utils/logger";
@@ -101,7 +102,7 @@ export function ChannelMonitorPanel() {
   );
 
   // ── 消息链路视图（方案 A）──
-  const [tab, setTab] = useState<"status" | "traces">("status");
+  const [tab, setTab] = useState<"status" | "traces" | "deliveries">("status");
   const [traces, setTraces] = useState<MessageTrace[]>([]);
   const [tracesLoading, setTracesLoading] = useState(false);
   const [expandedTrace, setExpandedTrace] = useState<string | null>(null);
@@ -426,7 +427,8 @@ export function ChannelMonitorPanel() {
             [
               ["status", t("common.channelStatusTab")],
               ["traces", t("common.channelTracesTab")],
-            ] as ["status" | "traces", string][]
+              ["deliveries", t("common.channelDeliveryTab")],
+            ] as ["status" | "traces" | "deliveries", string][]
           ).map(([key, label]) => (
             <button
               key={key}
@@ -449,17 +451,21 @@ export function ChannelMonitorPanel() {
               : "bg-gray-100 text-gray-500 dark:bg-gray-700/50 dark:text-gray-400"
           }`}
         >
-          {tab === "traces"
-            ? tracesLoading
-              ? t("common.loadingEllipsis")
-              : t("common.tracesCount", { count: traces.length })
-            : connected
-              ? t("common.realtime")
-              : t("common.offline")}
+          {tab === "deliveries"
+            ? t("common.deliveryPersisted")
+            : tab === "traces"
+              ? tracesLoading
+                ? t("common.loadingEllipsis")
+                : t("common.tracesCount", { count: traces.length })
+              : connected
+                ? t("common.realtime")
+                : t("common.offline")}
         </span>
       </div>
 
-      {tab === "traces" ? (
+      {tab === "deliveries" ? (
+        <ChannelDeliveryPanel />
+      ) : tab === "traces" ? (
         <MessageTracesView
           traces={traces}
           expandedTrace={expandedTrace}

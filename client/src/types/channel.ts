@@ -193,6 +193,57 @@ export interface MessageTraceHistoryResponse {
   updatedAt: number;
 }
 
+/** 出站投递终态（2026-12-09，出站监视 P2） */
+export type DeliveryTraceStatus = "success" | "failed";
+
+/** 单次出站投递轨迹（`channel_delivery_traces`） */
+export interface DeliveryTrace {
+  deliveryId: string;
+  channel: string;
+  chatId?: string;
+  threadId?: string;
+  ownerKey?: string;
+  /** 请求格式（text / markdown / interactive） */
+  format: string;
+  /** 实际落地格式（降级后） */
+  actualFormat: string;
+  status: DeliveryTraceStatus;
+  error?: string;
+  durationMs: number;
+  fallbackSteps: string[];
+  contentPreview: string;
+  startedAtMs: number;
+  finishedAtMs: number;
+}
+
+/** 出站轨迹历史响应体（GET /v1/channels/deliveries/trace/history） */
+export interface DeliveryTraceHistoryResponse {
+  traces: DeliveryTrace[];
+  total: number;
+  /** 下一页游标 `${startedAtMs}:${deliveryId}`；`null` = 已到末页 */
+  nextCursor: string | null;
+  updatedAt: number;
+}
+
+/** 出站失败死信（`channel_delivery_deadletter`） */
+export interface DeliveryDeadLetter {
+  deliveryId: string;
+  channel: string;
+  target: string;
+  ownerKey?: string;
+  error?: string;
+  contentPreview: string;
+  attempts: number;
+  createdAtMs: number;
+}
+
+/** 死信列表响应体（GET /v1/channels/deliveries/deadletters） */
+export interface DeliveryDeadLettersResponse {
+  deadLetters: DeliveryDeadLetter[];
+  total: number;
+  updatedAt: number;
+}
+
 /** 渠道配置字段定义（GET /v1/channels/schema，4.1：后端单一来源） */
 export interface PlatformFieldDef {
   key: string;

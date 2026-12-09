@@ -365,6 +365,8 @@ export const ENDPOINTS = {
     monitorForceReconnect: "/v1/channels/monitor/force-reconnect",
     messagesTrace: "/v1/channels/messages/trace",
     messagesTraceHistory: "/v1/channels/messages/trace/history",
+    deliveriesTraceHistory: "/v1/channels/deliveries/trace/history",
+    deliveriesDeadletters: "/v1/channels/deliveries/deadletters",
     schema: "/v1/channels/schema",
     configApply: "/v1/channels/config/apply",
     plugins: "/v1/channels/plugins",

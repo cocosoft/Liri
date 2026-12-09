@@ -18,13 +18,49 @@
  * 只读查询（`--get` / `--get-all` / `--get-regexp` / `--list` / `-l`）**不算危险**。
  */
 
-/** 危险配置键（可执行外部程序 / 读取凭据） */
-const DANGEROUS_CONFIG_KEY_RE =
-  /(?:^|[\s"'=])(?:alias\.[^\s=]+(?:\s+|\s*=\s*)["']?!|core\.(?:sshcommand|pager|editor|fsmonitor|hookspath)|diff\.external|credential\.helper|include\.path)\b/i;
+/** 危险配置键（可执行外部程序 / 读取凭据）
+ *
+ * 2026-12-09 补齐（同一类「写入后由后续命令静默执行」的键）：
+ * - `pager.*`：`git log` 等**只读**命令会调用 pager ⇒ 最大风险（一次配置写入 + 一次只读命令即可执行）；
+ * - `includeIf.*.path`：`include.path` 的按条件变体，可引入任意配置文件；
+ * - `filter.*.(clean|smudge|process)`、`diff.*.(command|textconv)`、`merge.*.driver`、
+ *   `mergetool.*.cmd|path`、`difftool.*.cmd`：由 add/checkout/diff/merge 触发外部程序；
+ * - `sequence.editor`、`core.askPass`、`core.gitProxy`、`interactive.diffFilter`。
+ */
+const DANGEROUS_CONFIG_KEY_SOURCE =
+  '(?:' +
+  [
+    // `alias.<name> = "!cmd"` —— 只有 `!` 开头才会执行 shell
+    'alias\\.[^\\s=]+(?:\\s+|\\s*=\\s*)["\']?!',
+    'pager\\.[^\\s=]+',
+    'core\\.(?:sshcommand|pager|editor|fsmonitor|hookspath|askpass|gitproxy)',
+    'sequence\\.editor',
+    'interactive\\.diffFilter',
+    'diff\\.external',
+    'diff\\.[^\\s=]+\\.(?:command|textconv)',
+    'merge\\.[^\\s=]+\\.driver',
+    'merge(?:tool)?\\.[^\\s=]+\\.(?:cmd|path)',
+    'difftool\\.[^\\s=]+\\.cmd',
+    'filter\\.[^\\s=]+\\.(?:clean|smudge|process)',
+    'credential\\.helper',
+    'include\\.path',
+    'includeif\\.[^\\s=]+\\.path',
+  ].join('|') +
+  ')';
+const DANGEROUS_CONFIG_KEY_RE = new RegExp(
+  `(?:^|[\\s"'=])${DANGEROUS_CONFIG_KEY_SOURCE}\\b`,
+  'i'
+);
 
 /** `git -c <dangerous-key>=…` 临时配置注入 */
-const GIT_C_INJECTION_RE =
-  /\bgit\b[\s\S]*?\s-c\s+["']?(?:alias\.|core\.(?:sshcommand|pager|editor|fsmonitor|hookspath)|diff\.external|credential\.helper|include\.path)/i;
+const GIT_C_INJECTION_RE = new RegExp(
+  `\\bgit\\b[\\s\\S]*?\\s-c\\s+["']?${DANGEROUS_CONFIG_KEY_SOURCE}`,
+  'i'
+);
+
+/** `git --exec-path=<dir> <cmd>`：改写子命令查找目录 ⇒ 可执行外部程序（裸 `--exec-path` 只打印，不算） */
+const GIT_EXEC_PATH_INJECTION_RE =
+  /\bgit\b[\s\S]*?\s--exec-path(?:=|\s+\S)/i;
 
 /** `git config` 的作用域开关（不影响"读 / 写"判定，跳过） */
 const CONFIG_SCOPE_FLAGS: ReadonlySet<string> = new Set([
@@ -77,6 +113,7 @@ function isReadOnlyConfigQuery(tokens: readonly string[]): boolean {
 export function isDangerousGitConfigSurface(command: string): boolean {
   const trimmed = command.trim();
   if (!trimmed || !/^git\b/i.test(trimmed)) return false;
+  if (GIT_EXEC_PATH_INJECTION_RE.test(trimmed)) return true;
   if (GIT_C_INJECTION_RE.test(trimmed)) return true;
   if (!/\bconfig\b/i.test(trimmed)) return false;
   if (isReadOnlyConfigQuery(tokenize(trimmed))) return false;

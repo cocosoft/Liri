@@ -4,9 +4,9 @@
   "fileCount": 87,
   "symbolCount": 644,
   "levelCounts": {
-    "stable": 207,
+    "stable": 204,
     "experimental": 126,
-    "internal": 311
+    "internal": 314
   },
   "entries": [
     {
@@ -1097,13 +1097,13 @@
     "ModuleBootstrapper.ts#BootstrapperModule": "internal",
     "ModuleBootstrapper.ts#ModuleBootstrapper": "internal",
     "ModuleBootstrapper.ts#ModuleLifecycle": "internal",
-    "SessionSpanTracer.ts#SPAN_ATTRIBUTE_KEYS": "stable",
-    "SessionSpanTracer.ts#SessionSpanAttributes": "stable",
+    "SessionSpanTracer.ts#SPAN_ATTRIBUTE_KEYS": "internal",
+    "SessionSpanTracer.ts#SessionSpanAttributes": "internal",
     "SessionSpanTracer.ts#SessionSpanContext": "stable",
     "SessionSpanTracer.ts#SessionSpanTracer": "internal",
     "SessionSpanTracer.ts#SpanEvent": "internal",
     "SessionSpanTracer.ts#SpanRecord": "internal",
-    "SessionSpanTracer.ts#getSessionSpanTracer": "stable",
+    "SessionSpanTracer.ts#getSessionSpanTracer": "internal",
     "SimpleMutex.ts#SimpleMutex": "stable",
     "abortReason.ts#SYSTEM_ABORT_BRAND": "stable",
     "abortReason.ts#SYSTEM_ABORT_REASON": "stable",

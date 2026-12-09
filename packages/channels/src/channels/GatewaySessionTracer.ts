@@ -2,15 +2,15 @@
  * SessionTracing 网关层适配器
  * 对标平安科技：将 Session Span 打通到 Gateway 层
  * 端到端追踪消息从入站到出站
+ *
+ * 2026-12-09：span 改为**真实 OTel span**（此前仅落 `SessionSpanTracer` 内存环形缓冲
+ * ⇒ 不导出、且 `gateway.inbound` 永不结束）。`endInboundTrace` 负责收尾。
  */
 // 2026-10-01 D-206（子批 D，`channels -> ai` 倒挂收口，2 条边之一）：原静态导入 app 层
 // `@modules/ai` ⇒ 改**相对直连 core 模块根**（该实现零项目依赖，已下沉 core；app 层原址转出）。
-import {
-  getSessionSpanTracer,
-  SPAN_ATTRIBUTE_KEYS,
-  type SessionSpanContext,
-  type SessionSpanAttributes,
-} from '@openliri/kernel/SessionSpanTracer.js';
+import type { SessionSpanContext } from '@openliri/kernel/SessionSpanTracer.js';
+import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
+import { SpanStatusCode, type Span } from '@opentelemetry/api';
 import type { ChannelId, MessageContext } from './types/IChannel';
 
 /**
@@ -58,6 +58,13 @@ export class GatewaySessionTracer {
   private config: GatewayTraceConfig;
   private traceRecords: GatewayTraceRecord[] = [];
   private maxRecords: number = 1000;
+  /**
+   * 活跃 span（spanId → OTel Span）。
+   * 2026-12-09：此前 span 只写入 `SessionSpanTracer` 的内存环形缓冲（不导出、且
+   * `gateway.inbound` 因 `endInboundTrace` 无调用点而**永不结束**）⇒ 伪 span。
+   * 现改为真实 OTel span，由 `endInboundTrace` 收尾。
+   */
+  private otelSpans: Map<string, Span> = new Map();
 
   constructor(config?: Partial<GatewayTraceConfig>) {
     this.config = { ...DEFAULT_CONFIG, ...config };
@@ -73,8 +80,6 @@ export class GatewaySessionTracer {
     context: MessageContext,
     contentLength: number
   ): { spanContext: SessionSpanContext; record: GatewayTraceRecord } {
-    const tracer = getSessionSpanTracer();
-
     if (!this.config.enabled || !this.config.traceInboundMessages) {
       const emptyContext: SessionSpanContext = {
         traceId: '',
@@ -98,18 +103,22 @@ export class GatewaySessionTracer {
       };
     }
 
-    const attributes: SessionSpanAttributes = {
-      channel: context.channelId,
-      platform: context.channelId,
+    const otel = getOTelTracing();
+    const span = otel.startSpan('gateway.inbound', {
+      'channel.name': context.channelId,
+      'channel.platform': context.channelId,
+      'message.id': context.messageId,
+      'message.content_length': contentLength,
+    });
+    const otelContext = span.spanContext();
+    this.otelSpans.set(otelContext.spanId, span);
+
+    // 与既有语义一致：入站 span 恒采样（真实导出由 OTel exporter 决定）
+    const spanContext: SessionSpanContext = {
+      traceId: otelContext.traceId,
+      spanId: otelContext.spanId,
+      isSampled: true,
     };
-
-    const spanContext = tracer.startSpan('gateway.inbound', attributes);
-
-    tracer.setAttribute(
-      spanContext,
-      SPAN_ATTRIBUTE_KEYS.CHANNEL,
-      context.channelId
-    );
 
     const record: GatewayTraceRecord = {
       traceId: spanContext.traceId,
@@ -130,10 +139,10 @@ export class GatewaySessionTracer {
 
   /**
    * 追踪 Agent 处理阶段
-   * @param parentContext 父 Span 上下文
-   * @param model 模型名
-   * @param agentName Agent 名
-   * @returns Agent Span 上下文
+   *
+   * @deprecated 全仓零调用点；且模型阶段已有 `llm.provider.*` / chat 链路 span 覆盖。
+   * 实现改为在父 span 上追加事件（不再新建**永不结束**的子 span，避免再造伪 span）。
+   * @return 原父上下文（不再产生新 span）
    */
   traceAgentPhase(
     parentContext: SessionSpanContext,
@@ -148,31 +157,20 @@ export class GatewaySessionTracer {
       return parentContext;
     }
 
-    const tracer = getSessionSpanTracer();
-    const attributes: SessionSpanAttributes = {
-      model,
-      agent: agentName || 'default',
-    };
+    this.otelSpans.get(parentContext.spanId)?.addEvent('gateway.agent.phase', {
+      'Liri.model': model,
+      'Liri.agent': agentName || 'default',
+    });
 
-    const spanContext = tracer.startChildSpan(
-      'gateway.agent.execute',
-      parentContext,
-      attributes
-    );
-
-    tracer.setAttribute(spanContext, SPAN_ATTRIBUTE_KEYS.MODEL, model);
-    if (agentName) {
-      tracer.setAttribute(spanContext, SPAN_ATTRIBUTE_KEYS.AGENT, agentName);
-    }
-
-    return spanContext;
+    return parentContext;
   }
 
   /**
    * 追踪工具执行阶段
-   * @param parentContext 父 Span 上下文
-   * @param toolName 工具名
-   * @returns Tool Span 上下文
+   *
+   * @deprecated 全仓零调用点；工具阶段已有 `chat.executeTool.*` span 覆盖。
+   * 实现改为在父 span 上追加事件（不新建子 span，避免悬空）。
+   * @return 原父上下文（不再产生新 span）
    */
   traceToolPhase(
     parentContext: SessionSpanContext,
@@ -186,18 +184,11 @@ export class GatewaySessionTracer {
       return parentContext;
     }
 
-    const tracer = getSessionSpanTracer();
-    const attributes: SessionSpanAttributes = {};
+    this.otelSpans
+      .get(parentContext.spanId)
+      ?.addEvent('gateway.tool.phase', { 'tool.name': toolName });
 
-    const spanContext = tracer.startChildSpan(
-      `gateway.tool.${toolName}`,
-      parentContext,
-      attributes
-    );
-
-    tracer.addEvent(spanContext, 'tool_started', { tool: toolName });
-
-    return spanContext;
+    return parentContext;
   }
 
   /**
@@ -219,28 +210,21 @@ export class GatewaySessionTracer {
       return;
     }
 
-    const tracer = getSessionSpanTracer();
-    const attributes: SessionSpanAttributes = {
-      channel: channelId,
-    };
-
-    const spanContext = tracer.startChildSpan(
+    const otel = getOTelTracing();
+    const parentSpan = this.otelSpans.get(parentContext.spanId);
+    const span = otel.startSpan(
       'gateway.outbound',
-      parentContext,
-      attributes
+      {
+        'channel.name': channelId,
+        'output.content_length': contentLength,
+      },
+      parentSpan
     );
-
-    tracer.setAttribute(spanContext, SPAN_ATTRIBUTE_KEYS.CHANNEL, channelId);
-    tracer.setAttribute(
-      spanContext,
-      SPAN_ATTRIBUTE_KEYS.OUTPUT_TOKENS,
-      contentLength
-    );
-    tracer.endSpan(spanContext, 'ok');
+    otel.endSpan(span, SpanStatusCode.OK);
 
     const record: GatewayTraceRecord = {
-      traceId: spanContext.traceId,
-      spanId: spanContext.spanId,
+      traceId: parentContext.traceId,
+      spanId: span.spanContext().spanId,
       phase: 'outbound',
       channelId,
       contentLength,
@@ -253,19 +237,21 @@ export class GatewaySessionTracer {
   }
 
   /**
-   * 结束入站追踪 Span
+   * 结束本 tracer 创建的 span（当前用于入站 `gateway.inbound` 的整体收尾）
    * @param spanContext Span 上下文
    * @param error 错误信息
    */
   endInboundTrace(spanContext: SessionSpanContext, error?: string): void {
     if (!this.config.enabled || !spanContext.isSampled) return;
 
-    const tracer = getSessionSpanTracer();
-
-    if (error) {
-      tracer.endSpan(spanContext, 'error', error);
-    } else {
-      tracer.endSpan(spanContext, 'ok');
+    const span = this.otelSpans.get(spanContext.spanId);
+    if (span) {
+      getOTelTracing().endSpan(
+        span,
+        error ? SpanStatusCode.ERROR : SpanStatusCode.OK,
+        error
+      );
+      this.otelSpans.delete(spanContext.spanId);
     }
 
     const record = this.traceRecords.find(

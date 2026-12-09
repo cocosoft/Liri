@@ -57,6 +57,12 @@ import { sendBudgetReliefCard } from '../bridge/budgetReliefCard';
 // 2026-10-01 D-206（子批 D，`channels -> ai` 倒挂收口，2 条边之一）：类型位改**相对直连
 // core 模块根**（`SessionSpanContext` 已随实现下沉 core；app 层原址转出）。
 import type { SessionSpanContext } from '@openliri/kernel/SessionSpanTracer.js';
+// 2026-12-09：网关 span 改为真实 OTel（由 GatewaySessionTracer 内部桥接），
+// 入站 span 的创建/收尾收敛到 `routeChannelMessage`（覆盖整条路由，含各提前返回分支）。
+import {
+  getGatewaySessionTracer,
+  type GatewaySessionTracer,
+} from '../GatewaySessionTracer';
 import { channelSessionManager } from '../session/ChannelSessionManager';
 import { isBridgeEnabled } from '../bridgeEnabled';
 // G-2（2026-10-18）：通道来源 → 默认任务面（远程通道最小权限；开关默认关 ⇒ 零变更）
@@ -154,9 +160,45 @@ export async function routeChannelMessage(
     ? (message.conversationId ?? message.senderId)
     : `${message.conversationId ?? message.senderId}:${message.senderId}`;
   const arrival = registerArrivalSlot(`${channelName}:${sessionKey}`);
+  // [0.5] 端到端追踪开始：入站 span 覆盖整个路由生命周期（含所有提前返回）。
+  // 2026-12-09：改用全局单例（原先每次 `new` 一个实例 ⇒ 记录不可见、span 永不结束）。
+  let gatewayTracer: GatewaySessionTracer | null = null;
+  let traceSpanContext: SessionSpanContext | null = null;
+  if (options.enableTracing) {
+    try {
+      gatewayTracer = getGatewaySessionTracer();
+      traceSpanContext = gatewayTracer.traceInbound(
+        message,
+        message.content?.length || 0
+      ).spanContext;
+    } catch (err) {
+      // @ignore-catch — 追踪不可用，静默降级（非关键路径）
+      logger.debug('GatewaySessionTracer inbound trace skipped', {
+        error: String(err),
+      });
+    }
+  }
+
+  let failure: string | undefined;
   try {
-    return await routeChannelMessageInner(message, options, arrival);
+    const result = await routeChannelMessageInner(
+      message,
+      options,
+      arrival,
+      traceSpanContext,
+      gatewayTracer
+    );
+    if (!result.valid) {
+      failure = result.errorCode ?? result.errorMessage ?? 'invalid';
+    }
+    return result;
+  } catch (error) {
+    failure = error instanceof Error ? error.message : String(error);
+    throw error;
   } finally {
+    if (gatewayTracer && traceSpanContext) {
+      gatewayTracer.endInboundTrace(traceSpanContext, failure);
+    }
     releaseArrivalSlot(arrival);
   }
 }
@@ -164,14 +206,15 @@ export async function routeChannelMessage(
 async function routeChannelMessageInner(
   message: MessageContext,
   options: RouteMessageOptions,
-  arrival: ArrivalSlot
+  arrival: ArrivalSlot,
+  traceSpanContext: SessionSpanContext | null,
+  gatewayTracer: GatewaySessionTracer | null
 ): Promise<RouteResult> {
   const {
     coreAPI,
     onOutbound,
     onOutboundFile,
     channelName = 'unknown',
-    enableTracing = false,
   } = options;
 
   const questionKey = buildQuestionKey(
@@ -214,22 +257,6 @@ async function routeChannelMessageInner(
     senderId: message.senderId,
     contentPreview: message.content?.slice(0, 50),
   });
-
-  // [0.5] 端到端追踪开始
-  let traceSpanContext: SessionSpanContext | null = null;
-  if (enableTracing) {
-    try {
-      const { GatewaySessionTracer } = await import('../GatewaySessionTracer');
-      const tracer = new GatewaySessionTracer({ enabled: true });
-      const result = tracer.traceInbound(message, message.content?.length || 0);
-      traceSpanContext = result.spanContext;
-    } catch (err) {
-      // @ignore-catch — 追踪不可用，静默降级（非关键路径）
-      logger.debug('GatewaySessionTracer inbound trace skipped', {
-        error: String(err),
-      });
-    }
-  }
 
   // ① 帧验证
   const validation = validateInboundFrame(message);
@@ -1136,22 +1163,12 @@ async function routeChannelMessageInner(
       });
     }
 
-    if (enableTracing && traceSpanContext?.isSampled) {
-      try {
-        const { GatewaySessionTracer } =
-          await import('../GatewaySessionTracer');
-        const tracer = new GatewaySessionTracer({ enabled: true });
-        tracer.traceOutbound(
-          traceSpanContext,
-          message.channelId || channelName,
-          response.content?.length || 0
-        );
-      } catch (err) {
-        // @ignore-catch — 追踪不可用，静默降级（非关键路径）
-        logger.debug('GatewaySessionTracer outbound trace skipped', {
-          error: String(err),
-        });
-      }
+    if (gatewayTracer && traceSpanContext?.isSampled) {
+      gatewayTracer.traceOutbound(
+        traceSpanContext,
+        message.channelId || channelName,
+        response.content?.length || 0
+      );
     }
 
     // 标记消息处理完成

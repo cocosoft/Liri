@@ -75,3 +75,24 @@ export {
   getChannelAlertStateStore,
   resetChannelAlertStateStoreForTest,
 } from './ChannelAlertStateStore';
+// 出站监视 P2（2026-12-09）：终态投递轨迹 + 失败死信
+export {
+  DeliveryTraceStore,
+  DELIVERY_TRACES_TABLE,
+  DELIVERY_DEADLETTER_TABLE,
+  DELIVERY_TRACE_RETENTION_MS,
+  DELIVERY_TRACE_MAX_ROWS,
+  DELIVERY_PREVIEW_MAX,
+  getDeliveryTraceStore,
+  resetDeliveryTraceStoreForTest,
+  persistDeliveryTrace,
+} from './DeliveryTraceStore';
+export type {
+  DeliveryTraceStatus,
+  DeliveryTraceInput,
+  DeliveryTrace,
+  DeliveryTraceQuery,
+  DeliveryTracePage,
+  DeliveryDeadLetter,
+  DeliveryDeadLetterQuery,
+} from './DeliveryTraceStore';

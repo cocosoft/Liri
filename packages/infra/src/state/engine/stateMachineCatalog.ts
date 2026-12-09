@@ -687,6 +687,14 @@ export const BOUNDARY_STATE_MACHINES: readonly {
     reason:
       '**相邻词汇，不同物**：`completed/partial/failed/skipped` 是**按周期落盘的记录状态**（JSON `cycles/<id>.json` + `dream_cycles` 镜像），无转移规则、无 Registry 实例、无启动对账；≠ `backgroundTask` 运行态机（`skipped` 可回 `running`）。2026-11-25 新增 `skipped`（被门槛/节流/锁跳过，不计完成/经验）⇒ 不合一。',
   },
+  {
+    id: 'channelDeliveryRecordStatus',
+    title: '出站投递记录状态（channel_delivery_traces.status）',
+    sourceFile:
+      'packages/channels/src/channels/monitoring/DeliveryTraceStore.ts',
+    reason:
+      '**相邻词汇，不同物**：`success/failed` 是**单次投递终态落盘记录**（2026-12-09 P2），写完即不再转移，无转移规则、无 Registry 实例、无启动对账；≠ 运行态状态机（`failed` 也不回 `success`）⇒ 不入 `STATE_MACHINES`。',
+  },
 ];
 
 /** 已登记的状态机 id 列表（单点可枚举） */

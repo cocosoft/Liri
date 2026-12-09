@@ -33,6 +33,10 @@ import {
 } from './deliveryFormatters';
 import type { InteractiveCard } from './types/IChannel';
 import { classifyOutboundError } from './routing/channelErrorClass';
+import {
+  DELIVERY_TRACE_STATUS,
+  persistDeliveryTrace,
+} from './monitoring/DeliveryTraceStore';
 
 const logger = getLogger('channels:DeliveryRouter');
 
@@ -159,8 +163,9 @@ export class DeliveryRouter {
   ): Promise<DeliveryResult> {
     const channel = this.registry.get(platform);
     const target = DeliveryTarget.fromOrigin(platform, conversationId);
+    const startedAtMs = Date.now();
 
-    return this._withChannelLock(platform, async () => {
+    const result = await this._withChannelLock(platform, async () => {
       const check = await this._prepareChannel(channel);
       if (check) return check;
 
@@ -212,6 +217,15 @@ export class DeliveryRouter {
         };
       }
     });
+
+    this._traceDelivery(
+      String(platform),
+      { chatId: target.chatId },
+      content,
+      result,
+      startedAtMs
+    );
+    return result;
   }
 
   /**
@@ -240,7 +254,8 @@ export class DeliveryRouter {
     content: DeliveryContent
   ): Promise<DeliveryResult> {
     const channel = this.registry.get(platform);
-    return this._withChannelLock(platform, async () => {
+    const startedAtMs = Date.now();
+    const result = await this._withChannelLock(platform, async () => {
       const check = await this._prepareChannel(channel);
       if (check) return check;
       if (!channel || !channel.sendThreadMessage) {
@@ -298,6 +313,15 @@ export class DeliveryRouter {
         };
       }
     });
+
+    this._traceDelivery(
+      String(platform),
+      { threadId },
+      content,
+      result,
+      startedAtMs
+    );
+    return result;
   }
 
   /**
@@ -312,7 +336,8 @@ export class DeliveryRouter {
     const lockKey = input.ownerKey
       ? `${input.ownerKey}:${input.channelName}`
       : input.channelName;
-    return this._withChannelLock(lockKey, async () => {
+    const startedAtMs = Date.now();
+    const result = await this._withChannelLock(lockKey, async () => {
       const otel = getOTelTracing();
       const span = otel.startSpan('delivery.send', {
         'delivery.platform': input.channelName,
@@ -357,6 +382,15 @@ export class DeliveryRouter {
         };
       }
     });
+
+    this._traceDelivery(
+      input.channelName,
+      { chatId: input.target, ownerKey: input.ownerKey },
+      input.content,
+      result,
+      startedAtMs
+    );
+    return result;
   }
 
   async deliverLocal(content: DeliveryContent): Promise<DeliveryResult> {
@@ -382,8 +416,9 @@ export class DeliveryRouter {
     content: DeliveryContent
   ): Promise<DeliveryResult> {
     const channel = this.registry.get(target.platform);
+    const startedAtMs = Date.now();
 
-    return this._withChannelLock(target.platform, async () => {
+    const result = await this._withChannelLock(target.platform, async () => {
       const check = await this._prepareChannel(channel);
       if (check) return check;
 
@@ -435,6 +470,15 @@ export class DeliveryRouter {
         };
       }
     });
+
+    this._traceDelivery(
+      String(target.platform),
+      { chatId: target.chatId },
+      content,
+      result,
+      startedAtMs
+    );
+    return result;
   }
 
   async broadcast(content: DeliveryContent): Promise<BatchDeliveryResult> {
@@ -574,6 +618,41 @@ export class DeliveryRouter {
       }
     }
     return check;
+  }
+
+  /**
+   * 终态投递轨迹（P2，2026-12-09）：成功/失败都落盘，失败同时落死信。
+   *
+   * fire-and-forget（`persistDeliveryTrace` 内部只 `logger.warn`），
+   * **不得**改变投递返回结果，也不得阻塞主流程。
+   */
+  private _traceDelivery(
+    channel: string,
+    target: { chatId?: string; threadId?: string; ownerKey?: string },
+    content: DeliveryContent,
+    result: DeliveryResult,
+    startedAtMs: number
+  ): void {
+    persistDeliveryTrace({
+      channel,
+      chatId: target.chatId,
+      threadId: target.threadId,
+      ownerKey: target.ownerKey,
+      format: content.format,
+      actualFormat: result.actualFormat,
+      status: result.success
+        ? DELIVERY_TRACE_STATUS.success
+        : DELIVERY_TRACE_STATUS.failed,
+      error: result.error,
+      durationMs: result.durationMs,
+      fallbackSteps: result.fallbackSteps,
+      startedAtMs,
+      finishedAtMs: Date.now(),
+      contentPreview:
+        content.format === 'interactive'
+          ? content.fallbackText
+          : content.content,
+    });
   }
 
   /** Per-channel 串行化：确保同一 channel 的消息按序发送 */

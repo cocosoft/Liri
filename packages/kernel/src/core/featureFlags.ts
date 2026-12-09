@@ -415,6 +415,17 @@ export const FEATURE_FLAGS = {
    * `FEATURE_CHANNEL_INBOUND_ALERTS=true`。
    */
   CHANNEL_INBOUND_ALERTS: false,
+  /**
+   * 出站监视 P3（2026-12-09）：**渠道出站失败率告警**（默认关 = 零行为变更）。
+   *
+   * 开 ⇒ 随通道运行时启动 `DeliveryAlertEvaluator`，每分钟评估
+   * 「同渠道 5 分钟内发送失败 ≥ 20 且占比 ≥ 50%」，命中时写入收件箱
+   * （`category: system`、`priority: urgent`）；同 `(规则, 渠道)` 在 30 分钟静默期内只报一次
+   * （静默期复用 `channel_alert_state` 落盘，重启不重复轰炸）。
+   * 关（默认）⇒ 不启动评估器、零定时器、零通知。
+   * `FEATURE_CHANNEL_OUTBOUND_ALERTS=true`。
+   */
+  CHANNEL_OUTBOUND_ALERTS: false,
   /** 远程触发器工具 */
   REMOTE_TRIGGER: false,
   /** 发送用户文件工具 */

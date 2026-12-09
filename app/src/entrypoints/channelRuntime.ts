@@ -70,6 +70,9 @@ export async function startChannelRuntime(): Promise<void> {
     // 入站监视 G3/P4（2026-11-21）：阈值告警随通道运行时启动（开关默认关 ⇒ 零定时器）
     await (await import('./inboundAlertWiring')).startInboundAlertRuntime();
 
+    // 出站监视 P3（2026-12-09）：投递失败率告警随通道运行时启动（开关默认关 ⇒ 零定时器）
+    await (await import('./outboundAlertWiring')).startOutboundAlertRuntime();
+
     // 后台连接已启用的通道（不阻塞启动）
     lazyConnectChannels().catch((err) => {
       logger.error('延迟通道连接异常', { error: String(err) });

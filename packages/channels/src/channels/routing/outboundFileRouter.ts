@@ -35,13 +35,15 @@
 import { readFileSync, realpathSync, statSync, type Stats } from 'fs';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
-import { resolve, sep } from 'node:path';
+import { basename, resolve, sep } from 'node:path';
 import {
   resolveAttachmentsDir,
   resolveDownloadsDir,
   resolveOutputDir,
 } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
+import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
+import { SpanStatusCode } from '@opentelemetry/api';
 
 const logger = getLogger('channels:routing');
 
@@ -291,14 +293,33 @@ export async function sendOutboundFiles(
 
   const failures: Array<{ path: string; reason: string }> = [...skipped];
   for (const filePath of sendable) {
+    // 2026-12-09：文件出站此前只有父 `channel.routeMessage` span；补单文件 span，
+    // 便于区分「文本已送达但附件失败」的具体文件与耗时。
+    const otel = getOTelTracing();
+    const span = otel.startSpan('delivery.sendFile', {
+      'delivery.target': target,
+      'delivery.trace_id': traceId,
+      'file.name': basename(filePath),
+    });
+    const startMs = Date.now();
     try {
       await onOutboundFile(filePath, target);
+      span.setAttribute('delivery.durationMs', Date.now() - startMs);
+      span.setAttribute('delivery.success', true);
+      otel.endSpan(span);
       logger.info(`[TRACE] ${traceId} outbound_files 单文件发送成功`, {
         target,
         filePath,
       });
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
+      span.setAttribute('delivery.durationMs', Date.now() - startMs);
+      span.setAttribute('delivery.success', false);
+      otel.recordError(
+        span,
+        err instanceof Error ? err : new Error(String(err))
+      );
+      otel.endSpan(span, SpanStatusCode.ERROR);
       failures.push({ path: filePath, reason });
       logger.warning(`[TRACE] ${traceId} outbound_files 单文件发送失败`, {
         target,

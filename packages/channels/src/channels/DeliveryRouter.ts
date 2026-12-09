@@ -451,36 +451,36 @@ export class DeliveryRouter {
           target.chatId,
           content
         );
+        // 2026-12-09：durationMs 原样透传 `_sendWithFallback` 的 0 ⇒ span/轨迹/统计恒为 0。
+        // 与 deliverToOrigin 同口径，按本次投递实际耗时覆盖。
+        const durationMs = Date.now() - startTime;
         span.setAttributes({
           'delivery.actualFormat': result.actualFormat,
+          'delivery.fallbackSteps': JSON.stringify(result.fallbackSteps),
           'delivery.success': result.success,
+          'delivery.durationMs': durationMs,
         });
         otel.endSpan(
           span,
           result.success ? SpanStatusCode.OK : SpanStatusCode.ERROR
         );
         recordDeliverySend(String(target.platform), result.success);
-        recordDeliverySendLatency(
-          String(target.platform),
-          Date.now() - startTime
-        );
-        return result;
+        recordDeliverySendLatency(String(target.platform), durationMs);
+        return { ...result, durationMs };
       } catch (err) {
+        const durationMs = Date.now() - startTime;
         otel.recordError(
           span,
           err instanceof Error ? err : new Error(String(err))
         );
         otel.endSpan(span, SpanStatusCode.ERROR);
         recordDeliverySend(String(target.platform), false);
-        recordDeliverySendLatency(
-          String(target.platform),
-          Date.now() - startTime
-        );
+        recordDeliverySendLatency(String(target.platform), durationMs);
         return {
           success: false,
           actualFormat: 'none',
           error: String(err),
-          durationMs: 0,
+          durationMs,
           fallbackSteps: [],
         };
       }

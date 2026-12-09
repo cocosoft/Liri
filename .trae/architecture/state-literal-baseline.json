@@ -1341,6 +1341,7 @@
       "packages/channels/src/channels/feishu/streaming-card.ts",
       "packages/channels/src/channels/matrix/streaming-message.ts",
       "packages/channels/src/channels/msteams/streaming-message.ts",
+      "packages/channels/src/channels/routing/messageRouter.ts",
       "packages/channels/src/channels/sms/SmsChannel.ts",
       "packages/channels/src/channels/webhook/WebhookChannel.ts",
       "packages/dream/src/dream/DreamCheckpoint.ts",
@@ -2155,6 +2156,7 @@
       "client/src/types/events.ts",
       "client/src/types/message.ts",
       "client/src/types/project.ts",
+      "packages/channels/src/channels/routing/messageRouter.ts",
       "packages/channels/src/channels/turn/TurnManager.ts",
       "packages/dream/src/dream/dreamLoopReport.ts",
       "packages/dream/src/dream/UnifiedDreamCycle.ts",
@@ -2478,8 +2480,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "出站投递面板：client 侧展示 channel_delivery_traces.status 的合法投影（success/failed）；状态词汇已在状态机目录登记 channelDeliveryRecordStatus（P2），故收编基线",
-  "generatedAt": "2026-12-09T02:37:33.265Z",
+  "reason": "入站 channel.routeMessage 的 OTel 属性 channel.outcome（rejected/skipped/failed）是观测标签，非状态机取值；新增合法出现点",
+  "generatedAt": "2026-12-09T03:40:21.827Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

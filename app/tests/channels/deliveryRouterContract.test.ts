@@ -370,3 +370,27 @@ describe('租户实例统一出站：deliverTenant', () => {
     expect(r.error).toContain('boom');
   });
 });
+
+/**
+ * 2026-12-09：`deliverToTarget` 原样透传 `_sendWithFallback` 的 `durationMs=0`
+ * ⇒ span / 投递轨迹 / 统计的耗时恒为 0。此处锁死"返回真实耗时"。
+ */
+describe('出站耗时口径', () => {
+  it('deliverToTarget 返回真实耗时（非 0）', async () => {
+    const router = makeRouter([
+      fakeChannel('webhook', {
+        sendText: async () => {
+          await new Promise((r) => setTimeout(r, 20));
+          return true;
+        },
+      }),
+    ]);
+
+    const r = await router.deliverToTarget(
+      new DeliveryTarget('webhook', 'room'),
+      textContent
+    );
+    expect(r.success).toBe(true);
+    expect(r.durationMs).toBeGreaterThanOrEqual(10);
+  });
+});

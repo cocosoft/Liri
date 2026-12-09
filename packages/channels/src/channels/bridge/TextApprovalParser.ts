@@ -124,7 +124,7 @@ export async function processTextApproval(
   intent: 'approve' | 'reject'
 ): Promise<boolean> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('textApproval.process', {
+  const span = otel.startSpanSafe('textApproval.process', {
     'inbox.itemId': inboxItemId,
     'inbox.intent': intent,
   });
@@ -142,8 +142,8 @@ export async function processTextApproval(
         intent,
         status: outcome.item.status,
       });
-      span.setAttribute('inbox.status', outcome.item.status);
-      otel.endSpan(span, SpanStatusCode.OK);
+      span?.setAttribute('inbox.status', outcome.item.status);
+      otel.endSpanSafe(span, SpanStatusCode.OK);
       return true;
     }
 
@@ -152,8 +152,8 @@ export async function processTextApproval(
       intent,
       outcome: outcome.kind,
     });
-    span.setAttribute('inbox.outcome', outcome.kind);
-    otel.endSpan(span, SpanStatusCode.OK, 'already_processed');
+    span?.setAttribute('inbox.outcome', outcome.kind);
+    otel.endSpanSafe(span, SpanStatusCode.OK, 'already_processed');
     return false;
   } catch (err) {
     await handleError(err, {
@@ -162,7 +162,7 @@ export async function processTextApproval(
       context: { inboxItemId, intent },
     });
     otel.recordError(span, err instanceof Error ? err : new Error(String(err)));
-    otel.endSpan(span, SpanStatusCode.ERROR, String(err));
+    otel.endSpanSafe(span, SpanStatusCode.ERROR, String(err));
     return false;
   }
 }

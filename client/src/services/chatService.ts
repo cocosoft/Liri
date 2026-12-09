@@ -905,7 +905,7 @@ export const chatService = {
     },
   ): AsyncGenerator<StreamChunk, void, unknown> {
     const otel = getOTelTracing();
-    const span = otel.startSpan("services:chat:streamMessage");
+    const span = otel.startSpanSafe("services:chat:streamMessage");
     try {
       // 发消息前确保会话绑定的模型与后端一致
       await ensureSessionModelSync(sessionId);
@@ -1436,7 +1436,7 @@ export const chatService = {
         errorCode: "BACKEND_UNREACHABLE",
       };
     } finally {
-      otel.endSpan(span);
+      otel.endSpanSafe(span);
     }
   },
 

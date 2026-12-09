@@ -108,9 +108,10 @@ export class PermissionHookService {
     // Otel span：每次 hook 执行可观测（OTel 未初始化时 noop 兜底，不影响主链路）
     let span: Span | null = null;
     try {
-      span = getOTelTracing().startSpan('permission.hook.execute', {
-        tool: context.toolName,
-      });
+      span =
+        getOTelTracing().startSpanSafe('permission.hook.execute', {
+          tool: context.toolName,
+        }) ?? null;
     } catch {
       // @ignore-catch: OTel 未初始化时跳过插桩
     }

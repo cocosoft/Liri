@@ -140,8 +140,27 @@ export class OTelTracing {
     }
   }
 
-  /** 在 Span 上记录错误 */
-  recordError(span: Span, error: unknown): void {
+  /** 安全开始 Span（P0-1）：失败返回 undefined，不阻断主流程 */
+  startSpanSafe(
+    name: string,
+    attributes?: Record<string, string | number | boolean>,
+  ): Span | undefined {
+    try {
+      return this.startSpan(name, attributes);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** 安全结束 Span：undefined / 已结束 / 异常均不抛出 */
+  endSpanSafe(span: Span | undefined): void {
+    if (!span) return;
+    this.endSpan(span);
+  }
+
+  /** 在 Span 上记录错误（span 为 undefined ⇒ 观测降级，直接跳过） */
+  recordError(span: Span | undefined, error: unknown): void {
+    if (!span) return;
     span.setStatus({ code: SpanStatusCode.ERROR });
 
     if (error instanceof Error) {

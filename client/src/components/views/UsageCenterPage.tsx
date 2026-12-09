@@ -161,13 +161,13 @@ export default function UsageCenterPage() {
     setUsageLoading(true);
     const { startDate, endDate } = getDateRange(range);
     const otel = getOTelTracing();
-    const span = otel.startSpan("usageCenter.usageSummary", { range });
+    const span = otel.startSpanSafe("usageCenter.usageSummary", { range });
     usageService
       .summary({ startDate, endDate })
       .then((d) => {
         setUsageData(d);
-        span.setAttribute("status", "success");
-        otel.endSpan(span);
+        span?.setAttribute("status", "success");
+        otel.endSpanSafe(span);
         setUsageLoading(false);
       })
       .catch((e) => {
@@ -176,8 +176,8 @@ export default function UsageCenterPage() {
           action: "fetchUsageSummary",
           meta: { range },
         });
-        span.setAttribute("status", "error");
-        otel.endSpan(span);
+        span?.setAttribute("status", "error");
+        otel.endSpanSafe(span);
         setUsageLoading(false);
       });
   }, [range, activeTab]);

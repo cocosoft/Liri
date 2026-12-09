@@ -904,7 +904,7 @@ function SessionHistorySidebar({
 
   const handleSwitchSession = async (id: string) => {
     const otel = getOTelTracing();
-    const span = otel.startSpan("session.switch", {
+    const span = otel.startSpanSafe("session.switch", {
       sessionId: id,
       prevSessionId: currentSession?.id ?? "none",
     });
@@ -925,7 +925,7 @@ function SessionHistorySidebar({
           timestamp: Date.now(),
         });
 
-      span.setAttribute("status", "success");
+      span?.setAttribute("status", "success");
       navigate(basePath);
     } catch (error) {
       if (import.meta.env.DEV)
@@ -937,14 +937,14 @@ function SessionHistorySidebar({
           timestamp: Date.now(),
         });
 
-      span.setAttribute("status", "error");
+      span?.setAttribute("status", "error");
       handleClientError(error, {
         module: "components:chat:SessionHistorySidebar",
         action: "handleSwitchSession",
         meta: { sessionId: id, prevSessionId: currentSession?.id ?? "none" },
       });
     } finally {
-      otel.endSpan(span);
+      otel.endSpanSafe(span);
     }
   };
 

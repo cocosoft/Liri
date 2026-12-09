@@ -128,7 +128,7 @@ export async function relayReplyToChannel(
   }
 
   const otel = getOTelTracing();
-  const span = otel.startSpan('inbox.relayReply', {
+  const span = otel.startSpanSafe('inbox.relayReply', {
     'inbox.id': inboxItem.id,
     'inbox.channelId': inboxItem.channelId ?? 'unknown',
     'inbox.traceId': inboxItem.traceId ?? '',
@@ -141,7 +141,7 @@ export async function relayReplyToChannel(
       logger.info('relayReplyToChannel: no channel reference, skipping', {
         inboxId: inboxItem.id,
       });
-      otel.endSpan(span, SpanStatusCode.OK);
+      otel.endSpanSafe(span, SpanStatusCode.OK);
       return false;
     }
 
@@ -153,7 +153,7 @@ export async function relayReplyToChannel(
           inboxId: inboxItem.id,
           channelName: inboxItem.channelId,
         });
-        otel.endSpan(span, SpanStatusCode.OK);
+        otel.endSpanSafe(span, SpanStatusCode.OK);
         return true;
       }
     }
@@ -166,7 +166,7 @@ export async function relayReplyToChannel(
         channelName,
         inboxId: inboxItem.id,
       });
-      otel.endSpan(span, SpanStatusCode.ERROR, 'channel_not_found');
+      otel.endSpanSafe(span, SpanStatusCode.ERROR, 'channel_not_found');
       return false;
     }
 
@@ -197,7 +197,7 @@ export async function relayReplyToChannel(
           channelName,
           inboxId: inboxItem.id,
         });
-        otel.endSpan(span, SpanStatusCode.ERROR, 'channel_not_found');
+        otel.endSpanSafe(span, SpanStatusCode.ERROR, 'channel_not_found');
         return false;
       }
       await regChannel.sendMessage(target, content);
@@ -273,7 +273,7 @@ export async function relayReplyToChannel(
       status: inboxItem.status,
       traceId: inboxItem.traceId,
     });
-    otel.endSpan(span, SpanStatusCode.OK);
+    otel.endSpanSafe(span, SpanStatusCode.OK);
     // P38-b-2 影子对照：只写队列、不派发；异常在端口内吞掉（不影响真实回传）
     await notifyReplyShadow({
       inboxItemId: inboxItem.id,
@@ -315,7 +315,7 @@ export async function relayReplyToChannel(
       delivered: retryResult.success,
     });
     otel.recordError(span, err instanceof Error ? err : new Error(String(err)));
-    otel.endSpan(span, SpanStatusCode.ERROR, String(err));
+    otel.endSpanSafe(span, SpanStatusCode.ERROR, String(err));
     return retryResult.success;
   }
 }
@@ -361,7 +361,7 @@ export async function notifyExpired(inboxItem: InboxItem): Promise<void> {
   }
 
   const otel = getOTelTracing();
-  const span = otel.startSpan('inbox.notifyExpired', {
+  const span = otel.startSpanSafe('inbox.notifyExpired', {
     'inbox.id': inboxItem.id,
     'inbox.channelId': inboxItem.channelId,
   });
@@ -388,7 +388,7 @@ export async function notifyExpired(inboxItem: InboxItem): Promise<void> {
       channelName,
       traceId: inboxItem.traceId,
     });
-    otel.endSpan(span, SpanStatusCode.OK);
+    otel.endSpanSafe(span, SpanStatusCode.OK);
   } catch (err) {
     await handleError(err, {
       module: 'channels:inboxReply',
@@ -396,7 +396,7 @@ export async function notifyExpired(inboxItem: InboxItem): Promise<void> {
       context: { inboxId: inboxItem.id, channelName: inboxItem.channelId },
     });
     otel.recordError(span, err instanceof Error ? err : new Error(String(err)));
-    otel.endSpan(span, SpanStatusCode.ERROR, String(err));
+    otel.endSpanSafe(span, SpanStatusCode.ERROR, String(err));
   }
 }
 

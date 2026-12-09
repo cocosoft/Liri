@@ -352,7 +352,7 @@ export class SubAgentEngine {
     const stepFacts: AgentRunStepFact[] = [];
 
     const otel = getOTelTracing();
-    const execSpan = otel.startSpan('subAgent.execute', {
+    const execSpan = otel.startSpanSafe('subAgent.execute', {
       'agent.id': agentId,
       'max.turns': maxTurns,
       'tools.count': request.tools.length,
@@ -511,7 +511,7 @@ export class SubAgentEngine {
           // L4：终止语义透传（正常完成 = 'completed'）
           terminationReason: loopResult.terminationReason,
         });
-        otel.endSpan(execSpan, SpanStatusCode.OK);
+        otel.endSpanSafe(execSpan, SpanStatusCode.OK);
         // P2-13: 子代理完成 — 通知事件泵
         if (eventPumpStarted) {
           try {
@@ -567,7 +567,7 @@ export class SubAgentEngine {
         terminationReason: loopResult.terminationReason,
         error: loopResult.error || '子代理执行未完成',
       });
-      otel.endSpan(execSpan, SpanStatusCode.ERROR, 'incomplete');
+      otel.endSpanSafe(execSpan, SpanStatusCode.ERROR, 'incomplete');
       // 接线期③ ③-A：未完成 ⇒ 沿系统图回溯一次（成功路径不调用）
       const incompleteResult = this.buildResult(agentId, startTime, {
         completed: false,
@@ -622,7 +622,7 @@ export class SubAgentEngine {
         execSpan,
         error instanceof Error ? error : new Error(errorMessage)
       );
-      otel.endSpan(execSpan, SpanStatusCode.ERROR, errorMessage);
+      otel.endSpanSafe(execSpan, SpanStatusCode.ERROR, errorMessage);
 
       // 发射执行错误事件
       safePublish(AgentEventType.EXECUTE_ERROR, {
@@ -815,7 +815,7 @@ export class SubAgentEngine {
     });
 
     const otel = getOTelTracing();
-    const span = otel.startSpan('subAgent.callLLM', {
+    const span = otel.startSpanSafe('subAgent.callLLM', {
       model: resolvedModel,
       'messages.count': messages.length,
       'tools.count': tools.length,
@@ -851,11 +851,11 @@ export class SubAgentEngine {
         resolvedModel
       );
 
-      otel.endSpan(span, SpanStatusCode.OK);
+      otel.endSpanSafe(span, SpanStatusCode.OK);
       return result;
     } catch (e) {
       otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-      otel.endSpan(span, SpanStatusCode.ERROR, String(e));
+      otel.endSpanSafe(span, SpanStatusCode.ERROR, String(e));
       handleError(e, {
         module: 'tools:AgentTool:SubAgentEngine',
         action: 'callLLM',

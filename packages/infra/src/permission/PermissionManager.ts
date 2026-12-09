@@ -210,10 +210,11 @@ export class PermissionManager {
     // Otel span：每次权限决策可观测（OTel 未初始化时 noop 兜底，不影响主链路）
     let span: Span | null = null;
     try {
-      span = getOTelTracing().startSpan('permission.check', {
-        tool: toolName,
-        mode: this.mode,
-      });
+      span =
+        getOTelTracing().startSpanSafe('permission.check', {
+          tool: toolName,
+          mode: this.mode,
+        }) ?? null;
     } catch {
       // @ignore-catch: OTel 未初始化时跳过插桩
     }

@@ -272,7 +272,7 @@ export default function GlobalSearchModal({
   const handleSessionClick = useCallback(
     async (session: SearchResultSession) => {
       const otel = getOTelTracing();
-      const span = otel.startSpan("session.switch.globalSearch", {
+      const span = otel.startSpanSafe("session.switch.globalSearch", {
         sessionId: session.id,
         sessionTitle: session.title,
       });
@@ -310,7 +310,7 @@ export default function GlobalSearchModal({
             timestamp: Date.now(),
           });
 
-        span.setAttribute("status", "success");
+        span?.setAttribute("status", "success");
         setActivePage(page);
         onClose();
       } catch (error) {
@@ -323,14 +323,14 @@ export default function GlobalSearchModal({
             timestamp: Date.now(),
           });
 
-        span.setAttribute("status", "error");
+        span?.setAttribute("status", "error");
         handleClientError(error, {
           module: "components:chat:GlobalSearchModal",
           action: "handleSessionClick",
           meta: { sessionId: session.id, sessionTitle: session.title },
         });
       } finally {
-        otel.endSpan(span);
+        otel.endSpanSafe(span);
       }
     },
     [switchSession, switchWorkspace, setActivePage, onClose],

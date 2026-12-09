@@ -159,7 +159,8 @@
     "@openliri/channels": "file:../channels",
     "@openliri/infra": "file:../infra",
     "@openliri/kernel": "file:../kernel",
-    "@openliri/service": "file:../service"
+    "@openliri/service": "file:../service",
+    "@opentelemetry/api": "^1.9.1"
   },
   "scripts": {
     "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json"

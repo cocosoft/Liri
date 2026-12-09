@@ -25,7 +25,7 @@
  * 底层全部复用现有唯一入口（getLogger / handleError / getOTelTracing），不重复造轮子。
  */
 
-import { Span, SpanStatusCode } from '@opentelemetry/api';
+import { SpanStatusCode } from '@opentelemetry/api';
 import { getLogger } from './logs/Logger.js';
 import { getOTelTracing } from './otel/OTelTracing.js';
 import type { Logger } from './logs/Logger.js';
@@ -76,13 +76,13 @@ export function createModule(name: string): ModuleScope {
       attributes?: Record<string, string | number | boolean>
     ): Promise<T> {
       const tracing = getOTelTracing();
-      const span: Span = tracing.startSpan(op, attributes);
+      const span = tracing.startSpanSafe(op, attributes);
       try {
         const result = await fn();
-        tracing.endSpan(span, SpanStatusCode.OK);
+        tracing.endSpanSafe(span, SpanStatusCode.OK);
         return result;
       } catch (e) {
-        tracing.endSpan(
+        tracing.endSpanSafe(
           span,
           SpanStatusCode.ERROR,
           e instanceof Error ? e.message : String(e)

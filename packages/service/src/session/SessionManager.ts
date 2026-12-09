@@ -242,7 +242,7 @@ export class SessionManager {
     trigger?: import('./archive/ArchiveTypes').ArchiveTrigger
   ): Promise<ArchiveResult> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('SessionManager.archiveSession', {
+    const span = otel.startSpanSafe('SessionManager.archiveSession', {
       'session.id': sessionId,
     });
 
@@ -252,7 +252,7 @@ export class SessionManager {
 
       const session = await this.store.loadSession(sessionId);
       if (!session) {
-        otel.endSpan(span);
+        otel.endSpanSafe(span);
         return {
           sessionId,
           success: false,
@@ -302,11 +302,11 @@ export class SessionManager {
         trigger
       );
 
-      otel.endSpan(span);
+      otel.endSpanSafe(span);
       return result;
     } catch (e) {
       otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-      otel.endSpan(span, SpanStatusCode.ERROR);
+      otel.endSpanSafe(span, SpanStatusCode.ERROR);
       await handleError(e, {
         module: 'session:manager',
         action: 'archiveSession',
@@ -382,12 +382,12 @@ export class SessionManager {
     { sessionId: string; success: boolean; error?: string }[]
   > {
     const otel = getOTelTracing();
-    const span = otel.startSpan('SessionManager.compactNow');
+    const span = otel.startSpanSafe('SessionManager.compactNow');
 
     try {
       if (!this.compactionBridge) {
         logger.warn('CompactionBridge not set, cannot compact');
-        otel.endSpan(span);
+        otel.endSpanSafe(span);
         return [];
       }
 
@@ -432,11 +432,11 @@ export class SessionManager {
         }
       }
 
-      otel.endSpan(span);
+      otel.endSpanSafe(span);
       return results;
     } catch (e) {
       otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-      otel.endSpan(span, SpanStatusCode.ERROR);
+      otel.endSpanSafe(span, SpanStatusCode.ERROR);
       await handleError(e, {
         module: 'session:manager',
         action: 'compactNow',

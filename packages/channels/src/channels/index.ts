@@ -84,6 +84,7 @@ export type {
 } from './registry/ChannelRegistry.js';
 
 export { DeliveryTarget } from './DeliveryTarget';
+export type { ChannelId } from './types/IChannel';
 export {
   DeliveryRouter,
   getDeliveryRouter,

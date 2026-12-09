@@ -185,7 +185,7 @@ export class DeliveryRouter {
       if (check) return check;
 
       const otel = getOTelTracing();
-      const span = otel.startSpan('delivery.send', {
+      const span = otel.startSpanSafe('delivery.send', {
         'delivery.platform': String(platform),
         'delivery.chatId': target.chatId,
         'delivery.format': content.format,
@@ -202,13 +202,13 @@ export class DeliveryRouter {
           target.chatId,
           content
         );
-        span.setAttributes({
+        span?.setAttributes({
           'delivery.actualFormat': result.actualFormat,
           'delivery.fallbackSteps': JSON.stringify(result.fallbackSteps),
           'delivery.success': result.success,
           'delivery.durationMs': result.durationMs,
         });
-        otel.endSpan(
+        otel.endSpanSafe(
           span,
           result.success ? SpanStatusCode.OK : SpanStatusCode.ERROR
         );
@@ -220,7 +220,7 @@ export class DeliveryRouter {
           span,
           err instanceof Error ? err : new Error(String(err))
         );
-        otel.endSpan(span, SpanStatusCode.ERROR);
+        otel.endSpanSafe(span, SpanStatusCode.ERROR);
         recordDeliverySend(String(platform), false);
         recordDeliverySendLatency(String(platform), Date.now() - startTime);
         return {
@@ -284,7 +284,7 @@ export class DeliveryRouter {
       }
 
       const otel = getOTelTracing();
-      const span = otel.startSpan('delivery.send', {
+      const span = otel.startSpanSafe('delivery.send', {
         'delivery.platform': String(platform),
         'delivery.threadId': threadId,
         'delivery.format': content.format,
@@ -300,8 +300,8 @@ export class DeliveryRouter {
           threadId,
           text
         );
-        span.setAttributes({ 'delivery.success': ok });
-        otel.endSpan(span, ok ? SpanStatusCode.OK : SpanStatusCode.ERROR);
+        span?.setAttributes({ 'delivery.success': ok });
+        otel.endSpanSafe(span, ok ? SpanStatusCode.OK : SpanStatusCode.ERROR);
         recordDeliverySend(String(platform), ok);
         recordDeliverySendLatency(String(platform), Date.now() - startTime);
         return {
@@ -316,7 +316,7 @@ export class DeliveryRouter {
           span,
           err instanceof Error ? err : new Error(String(err))
         );
-        otel.endSpan(span, SpanStatusCode.ERROR);
+        otel.endSpanSafe(span, SpanStatusCode.ERROR);
         recordDeliverySend(String(platform), false);
         recordDeliverySendLatency(String(platform), Date.now() - startTime);
         return {
@@ -354,7 +354,7 @@ export class DeliveryRouter {
     const startedAtMs = Date.now();
     const result = await this._withChannelLock(lockKey, async () => {
       const otel = getOTelTracing();
-      const span = otel.startSpan('delivery.send', {
+      const span = otel.startSpanSafe('delivery.send', {
         'delivery.platform': input.channelName,
         'delivery.chatId': input.target,
         'delivery.format': input.content.format,
@@ -367,8 +367,8 @@ export class DeliveryRouter {
             ? input.content.fallbackText
             : input.content.content;
         const ok = await input.outbound.sendText(input.target, text);
-        span.setAttributes({ 'delivery.success': ok });
-        otel.endSpan(span, ok ? SpanStatusCode.OK : SpanStatusCode.ERROR);
+        span?.setAttributes({ 'delivery.success': ok });
+        otel.endSpanSafe(span, ok ? SpanStatusCode.OK : SpanStatusCode.ERROR);
         recordDeliverySend(input.channelName, ok);
         recordDeliverySendLatency(input.channelName, Date.now() - startTime);
         return {
@@ -385,7 +385,7 @@ export class DeliveryRouter {
           span,
           err instanceof Error ? err : new Error(String(err))
         );
-        otel.endSpan(span, SpanStatusCode.ERROR);
+        otel.endSpanSafe(span, SpanStatusCode.ERROR);
         recordDeliverySend(input.channelName, false);
         recordDeliverySendLatency(input.channelName, Date.now() - startTime);
         return {
@@ -438,7 +438,7 @@ export class DeliveryRouter {
       if (check) return check;
 
       const otel = getOTelTracing();
-      const span = otel.startSpan('delivery.send', {
+      const span = otel.startSpanSafe('delivery.send', {
         'delivery.platform': String(target.platform),
         'delivery.chatId': target.chatId,
         'delivery.format': content.format,
@@ -454,13 +454,13 @@ export class DeliveryRouter {
         // 2026-12-09：durationMs 原样透传 `_sendWithFallback` 的 0 ⇒ span/轨迹/统计恒为 0。
         // 与 deliverToOrigin 同口径，按本次投递实际耗时覆盖。
         const durationMs = Date.now() - startTime;
-        span.setAttributes({
+        span?.setAttributes({
           'delivery.actualFormat': result.actualFormat,
           'delivery.fallbackSteps': JSON.stringify(result.fallbackSteps),
           'delivery.success': result.success,
           'delivery.durationMs': durationMs,
         });
-        otel.endSpan(
+        otel.endSpanSafe(
           span,
           result.success ? SpanStatusCode.OK : SpanStatusCode.ERROR
         );
@@ -473,7 +473,7 @@ export class DeliveryRouter {
           span,
           err instanceof Error ? err : new Error(String(err))
         );
-        otel.endSpan(span, SpanStatusCode.ERROR);
+        otel.endSpanSafe(span, SpanStatusCode.ERROR);
         recordDeliverySend(String(target.platform), false);
         recordDeliverySendLatency(String(target.platform), durationMs);
         return {
@@ -498,7 +498,7 @@ export class DeliveryRouter {
 
   async broadcast(content: DeliveryContent): Promise<BatchDeliveryResult> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('delivery.broadcast', {
+    const span = otel.startSpanSafe('delivery.broadcast', {
       'delivery.format': content.format,
     });
 
@@ -517,13 +517,13 @@ export class DeliveryRouter {
       else totalFailed++;
     }
 
-    span.setAttributes({
+    span?.setAttributes({
       'delivery.channelCount': enabledChannels.length,
       'delivery.totalSuccess': totalSuccess,
       'delivery.totalFailed': totalFailed,
     });
     recordBroadcast();
-    otel.endSpan(span, SpanStatusCode.OK);
+    otel.endSpanSafe(span, SpanStatusCode.OK);
 
     return { results, totalSuccess, totalFailed };
   }
@@ -624,15 +624,15 @@ export class DeliveryRouter {
     if (check.error === '通道未连接' && channel) {
       // 2026-12-09：自动重连此前无 span（只有失败结果），补 umbrella span 观察退避重试整体耗时
       const otel = getOTelTracing();
-      const span = otel.startSpan('channel.reconnect', {
+      const span = otel.startSpanSafe('channel.reconnect', {
         'channel.name': String(channel.name),
       });
       try {
         await reconnectWithBackoff(() => channel.connect());
-        otel.endSpan(span, SpanStatusCode.OK);
+        otel.endSpanSafe(span, SpanStatusCode.OK);
         return null; // 重连成功，继续投递
       } catch (err) {
-        otel.endSpan(
+        otel.endSpanSafe(
           span,
           SpanStatusCode.ERROR,
           err instanceof Error ? err.message : String(err)

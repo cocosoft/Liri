@@ -147,6 +147,12 @@ jobs:
       working-directory: .
       run: bun run scripts/check-console-baseline.ts
 
+    # P0-1（2026-12-09）：span 生命周期统一 —— 禁止裸 `.startSpan(`，
+    # 新代码必须走 `withSpan` / `startSpanSafe + endSpanSafe`；棘轮只减不增。
+    - name: "OTel span lifecycle ratchet (P0-1)"
+      if: matrix.os == 'ubuntu-latest'
+      run: bun run lint:otel-span
+
     # U-03（2026-10-19）：工具名分支棘轮门禁进 CI（此前只在 package.json 定义、
     # 从未被 `ci` 脚本或本工作流调用 ⇒ 存量 11 处无人看守）。
     - name: "Tool-name branches ratchet (U-03)"

@@ -71,6 +71,21 @@ export interface IOTelTracing {
   ): Span;
   /** 结束 span（可带状态与说明） */
   endSpan(span: Span, status?: SpanStatusCode, message?: string): void;
+  /**
+   * 安全开 span（2026-12-09，P0-1）：失败返回 `undefined`，**不得影响主流程**。
+   * 新代码优先走 `withSpan` 或本方法；禁止直接 `startSpan`。
+   */
+  startSpanSafe(
+    name: string,
+    attributes?: Record<string, string | number | boolean>,
+    parentSpan?: Span
+  ): Span | undefined;
+  /** 安全结束 span：`undefined` / 已结束 / 收尾异常均不抛出 */
+  endSpanSafe(
+    span: Span | undefined,
+    status?: SpanStatusCode,
+    message?: string
+  ): void;
 }
 
 /**
@@ -130,6 +145,22 @@ function createNoopTracing(): IOTelTracing {
         span.setStatus({ code: status });
       }
       span.end();
+    },
+    startSpanSafe(name, attributes, parentSpan): Span | undefined {
+      try {
+        return this.startSpan(name, attributes, parentSpan);
+      } catch {
+        // @ignore-catch — OTel 降级：span 创建失败不影响主流程
+        return undefined;
+      }
+    },
+    endSpanSafe(span, status = SpanStatusCode.OK, message): void {
+      if (!span) return;
+      try {
+        this.endSpan(span, status, message);
+      } catch {
+        // @ignore-catch — OTel 降级：span 收尾失败不影响主流程
+      }
     },
   };
 }

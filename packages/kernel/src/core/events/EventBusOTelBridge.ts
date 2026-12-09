@@ -142,7 +142,9 @@ function startSpanForEvent(
 
   const attributes = toSpanAttributes(payload);
   const otel = getOTelTracing();
-  const span = otel.startSpan(config.spanName, attributes, parentSpan);
+  const span = otel.startSpanSafe(config.spanName, attributes, parentSpan);
+  // 观测降级：span 创建失败 ⇒ 不登记，不阻断事件总线
+  if (!span) return;
 
   // 标记 Span 已创建（后续同名 Span 将被去重）
   if (parentSpan) {
@@ -176,7 +178,7 @@ function endSpanForEvent(
   }
 
   const otel = getOTelTracing();
-  otel.endSpan(span);
+  otel.endSpanSafe(span);
   activeSpanMap.delete(startEvent);
 }
 

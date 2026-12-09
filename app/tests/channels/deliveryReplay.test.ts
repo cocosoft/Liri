@@ -146,6 +146,35 @@ describe('P4 死信重投', () => {
     expect(again.code).toBe('already_replayed');
   });
 
+  it('目标缺失（chatId/threadId 均为空）⇒ 硬拒绝，不调用发送', async () => {
+    const input = makeTrace({
+      deliveryId: `replay-no-target-${Date.now()}`,
+      chatId: undefined,
+    });
+    await store.record(input);
+
+    let attempted = 0;
+    const router = fakeRouter({
+      target: () => {
+        attempted += 1;
+        return okResult();
+      },
+      thread: () => {
+        attempted += 1;
+        return okResult();
+      },
+    });
+
+    const outcome = await replayDeadLetter(
+      input.deliveryId as string,
+      router,
+      store
+    );
+    expect(outcome.ok).toBe(false);
+    expect(outcome.code).toBe('missing_target');
+    expect(attempted).toBe(0);
+  });
+
   it('发送失败：释放占位，返回 send_failed，可再次重投', async () => {
     const input = makeTrace();
     await store.record(input);
@@ -247,5 +276,33 @@ describe('P4 死信重投', () => {
     );
     expect(outcome.ok).toBe(false);
     expect(outcome.code).toBe('not_found');
+  });
+});
+
+describe('重投占位租约（崩溃恢复）', () => {
+  it('仅 claim 未 complete：可读为未重投，租约外可重新认领', async () => {
+    const id = `replay-lease-${Date.now()}`;
+
+    expect(await store.claimReplay(id, T0, 'owner-a')).toBe(true);
+    // claim 后崩溃（未 complete）⇒ 不得被当作「已重投」
+    expect(await store.getReplayTime(id)).toBeUndefined();
+    // 租约内：并发/重复请求被拒绝
+    expect(await store.claimReplay(id, T0 + 1_000, 'owner-b')).toBe(false);
+    // 租约外：可重新认领（所有权转移给 owner-b）
+    expect(await store.claimReplay(id, T0 + 11 * 60_000, 'owner-b')).toBe(true);
+
+    // 迟到的 owner-a 不得覆盖接管者
+    expect(
+      await store.completeReplay(id, T0 + 11 * 60_000 + 1, 'owner-a')
+    ).toBe(false);
+    expect(await store.getReplayTime(id)).toBeUndefined();
+
+    expect(
+      await store.completeReplay(id, T0 + 11 * 60_000 + 1, 'owner-b')
+    ).toBe(true);
+    expect(await store.getReplayTime(id)).toBe(T0 + 11 * 60_000 + 1);
+    expect(await store.claimReplay(id, T0 + 60 * 60_000, 'owner-c')).toBe(
+      false
+    );
   });
 });

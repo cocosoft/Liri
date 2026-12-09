@@ -1213,6 +1213,7 @@ async function handleStreamingChat(
         'project:auto_created',
         onAutoProjectCreated
       );
+      streamSpan.setAttribute('chat.termination_reason', 'client_disconnected');
       otel.endSpan(streamSpan, SpanStatusCode.OK, 'client disconnected');
       // P0-2：客户端断开 ⇒ 结算执行（FAILED: client_disconnected）；未开启灰度 ⇒ no-op
       settleExecution(false, 'client_disconnected');
@@ -1244,6 +1245,13 @@ async function handleStreamingChat(
       'usage.inputTokens': streamUsage?.inputTokens ?? 0,
       'usage.outputTokens': streamUsage?.outputTokens ?? 0,
     });
+    // P2-1：终态原因显式落属性（如 `awaiting_approval`），不靠 finishReason 反推
+    if (chunkTerminationReason) {
+      streamSpan.setAttribute(
+        'chat.termination_reason',
+        chunkTerminationReason
+      );
+    }
     otel.endSpan(streamSpan, SpanStatusCode.OK);
     // P0-2：正常完成 ⇒ 结算执行（COMPLETED）；未开启灰度 ⇒ no-op
     settleExecution(true);

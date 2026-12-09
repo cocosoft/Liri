@@ -54,6 +54,14 @@ export const DELIVERY_PREVIEW_MAX = 200;
 /** 裁剪周期（6 小时） */
 const DELIVERY_PRUNE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
+/**
+ * 重投占位的租约（2026-12-09，Kimi 复查 #2）。
+ *
+ * claim 与 complete 之间进程崩溃时，占位行不能再永久锁死死信：
+ * 超过该租约的「仅 claim、未 complete」可被下一次重投重新认领。
+ */
+const DELIVERY_REPLAY_CLAIM_TTL_MS = 10 * 60 * 1000;
+
 /** 出站投递记录状态（终态词汇；唯一事实源，状态机目录登记见 `channelDeliveryRecordStatus`） */
 export const DELIVERY_TRACE_STATUS = {
   success: 'success',
@@ -397,12 +405,26 @@ export class DeliveryTraceStore {
        ON ${DELIVERY_PAYLOADS_TABLE} (created_at)`
     );
     // 重投占位/完成记录（PK = 原 delivery_id ⇒ 天然防重复）
+    // `owner_token`（P1-1，2026-12-09）：claim 所有权凭证，迟到完成不得覆盖接管者。
     await this.run(
       `CREATE TABLE IF NOT EXISTS ${DELIVERY_REPLAYS_TABLE} (
         delivery_id TEXT PRIMARY KEY,
-        replayed_at INTEGER NOT NULL
+        replayed_at INTEGER NOT NULL DEFAULT 0,
+        claimed_at INTEGER NOT NULL DEFAULT 0,
+        owner_token TEXT NOT NULL DEFAULT ''
       )`
     );
+    // 兼容旧表：补 claimed_at / owner_token（列已存在则忽略）
+    for (const ddl of [
+      `ALTER TABLE ${DELIVERY_REPLAYS_TABLE} ADD COLUMN claimed_at INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE ${DELIVERY_REPLAYS_TABLE} ADD COLUMN owner_token TEXT NOT NULL DEFAULT ''`,
+    ]) {
+      try {
+        await this.run(ddl, []);
+      } catch {
+        // @ignore-catch — 迁移幂等：旧表已有该列
+      }
+    }
     await this.run(
       `CREATE INDEX IF NOT EXISTS idx_chdr_replayed
        ON ${DELIVERY_REPLAYS_TABLE} (replayed_at)`
@@ -413,6 +435,22 @@ export class DeliveryTraceStore {
       // @ignore-catch 裁剪失败只留痕，不影响读写
       logger.warn('出站轨迹裁剪失败（非致命）', { error: String(err) });
     });
+    // P1-1：legacy 重投记录审计（只报告，不自动删）
+    await this.auditLegacyReplaysInternal(5)
+      .then(({ count, samples }) => {
+        if (count > 0) {
+          logger.warn('发现 legacy 重投记录（仅报告，需人工复核）', {
+            count,
+            samples,
+          });
+        }
+      })
+      .catch((err) => {
+        // @ignore-catch 审计失败只留痕，不影响初始化
+        logger.warn('legacy 重投记录审计失败（非致命）', {
+          error: String(err),
+        });
+      });
     this.startPruneTimer();
   }
 
@@ -650,48 +688,112 @@ export class DeliveryTraceStore {
     }
   }
 
-  /** 读取重投时间（已重投 ⇒ epoch ms；未重投 ⇒ undefined） */
+  /** 读取重投完成时间（真正重投成功 ⇒ epoch ms；未完成/仅占位 ⇒ undefined） */
   async getReplayTime(deliveryId: string): Promise<number | undefined> {
     await this.init();
     const row = await this.get<{ replayed_at: number }>(
       `SELECT replayed_at FROM ${DELIVERY_REPLAYS_TABLE} WHERE delivery_id = ?`,
       [deliveryId]
     );
-    return row?.replayed_at;
+    return row && row.replayed_at > 0 ? row.replayed_at : undefined;
   }
 
   /**
    * 抢占重投（原子防并发）：同一 `delivery_id` 仅第一个请求成功。
    *
    * 返回 `true` = 抢到（可发送）；`false` = 已被其他请求占用/已重投。
+   * P1-1：`owner_token` 为主张所有权凭证；`replayed_at = 0` 表示未完成；
+   * 超过 `DELIVERY_REPLAY_CLAIM_TTL_MS` 的旧占位可被重新认领（崩溃恢复）。
    */
-  async claimReplay(deliveryId: string, now: number): Promise<boolean> {
+  async claimReplay(
+    deliveryId: string,
+    now: number,
+    ownerToken: string
+  ): Promise<boolean> {
     await this.init();
+    const staleBefore = now - DELIVERY_REPLAY_CLAIM_TTL_MS;
     const changes = await this.run(
-      `INSERT OR IGNORE INTO ${DELIVERY_REPLAYS_TABLE}
-        (delivery_id, replayed_at) VALUES (?, ?)`,
-      [deliveryId, now]
+      `INSERT INTO ${DELIVERY_REPLAYS_TABLE}
+        (delivery_id, replayed_at, claimed_at, owner_token)
+        VALUES (?, 0, ?, ?)
+       ON CONFLICT(delivery_id) DO UPDATE SET
+         claimed_at = excluded.claimed_at,
+         owner_token = excluded.owner_token
+       WHERE ${DELIVERY_REPLAYS_TABLE}.replayed_at = 0
+         AND ${DELIVERY_REPLAYS_TABLE}.claimed_at < ?`,
+      [deliveryId, now, ownerToken, staleBefore]
     );
     return changes > 0;
   }
 
-  /** 重投成功：记录完成时间 */
-  async completeReplay(deliveryId: string, now: number): Promise<void> {
+  /**
+   * 重投成功：记录完成时间（仅当 `owner_token` 仍匹配时生效）。
+   * @returns 是否写入成功（`false` = 占位已被接管，迟到完成不得覆盖）
+   */
+  async completeReplay(
+    deliveryId: string,
+    now: number,
+    ownerToken: string
+  ): Promise<boolean> {
     await this.init();
-    await this.run(
-      `UPDATE ${DELIVERY_REPLAYS_TABLE} SET replayed_at = ?
-       WHERE delivery_id = ?`,
-      [now, deliveryId]
+    const changes = await this.run(
+      `UPDATE ${DELIVERY_REPLAYS_TABLE}
+          SET replayed_at = ?
+        WHERE delivery_id = ? AND replayed_at = 0 AND owner_token = ?`,
+      [now, deliveryId, ownerToken]
     );
+    return changes > 0;
   }
 
-  /** 重投失败：释放占位，允许人工再次尝试 */
-  async releaseReplay(deliveryId: string): Promise<void> {
+  /**
+   * 重投失败：释放占位，允许人工再次尝试（仅释放自己持有的占位）。
+   * @returns 是否释放成功
+   */
+  async releaseReplay(
+    deliveryId: string,
+    ownerToken: string
+  ): Promise<boolean> {
     await this.init();
-    await this.run(
-      `DELETE FROM ${DELIVERY_REPLAYS_TABLE} WHERE delivery_id = ?`,
-      [deliveryId]
+    const changes = await this.run(
+      `DELETE FROM ${DELIVERY_REPLAYS_TABLE}
+        WHERE delivery_id = ? AND replayed_at = 0 AND owner_token = ?`,
+      [deliveryId, ownerToken]
     );
+    return changes > 0;
+  }
+
+  /**
+   * legacy 重投记录审计（P1-1，**只报告不自动删**）。
+   *
+   * 旧版本 claim 直接写 `replayed_at`、无 `owner_token` ⇒ 无法区分「真完成」与
+   * 「claim 后崩溃」。这里只统计 `replayed_at > 0 AND owner_token = ''` 的行供人工复核；
+   * 新记录（带 token）不会被误报。
+   */
+  async auditLegacyReplays(
+    limit: number = 20
+  ): Promise<{ count: number; samples: string[] }> {
+    await this.init();
+    return this.auditLegacyReplaysInternal(limit);
+  }
+
+  /** 审计实现（要求 DB 已就绪；init 期间可直接调用，避免重入死锁） */
+  private async auditLegacyReplaysInternal(
+    limit: number
+  ): Promise<{ count: number; samples: string[] }> {
+    const rows = await this.all<{ delivery_id: string; replayed_at: number }>(
+      `SELECT delivery_id, replayed_at FROM ${DELIVERY_REPLAYS_TABLE}
+        WHERE replayed_at > 0 AND owner_token = ''
+        ORDER BY replayed_at DESC LIMIT ?`,
+      [limit]
+    );
+    const countRow = await this.get<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM ${DELIVERY_REPLAYS_TABLE}
+        WHERE replayed_at > 0 AND owner_token = ''`
+    );
+    return {
+      count: countRow?.n ?? 0,
+      samples: rows.map((row) => `${row.delivery_id}@${row.replayed_at}`),
+    };
   }
 
   /**
@@ -830,8 +932,10 @@ export class DeliveryTraceStore {
       [DELIVERY_TRACE_MAX_ROWS]
     );
     const replayByAge = await this.run(
-      `DELETE FROM ${DELIVERY_REPLAYS_TABLE} WHERE replayed_at < ?`,
-      [cutoff]
+      `DELETE FROM ${DELIVERY_REPLAYS_TABLE}
+        WHERE (replayed_at > 0 AND replayed_at < ?)
+           OR (replayed_at = 0 AND claimed_at < ?)`,
+      [cutoff, now - DELIVERY_REPLAY_CLAIM_TTL_MS]
     );
     return (
       traceByAge +
@@ -886,7 +990,9 @@ export class DeliveryTraceStore {
   }
 
   private toDeadLetter(row: DeadLetterRow): DeliveryDeadLetter {
-    const replayedAtMs = row.replayed_at ?? undefined;
+    // 0 = 仅重投占位（未完成）⇒ 对外仍视为「未重投」
+    const replayedAtMs =
+      row.replayed_at && row.replayed_at > 0 ? row.replayed_at : undefined;
     const replayability = resolveReplayability({
       ownerKey: row.owner_key ?? undefined,
       replayedAtMs,

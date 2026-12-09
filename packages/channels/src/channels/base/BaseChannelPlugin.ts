@@ -106,7 +106,7 @@ export abstract class BaseChannelPlugin implements IChannelPlugin {
           }
         }
       }
-      const span = otel.startSpan(name, attrs);
+      const span = otel.startSpanSafe(name, attrs);
       return span;
     } catch {
       // @ignore-catch — OTel span 创建失败返回 null（可观测性降级，不影响主流程）
@@ -123,14 +123,14 @@ export abstract class BaseChannelPlugin implements IChannelPlugin {
       const otel = getOTelTracing();
       if (error) {
         otel.recordError(span as Parameters<typeof otel.recordError>[0], error);
-        otel.endSpan(
-          span as Parameters<typeof otel.endSpan>[0],
+        otel.endSpanSafe(
+          span as Parameters<typeof otel.endSpanSafe>[0],
           SpanStatusCode.ERROR,
           error.message
         );
       } else {
-        otel.endSpan(
-          span as Parameters<typeof otel.endSpan>[0],
+        otel.endSpanSafe(
+          span as Parameters<typeof otel.endSpanSafe>[0],
           SpanStatusCode.OK
         );
       }

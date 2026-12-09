@@ -769,6 +769,41 @@ describe('CronJob 状态流转守卫', () => {
       expect(stale.map((job) => job.id)).toEqual(['stale-running']);
     });
 
+    it('finishJobRun 与 pauseJob 并发：暂停优先，运行收尾不得覆盖', async () => {
+      store = await createStore('guard_finish_pause.db');
+      await store.upsertJob(
+        makeTestJob({ id: 'finish-pause', state: 'scheduled' })
+      );
+
+      await store.markJobRunning('finish-pause', Date.now());
+      await store.pauseJob('finish-pause', '用户暂停');
+
+      expect(await store.finishJobRun('finish-pause', 'scheduled')).toBe(false);
+      expect((await store.getJob('finish-pause'))!.state).toBe('paused');
+    });
+
+    it('findRunningJobs 阈值边界：恰好等于阈值不算陈旧', async () => {
+      store = await createStore('guard_running_boundary.db');
+      const threshold = Date.now() - 5 * 60_000;
+      await store.upsertJob(
+        makeTestJob({
+          id: 'edge-equal',
+          state: 'running',
+          runningAtMs: threshold,
+        })
+      );
+      await store.upsertJob(
+        makeTestJob({
+          id: 'edge-old',
+          state: 'running',
+          runningAtMs: threshold - 1,
+        })
+      );
+
+      const stale = await store.findRunningJobs(threshold);
+      expect(stale.map((job) => job.id)).toEqual(['edge-old']);
+    });
+
     it('updateJobState 应拒绝非法转移', async () => {
       store = await createStore('guard_update.db');
       const job = makeTestJob({

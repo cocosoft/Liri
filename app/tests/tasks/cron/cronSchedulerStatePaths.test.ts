@@ -11,7 +11,7 @@
  *
  * 使用 Proxy 假 store（只记录调用），不触真实 SQLite。
  */
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { CronScheduler } from '@modules/tasks/cron/CronScheduler';
 import type { CronJobStore } from '@modules/tasks/cron/CronJobStore';
 import type { CronJob, CronJobResult } from '@modules/tasks/cron/types';
@@ -152,5 +152,109 @@ describe('CronScheduler 状态路径', () => {
     scheduler.stop();
 
     expect(executed.length).toBe(2);
+  });
+
+  it('T7：结果落库期间再次触发 ⇒ in-flight 挡住，不重复执行', async () => {
+    let markJobRunCalled = false;
+    let releaseMarkJobRun!: () => void;
+    const markJobRunGate = new Promise<void>((resolve) => {
+      releaseMarkJobRun = resolve;
+    });
+    let executed = 0;
+    const job = makeJob({ id: 'persist-window' });
+
+    const { store } = makeFakeStore({
+      markJobRunning: async () => {},
+      getJob: async () => job,
+      markJobRun: () => {
+        markJobRunCalled = true;
+        return markJobRunGate;
+      },
+    });
+    const scheduler = new CronScheduler(
+      store,
+      {
+        executeJob: async () => {
+          executed += 1;
+          return OK_RESULT;
+        },
+      },
+      { enableLock: false }
+    );
+
+    const first = scheduler.runJob(job);
+    for (let i = 0; i < 50 && !markJobRunCalled; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    expect(markJobRunCalled).toBe(true);
+    expect(executed).toBe(1);
+
+    // 执行已完成、仍处于 persistRunOutcome 的 DB 往返窗口：不得再次进入执行
+    const second = await scheduler.runJob(job);
+    expect(second.durationMs).toBe(0);
+    expect(executed).toBe(1);
+
+    releaseMarkJobRun();
+    await first;
+    expect(executed).toBe(1);
+    expect(scheduler.getStatus().activeJobs).toBe(0);
+  });
+
+  it('T9：成功/失败/超时三条路径都清理作业超时 timer', async () => {
+    const timeoutMs = 4321;
+    const setTimeoutSpy = spyOn(globalThis, 'setTimeout');
+    const clearTimeoutSpy = spyOn(globalThis, 'clearTimeout');
+    const { store } = makeFakeStore({
+      markJobRunning: async () => {},
+      getJob: async () => makeJob(),
+    });
+
+    try {
+      const ok = new CronScheduler(
+        store,
+        { executeJob: async () => OK_RESULT },
+        { enableLock: false, jobTimeoutMs: timeoutMs }
+      );
+      await ok.runJob(makeJob());
+
+      const failed = new CronScheduler(
+        store,
+        {
+          executeJob: async () => {
+            throw new Error('boom');
+          },
+        },
+        { enableLock: false, jobTimeoutMs: timeoutMs }
+      );
+      await failed.runJob(makeJob());
+
+      const hanging = new CronScheduler(
+        store,
+        {
+          executeJob: () => new Promise<CronJobResult>(() => {}),
+        },
+        { enableLock: false, jobTimeoutMs: 10 }
+      );
+      const timedOut = await hanging.runJob(makeJob());
+      expect(timedOut.success).toBe(false);
+
+      const results = setTimeoutSpy.mock.results as Array<{
+        value: ReturnType<typeof setTimeout>;
+      }>;
+      const timeoutIds = results
+        .map((result, index) => ({
+          id: result.value,
+          delay: (setTimeoutSpy.mock.calls[index] as unknown[])?.[1],
+        }))
+        .filter((entry) => entry.delay === timeoutMs || entry.delay === 10)
+        .map((entry) => entry.id);
+      expect(timeoutIds.length).toBeGreaterThanOrEqual(3);
+
+      const cleared = clearTimeoutSpy.mock.calls.map((call) => call[0]);
+      for (const id of timeoutIds) expect(cleared).toContain(id);
+    } finally {
+      clearTimeoutSpy.mockRestore();
+      setTimeoutSpy.mockRestore();
+    }
   });
 });

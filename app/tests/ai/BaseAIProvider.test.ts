@@ -11,6 +11,7 @@ import {
   BaseAIProvider,
   resolveStreamReadRetryBudget,
 } from '../../src/ai/providers/BaseAIProvider.js';
+import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -143,5 +144,37 @@ describe('N-12：流式读取内部重试预算对齐调用方看门狗', () => 
     expect(resolveStreamReadRetryBudget(true, 2)).toBe(1);
     expect(resolveStreamReadRetryBudget(true, 1)).toBe(1);
     expect(resolveStreamReadRetryBudget(true, 0)).toBe(0);
+  });
+});
+
+/**
+ * 2026-12-09（Kimi 复查 #1）：流式 span 必须在消费者提前 `.return()` 时收尾。
+ * 修复前只在成功/throw 两条路径 endSpan ⇒ 取消回答时 span 永久留在 activeSpans。
+ */
+describe('BaseAIProvider.wrapChatStreamMeasure span 收尾', () => {
+  it('消费者提前 return ⇒ span 不泄漏', async () => {
+    const otel = getOTelTracing();
+    const before = otel.getActiveSpans().size;
+    const wrap = (
+      BaseAIProvider as unknown as {
+        wrapChatStreamMeasure: (
+          label: string,
+          createStream: () => AsyncGenerator<string, void>,
+          maxRetries?: number
+        ) => AsyncGenerator<string, void>;
+      }
+    ).wrapChatStreamMeasure;
+
+    const stream = wrap('test-provider', async function* () {
+      yield 'a';
+      yield 'b';
+    });
+
+    const first = await stream.next();
+    expect(first.value).toBe('a');
+    expect(otel.getActiveSpans().size).toBe(before + 1);
+
+    await stream.return(undefined);
+    expect(otel.getActiveSpans().size).toBe(before);
   });
 });

@@ -376,6 +376,8 @@ describe('租户实例统一出站：deliverTenant', () => {
  * ⇒ span / 投递轨迹 / 统计的耗时恒为 0。此处锁死"返回真实耗时"。
  */
 describe('出站耗时口径', () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
   it('deliverToTarget 返回真实耗时（非 0）', async () => {
     const router = makeRouter([
       fakeChannel('webhook', {
@@ -390,6 +392,63 @@ describe('出站耗时口径', () => {
       new DeliveryTarget('webhook', 'room'),
       textContent
     );
+    expect(r.success).toBe(true);
+    expect(r.durationMs).toBeGreaterThanOrEqual(10);
+  });
+
+  it('deliverToThread 与 deliverToTarget 同口径（真实耗时）', async () => {
+    const router = makeRouter([
+      fakeChannel(
+        'webhook',
+        { sendText: async () => true },
+        {
+          homeChannelId: 'home-room',
+          sendThreadMessage: async () => {
+            await sleep(20);
+            return true;
+          },
+        }
+      ),
+    ]);
+
+    const r = await router.deliverToThread('webhook', 't1', textContent);
+    expect(r.success).toBe(true);
+    expect(r.durationMs).toBeGreaterThanOrEqual(10);
+  });
+
+  it('broadcast 的每通道结果沿用 deliverToTarget 耗时口径', async () => {
+    const make = (name: string) =>
+      fakeChannel(name, {
+        sendText: async () => {
+          await sleep(20);
+          return true;
+        },
+      });
+    const router = makeRouter([make('a'), make('b')]);
+
+    const batch = await router.broadcast(textContent);
+    expect(batch.totalSuccess).toBe(2);
+    for (const r of batch.results) {
+      expect(r.durationMs).toBeGreaterThanOrEqual(10);
+    }
+  });
+
+  it('deliverTenant 返回真实耗时（非 0）', async () => {
+    const router = makeRouter([]);
+
+    const r = await router.deliverTenant({
+      channelName: 'tenant-feishu',
+      target: 'room-1',
+      ownerKey: 't1',
+      content: textContent,
+      outbound: {
+        sendText: async () => {
+          await sleep(20);
+          return true;
+        },
+      },
+    });
+
     expect(r.success).toBe(true);
     expect(r.durationMs).toBeGreaterThanOrEqual(10);
   });

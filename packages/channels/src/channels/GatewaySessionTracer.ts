@@ -80,36 +80,34 @@ export class GatewaySessionTracer {
     context: MessageContext,
     contentLength: number
   ): { spanContext: SessionSpanContext; record: GatewayTraceRecord } {
-    if (!this.config.enabled || !this.config.traceInboundMessages) {
-      const emptyContext: SessionSpanContext = {
+    const empty = () => ({
+      spanContext: { traceId: '', spanId: '', isSampled: false },
+      record: {
         traceId: '',
         spanId: '',
-        isSampled: false,
-      };
+        phase: 'inbound' as const,
+        channelId: context.channelId,
+        messageId: context.messageId,
+        contentLength,
+        startTime: Date.now(),
+        endTime: null,
+        status: 'ok' as const,
+      },
+    });
 
-      return {
-        spanContext: emptyContext,
-        record: {
-          traceId: '',
-          spanId: '',
-          phase: 'inbound',
-          channelId: context.channelId,
-          messageId: context.messageId,
-          contentLength,
-          startTime: Date.now(),
-          endTime: null,
-          status: 'ok',
-        },
-      };
+    if (!this.config.enabled || !this.config.traceInboundMessages) {
+      return empty();
     }
 
     const otel = getOTelTracing();
-    const span = otel.startSpan('gateway.inbound', {
+    const span = otel.startSpanSafe('gateway.inbound', {
       'channel.name': context.channelId,
       'channel.platform': context.channelId,
       'message.id': context.messageId,
       'message.content_length': contentLength,
     });
+    // 观测降级：span 创建失败 ⇒ 返回未采样上下文，不影响路由主流程
+    if (!span) return empty();
     const otelContext = span.spanContext();
     this.otelSpans.set(otelContext.spanId, span);
 
@@ -142,6 +140,12 @@ export class GatewaySessionTracer {
    *
    * @deprecated 全仓零调用点；且模型阶段已有 `llm.provider.*` / chat 链路 span 覆盖。
    * 实现改为在父 span 上追加事件（不再新建**永不结束**的子 span，避免再造伪 span）。
+   *
+   * **P1-4 死面决策（2026-12-09）**：**不接线** —— Agent/工具阶段发生在 app 层
+   * （`chat.executeTool.*` / `llm.chat*`），网关层拿不到真实的模型名/工具名，
+   * 强行接线只会产生与下游重复且属性失真的 span。按 `code-deletion.md` CD07，
+   * channels 属关键域，不能仅凭“零静态引用”删除 ⇒ **保留为父 span 事件 API**，
+   * 观察期至 **2027-03-09**；届时若仍无运行时消费者，再按 CD01–CD06 评估移除。
    * @return 原父上下文（不再产生新 span）
    */
   traceAgentPhase(
@@ -170,6 +174,9 @@ export class GatewaySessionTracer {
    *
    * @deprecated 全仓零调用点；工具阶段已有 `chat.executeTool.*` span 覆盖。
    * 实现改为在父 span 上追加事件（不新建子 span，避免悬空）。
+   *
+   * **P1-4 死面决策（2026-12-09）**：同 `traceAgentPhase` —— 不接线，保留至
+   * **2027-03-09** 观察期结束，再按 `code-deletion.md` 六步核查决定是否移除。
    * @return 原父上下文（不再产生新 span）
    */
   traceToolPhase(
@@ -212,7 +219,7 @@ export class GatewaySessionTracer {
 
     const otel = getOTelTracing();
     const parentSpan = this.otelSpans.get(parentContext.spanId);
-    const span = otel.startSpan(
+    const span = otel.startSpanSafe(
       'gateway.outbound',
       {
         'channel.name': channelId,
@@ -220,7 +227,8 @@ export class GatewaySessionTracer {
       },
       parentSpan
     );
-    otel.endSpan(span, SpanStatusCode.OK);
+    if (!span) return; // 观测降级：不产生出站记录
+    otel.endSpanSafe(span, SpanStatusCode.OK);
 
     const record: GatewayTraceRecord = {
       traceId: parentContext.traceId,
@@ -246,7 +254,7 @@ export class GatewaySessionTracer {
 
     const span = this.otelSpans.get(spanContext.spanId);
     if (span) {
-      getOTelTracing().endSpan(
+      getOTelTracing().endSpanSafe(
         span,
         error ? SpanStatusCode.ERROR : SpanStatusCode.OK,
         error

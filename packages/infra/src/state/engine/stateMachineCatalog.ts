@@ -108,7 +108,8 @@ export interface StateMachineEntry {
 }
 
 /**
- * **已取证登记**（阶段 1.3 完成；2026-11-24 治理方案 P0-1 扩为 **16 台**：
+ * **已取证登记**（阶段 1.3 完成；2026-11-24 治理方案 P0-1 扩为 **16 台**，
+ * 2026-12-09 P1-3 新增 `cronJob` ⇒ **17 台**：
  * 补齐 `stream` / `backgroundTask` 两台已接入引擎、此前只在豁免清单的机器，并为全部条目
  * 增加 `owner` / `persistence` / `terminalStates` / `reconcile` 等治理字段）。
  */
@@ -623,6 +624,37 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
         '进程内后台任务机（DreamEngine 等经 Registry 复用），实例无会话维度；运行结果由各任务自身事件/日志记录。',
     },
     note: '2026-11-24（P0-1）从豁免升级为登记：实例经 `StateMachineRegistry` 注册（DreamEngine 等消费），进程内运行态；`skipped` 非终态（可回 `running`/`idle`）；`completed`/`failed` 也允许回到 `running`（下一轮）⇒ 按出度无终态。',
+  },
+  {
+    id: 'cronJob',
+    title: '定时任务状态机（CronJob）',
+    kind: 'persistent',
+    sourceFile: 'app/src/tasks/cron/types.ts',
+    states: ['scheduled', 'running', 'paused', 'completed', 'failed'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'app/src/tasks/cron/types.ts',
+      exportName: 'CRON_JOB_STATE_TRANSITIONS',
+      anchor: 'objectKeys',
+    },
+    hasTransitionFn: true,
+    owner: 'tasks',
+    persistence: 'sqlite',
+    transitionRules: {
+      module: 'app/src/tasks/cron/types.ts',
+      exportName: 'CRON_JOB_STATE_TRANSITIONS',
+    },
+    terminalStates: ['completed'],
+    reconcile: {
+      strategy: 'heartbeat-rescan',
+      evidence: 'app/src/tasks/cron/CronScheduler.ts#recoverInterruptedJobs',
+    },
+    audit: {
+      mode: 'exempt',
+      reason:
+        '系统级定时任务无会话维度；状态变更经 markJobRunning / finishJobRun / updateJobState 落 SQLite 并记日志，不落会话事件。',
+    },
+    note: '运行结束 `running → scheduled` 走专用 `CronJobStore.finishJobRun`（不进通用转移表，避免 resumeJob 对运行中作业放行）；`completed` 为唯一终态（isTerminalCronState）。',
   },
 ];
 

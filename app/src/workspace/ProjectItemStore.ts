@@ -235,8 +235,8 @@ export class ProjectItemStore {
     if (this.db) return;
 
     const otel = getOTelTracing();
-    const span = otel.startSpan('ProjectItemStore.init');
-    span.setAttribute('projectId', this.projectId);
+    const span = otel.startSpanSafe('ProjectItemStore.init');
+    span?.setAttribute('projectId', this.projectId);
     try {
       const dir = join(resolveDataDir(), 'projects', this.projectId);
       if (!existsSync(dir)) {
@@ -313,16 +313,16 @@ export class ProjectItemStore {
         });
       }
 
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
     } catch (e) {
       void handleError(e, {
         module: 'workspace:ProjectItemStore',
         action: 'init',
       });
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span.end();
+      span?.end();
     }
   }
 
@@ -457,8 +457,8 @@ export class ProjectItemStore {
   async upsert(item: ProjectItem): Promise<void> {
     this.ensureDb();
     const otel = getOTelTracing();
-    const span = otel.startSpan('ProjectItemStore.upsert');
-    span.setAttribute('projectId', this.projectId);
+    const span = otel.startSpanSafe('ProjectItemStore.upsert');
+    span?.setAttribute('projectId', this.projectId);
     try {
       await new Promise<void>((resolve, reject) => {
         this.db!.run(
@@ -492,24 +492,24 @@ export class ProjectItemStore {
       if (rowid !== null) {
         await this._syncFts(rowid, item.title, item.content, item.summary);
       }
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
     } catch (e) {
       void handleError(e, {
         module: 'workspace:ProjectItemStore',
         action: 'upsert',
       });
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span.end();
+      span?.end();
     }
   }
 
   async upsertBatch(items: ProjectItem[]): Promise<void> {
     this.ensureDb();
     const otel = getOTelTracing();
-    const span = otel.startSpan('ProjectItemStore.upsert');
-    span.setAttribute('projectId', this.projectId);
+    const span = otel.startSpanSafe('ProjectItemStore.upsert');
+    span?.setAttribute('projectId', this.projectId);
     try {
       await new Promise<void>((resolve, reject) => {
         this.db!.run('BEGIN TRANSACTION', (err: Error | null) => {
@@ -533,24 +533,24 @@ export class ProjectItemStore {
         });
         throw e;
       }
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
     } catch (e) {
       void handleError(e, {
         module: 'workspace:ProjectItemStore',
         action: 'upsertBatch',
       });
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span.end();
+      span?.end();
     }
   }
 
   async getById(id: string): Promise<ProjectItem | null> {
     this.ensureDb();
     const otel = getOTelTracing();
-    const span = otel.startSpan('ProjectItemStore.get');
-    span.setAttribute('projectId', this.projectId);
+    const span = otel.startSpanSafe('ProjectItemStore.get');
+    span?.setAttribute('projectId', this.projectId);
     try {
       const result = await new Promise<ProjectItem | null>(
         (resolve, reject) => {
@@ -564,25 +564,25 @@ export class ProjectItemStore {
           );
         }
       );
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       return result;
     } catch (e) {
       void handleError(e, {
         module: 'workspace:ProjectItemStore',
         action: 'get',
       });
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span.end();
+      span?.end();
     }
   }
 
   async list(kind?: ItemKind): Promise<ProjectItem[]> {
     this.ensureDb();
     const otel = getOTelTracing();
-    const span = otel.startSpan('ProjectItemStore.list');
-    span.setAttribute('projectId', this.projectId);
+    const span = otel.startSpanSafe('ProjectItemStore.list');
+    span?.setAttribute('projectId', this.projectId);
     try {
       const sql = kind
         ? `SELECT * FROM ${PROJECT_ITEMS_TABLE_NAME} WHERE project_id = ? AND kind = ? ORDER BY updated_at DESC`
@@ -594,17 +594,17 @@ export class ProjectItemStore {
           else resolve(rows.map(rowToItem));
         });
       });
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       return result;
     } catch (e) {
       void handleError(e, {
         module: 'workspace:ProjectItemStore',
         action: 'list',
       });
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span.end();
+      span?.end();
     }
   }
 
@@ -626,8 +626,8 @@ export class ProjectItemStore {
   async search(query: string, limit = 20): Promise<ProjectItem[]> {
     this.ensureDb();
     const otel = getOTelTracing();
-    const span = otel.startSpan('ProjectItemStore.search');
-    span.setAttribute('projectId', this.projectId);
+    const span = otel.startSpanSafe('ProjectItemStore.search');
+    span?.setAttribute('projectId', this.projectId);
     try {
       // P2-1 / P3-3: FTS5 JOIN 查询，保留 rank 排序
       const tokenizedQuery = bigramTokenize(query);
@@ -657,7 +657,7 @@ export class ProjectItemStore {
             );
           });
           if (ftsRows.length > 0) {
-            span.setStatus({ code: SpanStatusCode.OK });
+            span?.setStatus({ code: SpanStatusCode.OK });
             return ftsRows.map(rowToItem);
           }
         } catch {
@@ -686,25 +686,25 @@ export class ProjectItemStore {
           }
         );
       });
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       return result;
     } catch (e) {
       void handleError(e, {
         module: 'workspace:ProjectItemStore',
         action: 'search',
       });
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span.end();
+      span?.end();
     }
   }
 
   async delete(id: string): Promise<void> {
     this.ensureDb();
     const otel = getOTelTracing();
-    const span = otel.startSpan('ProjectItemStore.delete');
-    span.setAttribute('projectId', this.projectId);
+    const span = otel.startSpanSafe('ProjectItemStore.delete');
+    span?.setAttribute('projectId', this.projectId);
     try {
       // P2-1: 先查 rowid 用于 FTS 同步删除
       const rowid = await this._getRowid(id);
@@ -722,16 +722,16 @@ export class ProjectItemStore {
         // D-8：FTS 删除等待完成（原 fire-and-forget 可能与后续 upsert 乱序 → 残留）
         await this._deleteFts(rowid);
       }
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
     } catch (e) {
       void handleError(e, {
         module: 'workspace:ProjectItemStore',
         action: 'delete',
       });
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span.end();
+      span?.end();
     }
   }
 
@@ -762,8 +762,8 @@ export class ProjectItemStore {
   async migrateFromLegacy(): Promise<{ migrated: number }> {
     this.ensureDb();
     const otel = getOTelTracing();
-    const span = otel.startSpan('ProjectItemStore.migrateFromLegacy');
-    span.setAttribute('projectId', this.projectId);
+    const span = otel.startSpanSafe('ProjectItemStore.migrateFromLegacy');
+    span?.setAttribute('projectId', this.projectId);
     try {
       const projDir = join(resolveDataDir(), 'projects', this.projectId);
       let migrated = 0;
@@ -930,17 +930,17 @@ export class ProjectItemStore {
       }
 
       logger.info('S2 迁移完成', { projectId: this.projectId, migrated });
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       return { migrated };
     } catch (e) {
       void handleError(e, {
         module: 'workspace:ProjectItemStore',
         action: 'migrateFromLegacy',
       });
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span.end();
+      span?.end();
     }
   }
 

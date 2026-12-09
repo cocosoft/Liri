@@ -72,19 +72,19 @@ export class WorkItemStore {
    */
   list(workspaceId: string): WorkItem[] {
     const otel = getOTelTracing();
-    const span = otel.startSpan('WorkItemStore.list');
-    span.setAttribute('workspaceId', workspaceId);
+    const span = otel.startSpanSafe('WorkItemStore.list');
+    span?.setAttribute('workspaceId', workspaceId);
     try {
       const items = this.readItems(workspaceId);
-      span.setAttribute('count', items.length);
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setAttribute('count', items.length);
+      span?.setStatus({ code: SpanStatusCode.OK });
       return items;
     } catch (e) {
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       logger.warn('列出工作项失败', { workspaceId, error: String(e) });
       return [];
     } finally {
-      span.end();
+      span?.end();
     }
   }
 
@@ -126,27 +126,27 @@ export class WorkItemStore {
    */
   get(id: string): WorkItem | null {
     const otel = getOTelTracing();
-    const span = otel.startSpan('WorkItemStore.get');
-    span.setAttribute('itemId', id);
+    const span = otel.startSpanSafe('WorkItemStore.get');
+    span?.setAttribute('itemId', id);
     try {
       const filePath = this.getItemPath(id);
       if (!existsSync(filePath)) {
-        span.setStatus({ code: SpanStatusCode.OK });
+        span?.setStatus({ code: SpanStatusCode.OK });
         return null;
       }
 
       try {
         const content = readFileSync(filePath, 'utf-8');
         const item = JSON.parse(content) as WorkItem;
-        span.setStatus({ code: SpanStatusCode.OK });
+        span?.setStatus({ code: SpanStatusCode.OK });
         return item;
       } catch (e) {
         // @ignore-catch 工作项文件损坏时返回 null（调用方按"不存在"处理），不阻断主流程
-        span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+        span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
         return null;
       }
     } finally {
-      span.end();
+      span?.end();
     }
   }
 
@@ -155,20 +155,20 @@ export class WorkItemStore {
    */
   save(item: WorkItem): void {
     const otel = getOTelTracing();
-    const span = otel.startSpan('WorkItemStore.save');
-    span.setAttribute('itemId', item.id);
-    span.setAttribute('workspaceId', item.workspaceId);
-    span.setAttribute('status', item.status);
+    const span = otel.startSpanSafe('WorkItemStore.save');
+    span?.setAttribute('itemId', item.id);
+    span?.setAttribute('workspaceId', item.workspaceId);
+    span?.setAttribute('status', item.status);
     try {
       this.ensureDir();
       const filePath = this.getItemPath(item.id);
       writeFileSync(filePath, JSON.stringify(item, null, 2), 'utf-8');
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
     } catch (e) {
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span.end();
+      span?.end();
     }
   }
 
@@ -276,27 +276,27 @@ export class WorkItemStore {
    */
   delete(id: string): boolean {
     const otel = getOTelTracing();
-    const span = otel.startSpan('WorkItemStore.delete');
-    span.setAttribute('itemId', id);
+    const span = otel.startSpanSafe('WorkItemStore.delete');
+    span?.setAttribute('itemId', id);
     try {
       const filePath = this.getItemPath(id);
       if (!existsSync(filePath)) {
-        span.setStatus({ code: SpanStatusCode.OK });
+        span?.setStatus({ code: SpanStatusCode.OK });
         return false;
       }
 
       try {
         unlinkSync(filePath);
-        span.setStatus({ code: SpanStatusCode.OK });
+        span?.setStatus({ code: SpanStatusCode.OK });
         return true;
       } catch (e) {
         // @ignore-catch 工作项删除失败返回 false（调用方按"未删除"处理），不阻断主流程
-        span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+        span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
         logger.warn('删除工作项失败', { itemId: id, error: String(e) });
         return false;
       }
     } finally {
-      span.end();
+      span?.end();
     }
   }
 
@@ -320,9 +320,9 @@ export class WorkItemStore {
     priority?: number;
   }): WorkItem {
     const otel = getOTelTracing();
-    const span = otel.startSpan('WorkItemStore.create');
-    span.setAttribute('workspaceId', params.workspaceId);
-    span.setAttribute('title', params.title);
+    const span = otel.startSpanSafe('WorkItemStore.create');
+    span?.setAttribute('workspaceId', params.workspaceId);
+    span?.setAttribute('title', params.title);
     try {
       this.ensureDir();
 
@@ -344,18 +344,18 @@ export class WorkItemStore {
       };
 
       this.save(item);
-      span.setAttribute('itemId', id);
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setAttribute('itemId', id);
+      span?.setStatus({ code: SpanStatusCode.OK });
       logger.info('工作项已创建', {
         itemId: id,
         workspaceId: params.workspaceId,
       });
       return item;
     } catch (e) {
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span.end();
+      span?.end();
     }
   }
 }

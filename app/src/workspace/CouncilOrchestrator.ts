@@ -413,7 +413,7 @@ export class CouncilOrchestrator {
     options?: { maxTokens?: number; budgetSessionId?: string }
   ): Promise<string> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('CouncilOrchestrator.callAI');
+    const span = otel.startSpanSafe('CouncilOrchestrator.callAI');
     try {
       const messages: AIMessage[] = [];
 
@@ -443,13 +443,13 @@ export class CouncilOrchestrator {
         response.model
       );
 
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       return response.content ?? '';
     } catch (e) {
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span.end();
+      span?.end();
     }
   }
 

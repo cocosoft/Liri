@@ -239,8 +239,8 @@ export class CouncilEngine implements ISnapshotCapable {
     consensusCallback: CouncilConsensusCallback
   ): Promise<CouncilSession> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('CouncilEngine.runDebate');
-    span.setAttribute('sessionId', sessionId);
+    const span = otel.startSpanSafe('CouncilEngine.runDebate');
+    span?.setAttribute('sessionId', sessionId);
     try {
       const session = this.activeSessions.get(sessionId);
       if (!session) {
@@ -457,10 +457,10 @@ export class CouncilEngine implements ISnapshotCapable {
         timestamp: Date.now(),
       });
 
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       return session;
     } catch (error) {
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(error) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(error) });
       void handleError(error, {
         module: 'workspace:engine',
         action: 'runDebate',
@@ -476,7 +476,7 @@ export class CouncilEngine implements ISnapshotCapable {
 
       throw error;
     } finally {
-      span.end();
+      span?.end();
     }
   }
 

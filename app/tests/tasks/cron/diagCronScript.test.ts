@@ -1,6 +1,8 @@
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 
+/// <reference types="bun-types/sqlite" />
+
 /**
  * `scripts/diag-cron.ts` 只读诊断契约（P2-3，2026-12-09）
  *
@@ -8,6 +10,7 @@
  */
 import { afterAll, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
+import { spawnSync } from 'node:child_process';
 import { existsSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -76,22 +79,14 @@ function seed(): void {
 }
 
 function runDiag(extra: string[] = []) {
-  const proc = Bun.spawnSync(
-    [
-      process.execPath,
-      'run',
-      'scripts/diag-cron.ts',
-      '--db',
-      dbPath,
-      '--limit',
-      '10',
-      ...extra,
-    ],
-    { cwd: repoRoot, stdout: 'pipe', stderr: 'pipe' }
+  const proc = spawnSync(
+    process.execPath,
+    ['run', 'scripts/diag-cron.ts', '--db', dbPath, '--limit', '10', ...extra],
+    { cwd: repoRoot, encoding: 'utf8' }
   );
-  const stdout = proc.stdout.toString();
+  const stdout = proc.stdout ?? '';
   return {
-    exitCode: proc.exitCode,
+    exitCode: proc.status ?? 1,
     stdout,
     report: JSON.parse(stdout) as {
       ok: boolean;

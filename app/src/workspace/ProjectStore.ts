@@ -366,7 +366,7 @@ export class ProjectStore {
     delaySandbox?: boolean;
   }): Project {
     const otel = getOTelTracing();
-    const span = otel.startSpan('ProjectStore.create');
+    const span = otel.startSpanSafe('ProjectStore.create');
     try {
       this.ensureDir();
 
@@ -429,18 +429,18 @@ export class ProjectStore {
         path: sandboxPath,
         ownerKey: project.ownerKey,
       });
-      span.setAttribute('projectId', id);
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setAttribute('projectId', id);
+      span?.setStatus({ code: SpanStatusCode.OK });
       return project;
     } catch (e) {
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       void handleError(e, {
         module: 'workspace:ProjectStore',
         action: 'create',
       });
       throw e;
     } finally {
-      span.end();
+      span?.end();
     }
   }
 
@@ -520,15 +520,15 @@ export class ProjectStore {
    */
   delete(id: string): boolean {
     const otel = getOTelTracing();
-    const span = otel.startSpan('ProjectStore.delete');
-    span.setAttribute('projectId', id);
+    const span = otel.startSpanSafe('ProjectStore.delete');
+    span?.setAttribute('projectId', id);
     try {
       // 多租户 P3：先校验归属再删 —— 越权与"删除失败"同一结果（false），
       // 且**不会**动他人的项目目录 / 历史记录。
       const existing = this._readProject(id);
       if (existing && !canAccessOwnerKey(existing.ownerKey)) {
         logger.warn('拒绝删除他人项目', { projectId: id });
-        span.setStatus({ code: SpanStatusCode.OK });
+        span?.setStatus({ code: SpanStatusCode.OK });
         return false;
       }
 
@@ -583,10 +583,10 @@ export class ProjectStore {
         });
       }
 
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       return deleted;
     } finally {
-      span.end();
+      span?.end();
     }
   }
 

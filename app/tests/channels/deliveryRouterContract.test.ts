@@ -65,7 +65,16 @@ function makeRouter(channels: ChannelInterface[]): DeliveryRouter {
 function fakeChannel(
   name: string,
   outbound: Partial<ChannelOutbound>,
-  opts: { connected?: boolean; connectResult?: boolean } = {}
+  opts: {
+    connected?: boolean;
+    connectResult?: boolean;
+    homeChannelId?: string;
+    sendThreadMessage?: (
+      chatId: string,
+      threadId: string,
+      text: string
+    ) => Promise<boolean>;
+  } = {}
 ): ChannelInterface {
   return {
     name,
@@ -77,6 +86,8 @@ function fakeChannel(
     sendMessage: async () => true,
     getStatus: () => ({}),
     plugin: { outbound: outbound as ChannelOutbound },
+    homeChannelId: opts.homeChannelId,
+    sendThreadMessage: opts.sendThreadMessage,
   };
 }
 
@@ -239,5 +250,77 @@ describe('R11 DeliveryRouter 契约', () => {
     );
     expect(calls).toBe(2);
     expect(r.success).toBe(true);
+  });
+});
+
+/**
+ * 2026-12-09（BroadcastTool 统一出站）：home / thread / broadcast 三条路径
+ * 必须与主投递链同语义（目标 chatId、话题方法、空串广播目标）。
+ */
+describe('统一出站：home / thread / broadcast 目标语义', () => {
+  it('deliverToHome 使用通道 homeChannelId 作为目标', async () => {
+    let seenTarget = '';
+    const router = makeRouter([
+      fakeChannel(
+        'webhook',
+        {
+          sendText: async (target: string) => {
+            seenTarget = target;
+            return true;
+          },
+        },
+        { homeChannelId: 'home-room' }
+      ),
+    ]);
+
+    const r = await router.deliverToHome('webhook', textContent);
+    expect(r.success).toBe(true);
+    expect(seenTarget).toBe('home-room');
+  });
+
+  it('deliverToThread 调用 sendThreadMessage(homeChannelId, threadId, text)', async () => {
+    const seen: Array<[string, string, string]> = [];
+    const router = makeRouter([
+      fakeChannel(
+        'webhook',
+        { sendText: async () => true },
+        {
+          homeChannelId: 'home-room',
+          sendThreadMessage: async (chatId, threadId, text) => {
+            seen.push([chatId, threadId, text]);
+            return true;
+          },
+        }
+      ),
+    ]);
+
+    const r = await router.deliverToThread('webhook', 't1', textContent);
+    expect(r.success).toBe(true);
+    expect(seen).toEqual([['home-room', 't1', 'hi']]);
+  });
+
+  it('deliverToThread：通道不支持话题 ⇒ 可判定的失败（不静默成功）', async () => {
+    const router = makeRouter([
+      fakeChannel('webhook', { sendText: async () => true }),
+    ]);
+    const r = await router.deliverToThread('webhook', 't1', textContent);
+    expect(r.success).toBe(false);
+    expect(r.error).toContain('不支持话题');
+  });
+
+  it('broadcast 目标 chatId 为空串（保持旧 registry.broadcast 语义）', async () => {
+    const targets: string[] = [];
+    const make = (name: string) =>
+      fakeChannel(name, {
+        sendText: async (target: string) => {
+          targets.push(target);
+          return true;
+        },
+      });
+    const router = makeRouter([make('a'), make('b')]);
+
+    const batch = await router.broadcast(textContent);
+    expect(batch.totalSuccess).toBe(2);
+    expect(targets).toEqual(['', '']);
   });
 });

@@ -198,6 +198,92 @@ export class DeliveryRouter {
     });
   }
 
+  /**
+   * 投递到通道的“主页通道”（2026-12-09，BroadcastTool 统一出站）。
+   *
+   * 与 `deliverToOrigin` 共用同一投递链（per-channel 锁 / 降级 / OTel / 指标），
+   * 仅目标 chatId 取 `channel.homeChannelId`（缺省空串，与旧 `sendToHomeChannel` 同义）。
+   */
+  async deliverToHome(
+    platform: ChannelId,
+    content: DeliveryContent
+  ): Promise<DeliveryResult> {
+    const chatId = this.registry.get(platform)?.homeChannelId ?? '';
+    return this.deliverToTarget(new DeliveryTarget(platform, chatId), content);
+  }
+
+  /**
+   * 话题回复（2026-12-09，BroadcastTool 统一出站）。
+   *
+   * 文本经 `channel.sendThreadMessage` 发送；不支持话题的通道返回可判定的失败结果。
+   * 与其它投递共用 per-channel 锁、OTel span 与投递指标。
+   */
+  async deliverToThread(
+    platform: ChannelId,
+    threadId: string,
+    content: DeliveryContent
+  ): Promise<DeliveryResult> {
+    const channel = this.registry.get(platform);
+    return this._withChannelLock(platform, async () => {
+      const check = await this._prepareChannel(channel);
+      if (check) return check;
+      if (!channel || !channel.sendThreadMessage) {
+        return {
+          success: false,
+          actualFormat: 'none',
+          error: '通道不支持话题回复',
+          durationMs: 0,
+          fallbackSteps: [],
+        };
+      }
+
+      const otel = getOTelTracing();
+      const span = otel.startSpan('delivery.send', {
+        'delivery.platform': String(platform),
+        'delivery.threadId': threadId,
+        'delivery.format': content.format,
+      });
+      const startTime = Date.now();
+      try {
+        const text =
+          content.format === 'interactive'
+            ? content.fallbackText
+            : content.content;
+        const ok = await channel.sendThreadMessage(
+          channel.homeChannelId || '',
+          threadId,
+          text
+        );
+        span.setAttributes({ 'delivery.success': ok });
+        otel.endSpan(span, ok ? SpanStatusCode.OK : SpanStatusCode.ERROR);
+        recordDeliverySend(String(platform), ok);
+        recordDeliverySendLatency(String(platform), Date.now() - startTime);
+        return {
+          success: ok,
+          actualFormat:
+            content.format === 'interactive' ? 'text' : content.format,
+          durationMs: Date.now() - startTime,
+          fallbackSteps: [],
+        };
+      } catch (err) {
+        otel.recordError(
+          span,
+          err instanceof Error ? err : new Error(String(err))
+        );
+        otel.endSpan(span, SpanStatusCode.ERROR);
+        recordDeliverySend(String(platform), false);
+        recordDeliverySendLatency(String(platform), Date.now() - startTime);
+        return {
+          success: false,
+          actualFormat: 'none',
+          error: String(err),
+          durationMs: Date.now() - startTime,
+          fallbackSteps: [],
+        };
+      }
+    });
+  }
+
   async deliverLocal(content: DeliveryContent): Promise<DeliveryResult> {
     const text =
       content.format === 'interactive' ? content.fallbackText : content.content;
@@ -288,7 +374,9 @@ export class DeliveryRouter {
     let totalFailed = 0;
 
     for (const ch of enabledChannels) {
-      const target = new DeliveryTarget(ch.name as ChannelId, 'broadcast');
+      // 2026-12-09：与旧 `ChannelRegistry.broadcast()` 同义 —— 目标 chatId 为空串
+      // （各通道按“主页/默认频道”解释），而不是字面量 'broadcast'。
+      const target = new DeliveryTarget(ch.name as ChannelId, '');
       const result = await this.deliverToTarget(target, content);
       results.push({ channelId: ch.name, ...result });
       if (result.success) totalSuccess++;

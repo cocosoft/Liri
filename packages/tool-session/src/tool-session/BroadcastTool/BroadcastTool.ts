@@ -9,7 +9,8 @@ import type {
   ToolUseContext,
   ToolParam,
 } from '@openliri/infra/utils/toolContract';
-import { channelRegistry } from '@modules/channels';
+import { channelRegistry, getDeliveryRouter } from '@modules/channels';
+import type { ChannelId } from '@modules/channels';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:BroadcastTool:BroadcastTool');
@@ -129,7 +130,13 @@ export class BroadcastTool extends BaseTool {
               output: `Channel '${channel}' not found`,
             };
           }
-          const ok = await ch.sendMessage('', message);
+          const ok = (
+            await getDeliveryRouter().deliverToOrigin(
+              channel as ChannelId,
+              '',
+              { format: 'text', content: message }
+            )
+          ).success;
           return {
             success: ok,
             data: { channel, sent: ok },
@@ -138,7 +145,15 @@ export class BroadcastTool extends BaseTool {
         }
 
         case 'broadcast': {
-          const results = await channelRegistry.broadcast(message);
+          // 2026-12-09：统一走 DeliveryRouter（降级 / per-channel 锁 / OTel / 投递指标）
+          const batch = await getDeliveryRouter().broadcast({
+            format: 'text',
+            content: message,
+          });
+          const results = batch.results.map((r) => ({
+            channel: r.channelId,
+            success: r.success,
+          }));
           const successCount = results.filter((r) => r.success).length;
           return {
             success: successCount > 0,
@@ -154,7 +169,12 @@ export class BroadcastTool extends BaseTool {
               output: 'channel is required for home action',
             };
           }
-          const ok = await channelRegistry.sendToHomeChannel(channel, message);
+          const ok = (
+            await getDeliveryRouter().deliverToHome(channel as ChannelId, {
+              format: 'text',
+              content: message,
+            })
+          ).success;
           return {
             success: ok,
             data: { channel, sent: ok },
@@ -175,11 +195,13 @@ export class BroadcastTool extends BaseTool {
               output: 'threadId is required for thread action',
             };
           }
-          const ok = await channelRegistry.sendThreadReply(
-            channel,
-            threadId,
-            message
-          );
+          const ok = (
+            await getDeliveryRouter().deliverToThread(
+              channel as ChannelId,
+              threadId,
+              { format: 'text', content: message }
+            )
+          ).success;
           return {
             success: ok,
             data: { channel, threadId, sent: ok },

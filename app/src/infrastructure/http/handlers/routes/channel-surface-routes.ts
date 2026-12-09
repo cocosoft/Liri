@@ -6,6 +6,8 @@
  * 精确路径（mobile 配对 / schema / health / metrics / monitor / trace）必须排在通配之前。
  */
 import type { RouteDispatchArgs } from './route-dispatch-types';
+import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
+import { SpanStatusCode } from '@opentelemetry/api';
 import {
   handleApplyChannelConfig,
   handleChannelHealth,
@@ -42,6 +44,43 @@ import {
 
 /** 通道面总入口（顺序即语义，勿调换） */
 export async function dispatchChannelSurfaceRoutes(
+  args: RouteDispatchArgs
+): Promise<boolean> {
+  const { res, method, url } = args;
+  // 2026-12-09：通道 HTTP 面此前无 span（webhook/CRUD/监视/投递查询/重投全不可观测）。
+  // SSE 长连接（monitor/inbound stream）不建顶层 span：其生命周期由连接本身决定，
+  // 建 span 会在客户端断开前长期悬挂。
+  const isChannelPath =
+    url.startsWith('/v1/channels') || url.startsWith('/v1/wechat/cli-status');
+  const isSseStream =
+    url.startsWith('/v1/channels/monitor/stream') ||
+    url.startsWith('/v1/channels/inbound/stream');
+  if (!isChannelPath || isSseStream) {
+    return dispatchChannelSurfaceRoutesInner(args);
+  }
+
+  const otel = getOTelTracing();
+  const span = otel.startSpan('channel.http', {
+    'http.method': method,
+    'http.route': url.split('?')[0],
+  });
+  try {
+    const handled = await dispatchChannelSurfaceRoutesInner(args);
+    span.setAttribute('http.handled', handled);
+    span.setAttribute('http.status_code', res.statusCode ?? 0);
+    otel.endSpan(span, SpanStatusCode.OK);
+    return handled;
+  } catch (err) {
+    otel.endSpan(
+      span,
+      SpanStatusCode.ERROR,
+      err instanceof Error ? err.message : String(err)
+    );
+    throw err;
+  }
+}
+
+async function dispatchChannelSurfaceRoutesInner(
   args: RouteDispatchArgs
 ): Promise<boolean> {
   const { req, res, method, url, handlerCtx, broadcastEvent } = args;

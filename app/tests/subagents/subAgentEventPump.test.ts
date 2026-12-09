@@ -14,7 +14,7 @@ import {
   SubAgentEventPump,
   SUBAGENT_HEARTBEAT_TIMEOUT_MS,
   type SubAgentStatusEvent,
-} from '../../src/subagents/SubAgentEventPump';
+} from '@modules/subagent/SubAgentEventPump';
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));

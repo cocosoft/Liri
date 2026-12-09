@@ -70,7 +70,7 @@ import type { TAORLoopDeps } from '@modules/query';
 import { VerifierAgent, createVerifierAgent } from '@modules/query';
 import type { VerificationResult } from '@modules/query';
 // 13-P0-2（2026-10-05）：验收标准结构化（存档回填时由文本重派生）
-import { parseSuccessCriteria } from '@modules/tasks/successCriteria';
+import { parseSuccessCriteria } from '@shared/utils/successCriteria';
 import { FileLockManager, fileLockManager } from './FileLockManager.js';
 import { inboxManager } from '@openliri/service/runtime/InboxManager';
 import {
@@ -78,7 +78,7 @@ import {
   readPdcaCheckpoint,
 } from './PdcaWorkItemBridge';
 import type { PdcaPhase } from '@modules/tasks/phases';
-import { findUnprovableCriteria } from '@modules/tasks/successCriteria';
+import { findUnprovableCriteria } from '@shared/utils/successCriteria';
 import { getToolRegistry, buildToolDefinitions } from '../tools/index.js';
 import type { ToolUseContext } from '../tools/types/Tool.js';
 

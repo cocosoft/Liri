@@ -21,7 +21,7 @@ import type { Skill } from '@modules/skills/types';
 import { BaseThirdPartyAdapter } from './BaseThirdPartyAdapter';
 import type { ThirdPartySkillSearchResult } from './ThirdPartySkillAdapter';
 import type { InstalledThirdPartySkill, ThirdPartySkillMeta } from './types';
-import { checkSsrf } from '@modules/tools';
+import { checkSsrf } from '@openliri/tool-web';
 
 const logger = getLogger('skills:remoteHubAdapter');
 

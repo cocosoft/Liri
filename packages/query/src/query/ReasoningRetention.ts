@@ -27,7 +27,7 @@
  *
  */
 
-import type { RepairChatMessage as ChatMessage } from '@modules/tools';
+import type { ChatMessage } from '@modules/tool/ToolCallRepairTypes';
 
 /** 推理清理结果 */
 export interface ReasoningPruneResult {

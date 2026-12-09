@@ -28,7 +28,7 @@
  * 借鉴: DeepSeek-Reasonix src/repair/truncation.ts
  */
 
-import type { TruncationRepairResult } from './types';
+import type { TruncationRepairResult } from '@modules/tool/ToolCallRepairTypes';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';

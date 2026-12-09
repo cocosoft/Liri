@@ -20,7 +20,7 @@ import { SpanStatusCode } from '@opentelemetry/api';
 import {
   findFormOnlyCriteria,
   findUnprovableCriteria,
-} from '@modules/tasks/successCriteria';
+} from '@shared/utils/successCriteria';
 import {
   AppError,
   ErrorCategory,

@@ -916,6 +916,17 @@ export async function registerAllSpis(
     });
   }
 
+  // ---- tool-agent 角色存储端口（2026-12-10，工具层 P0 止血）----
+  // `AgentTool` 过去动态 import app 的 `AgentRoleStore`；改为组合根推送注入，
+  // 包内不再反向依赖 app/src。
+  {
+    const { registerAgentRoleStoreProvider } =
+      await import('@openliri/tool-agent/AgentTool/agentRolePort');
+    const { getAgentRoleStore } =
+      await import('@modules/workspace/AgentRoleStore');
+    registerAgentRoleStoreProvider(() => getAgentRoleStore());
+  }
+
   // ---- evals 默认对话端口（2026-12-01，packages 独立化 P2）----
   // `packages/evals` 的默认对话实现需要 `@modules/ai` ⇒ 已上移到 app 组合根
   // （`app/src/evals/adversarialChatImpl.ts`），此处推送注入；评测 CLI 独立进程由

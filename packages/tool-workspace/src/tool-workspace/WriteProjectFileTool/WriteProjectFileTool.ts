@@ -28,8 +28,10 @@ import {
   resolveIsolatedFileTarget,
   type IsolatedFileTarget,
 } from '../utils/isolatedFileIo';
-import { createProjectStore } from '@modules/workspace/ProjectStore';
-import { WorkItemStore } from '@modules/workspace/WorkItemStore';
+import {
+  getProjectWorkspacePorts,
+  type ProjectStoreLike,
+} from '@modules/project/projectWorkspacePorts';
 import {
   writeFileSync,
   existsSync,
@@ -70,13 +72,11 @@ function isDeliverablePath(relativePath: string): boolean {
 // 避免"首个子系统用旧目录建好单例后，后续指向新目录的读取看不到项目"。
 // 生产环境 dir 恒定 ⇒ 行为等价；测试用临时目录隔离时才有区别。）
 let _storesDir: string | null = null;
-let _workItemStore: WorkItemStore | null = null;
-let _projectStore: ReturnType<typeof createProjectStore> | null = null;
+let _projectStore: ProjectStoreLike | null = null;
 function getStores() {
   const dataDir = resolveDataDir();
-  if (!_workItemStore || !_projectStore || _storesDir !== dataDir) {
-    _workItemStore = new WorkItemStore(dataDir);
-    _projectStore = createProjectStore(dataDir, _workItemStore);
+  if (!_projectStore || _storesDir !== dataDir) {
+    _projectStore = getProjectWorkspacePorts().createProjectStore(dataDir);
     _storesDir = dataDir;
   }
   return { projectStore: _projectStore };

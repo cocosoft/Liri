@@ -7,7 +7,9 @@
  */
 
 import { registerProjectWorkspacePorts } from '@modules/project/projectWorkspacePorts';
+import { registerAgentRoleStoreProvider } from '@openliri/tool-agent/AgentTool/agentRolePort';
 import { ProjectItemStore } from '@modules/workspace/ProjectItemStore';
+import { getAgentRoleStore } from '@modules/workspace/AgentRoleStore';
 import { createProjectStore } from '@modules/workspace/ProjectStore.js';
 import { WorkItemStore } from '@modules/workspace/WorkItemStore.js';
 
@@ -17,3 +19,6 @@ registerProjectWorkspacePorts({
   createProjectStore: (dataDir) =>
     createProjectStore(dataDir, new WorkItemStore(dataDir)),
 });
+
+// 2026-12-10（P0）：tool-agent 的 AgentRoleStore 端口，与生产同一映射
+registerAgentRoleStoreProvider(() => getAgentRoleStore());

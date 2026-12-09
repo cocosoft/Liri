@@ -117,11 +117,6 @@ export {
   createMessageService,
 } from './services/MessageService';
 export type { MessageService } from './services/MessageService';
-export { ImageDownloader, imageDownloader } from './services/ImageDownloader';
-export type {
-  ImageDownloadResult,
-  ImageDownloadConfig,
-} from './services/ImageDownloader';
 export { computeUnifiedDiff } from './utils/unifiedDiff';
 export type { FileDiffResult } from './utils/unifiedDiff';
 // 2026-10-01（子批 C 第 19 条 `infrastructure -> chat` 收口）：实现已**下沉** `utils/chatBlocks.ts`(infra)

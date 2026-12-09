@@ -29,7 +29,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import type { RepairChatMessage as ChatMessage } from '@modules/tools';
+import type { ChatMessage } from '@modules/tool/ToolCallRepairTypes';
 import { healLoadedMessages } from './healing';
 import { looksLikeCompleteJson } from './shrink';
 import { estimateMessagesTokens } from '@modules/ai';

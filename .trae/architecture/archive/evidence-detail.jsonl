@@ -2108,7 +2108,7 @@
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#6","i":0,"c":"packages/tool-web/src/tool-web/web/WebToolProvider.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#7","i":0,"c":"packages/service/src/services/voice/services/streamSTTProvider.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#8","i":0,"c":"app/src/cli/updater/GitHubReleaseFetcher.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#9","i":0,"c":"app/src/chat/services/ImageDownloader.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#9","i":0,"c":"packages/tool-media/src/tool-media/ImageDownloader.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#10","i":0,"c":"packages/skills/src/skills/loaders/adapter/clawhub/ClawHubAPIClient.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#11","i":0,"c":"packages/knowledge/src/knowledge/datasource/RSSConnector.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#12","i":0,"c":"packages/mcp/src/mcp/marketplace/adapters/SmitheryRegistryAdapter.ts"}
@@ -2546,7 +2546,7 @@
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"notes","i":1,"c":"maxDelayMs`/`maxRetries`），标准真源 = `utils/withRetry.ts` 的 `DEFAULT_RETRY_CONFIG`（该文件自述「项目标准重试实现……所有模块应优先使用本模块的 withRetry」）；② **Bridge API 退避**（`BackoffConfig`：`initialMs`/`maxMs`/`"}
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"notes","i":2,"c":"multiplier`/`maxRetries`），唯一真源 = `bridge/types/BridgeApiTypes.ts` 的 `DEFAULT_BACKOFF_CONFIG`。**本轮落地（全部零行为变化）**：① **删同值副本** —— `bridge/api/BridgeApi.ts` 原先自带 `interface "}
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"notes","i":3,"c":"BackoffConfig` + `const DEFAULT_BACKOFF_CONFIG`（与唯一真源**逐字同值**：1000/30000/2/5）⇒ 改为从 `../types/BridgeApiTypes` 引用（`BridgeApiClient.ts` 早已如此引用）；② **消费点改引用真源** —— `"}
-{"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"notes","i":4,"c":"ai/services/aiService.ts`（两处 `maxRetries: 3`）· `agent/harness/index.ts`（`config.maxRetries ?? 3`）· `chat/services/ImageDownloader.ts`（`envInt('IMAGE_DOWNLOAD_MAX_RETRIES', 3)`）⇒ 一律"}
+{"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"notes","i":4,"c":"ai/services/aiService.ts`（两处 `maxRetries: 3`）· `agent/harness/index.ts`（`config.maxRetries ?? 3`）· `tool-media/src/tool-media/ImageDownloader.ts`（`envInt('IMAGE_DOWNLOAD_MAX_RETRIES', 3)`）⇒ 一律"}
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"notes","i":5,"c":"改 `DEFAULT_RETRY_CONFIG.maxRetries`（**同值 3**）。**同族变体（形状不同 ⇒ 未合并，登记）**：`query/withRetry.ts`（多 `jitterFactor`，文件自述「已知变体（待合并）」）· `ai/providers/BaseAIProvider.ts`（用 `baseDelayMs` 而非 `"}
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"notes","i":6,"c":"initialDelayMs`）· `streaming/IncrementalRetry.ts`（`IncrementalRetryConfig`）。**有意/待裁定的值差异（登记并钉住）**：Bridge `maxRetries` **5** vs 标准 3 · `BridgeMain.DEFAULT_BACKOFF` 与 `"}
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"notes","i":7,"c":"PollManager.DEFAULT_BACKOFF`（同形态）的 `generalInitialMs` **500 vs 1000**、`generalCapMs` **30000 vs 60000** · `SmartToolIntegrator` `maxRetries = 2` · `ImageDownloader` 退避基准 **2000ms**"}
@@ -2556,7 +2556,7 @@
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"code#0","i":0,"c":"packages/service/src/bridge/api/BridgeApi.ts"}
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"code#1","i":0,"c":"app/src/ai/services/aiService.ts"}
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"code#2","i":0,"c":"app/src/agent/harness/index.ts"}
-{"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"code#3","i":0,"c":"app/src/chat/services/ImageDownloader.ts"}
+{"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"code#3","i":0,"c":"packages/tool-media/src/tool-media/ImageDownloader.ts"}
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"tests#0","i":0,"c":"app/tests/utils/backoffDefaults.test.ts"}
 {"id":"HARDCODE-HDP1-2-A9-LOCALE-TZ","k":"title","i":0,"c":"硬编码治理 `HD-P1-2` **A9（客户端片）**：语言/时区**统一引用真源** —— 新增客户端真源 `constants/locale.ts` + 导出 `currentLocale()`，**38 处**写死点接回真源（`toLocale*(\"zh-CN\")` → `currentLocale()`；`|| \"Asia/Shanghai\"` →"}
 {"id":"HARDCODE-HDP1-2-A9-LOCALE-TZ","k":"title","i":1,"c":" `DEFAULT_TIMEZONE`）"}
@@ -3783,11 +3783,11 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"title","i":0,"c":"硬编码治理 · 「同名常量」B5-2 第四十八项：`DEFAULT_CACHE_TTL_MS` **2 处同名消歧**（异值异域：图片下载 24h / 市场 1h；取值一字未改）"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §8（同名常量）+ CS01/CS05（归一化 / 根因优先）+ 同值同事实 ⇒ 合一 / 异值异域 ⇒ 按域消歧的定性标准"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"reopenWhen","i":0,"c":"① 承接 **B5-2 续项**（消歧/合一队列；同节下一键 `CACHE_MAX_SIZE` 同为异值异域待处理）；② 任一文件重新出现 `const DEFAULT_CACHE_TTL_MS =` ⇒ 守卫（第 64 例）或棘轮阻断；③ 若未来两域收敛为共享缓存策略层，可再评估合一；④ 本次为**异值异域消歧**（非合一）：`"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"reopenWhen","i":1,"c":"chat/services/ImageDownloader.ts` 为图片下载缓存 TTL（默认 24h，env `IMAGE_DOWNLOAD_CACHE_TTL_MS` 可覆盖）⇒ 改名 `IMAGE_DOWNLOAD_CACHE_TTL_MS`；`plugins/marketplace/PluginMarketplace.ts` 为市场元数据缓存 "}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"reopenWhen","i":1,"c":"tool-media/src/tool-media/ImageDownloader.ts` 为图片下载缓存 TTL（默认 24h，env `IMAGE_DOWNLOAD_CACHE_TTL_MS` 可覆盖）⇒ 改名 `IMAGE_DOWNLOAD_CACHE_TTL_MS`；`plugins/marketplace/PluginMarketplace.ts` 为市场元数据缓存 "}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"reopenWhen","i":2,"c":"TTL（1h）⇒ 改名 `MARKETPLACE_CACHE_TTL_MS`。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"notes","i":0,"c":"**自证**：app typecheck 0（三 tsconfig 全绿）· 守卫第 64 例（chat 侧无裸定义 + envInt 真源 + env 键名 + 使用点；plugins 侧无裸定义 + 取值钉住 + 使用点）64 pass / 596 expect · `lint:consts` 重新播种基线：`同名常量"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"notes","i":1,"c":":DEFAULT_CACHE_TTL_MS` **2→0**（207→206 键），且可下调键仅此一个（无意外新增）· 门禁族 6 把 exit 0（含 drift）· 两处均文件内私有，改名后取值与行为零变化；plugins 侧 3 处使用点（348/404 与 408）缩进不同，第二处需单独替换（首轮 replace_all 漏一行，已补）。"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"code#0","i":0,"c":"app/src/chat/services/ImageDownloader.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"code#0","i":0,"c":"packages/tool-media/src/tool-media/ImageDownloader.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"code#1","i":0,"c":"packages/plugins/src/plugins/marketplace/PluginMarketplace.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"code#2","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-48-DEFAULT-CACHE-TTL-MS","k":"code#3","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}

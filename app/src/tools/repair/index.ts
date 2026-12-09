@@ -42,7 +42,7 @@ import type {
   ScavengeOptions,
   RepairConfig,
   RepairResult,
-} from './types';
+} from '@modules/tool/ToolCallRepairTypes';
 
 const logger = getLogger('tools:repair');
 
@@ -235,4 +235,4 @@ export type {
   FlattenDecision,
   RepairConfig,
   RepairResult,
-} from './types';
+} from '@modules/tool/ToolCallRepairTypes';

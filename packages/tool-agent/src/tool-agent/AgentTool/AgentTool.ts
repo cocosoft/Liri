@@ -43,6 +43,7 @@ import {
   type AgentDescriptorResult,
 } from './AgentDescriptorResolver';
 import { getAgentRunStore } from './AgentRunStore';
+import { getAgentRoleStorePort } from './agentRolePort';
 // 接线期③ ③-A（2026-09-24）：未完成 run 的失败归因类型（随台账落盘）
 import type { AgentRunAttribution } from './runAttribution';
 import { isSpawnPaused, getSpawnPauseState } from './spawnPause';
@@ -137,9 +138,7 @@ export function resetAgentToolManager(): void {
  */
 export async function refreshAvailableSubagentTypeNames(): Promise<void> {
   try {
-    const { getAgentRoleStore } =
-      await import('@modules/workspace/AgentRoleStore');
-    const store = getAgentRoleStore();
+    const store = getAgentRoleStorePort();
     await store.init();
     const roles = await store.listEnabled();
     setEnabledRoleNames(roles.map((role) => role.agentId));
@@ -499,15 +498,13 @@ export class AgentTool implements Tool {
     subagentType?: string;
     baseSystemPrompt: string;
   }): Promise<AgentDescriptorResult> {
-    const { getAgentRoleStore } =
-      await import('@modules/workspace/AgentRoleStore');
     return resolveDescriptorChain({
       subagentType: params.subagentType,
       baseSystemPrompt: params.baseSystemPrompt,
       deps: {
         // T7：取数走存储层的**三态**入口 —— 启用判定收敛在存储层，解析链不再自建判定
         getRole: async (key) => {
-          const store = getAgentRoleStore();
+          const store = getAgentRoleStorePort();
           await store.init();
           return await store.resolveForDelegation(key);
         },

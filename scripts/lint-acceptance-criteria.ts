@@ -38,8 +38,8 @@ import { fileURLToPath } from 'node:url';
 import {
   FORM_ONLY_CRITERIA_PATTERNS,
   findFormOnlyCriteria,
-  // P2（2026-10-28）：验收标准（任务语义）已从内核迁至 app 的 tasks 模块
-} from '../app/src/tasks/successCriteria';
+  // 2026-12-10（P0）：验收标准（任务语义）已迁至 shared 纯函数模块
+} from '../shared/utils/successCriteria';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SPECS_DIR = resolve(HERE, '..', '.trae', 'specs');

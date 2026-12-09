@@ -28,7 +28,10 @@
  * 借鉴: DeepSeek-Reasonix src/repair/flatten.ts
  */
 
-import type { JSONSchema, FlattenDecision } from './types';
+import type {
+  JSONSchema,
+  FlattenDecision,
+} from '@modules/tool/ToolCallRepairTypes';
 
 /**
  * 分析 schema 是否需要展平

@@ -319,7 +319,7 @@ export class SubAgentEngine {
     let eventPumpStarted = false;
     try {
       const { getSubAgentEventPump } =
-        await import('@modules/subagents/SubAgentEventPump');
+        await import('@modules/subagent/SubAgentEventPump');
       const pump = getSubAgentEventPump();
       pump.register(agentId);
       // A 修复（2026-08-27）：start 幂等（内部先 stop 再启动），去掉私有字段字符串索引 hack
@@ -405,7 +405,7 @@ export class SubAgentEngine {
           if (eventPumpStarted) {
             try {
               const { getSubAgentEventPump } =
-                await import('@modules/subagents/SubAgentEventPump');
+                await import('@modules/subagent/SubAgentEventPump');
               getSubAgentEventPump().heartbeat(agentId, count);
             } catch (err) {
               handleError(err, {
@@ -516,7 +516,7 @@ export class SubAgentEngine {
         if (eventPumpStarted) {
           try {
             const { getSubAgentEventPump } =
-              await import('@modules/subagents/SubAgentEventPump');
+              await import('@modules/subagent/SubAgentEventPump');
             getSubAgentEventPump().complete(agentId);
             getSubAgentEventPump().unregister(agentId);
           } catch (err) {
@@ -547,7 +547,7 @@ export class SubAgentEngine {
       if (eventPumpStarted) {
         try {
           const { getSubAgentEventPump } =
-            await import('@modules/subagents/SubAgentEventPump');
+            await import('@modules/subagent/SubAgentEventPump');
           getSubAgentEventPump().fail(agentId);
           getSubAgentEventPump().unregister(agentId);
         } catch (err) {
@@ -599,7 +599,7 @@ export class SubAgentEngine {
       if (eventPumpStarted) {
         try {
           const { getSubAgentEventPump } =
-            await import('@modules/subagents/SubAgentEventPump');
+            await import('@modules/subagent/SubAgentEventPump');
           getSubAgentEventPump().fail(agentId);
           getSubAgentEventPump().unregister(agentId);
         } catch (err) {

@@ -31,7 +31,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { buildUserAgent } from '@openliri/infra/constants';
 import type { ThirdPartySkillSearchResult } from '../ThirdPartySkillAdapter';
 import type { ClawHubSkillMeta } from './ClawHubMeta';
-import { checkSsrf } from '@modules/tools';
+import { checkSsrf } from '@openliri/tool-web';
 
 const logger = getLogger('skills:clawHubApi');
 

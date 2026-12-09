@@ -30,7 +30,7 @@ import { RouteKey } from '@modules/ai';
 import { imageSanitizationPolicy } from '@openliri/infra/security';
 import { KnowledgeBaseWriter } from '@openliri/knowledge/KnowledgeBaseWriter';
 import { WorkerGuard } from '@modules/ai';
-import { imageDownloader } from '@modules/chat';
+import { imageDownloader } from './ImageDownloader';
 import { isMediaSidecarEnabled } from '@modules/tools/sidecar/mediaSidecarLifecycle';
 import {
   createL2WorkerJobPort,

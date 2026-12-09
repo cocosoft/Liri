@@ -367,6 +367,8 @@ export const ENDPOINTS = {
     messagesTraceHistory: "/v1/channels/messages/trace/history",
     deliveriesTraceHistory: "/v1/channels/deliveries/trace/history",
     deliveriesDeadletters: "/v1/channels/deliveries/deadletters",
+    deliveriesDeadletterReplay: (id: string) =>
+      `/v1/channels/deliveries/deadletters/${encodeURIComponent(id)}/replay`,
     deliveriesStats: "/v1/channels/deliveries/stats",
     schema: "/v1/channels/schema",
     configApply: "/v1/channels/config/apply",

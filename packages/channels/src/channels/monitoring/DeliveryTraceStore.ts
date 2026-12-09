@@ -40,6 +40,10 @@ const logger = getLogger('channels:monitoring:delivery-trace-store');
 
 export const DELIVERY_TRACES_TABLE = 'channel_delivery_traces';
 export const DELIVERY_DEADLETTER_TABLE = 'channel_delivery_deadletter';
+/** 失败投递的完整内容快照（仅失败；供人工重投） */
+export const DELIVERY_PAYLOADS_TABLE = 'channel_delivery_payloads';
+/** 死信重投占位/完成记录（防并发重复发送） */
+export const DELIVERY_REPLAYS_TABLE = 'channel_delivery_replays';
 
 /** 保留窗口（7 天）与行数上限（5000）—— 与入站轨迹同口径 */
 export const DELIVERY_TRACE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -59,6 +63,25 @@ export const DELIVERY_TRACE_STATUS = {
 export type DeliveryTraceStatus =
   (typeof DELIVERY_TRACE_STATUS)[keyof typeof DELIVERY_TRACE_STATUS];
 
+/** 失败投递的完整内容快照（仅失败时落盘，供人工重投；不写入成功投递） */
+export type DeliveryPayload =
+  | { format: 'text' | 'markdown'; content: string }
+  | {
+      format: 'interactive';
+      card: Record<string, unknown>;
+      fallbackText: string;
+    };
+
+/** 死信可重投性判定（单一事实源；前端只展示服务端结论） */
+export interface DeliveryReplayability {
+  replayable: boolean;
+  reason?:
+    | 'no_payload'
+    | 'ambiguous'
+    | 'tenant_unsupported'
+    | 'already_replayed';
+}
+
 /** 写入一条终态投递轨迹（`deliveryId` 缺省自动生成） */
 export interface DeliveryTraceInput {
   deliveryId?: string;
@@ -72,12 +95,16 @@ export interface DeliveryTraceInput {
   actualFormat: string;
   status: DeliveryTraceStatus;
   error?: string;
+  /** 不确定态（可能已送达）：重投会重复发送，必须显式标记而非靠错误文案判断 */
+  ambiguous?: boolean;
   durationMs: number;
   fallbackSteps?: string[];
   startedAtMs: number;
   finishedAtMs?: number;
   /** 内容预览（存储层统一截断到 `DELIVERY_PREVIEW_MAX`） */
   contentPreview?: string;
+  /** 失败时的完整内容快照（仅 status=failed 且提供时落盘） */
+  payload?: DeliveryPayload;
 }
 
 /** 读取到的轨迹行 */
@@ -139,6 +166,12 @@ export interface DeliveryDeadLetter {
   contentPreview: string;
   attempts: number;
   createdAtMs: number;
+  /** 已重投时间（无 ⇒ 未重投） */
+  replayedAtMs?: number;
+  /** 是否可重投（服务端统一判定） */
+  replayable: boolean;
+  /** 不可重投原因（`replayable=false` 时给出） */
+  replayBlockedReason?: DeliveryReplayability['reason'];
 }
 
 /** 统计查询条件（只读聚合） */
@@ -208,6 +241,42 @@ interface DeadLetterRow {
   content_preview: string;
   attempts: number;
   created_at: number;
+  /** LEFT JOIN payloads：有快照 ⇒ 非 null */
+  payload_id: string | null;
+  /** 不确定态（可能已送达）标记 */
+  ambiguous: number | null;
+  /** LEFT JOIN replays：已重投 ⇒ 非 null */
+  replayed_at: number | null;
+}
+
+interface PayloadRow {
+  delivery_id: string;
+  format: string;
+  payload_json: string;
+  ambiguous: number;
+  created_at: number;
+}
+
+/** 死信可重投性判定（单一事实源） */
+export function resolveReplayability(dead: {
+  ownerKey?: string;
+  replayedAtMs?: number;
+  hasPayload: boolean;
+  ambiguous: boolean;
+}): DeliveryReplayability {
+  if (dead.replayedAtMs !== undefined) {
+    return { replayable: false, reason: 'already_replayed' };
+  }
+  if (!dead.hasPayload) {
+    return { replayable: false, reason: 'no_payload' };
+  }
+  if (dead.ambiguous) {
+    return { replayable: false, reason: 'ambiguous' };
+  }
+  if (dead.ownerKey) {
+    return { replayable: false, reason: 'tenant_unsupported' };
+  }
+  return { replayable: true };
 }
 
 /** 进程内自增序号：与毫秒时间戳组合成投递 ID（同毫秒并发不冲突） */
@@ -313,6 +382,31 @@ export class DeliveryTraceStore {
       `CREATE INDEX IF NOT EXISTS idx_chdd_channel_created
        ON ${DELIVERY_DEADLETTER_TABLE} (channel, created_at)`
     );
+    // 失败内容快照（仅失败；与死信同 delivery_id）
+    await this.run(
+      `CREATE TABLE IF NOT EXISTS ${DELIVERY_PAYLOADS_TABLE} (
+        delivery_id  TEXT PRIMARY KEY,
+        format       TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        ambiguous    INTEGER NOT NULL DEFAULT 0,
+        created_at   INTEGER NOT NULL
+      )`
+    );
+    await this.run(
+      `CREATE INDEX IF NOT EXISTS idx_chdp_created
+       ON ${DELIVERY_PAYLOADS_TABLE} (created_at)`
+    );
+    // 重投占位/完成记录（PK = 原 delivery_id ⇒ 天然防重复）
+    await this.run(
+      `CREATE TABLE IF NOT EXISTS ${DELIVERY_REPLAYS_TABLE} (
+        delivery_id TEXT PRIMARY KEY,
+        replayed_at INTEGER NOT NULL
+      )`
+    );
+    await this.run(
+      `CREATE INDEX IF NOT EXISTS idx_chdr_replayed
+       ON ${DELIVERY_REPLAYS_TABLE} (replayed_at)`
+    );
     // 启动即裁剪一次；此后每 6h 一次（unref ⇒ 不阻止进程退出）
     // 注意：这里**不能**调 `this.prune()`（它会 await `init()`，而本函数正处在 init 中 ⇒ 死锁）
     await this.pruneRows(Date.now()).catch((err) => {
@@ -399,6 +493,24 @@ export class DeliveryTraceStore {
           trace.finishedAtMs ?? trace.startedAtMs,
         ]
       );
+
+      if (trace.payload) {
+        await this.run(
+          `INSERT INTO ${DELIVERY_PAYLOADS_TABLE}
+            (delivery_id, format, payload_json, ambiguous, created_at)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(delivery_id) DO UPDATE SET
+             payload_json = excluded.payload_json,
+             ambiguous = excluded.ambiguous`,
+          [
+            deliveryId,
+            trace.payload.format,
+            JSON.stringify(trace.payload),
+            trace.ambiguous ? 1 : 0,
+            trace.finishedAtMs ?? trace.startedAtMs,
+          ]
+        );
+      }
     }
   }
 
@@ -465,7 +577,7 @@ export class DeliveryTraceStore {
     return { traces, total: total?.cnt ?? 0, nextCursor };
   }
 
-  /** 死信列表（`created_at DESC`） */
+  /** 死信列表（`created_at DESC`；联表带出快照/重投状态） */
   async deadLetters(
     query: DeliveryDeadLetterQuery = {}
   ): Promise<DeliveryDeadLetter[]> {
@@ -475,27 +587,111 @@ export class DeliveryTraceStore {
     const values: (string | number)[] = [];
 
     if (query.channel) {
-      conditions.push('channel = ?');
+      conditions.push('d.channel = ?');
       values.push(query.channel);
     }
     if (query.fromMs !== undefined) {
-      conditions.push('created_at >= ?');
+      conditions.push('d.created_at >= ?');
       values.push(query.fromMs);
     }
     if (query.toMs !== undefined) {
-      conditions.push('created_at <= ?');
+      conditions.push('d.created_at <= ?');
       values.push(query.toMs);
     }
 
     const where =
       conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const rows = await this.all<DeadLetterRow>(
-      `SELECT * FROM ${DELIVERY_DEADLETTER_TABLE} ${where}
-       ORDER BY created_at DESC, delivery_id DESC
+      `SELECT d.*, p.delivery_id AS payload_id, p.ambiguous AS ambiguous,
+              r.replayed_at AS replayed_at
+       FROM ${DELIVERY_DEADLETTER_TABLE} d
+       LEFT JOIN ${DELIVERY_PAYLOADS_TABLE} p ON p.delivery_id = d.delivery_id
+       LEFT JOIN ${DELIVERY_REPLAYS_TABLE} r ON r.delivery_id = d.delivery_id
+       ${where}
+       ORDER BY d.created_at DESC, d.delivery_id DESC
        LIMIT ?`,
       [...values, limit]
     );
     return rows.map((row) => this.toDeadLetter(row));
+  }
+
+  /** 按 deliveryId 查轨迹（重投需要目标 chat/thread） */
+  async findTrace(deliveryId: string): Promise<DeliveryTrace | undefined> {
+    await this.init();
+    const row = await this.get<TraceRow>(
+      `SELECT * FROM ${DELIVERY_TRACES_TABLE} WHERE delivery_id = ?`,
+      [deliveryId]
+    );
+    return row ? this.toTrace(row) : undefined;
+  }
+
+  /** 读取失败内容快照（含不确定态标记）；缺失/损坏 ⇒ undefined */
+  async getPayload(
+    deliveryId: string
+  ): Promise<{ payload: DeliveryPayload; ambiguous: boolean } | undefined> {
+    await this.init();
+    const row = await this.get<PayloadRow>(
+      `SELECT * FROM ${DELIVERY_PAYLOADS_TABLE} WHERE delivery_id = ?`,
+      [deliveryId]
+    );
+    if (!row) return undefined;
+    try {
+      return {
+        payload: JSON.parse(row.payload_json) as DeliveryPayload,
+        ambiguous: row.ambiguous === 1,
+      };
+    } catch (err) {
+      // @ignore-catch 单行 JSON 损坏 ⇒ 按"无快照"处理（不可重投，不臆造内容）
+      logger.warn('出站内容快照解析失败（按无快照处理）', {
+        deliveryId,
+        error: String(err),
+      });
+      return undefined;
+    }
+  }
+
+  /** 读取重投时间（已重投 ⇒ epoch ms；未重投 ⇒ undefined） */
+  async getReplayTime(deliveryId: string): Promise<number | undefined> {
+    await this.init();
+    const row = await this.get<{ replayed_at: number }>(
+      `SELECT replayed_at FROM ${DELIVERY_REPLAYS_TABLE} WHERE delivery_id = ?`,
+      [deliveryId]
+    );
+    return row?.replayed_at;
+  }
+
+  /**
+   * 抢占重投（原子防并发）：同一 `delivery_id` 仅第一个请求成功。
+   *
+   * 返回 `true` = 抢到（可发送）；`false` = 已被其他请求占用/已重投。
+   */
+  async claimReplay(deliveryId: string, now: number): Promise<boolean> {
+    await this.init();
+    const changes = await this.run(
+      `INSERT OR IGNORE INTO ${DELIVERY_REPLAYS_TABLE}
+        (delivery_id, replayed_at) VALUES (?, ?)`,
+      [deliveryId, now]
+    );
+    return changes > 0;
+  }
+
+  /** 重投成功：记录完成时间 */
+  async completeReplay(deliveryId: string, now: number): Promise<void> {
+    await this.init();
+    await this.run(
+      `UPDATE ${DELIVERY_REPLAYS_TABLE} SET replayed_at = ?
+       WHERE delivery_id = ?`,
+      [now, deliveryId]
+    );
+  }
+
+  /** 重投失败：释放占位，允许人工再次尝试 */
+  async releaseReplay(deliveryId: string): Promise<void> {
+    await this.init();
+    await this.run(
+      `DELETE FROM ${DELIVERY_REPLAYS_TABLE} WHERE delivery_id = ?`,
+      [deliveryId]
+    );
   }
 
   /**
@@ -550,9 +746,7 @@ export class DeliveryTraceStore {
       deadValues.push(query.toMs);
     }
     const deadWhere =
-      deadConditions.length > 0
-        ? `WHERE ${deadConditions.join(' AND ')}`
-        : '';
+      deadConditions.length > 0 ? `WHERE ${deadConditions.join(' AND ')}` : '';
     const deadRows = await this.all<{ channel: string; cnt: number }>(
       `SELECT channel, COUNT(*) AS cnt FROM ${DELIVERY_DEADLETTER_TABLE}
        ${deadWhere} GROUP BY channel`,
@@ -623,7 +817,31 @@ export class DeliveryTraceStore {
        )`,
       [DELIVERY_TRACE_MAX_ROWS]
     );
-    return traceByAge + traceByRows + deadByAge + deadByRows;
+    const payloadByAge = await this.run(
+      `DELETE FROM ${DELIVERY_PAYLOADS_TABLE} WHERE created_at < ?`,
+      [cutoff]
+    );
+    const payloadByRows = await this.run(
+      `DELETE FROM ${DELIVERY_PAYLOADS_TABLE} WHERE delivery_id IN (
+         SELECT delivery_id FROM ${DELIVERY_PAYLOADS_TABLE}
+         ORDER BY created_at DESC, delivery_id DESC
+         LIMIT -1 OFFSET ?
+       )`,
+      [DELIVERY_TRACE_MAX_ROWS]
+    );
+    const replayByAge = await this.run(
+      `DELETE FROM ${DELIVERY_REPLAYS_TABLE} WHERE replayed_at < ?`,
+      [cutoff]
+    );
+    return (
+      traceByAge +
+      traceByRows +
+      deadByAge +
+      deadByRows +
+      payloadByAge +
+      payloadByRows +
+      replayByAge
+    );
   }
 
   close(): void {
@@ -668,6 +886,13 @@ export class DeliveryTraceStore {
   }
 
   private toDeadLetter(row: DeadLetterRow): DeliveryDeadLetter {
+    const replayedAtMs = row.replayed_at ?? undefined;
+    const replayability = resolveReplayability({
+      ownerKey: row.owner_key ?? undefined,
+      replayedAtMs,
+      hasPayload: row.payload_id !== null,
+      ambiguous: row.ambiguous === 1,
+    });
     return {
       deliveryId: row.delivery_id,
       channel: row.channel,
@@ -677,6 +902,9 @@ export class DeliveryTraceStore {
       contentPreview: row.content_preview,
       attempts: row.attempts,
       createdAtMs: row.created_at,
+      replayedAtMs,
+      replayable: replayability.replayable,
+      replayBlockedReason: replayability.reason,
     };
   }
 

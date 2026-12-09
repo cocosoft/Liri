@@ -16,12 +16,15 @@ import {
   handleChannelDeliveryTraceHistory,
   handleChannelDeliveryDeadLetters,
   handleChannelDeliveryStats,
-} from '../../src/infrastructure/http/handlers/channel-handlers';
+  handleChannelDeliveryReplay,
+} from '../../src/infrastructure/http/handlers/channel-delivery-handlers';
 import { dispatchChannelSurfaceRoutes } from '../../src/infrastructure/http/handlers/routes/channel-surface-routes';
 import type { RouteDispatchArgs } from '../../src/infrastructure/http/handlers/routes/route-dispatch-types';
 import {
   getDeliveryTraceStore,
   resetDeliveryTraceStoreForTest,
+  channelRegistry,
+  type ChannelInterface,
 } from '@modules/channels';
 
 let seq = 0;
@@ -166,6 +169,9 @@ describe('出站轨迹 / 死信查询面', () => {
     expect(dead.target).toBe('room-dead');
     expect(dead.ownerKey).toBe('tenant-1');
     expect(dead.error).toBe('channel down');
+    // 无内容快照 ⇒ 不可重投（历史死信）
+    expect(dead.replayable).toBe(false);
+    expect(dead.replayBlockedReason).toBe('no_payload');
   });
 
   it('死信列表：非法时间 ⇒ 400', async () => {
@@ -219,6 +225,94 @@ describe('出站轨迹 / 死信查询面', () => {
     expect(result.status).toBe(400);
   });
 
+  it('重投：不存在 ⇒ 404；无快照 ⇒ 409', async () => {
+    const missing = createRes();
+    await handleChannelDeliveryReplay(
+      makeReq('/v1/channels/deliveries/deadletters/missing/replay'),
+      missing.res,
+      'missing-delivery-id'
+    );
+    expect(missing.status).toBe(404);
+
+    const channel = uniqueChannel('http-replay-no-payload');
+    const deliveryId = `http-replay-${Date.now()}`;
+    await getDeliveryTraceStore().record({
+      deliveryId,
+      channel,
+      chatId: 'room',
+      format: 'text',
+      actualFormat: 'none',
+      status: 'failed',
+      error: 'boom',
+      durationMs: 1,
+      startedAtMs: Date.now(),
+    });
+
+    const created = createRes();
+    await handleChannelDeliveryReplay(
+      makeReq(`/v1/channels/deliveries/deadletters/${deliveryId}/replay`),
+      created.res,
+      deliveryId
+    );
+    expect(created.status).toBe(409);
+    expect(
+      (JSON.parse(created.body) as { error: { code: string } }).error.code
+    ).toBe('no_payload');
+  });
+
+  it('重投成功：POST 命中已注册通道并返回 replayedAt', async () => {
+    const channel = uniqueChannel('http-replay-ok');
+    const sent: Array<[string, string]> = [];
+    channelRegistry.register({
+      name: channel,
+      type: channel,
+      enabled: true,
+      connected: true,
+      connect: async () => true,
+      disconnect: async () => {},
+      sendMessage: async () => true,
+      getStatus: () => ({}),
+      plugin: {
+        outbound: {
+          sendText: async (target: string, content: string) => {
+            sent.push([target, content]);
+            return true;
+          },
+        },
+      },
+    } as unknown as ChannelInterface);
+
+    try {
+      const deliveryId = `http-replay-ok-${Date.now()}`;
+      await getDeliveryTraceStore().record({
+        deliveryId,
+        channel,
+        chatId: 'room-ok',
+        format: 'text',
+        actualFormat: 'none',
+        status: 'failed',
+        error: 'boom',
+        durationMs: 1,
+        startedAtMs: Date.now(),
+        payload: { format: 'text', content: 'hello replay' },
+      });
+
+      const created = createRes();
+      await handleChannelDeliveryReplay(
+        makeReq(`/v1/channels/deliveries/deadletters/${deliveryId}/replay`),
+        created.res,
+        deliveryId
+      );
+      expect(created.status).toBe(200);
+      expect((JSON.parse(created.body) as { success: boolean }).success).toBe(
+        true
+      );
+      expect(sent).toEqual([['room-ok', 'hello replay']]);
+    } finally {
+      channelRegistry.unregister(channel);
+    }
+  });
+
   it('路由接线：两条精确路径均命中（不被通道通配抢走）', async () => {
     const channel = uniqueChannel('http-route');
     await getDeliveryTraceStore().record({
@@ -256,5 +350,13 @@ describe('出站轨迹 / 死信查询面', () => {
       `/v1/channels/deliveries/stats?channel=${channel}`
     );
     expect(await dispatchChannelSurfaceRoutes(statsArgs)).toBe(true);
+
+    const replayArgs: RouteDispatchArgs = {
+      ...makeArgs(
+        `/v1/channels/deliveries/deadletters/missing-delivery/replay`
+      ),
+      method: 'POST',
+    };
+    expect(await dispatchChannelSurfaceRoutes(replayArgs)).toBe(true);
   });
 });

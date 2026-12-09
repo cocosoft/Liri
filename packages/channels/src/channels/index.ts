@@ -94,6 +94,7 @@ export type {
   DeliveryMode,
   DeliveryTask,
   DeliveryResult,
+  DeliveryContent,
   BatchDeliveryResult,
 } from './DeliveryRouter';
 

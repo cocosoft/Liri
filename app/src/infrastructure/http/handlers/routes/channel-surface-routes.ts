@@ -16,9 +16,6 @@ import {
   handleChannelMessageTrace,
   handleChannelMessageTraceHistory,
   handleChannelMessageTraces,
-  handleChannelDeliveryTraceHistory,
-  handleChannelDeliveryDeadLetters,
-  handleChannelDeliveryStats,
   handleChannelMonitorStream,
   handleChannelSchema,
   handleDeleteChannel,
@@ -31,6 +28,12 @@ import {
   handleUpdateChannel,
   handleWechatCliStatus,
 } from '../channel-handlers';
+import {
+  handleChannelDeliveryTraceHistory,
+  handleChannelDeliveryDeadLetters,
+  handleChannelDeliveryStats,
+  handleChannelDeliveryReplay,
+} from '../channel-delivery-handlers';
 import {
   handleInstallChannelPlugin,
   handleListChannelPlugins,
@@ -118,6 +121,14 @@ async function dispatchChannelObservabilityRoutes(
 
   if (method === 'POST' && url === '/v1/channels/monitor/force-reconnect') {
     await handleChannelMonitorForceReconnect(req, res);
+    return true;
+  }
+  // 出站监视 P4（2026-12-09）：死信重投（写操作，POST）
+  const replay = url.match(
+    /^\/v1\/channels\/deliveries\/deadletters\/([^/?]+)\/replay$/
+  );
+  if (method === 'POST' && replay) {
+    await handleChannelDeliveryReplay(req, res, decodeURIComponent(replay[1]));
     return true;
   }
   if (method !== 'GET') return false;

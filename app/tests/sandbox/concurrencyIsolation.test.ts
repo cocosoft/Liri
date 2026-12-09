@@ -32,7 +32,7 @@ import { ProcessRegistry } from '@modules/sandbox/ProcessRegistry';
 import {
   execBashCommand,
   type LandlockHelperRunner,
-} from '../../src/tools/bash/bashLandlockExec';
+} from '@openliri/tool-runtime/bash/bashLandlockExec';
 import { DEFAULT_LANDLOCK_CONFIG } from '@modules/sandbox';
 import type { LandlockCapability, LandlockConfig } from '@modules/sandbox';
 

@@ -35,7 +35,7 @@
  *    **只隔离写**（读/网络不收紧）⇒ DTO 带 `coverage` / `affectedTools`。
  *
  * 分层：handler（infrastructure）经**动态导入**取 `@modules/sandbox` 与
- * `@modules/tools/bash/bashLandlockExec`（与 `session-handlers` 对 `@modules/tools`
+ * `@openliri/tool-runtime/bash/bashLandlockExec`（与 `session-handlers` 对 `@modules/tools`
  * 的既有做法一致），不新增静态跨层依赖，也不改动 kernel SPI 的体量预算。
  */
 import { existsSync } from 'node:fs';
@@ -314,7 +314,7 @@ function buildHelperView(input: {
 /** 默认依赖：动态导入真实实现（保持 infrastructure 无静态跨层依赖） */
 async function loadDefaultDeps(): Promise<SandboxProbeDeps> {
   const sandbox = await import('@modules/sandbox');
-  const bash = await import('@modules/tools/bash/bashLandlockExec');
+  const bash = await import('@openliri/tool-runtime/bash/bashLandlockExec');
   return {
     platform: process.platform,
     readConfig: () => sandbox.readLandlockConfig(),

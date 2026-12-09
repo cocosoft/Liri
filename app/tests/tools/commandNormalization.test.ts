@@ -36,8 +36,8 @@ import {
   isUnixAbsolutePath,
   isUnixSensitivePath,
   deriveBaseCommand,
-} from '../../src/tools/bash/commandNormalization.js';
-import { BashTool } from '../../src/tools/bash/BashTool.js';
+} from '@openliri/tool-runtime/bash/commandNormalization';
+import { BashTool } from '@openliri/tool-runtime/bash/BashTool';
 import {
   ApprovedCommandRegistry,
   hashCommand,

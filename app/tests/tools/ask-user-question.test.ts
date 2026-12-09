@@ -14,7 +14,7 @@
  */
 
 import { describe, it, expect } from 'bun:test';
-import { AskUserQuestionTool } from '../../src/tools/AskUserQuestionTool/AskUserQuestionTool.js';
+import { AskUserQuestionTool } from '@openliri/tool-session/AskUserQuestionTool/AskUserQuestionTool';
 import type { ToolUseContext } from '../../src/tools/types/ToolUseContext.js';
 
 const ctx = { sessionId: 'sess-ask' } as unknown as ToolUseContext;

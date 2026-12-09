@@ -142,47 +142,44 @@ export {
   addLineNumbers,
   type FileReadInput,
   type FileReadResult,
-} from './FileReadTool/FileReadTool';
+} from '@openliri/tool-workspace';
 export {
   writeFile,
   type FileWriteInput,
   type FileWriteResult,
-} from './FileWriteTool/FileWriteTool';
+} from '@openliri/tool-workspace';
 export {
   editFile,
   type FileEditInput,
   type FileEditResult,
-} from './FileEditTool/FileEditTool';
-export { glob, globAsync, type GlobResult } from './GlobTool/GlobTool';
+} from '@openliri/tool-workspace';
+export { glob, globAsync, type GlobResult } from '@openliri/tool-workspace';
 export {
   grep,
   grepAsync,
   type GrepOptions,
   type GrepResult,
   type GrepOutputMode,
-} from './GrepTool/grep';
-export {
-  GREP_TOOL_NAME,
-  getDescription as grepDescription,
-} from './GrepTool/prompt';
+} from '@openliri/tool-workspace';
+export { GREP_TOOL_NAME, grepDescription } from '@openliri/tool-workspace';
 export {
   FILE_WRITE_TOOL_NAME,
   getWriteToolDescription,
-} from './FileWriteTool/prompt';
+} from '@openliri/tool-workspace';
 export {
   FILE_EDIT_TOOL_NAME,
   getEditToolDescription,
-} from './FileEditTool/prompt';
+} from '@openliri/tool-workspace';
 
 // 导出条件加载工具
 export {
   sendNotification,
   getNotifications,
-} from './PushNotificationTool/PushNotificationTool';
+} from '@openliri/tool-task/PushNotificationTool/PushNotificationTool';
 export {
   askUserQuestion,
   validateOptions,
-} from './AskUserQuestionTool/AskUserQuestionTool';
+} from '@openliri/tool-session/AskUserQuestionTool/AskUserQuestionTool';
 
 // 导出工具特性开关
 export {
@@ -255,7 +252,7 @@ export * from './version';
 
 // 2026-10-23（R03-002 收敛）：必填参数校验由长程任务链复用 —— 统一经模块出口导出，
 // 避免 `tasks/lro` 直接 import `tools/utils` 子目录（模块出口单一）。
-export { findMissingRequiredParams } from './utils/ToolUtils';
+export { findMissingRequiredParams } from '@openliri/tool-base/utils/ToolUtils';
 // F5（2026-11-22）：执行入口统一超时 + 取消（唯一实现，供 chat / LRO 经模块出口引用）
 export {
   runWithToolDeadline,
@@ -263,7 +260,7 @@ export {
 } from './utils/toolDeadline';
 // 2026-11-19（B 项，R03-002 收敛）：规划期工作区快照要与 grep/glob 共用**同一份**"重目录"清单，
 // 但 plannerSupport 不能直连 `tools/utils` 子目录 ⇒ 经模块出口导出。
-export { getSkipDirsForRoot } from './utils/searchSkipDirs';
+export { getSkipDirsForRoot } from '@openliri/tool-base/utils/searchSkipDirs';
 
 // P2-1: 智能审批 — 低风险命令自动批准
 export { SmartApprovalObserver } from './SmartApprovalObserver';
@@ -464,13 +461,14 @@ export type { SkillDefinition } from '@openliri/tool-agent';
 export type { ToolSearchOutput } from './ToolSearchTool/schemas';
 
 // 2026-08-29 R03-002 收敛二期：工具子目录统一出口
-export { FileReadTool } from './FileReadTool/FileReadTool';
-export { FileWriteTool } from './FileWriteTool/FileWriteTool';
-export { FileEditTool } from './FileEditTool/FileEditTool';
-export { BashTool } from './bash/BashTool';
-export { createPowerShellTool } from './PowerShellTool/PowerShellTool';
-export { GlobTool } from './search/GlobTool';
-export { GrepTool } from './GrepTool/GrepTool';
+export {
+  FileReadTool,
+  FileWriteTool,
+  FileEditTool,
+  GlobTool,
+  GrepTool,
+} from '@openliri/tool-workspace';
+export { BashTool, createPowerShellTool } from '@openliri/tool-runtime';
 export { createWebSearchTool } from '@openliri/tool-web';
 export { createWebFetchTool } from '@openliri/tool-web';
 export { createHttpProbeTool } from '@openliri/tool-web';

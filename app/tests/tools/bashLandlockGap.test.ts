@@ -13,7 +13,7 @@ import {
   judgeBashLandlockGap,
   reportBashLandlockGapOnce,
   resetBashLandlockGapReported,
-} from '../../src/tools/bash/bashLandlockGap';
+} from '@openliri/tool-runtime/bash/bashLandlockGap';
 
 /** 造一个记录型告警出口 */
 function spyWarn(): {

@@ -22,17 +22,17 @@ import {
   classifyPowerShellWriteDenial,
   shouldSandboxPowerShell,
   type PowerShellRunInput,
-} from '../../src/tools/PowerShellTool/powershellWindowsSandbox';
+} from '@openliri/tool-runtime/PowerShellTool/powershellWindowsSandbox';
 import {
   isWindowsAccessDenied,
   resetWindowsBashGrantsForTest,
-} from '../../src/tools/bash/bashWindowsSandbox';
+} from '@openliri/tool-runtime/bash/bashWindowsSandbox';
 import type {
   IcaclsResult,
   IcaclsRunner,
-} from '../../src/tools/bash/bashWindowsSandbox';
+} from '@openliri/tool-runtime/bash/bashWindowsSandbox';
 import type { WinSandboxRunInput, WinSandboxRunResult } from '@modules/sandbox';
-import { PowerShellTool } from '../../src/tools/PowerShellTool/PowerShellTool';
+import { PowerShellTool } from '@openliri/tool-runtime/PowerShellTool/PowerShellTool';
 
 const workDir = mkdtempSync(join(tmpdir(), 'pwsh-win-sandbox-'));
 

@@ -22,13 +22,13 @@ import {
   markAllAsRead,
   clearNotifications,
   isPushNotificationEnabled,
-} from '../PushNotificationTool/PushNotificationTool.js';
+} from '@openliri/tool-task/PushNotificationTool/PushNotificationTool';
 import {
   subscribeToPR,
   getSubscriptions,
   unsubscribe,
   isPRSubscriptionEnabled,
-} from '../SubscribePRTool/SubscribePRTool.js';
+} from '@openliri/tool-task/SubscribePRTool/SubscribePRTool';
 
 /**
  * 创建PushNotification工具

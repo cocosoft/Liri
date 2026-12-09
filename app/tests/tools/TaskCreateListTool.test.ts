@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { TaskCreateListTool, MAX_TASKS_PER_CALL } from '@openliri/tool-task';
 import { taskRegistry } from '../../src/tasks/TaskRegistry';
-import { pickTaskText } from '../../src/tools/utils/ToolUtils';
+import { pickTaskText } from '@openliri/tool-base/utils/ToolUtils';
 import { ToolExecutor } from '../../src/tools/ToolExecutor';
 
 const tool = new TaskCreateListTool();

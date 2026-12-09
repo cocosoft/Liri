@@ -12,9 +12,9 @@
 import { describe, expect, it } from 'bun:test';
 
 import { BashSecurityAnalyzer } from '@openliri/infra/security/BashSecurityAnalyzer';
-import { checkAstAndAnalyzer } from '../../src/tools/bash/bashSecurityGate.js';
-import { isSinglePowerShellWrapperCommand } from '../../src/tools/bash/powerShellWrapper.js';
-import { isDelegatedPowerShellCommand } from '../../src/tools/bash/powerShellWrapper.js';
+import { checkAstAndAnalyzer } from '@openliri/tool-runtime/bash/bashSecurityGate';
+import { isSinglePowerShellWrapperCommand } from '@openliri/tool-runtime/bash/powerShellWrapper';
+import { isDelegatedPowerShellCommand } from '@openliri/tool-runtime/bash/powerShellWrapper';
 import type {
   ApprovalScope,
   ApprovalSnapshot,

@@ -16,7 +16,7 @@ import { createSkillFamilyTool } from '@openliri/tool-agent';
 import { createCronFamilyTool } from '@openliri/tool-task';
 import { createWorktreeFamilyTool } from '@openliri/tool-workspace';
 import { createTaskListFamilyTool } from '@openliri/tool-task';
-import { applyAliasInputDefaults } from '../../src/tools/utils/ToolUtils';
+import { applyAliasInputDefaults } from '@openliri/tool-base/utils/ToolUtils';
 import {
   getBuiltinToolLoaders,
   loadTools,

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Landlock 白名单「敏感路径」守卫（P0-3-b，2026-09-28）
  *
  * **为什么需要**：P0-3 取证时发现 bash 的 Landlock 白名单把 `~/.pyapp`（含
@@ -9,7 +9,7 @@
  * **两份白名单互相独立**（不共用，取证结论）：
  *   A. `code_run`：[`buildBunLandlockPolicy`](../../src/tools/CodeRunner/LinuxSandboxRunner.ts)（**真实策略**，
  *      `LinuxSandboxRunner` 为唯一生产消费者）；
- *   B. `bash`：[`buildBashLandlockPolicy`](../../src/tools/bash/bashLandlockExec.ts)（12 条系统路径 +
+ *   B. `bash`：[`buildBashLandlockPolicy`](../../../packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts)（12 条系统路径 +
  *      `~/.pyapp` 只读 + 受管目录可写 + 工具缓存可写）。
  *
  * **断言写成方向性约束而非"当前快照"**：用"**不得覆盖 / 不得可写**"这类否定式，
@@ -29,7 +29,7 @@ import {
   resolveTempDir,
   setUserDataDirOverride,
 } from '@openliri/infra/environment';
-import { buildBashLandlockPolicy } from '../../src/tools/bash/bashLandlockExec';
+import { buildBashLandlockPolicy } from '@openliri/tool-runtime/bash/bashLandlockExec';
 import { buildBunLandlockPolicy } from '@openliri/tool-code/CodeRunner/LinuxSandboxRunner';
 import type { LandlockFsRule } from '@modules/sandbox/landlock/types';
 

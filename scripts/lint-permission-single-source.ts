@@ -147,12 +147,12 @@ const ALLOWLIST: Record<
       'CD07：沙箱危险命令检查器（纵深层，`bashSecurityGate` 头注明确「并存且刻意分层」）',
     rules: ['dangerous-literals'],
   },
-  'app/src/tools/bash/bashCommandPolicy.ts': {
+  'packages/tool-runtime/src/tool-runtime/bash/bashCommandPolicy.ts': {
     reason:
       'BashTool 前置策略表（G18 纯搬迁自 BashTool，含命令白名单/解释器表），非单一危险规则源',
     rules: ['dangerous-literals', 'readonly-literals'],
   },
-  'app/src/tools/bash/BashSemantics.ts': {
+  'packages/tool-runtime/src/tool-runtime/bash/BashSemantics.ts': {
     reason: '命令分类语义（UI 折叠 / 分类），非只读安全目录',
     rules: ['readonly-literals'],
   },
@@ -444,22 +444,26 @@ function checkDenyBeforeAllowlist(text: string): string[] {
 //   ⑤b `BashTool.ts` 必须引用 `checkApprovalWouldBeBlocked`（预检接线）；
 //   ⑤c `bashSecurityGate.ts` 的 `checkApprovalWouldBeBlocked` 函数体必须调用
 //       `checkWhitelistAndSandbox`（保证预检 = 批准后的真实硬拦截路径）。
-const BASH_TOOLS_DIR = 'app/src/tools/bash/';
-const BASH_TOOL_FILE = 'app/src/tools/bash/BashTool.ts';
-const BASH_GATE_FILE = 'app/src/tools/bash/bashSecurityGate.ts';
+const BASH_TOOLS_DIR = 'packages/tool-runtime/src/tool-runtime/bash/';
+const BASH_TOOL_FILE =
+  'packages/tool-runtime/src/tool-runtime/bash/BashTool.ts';
+const BASH_GATE_FILE =
+  'packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts';
 /** 已登记的审批产生点 → 其终局预检的实现位置（新增产生点必须同批接入预检并登记） */
 const ASK_SITE_PREFLIGHT: Record<string, string> = {
   [BASH_GATE_FILE]: 'BashTool.approvalPreflight',
-  'app/src/tools/bash/powerShellWrapper.ts': 'BashTool.approvalPreflight',
+  'packages/tool-runtime/src/tool-runtime/bash/powerShellWrapper.ts':
+    'BashTool.approvalPreflight',
   // R-06（2026-12-05 事故）：解释器脚本内容门命中也会产生 ask ⇒ 同批接入终局预检。
-  'app/src/tools/bash/bashScriptSafety.ts': 'BashTool.approvalPreflight',
+  'packages/tool-runtime/src/tool-runtime/bash/bashScriptSafety.ts':
+    'BashTool.approvalPreflight',
 };
 /**
  * 豁免登记（2026-11-28，11-26 盘点 §11.4③ 全仓化）：这些 ask 出口**没有**第二道硬拦截
  * 会在批准后否决，故不需要 `checkApprovalWouldBeBlocked` —— 但必须写明理由。
  */
 const ASK_SITE_EXEMPTIONS: Record<string, string> = {
-  'app/src/tools/PowerShellTool/PowerShellTool.ts':
+  'packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts':
     '自有安全链（evaluatePowerShellSecurity → 白名单 / 沙箱二次校验）即终局预检；批准后重放同一链，isPowerShellPreApproved 只豁免 ask',
   'packages/tool-media/src/tool-media/MediaDeleteTool.ts':
     '纯本地文件删除：批准后无白名单/沙箱层会否决（工具自身校验目标路径）',

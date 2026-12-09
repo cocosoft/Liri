@@ -11,8 +11,8 @@
  */
 import { describe, expect, it } from 'bun:test';
 
-import { checkWhitelistAndSandbox } from '../../src/tools/bash/bashSecurityGate';
-import { standardizeCommand } from '../../src/tools/bash/commandNormalization';
+import { checkWhitelistAndSandbox } from '@openliri/tool-runtime/bash/bashSecurityGate';
+import { standardizeCommand } from '@openliri/tool-runtime/bash/commandNormalization';
 
 function runGate(command: string) {
   const std = standardizeCommand(command);

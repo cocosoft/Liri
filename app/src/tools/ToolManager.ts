@@ -10,7 +10,7 @@ import { createToolResult } from './types/ToolResult';
 import {
   applyAliasInputDefaults,
   findMissingRequiredParams,
-} from './utils/ToolUtils';
+} from '@openliri/tool-base/utils/ToolUtils';
 // 2026-10-27：缺参文案与诊断共用（含"参数 JSON 被截断"的可操作建议）
 import {
   ARG_PARSE_ERROR_KEY,

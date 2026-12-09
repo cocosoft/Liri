@@ -15,7 +15,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   explainPowerShellNotAllowed,
   isPowerShellCommandAllowed,
-} from '../../src/tools/PowerShellTool/PowerShellTool.js';
+} from '@openliri/tool-runtime/PowerShellTool/PowerShellTool';
 
 describe('G4 前导标签字符串 + 命令', () => {
   it('"node: " + (Get-Command node).Source ⇒ 放行（真机原语句）', () => {

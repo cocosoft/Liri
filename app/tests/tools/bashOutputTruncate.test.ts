@@ -13,7 +13,7 @@ import {
   BASH_EXEC_MAX_BUFFER_BYTES,
   BASH_OUTPUT_SOFT_LIMIT_BYTES,
   applyBashOutputSoftTruncate,
-} from '../../src/tools/bash/bashOutputTruncate';
+} from '@openliri/tool-runtime/bash/bashOutputTruncate';
 
 describe('bash 输出软截断：阈值与保留形态', () => {
   it('软截断阈值 200KB，且严格小于 exec 硬防线', () => {

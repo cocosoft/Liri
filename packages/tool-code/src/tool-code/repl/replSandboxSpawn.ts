@@ -82,11 +82,11 @@ import { getLogger } from '@openliri/infra/monitoring';
 import {
   buildBashLandlockPolicy,
   buildShellManagedWritableDirs,
-} from '@modules/tools/bash/bashLandlockExec';
+} from '@openliri/tool-runtime/bash/bashLandlockExec';
 import {
   beginWindowsBashGrants,
   buildWindowsBashInvocation,
-} from '@modules/tools/bash/bashWindowsSandbox';
+} from '@openliri/tool-runtime/bash/bashWindowsSandbox';
 
 const logger = getLogger('tools:repl:sandbox');
 

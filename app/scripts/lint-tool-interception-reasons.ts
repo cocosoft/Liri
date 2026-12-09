@@ -22,10 +22,11 @@ import {
   PS_GATE_CODES,
   PS_GATE_ORDER,
   listPowerShellGateCodes,
-} from '../src/tools/PowerShellTool/powerShellGateRegistry';
+} from '@openliri/tool-runtime/PowerShellTool/powerShellGateRegistry';
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..');
-const PS_TOOL_FILE = 'app/src/tools/PowerShellTool/PowerShellTool.ts';
+const PS_TOOL_FILE =
+  'packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts';
 
 /**
  * powershell 域对账（fail-closed）：

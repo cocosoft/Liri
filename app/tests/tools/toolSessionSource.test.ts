@@ -16,10 +16,7 @@ import { describe, it, expect } from 'bun:test';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
-import {
-  loadSessionMessages,
-  toSessionMessages,
-} from '../../src/tools/sessionMessageSource';
+import { loadSessionMessages, toSessionMessages } from '@openliri/tool-session';
 
 describe('工具侧会话消息读取源', () => {
   it('CoreAPI 消息映射为 SessionMessage 形状（role / timestamp）', async () => {
@@ -67,8 +64,8 @@ describe('工具侧会话消息读取源', () => {
       readFileSync(resolve(__dirname, rel), 'utf-8');
 
     for (const rel of [
-      '../../src/tools/BriefTool/BriefTool.ts',
-      '../../src/tools/SaveConversationTool/SaveConversationTool.ts',
+      '../../../packages/tool-session/src/tool-session/BriefTool/BriefTool.ts',
+      '../../../packages/tool-session/src/tool-session/SaveConversationTool/SaveConversationTool.ts',
     ]) {
       const source = read(rel);
       expect(source).toContain("from '../sessionMessageSource'");
@@ -80,7 +77,7 @@ describe('工具侧会话消息读取源', () => {
     const source = readFileSync(
       resolve(
         __dirname,
-        '../../src/tools/SaveConversationTool/SaveConversationTool.ts'
+        '../../../packages/tool-session/src/tool-session/SaveConversationTool/SaveConversationTool.ts'
       ),
       'utf-8'
     );

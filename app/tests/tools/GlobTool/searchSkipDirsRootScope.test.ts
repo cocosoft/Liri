@@ -17,7 +17,7 @@ import {
   ROOT_SCOPE_SKIP_DIRS,
   getSkipDirsForRoot,
   resolveSkipDirs,
-} from '../../../src/tools/utils/searchSkipDirs.js';
+} from '@openliri/tool-base/utils/searchSkipDirs';
 
 describe('getSkipDirsForRoot', () => {
   it('home 根追加 AppData / Windows 等系统目录', () => {

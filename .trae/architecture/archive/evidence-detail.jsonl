@@ -3,14 +3,14 @@
 {"id":"REV9-A","k":"reopenWhen","i":0,"c":"修改 AST 解析 / 命令规范化 / 审批哈希 / 环境清洗任一环节时"}
 {"id":"REV9-A","k":"code#0","i":0,"c":"packages/infra/src/security/bash/BashAST.ts"}
 {"id":"REV9-A","k":"code#1","i":0,"c":"packages/infra/src/permission/ApprovedCommandRegistry.ts"}
-{"id":"REV9-A","k":"code#2","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"REV9-A","k":"code#2","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"REV9-A","k":"tests#0","i":0,"c":"app/tests/security/bashAstHardening.test.ts"}
 {"id":"REV9-A","k":"tests#1","i":0,"c":"app/tests/tools/bashSecuritySwitchDefaults.test.ts"}
 {"id":"REV9-A","k":"changelog#0","i":0,"c":"v0.4.73"}
 {"id":"REV9-A7","k":"title","i":0,"c":"专项 A #7：跨层安全回归（AST→分析→沙箱→审批→最终决策一致）"}
 {"id":"REV9-A7","k":"source","i":0,"c":"dev_docs/20261009/openai 建议.md §八 / CHANGELOG v0.4.74"}
 {"id":"REV9-A7","k":"reopenWhen","i":0,"c":"新增安全层 / bash 执行分支 / 修改决策顺序时"}
-{"id":"REV9-A7","k":"code#0","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"REV9-A7","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"REV9-A7","k":"tests#0","i":0,"c":"app/tests/security/crossLayerSecurityConsistency.test.ts"}
 {"id":"REV9-A7","k":"changelog#0","i":0,"c":"v0.4.74"}
 {"id":"REV9-B","k":"title","i":0,"c":"第九轮审查 专项 B：执行生命周期 B-01–B-05"}
@@ -41,7 +41,7 @@
 {"id":"REV9-9","k":"source","i":0,"c":"dev_docs/20261009/openai 建议.md §九 / CHANGELOG v0.4.74"}
 {"id":"REV9-9","k":"reopenWhen","i":0,"c":"翻转 bash 内核沙箱默认值时"}
 {"id":"REV9-9","k":"notes","i":0,"c":"真实内核负向用例受**平台门控**（Linux+helper）⇒ 未达 e2eVerified（见 P1-6）。"}
-{"id":"REV9-9","k":"code#0","i":0,"c":"app/src/tools/bash/bashLandlockExec.ts"}
+{"id":"REV9-9","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts"}
 {"id":"REV9-9","k":"tests#0","i":0,"c":"app/tests/sandbox/spawnPathRestrictions.test.ts"}
 {"id":"REV9-9","k":"tests#1","i":0,"c":"app/tests/sandbox/negativeEnforcement.test.ts"}
 {"id":"REV9-9","k":"changelog#0","i":0,"c":"v0.4.74"}
@@ -97,7 +97,7 @@
 {"id":"PLAN-P1-5","k":"title","i":0,"c":"方案 P1-5：跨层一致性补 env 清洗 + 最终 spawn"}
 {"id":"PLAN-P1-5","k":"source","i":0,"c":"dev_docs/20261010/升级优化方案-20261010.md §3"}
 {"id":"PLAN-P1-5","k":"reopenWhen","i":0,"c":"修改 env 清洗 / 执行控制键剥离 / spawn env 构造时"}
-{"id":"PLAN-P1-5","k":"code#0","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"PLAN-P1-5","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"PLAN-P1-5","k":"tests#0","i":0,"c":"app/tests/security/crossLayerSecurityConsistency.test.ts"}
 {"id":"PLAN-P1-5","k":"changelog#0","i":0,"c":"v0.4.74"}
 {"id":"PLAN-P1-6","k":"title","i":0,"c":"方案 P1-6：沙箱真负向测试纳入默认可执行门禁"}
@@ -553,7 +553,7 @@
 {"id":"TOOLGOV-S1-1","k":"notes","i":2,"c":"令仍可执行（仅不复用批准），危险命令照旧被硬拦截。e2eVerified=false（未做真机端到端审批交互验证）。"}
 {"id":"TOOLGOV-S1-1","k":"code#0","i":0,"c":"packages/infra/src/permission/ApprovedCommandRegistry.ts"}
 {"id":"TOOLGOV-S1-1","k":"code#1","i":0,"c":"packages/infra/src/permission/index.ts"}
-{"id":"TOOLGOV-S1-1","k":"code#2","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"TOOLGOV-S1-1","k":"code#2","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"TOOLGOV-S1-1","k":"code#3","i":0,"c":"app/src/chat/services/ToolExecutionService.ts"}
 {"id":"TOOLGOV-S1-1","k":"code#4","i":0,"c":"app/src/chat/ChatManager.ts"}
 {"id":"TOOLGOV-S1-1","k":"code#5","i":0,"c":"app/src/infrastructure/http/handlers/inbox-handlers.ts"}
@@ -564,7 +564,7 @@
 {"id":"TOOLGOV-S1-2","k":"reopenWhen","i":0,"c":"修改 BashTool 硬拦截层结构（路径/危险命令/危险模式/AST/deny/白名单/沙箱）或 BASH_APPROVED_REVALIDATE 语义时"}
 {"id":"TOOLGOV-S1-2","k":"notes","i":0,"c":"① 原条件 `if (!isApproved || revalidateApproved)` 允许「已批准 + 灰度关」整体跳过硬拦截层 ⇒ env 一键置 FEATURE_BASH_APPROVED_REVALIDATE=false 即可绕过 DENY；现改为硬拦截层**恒定执行**，批准仅豁免 ask 分支（bypassAsk）；② 开关语义收敛为「关 "}
 {"id":"TOOLGOV-S1-2","k":"notes","i":1,"c":"⇒ 已批准命令免重复 ask；开 ⇒ 已批准命令仍按 ask 复检」，两者都不影响硬拦截；③ 订正 :598-601 与 featureFlags 实际值（true）相反的误导注释；④ 同步更新把旧行为写成期望的守卫测试为「开关关掉仍拦 DENY」。"}
-{"id":"TOOLGOV-S1-2","k":"code#0","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"TOOLGOV-S1-2","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"TOOLGOV-S1-2","k":"tests#0","i":0,"c":"app/tests/tools/BashToolApproval.test.ts"}
 {"id":"TOOLGOV-S1-3","k":"title","i":0,"c":"工具治理 S1-3：toolCallId 熵 + tool_calls 唯一约束（碰撞不再错行结算）"}
 {"id":"TOOLGOV-S1-3","k":"source","i":0,"c":"工具治理方案-20261011 §4 阶段 1（G13）；外部 openai 0809 §3.3（确定性 ID 缺陷）"}
@@ -583,7 +583,7 @@
 {"id":"TOOLGOV-S1-4","k":"notes","i":0,"c":"① G16：删除死常量 BashOutputSchema —— CD01 静态引用核查全仓仅 1 处（定义），且为非导出的模块私有 const ⇒ 无静态/动态/配置入口（CD02/CD03 不适用），删除安全；② G17：`ExecutionManager` 新增 **可等待** `endToolCall()`（与 beginToolCall 对称；结算属"}
 {"id":"TOOLGOV-S1-4","k":"notes","i":1,"c":"观测面，失败内部 catch 留痕不抛），`ChatManager.executeTool` 由 fire-and-forget 的 `settleToolCall` 改为 `await endToolCall`，消除「工具已返回、DB 仍在写」的观测窗口；③ `settleToolCall`（void）保留，供其它非关键路径使用。"}
 {"id":"TOOLGOV-S1-4","k":"notes","i":2,"c":"e2eVerified=false。"}
-{"id":"TOOLGOV-S1-4","k":"code#0","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"TOOLGOV-S1-4","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"TOOLGOV-S1-4","k":"code#1","i":0,"c":"packages/service/src/execution/ExecutionManager.ts"}
 {"id":"TOOLGOV-S1-4","k":"code#2","i":0,"c":"app/src/chat/ChatManager.ts"}
 {"id":"TOOLGOV-S1-4","k":"tests#0","i":0,"c":"app/tests/chat/chatManagerToolLedgerFailClosed.test.ts"}
@@ -594,8 +594,8 @@
 {"id":"TOOLGOV-S1-5","k":"notes","i":1,"c":"照（normalized）、安全拦截路径检查（std.paths）、白名单/解释器判定（std.baseCommand）、最终 spawn（std.preprocessed）**全部读同一对象**（消除各算各的口径漂移）；② 明确 `preprocessed` 用于 spawn（逐字保留多行）、`normalized` 仅用于哈希与展示（"}
 {"id":"TOOLGOV-S1-5","k":"notes","i":2,"c":"normalizeCommand 会折叠换行，**不可** spawn）；③ G22：`isPathSafe` Windows 分支补 Unix 敏感系统目录 fail-closed（经 `isUnixSensitivePath`，仅匹配 /etc /usr /proc /sys /dev /root /boot /bin /sbin /var /home "}
 {"id":"TOOLGOV-S1-5","k":"notes","i":3,"c":"/lib /opt，**不**误伤 `dir /b`、`findstr /i` 等合法开关）；④ 路径提取由「仅首个内联匹配」改为「全部候选」（含反斜杠根路径 \\etc）；⑤ `cd /x` 仍以「禁止:」告警阻断（现状即阻断，非仅 warning）。e2eVerified=false（未做真机审批交互验证）。"}
-{"id":"TOOLGOV-S1-5","k":"code#0","i":0,"c":"app/src/tools/bash/commandNormalization.ts"}
-{"id":"TOOLGOV-S1-5","k":"code#1","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"TOOLGOV-S1-5","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/commandNormalization.ts"}
+{"id":"TOOLGOV-S1-5","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"TOOLGOV-S1-5","k":"tests#0","i":0,"c":"app/tests/tools/commandNormalization.test.ts"}
 {"id":"TOOLGOV-S2-1","k":"title","i":0,"c":"工具治理 S2-1：工具调用状态语义化（枚举 + 转移表 + 收窄 union）"}
 {"id":"TOOLGOV-S2-1","k":"source","i":0,"c":"工具治理方案-20261011 §4 阶段 2（G14）；外部 openai 0809 §3.3/§5.1"}
@@ -838,10 +838,10 @@
 {"id":"TOOLGOV-G18","k":"notes","i":9,"c":"checkInterpreterGuard`）连同 `isPathSafe` 一起外移为 `tools/bash/bashSecurityGate.ts` 的**纯函数**（`BashTool` 以参数传入 `securityAnalyzer`；`sandboxSecurityChecker` 迁入该模块）⇒ `BashTool.ts` **1018 → "}
 {"id":"TOOLGOV-G18","k":"notes","i":10,"c":"696 行**，仅保留按序短路调用。**命名消歧**：工具层判据改名 `checkDangerousCommand` → **`checkBashDangerousCommand`**，避免与 `permission/PermissionPolicies.ts`、`sandbox/utils/DangerousCommandChecker.ts` 的同名导出"}
 {"id":"TOOLGOV-G18","k":"notes","i":11,"c":"触发门禁 **R02-002（重复实现）** 误报 —— 三者是**刻意的纵深防御分层**（CD07 关键域，**不归并**）。e2eVerified=false。"}
-{"id":"TOOLGOV-G18","k":"code#0","i":0,"c":"app/src/tools/bash/BashTool.ts"}
-{"id":"TOOLGOV-G18","k":"code#1","i":0,"c":"app/src/tools/bash/bashCommandPolicy.ts"}
-{"id":"TOOLGOV-G18","k":"code#2","i":0,"c":"app/src/tools/bash/bashOutputTruncate.ts"}
-{"id":"TOOLGOV-G18","k":"code#3","i":0,"c":"app/src/tools/bash/bashSecurityGate.ts"}
+{"id":"TOOLGOV-G18","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
+{"id":"TOOLGOV-G18","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/bashCommandPolicy.ts"}
+{"id":"TOOLGOV-G18","k":"code#2","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/bashOutputTruncate.ts"}
+{"id":"TOOLGOV-G18","k":"code#3","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts"}
 {"id":"TOOLGOV-G18","k":"code#4","i":0,"c":"app/src/tools/ToolFactory.ts"}
 {"id":"TOOLGOV-G18","k":"code#5","i":0,"c":"app/src/tools/factories/kairosNotificationFactories.ts"}
 {"id":"TOOLGOV-G18","k":"code#6","i":0,"c":"app/src/tools/factories/toolCreationGuard.ts"}
@@ -2706,7 +2706,7 @@
 {"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#4","i":0,"c":"app/src/commands/usagestats/usagestats.ts"}
 {"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#5","i":0,"c":"packages/tool-office/src/tool-office/DocGenerateTool.ts"}
 {"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#6","i":0,"c":"packages/tool-agent/src/tool-agent/RecallMemoryTool/RecallMemoryTool.ts"}
-{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#7","i":0,"c":"app/src/tools/SaveConversationTool/SaveConversationTool.ts"}
+{"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#7","i":0,"c":"packages/tool-session/src/tool-session/SaveConversationTool/SaveConversationTool.ts"}
 {"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#8","i":0,"c":"app/src/ui/components/MessageBubble.tsx"}
 {"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#9","i":0,"c":"packages/infra/src/chronos/cron.ts"}
 {"id":"HARDCODE-HDP2-5-APP-LOCALE","k":"code#10","i":0,"c":"app/src/commands/builtin/budget/Budget.ts"}
@@ -3053,8 +3053,8 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"reopenWhen","i":0,"c":"① **3 组同值对**待裁定是否**合一**（本片统一按域消歧保留两处）：`FileEditTool` ⇄ `FileWriteTool`（各 `1 GiB`，文件编辑/写入上限）· `FileReadTool` ⇄ `constants/common.ts`（各 10 MiB）· `ChatInput` ⇄ `FileAttachmentBar`（各 "}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"reopenWhen","i":1,"c":"20 MiB，聊天附件上限）—— 合一须先**裁定真源落位**（兄弟工具互引会**倒置依赖**；前端跨组件共享常量须新增出口；两处断言/文案亦需同步）；② **假真源** `app/src/constants/common.ts:72` 的 `export const MAX_FILE_SIZE` **零消费者** ⇒ 本片**有意未动**；若确认废弃须走 "}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"reopenWhen","i":2,"c":"`.trae/rules/code-deletion.md` **CD01–CD06**（含动态导入/配置注册/构建入口检索）后再删**或**接线给真实消费者；③ 副本写回（任一处重新出现 `const MAX_FILE_SIZE =`）⇒ 守卫或棘轮门禁（基线 255）立即阻断。"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"notes","i":0,"c":"**取证（CS06）**：`MAX_FILE_SIZE` ×6 —— `app/src/constants/common.ts:72` `export const MAX_FILE_SIZE = 10 * 1024 * 1024`（**零消费者 ⇒ 假真源**）· `app/src/tools/FileReadTool/FileReadTool.ts:33`"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"notes","i":1,"c":" `10 * 1024 * 1024`（无 `offset` 时的整读上限）· `app/src/tools/FileEditTool/FileEditTool.ts:73` `1 * 1024 * 1024 * 1024`（1 GiB）· `app/src/tools/FileWriteTool/FileWriteTool.ts:73` `1 * 1024"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"notes","i":0,"c":"**取证（CS06）**：`MAX_FILE_SIZE` ×6 —— `app/src/constants/common.ts:72` `export const MAX_FILE_SIZE = 10 * 1024 * 1024`（**零消费者 ⇒ 假真源**）· `packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts:33`"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"notes","i":1,"c":" `10 * 1024 * 1024`（无 `offset` 时的整读上限）· `packages/tool-workspace/src/tool-workspace/FileEditTool/FileEditTool.ts:73` `1 * 1024 * 1024 * 1024`（1 GiB）· `packages/tool-workspace/src/tool-workspace/FileWriteTool/FileWriteTool.ts:73` `1 * 1024"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"notes","i":2,"c":" * 1024 * 1024`（1 GiB）· `client/src/components/ChatArea/FileAttachmentBar.tsx:33` `20 * 1024 * 1024`（模块级）· `client/src/components/ChatArea/ChatInput.tsx:464` `20 * 1024 * 1024`（**回"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"notes","i":3,"c":"调内局部**）。**判定（与前四子项不同，如实标注）**：本键**含 3 组同值对**（10 MiB / 1 GiB / 20 MiB）——同值**未必**即同一事实，但也**不可**仅凭「同值」就合一：① 合一须先定真源落位（见 `reopenWhen` ①，属**架构选择**而非纯改名）；② `constants/common.ts` 处**零消费者**"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"notes","i":4,"c":"（假真源），其归属未定 ⇒ 本片**统一按域消歧**（与①②③④ 口径一致：**零依赖变更、零行为变化**），并把**合一候选 + 假真源**逐条登记到 `reopenWhen`/§2（不隐瞒「本可合一」）。**落地**（5 文件各 1–3 处裸 token；`PdfPageExtractor` 的 `DEFAULT_MAX_FILE_SIZE`（100 "}
@@ -3064,9 +3064,9 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"notes","i":8,"c":"MAX_FILE_SIZE =`（防「顺手删掉假真源」—— 删除须先过 CD01–CD06）。**验证**：`typecheck`（app 三 tsconfig）**0** 且 `typecheck`（client）**0**；守卫 **16 pass / 0 fail**；app 侧 `tests/tools`+`tests/constants`+`"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"notes","i":9,"c":"File{Read,Edit,Write}Tool` **875 pass / 0 fail**；**client 全量 vitest 73 文件全绿**（含 `ChatArea` 相关用例）；4 硬编码门禁全 **exit 0**。**如实边界**：① 本片为 **B5-1 的 5/5（末项）⇒ B5-1 全部收口**；② **未做真机走查**（`"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"notes","i":10,"c":"e2eVerified=false`）；③ 未跑全量 `bun test`（app 侧仅相关域）；④ **3 组同值对的合一未做**、**假真源未删**（均属另案，见 `reopenWhen`）；⑤ 前端两处阈值属**前端校验**，与后端工具阈值**非同一事实**（不做跨端合并）。"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"code#0","i":0,"c":"app/src/tools/FileReadTool/FileReadTool.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"code#1","i":0,"c":"app/src/tools/FileEditTool/FileEditTool.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"code#2","i":0,"c":"app/src/tools/FileWriteTool/FileWriteTool.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"code#0","i":0,"c":"packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"code#1","i":0,"c":"packages/tool-workspace/src/tool-workspace/FileEditTool/FileEditTool.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"code#2","i":0,"c":"packages/tool-workspace/src/tool-workspace/FileWriteTool/FileWriteTool.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"code#3","i":0,"c":"client/src/components/ChatArea/FileAttachmentBar.tsx"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"code#4","i":0,"c":"client/src/components/ChatArea/ChatInput.tsx"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE","k":"code#5","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
@@ -3236,7 +3236,7 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-7-MAX-FILES","k":"notes","i":7,"c":":MAX_FILES` **4 → 0** ⇒ 已 `HARDCODE_GATE_BASELINE_WRITE=1` **下调基线至 248 键**。**守卫**（第 **23** 例）：5 文件（含脚本）均不含 `const MAX_FILES = ` 且各含**确切新名 + 取值钉住**；另**正向钉住** `MAX_FILES_PER_REPLY` 仍"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-7-MAX-FILES","k":"notes","i":8,"c":"存在（防误并入同族后缀名）。**验证**：`typecheck`（app 三 tsconfig，**含 `tsconfig.scripts.json`**）**0**；守卫 **23 pass / 0 fail**；相关域（`tests/constants`+`tests|src` 的 `tools`/`context`/`http`/`skills` 与 "}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-7-MAX-FILES","k":"notes","i":9,"c":"`globAsync` 等）**1292 pass / 0 fail**；4 硬编码门禁全 **exit 0**。**如实边界**：① **未做真机走查**（`e2eVerified=false`）；② 未跑全量 `bun test`（app 侧仅相关域）；③ 本片**未跑 client**（无 client 侧改动）；④ 本片是 B5-2 **第七项**。"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-7-MAX-FILES","k":"code#0","i":0,"c":"app/src/tools/GlobTool/GlobTool.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-7-MAX-FILES","k":"code#0","i":0,"c":"packages/tool-workspace/src/tool-workspace/GlobTool/GlobTool.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-7-MAX-FILES","k":"code#1","i":0,"c":"app/src/context/promptSections/builtinSections.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-7-MAX-FILES","k":"code#2","i":0,"c":"app/src/infrastructure/http/handlers/project-artifact-handlers.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-7-MAX-FILES","k":"code#3","i":0,"c":"packages/skills/src/skills/loaders/adapter/clawhub/ClawHubInstaller.ts"}
@@ -3432,7 +3432,7 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-20-BINARY-EXTENSIONS","k":"notes","i":0,"c":"取证：门禁按**定义文件数**计（3 文件）。三处处置：① `constants/files.ts` 导出真源**保留原名**；② kh 两处**逐字相同**副本 ⇒ **合一**为 `KNOWLEDGE_CONVERT_BINARY_EXTENSIONS`；③ `FileReadTool.ts` 清单不同 ⇒ `"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-20-BINARY-EXTENSIONS","k":"notes","i":1,"c":"FILE_READ_BINARY_EXTENSIONS`。内容一字未改。效果：236 → 235 键。验证：typecheck 0 · 守卫 36 pass · 5 门禁 exit 0。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-20-BINARY-EXTENSIONS","k":"code#0","i":0,"c":"app/src/infrastructure/http/handlers/knowledge-handlers.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-20-BINARY-EXTENSIONS","k":"code#1","i":0,"c":"app/src/tools/FileReadTool/FileReadTool.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-20-BINARY-EXTENSIONS","k":"code#1","i":0,"c":"packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-20-BINARY-EXTENSIONS","k":"code#2","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-20-BINARY-EXTENSIONS","k":"code#3","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-20-BINARY-EXTENSIONS","k":"tests#0","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
@@ -3540,8 +3540,8 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-29-FILE-TOOL-NAMES","k":"notes","i":3,"c":"lint:consts` 227 → **225 键**（两键 3→0）。验证：typecheck 0（证明 re-export 与两侧消费面均解析成功）· 守卫 45 pass · `tests/tools` **853 pass / 0 fail** · `lint:arch` exit 0（R03-002 0 违规 · R07-003 薄桶 **0**"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-29-FILE-TOOL-NAMES","k":"notes","i":4,"c":" · R06-009-1 仍 3 条**未增**）· 5 门禁 exit 0。**如实边界**：本片属**同值合一**（非改名消歧），值未改 ⇒ 零行为变化；`e2eVerified=false`。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-29-FILE-TOOL-NAMES","k":"code#0","i":0,"c":"packages/service/src/services/agent/parseAgent.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-29-FILE-TOOL-NAMES","k":"code#1","i":0,"c":"app/src/tools/FileEditTool/prompt.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-29-FILE-TOOL-NAMES","k":"code#2","i":0,"c":"app/src/tools/FileWriteTool/prompt.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-29-FILE-TOOL-NAMES","k":"code#1","i":0,"c":"packages/tool-workspace/src/tool-workspace/FileEditTool/prompt.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-29-FILE-TOOL-NAMES","k":"code#2","i":0,"c":"packages/tool-workspace/src/tool-workspace/FileWriteTool/prompt.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-29-FILE-TOOL-NAMES","k":"code#3","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-29-FILE-TOOL-NAMES","k":"code#4","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-29-FILE-TOOL-NAMES","k":"tests#0","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
@@ -3642,8 +3642,8 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-36-IMAGE-EXTENSIONS","k":"notes","i":0,"c":"**自证**：app typecheck 0 · 守卫第 52 例（MediaCache / attachments / imageProcessor 三文件无裸 `IMAGE_EXTENSIONS =` 定义 + 新名与使用处逐字钉住 + 导出面 `IMAGE_EXTENSIONS_LIST` 数据源改新名）52 pass · `lint:consts` "}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-36-IMAGE-EXTENSIONS","k":"notes","i":1,"c":"重新播种基线：`同名常量:IMAGE_EXTENSIONS` **3→0**（219→218 键），且可下调键仅此一个（无意外新增）· 门禁族 6 把 exit 0（含 drift）。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-36-IMAGE-EXTENSIONS","k":"code#0","i":0,"c":"packages/channels/src/channels/cache/MediaCache.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-36-IMAGE-EXTENSIONS","k":"code#1","i":0,"c":"app/src/tools/BriefTool/attachments.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-36-IMAGE-EXTENSIONS","k":"code#2","i":0,"c":"app/src/tools/FileReadTool/imageProcessor.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-36-IMAGE-EXTENSIONS","k":"code#1","i":0,"c":"packages/tool-session/src/tool-session/BriefTool/attachments.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-36-IMAGE-EXTENSIONS","k":"code#2","i":0,"c":"packages/tool-workspace/src/tool-workspace/FileReadTool/imageProcessor.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-36-IMAGE-EXTENSIONS","k":"code#3","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-36-IMAGE-EXTENSIONS","k":"code#4","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-36-IMAGE-EXTENSIONS","k":"tests#0","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
@@ -4729,7 +4729,7 @@
 {"id":"ROOTCLEAN-REPORTS-SCRIPTS","k":"reopenWhen","i":2,"c":"任务计划-20261004.md`、`dev_docs/20261007/任务计划.md`、`dev_docs/trajectory-dual-source-evidence-report.md` 与 `app/src/{core/paths.ts,chat/orchestrator/streamMessageFlow.ts,"}
 {"id":"ROOTCLEAN-REPORTS-SCRIPTS","k":"reopenWhen","i":3,"c":"chat/orchestrator/streamMessageWatermark.ts,tools/GlobTool/GlobTool.ts,tools/toolNameCodec.ts}`；③ 若 `.gitignore` 的 `dev_docs/*` 全量本地化裁定被推翻（dev_docs 入库）：根报告的归档位置与引用路径须一并重定。"}
 {"id":"ROOTCLEAN-REPORTS-SCRIPTS","k":"notes","i":0,"c":"【为什么不是「按原清单直接删」】原计划是「删 14 篇根级 .md + 3 个已跟踪脚本」，CD01 取证后**推翻**：14 篇里 **7 篇被引用**（① `debug-long-task-interrupt.md` —— 被 **4 处源码 + 1 处测试**当作证据文档引用：`app/src/tools/toolNameCodec.ts:17`、`"}
-{"id":"ROOTCLEAN-REPORTS-SCRIPTS","k":"notes","i":1,"c":"app/src/tools/GlobTool/GlobTool.ts:33`、`app/src/chat/orchestrator/streamMessageWatermark.ts:8`、`app/src/chat/orchestrator/streamMessageFlow.ts:1075`、`"}
+{"id":"ROOTCLEAN-REPORTS-SCRIPTS","k":"notes","i":1,"c":"packages/tool-workspace/src/tool-workspace/GlobTool/GlobTool.ts:33`、`app/src/chat/orchestrator/streamMessageWatermark.ts:8`、`app/src/chat/orchestrator/streamMessageFlow.ts:1075`、`"}
 {"id":"ROOTCLEAN-REPORTS-SCRIPTS","k":"notes","i":2,"c":"app/tests/tools/toolNameCodec.test.ts:8`；② `11_复查_代码更新后架构差异与优化建议.md` —— `dev_docs/任务计划-20261004.md:1816` 明写「**仓库根**」，另 `:32` 与 `dev_docs/20261007/任务计划.md:296,548`；③ `12_复查_代码更新后收敛进"}
 {"id":"ROOTCLEAN-REPORTS-SCRIPTS","k":"notes","i":3,"c":"度与优化建议.md` —— 台账 §25 来源 + 被 11 篇自身引用；④ `Liri_契约层详细设计文档.md` —— `.trae/specs/contract-layer-6-proposals.md:4,75` + 台账 §24.2/§24.4 四条；⑤ `04_终版复核报告_按当前代码实测.md` 与 ⑥ `第四次架构复查报告.md` —— `"}
 {"id":"ROOTCLEAN-REPORTS-SCRIPTS","k":"notes","i":4,"c":".trae/specs/orchestration-family-convergence.md:4` 的「原始出处」；⑦ `06_最新复核_架构不足按当前代码实测.md` —— `dev_docs/任务计划-20261004.md:1343` 登记表按名入表）。脚本侧：`probe_sessions.ps1` **保留** —— `"}
@@ -4782,7 +4782,7 @@
 {"id":"ROOTCLEAN-REPORTS-INTO-DEV_DOCS","k":"reopenWhen","i":1,"c":"dev_docs/...`）；③ 若 `app/` 目录自身的一次性文件（`check_db.py` / `list_tables.ts` / `typecheck*.log` / `src.zip` 等）要清理：那是**另一批**（用户本次裁定的是「根目录」），须另走 CD01 取证。"}
 {"id":"ROOTCLEAN-REPORTS-INTO-DEV_DOCS","k":"notes","i":0,"c":"【背景】上一提交（ROOTCLEAN-REPORTS-SCRIPTS）按 CD01 取证只清了**零引用**子集，并把 7 篇**被引用**报告留在了仓库根（引用点见下）。本片处理这 7 篇：**原位移入仓内 `dev_docs/`**（与该处既有 26 篇报告同级、同为本地不推送域）—— 比「删掉」或「移出仓外」都更优：根目录真正清零、**留档不丢**、"}
 {"id":"ROOTCLEAN-REPORTS-INTO-DEV_DOCS","k":"notes","i":1,"c":"provenance 不悬空。【移入的 7 篇】`04_终版复核报告_按当前代码实测.md` · `06_最新复核_架构不足按当前代码实测.md` · `11_复查_代码更新后架构差异与优化建议.md` · `12_复查_代码更新后收敛进度与优化建议.md` · `第四次架构复查报告.md` · `debug-long-task-interrupt.md` "}
-{"id":"ROOTCLEAN-REPORTS-INTO-DEV_DOCS","k":"notes","i":2,"c":"· `Liri_契约层详细设计文档.md`。【引用同步（7 处，全部改指 `dev_docs/...`）】① `app/src/tools/toolNameCodec.ts:17`（附一行说明该报告已由根移入）；② `app/src/tools/GlobTool/GlobTool.ts:33`；③ `"}
+{"id":"ROOTCLEAN-REPORTS-INTO-DEV_DOCS","k":"notes","i":2,"c":"· `Liri_契约层详细设计文档.md`。【引用同步（7 处，全部改指 `dev_docs/...`）】① `app/src/tools/toolNameCodec.ts:17`（附一行说明该报告已由根移入）；② `packages/tool-workspace/src/tool-workspace/GlobTool/GlobTool.ts:33`；③ `"}
 {"id":"ROOTCLEAN-REPORTS-INTO-DEV_DOCS","k":"notes","i":3,"c":"app/src/chat/orchestrator/streamMessageWatermark.ts:8`；④ `app/src/chat/orchestrator/streamMessageFlow.ts:1075`；⑤ `app/tests/tools/toolNameCodec.test.ts:8`；⑥ `"}
 {"id":"ROOTCLEAN-REPORTS-INTO-DEV_DOCS","k":"notes","i":4,"c":".trae/specs/orchestration-family-convergence.md:4`（「原始出处」两份报告）；⑦ `.trae/specs/contract-layer-6-proposals.md:4,75`（源文档路径 + §7 边界第 3 条同步改写为「由仓库根移入 dev_docs；原件产出在外部输出目录，本仓不维护」）。另订正 1 "}
 {"id":"ROOTCLEAN-REPORTS-INTO-DEV_DOCS","k":"notes","i":5,"c":"处**本地台账**的过期表述：`dev_docs/任务计划-20261004.md:1816` 原写「**仓库根** `11_...md` / `Liri_契约层详细设计文档.md`」⇒ 改为 `dev_docs/...` 并注明移入日（该文件在 dev_docs 内，属本地不推送域，不计入 code[]）。【结果】仓库根由 11 个 .md + 1 脚本收"}
@@ -4790,7 +4790,7 @@
 {"id":"ROOTCLEAN-REPORTS-INTO-DEV_DOCS","k":"notes","i":7,"c":"文档侧 35 处已校验）✅ · `lint:arch` ✅（仅既有 WARNING）· `bun run typecheck` 0 错 · `lint:refs`（70 处入口引用）✅ · `lint:case` ✅ · 6 门禁全绿。【如实边界】本片为**文档/注释级**改动（零行为变更）⇒ 未跑单元测试、无端到端（`flags` 如实为 dc）；`"}
 {"id":"ROOTCLEAN-REPORTS-INTO-DEV_DOCS","k":"notes","i":8,"c":"debug-long-task-interrupt.md` 的 4 处源码引用是**注释**，改的是路径而非语义，相关逻辑（冒号工具名 wire codec、GlobTool 噪音节流、水位节流）本身未动。"}
 {"id":"ROOTCLEAN-REPORTS-INTO-DEV_DOCS","k":"code#0","i":0,"c":"app/src/tools/toolNameCodec.ts"}
-{"id":"ROOTCLEAN-REPORTS-INTO-DEV_DOCS","k":"code#1","i":0,"c":"app/src/tools/GlobTool/GlobTool.ts"}
+{"id":"ROOTCLEAN-REPORTS-INTO-DEV_DOCS","k":"code#1","i":0,"c":"packages/tool-workspace/src/tool-workspace/GlobTool/GlobTool.ts"}
 {"id":"ROOTCLEAN-REPORTS-INTO-DEV_DOCS","k":"code#2","i":0,"c":"app/src/chat/orchestrator/streamMessageWatermark.ts"}
 {"id":"ROOTCLEAN-REPORTS-INTO-DEV_DOCS","k":"code#3","i":0,"c":"app/src/chat/orchestrator/streamMessageFlow.ts"}
 {"id":"ROOTCLEAN-REPORTS-INTO-DEV_DOCS","k":"code#4","i":0,"c":"app/tests/tools/toolNameCodec.test.ts"}
@@ -5642,7 +5642,7 @@
 {"id":"FILE-WRITE-RESOLVED-PATH","k":"notes","i":5,"c":"tests/tools/fileWriteToolPath.test.ts` 1 例（相对名 + cwd ⇒ 回执含绝对路径，且文件真写在那里）；`tests/channels/outboundFileEligibility.test.ts` 新增 6 例（Windows 反引号/裸、`~/` 反引号含空格/裸 `~\\`、大小写不敏感去重、非 `~` 原样）"}
 {"id":"FILE-WRITE-RESOLVED-PATH","k":"notes","i":6,"c":"。全量 `bun test` **6709 pass / 0 fail**（6751 tests / 755 files）；`tsc --noEmit` 0；`lint:arch` 违规 0；`lint:size` 0 错误；`lint:consts` PASS；`lint:doc-code` PASS。\n【如实边界】见 reopenWhen ①-④（尤其未"}
 {"id":"FILE-WRITE-RESOLVED-PATH","k":"notes","i":7,"c":"做真机复测；工作区根仍留着三轮测试产物 `通道投递测试*.md`）。"}
-{"id":"FILE-WRITE-RESOLVED-PATH","k":"code#0","i":0,"c":"app/src/tools/FileWriteTool/FileWriteTool.ts"}
+{"id":"FILE-WRITE-RESOLVED-PATH","k":"code#0","i":0,"c":"packages/tool-workspace/src/tool-workspace/FileWriteTool/FileWriteTool.ts"}
 {"id":"FILE-WRITE-RESOLVED-PATH","k":"code#1","i":0,"c":"packages/channels/src/channels/routing/outboundFileRouter.ts"}
 {"id":"FILE-WRITE-RESOLVED-PATH","k":"tests#0","i":0,"c":"app/tests/tools/fileWriteToolPath.test.ts"}
 {"id":"FILE-WRITE-RESOLVED-PATH","k":"tests#1","i":0,"c":"app/tests/channels/outboundFileEligibility.test.ts"}
@@ -5689,9 +5689,9 @@
 {"id":"SEARCH-ROOT-SCOPE-EBUSY","k":"source","i":0,"c":"dev_docs/20261017/P0与BRL-002修复计划-20261017.md §5"}
 {"id":"SEARCH-ROOT-SCOPE-EBUSY","k":"reopenWhen","i":0,"c":"搜索根作用域语义变化或出现合法系统目录扫描需求时重开"}
 {"id":"SEARCH-ROOT-SCOPE-EBUSY","k":"notes","i":0,"c":"项目根不追加系统目录；模式显式点名可豁免；EACCES/EPERM/EBUSY/ENOENT 不再逐目录刷屏。"}
-{"id":"SEARCH-ROOT-SCOPE-EBUSY","k":"code#0","i":0,"c":"app/src/tools/utils/searchSkipDirs.ts"}
-{"id":"SEARCH-ROOT-SCOPE-EBUSY","k":"code#1","i":0,"c":"app/src/tools/GrepTool/grep.ts"}
-{"id":"SEARCH-ROOT-SCOPE-EBUSY","k":"code#2","i":0,"c":"app/src/tools/GlobTool/GlobTool.ts"}
+{"id":"SEARCH-ROOT-SCOPE-EBUSY","k":"code#0","i":0,"c":"packages/tool-base/src/tool-base/utils/searchSkipDirs.ts"}
+{"id":"SEARCH-ROOT-SCOPE-EBUSY","k":"code#1","i":0,"c":"packages/tool-workspace/src/tool-workspace/GrepTool/grep.ts"}
+{"id":"SEARCH-ROOT-SCOPE-EBUSY","k":"code#2","i":0,"c":"packages/tool-workspace/src/tool-workspace/GlobTool/GlobTool.ts"}
 {"id":"SEARCH-ROOT-SCOPE-EBUSY","k":"tests#0","i":0,"c":"app/tests/tools/GlobTool/searchSkipDirsRootScope.test.ts"}
 {"id":"SEARCH-ROOT-SCOPE-EBUSY","k":"tests#1","i":0,"c":"app/tests/tools/GlobTool/globSkipDirs.test.ts"}
 {"id":"CHANNEL-QUESTION-FAIL-CLOSED-TIMER","k":"title","i":0,"c":"U-05 Stage1/U-06：question 先转发并 fail-closed；长任务占位与 chunk 消费解耦"}
@@ -5927,7 +5927,7 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-82","k":"code#0","i":0,"c":"packages/sandbox/src/sandbox/landlock/types.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-82","k":"code#1","i":0,"c":"packages/sandbox/src/sandbox/landlock/LandlockDetector.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-82","k":"code#2","i":0,"c":"packages/sandbox/src/sandbox/landlock/runWithLandlock.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-82","k":"code#3","i":0,"c":"app/src/tools/bash/bashLandlockGap.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-82","k":"code#3","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/bashLandlockGap.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-82","k":"code#4","i":0,"c":"app/src/scripts/batch-test-v2.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-82","k":"code#5","i":0,"c":"app/src/scripts/batch-test-v3.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-82","k":"code#6","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
@@ -6366,7 +6366,7 @@
 {"id":"MACOS-SANDBOX-WRITE-ISOLATION","k":"code#4","i":0,"c":"packages/sandbox/src/sandbox/darwin/index.ts"}
 {"id":"MACOS-SANDBOX-WRITE-ISOLATION","k":"code#5","i":0,"c":"packages/sandbox/src/sandbox/index.ts"}
 {"id":"MACOS-SANDBOX-WRITE-ISOLATION","k":"code#6","i":0,"c":"packages/sandbox/src/sandbox/landlock/config.ts"}
-{"id":"MACOS-SANDBOX-WRITE-ISOLATION","k":"code#7","i":0,"c":"app/src/tools/bash/bashLandlockExec.ts"}
+{"id":"MACOS-SANDBOX-WRITE-ISOLATION","k":"code#7","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts"}
 {"id":"MACOS-SANDBOX-WRITE-ISOLATION","k":"code#8","i":0,"c":"packages/tool-code/src/tool-code/CodeRunner/MacOSSandboxRunner.ts"}
 {"id":"MACOS-SANDBOX-WRITE-ISOLATION","k":"code#9","i":0,"c":"packages/tool-code/src/tool-code/CodeRunner/LinuxSandboxRunner.ts"}
 {"id":"MACOS-SANDBOX-WRITE-ISOLATION","k":"tests#0","i":0,"c":"app/tests/sandbox/macosSandboxPolicy.test.ts"}
@@ -6423,7 +6423,7 @@
 {"id":"CIRCUIT-BREAKER-CLASSIFICATION","k":"code#3","i":0,"c":"packages/infra/src/utils/toolContract/ToolResult.ts"}
 {"id":"CIRCUIT-BREAKER-CLASSIFICATION","k":"code#4","i":0,"c":"packages/infra/src/permission/PermissionManager.ts"}
 {"id":"CIRCUIT-BREAKER-CLASSIFICATION","k":"code#5","i":0,"c":"app/src/chat/services/ToolExecutionService.ts"}
-{"id":"CIRCUIT-BREAKER-CLASSIFICATION","k":"code#6","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"CIRCUIT-BREAKER-CLASSIFICATION","k":"code#6","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"CIRCUIT-BREAKER-CLASSIFICATION","k":"code#7","i":0,"c":"app/src/chat/terminationOutput.ts"}
 {"id":"CIRCUIT-BREAKER-CLASSIFICATION","k":"code#8","i":0,"c":"app/src/chat/ReActToolLoop.ts"}
 {"id":"CIRCUIT-BREAKER-CLASSIFICATION","k":"code#9","i":0,"c":".trae/specs/circuit-breaker-classification.md"}
@@ -6479,13 +6479,13 @@
 {"id":"TAOR-FAILURE-KIND-PARITY","k":"tests#0","i":0,"c":"app/tests/query/taorLoopPathGuardPerCallSkip.test.ts"}
 {"id":"TOOL-EMPTY-RESULT-MARKER","k":"title","i":0,"c":"成功但无任何输出的命令调用标 emptyResult 并提示（bash/powershell 同一口径）"}
 {"id":"TOOL-EMPTY-RESULT-MARKER","k":"source","i":0,"c":"2026-10-26 用户指令「先处理 LRO-10 剩余的 empty_result 问题」；依据计划 §10.3 第 5 项；代码取证 BashTool 成功返回分支与 PowerShellTool execute 成功分支"}
-{"id":"TOOL-EMPTY-RESULT-MARKER","k":"reopenWhen","i":0,"c":"若出现「命令确实产生了信息但被标记为空输出」「正常静默命令（mkdir 等）被当成异常」或「提示文案被模型原样复述」：回看 app/src/tools/utils/ToolUtils.ts 的 isEmptyOutput 与 EMPTY_OUTPUT_HINT；回滚 = revert f8fa942b0"}
+{"id":"TOOL-EMPTY-RESULT-MARKER","k":"reopenWhen","i":0,"c":"若出现「命令确实产生了信息但被标记为空输出」「正常静默命令（mkdir 等）被当成异常」或「提示文案被模型原样复述」：回看 packages/tool-base/src/tool-base/utils/ToolUtils.ts 的 isEmptyOutput 与 EMPTY_OUTPUT_HINT；回滚 = revert f8fa942b0"}
 {"id":"TOOL-EMPTY-RESULT-MARKER","k":"notes","i":0,"c":"【根因】成功路径把 stdout+stderr 直接当正文；零输出时正文为空串 ⇒ 模型拿不到任何信息，却以为「命令跑过了、环境就是这样」，继续盲试下一条（长程任务失败窗口实证）。"}
 {"id":"TOOL-EMPTY-RESULT-MARKER","k":"notes","i":1,"c":"【改法】判定与文案收敛到 ToolUtils.isEmptyOutput / EMPTY_OUTPUT_HINT（stdout+stderr 合并文本为空才算空，stderr 有内容即算信息）；两个 shell 工具各加一行判定：正文换提示 + metadata.emptyResult=true + info 日志。"}
 {"id":"TOOL-EMPTY-RESULT-MARKER","k":"notes","i":2,"c":"【边界】空输出不是失败（mkdir 等正常静默）⇒ 状态仍 success、不进连续无效/阻塞预算；只做「事实结构化 + 明确提示」，不改失败语义。"}
-{"id":"TOOL-EMPTY-RESULT-MARKER","k":"code#0","i":0,"c":"app/src/tools/utils/ToolUtils.ts"}
-{"id":"TOOL-EMPTY-RESULT-MARKER","k":"code#1","i":0,"c":"app/src/tools/bash/BashTool.ts"}
-{"id":"TOOL-EMPTY-RESULT-MARKER","k":"code#2","i":0,"c":"app/src/tools/PowerShellTool/PowerShellTool.ts"}
+{"id":"TOOL-EMPTY-RESULT-MARKER","k":"code#0","i":0,"c":"packages/tool-base/src/tool-base/utils/ToolUtils.ts"}
+{"id":"TOOL-EMPTY-RESULT-MARKER","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
+{"id":"TOOL-EMPTY-RESULT-MARKER","k":"code#2","i":0,"c":"packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"}
 {"id":"TOOL-EMPTY-RESULT-MARKER","k":"tests#0","i":0,"c":"app/tests/tools/bashEmptyResult.test.ts"}
 {"id":"PLAN-PROGRESS-ARTIFACT-GATE","k":"title","i":0,"c":"计划进度只由产物存在性推进（空产物台账的完成步不计数）"}
 {"id":"PLAN-PROGRESS-ARTIFACT-GATE","k":"source","i":0,"c":"2026-10-26 用户指令「继续处理 LRO-12 进度绑定产出」；依据计划 §LRO-12 设计「0 产物 ⇒ 不得 >0%」与验收锚点「0 产物但步骤全 done ⇒ 进度不得报完成」"}
@@ -6592,7 +6592,7 @@
 {"id":"SECURITY-COMPOUND-READONLY","k":"notes","i":0,"c":"全段只读才放行；重定向/替换/变量/后台仍拒；deny 带 matchedRule"}
 {"id":"SECURITY-COMPOUND-READONLY","k":"code#0","i":0,"c":"packages/infra/src/security/compoundReadOnly.ts"}
 {"id":"SECURITY-COMPOUND-READONLY","k":"code#1","i":0,"c":"packages/infra/src/security/BashSecurityAnalyzer.ts"}
-{"id":"SECURITY-COMPOUND-READONLY","k":"code#2","i":0,"c":"app/src/tools/bash/bashSecurityGate.ts"}
+{"id":"SECURITY-COMPOUND-READONLY","k":"code#2","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts"}
 {"id":"SECURITY-COMPOUND-READONLY","k":"tests#0","i":0,"c":"app/tests/security/compoundReadOnly.test.ts"}
 {"id":"SECURITY-COMPOUND-READONLY","k":"tests#1","i":0,"c":"app/tests/tools/bashGateBlockLogging.test.ts"}
 {"id":"COMPACTION-SUMMARY-NEW-MESSAGE","k":"title","i":0,"c":"压缩摘要取错消息导致 no_effect"}
@@ -6605,7 +6605,7 @@
 {"id":"POWERSHELL-DENY-REASON","k":"source","i":0,"c":"Liri 报告 R2 / 本机 4 次 Select-String 报文"}
 {"id":"POWERSHELL-DENY-REASON","k":"reopenWhen","i":0,"c":"再现「不在允许列表」但首词确在白名单"}
 {"id":"POWERSHELL-DENY-REASON","k":"notes","i":0,"c":"判定未放宽；方法调用收窄待安全评审；失败回填 stderr 末 40 行"}
-{"id":"POWERSHELL-DENY-REASON","k":"code#0","i":0,"c":"app/src/tools/PowerShellTool/PowerShellTool.ts"}
+{"id":"POWERSHELL-DENY-REASON","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"}
 {"id":"POWERSHELL-DENY-REASON","k":"tests#0","i":0,"c":"app/tests/tools/toolSecurityGateWiring.test.ts"}
 {"id":"PERMISSION-RULE-MATCH-SCOPE","k":"title","i":0,"c":"规则命中维度不可观测"}
 {"id":"PERMISSION-RULE-MATCH-SCOPE","k":"source","i":0,"c":"Liri 报告 P1-2 / 预存 §11 冲突"}
@@ -6618,7 +6618,7 @@
 {"id":"PATH-MISSING-SIBLING-HINT","k":"source","i":0,"c":"Liri 报告 P2-1 / 会话 5 次搜索目录不存在"}
 {"id":"PATH-MISSING-SIBLING-HINT","k":"reopenWhen","i":0,"c":"再现模型连续重试同一不存在路径"}
 {"id":"PATH-MISSING-SIBLING-HINT","k":"notes","i":0,"c":"定位首个缺失层级并列出同级目录（≤20）"}
-{"id":"PATH-MISSING-SIBLING-HINT","k":"code#0","i":0,"c":"app/src/tools/utils/ToolUtils.ts"}
+{"id":"PATH-MISSING-SIBLING-HINT","k":"code#0","i":0,"c":"packages/tool-base/src/tool-base/utils/ToolUtils.ts"}
 {"id":"PATH-MISSING-SIBLING-HINT","k":"tests#0","i":0,"c":"app/tests/tools/pathAccessibilityHint.test.ts"}
 {"id":"LOOP-GUARD-PROGRESS-AWARE","k":"title","i":0,"c":"重读守卫误杀有进展的长任务"}
 {"id":"LOOP-GUARD-PROGRESS-AWARE","k":"source","i":0,"c":"Liri 报告 P2-2"}
@@ -6700,13 +6700,13 @@
 {"id":"PS-READONLY-METHOD-ALLOWLIST","k":"source","i":0,"c":"排查计划 §12.4（需安全评审项；Liri R2 的 83 次拒绝）"}
 {"id":"PS-READONLY-METHOD-ALLOWLIST","k":"reopenWhen","i":0,"c":"再现只读字符串方法仍被整脚本拒绝，或白名单方法被用于有副作用场景"}
 {"id":"PS-READONLY-METHOD-ALLOWLIST","k":"notes","i":0,"c":"只放行无副作用的字符串方法（精确匹配方法名）；Delete/MoveTo/CopyTo/Open*/Invoke/GetType 与静态调用 :: 仍 fail-closed；反射链经 GetType 仍被拒"}
-{"id":"PS-READONLY-METHOD-ALLOWLIST","k":"code#0","i":0,"c":"app/src/tools/PowerShellTool/PowerShellTool.ts"}
+{"id":"PS-READONLY-METHOD-ALLOWLIST","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"}
 {"id":"PS-READONLY-METHOD-ALLOWLIST","k":"tests#0","i":0,"c":"app/tests/tools/toolSecurityGateWiring.test.ts"}
 {"id":"PS-FAILURE-DIAGNOSTIC","k":"title","i":0,"c":"PS 失败报文可诊断（脚本预览 + stderr 末 40 行）"}
 {"id":"PS-FAILURE-DIAGNOSTIC","k":"source","i":0,"c":"排查计划 §12 F7b（原标注「无自动化用例，待真机」）"}
 {"id":"PS-FAILURE-DIAGNOSTIC","k":"reopenWhen","i":0,"c":"再现失败报文只有 base64 无 stderr，或 stderr 回填截断行数不符"}
 {"id":"PS-FAILURE-DIAGNOSTIC","k":"notes","i":0,"c":"报文整理抽为纯函数 describePowerShellFailure：-EncodedCommand 的载荷替换为脚本预览（压缩空白、≤120 字），stderr 取末 40 行且取不到不追加；5 例钉住格式"}
-{"id":"PS-FAILURE-DIAGNOSTIC","k":"code#0","i":0,"c":"app/src/tools/PowerShellTool/PowerShellTool.ts"}
+{"id":"PS-FAILURE-DIAGNOSTIC","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"}
 {"id":"PS-FAILURE-DIAGNOSTIC","k":"tests#0","i":0,"c":"app/tests/tools/toolSecurityGateWiring.test.ts"}
 {"id":"PERMISSION-P0-STOPBLEED","k":"title","i":0,"c":"权限归一化 P0：ask 走审批契约 + 命令级黑白名单接线 + 静默放行可观测"}
 {"id":"PERMISSION-P0-STOPBLEED","k":"source","i":0,"c":"dev_docs/20261027/工具权限体系归一化方案-20261027.md §2 B1/B3/B4/B5/B6"}
@@ -6715,17 +6715,17 @@
 {"id":"PERMISSION-P0-STOPBLEED","k":"code#0","i":0,"c":"packages/infra/src/permission/commandRulePolicy.ts"}
 {"id":"PERMISSION-P0-STOPBLEED","k":"code#1","i":0,"c":"packages/infra/src/permission/index.ts"}
 {"id":"PERMISSION-P0-STOPBLEED","k":"code#2","i":0,"c":"packages/infra/src/permission/PermissionManager.ts"}
-{"id":"PERMISSION-P0-STOPBLEED","k":"code#3","i":0,"c":"app/src/tools/bash/bashSecurityGate.ts"}
+{"id":"PERMISSION-P0-STOPBLEED","k":"code#3","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts"}
 {"id":"PERMISSION-P0-STOPBLEED","k":"tests#0","i":0,"c":"app/tests/permission/commandRulePolicy.test.ts"}
 {"id":"LONG-TASK-FALSE-BLOCKERS","k":"title","i":0,"c":"长程任务四类误杀：grep 大文件 / cmd 的 & / PS 键值行与控制流 / 静态调用"}
 {"id":"LONG-TASK-FALSE-BLOCKERS","k":"source","i":0,"c":"dev_docs/20261027/Liri-bug分析报告-20261027.md §五（导出 session_mvq91mtme1e76c5808）"}
 {"id":"LONG-TASK-FALSE-BLOCKERS","k":"reopenWhen","i":0,"c":"再现 grep 0 命中但 files>0 / cmd 复合命令被当后台 / PS 键值行被当命令 / 只读静态调用被拒"}
 {"id":"LONG-TASK-FALSE-BLOCKERS","k":"notes","i":0,"c":"grep 上限 1MiB→16MiB 且 skippedLargeFiles 计数上报；compoundReadOnly 按平台区分 &（cmd 分隔符 / POSIX 后台）；PS 提取器跳过键值行与块界符、控制流给明确改写建议、静态调用改只读类型白名单、只读表达式不再判空脚本；安全门 deny/ask 补 failureKind（safety_blocked / permission_denied）"}
-{"id":"LONG-TASK-FALSE-BLOCKERS","k":"code#0","i":0,"c":"app/src/tools/GrepTool/grep.ts"}
-{"id":"LONG-TASK-FALSE-BLOCKERS","k":"code#1","i":0,"c":"app/src/tools/GrepTool/GrepTool.ts"}
+{"id":"LONG-TASK-FALSE-BLOCKERS","k":"code#0","i":0,"c":"packages/tool-workspace/src/tool-workspace/GrepTool/grep.ts"}
+{"id":"LONG-TASK-FALSE-BLOCKERS","k":"code#1","i":0,"c":"packages/tool-workspace/src/tool-workspace/GrepTool/GrepTool.ts"}
 {"id":"LONG-TASK-FALSE-BLOCKERS","k":"code#2","i":0,"c":"packages/infra/src/security/compoundReadOnly.ts"}
-{"id":"LONG-TASK-FALSE-BLOCKERS","k":"code#3","i":0,"c":"app/src/tools/PowerShellTool/PowerShellTool.ts"}
-{"id":"LONG-TASK-FALSE-BLOCKERS","k":"code#4","i":0,"c":"app/src/tools/bash/bashSecurityGate.ts"}
+{"id":"LONG-TASK-FALSE-BLOCKERS","k":"code#3","i":0,"c":"packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"}
+{"id":"LONG-TASK-FALSE-BLOCKERS","k":"code#4","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts"}
 {"id":"LONG-TASK-FALSE-BLOCKERS","k":"tests#0","i":0,"c":"app/tests/tools/GrepTool/grepLargeFile.test.ts"}
 {"id":"LONG-TASK-FALSE-BLOCKERS","k":"tests#1","i":0,"c":"app/tests/security/compoundReadOnly.test.ts"}
 {"id":"LONG-TASK-FALSE-BLOCKERS","k":"tests#2","i":0,"c":"app/tests/tools/toolSecurityGateWiring.test.ts"}
@@ -6735,7 +6735,7 @@
 {"id":"TOOL-ERROR-DEDUP-AND-HINTS","k":"reopenWhen","i":0,"c":"再现 tool/result 内同一句错误出现两次；或 PS 拒绝报文缺少允许面提示"}
 {"id":"TOOL-ERROR-DEDUP-AND-HINTS","k":"notes","i":0,"c":"createToolResultMessage：payload 与 error 同句（去引号/压空白相等）时只保留前缀，payload 不同仍保留全文；result 为 null 不再追加 null。PS：动词拒绝附允许常用族/执行器/文件/导航摘要，方法拒绝附允许方法清单"}
 {"id":"TOOL-ERROR-DEDUP-AND-HINTS","k":"code#0","i":0,"c":"app/src/chat/services/MessageService.ts"}
-{"id":"TOOL-ERROR-DEDUP-AND-HINTS","k":"code#1","i":0,"c":"app/src/tools/PowerShellTool/PowerShellTool.ts"}
+{"id":"TOOL-ERROR-DEDUP-AND-HINTS","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"}
 {"id":"TOOL-ERROR-DEDUP-AND-HINTS","k":"tests#0","i":0,"c":"app/tests/chat/toolResultErrorDedup.test.ts"}
 {"id":"TOOL-ERROR-DEDUP-AND-HINTS","k":"tests#1","i":0,"c":"app/tests/tools/toolSecurityGateWiring.test.ts"}
 {"id":"EMPTY-TOOL-TURN-NUL-REDIRECT","k":"title","i":0,"c":"空正文工具轮次被误拒 + 2>nul 误判重定向 + 越界文案与分类"}
@@ -6770,9 +6770,9 @@
 {"id":"PS-WRAPPER-GATE-CONFLICT","k":"source","i":0,"c":"app.log 2026-10-27T10:13:59Z / 10:14:03Z session_mvq91mtme1e76c5808 的 security_gate_blocked"}
 {"id":"PS-WRAPPER-GATE-CONFLICT","k":"reopenWhen","i":0,"c":"再现只读 PowerShell 脚本经 bash 被 deny、或含外部串联段的包裹命令被放行"}
 {"id":"PS-WRAPPER-GATE-CONFLICT","k":"notes","i":0,"c":"仅当 isSinglePowerShellWrapperCommand 为真（语句外无串联）才把结论委托给 PowerShell 链；多段保持原 deny"}
-{"id":"PS-WRAPPER-GATE-CONFLICT","k":"code#0","i":0,"c":"app/src/tools/bash/powerShellWrapper.ts"}
-{"id":"PS-WRAPPER-GATE-CONFLICT","k":"code#1","i":0,"c":"app/src/tools/bash/bashSecurityGate.ts"}
-{"id":"PS-WRAPPER-GATE-CONFLICT","k":"code#2","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"PS-WRAPPER-GATE-CONFLICT","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/powerShellWrapper.ts"}
+{"id":"PS-WRAPPER-GATE-CONFLICT","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts"}
+{"id":"PS-WRAPPER-GATE-CONFLICT","k":"code#2","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"PS-WRAPPER-GATE-CONFLICT","k":"code#3","i":0,"c":"packages/infra/src/security/BashSecurityAnalyzer.ts"}
 {"id":"PS-WRAPPER-GATE-CONFLICT","k":"tests#0","i":0,"c":"app/tests/security/psWrapperDelegation.test.ts"}
 {"id":"INBOX-APPROVAL-SOURCE","k":"title","i":0,"c":"审批卡缺来源模块标记 ⇒ 孤儿告警"}
@@ -6819,8 +6819,8 @@
 {"id":"LIRI-BUG-D","k":"source","i":0,"c":"dev_docs/20261027/Liri-bug分析报告-20261027.md §八 BUG-D；mkdir 被复合只读闸拒绝后的连锁失败"}
 {"id":"LIRI-BUG-D","k":"reopenWhen","i":0,"c":"再现「写入目录不存在」；或写前检查重新要求目标目录已存在"}
 {"id":"LIRI-BUG-D","k":"notes","i":0,"c":"写前改用 resolveWritableProbeDir 取最近已存在祖先（探针须是目录，否则明确报错），与 writeFile 的递归建目录语义对齐；不放宽安全闸"}
-{"id":"LIRI-BUG-D","k":"code#0","i":0,"c":"app/src/tools/utils/ToolUtils.ts"}
-{"id":"LIRI-BUG-D","k":"code#1","i":0,"c":"app/src/tools/FileWriteTool/FileWriteTool.ts"}
+{"id":"LIRI-BUG-D","k":"code#0","i":0,"c":"packages/tool-base/src/tool-base/utils/ToolUtils.ts"}
+{"id":"LIRI-BUG-D","k":"code#1","i":0,"c":"packages/tool-workspace/src/tool-workspace/FileWriteTool/FileWriteTool.ts"}
 {"id":"LIRI-BUG-D","k":"tests#0","i":0,"c":"app/tests/tools/fileWriteToolPath.test.ts"}
 {"id":"LIRI-BUG-E","k":"title","i":0,"c":"结构化空内容被当成「有正文」⇒ 收尾落库 fullContentLength=0，用户零答复"}
 {"id":"LIRI-BUG-E","k":"source","i":0,"c":"dev_docs/20261027/Liri-bug分析报告-20261027.md §八 BUG-E；app.log chatStream 完成 contentLength=59 与 chatStream:complete fullContentLength=0"}
@@ -6904,7 +6904,7 @@
 {"id":"BASH-FAILURE-EXIT-CODE","k":"notes","i":0,"c":"根因：commandFailedError 只产出 Command failed: <cmd>（+ stderr），BashTool 的 catch 直接把它当结果文案 ⇒ 退出码与 stdout 全丢失。对 findstr / grep 这类检索命令，退出码 1 = 无匹配（正常结局），模型却只看到失败字样 ⇒ 重复调用（与工具路径越界叠加）。修法："}
 {"id":"BASH-FAILURE-EXIT-CODE","k":"notes","i":1,"c":"catch 内从 error.code / error.stdout 取事实，追加「退出码: N；stdout: …」到结果文案，并写入 execute_error 日志（exitCode 字段）。不做语义猜测、不改退出码判定。验证：typecheck 绿（含 scripts 两个 tsconfig）、tests/tools/bash 63 例全绿、"}
 {"id":"BASH-FAILURE-EXIT-CODE","k":"notes","i":2,"c":"lint:complexity 棘轮维持、eslint 0 error。"}
-{"id":"BASH-FAILURE-EXIT-CODE","k":"code#0","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"BASH-FAILURE-EXIT-CODE","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"SESSION-DATA-RETENTION","k":"title","i":0,"c":"会话数据保留策略：修剪类接线（默认演练）+ 落盘联锁 + 目录型会话按真实占用与 mtime 判定"}
 {"id":"SESSION-DATA-RETENTION","k":"source","i":0,"c":"台账「数据保留策略」项；实测单会话 events.jsonl 11.6MB / messages.jsonl 9.9MB，且 SessionPruning 全仓零消费者"}
 {"id":"SESSION-DATA-RETENTION","k":"reopenWhen","i":0,"c":"再出现「会话目录无限增长且无策略」或「保留策略按大小/按天判定永不触发」"}
@@ -6959,9 +6959,9 @@
 {"id":"POWERSHELL-TRUST-LEVEL","k":"notes","i":1,"c":"行（与 Bash 的 applyTrustLevelBehavior 同源口径），未传/其它级别保持 fail-closed 逐字不变。刻意的两处不放宽（与 Bash 的差异，如实）：分析器命中（递归删除/防火墙/建用户/用户配置黑名单）仍 ask 或 deny；沙箱危险命令仍 deny —— 任何信任级别都不绕过。接线："}
 {"id":"POWERSHELL-TRUST-LEVEL","k":"notes","i":2,"c":"PowerShellTool.execute 与 BashTool 的 powershell -Command 包裹（checkPowerShellWrapper 新增第三参）都取 securityIntegrationService.getTrustLevelForPath(cwd)。验证：新增 powerShellTrustLevel.test.ts 7"}
 {"id":"POWERSHELL-TRUST-LEVEL","k":"notes","i":3,"c":" 例（A/B：work/development 放行 / 未受信 deny / ask 与 deny 各级别不放行 / 包裹同口径），tests/tools 1338 例全绿、powerShellWrapperGate 既有 14 例不回归、typecheck 绿、eslint 0 error。"}
-{"id":"POWERSHELL-TRUST-LEVEL","k":"code#0","i":0,"c":"app/src/tools/PowerShellTool/PowerShellTool.ts"}
-{"id":"POWERSHELL-TRUST-LEVEL","k":"code#1","i":0,"c":"app/src/tools/bash/powerShellWrapper.ts"}
-{"id":"POWERSHELL-TRUST-LEVEL","k":"code#2","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"POWERSHELL-TRUST-LEVEL","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"}
+{"id":"POWERSHELL-TRUST-LEVEL","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/powerShellWrapper.ts"}
+{"id":"POWERSHELL-TRUST-LEVEL","k":"code#2","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"POWERSHELL-TRUST-LEVEL","k":"tests#0","i":0,"c":"app/tests/tools/powerShellTrustLevel.test.ts"}
 {"id":"LOGGER-NAME-RATCHET","k":"title","i":0,"c":"logger module 名棘轮门禁：新增必须「域:子域」，存量 245 个历史名冻结入基线（不批量改名）"}
 {"id":"LOGGER-NAME-RATCHET","k":"source","i":0,"c":"台账「logger 命名口径」取证（2026-10-31）：getLogger 名大量 PascalCase 无冒号；module 是运维检索维度，批量改名会改变检索口径"}
@@ -7073,9 +7073,9 @@
 {"id":"TOOL-RELATIVE-PATH-CTX-CWD","k":"reopenWhen","i":0,"c":"若引入统一路径基准（ToolUseContext 单一 baseDir 解析入口），可删除这三处局部解析改由基座统一处理。"}
 {"id":"TOOL-RELATIVE-PATH-CTX-CWD","k":"notes","i":0,"c":"修复：GlobTool/GrepTool 相对 path/searchPath 走 resolveFilePath(…, getToolBaseDir(context))；FileReadTool 检查已解析的 filePath（与真正读取同一路径）。绝对路径与无 context cwd 时行为不变。同族未修：bash/powershell 的相对 "}
 {"id":"TOOL-RELATIVE-PATH-CTX-CWD","k":"notes","i":1,"c":"cwd/workingDirectory 入参仍按进程 cwd（真机无调用证据，记入台账观察项）。"}
-{"id":"TOOL-RELATIVE-PATH-CTX-CWD","k":"code#0","i":0,"c":"app/src/tools/search/GlobTool.ts"}
-{"id":"TOOL-RELATIVE-PATH-CTX-CWD","k":"code#1","i":0,"c":"app/src/tools/GrepTool/GrepTool.ts"}
-{"id":"TOOL-RELATIVE-PATH-CTX-CWD","k":"code#2","i":0,"c":"app/src/tools/FileReadTool/FileReadTool.ts"}
+{"id":"TOOL-RELATIVE-PATH-CTX-CWD","k":"code#0","i":0,"c":"packages/tool-workspace/src/tool-workspace/search/GlobTool.ts"}
+{"id":"TOOL-RELATIVE-PATH-CTX-CWD","k":"code#1","i":0,"c":"packages/tool-workspace/src/tool-workspace/GrepTool/GrepTool.ts"}
+{"id":"TOOL-RELATIVE-PATH-CTX-CWD","k":"code#2","i":0,"c":"packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts"}
 {"id":"TOOL-RELATIVE-PATH-CTX-CWD","k":"tests#0","i":0,"c":"app/tests/tools/relativePathContextCwd.test.ts"}
 {"id":"TOOL-RELATIVE-PATH-CTX-CWD","k":"changelog#0","i":0,"c":"修复：glob/grep/file_read 的相对路径按工具上下文 cwd 解析，任务工作区内不再误报「目录/文件不存在」"}
 {"id":"TAOR-OUTPUT-CAP-8192","k":"title","i":0,"c":"TAOR 默认输出上限提至 8192（避免工具参数被传输层 4096 截断后反复缺参重试）"}
@@ -7093,9 +7093,9 @@
 {"id":"GREP-CACHE-INVALIDATE-ON-WRITE","k":"source","i":1,"c":"。修复前新回归 1/1 失败，修复后 1/1 通过。"}
 {"id":"GREP-CACHE-INVALIDATE-ON-WRITE","k":"reopenWhen","i":0,"c":"若未来把短路做成跨进程/持久缓存，需把本失效点同步进写入侧（bash/powershell 直写文件仍不失效，见台账观察项）。"}
 {"id":"GREP-CACHE-INVALIDATE-ON-WRITE","k":"notes","i":0,"c":"修复：GrepTool 导出 invalidateGrepSearchCache()；file_write 成功后、file_edit 成功（replaceAll 与单次替换两处）后调用。反空转语义不变：无写入时仍短路并回上次真实结果；启动面静态图 268 未增长（两工具本就在工具面内）。"}
-{"id":"GREP-CACHE-INVALIDATE-ON-WRITE","k":"code#0","i":0,"c":"app/src/tools/GrepTool/GrepTool.ts"}
-{"id":"GREP-CACHE-INVALIDATE-ON-WRITE","k":"code#1","i":0,"c":"app/src/tools/FileWriteTool/FileWriteTool.ts"}
-{"id":"GREP-CACHE-INVALIDATE-ON-WRITE","k":"code#2","i":0,"c":"app/src/tools/FileEditTool/FileEditTool.ts"}
+{"id":"GREP-CACHE-INVALIDATE-ON-WRITE","k":"code#0","i":0,"c":"packages/tool-workspace/src/tool-workspace/GrepTool/GrepTool.ts"}
+{"id":"GREP-CACHE-INVALIDATE-ON-WRITE","k":"code#1","i":0,"c":"packages/tool-workspace/src/tool-workspace/FileWriteTool/FileWriteTool.ts"}
+{"id":"GREP-CACHE-INVALIDATE-ON-WRITE","k":"code#2","i":0,"c":"packages/tool-workspace/src/tool-workspace/FileEditTool/FileEditTool.ts"}
 {"id":"GREP-CACHE-INVALIDATE-ON-WRITE","k":"tests#0","i":0,"c":"app/tests/tools/grepSearchCacheInvalidation.test.ts"}
 {"id":"GREP-CACHE-INVALIDATE-ON-WRITE","k":"changelog#0","i":0,"c":"修复：文件写入/编辑后失效 grep 重复短路缓存，写后复查不再返回陈旧零命中"}
 {"id":"EVENTLOG-INFLIGHT-NO-SYNTH-CLOSER","k":"title","i":0,"c":"崩溃修复不再给「在飞会话」合成 canceled closer（消除同一 turn 双 end）"}
@@ -7112,21 +7112,21 @@
 {"id":"FILEREAD-CHAR-CAP","k":"source","i":0,"c":"取证 2026-10-31 真机：maximum context length 400 单日 155 次、请求体普遍 1.79M tokens（provider 上限 1.05M）；既有分页只按行（默认 2000 行）⇒ 压缩 JS / 单行 JSON 整份返回时行数上限失效（10MiB 单行 ≈250 万 tokens）。"}
 {"id":"FILEREAD-CHAR-CAP","k":"reopenWhen","i":0,"c":"若引入按 token 的工具结果预算（服务的 ToolResultStorageHook / ToolResultBudget 目前均无生产消费者），可把本字符闸收敛到统一预算层。"}
 {"id":"FILEREAD-CHAR-CAP","k":"notes","i":0,"c":"修复：readFile 在行分页之外加字符闸 200k；超限返回 head(140k) + 截断说明 + tail(60k)，说明里给出 grep 定位/先转多行两条出路。多行小文件、>10MiB 分段读取行为不变；这是「上下文溢出只恢复不预防」的预防第一步（其余工具结果预算仍待接线）。"}
-{"id":"FILEREAD-CHAR-CAP","k":"code#0","i":0,"c":"app/src/tools/FileReadTool/FileReadTool.ts"}
+{"id":"FILEREAD-CHAR-CAP","k":"code#0","i":0,"c":"packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts"}
 {"id":"FILEREAD-CHAR-CAP","k":"tests#0","i":0,"c":"app/tests/tools/FileReadTool.test.ts"}
 {"id":"FILEREAD-CHAR-CAP","k":"changelog#0","i":0,"c":"修复：file_read 单次返回加 200k 字符闸，超长单行不再整份灌入上下文"}
 {"id":"BASH-OUTPUT-CAP-200K","k":"title","i":0,"c":"bash 大输出软截断阈值 2MB→200KB（单条结果不再灌入约 50 万 tokens）"}
 {"id":"BASH-OUTPUT-CAP-200K","k":"source","i":0,"c":"取证 2026-10-31 真机：K-5 大输出截断单日 11 次，均为 originalBytes≈16.6MB → keptBytes=2MB；2MB ASCII ≈50 万 tokens，单条 bash 结果即可把请求推到模型窗口之上（同日 155 次上下文溢出 400、请求 1.79M tokens）。"}
 {"id":"BASH-OUTPUT-CAP-200K","k":"reopenWhen","i":0,"c":"若统一工具结果预算（ToolResultBudget / ToolResultStorageHook 接线）落地，本阈值应交由预算层统一配置。"}
 {"id":"BASH-OUTPUT-CAP-200K","k":"notes","i":0,"c":"修复：BASH_OUTPUT_SOFT_LIMIT_BYTES 2MB→200KB（对齐 file_read 200k 字符闸）；BASH_EXEC_MAX_BUFFER_BYTES 16MB 不变；tail 20KB 与截断文案（过滤/落文件后再读）不变。"}
-{"id":"BASH-OUTPUT-CAP-200K","k":"code#0","i":0,"c":"app/src/tools/bash/bashOutputTruncate.ts"}
+{"id":"BASH-OUTPUT-CAP-200K","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/bashOutputTruncate.ts"}
 {"id":"BASH-OUTPUT-CAP-200K","k":"tests#0","i":0,"c":"app/tests/tools/bashOutputTruncate.test.ts"}
 {"id":"BASH-OUTPUT-CAP-200K","k":"changelog#0","i":0,"c":"修复：bash 大输出软截断收紧到 200KB，单条命令输出不再撑爆上下文"}
 {"id":"GREP-MATCH-LINE-CAP","k":"title","i":0,"c":"grep 匹配行加长度闸（超长单行按命中位置取窗口，不再整行灌入上下文）"}
 {"id":"GREP-MATCH-LINE-CAP","k":"source","i":0,"c":"与 file_read/bash 同族的结构性缺口：压缩成单行的文件（minified JS / 单行 JSON）被 grep 命中时，一行可达数 MB（≈上百万 tokens）；同日真机 155 次上下文溢出 400、请求 1.79M tokens。"}
 {"id":"GREP-MATCH-LINE-CAP","k":"reopenWhen","i":0,"c":"若统一工具结果预算（ToolResultBudget / ToolResultStorageHook 接线）落地，可把本上限并入预算层统一配置。"}
 {"id":"GREP-MATCH-LINE-CAP","k":"notes","i":0,"c":"修复：匹配行 > 2000 字符时按**命中位置**取 2000 字符窗口（命中点前留 500），两侧标注省略量并提示用更精确 pattern 或 file_read 分段；短行行为不变（含 showLineNumbers 前缀）。测试含阴性对照：未修前超长行整行返回。"}
-{"id":"GREP-MATCH-LINE-CAP","k":"code#0","i":0,"c":"app/src/tools/GrepTool/grep.ts"}
+{"id":"GREP-MATCH-LINE-CAP","k":"code#0","i":0,"c":"packages/tool-workspace/src/tool-workspace/GrepTool/grep.ts"}
 {"id":"GREP-MATCH-LINE-CAP","k":"tests#0","i":0,"c":"app/tests/tools/GrepTool/grepMatchLineCap.test.ts"}
 {"id":"GREP-MATCH-LINE-CAP","k":"changelog#0","i":0,"c":"修复：grep 命中行超过 2k 字符时按命中位置截断，单行大文件不再整行进上下文"}
 {"id":"PRE-SEND-BUDGET-GATE","k":"title","i":0,"c":"TAOR 预发送体积闸（达窗口 70% 先压缩再发，不再只靠 400 后被动恢复）"}
@@ -8370,15 +8370,15 @@
 {"id":"BASH-LISTING-NO-MATCH","k":"source","i":0,"c":"会话 session_mwurduuh1b0b38db30 复盘（2026-11-24）"}
 {"id":"BASH-LISTING-NO-MATCH","k":"reopenWhen","i":0,"c":"dir 无匹配被误判（含把权限拒绝洗成无匹配），或 && 提示文案需要调整（回滚：revert 本提交）"}
 {"id":"BASH-LISTING-NO-MATCH","k":"notes","i":0,"c":"判据收窄：exit=1 + stdout/stderr 双空 + 末段 dir + 含 2>nul + 无其它输出重定向 + 目标目录经 fs 探测存在 + 命令不含 &&；否则维持失败。两条提示只补事实（stderr 被吞 / && 短路），不改安全与失败判定。"}
-{"id":"BASH-LISTING-NO-MATCH","k":"code#0","i":0,"c":"app/src/tools/bash/listingNoMatch.ts"}
-{"id":"BASH-LISTING-NO-MATCH","k":"code#1","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"BASH-LISTING-NO-MATCH","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/listingNoMatch.ts"}
+{"id":"BASH-LISTING-NO-MATCH","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"BASH-LISTING-NO-MATCH","k":"tests#0","i":0,"c":"app/tests/tools/bashListingNoMatch.test.ts"}
 {"id":"BASH-POSIX-ON-CMD-HINT","k":"title","i":0,"c":"cmd.exe 上误用 POSIX 命令时给出等价写法提示（反向 shell 提示）"}
 {"id":"BASH-POSIX-ON-CMD-HINT","k":"source","i":0,"c":"会话 session_mwurduuh1b0b38db30 复盘（2026-11-24）"}
 {"id":"BASH-POSIX-ON-CMD-HINT","k":"reopenWhen","i":0,"c":"需要扩展 POSIX→cmd 映射表，或提示误报（把 POSIX shell 的 command not found 当 cmd 场景）（回滚：revert 本提交）"}
 {"id":"BASH-POSIX-ON-CMD-HINT","k":"notes","i":0,"c":"只认 cmd 专属报错文案（not recognized as an internal or external command / 不是内部或外部命令）；从报错原文紧邻词取 token（不取命令首 token，兼容 `… | head -3` 的管道末段）；POSIX shell 的 command not found 不提示。"}
-{"id":"BASH-POSIX-ON-CMD-HINT","k":"code#0","i":0,"c":"app/src/tools/bash/cmdBuiltinHint.ts"}
-{"id":"BASH-POSIX-ON-CMD-HINT","k":"code#1","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"BASH-POSIX-ON-CMD-HINT","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/cmdBuiltinHint.ts"}
+{"id":"BASH-POSIX-ON-CMD-HINT","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"BASH-POSIX-ON-CMD-HINT","k":"tests#0","i":0,"c":"app/tests/tools/cmdBuiltinHint.test.ts"}
 {"id":"SESSION-RESUMED-HUD","k":"title","i":0,"c":"审批后续跑启动广播 session:resumed，浮动栏不再整段消失"}
 {"id":"SESSION-RESUMED-HUD","k":"source","i":0,"c":"会话 session_mwurduuh1b0b38db30 复盘（2026-11-24）"}
@@ -8425,7 +8425,7 @@
 {"id":"APPROVAL-SESSION-SCOPE-TIGHTEN","k":"code#0","i":0,"c":"packages/infra/src/permission/ApprovedCommandRegistry.ts"}
 {"id":"APPROVAL-SESSION-SCOPE-TIGHTEN","k":"code#1","i":0,"c":"packages/infra/src/permission/PermissionChecker.ts"}
 {"id":"APPROVAL-SESSION-SCOPE-TIGHTEN","k":"code#2","i":0,"c":"packages/service/src/runtime/inboxApproval.ts"}
-{"id":"APPROVAL-SESSION-SCOPE-TIGHTEN","k":"code#3","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"APPROVAL-SESSION-SCOPE-TIGHTEN","k":"code#3","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"APPROVAL-SESSION-SCOPE-TIGHTEN","k":"code#4","i":0,"c":"app/src/chat/manager/toolApproval.ts"}
 {"id":"APPROVAL-SESSION-SCOPE-TIGHTEN","k":"tests#0","i":0,"c":"app/tests/permission/ApprovedCommandRegistry.test.ts"}
 {"id":"APPROVAL-SESSION-SCOPE-TIGHTEN","k":"tests#1","i":0,"c":"app/tests/tools/BashToolApproval.test.ts"}
@@ -8496,10 +8496,10 @@
 {"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"title","i":0,"c":"沙箱拒绝写操作不再报成功（bash / powershell 同源判据）"}
 {"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §1"}
 {"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"reopenWhen","i":0,"c":"沙箱后端/退出码语义变化，或新增命令类工具复用写隔离时重开。"}
-{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"code#0","i":0,"c":"app/src/tools/bash/bashWindowsSandbox.ts"}
-{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"code#1","i":0,"c":"app/src/tools/bash/bashLandlockExec.ts"}
-{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"code#2","i":0,"c":"app/src/tools/PowerShellTool/powershellWindowsSandbox.ts"}
-{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"code#3","i":0,"c":"app/src/tools/PowerShellTool/PowerShellTool.ts"}
+{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/bashWindowsSandbox.ts"}
+{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts"}
+{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"code#2","i":0,"c":"packages/tool-runtime/src/tool-runtime/PowerShellTool/powershellWindowsSandbox.ts"}
+{"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"code#3","i":0,"c":"packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"}
 {"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"tests#0","i":0,"c":"app/tests/tools/bashWindowsSandbox.test.ts"}
 {"id":"TOOL-GOV-S1-SANDBOX-WRITE-DENIED","k":"tests#1","i":0,"c":"app/tests/tools/powershellWindowsSandbox.test.ts"}
 {"id":"TOOL-GOV-S2-MONITOR-PDF-DECL","k":"title","i":0,"c":"monitor / pdf 摘除未实现声明（不再假成功、不再吸引模型调用）"}
@@ -8530,8 +8530,8 @@
 {"id":"TOOL-GOV-S4-POWERSHELL-GATES","k":"title","i":0,"c":"powershell 安全门登记表（与 bash commandGateRegistry 对称）"}
 {"id":"TOOL-GOV-S4-POWERSHELL-GATES","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §4"}
 {"id":"TOOL-GOV-S4-POWERSHELL-GATES","k":"reopenWhen","i":0,"c":"powershell 安全门新增/重排，或拦截原因码体系调整时重开。"}
-{"id":"TOOL-GOV-S4-POWERSHELL-GATES","k":"code#0","i":0,"c":"app/src/tools/PowerShellTool/powerShellGateRegistry.ts"}
-{"id":"TOOL-GOV-S4-POWERSHELL-GATES","k":"code#1","i":0,"c":"app/src/tools/PowerShellTool/PowerShellTool.ts"}
+{"id":"TOOL-GOV-S4-POWERSHELL-GATES","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/PowerShellTool/powerShellGateRegistry.ts"}
+{"id":"TOOL-GOV-S4-POWERSHELL-GATES","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"}
 {"id":"TOOL-GOV-S4-POWERSHELL-GATES","k":"code#2","i":0,"c":"app/scripts/lint-tool-interception-reasons.ts"}
 {"id":"TOOL-GOV-S4-POWERSHELL-GATES","k":"tests#0","i":0,"c":"app/tests/tools/powerShellGateRegistry.test.ts"}
 {"id":"TOOL-GOV-S8A-RULE-GUIDE","k":"title","i":0,"c":"新增工具治理总纲（TG01–TG09）并接入 AGENTS 索引"}
@@ -8555,7 +8555,7 @@
 {"id":"TOOL-GOV-S8C2-UNREGISTERED-BASE","k":"source","i":0,"c":"dev_docs/20261128/工具治理遗留任务修复方案-20261128.md §8.4"}
 {"id":"TOOL-GOV-S8C2-UNREGISTERED-BASE","k":"reopenWhen","i":0,"c":"命令分类改为运行期动态注册或新增平台命令族时重开。"}
 {"id":"TOOL-GOV-S8C2-UNREGISTERED-BASE","k":"code#0","i":0,"c":"packages/infra/src/permission/commandPatterns.ts"}
-{"id":"TOOL-GOV-S8C2-UNREGISTERED-BASE","k":"code#1","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"TOOL-GOV-S8C2-UNREGISTERED-BASE","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"TOOL-GOV-S8C2-UNREGISTERED-BASE","k":"code#2","i":0,"c":".trae/rules/tool-governance.md"}
 {"id":"TOOL-GOV-S8C2-UNREGISTERED-BASE","k":"tests#0","i":0,"c":"app/tests/permission/commandPatterns.test.ts"}
 {"id":"TOOL-GOV-S8C2-UNREGISTERED-BASE","k":"tests#1","i":0,"c":"app/tests/tools/bashCommandGateRegistry.test.ts"}
@@ -8587,8 +8587,8 @@
 {"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#2","i":0,"c":"packages/infra/src/permission/manager/modeHandlers.ts"}
 {"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#3","i":0,"c":"packages/infra/src/permission/manager/toolDeclarationResolver.ts"}
 {"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#4","i":0,"c":"app/src/tools/ToolRegistry.ts"}
-{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#5","i":0,"c":"app/src/tools/bash/BashTool.ts"}
-{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#6","i":0,"c":"app/src/tools/PowerShellTool/PowerShellTool.ts"}
+{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#5","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
+{"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#6","i":0,"c":"packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"}
 {"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#7","i":0,"c":"packages/tool-code/src/tool-code/adapters/NotebookToolAdapter.ts"}
 {"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#8","i":0,"c":"packages/tool-code/src/tool-code/adapters/REPLToolAdapter.ts"}
 {"id":"TOOL-GOV-S6-RISK-DEFAULT-ASK","k":"code#9","i":0,"c":"packages/tool-code/src/tool-code/CodeRunner/CodeRunnerTool.ts"}
@@ -8635,8 +8635,8 @@
 {"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"notes","i":2,"c":"executeCell、computer_use screenshot 为 allow，agent / computer_use click 为 ask；Q1 bypass 会话下内容级 deny 规则命中 ⇒ Permission denied（规则已删除）。探针清理：会话已删、生成的 PDF 已删、规则已删、越界目录不存在。未做真机：S9（需真实插件安装"}
 {"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"notes","i":3,"c":"）/ Q2（需待审批卡 UI），均已有单测覆盖。"}
 {"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"code#0","i":0,"c":"app/src/tools/utils/ToolLazyWrapper.ts"}
-{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"code#1","i":0,"c":"app/src/tools/bash/BashTool.ts"}
-{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"code#2","i":0,"c":"app/src/tools/PowerShellTool/PowerShellTool.ts"}
+{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
+{"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"code#2","i":0,"c":"packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"}
 {"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"code#3","i":0,"c":"packages/infra/src/utils/toolContract/Tool.ts"}
 {"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"code#4","i":0,"c":"packages/infra/src/permission/PermissionChecker.ts"}
 {"id":"TOOL-GOV-S6B-SELF-PROOF-WIRING","k":"tests#0","i":0,"c":"app/tests/tools/toolLazyWrapperForwarding.test.ts"}
@@ -8825,7 +8825,7 @@
 {"id":"TOOL-GREP-SEARCHPATH-FILE","k":"reopenWhen","i":0,"c":"低层 grep 不再支持文件路径入参、或 searchPath 契约改为仅目录时重开。"}
 {"id":"TOOL-GREP-SEARCHPATH-FILE","k":"notes","i":0,"c":"事实：低层 grep 早有 stat.isFile() 分支（可直接搜单文件），问题只在失败文案。改：可访问性标签 搜索目录→搜索路径；路径不存在且「有扩展名+父目录存在」时补一句『grep 支持直接传文件路径』（不猜文件名、不改搜索语义）。"}
 {"id":"TOOL-GREP-SEARCHPATH-FILE","k":"notes","i":1,"c":"回归：新增 tests/tools/GrepTool/grepFileSearchPath.test.ts 3 例（文件命中 / 文案含「搜索路径不存在」+「单个文件」/ 缺目录不追加提示）。"}
-{"id":"TOOL-GREP-SEARCHPATH-FILE","k":"code#0","i":0,"c":"app/src/tools/GrepTool/GrepTool.ts"}
+{"id":"TOOL-GREP-SEARCHPATH-FILE","k":"code#0","i":0,"c":"packages/tool-workspace/src/tool-workspace/GrepTool/GrepTool.ts"}
 {"id":"TOOL-GREP-SEARCHPATH-FILE","k":"tests#0","i":0,"c":"app/tests/tools/GrepTool/grepFileSearchPath.test.ts"}
 {"id":"TOOL-UNKNOWN-NAME-SEVERITY","k":"title","i":0,"c":"未知工具名的严重度分档：模型幻觉不再刷系统告警"}
 {"id":"TOOL-UNKNOWN-NAME-SEVERITY","k":"source","i":0,"c":"dev_docs/error_repairs/预存错误与待处理问题.md 2026-11-28 工具治理复查·观察项（Tool code_run not found 记 high）"}
@@ -8978,9 +8978,9 @@
 {"id":"APPROVAL-PREFLIGHT-TOOL-GATE","k":"notes","i":3,"c":"边界：只覆盖「批准也无法执行」的硬拦截（白名单 / 壳包裹 PowerShell / 沙箱危险命令）；不替代执行期 AST、路径等其余判定，不放松安全姿态。"}
 {"id":"APPROVAL-PREFLIGHT-TOOL-GATE","k":"code#0","i":0,"c":"app/src/chat/services/permissionGate.ts"}
 {"id":"APPROVAL-PREFLIGHT-TOOL-GATE","k":"code#1","i":0,"c":"app/src/chat/services/ToolExecutionService.ts"}
-{"id":"APPROVAL-PREFLIGHT-TOOL-GATE","k":"code#2","i":0,"c":"app/src/tools/approvalPreviewRegistry.ts"}
-{"id":"APPROVAL-PREFLIGHT-TOOL-GATE","k":"code#3","i":0,"c":"app/src/tools/bash/approvalPreview.ts"}
-{"id":"APPROVAL-PREFLIGHT-TOOL-GATE","k":"code#4","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"APPROVAL-PREFLIGHT-TOOL-GATE","k":"code#2","i":0,"c":"packages/tool-runtime/src/tool-runtime/approvalPreviewRegistry.ts"}
+{"id":"APPROVAL-PREFLIGHT-TOOL-GATE","k":"code#3","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/approvalPreview.ts"}
+{"id":"APPROVAL-PREFLIGHT-TOOL-GATE","k":"code#4","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"APPROVAL-PREFLIGHT-TOOL-GATE","k":"tests#0","i":0,"c":"app/tests/chat/permissionGateApprovalPreview.test.ts"}
 {"id":"APPROVAL-PREFLIGHT-TOOL-GATE","k":"tests#1","i":0,"c":"app/tests/tools/bashApprovalPreview.test.ts"}
 {"id":"APPROVAL-PREFLIGHT-TOOL-GATE","k":"tests#2","i":0,"c":"app/tests/chat/ChatManagerPermission.test.ts"}
@@ -9047,7 +9047,7 @@
 {"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"verify","i":0,"c":"typecheck 0；FileReadTool 7 例全绿（新增 1 例：failureKind=not_found 且 isError 未升级）；lint:invariants 40 条自洽（gap 8 / partial 10 / verified 22）。"}
 {"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"boundary","i":0,"c":"只覆盖 file_read；grep/glob 的「搜索路径不存在」同类待办（未改）。O1 参数落盘经复核为已修（fc8943df4），本轮仅改登记状态。"}
 {"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"code#0","i":0,"c":"packages/infra/src/utils/toolContract/ToolResult.ts"}
-{"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"code#1","i":0,"c":"app/src/tools/FileReadTool/FileReadTool.ts"}
+{"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"code#1","i":0,"c":"packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts"}
 {"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"code#2","i":0,"c":".trae/architecture/invariant-registry.json"}
 {"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"code#3","i":0,"c":".trae/architecture/invariants.md"}
 {"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"tests#0","i":0,"c":"app/tests/tools/FileReadTool.test.ts"}
@@ -9120,9 +9120,9 @@
 {"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"change","i":0,"c":"预检按重放顺序补全：路径安全→危险命令→PS 包裹（只算 deny，ask 仍可批准）→分析器/AST（bypassAsk=true，ask 豁免 deny 否决）→白名单+沙箱；approvalPreview 懒加载同一 BashSecurityAnalyzer 并用 securityIntegrationService 取同源 trustLevel。"}
 {"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"verify","i":0,"c":"新增 5 组用例（四类硬拦截、可审批 ask 不被吞、只读不误伤）；bashApprovalPreview + permissionSingleSource + gateRegistry 39 例全绿；security+permission+tools 全量 3664 例 0 失败；typecheck 0；lint:permission-single-source 通过。"}
 {"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"boundary","i":0,"c":"仍只覆盖 bash（其余工具按 TG04 豁免并写明理由）；预检与重放的顺序靠 commandGateRegistry 对账与逐门用例约束，非同一 runner；跨工具 simulate==execute 全量覆盖仍未做，故 A1/A2 保持 partial。"}
-{"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"code#0","i":0,"c":"app/src/tools/bash/bashSecurityGate.ts"}
-{"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"code#1","i":0,"c":"app/src/tools/bash/approvalPreview.ts"}
-{"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"code#2","i":0,"c":"app/src/tools/bash/BashTool.ts"}
+{"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts"}
+{"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/approvalPreview.ts"}
+{"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"code#2","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
 {"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"code#3","i":0,"c":"app/tests/tools/bashApprovalPreview.test.ts"}
 {"id":"EC-A1-APPROVAL-PREFLIGHT-FULLGATE","k":"tests#0","i":0,"c":"app/tests/tools/bashApprovalPreview.test.ts"}
 {"id":"EC-B3-TRUNCATION-EVENT","k":"title","i":0,"c":"上下文截断显式留痕（context/compaction phase=truncated）—— INV-EC-B3"}
@@ -9279,7 +9279,7 @@
 {"id":"TOOL-RISK-DISPLAY-DECL","k":"reopenWhen","i":0,"c":"报表 risk 再次只按 TOOL_EFFECTS 派生、或未显式声明工具再次被误标高风险时重开。"}
 {"id":"TOOL-RISK-DISPLAY-DECL","k":"notes","i":0,"c":"根因：deriveRiskOf 对内置工具只读 TOOL_EFFECTS；ask_user_question 显式 riskClass=discuss 且 isReadOnly=true，但 effects=external（禁止盲重试）⇒ 面板标高风险，与权限层双轨。"}
 {"id":"TOOL-RISK-DISPLAY-DECL","k":"notes","i":1,"c":"修法：gen:tool-governance 生成 TOOL_RISK_CLASSES 快照；报表显式声明优先、其余沿用 effects；ask 工具显式 discuss。effects 保持 external（重复提问不盲重试）。"}
-{"id":"TOOL-RISK-DISPLAY-DECL","k":"code#0","i":0,"c":"app/src/tools/AskUserQuestionTool/AskUserQuestionTool.ts"}
+{"id":"TOOL-RISK-DISPLAY-DECL","k":"code#0","i":0,"c":"packages/tool-session/src/tool-session/AskUserQuestionTool/AskUserQuestionTool.ts"}
 {"id":"TOOL-RISK-DISPLAY-DECL","k":"code#1","i":0,"c":"app/src/tools/toolVisibilityReport.ts"}
 {"id":"TOOL-RISK-DISPLAY-DECL","k":"code#2","i":0,"c":"app/src/tools/toolRiskClass.generated.ts"}
 {"id":"TOOL-RISK-DISPLAY-DECL","k":"code#3","i":0,"c":"app/scripts/gen-tool-governance.ts"}
@@ -9466,8 +9466,8 @@
 {"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#9","i":0,"c":"app/src/chat/evidenceBinding.ts"}
 {"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#10","i":0,"c":"app/src/chat/finalOutputValidation.ts"}
 {"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#11","i":0,"c":"app/src/chat/agentPreReasoning.ts"}
-{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#12","i":0,"c":"app/src/tools/bash/BashTool.ts"}
-{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#13","i":0,"c":"app/src/tools/bash/cmdBuiltinHint.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#12","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"}
+{"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"code#13","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/cmdBuiltinHint.ts"}
 {"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"tests#0","i":0,"c":"app/tests/tasks/expectedArtifactsGate.test.ts"}
 {"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"tests#1","i":0,"c":"app/tests/tools/expectedNonzeroExit.test.ts"}
 {"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"tests#2","i":0,"c":"app/tests/tools/bashPosixOnCmdPreflight.test.ts"}

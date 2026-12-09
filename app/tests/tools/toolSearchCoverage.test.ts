@@ -41,7 +41,7 @@ import { createVfsFamilyTool } from '@openliri/tool-workspace';
 import { createWorktreeFamilyTool } from '@openliri/tool-workspace';
 import { createSkillFamilyTool } from '@openliri/tool-agent';
 import { WriteProjectFileTool } from '@openliri/tool-workspace';
-import { TodoWriteTool } from '../../src/tools/TodoWriteTool/TodoWriteTool';
+import { TodoWriteTool } from '@openliri/tool-task/TodoWriteTool/TodoWriteTool';
 import { getToolRegistry } from '../../src/tools/ToolRegistry';
 import { ARCHIVED_MISC_TOOLS } from '../../src/tools/toolCategories';
 import { BUILTIN_TOOL_FACTORIES } from '../../src/tools/factories/builtinToolRegistry';

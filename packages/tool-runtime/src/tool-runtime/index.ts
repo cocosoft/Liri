@@ -13,3 +13,10 @@
 
 export * from './toolFeatureGate';
 export * from './visionAnalyze';
+// 2026-12-09 工具层拆包扫尾（P4）：执行域工具与审批预检注册表下沉
+export { BashTool } from './bash/BashTool';
+export {
+  PowerShellTool,
+  createPowerShellTool,
+} from './PowerShellTool/PowerShellTool';
+export * from './approvalPreviewRegistry';

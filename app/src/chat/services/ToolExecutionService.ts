@@ -48,7 +48,7 @@ import {
 import type { Tool } from '../../tools/types/Tool';
 // Q1（2026-11-30）：发卡前可执行性预检 —— 按工具名查注册表（工具模块加载时自注册，
 // 避免执行层直连工具子目录：R03-002 模块出口单一）
-import { getApprovalPreview } from '../../tools/approvalPreviewRegistry';
+import { getApprovalPreview } from '@openliri/tool-runtime';
 import { estimateTokens } from '@modules/ai';
 import { configManager } from '@openliri/infra/config';
 // D7 三期（2026-11-14）：把文件副作用归属到"当前正在执行的计划步骤"（无则不属于任何计划）

@@ -16,8 +16,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { GrepTool } from '../../src/tools/GrepTool/GrepTool';
-import { GlobTool } from '../../src/tools/search/GlobTool';
+import { GrepTool } from '@openliri/tool-workspace';
+import { GlobTool } from '@openliri/tool-workspace';
 import { SkillViewTool, buildSkillNotFoundMessage } from '@openliri/tool-agent';
 import { TaskUpdateStatusTool } from '@openliri/tool-task';
 import { ReadProjectFileTool } from '@openliri/tool-workspace';

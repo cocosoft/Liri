@@ -14,7 +14,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   previewBashApproval,
   previewBashApprovalBlock,
-} from '../../src/tools/bash/approvalPreview.js';
+} from '@openliri/tool-runtime/bash/approvalPreview';
 
 describe('previewBashApproval：注定被硬拦截的命令', () => {
   it('cmd 批处理 for（真机事故命令）⇒ 拦截并点名 for', () => {
@@ -176,8 +176,8 @@ describe('previewBashApproval：不可豁免硬拦截全部预检（S3/A1）', (
 describe('注册表接线', () => {
   it('BashTool 模块加载即注册预检（执行层按工具名查表，不直连工具子目录）', async () => {
     const { getApprovalPreview } =
-      await import('../../src/tools/approvalPreviewRegistry.js');
-    await import('../../src/tools/bash/BashTool.js');
+      await import('@openliri/tool-runtime/approvalPreviewRegistry');
+    await import('@openliri/tool-runtime/bash/BashTool');
 
     const preview = getApprovalPreview('bash');
     expect(typeof preview).toBe('function');

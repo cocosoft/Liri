@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import {
   FILE_EDIT_MAX_ARG_BYTES,
   FileEditTool,
-} from '../../src/tools/FileEditTool/FileEditTool';
+} from '@openliri/tool-workspace';
 import type { ToolUseContext } from '../../src/tools/types/ToolUseContext';
 
 const dir = mkdtempSync(join(tmpdir(), 'file-edit-no-match-'));

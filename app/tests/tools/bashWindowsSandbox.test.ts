@@ -40,11 +40,11 @@ import {
   resetWindowsBashGrantsForTest,
   WINDOWS_BASH_CMD_ENV,
   type IcaclsRunner,
-} from '../../src/tools/bash/bashWindowsSandbox';
+} from '@openliri/tool-runtime/bash/bashWindowsSandbox';
 import {
   execBashCommand,
   type BashExecDeps,
-} from '../../src/tools/bash/bashLandlockExec';
+} from '@openliri/tool-runtime/bash/bashLandlockExec';
 import {
   DEFAULT_LANDLOCK_CONFIG,
   type LandlockConfig,

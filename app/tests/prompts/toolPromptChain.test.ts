@@ -69,7 +69,7 @@ describe('C-3 工具提示词资源同源', () => {
   it('GrepTool.description 由解析链产出（当前 locale 下 === 包内资源）', async () => {
     clearPromptCache();
 
-    const { GrepTool } = await import('../../src/tools/GrepTool/GrepTool');
+    const { GrepTool } = await import('@openliri/tool-workspace');
     const description = new GrepTool().description;
 
     const entry = toolEntries().find(

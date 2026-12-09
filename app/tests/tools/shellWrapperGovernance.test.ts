@@ -16,13 +16,13 @@
  */
 import { afterEach, describe, expect, it } from 'bun:test';
 
-import { standardizeCommand } from '../../src/tools/bash/commandNormalization.js';
+import { standardizeCommand } from '@openliri/tool-runtime/bash/commandNormalization';
 import {
   checkBashDangerousCommand,
   checkInterpreterGuard,
   checkWhitelistAndSandbox,
-} from '../../src/tools/bash/bashSecurityGate.js';
-import { checkPowerShellWrapper } from '../../src/tools/bash/powerShellWrapper.js';
+} from '@openliri/tool-runtime/bash/bashSecurityGate';
+import { checkPowerShellWrapper } from '@openliri/tool-runtime/bash/powerShellWrapper';
 import type {
   ApprovalScope,
   ApprovalSnapshot,

@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 
-import { buildPowerShellSecurityBlock } from '../../src/tools/PowerShellTool/PowerShellTool';
+import { buildPowerShellSecurityBlock } from '@openliri/tool-runtime/PowerShellTool/PowerShellTool';
 
 const approval = {
   scope: { platform: process.platform, cwd: 'C:\\proj' },

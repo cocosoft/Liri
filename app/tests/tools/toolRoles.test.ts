@@ -18,7 +18,7 @@ import {
   isMediaOutputToolName,
   isShellToolName,
 } from '@openliri/infra/utils/toolContract/toolRoles';
-import { BashTool } from '../../src/tools/bash/BashTool.js';
+import { BashTool } from '@openliri/tool-runtime/bash/BashTool';
 import { ApprovedCommandRegistry } from '@openliri/infra/permission/ApprovedCommandRegistry';
 
 describe('A-4 角色集合（名称级判据单一来源）', () => {

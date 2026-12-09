@@ -534,8 +534,7 @@ describe('C-3b 工具参数资源链', () => {
   });
 
   it('schema 接线：模型侧参数描述由解析链产出（与资源同源）', async () => {
-    const { FileEditTool } =
-      await import('../../src/tools/FileEditTool/FileEditTool');
+    const { FileEditTool } = await import('@openliri/tool-workspace');
     const info = new FileEditTool().getInfo();
     const params = bundledToolParams();
     for (const p of info.params) {

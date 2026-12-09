@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import {
   BashTool,
   resetGraySwitchWarningForTest,
-} from '../../src/tools/bash/BashTool.js';
+} from '@openliri/tool-runtime/bash/BashTool';
 import { ApprovedCommandRegistry } from '@openliri/infra/permission/ApprovedCommandRegistry';
 import type { ToolUseContext } from '../../src/tools/types/Tool.js';
 

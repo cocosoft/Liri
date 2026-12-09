@@ -29,3 +29,71 @@ export { ListVfsTool } from './ListVfsTool/ListVfsTool';
 export { StatVfsTool } from './StatVfsTool/StatVfsTool';
 export { createVfsFamilyTool } from './families/VfsFamilyTool';
 export { createWorktreeFamilyTool } from './families/WorktreeFamilyTool';
+// 2026-12-09 工具层拆包扫尾（P2）：文件读写 / 搜索域下沉
+export {
+  FileReadTool,
+  readFile,
+  addLineNumbers,
+  resolvePdfPageRange,
+  MAX_PDF_PAGES_PER_READ,
+  type FileReadInput,
+  type FileReadResult,
+} from './FileReadTool/FileReadTool';
+export {
+  FileWriteTool,
+  writeFile,
+  type FileWriteInput,
+  type FileWriteResult,
+} from './FileWriteTool/FileWriteTool';
+export {
+  FILE_WRITE_TOOL_NAME,
+  getWriteToolDescription,
+} from './FileWriteTool/prompt';
+export {
+  FileEditTool,
+  editFile,
+  FILE_EDIT_MAX_ARG_BYTES,
+  type FileEditInput,
+  type FileEditResult,
+} from './FileEditTool/FileEditTool';
+export {
+  FILE_EDIT_TOOL_NAME,
+  getEditToolDescription,
+} from './FileEditTool/prompt';
+export {
+  GrepTool,
+  invalidateGrepSearchCache,
+  buildEmptyResultDiagnostic,
+  buildMissingSearchPathHint,
+} from './GrepTool/GrepTool';
+export {
+  grep,
+  grepAsync,
+  type GrepOptions,
+  type GrepResult,
+  type GrepOutputMode,
+} from './GrepTool/grep';
+export {
+  GREP_TOOL_NAME,
+  getDescription as grepDescription,
+} from './GrepTool/prompt';
+export {
+  GrepInputSchema,
+  GrepOutputSchema,
+  GrepOutputJsonSchema,
+  validateGrepInput,
+  type GrepInputType,
+  type GrepOutputType,
+  type GrepOutputModeType,
+} from './GrepTool/schemas';
+export { GlobTool } from './search/GlobTool';
+export { glob, globAsync, type GlobResult } from './GlobTool/GlobTool';
+export {
+  resolveIsolatedFileTarget,
+  type IsolatedFileTarget,
+} from './utils/isolatedFileIo';
+export {
+  setNativeReadFileLoader,
+  getNativeReadFileBridge,
+  type NativeReadFileBridge,
+} from './utils/nativeRead';

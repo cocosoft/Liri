@@ -73,6 +73,11 @@ import {
   setNativeJsAstLoader,
   type NativeJsAstModule,
 } from '@openliri/tool-code';
+import {
+  setNativeReadFileLoader,
+  type NativeReadFileBridge,
+} from '@openliri/tool-workspace';
+import { setSessionMessagesReader } from '@openliri/tool-session';
 
 const logger = getLogger('main');
 
@@ -223,6 +228,18 @@ export function wireUtilsDeps(): void {
       return null;
     }
   });
+  // 2026-12-09 工具层拆包扫尾（P2）：文件域工具迁入 tool-workspace 后，
+  // 原生「按编码读文件」桥同口径反转依赖（包内只留注入点；未构建/ABI 不匹配 ⇒ null ⇒ 回退 JS）。
+  setNativeReadFileLoader(() => {
+    try {
+      const native = require('../../native') as NativeReadFileBridge | null;
+      return native && typeof native.readFileWithEncoding === 'function'
+        ? native
+        : null;
+    } catch {
+      return null;
+    }
+  });
 }
 
 /**
@@ -237,6 +254,12 @@ export function wireUtilsDeps(): void {
 function wireServiceDeps(): void {
   // 提示词组装：CoreAPI 端口（P30，原 `services/prompt` 静态 import app 的 runtime）
   setPromptCoreApiProvider(() => getCoreAPI());
+  // 2026-12-09 工具层拆包扫尾（P3）：brief / save_conversation 迁入 tool-session 后，
+  // 会话消息读取同口径反转依赖（包内只留 `setSessionMessagesReader` 注入点；
+  // 未注入时工具 fail-closed 报错，不静默返回空数组）。
+  setSessionMessagesReader(async (sessionId) =>
+    getCoreAPI().getSessionMessages(sessionId)
+  );
   // 附件自动摄取：知识库实现（P30，原 `services/file/attachments` 方法内动态 import app 的 knowledge）
   setAttachmentIngestionPortLoader(async () => {
     const { getDefaultIngestionService } =

@@ -14,13 +14,16 @@
 export const HARDCODED_PROMPT_EXEMPTIONS: ReadonlyMap<string, string> = new Map(
   [
     [
-      'src/tools/GrepTool/prompt.ts',
+      '../packages/tool-workspace/src/tool-workspace/GrepTool/prompt.ts',
       'GrepTool.getDescription 的内置兜底（T2 链 fallback，资源缺失时必须回退源码）',
     ],
     [
-      'src/tools/FileWriteTool/prompt.ts',
+      '../packages/tool-workspace/src/tool-workspace/FileWriteTool/prompt.ts',
       'FileWriteTool 描述的内置兜底（同上）',
     ],
-    ['src/tools/FileEditTool/prompt.ts', 'FileEditTool 描述的内置兜底（同上）'],
+    [
+      '../packages/tool-workspace/src/tool-workspace/FileEditTool/prompt.ts',
+      'FileEditTool 描述的内置兜底（同上）',
+    ],
   ]
 );

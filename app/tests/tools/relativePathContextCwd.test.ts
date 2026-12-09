@@ -13,9 +13,9 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { GlobTool } from '../../src/tools/search/GlobTool';
-import { GrepTool } from '../../src/tools/GrepTool/GrepTool';
-import { FileReadTool } from '../../src/tools/FileReadTool/FileReadTool';
+import { GlobTool } from '@openliri/tool-workspace';
+import { GrepTool } from '@openliri/tool-workspace';
+import { FileReadTool } from '@openliri/tool-workspace';
 import type { ToolUseContext } from '../../src/tools/types/ToolUseContext';
 
 const workspace = mkdtempSync(join(tmpdir(), 'tool-cwd-scope-'));

@@ -25,7 +25,7 @@ import {
   execBashCommand,
   type LandlockHelperRunner,
   type PlainRunner,
-} from '../../src/tools/bash/bashLandlockExec';
+} from '@openliri/tool-runtime/bash/bashLandlockExec';
 import {
   DEFAULT_LANDLOCK_CONFIG,
   ENV_EVAL_BASH_LANDLOCK,

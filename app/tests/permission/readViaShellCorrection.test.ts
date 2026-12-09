@@ -10,8 +10,8 @@ import {
   buildReadViaShellCorrection,
   suggestReadToolForShellCommand,
 } from '../../../packages/infra/src/permission/classifiers/read-via-shell-correction';
-import { checkAstAndAnalyzer } from '../../src/tools/bash/bashSecurityGate';
-import { buildPowerShellSecurityBlock } from '../../src/tools/PowerShellTool/PowerShellTool';
+import { checkAstAndAnalyzer } from '@openliri/tool-runtime/bash/bashSecurityGate';
+import { buildPowerShellSecurityBlock } from '@openliri/tool-runtime/PowerShellTool/PowerShellTool';
 
 const ROOT = resolve('/repo/ws');
 

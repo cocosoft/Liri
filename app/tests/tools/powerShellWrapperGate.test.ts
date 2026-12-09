@@ -33,8 +33,8 @@ import {
   buildWindowsPowerShellInvocation,
   checkPowerShellWrapper,
   inspectPowerShellWrapper,
-} from '../../src/tools/bash/powerShellWrapper';
-import { evaluatePowerShellSecurity } from '../../src/tools/PowerShellTool/PowerShellTool';
+} from '@openliri/tool-runtime/bash/powerShellWrapper';
+import { evaluatePowerShellSecurity } from '@openliri/tool-runtime/PowerShellTool/PowerShellTool';
 
 describe('inspectPowerShellWrapper：识别与解包', () => {
   test('双引号 / 单引号 / pwsh 短别名', () => {

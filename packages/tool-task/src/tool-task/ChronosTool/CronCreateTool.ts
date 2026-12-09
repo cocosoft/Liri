@@ -12,7 +12,7 @@ import {
   currentCronOwnerKey,
 } from '@openliri/infra/utils/cronOwnership';
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
-import { ToolUtils } from '@modules/tools/utils/ToolUtils';
+import { ToolUtils } from '@openliri/tool-base/utils/ToolUtils';
 import { CronCreateOutputJsonSchema } from './schemas';
 import {
   AppError,

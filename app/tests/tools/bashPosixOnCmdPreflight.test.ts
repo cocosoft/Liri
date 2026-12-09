@@ -10,8 +10,8 @@
  */
 import { describe, expect, it, spyOn } from 'bun:test';
 
-import { findUnavailablePosixOnCmd } from '../../src/tools/bash/cmdBuiltinHint';
-import { BashTool } from '../../src/tools/bash/BashTool.js';
+import { findUnavailablePosixOnCmd } from '@openliri/tool-runtime/bash/cmdBuiltinHint';
+import { BashTool } from '@openliri/tool-runtime/bash/BashTool';
 import { ApprovedCommandRegistry } from '@openliri/infra/permission/ApprovedCommandRegistry';
 import type { ToolUseContext } from '../../src/tools/types/Tool.js';
 

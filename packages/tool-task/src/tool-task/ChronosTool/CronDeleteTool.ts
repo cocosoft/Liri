@@ -4,7 +4,7 @@
 
 import { Tool } from '@openliri/infra/utils/toolContract/Tool';
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
-import { ToolUtils } from '@modules/tools/utils/ToolUtils';
+import { ToolUtils } from '@openliri/tool-base/utils/ToolUtils';
 import { CronDeleteOutputSchema, CronDeleteOutputJsonSchema } from './schemas';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 

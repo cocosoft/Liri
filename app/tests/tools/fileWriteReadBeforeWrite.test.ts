@@ -22,7 +22,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FileWriteTool } from '../../src/tools/FileWriteTool/FileWriteTool';
+import { FileWriteTool } from '@openliri/tool-workspace';
 import { FileStateCache } from '@openliri/infra/utils/fileStateCache';
 import type { ToolUseContext } from '../../src/tools/types/ToolUseContext';
 

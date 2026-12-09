@@ -33,7 +33,7 @@ const TOOL_SCAFFOLD_USAGE = [
   '用法：bun run gen:tool-scaffold <snake_case 工具名> [选项]',
   '  --desc <文本>      工具描述（必填）',
   '  --write            真正落盘（缺省仅预览）',
-  '  --dir <目录>       工具目录（缺省 app/src/tools/<XxxTool>）',
+  '  --dir <目录>       工具目录（必填；新工具应落在 packages/tool-<domain>/src/tool-<domain>/<XxxTool>）',
   '  --force            允许覆盖已存在的文件',
 ].join('\n');
 
@@ -49,7 +49,12 @@ export interface ToolScaffoldOptions {
   name: string;
   /** 工具描述（模型可见） */
   description: string;
-  /** 工具目录（缺省 `app/src/tools/<XxxTool>`） */
+  /**
+   * 工具目录。
+   *
+   * 2026-12-09 工具层拆包扫尾（P0-8）：**新工具必须落在 `packages/tool-<domain>/`**；
+   * 缺省值仅为兼容纯函数单测保留，CLI 已强制 `--dir`。
+   */
   dir?: string;
 }
 
@@ -154,7 +159,7 @@ export function buildRegistrationChecklist(
   const className = `${base}Tool`;
   return [
     `1) packages/infra/src/constants/toolNameConstants.ts —— 在 TOOL_NAME_CONSTANTS 中按字母序加： ${name}: '${name}',`,
-    `2) app/src/tools/factories/builtinToolRegistry.ts —— 在 BUILTIN_TOOL_FACTORIES 中加： create${className}: () => new ${className}(),（并 import 该类）`,
+    `2) app/src/tools/factories/builtinToolRegistry.ts —— 从 \`@openliri/tool-<domain>\` import ${className}，并在 BUILTIN_TOOL_FACTORIES 中加： create${className}: () => new ${className}(),（实现留在 packages，禁止写回 app/src/tools）`,
     `3) app/src/tools/utils/ToolManagerUtils.ts —— 在 loader 清单中加： byKey('create${className}'),`,
     `4) cd app && bun run gen:toolnames —— 重生成 toolNames.generated.ts（**必须先于第 5 步**：TOOL_EFFECTS 的键类型来自该生成物，顺序颠倒 typecheck 必红）`,
     `5) app/src/tools/toolEffects.ts —— 在 TOOL_EFFECTS 中加： ${name}: '${effect}',（lint:tool-schema 的"已声明能力"判据）`,
@@ -197,6 +202,9 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
     parsed.error = `工具名须匹配 [a-z][a-z0-9_]*（当前：${parsed.name}）`;
   else if (!parsed.description?.trim())
     parsed.error = '缺少 --desc（工具描述是模型可见契约，不能留空）';
+  else if (!parsed.dir?.trim())
+    parsed.error =
+      '缺少 --dir：新工具必须落在 packages/tool-<domain>/src/tool-<domain>/<XxxTool>（app/src/tools 仅保留装配与执行基础设施）';
   return parsed;
 }
 

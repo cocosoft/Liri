@@ -4656,6 +4656,76 @@ function checkFrontendStoreSubscription(projectDir: string): RuleViolation[] {
 }
 
 /**
+ * R16-001（2026-12-09，工具层拆包扫尾 P5）—— `app/src/tools` 只允许装配 / 执行基础设施。
+ *
+ * 背景：A–J 档与后续 P1–P4 已把全部工具实现下沉到 `packages/tool-*`；
+ * 若没有门禁，"新工具写回 app/src/tools" 会重新长出来（本仓已发生过一次半迁移）。
+ *
+ * 判据（fail-closed）：
+ * - `app/src/tools` 的**一级子目录**必须是 {@link APP_TOOL_INFRA_DIRS} 中的基础设施目录，
+ *   或 {@link APP_TOOL_EXCEPTION_DIRS} 中显式登记并带理由的例外；
+ * - 其余目录（典型为 `<XxxTool>/`）一律 ERROR ⇒ 必须下沉到 `packages/tool-<domain>/`。
+ */
+const APP_TOOL_INFRA_DIRS: ReadonlySet<string> = new Set([
+  '__tests__',
+  'adapters',
+  'cache',
+  'codegen',
+  'core',
+  'environments',
+  'executor',
+  'factories',
+  'governance',
+  'media',
+  'monitoring',
+  'orchestration',
+  'pipeline',
+  'policy',
+  'progress',
+  'repair',
+  'scheduler',
+  'security',
+  'services',
+  'sidecar',
+  'types',
+  'utils',
+  'version',
+]);
+
+/** 显式例外：目录名 → 必须非空的「为什么可以留在 app」 */
+const APP_TOOL_EXCEPTION_DIRS: ReadonlyMap<string, string> = new Map([
+  [
+    'ToolSearchTool',
+    'registry-aware：依赖 live ToolRegistry / toolVisibilityReport / toolCategories，迁包只会制造假端口（P5 决策 D2）',
+  ],
+]);
+
+function checkAppToolImplementationWhitelist(
+  projectDir: string
+): RuleViolation[] {
+  const violations: RuleViolation[] = [];
+  const toolsDir = resolve(projectDir, 'app', 'src', 'tools');
+  if (!existsSync(toolsDir)) return violations;
+
+  for (const entry of readdirSyncFull(toolsDir)) {
+    if (!entry.isDirectory()) continue;
+    const name = entry.name;
+    if (name.startsWith('.')) continue;
+    if (APP_TOOL_INFRA_DIRS.has(name)) continue;
+    if (APP_TOOL_EXCEPTION_DIRS.has(name)) continue;
+    violations.push({
+      ruleId: 'R16-001',
+      severity: 'error',
+      file: relative(projectDir, join(toolsDir, name)),
+      message: `app/src/tools 出现未登记的工具实现目录「${name}」`,
+      suggestion:
+        '工具实现请下沉 packages/tool-<domain>/（注册仍留 app 的 builtinToolRegistry）；确需留在 app 的基础设施，请显式加入 scripts/lint-architecture.ts 的 APP_TOOL_INFRA_DIRS 并写明理由',
+    });
+  }
+  return violations;
+}
+
+/**
  * **门禁可解释性**（2026-10-31，`dev_docs/20261031/deepseek建议.md` §3）。
  *
  * 每条规则分组各打印一次「为什么是问题」，避免开发者只看到"某处违规"却不理解后果、
@@ -4704,6 +4774,8 @@ async function main(): Promise<void> {
   }
   // P0-5: 前端高频路径 store 订阅检查（独立扫描 client/src，不并入 app/src 扫描集）
   violations.push(...checkFrontendStoreSubscription(projectDir));
+  // R13-001（2026-12-09，工具层拆包扫尾 P5）：app/src/tools 只允许装配 / 执行基础设施
+  violations.push(...checkAppToolImplementationWhitelist(projectDir));
 
   const errors = violations.filter((v) => v.severity === 'error');
   const warnings = violations.filter((v) => v.severity === 'warning');

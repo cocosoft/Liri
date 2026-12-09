@@ -27,7 +27,7 @@ import { getSessionOwner } from '@openliri/service/execution';
 import {
   resolveIsolatedFileTarget,
   type IsolatedFileTarget,
-} from '@modules/tools/utils/isolatedFileIo';
+} from '../utils/isolatedFileIo';
 import { createProjectStore } from '@modules/workspace/ProjectStore';
 import { WorkItemStore } from '@modules/workspace/WorkItemStore';
 import {

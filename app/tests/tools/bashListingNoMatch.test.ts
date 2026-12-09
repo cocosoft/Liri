@@ -21,7 +21,7 @@ import {
   buildStderrSuppressedHint,
   isListingNoMatch,
   isPartialReadonlyListing,
-} from '../../src/tools/bash/listingNoMatch';
+} from '@openliri/tool-runtime/bash/listingNoMatch';
 
 const root = mkdtempSync(join(tmpdir(), 'liri-listing-'));
 const emptyDir = join(root, 'empty');

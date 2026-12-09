@@ -9,7 +9,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { GrepTool } from '../../../src/tools/GrepTool/GrepTool';
+import { GrepTool } from '@openliri/tool-workspace';
 import type { ToolUseContext } from '../../../src/tools/types/ToolUseContext';
 
 const dir = mkdtempSync(join(tmpdir(), 'grep-line-cap-'));

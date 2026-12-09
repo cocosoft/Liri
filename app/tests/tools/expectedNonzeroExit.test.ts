@@ -17,7 +17,7 @@ import {
   isExpectedNonzeroExit,
   isNotFoundProbeFailure,
   lastCommandSegment,
-} from '../../src/tools/bash/exitSemantics';
+} from '@openliri/tool-runtime/bash/exitSemantics';
 import { classifyTurn } from '@modules/query/ReActLoop';
 
 describe('isExpectedNonzeroExit：检查/测试类命令的非零退出', () => {

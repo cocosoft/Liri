@@ -5,7 +5,7 @@
 // 2026-08-31：根治"任务分解全显示『任务 N』占位名"——模型常以字符串数组或
 // title/task/desc 等字段传参，原实现仅读 content/name 导致全量兜底。
 import { describe, it, expect } from 'bun:test';
-import { normalizeWriteTodos } from '../../src/tools/TodoWriteTool/TodoWriteTool';
+import { normalizeWriteTodos } from '@openliri/tool-task/TodoWriteTool/TodoWriteTool';
 
 describe('normalizeWriteTodos — 字段归一化', () => {
   it('字符串数组元素直接作为 content', () => {

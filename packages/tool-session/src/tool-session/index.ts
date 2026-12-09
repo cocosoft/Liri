@@ -27,3 +27,19 @@ export { TeamDeleteOutputSchema } from './TeamDeleteTool/schemas';
 export { ListPeersTool } from './ListPeersTool/ListPeersTool';
 export { ListPeersOutputSchema } from './ListPeersTool/schemas';
 export { TungstenTool } from './TungstenTool/TungstenTool';
+// 2026-12-09 工具层拆包扫尾（P1）：交互类工具下沉
+export * from './AskUserQuestionTool/AskUserQuestionTool';
+export * from './ClipboardTool/ClipboardTool';
+// 2026-12-09 工具层拆包扫尾（P3）：会话摘要 / 保存工具下沉
+export { BriefTool, type BriefToolInput } from './BriefTool/BriefTool';
+export {
+  SaveConversationTool,
+  type SaveConversationInput,
+} from './SaveConversationTool/SaveConversationTool';
+export {
+  loadSessionMessages,
+  toSessionMessages,
+  setSessionMessagesReader,
+  type SessionMessagesReader,
+  type CoreSessionMessage,
+} from './sessionMessageSource';

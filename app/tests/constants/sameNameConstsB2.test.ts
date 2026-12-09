@@ -80,6 +80,43 @@ const MIGRATED_PREFIXES: ReadonlyArray<
     'src/buddy/',
     (repo, rest) => join(repo, 'packages', 'buddy', 'src', 'buddy', rest),
   ],
+  // P2（2026-12-09）：文件域工具迁入 `packages/tool-workspace`
+  ...[
+    'FileReadTool',
+    'FileWriteTool',
+    'FileEditTool',
+    'GrepTool',
+    'GlobTool',
+  ].map(
+    (dir) =>
+      [
+        `src/tools/${dir}/`,
+        (repo: string, rest: string) =>
+          join(
+            repo,
+            'packages',
+            'tool-workspace',
+            'src',
+            'tool-workspace',
+            dir,
+            rest
+          ),
+      ] as [string, (repo: string, rest: string) => string]
+  ),
+  // P3（2026-12-09）：会话摘要工具迁入 `packages/tool-session`
+  [
+    'src/tools/BriefTool/',
+    (repo, rest) =>
+      join(
+        repo,
+        'packages',
+        'tool-session',
+        'src',
+        'tool-session',
+        'BriefTool',
+        rest
+      ),
+  ],
 ];
 
 const read = (rel: string) => {

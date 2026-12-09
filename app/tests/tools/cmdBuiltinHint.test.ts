@@ -17,7 +17,7 @@ import {
   buildNpxOverrideHint,
   buildPosixOnCmdHint,
   isCommandNotFoundError,
-} from '../../src/tools/bash/cmdBuiltinHint.js';
+} from '@openliri/tool-runtime/bash/cmdBuiltinHint';
 
 describe('P2-2：cmd 内置命令 → 等价命令提示', () => {
   it('win32 + cmd 内置命令 + 命令未找到 ⇒ 给出等价写法', () => {

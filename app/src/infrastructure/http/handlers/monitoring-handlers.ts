@@ -35,6 +35,7 @@ import {
 } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { queryAuditLogs } from '@openliri/infra/security';
+import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 
 // ── 指标数据环形缓冲区 ────────────────────────────────────────────
 
@@ -166,6 +167,8 @@ export async function handleMonitorSummary(
         errorCount: 0,
         avgResponseTime: 0,
         security,
+        // P0-2（2026-12-09）：活跃 span 数（运维面板/巡检可直接观察泄漏趋势）
+        otelActiveSpans: getOTelTracing().getActiveSpanCount(),
       })
     );
   } catch (_err) {
@@ -186,6 +189,7 @@ export async function handleMonitorSummary(
         errorCount: 0,
         avgResponseTime: 0,
         security: { auditEventCount: 0, autoDeniedBlocks: 0 },
+        otelActiveSpans: getOTelTracing().getActiveSpanCount(),
       })
     );
   }

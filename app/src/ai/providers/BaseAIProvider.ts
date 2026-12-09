@@ -856,86 +856,113 @@ export abstract class BaseAIProvider implements AIProvider {
     const start = Date.now();
     let chunkCount = 0;
     let attempts = 0;
+    /** 收尾原因（P2-1）：canceled = 消费者中途 .return()；由 finally 补 llm.canceled。 */
+    let outcome: 'success' | 'error' | 'canceled' = 'canceled';
     // 2026-12-09：Provider 流式调用此前无任何 span（只有日志）⇒ LLM 等待不可观测。
     const otel = getOTelTracing();
-    const streamSpan = otel.startSpan('llm.chat_stream', {
+    const streamSpan = otel.startSpanSafe('llm.chat_stream', {
       'llm.provider': label,
     });
-    for (let attempt = 0; ; attempt++) {
-      attempts = attempt + 1;
-      /** 本次尝试已下发的 chunk 数（>0 ⇒ 不可重试） */
-      let attemptChunks = 0;
-      try {
-        // 余额熔断：直接失败，不发请求（与 measureChat 同口径）
-        const remainingMs = providerBalanceCircuitRemaining(label);
-        if (remainingMs > 0) {
-          throw new ProviderBalanceCircuitOpenError(label, remainingMs);
-        }
-        const stream = createStream();
-        // 必须手动 next() 迭代：for await 会丢弃内部生成器的 return 值，
-        // 导致上游 result.value 变 undefined（finalResponse.tool_calls 丢失 → 工具调用不执行）。
-        let result = await stream.next();
-        while (!result.done) {
-          attemptChunks++;
-          chunkCount++;
-          yield result.value as T;
-          result = await stream.next();
-        }
-        const streamElapsedMs = Date.now() - start;
-        const streamPayload = {
-          provider: label,
-          elapsedMs: streamElapsedMs,
-          chunkCount,
-          attempts,
-        };
-        // P2-1：常态流完成走 debug；**长流**（≥5s，约 7%）仍 INFO
-        if (shouldLogLatencyAtInfo(streamElapsedMs, STREAM_SLOW_NOTICE)) {
-          logger.info('provider 流式完成', streamPayload);
-        } else {
-          logger.debug('provider 流式完成', streamPayload);
-        }
-        streamSpan.setAttribute('llm.attempts', attempts);
-        streamSpan.setAttribute('llm.chunk_count', chunkCount);
-        otel.endSpan(streamSpan, SpanStatusCode.OK);
-        return result.value;
-      } catch (error) {
-        // 余额/配额不足 ⇒ 打开短期熔断，后续调用立即失败（不再逐条撞 402）
-        if (isInsufficientBalanceError(error)) {
-          tripProviderBalanceCircuit(label);
-          logger.warning('provider 余额熔断已开启', {
+    let ended = false;
+    const endStreamSpan = (
+      status: SpanStatusCode = SpanStatusCode.OK,
+      message?: string
+    ): void => {
+      if (ended) return;
+      ended = true;
+      otel.endSpanSafe(streamSpan, status, message);
+    };
+
+    try {
+      for (let attempt = 0; ; attempt++) {
+        attempts = attempt + 1;
+        /** 本次尝试已下发的 chunk 数（>0 ⇒ 不可重试） */
+        let attemptChunks = 0;
+        try {
+          // 余额熔断：直接失败，不发请求（与 measureChat 同口径）
+          const remainingMs = providerBalanceCircuitRemaining(label);
+          if (remainingMs > 0) {
+            throw new ProviderBalanceCircuitOpenError(label, remainingMs);
+          }
+          const stream = createStream();
+          // 必须手动 next() 迭代：for await 会丢弃内部生成器的 return 值，
+          // 导致上游 result.value 变 undefined（finalResponse.tool_calls 丢失 → 工具调用不执行）。
+          let result = await stream.next();
+          while (!result.done) {
+            attemptChunks++;
+            chunkCount++;
+            yield result.value as T;
+            result = await stream.next();
+          }
+          const streamElapsedMs = Date.now() - start;
+          const streamPayload = {
             provider: label,
-            ttlMs: 5 * 60_000,
-          });
-        } else if (
-          // P1-1：只有"首包前"的连接重置可安全重试（已产出的 chunk 撤不回）
-          attemptChunks === 0 &&
-          attempt < maxRetries &&
-          BaseAIProvider.isRetryableBodyResetError(error)
-        ) {
-          logger.warn('provider 流式首包前连接中断，将重试一次', {
+            elapsedMs: streamElapsedMs,
+            chunkCount,
+            attempts,
+          };
+          // P2-1：常态流完成走 debug；**长流**（≥5s，约 7%）仍 INFO
+          if (shouldLogLatencyAtInfo(streamElapsedMs, STREAM_SLOW_NOTICE)) {
+            logger.info('provider 流式完成', streamPayload);
+          } else {
+            logger.debug('provider 流式完成', streamPayload);
+          }
+          streamSpan?.setAttribute('llm.attempts', attempts);
+          streamSpan?.setAttribute('llm.chunk_count', chunkCount);
+          outcome = 'success';
+          endStreamSpan(SpanStatusCode.OK);
+          return result.value;
+        } catch (error) {
+          if (
+            error instanceof ProviderBalanceCircuitOpenError ||
+            isInsufficientBalanceError(error)
+          ) {
+            streamSpan?.setAttribute('llm.circuit_breaker', 'balance');
+          }
+          // 余额/配额不足 ⇒ 打开短期熔断，后续调用立即失败（不再逐条撞 402）
+          if (isInsufficientBalanceError(error)) {
+            tripProviderBalanceCircuit(label);
+            logger.warning('provider 余额熔断已开启', {
+              provider: label,
+              ttlMs: 5 * 60_000,
+            });
+          } else if (
+            // P1-1：只有"首包前"的连接重置可安全重试（已产出的 chunk 撤不回）
+            attemptChunks === 0 &&
+            attempt < maxRetries &&
+            BaseAIProvider.isRetryableBodyResetError(error)
+          ) {
+            logger.warn('provider 流式首包前连接中断，将重试一次', {
+              provider: label,
+              elapsedMs: Date.now() - start,
+              attempt: attempt + 1,
+              maxAttempts: maxRetries + 1,
+              error: error instanceof Error ? error.message : String(error),
+            });
+            await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+            continue;
+          }
+          logger.warn('provider 流式失败', {
             provider: label,
             elapsedMs: Date.now() - start,
-            attempt: attempt + 1,
-            maxAttempts: maxRetries + 1,
+            chunkCount,
+            attempts,
             error: error instanceof Error ? error.message : String(error),
           });
-          await new Promise<void>((resolve) => setTimeout(resolve, 1000));
-          continue;
+          outcome = 'error';
+          endStreamSpan(
+            SpanStatusCode.ERROR,
+            error instanceof Error ? error.message : String(error)
+          );
+          throw error;
         }
-        logger.warn('provider 流式失败', {
-          provider: label,
-          elapsedMs: Date.now() - start,
-          chunkCount,
-          attempts,
-          error: error instanceof Error ? error.message : String(error),
-        });
-        otel.endSpan(
-          streamSpan,
-          SpanStatusCode.ERROR,
-          error instanceof Error ? error.message : String(error)
-        );
-        throw error;
       }
+    } finally {
+      // 消费者中途 .return() 不进成功/catch ⇒ finally 必达收尾；P2-1 标记 llm.canceled。
+      if (outcome === 'canceled') {
+        streamSpan?.setAttribute('llm.canceled', true);
+      }
+      endStreamSpan(SpanStatusCode.OK);
     }
   }
 
@@ -958,7 +985,7 @@ export abstract class BaseAIProvider implements AIProvider {
     const start = Date.now();
     // 2026-12-09：非流式调用补 span（此前只有日志，LLM 等待不可观测）。
     const otel = getOTelTracing();
-    const chatSpan = otel.startSpan('llm.chat', {
+    const chatSpan = otel.startSpanSafe('llm.chat', {
       'llm.provider': label,
     });
     for (let attempt = 0; ; attempt++) {
@@ -984,10 +1011,16 @@ export abstract class BaseAIProvider implements AIProvider {
         } else {
           logger.debug('provider 聊天完成', chatPayload);
         }
-        chatSpan.setAttribute('llm.attempts', attempt + 1);
-        otel.endSpan(chatSpan, SpanStatusCode.OK);
+        chatSpan?.setAttribute('llm.attempts', attempt + 1);
+        otel.endSpanSafe(chatSpan, SpanStatusCode.OK);
         return result;
       } catch (error) {
+        if (
+          error instanceof ProviderBalanceCircuitOpenError ||
+          isInsufficientBalanceError(error)
+        ) {
+          chatSpan?.setAttribute('llm.circuit_breaker', 'balance');
+        }
         // 余额/配额不足 ⇒ 打开短期熔断（熔断期内的调用在上方直接失败，不再产生网络请求）
         if (isInsufficientBalanceError(error)) {
           tripProviderBalanceCircuit(label);
@@ -1015,7 +1048,7 @@ export abstract class BaseAIProvider implements AIProvider {
           attempts: attempt + 1,
           error: error instanceof Error ? error.message : String(error),
         });
-        otel.endSpan(
+        otel.endSpanSafe(
           chatSpan,
           SpanStatusCode.ERROR,
           error instanceof Error ? error.message : String(error)

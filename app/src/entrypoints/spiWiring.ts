@@ -123,6 +123,10 @@ export async function registerAllSpis(
             tracing.startSpan(name, attributes, parentSpan),
           endSpan: (span, status, message) =>
             tracing.endSpan(span, status, message),
+          startSpanSafe: (name, attributes, parentSpan) =>
+            tracing.startSpanSafe(name, attributes, parentSpan),
+          endSpanSafe: (span, status, message) =>
+            tracing.endSpanSafe(span, status, message),
         };
       },
     });

@@ -34,7 +34,9 @@ import type { DeliveryContent } from '../DeliveryRouter';
 import { DeliveryTarget } from '../DeliveryTarget';
 import type { ChannelId } from '../types/IChannel';
 import type { InteractiveCard } from '../types/IChannel';
+import { randomUUID } from 'node:crypto';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
+import { getLogger } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
 import {
   getDeliveryTraceStore,
@@ -43,6 +45,8 @@ import {
   type DeliveryTraceStore,
 } from './DeliveryTraceStore';
 
+const logger = getLogger('channels:monitoring:deliveryReplay');
+
 export type DeliveryReplayErrorCode =
   | 'not_found'
   | 'no_payload'
@@ -50,6 +54,7 @@ export type DeliveryReplayErrorCode =
   | 'tenant_unsupported'
   | 'already_replayed'
   | 'in_progress'
+  | 'missing_target'
   | 'send_failed';
 
 export interface DeliveryReplayOutcome {
@@ -97,7 +102,7 @@ export async function replayDeadLetter(
 ): Promise<DeliveryReplayOutcome> {
   // 2026-12-09：重投是新写操作，补 OTel span（此前完全不可观测）。
   const otel = getOTelTracing();
-  const span = otel.startSpan('delivery.replay', {
+  const span = otel.startSpanSafe('delivery.replay', {
     'delivery.id': deliveryId,
   });
   const done = (
@@ -105,11 +110,11 @@ export async function replayDeadLetter(
     resultCode: string,
     message?: string
   ): void => {
-    span.setAttribute('delivery.replay.result', resultCode);
+    span?.setAttribute('delivery.replay.result', resultCode);
     if (message) {
-      span.setAttribute('delivery.replay.error', message.slice(0, 200));
+      span?.setAttribute('delivery.replay.error', message.slice(0, 200));
     }
-    otel.endSpan(span, status);
+    otel.endSpanSafe(span, status);
   };
 
   const trace = await store.findTrace(deliveryId);
@@ -117,9 +122,19 @@ export async function replayDeadLetter(
     done(SpanStatusCode.ERROR, 'not_found');
     return failure('not_found', '死信不存在（可能已按保留策略清理）');
   }
-  span.setAttribute('delivery.channel', trace.channel);
+  span?.setAttribute('delivery.channel', trace.channel);
   if (trace.ownerKey) {
-    span.setAttribute('delivery.tenant', trace.ownerKey);
+    span?.setAttribute('delivery.tenant', trace.ownerKey);
+  }
+
+  // 2026-12-09（Kimi 复查 #5）：目标缺失 ⇒ 硬拒绝。
+  // 本文件的边界是「拿不准就不发」；绝不以空 chatId 构造 DeliveryTarget 依赖下游兜底。
+  if (!trace.threadId && !trace.chatId) {
+    done(SpanStatusCode.ERROR, 'missing_target');
+    return failure(
+      'missing_target',
+      '投递目标缺失（chatId 与 threadId 均为空），拒绝重投'
+    );
   }
 
   const replayedAtMs = await store.getReplayTime(deliveryId);
@@ -150,9 +165,10 @@ export async function replayDeadLetter(
     }
   }
 
-  // 原子占位：并发/重复请求只有第一个能进入发送
+  // 原子占位：并发/重复请求只有第一个能进入发送（owner_token 主张所有权）
   const claimedAtMs = now();
-  if (!(await store.claimReplay(deliveryId, claimedAtMs))) {
+  const ownerToken = randomUUID();
+  if (!(await store.claimReplay(deliveryId, claimedAtMs, ownerToken))) {
     done(SpanStatusCode.OK, 'in_progress');
     return failure('in_progress', '该死信正在重投中或已重投');
   }
@@ -169,18 +185,27 @@ export async function replayDeadLetter(
         );
 
     if (!result.success) {
-      await store.releaseReplay(deliveryId);
+      await store.releaseReplay(deliveryId, ownerToken);
       done(SpanStatusCode.ERROR, 'send_failed', result.error ?? undefined);
       return failure('send_failed', result.error ?? '重投发送失败');
     }
 
     const replayedAt = now();
-    await store.completeReplay(deliveryId, replayedAt);
-    span.setAttribute('delivery.replay.replayed_at', replayedAt);
+    const marked = await store.completeReplay(
+      deliveryId,
+      replayedAt,
+      ownerToken
+    );
+    if (!marked) {
+      // 占位已被接管（本请求超过租约）：迟到完成不得覆盖接管者
+      logger.warn('重投完成时占位已被接管（可能重复发送）', { deliveryId });
+      span?.setAttribute('delivery.replay.claim_lost', true);
+    }
+    span?.setAttribute('delivery.replay.replayed_at', replayedAt);
     done(SpanStatusCode.OK, 'replayed');
     return { ok: true, replayedAtMs: replayedAt };
   } catch (err) {
-    await store.releaseReplay(deliveryId);
+    await store.releaseReplay(deliveryId, ownerToken);
     done(SpanStatusCode.ERROR, 'send_failed', String(err));
     return failure('send_failed', String(err));
   }

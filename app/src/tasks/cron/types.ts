@@ -46,6 +46,25 @@ export type CronJobState =
   | 'failed';
 
 /**
+ * 状态取值单一事实源（2026-12-09，P1-3）。
+ *
+ * SQL / 状态目录 / 状态字面量门禁统一引用本对象，避免 `'running'` 等裸字面量
+ * 在多个文件重复出现（`stateMachineCatalog` 以本文件的转移表为 `verifyRef`）。
+ */
+export const CRON_JOB_STATE = {
+  scheduled: 'scheduled',
+  running: 'running',
+  completed: 'completed',
+  paused: 'paused',
+  failed: 'failed',
+} as const satisfies Record<CronJobState, CronJobState>;
+
+/** 运行结束可落入的状态：等待下次（scheduled）或重复达标（completed） */
+export type CronRunEndState =
+  | typeof CRON_JOB_STATE.scheduled
+  | typeof CRON_JOB_STATE.completed;
+
+/**
  * 合法状态转移表
  * key: 当前状态, value: 允许转移到的目标状态集合
  */

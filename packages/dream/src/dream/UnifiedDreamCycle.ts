@@ -171,13 +171,15 @@ export class UnifiedDreamCycle {
   ): Promise<StageRetryResult<T>> {
     // 2026-12-09：Dream 管线此前无任何 span ⇒ 后台整合耗时/失败不可观测。阶段级 span 覆盖重试。
     const otel = getOTelTracing();
-    const stageSpan = otel.startSpan('dream.stage', { 'dream.stage': stage });
+    const stageSpan = otel.startSpanSafe('dream.stage', {
+      'dream.stage': stage,
+    });
     const finish = (result: StageRetryResult<T>): StageRetryResult<T> => {
-      stageSpan.setAttribute('dream.attempts', result.attempts);
+      stageSpan?.setAttribute('dream.attempts', result.attempts);
       if (result.ok) {
-        otel.endSpan(stageSpan, SpanStatusCode.OK);
+        otel.endSpanSafe(stageSpan, SpanStatusCode.OK);
       } else {
-        otel.endSpan(
+        otel.endSpanSafe(
           stageSpan,
           SpanStatusCode.ERROR,
           String(result.error).slice(0, 200)
@@ -208,7 +210,7 @@ export class UnifiedDreamCycle {
         return finish(result);
       },
       (error: unknown) => {
-        otel.endSpan(
+        otel.endSpanSafe(
           stageSpan,
           SpanStatusCode.ERROR,
           String(error).slice(0, 200)
@@ -334,7 +336,7 @@ export class UnifiedDreamCycle {
   ): Promise<DreamCycleRecord> {
     const cycleId = `dream_${Date.now()}`;
     // 2026-12-09：周期级 span（覆盖 Gather→Index 全程；阶段 span 见 runStage）
-    const cycleSpan = getOTelTracing().startSpan('dream.cycle', {
+    const cycleSpan = getOTelTracing().startSpanSafe('dream.cycle', {
       'dream.cycle_id': cycleId,
       'dream.source': source,
       'dream.resumed': Boolean(resume),
@@ -877,106 +879,109 @@ export class UnifiedDreamCycle {
       errors
     );
 
-    // 阶段全部结束、最终状态已定 ⇒ 周期 span 收尾
-    cycleSpan.setAttribute('dream.status', record.status);
-    cycleSpan.setAttribute(
-      'dream.sessions_processed',
-      record.sessionsProcessed
-    );
-    cycleSpan.setAttribute('dream.memories_created', record.memoriesCreated);
-    cycleSpan.setAttribute('dream.insights', record.insights.length);
-    cycleSpan.setAttribute('dream.errors', record.errors.length);
-    getOTelTracing().endSpan(
-      cycleSpan,
-      record.status === 'failed' ? SpanStatusCode.ERROR : SpanStatusCode.OK,
-      record.status === 'failed' ? record.errors[0]?.slice(0, 200) : undefined
-    );
-
-    // 持久化
-    await this.persistence.saveCycle(record);
-
-    // 方案 B（2026-11-25）：AutoDream 被门槛/节流/锁跳过时不会有 `DREAM_*`，
-    // 这里按周期**最终状态**补发一条伙伴事件 ⇒ 每次梦都进伙伴日志，
-    // 且失败周期不会被误记为"完成"。第 3 批：跳过走独立 `dream:skipped`
-    // （只进日志、不计完成次数/经验），尝试过但失败的走 `DREAM_FAILED`。
-    if (!autoDreamRan) {
-      const failed = record.status === 'failed' || autoDreamAttempted;
-      const skipped = !failed && record.status === 'skipped';
-      const eventName = failed
-        ? SystemEvents.DREAM_FAILED
-        : skipped
-          ? SystemEvents.DREAM_SKIPPED
-          : SystemEvents.DREAM_COMPLETED;
-      const eventType = failed
-        ? 'dream:failed'
-        : skipped
-          ? 'dream:skipped'
-          : 'dream:completed';
-      globalEventBus.publish(eventName, {
-        type: eventType,
-        taskId: cycleId,
-        summary: failed
-          ? `梦境周期失败：${record.errors[0] ?? '未知错误'}`
-          : skipped
-            ? `本轮自动整合未执行（门槛/节流跳过）：扫描 ${record.sessionsScanned} 条会话`
-            : `梦境周期完成：整理 ${record.sessionsProcessed} 条会话，产出 ${record.insights.length} 条洞察`,
-        sessionsCount: skipped ? 0 : record.sessionsProcessed,
-        insightsGenerated: skipped ? 0 : record.insights.length,
-        timestamp: Date.now(),
-      });
-    }
-
-    // 3-4（2026-09-03）：SQL 镜像到 app.db dream_cycles（按时间窗/触发源 SQL 可查询）；
-    // fire-and-forget，镜像失败由内部 handleError 降级，不阻塞周期收尾
-    void mirrorCycleToDb(record);
-
-    // 记录监控指标
-    const { recordCycleMetrics } = await import('./DreamMetrics.js');
-    await recordCycleMetrics({
-      source,
-      status,
-      durationMs: completedAt - startedAt,
-      memoriesCreated,
-      memoriesRefined,
-      coldArchived,
-      soulUpdated,
-      userProfileUpdated,
-      soulConflicts,
-    });
-
-    // 清理检查点
+    // 2026-12-09（Kimi 复查 #4）：span 覆盖到持久化完成；finally 保证任何抛出都收尾，
+    // 避免 record 构建 / saveCycle / 指标写入异常时 span 泄漏。
     try {
-      await unlink(checkpointPath);
-    } catch {
-      /* ignore */
-      void handleError(new Error('清理检查点文件失败'), {
-        module: 'dream:cycle',
-        action: 'unlinkCheckpoint',
+      // 持久化
+      await this.persistence.saveCycle(record);
+
+      // 方案 B（2026-11-25）：AutoDream 被门槛/节流/锁跳过时不会有 `DREAM_*`，
+      // 这里按周期**最终状态**补发一条伙伴事件 ⇒ 每次梦都进伙伴日志，
+      // 且失败周期不会被误记为"完成"。第 3 批：跳过走独立 `dream:skipped`
+      // （只进日志、不计完成次数/经验），尝试过但失败的走 `DREAM_FAILED`。
+      if (!autoDreamRan) {
+        const failed = record.status === 'failed' || autoDreamAttempted;
+        const skipped = !failed && record.status === 'skipped';
+        const eventName = failed
+          ? SystemEvents.DREAM_FAILED
+          : skipped
+            ? SystemEvents.DREAM_SKIPPED
+            : SystemEvents.DREAM_COMPLETED;
+        const eventType = failed
+          ? 'dream:failed'
+          : skipped
+            ? 'dream:skipped'
+            : 'dream:completed';
+        globalEventBus.publish(eventName, {
+          type: eventType,
+          taskId: cycleId,
+          summary: failed
+            ? `梦境周期失败：${record.errors[0] ?? '未知错误'}`
+            : skipped
+              ? `本轮自动整合未执行（门槛/节流跳过）：扫描 ${record.sessionsScanned} 条会话`
+              : `梦境周期完成：整理 ${record.sessionsProcessed} 条会话，产出 ${record.insights.length} 条洞察`,
+          sessionsCount: skipped ? 0 : record.sessionsProcessed,
+          insightsGenerated: skipped ? 0 : record.insights.length,
+          timestamp: Date.now(),
+        });
+      }
+
+      // 3-4（2026-09-03）：SQL 镜像到 app.db dream_cycles（按时间窗/触发源 SQL 可查询）；
+      // fire-and-forget，镜像失败由内部 handleError 降级，不阻塞周期收尾
+      void mirrorCycleToDb(record);
+
+      // 记录监控指标
+      const { recordCycleMetrics } = await import('./DreamMetrics.js');
+      await recordCycleMetrics({
+        source,
+        status,
+        durationMs: completedAt - startedAt,
+        memoriesCreated,
+        memoriesRefined,
+        coldArchived,
+        soulUpdated,
+        userProfileUpdated,
+        soulConflicts,
       });
+
+      // 清理检查点
+      try {
+        await unlink(checkpointPath);
+      } catch {
+        /* ignore */
+        void handleError(new Error('清理检查点文件失败'), {
+          module: 'dream:cycle',
+          action: 'unlinkCheckpoint',
+        });
+      }
+
+      // P1-1 / 2026-12-03：周期收尾写 loop_runs（fail-open，不阻断返回），
+      // 并落阶段重试读数（`retries` = 各阶段「尝试次数 - 1」之和）。
+      const retries = Object.values(stageAttempts).reduce(
+        (sum, attempts) => sum + Math.max(0, attempts - 1),
+        0
+      );
+      recordDreamCycleRun({
+        cycleId,
+        source,
+        status: record.status,
+        startedAt,
+        endedAt: completedAt,
+        sessionsProcessed: record.sessionsProcessed,
+        insights: record.insights.length,
+        errors: record.errors.length,
+        ...(retries > 0 ? { retries } : {}),
+        ...(Object.keys(stageAttempts).length > 0 ? { stageAttempts } : {}),
+        ...(resume ? { resumedFrom: resume.cycleId } : {}),
+        ...failureMetadata(record.status, record.errors),
+      });
+
+      return record;
+    } finally {
+      cycleSpan?.setAttribute('dream.status', record.status);
+      cycleSpan?.setAttribute(
+        'dream.sessions_processed',
+        record.sessionsProcessed
+      );
+      cycleSpan?.setAttribute('dream.memories_created', record.memoriesCreated);
+      cycleSpan?.setAttribute('dream.insights', record.insights.length);
+      cycleSpan?.setAttribute('dream.errors', record.errors.length);
+      getOTelTracing().endSpanSafe(
+        cycleSpan,
+        record.status === 'failed' ? SpanStatusCode.ERROR : SpanStatusCode.OK,
+        record.status === 'failed' ? record.errors[0]?.slice(0, 200) : undefined
+      );
     }
-
-    // P1-1 / 2026-12-03：周期收尾写 loop_runs（fail-open，不阻断返回），
-    // 并落阶段重试读数（`retries` = 各阶段「尝试次数 - 1」之和）。
-    const retries = Object.values(stageAttempts).reduce(
-      (sum, attempts) => sum + Math.max(0, attempts - 1),
-      0
-    );
-    recordDreamCycleRun({
-      cycleId,
-      source,
-      status: record.status,
-      startedAt,
-      endedAt: completedAt,
-      sessionsProcessed: record.sessionsProcessed,
-      insights: record.insights.length,
-      errors: record.errors.length,
-      ...(retries > 0 ? { retries } : {}),
-      ...(Object.keys(stageAttempts).length > 0 ? { stageAttempts } : {}),
-      ...(resume ? { resumedFrom: resume.cycleId } : {}),
-      ...failureMetadata(record.status, record.errors),
-    });
-
-    return record;
   }
 
   /**

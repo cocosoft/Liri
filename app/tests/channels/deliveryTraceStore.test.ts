@@ -205,18 +205,20 @@ describe('P2 出站投递轨迹持久化', () => {
       (await store.deadLetters({ channel: okChannel }))[0].replayable
     ).toBe(true);
 
-    expect(await store.claimReplay(okId, base)).toBe(true);
-    expect(await store.claimReplay(okId, base)).toBe(false);
+    expect(await store.claimReplay(okId, base, 'tk-1')).toBe(true);
+    expect(await store.claimReplay(okId, base, 'tk-2')).toBe(false);
 
     // 释放后可再次抢占
-    await store.releaseReplay(okId);
-    expect(await store.claimReplay(okId, base)).toBe(true);
-    await store.completeReplay(okId, base + 1);
+    expect(await store.releaseReplay(okId, 'tk-1')).toBe(true);
+    expect(await store.claimReplay(okId, base, 'tk-2')).toBe(true);
+    expect(await store.completeReplay(okId, base + 1, 'tk-2')).toBe(true);
 
     const replayed = await store.deadLetters({ channel: okChannel });
     expect(replayed[0].replayedAtMs).toBe(base + 1);
     expect(replayed[0].replayable).toBe(false);
     expect(replayed[0].replayBlockedReason).toBe('already_replayed');
+    // P1-1：带 owner_token 的新记录不得被 legacy 审计误报
+    expect((await store.auditLegacyReplays()).count).toBe(0);
   });
 
   it('按 channel / status / 时间窗过滤', async () => {

@@ -53,4 +53,16 @@ describe('会话记忆提炼对话文本', () => {
       expect(line.length).toBeLessThanOrEqual(520);
     }
   });
+
+  it('当前轮回复超过 500 字时仍按同一截断口径去重', () => {
+    const longReply = 'y'.repeat(1200);
+    const messages = [
+      { role: 'user', content: 'Q' },
+      { role: 'assistant', content: longReply },
+    ];
+    const text = buildMemoryConversationText(messages, 'Q', longReply);
+    // 历史条目截 500、当前轮保留 1500；比较口径不一致会重复追加两次
+    expect(text.match(/\[assistant\]:/g)).toHaveLength(1);
+    expect(text.match(/\[user\]: Q/g)).toHaveLength(1);
+  });
 });

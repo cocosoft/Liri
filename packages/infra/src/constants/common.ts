@@ -221,6 +221,18 @@ export const EFFECT_REPLY_POLL_MS = 15_000;
 export const CRON_RUNNING_JOB_STALE_MS = 5 * MS_PER_MINUTE;
 
 /**
+ * OTel `activeSpans` 容量上限（P0-2，2026-12-09）。
+ * 超限不再登记（span 仍正常导出），并限频告警，防止结束路径遗漏导致 Map 无界增长。 @kind A
+ */
+export const OTEL_MAX_ACTIVE_SPANS = 5000;
+/** OTel span 存活审计阈值：超过该时长仍活跃 ⇒ 记 warn（只读，不强制结束）。 @kind A */
+export const OTEL_STALE_SPAN_MS = 30 * MS_PER_MINUTE;
+/** OTel 存活 span 审计周期。 @kind A */
+export const OTEL_STALE_AUDIT_INTERVAL_MS = 5 * MS_PER_MINUTE;
+/** OTel activeSpans 超限告警的限频窗口。 @kind A */
+export const OTEL_OVERFLOW_WARN_INTERVAL_MS = MS_PER_MINUTE;
+
+/**
  * 文件删除的瞬时占用重试基数（Windows：AV / 残留句柄 ⇒ `EPERM` / `EBUSY`）。
  * 按次数线性退避（50ms、100ms…），用于"删除失败即永久残留"的清理路径（如检查点）。 @kind A
  */

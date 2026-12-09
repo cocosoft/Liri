@@ -532,16 +532,16 @@ export class MemoryManagerImpl
   ): Promise<Memory> {
     // 2026-12-09：记忆写入补 span（此前该子系统无任何 OTel 观测）
     const otel = getOTelTracing();
-    const span = otel.startSpan("memory.write", {
+    const span = otel.startSpanSafe("memory.write", {
       "memory.type": String(memory.metadata?.type ?? "unknown"),
     });
     try {
       const created = await this.createMemoryImpl(memory);
-      span.setAttribute("memory.id", created.id);
-      otel.endSpan(span, SpanStatusCode.OK);
+      span?.setAttribute("memory.id", created.id);
+      otel.endSpanSafe(span, SpanStatusCode.OK);
       return created;
     } catch (err) {
-      otel.endSpan(span, SpanStatusCode.ERROR, String(err).slice(0, 200));
+      otel.endSpanSafe(span, SpanStatusCode.ERROR, String(err).slice(0, 200));
       throw err;
     }
   }
@@ -990,17 +990,17 @@ export class MemoryManagerImpl
   ): Promise<Memory[]> {
     // 2026-12-09：记忆检索补 span（混合搜索 + LLM 精选的耗时此前不可观测）
     const otel = getOTelTracing();
-    const span = otel.startSpan("memory.search", {
+    const span = otel.startSpanSafe("memory.search", {
       "memory.query_length": query.length,
       "memory.limit": limit,
     });
     try {
       const top = await this.searchRelevantMemoriesImpl(query, limit);
-      span.setAttribute("memory.results", top.length);
-      otel.endSpan(span, SpanStatusCode.OK);
+      span?.setAttribute("memory.results", top.length);
+      otel.endSpanSafe(span, SpanStatusCode.OK);
       return top;
     } catch (err) {
-      otel.endSpan(span, SpanStatusCode.ERROR, String(err).slice(0, 200));
+      otel.endSpanSafe(span, SpanStatusCode.ERROR, String(err).slice(0, 200));
       throw err;
     }
   }

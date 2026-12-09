@@ -12,7 +12,13 @@ import {
 } from '@opentelemetry/api';
 
 import { getLogger } from '../logs/Logger';
-import { APP_VERSION } from '@openliri/infra/constants';
+import {
+  APP_VERSION,
+  OTEL_MAX_ACTIVE_SPANS,
+  OTEL_OVERFLOW_WARN_INTERVAL_MS,
+  OTEL_STALE_AUDIT_INTERVAL_MS,
+  OTEL_STALE_SPAN_MS,
+} from '@openliri/infra/constants';
 const logger = getLogger('monitoring:otel:OTelTracing');
 
 /**
@@ -22,6 +28,12 @@ export interface OTelTracingConfig {
   serviceName: string;
   serviceVersion: string;
   enabled?: boolean;
+  /** `activeSpans` 容量上限（P0-2；默认 5000，超限不再登记并限频告警） */
+  maxActiveSpans?: number;
+  /** span 存活审计阈值（默认 30min） */
+  staleSpanMs?: number;
+  /** 存活审计周期（默认 5min；0 ⇒ 关闭周期审计，测试用） */
+  staleAuditIntervalMs?: number;
 }
 
 /**
@@ -40,6 +52,14 @@ export class OTelTracing {
   private tracer: Tracer;
   private config: OTelTracingConfig;
   private activeSpans: Map<string, Span> = new Map();
+  /** 活跃 span 元信息（名称/开始时间；用于存活审计，避免动 `getActiveSpans()` 的返回类型） */
+  private spanMeta: Map<string, { name: string; startedAt: number }> =
+    new Map();
+  private readonly maxActiveSpans: number;
+  private readonly staleSpanMs: number;
+  private readonly staleAuditIntervalMs: number;
+  private staleAuditTimer: ReturnType<typeof setInterval> | null = null;
+  private lastOverflowWarnAt = 0;
 
   /**
    * 构造函数
@@ -50,6 +70,10 @@ export class OTelTracing {
       enabled: true,
       ...config,
     };
+    this.maxActiveSpans = config.maxActiveSpans ?? OTEL_MAX_ACTIVE_SPANS;
+    this.staleSpanMs = config.staleSpanMs ?? OTEL_STALE_SPAN_MS;
+    this.staleAuditIntervalMs =
+      config.staleAuditIntervalMs ?? OTEL_STALE_AUDIT_INTERVAL_MS;
 
     this.tracer = trace.getTracer(
       this.config.serviceName,
@@ -80,7 +104,14 @@ export class OTelTracing {
     }
 
     const spanId = span.spanContext().spanId;
+    this.ensureStaleAuditTimer();
+    // P0-2：超限不再登记（span 仍正常导出）；限频告警，防止 Map 无界增长
+    if (this.activeSpans.size >= this.maxActiveSpans) {
+      this.warnActiveSpansOverflow(spanId);
+      return span;
+    }
     this.activeSpans.set(spanId, span);
+    this.spanMeta.set(spanId, { name, startedAt: Date.now() });
 
     return span;
   }
@@ -106,6 +137,134 @@ export class OTelTracing {
 
     const spanId = span.spanContext().spanId;
     this.activeSpans.delete(spanId);
+    this.spanMeta.delete(spanId);
+  }
+
+  /** 当前活跃 span 数（供运维/测试读取；O(1)） */
+  getActiveSpanCount(): number {
+    return this.activeSpans.size;
+  }
+
+  /**
+   * 审计存活超过阈值的 span（P0-2，**只读**：不强制结束，避免误伤长任务）。
+   * @returns 命中数（同时按 5min 周期由内部定时器调用；`now` 供测试注入）
+   */
+  auditStaleSpans(now: number = Date.now()): number {
+    const stale: Array<{ spanId: string; name: string; ageMs: number }> = [];
+    for (const [spanId, meta] of this.spanMeta) {
+      const ageMs = now - meta.startedAt;
+      if (ageMs > this.staleSpanMs) {
+        stale.push({ spanId, name: meta.name, ageMs });
+      }
+    }
+    if (stale.length > 0) {
+      logger.warn('otel:staleActiveSpans', {
+        count: stale.length,
+        total: this.activeSpans.size,
+        staleSpanMs: this.staleSpanMs,
+        sample: stale.slice(0, 5),
+      });
+    }
+    return stale.length;
+  }
+
+  /** 首次建 span 时惰性启动存活审计（`unref` ⇒ 不阻止进程退出） */
+  private ensureStaleAuditTimer(): void {
+    if (this.staleAuditTimer || this.staleAuditIntervalMs <= 0) return;
+    this.staleAuditTimer = setInterval(
+      () => this.auditStaleSpans(),
+      this.staleAuditIntervalMs
+    );
+    (
+      this.staleAuditTimer as ReturnType<typeof setInterval> & {
+        unref?: () => void;
+      }
+    ).unref?.();
+  }
+
+  /**
+   * 停止存活审计定时器（进程退出 / 测试收尾；可重复调用）。
+   *
+   * 定时器本身已 `unref`（不阻止进程退出）；本入口是 `lint:unref` 要求的类内清理点。
+   */
+  stopStaleAudit(): void {
+    if (!this.staleAuditTimer) return;
+    clearInterval(this.staleAuditTimer);
+    this.staleAuditTimer = null;
+  }
+
+  /** activeSpans 超限告警（限频，避免刷屏） */
+  private warnActiveSpansOverflow(spanId: string): void {
+    const now = Date.now();
+    if (now - this.lastOverflowWarnAt < OTEL_OVERFLOW_WARN_INTERVAL_MS) {
+      return;
+    }
+    this.lastOverflowWarnAt = now;
+    logger.warn('otel:activeSpansOverflow', {
+      max: this.maxActiveSpans,
+      total: this.activeSpans.size,
+      droppedSpanId: spanId,
+    });
+  }
+
+  /**
+   * 安全开启 span（2026-12-09，Kimi 复查 #3）。
+   *
+   * 可观测性**不得拖垮主流程**：SDK / exporter 初始化异常时返回 `undefined`，
+   * 调用方通过 `endSpanSafe` 跳过收尾。与 `BaseChannelPlugin._startTracing` 同一防御标准。
+   */
+  startSpanSafe(
+    name: string,
+    attributes?: Record<string, string | number | boolean>,
+    parentSpan?: Span
+  ): Span | undefined {
+    try {
+      return this.startSpan(name, attributes, parentSpan);
+    } catch {
+      // @ignore-catch — OTel span 创建失败 ⇒ 观测降级（不影响主流程）
+      return undefined;
+    }
+  }
+
+  /** 安全结束 span：`undefined` / 已结束 / 收尾异常均不抛出。 */
+  endSpanSafe(
+    span: Span | undefined,
+    status: SpanStatusCode = SpanStatusCode.OK,
+    message?: string
+  ): void {
+    if (!span) return;
+    try {
+      this.endSpan(span, status, message);
+    } catch {
+      // @ignore-catch — OTel 收尾失败 ⇒ 观测降级（不影响主流程）
+    }
+  }
+
+  /**
+   * 统一 span 生命周期包装器（2026-12-09，P0-1）。
+   *
+   * 语义：安全开 span → 执行 → 成功 OK / 异常 ERROR 并重抛。
+   * 任何 OTel 异常静默降级，**不得影响主流程**；新代码应优先使用本方法，
+   * 禁止手写 `startSpan + try/catch + endSpan` 样板。
+   */
+  async withSpan<T>(
+    name: string,
+    attributes: Record<string, string | number | boolean> | undefined,
+    fn: (span: Span | undefined) => Promise<T>
+  ): Promise<T> {
+    const span = this.startSpanSafe(name, attributes);
+    try {
+      const value = await fn(span);
+      this.endSpanSafe(span, SpanStatusCode.OK);
+      return value;
+    } catch (err) {
+      this.endSpanSafe(
+        span,
+        SpanStatusCode.ERROR,
+        err instanceof Error ? err.message : String(err)
+      );
+      throw err;
+    }
   }
 
   /**
@@ -123,16 +282,19 @@ export class OTelTracing {
   }
 
   /**
-   * 记录Span错误
-   * @param span Span
-   * @param error 错误
+   * 记录Span错误（`span` 为 undefined ⇒ 观测降级，直接跳过）。
    */
-  recordError(span: Span, error: Error): void {
-    span.recordException(error);
-    span.setStatus({
-      code: SpanStatusCode.ERROR,
-      message: error.message,
-    });
+  recordError(span: Span | undefined, error: Error): void {
+    if (!span) return;
+    try {
+      span.recordException(error);
+      span.setStatus({
+        code: SpanStatusCode.ERROR,
+        message: error.message,
+      });
+    } catch {
+      // @ignore-catch — 记录异常失败 ⇒ 观测降级（不影响主流程）
+    }
   }
 
   /**

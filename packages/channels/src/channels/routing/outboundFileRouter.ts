@@ -296,7 +296,7 @@ export async function sendOutboundFiles(
     // 2026-12-09：文件出站此前只有父 `channel.routeMessage` span；补单文件 span，
     // 便于区分「文本已送达但附件失败」的具体文件与耗时。
     const otel = getOTelTracing();
-    const span = otel.startSpan('delivery.sendFile', {
+    const span = otel.startSpanSafe('delivery.sendFile', {
       'delivery.target': target,
       'delivery.trace_id': traceId,
       'file.name': basename(filePath),
@@ -304,22 +304,22 @@ export async function sendOutboundFiles(
     const startMs = Date.now();
     try {
       await onOutboundFile(filePath, target);
-      span.setAttribute('delivery.durationMs', Date.now() - startMs);
-      span.setAttribute('delivery.success', true);
-      otel.endSpan(span);
+      span?.setAttribute('delivery.durationMs', Date.now() - startMs);
+      span?.setAttribute('delivery.success', true);
+      otel.endSpanSafe(span);
       logger.info(`[TRACE] ${traceId} outbound_files 单文件发送成功`, {
         target,
         filePath,
       });
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      span.setAttribute('delivery.durationMs', Date.now() - startMs);
-      span.setAttribute('delivery.success', false);
+      span?.setAttribute('delivery.durationMs', Date.now() - startMs);
+      span?.setAttribute('delivery.success', false);
       otel.recordError(
         span,
         err instanceof Error ? err : new Error(String(err))
       );
-      otel.endSpan(span, SpanStatusCode.ERROR);
+      otel.endSpanSafe(span, SpanStatusCode.ERROR);
       failures.push({ path: filePath, reason });
       logger.warning(`[TRACE] ${traceId} outbound_files 单文件发送失败`, {
         target,

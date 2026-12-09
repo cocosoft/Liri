@@ -379,11 +379,9 @@
       "app/src/tasks/AuditReport.ts",
       "app/src/tasks/autonomy/ticketRunConsumer.ts",
       "app/src/tasks/BackgroundAgentTask.ts",
-      "app/src/tasks/cron/CronJobStore.ts",
       "app/src/tasks/cron/CronScheduler.ts",
       "app/src/tasks/cron/cronTriggerWiring.ts",
       "app/src/tasks/cron/DeliveryQueue.ts",
-      "app/src/tasks/cron/types.ts",
       "app/src/tasks/goal/goalRunBinding.ts",
       "app/src/tasks/goal/TaskGoalStore.ts",
       "app/src/tasks/LocalBashTask.ts",
@@ -1240,7 +1238,6 @@
       "app/src/tasks/cron/CronScheduler.ts",
       "app/src/tasks/cron/cronTriggerWiring.ts",
       "app/src/tasks/cron/DeliveryQueue.ts",
-      "app/src/tasks/cron/types.ts",
       "app/src/tasks/goal/goalRunBinding.ts",
       "app/src/tasks/goal/TaskGoalStore.ts",
       "app/src/tasks/LocalBashTask.ts",
@@ -1702,8 +1699,6 @@
       "app/src/ink/repl/StatusBar.tsx",
       "app/src/ink/repl/StatusFloatingBar.tsx",
       "app/src/ink/repl/types.ts",
-      "app/src/tasks/cron/CronJobStore.ts",
-      "app/src/tasks/cron/types.ts",
       "app/src/tasks/phases.ts",
       "app/src/workspace/ProjectStore.ts",
       "app/src/workspace/types.ts",
@@ -1986,9 +1981,7 @@
       "app/src/subagents/SubAgentEventPump.ts",
       "app/src/tasks/alwayson/AlwaysOnBridge.ts",
       "app/src/tasks/BackgroundAgentTask.ts",
-      "app/src/tasks/cron/CronJobStore.ts",
       "app/src/tasks/cron/CronScheduler.ts",
-      "app/src/tasks/cron/types.ts",
       "app/src/tasks/LongRunningTaskOrchestrator.ts",
       "app/src/tasks/lro/reporting.ts",
       "app/src/tasks/lro/resumeFromCheckpoint.ts",
@@ -2122,6 +2115,25 @@
       "packages/service/src/execution/ExecutionManager.ts",
       "packages/service/src/execution/executionProjection.ts",
       "packages/service/src/execution/ExecutionStore.ts"
+    ],
+    "scheduled": [
+      "app/src/ai/modelRouter.ts",
+      "app/src/ai/models/AppModelConfigService.ts",
+      "app/src/ai/router/routes.ts",
+      "app/src/commands/cron/Cron.ts",
+      "app/src/commands/cron/index.ts",
+      "app/src/commands/loader/CommandLoader.ts",
+      "app/src/components/ui/toolUIs/ChronosTool/UI.tsx",
+      "app/src/infrastructure/http/handlers/cron-handlers.ts",
+      "app/src/tasks/cron/CronScheduler.ts",
+      "client/src/components/modelAdmin/TaskAssignment.tsx",
+      "client/src/stores/root-store/moduleContextSlice.ts",
+      "packages/infra/src/error/context/QuerySource.ts",
+      "packages/office/src/office/calendar/CalendarMerger.ts",
+      "packages/office/src/office/calendar/ScheduleHook.ts",
+      "packages/tool-task/src/tool-task/ChronosTool/CronCreateTool.ts",
+      "packages/tool-task/src/tool-task/ChronosTool/CronListTool.ts",
+      "packages/tool-task/src/tool-task/ChronosTool/CronStopTool.ts"
     ],
     "skipped": [
       "app/src/agent/events/OrchestrationEvents.ts",
@@ -2482,8 +2494,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "CronJobStore.finishJobRun/markJobRunning 新增 SQL 中的状态取值（running/completed）属 cron_jobs 状态机合法写路径；该状态机尚未登记 stateMachineCatalog，先收编基线",
-  "generatedAt": "2026-12-09T04:35:20.321Z",
+  "reason": "cronJob 状态机登记后，scheduled/running/completed 成为已登记词汇；office/tool-task 等 cron 相关存量使用点属合法出现点，收编基线（CronJobStore 裸字面量已改用 CRON_JOB_STATE）",
+  "generatedAt": "2026-12-09T05:11:24.923Z",
   "valueOwners": {
     "QUEUED": [
       "execution"
@@ -2511,6 +2523,7 @@
     ],
     "running": [
       "backgroundTask",
+      "cronJob",
       "plan",
       "sessionState",
       "task",
@@ -2518,6 +2531,7 @@
     ],
     "completed": [
       "backgroundTask",
+      "cronJob",
       "goal",
       "plan",
       "stream",
@@ -2528,6 +2542,7 @@
     "failed": [
       "appInstall",
       "backgroundTask",
+      "cronJob",
       "goal",
       "plan",
       "selfWake",
@@ -2586,6 +2601,7 @@
     ],
     "paused": [
       "appState",
+      "cronJob",
       "stream"
     ],
     "pending": [
@@ -2670,6 +2686,9 @@
     ],
     "skipped": [
       "backgroundTask"
+    ],
+    "scheduled": [
+      "cronJob"
     ]
   }
 }

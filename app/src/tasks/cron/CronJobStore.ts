@@ -14,7 +14,12 @@ import type {
   CronOrigin,
   CronJobFilter,
 } from './types';
-import { validateCronTransition, isTerminalCronState } from './types';
+import {
+  validateCronTransition,
+  isTerminalCronState,
+  CRON_JOB_STATE,
+  type CronRunEndState,
+} from './types';
 
 const logger = getLogger('tasks:cron:jobStore');
 
@@ -392,8 +397,8 @@ export class CronJobStore {
   async markJobRunning(jobId: string, runningAtMs: number): Promise<void> {
     const db = this.ensureDb();
     const sql = `UPDATE ${TABLE_CRON_JOBS}
-      SET state = 'running', running_at_ms = ?, updated_at = ?
-      WHERE id = ? AND state = 'scheduled'`;
+      SET state = '${CRON_JOB_STATE.running}', running_at_ms = ?, updated_at = ?
+      WHERE id = ? AND state = '${CRON_JOB_STATE.scheduled}'`;
 
     return new Promise((resolve, reject) => {
       db.run(
@@ -409,7 +414,13 @@ export class CronJobStore {
             return;
           }
           if ((this.changes ?? 0) !== 1) {
-            reject(new CronStateConflictError(jobId, 'scheduled', 'running'));
+            reject(
+              new CronStateConflictError(
+                jobId,
+                CRON_JOB_STATE.scheduled,
+                CRON_JOB_STATE.running
+              )
+            );
             return;
           }
           resolve();
@@ -429,17 +440,17 @@ export class CronJobStore {
    */
   async finishJobRun(
     jobId: string,
-    nextState: 'scheduled' | 'completed'
+    nextState: CronRunEndState
   ): Promise<boolean> {
     const db = this.ensureDb();
-    const terminal = nextState === 'completed';
+    const terminal = nextState === CRON_JOB_STATE.completed;
     const sql = terminal
       ? `UPDATE ${TABLE_CRON_JOBS}
-      SET state = 'completed', next_run_at = NULL, updated_at = ?
-      WHERE id = ? AND state = 'running'`
+      SET state = '${CRON_JOB_STATE.completed}', next_run_at = NULL, updated_at = ?
+      WHERE id = ? AND state = '${CRON_JOB_STATE.running}'`
       : `UPDATE ${TABLE_CRON_JOBS}
-      SET state = 'scheduled', updated_at = ?
-      WHERE id = ? AND state = 'running'`;
+      SET state = '${CRON_JOB_STATE.scheduled}', updated_at = ?
+      WHERE id = ? AND state = '${CRON_JOB_STATE.running}'`;
 
     return new Promise((resolve, reject) => {
       db.run(
@@ -559,12 +570,12 @@ export class CronJobStore {
     const db = this.ensureDb();
     const now = Date.now();
     const sql = `UPDATE ${TABLE_CRON_JOBS}
-      SET state = 'scheduled',
+      SET state = '${CRON_JOB_STATE.scheduled}',
           consecutive_errors = ?,
           consecutive_skipped = ?,
           schedule_error_count = ?,
           updated_at = ?
-      WHERE id = ? AND state = 'running'`;
+      WHERE id = ? AND state = '${CRON_JOB_STATE.running}'`;
 
     return new Promise((resolve, reject) => {
       db.run(
@@ -595,7 +606,7 @@ export class CronJobStore {
     const db = this.ensureDb();
     const sql = `SELECT * FROM ${TABLE_CRON_JOBS}
       WHERE enabled = 1
-        AND state = 'scheduled'
+        AND state = '${CRON_JOB_STATE.scheduled}'
         AND next_run_at IS NOT NULL
         AND next_run_at <= ?
       ORDER BY next_run_at ASC`;
@@ -711,11 +722,11 @@ export class CronJobStore {
       throw new Error(`作业不存在: ${jobId}`);
     }
 
-    validateCronTransition(job.state, 'paused');
+    validateCronTransition(job.state, CRON_JOB_STATE.paused);
 
     const db = this.ensureDb();
     const sql = `UPDATE ${TABLE_CRON_JOBS}
-      SET state = 'paused',
+      SET state = '${CRON_JOB_STATE.paused}',
           paused_at = ?,
           paused_reason = ?,
           next_run_at = NULL,
@@ -736,7 +747,13 @@ export class CronJobStore {
             return;
           }
           if ((this.changes ?? 0) !== 1) {
-            reject(new CronStateConflictError(jobId, job.state, 'paused'));
+            reject(
+              new CronStateConflictError(
+                jobId,
+                job.state,
+                CRON_JOB_STATE.paused
+              )
+            );
             return;
           }
           resolve();
@@ -752,11 +769,11 @@ export class CronJobStore {
       throw new Error(`作业不存在: ${jobId}`);
     }
 
-    validateCronTransition(job.state, 'scheduled');
+    validateCronTransition(job.state, CRON_JOB_STATE.scheduled);
 
     const db = this.ensureDb();
     const sql = `UPDATE ${TABLE_CRON_JOBS}
-      SET state = 'scheduled',
+      SET state = '${CRON_JOB_STATE.scheduled}',
           paused_at = NULL,
           paused_reason = NULL,
           next_run_at = ?,
@@ -777,7 +794,13 @@ export class CronJobStore {
             return;
           }
           if ((this.changes ?? 0) !== 1) {
-            reject(new CronStateConflictError(jobId, job.state, 'scheduled'));
+            reject(
+              new CronStateConflictError(
+                jobId,
+                job.state,
+                CRON_JOB_STATE.scheduled
+              )
+            );
             return;
           }
           resolve();
@@ -870,7 +893,7 @@ export class CronJobStore {
   async findRunningJobs(staleBeforeMs?: number): Promise<CronJob[]> {
     const db = this.ensureDb();
     const params: unknown[] = [];
-    let sql = `SELECT * FROM ${TABLE_CRON_JOBS} WHERE state = 'running'`;
+    let sql = `SELECT * FROM ${TABLE_CRON_JOBS} WHERE state = '${CRON_JOB_STATE.running}'`;
     if (staleBeforeMs !== undefined) {
       sql += ` AND COALESCE(heartbeat_at, running_at_ms, 0) < ?`;
       params.push(staleBeforeMs);
@@ -938,7 +961,7 @@ export class CronJobStore {
           SUM(CASE WHEN enabled = 1 THEN 1 ELSE 0 END) as enabled,
           SUM(CASE WHEN state = 'paused' THEN 1 ELSE 0 END) as paused,
           SUM(CASE WHEN state = 'failed' THEN 1 ELSE 0 END) as failed,
-          SUM(CASE WHEN state = 'completed' THEN 1 ELSE 0 END) as completed
+          SUM(CASE WHEN state = '${CRON_JOB_STATE.completed}' THEN 1 ELSE 0 END) as completed
         FROM ${TABLE_CRON_JOBS}`,
         [],
         (err, rows) => {

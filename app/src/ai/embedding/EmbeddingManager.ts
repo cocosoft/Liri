@@ -17,6 +17,7 @@ import { configManager } from '@openliri/infra/config';
 import { providerRegistry } from '../providers/ProviderRegistry';
 import { resolveModelRoute, RouteKey } from '../router/resolveModelRoute';
 import { getLogger } from '@openliri/infra/monitoring';
+import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 
 const logger = getLogger('ai:embedding:EmbeddingManager');
 
@@ -177,24 +178,60 @@ export class EmbeddingManager {
 
   /**
    * 文本嵌入
+   *
+   * 2026-12-09（P1-4）：嵌入是**非聊天 Provider 调用**中唯一不经工具层
+   * （`chat.executeTool.*`）的路径，补 `llm.embedding` span 观察耗时与批量规模。
    */
   async embed(
     texts: string[],
     options?: EmbeddingOptions & { provider?: string }
   ): Promise<EmbeddingResult> {
-    const provider = await this.getProvider(options?.provider);
-    return provider.embed(texts, options);
+    const providerId = options?.provider || this.defaultProviderId;
+    const provider = await this.getProvider(providerId);
+    const otel = getOTelTracing();
+
+    return otel.withSpan(
+      'llm.embedding',
+      {
+        'llm.provider': providerId,
+        'llm.model': provider.modelName,
+        'llm.input_count': texts.length,
+      },
+      async (span) => {
+        const result = await provider.embed(texts, options);
+        span?.setAttribute('llm.embedding_count', result.embeddings.length);
+        return result;
+      }
+    );
   }
 
   /**
    * 单文本嵌入（便捷方法）
+   *
+   * 注意：`EmbeddingBase.embedOne` 内部会再次调用 `embed`，此处**只包一层** span，
+   * 避免同一调用产生嵌套重复 span。
    */
   async embedOne(
     text: string,
     options?: EmbeddingOptions & { provider?: string }
   ): Promise<number[]> {
-    const provider = await this.getProvider(options?.provider);
-    return provider.embedOne(text, options);
+    const providerId = options?.provider || this.defaultProviderId;
+    const provider = await this.getProvider(providerId);
+    const otel = getOTelTracing();
+
+    return otel.withSpan(
+      'llm.embedding',
+      {
+        'llm.provider': providerId,
+        'llm.model': provider.modelName,
+        'llm.input_count': 1,
+      },
+      async (span) => {
+        const vector = await provider.embedOne(text, options);
+        span?.setAttribute('llm.embedding_dimensions', vector.length);
+        return vector;
+      }
+    );
   }
 
   /**

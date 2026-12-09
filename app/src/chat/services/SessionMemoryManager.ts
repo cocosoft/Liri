@@ -38,7 +38,10 @@ export function buildMemoryConversationText(
 
   const currentUser = format('user', userMessage);
   const currentAssistant = format('assistant', assistantResponse, 1500);
-  if (history[history.length - 1] === currentAssistant) history.pop();
+  // 去重比较必须与历史条目同一截断口径（500）：否则 >500 字回复的比较永不相等，
+  // 当前轮会以「截断版 + 完整版」重复出现两次（Kimi 复查 #6）。
+  const currentAssistantForCompare = format('assistant', assistantResponse);
+  if (history[history.length - 1] === currentAssistantForCompare) history.pop();
   if (history[history.length - 1] === currentUser) history.pop();
 
   return [...history, currentUser, currentAssistant].join('\n');

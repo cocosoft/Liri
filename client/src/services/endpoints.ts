@@ -367,6 +367,7 @@ export const ENDPOINTS = {
     messagesTraceHistory: "/v1/channels/messages/trace/history",
     deliveriesTraceHistory: "/v1/channels/deliveries/trace/history",
     deliveriesDeadletters: "/v1/channels/deliveries/deadletters",
+    deliveriesStats: "/v1/channels/deliveries/stats",
     schema: "/v1/channels/schema",
     configApply: "/v1/channels/config/apply",
     plugins: "/v1/channels/plugins",

@@ -244,6 +244,29 @@ export interface DeliveryDeadLettersResponse {
   updatedAt: number;
 }
 
+/** 单渠道出站统计（GET /v1/channels/deliveries/stats） */
+export interface DeliveryChannelStats {
+  channel: string;
+  total: number;
+  success: number;
+  failed: number;
+  /** 失败率 0–1 */
+  failureRate: number;
+  avgDurationMs: number;
+  lastFailureAtMs?: number;
+  deadLetters: number;
+}
+
+/** 出站统计响应体（GET /v1/channels/deliveries/stats） */
+export interface DeliveryStatsResponse {
+  channels: DeliveryChannelStats[];
+  total: number;
+  success: number;
+  failed: number;
+  deadLetters: number;
+  updatedAt: number;
+}
+
 /** 渠道配置字段定义（GET /v1/channels/schema，4.1：后端单一来源） */
 export interface PlatformFieldDef {
   key: string;

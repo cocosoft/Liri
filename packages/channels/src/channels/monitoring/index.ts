@@ -96,3 +96,19 @@ export type {
   DeliveryDeadLetter,
   DeliveryDeadLetterQuery,
 } from './DeliveryTraceStore';
+// 出站监视 P3（2026-12-09）：投递失败率突增告警
+export {
+  DeliveryAlertEvaluator,
+  readDeliveryCounters,
+  DELIVERY_FAILURE_WINDOW_MS,
+  DELIVERY_FAILURE_MIN_COUNT,
+  DELIVERY_FAILURE_MIN_RATIO,
+  DELIVERY_ALERT_SILENCE_MS,
+  DELIVERY_ALERT_TICK_MS,
+} from './DeliveryAlertEvaluator';
+export type {
+  DeliveryAlertRuleId,
+  DeliveryCounters,
+  DeliveryAlert,
+  DeliveryAlertEvaluatorOptions,
+} from './DeliveryAlertEvaluator';

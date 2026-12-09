@@ -11,7 +11,7 @@ import {
   spyOn,
 } from 'bun:test';
 import { getLogger } from '@openliri/infra/monitoring';
-import { CronJobStore } from './CronJobStore';
+import { CronJobStore, CronStateConflictError } from './CronJobStore';
 import { CronScheduler } from './CronScheduler';
 import { DeliveryQueue } from './DeliveryQueue';
 import type {
@@ -705,6 +705,68 @@ describe('CronJob 状态流转守卫', () => {
       await expect(store.resumeJob('guard-resume', future)).rejects.toThrow(
         '非法状态转移'
       );
+    });
+
+    it('markJobRunning 置 running；finishJobRun 回 scheduled', async () => {
+      store = await createStore('guard_mark_running.db');
+      await store.upsertJob(
+        makeTestJob({ id: 'mark-running', state: 'scheduled' })
+      );
+
+      await store.markJobRunning('mark-running', Date.now());
+      expect((await store.getJob('mark-running'))!.state).toBe('running');
+
+      expect(await store.finishJobRun('mark-running', 'scheduled')).toBe(true);
+      expect((await store.getJob('mark-running'))!.state).toBe('scheduled');
+    });
+
+    it('markJobRunning 的 CAS 冲突应抛 CronStateConflictError', async () => {
+      store = await createStore('guard_mark_conflict.db');
+      await store.upsertJob(
+        makeTestJob({ id: 'mark-conflict', state: 'scheduled' })
+      );
+
+      await store.markJobRunning('mark-conflict', Date.now());
+      await expect(
+        store.markJobRunning('mark-conflict', Date.now())
+      ).rejects.toBeInstanceOf(CronStateConflictError);
+    });
+
+    it('pauseJob 应清空 next_run_at（避免 100ms 空转）', async () => {
+      store = await createStore('guard_pause_next.db');
+      await store.upsertJob(
+        makeTestJob({
+          id: 'pause-next',
+          state: 'scheduled',
+          nextRunAt: new Date(Date.now() + 60_000).toISOString(),
+        })
+      );
+
+      await store.pauseJob('pause-next', '测试暂停');
+      const paused = await store.getJob('pause-next');
+      expect(paused!.state).toBe('paused');
+      expect(paused!.nextRunAt).toBeUndefined();
+    });
+
+    it('findRunningJobs 只返回心跳陈旧的 running 作业', async () => {
+      store = await createStore('guard_running_stale.db');
+      await store.upsertJob(
+        makeTestJob({
+          id: 'stale-running',
+          state: 'running',
+          runningAtMs: Date.now() - 10 * 60_000,
+        })
+      );
+      await store.upsertJob(
+        makeTestJob({
+          id: 'fresh-running',
+          state: 'running',
+          runningAtMs: Date.now(),
+        })
+      );
+
+      const stale = await store.findRunningJobs(Date.now() - 5 * 60_000);
+      expect(stale.map((job) => job.id)).toEqual(['stale-running']);
     });
 
     it('updateJobState 应拒绝非法转移', async () => {

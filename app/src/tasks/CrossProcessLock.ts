@@ -157,13 +157,20 @@ export class CrossProcessLock {
         return true;
       }
 
-      // 检查心跳/TTL
+      // 检查心跳/TTL。
+      // 2026-12-09（P2-3）：持锁进程**仍存活**时不凭 mtime 强删锁 ——
+      // 事件循环被长任务阻塞 > TTL 时 mtime 不更新属正常；此时删锁会让另一个进程
+      // 并发执行同一作业（重复执行）。真正的进程退出由上面的 PID 探测覆盖。
       const now = Date.now();
       try {
         const { mtimeMs } = statSync(this.lockPath);
         if (now - mtimeMs > this.ttlMs) {
-          this.forceClean();
-          return true;
+          logger.warn('crossProcessLock:staleHeartbeatButOwnerAlive', {
+            name: this.name,
+            pid: storedPid,
+            ageMs: now - mtimeMs,
+            ttlMs: this.ttlMs,
+          });
         }
       } catch {
         return true; // 文件不存在，视为过期

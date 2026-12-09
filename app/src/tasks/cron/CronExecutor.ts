@@ -98,12 +98,13 @@ export function createCronExecutor(
       temperature: 0.3, // 定时任务用较低温度提高一致性
     } as ChatOptions);
 
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(
         () => reject(new Error(`作业执行超时 (${cfg.timeoutMs}ms)`)),
         cfg.timeoutMs
-      )
-    );
+      );
+    });
 
     try {
       const response = await Promise.race([chatPromise, timeoutPromise]);
@@ -160,6 +161,9 @@ export function createCronExecutor(
         error: errorMsg,
         durationMs,
       };
+    } finally {
+      // 2026-12-09（P2-1）：正常完成也要清理超时定时器，避免 timer 泄漏
+      if (timeoutId) clearTimeout(timeoutId);
     }
   };
 }

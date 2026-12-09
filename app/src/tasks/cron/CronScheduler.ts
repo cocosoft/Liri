@@ -4,6 +4,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { CRON_RUNNING_JOB_STALE_MS } from '@openliri/infra/constants';
 import { handleError } from '@openliri/infra/error';
 import {
   getGlobalSchedulerTick,
@@ -20,7 +21,6 @@ import type {
   CronSchedulerConfig,
   CronSchedulerStatus,
 } from './types';
-import { validateCronTransition, isTerminalCronState } from './types';
 import { CronJobStore } from './CronJobStore';
 import {
   getCalendarEventBus,
@@ -52,6 +52,11 @@ const DEFAULT_MAX_PARALLEL_JOBS = 5;
 const DEFAULT_JOB_TIMEOUT_MS = 5 * 60 * 1000;
 /** P1-8（2026-08-31）：执行期心跳续租间隔（长任务防误判卡死） */
 const JOB_HEARTBEAT_INTERVAL_MS = 30_000;
+
+/** 跳过执行（非 scheduled / 已在飞行中）的统一返回值 */
+function skippedJobResult(): CronJobResult {
+  return { success: true, output: '', finalResponse: '', durationMs: 0 };
+}
 
 /** 调度锁（基于文件锁） */
 interface SchedulerLock {
@@ -248,10 +253,12 @@ export class CronScheduler implements SchedulerLifecycle {
    */
   private async recoverInterruptedJobs(): Promise<void> {
     try {
-      const runningJobs = await this.store.findRunningJobs();
-      if (runningJobs.length === 0) return;
-
       const now = Date.now();
+      // P1-5：只恢复心跳陈旧的 running 作业，避免多进程下误重置他人在跑的作业
+      const runningJobs = await this.store.findRunningJobs(
+        now - CRON_RUNNING_JOB_STALE_MS
+      );
+      if (runningJobs.length === 0) return;
 
       logger.warning(
         `[CronScheduler] 发现 ${runningJobs.length} 个中断作业，执行恢复`,
@@ -269,12 +276,16 @@ export class CronScheduler implements SchedulerLifecycle {
 
           // BUG-2 fix: 单步恢复 — 直接用 WHERE state='running' 条件更新，
           // 避免 failed→scheduled 两步窗口导致作业永久丢失。
-          await this.store.atomicRecoverJob(
+          const recovered = await this.store.atomicRecoverJob(
             job.id,
             job.consecutiveErrors ?? 0,
             job.consecutiveSkipped ?? 0,
             job.scheduleErrorCount ?? 0
           );
+          if (!recovered) {
+            // CAS 未命中：其他实例已接管/已恢复，跳过后续写
+            continue;
+          }
 
           // 重新计算下次运行时间
           const nextRun = this.computeNextRun(job);
@@ -319,11 +330,10 @@ export class CronScheduler implements SchedulerLifecycle {
       const missed: { job: CronJob; shouldRun: boolean }[] = [];
 
       for (const job of enabledJobs) {
-        // 终止态（已完成）不参与追赶：listEnabledJobs 只按 enabled 过滤，
-        // completed 的一次性作业仍会在这里被反复"标记完成"（实为 no-op），
-        // 每次调度器启动都要刷一遍日志（2026-11-03：361 个过期提醒反复刷屏）。
-        // 历史数据可能残留 next_run_at，顺带清理一次，避免拖住下一次唤醒时间。
-        if (isTerminalCronState(job.state)) {
+        // 2026-12-09（P0-2）：只追赶 `scheduled`。
+        // `paused`/`failed` 不参与执行；历史残留的 next_run_at 顺带清空，
+        // 避免拖住下次唤醒（否则定时器会以过去时间反复唤醒，形成 100ms 空转）。
+        if (job.state !== 'scheduled') {
           if (job.nextRunAt) {
             await this.store.updateNextRun(job.id, null);
           }
@@ -355,10 +365,14 @@ export class CronScheduler implements SchedulerLifecycle {
         missed.push({ job, shouldRun: true });
       }
 
-      // 限制追赶数量
+      // 限制追赶数量：同时受“单次追赶上限”和“当前并发余量”约束（P1-3）
+      const capacity = Math.max(
+        0,
+        this.config.maxParallelJobs - this.activeJobs
+      );
       const toRun = missed
         .filter((m) => m.shouldRun)
-        .slice(0, DEFAULT_MAX_MISSED_JOBS_PER_RESTART);
+        .slice(0, Math.min(DEFAULT_MAX_MISSED_JOBS_PER_RESTART, capacity));
 
       if (toRun.length > 0) {
         logger.warning(`[CronScheduler] 追赶 ${toRun.length} 个遗漏作业`, {
@@ -367,18 +381,8 @@ export class CronScheduler implements SchedulerLifecycle {
       }
 
       for (const { job } of toRun) {
-        try {
-          // 追赶执行（异步，不等待）
-          const jobPromise = this.runJob(job);
-          this.pendingJobs.add(jobPromise);
-          jobPromise.finally(() => this.pendingJobs.delete(jobPromise));
-        } catch (err) {
-          handleError(err, {
-            module: 'tasks:cron:scheduler',
-            action: '追赶作业失败',
-            context: { jobId: job.id },
-          });
-        }
+        // 追赶执行（异步，不等待）；异常由 launchJob 统一消费
+        this.launchJob(job);
       }
     } catch (err) {
       handleError(err, {
@@ -398,9 +402,10 @@ export class CronScheduler implements SchedulerLifecycle {
       let earliest: number | undefined;
 
       for (const job of enabledJobs) {
-        // 终止态作业不再产生唤醒时间（历史数据可能残留 next_run_at，
-        // 若沿用会让定时器反复以"过去时间"唤醒）
-        if (isTerminalCronState(job.state)) continue;
+        // 2026-12-09（P1-2）：只有 scheduled 才产生唤醒时间。
+        // paused/failed 的残留 next_run_at 若参与计算，会让定时器以过去时间
+        // 反复唤醒（CronTimer 夹紧到 now+100ms ⇒ 100ms 空转）。
+        if (job.state !== 'scheduled') continue;
         if (!job.nextRunAt) continue;
         const ms = new Date(job.nextRunAt).getTime();
         if (Number.isFinite(ms) && (earliest === undefined || ms < earliest)) {
@@ -446,9 +451,7 @@ export class CronScheduler implements SchedulerLifecycle {
       });
 
       for (const job of toRun) {
-        const jobPromise = this.runJob(job);
-        this.pendingJobs.add(jobPromise);
-        jobPromise.finally(() => this.pendingJobs.delete(jobPromise));
+        this.launchJob(job);
       }
 
       return toRun.length;
@@ -550,33 +553,63 @@ export class CronScheduler implements SchedulerLifecycle {
   }
 
   /**
+   * 启动一个后台作业（fire-and-forget）。
+   *
+   * 2026-12-09：`promise.finally()` 的派生 promise 若无人消费，会在 `runJob` reject 时
+   * 产生进程级 unhandled rejection；此处显式 `.catch` + `void` 并清理 pending 集合。
+   */
+  private launchJob(job: CronJob): void {
+    const jobPromise = this.runJob(job);
+    this.pendingJobs.add(jobPromise);
+    void jobPromise
+      .catch((err) =>
+        handleError(err, {
+          module: 'tasks:cron:scheduler',
+          action: 'runJob rejected',
+          context: { jobId: job.id },
+        })
+      )
+      .finally(() => this.pendingJobs.delete(jobPromise));
+  }
+
+  /**
    * 执行单个作业
    * 对标 hermes-agent cron/scheduler.py:run_job()
+   *
+   * 2026-12-09（P0-1/P0-3）：并发计数与状态写入统一由本方法收口 ——
+   * - 只有 `scheduled` 作业可进入执行（paused/failed 不再被 catchUp 送进非法转移）；
+   * - `activeJobs`/`inFlightJobs` 的生命周期覆盖到 `persistRunOutcome` 完成之后。
    */
   async runJob(job: CronJob): Promise<CronJobResult> {
+    if (job.state !== 'scheduled') {
+      logger.info('[CronScheduler] 跳过非 scheduled 作业', {
+        jobId: job.id,
+        state: job.state,
+      });
+      return skippedJobResult();
+    }
     // 飞行中检查：防止 catchUpMissedJobs 与 tick 竞跑导致同一 job 被重复执行
     if (this.inFlightJobs.has(job.id)) {
-      return {
-        success: true,
-        output: '',
-        finalResponse: '',
-        durationMs: 0,
-      };
+      return skippedJobResult();
     }
 
     this.activeJobs++;
     this.inFlightJobs.add(job.id);
+    try {
+      return await this.runJobInner(job);
+    } finally {
+      this.activeJobs--;
+      this.inFlightJobs.delete(job.id);
+    }
+  }
 
-    // 记录开始运行时间并更新状态
+  /** `runJob` 的实现体（守卫、并发计数由 `runJob` 统一管理） */
+  private async runJobInner(job: CronJob): Promise<CronJobResult> {
+    // 记录开始运行时间并更新状态（单一状态写路径：字段级 UPDATE + CAS）
     const runningAtMs = Date.now();
-    await this.store.updateJobState(job.id, 'running');
+    await this.store.markJobRunning(job.id, runningAtMs);
     this.emitCalendarStateChange(job.id, 'running');
     job.runningAtMs = runningAtMs;
-    try {
-      await this.store.upsertJob(job);
-    } catch (err) {
-      // 更新元数据失败不阻塞执行
-    }
 
     const startTime = runningAtMs;
     let result: CronJobResult;
@@ -630,9 +663,6 @@ export class CronScheduler implements SchedulerLifecycle {
         action: '作业执行异常',
         context: { jobId: job.id },
       });
-    } finally {
-      this.activeJobs--;
-      this.inFlightJobs.delete(job.id);
     }
 
     // P35：作业结束钩子（把同一 Ticket 推进到终态；失败不阻断结果落盘）
@@ -653,7 +683,15 @@ export class CronScheduler implements SchedulerLifecycle {
     // + 执行结果未落盘。整体包 try/catch：失败记录日志不抛，结果仍返回（至少已产出）。
     try {
       // P3-2（2026-11-15）：结果落库段外移为 `persistRunOutcome`（判据集中、无投递耦合）
-      await this.persistRunOutcome(job, result);
+      // 2026-12-09：运行结束状态显式收敛（repeat 达标 ⇒ completed，否则 ⇒ scheduled）
+      const willComplete =
+        job.repeat.times !== null &&
+        job.repeat.completed + 1 >= job.repeat.times;
+      await this.persistRunOutcome(
+        job,
+        result,
+        willComplete ? 'completed' : 'scheduled'
+      );
 
       // P1-1（2026-12-03）：循环运行落 loop_runs（失败 fail-open，不阻断投递）
       void getLoopRunStore().record({
@@ -823,7 +861,8 @@ export class CronScheduler implements SchedulerLifecycle {
    */
   private async persistRunOutcome(
     job: CronJob,
-    result: CronJobResult
+    result: CronJobResult,
+    nextState: 'scheduled' | 'completed' = 'scheduled'
   ): Promise<void> {
     const freshJob = await this.store.getJob(job.id);
     const prevErrorCount =
@@ -891,17 +930,52 @@ export class CronScheduler implements SchedulerLifecycle {
 
     // 更新重复计数
     await this.store.incrementRepeatCompleted(job.id);
+
+    // 2026-12-09（P0-3）：运行结束必须把 `running` 落回确定状态。
+    // 原实现靠 `upsertJob` 整行覆盖“顺带”回 scheduled，状态路径不可依赖。
+    await this.finalizeRunState(job.id, nextState);
+  }
+
+  /**
+   * 运行结束后的状态收尾（`running → scheduled/completed`）。
+   * 走 `finishJobRun` 专用路径（不属于用户可见状态机）；未命中 running 说明状态
+   * 已被其他写方接管（如用户暂停），只记日志、不覆盖。
+   */
+  private async finalizeRunState(
+    jobId: string,
+    nextState: 'scheduled' | 'completed'
+  ): Promise<void> {
+    const finished = await this.store.finishJobRun(jobId, nextState);
+    if (!finished) {
+      logger.warn(
+        '[CronScheduler] 运行结束状态收尾未命中 running（保持现状态）',
+        {
+          jobId,
+          nextState,
+        }
+      );
+    }
   }
 
   /** 带超时的作业执行 */
   private async executeWithTimeout(job: CronJob): Promise<CronJobResult> {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const timeoutPromise = new Promise<CronJobResult>((_, reject) => {
-      setTimeout(() => {
+      timeoutId = setTimeout(() => {
         reject(new Error(`作业执行超时 (${this.config.jobTimeoutMs}ms)`));
       }, this.config.jobTimeoutMs);
     });
 
-    return Promise.race([this.callbacks.executeJob(job), timeoutPromise]);
+    try {
+      return await Promise.race([
+        this.callbacks.executeJob(job),
+        timeoutPromise,
+      ]);
+    } finally {
+      // 2026-12-09（P2-1）：作业先完成时必须清理定时器，否则每次成功执行
+      // 都会残留一个最长 5 分钟的 timer（拖住进程退出）。
+      if (timeoutId) clearTimeout(timeoutId);
+    }
   }
 
   /**

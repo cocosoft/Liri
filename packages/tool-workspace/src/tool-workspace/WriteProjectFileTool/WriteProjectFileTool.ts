@@ -291,7 +291,7 @@ export class WriteProjectFileTool {
         context: ToolUseContext
       ) => {
         const otel = getOTelTracing();
-        const span = otel.startSpan('WriteProjectFileTool.execute');
+        const span = otel.startSpanSafe('WriteProjectFileTool.execute');
         try {
           const projectId = String(input.projectId || '');
           const relativePath = String(input.relativePath || '');
@@ -304,10 +304,10 @@ export class WriteProjectFileTool {
               ? input.source_file
               : undefined;
 
-          span.setAttribute('projectId', projectId);
+          span?.setAttribute('projectId', projectId);
 
           if (!projectId || !relativePath) {
-            span.setStatus({ code: SpanStatusCode.OK });
+            span?.setStatus({ code: SpanStatusCode.OK });
             // W2/Y（2026-09-25）：缺参时给出**可执行出路**。实机观测到模型在"找不到本项目"时
             // 反复探索工作区（180s 内 112 次工具调用）而非向用户索取 ⇒ 在此显式禁止该路径，
             // 并说明"生成类工具顶替"的后果（产物落全局输出目录、不登记「成果」）。
@@ -317,7 +317,7 @@ export class WriteProjectFileTool {
             );
           }
           if (!hasContent && !sourceFile) {
-            span.setStatus({ code: SpanStatusCode.OK });
+            span?.setStatus({ code: SpanStatusCode.OK });
             return failResult(
               '缺少参数 content 或 source_file（内容在本地文件时必须优先使用 source_file，避免复述长内容导致 token 爆炸）',
               ErrorLevel.RECOVERABLE
@@ -328,7 +328,7 @@ export class WriteProjectFileTool {
 
           const project = projectStore.get(projectId);
           if (!project) {
-            span.setStatus({ code: SpanStatusCode.OK });
+            span?.setStatus({ code: SpanStatusCode.OK });
             return failResult(
               `项目 ${projectId} 不存在`,
               ErrorLevel.RECOVERABLE
@@ -337,7 +337,7 @@ export class WriteProjectFileTool {
 
           const sandboxPath = project.sandboxPath;
           if (!sandboxPath) {
-            span.setStatus({ code: SpanStatusCode.OK });
+            span?.setStatus({ code: SpanStatusCode.OK });
             return failResult('项目未配置文件夹路径', ErrorLevel.RECOVERABLE);
           }
 
@@ -361,7 +361,7 @@ export class WriteProjectFileTool {
             sandboxPath,
             rawPath,
             isolated,
-            markSpanOk: () => span.setStatus({ code: SpanStatusCode.OK }),
+            markSpanOk: () => span?.setStatus({ code: SpanStatusCode.OK }),
           });
           if (boundaryReject) return boundaryReject;
 
@@ -371,7 +371,7 @@ export class WriteProjectFileTool {
             const src = resolve(sourceFile);
             const srcIsolated = resolveIsolatedFileTarget(src);
             if (!srcIsolated && !existsSync(src)) {
-              span.setStatus({ code: SpanStatusCode.OK });
+              span?.setStatus({ code: SpanStatusCode.OK });
               return createToolResult(null, {
                 newMessages: [
                   {
@@ -396,7 +396,7 @@ export class WriteProjectFileTool {
                 }
               );
             } catch (e) {
-              span.setStatus({ code: SpanStatusCode.OK });
+              span?.setStatus({ code: SpanStatusCode.OK });
               return failResult(
                 `source_file 读取失败: ${src}（${e instanceof Error ? e.message : String(e)}）`,
                 ErrorLevel.RECOVERABLE
@@ -433,7 +433,7 @@ export class WriteProjectFileTool {
               ? await isolated.io.statSize(isolated.isolatedPath)
               : statSync(rawPath).size;
           } catch (e) {
-            span.setStatus({
+            span?.setStatus({
               code: SpanStatusCode.ERROR,
               message: 'read-after-write missing',
             });
@@ -448,7 +448,7 @@ export class WriteProjectFileTool {
             );
           }
           if (readBackBytes !== expectedBytes) {
-            span.setStatus({
+            span?.setStatus({
               code: SpanStatusCode.ERROR,
               message: 'read-after-write size mismatch',
             });
@@ -504,7 +504,7 @@ export class WriteProjectFileTool {
             });
           }
 
-          span.setStatus({ code: SpanStatusCode.OK });
+          span?.setStatus({ code: SpanStatusCode.OK });
           return createToolResult(
             // 方案六 P2-2：返回绝对沙箱路径 + 字节数，供 AI 落盘后校验（防误报交付）
             // T-⑥14（2026-10-03）：增 `verified:true` / `readBackBytes` —— 由**写后回读校验**
@@ -526,7 +526,7 @@ export class WriteProjectFileTool {
             }
           );
         } catch (error) {
-          span.setStatus({
+          span?.setStatus({
             code: SpanStatusCode.ERROR,
             message: String(error),
           });
@@ -538,7 +538,7 @@ export class WriteProjectFileTool {
           logger.error('写入项目文件失败', { error: msg });
           return failResult(`写入文件失败: ${msg}`, ErrorLevel.FATAL);
         } finally {
-          span.end();
+          span?.end();
         }
       },
 

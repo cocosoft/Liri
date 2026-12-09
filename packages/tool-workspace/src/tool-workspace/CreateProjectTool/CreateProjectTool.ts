@@ -79,7 +79,7 @@ export class CreateProjectTool {
         context: ToolUseContext
       ) => {
         const otel = getOTelTracing();
-        const span = otel.startSpan('CreateProjectTool.execute');
+        const span = otel.startSpanSafe('CreateProjectTool.execute');
         try {
           // FIX-11（2026-10-27）：名称可能是**路径**（真机：`【E:\PY\Documents\CODES\PY_APP\`）。
           // 解析出可用的目录 ⇒ 直接当沙箱根，标题改用目录名；否则只净化标题。
@@ -162,7 +162,7 @@ export class CreateProjectTool {
             }
           }
 
-          span.setAttribute('projectId', project.id);
+          span?.setAttribute('projectId', project.id);
 
           logger.info('项目已创建', {
             projectId: project.id,
@@ -170,7 +170,7 @@ export class CreateProjectTool {
             workspaceId,
           });
 
-          span.setStatus({ code: SpanStatusCode.OK });
+          span?.setStatus({ code: SpanStatusCode.OK });
           return createToolResult(
             JSON.stringify({
               projectId: project.id,
@@ -187,7 +187,7 @@ export class CreateProjectTool {
             }
           );
         } catch (error) {
-          span.setStatus({
+          span?.setStatus({
             code: SpanStatusCode.ERROR,
             message: String(error),
           });
@@ -206,7 +206,7 @@ export class CreateProjectTool {
             ],
           });
         } finally {
-          span.end();
+          span?.end();
         }
       },
 

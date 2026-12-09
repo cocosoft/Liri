@@ -75,17 +75,17 @@ export class ProjectHistoryStore {
   /** 追加一条历史记录 */
   append(entry: Omit<HistoryEntry, 'ts'>): void {
     const otel = getOTelTracing();
-    const span = otel.startSpan('ProjectHistoryStore.append');
+    const span = otel.startSpanSafe('ProjectHistoryStore.append');
     try {
       this.ensureDir();
       const record: HistoryEntry = { ...entry, ts: new Date().toISOString() };
       appendFileSync(this.todayFile, JSON.stringify(record) + '\n', 'utf-8');
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
     } catch (e) {
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       void handleError(e, { module: 'project:HistoryStore', action: 'append' });
     } finally {
-      span.end();
+      span?.end();
     }
   }
 

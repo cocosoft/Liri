@@ -79,25 +79,25 @@ export class ProjectArtifactStore {
   /** 列出指定类型的所有构件 */
   list(projectId: string, kind?: ArtifactKind): ProjectArtifact[] {
     const otel = getOTelTracing();
-    const span = otel.startSpan('ProjectArtifactStore.list');
+    const span = otel.startSpanSafe('ProjectArtifactStore.list');
     try {
       const all = this.readAll(projectId);
       const result = kind ? all.filter((a) => a.kind === kind) : all;
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       return result;
     } catch (e) {
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       void handleError(e, { module: 'project:ArtifactStore', action: 'list' });
       return [];
     } finally {
-      span.end();
+      span?.end();
     }
   }
 
   /** 添加/更新构件 */
   save(artifact: ProjectArtifact): void {
     const otel = getOTelTracing();
-    const span = otel.startSpan('ProjectArtifactStore.save');
+    const span = otel.startSpanSafe('ProjectArtifactStore.save');
     try {
       const all = this.readAll(artifact.projectId);
       const idx = all.findIndex((a) => a.id === artifact.id);
@@ -107,7 +107,7 @@ export class ProjectArtifactStore {
         all.push(artifact);
       }
       this.writeAll(artifact.projectId, all);
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       // 方案八 8a：成果保存输出日志，便于审计与排障
       logger.info('构件已保存', {
         projectId: artifact.projectId,
@@ -116,38 +116,38 @@ export class ProjectArtifactStore {
         title: artifact.title.slice(0, 60),
       });
     } catch (e) {
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       void handleError(e, { module: 'project:ArtifactStore', action: 'save' });
       throw e;
     } finally {
-      span.end();
+      span?.end();
     }
   }
 
   /** 删除构件 */
   delete(projectId: string, artifactId: string): boolean {
     const otel = getOTelTracing();
-    const span = otel.startSpan('ProjectArtifactStore.delete');
+    const span = otel.startSpanSafe('ProjectArtifactStore.delete');
     try {
       const all = this.readAll(projectId);
       const idx = all.findIndex((a) => a.id === artifactId);
       if (idx < 0) {
-        span.setStatus({ code: SpanStatusCode.OK });
+        span?.setStatus({ code: SpanStatusCode.OK });
         return false;
       }
       all.splice(idx, 1);
       this.writeAll(projectId, all);
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       return true;
     } catch (e) {
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       void handleError(e, {
         module: 'project:ArtifactStore',
         action: 'delete',
       });
       return false;
     } finally {
-      span.end();
+      span?.end();
     }
   }
 }

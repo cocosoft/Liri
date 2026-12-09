@@ -71,7 +71,7 @@ export class ReadVfsTool {
         _context: ToolUseContext
       ) => {
         const otel = getOTelTracing();
-        const span = otel.startSpan('ReadVfsTool.execute');
+        const span = otel.startSpanSafe('ReadVfsTool.execute');
         try {
           const vfsPath = parseVfsPath(String(input.path ?? ''));
           const driver = vfsMountRegistry.resolve(vfsPath.scheme);
@@ -94,19 +94,19 @@ export class ReadVfsTool {
               : undefined
           );
 
-          span.setStatus({ code: SpanStatusCode.OK });
+          span?.setStatus({ code: SpanStatusCode.OK });
           // 2026-10-08：显式 `success: true` —— 全仓工具约定（81 文件 / 313 处）成功时设该字段；
           // 此前只设 `success:false`、成功时缺失 ⇒ 与口径不一致，且对按 `if (!result.success)`
           // 判定的消费方是**潜在误判**（`success?: boolean` 在 core 契约中可选）。
           return createToolResult(JSON.stringify(result), { success: true });
         } catch (error) {
-          span.setStatus({
+          span?.setStatus({
             code: SpanStatusCode.ERROR,
             message: String(error),
           });
           return await failVfs(error);
         } finally {
-          span.end();
+          span?.end();
         }
       },
 

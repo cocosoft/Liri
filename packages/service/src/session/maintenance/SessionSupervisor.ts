@@ -133,11 +133,11 @@ export class SessionSupervisor {
    */
   async check(): Promise<void> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('SessionSupervisor.check');
+    const span = otel.startSpanSafe('SessionSupervisor.check');
 
     try {
       if (this.disposed) {
-        otel.endSpan(span);
+        otel.endSpanSafe(span);
         return;
       }
 
@@ -197,10 +197,10 @@ export class SessionSupervisor {
         }
       }
 
-      otel.endSpan(span);
+      otel.endSpanSafe(span);
     } catch (e) {
       otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-      otel.endSpan(span, SpanStatusCode.ERROR);
+      otel.endSpanSafe(span, SpanStatusCode.ERROR);
       await handleError(e, {
         module: 'session:supervisor',
         action: 'check',

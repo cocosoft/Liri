@@ -48,7 +48,7 @@ export class SessionLock {
     customTimeout?: number
   ): Promise<LockAcquireResult> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('SessionLock.acquire', {
+    const span = otel.startSpanSafe('SessionLock.acquire', {
       'session.id': sessionId,
     });
 
@@ -93,7 +93,7 @@ export class SessionLock {
             acquiredAt: lockData.acquiredAt,
           });
 
-          otel.endSpan(span);
+          otel.endSpanSafe(span);
           return {
             success: true,
             holder: this.instanceId,
@@ -110,11 +110,11 @@ export class SessionLock {
       }
 
       const currentHolder = await this.getCurrentHolder(sessionId);
-      otel.endSpan(span);
+      otel.endSpanSafe(span);
       return { success: false, holder: currentHolder ?? undefined };
     } catch (e) {
       otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-      otel.endSpan(span, SpanStatusCode.ERROR);
+      otel.endSpanSafe(span, SpanStatusCode.ERROR);
       await handleError(e, {
         module: 'session:lock',
         action: 'acquire',
@@ -127,14 +127,14 @@ export class SessionLock {
 
   async release(sessionId: string): Promise<boolean> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('SessionLock.release', {
+    const span = otel.startSpanSafe('SessionLock.release', {
       'session.id': sessionId,
     });
 
     try {
       const held = this.heldLocks.get(sessionId);
       if (!held) {
-        otel.endSpan(span);
+        otel.endSpanSafe(span);
         return false;
       }
 
@@ -142,7 +142,7 @@ export class SessionLock {
         logger.warning(
           `Cannot release lock for session ${sessionId}: not the holder`
         );
-        otel.endSpan(span);
+        otel.endSpanSafe(span);
         return false;
       }
 
@@ -160,11 +160,11 @@ export class SessionLock {
       }
 
       this.heldLocks.delete(sessionId);
-      otel.endSpan(span);
+      otel.endSpanSafe(span);
       return true;
     } catch (e) {
       otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-      otel.endSpan(span, SpanStatusCode.ERROR);
+      otel.endSpanSafe(span, SpanStatusCode.ERROR);
       await handleError(e, {
         module: 'session:lock',
         action: 'release',

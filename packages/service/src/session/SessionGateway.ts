@@ -582,7 +582,7 @@ export class SessionGateway {
     } = {}
   ): Promise<UnifiedSession> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('SessionGateway.createSession');
+    const span = otel.startSpanSafe('SessionGateway.createSession');
     const startedAt = Date.now();
     // 入口日志：记录创建请求的参数摘要（排除大字段），用于排查 id 来源与重复创建
     logger.debug('createSession:入口', {
@@ -682,7 +682,7 @@ export class SessionGateway {
         preExists,
         costMs: Date.now() - startedAt,
       });
-      otel.endSpan(span);
+      otel.endSpanSafe(span);
       return session;
     } catch (e) {
       logger.warn('createSession:失败', {
@@ -695,7 +695,7 @@ export class SessionGateway {
         costMs: Date.now() - startedAt,
       });
       otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-      otel.endSpan(span, SpanStatusCode.ERROR);
+      otel.endSpanSafe(span, SpanStatusCode.ERROR);
       await handleError(e, {
         module: 'session:gateway',
         action: 'createSession',

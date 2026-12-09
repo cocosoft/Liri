@@ -73,7 +73,7 @@ export class SessionMigration {
 
   async migrate(): Promise<MigrationResult[]> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('SessionMigration.migrate');
+    const span = otel.startSpanSafe('SessionMigration.migrate');
 
     try {
       const results: MigrationResult[] = [];
@@ -95,11 +95,11 @@ export class SessionMigration {
         });
       }
 
-      otel.endSpan(span);
+      otel.endSpanSafe(span);
       return results;
     } catch (e) {
       otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-      otel.endSpan(span, SpanStatusCode.ERROR);
+      otel.endSpanSafe(span, SpanStatusCode.ERROR);
       await handleError(e, {
         module: 'session:migration',
         action: 'migrate',

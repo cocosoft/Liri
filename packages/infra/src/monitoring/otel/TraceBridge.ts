@@ -36,7 +36,7 @@ export class TraceBridge {
 
   createSpan(event: TraceEvent): Span | undefined {
     try {
-      const span = this.otelTracing.startSpan(
+      const span = this.otelTracing.startSpanSafe(
         event.name,
         event.attributes || {}
       );

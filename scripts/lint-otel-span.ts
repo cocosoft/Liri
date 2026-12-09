@@ -36,6 +36,9 @@ const BARE_START_SPAN_RE = /\.startSpan\s*\(/;
 /** 允许直接调用 tracer 的实现文件（片段匹配，统一 `/` 分隔） */
 const ALLOW_FRAGMENTS = [
   'monitoring/otel/OTelTracing.ts',
+  // tracing 实现自身：直接持有 OTel Tracer，需保留 dummy span / 去重语义，不能改走 OTelTracing
+  'monitoring/tracing/SessionTracing.ts',
+  'monitoring/tracing/SpanCoverageRegistry.ts',
   'packages/kernel/src/core/spi/OTelService.ts',
 ];
 

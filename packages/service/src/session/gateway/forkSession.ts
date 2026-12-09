@@ -93,7 +93,7 @@ export async function forkSessionFrom(
   deps: ForkSessionDeps
 ): Promise<ForkSessionResult> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('SessionGateway.forkSession');
+  const span = otel.startSpanSafe('SessionGateway.forkSession');
   const startedAt = Date.now();
   logger.debug('forkSession:入口', {
     sourceId,
@@ -306,7 +306,7 @@ export async function forkSessionFrom(
       copied: copy.copied,
       costMs: Date.now() - startedAt,
     });
-    otel.endSpan(span);
+    otel.endSpanSafe(span);
     return {
       success: true,
       session: child,
@@ -321,7 +321,7 @@ export async function forkSessionFrom(
       costMs: Date.now() - startedAt,
     });
     otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-    otel.endSpan(span, SpanStatusCode.ERROR);
+    otel.endSpanSafe(span, SpanStatusCode.ERROR);
     await handleError(e, {
       module: 'session:gateway',
       action: 'forkSession',

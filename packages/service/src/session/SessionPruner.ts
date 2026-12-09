@@ -50,12 +50,12 @@ export class SessionPruner {
 
   async prune(): Promise<PruneResult> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('SessionPruner.prune');
+    const span = otel.startSpanSafe('SessionPruner.prune');
 
     try {
       const sessionIds = await this.storage.listSessions();
       if (sessionIds.length === 0) {
-        otel.endSpan(span);
+        otel.endSpanSafe(span);
         return {
           deletedCount: 0,
           deletedIds: [],
@@ -157,7 +157,7 @@ export class SessionPruner {
         `Session pruning completed: deleted ${deletedIds.length}, preserved ${preservedIds.length} (reason: ${reason})`
       );
 
-      otel.endSpan(span);
+      otel.endSpanSafe(span);
       return {
         deletedCount: deletedIds.length,
         deletedIds,
@@ -167,7 +167,7 @@ export class SessionPruner {
       };
     } catch (e) {
       otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-      otel.endSpan(span, SpanStatusCode.ERROR);
+      otel.endSpanSafe(span, SpanStatusCode.ERROR);
       throw e;
     }
   }

@@ -43,6 +43,14 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # 2026-12-09：根 workspace（packages/*）也必须安装 —— `bun run build` 会打包
+      # `packages/**`，其第三方依赖（zod/chalk/axios/gray-matter/…）只在仓库根解析。
+      # 只装 app 时 v0.1.4 四个作业全部 `Could not resolve`（run #14 实证）。
+      - name: Install workspace dependencies
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: bun install --frozen-lockfile
+
       - name: Build CLI bundle
         run: bun run build
 
@@ -160,6 +168,12 @@ jobs:
 
       - name: Install dependencies
         working-directory: app
+        run: bun install --frozen-lockfile
+
+      # 同上：`build-cli-binary.ts` 会打包 `packages/**`，需根 workspace 依赖。
+      - name: Install workspace dependencies
+        shell: bash
+        working-directory: ${{ github.workspace }}
         run: bun install --frozen-lockfile
 
       - name: Build single-file binary

@@ -121,25 +121,41 @@ describe('decideSelection：保守回退', () => {
 });
 
 describe('真实仓库图（反向导入）', () => {
-  it('变更 outboundFileRouter.ts ⇒ 选中其真实测试', () => {
-    const result = selectChangedTests(APP_DIR, [
-      'packages/channels/src/channels/routing/outboundFileRouter.ts',
-    ]);
-    expect(result.mode).toBe('selected');
-    expect(result.tests).toContain(
-      'app/tests/channels/outboundFileEligibility.test.ts'
-    );
-  });
+  // 全仓扫描耗时随机器/文件缓存波动（实测 4.7–5.3s），默认 5s 会随机误红；
+  // 放宽超时不影响断言口径，仅避免环境抖动。
+  const REPO_SCAN_TIMEOUT_MS = 20000;
 
-  it('变更测试文件自身 ⇒ 必选中自身', () => {
-    const rel = 'app/tests/config/ConfigLayersService.test.ts';
-    const result = selectChangedTests(APP_DIR, [rel]);
-    expect(result.mode).toBe('selected');
-    expect(result.tests).toContain(rel);
-  });
+  it(
+    '变更 outboundFileRouter.ts ⇒ 选中其真实测试',
+    () => {
+      const result = selectChangedTests(APP_DIR, [
+        'packages/channels/src/channels/routing/outboundFileRouter.ts',
+      ]);
+      expect(result.mode).toBe('selected');
+      expect(result.tests).toContain(
+        'app/tests/channels/outboundFileEligibility.test.ts'
+      );
+    },
+    REPO_SCAN_TIMEOUT_MS
+  );
 
-  it('图包含全部测试文件', () => {
-    const { allTests } = buildImportGraph(APP_DIR);
-    expect(allTests.length).toBeGreaterThan(500);
-  });
+  it(
+    '变更测试文件自身 ⇒ 必选中自身',
+    () => {
+      const rel = 'app/tests/config/ConfigLayersService.test.ts';
+      const result = selectChangedTests(APP_DIR, [rel]);
+      expect(result.mode).toBe('selected');
+      expect(result.tests).toContain(rel);
+    },
+    REPO_SCAN_TIMEOUT_MS
+  );
+
+  it(
+    '图包含全部测试文件',
+    () => {
+      const { allTests } = buildImportGraph(APP_DIR);
+      expect(allTests.length).toBeGreaterThan(500);
+    },
+    REPO_SCAN_TIMEOUT_MS
+  );
 });

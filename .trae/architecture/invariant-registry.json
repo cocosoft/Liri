@@ -165,7 +165,7 @@
       "id": "INV-SEC-001",
       "title": "最终执行安全一致（跨层单调）",
       "statement": "AST / 分析器 / 沙箱检查 / 审批各层判据与最终执行决策一致：`executed ⇒ 全部层清白`（禁止绕过）。",
-      "sources": ["app/src/tools/bash/BashTool.ts"],
+      "sources": ["packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"],
       "tests": ["app/tests/security/crossLayerSecurityConsistency.test.ts"],
       "level": "integration",
       "status": "verified",
@@ -177,7 +177,7 @@
       "title": "审批有效性",
       "statement": "已批准命令在执行前仍须满足规定的重新验证条件（批准只免审批交互，硬拦截仍须过）。",
       "sources": [
-        "app/src/tools/bash/BashTool.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
         "packages/infra/src/permission/ApprovedCommandRegistry.ts"
       ],
       "tests": [
@@ -195,7 +195,7 @@
       "statement": "沙箱限制必须由运行时机制（如 Landlock）强制执行，而非仅靠提示词或静态检查；失败须 fail-closed。",
       "sources": [
         "packages/sandbox/src/sandbox/landlock/runWithLandlock.ts",
-        "app/src/tools/bash/bashLandlockExec.ts"
+        "packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts"
       ],
       "tests": [
         "app/tests/sandbox/negativeEnforcement.test.ts",
@@ -392,8 +392,8 @@
       "sources": [
         "app/src/tools/ToolRegistry.ts",
         "app/src/chat/services/permissionGate.ts",
-        "app/src/tools/bash/bashSecurityGate.ts",
-        "app/src/tools/bash/approvalPreview.ts"
+        "packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/approvalPreview.ts"
       ],
       "tests": [
         "app/tests/permission/permissionSingleSource.test.ts",
@@ -408,7 +408,7 @@
       "id": "INV-EC-A2",
       "title": "批准即等价于可执行",
       "statement": "用户批准后不得再被另一层硬拦截否决；注定不可执行的命令不得生成审批卡。",
-      "sources": ["app/src/tools/bash/bashSecurityGate.ts", "app/src/tools/bash/approvalPreview.ts", "app/src/chat/services/permissionGate.ts"],
+      "sources": ["packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts", "packages/tool-runtime/src/tool-runtime/bash/approvalPreview.ts", "app/src/chat/services/permissionGate.ts"],
       "tests": [
         "app/tests/permission/permissionSingleSource.test.ts",
         "app/tests/tools/bashApprovalPreview.test.ts"
@@ -423,8 +423,8 @@
       "title": "只读探测免问且不被多层规则误伤",
       "statement": "只读命令与只读工具应走统一快车道，不受 AST / 分析器 / PowerShell 安全链 / 白名单叠加误伤；判定须可解释。",
       "sources": [
-        "app/src/tools/bash/bashSecurityGate.ts",
-        "app/src/tools/bash/BashTool.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
         "packages/infra/src/security/readOnlyCommands.ts",
         "packages/infra/src/security/BashSecurityAnalyzer.ts"
       ],
@@ -438,7 +438,7 @@
       "id": "INV-EC-A4",
       "title": "拦截提示必须可照抄执行",
       "statement": "每次拦截都要给出可执行的替代写法，且该写法必须真实通过判定；禁止给出仍会被拦的建议。",
-      "sources": ["app/src/tools/bash/bashSecurityGate.ts", "app/src/tools/bash/BashTool.ts"],
+      "sources": ["packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts", "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"],
       "tests": ["app/tests/tools/bashSuggestionActionable.test.ts"],
       "level": "integration",
       "status": "partial",
@@ -539,7 +539,7 @@
       "id": "INV-EC-O2",
       "title": "工具结果失败必须如实归因",
       "statement": "isError / failureKind 必须与正文一致，至少区分 not_found / aborted / permission_denied / env_unavailable / sandbox_denied；禁止「失败标成功」。",
-      "sources": ["packages/infra/src/utils/toolContract/ToolResult.ts", "app/src/tools/bash/BashTool.ts"],
+      "sources": ["packages/infra/src/utils/toolContract/ToolResult.ts", "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"],
       "tests": ["app/tests/chat/toolFailureKindWiring.test.ts", "app/tests/tools/FileReadTool.test.ts", "app/tests/contract/goldenReadings.test.ts"],
       "level": "unit",
       "status": "partial",
@@ -550,7 +550,7 @@
       "id": "INV-EC-O3",
       "title": "工具结果内容完整性",
       "statement": "编码损坏（乱码 / 替换字符）与内容截断必须被检测并归因，不得以 ok 状态进入模型上下文。",
-      "sources": ["app/src/tools/bash/BashTool.ts"],
+      "sources": ["packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"],
       "tests": [],
       "level": "unit",
       "status": "gap",

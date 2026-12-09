@@ -4,10 +4,10 @@ name: Kernel CI
 #   只在内核自身或其门禁/基线变动时触发，跑「包内 typecheck / test / build + 内核门禁」，
 #   不重复 ci.yml 的全量 lint/test（那是 app 全面回归）。
 #
-# 为什么仍需 `bun install`（app 目录）：Phase 1 里内核的第三方依赖
-# `@opentelemetry/api` 解析自 `app/node_modules`（单副本，见方案 §4-P4 偏差②），
-# 且 `test:kernel` 跑的是 app 侧的集成用例。Phase 2 独立发布后本 workflow 应改为
-# 在 `packages/kernel` 内 `bun install`。
+# 依赖安装：内核的第三方依赖（`@opentelemetry/api`、`bun-types`、根 `typescript`）
+# 与 `packages/*` 同属**仓库根 workspace**（2026-12-01 起），`test:kernel` 跑的是
+# app 侧的集成用例 ⇒ 必须同时安装 app 依赖与根 workspace（统一走 composite action）。
+# Phase 2 独立发布后本 workflow 应改为在 `packages/kernel` 内 `bun install`。
 
 on:
   push:
@@ -64,21 +64,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: oven-sh/setup-bun@v2
+      # 与 ci.yml 各 job 同源：composite action 会装 **app 依赖 + 仓库根 workspace**。
+      # 2026-12-01 `77d6028e7`（建立根 workspace）与 `23bde9d1c`（内核 typecheck/build
+      # 改用 `../../node_modules/typescript`）之后，本 workflow 仍只装 app ⇒ 干净环境
+      # 没有根 `node_modules`，`Package typecheck` 恒红：
+      #   error: Module not found "../../node_modules/typescript/bin/tsc"
+      # （2026-12-09 实证：run 48248293761 / job 148112137245）。
+      - name: Setup Bun (cache + install)
+        uses: ./.github/actions/setup-bun
         with:
-          bun-version: 1.4.2
-
-      - name: Cache app node_modules
-        uses: actions/cache@v4
-        with:
-          path: app/node_modules
-          key: ${{ runner.os }}-bun-${{ hashFiles('app/bun.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-bun-
-
-      - name: Install dependencies
-        working-directory: app
-        run: bun install --frozen-lockfile
+          project: app
 
       - name: Package typecheck
         working-directory: packages/kernel

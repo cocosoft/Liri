@@ -600,7 +600,7 @@ export class ImageGenerateTool extends BaseTool {
     });
 
     const otel = getOTelTracing();
-    const span = otel.startSpan('image.generate', {
+    const span = otel.startSpanSafe('image.generate', {
       'tool.name': this.name,
       'image.prompt_length': params.prompt?.length ?? 0,
       'image.count': params.n ?? 1,
@@ -611,7 +611,7 @@ export class ImageGenerateTool extends BaseTool {
     try {
       if (!params.prompt || typeof params.prompt !== 'string') {
         logger.warn('ImageGenerateTool · 缺少提示词');
-        otel.endSpan(span, SpanStatusCode.ERROR, 'missing prompt');
+        otel.endSpanSafe(span, SpanStatusCode.ERROR, 'missing prompt');
         return {
           success: false,
           error: 'prompt is required and must be a string',
@@ -625,7 +625,7 @@ export class ImageGenerateTool extends BaseTool {
         count > IMAGE_GENERATION_COUNT_MAX
       ) {
         logger.warn('ImageGenerateTool · 数量超出范围', { n: count });
-        otel.endSpan(span, SpanStatusCode.ERROR, 'invalid count');
+        otel.endSpanSafe(span, SpanStatusCode.ERROR, 'invalid count');
         return {
           success: false,
           error:
@@ -649,7 +649,7 @@ export class ImageGenerateTool extends BaseTool {
           aspectRatio: params.aspectRatio,
           model: params.model,
         });
-        otel.endSpan(span, SpanStatusCode.ERROR, 'pixel limit exceeded');
+        otel.endSpanSafe(span, SpanStatusCode.ERROR, 'pixel limit exceeded');
         return {
           success: false,
           error: pixelLimitError,
@@ -689,7 +689,7 @@ export class ImageGenerateTool extends BaseTool {
           provider: params.provider,
         });
         const result = await this.executeWithSpecificProvider(params);
-        otel.endSpan(
+        otel.endSpanSafe(
           span,
           result.success ? SpanStatusCode.OK : SpanStatusCode.ERROR
         );
@@ -699,13 +699,13 @@ export class ImageGenerateTool extends BaseTool {
       // 新方式：走 fallback 链
       logger.info('ImageGenerateTool · 走 Router 模式');
       const result = await this.executeWithRouter(params);
-      otel.endSpan(
+      otel.endSpanSafe(
         span,
         result.success ? SpanStatusCode.OK : SpanStatusCode.ERROR
       );
       return result;
     } catch (error) {
-      otel.endSpan(
+      otel.endSpanSafe(
         span,
         SpanStatusCode.ERROR,
         error instanceof Error ? error.message : String(error)

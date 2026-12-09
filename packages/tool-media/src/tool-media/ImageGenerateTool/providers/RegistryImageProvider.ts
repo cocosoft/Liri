@@ -84,7 +84,7 @@ export class RegistryImageProvider implements ImageGenerationProvider {
     params: ImageGenerationParams
   ): Promise<ImageGenerationResult> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('image.generate.provider', {
+    const span = otel.startSpanSafe('image.generate.provider', {
       'provider.id': this.aiProvider.id,
       'provider.name': this.name,
       'provider.type': this.type,
@@ -96,7 +96,7 @@ export class RegistryImageProvider implements ImageGenerationProvider {
         providerId: this.aiProvider.id,
         displayName: this.aiProvider.displayName,
       });
-      otel.endSpan(span, SpanStatusCode.ERROR, 'no generateImage method');
+      otel.endSpanSafe(span, SpanStatusCode.ERROR, 'no generateImage method');
       return {
         success: false,
         data: [],
@@ -129,7 +129,7 @@ export class RegistryImageProvider implements ImageGenerationProvider {
     }
     try {
       const result = await this.aiProvider.generateImage(params);
-      otel.endSpan(
+      otel.endSpanSafe(
         span,
         result.success ? SpanStatusCode.OK : SpanStatusCode.ERROR,
         result.error
@@ -144,7 +144,7 @@ export class RegistryImageProvider implements ImageGenerationProvider {
       return result;
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : String(error);
-      otel.endSpan(span, SpanStatusCode.ERROR, errorMsg);
+      otel.endSpanSafe(span, SpanStatusCode.ERROR, errorMsg);
       await handleError(error, {
         module: 'tools:registryImage',
         action: '生成异常',

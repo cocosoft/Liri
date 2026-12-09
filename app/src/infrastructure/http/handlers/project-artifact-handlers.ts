@@ -286,8 +286,8 @@ export async function handleGetProjectContext(
   projectId: string
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('project:artifactHandlers:getContext');
-  span.setAttribute('projectId', projectId);
+  const span = otel.startSpanSafe('project:artifactHandlers:getContext');
+  span?.setAttribute('projectId', projectId);
   try {
     if (!isSafeProjectId(projectId)) {
       json(res, 400, { error: '非法 projectId' });
@@ -307,7 +307,7 @@ export async function handleGetProjectContext(
       // 原实现只要文件存在就走 rules.md，空文件也会让 items.db context 永远不可见。
       // 解析为空时继续落入 items.db 分支读取。
       if (entries.length > 0) {
-        span.setStatus({ code: SpanStatusCode.OK });
+        span?.setStatus({ code: SpanStatusCode.OK });
         json(res, 200, entries);
         return;
       }
@@ -329,7 +329,7 @@ export async function handleGetProjectContext(
         content: item.content,
         line: idx + 1,
       }));
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 200, entries);
     } finally {
       await itemStore.close().catch(() => {});
@@ -340,10 +340,10 @@ export async function handleGetProjectContext(
       module: 'project:artifactHandlers',
       action: 'getContext',
     });
-    span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '解析项目上下文失败' });
   } finally {
-    span.end();
+    span?.end();
   }
 }
 
@@ -354,8 +354,8 @@ export async function handleSaveProjectContext(
   projectId: string
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('project:artifactHandlers:saveContext');
-  span.setAttribute('projectId', projectId);
+  const span = otel.startSpanSafe('project:artifactHandlers:saveContext');
+  span?.setAttribute('projectId', projectId);
   try {
     if (!isSafeProjectId(projectId)) {
       json(res, 400, { error: '非法 projectId' });
@@ -367,7 +367,7 @@ export async function handleSaveProjectContext(
       await getCoreAPI().getWorkspaceOpsPort()
     ).getProjectStore();
     if (!store.get(projectId)) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 404, { error: '项目不存在' });
       return;
     }
@@ -386,7 +386,7 @@ export async function handleSaveProjectContext(
       'knowledge',
     ];
     if (!type || !validTypes.includes(type) || !content) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 400, {
         error:
           '缺少或无效的 type（需为 goal/scope/constraint/requirement/knowledge）或 content',
@@ -470,7 +470,7 @@ export async function handleSaveProjectContext(
         await itemStore.close().catch(() => {});
       }
     }
-    span.setStatus({ code: SpanStatusCode.OK });
+    span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, { ok: true, marker });
   } catch (e) {
     logger.error('写入项目上下文失败', { projectId, error: String(e) });
@@ -478,10 +478,10 @@ export async function handleSaveProjectContext(
       module: 'project:artifactHandlers',
       action: 'saveContext',
     });
-    span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '写入项目上下文失败' });
   } finally {
-    span.end();
+    span?.end();
   }
 }
 
@@ -492,8 +492,8 @@ export async function handleEngineHook(
   projectId: string
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('project:artifactHandlers:engineHook');
-  span.setAttribute('projectId', projectId);
+  const span = otel.startSpanSafe('project:artifactHandlers:engineHook');
+  span?.setAttribute('projectId', projectId);
   try {
     // G-3 修复：项目存在性校验——原实现任意 projectId 都会 mkdirSync + 写
     // items.db/requirements.json/history，已删除项目的残留会话 persist 会重建
@@ -502,7 +502,7 @@ export async function handleEngineHook(
       await getCoreAPI().getWorkspaceOpsPort()
     ).getProjectStore();
     if (!store.get(projectId)) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 404, { error: '项目不存在' });
       return;
     }
@@ -511,7 +511,7 @@ export async function handleEngineHook(
     const { text } = JSON.parse(body) as { text?: string };
 
     if (!text || text.length < 5) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 200, { processed: false, reason: 'text too short' });
       return;
     }
@@ -519,7 +519,7 @@ export async function handleEngineHook(
     const result = await (
       await getCoreAPI().getProjectOpsPort()
     ).persistImplicitEngine(projectId, text, LIRI_PROJECTS_DIR);
-    span.setStatus({ code: SpanStatusCode.OK });
+    span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, {
       processed: result.contexts > 0 || result.deliverables > 0,
       ...result,
@@ -530,10 +530,10 @@ export async function handleEngineHook(
       module: 'project:artifactHandlers',
       action: 'engineHook',
     });
-    span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '引擎钩子执行失败' });
   } finally {
-    span.end();
+    span?.end();
   }
 }
 
@@ -544,8 +544,8 @@ export async function handleGetProjectHistory(
   projectId: string
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('project:artifactHandlers:getHistory');
-  span.setAttribute('projectId', projectId);
+  const span = otel.startSpanSafe('project:artifactHandlers:getHistory');
+  span?.setAttribute('projectId', projectId);
   try {
     const url = new URL(
       req.url || '/',
@@ -555,7 +555,7 @@ export async function handleGetProjectHistory(
     const groups = await (
       await getCoreAPI().getProjectOpsPort()
     ).getProjectHistory(projectId, since);
-    span.setStatus({ code: SpanStatusCode.OK });
+    span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, groups);
   } catch (e) {
     logger.error('读取讨论记录失败', { projectId, error: String(e) });
@@ -563,10 +563,10 @@ export async function handleGetProjectHistory(
       module: 'project:artifactHandlers',
       action: 'getHistory',
     });
-    span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '读取讨论记录失败' });
   } finally {
-    span.end();
+    span?.end();
   }
 }
 
@@ -577,8 +577,8 @@ export async function handleGetSummaries(
   projectId: string
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('project:artifactHandlers:getSummaries');
-  span.setAttribute('projectId', projectId);
+  const span = otel.startSpanSafe('project:artifactHandlers:getSummaries');
+  span?.setAttribute('projectId', projectId);
   try {
     // F-19：不存在的项目直接 404（否则下方 items.db 回退会给它建空目录）
     if (!(await projectExists(projectId))) {
@@ -594,7 +594,7 @@ export async function handleGetSummaries(
     if (existsSync(summariesPath)) {
       const raw = readFileSync(summariesPath, 'utf-8');
       const summaries = JSON.parse(raw);
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 200, summaries);
       return;
     }
@@ -616,7 +616,7 @@ export async function handleGetSummaries(
           }
         })
         .filter((x): x is unknown => x !== null);
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 200, entries);
       return;
     } catch {
@@ -624,7 +624,7 @@ export async function handleGetSummaries(
     } finally {
       await itemStore.close().catch(() => {});
     }
-    span.setStatus({ code: SpanStatusCode.OK });
+    span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, []);
   } catch (e) {
     logger.error('读取摘要失败', { projectId, error: String(e) });
@@ -632,10 +632,10 @@ export async function handleGetSummaries(
       module: 'project:artifactHandlers',
       action: 'getSummaries',
     });
-    span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '读取摘要失败' });
   } finally {
-    span.end();
+    span?.end();
   }
 }
 
@@ -647,9 +647,9 @@ export async function handleDeleteProjectFile(
   filename: string
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('project:artifactHandlers:deleteFile');
-  span.setAttribute('projectId', projectId);
-  span.setAttribute('filename', filename);
+  const span = otel.startSpanSafe('project:artifactHandlers:deleteFile');
+  span?.setAttribute('projectId', projectId);
+  span?.setAttribute('filename', filename);
   try {
     // 安全校验：拒绝路径穿越 / 绝对路径 / 反斜杠；允许正斜杠相对路径（子目录文件）
     if (
@@ -660,7 +660,7 @@ export async function handleDeleteProjectFile(
       /^[a-zA-Z]:/.test(filename) ||
       filename.includes('\\')
     ) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 400, { error: '文件名不允许包含路径' });
       return;
     }
@@ -670,7 +670,7 @@ export async function handleDeleteProjectFile(
     ).getProjectStore();
     const project = store.get(projectId);
     if (!project || !project.sandboxPath) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 404, { error: '项目或文件夹不存在' });
       return;
     }
@@ -678,7 +678,7 @@ export async function handleDeleteProjectFile(
     const { realpathSync } = await import('fs');
     const targetPath = join(project.sandboxPath, filename);
     if (!existsSync(targetPath)) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 404, { error: '文件不存在' });
       return;
     }
@@ -689,20 +689,20 @@ export async function handleDeleteProjectFile(
       !realTarget.startsWith(realSandbox + '\\') &&
       !realTarget.startsWith(realSandbox + '/')
     ) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 400, { error: '文件超出项目文件夹范围' });
       return;
     }
     const { statSync, unlinkSync } = await import('fs');
     if (!statSync(targetPath).isFile()) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 400, { error: '仅支持删除文件，不支持删除目录' });
       return;
     }
 
     unlinkSync(targetPath);
     logger.info('项目文件已删除', { projectId, filename });
-    span.setStatus({ code: SpanStatusCode.OK });
+    span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, { deleted: filename });
   } catch (e) {
     logger.error('删除项目文件失败', {
@@ -714,10 +714,10 @@ export async function handleDeleteProjectFile(
       module: 'project:artifactHandlers',
       action: 'deleteFile',
     });
-    span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '删除文件失败' });
   } finally {
-    span.end();
+    span?.end();
   }
 }
 
@@ -728,15 +728,15 @@ export async function handleListProjectFiles(
   projectId: string
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('project:artifactHandlers:listFiles');
-  span.setAttribute('projectId', projectId);
+  const span = otel.startSpanSafe('project:artifactHandlers:listFiles');
+  span?.setAttribute('projectId', projectId);
   try {
     const store = await (
       await getCoreAPI().getWorkspaceOpsPort()
     ).getProjectStore();
     const project = store.get(projectId);
     if (!project || !project.sandboxPath) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 404, { error: '项目或文件夹不存在' });
       return;
     }
@@ -760,7 +760,7 @@ export async function handleListProjectFiles(
           error: String(e),
         });
       }
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       // 契约一致（2026-10-28，F-18）：缺目录时必须返回**同形对象**。
       // 原实现回 `[]`（数组）⇒ 前端 `ProjectMaterialsPanel` 的
       // `fileResult.files.length` 取到 `undefined.length` 抛 TypeError，
@@ -820,7 +820,7 @@ export async function handleListProjectFiles(
       }
     };
     walk(project.sandboxPath, '', 0);
-    span.setStatus({ code: SpanStatusCode.OK });
+    span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, { files, dirs, sandboxPath: project.sandboxPath });
   } catch (e) {
     logger.error('读取文件列表失败', { projectId, error: String(e) });
@@ -828,10 +828,10 @@ export async function handleListProjectFiles(
       module: 'project:artifactHandlers',
       action: 'listFiles',
     });
-    span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '读取文件列表失败' });
   } finally {
-    span.end();
+    span?.end();
   }
 }
 
@@ -842,8 +842,8 @@ export async function handleUploadProjectFile(
   projectId: string
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('project:artifactHandlers:uploadFile');
-  span.setAttribute('projectId', projectId);
+  const span = otel.startSpanSafe('project:artifactHandlers:uploadFile');
+  span?.setAttribute('projectId', projectId);
   try {
     const body = await readBody(req);
     const { filename, data } = JSON.parse(body) as {
@@ -851,7 +851,7 @@ export async function handleUploadProjectFile(
       data?: string;
     };
     if (!filename || !data) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 400, { error: '缺少 filename 或 data 参数' });
       return;
     }
@@ -862,7 +862,7 @@ export async function handleUploadProjectFile(
       filename.includes('/') ||
       filename.includes('\\')
     ) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 400, { error: '文件名不允许包含路径' });
       return;
     }
@@ -872,7 +872,7 @@ export async function handleUploadProjectFile(
     ).getProjectStore();
     const project = store.get(projectId);
     if (!project || !project.sandboxPath) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 404, { error: '项目或文件夹不存在' });
       return;
     }
@@ -892,7 +892,7 @@ export async function handleUploadProjectFile(
       filename,
       size: buffer.length,
     });
-    span.setStatus({ code: SpanStatusCode.OK });
+    span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, { path: destPath, filename, size: buffer.length });
   } catch (e) {
     logger.error('上传项目文件失败', { projectId, error: String(e) });
@@ -900,9 +900,9 @@ export async function handleUploadProjectFile(
       module: 'project:artifactHandlers',
       action: 'uploadFile',
     });
-    span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '上传文件失败' });
   } finally {
-    span.end();
+    span?.end();
   }
 }

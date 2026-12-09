@@ -249,7 +249,7 @@ export class ImageGenerationRouter {
 
       const otel = getOTelTracing();
       const providerStart = Date.now();
-      const providerSpan = otel.startSpan('image.generate.provider', {
+      const providerSpan = otel.startSpanSafe('image.generate.provider', {
         'provider.name': candidate.name,
         'provider.type': candidate.type,
         'prompt.length': currentParams.prompt.length,
@@ -264,7 +264,7 @@ export class ImageGenerationRouter {
         const latencyMs = Date.now() - providerStart;
 
         if (result.success) {
-          otel.endSpan(providerSpan, SpanStatusCode.OK);
+          otel.endSpanSafe(providerSpan, SpanStatusCode.OK);
           costBreakdown.push({
             provider: candidate.name,
             status: 'success',
@@ -296,7 +296,7 @@ export class ImageGenerationRouter {
         }
 
         // 当前 Provider 失败，记录并尝试下一个
-        otel.endSpan(providerSpan, SpanStatusCode.ERROR, result.error);
+        otel.endSpanSafe(providerSpan, SpanStatusCode.ERROR, result.error);
         costBreakdown.push({
           provider: candidate.name,
           status: 'failed',
@@ -317,7 +317,7 @@ export class ImageGenerationRouter {
         });
       } catch (error) {
         const latencyMs = Date.now() - providerStart;
-        otel.endSpan(providerSpan, SpanStatusCode.ERROR, String(error));
+        otel.endSpanSafe(providerSpan, SpanStatusCode.ERROR, String(error));
 
         costBreakdown.push({
           provider: candidate.name,

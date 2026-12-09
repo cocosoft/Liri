@@ -824,7 +824,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
     options?: KnowledgeRouterOptions
   ): Promise<KnowledgeRoute[]> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('knowledge.router.search', {
+    const span = otel.startSpanSafe('knowledge.router.search', {
       'knowledge.query': query.substring(0, 200),
       'knowledge.max_results': options?.maxResults ?? 10,
     });
@@ -853,15 +853,19 @@ export class KnowledgeRouter implements IKnowledgeSearch {
           )
           // @ignore-catch — OTel span属性设置fire-and-forget，非关键路径
           .catch(() => {});
-        span.setAttribute('knowledge.cache', 'hit');
-        otel.endSpan(span);
+        span?.setAttribute('knowledge.cache', 'hit');
+        otel.endSpanSafe(span);
         return cached.result;
       }
 
       const multiplier = this.hybridConfig.keywordFetchMultiplier;
       const fetchCount = (offset + maxResults) * multiplier;
 
-      const keywordSpan = otel.startSpan('knowledge.router.keyword', {}, span);
+      const keywordSpan = otel.startSpanSafe(
+        'knowledge.router.keyword',
+        {},
+        span
+      );
       let keywordResults: KnowledgeRoute[] = [];
       try {
         keywordResults = this.keywordSearch(
@@ -870,15 +874,15 @@ export class KnowledgeRouter implements IKnowledgeSearch {
           minScore,
           options
         );
-        keywordSpan.setAttribute(
+        keywordSpan?.setAttribute(
           'knowledge.keyword.count',
           keywordResults.length
         );
       } finally {
-        otel.endSpan(keywordSpan);
+        otel.endSpanSafe(keywordSpan);
       }
 
-      const semanticSpan = otel.startSpan(
+      const semanticSpan = otel.startSpanSafe(
         'knowledge.router.semantic',
         {},
         span
@@ -886,7 +890,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
       let semanticResults: KnowledgeRoute[] = [];
       try {
         semanticResults = await this.semanticSearch(query, fetchCount);
-        semanticSpan.setAttribute(
+        semanticSpan?.setAttribute(
           'knowledge.semantic.count',
           semanticResults.length
         );
@@ -894,11 +898,13 @@ export class KnowledgeRouter implements IKnowledgeSearch {
         logger.warn('语义搜索不可用，降级为纯关键词搜索', {
           error: (err as Error).message,
         });
-        otel.recordEvent(semanticSpan, 'semantic_search_fallback', {
-          error: (err as Error).message,
-        });
+        if (semanticSpan) {
+          otel.recordEvent(semanticSpan, 'semantic_search_fallback', {
+            error: (err as Error).message,
+          });
+        }
       } finally {
-        otel.endSpan(semanticSpan);
+        otel.endSpanSafe(semanticSpan);
       }
 
       // D2：语义命中率指标（降级计数见 semanticSearch 内 knowledge.semantic.unavailable）
@@ -968,8 +974,8 @@ export class KnowledgeRouter implements IKnowledgeSearch {
         expiresAt: Date.now() + SEARCH_CACHE_TTL_MS,
       });
 
-      span.setAttribute('knowledge.cache', 'miss');
-      span.setAttribute('knowledge.result.count', result.length);
+      span?.setAttribute('knowledge.cache', 'miss');
+      span?.setAttribute('knowledge.result.count', result.length);
       knowledgeMonitor
         .record('knowledge.search.latency_ms', performance.now() - startTime, {
           cache: 'miss',
@@ -981,7 +987,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
       otel.recordError(span, err as Error);
       throw err;
     } finally {
-      otel.endSpan(span);
+      otel.endSpanSafe(span);
     }
   }
 

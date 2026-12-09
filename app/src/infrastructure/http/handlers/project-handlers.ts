@@ -43,7 +43,7 @@ export async function handleListProjects(
   res: http.ServerResponse
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('project:handlers:listProjects');
+  const span = otel.startSpanSafe('project:handlers:listProjects');
   try {
     const url = new URL(
       req.url || '/',
@@ -60,17 +60,17 @@ export async function handleListProjects(
       ...p,
       autonomyEnabled: isProjectAutonomyEnabled(p.id),
     }));
-    span.setStatus({ code: SpanStatusCode.OK });
+    span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, projects);
   } catch (e) {
     await handleError(e, {
       module: 'project:handlers',
       action: 'listProjects',
     });
-    span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '获取项目列表失败' });
   } finally {
-    span.end();
+    span?.end();
   }
 }
 
@@ -80,14 +80,14 @@ export async function handleCreateProject(
   res: http.ServerResponse
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('project:handlers:createProject');
+  const span = otel.startSpanSafe('project:handlers:createProject');
   try {
     const body = await readBody(req);
     const { name, description, workspaceId, tags, sandboxPath, template } =
       JSON.parse(body);
 
     if (!name) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 400, { error: '缺少 name' });
       return;
     }
@@ -95,7 +95,7 @@ export async function handleCreateProject(
     // D-7 修复：tags 类型校验（原实现透传——字符串 tags 会存入 project.tags，
     // 前端 tags.map() 崩溃。update 已有校验，create 补齐）
     if (tags !== undefined && !Array.isArray(tags)) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 400, { error: 'tags 必须是数组' });
       return;
     }
@@ -105,12 +105,12 @@ export async function handleCreateProject(
     // 工具链要到 spawn 期才以「cmd.exe 缺失」的误导性错误炸开。
     if (sandboxPath !== undefined) {
       if (typeof sandboxPath !== 'string' || !isAbsolute(sandboxPath)) {
-        span.setStatus({ code: SpanStatusCode.OK });
+        span?.setStatus({ code: SpanStatusCode.OK });
         json(res, 400, { error: 'sandboxPath 必须是绝对路径' });
         return;
       }
       if (existsSync(sandboxPath) && !statSync(sandboxPath).isDirectory()) {
-        span.setStatus({ code: SpanStatusCode.OK });
+        span?.setStatus({ code: SpanStatusCode.OK });
         json(res, 400, {
           error: `sandboxPath 已存在但不是目录: ${sandboxPath}`,
         });
@@ -129,8 +129,8 @@ export async function handleCreateProject(
     });
 
     logger.info('项目已创建', { projectId: project.id, name });
-    span.setAttribute('projectId', project.id);
-    span.setStatus({ code: SpanStatusCode.OK });
+    span?.setAttribute('projectId', project.id);
+    span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 201, project);
   } catch (e) {
     logger.error('创建项目失败', { error: String(e) });
@@ -138,10 +138,10 @@ export async function handleCreateProject(
       module: 'project:handlers',
       action: 'createProject',
     });
-    span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '创建项目失败' });
   } finally {
-    span.end();
+    span?.end();
   }
 }
 
@@ -152,24 +152,24 @@ export async function handleGetProject(
   projectId: string
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('project:handlers:getProject');
-  span.setAttribute('projectId', projectId);
+  const span = otel.startSpanSafe('project:handlers:getProject');
+  span?.setAttribute('projectId', projectId);
   try {
     const store = await getProjectStore();
     const project = store.get(projectId);
     if (!project) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 404, { error: '项目不存在' });
       return;
     }
-    span.setStatus({ code: SpanStatusCode.OK });
+    span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, project);
   } catch (e) {
     await handleError(e, { module: 'project:handlers', action: 'getProject' });
-    span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '获取项目失败' });
   } finally {
-    span.end();
+    span?.end();
   }
 }
 
@@ -226,8 +226,8 @@ export async function handleUpdateProject(
   projectId: string
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('project:handlers:updateProject');
-  span.setAttribute('projectId', projectId);
+  const span = otel.startSpanSafe('project:handlers:updateProject');
+  span?.setAttribute('projectId', projectId);
   try {
     const body = await readBody(req);
     const raw = JSON.parse(body) as Record<string, unknown>;
@@ -254,7 +254,7 @@ export async function handleUpdateProject(
       updates as Parameters<typeof store.update>[1]
     );
     if (!project) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 404, { error: '项目不存在' });
       return;
     }
@@ -276,17 +276,17 @@ export async function handleUpdateProject(
         });
       }
     }
-    span.setStatus({ code: SpanStatusCode.OK });
+    span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, project);
   } catch (e) {
     await handleError(e, {
       module: 'project:handlers',
       action: 'updateProject',
     });
-    span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '更新项目失败' });
   } finally {
-    span.end();
+    span?.end();
   }
 }
 
@@ -359,8 +359,8 @@ export async function handleRelocateProject(
   projectId: string
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('project:handlers:relocateProject');
-  span.setAttribute('projectId', projectId);
+  const span = otel.startSpanSafe('project:handlers:relocateProject');
+  span?.setAttribute('projectId', projectId);
   try {
     const body = await readBody(req);
     const raw = JSON.parse(body || '{}') as { sandboxPath?: unknown };
@@ -380,7 +380,7 @@ export async function handleRelocateProject(
     const store = await getProjectStore();
     const existing = store.get(projectId);
     if (!existing) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 404, { error: '项目不存在' });
       return;
     }
@@ -395,7 +395,7 @@ export async function handleRelocateProject(
           await import('@openliri/infra/environment');
         const root = resolveScopedWorkspaceRoot(principal);
         if (!isPathWithin(root, next)) {
-          span.setStatus({ code: SpanStatusCode.OK });
+          span?.setStatus({ code: SpanStatusCode.OK });
           json(res, 403, {
             error: `目标目录必须位于当前身份的工作区根内: ${root}`,
           });
@@ -416,18 +416,18 @@ export async function handleRelocateProject(
     try {
       result = store.relocate(projectId, next);
     } catch (e) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 400, { error: e instanceof Error ? e.message : String(e) });
       return;
     }
     if (!result) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 404, { error: '项目不存在' });
       return;
     }
 
     if (result.noop) {
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 200, {
         success: true,
         noop: true,
@@ -462,7 +462,7 @@ export async function handleRelocateProject(
       sessionsFailed: follow.failed,
     });
 
-    span.setStatus({ code: SpanStatusCode.OK });
+    span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, {
       success: true,
       noop: false,
@@ -478,10 +478,10 @@ export async function handleRelocateProject(
       module: 'project:handlers',
       action: 'relocateProject',
     });
-    span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '重新定位失败' });
   } finally {
-    span.end();
+    span?.end();
   }
 }
 
@@ -492,8 +492,8 @@ export async function handleDeleteProject(
   projectId: string
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('project:handlers:deleteProject');
-  span.setAttribute('projectId', projectId);
+  const span = otel.startSpanSafe('project:handlers:deleteProject');
+  span?.setAttribute('projectId', projectId);
   try {
     const store = await getProjectStore();
     const deleted = store.delete(projectId);
@@ -515,7 +515,7 @@ export async function handleDeleteProject(
         });
       }
     }
-    span.setStatus({ code: SpanStatusCode.OK });
+    span?.setStatus({ code: SpanStatusCode.OK });
     json(
       res,
       deleted ? 200 : 404,
@@ -526,10 +526,10 @@ export async function handleDeleteProject(
       module: 'project:handlers',
       action: 'deleteProject',
     });
-    span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '删除项目失败' });
   } finally {
-    span.end();
+    span?.end();
   }
 }
 
@@ -539,7 +539,7 @@ export async function handleMigrateProjects(
   res: http.ServerResponse
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('project:handlers:migrate');
+  const span = otel.startSpanSafe('project:handlers:migrate');
   try {
     const body = await readBody(req);
     const { worktrees } = JSON.parse(body) as {
@@ -564,7 +564,7 @@ export async function handleMigrateProjects(
       ).migrateWorktrees(worktrees);
     }
 
-    span.setStatus({ code: SpanStatusCode.OK });
+    span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, {
       files: fileResult,
       worktrees: wtResult,
@@ -572,10 +572,10 @@ export async function handleMigrateProjects(
   } catch (e) {
     logger.error('迁移失败', { error: String(e) });
     await handleError(e, { module: 'project:handlers', action: 'migrate' });
-    span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '迁移失败' });
   } finally {
-    span.end();
+    span?.end();
   }
 }
 
@@ -585,21 +585,21 @@ export async function handleMigrateFiles(
   res: http.ServerResponse
 ): Promise<void> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('project:handlers:migrateFiles');
+  const span = otel.startSpanSafe('project:handlers:migrateFiles');
   try {
     const result = await (
       await getCoreAPI().getProjectOpsPort()
     ).migrateLegacyFiles();
-    span.setStatus({ code: SpanStatusCode.OK });
+    span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, result);
   } catch (e) {
     await handleError(e, {
       module: 'project:handlers',
       action: 'migrateFiles',
     });
-    span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+    span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '文件迁移失败' });
   } finally {
-    span.end();
+    span?.end();
   }
 }

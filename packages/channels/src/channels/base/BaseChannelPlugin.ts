@@ -74,8 +74,12 @@ export abstract class BaseChannelPlugin implements IChannelPlugin {
   homeChannelId = '';
 
   // ─── Tracing ────────────────────────────────────────────
-  /** 是否启用 OTel tracing（子类可在构造函数中设为 true） */
-  protected _tracingEnabled = false;
+  /**
+   * 是否启用 OTel tracing。
+   * 2026-12-09：默认改为 `true` —— 此前默认 `false` 且无子类启用 ⇒ `_startTracing` 恒返回 null，
+   * 连接/断开/健康探测完全不可观测。子类如需关闭可在构造函数中覆写。
+   */
+  protected _tracingEnabled = true;
 
   /**
    * 开启一个 tracing span
@@ -281,49 +285,85 @@ export abstract class BaseChannelPlugin implements IChannelPlugin {
   // ─── IChannelLifecycleAdapter ───────────────────────────
   readonly lifecycle: IChannelLifecycleAdapter = {
     connect: async (config: Record<string, unknown>) => {
-      const errors = this.validateConfig(config);
-      if (errors.length > 0) {
-        throw new AppError(
-          `配置验证失败: ${errors.join('; ')}`,
-          ErrorCategory.VALIDATION,
-          ErrorSeverity.HIGH,
-          'INVALID_CONFIG',
-          { channel: this.id, errors }
+      const span = this._startTracing('channel.connect');
+      try {
+        const errors = this.validateConfig(config);
+        if (errors.length > 0) {
+          throw new AppError(
+            `配置验证失败: ${errors.join('; ')}`,
+            ErrorCategory.VALIDATION,
+            ErrorSeverity.HIGH,
+            'INVALID_CONFIG',
+            { channel: this.id, errors }
+          );
+        }
+        // P2-1：connect 幂等守卫 — 已连接时先断开再重连，
+        // 避免 handleUpdateChannel/handleApplyChannelConfig 每次保存累积重复 WS 连接
+        if (this._state.connected) {
+          await this.onDisconnect();
+        }
+        this._state = {
+          connected: false,
+          lastMessageAt: null,
+          startTime: Date.now(),
+        };
+        await this.onConnect(config);
+        this._state = { ...this._state, connected: true };
+        this.logger.info(`${this.id} 通道已连接`);
+        // AC-2：onConnect 抛错会在上层 throw 中断流程（不会走到这），到这里 = 连接成功
+        this._publishLifecycleEvent(
+          ChannelEvents.CHANNEL_CONNECTED,
+          'lifecycle_connect'
         );
+        this._endTracing(span);
+      } catch (err) {
+        this._endTracing(
+          span,
+          err instanceof Error ? err : new Error(String(err))
+        );
+        throw err;
       }
-      // P2-1：connect 幂等守卫 — 已连接时先断开再重连，
-      // 避免 handleUpdateChannel/handleApplyChannelConfig 每次保存累积重复 WS 连接
-      if (this._state.connected) {
-        await this.onDisconnect();
-      }
-      this._state = {
-        connected: false,
-        lastMessageAt: null,
-        startTime: Date.now(),
-      };
-      await this.onConnect(config);
-      this._state = { ...this._state, connected: true };
-      this.logger.info(`${this.id} 通道已连接`);
-      // AC-2：onConnect 抛错会在上层 throw 中断流程（不会走到这），到这里 = 连接成功
-      this._publishLifecycleEvent(
-        ChannelEvents.CHANNEL_CONNECTED,
-        'lifecycle_connect'
-      );
     },
 
     disconnect: async () => {
-      this._state = { ...this._state, connected: false };
-      await this.onDisconnect();
-      this.logger.info(`${this.id} 通道已断开`);
-      // AC-2：disconnect 完成后统一发布 DISCONNECTED 事件
-      // （主动断开/重连前的先断开/异常断开最终都会走到 lifecycle.disconnect 桥接入口）
-      this._publishLifecycleEvent(
-        ChannelEvents.CHANNEL_DISCONNECTED,
-        'lifecycle_disconnect'
-      );
+      const span = this._startTracing('channel.disconnect');
+      try {
+        this._state = { ...this._state, connected: false };
+        await this.onDisconnect();
+        this.logger.info(`${this.id} 通道已断开`);
+        // AC-2：disconnect 完成后统一发布 DISCONNECTED 事件
+        // （主动断开/重连前的先断开/异常断开最终都会走到 lifecycle.disconnect 桥接入口）
+        this._publishLifecycleEvent(
+          ChannelEvents.CHANNEL_DISCONNECTED,
+          'lifecycle_disconnect'
+        );
+        this._endTracing(span);
+      } catch (err) {
+        this._endTracing(
+          span,
+          err instanceof Error ? err : new Error(String(err))
+        );
+        throw err;
+      }
     },
 
-    healthCheck: async () => this.checkHealth(),
+    healthCheck: async () => {
+      const span = this._startTracing('channel.healthCheck');
+      try {
+        const result = await this.checkHealth();
+        this._endTracing(
+          span,
+          result.healthy ? undefined : new Error('通道健康探测不健康')
+        );
+        return result;
+      } catch (err) {
+        this._endTracing(
+          span,
+          err instanceof Error ? err : new Error(String(err))
+        );
+        throw err;
+      }
+    },
 
     getStatus: (): ChannelStatus => ({
       connected: this._state.connected,

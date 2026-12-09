@@ -622,10 +622,21 @@ export class DeliveryRouter {
     if (!check) return null; // 检查通过
 
     if (check.error === '通道未连接' && channel) {
+      // 2026-12-09：自动重连此前无 span（只有失败结果），补 umbrella span 观察退避重试整体耗时
+      const otel = getOTelTracing();
+      const span = otel.startSpan('channel.reconnect', {
+        'channel.name': String(channel.name),
+      });
       try {
         await reconnectWithBackoff(() => channel.connect());
+        otel.endSpan(span, SpanStatusCode.OK);
         return null; // 重连成功，继续投递
       } catch (err) {
+        otel.endSpan(
+          span,
+          SpanStatusCode.ERROR,
+          err instanceof Error ? err.message : String(err)
+        );
         return {
           ...check,
           error: `自动重连失败（已按退避重试）: ${err instanceof Error ? err.message : String(err)}`,

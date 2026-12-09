@@ -8,14 +8,24 @@
  */
 import { describe, expect, it } from 'bun:test';
 import { INVALID_SPAN_CONTEXT } from '@opentelemetry/api';
-import {
-  getOTelTracing,
-  OTelTracing,
-} from '@openliri/infra/monitoring/otel/OTelTracing';
+import { OTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
+
+/**
+ * 独立实例（不复用 `getOTelTracing()` 全局单例）：无 SDK 时 noop span 的 spanId
+ * 恒为全零，`activeSpans` 以 spanId 为键 ⇒ 与其他测试文件遗留的 span 同键互相覆盖，
+ * `before/after` 计数断言会在跨文件执行顺序不同时假红（2026-12-09 ubuntu 实证）。
+ */
+function makeTracing(serviceName: string): OTelTracing {
+  return new OTelTracing({
+    serviceName,
+    serviceVersion: '1',
+    staleAuditIntervalMs: 0,
+  });
+}
 
 describe('OTelTracing.withSpan', () => {
   it('成功路径：返回结果且 span 已结束', async () => {
-    const otel = getOTelTracing();
+    const otel = makeTracing('test-with-span');
     const before = otel.getActiveSpans().size;
 
     const value = await otel.withSpan(
@@ -33,7 +43,7 @@ describe('OTelTracing.withSpan', () => {
   });
 
   it('异常路径：重抛且 span 已结束', async () => {
-    const otel = getOTelTracing();
+    const otel = makeTracing('test-with-span');
     const before = otel.getActiveSpans().size;
 
     await expect(
@@ -80,16 +90,8 @@ describe('OTelTracing activeSpans 容量与存活审计（P0-2）', () => {
 });
 
 describe('OTelTracing.startSpanOrNoop（结构性长生命周期 span）', () => {
-  function makeTracing(): OTelTracing {
-    return new OTelTracing({
-      serviceName: 'test-or-noop',
-      serviceVersion: '1',
-      staleAuditIntervalMs: 0,
-    });
-  }
-
   it('正常路径：返回可安全结束的 span', () => {
-    const tracing = makeTracing();
+    const tracing = makeTracing('test-or-noop');
     const span = tracing.startSpanOrNoop('test.orNoop.ok');
 
     expect(span).toBeDefined();
@@ -97,7 +99,7 @@ describe('OTelTracing.startSpanOrNoop（结构性长生命周期 span）', () =>
   });
 
   it('降级路径：startSpanSafe 返回 undefined ⇒ 返回非录制 span（全零 traceId）', () => {
-    const tracing = makeTracing();
+    const tracing = makeTracing('test-or-noop');
     tracing.startSpanSafe = () => undefined;
 
     const span = tracing.startSpanOrNoop('test.orNoop.fallback');

@@ -96,6 +96,9 @@ export type {
   DeliveryTracePage,
   DeliveryDeadLetter,
   DeliveryDeadLetterQuery,
+  DeliveryStatsQuery,
+  DeliveryChannelStats,
+  DeliveryStats,
 } from './DeliveryTraceStore';
 // 出站监视 P3（2026-12-09）：投递失败率突增告警
 export {

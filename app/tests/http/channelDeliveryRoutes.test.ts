@@ -15,6 +15,7 @@ import { Readable } from 'stream';
 import {
   handleChannelDeliveryTraceHistory,
   handleChannelDeliveryDeadLetters,
+  handleChannelDeliveryStats,
 } from '../../src/infrastructure/http/handlers/channel-handlers';
 import { dispatchChannelSurfaceRoutes } from '../../src/infrastructure/http/handlers/routes/channel-surface-routes';
 import type { RouteDispatchArgs } from '../../src/infrastructure/http/handlers/routes/route-dispatch-types';
@@ -175,6 +176,49 @@ describe('出站轨迹 / 死信查询面', () => {
     expect(result.status).toBe(400);
   });
 
+  it('统计：按渠道聚合失败率、耗时与死信量', async () => {
+    const channel = uniqueChannel('http-stats');
+    const store = getDeliveryTraceStore();
+    await store.record({
+      channel,
+      format: 'text',
+      actualFormat: 'text',
+      status: 'success',
+      durationMs: 10,
+      startedAtMs: Date.now() - 3_000,
+    });
+    await store.record({
+      channel,
+      format: 'text',
+      actualFormat: 'none',
+      status: 'failed',
+      error: 'boom',
+      durationMs: 30,
+      startedAtMs: Date.now() - 2_000,
+    });
+
+    const result = await call(
+      handleChannelDeliveryStats,
+      `/v1/channels/deliveries/stats?channel=${channel}`
+    );
+    expect(result.status).toBe(200);
+    expect(result.body.total).toBe(2);
+    expect(result.body.failed).toBe(1);
+    expect(result.body.deadLetters).toBe(1);
+    const item = (result.body.channels as Array<Record<string, unknown>>)[0];
+    expect(item.channel).toBe(channel);
+    expect(item.failureRate).toBeCloseTo(0.5, 5);
+    expect(item.avgDurationMs).toBe(20);
+  });
+
+  it('统计：非法时间 ⇒ 400', async () => {
+    const result = await call(
+      handleChannelDeliveryStats,
+      '/v1/channels/deliveries/stats?from=abc'
+    );
+    expect(result.status).toBe(400);
+  });
+
   it('路由接线：两条精确路径均命中（不被通道通配抢走）', async () => {
     const channel = uniqueChannel('http-route');
     await getDeliveryTraceStore().record({
@@ -207,5 +251,10 @@ describe('出站轨迹 / 死信查询面', () => {
       `/v1/channels/deliveries/deadletters?channel=${channel}`
     );
     expect(await dispatchChannelSurfaceRoutes(deadArgs)).toBe(true);
+
+    const statsArgs = makeArgs(
+      `/v1/channels/deliveries/stats?channel=${channel}`
+    );
+    expect(await dispatchChannelSurfaceRoutes(statsArgs)).toBe(true);
   });
 });

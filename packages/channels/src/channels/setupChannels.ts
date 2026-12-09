@@ -705,29 +705,50 @@ export async function lazyConnectChannels(options?: {
                   }
                 } else if (plugin.outbound) {
                   try {
-                    logger.info(
-                      '[TRACE] setupChannels 调用 plugin.outbound.sendText',
-                      {
-                        channelName: channelName,
+                    if (entry.ownerKey) {
+                      // 2026-12-09：租户实例不走 registry 反查（会串租户），但统一走
+                      // DeliveryRouter.deliverTenant —— 补齐 OTel / 投递指标 / 实例级串行化。
+                      const result = await getDeliveryRouter().deliverTenant({
+                        channelName,
                         target,
+                        ownerKey: entry.ownerKey,
+                        content: { format: 'text', content },
+                        outbound: {
+                          sendText: async (t, text) =>
+                            (await plugin.outbound!.sendText(t, text)).success,
+                        },
+                      });
+                      if (!result.success) {
+                        logger.warning(
+                          `通道 ${channelName} 消息发送失败 (tenant)`,
+                          { target, error: result.error }
+                        );
                       }
-                    );
-                    const sendResult = await plugin.outbound.sendText(
-                      target,
-                      content
-                    );
-                    logger.info('[TRACE] setupChannels sendText 返回', {
-                      channelName: channelName,
-                      success: sendResult.success,
-                      error: sendResult.error,
-                      messageId: sendResult.messageId,
-                    });
-                    if (!sendResult.success) {
-                      logger.warning(`通道 ${channelName} 消息发送失败`, {
+                    } else {
+                      logger.info(
+                        '[TRACE] setupChannels 调用 plugin.outbound.sendText',
+                        {
+                          channelName: channelName,
+                          target,
+                        }
+                      );
+                      const sendResult = await plugin.outbound.sendText(
                         target,
+                        content
+                      );
+                      logger.info('[TRACE] setupChannels sendText 返回', {
+                        channelName: channelName,
+                        success: sendResult.success,
                         error: sendResult.error,
                         messageId: sendResult.messageId,
                       });
+                      if (!sendResult.success) {
+                        logger.warning(`通道 ${channelName} 消息发送失败`, {
+                          target,
+                          error: sendResult.error,
+                          messageId: sendResult.messageId,
+                        });
+                      }
                     }
                   } catch (sendError) {
                     handleError(sendError, {

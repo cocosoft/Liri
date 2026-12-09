@@ -63,6 +63,22 @@ export type DeliveryContent =
       fallbackText: string;
     };
 
+/** 租户实例的最小出站端口（未注册进 registry，只能按实例注入） */
+export interface TenantDeliveryOutbound {
+  sendText(target: string, text: string): Promise<boolean>;
+}
+
+/** 租户实例投递入参（2026-12-09：补齐绕过 DeliveryRouter 的观测盲区） */
+export interface TenantDeliveryInput {
+  /** 实例键（同时作为指标/span 的 channel 名） */
+  channelName: string;
+  target: string;
+  content: DeliveryContent;
+  outbound: TenantDeliveryOutbound;
+  /** 租户标识；用于 per-instance 串行化，避免不同租户互相排队 */
+  ownerKey?: string;
+}
+
 /** 投递任务 */
 export interface DeliveryTask {
   target: DeliveryTarget;
@@ -273,6 +289,65 @@ export class DeliveryRouter {
         otel.endSpan(span, SpanStatusCode.ERROR);
         recordDeliverySend(String(platform), false);
         recordDeliverySendLatency(String(platform), Date.now() - startTime);
+        return {
+          success: false,
+          actualFormat: 'none',
+          error: String(err),
+          durationMs: Date.now() - startTime,
+          fallbackSteps: [],
+        };
+      }
+    });
+  }
+
+  /**
+   * 租户实例投递（2026-12-09）。
+   *
+   * 租户实例不进 registry（按 name 反查会串租户），因此不能走 `deliverToOrigin`；
+   * 本方法按**注入的 outbound** 发送，但补齐与主链路一致的观测与隔离：
+   * per-instance 串行化（ownerKey + channelName）、OTel span、投递指标。
+   * 仅支持文本（租户路径原本就是 `sendText`）。
+   */
+  async deliverTenant(input: TenantDeliveryInput): Promise<DeliveryResult> {
+    const lockKey = input.ownerKey
+      ? `${input.ownerKey}:${input.channelName}`
+      : input.channelName;
+    return this._withChannelLock(lockKey, async () => {
+      const otel = getOTelTracing();
+      const span = otel.startSpan('delivery.send', {
+        'delivery.platform': input.channelName,
+        'delivery.chatId': input.target,
+        'delivery.format': input.content.format,
+        'delivery.tenant': 'true',
+      });
+      const startTime = Date.now();
+      try {
+        const text =
+          input.content.format === 'interactive'
+            ? input.content.fallbackText
+            : input.content.content;
+        const ok = await input.outbound.sendText(input.target, text);
+        span.setAttributes({ 'delivery.success': ok });
+        otel.endSpan(span, ok ? SpanStatusCode.OK : SpanStatusCode.ERROR);
+        recordDeliverySend(input.channelName, ok);
+        recordDeliverySendLatency(input.channelName, Date.now() - startTime);
+        return {
+          success: ok,
+          actualFormat:
+            input.content.format === 'interactive'
+              ? 'text'
+              : input.content.format,
+          durationMs: Date.now() - startTime,
+          fallbackSteps: [],
+        };
+      } catch (err) {
+        otel.recordError(
+          span,
+          err instanceof Error ? err : new Error(String(err))
+        );
+        otel.endSpan(span, SpanStatusCode.ERROR);
+        recordDeliverySend(input.channelName, false);
+        recordDeliverySendLatency(input.channelName, Date.now() - startTime);
         return {
           success: false,
           actualFormat: 'none',

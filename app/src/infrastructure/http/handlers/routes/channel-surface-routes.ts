@@ -60,18 +60,18 @@ export async function dispatchChannelSurfaceRoutes(
   }
 
   const otel = getOTelTracing();
-  const span = otel.startSpan('channel.http', {
+  const span = otel.startSpanSafe('channel.http', {
     'http.method': method,
     'http.route': url.split('?')[0],
   });
   try {
     const handled = await dispatchChannelSurfaceRoutesInner(args);
-    span.setAttribute('http.handled', handled);
-    span.setAttribute('http.status_code', res.statusCode ?? 0);
-    otel.endSpan(span, SpanStatusCode.OK);
+    span?.setAttribute('http.handled', handled);
+    span?.setAttribute('http.status_code', res.statusCode ?? 0);
+    otel.endSpanSafe(span, SpanStatusCode.OK);
     return handled;
   } catch (err) {
-    otel.endSpan(
+    otel.endSpanSafe(
       span,
       SpanStatusCode.ERROR,
       err instanceof Error ? err.message : String(err)

@@ -87,7 +87,7 @@ export async function migrate(
   onProgress?: MigrationCallback
 ): Promise<MigrationReport> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('knowledge.migration');
+  const span = otel.startSpanSafe('knowledge.migration');
 
   const startTime = performance.now();
   let migratedCount = 0;
@@ -98,7 +98,7 @@ export async function migrate(
     const total = await from.count();
     if (total === 0) {
       logger.info('源存储为空，无需迁移');
-      span.setAttribute('knowledge.migration.total', 0);
+      span?.setAttribute('knowledge.migration.total', 0);
       return {
         success: true,
         migratedCount: 0,
@@ -109,7 +109,7 @@ export async function migrate(
     }
 
     logger.info('开始数据迁移', { fromCount: total });
-    span.setAttribute('knowledge.migration.total', total);
+    span?.setAttribute('knowledge.migration.total', total);
 
     // 批次读取 + 写入
     const fromMeta = await from.getMeta();
@@ -180,8 +180,8 @@ export async function migrate(
     }
 
     const durationMs = performance.now() - startTime;
-    span.setAttribute('knowledge.migration.migrated', migratedCount);
-    span.setAttribute('knowledge.migration.duration_ms', durationMs);
+    span?.setAttribute('knowledge.migration.migrated', migratedCount);
+    span?.setAttribute('knowledge.migration.duration_ms', durationMs);
 
     logger.info('数据迁移完成', {
       migrated: migratedCount,
@@ -228,6 +228,6 @@ export async function migrate(
       error: (err as Error).message,
     };
   } finally {
-    otel.endSpan(span);
+    otel.endSpanSafe(span);
   }
 }

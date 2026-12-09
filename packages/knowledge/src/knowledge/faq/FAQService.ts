@@ -197,7 +197,7 @@ export class FAQService {
   }): Promise<FAQEntry> {
     await this.init();
     const otel = getOTelTracing();
-    const span = otel.startSpan('knowledge.faq.create');
+    const span = otel.startSpanSafe('knowledge.faq.create');
 
     try {
       const now = Date.now();
@@ -270,7 +270,7 @@ export class FAQService {
       void handleError(err, { module: 'knowledge:faq', action: 'create' });
       throw err;
     } finally {
-      otel.endSpan(span);
+      otel.endSpanSafe(span);
     }
   }
 

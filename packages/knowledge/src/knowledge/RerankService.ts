@@ -58,7 +58,7 @@ export async function rerankDocs(
   if (docs.length === 0) return [];
 
   const otel = getOTelTracing();
-  const span = otel.startSpan('knowledge.rerank', {
+  const span = otel.startSpanSafe('knowledge.rerank', {
     'knowledge.rerank.doc_count': docs.length,
   });
 
@@ -67,7 +67,7 @@ export async function rerankDocs(
     const modelKey = getKnowledgeRuntime().resolveModel('reranking');
     if (!modelKey) {
       logger.info('重排序跳过：未配置 reranking 任务模型');
-      span.setAttribute('knowledge.rerank.skipped', 'not_configured');
+      span?.setAttribute('knowledge.rerank.skipped', 'not_configured');
       return docs;
     }
 
@@ -81,7 +81,7 @@ export async function rerankDocs(
       logger.warn('重排序跳过：Provider 不支持 rerank', {
         model: modelKey,
       });
-      span.setAttribute('knowledge.rerank.skipped', 'unsupported');
+      span?.setAttribute('knowledge.rerank.skipped', 'unsupported');
       return docs;
     }
 
@@ -102,7 +102,7 @@ export async function rerankDocs(
 
     const result = await providerWithRerank.rerank(request);
 
-    span.setAttribute('knowledge.rerank.result_count', result.results.length);
+    span?.setAttribute('knowledge.rerank.result_count', result.results.length);
 
     // 4. 按 relevanceScore 重新排序
     return result.results
@@ -118,7 +118,7 @@ export async function rerankDocs(
     otel.recordError(span, err as Error);
     return docs;
   } finally {
-    otel.endSpan(span);
+    otel.endSpanSafe(span);
   }
 }
 

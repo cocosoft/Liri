@@ -635,7 +635,7 @@ export class ImageAnalysisTool extends BaseTool {
 
       // OTel 追踪
       const otel = getOTelTracing();
-      const span = otel.startSpan('image.analyze', {
+      const span = otel.startSpanSafe('image.analyze', {
         'analysis.action': params.action,
         'analysis.file_size': stat.size,
       });
@@ -692,7 +692,7 @@ export class ImageAnalysisTool extends BaseTool {
             };
         }
 
-        otel.endSpan(
+        otel.endSpanSafe(
           span,
           result.success ? SpanStatusCode.OK : SpanStatusCode.ERROR
         );
@@ -710,7 +710,7 @@ export class ImageAnalysisTool extends BaseTool {
 
         return result;
       } catch (spanError) {
-        otel.endSpan(span, SpanStatusCode.ERROR, String(spanError));
+        otel.endSpanSafe(span, SpanStatusCode.ERROR, String(spanError));
         throw spanError;
       }
     } catch (error) {

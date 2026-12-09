@@ -895,11 +895,11 @@ async function handleStreamingChat(
   }
 
   const otel = getOTelTracing();
-  const streamSpan = otel.startSpan('http:chat.stream', {
+  const streamSpan = otel.startSpanSafe('http:chat.stream', {
     'session.id': request.session_id ?? '',
     model: request.model ?? 'default',
   });
-  streamSpan.addEvent('sse.connection.established', {
+  streamSpan?.addEvent('sse.connection.established', {
     'session.id': request.session_id ?? '',
     model: request.model ?? 'default',
     hasImages: !!request.images?.length,
@@ -979,7 +979,7 @@ async function handleStreamingChat(
   // 2026-11-18：宽限期 > 0 时改为"进入后台"，中止由宽限定时器兜底（Spec §3.2）
   res.on('close', () => {
     clearInterval(keepaliveInterval);
-    streamSpan.addEvent('sse.client.disconnected');
+    streamSpan?.addEvent('sse.client.disconnected');
     if (detachCtl?.tryDetach('close')) return;
     abortSessionOnClose(activeSessionId);
   });
@@ -1124,7 +1124,7 @@ async function handleStreamingChat(
     };
 
     const generator = coreAPI.chatStream(chatRequest);
-    streamSpan.addEvent('sse.generator.start');
+    streamSpan?.addEvent('sse.generator.start');
 
     getEventNotificationService().on('tool:completed', onToolCompleted);
     getEventNotificationService().on(
@@ -1213,8 +1213,11 @@ async function handleStreamingChat(
         'project:auto_created',
         onAutoProjectCreated
       );
-      streamSpan.setAttribute('chat.termination_reason', 'client_disconnected');
-      otel.endSpan(streamSpan, SpanStatusCode.OK, 'client disconnected');
+      streamSpan?.setAttribute(
+        'chat.termination_reason',
+        'client_disconnected'
+      );
+      otel.endSpanSafe(streamSpan, SpanStatusCode.OK, 'client disconnected');
       // P0-2：客户端断开 ⇒ 结算执行（FAILED: client_disconnected）；未开启灰度 ⇒ no-op
       settleExecution(false, 'client_disconnected');
       return;
@@ -1240,19 +1243,19 @@ async function handleStreamingChat(
       model,
       sessionId: request.session_id,
     });
-    streamSpan.addEvent('sse.stream.completed', {
+    streamSpan?.addEvent('sse.stream.completed', {
       finishReason: finalFinishReason,
       'usage.inputTokens': streamUsage?.inputTokens ?? 0,
       'usage.outputTokens': streamUsage?.outputTokens ?? 0,
     });
     // P2-1：终态原因显式落属性（如 `awaiting_approval`），不靠 finishReason 反推
     if (chunkTerminationReason) {
-      streamSpan.setAttribute(
+      streamSpan?.setAttribute(
         'chat.termination_reason',
         chunkTerminationReason
       );
     }
-    otel.endSpan(streamSpan, SpanStatusCode.OK);
+    otel.endSpanSafe(streamSpan, SpanStatusCode.OK);
     // P0-2：正常完成 ⇒ 结算执行（COMPLETED）；未开启灰度 ⇒ no-op
     settleExecution(true);
     if (!detachCtl?.isDetached() && !res.destroyed && !res.writableEnded)
@@ -1269,7 +1272,7 @@ async function handleStreamingChat(
       streamSpan,
       err instanceof Error ? err : new Error(String(err))
     );
-    otel.endSpan(streamSpan, SpanStatusCode.ERROR, String(err));
+    otel.endSpanSafe(streamSpan, SpanStatusCode.ERROR, String(err));
     await handleError(err, {
       module: 'infra:http',
       action: 'chat_stream_request',

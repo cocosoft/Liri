@@ -188,7 +188,7 @@ export async function extractGraph(
   schema?: GraphSchema
 ): Promise<ExtractionResult | null> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('knowledge.graph.extract', {
+  const span = otel.startSpanSafe('knowledge.graph.extract', {
     'knowledge.graph.domain': domain,
     'knowledge.graph.schema': schema ? 'constrained' : 'freeform',
   });
@@ -198,7 +198,7 @@ export async function extractGraph(
     const modelName = getKnowledgeRuntime().resolveModel('quick');
     if (!modelName) {
       logger.warn('图谱提取跳过：未配置 quick 任务模型');
-      span.setAttribute('knowledge.graph.skipped', 'not_configured');
+      span?.setAttribute('knowledge.graph.skipped', 'not_configured');
       return null;
     }
 
@@ -297,11 +297,11 @@ export async function extractGraph(
       edgeCount++;
     }
 
-    span.setAttribute('knowledge.graph.entity_count', keptEntities.length);
-    span.setAttribute('knowledge.graph.edge_count', edgeCount);
+    span?.setAttribute('knowledge.graph.entity_count', keptEntities.length);
+    span?.setAttribute('knowledge.graph.edge_count', edgeCount);
     if (schema) {
-      span.setAttribute('knowledge.graph.dropped_entities', droppedEntities);
-      span.setAttribute('knowledge.graph.dropped_edges', droppedEdges);
+      span?.setAttribute('knowledge.graph.dropped_entities', droppedEntities);
+      span?.setAttribute('knowledge.graph.dropped_edges', droppedEdges);
     }
     logger.info('图谱提取完成', {
       domain,
@@ -328,7 +328,7 @@ export async function extractGraph(
     otel.recordError(span, err as Error);
     return null;
   } finally {
-    otel.endSpan(span);
+    otel.endSpanSafe(span);
   }
 }
 

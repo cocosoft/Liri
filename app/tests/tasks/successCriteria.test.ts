@@ -14,7 +14,7 @@ import {
   renderCriteriaSkeleton,
   alignChecksToCriteria,
   findUnprovableCriteria,
-} from '@modules/tasks/successCriteria';
+} from '@shared/utils/successCriteria';
 import { VerifierAgent } from '@modules/query/VerifierAgent.js';
 import type { VerificationInput } from '@modules/query/VerifierAgent.js';
 

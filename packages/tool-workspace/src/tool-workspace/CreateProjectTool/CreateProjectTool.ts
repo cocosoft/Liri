@@ -14,8 +14,10 @@ import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error';
 import { resolveDataDir } from '@openliri/infra/environment';
-import { createProjectStore } from '@modules/workspace/ProjectStore';
-import { WorkItemStore } from '@modules/workspace/WorkItemStore';
+import {
+  getProjectWorkspacePorts,
+  type ProjectStoreLike,
+} from '@modules/project/projectWorkspacePorts';
 import { register } from '@modules/workspaces/WorkspaceRegistry.js';
 import { existsSync, mkdirSync, statSync, writeFileSync } from 'fs';
 import { join } from 'path';
@@ -24,13 +26,11 @@ import { resolveProjectIdentity } from './projectName.js';
 const logger = getLogger('tools:create_project');
 
 // P4-1: Store 单例化 — 避免每次 execute 都 new
-let _workItemStore: WorkItemStore | null = null;
-let _projectStore: ReturnType<typeof createProjectStore> | null = null;
+let _projectStore: ProjectStoreLike | null = null;
 function getStores() {
-  if (!_workItemStore || !_projectStore) {
-    const dataDir = resolveDataDir();
-    _workItemStore = new WorkItemStore(dataDir);
-    _projectStore = createProjectStore(dataDir, _workItemStore);
+  if (!_projectStore) {
+    _projectStore =
+      getProjectWorkspacePorts().createProjectStore(resolveDataDir());
   }
   return { projectStore: _projectStore };
 }

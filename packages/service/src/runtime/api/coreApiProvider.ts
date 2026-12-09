@@ -89,6 +89,11 @@ export interface RuntimeCoreApiPort {
   >;
   getTaskOpsPort?(): Promise<RuntimeTaskOpsPort>;
   /**
+   * 2026-12-10（P0 止血）：会话删除（`sessions` 工具的 delete 动作）。
+   * 原实现动态 import `@modules/runtime/api/CoreAPIImpl` —— 包内反向依赖 app 组合根。
+   */
+  deleteSession?(sessionId: string): Promise<void>;
+  /**
    * P1（2026-11-13，session 并入 service）：`session/bootstrap/SessionSystemBootstrap`
    * 的同步门面（原 `getCoreAPI().getGlobalEmbeddingManager()`）。
    */

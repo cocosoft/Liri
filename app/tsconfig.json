@@ -379,8 +379,6 @@
       ],
       "@modules/tasks": ["tasks"],
       "@modules/tasks/*": ["tasks/*"],
-      "@modules/subagents": ["subagents"],
-      "@modules/subagents/*": ["subagents/*"],
       "@modules/ui": ["ui"],
       "@modules/ui/*": ["ui/*"],
       "@modules/ink": ["ink"],

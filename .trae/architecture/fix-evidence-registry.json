@@ -4293,7 +4293,7 @@
         "packages/tool-web/src/tool-web/web/WebToolProvider.ts",
         "packages/service/src/services/voice/services/streamSTTProvider.ts",
         "app/src/cli/updater/GitHubReleaseFetcher.ts",
-        "app/src/chat/services/ImageDownloader.ts",
+        "packages/tool-media/src/tool-media/ImageDownloader.ts",
         "packages/skills/src/skills/loaders/adapter/clawhub/ClawHubAPIClient.ts",
         "packages/knowledge/src/knowledge/datasource/RSSConnector.ts",
         "packages/mcp/src/mcp/marketplace/adapters/SmitheryRegistryAdapter.ts",
@@ -4971,7 +4971,7 @@
         "packages/service/src/bridge/api/BridgeApi.ts",
         "app/src/ai/services/aiService.ts",
         "app/src/agent/harness/index.ts",
-        "app/src/chat/services/ImageDownloader.ts"
+        "packages/tool-media/src/tool-media/ImageDownloader.ts"
       ],
       "tests": [
         "app/tests/utils/backoffDefaults.test.ts"
@@ -7080,7 +7080,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/chat/services/ImageDownloader.ts",
+        "packages/tool-media/src/tool-media/ImageDownloader.ts",
         "packages/plugins/src/plugins/marketplace/PluginMarketplace.ts",
         "app/tests/constants/sameNameConstsB2.test.ts",
         ".trae/architecture/hardcode-gate-baseline.json"

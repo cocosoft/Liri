@@ -30,6 +30,7 @@ import {
   SessionType,
   SessionStatus,
 } from '@modules/session/types/UnifiedSession';
+import { getRuntimeCoreApi } from '@openliri/service/runtime/api/coreApiProvider';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:SessionsTool:SessionsTool');
@@ -585,10 +586,14 @@ export class SessionsTool extends BaseTool {
       };
     }
 
-    // 动态 import 断开工具→CoreAPI 循环依赖（静态 import 会导致启动期
-    // "Cannot access 'EnhancedToolManager' before initialization"）
-    const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl');
-    await getCoreAPI().deleteSession(params.sessionId);
+    // 2026-12-10（P0 止血）：改走组合根**推送注入**端口（app 启动期注册
+    // `registerRuntimeCoreApiProvider`）—— 不再动态 import app 的 CoreAPIImpl，
+    // 同时保留「延迟取组合根」语义（未注册 ⇒ fail-closed，不静默跳过删除）。
+    const core = getRuntimeCoreApi();
+    if (!core?.deleteSession) {
+      throw new Error('CoreAPI 组合根未注册 deleteSession 端口');
+    }
+    await core.deleteSession(params.sessionId);
 
     const data: SessionsOutput = {
       action: 'delete',

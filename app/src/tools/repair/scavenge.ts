@@ -32,7 +32,11 @@
  * 借鉴: DeepSeek-Reasonix src/repair/scavenge.ts
  */
 
-import type { ToolCall, ScavengeOptions, ScavengeResult } from './types';
+import type {
+  ToolCall,
+  ScavengeOptions,
+  ScavengeResult,
+} from '@modules/tool/ToolCallRepairTypes';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';

@@ -20,10 +20,7 @@ import type { TAORLoopDeps } from './TAORLoop.js';
 import { createTAORLoopDeps } from './TAORLoop.js';
 import { CascadeAbortManager } from './CascadeAbortManager.js';
 import type { ToolCallEventDetail } from '@modules/session/types/message.js';
-import type {
-  QuestionData,
-  QuestionOption,
-} from '@modules/runtime/api/CoreAPI.js';
+import type { QuestionData, QuestionOption } from '@shared/types/chat-stream';
 import {
   extractTodoData,
   autoAnswerUnattended,

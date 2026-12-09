@@ -1,7 +1,7 @@
 /**
  * KanbanTool — `kanban`（Q-18 处置：`rewrite` 后接线，2026-10-23）
  *
- * **数据源**：`getCoreAPI().getTaskOpsPort()` —— 与 `GET/POST/PATCH/DELETE /v1/kanban`
+ * **数据源**：`getRuntimeCoreApi().getTaskOpsPort()` —— 与 `GET/POST/PATCH/DELETE /v1/kanban`
  * 以及客户端 `KanbanBoard` **同一张 `kanban_cards` 表**（`SqliteTaskStore`）。
  *
  * **修复前的病根**（P4a §2.3 `needs-rewrite`）：整个工具用**进程内 `Map`** 存 boards/columns/cards
@@ -20,7 +20,7 @@ import type {
   ToolUseContext,
   ToolParam,
 } from '@openliri/infra/utils/toolContract';
-import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
+import { getRuntimeCoreApi } from '@openliri/service/runtime/api/coreApiProvider';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:KanbanTool:KanbanTool');
@@ -125,7 +125,7 @@ export class KanbanTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.kanban;
 
   /**
-   * 测试注入端口（缺省走 `getCoreAPI().getTaskOpsPort()`）。
+   * 测试注入端口（缺省走 `getRuntimeCoreApi().getTaskOpsPort()`）。
    * 生产恒为 `undefined` ⇒ 行为与不注入完全一致。
    */
   constructor(private readonly portOverride?: KanbanPort) {
@@ -217,9 +217,13 @@ export class KanbanTool extends BaseTool {
     }
 
     try {
+      const core = getRuntimeCoreApi();
+      if (!this.portOverride && !core?.getTaskOpsPort) {
+        throw new Error('CoreAPI 组合根未注册 getTaskOpsPort 端口');
+      }
       const port =
         this.portOverride ??
-        ((await getCoreAPI().getTaskOpsPort()) as KanbanPort);
+        ((await core!.getTaskOpsPort!()) as unknown as KanbanPort);
       switch (params.action) {
         case 'list':
           return await this.list(port, params);

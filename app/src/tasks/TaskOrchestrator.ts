@@ -37,7 +37,7 @@ import { resolveDataSubDir } from '@openliri/infra/environment';
 import {
   parseSuccessCriteria,
   type SuccessCriteria,
-} from '@modules/tasks/successCriteria';
+} from '@shared/utils/successCriteria';
 import { NoteTask } from './NoteTask';
 import { TaskStatus } from './types';
 import type { PlanReview } from './PlanReview';

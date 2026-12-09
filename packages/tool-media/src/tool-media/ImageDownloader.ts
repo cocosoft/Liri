@@ -13,7 +13,7 @@ import {
   withRetry,
   DEFAULT_RETRY_CONFIG,
 } from '@openliri/infra/utils/withRetry';
-import { checkSsrf, describeSsrfBlock } from '@modules/tools';
+import { checkSsrf, describeSsrfBlock } from '@openliri/tool-web';
 import { imageFormatDetector } from '@openliri/infra/media/image/ImageFormatDetector';
 import * as crypto from 'crypto';
 import * as dns from 'dns';
@@ -21,7 +21,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { createHash } from 'crypto';
 
-const logger = getLogger('chat:services:ImageDownloader');
+const logger = getLogger('tool-media:ImageDownloader');
 
 /** 从环境变量读取配置，不存在时使用默认值 */
 function envInt(key: string, fallback: number): number {

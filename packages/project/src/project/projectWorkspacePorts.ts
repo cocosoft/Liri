@@ -41,9 +41,20 @@ export interface ProjectItemStoreLike {
   close(): Promise<void>;
 }
 
-/** 项目存储的结构面（app 的 `ProjectStore` 直接满足；只列迁移实际使用的方法） */
+/** 项目记录的最小结构（app 的 `Project` 直接满足） */
+export interface ProjectRecordLike {
+  id: string;
+  name: string;
+  description?: string;
+  /** 2026-12-10（P0）：`tool-workspace` 的文件工具需要它做边界校验 */
+  sandboxPath?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 项目存储的结构面（app 的 `ProjectStore` 直接满足；只列迁移/工具实际使用的方法） */
 export interface ProjectStoreLike {
-  get(id: string): { id: string } | null;
+  get(id: string): ProjectRecordLike | null;
   create(input: {
     id?: string;
     workspaceId: string;
@@ -51,7 +62,7 @@ export interface ProjectStoreLike {
     description?: string;
     sandboxPath?: string;
     delaySandbox?: boolean;
-  }): unknown;
+  }): ProjectRecordLike;
 }
 
 export interface ProjectWorkspacePorts {

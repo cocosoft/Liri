@@ -35,10 +35,7 @@ import {
   shrinkOversizedToolResults,
   shrinkOversizedToolCallArgs,
 } from './shrink';
-import type {
-  RepairToolCall as ToolCall,
-  RepairChatMessage as ChatMessage,
-} from '@modules/tools';
+import type { ToolCall, ChatMessage } from '@modules/tool/ToolCallRepairTypes';
 
 let _stampSeq = 0;
 

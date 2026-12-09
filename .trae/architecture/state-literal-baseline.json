@@ -374,7 +374,6 @@
       "app/src/runtime/api/CoreAPI.ts",
       "app/src/runtime/api/domainSnapshotOps.ts",
       "app/src/runtime/api/sessionAgentOps.ts",
-      "app/src/subagents/SubAgentEventPump.ts",
       "app/src/tasks/alwayson/AlwaysOnRuntime.ts",
       "app/src/tasks/AuditReport.ts",
       "app/src/tasks/autonomy/ticketRunConsumer.ts",
@@ -542,6 +541,7 @@
       "packages/service/src/session/types/message/enums.ts",
       "packages/service/src/session/types/message/options.ts",
       "packages/service/src/session/types/UnifiedSession.ts",
+      "packages/subagent/src/subagent/SubAgentEventPump.ts",
       "packages/tool-agent/src/tool-agent/AgentsListTool/AgentsListTool.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/agentLedgerLifecycle.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/AgentRunLedger.ts",
@@ -1227,7 +1227,6 @@
       "app/src/ink/repl/types.ts",
       "app/src/runtime/api/domainSnapshotOps.ts",
       "app/src/runtime/api/sessionAgentOps.ts",
-      "app/src/subagents/SubAgentEventPump.ts",
       "app/src/tasks/alwayson/AlwaysOnBridge.ts",
       "app/src/tasks/AuditReport.ts",
       "app/src/tasks/autonomy/ticketRunConsumer.ts",
@@ -1405,6 +1404,7 @@
       "packages/service/src/session/types/message/blocks.ts",
       "packages/service/src/session/types/message/enums.ts",
       "packages/service/src/session/types/message/factories.ts",
+      "packages/subagent/src/subagent/SubAgentEventPump.ts",
       "packages/tool-agent/src/tool-agent/AgentsListTool/AgentsListTool.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/agentLedgerLifecycle.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/AgentRunLedger.ts",
@@ -1469,7 +1469,6 @@
       "app/src/ink/repl/StatusBar.tsx",
       "app/src/ink/repl/StatusFloatingBar.tsx",
       "app/src/ink/repl/types.ts",
-      "app/src/subagents/SubAgentEventPump.ts",
       "app/src/tasks/TaskListView.ts",
       "app/src/tasks/ticketStage.ts",
       "app/src/types/orchestrationSnapshot.ts",
@@ -1568,6 +1567,7 @@
       "packages/service/src/voice/VoiceEventBus.ts",
       "packages/service/src/voice/VoiceSession.ts",
       "packages/service/src/voice/WakeWordEngine.ts",
+      "packages/subagent/src/subagent/SubAgentEventPump.ts",
       "packages/tool-office/src/tool-office/notebook/types/index.ts",
       "packages/tool-office/src/tool-office/notebook/types/NotebookTool.ts"
     ],
@@ -1978,7 +1978,6 @@
       "app/src/ink/repl/types.ts",
       "app/src/runtime/api/domainSnapshotOps.ts",
       "app/src/runtime/api/sessionAgentOps.ts",
-      "app/src/subagents/SubAgentEventPump.ts",
       "app/src/tasks/alwayson/AlwaysOnBridge.ts",
       "app/src/tasks/BackgroundAgentTask.ts",
       "app/src/tasks/cron/CronScheduler.ts",
@@ -2087,6 +2086,7 @@
       "packages/service/src/session/types/UnifiedSession.ts",
       "packages/subagent/src/subagent/backends/InProcessTeammateBackend.ts",
       "packages/subagent/src/subagent/backends/TeammateBackend.ts",
+      "packages/subagent/src/subagent/SubAgentEventPump.ts",
       "packages/subagent/src/subagent/TeammateManager.ts",
       "packages/subagent/src/subagent/types/SubAgent.ts",
       "packages/tool-agent/src/tool-agent/AgentsListTool/AgentsListTool.ts",
@@ -2494,8 +2494,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2026-12-09 工具层拆包扫尾：文件仅物理移动到 packages/tool-*，状态字面量为既有存量（非新增语义），按路径收编基线",
-  "generatedAt": "2026-12-09T11:03:26.211Z",
+  "reason": "2026-12-10 P0 止血：SubAgentEventPump 由 app/src/subagents 迁入 packages/subagent，状态字面量为既有存量（非新增语义），按路径收编基线",
+  "generatedAt": "2026-12-09T22:41:21.343Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

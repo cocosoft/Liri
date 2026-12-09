@@ -100,7 +100,7 @@ describe('HD-P1-2 A8 · 退避/重试默认值单一真源', () => {
       ['src/ai/services/aiService.ts', /maxRetries:\s*3\b/],
       ['src/agent/harness/index.ts', /maxRetries\s*\?\?\s*3\b/],
       [
-        'src/chat/services/ImageDownloader.ts',
+        '../packages/tool-media/src/tool-media/ImageDownloader.ts',
         /envInt\(\s*'IMAGE_DOWNLOAD_MAX_RETRIES',\s*3\s*\)/,
       ],
     ];
@@ -145,8 +145,10 @@ describe('HD-P1-2 A8 · 退避/重试默认值单一真源', () => {
     );
 
     // 图片下载的退避基准（2000ms）与 `withRetry` 的 `initialDelayMs`（1000ms）**不同** —— 有意保留
-    expect(read(join(APP, 'src/chat/services/ImageDownloader.ts'))).toMatch(
-      /envInt\('IMAGE_DOWNLOAD_RETRY_DELAY_MS',\s*2000\)/
-    );
+    expect(
+      read(
+        join(APP, '../packages/tool-media/src/tool-media/ImageDownloader.ts')
+      )
+    ).toMatch(/envInt\('IMAGE_DOWNLOAD_RETRY_DELAY_MS',\s*2000\)/);
   });
 });

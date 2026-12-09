@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect } from 'bun:test';
-import { findFormOnlyCriteria } from '@modules/tasks/successCriteria';
+import { findFormOnlyCriteria } from '@shared/utils/successCriteria';
 
 describe('PR-5：findFormOnlyCriteria', () => {
   it('只要求"检索命中条数" ⇒ 命中', () => {

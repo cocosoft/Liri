@@ -65,7 +65,6 @@
     "project":  { "layer": "app", "description": "项目域（成果/历史/需求追踪/迁移）" },
     "promptSuggestion": { "layer": "app", "description": "提示建议（消费 ai/chat）" },
     "subagent": { "layer": "app", "description": "子代理管理（工厂/通信/Teammate）" },
-    "subagents": { "layer": "app", "description": "子代理事件泵（与 subagent 同域）" },
     "testing":  { "layer": "app", "description": "测试辅助（依赖面宽，故归 app 而非 infra）" },
     "tool":     { "layer": "app", "description": "工具结果/作用域注册（与 tools 同域）" },
     "tool-media": { "layer": "app", "description": "media 工具物理包（`packages/tool-media`，2026-11-21 P4 由 `tools/media` 迁出）：15 个纯对象 media 工具实现。模块生命周期（MediaModule）仍留 app，包内不触碰全局单例" },

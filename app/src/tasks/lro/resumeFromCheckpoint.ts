@@ -22,7 +22,7 @@ import type { PlanReview, ReviewDecision } from '../PlanReview';
 import type { Plan, PlanStep } from '../TaskOrchestrator';
 import { TaskStatus } from '../types';
 import type { PdcaPhase } from '@modules/tasks/phases';
-import { parseSuccessCriteria } from '@modules/tasks/successCriteria';
+import { parseSuccessCriteria } from '@shared/utils/successCriteria';
 // 2026-11-09：恢复时把 cwd 对齐会话工作区（真机 `pdca_mw8txe5r` 的空目录根因）
 import { alignTaskWorkspace, type AgentIsolation } from '@modules/agent';
 import {

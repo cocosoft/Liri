@@ -30,7 +30,7 @@ import {
   SYSTEM_ABORT_BRAND,
   isAbortReason,
 } from '@openliri/infra/error/abortReason';
-import type { QuestionData } from '@modules/runtime/api/CoreAPI.js';
+import type { QuestionData } from '@shared/types/chat-stream';
 // 2026-10-08（架构治理 P1 · §1.6 红线审计修复）：steering 来源联合的**单一事实源**在
 // `session/types/eventPayloads.ts`（service 层）⇒ app 层向下引用合法，不另立第二份联合。
 import type { SteeringSource } from '@modules/session/types/eventPayloads';

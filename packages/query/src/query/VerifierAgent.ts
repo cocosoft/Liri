@@ -21,7 +21,7 @@ import {
   alignChecksToCriteria,
   renderCriteriaSkeleton,
   type SuccessCriteria,
-} from '@modules/tasks/successCriteria';
+} from '@shared/utils/successCriteria';
 import { feature } from '@openliri/kernel';
 
 import { recordVerifierResult } from './taor/verifierMetrics.js';

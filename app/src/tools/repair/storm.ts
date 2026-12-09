@@ -29,7 +29,7 @@
  * 借鉴: DeepSeek-Reasonix src/repair/storm.ts
  */
 
-import type { ToolCall, StormResult } from './types';
+import type { ToolCall, StormResult } from '@modules/tool/ToolCallRepairTypes';
 
 /** 变更性调用判定函数 */
 export type IsMutating = (call: ToolCall) => boolean;

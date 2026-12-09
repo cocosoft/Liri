@@ -22,21 +22,21 @@ import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error';
 import { resolveDataDir } from '@openliri/infra/environment';
-import { createProjectStore } from '@modules/workspace/ProjectStore';
-import { WorkItemStore } from '@modules/workspace/WorkItemStore';
+import {
+  getProjectWorkspacePorts,
+  type ProjectStoreLike,
+} from '@modules/project/projectWorkspacePorts';
 import { readFileSync, existsSync, realpathSync, statSync } from 'fs';
 import { resolve, join, normalize } from 'path';
 
 const logger = getLogger('tools:read_project_file');
 
 // P4-1: Store 单例化
-let _workItemStore: WorkItemStore | null = null;
-let _projectStore: ReturnType<typeof createProjectStore> | null = null;
+let _projectStore: ProjectStoreLike | null = null;
 function getStores() {
-  if (!_workItemStore || !_projectStore) {
-    const dataDir = resolveDataDir();
-    _workItemStore = new WorkItemStore(dataDir);
-    _projectStore = createProjectStore(dataDir, _workItemStore);
+  if (!_projectStore) {
+    _projectStore =
+      getProjectWorkspacePorts().createProjectStore(resolveDataDir());
   }
   return { projectStore: _projectStore };
 }
@@ -46,7 +46,6 @@ function getStores() {
  * （单例首次构造后不再重读路径 ⇒ 批量运行时后者会沿用先者的数据目录。）
  */
 export function resetReadProjectFileStoresForTest(): void {
-  _workItemStore = null;
   _projectStore = null;
 }
 

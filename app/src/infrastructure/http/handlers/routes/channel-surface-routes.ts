@@ -16,6 +16,8 @@ import {
   handleChannelMessageTrace,
   handleChannelMessageTraceHistory,
   handleChannelMessageTraces,
+  handleChannelDeliveryTraceHistory,
+  handleChannelDeliveryDeadLetters,
   handleChannelMonitorStream,
   handleChannelSchema,
   handleDeleteChannel,
@@ -164,6 +166,21 @@ async function dispatchChannelObservabilityRoutes(
         decodeURIComponent(remainder.replace(/^\//, '').split('?')[0])
       );
     }
+    return true;
+  }
+  // 出站监视 P2（2026-12-09）：投递轨迹历史 / 失败死信（精确路径，先于通配）
+  if (
+    url === '/v1/channels/deliveries/trace/history' ||
+    url.startsWith('/v1/channels/deliveries/trace/history?')
+  ) {
+    await handleChannelDeliveryTraceHistory(req, res);
+    return true;
+  }
+  if (
+    url === '/v1/channels/deliveries/deadletters' ||
+    url.startsWith('/v1/channels/deliveries/deadletters?')
+  ) {
+    await handleChannelDeliveryDeadLetters(req, res);
     return true;
   }
   return false;

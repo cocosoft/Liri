@@ -160,7 +160,7 @@ export async function executeWithRetry(
   const maxDelayMs = config.transientRetry?.maxDelayMs ?? 30000;
 
   const otel = getOTelTracing();
-  const span = otel.startSpan('ai.retry.execute', {
+  const span = otel.startSpanSafe('ai.retry.execute', {
     'retry.zero_usage_enabled': zeroUsageEnabled,
     'retry.transient_enabled': transientEnabled,
     'retry.model': decision.model,
@@ -217,7 +217,7 @@ export async function executeWithRetry(
     break;
   }
 
-  otel.endSpan(
+  otel.endSpanSafe(
     span,
     response.success ? SpanStatusCode.OK : SpanStatusCode.ERROR,
     response.error

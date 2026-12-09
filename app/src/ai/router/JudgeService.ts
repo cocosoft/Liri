@@ -72,7 +72,7 @@ export class JudgeService {
    */
   async classify(message: string): Promise<JudgeResult> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('ai.judge.classify', {
+    const span = otel.startSpanSafe('ai.judge.classify', {
       'message.length': message.length,
       has_local: !!this.classifyLocal,
       has_cloud: !!(this.cloudJudge && this.cloudProvider),
@@ -83,7 +83,7 @@ export class JudgeService {
       try {
         const tier = await this.classifyLocal(message);
         logger.debug('JudgeService: 本地分类完成', { tier });
-        otel.endSpan(span, SpanStatusCode.OK);
+        otel.endSpanSafe(span, SpanStatusCode.OK);
         return {
           tier,
           confidence: 0.8,
@@ -103,7 +103,7 @@ export class JudgeService {
     if (this.cloudJudge && this.cloudProvider) {
       try {
         const result = await this.classifyCloud(message);
-        otel.endSpan(span, SpanStatusCode.OK);
+        otel.endSpanSafe(span, SpanStatusCode.OK);
         return result;
       } catch (error) {
         await handleError(error, {
@@ -116,7 +116,7 @@ export class JudgeService {
 
     // 兜底
     logger.debug('JudgeService: 无可用 Judge，使用兜底 tier=medium');
-    otel.endSpan(span, SpanStatusCode.OK);
+    otel.endSpanSafe(span, SpanStatusCode.OK);
     return {
       tier: 'medium',
       confidence: 0.5,

@@ -312,7 +312,7 @@ export class StreamPipeline {
     truncated?: ContextTruncationRecord;
   }> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('chat:pipeline:compactContext', {
+    const span = otel.startSpanSafe('chat:pipeline:compactContext', {
       'session.id': this.ctx.session.id,
     });
     // 注：`options` 在本方法尾部仍用于进度回调（`options?.onProgress`），不可删
@@ -350,7 +350,7 @@ export class StreamPipeline {
         { skipTier3Sync: true }
       );
       if (compResult.applied) {
-        span.addEvent('compaction.applied', {
+        span?.addEvent('compaction.applied', {
           before: beforeCompact,
           after: estimateMessagesTokens(
             compResult.messages as unknown as ChatMessage[]
@@ -383,7 +383,7 @@ export class StreamPipeline {
         // ⇒ 走本方法**既有**的失败通道（span 事件 `compaction.failed` + WARN，与下方 catch
         // 分支同口径），**不再误报为 skipped**。兜底行为不变：照旧转入截断策略。
         if (compResult.failure) {
-          span.addEvent('compaction.failed', {
+          span?.addEvent('compaction.failed', {
             reason: compResult.failure.reason,
             error: compResult.failure.message,
             probePhase: compResult.failure.probePhase ?? '',
@@ -396,7 +396,7 @@ export class StreamPipeline {
             elapsedMs: compResult.failure.elapsedMs,
           });
         } else {
-          span.addEvent('compaction.skipped', {
+          span?.addEvent('compaction.skipped', {
             reason: 'orchestrator_not_applied',
           });
           logger.info('compaction:skipped — 未压缩，转入截断策略', {
@@ -469,7 +469,7 @@ export class StreamPipeline {
         }
       }
     } catch (compErr) {
-      span.addEvent('compaction.failed', {
+      span?.addEvent('compaction.failed', {
         error: compErr instanceof Error ? compErr.message : String(compErr),
       });
       logger.warn('compaction:failed — 降级到截断策略', {
@@ -490,7 +490,7 @@ export class StreamPipeline {
       }).catch(() => {});
     } finally {
       try {
-        otel.endSpan(span);
+        otel.endSpanSafe(span);
       } catch {
         /* span 可能已结束 */
       }
@@ -746,13 +746,13 @@ export class StreamPipeline {
 
   private async _postProcessImpl(userContent: string): Promise<void> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('chat:pipeline:postProcess', {
+    const span = otel.startSpanSafe('chat:pipeline:postProcess', {
       'session.id': this.ctx.session.id,
     });
     const { session, accumulatedContent, imageContextService } = this.ctx;
 
     try {
-      span.addEvent('postProcess.memoryExtraction');
+      span?.addEvent('postProcess.memoryExtraction');
       // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：**工具轮跳过此处提取**。
       // 本方法在 `runStreamToolLoop` 之前执行，此时工具轮的最终正文尚未产生
       //（首响通常只有 tool_calls）⇒ 记忆里写成"助手: 空"。
@@ -768,14 +768,14 @@ export class StreamPipeline {
       }
 
       if (accumulatedContent.length > 0) {
-        span.addEvent('postProcess.pathValidation');
+        span?.addEvent('postProcess.pathValidation');
         await validatePathsInOutput(
           accumulatedContent,
           imageContextService.confirmedPaths
         );
       }
 
-      span.addEvent('postProcess.hooks');
+      span?.addEvent('postProcess.hooks');
       await this.ctx.hookChainManager.execute('chat', {
         event: 'chat.post-stream',
         data: {
@@ -797,7 +797,7 @@ export class StreamPipeline {
       });
     } finally {
       try {
-        otel.endSpan(span);
+        otel.endSpanSafe(span);
       } catch {
         /* span 可能已结束 */
       }

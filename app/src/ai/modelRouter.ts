@@ -1098,7 +1098,7 @@ export class ModelRouter {
 
   private async resolveAsyncCore(taskType: TaskType): Promise<string> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('modelRouter.resolveAsync', {
+    const span = otel.startSpanSafe('modelRouter.resolveAsync', {
       'task.type': taskType,
     });
     try {
@@ -1107,7 +1107,7 @@ export class ModelRouter {
         logger.debug(
           `ModelRouter.resolveAsync: resolve() 直接命中 task=${taskType} → model=${result}（未走 DB 兜底）`
         );
-        otel.endSpan(span, SpanStatusCode.OK);
+        otel.endSpanSafe(span, SpanStatusCode.OK);
         return result;
       }
 
@@ -1128,7 +1128,7 @@ export class ModelRouter {
             logger.info(
               `ModelRouter.resolveAsync: UUID DB兜底命中 task=${taskType} uuid=${value} → model=${record.modelId}（缓存已填充，后续 resolve 直接命中）`
             );
-            otel.endSpan(span, SpanStatusCode.OK);
+            otel.endSpanSafe(span, SpanStatusCode.OK);
             return record.modelId;
           }
           logger.warning('ModelRouter.resolveAsync: UUID DB兜底查无此记录', {
@@ -1156,7 +1156,7 @@ export class ModelRouter {
             logger.info(
               `ModelRouter.resolveAsync: current UUID DB兜底命中 task=${taskType} uuid=${current} → model=${record.modelId}（缓存已填充）`
             );
-            otel.endSpan(span, SpanStatusCode.OK);
+            otel.endSpanSafe(span, SpanStatusCode.OK);
             return record.modelId;
           }
           logger.warning(
@@ -1184,14 +1184,14 @@ export class ModelRouter {
           defaultModel: this.defaultModel,
         }
       );
-      otel.endSpan(span, SpanStatusCode.ERROR, 'all paths exhausted');
+      otel.endSpanSafe(span, SpanStatusCode.ERROR, 'all paths exhausted');
       return finalResult;
     } catch (err) {
       otel.recordError(
         span,
         err instanceof Error ? err : new Error(String(err))
       );
-      otel.endSpan(span, SpanStatusCode.ERROR, String(err));
+      otel.endSpanSafe(span, SpanStatusCode.ERROR, String(err));
       // §1.9: catch 统一走 handleError；随后重新抛出，保持调用方（resolveModelRoute 等）可感知
       await handleError(err, {
         module: 'ai:modelRouter',

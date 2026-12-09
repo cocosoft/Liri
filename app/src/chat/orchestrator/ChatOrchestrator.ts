@@ -469,7 +469,7 @@ export class ChatOrchestrator {
       this.host.getSessionMachine(session.id).start('sendMessage');
 
       const { getOTelTracing } = await import('@openliri/infra/monitoring');
-      const sendSpan = getOTelTracing().startSpan('chat.sendMessage', {
+      const sendSpan = getOTelTracing().startSpanSafe('chat.sendMessage', {
         'session.id': session.id,
       });
 
@@ -818,7 +818,7 @@ export class ChatOrchestrator {
         );
       } finally {
         this.host.getSessionMachine(session.id).finish('sendMessage完成');
-        getOTelTracing().endSpan(sendSpan);
+        getOTelTracing().endSpanSafe(sendSpan);
       }
 
       // S29（2026-10-08，任务计划 §8-14）:**刻意不与流式对齐** —— 流式收尾

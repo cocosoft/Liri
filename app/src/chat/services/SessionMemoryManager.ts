@@ -83,7 +83,7 @@ export class SessionMemoryManager {
       return;
     }
     const otel = getOTelTracing();
-    const span = otel.startSpan('chat:sessionMemory:accumulate', {
+    const span = otel.startSpanSafe('chat:sessionMemory:accumulate', {
       'session.id': sessionId,
       'memory.tokens': tokens,
       'memory.toolCalls': toolCalls,
@@ -196,7 +196,7 @@ export class SessionMemoryManager {
       });
     } finally {
       try {
-        otel.endSpan(span);
+        otel.endSpanSafe(span);
       } catch {
         /* span 可能已结束 */
       }

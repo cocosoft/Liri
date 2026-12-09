@@ -75,7 +75,7 @@ export async function executeFallbackChain(
   let didFallback = false;
 
   const otel = getOTelTracing();
-  const span = otel.startSpan('ai.fallback.execute', {
+  const span = otel.startSpanSafe('ai.fallback.execute', {
     'fallback.count': fallbacks.length,
     'fallback.tier': tier,
     'fallback.timeout_ms': timeoutMs,
@@ -84,7 +84,7 @@ export async function executeFallbackChain(
   // 先尝试验证主 provider（第一个 fallback 项即主 provider，由 SmartRouter 传入）
   // 如果 fallbacks 为空，直接返回可处理的空结果
   if (fallbacks.length === 0) {
-    otel.endSpan(span, SpanStatusCode.ERROR, 'no fallbacks');
+    otel.endSpanSafe(span, SpanStatusCode.ERROR, 'no fallbacks');
     throw new Error('FallbackChain: 无可用的回退供应商');
   }
 
@@ -109,7 +109,7 @@ export async function executeFallbackChain(
         });
       }
 
-      otel.endSpan(span, SpanStatusCode.OK);
+      otel.endSpanSafe(span, SpanStatusCode.OK);
 
       return { decision, didFallback, attemptedIndexes, errors };
     } catch (error) {
@@ -136,6 +136,6 @@ export async function executeFallbackChain(
   // 所有供应商都失败
   const lastError = errors[errors.length - 1] ?? new Error('全部回退失败');
   const aggregateMsg = `FallbackChain: ${fallbacks.length} 个供应商全部不可用: ${lastError.message}`;
-  otel.endSpan(span, SpanStatusCode.ERROR, aggregateMsg);
+  otel.endSpanSafe(span, SpanStatusCode.ERROR, aggregateMsg);
   throw new AggregateError(errors, aggregateMsg);
 }

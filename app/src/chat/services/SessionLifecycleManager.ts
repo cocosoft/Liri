@@ -684,7 +684,7 @@ export class SessionLifecycleManager {
    */
   async switchSession(sessionId: string): Promise<void> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('ChatManager.switchSession', {
+    const span = otel.startSpanSafe('ChatManager.switchSession', {
       'session.id': sessionId,
     });
     try {
@@ -712,10 +712,10 @@ export class SessionLifecycleManager {
       }
 
       logger.info('会话切换成功', { sessionId });
-      otel.endSpan(span);
+      otel.endSpanSafe(span);
     } catch (e) {
       otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-      otel.endSpan(span, SpanStatusCode.ERROR);
+      otel.endSpanSafe(span, SpanStatusCode.ERROR);
       await handleError(e, {
         module: 'chat:ChatManager',
         action: 'switchSession',

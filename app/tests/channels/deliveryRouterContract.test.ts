@@ -324,3 +324,49 @@ describe('统一出站：home / thread / broadcast 目标语义', () => {
     expect(targets).toEqual(['', '']);
   });
 });
+
+/**
+ * 2026-12-09（P1）：租户实例不进 registry，但必须与主链路同观测
+ * （OTel + 投递指标 + 实例级串行化），不能再直接 `plugin.outbound.sendText`。
+ */
+describe('租户实例统一出站：deliverTenant', () => {
+  it('按注入 outbound 发送，不依赖 registry', async () => {
+    const seen: Array<[string, string]> = [];
+    const router = makeRouter([]);
+
+    const r = await router.deliverTenant({
+      channelName: 'tenant-feishu',
+      target: 'room-1',
+      ownerKey: 't1',
+      content: textContent,
+      outbound: {
+        sendText: async (target, text) => {
+          seen.push([target, text]);
+          return true;
+        },
+      },
+    });
+
+    expect(r.success).toBe(true);
+    expect(seen).toEqual([['room-1', 'hi']]);
+  });
+
+  it('发送异常 ⇒ 可判定失败（不冒泡）', async () => {
+    const router = makeRouter([]);
+
+    const r = await router.deliverTenant({
+      channelName: 'tenant-feishu',
+      target: 'room-1',
+      ownerKey: 't1',
+      content: textContent,
+      outbound: {
+        sendText: async () => {
+          throw new Error('boom');
+        },
+      },
+    });
+
+    expect(r.success).toBe(false);
+    expect(r.error).toContain('boom');
+  });
+});

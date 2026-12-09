@@ -25,7 +25,13 @@ import { sendError, readRequestBody, type HandlerCtx } from './handler-utils';
 import { getLogger, getMetricsService } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
-import { messageTraceBuffer, getMessageTraceStore } from '@modules/channels';
+import {
+  messageTraceBuffer,
+  getMessageTraceStore,
+  getDeliveryTraceStore,
+  DELIVERY_TRACE_STATUS,
+} from '@modules/channels';
+import type { DeliveryTraceStatus } from '@modules/channels';
 import {
   describeChannelUnavailable,
   getChannelCatalogEntry,
@@ -1694,6 +1700,164 @@ export async function handleChannelMessageTraceHistory(
       error: String(err),
       elapsedMs: Date.now() - t0,
     });
+    sendError(res, err);
+  }
+}
+
+/**
+ * 历史出站投递轨迹（出站监视 P2，2026-12-09）
+ * GET /v1/channels/deliveries/trace/history?channel&status&from&to&limit&cursor
+ *
+ * - 只返回**终态**行（success / failed）
+ * - `from` / `to` 为 epoch ms（含边界）；`cursor` 为 `${startedAtMs}:${deliveryId}`
+ * - 数据源：`channel_delivery_traces`（7 天 / 5000 行保留）
+ */
+export async function handleChannelDeliveryTraceHistory(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  const t0 = Date.now();
+  logger.info('[DELIVERY] GET /v1/channels/deliveries/trace/history 请求开始', {
+    url: req.url,
+  });
+  try {
+    const parsed = new URL(req.url || '/', LOCAL_REQUEST_BASE_URL);
+    const invalid: string[] = [];
+    const parseTs = (name: 'from' | 'to'): number | undefined => {
+      const raw = parsed.searchParams.get(name);
+      if (!raw) return undefined;
+      const value = Number(raw);
+      if (!Number.isFinite(value) || value <= 0) {
+        invalid.push(name);
+        return undefined;
+      }
+      return value;
+    };
+    const fromMs = parseTs('from');
+    const toMs = parseTs('to');
+
+    const rawStatus = parsed.searchParams.get('status');
+    const status =
+      rawStatus === DELIVERY_TRACE_STATUS.success ||
+      rawStatus === DELIVERY_TRACE_STATUS.failed
+        ? (rawStatus as DeliveryTraceStatus)
+        : undefined;
+    if (rawStatus && !status) invalid.push('status');
+
+    if (invalid.length > 0) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: { message: `invalid query params: ${invalid.join(',')}` },
+        })
+      );
+      return;
+    }
+
+    const limit = Math.min(
+      Math.max(Number(parsed.searchParams.get('limit')) || 100, 1),
+      500
+    );
+    const page = await getDeliveryTraceStore().history({
+      channel: parsed.searchParams.get('channel') || undefined,
+      status,
+      fromMs,
+      toMs,
+      limit,
+      cursor: parsed.searchParams.get('cursor') || undefined,
+    });
+    logger.info(
+      '[DELIVERY] GET /v1/channels/deliveries/trace/history 查询成功',
+      {
+        count: page.traces.length,
+        total: page.total,
+        elapsedMs: Date.now() - t0,
+      }
+    );
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ...page, updatedAt: Date.now() }));
+  } catch (err) {
+    logger.warning(
+      '[DELIVERY] GET /v1/channels/deliveries/trace/history 查询失败',
+      {
+        error: String(err),
+        elapsedMs: Date.now() - t0,
+      }
+    );
+    sendError(res, err);
+  }
+}
+
+/**
+ * 出站失败死信列表（出站监视 P2，2026-12-09）
+ * GET /v1/channels/deliveries/deadletters?channel&from&to&limit
+ *
+ * - 数据源：`channel_delivery_deadletter`（与轨迹同 `delivery_id`，便于关联排查）
+ */
+export async function handleChannelDeliveryDeadLetters(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  const t0 = Date.now();
+  logger.info('[DELIVERY] GET /v1/channels/deliveries/deadletters 请求开始', {
+    url: req.url,
+  });
+  try {
+    const parsed = new URL(req.url || '/', LOCAL_REQUEST_BASE_URL);
+    const invalid: string[] = [];
+    const parseTs = (name: 'from' | 'to'): number | undefined => {
+      const raw = parsed.searchParams.get(name);
+      if (!raw) return undefined;
+      const value = Number(raw);
+      if (!Number.isFinite(value) || value <= 0) {
+        invalid.push(name);
+        return undefined;
+      }
+      return value;
+    };
+    const fromMs = parseTs('from');
+    const toMs = parseTs('to');
+
+    if (invalid.length > 0) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: { message: `invalid query params: ${invalid.join(',')}` },
+        })
+      );
+      return;
+    }
+
+    const limit = Math.min(
+      Math.max(Number(parsed.searchParams.get('limit')) || 100, 1),
+      500
+    );
+    const deadLetters = await getDeliveryTraceStore().deadLetters({
+      channel: parsed.searchParams.get('channel') || undefined,
+      fromMs,
+      toMs,
+      limit,
+    });
+    logger.info('[DELIVERY] GET /v1/channels/deliveries/deadletters 查询成功', {
+      count: deadLetters.length,
+      elapsedMs: Date.now() - t0,
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        deadLetters,
+        total: deadLetters.length,
+        updatedAt: Date.now(),
+      })
+    );
+  } catch (err) {
+    logger.warning(
+      '[DELIVERY] GET /v1/channels/deliveries/deadletters 查询失败',
+      {
+        error: String(err),
+        elapsedMs: Date.now() - t0,
+      }
+    );
     sendError(res, err);
   }
 }

@@ -36,6 +36,7 @@ import { classifyOutboundError } from './routing/channelErrorClass';
 import {
   DELIVERY_TRACE_STATUS,
   persistDeliveryTrace,
+  type DeliveryPayload,
 } from './monitoring/DeliveryTraceStore';
 
 const logger = getLogger('channels:DeliveryRouter');
@@ -96,6 +97,8 @@ export interface DeliveryResult {
   success: boolean;
   actualFormat: DeliveryFormat;
   error?: string;
+  /** 不确定态（可能已送达）：禁止自动重试/人工重投，避免重复发送 */
+  ambiguous?: boolean;
   durationMs: number;
   fallbackSteps: DeliveryFormat[];
 }
@@ -136,6 +139,18 @@ export async function reconnectWithBackoff(
 }
 
 // ─── DeliveryRouter ────────────────────────────────────
+
+/** DeliveryContent → JSON 安全快照（仅失败投递落盘，供人工重投） */
+function toDeliveryPayload(content: DeliveryContent): DeliveryPayload {
+  if (content.format === 'interactive') {
+    return {
+      format: 'interactive',
+      card: content.card as unknown as Record<string, unknown>,
+      fallbackText: content.fallbackText,
+    };
+  }
+  return { format: content.format, content: content.content };
+}
 
 export class DeliveryRouter {
   private registry: ChannelRegistry;
@@ -644,6 +659,7 @@ export class DeliveryRouter {
         ? DELIVERY_TRACE_STATUS.success
         : DELIVERY_TRACE_STATUS.failed,
       error: result.error,
+      ambiguous: result.ambiguous,
       durationMs: result.durationMs,
       fallbackSteps: result.fallbackSteps,
       startedAtMs,
@@ -652,6 +668,7 @@ export class DeliveryRouter {
         content.format === 'interactive'
           ? content.fallbackText
           : content.content,
+      payload: result.success ? undefined : toDeliveryPayload(content),
     });
   }
 
@@ -770,6 +787,7 @@ export class DeliveryRouter {
             return {
               success: false,
               actualFormat: 'interactive',
+              ambiguous: true,
               error: `消息可能已送达（${cls.code ?? cls.kind}），已停止降级以避免重复发送`,
               durationMs: 0,
               fallbackSteps: steps,
@@ -807,6 +825,7 @@ export class DeliveryRouter {
             return {
               success: false,
               actualFormat: 'markdown',
+              ambiguous: true,
               error: `消息可能已送达（${cls.code ?? cls.kind}），已停止降级以避免重复发送`,
               durationMs: 0,
               fallbackSteps: steps,
@@ -847,6 +866,7 @@ export class DeliveryRouter {
               return {
                 success: false,
                 actualFormat: 'text',
+                ambiguous: true,
                 error: `消息可能已送达（${cls.code ?? cls.kind}），已停止重试以避免重复发送`,
                 durationMs: 0,
                 fallbackSteps: steps,

@@ -225,6 +225,10 @@ export interface DeliveryTraceHistoryResponse {
   updatedAt: number;
 }
 
+/** 死信不可重投原因（服务端判定） */
+export type DeliveryReplayBlockedReason =
+  "no_payload" | "ambiguous" | "tenant_unsupported" | "already_replayed";
+
 /** 出站失败死信（`channel_delivery_deadletter`） */
 export interface DeliveryDeadLetter {
   deliveryId: string;
@@ -235,6 +239,17 @@ export interface DeliveryDeadLetter {
   contentPreview: string;
   attempts: number;
   createdAtMs: number;
+  /** 已重投时间（无 ⇒ 未重投） */
+  replayedAtMs?: number;
+  /** 是否可重投（服务端统一判定） */
+  replayable: boolean;
+  replayBlockedReason?: DeliveryReplayBlockedReason;
+}
+
+/** 死信重投响应体（POST /v1/channels/deliveries/deadletters/:id/replay） */
+export interface DeliveryReplayResponse {
+  success: boolean;
+  replayedAt?: number;
 }
 
 /** 死信列表响应体（GET /v1/channels/deliveries/deadletters） */

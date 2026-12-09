@@ -13,6 +13,7 @@ import type {
   DeliveryTraceHistoryResponse,
   DeliveryDeadLettersResponse,
   DeliveryStatsResponse,
+  DeliveryReplayResponse,
 } from "../types";
 import { httpLegacy as http } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
@@ -164,6 +165,15 @@ export const channelService = {
     if (params.channel) search.set("channel", params.channel);
     return http.get<DeliveryDeadLettersResponse>(
       `${ENDPOINTS.channels.deliveriesDeadletters}?${search.toString()}`,
+    );
+  },
+
+  /** 重投一条死信（服务端拒绝不可重投场景：无快照/可能已送达/租户/已重投） */
+  replayDeliveryDeadLetter: async (
+    deliveryId: string,
+  ): Promise<DeliveryReplayResponse> => {
+    return http.post<DeliveryReplayResponse>(
+      ENDPOINTS.channels.deliveriesDeadletterReplay(deliveryId),
     );
   },
 

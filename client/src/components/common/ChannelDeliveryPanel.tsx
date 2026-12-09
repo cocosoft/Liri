@@ -36,6 +36,7 @@ import { createLogger } from "../../utils/logger";
 import type {
   DeliveryChannelStats,
   DeliveryDeadLetter,
+  DeliveryReplayBlockedReason,
   DeliveryStatsResponse,
   DeliveryTrace,
   DeliveryTraceStatus,
@@ -84,6 +85,7 @@ export function ChannelDeliveryPanel() {
   const [loading, setLoading] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [replayingId, setReplayingId] = useState<string | null>(null);
   const cursorRef = useRef<string | null>(null);
 
   const load = useCallback(
@@ -160,6 +162,27 @@ export function ChannelDeliveryPanel() {
   useEffect(() => {
     void loadStats();
   }, [loadStats]);
+
+  /** 重投单条死信；成功后同时刷新列表与统计（失败由服务端给出可读原因） */
+  const handleReplay = useCallback(
+    async (deliveryId: string) => {
+      setReplayingId(deliveryId);
+      try {
+        await channelService.replayDeliveryDeadLetter(deliveryId);
+        logger.info("死信重投成功", { deliveryId });
+        await Promise.all([load("reset"), loadStats()]);
+      } catch (error) {
+        logger.warn("死信重投失败", { deliveryId, error: String(error) });
+        handleClientError(error, {
+          module: "ChannelDeliveryPanel",
+          action: "replay",
+        });
+      } finally {
+        setReplayingId(null);
+      }
+    },
+    [load, loadStats],
+  );
 
   const viewButtons: [DeliveryView, string][] = [
     ["traces", t("common.deliveryTracesTab")],
@@ -251,7 +274,12 @@ export function ChannelDeliveryPanel() {
           onLoadMore={() => void load("more")}
         />
       ) : (
-        <DeadLetterList deadLetters={deadLetters} loading={loading} />
+        <DeadLetterList
+          deadLetters={deadLetters}
+          loading={loading}
+          replayingId={replayingId}
+          onReplay={handleReplay}
+        />
       )}
     </div>
   );
@@ -460,12 +488,23 @@ function DeliveryTraceList({
   );
 }
 
+const REPLAY_BLOCKED_KEY: Record<DeliveryReplayBlockedReason, string> = {
+  no_payload: "common.deliveryReplayNoPayload",
+  ambiguous: "common.deliveryReplayAmbiguous",
+  tenant_unsupported: "common.deliveryReplayTenant",
+  already_replayed: "common.deliveryReplayAlready",
+};
+
 function DeadLetterList({
   deadLetters,
   loading,
+  replayingId,
+  onReplay,
 }: {
   deadLetters: DeliveryDeadLetter[];
   loading: boolean;
+  replayingId: string | null;
+  onReplay: (deliveryId: string) => void;
 }) {
   const { t } = useTranslation();
 
@@ -502,8 +541,34 @@ function DeadLetterList({
             <span className="text-gray-400 dark:text-gray-500 truncate">
               {dead.contentPreview || t("common.emptyContent")}
             </span>
-            <span className="ml-auto text-gray-400 dark:text-gray-500 shrink-0">
-              {formatTime(dead.createdAtMs)}
+            <span className="ml-auto flex items-center gap-2 shrink-0">
+              <span className="text-gray-400 dark:text-gray-500">
+                {formatTime(dead.createdAtMs)}
+              </span>
+              {dead.replayedAtMs !== undefined ? (
+                <span className="px-1.5 py-0.5 rounded bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300">
+                  {t("common.deliveryReplayedAt", {
+                    time: formatTime(dead.replayedAtMs),
+                  })}
+                </span>
+              ) : dead.replayable ? (
+                <button
+                  type="button"
+                  onClick={() => onReplay(dead.deliveryId)}
+                  disabled={replayingId === dead.deliveryId}
+                  className="px-1.5 py-0.5 rounded border border-blue-300 text-blue-700 dark:border-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/30 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {replayingId === dead.deliveryId
+                    ? t("common.deliveryReplaying")
+                    : t("common.deliveryReplay")}
+                </button>
+              ) : (
+                <span className="text-gray-400 dark:text-gray-500 text-[10px] max-w-40 truncate">
+                  {dead.replayBlockedReason
+                    ? t(REPLAY_BLOCKED_KEY[dead.replayBlockedReason])
+                    : t("common.deliveryReplayAlready")}
+                </span>
+              )}
             </span>
           </div>
           {dead.error && (

@@ -80,6 +80,8 @@ export {
   DeliveryTraceStore,
   DELIVERY_TRACES_TABLE,
   DELIVERY_DEADLETTER_TABLE,
+  DELIVERY_PAYLOADS_TABLE,
+  DELIVERY_REPLAYS_TABLE,
   DELIVERY_TRACE_STATUS,
   DELIVERY_TRACE_RETENTION_MS,
   DELIVERY_TRACE_MAX_ROWS,
@@ -87,6 +89,7 @@ export {
   getDeliveryTraceStore,
   resetDeliveryTraceStoreForTest,
   persistDeliveryTrace,
+  resolveReplayability,
 } from './DeliveryTraceStore';
 export type {
   DeliveryTraceStatus,
@@ -99,7 +102,15 @@ export type {
   DeliveryStatsQuery,
   DeliveryChannelStats,
   DeliveryStats,
+  DeliveryPayload,
+  DeliveryReplayability,
 } from './DeliveryTraceStore';
+// 出站监视 P4（2026-12-09）：死信重投（安全边界见模块头）
+export { replayDeadLetter } from './DeliveryReplay';
+export type {
+  DeliveryReplayErrorCode,
+  DeliveryReplayOutcome,
+} from './DeliveryReplay';
 // 出站监视 P3（2026-12-09）：投递失败率突增告警
 export {
   DeliveryAlertEvaluator,

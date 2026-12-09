@@ -153,6 +153,8 @@ export type {
   DeliveryTraceHistoryResponse,
   DeliveryDeadLetter,
   DeliveryDeadLettersResponse,
+  DeliveryReplayBlockedReason,
+  DeliveryReplayResponse,
   DeliveryChannelStats,
   DeliveryStatsResponse,
   PlatformFieldDef,

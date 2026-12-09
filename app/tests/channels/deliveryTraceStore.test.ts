@@ -128,6 +128,7 @@ describe('P2 出站投递轨迹持久化', () => {
       status: 'failed',
       error: 'send failed',
       contentPreview: 'x'.repeat(DELIVERY_PREVIEW_MAX + 300),
+      payload: { format: 'text', content: 'full payload' },
     });
     await store.record(input);
 
@@ -140,11 +141,82 @@ describe('P2 出站投递轨迹持久化', () => {
     expect(dead[0].error).toBe('send failed');
     expect(dead[0].attempts).toBe(1);
     expect(dead[0].contentPreview).toHaveLength(DELIVERY_PREVIEW_MAX);
+    // 租户实例不支持重投（即使有快照）
+    expect(dead[0].replayable).toBe(false);
+    expect(dead[0].replayBlockedReason).toBe('tenant_unsupported');
+
+    const stored = await store.getPayload(input.deliveryId as string);
+    expect(stored?.payload).toEqual({
+      format: 'text',
+      content: 'full payload',
+    });
+    expect(stored?.ambiguous).toBe(false);
 
     // 成功不产生死信
     const okChannel = `ok-${Date.now()}`;
     await store.record(makeTrace({ channel: okChannel }));
     expect(await store.deadLetters({ channel: okChannel })).toHaveLength(0);
+  });
+
+  it('重投性判定：无快照 / 不确定态 / 已重投 / 占位互斥', async () => {
+    const base = Date.now() - 10_000;
+
+    // 无快照（历史死信）
+    const noPayloadChannel = `replay-nopayload-${Date.now()}`;
+    const noPayload = makeTrace({
+      channel: noPayloadChannel,
+      status: 'failed',
+      startedAtMs: base,
+    });
+    await store.record(noPayload);
+    const noPayloadDead = await store.deadLetters({
+      channel: noPayloadChannel,
+    });
+    expect(noPayloadDead[0].replayable).toBe(false);
+    expect(noPayloadDead[0].replayBlockedReason).toBe('no_payload');
+
+    // 不确定态（可能已送达）
+    const ambiguousChannel = `replay-ambiguous-${Date.now()}`;
+    const ambiguous = makeTrace({
+      channel: ambiguousChannel,
+      status: 'failed',
+      ambiguous: true,
+      payload: { format: 'text', content: 'x' },
+      startedAtMs: base,
+    });
+    await store.record(ambiguous);
+    const ambiguousDead = await store.deadLetters({
+      channel: ambiguousChannel,
+    });
+    expect(ambiguousDead[0].replayable).toBe(false);
+    expect(ambiguousDead[0].replayBlockedReason).toBe('ambiguous');
+
+    // 正常可重投 + 占位互斥 + 已重投
+    const okChannel = `replay-ok-${Date.now()}`;
+    const ok = makeTrace({
+      channel: okChannel,
+      status: 'failed',
+      payload: { format: 'text', content: 'ok payload' },
+      startedAtMs: base,
+    });
+    await store.record(ok);
+    const okId = ok.deliveryId as string;
+    expect(
+      (await store.deadLetters({ channel: okChannel }))[0].replayable
+    ).toBe(true);
+
+    expect(await store.claimReplay(okId, base)).toBe(true);
+    expect(await store.claimReplay(okId, base)).toBe(false);
+
+    // 释放后可再次抢占
+    await store.releaseReplay(okId);
+    expect(await store.claimReplay(okId, base)).toBe(true);
+    await store.completeReplay(okId, base + 1);
+
+    const replayed = await store.deadLetters({ channel: okChannel });
+    expect(replayed[0].replayedAtMs).toBe(base + 1);
+    expect(replayed[0].replayable).toBe(false);
+    expect(replayed[0].replayBlockedReason).toBe('already_replayed');
   });
 
   it('按 channel / status / 时间窗过滤', async () => {

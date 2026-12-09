@@ -103,15 +103,15 @@ export async function verifyProject(
   cwd: string = process.cwd()
 ): Promise<string> {
   const otel = getOTelTracing();
-  const span = otel.startSpan('verifyProject.execute', {});
+  const span = otel.startSpanSafe('verifyProject.execute', {});
 
   try {
     const projectType = detectProjectType(cwd);
-    span.setAttribute('verifyProject.projectType', projectType ?? 'unknown');
+    span?.setAttribute('verifyProject.projectType', projectType ?? 'unknown');
 
     if (!projectType) {
       logger.info('No project type detected, skipping verify');
-      otel.endSpan(span, SpanStatusCode.OK);
+      otel.endSpanSafe(span, SpanStatusCode.OK);
       return '未检测到已知项目类型，跳过自动验证。可通过 config set verify.commands 手动配置验证命令。';
     }
 
@@ -175,9 +175,9 @@ export async function verifyProject(
     });
 
     const passed = results.every((r) => r.passed);
-    span.setAttribute('verifyProject.passed', passed);
-    span.setAttribute('verifyProject.stepsCount', results.length);
-    otel.endSpan(span, SpanStatusCode.OK);
+    span?.setAttribute('verifyProject.passed', passed);
+    span?.setAttribute('verifyProject.stepsCount', results.length);
+    otel.endSpanSafe(span, SpanStatusCode.OK);
 
     return results
       .map((r) => `${r.passed ? '✅' : '❌'} ${r.step}: ${r.detail}`)
@@ -188,7 +188,7 @@ export async function verifyProject(
       action: 'execute',
     });
     otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-    otel.endSpan(span, SpanStatusCode.ERROR, String(e));
+    otel.endSpanSafe(span, SpanStatusCode.ERROR, String(e));
     return `❌ 验证异常：${e instanceof Error ? e.message : String(e)}`;
   }
 }

@@ -226,7 +226,7 @@ async function routeChannelMessageInner(
   );
 
   const otel = getOTelTracing();
-  const routeSpan = otel.startSpan('channel.routeMessage', {
+  const routeSpan = otel.startSpanOrNoop('channel.routeMessage', {
     'channel.name': channelName,
     'message.id': message.messageId,
   });

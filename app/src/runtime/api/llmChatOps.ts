@@ -305,7 +305,7 @@ export class LlmChatOps {
 
   async chat(request: ChatRequest): Promise<ChatResponse> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('coreapi.chat', {
+    const span = otel.startSpanSafe('coreapi.chat', {
       'session.id': request.sessionId ?? '',
     });
     try {
@@ -357,7 +357,7 @@ export class LlmChatOps {
           sessionId: request.sessionId,
           questionId: pendingInteraction.questionId,
         });
-        otel.endSpan(span, SpanStatusCode.OK);
+        otel.endSpanSafe(span, SpanStatusCode.OK);
         return {
           content: pendingInteraction.question,
           sessionId: message.sessionId || request.sessionId || '',
@@ -381,7 +381,7 @@ export class LlmChatOps {
           .autoGenerateTitle(request.sessionId, request.content, content);
       }
 
-      otel.endSpan(span, SpanStatusCode.OK);
+      otel.endSpanSafe(span, SpanStatusCode.OK);
       return {
         content,
         sessionId: message.sessionId || request.sessionId || '',
@@ -393,7 +393,7 @@ export class LlmChatOps {
         span,
         error instanceof Error ? error : new Error(String(error))
       );
-      otel.endSpan(span, SpanStatusCode.ERROR, String(error));
+      otel.endSpanSafe(span, SpanStatusCode.ERROR, String(error));
       await handleError(error, { module: 'core:api', action: 'chat' });
 
       // G-2/B：保留**真实业务码**（含上下文）——上层 HTTP 据此给出结构化可操作响应，

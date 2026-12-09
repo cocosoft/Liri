@@ -65,6 +65,8 @@ import {
   type ConflictResult,
 } from "./consolidation/MemoryConflictDetector";
 import { getLogger } from "@openliri/infra/monitoring";
+import { getOTelTracing } from "@openliri/infra/monitoring/otel/OTelTracing";
+import { SpanStatusCode } from "@opentelemetry/api";
 import { handleError } from "@openliri/infra/error";
 // D-146（2026-10-01）：`trackUsage` 改经 core SPI（`infra -> app` 倒挂收口）
 import { resolveAiAccess } from "@openliri/kernel/spi";
@@ -528,6 +530,26 @@ export class MemoryManagerImpl
   async createMemory(
     memory: Omit<Memory, "id" | "createdAt" | "updatedAt">,
   ): Promise<Memory> {
+    // 2026-12-09：记忆写入补 span（此前该子系统无任何 OTel 观测）
+    const otel = getOTelTracing();
+    const span = otel.startSpan("memory.write", {
+      "memory.type": String(memory.metadata?.type ?? "unknown"),
+    });
+    try {
+      const created = await this.createMemoryImpl(memory);
+      span.setAttribute("memory.id", created.id);
+      otel.endSpan(span, SpanStatusCode.OK);
+      return created;
+    } catch (err) {
+      otel.endSpan(span, SpanStatusCode.ERROR, String(err).slice(0, 200));
+      throw err;
+    }
+  }
+
+  /** 创建记忆的实现体（span 由 `createMemory` 包裹） */
+  private async createMemoryImpl(
+    memory: Omit<Memory, "id" | "createdAt" | "updatedAt">,
+  ): Promise<Memory> {
     // 如果清理任务正在执行，等待完成
     while (this.isCleaning) {
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -965,6 +987,28 @@ export class MemoryManagerImpl
   async getRelevantMemories(
     query: string,
     limit: number = 5,
+  ): Promise<Memory[]> {
+    // 2026-12-09：记忆检索补 span（混合搜索 + LLM 精选的耗时此前不可观测）
+    const otel = getOTelTracing();
+    const span = otel.startSpan("memory.search", {
+      "memory.query_length": query.length,
+      "memory.limit": limit,
+    });
+    try {
+      const top = await this.searchRelevantMemoriesImpl(query, limit);
+      span.setAttribute("memory.results", top.length);
+      otel.endSpan(span, SpanStatusCode.OK);
+      return top;
+    } catch (err) {
+      otel.endSpan(span, SpanStatusCode.ERROR, String(err).slice(0, 200));
+      throw err;
+    }
+  }
+
+  /** 检索相关记忆的实现体（span 由 `getRelevantMemories` 包裹） */
+  private async searchRelevantMemoriesImpl(
+    query: string,
+    limit: number,
   ): Promise<Memory[]> {
     // 获取更多候选（3x limit），给 LLM 精选留空间
     const candidateLimit = limit * 3;

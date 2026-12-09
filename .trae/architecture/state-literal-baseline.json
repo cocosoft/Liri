@@ -1290,6 +1290,7 @@
       "client/src/components/ChatArea/ToolInlineTags.tsx",
       "client/src/components/ChatArea/WorkflowRunCard.tsx",
       "client/src/components/ChatInspector/LogTab.tsx",
+      "client/src/components/common/ChannelDeliveryPanel.tsx",
       "client/src/components/common/WorkspaceSwitcher.tsx",
       "client/src/components/Cron/CronExecutionHistory.tsx",
       "client/src/components/Cron/RunLogDetailModal.tsx",
@@ -1303,6 +1304,7 @@
       "client/src/hooks/useBuddyNotification.ts",
       "client/src/hooks/useVideoTaskPolling.ts",
       "client/src/i18n/locales/en/workspace.ts",
+      "client/src/services/channelService.ts",
       "client/src/services/chatService.ts",
       "client/src/services/modelService.ts",
       "client/src/services/planService.ts",
@@ -1321,6 +1323,7 @@
       "client/src/stores/root-store/types.ts",
       "client/src/stores/use-cases/switch-worktree.ts",
       "client/src/stores/workStore.ts",
+      "client/src/types/channel.ts",
       "client/src/types/contextProtocol.ts",
       "client/src/types/events.ts",
       "client/src/types/identity.ts",
@@ -2475,8 +2478,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2026-12-08 R2-P2：PythonPluginAdapter 由 app/src/plugins/core 迁入 packages/plugins/src/plugins/core（端口注入 WorkerGuard），状态词汇出现点路径重定位",
-  "generatedAt": "2026-12-08T08:33:44.633Z",
+  "reason": "出站投递面板：client 侧展示 channel_delivery_traces.status 的合法投影（success/failed）；状态词汇已在状态机目录登记 channelDeliveryRecordStatus（P2），故收编基线",
+  "generatedAt": "2026-12-09T02:37:33.265Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

@@ -10,6 +10,8 @@ import type {
   ChannelForceReconnectResponse,
   MessageTracesResponse,
   MessageTraceHistoryResponse,
+  DeliveryTraceHistoryResponse,
+  DeliveryDeadLettersResponse,
 } from "../types";
 import { httpLegacy as http } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
@@ -118,6 +120,49 @@ export const channelService = {
     if (params.cursor) search.set("cursor", params.cursor);
     return http.get<MessageTraceHistoryResponse>(
       `${ENDPOINTS.channels.messagesTraceHistory}?${search.toString()}`,
+    );
+  },
+
+  /**
+   * 获取**出站**投递轨迹（出站监视 P2：终态 success/failed 落盘）
+   *
+   * @param params.fromMs 起始时间（epoch ms，含）
+   * @param params.cursor 下一页游标 `${startedAtMs}:${deliveryId}`
+   */
+  getDeliveryTraceHistory: async (params: {
+    fromMs?: number;
+    toMs?: number;
+    channel?: string;
+    status?: "success" | "failed";
+    limit?: number;
+    cursor?: string;
+  }): Promise<DeliveryTraceHistoryResponse> => {
+    const search = new URLSearchParams();
+    search.set("limit", String(params.limit ?? 100));
+    if (params.fromMs !== undefined) search.set("from", String(params.fromMs));
+    if (params.toMs !== undefined) search.set("to", String(params.toMs));
+    if (params.channel) search.set("channel", params.channel);
+    if (params.status) search.set("status", params.status);
+    if (params.cursor) search.set("cursor", params.cursor);
+    return http.get<DeliveryTraceHistoryResponse>(
+      `${ENDPOINTS.channels.deliveriesTraceHistory}?${search.toString()}`,
+    );
+  },
+
+  /** 获取**出站失败死信**列表（出站监视 P2：与轨迹同 deliveryId） */
+  getDeliveryDeadLetters: async (params: {
+    fromMs?: number;
+    toMs?: number;
+    channel?: string;
+    limit?: number;
+  }): Promise<DeliveryDeadLettersResponse> => {
+    const search = new URLSearchParams();
+    search.set("limit", String(params.limit ?? 100));
+    if (params.fromMs !== undefined) search.set("from", String(params.fromMs));
+    if (params.toMs !== undefined) search.set("to", String(params.toMs));
+    if (params.channel) search.set("channel", params.channel);
+    return http.get<DeliveryDeadLettersResponse>(
+      `${ENDPOINTS.channels.deliveriesDeadletters}?${search.toString()}`,
     );
   },
 

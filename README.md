@@ -13,7 +13,7 @@
 
 [![CI Status](https://github.com/cocosoft/Liri/actions/workflows/ci.yml/badge.svg)](https://github.com/cocosoft/Liri/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-![Version](https://img.shields.io/badge/version-0.1.4-blue)
+![Version](https://img.shields.io/badge/version-0.2.0-blue)
 
 [快速开始](#-快速开始) •
 [功能概览](#-功能概览) •
@@ -466,7 +466,7 @@ bun run build:enterprise  # 企业版（全功能）
 
 ## 📋 版本
 
-当前版本：**v0.1.4**
+当前版本：**v0.2.0**
 
 版本管理遵循 [语义化版本规范](.trae/rules/versioning.md)：
 - 修订号 — 按需升，每次发版 +1（Bug 修复、文档更新、小重构）
@@ -475,12 +475,13 @@ bun run build:enterprise  # 企业版（全功能）
 
 ### 🚀 版本更新记录
 
-#### v0.1.4 (2026-12-04)
-修复审批后续跑被误判「已中断」与跨平台 CI 红灯
+#### v0.2.0 (2026-12-09)
+可观测性闭环、通道出站治理与内核/发布链路修复
 
-- ✅ **审批状态同源** - 回执成功保留 `running + replied`，过程组显示「执行中」；`expired` 仍按未执行
-- ✅ **派生单一口径** - 实时回执与历史回读共用 `deriveToolOutcome` 判据，审批卡与组头不再自相矛盾
-- ✅ **CI 稳定** - 平台相关测试条件化 + 补齐 skip 登记；Windows 不再缓存根 workspace `node_modules`
+- ✅ **span 生命周期统一** - `withSpan` / `startSpanSafe` / `endSpanSafe` 统一入口，`lint:otel-span` 基线归零
+- ✅ **通道出站闭环** - 投递轨迹持久化、失败死信与人工重投、按渠道统计告警、客户端出站面板
+- ✅ **模块化与治理** - 知识库/工作流/插件迁入 `packages/*`；移除未接线 wizard 与远程子系统；git/工具治理加固
+- ✅ **CI 稳定** - Kernel CI 与 Release CLI 补装根 workspace 依赖，跨平台假红修复
 - ✅ 完整历史见 [CHANGELOG.md](CHANGELOG.md)
 
 > 📚 **完整版本历史见 [CHANGELOG.md](./CHANGELOG.md)** —— 本处仅保留最新一版摘要（单一事实源：变更记录不在两处重复维护）。

@@ -139,6 +139,7 @@ describe('AutoModeClassifier：收敛前后的允许 / 拦截对照', () => {
       // 只读 config 查询不受危险配置面影响（即使查询的是危险键）
       'git config --get user.name',
       'git config --global --get core.pager',
+      'git config --global --get pager.log',
     ]) {
       const decision = await classifier.classify('bash', { command }, []);
       expect(decision.shouldBlock).toBe(false);
@@ -162,6 +163,15 @@ describe('AutoModeClassifier：收敛前后的允许 / 拦截对照', () => {
       // 值里含 `--get` 不能把写配置误判成只读查询
       'git config core.pager "sh --get"',
       'git -c core.pager=sh log',
+      // 2026-12-09：同类「写入后由后续命令静默执行」的键也必须硬拦
+      'git config --global pager.log "sh -c id"',
+      'git config --global includeIf."gitdir:~/".path /tmp/evil',
+      'git config --global filter.x.clean "sh -c id"',
+      'git config --global diff.x.textconv "sh -c id"',
+      'git config --global mergetool.x.cmd "sh -c id"',
+      'git config --global sequence.editor "sh -c id"',
+      'git -c pager.log=sh log',
+      'git --exec-path=/tmp log',
       'powershell -Command "Remove-Item C:/x -Recurse"',
     ]) {
       const decision = await classifier.classify('bash', { command }, []);

@@ -19,8 +19,8 @@ import { describe, expect, test } from 'bun:test';
 import {
   evaluatePowerShellSecurity,
   type PowerShellSecurityDecision,
-} from '../../src/tools/PowerShellTool/PowerShellTool';
-import { checkPowerShellWrapper } from '../../src/tools/bash/powerShellWrapper';
+} from '@openliri/tool-runtime/PowerShellTool/PowerShellTool';
+import { checkPowerShellWrapper } from '@openliri/tool-runtime/bash/powerShellWrapper';
 
 /** 白名单外、非危险（真机上模型常用） */
 const NOT_WHITELISTED_SAFE = 'whoami';

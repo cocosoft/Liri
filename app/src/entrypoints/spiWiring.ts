@@ -617,12 +617,12 @@ export async function registerAllSpis(
       // P0（2026-12-07）：Windows 控制面完整性巡检 / 自愈（按需动态导入，避免启动图增长）
       inspectIntegrity: async () => {
         const { inspectWindowsIntegrityPosture } =
-          await import('@modules/tools/bash/bashWindowsSandbox');
+          await import('@openliri/tool-runtime/bash/bashWindowsSandbox');
         return inspectWindowsIntegrityPosture();
       },
       repairIntegrity: async () => {
         const { healWindowsIntegrityPosture } =
-          await import('@modules/tools/bash/bashWindowsSandbox');
+          await import('@openliri/tool-runtime/bash/bashWindowsSandbox');
         return healWindowsIntegrityPosture();
       },
     });
@@ -669,7 +669,7 @@ export async function registerAllSpis(
           await import('@openliri/infra/monitoring/logs/Logger');
         try {
           const { cleanupStaleWindowsBashGrants, healWindowsIntegrityPosture } =
-            await import('@modules/tools/bash/bashWindowsSandbox');
+            await import('@openliri/tool-runtime/bash/bashWindowsSandbox');
           const cleanup = await cleanupStaleWindowsBashGrants();
           if (cleanup.restored.length > 0 || cleanup.failures.length > 0) {
             getSandboxLogger('sandbox:posture').info(
@@ -743,7 +743,7 @@ export async function registerAllSpis(
           // R-11（2026-12-05）：把「控制面/项目根标签是否 Low」纳入围栏可见读数。
           try {
             const { inspectWindowsIntegrityPosture } =
-              await import('@modules/tools/bash/bashWindowsSandbox');
+              await import('@openliri/tool-runtime/bash/bashWindowsSandbox');
             return {
               ...base,
               windowsIntegrity: await inspectWindowsIntegrityPosture(),

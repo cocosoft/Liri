@@ -30,8 +30,8 @@
  * - 其余未知键仍拒绝且错误含允许参数清单（引导自纠）
  */
 import { describe, it, expect } from 'bun:test';
-import { validateGrepInput } from '../../../src/tools/GrepTool/schemas';
-import type { GrepInputType } from '../../../src/tools/GrepTool/schemas';
+import { validateGrepInput } from '@openliri/tool-workspace';
+import type { GrepInputType } from '@openliri/tool-workspace';
 
 function expectValidationError(fn: () => unknown, messagePart: string) {
   let threw = false;

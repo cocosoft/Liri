@@ -43,3 +43,10 @@ export type { FamilyMember } from './families/familyTool';
 export { createCronFamilyTool } from './families/CronFamilyTool';
 export { createSleepFamilyTool } from './families/SleepFamilyTool';
 export { createTaskListFamilyTool } from './families/TaskListFamilyTool';
+// 2026-12-09 工具层拆包扫尾（P1）：核心任务 / 通知工具下沉
+export {
+  TodoWriteTool,
+  createTodoWriteTool,
+} from './TodoWriteTool/TodoWriteTool';
+export * from './PushNotificationTool/PushNotificationTool';
+export * from './SubscribePRTool/SubscribePRTool';

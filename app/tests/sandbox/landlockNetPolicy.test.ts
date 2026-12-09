@@ -28,7 +28,7 @@ import type {
   LandlockPolicy,
 } from '@modules/sandbox/landlock/types';
 import type { SandboxPermissions } from '@modules/sandbox/SandboxTypes';
-import { buildBashLandlockPolicy } from '../../src/tools/bash/bashLandlockExec';
+import { buildBashLandlockPolicy } from '@openliri/tool-runtime/bash/bashLandlockExec';
 import { buildBunLandlockPolicy } from '@openliri/tool-code/CodeRunner/LinuxSandboxRunner';
 
 function policy(over: Partial<LandlockPolicy> = {}): LandlockPolicy {

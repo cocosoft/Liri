@@ -25,7 +25,11 @@ import { join, relative } from 'node:path';
 import { HARDCODED_PROMPT_EXEMPTIONS } from '../../scripts/lib/promptHardcodedExemptions';
 
 const APP_ROOT = join(import.meta.dir, '..', '..');
-const TOOLS_ROOT = join(APP_ROOT, 'src', 'tools');
+/** 2026-12-09 工具层拆包扫尾（P2）：文件域工具提示词已迁入 tool-workspace */
+const TOOL_ROOTS = [
+  join(APP_ROOT, 'src', 'tools'),
+  join(APP_ROOT, '..', 'packages', 'tool-workspace', 'src', 'tool-workspace'),
+];
 const GATE_SCRIPT = join(APP_ROOT, 'scripts', 'lint-prompt-hardcoded.ts');
 const CJK = /[\u4e00-\u9fa5]/;
 
@@ -45,7 +49,7 @@ function appRelative(full: string): string {
 
 describe('lint:prompt-hardcoded 豁免清单', () => {
   it('完备性：所有含中文的 prompt.ts 都已登记豁免', () => {
-    const unregistered = findPromptModules(TOOLS_ROOT)
+    const unregistered = TOOL_ROOTS.flatMap((root) => findPromptModules(root))
       .filter((full) => CJK.test(readFileSync(full, 'utf-8')))
       .map(appRelative)
       .filter((rel) => !HARDCODED_PROMPT_EXEMPTIONS.has(rel));

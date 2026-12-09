@@ -18,7 +18,7 @@ import { ToolDefinitionAdapter } from './utils/ToolDefinitionAdapter';
 import {
   applyAliasInputDefaults,
   findMissingRequiredParams,
-} from './utils/ToolUtils';
+} from '@openliri/tool-base/utils/ToolUtils';
 // 2026-10-27：参数 JSON 解析失败的保留键诊断（适配器写入，缺参分支读取后剥除）
 import {
   ARG_PARSE_ERROR_KEY,

@@ -17,8 +17,8 @@ import {
   summarizeToolScale,
   resolveToolReportedMs,
 } from '../../src/chat/services/ToolExecutionService.js';
-import { buildEmptyResultDiagnostic } from '../../src/tools/GrepTool/GrepTool.js';
-import { grepAsync } from '../../src/tools/GrepTool/grep.js';
+import { buildEmptyResultDiagnostic } from '@openliri/tool-workspace';
+import { grepAsync } from '@openliri/tool-workspace';
 
 describe('O3-1 压缩失败归因', () => {
   it('有 failure ⇒ reason=exception，文案带原始错误信息（修复前合并成一句，无法分辨）', () => {

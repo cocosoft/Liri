@@ -16,7 +16,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { BashTool } from '../../src/tools/bash/BashTool.js';
+import { BashTool } from '@openliri/tool-runtime/bash/BashTool';
 import { ToolExecutionStatus } from '../../src/tools/types/ToolResult';
 import { ApprovedCommandRegistry } from '@openliri/infra/permission/ApprovedCommandRegistry';
 import type { ToolUseContext } from '../../src/tools/types/Tool.js';

@@ -42,7 +42,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import {
   BashTool,
   resetGraySwitchWarningForTest,
-} from '../../src/tools/bash/BashTool.js';
+} from '@openliri/tool-runtime/bash/BashTool';
 import { ApprovedCommandRegistry } from '@openliri/infra/permission/ApprovedCommandRegistry';
 import type { BashSecurityAnalyzer } from '@openliri/infra/security/BashSecurityAnalyzer';
 import type { ToolUseContext } from '../../src/tools/types/Tool.js';

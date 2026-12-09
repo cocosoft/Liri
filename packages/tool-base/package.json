@@ -8,6 +8,10 @@
     ".": {
       "types": "./src/tool-base/index.ts",
       "import": "./src/tool-base/index.ts"
+    },
+    "./utils/*": {
+      "types": "./src/tool-base/utils/*.ts",
+      "import": "./src/tool-base/utils/*.ts"
     }
   },
   "scripts": {

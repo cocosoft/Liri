@@ -190,7 +190,7 @@ const READ_ONLY_BASES = READ_ONLY_BASE_COMMANDS;
   it('负向对照：bash 工具新增未登记的 requireApproval 出口 ⇒ exit 1 并点名', () => {
     const dir = fixture(
       `export const ask = { requireApproval: true };\n`,
-      'app/src/tools/bash/NewAsk.ts'
+      'packages/tool-runtime/src/tool-runtime/bash/NewAsk.ts'
     );
     const r = run(dir);
     expect(r.status).toBe(1);
@@ -198,7 +198,7 @@ const READ_ONLY_BASES = READ_ONLY_BASE_COMMANDS;
     expect(r.out).toContain('未登记审批终局预检');
   });
 
-  // 2026-11-28（11-26 盘点 §11.4③）：登记面扩到**全仓**（此前只扫 app/src/tools/bash/）
+  // 2026-11-28（11-26 盘点 §11.4③）：登记面扩到**全仓**（此前只扫 tool-runtime/bash/）
   it('负向对照：bash 之外新增未登记 ask 出口 ⇒ exit 1（全仓化）', () => {
     const dir = fixture(
       `export const ask = { requireApproval: true };\n`,
@@ -222,7 +222,7 @@ const READ_ONLY_BASES = READ_ONLY_BASE_COMMANDS;
   it('负向对照：BashTool 丢掉审批终局预检引用 ⇒ exit 1', () => {
     const dir = fixture(
       `export const execute = () => null;\n`,
-      'app/src/tools/bash/BashTool.ts'
+      'packages/tool-runtime/src/tool-runtime/bash/BashTool.ts'
     );
     const r = run(dir);
     expect(r.status).toBe(1);
@@ -232,7 +232,7 @@ const READ_ONLY_BASES = READ_ONLY_BASE_COMMANDS;
 
   it('负向对照：预检未委托 checkWhitelistAndSandbox ⇒ exit 1（预检与真实路径必须同源）', () => {
     const dir = fixtureFiles({
-      'app/src/tools/bash/bashSecurityGate.ts': [
+      'packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts': [
         'export const ask = { requireApproval: true };',
         'export function checkApprovalWouldBeBlocked() {',
         '  return null;',
@@ -247,14 +247,14 @@ const READ_ONLY_BASES = READ_ONLY_BASE_COMMANDS;
 
   it('合法形态：ask 出口已登记 + 预检委托真实硬拦截 ⇒ exit 0', () => {
     const dir = fixtureFiles({
-      'app/src/tools/bash/bashSecurityGate.ts': [
+      'packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts': [
         'export const ask = { requireApproval: true };',
         'export function checkApprovalWouldBeBlocked() {',
         '  return checkWhitelistAndSandbox();',
         '}',
         '',
       ].join('\n'),
-      'app/src/tools/bash/BashTool.ts': [
+      'packages/tool-runtime/src/tool-runtime/bash/BashTool.ts': [
         "import { checkApprovalWouldBeBlocked } from './bashSecurityGate';",
         'export class BashTool {',
         '  private runSecurityGates(params: { skipAskByPolicy: (b: unknown) => boolean }): string | null {',
@@ -306,14 +306,18 @@ const READ_ONLY_BASES = READ_ONLY_BASE_COMMANDS;
 
   it('合法形态：4 道 deny 门都在白名单之前 ⇒ exit 0', () => {
     const dir = fixtureFiles({
-      'app/src/tools/bash/BashTool.ts': bashToolWith(FULL_DENY),
+      'packages/tool-runtime/src/tool-runtime/bash/BashTool.ts':
+        bashToolWith(FULL_DENY),
     });
     expect(run(dir).status).toBe(0);
   });
 
   it('负向对照：白名单被挪到 deny 之前 ⇒ exit 1 并点名顺序', () => {
     const dir = fixtureFiles({
-      'app/src/tools/bash/BashTool.ts': bashToolWith(FULL_DENY, true),
+      'packages/tool-runtime/src/tool-runtime/bash/BashTool.ts': bashToolWith(
+        FULL_DENY,
+        true
+      ),
     });
     const r = run(dir);
     expect(r.status).toBe(1);
@@ -323,7 +327,7 @@ const READ_ONLY_BASES = READ_ONLY_BASE_COMMANDS;
 
   it('负向对照：缺少某道 deny 门 ⇒ exit 1（顺序不可验证，fail-closed）', () => {
     const dir = fixtureFiles({
-      'app/src/tools/bash/BashTool.ts': bashToolWith(
+      'packages/tool-runtime/src/tool-runtime/bash/BashTool.ts': bashToolWith(
         FULL_DENY.filter((c) => !c.startsWith('checkBashDangerousCommand'))
       ),
     });
@@ -334,7 +338,7 @@ const READ_ONLY_BASES = READ_ONLY_BASE_COMMANDS;
 
   it('负向对照：定位不到 runSecurityGates ⇒ exit 1（不得静默通过）', () => {
     const dir = fixtureFiles({
-      'app/src/tools/bash/BashTool.ts':
+      'packages/tool-runtime/src/tool-runtime/bash/BashTool.ts':
         "import { checkApprovalWouldBeBlocked } from './bashSecurityGate';\nexport const run = () => checkApprovalWouldBeBlocked();\n",
     });
     const r = run(dir);

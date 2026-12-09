@@ -14,7 +14,7 @@ import {
   judgeBashSandboxDegraded,
   reportBashSandboxDegradedOnce,
   resetBashSandboxDegradedReported,
-} from '../../src/tools/bash/bashSandboxDegraded';
+} from '@openliri/tool-runtime/bash/bashSandboxDegraded';
 
 beforeEach(() => {
   resetBashSandboxDegradedReported();

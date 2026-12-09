@@ -44,7 +44,7 @@ import { join } from 'node:path';
 import {
   execBashCommand,
   type LandlockHelperRunner,
-} from '../../src/tools/bash/bashLandlockExec.js';
+} from '@openliri/tool-runtime/bash/bashLandlockExec';
 import { buildLandlockArgv } from '@modules/sandbox/landlock/runWithLandlock';
 import { buildBunLandlockPolicy } from '@openliri/tool-code/CodeRunner/LinuxSandboxRunner';
 import {

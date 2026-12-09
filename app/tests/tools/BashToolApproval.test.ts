@@ -35,7 +35,7 @@ import { describe, it, expect, afterEach, spyOn } from 'bun:test';
 import { getLogger } from '@openliri/infra/monitoring';
 // 2026-11-26：本机是否真能写隔离（决定"内联代码是否由沙箱接管、不再弹卡"）
 import { isShellWriteIsolationEffective } from '@modules/sandbox';
-import { BashTool } from '../../src/tools/bash/BashTool.js';
+import { BashTool } from '@openliri/tool-runtime/bash/BashTool';
 import {
   ApprovedCommandRegistry,
   hashCommand,

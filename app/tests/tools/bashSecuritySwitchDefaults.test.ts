@@ -39,7 +39,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import {
   BashTool,
   resetGraySwitchWarningForTest,
-} from '../../src/tools/bash/BashTool.js';
+} from '@openliri/tool-runtime/bash/BashTool';
 import { ApprovedCommandRegistry } from '@openliri/infra/permission/ApprovedCommandRegistry';
 
 const ENV_A2 = 'FEATURE_BASH_APPROVED_REVALIDATE';

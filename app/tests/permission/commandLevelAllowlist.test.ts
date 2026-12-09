@@ -19,8 +19,8 @@ import {
   isRuleMatch,
   PermissionBehavior,
 } from '@openliri/infra/permission/types/PermissionRule';
-import { checkBashDangerousCommand } from '../../src/tools/bash/bashSecurityGate';
-import { isBaseCommandAllowed } from '../../src/tools/bash/bashCommandPolicy';
+import { checkBashDangerousCommand } from '@openliri/tool-runtime/bash/bashSecurityGate';
+import { isBaseCommandAllowed } from '@openliri/tool-runtime/bash/bashCommandPolicy';
 
 function allowRule(toolName: string, contentPattern: string) {
   return createPermissionRule({

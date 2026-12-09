@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import {
   buildMissingSegmentCandidateHint,
   checkPathAccessibility,
-} from '../../src/tools/utils/ToolUtils.js';
+} from '@openliri/tool-base/utils/ToolUtils';
 
 function makeTree(): string {
   const root = mkdtempSync(join(tmpdir(), 'liri-f7-'));

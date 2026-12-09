@@ -41,3 +41,12 @@ export {
   setNativeJsAstLoader,
   type NativeJsAstModule,
 } from './CodeRunner/staticValidation';
+// 2026-12-09 工具层拆包扫尾（P1）：核心代码分析工具下沉
+export {
+  CodeAnalysisTool,
+  createCodeAnalysisTool,
+} from './CodeAnalysisTool/CodeAnalysisTool';
+export {
+  CodeAnalysisOutputSchema,
+  CodeAnalysisInputSchema,
+} from './CodeAnalysisTool/schemas';

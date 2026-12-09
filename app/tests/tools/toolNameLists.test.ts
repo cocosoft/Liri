@@ -52,9 +52,11 @@ import {
 } from '@openliri/infra/constants/tools';
 // `tools/index.ts` 对外再导出的三个名字，**实际来源**是各工具的 prompt.ts
 // （直连源模块而非桶：桶会拉入 ToolFactory 等重图，本文件刻意保持轻量可单跑）
-import { FILE_WRITE_TOOL_NAME as BARREL_FILE_WRITE_TOOL_NAME } from '../../src/tools/FileWriteTool/prompt';
-import { FILE_EDIT_TOOL_NAME as BARREL_FILE_EDIT_TOOL_NAME } from '../../src/tools/FileEditTool/prompt';
-import { GREP_TOOL_NAME as BARREL_GREP_TOOL_NAME } from '../../src/tools/GrepTool/prompt';
+import {
+  FILE_WRITE_TOOL_NAME as BARREL_FILE_WRITE_TOOL_NAME,
+  FILE_EDIT_TOOL_NAME as BARREL_FILE_EDIT_TOOL_NAME,
+} from '@openliri/tool-workspace';
+import { GREP_TOOL_NAME as BARREL_GREP_TOOL_NAME } from '@openliri/tool-workspace';
 import {
   CODEX_GUIDANCE,
   GOOGLE_GUIDANCE,

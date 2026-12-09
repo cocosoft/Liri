@@ -14,11 +14,11 @@ import { describe, test, expect, afterEach } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { globAsync, glob } from '../../../src/tools/GlobTool/GlobTool';
+import { globAsync, glob } from '@openliri/tool-workspace';
 import {
   SKIP_DIRS,
   resolveSkipDirs,
-} from '../../../src/tools/utils/searchSkipDirs';
+} from '@openliri/tool-base/utils/searchSkipDirs';
 
 const created: string[] = [];
 

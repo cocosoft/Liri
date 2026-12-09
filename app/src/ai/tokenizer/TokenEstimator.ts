@@ -281,10 +281,13 @@ export function estimateMessagesTokens(
  * 让出事件循环（macrotask），避免长循环同步阻塞其他 I/O（SSE 心跳 / HTTP 请求）。
  * 2026-08-19 根因①修复：发送前对数百条消息的同步估算/构建曾实测阻塞事件循环 49s，
  * 期间心跳与请求全部卡死，前端把"后端正在处理"误判为"流式响应超时"。
+ *
+ * 2026-12-09 工具层拆包扫尾（P0-6）：实现已下沉
+ * `@openliri/infra/utils/eventLoop`（工具包不再依赖 `@modules/ai`）；
+ * 此处保留同名再导出，既有 `@modules/ai` 消费方零改动。
  */
-export function yieldToEventLoop(): Promise<void> {
-  return new Promise((resolve) => setImmediate(resolve));
-}
+import { yieldToEventLoop } from '@openliri/infra/utils/eventLoop';
+export { yieldToEventLoop };
 
 /**
  * 协作式消息列表 token 估算（异步，分批让出事件循环）

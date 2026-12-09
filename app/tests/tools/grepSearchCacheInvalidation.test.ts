@@ -12,8 +12,8 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { GrepTool } from '../../src/tools/GrepTool/GrepTool';
-import { FileWriteTool } from '../../src/tools/FileWriteTool/FileWriteTool';
+import { GrepTool } from '@openliri/tool-workspace';
+import { FileWriteTool } from '@openliri/tool-workspace';
 import type { ToolUseContext } from '../../src/tools/types/ToolUseContext';
 
 const dir = mkdtempSync(join(tmpdir(), 'grep-cache-invalidation-'));

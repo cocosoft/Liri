@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 
-import { explainPowerShellNotAllowed } from '../../src/tools/PowerShellTool/PowerShellTool';
+import { explainPowerShellNotAllowed } from '@openliri/tool-runtime/PowerShellTool/PowerShellTool';
 
 describe('[Environment] 只读方法白名单', () => {
   it('GetEnvironmentVariable ⇒ 允许', () => {

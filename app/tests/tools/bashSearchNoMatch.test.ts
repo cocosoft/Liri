@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import {
   hasExistingSearchFileTarget,
   isSearchNoMatch,
-} from '../../src/tools/bash/searchNoMatch';
+} from '@openliri/tool-runtime/bash/searchNoMatch';
 
 describe('isSearchNoMatch：检索无匹配判定', () => {
   it('真机形态（cmd 管道 + findstr 无匹配）⇒ true', () => {

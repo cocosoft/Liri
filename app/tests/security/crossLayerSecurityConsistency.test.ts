@@ -40,7 +40,10 @@
  */
 import { afterEach, describe, expect, it } from 'bun:test';
 // P1-5（2026-10-10）：`buildBashSpawnEnv` = bash 最终 env 的唯一构造点（把 `env 清洗 → 最终 spawn` 串入同一链）
-import { BashTool, buildBashSpawnEnv } from '../../src/tools/bash/BashTool.js';
+import {
+  BashTool,
+  buildBashSpawnEnv,
+} from '@openliri/tool-runtime/bash/BashTool';
 import {
   ApprovedCommandRegistry,
   hashCommand,
@@ -61,7 +64,7 @@ import type { ToolUseContext } from '../../src/tools/types/Tool.js';
 import {
   execBashCommand,
   type LandlockHelperRunner,
-} from '../../src/tools/bash/bashLandlockExec.js';
+} from '@openliri/tool-runtime/bash/bashLandlockExec';
 import {
   DEFAULT_LANDLOCK_CONFIG,
   type LandlockCapability,

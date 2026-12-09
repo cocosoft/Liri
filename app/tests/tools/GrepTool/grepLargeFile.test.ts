@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { grep, grepAsync } from '../../../src/tools/GrepTool/grep';
+import { grep, grepAsync } from '@openliri/tool-workspace';
 
 let tmpRoot: string;
 

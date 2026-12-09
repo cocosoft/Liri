@@ -18,11 +18,11 @@ import { describe, it, expect } from 'bun:test';
 import { findToolByName } from '../../src/tools/types/Tool';
 import type { Tool } from '../../src/tools/types/Tool';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
-import { TodoWriteTool } from '../../src/tools/TodoWriteTool/TodoWriteTool';
+import { TodoWriteTool } from '@openliri/tool-task/TodoWriteTool/TodoWriteTool';
 import { VideoGenerateTool } from '@openliri/tool-media';
-import { FileReadTool } from '../../src/tools/FileReadTool/FileReadTool';
-import { FileWriteTool } from '../../src/tools/FileWriteTool/FileWriteTool';
-import { FileEditTool } from '../../src/tools/FileEditTool/FileEditTool';
+import { FileReadTool } from '@openliri/tool-workspace';
+import { FileWriteTool } from '@openliri/tool-workspace';
+import { FileEditTool } from '@openliri/tool-workspace';
 
 /** 别名持有者（其别名与他人真实名相同 —— 即本次缺陷形态） */
 const ALIAS_HOLDER = {

@@ -45,7 +45,7 @@ import {
   type LandlockHelperResult,
   type LandlockHelperRunner,
   type PlainRunner,
-} from '../../src/tools/bash/bashLandlockExec.js';
+} from '@openliri/tool-runtime/bash/bashLandlockExec';
 import { DEFAULT_LANDLOCK_CONFIG } from '@modules/sandbox';
 import type { LandlockCapability, LandlockConfig } from '@modules/sandbox';
 

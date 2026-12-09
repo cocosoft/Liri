@@ -8,7 +8,7 @@
  * 旧 bash 回执把它打印成「退出码」并归 tool_error。本片钉住只认结构化 G1A_* 前缀。
  */
 import { describe, expect, it } from 'bun:test';
-import { isSandboxInitDeniedError } from '../../src/tools/bash/sandboxErrorAttribution';
+import { isSandboxInitDeniedError } from '@openliri/tool-runtime/bash/sandboxErrorAttribution';
 
 describe('isSandboxInitDeniedError', () => {
   it('G1A_* 错误码 ⇒ true（不解析文案）', () => {

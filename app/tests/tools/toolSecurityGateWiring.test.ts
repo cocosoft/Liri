@@ -19,8 +19,8 @@ import {
   checkBashDangerousCommand,
   checkInterpreterGuard,
   checkWhitelistAndSandbox,
-} from '../../src/tools/bash/bashSecurityGate.js';
-import { standardizeCommand } from '../../src/tools/bash/commandNormalization.js';
+} from '@openliri/tool-runtime/bash/bashSecurityGate';
+import { standardizeCommand } from '@openliri/tool-runtime/bash/commandNormalization';
 import { SandboxSecurityChecker } from '@modules/sandbox/SandboxSecurityChecker';
 import {
   buildSandboxWriteDeniedResult,
@@ -28,7 +28,7 @@ import {
   evaluatePowerShellSecurity,
   explainPowerShellNotAllowed,
   isPowerShellCommandAllowed,
-} from '../../src/tools/PowerShellTool/PowerShellTool.js';
+} from '@openliri/tool-runtime/PowerShellTool/PowerShellTool';
 import { BashSecurityAnalyzer } from '@openliri/infra/security/BashSecurityAnalyzer';
 import type {
   ApprovalScope,
@@ -300,7 +300,7 @@ describe('PowerShell allowlist：按语句动词判定', () => {
   // `$_.Line.Substring(…)` 全部因此失败），其余方法仍 fail-closed。
   it('§12.4-B：只读字符串方法放行（Substring/Trim/Split 链）', async () => {
     const { explainPowerShellNotAllowed } =
-      await import('../../src/tools/PowerShellTool/PowerShellTool.js');
+      await import('@openliri/tool-runtime/PowerShellTool/PowerShellTool');
     const command =
       "$f='a.md'; Select-String -Path $f -Pattern x | % { $_.Line.Substring(0,260).Trim() }";
     expect(explainPowerShellNotAllowed(command)).toBeNull();
@@ -327,7 +327,7 @@ describe('PowerShell allowlist：按语句动词判定', () => {
   // 2026-12-07（近期会话）：沙箱初始化提示让用户执行 icacls，模型在 powershell 里反复尝试。
   it('icacls 白名单拒绝 ⇒ 明示只能由用户执行', async () => {
     const { explainPowerShellNotAllowed } =
-      await import('../../src/tools/PowerShellTool/PowerShellTool.js');
+      await import('@openliri/tool-runtime/PowerShellTool/PowerShellTool');
     const why = explainPowerShellNotAllowed(
       'icacls "C:\\temp" /setintegritylevel (OI)(CI)Medium'
     );
@@ -359,7 +359,7 @@ describe('PowerShell allowlist：按语句动词判定', () => {
     );
     const src = readFileSync(
       new URL(
-        '../../src/tools/PowerShellTool/PowerShellTool.ts',
+        '../../../packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts',
         import.meta.url
       ),
       'utf8'
@@ -371,7 +371,7 @@ describe('PowerShell allowlist：按语句动词判定', () => {
   it('deny 分支带 failureKind=safety_blocked（与 bash 安全门同口径）', () => {
     const src = readFileSync(
       new URL(
-        '../../src/tools/PowerShellTool/PowerShellTool.ts',
+        '../../../packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts',
         import.meta.url
       ),
       'utf8'
@@ -381,7 +381,7 @@ describe('PowerShell allowlist：按语句动词判定', () => {
 
   it('§12.4-B：非白名单方法仍拒，且报文**点名**该方法', async () => {
     const { explainPowerShellNotAllowed } =
-      await import('../../src/tools/PowerShellTool/PowerShellTool.js');
+      await import('@openliri/tool-runtime/PowerShellTool/PowerShellTool');
     const cases: Array<[string, string]> = [
       ['(Get-Item a.md).Delete()', 'delete'],
       ["Get-Item a.md | % { $_.MoveTo('b.md') }", 'moveto'],
@@ -404,7 +404,7 @@ describe('PowerShell allowlist：按语句动词判定', () => {
   // 纯内存算术被误杀（真机 2 次）⇒ 补进只读方法白名单；有副作用的仍拒绝。
   it('DateTime 纯内存算术放行（AddHours/AddDays），IO 方法仍拒', async () => {
     const { explainPowerShellNotAllowed } =
-      await import('../../src/tools/PowerShellTool/PowerShellTool.js');
+      await import('@openliri/tool-runtime/PowerShellTool/PowerShellTool');
     for (const command of [
       "(Get-Date).AddHours(-8).ToString('yyyy-MM-dd HH:mm')",
       '(Get-Date).AddDays(-1)',
@@ -420,7 +420,7 @@ describe('PowerShell allowlist：按语句动词判定', () => {
 
   it('F4：动词不在白名单时，报文给出**命中的语句与动词**', async () => {
     const { explainPowerShellNotAllowed } =
-      await import('../../src/tools/PowerShellTool/PowerShellTool.js');
+      await import('@openliri/tool-runtime/PowerShellTool/PowerShellTool');
     const why = explainPowerShellNotAllowed(
       'Get-Content a.md; Set-Content b.md x'
     );

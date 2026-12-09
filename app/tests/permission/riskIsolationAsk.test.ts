@@ -29,7 +29,7 @@ import {
   resolvePermissionToolDeclaration,
   setPermissionToolResolver,
 } from '@openliri/infra/permission/manager/toolDeclarationResolver';
-import { BashTool } from '@modules/tools/bash/BashTool';
+import { BashTool } from '@openliri/tool-runtime/bash/BashTool';
 import {
   CodeRunnerTool,
   isCodeRunIsolationProvable,
@@ -174,7 +174,7 @@ describe('S6：执行类工具的自证能力位', () => {
     expect(typeof new BashTool().sandboxCoversAsk).toBe('function');
     expect(typeof new CodeRunnerTool().sandboxCoversAsk).toBe('function');
     const { PowerShellTool } =
-      await import('@modules/tools/PowerShellTool/PowerShellTool');
+      await import('@openliri/tool-runtime/PowerShellTool/PowerShellTool');
     const { REPLToolAdapter } = await import('@openliri/tool-code');
     const { NotebookToolAdapter } = await import('@openliri/tool-code');
     expect(typeof new PowerShellTool().sandboxCoversAsk).toBe('function');

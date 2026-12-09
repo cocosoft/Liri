@@ -13,11 +13,11 @@ import {
   getAllBuiltinToolLoaders,
   loadTools,
 } from '../../src/tools/utils/ToolManagerUtils';
-import { CodeAnalysisTool } from '../../src/tools/CodeAnalysisTool/CodeAnalysisTool';
-import { CodeAnalysisOutputSchema } from '../../src/tools/CodeAnalysisTool/schemas';
-import { GrepTool } from '../../src/tools/GrepTool/GrepTool';
-import { GrepOutputSchema } from '../../src/tools/GrepTool/schemas';
-import { FileEditTool } from '../../src/tools/FileEditTool/FileEditTool';
+import { CodeAnalysisTool } from '@openliri/tool-code/CodeAnalysisTool/CodeAnalysisTool';
+import { CodeAnalysisOutputSchema } from '@openliri/tool-code/CodeAnalysisTool/schemas';
+import { GrepTool } from '@openliri/tool-workspace';
+import { GrepOutputSchema } from '@openliri/tool-workspace';
+import { FileEditTool } from '@openliri/tool-workspace';
 import { WebFetchTool } from '@openliri/tool-web';
 import { WebSearchTool } from '@openliri/tool-web';
 import {
@@ -34,7 +34,7 @@ import { TaskOutputOutputSchema } from '@openliri/tool-task/TaskOutputTool/schem
 import { TaskOutputTool } from '@openliri/tool-task';
 import { TaskStopOutputSchema } from '@openliri/tool-task/TaskTool/schemas';
 import { TaskStopTool } from '@openliri/tool-task';
-import { ClipboardTool } from '../../src/tools/ClipboardTool/ClipboardTool';
+import { ClipboardTool } from '@openliri/tool-session/ClipboardTool/ClipboardTool';
 import { SleepTool } from '@openliri/tool-task';
 import { ToolSearchOutputSchema } from '../../src/tools/ToolSearchTool/schemas';
 import { ToolSearchTool } from '../../src/tools/ToolSearchTool/ToolSearchTool';
@@ -101,10 +101,10 @@ import { createPdfExtractTool } from '@openliri/tool-media/PdfExtractTool';
 import { createMediaDeleteTool } from '@openliri/tool-media/MediaDeleteTool';
 import { createMediaDeleteBatchTool } from '@openliri/tool-media/MediaDeleteBatchTool';
 import { NotebookToolAdapter } from '@openliri/tool-code';
-import { BriefTool } from '../../src/tools/BriefTool/BriefTool';
+import { BriefTool } from '@openliri/tool-session';
 import { FileConvertTool } from '@openliri/tool-office';
 import { SendMessageTool } from '@openliri/tool-session';
-import { GlobTool as SearchGlobTool } from '../../src/tools/search/GlobTool';
+import { GlobTool as SearchGlobTool } from '@openliri/tool-workspace';
 import { createKnowledgeSnapshotsTool } from '@openliri/knowledge/tools/KnowledgeSnapshotsTool';
 import type { Tool } from '../../src/tools/types/Tool';
 

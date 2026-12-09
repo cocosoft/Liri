@@ -16,7 +16,7 @@
 import { describe, expect, it } from 'bun:test';
 import type http from 'http';
 
-import { decideBashLandlockGate } from '@modules/tools/bash/bashLandlockExec';
+import { decideBashLandlockGate } from '@openliri/tool-runtime/bash/bashLandlockExec';
 
 import {
   handleGetSandboxProbe,

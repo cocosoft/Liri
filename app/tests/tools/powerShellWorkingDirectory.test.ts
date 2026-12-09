@@ -9,7 +9,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   PowerShellTool,
   resolvePowerShellWorkingDirectory,
-} from '../../src/tools/PowerShellTool/PowerShellTool';
+} from '@openliri/tool-runtime/PowerShellTool/PowerShellTool';
 import type { ToolUseContext } from '../../src/tools/types/ToolUseContext';
 
 describe('resolvePowerShellWorkingDirectory', () => {

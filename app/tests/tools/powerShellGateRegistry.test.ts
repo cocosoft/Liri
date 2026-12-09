@@ -19,10 +19,13 @@ import {
   PS_GATE_CODES,
   PS_GATE_ORDER,
   listPowerShellGateCodes,
-} from '../../src/tools/PowerShellTool/powerShellGateRegistry';
+} from '@openliri/tool-runtime/PowerShellTool/powerShellGateRegistry';
 
 const TOOL_SRC = readFileSync(
-  new URL('../../src/tools/PowerShellTool/PowerShellTool.ts', import.meta.url),
+  new URL(
+    '../../../packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts',
+    import.meta.url
+  ),
   'utf8'
 );
 

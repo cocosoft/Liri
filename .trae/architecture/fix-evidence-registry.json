@@ -40,7 +40,7 @@
       "code": [
         "packages/infra/src/security/bash/BashAST.ts",
         "packages/infra/src/permission/ApprovedCommandRegistry.ts",
-        "app/src/tools/bash/BashTool.ts"
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"
       ],
       "tests": [
         "app/tests/security/bashAstHardening.test.ts",
@@ -68,7 +68,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/bash/BashTool.ts"
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"
       ],
       "tests": [
         "app/tests/security/crossLayerSecurityConsistency.test.ts"
@@ -182,7 +182,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/bash/bashLandlockExec.ts"
+        "packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts"
       ],
       "tests": [
         "app/tests/sandbox/spawnPathRestrictions.test.ts",
@@ -407,7 +407,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/bash/BashTool.ts"
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"
       ],
       "tests": [
         "app/tests/security/crossLayerSecurityConsistency.test.ts"
@@ -1713,7 +1713,7 @@
       "code": [
         "packages/infra/src/permission/ApprovedCommandRegistry.ts",
         "packages/infra/src/permission/index.ts",
-        "app/src/tools/bash/BashTool.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
         "app/src/chat/services/ToolExecutionService.ts",
         "app/src/chat/ChatManager.ts",
         "app/src/infrastructure/http/handlers/inbox-handlers.ts"
@@ -1743,7 +1743,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/bash/BashTool.ts"
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"
       ],
       "tests": [
         "app/tests/tools/BashToolApproval.test.ts"
@@ -1798,7 +1798,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/bash/BashTool.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
         "packages/service/src/execution/ExecutionManager.ts",
         "app/src/chat/ChatManager.ts"
       ],
@@ -1826,8 +1826,8 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/bash/commandNormalization.ts",
-        "app/src/tools/bash/BashTool.ts"
+        "packages/tool-runtime/src/tool-runtime/bash/commandNormalization.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"
       ],
       "tests": [
         "app/tests/tools/commandNormalization.test.ts"
@@ -2412,10 +2412,10 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/bash/BashTool.ts",
-        "app/src/tools/bash/bashCommandPolicy.ts",
-        "app/src/tools/bash/bashOutputTruncate.ts",
-        "app/src/tools/bash/bashSecurityGate.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/bashCommandPolicy.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/bashOutputTruncate.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts",
         "app/src/tools/ToolFactory.ts",
         "app/src/tools/factories/kairosNotificationFactories.ts",
         "app/src/tools/factories/toolCreationGuard.ts",
@@ -5156,7 +5156,7 @@
         "app/src/commands/usagestats/usagestats.ts",
         "packages/tool-office/src/tool-office/DocGenerateTool.ts",
         "packages/tool-agent/src/tool-agent/RecallMemoryTool/RecallMemoryTool.ts",
-        "app/src/tools/SaveConversationTool/SaveConversationTool.ts",
+        "packages/tool-session/src/tool-session/SaveConversationTool/SaveConversationTool.ts",
         "app/src/ui/components/MessageBubble.tsx",
         "packages/infra/src/chronos/cron.ts",
         "app/src/commands/builtin/budget/Budget.ts",
@@ -5594,9 +5594,9 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/FileReadTool/FileReadTool.ts",
-        "app/src/tools/FileEditTool/FileEditTool.ts",
-        "app/src/tools/FileWriteTool/FileWriteTool.ts",
+        "packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts",
+        "packages/tool-workspace/src/tool-workspace/FileEditTool/FileEditTool.ts",
+        "packages/tool-workspace/src/tool-workspace/FileWriteTool/FileWriteTool.ts",
         "client/src/components/ChatArea/FileAttachmentBar.tsx",
         "client/src/components/ChatArea/ChatInput.tsx",
         "app/tests/constants/sameNameConstsB2.test.ts",
@@ -5607,7 +5607,7 @@
       ],
       "changelog": [],
       "reopenWhen": "① **3 组同值对**待裁定是否**合一**（本片统一按域消歧保留两处）：`FileEditTool` ⇄ `FileWriteTool`（各 `1 GiB`，文件编辑/写入上限）· `FileReadTool` ⇄ `constants/common.ts`（各 10 MiB）· `ChatInput` ⇄ `F…（全文见 archive/evidence-detail.jsonl#HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE）",
-      "notes": "**取证（CS06）**：`MAX_FILE_SIZE` ×6 —— `app/src/constants/common.ts:72` `export const MAX_FILE_SIZE = 10 * 1024 * 1024`（**零消费者 ⇒ 假真源**）· `app/src/tools/FileReadToo…（全文见 archive/evidence-detail.jsonl#HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE）"
+      "notes": "**取证（CS06）**：`MAX_FILE_SIZE` ×6 —— `app/src/constants/common.ts:72` `export const MAX_FILE_SIZE = 10 * 1024 * 1024`（**零消费者 ⇒ 假真源**）· `packages/tool-workspace/s…（全文见 archive/evidence-detail.jsonl#HARDCODE-SAME-NAME-CONSTS-B5-1-MAX-FILE-SIZE）"
     },
     {
       "id": "HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS",
@@ -5823,7 +5823,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/GlobTool/GlobTool.ts",
+        "packages/tool-workspace/src/tool-workspace/GlobTool/GlobTool.ts",
         "app/src/context/promptSections/builtinSections.ts",
         "app/src/infrastructure/http/handlers/project-artifact-handlers.ts",
         "packages/skills/src/skills/loaders/adapter/clawhub/ClawHubInstaller.ts",
@@ -6222,7 +6222,7 @@
       },
       "code": [
         "app/src/infrastructure/http/handlers/knowledge-handlers.ts",
-        "app/src/tools/FileReadTool/FileReadTool.ts",
+        "packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts",
         "app/tests/constants/sameNameConstsB2.test.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
       ],
@@ -6493,8 +6493,8 @@
       },
       "code": [
         "packages/service/src/services/agent/parseAgent.ts",
-        "app/src/tools/FileEditTool/prompt.ts",
-        "app/src/tools/FileWriteTool/prompt.ts",
+        "packages/tool-workspace/src/tool-workspace/FileEditTool/prompt.ts",
+        "packages/tool-workspace/src/tool-workspace/FileWriteTool/prompt.ts",
         "app/tests/constants/sameNameConstsB2.test.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
       ],
@@ -6732,8 +6732,8 @@
       },
       "code": [
         "packages/channels/src/channels/cache/MediaCache.ts",
-        "app/src/tools/BriefTool/attachments.ts",
-        "app/src/tools/FileReadTool/imageProcessor.ts",
+        "packages/tool-session/src/tool-session/BriefTool/attachments.ts",
+        "packages/tool-workspace/src/tool-workspace/FileReadTool/imageProcessor.ts",
         "app/tests/constants/sameNameConstsB2.test.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
       ],
@@ -8815,7 +8815,7 @@
       },
       "code": [
         "app/src/tools/toolNameCodec.ts",
-        "app/src/tools/GlobTool/GlobTool.ts",
+        "packages/tool-workspace/src/tool-workspace/GlobTool/GlobTool.ts",
         "app/src/chat/orchestrator/streamMessageWatermark.ts",
         "app/src/chat/orchestrator/streamMessageFlow.ts",
         "app/tests/tools/toolNameCodec.test.ts",
@@ -9927,7 +9927,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/FileWriteTool/FileWriteTool.ts",
+        "packages/tool-workspace/src/tool-workspace/FileWriteTool/FileWriteTool.ts",
         "packages/channels/src/channels/routing/outboundFileRouter.ts"
       ],
       "tests": [
@@ -10068,9 +10068,9 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/utils/searchSkipDirs.ts",
-        "app/src/tools/GrepTool/grep.ts",
-        "app/src/tools/GlobTool/GlobTool.ts"
+        "packages/tool-base/src/tool-base/utils/searchSkipDirs.ts",
+        "packages/tool-workspace/src/tool-workspace/GrepTool/grep.ts",
+        "packages/tool-workspace/src/tool-workspace/GlobTool/GlobTool.ts"
       ],
       "tests": [
         "app/tests/tools/GlobTool/searchSkipDirsRootScope.test.ts",
@@ -11032,7 +11032,7 @@
         "packages/sandbox/src/sandbox/landlock/types.ts",
         "packages/sandbox/src/sandbox/landlock/LandlockDetector.ts",
         "packages/sandbox/src/sandbox/landlock/runWithLandlock.ts",
-        "app/src/tools/bash/bashLandlockGap.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/bashLandlockGap.ts",
         "app/src/scripts/batch-test-v2.ts",
         "app/src/scripts/batch-test-v3.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
@@ -12631,7 +12631,7 @@
         "packages/sandbox/src/sandbox/darwin/index.ts",
         "packages/sandbox/src/sandbox/index.ts",
         "packages/sandbox/src/sandbox/landlock/config.ts",
-        "app/src/tools/bash/bashLandlockExec.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts",
         "packages/tool-code/src/tool-code/CodeRunner/MacOSSandboxRunner.ts",
         "packages/tool-code/src/tool-code/CodeRunner/LinuxSandboxRunner.ts"
       ],
@@ -12787,7 +12787,7 @@
         "packages/infra/src/utils/toolContract/ToolResult.ts",
         "packages/infra/src/permission/PermissionManager.ts",
         "app/src/chat/services/ToolExecutionService.ts",
-        "app/src/tools/bash/BashTool.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
         "app/src/chat/terminationOutput.ts",
         "app/src/chat/ReActToolLoop.ts",
         ".trae/specs/circuit-breaker-classification.md"
@@ -12933,15 +12933,15 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/utils/ToolUtils.ts",
-        "app/src/tools/bash/BashTool.ts",
-        "app/src/tools/PowerShellTool/PowerShellTool.ts"
+        "packages/tool-base/src/tool-base/utils/ToolUtils.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
+        "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"
       ],
       "tests": [
         "app/tests/tools/bashEmptyResult.test.ts"
       ],
       "changelog": [],
-      "reopenWhen": "若出现「命令确实产生了信息但被标记为空输出」「正常静默命令（mkdir 等）被当成异常」或「提示文案被模型原样复述」：回看 app/src/tools/utils/ToolUtils.ts 的 isEmptyOutput 与 EMPTY_OUTPUT_HINT；回滚 = revert f8fa942b0（全文见 archive/evidence-detail.jsonl#TOOL-EMPTY-RESULT-MARKER）",
+      "reopenWhen": "若出现「命令确实产生了信息但被标记为空输出」「正常静默命令（mkdir 等）被当成异常」或「提示文案被模型原样复述」：回看 packages/tool-base/src/tool-base/utils/ToolUtils.ts 的 isEmptyOutput 与 EMPTY_OUTPUT_HINT；回滚 = reve…（全文见 archive/evidence-detail.jsonl#TOOL-EMPTY-RESULT-MARKER）",
       "notes": "【根因】成功路径把 stdout+stderr 直接当正文；零输出时正文为空串 ⇒ 模型拿不到任何信息，却以为「命令跑过了、环境就是这样」，继续盲试下一条（长程任务失败窗口实证）。【改法】判定与文案收敛到 ToolUtils.isEmptyOutput / EMPTY_OUTPUT_HINT（stdout+stder…（全文见 archive/evidence-detail.jsonl#TOOL-EMPTY-RESULT-MARKER）"
     },
     {
@@ -13222,7 +13222,7 @@
       "code": [
         "packages/infra/src/security/compoundReadOnly.ts",
         "packages/infra/src/security/BashSecurityAnalyzer.ts",
-        "app/src/tools/bash/bashSecurityGate.ts"
+        "packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts"
       ],
       "tests": [
         "app/tests/security/compoundReadOnly.test.ts",
@@ -13275,7 +13275,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/PowerShellTool/PowerShellTool.ts"
+        "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"
       ],
       "tests": [
         "app/tests/tools/toolSecurityGateWiring.test.ts"
@@ -13328,7 +13328,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/utils/ToolUtils.ts"
+        "packages/tool-base/src/tool-base/utils/ToolUtils.ts"
       ],
       "tests": [
         "app/tests/tools/pathAccessibilityHint.test.ts"
@@ -13629,7 +13629,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/PowerShellTool/PowerShellTool.ts"
+        "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"
       ],
       "tests": [
         "app/tests/tools/toolSecurityGateWiring.test.ts"
@@ -13655,7 +13655,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/PowerShellTool/PowerShellTool.ts"
+        "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"
       ],
       "tests": [
         "app/tests/tools/toolSecurityGateWiring.test.ts"
@@ -13684,7 +13684,7 @@
         "packages/infra/src/permission/commandRulePolicy.ts",
         "packages/infra/src/permission/index.ts",
         "packages/infra/src/permission/PermissionManager.ts",
-        "app/src/tools/bash/bashSecurityGate.ts"
+        "packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts"
       ],
       "tests": [
         "app/tests/permission/commandRulePolicy.test.ts"
@@ -13710,11 +13710,11 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/GrepTool/grep.ts",
-        "app/src/tools/GrepTool/GrepTool.ts",
+        "packages/tool-workspace/src/tool-workspace/GrepTool/grep.ts",
+        "packages/tool-workspace/src/tool-workspace/GrepTool/GrepTool.ts",
         "packages/infra/src/security/compoundReadOnly.ts",
-        "app/src/tools/PowerShellTool/PowerShellTool.ts",
-        "app/src/tools/bash/bashSecurityGate.ts"
+        "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts"
       ],
       "tests": [
         "app/tests/tools/GrepTool/grepLargeFile.test.ts",
@@ -13744,7 +13744,7 @@
       },
       "code": [
         "app/src/chat/services/MessageService.ts",
-        "app/src/tools/PowerShellTool/PowerShellTool.ts"
+        "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"
       ],
       "tests": [
         "app/tests/chat/toolResultErrorDedup.test.ts",
@@ -13859,9 +13859,9 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/bash/powerShellWrapper.ts",
-        "app/src/tools/bash/bashSecurityGate.ts",
-        "app/src/tools/bash/BashTool.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/powerShellWrapper.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
         "packages/infra/src/security/BashSecurityAnalyzer.ts"
       ],
       "tests": [
@@ -14028,8 +14028,8 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/utils/ToolUtils.ts",
-        "app/src/tools/FileWriteTool/FileWriteTool.ts"
+        "packages/tool-base/src/tool-base/utils/ToolUtils.ts",
+        "packages/tool-workspace/src/tool-workspace/FileWriteTool/FileWriteTool.ts"
       ],
       "tests": [
         "app/tests/tools/fileWriteToolPath.test.ts"
@@ -14323,7 +14323,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/bash/BashTool.ts"
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"
       ],
       "tests": [],
       "changelog": [],
@@ -14480,9 +14480,9 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/PowerShellTool/PowerShellTool.ts",
-        "app/src/tools/bash/powerShellWrapper.ts",
-        "app/src/tools/bash/BashTool.ts"
+        "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/powerShellWrapper.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"
       ],
       "tests": [
         "app/tests/tools/powerShellTrustLevel.test.ts"
@@ -14881,9 +14881,9 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/search/GlobTool.ts",
-        "app/src/tools/GrepTool/GrepTool.ts",
-        "app/src/tools/FileReadTool/FileReadTool.ts"
+        "packages/tool-workspace/src/tool-workspace/search/GlobTool.ts",
+        "packages/tool-workspace/src/tool-workspace/GrepTool/GrepTool.ts",
+        "packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts"
       ],
       "tests": [
         "app/tests/tools/relativePathContextCwd.test.ts"
@@ -14940,9 +14940,9 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/GrepTool/GrepTool.ts",
-        "app/src/tools/FileWriteTool/FileWriteTool.ts",
-        "app/src/tools/FileEditTool/FileEditTool.ts"
+        "packages/tool-workspace/src/tool-workspace/GrepTool/GrepTool.ts",
+        "packages/tool-workspace/src/tool-workspace/FileWriteTool/FileWriteTool.ts",
+        "packages/tool-workspace/src/tool-workspace/FileEditTool/FileEditTool.ts"
       ],
       "tests": [
         "app/tests/tools/grepSearchCacheInvalidation.test.ts"
@@ -14999,7 +14999,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/FileReadTool/FileReadTool.ts"
+        "packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts"
       ],
       "tests": [
         "app/tests/tools/FileReadTool.test.ts"
@@ -15027,7 +15027,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/bash/bashOutputTruncate.ts"
+        "packages/tool-runtime/src/tool-runtime/bash/bashOutputTruncate.ts"
       ],
       "tests": [
         "app/tests/tools/bashOutputTruncate.test.ts"
@@ -15055,7 +15055,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/GrepTool/grep.ts"
+        "packages/tool-workspace/src/tool-workspace/GrepTool/grep.ts"
       ],
       "tests": [
         "app/tests/tools/GrepTool/grepMatchLineCap.test.ts"
@@ -17734,8 +17734,8 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/bash/listingNoMatch.ts",
-        "app/src/tools/bash/BashTool.ts"
+        "packages/tool-runtime/src/tool-runtime/bash/listingNoMatch.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"
       ],
       "tests": [
         "app/tests/tools/bashListingNoMatch.test.ts"
@@ -17761,8 +17761,8 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/bash/cmdBuiltinHint.ts",
-        "app/src/tools/bash/BashTool.ts"
+        "packages/tool-runtime/src/tool-runtime/bash/cmdBuiltinHint.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"
       ],
       "tests": [
         "app/tests/tools/cmdBuiltinHint.test.ts"
@@ -17906,7 +17906,7 @@
         "packages/infra/src/permission/ApprovedCommandRegistry.ts",
         "packages/infra/src/permission/PermissionChecker.ts",
         "packages/service/src/runtime/inboxApproval.ts",
-        "app/src/tools/bash/BashTool.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
         "app/src/chat/manager/toolApproval.ts"
       ],
       "tests": [
@@ -17963,10 +17963,10 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/bash/bashWindowsSandbox.ts",
-        "app/src/tools/bash/bashLandlockExec.ts",
-        "app/src/tools/PowerShellTool/powershellWindowsSandbox.ts",
-        "app/src/tools/PowerShellTool/PowerShellTool.ts"
+        "packages/tool-runtime/src/tool-runtime/bash/bashWindowsSandbox.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts",
+        "packages/tool-runtime/src/tool-runtime/PowerShellTool/powershellWindowsSandbox.ts",
+        "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts"
       ],
       "tests": [
         "app/tests/tools/bashWindowsSandbox.test.ts",
@@ -18076,8 +18076,8 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/PowerShellTool/powerShellGateRegistry.ts",
-        "app/src/tools/PowerShellTool/PowerShellTool.ts",
+        "packages/tool-runtime/src/tool-runtime/PowerShellTool/powerShellGateRegistry.ts",
+        "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts",
         "app/scripts/lint-tool-interception-reasons.ts"
       ],
       "tests": [
@@ -18180,7 +18180,7 @@
       },
       "code": [
         "packages/infra/src/permission/commandPatterns.ts",
-        "app/src/tools/bash/BashTool.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
         ".trae/rules/tool-governance.md"
       ],
       "tests": [
@@ -18272,8 +18272,8 @@
         "packages/infra/src/permission/manager/modeHandlers.ts",
         "packages/infra/src/permission/manager/toolDeclarationResolver.ts",
         "app/src/tools/ToolRegistry.ts",
-        "app/src/tools/bash/BashTool.ts",
-        "app/src/tools/PowerShellTool/PowerShellTool.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
+        "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts",
         "packages/tool-code/src/tool-code/adapters/NotebookToolAdapter.ts",
         "packages/tool-code/src/tool-code/adapters/REPLToolAdapter.ts",
         "packages/tool-code/src/tool-code/CodeRunner/CodeRunnerTool.ts"
@@ -18416,8 +18416,8 @@
       },
       "code": [
         "app/src/tools/utils/ToolLazyWrapper.ts",
-        "app/src/tools/bash/BashTool.ts",
-        "app/src/tools/PowerShellTool/PowerShellTool.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
+        "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts",
         "packages/infra/src/utils/toolContract/Tool.ts",
         "packages/infra/src/permission/PermissionChecker.ts"
       ],
@@ -18929,7 +18929,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/GrepTool/GrepTool.ts"
+        "packages/tool-workspace/src/tool-workspace/GrepTool/GrepTool.ts"
       ],
       "tests": [
         "app/tests/tools/GrepTool/grepFileSearchPath.test.ts"
@@ -19371,9 +19371,9 @@
       "code": [
         "app/src/chat/services/permissionGate.ts",
         "app/src/chat/services/ToolExecutionService.ts",
-        "app/src/tools/approvalPreviewRegistry.ts",
-        "app/src/tools/bash/approvalPreview.ts",
-        "app/src/tools/bash/BashTool.ts"
+        "packages/tool-runtime/src/tool-runtime/approvalPreviewRegistry.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/approvalPreview.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"
       ],
       "tests": [
         "app/tests/chat/permissionGateApprovalPreview.test.ts",
@@ -19546,7 +19546,7 @@
       },
       "code": [
         "packages/infra/src/utils/toolContract/ToolResult.ts",
-        "app/src/tools/FileReadTool/FileReadTool.ts",
+        "packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts",
         ".trae/architecture/invariant-registry.json",
         ".trae/architecture/invariants.md"
       ],
@@ -19721,9 +19721,9 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/bash/bashSecurityGate.ts",
-        "app/src/tools/bash/approvalPreview.ts",
-        "app/src/tools/bash/BashTool.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/approvalPreview.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
         "app/tests/tools/bashApprovalPreview.test.ts"
       ],
       "tests": [
@@ -20150,7 +20150,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/AskUserQuestionTool/AskUserQuestionTool.ts",
+        "packages/tool-session/src/tool-session/AskUserQuestionTool/AskUserQuestionTool.ts",
         "app/src/tools/toolVisibilityReport.ts",
         "app/src/tools/toolRiskClass.generated.ts",
         "app/scripts/gen-tool-governance.ts"
@@ -20697,8 +20697,8 @@
         "app/src/chat/evidenceBinding.ts",
         "app/src/chat/finalOutputValidation.ts",
         "app/src/chat/agentPreReasoning.ts",
-        "app/src/tools/bash/BashTool.ts",
-        "app/src/tools/bash/cmdBuiltinHint.ts"
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/cmdBuiltinHint.ts"
       ],
       "tests": [
         "app/tests/tasks/expectedArtifactsGate.test.ts",

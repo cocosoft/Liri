@@ -9,7 +9,7 @@ import {
   createToolResult,
 } from '@openliri/infra/utils/toolContract/ToolResult';
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
-import { ToolUtils } from '@modules/tools/utils/ToolUtils';
+import { ToolUtils } from '@openliri/tool-base/utils/ToolUtils';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:TimeTool:TimeTool');

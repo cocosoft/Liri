@@ -24,7 +24,7 @@ import {
   MAX_PROBE_SCRIPTS_PER_SESSION,
   resetProbeScriptBudgetForTest,
   scanScriptContent,
-} from '../../src/tools/bash/bashScriptSafety';
+} from '@openliri/tool-runtime/bash/bashScriptSafety';
 
 const approvalScope: ApprovalScope = {
   platform: process.platform,

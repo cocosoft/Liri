@@ -8,7 +8,7 @@
  * 本文件钉住 page/pageRange 的解析与越界行为（纯函数，不依赖 pdfjs）。
  */
 import { describe, expect, it } from 'bun:test';
-import { resolvePdfPageRange } from '../../src/tools/FileReadTool/FileReadTool';
+import { resolvePdfPageRange } from '@openliri/tool-workspace';
 
 describe('resolvePdfPageRange：PDF 页码/范围解析', () => {
   it('单页 page / pageRange', () => {

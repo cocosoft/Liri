@@ -17,7 +17,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { tryCoerceToolArgs } from './ToolArgCoercer.js';
 import type { ToolSchema } from './ToolArgCoercer.js';
-import { findMissingRequiredParams } from './utils/ToolUtils';
+import { findMissingRequiredParams } from '@openliri/tool-base/utils/ToolUtils';
 // F15/F16（2026-11-22）：统一超时 + 禁用工具 fail-closed（与 ToolRegistry 同源）
 import { getToolRegistry } from './ToolRegistry';
 import { runWithToolDeadline } from './utils/toolDeadline';

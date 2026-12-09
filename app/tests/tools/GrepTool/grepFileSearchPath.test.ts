@@ -12,10 +12,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import {
-  GrepTool,
-  buildMissingSearchPathHint,
-} from '../../../src/tools/GrepTool/GrepTool';
+import { GrepTool, buildMissingSearchPathHint } from '@openliri/tool-workspace';
 import type { ToolUseContext } from '../../../src/tools/types/ToolUseContext';
 
 const root = mkdtempSync(join(tmpdir(), 'grep-filepath-'));

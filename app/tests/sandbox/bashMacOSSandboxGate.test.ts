@@ -6,7 +6,7 @@
 // 重点锁「开启即真受限」：macOS 上能力不可用必须 refuse（不得降级为 plain），
 // 且 linux / 其他平台的原判据零变更（回归）。
 import { describe, expect, it } from 'bun:test';
-import { decideBashLandlockGate } from '../../src/tools/bash/bashLandlockExec';
+import { decideBashLandlockGate } from '@openliri/tool-runtime/bash/bashLandlockExec';
 import { buildSandboxExecArgv } from '@modules/sandbox/darwin/runWithSandboxExec';
 import type { LandlockConfig } from '@modules/sandbox/landlock/config';
 import type { LandlockCapability } from '@modules/sandbox/landlock/types';

@@ -19,9 +19,9 @@ import {
 } from '@openliri/infra/permission/types/RiskClass';
 import { deriveToolRiskClass } from '../../src/tools/toolRiskClass.js';
 import { PDFTool } from '@openliri/tool-office';
-import { FileReadTool } from '../../src/tools/FileReadTool/FileReadTool.js';
-import { FileWriteTool } from '../../src/tools/FileWriteTool/FileWriteTool.js';
-import { BashTool } from '../../src/tools/bash/BashTool.js';
+import { FileReadTool } from '@openliri/tool-workspace';
+import { FileWriteTool } from '@openliri/tool-workspace';
+import { BashTool } from '@openliri/tool-runtime/bash/BashTool';
 import { WebFetchTool } from '@openliri/tool-web';
 import { PermissionChecker } from '@openliri/infra/permission/PermissionChecker';
 import { RuleManager } from '@openliri/infra/permission/RuleManager';

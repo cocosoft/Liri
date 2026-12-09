@@ -30,8 +30,8 @@ import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
 import { writeFileSync, rmSync, mkdtempSync, statSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { readFile } from '../../src/tools/FileReadTool/FileReadTool';
-import { FileReadTool } from '../../src/tools/FileReadTool/FileReadTool';
+import { readFile } from '@openliri/tool-workspace';
+import { FileReadTool } from '@openliri/tool-workspace';
 import type { ToolUseContext } from '../../src/tools/types/ToolUseContext';
 
 describe('FileReadTool — 大文件分段读取（>10MiB）', () => {

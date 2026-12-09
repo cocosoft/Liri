@@ -19,13 +19,7 @@ import type { Tool } from '../types/Tool';
 import type { ToolProgressData } from '../types/ToolProgress';
 
 // ── 基础 / 文件 / 搜索 ──
-import { BashTool } from '../bash/BashTool';
-import { PowerShellTool } from '../PowerShellTool/PowerShellTool';
-import { FileReadTool } from '../FileReadTool/FileReadTool';
-import { FileWriteTool } from '../FileWriteTool/FileWriteTool';
-import { FileEditTool } from '../FileEditTool/FileEditTool';
-import { GrepTool } from '../GrepTool/GrepTool';
-import { GlobTool } from '../search/GlobTool';
+import { BashTool, PowerShellTool } from '@openliri/tool-runtime';
 // J 档（2026-11-23）：Web/检索域已下沉 `@openliri/tool-web`
 import { HttpProbeTool, WebFetchTool } from '@openliri/tool-web';
 import { WebSearchTool } from '@openliri/tool-web';
@@ -35,6 +29,7 @@ import {
   LSPToolAdapter,
   REPLToolAdapter,
   NotebookToolAdapter,
+  CodeAnalysisTool,
 } from '@openliri/tool-code';
 // ── 配置 / 任务 / 调度 ──
 // F 档（2026-11-22）：任务与调度域已下沉 `@openliri/tool-task`
@@ -47,8 +42,8 @@ import {
   TraceRecordingTool,
   TimeTool,
   PlanTool,
+  TodoWriteTool,
 } from '@openliri/tool-task';
-import { TodoWriteTool } from '../TodoWriteTool/TodoWriteTool';
 // ── Agent / Skill / 知识 ──
 // H 档（2026-11-23）：Agent/Skill/Knowledge/Memory 域已下沉 `@openliri/tool-agent`
 import {
@@ -58,9 +53,6 @@ import {
   KnowledgeSaveTool,
 } from '@openliri/tool-agent';
 // ── 交互 / 会话 / 桌面 ──
-import { AskUserQuestionTool } from '../AskUserQuestionTool/AskUserQuestionTool';
-import { BriefTool } from '../BriefTool/BriefTool';
-import { SaveConversationTool } from '../SaveConversationTool/SaveConversationTool';
 // E 档（2026-11-22）：会话与协作域已下沉 `@openliri/tool-session`
 import {
   SessionsTool,
@@ -72,16 +64,17 @@ import {
   TeamDeleteTool,
   ListPeersTool,
   TungstenTool,
+  AskUserQuestionTool,
+  ClipboardTool,
+  BriefTool,
+  SaveConversationTool,
 } from '@openliri/tool-session';
-import { ClipboardTool } from '../ClipboardTool/ClipboardTool';
 import {
   DocGenerateTool,
   createPDFTool,
   FileConvertTool,
 } from '@openliri/tool-office';
 import { CodeRunnerTool } from '@openliri/tool-code';
-// 2026-11-23：`code_analysis` 接线（默认关，受 CODE_ANALYSIS 门控；见 ToolManagerUtils）
-import { CodeAnalysisTool } from '../CodeAnalysisTool/CodeAnalysisTool';
 import { createComputerUseTool } from '@openliri/tool-desktop';
 // ── 网络 / 浏览器 / 计划 ──
 import { BrowserTool, BrowserVisionTool } from '@openliri/tool-browser';
@@ -96,6 +89,11 @@ import {
   CreateProjectTool,
   ReadProjectFileTool,
   WriteProjectFileTool,
+  FileReadTool,
+  FileWriteTool,
+  FileEditTool,
+  GrepTool,
+  GlobTool,
 } from '@openliri/tool-workspace';
 // ── 媒体 ──
 // A 档（2026-11-22）：模型面媒体编辑 / 分析工具已下沉 `@openliri/tool-media`

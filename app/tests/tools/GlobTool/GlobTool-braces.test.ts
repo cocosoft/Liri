@@ -8,7 +8,7 @@ import { describe, expect, test, afterAll } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { glob } from '../../../src/tools/GlobTool/GlobTool.js';
+import { glob } from '@openliri/tool-workspace';
 
 const sandbox = mkdtempSync(join(tmpdir(), 'glob-braces-test-'));
 const dir = join(sandbox, 'src');

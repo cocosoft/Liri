@@ -19,20 +19,26 @@ import { readFileSync } from 'node:fs';
 import {
   BashTool,
   resetGraySwitchWarningForTest,
-} from '../../src/tools/bash/BashTool.js';
+} from '@openliri/tool-runtime/bash/BashTool';
 import {
   isEmptyOutput,
   EMPTY_OUTPUT_HINT,
-} from '../../src/tools/utils/ToolUtils.js';
+} from '@openliri/tool-base/utils/ToolUtils';
 import { ApprovedCommandRegistry } from '@openliri/infra/permission/ApprovedCommandRegistry';
 import type { ToolUseContext } from '../../src/tools/types/Tool.js';
 
 const BASH_TOOL_SRC = readFileSync(
-  new URL('../../src/tools/bash/BashTool.ts', import.meta.url),
+  new URL(
+    '../../../packages/tool-runtime/src/tool-runtime/bash/BashTool.ts',
+    import.meta.url
+  ),
   'utf8'
 );
 const PWSH_TOOL_SRC = readFileSync(
-  new URL('../../src/tools/PowerShellTool/PowerShellTool.ts', import.meta.url),
+  new URL(
+    '../../../packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts',
+    import.meta.url
+  ),
   'utf8'
 );
 

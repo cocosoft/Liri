@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import {
   expandEnvVarsInPath,
   resolveFilePath,
-} from '../../src/tools/utils/ToolUtils';
+} from '@openliri/tool-base/utils/ToolUtils';
 
 const ORIGINAL_TEMP = process.env.TEMP;
 /** 跨平台确定值：`TEMP` 在 Linux/macOS 上缺省不存在（原用例直接读它 ⇒ 期望值成了 "undefined/x"） */

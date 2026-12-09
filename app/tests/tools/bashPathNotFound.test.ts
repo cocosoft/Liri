@@ -9,7 +9,7 @@
  * "目标确实没有"是事实查询的答案，不该计为工具失败（否则模型重复同一命令、逼近熔断）。
  */
 import { describe, it, expect } from 'bun:test';
-import { isPathNotFound } from '../../src/tools/bash/pathNotFound';
+import { isPathNotFound } from '@openliri/tool-runtime/bash/pathNotFound';
 
 describe('isPathNotFound：只读列举的"路径不存在"判定', () => {
   it('cmd 形态（File Not Found / 系统找不到）⇒ true', () => {

@@ -15,8 +15,8 @@ import {
   readCommandRulesConfig,
   type CommandRulesSettings,
 } from '@openliri/infra/permission/commandRulePolicy';
-import { checkAstAndAnalyzer } from '../../src/tools/bash/bashSecurityGate.js';
-import type { CommandAnalyzer } from '../../src/tools/bash/bashSecurityGate.js';
+import { checkAstAndAnalyzer } from '@openliri/tool-runtime/bash/bashSecurityGate';
+import type { CommandAnalyzer } from '@openliri/tool-runtime/bash/bashSecurityGate';
 import type {
   ApprovalScope,
   ApprovalSnapshot,

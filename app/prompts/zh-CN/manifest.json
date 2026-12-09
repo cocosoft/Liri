@@ -208,7 +208,7 @@
       "layer": "tools",
       "kind": "static",
       "locale": "zh-CN",
-      "source": "app/src/tools/FileEditTool/prompt.ts",
+      "source": "packages/tool-workspace/src/tool-workspace/FileEditTool/prompt.ts",
       "file": "tools/FileEditTool/getEditToolDescription.md",
       "sha256": "6a88f4921385604bba379ee79e776c65800d89b33f7188472dc192eac7cae308"
     },
@@ -217,7 +217,7 @@
       "layer": "tools",
       "kind": "static",
       "locale": "zh-CN",
-      "source": "app/src/tools/FileWriteTool/prompt.ts",
+      "source": "packages/tool-workspace/src/tool-workspace/FileWriteTool/prompt.ts",
       "file": "tools/FileWriteTool/getWriteToolDescription.md",
       "sha256": "f1fbd46aa899b467c116cddc93c7fa4c15898c8be2f76c161dbcc146f6e758a0"
     },
@@ -226,7 +226,7 @@
       "layer": "tools",
       "kind": "static",
       "locale": "zh-CN",
-      "source": "app/src/tools/GrepTool/prompt.ts",
+      "source": "packages/tool-workspace/src/tool-workspace/GrepTool/prompt.ts",
       "file": "tools/GrepTool/getDescription.md",
       "sha256": "fff68267df15763aecfc1d95853041213f33e32cf4b89fbe48877062bb8f3b53"
     }

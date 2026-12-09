@@ -943,7 +943,7 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
 
 - **事实源**：`app/scripts/lint-infra-boundary.ts` + `app/scripts/infraBoundaryCore.ts`；
   运行 `bun run lint:infra`（`ci` 链内，**阻断级**）。
-- ⚠️ **两套 R 号互不相干**：本文的 `R01–R15` 是**架构合规规则**（文档规则）；
+- ⚠️ **两套 R 号互不相干**：本文的 `R01–R16` 是**架构合规规则**（文档规则）；
   `lint:infra` 的 `R9–R28` 是**逐包边界检查项编号**（脚本内 `BoundaryRule` 联合类型）。
   两套都出现过 R9–R15，**禁止跨命名空间互相引用**；查某个包的边界结论请直接看脚本输出
   （形如 `--- R28 buddy 物理包边界（packages/buddy）（检查 N 处）---`）。
@@ -957,12 +957,24 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
 
 ---
 
+## R16 工具实现归属（MUST）
+
+### R16-001 [MUST] 工具实现必须下沉 `packages/tool-<domain>`
+
+- **判据**：`app/src/tools` 的一级子目录只能是**装配 / 执行基础设施白名单**，或**显式登记并带理由的例外**（当前仅 `ToolSearchTool`：registry-aware，依赖 live `ToolRegistry` / `toolVisibilityReport` / `toolCategories`）。
+- **事实源**：`scripts/lint-architecture.ts` → `APP_TOOL_INFRA_DIRS` / `APP_TOOL_EXCEPTION_DIRS` / `checkAppToolImplementationWhitelist`；由 `bun run lint:arch` 阻断。
+- **为什么**：A–J 档与 2026-12-09 的 P1–P4 已把全部工具实现下沉到 `packages/tool-*`；没有门禁时"新工具写回 `app/src/tools`"会再次形成半迁移（本仓已发生过一次）。
+- **修法**：新增工具落 `packages/tool-<domain>/src/tool-<domain>/<XxxTool>/`，注册仍留 app 的 `builtinToolRegistry`；确需留 app 的基础设施，同批加入白名单并写明理由。
+
+---
+
 ## 规则版本
 
 | 项目 | 值 |
 |------|-----|
-| 版本 | 1.7.0 |
+| 版本 | 1.8.0 |
 | 创建 | 2026-06-09 |
+| 更新 | 2026-12-09 — 新增 **R16-001 工具实现必须下沉 `packages/tool-<domain>`**（工具层拆包扫尾 P5；`lint:arch` 阻断级；`app/src/tools` 仅保留基础设施白名单 + `ToolSearchTool` 显式例外） |
 | 更新 | 2026-11-14 — 补「物理包边界门禁（R9–R28）」命名空间说明（与本文 R 号互不引用；事实源 `lint:infra`，当前 20 条 `lint:<pkg>`、`ci` 78 条）；订正 `evals` 与 `error/handleError` 的物理路径（迁包后分别在 `packages/evals` / `packages/infra`）；检查覆盖口径改为实测门禁数 |
 | 更新 | 2026-10-12 — 新增 **R09-006 状态机定义必须登记（编译期硬门禁，error）**（状态机规范管理方案 阶段 1.4；配套 `lint:arch` → R09-006 + 显式豁免清单 `scripts/state-machine-allowlist.json`；实测未登记枚举/状态数组 ⇒ 门禁红、构建阻断） |
 | 更新 | 2026-09-25 — 新增 **R14 错误级别声明与落盘一致性**（全表穷尽往返断言，`bun test tests/error/errorLogLevel.test.ts` 阻断级；背景见台账附带发现 12 与待办 ⑬） |

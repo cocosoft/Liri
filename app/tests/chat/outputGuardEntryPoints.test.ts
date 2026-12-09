@@ -21,7 +21,7 @@ import {
   resetOutputGuardRegistryForTest,
 } from '@openliri/infra/security/outputGuardRegistry';
 import { createSensitiveContentGuard } from '../../src/chat/outputGuards/sensitiveContentGuard';
-import { writeFile } from '../../src/tools/FileWriteTool/FileWriteTool';
+import { writeFile } from '@openliri/tool-workspace';
 import { MessageServiceImpl } from '../../src/chat/services/MessageService';
 
 /** 命中 `redactSecretsFully` 规则表的假密钥形态（固定假值，非真实凭据） */

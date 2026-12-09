@@ -17,15 +17,21 @@ import {
   COMMAND_GATES,
   COMMAND_GATE_ORDER,
   listCommandGateReasons,
-} from '../../src/tools/bash/commandGateRegistry';
-import type { CommandGateId } from '../../src/tools/bash/commandGateRegistry';
+} from '@openliri/tool-runtime/bash/commandGateRegistry';
+import type { CommandGateId } from '@openliri/tool-runtime/bash/commandGateRegistry';
 
 const read = (rel: string): string =>
   readFileSync(new URL(rel, import.meta.url), 'utf8');
 
-const BASH_TOOL = read('../../src/tools/bash/BashTool.ts');
-const GATE_SRC = read('../../src/tools/bash/bashSecurityGate.ts');
-const PSW_SRC = read('../../src/tools/bash/powerShellWrapper.ts');
+const BASH_TOOL = read(
+  '../../../packages/tool-runtime/src/tool-runtime/bash/BashTool.ts'
+);
+const GATE_SRC = read(
+  '../../../packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts'
+);
+const PSW_SRC = read(
+  '../../../packages/tool-runtime/src/tool-runtime/bash/powerShellWrapper.ts'
+);
 
 /** BashTool 里各门调用点的锚点（顺序即执行顺序）
  *

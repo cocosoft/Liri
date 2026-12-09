@@ -174,28 +174,53 @@ function pickPromptTexts(
   return found.sort((a, b) => (a.exportName < b.exportName ? -1 : 1));
 }
 
-/** 采集全部工具提示词（3 个 `prompt.ts`，按导出逐个成文） */
+/**
+ * 已迁包的工具提示词根（2026-12-09 工具层拆包扫尾 P2）。
+ *
+ * `grep` / `file_write` / `file_edit` 的 `prompt.ts` 已随工具迁入
+ * `packages/tool-workspace`；导出面（id / 文件名）保持不变，仅 `source` 前缀变化。
+ */
+const PACKAGED_TOOL_PROMPT_ROOTS: ReadonlyArray<{
+  root: string;
+  label: string;
+}> = [
+  {
+    root: resolve(
+      import.meta.dir,
+      '../../../packages/tool-workspace/src/tool-workspace'
+    ),
+    label: 'packages/tool-workspace/src/tool-workspace',
+  },
+];
+
+/** 采集全部工具提示词（app 与已迁包的工具 `prompt.ts`，按导出逐个成文） */
 export async function collectToolPrompts(
   toolsRoot: string = resolve(import.meta.dir, '../../src/tools')
 ): Promise<ToolPromptExport[]> {
   const out: ToolPromptExport[] = [];
+  const roots = [
+    { root: toolsRoot, label: 'app/src/tools' },
+    ...PACKAGED_TOOL_PROMPT_ROOTS.filter((entry) => existsSync(entry.root)),
+  ];
 
-  for (const dir of listToolPromptDirs(toolsRoot)) {
-    const abs = join(toolsRoot, dir, 'prompt.ts');
-    const mod = (await import(pathToFileURL(abs).href)) as Record<
-      string,
-      unknown
-    >;
-    for (const { exportName, text } of pickPromptTexts(mod)) {
-      out.push({
-        id: `tool:${dir}/${exportName}`,
-        dir,
-        exportName,
-        source: `app/src/tools/${dir}/prompt.ts`,
-        file: `tools/${dir}/${exportName}.md`,
-        text,
-        sha256: sha256(text),
-      });
+  for (const { root, label } of roots) {
+    for (const dir of listToolPromptDirs(root)) {
+      const abs = join(root, dir, 'prompt.ts');
+      const mod = (await import(pathToFileURL(abs).href)) as Record<
+        string,
+        unknown
+      >;
+      for (const { exportName, text } of pickPromptTexts(mod)) {
+        out.push({
+          id: `tool:${dir}/${exportName}`,
+          dir,
+          exportName,
+          source: `${label}/${dir}/prompt.ts`,
+          file: `tools/${dir}/${exportName}.md`,
+          text,
+          sha256: sha256(text),
+        });
+      }
     }
   }
 

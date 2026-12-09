@@ -10,7 +10,7 @@
  * `❌ 终端命令 — cd /d "C:\Users\csdnc\Documents\LiriProj..."` 即此形态。
  */
 import { describe, it, expect } from 'bun:test';
-import { preprocessWindowsCommand } from '../../src/tools/bash/commandNormalization.js';
+import { preprocessWindowsCommand } from '@openliri/tool-runtime/bash/commandNormalization';
 
 const hasUnixRootWarning = (cmd: string): boolean =>
   preprocessWindowsCommand(cmd).warnings.some((w) =>

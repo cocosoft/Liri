@@ -39,7 +39,7 @@ import {
 } from '@modules/sandbox/SandboxTypes';
 import { DOCKER_CONFIG_KEYS } from '@modules/sandbox/docker/index';
 import { globalWorkspaceManager } from '@modules/sandbox/WorkspaceManager';
-import { FileWriteTool } from '../../src/tools/FileWriteTool/FileWriteTool.js';
+import { FileWriteTool } from '@openliri/tool-workspace';
 
 function config(overrides: Partial<SandboxConfig> = {}): SandboxConfig {
   return {

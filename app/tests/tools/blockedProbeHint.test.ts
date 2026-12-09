@@ -12,7 +12,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   appendReadOnlyProbeHint,
   buildReadOnlyProbeHint,
-} from '../../src/tools/bash/blockedProbeHint.js';
+} from '@openliri/tool-runtime/bash/blockedProbeHint';
 
 describe('P2-2：只读探测的识别与提示', () => {
   it.each([

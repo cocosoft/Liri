@@ -15,7 +15,7 @@ import {
   type ToolRoundResults,
 } from '../../src/chat/toolResultPostProcess.js';
 import type { ToolCallEntry } from '@modules/query/ReActLoop.js';
-import { standardizeCommand } from '../../src/tools/bash/commandNormalization.js';
+import { standardizeCommand } from '@openliri/tool-runtime/bash/commandNormalization';
 
 const POST_PROCESS_SRC = readFileSync(
   new URL('../../src/chat/toolResultPostProcess.ts', import.meta.url),
@@ -47,7 +47,10 @@ const TOOL_LOOP_SRC = readFileSync(
   'utf8'
 );
 const BASH_TOOL_SRC = readFileSync(
-  new URL('../../src/tools/bash/BashTool.ts', import.meta.url),
+  new URL(
+    '../../../packages/tool-runtime/src/tool-runtime/bash/BashTool.ts',
+    import.meta.url
+  ),
   'utf8'
 );
 const AGENT_TOOL_SRC = readFileSync(

@@ -8,6 +8,10 @@
     ".": {
       "types": "./src/tool-runtime/index.ts",
       "import": "./src/tool-runtime/index.ts"
+    },
+    "./*": {
+      "types": "./src/tool-runtime/*.ts",
+      "import": "./src/tool-runtime/*.ts"
     }
   },
   "scripts": {

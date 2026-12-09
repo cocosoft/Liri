@@ -251,7 +251,8 @@ async function routeChannelMessageInner(
       'rejected',
       validation.errorCode || 'INVALID_FRAME'
     );
-    otel.endSpan(routeSpan);
+    routeSpan.setAttribute('channel.outcome', 'rejected');
+    otel.endSpan(routeSpan, SpanStatusCode.ERROR);
     return {
       valid: false,
       errorCode: validation.errorCode || 'INVALID_FRAME',
@@ -283,7 +284,8 @@ async function routeChannelMessageInner(
         authResult.reason
       );
       messageTraceBuffer.finish(traceId, 'rejected', 'UNAUTHORIZED');
-      otel.endSpan(routeSpan);
+      routeSpan.setAttribute('channel.outcome', 'rejected');
+      otel.endSpan(routeSpan, SpanStatusCode.ERROR);
       return {
         valid: false,
         errorCode: 'UNAUTHORIZED',
@@ -310,6 +312,8 @@ async function routeChannelMessageInner(
     recordMessageRejected('duplicate', channelName);
     messageTraceBuffer.addStage(traceId, 'dedup', 'skip', 'duplicate');
     messageTraceBuffer.finish(traceId, 'rejected', 'duplicate');
+    // 去重/在飞属于**正常跳过**，不应标 ERROR（否则 OTel 错误率失真）
+    routeSpan.setAttribute('channel.outcome', 'skipped');
     otel.endSpan(routeSpan);
     return { valid: true, response: 'duplicate_skipped' };
   }
@@ -321,6 +325,7 @@ async function routeChannelMessageInner(
     recordMessageRejected('inflight', channelName);
     messageTraceBuffer.addStage(traceId, 'dedup', 'skip', 'inflight');
     messageTraceBuffer.finish(traceId, 'rejected', 'inflight');
+    routeSpan.setAttribute('channel.outcome', 'skipped');
     otel.endSpan(routeSpan);
     return { valid: true, response: 'inflight_skipped' };
   }
@@ -328,6 +333,7 @@ async function routeChannelMessageInner(
     recordMessageRejected('INVALID_ID', channelName);
     messageTraceBuffer.addStage(traceId, 'dedup', 'skip', 'invalid');
     messageTraceBuffer.finish(traceId, 'rejected', 'INVALID_ID');
+    routeSpan.setAttribute('channel.outcome', 'skipped');
     otel.endSpan(routeSpan);
     return { valid: false, errorCode: 'INVALID_ID' };
   }
@@ -355,6 +361,7 @@ async function routeChannelMessageInner(
       recordMessageRejected('content_dedup', channelName);
       messageTraceBuffer.addStage(traceId, 'dedup', 'skip', 'content_dedup');
       messageTraceBuffer.finish(traceId, 'rejected', 'content_dedup');
+      routeSpan.setAttribute('channel.outcome', 'skipped');
       otel.endSpan(routeSpan);
       return { valid: true, response: 'duplicate_skipped' };
     }
@@ -397,7 +404,8 @@ async function routeChannelMessageInner(
           'resolve_failed'
         );
         messageTraceBuffer.finish(traceId, 'fail', 'QUESTION_RESOLVE_FAILED');
-        otel.endSpan(routeSpan);
+        routeSpan.setAttribute('channel.outcome', 'failed');
+        otel.endSpan(routeSpan, SpanStatusCode.ERROR);
         return {
           valid: false,
           errorCode: 'QUESTION_RESOLVE_FAILED',
@@ -438,7 +446,8 @@ async function routeChannelMessageInner(
     recordMessageRejected('RATE_LIMITED', channelName);
     messageTraceBuffer.addStage(traceId, 'rate_limit', 'fail', 'RATE_LIMITED');
     messageTraceBuffer.finish(traceId, 'rejected', 'RATE_LIMITED');
-    otel.endSpan(routeSpan);
+    routeSpan.setAttribute('channel.outcome', 'rejected');
+    otel.endSpan(routeSpan, SpanStatusCode.ERROR);
     return {
       valid: false,
       errorCode: 'RATE_LIMITED',
@@ -483,7 +492,8 @@ async function routeChannelMessageInner(
           decision.reason
         );
         messageTraceBuffer.finish(traceId, 'rejected', 'INGEST_FUNNEL');
-        otel.endSpan(routeSpan);
+        routeSpan.setAttribute('channel.outcome', 'rejected');
+        otel.endSpan(routeSpan, SpanStatusCode.ERROR);
         return { valid: true, response: 'filtered_by_funnel' };
       }
       if (shadow) {
@@ -972,7 +982,8 @@ async function routeChannelMessageInner(
       recordMessageRejected('SESSION_BUSY', channelName);
       recordMessageProcessing(channelName, Date.now() - processingStartMs);
       messageTraceBuffer.finish(traceId, 'fail', 'SESSION_BUSY');
-      otel.endSpan(routeSpan);
+      routeSpan.setAttribute('channel.outcome', 'failed');
+      otel.endSpan(routeSpan, SpanStatusCode.ERROR);
       if (onOutbound) {
         try {
           await onOutbound(
@@ -1023,7 +1034,8 @@ async function routeChannelMessageInner(
       recordMessageRejected(failure.errorCode, channelName);
       recordMessageProcessing(channelName, Date.now() - processingStartMs);
       messageTraceBuffer.finish(traceId, 'fail', failure.errorCode);
-      otel.endSpan(routeSpan);
+      routeSpan.setAttribute('channel.outcome', 'failed');
+      otel.endSpan(routeSpan, SpanStatusCode.ERROR);
       // 兜底出站（2026-08-20 QQ 空响应事故）：LLM 错误时用户侧不能沉默。
       // 此前仅返回 errorCode，上层（setupChannels）只记日志不出站 → 用户
       // 长时间无任何反馈。降级文案走被动回复通道，失败不掩盖原错误。
@@ -1064,7 +1076,8 @@ async function routeChannelMessageInner(
       recordMessageRejected('EMPTY_LLM_RESPONSE', channelName);
       recordMessageProcessing(channelName, Date.now() - processingStartMs);
       messageTraceBuffer.finish(traceId, 'fail', 'EMPTY_LLM_RESPONSE');
-      otel.endSpan(routeSpan);
+      routeSpan.setAttribute('channel.outcome', 'failed');
+      otel.endSpan(routeSpan, SpanStatusCode.ERROR);
       if (onOutbound) {
         try {
           await onOutbound(
@@ -1196,7 +1209,8 @@ async function routeChannelMessageInner(
       error instanceof Error ? error : new Error(String(error))
     );
     recordMessageProcessing(channelName, Date.now() - processingStartMs);
-    otel.endSpan(routeSpan);
+    routeSpan.setAttribute('channel.outcome', 'failed');
+    otel.endSpan(routeSpan, SpanStatusCode.ERROR);
     await handleError(error, {
       module: 'channels:routing',
       action: 'routeChannelMessage',

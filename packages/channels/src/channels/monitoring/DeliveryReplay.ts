@@ -34,6 +34,8 @@ import type { DeliveryContent } from '../DeliveryRouter';
 import { DeliveryTarget } from '../DeliveryTarget';
 import type { ChannelId } from '../types/IChannel';
 import type { InteractiveCard } from '../types/IChannel';
+import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
+import { SpanStatusCode } from '@opentelemetry/api';
 import {
   getDeliveryTraceStore,
   resolveReplayability,
@@ -93,9 +95,31 @@ export async function replayDeadLetter(
   store: DeliveryTraceStore = getDeliveryTraceStore(),
   now: () => number = () => Date.now()
 ): Promise<DeliveryReplayOutcome> {
+  // 2026-12-09：重投是新写操作，补 OTel span（此前完全不可观测）。
+  const otel = getOTelTracing();
+  const span = otel.startSpan('delivery.replay', {
+    'delivery.id': deliveryId,
+  });
+  const done = (
+    status: SpanStatusCode,
+    resultCode: string,
+    message?: string
+  ): void => {
+    span.setAttribute('delivery.replay.result', resultCode);
+    if (message) {
+      span.setAttribute('delivery.replay.error', message.slice(0, 200));
+    }
+    otel.endSpan(span, status);
+  };
+
   const trace = await store.findTrace(deliveryId);
   if (!trace) {
+    done(SpanStatusCode.ERROR, 'not_found');
     return failure('not_found', '死信不存在（可能已按保留策略清理）');
+  }
+  span.setAttribute('delivery.channel', trace.channel);
+  if (trace.ownerKey) {
+    span.setAttribute('delivery.tenant', trace.ownerKey);
   }
 
   const replayedAtMs = await store.getReplayTime(deliveryId);
@@ -107,6 +131,8 @@ export async function replayDeadLetter(
     ambiguous: payloadInfo?.ambiguous ?? false,
   });
   if (!replayability.replayable) {
+    const reason = replayability.reason ?? 'no_payload';
+    done(SpanStatusCode.OK, reason);
     switch (replayability.reason) {
       case 'already_replayed':
         return failure('already_replayed', '该死信已重投，请勿重复操作');
@@ -127,6 +153,7 @@ export async function replayDeadLetter(
   // 原子占位：并发/重复请求只有第一个能进入发送
   const claimedAtMs = now();
   if (!(await store.claimReplay(deliveryId, claimedAtMs))) {
+    done(SpanStatusCode.OK, 'in_progress');
     return failure('in_progress', '该死信正在重投中或已重投');
   }
 
@@ -143,14 +170,18 @@ export async function replayDeadLetter(
 
     if (!result.success) {
       await store.releaseReplay(deliveryId);
+      done(SpanStatusCode.ERROR, 'send_failed', result.error ?? undefined);
       return failure('send_failed', result.error ?? '重投发送失败');
     }
 
     const replayedAt = now();
     await store.completeReplay(deliveryId, replayedAt);
+    span.setAttribute('delivery.replay.replayed_at', replayedAt);
+    done(SpanStatusCode.OK, 'replayed');
     return { ok: true, replayedAtMs: replayedAt };
   } catch (err) {
     await store.releaseReplay(deliveryId);
+    done(SpanStatusCode.ERROR, 'send_failed', String(err));
     return failure('send_failed', String(err));
   }
 }

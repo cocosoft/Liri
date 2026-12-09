@@ -7,6 +7,7 @@
  * 统一包装器必须：成功/异常都结束 span；异常原样重抛；不泄漏 activeSpans。
  */
 import { describe, expect, it } from 'bun:test';
+import { INVALID_SPAN_CONTEXT } from '@opentelemetry/api';
 import {
   getOTelTracing,
   OTelTracing,
@@ -75,5 +76,35 @@ describe('OTelTracing activeSpans 容量与存活审计（P0-2）', () => {
 
     tracing.endSpan(span);
     expect(tracing.auditStaleSpans(Date.now() + 2000)).toBe(0);
+  });
+});
+
+describe('OTelTracing.startSpanOrNoop（结构性长生命周期 span）', () => {
+  function makeTracing(): OTelTracing {
+    return new OTelTracing({
+      serviceName: 'test-or-noop',
+      serviceVersion: '1',
+      staleAuditIntervalMs: 0,
+    });
+  }
+
+  it('正常路径：返回可安全结束的 span', () => {
+    const tracing = makeTracing();
+    const span = tracing.startSpanOrNoop('test.orNoop.ok');
+
+    expect(span).toBeDefined();
+    expect(() => span.end()).not.toThrow();
+  });
+
+  it('降级路径：startSpanSafe 返回 undefined ⇒ 返回非录制 span（全零 traceId）', () => {
+    const tracing = makeTracing();
+    tracing.startSpanSafe = () => undefined;
+
+    const span = tracing.startSpanOrNoop('test.orNoop.fallback');
+
+    expect(span).toBeDefined();
+    expect(span.spanContext().traceId).toBe(INVALID_SPAN_CONTEXT.traceId);
+    expect(() => span.end()).not.toThrow();
+    expect(tracing.getActiveSpanCount()).toBe(0);
   });
 });

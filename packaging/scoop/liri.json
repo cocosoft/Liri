@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/ScoopInstaller/Scoop/master/schema.json",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "Liri — AI 私人助手（CLI）",
   "homepage": "https://openliri.com",
   "license": "MIT",
@@ -9,9 +9,9 @@
   ],
   "architecture": {
     "64bit": {
-      "url": "https://github.com/openliri/Liri/releases/download/v0.1.4/liri-cli-0.1.4.tgz",
+      "url": "https://github.com/openliri/Liri/releases/download/v0.2.0/liri-cli-0.2.0.tgz",
       "hash": "0000000000000000000000000000000000000000000000000000000000000000",
-      "extract_dir": "liri-cli-0.1.4"
+      "extract_dir": "liri-cli-0.2.0"
     }
   },
   "bin": [

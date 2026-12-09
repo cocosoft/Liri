@@ -82,7 +82,7 @@ export class PersistentTaskQueue {
 
   async enqueue(taskId: string, priority: number = 0): Promise<void> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('queue.enqueue', {
+    const span = otel.startSpanSafe('queue.enqueue', {
       'task.id': taskId,
       priority: priority,
     });
@@ -105,7 +105,7 @@ export class PersistentTaskQueue {
     await this.appendAuditLog(taskId, 'enqueue', { priority });
     logger.info('[PersistentTaskQueue] 入队', { taskId, priority });
 
-    otel.endSpan(span, SpanStatusCode.OK);
+    otel.endSpanSafe(span, SpanStatusCode.OK);
   }
 
   async dequeue(): Promise<string | null> {
@@ -113,7 +113,7 @@ export class PersistentTaskQueue {
     this.applyAging();
 
     const otel = getOTelTracing();
-    const span = otel.startSpan('queue.dequeue', {
+    const span = otel.startSpanSafe('queue.dequeue', {
       'queue.size': this.queue.length,
     });
 
@@ -128,13 +128,13 @@ export class PersistentTaskQueue {
 
         await this.appendAuditLog(taskId, 'dequeue', {});
 
-        span.setAttribute('task.id', taskId);
-        otel.endSpan(span, SpanStatusCode.OK);
+        span?.setAttribute('task.id', taskId);
+        otel.endSpanSafe(span, SpanStatusCode.OK);
         return taskId;
       }
     }
 
-    otel.endSpan(span, SpanStatusCode.OK);
+    otel.endSpanSafe(span, SpanStatusCode.OK);
     return null;
   }
 

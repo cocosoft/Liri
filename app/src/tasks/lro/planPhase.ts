@@ -208,7 +208,7 @@ export async function runPlanPhase(
   deps.recordLifecycle('started', TaskStatus.RUNNING, 'Plan phase started');
 
   const otel = getOTelTracing();
-  const span = otel.startSpan('pdca.plan', {
+  const span = otel.startSpanSafe('pdca.plan', {
     'task.id': deps.taskId,
     'session.id': sessionId,
   });
@@ -541,9 +541,9 @@ expectedArtifacts 与 steps 等长：每步**承诺产出**的文件（工作区
       `Plan created with ${steps.length} steps`
     );
 
-    span.setAttribute('plan.id', plan.id);
-    span.setAttribute('plan.steps', steps.length);
-    otel.endSpan(span, SpanStatusCode.OK);
+    span?.setAttribute('plan.id', plan.id);
+    span?.setAttribute('plan.steps', steps.length);
+    otel.endSpanSafe(span, SpanStatusCode.OK);
     return plan;
   } catch (e) {
     await handleError(e, {
@@ -568,7 +568,7 @@ expectedArtifacts 与 steps 等长：每步**承诺产出**的文件（工作区
       }
     );
     otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-    otel.endSpan(span, SpanStatusCode.ERROR, String(e));
+    otel.endSpanSafe(span, SpanStatusCode.ERROR, String(e));
     throw e;
   }
 }

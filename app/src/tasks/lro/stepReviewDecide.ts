@@ -133,7 +133,7 @@ export async function reviewStep(
   if (!step) throw new Error(`Step not found: ${stepId}`);
 
   const otel = getOTelTracing();
-  const span = otel.startSpan('pdca.review', {
+  const span = otel.startSpanSafe('pdca.review', {
     'task.id': deps.taskId,
     'plan.id': deps.planId,
     'step.id': stepId,
@@ -152,9 +152,9 @@ export async function reviewStep(
       `Review: ${formatReviewSummary(review)}`
     );
 
-    span.setAttribute('review.pass', review.pass);
-    span.setAttribute('review.score', review.score);
-    otel.endSpan(span, SpanStatusCode.OK);
+    span?.setAttribute('review.pass', review.pass);
+    span?.setAttribute('review.score', review.score);
+    otel.endSpanSafe(span, SpanStatusCode.OK);
     return review;
   } catch (e) {
     await handleError(e, {
@@ -163,7 +163,7 @@ export async function reviewStep(
       context: { taskId: deps.taskId, stepId },
     });
     otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-    otel.endSpan(span, SpanStatusCode.ERROR, String(e));
+    otel.endSpanSafe(span, SpanStatusCode.ERROR, String(e));
     throw e;
   }
 }
@@ -185,7 +185,7 @@ export async function decideStep(
   const fingerprintKey = `${deps.taskId}:${deps.planId}:${step.id}`;
 
   const otel = getOTelTracing();
-  const span = otel.startSpan('pdca.decide', {
+  const span = otel.startSpanSafe('pdca.decide', {
     'task.id': deps.taskId,
     'plan.id': deps.planId,
     'step.id': stepId,
@@ -408,7 +408,7 @@ export async function decideStep(
         break;
     }
 
-    otel.endSpan(span, SpanStatusCode.OK);
+    otel.endSpanSafe(span, SpanStatusCode.OK);
   } catch (e) {
     await handleError(e, {
       module: 'tasks:longRunning',
@@ -416,7 +416,7 @@ export async function decideStep(
       context: { taskId: deps.taskId, stepId },
     });
     otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-    otel.endSpan(span, SpanStatusCode.ERROR, String(e));
+    otel.endSpanSafe(span, SpanStatusCode.ERROR, String(e));
     throw e;
   }
 }

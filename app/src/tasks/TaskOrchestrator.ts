@@ -525,7 +525,7 @@ export class TaskOrchestrator implements ISnapshotCapable {
     const planId = `plan_${Date.now().toString(36)}_${randomIdSuffix(4)}`;
 
     const otel = getOTelTracing();
-    const span = otel.startSpan('plan.create', {
+    const span = otel.startSpanSafe('plan.create', {
       'plan.id': planId,
       'session.id': sessionId,
       'plan.steps': stepDescriptions.length,
@@ -600,7 +600,7 @@ export class TaskOrchestrator implements ISnapshotCapable {
       totalSteps: steps.length,
     });
 
-    otel.endSpan(span, SpanStatusCode.OK);
+    otel.endSpanSafe(span, SpanStatusCode.OK);
     return plan;
   }
 

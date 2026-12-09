@@ -52,6 +52,8 @@ import {
 } from '@openliri/infra/environment';
 import { globalEventBus, SystemEvents } from '@openliri/kernel';
 import { getLogger } from '@openliri/infra/monitoring';
+import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
+import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
@@ -167,6 +169,23 @@ export class UnifiedDreamCycle {
     ) => boolean,
     attemptsOut?: Record<string, number>
   ): Promise<StageRetryResult<T>> {
+    // 2026-12-09：Dream 管线此前无任何 span ⇒ 后台整合耗时/失败不可观测。阶段级 span 覆盖重试。
+    const otel = getOTelTracing();
+    const stageSpan = otel.startSpan('dream.stage', { 'dream.stage': stage });
+    const finish = (result: StageRetryResult<T>): StageRetryResult<T> => {
+      stageSpan.setAttribute('dream.attempts', result.attempts);
+      if (result.ok) {
+        otel.endSpan(stageSpan, SpanStatusCode.OK);
+      } else {
+        otel.endSpan(
+          stageSpan,
+          SpanStatusCode.ERROR,
+          String(result.error).slice(0, 200)
+        );
+      }
+      return result;
+    };
+
     return runStageWithRetry<T>({
       stage,
       executor,
@@ -181,12 +200,22 @@ export class UnifiedDreamCycle {
           error: String(info.error),
         });
       },
-    }).then((result) => {
-      if (attemptsOut && result.attempts > 1) {
-        attemptsOut[stage] = result.attempts;
+    }).then(
+      (result) => {
+        if (attemptsOut && result.attempts > 1) {
+          attemptsOut[stage] = result.attempts;
+        }
+        return finish(result);
+      },
+      (error: unknown) => {
+        otel.endSpan(
+          stageSpan,
+          SpanStatusCode.ERROR,
+          String(error).slice(0, 200)
+        );
+        throw error;
       }
-      return result;
-    });
+    );
   }
 
   /** 执行完整梦境周期 */
@@ -304,6 +333,12 @@ export class UnifiedDreamCycle {
     resume?: DreamResumeState
   ): Promise<DreamCycleRecord> {
     const cycleId = `dream_${Date.now()}`;
+    // 2026-12-09：周期级 span（覆盖 Gather→Index 全程；阶段 span 见 runStage）
+    const cycleSpan = getOTelTracing().startSpan('dream.cycle', {
+      'dream.cycle_id': cycleId,
+      'dream.source': source,
+      'dream.resumed': Boolean(resume),
+    });
     // 续跑：沿用原快照锚点与已产生统计；`startedAt` 记本次续跑起点
     const snapshotTime = resume?.snapshotTime ?? Date.now();
     const startedAt = Date.now();
@@ -840,6 +875,21 @@ export class UnifiedDreamCycle {
       processedKnowledgeFiles,
       insights,
       errors
+    );
+
+    // 阶段全部结束、最终状态已定 ⇒ 周期 span 收尾
+    cycleSpan.setAttribute('dream.status', record.status);
+    cycleSpan.setAttribute(
+      'dream.sessions_processed',
+      record.sessionsProcessed
+    );
+    cycleSpan.setAttribute('dream.memories_created', record.memoriesCreated);
+    cycleSpan.setAttribute('dream.insights', record.insights.length);
+    cycleSpan.setAttribute('dream.errors', record.errors.length);
+    getOTelTracing().endSpan(
+      cycleSpan,
+      record.status === 'failed' ? SpanStatusCode.ERROR : SpanStatusCode.OK,
+      record.status === 'failed' ? record.errors[0]?.slice(0, 200) : undefined
     );
 
     // 持久化

@@ -148,7 +148,7 @@ export class TaskRegistry {
   /** 保存所有任务状态到磁盘 */
   async saveTasks(): Promise<void> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('taskRegistry.save', {
+    const span = otel.startSpanSafe('taskRegistry.save', {
       'task.count': this.tasks.size,
     });
 
@@ -158,21 +158,21 @@ export class TaskRegistry {
           ([id, task]) => task.taskState
         );
         await this.sqliteStore.saveTaskStates(states);
-        otel.endSpan(span, SpanStatusCode.OK);
+        otel.endSpanSafe(span, SpanStatusCode.OK);
         return;
       } catch (error) {
         logger.error(
           'Failed to persist tasks via SQLite',
           error instanceof Error ? error : new Error(String(error))
         );
-        otel.endSpan(span, SpanStatusCode.ERROR, String(error));
+        otel.endSpanSafe(span, SpanStatusCode.ERROR, String(error));
         return;
       }
     }
 
     const filePath = this.persistFilePath;
     if (!filePath) {
-      otel.endSpan(span, SpanStatusCode.OK);
+      otel.endSpanSafe(span, SpanStatusCode.OK);
       return;
     }
     try {
@@ -181,13 +181,13 @@ export class TaskRegistry {
         ([id, task]) => task.taskState
       );
       await fs.writeFile(filePath, JSON.stringify(tasksData, null, 2), 'utf-8');
-      otel.endSpan(span, SpanStatusCode.OK);
+      otel.endSpanSafe(span, SpanStatusCode.OK);
     } catch (error) {
       logger.error(
         'Failed to persist tasks',
         error instanceof Error ? error : new Error(String(error))
       );
-      otel.endSpan(span, SpanStatusCode.ERROR, String(error));
+      otel.endSpanSafe(span, SpanStatusCode.ERROR, String(error));
     }
   }
 
@@ -197,7 +197,7 @@ export class TaskRegistry {
    */
   async loadTasks(skipTaskIds?: Set<string>): Promise<TaskState[]> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('taskRegistry.load', {});
+    const span = otel.startSpanSafe('taskRegistry.load', {});
 
     if (this.sqliteStore) {
       try {
@@ -205,22 +205,22 @@ export class TaskRegistry {
         this.stateHistory = states;
         // 重启后自动将 RUNNING 任务标记为 LOST（跳过已由队列恢复的任务）
         await this.recoverRunningTasksAfterRestart(states, skipTaskIds);
-        span.setAttribute('task.count', states.length);
-        otel.endSpan(span, SpanStatusCode.OK);
+        span?.setAttribute('task.count', states.length);
+        otel.endSpanSafe(span, SpanStatusCode.OK);
         return this.stateHistory;
       } catch (error) {
         logger.error(
           'Failed to load tasks via SQLite',
           error instanceof Error ? error : new Error(String(error))
         );
-        otel.endSpan(span, SpanStatusCode.ERROR, String(error));
+        otel.endSpanSafe(span, SpanStatusCode.ERROR, String(error));
         return [];
       }
     }
 
     const filePath = this.persistFilePath;
     if (!filePath) {
-      otel.endSpan(span, SpanStatusCode.OK);
+      otel.endSpanSafe(span, SpanStatusCode.OK);
       return [];
     }
     try {
@@ -229,11 +229,11 @@ export class TaskRegistry {
       this.stateHistory = tasksData;
       // 重启后自动将 RUNNING 任务标记为 LOST（跳过已由队列恢复的任务）
       await this.recoverRunningTasksAfterRestart(tasksData, skipTaskIds);
-      span.setAttribute('task.count', tasksData.length);
-      otel.endSpan(span, SpanStatusCode.OK);
+      span?.setAttribute('task.count', tasksData.length);
+      otel.endSpanSafe(span, SpanStatusCode.OK);
       return this.stateHistory;
     } catch (err) {
-      otel.endSpan(span, SpanStatusCode.ERROR, String(err));
+      otel.endSpanSafe(span, SpanStatusCode.ERROR, String(err));
       handleError(err, { module: 'tasks:registry', action: 'loadTasksJson' });
       return [];
     }

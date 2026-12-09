@@ -515,7 +515,7 @@ export class PlanDrivenLoop {
    */
   async run(userMessage: string): Promise<PlanDrivenLoopResult> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('core:planDrivenLoop', {
+    const span = otel.startSpanSafe('core:planDrivenLoop', {
       'session.id': this.sessionId,
     });
 
@@ -545,7 +545,7 @@ export class PlanDrivenLoop {
     );
 
     try {
-      span.addEvent('planDrivenLoop.entry', {
+      span?.addEvent('planDrivenLoop.entry', {
         'message.length': userMessage.length,
         enableAutoDecompose: this.enableAutoDecompose,
         hasDecomposer: !!this.decomposer,
@@ -557,7 +557,7 @@ export class PlanDrivenLoop {
       if (this.resumePlanId) {
         const adopted = await this._adoptExistingPlan(this.resumePlanId);
         if (adopted) {
-          span.addEvent('planDrivenLoop.resumePlan', {
+          span?.addEvent('planDrivenLoop.resumePlan', {
             planId: adopted.plan.id,
             stepCount: adopted.plan.steps.length,
           });
@@ -608,7 +608,7 @@ export class PlanDrivenLoop {
           })
         ) {
           useSimplePath = false;
-          span.addEvent('planDrivenLoop.granularityEscalated', {
+          span?.addEvent('planDrivenLoop.granularityEscalated', {
             sampleCount: signal?.sampleCount ?? 0,
             failureRate: signal?.failureRate ?? 0,
           });
@@ -620,7 +620,7 @@ export class PlanDrivenLoop {
         }
       }
       if (useSimplePath) {
-        span.addEvent('planDrivenLoop.simpleTask', {
+        span?.addEvent('planDrivenLoop.simpleTask', {
           reason: 'complexity_gate',
         });
         logger.info('简单任务，跳过分解直接执行', {
@@ -638,10 +638,10 @@ export class PlanDrivenLoop {
       let decomposed: DecompositionResult | undefined;
       if (this.enableAutoDecompose && this.decomposer) {
         try {
-          span.addEvent('planDrivenLoop.decompose.start');
+          span?.addEvent('planDrivenLoop.decompose.start');
           const decomposition = await this.decomposer.decompose(userMessage);
           if (decomposition.subTasks.length > 1) {
-            span.addEvent('planDrivenLoop.decompose.success', {
+            span?.addEvent('planDrivenLoop.decompose.success', {
               subTaskCount: decomposition.subTasks.length,
             });
             logger.info('任务分解成功，逐步骤执行', {
@@ -650,12 +650,12 @@ export class PlanDrivenLoop {
             });
             decomposed = decomposition;
           } else {
-            span.addEvent('planDrivenLoop.decompose.singleTask');
+            span?.addEvent('planDrivenLoop.decompose.singleTask');
           }
         } catch (err) {
           // P0-1（2026-11-10）：catch **只覆盖分解本身** —— 执行期错误（尤其是 demand 的
           // `PLAN_CRITERIA_MISSING`）不得被这里吞成"降级直执行"，否则验收标准前置静默失效。
-          span.addEvent('planDrivenLoop.decompose.failed', {
+          span?.addEvent('planDrivenLoop.decompose.failed', {
             error: String(err),
           });
           logger.warn('任务分解失败，降级为直接执行', {
@@ -677,7 +677,7 @@ export class PlanDrivenLoop {
         );
       }
 
-      span.addEvent('planDrivenLoop.directExecute');
+      span?.addEvent('planDrivenLoop.directExecute');
       // 降级：直接执行（13-P2-2：计入 'direct' 分桶，与快速路径 'simple' 隔离）
       // LRO-11：先告知调用方本次执行模式（用户可见提示），再执行
       this.onModeDecided?.('direct');
@@ -704,7 +704,7 @@ export class PlanDrivenLoop {
           })
         );
       try {
-        otel.endSpan(span);
+        otel.endSpanSafe(span);
       } catch {
         /* span 可能已结束 */
       }

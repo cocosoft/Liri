@@ -215,16 +215,5 @@
     "裸字面量:packages/infra/src/utils/telemetry.ts": 1,
     "裸字面量:packages/infra/src/utils/TiktokenEstimator.ts": 1
   },
-  "lint:otel-span": {
-    "裸startSpan:app/src/acp/AcpWebSocketServer.ts": 1,
-    "裸startSpan:app/src/chat/manager/streamSetup.ts": 1,
-    "裸startSpan:app/src/chat/services/ToolExecutionService.ts": 1,
-    "裸startSpan:app/src/entrypoints/spiWiring.ts": 1,
-    "裸startSpan:app/src/runtime/api/chatStreamOps.ts": 1,
-    "裸startSpan:app/src/runtime/api/llmChatOps.ts": 1,
-    "裸startSpan:app/src/tools/ToolExecutor.ts": 1,
-    "裸startSpan:packages/channels/src/channels/routing/messageRouter.ts": 1,
-    "裸startSpan:packages/query/src/query/verifyProject.ts": 1,
-    "裸startSpan:packages/service/src/runtime/InboxManager.ts": 2
-  }
+  "lint:otel-span": {}
 }

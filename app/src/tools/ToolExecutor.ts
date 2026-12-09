@@ -158,7 +158,7 @@ export class ToolExecutor {
       const safeInputKeys = Object.keys(input).slice(0, 10);
       spanAttributes['tool.input_keys'] = safeInputKeys.join(',');
 
-      tracingSpan = tracing.startSpan(`tool.${toolName}`, spanAttributes);
+      tracingSpan = tracing.startSpanOrNoop(`tool.${toolName}`, spanAttributes);
 
       // 将 traceId 注入上下文，支持子工具链路追踪
       const traceId = tracingSpan.spanContext().traceId;

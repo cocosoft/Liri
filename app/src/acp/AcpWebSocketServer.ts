@@ -246,7 +246,7 @@ export class AcpWebSocketServer {
    */
   private async handleClientMessages(client: AcpWsClient): Promise<void> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('AcpWebSocketServer.handleClientMessages', {
+    const span = otel.startSpanSafe('AcpWebSocketServer.handleClientMessages', {
       'client.id': client.id,
     });
 
@@ -498,10 +498,12 @@ export class AcpWebSocketServer {
         );
       });
 
-      otel.endSpan(span);
+      otel.endSpanSafe(span);
     } catch (e) {
-      otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-      otel.endSpan(span, SpanStatusCode.ERROR);
+      if (span) {
+        otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
+      }
+      otel.endSpanSafe(span, SpanStatusCode.ERROR);
       await handleError(e, {
         module: 'acp:ws',
         action: 'handleClientMessages',

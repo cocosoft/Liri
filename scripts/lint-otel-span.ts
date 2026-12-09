@@ -39,6 +39,8 @@ const ALLOW_FRAGMENTS = [
   // tracing 实现自身：直接持有 OTel Tracer，需保留 dummy span / 去重语义，不能改走 OTelTracing
   'monitoring/tracing/SessionTracing.ts',
   'monitoring/tracing/SpanCoverageRegistry.ts',
+  // SPI 组合根适配层：必须原样实现 IOTelTracing.startSpan（返回非空 Span）
+  'entrypoints/spiWiring.ts',
   'packages/kernel/src/core/spi/OTelService.ts',
 ];
 

@@ -102,7 +102,7 @@ export class ChatStreamOps {
     request: ChatRequest
   ): AsyncGenerator<ChatStreamChunk, ChatResponse, unknown> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('coreapi.chatStream', {
+    const span = otel.startSpanSafe('coreapi.chatStream', {
       'session.id': request.sessionId ?? '',
     });
     const chatStreamStartTime = Date.now();
@@ -368,7 +368,7 @@ export class ChatStreamOps {
         span,
         error instanceof Error ? error : new Error(message)
       );
-      otel.endSpan(span, SpanStatusCode.ERROR, message);
+      otel.endSpanSafe(span, SpanStatusCode.ERROR, message);
       await handleError(error, {
         module: 'core:api',
         action: 'chatStream',
@@ -464,7 +464,7 @@ export class ChatStreamOps {
       );
     }
 
-    otel.endSpan(span, SpanStatusCode.OK);
+    otel.endSpanSafe(span, SpanStatusCode.OK);
     const chatStreamDurationMs = Date.now() - chatStreamStartTime;
     logger.info('chatStream:完成', {
       sessionId: finalSessionId,

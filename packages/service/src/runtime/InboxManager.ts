@@ -703,7 +703,7 @@ export class InboxManager {
   ): Promise<InboxItem> {
     const db = await this.getDb();
     const otel = getOTelTracing();
-    const span = otel.startSpan('inbox.submit', {
+    const span = otel.startSpanSafe('inbox.submit', {
       'inbox.type': item.type,
       'inbox.source': item.source,
       'inbox.sessionId': item.sessionId,
@@ -832,8 +832,8 @@ export class InboxManager {
         channelSessionId: item.channelSessionId,
         traceId: item.traceId,
       });
-      span.setAttribute('inbox.id', id);
-      otel.endSpan(span, SpanStatusCode.OK);
+      span?.setAttribute('inbox.id', id);
+      otel.endSpanSafe(span, SpanStatusCode.OK);
       void this._auditLog(
         id,
         'submitted',
@@ -901,7 +901,7 @@ export class InboxManager {
           });
           // P0-1：并发兜底同样是"合并"一次 ⇒ 计数 +1
           await this.bumpApprovalHit(existing.id);
-          otel.endSpan(span, SpanStatusCode.OK);
+          otel.endSpanSafe(span, SpanStatusCode.OK);
           return existing;
         }
       }
@@ -911,7 +911,7 @@ export class InboxManager {
         context: { type: item.type },
       });
       otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-      otel.endSpan(span, SpanStatusCode.ERROR, String(e));
+      otel.endSpanSafe(span, SpanStatusCode.ERROR, String(e));
       throw e;
     }
   }
@@ -924,7 +924,7 @@ export class InboxManager {
   ): Promise<InboxItem | null> {
     const db = await this.getDb();
     const otel = getOTelTracing();
-    const span = otel.startSpan('inbox.reply', { 'inbox.id': id });
+    const span = otel.startSpanSafe('inbox.reply', { 'inbox.id': id });
 
     try {
       const item = await this.get(id);
@@ -939,7 +939,7 @@ export class InboxManager {
           status: item?.status,
           reply,
         });
-        otel.endSpan(
+        otel.endSpanSafe(
           span,
           SpanStatusCode.ERROR,
           item ? 'already_replied' : 'not_found'
@@ -979,7 +979,7 @@ export class InboxManager {
       // P2-1（R09-013）：pending|processing → replied（UPDATE 已生效）。
       auditInboxStatusChange(item.sessionId, item.id, from, 'replied', 'inbox_reply');
 
-      otel.endSpan(span, SpanStatusCode.OK);
+      otel.endSpanSafe(span, SpanStatusCode.OK);
       void this._auditLog(id, 'replied', 'user', `Reply: ${reply}`, {
         selectedOption: _selectedOption,
       });
@@ -1026,7 +1026,7 @@ export class InboxManager {
         context: { id },
       });
       otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
-      otel.endSpan(span, SpanStatusCode.ERROR, String(e));
+      otel.endSpanSafe(span, SpanStatusCode.ERROR, String(e));
       throw e;
     }
   }

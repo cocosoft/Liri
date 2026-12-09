@@ -662,7 +662,7 @@ export class ToolExecutionService {
     }
   ): Promise<ToolResult> {
     const otel = getOTelTracing();
-    const toolSpan = otel.startSpan(`chat.executeTool.${toolCall.name}`, {
+    const toolSpan = otel.startSpanOrNoop(`chat.executeTool.${toolCall.name}`, {
       'tool.name': toolCall.name,
     });
     // 让工具 span 在执行期间**活动**：下游出站（MCP 等）据此注入 traceparent（§6-#6）

@@ -4,6 +4,7 @@
  */
 
 import {
+  INVALID_SPAN_CONTEXT,
   trace,
   Tracer,
   Span,
@@ -279,6 +280,24 @@ export class OTelTracing {
     attributes?: Record<string, string | number | boolean>
   ): void {
     span.addEvent(name, attributes);
+  }
+
+  /**
+   * 安全开 span；失败时返回 OTel **非录制 span**（`wrapSpanContext(INVALID_SPAN_CONTEXT)`）。
+   *
+   * 适用场景：需跨模块传递、类型要求 `Span` 非空的**长生命周期** span
+   * （如 `chat.streamMessage` / `chat.executeTool.*` / `channel.routeMessage`）。
+   * 普通请求请优先 `withSpan` 或 `startSpanSafe`。
+   */
+  startSpanOrNoop(
+    name: string,
+    attributes?: Record<string, string | number | boolean>,
+    parentSpan?: Span
+  ): Span {
+    return (
+      this.startSpanSafe(name, attributes, parentSpan) ??
+      trace.wrapSpanContext(INVALID_SPAN_CONTEXT)
+    );
   }
 
   /**

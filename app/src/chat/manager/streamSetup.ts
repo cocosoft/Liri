@@ -174,7 +174,7 @@ export class ChatStreamSetup {
 
     // OTel span
     const otel = getOTelTracing();
-    const streamSpan = otel.startSpan('chat.streamMessage', {
+    const streamSpan = otel.startSpanOrNoop('chat.streamMessage', {
       'session.id': session.id,
     });
 

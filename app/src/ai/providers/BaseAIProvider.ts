@@ -53,6 +53,8 @@ import {
 } from '@openliri/infra/error/types';
 import { handleError } from '@openliri/infra/error/handleError';
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
+import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
+import { SpanStatusCode } from '@opentelemetry/api';
 // P2-1（2026-11-04）：逐请求延迟日志的级别判定（慢尾/失败才 INFO）
 import { shouldLogLatencyAtInfo } from './providerLatencyNotice.js';
 // 2026-11-23（R02-002）：分片累积类型以 `streamToolCalls` 为唯一真源（本文件曾再定义一份逐字相同的副本）
@@ -854,6 +856,11 @@ export abstract class BaseAIProvider implements AIProvider {
     const start = Date.now();
     let chunkCount = 0;
     let attempts = 0;
+    // 2026-12-09：Provider 流式调用此前无任何 span（只有日志）⇒ LLM 等待不可观测。
+    const otel = getOTelTracing();
+    const streamSpan = otel.startSpan('llm.chat_stream', {
+      'llm.provider': label,
+    });
     for (let attempt = 0; ; attempt++) {
       attempts = attempt + 1;
       /** 本次尝试已下发的 chunk 数（>0 ⇒ 不可重试） */
@@ -887,6 +894,9 @@ export abstract class BaseAIProvider implements AIProvider {
         } else {
           logger.debug('provider 流式完成', streamPayload);
         }
+        streamSpan.setAttribute('llm.attempts', attempts);
+        streamSpan.setAttribute('llm.chunk_count', chunkCount);
+        otel.endSpan(streamSpan, SpanStatusCode.OK);
         return result.value;
       } catch (error) {
         // 余额/配额不足 ⇒ 打开短期熔断，后续调用立即失败（不再逐条撞 402）
@@ -919,6 +929,11 @@ export abstract class BaseAIProvider implements AIProvider {
           attempts,
           error: error instanceof Error ? error.message : String(error),
         });
+        otel.endSpan(
+          streamSpan,
+          SpanStatusCode.ERROR,
+          error instanceof Error ? error.message : String(error)
+        );
         throw error;
       }
     }
@@ -941,6 +956,11 @@ export abstract class BaseAIProvider implements AIProvider {
     maxRetries: number = 1
   ): Promise<T> {
     const start = Date.now();
+    // 2026-12-09：非流式调用补 span（此前只有日志，LLM 等待不可观测）。
+    const otel = getOTelTracing();
+    const chatSpan = otel.startSpan('llm.chat', {
+      'llm.provider': label,
+    });
     for (let attempt = 0; ; attempt++) {
       try {
         // 余额熔断：直接失败，不发请求（避免批量链路逐条撞 402）
@@ -964,6 +984,8 @@ export abstract class BaseAIProvider implements AIProvider {
         } else {
           logger.debug('provider 聊天完成', chatPayload);
         }
+        chatSpan.setAttribute('llm.attempts', attempt + 1);
+        otel.endSpan(chatSpan, SpanStatusCode.OK);
         return result;
       } catch (error) {
         // 余额/配额不足 ⇒ 打开短期熔断（熔断期内的调用在上方直接失败，不再产生网络请求）
@@ -993,6 +1015,11 @@ export abstract class BaseAIProvider implements AIProvider {
           attempts: attempt + 1,
           error: error instanceof Error ? error.message : String(error),
         });
+        otel.endSpan(
+          chatSpan,
+          SpanStatusCode.ERROR,
+          error instanceof Error ? error.message : String(error)
+        );
         throw error;
       }
     }

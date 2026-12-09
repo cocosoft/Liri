@@ -84,7 +84,7 @@ export class WriteVfsTool {
         _context: ToolUseContext
       ) => {
         const otel = getOTelTracing();
-        const span = otel.startSpan('WriteVfsTool.execute');
+        const span = otel.startSpanSafe('WriteVfsTool.execute');
         try {
           const vfsPath = parseVfsPath(String(input.path ?? ''));
           const driver = vfsMountRegistry.resolve(vfsPath.scheme);
@@ -107,17 +107,17 @@ export class WriteVfsTool {
             mode: resolveWriteMode(input.mode),
           });
 
-          span.setStatus({ code: SpanStatusCode.OK });
+          span?.setStatus({ code: SpanStatusCode.OK });
           // 2026-10-08：显式 `success: true`（对齐全仓工具约定；见 ReadVfsTool 同处注释）
           return createToolResult(JSON.stringify(result), { success: true });
         } catch (error) {
-          span.setStatus({
+          span?.setStatus({
             code: SpanStatusCode.ERROR,
             message: String(error),
           });
           return await failVfs(error);
         } finally {
-          span.end();
+          span?.end();
         }
       },
 

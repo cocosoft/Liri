@@ -93,15 +93,15 @@ export class ReadProjectFileTool {
         _context: ToolUseContext
       ) => {
         const otel = getOTelTracing();
-        const span = otel.startSpan('ReadProjectFileTool.execute');
+        const span = otel.startSpanSafe('ReadProjectFileTool.execute');
         try {
           const projectId = String(input.projectId || '');
           const relativePath = String(input.relativePath || '');
 
-          span.setAttribute('projectId', projectId);
+          span?.setAttribute('projectId', projectId);
 
           if (!projectId || !relativePath) {
-            span.setStatus({ code: SpanStatusCode.OK });
+            span?.setStatus({ code: SpanStatusCode.OK });
             // W2/M1（2026-09-25）：缺参时**落 error 字段**（此前只写 newMessages ⇒ 与 O1-3 修的
             // write 侧同型：失败不可判定）+ 给出可执行出路（禁止在工作区瞎搜、禁止顶替）。
             return failProjectTool(
@@ -114,7 +114,7 @@ export class ReadProjectFileTool {
 
           const project = projectStore.get(projectId);
           if (!project) {
-            span.setStatus({ code: SpanStatusCode.OK });
+            span?.setStatus({ code: SpanStatusCode.OK });
             return failProjectTool(
               projectNotFoundMessage(projectId),
               ErrorLevel.RECOVERABLE,
@@ -125,7 +125,7 @@ export class ReadProjectFileTool {
 
           const sandboxPath = project.sandboxPath;
           if (!sandboxPath) {
-            span.setStatus({ code: SpanStatusCode.OK });
+            span?.setStatus({ code: SpanStatusCode.OK });
             // P2-1（2026-11-05 真机复现）：此前只写 `newMessages`、`data=null` 且无 `error`
             // ⇒ 被判成 `empty-success`（模型看到「执行成功，无输出」）。实机：
             // `POST /v1/tools/read_project_file/execute`（项目无 sandboxPath）返回
@@ -150,7 +150,7 @@ export class ReadProjectFileTool {
             if (existsSync(outputPath)) rawPath = outputPath;
           }
           if (!existsSync(rawPath)) {
-            span.setStatus({ code: SpanStatusCode.OK });
+            span?.setStatus({ code: SpanStatusCode.OK });
             return createToolResult(
               JSON.stringify({ error: '文件不存在', path: relativePath }),
               {
@@ -178,7 +178,7 @@ export class ReadProjectFileTool {
             realPath.startsWith(realSandbox + '\\') ||
             realPath.startsWith(realSandbox + '/');
           if (!insideSandbox) {
-            span.setStatus({ code: SpanStatusCode.OK });
+            span?.setStatus({ code: SpanStatusCode.OK });
             // 安全拒绝**必须是失败**：此前返回 null 结果 + 无 error ⇒ 模型把"越界被拒"读成成功。
             return failProjectTool(
               `安全拒绝：文件路径超出项目文件夹范围: ${relativePath}`,
@@ -191,7 +191,7 @@ export class ReadProjectFileTool {
           // directory, read`（裸系统错误，模型只能重复同一调用）。此处给出可执行出路：
           // 目录内容要用 glob / list，而不是"再读一次"。
           if (statSync(realPath).isDirectory()) {
-            span.setStatus({ code: SpanStatusCode.OK });
+            span?.setStatus({ code: SpanStatusCode.OK });
             return failProjectTool(
               `这是一个目录，不是文件: ${relativePath}\n` +
                 '请改用 glob / list 查看目录内容，或指定目录下的具体文件后重试（不要重复对目录调用本工具）。',
@@ -207,10 +207,10 @@ export class ReadProjectFileTool {
                 `\n\n... (文件过大，已截断，完整大小: ${content.length} 字节)`
               : content;
 
-          span.setStatus({ code: SpanStatusCode.OK });
+          span?.setStatus({ code: SpanStatusCode.OK });
           return createToolResult(truncated);
         } catch (error) {
-          span.setStatus({
+          span?.setStatus({
             code: SpanStatusCode.ERROR,
             message: String(error),
           });
@@ -230,7 +230,7 @@ export class ReadProjectFileTool {
             ],
           });
         } finally {
-          span.end();
+          span?.end();
         }
       },
 

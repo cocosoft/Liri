@@ -242,8 +242,8 @@ export class ImplicitEngineHook {
     registeredRequirements: number;
   }> {
     const otel = getOTelTracing();
-    const span = otel.startSpan('ImplicitEngineHook.persist');
-    span.setAttribute('projectId', projectId);
+    const span = otel.startSpanSafe('ImplicitEngineHook.persist');
+    span?.setAttribute('projectId', projectId);
 
     try {
       const result = {
@@ -258,7 +258,7 @@ export class ImplicitEngineHook {
         !!userText && ImplicitEngineHook.hasGoalIntent(userText);
       const { contexts, deliverables } = this.process(text);
       if (contexts.length === 0 && deliverables.length === 0 && !userGoalHit) {
-        span.setStatus({ code: SpanStatusCode.OK });
+        span?.setStatus({ code: SpanStatusCode.OK });
         return result;
       }
 
@@ -461,12 +461,12 @@ export class ImplicitEngineHook {
         deliverables: result.deliverables,
         hasGoal: result.hasGoal,
       });
-      span.setAttribute('contexts', result.contexts);
-      span.setAttribute('deliverables', result.deliverables);
-      span.setStatus({ code: SpanStatusCode.OK });
+      span?.setAttribute('contexts', result.contexts);
+      span?.setAttribute('deliverables', result.deliverables);
+      span?.setStatus({ code: SpanStatusCode.OK });
       return result;
     } catch (e) {
-      span.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       await handleError(e, {
         module: 'project:ImplicitEngine',
         action: 'persist',
@@ -478,7 +478,7 @@ export class ImplicitEngineHook {
         registeredRequirements: 0,
       };
     } finally {
-      span.end();
+      span?.end();
     }
   }
 }

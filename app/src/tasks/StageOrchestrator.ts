@@ -536,9 +536,11 @@ export class StageOrchestrator {
       stage.status = 'running';
       this.record.currentStage = stage.id;
       this.record.phase = 'running';
-      await this.persist();
 
       try {
+        // 2026-12-10：落盘也纳入 try —— 失败时阶段确实没跑起来，应走 failed 收口，
+        // 而不是被外层记成 running（incomplete + resumable，误导为可续跑）。
+        await this.persist();
         const result = await this.deps.runStage(stage, this.record);
         stage.artifact = result.artifact;
         // D4（M4）：阶段边界显式回写 token → 全局成本护栏（跨阶段累计）

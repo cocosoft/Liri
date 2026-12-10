@@ -14,6 +14,7 @@
 import { describe, expect, it } from 'bun:test';
 
 import type { TerminationReason } from '@modules/query/ReActLoop';
+import type { StageChainPhase } from '@modules/tasks/StageOrchestrator';
 import {
   LOOP_FACET_BY_LOCAL_REASON,
   LOOP_FACET_BY_STOP_REASON,
@@ -88,6 +89,31 @@ describe('22 个 TerminationReason 的 facet 覆盖', () => {
 });
 
 describe('非 ReAct 本地原因（P4）', () => {
+  it('阶段相位穷尽：每个 StageChainPhase 都有 facet（含 failed，不再落 unclassified）', () => {
+    const PHASES = [
+      'running',
+      'stage_awaiting_approval',
+      'completed',
+      'failed',
+      'abort',
+    ] as const satisfies readonly StageChainPhase[];
+    type MissingPhase = Exclude<StageChainPhase, (typeof PHASES)[number]>;
+    const phasesCoverAll: MissingPhase extends never ? true : MissingPhase =
+      true;
+    expect(phasesCoverAll).toBe(true);
+
+    for (const phase of PHASES) {
+      const facet = facetForTerminationReason(phase);
+      expect(facet.unclassified ?? false).toBe(false);
+    }
+    // 正常失败必须落 failed，而不是"未分类"
+    expect(facetForTerminationReason('failed')).toMatchObject({
+      outcome: 'failed',
+      bucket: 'loop_error',
+      resumable: false,
+    });
+  });
+
   it('阶段等审批 ⇒ paused + needsHuman；跳过 / 部分完成 ⇒ incomplete', () => {
     const stage = facetForTerminationReason('stage_awaiting_approval');
     expect(stage.outcome).toBe('paused');

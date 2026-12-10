@@ -187,7 +187,9 @@ export interface LoopRunAggregate {
   incomplete: number;
   /** P4：facet.resumable 计数（含 failed-but-resumable，如 compaction_failed） */
   resumable: number;
-  /** stopReason → 次数 */
+  /** P4：facet.needsHuman 计数（审批挂起 / 环境阻塞 / 验证升级） */
+  needsHuman: number;
+  /** stopReason（或原始原因）→ 次数 */
   byStopReason: Record<string, number>;
 }
 
@@ -244,7 +246,9 @@ export interface LoopRunGroupAggregate {
   incomplete: number;
   /** P4：facet.resumable 计数（含 failed-but-resumable，如 compaction_failed） */
   resumable: number;
-  /** stopReason → 次数 */
+  /** P4：facet.needsHuman 计数（审批挂起 / 环境阻塞 / 验证升级） */
+  needsHuman: number;
+  /** stopReason（或原始原因）→ 次数 */
   byStopReason: Record<string, number>;
 }
 
@@ -279,6 +283,7 @@ export function aggregateLoopRunsBy(
       unclassified: 0,
       incomplete: 0,
       resumable: 0,
+      needsHuman: 0,
       byStopReason: {},
     };
     current.total += 1;
@@ -303,8 +308,11 @@ export function aggregateLoopRunsBy(
     }
     if (facet.outcome === 'incomplete') current.incomplete += 1;
     if (facet.resumable) current.resumable += 1;
-    current.byStopReason[row.stopReason] =
-      (current.byStopReason[row.stopReason] ?? 0) + 1;
+    if (facet.needsHuman) current.needsHuman += 1;
+    // 分布键优先用原始原因（粗桶会把 max_turns / compaction_failed 等同桶值合并）
+    const reasonKey = rawReason ?? row.stopReason;
+    current.byStopReason[reasonKey] =
+      (current.byStopReason[reasonKey] ?? 0) + 1;
     byKey.set(key, current);
   }
   return [...byKey.values()].sort((a, b) => b.total - a.total);
@@ -324,6 +332,7 @@ export function aggregateLoopRuns(
     unclassified: group.unclassified,
     incomplete: group.incomplete,
     resumable: group.resumable,
+    needsHuman: group.needsHuman,
     byStopReason: group.byStopReason,
   }));
 }
@@ -523,6 +532,10 @@ export class LoopRunStore {
         ? facetForTerminationReason(input.terminationReason)
         : facetForStopReason(input.stopReason);
       const status = statusForOutcome(facet.outcome);
+      // 单一事实源：给了原始原因 ⇒ stop_reason 必须取 facet.bucket，避免与 status 各源一处
+      const stopReason = input.terminationReason
+        ? facet.bucket
+        : input.stopReason;
       // P4：原始原因随 metadata 落库（facet 纯函数 ⇒ 落输入即可无损重算 outcome）
       const metadata = input.terminationReason
         ? {
@@ -546,7 +559,7 @@ export class LoopRunStore {
             input.sessionId ?? null,
             input.roleId ?? null,
             status,
-            input.stopReason,
+            stopReason,
             input.triggerKind ?? null,
             input.policyVersion ?? null,
             input.retries ?? 0,

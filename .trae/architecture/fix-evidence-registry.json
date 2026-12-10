@@ -6010,9 +6010,9 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/AudioUrlHelper.ts",
-        "app/src/tools/ImageUrlHelper.ts",
-        "app/src/tools/VideoUrlHelper.ts",
+        "packages/tool-media/src/tool-media/AudioUrlHelper.ts",
+        "packages/tool-media/src/tool-media/ImageUrlHelper.ts",
+        "packages/tool-media/src/tool-media/VideoUrlHelper.ts",
         "app/tests/constants/sameNameConstsB2.test.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
       ],
@@ -8814,7 +8814,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/toolNameCodec.ts",
+        "packages/tool-agent/src/tool-agent/toolNameCodec.ts",
         "packages/tool-workspace/src/tool-workspace/GlobTool/GlobTool.ts",
         "app/src/chat/orchestrator/streamMessageWatermark.ts",
         "app/src/chat/orchestrator/streamMessageFlow.ts",
@@ -10947,7 +10947,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/hooks/executors/ScriptHookExecutor.ts",
+        "packages/hooks/src/hooks/executors/ScriptHookExecutor.ts",
         "packages/query/src/query/FileTAORCheckpointStorage.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
       ],
@@ -11059,7 +11059,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/orchestration/types.ts",
+        "packages/tool/src/tool/orchestration/types.ts",
         "packages/service/src/voice/STTStreamServer.ts",
         "packages/service/src/services/voice/services/localSTTProvider.ts",
         "packages/service/src/services/voice/services/senseVoiceSTTProvider.ts",

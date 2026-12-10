@@ -23,7 +23,7 @@
       "app/src/bootstrap/AppCoreOTelHelper.ts"
     ],
     "AsyncHookRegistry": [
-      "app/src/hooks/utils/AsyncHookRegistry.ts"
+      "packages/hooks/src/hooks/utils/AsyncHookRegistry.ts"
     ],
     "AutoDream": [
       "packages/infra/src/chronos/autoDream/AutoDream.ts"
@@ -98,7 +98,7 @@
       "app/src/commands/builtin/copy/Copy.ts"
     ],
     "CoreHooks": [
-      "app/src/hooks/core/CoreHooks.ts"
+      "packages/hooks/src/hooks/core/CoreHooks.ts"
     ],
     "CouncilEngine": [
       "app/src/workspace/CouncilEngine.ts"
@@ -126,7 +126,7 @@
       "app/src/tools/DependencyGraphScanner.ts"
     ],
     "DiagnosticManager": [
-      "app/src/hooks/utils/DiagnosticManager.ts"
+      "packages/hooks/src/hooks/utils/DiagnosticManager.ts"
     ],
     "DoctorCommand": [
       "app/src/commands/doctor/DoctorCommand.ts"
@@ -153,13 +153,13 @@
       "app/src/tasks/cron/GlobalCronScheduler.ts"
     ],
     "HookDiagnosticService": [
-      "app/src/hooks/utils/HookDiagnosticService.ts"
+      "packages/hooks/src/hooks/utils/HookDiagnosticService.ts"
     ],
     "HookExecutor": [
-      "app/src/hooks/core/HookExecutor.ts"
+      "packages/hooks/src/hooks/core/HookExecutor.ts"
     ],
     "HookRegistry": [
-      "app/src/hooks/core/HookRegistry.ts"
+      "packages/hooks/src/hooks/core/HookRegistry.ts"
     ],
     "InsightsEngine": [
       "packages/infra/src/analytics/InsightsEngine.ts"
@@ -180,7 +180,7 @@
       "packages/infra/src/memory/cli/MemoryCLI.ts"
     ],
     "MemoryExtractionHook": [
-      "app/src/hooks/postSampling/MemoryExtractionHook.ts"
+      "packages/hooks/src/hooks/postSampling/MemoryExtractionHook.ts"
     ],
     "MigrateCommand": [
       "app/src/commands/migrate/MigrateCommand.ts"
@@ -216,7 +216,7 @@
       "packages/infra/src/config/settings/policySettings.ts"
     ],
     "PostSamplingHookManager": [
-      "app/src/hooks/managers/PostSamplingHookManager.ts"
+      "packages/hooks/src/hooks/managers/PostSamplingHookManager.ts"
     ],
     "ProjectSettings": [
       "packages/infra/src/config/settings/projectSettings.ts"
@@ -243,7 +243,7 @@
       "app/src/workspace/RuleEngine.ts"
     ],
     "SecurityManager": [
-      "app/src/hooks/utils/SecurityManager.ts"
+      "packages/hooks/src/hooks/utils/SecurityManager.ts"
     ],
     "SnapshotStorage": [
       "packages/infra/src/security/rollback/SnapshotStorage.ts"
@@ -258,7 +258,7 @@
       "packages/infra/src/oauth/services/TokenManager.ts"
     ],
     "ToolHookManager": [
-      "app/src/hooks/managers/ToolHookManager.ts"
+      "packages/hooks/src/hooks/managers/ToolHookManager.ts"
     ],
     "ToolUseSummaryGenerator": [
       "app/src/chat/services/ToolUseSummaryGenerator.ts"
@@ -326,7 +326,7 @@
       "app/src/healthcheck.ts"
     ],
     "hooksSettings": [
-      "app/src/hooks/utils/hooksSettings.ts"
+      "packages/hooks/src/hooks/utils/hooksSettings.ts"
     ],
     "keybindings:chordInterceptor.tsx": [
       "app/src/keybindings/ChordInterceptor.tsx"

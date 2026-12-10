@@ -165,6 +165,76 @@ describe('LoopRunStore', () => {
     await store.close();
   });
 
+  it('父循环关联：parentLoopKey 写入并读回 parentId（无父循环则不写该字段）', async () => {
+    const { store } = makeStore();
+    await store.record({
+      loopType: 'pdca',
+      loopKey: 'stage-task-1:requirement',
+      parentLoopKey: 'stage-task-1',
+      stopReason: 'loop_completed',
+      startedAt: 1,
+      endedAt: 2,
+    });
+    await store.record({
+      loopType: 'react',
+      loopKey: 'sess-1',
+      stopReason: 'loop_completed',
+      startedAt: 1,
+      endedAt: 2,
+    });
+
+    const rows = await store.listRecent(10);
+    expect(rows.find((r) => r.loopType === 'pdca')?.parentId).toBe(
+      'stage-task-1'
+    );
+    expect(rows.find((r) => r.loopType === 'react')).not.toHaveProperty(
+      'parentId'
+    );
+    await store.close();
+  });
+
+  it('旧库（无 parent_id 列）自动补列，迁移幂等且不丢数据', async () => {
+    const path = join(
+      tmpdir(),
+      `loop-runs-legacy-${randomUUID().slice(0, 8)}.db`
+    );
+    paths.push(path);
+    const legacy = await new Promise<Database>((resolve, reject) => {
+      const opened = new Database(path, (err: Error | null) =>
+        err ? reject(err) : resolve(opened)
+      );
+    });
+    await new Promise<void>((resolve, reject) => {
+      legacy.run(
+        `CREATE TABLE ${LOOP_RUNS_TABLE} (
+           id TEXT PRIMARY KEY, loop_type TEXT NOT NULL, loop_key TEXT,
+           session_id TEXT, role_id TEXT, status TEXT NOT NULL,
+           stop_reason TEXT NOT NULL, trigger_kind TEXT, policy_version TEXT,
+           retries INTEGER NOT NULL DEFAULT 0, started_at INTEGER NOT NULL,
+           ended_at INTEGER NOT NULL, metadata_json TEXT)`,
+        (err: Error | null) => (err ? reject(err) : resolve())
+      );
+    });
+    await new Promise<void>((resolve) => legacy.close(() => resolve()));
+
+    const store = new LoopRunStore(path);
+    await store.record({
+      loopType: 'pdca',
+      loopKey: 'child',
+      parentLoopKey: 'parent',
+      stopReason: 'loop_completed',
+      startedAt: 1,
+      endedAt: 2,
+    });
+    expect((await store.listRecent(1))[0]?.parentId).toBe('parent');
+    await store.close();
+
+    // 再次打开：列已存在 ⇒ 不重复 ALTER，数据仍在
+    const again = new LoopRunStore(path);
+    expect((await again.listRecent(1))[0]?.parentId).toBe('parent');
+    await again.close();
+  });
+
   it('写失败 fail-open：台账不可用时不把错误抛给循环', async () => {
     // 目录不存在 ⇒ SQLite 打不开；record 只 warn，不 reject
     const badPath = join(tmpdir(), `loop-runs-missing-${randomUUID()}`, 'x.db');

@@ -278,6 +278,8 @@ export function createDefaultStageRunner(
     const { getOrCreateOrchestrator } =
       await import('./LongRunningTaskOrchestrator.js');
     const child = getOrCreateOrchestrator(stage.pdcaTaskId);
+    // P3：子 PDCA 的 loop_runs 挂到阶段链（stage）名下，形成父子关系
+    child.setParentLoopKey(chain.taskId);
     await child.runFullPdca(buildStagePrompt(stage, chain), chain.sessionId, {
       requirePlanApproval: false,
       onTaskMessage,

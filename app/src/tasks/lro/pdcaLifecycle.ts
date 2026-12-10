@@ -26,6 +26,8 @@ export interface PdcaLifecycleInput {
   /** 终态停止原因（仅 finalized 使用；缺省按 status 派生） */
   stopReason?: LoopStopReason;
   sessionId?: string;
+  /** P3：外层循环的 loop_key（阶段链 taskId）；只有内层 PDCA 才传 */
+  parentLoopKey?: string;
   policyVersion?: string;
   startedAt: number;
 }
@@ -50,6 +52,7 @@ export function recordPdcaLifecycle(input: PdcaLifecycleInput): void {
   void getLoopRunStore().record({
     loopType: 'pdca',
     loopKey: input.taskId,
+    ...(input.parentLoopKey ? { parentLoopKey: input.parentLoopKey } : {}),
     ...(input.sessionId ? { sessionId: input.sessionId } : {}),
     ...(roleId ? { roleId } : {}),
     stopReason:

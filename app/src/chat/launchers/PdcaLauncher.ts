@@ -1146,6 +1146,8 @@ export class PdcaLauncher {
             // 否则"第 2 阶段开始时"会重新读会话设置 ⇒ 用户中途改档仍会漂移。
             runStage: async (stage, chain) => {
               const child = getOrCreateOrchestrator(stage.pdcaTaskId);
+              // P3：子 PDCA 的 loop_runs 挂到阶段链（stage）名下，形成父子关系
+              child.setParentLoopKey(chain.taskId);
               // B5（2026-09-04）：仅注入每步独立工厂——原同时 setTAORLoop(共享) +
               // setTAORLoopFactory，executeSingleStep 优先 factory(taskId)（taskId≠sessionId），
               // 共享实例实际被忽略形成双轨；并行安全由 factory 保证。

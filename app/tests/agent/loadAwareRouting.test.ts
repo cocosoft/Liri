@@ -12,13 +12,13 @@
  */
 import { afterAll, describe, expect, it } from 'bun:test';
 
-import { AgentRegistry } from '../../src/agent/registry/AgentRegistry';
-import type { AgentDefinition } from '../../src/agent/registry/AgentRegistry';
+import { AgentRegistry } from '@openliri/agent/registry/AgentRegistry';
+import type { AgentDefinition } from '@openliri/agent/registry/AgentRegistry';
 import {
   collectAgentLoads,
   collectLoadsByType,
   rankAgentsByLoad,
-} from '../../src/agent/routing/loadAwareRouting';
+} from '@openliri/agent/routing/loadAwareRouting';
 
 const AGENTS: AgentDefinition[] = [
   {

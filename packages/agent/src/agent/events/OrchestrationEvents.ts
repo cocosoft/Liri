@@ -15,7 +15,7 @@
 export {
   OrchestrationEventType,
   type OrchestrationEventTypeValue,
-} from '@modules/types/orchestrationEvents';
+} from '@openliri/kernel/orchestrationEvents.js';
 
 // ========== 编排事件数据载荷类型 ==========
 
@@ -468,4 +468,4 @@ export interface ChainEndData {
 export type {
   OrchestrationStatus,
   OrchestrationSnapshot,
-} from '@modules/types/orchestrationSnapshot';
+} from '@shared/types/orchestrationSnapshot';

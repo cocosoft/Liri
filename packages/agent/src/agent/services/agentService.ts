@@ -17,7 +17,7 @@ import {
   mkdirSync,
   unlinkSync,
 } from 'fs';
-import { AIModelType } from '@modules/ai';
+import type { AIModelType } from '@openliri/infra/utils/aiContract';
 
 const logger = getLogger('agent:services:agentService');
 

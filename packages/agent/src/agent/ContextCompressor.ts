@@ -2,9 +2,9 @@
  * 上下文压缩器
  * 基于 AI 的智能上下文压缩，支持触发比例和保留比例精细控制
  */
-import aiService from '@modules/ai';
-import { AIMessageRole } from '@modules/ai';
-import type { AIModelType } from '@modules/ai';
+import { AIMessageRole } from '@openliri/infra/utils/aiContract';
+import type { AIModelType } from '@openliri/infra/utils/aiContract';
+import { getAiService } from './llm/aiServiceAccess';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('agent:contextCompressor');
 
@@ -248,7 +248,7 @@ export class ContextCompressor {
       .join('\n\n');
 
     try {
-      const response = await aiService.generate(
+      const response = await getAiService().generate(
         [
           { role: AIMessageRole.SYSTEM, content: systemMessage },
           { role: AIMessageRole.USER, content: conversationText },

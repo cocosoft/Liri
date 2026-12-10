@@ -105,7 +105,7 @@ export interface RoleConfig {
 }
 
 /** PDCA 角色定义的**单一事实源**（2026-12-03，Agent 治理 P2）。 */
-import { resolvePdcaRole } from '../../agent/pdcaRoles';
+import { resolvePdcaRole } from '@openliri/agent/pdcaRoles';
 
 function toRoleConfig(roleId: string): RoleConfig {
   const role = resolvePdcaRole(roleId);

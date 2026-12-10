@@ -40,7 +40,7 @@ import {
   type ScheduledTaskResult,
   ResultAggregator,
   AggregationStrategy,
-} from '@modules/agent';
+} from '@openliri/agent';
 import { VerifierAgent } from './VerifierAgent.js';
 import type { VerdictType } from './VerifierAgent.js';
 

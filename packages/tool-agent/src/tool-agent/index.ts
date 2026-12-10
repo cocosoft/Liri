@@ -21,8 +21,10 @@ export { SubAgentEngine, getSubAgentEngine } from './AgentTool/SubAgentEngine';
 export { AGENT_TYPES, BUILTIN_AGENTS } from './AgentTool/constants';
 export { AgentRunStore, getAgentRunStore } from './AgentTool/AgentRunStore';
 export type { AgentRunRow } from './AgentTool/AgentRunStore';
-export { CuratorScheduler } from './AgentTool/CuratorScheduler';
-export { SkillLifecycleManager } from './AgentTool/SkillLifecycleManager';
+// 2026-12-10（S5 期 1）：CuratorScheduler / SkillLifecycleManager 迁入 `packages/agent`
+// （Agent 运行时职责，零 tool-agent 内部依赖）。app 的 `@modules/tools` 公开面改由
+// `app/src/tools/index.ts` 从 `@openliri/agent` 转出；此处不再转出，避免
+// `tool-agent → agent → tool-agent(toolNameCodec)` 的包间环。
 export {
   CuratorReviewScope,
   curatorReviewScope,

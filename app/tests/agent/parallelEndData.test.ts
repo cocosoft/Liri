@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect } from 'bun:test';
-import { deriveParallelEndData } from '../../src/agent/events/OrchestrationEvents.js';
+import { deriveParallelEndData } from '@openliri/agent/events/OrchestrationEvents';
 
 describe('deriveParallelEndData（P1-11 取消量语义）', () => {
   it('正常完成（全部投递、未取消）⇒ 缺口 0 且取消事实为 false', () => {

@@ -19,7 +19,7 @@
 
 import { randomUUID } from 'crypto';
 
-import { OrchestrationEventType, deriveParallelEndData } from '@modules/agent';
+import { OrchestrationEventType, deriveParallelEndData } from '@openliri/agent';
 import { RouteKey } from '@openliri/infra/utils/aiContract';
 import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
 import { resolveFeatureGate } from '@modules/query/featureGate';

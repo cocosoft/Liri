@@ -31,7 +31,6 @@
  * - `goal` / `maxConcurrency` / `signal` 直传 `AgentSwarm.run`。
  */
 
-import type { AgentSwarm, SwarmExecutor } from '@modules/tasks';
 import type {
   CollaborationDispatchRequestDto,
   CollaborationDispatchResultDto,
@@ -41,15 +40,52 @@ import type {
 /** 通道标识（可观测值） */
 const SWARM_CHANNEL = 'local-swarm';
 
-export interface SwarmChannelDeps {
-  /** swarm 引擎实例（由装配 / 消费方注入） */
-  readonly swarm: Pick<AgentSwarm, 'run'>;
-  /** worker / verifier / synthesizer 的底层执行器（由装配 / 消费方注入；adapter 不构造） */
-  readonly executor: SwarmExecutor;
+/**
+ * swarm 引擎 / 执行器的**最小投影**（2026-12-10，S5 期 1）。
+ *
+ * app 的 `AgentSwarm` / `SwarmExecutor` 结构上直接满足；此处只声明本适配器
+ * 实际透传的字段，避免 `packages/agent` 反向 import app 的 tasks 域（R00-001）。
+ * 执行器按泛型 `E` 原样透传（不调用、不改写其签名）。
+ * 语义护栏（O4 / M-13 / M-8 / 取消短路）仍在引擎内，适配器不改写。
+ */
+interface SwarmWorkerTaskLike {
+  id: string;
+  description: string;
 }
 
-export class SwarmChannelAdapter implements ICollaborationPort {
-  constructor(private readonly deps: SwarmChannelDeps) {}
+interface SwarmRunParamsLike<E> {
+  tasks: SwarmWorkerTaskLike[];
+  goal: string;
+  executor: E;
+  maxConcurrency?: number;
+  signal?: AbortSignal;
+}
+
+interface SwarmWorkerOutcomeLike {
+  id: string;
+  ok: boolean;
+  output?: string;
+  feedback?: string;
+}
+
+interface SwarmRunResultLike {
+  workers: SwarmWorkerOutcomeLike[];
+  allPassed: boolean;
+}
+
+interface SwarmEngineLike<E> {
+  run(params: SwarmRunParamsLike<E>): Promise<SwarmRunResultLike>;
+}
+
+export interface SwarmChannelDeps<E = unknown> {
+  /** swarm 引擎实例（由装配 / 消费方注入） */
+  readonly swarm: SwarmEngineLike<E>;
+  /** worker / verifier / synthesizer 的底层执行器（由装配 / 消费方注入；adapter 不构造） */
+  readonly executor: E;
+}
+
+export class SwarmChannelAdapter<E = unknown> implements ICollaborationPort {
+  constructor(private readonly deps: SwarmChannelDeps<E>) {}
 
   async listChannels(): Promise<ReadonlyArray<string>> {
     return [SWARM_CHANNEL];

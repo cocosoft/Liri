@@ -8,7 +8,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
 import { existsSync, unlinkSync } from 'fs';
 import { join } from 'path';
-import type { EffectScope } from '@modules/context';
+import type { EffectScope } from '@openliri/infra/utils/EffectScope';
 
 const logger = getLogger('agent:agentCleanup');
 

@@ -1,27 +1,27 @@
 /**
- * 通用代理
+ * 计划代理策略
  */
 
 import { BaseAgentStrategy } from './agentStrategy';
 import type { AgentTask, AgentResponse, AgentContext } from '../models/types';
 import { AgentState } from '../models/types';
-import aiService from '@modules/ai';
-import { AIMessageRole } from '@modules/ai';
+import { AIMessageRole } from '@openliri/infra/utils/aiContract';
+import { getAiService } from '../llm/aiServiceAccess';
 import { assembleSystemPrompt } from '@openliri/service/services/prompt/PromptAssembler';
 
 /**
- * 通用代理策略
+ * 计划代理策略
  */
-export class GeneralAgentStrategy extends BaseAgentStrategy {
+export class PlanAgentStrategy extends BaseAgentStrategy {
   constructor() {
-    super('general', '通用代理策略，适用于日常对话和简单任务');
+    super('plan', '计划代理策略，专注于任务分解、规划和进度跟踪');
   }
 
   async execute(
     task: AgentTask,
     context: AgentContext
   ): Promise<AgentResponse> {
-    const strategyExtra = `## 策略说明\n\n你是一个通用助手，能够处理广泛类型的任务。\n\n能力范围：\n- 回答问题\n- 提供建议\n- 写作辅助\n- 信息检索\n- 任务规划\n\n根据用户需求选择合适的工具。如果没有合适的工具，直接回复。`;
+    const strategyExtra = `## 策略说明\n\n你是一个规划专家助手，专注于任务分解、规划和进度跟踪。\n\n能力范围：\n- 任务分解和优先级排序\n- 创建详细执行计划\n- 时间估算和进度跟踪\n- 资源分配建议\n- 风险识别和缓解\n- 计划调整和优化\n\n根据任务需求创建详细的执行计划。`;
 
     const systemPrompt = await assembleSystemPrompt({
       strategyExtra,
@@ -34,8 +34,8 @@ export class GeneralAgentStrategy extends BaseAgentStrategy {
       { role: AIMessageRole.USER, content: userMessage },
     ];
 
-    const aiResponse = await aiService.generate(messages, context.model, {
-      temperature: context.temperature,
+    const aiResponse = await getAiService().generate(messages, context.model, {
+      temperature: 0.6,
       max_tokens: context.maxTokens,
       tools: this.buildToolDefinitions(context),
     });
@@ -82,11 +82,11 @@ export class GeneralAgentStrategy extends BaseAgentStrategy {
             content: `Tool execution results:\n${toolResultSummary}`,
           });
 
-          const finalResponse = await aiService.generate(
+          const finalResponse = await getAiService().generate(
             messages,
             context.model,
             {
-              temperature: context.temperature,
+              temperature: 0.6,
               max_tokens: context.maxTokens,
               tools: this.buildToolDefinitions(context),
             }

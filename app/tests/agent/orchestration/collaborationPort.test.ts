@@ -11,14 +11,14 @@ import {
   COLLABORATION_SERVICE_ID,
   resolveCollaboration,
 } from '@openliri/kernel/spi/CollaborationService.js';
-import { SwarmChannelAdapter } from '../../../src/agent/orchestration/SwarmChannelAdapter.js';
-import { SchedulerChannelAdapter } from '../../../src/agent/orchestration/SchedulerChannelAdapter.js';
-import { RemoteChannelAdapter } from '../../../src/agent/orchestration/RemoteChannelAdapter.js';
+import { SwarmChannelAdapter } from '@openliri/agent/orchestration/SwarmChannelAdapter';
+import { SchedulerChannelAdapter } from '@openliri/agent/orchestration/SchedulerChannelAdapter';
+import { RemoteChannelAdapter } from '@openliri/agent/orchestration/RemoteChannelAdapter';
 import type {
   AgentSwarmOptions,
   SwarmExecutor,
 } from '../../../src/tasks/swarm/AgentSwarm.js';
-import type { ScheduledAgentTask } from '../../../src/agent/moa/ParallelAgentScheduler.js';
+import type { ScheduledAgentTask } from '@openliri/agent/moa/ParallelAgentScheduler';
 
 type CollaborationSpiModule =
   typeof import('@openliri/kernel/spi/CollaborationService.js');

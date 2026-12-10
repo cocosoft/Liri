@@ -98,7 +98,10 @@ describe('HD-P1-2 A8 · 退避/重试默认值单一真源', () => {
   it('已合一的消费点：引用真源，且本文件内不再内联重试次数默认值', () => {
     const consumers: Array<[string, RegExp]> = [
       ['src/ai/services/aiService.ts', /maxRetries:\s*3\b/],
-      ['src/agent/harness/index.ts', /maxRetries\s*\?\?\s*3\b/],
+      [
+        '../packages/agent/src/agent/harness/index.ts',
+        /maxRetries\s*\?\?\s*3\b/,
+      ],
       [
         '../packages/tool-media/src/tool-media/ImageDownloader.ts',
         /envInt\(\s*'IMAGE_DOWNLOAD_MAX_RETRIES',\s*3\s*\)/,

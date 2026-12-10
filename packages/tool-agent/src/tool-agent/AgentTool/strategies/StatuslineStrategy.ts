@@ -7,7 +7,7 @@
  * - 更新 ~/.pyapp/settings.json（用户设置）中的 statusLine 设置
  */
 
-import type { BuiltInAgentDefinition } from '@modules/agent';
+import type { BuiltInAgentDefinition } from '@openliri/agent';
 
 export const STATUSLINE_SETUP_AGENT_TYPE = 'statusline-setup';
 

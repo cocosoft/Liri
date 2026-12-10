@@ -1,6 +1,6 @@
 {
   "note": "工具执行入口台账（P0，2026-11-22；G6 取证完成 2026-11-22）。凡 `scanRoots` 覆盖范围内出现 `tool.execute(` 或 `xxxTool.execute(` 的文件都必须在此登记；新增文件或出现次数变化 ⇒ lint:tool-governance 失败。status：centralized=位于统一执行链（ToolRegistry / ToolExecutor / ToolManager）；authorized=本处显式调用授权函数；caller-authorized=本处不授权、由调用方在 execute 前完成授权（authorizedBy 写明调用方与函数）；scoped-readonly=只调用固定只读工具；unreachable=静态取证无生产调用方（note 写明证据，接入前必须补授权）；needs-review=尚未取证。",
-  "scanRoots": ["src", "../packages/tool-task/src", "../packages/tool-agent/src", "../packages/office/src", "../packages/plugins/src", "../packages/mcp/src"],
+  "scanRoots": ["src", "../packages/agent/src", "../packages/tool-task/src", "../packages/tool-agent/src", "../packages/office/src", "../packages/plugins/src", "../packages/mcp/src"],
   "entries": [
     {
       "file": "src/plugins/bundled/MediaPlugin.ts",
@@ -93,28 +93,28 @@
       "note": "G6：本函数仅在授权后调用固定 video_generate（:517-521）。"
     },
     {
-      "file": "src/agent/agent.ts",
+      "file": "../packages/agent/src/agent/agent.ts",
       "status": "unreachable",
       "authorizedBy": null,
       "occurrences": 1,
       "note": "G6（2026-11-22 静态取证）：app/src/agent/** 无任何授权原语；该链唯一生产入口 AgentUIManager.sendCommand 全仓无调用方，MultiSourceAgentManager.checkAgentHealth 仅健康探针。当前不可达；接入前必须先补授权（默认工具集含 command/file_write）。"
     },
     {
-      "file": "src/agent/strategies/agentStrategy.ts",
+      "file": "../packages/agent/src/agent/strategies/agentStrategy.ts",
       "status": "unreachable",
       "authorizedBy": null,
       "occurrences": 3,
       "note": "G6：策略仅由 agent.ts:120 触发，而该链无可达生产调用方（同 agent.ts 条）；无授权原语。"
     },
     {
-      "file": "src/agent/strategies/GeneralAgentStrategy.ts",
+      "file": "../packages/agent/src/agent/strategies/GeneralAgentStrategy.ts",
       "status": "unreachable",
       "authorizedBy": null,
       "occurrences": 1,
       "note": "G6：同上（仅经 agent.ts:120，链路不可达）。"
     },
     {
-      "file": "src/agent/strategies/PlanAgentStrategy.ts",
+      "file": "../packages/agent/src/agent/strategies/PlanAgentStrategy.ts",
       "status": "unreachable",
       "authorizedBy": null,
       "occurrences": 1,

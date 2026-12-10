@@ -17,9 +17,8 @@
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
-import type { ChatMessage } from '@modules/ai';
-import type { AIProvider } from '@modules/ai';
-import { trackUsage } from '@modules/ai';
+import type { ChatMessage, AIProvider } from '@openliri/infra/utils/aiContract';
+import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
 
 const logger = getLogger('agent:btwHandler');
 
@@ -129,7 +128,7 @@ export class BtwHandler {
         model: this.config.model,
       });
 
-      trackUsage(response, {
+      getAiRuntimePort().trackUsage(response, {
         model: this.config.model,
         providerId: this.provider.id,
         latencyMs: Date.now() - _trackStart,

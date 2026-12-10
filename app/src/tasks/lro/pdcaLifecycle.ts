@@ -7,7 +7,7 @@
 import type { LifecyclePhase, LifecycleTracker } from '../LifecycleTracker';
 import { TaskStatus } from '../types';
 import { recordLifecycle } from './lifecycleAudit';
-import { roleIdForPdcaPhase } from '../../agent/pdcaRoles';
+import { roleIdForPdcaPhase } from '@openliri/agent/pdcaRoles';
 import {
   getLoopRunStore,
   type LoopStopReason,

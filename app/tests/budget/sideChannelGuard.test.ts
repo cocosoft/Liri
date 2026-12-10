@@ -169,7 +169,7 @@ describe('T13：后台不并入日预算（D-j 负向夹具）', () => {
       'chat/services/SessionSummarizer.ts', // I 会话摘要
       '../../packages/service/src/runtime/api/sessionTitling.ts', // J 自动标题
       'tasks/evolution/AdaptationEvolutionService.ts', // N 记忆/进化
-      'agent/BtwHandler.ts', // O 只登记（疑未接线，CD05）
+      '../../packages/agent/src/agent/BtwHandler.ts', // O 只登记（疑未接线，CD05）
     ] as const;
 
     for (const rel of backgroundFiles) {

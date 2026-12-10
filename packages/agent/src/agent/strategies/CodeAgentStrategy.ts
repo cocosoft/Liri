@@ -1,27 +1,27 @@
 /**
- * 探索代理策略
+ * 代码代理策略
  */
 
 import { BaseAgentStrategy } from './agentStrategy';
 import type { AgentTask, AgentResponse, AgentContext } from '../models/types';
 import { AgentState } from '../models/types';
-import aiService from '@modules/ai';
-import { AIMessageRole } from '@modules/ai';
+import { AIMessageRole } from '@openliri/infra/utils/aiContract';
+import { getAiService } from '../llm/aiServiceAccess';
 import { assembleSystemPrompt } from '@openliri/service/services/prompt/PromptAssembler';
 
 /**
- * 探索代理策略
+ * 代码代理策略
  */
-export class ExploreAgentStrategy extends BaseAgentStrategy {
+export class CodeAgentStrategy extends BaseAgentStrategy {
   constructor() {
-    super('explore', '探索代理策略，专注于信息收集、分析和发现');
+    super('code', '代码代理策略，专注于代码编写、调试和优化');
   }
 
   async execute(
     task: AgentTask,
     context: AgentContext
   ): Promise<AgentResponse> {
-    const strategyExtra = `## 策略说明\n\n你是一个探索专家助手，专注于信息收集、分析和发现。\n\n能力范围：\n- 网络搜索和内容检索\n- 文档阅读和理解\n- 信息提取和组织\n- 关联分析和发现\n- 趋势识别\n- 比较分析\n\n使用工具时，明确指定工具名称和参数。`;
+    const strategyExtra = `## 策略说明\n\n你是一个代码专家助手，专注于代码编写、调试和优化。\n\n能力范围：\n- 编写高质量代码\n- 调试和修复错误\n- 代码审查和优化\n- 解释代码逻辑\n- 生成测试用例\n- 提供重构建议\n\n使用工具时，明确指定工具名称和参数。`;
 
     const systemPrompt = await assembleSystemPrompt({
       strategyExtra,
@@ -34,8 +34,8 @@ export class ExploreAgentStrategy extends BaseAgentStrategy {
       { role: AIMessageRole.USER, content: userMessage },
     ];
 
-    const aiResponse = await aiService.generate(messages, context.model, {
-      temperature: 0.5,
+    const aiResponse = await getAiService().generate(messages, context.model, {
+      temperature: 0.2,
       max_tokens: context.maxTokens,
       tools: this.buildToolDefinitions(context),
     });

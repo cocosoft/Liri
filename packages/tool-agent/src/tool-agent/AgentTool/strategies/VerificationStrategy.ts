@@ -8,7 +8,7 @@
  * - 输出 PASS/FAIL/PARTIAL 结论
  */
 
-import type { BuiltInAgentDefinition } from '@modules/agent';
+import type { BuiltInAgentDefinition } from '@openliri/agent';
 import { VERIFICATION_AGENT_TYPE } from '../constants';
 
 export { VERIFICATION_AGENT_TYPE };

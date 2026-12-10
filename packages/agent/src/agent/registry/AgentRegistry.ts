@@ -17,7 +17,7 @@ import {
 // D4（2026-11-14）：负载感知路由（纯函数；仅 `routeByLoad: true` 时参与选择）
 import { rankAgentsByLoad } from '../routing/loadAwareRouting';
 
-const logger = getLogger('AgentRegistry');
+const logger = getLogger('agent:registry');
 
 /** Agent 注册定义 */
 export interface AgentDefinition {

@@ -18,15 +18,15 @@ import {
 } from './models/types';
 import { StrategyFactory } from './strategies/agentStrategy';
 import { createAgentMemory } from './memory/agentMemory';
-import { AIModelType, AIMessageRole } from '@modules/ai';
-import aiService from '@modules/ai';
+import { AIModelType, AIMessageRole } from '@openliri/infra/utils/aiContract';
+import { getAiService } from './llm/aiServiceAccess';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('agent:agent');
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { resolveSessionsDir } from '@openliri/infra/environment';
-import { CuratorScheduler } from '@modules/tools';
-import { SkillLifecycleManager } from '@modules/tools';
+import { CuratorScheduler } from './curator/CuratorScheduler';
+import { SkillLifecycleManager } from './curator/SkillLifecycleManager';
 import { InternalEventBus } from './events';
 
 /**
@@ -218,7 +218,7 @@ export class AIAgentImpl implements AIAgent {
       };
 
       // 检查AI服务是否支持流式输出
-      if (typeof aiService.stream === 'function') {
+      if (typeof getAiService().stream === 'function') {
         // 使用AI服务的流式API
         const systemPrompt = this.strategy.buildSystemPrompt
           ? this.strategy.buildSystemPrompt(task, context)
@@ -256,7 +256,7 @@ export class AIAgentImpl implements AIAgent {
 
         let lastToolCalls: AgentResponse['toolCalls'];
         try {
-          for await (const chunk of aiService.stream(
+          for await (const chunk of getAiService().stream(
             messages,
             context.model,
             streamOptions
@@ -362,7 +362,7 @@ export class AIAgentImpl implements AIAgent {
                 content: `Tool execution results:\n${toolResultSummary}`,
               });
 
-              const followUpResponse = await aiService.generate(
+              const followUpResponse = await getAiService().generate(
                 messages,
                 context.model,
                 {

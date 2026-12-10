@@ -9,7 +9,7 @@ import {
   PDCA_ROLES,
   resolvePdcaRole,
   roleIdForPdcaPhase,
-} from '../../src/agent/pdcaRoles';
+} from '@openliri/agent/pdcaRoles';
 
 describe('PDCA 内置角色目录', () => {
   it('包含 planner / executor / reviewer / verifier，且 ID 与键一致', () => {

@@ -131,6 +131,8 @@
       "@openliri/context-engine/*": [
         "../../packages/context-engine/src/context-engine/*"
       ],
+      "@openliri/agent": ["../../packages/agent/src/agent/index.ts"],
+      "@openliri/agent/*": ["../../packages/agent/src/agent/*"],
       "@openliri/hooks": ["../../packages/hooks/src/hooks/index.ts"],
       "@openliri/hooks/*": ["../../packages/hooks/src/hooks/*"],
       "@openliri/tasks": ["../../packages/tasks/src/tasks/index.ts"],
@@ -237,8 +239,8 @@
       "@modules/dream/*": ["../../packages/dream/src/dream/*"],
       "@modules/ai": ["ai"],
       "@modules/ai/*": ["ai/*"],
-      "@modules/agent": ["agent"],
-      "@modules/agent/*": ["agent/*"],
+      "@modules/agent": ["../../packages/agent/src/agent/index.ts"],
+      "@modules/agent/*": ["../../packages/agent/src/agent/*"],
       "@modules/plugins": ["plugins"],
       "@modules/plugins/*": ["plugins/*"],
       "@modules/skills": ["../../packages/skills/src/skills/index.ts"],

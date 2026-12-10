@@ -13,6 +13,7 @@
  * 应先经 {@link hasAiRuntimePort} 判断。
  */
 import type { AIProvider } from './provider';
+import type { AIService } from './types';
 import type { RouteKey } from './routes';
 
 export interface AiRouteOptions {
@@ -37,6 +38,13 @@ export interface AiRuntimePort {
   readonly providerRegistry: AiProviderRegistryLike;
   /** 用量记账（app 的 `trackUsage` 直接满足）；返回本次实际计费金额（美元） */
   trackUsage(raw: unknown, meta?: unknown): number | Promise<number>;
+  /**
+   * AI 服务门面（app 的默认导出 `aiService` 直接满足）。
+   *
+   * 供 `packages/agent` 的策略层做 `generate` / `stream`；契约是
+   * `AIService`（`aiContract/types`），实现与装配仍留 app。
+   */
+  readonly aiService: AIService;
 }
 
 let port: AiRuntimePort | null = null;

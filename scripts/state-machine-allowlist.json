@@ -4,7 +4,7 @@
   "lastUpdated": "2026-10-12",
   "exemptions": [
     {
-      "file": "app/src/agent/models/types.ts",
+      "file": "packages/agent/src/agent/models/types.ts",
       "exportName": "AgentState",
       "reason": "agent 域（子代理）本地运行态，属「领域内建」而非跨域编排状态机（对齐 R09-001 现有登记边界）"
     },
@@ -164,7 +164,7 @@
       "reason": "token 预算控制器档位（与 daily-budget 的 BudgetMode 非同一物，后者已登记）"
     },
     {
-      "file": "packages/tool-agent/src/tool-agent/AgentTool/SkillLifecycleManager.ts",
+      "file": "packages/agent/src/agent/curator/SkillLifecycleManager.ts",
       "exportName": "SkillLifecycleState",
       "reason": "工具内技能生命周期（工具局部实现），非跨域编排状态机"
     },

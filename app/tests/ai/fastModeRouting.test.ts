@@ -14,7 +14,7 @@ import { describe, it, expect } from 'bun:test';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
-import { resolveFastModeState } from '../../src/agent/fast-mode';
+import { resolveFastModeState } from '@openliri/agent/fast-mode';
 
 const SRC = join(import.meta.dir, '..', '..', 'src');
 

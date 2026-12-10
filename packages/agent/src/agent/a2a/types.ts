@@ -31,4 +31,4 @@
  *
  * @see ../../types/a2a.ts 规范定义
  */
-export * from '@modules/types/a2a';
+export * from '@shared/types/a2a';

@@ -18,6 +18,7 @@
  * 口径登记为手动工具（`.trae/architecture/orphan-gate-allowlist.json`）。
  */
 
+import cfg_agent from './eslint.agent.config.js';
 import cfg_buddy from './eslint.buddy.config.js';
 import cfg_channels from './eslint.channels.config.js';
 import cfg_compaction from './eslint.compaction.config.js';
@@ -60,6 +61,7 @@ import cfg_workflow from './eslint.workflow.config.js';
 import cfg_workspaces from './eslint.workspaces.config.js';
 
 export default [
+  ...cfg_agent,
   ...cfg_buddy,
   ...cfg_channels,
   ...cfg_compaction,

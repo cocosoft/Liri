@@ -48,7 +48,7 @@ import {
   type EventListener,
 } from '@openliri/kernel/events/EventBus';
 
-const logger = getLogger('agent-events');
+const logger = getLogger('agent:events');
 
 // ========== 统一事件总线桥接导出 ==========
 // 新代码应直接使用 globalEventBus

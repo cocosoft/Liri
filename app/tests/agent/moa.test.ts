@@ -5,15 +5,15 @@
 
 import { describe, it, expect, beforeEach } from 'bun:test';
 
-import { MoARouter } from '../../src/agent/moa/MoARouter.js';
+import { MoARouter } from '@openliri/agent/moa/MoARouter';
 import {
   buildAggregatorPrompt,
   AGGREGATOR_PROMPT_TEMPLATE,
-} from '../../src/agent/moa/AggregatorPrompt.js';
+} from '@openliri/agent/moa/AggregatorPrompt';
 import type {
   MoAModelAdapter,
   MoARequest,
-} from '../../src/agent/moa/MoARouter.js';
+} from '@openliri/agent/moa/MoARouter';
 
 /**
  * 模拟模型适配器

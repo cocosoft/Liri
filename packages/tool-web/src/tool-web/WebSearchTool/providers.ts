@@ -13,7 +13,7 @@ import {
   BING_SEARCH_BASE_URL,
   DUCKDUCKGO_HTML_SEARCH_BASE_URL,
   GOOGLE_SEARCH_BASE_URL,
-} from '@modules/tools/searchSites';
+} from '../searchSites';
 const logger = getLogger('tools:WebSearchTool:providers');
 
 export type SearchProvider =

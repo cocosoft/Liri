@@ -14,7 +14,7 @@ import {
   ToolParam,
   ToolTag,
 } from '@openliri/infra/utils/toolContract';
-import { ImageUrlHelper } from '@modules/tools/ImageUrlHelper';
+import { ImageUrlHelper } from './ImageUrlHelper';
 import { existsSync, statSync } from 'fs';
 import path from 'path';
 import {
@@ -22,10 +22,7 @@ import {
   IMAGES_ROOT,
   MEDIA_IMAGES_ROOT,
 } from '@openliri/infra/environment';
-import {
-  resolveAccessibleMediaUrl,
-  MediaRoot,
-} from '@modules/tools/MediaUrlResolver';
+import { resolveAccessibleMediaUrl, MediaRoot } from './MediaUrlResolver';
 
 const logger = getLogger('tools:imageDisplay');
 

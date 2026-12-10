@@ -16,7 +16,7 @@ import {
   failProjectTool,
   projectIdMissingMessage,
   projectNotFoundMessage,
-} from '@modules/tools/projectToolGuidance';
+} from '../projectToolGuidance';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';

@@ -17,7 +17,7 @@ import type { ToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
 import {
   failProjectTool,
   projectIdMissingMessage,
-} from '@modules/tools/projectToolGuidance';
+} from '../projectToolGuidance';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';

@@ -12,8 +12,8 @@
 import type { ToolDefinition } from '@modules/ai';
 // 2026-11-21：工具级功能开关（browser / computer_use）在出站定义处裁剪
 import { isToolEnabledByGate } from '@openliri/tool-runtime';
-import { toWireToolName } from './toolNameCodec';
-import type { ToolSchemaLike } from './toolNameCodec';
+import { toWireToolName } from '@openliri/tool-agent/toolNameCodec';
+import type { ToolSchemaLike } from '@openliri/tool-agent/toolNameCodec';
 
 /**
  * `ToolSchema`（本仓形状）→ OpenAI 兼容 `ToolDefinition`（**出站**用 wire 安全名）。

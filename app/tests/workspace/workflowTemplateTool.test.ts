@@ -23,7 +23,7 @@ import {
   filterToolsByTask,
   getToolCategory,
 } from '../../src/tools/toolCategories';
-import { toWireToolName } from '../../src/tools/toolNameCodec';
+import { toWireToolName } from '@openliri/tool-agent/toolNameCodec';
 
 /** 最小上下文（本工具的 execute 只用 sessionId 透传给 seam；桩实现可忽略） */
 const ctx = {

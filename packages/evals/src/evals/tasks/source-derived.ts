@@ -662,7 +662,7 @@ export const sourceTaskSpecs: SourceTaskSpec[] = [
   {
     id: 'src-is-wire-safe-tool-name',
     name: 'A7 派生：工具名是否已是 wire 安全名',
-    sourcePath: 'app/src/tools/toolNameCodec.ts',
+    sourcePath: 'packages/tool-agent/src/tool-agent/toolNameCodec.ts',
     exportName: 'isWireSafeToolName',
     behavior: [
       '输入字符串，判断它是否**整体**只由 ASCII 字母、数字、下划线、连字符组成（即符合 `^[a-zA-Z0-9_-]+$` 且非空）。',
@@ -680,7 +680,7 @@ export const sourceTaskSpecs: SourceTaskSpec[] = [
   {
     id: 'src-to-wire-tool-name',
     name: 'A7 派生：内部工具名转 wire 安全名',
-    sourcePath: 'app/src/tools/toolNameCodec.ts',
+    sourcePath: 'packages/tool-agent/src/tool-agent/toolNameCodec.ts',
     exportName: 'toWireToolName',
     behavior: [
       '输入工具名，返回 wire 安全名：若已经是安全名（字母 / 数字 / 下划线 / 连字符且非空）⇒ **原样返回**。',

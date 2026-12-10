@@ -28,7 +28,10 @@ import {
 // F5（2026-11-22）：共同执行入口的统一超时 + 取消（派生 controller，避免幽灵执行）
 import { runWithToolDeadline } from './utils/toolDeadline';
 import type { ToolDefinition, ToolImplementation } from './types/ToolTypes';
-import { isWireSafeToolName, toWireToolName } from './toolNameCodec';
+import {
+  isWireSafeToolName,
+  toWireToolName,
+} from '@openliri/tool-agent/toolNameCodec';
 import { getDefaultToolPolicyPipeline } from './policy/defaultPipeline';
 // S6（2026-11-28）：为权限层注入"工具名 → 声明"解析器（避免 infra 反向依赖工具域）
 import { setPermissionToolResolver } from '@openliri/infra/permission/manager/toolDeclarationResolver';

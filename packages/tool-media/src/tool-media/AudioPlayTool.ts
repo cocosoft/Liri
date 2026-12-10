@@ -14,11 +14,11 @@ import {
   ToolParam,
   ToolTag,
 } from '@openliri/infra/utils/toolContract';
-import { AudioUrlHelper } from '@modules/tools/AudioUrlHelper';
+import { AudioUrlHelper } from './AudioUrlHelper';
 import { existsSync, statSync } from 'fs';
 import path from 'path';
 import { resolveMediaDir } from '@openliri/infra/environment';
-import { resolveAccessibleMediaUrl } from '@modules/tools/MediaUrlResolver';
+import { resolveAccessibleMediaUrl } from './MediaUrlResolver';
 
 const logger = getLogger('tools:audioPlay');
 

@@ -32,7 +32,7 @@ import {
   grantsDelegationEntry,
   validateToolsetRequest,
 } from './AgentToolsetContract';
-import { toWireToolName } from '@modules/tools/toolNameCodec';
+import { toWireToolName } from '../toolNameCodec';
 import { isValidMcpName } from '@openliri/mcp/normalization';
 import { getLogger } from '@openliri/infra/monitoring';
 

@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 import { getToolCategory } from '../../src/tools/toolCategories.js';
-import { toWireToolName } from '../../src/tools/toolNameCodec.js';
+import { toWireToolName } from '@openliri/tool-agent/toolNameCodec';
 
 const RUNTIME_NAMES = [
   'office:workflow',

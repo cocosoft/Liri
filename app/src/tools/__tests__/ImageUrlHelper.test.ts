@@ -3,7 +3,7 @@
  * 测试从各种路径格式生成规范的图片展示 URL
  */
 import { describe, it, expect } from 'bun:test';
-import { ImageUrlHelper } from '../ImageUrlHelper';
+import { ImageUrlHelper } from '@openliri/tool-media/ImageUrlHelper';
 
 const CORRECT_URL = '/v1/images/static/media/';
 

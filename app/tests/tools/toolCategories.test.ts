@@ -43,7 +43,7 @@ import {
   isInDefaultDisclosure,
   TOOL_CATEGORIES,
 } from '../../src/tools/toolCategories';
-import { toWireToolName } from '../../src/tools/toolNameCodec';
+import { toWireToolName } from '@openliri/tool-agent/toolNameCodec';
 
 // 2026-12-02：本文件断言「默认披露面」时必须**显式关闭** BROWSER / COMPUTER_USE。
 // 本机用户设置可能已开启这两个开关（env 优先于用户设置），`delete process.env.*`

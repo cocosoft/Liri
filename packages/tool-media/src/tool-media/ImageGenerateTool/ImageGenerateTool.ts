@@ -40,7 +40,7 @@ import { ImageGenerationRouter } from './ImageGenerationRouter';
 import { classifyImageGenerationFailure } from './failureKind';
 import type { CostRecord } from './types';
 import { RegistryImageProvider } from './providers/RegistryImageProvider';
-import { ImageUrlHelper } from '@modules/tools/ImageUrlHelper';
+import { ImageUrlHelper } from '../ImageUrlHelper';
 import { resolveModelRoute, RouteKey } from '@modules/ai';
 
 const logger = getLogger('tools:imageGenerate');

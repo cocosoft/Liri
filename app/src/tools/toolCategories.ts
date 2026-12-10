@@ -14,7 +14,7 @@
  *  - 类别为英文内部 key；任务类型对齐 modelRouter.ts 的 TaskType。
  */
 
-import { toWireToolName } from './toolNameCodec';
+import { toWireToolName } from '@openliri/tool-agent/toolNameCodec';
 // 2026-11-21：受功能开关约束的工具（browser / computer_use）在"默认披露面"处按开关动态判定
 import {
   isToolEnabledByGate,

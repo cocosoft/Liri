@@ -404,8 +404,11 @@ export type {
   ToolRetryBudget,
 } from './toolEffects';
 // wire codec（工具名两种语义：内部标识 `模块:动作` vs OpenAI wire 安全名）
-export { isWireSafeToolName, toWireToolName } from './toolNameCodec';
-export type { ToolSchemaLike } from './toolNameCodec';
+export {
+  isWireSafeToolName,
+  toWireToolName,
+} from '@openliri/tool-agent/toolNameCodec';
+export type { ToolSchemaLike } from '@openliri/tool-agent/toolNameCodec';
 // 2026-11-21：出站定义构造（含功能开关裁剪）独立成模块，wire codec 保持零运行时 import
 export { buildToolDefinitions } from './toolDefinitions';
 export { ToolFilterManager } from './ToolFilterManager';
@@ -449,9 +452,9 @@ export {
   isKnownToolProfileTag,
 } from './toolProfile';
 export { checkSsrf, describeSsrfBlock } from '@openliri/tool-web';
-export { ImageUrlHelper } from './ImageUrlHelper';
-export { ParallelExecutor } from './executor/ParallelExecutor';
-export { ToolCallPartitioner } from './orchestration/Partitioner';
+export { ImageUrlHelper } from '@openliri/tool-media/ImageUrlHelper';
+export { ParallelExecutor } from '@openliri/tool-base/executor/ParallelExecutor';
+export { ToolCallPartitioner } from '@modules/tool/orchestration/Partitioner';
 export { SubAgentEngine, getSubAgentEngine } from '@openliri/tool-agent';
 // 内置 Agent 类型名真源（= `BUILTIN_AGENTS` 的键）：CLI `agent`/`agents` 命令复用同一份名单
 export { AGENT_TYPES, BUILTIN_AGENTS } from '@openliri/tool-agent';

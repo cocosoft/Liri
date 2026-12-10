@@ -30,7 +30,7 @@ import { TTLCache } from '@openliri/infra/utils/cache';
 import {
   BING_SEARCH_BASE_URL,
   DUCKDUCKGO_HTML_SEARCH_BASE_URL,
-} from '@modules/tools/searchSites';
+} from '../searchSites';
 import {
   describeOutboundFailure,
   outboundFetch,

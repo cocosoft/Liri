@@ -18,7 +18,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import {
   isWireSafeToolName,
   toWireToolName,
-} from '../../src/tools/toolNameCodec';
+} from '@openliri/tool-agent/toolNameCodec';
 import { createToolRegistry } from '../../src/tools/ToolRegistry';
 import type { Tool } from '../../src/tools/types/Tool';
 

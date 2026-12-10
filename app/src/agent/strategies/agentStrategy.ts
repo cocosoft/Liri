@@ -16,7 +16,7 @@ import { AIMessageRole } from '@modules/ai';
 import { assembleSystemPrompt } from '@openliri/service/services/prompt/PromptAssembler';
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { toWireToolName } from '../../tools/toolNameCodec';
+import { toWireToolName } from '@openliri/tool-agent/toolNameCodec';
 const logger = getLogger('agent:strategies:agentStrategy');
 
 /**

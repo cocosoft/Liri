@@ -196,7 +196,7 @@ export class CronCreateTool {
           const { computeNextCronRun } =
             await import('@openliri/infra/utils/cron');
           const { CronJobStore } =
-            await import('@modules/tasks/cron/CronJobStore');
+            await import('@openliri/tasks/cron/CronJobStore');
           const { resolveDbPath } = await import('@openliri/infra/environment');
 
           const parsed: any = parseSchedule(expression) || {
@@ -268,7 +268,7 @@ export class CronCreateTool {
           // 唤醒全局调度器，确保新作业立即被检查
           try {
             const { wakeGlobalCronScheduler } =
-              await import('@modules/tasks/cron/GlobalCronScheduler');
+              await import('@openliri/tasks/cron/GlobalCronScheduler');
             wakeGlobalCronScheduler();
           } catch (err) {
             handleError(err, {

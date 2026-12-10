@@ -26,7 +26,8 @@ import {
   SLEEP_FOR_TOOL,
   SLEEP_UNTIL_TOOL,
   createSelfWakeToolExecutors,
-} from '@modules/tasks';
+} from '@openliri/tasks/selfwake/SelfWakeTools';
+// Cg3 引导（单例装配）仍留 app：工具只经既有公开面取服务实例
 import { getCg3SelfWakeService } from '@modules/tasks';
 
 import { getLogger } from '@openliri/infra/monitoring';

@@ -26,13 +26,9 @@
     "packages/tool-media/src/tool-media/ImageGenerateTool/providers/RegistryImageProvider.ts": 1,
     "packages/tool-media/src/tool-media/ImageSvgTool.ts": 3,
     "packages/tool-media/src/tool-media/VideoGenerateTool/VideoGenerateTool.ts": 3,
-    "packages/tool-task/src/tool-task/ChronosTool/CronCreateTool.ts": 2,
-    "packages/tool-task/src/tool-task/ChronosTool/CronDeleteTool.ts": 1,
-    "packages/tool-task/src/tool-task/ChronosTool/CronListTool.ts": 1,
-    "packages/tool-task/src/tool-task/ChronosTool/CronStopTool.ts": 1,
-    "packages/tool-task/src/tool-task/SelfWakeTool/SelfWakeTool.ts": 2
+    "packages/tool-task/src/tool-task/SelfWakeTool/SelfWakeTool.ts": 1
   },
-  "total": 57,
-  "reason": "S4 期 1：任务核心（types/BaseTask/NoteTask/TaskRegistry）下沉 packages/tasks，tool-task 改指包入口（65 → 57）",
-  "generatedAt": "2026-12-10T03:45:55.656Z"
+  "total": 51,
+  "reason": "S4 期 2：cron（存储/调度/锁）与 selfwake 下沉 packages/tasks，Cron 工具与 SelfWake 工具改指包入口（57 → 51）",
+  "generatedAt": "2026-12-10T04:19:27.686Z"
 }

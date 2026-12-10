@@ -63,6 +63,8 @@ describe('recordDreamCycleRun', () => {
       loopType: 'dream',
       loopKey: 'dream_1',
       stopReason: 'loop_completed',
+      // P4：本地状态作为原始原因落库（供 facet 重算）
+      terminationReason: 'completed',
       triggerKind: 'manual',
       startedAt,
       endedAt,
@@ -92,6 +94,7 @@ describe('recordDreamCycleRun', () => {
 
     expect(records[0]).toMatchObject({
       stopReason: 'loop_error',
+      terminationReason: 'failed',
       triggerKind: 'system',
     });
   });

@@ -235,6 +235,25 @@ describe('LoopRunStore', () => {
     await again.close();
   });
 
+  it('本地原因 stage_awaiting_approval ⇒ loop_paused（阶段等审批不再记失败）', async () => {
+    const { store } = makeStore();
+    await store.record({
+      loopType: 'stage',
+      stopReason: 'loop_blocked',
+      terminationReason: 'stage_awaiting_approval',
+      triggerKind: 'pdca',
+      startedAt: 1,
+      endedAt: 2,
+    });
+
+    const [row] = await store.listRecent(1);
+    expect(row?.status).toBe('loop_paused');
+    expect(row?.metadata).toMatchObject({
+      terminationReason: 'stage_awaiting_approval',
+    });
+    await store.close();
+  });
+
   it('原始原因自动并入 metadata（供读取侧重算 facet，不丢失输入）', async () => {
     const { store } = makeStore();
     await store.record({

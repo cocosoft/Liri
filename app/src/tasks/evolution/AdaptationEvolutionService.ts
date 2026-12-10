@@ -45,6 +45,10 @@ import { recordEvolutionApplied } from './EvolutionAudit';
 // P1-1（2026-12-03）：演化循环落 loop_runs（跳过 ≠ 执行成功，记 blocked）
 import { getLoopRunStore } from '@openliri/infra/system/loopRuns';
 import {
+  LOOP_REASON_COMPLETED,
+  LOOP_REASON_SKIPPED,
+} from '@openliri/infra/system/loopFacets';
+import {
   isLoopShadowObserve,
   recordLoopShadow,
 } from '@openliri/infra/system/loopShadow';
@@ -277,6 +281,10 @@ export async function runAdaptationEvolution(
     loopType: 'adaptation',
     loopKey: 'evolution',
     stopReason: result.skipped ? 'loop_blocked' : 'loop_completed',
+    // P4：本地原因（skipped=未执行完，不是失败）供 facet 精确派生
+    terminationReason: result.skipped
+      ? LOOP_REASON_SKIPPED
+      : LOOP_REASON_COMPLETED,
     triggerKind: 'system',
     startedAt,
     endedAt: deps.now(),

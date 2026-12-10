@@ -500,6 +500,8 @@ export class StageOrchestrator {
       loopKey: record.taskId,
       sessionId: record.sessionId,
       stopReason,
+      // P4：阶段相位作为原始原因（`stage_awaiting_approval` ⇒ paused，不再记成失败）
+      terminationReason: record.phase,
       triggerKind: 'pdca',
       startedAt,
       endedAt: Date.now(),

@@ -491,6 +491,7 @@
       "packages/infra/src/security/rollback/RedoManager.ts",
       "packages/infra/src/security/rollback/types.ts",
       "packages/infra/src/security/rollback/UndoManager.ts",
+      "packages/infra/src/system/loopFacets.ts",
       "packages/infra/src/trace-recording/engine/TraceStore.ts",
       "packages/infra/src/trace-recording/interceptor/FetchInterceptor.ts",
       "packages/infra/src/trace-recording/types.ts",
@@ -2171,6 +2172,7 @@
       "packages/evals/src/evals/repoTestJudge.ts",
       "packages/infra/src/permission/manager/simulate.ts",
       "packages/infra/src/security/decision.ts",
+      "packages/infra/src/system/loopFacets.ts",
       "packages/infra/src/system/state/migration/MigrationRegistry.ts",
       "packages/knowledge/src/knowledge/ingestion/FileIngestionService.ts",
       "packages/knowledge/src/knowledge/KnowledgeBaseWriter.ts",
@@ -2489,8 +2491,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "P2：loopRuns 改用 statusForOutcome 穷尽映射表，移除裸 paused 字面量（基线下调）",
-  "generatedAt": "2026-12-10T06:50:06.423Z",
+  "reason": "P4（2026-12-10）：本地原因常量 completed/skipped 收敛到 loopFacets 单一事实源，供 stage/dream/adaptation 写入侧引用",
+  "generatedAt": "2026-12-10T08:18:36.685Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

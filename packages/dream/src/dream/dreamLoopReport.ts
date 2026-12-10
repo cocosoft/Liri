@@ -55,6 +55,8 @@ export function recordDreamCycleRun(input: DreamCycleRunInput): void {
     loopType: 'dream',
     loopKey: input.cycleId,
     stopReason: stopReasonForDreamStatus(input.status),
+    // P4：本地状态作为原始原因（skipped / partial 不再只能按粗桶猜）
+    terminationReason: input.status,
     triggerKind: input.source === 'manual' ? 'manual' : 'system',
     startedAt: input.startedAt,
     endedAt: input.endedAt,

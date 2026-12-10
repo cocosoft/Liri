@@ -15,6 +15,7 @@ import { describe, expect, it } from 'bun:test';
 
 import type { TerminationReason } from '@modules/query/ReActLoop';
 import {
+  LOOP_FACET_BY_LOCAL_REASON,
   LOOP_FACET_BY_STOP_REASON,
   LOOP_FACET_BY_TERMINATION_REASON,
   LOOP_OUTCOMES,
@@ -83,6 +84,24 @@ describe('22 个 TerminationReason 的 facet 覆盖', () => {
     expect(Object.keys(LOOP_FACET_BY_TERMINATION_REASON).sort()).toEqual(
       [...ALL_TERMINATION_REASONS].sort()
     );
+  });
+});
+
+describe('非 ReAct 本地原因（P4）', () => {
+  it('阶段等审批 ⇒ paused + needsHuman；跳过 / 部分完成 ⇒ incomplete', () => {
+    const stage = facetForTerminationReason('stage_awaiting_approval');
+    expect(stage.outcome).toBe('paused');
+    expect(stage.needsHuman).toBe(true);
+    expect(stage.bucket).toBe('loop_blocked');
+    expect(facetForTerminationReason('skipped').outcome).toBe('incomplete');
+    expect(facetForTerminationReason('partial').outcome).toBe('incomplete');
+    expect(facetForTerminationReason('running').outcome).toBe('incomplete');
+  });
+
+  it('本地原因不污染 22 键契约表（覆盖率断言仍精确）', () => {
+    for (const key of Object.keys(LOOP_FACET_BY_LOCAL_REASON)) {
+      expect(ALL_TERMINATION_REASONS).not.toContain(key);
+    }
   });
 });
 

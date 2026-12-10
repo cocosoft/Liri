@@ -213,6 +213,55 @@ export const LOOP_FACET_BY_TERMINATION_REASON: Readonly<
 };
 
 /**
+ * 非 ReAct 循环的**本地原因** → facet（P4，2026-12-10）。
+ *
+ * 为什么单列一张表：上面 22 键表是 query `TerminationReason` 的**精确契约**
+ * （覆盖率测试断言键集相等，不能掺入别的词汇）；而 stage / dream / adaptation
+ * 有自己的终态词汇（`stage_awaiting_approval` / `skipped` / `partial` …）。
+ * 只按桶反推会把「阶段等审批」记成失败 —— 本地原因提供精确覆盖，未知值仍走 unclassified。
+ */
+/** 本地/共享原因字面量（供写入侧引用，避免裸状态词散落到新的扫描点） */
+export const LOOP_REASON_COMPLETED = 'completed' as const;
+export const LOOP_REASON_SKIPPED = 'skipped' as const;
+
+export const LOOP_FACET_BY_LOCAL_REASON: Readonly<Record<string, LoopFacet>> = {
+  // StageOrchestrator：StageChainPhase
+  stage_awaiting_approval: {
+    outcome: 'paused',
+    resumable: true,
+    needsHuman: true,
+    bucket: 'loop_blocked',
+  },
+  // 阶段链的孤儿扫描/审批过期收口（阶段侧词汇是 `abort`，与 ReAct 的 `aborted` 同义）
+  abort: {
+    outcome: 'aborted',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_aborted',
+  },
+  // 'running' 不应作为收尾相位；如实按「未完成」记，不冒充失败
+  running: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_error',
+  },
+  // Dream / Adaptation：跳过与部分完成（并非真失败）
+  skipped: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_blocked',
+  },
+  partial: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_error',
+  },
+};
+
+/**
  * 9 个粗桶的默认 facet。
  *
  * 用途：① 直接写桶的调用方（cron / dream / adaptation / PDCA 等）没有原始终止原因时兜底；
@@ -288,6 +337,7 @@ export function facetForTerminationReason(
   if (!reason) return LOOP_FACET_BY_STOP_REASON.loop_unclassified;
   return (
     LOOP_FACET_BY_TERMINATION_REASON[reason] ??
+    LOOP_FACET_BY_LOCAL_REASON[reason] ??
     LOOP_FACET_BY_STOP_REASON.loop_unclassified
   );
 }

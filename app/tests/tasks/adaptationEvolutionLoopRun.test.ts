@@ -63,6 +63,8 @@ describe('runAdaptationEvolution → loop_runs', () => {
       loopType: 'adaptation',
       loopKey: 'evolution',
       stopReason: 'loop_blocked',
+      // P4：跳过是「未执行完」，不是失败
+      terminationReason: 'skipped',
       triggerKind: 'system',
       startedAt: 1_000,
       endedAt: 1_000,

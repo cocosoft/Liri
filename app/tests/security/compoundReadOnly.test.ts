@@ -389,6 +389,24 @@ describe('G5（2026-11-03）：Bash 侧拒绝必须自带「等价单条写法�
     expect(r.message ?? '').toContain('%VAR%');
   });
 
+  // 2026-12-10 真机 `session_mxhlesj1a944eadb81`：`VAR=value cmd` 被判「变量赋值」后，
+  // 模型连续两次重试同一写法；旧文案只说"展开成字面值"，没指向工具已有的 `env` 参数。
+  it('变量赋值 ⇒ 指向工具 env 参数', () => {
+    const r = analyzer.analyze('cd X && PYAPP_PROJECT_DIR=.. bun run s.ts');
+    expect(r.behavior).toBe('deny');
+    expect(r.message ?? '').toContain('env 参数');
+  });
+
+  // 同上会话：多段里的 PowerShell 包裹因 `$` 被拒时，旧文案提示「cmd 用 %VAR%」——
+  // 但 `$_.Name` 是 PowerShell 语法，`%VAR%` 建议是误导；应指向 powershell 工具。
+  it('多段里的 PowerShell 包裹 ⇒ 指向 powershell 工具（不误导 %VAR%）', () => {
+    const r = analyzer.analyze(
+      'cd X && powershell -Command "Get-ChildItem | Select-Object $_.Name"'
+    );
+    expect(r.behavior).toBe('deny');
+    expect(r.message ?? '').toContain('powershell 工具');
+  });
+
   it('Windows 路径前缀：按 basename 判定，不再误报"非常规命令名"', () => {
     // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：旧实现把 `\` 当转义符，
     // `D:\Python\Python313\python.exe` 被吞成 `D:PythonPython313python.exe`。

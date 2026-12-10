@@ -47,11 +47,13 @@ export const LOOP_STOP_REASONS = [
 ] as const;
 export type LoopStopReason = (typeof LOOP_STOP_REASONS)[number];
 
-/** 运行状态（由 stopReason 派生，不单独写入业务判断） */
+/** 运行状态（由 facet.outcome 派生，不单独写入业务判断） */
 export const LOOP_RUN_STATUSES = [
   'loop_succeeded',
   'loop_failed',
   'loop_aborted',
+  // P2（2026-12-10）：审批挂起 / 环境阻塞 / 验证升级 —— 可续、需人，不再伪装成 failed
+  'loop_paused',
 ] as const;
 export type LoopRunStatus = (typeof LOOP_RUN_STATUSES)[number];
 
@@ -164,6 +166,8 @@ export interface LoopRunAggregate {
   succeeded: number;
   failed: number;
   aborted: number;
+  /** P2：暂停 / 等待人介入（与 failed 分开计数） */
+  paused: number;
   /** P1：未分类原因计数（不混入 failed，便于发现失配写入点） */
   unclassified: number;
   /** stopReason → 次数 */
@@ -182,11 +186,22 @@ export function mapTerminationToStopReason(
   return facetForTerminationReason(reason).bucket;
 }
 
-/** outcome → 运行状态（P1 起唯一派生入口；P2 再为 paused 补独立状态） */
+/**
+ * outcome → 运行状态（穷尽映射：新增 outcome 不补此处即编译失败）。
+ *
+ * P2 决策「先 facet-only」：`incomplete` 仍落 `loop_failed`，不新增 `loop_incomplete`。
+ */
+const STATUS_BY_OUTCOME: Readonly<Record<LoopOutcome, LoopRunStatus>> = {
+  success: 'loop_succeeded',
+  aborted: 'loop_aborted',
+  paused: 'loop_paused',
+  incomplete: 'loop_failed',
+  failed: 'loop_failed',
+};
+
+/** outcome → 运行状态（P1 起唯一派生入口） */
 function statusForOutcome(outcome: LoopOutcome): LoopRunStatus {
-  if (outcome === 'success') return 'loop_succeeded';
-  if (outcome === 'aborted') return 'loop_aborted';
-  return 'loop_failed';
+  return STATUS_BY_OUTCOME[outcome];
 }
 
 /** 由停止原因派生运行状态（桶默认 facet；历史行与直接写桶的调用方用） */
@@ -204,6 +219,8 @@ export interface LoopRunGroupAggregate {
   succeeded: number;
   failed: number;
   aborted: number;
+  /** P2：暂停 / 等待人介入（与 failed 分开计数） */
+  paused: number;
   /** P1：未分类原因计数（不混入 failed，便于发现失配写入点） */
   unclassified: number;
   /** stopReason → 次数 */
@@ -237,12 +254,14 @@ export function aggregateLoopRunsBy(
       succeeded: 0,
       failed: 0,
       aborted: 0,
+      paused: 0,
       unclassified: 0,
       byStopReason: {},
     };
     current.total += 1;
     if (row.status === 'loop_succeeded') current.succeeded += 1;
     else if (row.status === 'loop_aborted') current.aborted += 1;
+    else if (row.status === 'loop_paused') current.paused += 1;
     else current.failed += 1;
     if (row.stopReason === LOOP_UNCLASSIFIED_STOP_REASON) {
       current.unclassified += 1;
@@ -264,9 +283,44 @@ export function aggregateLoopRuns(
     succeeded: group.succeeded,
     failed: group.failed,
     aborted: group.aborted,
+    paused: group.paused,
     unclassified: group.unclassified,
     byStopReason: group.byStopReason,
   }));
+}
+
+/**
+ * P2-3（2026-12-10）：历史状态回填 —— 把能证明「暂停 / 需人」的旧行从 `failed` 还原为 `loop_paused`。
+ *
+ * 为什么不只按 `stop_reason='loop_blocked'` 回填：该桶同时承载「跳过未执行」
+ * （dream / adaptation / shadow 冻结），一律改 paused 会把「没跑」谎报成「等人」。
+ * 只回填两类可证明的旧行：
+ * - `loop_environment_blocked`：权限 / 环境阻塞（facet 恒为 paused）；
+ * - `loop_blocked` 且 `metadata_json` 记有 `terminationReason: "awaiting_approval"`。
+ *
+ * 幂等：只改 `status='loop_failed'` 且条件命中的行，重复执行为 0 行。
+ */
+export async function backfillPausedStatus(db: Database): Promise<number> {
+  const sql = `UPDATE ${LOOP_RUNS_TABLE}
+       SET status = 'loop_paused'
+     WHERE status = 'loop_failed'
+       AND (
+         stop_reason = 'loop_environment_blocked'
+         OR (
+           stop_reason = 'loop_blocked'
+           AND metadata_json LIKE '%"terminationReason":"awaiting_approval"%'
+         )
+       )`;
+  await new Promise<void>((resolve, reject) => {
+    db.run(sql, (err: Error | null) => (err ? reject(err) : resolve()));
+  });
+  return await new Promise<number>((resolve, reject) => {
+    db.get(
+      'SELECT changes() AS n',
+      (err: Error | null, row: { n?: number } | undefined) =>
+        err ? reject(err) : resolve(Number(row?.n ?? 0))
+    );
+  });
 }
 
 /** 本模块表结构（域前缀，避免同名 DDL 常量被判重） */
@@ -366,6 +420,14 @@ export class LoopRunStore {
         this.db!.run(sql, (err: Error | null) =>
           err ? reject(err) : resolve()
         );
+      });
+    }
+    // P2-3：历史行回填（幂等；无命中不写日志）
+    const backfilled = await backfillPausedStatus(this.db!);
+    if (backfilled > 0) {
+      logger.info('loop_runs 历史状态回填完成', {
+        count: backfilled,
+        status: 'loop_paused',
       });
     }
   }

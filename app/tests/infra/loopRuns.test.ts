@@ -3,8 +3,9 @@
  *
  * 锁定三件事：
  * ① 写入后可按时间倒序读回（含 roleId / triggerKind / policyVersion）；
- * ② 停止原因 → 状态派生唯一（completed ⇒ succeeded，aborted ⇒ aborted，其余 failed）；
- * ③ 按 loopType 聚合 total / succeeded / failed / aborted / unclassified 与 byStopReason。
+ * ② 停止原因 → 状态派生唯一（completed ⇒ succeeded，aborted ⇒ aborted，
+ *    paused 系 ⇒ paused，其余 failed）；
+ * ③ 按 loopType 聚合 total / succeeded / failed / aborted / paused / unclassified 与 byStopReason。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
 import { tmpdir } from 'node:os';
@@ -12,10 +13,13 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { unlinkSync } from 'node:fs';
 
+import { Database } from '@openliri/infra/external';
 import {
+  LOOP_RUNS_TABLE,
   LoopRunStore,
   aggregateLoopRuns,
   aggregateLoopRunsBy,
+  backfillPausedStatus,
   mapTerminationToStopReason,
   statusForStopReason,
 } from '@openliri/infra/system/loopRuns';
@@ -124,6 +128,43 @@ describe('LoopRunStore', () => {
     await store.close();
   });
 
+  it('原始原因优先：awaiting_approval 落 loop_paused；无原因的跳过仍是 failed', async () => {
+    const { store } = makeStore();
+    const now = Date.now();
+    await store.record({
+      loopType: 'react',
+      stopReason: 'loop_blocked',
+      terminationReason: 'awaiting_approval',
+      triggerKind: 'chat',
+      startedAt: now,
+      endedAt: now,
+    });
+    await store.record({
+      loopType: 'dream',
+      stopReason: 'loop_blocked',
+      triggerKind: 'system',
+      startedAt: now,
+      endedAt: now,
+    });
+
+    const rows = await store.listRecent(10);
+    expect(rows.find((r) => r.loopType === 'react')?.status).toBe(
+      'loop_paused'
+    );
+    // 无原始原因的「跳过未执行」：桶默认 facet 是 incomplete，P2 决策仍落 failed
+    expect(rows.find((r) => r.loopType === 'dream')?.status).toBe(
+      'loop_failed'
+    );
+
+    const summary = await store.aggregate(10);
+    expect(summary.find((s) => s.loopType === 'react')).toMatchObject({
+      total: 1,
+      paused: 1,
+      failed: 0,
+    });
+    await store.close();
+  });
+
   it('写失败 fail-open：台账不可用时不把错误抛给循环', async () => {
     // 目录不存在 ⇒ SQLite 打不开；record 只 warn，不 reject
     const badPath = join(tmpdir(), `loop-runs-missing-${randomUUID()}`, 'x.db');
@@ -177,6 +218,72 @@ describe('LoopRunStore', () => {
       []
     );
     await store.close();
+  });
+});
+
+describe('历史状态回填（P2-3）', () => {
+  it('仅把可证明的暂停行改为 loop_paused；跳过行保持 failed；重复执行幂等', async () => {
+    const { store, path } = makeStore();
+    await store.aggregate(1); // 触发 init：建表
+    await store.close();
+
+    const db = await new Promise<Database>((resolve, reject) => {
+      const opened = new Database(path, (err: Error | null) =>
+        err ? reject(err) : resolve(opened)
+      );
+    });
+    const insert = (
+      id: string,
+      stopReason: string,
+      status: string,
+      metadataJson: string | null
+    ): Promise<void> =>
+      new Promise<void>((resolve, reject) => {
+        db.run(
+          `INSERT INTO ${LOOP_RUNS_TABLE}
+             (id, loop_type, loop_key, session_id, role_id, status, stop_reason,
+              trigger_kind, policy_version, retries, started_at, ended_at, metadata_json)
+           VALUES (?, 'react', NULL, NULL, NULL, ?, ?, NULL, NULL, 0, 0, 0, ?)`,
+          [id, status, stopReason, metadataJson],
+          (err: Error | null) => (err ? reject(err) : resolve())
+        );
+      });
+
+    await insert('env', 'loop_environment_blocked', 'loop_failed', null);
+    await insert(
+      'approval',
+      'loop_blocked',
+      'loop_failed',
+      '{"terminationReason":"awaiting_approval"}'
+    );
+    await insert(
+      'skipped',
+      'loop_blocked',
+      'loop_failed',
+      '{"terminationReason":null}'
+    );
+    await insert('error', 'loop_error', 'loop_failed', null);
+
+    expect(await backfillPausedStatus(db)).toBe(2);
+    // 幂等：第二次命中 0 行
+    expect(await backfillPausedStatus(db)).toBe(0);
+
+    const rows = await new Promise<Array<{ id: string; status: string }>>(
+      (resolve, reject) => {
+        db.all(
+          `SELECT id, status FROM ${LOOP_RUNS_TABLE} ORDER BY id`,
+          (err: Error | null, result: Array<{ id: string; status: string }>) =>
+            err ? reject(err) : resolve(result ?? [])
+        );
+      }
+    );
+    expect(rows).toEqual([
+      { id: 'approval', status: 'loop_paused' },
+      { id: 'env', status: 'loop_paused' },
+      { id: 'error', status: 'loop_failed' },
+      { id: 'skipped', status: 'loop_failed' },
+    ]);
+    await new Promise<void>((resolve) => db.close(() => resolve()));
   });
 });
 
@@ -263,11 +370,12 @@ describe('stopReason 映射（单一派生点）', () => {
   it('状态由原因派生（不各写一套）', () => {
     expect(statusForStopReason('loop_completed')).toBe('loop_succeeded');
     expect(statusForStopReason('loop_aborted')).toBe('loop_aborted');
+    // P2：环境阻塞 = 暂停/需人，不再伪装成失败
+    expect(statusForStopReason('loop_environment_blocked')).toBe('loop_paused');
     for (const reason of [
       'loop_max_turns',
       'loop_budget_exhausted',
       'loop_timeout',
-      'loop_environment_blocked',
       'loop_blocked',
       'loop_error',
       'loop_unclassified',

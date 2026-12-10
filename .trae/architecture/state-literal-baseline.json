@@ -41,7 +41,6 @@
       "packages/evals/src/evals/online/types.ts",
       "packages/infra/src/error/api/APISceneClassifier.ts",
       "packages/infra/src/system/loopFacets.ts",
-      "packages/infra/src/system/loopRuns.ts",
       "packages/kernel/src/core/abortReason.ts",
       "packages/kernel/src/core/data-models.ts",
       "packages/query/src/query/ChatManagerTAORAdapter.ts",
@@ -2490,8 +2489,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "P1（2026-12-10）：循环 facet 文件 loopFacets.ts 使用既有状态词汇 failed/paused/aborted 表达 outcome；属合法新出现点，收编基线",
-  "generatedAt": "2026-12-10T06:04:46.740Z",
+  "reason": "P2：loopRuns 改用 statusForOutcome 穷尽映射表，移除裸 paused 字面量（基线下调）",
+  "generatedAt": "2026-12-10T06:50:06.423Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

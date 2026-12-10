@@ -6,3 +6,4 @@
  * app 侧原文件再导出 ⇒ 既有导入面不变；packages 侧不再依赖 app。
  */
 export * from './types';
+export * from './generation';

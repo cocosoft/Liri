@@ -4,7 +4,10 @@
  * 默认地址 http://localhost:7860，免费无限制
  */
 
-import type { ImageGenerationParams, ImageGenerationResult } from '@modules/ai';
+import type {
+  ImageGenerationParams,
+  ImageGenerationResult,
+} from '@openliri/infra/utils/aiContract';
 import type {
   ImageGenerationProvider,
   CostEstimate,

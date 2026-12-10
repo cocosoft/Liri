@@ -19,6 +19,14 @@ import { randomUUID } from 'node:crypto';
 import { Database } from '@openliri/infra/external';
 import { resolveDbPath } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+// P1（2026-12-10）：循环语义 facet —— 22 个终止原因的无损投影（见 loopFacets.ts）
+import {
+  LOOP_UNCLASSIFIED_STOP_REASON,
+  facetForStopReason,
+  facetForTerminationReason,
+  type LoopOutcome,
+} from './loopFacets';
 
 const logger = getLogger('infra:loop-runs');
 
@@ -34,6 +42,8 @@ export const LOOP_STOP_REASONS = [
   'loop_environment_blocked',
   'loop_blocked',
   'loop_error',
+  // P1（2026-12-10）：未登记 / 空终止原因的显式桶 —— 可聚合计数，不再混入 loop_error
+  LOOP_UNCLASSIFIED_STOP_REASON,
 ] as const;
 export type LoopStopReason = (typeof LOOP_STOP_REASONS)[number];
 
@@ -57,8 +67,61 @@ export const LOOP_TRIGGER_KINDS = [
 ] as const;
 export type LoopTriggerKind = (typeof LOOP_TRIGGER_KINDS)[number];
 
-/** 循环类型（已知值；未知值也允许写入，便于新循环先观测后登记） */
-export type LoopType = 'react' | 'taor' | 'pdca' | 'cron' | 'selfwake' | string;
+/**
+ * 已知循环类型（P0-3，2026-12-10）。
+ *
+ * 旧定义为 `... | string`：名义受控、实际失守 —— 2026-12-10 实测生产代码已出现 11 种
+ * 字面量，远超原声明 5 个。现收敛为**已知值 union**：
+ * - 新增循环类型必须先加入本清单（编译期可见）；
+ * - 插件 / 实验等**运行时**写入须先 `registerLoopType()` 登记，再经 `resolveLoopType()` 取值；
+ *   未登记即抛错（fail-fast，不静默接受野值）。
+ */
+export const KNOWN_LOOP_TYPES = [
+  'react',
+  'taor',
+  'pdca',
+  'goal',
+  'selfwake',
+  'cron',
+  'dream',
+  'knowledge_compile',
+  'alwayson',
+  'stage',
+  'adaptation',
+] as const;
+export type LoopType = (typeof KNOWN_LOOP_TYPES)[number];
+
+/** 运行时登记表（初始 = 已知值；只增不删） */
+const runtimeLoopTypes = new Set<string>(KNOWN_LOOP_TYPES);
+
+/** 显式登记新循环类型（插件 / 实验循环）；已登记则幂等 */
+export function registerLoopType(loopType: string, registeredBy: string): void {
+  if (!/^[a-z][a-z0-9_]{1,40}$/.test(loopType)) {
+    throw new AppError(
+      `非法循环类型「${loopType}」：只接受小写蛇形标识（a-z0-9_，2-41 字符）。`,
+      ErrorCategory.CONFIGURATION,
+      ErrorSeverity.HIGH,
+      '1000'
+    );
+  }
+  if (runtimeLoopTypes.has(loopType)) return;
+  runtimeLoopTypes.add(loopType);
+  logger.warn('loop_type_registered', { loopType, registeredBy });
+}
+
+/** 运行时解析循环类型：未登记 ⇒ 抛错（fail-fast，不静默接受野值） */
+export function resolveLoopType(raw: string): LoopType {
+  if (!runtimeLoopTypes.has(raw)) {
+    throw new AppError(
+      `未登记的循环类型「${raw}」：请先在 packages/infra/src/system/loopRuns.ts 的` +
+        ' KNOWN_LOOP_TYPES 登记，或在运行时调用 registerLoopType()。',
+      ErrorCategory.CONFIGURATION,
+      ErrorSeverity.HIGH,
+      '1000'
+    );
+  }
+  return raw as LoopType;
+}
 
 export interface LoopRunInput {
   loopType: LoopType;
@@ -68,6 +131,13 @@ export interface LoopRunInput {
   /** 本次运行的角色（PDCA 阶段角色 / 未来 cron 角色） */
   roleId?: string;
   stopReason: LoopStopReason;
+  /**
+   * 原始终止原因（`TerminationReason` 等）。
+   *
+   * 粗桶有损（`awaiting_approval` 与「跳过」共用 `loop_blocked`）⇒ 提供时按原始原因
+   * 派生 facet/status；不提供则回落到桶默认 facet。不落库，供写入侧精确归因。
+   */
+  terminationReason?: string;
   triggerKind?: LoopTriggerKind;
   /** 触发时所依据的命令策略版本（P1-3；无则省略） */
   policyVersion?: string;
@@ -78,7 +148,12 @@ export interface LoopRunInput {
   metadata?: Record<string, unknown>;
 }
 
-export interface LoopRunRow extends LoopRunInput {
+export interface LoopRunRow extends Omit<LoopRunInput, 'loopType'> {
+  /**
+   * 读侧容忍历史值：库内可能留有 `LoopType` 收紧前写入的未登记类型
+   * （写侧是 `LoopType` + `resolveLoopType()` fail-fast，读侧不因历史行报错）。
+   */
+  loopType: string;
   id: string;
   status: LoopRunStatus;
 }
@@ -89,48 +164,34 @@ export interface LoopRunAggregate {
   succeeded: number;
   failed: number;
   aborted: number;
+  /** P1：未分类原因计数（不混入 failed，便于发现失配写入点） */
+  unclassified: number;
   /** stopReason → 次数 */
   byStopReason: Record<string, number>;
 }
 
 /**
- * `TerminationReason`（packages/query 的统一终止枚举）→ 台账停止原因。
+ * `TerminationReason`（packages/query 的统一终止枚举）→ 台账粗桶。
  *
  * 为什么用 `string` 入参：infra 不得依赖 query（反向依赖）；调用方传自己的终止原因即可。
+ * 未登记原因返回 `loop_unclassified`（不再塌陷成 `loop_error`，否则无法计数）。
  */
 export function mapTerminationToStopReason(
   reason: string | undefined
 ): LoopStopReason {
-  switch (reason) {
-    case 'completed':
-      return 'loop_completed';
-    case 'max_turns':
-      return 'loop_max_turns';
-    case 'budget_exhausted':
-    case 'output_budget_exhausted':
-      return 'loop_budget_exhausted';
-    case 'aborted':
-    case 'system_aborted':
-      return 'loop_aborted';
-    case 'timeout':
-      return 'loop_timeout';
-    case 'environment_blocked':
-      return 'loop_environment_blocked';
-    case 'awaiting_approval':
-      return 'loop_blocked';
-    case undefined:
-    case '':
-      return 'loop_error';
-    default:
-      return 'loop_error';
-  }
+  return facetForTerminationReason(reason).bucket;
 }
 
-/** 由停止原因派生运行状态（唯一派生点，避免各调用方各自判断） */
-export function statusForStopReason(reason: LoopStopReason): LoopRunStatus {
-  if (reason === 'loop_completed') return 'loop_succeeded';
-  if (reason === 'loop_aborted') return 'loop_aborted';
+/** outcome → 运行状态（P1 起唯一派生入口；P2 再为 paused 补独立状态） */
+function statusForOutcome(outcome: LoopOutcome): LoopRunStatus {
+  if (outcome === 'success') return 'loop_succeeded';
+  if (outcome === 'aborted') return 'loop_aborted';
   return 'loop_failed';
+}
+
+/** 由停止原因派生运行状态（桶默认 facet；历史行与直接写桶的调用方用） */
+export function statusForStopReason(reason: LoopStopReason): LoopRunStatus {
+  return statusForOutcome(facetForStopReason(reason).outcome);
 }
 
 /** 分组维度（P1-1 验收：可按 loopType / roleId 聚合） */
@@ -143,6 +204,8 @@ export interface LoopRunGroupAggregate {
   succeeded: number;
   failed: number;
   aborted: number;
+  /** P1：未分类原因计数（不混入 failed，便于发现失配写入点） */
+  unclassified: number;
   /** stopReason → 次数 */
   byStopReason: Record<string, number>;
 }
@@ -174,12 +237,16 @@ export function aggregateLoopRunsBy(
       succeeded: 0,
       failed: 0,
       aborted: 0,
+      unclassified: 0,
       byStopReason: {},
     };
     current.total += 1;
     if (row.status === 'loop_succeeded') current.succeeded += 1;
     else if (row.status === 'loop_aborted') current.aborted += 1;
     else current.failed += 1;
+    if (row.stopReason === LOOP_UNCLASSIFIED_STOP_REASON) {
+      current.unclassified += 1;
+    }
     current.byStopReason[row.stopReason] =
       (current.byStopReason[row.stopReason] ?? 0) + 1;
     byKey.set(key, current);
@@ -197,6 +264,7 @@ export function aggregateLoopRuns(
     succeeded: group.succeeded,
     failed: group.failed,
     aborted: group.aborted,
+    unclassified: group.unclassified,
     byStopReason: group.byStopReason,
   }));
 }
@@ -295,7 +363,9 @@ export class LoopRunStore {
     });
     for (const sql of LOOP_RUNS_DDL) {
       await new Promise<void>((resolve, reject) => {
-        this.db!.run(sql, (err: Error | null) => (err ? reject(err) : resolve()));
+        this.db!.run(sql, (err: Error | null) =>
+          err ? reject(err) : resolve()
+        );
       });
     }
   }
@@ -306,7 +376,11 @@ export class LoopRunStore {
   async record(input: LoopRunInput): Promise<void> {
     try {
       await this.init();
-      const status = statusForStopReason(input.stopReason);
+      // 有原始原因时优先按其 facet 派生（粗桶无法区分审批挂起与跳过）
+      const facet = input.terminationReason
+        ? facetForTerminationReason(input.terminationReason)
+        : facetForStopReason(input.stopReason);
+      const status = statusForOutcome(facet.outcome);
       const metadataJson = input.metadata
         ? JSON.stringify(input.metadata)
         : null;

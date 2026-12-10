@@ -40,6 +40,7 @@
       "packages/evals/src/evals/online/deriveTurnSignals.ts",
       "packages/evals/src/evals/online/types.ts",
       "packages/infra/src/error/api/APISceneClassifier.ts",
+      "packages/infra/src/system/loopFacets.ts",
       "packages/infra/src/system/loopRuns.ts",
       "packages/kernel/src/core/abortReason.ts",
       "packages/kernel/src/core/data-models.ts",
@@ -180,7 +181,6 @@
       "client/src/stores/chat/chat-message-shared.ts",
       "client/src/stores/chat/chat-message-stream.ts",
       "client/src/utils/terminationNotice.ts",
-      "packages/infra/src/system/loopRuns.ts",
       "packages/query/src/query/ReActLoop.ts",
       "packages/query/src/query/taor/helpers.ts"
     ],
@@ -492,7 +492,6 @@
       "packages/infra/src/security/rollback/RedoManager.ts",
       "packages/infra/src/security/rollback/types.ts",
       "packages/infra/src/security/rollback/UndoManager.ts",
-      "packages/infra/src/system/loopRuns.ts",
       "packages/infra/src/trace-recording/engine/TraceStore.ts",
       "packages/infra/src/trace-recording/interceptor/FetchInterceptor.ts",
       "packages/infra/src/trace-recording/types.ts",
@@ -1353,6 +1352,7 @@
       "packages/infra/src/security/rollback/RedoManager.ts",
       "packages/infra/src/security/rollback/types.ts",
       "packages/infra/src/security/rollback/UndoManager.ts",
+      "packages/infra/src/system/loopFacets.ts",
       "packages/infra/src/system/state/migration/AppMigrationStore.ts",
       "packages/infra/src/system/state/migration/MigrationRegistry.ts",
       "packages/infra/src/utils/toolContract/ToolProgress.ts",
@@ -1717,6 +1717,7 @@
       "packages/agent/src/agent/harness/index.ts",
       "packages/agent/src/agent/models/types.ts",
       "packages/infra/src/config/enterprise/sandbox/EnterpriseSandboxManager.ts",
+      "packages/infra/src/system/loopFacets.ts",
       "packages/kernel/src/core/data-models.ts",
       "packages/kernel/src/core/sleep/SleepMonitor.ts",
       "packages/office/src/office/calendar/CalendarMerger.ts",
@@ -2489,8 +2490,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "Agent 运行时整体迁入 packages/agent，状态字面量随路径迁移（纯搬迁，取值目录未变）",
-  "generatedAt": "2026-12-10T05:07:36.290Z",
+  "reason": "P1（2026-12-10）：循环 facet 文件 loopFacets.ts 使用既有状态词汇 failed/paused/aborted 表达 outcome；属合法新出现点，收编基线",
+  "generatedAt": "2026-12-10T06:04:46.740Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

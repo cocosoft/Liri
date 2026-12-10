@@ -4,7 +4,7 @@
  * 锁定三件事：
  * ① 写入后可按时间倒序读回（含 roleId / triggerKind / policyVersion）；
  * ② 停止原因 → 状态派生唯一（completed ⇒ succeeded，aborted ⇒ aborted，其余 failed）；
- * ③ 按 loopType 聚合 total / succeeded / failed / aborted 与 byStopReason。
+ * ③ 按 loopType 聚合 total / succeeded / failed / aborted / unclassified 与 byStopReason。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
 import { tmpdir } from 'node:os';
@@ -98,18 +98,26 @@ describe('LoopRunStore', () => {
       stopReason: 'loop_aborted',
       triggerKind: 'chat',
     });
+    await store.record({
+      ...base,
+      loopType: 'cron',
+      stopReason: 'loop_unclassified',
+      triggerKind: 'schedule',
+    });
 
     const summary = await store.aggregate(10);
     const cron = summary.find((s) => s.loopType === 'cron');
     expect(cron).toMatchObject({
-      total: 2,
+      total: 3,
       succeeded: 1,
-      failed: 1,
+      failed: 2,
       aborted: 0,
+      unclassified: 1,
     });
     expect(cron?.byStopReason).toEqual({
       loop_completed: 1,
       loop_error: 1,
+      loop_unclassified: 1,
     });
     const react = summary.find((s) => s.loopType === 'react');
     expect(react).toMatchObject({ total: 1, aborted: 1 });
@@ -185,7 +193,7 @@ describe('stopReason 映射（单一派生点）', () => {
     );
     expect(mapTerminationToStopReason('aborted')).toBe('loop_aborted');
     expect(mapTerminationToStopReason('system_aborted')).toBe('loop_aborted');
-    // 审批挂起不是失败/完成，归入 blocked
+    // 审批挂起：粗桶仍是 loop_blocked（历史口径），精确语义由 facet 表达为 paused
     expect(mapTerminationToStopReason('awaiting_approval')).toBe(
       'loop_blocked'
     );
@@ -193,15 +201,17 @@ describe('stopReason 映射（单一派生点）', () => {
     expect(mapTerminationToStopReason('environment_blocked')).toBe(
       'loop_environment_blocked'
     );
+    // 已知原因归 error 族粗桶（facet 另行区分 resumable / needsHuman，见覆盖率测试）
     expect(mapTerminationToStopReason('loop_detected')).toBe('loop_error');
-    expect(mapTerminationToStopReason(undefined)).toBe('loop_error');
-    expect(mapTerminationToStopReason('')).toBe('loop_error');
+    // P1：未登记 / 空原因不再塌陷成 loop_error，而是显式未分类（可聚合计数）
+    expect(mapTerminationToStopReason(undefined)).toBe('loop_unclassified');
+    expect(mapTerminationToStopReason('')).toBe('loop_unclassified');
   });
 
   it('聚合结果按 total 倒序（便于端点直接展示大头）', () => {
     const row = (
       id: string,
-      loopType: string,
+      loopType: LoopRunRow['loopType'],
       status: LoopRunRow['status'],
       stopReason: string
     ): LoopRunRow => ({
@@ -260,6 +270,7 @@ describe('stopReason 映射（单一派生点）', () => {
       'loop_environment_blocked',
       'loop_blocked',
       'loop_error',
+      'loop_unclassified',
     ] as const) {
       expect(statusForStopReason(reason)).toBe('loop_failed');
     }

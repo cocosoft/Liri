@@ -18,6 +18,7 @@ import { handleError } from '@openliri/infra/error';
 import {
   getLoopRunStore,
   type LoopTriggerKind,
+  type LoopType,
 } from '@openliri/infra/system/loopRuns';
 import {
   isLoopShadowObserve,
@@ -93,7 +94,7 @@ export function hasSelfWakeResumeHandler(): boolean {
 export function loopIdentityForWake(
   wakeId: string,
   taskId?: string
-): { loopType: string; loopKey: string; triggerKind: LoopTriggerKind } {
+): { loopType: LoopType; loopKey: string; triggerKind: LoopTriggerKind } {
   const planPrefix = 'plan-startup:';
   if (taskId?.startsWith(planPrefix)) {
     return {

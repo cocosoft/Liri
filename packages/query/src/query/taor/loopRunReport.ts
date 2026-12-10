@@ -25,6 +25,8 @@ export function recordTaorLoopRun(
     sessionId,
     ...(roleId ? { roleId } : {}),
     stopReason: mapTerminationToStopReason(reason),
+    // P1：原始原因供写入侧精确派生 facet（awaiting_approval 与「跳过」共用 loop_blocked）
+    ...(reason ? { terminationReason: reason } : {}),
     triggerKind: 'system',
     startedAt: startedAt || Date.now(),
     endedAt: Date.now(),

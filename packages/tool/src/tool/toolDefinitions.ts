@@ -9,9 +9,9 @@
  * 命名转换本身仍归 `toolNameCodec`（单一事实源）；本文件只负责"投影 + 开关裁剪"。
  */
 
-import type { ToolDefinition } from '@modules/ai';
+import type { ToolDefinition } from '@openliri/infra/utils/aiContract';
 // 2026-11-21：工具级功能开关（browser / computer_use）在出站定义处裁剪
-import { isToolEnabledByGate } from '@openliri/tool-runtime';
+import { isToolEnabledByGate } from '@openliri/tool-runtime/toolFeatureGate';
 import { toWireToolName } from '@openliri/tool-agent/toolNameCodec';
 import type { ToolSchemaLike } from '@openliri/tool-agent/toolNameCodec';
 

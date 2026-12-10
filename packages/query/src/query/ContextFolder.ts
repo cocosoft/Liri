@@ -32,7 +32,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import type { ChatMessage } from '@modules/tool/ToolCallRepairTypes';
 import { healLoadedMessages } from './healing';
 import { looksLikeCompleteJson } from './shrink';
-import { estimateMessagesTokens } from '@modules/ai';
+import { estimateMessagesTokens } from '@modules/tokenBudget/tokenizer/TokenEstimator';
 
 const logger = getLogger('query:contextFolder');
 

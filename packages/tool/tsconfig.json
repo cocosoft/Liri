@@ -12,6 +12,10 @@
       "@openliri/service/*": ["../service/src/*"],
       "@openliri/query/*": ["../query/src/query/*"],
       "@modules/query/*": ["../query/src/query/*"],
+      "@openliri/tool-runtime": ["../tool-runtime/src/tool-runtime/index.ts"],
+      "@openliri/tool-runtime/*": ["../tool-runtime/src/tool-runtime/*"],
+      "@openliri/tool-agent": ["../tool-agent/src/tool-agent/index.ts"],
+      "@openliri/tool-agent/*": ["../tool-agent/src/tool-agent/*"],
       "@shared/*": ["../../shared/*"]
     }
   },

@@ -29,7 +29,7 @@ import type {
   PostSamplingHookContext,
   PostSamplingHook,
 } from '@openliri/hooks/types/PostSampling';
-import type { ToolUseContext } from '@modules/tools/types/ToolUseContext.js';
+import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { MemoryIntegration } from '@openliri/infra/memory';
 import {
   compactionOrchestrator,

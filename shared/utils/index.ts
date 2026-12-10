@@ -41,3 +41,6 @@ export function formatFileSize(bytes: number, decimals = 1): string {
   const value = parseFloat((bytes / Math.pow(k, i)).toFixed(decimals));
   return `${value} ${sizes[i]}`;
 }
+
+// 2026-12-10：截断保护用的关键路径提取（原 app/src/agent/compact/utils.ts）
+export * from "./keyPaths";

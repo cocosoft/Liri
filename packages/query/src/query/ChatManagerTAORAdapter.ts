@@ -33,10 +33,8 @@ import {
 import { withDeadline } from '@openliri/infra/utils/withDeadline';
 import { PENDING_INTERACTION_TTL_MS } from '@openliri/infra/constants';
 // 2026-11-07（方案 §13）：tool_search 命中后把工具定义补进本轮（TAOR/batch 路径）
-import {
-  expandToolDefinitionsWithDiscovered,
-  getToolRegistry,
-} from '@modules/tools';
+import { expandToolDefinitionsWithDiscovered } from '@modules/tool/discoveredTools';
+import { getToolRegistry } from '@modules/tools';
 import {
   createPendingInteractionEntry,
   hasActivePendingInteraction,

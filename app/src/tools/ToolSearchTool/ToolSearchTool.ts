@@ -34,7 +34,7 @@ import { LEGACY_ALIAS_TOOL_NAMES } from '../toolNameConstants';
 import { bridgeChineseTerms } from './keywordBridge';
 import { getSkillRegistryLazy } from '@openliri/tool-agent';
 // 2026-11-07（方案 §6.4）：把命中工具记到会话级「已发现」集 ⇒ 下一轮补进工具定义
-import { recordDiscoveredTools } from '../discoveredTools';
+import { recordDiscoveredTools } from '@modules/tool/discoveredTools';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('tools:tool_search');

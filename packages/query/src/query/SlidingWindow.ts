@@ -11,7 +11,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import type { ChatMessage } from '@modules/ai';
+import type { ChatMessage } from '@openliri/infra/utils/aiContract';
 import { extractKeyPaths } from '@modules/agent';
 
 const logger = getLogger('query:slidingWindow');

@@ -10,7 +10,11 @@
  */
 
 import { randomUUID } from 'crypto';
-import type { ChatMessage, ChatResponse, ToolDefinition } from '@modules/ai';
+import type {
+  ChatMessage,
+  ChatResponse,
+  ToolDefinition,
+} from '@openliri/infra/utils/aiContract';
 import { DEFAULT_SUBAGENT_MAX_TURNS } from '@openliri/infra/constants';
 import type { Tool } from '@openliri/infra/utils/toolContract/Tool';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';

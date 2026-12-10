@@ -7,7 +7,7 @@
  * （公开面不变）⇒ 无循环。
  */
 
-import type { ChatMessage } from '@modules/ai/models/types.js';
+import type { ChatMessage } from '@openliri/infra/utils/aiContract';
 import type { TokenBudgetConfig } from '../TokenBudget.js';
 import { TAORPhase } from '../types.js';
 import type {

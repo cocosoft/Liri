@@ -486,8 +486,9 @@ export type { AgentRunRow } from '@openliri/tool-agent';
 // R6（2026-09-22）：AgentTool 真身解析（穿透 ToolLazyWrapper + 能力判定）——
 // 控制面与命令层三处入口共用同一判据，避免"三份 instanceof 副本"再次漂移
 export { resolveAgentToolInstance } from './utils/resolveAgentToolInstance';
-export { CuratorScheduler } from '@openliri/tool-agent';
-export { SkillLifecycleManager } from '@openliri/tool-agent';
+// 2026-12-10（S5 期 1）：二者随 Agent 运行时迁入 `packages/agent`；app 公开面不变
+export { CuratorScheduler } from '@openliri/agent/curator/CuratorScheduler';
+export { SkillLifecycleManager } from '@openliri/agent/curator/SkillLifecycleManager';
 export { notebookManager } from '@openliri/tool-code';
 export { toolCacheManager } from './cache/ToolCacheManager';
 export { createToolScheduler } from './scheduler/ToolScheduler';

@@ -413,7 +413,7 @@ export class DomainSnapshotOps {
           supportBackground: agent.supportBackground,
         })),
       listPdcaRoles: async () => {
-        const { PDCA_ROLES } = await import('../../agent/pdcaRoles');
+        const { PDCA_ROLES } = await import('@openliri/agent/pdcaRoles');
         return Object.values(PDCA_ROLES).map((role) => ({
           roleId: role.roleId,
           name: role.name,
@@ -425,7 +425,7 @@ export class DomainSnapshotOps {
       // P2-3（2026-12-03）：内部编排角色（不可委派）同样经端口投影，避免 handler 直连 agent 模块
       listInternalAgentRoles: async () => {
         const { INTERNAL_AGENT_ROLES } =
-          await import('../../agent/internalRoles');
+          await import('@openliri/agent/internalRoles');
         return INTERNAL_AGENT_ROLES.map((role) => ({
           agentId: role.agentId,
           name: role.name,

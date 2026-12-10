@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { describeUnusableSpawnCwd } from '@openliri/infra/utils/cwd';
-import { CliRunner } from '../../src/agent/cli-runner/index';
+import { CliRunner } from '@openliri/agent/cli-runner/index';
 import { REPLToolImpl } from '@openliri/tool-code/repl/REPLToolImpl';
 
 function missingDir(): string {

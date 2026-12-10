@@ -14,7 +14,7 @@
  * 不新增 `decider`：Decide 仍由 `ReviewGate` 的确定性门判定（计划 §P2-4）。
  */
 
-import type { TaskType } from '@modules/ai';
+import type { TaskType } from '@openliri/infra/utils/aiContract';
 
 export type PdcaPhaseId = 'plan' | 'do' | 'check' | 'decide' | 'act';
 

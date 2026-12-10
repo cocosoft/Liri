@@ -1716,11 +1716,12 @@
     "utils/Performance.ts#performanceUtils": "stable"
   },
   "reexportFacades": [
-    "app/src/agent/events/index.ts -> @openliri/kernel/events/EventBus",
     "app/src/ai/telemetry/SessionSpanTracer.ts -> @openliri/kernel/SessionSpanTracer.js",
     "app/src/context/DependencyRegistry.ts -> @openliri/kernel/DependencyRegistry.js",
     "app/src/modules/index.ts -> @openliri/kernel/LazyModuleStrategy",
     "app/src/types/orchestrationEvents.ts -> @openliri/kernel/orchestrationEvents.js",
+    "packages/agent/src/agent/events/OrchestrationEvents.ts -> @openliri/kernel/orchestrationEvents.js",
+    "packages/agent/src/agent/events/index.ts -> @openliri/kernel/events/EventBus",
     "packages/docs/src/docs/knowledge-types.ts -> @openliri/kernel/knowledge-types",
     "packages/infra/src/cost/ModelPricing.ts -> @openliri/kernel/pricing.js",
     "packages/infra/src/cost/calculateCost.ts -> @openliri/kernel/pricing.js",

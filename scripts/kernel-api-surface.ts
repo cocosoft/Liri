@@ -123,6 +123,9 @@ export const CONSUMER_ROOTS = [
   // P3-1（2026-12-10）：任务核心（types/注册表）迁入 `packages/tasks` 后同理 ——
   // 不纳入会把仅由任务域消费的 `isTerminalTaskStatus` / `TaskStatus` 误降为 internal。
   'packages/tasks',
+  // S5 期 1（2026-12-10）：Agent 运行时迁入 `packages/agent` 后同理 —— 它消费内核
+  // `EventBus` / `orchestrationEvents` / `spi`，不纳入会误判为 internal。
+  'packages/agent',
 ] as const;
 
 /** 从消费方源码文本中提取「引用了哪些内核符号名」 */

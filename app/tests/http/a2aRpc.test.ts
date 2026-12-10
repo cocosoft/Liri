@@ -28,7 +28,7 @@ import {
   setA2ADelegator,
 } from '../../src/infrastructure/http/handlers/routes/a2a-routes';
 import { createHandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
-import { a2aTaskStore } from '../../src/agent/a2a/taskStore';
+import { a2aTaskStore } from '@openliri/agent/a2a/taskStore';
 
 const RPC_PATH = '/v1/a2a/rpc';
 const API_KEY = 'test-a2a-key';

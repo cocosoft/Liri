@@ -10,9 +10,12 @@ import type {
   AgentTool,
 } from '../models/types';
 import { AgentState } from '../models/types';
-import type { ToolDefinition } from '@modules/ai';
-import aiService from '@modules/ai';
-import { AIMessageRole } from '@modules/ai';
+import type {
+  AIService,
+  ToolDefinition,
+} from '@openliri/infra/utils/aiContract';
+import { AIMessageRole } from '@openliri/infra/utils/aiContract';
+import { getAiService } from '../llm/aiServiceAccess';
 import { assembleSystemPrompt } from '@openliri/service/services/prompt/PromptAssembler';
 
 import { getLogger } from '@openliri/infra/monitoring';
@@ -151,8 +154,8 @@ export abstract class BaseAgentStrategy implements AgentStrategy {
       content: `Tool execution results:\n${toolResultSummary}`,
     });
 
-    const finalResponse = await aiService.generate(
-      messages as Parameters<typeof aiService.generate>[0],
+    const finalResponse = await getAiService().generate(
+      messages as Parameters<AIService['generate']>[0],
       context.model,
       {
         temperature: context.temperature,
@@ -204,7 +207,7 @@ export class DirectAnswerStrategy extends BaseAgentStrategy {
       { role: AIMessageRole.USER, content: userMessage },
     ];
 
-    const aiResponse = await aiService.generate(messages, context.model, {
+    const aiResponse = await getAiService().generate(messages, context.model, {
       temperature: context.temperature,
       max_tokens: context.maxTokens,
     });
@@ -251,7 +254,7 @@ export class ToolUseStrategy extends BaseAgentStrategy {
       { role: AIMessageRole.USER, content: userMessage },
     ];
 
-    const aiResponse = await aiService.generate(messages, context.model, {
+    const aiResponse = await getAiService().generate(messages, context.model, {
       temperature: context.temperature,
       max_tokens: context.maxTokens,
       tools: this.buildToolDefinitions(context),
@@ -309,7 +312,7 @@ export class ToolUseStrategy extends BaseAgentStrategy {
         });
         messages.push({ role: AIMessageRole.USER, content: toolMessage });
 
-        const finalResponse = await aiService.generate(
+        const finalResponse = await getAiService().generate(
           messages,
           context.model,
           {
@@ -382,7 +385,7 @@ export class ToolUseStrategy extends BaseAgentStrategy {
           });
           messages.push({ role: AIMessageRole.USER, content: toolMessage });
 
-          const finalResponse = await aiService.generate(
+          const finalResponse = await getAiService().generate(
             messages,
             context.model,
             {

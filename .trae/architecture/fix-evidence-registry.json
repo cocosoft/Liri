@@ -4970,7 +4970,7 @@
       "code": [
         "packages/service/src/bridge/api/BridgeApi.ts",
         "app/src/ai/services/aiService.ts",
-        "app/src/agent/harness/index.ts",
+        "packages/agent/src/agent/harness/index.ts",
         "packages/tool-media/src/tool-media/ImageDownloader.ts"
       ],
       "tests": [
@@ -5338,9 +5338,9 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/agent/orchestration/SwarmChannelAdapter.ts",
-        "app/src/agent/orchestration/SchedulerChannelAdapter.ts",
-        "app/src/agent/orchestration/RemoteChannelAdapter.ts",
+        "packages/agent/src/agent/orchestration/SwarmChannelAdapter.ts",
+        "packages/agent/src/agent/orchestration/SchedulerChannelAdapter.ts",
+        "packages/agent/src/agent/orchestration/RemoteChannelAdapter.ts",
         "app/src/ai/local/ollama/registerOllamaProvider.ts",
         "app/src/ai/embedding/providers/LocalEmbeddingProvider.ts",
         "app/tests/constants/sameNameConstsB2.test.ts",

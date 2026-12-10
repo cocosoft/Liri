@@ -327,13 +327,18 @@ export async function registerAllSpis(
   {
     const { registerAiRuntimePort } =
       await import('@openliri/infra/utils/aiContract/runtimePort');
-    const { providerRegistry, trackUsage } = await import('@modules/ai');
+    const {
+      default: aiService,
+      providerRegistry,
+      trackUsage,
+    } = await import('@modules/ai');
     const { resolveModelRoute } =
       await import('@modules/ai/router/resolveModelRoute.js');
     registerAiRuntimePort({
       resolveModelRoute: (route, options) => resolveModelRoute(route, options),
       providerRegistry,
       trackUsage: (raw, meta) => trackUsage(raw as never, meta as never),
+      aiService,
     });
   }
 

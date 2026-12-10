@@ -1,0 +1,26 @@
+{
+  "name": "@openliri/agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Liri Agent 运行时包（2026-12-10，S5 期 1）—— Agent 定义/注册表/隔离、策略、MoA、事件、模板市场、A2A、PDCA 角色、技能策展与生命周期。层归属 app：可依赖 service / infra / core；entry / ui 不得依赖本包（R47）。AI 运行时经 `AiRuntimePort` 注入。",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/agent/index.ts",
+      "import": "./src/agent/index.ts"
+    },
+    "./*": {
+      "types": "./src/agent/*.ts",
+      "import": "./src/agent/*.ts"
+    }
+  },
+  "dependencies": {
+    "@openliri/infra": "file:../infra",
+    "@openliri/kernel": "file:../kernel",
+    "@openliri/service": "file:../service",
+    "@openliri/tool-agent": "file:../tool-agent"
+  },
+  "scripts": {
+    "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json"
+  }
+}

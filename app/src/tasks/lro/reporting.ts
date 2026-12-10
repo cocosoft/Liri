@@ -24,7 +24,7 @@ import type { PdcaPhase } from '@modules/tasks/phases';
 import type { ReviewDecision } from '../PlanReview';
 import type { PdcaStatus, PdcaMetrics } from './contracts.js';
 // 2026-12-03（Agent 治理 P2-3）：阶段 → 角色归因
-import { roleIdForPdcaPhase } from '../../agent/pdcaRoles';
+import { roleIdForPdcaPhase } from '@openliri/agent/pdcaRoles';
 
 const logger = getLogger('tasks:longRunning');
 

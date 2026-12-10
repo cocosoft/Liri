@@ -2555,7 +2555,7 @@
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"notes","i":10,"c":"typecheck`（app）0 错；④ `eslint` 改动文件 0 error（prettier 已 `--write`）。**如实边界**：① 三个同族变体**未合并**（须先统一字段名 ⇒ 属另议）；② 四处值差异**未统一**（统一会改行为 ⇒ 须裁定；当前由守卫钉住防漂移）；③ **未做真机走查**（`e2eVerified=false`）。"}
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"code#0","i":0,"c":"packages/service/src/bridge/api/BridgeApi.ts"}
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"code#1","i":0,"c":"app/src/ai/services/aiService.ts"}
-{"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"code#2","i":0,"c":"app/src/agent/harness/index.ts"}
+{"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"code#2","i":0,"c":"packages/agent/src/agent/harness/index.ts"}
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"code#3","i":0,"c":"packages/tool-media/src/tool-media/ImageDownloader.ts"}
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"tests#0","i":0,"c":"app/tests/utils/backoffDefaults.test.ts"}
 {"id":"HARDCODE-HDP1-2-A9-LOCALE-TZ","k":"title","i":0,"c":"硬编码治理 `HD-P1-2` **A9（客户端片）**：语言/时区**统一引用真源** —— 新增客户端真源 `constants/locale.ts` + 导出 `currentLocale()`，**38 处**写死点接回真源（`toLocale*(\"zh-CN\")` → `currentLocale()`；`|| \"Asia/Shanghai\"` →"}
@@ -2883,9 +2883,9 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B3-1-CHANNEL-ALIAS","k":"notes","i":8,"c":"DEFAULT_OLLAMA_URL`（断言用 `const …` 形式，容许注释里提及历史名）且均含 `DEFAULT_OLLAMA_ENDPOINT`。**验证**：守卫 **8 pass / 0 fail（68 expect）**；`typecheck`（app 三 tsconfig）**0**；`eslint`（5 改动文件）**0 问题**（首轮 "}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B3-1-CHANNEL-ALIAS","k":"notes","i":9,"c":"**2 errors** 为 prettier 缩进——由我保留原缩进所致——已 `--fix`）；`tests/agent`+`tests/ai`+`tests/constants` **295 pass / 0 fail（998 expect）**；4 硬编码门禁全 **exit 0**；`lint:arch` **错误 0 / 警告 5（无回归）**。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B3-1-CHANNEL-ALIAS","k":"notes","i":10,"c":"**如实边界**：① 本片只消 **2 键**（另 2 组真重复候选留待下一批，理由见上）；② **未做真机走查**（`e2eVerified=false`）；③ `CHANNEL` 改名属**可观测值语义不变**（`listChannels()` 返回值与 `dispatch` 返回的 `channel` 字段值均未变）⇒ 对下游消费者**零影响**。"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B3-1-CHANNEL-ALIAS","k":"code#0","i":0,"c":"app/src/agent/orchestration/SwarmChannelAdapter.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B3-1-CHANNEL-ALIAS","k":"code#1","i":0,"c":"app/src/agent/orchestration/SchedulerChannelAdapter.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B3-1-CHANNEL-ALIAS","k":"code#2","i":0,"c":"app/src/agent/orchestration/RemoteChannelAdapter.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B3-1-CHANNEL-ALIAS","k":"code#0","i":0,"c":"packages/agent/src/agent/orchestration/SwarmChannelAdapter.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B3-1-CHANNEL-ALIAS","k":"code#1","i":0,"c":"packages/agent/src/agent/orchestration/SchedulerChannelAdapter.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B3-1-CHANNEL-ALIAS","k":"code#2","i":0,"c":"packages/agent/src/agent/orchestration/RemoteChannelAdapter.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B3-1-CHANNEL-ALIAS","k":"code#3","i":0,"c":"app/src/ai/local/ollama/registerOllamaProvider.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B3-1-CHANNEL-ALIAS","k":"code#4","i":0,"c":"app/src/ai/embedding/providers/LocalEmbeddingProvider.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B3-1-CHANNEL-ALIAS","k":"code#5","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}

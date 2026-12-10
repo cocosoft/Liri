@@ -22,10 +22,10 @@
  * AI代理模型类型定义
  */
 
-import { AIModelType } from '@modules/ai';
-import type { ParsedToolCall } from '@modules/ai';
+import type { AIModelType } from '@openliri/infra/utils/aiContract';
+import type { ParsedToolCall } from '@openliri/infra/utils/aiContract';
 import type { HooksSettings } from '@openliri/infra/utils/settings/types';
-import type { SkillLifecycleManager } from '@modules/tools';
+import type { SkillLifecycleManager } from '../curator/SkillLifecycleManager';
 
 /**
  * 代理状态

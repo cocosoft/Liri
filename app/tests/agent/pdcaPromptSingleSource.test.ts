@@ -30,7 +30,11 @@ describe('PDCA 提示词单一事实源', () => {
   });
 
   it('pdcaRoles.ts 持有全部提示词', () => {
-    const content = readFileSync(join(SRC, 'agent/pdcaRoles.ts'), 'utf-8');
+    // S5 期 1（2026-12-10）：Agent 运行时迁入 packages/agent
+    const content = readFileSync(
+      join(SRC, '../../packages/agent/src/agent/pdcaRoles.ts'),
+      'utf-8'
+    );
     for (const prefix of PROMPT_PREFIXES) {
       expect(content.includes(prefix)).toBe(true);
     }

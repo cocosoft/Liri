@@ -64,4 +64,4 @@ export interface EventStats {
 // OrchestrationHistoryAdapter）需要其枚举值作事件白名单，而 service 不得依赖 app 层
 // ⇒ 定义归 core，app 层转出（同 D-67 的 `OrchestrationEventType` 手法）。
 // 载荷接口（`AgentEvent` / `EventHandler` 等）**仍留在本文件**（app 层领域载荷）。
-export { AgentEventType } from '@modules/types/agentEvents';
+export { AgentEventType } from '@shared/types/agentEvents';

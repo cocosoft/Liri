@@ -64,7 +64,7 @@ import {
 } from '@openliri/infra/error';
 import { withRetry } from '@openliri/infra/utils/withRetry';
 import { globalEventBus } from '@openliri/kernel/events/EventBus.js';
-import { AgentEventType } from '@modules/agent';
+import { AgentEventType } from '@openliri/agent';
 // 接线期③ ③-A（2026-09-24）：子代理 run 的分配落图 + 失败归因
 import {
   attributeAgentRun,

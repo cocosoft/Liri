@@ -11,7 +11,7 @@ import { resolvePyappHome } from '@openliri/infra/environment';
 import { isUsableDirectory } from '@openliri/infra/utils/toolContract/workspaceRoots';
 import { getLogger } from '@openliri/infra/monitoring';
 import { join } from 'path';
-import type { EffectScope } from '@modules/context';
+import type { EffectScope } from '@openliri/infra/utils/EffectScope';
 
 const logger = getLogger('agent:isolation');
 

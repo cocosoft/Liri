@@ -14,7 +14,7 @@ import { describe, expect, it } from 'bun:test';
 import { decideStep } from '../../src/tasks/lro/stepReviewDecide';
 import type { StepReviewDecideDeps } from '../../src/tasks/lro/stepReviewDecide';
 import type { Plan, PlanStep } from '../../src/tasks/TaskOrchestrator';
-import type { AgentIsolation } from '../../src/agent/AgentIsolation';
+import type { AgentIsolation } from '@openliri/agent/AgentIsolation';
 import type { PlanReview } from '../../src/tasks/PlanReview';
 import type { ToolOutcomeSummary } from '../../src/tasks/lro/stepHelpers';
 

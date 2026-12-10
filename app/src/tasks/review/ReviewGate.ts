@@ -31,7 +31,7 @@ import { normalizeExecutorResult } from '../lro/contracts.js';
 // PR-5（2026-10-23）：把步骤的结构化工具结局投给 Reviewer/Verifier
 import { formatToolOutcomeSummary } from '../lro/stepHelpers.js';
 // 2026-12-03（Agent 治理 P2）：PDCA 角色提示词收敛到 `agent/pdcaRoles` 单一事实源
-import { resolvePdcaRole } from '../../agent/pdcaRoles';
+import { resolvePdcaRole } from '@openliri/agent/pdcaRoles';
 
 const logger = getLogger('tasks:reviewGate');
 

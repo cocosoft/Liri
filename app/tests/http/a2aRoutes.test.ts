@@ -32,7 +32,7 @@ import {
   LIRI_UNCERTAINTY_KEY,
 } from '@modules/types/uncertainty';
 import { createHandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
-import { a2aTaskStore } from '../../src/agent/a2a/taskStore';
+import { a2aTaskStore } from '@openliri/agent/a2a/taskStore';
 
 interface Captured {
   status?: number;

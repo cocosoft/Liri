@@ -15,7 +15,7 @@ import {
   alignTaskWorkspace,
   createAgentIsolation,
   setTaskWorkspaceResolver,
-} from '../../src/agent/index';
+} from '@openliri/agent';
 
 describe('alignTaskWorkspace：cwd = 会话工作区（缺省保留隔离目录）', () => {
   let root: string;

@@ -19,7 +19,7 @@
  * 拼错即 typecheck 失败（比运行时测试更早）。
  */
 import type { ToolName } from '@openliri/infra/constants/toolNames.generated';
-import type { BuiltInAgentDefinition } from '@modules/agent';
+import type { BuiltInAgentDefinition } from '@openliri/agent';
 
 /** 角色 id（`subagent_type` 归一后的键） */
 export const ROUTER_ROLE_ID = 'router';

@@ -23,7 +23,7 @@ import { taskOrchestrator } from '../../src/tasks/TaskOrchestrator';
 import type { Plan } from '../../src/tasks/TaskOrchestrator';
 import { decideStep } from '../../src/tasks/lro/stepReviewDecide';
 import type { StepReviewDecideDeps } from '../../src/tasks/lro/stepReviewDecide';
-import type { AgentIsolation } from '../../src/agent/AgentIsolation';
+import type { AgentIsolation } from '@openliri/agent/AgentIsolation';
 
 taskOrchestrator.setPlansDir(mkdtempSync(join(tmpdir(), 'plans-settle-')));
 

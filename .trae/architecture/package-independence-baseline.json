@@ -4,19 +4,15 @@
   "files": {
     "packages/governance/src/governance/managers/GovernanceManager.ts": 2,
     "packages/query/src/query/ChatManagerTAORAdapter.ts": 2,
-    "packages/query/src/query/CompetitiveStrategyOrchestrator.ts": 1,
     "packages/query/src/query/deps.ts": 1,
     "packages/query/src/query/taor/toolResultBudget.ts": 1,
     "packages/query/src/query/TAORLoop.ts": 2,
     "packages/tokenBudget/src/tokenBudget/ModelContextCache.ts": 1,
     "packages/tokenBudget/src/tokenBudget/PriceManager.ts": 1,
     "packages/tool-agent/src/tool-agent/AgentsListTool/AgentsListTool.ts": 1,
-    "packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts": 8,
-    "packages/tool-agent/src/tool-agent/AgentTool/routerRole.ts": 1,
-    "packages/tool-agent/src/tool-agent/AgentTool/strategies/StatuslineStrategy.ts": 1,
-    "packages/tool-agent/src/tool-agent/AgentTool/strategies/VerificationStrategy.ts": 1,
-    "packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts": 2,
-    "packages/tool-agent/src/tool-agent/AgentTool/swarmPath.ts": 3,
+    "packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts": 7,
+    "packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts": 1,
+    "packages/tool-agent/src/tool-agent/AgentTool/swarmPath.ts": 2,
     "packages/tool-agent/src/tool-agent/SkillTool/SkillTool.ts": 1,
     "packages/tool-code/src/tool-code/CodeRunner/CodeRunnerTool.ts": 1,
     "packages/tool-media/src/tool-media/ImageAnalysisTool.ts": 7,
@@ -28,7 +24,7 @@
     "packages/tool-media/src/tool-media/VideoGenerateTool/VideoGenerateTool.ts": 3,
     "packages/tool-task/src/tool-task/SelfWakeTool/SelfWakeTool.ts": 1
   },
-  "total": 51,
-  "reason": "S4 期 2：cron（存储/调度/锁）与 selfwake 下沉 packages/tasks，Cron 工具与 SelfWake 工具改指包入口（57 → 51）",
-  "generatedAt": "2026-12-10T04:19:27.686Z"
+  "total": 44,
+  "reason": "S5 期 1：Agent 运行时（含策展/生命周期）下沉 packages/agent，tool-agent 与 query 改指包入口（51 → 44）",
+  "generatedAt": "2026-12-10T04:57:30.674Z"
 }

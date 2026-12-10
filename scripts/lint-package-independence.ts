@@ -222,7 +222,7 @@ function collectSpecs(
   return out;
 }
 
-function collectHits(appNs: Set<string>): Hit[] {
+function collectHits(appNs: Set<string>): { hits: Hit[]; scanned: number } {
   if (!existsSync(PACKAGES_DIR)) fail(`缺少 packages 目录 ${PACKAGES_DIR}`);
   const files: string[] = [];
   walk(PACKAGES_DIR, files);
@@ -246,7 +246,7 @@ function collectHits(appNs: Set<string>): Hit[] {
       }
     }
   }
-  return hits;
+  return { hits, scanned: files.length };
 }
 
 type Baseline = {
@@ -281,7 +281,11 @@ function readBaseline(): Baseline | null {
 }
 
 const appNs = loadAppNamespaces();
-const hits = collectHits(appNs);
+const { hits, scanned } = collectHits(appNs);
+// AR-3（2026-12-10）：扫描面为 0 ⇒ 门禁失效，不得当通过（同批修复的扫描型门禁之一）
+if (scanned === 0) {
+  fail(`packages 扫描面为空（0 个源文件）—— 门禁未真正执行，按失败处理`);
+}
 const current = countByFile(hits);
 
 const wantUpdate = process.argv.includes('--update');

@@ -81,6 +81,12 @@ async function main(): Promise<number> {
     : DEFAULT_ALLOWLIST;
 
   const actual = scanSurface();
+  // AR-3（2026-12-10，真机 `session_mxhlesj1a944eadb81`）：扫描面为空 ⇒ 门禁失效，
+  // 不得打印"合规"（同批修复 `lint-architecture-boundaries` 的空转问题）。
+  if (actual.length === 0) {
+    console.error(`❌ 内核面扫描结果为空（${CORE_DIR} 下无顶层条目）—— 门禁未真正执行`);
+    return 1;
+  }
   const allowlist = loadAllowlist(allowlistPath);
   const comparison = compareKernelSurface(actual, allowlist);
 

@@ -1000,6 +1000,12 @@ export class BashTool extends BaseTool {
       ? '\n提示: 这是沙箱初始化/写隔离失败（不是命令退出码）。请按上面的修复建议处理后重试；' +
         '不要为了绕过失败而切换到无隔离执行。'
       : '';
+    // 2026-12-10（真机 `session_mxhlesj1a944eadb81`）：写被沙箱拒绝时旧回执只有堆栈，
+    // 模型只能反复同一写法。与 PowerShell 侧同口径补**可照抄**的落点说明（A4）。
+    const sandboxWriteHint = sandboxWriteDenied
+      ? '\n提示: 写操作被命令沙箱拒绝（仅授权 cwd 与受管目录）。把产物改写到 cwd / ' +
+        '`~/.pyapp/{output,temp}`；要改仓库文件请用 file_write（受工作区边界约束）。'
+      : '';
     const msg =
       (detail ? `${rawMsg}\n（${detail}）` : rawMsg) +
       enoentHint +
@@ -1011,7 +1017,8 @@ export class BashTool extends BaseTool {
       posixSwitchHint +
       suppressedHint +
       andChainHint +
-      sandboxInitHint;
+      sandboxInitHint +
+      sandboxWriteHint;
 
     // P1-1（2026-11-06，熔断根因簇）：检查/测试类命令的非零退出是**有效结果**。
     // `tsc` / `bun test` / `eslint` 的"未通过"本来就以非零退出表达；旧实现统一按

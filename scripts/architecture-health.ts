@@ -4,6 +4,10 @@
  * 按 .trae/rules/architecture-compliance.md R06 / GR01-GR07 规则，
  * 扫描 app/src/ 目录，产出架构健康度 JSON 报告。
  *
+ * ⚠️ 扫描面只有 `app/src`（健康度口径）；`scripts/lint-file-size.ts` 扫全仓
+ * （`packages/*` + client + native）⇒ 两侧的"文件数 / 超限数"**不可比、不可相减**
+ *（2026-12-10 实测：1863 vs 全仓口径）。阈值与行数统计已收敛到 `scripts/lib/sourceLimits.ts`。
+ *
  * 使用: bun run scripts/architecture-health.ts [--json] [--compare] [--save]
  *   --json     仅输出 JSON（CI 模式）
  *   --compare  与上次报告对比输出趋势
@@ -24,6 +28,12 @@ import {
   mkdirSync,
 } from 'node:fs';
 import { join, relative } from 'node:path';
+// 2026-12-10：阈值与行数统计收敛到单一事实源（与 lint-file-size 共用）
+import {
+  HEALTH_FRAGMENT_LINES,
+  HEALTH_OVERSIZE_LINES,
+  countSourceLines,
+} from './lib/sourceLimits';
 
 // 解析项目根：优先使用环境变量 PYAPP_PROJECT_DIR（与 lint 脚本约定一致），其次取 cwd
 const PROJECT_DIR = process.env.PYAPP_PROJECT_DIR || process.cwd();
@@ -32,8 +42,8 @@ const REPORT_DIR = join(PROJECT_DIR, 'dev_docs');
 const REPORT_FILE = join(REPORT_DIR, 'architecture-health.json');
 const HISTORY_FILE = join(REPORT_DIR, 'architecture-health-history.json');
 
-const OVERSIZE_THRESHOLD = 800;
-const FRAGMENT_THRESHOLD = 100;
+const OVERSIZE_THRESHOLD = HEALTH_OVERSIZE_LINES;
+const FRAGMENT_THRESHOLD = HEALTH_FRAGMENT_LINES;
 const MAX_BARREL_EXPORTS = 20;
 const MAX_BARREL_COUNT = 30;
 
@@ -199,7 +209,7 @@ function scanOversized(files: string[]): HealthReport['oversized'] {
 
   for (const file of files) {
     const content = readFileSync(file, 'utf-8');
-    const lines = content.split('\n').length;
+    const lines = countSourceLines(content);
     if (lines > OVERSIZE_THRESHOLD) {
       const relPath = getRelativePath(file);
       const normalized = relPath.replace(/\\/g, '/').toLowerCase();
@@ -229,7 +239,7 @@ function scanFragments(files: string[]): HealthReport['fragments'] {
     if (FRAGMENT_EXCLUDE.some((p) => p.test(relPath))) continue;
 
     const content = readFileSync(file, 'utf-8');
-    const lines = content.split('\n').length;
+    const lines = countSourceLines(content);
     if (lines < FRAGMENT_THRESHOLD) {
       result.count++;
       result.totalLines += lines;
@@ -245,15 +255,22 @@ function scanZombies(files: string[]): HealthReport['zombies'] {
 
   for (const file of files) {
     const content = readFileSync(file, 'utf-8');
+    // 2026-12-10（真机 `session_mxhlesj1a944eadb81`）：旧正则 `(?:private|...|\s)+`
+    // 的 `\s` 让"修饰符"可省略，且后面用 `[^{]*` 会**跨语句**一路扫到下一个 `{`
+    // ⇒ 把 `join(` / `new ModelPricingService(` 之类调用当成方法名（抽样 25 条里大量
+    // `owner -> getRequestPrincipalKey` 被记成 `ModelPricingService -> ...`）。
+    // 收紧为**声明形态**：行首缩进 + 可选成员修饰符 + 名称 + 参数表 + 可选返回类型 + `{`；
+    // 返回类型里不允许换行/`;`/`{`（多行签名宁可漏计，不能再误报）。
     const methodRegex =
-      /(?:private|public|protected|async|\s)+(?:static\s+)?(\w+)\s*\([^)]*\)[^{]*\{/g;
+      /(?:^|\n)[ \t]*(?:(?:private|public|protected|static|readonly|override|async)\s+)*([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*(?::[^\n{;]+)?\s*\{/g;
     let match;
     const seen = new Set<string>(); // 同文件去重
 
     while ((match = methodRegex.exec(content)) !== null) {
       const methodName = match[1];
-      // 过滤保留字，排除 if/for/while 等控制流语句被误判为方法
-      if (RESERVED_WORDS.has(methodName)) continue;
+      // 过滤保留字 / 构造函数，排除 if/for/while/constructor 等被误判为方法
+      if (methodName === 'constructor' || RESERVED_WORDS.has(methodName))
+        continue;
 
       const bodyStart = match.index + match[0].length;
       const bodyMatch = content.slice(bodyStart);

@@ -22,22 +22,61 @@ import { join, relative, resolve, sep } from 'node:path';
 import {
   compareLoopBoundary,
   compareToolSelfChecks,
+  emptyScanError,
   parseImports,
   type ArchitectureBoundaries,
   type SourceFile,
 } from './architectureBoundaryCore';
 
 const APP_DIR = resolve(import.meta.dir, '..');
-const SRC_DIR = join(APP_DIR, 'src');
+const REPO_DIR = resolve(APP_DIR, '..');
+const APP_SRC = join(APP_DIR, 'src');
+const PACKAGES_DIR = join(REPO_DIR, 'packages');
 const DEFAULT_CONFIG = resolve(
-  APP_DIR,
-  '../.trae/architecture/architecture-boundaries.json'
+  REPO_DIR,
+  '.trae/architecture/architecture-boundaries.json'
 );
 
-/** L1 循环内核的扫描入口（相对 src） */
-const LOOP_ENTRIES = ['agent', 'query/TAORLoop.ts', 'query/taor'];
-/** W4 扫描根（相对 src） */
-const TOOL_ROOT = 'tools';
+/**
+ * 扫描根（`{ root, entries }`）：entries 相对各自 root。
+ *
+ * 2026-12-10（真机 `session_mxhlesj1a944eadb81`）：L1 循环内核已随拆包迁到 packages，
+ * 旧的 `app/src/{agent,query}` 入口分别是**空目录壳**与**不存在的路径** ⇒ 扫描面 0 却仍
+ * 打印「✅ 合规」。这里改指真实位置，并在下方对 0 输入 fail-closed（AR-3）。
+ */
+interface ScanRoot {
+  root: string;
+  entries: readonly string[];
+  label: string;
+}
+
+const LOOP_ROOTS: readonly ScanRoot[] = [
+  {
+    root: join(PACKAGES_DIR, 'agent', 'src'),
+    entries: ['agent'],
+    label: 'packages/agent/src',
+  },
+  {
+    root: join(PACKAGES_DIR, 'query', 'src'),
+    entries: ['query/TAORLoop.ts', 'query/taor'],
+    label: 'packages/query/src',
+  },
+];
+
+/** W4 扫描根：app 侧残留 + `packages/tool*`（工具实现已下沉） */
+function resolveToolRoots(): ScanRoot[] {
+  const roots: ScanRoot[] = [{ root: APP_SRC, entries: ['tools'], label: 'app/src' }];
+  if (existsSync(PACKAGES_DIR)) {
+    for (const name of readdirSync(PACKAGES_DIR).sort()) {
+      if (!name.startsWith('tool')) continue;
+      const root = join(PACKAGES_DIR, name, 'src');
+      if (existsSync(root)) {
+        roots.push({ root, entries: ['.'], label: `packages/${name}/src` });
+      }
+    }
+  }
+  return roots;
+}
 
 function isSourceFile(name: string): boolean {
   if (!name.endsWith('.ts')) return false;
@@ -47,20 +86,20 @@ function isSourceFile(name: string): boolean {
   return true;
 }
 
-function collect(target: string, out: SourceFile[]): void {
-  const full = join(SRC_DIR, target);
+function collect(root: string, target: string, out: SourceFile[]): void {
+  const full = target === '.' ? root : join(root, target);
   if (!existsSync(full)) return;
   if (statSync(full).isFile()) {
     if (!isSourceFile(full)) return;
     out.push({
-      path: relative(SRC_DIR, full).split(sep).join('/'),
+      path: relative(root, full).split(sep).join('/'),
       content: readFileSync(full, 'utf-8'),
     });
     return;
   }
   for (const name of readdirSync(full).sort()) {
     if (name === '__tests__' || name === 'node_modules') continue;
-    collect(join(target, name).split(sep).join('/'), out);
+    collect(root, join(target, name).split(sep).join('/'), out);
   }
 }
 
@@ -97,18 +136,30 @@ function main(): number {
   const config = loadConfig(configPath);
 
   const loopFiles: SourceFile[] = [];
-  for (const entry of LOOP_ENTRIES) collect(entry, loopFiles);
+  for (const scan of LOOP_ROOTS) {
+    for (const entry of scan.entries) collect(scan.root, entry, loopFiles);
+  }
   const loopRefs = loopFiles.flatMap((f) => parseImports(f));
   const loop = compareLoopBoundary(loopRefs, config.loopBoundary);
 
   const toolFiles: SourceFile[] = [];
-  collect(TOOL_ROOT, toolFiles);
+  for (const scan of resolveToolRoots()) {
+    for (const entry of scan.entries) collect(scan.root, entry, toolFiles);
+  }
   const tool = compareToolSelfChecks(toolFiles, config.toolSelfCheck);
 
   console.log('=== 架构边界门禁（W2 分层循环 / W4 工具面） ===');
   console.log(
     `L1 文件 ${loopFiles.length} 个 · import 引用 ${loopRefs.length} 条 · 工具文件 ${toolFiles.length} 个`
   );
+  // AR-3：0 输入 ⇒ 门禁失效，按失败处理（不得打印"合规"）
+  const emptyScan =
+    emptyScanError('W2 L1 循环内核', loopFiles.length) ??
+    emptyScanError('W4 工具面', toolFiles.length);
+  if (emptyScan) {
+    console.error(`❌ ${emptyScan}`);
+    return 1;
+  }
   report('W2 分层循环边界', loop.violations, loop.hints);
   report('W4 工具面单一事实源', tool.violations, tool.hints);
 

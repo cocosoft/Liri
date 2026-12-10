@@ -77,6 +77,15 @@ async function main(): Promise<number> {
   const current: CriticalModuleEntry[] = getCriticalModuleRegistry();
   const declaredIds: string[] = getDeclaredModuleIds();
   const orderedIds: string[] = MODULE_INITIALIZATION_ORDER;
+  // AR-3（2026-12-10，真机 `session_mxhlesj1a944eadb81`）：注册表/模块扫描为空 ⇒ 门禁失效。
+  // `compareCriticalModules` 只比较"新增/理由"，0 输入会静默通过（与边界门禁同源缺陷）。
+  if (current.length === 0 || declaredIds.length === 0 || orderedIds.length === 0) {
+    console.error(
+      `❌ 扫描面为空（CRITICAL ${current.length} / 已登记模块 ${declaredIds.length} / ` +
+        `初始化顺序 ${orderedIds.length}）—— 门禁未真正执行，按失败处理`
+    );
+    return 1;
+  }
 
   if (argUpdate) {
     const next = toCriticalModulesBaseline(current, today());

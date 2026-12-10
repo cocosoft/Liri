@@ -3,7 +3,7 @@
   "recordedAt": "2026-10-21",
   "note": "架构边界门禁白名单：W2 分层循环边界的存量例外 + W4 工具自审的豁免目录。新增条目必须写明理由；理由缺失本身即违规。",
   "loopBoundary": {
-    "targets": ["chat", "tasks", "workspace"],
+    "targets": ["chat", "tasks", "workspace", "workspaces"],
     "exceptions": []
   },
   "toolSelfCheck": {
@@ -11,6 +11,10 @@
       {
         "dir": "tools/sidecar",
         "reason": "sidecar 生命周期开关（LSP / 媒体旁路进程要不要启动）属于基础设施装配，判的不是「某个工具是否可见」，不构成工具实现内自审。"
+      },
+      {
+        "dir": "tool-runtime/sidecar",
+        "reason": "2026-12-10 拆包后 sidecar 生命周期实现迁到 packages/tool-runtime/src/tool-runtime/sidecar；豁免理由同上（基础设施装配，不是工具可见性自审）。"
       }
     ],
     "exemptFiles": [

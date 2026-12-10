@@ -73,6 +73,21 @@ export interface BoundaryComparison {
   checked: number;
 }
 
+/**
+ * AR-3（2026-12-10，真机 `session_mxhlesj1a944eadb81`）：**扫描面为空 ⇒ 门禁失效**。
+ *
+ * 实证：`LOOP_ENTRIES` 指向的 `app/src/agent`（空目录壳）与 `app/src/query`（不存在）随拆包
+ * 失效后，门禁仍打印「✅ 合规」——因为 `violations.length === 0` 在 0 输入时必然成立。
+ * 输入为空不是"干净"，是"没看"。调用方据此 fail-closed。
+ *
+ * @returns 扫描面为 0 时的错误文案；正常返回 `null`
+ */
+export function emptyScanError(label: string, scanned: number): string | null {
+  return scanned > 0
+    ? null
+    : `${label}扫描面为空（0 个文件）—— 门禁未真正执行，按失败处理`;
+}
+
 /** 去掉块注释与行注释，保留换行以维持行号；字符串内的 `//` 会误伤，但本仓 import 不会出现在字符串里 */
 function stripComments(source: string): string {
   return source

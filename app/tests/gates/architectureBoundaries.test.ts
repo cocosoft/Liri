@@ -23,6 +23,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   compareLoopBoundary,
   compareToolSelfChecks,
+  emptyScanError,
   parseImports,
   type ArchitectureBoundaries,
   type SourceFile,
@@ -119,6 +120,13 @@ describe('W2 分层循环边界', () => {
     expect(result.violations.some((v) => v.includes('例外缺少理由'))).toBe(
       true
     );
+  });
+});
+
+describe('AR-3：扫描面为空 ⇒ 门禁失效（不得当通过）', () => {
+  it('0 个文件 ⇒ 返回失败文案；有输入 ⇒ 不报', () => {
+    expect(emptyScanError('L1 循环内核', 0)).toContain('扫描面为空');
+    expect(emptyScanError('L1 循环内核', 1)).toBeNull();
   });
 });
 

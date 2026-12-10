@@ -197,6 +197,11 @@ class ArchitectureLinter {
     console.log(`已扫描 ${this.allFiles.length} 个 TypeScript 文件`);
   }
 
+  /** 已扫描文件数（2026-12-10：供 main 做空转断言，AR-3） */
+  getScannedFileCount(): number {
+    return this.allFiles.length;
+  }
+
   // ============ R01 基础设施复用 ============
 
   /** R01-001: 检查自建事件总线（extends EventEmitter） */
@@ -4836,6 +4841,17 @@ async function main(): Promise<void> {
   for (const root of sourceRoots) {
     const rootLinter = new ArchitectureLinter(root.path, projectDir);
     violations.push(...(await rootLinter.runAll()));
+    // AR-3（2026-12-10，真机 `session_mxhlesj1a944eadb81`）：主扫描根 0 文件 ⇒ 门禁失效，
+    // 不得继续打印"所有架构合规检查通过"。包根允许为空（纯类型包等），只断言 app。
+    if (root.name === 'app' && rootLinter.getScannedFileCount() === 0) {
+      console.error(
+        `错误: app 扫描面为空（0 个 TypeScript 文件）: ${root.path}`
+      );
+      console.error(
+        '（门禁未真正执行，按失败处理；请确认 app/src 与路径解析）'
+      );
+      process.exit(1);
+    }
   }
   // P0-5: 前端高频路径 store 订阅检查（独立扫描 client/src，不并入 app/src 扫描集）
   violations.push(...checkFrontendStoreSubscription(projectDir));

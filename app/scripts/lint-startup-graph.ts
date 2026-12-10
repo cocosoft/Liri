@@ -124,6 +124,14 @@ async function main(): Promise<number> {
     return 1;
   }
   const summary = summarizeEager(meta, ENTRY);
+  // AR-3（2026-12-10）：eager 图为 0 说明 metafile/构建口径已失效 —— 不得当成"缩小"通过
+  // （棘轮只允许减少，"归零"会掩盖门禁失焦）。
+  if (summary.total === 0) {
+    console.error(
+      `❌ eager 图为 0 文件（入口 ${ENTRY}）—— metafile 或构建口径失效，门禁未真正执行`
+    );
+    return 1;
+  }
 
   if (argUpdate) {
     // 保留分析器附加字段（declaredOnDemandInEager / nodeModulesByPackage），只更新数值

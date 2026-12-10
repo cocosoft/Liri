@@ -326,6 +326,18 @@ function readCdTarget(statement: string): string | undefined {
 }
 
 /**
+ * UTF-8 编码前置（2026-12-10，真机 `session_mxhlesj1a944eadb81`）：
+ * PowerShell 5.1 的 `Get-Content` 默认按系统 ANSI 代码页解码文件，读 UTF-8 中文
+ * 会得到 `鏋舵瀯…` 这类乱码；输出编码同理。两项都设为 UTF-8 后，只读查询
+ * （`Get-Content` / `ConvertFrom-Json` / `Select-String`）不再破坏中文内容。
+ *
+ * 显式传 `-Encoding` 的命令不受影响（显式参数优先于默认值）。
+ */
+const PS_UTF8_ENCODING_PRELUDE =
+  '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;' +
+  "$PSDefaultParameterValues['Get-Content:Encoding']='utf8';";
+
+/**
  * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：Windows 上把「纯 PowerShell 包裹」直接
  * 交给 PowerShell 执行，绕开 `cmd.exe` 的引号规则。
  *
@@ -358,9 +370,14 @@ export function buildWindowsPowerShellInvocation(input: {
   // stderr 被重定向时，PowerShell 会把**进度流**序列化成 CLIXML 写进 stderr（真机实测会
   // 污染工具结果）；静默进度不改变业务语义。`param(...)` / `#requires` 必须位于脚本首部
   // ⇒ 这两类保持原样，不前置开关。
+  //
+  // 2026-12-10（真机 `session_mxhlesj1a944eadb81`，6 次）：PowerShell 5.1 的 `Get-Content`
+  // 默认按系统 ANSI 代码页解码 ⇒ 读 UTF-8 中文文件得到乱码（`鏋舵瀯…`），模型据此分析
+  // 架构时读到的全是损坏内容。这里把 `Get-Content` 的默认编码与输出编码都设为 UTF-8：
+  // 只读场景不改命令语义，且 stdin/文件编码在仓库内统一为 UTF-8。
   const guardedScript = /^\s*(?:param\s*\(|#requires\b)/i.test(script)
     ? script
-    : `$ProgressPreference='SilentlyContinue'; ${script}`;
+    : `${PS_UTF8_ENCODING_PRELUDE}$ProgressPreference='SilentlyContinue'; ${script}`;
 
   PS_WRAPPER_INVOKE_RE.lastIndex = 0;
   const head = PS_WRAPPER_INVOKE_RE.exec(command);

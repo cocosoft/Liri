@@ -206,6 +206,11 @@ describe('buildWindowsPowerShellInvocation：纯包裹的直接执行形态', ()
     expect(decode(inv?.args ?? [])).toContain(
       "$ProgressPreference='SilentlyContinue'"
     );
+    // 2026-12-10（真机 session_mxhlesj1a944eadb81）：Get-Content 默认按 ANSI 解码 ⇒
+    // UTF-8 中文文件读成乱码；前置 UTF-8 默认值，只读查询不再损坏内容。
+    expect(decode(inv?.args ?? [])).toContain(
+      "$PSDefaultParameterValues['Get-Content:Encoding']='utf8'"
+    );
   });
 
   test('pwsh 前缀 ⇒ pwsh.exe', () => {

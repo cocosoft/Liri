@@ -15,10 +15,8 @@ import {
   findReadonlyArgViolation,
 } from './readOnlyCommands';
 // P1-3（2026-11-06）：丢弃/合并型重定向不算 shell operator（与 compoundReadOnly 同口径）
-import {
-  checkCompoundReadOnly,
-  stripHarmlessRedirects,
-} from './compoundReadOnly';
+import { checkCompoundReadOnly } from './compoundReadOnly';
+import { stripHarmlessRedirects } from '../utils/shell/harmlessRedirects';
 
 // Shell operators that indicate injection risk
 const SHELL_OPERATORS = /[;&|><`$]/;

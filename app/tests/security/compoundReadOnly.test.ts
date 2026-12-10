@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 import { checkCompoundReadOnly } from '@openliri/infra/security/compoundReadOnly';
-import { stripHarmlessRedirects } from '@openliri/infra/security/compoundReadOnly';
+import { stripHarmlessRedirects } from '@openliri/infra/utils/shell/harmlessRedirects';
 import {
   BashSecurityAnalyzer,
   isUnconditionallyDeniedBashCommand,

@@ -70,6 +70,28 @@ describe('classifyAction：动作分类', () => {
     expect(classifyAction('bash', {})).toBe('read');
   });
 
+  // 2026-12-10（真机 `session_mxhlesj1a944eadb81`）：只读目标下执行 `bun run … 2>&1`
+  // 连弹 7 张审批卡 —— `SHELL_MUTATE_PATTERNS` 的 `/>>?/` 把无害的 `2>&1` / `2>nul`
+  // 也算成"变更状态"。无害重定向必须先剥离（与 shell 白名单同一事实源）。
+  it('无害重定向（2>&1 / 2>nul）不算变更；写文件重定向仍算', () => {
+    expect(
+      classifyAction('bash', {
+        command: 'bun run scripts/lint-architecture.ts 2>&1',
+      })
+    ).toBe('read');
+    expect(
+      classifyAction('bash', {
+        command: 'bun run ../scripts/architecture-health.ts 2>nul',
+      })
+    ).toBe('read');
+    expect(
+      classifyAction('bash', {
+        command: 'npx madge --circular src 2>&1 | findstr Circular',
+      })
+    ).toBe('read');
+    expect(classifyAction('bash', { command: 'dir > out.txt' })).toBe('mutate');
+  });
+
   it('普通读类工具 ⇒ read', () => {
     expect(classifyAction('read_file')).toBe('read');
   });
@@ -92,6 +114,17 @@ describe('detectIntentActionDeviation：偏离判定', () => {
         goalText: '看看当前目录有什么',
         toolName: 'bash',
         input: { command: 'ls' },
+      }).deviated
+    ).toBe(false);
+  });
+
+  // 同上真机：只读目标 + 分析脚本（仅丢弃 stderr）不应弹卡。
+  it('只读意图 + 带无害重定向的分析命令 ⇒ 不偏离', () => {
+    expect(
+      detectIntentActionDeviation({
+        goalText: '你分析一下你的代码，看看架构方面有没有需要优化的？',
+        toolName: 'bash',
+        input: { command: 'bun run scripts/lint-architecture.ts 2>&1' },
       }).deviated
     ).toBe(false);
   });

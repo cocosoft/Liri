@@ -5,8 +5,8 @@
  * 参考CC源码实现: cc_code/backend/query/stopHooks.ts
  */
 
-import type { Message } from '@modules/session/types/message.js';
-import type { ToolUseContext } from '@modules/tools/types/ToolUseContext.js';
+import type { Message } from '@openliri/service/session/types/message';
+import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 // C1（2026-10-09）：hook id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { HookExecutor } from './HookExecutor.js';

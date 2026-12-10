@@ -1,0 +1,20 @@
+{
+  "name": "@openliri/hooks",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Liri 钩子引擎包 —— 运行时钩子链（core / executors / managers / postSampling / types / utils）。层归属 app：可依赖 service / infra / core；entry / ui 不得依赖本包（R45）。React hooks（use*.ts）仍留在 app。",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/hooks/index.ts",
+      "import": "./src/hooks/index.ts"
+    },
+    "./*": {
+      "types": "./src/hooks/*.ts",
+      "import": "./src/hooks/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json"
+  }
+}

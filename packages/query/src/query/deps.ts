@@ -6,7 +6,7 @@
 import type { ChatManager } from '@modules/chat';
 import type { AnalyticsService } from '@openliri/infra/analytics';
 import type { CostAnalyticsTracker } from '@openliri/infra/analytics/CostAnalyticsTracker';
-import type { PostSamplingHookManager } from '@modules/hooks';
+import type { PostSamplingHookManager } from '@openliri/hooks';
 import type { TokenBudgetController } from '@modules/tokenBudget';
 import type { StopHookManager } from './StopHooks';
 import type { QueryConfigManager } from './config';

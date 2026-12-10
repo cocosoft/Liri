@@ -1,0 +1,18 @@
+{
+  // P1（2026-12-10）：钩子引擎包自包含配置（不 extends app/tsconfig.json）。
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@openliri/hooks": ["./src/hooks/index.ts"],
+      "@openliri/hooks/*": ["./src/hooks/*"],
+      "@openliri/kernel": ["../kernel/src/index.ts"],
+      "@openliri/kernel/*": ["../kernel/src/core/*"],
+      "@openliri/infra/*": ["../infra/src/*"],
+      "@openliri/service/*": ["../service/src/*"],
+      "@shared/*": ["../../shared/*"]
+    }
+  },
+  "include": ["src/**/*"],
+  "exclude": ["dist", "**/tests/**", "**/*.test.ts", "**/*.test.tsx"]
+}

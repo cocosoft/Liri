@@ -16,7 +16,7 @@ import { MiddlewareGroup } from './types';
 import { registerMiddleware } from './PipelineBuilder';
 import { PermissionManager } from '@openliri/infra/permission/PermissionManager';
 import { ToolHookManager } from '@modules/hooks';
-import type { ToolHookContext } from '../../hooks/types/ToolHooks';
+import type { ToolHookContext } from '@openliri/hooks/types/ToolHooks';
 
 // ── Permission 中间件适配器 ───────────────────────────────────────────
 

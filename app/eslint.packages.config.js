@@ -26,6 +26,7 @@ import cfg_docs from './eslint.docs.config.js';
 import cfg_dream from './eslint.dream.config.js';
 import cfg_evals from './eslint.evals.config.js';
 import cfg_governance from './eslint.governance.config.js';
+import cfg_hooks from './eslint.hooks.config.js';
 import cfg_knowledge from './eslint.knowledge.config.js';
 import cfg_office from './eslint.office.config.js';
 import cfg_plugins from './eslint.plugins.config.js';
@@ -66,6 +67,7 @@ export default [
   ...cfg_dream,
   ...cfg_evals,
   ...cfg_governance,
+  ...cfg_hooks,
   ...cfg_knowledge,
   ...cfg_office,
   ...cfg_plugins,

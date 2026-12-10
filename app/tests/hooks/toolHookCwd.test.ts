@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { PermissionMode } from '@openliri/infra/permission/PermissionMode';
-import { ToolHookManager } from '../../src/hooks/managers/ToolHookManager';
+import { ToolHookManager } from '@openliri/hooks';
 
 const manager = ToolHookManager.getInstance();
 const tempDirs: string[] = [];

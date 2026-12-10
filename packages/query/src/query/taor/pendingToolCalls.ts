@@ -13,7 +13,7 @@
  *   - 返回未答工具列表（`arguments` 为 JSON 字符串，解析失败则保留原串）
  */
 
-import type { ChatMessage } from '@modules/ai/models/types.js';
+import type { ChatMessage } from '@openliri/infra/utils/aiContract';
 
 export interface PendingToolCallRef {
   toolCallId: string;

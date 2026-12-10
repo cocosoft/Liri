@@ -15,8 +15,8 @@ import type {
   ToolParam,
 } from '@openliri/infra/utils/toolContract';
 import aiService from '@modules/ai';
-import type { AIMessage } from '@modules/ai';
-import { AIMessageRole } from '@modules/ai';
+import type { AIMessage } from '@openliri/infra/utils/aiContract';
+import { AIMessageRole } from '@openliri/infra/utils/aiContract';
 import { modelManager } from '@modules/ai';
 import fs from 'fs';
 import path from 'path';

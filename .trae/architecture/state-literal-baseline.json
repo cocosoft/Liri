@@ -748,7 +748,6 @@
       "app/src/tools/sidecar/ToolSidecarSupervisor.ts",
       "app/src/tools/ToolExecutor.ts",
       "app/src/tools/ToolRegistry.ts",
-      "app/src/tools/utility-io-tools.ts",
       "app/src/ui/components/Notification.tsx",
       "app/src/ui/components/oauth/MCPAuthDialog.tsx",
       "app/src/ui/components/oauth/OAuthStatusIndicator.tsx",
@@ -2491,8 +2490,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "P4（2026-12-10）：本地原因常量 completed/skipped 收敛到 loopFacets 单一事实源，供 stage/dream/adaptation 写入侧引用",
-  "generatedAt": "2026-12-10T08:18:36.685Z",
+  "reason": "删除 app/src/tools/utility-*-tools 死代码（无消费者），基线下调",
+  "generatedAt": "2026-12-10T10:12:23.534Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

@@ -286,9 +286,6 @@ export function aggregateLoopRunsBy(
     else if (row.status === 'loop_aborted') current.aborted += 1;
     else if (row.status === 'loop_paused') current.paused += 1;
     else current.failed += 1;
-    if (row.stopReason === LOOP_UNCLASSIFIED_STOP_REASON) {
-      current.unclassified += 1;
-    }
     // P4：从落库的原始原因还原 facet（历史行无原因 ⇒ 用桶默认；粗桶无法还原 resumable）
     const rawReason =
       typeof row.metadata?.terminationReason === 'string'
@@ -297,6 +294,13 @@ export function aggregateLoopRunsBy(
     const facet = rawReason
       ? facetForTerminationReason(rawReason)
       : facetForStopReason(row.stopReason);
+    // 显式未分类桶与「库内历史/损坏的未知 stop_reason」都计入未分类（可数）
+    if (
+      row.stopReason === LOOP_UNCLASSIFIED_STOP_REASON ||
+      facet.unclassified
+    ) {
+      current.unclassified += 1;
+    }
     if (facet.outcome === 'incomplete') current.incomplete += 1;
     if (facet.resumable) current.resumable += 1;
     current.byStopReason[row.stopReason] =

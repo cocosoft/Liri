@@ -225,12 +225,19 @@ export const LOOP_REASON_COMPLETED = 'completed' as const;
 export const LOOP_REASON_SKIPPED = 'skipped' as const;
 
 export const LOOP_FACET_BY_LOCAL_REASON: Readonly<Record<string, LoopFacet>> = {
-  // StageOrchestrator：StageChainPhase
+  // StageOrchestrator：StageChainPhase（必须覆盖全部成员；见 app 侧穷尽守卫测试）
   stage_awaiting_approval: {
     outcome: 'paused',
     resumable: true,
     needsHuman: true,
     bucket: 'loop_blocked',
+  },
+  // 阶段链正常失败（子 PDCA failed / 预算 terminate）；此前漏登记 ⇒ 被记成 unclassified
+  failed: {
+    outcome: 'failed',
+    resumable: false,
+    needsHuman: false,
+    bucket: 'loop_error',
   },
   // 阶段链的孤儿扫描/审批过期收口（阶段侧词汇是 `abort`，与 ReAct 的 `aborted` 同义）
   abort: {
@@ -342,10 +349,15 @@ export function facetForTerminationReason(
   );
 }
 
-/** 粗桶 → 默认 facet（历史行 / 直接写桶的调用方；未知值按未分类兜底，不抛错） */
-export function facetForStopReason(reason: LoopStopReason): LoopFacet {
+/**
+ * 粗桶 → 默认 facet（历史行 / 直接写桶的调用方）。
+ *
+ * 入参用 `string`：`loop_runs.stop_reason` 无 CHECK 约束，读侧可能拿到枚举外的脏值，
+ * 签名如实反映「这里要接脏值」，不假装 `LoopStopReason` 能覆盖运行时。
+ */
+export function facetForStopReason(reason: string): LoopFacet {
   return (
-    LOOP_FACET_BY_STOP_REASON[reason] ??
+    LOOP_FACET_BY_STOP_REASON[reason as LoopStopReason] ??
     LOOP_FACET_BY_STOP_REASON.loop_unclassified
   );
 }

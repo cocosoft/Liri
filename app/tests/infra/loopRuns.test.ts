@@ -304,6 +304,62 @@ describe('LoopRunStore', () => {
       failed: 3,
       incomplete: 1,
       resumable: 2,
+      needsHuman: 0,
+    });
+    // 分布键按原始原因（粗桶会把 max_turns / compaction_failed 合并成 loop_error）
+    expect(pdca?.byStopReason).toEqual({
+      max_turns: 1,
+      compaction_failed: 1,
+      loop_error: 1,
+    });
+    await store.close();
+  });
+
+  it('给了原始原因 ⇒ stop_reason 取 facet.bucket（不与 status 双源）', async () => {
+    const { store } = makeStore();
+    await store.record({
+      loopType: 'pdca',
+      // 调用方传错桶：真相是 max_turns（可续），stop_reason 应以 facet 为准
+      stopReason: 'loop_error',
+      terminationReason: 'max_turns',
+      startedAt: 1,
+      endedAt: 2,
+    });
+
+    const [row] = await store.listRecent(1);
+    expect(row?.stopReason).toBe('loop_max_turns');
+    expect(row?.status).toBe('loop_failed');
+    await store.close();
+  });
+
+  it('聚合 needsHuman：审批挂起单独计数，不混入 failed', async () => {
+    const { store } = makeStore();
+    await store.record({
+      loopType: 'react',
+      stopReason: 'loop_blocked',
+      terminationReason: 'awaiting_approval',
+      startedAt: 1,
+      endedAt: 2,
+    });
+    await store.record({
+      loopType: 'react',
+      stopReason: 'loop_error',
+      startedAt: 1,
+      endedAt: 2,
+    });
+
+    const react = (await store.aggregate(10)).find(
+      (s) => s.loopType === 'react'
+    );
+    expect(react).toMatchObject({
+      total: 2,
+      paused: 1,
+      failed: 1,
+      needsHuman: 1,
+    });
+    expect(react?.byStopReason).toEqual({
+      awaiting_approval: 1,
+      loop_error: 1,
     });
     await store.close();
   });

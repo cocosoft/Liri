@@ -14,8 +14,8 @@ import type {
   ToolValidationResult,
 } from '@openliri/infra/utils/toolContract';
 import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
-import { taskRegistry } from '@modules/tasks';
-import { TaskStatus } from '@modules/tasks/types';
+import { taskRegistry } from '@openliri/tasks';
+import { TaskStatus } from '@openliri/tasks/types';
 import { TaskStopOutputSchema, TaskStopOutputJsonSchema } from './schemas';
 
 import { getLogger } from '@openliri/infra/monitoring';

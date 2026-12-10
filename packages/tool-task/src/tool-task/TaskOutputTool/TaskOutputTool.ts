@@ -15,10 +15,10 @@ import type {
   ToolValidationResult,
 } from '@openliri/infra/utils/toolContract';
 import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
-import { taskRegistry } from '@modules/tasks';
-import { TaskStatus, isTerminalTaskStatus } from '@modules/tasks/types';
+import { taskRegistry } from '@openliri/tasks';
+import { TaskStatus, isTerminalTaskStatus } from '@openliri/tasks/types';
 import { TaskOutputOutputSchema, TaskOutputOutputJsonSchema } from './schemas';
-import type { BaseTask } from '@modules/tasks';
+import type { BaseTask } from '@openliri/tasks';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 
 import { getLogger } from '@openliri/infra/monitoring';

@@ -1,0 +1,16 @@
+{
+  // P3-1（2026-12-10）：任务核心包类型检查配置。
+  // 沿用 tokenBudget / tool-* 口径（extends app/tsconfig.json）：本包需要
+  // `@opentelemetry/api`（TaskRegistry 的 SpanStatusCode），第三方依赖装在本仓
+  // `app/node_modules` ⇒ 自包含 base 配置无法解析该裸包名。
+  "extends": "../../app/tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "sourceMap": false,
+    "rootDir": "../.."
+  },
+  "include": ["src/**/*"],
+  "files": ["../global.d.ts", "../bun-bundle.d.ts"],
+  "exclude": ["dist", "**/tests/**", "**/*.test.ts", "**/*.test.tsx"]
+}

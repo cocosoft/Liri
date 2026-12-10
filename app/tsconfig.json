@@ -133,6 +133,8 @@
       ],
       "@openliri/hooks": ["../../packages/hooks/src/hooks/index.ts"],
       "@openliri/hooks/*": ["../../packages/hooks/src/hooks/*"],
+      "@openliri/tasks": ["../../packages/tasks/src/tasks/index.ts"],
+      "@openliri/tasks/*": ["../../packages/tasks/src/tasks/*"],
       "@openliri/token-budget": [
         "../../packages/tokenBudget/src/tokenBudget/index.ts"
       ],

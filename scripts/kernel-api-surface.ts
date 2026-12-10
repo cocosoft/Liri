@@ -120,6 +120,9 @@ export const CONSUMER_ROOTS = [
   // 2026-12-08：knowledge 迁入 `packages/knowledge` 后同理 —— 其内核符号消费面
   // （EventBus / projectTaskGraph 等）必须继续计入。
   'packages/knowledge',
+  // P3-1（2026-12-10）：任务核心（types/注册表）迁入 `packages/tasks` 后同理 ——
+  // 不纳入会把仅由任务域消费的 `isTerminalTaskStatus` / `TaskStatus` 误降为 internal。
+  'packages/tasks',
 ] as const;
 
 /** 从消费方源码文本中提取「引用了哪些内核符号名」 */

@@ -149,12 +149,12 @@
       "reason": "**派生筛选集**（活跃态子集），非状态定义本身"
     },
     {
-      "file": "app/src/tasks/types.ts",
+      "file": "packages/tasks/src/tasks/types.ts",
       "exportName": "TaskDeliveryStatus",
       "reason": "任务结果的投递态（出站投递视角），与 TaskStatus（任务生命周期，已登记）分属不同轴"
     },
     {
-      "file": "app/src/tasks/types.ts",
+      "file": "packages/tasks/src/tasks/types.ts",
       "exportName": "TaskFlowStatus",
       "reason": "任务流转态（任务域内子轴，`tasks/types.ts` 多家枚举并存，未纳入本方案 13 台清点）"
     },

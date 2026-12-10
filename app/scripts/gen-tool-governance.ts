@@ -174,13 +174,37 @@ function riskSource(
   return 'undeclared';
 }
 
+/**
+ * 与 CI（干净环境）对齐：个人 shell 的 `FEATURE_*` 优先级最高（见 kernel `featureFlags.ts`），
+ * 会改变「运行时注册面」⇒ 矩阵随机器漂移、CI 必然红灯。
+ *
+ * 实证（2026-12-10）：本机 `FEATURE_EXECUTABLE_SKILLS=true` ⇒ `skill_run.runtimeRegistered=true`，
+ * 而 CI 无该变量 ⇒ false ⇒ `lint:tool-governance` 在远端失败（本地却通过）。
+ * 生成期临时摘除这些覆盖，使产物**与机器无关**；脚本只读，不影响运行期语义。
+ */
+function withoutFeatureEnv<T>(fn: () => T): T {
+  const saved: Array<[string, string]> = [];
+  for (const key of Object.keys(process.env)) {
+    if (!key.startsWith('FEATURE_')) continue;
+    saved.push([key, process.env[key] as string]);
+    delete process.env[key];
+  }
+  try {
+    return fn();
+  } finally {
+    for (const [key, value] of saved) process.env[key] = value;
+  }
+}
+
 function buildRows(exceptions: ExceptionsFile): {
   rows: ToolRow[];
   declaredNotInstantiated: string[];
 } {
   const factory = new ToolFactory();
-  const all = loadTools(factory, getAllBuiltinToolLoaders());
-  const runtime = loadTools(factory, getBuiltinToolLoaders());
+  const { all, runtime } = withoutFeatureEnv(() => ({
+    all: loadTools(factory, getAllBuiltinToolLoaders()),
+    runtime: loadTools(factory, getBuiltinToolLoaders()),
+  }));
   const runtimeNames = new Set(runtime.map((t) => t.name));
 
   const byName = new Map<string, (typeof all)[number]>();

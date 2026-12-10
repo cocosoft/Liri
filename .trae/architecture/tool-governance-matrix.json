@@ -4,7 +4,7 @@
   "note": "由 gen:tool-governance 生成，勿手改；矩阵是派生结论的快照，不是新的事实源。",
   "counts": {
     "total": 92,
-    "runtime": 83,
+    "runtime": 82,
     "pass": 92,
     "acceptedGap": 0,
     "gap": 0,
@@ -1595,7 +1595,7 @@
       "name": "skill_run",
       "pack": null,
       "category": "code",
-      "runtimeRegistered": true,
+      "runtimeRegistered": false,
       "effects": {
         "sideEffect": "external",
         "idempotent": false,

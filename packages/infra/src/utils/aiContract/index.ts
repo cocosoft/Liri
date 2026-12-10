@@ -7,3 +7,7 @@
  */
 export * from './types';
 export * from './generation';
+export * from './thinking';
+export * from './routes';
+export * from './provider';
+export * from './runtimePort';

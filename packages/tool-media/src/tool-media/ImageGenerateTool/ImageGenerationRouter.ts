@@ -11,7 +11,8 @@ import { UUID_RE } from '@openliri/kernel';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error/handleError';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import { resolveModelRoute, RouteKey } from '@modules/ai';
+import { RouteKey } from '@openliri/infra/utils/aiContract';
+import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
 import type {
   ImageGenerationParams,
   ImageGenerationResult,
@@ -171,7 +172,8 @@ export class ImageGenerationRouter {
 
     // 解析模型名（优先用 params.model，否则从模型管理任务分工获取）
     const resolvedModel =
-      params.model || (await resolveModelRoute(RouteKey.IMAGE_GENERATE));
+      params.model ||
+      (await getAiRuntimePort().resolveModelRoute(RouteKey.IMAGE_GENERATE));
 
     // 通过 resolvedModel 匹配对应 Provider，优先尝试匹配到的 Provider
     let matchedProvider: ImageGenerationProvider | null = null;

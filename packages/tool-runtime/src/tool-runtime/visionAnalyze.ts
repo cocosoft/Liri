@@ -11,7 +11,8 @@
  * `providerRegistry`），本模块不新造模型/供应商逻辑；失败按"可诊断"返回而不是抛裸错。
  */
 
-import { providerRegistry, resolveModelRoute, RouteKey } from '@modules/ai';
+import { RouteKey } from '@openliri/infra/utils/aiContract';
+import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
 
 export interface AnalyzeImageResult {
   ok: boolean;
@@ -32,8 +33,11 @@ export async function analyzeImageBuffer(params: {
     maxTokens = 1024,
   } = params;
   try {
-    const visionModel = await resolveModelRoute(RouteKey.IMAGE_ANALYZE);
-    const visionProvider = providerRegistry.getByModel(visionModel);
+    const visionModel = await getAiRuntimePort().resolveModelRoute(
+      RouteKey.IMAGE_ANALYZE
+    );
+    const visionProvider =
+      getAiRuntimePort().providerRegistry.getByModel(visionModel);
     if (!visionProvider?.analyzeImage) {
       return {
         ok: false,

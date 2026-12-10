@@ -8,15 +8,16 @@
  */
 
 import type {
+  AIProvider,
   ImageGenerationParams,
   ImageGenerationResult,
 } from '@openliri/infra/utils/aiContract';
-import type { AIProvider } from '@modules/ai';
+import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
 import type { ImageGenerationProvider, CostEstimate } from '../types';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
 import { SpanStatusCode } from '@opentelemetry/api';
-import { resolveModelRoute, RouteKey } from '@modules/ai';
+import { RouteKey } from '@openliri/infra/utils/aiContract';
 
 const logger = getLogger('tools:imageGenerate');
 
@@ -52,7 +53,8 @@ export class RegistryImageProvider implements ImageGenerationProvider {
     const n = params.n ?? 1;
     try {
       const modelName =
-        params.model || (await resolveModelRoute(RouteKey.IMAGE_GENERATE));
+        params.model ||
+        (await getAiRuntimePort().resolveModelRoute(RouteKey.IMAGE_GENERATE));
       if (modelName) {
         const { ModelRegistry } =
           await import('@modules/ai/models/ModelRegistry');
@@ -114,7 +116,9 @@ export class RegistryImageProvider implements ImageGenerationProvider {
 
     // 如果调用方没有指定 model，通过 modelRouter + 本 Provider 解析
     if (!params.model) {
-      const resolved = await resolveModelRoute(RouteKey.IMAGE_GENERATE);
+      const resolved = await getAiRuntimePort().resolveModelRoute(
+        RouteKey.IMAGE_GENERATE
+      );
       if (resolved) {
         params = { ...params, model: resolved };
         logger.info('RegistryImageProvider · 从 modelRouter 注入模型', {

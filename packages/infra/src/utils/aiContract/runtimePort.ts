@@ -1,0 +1,63 @@
+/**
+ * AI 运行时端口（infra 层，2026-12-10，S3 期 2）
+ *
+ * **为什么需要**：`packages/*`（tool-media / tool-agent / tool-runtime / tool-browser 等）
+ * 需要 `resolveModelRoute`、provider 查询与用量记账，但实现依赖 app 的 AI 装配与 DB 配置
+ * ⇒ 直接 import 会让包反向依赖 `app/src`（R00-001 / package-independence）。
+ *
+ * **注入方式**：由 app 组合根在启动期推送注册
+ * （`app/src/entrypoints/spiWiring.ts`；测试由 `app/tests/setupProjectWorkspacePorts.ts`）。
+ * 本文件只保留结构契约与注册表，不 import 任何 app 值。
+ *
+ * **未注册时** {@link getAiRuntimePort} **抛错**（fail-closed）；调用点如属可选能力面，
+ * 应先经 {@link hasAiRuntimePort} 判断。
+ */
+import type { AIProvider } from './provider';
+import type { RouteKey } from './routes';
+
+export interface AiRouteOptions {
+  message?: string;
+  sessionId?: string;
+  skipJudge?: boolean;
+}
+
+/** provider 注册表的最小投影（app 的 `providerRegistry` 直接满足） */
+export interface AiProviderRegistryLike {
+  /** 按注册 ID 取 Provider；不存在时**抛错**（沿用 app `ProviderRegistry.get` 语义） */
+  get(id: string): AIProvider;
+  getByModel(model: string): AIProvider | undefined;
+  getDefaultProvider(): AIProvider;
+  getProviderTypeById?(id: string): string | undefined;
+}
+
+export interface AiRuntimePort {
+  /** 解析指定 route 的模型名（app 的 `resolveModelRoute` 直接满足） */
+  resolveModelRoute(route: RouteKey, options?: AiRouteOptions): Promise<string>;
+  /** provider 查询面 */
+  readonly providerRegistry: AiProviderRegistryLike;
+  /** 用量记账（app 的 `trackUsage` 直接满足） */
+  trackUsage(raw: unknown, meta?: unknown): void;
+}
+
+let port: AiRuntimePort | null = null;
+
+/** 注册实现（组合根调用；重复注册以最后一次为准，便于测试替换） */
+export function registerAiRuntimePort(next: AiRuntimePort): void {
+  port = next;
+}
+
+/** 取实现；未注册 ⇒ 抛错（fail-closed，不静默降级） */
+export function getAiRuntimePort(): AiRuntimePort {
+  if (!port) {
+    throw new Error(
+      'AiRuntimePort 未注册：请在 app 组合根（entrypoints/spiWiring.ts）' +
+        '或测试 setup 中调用 registerAiRuntimePort()。'
+    );
+  }
+  return port;
+}
+
+/** 只读探测（不抛错；供可选能力面判断） */
+export function hasAiRuntimePort(): boolean {
+  return port !== null;
+}

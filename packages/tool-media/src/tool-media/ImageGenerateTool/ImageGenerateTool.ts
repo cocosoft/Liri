@@ -30,8 +30,9 @@ import type {
   ToolUseContext,
   ToolParam,
 } from '@openliri/infra/utils/toolContract';
-import { providerRegistry } from '@modules/ai';
-import type { AIProvider } from '@modules/ai';
+import type { AIProvider } from '@openliri/infra/utils/aiContract';
+import { RouteKey } from '@openliri/infra/utils/aiContract';
+import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
 import { imageSanitizationPolicy } from '@openliri/infra/security';
 import { resolveOutputDir } from '@openliri/infra/environment';
 import { registerGeneratedMedia } from '@openliri/service/services/file/registerMediaFile';
@@ -41,7 +42,6 @@ import { classifyImageGenerationFailure } from './failureKind';
 import type { CostRecord } from './types';
 import { RegistryImageProvider } from './providers/RegistryImageProvider';
 import { ImageUrlHelper } from '../ImageUrlHelper';
-import { resolveModelRoute, RouteKey } from '@modules/ai';
 
 const logger = getLogger('tools:imageGenerate');
 
@@ -486,7 +486,9 @@ export class ImageGenerateTool extends BaseTool {
       ImageGenerateTool.router = new ImageGenerationRouter();
 
       try {
-        const resolvedModel = await resolveModelRoute(RouteKey.IMAGE_GENERATE);
+        const resolvedModel = await getAiRuntimePort().resolveModelRoute(
+          RouteKey.IMAGE_GENERATE
+        );
         if (!resolvedModel) {
           throw new AppError(
             '未配置生图模型，请在模型管理 → 任务分工中设置生图模型',
@@ -525,7 +527,8 @@ export class ImageGenerateTool extends BaseTool {
 
         let aiProvider: AIProvider;
         try {
-          aiProvider = providerRegistry.get(providerRegistryId);
+          aiProvider =
+            getAiRuntimePort().providerRegistry.get(providerRegistryId);
         } catch (err) {
           throw new AppError(
             `Provider "${modelRecord.providerId}" 未注册`,
@@ -544,7 +547,10 @@ export class ImageGenerateTool extends BaseTool {
           );
         }
 
-        const realType = providerRegistry.getProviderTypeById(aiProvider.id);
+        const realType =
+          getAiRuntimePort().providerRegistry.getProviderTypeById?.(
+            aiProvider.id
+          );
         const normalized = (realType ?? '').toLowerCase();
         let mappedType:
           | 'openai'
@@ -738,7 +744,8 @@ export class ImageGenerateTool extends BaseTool {
     if (!resolver) return null;
     try {
       const ref =
-        params.model || (await resolveModelRoute(RouteKey.IMAGE_GENERATE));
+        params.model ||
+        (await getAiRuntimePort().resolveModelRoute(RouteKey.IMAGE_GENERATE));
       const limit = await resolver(ref);
       if (!limit || !(limit.maxPixels > 0)) return null;
       return describePixelLimitViolation({
@@ -1065,7 +1072,7 @@ export class ImageGenerateTool extends BaseTool {
         '1000'
       );
     }
-    const provider = providerRegistry.get(params.provider);
+    const provider = getAiRuntimePort().providerRegistry.get(params.provider);
 
     if (!provider.generateImage) {
       logger.warn('ImageGenerateTool · 提供商不支持图片生成', {

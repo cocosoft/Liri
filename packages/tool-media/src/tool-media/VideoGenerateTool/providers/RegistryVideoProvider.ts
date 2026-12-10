@@ -10,7 +10,7 @@ import type {
   VideoGenerationParams,
   VideoGenerationResult,
 } from '@openliri/infra/utils/aiContract';
-import type { AIProvider } from '@modules/ai';
+import type { AIProvider } from '@openliri/infra/utils/aiContract';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:videoGenerate');
 

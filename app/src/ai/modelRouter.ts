@@ -92,28 +92,14 @@ export function shouldLogRoutingDecisionAtInfo(params: {
 // 任务类型枚举
 // ============================================================
 
-/** 系统任务类型，与前端 TaskAssignment 严格同步 */
-export type TaskType =
-  | 'default' // 兜底默认模型（状态栏选择的模型即此值）
-  | 'chat' // 日常对话、问题解答
-  | 'coding' // 代码生成、调试、审查
-  | 'translation' // 多语言翻译、润色
-  | 'quick' // 简单问答、摘要（低成本）
-  | 'agent' // SubAgent / 自主代理任务
-  | 'scheduled' // 定时任务
-  | 'summary' // 上下文压缩/摘要（建议配置响应更快的模型）
-  | 'local' // 本地模型（Ollama 等）
-  | 'embedding' // 文本向量化（知识库）
-  | 'image' // 图片生成（DALL-E / Stable Diffusion 等）
-  | 'vision' // 图片识别/分析（GPT-4o / Gemini Vision 等）
-  | 'ocr' // 文字识别/提取（EasyOCR / PaddleOCR / GPT-4o Vision 等）
-  | 'text_to_video' // 文生视频（Sora / Kling T2V 等）
-  | 'image_to_video' // 图生视频（Kling I2V / Runway 等）
-  | 'video' // 视频生成（兼容旧配置，优先用 text_to_video / image_to_video）
-  | 'tts' // 语音合成（ElevenLabs / OpenAI TTS 等）
-  | 'stt' // 语音识别（Whisper / Deepgram 等）
-  | 'reranking' // 重排序（Cohere Rerank / BGE 等）
-  | 'knowledge_compile'; // 知识库编译（raw 文档 → many-to-many wiki 页面）
+/**
+ * 系统任务类型，与前端 TaskAssignment 严格同步
+ *
+ * 2026-12-10（S3 期 2）：类型定义已下沉 `@openliri/infra/utils/aiContract`，
+ * 此处原样再导出（本地仍以同名类型使用）。
+ */
+import type { TaskType } from '@openliri/infra/utils/aiContract';
+export type { TaskType };
 
 /** PDCA 阶段上下文（S3 ModelPhaseRouter）、意图族阶段（架构归一 B1-B6：单一真源 re-export） */
 import { type PdcaIntent as PdcaPhase } from '@modules/tasks/phases';

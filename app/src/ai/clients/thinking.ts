@@ -3,20 +3,20 @@
  * 支持 Claude extended thinking 配置，包含 effort 值（low/medium/high）和 thinking budget token 控制
  */
 
-export type ThinkingEffort = 'low' | 'medium' | 'high';
-
-export type ThinkingConfig =
-  | { type: 'adaptive' }
-  | { type: 'enabled'; budgetTokens: number }
-  | { type: 'disabled' };
-
 import { configManager } from '@openliri/infra/config';
 
-export interface ThinkingOptions {
-  effort?: ThinkingEffort;
-  budgetTokens?: number;
-  enabled?: boolean;
-}
+/**
+ * 2026-12-10（S3 期 2）：`ThinkingEffort` / `ThinkingConfig` / `ThinkingOptions`
+ * 已下沉 `@openliri/infra/utils/aiContract/thinking`（供 AIProvider 契约引用），
+ * 此处原样再导出；本文件保留运行时函数（预算/档位计算）。
+ */
+import type {
+  ThinkingConfig,
+  ThinkingEffort,
+  ThinkingOptions,
+} from '@openliri/infra/utils/aiContract/thinking';
+
+export type { ThinkingConfig, ThinkingEffort, ThinkingOptions };
 
 export const DEFAULT_THINKING_BUDGET_TOKENS = 16000;
 export const DEFAULT_THINKING_EFFORT: ThinkingEffort = 'medium';

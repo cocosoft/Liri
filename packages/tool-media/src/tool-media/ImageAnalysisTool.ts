@@ -25,8 +25,9 @@ import type {
 // 2026-11-21（C5 媒体实现统一）：与 `media_image_*` 共用 infra 单例（不再自建实例）
 import { imageProcessor } from '@openliri/infra/media/image/ImageProcessor';
 import { imageFormatDetector } from '@openliri/infra/media/image/ImageFormatDetector';
-import { providerRegistry } from '@modules/ai';
-import { RouteKey } from '@modules/ai';
+import type { AIProvider } from '@openliri/infra/utils/aiContract';
+import { RouteKey } from '@openliri/infra/utils/aiContract';
+import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
 import { imageSanitizationPolicy } from '@openliri/infra/security';
 import { KnowledgeBaseWriter } from '@openliri/knowledge/KnowledgeBaseWriter';
 import { WorkerGuard } from '@modules/ai';
@@ -1230,8 +1231,7 @@ export class ImageAnalysisTool extends BaseTool {
     const taskType = route === RouteKey.IMAGE_OCR ? 'ocr' : 'vision';
     // OCR 降级时 actualTaskType 会变为 'vision'，影响后续路由解析
     let actualTaskType: string = taskType;
-    let provider: Awaited<ReturnType<typeof providerRegistry.getByModel>> =
-      undefined;
+    let provider: AIProvider | undefined = undefined;
 
     try {
       const { ModelRouter } = await import('@modules/ai');
@@ -1290,7 +1290,7 @@ export class ImageAnalysisTool extends BaseTool {
         const { getRegistryId } =
           await import('@modules/ai/providers/ProviderSyncService.js');
         const registryId = getRegistryId(providerId) || `db:${providerId}`;
-        provider = providerRegistry.get(registryId);
+        provider = getAiRuntimePort().providerRegistry.get(registryId);
       } catch (err) {
         return {
           success: false,

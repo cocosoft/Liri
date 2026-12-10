@@ -39,6 +39,7 @@ import cfg_resourceGovernor from './eslint.resourceGovernor.config.js';
 import cfg_sandbox from './eslint.sandbox.config.js';
 import cfg_skills from './eslint.skills.config.js';
 import cfg_subagent from './eslint.subagent.config.js';
+import cfg_tasks from './eslint.tasks.config.js';
 import cfg_tokenBudget from './eslint.tokenBudget.config.js';
 import cfg_tool_agent from './eslint.tool-agent.config.js';
 import cfg_tool_base from './eslint.tool-base.config.js';
@@ -80,6 +81,7 @@ export default [
   ...cfg_sandbox,
   ...cfg_skills,
   ...cfg_subagent,
+  ...cfg_tasks,
   ...cfg_tokenBudget,
   ...cfg_tool_agent,
   ...cfg_tool_base,

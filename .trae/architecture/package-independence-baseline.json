@@ -30,12 +30,9 @@
     "packages/tool-task/src/tool-task/ChronosTool/CronDeleteTool.ts": 1,
     "packages/tool-task/src/tool-task/ChronosTool/CronListTool.ts": 1,
     "packages/tool-task/src/tool-task/ChronosTool/CronStopTool.ts": 1,
-    "packages/tool-task/src/tool-task/SelfWakeTool/SelfWakeTool.ts": 2,
-    "packages/tool-task/src/tool-task/TaskOrchestratorTools/TaskOrchestratorTools.ts": 3,
-    "packages/tool-task/src/tool-task/TaskOutputTool/TaskOutputTool.ts": 3,
-    "packages/tool-task/src/tool-task/TaskTool/TaskStopTool.ts": 2
+    "packages/tool-task/src/tool-task/SelfWakeTool/SelfWakeTool.ts": 2
   },
-  "total": 65,
-  "reason": "S3 收尾（三）：AI 运行时端口（resolveModelRoute / provider 查询 / trackUsage）注入 + 工具定义/键路径下沉收尾（88 → 65）",
-  "generatedAt": "2026-12-10T03:35:19.907Z"
+  "total": 57,
+  "reason": "S4 期 1：任务核心（types/BaseTask/NoteTask/TaskRegistry）下沉 packages/tasks，tool-task 改指包入口（65 → 57）",
+  "generatedAt": "2026-12-10T03:45:55.656Z"
 }

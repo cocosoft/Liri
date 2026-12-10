@@ -13,9 +13,9 @@ import {
   type ToolFailureKind,
 } from '@openliri/infra/utils/toolContract/ToolResult';
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
-import { taskRegistry, DisplayStatus } from '@modules/tasks';
-import { TaskStatus } from '@modules/tasks/types';
-import { NoteTask } from '@modules/tasks';
+import { taskRegistry, DisplayStatus } from '@openliri/tasks';
+import { TaskStatus } from '@openliri/tasks/types';
+import { NoteTask } from '@openliri/tasks';
 import { getTaskConcurrencyLimits } from '@openliri/infra/constants/taskLimits';
 import { pickTaskText } from '@openliri/tool-base/utils/ToolUtils';
 import {

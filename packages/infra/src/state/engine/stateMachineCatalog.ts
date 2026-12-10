@@ -399,7 +399,8 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
     terminalStates: ['completed', 'failed', 'killed', 'lost'],
     reconcile: {
       strategy: 'startup-reset',
-      evidence: 'app/src/tasks/TaskRegistry.ts#recoverRunningTasksAfterRestart',
+      evidence:
+        'packages/tasks/src/tasks/TaskRegistry.ts#recoverRunningTasksAfterRestart',
     },
     audit: {
       mode: 'exempt',

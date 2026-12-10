@@ -388,6 +388,15 @@ const MCP_PACKAGE_SRC = process.env['MCP_PACKAGE_SRC']
 const HOOKS_PACKAGE_SRC = process.env['HOOKS_PACKAGE_SRC']
   ? resolve(process.env['HOOKS_PACKAGE_SRC'])
   : join(REPO_ROOT, 'packages', 'hooks', 'src');
+/**
+ * P3-1（2026-12-10）：任务核心包根（R46 扫描面）。
+ *
+ * 层归属仍是 app（`modules-to-layers.json`），只含类型 / 基类 / 注册表；
+ * 任务子域实现与 DB 装配仍留 app。
+ */
+const TASKS_PACKAGE_SRC = process.env['TASKS_PACKAGE_SRC']
+  ? resolve(process.env['TASKS_PACKAGE_SRC'])
+  : join(REPO_ROOT, 'packages', 'tasks', 'src');
 const LAYERS_FILE = process.env['INFRA_LAYERS']
   ? resolve(process.env['INFRA_LAYERS'])
   : join(REPO_ROOT, 'scripts', 'modules-to-layers.json');
@@ -951,6 +960,12 @@ function main(): number {
     collect(HOOKS_PACKAGE_SRC, hooksPackageFiles, HOOKS_PACKAGE_SRC);
   }
 
+  // R46 扫描面：tasks 物理包（P3-1，2026-12-10；未建包时为空数组）
+  const tasksPackageFiles: SourceFile[] = [];
+  if (existsSync(TASKS_PACKAGE_SRC) && statSync(TASKS_PACKAGE_SRC).isDirectory()) {
+    collect(TASKS_PACKAGE_SRC, tasksPackageFiles, TASKS_PACKAGE_SRC);
+  }
+
   const commonFiles = infraFiles.filter((f) => f.path.startsWith('common/'));
   const utilsFiles = infraFiles.filter((f) => f.path.startsWith('utils/'));
 
@@ -1318,13 +1333,22 @@ function main(): number {
       packageLayer: 'app',
       forbiddenLayers: APP_LAYER_PACKAGE_FORBIDDEN_TARGET_LAYERS,
     }),
+    compareInfraPackageBoundary({
+      packageFiles: tasksPackageFiles,
+      appFiles: allSrcFiles,
+      layerOf: layers,
+      rule: 'R46',
+      packageName: 'tasks',
+      packageLayer: 'app',
+      forbiddenLayers: APP_LAYER_PACKAGE_FORBIDDEN_TARGET_LAYERS,
+    }),
     compareInfraCycles(
       findInfraCycleMembers(buildInfraEdges(infraFiles), infraModules),
       loadCycleBaseline()
     ),
   ];
 
-  console.log('=== infra 层边界契约门禁（R1–R45）===');
+  console.log('=== infra 层边界契约门禁（R1–R46）===');
   console.log(
     `infra 模块 ${infraModules.length} 个（无目录 ${missing.length}）· 生产源文件 ${infraFiles.length} 个` +
       ` · common ${commonFiles.length} / utils ${utilsFiles.length}` +
@@ -1350,7 +1374,7 @@ function main(): number {
     );
     return 1;
   }
-  console.log('\n✅ 合规（R1–R45 无未登记违规）');
+  console.log('\n✅ 合规（R1–R46 无未登记违规）');
   return 0;
 }
 

@@ -16,7 +16,7 @@ import {
  * QueryEngine 所需的 ChatManager 最小接口
  * 避免 ChatManager ↔ QueryEngine 循环依赖
  */
-interface IChatManagerForQuery {
+export interface IChatManagerForQuery {
   sendMessage(
     content: string,
     options?: Record<string, unknown>

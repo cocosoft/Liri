@@ -49,7 +49,7 @@ export const INTERCEPTION_REASONS: readonly InterceptionReasonSpec[] = [
   {
     code: 'path_shield_blocked',
     domain: 'file',
-    sources: ['app/src/tools/shieldGuard.ts'],
+    sources: ['packages/tool/src/tool/shieldGuard.ts'],
   },
   {
     code: 'workspace_escape_blocked',
@@ -59,13 +59,16 @@ export const INTERCEPTION_REASONS: readonly InterceptionReasonSpec[] = [
   {
     code: 'policy_denied',
     domain: 'policy',
-    sources: ['app/src/tools/ToolRegistry.ts'],
+    sources: ['packages/tool/src/tool/ToolRegistry.ts'],
   },
   {
     code: 'tool_disabled',
     domain: 'policy',
     // F27（2026-11-22）：ToolExecutor 也写该码（此前只登记 Registry ⇒ 扫描面漏文件）
-    sources: ['app/src/tools/ToolRegistry.ts', 'app/src/tools/ToolExecutor.ts'],
+    sources: [
+      'packages/tool/src/tool/ToolRegistry.ts',
+      'app/src/tools/ToolExecutor.ts',
+    ],
   },
   {
     code: 'security_blocked',

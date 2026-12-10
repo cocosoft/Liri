@@ -35,11 +35,11 @@
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
-import { isMediaSidecarEnabled } from '@modules/tools/sidecar/mediaSidecarLifecycle';
+import { isMediaSidecarEnabled } from '@openliri/tool-runtime/sidecar/mediaSidecarLifecycle';
 import {
   resizeViaMediaSidecar,
   type SidecarResizeFn,
-} from '@modules/tools/sidecar/SidecarMediaAnalyzer';
+} from '@openliri/tool-runtime/sidecar/SidecarMediaAnalyzer';
 
 const logger = getLogger('tools:image-input-router');
 

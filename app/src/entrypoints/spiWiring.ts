@@ -331,6 +331,7 @@ export async function registerAllSpis(
       default: aiService,
       providerRegistry,
       trackUsage,
+      parserRegistry,
     } = await import('@modules/ai');
     const { resolveModelRoute } =
       await import('@modules/ai/router/resolveModelRoute.js');
@@ -339,6 +340,131 @@ export async function registerAllSpis(
       providerRegistry,
       trackUsage: (raw, meta) => trackUsage(raw as never, meta as never),
       aiService,
+      // S5 期 4：文本兜底解析（TAOR 降级路径）经端口取用，解析器实现留 app
+      parseFallbackText: (text) => {
+        const parsed = parserRegistry.parseFallback(text);
+        return { content: parsed.content, toolCalls: parsed.toolCalls ?? null };
+      },
+    });
+  }
+
+  // ---- AI 模型目录端口（2026-12-10，S5 期 3）----
+  // `packages/tool-media` 的媒体工具不再 import app 的 `ai/models|providers|modelRouter`：
+  // 模型记录（UUID/modelId）、能力、定价与任务映射经此推送注入（契约见
+  // `aiContract/modelCatalog`）。未注册时消费方 fail-closed 抛错。
+  {
+    const { registerAiModelCatalogPort } =
+      await import('@openliri/infra/utils/aiContract/modelCatalog');
+    const { modelPricingService } =
+      await import('@modules/ai/models/ModelPricingService.js');
+    const { getRegistryId } =
+      await import('@modules/ai/providers/ProviderSyncService.js');
+    const { ModelRouter, ModelRegistry, ALL_MODEL_CONFIGS, getAIModelManager } =
+      await import('@modules/ai');
+
+    const toRecord = (r: {
+      id: string;
+      modelId: string;
+      providerId: string;
+      capabilities: string[];
+    }) => ({
+      id: r.id,
+      modelId: r.modelId,
+      providerId: r.providerId,
+      capabilities: r.capabilities ?? [],
+    });
+
+    registerAiModelCatalogPort({
+      listModelRecords: async () => {
+        await modelPricingService.initialize();
+        return (await modelPricingService.getAllPricing()).map(toRecord);
+      },
+      getModelRecord: async (idOrModelId) => {
+        await modelPricingService.initialize();
+        const record =
+          (await modelPricingService.getPricingById(idOrModelId)) ??
+          (await modelPricingService.getPricing(idOrModelId));
+        return record ? toRecord(record) : null;
+      },
+      resolveProviderRegistryId: (providerId) => getRegistryId(providerId),
+      getTaskModelMap: () =>
+        ModelRouter.getInstance().getTasks() as unknown as Record<
+          string,
+          string
+        >,
+      resolveMappedModel: (task, providerType) =>
+        ModelRouter.getInstance().resolveMapped(task as never, providerType),
+      resolveTaskModel: async (task) =>
+        (await ModelRouter.getInstance().resolveAsync(task as never)) || null,
+      getModelCapabilities: (modelName) =>
+        ModelRegistry.getInstance().getModel(modelName)?.capabilities,
+      getModelPricing: (modelName) =>
+        ModelRegistry.getInstance().getModelPricing(modelName),
+      getModelPricingAsync: (modelName) =>
+        ModelRegistry.getInstance().getModelPricingAsync(modelName),
+      listModelConfigs: () =>
+        Object.entries(ALL_MODEL_CONFIGS).map(([key, c]) => ({
+          key,
+          firstParty: c.firstParty ?? '',
+          contextWindow: c.contextWindow,
+          maxOutputTokens: c.maxOutputTokens,
+        })),
+      getModelContextWindow: (modelName) =>
+        getAIModelManager().getContextWindow(modelName),
+    });
+  }
+
+  // ---- 工具接入端口（2026-12-10，S5 期 4）----
+  // `packages/tool-agent` 的 `agents_list` 不再 import app 的 AgentTool 解析器：
+  // 绕 ToolManager 反向登记与包装器解包的实现经此推送注入（契约见
+  // `infra/utils/toolContract/toolAccessPort`）。未注册时消费方 fail-closed。
+  {
+    const { registerToolAccessPort } =
+      await import('@openliri/infra/utils/toolContract/toolAccessPort');
+    const { resolveAgentToolInstance } =
+      await import('@modules/tools/utils/resolveAgentToolInstance');
+    const { getToolCategory } = await import('@modules/tools/toolCategories');
+    registerToolAccessPort({
+      resolveAgentToolInstance: () => resolveAgentToolInstance(),
+      getToolCategory: (toolName) => getToolCategory(toolName),
+    });
+  }
+
+  // ---- SelfWake 服务端口（2026-12-10，S5 期 6）----
+  // `packages/tasks` 的 goal 空闲续接与 `tool-task` 的 SelfWakeTool 不再 import
+  // app 的 `tasks/Cg3Bootstrap`：服务单例经此推送注入（未装配 ⇒ null，按既有语义降级）。
+  {
+    const { registerSelfWakeServiceProvider } =
+      await import('@openliri/tasks/selfWakeServicePort');
+    const { getCg3SelfWakeService } =
+      await import('@modules/tasks/Cg3Bootstrap');
+    registerSelfWakeServiceProvider(() => getCg3SelfWakeService());
+  }
+
+  // ---- Chat 支撑能力端口（2026-12-10，S5 期 7）----
+  // `packages/query` 的 TAOR 适配器与 `packages/tool-agent` 的结算通知不再 import app 的 chat：
+  // todo 提取 / 无人值守代答 / demand 记账 / 思考标签剥离 / yield 结算台账与投递经此推送注入。
+  {
+    const { registerChatSupportPort } =
+      await import('@openliri/service/ports/chatSupportPort');
+    const { extractTodoData } =
+      await import('@modules/chat/services/ChatHelper');
+    const { autoAnswerUnattended, noteDemandAsk } =
+      await import('@modules/chat/interactionAutoApprove');
+    const { stripThinkResponseTags } =
+      await import('@modules/chat/services/context/thinkTags');
+    const { getSettlementOutbox } =
+      await import('@modules/chat/yield/SettlementOutbox');
+    const { notifyYieldSettled } =
+      await import('@modules/chat/yield/YieldSettlementBridge');
+    registerChatSupportPort({
+      extractTodoData: (toolResult) => extractTodoData(toolResult as never),
+      autoAnswerUnattended: (tool, call, session, isRecovery) =>
+        autoAnswerUnattended(tool, call, session, isRecovery),
+      noteDemandAsk: (session) => noteDemandAsk(session),
+      stripThinkResponseTags: (content) => stripThinkResponseTags(content),
+      getSettlementOutbox: () => getSettlementOutbox(),
+      notifyYieldSettled: (signal) => notifyYieldSettled(signal),
     });
   }
 

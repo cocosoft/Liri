@@ -22,6 +22,19 @@ export interface AiRouteOptions {
   skipJudge?: boolean;
 }
 
+/** 文本兜底解析出的工具调用（与 app `parsers/types` 的 `ParsedToolCall` 同构） */
+export interface AiFallbackToolCall {
+  id: string;
+  name: string;
+  arguments: unknown;
+}
+
+/** `parseFallbackText` 的结果（无匹配时 `toolCalls` 为 `null`） */
+export interface AiFallbackParseResult {
+  content: string | null;
+  toolCalls: AiFallbackToolCall[] | null;
+}
+
 /** provider 注册表的最小投影（app 的 `providerRegistry` 直接满足） */
 export interface AiProviderRegistryLike {
   /** 按注册 ID 取 Provider；不存在时**抛错**（沿用 app `ProviderRegistry.get` 语义） */
@@ -45,6 +58,12 @@ export interface AiRuntimePort {
    * `AIService`（`aiContract/types`），实现与装配仍留 app。
    */
   readonly aiService: AIService;
+  /**
+   * 文本兜底解析（模型未返回结构化 tool_calls 时，遍历已注册解析器提取）。
+   *
+   * 实现 = app 的 `parserRegistry.parseFallback`；供 `packages/query` 的 TAOR 降级路径使用。
+   */
+  parseFallbackText(text: string): AiFallbackParseResult;
 }
 
 let port: AiRuntimePort | null = null;

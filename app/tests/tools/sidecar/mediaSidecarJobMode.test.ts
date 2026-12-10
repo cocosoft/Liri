@@ -13,7 +13,7 @@
 
 import { describe, expect, it } from 'bun:test';
 import { PassThrough } from 'node:stream';
-import { startMediaSidecar } from '../../../src/tools/sidecar/mediaSidecar';
+import { startMediaSidecar } from '@openliri/tool-runtime/sidecar/mediaSidecar';
 import type {
   MediaAnalysisPort,
   MediaResizePort,

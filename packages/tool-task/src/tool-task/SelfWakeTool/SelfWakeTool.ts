@@ -27,8 +27,8 @@ import {
   SLEEP_UNTIL_TOOL,
   createSelfWakeToolExecutors,
 } from '@openliri/tasks/selfwake/SelfWakeTools';
-// Cg3 引导（单例装配）仍留 app：工具只经既有公开面取服务实例
-import { getCg3SelfWakeService } from '@modules/tasks';
+// SelfWake 服务单例由 app 组合根装配 ⇒ 经包内端口取用（未装配 ⇒ null，按既有语义降级）
+import { getSelfWakeService } from '@openliri/tasks/selfWakeServicePort';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:SelfWakeTool');
@@ -105,7 +105,7 @@ class SelfWakeTimerTool extends BaseTool {
     }
 
     // 惰性取服务：CG3 与工具装配的启动顺序不固定，故在**执行时**解析
-    const selfWake = getCg3SelfWakeService();
+    const selfWake = getSelfWakeService();
     if (!selfWake) {
       return {
         success: false,

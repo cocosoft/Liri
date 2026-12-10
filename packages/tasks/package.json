@@ -2,7 +2,7 @@
   "name": "@openliri/tasks",
   "version": "0.1.0",
   "private": true,
-  "description": "Liri 任务核心包（2026-12-10，S4）—— 任务类型契约 / 基类 / 注册表 / 持久化最小投影，以及 cron（存储·调度·跨进程锁）与 selfwake 子域。层归属 app（modules-to-layers.json）：可依赖 service / infra / core；entry / ui 不得依赖本包（R46）。lro / evolution / db / sources / 定时器装配仍留 app，待 packages/ai 与 packages/agent 就位后按报告 §8.1 分期迁入。",
+  "description": "Liri 任务核心包（2026-12-10，S4/S5）—— 任务类型契约 / 基类 / 注册表 / 持久化最小投影（含后台 Agent 任务适配），以及 cron（存储·调度·跨进程锁）、selfwake 与 goal 运行簇 / AgentSwarm。层归属 app（modules-to-layers.json）：可依赖 service / infra / core；entry / ui 不得依赖本包（R46）。lro / evolution / db / sources / 定时器装配仍留 app，待 packages/ai 与 packages/agent 就位后按报告 §8.1 分期迁入。",
   "type": "module",
   "exports": {
     ".": {

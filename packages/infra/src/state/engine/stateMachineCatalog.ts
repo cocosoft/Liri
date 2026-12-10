@@ -257,7 +257,8 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
     audit: {
       mode: 'session-event',
       event: 'goal/status_changed',
-      evidence: 'app/src/tasks/goal/GoalEvents.ts#emitGoalStatusChanged',
+      evidence:
+        'packages/tasks/src/tasks/goal/GoalEvents.ts#emitGoalStatusChanged',
     },
     note: '定义在 `shared/types`（`:26`），经 `app/src/types/goal.ts:17` 再导出；同目录另有**同名不同物** `goalSettlementTypes.ts:22`（批次落定结果，见 `BOUNDARY_STATE_MACHINES`）。',
   },

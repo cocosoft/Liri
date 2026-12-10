@@ -26,7 +26,7 @@ import type {
   ToolUseContext,
 } from '@openliri/infra/utils/toolContract';
 import { getLogger } from '@openliri/infra/monitoring';
-import { getToolRegistry } from '@modules/tools/ToolRegistry';
+import { getToolRegistry } from '@openliri/tool/ToolRegistry';
 import {
   getEffectivePermissionRole,
   getEffectivePermissionRoles,

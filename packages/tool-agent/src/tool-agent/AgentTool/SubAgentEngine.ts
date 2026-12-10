@@ -20,7 +20,7 @@ import type { Tool } from '@openliri/infra/utils/toolContract/Tool';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
 // F17（2026-11-22）：子代理工具执行同样受统一超时约束
-import { runWithToolDeadline } from '@modules/tools/utils/toolDeadline';
+import { runWithToolDeadline } from '@openliri/tool-base/utils/toolDeadline';
 // P0-1（2026-11-11）：子代理内层工具**逐次授权**（外层只授权了 `agent` 这个名字）
 import {
   authorizeToolCall,

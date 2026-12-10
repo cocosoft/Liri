@@ -111,10 +111,10 @@ export const DEFAULT_SOURCE_DIRS: readonly string[] = [
   // `packages/infra/src/security/pathShield.ts`（evals 不再反向 import app）——
   // 三条 A7 规格随之改指新路径，扫描目录必须同步，否则资格线前提会因搬目录而消失（AR-3）。
   'packages/infra/src/security',
-  // S2（2026-12-10）：`tools/toolNameCodec.ts` 下沉 `packages/tool-agent/toolNameCodec.ts`
+  // S5（2026-12-10）：`toolNameCodec.ts` 由 tool-agent 再下沉到 `packages/tool-base/utils`
   // （`src-is-wire-safe-tool-name` / `src-to-wire-tool-name` 两条 A7 规格随之改指）——
   // 同 AgentTool 先例：搬目录不得让资格线失焦（AR-3）。
-  'packages/tool-agent/src/tool-agent',
+  'packages/tool-base/src/tool-base/utils',
 ];
 
 /** 扫描时跳过的目录名 */

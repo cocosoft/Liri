@@ -3308,7 +3308,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/sidecar/mediaSidecar.ts",
+        "packages/tool-runtime/src/tool-runtime/sidecar/mediaSidecar.ts",
         "app/src/tools/sidecar/mediaSidecarLifecycle.ts",
         "app/src/tools/sidecar/mediaCapabilities.ts",
         "app/src/tools/sidecar/SidecarMediaAnalyzer.ts",
@@ -3992,7 +3992,7 @@
       "code": [
         "packages/query/src/query/toolJobSuspend.ts",
         "packages/kernel/src/core/spi/ToolJobSuspendService.ts",
-        "app/src/tools/sidecar/mediaSidecar.ts",
+        "packages/tool-runtime/src/tool-runtime/sidecar/mediaSidecar.ts",
         "app/src/tools/sidecar/SidecarMediaAnalyzer.ts",
         "packages/tool-media/src/tool-media/ImageAnalysisTool.ts",
         "app/src/entrypoints/spiWiring.ts",
@@ -14673,7 +14673,7 @@
       },
       "code": [
         "app/src/tools/sidecar/mediaCapabilities.ts",
-        "app/src/tools/sidecar/mediaSidecar.ts"
+        "packages/tool-runtime/src/tool-runtime/sidecar/mediaSidecar.ts"
       ],
       "tests": [
         "app/tests/tools/sidecar/mediaSidecarFrames.test.ts"

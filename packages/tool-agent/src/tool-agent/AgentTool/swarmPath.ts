@@ -30,17 +30,19 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { DEFAULT_SUBAGENT_MAX_TURNS } from '@openliri/infra/constants';
 import {
   AgentSwarm,
-  ensureGoalForBatch,
-  enqueueIdleContinuation,
-  settleGoalForRun,
-  takeBatchGoalInstruction,
   type AgentSwarmResult,
   type SwarmExecutor,
-} from '@modules/tasks';
+} from '@openliri/tasks/swarm/AgentSwarm';
+import {
+  ensureGoalForBatch,
+  settleGoalForRun,
+} from '@openliri/tasks/goal/goalRunBinding';
+import { enqueueIdleContinuation } from '@openliri/tasks/goal/goalIdleContinuation';
+import { takeBatchGoalInstruction } from '@openliri/tasks/goal/GoalEvents';
 import { getUnifiedTokenTracker } from '@modules/tokenBudget';
 
 import { globalEventBus } from '@openliri/kernel/events/EventBus.js';
-import { getToolCategory } from '@modules/tools/toolCategories';
+import { getToolAccessPort } from '@openliri/infra/utils/toolContract/toolAccessPort';
 import type {
   Tool,
   ToolCallProgress,
@@ -296,7 +298,7 @@ export function buildSwarmExecutor(
     if (cached) return cached;
     const allowedCategories = new Set(categories);
     const categoryPool = inheritablePool.filter((tool) =>
-      allowedCategories.has(getToolCategory(tool.name))
+      allowedCategories.has(getToolAccessPort().getToolCategory(tool.name))
     );
     const entry = {
       definitions: deps.agentToolPool

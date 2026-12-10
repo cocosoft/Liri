@@ -14,7 +14,7 @@ const read = (rel: string): string =>
 describe('outputSchema 校验接线（G5）', () => {
   const entries: ReadonlyArray<readonly [string, string]> = [
     ['ToolExecutor', '../../src/tools/ToolExecutor.ts'],
-    ['ToolRegistry', '../../src/tools/ToolRegistry.ts'],
+    ['ToolRegistry', '../../../packages/tool/src/tool/ToolRegistry.ts'],
     ['LRO stepExecution', '../../src/tasks/lro/stepExecution.ts'],
   ];
 
@@ -27,9 +27,11 @@ describe('outputSchema 校验接线（G5）', () => {
   }
 
   it('纯函数位于 infra（执行入口不 import 重依赖，LRO 也不直连 @modules/tools）', () => {
-    const registry = read('../../src/tools/ToolRegistry.ts');
+    const registry = read('../../../packages/tool/src/tool/ToolRegistry.ts');
     const lro = read('../../src/tasks/lro/stepExecution.ts');
-    expect(registry).toContain("from './outputSchemaValidation'");
+    expect(registry).toContain(
+      "from '@openliri/infra/utils/toolContract/outputSchemaValidation'"
+    );
     expect(lro).toContain(
       "from '@openliri/infra/utils/toolContract/outputSchemaValidation'"
     );

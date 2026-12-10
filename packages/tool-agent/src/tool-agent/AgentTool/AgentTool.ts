@@ -47,7 +47,7 @@ import { getAgentRoleStorePort } from './agentRolePort';
 // 接线期③ ③-A（2026-09-24）：未完成 run 的失败归因类型（随台账落盘）
 import type { AgentRunAttribution } from './runAttribution';
 import { isSpawnPaused, getSpawnPauseState } from './spawnPause';
-import { getSettlementOutbox } from '@modules/chat';
+import { notifyYieldSettlement as notifyYieldSettlementImpl } from './yieldSettlementNotifier';
 // O10b（v7.1）：控制面 Tier1 血缘链（会话祖先判定）
 import { isAncestorSession } from '@modules/session';
 import { resolveAgentFailureKind } from './agentFailureKind';
@@ -68,25 +68,24 @@ import {
   AgentSwarm,
   DEFAULT_SWARM_CONCURRENCY,
   type SwarmExecutor,
-} from '@modules/tasks';
+} from '@openliri/tasks/swarm/AgentSwarm';
 // R1 修正（2026-09-22）：批次取消注册表改为**进程内单例**（与 `getAgentRunLedger()` 同法）
 import { getBatchAbort } from './swarmBatchRegistry';
 // 阶段 A（A1-e）：并行批次结算 → yield 等待收敛桥
-import { notifyYieldSettled } from '@modules/chat';
 import { agentRegistry } from '@openliri/agent';
-import { taskRegistry } from '@modules/tasks';
+import { taskRegistry } from '@openliri/tasks/TaskRegistry';
 import { RouteKey } from '@openliri/infra/utils/aiContract';
 import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import { BackgroundAgentTask } from '@modules/tasks';
-import type { BackgroundTaskInfo } from '@modules/tasks/types';
+import { BackgroundAgentTask } from '@openliri/tasks/BackgroundAgentTask';
+import type { BackgroundTaskInfo } from '@openliri/tasks/types';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 // G-2/E（2026-10-11，Spec §5-D-1 E）：日预算闸门（派生前）与子代理用量计账
 import { getDailyBudget, recordDailyBudgetFromUsage } from '@modules/query';
 import { subAgentTokenListeners } from '@modules/tokenBudget';
 // N-41（2026-09-21 真机实证）：工具池兜底来源 —— 唯一注册表（project_rules §1.16）
-import { getToolRegistry } from '@modules/tools/ToolRegistry';
+import { getToolRegistry } from '@openliri/tool/ToolRegistry';
 // B1（2026-10-05 文件规模债拆分）：工具池/授权/定义 + 进度发射簇（C3+C4）外迁
 import { AgentToolPool } from './agentToolPool';
 // B3（2026-10-05 文件规模债拆分）：队友注册/注销/隔离/fork 簇（C8）外迁
@@ -1770,42 +1769,8 @@ export class AgentTool implements Tool {
    * 不再依赖调用方传 `ToolUseContext`（原先"谁记得传 context"决定了是否能通知）。
    */
   private async notifyYieldSettlement(sessionId?: string): Promise<void> {
-    if (!sessionId) return;
-    const endedAt = Date.now();
-
-    // O8（B5）：**先落台账再投递** —— 进程若在"已结算 → 已恢复"之间崩溃，
-    // 结算信号不会丢（回放路径可据 `pending/attempting` 行续投）。
-    // claim 后进入 `attempting`：语义为"已发出、对端可能已收到"⇒ 重放须带 `restored` 标记。
-    let deliveryId: number | null = null;
-    let outbox: ReturnType<typeof getSettlementOutbox> | null = null;
-    try {
-      outbox = getSettlementOutbox();
-      deliveryId = await outbox.enqueue({ sessionId, endedAt });
-      await outbox.claim(deliveryId);
-    } catch (err) {
-      // @ignore-catch — 台账不可用不得阻断投递本身（可观测性 < 功能可用性）
-      logger.warn('结算信号落台账失败（继续投递）', {
-        sessionId,
-        error: String(err),
-      });
-    }
-
-    // O8③：以**监听器的 ack** 作为投递凭证（`handleYieldSettlement` 的 true = 会话确实被恢复）
-    const delivered = await notifyYieldSettled({ sessionId, endedAt });
-
-    if (outbox && deliveryId !== null) {
-      try {
-        if (delivered) {
-          await outbox.markDelivered(deliveryId);
-        } else {
-          // 未获 ack（无等待登记 / 判定不可恢复）⇒ `failed`：留待回放，直至超上限转 `dropped`
-          await outbox.markFailed(deliveryId, '未获监听器 ack');
-        }
-      } catch (err) {
-        // @ignore-catch — 台账回写失败不影响投递结果本身
-        logger.warn('结算台账回写失败', { sessionId, error: String(err) });
-      }
-    }
+    // 实现见 `yieldSettlementNotifier.ts`（R04-001 行数上限拆分；行为逐字不变）
+    await notifyYieldSettlementImpl(sessionId);
   }
 
   /**

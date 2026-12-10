@@ -16,8 +16,8 @@
 import { LRUCache } from '@openliri/infra/utils/cache';
 import type { ToolDefinition } from '@openliri/infra/utils/aiContract';
 import { buildToolDefinitions } from './toolDefinitions';
-import { toWireToolName } from '@openliri/tool-agent/toolNameCodec';
-import type { ToolSchemaLike } from '@openliri/tool-agent/toolNameCodec';
+import { toWireToolName } from '@openliri/tool-base/utils/toolNameCodec';
+import type { ToolSchemaLike } from '@openliri/tool-base/utils/toolNameCodec';
 
 /** 会话 → 已发现工具名（LRU 上限 200 个会话，避免长期运行的内存增长） */
 const discoveredBySession = new LRUCache<readonly string[]>(200);

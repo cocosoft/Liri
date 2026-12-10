@@ -2,7 +2,7 @@
   "name": "@openliri/tool",
   "version": "0.1.0",
   "private": true,
-  "description": "Liri 工具域包 —— 工具结果注册表与工具作用域管理器（与 `tools` 同域，不含工具实现）。层归属 app：可依赖 app / service / infra / core；entry / ui 不得依赖本包，包内不得依赖 entry / ui 层（R26）。",
+  "description": "Liri 工具域包 —— 工具注册表 / 统一执行入口 / 策略管道 / 工具搜索与结果持久化（与 `tools` 同域）。层归属 app：可依赖 app / service / infra / core；entry / ui 不得依赖本包，包内不得依赖 entry / ui 层（R26）。",
   "type": "module",
   "exports": {
     "./*": {

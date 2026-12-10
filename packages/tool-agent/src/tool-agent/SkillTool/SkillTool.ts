@@ -33,7 +33,7 @@ import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getSkillRegistryLazy } from './skillRegistryAccess';
 import { skillUsageTracker } from '@modules/skills';
-import { getToolRegistry } from '@modules/tools/ToolRegistry';
+import { getToolRegistry } from '@openliri/tool/ToolRegistry';
 const logger = getLogger('tools:SkillTool:SkillTool');
 
 /**

@@ -3,7 +3,9 @@
  * 统一管理QueryEngine所需的依赖项
  */
 
-import type { ChatManager } from '@modules/chat';
+// 2026-12-10（S5 期 7）：不再 import app 的 `ChatManager` 具体类 ——
+// 用 QueryEngine 已定义的最小接口（type-only），行为不变且包不反向依赖 app。
+import type { IChatManagerForQuery } from './QueryEngine';
 import type { AnalyticsService } from '@openliri/infra/analytics';
 import type { CostAnalyticsTracker } from '@openliri/infra/analytics/CostAnalyticsTracker';
 import type { PostSamplingHookManager } from '@openliri/hooks';
@@ -16,7 +18,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('query:deps');
 
 export interface QueryDependencies {
-  chatManager: ChatManager;
+  chatManager: IChatManagerForQuery;
   analyticsService: AnalyticsService;
   costTracker: CostAnalyticsTracker;
   postSamplingHookManager: PostSamplingHookManager;

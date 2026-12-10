@@ -28,18 +28,20 @@ import { imageFormatDetector } from '@openliri/infra/media/image/ImageFormatDete
 import type { AIProvider } from '@openliri/infra/utils/aiContract';
 import { RouteKey } from '@openliri/infra/utils/aiContract';
 import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
+import { getAiModelCatalogPort } from '@openliri/infra/utils/aiContract/modelCatalog';
 import { imageSanitizationPolicy } from '@openliri/infra/security';
 import { KnowledgeBaseWriter } from '@openliri/knowledge/KnowledgeBaseWriter';
-import { WorkerGuard } from '@modules/ai';
+// 2026-12-10（S5 期 4）：Python 桥簇随媒体侧车迁入工具运行时包
+import { WorkerGuard } from '@openliri/tool-runtime/python/WorkerGuard';
 import { imageDownloader } from './ImageDownloader';
-import { isMediaSidecarEnabled } from '@modules/tools/sidecar/mediaSidecarLifecycle';
+import { isMediaSidecarEnabled } from '@openliri/tool-runtime/sidecar/mediaSidecarLifecycle';
 import {
   createL2WorkerJobPort,
   createL2WorkerPort,
   isMediaSidecarJobEnabled,
   type L2WorkerJobPort,
   type L2WorkerPort,
-} from '@modules/tools/sidecar/SidecarMediaAnalyzer';
+} from '@openliri/tool-runtime/sidecar/SidecarMediaAnalyzer';
 
 /**
  * 分析操作类型
@@ -1234,8 +1236,7 @@ export class ImageAnalysisTool extends BaseTool {
     let provider: AIProvider | undefined = undefined;
 
     try {
-      const { ModelRouter } = await import('@modules/ai');
-      const tasks = ModelRouter.getInstance().getTasks();
+      const tasks = getAiModelCatalogPort().getTaskModelMap();
 
       // OCR 降级策略：OCR 未配置时回退到识图(vision)模型
       let modelUuid: string | undefined;
@@ -1259,14 +1260,10 @@ export class ImageAnalysisTool extends BaseTool {
       }
       modelIdForError = modelUuid;
 
-      // 通过模型 UUID 从 DB 获取完整记录（含 providerId）
-      const { modelPricingService } =
-        await import('@modules/ai/models/ModelPricingService.js');
-      let record = await modelPricingService.getPricingById(modelUuid);
+      // 通过模型 UUID 从 DB 获取完整记录（含 providerId）；modelId 兜底解析
       // 2026-11-07 真机：`PUT /v1/models/tasks` 的校验**兼容存 modelId**（`deepseek-v4-flash`），
       // 但本工具此前只按 UUID 查 ⇒ 存 modelId 时运行期报「在数据库中不存在」，配置"可保存但不可用"。
-      // 补：按 modelId 兜底解析（UUID 口径优先，零行为变更）。
-      if (!record) record = await modelPricingService.getPricing(modelUuid);
+      const record = await getAiModelCatalogPort().getModelRecord(modelUuid);
       if (!record) {
         return {
           success: false,
@@ -1287,9 +1284,9 @@ export class ImageAnalysisTool extends BaseTool {
       }
 
       try {
-        const { getRegistryId } =
-          await import('@modules/ai/providers/ProviderSyncService.js');
-        const registryId = getRegistryId(providerId) || `db:${providerId}`;
+        const registryId =
+          getAiModelCatalogPort().resolveProviderRegistryId(providerId) ||
+          `db:${providerId}`;
         provider = getAiRuntimePort().providerRegistry.get(registryId);
       } catch (err) {
         return {
@@ -1347,14 +1344,15 @@ export class ImageAnalysisTool extends BaseTool {
       const providerType = provider.id.startsWith('db:')
         ? provider.id.slice(3)
         : provider.id;
-      const { ModelRouter } = await import('@modules/ai');
-      const mr = ModelRouter.getInstance();
       const resolveRoute =
         actualTaskType === 'vision' && route === RouteKey.IMAGE_OCR
           ? ('vision' as const)
           : (taskType as 'vision' | 'ocr');
       try {
-        const mapped = mr.resolveMapped(resolveRoute, providerType);
+        const mapped = getAiModelCatalogPort().resolveMappedModel(
+          resolveRoute,
+          providerType
+        );
         if (mapped) apiModel = mapped;
       } catch (err) {
         // 映射失败，使用 modelIdForError 兜底

@@ -15,6 +15,9 @@
  *   聚合侧单独计数 —— 不再混入 `loop_error`（否则缺陷永远数不出来）。
  *
  * 纪律：本表只做「原因 → 语义」的纯映射，不读库、不写事件、不依赖运行态。
+ *
+ * 分工（P4）：`loop_runs` 记**结果语义**（本文件提供 facet）；`loopShadow` 记
+ * 「若没拦会执行什么」的**决策依据**，两表共用 `LoopType` / `LoopTriggerKind`。
  */
 import type { LoopStopReason } from './loopRuns';
 

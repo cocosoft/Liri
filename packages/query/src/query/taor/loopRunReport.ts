@@ -30,6 +30,5 @@ export function recordTaorLoopRun(
     triggerKind: 'system',
     startedAt: startedAt || Date.now(),
     endedAt: Date.now(),
-    metadata: { terminationReason: reason ?? null },
   });
 }

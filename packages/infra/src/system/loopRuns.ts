@@ -144,7 +144,8 @@ export interface LoopRunInput {
    * 原始终止原因（`TerminationReason` 等）。
    *
    * 粗桶有损（`awaiting_approval` 与「跳过」共用 `loop_blocked`）⇒ 提供时按原始原因
-   * 派生 facet/status；不提供则回落到桶默认 facet。不落库，供写入侧精确归因。
+   * 派生 facet/status，并**自动并入 `metadata.terminationReason` 落库**（P4）：
+   * facet 是 `reason → facet` 的纯函数，持久化输入即可在读取侧无损重算。
    */
   terminationReason?: string;
   triggerKind?: LoopTriggerKind;
@@ -182,6 +183,10 @@ export interface LoopRunAggregate {
   paused: number;
   /** P1：未分类原因计数（不混入 failed，便于发现失配写入点） */
   unclassified: number;
+  /** P4：outcome=incomplete（可续但未完成）计数 */
+  incomplete: number;
+  /** P4：facet.resumable 计数（含 failed-but-resumable，如 compaction_failed） */
+  resumable: number;
   /** stopReason → 次数 */
   byStopReason: Record<string, number>;
 }
@@ -235,6 +240,10 @@ export interface LoopRunGroupAggregate {
   paused: number;
   /** P1：未分类原因计数（不混入 failed，便于发现失配写入点） */
   unclassified: number;
+  /** P4：outcome=incomplete（可续但未完成）计数 */
+  incomplete: number;
+  /** P4：facet.resumable 计数（含 failed-but-resumable，如 compaction_failed） */
+  resumable: number;
   /** stopReason → 次数 */
   byStopReason: Record<string, number>;
 }
@@ -268,6 +277,8 @@ export function aggregateLoopRunsBy(
       aborted: 0,
       paused: 0,
       unclassified: 0,
+      incomplete: 0,
+      resumable: 0,
       byStopReason: {},
     };
     current.total += 1;
@@ -278,6 +289,16 @@ export function aggregateLoopRunsBy(
     if (row.stopReason === LOOP_UNCLASSIFIED_STOP_REASON) {
       current.unclassified += 1;
     }
+    // P4：从落库的原始原因还原 facet（历史行无原因 ⇒ 用桶默认；粗桶无法还原 resumable）
+    const rawReason =
+      typeof row.metadata?.terminationReason === 'string'
+        ? row.metadata.terminationReason
+        : undefined;
+    const facet = rawReason
+      ? facetForTerminationReason(rawReason)
+      : facetForStopReason(row.stopReason);
+    if (facet.outcome === 'incomplete') current.incomplete += 1;
+    if (facet.resumable) current.resumable += 1;
     current.byStopReason[row.stopReason] =
       (current.byStopReason[row.stopReason] ?? 0) + 1;
     byKey.set(key, current);
@@ -297,6 +318,8 @@ export function aggregateLoopRuns(
     aborted: group.aborted,
     paused: group.paused,
     unclassified: group.unclassified,
+    incomplete: group.incomplete,
+    resumable: group.resumable,
     byStopReason: group.byStopReason,
   }));
 }
@@ -478,6 +501,17 @@ export class LoopRunStore {
    * 记录一次循环运行（**fail-open**：写失败只 warn，不抛给循环）。
    */
   async record(input: LoopRunInput): Promise<void> {
+    // P4：写入前校验循环类型（未登记 ⇒ 拒写并单独告警，不与 SQLite 写失败混为一谈）
+    let loopType: LoopType;
+    try {
+      loopType = resolveLoopType(input.loopType);
+    } catch (err) {
+      logger.warn('loop_type_rejected', {
+        loopType: input.loopType,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return;
+    }
     try {
       await this.init();
       // 有原始原因时优先按其 facet 派生（粗桶无法区分审批挂起与跳过）
@@ -485,9 +519,14 @@ export class LoopRunStore {
         ? facetForTerminationReason(input.terminationReason)
         : facetForStopReason(input.stopReason);
       const status = statusForOutcome(facet.outcome);
-      const metadataJson = input.metadata
-        ? JSON.stringify(input.metadata)
-        : null;
+      // P4：原始原因随 metadata 落库（facet 纯函数 ⇒ 落输入即可无损重算 outcome）
+      const metadata = input.terminationReason
+        ? {
+            ...(input.metadata ?? {}),
+            terminationReason: input.terminationReason,
+          }
+        : input.metadata;
+      const metadataJson = metadata ? JSON.stringify(metadata) : null;
       await new Promise<void>((resolve, reject) => {
         this.db!.run(
           `INSERT INTO ${LOOP_RUNS_TABLE}
@@ -497,7 +536,7 @@ export class LoopRunStore {
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             randomUUID(),
-            input.loopType,
+            loopType,
             input.loopKey ?? null,
             input.parentLoopKey ?? null,
             input.sessionId ?? null,

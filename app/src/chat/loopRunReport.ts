@@ -25,8 +25,8 @@ export function recordReactLoopRun(input: ReactLoopRunInput): void {
     triggerKind: 'chat',
     startedAt: input.startedAt,
     endedAt: Date.now(),
+    // P4：原始原因由 record() 统一并入 metadata（此处不重复写，避免两条路径语义不一）
     metadata: {
-      terminationReason: input.reason ?? null,
       iteration: input.iteration,
     },
   });

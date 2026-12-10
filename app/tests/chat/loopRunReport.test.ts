@@ -54,10 +54,7 @@ describe('recordReactLoopRun', () => {
       startedAt,
     });
     expect(records[0]!.endedAt).toBeGreaterThanOrEqual(startedAt);
-    expect(records[0]!.metadata).toEqual({
-      terminationReason: 'completed',
-      iteration: 3,
-    });
+    expect(records[0]!.metadata).toEqual({ iteration: 3 });
   });
 
   it('终止原因为空 ⇒ 记为未分类（不谎报完成，也不冒充已知失败）', async () => {
@@ -74,9 +71,6 @@ describe('recordReactLoopRun', () => {
     // P1：未知原因显式落 loop_unclassified（可聚合计数），不再塌陷为 loop_error
     expect(records[0]!.stopReason).toBe('loop_unclassified');
     expect(records[0]).not.toHaveProperty('terminationReason');
-    expect(records[0]!.metadata).toEqual({
-      terminationReason: null,
-      iteration: 0,
-    });
+    expect(records[0]!.metadata).toEqual({ iteration: 0 });
   });
 });

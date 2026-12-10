@@ -23,7 +23,7 @@ import {
   mapTerminationToStopReason,
   statusForStopReason,
 } from '@openliri/infra/system/loopRuns';
-import type { LoopRunRow } from '@openliri/infra/system/loopRuns';
+import type { LoopRunRow, LoopType } from '@openliri/infra/system/loopRuns';
 
 const paths: string[] = [];
 
@@ -233,6 +233,69 @@ describe('LoopRunStore', () => {
     const again = new LoopRunStore(path);
     expect((await again.listRecent(1))[0]?.parentId).toBe('parent');
     await again.close();
+  });
+
+  it('原始原因自动并入 metadata（供读取侧重算 facet，不丢失输入）', async () => {
+    const { store } = makeStore();
+    await store.record({
+      loopType: 'react',
+      stopReason: 'loop_max_turns',
+      terminationReason: 'max_turns',
+      metadata: { iteration: 2 },
+      startedAt: 1,
+      endedAt: 2,
+    });
+
+    expect((await store.listRecent(1))[0]?.metadata).toEqual({
+      iteration: 2,
+      terminationReason: 'max_turns',
+    });
+    await store.close();
+  });
+
+  it('聚合从落库原始原因还原 incomplete / resumable（含 failed-but-resumable）', async () => {
+    const { store } = makeStore();
+    const base = { startedAt: 1, endedAt: 2 } as const;
+    await store.record({
+      ...base,
+      loopType: 'pdca',
+      stopReason: 'loop_max_turns',
+      terminationReason: 'max_turns',
+    });
+    // compaction_failed：outcome=failed 但 resumable=true（粗桶无法还原）
+    await store.record({
+      ...base,
+      loopType: 'pdca',
+      stopReason: 'loop_error',
+      terminationReason: 'compaction_failed',
+    });
+    await store.record({
+      ...base,
+      loopType: 'pdca',
+      stopReason: 'loop_error',
+    });
+
+    const pdca = (await store.aggregate(10)).find((s) => s.loopType === 'pdca');
+    expect(pdca).toMatchObject({
+      total: 3,
+      failed: 3,
+      incomplete: 1,
+      resumable: 2,
+    });
+    await store.close();
+  });
+
+  it('未登记的 loopType 拒写（运行时野值不落库）', async () => {
+    const { store } = makeStore();
+    await store.record({
+      loopType: 'wild_loop' as LoopType,
+      stopReason: 'loop_error',
+      startedAt: 1,
+      endedAt: 2,
+    });
+
+    expect(await store.listRecent(10)).toEqual([]);
+    await store.close();
   });
 
   it('写失败 fail-open：台账不可用时不把错误抛给循环', async () => {

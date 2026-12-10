@@ -13,6 +13,9 @@
  *   不为观测新增会话事件类型（R02）。
  *
  * 纪律：写盘失败只告警，不阻断调度（影子面不得成为业务单点）。
+ *
+ * 分工（P4）：本表记**决策依据**（若没拦会执行什么）；`loop_runs` 记**结果语义**
+ * （谁跑的、为什么停）。两表共用 `LoopType` / `LoopTriggerKind`，互不重复记同一事实。
  */
 
 import { appendFile, mkdir, readFile } from 'node:fs/promises';

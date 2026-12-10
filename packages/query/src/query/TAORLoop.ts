@@ -23,13 +23,13 @@ import { renderGoalTemplate } from '@openliri/infra/constants/goalTemplates';
 import { registerYieldFromResults } from '@modules/session/yield';
 import { RoundProgressTracker } from './taor/roundProgress.js';
 import { guardFileIoAccesses, hasAwaitingApproval } from './taor/helpers.js';
+import { messageProjector } from '@modules/context-engine/projection/MessageProjector';
+import { resolveContextWindow } from '@openliri/infra/utils/ContextWindowResolver';
 import {
-  messageProjector,
-  resolveContextWindow,
   createFragment,
   renderFragment,
   FRAGMENT_KIND_FIELD,
-} from '@modules/context';
+} from '@modules/context-engine/fragments/ContextualFragment';
 import { resolveToolParamNames } from '@modules/tools';
 import {
   TokenBudgetController,
@@ -38,7 +38,7 @@ import {
   getDefaultTokenBudget,
 } from '@modules/tokenBudget';
 // 2026-10-01 D-144：core 的 TokenBudgetController 改为 DI ⇒ 由本层注入精确估算器
-import { estimateTokens } from '@modules/ai/tokenizer/TokenEstimator.js';
+import { estimateTokens } from '@modules/tokenBudget/tokenizer/TokenEstimator.js';
 import type { TokenBudgetConfig } from './TokenBudget.js';
 import { StopHookManager, DEFAULT_STOP_HOOK_PRIORITIES } from './StopHooks.js';
 import type { StopHook, StopHookContext, StopHookReason } from './StopHooks.js';
@@ -71,7 +71,7 @@ import { VerifierAgent, createVerifierAgent } from './VerifierAgent.js';
 import type { VerifierAgentConfig } from './VerifierAgent.js';
 import { FileTAORCheckpointStorage } from './FileTAORCheckpointStorage.js';
 import * as ckptLifecycle from './checkpointStorageLifecycle.js';
-import type { ChatMessage } from '@modules/ai/models/types.js';
+import type { ChatMessage } from '@openliri/infra/utils/aiContract';
 import type { RawToolResult } from './ReActLoop.js';
 // LRO-D5（2026-10-26）：跳过回填抽到叶子模块；结果映射用 ReActLoop.toToolResultEntries
 import { fillSkippedResults } from './taor/roundResults.js';

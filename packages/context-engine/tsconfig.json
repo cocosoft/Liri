@@ -10,6 +10,10 @@
       "@modules/context-engine/*": ["./src/context-engine/*"],
       "@openliri/kernel": ["../kernel/src/index.ts"],
       "@openliri/kernel/*": ["../kernel/src/core/*"],
+      "@modules/tokenBudget": ["../tokenBudget/src/tokenBudget/index.ts"],
+      "@modules/tokenBudget/*": ["../tokenBudget/src/tokenBudget/*"],
+      "@openliri/token-budget": ["../tokenBudget/src/tokenBudget/index.ts"],
+      "@openliri/token-budget/*": ["../tokenBudget/src/tokenBudget/*"],
       "@openliri/infra/*": ["../infra/src/*"],
       "@shared/*": ["../../shared/*"]
     }

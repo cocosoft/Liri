@@ -29,7 +29,7 @@
 
 /** 故障转移配置 */
 import { getLogger } from '@openliri/infra/monitoring';
-import { resolveContextWindowAsync } from '@modules/context';
+import { resolveContextWindowAsync } from '@openliri/infra/utils/ContextWindowResolver';
 const logger = getLogger('query:ModelFallbackManager');
 
 interface FallbackConfig {

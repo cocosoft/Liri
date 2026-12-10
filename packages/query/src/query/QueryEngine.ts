@@ -10,7 +10,7 @@ import type { ChatSession } from '@modules/session/types/session.js';
 import {
   PostSamplingHookManager,
   createPostSamplingHookManager,
-} from '@modules/hooks';
+} from '@openliri/hooks';
 
 /**
  * QueryEngine 所需的 ChatManager 最小接口
@@ -28,14 +28,14 @@ interface IChatManagerForQuery {
 import type {
   PostSamplingHookContext,
   PostSamplingHook,
-} from '@modules/hooks/types/PostSampling.js';
+} from '@openliri/hooks/types/PostSampling';
 import type { ToolUseContext } from '@modules/tools/types/ToolUseContext.js';
 import { MemoryIntegration } from '@openliri/infra/memory';
 import {
   compactionOrchestrator,
   type CompactionContext,
-} from '@modules/context';
-import type { ChatMessage } from '@modules/ai';
+} from '@modules/context-engine/compaction/CompactionOrchestrator';
+import type { ChatMessage } from '@openliri/infra/utils/aiContract';
 import {
   AnalyticsService,
   analyticsService,
@@ -49,7 +49,7 @@ import {
   createCostAnalyticsTracker,
   setCostAnalyticsTracker,
 } from '@openliri/infra/analytics/CostAnalyticsTracker';
-import { createPostCallSummaryHook } from '@modules/hooks';
+import { createPostCallSummaryHook } from '@openliri/hooks';
 import {
   withRetry,
   categorizeAPIError,
@@ -67,7 +67,7 @@ import {
   getDefaultTokenBudget,
 } from '@modules/tokenBudget';
 // 2026-10-01 D-144：core 的 TokenBudgetController 改为 DI ⇒ 由本层注入精确估算器
-import { estimateTokens } from '@modules/ai/tokenizer/TokenEstimator.js';
+import { estimateTokens } from '@modules/tokenBudget/tokenizer/TokenEstimator.js';
 import {
   UnifiedTokenTracker,
   setUnifiedTokenTracker,
@@ -82,7 +82,7 @@ import {
   type StopHookContext,
   type StopHookReason,
 } from './StopHooks.js';
-import { ToolCallPartitioner } from '@modules/tools';
+import { ToolCallPartitioner } from '@modules/tool/orchestration/Partitioner';
 import { ToolCallTracker } from '@openliri/infra/utils/ToolCallTracker';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';

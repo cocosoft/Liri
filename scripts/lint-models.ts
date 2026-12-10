@@ -116,7 +116,9 @@ const IGNORE_PATH_FRAGMENTS = [
   // 模型名子串匹配选择 prompt 指引（行为适配，与 parser/formatter 同类）
   'ai/prompts/ModelGuidance.ts',
   // 模型属性阈值表（token budget，DB 无字段，白名单声明）
+  // 2026-12-10 P1：压缩决策层抽为叶子 `compactionDecision.ts`（同一张阈值表随迁）
   'tokenBudget/UnifiedTokenTracker.ts',
+  'tokenBudget/compactionDecision.ts',
   // D 层本地/固定能力（A 档下沉：`@openliri/tool-media` 内同口径）
   'tools/ImageGenerateTool/providers/ProviderCapability.ts',
   'tool-media/src/tool-media/ImageGenerateTool/providers/ProviderCapability.ts',

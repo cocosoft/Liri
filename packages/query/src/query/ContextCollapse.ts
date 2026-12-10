@@ -4,8 +4,8 @@
  */
 
 import type { SessionMessage } from '@modules/session/index';
-import type { AIMessage } from '@modules/ai';
-import { AIMessageRole } from '@modules/ai';
+import type { AIMessage } from '@openliri/infra/utils/aiContract';
+import { AIMessageRole } from '@openliri/infra/utils/aiContract';
 import { roughTokenCountEstimationForMessages } from '@modules/compaction';
 
 export interface CollapseOptions {

@@ -9,13 +9,16 @@
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { messageProjector } from '@modules/context';
+import { messageProjector } from '@modules/context-engine/projection/MessageProjector';
 import type {
   ToolCall,
   ToolFailureKind,
   ToolResult,
 } from '@modules/session/types/tool.js';
-import type { ChatMessage, ToolDefinition } from '@modules/ai';
+import type {
+  ChatMessage,
+  ToolDefinition,
+} from '@openliri/infra/utils/aiContract';
 import type { TAORLoopDeps } from './TAORLoop.js';
 import { createTAORLoopDeps } from './TAORLoop.js';
 import { CascadeAbortManager } from './CascadeAbortManager.js';

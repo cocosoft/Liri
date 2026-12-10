@@ -10,16 +10,16 @@
  */
 
 import { CONTINUATION_TEMPLATES } from '@openliri/infra/constants/goalTemplates';
-import type { ChatMessage } from '@modules/ai/models/types.js';
+import type { ChatMessage } from '@openliri/infra/utils/aiContract';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   createFragment,
   renderFragment,
   FRAGMENT_KIND_FIELD,
-  messageProjector,
-  resolveContextWindow,
-} from '@modules/context';
-import { estimateMessagesTokens } from '@modules/ai/tokenizer/TokenEstimator.js';
+} from '@modules/context-engine/fragments/ContextualFragment';
+import { messageProjector } from '@modules/context-engine/projection/MessageProjector';
+import { resolveContextWindow } from '@openliri/infra/utils/ContextWindowResolver';
+import { estimateMessagesTokens } from '@modules/tokenBudget/tokenizer/TokenEstimator.js';
 // 2026-11-06（审批根因簇 P0-2）：审批等待态判据（infra 契约层单一实现）
 import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
 import type { SteeringEntry, TerminationReason } from '../ReActLoop.js';

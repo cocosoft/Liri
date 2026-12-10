@@ -927,6 +927,16 @@ export async function registerAllSpis(
     registerAgentRoleStoreProvider(() => getAgentRoleStore());
   }
 
+  // ---- 压缩编排运行时端口（2026-12-10，P1 context 核心下沉）----
+  // `packages/context-engine` 的 CompactionOrchestrator 不再 import app/src 的
+  // `ai` / `tools` / `query`；AI 服务、摘要模型路由、日预算水位、Schema 熵在此推送注入。
+  // 实现与测试 setup 共用（`app/src/context/compactionRuntimeImpl.ts`）。
+  {
+    const { registerCompactionRuntimeImpl } =
+      await import('../context/compactionRuntimeImpl');
+    registerCompactionRuntimeImpl();
+  }
+
   // ---- evals 默认对话端口（2026-12-01，packages 独立化 P2）----
   // `packages/evals` 的默认对话实现需要 `@modules/ai` ⇒ 已上移到 app 组合根
   // （`app/src/evals/adversarialChatImpl.ts`），此处推送注入；评测 CLI 独立进程由

@@ -820,9 +820,12 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
       expect(src).toContain(`${name} = ${value};`);
     }
     // 同族**后缀名** `MAX_HISTORY_ENTRIES`（app 侧压缩指标）是另一个标识符（非本键）⇒ 有意未动
-    expect(read('src/context/compaction/CompactionMetrics.ts')).toContain(
-      'MAX_HISTORY_ENTRIES'
-    );
+    // 2026-12-10 P1：压缩指标已迁入 `packages/context-engine`（原 `src/context/compaction/`）
+    expect(
+      read(
+        '../packages/context-engine/src/context-engine/compaction/CompactionMetrics.ts'
+      )
+    ).toContain('MAX_HISTORY_ENTRIES');
   });
 
   test('B5-2⑨：`MAX_STREAM_AGE_MS` ×4 已按渠道消歧（取值一字未改）', () => {
@@ -963,17 +966,18 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     // 3 处同名 `DISPLAY_PREFIX` **全为文件内私有**（无 export/消费面），取值各异
     const items: Array<[string, string, string]> = [
       [
-        'src/tools/AudioUrlHelper.ts',
+        // 2026-12-10 S2：媒体 URL 辅助已迁入 `packages/tool-media`
+        '../packages/tool-media/src/tool-media/AudioUrlHelper.ts',
         'AUDIO_DISPLAY_PREFIX',
         "'/v1/audio/static/'",
       ],
       [
-        'src/tools/ImageUrlHelper.ts',
+        '../packages/tool-media/src/tool-media/ImageUrlHelper.ts',
         'IMAGE_DISPLAY_PREFIX',
         "'/v1/images/static/media/'",
       ],
       [
-        'src/tools/VideoUrlHelper.ts',
+        '../packages/tool-media/src/tool-media/VideoUrlHelper.ts',
         'VIDEO_DISPLAY_PREFIX',
         "'/v1/videos/static/'",
       ],

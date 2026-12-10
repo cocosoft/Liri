@@ -25,6 +25,7 @@ import type {
   AIModelType,
   AIRequestParams,
   AIResponse,
+  ImageContentPart,
   ParsedToolCall,
   ToolCall,
 } from '@openliri/infra/utils/aiContract';
@@ -44,9 +45,14 @@ export {
   type AIResponseUsage,
   type AIService,
   type AIServiceConfig,
+  type ChatMessage,
+  type ChatResponse,
+  type ContentPart,
+  type ImageContentPart,
   type ParsedToolCall,
   type RerankRequest,
   type RerankResult,
+  type TextContentPart,
   type ToolCall,
   type ToolDefinition,
 } from '@openliri/infra/utils/aiContract';
@@ -197,86 +203,9 @@ export interface LLMConfig {
   temperature?: number;
 }
 
-/**
- * 文本内容片段（多模态）
- */
-export interface TextContentPart {
-  type: 'text';
-  text: string;
-}
-
-/**
- * 图片内容片段（多模态）
- * 支持 URL 引用或 Base64 内联
- */
-export interface ImageContentPart {
-  type: 'image_url';
-  image_url: {
-    url: string;
-    detail?: 'auto' | 'low' | 'high';
-  };
-}
-
-/**
- * 多模态内容片段联合类型
- */
-export type ContentPart = TextContentPart | ImageContentPart;
-
-/**
- * @see {@link DataMessage}（协议/存储向模型；与领域模型形状不等价，勿直接互换）
- */
-export interface ChatMessage {
-  role: 'system' | 'user' | 'assistant' | 'tool';
-  /** 纯文本内容（向后兼容） */
-  content: string;
-  /** 多模态内容（可选）：存在时优先于 content */
-  multimodal?: ContentPart[];
-  tool_calls?: ToolCall[];
-  tool_call_id?: string;
-  tool_result?: {
-    tool_call_id: string;
-    content: string;
-    is_error: boolean;
-  };
-}
-
-export interface ChatResponse {
-  content: string;
-  model?: string;
-  stop_reason: 'stop' | 'tool_calls' | 'max_tokens';
-  /**
-   * 上游**原始**结束原因（`length` / `end_turn` / `tool_use` / `STOP` …）。
-   *
-   * 2026-11-28（真机排查）：`stop_reason` 是归一化后的三分域，把 `length` 折叠成
-   * `max_tokens`、把无法识别的一律压成 `stop` ⇒ 事后**无法还原**上游到底给了什么
-   * （真机 `finishReason` 只出现 stop/tool_calls/unknown，四处找不到 `length` 的证据）。
-   * 这里只承载、不参与判定：判定仍读 `stop_reason`，本字段仅供日志/排查归因。
-   */
-  raw_stop_reason?: string;
-  tool_calls?: ParsedToolCall[];
-  /**
-   * N-1（2026-11-06 真机长程任务）：被 `max_tokens` 截断时**参数尚未写完**的工具调用。
-   *
-   * 参数是半截 JSON（`arguments._raw`），**绝不可执行**；仅供上层"截断续写"归因使用
-   * （例如识别出"正在写哪个文件"，把续写目标告诉模型，避免重试后丢失写入意图）。
-   */
-  partial_tool_calls?: ParsedToolCall[];
-  /**
-   * 2026-11-09（真机工具自检）：非流式响应里的**思考内容**（OpenAI 兼容的 `reasoning_content`）。
-   *
-   * 流式有 thinking chunk，非流式只有这个字段。此前 `toChatResponse` 把它丢了 ⇒
-   * 「只思考、正文为空」的一轮在上层表现为"空回复"（真机 `kind="empty" textPreview=""`，
-   * 重试文案也指错方向）。这里只承载、不渲染：可见正文仍以 `content` 为准。
-   */
-  reasoning?: string | null;
-  usage?: {
-    prompt_tokens: number;
-    cache_read_input_tokens?: number;
-    cache_creation_input_tokens?: number;
-    completion_tokens: number;
-    total_tokens: number;
-  };
-}
+// 2026-12-10：`TextContentPart` / `ImageContentPart` / `ContentPart` / `ChatMessage`
+// 已下沉 `@openliri/infra/utils/aiContract`（context-engine 等包需要同一份契约），
+// 本文件保持原样再导出（见文件头导出块）。
 
 /**
  * 将图片文件路径/Buffer 转为 ImageContentPart

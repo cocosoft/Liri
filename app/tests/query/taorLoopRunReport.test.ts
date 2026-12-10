@@ -46,7 +46,8 @@ describe('recordTaorLoopRun', () => {
       triggerKind: 'system',
       startedAt,
     });
-    expect(records[0]!.metadata).toEqual({ terminationReason: 'max_turns' });
+    // P4：原始原因由 record() 统一并入 metadata，写入器不再重复携带
+    expect(records[0]).not.toHaveProperty('metadata');
   });
 
   it('带 roleId ⇒ 台账可按角色聚合（P1-1 补线）', async () => {

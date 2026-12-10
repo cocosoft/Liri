@@ -4664,7 +4664,9 @@ function checkFrontendStoreSubscription(projectDir: string): RuleViolation[] {
  * 判据（fail-closed）：
  * - `app/src/tools` 的**一级子目录**必须是 {@link APP_TOOL_INFRA_DIRS} 中的基础设施目录，
  *   或 {@link APP_TOOL_EXCEPTION_DIRS} 中显式登记并带理由的例外；
- * - 其余目录（典型为 `<XxxTool>/`）一律 ERROR ⇒ 必须下沉到 `packages/tool-<domain>/`。
+ * - 根目录的 `.ts` 文件必须是 {@link APP_TOOL_ROOT_FILES} 中登记过的装配 / CLI / 服务文件
+ *   （2026-12-10 补：此前只查目录，单文件工具实现可绕过）；
+ * - 其余目录（典型为 `<XxxTool>/`）与未登记根文件一律 ERROR ⇒ 必须下沉到 `packages/tool-<domain>/`。
  */
 const APP_TOOL_INFRA_DIRS: ReadonlySet<string> = new Set([
   '__tests__',
@@ -4700,6 +4702,56 @@ const APP_TOOL_EXCEPTION_DIRS: ReadonlyMap<string, string> = new Map([
   ],
 ]);
 
+/**
+ * 根目录允许保留的 `.ts` 文件（装配 / CLI / 服务，非工具实现）。
+ *
+ * 2026-12-10 补：R16-001 原只检查一级子目录，`utility-*-tools.ts` 等单文件工具实现
+ * 可绕过；改名/新增根文件必须在此登记并写明用途。
+ */
+const APP_TOOL_ROOT_FILES: ReadonlySet<string> = new Set([
+  'BaseTool.ts',
+  'CompatibilityValidator.ts',
+  'DependencyGraphScanner.ts',
+  'DependencyValidator.ts',
+  'FewShotRegistry.ts',
+  'FunctionTool.ts',
+  'index.ts',
+  'MCPToolClassifier.ts',
+  'memorySearchService.ts',
+  'ModuleMigrationTool.ts',
+  'moduleToolGovernance.ts',
+  'outputSchemaValidation.ts',
+  'pathShield.ts',
+  'runtimeToolMeta.ts',
+  'SchemaSanitizer.ts',
+  'sessionToolQuota.ts',
+  'shadowToolDispositions.ts',
+  'shieldGuard.ts',
+  'SmartApprovalObserver.ts',
+  'ToolArgCoercer.ts',
+  'ToolBuilder.ts',
+  'toolCapability.ts',
+  'toolCategories.ts',
+  'toolCategoryTypes.ts',
+  'toolEffects.ts',
+  'ToolExecutor.ts',
+  'ToolFactory.ts',
+  'ToolFilterManager.ts',
+  'ToolGroup.ts',
+  'ToolInputSelfCorrector.ts',
+  'toolInstanceResolver.ts',
+  'Toolkit.ts',
+  'ToolManager.ts',
+  'toolNameConstants.ts',
+  'toolProfile.ts',
+  'ToolRegistry.ts',
+  'toolRiskClass.generated.ts',
+  'toolRiskClass.ts',
+  'toolSurfaceProfile.ts',
+  'toolVisibilityOverrides.ts',
+  'toolVisibilityReport.ts',
+]);
+
 function checkAppToolImplementationWhitelist(
   projectDir: string
 ): RuleViolation[] {
@@ -4708,18 +4760,31 @@ function checkAppToolImplementationWhitelist(
   if (!existsSync(toolsDir)) return violations;
 
   for (const entry of readdirSyncFull(toolsDir)) {
-    if (!entry.isDirectory()) continue;
     const name = entry.name;
     if (name.startsWith('.')) continue;
-    if (APP_TOOL_INFRA_DIRS.has(name)) continue;
-    if (APP_TOOL_EXCEPTION_DIRS.has(name)) continue;
+    if (entry.isDirectory()) {
+      if (APP_TOOL_INFRA_DIRS.has(name)) continue;
+      if (APP_TOOL_EXCEPTION_DIRS.has(name)) continue;
+      violations.push({
+        ruleId: 'R16-001',
+        severity: 'error',
+        file: relative(projectDir, join(toolsDir, name)),
+        message: `app/src/tools 出现未登记的工具实现目录「${name}」`,
+        suggestion:
+          '工具实现请下沉 packages/tool-<domain>/（注册仍留 app 的 builtinToolRegistry）；确需留在 app 的基础设施，请显式加入 scripts/lint-architecture.ts 的 APP_TOOL_INFRA_DIRS 并写明理由',
+      });
+      continue;
+    }
+    // 根目录文件：只放行登记过的装配 / CLI / 服务（防单文件工具实现绕过目录检查）
+    if (!name.endsWith('.ts')) continue;
+    if (APP_TOOL_ROOT_FILES.has(name)) continue;
     violations.push({
       ruleId: 'R16-001',
       severity: 'error',
       file: relative(projectDir, join(toolsDir, name)),
-      message: `app/src/tools 出现未登记的工具实现目录「${name}」`,
+      message: `app/src/tools 根目录出现未登记文件「${name}」`,
       suggestion:
-        '工具实现请下沉 packages/tool-<domain>/（注册仍留 app 的 builtinToolRegistry）；确需留在 app 的基础设施，请显式加入 scripts/lint-architecture.ts 的 APP_TOOL_INFRA_DIRS 并写明理由',
+        '工具实现请下沉 packages/tool-<domain>/；确需留在 app 的装配 / CLI / 服务文件，请显式加入 scripts/lint-architecture.ts 的 APP_TOOL_ROOT_FILES 并写明用途',
     });
   }
   return violations;

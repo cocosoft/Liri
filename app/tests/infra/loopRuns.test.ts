@@ -23,7 +23,11 @@ import {
   mapTerminationToStopReason,
   statusForStopReason,
 } from '@openliri/infra/system/loopRuns';
-import type { LoopRunRow, LoopType } from '@openliri/infra/system/loopRuns';
+import type {
+  LoopRunRow,
+  LoopStopReason,
+  LoopType,
+} from '@openliri/infra/system/loopRuns';
 
 const paths: string[] = [];
 
@@ -538,5 +542,28 @@ describe('stopReason 映射（单一派生点）', () => {
 
   it('聚合纯函数对空输入返回空数组', () => {
     expect(aggregateLoopRuns([])).toEqual([]);
+  });
+
+  it('库内未知 stop_reason（DDL 无 CHECK）按未分类兜底，不抛错', () => {
+    const legacy: LoopRunRow = {
+      id: 'legacy-1',
+      loopType: 'react',
+      status: 'loop_failed',
+      stopReason: 'legacy_reason' as LoopStopReason,
+      startedAt: 0,
+      endedAt: 0,
+    };
+    const summary = aggregateLoopRuns([legacy]);
+
+    expect(summary[0]).toMatchObject({
+      total: 1,
+      failed: 1,
+      unclassified: 1,
+      incomplete: 0,
+      resumable: 0,
+    });
+    expect(statusForStopReason('legacy_reason' as LoopStopReason)).toBe(
+      'loop_failed'
+    );
   });
 });

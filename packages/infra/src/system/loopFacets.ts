@@ -342,7 +342,10 @@ export function facetForTerminationReason(
   );
 }
 
-/** 粗桶 → 默认 facet（历史行 / 直接写桶的调用方） */
+/** 粗桶 → 默认 facet（历史行 / 直接写桶的调用方；未知值按未分类兜底，不抛错） */
 export function facetForStopReason(reason: LoopStopReason): LoopFacet {
-  return LOOP_FACET_BY_STOP_REASON[reason];
+  return (
+    LOOP_FACET_BY_STOP_REASON[reason] ??
+    LOOP_FACET_BY_STOP_REASON.loop_unclassified
+  );
 }

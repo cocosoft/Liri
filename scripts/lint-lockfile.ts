@@ -15,9 +15,20 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const repoRoot = resolve(import.meta.dir, '..');
-const targets = [repoRoot, join(repoRoot, 'app')].filter((dir) =>
-  existsSync(join(dir, 'bun.lock'))
-);
+const targets = [repoRoot, join(repoRoot, 'app')];
+
+// 锁文件本身缺失也必须判红（fail-closed）：否则 `targets` 变空会打印
+// "0 处校验通过" 并以 0 退出，门禁在"锁文件被误删"这一最坏形态下失效。
+const missing = targets.filter((dir) => !existsSync(join(dir, 'bun.lock')));
+if (missing.length > 0) {
+  for (const dir of missing) {
+    console.error(`❌ 缺少锁文件：${join(dir, 'bun.lock')}`);
+  }
+  console.error(
+    '   处置：在对应目录执行 `bun install` 生成/恢复 bun.lock 并提交。'
+  );
+  process.exit(1);
+}
 
 let failed = false;
 for (const cwd of targets) {

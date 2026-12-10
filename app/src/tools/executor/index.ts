@@ -23,9 +23,12 @@
  */
 
 export * from './ExtendedToolExecutor.js';
-export { ParallelExecutor, getParallelExecutor } from './ParallelExecutor.js';
+export {
+  ParallelExecutor,
+  getParallelExecutor,
+} from '@openliri/tool-base/executor/ParallelExecutor';
 export type {
   ParallelTask,
   TaskResult,
   ParallelExecutorOptions,
-} from './ParallelExecutor.js';
+} from '@openliri/tool-base/executor/ParallelExecutor';

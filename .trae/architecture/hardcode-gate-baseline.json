@@ -64,7 +64,7 @@
     "packages/docs/src/docs/ContextHelp.ts": 2,
     "packages/docs/src/docs/ToolGuide.ts": 2,
     "app/src/entrypoints/http-server.ts": 1,
-    "app/src/hooks/utils/SecurityManager.ts": 4,
+    "packages/hooks/src/hooks/utils/SecurityManager.ts": 4,
     "app/src/infrastructure/http/handlers/image-handlers.ts": 1,
     "app/src/infrastructure/http/LocalHTTPService.ts": 2,
     "packages/infra/src/permission/classifiers/sensitive-path-patterns.ts": 2,

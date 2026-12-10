@@ -22,11 +22,9 @@ import { randomUUID } from 'crypto';
 import { OrchestrationEventType, deriveParallelEndData } from '@modules/agent';
 import { resolveModelRoute, RouteKey } from '@modules/ai';
 import { resolveFeatureGate } from '@modules/query/featureGate';
-import {
-  renderFragment,
-  resolveContextWindowAsync,
-  type ContextualFragment,
-} from '@modules/context';
+import { renderFragment } from '@modules/context-engine/fragments/ContextualFragment';
+import type { ContextualFragment } from '@modules/context-engine/fragments/ContextualFragment';
+import { resolveContextWindowAsync } from '@openliri/infra/utils/ContextWindowResolver';
 import { getLogger } from '@openliri/infra/monitoring';
 import { DEFAULT_SUBAGENT_MAX_TURNS } from '@openliri/infra/constants';
 import {

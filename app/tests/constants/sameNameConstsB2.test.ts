@@ -542,7 +542,11 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
         'DAILY_COST_CACHE_TTL_MS',
         '5 * 60_000',
       ],
-      ['src/tasks/CrossProcessLock.ts', 'CROSS_PROCESS_LOCK_TTL_MS', '60_000'],
+      [
+        '../packages/tasks/src/tasks/CrossProcessLock.ts',
+        'CROSS_PROCESS_LOCK_TTL_MS',
+        '60_000',
+      ],
       [
         '../packages/kernel/src/core/cache/SessionCache.ts',
         'SESSION_CACHE_TTL_MS',
@@ -595,17 +599,17 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
         'CREATE TABLE IF NOT EXISTS task_states',
       ],
       [
-        'src/tasks/cron/DeliveryQueue.ts',
+        '../packages/tasks/src/tasks/cron/DeliveryQueue.ts',
         'DELIVERY_QUEUE_SCHEMA',
         'CREATE TABLE IF NOT EXISTS delivery_queue',
       ],
       [
-        'src/tasks/cron/CronRunLog.ts',
+        '../packages/tasks/src/tasks/cron/CronRunLog.ts',
         'CRON_RUN_LOG_SCHEMA',
         'CREATE TABLE IF NOT EXISTS ${TABLE_CRON_RUN_LOGS}',
       ],
       [
-        'src/tasks/cron/CronJobStore.ts',
+        '../packages/tasks/src/tasks/cron/CronJobStore.ts',
         'CRON_JOB_SCHEMA',
         'CREATE TABLE IF NOT EXISTS cron_jobs',
       ],

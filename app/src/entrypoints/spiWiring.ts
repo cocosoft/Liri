@@ -333,9 +333,7 @@ export async function registerAllSpis(
     registerAiRuntimePort({
       resolveModelRoute: (route, options) => resolveModelRoute(route, options),
       providerRegistry,
-      trackUsage: (raw, meta) => {
-        void trackUsage(raw as never, meta as never);
-      },
+      trackUsage: (raw, meta) => trackUsage(raw as never, meta as never),
     });
   }
 

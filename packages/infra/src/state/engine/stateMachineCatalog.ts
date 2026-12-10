@@ -461,7 +461,7 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
     id: 'selfWake',
     title: '自唤醒状态机（SelfWake）',
     kind: 'persistent',
-    sourceFile: 'app/src/tasks/selfwake/types.ts',
+    sourceFile: 'packages/tasks/src/tasks/selfwake/types.ts',
     states: ['pending', 'due', 'firing', 'fired', 'failed', 'expired'],
     verification: 'source-read',
     hasTransitionFn: true,
@@ -471,12 +471,13 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
     reconcile: {
       strategy: 'startup-rescan',
       evidence:
-        'app/src/tasks/selfwake/SelfWakeService.ts#recoverOverdueWakes',
+        'packages/tasks/src/tasks/selfwake/SelfWakeService.ts#recoverOverdueWakes',
     },
     audit: {
       mode: 'session-event',
       event: 'state/transition',
-      evidence: 'app/src/tasks/selfwake/WakeStore.ts#updateEntry',
+      evidence:
+        'packages/tasks/src/tasks/selfwake/WakeStore.ts#updateEntry',
     },
     note: '2026-11-24（批次 2 / A3）登记：转移实现集中在 `WakeStore`（`tryMarkFiring` / `requeueAfterFailure` / `expireStale` / `recoverStaleFiring`）。`pending|due` = 待触发（`pendingWake` 投影只认这两态）；`firing` = 单进程 CAS 中间态（防 tick 重扫与短时 timer 双续跑，崩溃后启动期复位）；`fired|failed|expired` = 终态（`gc` 按 `firedAt/failedAt/expiredAt` 裁剪）。',
   },
@@ -630,11 +631,11 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
     id: 'cronJob',
     title: '定时任务状态机（CronJob）',
     kind: 'persistent',
-    sourceFile: 'app/src/tasks/cron/types.ts',
+    sourceFile: 'packages/tasks/src/tasks/cron/types.ts',
     states: ['scheduled', 'running', 'paused', 'completed', 'failed'],
     verification: 'runtime-import',
     verifyRef: {
-      module: 'app/src/tasks/cron/types.ts',
+      module: 'packages/tasks/src/tasks/cron/types.ts',
       exportName: 'CRON_JOB_STATE_TRANSITIONS',
       anchor: 'objectKeys',
     },
@@ -642,13 +643,14 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
     owner: 'tasks',
     persistence: 'sqlite',
     transitionRules: {
-      module: 'app/src/tasks/cron/types.ts',
+      module: 'packages/tasks/src/tasks/cron/types.ts',
       exportName: 'CRON_JOB_STATE_TRANSITIONS',
     },
     terminalStates: ['completed'],
     reconcile: {
       strategy: 'heartbeat-rescan',
-      evidence: 'app/src/tasks/cron/CronScheduler.ts#recoverInterruptedJobs',
+      evidence:
+        'packages/tasks/src/tasks/cron/CronScheduler.ts#recoverInterruptedJobs',
     },
     audit: {
       mode: 'exempt',

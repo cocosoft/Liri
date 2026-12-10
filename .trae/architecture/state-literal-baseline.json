@@ -230,9 +230,9 @@
       "app/src/agent/models/types.ts",
       "app/src/infrastructure/http/handlers/memory-handlers.ts",
       "app/src/ink/ink/hooks/use-tab-status.ts",
-      "app/src/tasks/selfwake/WakeStore.ts",
       "packages/channels/src/channels/routing/messageRouter.ts",
-      "packages/infra/src/chronos/maintenance/ChronosBackgroundHousekeeping.ts"
+      "packages/infra/src/chronos/maintenance/ChronosBackgroundHousekeeping.ts",
+      "packages/tasks/src/tasks/selfwake/WakeStore.ts"
     ],
     "CANCEL_REQUESTED": [
       "packages/service/src/execution/ExecutionManager.ts",
@@ -378,9 +378,7 @@
       "app/src/tasks/AuditReport.ts",
       "app/src/tasks/autonomy/ticketRunConsumer.ts",
       "app/src/tasks/BackgroundAgentTask.ts",
-      "app/src/tasks/cron/CronScheduler.ts",
       "app/src/tasks/cron/cronTriggerWiring.ts",
-      "app/src/tasks/cron/DeliveryQueue.ts",
       "app/src/tasks/goal/goalRunBinding.ts",
       "app/src/tasks/goal/TaskGoalStore.ts",
       "app/src/tasks/LocalBashTask.ts",
@@ -540,6 +538,8 @@
       "packages/service/src/session/types/message/options.ts",
       "packages/service/src/session/types/UnifiedSession.ts",
       "packages/subagent/src/subagent/SubAgentEventPump.ts",
+      "packages/tasks/src/tasks/cron/CronScheduler.ts",
+      "packages/tasks/src/tasks/cron/DeliveryQueue.ts",
       "packages/tasks/src/tasks/TaskRegistry.ts",
       "packages/tasks/src/tasks/types.ts",
       "packages/tool-agent/src/tool-agent/AgentsListTool/AgentsListTool.ts",
@@ -581,8 +581,8 @@
     ],
     "due": [
       "app/src/components/StatusLine.tsx",
-      "app/src/tasks/selfwake/SelfWakeService.ts",
-      "app/src/tasks/selfwake/WakeStore.ts",
+      "packages/tasks/src/tasks/selfwake/SelfWakeService.ts",
+      "packages/tasks/src/tasks/selfwake/WakeStore.ts",
       "packages/tool-task/src/tool-task/SelfWakeTool/SelfWakeTool.ts"
     ],
     "error": [
@@ -740,7 +740,6 @@
       "app/src/tasks/alwayson/DiscoveryScheduler.ts",
       "app/src/tasks/alwayson/SignalWatcher.ts",
       "app/src/tasks/Cg3Bootstrap.ts",
-      "app/src/tasks/cg3Env.ts",
       "app/src/tasks/DetachedTaskRuntime.ts",
       "app/src/tasks/dream/ForkedDreamExecutor.ts",
       "app/src/tasks/evolution/AdaptationEvolutionService.ts",
@@ -749,7 +748,6 @@
       "app/src/tasks/lro/failureRecovery.ts",
       "app/src/tasks/lro/pureDecisions.ts",
       "app/src/tasks/RemoteAgentTask.ts",
-      "app/src/tasks/selfwake/SelfWakeService.ts",
       "app/src/tasks/TaskAuditService.ts",
       "app/src/tasks/TaskReconciliationService.ts",
       "app/src/tasks/watchdog/WatchdogBridge.ts",
@@ -1107,6 +1105,8 @@
       "packages/subagent/src/subagent/TeammateManager.ts",
       "packages/subagent/src/subagent/types/ProcessSubAgent.ts",
       "packages/subagent/src/subagent/types/SubAgent.ts",
+      "packages/tasks/src/tasks/cg3Env.ts",
+      "packages/tasks/src/tasks/selfwake/SelfWakeService.ts",
       "packages/tasks/src/tasks/types.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/agentDisplay.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/AgentRunStore.ts",
@@ -1149,8 +1149,6 @@
       "app/src/ai/providers/VolcengineProvider.ts",
       "app/src/infrastructure/http/handlers/inbox-handlers.ts",
       "app/src/tasks/evolution/promptSnippet.ts",
-      "app/src/tasks/selfwake/SelfWakeService.ts",
-      "app/src/tasks/selfwake/WakeStore.ts",
       "client/src/components/ChatArea/InboxBlock.tsx",
       "client/src/components/ChatArea/inboxReplyResult.ts",
       "client/src/components/ChatArea/ToolCallGroup.tsx",
@@ -1175,7 +1173,9 @@
       "packages/service/src/runtime/api/sessionMessagesRead.ts",
       "packages/service/src/runtime/inbox/expireScan.ts",
       "packages/service/src/runtime/inboxApproval.ts",
-      "packages/service/src/runtime/NotificationPersistence.ts"
+      "packages/service/src/runtime/NotificationPersistence.ts",
+      "packages/tasks/src/tasks/selfwake/SelfWakeService.ts",
+      "packages/tasks/src/tasks/selfwake/WakeStore.ts"
     ],
     "failed": [
       "app/src/agent/events/OrchestrationEvents.ts",
@@ -1232,11 +1232,7 @@
       "app/src/tasks/autonomy/ticketRunConsumer.ts",
       "app/src/tasks/BackgroundAgentTask.ts",
       "app/src/tasks/BatchRunner.ts",
-      "app/src/tasks/cron/CronJobStore.ts",
-      "app/src/tasks/cron/CronRunLog.ts",
-      "app/src/tasks/cron/CronScheduler.ts",
       "app/src/tasks/cron/cronTriggerWiring.ts",
-      "app/src/tasks/cron/DeliveryQueue.ts",
       "app/src/tasks/goal/goalRunBinding.ts",
       "app/src/tasks/goal/TaskGoalStore.ts",
       "app/src/tasks/LocalBashTask.ts",
@@ -1251,8 +1247,6 @@
       "app/src/tasks/phases.ts",
       "app/src/tasks/PlanDrivenLoop.ts",
       "app/src/tasks/PlanReview.ts",
-      "app/src/tasks/selfwake/SelfWakeService.ts",
-      "app/src/tasks/selfwake/WakeStore.ts",
       "app/src/tasks/StageOrchestrator.ts",
       "app/src/tasks/swarm/AgentSwarm.ts",
       "app/src/tasks/ticketAssignmentStore.ts",
@@ -1403,6 +1397,12 @@
       "packages/service/src/session/types/message/enums.ts",
       "packages/service/src/session/types/message/factories.ts",
       "packages/subagent/src/subagent/SubAgentEventPump.ts",
+      "packages/tasks/src/tasks/cron/CronJobStore.ts",
+      "packages/tasks/src/tasks/cron/CronRunLog.ts",
+      "packages/tasks/src/tasks/cron/CronScheduler.ts",
+      "packages/tasks/src/tasks/cron/DeliveryQueue.ts",
+      "packages/tasks/src/tasks/selfwake/SelfWakeService.ts",
+      "packages/tasks/src/tasks/selfwake/WakeStore.ts",
       "packages/tasks/src/tasks/TaskRegistry.ts",
       "packages/tasks/src/tasks/types.ts",
       "packages/tool-agent/src/tool-agent/AgentsListTool/AgentsListTool.ts",
@@ -1437,16 +1437,16 @@
       "packages/service/src/execution/ExecutionManager.ts"
     ],
     "fired": [
-      "app/src/tasks/selfwake/SelfWakeService.ts",
-      "app/src/tasks/selfwake/WakeStore.ts",
+      "packages/tasks/src/tasks/selfwake/SelfWakeService.ts",
+      "packages/tasks/src/tasks/selfwake/WakeStore.ts",
       "packages/tool-task/src/tool-task/SelfWakeTool/SelfWakeTool.ts"
     ],
     "firing": [
-      "app/src/tasks/selfwake/SelfWakeService.ts",
-      "app/src/tasks/selfwake/WakeStore.ts",
       "packages/infra/src/monitoring/AlertRuleService.ts",
       "packages/infra/src/monitoring/incidents/AlertIncidentBridge.ts",
-      "packages/infra/src/monitoring/incidents/IncidentManager.ts"
+      "packages/infra/src/monitoring/incidents/IncidentManager.ts",
+      "packages/tasks/src/tasks/selfwake/SelfWakeService.ts",
+      "packages/tasks/src/tasks/selfwake/WakeStore.ts"
     ],
     "idle": [
       "app/src/agent/display/index.ts",
@@ -1774,8 +1774,6 @@
       "app/src/runtime/api/domainSnapshotOps.ts",
       "app/src/tasks/alwayson/AlwaysOnBridge.ts",
       "app/src/tasks/BackgroundAgentTask.ts",
-      "app/src/tasks/cron/CronRunLog.ts",
-      "app/src/tasks/cron/DeliveryQueue.ts",
       "app/src/tasks/LongRunningTaskOrchestrator.ts",
       "app/src/tasks/lro/planLoopResult.ts",
       "app/src/tasks/lro/resumeFromCheckpoint.ts",
@@ -1784,8 +1782,6 @@
       "app/src/tasks/phases.ts",
       "app/src/tasks/PlanDrivenLoop.ts",
       "app/src/tasks/PlanReview.ts",
-      "app/src/tasks/selfwake/SelfWakeService.ts",
-      "app/src/tasks/selfwake/WakeStore.ts",
       "app/src/tasks/StageOrchestrator.ts",
       "app/src/tasks/TaskListView.ts",
       "app/src/tasks/ticketAssignmentStore.ts",
@@ -1885,6 +1881,10 @@
       "packages/service/src/session/types/message/factories.ts",
       "packages/service/src/streaming/scrubbers/StreamingToolCallScrubber.ts",
       "packages/subagent/src/subagent/backends/TeammateBackend.ts",
+      "packages/tasks/src/tasks/cron/CronRunLog.ts",
+      "packages/tasks/src/tasks/cron/DeliveryQueue.ts",
+      "packages/tasks/src/tasks/selfwake/SelfWakeService.ts",
+      "packages/tasks/src/tasks/selfwake/WakeStore.ts",
       "packages/tasks/src/tasks/TaskRegistry.ts",
       "packages/tasks/src/tasks/types.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/AgentRunStore.ts",
@@ -1897,14 +1897,14 @@
     "processing": [
       "app/src/context/VoiceContext.tsx",
       "app/src/hooks/useVoice.ts",
-      "app/src/tasks/cron/DeliveryQueue.ts",
       "client/src/components/VoiceInputButton.tsx",
       "client/src/components/VoiceSubtitleOverlay.tsx",
       "client/src/stores/voiceStore.ts",
       "packages/channels/src/channels/GatewaySessionTracer.ts",
       "packages/infra/src/common/types.ts",
       "packages/service/src/session/types/message/enums.ts",
-      "packages/service/src/voice/WakeWordEngine.ts"
+      "packages/service/src/voice/WakeWordEngine.ts",
+      "packages/tasks/src/tasks/cron/DeliveryQueue.ts"
     ],
     "QUEUED": [
       "packages/service/src/execution/ExecutionManager.ts"
@@ -1980,7 +1980,6 @@
       "app/src/runtime/api/sessionAgentOps.ts",
       "app/src/tasks/alwayson/AlwaysOnBridge.ts",
       "app/src/tasks/BackgroundAgentTask.ts",
-      "app/src/tasks/cron/CronScheduler.ts",
       "app/src/tasks/LongRunningTaskOrchestrator.ts",
       "app/src/tasks/lro/reporting.ts",
       "app/src/tasks/lro/resumeFromCheckpoint.ts",
@@ -2088,6 +2087,7 @@
       "packages/subagent/src/subagent/SubAgentEventPump.ts",
       "packages/subagent/src/subagent/TeammateManager.ts",
       "packages/subagent/src/subagent/types/SubAgent.ts",
+      "packages/tasks/src/tasks/cron/CronScheduler.ts",
       "packages/tasks/src/tasks/types.ts",
       "packages/tool-agent/src/tool-agent/AgentsListTool/AgentsListTool.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/agentLedgerLifecycle.ts",
@@ -2124,13 +2124,13 @@
       "app/src/commands/loader/CommandLoader.ts",
       "app/src/components/ui/toolUIs/ChronosTool/UI.tsx",
       "app/src/infrastructure/http/handlers/cron-handlers.ts",
-      "app/src/tasks/cron/CronScheduler.ts",
       "client/src/components/modelAdmin/TaskAssignment.tsx",
       "client/src/stores/root-store/moduleContextSlice.ts",
       "packages/infra/src/error/context/QuerySource.ts",
       "packages/infra/src/utils/aiContract/routes.ts",
       "packages/office/src/office/calendar/CalendarMerger.ts",
       "packages/office/src/office/calendar/ScheduleHook.ts",
+      "packages/tasks/src/tasks/cron/CronScheduler.ts",
       "packages/tool-task/src/tool-task/ChronosTool/CronCreateTool.ts",
       "packages/tool-task/src/tool-task/ChronosTool/CronListTool.ts",
       "packages/tool-task/src/tool-task/ChronosTool/CronStopTool.ts"
@@ -2303,7 +2303,6 @@
       "app/src/tasks/LongRunningTaskOrchestrator.ts",
       "app/src/tasks/lro/planPhase.ts",
       "app/src/tasks/lro/terminalHooks.ts",
-      "app/src/tasks/selfwake/SelfWakeService.ts",
       "app/src/tools/cache/ToolCacheManager.ts",
       "app/src/tools/CompatibilityValidator.ts",
       "app/src/tools/MCPToolClassifier.ts",
@@ -2474,6 +2473,7 @@
       "packages/skills/src/skills/loaders/adapter/clawhub/ClawHubInstaller.ts",
       "packages/skills/src/skills/loaders/adapter/RemoteSkillHubAdapter.ts",
       "packages/skills/src/skills/utils/skillExecution.ts",
+      "packages/tasks/src/tasks/selfwake/SelfWakeService.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/AgentRunStore.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts",
       "packages/tool-code/src/tool-code/CodeRunner/CodeRunnerTool.ts",
@@ -2494,8 +2494,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "任务核心（types/TaskRegistry）迁入 packages/tasks，状态字面量随路径迁移（纯搬迁，无新增取值）",
-  "generatedAt": "2026-12-10T03:52:26.969Z",
+  "reason": "cron/selfwake 子域迁入 packages/tasks，状态字面量随路径迁移（纯搬迁，取值目录未变）",
+  "generatedAt": "2026-12-10T04:22:47.982Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

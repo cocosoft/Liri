@@ -69,7 +69,7 @@ export class CronStopTool {
         const action = (input.action as string)?.trim().toLowerCase();
         try {
           const { CronJobStore } =
-            await import('@modules/tasks/cron/CronJobStore');
+            await import('@openliri/tasks/cron/CronJobStore');
           const { resolveDbPath } = await import('@openliri/infra/environment');
           const store = new CronJobStore(resolveDbPath());
           await store.init();

@@ -35,8 +35,8 @@ export interface AiRuntimePort {
   resolveModelRoute(route: RouteKey, options?: AiRouteOptions): Promise<string>;
   /** provider 查询面 */
   readonly providerRegistry: AiProviderRegistryLike;
-  /** 用量记账（app 的 `trackUsage` 直接满足） */
-  trackUsage(raw: unknown, meta?: unknown): void;
+  /** 用量记账（app 的 `trackUsage` 直接满足）；返回本次实际计费金额（美元） */
+  trackUsage(raw: unknown, meta?: unknown): number | Promise<number>;
 }
 
 let port: AiRuntimePort | null = null;

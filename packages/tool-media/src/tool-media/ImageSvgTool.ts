@@ -14,10 +14,10 @@ import type {
   ToolUseContext,
   ToolParam,
 } from '@openliri/infra/utils/toolContract';
-import aiService from '@modules/ai';
 import type { AIMessage } from '@openliri/infra/utils/aiContract';
 import { AIMessageRole } from '@openliri/infra/utils/aiContract';
-import { modelManager } from '@modules/ai';
+import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
+import { getAiModelCatalogPort } from '@openliri/infra/utils/aiContract/modelCatalog';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -263,14 +263,15 @@ export class ImageSvgTool extends BaseTool<ImageSvgInput, ImageSvgOutput> {
       let modelFallbackNote = '';
       try {
         if (model) {
-          const cfg = modelManager.getModelRegistry().getModel(model);
-          const isTextModel = (cfg?.capabilities ?? []).some(
+          const capabilities =
+            getAiModelCatalogPort().getModelCapabilities(model);
+          const isTextModel = (capabilities ?? []).some(
             (c) => !NON_TEXT_CAPS.includes(c)
           );
           if (!isTextModel) {
             logger.warn(
               'ImageSvgTool · 指定模型为非文本模型，回退 chat 任务模型',
-              { model, capabilities: cfg?.capabilities ?? [] }
+              { model, capabilities: capabilities ?? [] }
             );
             // 在工具结果中明确提示，避免 AI 误以为指定模型生效
             modelFallbackNote = `（指定模型 "${model}" 为非文本模型，已回退 chat 任务模型）`;
@@ -278,10 +279,9 @@ export class ImageSvgTool extends BaseTool<ImageSvgInput, ImageSvgOutput> {
           }
         }
         if (!model) {
-          const { modelRouter } = await import('@modules/ai/modelRouter');
-          // 用 default 任务（当前指向可用文本模型 deepseek-v4-flash），
-          // chat 任务可能指向 enabled=0 的模型
-          const routed = await modelRouter.resolveAsync('default');
+          // 用 default 任务（当前指向可用文本模型），chat 任务可能指向 enabled=0 的模型
+          const routed =
+            await getAiModelCatalogPort().resolveTaskModel('default');
           if (routed) {
             model = routed;
             modelFallbackNote = `（已按 default 任务路由到模型 "${routed}"）`;
@@ -292,7 +292,10 @@ export class ImageSvgTool extends BaseTool<ImageSvgInput, ImageSvgOutput> {
         model = undefined;
       }
 
-      const response = await aiService.generate(messages, model);
+      const response = await getAiRuntimePort().aiService.generate(
+        messages,
+        model
+      );
       const elapsed = Date.now() - startTime;
       const rawContent = response.content.trim();
       const svgCode = this.extractSvg(rawContent);

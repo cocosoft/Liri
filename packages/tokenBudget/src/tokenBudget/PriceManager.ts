@@ -6,7 +6,7 @@
 import { handleError } from '@openliri/infra/error/handleError';
 import type { IPriceProvider, PricingResult } from './providers/IPriceProvider';
 import type { ModelPriceTable } from './types';
-import { ModelRegistry } from '@modules/ai';
+import { getAiModelCatalogPort } from '@openliri/infra/utils/aiContract/modelCatalog';
 
 // 2026-09-30 直连 core（A1 倒挂收口）：原 `@openliri/infra/cost`，实体已下沉 `core/pricing.ts`
 // 2026-10-13（硬编码治理 HD-P0-1）：兜底价改为**引用 core 唯一真源**（原三处各写一份数值）
@@ -66,8 +66,7 @@ export class PriceManager {
 
   private getPricingFromRegistry(model: string): PricingResult | null {
     try {
-      const registry = ModelRegistry.getInstance();
-      const pricing = registry.getModelPricing(model);
+      const pricing = getAiModelCatalogPort().getModelPricing(model);
       if (pricing) {
         return {
           model,

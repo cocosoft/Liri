@@ -25,7 +25,7 @@ import {
   getSpawnPauseState,
   type SpawnPauseState,
 } from '../AgentTool/spawnPause';
-import { resolveAgentToolInstance } from '@modules/tools/utils/resolveAgentToolInstance';
+import { getToolAccessPort } from '@openliri/infra/utils/toolContract/toolAccessPort';
 
 import { getLogger } from '@openliri/infra/monitoring';
 // R03-002：必须走模块出口（子路径直连会判违规）
@@ -186,7 +186,7 @@ export class AgentsListTool extends BaseTool {
   async execute(input: unknown, _context: ToolUseContext): Promise<ToolResult> {
     const filter = (input ?? {}) as AgentsListFilter;
 
-    const agentTool = resolveAgentToolInstance();
+    const agentTool = getToolAccessPort().resolveAgentToolInstance();
     if (!agentTool) {
       logger.warn('agents_list 不可用：AgentTool 真身未就绪');
       return {
@@ -197,7 +197,10 @@ export class AgentsListTool extends BaseTool {
     }
 
     try {
-      const result = shapeAgentsList(agentTool.getActiveAgents(), filter);
+      const result = shapeAgentsList(
+        agentTool.getActiveAgents() as readonly AgentEntry[],
+        filter
+      );
       logger.info('agents_list', {
         total: result.total,
         filtered: result.filtered,

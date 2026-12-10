@@ -11,7 +11,7 @@
  */
 
 import { TtlCache } from '@openliri/kernel/spi/CacheService.js';
-import { ALL_MODEL_CONFIGS } from '@modules/ai';
+import { getAiModelCatalogPort } from '@openliri/infra/utils/aiContract/modelCatalog';
 import { priceManager } from './PriceManager';
 
 import { handleError } from '@openliri/infra/error/handleError';
@@ -153,11 +153,11 @@ export class ModelContextCache {
     }
   }
 
-  /** 从 ALL_MODEL_CONFIGS 发现所有模型上下文窗口 */
+  /** 从静态模型配置发现所有上下文窗口（实现经 AI 模型目录端口注入） */
   discoverFromModelConfigs(): number {
     let count = 0;
-    for (const [key, config] of Object.entries(ALL_MODEL_CONFIGS)) {
-      const modelName = config.firstParty || key;
+    for (const config of getAiModelCatalogPort().listModelConfigs()) {
+      const modelName = config.firstParty || config.key;
       if (!this.cache.has(modelName)) {
         this.set(
           modelName,

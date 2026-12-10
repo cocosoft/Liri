@@ -162,7 +162,10 @@ describe('task_goals：行级隔离', () => {
 describe('门禁：task_goals 的读写 SQL 不许漏 owner_key', () => {
   it('所有读写模板带 owner_key；表定义与单例都带归属结构', () => {
     const src = readFileSync(
-      new URL('../../src/tasks/goal/TaskGoalStore.ts', import.meta.url),
+      new URL(
+        '../../../packages/tasks/src/tasks/goal/TaskGoalStore.ts',
+        import.meta.url
+      ),
       'utf8'
     );
 

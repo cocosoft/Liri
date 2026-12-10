@@ -38,7 +38,10 @@ import { fileURLToPath } from 'node:url';
 import { ToolSidecarSupervisor } from '../../../src/tools/sidecar/ToolSidecarSupervisor';
 
 const MEDIA_SCRIPT = fileURLToPath(
-  new URL('../../../src/tools/sidecar/mediaSidecar.ts', import.meta.url)
+  new URL(
+    '../../../../packages/tool-runtime/src/tool-runtime/sidecar/mediaSidecar.ts',
+    import.meta.url
+  )
 );
 
 describe('S5 真实进程级：媒体侧车 spawn → 握手 → resize/analyze → stop', () => {

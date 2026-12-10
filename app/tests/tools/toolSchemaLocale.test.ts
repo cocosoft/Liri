@@ -71,7 +71,10 @@ describe('C-3b 工具 schema 的 locale 选择', () => {
 
   it('源码守卫：getToolSchemas 以 resolveConfiguredLanguage 优先、缓存兜底', () => {
     const source = readFileSync(
-      new URL('../../src/tools/ToolRegistry.ts', import.meta.url),
+      new URL(
+        '../../../packages/tool/src/tool/ToolRegistry.ts',
+        import.meta.url
+      ),
       'utf-8'
     );
     expect(source).toContain(

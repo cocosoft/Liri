@@ -13,8 +13,6 @@ import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
  */
 
 import { BaseTool } from '@openliri/tool-base';
-// 硬编码治理 B5-2㉛：UUID 形态判定收敛到 `@modules/core` 单一真源（原为 8 份副本）
-import { UUID_RE } from '@openliri/kernel';
 import type {
   ToolResult,
   ToolUseContext,
@@ -27,6 +25,7 @@ import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { RouteKey } from '@openliri/infra/utils/aiContract';
 import type { AIProvider } from '@openliri/infra/utils/aiContract';
 import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
+import { getAiModelCatalogPort } from '@openliri/infra/utils/aiContract/modelCatalog';
 import type { VideoGenerationResult } from '@openliri/infra/utils/aiContract';
 import { VideoGenerationRouter } from './VideoGenerationRouter';
 import { RegistryVideoProvider } from './providers/RegistryVideoProvider';
@@ -707,13 +706,7 @@ export class VideoGenerateTool extends BaseTool {
    */
   private async checkModelVideoCapability(modelId: string): Promise<boolean> {
     try {
-      const { modelPricingService } =
-        await import('@modules/ai/models/ModelPricingService.js');
-      await modelPricingService.initialize();
-      const allModels = await modelPricingService.getAllPricing();
-      const modelRecord = allModels.find(
-        (m) => m.modelId === modelId || m.id === modelId
-      );
+      const modelRecord = await getAiModelCatalogPort().getModelRecord(modelId);
       if (!modelRecord) return false;
       const caps = modelRecord.capabilities || [];
       return caps.some((c) =>
@@ -849,14 +842,8 @@ export class VideoGenerateTool extends BaseTool {
 
         // 2. 从 DB 匹配模型记录
         // model 可能是 UUID 或 modelId，需要同时按 id 和 modelId 匹配
-        const { modelPricingService } =
-          await import('@modules/ai/models/ModelPricingService.js');
-        await modelPricingService.initialize();
-        const allModels = await modelPricingService.getAllPricing();
-        const isUuid = UUID_RE.test(resolvedModel);
-        const modelRecord = allModels.find((m) =>
-          isUuid ? m.id === resolvedModel : m.modelId === resolvedModel
-        );
+        const modelRecord =
+          await getAiModelCatalogPort().getModelRecord(resolvedModel);
         if (!modelRecord) {
           throw new AppError(
             `模型 "${resolvedModel}" 未在 DB 中注册`,
@@ -882,15 +869,10 @@ export class VideoGenerateTool extends BaseTool {
         }
 
         // 4. 通过 ProviderSyncService 解析 registry ID
-        let providerRegistryId = modelRecord.providerId;
-        try {
-          const { getRegistryId } =
-            await import('@modules/ai/providers/ProviderSyncService.js');
-          const mapped = getRegistryId(modelRecord.providerId);
-          if (mapped) providerRegistryId = mapped;
-        } catch (err) {
-          /* 不可用时用原始值 */
-        }
+        const providerRegistryId =
+          getAiModelCatalogPort().resolveProviderRegistryId(
+            modelRecord.providerId
+          ) || modelRecord.providerId;
 
         // 5. 从 ProviderRegistry 获取 AIProvider 实例
         let aiProvider: AIProvider;

@@ -111,7 +111,9 @@ const IGNORE_PATH_FRAGMENTS = [
   // 模型名关键词分级/模型族判断（协议适配）
   'ai/models/ModelAliases.ts',
   'services/prompt/PromptAssembler.ts',
-  'tools/utils/toolSearch.ts',
+  // 2026-12-10（S5 期 5）：toolSearch 由 app/src/tools 下沉 packages/tool，
+  // 路径片段随之更新（判据不变：haiku 不支持 tool_reference 属模型能力分支）
+  'tool/utils/toolSearch.ts',
   'transports/OllamaTransport.ts',
   // 模型名子串匹配选择 prompt 指引（行为适配，与 parser/formatter 同类）
   'ai/prompts/ModelGuidance.ts',

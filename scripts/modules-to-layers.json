@@ -66,7 +66,7 @@
     "promptSuggestion": { "layer": "app", "description": "提示建议（消费 ai/chat）" },
     "subagent": { "layer": "app", "description": "子代理管理（工厂/通信/Teammate）" },
     "testing":  { "layer": "app", "description": "测试辅助（依赖面宽，故归 app 而非 infra）" },
-    "tool":     { "layer": "app", "description": "工具结果/作用域注册（与 tools 同域）" },
+    "tool":     { "layer": "app", "description": "工具注册表 / 统一执行入口 / 策略管道 / 工具结果与作用域注册（与 tools 同域；2026-12-10 S5 期 5 由 app/src/tools 整簇下沉 packages/tool）" },
     "tool-media": { "layer": "app", "description": "media 工具物理包（`packages/tool-media`，2026-11-21 P4 由 `tools/media` 迁出）：15 个纯对象 media 工具实现。模块生命周期（MediaModule）仍留 app，包内不触碰全局单例" },
     "media-generation": { "layer": "app", "description": "媒体生成参数归一化辅助（2026-12-08 由 `app/src/ai/media-generation` 迁入 `packages/tool-media/src/tool-media/media-generation`）：能力模型候选解析 / 参数归一化 / 失败归因消息。物理位于 tool-media 包内，逻辑归 app（仅依赖 infra）" },
     "tool-browser": { "layer": "app", "description": "browser 工具物理包（`packages/tool-browser`，2026-11-21 P4）：Playwright 驱动 + 输入/输出 schema + BrowserTool / BrowserVisionTool 工具类（P4 续迁入）。注册动作仍留 app" },

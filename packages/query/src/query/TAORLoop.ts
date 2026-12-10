@@ -12,6 +12,7 @@ import { configManager } from '@openliri/infra/config';
 // C1（2026-10-09）：taor id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { getLogger } from '@openliri/infra/monitoring';
+import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { recordTaorLoopRun } from './taor/loopRunReport.js';
 import { SpanStatusCode } from '@opentelemetry/api';
@@ -30,7 +31,7 @@ import {
   renderFragment,
   FRAGMENT_KIND_FIELD,
 } from '@modules/context-engine/fragments/ContextualFragment';
-import { resolveToolParamNames } from '@modules/tools';
+import { resolveToolParamNames } from '@openliri/tool/ToolRegistry';
 import {
   TokenBudgetController,
   TokenBudgetStatus,
@@ -546,9 +547,8 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       | undefined;
     if (!toolCalls || toolCalls.length === 0) {
       const content = (response.content as string) ?? '';
-      const { parserRegistry } =
-        await import('@modules/ai/parsers/ParserRegistry');
-      const parsed = parserRegistry.parseFallback(content);
+      // S5 期 4：解析器实现留 app，经 AI 运行时端口取用（未注册 ⇒ fail-closed）
+      const parsed = getAiRuntimePort().parseFallbackText(content);
       if (parsed.toolCalls && parsed.toolCalls.length > 0) {
         fallbackToolCalls = parsed.toolCalls.map((tc) => ({
           id: tc.id,

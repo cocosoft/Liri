@@ -19,6 +19,7 @@ const {
   default: aiService,
   providerRegistry,
   trackUsage,
+  parserRegistry,
 } = await import('@modules/ai');
 const { resolveModelRoute } =
   await import('@modules/ai/router/resolveModelRoute.js');
@@ -42,4 +43,111 @@ registerAiRuntimePort({
   providerRegistry,
   trackUsage: (raw, meta) => trackUsage(raw as never, meta as never),
   aiService,
+  parseFallbackText: (text) => {
+    const parsed = parserRegistry.parseFallback(text);
+    return { content: parsed.content, toolCalls: parsed.toolCalls ?? null };
+  },
 });
+
+// 2026-12-10（S5 期 3）：AI 模型目录端口（记录 / 能力 / 定价 / 任务映射）
+{
+  const { registerAiModelCatalogPort } =
+    await import('@openliri/infra/utils/aiContract/modelCatalog');
+  const { modelPricingService } =
+    await import('@modules/ai/models/ModelPricingService.js');
+  const { getRegistryId } =
+    await import('@modules/ai/providers/ProviderSyncService.js');
+  const { ModelRouter, ModelRegistry, ALL_MODEL_CONFIGS, getAIModelManager } =
+    await import('@modules/ai');
+  const toRecord = (r: {
+    id: string;
+    modelId: string;
+    providerId: string;
+    capabilities: string[];
+  }) => ({
+    id: r.id,
+    modelId: r.modelId,
+    providerId: r.providerId,
+    capabilities: r.capabilities ?? [],
+  });
+  registerAiModelCatalogPort({
+    listModelRecords: async () => {
+      await modelPricingService.initialize();
+      return (await modelPricingService.getAllPricing()).map(toRecord);
+    },
+    getModelRecord: async (idOrModelId) => {
+      await modelPricingService.initialize();
+      const record =
+        (await modelPricingService.getPricingById(idOrModelId)) ??
+        (await modelPricingService.getPricing(idOrModelId));
+      return record ? toRecord(record) : null;
+    },
+    resolveProviderRegistryId: (providerId) => getRegistryId(providerId),
+    getTaskModelMap: () =>
+      ModelRouter.getInstance().getTasks() as unknown as Record<string, string>,
+    resolveMappedModel: (task, providerType) =>
+      ModelRouter.getInstance().resolveMapped(task as never, providerType),
+    resolveTaskModel: async (task) =>
+      (await ModelRouter.getInstance().resolveAsync(task as never)) || null,
+    getModelCapabilities: (modelName) =>
+      ModelRegistry.getInstance().getModel(modelName)?.capabilities,
+    getModelPricing: (modelName) =>
+      ModelRegistry.getInstance().getModelPricing(modelName),
+    getModelPricingAsync: (modelName) =>
+      ModelRegistry.getInstance().getModelPricingAsync(modelName),
+    listModelConfigs: () =>
+      Object.entries(ALL_MODEL_CONFIGS).map(([key, c]) => ({
+        key,
+        firstParty: c.firstParty ?? '',
+        contextWindow: c.contextWindow,
+        maxOutputTokens: c.maxOutputTokens,
+      })),
+    getModelContextWindow: (modelName) =>
+      getAIModelManager().getContextWindow(modelName),
+  });
+}
+
+// 2026-12-10（S5 期 6）：SelfWake 服务端口（app 的 CG3 单例）
+{
+  const { registerSelfWakeServiceProvider } =
+    await import('@openliri/tasks/selfWakeServicePort');
+  const { getCg3SelfWakeService } = await import('@modules/tasks/Cg3Bootstrap');
+  registerSelfWakeServiceProvider(() => getCg3SelfWakeService());
+}
+
+// 2026-12-10（S5 期 7）：Chat 支撑能力端口（todo / 代答 / demand 记账 / 思考标签 / yield 结算）
+{
+  const { registerChatSupportPort } =
+    await import('@openliri/service/ports/chatSupportPort');
+  const { extractTodoData } = await import('@modules/chat/services/ChatHelper');
+  const { autoAnswerUnattended, noteDemandAsk } =
+    await import('@modules/chat/interactionAutoApprove');
+  const { stripThinkResponseTags } =
+    await import('@modules/chat/services/context/thinkTags');
+  const { getSettlementOutbox } =
+    await import('@modules/chat/yield/SettlementOutbox');
+  const { notifyYieldSettled } =
+    await import('@modules/chat/yield/YieldSettlementBridge');
+  registerChatSupportPort({
+    extractTodoData: (toolResult) => extractTodoData(toolResult as never),
+    autoAnswerUnattended: (tool, call, session, isRecovery) =>
+      autoAnswerUnattended(tool, call, session, isRecovery),
+    noteDemandAsk: (session) => noteDemandAsk(session),
+    stripThinkResponseTags: (content) => stripThinkResponseTags(content),
+    getSettlementOutbox: () => getSettlementOutbox(),
+    notifyYieldSettled: (signal) => notifyYieldSettled(signal),
+  });
+}
+
+// 2026-12-10（S5 期 4）：工具接入端口（AgentTool 真身解析）
+{
+  const { registerToolAccessPort } =
+    await import('@openliri/infra/utils/toolContract/toolAccessPort');
+  const { resolveAgentToolInstance } =
+    await import('@modules/tools/utils/resolveAgentToolInstance');
+  const { getToolCategory } = await import('@modules/tools/toolCategories');
+  registerToolAccessPort({
+    resolveAgentToolInstance: () => resolveAgentToolInstance(),
+    getToolCategory: (toolName) => getToolCategory(toolName),
+  });
+}

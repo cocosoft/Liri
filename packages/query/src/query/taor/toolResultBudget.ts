@@ -14,7 +14,7 @@
  * **行为边界**：未超限结果**零改动**（`prepareToolResultsForContext` 内部提前返回，
  * 本模块写回时以引用是否变化为准，不产生新对象）。
  */
-import { prepareToolResultsForContext } from '@modules/tools';
+import { prepareToolResultsForContext } from '@openliri/tool/services/ToolResultPersister';
 import type { RawToolResult, ToolCallEntry } from '../ReActLoop.js';
 
 /** chat 域结果形态（与 `ToolResultPersister.ChatDomainToolResult` 同构） */

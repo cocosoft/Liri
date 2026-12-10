@@ -49,7 +49,8 @@ const SOURCE_ROOTS = resolveSourceRoots(REPO);
 
 /** 允许"创建注册表"的文件 + **理由**（其余一律视为第二注册表 ⇒ 漂移）；键 = `<根名>:<根内相对路径>` */
 const ALLOWED: Record<string, string> = {
-  'app:tools/ToolRegistry.ts':
+  // 2026-12-10（S5 期 5）：ToolRegistry 整簇下沉 packages/tool ⇒ 扫描根名由 `app` 变为 `tool`
+  'tool:tool/ToolRegistry.ts':
     '唯一单例工厂（`getToolRegistry()` 内部 + `createToolRegistry()` 工厂）',
 };
 

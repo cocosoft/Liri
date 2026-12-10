@@ -1,23 +1,2 @@
-/**
- * 默认工具策略
- * 允许所有工具使用（向后兼容）
- */
-
-import type { Tool } from '../types/Tool';
-import type { ToolPolicy, PolicyContext, PolicyResult } from './ToolPolicy';
-import { allowResult } from './ToolPolicy';
-
-export class DefaultToolPolicy implements ToolPolicy {
-  readonly name = 'DefaultToolPolicy';
-
-  evaluate(_tool: Tool, _context: PolicyContext): PolicyResult {
-    void _tool;
-    void _context;
-    return allowResult(this.name);
-  }
-
-  evaluateBatch(tools: Tool[], _context: PolicyContext): PolicyResult[] {
-    void _context;
-    return tools.map(() => allowResult(this.name));
-  }
-}
+/** 2026-12-10（S5 期 5）—— 原址转发。实现已下沉 `@openliri/tool/policy/DefaultToolPolicy`。 */
+export * from '@openliri/tool/policy/DefaultToolPolicy';

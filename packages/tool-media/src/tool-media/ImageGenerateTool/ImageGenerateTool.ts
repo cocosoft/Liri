@@ -23,8 +23,6 @@ import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error/handleError';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { BaseTool } from '@openliri/tool-base';
-// 硬编码治理 B5-2㉛：UUID 形态判定收敛到 `@modules/core` 单一真源（原为 8 份副本）
-import { UUID_RE } from '@openliri/kernel';
 import type {
   ToolResult,
   ToolUseContext,
@@ -33,6 +31,7 @@ import type {
 import type { AIProvider } from '@openliri/infra/utils/aiContract';
 import { RouteKey } from '@openliri/infra/utils/aiContract';
 import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
+import { getAiModelCatalogPort } from '@openliri/infra/utils/aiContract/modelCatalog';
 import { imageSanitizationPolicy } from '@openliri/infra/security';
 import { resolveOutputDir } from '@openliri/infra/environment';
 import { registerGeneratedMedia } from '@openliri/service/services/file/registerMediaFile';
@@ -498,14 +497,8 @@ export class ImageGenerateTool extends BaseTool {
           );
         }
 
-        const { modelPricingService } =
-          await import('@modules/ai/models/ModelPricingService.js');
-        await modelPricingService.initialize();
-        const allModels = await modelPricingService.getAllPricing();
-        const isUuid = UUID_RE.test(resolvedModel);
-        const modelRecord = allModels.find((m) =>
-          isUuid ? m.id === resolvedModel : m.modelId === resolvedModel
-        );
+        const modelRecord =
+          await getAiModelCatalogPort().getModelRecord(resolvedModel);
         if (!modelRecord) {
           throw new AppError(
             `模型 "${resolvedModel}" 未在 DB 中注册`,
@@ -515,15 +508,10 @@ export class ImageGenerateTool extends BaseTool {
           );
         }
 
-        let providerRegistryId = modelRecord.providerId;
-        try {
-          const { getRegistryId } =
-            await import('@modules/ai/providers/ProviderSyncService.js');
-          const mapped = getRegistryId(modelRecord.providerId);
-          if (mapped) providerRegistryId = mapped;
-        } catch (err) {
-          /* 不可用时用原始值 */
-        }
+        const providerRegistryId =
+          getAiModelCatalogPort().resolveProviderRegistryId(
+            modelRecord.providerId
+          ) || modelRecord.providerId;
 
         let aiProvider: AIProvider;
         try {

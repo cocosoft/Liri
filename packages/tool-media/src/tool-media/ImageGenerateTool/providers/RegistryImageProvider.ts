@@ -13,6 +13,7 @@ import type {
   ImageGenerationResult,
 } from '@openliri/infra/utils/aiContract';
 import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
+import { getAiModelCatalogPort } from '@openliri/infra/utils/aiContract/modelCatalog';
 import type { ImageGenerationProvider, CostEstimate } from '../types';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
@@ -56,10 +57,8 @@ export class RegistryImageProvider implements ImageGenerationProvider {
         params.model ||
         (await getAiRuntimePort().resolveModelRoute(RouteKey.IMAGE_GENERATE));
       if (modelName) {
-        const { ModelRegistry } =
-          await import('@modules/ai/models/ModelRegistry');
-        const registry = ModelRegistry.getInstance();
-        const pricing = await registry.getModelPricingAsync(modelName);
+        const pricing =
+          await getAiModelCatalogPort().getModelPricingAsync(modelName);
         if (pricing) {
           const estimatedUsd =
             Math.round((pricing.inputPer1M / 1_000_000) * 1000 * n) / 1000;

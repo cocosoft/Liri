@@ -1,30 +1,8 @@
 {
   "version": 1,
   "note": "packages 独立性门禁基线：file → 指向 app/src 的 import 次数；只减不增。",
-  "files": {
-    "packages/governance/src/governance/managers/GovernanceManager.ts": 2,
-    "packages/query/src/query/ChatManagerTAORAdapter.ts": 2,
-    "packages/query/src/query/deps.ts": 1,
-    "packages/query/src/query/taor/toolResultBudget.ts": 1,
-    "packages/query/src/query/TAORLoop.ts": 2,
-    "packages/tokenBudget/src/tokenBudget/ModelContextCache.ts": 1,
-    "packages/tokenBudget/src/tokenBudget/PriceManager.ts": 1,
-    "packages/tool-agent/src/tool-agent/AgentsListTool/AgentsListTool.ts": 1,
-    "packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts": 7,
-    "packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts": 1,
-    "packages/tool-agent/src/tool-agent/AgentTool/swarmPath.ts": 2,
-    "packages/tool-agent/src/tool-agent/SkillTool/SkillTool.ts": 1,
-    "packages/tool-code/src/tool-code/CodeRunner/CodeRunnerTool.ts": 1,
-    "packages/tool-media/src/tool-media/ImageAnalysisTool.ts": 7,
-    "packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerateTool.ts": 2,
-    "packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerationRouter.ts": 2,
-    "packages/tool-media/src/tool-media/ImageGenerateTool/ImageInputRouter.ts": 2,
-    "packages/tool-media/src/tool-media/ImageGenerateTool/providers/RegistryImageProvider.ts": 1,
-    "packages/tool-media/src/tool-media/ImageSvgTool.ts": 3,
-    "packages/tool-media/src/tool-media/VideoGenerateTool/VideoGenerateTool.ts": 3,
-    "packages/tool-task/src/tool-task/SelfWakeTool/SelfWakeTool.ts": 1
-  },
-  "total": 44,
-  "reason": "S5 期 1：Agent 运行时（含策展/生命周期）下沉 packages/agent，tool-agent 与 query 改指包入口（51 → 44）",
-  "generatedAt": "2026-12-10T04:57:30.674Z"
+  "files": {},
+  "total": 0,
+  "reason": "S5 期 7：Chat 支撑能力（todo 提取 / 代答 / demand 记账 / 思考标签 / yield 结算台账与投递）经 service/ports/chatSupportPort 注入；ChatManager 类型改用 QueryEngine 最小接口（4 → 0，packages 对 app/src 的反向依赖清零）",
+  "generatedAt": "2026-12-10T12:59:39.666Z"
 }

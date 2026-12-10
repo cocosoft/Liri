@@ -1,6 +1,6 @@
 {
   "note": "工具执行入口台账（P0，2026-11-22；G6 取证完成 2026-11-22）。凡 `scanRoots` 覆盖范围内出现 `tool.execute(` 或 `xxxTool.execute(` 的文件都必须在此登记；新增文件或出现次数变化 ⇒ lint:tool-governance 失败。status：centralized=位于统一执行链（ToolRegistry / ToolExecutor / ToolManager）；authorized=本处显式调用授权函数；caller-authorized=本处不授权、由调用方在 execute 前完成授权（authorizedBy 写明调用方与函数）；scoped-readonly=只调用固定只读工具；unreachable=静态取证无生产调用方（note 写明证据，接入前必须补授权）；needs-review=尚未取证。",
-  "scanRoots": ["src", "../packages/agent/src", "../packages/tool-task/src", "../packages/tool-agent/src", "../packages/office/src", "../packages/plugins/src", "../packages/mcp/src"],
+  "scanRoots": ["src", "../packages/tool/src", "../packages/agent/src", "../packages/tool-task/src", "../packages/tool-agent/src", "../packages/office/src", "../packages/plugins/src", "../packages/mcp/src"],
   "entries": [
     {
       "file": "src/plugins/bundled/MediaPlugin.ts",
@@ -23,11 +23,11 @@
       "note": "F25：懒加载包装器把 execute 委托给真身；本身不构成独立入口。"
     },
     {
-      "file": "src/tools/ToolRegistry.ts",
+      "file": "../packages/tool/src/tool/ToolRegistry.ts",
       "status": "centralized",
       "authorizedBy": "ToolRegistry.executeTool（策略管道 + 调用方权限闸）",
       "occurrences": 1,
-      "note": "统一执行入口；权限判定在调用方（ToolExecutionService permissionGate / ToolManager authorizeToolCall）完成后才到达此处。"
+      "note": "统一执行入口；权限判定在调用方（ToolExecutionService permissionGate / ToolManager authorizeToolCall）完成后才到达此处。2026-12-10（S5 期 5）：由 app/src/tools 下沉 packages/tool。"
     },
     {
       "file": "src/tools/ToolExecutor.ts",

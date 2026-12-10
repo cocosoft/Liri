@@ -1503,7 +1503,9 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     );
     // 规范出口（R03-002）：经 core barrel 导出
     expect(readKernel('index.ts')).toContain("export * from './ids';");
-    // 7 个消费文件：不再有本地 `const UUID_RE` / 内联正则，一律引用真源
+    // 4 个消费文件：不再有本地 `const UUID_RE` / 内联正则，一律引用真源
+    // （2026-12-10 S5 期 4：tool-media 三个媒体工具改经 AiModelCatalog 端口按 UUID/modelId
+    //   取模型记录，不再直接判定 UUID 形态 ⇒ 从本清单移除）
     const consumers = [
       'src/ai/models/orphanModels.ts',
       // 2026-12-06（Phase 0）：UUID→model_id 解析收敛到 `resolveModelIdentifier`，
@@ -1511,9 +1513,6 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
       'src/ai/models/resolveModelIdentifier.ts',
       'src/ai/modelRouter.ts',
       'src/session/key/LegacyKeyAdapter.ts',
-      '../packages/tool-media/src/tool-media/VideoGenerateTool/VideoGenerateTool.ts',
-      '../packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerationRouter.ts',
-      '../packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerateTool.ts',
     ];
     for (const rel of consumers) {
       const src = read(rel);
@@ -1568,13 +1567,17 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
   test('B5-2㉞：`DEFAULT_REQUEST_TIMEOUT_MS` ×2 已按域消歧（同值异域，取值一字未改）', () => {
     // 2 处同名均 30s 请求超时但属独立域：JsonRpcBridge（AI Python JSON-RPC 桥）/ LspSidecarConnection（LSP 侧车）
     // 注：lspConnection 受用户 2026-10-13 裁定 A 约束（不引用 tools/lsp/**）⇒ 不可合一到 LSPClient 真源，只能按域改名
-    const bridge = read('src/ai/python/JsonRpcBridge.ts');
+    const bridge = read(
+      '../packages/tool-runtime/src/tool-runtime/python/JsonRpcBridge.ts'
+    );
     expect(bridge).not.toMatch(
       /(^|[^_A-Za-z])const DEFAULT_REQUEST_TIMEOUT_MS\s*=/
     );
     expect(bridge).toContain('const JSON_RPC_REQUEST_TIMEOUT_MS = 30000;');
     expect(bridge).toContain('requestTimeoutMs: JSON_RPC_REQUEST_TIMEOUT_MS,');
-    const conn = read('src/tools/sidecar/lspConnection.ts');
+    const conn = read(
+      '../packages/tool-runtime/src/tool-runtime/sidecar/lspConnection.ts'
+    );
     expect(conn).not.toMatch(
       /(^|[^_A-Za-z])const DEFAULT_REQUEST_TIMEOUT_MS\s*=/
     );

@@ -417,7 +417,10 @@ describe('工具侧车监督器：打包面（spec §13.5）', () => {
 
   it('默认脚本路径（同目录 lspSidecar.ts）在源码树内存在 ⇒ 不被该守卫误伤', () => {
     const script = fileURLToPath(
-      new URL('../../../src/tools/sidecar/lspSidecar.ts', import.meta.url)
+      new URL(
+        '../../../../packages/tool-runtime/src/tool-runtime/sidecar/lspSidecar.ts',
+        import.meta.url
+      )
     );
     expect(existsSync(script)).toBe(true);
   });

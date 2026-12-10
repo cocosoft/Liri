@@ -14,6 +14,8 @@
       "@modules/query/*": ["../query/src/query/*"],
       "@openliri/tool-runtime": ["../tool-runtime/src/tool-runtime/index.ts"],
       "@openliri/tool-runtime/*": ["../tool-runtime/src/tool-runtime/*"],
+      "@openliri/tool-base": ["../tool-base/src/tool-base/index.ts"],
+      "@openliri/tool-base/*": ["../tool-base/src/tool-base/*"],
       "@openliri/tool-agent": ["../tool-agent/src/tool-agent/index.ts"],
       "@openliri/tool-agent/*": ["../tool-agent/src/tool-agent/*"],
       "@shared/*": ["../../shared/*"]

@@ -6,13 +6,12 @@
  */
 
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
-// 硬编码治理 B5-2㉛：UUID 形态判定收敛到 `@modules/core` 单一真源（原为 8 份副本）
-import { UUID_RE } from '@openliri/kernel';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error/handleError';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { RouteKey } from '@openliri/infra/utils/aiContract';
 import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
+import { getAiModelCatalogPort } from '@openliri/infra/utils/aiContract/modelCatalog';
 import type {
   ImageGenerationParams,
   ImageGenerationResult,
@@ -179,15 +178,8 @@ export class ImageGenerationRouter {
     let matchedProvider: ImageGenerationProvider | null = null;
     if (resolvedModel && providers.length > 0) {
       try {
-        const { modelPricingService } =
-          await import('@modules/ai/models/ModelPricingService.js');
-        await modelPricingService.initialize();
-        const allModels = await modelPricingService.getAllPricing();
-
-        const isUuid = UUID_RE.test(resolvedModel);
-        const modelRecord = allModels.find((m) =>
-          isUuid ? m.id === resolvedModel : m.modelId === resolvedModel
-        );
+        const modelRecord =
+          await getAiModelCatalogPort().getModelRecord(resolvedModel);
 
         if (modelRecord?.providerId) {
           matchedProvider =
@@ -226,15 +218,8 @@ export class ImageGenerationRouter {
 
       if (resolvedModel) {
         try {
-          const { modelPricingService } =
-            await import('@modules/ai/models/ModelPricingService.js');
-          await modelPricingService.initialize();
-          const allModels = await modelPricingService.getAllPricing();
-
-          const isUuid = UUID_RE.test(resolvedModel);
-          const modelRecord = allModels.find((m) =>
-            isUuid ? m.id === resolvedModel : m.modelId === resolvedModel
-          );
+          const modelRecord =
+            await getAiModelCatalogPort().getModelRecord(resolvedModel);
 
           if (modelRecord) {
             actualModelName = modelRecord.modelId;

@@ -24,17 +24,12 @@ import { createTAORLoopDeps } from './TAORLoop.js';
 import { CascadeAbortManager } from './CascadeAbortManager.js';
 import type { ToolCallEventDetail } from '@modules/session/types/message.js';
 import type { QuestionData, QuestionOption } from '@shared/types/chat-stream';
-import {
-  extractTodoData,
-  autoAnswerUnattended,
-  noteDemandAsk,
-  stripThinkResponseTags,
-} from '@modules/chat';
+import { getChatSupportPort } from '@openliri/service/ports/chatSupportPort';
 import { withDeadline } from '@openliri/infra/utils/withDeadline';
 import { PENDING_INTERACTION_TTL_MS } from '@openliri/infra/constants';
 // 2026-11-07（方案 §13）：tool_search 命中后把工具定义补进本轮（TAOR/batch 路径）
 import { expandToolDefinitionsWithDiscovered } from '@modules/tool/discoveredTools';
-import { getToolRegistry } from '@modules/tools';
+import { getToolRegistry } from '@openliri/tool/ToolRegistry';
 import {
   createPendingInteractionEntry,
   hasActivePendingInteraction,
@@ -273,7 +268,7 @@ export function createChatManagerTAORDeps(
         typeof msg.content === 'string'
           ? msg.content
           : JSON.stringify(msg.content ?? '');
-      return `assistant||${stripThinkResponseTags(raw).trim()}`;
+      return `assistant||${getChatSupportPort().stripThinkResponseTags(raw).trim()}`;
     }
     // 2026-12-03：工具结果按 `tool_call_id` 归并 —— 持久化侧可能因限额改写正文
     //（spill 到 tool-results 文件），按内容取指纹会把同一结果误判为新消息。
@@ -486,7 +481,7 @@ export function createChatManagerTAORDeps(
         // U-02（2026-10-20）：无人值守下由 helper 注入答复并记审计 ⇒ 跳过挂起；普通路径不变
         // B7（2026-11-09，设计稿 §5-4）：demand 会话问询预算已用尽 ⇒ 同路代答（最多问 1 次）
         if (
-          !autoAnswerUnattended(toolObj, tc, session) &&
+          !getChatSupportPort().autoAnswerUnattended(toolObj, tc, session) &&
           toolObj?.requiresUserInteraction?.()
         ) {
           // 同轮多提问防护（对齐 ReActToolLoop）：Map 单槽不静默覆盖。
@@ -510,7 +505,7 @@ export function createChatManagerTAORDeps(
           const args = tc.arguments as Record<string, unknown>;
           const questionId = `q_${Date.now()}_${(tc.id || '').slice(0, 8)}`;
           // B7：demand 会话唯一的一次问询在此记账（此后的问询由上面的 helper 代答）
-          noteDemandAsk(session);
+          getChatSupportPort().noteDemandAsk(session);
           const questionData: QuestionData = {
             questionId,
             question: String(args.question ?? ''),
@@ -699,7 +694,7 @@ export function createChatManagerTAORDeps(
           // assistant/todo 事件（对齐流式路径 streamMessageFlow getPendingTodos 落盘）。
           // 此前非流式 sendMessage 的 TAORLoop 从不提取 todo → 前端 TaskCard 永不更新；
           // 事件是任务卡回放的唯一事实来源（deriveConversationBlocks），落盘即可回放。
-          const todoData = extractTodoData(toolResult);
+          const todoData = getChatSupportPort().extractTodoData(toolResult);
           if (todoData) {
             try {
               const tailSeq = ctx.getStreamTailSeq
@@ -798,7 +793,9 @@ export function createChatManagerTAORDeps(
         if (msg.role === 'assistant') {
           // 2026-11-09：可见正文里的内联思考（`<think>`）不得作为 assistant 正文落盘 ——
           // 回放时等于给模型示范"上一轮只输出思考"（流式 / ReAct 路径本就先清洗）。
-          const visible = stripThinkResponseTags(msg.content ?? '').trim();
+          const visible = getChatSupportPort()
+            .stripThinkResponseTags(msg.content ?? '')
+            .trim();
           const hasDeclarations = (msg.tool_calls?.length ?? 0) > 0;
           // 2026-11-09：**空正文 + tool_calls** 的声明也必须落盘 —— 否则其工具结果在历史里
           // 无主，回放时被 `MessageProjector` 剥离，模型实际看不到这些工具输出。

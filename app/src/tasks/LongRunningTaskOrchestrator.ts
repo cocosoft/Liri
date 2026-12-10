@@ -254,6 +254,8 @@ export class LongRunningTaskOrchestrator {
   private _sessionId: string | null = null;
   /** P2（§3.3）：任务启动时采样的策略快照（随 checkpoint 落盘；恢复时重放） */
   private _policySnapshot?: TaskPolicySnapshot;
+  /** P3：外层循环的 loop_key（阶段链 taskId）；仅内层 PDCA 由调用方显式设置 */
+  private _parentLoopKey?: string;
   /** B2：是否来自 demand（许愿式）会话（只影响 PLAN 阶段的验收标准前置校验） */
   private _demand = false;
   /** S2（2026-08-13）：TAORLoop 步骤 token 累计（goal_metrics stage 行数据源） */
@@ -503,12 +505,23 @@ export class LongRunningTaskOrchestrator {
       stopReason,
       pdcaPhase: this.phase,
       sessionId: this._sessionId ?? undefined,
+      ...(this._parentLoopKey ? { parentLoopKey: this._parentLoopKey } : {}),
       policyVersion: this._policySnapshot?.commandPolicyVersion,
       startedAt: this._startedAt,
     });
   }
   getTaskId(): string {
     return this.taskId;
+  }
+
+  /**
+   * P3：登记外层循环的 loop_key（阶段链 taskId）。
+   *
+   * 由 StageOrchestrator 的两个阶段执行器在 `runFullPdca` 之前显式调用；
+   * 不注入运行上下文（隐式状态跨定时器 / 子代理不可靠）。
+   */
+  setParentLoopKey(parentLoopKey: string | undefined): void {
+    this._parentLoopKey = parentLoopKey;
   }
 
   /** P0(M2)：编排状态落盘（实现见 `lro/checkpointPersist`） */

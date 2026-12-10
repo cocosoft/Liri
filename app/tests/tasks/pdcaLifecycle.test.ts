@@ -34,6 +34,34 @@ afterEach(() => {
 });
 
 describe('recordPdcaLifecycle', () => {
+  it('内层 PDCA 可带外层 loop_key（P3 父子关联），未传则不写', async () => {
+    installFakeStore();
+    recordPdcaLifecycle({
+      taskId: 'stage-1:requirement',
+      lifecycle: new LifecycleTracker(),
+      phase: 'finalized',
+      status: TaskStatus.COMPLETED,
+      pdcaPhase: 'execute',
+      parentLoopKey: 'stage-1',
+      startedAt: Date.now(),
+    });
+    recordPdcaLifecycle({
+      taskId: 'plan-1',
+      lifecycle: new LifecycleTracker(),
+      phase: 'finalized',
+      status: TaskStatus.COMPLETED,
+      pdcaPhase: 'execute',
+      startedAt: Date.now(),
+    });
+    await Promise.resolve();
+
+    expect(records[0]).toMatchObject({
+      loopKey: 'stage-1:requirement',
+      parentLoopKey: 'stage-1',
+    });
+    expect(records[1]).not.toHaveProperty('parentLoopKey');
+  });
+
   it('finalized + completed ⇒ 落 loop_runs，角色由 PDCA 阶段派生', async () => {
     installFakeStore();
     const lifecycle = new LifecycleTracker();

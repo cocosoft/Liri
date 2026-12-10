@@ -129,6 +129,13 @@ export interface LoopRunInput {
   loopType: LoopType;
   /** 循环实例键（cron jobId / taskId / sessionId；可空） */
   loopKey?: string;
+  /**
+   * 外层循环的 `loopKey`（P3，显式传）。
+   *
+   * 语义：`parent_id` 存的是**父循环的 loop_key**（不是父行主键 —— loop_key 可多次运行）；
+   * 由内层调用方在自己确知外层身份时显式传入，不做运行上下文注入（隐式状态不可测）。
+   */
+  parentLoopKey?: string;
   sessionId?: string;
   /** 本次运行的角色（PDCA 阶段角色 / 未来 cron 角色） */
   roleId?: string;
@@ -150,12 +157,17 @@ export interface LoopRunInput {
   metadata?: Record<string, unknown>;
 }
 
-export interface LoopRunRow extends Omit<LoopRunInput, 'loopType'> {
+export interface LoopRunRow extends Omit<
+  LoopRunInput,
+  'loopType' | 'parentLoopKey'
+> {
   /**
    * 读侧容忍历史值：库内可能留有 `LoopType` 收紧前写入的未登记类型
    * （写侧是 `LoopType` + `resolveLoopType()` fail-fast，读侧不因历史行报错）。
    */
   loopType: string;
+  /** 外层循环的 `loop_key`（P3；历史行无此列 ⇒ 省略） */
+  parentId?: string;
   id: string;
   status: LoopRunStatus;
 }
@@ -323,12 +335,38 @@ export async function backfillPausedStatus(db: Database): Promise<number> {
   });
 }
 
+/**
+ * P3-1（2026-12-10）：旧库补列 `parent_id`（幂等）。
+ *
+ * `CREATE TABLE IF NOT EXISTS` 不会给已存在的表加列 ⇒ 先 `PRAGMA table_info` 探测，
+ * 缺列才 `ALTER TABLE ... ADD COLUMN`（SQLite 只允许新增可空列，符合「只增列」红线）。
+ */
+async function ensureParentIdColumn(db: Database): Promise<void> {
+  const columns = await new Promise<Array<{ name: string }>>(
+    (resolve, reject) => {
+      db.all(
+        `PRAGMA table_info(${LOOP_RUNS_TABLE})`,
+        (err: Error | null, rows: Array<{ name: string }>) =>
+          err ? reject(err) : resolve(rows ?? [])
+      );
+    }
+  );
+  if (columns.some((column) => column.name === 'parent_id')) return;
+  await new Promise<void>((resolve, reject) => {
+    db.run(
+      `ALTER TABLE ${LOOP_RUNS_TABLE} ADD COLUMN parent_id TEXT`,
+      (err: Error | null) => (err ? reject(err) : resolve())
+    );
+  });
+}
+
 /** 本模块表结构（域前缀，避免同名 DDL 常量被判重） */
 const LOOP_RUNS_DDL = [
   `CREATE TABLE IF NOT EXISTS ${LOOP_RUNS_TABLE} (
     id             TEXT PRIMARY KEY,
     loop_type      TEXT NOT NULL,
     loop_key       TEXT,
+    parent_id      TEXT,
     session_id     TEXT,
     role_id        TEXT,
     status         TEXT NOT NULL,
@@ -350,6 +388,7 @@ interface LoopRunRawRow {
   id: string;
   loop_type: string;
   loop_key: string | null;
+  parent_id: string | null;
   session_id: string | null;
   role_id: string | null;
   status: string;
@@ -378,6 +417,7 @@ function toRow(raw: LoopRunRawRow): LoopRunRow {
     id: raw.id,
     loopType: raw.loop_type,
     ...(raw.loop_key ? { loopKey: raw.loop_key } : {}),
+    ...(raw.parent_id ? { parentId: raw.parent_id } : {}),
     ...(raw.session_id ? { sessionId: raw.session_id } : {}),
     ...(raw.role_id ? { roleId: raw.role_id } : {}),
     status: raw.status as LoopRunStatus,
@@ -422,6 +462,8 @@ export class LoopRunStore {
         );
       });
     }
+    // P3-1：旧库补 parent_id 列（幂等）
+    await ensureParentIdColumn(this.db!);
     // P2-3：历史行回填（幂等；无命中不写日志）
     const backfilled = await backfillPausedStatus(this.db!);
     if (backfilled > 0) {
@@ -449,13 +491,15 @@ export class LoopRunStore {
       await new Promise<void>((resolve, reject) => {
         this.db!.run(
           `INSERT INTO ${LOOP_RUNS_TABLE}
-             (id, loop_type, loop_key, session_id, role_id, status, stop_reason,
-              trigger_kind, policy_version, retries, started_at, ended_at, metadata_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             (id, loop_type, loop_key, parent_id, session_id, role_id, status,
+              stop_reason, trigger_kind, policy_version, retries, started_at,
+              ended_at, metadata_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             randomUUID(),
             input.loopType,
             input.loopKey ?? null,
+            input.parentLoopKey ?? null,
             input.sessionId ?? null,
             input.roleId ?? null,
             status,

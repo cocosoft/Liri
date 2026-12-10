@@ -8,13 +8,13 @@
  * 当原生库不可用时自动降级为TypeScript模式匹配
  */
 
-import { checkBashAllowlist } from './BashAllowlistMatcher';
+import { checkBashAllowlist } from "./BashAllowlistMatcher";
 import {
   checkCompoundReadOnly,
   type CompoundReadOnlyVerdict,
-} from './compoundReadOnly';
+} from "./compoundReadOnly";
 // P3-2/T2b（2026-11-16）：先剥壳再判定（`bash -lc` / `sh -c` / `cmd /c` / `env`）
-import { unwrapShellCommand } from './shellUnwrap';
+import { unwrapShellCommand } from "./shellUnwrap";
 
 /** 剥壳递归上限（`env bash -lc "…"` 这类双层已足够；再深一律按原判） */
 const MAX_SHELL_UNWRAP_DEPTH = 2;
@@ -59,7 +59,7 @@ export function hasUnquotedSemicolon(command: string): boolean {
     const ch = command[i];
     if (quote) {
       // 双引号内的 `\"` 是转义，不结束引号（cmd/POSIX 共有约定）
-      if (ch === '\\' && quote === '"') {
+      if (ch === "\\" && quote === '"') {
         i += 1;
         continue;
       }
@@ -70,7 +70,7 @@ export function hasUnquotedSemicolon(command: string): boolean {
       quote = ch;
       continue;
     }
-    if (ch === ';') return true;
+    if (ch === ";") return true;
   }
   return false;
 }
@@ -81,7 +81,7 @@ export function hasUnquotedSemicolon(command: string): boolean {
  * 注入会**清空**上一次的解析结果与降级状态，避免沿用旧句柄。
  */
 export function setNativeBashAnalyzerLoader(
-  loader: (() => ((command: string) => object | null) | null) | null
+  loader: (() => ((command: string) => object | null) | null) | null,
 ): void {
   nativeAnalyzerLoader = loader;
   nativeAnalyzeSave = undefined;
@@ -94,15 +94,15 @@ function lazyInitNative() {
       nativeAnalyzeSave = null;
       nativeLoadFailed = true;
       nativeDegraded = true;
-      nativeDegradeReason = '未注入原生分析器（app 启动期未接线）';
-      logger.warn('Rust原生安全分析器不可用，降级为TypeScript分析', {
+      nativeDegradeReason = "未注入原生分析器（app 启动期未接线）";
+      logger.warn("Rust原生安全分析器不可用，降级为TypeScript分析", {
         reason: nativeDegradeReason,
       });
       return nativeAnalyzeSave;
     }
     try {
       const analyze = nativeAnalyzerLoader();
-      if (typeof analyze === 'function') {
+      if (typeof analyze === "function") {
         nativeAnalyzeSave = (command) => {
           try {
             return analyze(command);
@@ -117,8 +117,8 @@ function lazyInitNative() {
         nativeAnalyzeSave = null;
         nativeLoadFailed = true;
         nativeDegraded = true;
-        nativeDegradeReason = '原生模块导出缺少 analyzeBashCommand 函数';
-        logger.warn('Rust原生安全分析器不可用，降级为TypeScript分析', {
+        nativeDegradeReason = "原生模块导出缺少 analyzeBashCommand 函数";
+        logger.warn("Rust原生安全分析器不可用，降级为TypeScript分析", {
           reason: nativeDegradeReason,
         });
       }
@@ -126,8 +126,8 @@ function lazyInitNative() {
       nativeAnalyzeSave = null;
       nativeLoadFailed = true;
       nativeDegraded = true;
-      nativeDegradeReason = '原生模块加载失败';
-      logger.warn('Rust原生安全分析器不可用，降级为TypeScript分析', {
+      nativeDegradeReason = "原生模块加载失败";
+      logger.warn("Rust原生安全分析器不可用，降级为TypeScript分析", {
         reason: nativeDegradeReason,
       });
     }
@@ -150,7 +150,7 @@ export function getBashAnalyzerStats(): {
   degradeReason: string | null;
 } {
   return {
-    nativeLoaded: typeof nativeAnalyzeSave === 'function',
+    nativeLoaded: typeof nativeAnalyzeSave === "function",
     nativeLoadFailed,
     nativeCallCount,
     tsFallbackCount,
@@ -175,7 +175,7 @@ import type {
   SecurityCheckContext,
   SecurityBehavior,
   RiskLevel,
-} from './types';
+} from "./types";
 import {
   DANGEROUS_COMMAND_PATTERNS,
   DANGEROUS_BASE_COMMANDS,
@@ -186,34 +186,34 @@ import {
   ZSH_DANGEROUS_COMMANDS,
   PRIVILEGE_ESCALATION_COMMANDS,
   SPECIAL_CHAR_PATTERNS,
-} from './patterns';
+} from "./patterns";
 // P2-3（2026-11-03）：快速只读命令清单收敛到 `security/readOnlyCommands.ts`（单一来源）
 // P0（2026-11-22）：只读命令的「参数级禁区」同一来源（主链 / 复合 / auto 档共用）
 import {
   BASH_QUICK_READ_ONLY_COMMANDS,
   findReadonlyArgViolation,
-} from './readOnlyCommands';
-import { parseCommand, type IParsedCommand } from './bash/ParsedCommand';
-import { analyzeBashCommand, type BashAnalysisResult } from './bash/BashAST';
+} from "./readOnlyCommands";
+import { parseCommand, type IParsedCommand } from "./bash/ParsedCommand";
+import { analyzeBashCommand, type BashAnalysisResult } from "./bash/BashAST";
 import {
   extractHeredocs,
   hasHeredoc,
   isHeredocSafe,
   type HeredocInfo,
-} from './bash/HeredocHandler';
-import { classifyCommand, type CommandCategory } from './bash/CommandRegistry';
-import { hasUnterminatedQuote, hasShellQuoteBug } from './bash/QuoteHandler';
+} from "./bash/HeredocHandler";
+import { classifyCommand, type CommandCategory } from "./bash/CommandRegistry";
+import { hasUnterminatedQuote, hasShellQuoteBug } from "./bash/QuoteHandler";
 import {
   PathValidator,
   createDefaultPathValidator,
   isDangerousRemovalPath,
-} from './validation/PathValidator.js';
-import { configManager } from '@openliri/infra/config';
-import type { PermissionConfig } from '@openliri/infra/config/types';
-import { loadRules } from '@openliri/infra/config/types';
-import { matchesAnyCommandRule } from '@openliri/infra/utils/commandRuleMatch';
-import { getLogger } from '@openliri/infra/monitoring';
-const logger = getLogger('security:bashAnalyzer');
+} from "./validation/PathValidator.js";
+import { configManager } from "@openliri/infra/config";
+import type { PermissionConfig } from "@openliri/infra/config/types";
+import { loadRules } from "@openliri/infra/config/types";
+import { matchesAnyCommandRule } from "@openliri/infra/utils/commandRuleMatch";
+import { getLogger } from "@openliri/infra/monitoring";
+const logger = getLogger("security:bashAnalyzer");
 
 /** 标记原生分析器是否已降级 */
 let nativeDegraded = false;
@@ -221,27 +221,27 @@ let nativeDegraded = false;
 let nativeDegradeReason: string | null = null;
 
 const ADDITIONAL_DANGEROUS_COMMANDS = new Set([
-  'chgrp',
-  'usermod',
-  'groupadd',
-  'groupdel',
-  'passwd',
-  'su',
-  'sudo',
-  'doas',
-  'pkexec',
+  "chgrp",
+  "usermod",
+  "groupadd",
+  "groupdel",
+  "passwd",
+  "su",
+  "sudo",
+  "doas",
+  "pkexec",
 ]);
 
 const DEFAULT_SENSITIVE_DIRECTORIES = [
-  '/etc',
-  '/usr/bin',
-  '/usr/sbin',
-  '/bin',
-  '/sbin',
-  '/var',
-  '/boot',
-  '/lib',
-  '/lib64',
+  "/etc",
+  "/usr/bin",
+  "/usr/sbin",
+  "/bin",
+  "/sbin",
+  "/var",
+  "/boot",
+  "/lib",
+  "/lib64",
 ];
 
 /**
@@ -250,10 +250,10 @@ const DEFAULT_SENSITIVE_DIRECTORIES = [
  */
 const DELEGATED_SINGLE_PS_ALLOW: SecurityAnalysisResult = Object.freeze({
   safe: true,
-  behavior: 'allow',
-  riskLevel: 'low',
-  message: 'PowerShell 包裹命令：内层脚本已由 PowerShell 安全链判定通过',
-  matchedPatterns: ['powershell-wrapper-delegated'],
+  behavior: "allow",
+  riskLevel: "low",
+  message: "PowerShell 包裹命令：内层脚本已由 PowerShell 安全链判定通过",
+  matchedPatterns: ["powershell-wrapper-delegated"],
   readOnly: true,
 } as SecurityAnalysisResult);
 
@@ -264,40 +264,57 @@ const DELEGATED_SINGLE_PS_ALLOW: SecurityAnalysisResult = Object.freeze({
  * 「非只读命令（if）」却不给"该拆成单条再单独执行"。与 PowerShell 侧
  * `explainPowerShellNotAllowed` 的五分支等价写法同口径 —— **拒绝必须自带下一步**。
  */
-function compoundRejectHint(reason: string): string {
+function compoundRejectHint(reason: string, command?: string): string {
   const notReadOnly = /非只读命令（([^）]+)）/i.exec(reason);
   if (notReadOnly) {
     return `等价单条写法：把「${notReadOnly[1]}」单独作为一条命令执行；只读查询也单独执行（如「dir /b」），两次调用不要用 && / | 串联`;
+  }
+  // 2026-12-10（真机 `session_mxhlesj1a944eadb81`）：`VAR=value cmd` 被判「变量赋值」时
+  // 旧文案让人"展开成字面值"，但真正可照抄的做法是把变量放进工具的 `env` 参数。
+  // 必须排在 `/变量/` 分支之前（`变量赋值` 也含「变量」）。
+  if (/变量赋值/.test(reason)) {
+    return (
+      "等价单条写法：需要设置环境变量请用工具的 env 参数（不要写 `VAR=value` 前缀）；" +
+      "其余命令作为一条单一命令执行"
+    );
+  }
+  if (/变量|命令替换|反引号/.test(reason)) {
+    // 2026-12-10（同上会话）：多段里的 `powershell -Command "… $x …"` 被 `$` 判定拒绝时，
+    // 旧文案提示「Windows cmd 用 %VAR%」——对 PowerShell 内层是误导。优先指向 powershell 工具。
+    if (command && /\bpowershell(?:\.exe)?\b/i.test(command)) {
+      return (
+        "等价单条写法：PowerShell 命令请整条交给 powershell 工具（不要在 bash 串联里包 " +
+        "`powershell -Command`），并去掉 $ 变量 / $( ) 命令替换"
+      );
+    }
+    return (
+      "等价单条写法：把变量/命令替换展开成字面值后，作为一条单一命令重试；" +
+      // 2026-12-07（近期会话）：模型反复用 `$VAR`（14 次）——Windows cmd 的变量写法是
+      // `%VAR%`，且安全层对 `$` 替换一律硬拒；直接写字面值最省事。
+      "注意 Windows cmd 的环境变量写法是 %VAR%（不是 $VAR），本安全层会拒绝 $ 替换"
+    );
   }
   if (/重定向（/.test(reason)) {
     // 2026-11-09（会话 `session_mw8fwx3a48ba9e07f9`）：工具**已完整捕获 stdout/stderr**
     // （含退出码），不需要 `>` 把输出重定向到文件；`<` 也不是读文件的手段（有 file_read）。
     // 旧文案只提 `>` 与 file_write ⇒ 模型仍反复 `> _out.txt & type _out.txt` / `find /c /v "" < %f` 撞墙。
     return (
-      '等价单条写法：直接执行命令即可（工具已捕获完整输出，**不要**用 > / < 重定向）；' +
+      "等价单条写法：直接执行命令即可（工具已捕获完整输出，**不要**用 > / < 重定向）；" +
       // 2026-11-26（长程真机 session_mwxit4yo1ed382dd8a）：旧文案只说"落盘用 file_write"，
       // 模型据此以为 file_write 可以写到任意路径（真机里尝试写 ~/.pyapp/attachments 之外的
       // 用户目录）。file_write 不受命令沙箱约束，但**受工作区边界 + 审批**约束 ⇒ 必须明说边界，
       // 否则这句提示会被当成"绕过沙箱"的入口。
-      '要把结果落盘用 file_write（仅限工作区 / 受管产物目录；越界写会走人工审批）；' +
-      '要读文件内容用 file_read；只需过滤输出时用 findstr / Select-String'
-    );
-  }
-  if (/变量|命令替换|反引号/.test(reason)) {
-    return (
-      '等价单条写法：把变量/命令替换展开成字面值后，作为一条单一命令重试；' +
-      // 2026-12-07（近期会话）：模型反复用 `$VAR`（14 次）——Windows cmd 的变量写法是
-      // `%VAR%`，且安全层对 `$` 替换一律硬拒；直接写字面值最省事。
-      '注意 Windows cmd 的环境变量写法是 %VAR%（不是 $VAR），本安全层会拒绝 $ 替换'
+      "要把结果落盘用 file_write（仅限工作区 / 受管产物目录；越界写会走人工审批）；" +
+      "要读文件内容用 file_read；只需过滤输出时用 findstr / Select-String"
     );
   }
   if (/后台执行/.test(reason)) {
-    return '等价单条写法：去掉 &，改为逐条单独执行';
+    return "等价单条写法：去掉 &，改为逐条单独执行";
   }
   if (/非常规命令名/.test(reason)) {
-    return '等价单条写法：只用裸命令名（不带路径前缀/通配），例如「dir /b」';
+    return "等价单条写法：只用裸命令名（不带路径前缀/通配），例如「dir /b」";
   }
-  return '等价单条写法：改为一条只读的单一命令（不带 && || | ; 与重定向）';
+  return "等价单条写法：改为一条只读的单一命令（不带 && || | ; 与重定向）";
 }
 
 /**
@@ -307,7 +324,7 @@ function compoundRejectHint(reason: string): string {
  * 非常规命令名）都是**结构风险**，维持硬拒（fail-closed）。
  */
 function isNonReadOnlySegmentReason(reason: string): boolean {
-  return reason.startsWith('非只读命令（');
+  return reason.startsWith("非只读命令（");
 }
 
 /**
@@ -330,7 +347,7 @@ export function isUnconditionallyDeniedBashCommand(command: string): boolean {
   if (findReadonlyArgViolation(trimmed)) return true;
   const allowlistCheck = checkBashAllowlist(trimmed);
   if (allowlistCheck.safe) return false;
-  if (!allowlistCheck.reason.includes('Shell operator')) return false;
+  if (!allowlistCheck.reason.includes("Shell operator")) return false;
   const verdict = checkCompoundReadOnly(trimmed);
   return !verdict.allowed && !isNonReadOnlySegmentReason(verdict.reason);
 }
@@ -340,8 +357,8 @@ export function isUnconditionallyDeniedBashCommand(command: string): boolean {
  * 只有"整条命令仅此一条语句"且调用方显式委托时才放行（见 `delegatedSinglePowerShell`）。
  */
 const POWERSHELL_WRAPPER_COMMANDS: ReadonlySet<string> = new Set([
-  'powershell',
-  'pwsh',
+  "powershell",
+  "pwsh",
 ]);
 
 /**
@@ -351,14 +368,14 @@ const POWERSHELL_WRAPPER_COMMANDS: ReadonlySet<string> = new Set([
  * （`delegatedSinglePowerShell`），本层不得越权下结论。
  */
 const UNWRAPPABLE_SHELLS: ReadonlySet<string> = new Set([
-  'bash',
-  'sh',
-  'zsh',
-  'dash',
-  'ksh',
-  'fish',
-  'cmd',
-  'env',
+  "bash",
+  "sh",
+  "zsh",
+  "dash",
+  "ksh",
+  "fish",
+  "cmd",
+  "env",
 ]);
 
 /**
@@ -393,12 +410,12 @@ function isUnresolvableShellWrapper(command: string): string | null {
 
   // 路径形态（`/bin/bash`、`C:\Windows\System32\cmd.exe`）：同样是壳执行
   if (/[/\\]/.test(base)) {
-    const file = (base.split(/[/\\]/).pop() ?? '').replace(/\.exe$/i, '');
+    const file = (base.split(/[/\\]/).pop() ?? "").replace(/\.exe$/i, "");
     return UNWRAPPABLE_SHELLS.has(file) ? file : null;
   }
   if (!UNWRAPPABLE_SHELLS.has(base)) return null;
 
-  if (base === 'env') {
+  if (base === "env") {
     // `env VAR=1`（仅打印）不算内层命令；其余（含 `-i` 等开关）都视为"要执行内层"
     const hasCommand = rest
       .split(/\s+/)
@@ -411,26 +428,26 @@ function isUnresolvableShellWrapper(command: string): string | null {
 /** 壳包裹不可解析时的统一硬拒结论（fail-closed；带可执行原因） */
 function shellWrapperDeny(
   wrapper: string,
-  reason: string | undefined
+  reason: string | undefined,
 ): SecurityAnalysisResult {
   return {
     safe: false,
-    behavior: 'deny',
-    riskLevel: 'high',
+    behavior: "deny",
+    riskLevel: "high",
     message:
-      `命令被拒绝：疑似壳包裹（${wrapper}）但无法解析内层命令（${reason ?? '形态不支持'}）。` +
-      '无法证明内层只读，请改为单条命令直接执行（去掉壳与位置参数）。',
-    matchedPatterns: [`shell-wrapper-unresolvable: ${reason ?? 'unsupported'}`],
+      `命令被拒绝：疑似壳包裹（${wrapper}）但无法解析内层命令（${reason ?? "形态不支持"}）。` +
+      "无法证明内层只读，请改为单条命令直接执行（去掉壳与位置参数）。",
+    matchedPatterns: [`shell-wrapper-unresolvable: ${reason ?? "unsupported"}`],
   } as SecurityAnalysisResult;
 }
 
 /** FIX-16（2026-10-27）：单条只读命令的放行结论（与 `compoundReadOnly` 同一只读族）。 */
 const SINGLE_READONLY_ALLOW: SecurityAnalysisResult = Object.freeze({
   safe: true,
-  behavior: 'allow',
-  riskLevel: 'low',
-  message: '只读命令放行（命中只读白名单，与复合只读同口径）',
-  matchedPatterns: ['readonly-single'],
+  behavior: "allow",
+  riskLevel: "low",
+  message: "只读命令放行（命中只读白名单，与复合只读同口径）",
+  matchedPatterns: ["readonly-single"],
   readOnly: true,
 } as SecurityAnalysisResult);
 
@@ -465,13 +482,13 @@ export class BashSecurityAnalyzer {
    * 只放行匹配白名单的指令，其余直接拒绝
    */
   private checkWhitelistPreCheck(
-    command: string
+    command: string,
   ): SecurityAnalysisResult | null {
     try {
       const permission =
-        configManager.getConfigValue<PermissionConfig>('permission');
+        configManager.getConfigValue<PermissionConfig>("permission");
       const rules = permission?.customRules?.commandRules;
-      if (!rules || rules.mode !== 'whitelist') return null;
+      if (!rules || rules.mode !== "whitelist") return null;
 
       const whitelistPatterns = rules.whitelist || [];
       // Q-16（2026-10-23）：匹配语义单点在 `permission/commandRuleMatch`（prefix 默认 / regex），
@@ -481,16 +498,16 @@ export class BashSecurityAnalyzer {
       if (matched) {
         return {
           safe: true,
-          behavior: 'allow' as SecurityBehavior,
-          riskLevel: 'low' as RiskLevel,
+          behavior: "allow" as SecurityBehavior,
+          riskLevel: "low" as RiskLevel,
           matchedPatterns: [],
         };
       }
 
       return {
         safe: false,
-        behavior: 'deny' as SecurityBehavior,
-        riskLevel: 'high' as RiskLevel,
+        behavior: "deny" as SecurityBehavior,
+        riskLevel: "high" as RiskLevel,
         // F1（2026-10-27）：deny 必须带**可读原因** —— 原实现只给 behavior，
         // 门禁侧兜底成「命令被阻止执行」，模型拿不到任何可执行信息只能盲试（实测 179 次）。
         message: `命令未匹配用户配置的 bash 白名单规则（whitelist），已拒绝执行：${command.slice(0, 120)}`,
@@ -500,11 +517,11 @@ export class BashSecurityAnalyzer {
       // 安全修复：白名单检查异常时，熔断为拒绝（而非静默跳过）
       return {
         safe: false,
-        behavior: 'deny' as SecurityBehavior,
-        riskLevel: 'high' as RiskLevel,
+        behavior: "deny" as SecurityBehavior,
+        riskLevel: "high" as RiskLevel,
         message:
-          'bash 白名单检查异常，按 fail-closed 拒绝执行（请检查白名单配置）',
-        matchedPatterns: ['白名单检查异常，已熔断拒绝'],
+          "bash 白名单检查异常，按 fail-closed 拒绝执行（请检查白名单配置）",
+        matchedPatterns: ["白名单检查异常，已熔断拒绝"],
       };
     }
   }
@@ -515,15 +532,15 @@ export class BashSecurityAnalyzer {
   private loadSensitiveDirectories(): string[] {
     try {
       const permission =
-        configManager.getConfigValue<PermissionConfig>('permission');
+        configManager.getConfigValue<PermissionConfig>("permission");
       const blacklist = permission?.customRules?.directoryRules?.blacklist;
       if (blacklist && blacklist.length > 0) {
         const userDirs = blacklist
           .map((r) => r.path)
-          .filter((p: string) => p.startsWith('/'));
+          .filter((p: string) => p.startsWith("/"));
         return loadRules(
           DEFAULT_SENSITIVE_DIRECTORIES,
-          userDirs.length > 0 ? userDirs : undefined
+          userDirs.length > 0 ? userDirs : undefined,
         );
       }
     } catch (err) {
@@ -544,7 +561,7 @@ export class BashSecurityAnalyzer {
 
     try {
       const permission =
-        configManager.getConfigValue<PermissionConfig>('permission');
+        configManager.getConfigValue<PermissionConfig>("permission");
       const rules = permission?.customRules?.commandRules;
       if (rules?.blacklist && rules.blacklist.length > 0) {
         for (const rule of rules.blacklist) {
@@ -573,13 +590,13 @@ export class BashSecurityAnalyzer {
     trustLevel?: string,
     options: { delegatedSinglePowerShell?: boolean } = {},
     /** 剥壳递归深度（内部使用；调用方无需传） */
-    depth = 0
+    depth = 0,
   ): SecurityAnalysisResult {
     if (!command) {
       return {
         safe: true,
-        behavior: 'allow',
-        riskLevel: 'low',
+        behavior: "allow",
+        riskLevel: "low",
         matchedPatterns: [],
       };
     }
@@ -589,8 +606,8 @@ export class BashSecurityAnalyzer {
     if (!trimmedCommand) {
       return {
         safe: true,
-        behavior: 'allow',
-        riskLevel: 'low',
+        behavior: "allow",
+        riskLevel: "low",
         matchedPatterns: [],
       };
     }
@@ -602,7 +619,12 @@ export class BashSecurityAnalyzer {
     if (depth < MAX_SHELL_UNWRAP_DEPTH && !options.delegatedSinglePowerShell) {
       const unwrapped = unwrapShellCommand(trimmedCommand);
       if (unwrapped.ok && unwrapped.command.trim() !== trimmedCommand) {
-        const inner = this.analyze(unwrapped.command, trustLevel, {}, depth + 1);
+        const inner = this.analyze(
+          unwrapped.command,
+          trustLevel,
+          {},
+          depth + 1,
+        );
         return {
           ...inner,
           message: inner.message
@@ -631,7 +653,7 @@ export class BashSecurityAnalyzer {
         if (wrapper) {
           return shellWrapperDeny(
             wrapper,
-            `嵌套深度超过剥壳上限（${MAX_SHELL_UNWRAP_DEPTH} 层）`
+            `嵌套深度超过剥壳上限（${MAX_SHELL_UNWRAP_DEPTH} 层）`,
           );
         }
       }
@@ -649,8 +671,8 @@ export class BashSecurityAnalyzer {
       if (argViolation) {
         return {
           safe: false,
-          behavior: 'deny',
-          riskLevel: 'high',
+          behavior: "deny",
+          riskLevel: "high",
           message: argViolation.message,
           matchedPatterns: [`readonly-arg-guard: ${argViolation.command}`],
         } as SecurityAnalysisResult;
@@ -674,7 +696,7 @@ export class BashSecurityAnalyzer {
       // 与"内层已判只读"自相矛盾（真机 `session_mwpj4amge75a67ec4f` seq 3241）。
       // 委托是调用方对"整条命令仅此一条语句"的显式声明 ⇒ 先于失败原因判定。
       if (options.delegatedSinglePowerShell) return DELEGATED_SINGLE_PS_ALLOW;
-      const isShellOperator = allowlistCheck.reason.includes('Shell operator');
+      const isShellOperator = allowlistCheck.reason.includes("Shell operator");
       if (isShellOperator) {
         compoundVerdict = checkCompoundReadOnly(trimmedCommand);
         if (!compoundVerdict.allowed) {
@@ -683,43 +705,43 @@ export class BashSecurityAnalyzer {
           // ⇒ 同一意图两条结论，模型还把归因读成"node 不能跑"而不是"整串需要审批"。
           if (isNonReadOnlySegmentReason(compoundVerdict.reason)) {
             const segmentBases = compoundVerdict.segments.map(
-              (seg) => seg.trim().split(/\s+/)[0] ?? ''
+              (seg) => seg.trim().split(/\s+/)[0] ?? "",
             );
             const dangerousSegments = segmentBases.filter(
-              (cmd) => cmd !== '' && this.checkDangerousBaseCommand(cmd)
+              (cmd) => cmd !== "" && this.checkDangerousBaseCommand(cmd),
             );
             // FIX-15 不回归：多段里的 PowerShell 包裹**未经 PowerShell 安全链判定**
             // （委托只在"整条命令仅此一条语句"时成立）⇒ 不得转审批，维持硬拒。
             const psWrapperSegments = segmentBases.filter((cmd) =>
-              POWERSHELL_WRAPPER_COMMANDS.has(cmd.toLowerCase())
+              POWERSHELL_WRAPPER_COMMANDS.has(cmd.toLowerCase()),
             );
             if (dangerousSegments.length > 0 || psWrapperSegments.length > 0) {
               // 危险段（sudo / passwd / rm …）或未委托的 PS 包裹仍 fail-closed
               return {
                 safe: false,
-                behavior: 'deny',
-                riskLevel: 'high',
+                behavior: "deny",
+                riskLevel: "high",
                 message:
                   psWrapperSegments.length > 0
-                    ? `复合命令被拒绝：${compoundVerdict.reason}。多段命令里的 PowerShell 包裹（${psWrapperSegments.join('、')}）未经 PowerShell 安全链判定，请拆成单条执行或改用 powershell 工具。${compoundRejectHint(compoundVerdict.reason)}`
-                    : `复合命令包含危险命令（${dangerousSegments.join('、')}），已拒绝执行。`,
+                    ? `复合命令被拒绝：${compoundVerdict.reason}。多段命令里的 PowerShell 包裹（${psWrapperSegments.join("、")}）未经 PowerShell 安全链判定，请拆成单条执行或改用 powershell 工具。${compoundRejectHint(compoundVerdict.reason, trimmedCommand)}`
+                    : `复合命令包含危险命令（${dangerousSegments.join("、")}），已拒绝执行。`,
                 matchedPatterns: [
                   `Bash allowlist rejected: ${allowlistCheck.reason}`,
                   `compound-readonly denied: ${compoundVerdict.reason}`,
-                  'compound-dangerous-segment',
+                  "compound-dangerous-segment",
                 ],
               };
             }
             allowlistPendingDeny = true;
-            allowlistAskMessage = `复合命令含非只读段（${compoundVerdict.reason}）：整串包含写操作/未知命令，需人工确认后执行。${compoundRejectHint(compoundVerdict.reason)}`;
+            allowlistAskMessage = `复合命令含非只读段（${compoundVerdict.reason}）：整串包含写操作/未知命令，需人工确认后执行。${compoundRejectHint(compoundVerdict.reason, trimmedCommand)}`;
             compoundVerdict = null;
           } else {
             return {
               safe: false,
-              behavior: 'deny',
-              riskLevel: 'high',
+              behavior: "deny",
+              riskLevel: "high",
               // F1：给出**可执行的原因**，让模型改命令而不是反复重试同一条
-              message: `复合命令被拒绝：${compoundVerdict.reason}。仅允许「全段只读」的串联（&& || | ;），且不得含重定向/命令替换/变量/后台执行。${compoundRejectHint(compoundVerdict.reason)}`,
+              message: `复合命令被拒绝：${compoundVerdict.reason}。仅允许「全段只读」的串联（&& || | ;），且不得含重定向/命令替换/变量/后台执行。${compoundRejectHint(compoundVerdict.reason, trimmedCommand)}`,
               matchedPatterns: [
                 `Bash allowlist rejected: ${allowlistCheck.reason}`,
                 `compound-readonly denied: ${compoundVerdict.reason}`,
@@ -752,10 +774,10 @@ export class BashSecurityAnalyzer {
     if (compoundVerdict) {
       return {
         safe: true,
-        behavior: 'allow',
-        riskLevel: 'low',
+        behavior: "allow",
+        riskLevel: "low",
         message: `复合只读命令放行（${compoundVerdict.segments.length} 段，全部命中只读白名单）`,
-        matchedPatterns: ['compound-readonly'],
+        matchedPatterns: ["compound-readonly"],
         readOnly: true,
       };
     }
@@ -768,8 +790,8 @@ export class BashSecurityAnalyzer {
         const nativeResult = nativeAnalyze(trimmedCommand) as any;
         if (nativeResult) {
           const matchedPatterns: string[] = [];
-          let highestRiskLevel: RiskLevel = 'low';
-          let finalBehavior: SecurityBehavior = 'allow';
+          let highestRiskLevel: RiskLevel = "low";
+          let finalBehavior: SecurityBehavior = "allow";
           const messages: string[] = [];
 
           // N-16（2026-11-07 真机）：过滤「引号内分号」假阳性。
@@ -777,54 +799,52 @@ export class BashSecurityAnalyzer {
           // `node -e "const a=1; const b=2"` 这类合法命令被判注入并**硬拒**（连续两轮后 turn_blocked）。
           // 引号内的 `;` 不构成 shell 链式执行（整段是一个参数），故仅在**引号外**存在分号时才认。
           const rawInjections: string[] = Array.isArray(
-            nativeResult.injection_types
+            nativeResult.injection_types,
           )
             ? nativeResult.injection_types
             : [];
-          const injectionTypes = rawInjections.filter(
-            (inj: string) => {
-              if (
-                inj === 'semicolon_chaining' &&
-                !hasUnquotedSemicolon(trimmedCommand)
-              ) {
-                return false;
-              }
-              // 2026-12-07（会话取证）：原生分析器把 `&& curl` / `&& wget` 标成
-              // `or_operator_abuse` ⇒ 直接 deny。实测 `cd output && curl -sL -o img/a.jpg URL`
-              // 是普通"先切目录再下载"的串联，不是注入。真正的"下载即执行"
-              // （`curl … | sh`）由原生危险模式 / `curl_pipe_bash` 单独 deny，不依赖本条。
-              // ⇒ 该注入类型一律不采纳（native `security.rs` 的启发式误报）。
-              if (inj === 'or_operator_abuse') return false;
-              return true;
+          const injectionTypes = rawInjections.filter((inj: string) => {
+            if (
+              inj === "semicolon_chaining" &&
+              !hasUnquotedSemicolon(trimmedCommand)
+            ) {
+              return false;
             }
-          );
+            // 2026-12-07（会话取证）：原生分析器把 `&& curl` / `&& wget` 标成
+            // `or_operator_abuse` ⇒ 直接 deny。实测 `cd output && curl -sL -o img/a.jpg URL`
+            // 是普通"先切目录再下载"的串联，不是注入。真正的"下载即执行"
+            // （`curl … | sh`）由原生危险模式 / `curl_pipe_bash` 单独 deny，不依赖本条。
+            // ⇒ 该注入类型一律不采纳（native `security.rs` 的启发式误报）。
+            if (inj === "or_operator_abuse") return false;
+            return true;
+          });
           // 若"可疑"判定**只**来自被过滤掉的假阳性（且无危险模式命中）⇒ 视同 safe，
           // 否则 `node -e "a; b"` 仍会停在 suspicious/ask（原为 deny）。
           const onlyFalsePositiveInjection =
             rawInjections.length > 0 && injectionTypes.length === 0;
           const effectiveRiskLevel: string =
-            nativeResult.risk_level === 'suspicious' &&
+            nativeResult.risk_level === "suspicious" &&
             onlyFalsePositiveInjection &&
             (nativeResult.matches?.length ?? 0) === 0
-              ? 'safe'
+              ? "safe"
               : nativeResult.risk_level;
 
           // 映射Rust结果到TS类型
-          if (effectiveRiskLevel === 'dangerous') {
-            highestRiskLevel = 'high';
-            finalBehavior = 'deny';
+          if (effectiveRiskLevel === "dangerous") {
+            highestRiskLevel = "high";
+            finalBehavior = "deny";
             messages.push(
-              `检测到危险命令: ${nativeResult.matches?.map((m: any) => m.pattern).join(', ') || trimmedCommand}`
+              `检测到危险命令: ${nativeResult.matches?.map((m: any) => m.pattern).join(", ") || trimmedCommand}`,
             );
             if (nativeResult.matches) {
               for (const m of nativeResult.matches) {
                 matchedPatterns.push(m.type || m.pattern);
               }
             }
-          } else if (effectiveRiskLevel === 'suspicious') {
-            highestRiskLevel = 'medium';
-            finalBehavior = 'ask';
-            messages.push('命令存在可疑特征');
+          } else if (effectiveRiskLevel === "suspicious") {
+            highestRiskLevel = "medium";
+            finalBehavior = "ask";
+            messages.push("命令存在可疑特征");
             if (nativeResult.matches) {
               for (const m of nativeResult.matches) {
                 matchedPatterns.push(m.type || m.pattern);
@@ -837,9 +857,9 @@ export class BashSecurityAnalyzer {
             for (const inj of injectionTypes) {
               matchedPatterns.push(`injection:${inj}`);
             }
-            highestRiskLevel = 'high';
-            finalBehavior = 'deny';
-            messages.push(`检测到注入攻击: ${injectionTypes.join(', ')}`);
+            highestRiskLevel = "high";
+            finalBehavior = "deny";
+            messages.push(`检测到注入攻击: ${injectionTypes.join(", ")}`);
           }
 
           // 原生检查通过了，但仍然需要运行TS特有的检查
@@ -850,14 +870,14 @@ export class BashSecurityAnalyzer {
             matchedPatterns,
             highestRiskLevel,
             finalBehavior,
-            messages
+            messages,
           );
           return this.applyAllowlistThenTrust(
             augmentedResult,
             trustLevel,
             allowlistPendingDeny,
             allowlistCheck.reason,
-            allowlistAskMessage
+            allowlistAskMessage,
           );
         }
       } catch (err) {
@@ -873,7 +893,7 @@ export class BashSecurityAnalyzer {
       trustLevel,
       allowlistPendingDeny,
       allowlistCheck.reason,
-      allowlistAskMessage
+      allowlistAskMessage,
     );
   }
 
@@ -887,17 +907,17 @@ export class BashSecurityAnalyzer {
     allowlistPendingDeny: boolean,
     allowlistReason: string,
     /** N-7：转审批时的自定义说明（复合命令含非只读段）；缺省走通用文案 */
-    askMessage?: string
+    askMessage?: string,
   ): SecurityAnalysisResult {
     // 危险命令在任何情况下都不被绕过
-    if (result.behavior === 'deny') return result;
+    if (result.behavior === "deny") return result;
 
     // allowlist 标记了"不在已知安全列表" → 根据信任级别处理
     if (allowlistPendingDeny) {
       const askResult: SecurityAnalysisResult = {
         ...result,
         safe: false,
-        behavior: 'ask',
+        behavior: "ask",
         message:
           askMessage ??
           result.message ??
@@ -907,7 +927,7 @@ export class BashSecurityAnalyzer {
           `Bash allowlist: ${allowlistReason}`,
         ],
       };
-      if (trustLevel === 'work' || trustLevel === 'development') {
+      if (trustLevel === "work" || trustLevel === "development") {
         // 信任工作区：降级为 ask，再交给信任级别处理
         return this.applyTrustLevelBehavior(askResult, trustLevel);
       }
@@ -932,67 +952,67 @@ export class BashSecurityAnalyzer {
     matchedPatterns: string[],
     highestRiskLevel: RiskLevel,
     finalBehavior: SecurityBehavior,
-    messages: string[]
+    messages: string[],
   ): SecurityAnalysisResult {
     let risk = highestRiskLevel;
     let behavior = finalBehavior;
 
     if (
       this.checkDangerousBaseCommand(context.baseCommand) &&
-      !matchedPatterns.includes('dangerous_base_command')
+      !matchedPatterns.includes("dangerous_base_command")
     ) {
-      matchedPatterns.push('dangerous_base_command');
-      risk = this.isHigherRisk('high', risk) ? 'high' : risk;
-      if (behavior === 'allow') behavior = 'ask';
+      matchedPatterns.push("dangerous_base_command");
+      risk = this.isHigherRisk("high", risk) ? "high" : risk;
+      if (behavior === "allow") behavior = "ask";
       messages.push(`检测到危险基础命令: ${context.baseCommand}`);
     }
 
     if (
       this.checkDangerousPathOperations(trimmedCommand) &&
-      !matchedPatterns.includes('dangerous_path_operation')
+      !matchedPatterns.includes("dangerous_path_operation")
     ) {
-      matchedPatterns.push('dangerous_path_operation');
-      risk = this.isHigherRisk('high', risk) ? 'high' : risk;
-      if (behavior === 'allow') behavior = 'ask';
-      messages.push('检测到危险路径操作，需要路径验证');
+      matchedPatterns.push("dangerous_path_operation");
+      risk = this.isHigherRisk("high", risk) ? "high" : risk;
+      if (behavior === "allow") behavior = "ask";
+      messages.push("检测到危险路径操作，需要路径验证");
     }
 
     if (
       this.checkSensitiveDirectoryAccess(trimmedCommand) &&
-      !matchedPatterns.includes('sensitive_directory_access')
+      !matchedPatterns.includes("sensitive_directory_access")
     ) {
-      matchedPatterns.push('sensitive_directory_access');
-      risk = this.isHigherRisk('high', risk) ? 'high' : risk;
-      if (behavior === 'allow') behavior = 'ask';
-      messages.push('检测到访问敏感系统目录');
+      matchedPatterns.push("sensitive_directory_access");
+      risk = this.isHigherRisk("high", risk) ? "high" : risk;
+      if (behavior === "allow") behavior = "ask";
+      messages.push("检测到访问敏感系统目录");
     }
 
     if (
       this.checkEnvVarPollution(trimmedCommand) &&
-      !matchedPatterns.includes('env_var_pollution')
+      !matchedPatterns.includes("env_var_pollution")
     ) {
-      matchedPatterns.push('env_var_pollution');
-      risk = this.isHigherRisk('high', risk) ? 'high' : risk;
-      if (behavior === 'allow') behavior = 'ask';
-      messages.push('检测到环境变量污染攻击尝试');
+      matchedPatterns.push("env_var_pollution");
+      risk = this.isHigherRisk("high", risk) ? "high" : risk;
+      if (behavior === "allow") behavior = "ask";
+      messages.push("检测到环境变量污染攻击尝试");
     }
 
     if (
       this.checkZshEqualsExpansion(trimmedCommand) &&
-      !matchedPatterns.includes('zsh_equals_expansion')
+      !matchedPatterns.includes("zsh_equals_expansion")
     ) {
-      matchedPatterns.push('zsh_equals_expansion');
-      risk = this.isHigherRisk('high', risk) ? 'high' : risk;
-      behavior = 'deny';
-      messages.push('检测到Zsh equals expansion绕过尝试');
+      matchedPatterns.push("zsh_equals_expansion");
+      risk = this.isHigherRisk("high", risk) ? "high" : risk;
+      behavior = "deny";
+      messages.push("检测到Zsh equals expansion绕过尝试");
     }
 
-    const safe = behavior === 'allow';
+    const safe = behavior === "allow";
     return {
       safe,
       behavior: behavior,
       riskLevel: risk,
-      message: messages.length > 0 ? messages.join('; ') : undefined,
+      message: messages.length > 0 ? messages.join("; ") : undefined,
       matchedPatterns,
     };
   }
@@ -1003,8 +1023,8 @@ export class BashSecurityAnalyzer {
   private runFullAnalysis(trimmedCommand: string): SecurityAnalysisResult {
     const context = this.buildContext(trimmedCommand);
     const matchedPatterns: string[] = [];
-    let highestRiskLevel: RiskLevel = 'low';
-    let finalBehavior: SecurityBehavior = 'allow';
+    let highestRiskLevel: RiskLevel = "low";
+    let finalBehavior: SecurityBehavior = "allow";
     const messages: string[] = [];
 
     for (const pattern of this.allPatterns) {
@@ -1015,10 +1035,10 @@ export class BashSecurityAnalyzer {
           highestRiskLevel = pattern.riskLevel;
         }
 
-        if (pattern.behavior === 'deny') {
-          finalBehavior = 'deny';
-        } else if (pattern.behavior === 'ask' && finalBehavior !== 'deny') {
-          finalBehavior = 'ask';
+        if (pattern.behavior === "deny") {
+          finalBehavior = "deny";
+        } else if (pattern.behavior === "ask" && finalBehavior !== "deny") {
+          finalBehavior = "ask";
         }
 
         messages.push(pattern.message);
@@ -1026,81 +1046,81 @@ export class BashSecurityAnalyzer {
     }
 
     if (this.checkDangerousBaseCommand(context.baseCommand)) {
-      matchedPatterns.push('dangerous_base_command');
-      highestRiskLevel = 'high';
-      finalBehavior = 'ask';
+      matchedPatterns.push("dangerous_base_command");
+      highestRiskLevel = "high";
+      finalBehavior = "ask";
       messages.push(`检测到危险基础命令: ${context.baseCommand}`);
     }
 
     if (
-      context.shellType === 'zsh' &&
+      context.shellType === "zsh" &&
       ZSH_DANGEROUS_COMMANDS.has(context.baseCommand)
     ) {
-      matchedPatterns.push('zsh_dangerous_command');
-      highestRiskLevel = 'high';
-      finalBehavior = 'deny';
+      matchedPatterns.push("zsh_dangerous_command");
+      highestRiskLevel = "high";
+      finalBehavior = "deny";
       messages.push(`检测到 Zsh 危险命令: ${context.baseCommand}`);
     }
 
     if (this.checkDangerousPathOperations(trimmedCommand)) {
-      matchedPatterns.push('dangerous_path_operation');
-      if (highestRiskLevel !== 'high') {
-        highestRiskLevel = 'high';
+      matchedPatterns.push("dangerous_path_operation");
+      if (highestRiskLevel !== "high") {
+        highestRiskLevel = "high";
       }
-      finalBehavior = 'ask';
-      messages.push('检测到危险路径操作，需要路径验证');
+      finalBehavior = "ask";
+      messages.push("检测到危险路径操作，需要路径验证");
     }
 
     if (this.checkSensitiveDirectoryAccess(trimmedCommand)) {
-      matchedPatterns.push('sensitive_directory_access');
-      if (highestRiskLevel !== 'high') {
-        highestRiskLevel = 'high';
+      matchedPatterns.push("sensitive_directory_access");
+      if (highestRiskLevel !== "high") {
+        highestRiskLevel = "high";
       }
-      if (finalBehavior === 'allow') {
-        finalBehavior = 'ask';
+      if (finalBehavior === "allow") {
+        finalBehavior = "ask";
       }
-      messages.push('检测到访问敏感系统目录');
+      messages.push("检测到访问敏感系统目录");
     }
 
     if (this.checkEnvVarPollution(trimmedCommand)) {
-      matchedPatterns.push('env_var_pollution');
-      if (highestRiskLevel !== 'high') {
-        highestRiskLevel = 'high';
+      matchedPatterns.push("env_var_pollution");
+      if (highestRiskLevel !== "high") {
+        highestRiskLevel = "high";
       }
-      if (finalBehavior === 'allow') {
-        finalBehavior = 'ask';
+      if (finalBehavior === "allow") {
+        finalBehavior = "ask";
       }
-      messages.push('检测到环境变量污染攻击尝试');
+      messages.push("检测到环境变量污染攻击尝试");
     }
 
     if (this.checkNullByteInjection(trimmedCommand)) {
-      matchedPatterns.push('null_byte_injection');
-      highestRiskLevel = 'high';
-      finalBehavior = 'deny';
-      messages.push('检测到空字节注入攻击');
+      matchedPatterns.push("null_byte_injection");
+      highestRiskLevel = "high";
+      finalBehavior = "deny";
+      messages.push("检测到空字节注入攻击");
     }
 
     if (this.checkZeroWidthCharacters(trimmedCommand)) {
-      matchedPatterns.push('zero_width_characters');
-      highestRiskLevel = 'high';
-      finalBehavior = 'deny';
-      messages.push('检测到Unicode零宽字符，可能隐藏恶意代码');
+      matchedPatterns.push("zero_width_characters");
+      highestRiskLevel = "high";
+      finalBehavior = "deny";
+      messages.push("检测到Unicode零宽字符，可能隐藏恶意代码");
     }
 
     if (this.checkZshEqualsExpansion(trimmedCommand)) {
-      matchedPatterns.push('zsh_equals_expansion');
-      highestRiskLevel = 'high';
-      finalBehavior = 'deny';
-      messages.push('检测到Zsh equals expansion绕过尝试');
+      matchedPatterns.push("zsh_equals_expansion");
+      highestRiskLevel = "high";
+      finalBehavior = "deny";
+      messages.push("检测到Zsh equals expansion绕过尝试");
     }
 
-    const safe = finalBehavior === 'allow';
+    const safe = finalBehavior === "allow";
 
     return {
       safe,
       behavior: finalBehavior,
       riskLevel: highestRiskLevel,
-      message: messages.length > 0 ? messages.join('; ') : undefined,
+      message: messages.length > 0 ? messages.join("; ") : undefined,
       matchedPatterns,
     };
   }
@@ -1141,37 +1161,37 @@ export class BashSecurityAnalyzer {
    */
   private extractBaseCommand(command: string): string {
     if (!command) {
-      return '';
+      return "";
     }
 
     const parts = command.trim().split(/\s+/);
-    let baseCmd = parts[0] || '';
+    let baseCmd = parts[0] || "";
 
-    if (baseCmd.includes('=')) {
-      const eqIndex = baseCmd.indexOf('=');
+    if (baseCmd.includes("=")) {
+      const eqIndex = baseCmd.indexOf("=");
       baseCmd = baseCmd.substring(eqIndex + 1) || baseCmd;
     }
 
-    return baseCmd.replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase();
+    return baseCmd.replace(/[^a-zA-Z0-9_-]/g, "").toLowerCase();
   }
 
   /**
    * 检测 Shell 类型
    */
   private detectShellType(
-    command: string
-  ): 'bash' | 'zsh' | 'powershell' | 'unknown' {
+    command: string,
+  ): "bash" | "zsh" | "powershell" | "unknown" {
     if (!command) {
-      return 'unknown';
+      return "unknown";
     }
 
-    if (command.includes('zsh') || command.includes('=curl')) {
-      return 'zsh';
+    if (command.includes("zsh") || command.includes("=curl")) {
+      return "zsh";
     }
-    if (command.includes('powershell') || command.includes('pwsh')) {
-      return 'powershell';
+    if (command.includes("powershell") || command.includes("pwsh")) {
+      return "powershell";
     }
-    return 'bash';
+    return "bash";
   }
 
   /**
@@ -1200,18 +1220,20 @@ export class BashSecurityAnalyzer {
     // 而 `typescript/bin`、`src/lib` 不命中）。真实系统目录（`/etc/passwd`、`/usr/bin`）
     // 的判定不变。
     const boundaryPattern = (dir: string): RegExp => {
-      const escaped = dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escaped = dir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       return new RegExp(
-        `(?:^|[\\s"'\`=:;(/])${escaped}(?=$|[\\s"'\`),;:/\\\\])`
+        `(?:^|[\\s"'\`=:;(/])${escaped}(?=$|[\\s"'\`),;:/\\\\])`,
       );
     };
     // Windows 上仍不做反斜杠变体替换（初版口径，POSIX 目录在 Windows 无对应物）
-    const useBackslashVariant = process.platform !== 'win32';
+    const useBackslashVariant = process.platform !== "win32";
     return this.sensitiveDirectories.some((dir) => {
-      const normalized = dir.replace(/\\/g, '/').toLowerCase();
+      const normalized = dir.replace(/\\/g, "/").toLowerCase();
       if (boundaryPattern(normalized).test(lowerCommand)) return true;
       if (!useBackslashVariant) return false;
-      return boundaryPattern(normalized.replace(/\//g, '\\')).test(lowerCommand);
+      return boundaryPattern(normalized.replace(/\//g, "\\")).test(
+        lowerCommand,
+      );
     });
   }
 
@@ -1234,7 +1256,7 @@ export class BashSecurityAnalyzer {
    * 检查空字节注入
    */
   private checkNullByteInjection(command: string): boolean {
-    return command.includes('\x00');
+    return command.includes("\x00");
   }
 
   /**
@@ -1292,11 +1314,11 @@ export class BashSecurityAnalyzer {
     }
 
     if (hasUnterminatedQuote(command)) {
-      warnings.push('检测到未闭合的引号');
+      warnings.push("检测到未闭合的引号");
     }
 
     if (hasShellQuoteBug(command)) {
-      warnings.push('检测到单引号内转义模式（可能的解析差异）');
+      warnings.push("检测到单引号内转义模式（可能的解析差异）");
     }
 
     if (hasHeredoc(command)) {
@@ -1305,13 +1327,13 @@ export class BashSecurityAnalyzer {
         if (!info.quoted) {
           const content = info.fullText;
           if (!isHeredocSafe(info, content)) {
-            warnings.push('Heredoc 内容可能包含危险操作');
-            if (baseResult.behavior === 'allow') {
+            warnings.push("Heredoc 内容可能包含危险操作");
+            if (baseResult.behavior === "allow") {
               return {
                 ...baseResult,
-                behavior: 'ask',
-                riskLevel: 'medium',
-                message: warnings.join('; '),
+                behavior: "ask",
+                riskLevel: "medium",
+                message: warnings.join("; "),
               };
             }
           }
@@ -1321,29 +1343,29 @@ export class BashSecurityAnalyzer {
 
     const astResult = analyzeBashCommand(command);
     if (!astResult.isSimple) {
-      warnings.push('复杂命令结构');
+      warnings.push("复杂命令结构");
     } else if (astResult.isDangerous) {
-      warnings.push('检测到危险命令');
+      warnings.push("检测到危险命令");
     }
 
     const parsedCmd = parseCommand(command);
     const segments = parsedCmd.getPipeSegments();
     for (const segment of segments) {
-      const firstWord = segment.trim().split(/\s+/, 1)[0] || '';
+      const firstWord = segment.trim().split(/\s+/, 1)[0] || "";
       const category = classifyCommand(firstWord);
-      if (category === 'dangerous') {
+      if (category === "dangerous") {
         warnings.push(`危险命令分类: ${firstWord}`);
       }
     }
 
     const safe =
       baseResult.safe &&
-      !warnings.some((w) => w.includes('危险') || w.includes('未闭合'));
+      !warnings.some((w) => w.includes("危险") || w.includes("未闭合"));
 
     return {
       ...baseResult,
       safe,
-      message: warnings.length > 0 ? warnings.join('; ') : baseResult.message,
+      message: warnings.length > 0 ? warnings.join("; ") : baseResult.message,
     };
   }
 
@@ -1419,26 +1441,26 @@ export class BashSecurityAnalyzer {
    */
   private applyTrustLevelBehavior(
     result: SecurityAnalysisResult,
-    trustLevel?: string
+    trustLevel?: string,
   ): SecurityAnalysisResult {
     if (!trustLevel) return result;
 
     // 危险命令在所有信任级别下都不可绕过（§9.1）
-    if (result.behavior === 'deny') return result;
+    if (result.behavior === "deny") return result;
 
-    if (trustLevel === 'development') {
+    if (trustLevel === "development") {
       return {
         ...result,
         safe: true,
-        behavior: 'allow',
+        behavior: "allow",
       };
     }
 
-    if (trustLevel === 'work' && result.behavior === 'ask') {
+    if (trustLevel === "work" && result.behavior === "ask") {
       return {
         ...result,
         safe: true,
-        behavior: 'allow',
+        behavior: "allow",
         message: result.message
           ? `[信任工作区·work] 低风险已放行: ${result.message}`
           : undefined,

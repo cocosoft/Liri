@@ -23,7 +23,7 @@ jobs:
         bun-version: latest
 
     - name: Generate architecture health report
-      run: bun run scripts/architecture-health.ts --json --compare
+      run: bun run scripts/architecture-health.ts --json --compare --save
 
     - name: Upload health report as artifact
       uses: actions/upload-artifact@v4

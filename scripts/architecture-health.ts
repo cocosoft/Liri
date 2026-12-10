@@ -4,9 +4,16 @@
  * 按 .trae/rules/architecture-compliance.md R06 / GR01-GR07 规则，
  * 扫描 app/src/ 目录，产出架构健康度 JSON 报告。
  *
- * 使用: bun run scripts/architecture-health.ts [--json] [--compare]
+ * 使用: bun run scripts/architecture-health.ts [--json] [--compare] [--save]
  *   --json     仅输出 JSON（CI 模式）
  *   --compare  与上次报告对比输出趋势
+ *   --save     把本次报告与历史写入 dev_docs/（**默认不写**）
+ *
+ * 为什么写盘必须显式开启（2026-12-10 真机 `session_mxhlesj1a944eadb81`）：
+ * 命令执行沙箱（Windows Low IL / landlock）只对 cwd 与受管目录授予写权限，
+ * 脚本内部的 `dev_docs/` 写入对沙箱不可见 ⇒ 每次只读体检都被判
+ * `sandbox_denied: write`。默认只读 + `--save` 显式落盘，避免"看一眼报告"这类
+ * 纯读需求与沙箱写策略冲突；CI 的制品上传仍由 `--save` 保证。
  */
 
 import {
@@ -472,6 +479,7 @@ function computeTrend(
 const args = process.argv.slice(2);
 const jsonOnly = args.includes('--json');
 const doCompare = args.includes('--compare');
+const doSave = args.includes('--save');
 
 if (!existsSync(SRC_PATH)) {
   console.error('错误: 源码目录不存在:', SRC_PATH);
@@ -508,7 +516,7 @@ if (previous && doCompare) {
   report.trend = computeTrend(report, previous);
 }
 
-saveHistory(report);
+if (doSave) saveHistory(report);
 
 if (jsonOnly) {
   console.log(JSON.stringify(report, null, 2));

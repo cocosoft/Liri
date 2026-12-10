@@ -20,6 +20,8 @@ export function recordReactLoopRun(input: ReactLoopRunInput): void {
     loopKey: input.sessionId,
     sessionId: input.sessionId,
     stopReason: mapTerminationToStopReason(input.reason),
+    // P1：原始原因供写入侧精确派生 facet（awaiting_approval 与「跳过」共用 loop_blocked）
+    ...(input.reason ? { terminationReason: input.reason } : {}),
     triggerKind: 'chat',
     startedAt: input.startedAt,
     endedAt: Date.now(),

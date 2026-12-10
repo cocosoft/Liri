@@ -23,6 +23,10 @@ import { resolveDataDir } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 
+// P0-4（2026-12-10）：影子台账与 loop_runs 共用同一套类型，避免字段自由字符串
+// 在「灰度观察」与「正式台账」之间形成第二套口径。
+import type { LoopTriggerKind, LoopType } from './loopRuns';
+
 const logger = getLogger('infra:loop-shadow');
 
 export type LoopShadowMode = 'off' | 'observe';
@@ -53,11 +57,11 @@ export function resolveLoopShadowPath(): string {
 export interface LoopShadowRecord {
   at: number;
   /** 循环类型（与 `loop_runs.loop_type` 同口径，如 cron / selfwake / knowledge_compile） */
-  loopType: string;
+  loopType: LoopType;
   /** 循环键（作业 ID / 唤醒 ID / 编译任务键） */
   loopKey: string;
   sessionId?: string;
-  triggerKind: string;
+  triggerKind: LoopTriggerKind;
   roleId?: string;
   /** 执行摘要（名称 / 模型 / 角色等，不含敏感正文） */
   detail?: Record<string, string | number | boolean | null>;

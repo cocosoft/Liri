@@ -41,6 +41,8 @@ describe('recordTaorLoopRun', () => {
       loopKey: 'sess-taor',
       sessionId: 'sess-taor',
       stopReason: 'loop_max_turns',
+      // P1：原始原因随写入下传，供台账精确定 facet
+      terminationReason: 'max_turns',
       triggerKind: 'system',
       startedAt,
     });
@@ -79,6 +81,6 @@ describe('recordTaorLoopRun', () => {
     await Promise.resolve();
 
     expect(records[0]!.startedAt).toBeGreaterThanOrEqual(before);
-    expect(records[0]!.stopReason).toBe('loop_error');
+    expect(records[0]!.stopReason).toBe('loop_unclassified');
   });
 });

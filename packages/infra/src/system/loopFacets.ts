@@ -1,0 +1,295 @@
+/**
+ * 循环语义 facet（P1-1，2026-12-10）
+ *
+ * 方案：`dev_docs/20261210/循环语义治理-下一步工作计划.md` §4 P1。
+ *
+ * 背景：`TerminationReason`（packages/query）有 22 个值，而 `loop_runs` 只有 8 个粗桶，
+ * 旧映射把 13 个值统一塌陷成 `loop_error`（审批挂起、任务未收尾都被记为失败）。
+ * 包边界又不允许 infra import query（反向依赖）⇒ 在 infra 建一张**纯数据表**，
+ * 由 query 侧的测试反向穷尽校验（`app/tests/infra/loopSemanticsCoverage.test.ts`）。
+ *
+ * 口径：
+ * - `outcome` 是**精确语义**（success / incomplete / paused / failed / aborted）；
+ * - `bucket` 是**粗桶**（`loop_runs.stop_reason`，用于聚合与兼容）；
+ * - 未登记原因（含 `undefined` / `''`）一律落 `loop_unclassified` 且 `unclassified: true`，
+ *   聚合侧单独计数 —— 不再混入 `loop_error`（否则缺陷永远数不出来）。
+ *
+ * 纪律：本表只做「原因 → 语义」的纯映射，不读库、不写事件、不依赖运行态。
+ */
+import type { LoopStopReason } from './loopRuns';
+
+/** 未分类桶（`loop_runs.stop_reason` 的第 9 个取值） */
+export const LOOP_UNCLASSIFIED_STOP_REASON = 'loop_unclassified' as const;
+
+/** 精确语义（facet 主维度） */
+export const LOOP_OUTCOMES = [
+  'success',
+  'incomplete',
+  'paused',
+  'failed',
+  'aborted',
+] as const;
+export type LoopOutcome = (typeof LOOP_OUTCOMES)[number];
+
+/** 一次循环结束的语义面（不新增数据库列，P1 只用于写入时派生与读取时解释） */
+export interface LoopFacet {
+  outcome: LoopOutcome;
+  /** 是否可在**同一循环**内续跑（不重做已完成工作） */
+  resumable: boolean;
+  /** 是否需要人介入才能继续（审批 / 环境修复 / 验证器无法判定） */
+  needsHuman: boolean;
+  /** 粗桶：落 `loop_runs.stop_reason` */
+  bucket: LoopStopReason;
+  /** 未登记原因的显式标记（聚合可数，不冒充已知失败） */
+  unclassified?: boolean;
+}
+
+/**
+ * 22 个 `TerminationReason` → facet。
+ *
+ * 每行注明产出点（2026-12-10 核对），新增原因必须同时补本表 **和** 覆盖率测试；
+ * `bucket` 允许比 `outcome` 粗（如探索疲劳：精确语义是 incomplete，粗桶仍归 error 族）。
+ */
+export const LOOP_FACET_BY_TERMINATION_REASON: Readonly<
+  Record<string, LoopFacet>
+> = {
+  // ReActLoop.ts:934-980 getTerminationReason
+  completed: {
+    outcome: 'success',
+    resumable: false,
+    needsHuman: false,
+    bucket: 'loop_completed',
+  },
+  // TAORLoop.ts:469 / 520 —— 未捕获异常收口
+  error: {
+    outcome: 'failed',
+    resumable: false,
+    needsHuman: false,
+    bucket: 'loop_error',
+  },
+  // ReActLoop.ts:1407 —— 推理阶段异常
+  reasoning_error: {
+    outcome: 'failed',
+    resumable: false,
+    needsHuman: false,
+    bucket: 'loop_error',
+  },
+  // ReActLoop.ts:1630 —— 重复轮次硬熔断（纠偏额度已用完）
+  no_progress: {
+    outcome: 'failed',
+    resumable: false,
+    needsHuman: false,
+    bucket: 'loop_error',
+  },
+  // ReActLoop.ts:1738 —— 探索疲劳后强制收敛：交付已有摘要即止，属未完成而非失败
+  exploration_fatigue: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_error',
+  },
+  // ReActLoop.ts:1765 / TAORLoop.ts:1200 —— 连续无效轮熔断
+  circuit_breaker: {
+    outcome: 'failed',
+    resumable: false,
+    needsHuman: false,
+    bucket: 'loop_error',
+  },
+  // ReActLoop.ts:1757 —— 权限拒绝 / 安全拦截 / 能力未就绪：需人修复环境
+  environment_blocked: {
+    outcome: 'paused',
+    resumable: true,
+    needsHuman: true,
+    bucket: 'loop_environment_blocked',
+  },
+  // ReActLoop.ts:1791 —— 骨架内部异常
+  internal_error: {
+    outcome: 'failed',
+    resumable: false,
+    needsHuman: false,
+    bucket: 'loop_error',
+  },
+  // TAORLoop.ts:852 / 1759 / 1843 —— 用户主动中止
+  aborted: {
+    outcome: 'aborted',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_aborted',
+  },
+  // ReActLoop.ts:938 —— abortSource === 'system'（断线 / 生命周期中止）
+  system_aborted: {
+    outcome: 'aborted',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_aborted',
+  },
+  // ReActLoop.ts:969-974 / TAORLoop.ts:1765 / 1810 —— 迭代上限或截断
+  max_turns: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_max_turns',
+  },
+  // ReActLoop.ts:956 / TAORLoop.ts:1110 / 1772
+  budget_exhausted: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_budget_exhausted',
+  },
+  // TAORLoop.ts:943 —— 验证器 ESCALATE：无法确定修改正确性，需人工判断
+  verifier_escalate: {
+    outcome: 'paused',
+    resumable: true,
+    needsHuman: true,
+    bucket: 'loop_blocked',
+  },
+  // TAORLoop.ts:1204-1210 —— 收益递减（按日预算 / 词元进度判定）⇒ 预算类
+  diminishing_returns: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_budget_exhausted',
+  },
+  // ReActLoop.ts:975 isLoopDetectedReason()
+  loop_detected: {
+    outcome: 'failed',
+    resumable: false,
+    needsHuman: false,
+    bucket: 'loop_error',
+  },
+  // ReActLoop.ts:959 —— 超时必须先于 completed 判别
+  timeout: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_timeout',
+  },
+  // ReActLoop.ts:961 —— 上下文压缩失败（下一回合可重试压缩）
+  compaction_failed: {
+    outcome: 'failed',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_error',
+  },
+  // ReActLoop.ts:964 —— 工具已提交审批、本回合主动收尾（批准后自动续跑）
+  awaiting_approval: {
+    outcome: 'paused',
+    resumable: true,
+    needsHuman: true,
+    bucket: 'loop_blocked',
+  },
+  // ReActLoop.ts:967 —— N-13：输出预算被推理耗尽
+  output_budget_exhausted: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_budget_exhausted',
+  },
+  // ReActLoop.ts:979 —— 终稿完整但任务清单仍有未收尾项
+  todo_unfinished: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_blocked',
+  },
+  // TAORLoop.ts:587 —— 连续无工具调用（守卫命中）
+  no_tool_call: {
+    outcome: 'failed',
+    resumable: false,
+    needsHuman: false,
+    bucket: 'loop_error',
+  },
+  // TAORLoop.ts:695 —— 同一文件 IO 重复（守卫命中）
+  io_loop: {
+    outcome: 'failed',
+    resumable: false,
+    needsHuman: false,
+    bucket: 'loop_error',
+  },
+};
+
+/**
+ * 9 个粗桶的默认 facet。
+ *
+ * 用途：① 直接写桶的调用方（cron / dream / adaptation / PDCA 等）没有原始终止原因时兜底；
+ * ② 读取历史行（P1 之前只存了桶）时给出**能确定的那部分**语义。
+ * 注意：`loop_blocked` 同时承载「跳过未执行」与「审批挂起」，读侧无法区分 ——
+ * 精确语义必须在写入时由 `terminationReason` 决定。
+ */
+export const LOOP_FACET_BY_STOP_REASON: Readonly<
+  Record<LoopStopReason, LoopFacet>
+> = {
+  loop_completed: {
+    outcome: 'success',
+    resumable: false,
+    needsHuman: false,
+    bucket: 'loop_completed',
+  },
+  loop_max_turns: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_max_turns',
+  },
+  loop_budget_exhausted: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_budget_exhausted',
+  },
+  loop_aborted: {
+    outcome: 'aborted',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_aborted',
+  },
+  loop_timeout: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_timeout',
+  },
+  loop_environment_blocked: {
+    outcome: 'paused',
+    resumable: true,
+    needsHuman: true,
+    bucket: 'loop_environment_blocked',
+  },
+  // 跳过 / 冻结 / 验证升级等：未执行完但可再来，不是失败
+  loop_blocked: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_blocked',
+  },
+  loop_error: {
+    outcome: 'failed',
+    resumable: false,
+    needsHuman: false,
+    bucket: 'loop_error',
+  },
+  loop_unclassified: {
+    outcome: 'failed',
+    resumable: false,
+    needsHuman: false,
+    bucket: LOOP_UNCLASSIFIED_STOP_REASON,
+    unclassified: true,
+  },
+};
+
+/** 原始终止原因 → facet；未登记 / 空值 ⇒ 未分类（可数，不冒充 loop_error） */
+export function facetForTerminationReason(
+  reason: string | undefined
+): LoopFacet {
+  if (!reason) return LOOP_FACET_BY_STOP_REASON.loop_unclassified;
+  return (
+    LOOP_FACET_BY_TERMINATION_REASON[reason] ??
+    LOOP_FACET_BY_STOP_REASON.loop_unclassified
+  );
+}
+
+/** 粗桶 → 默认 facet（历史行 / 直接写桶的调用方） */
+export function facetForStopReason(reason: LoopStopReason): LoopFacet {
+  return LOOP_FACET_BY_STOP_REASON[reason];
+}

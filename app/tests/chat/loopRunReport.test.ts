@@ -48,6 +48,8 @@ describe('recordReactLoopRun', () => {
       loopKey: 'sess-react',
       sessionId: 'sess-react',
       stopReason: 'loop_completed',
+      // P1：原始原因随写入下传，供台账精确定 facet
+      terminationReason: 'completed',
       triggerKind: 'chat',
       startedAt,
     });
@@ -58,7 +60,7 @@ describe('recordReactLoopRun', () => {
     });
   });
 
-  it('终止原因为空 ⇒ 记为 loop_error（不谎报完成）', async () => {
+  it('终止原因为空 ⇒ 记为未分类（不谎报完成，也不冒充已知失败）', async () => {
     installFakeStore();
 
     recordReactLoopRun({
@@ -69,7 +71,9 @@ describe('recordReactLoopRun', () => {
     });
     await Promise.resolve();
 
-    expect(records[0]!.stopReason).toBe('loop_error');
+    // P1：未知原因显式落 loop_unclassified（可聚合计数），不再塌陷为 loop_error
+    expect(records[0]!.stopReason).toBe('loop_unclassified');
+    expect(records[0]).not.toHaveProperty('terminationReason');
     expect(records[0]!.metadata).toEqual({
       terminationReason: null,
       iteration: 0,

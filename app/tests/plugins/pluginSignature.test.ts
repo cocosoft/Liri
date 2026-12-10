@@ -1,3 +1,4 @@
+import './pluginRuntimeTestSetup';
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 //

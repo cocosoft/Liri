@@ -31,7 +31,9 @@ describe('S9：插件工具撞名不得静默覆盖内建（行为级）', () =>
   it('canvas 撞名 ⇒ 内建保留、插件侧不注册', () => {
     const registry = getToolRegistry();
     const builtin = new CanvasTool();
-    registry.registerTool(builtin, { onConflict: 'error' });
+    // 全局注册表在同进程内可能已被其它用例装配过（CI 的文件顺序与本地不同）⇒
+    // 显式 overwrite 保证断言对象是本用例实例；被测语义（插件侧不得覆盖）不受影响。
+    registry.registerTool(builtin, { onConflict: 'overwrite' });
     const builtinDescription = builtin.description;
 
     const api = makePluginApi('probe-plugin-shadow');

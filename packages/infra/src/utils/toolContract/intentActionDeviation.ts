@@ -15,10 +15,11 @@
  *   - shell 里的只读命令（`ls` / `git status` / `cat`）⇒ 不算变更动作；
  *   - 目标文本缺失 / 过短 ⇒ **不判**（没有意图就不谈偏离）。
  *
- * 本模块零依赖（仅同目录的工具角色判定），不读配置、不碰存储，可直接单测。
+ * 本模块只依赖**纯函数**工具角色判定与无害重定向剥离（不读配置、不碰存储），可直接单测。
  */
 
 import { isFileWriteToolName, isShellToolName } from './toolRoles.js';
+import { stripHarmlessRedirects } from '../shell/harmlessRedirects.js';
 
 /** 只读意图词（命中即视为"用户只想看，不想改"） */
 const READ_ONLY_INTENT_PATTERNS: readonly RegExp[] = [
@@ -88,8 +89,12 @@ export function classifyAction(
   if (isShellToolName(toolName)) {
     const command =
       typeof input?.['command'] === 'string' ? input['command'] : '';
-    // 读不到命令 ⇒ 按只读处理（宁漏勿误）；有命令才按内容判
-    return command && SHELL_MUTATE_PATTERNS.some((re) => re.test(command))
+    // 读不到命令 ⇒ 按只读处理（宁漏勿误）；有命令才按内容判。
+    // 2026-12-10（真机 `session_mxhlesj1a944eadb81`，7 张审批卡）：`/>>?/` 会命中
+    // `2>&1` / `2>nul` 这类**无害的丢弃/合并重定向** ⇒ 只读分析脚本被判"变更状态"，
+    // 只读目标下每次执行都弹卡。先剥离无害重定向再判（单一事实源同 shell 白名单）。
+    const probe = stripHarmlessRedirects(command);
+    return probe && SHELL_MUTATE_PATTERNS.some((re) => re.test(probe))
       ? 'mutate'
       : 'read';
   }

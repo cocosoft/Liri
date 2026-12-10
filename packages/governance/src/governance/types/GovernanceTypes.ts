@@ -2,7 +2,7 @@
  * 治理闭环类型定义
  * 定义治理闭环的类型、接口和工具执行上下文
  */
-import { Tool } from '@modules/tools/types/Tool';
+import { Tool } from '@openliri/infra/utils/toolContract/Tool';
 import { PermissionDecision } from '@openliri/infra/permission/types/PermissionDecision';
 import { ToolHookResult } from '@openliri/hooks/types/ToolHooks';
 import { SandboxCheckResult, SandboxViolationEvent } from '@modules/sandbox';

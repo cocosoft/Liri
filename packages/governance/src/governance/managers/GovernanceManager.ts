@@ -19,7 +19,7 @@ import { ToolFilterManager } from '@modules/tools';
 // 在此造出一张**空表**并交给 `ToolFilterManager`（其 `getFilteredTools()` 读 `getTools()`），
 // 使 `getGovernedTools()` / `executeGovernanceCheck()` 的 feature-flag 过滤恒为空集（静默失效）。
 import { ToolRegistry, getToolRegistry } from '@modules/tools';
-import { Tool } from '@modules/tools/types/Tool';
+import { Tool } from '@openliri/infra/utils/toolContract/Tool';
 import {
   GovernanceConfigManager,
   governanceConfigManager,

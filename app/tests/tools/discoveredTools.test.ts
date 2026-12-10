@@ -14,7 +14,7 @@ import {
   getDiscoveredTools,
   recordDiscoveredTools,
   resetDiscoveredToolsForTest,
-} from '../../src/tools/discoveredTools';
+} from '@modules/tool/discoveredTools';
 import { selectToolsForTurn } from '../../src/chat/orchestrator/streamMessageToolSelection';
 import type { ToolDefinition } from '@modules/ai';
 

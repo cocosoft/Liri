@@ -410,7 +410,7 @@ export {
 } from '@openliri/tool-agent/toolNameCodec';
 export type { ToolSchemaLike } from '@openliri/tool-agent/toolNameCodec';
 // 2026-11-21：出站定义构造（含功能开关裁剪）独立成模块，wire codec 保持零运行时 import
-export { buildToolDefinitions } from './toolDefinitions';
+export { buildToolDefinitions } from '@modules/tool/toolDefinitions';
 export { ToolFilterManager } from './ToolFilterManager';
 export {
   filterToolsByTask,
@@ -443,7 +443,7 @@ export {
   getDiscoveredTools,
   recordDiscoveredTools,
   resetDiscoveredToolsForTest,
-} from './discoveredTools';
+} from '@modules/tool/discoveredTools';
 // TG-4 / T1-13（2026-10-13）：会话级工具 profile（能力标签 → 追加工具类别）
 export {
   resolveToolProfileCategories,

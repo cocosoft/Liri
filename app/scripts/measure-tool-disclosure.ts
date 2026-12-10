@@ -30,7 +30,7 @@ import { TOOL_NAMES_COUNT } from '@openliri/infra/constants/toolNames.generated'
 import { ToolFactory } from '../src/tools/ToolFactory';
 import { ToolRegistry } from '../src/tools/ToolRegistry';
 import { filterToolsByTask } from '../src/tools/toolCategories';
-import { buildToolDefinitions } from '../src/tools/toolDefinitions';
+import { buildToolDefinitions } from '@modules/tool/toolDefinitions';
 import {
   getAllBuiltinToolLoaders,
   loadTools,
@@ -209,7 +209,10 @@ export function comparePerTaskBudgets(
       problems.push(`测量缺失：任务面 ${taskType} 未产出快照（不得当作通过）`);
       continue;
     }
-    if (!Number.isFinite(frozen.disclosureCount) || frozen.disclosureCount <= 0) {
+    if (
+      !Number.isFinite(frozen.disclosureCount) ||
+      frozen.disclosureCount <= 0
+    ) {
       problems.push(`非法基线：任务面 ${taskType} 的 disclosureCount 非法`);
       continue;
     }
@@ -228,7 +231,9 @@ export function comparePerTaskBudgets(
         `任务面 ${taskType} 披露数增长：${frozen.disclosureCount} → ${live.disclosureCount}（只减不增）`
       );
     } else if (live.disclosureCount < frozen.disclosureCount) {
-      shrunk.push(`任务面 ${taskType} 披露数 ${frozen.disclosureCount} → ${live.disclosureCount}`);
+      shrunk.push(
+        `任务面 ${taskType} 披露数 ${frozen.disclosureCount} → ${live.disclosureCount}`
+      );
     }
     if (live.providerSurfaceTokens > frozen.providerSurfaceTokens) {
       problems.push(
@@ -253,7 +258,10 @@ export function comparePerTaskBudgets(
 
   return {
     problems,
-    shrink: shrunk.length > 0 ? `已缩小：${shrunk.join('；')} ⇒ 请下调基线锁定成果` : null,
+    shrink:
+      shrunk.length > 0
+        ? `已缩小：${shrunk.join('；')} ⇒ 请下调基线锁定成果`
+        : null,
   };
 }
 
@@ -263,7 +271,8 @@ function stripDescriptions(value: unknown): unknown {
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      out[k] = k === 'description' || k === 'searchTips' ? '' : stripDescriptions(v);
+      out[k] =
+        k === 'description' || k === 'searchTips' ? '' : stripDescriptions(v);
     }
     return out;
   }
@@ -383,7 +392,8 @@ export function updateBaseline(
     ),
     targetMet:
       measure.defaultSnap.disclosureCount <= previous.targets.disclosureCount &&
-      measure.defaultSnap.providerSurfaceTokens <= previous.targets.providerSurfaceTokens,
+      measure.defaultSnap.providerSurfaceTokens <=
+        previous.targets.providerSurfaceTokens,
     perTask: measure.perTask,
   };
   writeFileSync(path, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
@@ -398,7 +408,10 @@ if (import.meta.main) {
   const defaultSnap = measureDisclosure('default', loaded);
   const perTask: Record<string, PerTaskSnapshot> = {};
   for (const taskType of GATED_TASK_TYPES) {
-    const snap = taskType === 'default' ? defaultSnap : measureDisclosure(taskType, loaded);
+    const snap =
+      taskType === 'default'
+        ? defaultSnap
+        : measureDisclosure(taskType, loaded);
     perTask[taskType] = {
       disclosureCount: snap.disclosureCount,
       providerSurfaceTokens: snap.providerSurfaceTokens,
@@ -414,7 +427,9 @@ if (import.meta.main) {
 
   if (process.argv.includes('--update')) {
     const next = updateBaseline(BASELINE_PATH, { defaultSnap, perTask });
-    console.log(`已写回基线：${BASELINE_PATH}（perTask: ${Object.keys(next.perTask ?? {}).join(', ')}）`);
+    console.log(
+      `已写回基线：${BASELINE_PATH}（perTask: ${Object.keys(next.perTask ?? {}).join(', ')}）`
+    );
   } else {
     const baseline = readBaseline();
     const a = compareDisclosureBudget(defaultSnap, baseline);

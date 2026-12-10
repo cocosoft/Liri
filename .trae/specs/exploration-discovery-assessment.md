@@ -17,7 +17,13 @@
 | # | 事实 | 证据 |
 |:-:|---|---|
 | 1 | **探索预算（方案 A）**：累计探索调用达 `EXPLORE_BUDGET = 14` ⇒ 软提示"立即停止搜索、整合输出"（只提示 1 次） | [`query/ReActLoop.ts:60`](../../app/src/query/ReActLoop.ts#L60)（常量）· `:1105-1120`（判定 + `steeringQueue.push` 强制整合） |
-| 2 | **探索-利用权衡（方案 B）**：窗口 `EXPLORE_FATIGUE_WINDOW = 8` / 疲劳阈值 `EXPLORE_FATIGUE_RATIO = 5` / 且**本轮无产出型工具** ⇒ ① 先**软提示**（steering：停止搜索，必要时 `ask_user_question`）→ ② 提示后仍疲劳 ⇒ **硬熔断**（`phase='exploration_fatigue'`，`finalize` 收尾） | `ReActLoop.ts:61-62`（常量）· `:1081-1103`（判定）· `:1121-1148`（软提示 → 硬熔断） |
+| 2 | **探索-利用权衡（方案 B）**：窗口 `EXPLORE_FATIGUE_WINDOW = 8` / 疲劳阈值 `EXPLORE_FATIGUE_RATIO = 5` / 且**本轮无产出型工具** ⇒ ① 先**软提示**（steering：停止搜索，必要时 `ask_user_question`）→ ② 提示后仍疲劳 ⇒ **强制收敛**（见 2026-12-10 订正） | `ReActLoop.ts:1731-1748`（软提示 → `requestForceConverge`） |
+
+> **2026-12-10 订正（文档与代码对齐）**：2026-12-07 起「提示后仍疲劳」**不再**直接置
+> `phase='exploration_fatigue'` 硬熔断，改为 `requestForceConverge('exploration_fatigue')`
+> —— 下调剩余轮次，让模型交付已掌握信息（`ReActLoop.ts:1731-1738` 注释）。
+> 因此该终止原因目前**无生产赋值点**（仅测试手动置相位），收尾实际按 `max_turns` 归因；
+> 该值保留用于兼容与未来显式启用。详见 `dev_docs/error_repairs/预存错误与待处理问题.md`（2026-12-10 条）。
 | 3 | 判据用**工具分类**而非文案：`EXTERNAL_FETCH_TOOLS`（探索）vs `PRODUCTIVE_TOOLS`（产出） | `ReActLoop.ts:39-56`（两个 `Set`，含 `web_fetch`/`web_search`/`knowledge_save`…） |
 | 4 | **该机制在活路径上**：`ReActLoop` 是**基类**，三条循环均 `extends` —— ① chat 主循环 `ReActToolLoop`（`@modules/query`，`:208`）② `TAORLoop`（`:123`）③ 子代理 `SubAgentLoop`（`SubAgentEngine.ts:935`） | `chat/ReActToolLoop.ts:25/:208`（import + extends）· `query/TAORLoop.ts:123` · `tools/AgentTool/SubAgentEngine.ts:935` |
 | 5 | 终止原因已**落到用户可见**：`exploration_fatigue` → `turn_interrupted`（判别器单一来源 = `ReActLoop.getTerminationReason()`） | `chat/ReActToolLoop.ts:2146`/`:2273` · `query/ReActLoop.ts:98/:585-586` · 测试 `tests/chat/reactToolLoop-termination-o2.test.ts:122/:171` |

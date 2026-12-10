@@ -160,7 +160,7 @@ export interface LoopRunInput {
 
 export interface LoopRunRow extends Omit<
   LoopRunInput,
-  'loopType' | 'parentLoopKey'
+  'loopType' | 'parentLoopKey' | 'terminationReason'
 > {
   /**
    * 读侧容忍历史值：库内可能留有 `LoopType` 收紧前写入的未登记类型

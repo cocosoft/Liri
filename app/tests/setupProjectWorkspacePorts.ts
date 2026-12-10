@@ -12,6 +12,7 @@ import { ProjectItemStore } from '@modules/workspace/ProjectItemStore';
 import { getAgentRoleStore } from '@modules/workspace/AgentRoleStore';
 import { createProjectStore } from '@modules/workspace/ProjectStore.js';
 import { WorkItemStore } from '@modules/workspace/WorkItemStore.js';
+import { registerCompactionRuntimeImpl } from '../src/context/compactionRuntimeImpl';
 
 registerProjectWorkspacePorts({
   createProjectItemStore: (projectId, dataDir) =>
@@ -22,3 +23,6 @@ registerProjectWorkspacePorts({
 
 // 2026-12-10（P0）：tool-agent 的 AgentRoleStore 端口，与生产同一映射
 registerAgentRoleStoreProvider(() => getAgentRoleStore());
+
+// 2026-12-10（P1）：context-engine 的压缩运行时端口（AI 服务 / 摘要路由 / 预算水位 / Schema 熵）
+registerCompactionRuntimeImpl();

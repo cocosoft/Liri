@@ -2,7 +2,7 @@
  * 查询上下文（基于 ContextBuilder 重构）
  * 提供动态系统提示词构建、用户上下文和系统上下文的获取功能
  */
-import type { SystemPromptParts } from '@modules/context';
+import type { SystemPromptParts } from '@modules/context-engine/types/SystemPromptParts';
 import type { Message } from '@modules/session/types/message.js';
 import type { ToolCall } from '@modules/session/types/tool.js';
 

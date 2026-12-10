@@ -62,6 +62,45 @@ export interface ParsedToolCall {
   arguments: Record<string, unknown>;
 }
 
+/** 文本内容片段（多模态） */
+export interface TextContentPart {
+  type: 'text';
+  text: string;
+}
+
+/** 图片内容片段（多模态）：URL 引用或 Base64 内联 */
+export interface ImageContentPart {
+  type: 'image_url';
+  image_url: {
+    url: string;
+    detail?: 'auto' | 'low' | 'high';
+  };
+}
+
+/** 多模态内容片段联合类型 */
+export type ContentPart = TextContentPart | ImageContentPart;
+
+/**
+ * 对话消息（provider 请求面）
+ *
+ * 2026-12-10 由 `app/src/ai/models/types.ts` 下沉：`context-engine` 等包需要同一份
+ * 消息契约而不得 import app（R00-001）。app 侧原文件保持原样再导出。
+ */
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  /** 纯文本内容（向后兼容） */
+  content: string;
+  /** 多模态内容（可选）：存在时优先于 content */
+  multimodal?: ContentPart[];
+  tool_calls?: ToolCall[];
+  tool_call_id?: string;
+  tool_result?: {
+    tool_call_id: string;
+    content: string;
+    is_error: boolean;
+  };
+}
+
 export interface AIMessage {
   role: AIMessageRole;
   content: string;
@@ -87,6 +126,44 @@ export interface AIResponse {
   timestamp: number;
   finish_reason?: string;
   tool_calls?: ParsedToolCall[];
+}
+
+/**
+ * Provider 归一化响应（2026-12-10 由 `app/src/ai/models/types.ts` 下沉）
+ *
+ * `stop_reason` 是归一化后的三分域；`raw_stop_reason` 只承载上游原值、不参与判定。
+ */
+export interface ChatResponse {
+  content: string;
+  model?: string;
+  stop_reason: 'stop' | 'tool_calls' | 'max_tokens';
+  /**
+   * 上游**原始**结束原因（`length` / `end_turn` / `tool_use` / `STOP` …）。
+   *
+   * 2026-11-28（真机排查）：`stop_reason` 把 `length` 折叠成 `max_tokens`、
+   * 无法识别的一律压成 `stop` ⇒ 事后**无法还原**上游到底给了什么。
+   * 这里只承载、不参与判定：判定仍读 `stop_reason`，本字段仅供日志/排查归因。
+   */
+  raw_stop_reason?: string;
+  tool_calls?: ParsedToolCall[];
+  /**
+   * N-1（2026-11-06 真机长程任务）：被 `max_tokens` 截断时**参数尚未写完**的工具调用。
+   *
+   * 参数是半截 JSON（`arguments._raw`），**绝不可执行**；仅供上层"截断续写"归因使用。
+   */
+  partial_tool_calls?: ParsedToolCall[];
+  /**
+   * 2026-11-09（真机工具自检）：非流式响应里的**思考内容**（OpenAI 兼容的 `reasoning_content`）。
+   * 只承载、不渲染：可见正文仍以 `content` 为准。
+   */
+  reasoning?: string | null;
+  usage?: {
+    prompt_tokens: number;
+    cache_read_input_tokens?: number;
+    cache_creation_input_tokens?: number;
+    completion_tokens: number;
+    total_tokens: number;
+  };
 }
 
 export interface AIRequestParams {

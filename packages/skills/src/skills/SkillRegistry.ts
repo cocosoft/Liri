@@ -4,7 +4,7 @@
  */
 
 import type { Skill } from './types';
-import { EffectScope } from '@modules/context';
+import { EffectScope } from '@openliri/infra/utils/EffectScope';
 import { handleError } from '@openliri/infra/error/handleError';
 import { getLogger } from '@openliri/infra/monitoring';
 

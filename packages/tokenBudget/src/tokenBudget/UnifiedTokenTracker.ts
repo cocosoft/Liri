@@ -10,25 +10,20 @@
 // G1 收口（台账 D-59）：原先以 `@modules/query` 的 ContextTracker（app 层类）作类型，
 // 现改由 core 自持端口 `CompressionRecorderPort`（`./types`）——上层 ContextTracker 结构满足
 import type { CompressionRecorderPort } from './types';
-import { extractUsage } from '@modules/ai';
+import { extractUsage } from './tokenizer/UsageExtractor';
 import {
   estimateTokens,
   estimateMessagesTokensCooperativeFromTail,
   estimateMessagesTokens,
-} from '@modules/ai';
-import { getCachedTiktokenEncoder } from '@modules/ai';
-import { resolveContextWindow } from '@modules/context';
+} from './tokenizer/TokenEstimator';
+import { getCachedTiktokenEncoder } from '@openliri/infra/utils/TiktokenEstimator';
+import { resolveContextWindow } from '@openliri/infra/utils/ContextWindowResolver';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { handleError } from '@openliri/infra/error/handleError';
 import {
   TokenBudgetController,
   type TokenEstimatorFn,
 } from './TokenBudgetController';
-// 台账 S17 根因修复（2026-10-08）：阈值常量改从**叶子模块**直引 —— 此前引 `./TokenBudgetController`
-// 且在本文件**模块顶层**求值（`MODEL_THRESHOLD_PRESETS`）⇒ 命中 tokenBudget 循环初始化 TDZ
-// （单跑 `tests/tokenBudget/budgetPolicy.test.ts` / `tests/tools/AgentTool/summaryBudgetRegression.test.ts` 必报
-// `Cannot access 'UNIFIED_THRESHOLDS' before initialization`）。
-import { UNIFIED_THRESHOLDS } from './thresholds';
 import { getCalibrationFactor } from './CalibrationStore';
 // FSZ-162（2026-09-23）：校准与统计逻辑抽至 `./tokenCalibration`（状态仍由本类持有）
 import {
@@ -74,233 +69,26 @@ export interface WatermarkState {
   severity: 'normal' | 'warn' | 'compact';
 }
 
-/**
- * 压缩决策 + **口径自解释**的体积快照（2026-11-18，G2 `token-accounting-unification.md` D3）。
- *
- * 旧形状 `beforeTokens` / `snapshot.tokens` **不含语义**（含不含 output、含不含校准因子看不出来），
- * 真机 `session_mwkthat73b80a6724f` 因此把"校准总量"当"输入 tokens"相减，得出 `savingPercent=-16.2%`。
- * 新形状把三种口径拆开，调用方**只能按语义取用**：
- * - 比较/节省率 → `rawInputTokens`（唯一比较单位）；
- * - 是否超窗/水位展示 → `ratio`；
- * - 展示"实际消耗水位" → `calibratedTotal`（不得再与输入 tokens 相减）。
- */
-export interface CompactionDecision {
-  decision: 'trigger' | 'warn' | 'skip';
-  /** E1：原始 input tokens（tiktoken 估值，**唯一比较单位**） */
-  rawInputTokens: number;
-  /** E3：`rawInputTokens + outputReserve`（未校准） */
-  uncalibratedTotal: number;
-  /**
-   * E4：`round(uncalibratedTotal × calibrationFactor)` —— 仅用于 `ratio` 与展示。
-   * 下界场景（`estimateLowerBound=true`）下**钳制为不低于 `rawInputTokens`**：
-   * 校准因子可能 <1，但真实输入不可能低于其下界（见 `decideCompaction`）。
-   */
-  calibratedTotal: number;
-  /**
-   * 下界标记：尾部估算触达 1× 窗口提前返回（D-232/D-233）⇒ `rawInputTokens` 是**下界**。
-   * 为 true 时**不得**据此计算节省率（分子分母不同源会更失真），且决策必为 `trigger`
-   * （反抖动连续压不动时除外）。
-   */
-  estimateLowerBound: boolean;
-  maxTokens: number;
-  ratio: number;
-  /** 决策原因（如消息数兜底强制触发 / 反抖动跳过） */
-  reason?: string;
-}
+// 2026-12-10（P1 context 拆包）：压缩决策纯函数层抽至叶子 `./compactionDecision`
+//（零 app 依赖，供 `packages/context-engine` 使用）。此处原样再导出，公开面不变。
+import {
+  type CompactionDecision,
+  decideCompaction,
+  evaluateCompactionFallback,
+  getModelThresholds,
+} from './compactionDecision';
+export {
+  type CompactionDecision,
+  type CompactionDecisionInput,
+  decideCompaction,
+  evaluateCompactionFallback,
+  getModelThresholds,
+} from './compactionDecision';
 
 export interface CompactionRecord {
   savedPercent: number;
   timestamp: number;
   crossModel?: boolean;
-}
-
-// ==========================================
-// Model Threshold Presets
-// ==========================================
-
-/** 模型阈值映射：key 是模型前缀，值从 UNIFIED_THRESHOLDS 引用 */
-const MODEL_THRESHOLD_PRESETS: Record<
-  string,
-  { warn: number; compact: number }
-> = {
-  default: {
-    warn: UNIFIED_THRESHOLDS.WARNING,
-    compact: UNIFIED_THRESHOLDS.CRITICAL,
-  },
-  'gemini-2.5': { warn: 0.85, compact: 0.95 },
-  gemini: { warn: 0.85, compact: 0.95 },
-  claude: {
-    warn: UNIFIED_THRESHOLDS.WARNING,
-    compact: UNIFIED_THRESHOLDS.CRITICAL,
-  },
-  'llama-local': { warn: 0.6, compact: 0.75 },
-};
-
-/** 最长前缀优先匹配 */
-export function getModelThresholds(model: string): {
-  warn: number;
-  compact: number;
-} {
-  const sorted = Object.keys(MODEL_THRESHOLD_PRESETS).sort(
-    (a, b) => b.length - a.length
-  );
-  const matched = sorted.find((k) => model.startsWith(k));
-  return MODEL_THRESHOLD_PRESETS[matched || 'default'];
-}
-
-/** 消息数兜底阈值（C7 收敛：checkBeforeRequest 与 fallback 评估共享） */
-const MESSAGE_COUNT_FALLBACK = 50;
-
-/** 压缩决策的输入（已算好的口径值；判定本身不含 IO，便于单测钉住） */
-export interface CompactionDecisionInput {
-  /** E1：原始 input tokens（`estimateLowerBound=true` 时是**下界**） */
-  rawInputTokens: number;
-  /** E3：`rawInputTokens + outputReserve`（未校准） */
-  uncalibratedTotal: number;
-  /** 校准因子（调用方已处理非法值；>0） */
-  calibrationFactor: number;
-  /** 尾部估算触达 1× 窗口提前返回（D-232/D-233）⇒ `rawInputTokens` 是下界 */
-  estimateLowerBound: boolean;
-  maxTokens: number;
-  thresholds: { warn: number; compact: number };
-  messageCount: number;
-  /** 反抖动判定结果（compact 档与"已超窗"分支都消费：连续压不动 ⇒ 明确 skip） */
-  antiFlapping: boolean;
-}
-
-/**
- * 压缩决策的**唯一判定点**（纯函数）。
- *
- * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）根因修复：此前用
- * `round((下界输入 + 输出预留) × 校准因子)` 算 ratio，而校准因子**可能 <1**
- * （真实用量低于估算；`tokenCalibration` 允许 0.25–10）。现场
- * `rawInputTokens=128052 ≥ 窗口 128000`、`estimateLowerBound=true`、因子≈0.83
- * ⇒ `calibratedTotal=110064`、`ratio=0.86` ⇒ 误判 `warn`。
- * 后果：`warn` 档只跑 Tier1/2、不升级 Tier3 ⇒ 全量历史（实测 319k）永远压不回窗口，
- * 且每轮重复空转（`still_over_budget_after_compaction` / `rejected_no_reduction`）。
- *
- * 两条硬约束（下界不可被缩小）：
- * - `estimateLowerBound=true` ⇒ 真实输入 ≥ `rawInputTokens` ≥ 窗口 ⇒ **必 trigger**，
- *   且校准总量不得低于该下界；
- * - 精确估算（非下界）本身已 ≥ 窗口，同样 **必 trigger**（因子 <1 不能把"已超窗"修回阈值内）。
- * 例外：反抖动已判定"连续 N 次压不动" ⇒ 明确 skip 并保留 reason，不每轮空跑 Tier3。
- */
-export function decideCompaction(input: CompactionDecisionInput): {
-  decision: 'trigger' | 'warn' | 'skip';
-  calibratedTotal: number;
-  ratio: number;
-  reason?: string;
-} {
-  const calibratedRaw = Math.round(
-    input.uncalibratedTotal * input.calibrationFactor
-  );
-  // 下界不可被校准因子缩小（因子 <1 时 calibratedRaw 会低于真实下界）
-  const calibratedTotal = input.estimateLowerBound
-    ? Math.max(calibratedRaw, input.rawInputTokens)
-    : calibratedRaw;
-  const ratio = input.maxTokens > 0 ? calibratedTotal / input.maxTokens : 0;
-
-  const overWindow =
-    input.estimateLowerBound ||
-    (input.maxTokens > 0 && input.rawInputTokens >= input.maxTokens);
-  if (overWindow) {
-    // 已确认超窗时仍尊重反抖动：连续 N 次压不动 ⇒ 明确 skip（留 reason），
-    // 避免对"永远压不回窗口"的历史每轮空跑 Tier3（LLM 成本）。
-    if (input.antiFlapping) {
-      return {
-        decision: 'skip',
-        calibratedTotal,
-        ratio,
-        reason: 'anti-flapping: last compactions each saved < 10%',
-      };
-    }
-    return {
-      decision: 'trigger',
-      calibratedTotal,
-      ratio,
-      reason: input.estimateLowerBound
-        ? `input estimate is a lower bound >= context window (${input.rawInputTokens} >= ${input.maxTokens}); calibration cannot downscale a lower bound`
-        : `raw input >= context window (${input.rawInputTokens} >= ${input.maxTokens})`,
-    };
-  }
-  // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：**消息数只作软信号**。
-  //
-  // 旧实现：`messageCount > 50` 且 ratio ∈ (0.3, 0.5) ⇒ `trigger`。工具型会话每条
-  // tool_call/tool_result 都是消息，消息数很容易突破 50，而 token 仅占窗口 30%–40%
-  // ⇒ 每轮强制走完整压缩（含 Tier3 LLM）。真机实测：同一会话 161 次 trigger、
-  // 150 次 Tier2 applied、5 次 Tier3 60s 超时，形成压缩抖动。
-  //
-  // 现口径：软信号降级为 `warn`（只走 Tier1/2 毫秒级路径，不升级 Tier3）；
-  // 且与其它 trigger 分支同口径消费 `antiFlapping`（连续压不动 ⇒ 明确 skip）。
-  if (
-    input.messageCount > MESSAGE_COUNT_FALLBACK &&
-    ratio > 0.3 &&
-    ratio < input.thresholds.warn
-  ) {
-    if (input.antiFlapping) {
-      return {
-        decision: 'skip',
-        calibratedTotal,
-        ratio,
-        reason:
-          'anti-flapping: last compactions each saved < 10% (message-count soft signal)',
-      };
-    }
-    return {
-      decision: 'warn',
-      calibratedTotal,
-      ratio,
-      reason: `message count ${input.messageCount} > ${MESSAGE_COUNT_FALLBACK} (token ratio ${(ratio * 100).toFixed(1)}% below warn) — cheap compaction only, no Tier3`,
-    };
-  }
-  if (ratio >= input.thresholds.compact) {
-    if (input.antiFlapping) {
-      return {
-        decision: 'skip',
-        calibratedTotal,
-        ratio,
-        reason: 'anti-flapping: last compactions each saved < 10%',
-      };
-    }
-    return { decision: 'trigger', calibratedTotal, ratio };
-  }
-  if (ratio >= input.thresholds.warn) {
-    return { decision: 'warn', calibratedTotal, ratio };
-  }
-  return { decision: 'skip', calibratedTotal, ratio };
-}
-
-/**
- * 纯评估 fallback（C7 收敛）：无 UnifiedTokenTracker 实例时的同步兜底评估。
- * 与 checkBeforeRequest 共享判定函数（`decideCompaction`）与消息数兜底，
- * 仅不参与校准因子与反抖动状态。正常路径（调用方持有 unifiedTracker）不使用。
- */
-export function evaluateCompactionFallback(
-  messages: readonly { role?: string; content?: string | unknown }[],
-  model: string
-): CompactionDecision {
-  const estimatedTotal = estimateMessagesTokens(messages);
-  const limit = resolveContextWindow(model).tokens;
-  const verdict = decideCompaction({
-    rawInputTokens: estimatedTotal,
-    uncalibratedTotal: estimatedTotal,
-    calibrationFactor: 1,
-    estimateLowerBound: false,
-    maxTokens: limit,
-    thresholds: getModelThresholds(model),
-    messageCount: messages.length,
-    antiFlapping: false,
-  });
-  return {
-    decision: verdict.decision,
-    rawInputTokens: estimatedTotal,
-    uncalibratedTotal: estimatedTotal,
-    calibratedTotal: verdict.calibratedTotal,
-    estimateLowerBound: false,
-    maxTokens: limit,
-    ratio: verdict.ratio,
-    reason: verdict.reason,
-  };
 }
 
 // ==========================================

@@ -125,6 +125,20 @@
       "@openliri/tool-desktop": ["../../packages/tool-desktop/src/tool-desktop/index.ts"],
       "@openliri/tool-code": ["../../packages/tool-code/src/tool-code/index.ts"],
       "@openliri/tool-code/*": ["../../packages/tool-code/src/tool-code/*"],
+      "@openliri/context-engine": [
+        "../../packages/context-engine/src/context-engine/index.ts"
+      ],
+      "@openliri/context-engine/*": [
+        "../../packages/context-engine/src/context-engine/*"
+      ],
+      "@openliri/hooks": ["../../packages/hooks/src/hooks/index.ts"],
+      "@openliri/hooks/*": ["../../packages/hooks/src/hooks/*"],
+      "@openliri/token-budget": [
+        "../../packages/tokenBudget/src/tokenBudget/index.ts"
+      ],
+      "@openliri/token-budget/*": [
+        "../../packages/tokenBudget/src/tokenBudget/*"
+      ],
       "@openliri/tool-agent": ["../../packages/tool-agent/src/tool-agent/index.ts"],
       "@openliri/tool-agent/*": ["../../packages/tool-agent/src/tool-agent/*"],
       "@openliri/tool-mcp": ["../../packages/tool-mcp/src/tool-mcp/index.ts"],

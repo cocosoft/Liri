@@ -366,7 +366,7 @@ Barrel 文件（仅做 re-export 的 `index.ts`）不利于 tree-shaking，且�
 
 > 来源：`dev_docs/20260809/架构暴胀分析与收敛规范.md` AR01-AR06 / GR01-GR07
 > 生效日期：2026-08-09
-> 检查覆盖：`lint:arch`（20+ 项）+ `lint:infra`（物理包边界 **R1–R34**）+ `ci` 链 **78 条**门禁
+> 检查覆盖：`lint:arch`（20+ 项）+ `lint:infra`（物理包边界 **R1–R34**）+ `ci` 链 **75 条**门禁
 > （`lint:gate-parity` 断言 CI 覆盖 77 + 登记豁免 1）；规则与门禁的对应关系见文末「物理包边界门禁（R9–R28）」。
 
 ### R06-001 [MUST] Handler 注册模式（AR02）
@@ -950,7 +950,7 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
 - **逐包 ESLint 门禁**：每个成包另有 `lint:<pkg>`（当前 20 个：sandbox / channels / query / skills /
   tokenBudget / vfs / compaction / workspaces / docs / plugin-sdk / governance / dream / evals /
   proactive / project / subagent / resourceGovernor / tool / context-engine / buddy），与 `lint:arch` /
-  `lint:infra` 同批在 `ci` 链内；`lint:gate-parity` 断言 CI 覆盖（当前 **78 条**：77 覆盖 + 1 豁免）。
+  `lint:infra` 同批在 `ci` 链内；`lint:gate-parity` 断言 CI 覆盖（当前 **75 条**：74 覆盖 + 1 豁免）。
 - **新增成包时**（下一个可用边界号 **R29**）：`lint-infra-boundary.ts` 加常量 + 扫描块 + report 条目，
   并同批加 `app/eslint.<pkg>.config.js`、`lint:<pkg>` 脚本、`.github/workflows/ci.yml` step 与
   `lint:gate-parity` 期望值；包清单以 `packages/` 实测为准（当前 23 个包）。
@@ -975,7 +975,7 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
 | 版本 | 1.8.0 |
 | 创建 | 2026-06-09 |
 | 更新 | 2026-12-09 — 新增 **R16-001 工具实现必须下沉 `packages/tool-<domain>`**（工具层拆包扫尾 P5；`lint:arch` 阻断级；`app/src/tools` 仅保留基础设施白名单 + `ToolSearchTool` 显式例外） |
-| 更新 | 2026-11-14 — 补「物理包边界门禁（R9–R28）」命名空间说明（与本文 R 号互不引用；事实源 `lint:infra`，当前 20 条 `lint:<pkg>`、`ci` 78 条）；订正 `evals` 与 `error/handleError` 的物理路径（迁包后分别在 `packages/evals` / `packages/infra`）；检查覆盖口径改为实测门禁数 |
+| 更新 | 2026-11-14 — 补「物理包边界门禁（R9–R28）」命名空间说明（与本文 R 号互不引用；事实源 `lint:infra`，当前 20 条 `lint:<pkg>`、`ci` 75 条）；订正 `evals` 与 `error/handleError` 的物理路径（迁包后分别在 `packages/evals` / `packages/infra`）；检查覆盖口径改为实测门禁数 |
 | 更新 | 2026-10-12 — 新增 **R09-006 状态机定义必须登记（编译期硬门禁，error）**（状态机规范管理方案 阶段 1.4；配套 `lint:arch` → R09-006 + 显式豁免清单 `scripts/state-machine-allowlist.json`；实测未登记枚举/状态数组 ⇒ 门禁红、构建阻断） |
 | 更新 | 2026-09-25 — 新增 **R14 错误级别声明与落盘一致性**（全表穷尽往返断言，`bun test tests/error/errorLogLevel.test.ts` 阻断级；背景见台账附带发现 12 与待办 ⑬） |
 | 更新 | 2026-09-25 — 新增 **R13 定时器生命周期**（R13-001 模块顶层 `setInterval` 必须 unref，`bun run lint:unref` 阻断级并入 `ci`；R13-002 存量 149 处收敛清单）；背景见台账附带发现 7，与既有 `lint:exit` 互补（治标 vs 治本） |

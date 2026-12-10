@@ -35,6 +35,11 @@ jobs:
       with:
         project: app
 
+    # 锁文件漂移（2026-12-10 事故）：新增 workspace 包未重建 bun.lock ⇒ 所有 workflow
+    # 在共享 `Setup Bun` 的 frozen install 处失败。本步骤在干净环境先校验根 + app 锁文件。
+    - name: "Lockfile drift (root + app)"
+      run: bun run lint:lockfile
+
     # 文档 ↔ 代码 语义一致性（A13 / R11-1）：关键常量 / 安全开关默认值 / A2A 等
     - name: "Doc-code consistency (lint:doc-code)"
       run: bun run lint:doc-code

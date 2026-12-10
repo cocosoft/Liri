@@ -16,7 +16,7 @@
 
 import { describe, expect, it, spyOn } from 'bun:test';
 import { ToolExecutor } from '../../src/tools/ToolExecutor';
-import { ToolHookManager } from '../../src/hooks/managers/ToolHookManager';
+import { ToolHookManager } from '@openliri/hooks';
 
 function fakeTool(seen: Record<string, unknown>[]) {
   return {

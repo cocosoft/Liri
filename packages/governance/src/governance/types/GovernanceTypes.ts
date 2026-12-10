@@ -4,7 +4,7 @@
  */
 import { Tool } from '@modules/tools/types/Tool';
 import { PermissionDecision } from '@openliri/infra/permission/types/PermissionDecision';
-import { ToolHookResult } from '@modules/hooks/types/ToolHooks';
+import { ToolHookResult } from '@openliri/hooks/types/ToolHooks';
 import { SandboxCheckResult, SandboxViolationEvent } from '@modules/sandbox';
 
 /**

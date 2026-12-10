@@ -20,18 +20,15 @@
 // SOFTWARE.
 /**
  * Hooks模块导出
+ *
+ * 2026-12-10（P1 拆包）：**运行时钩子链**（core / executors / managers / postSampling /
+ * types / utils / cli）已下沉 `packages/hooks`（`@openliri/hooks`）。本文件保留
+ * React hooks 与通知 hooks（UI 侧），并原样再导出引擎 ⇒ `@modules/hooks` 公开面不变。
  */
 
-export * from './types';
-export { HookExecutor } from './executors/HookExecutor';
-export { CommandHookExecutor } from './executors/CommandHookExecutor';
-export { PromptHookExecutor } from './executors/PromptHookExecutor';
-export { HttpHookExecutor } from './executors/HttpHookExecutor';
-export { AgentHookExecutor } from './executors/AgentHookExecutor';
-export { StopHookExecutor } from './executors/StopHookExecutor';
-export { HookChain } from './core/HookChain';
-export { HookChainManager } from './core/HookChainManager';
+export * from '@openliri/hooks';
 
+// ── React hooks（留 app：UI 侧状态/终端交互）──
 export { useTerminalSize } from './useTerminalSize';
 export {
   createInputBufferStore,
@@ -67,13 +64,6 @@ export {
   type HistorySearchStore,
 } from './useHistorySearch';
 
-export {
-  createCancelRequestStore,
-  getDefaultCancelRequest,
-  resetCancelRequestCache,
-  type CancelRequestHandle,
-} from './CancelRequest';
-
 // 核心React Hooks
 export { useSettings } from './useSettings';
 export { useMergedTools, useTools, useToolByName } from './useMergedTools';
@@ -102,11 +92,5 @@ export {
   useTaskCompletionNotification,
 } from './notifs';
 
-// 2026-08-29 R03-002 收敛：managers / cli / postSampling 统一出口
-export { ToolHookManager } from './managers/ToolHookManager';
-export { PostSamplingHookManager } from './managers/PostSamplingHookManager';
-export { createPostSamplingHookManager } from './managers/PostSamplingHookManager';
-export { createPostCallSummaryHook } from './postSampling/PostCallSummaryHook';
-// P2-2（2026-11-25）：轮末自动提取入口（默认关闭，`memory.autoExtract.enabled` 开启）
-export { maybeExtractTurnMemories } from './postSampling/MemoryExtractionHook';
+// CLI 命令（依赖 commander/chalk，属 app 交互面）
 export { initHooksCommand } from './cli/hooks';

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   createMemoryExtractionHook,
   maybeExtractTurnMemories,
-} from '../../src/hooks/postSampling/MemoryExtractionHook';
+} from '@openliri/hooks/postSampling/MemoryExtractionHook';
 
 function makeStubManager(): {
   calls: Array<{ content: string; metadata: Record<string, any> }>;

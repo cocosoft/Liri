@@ -143,7 +143,9 @@ export type BoundaryRule =
   // 2026-12-08：plugins 运行时包（`packages/plugins`）边界专用号
   | 'R43'
   // 2026-12-08：mcp 标准层包（`packages/mcp`）边界专用号
-  | 'R44';
+  | 'R44'
+  // 2026-12-10：hooks 引擎包（`packages/hooks`）边界专用号（P1 拆包）
+  | 'R45';
 
 /** 单条规则的检查结论 */
 export interface BoundaryReport {

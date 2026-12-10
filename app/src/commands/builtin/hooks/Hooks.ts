@@ -26,7 +26,7 @@ interface HookInfo {
 async function getCoreHooks(): Promise<HookInfo[]> {
   try {
     const { CoreHooksRegistry } =
-      await import('@modules/hooks/core/CoreHooks.js');
+      await import('@openliri/hooks/core/CoreHooks.js');
     const registry = new CoreHooksRegistry();
     registry.registerAllCoreHooks();
     const hooks = registry.getAllCoreHooks();

@@ -12,7 +12,7 @@ import {
 } from '@modules/governance/types/GovernanceTypes';
 import { PermissionManager, PermissionMode } from '@openliri/infra/permission';
 import type { PermissionContext } from '@openliri/infra/permission/types/PermissionContext';
-import { ToolHookManager } from '@modules/hooks';
+import { ToolHookManager } from '@openliri/hooks';
 import { SandboxManager } from '@modules/sandbox';
 import { ToolFilterManager } from '@modules/tools';
 // 2026-10-08（架构治理 P1 · D6 修复）：改用**全局唯一注册表** —— 原 `createToolRegistry()`

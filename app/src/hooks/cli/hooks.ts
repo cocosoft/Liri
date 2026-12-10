@@ -6,13 +6,13 @@
 
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { HookManager } from '../managers/HookManager';
+import { HookManager } from '@openliri/hooks/managers/HookManager';
 import {
   readHookConfig,
   writeHookConfig,
   validateHookConfig,
-} from '../utils/hooksSettings';
-import { IndividualHookConfig } from '../types';
+} from '@openliri/hooks/utils/hooksSettings';
+import { IndividualHookConfig } from '@openliri/hooks/types';
 
 /**
  * 初始化Hook CLI命令

@@ -2,8 +2,8 @@
  * 采样后置Hook类型定义
  */
 
-import type { Message } from '@modules/session/types/message';
-import type { ToolUseContext } from '@modules/tools/types/ToolUseContext';
+import type { Message } from '@openliri/service/session/types/message';
+import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 
 /**
  * 系统提示类型

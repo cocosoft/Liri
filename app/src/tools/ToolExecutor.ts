@@ -11,7 +11,7 @@ import { resolvePolicy } from '@openliri/infra/permission';
 import { PermissionMode } from '@openliri/infra/permission/PermissionMode';
 import { GovernanceManager } from '@modules/governance/managers/GovernanceManager';
 import { ToolHookManager } from '@modules/hooks';
-import { ToolHookContext } from '../hooks/types/ToolHooks';
+import { ToolHookContext } from '@openliri/hooks/types/ToolHooks';
 import { v4 as uuidv4 } from 'uuid';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';

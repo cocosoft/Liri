@@ -28,9 +28,10 @@ import {
   PermissionManager,
 } from '@openliri/infra/permission';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
-import type { AIProvider } from '@modules/ai';
-import { estimateMessagesTokens, providerRegistry } from '@modules/ai';
-import { resolveModelRoute, RouteKey } from '@modules/ai';
+import type { AIProvider } from '@openliri/infra/utils/aiContract';
+import { estimateMessagesTokens } from '@modules/tokenBudget/tokenizer/TokenEstimator';
+import { RouteKey } from '@openliri/infra/utils/aiContract';
+import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
 // G-2/E（2026-10-11）：子代理用量计入每日预算（`recordDailyBudgetFromUsage` 是非 chat 管线的唯一计账助手）
 // P0-2（批次2）：逐轮日预算闸门复用同一个预算单例（与 chat / TAOR 同源）
 import {
@@ -62,7 +63,6 @@ import {
   handleError,
 } from '@openliri/infra/error';
 import { withRetry } from '@openliri/infra/utils/withRetry';
-import { trackUsage } from '@modules/ai';
 import { globalEventBus } from '@openliri/kernel/events/EventBus.js';
 import { AgentEventType } from '@modules/agent';
 // 接线期③ ③-A（2026-09-24）：子代理 run 的分配落图 + 失败归因
@@ -779,9 +779,11 @@ export class SubAgentEngine {
    * 故报错**带上实际解析到的模型名**，让"档位 vs 任务分工"两条链可被区分。
    */
   private async resolveAgentLlmClient(): Promise<AIProvider> {
-    const agentModel = await resolveModelRoute(RouteKey.AGENT);
+    const agentModel = await getAiRuntimePort().resolveModelRoute(
+      RouteKey.AGENT
+    );
     const llmClient = agentModel
-      ? providerRegistry.getByModel(agentModel)
+      ? getAiRuntimePort().providerRegistry.getByModel(agentModel)
       : undefined;
     if (!llmClient) {
       throw new AppError(
@@ -809,7 +811,7 @@ export class SubAgentEngine {
     const resolvedModel =
       model ||
       this.config.defaultModel ||
-      (await resolveModelRoute(RouteKey.AGENT));
+      (await getAiRuntimePort().resolveModelRoute(RouteKey.AGENT));
 
     // G-01（2026-10-19）：**每次模型调用前**复核预算（单一收口，纯读）。
     // 原实现只在调用后 `recordDailyBudgetFromUsage` ⇒ 同一批次内可持续透支。
@@ -838,10 +840,13 @@ export class SubAgentEngine {
       const latencyMs = Date.now() - startTime;
 
       // 记录 token 使用到全局追踪系统
-      trackUsage(result as unknown as Record<string, unknown>, {
-        model: resolvedModel,
-        latencyMs,
-      });
+      getAiRuntimePort().trackUsage(
+        result as unknown as Record<string, unknown>,
+        {
+          model: resolvedModel,
+          latencyMs,
+        }
+      );
 
       // G-2/E（2026-10-11，Spec `daily-budget-over-limit-ux.md` §5-D-1 E）：子代理走**非 chat 管线**
       // （直调 provider，不经 `CoreAPI.chatStream` / `sendMessageFlow`）⇒ 此前其用量**不入每日预算**

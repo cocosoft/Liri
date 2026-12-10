@@ -2119,7 +2119,6 @@
     "scheduled": [
       "app/src/ai/modelRouter.ts",
       "app/src/ai/models/AppModelConfigService.ts",
-      "app/src/ai/router/routes.ts",
       "app/src/commands/cron/Cron.ts",
       "app/src/commands/cron/index.ts",
       "app/src/commands/loader/CommandLoader.ts",
@@ -2129,6 +2128,7 @@
       "client/src/components/modelAdmin/TaskAssignment.tsx",
       "client/src/stores/root-store/moduleContextSlice.ts",
       "packages/infra/src/error/context/QuerySource.ts",
+      "packages/infra/src/utils/aiContract/routes.ts",
       "packages/office/src/office/calendar/CalendarMerger.ts",
       "packages/office/src/office/calendar/ScheduleHook.ts",
       "packages/tool-task/src/tool-task/ChronosTool/CronCreateTool.ts",
@@ -2494,8 +2494,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2026-12-10 P1 hooks 引擎下沉：状态词汇出现点随文件迁入 packages/hooks/src/hooks/**（无新增语义，仅路径变更）",
-  "generatedAt": "2026-12-10T00:18:39.542Z",
+  "reason": "routes.ts 的 RouteKey 常量下沉 infra（纯搬迁，原 app/src/ai/router/routes.ts 已删除），scheduled 等路由键字面量随路径迁移",
+  "generatedAt": "2026-12-10T03:23:47.619Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

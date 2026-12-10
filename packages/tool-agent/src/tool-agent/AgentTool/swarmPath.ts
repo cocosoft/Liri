@@ -20,7 +20,8 @@
 import { randomUUID } from 'crypto';
 
 import { OrchestrationEventType, deriveParallelEndData } from '@modules/agent';
-import { resolveModelRoute, RouteKey } from '@modules/ai';
+import { RouteKey } from '@openliri/infra/utils/aiContract';
+import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
 import { resolveFeatureGate } from '@modules/query/featureGate';
 import { renderFragment } from '@modules/context-engine/fragments/ContextualFragment';
 import type { ContextualFragment } from '@modules/context-engine/fragments/ContextualFragment';
@@ -944,7 +945,9 @@ async function resolveSwarmSummaryBudget(input: {
   try {
     const tracker = getUnifiedTokenTracker();
     const parentPromptTokens = tracker?.getCurrentInputTokens(input.sessionId);
-    const routeModel = await resolveModelRoute(RouteKey.CHAT);
+    const routeModel = await getAiRuntimePort().resolveModelRoute(
+      RouteKey.CHAT
+    );
     const contextWindow = routeModel
       ? (await resolveContextWindowAsync(routeModel)).tokens
       : undefined;

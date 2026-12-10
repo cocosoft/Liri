@@ -321,6 +321,24 @@ export async function registerAllSpis(
     markSpiRegistered('aiAccess');
   }
 
+  // ---- AI 运行时端口（2026-12-10，S3 期 2）----
+  // `packages/*` 的模型路由 / provider 查询 / 用量记账不再 import app/src：
+  // 实现经此推送注入（与 aiContract 的 `AiRuntimePort` 契约配套）。
+  {
+    const { registerAiRuntimePort } =
+      await import('@openliri/infra/utils/aiContract/runtimePort');
+    const { providerRegistry, trackUsage } = await import('@modules/ai');
+    const { resolveModelRoute } =
+      await import('@modules/ai/router/resolveModelRoute.js');
+    registerAiRuntimePort({
+      resolveModelRoute: (route, options) => resolveModelRoute(route, options),
+      providerRegistry,
+      trackUsage: (raw, meta) => {
+        void trackUsage(raw as never, meta as never);
+      },
+    });
+  }
+
   // ---- 任务注册表 SPI（2026-10-01 D-147）----
   // chronos / daemon 原直接 import `@modules/tasks`（infra → app 倒挂 BULK-007，共 9 处）；
   // 现改为经 `ITaskRegistryPort` 解析，实现在此注册（子类化 BaseTask 的细节封在实现侧）。

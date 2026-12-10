@@ -24,10 +24,10 @@ import { registerGeneratedMedia } from '@openliri/service/services/file/register
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import { providerRegistry } from '@modules/ai';
-import type { AIProvider } from '@modules/ai';
+import { RouteKey } from '@openliri/infra/utils/aiContract';
+import type { AIProvider } from '@openliri/infra/utils/aiContract';
+import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
 import type { VideoGenerationResult } from '@openliri/infra/utils/aiContract';
-import { resolveModelRoute, RouteKey } from '@modules/ai';
 import { VideoGenerationRouter } from './VideoGenerationRouter';
 import { RegistryVideoProvider } from './providers/RegistryVideoProvider';
 import { randomUUID } from 'crypto';
@@ -555,7 +555,9 @@ export class VideoGenerateTool extends BaseTool {
       logger.info('VideoGenerateTool . 走兼容模式', {
         provider: resolvedParams.provider,
       });
-      const provider = providerRegistry.get(resolvedParams.provider);
+      const provider = getAiRuntimePort().providerRegistry.get(
+        resolvedParams.provider
+      );
       if (!provider.generateVideo) {
         return {
           success: false,
@@ -566,7 +568,7 @@ export class VideoGenerateTool extends BaseTool {
       }
       const model =
         resolvedParams.model ||
-        (await resolveModelRoute(RouteKey.VIDEO_GENERATE)) ||
+        (await getAiRuntimePort().resolveModelRoute(RouteKey.VIDEO_GENERATE)) ||
         '';
       return provider.generateVideo({ ...resolvedParams, model });
     }
@@ -595,7 +597,7 @@ export class VideoGenerateTool extends BaseTool {
         // 图生视频回退链：IMAGE_TO_VIDEO → TEXT_TO_VIDEO → VIDEO_GENERATE
         // resolveModelRoute() 对未配置任务类型会回退到 default（对话模型）
         // 因此每一步都必须校验视频能力，不通过则继续尝试下一个 fallback
-        model = await resolveModelRoute(routeKey);
+        model = await getAiRuntimePort().resolveModelRoute(routeKey);
 
         if (model && !(await this.checkModelVideoCapability(model))) {
           logger.warning('VideoGenerateTool . 路由解析到非视频模型，继续回退', {
@@ -607,7 +609,9 @@ export class VideoGenerateTool extends BaseTool {
         }
 
         if (!model && isImageToVideo) {
-          model = await resolveModelRoute(RouteKey.TEXT_TO_VIDEO);
+          model = await getAiRuntimePort().resolveModelRoute(
+            RouteKey.TEXT_TO_VIDEO
+          );
 
           if (model && !(await this.checkModelVideoCapability(model))) {
             logger.warning(
@@ -619,7 +623,9 @@ export class VideoGenerateTool extends BaseTool {
         }
 
         if (!model) {
-          model = await resolveModelRoute(RouteKey.VIDEO_GENERATE);
+          model = await getAiRuntimePort().resolveModelRoute(
+            RouteKey.VIDEO_GENERATE
+          );
 
           if (model && !(await this.checkModelVideoCapability(model))) {
             logger.warning(
@@ -827,7 +833,9 @@ export class VideoGenerateTool extends BaseTool {
         // 1. 解析模型名：优先使用显式传入的模型，否则从任务分工解析（兼容旧路径）
         let resolvedModel = model || '';
         if (!resolvedModel) {
-          resolvedModel = await resolveModelRoute(RouteKey.VIDEO_GENERATE);
+          resolvedModel = await getAiRuntimePort().resolveModelRoute(
+            RouteKey.VIDEO_GENERATE
+          );
         }
 
         if (!resolvedModel) {
@@ -887,7 +895,8 @@ export class VideoGenerateTool extends BaseTool {
         // 5. 从 ProviderRegistry 获取 AIProvider 实例
         let aiProvider: AIProvider;
         try {
-          aiProvider = providerRegistry.get(providerRegistryId);
+          aiProvider =
+            getAiRuntimePort().providerRegistry.get(providerRegistryId);
         } catch (err) {
           throw new AppError(
             `Provider "${modelRecord.providerId}" 未注册`,
@@ -908,7 +917,10 @@ export class VideoGenerateTool extends BaseTool {
         }
 
         // 7. 归一化 Provider 类型
-        const realType = providerRegistry.getProviderTypeById(aiProvider.id);
+        const realType =
+          getAiRuntimePort().providerRegistry.getProviderTypeById?.(
+            aiProvider.id
+          );
         const normalized = (realType ?? '').toLowerCase();
         let mappedType: 'fal' | 'openai' | null = null;
         if (normalized === 'fal') mappedType = 'fal';

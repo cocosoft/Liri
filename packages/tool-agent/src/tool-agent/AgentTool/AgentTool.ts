@@ -75,13 +75,13 @@ import { getBatchAbort } from './swarmBatchRegistry';
 import { notifyYieldSettled } from '@modules/chat';
 import { agentRegistry } from '@modules/agent';
 import { taskRegistry } from '@modules/tasks';
-import { resolveModelRoute, RouteKey } from '@modules/ai';
+import { RouteKey } from '@openliri/infra/utils/aiContract';
+import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { BackgroundAgentTask } from '@modules/tasks';
 import type { BackgroundTaskInfo } from '@modules/tasks/types';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { trackUsage } from '@modules/ai';
 // G-2/E（2026-10-11，Spec §5-D-1 E）：日预算闸门（派生前）与子代理用量计账
 import { getDailyBudget, recordDailyBudgetFromUsage } from '@modules/query';
 import { subAgentTokenListeners } from '@modules/tokenBudget';
@@ -1060,10 +1060,11 @@ export class AgentTool implements Tool {
     /** P36：定义侧白名单（`descriptor.allowedTools`）；空 ⇒ 不限制 */
     definitionAllowedTools: string[] = []
   ): Promise<{ result: string; completed: true }> {
-    const { providerRegistry } = await import('@modules/ai');
-    const agentModel = await resolveModelRoute(RouteKey.CHAT);
+    const agentModel = await getAiRuntimePort().resolveModelRoute(
+      RouteKey.CHAT
+    );
     const llmClient = agentModel
-      ? providerRegistry.getByModel(agentModel)
+      ? getAiRuntimePort().providerRegistry.getByModel(agentModel)
       : undefined;
     if (!llmClient) {
       throw new AppError(
@@ -1110,7 +1111,8 @@ export class AgentTool implements Tool {
 
       // 债四「换算接线」（2026-10-13）：与 `trackUsage` **同一模型表达式**（数出同源）
       const turnModel = input.model || agentModel;
-      trackUsage(response as unknown as Record<string, unknown>, {
+      const aiPort = getAiRuntimePort();
+      aiPort.trackUsage(response as unknown as Record<string, unknown>, {
         model: turnModel,
         latencyMs,
       });

@@ -13,6 +13,11 @@ import { getAgentRoleStore } from '@modules/workspace/AgentRoleStore';
 import { createProjectStore } from '@modules/workspace/ProjectStore.js';
 import { WorkItemStore } from '@modules/workspace/WorkItemStore.js';
 import { registerCompactionRuntimeImpl } from '../src/context/compactionRuntimeImpl';
+import { registerAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
+// `ai` 属 module-registry 托管模块 ⇒ 静态直连被门禁禁止，测试 setup 用动态导入取同一实现
+const { providerRegistry, trackUsage } = await import('@modules/ai');
+const { resolveModelRoute } =
+  await import('@modules/ai/router/resolveModelRoute.js');
 
 registerProjectWorkspacePorts({
   createProjectItemStore: (projectId, dataDir) =>
@@ -26,3 +31,12 @@ registerAgentRoleStoreProvider(() => getAgentRoleStore());
 
 // 2026-12-10（P1）：context-engine 的压缩运行时端口（AI 服务 / 摘要路由 / 预算水位 / Schema 熵）
 registerCompactionRuntimeImpl();
+
+// 2026-12-10（S3 期 2）：AI 运行时端口（模型路由 / provider 查询 / 用量记账），与生产同一映射
+registerAiRuntimePort({
+  resolveModelRoute: (route, options) => resolveModelRoute(route, options),
+  providerRegistry,
+  trackUsage: (raw, meta) => {
+    void trackUsage(raw as never, meta as never);
+  },
+});

@@ -37,8 +37,8 @@ import type {
   ToolResult,
   ToolParam,
 } from '@openliri/infra/utils/toolContract/Tool';
-import { resolveModelRoute, RouteKey } from '@modules/ai';
-import { providerRegistry } from '@modules/ai';
+import { RouteKey } from '@openliri/infra/utils/aiContract';
+import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
 import { getLogger } from '@openliri/infra/monitoring';
 import { saveScreenshotFile } from '@openliri/infra/utils/computerUse/screenshotStore';
 import * as fs from 'fs';
@@ -165,8 +165,11 @@ export class BrowserVisionTool extends BaseTool {
       let analysis = '';
       try {
         // 通过统一模型路由获取视觉识别模型
-        const visionModel = await resolveModelRoute(RouteKey.IMAGE_ANALYZE);
-        const visionProvider = providerRegistry.getByModel(visionModel);
+        const visionModel = await getAiRuntimePort().resolveModelRoute(
+          RouteKey.IMAGE_ANALYZE
+        );
+        const visionProvider =
+          getAiRuntimePort().providerRegistry.getByModel(visionModel);
 
         if (visionProvider?.analyzeImage) {
           const result = await visionProvider.analyzeImage({

@@ -89,9 +89,22 @@ export const DANGEROUS_PATTERNS = [
 export function maskQuotedSegments(command: string): string {
   let out = '';
   let quote: '"' | "'" | null = null;
-  for (const ch of command) {
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i];
     if (quote) {
+      // 2026-12-10（真机 `session_mxhlesj1a944eadb81`，3 次）：PowerShell 内层脚本常把
+      // 字面引号写成 `\"…\"`。旧实现把 `\` 当普通字符、紧随的 `"` 当成**闭合引号** ⇒
+      // 其后的 `$($_.Name)` 被当成裸露 shell 文本 ⇒ 误报「危险命令模式 `$()`」。
+      // 引号内的 `\"`（双引号串）与 `''`（PowerShell 单引号串）都是转义写法，不闭合。
+      if (ch === '\\' && quote === '"' && command[i + 1] === '"') {
+        i += 1;
+        continue;
+      }
       if (ch === quote) {
+        if (quote === "'" && command[i + 1] === "'") {
+          i += 1;
+          continue;
+        }
         quote = null;
         out += ch;
       }

@@ -18,56 +18,18 @@ const __dirname = path.dirname(__filename);
 const SRC_DIR = path.resolve(__dirname, '..', 'src');
 const OUTPUT_FILE = path.resolve(__dirname, '..', 'deps-report.md');
 
-const MODULE_MAP: Record<string, string> = {
-  core: 'core',
-  ai: 'ai',
-  agent: 'agent',
-  bridge: 'bridge',
-  chat: 'chat',
-  cli: 'cli',
-  commands: 'commands',
-  config: 'config',
-  docs: 'docs',
-  error: 'error',
-  hooks: 'hooks',
-  ink: 'ink',
-  mcp: 'mcp',
-  memory: 'memory',
-  modules: 'modules',
-  monitoring: 'monitoring',
-  oauth: 'oauth',
-  performance: 'performance',
-  permission: 'permission',
-  plugins: 'plugins',
-  security: 'security',
-  services: 'services',
-  session: 'session',
-  skills: 'skills',
-  streaming: 'streaming',
-  tools: 'tools',
-  ui: 'ui',
-  utils: 'utils',
-  analytics: 'analytics',
-  buddy: 'buddy',
-  chronos: 'chronos',
-  components: 'components',
-  entrypoints: 'entrypoints',
-  governance: 'governance',
-  lsp: 'lsp',
-  promptSuggestion: 'promptSuggestion',
-  query: 'query',
-  remote: 'remote',
-  scripts: 'scripts',
-  subagent: 'subagent',
-};
-
 type DepGraph = Record<string, Set<string>>;
 
+/**
+ * 模块 → 模块名：直接取 `src/` 下的一级目录名。
+ *
+ * 2026-12-10（真机 `session_mxhlesj1a944eadb81`）：原 `MODULE_MAP` 是一张**恒等映射表**
+ * （`core: 'core'`…），且 19 个键（`bridge/config/docs/...`）在拆包后已不在 `app/src` 下 ——
+ * 它既没有归一化作用，又会让人误以为存在额外映射。删掉后行为等价：顶层目录名即模块名。
+ */
 function resolveModule(filePath: string): string {
   const relative = path.relative(SRC_DIR, filePath).replace(/\\/g, '/');
-  const topDir = relative.split('/')[0];
-
-  return MODULE_MAP[topDir] || topDir;
+  return relative.split('/')[0] || '(root)';
 }
 
 function parseImports(filePath: string): string[] {

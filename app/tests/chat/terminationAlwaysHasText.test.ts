@@ -35,6 +35,54 @@ const base = (
   ...overrides,
 });
 
+describe('2026-12-10：强制收敛与轮次上限的收尾文案分家', () => {
+  it('非探索收敛 ⇒ 不念上限、不推 /goal start、保留总结并按当前轮次报数', () => {
+    const output = resolveTerminationOutput(
+      base({
+        reason: 'max_turns',
+        iteration: 12,
+        maxIterations: 30,
+        maxIterationsSummary: '已完成 A；剩余 B',
+        isLongTaskSignal: true,
+        forcedConvergeReason: 'explore_budget_exhausted',
+      })
+    );
+    expect(output.suffix).not.toContain('最大工具轮次限制');
+    expect(output.suffix).not.toContain('/goal start');
+    expect(output.suffix).toContain('收敛策略');
+    expect(output.suffix).toContain('第 12 轮');
+    expect(output.suffix).toContain('已完成 A');
+  });
+
+  it('探索疲劳走 error 族 ⇒ 正文由 lastError 透传（不丢总结）', () => {
+    const output = resolveTerminationOutput(
+      base({
+        reason: 'exploration_fatigue',
+        iteration: 12,
+        maxIterations: 30,
+        lastError:
+          '已按收敛策略收尾（探索类调用偏多），已自动总结当前进度：\nSUMMARY',
+      })
+    );
+    expect(output.finishReason).toBe('exploration_fatigue');
+    expect(output.suffix).toContain('收敛策略');
+    expect(output.suffix).toContain('SUMMARY');
+  });
+
+  it('负向对照：真·轮次耗尽 ⇒ 保持原文案与编排建议', () => {
+    const output = resolveTerminationOutput(
+      base({
+        reason: 'max_turns',
+        iteration: 30,
+        maxIterations: 30,
+        isLongTaskSignal: true,
+      })
+    );
+    expect(output.suffix).toContain('最大工具轮次限制');
+    expect(output.suffix).toContain('/goal start');
+  });
+});
+
 describe('2026-11-11：连续「等待审批」提示只保留一次', () => {
   const output = {
     suffix: `\n\n${AWAITING_APPROVAL_NOTICE}`,

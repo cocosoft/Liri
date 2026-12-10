@@ -22,6 +22,9 @@ import type { GoalTurnReason } from '@modules/tasks';
 import { AWAITING_APPROVAL_NOTICE } from '@shared/types';
 // BUG-E 第二轮复验（2026-10-27）：可见性判定需先剥离 `<think>`（与终稿校验同源，CS01）
 import { stripThinkResponseTags } from './services/context/thinkTags.js';
+// 2026-12-10：强制收敛的收尾文案外移（控制本文件行数，R04 健康度阈值）
+import { buildForcedConvergeNotice } from './forcedConvergeNotice.js';
+import { budgetExhaustedSuffix, timeoutSuffix } from './terminationSuffixes.js';
 
 const logger = getLogger('chat:reactToolLoop');
 
@@ -232,6 +235,13 @@ export interface TerminationOutputInput {
   lastBudgetExhausted?: { kind: 'loop' | 'daily'; suspended: boolean };
   /** 错误类终止的透传正文 */
   lastError?: string;
+  /**
+   * 2026-12-10（真机 `session_mxhlesj1a944eadb81`）：本次是**强制收敛**（如
+   * `exploration_fatigue`）而非真·轮次耗尽——收尾文案必须据此分家：
+   * 不再显示"已达到最大工具轮次限制 (N)"（N 是被改写后的假上限），也不再推送
+   * `/goal start` 编排建议。缺省 ⇒ 保持既有"轮次上限"文案。
+   */
+  forcedConvergeReason?: string;
   /** 会话总时长上限终止时被丢弃的工具调用数 */
   droppedToolCallsAtStop: number;
   /** 会话总时长上限（毫秒） */
@@ -385,6 +395,9 @@ export function buildTaorTerminalNotice(
       return '⚠️ 本轮已达到总时长上限，已停止继续执行。';
     case 'no_progress':
       return '⚠️ 连续多轮没有进展，本轮已停止。请换一种思路或补充信息后重试。';
+    // 2026-12-10：探索疲劳收敛（路径 A 后该原因码真实可达；TAOR 收尾无 finalize 消息）
+    case 'exploration_fatigue':
+      return '⚠️ 已按收敛策略收尾（探索类调用偏多，避免继续空转）。可直接回复「继续」接着推进，或把目标说得更具体。';
     default:
       return undefined;
   }
@@ -404,6 +417,27 @@ function maxTurnsNotice(input: TerminationOutputInput): {
   finishReason?: string;
   concurrentReasons?: TerminationReason[];
 } {
+  // 2026-12-10（真机 `session_mxhlesj1a944eadb81`）：强制收敛（探索疲劳等）不再改写
+  // `maxIterations`（路径 A）⇒ 这里必须**先于** `iteration < maxIterations` 的早退判定，
+  // 否则收敛场景（iteration 未达真实上限）会把文案吞掉。
+  // 收敛时不再念"最大工具轮次限制"，也不再推 `/goal start`；用 concurrentReasons 保留归因。
+  if (input.forcedConvergeReason) {
+    const notice = buildForcedConvergeNotice({
+      reason: input.forcedConvergeReason,
+      stoppedAt: input.iteration,
+      ...(input.maxIterationsSummary !== undefined
+        ? { summary: input.maxIterationsSummary }
+        : {}),
+      loopDetected: input.loopDetected,
+    });
+    return {
+      suffix: notice.suffix,
+      finishReason: 'max_turns',
+      ...(notice.concurrentReasons.length > 0
+        ? { concurrentReasons: notice.concurrentReasons }
+        : {}),
+    };
+  }
   // 判别器把 `phase === 'truncated'`（输出长度截断）也归为 max_turns，但"轮次上限
   // 总结"只在真正达 maxIterations 时才有 ⇒ 文案以其为准（截断场景走下方统一兜底）。
   if (input.iteration < input.maxIterations) return { suffix: '' };
@@ -440,54 +474,6 @@ function maxTurnsNotice(input: TerminationOutputInput): {
     };
   }
   return { suffix, finishReason: 'max_turns' };
-}
-
-/**
- * `budget_exhausted` 的**按事实区分三态**文案（从 `resolveTerminationOutput` 外移）。
- *
- * 2026-10-16（台账 `BUDGET-EXHAUSTED-TERMINATION-COPY`）：此前两种语义完全不同的耗尽共用
- * 一句「已达到本轮 token 预算上限，工具链提前终止」，实测用户据此反复追问"为什么还会提前终止"：
- *   · `loop`  = **上下文窗口**预算（`createStreamBudget`，`spent ≥ 92% × 窗口`）：不可放行续跑
- *     ⇒ 文案点明"窗口"并给**可执行出路**（发新消息 / 换大窗口模型）；
- *   · `daily` + **已挂起**：如实告诉用户"进度已保存 + 放行后自动续跑"（**不再说"提前终止"**）
- *     —— 否则与已实现的挂起续跑机制自相矛盾；
- *   · `daily` + 未挂起（开关关 / 无检查点）：给"放行后重发本条消息"的出路。
- * 兜底（无事实记录）保留原句，保证其它入口零回归。
- */
-function budgetExhaustedSuffix(input: TerminationOutputInput): string {
-  const b = input.lastBudgetExhausted;
-  if (b?.kind === 'daily' && b.suspended) {
-    return (
-      `\n\n⏸ 今日预算已用完 —— **本轮进度已保存**：在「用量中心 → 日限额」放行` +
-      `（临时提额 / 今日解除）后，本会话会**自动从这里续跑**，无需重发消息。`
-    );
-  }
-  if (b?.kind === 'daily') {
-    return (
-      `\n\n⚠️ 今日预算已用完，本轮提前收尾（本次未能保存续跑点）。` +
-      `请在「用量中心 → 日限额」放行（临时提额 / 今日解除）后**重发本条消息**继续。`
-    );
-  }
-  if (b?.kind === 'loop') {
-    return (
-      `\n\n⚠️ 本轮上下文已接近模型窗口上限，为避免超出窗口，工具链提前收尾。` +
-      `**发送新消息即可继续**（新一轮会重新计算上下文占用）；` +
-      `若经常撞线，建议改用上下文窗口更大的模型。`
-    );
-  }
-  return `\n\n⚠️ 已达到本轮 token 预算上限，工具链提前终止。`;
-}
-
-/**
- * `timeout` 的收尾提示（从 `resolveTerminationOutput` 外移）：会话级总时长上限 + 如实交代
- * 被丢弃的工具调用数（二期 F2-2，2026-09-23 修复计划 §六）。
- */
-function timeoutSuffix(input: TerminationOutputInput): string {
-  const dropped = input.droppedToolCallsAtStop;
-  return (
-    `\n\n⚠️ 本轮已达会话总时长上限（${Math.round(input.maxTotalDurationMs / 60000)} 分钟），已停止继续执行。` +
-    (dropped > 0 ? `另有 ${dropped} 个已生成但未执行的工具调用随之作废。` : '')
-  );
 }
 
 /**

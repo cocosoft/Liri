@@ -100,6 +100,19 @@ describe('P1：只读命令不再被当成危险命令', () => {
     ).toBe('dangerous_pattern');
   });
 
+  // 2026-12-10（真机 `session_mxhlesj1a944eadb81`，3 次）：PowerShell 内层脚本用
+  // `\"…\"` 写字面引号，旧掩码逻辑把 `\"` 的引号当成闭合 ⇒ 其后的 `$()` 被误判。
+  it('PowerShell 包裹内层转义引号 + $() ⇒ 不误报危险模式', () => {
+    const cmd =
+      'powershell -Command "Get-ChildItem packages | ForEach-Object { ' +
+      '\\"$($_.Name)`t$($_.Count)\\" }"';
+    expect(checkBashDangerousCommand(cmd)).toBeNull();
+  });
+
+  it('【负向对照】多段命令里的 $() ⇒ 仍拦截（兄弟段未经验证）', () => {
+    expect(checkBashDangerousCommand('dir && echo $(whoami)')).not.toBeNull();
+  });
+
   it('只读族已并入基命令白名单（rg / head / wc / tree / netstat）', () => {
     for (const name of ['rg', 'head', 'wc', 'tree', 'tasklist', 'netstat']) {
       expect(isBaseCommandAllowed(name)).toBe(true);

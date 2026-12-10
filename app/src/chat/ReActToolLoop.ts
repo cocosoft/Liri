@@ -1447,6 +1447,11 @@ export class ReActToolLoop extends ReActLoop<
     return result.toolCalls.length > 0;
   }
 
+  /** 2026-12-10：把 `onMaxIterations()` 生成的总结交给基类（收敛原因走 error 族时拼进正文）。 */
+  protected override getMaxIterationsSummary(): string | undefined {
+    return this.loopState.maxIterationsSummary;
+  }
+
   /** 对标 hermes（2026-09-01）：达最大轮次时做一次不带 tools 的总结请求生成收尾总结。
    *  失败/超时不阻塞收尾（回退为 finalize 默认提示，CS03）。
    *  P2（2026-09-01）：不再因"无正文输出"跳过总结——模型 30 轮都在调工具时
@@ -1852,6 +1857,8 @@ export class ReActToolLoop extends ReActLoop<
       loopDetected: this.loopState.loopDetected,
       lastBudgetExhausted: this._lastBudgetExhausted,
       lastError: this.state.lastError,
+      // 2026-12-10：强制收敛的归因（收尾文案据此区分"收敛"与"真·轮次耗尽"）
+      forcedConvergeReason: this.getForceConvergeReason(),
       droppedToolCallsAtStop: this.droppedToolCallsAtStop,
       maxTotalDurationMs: ReActToolLoop.MAX_TOTAL_DURATION_MS,
       assistantMessageContent: this.loopState.assistantMessage?.content as

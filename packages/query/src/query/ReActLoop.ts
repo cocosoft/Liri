@@ -112,6 +112,21 @@ const PRODUCTIVE_TOOLS = new Set([
   'cron',
   'CronCreateTool',
 ]);
+// 2026-12-10（真机 `session_mxhlesj1a944eadb81`）：`todo_write` **不**直接算产出
+// （防"刷 todo"绕过疲劳守卫）；改用**弱信号** —— completed 数较上次增加才算进展。
+// 见 `countCompletedTodos()` 与 run 内的 `todoAdvanced`。
+
+/** `todo_write` 载荷里 `status==='completed'` 的条目数（弱产出信号；非法载荷 ⇒ 0） */
+export function countCompletedTodos(tc: ToolCallEntry): number {
+  const todos = (tc.input as { todos?: unknown } | undefined)?.todos;
+  if (!Array.isArray(todos)) return 0;
+  return todos.filter(
+    (item) =>
+      typeof item === 'object' &&
+      item !== null &&
+      (item as { status?: unknown }).status === 'completed'
+  ).length;
+}
 
 /** 只读 shell 判定：复用 Bash 安全层（命令名 / 复合结构同一口径）。 */
 function isReadOnlyShellCall(tc: ToolCallEntry): boolean {
@@ -340,6 +355,14 @@ export interface ReActState {
    * 与 `system_aborted`（传输/生命周期中止）。缺省视为 `'user'`（既有语义不变）。
    */
   abortSource?: AbortSource;
+  /**
+   * 2026-12-10（真机 `session_mxhlesj1a944eadb81`）：本次因**强制收敛**（探索疲劳 /
+   * 重复读取等）而停止的原因码。
+   *
+   * 强制收敛的实现是把 `maxIterations` 收到当前轮 ⇒ 收尾走 `truncated` / `max_turns`；
+   * 若不留这个标记，收尾文案会把"收敛"误报成"轮次上限"并显示被改写后的假数字。
+   */
+  forceConvergeReason?: string;
 }
 
 /** 工具调用条目 */
@@ -686,6 +709,8 @@ export abstract class ReActLoop<
   private _abortController: AbortController;
   protected state: ReActState;
   protected consecutiveInvalidTurns = 0;
+  /** 2026-12-10：上一轮 `todo_write` 中 completed 条目数（弱产出信号基线） */
+  protected lastTodoCompletedCount = 0;
   /** LRO-09 步骤 3：连续「环境阻塞」轮数（与 `consecutiveInvalidTurns` 双预算、互不污染） */
   protected consecutiveBlockedTurns = 0;
   /**
@@ -759,6 +784,9 @@ export abstract class ReActLoop<
     this.externalExploreCalls = 0;
     this.localExploreCalls = 0;
     this.forceConvergeRequested = false;
+    // 2026-12-10：收敛归因属 run 级状态，下一轮不得继承
+    this.state.forceConvergeReason = undefined;
+    this.lastTodoCompletedCount = 0;
     this.exploreRecentWindow = [];
     this.exploreBudgetPrompted = false;
     this.exploreFatiguePrompted = false;
@@ -775,25 +803,29 @@ export abstract class ReActLoop<
    * 背景：循环守卫（重读 / 探索预算 / 探索疲劳）此前只注入一次 steering，模型可以继续
    * 调用数百轮，直到上下文 128k → 压缩 no_effect → 工具结果被清空 → 重读的死循环。
    *
-   * 口径：把 `maxIterations` 收到当前轮 ⇒ 下一次循环顶部命中上限分支，执行
-   * `onMaxIterations()`（**不带 tools** 的文字总结）后收尾。既保留"交付已掌握信息"的
-   * 机会，又不允许继续放大上下文。
+   * 口径（2026-12-10 收敛归因修正，真机 `session_mxhlesj1a944eadb81`）：
+   * **不再改写 `maxIterations`**（旧实现把上限收到当前轮 ⇒ 收尾把"收敛"误报成"轮次耗尽"，
+   * 并污染任何把 `config.maxIterations` 当用户配置读的下游）。改为置独立标记
+   * `forceConvergeRequested` + `state.forceConvergeReason`，由循环顶部判定：
+   * 命中后执行 `onMaxIterations()`（不带 tools 的文字总结）再收尾。
    *
    * 幂等：同一 run 只生效一次（后续调用直接返回）。
    */
   protected requestForceConverge(reason: string): void {
     if (this.forceConvergeRequested) return;
     this.forceConvergeRequested = true;
-    const target = Math.max(1, this.state.iteration);
-    if (this.config.maxIterations > target) {
-      this.config.maxIterations = target;
-    }
+    // 结构化归因：收尾相位 / 文案据此区分"收敛"与"真·轮次耗尽"（路径 A）
+    this.state.forceConvergeReason = reason;
     logger.warn('reActLoop:force_converge', {
       sessionId: this.config.sessionId,
       reason,
       iteration: this.state.iteration,
       maxIterations: this.config.maxIterations,
     });
+  }
+  /** 强制收敛原因（未收敛 ⇒ undefined）。供子类收尾文案/归因使用。 */
+  protected getForceConvergeReason(): string | undefined {
+    return this.state.forceConvergeReason;
   }
 
   constructor(config?: Partial<ReActLoopConfig>) {
@@ -903,6 +935,17 @@ export abstract class ReActLoop<
    *  失败不应阻塞（回退为 finalize 的默认提示）。 */
   protected async onMaxIterations(): Promise<void> {
     // default: no-op
+  }
+
+  /**
+   * 2026-12-10：`onMaxIterations()` 生成的收尾总结（子类覆写）。
+   *
+   * 收敛原因 `exploration_fatigue` 走 error 族，正文由 `state.lastError` 透传；
+   * 基类在 `onMaxIterations()` 之后调用本钩子，把总结拼进 `lastError`，
+   * 避免"改对原因码却丢掉唯一有价值的总结"（交接单结论三）。
+   */
+  protected getMaxIterationsSummary(): string | undefined {
+    return undefined;
   }
 
   /**
@@ -1291,15 +1334,29 @@ export abstract class ReActLoop<
           return this.finalize(this.state, context);
         }
 
-        // --- Max iterations ---
-        if (this.state.iteration >= this.config.maxIterations) {
+        // --- Max iterations / 强制收敛 ---
+        // 2026-12-10：收敛不再改写 maxIterations，改为独立标记（路径 A）——
+        // `config.maxIterations` 始终是真实配置值，收尾原因/文案靠 `forceConvergeReason` 区分。
+        if (
+          this.state.iteration >= this.config.maxIterations ||
+          this.forceConvergeRequested
+        ) {
           logger.info('reActLoop:max_iterations reached', {
             maxIterations: this.config.maxIterations,
             iteration: this.state.iteration,
+            ...(this.state.forceConvergeReason
+              ? { forceConvergeReason: this.state.forceConvergeReason }
+              : {}),
           });
           // A1（2026-09-05）：达上限用专门截断 phase，不再置 'completed'——
           // 消费 state.phase 完成态的上层据此区分「截断」与「正常完成」。
-          this.state.phase = 'truncated';
+          // 2026-12-10：探索疲劳收敛改置**真实原因相位**（该枚举此前是死配置）；
+          // 其它收敛原因（如 explore_budget_exhausted）维持 truncated，靠文案分家。
+          const convergeReason = this.state.forceConvergeReason;
+          this.state.phase =
+            convergeReason === 'exploration_fatigue'
+              ? 'exploration_fatigue'
+              : 'truncated';
           // 对标 openworker/agentscope/hermes（2026-09-01）：达上限产出生效收尾——
           // ① yield max_iterations 收尾事件（前端可区分"完成"与"被截断"，CS02 状态标记）；
           // ② onMaxIterations 钩子供子类做"不带 tools 的总结请求"（hermes 模式），失败不阻塞。
@@ -1308,6 +1365,18 @@ export abstract class ReActLoop<
             maxIterations: this.config.maxIterations,
           };
           await this.onMaxIterations();
+          // 2026-12-10：`exploration_fatigue` 属 error 族（正文由 `state.lastError` 透传）。
+          // 必须在 `onMaxIterations()` **之后**写入，才能带上刚生成的总结；否则空正文会
+          // 触发 ChatManager 的空正文护栏（该轮在会话历史中消失）。
+          if (this.state.phase === 'exploration_fatigue') {
+            const summary = this.getMaxIterationsSummary();
+            this.state.lastError =
+              '已按收敛策略收尾（探索类调用偏多，避免继续空转），' +
+              `本轮在第 ${this.state.iteration} 轮停止。` +
+              (summary
+                ? `\n\n已自动总结当前进度：\n${summary}`
+                : '可直接回复「继续」接着推进。');
+          }
           return this.finalize(this.state, context);
         }
 
@@ -1667,8 +1736,23 @@ export abstract class ReActLoop<
         const localExploreCount =
           reasonResult.toolCalls.filter(isLocalExploreCall).length;
         const roundExploreCount = externalExploreCount + localExploreCount;
+        // 2026-12-10：todo 弱产出信号（completed 数较上次增加；防刷 todo）
+        let roundTodoCompleted = 0;
+        for (const tc of reasonResult.toolCalls) {
+          if (tc.name === 'todo_write' || tc.name === 'TodoWriteTool') {
+            roundTodoCompleted = Math.max(
+              roundTodoCompleted,
+              countCompletedTodos(tc)
+            );
+          }
+        }
+        const todoAdvanced = roundTodoCompleted > this.lastTodoCompletedCount;
+        this.lastTodoCompletedCount = Math.max(
+          this.lastTodoCompletedCount,
+          roundTodoCompleted
+        );
         const roundHasProductive =
-          reasonResult.toolCalls.some(isProductiveCall);
+          reasonResult.toolCalls.some(isProductiveCall) || todoAdvanced;
         // R1（2026-12-08）：本轮已给出实质文字结论 ⇒ 也算产出（并清空疲劳窗口），
         // 避免"只读检索 + 阶段结论"被误判为"无任何实质产出"。
         const roundHasSubstantiveText =

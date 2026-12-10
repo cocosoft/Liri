@@ -7,7 +7,11 @@
  */
 import { describe, expect, it } from 'bun:test';
 
-import { isExploreCall, isProductiveCall } from '@modules/query/ReActLoop';
+import {
+  countCompletedTodos,
+  isExploreCall,
+  isProductiveCall,
+} from '@modules/query/ReActLoop';
 
 function call(name: string, input: Record<string, unknown> = {}) {
   return { id: 'c1', name, input };
@@ -44,5 +48,22 @@ describe('探索/产出分类（2026-12-07）', () => {
     const write = call('file_write', { file_path: 'a.txt', content: 'x' });
     expect(isProductiveCall(write)).toBe(true);
     expect(isExploreCall(write)).toBe(false);
+  });
+
+  // 2026-12-10（真机 `session_mxhlesj1a944eadb81`）：`todo_write` 本身**不**直接算产出
+  // （防"刷 todo"绕过疲劳守卫）；只有 completed 条目数增加（弱信号）才算进展。
+  it('todo_write 不计入 PRODUCTIVE_TOOLS，但 completed 增加可作弱信号', () => {
+    expect(isProductiveCall(call('todo_write', { todos: [] }))).toBe(false);
+    expect(
+      countCompletedTodos(
+        call('todo_write', {
+          todos: [
+            { id: 1, status: 'completed' },
+            { id: 2, status: 'in_progress' },
+          ],
+        })
+      )
+    ).toBe(1);
+    expect(countCompletedTodos(call('todo_write', {}))).toBe(0);
   });
 });

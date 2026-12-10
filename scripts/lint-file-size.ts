@@ -11,13 +11,19 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 // G1（2026-11-12）：源码根单一事实源
 import { resolveSourceRootPaths } from './lib/sourceRoots';
+// 2026-12-10：阈值与行数统计收敛到单一事实源（与 architecture-health 共用）
+import {
+  FILE_SIZE_ERROR_LINES,
+  FILE_SIZE_WARN_LINES,
+  countSourceLines,
+} from './lib/sourceLimits';
 
 // ============ 配置 ============
 
 /** 超过此行数为警告 */
-const WARN_LINES = 500;
+const WARN_LINES = FILE_SIZE_WARN_LINES;
 /** 超过此行数为错误（与 R04-001 MUST 2000 行对齐；2026-10-05 由 800 上调） */
-const ERROR_LINES = 2000;
+const ERROR_LINES = FILE_SIZE_ERROR_LINES;
 /** 排除目录 */
 const EXCLUDE_DIRS = new Set([
   'node_modules',
@@ -93,10 +99,10 @@ function collectFiles(dir: string): string[] {
   return results;
 }
 
-/** 统计文件行数 */
+/** 统计文件行数（单一事实源：与 architecture-health 同一实现） */
 function countLines(filePath: string): number {
   const content = readFileSync(filePath, 'utf-8');
-  return content.split(/\r?\n/).length;
+  return countSourceLines(content);
 }
 
 // ============ 主流程 ============

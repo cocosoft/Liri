@@ -1,4 +1,4 @@
-﻿import { ParallelExecutor } from './ParallelExecutor';
+﻿import { ParallelExecutor } from '@openliri/tool-base/executor/ParallelExecutor';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 
 import { getLogger } from '@openliri/infra/monitoring';

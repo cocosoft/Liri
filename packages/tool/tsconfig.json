@@ -9,6 +9,9 @@
       "@openliri/kernel": ["../kernel/src/index.ts"],
       "@openliri/kernel/*": ["../kernel/src/core/*"],
       "@openliri/infra/*": ["../infra/src/*"],
+      "@openliri/service/*": ["../service/src/*"],
+      "@openliri/query/*": ["../query/src/query/*"],
+      "@modules/query/*": ["../query/src/query/*"],
       "@shared/*": ["../../shared/*"]
     }
   },

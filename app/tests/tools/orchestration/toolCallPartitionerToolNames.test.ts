@@ -19,7 +19,7 @@ import { describe, test, expect } from 'bun:test';
 import {
   partitionToolCalls,
   createToolCallPartitioner,
-} from '../../../src/tools/orchestration/Partitioner';
+} from '@modules/tool/orchestration/Partitioner';
 import {
   READ_ONLY_TOOLS,
   SERIALIZING_TOOLS,
@@ -28,7 +28,7 @@ import {
   needsSerialExecution,
   isSearchTool,
   isConcurrencySafe,
-} from '../../../src/tools/orchestration/types';
+} from '@modules/tool/orchestration/types';
 import type { ToolUseBlock } from '@modules/session/types/ToolUseBlock';
 
 /** 造一个工具使用块（`name` 为本仓真实注册名） */

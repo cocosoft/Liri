@@ -8,7 +8,7 @@
  * P1-5: 集成 CascadeAbortManager 实现级联中止——
  *   Bash/Write/Permission 错误 → AbortController 级联中止兄弟工具（≤500ms）
  */
-import { ToolCallPartitioner } from '@modules/tools';
+import { ToolCallPartitioner } from '@modules/tool/orchestration/Partitioner';
 import type { ToolUseBlock } from '@modules/session/types/ToolUseBlock.js';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';

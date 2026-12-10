@@ -12,7 +12,10 @@ import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error/handleError';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { resolveModelRoute, RouteKey } from '@modules/ai';
-import type { ImageGenerationParams, ImageGenerationResult } from '@modules/ai';
+import type {
+  ImageGenerationParams,
+  ImageGenerationResult,
+} from '@openliri/infra/utils/aiContract';
 import type {
   ImageGenerationProvider,
   ImageGenerationConfig,

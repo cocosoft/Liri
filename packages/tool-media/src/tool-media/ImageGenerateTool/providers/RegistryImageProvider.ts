@@ -10,8 +10,8 @@
 import type {
   ImageGenerationParams,
   ImageGenerationResult,
-  AIProvider,
-} from '@modules/ai';
+} from '@openliri/infra/utils/aiContract';
+import type { AIProvider } from '@modules/ai';
 import type { ImageGenerationProvider, CostEstimate } from '../types';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';

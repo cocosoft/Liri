@@ -6,7 +6,10 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import type { VideoGenerationParams, VideoGenerationResult } from '@modules/ai';
+import type {
+  VideoGenerationParams,
+  VideoGenerationResult,
+} from '@openliri/infra/utils/aiContract';
 import { RegistryVideoProvider } from './providers/RegistryVideoProvider';
 import { handleError } from '@openliri/infra/error/handleError';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';

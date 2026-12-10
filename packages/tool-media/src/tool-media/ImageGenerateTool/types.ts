@@ -3,7 +3,10 @@
  * 多后端图像生成 Provider 接口 + 配置 + 结果类型
  */
 
-import type { ImageGenerationParams, ImageGenerationResult } from '@modules/ai';
+import type {
+  ImageGenerationParams,
+  ImageGenerationResult,
+} from '@openliri/infra/utils/aiContract';
 
 // ============================================================
 // Provider 接口

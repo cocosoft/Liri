@@ -9,7 +9,10 @@
  *   - 内存 LRU：最多 100 条，超出后淘汰最旧条目
  */
 
-import type { ImageGenerationParams, ImageGenerationResult } from '@modules/ai';
+import type {
+  ImageGenerationParams,
+  ImageGenerationResult,
+} from '@openliri/infra/utils/aiContract';
 import type { GenerationCacheConfig } from './types';
 import { createLogger, LogLevel } from '@openliri/infra/monitoring';
 

@@ -53,7 +53,7 @@ import {
   buildExploreBudgetSteering,
   buildExploreFatigueSteering,
   countCompletedTodos,
-  isLocalExploreCall,
+  isExploreCall,
   isProductiveCall,
   observeExploreRound,
   resolveFatigueProfile,
@@ -61,13 +61,17 @@ import {
 } from './explorationGuard.js';
 // C9（2026-12-12）：冻结画像的类型（`exploreFatigueProfile` 字段）
 import type { FatigueProfile } from './explorationGuard.js';
+// 2026-12-12：疲劳窗口元素（探索轮样本：是否探索 + 本轮目标键）
+import type { ExploreRoundSample } from './explorationGuard.js';
 // 2026-12-11：终止原因词表 / 收敛原因闭集（本地取值 + 类型，另见 `Core Types` 段的再导出）
 import { isConvergePhase } from './terminationReason.js';
 import type { AbortSource, TerminationReason } from './terminationReason.js';
 export {
   EXTERNAL_FETCH_TOOLS,
   EXPLORE_FATIGUE_RECHECK_ROUNDS,
+  buildExploreTargetKey,
   countCompletedTodos,
+  countRepeatedExploreRounds,
   isLocalExploreCall,
   isExploreCall,
   isProductiveCall,
@@ -94,6 +98,8 @@ export type {
   ConvergeReason,
   TerminationReason,
 } from './terminationReason.js';
+// 2026-12-12：疲劳窗口元素类型（`observeExploreRound` / `isExploreFatigue` 的入参）
+export type { ExploreRoundSample } from './explorationGuard.js';
 export { isConvergePhase } from './terminationReason.js';
 
 /**
@@ -649,11 +655,13 @@ export abstract class ReActLoop<
    */
   protected supersededConvergeReasons: string[] = [];
   /**
-   * P14（2026-09-01）：探索疲劳窗口 —— 最近若干轮是否含探索工具。
+   * P14（2026-09-01）：探索疲劳窗口 —— 最近若干轮的探索样本（是否探索 + 本轮目标键）。
    * C9（2026-12-12）：按物理上限（`EXPLORE_FATIGUE_WINDOW_MAX`）保留，判定只看尾部
    * `profile.window` 条（画像随探索构成变化，见 `resolveFatigueProfile`）。
+   * 2026-12-12：元素由 `boolean` 升级为 `ExploreRoundSample` —— 疲劳只数**重复**轮
+   *（目标已在窗口内出现过），读新文件/新行段属信息增量（见 `EXPLORE_REPEAT_ROUND_RATIO`）。
    */
-  protected exploreRecentWindow: boolean[] = [];
+  protected exploreRecentWindow: ExploreRoundSample[] = [];
   /** P14（2026-09-01）：探索预算提示是否已触发（只提示 1 次） */
   protected exploreBudgetPrompted = false;
   /** P14（2026-09-01）：探索疲劳软提示是否已触发（提示后仍疲劳 → 硬熔断） */
@@ -1738,9 +1746,10 @@ export abstract class ReActLoop<
         const externalExploreCount = reasonResult.toolCalls.filter((tc) =>
           EXTERNAL_FETCH_TOOLS.has(tc.name)
         ).length;
-        const localExploreCount =
-          reasonResult.toolCalls.filter(isLocalExploreCall).length;
-        const roundExploreCount = externalExploreCount + localExploreCount;
+        // 2026-12-12：探索调用本身也要交给 `observeExploreRound`（取目标键判重复度）
+        const roundExploreCalls = reasonResult.toolCalls.filter(isExploreCall);
+        const roundExploreCount = roundExploreCalls.length;
+        const localExploreCount = roundExploreCount - externalExploreCount;
         // 2026-12-10：todo 弱产出信号（completed 数较上次增加；防刷 todo）
         let roundTodoCompleted = 0;
         for (const tc of reasonResult.toolCalls) {
@@ -1777,7 +1786,7 @@ export abstract class ReActLoop<
         const observed = observeExploreRound({
           window: this.exploreRecentWindow,
           profile: fatigueProfile,
-          roundExploreCount,
+          roundExploreCalls,
           roundHasProductive,
           roundHasSubstantiveText,
           fatiguePrompted: this.exploreFatiguePrompted,
@@ -1832,6 +1841,8 @@ export abstract class ReActLoop<
             sessionId: this.config.sessionId,
             iteration: this.state.iteration,
             fatigueRounds,
+            // 2026-12-12：同时留"本轮探索调用数"——区分"读了很多新文件"与"重复读同一批"
+            exploreCallsThisRound: roundExploreCount,
             fatigueWindow: fatigueProfile.window,
             fatigueRatio: fatigueProfile.ratio,
             recheckLimit: this.exploreFatigueRecheckLimit,

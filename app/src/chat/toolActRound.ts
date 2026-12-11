@@ -436,7 +436,9 @@ export async function* runToolActRound(
         toolResultPostProcess._raceToolAbort(executeRun, () =>
           buildAbortedToolResult(tc)
         ),
-        progressQueue
+        progressQueue,
+        // 2026-12-12：执行期心跳正文（工具名 + 已耗时），见 `_startToolRunHeartbeat`
+        [tc.name]
       );
 
       // 遗漏 2（2026-08-14 复查）：审批等待态判定提前（原 L381 重复计算，现合并）。

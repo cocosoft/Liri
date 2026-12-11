@@ -73,6 +73,8 @@ export interface Message {
    * - yielded（N-45，2026-09-20）：本轮以 `sessions_yield` 让出 turn，等待子任务结算后自动续跑
    * - unknown（一期 F1-2，2026-09-23）：provider 未报结束原因——后端三个落盘点统一用该
    *   哨兵值（此前落库用 'stop' 会把"未知"谎报为"正常结束"）
+   * - reset_by_user（2026-12-11 补登记）：人工复位补写的非合成 closer，用户确认该轮结束，
+   *   不属中断 ⇒ 不显示"该回复已中断"
    */
   finishReason?:
     | "stop"
@@ -84,6 +86,7 @@ export interface Message {
     | "abort"
     | "error"
     | "yielded"
+    | "reset_by_user"
     | "unknown";
   /**
    * 主循环终止原因（后端 `turn/end.terminationReason`，2026-11-03 P1 可见化）。

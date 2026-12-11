@@ -96,6 +96,6 @@ export async function closeOpenTurnForReset(
     time: ports.now ?? Date.now(),
     sessionId: ports.sessionId,
     data: { turn, finishReason: MANUAL_RESET_FINISH_REASON },
-  } as LiriEvent);
+  });
   return result.ok ? 1 : 0;
 }

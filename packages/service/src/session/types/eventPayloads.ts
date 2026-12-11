@@ -80,7 +80,14 @@ export interface LiriEventMap {
       | 'tool_use'
       | 'error'
       | 'canceled'
-      | 'yielded';
+      | 'yielded'
+      /**
+       * 人工复位（2026-12-11 补登记）：`recovery/manualTurnClose` 在用户确认"这一轮结束"时
+       * 补写的**非合成** closer。此前该值已在生产写入（`MANUAL_RESET_FINISH_REASON`），
+       * 但类型联合不承认它、写入处只能 `as LiriEvent` 绕过 ⇒ 契约与事实不符，
+       * 穷尽 switch 的消费方也看不见这个取值。
+       */
+      | 'reset_by_user';
     /** 阶段 A：本轮是否为 yield 让出（与 finishReason='yielded' 同时写入） */
     yielded?: boolean;
     /**

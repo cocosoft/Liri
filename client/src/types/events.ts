@@ -123,7 +123,14 @@ export interface LiriEventMap {
     turn: number;
     /** `'yielded'`（N-45，2026-09-20）：本轮以 `sessions_yield` 让出，等待子任务结算后续跑 */
     finishReason?:
-      "stop" | "length" | "tool_use" | "error" | "canceled" | "yielded";
+      | "stop"
+      | "length"
+      | "tool_use"
+      | "error"
+      | "canceled"
+      | "yielded"
+      /** 人工复位（非合成 closer）：用户确认该轮结束，不代表被中断 ⇒ 前端静默处理 */
+      | "reset_by_user";
     /** 阶段 A（A1-d）：本轮是否为 yield 让出（与 `finishReason='yielded'` 同时写入） */
     yielded?: boolean;
     /**

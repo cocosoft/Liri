@@ -15,7 +15,10 @@ import { describe, expect, it } from 'bun:test';
 
 import { ChatStreamFinalize } from '../../src/chat/manager/streamFinalize.js';
 import type { StreamFinalizeDeps } from '../../src/chat/manager/streamFinalize.js';
-import { resolveFinishMachineReason } from '../../src/chat/manager/streamFinalize.js';
+import {
+  resolveFinishMachineReason,
+  resolveStreamTurnFinishReason,
+} from '../../src/chat/manager/streamFinalize.js';
 import { applyBareSessionEscalation } from '../../src/chat/manager/bareSessionEscalation.js';
 import { TRANSIENT_AWAITING_APPROVAL } from '../../src/chat/services/ToolExecutionService.js';
 import { YIELD_FINISH_REASON } from '@modules/session/yield';
@@ -323,6 +326,55 @@ describe('裸会话升级判定（外移自 finalize）', () => {
   });
 });
 
+describe('resolveStreamTurnFinishReason 判定表（流式 turn/end 的单一判定点）', () => {
+  it('优先级：yielded > 中止 > 失败 > 工具活动 > 正常完成', () => {
+    // 让出轮次即便同轮带中止原因，也以 yielded 收尾（子代理结算后续跑）
+    expect(
+      resolveStreamTurnFinishReason({
+        yieldPending: true,
+        terminationReason: 'aborted',
+        hasFinalToolCalls: true,
+      })
+    ).toBe('yielded');
+    // 中止优先于「最终响应仍带工具调用」——中断时工具活动的存在不构成正常工具轮
+    expect(
+      resolveStreamTurnFinishReason({
+        yieldPending: false,
+        terminationReason: 'aborted',
+        hasFinalToolCalls: true,
+      })
+    ).toBe('canceled');
+    expect(
+      resolveStreamTurnFinishReason({
+        yieldPending: false,
+        terminationReason: 'system_aborted',
+        hasFinalToolCalls: false,
+      })
+    ).toBe('canceled');
+    expect(
+      resolveStreamTurnFinishReason({
+        yieldPending: false,
+        terminationReason: 'internal_error',
+        hasFinalToolCalls: true,
+      })
+    ).toBe('error');
+    expect(
+      resolveStreamTurnFinishReason({
+        yieldPending: false,
+        terminationReason: 'completed',
+        hasFinalToolCalls: true,
+      })
+    ).toBe('tool_use');
+    expect(
+      resolveStreamTurnFinishReason({
+        yieldPending: false,
+        terminationReason: undefined,
+        hasFinalToolCalls: false,
+      })
+    ).toBe('stop');
+  });
+});
+
 describe('工具活动轮次的 turn/end 补写（外移自 finalize）', () => {
   it('本轮有工具活动且未写过 end ⇒ 写一条 turn/end（最终响应无 tool_calls ⇒ finishReason=stop）', async () => {
     const capture: Capture = { events: [], machineReasons: [] };
@@ -376,6 +428,61 @@ describe('工具活动轮次的 turn/end 补写（外移自 finalize）', () => 
       deps: makeDeps(capture),
     });
     expect(capture.events.some((e) => e.type === 'turn/end')).toBe(false);
+  });
+
+  // 2026-12-11（口径统一）：中止轮的 `finishReason` 必须是 `canceled` ——
+  // 与非流式 `resolveTurnFinishReason` 同口径，客户端 `isInterruptedFinish` 才认得出中止。
+  it('用户中止 ⇒ finishReason=canceled（中止优先于「仍带工具调用」）', async () => {
+    const capture: Capture = { events: [], machineReasons: [] };
+    const assistant = {
+      ...makeAssistant('已中断'),
+      blocks: [{ type: 'tool_call' }],
+    } as unknown as Message;
+    await runFinalize({
+      session: makeSession([STRONG_FIRST], {}, 'sess-turn-end-aborted'),
+      assistant,
+      deps: makeDeps(capture, { getStreamMaxTurn: async () => 4 }),
+      finalResponse: { tool_calls: [{ id: 't1' }] },
+      terminationReason: 'aborted',
+    });
+    const turnEnd = capture.events.find((e) => e.type === 'turn/end');
+    expect(turnEnd?.data?.finishReason).toBe('canceled');
+    expect(turnEnd?.data?.terminationReason).toBe('aborted');
+  });
+
+  it('系统中止同样落 canceled（facet 判据，不靠 stopReason 字面量）', async () => {
+    const capture: Capture = { events: [], machineReasons: [] };
+    const assistant = {
+      ...makeAssistant('已中断'),
+      blocks: [{ type: 'tool_result' }],
+    } as unknown as Message;
+    await runFinalize({
+      session: makeSession([STRONG_FIRST], {}, 'sess-turn-end-sys-aborted'),
+      assistant,
+      deps: makeDeps(capture),
+      terminationReason: 'system_aborted',
+    });
+    expect(
+      capture.events.find((e) => e.type === 'turn/end')?.data?.finishReason
+    ).toBe('canceled');
+  });
+
+  it('失败终止仍落 error（既有口径不回归）', async () => {
+    const capture: Capture = { events: [], machineReasons: [] };
+    const assistant = {
+      ...makeAssistant('出错'),
+      blocks: [{ type: 'tool_call' }],
+    } as unknown as Message;
+    await runFinalize({
+      session: makeSession([STRONG_FIRST], {}, 'sess-turn-end-failed'),
+      assistant,
+      deps: makeDeps(capture),
+      finalResponse: { tool_calls: [{ id: 't1' }] },
+      terminationReason: 'internal_error',
+    });
+    expect(
+      capture.events.find((e) => e.type === 'turn/end')?.data?.finishReason
+    ).toBe('error');
   });
 
   it('等待审批终止 ⇒ 状态机落 requires_action（pause），不落 idle', async () => {

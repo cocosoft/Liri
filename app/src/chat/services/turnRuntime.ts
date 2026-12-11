@@ -20,6 +20,12 @@ import type { LiriEventMap } from '@modules/session/types/eventPayloads';
 import { TRANSIENT_AWAITING_APPROVAL } from './ToolExecutionService';
 // 2026-12-11：强制收敛原因码的唯一事实源（与收尾文案/会话状态共用）
 import { CONVERGED_TURN_REASONS } from '../terminationOutput';
+// 2026-12-11（口径统一）：中止判据取 `loopFacets` 的结果语义（与 `loop_runs` / 流式收尾同表），
+// 不再只认 stopReason 字面量 —— 否则 `system_aborted` 会因 stopReason 仍是 `completed` 而记成正常完成。
+import {
+  facetForTerminationReason,
+  LOOP_OUTCOME_ABORTED,
+} from '@openliri/infra/system/loopFacets';
 
 /**
  * `turn/end.finishReason` 的运行时常量（值与 `LiriEventMap['turn/end']` 的类型联合同源）。
@@ -126,6 +132,8 @@ export async function endTurn(
  *   TAOR 的 `onMaxIterations()` 会把 stopReason 置 `max_turns`，不先判会把收敛记成 `error`，
  *   与 `loop_converged` / 会话状态 `paused` / 前端「收敛」提示三处口径矛盾）；
  * - `aborted` ⇒ `canceled`（用户/会话中止；具体归因由 `terminationReason` 承载）；
+ *   中止判据优先取 `terminationReason` 的 facet（覆盖 `system_aborted`），
+ *   其次才看粗粒度 `stopReason`（调用方未传原因时的兜底）；
  * - 其余非 `completed` 的停止原因（轮次上限/预算/熔断/守卫）⇒ `error`；
  * - 正常完成 ⇒ `stop`。
  */
@@ -138,6 +146,13 @@ export function resolveTurnFinishReason(
   }
   if (terminationReason && CONVERGED_TURN_REASONS.has(terminationReason)) {
     return TURN_FINISH_REASONS.stop;
+  }
+  if (
+    terminationReason &&
+    facetForTerminationReason(terminationReason).outcome ===
+      LOOP_OUTCOME_ABORTED
+  ) {
+    return TURN_FINISH_REASONS.canceled;
   }
   switch (stopReason) {
     case undefined:

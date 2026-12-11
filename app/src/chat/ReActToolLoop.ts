@@ -113,12 +113,13 @@ import {
   type PendingOption,
 } from './services/DecisionGate';
 // U-22/S1（2026-10-17）：提问/等待/结算链路外移（行为等价搬迁）
+// S2（2026-12-11）：`suspendForQuestion` = 挂起原语单一实现（落盘 + 下发 + 心跳等待）
 import {
-  awaitAnswersWithHeartbeat,
   emitSuspensionSettled,
   injectUserAnswers,
   registerInteraction,
   registerPendingAnswer,
+  suspendForQuestion,
   type AgentInteractionDeps,
 } from './agentInteraction';
 // S4（2026-10-19）：待处理交互单槽的 TTL 自愈（判据处顺带清除过期条目）
@@ -952,31 +953,15 @@ export class ReActToolLoop extends ReActLoop<
             if (this.negotiationState) {
               addPendingQuestion(this.negotiationState, gateQuestion);
             }
-            // P0 落盘缺口（2026-08-25）：assistant/question 落盘（data 对齐前端聚合器结构）
-            await this.streamingLlm.appendStreamEvent('assistant/question', {
-              questionId: gateQuestionData.questionId,
-              question: gateQuestionData.question,
-              header: gateQuestionData.header,
-              options: gateQuestionData.options.map((o, i) => ({
-                label: o.label,
-                description: o.description,
-                // CS02：结构化语义一并落盘 —— 回放 / 审计据此重建「取消」判定，
-                // 无需再对 label 做字面量匹配（事件日志即结构化事实源，用既有事件类型）
-                outcome: gateOptions[i]?.outcome,
-              })),
-              multiSelect: gateQuestionData.multiSelect,
-            });
-            yield { type: 'question', questionData: gateQuestionData };
-            const gateIter = this._awaitAnswersWithHeartbeat(
-              gateQuestion.id,
-              gatePromise
+            // S2（2026-12-11）：挂起原语单一化 —— 「落盘 + 下发 question + 心跳等待」
+            // 收进 `agentInteraction.suspendForQuestion`，循环体只做委托（不再自带 while 转发）。
+            // CS02：选项的结构化 outcome 一并落盘 —— 回放/审计据此重建「取消」判定，
+            // 无需再对 label 做字面量匹配（事件日志即结构化事实源，用既有事件类型）。
+            const gateAnswers = yield* suspendForQuestion(
+              { questionData: gateQuestionData, promise: gatePromise },
+              this.interactionDeps(),
+              gateOptions.map((o) => o.outcome)
             );
-            let gateAnswerResult = await gateIter.next();
-            while (!gateAnswerResult.done) {
-              yield gateAnswerResult.value;
-              gateAnswerResult = await gateIter.next();
-            }
-            const gateAnswers = gateAnswerResult.value;
             if (this.negotiationState && gateAnswers) {
               recordAnswer(this.negotiationState, gateQuestion.id, gateAnswers);
             }
@@ -1029,29 +1014,12 @@ export class ReActToolLoop extends ReActLoop<
               toolName: tc.name,
               questionId: questionData.questionId,
             });
-            // P0 落盘缺口（2026-08-25）：assistant/question 落盘（data 对齐前端聚合器结构）
-            await this.streamingLlm.appendStreamEvent('assistant/question', {
-              questionId: questionData.questionId,
-              question: questionData.question,
-              header: questionData.header,
-              options: questionData.options.map((o) => ({
-                label: o.label,
-                description: o.description,
-              })),
-              multiSelect: questionData.multiSelect,
-            });
-            yield { type: 'question', questionData };
-            // 迭代消费心跳 generator（★ 禁止 await async generator：直接 await 不执行代码，心跳全丢）
-            const answersIter = this._awaitAnswersWithHeartbeat(
-              questionData.questionId,
-              promise
+            // P0 落盘缺口（2026-08-25）：assistant/question 落盘 + 心跳等待 —— 见挂起原语头注。
+            // S2（2026-12-11）：原实现此处第二份 while 转发已收敛到 `suspendForQuestion`。
+            const answers = yield* suspendForQuestion(
+              { questionData, promise },
+              this.interactionDeps()
             );
-            let answersResult = await answersIter.next();
-            while (!answersResult.done) {
-              yield answersResult.value; // question_waiting 心跳转发
-              answersResult = await answersIter.next();
-            }
-            const answers = answersResult.value; // string[] | undefined
             if (answers) {
               injectUserAnswers(tc, answers);
             }
@@ -1935,20 +1903,10 @@ export class ReActToolLoop extends ReActLoop<
       heartbeatMs: this.heartbeatMs,
       maxWaitMs: this.maxWaitMs,
       appendStreamEvent: this.ctx.appendStreamEvent,
+      // S2（2026-12-11）：提问落盘口径由宿主注入（工具轮 messageId + 吞异常在 StreamingLlm 内）
+      persistQuestion: (data) =>
+        this.streamingLlm.appendStreamEvent('assistant/question', data),
     };
-  } /**
-   * 等待答案（U-22/S1 外移；实现在 `./agentInteraction`）。
-   * ★ async generator，必须迭代消费（act 内 while 转发 yield），禁止直接 await。
-   */
-  private async *_awaitAnswersWithHeartbeat(
-    questionId: string,
-    promise: Promise<string[]>
-  ): AsyncGenerator<ReActEvent, string[] | undefined> {
-    return yield* awaitAnswersWithHeartbeat(
-      questionId,
-      promise,
-      this.interactionDeps()
-    );
   } /**
    * 落盘挂起结算标记（U-22/S1 外移；实现在 `./agentInteraction`）。
    */

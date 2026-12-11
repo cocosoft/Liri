@@ -46,6 +46,11 @@ const NON_TRIGGER_REASONS: Record<NonTriggerReason, true> = {
   reasoning_error: true,
   no_progress: true,
   exploration_fatigue: true,
+  // 2026-12-11：探索预算触顶的强制收敛（新增原因码）——收敛不是"模型失效"，不回退模型
+  explore_budget_exhausted: true,
+  // 2026-12-11：重读收敛 / yield 让出同属"非模型失效"
+  read_reexplore: true,
+  yielded: true,
   circuit_breaker: true,
   environment_blocked: true,
   internal_error: true,

@@ -1156,6 +1156,10 @@ const enBase = {
       "This turn hit its budget limit (turns / tokens / time) before completing the task.",
     terminationFused:
       "Circuit breaker tripped: several consecutive turns made no real progress, so the loop was stopped.",
+    // 2026-12-11: forced convergence (exploration fatigue / exploration budget / diminishing
+    // returns) is not a circuit break — the loop stopped on purpose and summarized progress.
+    terminationConverged:
+      'Stopped by the convergence policy (too many retrieval rounds); progress was summarized. Reply "continue" to keep going.',
     terminationError:
       "This turn ended abnormally (reasoning output error / internal error / context compaction failure).",
     terminationBlocked:

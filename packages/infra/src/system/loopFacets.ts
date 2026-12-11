@@ -21,7 +21,7 @@
  */
 import type { LoopStopReason } from './loopRuns';
 
-/** 未分类桶（`loop_runs.stop_reason` 的第 9 个取值） */
+/** 未分类桶（`loop_runs.stop_reason` 的第 10 个取值；2026-12-11 新增 `loop_converged` 后顺序后移） */
 export const LOOP_UNCLASSIFIED_STOP_REASON = 'loop_unclassified' as const;
 
 /** 精确语义（facet 主维度） */
@@ -48,10 +48,10 @@ export interface LoopFacet {
 }
 
 /**
- * 22 个 `TerminationReason` → facet。
+ * 25 个 `TerminationReason` → facet。
  *
- * 每行注明产出点（2026-12-10 核对），新增原因必须同时补本表 **和** 覆盖率测试；
- * `bucket` 允许比 `outcome` 粗（如探索疲劳：精确语义是 incomplete，粗桶仍归 error 族）。
+ * 每行注明产出点（2026-12-11 核对），新增原因必须同时补本表 **和** 覆盖率测试；
+ * `bucket` 允许比 `outcome` 粗，但**不得把"主动收敛"记进失败桶**（本会话暴露的塌陷）。
  */
 export const LOOP_FACET_BY_TERMINATION_REASON: Readonly<
   Record<string, LoopFacet>
@@ -89,7 +89,23 @@ export const LOOP_FACET_BY_TERMINATION_REASON: Readonly<
     outcome: 'incomplete',
     resumable: true,
     needsHuman: false,
-    bucket: 'loop_error',
+    // 2026-12-11（会话 `session_mxhtsz9ea02caf5fca`）：**收敛不再借 loop_error**——
+    // 下游看板若只读 `loop_runs.stop_reason`，旧桶会把"主动收敛"计成失败。
+    bucket: 'loop_converged',
+  },
+  // ReActLoop.ts:1019-1026 —— 探索预算二次触顶的强制收敛（2026-12-11 新增原因码）
+  explore_budget_exhausted: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_converged',
+  },
+  // ReActLoop.ts:1067-1080 —— 重读守卫收敛（同一资源反复读取，2026-12-11 新增原因码）
+  read_reexplore: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_converged',
   },
   // ReActLoop.ts:1765 / TAORLoop.ts:1200 —— 连续无效轮熔断
   circuit_breaker: {
@@ -210,6 +226,14 @@ export const LOOP_FACET_BY_TERMINATION_REASON: Readonly<
     needsHuman: false,
     bucket: 'loop_error',
   },
+  // ReActLoop.ts:1067 —— sessions_yield 让出 turn，等待子代理结算后续跑（2026-12-11）
+  // 既非完成也非失败：此前无判别分支 ⇒ 被折叠成 completed（台账把"暂停可续"记成成功）。
+  yielded: {
+    outcome: 'paused',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_blocked',
+  },
 };
 
 /**
@@ -246,12 +270,13 @@ export const LOOP_FACET_BY_LOCAL_REASON: Readonly<Record<string, LoopFacet>> = {
     needsHuman: false,
     bucket: 'loop_aborted',
   },
-  // 'running' 不应作为收尾相位；如实按「未完成」记，不冒充失败
+  // 'running' 不应作为收尾相位；如实按「未完成」记，**不冒充失败**
+  //（2026-12-11 订正：旧桶 loop_error 与下方注释自相矛盾，聚合把它计成失败）。
   running: {
     outcome: 'incomplete',
     resumable: true,
     needsHuman: false,
-    bucket: 'loop_error',
+    bucket: 'loop_blocked',
   },
   // Dream / Adaptation：跳过与部分完成（并非真失败）
   skipped: {
@@ -260,16 +285,17 @@ export const LOOP_FACET_BY_LOCAL_REASON: Readonly<Record<string, LoopFacet>> = {
     needsHuman: false,
     bucket: 'loop_blocked',
   },
+  // 2026-12-11 订正：部分完成不是失败（旧桶 loop_error 会让看板把它计成失败）。
   partial: {
     outcome: 'incomplete',
     resumable: true,
     needsHuman: false,
-    bucket: 'loop_error',
+    bucket: 'loop_blocked',
   },
 };
 
 /**
- * 9 个粗桶的默认 facet。
+ * 10 个粗桶的默认 facet（2026-12-11 新增 `loop_converged`）。
  *
  * 用途：① 直接写桶的调用方（cron / dream / adaptation / PDCA 等）没有原始终止原因时兜底；
  * ② 读取历史行（P1 之前只存了桶）时给出**能确定的那部分**语义。
@@ -321,6 +347,13 @@ export const LOOP_FACET_BY_STOP_REASON: Readonly<
     resumable: true,
     needsHuman: false,
     bucket: 'loop_blocked',
+  },
+  // 2026-12-11：强制收敛（探索疲劳 / 探索预算触顶）——未完成但可续，不冒充失败
+  loop_converged: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_converged',
   },
   loop_error: {
     outcome: 'failed',

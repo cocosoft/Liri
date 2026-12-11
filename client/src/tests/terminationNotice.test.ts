@@ -25,6 +25,8 @@ const BACKEND_TERMINATION_REASONS = [
   "reasoning_error",
   "no_progress",
   "exploration_fatigue",
+  // 2026-12-11（会话 `session_mxhtsz9ea02caf5fca`）：探索预算触顶的强制收敛（新增原因码）
+  "explore_budget_exhausted",
   "circuit_breaker",
   "environment_blocked",
   "internal_error",
@@ -41,6 +43,12 @@ const BACKEND_TERMINATION_REASONS = [
   "output_budget_exhausted",
   // RC-3 / D10（2026-12-07）：回合结束但任务未收尾（由任务卡/浮栏承载提示）
   "todo_unfinished",
+  // 2026-12-11：补齐 2026-11-10 新增的两个守卫原因（此前镜像清单与 NOTICES 同时失同步）
+  "no_tool_call",
+  "io_loop",
+  // 2026-12-11：重读收敛（新增原因码）与 yield 让出（抑制提示）
+  "read_reexplore",
+  "yielded",
 ] as const;
 
 describe("P0-5 终止原因覆盖面", () => {
@@ -88,6 +96,17 @@ describe("P0-5 终止原因覆盖面", () => {
     expect(getTerminationNotice("no_progress")!.key).toBe(
       "chat.terminationFused",
     );
+    // 2026-12-11：收敛不是熔断——探索疲劳 / 预算触顶 / 收益递减独立成组
+    for (const reason of [
+      "exploration_fatigue",
+      "explore_budget_exhausted",
+      "read_reexplore",
+      "diminishing_returns",
+    ]) {
+      expect(getTerminationNotice(reason)!.key).toBe(
+        "chat.terminationConverged",
+      );
+    }
     expect(getTerminationNotice("environment_blocked")!.key).toBe(
       "chat.terminationBlocked",
     );
@@ -98,6 +117,10 @@ describe("P0-5 终止原因覆盖面", () => {
 
   it("P2-5：等待审批属中性暂停 ⇒ 不显示「异常结束」", () => {
     expect(getTerminationNotice("awaiting_approval")).toBeNull();
+  });
+
+  it("2026-12-11：yield 让出（等待子代理）⇒ 不显示「异常结束」", () => {
+    expect(getTerminationNotice("yielded")).toBeNull();
   });
 
   it("N-13：输出预算耗尽 ⇒ 独立分组（不再落「未知原因」兜底）", () => {

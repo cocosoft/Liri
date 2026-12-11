@@ -42,6 +42,9 @@ export const LOOP_STOP_REASONS = [
   'loop_environment_blocked',
   'loop_blocked',
   'loop_error',
+  // 2026-12-11：**强制收敛**独立成桶（探索疲劳 / 探索预算触顶，未完成但可续）。
+  // 此前借用 loop_error（聚合把"收敛"计成失败）或 loop_max_turns（把"收敛"计成"轮次耗尽"）。
+  'loop_converged',
   // P1（2026-12-10）：未登记 / 空终止原因的显式桶 —— 可聚合计数，不再混入 loop_error
   LOOP_UNCLASSIFIED_STOP_REASON,
 ] as const;

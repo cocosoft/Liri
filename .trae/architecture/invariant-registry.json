@@ -529,7 +529,7 @@
       "title": "模型可见即已落盘（含工具调用参数）",
       "statement": "进入模型请求的内容必须可从 events.jsonl 重建；assistant/tool_call 的 args 不得以空对象兜底落盘。",
       "sources": ["app/src/chat/orchestrator/streamMessageToolLoop.ts", "app/src/chat/launchers/PdcaLauncher.ts", "app/src/chat/services/turnRuntime.ts"],
-      "tests": ["app/tests/session/MessageToEventMigrator.test.ts", "app/tests/contract/goldenReadings.test.ts"],
+      "tests": ["app/tests/session/MessageToEventMigrator.test.ts", "app/tests/contract/goldenReadings.test.ts", "app/tests/chat/pdcaTurnEndInfo.test.ts"],
       "level": "integration",
       "status": "verified",
       "reopenWhen": "修改工具调用事件落盘时机、tool_start 载荷或事件 schema 时；调整 PDCA 接管（fire-and-forget 启动）写入用户可见输出的时机、或回合边界实现（turnRuntime）时 —— 接管输出必须落在自己的 turn/start … turn/end 内（见 pdca-orchestration-contract-convergence.md §S2）。",

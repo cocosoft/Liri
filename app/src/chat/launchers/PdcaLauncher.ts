@@ -22,6 +22,14 @@ import { registerPlanLoop, unregisterPlanLoop } from '../planAbortRegistry.js';
 import { createChatManagerTAORDeps } from '@modules/query';
 // P2-2（2026-11-06）：计划源合成（短指令 + 助手计划正文）
 import { buildPdcaPlanSource } from './planSource';
+// S2（2026-12-11）：接管轮的回合边界复用 `chat/services/turnRuntime`（唯一实现，不手写 turn 事件）
+import {
+  TURN_FINISH_REASONS,
+  type TurnEndInfo,
+  type TurnHandle,
+} from '../services/turnRuntime';
+// `awaiting_approval` 的唯一事实源（状态词汇棘轮：禁止裸字面量）
+import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 import { pitfallRegistry } from '@modules/tasks';
 // A7（2026-10-01）：研究编排改经 query 侧唯一装配点（不再直接构造编排器实例）
 import { runResearchOrchestration } from '@modules/query';
@@ -109,6 +117,36 @@ export function buildPdcaTerminalSnapshot(input: {
   };
 }
 
+/**
+ * S2（2026-12-11）：接管轮的 `turn/end` 收尾口径（唯一映射点；导出仅供单测）。
+ *
+ * - 等审批 ⇒ `tool_use`（审批是**调用级挂起**，不是回合失败，INV-EC-C3）；
+ * - 中止 ⇒ `canceled`；阶段/计划失败或异常 ⇒ `error`；其余 ⇒ `stop`。
+ *
+ * 调用方只传**布尔结论**（`paused/aborted/failed`），不在此处新写状态词字面量。
+ */
+export function buildPdcaTurnEndInfo(input: {
+  paused?: boolean;
+  aborted?: boolean;
+  failed?: boolean;
+  error?: string;
+}): TurnEndInfo {
+  if (input.failed) {
+    return {
+      finishReason: TURN_FINISH_REASONS.error,
+      ...(input.error ? { error: input.error } : {}),
+    };
+  }
+  if (input.paused) {
+    return {
+      finishReason: TURN_FINISH_REASONS.toolUse,
+      terminationReason: TRANSIENT_AWAITING_APPROVAL,
+    };
+  }
+  if (input.aborted) return { finishReason: TURN_FINISH_REASONS.canceled };
+  return { finishReason: TURN_FINISH_REASONS.stop };
+}
+
 export interface PdcaLauncherDeps {
   /** 是否启用 PlanDrivenLoop */
   enablePlanDrivenLoop: boolean;
@@ -129,6 +167,21 @@ export interface PdcaLauncherDeps {
   messageService: MessageService;
   /** 持久化消息 */
   persistMessage: (sessionId: string, message: any) => void;
+  /**
+   * S2（2026-12-11）：**接管轮**的回合边界（复用 `chat/services/turnRuntime`）。
+   *
+   * 现场：接管的模式提示 / 进度 / 终态回执都在注册回合 `turn/end` 之后裸写 ⇒ 事件流里
+   * 有一串 `assistant/*` 没有 `turn/start` 承接，前端表现为"同一提问多出一条 AI 回复"。
+   * 未注入 ⇒ 不写 turn（测试替身 / 无 UI 场景保持旧行为）。
+   */
+  turnRuntime?: {
+    begin: (sessionId: string) => Promise<TurnHandle>;
+    end: (
+      sessionId: string,
+      handle: TurnHandle,
+      info: TurnEndInfo
+    ) => Promise<void>;
+  };
   /** 可选：任务分解 LLM Provider（PlanDrivenLoop 转正 2026-09-01；不提供则 TaskDecomposer 简单分解单子任务） */
   getDecomposerProvider?: () => Promise<AIProvider | null>;
   /** 可选：PlanDrivenLoop 工厂（P2-C 测试注入；默认内部 new PlanDrivenLoop） */
@@ -837,6 +890,13 @@ export class PdcaLauncher {
       'project.id': projectId,
     });
 
+    // S2：接管轮的回合归属 —— 本轮所有用户可见输出都落在自己的 turn 内
+    // （编号 = 事件日志最大 turn + 1 ⇒ 天然晚于触发接管的注册回合）
+    const turnHandle = this.deps.turnRuntime
+      ? await this.deps.turnRuntime.begin(sessionId)
+      : undefined;
+    let turnEndInfo: TurnEndInfo = { finishReason: TURN_FINISH_REASONS.stop };
+
     try {
       // P0-E（2026-08-14）：PDCA 任务标识提前定义（两个路径共用），用于过程消息回写
       const taskId = `pdca_${Date.now().toString(36)}`;
@@ -980,6 +1040,8 @@ export class PdcaLauncher {
               result.failedSteps > 0 || result.blockedSteps.length > 0;
             // 2026-11-13：等待工具审批是**暂停态**，既不是完成也不是失败
             const paused = result.pausedForApproval === true;
+            // S2：本轮接管以什么语义收尾（等审批 ⇒ tool_use；中止 ⇒ canceled；其余 ⇒ stop）
+            turnEndInfo = buildPdcaTurnEndInfo({ paused, aborted });
             // P1-1 补线（2026-12-04）：PDL 快速路径同样写 loop_runs（原仅 checkpoint）
             recordPlanLoopRun({
               taskId,
@@ -1107,6 +1169,11 @@ export class PdcaLauncher {
             });
             this._persistTerminalNotice(sessionId, taskId, failedText, {
               status: 'failed',
+            });
+            // S2：异常收尾必须如实标 error（不得记成正常完成）
+            turnEndInfo = buildPdcaTurnEndInfo({
+              failed: true,
+              error: (e instanceof Error ? e.message : String(e)).slice(0, 160),
             });
             // P0-1（2026-11-10）：demand 失败同样留交付回执（与 LRO 的 abort/failed 同口径）
             if (opts?.demand) {
@@ -1310,6 +1377,11 @@ export class PdcaLauncher {
               currentStage: s.currentStage,
             });
             // P0-5（2026-11-06）：阶段链终态回执（用户可见）—— 完成 / 失败 / 等审批
+            // S2：回合收尾语义与终态一致（非完成/失败 ⇒ 等审批，见下方 awaitingApproval 判定）
+            turnEndInfo = buildPdcaTurnEndInfo({
+              paused: s.phase !== 'completed' && s.phase !== 'failed',
+              failed: s.phase === 'failed',
+            });
             const doneStages = s.stages.filter(
               (stage) => stage.status === 'completed'
             ).length;
@@ -1384,6 +1456,10 @@ export class PdcaLauncher {
               context: { taskId, projectId },
             });
             // P0-5：阶段链异常同样给用户一条可见结论
+            turnEndInfo = buildPdcaTurnEndInfo({
+              failed: true,
+              error: (e instanceof Error ? e.message : String(e)).slice(0, 160),
+            });
             this._persistTerminalNotice(
               sessionId,
               taskId,
@@ -1403,6 +1479,10 @@ export class PdcaLauncher {
         /* 隐性 PDCA 启动失败不影响主流程 */
       }
     } finally {
+      // S2：闭合接管轮（begin 失败 ⇒ endTurn 内部 no-op；写入失败不阻断，CS03）
+      if (turnHandle && this.deps.turnRuntime) {
+        await this.deps.turnRuntime.end(sessionId, turnHandle, turnEndInfo);
+      }
       try {
         otel.endSpanSafe(span);
       } catch {

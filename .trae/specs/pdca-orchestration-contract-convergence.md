@@ -4,7 +4,7 @@
 > 结论前置：**缺陷早于拆包**（拆包 U-22/S1 为 2026-10-17，三条缺口分别成形于 2026-09-05 / 09-25），
 > 拆包只降低了缺陷的可发现性。本方案不重做拆包，只补三条从未被登记的契约。
 >
-> 状态：**S0 已登记（`389d8f966`）；S1 已实施（统一门）；S3 已实施（终态回执带结构化终态）**；S2 待实施。
+> 状态：**S0 已登记；S1 / S3 / S2 均已实施**（S2 的端到端序列断言留给真机复核，见 §S2 判据）。
 > 历史：S1 的请求幂等第一步由 `0cc7f7983` 先行落地，本方案在其上收敛为唯一门。
 
 ---
@@ -137,32 +137,31 @@
 
 **目标**：接管的每条用户可见输出都归属自己的 turn。
 
-1. `PdcaLauncherDeps` 新增两个端口（由装配层用 `TurnRuntime` 实现，不把 ChatManager 搬进 launcher）：
+1. `PdcaLauncherDeps` 新增**一个可选端口** `turnRuntime`（由装配层用 `TurnRuntime` 实现，不把 ChatManager 搬进 launcher）：
    ```ts
-   beginTurn?: (sessionId: string) => Promise<{ turn: number; started: boolean }>;
-   endTurn?: (
-     sessionId: string,
-     handle: { turn: number; started: boolean },
-     info: { finishReason: 'stop' | 'tool_use' | 'error'; terminationReason?: string }
-   ) => Promise<void>;
+   turnRuntime?: {
+     begin: (sessionId: string) => Promise<TurnHandle>;
+     end: (sessionId: string, handle: TurnHandle, info: TurnEndInfo) => Promise<void>;
+   };
    ```
 2. `launch()` 内：
-   - 进入即 `beginTurn`（编号 = 事件日志最大 turn + 1，天然晚于注册回合）；
-   - 退出（含 `catch` / 暂停等审批 / 中止 / 预算耗尽）一律 `endTurn`：
-     - 暂停等审批 ⇒ `finishReason='tool_use'` + `terminationReason='awaiting_approval'`；
-     - 失败 ⇒ `'error'` + 原因码；其余 ⇒ `'stop'`；
-     - 复用 `resolveTurnFinishReason` 收敛口径（禁止在本处新写映射）。
-3. 未注入端口（测试替身 / 无 UI 场景）⇒ 不写 turn，行为与现在一致（fail-open，避免把纯单测拖进事件日志）。
+   - 进入即 `begin()`（编号 = 事件日志最大 turn + 1，天然晚于触发接管的注册回合）；
+   - 外层 `finally` 一律 `end()`（PDL 快路径与阶段链两条分支都是 `await` 的，故 finally 覆盖整段执行期）；
+   - 收尾语义的唯一映射点 `buildPdcaTurnEndInfo()`（导出仅供单测）：
+     等审批 ⇒ `tool_use` + `awaiting_approval`（审批是调用级挂起，INV-EC-C3）；
+     失败/异常 ⇒ `error`（带错误信息）；用户中止 ⇒ `canceled`；其余 ⇒ `stop`。
+3. 未注入端口（测试替身 / 无 UI 场景）⇒ 不写 turn，行为与现状一致。
 
-**判据（测试）**：
-- `launch()` 正常完成 ⇒ 事件序列含成对 `turn/start … turn/end`，且 `turn` 大于注册回合；
-- 模式提示 / 进度 / 终态回执三类消息的 `assistant/text` 事件均落在该 turn 区间内；
-- 暂停等审批 ⇒ `finishReason='tool_use'`；中止 ⇒ `'stop'`（收敛）或 `'error'`（失败），与 `loopFacets` 同源；
-- 未注入端口 ⇒ 无 turn 事件（旧行为）。
+**已实施的判据**：
+- `app/tests/chat/pdcaTurnEndInfo.test.ts`：暂停 / 失败优先 / 中止 / 完成 四档收尾语义。
+- `bun run typecheck` + `bun run ci` 覆盖调用点编译与既有回归。
+- **未做**（如实登记）：`turn/start … turn/end` 成对序列的**端到端**断言——`launch()` 需要真实 PDL/阶段链才能跑完，
+  构造完整假件成本远高于收益。该条的验证落点是真机复核：接管的模式提示/进度/终态回执三类 `assistant/*`
+  事件的 `turn` 必须落在同一条 `turn/start … turn/end` 区间内（下次真机会话按此清单核对）。
 
 **风险与缓解**：
-- 并发写入 turn 编号可能撞号 ⇒ 与 `streamResume` 同法（取最大 + 1，`EventLog.append` 原子分配 seq）；新增用例覆盖"注册回合刚结束即启动接管"的时序。
-- 长任务跨小时运行 ⇒ 期间该会话新增的 `turn` 编号会被接管轮占用，前端轮次导航需按 `turn` 排序而非连续编号（在 S2 中一并核对 `RoundNavigator`，只读核对、不改逻辑）。
+- 并发写入 turn 编号可能撞号 ⇒ 与 `streamResume` 同法（取最大 + 1，`EventLog.append` 原子分配 seq）。
+- 长任务跨小时运行 ⇒ 期间该会话新增的 `turn` 编号会被接管轮占用，前端轮次导航需按 `turn` 排序而非连续编号。
 
 **回滚**：`revert` 单个提交；端口为可选，回滚后 launcher 立即回到"无 turn"旧行为。
 

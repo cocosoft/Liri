@@ -15,6 +15,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { ChatStreamFinalize } from '../../src/chat/manager/streamFinalize.js';
 import type { StreamFinalizeDeps } from '../../src/chat/manager/streamFinalize.js';
+import { resolveFinishMachineReason } from '../../src/chat/manager/streamFinalize.js';
 import { applyBareSessionEscalation } from '../../src/chat/manager/bareSessionEscalation.js';
 import { TRANSIENT_AWAITING_APPROVAL } from '../../src/chat/services/ToolExecutionService.js';
 import { YIELD_FINISH_REASON } from '@modules/session/yield';
@@ -531,5 +532,83 @@ describe('P2-6：渠道绑定在回合收尾落盘', () => {
       }),
     });
     expect(persisted).toEqual([]);
+  });
+});
+
+/**
+ * 2026-12-11（INV-EC-C2 / O2）：**收尾理由与 turn/end 的 finishReason 必须按结果语义分家**。
+ *
+ * 缺陷实证（改前）：工具循环抛异常时 `streamMessageToolLoop` 的 catch 吞掉异常且
+ * `terminationReason` 恒为 `undefined` ⇒ `turn/end` 不带原因、`finishReason` 仍按"有工具调用"
+ * 落 `tool_use`、会话状态机写「本轮完成」——用户已看到「工具执行环节出错」，审计却记成功。
+ *
+ * 口径：语义取 `facetForTerminationReason`（`loopFacets`，与 `loop_runs` 台账同表），
+ * 不在这两处另造第二份"哪个原因算失败"的判定（CS01）。
+ */
+describe('收尾理由按结果语义分家（INV-EC-C2 / O2）', () => {
+  it('resolveFinishMachineReason：五类语义各写各的理由（completed ⇒ 本轮完成）', () => {
+    expect(resolveFinishMachineReason(undefined)).toBe('本轮完成');
+    expect(resolveFinishMachineReason('completed')).toBe('本轮完成');
+    expect(resolveFinishMachineReason('internal_error')).toBe(
+      '本轮失败（internal_error）'
+    );
+    expect(resolveFinishMachineReason('aborted')).toBe('本轮中止（aborted）');
+    expect(resolveFinishMachineReason('max_turns')).toBe(
+      '本轮未完成（max_turns）'
+    );
+    expect(resolveFinishMachineReason('environment_blocked')).toBe(
+      '本轮暂停（environment_blocked）'
+    );
+  });
+
+  it('internal_error ⇒ 状态机记「本轮失败」+ turn/end 落 error（不再谎报完成）', async () => {
+    const capture: Capture = { events: [], machineReasons: [] };
+    const assistant = {
+      ...makeAssistant('部分正文'),
+      blocks: [{ type: 'tool_call' }],
+    } as unknown as Message;
+    await runFinalize({
+      session: makeSession([STRONG_FIRST], {}, 'sess-failed-outcome'),
+      assistant,
+      deps: makeDeps(capture, { getStreamMaxTurn: async () => 2 }),
+      terminationReason: 'internal_error',
+    });
+
+    expect(capture.machineReasons).toContain(
+      'finish:本轮失败（internal_error）'
+    );
+    expect(capture.machineReasons).not.toContain('finish:本轮完成');
+    const turnEnd = capture.events.find((e) => e.type === 'turn/end');
+    expect(turnEnd?.data?.['finishReason']).toBe('error');
+    expect(turnEnd?.data?.['terminationReason']).toBe('internal_error');
+  });
+
+  it('max_turns（未完成）⇒ 理由如实，但不冒充失败（finishReason 仍按工具活动）', async () => {
+    const capture: Capture = { events: [], machineReasons: [] };
+    const assistant = {
+      ...makeAssistant('先到这'),
+      blocks: [{ type: 'tool_call' }],
+    } as unknown as Message;
+    await runFinalize({
+      session: makeSession([STRONG_FIRST], {}, 'sess-incomplete-outcome'),
+      assistant,
+      deps: makeDeps(capture, { getStreamMaxTurn: async () => 4 }),
+      terminationReason: 'max_turns',
+    });
+
+    expect(capture.machineReasons).toContain('finish:本轮未完成（max_turns）');
+    const turnEnd = capture.events.find((e) => e.type === 'turn/end');
+    expect(turnEnd?.data?.['finishReason']).toBe('stop');
+  });
+
+  it('纯文本正常轮（无终止原因）⇒ 仍写「本轮完成」（零回归）', async () => {
+    const capture: Capture = { events: [], machineReasons: [] };
+    await runFinalize({
+      session: makeSession(['你好'], {}, 'sess-plain-outcome'),
+      assistant: makeAssistant('你好'),
+      deps: makeDeps(capture),
+    });
+
+    expect(capture.machineReasons).toContain('finish:本轮完成');
   });
 });

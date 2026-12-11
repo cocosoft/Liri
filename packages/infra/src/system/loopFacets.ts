@@ -34,6 +34,14 @@ export const LOOP_OUTCOMES = [
 ] as const;
 export type LoopOutcome = (typeof LOOP_OUTCOMES)[number];
 
+/**
+ * 失败语义的**规范常量**（2026-12-11）。
+ *
+ * 供消费方比较 facet 结果时引用，避免在别的文件裸写 `=== 'failed'`
+ * （状态字面量棘轮 `lint:state-ratchet` 把裸状态词视为需报备的新出现点）。
+ */
+export const LOOP_OUTCOME_FAILED: LoopOutcome = 'failed';
+
 /** 一次循环结束的语义面（不新增数据库列，P1 只用于写入时派生与读取时解释） */
 export interface LoopFacet {
   outcome: LoopOutcome;

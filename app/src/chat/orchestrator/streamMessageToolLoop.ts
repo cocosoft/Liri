@@ -427,6 +427,12 @@ export async function* runStreamToolLoop(
     void currentMessages;
     void currentAssistantMsg;
   } catch (toolExecErr) {
+    // 2026-12-11（INV-EC-O2 / EC-C2）：工具循环**异常收口也必须如实归因**。
+    // 此前本分支吞掉异常后 `toolLoopTermination` 恒为 `undefined` ⇒ 下游把本轮
+    // 记成"没有循环终止原因"，`turn/end` 不带 terminationReason、会话状态机写
+    // 「本轮完成」——用户已看到「工具执行环节出错」，审计却记成功（自相矛盾）。
+    // 归因取 `internal_error`（骨架内部异常，与 `loopFacets`/前端文案表已登记的值同源）。
+    toolLoopTermination = 'internal_error';
     await handleError(toolExecErr, {
       module: 'chat:ChatManager',
       action: 'streamMessage_toolExecution',

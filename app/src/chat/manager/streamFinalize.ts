@@ -47,6 +47,14 @@ import {
   isEmptyOutputFallbackMessage,
   isOutputBudgetExhaustedMessage,
 } from '../terminationOutput';
+// 2026-12-11（INV-EC-C2 / O2）：终止原因 → 结果语义的**单一事实源**（与 loop_runs 同表）
+import {
+  facetForTerminationReason,
+  LOOP_OUTCOME_FAILED,
+} from '@openliri/infra/system/loopFacets';
+import type { LoopOutcome } from '@openliri/infra/system/loopFacets';
+// 状态字面量棘轮：`turn/end.finishReason` 取既有常量表（唯一事实源），不裸写词汇
+import { TURN_FINISH_REASONS } from '../services/turnRuntime';
 import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 // S2-b-1（3b）：挂起点 seq 的轻量旁路 + 快照（事件可观测）；开关关时快照不存在 ⇒ 零行为
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
@@ -139,6 +147,38 @@ export interface StreamFinalizeDeps {
   incToolRound: (sessionId: string) => void;
 }
 
+/**
+ * 结果语义 → 状态机理由前缀（空串 = 正常完成）。
+ *
+ * 用**标识符键**而非 `case 'paused':` 字面量分支：状态字面量棘轮把裸状态词视为需报备的
+ * 新出现点，而这里只是在消费 `LoopOutcome` 的取值，不是第二处状态判定。
+ */
+const FINISH_REASON_BY_OUTCOME: Record<LoopOutcome, string> = {
+  success: '',
+  failed: '失败',
+  aborted: '中止',
+  incomplete: '未完成',
+  paused: '暂停',
+};
+
+/**
+ * 2026-12-11（INV-EC-C2）：收尾时写进会话状态机的**理由文案**（目标态恒为 `idle`，只让理由如实）。
+ *
+ * 语义取 `facetForTerminationReason`（`loopFacets`，与 `loop_runs` 台账同表）：
+ * 失败 / 中止 / 未完成 / 暂停各有前缀，只有 success（或本轮无终止原因＝纯文本正常轮）
+ * 才写「本轮完成」。`awaiting_approval` 与 `yielded` 由调用方单独处理（目标态不同或文案已定）。
+ */
+export function resolveFinishMachineReason(
+  terminationReason: string | undefined
+): string {
+  if (!terminationReason) return '本轮完成';
+  const prefix =
+    FINISH_REASON_BY_OUTCOME[
+      facetForTerminationReason(terminationReason).outcome
+    ];
+  return prefix ? `本轮${prefix}（${terminationReason}）` : '本轮完成';
+}
+
 export class ChatStreamFinalize {
   constructor(private readonly deps: StreamFinalizeDeps) {}
 
@@ -205,7 +245,13 @@ export class ChatStreamFinalize {
     } else {
       // 2026-12-09：收尾原因不再写死「工具执行完成」——纯文本轮（0 次工具调用）
       // 也会走到这里，旧文案与事实不符（真机 `session_mxfjn8dbc7d45a8931`）。
-      deps.finishSessionMachine(session.id, '本轮完成');
+      // 2026-12-11（INV-EC-C2）：理由按**结果语义**分家，语义取 `loopFacets` 的单一事实源
+      //（与 `loop_runs` 台账同表）——此前失败/中止/未完成一律记「本轮完成」，
+      // 转移审计与同轮已写的错误正文自相矛盾（如工具循环抛 `internal_error` 时）。
+      deps.finishSessionMachine(
+        session.id,
+        resolveFinishMachineReason(terminationReason)
+      );
     }
     getOTelTracing().endSpan(streamSpan, SpanStatusCode.OK);
 
@@ -529,6 +575,15 @@ export class ChatStreamFinalize {
       terminationReason === TRANSIENT_AWAITING_APPROVAL
         ? pendingSuspendSeq
         : undefined;
+    /**
+     * 2026-12-11（INV-EC-O2）：**失败收尾的 `turn/end` 必须落 `error`**。
+     * 此前只看"有没有工具调用" ⇒ 工具循环抛异常（已 yield 错误提示）也会写
+     * `finishReason='tool_use'`，回放/前端把失败当正常工具轮。语义取 `loopFacets`（同表）。
+     */
+    const failedOutcome =
+      terminationReason !== undefined &&
+      facetForTerminationReason(terminationReason).outcome ===
+        LOOP_OUTCOME_FAILED;
     try {
       // turn 编号与 turn/start 一致：turn/start 已写入事件日志，读取最大 turn 即为当前轮编号
       const persistedTurn = await deps.getStreamMaxTurn(session.id);
@@ -555,9 +610,11 @@ export class ChatStreamFinalize {
             turn,
             finishReason: yieldPending
               ? 'yielded'
-              : hasFinalToolCalls
-                ? 'tool_use'
-                : 'stop',
+              : failedOutcome
+                ? TURN_FINISH_REASONS.error
+                : hasFinalToolCalls
+                  ? 'tool_use'
+                  : 'stop',
             // TB-16（2026-09-24）：主循环终止判定（与 finishReason 语义不同；无循环时省略）
             ...(terminationReason ? { terminationReason } : {}),
             ...(yieldPending ? { yielded: true } : {}),

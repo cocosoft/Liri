@@ -288,10 +288,18 @@ describe('工具轮收尾：长任务信号与异常', () => {
     expect(longTaskCalls).toEqual([]);
   });
 
-  it('工具循环抛错 ⇒ error chunk + system/error 落盘', async () => {
+  it('工具循环抛错 ⇒ error chunk + system/error 落盘，且终止原因如实为 internal_error', async () => {
     script = { throwOnRun: new Error('tool exploded') };
     const host = makeHost();
     const events = collectEvents(host);
+    // 2026-12-11（INV-EC-O2）：收尾入参必须带 internal_error —— 此前恒 undefined，
+    // 下游把"工具循环崩了"记成"没有终止原因"（状态机/台账都当正常收尾）。
+    let finalizeTermination: string | undefined;
+    (host as { _finalizeStreamMessage: unknown })._finalizeStreamMessage =
+      async (...args: unknown[]) => {
+        finalizeTermination = args[8] as string | undefined;
+        return {} as never;
+      };
     const chunks = await runWith(host);
 
     const errorChunks = chunks.filter(
@@ -303,5 +311,6 @@ describe('工具轮收尾：长任务信号与异常', () => {
     const errorEvents = events.filter((e) => e.type === 'system/error');
     expect(errorEvents.length).toBe(1);
     expect(errorEvents[0].data).toMatchObject({ module: 'chat:ChatManager' });
+    expect(finalizeTermination).toBe('internal_error');
   });
 });

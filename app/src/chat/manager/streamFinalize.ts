@@ -212,6 +212,19 @@ export function resolveStreamTurnFinishReason(facts: {
     : TURN_FINISH_REASONS.stop;
 }
 
+/**
+ * 2026-12-11：出口消息是否**已落盘**（按 id 判定，与位置无关；导出仅供单测）。
+ *
+ * 现场（`messages.jsonl` 同 id 双行）：收尾前插入的消息（长任务提示 `pdca-mode` 等）
+ * 会让"最后一条是否就是它"的判据假阴性 ⇒ 同一条助手消息被追加落盘两次。
+ */
+export function isAssistantMessagePersisted(
+  session: Pick<ChatSession, 'messages'>,
+  messageId: string
+): boolean {
+  return (session.messages ?? []).some((m) => m.id === messageId);
+}
+
 export class ChatStreamFinalize {
   constructor(private readonly deps: StreamFinalizeDeps) {}
 
@@ -245,8 +258,12 @@ export class ChatStreamFinalize {
     }
 
     // P0-fix: 确保助手消息已持久化（非工具调用路径在此处落盘，工具调用路径已由 _buildToolRoundMessages 处理）
-    const lastMsg = session.messages[session.messages.length - 1];
-    if (!lastMsg || lastMsg.id !== assistantMessage.id) {
+    // 2026-12-11（真机 `messages.jsonl` 同 id 双行）：原判据只看**最后一条**是否为该消息；
+    // 一旦收尾前插入了别的消息（长任务提示 `pdca-mode` / 待审批提示 / 中止提示 / 兜底消息），
+    // 判据就假阴性 ⇒ 同一条助手消息**再落盘一次**。内存侧按 id 去重（`addAndPersistMessage`），
+    // 但磁盘是追加写 ⇒ 同 id 两行（会话 `session_mxiptvvjad3b3d37a3` / `session_mxhtsz9ea02caf5fca`
+    // 各 1 组，正文逐字相同）。改为按 **id** 判定，与位置无关。
+    if (!isAssistantMessagePersisted(session, assistantMessage.id)) {
       await deps.addAndPersistMessage(session.id, assistantMessage);
     }
     // 2026-11-13（真机 `session_mwdcivrue74d4838ff`）：出口消息多已由工具轮次落盘，上面的

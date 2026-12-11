@@ -334,7 +334,7 @@
       "title": "新输入不得隐式中止在飞工具",
       "statement": "同一会话同一时刻只有一个活动执行者；用户新输入必须显式归类为 steer / queue / abort 之一，不得因「新请求顶替旧流」隐式中止正在执行的工具调用。",
       "sources": ["app/src/chat/manager/streamSetup.ts", "client/src/stores/chat/serverBusy.ts", "client/src/stores/chat/chat-message-stream.ts", "app/src/chat/manager/pdcaLaunch.ts", "app/src/chat/longTaskEscalation.ts"],
-      "tests": ["client/src/stores/chat/__tests__/messageQueueStream.test.ts", "app/tests/chat/pdcaLaunchTurnDedupe.test.ts"],
+      "tests": ["client/src/stores/chat/__tests__/messageQueueStream.test.ts", "app/tests/chat/pdcaLaunchTurnDedupe.test.ts", "app/tests/chat/pdcaLaunchIdempotentGate.test.ts"],
       "level": "integration",
       "status": "partial",
       "reopenWhen": "修改同会话并发流的顶替策略、消息队列（message_queue）或 steering 通道时；服务端仍保留「新流顶替」兜底（待 S2-b 改挂起/排队）；编排自动接管（长任务信号 / 系统续跑 / 显式命令）的幂等键或放行条件变更时（同一请求只允许一次自动接管，见 pdca-orchestration-contract-convergence.md §S1）。",

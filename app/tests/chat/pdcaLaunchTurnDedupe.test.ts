@@ -11,34 +11,46 @@
  * 本文件锁定：
  *  1. `lastUserMessageId`：幂等键取**持久化消息 id**（不依赖用户可见文案）；
  *  2. `onLongTaskSignal`：同一用户消息第二次信号 ⇒ 不再接管；新用户消息 ⇒ 允许再接管。
+ *
+ * 记账点在唯一门 `_acquireLaunch`（S1），本文件按真实链路驱动到 `maybeLaunch`；
+ * 只把文件系统副作用（自动建项目）替换为固定项目 id。
  */
-import { describe, it, expect } from 'bun:test';
+import { describe, expect, it } from 'bun:test';
 import {
   PdcaLaunchCoordinator,
   lastUserMessageId,
 } from '../../src/chat/manager/pdcaLaunch.js';
 import type { ChatSession } from '@modules/session/types/session.js';
 
-function makeCoordinator(onEscalate: () => void): PdcaLaunchCoordinator {
+function makeCoordinator(launches: string[]): PdcaLaunchCoordinator {
   const coordinator = new PdcaLaunchCoordinator({
     launchingSessions: new Set<string>(),
-    getPdcaLauncher: () => null,
+    getPdcaLauncher: () =>
+      ({
+        launch: async (projectId: string): Promise<void> => {
+          launches.push(projectId);
+        },
+        launchResearch: async (): Promise<void> => {},
+      }) as never,
     shouldUsePlanDrivenLoop: () => true,
     shouldUseCodeMode: () => false,
-    appendStreamEvent: async () => undefined,
+    appendStreamEvent: async () => ({}),
     persistSessionMetadata: async () => {},
     recentUserText: () => '把这次复核做完',
+    emitDecisionEvent: async () => {},
+    writeDecisionAudit: async () => {},
   });
-  // 只验证"是否真的再次接管"：真实建项目/启动链路替换为计数
+  // 只替换文件系统副作用：建项目是真实目录操作，与"是否接管"无关
   (
     coordinator as unknown as {
-      escalateViaBareSession: () => Promise<void>;
+      autoCreateProject: () => Promise<string>;
     }
-  ).escalateViaBareSession = async () => {
-    onEscalate();
-  };
+  ).autoCreateProject = async () => 'proj-test';
   return coordinator;
 }
+
+const flush = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, 0));
 
 function makeSession(): ChatSession {
   return {
@@ -79,35 +91,34 @@ describe('lastUserMessageId：幂等键取持久化消息 id', () => {
 
 describe('onLongTaskSignal：同一用户请求只接管一次', () => {
   it('同一用户消息重复触发长任务信号 ⇒ 只接管第一次', async () => {
-    let escalated = 0;
-    const coordinator = makeCoordinator(() => {
-      escalated += 1;
-    });
+    const launches: string[] = [];
+    const coordinator = makeCoordinator(launches);
     const session = makeSession();
 
     await coordinator.onLongTaskSignal(session, {
       pendingTodoCount: 4,
       consumedTurns: 3,
     });
+    await flush();
     await coordinator.onLongTaskSignal(session, {
       pendingTodoCount: 4,
       consumedTurns: 4,
     });
+    await flush();
 
-    expect(escalated).toBe(1);
+    expect(launches).toHaveLength(1);
   });
 
   it('用户发出新请求 ⇒ 新请求仍可被接管', async () => {
-    let escalated = 0;
-    const coordinator = makeCoordinator(() => {
-      escalated += 1;
-    });
+    const launches: string[] = [];
+    const coordinator = makeCoordinator(launches);
     const session = makeSession();
 
     await coordinator.onLongTaskSignal(session, {
       pendingTodoCount: 4,
       consumedTurns: 3,
     });
+    await flush();
     session.messages.push({
       id: 'u-2',
       role: 'user',
@@ -117,7 +128,8 @@ describe('onLongTaskSignal：同一用户请求只接管一次', () => {
       pendingTodoCount: 2,
       consumedTurns: 5,
     });
+    await flush();
 
-    expect(escalated).toBe(2);
+    expect(launches).toHaveLength(2);
   });
 });

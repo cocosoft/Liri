@@ -172,6 +172,17 @@ export function lastUserMessageId(session: ChatSession): string | undefined {
   return undefined;
 }
 
+/**
+ * 启动请求类别（S1，`.trae/specs/pdca-orchestration-contract-convergence.md` §S1）。
+ *
+ * - `auto`：运行中长任务信号 / 回合起点的裸会话升级 —— **同一请求只放行一次**；
+ * - `explicit`：用户显式触发 —— 同一指令消息只放行一次，新消息可再次启动；
+ * - `resume`：系统级续跑（审批后 / 崩溃恢复）—— **不做请求幂等**，只受并发锁约束：
+ *   同一计划在一次任务生命周期里本来就会被多次续跑（每次审批后一次），
+ *   按 planId 记账会把第二次续跑拦死（真机审批后续跑即依赖这条路径）。
+ */
+export type LaunchRequestKind = 'auto' | 'explicit' | 'resume';
+
 /** 协调器注入依赖（全 getter/闭包 ⇒ 无字段初始化顺序陷阱） */
 export interface PdcaLaunchDeps {
   /** 会话级 launch 锁（宿主持有；防同会话重复卡片） */
@@ -254,17 +265,52 @@ export class PdcaLaunchCoordinator {
   private readonly _longTaskHinted = new Set<string>();
 
   /**
-   * 2026-12-11（真机 `session_mxhtsz9ea02caf5fca`）：**已自动接管过的用户请求**（会话 → 该请求
-   * 最后一条用户消息 id）。
+   * 2026-12-11（S1）：**编排启动的唯一门** —— 已放行的请求记账（`<sessionId>|<kind>|<key>`）。
    *
-   * 现场：同一条提问在 4 分钟内被自动接管 4 次（同一 `planId` 先后写入 4 份不同步骤清单、
-   * 4 条 `assistant/pdca_workflow` 快照）⇒ 聊天流里同一提问下多出多张「任务分解」卡与多串
-   * 输出，用户读作"AI 返回了两个"。运行中长任务信号只应把**同一个请求**接管**一次**：
-   * 接管已经在做这件事，再起一轮只是复制。
+   * 现场：同一条提问在 4 分钟内被自动接管 4 次（同一 `planId` 4 份步骤清单、4 条快照）
+   * ⇒ 聊天流里同一提问下多出多张任务卡与多串输出。此前幂等只做在 `onLongTaskSignal` 一处，
+   * `maybeLaunch` / 系统续跑各有一套锁 ⇒ 同一请求仍可被不同入口重复启动。
    *
-   * 用消息 id 而不是文本：同一句话可以是两个不同请求（CS02：状态判定不依赖用户可见文本）。
+   * 用持久化消息 id（而非文案）做键：同一句话可以是两个不同请求（CS02）。
    */
-  private readonly _escalatedUserTurns = new Map<string, string>();
+  private readonly _launchedRequests = new Set<string>();
+
+  /** 启动资格判定（只读；入口据此在"建项目/分解"等副作用之前早退，不记账） */
+  private _hasLaunched(
+    sessionId: string,
+    kind: LaunchRequestKind,
+    key: string | undefined
+  ): boolean {
+    if (!key || kind === 'resume') return false;
+    return this._launchedRequests.has(`${sessionId}|${kind}|${key}`);
+  }
+
+  /**
+   * 取得启动资格：**并发锁 + 请求幂等**的唯一判定点。
+   *
+   * - 并发锁（`launchingSessions`）：同一会话同时只允许一个启动在途（旧语义逐字保留）；
+   * - 请求幂等：`auto` / `explicit` 记账，`resume` 不记账（见 `LaunchRequestKind` 注释）。
+   *
+   * @returns `false` ⇒ 已有在途启动或该请求已放行过（调用方必须直接返回）
+   */
+  private _acquireLaunch(
+    sessionId: string,
+    kind: LaunchRequestKind,
+    key: string | undefined
+  ): boolean {
+    if (this.deps.launchingSessions.has(sessionId)) return false;
+    if (this._hasLaunched(sessionId, kind, key)) return false;
+    this.deps.launchingSessions.add(sessionId);
+    if (key && kind !== 'resume') {
+      this._launchedRequests.add(`${sessionId}|${kind}|${key}`);
+    }
+    return true;
+  }
+
+  /** 释放启动资格（与 `_acquireLaunch` 成对；失败/成功都必须调用） */
+  private _releaseLaunch(sessionId: string): void {
+    this.deps.launchingSessions.delete(sessionId);
+  }
 
   constructor(private readonly deps: PdcaLaunchDeps) {}
 
@@ -319,11 +365,11 @@ export class PdcaLaunchCoordinator {
       }
       return;
     }
-    // 2026-12-11（真机 `session_mxhtsz9ea02caf5fca`）：同一请求只自动接管**一次**。
+    // 2026-12-11（S1）：同一请求只自动接管**一次**（唯一门见 `_acquireLaunch`）。
     // 现场：同一提问 4 分钟内被接管 4 次，同一 planId 写入 4 份步骤清单 ⇒ 聊天流里同一提问
     // 下多出多张任务卡与多串输出（用户读作"AI 返回了两个"）。
     const turnKey = lastUserMessageId(session);
-    if (turnKey && this._escalatedUserTurns.get(session.id) === turnKey) {
+    if (this._hasLaunched(session.id, 'auto', turnKey)) {
       logger.info('pdca:long_task_signal_skipped', {
         sessionId: session.id,
         reason: 'already_escalated_for_turn',
@@ -355,9 +401,8 @@ export class PdcaLaunchCoordinator {
       });
       return;
     }
-    // 记录本次接管归属的请求（无论后续 escalateViaBareSession 内部分流是否真的建项目，
-    // 该请求都已"尝试过接管"：再试一次只会重复分解，不会补出结果）。
-    if (turnKey) this._escalatedUserTurns.set(session.id, turnKey);
+    // 记账在唯一门内完成（`maybeLaunch._acquireLaunch`）：本入口只做"开工前早退"，
+    // 避免在建项目/分解之后才发现请求已接管。
     await this.escalateViaBareSession({
       session,
       // BUG-A（2026-10-27）：兜底文案是**系统文案**而非模型产出 ⇒ 用用户任务原句作描述
@@ -495,14 +540,14 @@ export class PdcaLaunchCoordinator {
       });
       return false;
     }
-    if (this.deps.launchingSessions.has(params.sessionId)) {
+    // S1：续跑只受**并发锁**（`resume` 不记账）—— 审批后续跑/恢复本来就会对同一计划多次续跑
+    if (!this._acquireLaunch(params.sessionId, 'resume', params.planId)) {
       logger.warn('计划系统级续跑跳过：会话已有 launch 在途', {
         sessionId: params.sessionId,
         planId: params.planId,
       });
       return false;
     }
-    this.deps.launchingSessions.add(params.sessionId);
     void launcher
       .launch(
         // projectId：启动期无请求作用域 ⇒ 空串（PDL 内部仍会用会话解析 workspaceId）
@@ -521,7 +566,7 @@ export class PdcaLaunchCoordinator {
         });
       })
       .finally(() => {
-        this.deps.launchingSessions.delete(params.sessionId);
+        this._releaseLaunch(params.sessionId);
       });
     return true;
   }
@@ -542,6 +587,10 @@ export class PdcaLaunchCoordinator {
       forceDecompose?: boolean;
       /** 2026-12-06：分流判定用的本轮消息（缺省回退 lastUserContent） */
       routingUserContent?: string;
+      /** S1：请求键（缺省 = 最后一条用户消息 id；无 id ⇒ 只受并发锁约束） */
+      requestKey?: string;
+      /** S1：请求类别（缺省 `auto`：同一请求只放行一次） */
+      requestKind?: LaunchRequestKind;
     }
   ): void {
     const launcher = this.deps.getPdcaLauncher();
@@ -580,14 +629,19 @@ export class PdcaLaunchCoordinator {
     }
     // B6：已在执行的 demand 任务 ⇒ 补充需求并入，不重开任务
     if (this._mergeDemandSupplement(session)) return;
-    if (this.deps.launchingSessions.has(session.id)) {
+    // S1：**唯一启动门**（并发锁 + 请求幂等）。建项目/决策轨迹都发生在门之前，
+    // 因此重复请求在这里被拦下时不会留下第二份项目与快照。
+    const requestKey = opts?.requestKey ?? lastUserMessageId(session);
+    const requestKind = opts?.requestKind ?? 'auto';
+    if (!this._acquireLaunch(session.id, requestKind, requestKey)) {
       logger.warn('pdca:launch_skip_duplicate', {
         sessionId: session.id,
         projectId,
+        requestKind,
+        requestKey: requestKey ?? 'none',
       });
       return;
     }
-    this.deps.launchingSessions.add(session.id);
     // P0-3（2026-09-06，Teamwork）：研究模式分流——研究型意图 && COMPETITIVE_STRATEGY
     // feature 开启时优先走候选生成 + 对抗评审编排（launchResearch），不占用 PDCA 阶段链；
     // 与 Code Mode 互斥（研究任务由编排直接回复，不进 code_run 沙箱）。成本门控：feature 默认关。
@@ -666,7 +720,7 @@ export class PdcaLaunchCoordinator {
           /* 研究模式失败不阻塞消息流 */
         })
         .finally(() => {
-          this.deps.launchingSessions.delete(session.id);
+          this._releaseLaunch(session.id);
         });
       return;
     }
@@ -715,7 +769,7 @@ export class PdcaLaunchCoordinator {
         /* 隐性引擎失败不阻塞消息流 */
       })
       .finally(() => {
-        this.deps.launchingSessions.delete(session.id);
+        this._releaseLaunch(session.id);
       });
   }
 

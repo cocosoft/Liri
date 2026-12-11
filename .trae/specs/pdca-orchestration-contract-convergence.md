@@ -4,7 +4,8 @@
 > 结论前置：**缺陷早于拆包**（拆包 U-22/S1 为 2026-10-17，三条缺口分别成形于 2026-09-05 / 09-25），
 > 拆包只降低了缺陷的可发现性。本方案不重做拆包，只补三条从未被登记的契约。
 >
-> 状态：**方案（未实施）**。S1 的幂等键部分已由提交 `0cc7f7983` 先行落地。
+> 状态：**S0 已登记（`389d8f966`）；S1 已实施（统一门，见 §S1 订正表）**；S3 / S2 待实施。
+> 历史：S1 的请求幂等第一步由 `0cc7f7983` 先行落地，本方案在其上收敛为唯一门。
 
 ---
 
@@ -55,32 +56,38 @@
 
 ### S1 单一幂等门（G1）
 
-**现状**：S1 已部分落地（`0cc7f7983`）——`onLongTaskSignal` 用「最近用户消息 id」做幂等键。
-**剩余问题**：幂等门只存在于 `onLongTaskSignal` 一个入口，`maybeLaunch` / `resumePlan` / `/goal start` 仍是三套各自为政的锁：
+**现状（S1 实施前）**：幂等只做在 `onLongTaskSignal` 一处（`0cc7f7983`），`maybeLaunch` / `resumePlan` 各自一套锁：
 
-| 入口 | 现有锁 | 问题 |
+| 入口 | 原有锁 | 问题 |
 |---|---|---|
-| `PdcaLaunchCoordinator.onLongTaskSignal` → `escalateViaBareSession` → `maybeLaunch` | `_escalatedUserTurns`（本轮已加） + `launchingSessions` | 只有自动升级路径有请求幂等 |
-| `PdcaLaunchCoordinator.resumePlan` | `launchingSessions` + `planId` | 系统续跑与自动升级可对同一请求同时开工 |
-| `commands/builtin/goal/Goal.ts`（`/goal start`） | 命令层自行判定 | 用户显式请求，应**允许**重复，但不得与自动接管抢同一请求 |
+| `onLongTaskSignal` → `escalateViaBareSession` → `maybeLaunch` | `_escalatedUserTurns` + `launchingSessions` | 只有自动升级路径有请求幂等 |
+| `resumePlan`（系统续跑） | `launchingSessions` | 与自动升级共用会话锁，但请求归属不可见 |
+| `commands/builtin/goal/Goal.ts`（`/goal start`） | 命令层自行判定 | 走经典阶段链，不经 `PdcaLauncher`（见下方订正表） |
 
-**目标**：一个 `acquireLaunch(sessionId, requestKey)` 判定点，四个入口共用。
+**目标**：一个 `_acquireLaunch(sessionId, kind, key)` 判定点，`PdcaLauncher` 的三条入口共用。
 
 1. 在 `app/src/chat/manager/pdcaLaunch.ts` 内把幂等键收敛为唯一门（**不新建模块**）：
    ```ts
-   /** 请求键：自动入口 = 最后一条用户消息 id；系统续跑 = `plan:<planId>`；显式命令 = `cmd:<消息 id>` */
-   type LaunchRequestKey = string;
-   private _acquireLaunch(sessionId: string, key: LaunchRequestKey): boolean
+   export type LaunchRequestKind = 'auto' | 'explicit' | 'resume';
+   private _acquireLaunch(sessionId: string, kind: LaunchRequestKind, key?: string): boolean
+   private _hasLaunched(sessionId: string, kind: LaunchRequestKind, key?: string): boolean // 只读早退
+   private _releaseLaunch(sessionId: string): void
    ```
-   - 内部同时承担：`launchingSessions`（并发锁）+ `_escalatedUserTurns`（请求幂等）；
-   - 语义分流：`auto`（一次） / `explicit`（用户显式，允许多次但同一消息 id 一次） / `resume`（按 planId 去重）。
-2. `escalateViaBareSession` / `maybeLaunch` / `resumePlan` / `/goal start` 的装配层统一改调该门，删除各自的散装判定。
-3. `lastUserMessageId` 提升为请求键的唯一来源（已导出，S1 已用）。
+   - 内部同时承担：`launchingSessions`（并发锁）+ `_launchedRequests`（请求幂等，键 `<sessionId>|<kind>|<key>`）；
+   - 语义分流：`auto`（一次） / `explicit`（同一指令消息一次，新消息可再来） / `resume`（**不记账**）。
+2. `escalateViaBareSession` / `maybeLaunch` / `resumePlan` 统一经该门；删除 `onLongTaskSignal` 里的散装 `_escalatedUserTurns` 判定（改为只读早退）。
+3. `lastUserMessageId` 是 `auto` 请求键的唯一来源（缺 id ⇒ 只受并发锁约束）。
 
-**判据（测试）**：
-- 同一用户消息重复触发 ⇒ 自动入口只放行 1 次（已有用例）；
-- 自动入口已接管后，同请求的 `resumePlan` 不得并发起第二套（新增用例）；
-- 用户显式 `/goal start` 在同一条消息 id 上只放行 1 次，但新消息可再次启动（新增用例）。
+**已实施的两处口径订正（相对本方案初稿）**：
+
+| 初稿 | 实际 | 原因 |
+|---|---|---|
+| `/goal start` 也改调该门 | **不纳入** | `/goal` 走经典阶段链（`commands/builtin/goal/Goal.ts` → `getOrCreateOrchestrator`），不经 `PdcaLauncher`；纳入需先做跨引擎统一，属独立议题 |
+| `resume` 按 `planId` 去重 | **不记账，只受并发锁** | 审批后 / 崩溃恢复本来就会对同一计划多次续跑；按 planId 记账会把第二次续跑拦死（真机审批续跑依赖此路径） |
+
+**判据（测试，均已落地）**：
+- `app/tests/chat/pdcaLaunchTurnDedupe.test.ts`：同一用户消息重复信号只接管一次；新消息可再接管。
+- `app/tests/chat/pdcaLaunchIdempotentGate.test.ts`：`maybeLaunch` 同请求第二次被拦；新消息放行；在途时并发锁生效；`resumePlan` 同 planId 连续两次都放行。
 
 **验收**：`app/tests/chat/*pdca*` 定向 + `bun run ci`。
 

@@ -197,6 +197,24 @@ export class ToolResultPostProcess {
   constructor(private readonly deps: ToolResultPostProcessDeps) {}
 
   /**
+   * run 级复位（宿主 `resetRunState()` 调用，2026-12-11）。
+   *
+   * 这些台账/标记在生产路径随"每条消息新建 loop 实例"天然归零；复用实例（batch / 续跑缓存）
+   * 若保留，最严重的是 `readReExploreSteerCount` 与各资源的累计次数：新一段**首轮**读到
+   * 上一段已累计 ≥5 次的文件，就会立即注入"反复读取同一资源"并 `requestForceConverge`
+   * ⇒ 新任务在 1–2 轮内被强制收尾（归因还会写成 `read_reexplore`）。
+   * 同理 `writtenFiles` / `fileWriteLoopPrompted` 会让新一段误判"重复产出循环"或永久静音。
+   */
+  resetRunState(): void {
+    this.writtenFiles.length = 0;
+    this.fileWriteLoopPrompted = false;
+    this.readReExploreCounts.clear();
+    this.readReExploreLastSteerAt.clear();
+    this.readReExploreArtifactBaseline.clear();
+    this.readReExploreSteerCount = 0;
+  }
+
+  /**
    * M2（2026-09-01 P1）：等待工具执行，同时响应 abort signal。
    *
    * 背景：工具循环挂起在 await 工具执行（如 grep 全项目 83s）时，generator.return()

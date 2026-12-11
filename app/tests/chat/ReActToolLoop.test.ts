@@ -971,6 +971,16 @@ describe('R2 压缩稳态豁免（compact_steady_state_skip）', () => {
       seen.push(entry.message);
     });
     try {
+      // 2026-12-11：`run()` 启动会复位 run 级压缩计数（防复用实例继承上一段），
+      // 因此"此前多轮 no_effect"必须在 run **开始后**预置（原实现设在 run 前）。
+      // 挂到 `loopDetector.reset`（run 内紧随 resetRunState 之后调用）确保顺序正确。
+      const loopRef: { current?: ReActToolLoop } = {};
+      const seedNoEffect = (): void => {
+        const target = loopRef.current as unknown as
+          | { loopState: { consecutiveCompactNoEffect: number } }
+          | undefined;
+        if (target) target.loopState.consecutiveCompactNoEffect = 2;
+      };
       const ctx = makeCtx({
         unifiedTracker: {
           resetStreamTokens: () => {},
@@ -986,6 +996,12 @@ describe('R2 压缩稳态豁免（compact_steady_state_skip）', () => {
             ratio: 0.2,
           }),
         } as never,
+        loopDetector: {
+          detect: () => ({ stuck: false }),
+          recordToolCallOutcome: () => {},
+          recordTurn: () => {},
+          reset: seedNoEffect,
+        },
         activeClient: {
           streamMessage: async function* () {
             yield 'ok';
@@ -998,12 +1014,7 @@ describe('R2 压缩稳态豁免（compact_steady_state_skip）', () => {
       });
       const input = makeInput();
       const loop = new ReActToolLoop(ctx, input, { maxIterations: 2 });
-      // 预置连续 no_effect 达到阈值（≥2），模拟此前多轮压缩均未生效
-      (
-        loop as unknown as {
-          loopState: { consecutiveCompactNoEffect: number };
-        }
-      ).loopState.consecutiveCompactNoEffect = 2;
+      loopRef.current = loop;
       for await (const _e of loop.run(input)) {
         // 消费事件流至结束
       }

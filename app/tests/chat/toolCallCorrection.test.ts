@@ -74,4 +74,27 @@ describe('工具调用纠偏', () => {
     ]);
     expect(h.reminders).toHaveLength(1);
   });
+
+  it('2026-12-11：reset 后"相邻两轮"与已读台账归零 —— 新一段首轮不得误报重复', () => {
+    const h = makeGuard();
+    const calls = [{ name: 'file_read', input: { path: 'a.md' } }];
+    h.guard.evaluate(calls);
+
+    // 新 run（复用实例）：上一段末尾的签名与已读台账必须失效
+    h.guard.reset();
+    h.setTurn(2);
+
+    // ① 与上一段末尾完全相同的调用 ⇒ 不得注入"你刚刚重复调用了…"
+    h.guard.evaluate(calls);
+    expect(h.reminders).toHaveLength(0);
+    expect(h.pendingCount()).toBe(0);
+
+    // ② 上一段已提示过的路径 ⇒ 本段仍是一次有效的"已读过"锚定机会（台账随 run 重建）
+    h.setTurn(3);
+    h.guard.evaluate([
+      { name: 'file_read', input: { path: 'a.md', offset: 200 } },
+    ]);
+    expect(h.reminders).toHaveLength(1);
+    expect(h.reminders[0]).toContain('a.md');
+  });
 });

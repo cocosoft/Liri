@@ -33,7 +33,7 @@ import type {
 } from '@modules/session/types/message.js';
 import type { ChatSession } from '@modules/session/types/session.js';
 
-import { getYieldRegistry } from '@modules/session/yield';
+import { getYieldRegistry, YIELD_FINISH_REASON } from '@modules/session/yield';
 import { countTurnToolCalls } from '../utils/messages.js';
 import { ImplicitEngineHook } from '@modules/project/ImplicitEngineHook';
 import {
@@ -196,6 +196,12 @@ export class ChatStreamFinalize {
     // 不得按普通收尾回 `idle`，否则状态机侧同样把暂停当"已结束"。
     if (terminationReason === TRANSIENT_AWAITING_APPROVAL) {
       deps.pauseSessionMachine(session.id, '等待审批');
+    } else if (terminationReason === YIELD_FINISH_REASON) {
+      // 阶段 A（A1-d，2026-12-11）：`sessions_yield` 让出 turn —— 目标态仍是 `idle`
+      // （子代理结算后自动续跑，不需要用户点任何东西，落 `requires_action` 反而会误导），
+      // 但**理由必须如实**：此前与普通收尾共用「本轮完成」，转移审计把"暂停可续"记成
+      // "正常完成"，与同轮 `turn/end.terminationReason='yielded'` 自相矛盾。
+      deps.finishSessionMachine(session.id, '本轮让出（等待子代理结算）');
     } else {
       // 2026-12-09：收尾原因不再写死「工具执行完成」——纯文本轮（0 次工具调用）
       // 也会走到这里，旧文案与事实不符（真机 `session_mxfjn8dbc7d45a8931`）。

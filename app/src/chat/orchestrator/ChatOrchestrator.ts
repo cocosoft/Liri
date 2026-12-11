@@ -475,6 +475,14 @@ export class ChatOrchestrator {
 
       let response: import('@modules/ai').ChatResponse;
       let assistantMessage: Message;
+      /**
+       * 2026-12-11：状态机收尾理由**按实际结果**给出。
+       *
+       * 此前 `finally` 一律 `finish('sendMessage完成')` —— 异常/降级路径也会被审计成"完成"，
+       * 与同轮已写的错误正文自相矛盾（和流式侧 `yielded` 记"本轮完成"同源）。
+       * 目标态不变（仍是 `idle`），只让转移审计的理由如实。
+       */
+      let machineFinishReason = 'sendMessage完成';
       try {
         if (!this.host.getLLMClient()) {
           throw new Error('LLM client not initialized');
@@ -786,6 +794,8 @@ export class ChatOrchestrator {
 
         options?.onProgress?.({ stage: 'completed', message: '处理完成' });
       } catch (sendErr) {
+        // 2026-12-11：失败路径的收尾理由如实（见 `machineFinishReason` 声明处）
+        machineFinishReason = 'sendMessage失败';
         await handleError(sendErr, {
           module: 'chat:ChatManager',
           action: 'sendMessage',
@@ -817,7 +827,7 @@ export class ChatOrchestrator {
           { sessionId: session.id }
         );
       } finally {
-        this.host.getSessionMachine(session.id).finish('sendMessage完成');
+        this.host.getSessionMachine(session.id).finish(machineFinishReason);
         getOTelTracing().endSpanSafe(sendSpan);
       }
 

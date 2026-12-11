@@ -237,6 +237,15 @@ export function mapTaorStopReasonToTermination(
   // 2026-11-06（审批根因簇 P0-2）：审批暂停由骨架 `ActResult.awaitingApproval` 置相位，
   // TAOR 的 stopReason 仍是 completed ⇒ 不先判相位会被折叠成"正常完成"。
   if (phase === 'awaiting_approval') return 'awaiting_approval';
+  // 2026-12-11：**强制收敛 / 让出**同样必须由相位优先判定 —— 骨架收敛也会走
+  // `onMaxIterations()`，而 TAOR 的该钩子把 `stopReason` 置成 `max_turns`
+  // ⇒ 不先判相位就把"收敛"折叠成"轮次耗尽"（app 侧同日已修同类塌陷，此前只修了
+  // `ReActToolLoop`，TAOR 这条路径漏了）。`yielded` 时 stopReason 仍是 `completed`。
+  // 相位取值与原因码同源（见 `ReActLoop` 的 `ConvergeReason` / `isConvergePhase`）。
+  if (phase === 'exploration_fatigue') return 'exploration_fatigue';
+  if (phase === 'explore_budget_exhausted') return 'explore_budget_exhausted';
+  if (phase === 'read_reexplore') return 'read_reexplore';
+  if (phase === 'yielded') return 'yielded';
   switch (reason) {
     case 'max_turns':
       return 'max_turns';

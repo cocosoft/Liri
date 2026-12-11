@@ -106,4 +106,17 @@ describe('turnRuntime', () => {
     expect(resolveTurnFinishReason('completed', 'completed')).toBe('stop');
     expect(resolveTurnFinishReason(undefined, undefined)).toBe('stop');
   });
+
+  it('2026-12-11：强制收敛 ⇒ stop（不是 error），且优先于 stopReason=max_turns', () => {
+    for (const reason of [
+      'exploration_fatigue',
+      'explore_budget_exhausted',
+      'read_reexplore',
+    ] as const) {
+      // TAOR 的 onMaxIterations() 会把 stopReason 置成 max_turns
+      expect(resolveTurnFinishReason('max_turns', reason)).toBe('stop');
+    }
+    // 真·轮次上限仍按 error（既有口径不变）
+    expect(resolveTurnFinishReason('max_turns', 'max_turns')).toBe('error');
+  });
 });

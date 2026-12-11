@@ -103,11 +103,14 @@ describe('turnRuntime', () => {
     );
     // 无原始原因时仍按粗粒度 stopReason 兜底
     expect(resolveTurnFinishReason('aborted')).toBe('canceled');
-    // 方案 A（2026-12-11）：轮次上限属「未完成但可续」⇒ stop（原口径为 error）
+    // 方案 A（2026-12-11）+ P1-C4（用户裁定）：凡 facet `resumable` 的未完成原因 ⇒ stop
+    // （轮次上限 / 预算耗尽 / 超时 / 空输出 都是"可直接回复继续"的收尾，不以 error 表达）。
     expect(resolveTurnFinishReason('max_turns', 'max_turns')).toBe('stop');
     expect(
       resolveTurnFinishReason('budget_exhausted', 'budget_exhausted')
-    ).toBe('error');
+    ).toBe('stop');
+    expect(resolveTurnFinishReason('timeout', 'timeout')).toBe('stop');
+    expect(resolveTurnFinishReason(undefined, 'empty_output')).toBe('stop');
     expect(resolveTurnFinishReason('circuit_breaker', 'circuit_breaker')).toBe(
       'error'
     );

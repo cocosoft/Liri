@@ -10,7 +10,10 @@
  */
 import { describe, expect, it } from 'bun:test';
 import { resolveSessionStateAfterMessage } from '../../src/chat/manager/messagePersistence';
-import { clearAwaitingApprovalTurnMarkers } from '../../src/chat/terminationOutput';
+import {
+  clearAwaitingApprovalTurnMarkers,
+  resolveTurnDisposition,
+} from '../../src/chat/terminationOutput';
 import { DataSessionStatus } from '@modules/session/types/session';
 import type { Message } from '@modules/session/types/message';
 
@@ -60,10 +63,9 @@ describe('resolveSessionStateAfterMessage（P1-2 / N-3）', () => {
     ).toBeNull();
   });
 
-  it('失败收尾 ⇒ error（含熔断/环境阻塞/内部异常）', () => {
+  it('失败收尾 ⇒ error（熔断 / 内部异常 / 循环检测）', () => {
     for (const reason of [
       'circuit_breaker',
-      'environment_blocked',
       'internal_error',
       'reasoning_error',
       'loop_detected',
@@ -83,7 +85,7 @@ describe('resolveSessionStateAfterMessage（P1-2 / N-3）', () => {
     ).toBeNull();
   });
 
-  it('可续中断 ⇒ paused（空输出 / 输出预算耗尽 / 额度 / 超时 / 系统中止）', () => {
+  it('可续中断 ⇒ paused（空输出 / 输出预算耗尽 / 额度 / 超时 / 系统中止 / 环境阻塞）', () => {
     for (const reason of [
       'empty_output',
       'output_budget_exhausted',
@@ -92,6 +94,9 @@ describe('resolveSessionStateAfterMessage（P1-2 / N-3）', () => {
       'system_aborted',
       // 2026-11-25：无进展熔断 = 主动停下防空转、会话可续 ⇒ 不再是 `error`
       'no_progress',
+      // 2026-12-11（P1-C4，用户裁定）：环境阻塞 = facet paused + needsHuman，
+      // 与 INV-EC-A5「不以整轮失败收口」对齐（此前在失败族 ⇒ 侧栏误报「本轮出错」）。
+      'environment_blocked',
     ]) {
       expect(
         resolveSessionStateAfterMessage(
@@ -212,6 +217,66 @@ describe('resolveSessionStateAfterMessage（P1-2 / N-3）', () => {
     expect(
       resolveSessionStateAfterMessage(user(), DataSessionStatus.ENDED)
     ).toBeNull();
+  });
+});
+
+/**
+ * P1-C4（2026-12-11，用户裁定）：**原因 → (会话状态, turn/end 词) 的唯一表**。
+ *
+ * 现场：这两个面此前各写一套判断 —— `environment_blocked` 一边 `turn/end=stop`、
+ * 一边会话 `error`；`empty_output` 一边 `error`、一边 `paused`。
+ * 本用例逐条钉住「同一条原因只有一个处置」，两处消费方都只读这张表。
+ */
+describe('C4：原因 → (会话状态, turn/end 词) 同表', () => {
+  it('代表原因逐条锁定', () => {
+    expect(resolveTurnDisposition('awaiting_approval')).toEqual({
+      finishReason: 'tool_use',
+      sessionStatus: 'requires_action',
+    });
+    expect(resolveTurnDisposition('exploration_fatigue')).toEqual({
+      finishReason: 'stop',
+      sessionStatus: 'paused',
+    });
+    // 用户裁定：可续的未完成原因一律 stop（不以 error 表达）
+    for (const reason of [
+      'max_turns',
+      'budget_exhausted',
+      'timeout',
+      'empty_output',
+    ]) {
+      expect(resolveTurnDisposition(reason)).toEqual({
+        finishReason: 'stop',
+        sessionStatus: 'paused',
+      });
+    }
+    // 用户裁定：环境阻塞 = paused（needsHuman），不是失败
+    expect(resolveTurnDisposition('environment_blocked')).toEqual({
+      finishReason: 'stop',
+      sessionStatus: 'paused',
+    });
+    expect(resolveTurnDisposition('reasoning_error')).toEqual({
+      finishReason: 'error',
+      sessionStatus: 'error',
+    });
+    // 用户主动停止：回合记 canceled，但不给会话打标记
+    expect(resolveTurnDisposition('aborted')).toEqual({
+      finishReason: 'canceled',
+      sessionStatus: null,
+    });
+    expect(resolveTurnDisposition('system_aborted')).toEqual({
+      finishReason: 'canceled',
+      sessionStatus: 'paused',
+    });
+    expect(resolveTurnDisposition('completed')).toEqual({
+      finishReason: 'stop',
+      sessionStatus: 'active',
+    });
+    // 未知原因：facet 落 unclassified ⇒ 回合 error，但不据此改写会话标记
+    expect(resolveTurnDisposition('not_a_reason')).toEqual({
+      finishReason: 'error',
+      sessionStatus: null,
+    });
+    expect(resolveTurnDisposition(undefined)).toBeNull();
   });
 });
 

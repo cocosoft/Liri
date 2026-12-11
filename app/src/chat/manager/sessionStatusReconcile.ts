@@ -38,13 +38,9 @@ import type {
 } from '@modules/session';
 import { SessionStatus } from '@modules/session/types/UnifiedSession';
 
-import {
-  FAILED_TURN_REASONS,
-  PAUSED_TURN_REASONS,
-  SUCCESS_TURN_REASONS,
-} from '../terminationOutput';
-import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
-
+// P1-C4（2026-12-11）：与运行期收敛 / `turn/end` 共用「原因 → 处置」的唯一表
+import { resolveTurnDisposition } from '../terminationOutput';
+import { DataSessionStatus } from '@modules/session/types/session.js';
 const logger = getLogger('chat:sessionStatusReconcile');
 
 /** 崩溃恢复写下的元数据标记（只有这两类才值得对账） */
@@ -109,13 +105,16 @@ export interface ReconcileStats {
 function resolveReconciledStatus(
   reason: string | undefined
 ): SessionStatus | null {
-  if (!reason) return null;
-  if (reason === TRANSIENT_AWAITING_APPROVAL)
+  // P1-C4：档位由唯一表给出（与 `turn/end.finishReason`、运行期会话状态同源）
+  const disposition = resolveTurnDisposition(reason);
+  if (!disposition) return null;
+  if (disposition.sessionStatus === DataSessionStatus.REQUIRES_ACTION) {
     return SessionStatus.REQUIRES_ACTION;
-  if (SUCCESS_TURN_REASONS.has(reason)) return SessionStatus.ACTIVE;
-  if (FAILED_TURN_REASONS.has(reason) || PAUSED_TURN_REASONS.has(reason)) {
-    return null;
   }
+  if (disposition.sessionStatus === DataSessionStatus.ACTIVE) {
+    return SessionStatus.ACTIVE;
+  }
+  // 失败 / 可续：徽标本就如实，保持原状
   return null;
 }
 
@@ -170,7 +169,9 @@ export async function reconcileInterruptedSessionStatuses(deps: {
         : SessionStatus.ACTIVE
       : // active：只清痕迹、不改状态；仅正常成功收尾（或无 turn 事件）可清，
         // 失败/可续/等待审批保持原样（否则会掩盖真实待办）。
-        tail.hasTurn && !SUCCESS_TURN_REASONS.has(tailReason ?? '')
+        tail.hasTurn &&
+          resolveTurnDisposition(tailReason)?.sessionStatus !==
+            DataSessionStatus.ACTIVE
         ? null
         : SessionStatus.ACTIVE;
     if (!next) {

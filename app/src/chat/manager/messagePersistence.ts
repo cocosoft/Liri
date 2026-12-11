@@ -40,14 +40,9 @@ import {
 import { buildAssistantTimingData } from '../services/timingEvent';
 // P1-2（2026-11-06）：会话状态变更 → 前端单条重取（复用 SSE 广播唯一入口）
 import { notifySessionMetaUpdated } from '../services/sessionMetaBroadcast';
-// P1-2：`awaiting_approval` 的**唯一事实源**（状态字面量棘轮要求，见 stateMachineCatalog）
-import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 // N-3（2026-11-06）：失败/可续/正常收尾原因的**单一分类表**（与收尾文案同源，见 terminationOutput）
-import {
-  FAILED_TURN_REASONS,
-  PAUSED_TURN_REASONS,
-  SUCCESS_TURN_REASONS,
-} from '../terminationOutput';
+// P1-C4（2026-12-11）：会话状态不再各自写谓词链，统一读「原因 → 处置」的唯一表
+import { resolveTurnDisposition } from '../terminationOutput';
 
 const logger = getLogger('chat:manager');
 
@@ -203,22 +198,32 @@ export function resolveSessionStateAfterMessage(
   }
   if (message.role !== 'assistant') return null;
 
-  const reason = turnEndReason(message);
-  if (!reason) return null;
+  // P1-C4（2026-12-11）：档位判定收敛到 `resolveTurnDisposition`（与 `turn/end.finishReason`
+  // 同一张表），本函数只负责「档 → DataSessionStatus」与幂等。
+  const disposition = resolveTurnDisposition(turnEndReason(message));
+  if (!disposition) return null;
 
   let next: DataSessionStatus | null = null;
-  if (reason === TRANSIENT_AWAITING_APPROVAL) {
-    next = DataSessionStatus.REQUIRES_ACTION;
-  } else if (FAILED_TURN_REASONS.has(reason)) {
-    next = DataSessionStatus.ERROR;
-  } else if (PAUSED_TURN_REASONS.has(reason)) {
-    next = DataSessionStatus.PAUSED;
-  } else if (SUCCESS_TURN_REASONS.has(reason)) {
-    // 2026-11-13：正常收尾 ⇒ 清掉上一轮留下的"待审批/已暂停/出错"标记
-    // （审批通过后的续跑没有新的 user 消息，否则徽标永久挂住）。
-    next = REOPENABLE_STATES.has(currentState)
-      ? DataSessionStatus.ACTIVE
-      : null;
+  switch (disposition.sessionStatus) {
+    case DataSessionStatus.REQUIRES_ACTION:
+      next = DataSessionStatus.REQUIRES_ACTION;
+      break;
+    case DataSessionStatus.ERROR:
+      next = DataSessionStatus.ERROR;
+      break;
+    case DataSessionStatus.PAUSED:
+      next = DataSessionStatus.PAUSED;
+      break;
+    case DataSessionStatus.ACTIVE:
+      // 2026-11-13：正常收尾 ⇒ 清掉上一轮留下的"待审批/已暂停/出错"标记
+      // （审批通过后的续跑没有新的 user 消息，否则徽标永久挂住）。
+      next = REOPENABLE_STATES.has(currentState)
+        ? DataSessionStatus.ACTIVE
+        : null;
+      break;
+    default:
+      // 用户主动停止 / 未知原因 ⇒ 不做标记
+      next = null;
   }
   // 幂等：已是目标态 ⇒ 不重复落盘/广播
   return next === currentState ? null : next;

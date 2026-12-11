@@ -43,6 +43,14 @@ export type LoopOutcome = (typeof LOOP_OUTCOMES)[number];
 export const LOOP_OUTCOME_FAILED: LoopOutcome = 'failed';
 
 /**
+ * 成功语义的**规范常量**（2026-12-11，P1-C4 同批）。
+ *
+ * 只有「正常完成」的轮次才可能以 `tool_use` 收尾（provider 末次响应仍带 tool_calls）；
+ * 消费方（`terminationOutput.resolveTurnDisposition`）引用本常量比较，不裸写状态词。
+ */
+export const LOOP_OUTCOME_SUCCESS: LoopOutcome = 'success';
+
+/**
  * 中止语义的**规范常量**（2026-12-11，与 `LOOP_OUTCOME_FAILED` 同批）。
  *
  * `turn/end.finishReason` 的两条写入路径（流式 `ChatStreamFinalize` / 非流式 TAOR 的
@@ -328,6 +336,16 @@ export const LOOP_FACET_BY_LOCAL_REASON: Readonly<Record<string, LoopFacet>> = {
   },
   // 2026-12-11 订正：部分完成不是失败（旧桶 loop_error 会让看板把它计成失败）。
   partial: {
+    outcome: 'incomplete',
+    resumable: true,
+    needsHuman: false,
+    bucket: 'loop_blocked',
+  },
+  // 空输出收尾（本轮无可见正文；`terminationOutput` 的 `empty_output`）——
+  // 收尾文案就是"直接回复「继续」即可"，可续、不是失败。
+  // 2026-12-11（P1-C4 归一）：此前未登记 ⇒ 落 unclassified（failed），
+  // `turn/end` 记 `error` 而会话状态记 `paused`，同一条原因两个面相矛盾。
+  empty_output: {
     outcome: 'incomplete',
     resumable: true,
     needsHuman: false,

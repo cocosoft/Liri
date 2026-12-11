@@ -18,6 +18,15 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import type { TerminationReason } from '@modules/query';
 import type { GoalTurnReason } from '@modules/tasks';
+// P1-C4（2026-12-11）：原因 → (会话状态, turn/end 词) 的唯一表，语义取 `loopFacets`（与
+// `loop_runs` 台账同表）；`turnRuntime.decideTurnEnd` 与两处会话状态收敛都只读本表。
+import {
+  facetForTerminationReason,
+  LOOP_OUTCOME_ABORTED,
+  LOOP_OUTCOME_FAILED,
+  LOOP_OUTCOME_SUCCESS,
+  type LoopFacet,
+} from '@openliri/infra/system/loopFacets';
 // 2026-11-12：审批等待提示文案上移到 `@shared/types`（前端渲染期剥离，唯一来源）
 import { AWAITING_APPROVAL_NOTICE } from '@shared/types';
 // BUG-E 第二轮复验（2026-10-27）：可见性判定需先剥离 `<think>`（与终稿校验同源，CS01）
@@ -28,6 +37,10 @@ import {
   describeConvergeReason,
 } from './forcedConvergeNotice.js';
 import { budgetExhaustedSuffix, timeoutSuffix } from './terminationSuffixes.js';
+// `awaiting_approval` 的唯一事实源（状态词汇棘轮：禁止裸字面量）
+import { TRANSIENT_AWAITING_APPROVAL } from './services/ToolExecutionService.js';
+// P1-C4：处置档位复用会话状态的规范枚举（状态词汇棘轮：禁止裸字面量）
+import { DataSessionStatus } from '@modules/session/types/session.js';
 
 const logger = getLogger('chat:reactToolLoop');
 
@@ -169,7 +182,6 @@ export const FAILED_TURN_REASONS: ReadonlySet<string> = new Set([
   'internal_error',
   'reasoning_error',
   'circuit_breaker',
-  'environment_blocked',
   'loop_detected',
 ]);
 
@@ -203,6 +215,10 @@ export const PAUSED_TURN_REASONS: ReadonlySet<string> = new Set([
   'timeout',
   'compaction_failed',
   'system_aborted',
+  // 2026-12-11（P1-C4，用户裁定）：**环境阻塞不是失败** —— 与 `loopFacets`
+  //（`environment_blocked` = paused + needsHuman）及 INV-EC-A5「环境阻塞不以整轮失败收口」
+  // 对齐。此前它在失败族 ⇒ 侧栏显示「本轮出错」，而同一轮 `turn/end` 记的是 `stop`。
+  'environment_blocked',
   // 2026-11-25（真机 `session_mwrf18pu00456e0f2b` 复盘）：**无进展熔断不是故障**。
   // `no_progress` 是"连续 N 轮同签名工具调用、主动停下防空转"，会话完全可续
   //（收尾文案本身就在给"指个文件 / 换个说法 / 回复继续"的出路）⇒ 落 `error` 会让侧栏
@@ -231,6 +247,93 @@ export const SUCCESS_TURN_REASONS: ReadonlySet<string> = new Set([
   //（会话可继续对话 ⇒ 启动对账按"已闭合"处理，不标 paused/error）。
   'todo_unfinished',
 ]);
+
+/** `turn/end.finishReason` 的四值（与 `turnRuntime.TURN_FINISH_REASONS` 同值；不互相 import 以免成环） */
+export type TurnDispositionFinishReason =
+  | 'stop'
+  | 'tool_use'
+  | 'error'
+  | 'canceled';
+
+/**
+ * 会话语义档（复用规范枚举；调用方各自映射到 `DataSessionStatus` / `SessionStatus`）；
+ * `null` = **不改标记**（用户主动停止 / 未知原因）。
+ */
+export type TurnDispositionSessionStatus =
+  | DataSessionStatus.ACTIVE
+  | DataSessionStatus.REQUIRES_ACTION
+  | DataSessionStatus.ERROR
+  | DataSessionStatus.PAUSED
+  | null;
+
+export interface TurnDisposition {
+  /** 本轮 `turn/end.finishReason` */
+  finishReason: TurnDispositionFinishReason;
+  /** 会话状态应收敛到的档 */
+  sessionStatus: TurnDispositionSessionStatus;
+}
+
+/**
+ * P1-C4（2026-12-11，用户裁定）：**原因 → 处置的唯一表**（纯函数）。
+ *
+ * 为什么需要：此前「会话状态收敛」（`messagePersistence` / `sessionStatusReconcile` 的
+ * 四条集合谓词）与「`turn/end.finishReason`」（`turnRuntime.decideTurnEnd` 的分支链）是
+ * 两套独立判断，同一条原因可以一边判 `paused`、一边判 `error`
+ *（`environment_blocked` 即实例）。现在两处都只读本表派生，禁止再各写一份。
+ *
+ * 口径（用户裁定）：
+ * 1. `turn/end` 词取 `loopFacets` 的结果语义 —— 中止 ⇒ `canceled`、失败 ⇒ `error`，
+ *    其余（成功 / 未完成 / 等待型暂停）⇒ `stop`；等审批例外 ⇒ `tool_use`（调用级挂起）。
+ *    **凡 facet `resumable` 的未完成原因一律 `stop`**（不以 `error` 表达可续收尾）。
+ * 2. 会话状态按"是否需要人 / 是否可续"分档（四个集合的成员即登记表，本函数是唯一出口）。
+ *
+ * @returns 未知原因也返回（facet 会落 `unclassified` ⇒ `error`，不改会话标记）；
+ *          `reason` 为空 ⇒ `null`（没有可判定的收尾原因）。
+ */
+export function resolveTurnDisposition(
+  reason: string | undefined,
+  facts?: { hasFinalToolCalls?: boolean }
+): TurnDisposition | null {
+  if (!reason) return null;
+  return {
+    finishReason: resolveDispositionFinishReason(
+      reason,
+      facetForTerminationReason(reason),
+      facts?.hasFinalToolCalls === true
+    ),
+    sessionStatus: resolveDispositionSessionStatus(reason),
+  };
+}
+
+function resolveDispositionFinishReason(
+  reason: string,
+  facet: LoopFacet,
+  hasFinalToolCalls: boolean
+): TurnDispositionFinishReason {
+  // 等审批是**调用级挂起**（INV-EC-C3），不是本轮失败
+  if (reason === TRANSIENT_AWAITING_APPROVAL) return 'tool_use';
+  if (facet.outcome === LOOP_OUTCOME_ABORTED) return 'canceled';
+  if (facet.outcome === LOOP_OUTCOME_FAILED) return 'error';
+  // 正常完成但 provider 末次响应仍带 tool_calls ⇒ 回合本应继续（与"无原因"兜底同口径）；
+  // 未完成 / 等待型暂停一律 `stop`（本轮已主动收尾且有可见提示）。
+  if (hasFinalToolCalls && facet.outcome === LOOP_OUTCOME_SUCCESS) {
+    return 'tool_use';
+  }
+  return 'stop';
+}
+
+function resolveDispositionSessionStatus(
+  reason: string
+): TurnDispositionSessionStatus {
+  if (reason === TRANSIENT_AWAITING_APPROVAL) {
+    return DataSessionStatus.REQUIRES_ACTION;
+  }
+  if (FAILED_TURN_REASONS.has(reason)) return DataSessionStatus.ERROR;
+  if (PAUSED_TURN_REASONS.has(reason)) return DataSessionStatus.PAUSED;
+  if (SUCCESS_TURN_REASONS.has(reason)) return DataSessionStatus.ACTIVE;
+  // 用户主动停止（`aborted`）与未知原因：不做标记，保持原状
+  return null;
+}
 
 export interface TerminationOutputInput {
   /** 终止原因（唯一来源：`getTerminationReason()`） */

@@ -289,6 +289,7 @@ describe('ReActToolLoop 终止语义（二期 O2-1）', () => {
         noEffectNoticeEmitted?: boolean;
         lastPeriodicCheckpointTurn?: number;
       };
+      state: { iteration: number; phase: string; lastError?: string };
       convergeSteeringPrompted: boolean;
       midtermConclusionPrompted: boolean;
       _lastLayerCompactAt: number;
@@ -324,6 +325,12 @@ describe('ReActToolLoop 终止语义（二期 O2-1）', () => {
     inst.loopState.completedToolCallIds = ['call-stale'];
     inst.loopState.noEffectNoticeEmitted = true;
     inst.loopState.lastPeriodicCheckpointTurn = 15;
+    // C5（2026-12-11 核实）：基类 `state` 是**另一套** run 级状态（`ReActLoop.resetRunState`
+    // 归零 iteration/phase/lastError），只能经 `super.resetRunState()` 清 —— 若覆写方漏调
+    // super，复用实例会从上次轮次起步（`iteration >= maxIterations` 立即成立 ⇒ 零轮收尾）。
+    inst.state.iteration = 9;
+    inst.state.phase = 'no_progress';
+    inst.state.lastError = '上一段残留';
     inst.convergeSteeringPrompted = true;
     inst.midtermConclusionPrompted = true;
     inst._lastLayerCompactAt = Date.now();
@@ -350,7 +357,11 @@ describe('ReActToolLoop 终止语义（二期 O2-1）', () => {
 
     inst.resetRunState();
 
-    // 残留 `loopDetected` 会让 `reason()` 首轮直接返回空 ⇒ 零轮收尾（日志还显示轮次耗尽）
+    // 第一套（基类，`super.resetRunState()`）：残留 ⇒ 复用实例零轮收尾 + 归因沿用上一段
+    expect(inst.state.iteration).toBe(0);
+    expect(inst.state.phase).toBe('reasoning');
+    expect(inst.state.lastError).toBeUndefined();
+    // 第二套（`resetRunLevelReadings`）：残留 `loopDetected` 会让 `reason()` 首轮直接返回空 ⇒ 零轮收尾（日志还显示轮次耗尽）
     expect(inst.loopState.loopDetected).toBeNull();
     expect(inst.loopState.pendingTodos).toEqual([]);
     expect(inst.loopState.consecutiveCompactNoEffect).toBe(0);

@@ -27,10 +27,15 @@
  * **内层 async generator**（先例 `streamMessageToolLoop` / `buildStreamApiMessages`）：
  * 调用方 `yield*` 逐帧转发，chunk 顺序与心跳 / 落盘语义**逐字不变**。
  *
+ * **第 2 片（S4 片 A，2026-12-12）**：`while (!result.done)` 内的**逐帧处理**与流尾收口
+ * 外移 `./streamMessageChunkPump`（`consumeStreamFrame` / `finishChunkPump`，跨帧状态收进
+ * `ChunkPumpState` 原地回写）；**泵循环本身留在此处** —— 它是 turn 边界的两条结构循环之一
+ * （`tests/chat/loopKernelLayering.test.ts` 棘轮），循环与等待原语不搬到模块里。
+ *
  * **跨边界可变状态（如实）**：
  * - 循环后仍被调用方消费的值（`finalResponse` / `accumulatedContent` / `apiMessages` /
  *   `retryState` / `streamErrorDetail` / `currentTurnNo` / `currentRequestId` / `streamStats`）
- *   ⇒ 经返回值回传；
+ *   ⇒ 经返回值回传（`accumulatedContent` 由泵状态承载，随返回值交付）；
  * - **必须跨 `try/finally` 可见**的互斥锁 / 治理准入（客户端中止时生成器被 `.return()`
  *   关闭，返回值不交付，而外层 `finally` 仍需释放）⇒ 经 `ownership` 共享对象**原地**写入。
  *
@@ -48,7 +53,6 @@ import {
 import { configManager } from '@openliri/infra/config';
 import { StreamingThinkScrubber } from '@openliri/service/streaming';
 import { getOutputGuardRegistry } from '@openliri/infra/security';
-import { runOutputGuards } from '@openliri/infra/security';
 import {
   createMaxOutputRetryState,
   advanceMaxOutputRetry,
@@ -67,7 +71,6 @@ import {
   applyErrorCalibration,
   createStreamLoopStats,
   beginStreamLoop,
-  countStreamChunk,
   logFinalRawResponse,
 } from './preSendContextProtection.js';
 import { decideTruncationStep } from './streamMessageTruncationStep.js';
@@ -82,8 +85,15 @@ import { startRequest } from '../services/requestBoundary.js';
 // A5（2026-10-05）：跨会话资源治理准入点
 import { getResourceGovernor } from '@modules/resourceGovernor';
 import { DEFAULT_REQUEST_PRIORITY } from '@modules/types/requestPriority';
-// B5-2㊸/㊹ 合一：THINKING_BATCH_SIZE / THINKING_BATCH_MS 唯一真源在 ../streamingLlm.js
-import { THINKING_BATCH_SIZE, THINKING_BATCH_MS } from '../streamingLlm.js';
+// B5-2㊸/㊹ 合一：THINKING_BATCH_* 的**消费点**已随 chunk 泵外移 `./streamMessageChunkPump`
+import {
+  createChunkPumpState,
+  resetChunkPumpRound,
+  consumeStreamFrame,
+  finishChunkPump,
+  flushThinkingEvents,
+  type ChunkPumpIo,
+} from './streamMessageChunkPump.js';
 import {
   _DEGRADE_CONVERGE_HINT,
   buildDegradationWatermark,
@@ -172,7 +182,6 @@ export async function* runStreamAttempts(
     ownership,
   } = input;
   let apiMessages = input.apiMessages;
-  let accumulatedContent = '';
   let finalResponse: ChatResponse | null = null;
 
   // P2-12: max_output 加倍重试
@@ -198,6 +207,9 @@ export async function* runStreamAttempts(
   let streamErrorDetail: string | undefined;
   // 流式统计（跨重试轮次，循环外声明供结束后日志使用）
   const streamStats = createStreamLoopStats();
+  // chunk 泵状态（S4 片 A：逐帧处理外移 `./streamMessageChunkPump`）。
+  // `accumulatedContent` 跨重试轮累加（截断续写依赖），每轮只在 `resetChunkPumpRound` 复位其余字段。
+  const pumpState = createChunkPumpState(streamStats);
   // P0-fix: 防止重试循环重复写入 turn/start 事件
   // 当发生重试时（continue 或重新开始），不会重复写入相同 turn 编号的 turn/start
   let turnStarted = false;
@@ -264,8 +276,9 @@ export async function* runStreamAttempts(
     let requestStartAt = 0;
     /** 本轮请求的端到端**首块（字节）**延迟；未等到首块 ⇒ 保持 null */
     let firstChunkElapsedMs: number | null = null;
-    /** 本轮请求首个**内容 chunk** 时刻（正文擦洗后非空 / thinking 有内容）；无内容 ⇒ null */
-    let firstContentChunkAt: number | null = null;
+    /** 本轮请求首个**内容 chunk** 时刻（正文擦洗后非空 / thinking 有内容）；无内容 ⇒ null
+     *  （S4 片 A：与泵状态同源 —— `firstContentChunkAt` 已随泵外移，此处复位每轮字段） */
+    resetChunkPumpRound(pumpState);
 
     // TR-20（2026-09-22）：启用 LLM 请求 OTel span。
     // 背景：`SessionTracing.startLLMRequestSpan` / `endLLMRequestSpan` 此前**全仓无调用方**
@@ -297,8 +310,8 @@ export async function* runStreamAttempts(
           // **真 TTFT**（首个内容 chunk）；无内容 chunk（纯 tool_call 响应）⇒ 不传，
           // **不拿 TTFB 冒充**（TR-20 的教训：口径必须与字段名一致）
           ttftMs:
-            firstContentChunkAt !== null
-              ? firstContentChunkAt - requestStartAt
+            pumpState.firstContentChunkAt !== null
+              ? pumpState.firstContentChunkAt - requestStartAt
               : undefined,
         });
       } catch (e) {
@@ -439,164 +452,33 @@ export async function* runStreamAttempts(
       }
     }
 
-    // KB-EVENT-BATCH（2026-08-29）：thinking 事件防抖合并——推理模型 thinking
-    // chunk 可达数十万条，逐条落盘使 events.jsonl 膨胀到 90MB+，会话加载 O(N²)
-    // 卡死（"重启后打不开"）。累积后按条数/时间合并为一条事件，内容全保留。
-    // 声明在 try 外：catch（流中断）路径也需 flush（KB-EVENT-BATCH-FLUSH）。
-    // B5-2㊸/㊹：THINKING_BATCH_SIZE / THINKING_BATCH_MS 已合一（真源 ../streamingLlm.js）
-    let thinkingAccum: string[] = [];
-    let lastThinkingFlushAt = Date.now();
-    const flushThinkingEvents = async () => {
-      if (thinkingAccum.length === 0) return;
-      const joined = thinkingAccum.join('');
-      thinkingAccum = [];
-      lastThinkingFlushAt = Date.now();
-      // M1-INV①（2026-08-31）：thinking 批量落盘失败可观测（§1.6 防抖窗口内
-      // 已 yield 内容若此刻进程退出将丢失，warning 是排查"刷新后思考丢失"的锚点）。
-      // P2-1c：失败留痕收敛到**单一实现**（`warn` 级，见 streamMessageEvents.ts）。
-      await emitEvent(
-        {
-          // P3-7a: seq 由 append 原子分配（seq: 0）
-          type: 'assistant/thinking',
-          schemaVersion: 1,
-          seq: 0,
-          time: Date.now(),
-          sessionId: session.id,
-          data: { content: joined, messageId: assistantMessageId },
-        },
-        'warn'
-      );
-    };
-
-    // STAGE-A/A-2①（2026-09-02，v4 §5.2/§6.2）：正文 chunk 聚合落盘。长文场景
-    // （HTML 日报单消息 2.1MB、10K+ chunks，P3-7f 实测单会话 10,455 事件）逐 chunk
-    // 落盘使事件数 O(chunk) 膨胀、会话加载 O(N²) 恶化。缓冲实体已**下沉存储层**
-    // （EventLogStorage.bufferTextChunk / flushTextBuffer）：
-    //   - 所有权闭环（A-2①）：存储层 read/getTailSeq/append 前自动 flush →
-    //     流进行中读路径也可见已入缓冲正文（所见即所存）
-    //   - F-2 schema：flush 时按 messageId 聚合为 assistant/text-batch（data:
-    //     { messageId, content }），回放侧按 seq 展开语义与逐条一致
-    //   - A-1 批失败回退逐 chunk：由存储层 flushTextBuffer 内部执行
-    // 本层仅保留 flush 触发策略（A-3：UTF-8 字节 ≥ 64KB 或距上次 flush ≥ 2s，
-    // 先到先刷——chunk 长短差异悬殊，固定条数不适用）
-    const TEXT_BATCH_MAX_BYTES = 64 * 1024;
-    const TEXT_BATCH_MS = 2000;
-    let textAccumBytes = 0;
-    let lastTextFlushAt = Date.now();
-    const flushTextBuffer = async (): Promise<void> => {
-      textAccumBytes = 0;
-      lastTextFlushAt = Date.now();
-      try {
-        await host.flushStreamEventBuffer(session.id);
-      } catch (e) {
-        // @ignore-catch — flush 失败由存储层逐条日志 + A-1 回退兜底（CS03），不阻断流式
-        logger.warn('streamMessage:flushStreamEventBuffer 异常', {
-          sessionId: session.id,
-          error: e instanceof Error ? e.message : String(e),
-        });
-      }
-    };
+    // KB-EVENT-BATCH（thinking 防抖）与 STAGE-A（正文批量落盘）两个 flush 触发器、
+    // 以及 chunk 泵的逐帧处理，已外移 `./streamMessageChunkPump`（口径见其模块头注）。
+    // 声明在 try 外：catch（流中断）路径也需 flush（KB-EVENT-BATCH-FLUSH）⇒ 实现与泵共用。
 
     // G-8（2026-10-18）：流式 **chunk 级**输出护栏接入点（评审门禁 `default-off-switches-review-gates.md` §2-#1①）。
-    // 循环外快照一次（热路径不逐 chunk 排序）；`OUTPUT_GUARD=false` 默认 ⇒ 空数组 ⇒ 下方分支整体跳过（零变更零开销）。
+    // 循环外快照一次（热路径不逐 chunk 排序）；`OUTPUT_GUARD=false` 默认 ⇒ 空数组 ⇒ 泵内分支整体跳过（零变更零开销）。
     // 边界（如实）：跨 chunk 边界的密钥形态单 chunk 可能漏检 —— 终稿护栏（guardFinalOutput）仍对完整正文兜底；
     // 本接入点缩短「敏感内容已流出/已落盘」的暴露窗口。打码在 buffer/yield **之前** ⇒ 所见即所存（§1.6）。
-    const chunkOutputGuards = getOutputGuardRegistry().list();
+    const pumpIo: ChunkPumpIo = {
+      host,
+      sessionId: session.id,
+      assistantMessageId,
+      turnModel,
+      emitEvent,
+      thinkScrubber,
+      chunkOutputGuards: getOutputGuardRegistry().list(),
+    };
 
     try {
       while (!result.done) {
-        const chunk = result.value as string | ThinkingProviderChunk;
-        if (typeof chunk === 'string') {
-          countStreamChunk(streamStats, false);
-          // Think 标签擦洗：擦除 <think>…</think>（含内容）、剥离 <response> 标签（保留内容）。
-          // 擦洗后为空（整块是标签或思考内容）→ 跳过累积、落盘与 yield。
-          // token 水位统计仍用原始 chunk（思考内容同样消耗输出 token）。
-          let scrubbedContent = thinkScrubber.scrub({
-            content: chunk,
-            isComplete: false,
-          }).content;
-          if (scrubbedContent && chunkOutputGuards.length > 0) {
-            const gated = runOutputGuards(chunkOutputGuards, scrubbedContent);
-            if (gated.blocked || gated.redactedBy.length > 0) {
-              // 不落原文（与 P4 审计同口径：仅元数据）
-              logger.warn('streamMessage:chunk_output_guard_applied', {
-                sessionId: session.id,
-                blocked: gated.blocked,
-                redactedBy: gated.redactedBy,
-                chunkLen: scrubbedContent.length,
-              });
-              scrubbedContent = gated.text;
-            }
-          }
-          if (scrubbedContent) {
-            // TTFT 接线（2026-09-22）：首个**产出可见正文**的 chunk ⇒ 首个 token。
-            // 擦洗后为空（整块是 think 标签/思考内容）**不算** —— 模型未产出可见内容，
-            // 计入会低报 TTFT。
-            if (firstContentChunkAt === null) {
-              firstContentChunkAt = Date.now();
-            }
-            accumulatedContent += scrubbedContent;
-            host.unifiedTracker.onStreamChunk(chunk, session.id);
-
-            // STAGE-A/A-2①（2026-09-02）：text chunk 入存储层缓冲（不落盘）；
-            // flush 触发策略 A-3（64KB/2s 先到先刷）；落盘/聚合/回退在存储层
-            await host.bufferStreamTextChunk(
-              session.id,
-              assistantMessageId,
-              scrubbedContent
-            );
-            textAccumBytes += Buffer.byteLength(scrubbedContent, 'utf-8');
-            if (
-              textAccumBytes >= TEXT_BATCH_MAX_BYTES ||
-              Date.now() - lastTextFlushAt >= TEXT_BATCH_MS
-            ) {
-              await flushTextBuffer();
-            }
-
-            yield {
-              type: 'text',
-              content: scrubbedContent,
-              sessionId: session.id,
-              messageId: assistantMessageId,
-            };
-          }
-        } else if (chunk?.type === 'thinking') {
-          countStreamChunk(streamStats, true);
-          if (chunk.content) {
-            // TTFT 接线（2026-09-22）：首个**有内容**的 thinking chunk 同样算首个 token
-            // （推理模型的可见输出自思考开始）
-            if (firstContentChunkAt === null) {
-              firstContentChunkAt = Date.now();
-            }
-            host.unifiedTracker.onStreamChunk(
-              typeof chunk.content === 'string'
-                ? chunk.content
-                : JSON.stringify(chunk.content),
-              session.id
-            );
-          }
-
-          // M1 事件溯源：thinking chunk 防抖合并落盘（KB-EVENT-BATCH）
-          const thinkingContent =
-            typeof chunk.content === 'string'
-              ? chunk.content
-              : JSON.stringify(chunk.content);
-          thinkingAccum.push(thinkingContent);
-          if (
-            thinkingAccum.length >= THINKING_BATCH_SIZE ||
-            Date.now() - lastThinkingFlushAt >= THINKING_BATCH_MS
-          ) {
-            await flushThinkingEvents();
-          }
-
-          const thinkingChunk: ChatStreamChunk = {
-            type: 'thinking',
-            content: chunk.content,
-            sessionId: session.id,
-            messageId: assistantMessageId,
-          };
-          yield thinkingChunk;
-        }
+        // S4 片 A（2026-12-12）：逐帧处理（擦洗 / chunk 级护栏 / 入缓冲与批量 flush /
+        // yield 正文与 thinking）外移 `consumeStreamFrame`；本处只保留泵循环与 chunk 间等待。
+        yield* consumeStreamFrame({
+          chunk: result.value as string | ThinkingProviderChunk,
+          state: pumpState,
+          io: pumpIo,
+        });
         // M1-T1.2（2026-08-31）：chunk 间空闲竞速超时 —— provider 中途停滞（TCP 半开/
         // 推理服务僵死）会挂住 chunk 循环（abort 依赖 provider 正确响应 signal）。
         // N-12 后续（2026-11-06）：改为 10s 一片 + 心跳日志（`chunk_idle_heartbeat`），
@@ -615,50 +497,13 @@ export async function* runStreamAttempts(
               waitedMs,
               remainingMs,
               timeoutMs: IDLE_CHUNK_TIMEOUT_MS,
-              accumulatedContentLength: accumulatedContent.length,
+              accumulatedContentLength: pumpState.accumulatedContent.length,
             }),
         });
       }
-      // 流结束：flush 剩余 thinking 增量（KB-EVENT-BATCH）
-      await flushThinkingEvents();
-      // Think 标签擦洗收尾：flush 跨 chunk 缓冲的标签残留（如流末尾未闭合的
-      // "<response" 片段），残留内容作为最后一段正文补齐，避免尾部内容丢失。
-      let thinkResidual = thinkScrubber.flush();
-      // G-8：流尾残留同属外发 chunk，过同一护栏（默认空注册 ⇒ 跳过）
-      if (thinkResidual && chunkOutputGuards.length > 0) {
-        const gated = runOutputGuards(chunkOutputGuards, thinkResidual);
-        if (gated.blocked || gated.redactedBy.length > 0) {
-          logger.warn('streamMessage:chunk_output_guard_applied', {
-            sessionId: session.id,
-            blocked: gated.blocked,
-            redactedBy: gated.redactedBy,
-            chunkLen: thinkResidual.length,
-            tailResidual: true,
-          });
-          thinkResidual = gated.text;
-        }
-      }
-      if (thinkResidual) {
-        accumulatedContent += thinkResidual;
-        // STAGE-A/A-2①：残留正文入存储层缓冲，与流内 chunk 同批落盘（F-2）
-        await host.bufferStreamTextChunk(
-          session.id,
-          assistantMessageId,
-          thinkResidual
-        );
-        textAccumBytes += Buffer.byteLength(thinkResidual, 'utf-8');
-      }
-      // STAGE-A/A-2①：流结束 flush 剩余 text 缓冲（含收尾残留）——正文完整
-      // 落盘（Write-Ahead，§1.6）后再 yield 残留内容
-      await flushTextBuffer();
-      if (thinkResidual) {
-        yield {
-          type: 'text',
-          content: thinkResidual,
-          sessionId: session.id,
-          messageId: assistantMessageId,
-        };
-      }
+      // 流尾收口（flush thinking → 擦洗残留过护栏 → 入缓冲 → flush 正文 → yield 残留）
+      // 顺序即契约（Write-Ahead，§1.6），随帧处理一并外移 `finishChunkPump`。
+      yield* finishChunkPump({ state: pumpState, io: pumpIo });
     } catch (genErr) {
       // TR-20：标记本轮失败（供 span 的 `success` 判定）；错误信息截断后写入 span
       llmRequestFailed = true;
@@ -679,7 +524,7 @@ export async function* runStreamAttempts(
       // thinking——原仅在正常结束路径 flush，中断（网络断/超时/abort）时最后
       // 一批 thinking chunk 丢失且无日志。flush 后记录中断落盘。
       try {
-        await flushThinkingEvents();
+        await flushThinkingEvents(pumpState, pumpIo);
         logger.warn('streamMessage:流中断，thinking 防抖缓冲已落盘', {
           sessionId: session.id,
         });
@@ -792,7 +637,7 @@ export async function* runStreamAttempts(
         // `ttfb`/`ttft`/`requestId` 三字段的"有值才写"口径见其头注）。
         const requestTiming = buildRequestTimingPayload({
           ttfbMs: firstChunkElapsedMs,
-          ttftAt: firstContentChunkAt,
+          ttftAt: pumpState.firstContentChunkAt,
           requestStartAt,
           requestId: currentRequestId,
         });
@@ -828,7 +673,7 @@ export async function* runStreamAttempts(
     // （见该模块头注）。**动作**（写事件 / yield / `continue` / `break`）留在本函数。
     const step = decideTruncationStep({
       stopReason: aiStopReason,
-      hasContent: accumulatedContent.length > 0,
+      hasContent: pumpState.accumulatedContent.length > 0,
       degradeTried: degradeRetryDone,
       currentMaxTokens: retryState.currentMaxTokens,
     });
@@ -927,15 +772,15 @@ export async function* runStreamAttempts(
     streamSpan.addEvent('streamMessage.maxTokensRetry', {
       'retry.count': retryState.retryCount,
       'next.maxTokens': retryState.nextMaxTokens,
-      'accumulated.contentLength': accumulatedContent.length,
-      continueInjected: accumulatedContent.length > 0,
+      'accumulated.contentLength': pumpState.accumulatedContent.length,
+      continueInjected: pumpState.accumulatedContent.length > 0,
     });
 
     logger.info('maxOutputRetry: retrying with increased maxTokens', {
       sessionId: session.id,
       retryCount: retryState.retryCount,
       nextMaxTokens: retryState.nextMaxTokens,
-      previousContentLength: accumulatedContent.length,
+      previousContentLength: pumpState.accumulatedContent.length,
     });
     // P0 落盘缺口（2026-08-25）：retry 终态提示写 assistant/status。
     // P2-1c：单一 append 入口（失败不阻断主流程 · CS03）
@@ -961,17 +806,17 @@ export async function* runStreamAttempts(
     // ① 不再清空 accumulatedContent（原置空导致前端已显示内容"闪断重来"）；
     // ② 把已生成内容作为 assistant 上下文追加，指示模型从中断处继续，不重复已生成内容。
     // P2-1d-2：消息对构造外移为纯函数（`buildTruncationContinueMessages`）
-    if (accumulatedContent.length > 0) {
+    if (pumpState.accumulatedContent.length > 0) {
       apiMessages = buildTruncationContinueMessages(
         apiMessages,
-        accumulatedContent
+        pumpState.accumulatedContent
       );
     }
   }
 
   return {
     finalResponse,
-    accumulatedContent,
+    accumulatedContent: pumpState.accumulatedContent,
     apiMessages,
     retryState,
     streamErrorDetail,

@@ -43,11 +43,13 @@ const DIRECT_PERSIST_CALLS = [
  * S0 棘轮覆盖文件：`LOOP_BODY_FILES` + S4（2026-12-11）外移的尝试循环主体
  * （它原属 `streamMessageFlow.ts` 的循环体，不得因搬家而脱离本棘轮）+ S4 外移的工具轮
  * 执行主体（原属 `ReActToolLoop.ts#act()`，同上）+ 推理轮主体（原属 `ReActToolLoop.ts#reason()`，
- * 2026-12-12 自检补口：它承载每轮 assistant 消息更新与投影，是最该被锁的一处）。
+ * 2026-12-12 自检补口：它承载每轮 assistant 消息更新与投影，是最该被锁的一处）+
+ * S4 片 A（2026-12-12）外移的 chunk 泵（原属 `streamMessageAttempts.ts` 的泵体，同上）。
  */
 const NO_DIRECT_PERSIST_FILES = [
   ...LOOP_BODY_FILES,
   'chat/orchestrator/streamMessageAttempts.ts',
+  'chat/orchestrator/streamMessageChunkPump.ts',
   'chat/toolActRound.ts',
   'chat/toolReasonRound.ts',
 ];

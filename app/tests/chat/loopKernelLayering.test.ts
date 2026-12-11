@@ -51,6 +51,10 @@ const streamFlow = codeLines(
 const streamAttempts = codeLines(
   join(APP_SRC, 'chat/orchestrator/streamMessageAttempts.ts')
 );
+// S4 片 A（2026-12-12）：chunk 泵的逐帧处理外移 ⇒ 泵内**不得**再长出结构循环
+const chunkPump = codeLines(
+  join(APP_SRC, 'chat/orchestrator/streamMessageChunkPump.ts')
+);
 const streamingLlm = codeLines(join(APP_SRC, 'chat/streamingLlm.ts'));
 const chunkIdleWait = codeLines(
   join(APP_SRC, 'chat/orchestrator/chunkIdleWait.ts')
@@ -73,6 +77,9 @@ describe('循环内核分层（S3 棘轮）', () => {
     expect(count(streamFlow, 'while (')).toBe(0);
     expect(count(streamAttempts, 'while (')).toBe(2);
     expect(count(streamAttempts, 'while (true)')).toBe(1);
+    // S4 片 A（2026-12-12）：泵体逐帧处理外移后仍不拥有循环（循环留在 attempts）
+    expect(count(chunkPump, 'while (')).toBe(0);
+    expect(count(chunkPump, 'for (;;)')).toBe(0);
   });
 
   it('首块等待与工具轮都是委托（不恢复为内联手写循环）', () => {

@@ -82,6 +82,19 @@ class ConvergeLoop extends ReActLoop<
     this.resetRunState();
   }
 
+  /**
+   * 2026-12-11（复查 R3）：模拟"收敛请求已发出，但本段以**别的原因**收尾"
+   *（相位落到终态）—— 判别器不得把结论改写成"收敛"。
+   */
+  simulateConvergeThenTerminal(phase: 'completed' | 'error'): void {
+    this.requestForceConverge(
+      Array.isArray(this.convergeReason)
+        ? this.convergeReason[0]
+        : this.convergeReason
+    );
+    this.state.phase = phase;
+  }
+
   protected override getMaxIterationsSummary(): string | undefined {
     return 'SUMMARY-CONTENT';
   }
@@ -236,6 +249,15 @@ describe('强制收敛归因（路径 A）', () => {
     expect(output.concurrentReasons ?? []).not.toContain(
       'not_a_converge_reason' as never
     );
+  });
+
+  test('复查项 R3：收敛已请求但本段以更具体的终态收尾 ⇒ 不得改写成收敛', () => {
+    for (const phase of ['completed', 'error'] as const) {
+      const loop = new ConvergeLoop('exploration_fatigue');
+      loop.simulateConvergeThenTerminal(phase);
+      // 修复前：无条件按 forceConvergeReason 归因 ⇒ 正常完成的回合被记成"收敛"
+      expect(loop.getTerminationReason()).toBe(phase);
+    }
   });
 });
 

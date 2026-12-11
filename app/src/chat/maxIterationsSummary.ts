@@ -27,16 +27,32 @@ const SUMMARY_CHECKLIST =
   '3) 若要继续，最少需要哪几步（≤3 步，避免再次超限）。';
 
 /**
+ * P1-C8（2026-12-11）：**强制收敛**场景的清单——第 3 项不再要求列续跑步骤。
+ *
+ * 收敛不是轮次耗尽：续跑只需用户回一句「继续」，让模型再列"最少几步"纯属噪音，
+ * 还会与收尾文案「可直接回复「继续」接着推进」互相矛盾。
+ */
+const CONVERGED_SUMMARY_CHECKLIST =
+  '1) 已完成的工作；\n' +
+  '2) 未完成的工作；\n' +
+  '3) 无需列续跑步骤 —— 用户回复「继续」即可接着推进。';
+
+/**
  * 2026-12-11（会话 `session_mxhtsz9ea02caf5fca`）：收敛**不是**轮次用尽——旧实现无论
  * 哪种收尾都发「工具轮次已用尽」，模型于是自述"我被轮次上限中断"，用户看到的正文与
  * 前端提示互相印证同一个错误。指令按 `forceConvergeReason` 说真话。
+ *
+ * P1-C8（2026-12-11）：清单同样分家（收敛 ⇒ 不要求列步骤）。
  */
 function buildInstruction(forceConvergeReason?: string): string {
+  if (forceConvergeReason) {
+    return (
+      '工具链已按**收敛策略**提前收尾（不是轮次用尽），请只用文字总结（不要调用任何工具）：\n' +
+      CONVERGED_SUMMARY_CHECKLIST
+    );
+  }
   return (
-    (forceConvergeReason
-      ? '工具链已按**收敛策略**提前收尾（不是轮次用尽），请只用文字总结（不要调用任何工具）：\n'
-      : '工具轮次已用尽，请只用文字总结（不要调用任何工具）：\n') +
-    SUMMARY_CHECKLIST
+    '工具轮次已用尽，请只用文字总结（不要调用任何工具）：\n' + SUMMARY_CHECKLIST
   );
 }
 

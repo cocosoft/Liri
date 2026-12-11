@@ -72,6 +72,16 @@ export function isTerminalPdcaEvent(ev: PdcaLiveEventPayload): boolean {
 }
 
 /**
+ * S3（2026-12-11）：后端终态回执 `metadata.pdcaTerminal.status` 的**终态**取值。
+ * `paused`（等审批）不在其中：审批后续跑，本轮并未结束。
+ */
+const TERMINAL_RUN_STATUS: readonly string[] = [
+  "completed",
+  "failed",
+  "cancelled",
+];
+
+/**
  * 2026-12-11（真机 `session_mxhtsz9ea02caf5fca`）：最近一条 **PDCA 终态回执**的时间戳。
  *
  * 终态回执由后端以 `metadata.taskType === 'pdca-final'` 落盘（**持久化标记**，不做文案匹配）。
@@ -89,7 +99,17 @@ export function latestPdcaTerminalAt(
 ): number | undefined {
   let latest: number | undefined;
   for (const message of messages) {
-    if (message.metadata?.["taskType"] !== "pdca-final") continue;
+    const metadata = message.metadata;
+    // 只认终态回执（结构化标记，不做文案匹配）
+    if (metadata?.["taskType"] !== "pdca-final") continue;
+    // S3（2026-12-11）：回执上的 `pdcaTerminal.status` 是终态的**结构化判据**；
+    // `paused`（等审批）不是终态 —— 从同一个 callSeq 续跑后本轮仍在进行。
+    const terminal = metadata["pdcaTerminal"] as
+      | { status?: unknown }
+      | undefined;
+    if (terminal && !TERMINAL_RUN_STATUS.includes(String(terminal.status))) {
+      continue;
+    }
     const at = typeof message.timestamp === "number" ? message.timestamp : 0;
     if (latest === undefined || at > latest) latest = at;
   }

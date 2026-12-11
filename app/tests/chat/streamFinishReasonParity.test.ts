@@ -15,6 +15,7 @@
 import { describe, expect, it } from 'bun:test';
 import { resolveStreamTurnFinishReason } from '../../src/chat/manager/streamFinalize';
 import { resolveTurnFinishReason } from '../../src/chat/services/turnRuntime';
+import { facetForTerminationReason } from '@openliri/infra/system/loopFacets';
 
 /** 流式路径：以「最终响应仍带工具调用」为最不利输入（真机就是这样落成 tool_use 的） */
 function streamOf(
@@ -64,15 +65,26 @@ describe('finishReason 双路径同口径', () => {
   });
 
   // 2026-12-11 方案 A（用户裁定）：失败族 ⇒ error；未完成可续 ⇒ stop
-  it('失败族（reasoning_error / no_progress / circuit_breaker）⇒ error', () => {
-    for (const reason of [
-      'reasoning_error',
-      'no_progress',
-      'circuit_breaker',
-    ]) {
+  it('失败族（reasoning_error / circuit_breaker）⇒ error', () => {
+    for (const reason of ['reasoning_error', 'circuit_breaker']) {
       expect(streamOf(reason)).toBe('error');
       expect(resolveTurnFinishReason(undefined, reason)).toBe('error');
     }
+  });
+
+  // C3（2026-12-11 口径统一）：`no_progress` 是"主动熔断、未完成可续"，
+  // 与 `exploration_fatigue` 同族（产出点不 yield error 事件、文案给出路、会话状态 paused）。
+  // 本用例钉住两个面同时不再把它当失败：facet 与 turn/end。
+  it('无进展熔断（no_progress）⇒ facet incomplete / turn 结束为 stop', () => {
+    for (const reason of ['no_progress']) {
+      expect(streamOf(reason)).toBe('stop');
+      expect(resolveTurnFinishReason(undefined, reason)).toBe('stop');
+    }
+    expect(facetForTerminationReason('no_progress')).toMatchObject({
+      outcome: 'incomplete',
+      resumable: true,
+      bucket: 'loop_converged',
+    });
   });
 
   it('未完成可续（max_turns / environment_blocked）⇒ stop', () => {

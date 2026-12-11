@@ -25,6 +25,8 @@ import { buildPdcaPlanSource } from './planSource';
 // S2（2026-12-11）：接管轮的回合边界复用 `chat/services/turnRuntime`（唯一实现，不手写 turn 事件）
 import {
   TURN_FINISH_REASONS,
+  // P1-C1（2026-12-11）：收尾判定改走唯一判定点，不再自建映射
+  decideTurnEnd,
   type TurnEndInfo,
   type TurnHandle,
 } from '../services/turnRuntime';
@@ -118,10 +120,26 @@ export function buildPdcaTerminalSnapshot(input: {
 }
 
 /**
+ * P1-C1（2026-12-11）：PDCA 的布尔结论 → `loopFacets` 已登记的原因码。
+ *
+ * 只用于**喂给判定点**（`decideTurnEnd` 的入参词汇），不落事件 ——
+ * `turn/end.terminationReason` 仍只写 `awaiting_approval`（保持既有语义）。
+ */
+const PDCA_TURN_END_REASONS = {
+  failed: 'failed',
+  aborted: 'aborted',
+  completed: 'completed',
+} as const;
+
+/**
  * S2（2026-12-11）：接管轮的 `turn/end` 收尾口径（唯一映射点；导出仅供单测）。
  *
  * - 等审批 ⇒ `tool_use`（审批是**调用级挂起**，不是回合失败，INV-EC-C3）；
  * - 中止 ⇒ `canceled`；阶段/计划失败或异常 ⇒ `error`；其余 ⇒ `stop`。
+ *
+ * P1-C1（2026-12-11）：`finishReason` 不再由本函数自建 if 链 —— 只把布尔结论翻译成
+ * 已登记的原因码，判定本身交给 `turnRuntime.decideTurnEnd`（与流式 / 非流式 / 续跑
+ * 同一判定点）。语义与改动前逐组等价（见 `pdcaTurnEndInfo.test.ts` 的组合表）。
  *
  * 调用方只传**布尔结论**（`paused/aborted/failed`），不在此处新写状态词字面量。
  */
@@ -131,20 +149,22 @@ export function buildPdcaTurnEndInfo(input: {
   failed?: boolean;
   error?: string;
 }): TurnEndInfo {
-  if (input.failed) {
-    return {
-      finishReason: TURN_FINISH_REASONS.error,
-      ...(input.error ? { error: input.error } : {}),
-    };
-  }
-  if (input.paused) {
-    return {
-      finishReason: TURN_FINISH_REASONS.toolUse,
-      terminationReason: TRANSIENT_AWAITING_APPROVAL,
-    };
-  }
-  if (input.aborted) return { finishReason: TURN_FINISH_REASONS.canceled };
-  return { finishReason: TURN_FINISH_REASONS.stop };
+  // 优先级：失败 > 等审批 > 中止 > 正常（与判定点「等审批 / 中止 / 失败」的分支同源）
+  const reason = input.failed
+    ? PDCA_TURN_END_REASONS.failed
+    : input.paused
+      ? TRANSIENT_AWAITING_APPROVAL
+      : input.aborted
+        ? PDCA_TURN_END_REASONS.aborted
+        : PDCA_TURN_END_REASONS.completed;
+  return {
+    finishReason: decideTurnEnd({ terminationReason: reason }),
+    // 附加字段保持原样：仅「等审批且非失败」带 terminationReason，仅失败带 error
+    ...(input.paused && !input.failed
+      ? { terminationReason: TRANSIENT_AWAITING_APPROVAL }
+      : {}),
+    ...(input.failed && input.error ? { error: input.error } : {}),
+  };
 }
 
 export interface PdcaLauncherDeps {

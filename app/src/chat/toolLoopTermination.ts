@@ -1,0 +1,243 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/**
+ * toolLoopTermination —— 工具循环收尾（`ReActToolLoop.finalize()` 及其派生）（S4 切分第 3 片）
+ *
+ * **来源**：`chat/ReActToolLoop.ts` 的
+ * `finalize` / `computeFinalMessage` / `settleTerminalState` / `flushTerminalSettlement` /
+ * `mapTerminationToGoalReason` / `resolveTerminationOutput` / `settleGoalForTurnNow`。
+ * 方法体、注释、日志文案**逐字保留**，仅把宿主状态改为经 `ToolLoopTerminationHost` 读取。
+ *
+ * **语义边界（不得在此处引入"第二个判据"）**：
+ * - 最终消息正文与 `metadata.finishReason` 的唯一来源仍是 `./terminationOutput`
+ *   （`resolveTerminationOutput` + `suppressDuplicateApprovalNotice`）；
+ * - 落 Goal 的**幂等**由宿主 `isTerminalSettled/markTerminalSettled` 承担
+ *   （`finalize()` 每轮至少被调用 2 次，见原注释 N1）。
+ *
+ * 日志 module 名仍为 `chat:reactToolLoop`（与拆分前一致，日志检索口径不变）。
+ */
+
+import { getLogger } from '@openliri/infra/monitoring';
+import type { TerminationReason } from '@modules/query';
+import { settleGoalForTurn, type GoalTurnReason } from '@modules/tasks';
+import type { Message } from '@modules/session/types/message.js';
+import type { ToolLoopContext } from './ToolLoopRunner.js';
+import { projectFinalMessage } from './finalMessageProjection.js';
+import { recordReactLoopRun } from './loopRunReport';
+import {
+  resolveTerminationOutput,
+  suppressDuplicateApprovalNotice,
+} from './terminationOutput';
+
+const logger = getLogger('chat:reactToolLoop');
+
+/** 收尾所需的最小循环状态面（超集由 `ReActToolLoopState` 结构满足） */
+export interface ToolLoopTerminationLoopState {
+  assistantMessage: Message | null;
+  maxIterationsSummary?: string;
+  loopDetected: { detector: string; message: string } | null;
+}
+
+/** `ToolLoopTerminationHost` 的**调用时快照**（骨架状态随轮次变化 ⇒ 每次收尾重建宿主） */
+export interface ToolLoopTerminationSnapshot {
+  terminationReason: TerminationReason;
+  iteration: number;
+  maxIterations: number;
+  lastError?: string;
+  forceConvergeReason?: string;
+  supersededConvergeReasons: string[];
+  droppedToolCallsAtStop: number;
+  maxTotalDurationMs: number;
+  loopStartedAt: number;
+  lastBudgetExhausted?: { kind: 'loop' | 'daily'; suspended: boolean };
+  isLongTaskSignal: boolean;
+  toolBudget: { consumedTurns: number; maxTurns: number; toolCalls: number };
+}
+
+/** 收尾的宿主依赖（实例引用 + 快照 + 两个幂等标记的读写闭包） */
+export interface ToolLoopTerminationHost extends ToolLoopTerminationSnapshot {
+  ctx: ToolLoopContext;
+  loopState: ToolLoopTerminationLoopState;
+  isTerminalSettled(): boolean;
+  markTerminalSettled(): void;
+  getPendingSettle(): Promise<void> | null;
+  setPendingSettle(settle: Promise<void> | null): void;
+  /**
+   * 终止原因 ⇒ 目标层原因码（唯一实现仍在 `./terminationOutput`）。
+   * 经宿主导出，保证宿主侧实例级替身（测试/诊断）仍能观察到该判定。
+   */
+  mapTerminationToGoalReason(reason: TerminationReason): GoalTurnReason | null;
+  /** 落 Goal 的执行体（宿主私有方法，便于实例级替身观测副作用次数） */
+  settleGoalForTurnNow(reason: GoalTurnReason): Promise<void>;
+}
+
+/**
+ * 轮级熔断 / 压缩停滞 / 终止 ⇒ **落 Goal 状态**的执行体（P1-2 / P1-4 / N2，二期 F3-1 起可 await）。
+ *
+ * - **零回归**：该会话无未终结目标时 `settleGoalForTurn` 立即返回 `null`（不建行、不写库）；
+ * - **不掩盖失败**：catch 留痕（CS03）——目标状态属"意图/观测面"，落盘失败**不得抛出**给收尾路径；
+ * - **可观测**（二期 F3-1 / 治 N4）：返回 Promise，由调用方决定 await 还是显式 detach。
+ */
+export async function settleGoalForTurnNow(
+  sessionId: string,
+  reason: GoalTurnReason
+): Promise<void> {
+  try {
+    await settleGoalForTurn({ sessionId, reason });
+  } catch (err) {
+    // @ignore-catch — 目标状态属观测/意图面，落盘失败不得影响本轮收尾（CS03）
+    logger.warn('reactToolLoop:goal_turn_settle_failed', {
+      sessionId,
+      reason,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * 最终消息的**纯投影**（无副作用、可重入）。
+ *
+ * 文案与 metadata.finishReason 由 `resolveTerminationOutput()` 单一来源提供
+ * （一期 F1-1：此前 `finalize` 与 `getTerminationTip` 各写一份同样的文案，两处一旦
+ * 漂移，"流里提示"与"落库提示"就会对不上）。
+ */
+export function projectLoopFinalMessage(
+  host: ToolLoopTerminationHost
+): Message {
+  return projectFinalMessage({
+    termination: resolveLoopTerminationOutput(host),
+    assistantMessage: host.loopState.assistantMessage ?? undefined,
+    sessionId: host.ctx.session.id,
+    createAssistantMessage: (content, options) =>
+      host.ctx.messageService.createAssistantMessage(content, options),
+  });
+}
+
+/**
+ * 终止**副作用**（当前为"落 Goal"）—— **幂等**，每轮至多执行一次。
+ *
+ * 把"哪些终止会落 Goal"从 `if` 分支的**物理位置**改为**从终止原因派生**（与 D5 同构的修法）。
+ *
+ * ⚠️ 落 Goal 的**语义边界**（二期 N2，2026-09-23）：
+ * - `loop_detected` ⇒ `turn_error`：**真·无进展**，推进 `no_progress_streak`（达阈值 ⇒ 终态 `failed`）；
+ * - `max_turns` / `timeout` / `budget_exhausted` / `error` / `aborted` ⇒ 走 N2 新增的
+ *   **只记录**原因码（`turn_limit` / `turn_timeout` / `turn_budget_exhausted` /
+ *   `turn_interrupted` / `user_aborted`）：**不改状态、不计无进展、不触发 idle 续接**
+ *   —— 它们都不是"无进展"，混入计数会把目标误判为失败，`user_aborted` 更会与用户意图相反。
+ */
+export function settleLoopTerminalState(host: ToolLoopTerminationHost): void {
+  if (host.isTerminalSettled()) return;
+  host.markTerminalSettled();
+
+  const reason = host.terminationReason;
+
+  recordReactLoopRun({
+    sessionId: host.ctx.session.id,
+    startedAt: host.loopStartedAt,
+    reason,
+    iteration: host.iteration,
+  });
+
+  // P1-2（B2-4，2026-09-23）+ 二期 N2：**把"哪些终止落 Goal"从 `if` 分支的物理位置改为
+  // 从终止原因派生**（与 D5 同构的修法）。
+  // - `loop_detected` ⇒ `turn_error`：既有语义 —— **推进** `no_progress_streak`，达阈值落终态；
+  // - 其余非完成原因 ⇒ N2 新增的**只记录**原因码（不改状态、不计数、不触发 idle 续接）。
+  const goalReason = host.mapTerminationToGoalReason(reason);
+
+  // 三期 F3-1（治 N4，2026-09-23）：副作用**同步发起、边界 await** ——
+  // 骨架的 `finalize()` 保持同步签名（否则要改 10 处 `return this.finalize(...)`
+  // 与 3 个子类签名，收益相同而风险高得多）；此处记录 pending promise，
+  // 由 `flushTerminalSettlement()` 在轮次边界（拿到最终消息后）await ⇒ 失败可被观测/断言。
+  // 二期 O2-2（2026-09-24）：**接续**此前已登记的中途落盘（如 `compaction_stalled`）——
+  // 直接覆盖赋值会让 `flushTerminalSettlement()` 只 await 到后者，先发的那次又变成"无人可等"。
+  const previousSettle = host.getPendingSettle();
+  host.setPendingSettle(
+    (async () => {
+      if (previousSettle) await previousSettle;
+      if (goalReason) {
+        await host.settleGoalForTurnNow(goalReason);
+      }
+
+      // 二期 F2-5（治 N3）：`max_turns` 与 `loop_detected` 同时命中时，循环检测信号此前被
+      // **整个吞掉**（既无提示也无 metadata）。此处留痕一次（提示文案已在投影侧并列上报）。
+      if (reason === 'max_turns' && host.loopState.loopDetected) {
+        logger.warn('reactToolLoop:loop_detected_shadowed_by_max_turns', {
+          sessionId: host.ctx.session.id,
+          detector: host.loopState.loopDetected.detector,
+          message: host.loopState.loopDetected.message,
+          iteration: host.iteration,
+          maxIterations: host.maxIterations,
+        });
+      }
+    })()
+  );
+}
+
+/**
+ * 等待本轮终止副作用落定（**幂等**）。
+ *
+ * 由轮次边界（`streamMessageFlow` 取到最终消息之后）调用 ⇒ 落盘失败/耗时**可被 await
+ * 观测与断言**，而不是只留一条无人可等的 `warn`（治 N4 / D2）。
+ * 未发起过副作用（如正常完成无需落 Goal）⇒ 立即 resolve。
+ */
+export async function flushLoopTerminalSettlement(
+  host: ToolLoopTerminationHost
+): Promise<void> {
+  await (host.getPendingSettle() ?? Promise.resolve());
+}
+
+/** 终止输出（U-22/S1 外移；实现在 `./terminationOutput`，行为等价搬迁）。 */
+export function resolveLoopTerminationOutput(
+  host: ToolLoopTerminationHost
+): ReturnType<typeof resolveTerminationOutput> {
+  const output = resolveTerminationOutput({
+    reason: host.terminationReason,
+    iteration: host.iteration,
+    maxIterations: host.maxIterations,
+    maxIterationsSummary: host.loopState.maxIterationsSummary,
+    isLongTaskSignal: host.isLongTaskSignal,
+    toolBudget: host.toolBudget,
+    loopDetected: host.loopState.loopDetected,
+    lastBudgetExhausted: host.lastBudgetExhausted,
+    lastError: host.lastError,
+    // 2026-12-10：强制收敛的归因（收尾文案据此区分"收敛"与"真·轮次耗尽"）
+    forcedConvergeReason: host.forceConvergeReason,
+    // 2026-12-11（复查项 F）：同轮被压制的其它收敛原因并列上报（不再只进日志）
+    supersededConvergeReasons: host.supersededConvergeReasons,
+    droppedToolCallsAtStop: host.droppedToolCallsAtStop,
+    maxTotalDurationMs: host.maxTotalDurationMs,
+    assistantMessageContent: host.loopState.assistantMessage?.content as
+      | string
+      // BUG-E（2026-10-27）：需读块内 `value` 才能判定"是否有可见正文"
+      | Array<{ type: string; value?: unknown }>
+      | undefined,
+    // Q5（2026-11-30）：中止收尾时据此判断"用户是否已发新消息"（抑制旧轮停止提示）
+    messages: host.ctx.session.messages,
+    assistantMessageId: host.loopState.assistantMessage?.id,
+  });
+  // 2026-11-11：连续「等待审批」不再重复追回同一提示（真机单轮 7 条相同气泡）
+  return suppressDuplicateApprovalNotice(
+    output,
+    host.ctx.session.messages,
+    host.loopState.assistantMessage?.id
+  );
+}

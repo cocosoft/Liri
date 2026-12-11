@@ -528,13 +528,9 @@ export class StreamingLlm {
     retried: boolean
   ): AsyncGenerator<ReActEvent, ChatResponse> {
     try {
-      const iter = this._streamLlm(retried);
-      let r = await iter.next();
-      while (!r.done) {
-        yield r.value;
-        r = await iter.next();
-      }
-      return r.value;
+      // S3（2026-12-11）：纯转发改 `yield*` 委托（转发 / 返回值 / `.return()` 传递一次完成，
+      // 不再手写 `while (!done)`）；异常仍在此 try 内被捕获 ⇒ 中断重试语义不变。
+      return yield* this._streamLlm(retried);
     } catch (error) {
       // P1-2（2026-08-26）：LLM 流中断兜底——复用 TAOR errorRecovery 判定，
       // 网络/服务端/限流/超时等瞬态错误重试一次（走非流式，避免流式事件重复）；

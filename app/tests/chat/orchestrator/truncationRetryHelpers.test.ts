@@ -59,8 +59,13 @@ describe('P2-1d-2 S6 retry 段 · 纯助手', () => {
     expect(b.length).toBeGreaterThan(0);
   });
 
-  it('【防回流】截断提示字面量**不再**出现在 `streamMessageFlow.ts`（单一来源在 helpers）', () => {
+  it('【防回流】截断提示字面量**不再**出现在编排/尝试循环文件（单一来源在 helpers）', () => {
     const flow = readFileSync(join(SRC, 'streamMessageFlow.ts'), 'utf-8');
+    // S4（2026-12-11）：截断重试动作随尝试循环外移 ⇒ 同一防回流口径覆盖新文件
+    const attempts = readFileSync(
+      join(SRC, 'streamMessageAttempts.ts'),
+      'utf-8'
+    );
     const helpers = readFileSync(join(SRC, 'streamMessageHelpers.ts'), 'utf-8');
 
     // 这 4 条提示曾各自在「事件」与「chunk」重复出现 ⇒ 必须只在 helpers 里。
@@ -73,6 +78,7 @@ describe('P2-1d-2 S6 retry 段 · 纯助手', () => {
       '输出已截断。请从中断处继续刚才的回答',
     ]) {
       expect(flow.includes(fragment)).toBe(false);
+      expect(attempts.includes(fragment)).toBe(false);
       expect(helpers.includes(fragment)).toBe(true);
     }
   });

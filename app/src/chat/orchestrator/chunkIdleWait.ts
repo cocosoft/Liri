@@ -67,3 +67,68 @@ export async function awaitNextChunkWithHeartbeat<T>(
     });
   }
 }
+
+export interface FirstChunkWaitParams<TChunk, T> {
+  /** 正在等待的**首块**读取（如 `gen.next()`） */
+  next: Promise<T>;
+  /** 首块总预算（ms） */
+  timeoutMs: number;
+  /** 每个切片要**下发**的心跳（返回值即被 yield 的 chunk；载荷由调用方决定） */
+  onHeartbeat: (info: {
+    elapsedMs: number;
+    remainingMs: number;
+    heartbeatCount: number;
+  }) => TChunk;
+  /** 超时错误构造（调用方可在其中留痕；返回值被抛出） */
+  onTimeout: (info: { elapsedMs: number; heartbeatCount: number }) => Error;
+  /** 心跳间隔（默认 {@link CHUNK_IDLE_HEARTBEAT_MS}，单测可注入） */
+  heartbeatMs?: number;
+  /** 计时起点（缺省为调用时刻；调用方传**请求起点**以与 TTFT 共用同一基准） */
+  startedAt?: number;
+}
+
+/**
+ * 等待**首块（TTFB）**；期间每 `heartbeatMs` 产出一条心跳 chunk，超过 `timeoutMs` 抛错。
+ *
+ * S3（2026-12-11）：原为 `streamMessageFlow` 内联的 `while (true)` 竞速 —— 与下面的
+ * `awaitNextChunkWithHeartbeat` 同属「等一块 + 保活」，抽成一处后循环主函数只剩 turn 边界
+ * 与 step 两个结构循环。**语义逐字未变**：仍是"每片 10s、到点先判超时、超时前落日志再抛"。
+ *
+ * 与 `awaitNextChunkWithHeartbeat` 的差别：本函数的心跳要**下发给前端**（chunk），
+ * 因此是 async generator；chunk 载荷由 `onHeartbeat` 决定（本层不依赖会话类型）。
+ */
+export async function* awaitFirstChunkWithHeartbeat<TChunk, T>(
+  params: FirstChunkWaitParams<TChunk, T>
+): AsyncGenerator<
+  TChunk,
+  { result: T; elapsedMs: number; heartbeatCount: number },
+  unknown
+> {
+  const { next, timeoutMs, onHeartbeat, onTimeout } = params;
+  const heartbeatMs = params.heartbeatMs ?? CHUNK_IDLE_HEARTBEAT_MS;
+  const startedAt = params.startedAt ?? Date.now();
+  let heartbeatCount = 0;
+
+  for (;;) {
+    const elapsedMs = Date.now() - startedAt;
+    const remainingMs = timeoutMs - elapsedMs;
+    if (remainingMs < 0) {
+      // 丢弃挂起的 next（孤儿 rejection 防护），由调用方的中断 catch 收尾
+      void next.catch(() => {});
+      throw onTimeout({ elapsedMs, heartbeatCount });
+    }
+    const raced = await Promise.race([
+      next.then((value) => ({ settled: true as const, value })),
+      sleep(heartbeatMs).then(() => ({ settled: false as const, value: null })),
+    ]);
+    if (raced.settled) {
+      return {
+        result: raced.value,
+        elapsedMs: Date.now() - startedAt,
+        heartbeatCount,
+      };
+    }
+    heartbeatCount++;
+    yield onHeartbeat({ elapsedMs, remainingMs, heartbeatCount });
+  }
+}

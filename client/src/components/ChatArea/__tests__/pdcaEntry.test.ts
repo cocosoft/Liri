@@ -12,7 +12,11 @@
  * 含终态）。终态后徽标收起，但抽屉（唯一进度详情来源）仍须可达。
  */
 import { describe, expect, it } from "vitest";
-import { resolvePdcaEntry, isTerminalPdcaEvent } from "../PdcaActivityStrip";
+import {
+  resolvePdcaEntry,
+  isTerminalPdcaEvent,
+  latestPdcaTerminalAt,
+} from "../PdcaActivityStrip";
 import type { PdcaLiveEventPayload } from "@/stores/orchestrationStore";
 
 const SID = "session-n3";
@@ -106,5 +110,46 @@ describe("resolvePdcaEntry — PDCA 入口/进行中判定（N-3）", () => {
     expect(isTerminalPdcaEvent(ev("pdca:stage:fail"))).toBe(true);
     expect(isTerminalPdcaEvent(ev("pdca:stage:phase"))).toBe(false);
     expect(isTerminalPdcaEvent(ev("pdca:auto_launched"))).toBe(false);
+  });
+});
+
+/**
+ * 2026-12-11 真机 `session_mxhtsz9ea02caf5fca`：浮动栏永久停在「PDCA 编排进行中」，
+ * 而同一屏的消息流里已有落盘的「✅ 编排任务完成 5/5」。
+ *
+ * 根因：`active` 只看内存实时事件的最新一条；该会话最后一条恰是非终态心跳，
+ * 终态只落成了**持久化回执**（`metadata.taskType === 'pdca-final'`）。
+ * 现口径：更晚落盘的终态回执 ⇒ 本轮已结束（事件是残留心跳），但仍 `available=true`。
+ */
+describe("resolvePdcaEntry — 持久化终态回执收口（2026-12-11）", () => {
+  it("终态回执晚于最新实时事件 ⇒ active=false（徽标不得再说'进行中'）", () => {
+    const stale = ev("pdca:stage:phase", { time: 20 });
+    expect(resolvePdcaEntry([stale], {}, SID, true, 30)).toEqual({
+      active: false,
+      available: true,
+      taskId: "task-n3",
+    });
+  });
+
+  it("终态回执早于最新实时事件 ⇒ 新一轮仍在进行（不得被旧回执压掉）", () => {
+    const running = ev("pdca:stage:phase", { time: 40 });
+    expect(resolvePdcaEntry([running], {}, SID, true, 30).active).toBe(true);
+  });
+
+  it("latestPdcaTerminalAt：只认结构化 taskType，取最大时间戳", () => {
+    expect(
+      latestPdcaTerminalAt([
+        { timestamp: 10, metadata: { taskType: "pdca-progress" } },
+        { timestamp: 20, metadata: { taskType: "pdca-final" } },
+        { timestamp: 30, metadata: { taskType: "pdca-final" } },
+        { timestamp: 40, metadata: {} },
+      ]),
+    ).toBe(30);
+    expect(latestPdcaTerminalAt([])).toBeUndefined();
+    expect(
+      latestPdcaTerminalAt([
+        { timestamp: 1, metadata: { taskType: "pdca-mode" } },
+      ]),
+    ).toBeUndefined();
   });
 });

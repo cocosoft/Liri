@@ -72,6 +72,31 @@ export function isTerminalPdcaEvent(ev: PdcaLiveEventPayload): boolean {
 }
 
 /**
+ * 2026-12-11（真机 `session_mxhtsz9ea02caf5fca`）：最近一条 **PDCA 终态回执**的时间戳。
+ *
+ * 终态回执由后端以 `metadata.taskType === 'pdca-final'` 落盘（**持久化标记**，不做文案匹配）。
+ * 实时事件通道是内存 + SSE：刷新/重连后事件流为空，或最后一条是残留的非终态心跳
+ * ⇒ 只凭实时事件会让浮动栏永久显示「PDCA 编排进行中」，与同一屏里已落盘的
+ * 「编排任务完成 5/5」自相矛盾（EV-EC-O4：用户可见状态必须与后端同源）。
+ *
+ * @returns 无终态回执 ⇒ `undefined`
+ */
+export function latestPdcaTerminalAt(
+  messages: Array<{
+    timestamp?: number;
+    metadata?: Record<string, unknown>;
+  }>,
+): number | undefined {
+  let latest: number | undefined;
+  for (const message of messages) {
+    if (message.metadata?.["taskType"] !== "pdca-final") continue;
+    const at = typeof message.timestamp === "number" ? message.timestamp : 0;
+    if (latest === undefined || at > latest) latest = at;
+  }
+  return latest;
+}
+
+/**
  * N-3 + 批次 14（P2-A/P2-D）：会话的 PDCA 入口判定（纯函数；`usePdcaEntry` 与单测共用）。
  *
  * 同一事件源拆成两个判据（不新增第二份匹配逻辑）：
@@ -89,6 +114,8 @@ export function resolvePdcaEntry(
   latest: Record<string, PdcaLiveEventPayload>,
   sessionId: string | undefined,
   hasPersistedCard = false,
+  /** 见 `latestPdcaTerminalAt`：更晚落盘的终态回执 ⇒ 本轮已结束（压过残留的实时心跳） */
+  persistedTerminalAt?: number,
 ): { active: boolean; available: boolean; taskId?: string } {
   if (!sessionId) return { active: false, available: false };
   const ev = findLatestEvent(timeline, latest, sessionId, [
@@ -99,8 +126,11 @@ export function resolvePdcaEntry(
     // 无实时事件：只凭持久化卡片判"可看"；**不得**据此判进行中（历史卡片不是运行态）
     return { active: false, available: hasPersistedCard };
   }
+  // 终态回执晚于该实时事件 ⇒ 事件是残留心跳，本轮已经结束
+  const finishedByReceipt =
+    typeof persistedTerminalAt === "number" && persistedTerminalAt >= ev.time;
   return {
-    active: !isTerminalPdcaEvent(ev),
+    active: !isTerminalPdcaEvent(ev) && !finishedByReceipt,
     available: true,
     taskId: ev.taskId ?? ev.planId ?? undefined,
   };

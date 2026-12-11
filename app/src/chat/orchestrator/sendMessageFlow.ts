@@ -751,7 +751,12 @@ export function buildAssistantMessage(
       tool_calls: toolCallsData,
     };
   }
-  host.addAndPersistMessage(session.id, assistantMsg);
+  // S0（2026-12-11）：只 emit 投影事件（写盘细节由订阅者决定）
+  void host.emitMessageProjection({
+    type: 'message/append',
+    sessionId: session.id,
+    message: assistantMsg,
+  });
   return assistantMsg;
 }
 

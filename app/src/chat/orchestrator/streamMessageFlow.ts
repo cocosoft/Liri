@@ -1594,27 +1594,26 @@ export async function* runStreamMessage(
           return repaired;
         },
       });
+      // S0（2026-12-11）：护栏改写正文后**统一**回写 blocks（只投递投影事件，不直调持久化）
+      const finalTextRewritten =
+        guardResult.blocked || guardResult.repaired || guardResult.redacted;
+      if (finalTextRewritten) {
+        accumulatedContent = guardResult.text;
+        await host.emitMessageProjection({
+          type: 'message/blocks',
+          sessionId: session.id,
+          messageId: assistantMessage.id,
+          blocks: [{ type: 'text', content: guardResult.text }],
+          text: guardResult.text,
+        });
+      }
       if (guardResult.blocked) {
         // 13-P2-1：统一护栏阻断 ⇒ 以安全替代文本覆盖已流出正文（不再做 mermaid 修复）
-        accumulatedContent = guardResult.text;
-        await host.updateMessageBlocks(
-          session.id,
-          assistantMessage.id,
-          [{ type: 'text', content: guardResult.text }],
-          guardResult.text
-        );
         logger.warn('streamMessage:no_tool_final_output_blocked', {
           sessionId: session.id,
           reason: guardResult.blockReason,
         });
       } else if (guardResult.repaired || guardResult.redacted) {
-        accumulatedContent = guardResult.text;
-        await host.updateMessageBlocks(
-          session.id,
-          assistantMessage.id,
-          [{ type: 'text', content: guardResult.text }],
-          guardResult.text
-        );
         logger.info('streamMessage:no_tool_final_output_repaired', {
           sessionId: session.id,
           issueCount: guardResult.issues.length,

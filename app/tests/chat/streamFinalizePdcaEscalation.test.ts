@@ -63,7 +63,7 @@ const makeBudgetExhaustedAssistant = (content: string): Message =>
 /** 采集升级入口收到的参数；其余依赖一律 no-op */
 function makeDeps(capture: { payload?: unknown }): StreamFinalizeDeps {
   return {
-    addAndPersistMessage: async () => {},
+    emitMessageProjection: async () => {},
     getStreamMaxTurn: async () => 0,
     getToolRound: () => 0,
     hasTurnEnded: () => true,

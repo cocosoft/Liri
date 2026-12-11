@@ -43,6 +43,11 @@ import { notifySessionMetaUpdated } from '../services/sessionMetaBroadcast';
 // N-3（2026-11-06）：失败/可续/正常收尾原因的**单一分类表**（与收尾文案同源，见 terminationOutput）
 // P1-C4（2026-12-11）：会话状态不再各自写谓词链，统一读「原因 → 处置」的唯一表
 import { resolveTurnDisposition } from '../terminationOutput';
+// S0（2026-12-11）：循环体只 emit 投影事件，本簇是**唯一**订阅者（见 `messageProjection` 头注）
+import {
+  MessageProjectionBus,
+  type MessageProjectionEvent,
+} from './messageProjection';
 
 const logger = getLogger('chat:manager');
 
@@ -296,7 +301,40 @@ export class ChatMessagePersistence {
    */
   private readonly turnToolChars: Map<string, number> = new Map();
 
-  constructor(private readonly deps: MessagePersistenceDeps) {}
+  /**
+   * S0（2026-12-11）：消息投影总线。
+   *
+   * 循环体（`ReActToolLoop` / `toolOrderPersist` / `toolResultPostProcess` / `StreamPipeline` /
+   * `streamFinalize` / `sendMessageFlow`）只 `emit(event)`，本类作为**唯一订阅者**消费事件
+   * 并调用既有写盘入口 ⇒ 写盘时机与字段来源不再散落在各调用点。
+   */
+  readonly projection = new MessageProjectionBus();
+
+  constructor(private readonly deps: MessagePersistenceDeps) {
+    // 唯一订阅者 = 本类：事件 → 既有写盘入口（与改造前逐处直调**行为 1:1**）
+    this.projection.subscribe((event) => this.applyProjectionEvent(event));
+  }
+
+  /**
+   * 投影事件 → 写盘入口的唯一分派点。
+   *
+   * 只做"事件种类 → 既有方法"的映射，**不含**任何业务判定（判定仍在被调方法内，
+   * 避免第二套判据）；写盘失败由被调方法按既有语义记录（fire-and-forget 不阻断对话）。
+   */
+  private async applyProjectionEvent(
+    event: MessageProjectionEvent
+  ): Promise<void> {
+    if (event.type === 'message/append') {
+      await this.addAndPersistMessage(event.sessionId, event.message);
+      return;
+    }
+    await this.updateMessageBlocks(
+      event.sessionId,
+      event.messageId,
+      event.blocks,
+      event.text
+    );
+  }
 
   async addAndPersistMessage(
     sessionId: string,

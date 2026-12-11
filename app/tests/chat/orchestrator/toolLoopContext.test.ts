@@ -61,8 +61,9 @@ function fakeHost() {
       calls.executeTool.push({ tool, opts });
       return Promise.resolve('ok');
     },
-    addAndPersistMessage: (sid: string, msg: unknown) => {
-      calls.addAndPersist.push({ sid, msg });
+    // S0（2026-12-11）：装配处只投递投影事件（断言按事件记录）
+    emitMessageProjection: (event: { type: string; sessionId: string }) => {
+      calls.addAndPersist.push({ sid: event.sessionId, msg: event });
       return Promise.resolve();
     },
     buildToolRoundMessages: () => [],

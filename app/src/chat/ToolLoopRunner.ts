@@ -41,6 +41,8 @@ import type { ChatSession } from '@modules/session/types/session.js';
 import type { ToolCallEventDetail } from '@modules/session/types/message.js';
 import type { UnifiedTokenTracker } from '@modules/tokenBudget';
 import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInteractions';
+// S0（2026-12-11）：循环体只 emit 投影事件（写盘入口收敛到 `manager/messageProjection`）
+import type { MessageProjectionEvent } from './manager/messageProjection';
 
 /* ===================================================================
  *  ToolLoopContext — 工具循环所需的全部外部依赖
@@ -120,7 +122,13 @@ export interface ToolLoopContext {
       opts: { sessionId: string; id?: string }
     ): Message;
   };
-  addAndPersistMessage: (sessionId: string, message: Message) => void;
+  /**
+   * S0（2026-12-11）：**循环体写盘的唯一通道** —— 只投递投影事件，不直调持久化。
+   *
+   * 写盘时机、同 id 幂等、事件溯源、限额改写等全部由订阅者
+   * （`ChatMessagePersistence`）决定；循环不再知道"这条消息该怎么落盘"。
+   */
+  emitMessageProjection: (event: MessageProjectionEvent) => Promise<void>;
   /**
    * 等待 fire-and-forget 落盘完成（与宿主 `ChatManager.flushPendingPersists` 同源）。
    *

@@ -208,7 +208,7 @@ export function createTestHost(
     getClientForModel: () => llmClient,
     getToolRegistry: () => null,
     buildToolDefinitions: (schemas: unknown[]) => schemas as ToolDefinition[],
-    addAndPersistMessage: () => {},
+    emitMessageProjection: () => Promise.resolve(),
     appendStreamEvent: async () => ({ ok: true, tailSeq: 0 }),
     // A-2①（2026-09-02）：缓冲/聚合语义对齐存储层默认端口（测试可经 appendStreamEvent 收集）
     bufferStreamTextChunk: async (

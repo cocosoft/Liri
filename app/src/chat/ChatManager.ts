@@ -1152,11 +1152,17 @@ export class ChatManagerImpl implements ChatManager {
    * 超时保护 3 秒
    */
   private async flushPendingPersists(): Promise<void> {
-    if (this._pendingPersistPromises.size === 0) return;
+    // S0（2026-12-11）：投影总线是**第一道**屏障——循环体 emit 后，写盘 Promise 要等
+    // 订阅者开始执行才登记进 `_pendingPersistPromises`；只等后者会漏掉"刚刚 emit 的事件"。
+    const projectionBarrier = this._msgPersist.projection.flush();
     const promises = [...this._pendingPersistPromises];
+    const persistBarrier =
+      promises.length > 0
+        ? Promise.all(promises).then(() => undefined)
+        : Promise.resolve();
     try {
       await Promise.race([
-        Promise.all(promises),
+        Promise.all([projectionBarrier, persistBarrier]),
         new Promise<void>((resolve) => setTimeout(resolve, 3000)),
       ]);
     } catch (persistErr) {
@@ -1164,6 +1170,7 @@ export class ChatManagerImpl implements ChatManager {
       // 数据未持久化，必须记录
       logger.warn('待持久化消息落盘失败/超时', {
         count: promises.length,
+        projectionPending: this._msgPersist.projection.pendingCount,
         error:
           persistErr instanceof Error ? persistErr.message : String(persistErr),
       });

@@ -424,7 +424,7 @@ function createSendMessageHost(opts: {
     getToolRegistry: () => null,
     buildToolDefinitions: (schemas: unknown[]) => schemas as never,
     recordToolsSnapshot: () => {},
-    addAndPersistMessage: () => {},
+    emitMessageProjection: () => Promise.resolve(),
     appendStreamEvent: async () => ({ ok: true, tailSeq: 0 }),
     getStreamTailSeq: async () => 0,
     getStreamMaxTurn: async () => 0,

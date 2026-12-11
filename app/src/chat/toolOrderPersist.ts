@@ -48,8 +48,13 @@ export async function persistAssistantBeforeToolResults(
     ...(assistantMessage.metadata ?? {}),
     __toolCallsWritten: true,
   };
-  ctx.addAndPersistMessage(ctx.session.id, assistantMessage);
-  // addAndPersistMessage 为 fire-and-forget ⇒ 显式等待，保证 tool 结果入队时它已落盘
+  // S0（2026-12-11）：只 emit 投影事件；"先声明后结果"的行顺序由下方 flush 屏障保证
+  void ctx.emitMessageProjection({
+    type: 'message/append',
+    sessionId: ctx.session.id,
+    message: assistantMessage,
+  });
+  // 投影为 fire-and-forget ⇒ 显式等待写盘完成，保证 tool 结果入队时它已落盘
   await ctx.flushPendingPersists?.();
   return assistantMessage.id;
 }

@@ -64,7 +64,7 @@ function makeDeps(
   overrides: Partial<StreamFinalizeDeps> = {}
 ): StreamFinalizeDeps {
   return {
-    addAndPersistMessage: async () => {},
+    emitMessageProjection: async () => {},
     getStreamMaxTurn: async () => 0,
     getToolRound: () => 0,
     hasTurnEnded: () => false,

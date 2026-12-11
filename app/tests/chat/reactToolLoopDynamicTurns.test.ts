@@ -109,13 +109,16 @@ function makeCtx(
         role: 'assistant',
       }),
     },
-    addAndPersistMessage: (_sid: string, msg: unknown) => {
+    // S0（2026-12-11）：投影事件取代直调落盘（只关心 append 载荷）
+    emitMessageProjection: (event: { type: string; message?: unknown }) => {
+      if (event.type !== 'message/append') return Promise.resolve();
       persistSink?.(
-        msg as {
+        event.message as {
           id?: string;
           metadata?: { tool_calls?: Array<{ id?: string }> };
         }
       );
+      return Promise.resolve();
     },
     checkpointService: { saveCheckpointWithData: async () => undefined },
     streamingCheckpoint: { onToolCompleted: async () => undefined },

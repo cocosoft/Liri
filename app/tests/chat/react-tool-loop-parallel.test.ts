@@ -52,7 +52,7 @@ function makeCtx(overrides: Partial<ToolLoopContext> = {}): ToolLoopContext {
         role: 'assistant',
       }),
     },
-    addAndPersistMessage: () => {},
+    emitMessageProjection: () => Promise.resolve(),
     checkpointService: {
       saveCheckpointWithData: async () => undefined,
     },

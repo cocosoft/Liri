@@ -26,6 +26,8 @@ import type {
   SessionCurrentIdPort,
 } from '../services/SessionLifecycleManager.js';
 import type { MessageService } from '../services/MessageService.js';
+// S0（2026-12-11）：投影事件类型（循环/编排写盘通道）
+import type { MessageProjectionEvent } from '../manager/messageProjection';
 import type { UnifiedTokenTracker } from '@modules/tokenBudget';
 import type { ImageContextService } from '../services/ImageContextService.js';
 import type { HookChainManager } from '@modules/hooks';
@@ -84,7 +86,13 @@ export interface ChatOrchestratorHost {
    * 失败不阻断主路径（服务内仅 warn）。
    */
   recordToolsSnapshot(sessionId: string, schemas: unknown[]): void;
-  addAndPersistMessage(sessionId: string, message: Message): void;
+  /**
+   * S0（2026-12-11）：**编排/循环写盘的唯一通道** —— 只投递投影事件。
+   *
+   * 写盘时机、同 id 幂等、事件溯源、限额改写由订阅者（`ChatMessagePersistence`）决定；
+   * 编排层不再直接调用持久化方法（原先 4 处直调是"同 id 多行"的土壤）。
+   */
+  emitMessageProjection(event: MessageProjectionEvent): Promise<void>;
   /**
    * M1 事件溯源：流式过程中追加事件到 events.jsonl
    *
@@ -122,17 +130,6 @@ export interface ChatOrchestratorHost {
    * （梦境只处理"最近被触碰的会话"）同源，**主链不调用**。
    */
   listRecentSessionIds(limit: number): Promise<string[]>;
-  /**
-   * P0-1② 覆盖面补齐（2026-10-04，`final-output-guard-no-tool-turns.md`）：
-   * 更新消息 blocks —— 无工具回合的终稿 mermaid 修复后，用它**替换**已流出的正文
-   * （与工具轮 `_supersedeNextRoundText` 同语义；G4：不新造替换通道）。
-   */
-  updateMessageBlocks(
-    sessionId: string,
-    messageId: string,
-    blocks: Array<Record<string, unknown>>,
-    text?: string
-  ): Promise<void>;
   /**
    * A-2①（2026-09-02，v4 §5.2 选项①）：缓冲一条流式正文 chunk 到事件日志存储层
    * （不落盘、不分配 seq；落盘由 flushStreamEventBuffer / 读路径自动 flush 驱动）。

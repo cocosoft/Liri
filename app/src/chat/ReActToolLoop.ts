@@ -590,6 +590,15 @@ export class ReActToolLoop extends ReActLoop<
     this.toolTurnBudget._recordPendingTodo(todoData);
   }
 
+  /** S0（2026-12-11）：循环体写盘的**唯一**通道 —— 只投递投影事件，直调清零 */
+  private _emitProjection(message: Message): void {
+    void this.ctx.emitMessageProjection({
+      type: 'message/append',
+      sessionId: this.ctx.session.id,
+      message,
+    });
+  }
+
   /** 长任务信号（公开读数，供宿主做**运行中分流**判定 —— D3，2026-09-25）。
    * 纯读数、无副作用；宿主（`streamMessageFlow` → `ChatManager`）据此决定是否走既有升级通道接
    * PDCA 编排（闸门见 `chat/longTaskEscalation.ts`）。
@@ -773,7 +782,7 @@ export class ReActToolLoop extends ReActLoop<
           tool_calls: toToolCallDeclarations(response.tool_calls),
         };
       }
-      this.ctx.addAndPersistMessage(this.ctx.session.id, assistantMsg);
+      this._emitProjection(assistantMsg);
       this._orderFlushedMessageId = assistantMsg.id;
       this.loopState.assistantMessage = assistantMsg;
     }
@@ -1225,8 +1234,7 @@ export class ReActToolLoop extends ReActLoop<
             },
           }
         );
-        this.ctx.addAndPersistMessage(this.ctx.session.id, toolResultMsg);
-
+        this._emitProjection(toolResultMsg);
         // P3-6（2026-09-02）：文件产出循环检测（串行路径——非并发安全工具走此处）
         this.toolResultPostProcess._detectFileWriteLoop(tc);
 

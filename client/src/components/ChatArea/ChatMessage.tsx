@@ -309,6 +309,15 @@ const ChatMessageMemo = memo(
      * 不得按用户气泡右对齐，也不得给"编辑/删除/回复"等用户消息操作。
      */
     const isSnipBoundary = isSnipBoundaryMessage(message);
+    /**
+     * 2026-12-11（真机 `session_mxhtsz9ea02caf5fca`）：**压缩摘要也是模型输入**，不是用户发言。
+     *
+     * 它由压缩链路以 `role: 'user'` 注入并落盘 → 旧渲染按 `isUser` 给了右对齐气泡、用户头像
+     * 与「编辑 / 回复 / 删除」操作 ⇒ 用户看到"多出来一条自己发的消息（历史摘要）"。
+     * 与 `isSnipBoundary` 同口径并入「模型输入提示」：左对齐、中性块、无用户操作。
+     */
+    const isCompactionSummary = isCompactionSummaryMessage(message);
+    const isModelInputNotice = isSnipBoundary || isCompactionSummary;
     /** 2026-11-24：连续孤儿工具结果（setMessages 合并态）—— 走折叠树渲染 */
     const groupedToolResults = useMemo(
       () => (message.role === "tool" ? readGroupedToolResults(message) : []),
@@ -576,11 +585,11 @@ const ChatMessageMemo = memo(
 
     return (
       <div
-        className={`flex w-full items-start gap-3 px-3 py-2 ${isUser && !isSnipBoundary ? "justify-end" : "justify-start"}`}
-        onContextMenu={isSnipBoundary ? undefined : handleContextMenu}
+        className={`flex w-full items-start gap-3 px-3 py-2 ${isUser && !isModelInputNotice ? "justify-end" : "justify-start"}`}
+        onContextMenu={isModelInputNotice ? undefined : handleContextMenu}
       >
-        {/* AI 头像（左侧，38px） */}
-        {!isUser && !isTool && (
+        {/* AI 头像（左侧，38px）—— 模型输入提示不是助手产出，不显示头像 */}
+        {!isUser && !isTool && !isCompactionSummary && (
           <div className="flex-shrink-0" aria-hidden="true">
             <img
               src="/liri_logo.png"
@@ -635,7 +644,7 @@ const ChatMessageMemo = memo(
           {/* 气泡主体 */}
           <div
             className={`px-4 py-2.5 ${
-              isSnipBoundary
+              isModelInputNotice
                 ? "bg-white dark:bg-gray-800 border border-dashed border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 rounded-xl"
                 : isUser
                   ? "bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-gray-100 shadow-sm rounded-2xl rounded-br-md"
@@ -756,7 +765,7 @@ const ChatMessageMemo = memo(
           </div>
 
           {/* 底部：时间戳 + 操作按钮（同一行） */}
-          {!message.error && !isSnipBoundary && (
+          {!message.error && !isModelInputNotice && (
             <div
               className={`flex items-center gap-2 mt-1 text-[10px] text-gray-400 dark:text-gray-500 ${isUser ? "justify-end flex-row-reverse" : "justify-start"}`}
             >
@@ -1084,7 +1093,7 @@ const ChatMessageMemo = memo(
         </div>
 
         {/* 用户头像（右侧，32px；内部裁剪提示不是用户发言，不显示头像） */}
-        {isUser && !isSnipBoundary && (
+        {isUser && !isModelInputNotice && (
           <div
             className="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold text-white"
             style={{

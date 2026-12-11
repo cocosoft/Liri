@@ -49,6 +49,14 @@ export interface AgentInteractionDeps {
   maxWaitMs: number;
   /** 事件写入入口（观测面缺失时如实不落，不伪造） */
   appendStreamEvent?: (sessionId: string, event: LiriEvent) => Promise<unknown>;
+  /**
+   * 提问事件落盘端口（`assistant/question`；缺省 ⇒ 不落，不伪造）。
+   *
+   * 由宿主以自身口径注入（S2：循环体原先两处各自直调 `streamingLlm.appendStreamEvent`，
+   * 它会额外带上工具轮 messageId 并吞掉异常 —— 口径不同，故以端口传入而非复用
+   * `appendStreamEvent`，避免改掉落盘载荷）。
+   */
+  persistQuestion?: (data: Record<string, unknown>) => Promise<unknown>;
 }
 
 /**
@@ -196,6 +204,46 @@ export async function* awaitAnswersWithHeartbeat(
     // 宽限"从未生效；已删除该字段，行为即"结算即移除"（与 T4 语义一致，无行为变化）。
     deps.pendingInteractions.delete(deps.sessionId);
   }
+}
+
+/**
+ * S2（2026-12-11）：一次「提问 ⇒ 落盘 ⇒ 下发 ⇒ 等待答案」的**唯一挂起原语**。
+ *
+ * 循环体原先有两份逐字重复的挂起实现（决策门控 / 交互提问），各自
+ * 「appendStreamEvent + yield question + `while (!it.done)` 转发心跳」⇒ 挂起语义被复制两遍。
+ * 现收敛到此：调用方只 `yield* suspendForQuestion(...)`，返回值即答案（超时/中止
+ * fail-closed ⇒ undefined，结算事件已在等待原语内落盘）。
+ *
+ * ★ async generator：调用方必须 `yield*` 委托（禁止 `await` —— 直接 await 不执行函数体，心跳全丢）。
+ *
+ * @param outcomes 选项的结构化语义（决策门控用；缺省 ⇒ 落盘不带该字段，提问路径逐字不变）
+ */
+export async function* suspendForQuestion(
+  pending: { questionData: QuestionData; promise: Promise<string[]> },
+  deps: AgentInteractionDeps,
+  outcomes?: readonly (string | undefined)[]
+): AsyncGenerator<ReActEvent, string[] | undefined> {
+  const { questionData, promise } = pending;
+  if (deps.persistQuestion) {
+    await deps.persistQuestion({
+      questionId: questionData.questionId,
+      question: questionData.question,
+      header: questionData.header,
+      options: questionData.options.map((o, i) =>
+        outcomes
+          ? { label: o.label, description: o.description, outcome: outcomes[i] }
+          : { label: o.label, description: o.description }
+      ),
+      multiSelect: questionData.multiSelect,
+    });
+  }
+  // 挂起前产出 question 事件（★ 穿透 generator 挂起链路的唯一通道）
+  yield { type: 'question', questionData };
+  return yield* awaitAnswersWithHeartbeat(
+    questionData.questionId,
+    promise,
+    deps
+  );
 }
 
 /**

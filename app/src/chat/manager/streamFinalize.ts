@@ -46,6 +46,7 @@ import { isDemandSession } from '../autonomy';
 import {
   isEmptyOutputFallbackMessage,
   isOutputBudgetExhaustedMessage,
+  CONVERGED_TURN_REASONS,
 } from '../terminationOutput';
 // 2026-12-11（INV-EC-C2 / O2）：终止原因 → 结果语义的**单一事实源**（与 loop_runs 同表）
 import {
@@ -192,7 +193,8 @@ export function resolveFinishMachineReason(
  * 同一件事（用户中止）在两处得出不同 conclusion，客户端 `isInterruptedFinish` 只认
  * `canceled`，于是流式中止轮拿不到「该回复已中断」而只剩一条较弱的原因徽标。
  *
- * 优先级：`yielded` > 中止（facet `aborted`，含 `system_aborted`）> 失败 > 工具活动 > 正常完成。
+ * 优先级：`yielded` > 强制收敛（`CONVERGED_TURN_REASONS` ⇒ `stop`）> 等审批（⇒ `tool_use`）
+ * > 中止（facet `aborted`，含 `system_aborted`）> 失败 > 工具活动 > 正常完成。
  * 中止优先于「最终响应仍带工具调用」：用户中断时工具活动的存在不构成"正常工具轮"。
  * 判定一律取 `loopFacets` 的结果语义（与 `loop_runs` 台账同表），不另立原因清单。
  */
@@ -202,6 +204,21 @@ export function resolveStreamTurnFinishReason(facts: {
   hasFinalToolCalls: boolean;
 }): TurnFinishReason {
   if (facts.yieldPending) return YIELD_FINISH_REASON;
+  // 2026-12-11（真机 `session_mxiptvvjad3b3d37a3`：`finish=tool_use term=exploration_fatigue`）：
+  // 与 `turnRuntime.resolveTurnFinishReason` 补齐两条同口径规则 —— 同一件事（收敛收尾 / 等审批）
+  // 在流式与非流式两条路径上不得给出不同 conclusion。
+  // ① 强制收敛（疲劳 / 预算 / 重读守卫）：已交付总结后主动收尾，**不是**"仍在等工具执行"；
+  //    最终响应残留的 tool_calls 是收敛前那一轮的遗留，不构成工具移交。
+  if (
+    facts.terminationReason &&
+    CONVERGED_TURN_REASONS.has(facts.terminationReason)
+  ) {
+    return TURN_FINISH_REASONS.stop;
+  }
+  // ② 等待审批：调用级挂起，必然是 `tool_use`（无论最终响应是否还带 tool_calls）。
+  if (facts.terminationReason === TRANSIENT_AWAITING_APPROVAL) {
+    return TURN_FINISH_REASONS.toolUse;
+  }
   const outcome = facts.terminationReason
     ? facetForTerminationReason(facts.terminationReason).outcome
     : undefined;

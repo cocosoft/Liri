@@ -234,6 +234,7 @@ export interface FacadeWiringHost {
   /** LRO-06：`ProjectStore` 实例缓存（`getSessionWorkspacePath` 端口直连所需） */
   _projectSandboxStoreRef: { current?: ProjectStoreLike };
   getStreamTailSeq(sessionId: string): Promise<number>;
+  isSessionStreaming(sessionId: string): boolean;
   appendStreamEvent(
     sessionId: string,
     event: LiriEvent
@@ -327,6 +328,7 @@ const FACADE_HOST_REQUIRED_KEYS = [
   'createSession',
   '_projectSandboxStoreRef',
   'getStreamTailSeq',
+  'isSessionStreaming',
   'appendStreamEvent',
   'persistSessionMetadata',
   '_waitForAbortSettled',
@@ -814,6 +816,9 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     createAssistantMessage: (content, opts) =>
       host.messageService.createAssistantMessage(content, opts),
     getStreamTailSeq: (sid) => host.getStreamTailSeq(sid),
+    // 2026-12-11：流式态唯一判定点（宿主 `isSessionStreaming`）——blocks 回写后是否立即
+    // 折叠重复快照由此决定，不在装配层另立"在飞流"副本。
+    isStreaming: (sid) => host.isSessionStreaming(sid),
   });
 
   // 流式消息收尾（U-22/S4 外移）：注入 host 端口，方法体在

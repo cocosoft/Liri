@@ -31,15 +31,12 @@ import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
 import { shrinkToolResultMessageForPersistence } from '@modules/tools';
 import { dedupeToolCallBlocks } from '@openliri/infra/utils/chatBlocks';
 import { pickMoreCompleteContent } from '@openliri/infra/utils/common';
-import type {
-  UnifiedMessage,
-  FrontendMessageBlock,
-  MessageMetadata,
-} from '@modules/session/types/UnifiedMessage';
-import { MessageRole as SessionMessageRole } from '@modules/session/types/UnifiedMessage';
 import { resolveWorktreeHash } from '@openliri/infra/environment';
 
-import { persistChatMessage, toSessionMsgType } from '../services/ChatHelper';
+import {
+  buildUnifiedMessage,
+  persistChatMessage,
+} from '../services/ChatHelper';
 import { buildAssistantTimingData } from '../services/timingEvent';
 // P1-2（2026-11-06）：会话状态变更 → 前端单条重取（复用 SSE 广播唯一入口）
 import { notifySessionMetaUpdated } from '../services/sessionMetaBroadcast';
@@ -77,6 +74,14 @@ export interface MessagePersistenceDeps {
     options: { sessionId: string; id: string }
   ) => Message;
   getStreamTailSeq: (sessionId: string) => Promise<number>;
+  /**
+   * 2026-12-11：该会话是否有在飞流（唯一判定点 = 宿主 `isSessionStreaming`）。
+   *
+   * 用途：blocks 回写落盘后是否**立即折叠**重复快照——流式期间前端 SaveQueue 会
+   * 去抖回写多次，若每次都折叠等于每 200ms 全量重写一次投影；收尾后回写才是
+   * "最后一次"（`streamFinalize` 的折叠已错过它）。
+   */
+  isStreaming: (sessionId: string) => boolean;
 }
 
 /**
@@ -814,21 +819,16 @@ export class ChatMessagePersistence {
 
     // P0-1②（2026-10-04）：无工具回合终稿修复时，content 必须与 blocks 同步
     // （否则导出 / 下一轮上下文仍读到修复前的旧文本）
+    // 2026-12-11：**改动前**快门投影载荷，用于判定本次回写是否真的改变了投影。
+    // 真机 `session_mxiuip534c9f298ae0`：流末 finalSave（chat-message-stream）与去抖
+    // SaveQueue（chat-history）会对同一消息连发两次**相同 blocks** ⇒ 旧实现每发一次都
+    // 追加一整行（messages.jsonl 同 id 3 行，最后一行还是丢了 finishReason 的残缺快照）。
+    const previousProjection = projectionPayload(message);
     if (text !== undefined) message.content = text;
     message.blocks = blocks;
     session.updatedAt = new Date();
     session.metadata.lastActivityAt = new Date();
 
-    const toolCalls =
-      message.tool_calls ||
-      (message.metadata?.tool_calls as
-        | Array<Record<string, unknown>>
-        | undefined);
-    const metadataObj: MessageMetadata = {
-      ...(message.metadata as MessageMetadata | undefined),
-      ...(message.toolCallId ? { toolCallId: message.toolCallId } : {}),
-      ...(toolCalls ? { tool_calls: toolCalls } : {}),
-    };
     // L-修复（2026-08-23）：content 为空但 blocks 含 text 时聚合 text 到 content。
     // 规则单点实现见 `pickMoreCompleteContent`（`@modules/utils/common`），读路径同源。
     const rawContent =
@@ -844,6 +844,21 @@ export class ChatMessagePersistence {
       .join('')
       .trim();
     const content = pickMoreCompleteContent(rawContent, blocksText);
+    if (projectionPayload(message, content) === previousProjection) {
+      // 载荷（正文 / blocks / metadata / finishReason）**逐字节等价** ⇒ 无需落盘。
+      // 此前即使载荷不变也会刷新 `lastEventSeq` 并追加一行"只有版本戳不同"的快照，
+      // 属纯写放大（同 id 多行的第二来源）。
+      logger.debug('updateMessageBlocks: 投影载荷无变化，跳过落盘', {
+        sessionId,
+        messageId: message.id,
+        requestedId: messageId,
+        blockCount: blocks.length,
+      });
+      return;
+    }
+    // 2026-12-11：投影正文回写内存 —— 否则内存与磁盘正文分叉，下一次
+    // `addAndPersistMessage` 仍按旧正文落盘。
+    message.content = content;
     // P1-6（G8/N11）：投影版本戳 lastEventSeq = 写盘时刻的会话全局事件 seq。
     let lastEventSeq: number | undefined;
     try {
@@ -852,17 +867,12 @@ export class ChatMessagePersistence {
     } catch {
       // @ignore-catch — tailSeq 获取失败不阻断 blocks 落盘
     }
-    const unifiedMessage: UnifiedMessage = {
-      id: message.id,
-      sessionId,
-      type: toSessionMsgType(message),
-      role: message.role as unknown as SessionMessageRole,
+    // 2026-12-11：走**唯一构造点**（与 `persistChatMessage` 同口径），修复"回写行
+    // 丢掉 finishReason / startedAt"的字段倒退。
+    const unifiedMessage = buildUnifiedMessage(sessionId, message, {
       content,
-      timestamp: message.createdAt?.getTime() ?? Date.now(),
-      metadata: metadataObj,
-      blocks: message.blocks as unknown as FrontendMessageBlock[] | undefined,
       lastEventSeq,
-    };
+    });
     try {
       // P0 修复（2026-08-14 排查）：必须用实际消息 id（msg-xxx）而非调用方传入的
       // 前端 UUID。原实现 storage.updateMessage 按 UUID 查找 → 找不到 idx 静默 return
@@ -878,6 +888,21 @@ export class ChatMessagePersistence {
         requestedId: messageId,
         blockCount: blocks.length,
       });
+      // 2026-12-11：增量写语义 = 同 id 追加新快照（旧行仍在文件里），读侧后写覆盖
+      // 保证正确性；但**回合收尾后的回写**（流已结束）不会再触达 `streamFinalize`
+      // 的折叠入口 ⇒ 磁盘永久留着同 id 多行。此处按"非流式才折叠"补齐收尾：
+      // `foldMessageProjection` 在无重复快照时是 no-op，不产生额外全量重写。
+      if (!deps.isStreaming(sessionId)) {
+        void deps.sessionGateway
+          .foldMessageProjection(sessionId)
+          .catch((err: unknown) => {
+            logger.warn('updateMessageBlocks: 折叠重复快照失败（不影响回写）', {
+              sessionId,
+              messageId: message.id,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          });
+      }
     } catch (err) {
       // 更新失败不应影响主消息流
       handleError(err, {
@@ -886,4 +911,20 @@ export class ChatMessagePersistence {
       });
     }
   }
+}
+
+/**
+ * 投影载荷快照（正文 / blocks / metadata / finishReason）——只用于判断"回写是否真的
+ * 改变了投影"，不参与业务判定。
+ *
+ * 刻意**不含** `lastEventSeq`：该字段由写盘入口按"当前尾 seq"盖章，纳入会让
+ * "同一份 blocks 连发两次"恒判为变化（真机同 id 多行的直接成因）。
+ */
+function projectionPayload(message: Message, contentOverride?: string): string {
+  return JSON.stringify({
+    content: contentOverride ?? message.content,
+    blocks: message.blocks ?? null,
+    metadata: message.metadata ?? null,
+    finishReason: message.finishReason ?? null,
+  });
 }

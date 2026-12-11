@@ -524,6 +524,55 @@ export function getOrCreateSessionMachine(
 }
 
 /**
+ * 将 chat Message 转换为投影行 `UnifiedMessage`（**唯一构造点**）。
+ *
+ * 2026-12-11（真机 `session_mxiuip534c9f298ae0`）：`updateMessageBlocks` 曾自建一份
+ * `UnifiedMessage`，字段与新消息落盘口径不一致（缺 `finishReason` / `startedAt`）。
+ * 增量写是**后写覆盖**，于是"blocks 回写"的那一行把 AB-11 的 `finishReason` 抹掉
+ * ⇒ 刷新后截断/错误状态丢失。两个写入通道必须共用同一构造口径。
+ *
+ * @param overrides.content     覆盖正文（blocks 回写时的聚合正文）
+ * @param overrides.lastEventSeq 覆盖投影版本戳（缺省取消息自身）
+ */
+export function buildUnifiedMessage(
+  sessionId: string,
+  message: Message,
+  overrides?: { content?: string; lastEventSeq?: number }
+): UnifiedMessage {
+  const toolCalls =
+    message.tool_calls ||
+    (message.metadata?.tool_calls as
+      | Array<Record<string, unknown>>
+      | undefined);
+  const metadataObj: MessageMetadata = {
+    ...(message.metadata as MessageMetadata | undefined),
+    ...(message.toolCallId ? { toolCallId: message.toolCallId } : {}),
+    ...(toolCalls ? { tool_calls: toolCalls } : {}),
+  };
+  const lastEventSeq = overrides?.lastEventSeq ?? message.lastEventSeq;
+  return {
+    id: message.id,
+    sessionId,
+    type: toSessionMsgType(message),
+    role: message.role as unknown as SessionMessageRole,
+    content:
+      overrides?.content ??
+      (typeof message.content === 'string'
+        ? message.content
+        : JSON.stringify(message.content)),
+    timestamp: message.createdAt?.getTime() ?? Date.now(),
+    // 1.6：流式开始时间随消息落盘（与 timestamp 完成时间区分）
+    startedAt: message.startedAt?.getTime(),
+    metadata: metadataObj,
+    blocks: message.blocks as unknown as FrontendMessageBlock[] | undefined,
+    // AB-11 修复：finishReason 随消息落盘，全量刷新后前端可区分截断/错误/正常
+    finishReason: message.finishReason,
+    // 2026-12-03：投影版本戳随消息落盘（压缩折叠区间的依据；缺失会让重启后压缩区间不精确）
+    ...(typeof lastEventSeq === 'number' ? { lastEventSeq } : {}),
+  };
+}
+
+/**
  * 将 chat Message 转换为 UnifiedMessage 并持久化到 SessionGateway
  * @param gateway 会话持久化网关
  * @param sessionId 会话 ID
@@ -535,37 +584,7 @@ export async function persistChatMessage(
   message: Message,
   options?: { throwOnError?: boolean }
 ): Promise<void> {
-  const toolCalls =
-    message.tool_calls ||
-    (message.metadata?.tool_calls as
-      | Array<Record<string, unknown>>
-      | undefined);
-  const metadataObj: MessageMetadata = {
-    ...(message.metadata as MessageMetadata | undefined),
-    ...(message.toolCallId ? { toolCallId: message.toolCallId } : {}),
-    ...(toolCalls ? { tool_calls: toolCalls } : {}),
-  };
-  const unifiedMessage: UnifiedMessage = {
-    id: message.id,
-    sessionId,
-    type: toSessionMsgType(message),
-    role: message.role as unknown as SessionMessageRole,
-    content:
-      typeof message.content === 'string'
-        ? message.content
-        : JSON.stringify(message.content),
-    timestamp: message.createdAt?.getTime() ?? Date.now(),
-    // 1.6：流式开始时间随消息落盘（与 timestamp 完成时间区分）
-    startedAt: message.startedAt?.getTime(),
-    metadata: metadataObj,
-    blocks: message.blocks as unknown as FrontendMessageBlock[] | undefined,
-    // AB-11 修复：finishReason 随消息落盘，全量刷新后前端可区分截断/错误/正常
-    finishReason: message.finishReason,
-    // 2026-12-03：投影版本戳随消息落盘（压缩折叠区间的依据；缺失会让重启后压缩区间不精确）
-    ...(typeof message.lastEventSeq === 'number'
-      ? { lastEventSeq: message.lastEventSeq }
-      : {}),
-  };
+  const unifiedMessage = buildUnifiedMessage(sessionId, message);
   try {
     await gateway.sendMessage(sessionId, unifiedMessage);
   } catch (err) {

@@ -17,6 +17,7 @@ import { ChatStreamFinalize } from '../../src/chat/manager/streamFinalize.js';
 import type { StreamFinalizeDeps } from '../../src/chat/manager/streamFinalize.js';
 import { applyBareSessionEscalation } from '../../src/chat/manager/bareSessionEscalation.js';
 import { TRANSIENT_AWAITING_APPROVAL } from '../../src/chat/services/ToolExecutionService.js';
+import { YIELD_FINISH_REASON } from '@modules/session/yield';
 import { getSessionSuspensionRegistry } from '../../src/chat/services/SessionSuspensionRegistry.js';
 import type { Message } from '@modules/session/types/message.js';
 import type { ChatSession } from '@modules/session/types/session.js';
@@ -386,6 +387,24 @@ describe('工具活动轮次的 turn/end 补写（外移自 finalize）', () => 
     });
     expect(capture.machineReasons).toContain('pause:等待审批');
     expect(capture.machineReasons.some((r) => r.startsWith('finish:'))).toBe(
+      false
+    );
+  });
+
+  it('2026-12-11：`yielded` 让出 turn ⇒ 仍回 idle，但理由如实（不再写「本轮完成」）', async () => {
+    const capture: Capture = { events: [], machineReasons: [] };
+    await runFinalize({
+      session: makeSession([STRONG_FIRST], {}, 'sess-turn-end-yield'),
+      assistant: makeAssistant('已交给子代理'),
+      deps: makeDeps(capture),
+      terminationReason: YIELD_FINISH_REASON,
+    });
+    // 目标态仍为 idle（子代理结算后自动续跑，不需要用户操作）
+    expect(capture.machineReasons).toContain(
+      'finish:本轮让出（等待子代理结算）'
+    );
+    expect(capture.machineReasons).not.toContain('finish:本轮完成');
+    expect(capture.machineReasons.some((r) => r.startsWith('pause:'))).toBe(
       false
     );
   });

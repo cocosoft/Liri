@@ -27,4 +27,22 @@ describe('mapTaorStopReasonToTermination', () => {
       mapTaorStopReasonToTermination('completed', 'awaiting_approval')
     ).toBe('awaiting_approval');
   });
+
+  it('2026-12-11：收敛相位优先于 stopReason（TAOR 的 onMaxIterations 置 max_turns）', () => {
+    // 骨架收敛也走 `onMaxIterations()` ⇒ TAOR stopReason='max_turns'
+    // 修复前会折叠成"轮次耗尽"（app 侧同日已修，TAOR 路径此前漏了）
+    for (const phase of [
+      'exploration_fatigue',
+      'explore_budget_exhausted',
+      'read_reexplore',
+    ] as const) {
+      expect(mapTaorStopReasonToTermination('max_turns', phase)).toBe(phase);
+    }
+  });
+
+  it('2026-12-11：`yielded` 让出不得记成 completed', () => {
+    expect(mapTaorStopReasonToTermination('completed', 'yielded')).toBe(
+      'yielded'
+    );
+  });
 });

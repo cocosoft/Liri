@@ -25,6 +25,9 @@ const PREVIOUSLY_UNDEFINED: TerminationReason[] = [
   'awaiting_approval',
   'no_tool_call',
   'io_loop',
+  // 2026-12-11：收敛细分与 yield 让出（新增原因码）
+  'read_reexplore',
+  'yielded',
 ];
 
 describe('P2-3 子代理终止文案穷尽', () => {
@@ -48,5 +51,19 @@ describe('P2-3 子代理终止文案穷尽', () => {
   test('completed 无错误文案；max_turns 携带实际上限', () => {
     expect(describeSubAgentTermination('completed', 10)).toBeUndefined();
     expect(describeSubAgentTermination('max_turns', 10)).toContain('10');
+  });
+
+  test('2026-12-11：三个收敛码有专门文案，不再透出下划线原始码', () => {
+    for (const reason of [
+      'exploration_fatigue',
+      'explore_budget_exhausted',
+      'read_reexplore',
+    ] as const) {
+      const text = describeSubAgentTermination(reason, 10) ?? '';
+      expect(text.startsWith('Converged:')).toBe(true);
+      // 兜底路径是 `reason.replace(/_/g,' ')`：既不说明"收敛"，也不给中文/可读语义
+      expect(text).not.toBe(reason.replace(/_/g, ' '));
+      expect(text).not.toContain('_');
+    }
   });
 });

@@ -1058,15 +1058,51 @@ export function describeSubAgentTermination(
   maxIterations: number,
   lastError?: string
 ): string | undefined {
-  if (reason === 'completed') return undefined;
-  if (reason === 'max_turns') {
-    return `Max turns (${maxIterations}) reached without completion`;
+  switch (reason) {
+    case 'completed':
+      return undefined;
+    case 'max_turns':
+      return `Max turns (${maxIterations}) reached without completion`;
+    case 'aborted':
+      return 'Execution aborted';
+    case 'budget_exhausted':
+      return 'Token budget exhausted without completion';
+    // 2026-12-11：三个**收敛**原因码自带文案。
+    // 骨架收敛已不再写 `lastError`（正文由 app 侧单一来源生成）⇒ 走兜底的
+    // `reason.replace(/_/g,' ')` 会把 `explore_budget_exhausted` 原样透给父代理，
+    // 变成"未完成 + 一串英文下划线码"。
+    case 'exploration_fatigue':
+      return 'Converged: repeated exploration without progress';
+    case 'explore_budget_exhausted':
+      return 'Converged: exploration budget exhausted';
+    case 'read_reexplore':
+      return 'Converged: the same resource was read repeatedly';
+    case 'error':
+    case 'reasoning_error':
+    case 'no_progress':
+    case 'circuit_breaker':
+    case 'environment_blocked':
+    case 'internal_error':
+    case 'loop_detected':
+    case 'timeout':
+    case 'compaction_failed':
+    case 'awaiting_approval':
+    case 'output_budget_exhausted':
+    case 'todo_unfinished':
+    case 'verifier_escalate':
+    case 'diminishing_returns':
+    case 'no_tool_call':
+    case 'io_loop':
+    case 'system_aborted':
+    case 'yielded':
+      return lastError ?? reason.replace(/_/g, ' ');
+    default: {
+      // 穷尽守卫：`TerminationReason` 新增成员而漏加 case 时**编译失败**
+      //（此前是 if 链 + 兜底，注释声称有 `never` 保护但实际没有）。
+      const _exhaustive: never = reason;
+      return lastError ?? String(_exhaustive);
+    }
   }
-  if (reason === 'aborted') return 'Execution aborted';
-  if (reason === 'budget_exhausted') {
-    return 'Token budget exhausted without completion';
-  }
-  return lastError ?? reason.replace(/_/g, ' ');
 }
 
 class SubAgentLoop extends ReActLoop<

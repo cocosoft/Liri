@@ -88,9 +88,11 @@
 
 ## §3 治理缺口（`gap` / `partial`）—— 如实登记，不粉饰
 
-> **执行契约链（EC）缺口（2026-12-01，S5 更新；2026-12-11 收敛）**：`gap` 1 条 —— A4。
-> `partial` 13 条 —— C1 / C2 / C3 / C4 / A1 / A2 / A3 / A5 / B1 / B2 / B3 / O2 / O4；
-> `verified` 4 条 —— B4 / O1 / O3 / O5（O3 由 `outputIntegrity` 的检测+归因与单测补齐）。
+> **执行契约链（EC）缺口（2026-12-01，S5 更新；2026-12-11 按注册表复核）**：`gap` **0 条**
+>（O3 已由 `outputIntegrity` 的检测+归因与单测补齐；原记「A4 为 gap」与注册表不符 —— A4 实为 `partial`）。
+> `partial` 14 条 —— C1 / C2 / C3 / C4 / A1 / A2 / A3 / A4 / A5 / B1 / B2 / B3 / O2 / O4；
+> `verified` 4 条 —— B4 / O1 / O3 / O5。
+> 口径：以 `invariant-registry.json` 为准（本段只做人读摘要；EC 18 条 = partial 14 + verified 4）。
 > C3 边界：快照与续跑复用已实现（开关 `APPROVAL_CALL_SUSPEND` 默认关），但严格等式门禁在真实会话多数 miss ⇒ 未到 verified。
 > S5 读数口径：`.trae/architecture/golden-readings-baseline.json`（四标本六读数，方向见 `scripts/lib/goldenReadings.ts`）。
 

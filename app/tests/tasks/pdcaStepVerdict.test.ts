@@ -124,7 +124,14 @@ function makeLoop(options: {
   sessionId: string;
   subTasks: Array<{ id: string; description: string }>;
   stepText: string;
-  /** 每步 runCollect 的终止原因（默认 'stop'；用于非收敛终止回归） */
+  /**
+   * 每步 runCollect 的终止原因（默认 `'completed'`；用于非收敛终止回归）。
+   *
+   * 2026-12-11 订正：这里原来默认 `'stop'` —— 那是 **finishReason** 的取值，不是
+   * `TerminationReason` 词表成员（真实链路 `mapTaorStopReasonToTermination` 只会产出
+   * `completed` / `max_turns` / …）。`isNonConvergedTermination` 改为从 `loopFacets`
+   * 派生后，未登记原因按**未收敛**处理（fail-closed），旧夹具会被判成"步骤未收敛"。
+   */
   terminationReason?: string;
   onRun?: () => void;
 }): PlanDrivenLoop {
@@ -135,7 +142,7 @@ function makeLoop(options: {
       return {
         totalTokens: 5,
         turnCount: 2,
-        terminationReason: options.terminationReason ?? 'stop',
+        terminationReason: options.terminationReason ?? 'completed',
       };
     },
     getLastAssistantText: () => options.stepText,

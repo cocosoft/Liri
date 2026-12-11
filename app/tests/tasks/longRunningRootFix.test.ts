@@ -165,6 +165,44 @@ describe('非收敛步骤不得记为完成（U-02）', () => {
     expect(isNonConvergedTermination(undefined)).toBe(false);
   });
 
+  /**
+   * 2026-12-11：判据改为从 `loopFacets` 派生（原来手工名单漏了收敛原因码与内部异常，
+   * 同类假完成再次复现）。本用例锁住"词汇扩充后不再漂移"这一根因修复。
+   */
+  it('收敛原因码 / 内部异常同属未收敛；paused 不算；未登记原因 fail-closed', () => {
+    // 2026-12-11 新增的三个收敛原因码（此前不在手工名单 ⇒ 会被记成完成）
+    for (const reason of [
+      'exploration_fatigue',
+      'explore_budget_exhausted',
+      'read_reexplore',
+    ]) {
+      expect(isNonConvergedTermination(reason)).toBe(true);
+    }
+    // 同类"没做完却曾被当完成"的失败/中止码
+    for (const reason of [
+      'internal_error',
+      'loop_detected',
+      'reasoning_error',
+      'no_progress',
+      'circuit_breaker',
+      'compaction_failed',
+      'system_aborted',
+    ]) {
+      expect(isNonConvergedTermination(reason)).toBe(true);
+    }
+    // paused 不是未收敛（审批 / 验证升级 / 环境阻塞 / 让出各有自己的通道）
+    for (const reason of [
+      'awaiting_approval',
+      'environment_blocked',
+      'verifier_escalate',
+      'yielded',
+    ]) {
+      expect(isNonConvergedTermination(reason)).toBe(false);
+    }
+    // 未登记原因 ⇒ unclassified（outcome=failed）⇒ fail-closed，不默认为成功（AR-3 同源）
+    expect(isNonConvergedTermination('brand_new_reason')).toBe(true);
+  });
+
   it('markStepFailed 保留 terminationReason + 片段证据（resume 扩容判定输入）', () => {
     const plan = taskOrchestrator.createPlan(
       '非收敛步骤',

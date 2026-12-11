@@ -49,7 +49,13 @@ function makeLoop(options: {
       options.prompts.push(input.messages[0]?.content ?? '');
       const text = options.stepTexts[call] ?? options.stepTexts.at(-1) ?? '';
       call += 1;
-      return { totalTokens: 5, turnCount: 2, terminationReason: 'stop' };
+      // 2026-12-11 订正：终止原因取 `TerminationReason` 词表成员（`'stop'` 是 finishReason
+      // 的取值，会被"未登记原因 ⇒ 未收敛"(fail-closed) 判成步骤失败，改变本用例语义）
+      return {
+        totalTokens: 5,
+        turnCount: 2,
+        terminationReason: 'completed',
+      };
     },
     getLastAssistantText: () => options.stepTexts[call - 1] ?? '',
   } as unknown as TAORLoop;

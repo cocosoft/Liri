@@ -72,6 +72,8 @@ import {
   ErrorSeverity,
   handleError,
 } from '@openliri/infra/error';
+// 2026-12-11：预期中断判据（单一事实源；与骨架/`handleError` 同一实现）
+import { isAbortReason } from '@openliri/infra/error/abortReason';
 import { getOutputGuardRegistry } from '@openliri/infra/security/outputGuardRegistry';
 import { SimpleMutex } from '@openliri/kernel';
 // PC-1（2026-10-07）：护栏命中 ⇒ 下发前端（消息级"已打码/已阻断"标注，不再静默改写）
@@ -794,8 +796,15 @@ export class ChatOrchestrator {
 
         options?.onProgress?.({ stage: 'completed', message: '处理完成' });
       } catch (sendErr) {
-        // 2026-12-11：失败路径的收尾理由如实（见 `machineFinishReason` 声明处）
-        machineFinishReason = 'sendMessage失败';
+        // 2026-12-11：收尾理由按**实际结果**区分（见 `machineFinishReason` 声明处）。
+        // **中止 ≠ 失败**：客户端断开 / 用户停止都经本 catch 收口，若一律记"失败"，
+        // 转移审计会把"已按请求停止"误报成"服务出错"（与流式侧同源口径）。
+        // 判据取**预期中断**单一事实源（`isAbortReason`），并叠加本轮取消源实际状态 ——
+        // 取消源已 abort 而底层抛出的不是 AbortError（如工具把中止折成普通错误）时同样算中止。
+        machineFinishReason =
+          turnAbort?.signal.aborted === true || isAbortReason(sendErr)
+            ? 'sendMessage已中止'
+            : 'sendMessage失败';
         await handleError(sendErr, {
           module: 'chat:ChatManager',
           action: 'sendMessage',

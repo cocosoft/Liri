@@ -7,6 +7,12 @@
  */
 
 import { TaskStatus } from '@openliri/kernel/taskStatus';
+// 2026-12-11（U-02 根因修复）：「未收敛」的判据取 loopFacets 的**结果语义**
+//（与 `loop_runs` 台账同一张表），不再在此手工维护原因清单。
+import {
+  facetForTerminationReason,
+  LOOP_OUTCOMES_NOT_CONVERGED,
+} from '@openliri/infra/system/loopFacets';
 
 /**
  * D4（2026-11-09）：**预算类**终止原因 —— 扩容续跑可救（多给一轮即可继续）。
@@ -54,53 +60,27 @@ export function shouldReRollExtendedStep(
 }
 
 /**
- * U-02（2026-10-19）：终止原因是否表示「预算耗尽但未收敛」。
+ * U-02（2026-10-19）：终止原因是否表示「未收敛」（步骤**不得**记为 completed）。
  *
- * 这类步骤**不得**记为 completed（否则 review 只审 completed 步骤、目标门也可能
- * 看到"步骤全过"而形成假完成）；应落 failed 并保留 terminationReason，
- * 供 resume 扩容续跑 / 目标级评估使用。
+ * 这类步骤应落 failed 并保留 terminationReason，供 review / 目标门 / resume 扩容续跑使用；
+ * 若记成 completed ⇒ review 只审 completed 步骤、目标门看到"步骤全过"⇒ 假完成播报。
+ *
+ * **2026-12-11 根因修复（改为从契约派生）**：本函数原是一份**手工原因清单**，历史上每漏
+ * 一个原因就复现一次假完成 —— `output_budget_exhausted`（D4）、`aborted`（真机
+ * `pdca_mw7sfwyf`）、`no_tool_call` / `io_loop`（P0-3）、`error`（真机 `pdca_mw8vmiy9`）
+ * 都是事后补进去的。2026-12-11 新增的收敛原因码（`exploration_fatigue` /
+ * `explore_budget_exhausted` / `read_reexplore`）与 `internal_error` / `loop_detected` 等
+ * 同样漏在清单外 ⇒ 改为直接查 `loopFacets` 的**结果语义**（与 `loop_runs` 台账同一张表）：
+ * failed / aborted / incomplete 一律"未收敛"；paused（审批 / 验证升级 / 环境阻塞 / 让出）
+ * 由各自通道处理，不算未收敛。
+ *
+ * 未登记原因 ⇒ `loopFacets` 落 unclassified（outcome=failed）⇒ 这里按**未收敛**处理，与
+ * `architecture-compliance.md` AR-3「检查器崩溃不得当通过」同源：不认识的原因不得默认"已完成"。
  */
-const NON_CONVERGED_TERMINATION_REASONS = new Set([
-  'max_turns',
-  'timeout',
-  'budget_exhausted',
-  /**
-   * D4（2026-11-09）：输出预算被推理耗尽（N-13，`finishReason=output_budget_exhausted`）。
-   *
-   * 此前该原因**不在本集合** ⇒ 步骤被记为 `completed`（假完成），review 只审 completed
-   * 步骤、目标门也可能看到"步骤全过"，而正文/文件内容其实没写完。与 `max_turns`
-   * 同属"预算耗尽但未收敛"，必须落 failed 交给扩容续跑 / 重试链。
-   */
-  'output_budget_exhausted',
-  /**
-   * 2026-11-08（真机 `pdca_mw7sfwyf`）：TAORLoop 的 `no_tool_call` 死循环检测 critical
-   * 会把 `stopReason` 置 `'aborted'`（模型连续多轮只回文本、不调工具）。此前该原因
-   * **不在本集合** ⇒ 步骤被记为 `completed`（假完成）⇒ Review 判 REJECT ⇒ retry ⇒
-   * 再次 aborted ⇒ 同一批步骤 4 轮反复"完成—拒绝"，最终 escalate/replan 也救不回来。
-   * 中止 ≠ 完成：必须落 failed，交给重试/升级链处理。
-   */
-  'aborted',
-  /**
-   * P0-3（2026-11-10）：循环守卫细分（`no_tool_call` / `io_loop`）与 `aborted` 同为"未收敛"。
-   *
-   * 语义不变（原两处守卫就落 `aborted` ⇒ failed），仅让失败原因可区分：
-   * 需求阶段实测 5 例中有 2 例自此可归因为"模型连续只回文本 / 文件 IO 反复读写"。
-   */
-  'no_tool_call',
-  'io_loop',
-  /**
-   * 2026-11-09（真机 `pdca_mw8vmiy9`）：TAORLoop 在**模型调用失败**（当日 DNS/网络中断，
-   * `getaddrinfo ENOTFOUND`）时以 `terminationReason='error'` 收尾（turns=1、tokens=0、43ms）。
-   * 此前该原因不在本集合 ⇒ 步骤记为 `completed`（假完成）⇒ Review 判 12/100 REJECT ⇒ retry ⇒
-   * 再次 error ⇒ 同一批步骤反复"完成—拒绝—重试"，任务最终 `failed` 且日志里全是"已完成"。
-   * 与 `aborted` 同理：**异常 ≠ 完成**，必须落 failed 交给重试/升级链处理。
-   */
-  'error',
-]);
-
 export function isNonConvergedTermination(reason?: string): boolean {
-  return (
-    typeof reason === 'string' && NON_CONVERGED_TERMINATION_REASONS.has(reason)
+  if (typeof reason !== 'string' || reason.length === 0) return false;
+  return LOOP_OUTCOMES_NOT_CONVERGED.has(
+    facetForTerminationReason(reason).outcome
   );
 }
 

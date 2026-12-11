@@ -264,7 +264,9 @@ describe('工具轮事件：acting_start 与 todo', () => {
 describe('工具轮收尾：长任务信号与异常', () => {
   it('长任务信号照常上抛（非等待审批）', async () => {
     script = {
-      terminationReason: 'end_turn',
+      // 2026-12-11 订正：终止原因须取 `TerminationReason` 词表成员（原夹具写的是
+      // finishReason 的值 `end_turn`，实现侧会按未登记原因判"失败语义"）。
+      terminationReason: 'completed',
       longTaskSignal: {
         isLongTask: true,
         pendingTodoCount: 3,

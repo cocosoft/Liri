@@ -42,6 +42,23 @@ export type LoopOutcome = (typeof LOOP_OUTCOMES)[number];
  */
 export const LOOP_OUTCOME_FAILED: LoopOutcome = 'failed';
 
+/**
+ * 「未达成目标」的结果语义集合（2026-12-11）。
+ *
+ * `success` 之外的四种里，`paused` **不算**未收敛 —— 审批挂起 / 验证升级 / 环境阻塞 /
+ * 让出 turn 各有自己的通道（等批准、等人修环境、等子代理结算），把它们计入"未收敛"
+ * 会让步骤重跑或误判失败。
+ *
+ * 其余三种（failed / aborted / incomplete）都意味着"这一轮没把目标做完"⇒ 步骤不得记为完成。
+ * 消费方（如 LRO 的 `isNonConvergedTermination`）应引用本集合，**不要**再手工维护一份
+ * 原因清单（历史上每漏一个原因就复现一次"假完成"）。
+ */
+export const LOOP_OUTCOMES_NOT_CONVERGED: ReadonlySet<LoopOutcome> = new Set([
+  'failed',
+  'aborted',
+  'incomplete',
+]);
+
 /** 一次循环结束的语义面（不新增数据库列，P1 只用于写入时派生与读取时解释） */
 export interface LoopFacet {
   outcome: LoopOutcome;

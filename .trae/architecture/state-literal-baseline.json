@@ -19,7 +19,6 @@
       "app/src/tasks/evolution/badcaseAttribution.ts",
       "app/src/tasks/LongRunningTaskOrchestrator.ts",
       "app/src/tasks/lro/failureRecovery.ts",
-      "app/src/tasks/lro/pureDecisions.ts",
       "app/src/tasks/lro/terminalHooks.ts",
       "app/src/tasks/plan/planPreviewSelection.ts",
       "app/src/tasks/PlanDrivenLoop.ts",
@@ -742,7 +741,6 @@
       "app/src/tasks/InProcessTeammateTask.ts",
       "app/src/tasks/LocalBashTask.ts",
       "app/src/tasks/lro/failureRecovery.ts",
-      "app/src/tasks/lro/pureDecisions.ts",
       "app/src/tasks/RemoteAgentTask.ts",
       "app/src/tasks/TaskAuditService.ts",
       "app/src/tasks/TaskReconciliationService.ts",
@@ -2498,8 +2496,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2026-12-11 终止原因词表从 ReActLoop.ts 纯搬迁到 terminationReason.ts（re-export 保持公开面），状态字面量随文件外移收编基线",
-  "generatedAt": "2026-12-11T01:04:23.792Z",
+  "reason": "2026-12-11 LRO 未收敛判据改由 loopFacets 派生：pureDecisions 移除手工原因清单，no_tool_call/io_loop 等字面量不再出现（棘轮只许缩小，锁定成果）",
+  "generatedAt": "2026-12-11T03:18:17.085Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

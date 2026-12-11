@@ -108,6 +108,21 @@ export class StreamingLlm {
 
   constructor(private readonly deps: StreamingLlmDeps) {}
 
+  /**
+   * run 级复位（宿主 `resetRunState()` 调用，2026-12-11）。
+   *
+   * 生产路径每条消息新建 loop 实例 ⇒ 这些字段天然从零起步；复用实例若保留：
+   * - `_llmRecovery` 的"压缩已尝试 / max_output 已翻倍"是**单次**守卫 ⇒ 新一段的同类错误
+   *   会被判成"已经试过、不再重试"，本可自动恢复的错误直接上抛；
+   * - `_activeToolRoundMessageId` 残留 ⇒ 新一段工具轮首个事件可能挂到**上一段**的消息 id；
+   * - `_lastRoundChunkStats` 残留 ⇒ N-13 的 `thinkingRatio` 用上一段的分片计数当分母。
+   */
+  resetRunState(): void {
+    this._llmRecovery.resetAll();
+    this._activeToolRoundMessageId = '';
+    this._lastRoundChunkStats = { text: 0, thinking: 0 };
+  }
+
   /** 非流式 LLM 调用（对齐旧类 _nonStreamingLlmRound）：tools 透传 + usage 上报 */
   async callLlmNonStreaming(): Promise<ChatResponse> {
     this.deps.getLoopState().llmCallCount++;

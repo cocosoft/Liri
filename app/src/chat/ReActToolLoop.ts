@@ -88,7 +88,9 @@ import {
   prepareToolResultsForContext,
   resolveToolParamNames,
 } from '@modules/tools';
-import { StreamingThinkScrubber } from '@openliri/service/streaming';
+import { captureMaxIterationsSummary } from './maxIterationsSummary';
+// 2026-12-11：run 级读数复位外移（守 R04-001 行数上限）
+import { resetRunLevelReadings } from './runLevelReset';
 import { stripBareExploration } from './services/bareExplorationStripper';
 import { extractTodoData } from './services/ChatHelper';
 // 2026-11-01：工具调用纠偏（同参数重复 / 跨轮重读已读文件）外移到 manager（守 R04-001 行数）
@@ -191,6 +193,9 @@ interface ReActToolLoopState {
    * 与 `consecutiveCompactNoEffect` 组合可区分"压不动**且**吃紧"与"低占用会话"。
    */
   lastCompactRatio?: number;
+  /** `beforeReasoning` 段写入的 run 级标记（复位见 `resetRunState()`） */
+  noEffectNoticeEmitted?: boolean;
+  lastPeriodicCheckpointTurn?: number;
 }
 
 export class ReActToolLoop extends ReActLoop<
@@ -1456,51 +1461,24 @@ export class ReActToolLoop extends ReActLoop<
    *  失败/超时不阻塞收尾（回退为 finalize 默认提示，CS03）。
    *  P2（2026-09-01）：不再因"无正文输出"跳过总结——模型 30 轮都在调工具时
    *  assistantMessage.content 为空，正是最需要交代的场景（否则用户只见停摆）；
-   *  总结指令要求结构化交代（已完成/剩余/最小续跑方案），满足"轮次超限应换省轮次方案继续"的期望。 */
+   *  总结指令要求结构化交代（已完成/剩余/最小续跑方案），满足"轮次超限应换省轮次方案继续"的期望。
+   *  2026-12-11：请求构造外移到 `./maxIterationsSummary`（守 R04-001 行数）。 */
   protected override async onMaxIterations(): Promise<void> {
     try {
-      // 局部数组注入总结指令，不污染 loopState.messages（用户后续对话上下文）
-      const summaryMessages = [
-        ...this.loopState.messages,
-        {
-          role: 'user',
-          content: renderFragment(
-            createFragment({
-              kind: 'system',
-              text:
-                '工具轮次已用尽，请只用文字总结（不要调用任何工具）：\n' +
-                '1) 已完成的工作；\n' +
-                '2) 未完成的工作；\n' +
-                '3) 若要继续，最少需要哪几步（≤3 步，避免再次超限）。',
-            })
-          ),
-          [FRAGMENT_KIND_FIELD]: 'system',
-        },
-      ] as unknown as ChatMessage[];
-      const response = await this.ctx.activeClient.sendMessage(
-        summaryMessages,
-        {
-          ...this.ctx.options,
-          tools: undefined, // 不带 tools：仅总结已完成工作，不再触发工具调用
-        }
-      );
-      let summary = response.content?.toString() ?? '';
-      // P0（2026-09-01）：非流式总结响应不经流式 Scrubber，模型会输出
-      // <think>/<response>/XML 标签 → 手动清洗后再作为 maxIterationsSummary
-      // 附加到 finalize 消息（此前实测 summary 直接带 <think> 泄露给用户）。
-      if (summary) {
-        const scrubber = new StreamingThinkScrubber();
-        summary =
-          scrubber.scrub({ content: summary, isComplete: false }).content +
-          scrubber.flush();
-        summary = summary.trim();
-      }
-      if (summary) this.loopState.maxIterationsSummary = summary;
-      logger.info('reactToolLoop:max_iterations_summary_generated', {
-        sessionId: this.ctx.session.id,
+      const summary = await captureMaxIterationsSummary({
+        messages: this.loopState.messages,
+        forceConvergeReason: this.getForceConvergeReason(),
         maxIterations: this.config.maxIterations,
-        summaryLength: summary.length,
+        sessionId: this.ctx.session.id,
+        send: (messages) =>
+          this.ctx.activeClient.sendMessage(messages, {
+            ...this.ctx.options,
+            tools: undefined, // 不带 tools：仅总结已完成工作，不再触发工具调用
+          }),
       });
+      // 2026-12-11：**无条件覆盖**——旧实现 `if (summary)` 在本次总结失败时保留上一次 run 的
+      // 总结（`resetRunState()` 又没清），复用实例会把旧总结当成本次收尾正文。
+      this.loopState.maxIterationsSummary = summary;
     } catch (err) {
       logger.warn('reactToolLoop:max_iterations_summary_failed', {
         sessionId: this.ctx.session.id,
@@ -1686,6 +1664,16 @@ export class ReActToolLoop extends ReActLoop<
    */
   protected override resetRunState(): void {
     super.resetRunState();
+    // 2026-12-11：run 级读数 / 观测队列全部归零（逐项残留后果见 `./runLevelReset` 头注）。
+    // 归零不等于丢弃 —— 同任务续跑的基线由 `_initToolTurnBudget()` 从 metadata 回填。
+    resetRunLevelReadings(this.loopState);
+    // 收敛 / 中期结论提示是"每个预算窗口一次"：窗口随 run 重建 ⇒ 标记也必须重建，
+    // 残留会让新一段**永不**获得软提示而被直接硬收尾（INV-EC-A5：先纠偏、后收尾）。
+    this.convergeSteeringPrompted = false;
+    this.midtermConclusionPrompted = false;
+    // 分层窗口压缩节流时间戳 / 上一轮 thinking 标记同属 run 级
+    this._lastLayerCompactAt = 0;
+    this._lastRoundHadThinking = false;
     Object.assign(this._incompleteRetries, INITIAL_INCOMPLETE_RETRIES);
     this.droppedToolCallsAtStop = 0;
     this._terminalSettled = false;
@@ -1708,6 +1696,12 @@ export class ReActToolLoop extends ReActLoop<
     this._evidenceBindingRetried = false;
     // R4（2026-12-08）：读取复用缓存随 run 归零（跨 run 不假定文件未变）
     this.readReuse.reset();
+    // 工具调用纠偏的"相邻两轮"签名与已读台账随 run 归零（残留会在新一段首轮误报重复）
+    this._toolCallCorrection.reset();
+    // 重读/重复产出守卫台账与 LLM 错误恢复的单次守卫同属 run 级（残留会让新一段
+    // 首轮即被判"反复读取"并强制收敛，或让可恢复错误直接上抛），见两处实现注释。
+    this.toolResultPostProcess.resetRunState();
+    this.streamingLlm.resetRunState();
   }
 
   /** A2（2026-09-05）：循环检测终止由 loopState.loopDetected 判别（供骨架访问器） */
@@ -1859,6 +1853,8 @@ export class ReActToolLoop extends ReActLoop<
       lastError: this.state.lastError,
       // 2026-12-10：强制收敛的归因（收尾文案据此区分"收敛"与"真·轮次耗尽"）
       forcedConvergeReason: this.getForceConvergeReason(),
+      // 2026-12-11（复查项 F）：同轮被压制的其它收敛原因并列上报（不再只进日志）
+      supersededConvergeReasons: this.getSupersededConvergeReasons(),
       droppedToolCallsAtStop: this.droppedToolCallsAtStop,
       maxTotalDurationMs: ReActToolLoop.MAX_TOTAL_DURATION_MS,
       assistantMessageContent: this.loopState.assistantMessage?.content as

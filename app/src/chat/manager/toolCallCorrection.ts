@@ -50,6 +50,19 @@ export class ToolCallCorrection {
 
   constructor(private readonly deps: ToolCallCorrectionDeps) {}
 
+  /**
+   * 每 run 复位（宿主 `resetRunState()` 调用）。
+   *
+   * `lastKeys` 的口径是"**相邻两轮**"，跨 run 比较毫无意义（上一段末尾 vs 本段首轮）
+   * ⇒ 不复位会误注入"你刚刚重复调用了与上一轮完全相同的工具"。
+   * 已读台账同理：生产路径每条消息新建实例（`createChatAgentLoop`）本就是空台账，
+   * 复用实例若保留上一段的 `notified`，会让本段该给的"已读过"锚定被静默抑制。
+   */
+  reset(): void {
+    this.lastKeys = null;
+    this.readAnchor.records = {};
+  }
+
   /** 每轮工具调用结束后调用一次 */
   evaluate(calls: readonly ToolCallLike[]): void {
     const currentKeys = calls.map(

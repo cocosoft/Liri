@@ -269,4 +269,152 @@ describe('ReActToolLoop 终止语义（二期 O2-1）', () => {
     await loop.flushTerminalSettlement();
     expect(finished).toBe(true);
   });
+
+  it('2026-12-11：run 级复位清掉 loopDetected / 压缩计数 / todo 队列 / 总结（防零轮收尾）', () => {
+    const { ctx } = makeCtx();
+    const loop = new ReActToolLoop(ctx, makeInput(), { maxIterations: 5 });
+    const inst = loop as unknown as {
+      loopState: {
+        loopDetected: unknown;
+        pendingTodos: unknown[];
+        consecutiveCompactNoEffect: number;
+        lastCompactRatio?: number;
+        hasExternalFetchActivity?: boolean;
+        maxIterationsSummary?: string;
+        toolTurnCount: number;
+        llmCallCount: number;
+        completedToolNames: string[];
+        totalCompletedToolCount: number;
+        completedToolCallIds: string[];
+        noEffectNoticeEmitted?: boolean;
+        lastPeriodicCheckpointTurn?: number;
+      };
+      convergeSteeringPrompted: boolean;
+      midtermConclusionPrompted: boolean;
+      _lastLayerCompactAt: number;
+      toolResultPostProcess: {
+        writtenFiles: Array<{ path: string; contentHead: string }>;
+        fileWriteLoopPrompted: boolean;
+        readReExploreCounts: Map<string, number>;
+        readReExploreLastSteerAt: Map<string, number>;
+        readReExploreArtifactBaseline: Map<string, number>;
+        readReExploreSteerCount: number;
+      };
+      streamingLlm: {
+        _activeToolRoundMessageId: string;
+        _lastRoundChunkStats: { text: number; thinking: number };
+        _llmRecovery: {
+          _maxOutputDoubled: boolean;
+          _compactAttempted: boolean;
+        };
+      };
+      resetRunState(): void;
+    };
+    inst.loopState.loopDetected = { detector: 'x', message: 'y' };
+    inst.loopState.pendingTodos = [{ title: 'stale' }];
+    inst.loopState.consecutiveCompactNoEffect = 3;
+    inst.loopState.lastCompactRatio = 0.95;
+    inst.loopState.hasExternalFetchActivity = true;
+    inst.loopState.maxIterationsSummary = 'OLD-SUMMARY';
+    // 2026-12-11（第二批）：run 级读数同样不得跨 run 残留
+    inst.loopState.toolTurnCount = 17;
+    inst.loopState.llmCallCount = 23;
+    inst.loopState.completedToolNames = ['file_read'];
+    inst.loopState.totalCompletedToolCount = 42;
+    inst.loopState.completedToolCallIds = ['call-stale'];
+    inst.loopState.noEffectNoticeEmitted = true;
+    inst.loopState.lastPeriodicCheckpointTurn = 15;
+    inst.convergeSteeringPrompted = true;
+    inst.midtermConclusionPrompted = true;
+    inst._lastLayerCompactAt = Date.now();
+    // 2026-12-11（第三批）：子模块的 run 级台账 / 单次守卫
+    inst.toolResultPostProcess.writtenFiles.push({
+      path: 'old.html',
+      contentHead: '<html>',
+    });
+    inst.toolResultPostProcess.fileWriteLoopPrompted = true;
+    inst.toolResultPostProcess.readReExploreCounts.set('file_read:a.ts', 6);
+    inst.toolResultPostProcess.readReExploreLastSteerAt.set(
+      'file_read:a.ts',
+      5
+    );
+    inst.toolResultPostProcess.readReExploreArtifactBaseline.set(
+      'file_read:a.ts',
+      2
+    );
+    inst.toolResultPostProcess.readReExploreSteerCount = 2;
+    inst.streamingLlm._activeToolRoundMessageId = 'msg-old';
+    inst.streamingLlm._lastRoundChunkStats = { text: 9, thinking: 3 };
+    inst.streamingLlm._llmRecovery._maxOutputDoubled = true;
+    inst.streamingLlm._llmRecovery._compactAttempted = true;
+
+    inst.resetRunState();
+
+    // 残留 `loopDetected` 会让 `reason()` 首轮直接返回空 ⇒ 零轮收尾（日志还显示轮次耗尽）
+    expect(inst.loopState.loopDetected).toBeNull();
+    expect(inst.loopState.pendingTodos).toEqual([]);
+    expect(inst.loopState.consecutiveCompactNoEffect).toBe(0);
+    expect(inst.loopState.lastCompactRatio).toBeUndefined();
+    expect(inst.loopState.hasExternalFetchActivity).toBeUndefined();
+    expect(inst.loopState.maxIterationsSummary).toBeUndefined();
+    // 残留 `toolTurnCount` ⇒ ① 新任务的 `toolTurnCount === 0` 清理判据失效；
+    // ② 与预算基线相加把"任务累计消耗"多算上一段。
+    expect(inst.loopState.toolTurnCount).toBe(0);
+    expect(inst.loopState.llmCallCount).toBe(0);
+    expect(inst.loopState.completedToolNames).toEqual([]);
+    expect(inst.loopState.totalCompletedToolCount).toBe(0);
+    expect(inst.loopState.completedToolCallIds).toEqual([]);
+    expect(inst.loopState.noEffectNoticeEmitted).toBe(false);
+    expect(inst.loopState.lastPeriodicCheckpointTurn).toBeUndefined();
+    // 残留 ⇒ 新一段永不获得软提示（直接硬收尾），旧草稿的节流时间戳还会压住压缩
+    expect(inst.convergeSteeringPrompted).toBe(false);
+    expect(inst.midtermConclusionPrompted).toBe(false);
+    expect(inst._lastLayerCompactAt).toBe(0);
+    // 残留 ⇒ 新一段**首轮**读到上一段已累计 ≥5 次的文件即被判"反复读取"并强制收敛
+    expect(inst.toolResultPostProcess.writtenFiles).toEqual([]);
+    expect(inst.toolResultPostProcess.fileWriteLoopPrompted).toBe(false);
+    expect(inst.toolResultPostProcess.readReExploreCounts.size).toBe(0);
+    expect(inst.toolResultPostProcess.readReExploreLastSteerAt.size).toBe(0);
+    expect(inst.toolResultPostProcess.readReExploreArtifactBaseline.size).toBe(
+      0
+    );
+    expect(inst.toolResultPostProcess.readReExploreSteerCount).toBe(0);
+    // 残留 ⇒ "压缩已尝试 / max_output 已翻倍"的单次守卫让可恢复错误直接上抛
+    expect(inst.streamingLlm._activeToolRoundMessageId).toBe('');
+    expect(inst.streamingLlm._lastRoundChunkStats).toEqual({
+      text: 0,
+      thinking: 0,
+    });
+    expect(inst.streamingLlm._llmRecovery._maxOutputDoubled).toBe(false);
+    expect(inst.streamingLlm._llmRecovery._compactAttempted).toBe(false);
+  });
+
+  it('2026-12-11：run 级复位清掉 abortSource —— 上一段系统中止不得污染下一次用户停止', () => {
+    const { ctx } = makeCtx();
+    const loop = new ReActToolLoop(ctx, makeInput(), { maxIterations: 5 });
+    const inst = loop as unknown as {
+      state: { abortSource?: 'user' | 'system' };
+      resetRunState(): void;
+    };
+    inst.state.abortSource = 'system';
+
+    inst.resetRunState();
+    expect(inst.state.abortSource).toBeUndefined();
+
+    // 用户主动停止（`abort()` 不写来源标记 ⇒ 缺省必须是 user）
+    loop.abort();
+    expect(loop.getTerminationReason()).toBe('aborted');
+  });
+
+  it('2026-12-11：构造期外部信号已中止 ⇒ 复位**不**抹掉 system 归因', () => {
+    const ac = new AbortController();
+    ac.abort(SYSTEM_ABORT_REASON);
+    const { ctx } = makeCtx({ abortSignal: ac.signal });
+    const loop = new ReActToolLoop(ctx, makeInput(), { maxIterations: 5 });
+    const inst = loop as unknown as { resetRunState(): void };
+
+    expect(loop.getTerminationReason()).toBe('system_aborted');
+    inst.resetRunState();
+    expect(loop.getTerminationReason()).toBe('system_aborted');
+  });
 });

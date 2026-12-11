@@ -187,6 +187,14 @@ export interface TAORLoopResult {
   turnCount: number;
   totalTokens: number;
   durationMs: number;
+  /**
+   * ⚠️ **粗粒度遗留值**（`StopHookReason`），仅供停止钩子/旧消费面使用。
+   *
+   * 强制收敛是把 `maxIterations` 收到当前轮 ⇒ 这里会是 `'max_turns'`，而真实原因
+   * （探索疲劳 / 探索预算 / 重复读取 …）只体现在下面的 `terminationReason`。
+   * **任何面向用户/诊断的判定都必须读 `terminationReason`**（`?? stopReason` 兜底即可），
+   * 直接读本字段会把"收敛"误报成"轮次耗尽"。
+   */
   stopReason: StopHookReason;
   /** E1①（2026-09-05，方案甲）：统一终止原因——供上层 markStepCompleted 透传落 PlanStep */
   terminationReason?: TerminationReason;

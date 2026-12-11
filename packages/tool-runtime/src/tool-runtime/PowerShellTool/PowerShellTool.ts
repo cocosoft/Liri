@@ -38,6 +38,8 @@ import {
   isSandboxWriteDeniedError,
   runPowerShellCommand,
 } from './powershellWindowsSandbox';
+// INV-EC-O3（2026-12-11）：输出内容完整性（编码损坏 / 截断）检测与归因（与 bash 同一实现）
+import { composeShellOutputWithIntegrity } from '../outputIntegrity';
 import {
   extractPowerShellStatementVerb,
   isReadOnlyArithmeticExpression,
@@ -1240,7 +1242,14 @@ export class PowerShellTool extends BaseTool {
         return buildSandboxWriteDeniedResult(stderr, Date.now() - startTime);
       }
 
-      const output = stdout + (stderr ? '\n[stderr]:\n' + stderr : '');
+      // INV-EC-O3（2026-12-11）：编码损坏（U+FFFD）必须归因，不得静默进模型上下文。
+      // 拼接形态由 `stderrPrefix` 保持原样（`\n[stderr]:\n`）；本工具无软截断 ⇒ 截断标记空。
+      const { output, integrity } = composeShellOutputWithIntegrity({
+        stdout,
+        stderr,
+        truncatedStreams: [],
+        stderrPrefix: '\n[stderr]:\n',
+      });
 
       // LRO-10（2026-10-26）：成功但完全无输出 ⇒ 结构化标记 + 提示（状态仍是成功）
       const emptyResult = isEmptyOutput(stdout, stderr);
@@ -1248,6 +1257,14 @@ export class PowerShellTool extends BaseTool {
         logger.info('powershell: empty_result', {
           sessionId: context?.sessionId,
           commandPreview: command.slice(0, 200),
+        });
+      }
+      if (integrity.encodingDamaged) {
+        logger.warn('powershell: output_encoding_damaged', {
+          sessionId: context?.sessionId,
+          commandPreview: command.slice(0, 200),
+          replacementCount: integrity.replacementCount,
+          damagedStreams: integrity.damagedStreams,
         });
       }
 
@@ -1264,7 +1281,17 @@ export class PowerShellTool extends BaseTool {
         executionTime: Date.now() - startTime,
         output: emptyResult ? EMPTY_OUTPUT_HINT : output,
         // LRO-10：空输出是**事实标记**，不是失败（前端/审计可据此区分"跑了但没信息"）
-        ...(emptyResult ? { metadata: { emptyResult: true } } : {}),
+        // INV-EC-O3：内容完整性同样落 metadata（命令跑完 ⇒ success 仍为 true，但坏过不得静默）
+        ...(emptyResult || integrity.encodingDamaged
+          ? {
+              metadata: {
+                ...(emptyResult ? { emptyResult: true } : {}),
+                ...(integrity.encodingDamaged
+                  ? { contentIntegrity: integrity }
+                  : {}),
+              },
+            }
+          : {}),
       });
     } catch (error: unknown) {
       onProgress?.({

@@ -550,11 +550,16 @@
       "id": "INV-EC-O3",
       "title": "工具结果内容完整性",
       "statement": "编码损坏（乱码 / 替换字符）与内容截断必须被检测并归因，不得以 ok 状态进入模型上下文。",
-      "sources": ["packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"],
-      "tests": [],
+      "sources": [
+        "packages/tool-runtime/src/tool-runtime/outputIntegrity.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
+        "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts",
+        "packages/tool-runtime/src/tool-runtime/bash/bashOutputTruncate.ts"
+      ],
+      "tests": ["app/tests/tools/outputIntegrity.test.ts"],
       "level": "unit",
-      "status": "gap",
-      "reopenWhen": "调整 shell 输出解码、结果后处理或新增读取类工具时；检测器落地需先定解码方案（GBK 依赖）与真实语料。",
+      "status": "verified",
+      "reopenWhen": "调整 shell 输出解码、结果后处理或新增读取类工具时；显式 GBK 解码（iconv 依赖）落地后，以真实语料替换 U+FFFD 单一判据。",
       "specs": [".trae/specs/context-contract.md"]
     },
     {

@@ -69,7 +69,9 @@ describe('LRO-10：两个 shell 工具接线（同一口径）', () => {
   it('BashTool 成功路径必须打标 + 换成提示（不改状态、不改失败语义）', () => {
     expect(BASH_TOOL_SRC).toContain('const emptyResult = isEmptyOutput(');
     expect(BASH_TOOL_SRC).toContain('EMPTY_OUTPUT_HINT : output');
-    expect(BASH_TOOL_SRC).toContain('metadata: { emptyResult: true }');
+    // 2026-12-11（INV-EC-O3）：`metadata` 现与内容完整性共用同一对象（编码损坏/截断要归因）
+    // ⇒ 断言"标记仍在"，不再要求字面量 `metadata: { emptyResult: true }` 的独占形态。
+    expect(BASH_TOOL_SRC).toContain('emptyResult ? { emptyResult: true } : {}');
     expect(BASH_TOOL_SRC).toContain("logger.info('bash: empty_result'");
     // 空输出不得被写成失败（否则会进熔断预算，语义错位）
     expect(BASH_TOOL_SRC).not.toContain(
@@ -80,7 +82,8 @@ describe('LRO-10：两个 shell 工具接线（同一口径）', () => {
   it('PowerShellTool 同型：同一纯函数 + 同一提示 + 同一标记', () => {
     expect(PWSH_TOOL_SRC).toContain('const emptyResult = isEmptyOutput(');
     expect(PWSH_TOOL_SRC).toContain('EMPTY_OUTPUT_HINT : output');
-    expect(PWSH_TOOL_SRC).toContain('metadata: { emptyResult: true }');
+    // 2026-12-11（INV-EC-O3）：同 BashTool —— metadata 与内容完整性共用对象，"标记仍在"即可
+    expect(PWSH_TOOL_SRC).toContain('emptyResult ? { emptyResult: true } : {}');
     expect(PWSH_TOOL_SRC).toContain("logger.info('powershell: empty_result'");
   });
 

@@ -148,7 +148,7 @@
 | INV-EC-B4 | 分层窗口与模型窗口不混算 | verified |
 | INV-EC-O1 | 模型可见即已落盘，工具参数不得落空对象 | verified |
 | INV-EC-O2 | 工具结果失败必须如实归因 | partial |
-| INV-EC-O3 | 工具结果内容完整性（乱码/截断须归因） | gap |
+| INV-EC-O3 | 工具结果内容完整性（乱码/截断须归因） | verified |
 | INV-EC-O4 | 用户可见运行状态与后端同源 | partial |
 | INV-EC-O5 | 每条不变量必须有可复查读数 | verified |
 

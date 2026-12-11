@@ -106,7 +106,10 @@ import {
 import {
   applyBashOutputSoftTruncate,
   BASH_EXEC_MAX_BUFFER_BYTES,
+  isBashOutputOverSoftLimit,
 } from './bashOutputTruncate';
+// INV-EC-O3（2026-12-11）：输出内容完整性（编码损坏 / 截断）检测与归因
+import { composeShellOutputWithIntegrity } from '../outputIntegrity';
 // G1-A（2026-09-26）：bash 执行的唯一收敛入口 —— 配置显式开启时在 Landlock 域内执行
 // （G1-C 的顾问性提示已随之收敛到该入口的"普通路径"分支内）
 import {
@@ -1547,10 +1550,20 @@ export class BashTool extends BaseTool {
     });
     // K-5 P1 二次软截断：即使 exec maxBuffer 没触发（Unicode 多字节/流式拆分），
     // 也在此按字节 slice 到 2MB + 末尾 20KB，避免 LLM 上下文和 ToolResultBudget 爆掉
+    // INV-EC-O3（2026-12-11）：截断与编码损坏都必须**归因**。截断判据取阈值模块的
+    // 同一实现（不在此复写阈值），编码损坏由 `composeShellOutputWithIntegrity` 检测
+    //（U+FFFD 替换字符 = 解码已损坏的硬指纹）。
+    const truncatedStreams: Array<'stdout' | 'stderr'> = [];
+    if (isBashOutputOverSoftLimit(rawStdout)) truncatedStreams.push('stdout');
+    if (isBashOutputOverSoftLimit(rawStderr)) truncatedStreams.push('stderr');
     const stdout = applyBashOutputSoftTruncate(rawStdout as string, 'stdout');
     const stderr = applyBashOutputSoftTruncate(rawStderr as string, 'stderr');
 
-    const output = stdout + (stderr ? '\n' + stderr : '');
+    const { output, integrity } = composeShellOutputWithIntegrity({
+      stdout,
+      stderr,
+      truncatedStreams,
+    });
     const executionTime = ToolUtils.calculateExecutionTime(startTime);
 
     // LRO-10（2026-10-26）：成功但完全无输出 ⇒ 结构化标记 + 提示（状态仍是成功）
@@ -1559,6 +1572,15 @@ export class BashTool extends BaseTool {
       logger.info('bash: empty_result', {
         sessionId: context?.sessionId,
         commandPreview: command.slice(0, 200),
+      });
+    }
+    if (integrity.encodingDamaged) {
+      // 归因留痕：真机排查时需要知道"哪条命令、坏在哪一段、坏了多少"
+      logger.warn('bash: output_encoding_damaged', {
+        sessionId: context?.sessionId,
+        commandPreview: command.slice(0, 200),
+        replacementCount: integrity.replacementCount,
+        damagedStreams: integrity.damagedStreams,
       });
     }
 
@@ -1578,8 +1600,21 @@ export class BashTool extends BaseTool {
         toolName: 'bash',
         executionId: ToolUtils.generateExecutionId('bash'),
         timestamp: Date.now(),
+        // INV-EC-O3：截断以工具结果既有结构化标记表达（与 GrepTool 同口径）
+        ...(integrity.truncated ? { truncated: true } : {}),
         // LRO-10：空输出是**事实标记**，不是失败（前端/审计可据此区分"跑了但没信息"）
-        ...(emptyResult ? { metadata: { emptyResult: true } } : {}),
+        // INV-EC-O3：内容完整性同样落 metadata（命令跑完 ⇒ success 仍为 true，
+        // 但"内容坏过/被截断"不得静默）
+        ...(emptyResult || integrity.encodingDamaged || integrity.truncated
+          ? {
+              metadata: {
+                ...(emptyResult ? { emptyResult: true } : {}),
+                ...(integrity.encodingDamaged || integrity.truncated
+                  ? { contentIntegrity: integrity }
+                  : {}),
+              },
+            }
+          : {}),
         newMessages: [
           {
             role: 'system',

@@ -63,6 +63,52 @@ export function looksLikeSerializedJson(text: string): boolean {
 /** T2-8 只读一致性观测：已告警过的会话（一次性，避免长程编排重复噪声） */
 const warnedNoParentExecution = new Set<string>();
 
+/**
+ * S3（2026-12-11）：终态回执上的**结构化终态**（持久化标记，前端据此重建"已结束"）。
+ *
+ * 状态词汇与检查点一致（`completed` / `failed` / `cancelled`）；`paused`（等审批）是暂停态，
+ * 既非完成也非失败，前端**不得**据此判定本轮已结束。
+ */
+export interface PdcaTerminalSnapshot {
+  status: 'completed' | 'failed' | 'cancelled' | 'paused';
+  stepCount?: number;
+  completedSteps?: number;
+  failedSteps?: number;
+}
+
+/**
+ * S3：终态快照的**唯一映射点**（导出仅供单测；调用方不得另写一份 if 链）。
+ *
+ * 口径与检查点一致：用户中止 ⇒ cancelled；预算耗尽 / 有未达成或阻断步骤 ⇒ failed；
+ * 等审批 ⇒ paused（非终态）；其余 ⇒ completed。
+ */
+export function buildPdcaTerminalSnapshot(input: {
+  paused?: boolean;
+  aborted?: boolean;
+  budgetExhausted?: boolean;
+  incomplete?: boolean;
+  stepCount?: number;
+  completedSteps?: number;
+  failedSteps?: number;
+}): PdcaTerminalSnapshot {
+  return {
+    status: input.paused
+      ? 'paused'
+      : input.aborted
+        ? 'cancelled'
+        : input.budgetExhausted || input.incomplete
+          ? 'failed'
+          : 'completed',
+    ...(input.stepCount !== undefined ? { stepCount: input.stepCount } : {}),
+    ...(input.completedSteps !== undefined
+      ? { completedSteps: input.completedSteps }
+      : {}),
+    ...(input.failedSteps !== undefined
+      ? { failedSteps: input.failedSteps }
+      : {}),
+  };
+}
+
 export interface PdcaLauncherDeps {
   /** 是否启用 PlanDrivenLoop */
   enablePlanDrivenLoop: boolean;
@@ -669,18 +715,30 @@ export class PdcaLauncher {
    *
    * 与 `_persistModeHint` / 步骤消息的区别：那些是任务分区消息（P0-4 默认从用户会话分离），
    * 而终态回执是用户需要看到的**结论**。写入失败不影响编排（CS03）。
+   *
+   * S3（2026-12-11）：同时把**结构化终态**写进该消息的 `metadata.pdcaTerminal`。
+   *
+   * 为什么不用 `assistant/pdca_workflow` 再写一条快照：该事件会被回放成一张可见卡片
+   * （`deriveConversationBlocks`）⇒ 同一会合出现"第二张任务卡"，正是本次要消除的现象。
+   * 终态回执本身已落盘（`messages.jsonl`），在它上面带结构化终态即可让前端重建"已结束"，
+   * 且不新增事件类型、不新增可见卡片（INV-EC-O4：用户可见状态可指向一条已落盘证据）。
    */
   private _persistTerminalNotice(
     sessionId: string,
     taskId: string,
-    text: string
+    text: string,
+    terminal?: PdcaTerminalSnapshot
   ): void {
     try {
       this.deps.persistMessage(
         sessionId,
         this.deps.messageService.createAssistantMessage(text, {
           sessionId,
-          metadata: { taskId, taskType: 'pdca-final' },
+          metadata: {
+            taskId,
+            taskType: 'pdca-final',
+            ...(terminal ? { pdcaTerminal: terminal } : {}),
+          },
         })
       );
     } catch (error) {
@@ -985,7 +1043,20 @@ export class PdcaLauncher {
               budgetExhausted,
               result,
             });
-            this._persistTerminalNotice(sessionId, taskId, terminalText);
+            this._persistTerminalNotice(
+              sessionId,
+              taskId,
+              terminalText,
+              buildPdcaTerminalSnapshot({
+                paused,
+                aborted,
+                budgetExhausted,
+                incomplete,
+                stepCount: result.stepCount,
+                completedSteps: result.completedSteps,
+                failedSteps: result.failedSteps,
+              })
+            );
             // P0-1（2026-11-10）：demand 分流到 PDL 快路径后不再经过 LRO 回执 ⇒
             // B3 的 `artifacts/<taskId>/delivery.md` 在此补写（同一实现，单一口径）
             this._persistPlanLoopDemandDelivery({
@@ -1034,7 +1105,9 @@ export class PdcaLauncher {
               total: 0,
               error: (e instanceof Error ? e.message : String(e)).slice(0, 160),
             });
-            this._persistTerminalNotice(sessionId, taskId, failedText);
+            this._persistTerminalNotice(sessionId, taskId, failedText, {
+              status: 'failed',
+            });
             // P0-1（2026-11-10）：demand 失败同样留交付回执（与 LRO 的 abort/failed 同口径）
             if (opts?.demand) {
               persistDemandDeliveryText({
@@ -1291,7 +1364,17 @@ export class PdcaLauncher {
                 unit: '阶段',
                 error: failedReason,
                 ...(details ? { details } : {}),
-              })
+              }),
+              {
+                status:
+                  s.phase === 'completed'
+                    ? 'completed'
+                    : s.phase === 'failed'
+                      ? 'failed'
+                      : 'paused',
+                stepCount: s.stages.length,
+                completedSteps: doneStages,
+              }
             );
           })
           .catch((e) => {
@@ -1312,7 +1395,8 @@ export class PdcaLauncher {
                   0,
                   160
                 ),
-              })
+              }),
+              { status: 'failed' }
             );
           });
       } catch {

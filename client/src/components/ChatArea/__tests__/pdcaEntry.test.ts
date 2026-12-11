@@ -152,4 +152,41 @@ describe("resolvePdcaEntry — 持久化终态回执收口（2026-12-11）", () 
       ]),
     ).toBeUndefined();
   });
+
+  /**
+   * S3（2026-12-11）：回执上的 `pdcaTerminal.status` 是终态的**结构化判据**。
+   * `paused`（等审批）后续会从同一 callSeq 续跑 ⇒ 不得据此判"本轮已结束"。
+   */
+  it("latestPdcaTerminalAt：paused 回执不算终态，completed 才算", () => {
+    expect(
+      latestPdcaTerminalAt([
+        {
+          timestamp: 10,
+          metadata: {
+            taskType: "pdca-final",
+            pdcaTerminal: { status: "paused" },
+          },
+        },
+      ]),
+    ).toBeUndefined();
+
+    expect(
+      latestPdcaTerminalAt([
+        {
+          timestamp: 10,
+          metadata: {
+            taskType: "pdca-final",
+            pdcaTerminal: { status: "paused" },
+          },
+        },
+        {
+          timestamp: 20,
+          metadata: {
+            taskType: "pdca-final",
+            pdcaTerminal: { status: "completed", completedSteps: 5 },
+          },
+        },
+      ]),
+    ).toBe(20);
+  });
 });

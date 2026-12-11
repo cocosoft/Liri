@@ -4,7 +4,7 @@
 > 结论前置：**缺陷早于拆包**（拆包 U-22/S1 为 2026-10-17，三条缺口分别成形于 2026-09-05 / 09-25），
 > 拆包只降低了缺陷的可发现性。本方案不重做拆包，只补三条从未被登记的契约。
 >
-> 状态：**S0 已登记（`389d8f966`）；S1 已实施（统一门，见 §S1 订正表）**；S3 / S2 待实施。
+> 状态：**S0 已登记（`389d8f966`）；S1 已实施（统一门）；S3 已实施（终态回执带结构化终态）**；S2 待实施。
 > 历史：S1 的请求幂等第一步由 `0cc7f7983` 先行落地，本方案在其上收敛为唯一门。
 
 ---
@@ -100,24 +100,29 @@
 **现状**：终态判定依赖内存事件；`0cc7f7983` 之后的 `955f37fd8` 已让「`pdca-final` 回执」参与收口。
 **剩余问题**：① 回执是**聊天消息**，若前端未加载到该消息（分页/旧会话被裁剪）仍不可判定；② `pdca_workflow` 快照只写 `status: 'started'`，从不写终态。
 
-**目标**：终态证据 = **事件日志里的一条持久化快照**。
+**目标**：终态证据 = **已落盘的结构化终态**（不是只活在内存事件里）。
 
-1. `PdcaLaunchCoordinator.persistPdcaSnapshot` 扩展为可写终态：
-   - 复用既有事件类型 `assistant/pdca_workflow`（载荷已含 `status`，**不新增事件类型**、不动 `knownEventTypes` 契约）；
-   - `launch()` 的终态分支（completed / partial / aborted / budget / failed）各写一条 `status` 终态快照，`message` 用终态回执首行（不复制正文）。
-2. 前端把「终态证据」抽象为一个来源函数（合并现有两处，CS01）：
+1. **实施口径订正（相对初稿）**：不再额外写一条 `assistant/pdca_workflow` 终态快照。
+   原因：该事件会被 `deriveConversationBlocks` 回放成**一张可见卡片** ⇒ 同一会合出现
+   "第二张任务卡"，正是本次要消除的现象。改为把结构化终态写在**已存在的终态回执消息**上：
+   - `PdcaLauncher._persistTerminalNotice(..., terminal?: PdcaTerminalSnapshot)`；
+   - 落盘字段：`metadata.pdcaTerminal = { status, stepCount?, completedSteps?, failedSteps? }`；
+   - 状态映射唯一入口 `buildPdcaTerminalSnapshot()`（用户中止 ⇒ `cancelled`；预算耗尽 /
+     有未达成或阻断步骤 ⇒ `failed`；等审批 ⇒ `paused`**非终态**；其余 ⇒ `completed`）。
+2. 前端把「终态证据」收敛为一个来源函数（CS01）：
    ```ts
    /** client/src/components/ChatArea/PdcaActivityStrip.tsx */
    export function latestPdcaTerminalAt(messages): number | undefined
-   // 认两种结构化标记：metadata.taskType === 'pdca-final'
-   //                  block.type === 'pdca_workflow' && pdcaWorkflowData.status ∈ {completed, failed}
+   // 认 metadata.taskType === 'pdca-final'；
+   // 有 metadata.pdcaTerminal 时以 status ∈ {completed, failed, cancelled} 为准（paused 不算）；
+   // 存量回执无 pdcaTerminal ⇒ 按终态处理（向后兼容）
    ```
-3. `resolvePdcaEntry` 继续用「较晚者胜」比较实时事件时间与终态证据时间（已实现，无需改判定逻辑）。
+3. `resolvePdcaEntry` 继续用「较晚者胜」比较实时事件时间与终态证据时间（无需改判定逻辑）。
 
-**判据（测试）**：
-- 终态快照晚于残留心跳 ⇒ `active=false`、`available=true`（已有用例，扩展覆盖 `pdca_workflow` 来源）；
-- 终态快照早于新事件 ⇒ 不压掉新一轮（已有用例）；
-- 后端：`persistPdcaSnapshot` 在终态分支写出的载荷 `status` 与 `formatPdcaTerminalNotice` 档位一致（新增用例）。
+**判据（测试，已落地）**：
+- `app/tests/chat/pdcaTerminalSnapshot.test.ts`：paused / cancelled / failed / completed 四档映射。
+- `client/.../__tests__/pdcaEntry.test.ts`：`paused` 回执不算终态、`completed` 算；终态晚于心跳收口。
+- 既有：终态回执早于新事件时不压掉新一轮。
 
 **验收**：`client` 定向 vitest + `bun run ci` + `bun run contract:golden`（读数只许不变差）。
 

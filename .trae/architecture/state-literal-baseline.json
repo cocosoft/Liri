@@ -244,6 +244,7 @@
     "cancelled": [
       "app/src/acp/AcpWebSocketServer.ts",
       "app/src/ai/providers/VolcengineProvider.ts",
+      "app/src/chat/launchers/PdcaLauncher.ts",
       "app/src/chat/streaming/AdvancedStreamingProcessor.ts",
       "app/src/cli/ink-cli.tsx",
       "app/src/commands/builtin/plan/Plan.ts",
@@ -265,6 +266,7 @@
       "app/src/workspace/WorkflowTemplateProvider.ts",
       "app/src/workspace/workflowTemplateRunner.ts",
       "client/src/components/ChatArea/GoalBar.tsx",
+      "client/src/components/ChatArea/PdcaActivityStrip.tsx",
       "client/src/components/ChatArea/StatusFloatBar.tsx",
       "client/src/components/ChatArea/WorkflowRunCard.tsx",
       "client/src/components/views/office/CalendarAddDialog.tsx",
@@ -1689,6 +1691,7 @@
       "packages/tool-session/src/tool-session/SendMessageTool/SendMessageTool.ts"
     ],
     "paused": [
+      "app/src/chat/launchers/PdcaLauncher.ts",
       "app/src/chat/models/types.ts",
       "app/src/chat/services/ChatHelper.ts",
       "app/src/chat/streaming/AdvancedStreamingProcessor.ts",
@@ -2496,8 +2499,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2026-12-11 LRO 未收敛判据改由 loopFacets 派生：pureDecisions 移除手工原因清单，no_tool_call/io_loop 等字面量不再出现（棘轮只许缩小，锁定成果）",
-  "generatedAt": "2026-12-11T03:18:17.085Z",
+  "reason": "S3 终态回执复用既有任务/目标状态词汇（completed/failed/cancelled/paused）：新增出现点为终态快照映射 buildPdcaTerminalSnapshot 与前端终态判据 latestPdcaTerminalAt；口径与 goal 机终态及检查点一致，见 .trae/specs/pdca-orchestration-contract-convergence.md §S3",
+  "generatedAt": "2026-12-11T07:10:17.141Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

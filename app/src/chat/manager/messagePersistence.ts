@@ -236,7 +236,49 @@ function toStoredSessionStatus(state: DataSessionStatus): SessionStatus {
   }
 }
 
+/** 字符串摘要（djb2）：只用于判断"载荷是否变化"，不参与任何业务判定 */
+function hashText(text: string): number {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i++) {
+    hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
+  }
+  return hash;
+}
+
+/**
+ * 2026-12-11：落盘载荷签名（导出仅供单测）。
+ *
+ * 覆盖"正文 / blocks 类型序列 / metadata 键 / finishReason"——任一变化都视为**新载荷**，
+ * 仍需追加（保留补写 metadata 的既有语义）；刻意**不含** `lastEventSeq`：
+ * 该字段由本入口在写入过程中盖章，纳入会比对自己生成的差异，使幂等判定失效。
+ */
+export function messagePersistSignature(message: Message): string {
+  const content = message.content;
+  const contentSig =
+    typeof content === 'string'
+      ? `${content.length}:${hashText(content)}`
+      : `json:${JSON.stringify(content ?? null).length}:${hashText(
+          JSON.stringify(content ?? null)
+        )}`;
+  const blockSig = (message.blocks ?? [])
+    .map((block) => (block as { type?: string }).type ?? '')
+    .join(',');
+  const metaKeys = Object.keys(message.metadata ?? {})
+    .sort()
+    .join(',');
+  return `${contentSig}|${blockSig}|${metaKeys}|${message.finishReason ?? ''}`;
+}
+
 export class ChatMessagePersistence {
+  /**
+   * 2026-12-11：本进程已落盘消息的**载荷签名**（`sessionId → (messageId → signature)`）。
+   *
+   * 只用于"同一载荷不重复追加"；进程重启后清空（重启后的重写按原路径追加，
+   * 避免误跳过真正的更新）。
+   */
+  private readonly persistedSignatures: Map<string, Map<string, string>> =
+    new Map();
+
   /**
    * P0-3（2026-10-04，D-238 第 1 条）：持久化侧**单轮聚合**窗口（按会话累计工具结果载荷字符）。
    * 用户消息落盘 = 新用户轮 ⇒ 归零；由 `shrinkToolResultMessageForPersistence` 在累计超
@@ -249,9 +291,22 @@ export class ChatMessagePersistence {
   async addAndPersistMessage(
     sessionId: string,
     message: Message,
-    options?: { throwOnError?: boolean }
+    options?: { throwOnError?: boolean; forceRepersist?: boolean }
   ): Promise<void> {
     const deps = this.deps;
+    // 2026-12-11（真机同 id 三行）：**磁盘写入幂等闸门**。
+    // 内存侧按 id 收敛（下方 `session.messages.find`），磁盘却是追加写 —— 同一轮里
+    // `StreamPipeline` / `streamMessageFlow` / `streamFinalize` 各调一次 ⇒ messages.jsonl
+    // 出现同 id、同时间戳、同正文的多行（`session_mxitw1z40a7eaab3f7` 实测 3 行）。
+    // 判据：**本次进程写过的同一 id + 同一载荷签名**才跳过；载荷真的变了（补 metadata /
+    // 补 blocks）仍按旧路径追加，避免"跳过更新导致磁盘丢内容"。
+    const signatures = this.persistedSignatures.get(sessionId) ?? new Map();
+    this.persistedSignatures.set(sessionId, signatures);
+    const signature = messagePersistSignature(message);
+    const previous = signatures.get(message.id);
+    const alreadyPersisted = !options?.forceRepersist && previous === signature;
+    // 先登记再 await：并发（同一 tick 内多路调用）也不会重复追加
+    signatures.set(message.id, signature);
     // P1 修复（2026-08-15）：空正文消息告警；2026-08-20 升级为拦截（QQ 空响应事故）：
     // DeepSeek 对"历史含空 assistant 消息/连续多条 assistant"会直接返回空响应
     // （chunkCount=0, finishReason=stop）。若空 assistant 再落盘，污染逐轮累积，
@@ -379,10 +434,15 @@ export class ChatMessagePersistence {
       try {
         // BUG-H（2026-08-26）：透传 throwOnError——persistChatMessage 底层
         // 空 catch 已修复为可上抛，此处才能真正感知落盘失败
-        await persistChatMessage(deps.sessionGateway, sessionId, message, {
-          throwOnError: options?.throwOnError,
-        });
+        // 2026-12-11：已落过盘则**不再追加**（幂等闸门，见方法头注释）
+        if (!alreadyPersisted) {
+          await persistChatMessage(deps.sessionGateway, sessionId, message, {
+            throwOnError: options?.throwOnError,
+          });
+        }
       } catch (e) {
+        // 写入失败 ⇒ 撤销登记，允许后续重试（不得把"没写成功"记成"已写"）
+        signatures.delete(message.id);
         // 问题二-1（2026-08-26）：调用方要求落盘强一致时（如用户回答），
         // 失败必须上抛 → HTTP 层返回失败，前端可感知并重试；否则维持吞错降级
         if (options?.throwOnError) throw e;

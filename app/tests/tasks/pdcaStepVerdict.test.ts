@@ -332,4 +332,119 @@ describe('PDL 非收敛终止（假完成防护·2026-11-27）', () => {
       expect(result.stepResults[0]?.output ?? '').not.toContain('完成');
     });
   });
+
+  /**
+   * 2026-12-11：`isNonConvergedTermination` 改为从 `loopFacets` 派生后，收敛原因码与
+   * 内部异常不再漏网。此用例锁住"PDL 层可观测的后果"（不只看纯函数返回值）。
+   */
+  it('收敛原因码（explore_budget_exhausted）即便自报 step_done 也不得计完成', async () => {
+    await withIsolatedDataDir(async () => {
+      const pdl = makeLoop({
+        sessionId: 's-nonconverged-explore-budget',
+        subTasks: [
+          { id: 'step-1', description: '步骤A' },
+          { id: 'step-2', description: '步骤B' },
+        ],
+        stepText: '我已收集足够信息。\n[STEP_STATUS: step_done]',
+        terminationReason: 'explore_budget_exhausted',
+      });
+
+      const result = await pdl.run(
+        '这是一个足够长的复杂任务描述，用于强制走分解路径而不是快速路径'
+      );
+
+      expect(result.completedSteps).toBe(0);
+      expect(result.failedSteps).toBe(2);
+      expect(result.stepResults[0]?.error).toContain(
+        '[NON_CONVERGED:explore_budget_exhausted]'
+      );
+      expect(result.summary).not.toContain('执行完成');
+    });
+  });
+
+  it('内部异常（internal_error）同样不得计完成', async () => {
+    await withIsolatedDataDir(async () => {
+      const pdl = makeLoop({
+        sessionId: 's-nonconverged-internal-error',
+        subTasks: [
+          { id: 'step-1', description: '步骤A' },
+          { id: 'step-2', description: '步骤B' },
+        ],
+        stepText: '看起来写完了。\n[STEP_STATUS: step_done]',
+        terminationReason: 'internal_error',
+      });
+
+      const result = await pdl.run(
+        '这是一个足够长的复杂任务描述，用于强制走分解路径而不是快速路径'
+      );
+
+      expect(result.completedSteps).toBe(0);
+      expect(result.stepResults[0]?.error).toContain(
+        '[NON_CONVERGED:internal_error]'
+      );
+      expect(result.summary).not.toContain('执行完成');
+    });
+  });
+});
+
+/**
+ * 2026-12-11：`step_unverified` 的口径**落地**。
+ *
+ * `stepVerdict` 的注释一直写着"记 completed 但不计入执行完成播报"，但汇总侧从未实现
+ * ⇒ 模型忘写 `[STEP_STATUS]`（常见形态）时，全部步骤被算进"全部达成"，仍播报
+ * 「任务分解执行完成：N/N 步骤成功」。本用例锁住"兼容 completed + 禁播完成 + 如实标注"三件套。
+ */
+describe('未提供结论标记的步骤（step_unverified 口径落地）', () => {
+  it('无标记 ⇒ 仍记 completed（不追溯改红），但汇总不说"执行完成"且标注未证实条数', async () => {
+    await withIsolatedDataDir(async () => {
+      const pdl = makeLoop({
+        sessionId: 's-unverified-steps',
+        subTasks: [
+          { id: 'step-1', description: '步骤A' },
+          { id: 'step-2', description: '步骤B' },
+        ],
+        // 无 `[STEP_STATUS]` 标记（模型忘写结论标记）
+        stepText: '报告已生成，文件在 output/ 下。',
+        terminationReason: 'completed',
+      });
+
+      const result = await pdl.run(
+        '这是一个足够长的复杂任务描述，用于强制走分解路径而不是快速路径'
+      );
+
+      // 向后兼容：步骤仍为 completed（不把存量计划全部变红）
+      expect(result.completedSteps).toBe(2);
+      expect(result.failedSteps).toBe(0);
+      expect(result.stepResults.every((s) => s.state === 'completed')).toBe(
+        true
+      );
+      // 但"未证实达成"必须显式计数，且不得播报"执行完成"
+      expect(result.unverifiedSteps).toBe(2);
+      expect(result.summary).not.toContain('执行完成');
+      expect(result.summary).toContain('执行结束');
+      expect(result.summary).toContain('未提供结论标记');
+      expect(result.summary).toContain('未证实达成');
+    });
+  });
+
+  it('全部显式 step_done ⇒ 仍可播报"执行完成"（不误伤）', async () => {
+    await withIsolatedDataDir(async () => {
+      const pdl = makeLoop({
+        sessionId: 's-verified-steps',
+        subTasks: [
+          { id: 'step-1', description: '步骤A' },
+          { id: 'step-2', description: '步骤B' },
+        ],
+        stepText: '已完成并校验。\n[STEP_STATUS: step_done]',
+        terminationReason: 'completed',
+      });
+
+      const result = await pdl.run(
+        '这是一个足够长的复杂任务描述，用于强制走分解路径而不是快速路径'
+      );
+
+      expect(result.unverifiedSteps).toBeUndefined();
+      expect(result.summary).toContain('任务分解执行完成');
+    });
+  });
 });

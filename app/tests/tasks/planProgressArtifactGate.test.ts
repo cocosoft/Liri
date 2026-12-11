@@ -124,6 +124,35 @@ describe('LRO-12：0 产物 ⇒ 进度不得报完成', () => {
     expect(p.artifactGated).toBe(false);
   });
 
+  /**
+   * 2026-12-11：`step_unverified`（完成但**没有结论标记**）必须可数。
+   *
+   * 它与产物门是两个维度：产物门管"有没有产出"，本字段管"有没有被证实达成"
+   * （模型忘写 `[STEP_STATUS]` 是常见形态）。播报层据此不得宣布"执行完成"。
+   */
+  it('未证实达成（unverified）单独计数；重跑后带结论标记即清除', () => {
+    const plan = planWithSteps(2);
+    const step0 = planOf(plan.id).steps[0]!;
+    const step1 = planOf(plan.id).steps[1]!;
+
+    orchestrator.markStepCompleted(step0.id, '步骤1', { unverified: true });
+    orchestrator.markStepCompleted(step1.id, '步骤2', {
+      unverified: true,
+      artifacts: ['out/b.txt'],
+    });
+
+    const p = progressOf(plan.id);
+    expect(p.completed).toBe(2);
+    expect(p.unverified).toBe(2);
+    // 未证实不是"失败"：failed 仍为 0（历史计划不因此变红）
+    expect(p.failed).toBe(0);
+
+    // 重跑并带结论标记 ⇒ 旧的未证实标记被清除（以本次完成口径为准）
+    orchestrator.markStepRunning(step0.id);
+    orchestrator.markStepCompleted(step0.id, '步骤1（已证实）');
+    expect(progressOf(plan.id).unverified).toBe(1);
+  });
+
   it('台账去重：同一步重复登记同一路径只计一次', () => {
     const plan = planWithSteps(1);
     complete(plan.id, 0, ['same.txt', 'same.txt']);

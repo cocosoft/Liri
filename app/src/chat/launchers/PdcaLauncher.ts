@@ -503,6 +503,9 @@ export class PdcaLauncher {
         progress.failed === 0 &&
         progress.cancelled === 0 &&
         progress.completed === total &&
+        // 2026-12-11：步骤打勾但**没有结论标记**（未证实达成）同样不得宣布完成 ——
+        // 模型忘写 `[STEP_STATUS]` 是常见形态，旧口径会把"没证实"当"已完成"。
+        (progress.unverified ?? 0) === 0 &&
         !progress.artifactGated;
       const bucket = isDone
         ? 4
@@ -563,9 +566,14 @@ export class PdcaLauncher {
         const gatedNote = progress.artifactGated
           ? '（本任务尚未产出任何产物，进度不计）'
           : '';
+        // 2026-12-11：未提供结论标记的步骤（未证实达成）—— 不阻断进度，但不得宣称完成
+        const unverifiedNote =
+          (progress.unverified ?? 0) > 0
+            ? `，${progress.unverified} 步未证实达成（未提供结论标记）`
+            : '';
         const summary = isDone
           ? `PDCA 执行完成：${progress.completed}/${total} 步${failedNote}`
-          : `⚠️ PDCA 未完全达成：${progress.completed}/${total} 步达成${failedNote}${skippedNote}（进度 ${pct}%）${gatedNote}`;
+          : `⚠️ PDCA 未完全达成：${progress.completed}/${total} 步达成${failedNote}${skippedNote}${unverifiedNote}（进度 ${pct}%）${gatedNote}`;
         // P2-3（2026-11-28，真机 `session_mwz477wj251057474e`）：计划终态按结果回写会话状态 ——
         // 否则上一轮熔断留下的 `error` 徽标会永久挂住（该轮 PDCA 3/3 完成，会话仍显示 error）。
         // 中间进度（未终态）返回 undefined ⇒ 不带该字段 ⇒ 不改状态。

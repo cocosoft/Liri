@@ -111,12 +111,19 @@ export const LOOP_FACET_BY_TERMINATION_REASON: Readonly<
     needsHuman: false,
     bucket: 'loop_error',
   },
-  // ReActLoop.ts:1630 —— 重复轮次硬熔断（纠偏额度已用完）
+  // ReActLoop.ts:1685-1717 —— 重复轮次硬熔断（纠偏额度已用完）
+  //
+  // 2026-12-11（C3 口径统一）：**主动熔断不是失败**。产出点明确「主动停下以免空转」、
+  // 不 yield error 事件、收尾文案给出三条出路（指文件 / 换问法 / 换排查方式）；
+  // 会话状态自 2026-11-25 真机复盘起已是 `paused`（可续）。此前本表记 `failed` + `loop_error`
+  // ⇒ `decideTurnEnd` 判 `turn/end=error`、看板计失败，与 paused 徽标自相矛盾。
+  // 与 `exploration_fatigue` 同族（守卫主动收尾）⇒ 同档 `incomplete` + `loop_converged`。
+  // 注：Goal 的"无进展计数"走 `mapTerminationToGoalReason`（按原因码），不读本表 ⇒ 不受影响。
   no_progress: {
-    outcome: 'failed',
-    resumable: false,
+    outcome: 'incomplete',
+    resumable: true,
     needsHuman: false,
-    bucket: 'loop_error',
+    bucket: 'loop_converged',
   },
   // ReActLoop.ts:1738 —— 探索疲劳后强制收敛：交付已有摘要即止，属未完成而非失败
   exploration_fatigue: {

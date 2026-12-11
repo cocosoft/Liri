@@ -126,12 +126,17 @@ export async function endTurn(
 
 /**
  * 「未完成但可续」的终止原因 ⇒ `stop`（2026-12-11 用户裁定，方案 A）：
- * 轮次上限与环境阻塞都已有可见提示（`terminationNotice`），回合本身是正常收尾，
+ * 轮次上限、环境阻塞、无进展熔断都已有可见提示（`terminationNotice`），回合本身是正常收尾，
  * 不应再以 `tool_use`（仍在等工具）或 `error`（失败）表达。
+ *
+ * `no_progress`（C3 口径统一，2026-12-11）：facet 已改 `incomplete + resumable`（见
+ * `loopFacets` 同名条目），此处显式列出而不依赖 `stopReason` 兜底 —— 各写入点传的
+ * `stopReason` 不统一，兜底分支会把 `length` 之类判成 `error`，口径会再次裂开。
  */
 const RESUMABLE_INCOMPLETE_TURN_REASONS: ReadonlySet<string> = new Set([
   'max_turns',
   'environment_blocked',
+  'no_progress',
 ]);
 
 /**
@@ -145,8 +150,8 @@ const RESUMABLE_INCOMPLETE_TURN_REASONS: ReadonlySet<string> = new Set([
  * 1. `awaiting_approval` ⇒ `tool_use`（调用级挂起，不是失败）；
  * 2. 中止 facet（`aborted` / `system_aborted` …）⇒ `canceled`；
  * 3. 强制收敛（`CONVERGED_TURN_REASONS`）⇒ `stop`（主动收尾且已交付总结，可续）；
- * 4. 失败 facet（`reasoning_error` / `no_progress` / `circuit_breaker` …）⇒ `error`；
- * 5. 其余带原因的未完成（`max_turns` / `environment_blocked` …）⇒ `stop`（可续收尾）；
+ * 4. 失败 facet（`reasoning_error` / `circuit_breaker` …）⇒ `error`；
+ * 5. 其余带原因的未完成（`max_turns` / `environment_blocked` / `no_progress` …）⇒ `stop`（可续收尾）；
  * 6. 无终止原因 ⇒ 看 `stopReason`：正常/缺省 ⇒ 有最终工具调用 `tool_use`、否则 `stop`；
  *    `aborted` ⇒ `canceled`；其余（`length` 等）⇒ `error`。
  */

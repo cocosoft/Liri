@@ -62,4 +62,23 @@ describe('finishReason 双路径同口径', () => {
     expect(streamOf(undefined, false)).toBe('stop');
     expect(resolveTurnFinishReason(undefined, undefined)).toBe('stop');
   });
+
+  // 2026-12-11 方案 A（用户裁定）：失败族 ⇒ error；未完成可续 ⇒ stop
+  it('失败族（reasoning_error / no_progress / circuit_breaker）⇒ error', () => {
+    for (const reason of [
+      'reasoning_error',
+      'no_progress',
+      'circuit_breaker',
+    ]) {
+      expect(streamOf(reason)).toBe('error');
+      expect(resolveTurnFinishReason(undefined, reason)).toBe('error');
+    }
+  });
+
+  it('未完成可续（max_turns / environment_blocked）⇒ stop', () => {
+    for (const reason of ['max_turns', 'environment_blocked']) {
+      expect(streamOf(reason)).toBe('stop');
+      expect(resolveTurnFinishReason(undefined, reason)).toBe('stop');
+    }
+  });
 });

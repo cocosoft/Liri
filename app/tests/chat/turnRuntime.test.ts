@@ -103,7 +103,8 @@ describe('turnRuntime', () => {
     );
     // 无原始原因时仍按粗粒度 stopReason 兜底
     expect(resolveTurnFinishReason('aborted')).toBe('canceled');
-    expect(resolveTurnFinishReason('max_turns', 'max_turns')).toBe('error');
+    // 方案 A（2026-12-11）：轮次上限属「未完成但可续」⇒ stop（原口径为 error）
+    expect(resolveTurnFinishReason('max_turns', 'max_turns')).toBe('stop');
     expect(
       resolveTurnFinishReason('budget_exhausted', 'budget_exhausted')
     ).toBe('error');
@@ -123,7 +124,7 @@ describe('turnRuntime', () => {
       // TAOR 的 onMaxIterations() 会把 stopReason 置成 max_turns
       expect(resolveTurnFinishReason('max_turns', reason)).toBe('stop');
     }
-    // 真·轮次上限仍按 error（既有口径不变）
-    expect(resolveTurnFinishReason('max_turns', 'max_turns')).toBe('error');
+    // 方案 A（2026-12-11）：真·轮次上限同样属「未完成但可续」⇒ stop（原口径为 error）
+    expect(resolveTurnFinishReason('max_turns', 'max_turns')).toBe('stop');
   });
 });

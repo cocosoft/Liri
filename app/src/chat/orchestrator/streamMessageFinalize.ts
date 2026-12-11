@@ -29,6 +29,8 @@ import { releaseStreamOwnership } from './streamMessageOwnership.js';
 import { savePlainTextCheckpoint } from './plainTextCheckpointSave.js';
 // 2026-11-24（批次 2）：兜底补写前查跨层单写者登记（与 ChatEventLogStore 共用）
 import { hasTurnEnded, markTurnEnded } from '../turnEndRegistry';
+// P2-S1（2026-12-11）：中止补齐也不裸写终态词，统一走收尾唯一判定点
+import { TURN_STOP_REASONS, decideTurnEnd } from '../services/turnRuntime';
 import type {
   EmitFailureTrace,
   StreamAppendResult,
@@ -127,7 +129,9 @@ export async function finalizeStreamFlow(
       sessionId: session.id,
       data: {
         turn,
-        finishReason: 'canceled',
+        // P2-S1（2026-12-11）：事实是"本轮被提前关闭"（生成器被消费方关掉/异常穿透）⇒
+        // 走唯一判定点得出终态词，不再在此处裸写 `canceled`（第 5 个判定种子）。
+        finishReason: decideTurnEnd({ stopReason: TURN_STOP_REASONS.aborted }),
       },
     });
     /**

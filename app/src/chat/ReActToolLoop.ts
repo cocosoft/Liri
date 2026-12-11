@@ -75,7 +75,6 @@ import type { GateTier } from './services/DecisionGate';
 // U-22/S1（2026-10-17）：提问/等待/结算链路外移（行为等价搬迁）
 // S4（2026-12-11）：挂起点（`yield* suspendForQuestion`）随 `act()` 外移 `./toolActRound`。
 import {
-  emitSuspensionSettled,
   registerInteraction,
   type AgentInteractionDeps,
 } from './agentInteraction';
@@ -873,14 +872,6 @@ export class ReActToolLoop extends ReActLoop<
       persistQuestion: (data) =>
         this.streamingLlm.appendStreamEvent('assistant/question', data),
     };
-  } /**
-   * 落盘挂起结算标记（U-22/S1 外移；实现在 `./agentInteraction`）。
-   */
-  private async _emitSuspensionSettled(
-    questionId: string,
-    content: string
-  ): Promise<void> {
-    return emitSuspensionSettled(questionId, content, this.interactionDeps());
   }
 
   /** 供调用点读取最终消息（A2 runCollect 取 return 值即达）。

@@ -39,8 +39,21 @@ const DIRECT_PERSIST_CALLS = [
   'persistChatMessage(',
 ];
 
+/**
+ * S0 棘轮覆盖文件：`LOOP_BODY_FILES` + S4（2026-12-11）外移的尝试循环主体
+ * （它原属 `streamMessageFlow.ts` 的循环体，不得因搬家而脱离本棘轮）+ S4 外移的工具轮
+ * 执行主体（原属 `ReActToolLoop.ts#act()`，同上）+ 推理轮主体（原属 `ReActToolLoop.ts#reason()`，
+ * 2026-12-12 自检补口：它承载每轮 assistant 消息更新与投影，是最该被锁的一处）。
+ */
+const NO_DIRECT_PERSIST_FILES = [
+  ...LOOP_BODY_FILES,
+  'chat/orchestrator/streamMessageAttempts.ts',
+  'chat/toolActRound.ts',
+  'chat/toolReasonRound.ts',
+];
+
 describe('循环体落盘直调 = 0（S0 棘轮）', () => {
-  for (const file of LOOP_BODY_FILES) {
+  for (const file of NO_DIRECT_PERSIST_FILES) {
     it(`${file} 不含直调持久化`, () => {
       const content = readFileSync(join(SRC, file), 'utf-8');
       // 逐行判定：注释里提到这些名字（解释为什么不再用）是允许的
@@ -57,7 +70,15 @@ describe('循环体落盘直调 = 0（S0 棘轮）', () => {
   }
 
   it('循环体确实经投影事件通道（防止"绕开直调"变成"什么都不落"）', () => {
-    for (const file of LOOP_BODY_FILES) {
+    // S4（2026-12-11）：正文 blocks 回写随响应收口段外移 `streamMessageResponseCommit`；
+    // `streamMessageFlow` 自身只编排（不再投影），尝试循环主体只写事件日志（不投影消息）
+    const emitFiles = [
+      ...LOOP_BODY_FILES.filter(
+        (f) => f !== 'chat/orchestrator/streamMessageFlow.ts'
+      ),
+      'chat/orchestrator/streamMessageResponseCommit.ts',
+    ];
+    for (const file of emitFiles) {
       const content = readFileSync(join(SRC, file), 'utf-8');
       // 编排/收尾文件由 host 端口 emit；管线/循环文件走 ctx 端口
       expect(

@@ -46,6 +46,12 @@ const TOOL_LOOP_SRC = readFileSync(
   new URL('../../src/chat/ReActToolLoop.ts', import.meta.url),
   'utf8'
 );
+// S4（2026-12-11）：工具轮执行主体（PathGuard 逐调用跳过的 `safety_blocked` 生产者）外移
+// ⇒ 源码计数须一并统计该文件，否则搬家后断言会因"扫不到"而失败/假绿（AR-3）。
+const TOOL_ACT_SRC = readFileSync(
+  new URL('../../src/chat/toolActRound.ts', import.meta.url),
+  'utf8'
+);
 const BASH_TOOL_SRC = readFileSync(
   new URL(
     '../../../packages/tool-runtime/src/tool-runtime/bash/BashTool.ts',
@@ -183,7 +189,7 @@ describe('failureKind 生产者接线（LRO-09 步骤 1b）', () => {
   });
 
   it('安全生产者：PathGuard 跳过标 safety_blocked', () => {
-    expect(TOOL_LOOP_SRC).toContain("'safety_blocked'");
+    expect(TOOL_LOOP_SRC + TOOL_ACT_SRC).toContain("'safety_blocked'");
   });
 
   it('BashTool 预处理"禁止"分支：改判失败态并标 safety_blocked（LRO-09 步骤 4）', () => {

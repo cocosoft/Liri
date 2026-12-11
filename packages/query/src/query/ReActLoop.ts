@@ -56,8 +56,11 @@ import {
   isLocalExploreCall,
   isProductiveCall,
   observeExploreRound,
+  resolveFatigueProfile,
   resolveFatigueRecheckRounds,
 } from './explorationGuard.js';
+// C9（2026-12-12）：冻结画像的类型（`exploreFatigueProfile` 字段）
+import type { FatigueProfile } from './explorationGuard.js';
 // 2026-12-11：终止原因词表 / 收敛原因闭集（本地取值 + 类型，另见 `Core Types` 段的再导出）
 import { isConvergePhase } from './terminationReason.js';
 import type { AbortSource, TerminationReason } from './terminationReason.js';
@@ -70,6 +73,7 @@ export {
   isProductiveCall,
   isExploreFatigue,
   observeExploreRound,
+  resolveFatigueProfile,
   resolveFatigueRecheckRounds,
 } from './explorationGuard.js';
 
@@ -644,7 +648,11 @@ export abstract class ReActLoop<
    * "另一个守卫也命中了"（与 `no_progress` 那次"读侧吞归因"同构，这次是写侧）。
    */
   protected supersededConvergeReasons: string[] = [];
-  /** P14（2026-09-01）：探索疲劳窗口——最近 EXPLORE_FATIGUE_WINDOW 轮是否含探索工具 */
+  /**
+   * P14（2026-09-01）：探索疲劳窗口 —— 最近若干轮是否含探索工具。
+   * C9（2026-12-12）：按物理上限（`EXPLORE_FATIGUE_WINDOW_MAX`）保留，判定只看尾部
+   * `profile.window` 条（画像随探索构成变化，见 `resolveFatigueProfile`）。
+   */
   protected exploreRecentWindow: boolean[] = [];
   /** P14（2026-09-01）：探索预算提示是否已触发（只提示 1 次） */
   protected exploreBudgetPrompted = false;
@@ -662,6 +670,16 @@ export abstract class ReActLoop<
    * 否则 4）。冻结而非每轮重算：复核期间探索构成会变，中途改上限会让"还剩几轮"不可解释。
    */
   protected exploreFatigueRecheckLimit: number = EXPLORE_FATIGUE_RECHECK_ROUNDS;
+  /**
+   * C9（2026-12-12 自检补口）：软提示时**冻结**的疲劳画像（窗口 / 占比）。
+   *
+   * 与 `exploreFatigueRecheckLimit` 同一条理由、同一时机冻结：画像按 run 累计计数每轮重算，
+   * 若中途从 12/8 切到 20/14（先外部抓取、后本地取证），`isExploreFatigue` 的
+   * "窗口长度 ≥ window" 会因总轮次不足 20 而恒假 ⇒ 已发提示的强制收敛被无限延后，
+   * 突破提示文案"最多再给 N 轮"的承诺（提示只发一次、不可重发）。
+   * 冻结后复核阶段沿用提示当时的尺子，`recheck` 的"第 N 轮"语义才成立。
+   */
+  protected exploreFatigueProfile: FatigueProfile | null = null;
   /**
    * steering 队列（下沉自 TAORLoop 2026-09-01：骨架统一管理，每轮 reason 前经 onSteering 注入）
    *
@@ -723,6 +741,8 @@ export abstract class ReActLoop<
     // 2026-12-11：软提示后的复核轮数同属 run 级
     this.exploreFatigueRecheck = 0;
     this.exploreFatigueRecheckLimit = EXPLORE_FATIGUE_RECHECK_ROUNDS;
+    // C9（2026-12-12）：冻结画像同属 run 级（上一段冻结的尺子不得带进下一次 run）
+    this.exploreFatigueProfile = null;
     this.consecutiveInvalidTurns = 0;
     this.consecutiveBlockedTurns = 0;
     this.environmentSteeringQueued = false;
@@ -1441,13 +1461,9 @@ export abstract class ReActLoop<
           try {
             // M4（方案 A）：reason 为 generator —— 迭代消费即时事件（增量文本/thinking/phase），
             // 收集 return 值作为 ReasonResult（主循环 await 期间不再吞掉增量输出）。
-            const reasonIter = this.reason(input, context);
-            let iterResult = await reasonIter.next();
-            while (!iterResult.done) {
-              yield iterResult.value;
-              iterResult = await reasonIter.next();
-            }
-            reasonResult = iterResult.value;
+            // S3（2026-12-11）：**纯转发改 `yield*` 委托** —— 逐帧转发本就是委托语义，
+            // 手写 `while (!done)` 只是重复实现"转发 + 取返回值 + 传递 return()"。
+            reasonResult = yield* this.reason(input, context);
             context = reasonResult.context ?? context;
             yield { type: 'reasoning_end', result: reasonResult };
           } catch (err) {
@@ -1525,15 +1541,13 @@ export abstract class ReActLoop<
               messageId: this.getCurrentMessageId(),
             };
           }
-          // v3：迭代消费 act generator（交互工具可产出 question/question_waiting 事件）
+          // v3：act 同为 generator（交互工具可产出 question/question_waiting 事件）。
+          // S3（2026-12-11）：消费改 `yield*` 委托（转发 + 取返回值 + 传递 `.return()` 一次完成）；
+          // `finally` 保留为**幂等收尾**（自然结束时 no-op），保证 act 内部 finally
+          // （清理 pendingInteractions）在任何终止路径都执行。
           const actIter = this.act(reasonResult.toolCalls, context);
-          let actIterResult: IteratorResult<ReActEvent, ActResult>;
           try {
-            actIterResult = await actIter.next();
-            while (!actIterResult.done) {
-              yield actIterResult.value; // question / question_waiting 转发
-              actIterResult = await actIter.next();
-            }
+            actResult = yield* actIter;
           } finally {
             // v3：外层 for-await 提前终止（请求取消）时，确保 act 内部 finally（清理 pendingInteractions）执行
             try {
@@ -1542,7 +1556,6 @@ export abstract class ReActLoop<
               // 忽略 return 阶段错误（@ignore-catch）
             }
           }
-          actResult = actIterResult.value;
         } catch (err) {
           handleError(err, { module: 'query:reactLoop', action: 'acting' });
           actResult = {
@@ -1749,8 +1762,21 @@ export abstract class ReActLoop<
         // 2026-12-11：窗口推进 / 疲劳判定 / 复核计数统一在 `observeExploreRound`（见该函数注释）。
         const roundHasSubstantiveText =
           (reasonResult.text ?? '').trim().length >= SUBSTANTIVE_TEXT_MIN_CHARS;
+        // C9（2026-12-12）：疲劳画像按 run 的**探索构成**分层（本地取证为主 ⇒ 20/14，
+        // 外部抓取过半 ⇒ 12/8）。计数含本轮 ⇒ 画像随 run 自然收紧/放宽，无额外状态。
+        // 2026-12-12（自检补口）：**提示后沿用冻结画像** —— 否则中途切画像会让"窗口长度 ≥ window"
+        // 恒假，把已发提示的强制收敛无限延后（见 `exploreFatigueProfile` 字段注释）。
+        const fatigueProfile =
+          this.exploreFatiguePrompted && this.exploreFatigueProfile
+            ? this.exploreFatigueProfile
+            : resolveFatigueProfile({
+                externalExploreCalls:
+                  this.externalExploreCalls + externalExploreCount,
+                localExploreCalls: this.localExploreCalls + localExploreCount,
+              });
         const observed = observeExploreRound({
           window: this.exploreRecentWindow,
+          profile: fatigueProfile,
           roundExploreCount,
           roundHasProductive,
           roundHasSubstantiveText,
@@ -1795,6 +1821,8 @@ export abstract class ReActLoop<
             externalExploreCalls: this.externalExploreCalls,
             localExploreCalls: this.localExploreCalls,
           });
+          // C9（2026-12-12）：画像与复核上限**同一时机冻结**（复核期沿用提示当时的尺子）
+          this.exploreFatigueProfile = fatigueProfile;
           this.queueSteering(
             buildExploreFatigueSteering(this.exploreFatigueRecheckLimit),
             'loop-guard'
@@ -1804,6 +1832,8 @@ export abstract class ReActLoop<
             sessionId: this.config.sessionId,
             iteration: this.state.iteration,
             fatigueRounds,
+            fatigueWindow: fatigueProfile.window,
+            fatigueRatio: fatigueProfile.ratio,
             recheckLimit: this.exploreFatigueRecheckLimit,
             externalExploreCalls: this.externalExploreCalls,
             localExploreCalls: this.localExploreCalls,

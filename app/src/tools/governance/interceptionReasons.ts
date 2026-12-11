@@ -44,7 +44,10 @@ export const INTERCEPTION_REASONS: readonly InterceptionReasonSpec[] = [
   {
     code: 'path_guard_blocked',
     domain: 'file',
-    sources: ['app/src/chat/ReActToolLoop.ts'],
+    sources: [
+      // S4（2026-12-11）：`act()` 整段外移 ⇒ 生产点随迁（`ReActToolLoop.ts` 已无该 reason 字面量）
+      'app/src/chat/toolActRound.ts',
+    ],
   },
   {
     code: 'path_shield_blocked',

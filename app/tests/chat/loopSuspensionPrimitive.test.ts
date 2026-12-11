@@ -8,10 +8,11 @@
  * 不是某条分支的行为；与 `tests/chat/loopPersistFunnel.test.ts` 同一手法。
  *
  * 判据：
- *   - `chat/ReActToolLoop.ts` 内 `while (` = 0（轮次推进由 `ReActLoop` 骨架承担，
- *     挂起等待由 `suspendForQuestion` 承担 ⇒ 循环体不再需要手写循环）
- *   - `chat/ReActToolLoop.ts` 内 `type: 'question'` = 0（提问事件的唯一产出点是原语）
- *   - `chat/ReActToolLoop.ts` 内 `yield* suspendForQuestion(` = 2（决策门控 + 交互提问）
+ *   - `chat/ReActToolLoop.ts` + `chat/toolActRound.ts`（S4 外移的工具轮执行主体）
+ *     内 `while (` = 0（轮次推进由 `ReActLoop` 骨架承担，挂起等待由 `suspendForQuestion` 承担
+ *     ⇒ 循环体不再需要手写循环）
+ *   - 同上两文件内 `type: 'question'` = 0（提问事件的唯一产出点是原语）
+ *   - 同上两文件内 `yield* suspendForQuestion(` = 2（决策门控 + 交互提问）
  *   - `chat/agentInteraction.ts` 内确实有「落盘 → yield question → 心跳等待」这一份实现
  */
 
@@ -34,9 +35,14 @@ function countOccurrences(lines: string[], needle: string): number {
 }
 
 describe('循环体挂起原语单一化（S2 棘轮）', () => {
-  const loop = codeLines('chat/ReActToolLoop.ts');
+  // S4（2026-12-11）：`act()` 整段外移 ⇒ 判据覆盖"循环体 + 工具轮执行主体"两文件，
+  // 否则挂起点搬家后棘轮会因"扫不到"而假绿（AR-3）。
+  const loop = [
+    ...codeLines('chat/ReActToolLoop.ts'),
+    ...codeLines('chat/toolActRound.ts'),
+  ];
 
-  it('ReActToolLoop 不含手写 while 循环', () => {
+  it('ReActToolLoop（含工具轮执行主体）不含手写 while 循环', () => {
     expect(countOccurrences(loop, 'while (')).toBe(0);
   });
 

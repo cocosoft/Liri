@@ -49,6 +49,52 @@ export const EXPLORE_BUDGET = 14;
 export const EXPLORE_FATIGUE_WINDOW = 12;
 export const EXPLORE_FATIGUE_RATIO = 8;
 /**
+ * C9（2026-12-12）：**本地只读取证为主**的任务（代码复查类）用更长的窗口与更高的占比。
+ *
+ * 基线（本机 222 份 `events.jsonl`，915 个回合，脚本一次性只读扫描）：
+ * - 实际 `exploration_fatigue` 终止 17 次，**全部**落在本地只读探索（`ext=0`，每回合
+ *   16–25 轮 / 24–48 次本地读取），无一例来自外部抓取；
+ * - 这些回合后的用户消息 14 条里多为「继续 / 再复查一下 / 请继续排查」 ⇒ 误伤信号；
+ * - 按现行判据重放：本地为主的 525 个回合中 **176 个（33.5%）**会在第 12.6 轮被判疲劳，
+ *   其中 **119 个（68%）在被判之后仍产出了写类结果**（说明当时并未空转）；
+ * - 换成 20/14：触发降到 116（22.1%）、首次触发轮 21.1（提前量够了再收敛）。
+ *
+ * 为什么外部抓取**不**跟着放宽：外部失败多为反爬/来源不可达，换轮重试价值低且单轮成本高，
+ * 短窗口仍是对的（见 `EXPLORE_FATIGUE_RECHECK_ROUNDS_EXTERNAL`）。
+ */
+export const EXPLORE_FATIGUE_WINDOW_LOCAL = 20;
+export const EXPLORE_FATIGUE_RATIO_LOCAL = 14;
+/** 观测窗口的物理上限（取两种画像的最大值；判定只看尾部 `profile.window` 条） */
+export const EXPLORE_FATIGUE_WINDOW_MAX = Math.max(
+  EXPLORE_FATIGUE_WINDOW,
+  EXPLORE_FATIGUE_WINDOW_LOCAL
+);
+
+/** 疲劳判据画像（窗口长度 + 需要的探索轮数） */
+export interface FatigueProfile {
+  window: number;
+  ratio: number;
+}
+
+/**
+ * 按**探索构成**选疲劳画像（与 `resolveFatigueRecheckRounds` 同一口径与设计语言）。
+ *
+ * 外部抓取过半 ⇒ 12/8（成本高、换轮价值低）；否则（本地取证为主 / 混合）⇒ 20/14。
+ * 计数取 **run 累计值**（含本轮）：随 run 推进单调变化，不引入额外 run 级状态。
+ */
+export function resolveFatigueProfile(input: {
+  externalExploreCalls: number;
+  localExploreCalls: number;
+}): FatigueProfile {
+  const total = input.externalExploreCalls + input.localExploreCalls;
+  return total > 0 && input.externalExploreCalls * 2 > total
+    ? { window: EXPLORE_FATIGUE_WINDOW, ratio: EXPLORE_FATIGUE_RATIO }
+    : {
+        window: EXPLORE_FATIGUE_WINDOW_LOCAL,
+        ratio: EXPLORE_FATIGUE_RATIO_LOCAL,
+      };
+}
+/**
  * 2026-12-11（复查方案：软提示后的**快速复核**）—— 授权探索疲劳软提示后，再给模型
  * 这么多轮机会；仍全是探索、且无任何落盘产出/实质结论 ⇒ 直接强制收敛。
  *
@@ -93,11 +139,14 @@ export function buildExploreFatigueSteering(recheckLimit: number): string {
 /**
  * 每轮 act 后的探索观测（2026-12-11 从 `ReActLoop` 外移）：推进窗口 → 判疲劳 → 累计复核轮数。
  *
- * 就地推进 `window`（宿主持有的 run 级数组）。复核轮数在**判定前**累计，使"提示后第 N 轮"
- * 精确等于第 N 次复核；本轮有落盘产出 / 给了实质结论 / 不再探索 ⇒ 视为已按提示收手，归零。
+ * 就地推进 `window`（宿主持有的 run 级数组，**按物理上限保留**，判定只看尾部
+ * `profile.window` 条 —— 画像按 run 内的探索构成解析，见 `resolveFatigueProfile`）。
+ * 复核轮数在**判定前**累计，使"提示后第 N 轮"精确等于第 N 次复核；本轮有落盘产出 /
+ * 给了实质结论 / 不再探索 ⇒ 视为已按提示收手，归零。
  */
 export function observeExploreRound(input: {
   window: boolean[];
+  profile: FatigueProfile;
   roundExploreCount: number;
   roundHasProductive: boolean;
   roundHasSubstantiveText: boolean;
@@ -107,13 +156,16 @@ export function observeExploreRound(input: {
   input.window.push(
     !input.roundHasSubstantiveText && input.roundExploreCount > 0
   );
-  if (input.window.length > EXPLORE_FATIGUE_WINDOW) input.window.shift();
-  const fatigueRounds = input.window.filter(Boolean).length;
+  if (input.window.length > EXPLORE_FATIGUE_WINDOW_MAX) input.window.shift();
+  const recent = input.window.slice(-input.profile.window);
+  const fatigueRounds = recent.filter(Boolean).length;
   const fatigue = isExploreFatigue({
-    exploreWindow: input.window,
+    exploreWindow: recent,
     fatigueRounds,
     roundHasProductive: input.roundHasProductive,
     roundHasSubstantiveText: input.roundHasSubstantiveText,
+    window: input.profile.window,
+    ratio: input.profile.ratio,
   });
   const stoppedExploring =
     input.roundHasProductive ||
@@ -232,17 +284,22 @@ export function isProductiveCall(tc: GuardToolCall): boolean {
  *
  * 与旧内联式的唯一差异：本轮已产出**实质性文字结论**（≥200 字）时不算疲劳 ——
  * "给出阶段结论"本身就是进展，不能因为没写文件就判定"无任何实质产出"。
+ *
+ * C9（2026-12-12）：`window` / `ratio` 可覆盖（缺省沿用 12/8）—— 由
+ * `resolveFatigueProfile` 按 run 的探索构成给出（本地取证为主 ⇒ 20/14）。
  */
 export function isExploreFatigue(input: {
   exploreWindow: readonly boolean[];
   fatigueRounds: number;
   roundHasProductive: boolean;
   roundHasSubstantiveText: boolean;
+  window?: number;
+  ratio?: number;
 }): boolean {
   if (input.roundHasSubstantiveText) return false;
   return (
-    input.exploreWindow.length >= EXPLORE_FATIGUE_WINDOW &&
-    input.fatigueRounds >= EXPLORE_FATIGUE_RATIO &&
+    input.exploreWindow.length >= (input.window ?? EXPLORE_FATIGUE_WINDOW) &&
+    input.fatigueRounds >= (input.ratio ?? EXPLORE_FATIGUE_RATIO) &&
     !input.roundHasProductive
   );
 }

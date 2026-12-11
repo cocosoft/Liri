@@ -40,6 +40,11 @@ import type { TodoBlockData } from '@openliri/service/runtime/api/todo-types';
 import { getLogger } from '@openliri/infra/monitoring';
 // 2026-12-07：只读 shell 判定复用 Bash 安全层（与 ReActLoop 的探索分类同源）
 import { checkCompoundReadOnly } from '@openliri/infra/security/compoundReadOnly';
+// S5（2026-12-12）：并发批次的上限与池化执行（分组判据的判定点在 toolActRound 侧）
+import {
+  MAX_PARALLEL_TOOL_CALLS,
+  runToolCallsWithLimit,
+} from './toolParallelExecution.js';
 
 const logger = getLogger('chat:reactToolLoop');
 
@@ -295,13 +300,21 @@ export class ToolResultPostProcess {
         sessionId: this.deps.getCtx().session.id,
         batchCount: items.length,
         tools: items.map((i) => i.tc.name),
+        // S5（2026-12-12）：批次超过上限 ⇒ 按调用顺序排队（不是全部同时起飞）
+        maxParallel: MAX_PARALLEL_TOOL_CALLS,
       });
       // 2026-09-01 P1：abort 时不再等待长工具（Promise.all 不可中断），
       // 立即以"已中止"错误结果 fallback，释放生成器/互斥锁。
       // 2026-12-02：执行期间用 _pumpProgress 实时透传进度（不再等 Promise.all 结束后补发）。
+      // S5（2026-12-12）：无上界的 Promise.all 收敛为有界并发池（结果顺序 / abort 语义不变）。
       const toolResults = yield* this._pumpProgress(
         this._raceToolAbort(
-          () => Promise.all(items.map((i) => i.run())),
+          () =>
+            runToolCallsWithLimit(
+              items,
+              (item) => item.run(),
+              MAX_PARALLEL_TOOL_CALLS
+            ),
           () => items.map((i) => buildAbortedToolResult(i.tc))
         ),
         progressQueue

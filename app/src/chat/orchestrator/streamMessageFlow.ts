@@ -27,78 +27,30 @@
  * 编排顺序由 runStreamMessage 控制，各阶段为纯函数。
  */
 
-import { getLogger, getSessionTracing } from '@openliri/infra/monitoring';
-import {
-  handleError,
-  isAbortReason,
-  AppError,
-  ErrorCategory,
-  ErrorSeverity,
-} from '@openliri/infra/error';
-import { configManager } from '@openliri/infra/config';
-import { SimpleMutex } from '@openliri/kernel';
-import { StreamingThinkScrubber } from '@openliri/service/streaming';
-import { StreamingAutoCheckpoint } from '../services/StreamingAutoCheckpoint.js';
-// 2026-12-11（单一判定点）：`turn/end.finishReason` 的唯一映射入口
-import { decideTurnEnd } from '../services/turnRuntime.js';
-import {
-  createMaxOutputRetryState,
-  advanceMaxOutputRetry,
-  type MaxOutputRetryState,
-} from '@modules/ai';
-import {
-  createDegradationState,
-  tryDegradeContext,
-  getDegradationWarning,
-  type DegradationState,
-} from '@modules/ai';
+import { getLogger } from '@openliri/infra/monitoring';
 import {
   resolveMaxContextTokens,
   resolveEffectiveTurnModel,
 } from '../services/ChatHelper';
-// P1-6：模型请求网络不可用 → 用户可见文案（与工具面共用判据）
-import { getStreamInterruptContent } from './toolErrorMessages.js';
 // K4（2026-09-06）：项目执行意图判定 —— P2-1i 后由 `selectToolsForTurn` 消费。
 // G18（2026-10-11）：`lastUserMessageText` 的消费点随"工具集选择块"外移，本文件不再直接引用。
 import {
-  estimateMessagesTokens,
-  estimateMessagesTokensCooperative,
-  // 2026-09-27（模型归属）：诊断日志同样取 provider 回显的真实模型名（自发轮次无 options.model）
-  extractModelFromResponse,
-} from '@modules/ai';
-import {
   logTokenSnapshot,
   applyPreSendProtection,
-  applyErrorCalibration,
-  logInferenceUsage,
-  createStreamLoopStats,
-  beginStreamLoop,
-  countStreamChunk,
-  logStreamLoopDone,
-  logFinalRawResponse,
   // S4/B3（2026-11-30）：截断落事件 + 状态块统一出口（外移，缩小主生成器）
   yieldContextStatus,
 } from './preSendContextProtection.js';
-import { savePlainTextCheckpoint } from './plainTextCheckpointSave.js';
-import {
-  compactionOrchestrator,
-  createFragment,
-  renderFragment,
-} from '@modules/context';
+import { compactionOrchestrator } from '@modules/context';
 import { agentTelemetry } from '@modules/agent';
 import type { ChatOrchestratorHost } from './ChatOrchestratorHost.js';
 // P2-1b（2026-10-10，`.trae/specs/stream-message-flow-split.md` §3-S1）：请求准备阶段外移为具名模块
 import { prepareStream } from './streamMessagePrepare.js';
 // P2-1c（2026-10-10，同上 §3-S4）：事件持久化收敛为单一 append 入口 + 单一失败留痕实现
 import { makeEventEmitter } from './streamMessageEvents.js';
-// P2-1d-3（2026-10-10，同上 §3-S6）：截断/降级的**纯决策**（动作留在本函数）
-import { decideTruncationStep } from './streamMessageTruncationStep.js';
-// N-12 后续（2026-11-06）：chunk 间等待的 10s 心跳切片（等待逻辑外移，控制本函数体积）
-import { awaitNextChunkWithHeartbeat } from './chunkIdleWait.js';
 // P2-1e（2026-10-10，同上 §3-S2/S7）：所有权释放（唯一释放点）随终态提交片段外移
 // `./streamMessageFinalize`（U-18/S7，2026-10-18）⇒ 本文件不再直接引用。
-// P2-1h（2026-10-10，同上 §3-S4）：流式水位上报（节流决策 + 双载荷；动作留在本函数）
-import { createWatermarkReporter } from './streamMessageWatermark.js';
+// P2-1h/1d-3（S4，2026-12-11）：水位上报 / 截断决策 / chunk 间等待 / turn 边界循环
+// 随尝试循环外移 `./streamMessageAttempts` ⇒ 本文件不再直接引用。
 // P2-1i（2026-10-10，同上 §3-S3）：本轮工具集选择（任务类型判定 + 裁剪；动作留在本函数）
 // G18（2026-10-11）：本轮"工具集选择 + 工具面观测"（原 63 行内联块）外移为具名模块
 import { selectAndObserveToolDefinitions } from './streamMessageToolSelectionFlow.js';
@@ -106,66 +58,30 @@ import { selectAndObserveToolDefinitions } from './streamMessageToolSelectionFlo
 // （`buildToolLoopContext` 现由 `./streamMessageToolLoop` 消费）。
 // U-18/S1（2026-10-17）：工具轮主体外移为内层 async generator（`yield*` 逐帧转发）
 import { runStreamToolLoop } from './streamMessageToolLoop.js';
+// S4（2026-12-11）：turn 边界（尝试/重试循环）外移为内层 async generator
+import { runStreamAttempts } from './streamMessageAttempts.js';
+// S4（2026-12-11）：本轮响应收口段（turn/end → 用量观测 → 助手消息 → 终稿护栏 → 检查点）
+import { commitStreamResponse } from './streamMessageResponseCommit.js';
 // U-18/S7（2026-10-18）：终态提交片段（资源释放 → 兜底检查点 → span 结束 → 中止补齐）
 import { finalizeStreamFlow } from './streamMessageFinalize.js';
-// P2-1l（2026-10-10，同上 §3-S4）：turn/start 写入（恢复最大 turn + 仅首轮；失败留痕）
-import { startStreamTurn } from './streamMessageTurnStart.js';
 // P2-1n（2026-10-10，同上 §3-S4/S6）：后台压缩水位状态块构造（未达阈值 ⇒ null；yield 留下）
 import { buildBackgroundCompactionNotice } from './streamMessageBackgroundCompaction.js';
-// P0-1② 覆盖面补齐（2026-10-04，final-output-guard-no-tool-turns.md）：无工具回合终稿校验
-import { guardFinalOutput } from '../finalOutputGuard.js';
-// B5-2㊸/㊹ 合一：THINKING_BATCH_SIZE / THINKING_BATCH_MS 唯一真源在 ../streamingLlm.js（chat 域 thinking 事件防抖参数），本处直接引用
-import { THINKING_BATCH_SIZE, THINKING_BATCH_MS } from '../streamingLlm.js';
 // P1 收口（2026-11-05）：流式路径按会话 `chatMode` 裁剪工具集（与非流式 sendMessage 同一实现）
 import { prepareStreamTools } from './streamToolPrepare.js';
-import { getOutputGuardRegistry } from '@openliri/infra/security';
-import { runOutputGuards } from '@openliri/infra/security';
-// PC-1（2026-10-07）：护栏命中 ⇒ 下发前端（消息级"已打码/已阻断"标注，不再静默改写）
-import {
-  appendOutputGuardAudit,
-  notifyOutputGuardResult,
-} from '../outputGuards/index.js';
-// A5（2026-10-05）：跨会话资源治理准入点
-import { getResourceGovernor } from '@modules/resourceGovernor';
-import { DEFAULT_REQUEST_PRIORITY } from '@modules/types/requestPriority';
-import {
-  lintMermaidBlocks,
-  formatMermaidIssues,
-} from '@openliri/infra/utils/mermaidLint';
-import { renderGoalTemplate } from '@openliri/infra/constants/goalTemplates';
-// P2-2（2026-09-23）：请求边界事件（request/start；requestId = 该事件的 seq）
-import { startRequest } from '../services/requestBoundary.js';
 import type {
   Message,
   StreamMessageOptions,
 } from '@modules/session/types/message.js';
 import type { ChatResponse } from '@modules/session/types/message.js';
 import type { LiriEventMap } from '@modules/session/types/eventPayloads.js';
-import type { ToolDefinition } from '@modules/ai';
-import { extractUsageFromResponse } from '@modules/ai';
-import type { ChatMessage, ThinkingProviderChunk } from '@modules/ai';
+import type { ChatMessage } from '@modules/ai';
 import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
 
 // 大文件拆分（spec file-size-debt-partition-plan §43）：顶层纯助手外迁 `./streamMessageHelpers`；
 // 3 个 `export` 助手由本文件 re-export ⇒ 3 个测试导入路径**零改动**。
 import {
-  _DEGRADE_CONVERGE_HINT,
-  sleep,
   resolveCompactionFailureAttribution,
   buildCompactionDoneData,
-  // P2-1d-4（S6 degradation 段函数化）：降级水位载荷构造（纯函数）
-  buildDegradationWatermark,
-  // P2-1d-2（S6 retry 段函数化）：截断重试文案**单一来源** + 续写消息构造（纯函数）
-  TRUNCATION_DEGRADE_RETRY_NOTICE,
-  TRUNCATION_NO_CONTENT_FINAL_NOTICE,
-  truncationLargerBudgetNotice,
-  buildTruncationContinueMessages,
-  // P2-1g（S1 请求准备函数化）：发送前历史污染清洗（纯函数）
-  // P2-1o（2026-10-17）：清洗调用随 apiMessages 构建段迁入 `streamMessageApiMessagesBuild.ts`
-  // P2-1m（请求级延迟载荷函数化）：`metric/timing` 载荷构造（纯函数）
-  buildRequestTimingPayload,
-  resolveStreamFinishReason,
-  buildTurnEndData,
   createHistorySanitizeReporter,
 } from './streamMessageHelpers.js';
 // 2026-12-03：压缩提交（事件溯源 + 投影持久化）收敛为单一实现，预压缩与后台压缩共用
@@ -224,14 +140,14 @@ export async function* runStreamMessage(
   // 注：需按 `reason` 分支 / 读 `tailSeq` / 改变控制流的追加点**不外移**（见该模块头注边界）。
   const emitEvent = makeEventEmitter(host, session.id);
 
-  // BUG-1 修复：mutexHeld 必须在 try 外声明——finally 块是 try 的子句，
+  // BUG-1 修复：互斥锁持有标记必须在 try 外声明——finally 块是 try 的子句，
   // 与 try Block 平行，看不到 try 块内声明的 let（此前 tsc 报 Cannot find name）。
-  // 声明后供 try 内 acquire（置 true）与最外层 finally（释放）共享。
-  let mutexHeld = false;
+  // S4（2026-12-11）：尝试循环外移为内层 generator 后，其返回值在中止路径**不交付**，
+  // 而最外层 finally 仍需释放 ⇒ 标记改为**共享对象**（生成器内原地写入，双方同一份）。
+  const attemptOwnership = { mutexHeld: false, governorAdmitted: false };
 
-  // A5（2026-10-05）：跨会话资源治理 —— 与 mutexHeld 同生命周期（准入一次、释放一次）。
+  // A5（2026-10-05）：跨会话资源治理 —— 与互斥锁同生命周期（准入一次、释放一次）。
   // 开关关闭时治理器内部为 no-op（见 `resourceGovernor/index.ts` 头注）。
-  let governorAdmitted = false;
 
   // 中止补齐（2026-10-16，真机取证「切走会话杀长任务 ⇒ 切回呈现假空闲」）：
   // `turn/start` ↔ `turn/end` 必须成对（崩溃恢复期由 `EventLogRepair` 以 `canceled` 补闭合），
@@ -506,7 +422,8 @@ export async function* runStreamMessage(
       );
     }
 
-    let assistantMessage: Message | undefined;
+    // 由 `commitStreamResponse` 构建（先赋值后使用；无工具/工具轮都复用同一实例）
+    let assistantMessage: Message;
     /**
      * TB-16（2026-09-24）：本轮**主循环的终止判定**（`getTerminationReason()` 口径）。
      *
@@ -515,8 +432,6 @@ export async function* runStreamMessage(
      * ⇒ `turn/end` 不含 `terminationReason`（该字段语义是"主循环为何停下"，不臆造）。
      */
     let toolLoopTermination: string | undefined;
-    let accumulatedContent = '';
-    let finalResponse: ChatResponse | null = null;
 
     if (!host.getLLMClient()) {
       throw new Error('LLM client not initialized');
@@ -604,1049 +519,68 @@ export async function* runStreamMessage(
       }
     }
 
-    // P2-12: max_output 加倍重试
-    const MAX_OUTPUT_RETRY_CFG = { maxRetries: 3, maxOutputLimit: 64000 };
-    const initialMaxTokens = (options?.maxTokens as number | undefined) ?? 4096;
-    let retryState: MaxOutputRetryState = createMaxOutputRetryState(
-      initialMaxTokens,
-      MAX_OUTPUT_RETRY_CFG
-    );
-    // R2（2026-09-06，走查 W2/W8）：max_tokens 截断且无正文时先做 1 次"降级重试"
-    // （收敛指令 + 更小 maxTokens），不再直接"本轮作废"。严格限 1 次，防连环无效重试。
-    let degradeRetryDone = false;
-
-    // P1-7: 上下文溢出渐进降级
-    const initialCtxLimit = resolveMaxContextTokens(turnModel);
-    // 发送前截断上限（与 applyPreSendProtection 内部一致，用于重试轮次日志）
-    const sendCtxLimit = initialCtxLimit;
-    let ctxDegradation: DegradationState =
-      createDegradationState(initialCtxLimit);
-
-    let streamHadError = false;
-    /** R-08：本轮流失败原因（写入 turn/end，便于事件侧归因） */
-    let streamErrorDetail: string | undefined;
-    // 流式统计（跨重试轮次，循环外声明供结束后日志使用）
-    const streamStats = createStreamLoopStats();
-    // P0-fix: 防止重试循环重复写入 turn/start 事件
-    // 当发生重试时（continue 或重新开始），不会重复写入相同 turn 编号的 turn/start
-    let turnStarted = false;
-    // P0-fix-2（2026-08-23）：缓存本 turn 的编号（turn/start 从事件日志恢复后写入，
-    // turn/end 复用同一编号，保证 start/end 一致且重启后不重复）
-    let currentTurnNo = 0;
-    // P2-2（2026-09-23）：本轮（本请求尝试）的 `requestId` = `request/start` 的 seq。
-    // **声明在 while 外**：成功分支之后（`pipeline.recordUsage()`）仍需用它写用量条；
-    // 重试轮会整体覆盖为新一轮的 requestId。取不到 ⇒ undefined（完成侧不写该字段）。
-    let currentRequestId: number | undefined;
-    // P2 修复（AB-1）：mutex 仅首轮获取（重试轮重复 acquire 会因 release 未执行而 30s 超时）
-    // （mutexHeld 声明于 try 外，见函数头部 BUG-1 注释）
-    while (true) {
-      streamHadError = false;
-      host.unifiedTracker.resetStreamTokens(session.id);
-      streamSpan.addEvent('streamMessage.llm.call', {
-        'retry.count': retryState.retryCount,
-        maxTokens: retryState.nextMaxTokens,
-        'message.count': apiMessages.length,
-      });
-      // 诊断日志：实际发送前的 token 估算（含降级重试轮次，观察重试是否带上被截断后的消息）
-      // 2026-08-19 根因①修复：改协作式估算，避免重试轮也同步阻塞
-      const preSendEstimate = await estimateMessagesTokensCooperative(
-        apiMessages as unknown as readonly {
-          role?: string;
-          content?: string | unknown;
-        }[]
-      );
-      logger.info('streamMessage:token — 实际发送前', {
-        sessionId: session.id,
-        model: turnModel ?? 'unknown',
-        retryCount: retryState.retryCount,
-        messageCount: apiMessages.length,
-        estimateTokens: preSendEstimate,
-        sendCtxLimit,
-      });
-      // Think 标签擦洗（2026-08-31）：部分模型把 <think>/<response> 协议标签按纯文本输出
-      // （截图文证：标签按正文渲染）。复用 StreamingThinkScrubber 跨 delta 状态机，
-      // 在流式源头擦除 think 标签及内容、剥离 response 标签（保留内容）。
-      // 每轮重试新建实例，避免上一轮残留的标签缓冲状态污染本轮。
-      const thinkScrubber = new StreamingThinkScrubber();
-      const gen = activeClient.streamMessage(
-        apiMessages as unknown as ChatMessage[],
-        {
-          ...options,
-          maxTokens: retryState.nextMaxTokens,
-          signal: streamAbortController.signal,
-          tools:
-            toolDefinitions.length > 0
-              ? (toolDefinitions as unknown as ToolDefinition[])
-              : undefined,
-        }
-      );
-
-      beginStreamLoop(streamStats);
-      // Fix A（2026-08-19）：等待模型首块（TTFB）期间每 10s 心跳保活——思考模型
-      // （如 glm-5.2）TTFB 可达数十秒，叠加准备阶段后易击穿前端 60s 空闲超时；
-      // 首块到达即退出轮询，后续流式块之间一般远小于空闲超时
-      // Fix B（2026-08-20）：增加 TTFB 硬超时（默认 300s），防止 llama-server
-      // 接受 TCP 但不返回响应头时无限等待（超时盲区：fetch→响应头阶段无超时保护）
-      let result: Awaited<ReturnType<typeof gen.next>>;
-      // TTFT 接线（2026-09-22）：请求起点与首块延迟**提升到块外** —— chunk 循环在其外，
-      // 计算"首个 token 延迟"需与 TTFB 共用同一基准（语义不变：仍是开始等待的时刻）。
-      let requestStartAt = 0;
-      /** 本轮请求的端到端**首块（字节）**延迟；未等到首块 ⇒ 保持 null */
-      let firstChunkElapsedMs: number | null = null;
-      /** 本轮请求首个**内容 chunk** 时刻（正文擦洗后非空 / thinking 有内容）；无内容 ⇒ null */
-      let firstContentChunkAt: number | null = null;
-
-      // TR-20（2026-09-22）：启用 LLM 请求 OTel span。
-      // 背景：`SessionTracing.startLLMRequestSpan` / `endLLMRequestSpan` 此前**全仓无调用方**
-      // ⇒ `Liri.llm_request` 观测从未产生（详见 `.trae/specs/llm-request-otel-span.md`）。
-      // 说明：`SessionTracing` 内部复用 `getOTelTracing()` 单例（`SessionTracing.ts:96-98`）
-      // ⇒ 与既有 `ctx.streamSpan` **同一棵 trace 树**，不会产生第二套 trace。
-      const llmTracing = getSessionTracing();
-      const llmSpan = llmTracing.startLLMRequestSpan(turnModel ?? 'unknown', {
-        querySource: 'chat:streamMessageFlow',
-      });
-      /** 本轮请求是否失败（catch 内置 true 供 span 的 `success` 判定 —— `streamHadError` 在降级重试路径不置位） */
-      let llmRequestFailed = false;
-      let llmErrorMessage: string | undefined;
-      /** span 是否已结束（**幂等守卫**：多条退出路径各自调用，重复调用无害） */
-      let llmSpanEnded = false;
-      /**
-       * 结束本轮 `llm_request` span。
-       *
-       * **未**用 `try/finally` 包裹整个请求体：那会给既有数十行代码带来大范围缩进改动
-       * （违反"外科手术式修改"），故改用「幂等守卫 + 各退出路径显式调用」。
-       */
-      const endLlmRequestSpan = (): void => {
-        if (llmSpanEnded) return;
-        llmSpanEnded = true;
-        try {
-          llmTracing.endLLMRequestSpan(llmSpan, {
-            success: !llmRequestFailed,
-            error: llmErrorMessage,
-            // **真 TTFT**（首个内容 chunk）；无内容 chunk（纯 tool_call 响应）⇒ 不传，
-            // **不拿 TTFB 冒充**（TR-20 的教训：口径必须与字段名一致）
-            ttftMs:
-              firstContentChunkAt !== null
-                ? firstContentChunkAt - requestStartAt
-                : undefined,
-          });
-        } catch (e) {
-          // @ignore-catch — 观测失败不阻断对话主流程（CS03）
-          logger.debug('streamMessageFlow: llm_request span 结束失败', {
-            sessionId: session.id,
-            error: e instanceof Error ? e.message : String(e),
-          });
-        }
-      };
-      {
-        const TTFB_MAX_WAIT_MS = Number(
-          configManager.env('TTFB_MAX_WAIT_MS') ?? '300000'
-        );
-        // P2-2（2026-09-23）：**请求发出前**落 `request/start`（D4：失败也保留），
-        // 取其被分配的 seq 作为本请求的 requestId，贯穿到本请求的完成侧写入
-        // （延迟条 / 用量条）。取不到 ⇒ 完成侧不写 requestId（缺省，不硬凑）。
-        //
-        // 位置说明：此处紧邻 `gen.next()`（下方）—— 请求真正发出即在其后；
-        // 本仓 `turn/start` 的落盘点在该行**之后**（现有排布），故首轮 `turn` 尚未分配 ⇒
-        // 载荷不带 turn（`turn` 为可选，不猜）；重试轮 currentTurnNo 已就绪则带上。
-        currentRequestId = await startRequest(
-          (sid, event) => host.appendStreamEvent(sid, event),
-          session.id,
-          {
-            turn: currentTurnNo > 0 ? currentTurnNo : undefined,
-            model: turnModel ?? options?.model,
-            reason: 'chat',
-          }
-        );
-        if (currentRequestId === undefined) {
-          // 失败不阻断请求（CS03）；如实记录"本条完成事件将无可配对区间"
-          logger.debug(
-            'streamMessageFlow: request/start 追加失败（完成侧不带 requestId）',
-            {
-              sessionId: session.id,
-              model: turnModel ?? 'unknown',
-              retryCount: retryState.retryCount,
-            }
-          );
-        }
-        requestStartAt = Date.now();
-        let ttfbHeartbeatCount = 0;
-        const firstNextPromise = gen.next();
-        while (true) {
-          const elapsedMs = Date.now() - requestStartAt;
-          if (elapsedMs > TTFB_MAX_WAIT_MS) {
-            logger.error('compaction:ttfb_timeout', {
-              sessionId: session.id,
-              elapsedMs,
-              heartbeatCount: ttfbHeartbeatCount,
-              model: turnModel ?? 'unknown',
-              maxWaitMs: TTFB_MAX_WAIT_MS,
-              apiMessageCount: apiMessages.length,
-            });
-            throw new AppError(
-              `模型首块响应超时（已等待 ${Math.round(elapsedMs / 1000)}s），可能原因：模型加载中、内存不足或服务未就绪。建议检查 llama-server 状态或更换较小模型。`,
-              ErrorCategory.EXECUTION,
-              ErrorSeverity.HIGH,
-              'LLM_TTFB_TIMEOUT'
-            );
-          }
-          const remainingSec = Math.max(
-            0,
-            Math.round((TTFB_MAX_WAIT_MS - elapsedMs) / 1000)
-          );
-          const settled = await Promise.race([
-            firstNextPromise.then((v) => ({ done: true as const, value: v })),
-            sleep(10_000).then(() => ({ done: false as const, value: null })),
-          ]);
-          if (settled.done) {
-            result = settled.value;
-            break;
-          }
-          ttfbHeartbeatCount++;
-          yield {
-            type: 'status',
-            statusType: 'compaction',
-            phase: 'compacting',
-            content: `等待模型响应（首块）... [剩余超时: ${remainingSec}s]`,
-            sessionId: session.id,
-          } as ChatStreamChunk;
-        }
-        logger.info('compaction:ttfb_done', {
-          sessionId: session.id,
-          elapsedMs: Date.now() - requestStartAt,
-          heartbeatCount: ttfbHeartbeatCount,
-          model: turnModel ?? 'unknown',
-          apiMessageCount: apiMessages.length,
-        });
-
-        // 首块到达 ⇒ 记录端到端 TTFB。
-        // **事件推迟到本轮请求结束后统一落盘**（一条含 `ttfb` + `ttft?`，见下方 TTFT 接线）：
-        // 真 TTFT 需等首个「内容 chunk」（chunk 循环内），而纯 tool_call 响应可能没有内容
-        // chunk ⇒ 必须在循环后统一落，否则该请求的延迟指标会整体丢失。
-        firstChunkElapsedMs = Date.now() - requestStartAt;
-      }
-
-      // Phase 1c: 流式水位监测
-      // P2-1h（2026-10-10）：**节流决策 + 双载荷**外移为 `createWatermarkReporter`
-      //（口径与事故背景见其头注）；日志与 `onProgress` 的**动作**留在此处。
-      // 节流口径：normal ⇒ debug（**不节流**）；非 normal ⇒ 状态跃迁必记 + 同级每
-      // WATERMARK_LOG_THROTTLE_MS 至多一条（此前 compact 级无节流 ⇒ 单会话单日 14852 条
-      // warn，日志膨胀掩盖真因，见 `dev_docs/debug-long-task-interrupt.md`）。
-      const WATERMARK_LOG_THROTTLE_MS = 15_000;
-      const watermarkReporter = createWatermarkReporter(
-        session.id,
-        WATERMARK_LOG_THROTTLE_MS
-      );
-      host.unifiedTracker.startStreamingCheck((state) => {
-        const sample = watermarkReporter.sample(state, Date.now());
-        if (sample.logLevel === 'debug') {
-          logger.debug('流式输出中上下文水位（normal）', sample.logPayload);
-        } else if (sample.logLevel === 'warn') {
-          logger.warn('流式输出中上下文水位告警', sample.logPayload);
-        }
-        options?.onProgress?.(sample.progress);
-      }, session.id);
-
-      if (!mutexHeld) {
-        logger.info('获取互斥锁(首轮)', { sessionId: session.id });
-        // A5：准入登记（在飞视图 + 并发达上限仅告警；不拦截）
-        // P26-1 §9.4（D7=b）：超限且无可抢占候选 ⇒ **排队等待名额**（超时 = D12「告警 + 放行」）
-        await getResourceGovernor().acquire({
-          sessionId: session.id,
-          priority: options?.priority ?? DEFAULT_REQUEST_PRIORITY,
-        });
-        governorAdmitted = true;
-        await mutex.acquire();
-        mutexHeld = true;
-      }
-
-      // M1 事件溯源：流式开始前追加 turn/start 事件
-      // P2-1l（2026-10-10）：写入单元（恢复最大 turn + 仅首轮 + 失败留痕）外移为
-      // `startStreamTurn`（P0-fix / P0-fix-2 动因见其头注）；跨 `if` 的可变状态留在本处。
-      if (!turnStarted) {
-        const turn = await startStreamTurn({ host, sessionId: session.id });
-        if (turn.started) {
-          currentTurnNo = turn.turnNo;
-          turnStarted = true;
-          turnTrace.started = true;
-          turnTrace.turnNo = turn.turnNo;
-        }
-      }
-
-      // KB-EVENT-BATCH（2026-08-29）：thinking 事件防抖合并——推理模型 thinking
-      // chunk 可达数十万条，逐条落盘使 events.jsonl 膨胀到 90MB+，会话加载 O(N²)
-      // 卡死（"重启后打不开"）。累积后按条数/时间合并为一条事件，内容全保留。
-      // 声明在 try 外：catch（流中断）路径也需 flush（KB-EVENT-BATCH-FLUSH）。
-      // B5-2㊸/㊹：THINKING_BATCH_SIZE / THINKING_BATCH_MS 已合一（真源 ../streamingLlm.js）
-      let thinkingAccum: string[] = [];
-      let lastThinkingFlushAt = Date.now();
-      const flushThinkingEvents = async () => {
-        if (thinkingAccum.length === 0) return;
-        const joined = thinkingAccum.join('');
-        thinkingAccum = [];
-        lastThinkingFlushAt = Date.now();
-        // M1-INV①（2026-08-31）：thinking 批量落盘失败可观测（§1.6 防抖窗口内
-        // 已 yield 内容若此刻进程退出将丢失，warning 是排查"刷新后思考丢失"的锚点）。
-        // P2-1c：失败留痕收敛到**单一实现**（`warn` 级，见 streamMessageEvents.ts）。
-        await emitEvent(
-          {
-            // P3-7a: seq 由 append 原子分配（seq: 0）
-            type: 'assistant/thinking',
-            schemaVersion: 1,
-            seq: 0,
-            time: Date.now(),
-            sessionId: session.id,
-            data: { content: joined, messageId: assistantMessageId },
-          },
-          'warn'
-        );
-      };
-
-      // STAGE-A/A-2①（2026-09-02，v4 §5.2/§6.2）：正文 chunk 聚合落盘。长文场景
-      // （HTML 日报单消息 2.1MB、10K+ chunks，P3-7f 实测单会话 10,455 事件）逐 chunk
-      // 落盘使事件数 O(chunk) 膨胀、会话加载 O(N²) 恶化。缓冲实体已**下沉存储层**
-      // （EventLogStorage.bufferTextChunk / flushTextBuffer）：
-      //   - 所有权闭环（A-2①）：存储层 read/getTailSeq/append 前自动 flush →
-      //     流进行中读路径也可见已入缓冲正文（所见即所存）
-      //   - F-2 schema：flush 时按 messageId 聚合为 assistant/text-batch（data:
-      //     { messageId, content }），回放侧按 seq 展开语义与逐条一致
-      //   - A-1 批失败回退逐 chunk：由存储层 flushTextBuffer 内部执行
-      // 本层仅保留 flush 触发策略（A-3：UTF-8 字节 ≥ 64KB 或距上次 flush ≥ 2s，
-      // 先到先刷——chunk 长短差异悬殊，固定条数不适用）
-      const TEXT_BATCH_MAX_BYTES = 64 * 1024;
-      const TEXT_BATCH_MS = 2000;
-      let textAccumBytes = 0;
-      let lastTextFlushAt = Date.now();
-      const flushTextBuffer = async (): Promise<void> => {
-        textAccumBytes = 0;
-        lastTextFlushAt = Date.now();
-        try {
-          await host.flushStreamEventBuffer(session.id);
-        } catch (e) {
-          // @ignore-catch — flush 失败由存储层逐条日志 + A-1 回退兜底（CS03），不阻断流式
-          logger.warn('streamMessage:flushStreamEventBuffer 异常', {
-            sessionId: session.id,
-            error: e instanceof Error ? e.message : String(e),
-          });
-        }
-      };
-
-      // G-8（2026-10-18）：流式 **chunk 级**输出护栏接入点（评审门禁 `default-off-switches-review-gates.md` §2-#1①）。
-      // 循环外快照一次（热路径不逐 chunk 排序）；`OUTPUT_GUARD=false` 默认 ⇒ 空数组 ⇒ 下方分支整体跳过（零变更零开销）。
-      // 边界（如实）：跨 chunk 边界的密钥形态单 chunk 可能漏检 —— 终稿护栏（guardFinalOutput）仍对完整正文兜底；
-      // 本接入点缩短「敏感内容已流出/已落盘」的暴露窗口。打码在 buffer/yield **之前** ⇒ 所见即所存（§1.6）。
-      const chunkOutputGuards = getOutputGuardRegistry().list();
-
-      try {
-        while (!result.done) {
-          const chunk = result.value as string | ThinkingProviderChunk;
-          if (typeof chunk === 'string') {
-            countStreamChunk(streamStats, false);
-            // Think 标签擦洗：擦除 <think>…</think>（含内容）、剥离 <response> 标签（保留内容）。
-            // 擦洗后为空（整块是标签或思考内容）→ 跳过累积、落盘与 yield。
-            // token 水位统计仍用原始 chunk（思考内容同样消耗输出 token）。
-            let scrubbedContent = thinkScrubber.scrub({
-              content: chunk,
-              isComplete: false,
-            }).content;
-            if (scrubbedContent && chunkOutputGuards.length > 0) {
-              const gated = runOutputGuards(chunkOutputGuards, scrubbedContent);
-              if (gated.blocked || gated.redactedBy.length > 0) {
-                // 不落原文（与 P4 审计同口径：仅元数据）
-                logger.warn('streamMessage:chunk_output_guard_applied', {
-                  sessionId: session.id,
-                  blocked: gated.blocked,
-                  redactedBy: gated.redactedBy,
-                  chunkLen: scrubbedContent.length,
-                });
-                scrubbedContent = gated.text;
-              }
-            }
-            if (scrubbedContent) {
-              // TTFT 接线（2026-09-22）：首个**产出可见正文**的 chunk ⇒ 首个 token。
-              // 擦洗后为空（整块是 think 标签/思考内容）**不算** —— 模型未产出可见内容，
-              // 计入会低报 TTFT。
-              if (firstContentChunkAt === null) {
-                firstContentChunkAt = Date.now();
-              }
-              accumulatedContent += scrubbedContent;
-              host.unifiedTracker.onStreamChunk(chunk, session.id);
-
-              // STAGE-A/A-2①（2026-09-02）：text chunk 入存储层缓冲（不落盘）；
-              // flush 触发策略 A-3（64KB/2s 先到先刷）；落盘/聚合/回退在存储层
-              await host.bufferStreamTextChunk(
-                session.id,
-                assistantMessageId,
-                scrubbedContent
-              );
-              textAccumBytes += Buffer.byteLength(scrubbedContent, 'utf-8');
-              if (
-                textAccumBytes >= TEXT_BATCH_MAX_BYTES ||
-                Date.now() - lastTextFlushAt >= TEXT_BATCH_MS
-              ) {
-                await flushTextBuffer();
-              }
-
-              yield {
-                type: 'text',
-                content: scrubbedContent,
-                sessionId: session.id,
-                messageId: assistantMessageId,
-              };
-            }
-          } else if (chunk?.type === 'thinking') {
-            countStreamChunk(streamStats, true);
-            if (chunk.content) {
-              // TTFT 接线（2026-09-22）：首个**有内容**的 thinking chunk 同样算首个 token
-              // （推理模型的可见输出自思考开始）
-              if (firstContentChunkAt === null) {
-                firstContentChunkAt = Date.now();
-              }
-              host.unifiedTracker.onStreamChunk(
-                typeof chunk.content === 'string'
-                  ? chunk.content
-                  : JSON.stringify(chunk.content),
-                session.id
-              );
-            }
-
-            // M1 事件溯源：thinking chunk 防抖合并落盘（KB-EVENT-BATCH）
-            const thinkingContent =
-              typeof chunk.content === 'string'
-                ? chunk.content
-                : JSON.stringify(chunk.content);
-            thinkingAccum.push(thinkingContent);
-            if (
-              thinkingAccum.length >= THINKING_BATCH_SIZE ||
-              Date.now() - lastThinkingFlushAt >= THINKING_BATCH_MS
-            ) {
-              await flushThinkingEvents();
-            }
-
-            const thinkingChunk: ChatStreamChunk = {
-              type: 'thinking',
-              content: chunk.content,
-              sessionId: session.id,
-              messageId: assistantMessageId,
-            };
-            yield thinkingChunk;
-          }
-          // M1-T1.2（2026-08-31）：chunk 间空闲竞速超时 —— provider 中途停滞（TCP 半开/
-          // 推理服务僵死）会挂住 chunk 循环（abort 依赖 provider 正确响应 signal）。
-          // N-12 后续（2026-11-06）：改为 10s 一片 + 心跳日志（`chunk_idle_heartbeat`），
-          // 不再是一次 120s 静默竞速（等待逻辑见 `./chunkIdleWait`）。
-          const IDLE_CHUNK_TIMEOUT_MS = Number(
-            configManager.env('STREAM_IDLE_TIMEOUT_MS') ?? '120000'
-          );
-          result = await awaitNextChunkWithHeartbeat({
-            next: gen.next(),
-            timeoutMs: IDLE_CHUNK_TIMEOUT_MS,
-            timeoutMessage: `流式响应停滞超过 ${Math.round(IDLE_CHUNK_TIMEOUT_MS / 1000)}s（模型无输出），流已终止。可重试或检查推理服务状态。`,
-            onHeartbeat: ({ waitedMs, remainingMs }) =>
-              logger.warn('streamMessage:chunk_idle_heartbeat', {
-                sessionId: session.id,
-                model: turnModel ?? 'unknown',
-                waitedMs,
-                remainingMs,
-                timeoutMs: IDLE_CHUNK_TIMEOUT_MS,
-                accumulatedContentLength: accumulatedContent.length,
-              }),
-          });
-        }
-        // 流结束：flush 剩余 thinking 增量（KB-EVENT-BATCH）
-        await flushThinkingEvents();
-        // Think 标签擦洗收尾：flush 跨 chunk 缓冲的标签残留（如流末尾未闭合的
-        // "<response" 片段），残留内容作为最后一段正文补齐，避免尾部内容丢失。
-        let thinkResidual = thinkScrubber.flush();
-        // G-8：流尾残留同属外发 chunk，过同一护栏（默认空注册 ⇒ 跳过）
-        if (thinkResidual && chunkOutputGuards.length > 0) {
-          const gated = runOutputGuards(chunkOutputGuards, thinkResidual);
-          if (gated.blocked || gated.redactedBy.length > 0) {
-            logger.warn('streamMessage:chunk_output_guard_applied', {
-              sessionId: session.id,
-              blocked: gated.blocked,
-              redactedBy: gated.redactedBy,
-              chunkLen: thinkResidual.length,
-              tailResidual: true,
-            });
-            thinkResidual = gated.text;
-          }
-        }
-        if (thinkResidual) {
-          accumulatedContent += thinkResidual;
-          // STAGE-A/A-2①：残留正文入存储层缓冲，与流内 chunk 同批落盘（F-2）
-          await host.bufferStreamTextChunk(
-            session.id,
-            assistantMessageId,
-            thinkResidual
-          );
-          textAccumBytes += Buffer.byteLength(thinkResidual, 'utf-8');
-        }
-        // STAGE-A/A-2①：流结束 flush 剩余 text 缓冲（含收尾残留）——正文完整
-        // 落盘（Write-Ahead，§1.6）后再 yield 残留内容
-        await flushTextBuffer();
-        if (thinkResidual) {
-          yield {
-            type: 'text',
-            content: thinkResidual,
-            sessionId: session.id,
-            messageId: assistantMessageId,
-          };
-        }
-      } catch (genErr) {
-        // TR-20：标记本轮失败（供 span 的 `success` 判定）；错误信息截断后写入 span
-        llmRequestFailed = true;
-        llmErrorMessage = (
-          genErr instanceof Error ? genErr.message : String(genErr)
-        ).slice(0, 200);
-        // M1-INV①（2026-08-31）：中断时 scrubber 跨 chunk 缓冲的半截标签内容
-        // 属"未 yield 给前端"的内容，按不变量①不落盘（所见即所存）；
-        // 记录丢弃长度供排查"流末尾少一段"类反馈。
-        const scrubResidualOnAbort = thinkScrubber.flush();
-        if (scrubResidualOnAbort) {
-          logger.warn('streamMessage:流中断，scrubber 缓冲的未展示内容已丢弃', {
-            sessionId: session.id,
-            droppedLength: scrubResidualOnAbort.length,
-          });
-        }
-        // KB-EVENT-BATCH-FLUSH（2026-08-29）：流中断/异常时 flush 防抖缓冲的
-        // thinking——原仅在正常结束路径 flush，中断（网络断/超时/abort）时最后
-        // 一批 thinking chunk 丢失且无日志。flush 后记录中断落盘。
-        try {
-          await flushThinkingEvents();
-          logger.warn('streamMessage:流中断，thinking 防抖缓冲已落盘', {
-            sessionId: session.id,
-          });
-        } catch {
-          // @ignore-catch — flush 失败不阻断错误处理主流程
-        }
-        // STAGE-A/A-2①：流中断 flush text 缓冲（已 yield 的正文必须落盘，M1-INV①）
-        try {
-          await host.flushStreamEventBuffer(session.id);
-          logger.warn('streamMessage:流中断，text 缓冲已落盘', {
-            sessionId: session.id,
-          });
-        } catch {
-          // @ignore-catch — flush 失败不阻断错误处理主流程
-        }
-        // 2026-10-19：预期中断不是「流失败」⇒ 不降级/不重试，也不落 system/error、不发 error chunk
-        const expectedAbort = isAbortReason(genErr);
-        if (!expectedAbort) {
-          await applyErrorCalibration(
-            genErr,
-            apiMessages,
-            session.id,
-            turnModel ?? options?.model
-          );
-          const degradationResult = tryDegradeContext(ctxDegradation, genErr);
-          if (degradationResult.shouldRetry) {
-            logger.warn('chat:context_degraded — 降低上下文窗口重试', {
-              sessionId: session.id,
-              from: initialCtxLimit,
-              to: degradationResult.limit,
-              degradationCount: ctxDegradation.degradationCount,
-            });
-            const warning = getDegradationWarning(ctxDegradation);
-            if (warning) {
-              yield {
-                type: 'context_state',
-                content: warning,
-                sessionId: session.id,
-                // P2-1d-4（S6）：水位载荷构造外移为纯函数（见 `streamMessageHelpers`）
-                watermarkState: buildDegradationWatermark(
-                  degradationResult.limit,
-                  ctxDegradation.originalLimit
-                ),
-              } as ChatStreamChunk;
-            }
-            await host.truncateApiMessages(
-              apiMessages,
-              degradationResult.limit,
-              session.id,
-              options?.maxTokens
-            );
-            endLlmRequestSpan(); // TR-20：降级重试前结束本轮 span（下一轮会新建）
-            continue;
-          }
-        }
-
-        streamHadError = true;
-        await handleError(genErr, {
-          module: 'chat:ChatManager',
-          action: 'streamMessage_genIteration',
-          context: { sessionId: session.id },
-        });
-        if (!expectedAbort) {
-          const errorMsg =
-            genErr instanceof Error
-              ? genErr.message.slice(0, 200)
-              : String(genErr).slice(0, 200);
-          streamErrorDetail = errorMsg;
-          // P0/P2-1c：错误落 system/error（单一 append 入口，见 streamMessageEvents.ts）
-          await emitEvent({
-            type: 'system/error',
-            schemaVersion: 1,
-            seq: 0, // P3-7a：seq 由 append 原子分配
-            time: Date.now(),
-            sessionId: session.id,
-            data: { module: 'chat:ChatManager', message: errorMsg },
-          });
-          yield {
-            type: 'error',
-            content: getStreamInterruptContent(genErr, errorMsg),
-            sessionId: session.id,
-            // P1-1：结构化错误码——前端据此识别可恢复中断（避免字符串匹配，CS02）
-            errorCode: 'STREAM_INTERRUPTED',
-          } as ChatStreamChunk;
-        }
-        // TR-20：本轮失败 ⇒ 结束 span（success:false + error 一并写入，失败同样有诊断价值）
-        endLlmRequestSpan();
-      }
-
-      if (!streamHadError) {
-        finalResponse = result.value as unknown as ChatResponse;
-        logFinalRawResponse(session.id, finalResponse);
-
-        // TTFT 接线（2026-09-22）：本轮请求的延迟指标**汇总为一条**事件落盘。
-        //
-        // **口径如实**：`ttfb` = 端到端**首块（字节）**延迟；`ttft` = 端到端**首个内容
-        // chunk**（正文擦洗后非空 / thinking 有内容）延迟。两者**均含准备阶段**
-        // （API 消息构建 / 压缩估算等），**不等于纯模型生成延迟** —— provider 侧的真值
-        // 见 TR-20（D5 切换后该属性名为 `liri.ttft_ms`；其语义仍为 TTFB，需另行修正）。
-        //
-        // **只对成功请求落盘**：失败请求已有 `system/error` 事件（catch 块），且 catch 内
-        // 存在 `continue`（上下文降级重试）等多条退出路径，避免重复埋点。
-        // **纯 tool_call 响应可能无内容 chunk** ⇒ `ttft` 缺省不写（不拿 ttfb 冒充 ttft）。
-        //
-        // P2-2（2026-09-23）：携带本请求的 `requestId`（= 同请求 `request/start` 的 seq）
-        // ⇒ 与**用量条**（`ChatManager.recordChatResponseUsage`）归并到同一请求区间。
-        // 拿不到（start 落盘失败）⇒ 不写该字段，读端如实视为"无可配对区间"。
-        if (firstChunkElapsedMs !== null) {
-          // P2-1m（2026-10-10）：载荷构造外移为**纯函数**（`buildRequestTimingPayload`；
-          // `ttfb`/`ttft`/`requestId` 三字段的"有值才写"口径见其头注）。
-          const requestTiming = buildRequestTimingPayload({
-            ttfbMs: firstChunkElapsedMs,
-            ttftAt: firstContentChunkAt,
-            requestStartAt,
-            requestId: currentRequestId,
-          });
-          const timingAppend = await host.appendStreamEvent(session.id, {
-            type: 'metric/timing',
-            seq: 0, // seq 由 append 原子分配
-            time: Date.now(),
-            sessionId: session.id,
-            data: requestTiming,
-          });
-          if (!timingAppend.ok) {
-            logger.warn('metric/timing 事件追加失败（请求延迟）', {
-              sessionId: session.id,
-              reason: timingAppend.reason,
-            });
-          }
-        }
-
-        // TR-20：本轮成功 ⇒ 结束 span（含真 TTFT；无内容 chunk 时不带 ttftMs）
-        endLlmRequestSpan();
-      } else {
-        finalResponse = { finishReason: 'error' } as unknown as ChatResponse;
-        break;
-      }
-
-      // P2-12: 检查是否需要加倍重试
-      // 防御：result.value 可能为 undefined（模型空响应），as 断言不改变运行时值，
-      // 直接访问 .stop_reason 会抛 undefined is not an object，故用可选链降级。
-      const aiStopReason = (
-        finalResponse as unknown as { stop_reason?: string } | null
-      )?.stop_reason;
-      // P2-1d-3（S6）：**纯决策**（分支判据）外移 `decideTruncationStep` —— 策略原文亦随迁
-      // （见该模块头注）。**动作**（写事件 / yield / `continue` / `break`）留在本函数。
-      const step = decideTruncationStep({
-        stopReason: aiStopReason,
-        hasContent: accumulatedContent.length > 0,
-        degradeTried: degradeRetryDone,
-        currentMaxTokens: retryState.currentMaxTokens,
-      });
-      if (step.kind === 'degrade') {
-        // R2：截断无正文 → 降级重试（严格限 1 次，防连环无效重试）。不续写被截断的
-        // 思考（无正文可续），而是注入收敛指令 + 更小 maxTokens 重新请求一轮——
-        // 小预算迫使模型无法再次以思考占满输出窗口，只能给出简短结论或必要工具调用。
-        degradeRetryDone = true;
-        const truncatedMaxTokens = retryState.currentMaxTokens;
-        // 收敛指令以 user 消息注入下一轮请求（仅请求上下文，不回写会话消息；
-        // 与下方"有正文续写"追加 assistant/user 消息对的模式一致，最小侵入）
-        apiMessages = [
-          ...apiMessages,
-          { role: 'user', content: _DEGRADE_CONVERGE_HINT },
-        ];
-        retryState = {
-          ...retryState,
-          currentMaxTokens: step.maxTokens,
-          nextMaxTokens: step.maxTokens,
-          shouldRetry: true,
-        };
-        logger.info('maxOutputRetry:degrade_retry_once', {
-          sessionId: session.id,
-          retryCount: retryState.retryCount,
-          truncatedMaxTokens,
-          degradeMaxTokens: step.maxTokens,
-          model: turnModel ?? options?.model,
-        });
-        // P0 落盘缺口（2026-08-25）：重试类提示写 assistant/status，刷新后回放可见。
-        // P2-1c：单一 append 入口（失败不阻断主流程 · CS03）
-        await emitEvent({
-          // P3-7a: seq 由 append 原子分配（seq: 0）
-          type: 'assistant/status',
-          schemaVersion: 1,
-          seq: 0,
-          time: Date.now(),
-          sessionId: session.id,
-          data: {
-            statusType: 'retry',
-            content: TRUNCATION_DEGRADE_RETRY_NOTICE,
-          },
-        });
-        yield {
-          type: 'status',
-          statusType: 'retry',
-          content: TRUNCATION_DEGRADE_RETRY_NOTICE,
-          sessionId: session.id,
-        } as ChatStreamChunk;
-        // 复用既有重发循环（while(true) + retryState.shouldRetry）执行降级轮，
-        // 与"上下文溢出降级后 continue 重发"同一模式；不落入下方通用
-        // "以更大 token 限制重试"提示块（该提示语义仅适用于有正文续写）。
-        continue;
-      }
-      if (step.kind === 'give-up') {
-        logger.warn(
-          'maxOutputRetry: max_tokens 截断且无正文，降级重试一轮后仍无产出，结束本轮',
-          {
-            sessionId: session.id,
-            retryCount: retryState.retryCount,
-            currentMaxTokens: retryState.currentMaxTokens,
-            model: turnModel ?? options?.model,
-          }
-        );
-        // P0 落盘缺口（2026-08-25）：终态 status 提示写 assistant/status（非 compaction/心跳类）。
-        // P2-1c：单一 append 入口（失败不阻断主流程 · CS03）
-        await emitEvent({
-          // P3-7a: seq 由 append 原子分配（seq: 0）
-          type: 'assistant/status',
-          schemaVersion: 1,
-          seq: 0,
-          time: Date.now(),
-          sessionId: session.id,
-          data: {
-            content: TRUNCATION_NO_CONTENT_FINAL_NOTICE,
-          },
-        });
-        yield {
-          type: 'status',
-          content: TRUNCATION_NO_CONTENT_FINAL_NOTICE,
-          sessionId: session.id,
-        } as ChatStreamChunk;
-        retryState = { ...retryState, shouldRetry: false };
-      } else if (step.kind === 'grow') {
-        retryState = advanceMaxOutputRetry(
-          'max_tokens',
-          retryState,
-          MAX_OUTPUT_RETRY_CFG
-        );
-      } else {
-        retryState = { ...retryState, shouldRetry: false };
-      }
-
-      if (!retryState.shouldRetry) break;
-
-      // P2（2026-08-26）：截断重试可观测性——记录 max_tokens 续写重试轮次与累计内容
-      streamSpan.addEvent('streamMessage.maxTokensRetry', {
-        'retry.count': retryState.retryCount,
-        'next.maxTokens': retryState.nextMaxTokens,
-        'accumulated.contentLength': accumulatedContent.length,
-        continueInjected: accumulatedContent.length > 0,
-      });
-
-      logger.info('maxOutputRetry: retrying with increased maxTokens', {
-        sessionId: session.id,
-        retryCount: retryState.retryCount,
-        nextMaxTokens: retryState.nextMaxTokens,
-        previousContentLength: accumulatedContent.length,
-      });
-      // P0 落盘缺口（2026-08-25）：retry 终态提示写 assistant/status。
-      // P2-1c：单一 append 入口（失败不阻断主流程 · CS03）
-      await emitEvent({
-        // P3-7a: seq 由 append 原子分配（seq: 0）
-        type: 'assistant/status',
-        schemaVersion: 1,
-        seq: 0,
-        time: Date.now(),
-        sessionId: session.id,
-        data: {
-          statusType: 'retry',
-          content: truncationLargerBudgetNotice(retryState),
-        },
-      });
-      yield {
-        type: 'status',
-        statusType: 'retry',
-        content: truncationLargerBudgetNotice(retryState),
-        sessionId: session.id,
-      } as ChatStreamChunk;
-      // P0-2（2026-08-26）：截断重试改为"续写"而非"从头重发"——
-      // ① 不再清空 accumulatedContent（原置空导致前端已显示内容"闪断重来"）；
-      // ② 把已生成内容作为 assistant 上下文追加，指示模型从中断处继续，不重复已生成内容。
-      // P2-1d-2：消息对构造外移为纯函数（`buildTruncationContinueMessages`）
-      if (accumulatedContent.length > 0) {
-        apiMessages = buildTruncationContinueMessages(
-          apiMessages,
-          accumulatedContent
-        );
-      }
-    }
-
-    // M1：正常结束追加 turn/end；有工具调用时延迟到工具循环后补写（P0-fix-3，防 tool/result 落 turn 外）。
-    const hasToolCalls =
-      Array.isArray(finalResponse?.tool_calls) &&
-      finalResponse!.tool_calls.length > 0;
-    if (!hasToolCalls) {
-      // P3-7a: seq 由 append 原子分配（seq: 0）
-      // 2026-12-11（单一判定点）：不再把 LLM 原生 `finishReason` 直接当 `turn/end.finishReason`
-      //（词表不同：`length` 不是回合终态），统一交给 `decideTurnEnd` 映射。
-      const finishReason = decideTurnEnd({
-        stopReason: finalResponse?.finishReason,
-      });
-      // P2-1c：单一 append 入口（失败不阻断主流程 · CS03）
-      await emitEvent({
-        type: 'turn/end',
-        seq: 0,
-        time: Date.now(),
-        sessionId: session.id,
-        data: buildTurnEndData({
-          // P0-fix-2：复用 turn/start 写入的编号（重启后从事件日志恢复，不重复）
-          turn: currentTurnNo > 0 ? currentTurnNo : host.toolRoundCount + 1,
-          finishReason,
-          ...(streamErrorDetail ? { errorDetail: streamErrorDetail } : {}),
-        }),
-      });
-      turnTrace.ended = true;
-    }
-    const responseUsage = extractUsageFromResponse(finalResponse);
-    streamSpan.addEvent('streamMessage.llm.done', {
-      'content.length': accumulatedContent.length,
-      finishReason: resolveStreamFinishReason(finalResponse) ?? 'unknown',
-      'toolCalls.count': finalResponse?.tool_calls?.length ?? 0,
-      'usage.inputTokens': responseUsage?.inputTokens ?? 0,
-      'usage.outputTokens': responseUsage?.outputTokens ?? 0,
+    // === turn 边界（尝试/重试循环）—— S4 切分第 1 片（2026-12-11）===
+    // 上下文溢出降级 / max_tokens 截断续写 / TTFB 与 chunk 间等待 / chunk 泵与事件落盘
+    // 整段外移为内层 async generator（`yield*` 逐帧转发，行为逐字不变）。
+    // `attemptOwnership` 在 try 外声明：客户端中止时生成器返回值不交付，但外层 finally
+    // 仍需据此释放互斥锁 / 治理准入。
+    const attempts = yield* runStreamAttempts({
+      host,
+      session,
+      options,
+      turnModel,
+      assistantMessageId,
+      streamSpan,
+      streamAbortController,
+      mutex,
+      activeClient,
+      toolDefinitions,
+      apiMessages,
+      emitEvent,
+      turnTrace,
+      ownership: attemptOwnership,
     });
+    apiMessages = attempts.apiMessages;
+    // 终稿护栏（无工具回合）改写正文时会回写 ⇒ 需 let
+    let accumulatedContent = attempts.accumulatedContent;
+    const finalResponse = attempts.finalResponse;
+    const streamErrorDetail = attempts.streamErrorDetail;
+    const currentTurnNo = attempts.currentTurnNo;
+    const currentRequestId = attempts.currentRequestId;
+    const retryState = attempts.retryState;
+    const streamStats = attempts.streamStats;
 
-    logStreamLoopDone(
-      streamStats,
-      session.id,
-      resolveStreamFinishReason(finalResponse) ?? 'unknown',
-      finalResponse?.tool_calls?.length ?? 0,
-      {
-        model: turnModel ?? 'unknown',
-        retryCount: retryState.retryCount,
-        accumulatedContentLength: accumulatedContent.length,
-      }
-    );
-
-    // 诊断日志：发送前估算 vs 发送后 API 返回真实 usage（闭环对比截断/压缩效果）
-    await logInferenceUsage(
-      session.id,
-      // 2026-09-27（模型归属）：原为 `options?.model ?? 'unknown'` —— 自发轮次恒为 unknown。
-      // 诊断日志同样应记**实际使用的模型**（provider 回显优先，回落本轮有效模型）。
-      extractModelFromResponse(
-        finalResponse ?? {},
-        turnModel ?? options?.model ?? 'unknown'
-      ),
+    // === 本轮响应收口（S4 切分第 2 片，2026-12-11）===
+    // turn/end（无工具回合）→ 用量/延迟观测 → 管线内容修复与用量记录 → 助手消息构建
+    // → 无工具回合终稿护栏 → 后处理与轻量检查点。整段外移为具名阶段（无 yield）。
+    const responseCommit = await commitStreamResponse({
+      host,
+      session,
+      options,
+      turnModel,
+      pipeline,
+      pipelineContent: ctx.content,
+      streamStartedAt,
+      assistantMessageId,
+      plainTextCheckpoint,
+      emitEvent,
+      streamSpan,
+      turnTrace,
       finalResponse,
       apiMessages,
-      toolDefinitions
-    );
-    // R16：每日预算**记账**已收敛到 `ChatManager.recordChatResponseUsage`（每次模型响应即记，
-    // 覆盖主/快速/流式路径）；此处不再记账（原 `recordDailyUsage(finalResponse)` 仅记**最后一次**调用）。
-    // TB-11 修复（2026-09-23）：把本轮最终响应接进管线 ctx。
-    // 该字段在 `ChatManager._createStreamPipeline` 里初始化为 `null` 后**全仓无赋值点**
-    // （grep `ctx.finalResponse` 命中的全是读取），故流式路径下 `StreamPipeline` 的三个
-    // 消费者恒读到 null：`recordUsage()`（用量事件不落盘）、`notifyUsage()`（前端 usage
-    // chunk 不发）、`createAssistantMessage()`（finishReason 恒 'stop'，AB-3 修复空转）。
-    // 非流式路径不经本管线（sendMessageFlow 直接调 `recordChatResponseUsage`），不受影响。
-    pipeline.ctx.finalResponse = finalResponse;
-
-    // 管线 — 内容修复 + 输出（repairContent 从 ctx.accumulatedContent 读取，须先同步局部累积）
-    pipeline.ctx.accumulatedContent = accumulatedContent;
-    // P2-2（2026-09-23）：把本请求的 requestId 接进管线 ctx（与上方 `finalResponse` 同一手法）
-    // ⇒ `recordUsage()` 写**用量条**时带上同一 requestId，与**延迟条**归并为一个请求区间。
-    pipeline.ctx.requestId = currentRequestId;
-    const finalContent = pipeline.repairContent();
-    options?.onStream?.(finalContent);
-    // 管线 — 用量记录
-    pipeline.recordUsage();
-
-    // Phase 2: Telemetry + Trajectory THINK 完成
-    const streamLlmDuration = Date.now() - streamLlmStartTime;
-    if (host.ENABLE_TELEMETRY) {
-      try {
-        agentTelemetry.recordTokens(
-          session.id,
-          responseUsage?.inputTokens ?? 0,
-          responseUsage?.outputTokens ?? 0
-        );
-      } catch (err) {
-        logger.debug('Telemetry recording skipped', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-    // 通知外部：本次 LLM 响应的词元用量
-    pipeline.notifyUsage();
-
-    // 创建助手消息
-    // P0 根治（2026-08-14）：复用前端透传的 assistantId（如存在），
-    // 使前端 updateMessageBlocks(assistantId) 直接命中，不再依赖兜底取最后一条 assistant。
-    // P1-2（2026-08-23）：缺失时复用入口预生成的 assistantMessageId（N3/A3），
-    // 保证 chunk 事件 messageId 与落盘消息 id 一致。
-    assistantMessage = pipeline.createAssistantMessage(finalContent, {
-      id: assistantMessageId,
+      accumulatedContent,
+      retryState,
+      streamAbortController,
+      activeClient,
+      toolDefinitions,
+      currentTurnNo,
+      currentRequestId,
+      streamErrorDetail,
+      streamStats,
+      streamLlmStartTime,
     });
-    // 排查日志：确认助手消息 ID 来源（前端透传 vs 后端自动生成）与内容规模
-    logger.debug('streamMessageFlow:assistantMessage created', {
-      sessionId: session.id,
-      messageId: assistantMessage.id,
-      idSource: options?.assistantMessageId
-        ? 'frontend_passthrough'
-        : 'auto_generated',
-      contentLength: finalContent.length,
-    });
-    assistantMessage.startedAt = streamStartedAt; // 1.6：回填流式开始时间（createdAt 为完成时间）
-    // 关键修复：标记此消息已通过 appendStreamEvent 流式写入了 thinking/text/tool_call chunk。
-    // ChatManager._appendEventsForMessage 将仅对带此标记的消息跳过 convertMessage 生成的完整
-    // text/thinking 事件，避免流式 chunk 与完整正文双份写入。
-    // 非流式生成的消息（如 ReAct reason 回填、非流式 API 返回、会话恢复重建）
-    // 不会有此标记，必须完整写入 text/thinking 到 events.jsonl，
-    // 否则前端回放时 content 为空 → 触发"生成中断"误报。
-    assistantMessage.metadata = {
-      ...(assistantMessage.metadata ?? {}),
-      __streamedEventsWritten: true,
-    };
-
-    // P0-1② 覆盖面补齐（2026-10-04，`.trae/specs/final-output-guard-no-tool-turns.md`）：
-    // **无工具回合**的终稿校验。原自纠钩子只在 ReAct 工具循环内生效，而循环被
-    // `tool_calls>0` 门控（见本函数下方）⇒ 无工具回合**从不被校验**（运行时已证）。
-    // 此处复用共享守卫：命中 ⇒ 先落 `validation/injected` ⇒ 同源一次修复
-    // ⇒ 经 `updateMessageBlocks` **替换**已流出正文（与工具轮 supersede 同语义）。
-    // 有工具回合仍由循环内的原钩子负责（本条**不介入**，避免双写）。
-    if (!finalResponse?.tool_calls || finalResponse.tool_calls.length === 0) {
-      const guardResult = await guardFinalOutput(accumulatedContent, {
-        lint: lintMermaidBlocks,
-        // 13-P2-1：统一输出护栏（默认空注册 ⇒ 行为与原状一致）
-        outputGuards: getOutputGuardRegistry().list(),
-        renderInstruction: (issues) =>
-          renderGoalTemplate('mermaid_repair', {
-            issues: formatMermaidIssues(issues),
-          }),
-        emitValidationInjected: async (issues, instruction) => {
-          await host.appendStreamEvent(session.id, {
-            type: 'validation/injected',
-            schemaVersion: 1,
-            seq: 0,
-            time: Date.now(),
-            sessionId: session.id,
-            data: {
-              kind: 'mermaid',
-              issues,
-              channel: 'steering',
-              text: instruction,
-            },
-          });
-        },
-        repair: async (instruction) => {
-          // 同源修复：复用本轮同一 provider client 与消息装配（CS01：不另起第二套装配）。
-          // 修复指令按既有 `steering` 片段渲染，与工具轮回喂形态一致。
-          const repairStream = activeClient.streamMessage(
-            [
-              ...apiMessages,
-              {
-                role: 'user',
-                content: renderFragment(
-                  createFragment({ kind: 'steering', text: instruction })
-                ),
-              },
-            ] as unknown as Parameters<typeof activeClient.streamMessage>[0],
-            {
-              ...options,
-              maxTokens: retryState.nextMaxTokens,
-              signal: streamAbortController.signal,
-            }
-          );
-          let repaired = '';
-          // 与主流程同源擦洗（think 擦除 / response 标签剥离）——
-          // 否则修复轮会把 <response> 等协议标签带进正文（实测泄漏）。
-          const repairScrubber = new StreamingThinkScrubber();
-          for await (const ch of repairStream) {
-            if (typeof ch === 'string') {
-              repaired += repairScrubber.scrub({
-                content: ch,
-                isComplete: false,
-              }).content;
-            }
-          }
-          return repaired;
-        },
-      });
-      // S0（2026-12-11）：护栏改写正文后**统一**回写 blocks（只投递投影事件，不直调持久化）
-      const finalTextRewritten =
-        guardResult.blocked || guardResult.repaired || guardResult.redacted;
-      if (finalTextRewritten) {
-        accumulatedContent = guardResult.text;
-        await host.emitMessageProjection({
-          type: 'message/blocks',
-          sessionId: session.id,
-          messageId: assistantMessage.id,
-          blocks: [{ type: 'text', content: guardResult.text }],
-          text: guardResult.text,
-        });
-      }
-      if (guardResult.blocked) {
-        // 13-P2-1：统一护栏阻断 ⇒ 以安全替代文本覆盖已流出正文（不再做 mermaid 修复）
-        logger.warn('streamMessage:no_tool_final_output_blocked', {
-          sessionId: session.id,
-          reason: guardResult.blockReason,
-        });
-      } else if (guardResult.repaired || guardResult.redacted) {
-        logger.info('streamMessage:no_tool_final_output_repaired', {
-          sessionId: session.id,
-          issueCount: guardResult.issues.length,
-          repaired: guardResult.repaired,
-          redacted: guardResult.redacted === true,
-          guardIssueCount: guardResult.guardIssues?.length ?? 0,
-        });
-      }
-      // PC-1：护栏命中（打码/阻断）⇒ 下发前端，用户可见"已打码/已阻断"而非静默改写。
-      // 未命中 ⇒ `notifyOutputGuardResult` 内部不下发（CS03：无命中零开销）。
-      notifyOutputGuardResult(session.id, assistantMessage.id, guardResult);
-      // P4：改写**持久留痕**（`validation/output_guard_applied`，log-only 不进消息 surface）。
-      // 默认仅元数据（动作/护栏名/原文长度/原文 SHA-256）；原文需 `OUTPUT_GUARD_KEEP_ORIGINAL=true`。
-      await appendOutputGuardAudit(
-        (event) => host.appendStreamEvent(session.id, event),
-        session.id,
-        assistantMessage.id,
-        guardResult
-      );
-    }
-
-    // 管线 — 记忆提取 + 路径校验 + post hooks
-    await pipeline.postProcess(ctx.content);
-
-    // P2（08-09）：普通对话轻量检查点
-    savePlainTextCheckpoint({
-      checkpoint: plainTextCheckpoint,
-      session,
-      trigger: 'main',
-      finishReason: resolveStreamFinishReason(finalResponse) ?? 'unknown',
-      contentLength: accumulatedContent.length,
-      toolCalls: finalResponse?.tool_calls,
-    });
+    accumulatedContent = responseCommit.accumulatedContent;
+    assistantMessage = responseCommit.assistantMessage;
 
     // 处理工具调用 — 流式工具执行循环
     // U-18/S1（2026-10-17）：工具轮主体（回滚轮次 / 上下文装配 / 事件消费 / 心跳 /
@@ -1758,8 +692,8 @@ export async function* runStreamMessage(
       host,
       session,
       mutex,
-      mutexHeld,
-      governorAdmitted,
+      mutexHeld: attemptOwnership.mutexHeld,
+      governorAdmitted: attemptOwnership.governorAdmitted,
       turnTrace,
       emitEvent,
       streamSpan,

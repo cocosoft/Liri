@@ -129,7 +129,7 @@
     "裸字面量:app/src/chat/agentPreReasoning.ts": 1,
     "裸字面量:app/src/chat/manager/bootstrap.ts": 1,
     "裸字面量:app/src/chat/orchestrator/streamMessageApiMessagesBuild.ts": 1,
-    "裸字面量:app/src/chat/orchestrator/streamMessageFlow.ts": 2,
+    "裸字面量:app/src/chat/orchestrator/streamMessageAttempts.ts": 2,
     "裸字面量:app/src/chat/orchestrator/streamMessageToolLoop.ts": 1,
     "裸字面量:app/src/chat/reactEventsToChunks.ts": 1,
     "裸字面量:app/src/chat/services/PathGuardService.ts": 1,

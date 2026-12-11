@@ -75,7 +75,10 @@ const STRICT_SITES = [
 ] as const;
 
 /** 只要求"经既有助手取模型"（豁免：文件内尚有同族日志字段待统一） */
-const REQUIRED_ONLY_SITES = ['chat/orchestrator/streamMessageFlow.ts'] as const;
+const REQUIRED_ONLY_SITES = [
+  // S4（2026-12-11）：`logInferenceUsage` 调用点随"本轮响应收口段"外移
+  'chat/orchestrator/streamMessageResponseCommit.ts',
+] as const;
 
 describe('用量归因模型回落链（extractModelFromResponse 的组合用法）', () => {
   it('响应回显模型名 ⇒ 取它（服务端自发轮次无 options.model 时的正解）', () => {
@@ -107,10 +110,10 @@ describe('防漂移：记账点必须经 provider 回显取模型', () => {
     });
   }
 
-  it('chat/orchestrator/streamMessageFlow.ts 的 logInferenceUsage 调用点已改取真实模型', () => {
+  it('本轮响应收口段的 logInferenceUsage 调用点已改取真实模型', () => {
     const code = stripComments(
       readFileSync(
-        join(APP_SRC, 'chat/orchestrator/streamMessageFlow.ts'),
+        join(APP_SRC, 'chat/orchestrator/streamMessageResponseCommit.ts'),
         'utf-8'
       )
     );

@@ -54,6 +54,8 @@ import { takeSuspensionForResume } from './resumeSuspension.js';
 // S2-b-1（3b 修复）：续跑轮的挂起点 seq 回填 + 快照写事件（与 streamFinalize 同口径）
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
 import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
+// 2026-12-11（单一判定点）：`turn/end.finishReason` 的唯一映射入口
+import { decideTurnEnd } from '../services/turnRuntime';
 
 import { StreamingAutoCheckpoint } from '../services/StreamingAutoCheckpoint';
 // 2026-12-06：续跑前把状态机从 requires_action 复位到 running（与 pauseForApproval 同风格）
@@ -863,7 +865,12 @@ export class ChatStreamResume {
             sessionId,
             data: {
               turn: resumeTurnNo,
-              finishReason: resumeFinishReason ?? 'error',
+              // 2026-12-11（单一判定点）：有终止原因时由 `decideTurnEnd` 统一映射
+              //（此前直接透传 `resumeFinishReason`，`awaiting_approval` 会被写成 `stop`）；
+              // 无终止原因才用续跑侧已判好的兜底。
+              finishReason: resumeTerminationReason
+                ? decideTurnEnd({ terminationReason: resumeTerminationReason })
+                : (resumeFinishReason ?? 'error'),
               ...(resumeTerminationReason
                 ? { terminationReason: resumeTerminationReason }
                 : {}),

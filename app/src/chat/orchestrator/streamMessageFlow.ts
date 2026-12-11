@@ -39,6 +39,8 @@ import { configManager } from '@openliri/infra/config';
 import { SimpleMutex } from '@openliri/kernel';
 import { StreamingThinkScrubber } from '@openliri/service/streaming';
 import { StreamingAutoCheckpoint } from '../services/StreamingAutoCheckpoint.js';
+// 2026-12-11（单一判定点）：`turn/end.finishReason` 的唯一映射入口
+import { decideTurnEnd } from '../services/turnRuntime.js';
 import {
   createMaxOutputRetryState,
   advanceMaxOutputRetry,
@@ -1407,14 +1409,11 @@ export async function* runStreamMessage(
       finalResponse!.tool_calls.length > 0;
     if (!hasToolCalls) {
       // P3-7a: seq 由 append 原子分配（seq: 0）
-      const finishReason = (finalResponse?.finishReason ?? 'stop') as
-        | 'stop'
-        | 'length'
-        | 'tool_use'
-        | 'error'
-        | 'canceled'
-        // 阶段 A（A1-d）：以 sessions_yield 让出 turn 的收尾
-        | 'yielded';
+      // 2026-12-11（单一判定点）：不再把 LLM 原生 `finishReason` 直接当 `turn/end.finishReason`
+      //（词表不同：`length` 不是回合终态），统一交给 `decideTurnEnd` 映射。
+      const finishReason = decideTurnEnd({
+        stopReason: finalResponse?.finishReason,
+      });
       // P2-1c：单一 append 入口（失败不阻断主流程 · CS03）
       await emitEvent({
         type: 'turn/end',

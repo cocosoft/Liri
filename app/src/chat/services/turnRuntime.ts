@@ -25,6 +25,7 @@ import { CONVERGED_TURN_REASONS } from '../terminationOutput';
 import {
   facetForTerminationReason,
   LOOP_OUTCOME_ABORTED,
+  LOOP_OUTCOME_FAILED,
 } from '@openliri/infra/system/loopFacets';
 
 /**
@@ -124,44 +125,73 @@ export async function endTurn(
 }
 
 /**
- * 非流式/TAOR 的 `stopReason + terminationReason` → `turn/end.finishReason`。
- *
- * 口径：
- * - `awaiting_approval` ⇒ `tool_use`（本轮以"等待审批"收尾，不是错误）；
- * - **强制收敛**（`CONVERGED_TURN_REASONS`）⇒ `stop`（2026-12-11：主动收尾且已交付总结；
- *   TAOR 的 `onMaxIterations()` 会把 stopReason 置 `max_turns`，不先判会把收敛记成 `error`，
- *   与 `loop_converged` / 会话状态 `paused` / 前端「收敛」提示三处口径矛盾）；
- * - `aborted` ⇒ `canceled`（用户/会话中止；具体归因由 `terminationReason` 承载）；
- *   中止判据优先取 `terminationReason` 的 facet（覆盖 `system_aborted`），
- *   其次才看粗粒度 `stopReason`（调用方未传原因时的兜底）；
- * - 其余非 `completed` 的停止原因（轮次上限/预算/熔断/守卫）⇒ `error`；
- * - 正常完成 ⇒ `stop`。
+ * 「未完成但可续」的终止原因 ⇒ `stop`（2026-12-11 用户裁定，方案 A）：
+ * 轮次上限与环境阻塞都已有可见提示（`terminationNotice`），回合本身是正常收尾，
+ * 不应再以 `tool_use`（仍在等工具）或 `error`（失败）表达。
  */
-export function resolveTurnFinishReason(
-  stopReason?: string,
-  terminationReason?: string
-): TurnFinishReason {
-  if (terminationReason === TRANSIENT_AWAITING_APPROVAL) {
+const RESUMABLE_INCOMPLETE_TURN_REASONS: ReadonlySet<string> = new Set([
+  'max_turns',
+  'environment_blocked',
+]);
+
+/**
+ * **唯一判定点**：`terminationReason`（主循环为何停下）+ `stopReason`（粗粒度停止原因）
+ * → `turn/end.finishReason`。所有写入点（流式收尾 / 非工具轮 / 续跑 / TAOR / PDCA）都必须走这里。
+ *
+ * 为什么必须唯一：真机全库 904 条 `turn/end` 里 112 条自相矛盾（`stop|awaiting_approval`、
+ * `tool_use|exploration_fatigue`、`tool_use|reasoning_error` …），根因是 5 个写入点各写一套三元。
+ *
+ * 口径（2026-12-11 方案 A）：
+ * 1. `awaiting_approval` ⇒ `tool_use`（调用级挂起，不是失败）；
+ * 2. 中止 facet（`aborted` / `system_aborted` …）⇒ `canceled`；
+ * 3. 强制收敛（`CONVERGED_TURN_REASONS`）⇒ `stop`（主动收尾且已交付总结，可续）；
+ * 4. 失败 facet（`reasoning_error` / `no_progress` / `circuit_breaker` …）⇒ `error`；
+ * 5. 其余带原因的未完成（`max_turns` / `environment_blocked` …）⇒ `stop`（可续收尾）；
+ * 6. 无终止原因 ⇒ 看 `stopReason`：正常/缺省 ⇒ 有最终工具调用 `tool_use`、否则 `stop`；
+ *    `aborted` ⇒ `canceled`；其余（`length` 等）⇒ `error`。
+ */
+export function decideTurnEnd(facts: {
+  terminationReason?: string;
+  stopReason?: string;
+  hasFinalToolCalls?: boolean;
+}): TurnFinishReason {
+  const reason = facts.terminationReason;
+  if (reason === TRANSIENT_AWAITING_APPROVAL) {
     return TURN_FINISH_REASONS.toolUse;
   }
-  if (terminationReason && CONVERGED_TURN_REASONS.has(terminationReason)) {
+  const outcome = reason
+    ? facetForTerminationReason(reason).outcome
+    : undefined;
+  if (outcome === LOOP_OUTCOME_ABORTED) return TURN_FINISH_REASONS.canceled;
+  if (reason && CONVERGED_TURN_REASONS.has(reason)) {
     return TURN_FINISH_REASONS.stop;
   }
-  if (
-    terminationReason &&
-    facetForTerminationReason(terminationReason).outcome ===
-      LOOP_OUTCOME_ABORTED
-  ) {
-    return TURN_FINISH_REASONS.canceled;
+  if (outcome === LOOP_OUTCOME_FAILED) return TURN_FINISH_REASONS.error;
+  // 6. 用户裁定的「未完成但可续」两类原因 ⇒ stop（其余带原因者继续按 `stopReason` 兜底判失败）
+  if (reason && RESUMABLE_INCOMPLETE_TURN_REASONS.has(reason)) {
+    return TURN_FINISH_REASONS.stop;
   }
-  switch (stopReason) {
+  switch (facts.stopReason) {
     case undefined:
     case '':
     case 'completed':
-      return TURN_FINISH_REASONS.stop;
+    case 'stop':
+      return facts.hasFinalToolCalls
+        ? TURN_FINISH_REASONS.toolUse
+        : TURN_FINISH_REASONS.stop;
     case 'aborted':
       return TURN_FINISH_REASONS.canceled;
     default:
       return TURN_FINISH_REASONS.error;
   }
+}
+
+/**
+ * 兼容旧签名（`stopReason, terminationReason`）—— 内部走同一判定点，禁止在此再写一套规则。
+ */
+export function resolveTurnFinishReason(
+  stopReason?: string,
+  terminationReason?: string
+): TurnFinishReason {
+  return decideTurnEnd({ stopReason, terminationReason });
 }

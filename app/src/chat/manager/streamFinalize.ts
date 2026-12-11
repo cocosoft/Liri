@@ -46,17 +46,16 @@ import { isDemandSession } from '../autonomy';
 import {
   isEmptyOutputFallbackMessage,
   isOutputBudgetExhaustedMessage,
-  CONVERGED_TURN_REASONS,
 } from '../terminationOutput';
 // 2026-12-11（INV-EC-C2 / O2）：终止原因 → 结果语义的**单一事实源**（与 loop_runs 同表）
 import {
   facetForTerminationReason,
   LOOP_OUTCOME_ABORTED,
-  LOOP_OUTCOME_FAILED,
 } from '@openliri/infra/system/loopFacets';
 import type { LoopOutcome } from '@openliri/infra/system/loopFacets';
 // 状态字面量棘轮：`turn/end.finishReason` 取既有常量表（唯一事实源），不裸写词汇
 import {
+  decideTurnEnd,
   TURN_FINISH_REASONS,
   type TurnFinishReason,
 } from '../services/turnRuntime';
@@ -204,29 +203,12 @@ export function resolveStreamTurnFinishReason(facts: {
   hasFinalToolCalls: boolean;
 }): TurnFinishReason {
   if (facts.yieldPending) return YIELD_FINISH_REASON;
-  // 2026-12-11（真机 `session_mxiptvvjad3b3d37a3`：`finish=tool_use term=exploration_fatigue`）：
-  // 与 `turnRuntime.resolveTurnFinishReason` 补齐两条同口径规则 —— 同一件事（收敛收尾 / 等审批）
-  // 在流式与非流式两条路径上不得给出不同 conclusion。
-  // ① 强制收敛（疲劳 / 预算 / 重读守卫）：已交付总结后主动收尾，**不是**"仍在等工具执行"；
-  //    最终响应残留的 tool_calls 是收敛前那一轮的遗留，不构成工具移交。
-  if (
-    facts.terminationReason &&
-    CONVERGED_TURN_REASONS.has(facts.terminationReason)
-  ) {
-    return TURN_FINISH_REASONS.stop;
-  }
-  // ② 等待审批：调用级挂起，必然是 `tool_use`（无论最终响应是否还带 tool_calls）。
-  if (facts.terminationReason === TRANSIENT_AWAITING_APPROVAL) {
-    return TURN_FINISH_REASONS.toolUse;
-  }
-  const outcome = facts.terminationReason
-    ? facetForTerminationReason(facts.terminationReason).outcome
-    : undefined;
-  if (outcome === LOOP_OUTCOME_ABORTED) return TURN_FINISH_REASONS.canceled;
-  if (outcome === LOOP_OUTCOME_FAILED) return TURN_FINISH_REASONS.error;
-  return facts.hasFinalToolCalls
-    ? TURN_FINISH_REASONS.toolUse
-    : TURN_FINISH_REASONS.stop;
+  // 2026-12-11（单一判定点）：收敛 / 等审批 / 中止 / 失败 / 未完成 一律由 `decideTurnEnd` 给结论，
+  // 本函数只保留流式独有的 `yielded`（让出等待子代理）前置判定。
+  return decideTurnEnd({
+    terminationReason: facts.terminationReason,
+    hasFinalToolCalls: facts.hasFinalToolCalls,
+  });
 }
 
 /**

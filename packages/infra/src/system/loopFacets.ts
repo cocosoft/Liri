@@ -43,6 +43,15 @@ export type LoopOutcome = (typeof LOOP_OUTCOMES)[number];
 export const LOOP_OUTCOME_FAILED: LoopOutcome = 'failed';
 
 /**
+ * 中止语义的**规范常量**（2026-12-11，与 `LOOP_OUTCOME_FAILED` 同批）。
+ *
+ * `turn/end.finishReason` 的两条写入路径（流式 `ChatStreamFinalize` / 非流式 TAOR 的
+ * `resolveTurnFinishReason`）都靠它判定「用户/系统中止 ⇒ `canceled`」，
+ * 避免各自裸写 `=== 'aborted'` 而漏掉 `system_aborted`。
+ */
+export const LOOP_OUTCOME_ABORTED: LoopOutcome = 'aborted';
+
+/**
  * 「未达成目标」的结果语义集合（2026-12-11）。
  *
  * `success` 之外的四种里，`paused` **不算**未收敛 —— 审批挂起 / 验证升级 / 环境阻塞 /

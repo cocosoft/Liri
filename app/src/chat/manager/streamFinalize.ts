@@ -50,11 +50,15 @@ import {
 // 2026-12-11（INV-EC-C2 / O2）：终止原因 → 结果语义的**单一事实源**（与 loop_runs 同表）
 import {
   facetForTerminationReason,
+  LOOP_OUTCOME_ABORTED,
   LOOP_OUTCOME_FAILED,
 } from '@openliri/infra/system/loopFacets';
 import type { LoopOutcome } from '@openliri/infra/system/loopFacets';
 // 状态字面量棘轮：`turn/end.finishReason` 取既有常量表（唯一事实源），不裸写词汇
-import { TURN_FINISH_REASONS } from '../services/turnRuntime';
+import {
+  TURN_FINISH_REASONS,
+  type TurnFinishReason,
+} from '../services/turnRuntime';
 import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 // S2-b-1（3b）：挂起点 seq 的轻量旁路 + 快照（事件可观测）；开关关时快照不存在 ⇒ 零行为
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
@@ -177,6 +181,35 @@ export function resolveFinishMachineReason(
       facetForTerminationReason(terminationReason).outcome
     ];
   return prefix ? `本轮${prefix}（${terminationReason}）` : '本轮完成';
+}
+
+/**
+ * 2026-12-11（INV-EC-C2 口径统一）：流式轮次的 `turn/end.finishReason`（单一判定点）。
+ *
+ * 为什么抽出来：该字段此前在 `_writeTurnEnd` 里用内联三元判定，只区分「让出 / 失败 /
+ * 有工具调用 / 其它」，**中止轮落 `stop` 或 `tool_use`** —— 与另一条写入路径
+ * `turnRuntime.resolveTurnFinishReason`（非流式 TAOR，`aborted ⇒ canceled`）口径相反：
+ * 同一件事（用户中止）在两处得出不同 conclusion，客户端 `isInterruptedFinish` 只认
+ * `canceled`，于是流式中止轮拿不到「该回复已中断」而只剩一条较弱的原因徽标。
+ *
+ * 优先级：`yielded` > 中止（facet `aborted`，含 `system_aborted`）> 失败 > 工具活动 > 正常完成。
+ * 中止优先于「最终响应仍带工具调用」：用户中断时工具活动的存在不构成"正常工具轮"。
+ * 判定一律取 `loopFacets` 的结果语义（与 `loop_runs` 台账同表），不另立原因清单。
+ */
+export function resolveStreamTurnFinishReason(facts: {
+  yieldPending: boolean;
+  terminationReason: string | undefined;
+  hasFinalToolCalls: boolean;
+}): TurnFinishReason {
+  if (facts.yieldPending) return YIELD_FINISH_REASON;
+  const outcome = facts.terminationReason
+    ? facetForTerminationReason(facts.terminationReason).outcome
+    : undefined;
+  if (outcome === LOOP_OUTCOME_ABORTED) return TURN_FINISH_REASONS.canceled;
+  if (outcome === LOOP_OUTCOME_FAILED) return TURN_FINISH_REASONS.error;
+  return facts.hasFinalToolCalls
+    ? TURN_FINISH_REASONS.toolUse
+    : TURN_FINISH_REASONS.stop;
 }
 
 export class ChatStreamFinalize {
@@ -576,14 +609,12 @@ export class ChatStreamFinalize {
         ? pendingSuspendSeq
         : undefined;
     /**
-     * 2026-12-11（INV-EC-O2）：**失败收尾的 `turn/end` 必须落 `error`**。
-     * 此前只看"有没有工具调用" ⇒ 工具循环抛异常（已 yield 错误提示）也会写
-     * `finishReason='tool_use'`，回放/前端把失败当正常工具轮。语义取 `loopFacets`（同表）。
+     * 2026-12-11（INV-EC-O2 / C2）：`finishReason` 由**单一判定点**给出 ——
+     * `resolveStreamTurnFinishReason` 语义取 `loopFacets`（与 `loop_runs` 台账同表），
+     * 与非流式 TAOR 的 `resolveTurnFinishReason` 共用「中止 ⇒ canceled」口径。
+     * 此前只看"有没有工具调用" ⇒ 中止轮写 `tool_use`/`stop`，与同轮 `terminationReason`
+     * 自相矛盾，客户端 `isInterruptedFinish` 也认不出中止。
      */
-    const failedOutcome =
-      terminationReason !== undefined &&
-      facetForTerminationReason(terminationReason).outcome ===
-        LOOP_OUTCOME_FAILED;
     try {
       // turn 编号与 turn/start 一致：turn/start 已写入事件日志，读取最大 turn 即为当前轮编号
       const persistedTurn = await deps.getStreamMaxTurn(session.id);
@@ -608,13 +639,11 @@ export class ChatStreamFinalize {
           sessionId: session.id,
           data: {
             turn,
-            finishReason: yieldPending
-              ? 'yielded'
-              : failedOutcome
-                ? TURN_FINISH_REASONS.error
-                : hasFinalToolCalls
-                  ? 'tool_use'
-                  : 'stop',
+            finishReason: resolveStreamTurnFinishReason({
+              yieldPending: Boolean(yieldPending),
+              terminationReason,
+              hasFinalToolCalls,
+            }),
             // TB-16（2026-09-24）：主循环终止判定（与 finishReason 语义不同；无循环时省略）
             ...(terminationReason ? { terminationReason } : {}),
             ...(yieldPending ? { yielded: true } : {}),

@@ -96,6 +96,13 @@ describe('turnRuntime', () => {
       'tool_use'
     );
     expect(resolveTurnFinishReason('aborted', 'aborted')).toBe('canceled');
+    // 2026-12-11（口径统一）：中止判据取 facet，`system_aborted` 即便 stopReason 仍是
+    // completed 也不得记成正常完成（此前会落 'stop'）。
+    expect(resolveTurnFinishReason('completed', 'system_aborted')).toBe(
+      'canceled'
+    );
+    // 无原始原因时仍按粗粒度 stopReason 兜底
+    expect(resolveTurnFinishReason('aborted')).toBe('canceled');
     expect(resolveTurnFinishReason('max_turns', 'max_turns')).toBe('error');
     expect(
       resolveTurnFinishReason('budget_exhausted', 'budget_exhausted')

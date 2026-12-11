@@ -1720,7 +1720,8 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     // 方法体内不得残留裸定义（应引用模块级真源）
     expect(llm).not.toMatch(/(^|\n)\s+const THINKING_BATCH_SIZE\s*=/);
     // S4（2026-12-11）：消费点随尝试循环外移至 streamMessageAttempts.ts
-    const consumer = read('src/chat/orchestrator/streamMessageAttempts.ts');
+    // S4 片 A（2026-12-12）：逐帧消费随 chunk 泵外移至 streamMessageChunkPump.ts
+    const consumer = read('src/chat/orchestrator/streamMessageChunkPump.ts');
     expect(consumer).not.toMatch(/(^|[^_A-Za-z])const THINKING_BATCH_SIZE\s*=/);
     // prettier 可能折行/合并 import 块 ⇒ 分片段断言（空白容忍）
     expect(consumer).toContain('THINKING_BATCH_SIZE');
@@ -1735,7 +1736,8 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     // 方法体内不得残留裸定义（应引用模块级真源）
     expect(llm).not.toMatch(/(^|\n)\s+const THINKING_BATCH_MS\s*=/);
     // S4（2026-12-11）：消费点随尝试循环外移至 streamMessageAttempts.ts
-    const consumer = read('src/chat/orchestrator/streamMessageAttempts.ts');
+    // S4 片 A（2026-12-12）：逐帧消费随 chunk 泵外移至 streamMessageChunkPump.ts
+    const consumer = read('src/chat/orchestrator/streamMessageChunkPump.ts');
     expect(consumer).not.toMatch(/(^|[^_A-Za-z])const THINKING_BATCH_MS\s*=/);
     expect(consumer).toContain(
       "THINKING_BATCH_SIZE, THINKING_BATCH_MS } from '../streamingLlm.js';"

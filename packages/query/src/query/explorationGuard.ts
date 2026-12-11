@@ -49,6 +49,19 @@ export const EXPLORE_BUDGET = 14;
 export const EXPLORE_FATIGUE_WINDOW = 12;
 export const EXPLORE_FATIGUE_RATIO = 8;
 /**
+ * 2026-12-12（真机 `session_mxj8qy66e02e6b018f`）：疲劳判据由**轮数**改为**信息增量**。
+ *
+ * 旧口径把"这一轮用了探索类工具"直接计为疲劳轮 ⇒ 只要读的是**新文件**也会累加。
+ * 该会话 11 个回合里 6 个（t2/t3/t8/t9/t10/t11）以 `exploration_fatigue` 收尾，
+ * 每次都稳定切在 16–22 轮；按新判据回放这 6 个回合，**重复探索轮数为 0**
+ * （每轮读的都是窗口内没出现过的文件/行段/查询）⇒ 全部属误伤，用户只能反复「继续」。
+ *
+ * 新口径：只有"本轮探索目标里**过半**在窗口内已出现过"才算一个疲劳轮；
+ * 换文件、换行段（offset/limit）、换查询/命令都是**信息增量**，不计。
+ * 空转仍有兜底：`LOCAL_EXPLORE_BUDGET` / `LOCAL_EXPLORE_FORCE_BUDGET` / `no_progress`。
+ */
+export const EXPLORE_REPEAT_ROUND_RATIO = 0.5;
+/**
  * C9（2026-12-12）：**本地只读取证为主**的任务（代码复查类）用更长的窗口与更高的占比。
  *
  * 基线（本机 222 份 `events.jsonl`，915 个回合，脚本一次性只读扫描）：
@@ -61,6 +74,9 @@ export const EXPLORE_FATIGUE_RATIO = 8;
  *
  * 为什么外部抓取**不**跟着放宽：外部失败多为反爬/来源不可达，换轮重试价值低且单轮成本高，
  * 短窗口仍是对的（见 `EXPLORE_FATIGUE_RECHECK_ROUNDS_EXTERNAL`）。
+ *
+ * ⚠️ 2026-12-12 起 `ratio` 计的是**重复探索轮**（目标已在窗口内出现过），不是任意探索轮 ——
+ * 见 `EXPLORE_REPEAT_ROUND_RATIO`。上面的基线读数按旧口径统计，故触发率已进一步下降。
  */
 export const EXPLORE_FATIGUE_WINDOW_LOCAL = 20;
 export const EXPLORE_FATIGUE_RATIO_LOCAL = 14;
@@ -129,11 +145,105 @@ export function buildExploreBudgetSteering(): string {
 /** 探索疲劳软提示文案（`recheckLimit` 由 `resolveFatigueRecheckRounds` 决定） */
 export function buildExploreFatigueSteering(recheckLimit: number): string {
   return (
-    '收敛提示：已连续多轮只调用搜索/浏览类工具且尚未落盘产出。' +
+    '收敛提示：最近多轮在**反复检索同一批目标**（同样的文件/行段/查询/命令）且尚未落盘产出。' +
     '请先输出一段**阶段性结论**（已核实的事实 + 仍未验证的项），再决定是否继续；' +
     '若要继续，只补关键缺口，不要重新铺开检索。信息确实不足时再向用户确认。' +
-    `（若继续纯检索，最多再给 ${recheckLimit} 轮就会强制收尾。）`
+    `（若继续这种重复检索，最多再给 ${recheckLimit} 轮就会强制收尾。）`
   );
+}
+
+/** 一轮探索的观测样本（窗口元素）：本轮是否探索 + 本轮命中的目标键 */
+export interface ExploreRoundSample {
+  /** 本轮是否计入探索（有探索调用，且未给出实质结论） */
+  explore: boolean;
+  /** 本轮探索的目标键（去重；空 = 目标不可识别，不计入重复） */
+  targets: string[];
+}
+
+/** 目标键归一化：允许数字参数（`offset`/`limit` 是 number）；去首尾空白 + 折叠空白 */
+function normalizeTarget(value: unknown): string {
+  if (typeof value === 'number') return String(value);
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+}
+
+/**
+ * 探索调用的「目标键」—— **信息增量**判据的输入（同键 = 已经查过的东西）。
+ *
+ * 取键口径与 `app/src/chat/services/readFileAnchor`（已读锚定）一致：文件读 = 路径，
+ * 检索 = 路径 + 模式；差异在于这里把 `offset`/`limit` 也纳入键——同一文件换行段重读是
+ * **增量阅读**，不是重复。只读 shell 用命令文本（折叠空白）作键。
+ *
+ * 目标不可识别 ⇒ `null`（该调用不计入重复：宁可不判，预算与 `no_progress` 仍是兜底）。
+ */
+export function buildExploreTargetKey(tc: GuardToolCall): string | null {
+  const input = tc.input ?? {};
+  switch (tc.name) {
+    case 'file_read':
+    case 'read_file': {
+      const file = normalizeTarget(input.file_path ?? input.path);
+      if (!file) return null;
+      return `file:${file}:${normalizeTarget(input.offset)}:${normalizeTarget(
+        input.limit
+      )}`;
+    }
+    case 'grep': {
+      const pattern = normalizeTarget(input.pattern);
+      if (!pattern) return null;
+      return `grep:${pattern}:${normalizeTarget(
+        input.searchPath ?? input.path ?? input.include
+      )}`;
+    }
+    case 'glob': {
+      const pattern = normalizeTarget(input.pattern);
+      if (!pattern) return null;
+      return `glob:${pattern}:${normalizeTarget(input.searchPath ?? input.path)}`;
+    }
+    case 'bash':
+    case 'BashTool': {
+      const command = normalizeTarget(input.command);
+      return command ? `bash:${command}` : null;
+    }
+    case 'web_fetch': {
+      const url = normalizeTarget(input.url);
+      return url ? `fetch:${url}` : null;
+    }
+    case 'web_search': {
+      const query = normalizeTarget(input.query ?? input.q);
+      return query ? `search:${query}` : null;
+    }
+    case 'skill': {
+      const name = normalizeTarget(input.name ?? input.skill ?? input.op);
+      return name ? `skill:${name}` : null;
+    }
+    case 'tool_search': {
+      const query = normalizeTarget(input.query ?? input.select);
+      return query ? `tool:${query}` : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * 窗口内**重复探索轮**计数（信息增量判据的唯一判定点）。
+ *
+ * 逐轮推进"已见目标"集合：本轮目标里出现过半已在集合里 ⇒ 记一个疲劳轮；
+ * 否则视为拿到了新信息（新文件 / 新行段 / 新查询 / 新命令）。
+ * 目标不可识别的轮次**不计数**（见 `buildExploreTargetKey`）。
+ */
+export function countRepeatedExploreRounds(
+  window: readonly ExploreRoundSample[]
+): number {
+  const seen = new Set<string>();
+  let repeated = 0;
+  for (const sample of window) {
+    if (!sample.explore || sample.targets.length === 0) continue;
+    const hit = sample.targets.filter((target) => seen.has(target)).length;
+    for (const target of sample.targets) seen.add(target);
+    if (hit / sample.targets.length >= EXPLORE_REPEAT_ROUND_RATIO)
+      repeated += 1;
+  }
+  return repeated;
 }
 
 /**
@@ -143,22 +253,33 @@ export function buildExploreFatigueSteering(recheckLimit: number): string {
  * `profile.window` 条 —— 画像按 run 内的探索构成解析，见 `resolveFatigueProfile`）。
  * 复核轮数在**判定前**累计，使"提示后第 N 轮"精确等于第 N 次复核；本轮有落盘产出 /
  * 给了实质结论 / 不再探索 ⇒ 视为已按提示收手，归零。
+ *
+ * 2026-12-12：`fatigueRounds` 的语义改为**窗口内重复探索轮数**（见 `countRepeatedExploreRounds`），
+ * 不再是"探索轮数"。
  */
 export function observeExploreRound(input: {
-  window: boolean[];
+  window: ExploreRoundSample[];
   profile: FatigueProfile;
-  roundExploreCount: number;
+  /** 本轮**探索类**工具调用（调用方已按 `isExploreCall` 过滤） */
+  roundExploreCalls: readonly GuardToolCall[];
   roundHasProductive: boolean;
   roundHasSubstantiveText: boolean;
   fatiguePrompted: boolean;
   recheck: number;
 }): { fatigueRounds: number; fatigue: boolean; recheck: number } {
-  input.window.push(
-    !input.roundHasSubstantiveText && input.roundExploreCount > 0
-  );
+  const targets: string[] = [];
+  for (const call of input.roundExploreCalls) {
+    const key = buildExploreTargetKey(call);
+    if (key !== null && !targets.includes(key)) targets.push(key);
+  }
+  input.window.push({
+    explore:
+      !input.roundHasSubstantiveText && input.roundExploreCalls.length > 0,
+    targets,
+  });
   if (input.window.length > EXPLORE_FATIGUE_WINDOW_MAX) input.window.shift();
   const recent = input.window.slice(-input.profile.window);
-  const fatigueRounds = recent.filter(Boolean).length;
+  const fatigueRounds = countRepeatedExploreRounds(recent);
   const fatigue = isExploreFatigue({
     exploreWindow: recent,
     fatigueRounds,
@@ -170,7 +291,7 @@ export function observeExploreRound(input: {
   const stoppedExploring =
     input.roundHasProductive ||
     input.roundHasSubstantiveText ||
-    input.roundExploreCount === 0;
+    input.roundExploreCalls.length === 0;
   const recheck = input.fatiguePrompted
     ? stoppedExploring
       ? 0
@@ -287,9 +408,10 @@ export function isProductiveCall(tc: GuardToolCall): boolean {
  *
  * C9（2026-12-12）：`window` / `ratio` 可覆盖（缺省沿用 12/8）—— 由
  * `resolveFatigueProfile` 按 run 的探索构成给出（本地取证为主 ⇒ 20/14）。
+ * 2026-12-12：`fatigueRounds` 由 `countRepeatedExploreRounds` 给出（**重复**轮数，非任意探索轮）。
  */
 export function isExploreFatigue(input: {
-  exploreWindow: readonly boolean[];
+  exploreWindow: readonly ExploreRoundSample[];
   fatigueRounds: number;
   roundHasProductive: boolean;
   roundHasSubstantiveText: boolean;

@@ -74,6 +74,21 @@ export const BYTES_PER_TOKEN = 4;
 export const CONTEXT_MAX_TOOL_RESULT_BYTES = B.contextMaxToolResultBytes;
 
 /**
+ * 工具执行期**事件流**心跳间隔（ms）。
+ *
+ * 真机 `session_mxj8qy66e02e6b018f`：单批工具静默 93.5s / 127.4s
+ *（`assistant/tool_call → tool/result` 之间**零事件**）。用户可见性已有两层心跳
+ *（`chat/orchestrator/streamMessageToolLoop` 的 5s `execution_phase` chunk、
+ * 编排器 45s `status` chunk），但两者**都不落库** ⇒ 复盘无法区分"工具在跑"与"进程挂了"。
+ * 该值只决定写入 `events.jsonl` 的留痕密度，因此比可见性心跳更粗。
+ *
+ * 消费方：`app/src/chat/toolResultPostProcess.ts`（`_startToolRunHeartbeat`）。
+ *
+ * @kind A（产品策略常数，非 env 可覆盖）
+ */
+export const TOOL_RUN_HEARTBEAT_MS = 15_000;
+
+/**
  * `agents_list` 单页默认条数（Q-18 接线；B 类上限，`LIRI_AGENTS_LIST_DEFAULT_LIMIT` 可覆盖）
  *
  * @kind B

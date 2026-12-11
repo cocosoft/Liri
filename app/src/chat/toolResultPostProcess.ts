@@ -45,6 +45,10 @@ import {
   MAX_PARALLEL_TOOL_CALLS,
   runToolCallsWithLimit,
 } from './toolParallelExecution.js';
+// 2026-12-12：执行期心跳复用共享状态块契约（`TOOL_RUNNING` 为"内部过渡"值）
+import { STATUS_TYPE } from '@shared/types/status-types';
+// 2026-12-12：心跳间隔属 B 类节奏常数 ⇒ 单一事实源在 infra constants（`lint:consts` D-2）
+import { TOOL_RUN_HEARTBEAT_MS } from '@openliri/infra/constants';
 
 const logger = getLogger('chat:reactToolLoop');
 
@@ -113,6 +117,28 @@ export function createToolProgressQueue(): ToolProgressQueue {
       });
     },
     signal: wake,
+  };
+}
+
+/**
+ * 执行期心跳的状态块载荷（纯函数，导出供门禁用例断言文案与 `statusType`）。
+ *
+ * `statusType` 取 `TOOL_RUNNING`：共享契约里的**内部过渡**值 ⇒ 前端丢弃，
+ * 不给聊天区新增任何 UI 噪音（可见性由 `streamMessageToolLoop` 的 5s 心跳负责），
+ * 这里只为事件流留下"哪个工具、跑了多久"。
+ */
+export function buildToolRunHeartbeatStatus(input: {
+  running: readonly string[];
+  elapsedMs: number;
+}): { content: string; statusType: string } {
+  const shown = input.running.slice(0, 3).join('、');
+  const extra =
+    input.running.length > 3 ? ` 等 ${input.running.length} 个` : '';
+  const label = shown.length > 0 ? `${shown}${extra}` : '工具';
+  const elapsed = Math.round(input.elapsedMs / 1000);
+  return {
+    content: `⏳ 正在执行 ${label}…（已 ${elapsed} 秒）`,
+    statusType: STATUS_TYPE.TOOL_RUNNING,
   };
 }
 
@@ -250,7 +276,8 @@ export class ToolResultPostProcess {
    */
   async *_pumpProgress<T>(
     run: Promise<T>,
-    queue: ToolProgressQueue
+    queue: ToolProgressQueue,
+    runningTools: readonly string[] = []
   ): AsyncGenerator<ReActEvent, T> {
     let settled = false;
     const markSettled = () => {
@@ -258,23 +285,70 @@ export class ToolResultPostProcess {
       queue.signal();
     };
     void run.then(markSettled, markSettled);
-    while (!settled) {
-      const item = queue.shift();
-      if (item) {
-        yield {
-          type: 'tool_progress',
-          callId: item.callId,
-          progress: item.percentage,
-        };
-        continue;
+    // 2026-12-12：执行期心跳（见 `_startToolRunHeartbeat`）——只对**还在跑**的轮次留痕
+    const stopHeartbeat = this._startToolRunHeartbeat(runningTools);
+    try {
+      while (!settled) {
+        const item = queue.shift();
+        if (item) {
+          yield {
+            type: 'tool_progress',
+            callId: item.callId,
+            progress: item.percentage,
+          };
+          continue;
+        }
+        await queue.waitForChange();
       }
-      await queue.waitForChange();
+      // 完成后丢弃剩余进度（进度只在执行中有意义）
+      while (queue.shift()) {
+        // no-op
+      }
+      return await run;
+    } finally {
+      stopHeartbeat();
     }
-    // 完成后丢弃剩余进度（进度只在执行中有意义）
-    while (queue.shift()) {
-      // no-op
-    }
-    return await run;
+  }
+
+  /**
+   * 2026-12-12（真机 `session_mxj8qy66e02e6b018f`）：工具执行期**事件流留痕**。
+   *
+   * 事件流实证：`assistant/tool_call → tool/result` 之间静默 93.5s（t3）与 127.4s（t11），
+   * 其中零事件 —— 复盘时无法区分"工具在跑"与"进程挂了"。
+   *
+   * 与既有两层心跳**分工**（CS01：不重复造"可见性"）：
+   * - `streamMessageToolLoop` 5s `execution_phase` chunk：前端进度/步骤（不落库）；
+   * - 编排器 45s `status` chunk：SSE 活性（不落库）；
+   * - 本方法：`assistant/status` + `TOOL_RUNNING`（内部过渡值 ⇒ 前端丢弃，无 UI 噪音），
+   *   只为 events.jsonl 留下"哪个工具、跑了多久"。
+   *
+   * 写失败不影响工具执行（诊断用途，不阻断）。
+   */
+  private _startToolRunHeartbeat(running: readonly string[]): () => void {
+    const ctx = this.deps.getCtx();
+    const append = ctx.appendStreamEvent;
+    if (!append) return () => {};
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      void Promise.resolve(
+        append(ctx.session.id, {
+          type: 'assistant/status',
+          schemaVersion: 1,
+          seq: 0,
+          time: Date.now(),
+          sessionId: ctx.session.id,
+          data: buildToolRunHeartbeatStatus({
+            running,
+            elapsedMs: Date.now() - startedAt,
+          }),
+        })
+      ).catch(() => {
+        // @ignore-catch — 心跳失败不阻断工具轮（诊断用途）
+      });
+    }, TOOL_RUN_HEARTBEAT_MS);
+    // 心跳不得持有进程存活（工具执行本身有 pending promise / IO 保活）
+    timer.unref?.();
+    return () => clearInterval(timer);
   }
 
   /**
@@ -317,7 +391,9 @@ export class ToolResultPostProcess {
             ),
           () => items.map((i) => buildAbortedToolResult(i.tc))
         ),
-        progressQueue
+        progressQueue,
+        // 2026-12-12：心跳正文要能指出"在跑哪些工具"
+        items.map((i) => i.tc.name)
       );
       for (let i = 0; i < items.length; i++) {
         const out = yield* this._postProcessToolResult(

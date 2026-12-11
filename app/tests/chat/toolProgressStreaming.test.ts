@@ -18,6 +18,7 @@ import { describe, expect, it } from 'bun:test';
 
 import {
   ToolResultPostProcess,
+  buildToolRunHeartbeatStatus,
   createToolProgressQueue,
 } from '../../src/chat/toolResultPostProcess.js';
 import type {
@@ -100,5 +101,25 @@ describe('tool_progress → status chunk：结构化标记', () => {
       statusType: 'tool_progress',
       toolCallId: 'call_progress_1',
     });
+  });
+});
+
+describe('工具执行期心跳（2026-12-12 真机 session_mxj8qy66e02e6b018f）', () => {
+  it('正文含运行中的工具名与已耗时，statusType 取内部过渡值（不新增 UI 噪音）', () => {
+    expect(
+      buildToolRunHeartbeatStatus({
+        running: ['grep', 'file_read'],
+        elapsedMs: 93_500,
+      })
+    ).toEqual({
+      content: '⏳ 正在执行 grep、file_read…（已 94 秒）',
+      statusType: 'tool_running',
+    });
+  });
+
+  it('工具名缺失时给出兜底标签（不产出空正文）', () => {
+    expect(
+      buildToolRunHeartbeatStatus({ running: [], elapsedMs: 15_000 }).content
+    ).toBe('⏳ 正在执行 工具…（已 15 秒）');
   });
 });

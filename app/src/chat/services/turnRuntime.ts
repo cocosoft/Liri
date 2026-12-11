@@ -44,6 +44,19 @@ export type TurnFinishReason = NonNullable<
   LiriEventMap['turn/end']['finishReason']
 >;
 
+/**
+ * `stopReason`（粗粒度停止原因）的规范字面量（2026-12-11，P2-S1）。
+ *
+ * 供**写入侧**引用（如中止补齐），避免把裸状态词散落到新的扫描点
+ * （`lint:state-ratchet`）；值域与 `decideTurnEnd` 的兜底分支一致。
+ */
+export const TURN_STOP_REASONS = {
+  /** 用户/消费方提前关闭（切会话、关页、断连） */
+  aborted: 'aborted',
+  /** 正常跑完 */
+  completed: 'completed',
+} as const;
+
 export interface TurnHandle {
   /** 已分配的 turn 编号；`started=false` 时无意义 */
   turn: number;

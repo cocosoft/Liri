@@ -100,6 +100,11 @@ import type { ImageContextService } from '../services/ImageContextService';
 import { ToolExecutionService } from '../services/ToolExecutionService.js';
 import type { ChatRecovery } from './recovery';
 import { PdcaLauncher } from '../launchers/PdcaLauncher';
+import {
+  beginTurn,
+  endTurn,
+  type TurnRuntimeHost,
+} from '../services/turnRuntime';
 import { PdcaLaunchCoordinator } from './pdcaLaunch';
 // #4（2026-11-15，`.trae/specs/self-verify-turn-surface.md`）：轮首验证线路判定
 import { applyTurnVerifyRecipeForHost } from './verifyRecipeTurn';
@@ -522,6 +527,13 @@ export function wireChatFacades(host: FacadeWiringHost): void {
 
   host._pdcaLauncher = new PdcaLauncher({
     enablePlanDrivenLoop: true, // 阶段 3 退役（2026-09-01）：灰度开关删除，恒启用
+    // S2（2026-12-11）：接管轮的回合边界 —— 与其它执行路径共用同一 `TurnRuntime` 实现
+    turnRuntime: {
+      begin: (sessionId) =>
+        beginTurn(host as unknown as TurnRuntimeHost, sessionId),
+      end: (sessionId, handle, info) =>
+        endTurn(host as unknown as TurnRuntimeHost, sessionId, handle, info),
+    },
     taorLoopFactory: (sid, opts) => host._getOrCreateTAORLoop(sid, opts),
     buildTAORContext: (sid, defs, opts) =>
       buildTAORContextFor(host, sid, defs, opts),

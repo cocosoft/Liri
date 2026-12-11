@@ -113,6 +113,10 @@ export function parseStepVerdict(
  *
  * 注意：`step_unverified` 仍沿用既有行为被标为 `completed`（向后兼容，避免既有计划
  * 全部变红），但**不计入"执行完成"播报**且在收尾时如实标注条数。
+ *
+ * 实现点（2026-12-11 补齐，此前该口径只在本注释里）：`PlanDrivenLoop` 落
+ * `StepResult.unverified` ⇒ `buildPlanLoopResult` 的 `allAchieved` 排除它们，
+ * 汇总改为"执行结束：X/Y 步骤达成，N 步骤未提供结论标记（未证实达成）"。
  */
 export function isGoalAchieved(verdict: StepVerdict): boolean {
   return verdict === STEP_VERDICT_DONE;

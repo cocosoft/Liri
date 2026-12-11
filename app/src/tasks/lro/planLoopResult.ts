@@ -30,6 +30,15 @@ export interface StepResult {
   paused?: boolean;
   /** P1-3（2026-09-06）：失败路线保留——终败前已产出片段（供 P0-2 重试/终局综合引用） */
   partialOutput?: string;
+  /**
+   * 2026-12-11：本步**没有结论标记**（`step_unverified`）。
+   *
+   * 仍记 `state='completed'`（向后兼容，避免存量计划全部变红），但**不计入"执行完成"播报**：
+   * 汇总只能说"执行结束：X/Y 步骤达成"，并如实标注"未证实达成"条数。
+   * 此前该口径只写在 `stepVerdict` 注释里、汇总侧未实现 ⇒ 无标记的步骤照样被算进
+   * "全部达成"（模型忘写标记是常见形态，等于把"没证实"当"已完成"）。
+   */
+  unverified?: boolean;
   durationMs: number;
   turnCount: number;
   tokenCount: number;
@@ -56,6 +65,12 @@ export interface PlanDrivenLoopResult {
   stepCount: number;
   /** 完成子任务数 */
   completedSteps: number;
+  /**
+   * 2026-12-11：其中**未提供结论标记**的步数（`step_unverified`，未证实达成）。
+   *
+   * 只在 >0 时出现；上游据此避免"X/X 步成功"式播报（见 `StepResult.unverified`）。
+   */
+  unverifiedSteps?: number;
   /** 失败子任务数 */
   failedSteps: number;
   /** 13-P1-1：因依赖阻断**未执行**的子任务数（plan 步 `cancelled`；不计入 completed/failed） */
@@ -105,6 +120,8 @@ export function buildPlanLoopResult(
     (r) => r.state === 'failed' && r.paused !== true
   ).length;
   const blocked = blockedSteps.length;
+  // 2026-12-11：未提供结论标记的步骤（仍算 completed，但**不算已被证实达成**）
+  const unverified = stepResults.filter((r) => r.unverified === true).length;
   // 2026-11-02：因"连续受阻熔断"**未执行**的步骤（既不在 stepResults，也不在依赖阻断明细）
   const cascadeSkipped = Math.max(0, totalSteps - stepResults.length - blocked);
 
@@ -117,12 +134,16 @@ export function buildPlanLoopResult(
     // 13-P1-1 Step 2（2026-10-06）：分母改用**真实子任务数**——被阻断步骤不进 stepResults，
     // 原 `stepResults.length` 会把"2/4 被阻断"粉饰成"2/2 步骤成功"（CS06：不粉饰）。
     // 2026-11-02：**只有全部达成才可用"执行完成"** —— 0/2 步达成还说"执行完成"是新的一层粉饰。
-    const allAchieved = totalSteps > 0 && completed === totalSteps;
+    // 2026-12-11：**未提供结论标记同样不算"达成"** —— `step_unverified` 只是沿既有口径记
+    // completed（不追溯改红），不得进入"执行完成"播报（与 `stepVerdict` 的注释口径对齐）。
+    const allAchieved =
+      totalSteps > 0 && completed === totalSteps && unverified === 0;
     const parts = [
       allAchieved
         ? `任务分解执行完成：${completed}/${totalSteps} 步骤成功`
         : `任务分解执行结束：${completed}/${totalSteps} 步骤达成`,
       failed > 0 ? `，${failed} 步骤未达成` : '',
+      unverified > 0 ? `，${unverified} 步骤未提供结论标记（未证实达成）` : '',
       blocked > 0 ? `，${blocked} 步骤因依赖阻断未执行` : '',
       cascadeSkipped > 0 ? `，${cascadeSkipped} 步骤因连续受阻提前终止` : '',
       `。总耗时 ${((Date.now() - input.startTime) / 1000).toFixed(1)}s`,
@@ -144,6 +165,8 @@ export function buildPlanLoopResult(
     decomposed,
     stepCount: stepResults.length,
     completedSteps: completed,
+    // 2026-12-11：只在确有未证实步骤时出现（既有消费者/快照形状零变化）
+    ...(unverified > 0 ? { unverifiedSteps: unverified } : {}),
     failedSteps: failed,
     skippedSteps: blocked,
     blockedSteps: [...blockedSteps],

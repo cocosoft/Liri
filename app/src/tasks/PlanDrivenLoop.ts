@@ -48,6 +48,7 @@ import {
   resolveStepVerdict,
   STEP_VERDICT_BLOCKED,
   STEP_VERDICT_PARTIAL,
+  STEP_VERDICT_UNVERIFIED,
 } from './stepVerdict.js';
 // 2026-11-27：非收敛终止的唯一事实源（LRO 经典链早已据此落 failed，PDL 本次对齐）
 import {
@@ -1638,6 +1639,10 @@ export class PlanDrivenLoop {
             {
               // E1①（2026-09-05，方案甲）：步骤执行终止原因透传落 PlanStep
               terminationReason: result.terminationReason,
+              // 2026-12-11：未提供结论标记 ⇒ 落 plan 步（进度/播报据此禁"执行完成"）
+              ...(stepVerdict.verdict === STEP_VERDICT_UNVERIFIED
+                ? { unverified: true }
+                : {}),
             }
           );
           stepOutputs.set(stepId, stepText);
@@ -1658,6 +1663,11 @@ export class PlanDrivenLoop {
             description: task.description,
             state: 'completed',
             output: stepText || stepResultText,
+            // 2026-12-11：无结论标记 ⇒ 记 completed（向后兼容）但**未证实达成**，
+            // 汇总侧据此禁用"执行完成"播报（此前只写在注释里，汇总未实现）。
+            ...(stepVerdict.verdict === STEP_VERDICT_UNVERIFIED
+              ? { unverified: true }
+              : {}),
             durationMs: duration,
             turnCount: result.turnCount,
             tokenCount: result.totalTokens,

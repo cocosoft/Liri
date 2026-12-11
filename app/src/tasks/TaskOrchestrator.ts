@@ -87,6 +87,14 @@ export interface PlanStep {
   partialOutput?: string;
   /** E1①（2026-09-05，方案甲）：本步骤执行终局终止原因（max_turns/loop_detected/...） */
   terminationReason?: string;
+  /**
+   * 2026-12-11：本步完成时**没有结论标记**（`step_unverified`）。
+   *
+   * 语义与 `markStepCompleted` 的 `unverified` meta 一一对应：步骤仍是 `completed`
+   *（向后兼容，不追溯改红），但**未被证实达成**。进度/播报侧据此不得宣布"执行完成"
+   *（`PlanProgress.unverified` / `PdcaLauncher` 的 `isDone`）。
+   */
+  unverified?: boolean;
   /** PDCA：验收标准（自由文本，保留兼容；结构化派生见 `successCriteria`） */
   acceptanceCriteria?: string;
   /**
@@ -235,6 +243,13 @@ export interface PlanProgress {
   artifacts: number;
   /** LRO-12：有完成步但**零产物** ⇒ 进度已被产物门压住（`percent` 不随 completed 前进） */
   artifactGated: boolean;
+  /**
+   * 2026-12-11：完成步中**未提供结论标记**（`step_unverified`）的条数。
+   *
+   * 可缺省（旧调用方/旧快照无此字段 ⇒ 视为 0）。`completed === total` 但本值 > 0 时，
+   * 播报层不得宣布"执行完成"（"步骤打勾"≠"已证实达成"）。
+   */
+  unverified?: number;
 }
 
 let nextStepId = 1;
@@ -716,6 +731,8 @@ export class TaskOrchestrator implements ISnapshotCapable {
     let completed = 0;
     let failed = 0;
     let cancelled = 0;
+    // 2026-12-11：完成步中"没有结论标记"（未证实达成）的条数
+    let unverified = 0;
 
     for (const step of plan.steps) {
       switch (step.status) {
@@ -727,6 +744,7 @@ export class TaskOrchestrator implements ISnapshotCapable {
           break;
         case 'completed':
           completed++;
+          if (step.unverified === true) unverified++;
           break;
         case 'failed':
           failed++;
@@ -782,6 +800,7 @@ export class TaskOrchestrator implements ISnapshotCapable {
       artifacts: artifactCount,
       // 有完成步因"零产物"未被计入 ⇒ 进度被产物门压住（未采集台账的步骤不计入此判定）
       artifactGated: artifactBackedCompleted < completed,
+      unverified,
     };
   }
 
@@ -832,6 +851,11 @@ export class TaskOrchestrator implements ISnapshotCapable {
       artifacts?: string[];
       /** 2026-12-05：本步交付物是文本（TAOR 正常收尾 + 零工具调用 + 非空最终答复） */
       textDeliverable?: boolean;
+      /**
+       * 2026-12-11：本步完成时**没有结论标记**（`step_unverified`）。
+       * 仍记 `completed`（向后兼容），但进度/播报不得据此宣布"执行完成"。
+       */
+      unverified?: boolean;
     }
   ): PlanStep | undefined {
     const plan = this.getPlanByStepId(stepId);
@@ -844,6 +868,8 @@ export class TaskOrchestrator implements ISnapshotCapable {
     step.result = result;
     // E1①（2026-09-05，方案甲）：终止原因透传落 PlanStep（供上层 retry/扩容决策）
     step.terminationReason = meta?.terminationReason;
+    // 2026-12-11：未证实达成标记（本次完成口径为准；重跑后带标记即清掉旧的未证实）
+    step.unverified = meta?.unverified === true ? true : undefined;
     // PR-5：结构化工具结局（审查门据此判"失败/拦截/待审批"）
     if (meta?.toolOutcomes) step.toolOutcomes = meta.toolOutcomes;
     // LRO-12（2026-10-26）：产物台账（**空数组也要落**，与"未采集"区分）

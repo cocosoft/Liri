@@ -32,6 +32,8 @@ type StepProgress = {
   failed: number;
   cancelled: number;
   artifactGated?: boolean;
+  /** 2026-12-11：完成步中未提供结论标记（`PlanProgress.unverified`）的条数 */
+  unverified?: number;
 };
 
 type PersistedMsg = { content: string; metadata?: Record<string, unknown> };
@@ -204,5 +206,30 @@ describe('PdcaLauncher.launch · PDL 进度回写（特征化）', () => {
     expect(persisted).toHaveLength(1);
     expect(persisted[0].content).toContain('1 步未达成');
     expect(persisted[0].content).toContain('1 步未执行');
+  });
+
+  /**
+   * 2026-12-11：步骤打勾但**没有结论标记**（`step_unverified`）不得宣布"执行完成"。
+   *
+   * 模型忘写 `[STEP_STATUS]` 是常见形态；此前 `isDone` 只看 completed/failed/cancelled，
+   * 于是"未证实达成"照样播报 ✅ 完成 —— 与 PDL 汇总（已改为"执行结束…未证实达成"）矛盾。
+   */
+  it('全部打勾但均未证实（unverified）⇒ 不宣布完成，并如实标注条数', async () => {
+    const onStepProgress = await launchAndCapture();
+
+    onStepProgress({
+      completed: 4,
+      total: 4,
+      percent: 100,
+      failed: 0,
+      cancelled: 0,
+      unverified: 4,
+    });
+
+    expect(persisted).toHaveLength(1);
+    expect(persisted[0].content).toContain('PDCA 未完全达成');
+    expect(persisted[0].content).toContain('4 步未证实达成');
+    expect(persisted[0].content).not.toContain('PDCA 执行完成');
+    expect(persisted[0].content).not.toContain('✅');
   });
 });

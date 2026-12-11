@@ -170,6 +170,12 @@ export function formatPdcaTerminalNotice(input: {
   total: number;
   /** partial 时的未达成数 */
   failed?: number;
+  /**
+   * 2026-12-11：完成步中**未提供结论标记**（`step_unverified`）的条数。
+   *
+   * 与 `failed` 分开：未证实 ≠ 明确失败（不把历史计划打红），但也不得播报 ✅ 完成。
+   */
+  unverified?: number;
   /** 依赖阻断未执行数 */
   blocked?: number;
   /** failed 时的原因（调用方已截断） */
@@ -197,6 +203,10 @@ export function formatPdcaTerminalNotice(input: {
   const extra: string[] = [];
   if ((input.failed ?? 0) > 0 && input.outcome !== 'failed') {
     extra.push(`${input.failed} ${unit}未达成`);
+  }
+  // 2026-12-11：未提供结论标记 ⇒ 未证实达成（既不是成功也不是失败，必须显式出现）
+  if ((input.unverified ?? 0) > 0) {
+    extra.push(`${input.unverified} ${unit}未证实达成（未提供结论标记）`);
   }
   if ((input.blocked ?? 0) > 0) {
     extra.push(`${input.blocked} ${unit}因依赖阻断未执行`);
@@ -344,15 +354,20 @@ function buildPlanLoopTerminalNotice(input: {
   const { paused, aborted, budgetExhausted, result } = input;
   // 2026-12-06：把各步骤真实产出压成「完成情况」要点（此前只报 X/Y 步完成）。
   // 直接执行（未分解）的正文已在对话流中，不重复追加。
+  // 2026-12-11：未提供结论标记的步骤（未证实达成）—— 与"成功/失败/暂停"分开呈现，
+  // 且阻断终态判为"未完全达成"（否则回执 ✅ 完成 与 PDL 汇总/进度播报自相矛盾）。
+  const unverified = result.unverifiedSteps ?? 0;
   const stepItems = result.stepResults.map((step) => ({
     label: step.description,
     status: step.paused
       ? ('waiting' as const)
-      : step.state === 'completed'
-        ? ('success' as const)
-        : step.state === 'failed'
-          ? ('failure' as const)
-          : ('omitted' as const),
+      : step.unverified === true
+        ? ('unverified' as const)
+        : step.state === 'completed'
+          ? ('success' as const)
+          : step.state === 'failed'
+            ? ('failure' as const)
+            : ('omitted' as const),
     detail: summarizeTaskOutput(
       step.state === 'completed' ? step.output : (step.error ?? step.output)
     ),
@@ -379,12 +394,13 @@ function buildPlanLoopTerminalNotice(input: {
           ? ('aborted' as const)
           : budgetExhausted
             ? ('budget' as const)
-            : result.failedSteps > 0
+            : result.failedSteps > 0 || unverified > 0
               ? ('partial' as const)
               : ('completed' as const),
         completed: result.completedSteps,
         total: result.stepCount,
         failed: result.failedSteps,
+        ...(unverified > 0 ? { unverified } : {}),
         blocked: result.blockedSteps.length,
       };
   return formatPdcaTerminalNotice(details ? { ...base, details } : base);

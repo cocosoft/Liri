@@ -14,8 +14,18 @@
  * 不做语义改写，避免编造（CS06）。
  */
 
-/** 完成度状态（用于图标；刻意不复用状态机词汇，避免状态棘轮要求登记展示层措辞） */
-export type CompletionStatus = 'success' | 'failure' | 'omitted' | 'waiting';
+/**
+ * 完成度状态（用于图标；刻意不复用状态机词汇，避免状态棘轮要求登记展示层措辞）
+ *
+ * 2026-12-11 新增 `unverified`：步骤/阶段**跑完了但没有结论标记**（未证实达成）。
+ * 它与 `failure`（明确未达成）不同：不把历史计划打红，但也不能画成 ✅。
+ */
+export type CompletionStatus =
+  | 'success'
+  | 'failure'
+  | 'omitted'
+  | 'waiting'
+  | 'unverified';
 
 export interface CompletionSummaryItem {
   /** 用户可读的步骤/阶段名 */
@@ -34,6 +44,7 @@ const STATUS_ICON: Record<CompletionStatus, string> = {
   failure: '⚠️',
   omitted: '⛔',
   waiting: '⏸',
+  unverified: '❔',
 };
 
 /** 去掉结构化标记，保留人读正文 */

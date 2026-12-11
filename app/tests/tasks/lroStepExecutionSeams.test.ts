@@ -12,7 +12,7 @@
  * 走真实链路：① 默认 executor 路径（无 TAORLoop，捕获 `userPrompt`）；
  * ② 假 TAORLoop 转调 `deps.executeTools`（同 `lroBlockedCommandReplay.test.ts` 手法）。
  */
-import { describe, it, expect, afterAll } from 'bun:test';
+import { describe, it, expect, afterAll, spyOn } from 'bun:test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -21,6 +21,8 @@ import { taskOrchestrator } from '../../src/tasks/TaskOrchestrator';
 import type { Plan, PlanStep } from '../../src/tasks/TaskOrchestrator';
 import { getToolRegistry } from '../../src/tools';
 import type { Tool } from '../../src/tools/types/Tool';
+// 2026-12-11（INV-EC-O2）：捕获实时事件通道的产出（spy 命名导出，与既有 seam 测试同法）
+import * as PdcaLiveEventsModule from '../../src/tasks/PdcaLiveEvents';
 
 taskOrchestrator.setPlansDir(mkdtempSync(join(tmpdir(), 'plans-seams-')));
 
@@ -361,5 +363,89 @@ describe('② executeTools 工具门短路（外移前特征化）', () => {
     ]);
     expect(outcome?.error).toContain('Missing required parameter: path');
     expect(outcome?.error).not.toContain('路径越界');
+  });
+});
+
+/**
+ * 2026-12-11（INV-EC-O2）：**步骤结局与实时事件必须同源**。
+ *
+ * 缺陷实证（改前）：`executeSingleStep` 的分支链把 `awaiting_approval` /
+ * `ARTIFACT_MISSING` / `ARTIFACT_SCOPE_VIOLATION` 三类都落 `markStepFailed`，
+ * 但日志与 `pdca:stage:phase` 各自按 `isNonConvergedTermination` **重新推导** ⇒
+ * 计划步已是 failed（或暂停），实时通道却报 `status: completed`（用户/看板看到假完成）。
+ *
+ * 现口径：分支链里一次判定 `stepOutcome`，日志与事件复用它（单一判定点）。
+ */
+describe('③ 步骤结局与实时事件同源（INV-EC-O2）', () => {
+  type LiveEvent = { type: string; data?: Record<string, unknown> };
+
+  /** 假 TAORLoop：直接返回指定终止原因（不跑工具） */
+  function fakeLoopWith(reason: string) {
+    return () => ({
+      config: { sessionId: '' },
+      injectSteering: () => {},
+      runCollect: async () => ({
+        turnCount: 1,
+        totalTokens: 1,
+        terminationReason: reason,
+      }),
+      getLastAssistantText: () => '本步产出',
+    });
+  }
+
+  async function runAndCaptureEvents(
+    reason: string,
+    mutate?: (step: PlanStep) => void
+  ): Promise<{ events: LiveEvent[]; step: PlanStep }> {
+    const { o, plan, step } = prepareStep(makeTaskId('outcome'));
+    o.isolation.workspace = mkdtempSync(join(tmpdir(), 'seams-outcome-'));
+    mutate?.(step);
+    o.setTAORLoopFactory(fakeLoopWith(reason) as never);
+    const events: LiveEvent[] = [];
+    const spy = spyOn(
+      PdcaLiveEventsModule,
+      'emitPdcaLiveEvent'
+    ).mockImplementation(((
+      type: string,
+      _core: unknown,
+      data: Record<string, unknown>
+    ) => {
+      events.push({ type, data });
+    }) as never);
+    try {
+      await o.executeSingleStep(step, plan);
+    } finally {
+      spy.mockRestore();
+    }
+    return { events, step };
+  }
+
+  it('等待审批 ⇒ 计划步 failed(paused)，事件 status=failed + 暂停说明（不再报 completed）', async () => {
+    const { events, step } = await runAndCaptureEvents('awaiting_approval');
+
+    expect(step.status).toBe('failed');
+    expect(step.result ?? step.error ?? '').toContain('[AWAITING_APPROVAL]');
+    const phase = events.find((e) => e.type === 'pdca:stage:phase');
+    expect(phase?.data?.['status']).toBe('failed');
+    expect(String(phase?.data?.['message'] ?? '')).toContain('审批');
+  });
+
+  it('声明产物未落盘（ARTIFACT_MISSING）⇒ 计划步 failed，事件 status=failed', async () => {
+    const { events, step } = await runAndCaptureEvents('completed', (s) => {
+      s.expectedArtifacts = ['output/never-written.md'];
+    });
+
+    expect(step.status).toBe('failed');
+    expect(step.error ?? '').toContain('[ARTIFACT_MISSING]');
+    const phase = events.find((e) => e.type === 'pdca:stage:phase');
+    expect(phase?.data?.['status']).toBe('failed');
+  });
+
+  it('正常完成 ⇒ 计划步 completed，事件 status=completed（零回归）', async () => {
+    const { events, step } = await runAndCaptureEvents('completed');
+
+    expect(step.status).toBe('completed');
+    const phase = events.find((e) => e.type === 'pdca:stage:phase');
+    expect(phase?.data?.['status']).toBe('completed');
   });
 });

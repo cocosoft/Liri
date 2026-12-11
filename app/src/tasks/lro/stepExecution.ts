@@ -996,10 +996,24 @@ export async function executeSingleStep(
         step.expectedArtifacts,
         deps.isolation.workspace
       );
+      // 2026-12-11（INV-EC-O2）：本步**最终结局**在下面的分支链里一次判定，日志与实时事件
+      // 复用它 —— 此前两处各自按 `isNonConvergedTermination` 重新推导，漏掉了
+      // `awaiting_approval` / `ARTIFACT_MISSING` / `ARTIFACT_SCOPE_VIOLATION` 三类
+      // ⇒ 计划步已落 failed（或暂停），`pdca:stage:phase` 却报 `completed`（用户/看板看到假完成）。
+      let stepOutcome: {
+        eventStatus: 'completed' | 'failed';
+        logStatus: string;
+        message?: string;
+      } = { eventStatus: 'completed', logStatus: 'completed' };
       if (terminationReason === 'awaiting_approval') {
         // 2026-11-06（审批根因簇 P0-2）：TAOR 遇"工具已提交审批"即收尾 ⇒ 本步是**暂停**，
         // 不是"预算内未收敛"，更不是完成。批准后由 resumeStream 续跑；
         // 此处如实落 failed（不计完成），避免 review/目标门把暂停当成就绪。
+        stepOutcome = {
+          eventStatus: 'failed',
+          logStatus: 'paused(awaiting_approval)',
+          message: '步骤因工具审批暂停，批准后会自动续跑',
+        };
         taskOrchestrator.markStepFailed(
           step.id,
           `[AWAITING_APPROVAL] 步骤因工具审批暂停，批准后会自动续跑（turns=${result.turnCount}）`,
@@ -1013,6 +1027,10 @@ export async function executeSingleStep(
         // U-02（2026-10-19）：预算耗尽但未收敛 ⇒ **不得**记为 completed。
         // 原实现无条件 markStepCompleted ⇒ review 只审 completed 步骤、目标门也可能
         // 看到"步骤全过"而形成假完成。改落 failed 并保留终止原因（resume 扩容续跑据此选候选）。
+        stepOutcome = {
+          eventStatus: 'failed',
+          logStatus: 'failed(non_converged)',
+        };
         taskOrchestrator.markStepFailed(
           step.id,
           `[NON_CONVERGED:${terminationReason}] 步骤未在预算内收敛（turns=${result.turnCount}）`,
@@ -1025,6 +1043,10 @@ export async function executeSingleStep(
       } else if (artifactScopeViolations.length > 0) {
         // P0-C 残留（2026-12-07）：产物正文引用了当前需求之外的 req_* ⇒ fail-closed。
         // 记 failed（不记完成），审查/决策可据此重试；证据里已列明违规文件与编号。
+        stepOutcome = {
+          eventStatus: 'failed',
+          logStatus: 'failed(artifact_scope_violation)',
+        };
         taskOrchestrator.markStepFailed(
           step.id,
           `[ARTIFACT_SCOPE_VIOLATION] 产物引用了当前需求之外的编号：` +
@@ -1042,6 +1064,10 @@ export async function executeSingleStep(
       } else if (missingExpectedArtifacts.length > 0) {
         // P0-1（2026-12-08）：文本交付/工具跑完都不足以证明"计划承诺的产物已存在"。
         // fail-closed 记 failed，让审查/重试/汇总看到真实缺口，而不是"打勾即完成"。
+        stepOutcome = {
+          eventStatus: 'failed',
+          logStatus: 'failed(artifact_missing)',
+        };
         const missingEvidence =
           `\n【声明产物缺失】\n` +
           missingExpectedArtifacts.map((p) => `- ${p}（不存在）`).join('\n');
@@ -1083,11 +1109,8 @@ export async function executeSingleStep(
       logger.info('[orchestrator] TAORLoop 步骤收尾', {
         taskId: deps.taskId,
         stepId: step.id,
-        status: isNonConvergedTermination(terminationReason)
-          ? 'failed(non_converged)'
-          : artifactScopeViolations.length > 0
-            ? 'failed(artifact_scope_violation)'
-            : 'completed',
+        // INV-EC-O2：结局由上面的分支链一次判定（日志/事件同源，不再各自推导）
+        status: stepOutcome.logStatus,
         terminationReason,
         turns: result.turnCount,
         totalTokens: stepTokens,
@@ -1122,10 +1145,10 @@ export async function executeSingleStep(
         },
         {
           stage: 'execute',
-          // U-02：非收敛步骤如实上报 failed（不再冒充满分完成）
-          status: isNonConvergedTermination(terminationReason)
-            ? 'failed'
-            : 'completed',
+          // INV-EC-O2：与计划步状态同源 —— 非收敛 / 产物缺失 / 产物越界 / 等待审批
+          // 都不得在实时通道上报 completed（此前只有非收敛被识别）。
+          status: stepOutcome.eventStatus,
+          ...(stepOutcome.message ? { message: stepOutcome.message } : {}),
           stepId: step.id,
           // 2026-10-17：进度口径改为"真正 completed 的步骤数"（原用 stepDurations.size，
           // 该 Map 在步骤**开始**时写入 ⇒ 进度虚高）

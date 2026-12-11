@@ -1690,6 +1690,11 @@ export class PlanDrivenLoop {
             {
               stage: 'execute',
               status: 'completed',
+              // 2026-12-11：无结论标记的"完成"要带口径 —— 计划步仍是 completed，
+              // 但实时通道不得让它看起来像"已证实达成"（与汇总/回执同一口径）。
+              ...(stepVerdict.verdict === STEP_VERDICT_UNVERIFIED
+                ? { message: '本步未提供结论标记（未证实达成）' }
+                : {}),
               stepId,
               percent:
                 stepProgress?.percent ??

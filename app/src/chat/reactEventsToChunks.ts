@@ -201,7 +201,8 @@ export function reactEventsToChunks(
                 ? `，本轮在第 ${event.iteration} 轮停止`
                 : ''),
             sessionId,
-            statusType: 'truncated',
+            // 2026-12-11：收敛用自己的状态标记（既非完成也非截断；此前借 'truncated'）
+            statusType: 'converged',
           },
         ];
       }

@@ -46,6 +46,8 @@ describe('reactEventsToChunks：强制收敛不冒充轮次上限（2026-12-11�
     expect(chunks[0].content).toContain('收敛策略');
     expect(chunks[0].content).toContain('第 24 轮');
     expect(chunks[0].content).not.toContain('最大工具轮次限制');
+    // 2026-12-11：状态标记同样分家（收敛不是"被截断"）
+    expect(chunks[0].statusType).toBe('converged');
   });
 
   it('预算型收敛按原因分家（不共用"探索类调用偏多"）', () => {

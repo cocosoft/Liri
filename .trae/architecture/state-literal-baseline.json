@@ -50,6 +50,7 @@
       "packages/query/src/query/taor/helpers.ts",
       "packages/query/src/query/taor/stopHooks.ts",
       "packages/query/src/query/TAORLoop.ts",
+      "packages/query/src/query/terminationReason.ts",
       "packages/query/src/query/TrackedTool.ts",
       "packages/service/src/session/types/eventPayloads.ts",
       "packages/service/src/session/types/UnifiedSession.ts",
@@ -182,6 +183,7 @@
       "client/src/utils/terminationNotice.ts",
       "packages/query/src/query/ReActLoop.ts",
       "packages/query/src/query/taor/helpers.ts",
+      "packages/query/src/query/terminationReason.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts"
     ],
     "blocked": [
@@ -518,6 +520,7 @@
       "packages/query/src/query/taor/helpers.ts",
       "packages/query/src/query/taor/stopHooks.ts",
       "packages/query/src/query/TAORLoop.ts",
+      "packages/query/src/query/terminationReason.ts",
       "packages/query/src/query/TrackedTool.ts",
       "packages/query/src/query/types.ts",
       "packages/sandbox/src/sandbox/ProcessRegistry.ts",
@@ -1048,6 +1051,7 @@
       "packages/query/src/query/StopHooks.ts",
       "packages/query/src/query/taor/helpers.ts",
       "packages/query/src/query/TAORLoop.ts",
+      "packages/query/src/query/terminationReason.ts",
       "packages/sandbox/src/sandbox/landlock/LandlockDetector.ts",
       "packages/sandbox/src/sandbox/landlock/runWithLandlock.ts",
       "packages/sandbox/src/sandbox/ProcessRegistry.ts",
@@ -2494,8 +2498,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2026-12-11 子代理终止文案改为穷尽 switch（补 never 守卫），'awaiting_approval' 属 TerminationReason 字面量同批出现点，收编基线",
-  "generatedAt": "2026-12-10T23:56:45.307Z",
+  "reason": "2026-12-11 终止原因词表从 ReActLoop.ts 纯搬迁到 terminationReason.ts（re-export 保持公开面），状态字面量随文件外移收编基线",
+  "generatedAt": "2026-12-11T01:04:23.792Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

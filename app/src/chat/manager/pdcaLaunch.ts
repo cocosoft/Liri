@@ -154,6 +154,24 @@ export function sanitizeProjectName(
     : deduped;
 }
 
+/**
+ * 最近一条用户消息的 id（`undefined` = 会话里没有可归属的用户请求）。
+ *
+ * 用于「同一请求只自动接管一次」的幂等键：id 是持久化标记，不依赖文案。
+ * 导出仅供单测。
+ */
+export function lastUserMessageId(session: ChatSession): string | undefined {
+  const messages = session.messages ?? [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (message.role !== 'user') continue;
+    return typeof message.id === 'string' && message.id
+      ? message.id
+      : undefined;
+  }
+  return undefined;
+}
+
 /** 协调器注入依赖（全 getter/闭包 ⇒ 无字段初始化顺序陷阱） */
 export interface PdcaLaunchDeps {
   /** 会话级 launch 锁（宿主持有；防同会话重复卡片） */
@@ -235,6 +253,19 @@ export class PdcaLaunchCoordinator {
   /** LRO-11：已提示过"仍在普通对话循环"的会话（每会话一次，防刷屏） */
   private readonly _longTaskHinted = new Set<string>();
 
+  /**
+   * 2026-12-11（真机 `session_mxhtsz9ea02caf5fca`）：**已自动接管过的用户请求**（会话 → 该请求
+   * 最后一条用户消息 id）。
+   *
+   * 现场：同一条提问在 4 分钟内被自动接管 4 次（同一 `planId` 先后写入 4 份不同步骤清单、
+   * 4 条 `assistant/pdca_workflow` 快照）⇒ 聊天流里同一提问下多出多张「任务分解」卡与多串
+   * 输出，用户读作"AI 返回了两个"。运行中长任务信号只应把**同一个请求**接管**一次**：
+   * 接管已经在做这件事，再起一轮只是复制。
+   *
+   * 用消息 id 而不是文本：同一句话可以是两个不同请求（CS02：状态判定不依赖用户可见文本）。
+   */
+  private readonly _escalatedUserTurns = new Map<string, string>();
+
   constructor(private readonly deps: PdcaLaunchDeps) {}
 
   /**
@@ -288,6 +319,20 @@ export class PdcaLaunchCoordinator {
       }
       return;
     }
+    // 2026-12-11（真机 `session_mxhtsz9ea02caf5fca`）：同一请求只自动接管**一次**。
+    // 现场：同一提问 4 分钟内被接管 4 次，同一 planId 写入 4 份步骤清单 ⇒ 聊天流里同一提问
+    // 下多出多张任务卡与多串输出（用户读作"AI 返回了两个"）。
+    const turnKey = lastUserMessageId(session);
+    if (turnKey && this._escalatedUserTurns.get(session.id) === turnKey) {
+      logger.info('pdca:long_task_signal_skipped', {
+        sessionId: session.id,
+        reason: 'already_escalated_for_turn',
+        userMessageId: turnKey,
+        pendingTodoCount: fact.pendingTodoCount,
+        consumedTurns: fact.consumedTurns,
+      });
+      return;
+    }
     logger.info('pdca:long_task_signal_escalation', {
       sessionId: session.id,
       pendingTodoCount: fact.pendingTodoCount,
@@ -310,6 +355,9 @@ export class PdcaLaunchCoordinator {
       });
       return;
     }
+    // 记录本次接管归属的请求（无论后续 escalateViaBareSession 内部分流是否真的建项目，
+    // 该请求都已"尝试过接管"：再试一次只会重复分解，不会补出结果）。
+    if (turnKey) this._escalatedUserTurns.set(session.id, turnKey);
     await this.escalateViaBareSession({
       session,
       // BUG-A（2026-10-27）：兜底文案是**系统文案**而非模型产出 ⇒ 用用户任务原句作描述

@@ -31,6 +31,45 @@ describe('reactEventsToChunks：suspension_settled（A1 T5）', () => {
   });
 });
 
+describe('reactEventsToChunks：强制收敛不冒充轮次上限（2026-12-11）', () => {
+  it('带 forceConvergeReason ⇒ 文案说收敛并报实际轮次', () => {
+    const chunks = reactEventsToChunks(
+      {
+        type: 'max_iterations',
+        maxIterations: 30,
+        iteration: 24,
+        forceConvergeReason: 'exploration_fatigue',
+      },
+      's1'
+    );
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0].content).toContain('收敛策略');
+    expect(chunks[0].content).toContain('第 24 轮');
+    expect(chunks[0].content).not.toContain('最大工具轮次限制');
+  });
+
+  it('预算型收敛按原因分家（不共用"探索类调用偏多"）', () => {
+    const chunks = reactEventsToChunks(
+      {
+        type: 'max_iterations',
+        maxIterations: 30,
+        iteration: 20,
+        forceConvergeReason: 'explore_budget_exhausted',
+      },
+      's1'
+    );
+    expect(chunks[0].content).toContain('预算上限');
+  });
+
+  it('负向对照：真·轮次耗尽保持原文案', () => {
+    const chunks = reactEventsToChunks(
+      { type: 'max_iterations', maxIterations: 30 },
+      's1'
+    );
+    expect(chunks[0].content).toContain('最大工具轮次限制 (30)');
+  });
+});
+
 /**
  * 状态机方案 阶段 2.2：工具调用状态**单一事实源**（G14 残留消除）的行为锁。
  *

@@ -5,8 +5,8 @@
  *
  * 为什么要这个测试：facet 表在 infra（不能 import query，包边界 R46/R06-008），
  * 表与 query 的 `TerminationReason` 之间只有字符串契约 ⇒ 必须双向校验：
- * ① 22 个原因逐个查表（缺一个即失败）；
- * ② 表键集合 == 22 个原因（防表腐化 / 拼写漂移）。
+ * ① 25 个原因逐个查表（缺一个即失败）；
+ * ② 表键集合 == 25 个原因（防表腐化 / 拼写漂移）。
  *
  * 编译期还有一层：`ALL_TERMINATION_REASONS` 用 `satisfies` 约束值合法，
  * 并用 `Exclude` 断言没有漏项 —— query 新增原因而本测试不补，`typecheck` 直接失败。
@@ -28,13 +28,16 @@ import {
   mapTerminationToStopReason,
 } from '@openliri/infra/system/loopRuns';
 
-/** query 侧 22 个终止原因（P1-0 核对 `ReActLoop.ts:171-218`） */
+/** query 侧 25 个终止原因（2026-12-11 核对 `ReActLoop.ts` 的 `TerminationReason`） */
 const ALL_TERMINATION_REASONS = [
   'completed',
   'error',
   'reasoning_error',
   'no_progress',
   'exploration_fatigue',
+  // 2026-12-11（会话 `session_mxhtsz9ea02caf5fca`）：探索预算触顶 / 重读同一资源的强制收敛
+  'explore_budget_exhausted',
+  'read_reexplore',
   'circuit_breaker',
   'environment_blocked',
   'internal_error',
@@ -52,6 +55,8 @@ const ALL_TERMINATION_REASONS = [
   'todo_unfinished',
   'no_tool_call',
   'io_loop',
+  // 2026-12-11：sessions_yield 让出（等待子代理结算后续跑）
+  'yielded',
 ] as const satisfies readonly TerminationReason[];
 
 /** 编译期穷尽断言：query 新增原因但此处未列 ⇒ 类型不成立 */
@@ -63,10 +68,10 @@ const terminationReasonsCoverAll: MissingTerminationReason extends never
   ? true
   : ['缺少终止原因', MissingTerminationReason] = true;
 
-describe('22 个 TerminationReason 的 facet 覆盖', () => {
+describe('25 个 TerminationReason 的 facet 覆盖', () => {
   it('编译期已穷尽：新增原因必须同批补表', () => {
     expect(terminationReasonsCoverAll).toBe(true);
-    expect(ALL_TERMINATION_REASONS).toHaveLength(22);
+    expect(ALL_TERMINATION_REASONS).toHaveLength(25);
   });
 
   it('每个原因都有 facet，且桶 / outcome 合法、映射同源', () => {
@@ -81,7 +86,7 @@ describe('22 个 TerminationReason 的 facet 覆盖', () => {
     }
   });
 
-  it('反向校验：表里没有 22 个原因之外的键（防表腐化）', () => {
+  it('反向校验：表里没有 25 个原因之外的键（防表腐化）', () => {
     expect(Object.keys(LOOP_FACET_BY_TERMINATION_REASON).sort()).toEqual(
       [...ALL_TERMINATION_REASONS].sort()
     );
@@ -114,17 +119,20 @@ describe('非 ReAct 本地原因（P4）', () => {
     });
   });
 
-  it('阶段等审批 ⇒ paused + needsHuman；跳过 / 部分完成 ⇒ incomplete', () => {
+  it('阶段等审批 ⇒ paused + needsHuman；跳过 / 部分完成 / running ⇒ incomplete + loop_blocked', () => {
     const stage = facetForTerminationReason('stage_awaiting_approval');
     expect(stage.outcome).toBe('paused');
     expect(stage.needsHuman).toBe(true);
     expect(stage.bucket).toBe('loop_blocked');
-    expect(facetForTerminationReason('skipped').outcome).toBe('incomplete');
-    expect(facetForTerminationReason('partial').outcome).toBe('incomplete');
-    expect(facetForTerminationReason('running').outcome).toBe('incomplete');
+    // 2026-12-11：三者都是"未完成"而非失败（旧桶 loop_error 会让看板计成失败）
+    for (const reason of ['skipped', 'partial', 'running'] as const) {
+      const facet = facetForTerminationReason(reason);
+      expect(facet.outcome).toBe('incomplete');
+      expect(facet.bucket).toBe('loop_blocked');
+    }
   });
 
-  it('本地原因不污染 22 键契约表（覆盖率断言仍精确）', () => {
+  it('本地原因不污染 25 键契约表（覆盖率断言仍精确）', () => {
     for (const key of Object.keys(LOOP_FACET_BY_LOCAL_REASON)) {
       expect(ALL_TERMINATION_REASONS).not.toContain(key);
     }
@@ -177,6 +185,28 @@ describe('关键语义不再塌陷（P1 的根因修复点）', () => {
     expect(facetForTerminationReason('todo_unfinished').bucket).toBe(
       'loop_blocked'
     );
+  });
+
+  it('强制收敛 ⇒ incomplete + loop_converged（不冒充失败 / 轮次耗尽）', () => {
+    for (const reason of [
+      'exploration_fatigue',
+      'explore_budget_exhausted',
+      'read_reexplore',
+    ] as const) {
+      const facet = facetForTerminationReason(reason);
+      expect(facet.outcome).toBe('incomplete');
+      expect(facet.resumable).toBe(true);
+      expect(facet.bucket).toBe('loop_converged');
+      expect(mapTerminationToStopReason(reason)).toBe('loop_converged');
+    }
+  });
+
+  it('yield 让出 ⇒ paused + loop_blocked（不冒充 completed）', () => {
+    const facet = facetForTerminationReason('yielded');
+    expect(facet.outcome).toBe('paused');
+    expect(facet.resumable).toBe(true);
+    expect(facet.bucket).toBe('loop_blocked');
+    expect(mapTerminationToStopReason('yielded')).toBe('loop_blocked');
   });
 
   it('迭代 / 预算 / 超时 是 incomplete（可续跑）', () => {

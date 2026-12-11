@@ -33,10 +33,12 @@ afterEach(() => {
 });
 
 describe('stopReasonForDreamStatus', () => {
-  it('completed ⇒ succeeded；skipped ⇒ blocked；partial / failed ⇒ error', () => {
+  it('completed ⇒ succeeded；skipped / partial ⇒ blocked（未完成非失败）；failed ⇒ error', () => {
     expect(stopReasonForDreamStatus('completed')).toBe('loop_completed');
     expect(stopReasonForDreamStatus('skipped')).toBe('loop_blocked');
-    expect(stopReasonForDreamStatus('partial')).toBe('loop_error');
+    // 2026-12-11：与 facet 单一派生点对齐（旧实现自写 switch，把 partial 记成失败，
+    // 而 record() 按 terminationReason 重算后又是 blocked ⇒ 同一事实两套判据）
+    expect(stopReasonForDreamStatus('partial')).toBe('loop_blocked');
     expect(stopReasonForDreamStatus('failed')).toBe('loop_error');
   });
 });

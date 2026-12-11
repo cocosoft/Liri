@@ -18,9 +18,6 @@
 
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 import { handleError } from '@openliri/infra/error/handleError';
-// 2026-12-07（会话 mxd9pwvi7a66313739）：本地只读 shell 的探索判定复用 Bash 安全层同一事实源，
-// 避免按命令名把所有 `bash` 都算作"产出型"（本轮 222 次只读 bash 因此绕过了探索疲劳）。
-import { checkCompoundReadOnly } from '@openliri/infra/security/compoundReadOnly';
 // P1-3（2026-11-06）：推理错误 ⇒ 用户可读摘要（原文仍进日志/handleError，不丢排查证据）
 import { summarizeReasoningError } from './reasoningErrorSummary.js';
 // 2026-09-25 §6.8：预期中断判据（常量 / 品牌 / isAbortReason）已**下沉**到 `error/`，
@@ -44,136 +41,39 @@ import {
 
 const logger = getLogger('query:reactLoop');
 
-/**
- * 外部内容获取/探索类工具（2026-09-01 P1）：no_progress 熔断时若最近轮次
- * 命中这些工具，判定"任务卡在外部内容获取"并给出可操作降级提示（提供正文/换源），
- * 而非冰冷报错。协议级工具名集合（与 TOOL_CATEGORIES 同类）。
- * P10：同时用于动态轮次扩容判定（ReActToolLoop 复用）。
- */
-export const EXTERNAL_FETCH_TOOLS = new Set([
-  'web_fetch',
-  'web_search',
-  // P1（2026-10-30）：`skill_view` / `skills_list` 并入 `skill`（op=view|list）⇒ 只保留真名
-  'skill',
-  'tool_search',
-  // ⚠️ 2026-09-29（工具名漂移修复，台账 D-37）：原列 `'search_codebase'` —— 该名在本仓
-  // **不存在**（CC 风格）⇒ 永不命中；按既定策略"无对应工具者**直接移除**、不臆造近义名"清理。
-  // **开放问题（登记 D-39，未决）**：本集合语义是"外部内容获取 / 探索"，是否应把**本地检索**
-  //（`grep`/`glob`，事实源 = `query/tool-constants.ts` 的 `SEARCH_TOOLS`）并入，属**设计判断**
-  //（会改变探索预算与探索疲劳的判定口径）⇒ 本轮**未擅自加入**。
-]);
+// 2026-12-11：探索预算 / 疲劳 / 产出分类外移到 `./explorationGuard`（守 R04-001 行数）。
+// 本文件保留同名再导出（公开面不变：`EXTERNAL_FETCH_TOOLS` / `isExploreCall` 等仍从这里可取）。
+import {
+  EXTERNAL_FETCH_TOOLS,
+  EXPLORE_BUDGET,
+  EXPLORE_FATIGUE_RECHECK_ROUNDS,
+  LOCAL_EXPLORE_BUDGET,
+  LOCAL_EXPLORE_FORCE_BUDGET,
+  SUBSTANTIVE_TEXT_MIN_CHARS,
+  buildExploreBudgetSteering,
+  buildExploreFatigueSteering,
+  countCompletedTodos,
+  isLocalExploreCall,
+  isProductiveCall,
+  observeExploreRound,
+  resolveFatigueRecheckRounds,
+} from './explorationGuard.js';
+export {
+  EXTERNAL_FETCH_TOOLS,
+  EXPLORE_FATIGUE_RECHECK_ROUNDS,
+  countCompletedTodos,
+  isLocalExploreCall,
+  isExploreCall,
+  isProductiveCall,
+  isExploreFatigue,
+  observeExploreRound,
+  resolveFatigueRecheckRounds,
+} from './explorationGuard.js';
 
-/**
- * P14（2026-09-01）：探索预算 + 探索疲劳——信息收集型任务收敛保护。
- * 实测（session_mtj88709u6kj3uens7）：模型 50 轮全部花在搜索上（web_search 查询词
- * 微调、tool_search "todo"、skills_list），微调查询词绕过 no_progress 签名检测，
- * 44 万 token 无实质产出。方案 A 探索预算：累计探索达阈值强制整合；方案 B 探索疲劳：
- * 窗口内探索占比高且无产出型工具 → 先软提示，仍不收敛则硬熔断。
- */
-const EXPLORE_BUDGET = 14;
-/**
- * R1（2026-12-08）：探索疲劳窗口 8 → 12、占比 5 → 8。
- *
- * 真机 `session_mxene16h360a2fef4b`：用户问的是"现在能不能推出去"这类**判断题**，
- * 模型需要跨多个模块取证；第 8 轮即被判"探索疲劳"并要求立即停止（5 次 steering），
- * 模型 thinking 明确写"但 steering 提示我已陷入探索疲劳……还需要确认一点关键事实"。
- * 窗口放宽后仍有 `EXPLORE_BUDGET`（外部 14 / 本地 60）与 `no_progress` 兜底。
- */
-const EXPLORE_FATIGUE_WINDOW = 12;
-const EXPLORE_FATIGUE_RATIO = 8;
-/** R1：本轮已产出"实质性文字结论"的判定阈值（字符） */
-const SUBSTANTIVE_TEXT_MIN_CHARS = 200;
-/**
- * 2026-12-07（会话 `session_mxd9pwvi7a66313739`）：**本地检索**同样计入探索预算。
- *
- * 旧口径只统计 `EXTERNAL_FETCH_TOOLS`（web / skill / tool_search），而该会话 713 次工具调用中
- * `file_read` 256 / `grep` 174 / 只读 `bash` 222 —— 全部落在预算之外 ⇒ 探索预算与疲劳从未生效。
- * 本地检索阈值高于外部（60 次），避免正常的长代码库阅读被误判。
- */
-const LOCAL_EXPLORE_TOOLS = new Set(['file_read', 'read_file', 'grep', 'glob']);
-const LOCAL_EXPLORE_BUDGET = 60;
-/** 本地探索累计到此值 ⇒ 请求强制收敛（两倍阈值，给出一次软提示的机会）。 */
-const LOCAL_EXPLORE_FORCE_BUDGET = 120;
+// 探索预算 / 疲劳常量与产出分类见 `./explorationGuard`（2026-12-11 外移）。
 
-/** 产出型工具（写操作/任务落地）——探索疲劳判定中"无产出"的对照 */
-const PRODUCTIVE_TOOLS = new Set([
-  'knowledge_save',
-  'knowledge_write',
-  'knowledge_import',
-  'file_write',
-  'FileWriteTool',
-  'write_file',
-  'file_edit',
-  'FileEditTool',
-  'edit_file',
-  // `bash` / `BashTool` 不再无条件算产出：只读 shell（dir/where/findstr…）属探索，
-  // 由 `isProductiveCall()` 按命令内容判定（2026-12-07）。
-  // P1（2026-10-30）：`cron_create` 并入 `cron`（op=create 为写分支）
-  'cron',
-  'CronCreateTool',
-]);
-// 2026-12-10（真机 `session_mxhlesj1a944eadb81`）：`todo_write` **不**直接算产出
-// （防"刷 todo"绕过疲劳守卫）；改用**弱信号** —— completed 数较上次增加才算进展。
-// 见 `countCompletedTodos()` 与 run 内的 `todoAdvanced`。
-
-/** `todo_write` 载荷里 `status==='completed'` 的条目数（弱产出信号；非法载荷 ⇒ 0） */
-export function countCompletedTodos(tc: ToolCallEntry): number {
-  const todos = (tc.input as { todos?: unknown } | undefined)?.todos;
-  if (!Array.isArray(todos)) return 0;
-  return todos.filter(
-    (item) =>
-      typeof item === 'object' &&
-      item !== null &&
-      (item as { status?: unknown }).status === 'completed'
-  ).length;
-}
-
-/** 只读 shell 判定：复用 Bash 安全层（命令名 / 复合结构同一口径）。 */
-function isReadOnlyShellCall(tc: ToolCallEntry): boolean {
-  const command = tc.input?.command;
-  if (typeof command !== 'string' || command.trim().length === 0) return false;
-  return checkCompoundReadOnly(command).allowed;
-}
-
-/** 本地探索：文件读 / 检索 / 列目录，以及**只读** shell。 */
-export function isLocalExploreCall(tc: ToolCallEntry): boolean {
-  if (LOCAL_EXPLORE_TOOLS.has(tc.name)) return true;
-  if (tc.name === 'bash' || tc.name === 'BashTool')
-    return isReadOnlyShellCall(tc);
-  return false;
-}
-
-/** 导出仅供门禁用例断言（防"本地检索不计预算 / 只读 bash 算产出"回归）。 */
-export function isExploreCall(tc: ToolCallEntry): boolean {
-  return EXTERNAL_FETCH_TOOLS.has(tc.name) || isLocalExploreCall(tc);
-}
-
-/** 产出型判定：只读 bash 不算产出（2026-12-07）。导出仅供门禁用例断言。 */
-export function isProductiveCall(tc: ToolCallEntry): boolean {
-  if (tc.name === 'bash' || tc.name === 'BashTool')
-    return !isReadOnlyShellCall(tc);
-  return PRODUCTIVE_TOOLS.has(tc.name);
-}
-
-/**
- * R1（2026-12-08）：探索疲劳判定（纯函数，导出供门禁用例）。
- *
- * 与旧内联式的唯一差异：本轮已产出**实质性文字结论**（≥200 字）时不算疲劳 ——
- * "给出阶段结论"本身就是进展，不能因为没写文件就判定"无任何实质产出"。
- */
-export function isExploreFatigue(input: {
-  exploreWindow: readonly boolean[];
-  fatigueRounds: number;
-  roundHasProductive: boolean;
-  roundHasSubstantiveText: boolean;
-}): boolean {
-  if (input.roundHasSubstantiveText) return false;
-  return (
-    input.exploreWindow.length >= EXPLORE_FATIGUE_WINDOW &&
-    input.fatigueRounds >= EXPLORE_FATIGUE_RATIO &&
-    !input.roundHasProductive
-  );
-}
+// 探索/产出判定（countCompletedTodos / isLocalExploreCall / isExploreCall /
+// isProductiveCall / isExploreFatigue）见 `./explorationGuard`（2026-12-11 外移）。
 
 // ==========================================
 // Core Types
@@ -193,6 +93,20 @@ export type TerminationReason =
   | 'reasoning_error'
   | 'no_progress'
   | 'exploration_fatigue'
+  /**
+   * 2026-12-11（会话 `session_mxhtsz9ea02caf5fca`）：**探索预算二次触顶的强制收敛**。
+   *
+   * 此前借 `truncated` 收尾 ⇒ 原因码被折叠成 `max_turns`：前端提示说"触发熔断：连续多轮没有
+   * 实质进展"、`loop_runs` 记成 `loop_max_turns`、PDCA 当成"轮次耗尽"重排 —— 三处都在说谎。
+   * 收敛必须自报原因码（与 `exploration_fatigue` 同档：未完成但可续）。
+   */
+  | 'explore_budget_exhausted'
+  /**
+   * 2026-12-11（重读守卫收敛）：同一资源被反复读取（`read_reexplore`）后强制收敛。
+   * 与上面两条同档——**不得**再借 `truncated` 折叠成 `max_turns`（否则台账记"轮次耗尽"、
+   * 前端说"触发熔断"，而事实是"重复读同一处"）。
+   */
+  | 'read_reexplore'
   | 'circuit_breaker'
   // LRO-09 步骤 3（2026-10-26）：**环境阻塞**（权限拒绝 / 安全拦截 / 能力未就绪）
   // 与「模型无效输出」分型 —— 前者重试不可能改变结果，必须给出可执行结论。
@@ -230,10 +144,43 @@ export type TerminationReason =
    * 此前两类守卫都折叠为 `aborted`，与用户/任务中止不可区分。
    */
   | 'no_tool_call'
-  | 'io_loop';
+  | 'io_loop'
+  /**
+   * 2026-12-11（阶段 A / A1-d 补漏）：本轮以 `sessions_yield` **让出** turn（等待子代理结算）。
+   *
+   * 此前 `phase='yielded'` 没有任何判别分支 ⇒ `getTerminationReason()` 落到 `completed`：
+   * `turn/end.terminationReason='completed'`（与同事件的 `finishReason='yielded'` 矛盾）、
+   * `loop_runs` 记 `loop_completed`（把"暂停可续"算成成功）、启动对账据此清崩溃痕迹。
+   * 让出既不是完成也不是失败，必须自报原因码。
+   */
+  | 'yielded';
 
 /** 中止来源（二期 O2-1）：`user` = 用户主动停止；`system` = 传输/生命周期等系统侧中止 */
 export type AbortSource = 'user' | 'system';
+
+/**
+ * 强制收敛的三个原因码（**闭集**，2026-12-11 复查项）。
+ *
+ * 用途：① `state.phase` 与原因码同源（`exploration_fatigue` / `explore_budget_exhausted` /
+ * `read_reexplore` 各有专门相位）；② 收尾并列上报时只接受这个闭集，防止任意字符串灌进
+ * `concurrentReasons`。新增收敛码须同批更新此处与 app 侧短语表（`forcedConvergeNotice`）。
+ */
+export type ConvergeReason =
+  | 'exploration_fatigue'
+  | 'explore_budget_exhausted'
+  | 'read_reexplore';
+
+const FORCE_CONVERGE_REASONS: ReadonlySet<string> = new Set<ConvergeReason>([
+  'exploration_fatigue',
+  'explore_budget_exhausted',
+  'read_reexplore',
+]);
+
+export function isConvergePhase(
+  reason: string | undefined
+): reason is ConvergeReason {
+  return reason !== undefined && FORCE_CONVERGE_REASONS.has(reason);
+}
 
 /**
  * 系统侧中止标记（二期 O2-1）。
@@ -347,7 +294,14 @@ export interface ReActState {
      * RC-3 / D10（2026-12-07）：终稿已完整，但任务清单仍有未完成项，且一次性收尾提醒
      * 已用过 ⇒ 本回合按「任务未收尾」收口（既非正常完成，也非失败）。
      */
-    | 'todo_unfinished';
+    | 'todo_unfinished'
+    /**
+     * 2026-12-11（复查项：相位也要分家）：两个较晚加入的收敛原因此前借 `'truncated'`，
+     * 使"按相位消费"的下游（诊断/归因/后续守卫）把它们读成"输出被截断"。
+     * 原因码此前已由 `forceConvergeReason` 自报，这里补齐相位，让**相位与原因码同源**。
+     */
+    | 'explore_budget_exhausted'
+    | 'read_reexplore';
   pendingToolCalls: ToolCallEntry[];
   lastError?: string;
   /**
@@ -605,7 +559,20 @@ export type ReActEvent =
   | { type: 'error'; message: string }
   | { type: 'aborted' }
   // 对标 openworker/agentscope（2026-09-01）：达最大轮次时产出收尾事件（非裸 error）
-  | { type: 'max_iterations'; maxIterations: number }
+  | {
+      type: 'max_iterations';
+      /**
+       * 真实配置上限（**不是**收敛时刻的轮次；2026-12-10 路径 A 起不再被改写）。
+       */
+      maxIterations: number;
+      /** 停止时已完成的轮次（收敛时用于文案报数，不是上限）。 */
+      iteration?: number;
+      /**
+       * 2026-12-11：非空 = **强制收敛**（探索疲劳 / 探索预算触顶），而非真·轮次耗尽。
+       * 消费侧（`reactEventsToChunks` 等）据此渲染"已按收敛策略收尾"，不得再说"达到上限"。
+       */
+      forceConvergeReason?: string;
+    }
   // v3：交互工具提问（act generator 化后由 ReActToolLoop 产出，穿透 generator 挂起链路）
   | { type: 'question'; questionData: QuestionData }
   | { type: 'question_waiting' }
@@ -754,12 +721,32 @@ export abstract class ReActLoop<
   protected localExploreCalls = 0;
   /** 2026-12-07：已请求强制收敛（限制剩余轮次 ⇒ 走 `onMaxIterations` 的文字总结） */
   protected forceConvergeRequested = false;
+  /**
+   * 2026-12-11（复查项 F）：**同轮多个守卫命中**时被"先到先得"压制的其它收敛原因。
+   *
+   * 收敛仍只生效一次（首因决定相位与停止时机），但被丢弃的原因**不得静默消失**——
+   * 收尾的 `metadata.concurrentReasons` 会并列上报，否则复盘只看到"收敛"却查不到
+   * "另一个守卫也命中了"（与 `no_progress` 那次"读侧吞归因"同构，这次是写侧）。
+   */
+  protected supersededConvergeReasons: string[] = [];
   /** P14（2026-09-01）：探索疲劳窗口——最近 EXPLORE_FATIGUE_WINDOW 轮是否含探索工具 */
   protected exploreRecentWindow: boolean[] = [];
   /** P14（2026-09-01）：探索预算提示是否已触发（只提示 1 次） */
   protected exploreBudgetPrompted = false;
   /** P14（2026-09-01）：探索疲劳软提示是否已触发（提示后仍疲劳 → 硬熔断） */
   protected exploreFatiguePrompted = false;
+  /**
+   * 2026-12-11：探索疲劳**软提示后的复核轮数**（≥ `EXPLORE_FATIGUE_RECHECK_ROUNDS` ⇒ 收敛）。
+   *
+   * 取代旧口径"提示时清空窗口、再积满 12 轮"（≈第 24 轮才停）。期间只要本轮有落盘产出、
+   * 实质结论或不再探索，计数归零（说明模型确实在按提示收手）。
+   */
+  protected exploreFatigueRecheck = 0;
+  /**
+   * 软提示时**冻结**的复核轮数（`resolveFatigueRecheckRounds`：外部抓取占探索调用过半 ⇒ 3，
+   * 否则 4）。冻结而非每轮重算：复核期间探索构成会变，中途改上限会让"还剩几轮"不可解释。
+   */
+  protected exploreFatigueRecheckLimit: number = EXPLORE_FATIGUE_RECHECK_ROUNDS;
   /**
    * steering 队列（下沉自 TAORLoop 2026-09-01：骨架统一管理，每轮 reason 前经 onSteering 注入）
    *
@@ -776,6 +763,24 @@ export abstract class ReActLoop<
    * 不做第二套 StopHook 执行器——守卫清理直接放进 reset() 的确定路径。
    */
   protected resetRunState(): void {
+    // 2026-12-11（会话 `session_mxhtsz9ea02caf5fca`）：`state` 是 run 级状态，必须与上面
+    // 这些计数器一起归零。此前只清了守卫计数器，`iteration` / `phase` / `lastError` 仍沿用
+    // 上一条消息的终态 ⇒ 复用实例（TAOR 按会话缓存、batch 复用）第二次 run 从上次的轮次
+    // 起步，`iteration >= maxIterations` 直接成立 ⇒ **零轮收尾**，且日志显示"轮次耗尽"。
+    this.state.iteration = 0;
+    this.state.phase = 'reasoning';
+    this.state.pendingToolCalls = [];
+    this.state.lastError = undefined;
+    // 2026-12-11（复用实例跨 run 归因）：中止来源同样是 run 级状态。上一段若为**系统中止**
+    // （`abortSource='system'`）残留，下一次**用户主动停止**会被归因成 `system_aborted`
+    // ⇒ 用户看到的文案与台账都变成"连接中断"，与事实相反。
+    // 例外：外部信号在构造期就已中止（`phase`/归因已由构造器写入）⇒ 不清，否则丢归因。
+    if (!this._abortController.signal.aborted) {
+      this.state.abortSource = undefined;
+    }
+    // 2026-12-11：预置工具调用（审批批准后的重放种子）属一次性 run 级状态——
+    // 上一段未消费就中止时，复用实例会把**旧调用的参数**带进下一次 run 直接执行。
+    this.seededToolCalls = null;
     this.recentRoundSignatures = [];
     this.externalHelpRequested = false;
     this.repeatCorrectionPending = false;
@@ -784,12 +789,17 @@ export abstract class ReActLoop<
     this.externalExploreCalls = 0;
     this.localExploreCalls = 0;
     this.forceConvergeRequested = false;
+    // 2026-12-11（复查项 F）：并列归因同属 run 级状态
+    this.supersededConvergeReasons = [];
     // 2026-12-10：收敛归因属 run 级状态，下一轮不得继承
     this.state.forceConvergeReason = undefined;
     this.lastTodoCompletedCount = 0;
     this.exploreRecentWindow = [];
     this.exploreBudgetPrompted = false;
     this.exploreFatiguePrompted = false;
+    // 2026-12-11：软提示后的复核轮数同属 run 级
+    this.exploreFatigueRecheck = 0;
+    this.exploreFatigueRecheckLimit = EXPLORE_FATIGUE_RECHECK_ROUNDS;
     this.consecutiveInvalidTurns = 0;
     this.consecutiveBlockedTurns = 0;
     this.environmentSteeringQueued = false;
@@ -812,7 +822,24 @@ export abstract class ReActLoop<
    * 幂等：同一 run 只生效一次（后续调用直接返回）。
    */
   protected requestForceConverge(reason: string): void {
-    if (this.forceConvergeRequested) return;
+    if (this.forceConvergeRequested) {
+      // 2026-12-11：先到先得不变，但**不再静默吞掉后来的归因**——多个守卫同轮命中时，
+      // 被丢弃的那个原因必须留痕（日志 + 收尾并列上报），否则复盘只能看到"收敛"却查不到
+      // "为什么收敛"。
+      const kept = this.state.forceConvergeReason;
+      if (kept !== reason) {
+        if (!this.supersededConvergeReasons.includes(reason)) {
+          this.supersededConvergeReasons.push(reason);
+        }
+        logger.warn('reActLoop:force_converge_superseded', {
+          sessionId: this.config.sessionId,
+          keptReason: kept,
+          droppedReason: reason,
+          iteration: this.state.iteration,
+        });
+      }
+      return;
+    }
     this.forceConvergeRequested = true;
     // 结构化归因：收尾相位 / 文案据此区分"收敛"与"真·轮次耗尽"（路径 A）
     this.state.forceConvergeReason = reason;
@@ -826,6 +853,10 @@ export abstract class ReActLoop<
   /** 强制收敛原因（未收敛 ⇒ undefined）。供子类收尾文案/归因使用。 */
   protected getForceConvergeReason(): string | undefined {
     return this.state.forceConvergeReason;
+  }
+  /** 被首因压制、但同轮确实命中的其它收敛原因（供收尾 `concurrentReasons` 并列上报）。 */
+  protected getSupersededConvergeReasons(): string[] {
+    return this.supersededConvergeReasons;
   }
 
   constructor(config?: Partial<ReActLoopConfig>) {
@@ -940,9 +971,9 @@ export abstract class ReActLoop<
   /**
    * 2026-12-10：`onMaxIterations()` 生成的收尾总结（子类覆写）。
    *
-   * 收敛原因 `exploration_fatigue` 走 error 族，正文由 `state.lastError` 透传；
-   * 基类在 `onMaxIterations()` 之后调用本钩子，把总结拼进 `lastError`，
-   * 避免"改对原因码却丢掉唯一有价值的总结"（交接单结论三）。
+   * 2026-12-11：骨架**不再自写收尾散文**——`exploration_fatigue` /
+   * `explore_budget_exhausted` 的正文由 app 侧 `terminationOutput` +
+   * `forcedConvergeNotice` 单一来源生成（消费本钩子拿到的总结），避免同一句话两处实现。
    */
   protected getMaxIterationsSummary(): string | undefined {
     return undefined;
@@ -987,6 +1018,10 @@ export abstract class ReActLoop<
     if (this.state.phase === 'no_progress') return 'no_progress';
     if (this.state.phase === 'exploration_fatigue')
       return 'exploration_fatigue';
+    // 2026-12-11（复查项）：相位与原因码同源 —— 另两个收敛码也有专门相位，不再借 truncated
+    if (this.state.phase === 'explore_budget_exhausted')
+      return 'explore_budget_exhausted';
+    if (this.state.phase === 'read_reexplore') return 'read_reexplore';
     if (this.state.phase === 'circuit_breaker') return 'circuit_breaker';
     // LRO-09 步骤 3：环境阻塞独立原因码（必须与 circuit_breaker 同位置判别——
     // 都是"已决定不再继续"的终态，排在 max_turns 之后会被"恰好同时到上限"遮蔽）
@@ -1009,6 +1044,14 @@ export abstract class ReActLoop<
     // truncated/max_turns 折叠，否则会被 `phase==='truncated'` 误报成"到轮次上限"。
     if (this.state.phase === 'output_budget_exhausted')
       return 'output_budget_exhausted';
+    // 2026-12-11：让出 turn 也必须在 `truncated`/`max_turns` 之前判别——否则 `phase='yielded'`
+    // 会被折叠成 `completed`（turn/end 与 loop_runs 把"暂停可续"记成成功）。
+    if (this.state.phase === 'yielded') return 'yielded';
+    // 2026-12-11：强制收敛的**真实原因码**——必须早于 `truncated`/`max_turns` 折叠，否则
+    // UI 提示、事件、日志、聚合桶会把"收敛"整体记成"轮次耗尽"（本会话暴露的 ①②③）。
+    // 三个码只由 `requestForceConverge()` 写入，属 run 级状态。
+    const convergeReason = this.state.forceConvergeReason;
+    if (isConvergePhase(convergeReason)) return convergeReason;
     if (
       this.state.phase === 'truncated' ||
       this.state.iteration >= this.config.maxIterations
@@ -1341,42 +1384,57 @@ export abstract class ReActLoop<
           this.state.iteration >= this.config.maxIterations ||
           this.forceConvergeRequested
         ) {
-          logger.info('reActLoop:max_iterations reached', {
-            maxIterations: this.config.maxIterations,
-            iteration: this.state.iteration,
-            ...(this.state.forceConvergeReason
-              ? { forceConvergeReason: this.state.forceConvergeReason }
-              : {}),
-          });
+          // 2026-12-11：日志键**按事实分家**——收敛不再记进 `max_iterations reached`
+          // （否则 grep 日志找 `explore_fatigue_loop` 永远 0 匹配，复盘只会看到"轮次耗尽"）。
+          logger.info(
+            this.forceConvergeRequested
+              ? 'reActLoop:force_converge_stop'
+              : 'reActLoop:max_iterations reached',
+            {
+              maxIterations: this.config.maxIterations,
+              iteration: this.state.iteration,
+              ...(this.state.forceConvergeReason
+                ? { forceConvergeReason: this.state.forceConvergeReason }
+                : {}),
+            }
+          );
           // A1（2026-09-05）：达上限用专门截断 phase，不再置 'completed'——
           // 消费 state.phase 完成态的上层据此区分「截断」与「正常完成」。
-          // 2026-12-10：探索疲劳收敛改置**真实原因相位**（该枚举此前是死配置）；
-          // 其它收敛原因（如 explore_budget_exhausted）维持 truncated，靠文案分家。
+          // 2026-12-11：收敛会**先于** steering 注入判定 ⇒ 上一轮排队的纠偏再也不会送达。
+          // 不静默：留痕（数量 + 来源），否则复盘只看到"收敛"，查不到"提示被丢了"。
+          if (this.forceConvergeRequested && this.steeringQueue.length > 0) {
+            logger.warn('reActLoop:steering_dropped_at_converge', {
+              sessionId: this.config.sessionId,
+              reason: this.state.forceConvergeReason,
+              droppedCount: this.steeringQueue.length,
+              sources: [...new Set(this.steeringQueue.map((s) => s.source))],
+            });
+          }
+          // 2026-12-10：探索疲劳收敛改置**真实原因相位**（该枚举此前是死配置）。
+          // 2026-12-11：原因码由 `state.forceConvergeReason` 自报（`getTerminationReason()`
+          // 在 truncated/max_turns 折叠**之前**判别）。
+          // 2026-12-11（复查项）：三个收敛码**各自**落专门相位 —— 此前只有探索疲劳有，
+          // 另两个借 `'truncated'`，按相位消费的下游会把"收敛"读成"输出被截断"。
           const convergeReason = this.state.forceConvergeReason;
-          this.state.phase =
-            convergeReason === 'exploration_fatigue'
-              ? 'exploration_fatigue'
-              : 'truncated';
+          this.state.phase = isConvergePhase(convergeReason)
+            ? convergeReason
+            : 'truncated';
           // 对标 openworker/agentscope/hermes（2026-09-01）：达上限产出生效收尾——
-          // ① yield max_iterations 收尾事件（前端可区分"完成"与"被截断"，CS02 状态标记）；
+          // ① yield 收尾事件（前端可区分"完成"与"被截断"，CS02 状态标记）；
           // ② onMaxIterations 钩子供子类做"不带 tools 的总结请求"（hermes 模式），失败不阻塞。
+          // 2026-12-11：收敛事件**携带原因码**——此前只有 `maxIterations`，前端照常渲染
+          // 「已达到最大工具轮次限制 (N)」，而 N 是真实上限、收敛发生在更早的轮次。
           yield {
             type: 'max_iterations',
             maxIterations: this.config.maxIterations,
+            iteration: this.state.iteration,
+            ...(convergeReason ? { forceConvergeReason: convergeReason } : {}),
           };
           await this.onMaxIterations();
-          // 2026-12-10：`exploration_fatigue` 属 error 族（正文由 `state.lastError` 透传）。
-          // 必须在 `onMaxIterations()` **之后**写入，才能带上刚生成的总结；否则空正文会
-          // 触发 ChatManager 的空正文护栏（该轮在会话历史中消失）。
-          if (this.state.phase === 'exploration_fatigue') {
-            const summary = this.getMaxIterationsSummary();
-            this.state.lastError =
-              '已按收敛策略收尾（探索类调用偏多，避免继续空转），' +
-              `本轮在第 ${this.state.iteration} 轮停止。` +
-              (summary
-                ? `\n\n已自动总结当前进度：\n${summary}`
-                : '可直接回复「继续」接着推进。');
-          }
+          // 2026-12-11：收敛正文的**单一来源**在 app 侧 `terminationOutput` /
+          // `forcedConvergeNotice`（按 `forcedConvergeReason` 分家）。骨架不再自写散文——
+          // 此前同一句话在 `ReActLoop` 与 `forcedConvergeNotice` 各写一份（⚠️ 前缀还不一致），
+          // 改一处忘另一处必然漂移。
           return this.finalize(this.state, context);
         }
 
@@ -1753,42 +1811,38 @@ export abstract class ReActLoop<
         );
         const roundHasProductive =
           reasonResult.toolCalls.some(isProductiveCall) || todoAdvanced;
-        // R1（2026-12-08）：本轮已给出实质文字结论 ⇒ 也算产出（并清空疲劳窗口），
-        // 避免"只读检索 + 阶段结论"被误判为"无任何实质产出"。
+        // R1（2026-12-08）：本轮已给出实质文字结论 ⇒ 本轮**不算探索轮**。
+        // 2026-12-11：窗口推进 / 疲劳判定 / 复核计数统一在 `observeExploreRound`（见该函数注释）。
         const roundHasSubstantiveText =
           (reasonResult.text ?? '').trim().length >= SUBSTANTIVE_TEXT_MIN_CHARS;
-        if (roundHasSubstantiveText) this.exploreRecentWindow = [];
-        if (roundExploreCount > 0) {
-          this.exploreRecentWindow.push(true);
-        } else {
-          this.exploreRecentWindow.push(false);
-        }
+        const observed = observeExploreRound({
+          window: this.exploreRecentWindow,
+          roundExploreCount,
+          roundHasProductive,
+          roundHasSubstantiveText,
+          fatiguePrompted: this.exploreFatiguePrompted,
+          recheck: this.exploreFatigueRecheck,
+        });
+        const fatigueRounds = observed.fatigueRounds;
+        const exploreFatigue = observed.fatigue;
+        this.exploreFatigueRecheck = observed.recheck;
         this.exploreCalls += roundExploreCount;
         this.externalExploreCalls += externalExploreCount;
         this.localExploreCalls += localExploreCount;
-        if (this.exploreRecentWindow.length > EXPLORE_FATIGUE_WINDOW) {
-          this.exploreRecentWindow.shift();
-        }
-        const fatigueRounds = this.exploreRecentWindow.filter(Boolean).length;
-        const exploreFatigue = isExploreFatigue({
-          exploreWindow: this.exploreRecentWindow,
-          fatigueRounds,
-          roundHasProductive,
-          roundHasSubstantiveText,
-        });
 
         // 方案 A：探索预算——外部/本地任一达阈值且未提示过 → 强制整合（软提示，只 1 次）
         const budgetReached =
           this.externalExploreCalls >= EXPLORE_BUDGET ||
           this.localExploreCalls >= LOCAL_EXPLORE_BUDGET;
+        // 2026-12-11（INV-EC-A5：先纠偏、后收尾）：本轮刚发出软提示时**不得**同轮硬收敛。
+        // 一次性大批探索（一轮几十次调用）会让累计值直接跨过 2× 硬线 ⇒ 旧实现同轮
+        // 既排队软提示又请求收敛，而收敛在循环顶部先于 steering 注入判定 ⇒ 提示被丢弃，
+        // 模型从未看到"停止搜索、先整合"的指令。与 2026-09-05 修的 no_progress 同源。
+        let budgetPromptedThisRound = false;
         if (budgetReached && !this.exploreBudgetPrompted) {
           this.exploreBudgetPrompted = true;
-          this.queueSteering(
-            '探索预算已达上限：你已调用大量搜索/浏览/技能加载类工具。请立即停止搜索，' +
-              '基于已有搜索结果整合输出（总结/回答/报告），不要再调用任何搜索类工具。' +
-              '若信息不足，请明确说明缺口并询问用户。',
-            'loop-guard'
-          );
+          budgetPromptedThisRound = true;
+          this.queueSteering(buildExploreBudgetSteering(), 'loop-guard');
           this.recentRoundSignatures = []; // 重置签名窗口，给模型收敛空间
           logger.warn('reActLoop:explore_budget_reached', {
             iteration: this.state.iteration,
@@ -1799,24 +1853,39 @@ export abstract class ReActLoop<
         } else if (exploreFatigue && !this.exploreFatiguePrompted) {
           // 方案 B（第一步）：探索疲劳——窗口内探索占比高且无产出 → 软提示
           this.exploreFatiguePrompted = true;
-          this.exploreRecentWindow = []; // 重置窗口，给模型收敛空间
+          // 2026-12-11：**不再清空窗口**（清空 = 硬收敛还需再积满 12 轮 ⇒ 稳定停在第 24 轮）。
+          // 硬收敛改由 `exploreFatigueRecheck` 计数裁决，窗口继续参与疲劳判定。
+          this.exploreFatigueRecheck = 0;
+          // 2026-12-11：复核轮数按**探索构成**冻结（外部抓取为主 ⇒ 3 轮，本地取证 ⇒ 4 轮）
+          this.exploreFatigueRecheckLimit = resolveFatigueRecheckRounds({
+            externalExploreCalls: this.externalExploreCalls,
+            localExploreCalls: this.localExploreCalls,
+          });
           this.queueSteering(
-            '收敛提示：已连续多轮只调用搜索/浏览类工具且尚未落盘产出。' +
-              '请先输出一段**阶段性结论**（已核实的事实 + 仍未验证的项），再决定是否继续；' +
-              '若要继续，只补关键缺口，不要重新铺开检索。信息确实不足时再向用户确认。',
+            buildExploreFatigueSteering(this.exploreFatigueRecheckLimit),
             'loop-guard'
           );
           this.recentRoundSignatures = [];
           logger.warn('reActLoop:explore_fatigue_prompted', {
+            sessionId: this.config.sessionId,
             iteration: this.state.iteration,
             fatigueRounds,
+            recheckLimit: this.exploreFatigueRecheckLimit,
+            externalExploreCalls: this.externalExploreCalls,
+            localExploreCalls: this.localExploreCalls,
           });
-        } else if (exploreFatigue && this.exploreFatiguePrompted) {
-          // 方案 B（第二步）：软提示后仍疲劳 ⇒ 强制收敛（限制剩余轮次，走文字总结），
-          // 2026-12-07：不再直接硬熔断——先让模型用 `onMaxIterations` 交付已掌握信息。
+        } else if (
+          exploreFatigue &&
+          this.exploreFatiguePrompted &&
+          this.exploreFatigueRecheck >= this.exploreFatigueRecheckLimit
+        ) {
+          // 方案 B（第二步）：软提示后**复核窗口内**仍全是探索、无任何产出 ⇒ 强制收敛
+          //（2026-12-07：不直接硬熔断——先让模型用 `onMaxIterations` 交付已掌握信息）。
           logger.warn('reActLoop:explore_fatigue_loop', {
+            sessionId: this.config.sessionId,
             iteration: this.state.iteration,
             fatigueRounds,
+            recheckRounds: this.exploreFatigueRecheck,
             exploreCalls: this.exploreCalls,
           });
           this.requestForceConverge('exploration_fatigue');
@@ -1824,9 +1893,11 @@ export abstract class ReActLoop<
 
         // 2026-12-07：预算二次触顶（外部 2× / 本地 2×）⇒ 强制收敛。
         // 一次软提示后仍持续探索、且无产出型工具 ⇒ 继续跑只会放大重复读取与上下文压力。
+        // 2026-12-11：刚发软提示的这一轮跳过（先让模型看到纠偏，再判定是否仍不收敛）。
         if (
-          this.externalExploreCalls >= EXPLORE_BUDGET * 2 ||
-          this.localExploreCalls >= LOCAL_EXPLORE_FORCE_BUDGET
+          !budgetPromptedThisRound &&
+          (this.externalExploreCalls >= EXPLORE_BUDGET * 2 ||
+            this.localExploreCalls >= LOCAL_EXPLORE_FORCE_BUDGET)
         ) {
           this.requestForceConverge('explore_budget_exhausted');
         }

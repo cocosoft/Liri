@@ -7,6 +7,7 @@
  */
 import { describe, test, expect } from 'bun:test';
 import { ReActLoop } from '@modules/query/ReActLoop';
+import { resolveTerminationOutput } from '@modules/chat/terminationOutput';
 import type {
   ActResult,
   ReasonResult,
@@ -19,6 +20,7 @@ interface TestResult {
   reasonCount: number;
   actCount: number;
   phase: string;
+  reason: string;
 }
 
 /** 最小测试子类：本轮是否 yield 由构造参数决定 */
@@ -70,6 +72,8 @@ class TestLoop extends ReActLoop<{ prompt: string }, undefined, TestResult> {
       reasonCount: this.reasonCount,
       actCount: this.actCount,
       phase: state.phase,
+      // 2026-12-11：让出必须自报原因码（此前落到 completed，turn/end 与台账都说"成功"）
+      reason: this.getTerminationReason(),
     };
   }
 }
@@ -96,6 +100,8 @@ describe('ReActLoop yield 短路（A1-d）', () => {
 
     expect(events.some((e: ReActEvent) => e.type === 'yielded')).toBe(true);
     expect(result.phase).toBe('yielded');
+    // 2026-12-11：让出 ≠ 完成（否则 turn/end / loop_runs 把暂停可续记成成功）
+    expect(result.reason).toBe('yielded');
     // 关键断言：未进入第二轮 reason
     expect(result.reasonCount).toBe(1);
     expect(result.actCount).toBe(1);
@@ -108,5 +114,22 @@ describe('ReActLoop yield 短路（A1-d）', () => {
     expect(events.some((e: ReActEvent) => e.type === 'yielded')).toBe(false);
     expect(result.reasonCount).toBe(2); // 正常推进（第二轮由 shouldContinue 拦停）
     expect(result.phase).not.toBe('yielded');
+    expect(result.reason).not.toBe('yielded');
+  });
+
+  test('yield 收尾不做"无正文"兜底（让出是设计行为，不是失败）', () => {
+    const output = resolveTerminationOutput({
+      reason: 'yielded',
+      iteration: 1,
+      maxIterations: 30,
+      isLongTaskSignal: false,
+      droppedToolCallsAtStop: 0,
+      maxTotalDurationMs: 60_000,
+      // 本轮只产出工具调用、没有可见正文
+      assistantMessageContent: '',
+    });
+    expect(output.suffix).toBe('');
+    expect(output.finishReason).toBe('yielded');
+    expect(output.emptyOutputFallback).toBe(false);
   });
 });

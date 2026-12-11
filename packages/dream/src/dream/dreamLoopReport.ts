@@ -6,6 +6,7 @@
  */
 import {
   getLoopRunStore,
+  mapTerminationToStopReason,
   type LoopStopReason,
 } from '@openliri/infra/system/loopRuns';
 import type { DreamCycleRecord, DreamCycleStatus } from './types.js';
@@ -15,19 +16,15 @@ import type { DreamCycleRecord, DreamCycleStatus } from './types.js';
  *
  * `skipped` 不是失败（门槛/节流/锁跳过），但也没有真正执行 ⇒ 记 `blocked`，
  * 由 `metadata.status` 保留细粒度结论。
+ *
+ * 2026-12-11：改为**复用 facet 单一派生点**（`mapTerminationToStopReason`）——
+ * 旧实现自写 switch 且 `partial` 记 `loop_error`，与 `record()` 按 `terminationReason`
+ * 重算 facet 的口径冲突（同一事实两套判据，写入时被静默改写）。
  */
 export function stopReasonForDreamStatus(
   status: DreamCycleStatus
 ): LoopStopReason {
-  switch (status) {
-    case 'completed':
-      return 'loop_completed';
-    case 'skipped':
-      return 'loop_blocked';
-    case 'partial':
-    case 'failed':
-      return 'loop_error';
-  }
+  return mapTerminationToStopReason(status);
 }
 
 export interface DreamCycleRunInput {

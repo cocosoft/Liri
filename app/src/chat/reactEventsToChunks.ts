@@ -8,6 +8,7 @@
 
 import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
 import type { ReActEvent } from '@modules/query';
+import { describeConvergeReason } from './forcedConvergeNotice.js';
 // 状态机方案 阶段 2.2（2026-10-12）：工具调用状态改走**常量**（唯一事实源 = `execution/types.ts`）——
 // 消除本层 `'running'` / `'completed'` / `'failed'` 裸字面量（G14 残留，CS02）。
 import {
@@ -187,6 +188,23 @@ export function reactEventsToChunks(
       ];
 
     case 'max_iterations':
+      // 2026-12-11（会话 `session_mxhtsz9ea02caf5fca`）：**强制收敛不再冒充轮次上限**。
+      // 旧实现在这里无条件渲染「已达到最大工具轮次限制 (N)」——N 是真实上限，收敛发生在
+      // 更早的轮次，于是用户/模型/日志互相印证一个错误事实。
+      if (event.forceConvergeReason) {
+        return [
+          {
+            type: 'status',
+            content:
+              `已按收敛策略收尾（${describeConvergeReason(event.forceConvergeReason)}）` +
+              (event.iteration !== undefined
+                ? `，本轮在第 ${event.iteration} 轮停止`
+                : ''),
+            sessionId,
+            statusType: 'truncated',
+          },
+        ];
+      }
       // 对标 openworker/agentscope（2026-09-01）：达上限收尾事件 → status chunk
       // A3（2026-09-05）：补 statusType='truncated'——前端据此区分「完成」与「被截断」，
       // 不再依赖 content 文本（CS02 状态标记；无 statusType 时前端仅展示 content）。

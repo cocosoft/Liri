@@ -15,6 +15,7 @@ import {
   SYSTEM_ABORTED_SUFFIX,
   USER_ABORTED_SUFFIX,
   buildEmptyReplyFallback,
+  buildTaorTerminalNotice,
   hasVisibleAssistantText,
   isEmptyOutputFallbackMessage,
   resolveTerminationOutput,
@@ -156,6 +157,46 @@ describe('F3：终止必须有正文', () => {
       base({ reason: 'completed', assistantMessageContent: '已完成分析。' })
     );
     expect(out.suffix).toBe('');
+  });
+});
+
+describe('2026-12-11：接近轮次上限的读数不得叠加在"已解释为何停下"的收尾上', () => {
+  const nearLimit = { consumedTurns: 28, maxTurns: 30, toolCalls: 40 };
+
+  it('收敛收尾已有"收敛策略 + 继续"文案 ⇒ 不再推 /goal start', () => {
+    const out = resolveTerminationOutput(
+      base({
+        reason: 'explore_budget_exhausted',
+        iteration: 12,
+        maxIterations: 30,
+        maxIterationsSummary: 'S',
+        forcedConvergeReason: 'explore_budget_exhausted',
+        toolBudget: nearLimit,
+      })
+    );
+    expect(out.suffix).toContain('收敛策略');
+    expect(out.suffix).not.toContain('接近上限');
+    expect(out.suffix).not.toContain('/goal start');
+  });
+
+  it('yield 让出 / 用户中止不是"快撞上限"语境 ⇒ 不叠加读数', () => {
+    for (const reason of ['yielded', 'aborted'] as const) {
+      const out = resolveTerminationOutput(
+        base({ reason, toolBudget: nearLimit })
+      );
+      expect(out.suffix).not.toContain('接近上限');
+    }
+  });
+
+  it('负向对照：completed 且近上限 ⇒ 仍给可执行读数', () => {
+    const out = resolveTerminationOutput(
+      base({
+        reason: 'completed',
+        assistantMessageContent: '已完成。',
+        toolBudget: nearLimit,
+      })
+    );
+    expect(out.suffix).toContain('接近上限');
   });
 });
 
@@ -311,5 +352,34 @@ describe('BUG-A：空输出兜底的结构化标记', () => {
       })
     ).toBe(false);
     expect(isEmptyOutputFallbackMessage(undefined)).toBe(false);
+  });
+});
+
+/**
+ * 2026-12-11：TAOR / 非流式路径的收敛提示必须覆盖**全部**收敛码。
+ *
+ * 修复前只有 `exploration_fatigue` 有分支，另两个落 `default` ⇒ 该轮无可见正文时
+ * 落到 `buildEmptyReplyFallback`（"本次未能生成回复"），把"主动收敛"说成"没回复"。
+ */
+describe('2026-12-11：TAOR 收敛提示按原因分家', () => {
+  it('三个收敛码都有提示，且各自说明原因', () => {
+    expect(buildTaorTerminalNotice('exploration_fatigue')).toContain(
+      '探索类调用偏多'
+    );
+    expect(buildTaorTerminalNotice('explore_budget_exhausted')).toContain(
+      '探索调用已达预算上限'
+    );
+    expect(buildTaorTerminalNotice('read_reexplore')).toContain(
+      '反复读取同一资源'
+    );
+    for (const reason of [
+      'exploration_fatigue',
+      'explore_budget_exhausted',
+      'read_reexplore',
+    ]) {
+      const text = buildTaorTerminalNotice(reason) ?? '';
+      expect(text).toContain('收敛策略');
+      expect(text).toContain('继续');
+    }
   });
 });

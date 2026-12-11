@@ -1109,6 +1109,9 @@ const zhBase = {
     terminationBudget:
       "已达本轮预算上限（轮次 / token / 时长），任务未在预算内完成。",
     terminationFused: "触发熔断：连续多轮没有实质进展，已停止以免空转。",
+    // 2026-12-11：强制收敛（探索疲劳 / 探索预算触顶 / 收益递减）——不是熔断
+    terminationConverged:
+      "已按收敛策略收尾（检索轮次偏多），本轮已自动总结进度；回复「继续」可接着推进。",
     terminationError:
       "本轮异常终止（推理输出异常 / 内部错误 / 上下文压缩失败）。",
     terminationBlocked:

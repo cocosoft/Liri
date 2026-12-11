@@ -23,7 +23,10 @@ import { AWAITING_APPROVAL_NOTICE } from '@shared/types';
 // BUG-E 第二轮复验（2026-10-27）：可见性判定需先剥离 `<think>`（与终稿校验同源，CS01）
 import { stripThinkResponseTags } from './services/context/thinkTags.js';
 // 2026-12-10：强制收敛的收尾文案外移（控制本文件行数，R04 健康度阈值）
-import { buildForcedConvergeNotice } from './forcedConvergeNotice.js';
+import {
+  buildForcedConvergeNotice,
+  describeConvergeReason,
+} from './forcedConvergeNotice.js';
 import { budgetExhaustedSuffix, timeoutSuffix } from './terminationSuffixes.js';
 
 const logger = getLogger('chat:reactToolLoop');
@@ -167,8 +170,21 @@ export const FAILED_TURN_REASONS: ReadonlySet<string> = new Set([
   'reasoning_error',
   'circuit_breaker',
   'environment_blocked',
-  'exploration_fatigue',
   'loop_detected',
+]);
+
+/**
+ * 2026-12-11：**强制收敛**这一类收尾（主动停下 + 已交付总结 + 可回复「继续」）。
+ *
+ * 单一事实源：会话状态落 `paused`（`PAUSED_TURN_REASONS` 引用本集合）、
+ * `turn/end.finishReason` 落 `stop`（回合确实结束了、也交付了总结）而**不是** `error`。
+ * 判定依据只有原因码，不做文案匹配（CS02）。
+ */
+export const CONVERGED_TURN_REASONS: ReadonlySet<string> = new Set([
+  'exploration_fatigue',
+  'explore_budget_exhausted',
+  // 重读同一资源触发的收敛同档（可续、非故障）
+  'read_reexplore',
 ]);
 
 /**
@@ -192,6 +208,11 @@ export const PAUSED_TURN_REASONS: ReadonlySet<string> = new Set([
   //（收尾文案本身就在给"指个文件 / 换个说法 / 回复继续"的出路）⇒ 落 `error` 会让侧栏
   // 显示"本轮出错"，与"我把它叫停了"的真实语义相反。改落 `paused`（可续中断）。
   'no_progress',
+  // 2026-12-11（会话 `session_mxhtsz9ea02caf5fca`）：强制收敛同属"可续、非故障"
+  //（取值见 `CONVERGED_TURN_REASONS`，与 `turn/end.finishReason` 共用同一集合）。
+  ...CONVERGED_TURN_REASONS,
+  // 注：`yielded`（让出等待子代理）**不进任何集合** —— 会话对外状态保持 running，
+  // 既不标 paused/error，也不按 success 清标记（恢复通路由 YieldRegistry 承担）。
 ]);
 
 /**
@@ -242,6 +263,11 @@ export interface TerminationOutputInput {
    * `/goal start` 编排建议。缺省 ⇒ 保持既有"轮次上限"文案。
    */
   forcedConvergeReason?: string;
+  /**
+   * 复查项 F（2026-12-11）：同轮被"先到先得"压制、但确实命中的其它**收敛**原因
+   * ⇒ 并列进 `concurrentReasons`（metadata），不再只留在日志里（否则复盘看不到第二个守卫）。
+   */
+  supersededConvergeReasons?: readonly string[];
   /** 会话总时长上限终止时被丢弃的工具调用数 */
   droppedToolCallsAtStop: number;
   /** 会话总时长上限（毫秒） */
@@ -396,8 +422,15 @@ export function buildTaorTerminalNotice(
     case 'no_progress':
       return '⚠️ 连续多轮没有进展，本轮已停止。请换一种思路或补充信息后重试。';
     // 2026-12-10：探索疲劳收敛（路径 A 后该原因码真实可达；TAOR 收尾无 finalize 消息）
+    // 2026-12-11：补齐另两个收敛码 —— 此前它们落 `default` ⇒ 无提示 ⇒ 该轮无正文时
+    // 被 `buildEmptyReplyFallback` 写成"本次未能生成回复"（把"主动收敛"说成"没回复"）。
     case 'exploration_fatigue':
-      return '⚠️ 已按收敛策略收尾（探索类调用偏多，避免继续空转）。可直接回复「继续」接着推进，或把目标说得更具体。';
+    case 'explore_budget_exhausted':
+    case 'read_reexplore':
+      return (
+        `⚠️ 已按收敛策略收尾（${describeConvergeReason(reason)}，避免继续空转）。` +
+        '可直接回复「继续」接着推进，或把目标说得更具体。'
+      );
     default:
       return undefined;
   }
@@ -429,10 +462,15 @@ function maxTurnsNotice(input: TerminationOutputInput): {
         ? { summary: input.maxIterationsSummary }
         : {}),
       loopDetected: input.loopDetected,
+      ...(input.supersededConvergeReasons
+        ? { supersededReasons: input.supersededConvergeReasons }
+        : {}),
     });
     return {
       suffix: notice.suffix,
-      finishReason: 'max_turns',
+      // 2026-12-11：标记同样分家——收敛落**真实原因码**，不再统一写 `max_turns`
+      //（旧值让前端/统计据 finishReason 判色时仍显示"轮次上限"）。
+      finishReason: input.forcedConvergeReason,
       ...(notice.concurrentReasons.length > 0
         ? { concurrentReasons: notice.concurrentReasons }
         : {}),
@@ -484,6 +522,21 @@ function maxTurnsNotice(input: TerminationOutputInput): {
  *   2. 文案由 `switch (reason)` **穷尽映射**，`default` 用 `never` 断言 ⇒ **新增
  *      `TerminationReason` 成员而不补文案会编译失败**。
  */
+/**
+ * 2026-12-11：**不叠加"接近轮次上限"读数**的收尾原因——这些已各自解释为何停下，
+ * 再推 `/goal start` / 提醒收尾会自相矛盾（收敛 / 让出 / 用户中止 / 等批准）。
+ */
+const BUDGET_READOUT_SUPPRESSED_REASONS: ReadonlySet<string> = new Set([
+  'max_turns',
+  'exploration_fatigue',
+  'explore_budget_exhausted',
+  'read_reexplore',
+  'yielded',
+  'aborted',
+  'system_aborted',
+  'awaiting_approval',
+]);
+
 export function resolveTerminationOutput(
   input: TerminationOutputInput
 ): TerminationOutput {
@@ -497,6 +550,8 @@ export function resolveTerminationOutput(
    *（否则旧消息拿到的是「⚠️ 本次未能生成回复」，比原提示更误导）。
    */
   let suppressedUserAbortNotice = false;
+  /** 2026-12-11：让出轮（yield）——不参与"无正文"兜底（让出是设计行为，不是失败） */
+  let yieldedTurn = false;
 
   switch (reason) {
     // 6. maxTurns 提示文案：达 maxIterations 时附加。
@@ -534,6 +589,40 @@ export function resolveTerminationOutput(
       suffix = budgetExhaustedSuffix(input);
       break;
     }
+    // 2026-12-11（会话 `session_mxhtsz9ea02caf5fca`）：**强制收敛**的独立收尾分支。
+    // 收敛不是失败、也不是"轮次耗尽"——正文由 `forcedConvergeNotice` 单一来源生成；
+    // 若产出点已写 `lastError`（历史/其它生产者），以它为准（文案零回归）。
+    // 必须自带正文兜底：收敛时 `lastError` 可能为空，空正文会被空输出护栏拒持久化。
+    case 'exploration_fatigue':
+    case 'explore_budget_exhausted':
+    case 'read_reexplore': {
+      finishReason = reason;
+      const notice = buildForcedConvergeNotice({
+        reason: input.forcedConvergeReason ?? reason,
+        stoppedAt: input.iteration,
+        ...(input.maxIterationsSummary
+          ? { summary: input.maxIterationsSummary }
+          : {}),
+        loopDetected: input.loopDetected,
+        ...(input.supersededConvergeReasons
+          ? { supersededReasons: input.supersededConvergeReasons }
+          : {}),
+      });
+      // 产出点已写 `lastError`（历史/其它生产者）时以它为准（文案零回归）；
+      // 否则用统一收敛文案——必须非空，空正文会被空输出护栏拒持久化。
+      suffix = input.lastError ? `\n\n${input.lastError}` : notice.suffix;
+      // 主原因本身不算"并列"；同时命中的循环检测等仍结构化上报。
+      const others = notice.concurrentReasons.filter((r) => r !== reason);
+      if (others.length > 0) concurrentReasons = others;
+      break;
+    }
+    // 2026-12-11：**让出 turn**（等待子代理结算）——不是完成、不是失败，也不追加收尾文案。
+    // 必须显式消费该原因：否则会落到 `default` 的穷尽断言（运行时抛错）。
+    case 'yielded':
+      finishReason = 'yielded';
+      // 让出轮可能没有可见正文（本轮只产出了工具调用）⇒ 不得触发"本次未能生成回复"兜底。
+      yieldedTurn = true;
+      break;
     // P4（2026-09-01）：error 终止时附加 lastError——no_progress 熔断/电路熔断的
     // 降级提示此前只 yield 了 error 事件、finalize 未附加（assistantMessage 空正文时
     // 用户看不到任何原因，实测熔断后仅 24 字符）。此处统一附加。
@@ -546,7 +635,6 @@ export function resolveTerminationOutput(
     // metadata 区分"无进展熔断 / 探索疲劳 / 电路熔断 / 推理错误 / 内部异常"，不再只有 error。
     case 'reasoning_error':
     case 'no_progress':
-    case 'exploration_fatigue':
     case 'circuit_breaker':
     // LRO-09 步骤 3（2026-10-26）：环境阻塞同属 `error` 族「透传 lastError」策略
     //（lastError 由产出点写成可操作结论：哪条规则/哪个门、如何放行）。
@@ -643,7 +731,7 @@ export function resolveTerminationOutput(
 
   // 一期 F1-1：无提示且正文为空 ⇒ 兜底（"正常结束但零文本"此前是静默空白，即本 BUG 现象）。
   // Q5（2026-11-30）：中止提示被"新消息已到"抑制时**不兜底**（旧轮保持无提示即可）。
-  if (!suffix && !suppressedUserAbortNotice) {
+  if (!suffix && !suppressedUserAbortNotice && !yieldedTurn) {
     const rawContent = input.assistantMessageContent;
     // BUG-E（2026-10-27 真机长程任务）：结构化内容**不再一律视为有正文** —— 实测长程任务
     // 收尾时 `content` 是空数组 / 只含 tool_call 块，旧判定 `Array.isArray ⇒ true` 直接跳过
@@ -679,9 +767,17 @@ export function resolveTerminationOutput(
   }
 
   // P2（2026-12-06）：接近工具轮次上限时给用户可见读数（不只在日志/steering 里）。
-  // `max_turns` 已有专属触顶文案 ⇒ 不重复追加。
+  // 2026-12-11：**已解释过为何停下**的收尾不再叠加这段——
+  //   · `max_turns` 有专属触顶文案；
+  //   · 收敛（疲劳 / 预算 / 重读）已有"收敛策略"正文 + 「继续」出路，再推 `/goal start` 自相矛盾；
+  //   · `yielded`（让出）/ `aborted`（用户停）/ `awaiting_approval`（等批准）不是"快撞上限"语境。
+  const budgetReadoutSuppressed = BUDGET_READOUT_SUPPRESSED_REASONS;
   const budget = input.toolBudget;
-  if (budget && budget.maxTurns > 0 && input.reason !== 'max_turns') {
+  if (
+    budget &&
+    budget.maxTurns > 0 &&
+    !budgetReadoutSuppressed.has(input.reason)
+  ) {
     const percent = Math.round((budget.consumedTurns / budget.maxTurns) * 100);
     if (percent >= 80) {
       suffix +=
@@ -739,6 +835,9 @@ export function mapTerminationToGoalReason(
     // 二期 O2-1：其余细分成员都不是"无进展" ⇒ 只记录（见 N2 语义边界）
     case 'reasoning_error':
     case 'exploration_fatigue':
+    // 2026-12-11：探索预算触顶 / 重读收敛与探索疲劳同档（只记录，不推进 no_progress_streak）。
+    case 'explore_budget_exhausted':
+    case 'read_reexplore':
     case 'internal_error':
       return 'turn_interrupted';
     case 'aborted':
@@ -763,6 +862,9 @@ export function mapTerminationToGoalReason(
     case 'awaiting_approval':
     // RC-3 / D10（2026-12-07）：任务未收尾属正常收口（会话可继续），不落目标退化。
     case 'todo_unfinished':
+      return null;
+    // 2026-12-11：让出等待子代理结算 —— 不是无进展、也不是中断，不落目标原因码。
+    case 'yielded':
       return null;
     default: {
       // 穷尽断言：新增 TerminationReason 成员而未在此映射 ⇒ 编译失败

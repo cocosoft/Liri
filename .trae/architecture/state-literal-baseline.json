@@ -181,7 +181,8 @@
       "client/src/stores/chat/chat-message-stream.ts",
       "client/src/utils/terminationNotice.ts",
       "packages/query/src/query/ReActLoop.ts",
-      "packages/query/src/query/taor/helpers.ts"
+      "packages/query/src/query/taor/helpers.ts",
+      "packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts"
     ],
     "blocked": [
       "app/src/acp/approval-classifier.ts",
@@ -472,7 +473,6 @@
       "packages/agent/src/agent/moa/ParallelAgentScheduler.ts",
       "packages/agent/src/agent/models/types.ts",
       "packages/channels/src/channels/turn/TurnManager.ts",
-      "packages/dream/src/dream/dreamLoopReport.ts",
       "packages/dream/src/dream/DreamMetrics.ts",
       "packages/dream/src/dream/UnifiedDreamCycle.ts",
       "packages/evals/src/evals/online/deriveTurnSignals.ts",
@@ -509,6 +509,7 @@
       "packages/office/src/office/ports.ts",
       "packages/query/src/query/CompetitiveStrategyOrchestrator.ts",
       "packages/query/src/query/ContextCollapse.ts",
+      "packages/query/src/query/explorationGuard.ts",
       "packages/query/src/query/QueryEngine.ts",
       "packages/query/src/query/ReActLoop.ts",
       "packages/query/src/query/ResumeManager.ts",
@@ -1331,7 +1332,6 @@
       "packages/channels/src/channels/webhook/WebhookChannel.ts",
       "packages/dream/src/dream/DreamCheckpoint.ts",
       "packages/dream/src/dream/DreamEngine.ts",
-      "packages/dream/src/dream/dreamLoopReport.ts",
       "packages/dream/src/dream/DreamMetrics.ts",
       "packages/dream/src/dream/UnifiedDreamCycle.ts",
       "packages/evals/src/evals/repoTestJudge.ts",
@@ -2170,7 +2170,6 @@
       "packages/agent/src/agent/events/OrchestrationEvents.ts",
       "packages/channels/src/channels/routing/messageRouter.ts",
       "packages/channels/src/channels/turn/TurnManager.ts",
-      "packages/dream/src/dream/dreamLoopReport.ts",
       "packages/dream/src/dream/UnifiedDreamCycle.ts",
       "packages/evals/src/evals/repoTestJudge.ts",
       "packages/infra/src/permission/manager/simulate.ts",
@@ -2495,8 +2494,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "S5 期 6：AgentSwarm / goal 簇 / BackgroundAgentTask 由 app/src/tasks 迁入 packages/tasks（路径迁移，状态字面量不变）",
-  "generatedAt": "2026-12-10T12:50:20.463Z",
+  "reason": "2026-12-11 子代理终止文案改为穷尽 switch（补 never 守卫），'awaiting_approval' 属 TerminationReason 字面量同批出现点，收编基线",
+  "generatedAt": "2026-12-10T23:56:45.307Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

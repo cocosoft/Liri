@@ -3,7 +3,7 @@ import { useOrchestrationStore } from "@/stores/orchestrationStore";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useChatStore } from "@/stores/chat";
 import { pdcaService } from "@/services/planService";
-import { resolvePdcaEntry } from "./PdcaActivityStrip";
+import { resolvePdcaEntry, latestPdcaTerminalAt } from "./PdcaActivityStrip";
 
 /** 当前会话消息里是否已有持久化的 PDCA 卡片（刷新后事件流为空时的"有 PDCA 可看"证据） */
 function hasPdcaWorkflowCard(
@@ -38,12 +38,16 @@ export function usePdcaEntry(): {
   const currentSessionId = useSessionStore((s) => s.currentSession?.id);
   // selector 返回 boolean（稳定）⇒ 流式 chunk 不会造成额外重渲染
   const hasPersistedCard = useChatStore((s) => hasPdcaWorkflowCard(s.messages));
+  // 2026-12-11：终态回执（`pdca-final`）是**已落盘**的结束证据 —— 残留的实时心跳不得
+  // 让徽标永久停在「PDCA 编排进行中」（真机 `session_mxhtsz9ea02caf5fca`）。
+  const terminalAt = useChatStore((s) => latestPdcaTerminalAt(s.messages));
 
   const entry = resolvePdcaEntry(
     timeline,
     latest,
     currentSessionId,
     hasPersistedCard,
+    terminalAt,
   );
   const [fallbackTaskId, setFallbackTaskId] = useState<string | undefined>();
 

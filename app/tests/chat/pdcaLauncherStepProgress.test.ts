@@ -40,25 +40,34 @@ type PersistedMsg = { content: string; metadata?: Record<string, unknown> };
 
 class FakePlanDrivenLoop {
   static lastConfig: Record<string, unknown> | null = null;
+  /** 每个用例可覆盖 run() 的返回（缺省 = 4/4 全完成） */
+  static nextResult: Record<string, unknown> | null = null;
   constructor(config: Record<string, unknown>) {
     FakePlanDrivenLoop.lastConfig = config;
   }
   async run(): Promise<Record<string, unknown>> {
-    return {
-      aborted: false,
-      budgetExhausted: false,
-      stepCount: 4,
-      completedSteps: 4,
-      failedSteps: 0,
-      decomposed: false,
-      totalDurationMs: 0,
-    };
+    return (
+      FakePlanDrivenLoop.nextResult ?? {
+        aborted: false,
+        budgetExhausted: false,
+        stepCount: 4,
+        completedSteps: 4,
+        failedSteps: 0,
+        decomposed: false,
+        totalDurationMs: 0,
+        // 终态回执会消费这两个字段（此前假结果缺它们 ⇒ 回执映射抛错被外层吞掉）
+        stepResults: [],
+        blockedSteps: [],
+      }
+    );
   }
 }
 
 describe('PdcaLauncher.launch · PDL 进度回写（特征化）', () => {
   let dataDir: string;
   let persisted: PersistedMsg[] = [];
+  /** launch 期间写入的消息（含终态回执）；`persisted` 在 launch 后被清空以便只测进度回调 */
+  let launchMessages: PersistedMsg[] = [];
 
   beforeAll(() => {
     // writePdcaCheckpoint 写 LIRI_DATA_DIR —— 隔离到临时目录，防污染真实数据
@@ -81,6 +90,7 @@ describe('PdcaLauncher.launch · PDL 进度回写（特征化）', () => {
 
   async function launchAndCapture(): Promise<(p: StepProgress) => void> {
     persisted = [];
+    launchMessages = [];
     const deps = {
       enablePlanDrivenLoop: true,
       taorLoopFactory: () => ({}) as never,
@@ -94,6 +104,7 @@ describe('PdcaLauncher.launch · PDL 进度回写（特征化）', () => {
       },
       persistMessage: (_sessionId: string, msg: PersistedMsg) => {
         persisted.push(msg);
+        launchMessages.push(msg);
       },
       planLoopFactory: (config: Record<string, unknown>) =>
         new FakePlanDrivenLoop(config) as unknown as PlanDrivenLoop,
@@ -231,5 +242,62 @@ describe('PdcaLauncher.launch · PDL 进度回写（特征化）', () => {
     expect(persisted[0].content).toContain('4 步未证实达成');
     expect(persisted[0].content).not.toContain('PDCA 执行完成');
     expect(persisted[0].content).not.toContain('✅');
+  });
+
+  /**
+   * 2026-12-11：**终态回执**不得把"未证实达成"说成 ✅ 完成。
+   *
+   * 与上一例（进度播报）同一口径：模型忘写 `[STEP_STATUS]` 时，PDL 汇总已改"执行结束…
+   * 未证实达成"、进度已改"⚠️ 未完全达成"，若终态回执仍 ✅，同一事实出现两种结论。
+   */
+  it('全部打勾但均未证实 ⇒ 终态回执为 ⚠️ 未完全达成，明细画 ❔（不画 ✅）', async () => {
+    FakePlanDrivenLoop.nextResult = {
+      aborted: false,
+      budgetExhausted: false,
+      stepCount: 2,
+      completedSteps: 2,
+      failedSteps: 0,
+      unverifiedSteps: 2,
+      decomposed: true,
+      totalDurationMs: 0,
+      stepResults: [
+        {
+          stepId: 's1',
+          description: '步骤A',
+          state: 'completed',
+          output: '报告已生成',
+          unverified: true,
+          durationMs: 0,
+          turnCount: 1,
+          tokenCount: 1,
+        },
+        {
+          stepId: 's2',
+          description: '步骤B',
+          state: 'completed',
+          output: '报告已校验',
+          unverified: true,
+          durationMs: 0,
+          turnCount: 1,
+          tokenCount: 1,
+        },
+      ],
+      blockedSteps: [],
+    };
+    try {
+      await launchAndCapture();
+      const terminal = launchMessages.find((m) =>
+        m.content.includes('编排任务')
+      );
+      expect(terminal).toBeDefined();
+      expect(terminal!.content).toContain('⚠️');
+      expect(terminal!.content).toContain('2 步未证实达成（未提供结论标记）');
+      expect(terminal!.content).not.toContain('✅ 编排任务完成');
+      // 完成情况明细：未证实画 ❔，不冒充 ✅
+      expect(terminal!.content).toContain('❔ 步骤A');
+      expect(terminal!.content).not.toContain('✅ 步骤A');
+    } finally {
+      FakePlanDrivenLoop.nextResult = null;
+    }
   });
 });

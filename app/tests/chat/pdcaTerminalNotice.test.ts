@@ -131,4 +131,25 @@ describe('P0-5 任务终态回执', () => {
     expect(text).toContain('1/3 步完成');
     expect(text).not.toContain('编排面板确认');
   });
+
+  /**
+   * 2026-12-11：`step_unverified`（跑完但没写结论标记）必须显式标注。
+   *
+   * 它既不是"未达成"（明确失败），也不是"完成"（已证实）——旧回执只有这两档，
+   * 于是与 PDL 汇总/进度播报（已改）自相矛盾。
+   */
+  it('未证实达成（unverified）⇒ 显式标注，且不冒充"未达成"', () => {
+    const text = formatPdcaTerminalNotice({
+      outcome: 'partial',
+      completed: 2,
+      total: 2,
+      unverified: 2,
+    });
+    expect(text).toContain('⚠️');
+    expect(text).toContain('2/2 步完成');
+    expect(text).toContain('2 步未证实达成（未提供结论标记）');
+    // 未证实 ≠ 明确失败：不得混入"未达成"计数
+    expect(text).not.toContain('步未达成');
+    expect(text).not.toContain('✅');
+  });
 });

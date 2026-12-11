@@ -1232,6 +1232,11 @@ export class ChatOrchestrator {
         terminalNotice,
         { sessionId: session.id }
       );
+      // P1-C2（2026-12-11，已核实**合规**）：这里的 `finishReason` 是**消息级**的
+      // 「这条终态回执为什么被单独落盘」，值域就是原因码（`awaiting_approval` /
+      // `max_turns` / `no_progress` / 收敛码 …），与前端 `TERMINAL_ASSISTANT_REASONS`
+      // 同一份词表；**不是** `turn/end.finishReason`（后者已由
+      // `resolveTurnFinishReason` 在上方走唯一判定点）。不要把它改写成 stop/tool_use/error。
       noticeMsg.metadata = {
         ...(noticeMsg.metadata ?? {}),
         finishReason: taorResult.terminationReason ?? taorResult.stopReason,

@@ -144,8 +144,8 @@ export function buildToolLoopContext(
     pendingInteractions:
       host.pendingInteractions as ToolLoopContext['pendingInteractions'],
     messageService: host.messageService,
-    addAndPersistMessage: (sid: string, msg: Message) =>
-      host.addAndPersistMessage(sid, msg),
+    // S0（2026-12-11）：工具轮写盘同样走投影总线（端口直连，不在本文件另做映射）
+    emitMessageProjection: (event) => host.emitMessageProjection(event),
     // 2026-11-20（残留 1）：工具结果落盘前先等归属 assistant 落盘（行顺序修复的接缝）
     flushPendingPersists: () => host.flushPendingPersists(),
     checkpointService: host.checkpointService,

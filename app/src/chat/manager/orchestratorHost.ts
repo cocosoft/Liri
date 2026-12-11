@@ -435,8 +435,8 @@ export function createOrchestratorHost(
     recordToolsSnapshot: (sid, schemas) =>
       host._requestPrep.recordToolsSnapshot(sid, schemas as ToolSchema[]),
     getLoopDetector: (sid) => host.getLoopDetector(sid),
-    addAndPersistMessage: (sid, msg) =>
-      host._msgPersist.addAndPersistMessage(sid, msg),
+    // S0（2026-12-11）：编排写盘统一走投影总线（唯一订阅者 = `_msgPersist`）
+    emitMessageProjection: (event) => host._msgPersist.projection.emit(event),
     appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
     // 2026-12-03：压缩结果写回投影（跨重启保持压缩；事件已先落盘）
     replaceSessionMessages: (sid, messages) =>
@@ -449,9 +449,7 @@ export function createOrchestratorHost(
     readSessionEvents: (sid, query) => host.readSessionEvents(sid, query),
     // U4（2026-10-06）：磁盘层"最近更新"会话（历史会话补评用）
     listRecentSessionIds: (limit) => host.listRecentSessionIds(limit),
-    // P0-1② 覆盖面补齐（2026-10-04）：无工具回合终稿修复后替换正文（走既有实现）
-    updateMessageBlocks: (sid, mid, blocks, text) =>
-      host.updateMessageBlocks(sid, mid, blocks, text),
+    // S0（2026-12-11）：终稿 blocks 回写已改走投影事件（`message/blocks`）⇒ 不再暴露直调端口
     bufferStreamTextChunk: (sid, mid, content) =>
       host.bufferStreamTextChunk(sid, mid, content),
     flushStreamEventBuffer: (sid) => host.flushStreamEventBuffer(sid),

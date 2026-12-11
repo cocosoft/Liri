@@ -32,6 +32,8 @@ import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
 import type { Message } from '@modules/session/types/message.js';
 import type { ChatSession } from '@modules/session/types/session.js';
 import type { LiriEvent } from '@modules/session/types/events';
+// S0（2026-12-11）：循环体只 emit 投影事件
+import type { MessageProjectionEvent } from './messageProjection';
 import { DataSessionStatus } from '@modules/session/types/session.js';
 // P1（2026-11-04）：恢复路径的轮次上限同样按会话 chatMode 放大
 import { resolveChatModeToolTurns } from '../loopTurnLimits.js';
@@ -146,8 +148,8 @@ export interface StreamResumeDeps {
   getLoopDetector: (sessionId: string) => LoopDetector;
   /** 消息服务 */
   messageService: MessageService;
-  /** 消息落盘（宿主 `_addAndPersistMessage`） */
-  addAndPersistMessage: (sessionId: string, message: Message) => Promise<void>;
+  /** S0（2026-12-11）：只投递投影事件（写盘细节由订阅者决定） */
+  emitMessageProjection: (event: MessageProjectionEvent) => Promise<void>;
   /**
    * 2026-11-24：**只写消息行、不追加事件**的落盘入口（清理陈旧审批标记后回写）。
    *
@@ -697,8 +699,8 @@ export class ChatStreamResume {
         pendingInteractions: deps.pendingInteractions,
         loopDetector: deps.getLoopDetector(sessionId),
         messageService: deps.messageService,
-        addAndPersistMessage: (sid: string, msg: Message) =>
-          deps.addAndPersistMessage(sid, msg),
+        emitMessageProjection: (event: MessageProjectionEvent) =>
+          deps.emitMessageProjection(event),
         checkpointService: deps.checkpointService,
         // Task 5 Fix round 1：端口装配已**收敛到 `buildToolLoopContext` 内**（含必填 `suspend`）⇒
         // 此处传裸检查点；「恢复路径漏接 suspend ⇒ 幽灵挂起」由该收敛点统一兜住。
@@ -846,7 +848,12 @@ export class ChatStreamResume {
           __toolCallsWritten: true,
         };
       }
-      deps.addAndPersistMessage(sessionId, assistantMessage);
+      // S0（2026-12-11）：只 emit 投影事件（写盘细节由订阅者决定）
+      void deps.emitMessageProjection({
+        type: 'message/append',
+        sessionId,
+        message: assistantMessage,
+      });
 
       return assistantMessage;
     } finally {

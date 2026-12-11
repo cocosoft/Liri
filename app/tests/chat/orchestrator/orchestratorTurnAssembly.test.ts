@@ -102,7 +102,8 @@ interface HostOptions {
 interface Captured {
   buildToolDefinitions: unknown[][];
   recordToolsSnapshot: unknown[][];
-  updateMessageBlocks: Array<{ messageId: string; text?: string }>;
+  /** S0（2026-12-11）：编排层只投递投影事件 ⇒ 断言按事件记录（不再直调 blocks 落盘） */
+  projections: Array<{ type: string; messageId?: string; text?: string }>;
   appendStreamEvent: Array<{ type?: string }>;
   /** 2026-12-03：记忆提取入参（工具轮必须拿到**最终**正文） */
   memoryExtractions: Array<{ user: string; assistant: string }>;
@@ -116,7 +117,7 @@ function createHost(opts: HostOptions): {
   const captured: Captured = {
     buildToolDefinitions: [],
     recordToolsSnapshot: [],
-    updateMessageBlocks: [],
+    projections: [],
     appendStreamEvent: [],
     memoryExtractions: [],
   };
@@ -205,7 +206,6 @@ function createHost(opts: HostOptions): {
     recordToolsSnapshot: (_sid: string, schemas: unknown[]) => {
       captured.recordToolsSnapshot.push(schemas);
     },
-    addAndPersistMessage: () => {},
     appendStreamEvent: async (_sid: string, ev: { type?: string }) => {
       captured.appendStreamEvent.push(ev);
       return { ok: true, tailSeq: 0 };
@@ -236,13 +236,17 @@ function createHost(opts: HostOptions): {
     triggerCouncilDebateAsync: () => {},
     endTurnTelemetry: () => {},
     onTurnEnd: undefined,
-    updateMessageBlocks: async (
-      _sid: string,
-      messageId: string,
-      _blocks: unknown[],
-      text?: string
-    ) => {
-      captured.updateMessageBlocks.push({ messageId, text });
+    // S0（2026-12-11）：投影事件 = 编排层唯一写盘通道
+    emitMessageProjection: async (event: {
+      type: string;
+      messageId?: string;
+      text?: string;
+    }) => {
+      captured.projections.push({
+        type: event.type,
+        messageId: event.messageId,
+        text: event.text,
+      });
     },
     applyVerifyRecipeForTurn: () => {},
   } as unknown as ChatOrchestratorHost;
@@ -309,8 +313,11 @@ describe('sendMessage 回合装配（特征化）', () => {
 
     // 修复产出替换返回值 + 持久层（同一文本，两处同源）
     expect(result.content).toBe('已修复的正文');
-    expect(captured.updateMessageBlocks).toHaveLength(1);
-    expect(captured.updateMessageBlocks[0].text).toBe('已修复的正文');
+    const blocksEvents = captured.projections.filter(
+      (p) => p.type === 'message/blocks'
+    );
+    expect(blocksEvents).toHaveLength(1);
+    expect(blocksEvents[0].text).toBe('已修复的正文');
     // §1.6：先落 validation/injected 再注入修复
     expect(
       captured.appendStreamEvent.some((e) => e.type === 'validation/injected')

@@ -48,7 +48,7 @@ function makeCtx(
         options?: { sessionId?: string; id?: string }
       ) => ({ id: options?.id ?? 'a-gen', content, role: 'assistant' }),
     },
-    addAndPersistMessage: () => {},
+    emitMessageProjection: () => Promise.resolve(),
     checkpointService: { saveCheckpointWithData: async () => undefined },
     streamingCheckpoint: { onToolCompleted: async () => undefined },
     activeClient: {

@@ -1022,12 +1022,14 @@ export class ChatOrchestrator {
       // 13-P2-1：统一护栏阻断 ⇒ 以安全替代文本作为终稿（不再做 mermaid 修复）
       assistantMessage.content = guardResult.text;
       response.content = guardResult.text;
-      await this.host.updateMessageBlocks(
-        session.id,
-        assistantMessage.id,
-        [{ type: 'text', content: guardResult.text }],
-        guardResult.text
-      );
+      // S0（2026-12-11）：blocks 回写同样经投影事件（不再直调持久化）
+      await this.host.emitMessageProjection({
+        type: 'message/blocks',
+        sessionId: session.id,
+        messageId: assistantMessage.id,
+        blocks: [{ type: 'text', content: guardResult.text }],
+        text: guardResult.text,
+      });
       logger.warn('sendMessage:no_tool_final_output_blocked', {
         sessionId: session.id,
         reason: guardResult.blockReason,
@@ -1035,12 +1037,14 @@ export class ChatOrchestrator {
     } else if (guardResult.repaired || guardResult.redacted) {
       assistantMessage.content = guardResult.text;
       response.content = guardResult.text;
-      await this.host.updateMessageBlocks(
-        session.id,
-        assistantMessage.id,
-        [{ type: 'text', content: guardResult.text }],
-        guardResult.text
-      );
+      // S0（2026-12-11）：blocks 回写同样经投影事件（不再直调持久化）
+      await this.host.emitMessageProjection({
+        type: 'message/blocks',
+        sessionId: session.id,
+        messageId: assistantMessage.id,
+        blocks: [{ type: 'text', content: guardResult.text }],
+        text: guardResult.text,
+      });
       logger.info('sendMessage:no_tool_final_output_repaired', {
         sessionId: session.id,
         issueCount: guardResult.issues.length,
@@ -1195,8 +1199,14 @@ export class ChatOrchestrator {
         currentId: assistantMessage?.id,
         createAssistantMessage: (content, options) =>
           this.host.messageService.createAssistantMessage(content, options),
-        addAndPersistMessage: (sessionId, message) =>
-          this.host.addAndPersistMessage(sessionId, message),
+        // S0（2026-12-11）：提示消息同样经投影总线落盘（编排层不再直调持久化）
+        addAndPersistMessage: (sessionId, message) => {
+          void this.host.emitMessageProjection({
+            type: 'message/append',
+            sessionId,
+            message,
+          });
+        },
       });
       if (notice) assistantMessage = notice;
     } else if (
@@ -1216,7 +1226,12 @@ export class ChatOrchestrator {
         ...(cancelMsg.metadata ?? {}),
         finishReason: turnAbort?.signal.aborted ? 'system_aborted' : 'aborted',
       };
-      this.host.addAndPersistMessage(session.id, cancelMsg);
+      // S0（2026-12-11）：只 emit 投影事件
+      void this.host.emitMessageProjection({
+        type: 'message/append',
+        sessionId: session.id,
+        message: cancelMsg,
+      });
       assistantMessage = cancelMsg;
     } else if (
       terminalNotice &&
@@ -1241,7 +1256,12 @@ export class ChatOrchestrator {
         ...(noticeMsg.metadata ?? {}),
         finishReason: taorResult.terminationReason ?? taorResult.stopReason,
       };
-      this.host.addAndPersistMessage(session.id, noticeMsg);
+      // S0（2026-12-11）：只 emit 投影事件
+      void this.host.emitMessageProjection({
+        type: 'message/append',
+        sessionId: session.id,
+        message: noticeMsg,
+      });
       assistantMessage = noticeMsg;
     } else if (
       !cancelledSuffix &&
@@ -1269,7 +1289,12 @@ export class ChatOrchestrator {
           ...(fallbackMsg.metadata ?? {}),
           ...emptyFallback.metadata,
         };
-        this.host.addAndPersistMessage(session.id, fallbackMsg);
+        // S0（2026-12-11）：只 emit 投影事件
+        void this.host.emitMessageProjection({
+          type: 'message/append',
+          sessionId: session.id,
+          message: fallbackMsg,
+        });
         assistantMessage = fallbackMsg;
       }
     }
@@ -1361,7 +1386,12 @@ export class ChatOrchestrator {
         metadata: options?.metadata,
       }
     );
-    this.host.addAndPersistMessage(session.id, userMessage);
+    // S0（2026-12-11）：用户消息同样经投影总线（写盘入口唯一）
+    void this.host.emitMessageProjection({
+      type: 'message/append',
+      sessionId: session.id,
+      message: userMessage,
+    });
     return userMessage;
   }
 
@@ -1438,7 +1468,11 @@ export class ChatOrchestrator {
         )
       : undefined;
     if (resultSession) {
-      this.host.addAndPersistMessage(resultSession.id, commandMessage);
+      void this.host.emitMessageProjection({
+        type: 'message/append',
+        sessionId: resultSession.id,
+        message: commandMessage,
+      });
     }
     return commandMessage;
   }

@@ -119,7 +119,7 @@ function makeCtx(
         role: 'assistant',
       }),
     },
-    addAndPersistMessage: () => {},
+    emitMessageProjection: () => Promise.resolve(),
     checkpointService,
     streamingCheckpoint: streamingCheckpointOverride ?? streamingCheckpoint,
     activeClient: {

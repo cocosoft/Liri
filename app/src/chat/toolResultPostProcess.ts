@@ -711,9 +711,12 @@ export class ToolResultPostProcess {
             : {}),
         },
       });
-    this.deps
-      .getCtx()
-      .addAndPersistMessage(this.deps.getCtx().session.id, toolResultMsg);
+    // S0（2026-12-11）：只 emit 投影事件（工具结果的写盘细节归订阅者）
+    void this.deps.getCtx().emitMessageProjection({
+      type: 'message/append',
+      sessionId: this.deps.getCtx().session.id,
+      message: toolResultMsg,
+    });
 
     // G. 流式检查点（对齐旧类 L707-724）：断点续跑依赖此数据
     if (!this.deps.getLoopState().completedToolNames.includes(tc.name)) {

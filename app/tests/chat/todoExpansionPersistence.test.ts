@@ -104,7 +104,7 @@ function makeCtx(params: {
         role: 'assistant',
       }),
     },
-    addAndPersistMessage: () => {},
+    emitMessageProjection: () => Promise.resolve(),
     checkpointService: {
       saveCheckpointWithData: async (
         _sid: string,

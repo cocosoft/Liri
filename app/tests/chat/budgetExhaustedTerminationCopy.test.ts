@@ -48,7 +48,7 @@ function makeLoop(): ReActToolLoop {
         role: 'assistant',
       }),
     },
-    addAndPersistMessage: () => {},
+    emitMessageProjection: () => Promise.resolve(),
     checkpointService: { saveCheckpointWithData: async () => undefined },
     streamingCheckpoint: { onToolCompleted: async () => undefined },
     activeClient: {

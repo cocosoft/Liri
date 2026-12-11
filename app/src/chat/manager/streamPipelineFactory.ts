@@ -102,8 +102,8 @@ export function createStreamPipelineFor(
       host.hookChainManager as unknown as PipelineContext['hookChainManager'],
     extractFilePathsFromText: (text) =>
       host._requestPrep.extractFilePathsFromText(text),
-    addAndPersistMessage: (sid, msg) =>
-      host._msgPersist.addAndPersistMessage(sid, msg),
+    // S0（2026-12-11）：管线写盘统一走投影总线（唯一订阅者 = `_msgPersist`）
+    emitMessageProjection: (event) => host._msgPersist.projection.emit(event),
     recordChatResponseUsage: (sid, usage, requestId, model) =>
       host.recordChatResponseUsage(
         sid,

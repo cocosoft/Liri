@@ -35,6 +35,7 @@ import type { ChatSession } from '@modules/session/types/session.js';
 
 import { getYieldRegistry, YIELD_FINISH_REASON } from '@modules/session/yield';
 import { countTurnToolCalls } from '../utils/messages.js';
+import type { MessageProjectionEvent } from './messageProjection';
 import { ImplicitEngineHook } from '@modules/project/ImplicitEngineHook';
 import {
   isCapabilityDirectIntent,
@@ -71,8 +72,8 @@ import {
 const logger = getLogger('chat:manager');
 
 export interface StreamFinalizeDeps {
-  /** 消息落盘（宿主 `_addAndPersistMessage`） */
-  addAndPersistMessage: (sessionId: string, message: Message) => Promise<void>;
+  /** S0（2026-12-11）：只投递投影事件（写盘细节由订阅者决定，不再直调持久化） */
+  emitMessageProjection: (event: MessageProjectionEvent) => Promise<void>;
   /** 当前轮编号（事件日志已写入的最大 turn） */
   getStreamMaxTurn: (sessionId: string) => Promise<number>;
   /** per-session 工具轮计数 */
@@ -263,7 +264,12 @@ export class ChatStreamFinalize {
     // 但磁盘是追加写 ⇒ 同 id 两行（会话 `session_mxiptvvjad3b3d37a3` / `session_mxhtsz9ea02caf5fca`
     // 各 1 组，正文逐字相同）。改为按 **id** 判定，与位置无关。
     if (!isAssistantMessagePersisted(session, assistantMessage.id)) {
-      await deps.addAndPersistMessage(session.id, assistantMessage);
+      // S0（2026-12-11）：只 emit 投影事件；"是否已落盘"的判据仍由订阅者按 id 幂等兜住
+      await deps.emitMessageProjection({
+        type: 'message/append',
+        sessionId: session.id,
+        message: assistantMessage,
+      });
     }
     // 2026-11-13（真机 `session_mwdcivrue74d4838ff`）：出口消息多已由工具轮次落盘，上面的
     // `addAndPersistMessage` 被跳过 ⇒ 刚挂上的 `terminationReason` 不会触发状态收敛，

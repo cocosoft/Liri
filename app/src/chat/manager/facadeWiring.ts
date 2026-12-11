@@ -824,8 +824,8 @@ export function wireChatFacades(host: FacadeWiringHost): void {
   // 流式消息收尾（U-22/S4 外移）：注入 host 端口，方法体在
   // `chat/manager/streamFinalize.ts`；abort/executionId 两个 Map 与宿主共享。
   host._streamFinalize = new ChatStreamFinalize({
-    addAndPersistMessage: (sid, msg) =>
-      host._msgPersist.addAndPersistMessage(sid, msg),
+    // S0（2026-12-11）：收尾写盘同样走投影总线（唯一订阅者 = `_msgPersist`）
+    emitMessageProjection: (event) => host._msgPersist.projection.emit(event),
     getStreamMaxTurn: (sid) => host._eventLogStore.getStreamMaxTurn(sid),
     getToolRound: (sid) => host.getToolRound(sid),
     hasTurnEnded: (sid, turn) => host._eventLogStore.hasTurnEnded(sid, turn),
@@ -912,8 +912,8 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     pendingInteractions: host._pendingInteractions,
     getLoopDetector: (sid) => host.getLoopDetector(sid),
     messageService: host.messageService,
-    addAndPersistMessage: (sid, msg) =>
-      host._msgPersist.addAndPersistMessage(sid, msg),
+    // S0（2026-12-11）：续跑写盘统一走投影总线（唯一订阅者 = `_msgPersist`）
+    emitMessageProjection: (event) => host._msgPersist.projection.emit(event),
     // 2026-11-24：清理陈旧审批标记后的回写（只写消息行，不追加事件）
     persistMessage: (sid, msg) =>
       persistChatMessage(host.sessionGateway, sid, msg),

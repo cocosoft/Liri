@@ -44,6 +44,8 @@ import {
   type CompactionOutcome,
 } from '@modules/context';
 import { validatePathsInOutput } from '../services/PathGuardService';
+// S0（2026-12-11）：投影事件类型（循环体写盘通道）
+import type { MessageProjectionEvent } from '../manager/messageProjection';
 import type { ChatSession } from '@modules/session/types/session.js';
 import type {
   Message,
@@ -129,7 +131,8 @@ export interface PipelineContext {
     execute(domain: string, payload: Record<string, unknown>): Promise<void>;
   };
   extractFilePathsFromText: (text: string) => string[];
-  addAndPersistMessage: (sessionId: string, message: Message) => void;
+  /** S0（2026-12-11）：只投递投影事件（写盘细节由订阅者决定） */
+  emitMessageProjection: (event: MessageProjectionEvent) => Promise<void>;
   /**
    * 用量记账（P2-2，2026-09-23：新增可选 `requestId` 透传，**不改用量字段口径**）。
    * `requestId` = 同请求 `request/start` 的 seq ⇒ 用量条与延迟条可归并为同一请求区间；
@@ -731,7 +734,12 @@ export class StreamPipeline {
         })),
       };
     }
-    this.ctx.addAndPersistMessage(session.id, assistantMessage);
+    // S0（2026-12-11）：只 emit 投影事件（写盘细节由订阅者决定）
+    void this.ctx.emitMessageProjection({
+      type: 'message/append',
+      sessionId: session.id,
+      message: assistantMessage,
+    });
     this.ctx.assistantMessage = assistantMessage;
     return assistantMessage;
   }

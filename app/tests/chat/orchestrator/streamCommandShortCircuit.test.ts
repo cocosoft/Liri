@@ -49,8 +49,10 @@ function buildOrchestrator(
         }) as unknown as Message,
       createToolResultMessage: () => ({}) as Message,
     } as never,
-    addAndPersistMessage: (_sid: string, msg: Message) => {
-      persisted.push(msg);
+    // S0（2026-12-11）：投影事件取代直调落盘（多行判别以 `type` 收窄）
+    emitMessageProjection: (event) => {
+      if (event.type === 'message/append') persisted.push(event.message);
+      return Promise.resolve();
     },
     ...overrides,
   });

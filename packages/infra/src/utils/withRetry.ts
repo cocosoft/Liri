@@ -296,6 +296,10 @@ export function categorizeAPIError(error: unknown): APIErrorClassification {
     typeof err.message === 'string' ? err.message : ''
   ).toLowerCase();
   const statusCode = err.status || err.statusCode;
+  const hasHttpStatus = typeof statusCode === 'number';
+  // CS02：结构化判据优先 —— Node/Undici 的 `err.code` 与 `AppError.category`；
+  // message 子串只保留给「第三方只给文案、无结构化字段」的兜底。
+  const code = typeof err.code === 'string' ? err.code.toUpperCase() : '';
 
   // 速率限制
   if (
@@ -324,8 +328,13 @@ export function categorizeAPIError(error: unknown): APIErrorClassification {
     };
   }
 
-  // 过期连接
-  if (msg.includes('econnreset') || msg.includes('epipe')) {
+  // 过期连接（结构化 code 优先；message 兜底：部分错误只把码写进文案）
+  if (
+    code === 'ECONNRESET' ||
+    code === 'EPIPE' ||
+    msg.includes('econnreset') ||
+    msg.includes('epipe')
+  ) {
     return {
       type: RetryableErrorType.STALE_CONNECTION,
       retryable: true,
@@ -335,10 +344,17 @@ export function categorizeAPIError(error: unknown): APIErrorClassification {
 
   // 其他连接错误
   if (
+    code === 'ECONNREFUSED' ||
+    code === 'ENOTFOUND' ||
     msg.includes('econnrefused') ||
     msg.includes('enotfound') ||
-    msg.includes('connection') ||
-    msg.includes('network')
+    // 第三方 SDK 只给文案、无结构化字段 ⇒ 保留但收窄为完整短语：
+    // 原 `includes('connection')` / `includes('network')` 过宽（「connection timeout」
+    // 「network quota exceeded」等非连接错误会被误判为可重试）。
+    msg.includes('connection reset') ||
+    msg.includes('connection refused') ||
+    msg.includes('connection failed') ||
+    msg.includes('network error')
   ) {
     return {
       type: RetryableErrorType.CONNECTION_ERROR,
@@ -350,6 +366,20 @@ export function categorizeAPIError(error: unknown): APIErrorClassification {
   if (msg.includes('timeout') || msg.includes('timed out')) {
     return {
       type: RetryableErrorType.TIMEOUT,
+      retryable: true,
+    };
+  }
+
+  // 结构化网络类：`AppError` 的 category 直接给出连接类归因，不再依赖文案字样。
+  // 置于「超时」之后 —— 文案已明确指向超时的 AppError（如 `ApiTimeoutError('Request timed out')`）
+  // 仍归 TIMEOUT；自带 HTTP 状态的错误交给下方状态分支（状态是更具体的结构化信号）。
+  if (
+    !hasHttpStatus &&
+    error instanceof AppError &&
+    error.category === ErrorCategory.NETWORK
+  ) {
+    return {
+      type: RetryableErrorType.CONNECTION_ERROR,
       retryable: true,
     };
   }

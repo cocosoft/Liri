@@ -83,5 +83,8 @@ export type GoalTemplateKind =
   | "budget_limit"
   | "objective_updated"
   | "progress_stalled"
+  // 2026-12-12：`max_turns`（轮迭代上限）达阈值时的停止指令 —— 与 `progress_stalled`
+  // 分开，避免把「本轮跑到上限」播报成「没有取得进展」（归因如实）
+  | "turn_limit_reached"
   | "continue_goal"
   | "tool_execution_errors";

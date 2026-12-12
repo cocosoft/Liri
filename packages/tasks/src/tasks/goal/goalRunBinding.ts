@@ -259,10 +259,16 @@ export type GoalTurnReason =
   // 与"用户主动放弃"区分——此前一律记 `user_aborted`，与用户意图相反（问题清单 G5）。
   | 'system_aborted';
 
-/** 会推进 `no_progress_streak`（＝真·无进展）的轮级原因；其余走"只记录"路径（二期 N2） */
+/** 会推进连续未完成计数并触发**有界续跑**的轮级原因；其余走"只记录"路径（二期 N2） */
 const NO_PROGRESS_TURN_REASONS: ReadonlySet<GoalTurnReason> = new Set([
   'turn_error',
   'compaction_stalled',
+  // 2026-12-12（用户裁定「仅 max_turns 纳入续跑」）：轮迭代上限（`max_turns` ⇒ `turn_limit`）
+  // 与"无进展"共用同一连续计数与阈值 —— 达上限说明这一轮没跑完、**还能接着跑**，
+  // 因此未达阈值时落 `blocked` 并登记一次空闲续接；连续 3 次仍触顶则落终态（续接有界）。
+  // 仍**不**纳入：`turn_timeout`（多为外部依赖卡住）、`turn_budget_exhausted`（预算已耗尽，
+  // 继续等于绕过预算）、`turn_interrupted` / `user_aborted` / `system_aborted`。
+  'turn_limit',
 ]);
 
 export interface GoalTurnSettlement {
@@ -273,7 +279,7 @@ export interface GoalTurnSettlement {
   noProgressStreak: number;
   /** 本次是否**真实发生**状态迁移（同态 `blocked → blocked` ⇒ false，但计数已推进） */
   statusChanged: boolean;
-  /** 达阈值落终态时的停止指令（`progress_stalled` 模板渲染） */
+  /** 达阈值落终态时的停止指令（`progress_stalled` / `turn_limit_reached` 模板渲染） */
   stopInstruction?: string;
 }
 
@@ -290,6 +296,8 @@ export interface GoalTurnSettlement {
  *   `blocked` 在我方**会**触发 idle 续接（与 codex 相反）⇒ 若不设上界，就会出现
  *   "压缩失败 → blocked → 续接 → 又压缩失败"的死循环。达阈值落**终态**后
  *   `resolveIdleContinuation` 的三道闸门（仍 `blocked`）拒绝历史唤醒 ⇒ 续接**有界**；
+ * - **`turn_limit`（2026-12-12，用户裁定）**：轮迭代上限同样走这条有界续跑路径，
+ *   但停止指令换用 `turn_limit_reached` 模板（触顶 ≠ 没有进展）；
  * - **未达阈值**：落 `blocked`（非终态）并**登记一次** idle 续接（复用既有调度，
  *   不给用户"目标永久卡死"的观感）。
  *
@@ -310,9 +318,11 @@ export async function settleGoalForTurn(params: {
   if (!goal) return null;
 
   // 二期 N2（2026-09-23 修复计划 §六）：**非"无进展"类终止只记录原因** —— 不改状态、不计数、
-  // 不登记续接。理由：`max_turns` / 超时 / 预算耗尽 / 普通错误 / **用户主动停止** 都不是
-  // "无进展"；混入 `no_progress_streak` 会把目标误判为失败（3 次即终态），而 `user_aborted`
+  // 不登记续接。理由：超时 / 预算耗尽 / 普通错误 / **用户主动停止** 都不是"无进展"；
+  // 混入 `no_progress_streak` 会把目标误判为失败（3 次即终态），而 `user_aborted`
   // 更会按与用户意图**相反**的方向触发 idle 续接。
+  // 2026-12-12 订正：轮迭代上限（`turn_limit`）经用户裁定**纳入**该集合 —— 它不是"无进展"，
+  // 但"这一轮没跑完"确实还能接着跑，因此与 `compaction_stalled` 共用同一有界续跑路径。
   // 此路径无状态迁移 ⇒ 返回 `null`（不谎报 `blocked`/`failed`），可见性由 `updated_reason` 承载。
   if (!NO_PROGRESS_TURN_REASONS.has(reason)) {
     const recorded = await store.recordTurnStopReason(goal.id, reason);
@@ -331,10 +341,14 @@ export async function settleGoalForTurn(params: {
 
   const stopInstruction =
     noProgressStreak >= NO_PROGRESS_STOP_THRESHOLD
-      ? renderGoalTemplate('progress_stalled', {
-          streak: noProgressStreak,
-          objective: goal.objective,
-        })
+      ? renderGoalTemplate(
+          // 归因如实（CS02/INV-EC-O2）：触顶不要说成"没有进展"
+          reason === 'turn_limit' ? 'turn_limit_reached' : 'progress_stalled',
+          {
+            streak: noProgressStreak,
+            objective: goal.objective,
+          }
+        )
       : undefined;
   const status: GoalTurnSettlement['status'] = stopInstruction
     ? 'failed'

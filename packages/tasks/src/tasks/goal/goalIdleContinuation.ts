@@ -16,8 +16,11 @@
  * - **文案**复用 `goalTemplates`（M-7 单一来源）。
  *
  * **有界性（关键）**：只有 `blocked` 结算才登记，且**每次结算 ≤1 次**；配合停止条件
- * （连续 3 次 `blocked` ⇒ 终态 `failed`，见 `goalRunBinding.NO_PROGRESS_STOP_THRESHOLD`）
+ * （连续 3 次未完成 ⇒ 终态 `failed`，见 `goalRunBinding.NO_PROGRESS_STOP_THRESHOLD`）
  * ⇒ 单目标续接次数**有上界**，不会无限自动续跑。
+ *
+ * 2026-12-12（用户裁定）：`blocked` 的两个来源 —— 批次"部分成功"与轮级
+ * `compaction_stalled` / `turn_limit`（`max_turns` 触顶）—— 全部落在同一条有界路径上。
  *
  * **防重复 / 防陈旧**：`taskId` 编码 `(goalId, streak)`；触发时校验"目标仍 `blocked`
  * 且 `streak` 未变"，否则 no-op（期间若已有新结算，它会自行登记 ⇒ 旧的作废）。

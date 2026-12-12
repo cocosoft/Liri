@@ -66,6 +66,11 @@ describe('P2-1d-2 S6 retry 段 · 纯助手', () => {
       join(SRC, 'streamMessageAttempts.ts'),
       'utf-8'
     );
+    // L3 P3（2026-12-12）：截断重试动作随尝试循环下移进 step 原语 ⇒ 同口径覆盖新位置
+    const stepAttempt = readFileSync(
+      join(import.meta.dir, '../../../src/chat/attempt/stepAttempt.ts'),
+      'utf-8'
+    );
     // S4 片 B（2026-12-12）："判据 → 计划"外移 `streamMessageRetryDecision` ⇒ 同口径覆盖
     const retryDecision = readFileSync(
       join(SRC, 'streamMessageRetryDecision.ts'),
@@ -84,6 +89,7 @@ describe('P2-1d-2 S6 retry 段 · 纯助手', () => {
     ]) {
       expect(flow.includes(fragment)).toBe(false);
       expect(attempts.includes(fragment)).toBe(false);
+      expect(stepAttempt.includes(fragment)).toBe(false);
       expect(retryDecision.includes(fragment)).toBe(false);
       expect(helpers.includes(fragment)).toBe(true);
     }

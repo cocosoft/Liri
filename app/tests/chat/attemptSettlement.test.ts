@@ -115,9 +115,10 @@ describe('L3 · 计划的结局归因与判据同源', () => {
 });
 
 describe('L3 · start/end 同点棘轮（每个 startRequest 写入点都必须能落 end）', () => {
-  it('四个真实写入点同批有 endRequest（工具轮 / TAOR / 非流式 / turn 边界）', () => {
+  it('四个真实写入点同批有 endRequest（工具轮 / TAOR / 非流式 / step 尝试原语）', () => {
     for (const rel of [
-      'src/chat/orchestrator/streamMessageAttempts.ts',
+      // L3 P3（2026-12-12）：turn 边界的尝试循环下移进 step 原语 ⇒ 写入点随之移动
+      'src/chat/attempt/stepAttempt.ts',
       'src/chat/streamingLlm.ts',
       'src/chat/manager/taorContext.ts',
       'src/chat/orchestrator/sendMessageFlow.ts',
@@ -134,7 +135,8 @@ describe('L3 · start/end 同点棘轮（每个 startRequest 写入点都必须�
 });
 
 describe('L3 · 尝试循环出口覆盖棘轮（INV-EC-O6）', () => {
-  const attempts = readSrc('src/chat/orchestrator/streamMessageAttempts.ts');
+  // L3 P3（2026-12-12）：循环本体下移进 step 原语 ⇒ 棘轮跟随实现位置
+  const attempts = readSrc('src/chat/attempt/stepAttempt.ts');
   const finalize = readSrc('src/chat/orchestrator/streamMessageFinalize.ts');
 
   it('每个出口都收口：`continue` 2 处 / `break` 3 处 / `await settleAttempt(` 6 处', () => {

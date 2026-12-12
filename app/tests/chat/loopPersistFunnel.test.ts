@@ -50,6 +50,9 @@ const DIRECT_PERSIST_CALLS = [
 const NO_DIRECT_PERSIST_FILES = [
   ...LOOP_BODY_FILES,
   'chat/orchestrator/streamMessageAttempts.ts',
+  // L3 P3（2026-12-12）：尝试/重试循环下移进 step 原语 ⇒ 同链路的循环体一并被锁
+  // （不得因再搬一次家而脱离本棘轮）
+  'chat/attempt/stepAttempt.ts',
   'chat/orchestrator/streamMessageChunkPump.ts',
   'chat/orchestrator/streamMessageRetryDecision.ts',
   'chat/toolActRound.ts',

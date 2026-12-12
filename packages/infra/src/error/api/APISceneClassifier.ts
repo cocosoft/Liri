@@ -4,6 +4,13 @@
  * 设计参考: cc_code/backend/services/api/errors.ts 中的 classifyAPIError 和 getAssistantMessageFromError
  *
  * 将 API 错误分类为具体场景，支持用户消息生成、重试决策和动作提示。
+ *
+ * **接线状态（2026-12-12，P4 / R19）**：`classifyAPIScene()` 与 `APISceneResult`
+ * **零生产消费者**（仅 barrel 转出）⇒ 已标 `@deprecated` 进入观察期；
+ * `APIScene` 目前只被同样未接线的 `APIErrorMessages` 引用。
+ * 唯一被真实接线的只有 `setAPISceneEnvReader()`（`app/src/bootstrap/preflight.ts`），
+ * 而它服务的正是这条没人调用的链路。需要"失败是否可重试"的判定请走
+ * `ErrorClassifier`（同样在观察期）或既有 `handleError` 口径，**不要**再新增第二处场景判定。
  */
 
 import { APIError } from '../types';
@@ -13,6 +20,7 @@ import {
   APIErrorWithHeaders,
 } from './ApiError';
 import { extractConnectionErrorDetails } from './errorUtils';
+import { warnUnwiredErrorModule } from '../utils';
 // 2026-11-01 P1 解环：`error` 是基础模块，不得依赖 `config` / `monitoring`（同层环）
 // ⇒ 日志走 kernel 门面，环境变量读取改**注入**（由 app 层启动期接线，见 bootstrap/preflight）。
 import { getLogger } from '@openliri/kernel/loggerFacade';
@@ -78,6 +86,8 @@ export enum APIScene {
 
 /**
  * API 场景分类结果
+ *
+ * @deprecated 未接线（零生产消费者，2026-12-12 P4/R19 观察期）。随 `classifyAPIScene()` 一并退役。
  */
 export interface APISceneResult {
   scene: APIScene;
@@ -93,8 +103,12 @@ export interface APISceneResult {
  *
  * 参考 CC_CODE classifyAPIError 和 getAssistantMessageFromError 的完整分支逻辑。
  * 按优先级排序：特定场景 → 状态码 → 连接错误 → 未知
+ *
+ * @deprecated 未接线（零生产消费者，2026-12-12 P4/R19 观察期）。可重试结论的唯一 owner
+ * 是 `ErrorClassifier`，本函数不应再被接线；退役前若被调用会发一次 `DeprecationWarning`。
  */
 export function classifyAPIScene(error: unknown): APISceneResult {
+  warnUnwiredErrorModule('APISceneClassifier.classifyAPIScene');
   // 中止请求
   if (error instanceof Error && error.message === 'Request was aborted.') {
     return {

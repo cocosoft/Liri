@@ -3,9 +3,15 @@
  *
  * 集中管理所有 API 错误场景的用户友好消息，
  * 支持多语言扩展和消息模板。
+ *
+ * @deprecated 未接线（零生产消费者，2026-12-12 P4/R19 观察期）。全部 8 个导出仅经
+ * `error/api/index.ts` barrel 转出，没有任何调用点；且它依赖的 `APIScene` 本身就是
+ * 未接线面 ⇒ 它**不能**充当"用户文案唯一来源"。用户可见错误文案的现有 owner 是
+ * `handleError` + 前端 `extractApiErrorMessage`；要接线须先裁定单一 owner（方案 §4 P4-2）。
  */
 
 import { APIScene } from '../api/APISceneClassifier';
+import { warnUnwiredErrorModule } from '../utils';
 
 /**
  * API 错误消息映射
@@ -176,6 +182,7 @@ export const API_ERROR_MESSAGES: Record<APIScene, APIErrorMessage> = {
  * @returns 错误消息对象
  */
 export function getAPIErrorMessage(scene: APIScene): APIErrorMessage {
+  warnUnwiredErrorModule('APIErrorMessages.getAPIErrorMessage');
   return API_ERROR_MESSAGES[scene] ?? API_ERROR_MESSAGES[APIScene.UNKNOWN];
 }
 

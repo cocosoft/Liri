@@ -3,6 +3,12 @@
  *
  * 提供 SSL/TLS 错误的详细分析和用户友好的处理建议。
  * 与 ConnectionErrorAnalyzer 配合使用，专注于 SSL 特定场景。
+ *
+ * @deprecated 整模块未接线（零生产消费者，2026-12-12 P4/R19 观察期）。5 个导出只经
+ * `error/index.ts` barrel 转出；`analyzeSSLError` / `formatSSLError` 全仓零调用点
+ * （`isSSLError` 的"命中"是 `app/src` 里**同名布尔变量**，不是本函数）。
+ * SSL 判定的现役实现在 `app/src/ai/providers/openaiStreamFailure.ts`。
+ * 退役前需完成 CD01–CD06 六步核查（`code-deletion.md`）。
  */
 
 /**

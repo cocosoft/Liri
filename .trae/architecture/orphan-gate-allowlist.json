@@ -21,6 +21,8 @@
     "lint:error-handling:baseline": "手动写基线工具（仅在下调存量 silent 时使用）；门禁本体已在 ci 与 pre-commit，基线为生成物、不参与执行面。",
     "lint:tool-failure:report": "手动取证工具（打印工具失败字面量的归因分布与零归因样本）；门禁本体 lint:tool-failure:check 已在 ci 与 pre-commit，本模式刻意不阻断。",
     "lint:tool-failure:baseline": "手动写基线工具（仅在存量零归因下降后下调基线时使用）；门禁本体已在 ci 与 pre-commit，基线为生成物、不参与执行面。",
+    "lint:error-consumers:report": "手动取证工具（打印 error/ 各模块的零消费者导出与已标注分布）；门禁本体 lint:error-consumers:check 已在 ci 与 pre-commit，本模式刻意不阻断。",
+    "lint:error-consumers:baseline": "手动写基线工具（仅在存量「零消费者且未标注」下降后下调基线时使用）；门禁本体已在 ci 与 pre-commit，基线为生成物、不参与执行面。",
     "audit:complexity": "复杂度审计（只读分析工具），非周期性门禁；复杂度门禁本体为 lint:complexity。",
     "audit:approval-rules": "本机审批放行规则巡检工具（读 ~/.pyapp/data/permissions/tool_rules.json，运行中实例走 HTTP DELETE），面向用户本地数据而非仓库；判据实现由 tests/permission/approvalRuleAudit.test.ts 覆盖。",
     "prompts:export": "提示词资源导出器（T2 资源链维护用），产物由 prompts:check 校验。",

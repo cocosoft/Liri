@@ -573,3 +573,36 @@ export {
   errorMessage,
   isAbortError,
 } from '@openliri/kernel/errors.js';
+
+// ─── 未接线错误模块的观察期废弃提示（P4，2026-12-12）────────────────────────
+// 背景：`dev_docs/20261212/错误处理统一治理-方案-20261212.md` §4 P4 裁定 ——
+// `error/` 里"存在但无人用"的子模块**不删文件**（受 `code-deletion.md` CD01–CD07 约束），
+// 而是标 `@deprecated` 进入观察期。
+//
+// 为什么还要运行时提示：`@deprecated` 只是编译期信号；观察期要回答"**还有谁在调**"。
+// 提示挂在**被调用的入口**上（不是 import 时，也不是模块顶层）⇒ 没人调则零噪音，
+// 有人调则日志里出现一次（进程级按模块去重），观察期结束（R19-002 `retireWhen`）后
+// 连同实现一起删除。
+//
+// 落在 `utils.ts` 而非新文件：本文件已在启动面 eager 图中（barrel `export *` 静态转出），
+// 新增独立文件会让 `lint:startup-graph` 的 eager 文件数 +1 而触发棘轮红 —— 一个
+// 零依赖的告警函数不值得进启动面清单。
+
+/** 已提示过的模块（进程级去重） */
+const warnedUnwiredModules = new Set<string>();
+
+/**
+ * 发一次"未接线模块被调用"的观察期提示。
+ *
+ * @param where 调用位置标识（如 `APISceneClassifier.classifyAPIScene`）
+ */
+export function warnUnwiredErrorModule(where: string): void {
+  if (warnedUnwiredModules.has(where)) return;
+  warnedUnwiredModules.add(where);
+  process.emitWarning(
+    `${where} 属"未接线（零生产消费者）"模块，已进入观察期（@deprecated）：` +
+      '请勿新增调用；确需该能力时，先与 `handleError` / `ErrorClassifier` 做所有权裁定' +
+      '（见方案 §4 P4 / R19），再决定接线或退役。',
+    { type: 'DeprecationWarning', code: 'PYAPP_ERROR_MODULE_UNWIRED' }
+  );
+}

@@ -1,6 +1,11 @@
 ﻿/**
  * 安全日志工具
  * 提供安全的错误记录功能，自动清理敏感信息
+ *
+ * @deprecated 未接线（零生产消费者，2026-12-12 P4/R19 观察期）。`SafeLogger`
+ * 只经 `error/index.ts` barrel 转出，全仓零调用点；日志出口的唯一 owner 是
+ * `Logger`（`packages/infra/src/monitoring/logs/Logger.ts`）+ `handleError`。
+ * 观察期内若被调用会发一次 `DeprecationWarning`；退役前需完成 CD01–CD06 六步核查。
  */
 
 // 2026-11-01 P1 解环：基础模块改走 kernel 日志门面（原先直接依赖 monitoring，造成同层环；
@@ -14,7 +19,7 @@ import {
   ErrorCategory,
   ErrorSeverity,
 } from './types';
-import { ErrorUtils } from './utils';
+import { ErrorUtils, warnUnwiredErrorModule } from './utils';
 
 /**
  * 安全日志类
@@ -68,6 +73,7 @@ export class SafeLogger {
    * @returns 安全错误对象
    */
   static toSafeError(error: Error): Error {
+    warnUnwiredErrorModule('SafeLogger');
     if (error instanceof TelemetrySafeError) {
       return error;
     }

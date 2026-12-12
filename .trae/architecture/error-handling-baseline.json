@@ -10,11 +10,11 @@
   ],
   "totals": {
     "catchTotal": 6859,
-    "reported": 4109,
+    "reported": 4124,
     "rethrow": 239,
     "structured": 292,
     "ignoreCatch": 397,
-    "silent": 1822
+    "silent": 1807
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -368,7 +368,6 @@
     "client/src/services/httpUtils.ts": 1,
     "client/src/services/knowledgeService.ts": 1,
     "client/src/services/llamaService.ts": 2,
-    "client/src/services/planService.ts": 15,
     "client/src/services/projectArtifactService.ts": 4,
     "client/src/services/providerService.ts": 1,
     "client/src/services/sseService.ts": 2,

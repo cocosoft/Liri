@@ -3,6 +3,12 @@
  *
  * 支持 15+ 种 SSL 错误码识别，遍历 cause 链提取根错误
  * 参考 CC_CODE cc_code/backend/services/api/errorUtils.ts
+ *
+ * @deprecated 整模块未接线（零生产消费者，2026-12-12 P4/R19 观察期）。`extractConnectionErrorDetails`
+ * / `getSSLErrorHint` / `analyzeConnectionError` 等 9 个导出的唯一"消费者"是同样未接线的
+ * `api/APISceneClassifier`（以及 `api/errorUtils` 的同名副本）；真实网络错误文案 owner 在
+ * `app/src/ai/providers/**`（如 `openaiStreamFailure.ts` 自带 SSL/超时判定）。
+ * 退役前需完成 CD01–CD06 六步核查（`code-deletion.md`）。
  */
 
 /**

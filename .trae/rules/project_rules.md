@@ -264,6 +264,8 @@ try { nonCriticalOp(); } catch { /* @ignore-catch 缺注释 */ }
 
 **工具失败归因（2026-12-12 起）**：`bun run lint:tool-failure:check`（`ci` + pre-commit，阻断新增）—— 工具返回 `success:false` 的对象字面量必须带 `failureKind`（取值 ∈ `TOOL_FAILURE_KINDS`，唯一事实源在 `packages/infra/.../ToolResult.ts`）；非 ToolResult 信封的中间载荷（`createToolResult(data, …)` 的 data、驱动/生成器的中间结果）须用 `@tool-failure-exempt <原因>` 显式登记，空原因不算。判据见 [architecture-compliance.md R18](./architecture-compliance.md)。
 
+**错误子模块接线（2026-12-12 起）**：`bun run lint:error-consumers:check`（`ci` + pre-commit，阻断新增）—— `packages/infra/src/error/**` 的导出若在定义文件之外零引用，必须标 `@deprecated` 并写明"未接线 + 现役替代 owner + 观察期"（整模块未接线用文件头标注）；标注 ≠ 删除，退役仍须走 `code-deletion.md` CD01–CD06。判据见 [architecture-compliance.md R19](./architecture-compliance.md)。
+
 #### 1.9.1 其他关键规则
 - **业务异常必须 `throw new AppError()`**，禁止 `logger.warning` 替代（错误到不了 ErrorTracker）
 - **failure-logs JSON schema** 必须包含 AppError 核心字段（`error`、`category`、`severity`、`errorCode`、`errorStack`、`context`、`retryCount`/`maxRetries`、`startedAt`/`failedAt`）

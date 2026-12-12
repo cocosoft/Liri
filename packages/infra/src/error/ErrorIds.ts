@@ -22,6 +22,12 @@
  * 这些错误以数字常量形式导出，支持死代码消除（外部构建仅保留使用的数字）。
  *
  * Next ID: 1001
+ *
+ * @deprecated 整模块未接线（零生产消费者，2026-12-12 P4/R19 观察期）。实测 88 个常量
+ * **全部**只经 `error/index.ts` 的 `export *` 转出，全仓零 import。现役错误码体系是
+ * `packages/kernel/src/core/errorCodes.ts`（`ErrorCodes` + R14 级别映射）；本表与之并存
+ * 即"双轨 ID"，新增错误类型请改 `ErrorCodes`，不要再往本表加常量。
+ * 退役前需完成 CD01–CD06 六步核查（`code-deletion.md`）。
  */
 
 // 网络错误 (1-99)

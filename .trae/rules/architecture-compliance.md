@@ -1019,12 +1019,39 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
 
 ---
 
+## R19 错误子模块接线状态（MUST）
+
+> 背景（2026-12-12，错误处理统一治理 P4）：`packages/infra/src/error/**` 里存在"**存在但无人用**"的子模块 —— 实测 `APISceneClassifier.classifyAPIScene` / `APIErrorMessages` / `ErrorFormatter` / `SafeLogger` / `ErrorClassifier` 全部零生产消费者（仅经 barrel 转出）；沿此口径扫完整模块，**126 / 162 个导出零引用**，其中 `ErrorIds` 88 个常量、`QuerySource` 整个"按来源决定重试"判定、`network/*` 整棵子树都是死面。危害不是"多几行代码"，而是**双轨**：读者无法从代码判断哪套是权威实现，新增者会顺手再写第三套（`coding-standards.md CS01`）。方案与阶段：`dev_docs/20261212/错误处理统一治理-方案-20261212.md` §4 P4。
+
+### R19-001 [MUST] `error/` 的零消费者导出必须标 `@deprecated`
+
+- **判据**：`packages/infra/src/error/**` 的每个 `export <decl>`，若在**定义文件之外**没有任何标识符引用（排除 barrel 的 `export *` 转出、排除注释与字符串内的提及），则其声明处必须带 `@deprecated`（声明级 JSDoc，或文件头模块级 —— 整模块未接线时用后者），并写明"未接线 + 现役替代 owner + 观察期"。
+- **事实源**：`scripts/lint-error-module-consumers.ts` → `bun run lint:error-consumers:check`（已进 `ci` 链与 pre-commit 棘轮门禁，**阻断级**）。
+- **棘轮**：只拦**新增**。存量按 `.trae/architecture/error-module-consumers-baseline.json` 逐文件冻结（只登记"零消费者且未标注" `>0`，未出现即 0）。当前存量已收敛为 **0**（126 处全部标注）⇒ 本基线为空，任何新增的"写了导出但没人用"即红。
+- **fail-closed（AR-3）**：基线缺失 / JSON 或结构非法 / 扫描结果为 0 个模块文件或 0 个导出（扫描根失效）/ 判据自证失败 ⇒ `exit 2`，不得当作通过。
+- **误报边界（如实）**：文本级、**标识符级**计数，不解析类型与导入关系。已知边界：① 同名标识符会**互相冒充**（实测 `isSSLError` 在 `app/src` 是布尔变量、`classifyError` 在 `packages/query` 是私有方法名 ⇒ 本门禁把它们记成"消费者"）；② 只有测试引用也算"有消费者"（本门禁不判"生产专用"这一更严口径）；③ `export { a } from '…'` 转出声明不在扫描面内。新增误报应修判据，**不得调高基线绕过**（`coding-standards.md CS06`）。
+- **不删除**：标注 ≠ 删除。退役任何一个未接线面仍须走 `code-deletion.md` CD01–CD06（先摘入口 → 观察期确认无运行时消费者 → 独立提交 + 回滚路径）。
+- **运行期信号**：P4 目标模块的入口函数在被调用时发一次 `process.emitWarning`（`packages/infra/src/error/utils.ts#warnUnwiredErrorModule`，进程级去重；落在既有 `utils.ts` 而非新文件，避免 `lint:startup-graph` 的 eager 文件数 +1）⇒ 观察期内"谁还在调"可见；常量表类（`ErrorIds`）无统一入口，只有标注、无提示。
+
+### R19-002 [MUST] 门禁寿命（季度减法）
+
+| 字段 | 值 |
+|---|---|
+| owner | 错误处理统一治理（P4 门禁） |
+| expiresOn | 2027-03-31 |
+| retireWhen | `error/` 零消费者导出**全部完成处置**（接线或按 CD01–CD06 退役）且 连续两个发布周期无新增未标注导出 ⇒ 降级为 warning，再一个周期后移除门禁（读数保留）；移除前须保留等价的测试级断言（`app/tests/gates/errorModuleConsumersGate.test.ts`） |
+
+到期未续 ⇒ 自动降级为 warning；季度门禁减法须在 `CHANGELOG.md` 写明"覆盖不降"的证据。
+
+---
+
 ## 规则版本
 
 | 项目 | 值 |
 |------|-----|
 | 版本 | 1.10.0 |
 | 创建 | 2026-06-09 |
+| 更新 | 2026-12-12 — 新增 **R19 错误子模块接线状态**（`error/` 零消费者导出必须标 `@deprecated`；`lint:error-consumers:check` 进 `ci` / pre-commit；存量 126 处全部标注、基线归零） |
 | 更新 | 2026-12-12 — 新增 **R18 工具失败归因一致性**（`success:false` ⇒ 必带 `failureKind`；`@tool-failure-exempt` 豁免须写明原因；`lint:tool-failure:check` 进 `ci` / pre-commit；存量零归因 43 文件 → 0） |
 | 更新 | 2026-12-12 — 新增 **R17 错误处理出口一致性**（catch 五类出口 + 基线棘轮 + fail-closed；`lint:error-handling:check` 进 `ci` / pre-commit；存量静默 1822 冻结） |
 | 更新 | 2026-12-09 — 新增 **R16-001 工具实现必须下沉 `packages/tool-<domain>`**（工具层拆包扫尾 P5；`lint:arch` 阻断级；`app/src/tools` 仅保留基础设施白名单 + `ToolSearchTool` 显式例外） |

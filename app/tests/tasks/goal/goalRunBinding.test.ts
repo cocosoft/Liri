@@ -750,6 +750,89 @@ describe('settleGoalForTurn：轮级收口与续接有界（V12 / P1-4 / D7）',
     expect(third?.status).toBe('failed');
     expect((await store.get(goal.id))?.updatedReason).toBe('turn_error');
   });
+
+  /**
+   * 2026-12-12（用户裁定「仅 `max_turns` 纳入续跑」）：
+   * `TerminationReason.max_turns` ⇒ `GoalTurnReason.turn_limit`，走**同一条有界续跑**路径。
+   */
+  test('turn_limit（max_turns 触顶）1~2 次 ⇒ blocked + 登记续接（可接着跑）', async () => {
+    const store = makeStore();
+    const taskIds = makeScheduler();
+    const goal = await store.create({
+      objective: '一轮跑不完的目标',
+      sessionId: 'sess-turn-limit',
+    });
+
+    for (let i = 1; i < NO_PROGRESS_STOP_THRESHOLD; i++) {
+      const r = await settleGoalForTurn({
+        sessionId: 'sess-turn-limit',
+        reason: 'turn_limit',
+        store,
+      });
+      expect(r?.status).toBe('blocked');
+      expect(r?.noProgressStreak).toBe(i);
+      expect(r?.stopInstruction).toBeUndefined();
+    }
+
+    const after = await store.get(goal.id);
+    expect(after?.status).toBe('blocked');
+    expect(after?.updatedReason).toBe('turn_limit');
+    expect(taskIds).toHaveLength(NO_PROGRESS_STOP_THRESHOLD - 1);
+    expect(parseIdleContinueTaskId(taskIds[0])?.goalId).toBe(goal.id);
+  });
+
+  test('turn_limit 连续 3 次 ⇒ failed，停止指令说「触达单轮迭代上限」而非「没有取得进展」', async () => {
+    const store = makeStore();
+    const taskIds = makeScheduler();
+    const goal = await store.create({
+      objective: '总是触顶',
+      sessionId: 'sess-turn-limit-cap',
+    });
+
+    let last: Awaited<ReturnType<typeof settleGoalForTurn>> = null;
+    for (let i = 0; i < NO_PROGRESS_STOP_THRESHOLD; i++) {
+      last = await settleGoalForTurn({
+        sessionId: 'sess-turn-limit-cap',
+        reason: 'turn_limit',
+        store,
+      });
+    }
+
+    expect(last?.status).toBe('failed');
+    expect(last?.stopInstruction).toContain('触达单轮迭代上限');
+    // 归因如实：触顶不得播报成"没有取得进展"
+    expect(last?.stopInstruction).not.toContain('没有取得进展');
+    expect((await store.get(goal.id))?.status).toBe('failed');
+    expect(taskIds).toHaveLength(NO_PROGRESS_STOP_THRESHOLD - 1);
+    for (const taskId of taskIds) {
+      expect(await resolveIdleContinuation({ taskId, store })).toBeNull();
+    }
+  });
+
+  test('预算耗尽仍只记录（不续跑 —— 继续等于绕过预算）', async () => {
+    const store = makeStore();
+    const taskIds = makeScheduler();
+    const goal = await store.create({
+      objective: '预算跑光',
+      sessionId: 'sess-turn-budget',
+    });
+
+    for (let i = 0; i < NO_PROGRESS_STOP_THRESHOLD + 1; i++) {
+      expect(
+        await settleGoalForTurn({
+          sessionId: 'sess-turn-budget',
+          reason: 'turn_budget_exhausted',
+          store,
+        })
+      ).toBeNull();
+    }
+
+    const after = await store.get(goal.id);
+    expect(after?.status).toBe(goal.status);
+    expect(after?.noProgressStreak).toBe(0);
+    expect(after?.updatedReason).toBe('turn_budget_exhausted');
+    expect(taskIds).toHaveLength(0);
+  });
 });
 
 /**

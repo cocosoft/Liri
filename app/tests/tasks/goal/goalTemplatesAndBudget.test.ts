@@ -55,6 +55,19 @@ describe('M-7：续接指令模板（逐字迁移 + 渲染）', () => {
     expect(getGoalTemplate('continue_goal')).toBe(GOAL_TEMPLATES.continue_goal);
   });
 
+  test('turn_limit_reached（2026-12-12）：触顶停止指令与「无进展」文案严格区分', () => {
+    const text = renderGoalTemplate('turn_limit_reached', {
+      streak: 3,
+      objective: '把长程目标跑通',
+    });
+
+    expect(text).toContain('连续 3 轮触达单轮迭代上限');
+    expect(text).toContain('"把长程目标跑通"');
+    expect(text).not.toContain('{{');
+    // 归因如实：触顶 ≠ 没有进展
+    expect(text).not.toContain('没有取得进展');
+  });
+
   test('mermaid_repair（P1-1②，2026-09-28）：{{issues}} 渲染 + 缺参保持字面量', () => {
     const issues = '- 第 1 个图表（起始行 3）：无法识别的图类型「graphx TD」';
     const text = renderGoalTemplate('mermaid_repair', { issues });

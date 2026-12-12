@@ -879,6 +879,7 @@ const zhKnowledge = {
     lastScan: "上次扫描",
     vulnerabilities: "漏洞",
     riskLevel: "风险等级",
+    critical: "严重",
     high: "高",
     medium: "中",
     low: "低",

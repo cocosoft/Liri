@@ -925,6 +925,7 @@ const enKnowledge = {
     lastScan: "Last Scan",
     vulnerabilities: "Vulnerabilities",
     riskLevel: "Risk Level",
+    critical: "Critical",
     high: "High",
     medium: "Medium",
     low: "Low",

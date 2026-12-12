@@ -171,6 +171,19 @@ function SecurityDashboard() {
     return key ? t(key) : decision;
   }
 
+  /** 获取风险等级对应的中文描述（未知取值回退原样，不臆造文案） */
+  function riskLevelLabel(level: string): string {
+    const map: Record<string, string> = {
+      critical: "security.critical",
+      high: "security.high",
+      medium: "security.medium",
+      low: "security.low",
+      none: "security.none",
+    };
+    const key = map[level];
+    return key ? t(key) : level;
+  }
+
   // 2-4：趋势柱状图比例基准（每日事件总数最大值）
   const trendTotals = (status?.trend ?? []).map((d) =>
     Object.values(d.counts).reduce((a, b) => a + b, 0),
@@ -227,7 +240,7 @@ function SecurityDashboard() {
                   <span
                     className={`text-xs px-1.5 py-0.5 rounded ${riskBadgeClass(level)}`}
                   >
-                    {level}
+                    {riskLevelLabel(level)}
                   </span>
                   <span className={`text-sm font-medium ${textPrimary}`}>
                     {count}
@@ -538,7 +551,7 @@ function SecurityDashboard() {
                       <span
                         className={`text-xs px-1.5 py-0.5 rounded ${riskBadgeClass(event.riskLevel)}`}
                       >
-                        {event.riskLevel}
+                        {riskLevelLabel(event.riskLevel)}
                       </span>
                     </td>
                   </tr>

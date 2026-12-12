@@ -547,10 +547,10 @@
       "title": "工具结果失败必须如实归因",
       "statement": "isError / failureKind 必须与正文一致，至少区分 not_found / aborted / permission_denied / env_unavailable / sandbox_denied；禁止「失败标成功」。",
       "sources": ["packages/infra/src/utils/toolContract/ToolResult.ts", "packages/tool-runtime/src/tool-runtime/bash/BashTool.ts"],
-      "tests": ["app/tests/chat/toolFailureKindWiring.test.ts", "app/tests/tools/FileReadTool.test.ts", "app/tests/contract/goldenReadings.test.ts"],
+      "tests": ["app/tests/chat/toolFailureKindWiring.test.ts", "app/tests/tools/FileReadTool.test.ts", "app/tests/contract/goldenReadings.test.ts", "app/tests/contract/toolFailureKindReadout.test.ts"],
       "level": "unit",
-      "status": "partial",
-      "reopenWhen": "新增失败分型，或调整工具结果构造点（createFailureResult 等）时。",
+      "status": "verified",
+      "reopenWhen": "新增失败分型、失败取值细化（如 tool_error 再细分）或新增 kind 时 —— 读数测试 app/tests/contract/toolFailureKindReadout.test.ts 会因「某类注入点归零」变红，须同批补注入点与测试；调整工具结果构造点（createFailureResult 等）时。",
       "specs": [".trae/specs/tool-result-persistence-limit.md"]
     },
     {

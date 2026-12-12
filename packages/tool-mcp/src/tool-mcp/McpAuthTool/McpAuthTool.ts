@@ -174,7 +174,7 @@ export class McpAuthTool extends BaseTool {
 
     if (!feature('MCP_OAUTH')) {
       return {
-        failureKind: 'tool_error',
+        failureKind: 'env_unavailable',
         success: false,
         error:
           'mcp_auth 未启用：MCP OAuth 受 FEATURE_MCP_OAUTH 门控（默认关）。开启后重试。',
@@ -299,7 +299,7 @@ export class McpAuthTool extends BaseTool {
     if (!resolved.ok)
       return {
         success: false,
-        failureKind: 'tool_error',
+        failureKind: 'env_unavailable',
         error: resolved.message,
       };
 
@@ -327,7 +327,7 @@ export class McpAuthTool extends BaseTool {
     if (!resolved.ok)
       return {
         success: false,
-        failureKind: 'tool_error',
+        failureKind: 'env_unavailable',
         error: resolved.message,
       };
 

@@ -300,7 +300,7 @@ export class VideoGenerateTool extends BaseTool {
     const safetyCheck = getImageSafetyFilter().beforeGenerate(params.prompt);
     if (!safetyCheck.passed) {
       return {
-        failureKind: 'tool_error',
+        failureKind: 'safety_blocked',
         success: false,
         error: `内容安全审核未通过: ${safetyCheck.reason}`,
       };

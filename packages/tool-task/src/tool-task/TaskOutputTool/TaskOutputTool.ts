@@ -293,7 +293,7 @@ export class TaskOutputTool extends BaseTool<
             task: null,
           },
           {
-            failureKind: 'tool_error',
+            failureKind: 'not_found',
             success: false,
             error: `No task found with ID: ${task_id}`,
           }

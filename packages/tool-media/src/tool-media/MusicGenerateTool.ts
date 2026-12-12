@@ -220,7 +220,7 @@ export class MusicGenerateTool extends BaseTool {
         requestedProvider: params.provider ?? null,
       });
       return {
-        failureKind: 'tool_error',
+        failureKind: 'env_unavailable',
         success: false,
         error:
           'music_generate 尚未接入音乐生成 provider（OpenAI / Suno / Udio 均无实现）。' +

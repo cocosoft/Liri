@@ -402,7 +402,7 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
       const messages = validation.issues.map((i) => i.message).join('; ');
       if (hasForbidden) {
         return {
-          failureKind: 'tool_error',
+          failureKind: 'safety_blocked',
           success: false,
           error: `[security-rejected] ${messages}`,
           data: {
@@ -434,7 +434,7 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
         scanStatus: validation.scanStatus,
       });
       return {
-        failureKind: 'tool_error',
+        failureKind: 'safety_blocked',
         success: false,
         error: `[security-rejected] deep static scan not completed (scanStatus=${validation.scanStatus}); CODE_RUN_DEEP_SCAN_STRICT requires review`,
         data: {

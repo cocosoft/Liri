@@ -638,7 +638,7 @@ export class PlanTool extends BaseTool<
           });
         }
         return createToolResult(null, {
-          failureKind: 'tool_error',
+          failureKind: 'permission_denied',
           success: false,
           error: `工具 ${tool.name} 被权限拒绝：${auth.reason ?? '不在允许范围内'}`,
           metadata: { reason: 'permission_denied' },
@@ -697,7 +697,7 @@ export class PlanTool extends BaseTool<
           });
         }
         return createToolResult(null, {
-          failureKind: 'tool_error',
+          failureKind: 'permission_denied',
           success: false,
           error: `命令被权限拒绝：${auth.reason ?? '不在允许范围内'}`,
           metadata: { reason: 'permission_denied' },

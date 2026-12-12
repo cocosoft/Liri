@@ -413,7 +413,7 @@ export function checkAstAndAnalyzer(params: {
           status: ToolExecutionStatus.FAILURE,
           executionTime: 0,
           error: correction.message,
-          failureKind: 'tool_error',
+          failureKind: 'safety_blocked',
           newMessages: [
             { role: 'system', content: `Error: ${correction.message}` },
           ],

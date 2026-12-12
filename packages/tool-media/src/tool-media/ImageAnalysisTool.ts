@@ -932,7 +932,7 @@ export class ImageAnalysisTool extends BaseTool {
 
       if (!response) {
         return {
-          failureKind: 'tool_error',
+          failureKind: 'env_unavailable',
           success: false,
           error:
             'L2 similarity analysis is unavailable. Python worker circuit is open.',

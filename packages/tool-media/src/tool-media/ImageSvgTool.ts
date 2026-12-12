@@ -354,7 +354,7 @@ export class ImageSvgTool extends BaseTool<ImageSvgInput, ImageSvgOutput> {
             downloadsDir,
           });
           return {
-            failureKind: 'tool_error',
+            failureKind: 'safety_blocked',
             success: false,
             error: `保存路径必须在 output 或 downloads 目录下，当前路径不在允许范围: ${resolvedPath}`,
           };

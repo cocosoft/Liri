@@ -23,8 +23,8 @@
  * attemptPolicy —— 「一次尝试」的策略契约（L3 阶段的 P1，2026-12-12）
  *
  * **背景**：同一件"尝试"在两条链里各有各的字面量 ——
- *  1. turn 边界（`orchestrator/streamMessageAttempts.ts`）：TTFB 硬超时 / 上下文溢出降级 /
- *     max_tokens 截断重试次数与预算上限；
+ *  1. turn 链（`attempt/stepAttempt.ts`；策略由 `orchestrator/streamMessageAttempts.ts` 解析）：
+ *     TTFB 硬超时 / 上下文溢出降级 / max_tokens 截断重试次数与预算上限；
  *  2. step（`streamingLlm.ts`）：工具轮输出预算（缺省值 / 上限）/ 瞬态错误转非流式重试。
  *
  * 参数散在各自函数体里 ⇒ 读者只能靠读实现回答"这条链允不允许降级""上限是多少"。

@@ -1,7 +1,7 @@
 {
   "$comment": "Liri 架构不变量注册表（机器可读单一事实源）。人读版见同目录 invariants.md。校验门禁见 P1-2（scripts/lint-invariants.ts）。字段：id/title/statement/sources(源码落点)/tests(验证落点)/level(验证级别)/status(verified|partial|gap)/reopenWhen(重开条件)/specs(关联 spec)。",
   "version": 1,
-  "updatedAt": "2026-11-30",
+  "updatedAt": "2026-12-12",
   "levels": ["static", "unit", "integration", "fault-injection", "e2e-security"],
   "statusMeaning": {
     "verified": "有对应验证手段且当前成立",
@@ -594,10 +594,11 @@
     {
       "id": "INV-EC-O6",
       "title": "每次尝试必须可重建（结局归因不得静默）",
-      "statement": "对话类请求的每条 request/start 必须配一条 request/end：outcome 为结构化枚举（success / truncated_retry / truncated_exhausted / budget_degraded_retry / context_degraded_retry / give_up / error / aborted），与判定分支同源；禁止「两次 request/start 之间无任何归因」的静默重试，禁止把被中止记成失败。覆盖 turn 边界尝试 / 工具轮 / TAOR / 非流式（2026-12-12 真机复验 3/3 配对）。**边界（如实）**：compaction 摘要请求仍只有 start + metric/timing（reporter 契约无 outcome），属登记增量。",
+      "statement": "对话类请求的每条 request/start 必须配一条 request/end：outcome 为结构化枚举（success / truncated_retry / truncated_exhausted / budget_degraded_retry / context_degraded_retry / give_up / error / aborted），与判定分支同源；禁止「两次 request/start 之间无任何归因」的静默重试，禁止把被中止记成失败。覆盖 turn 边界尝试 / 工具轮 / TAOR / 非流式（2026-12-12 真机复验 3/3 配对）。turn 边界尝试的收口点为 step 原语单一收口（`attempt/stepAttempt.ts#settleAttempt`，L3 P3 下移）；首块前中止（TTFB 等待块在 chunk 泵 try 之外）按 isAbortReason 判为 aborted（L3 P4）。**边界（如实）**：compaction 摘要请求仍只有 start + metric/timing（reporter 契约无 outcome），属登记增量。",
       "sources": [
         "packages/service/src/session/types/eventPayloads.ts",
         "app/src/chat/services/requestBoundary.ts",
+        "app/src/chat/attempt/stepAttempt.ts",
         "app/src/chat/orchestrator/streamMessageAttempts.ts",
         "app/src/chat/orchestrator/streamMessageFinalize.ts",
         "app/src/chat/orchestrator/streamMessageRetryDecision.ts"
@@ -608,7 +609,7 @@
       ],
       "level": "integration",
       "status": "verified",
-      "reopenWhen": "修改尝试循环的出口（continue / break）、planRetryStep 的 kind 判据、request/end 载荷或 outcome 取值域、任一 startRequest 写入点时；compaction 摘要补 outcome 时；实现 turn/step 合一（本契约由 step 的单一事件承接）时。",
+      "reopenWhen": "修改 step 原语（app/src/chat/attempt/stepAttempt.ts）的尝试出口（continue / break / settleAttempt 单点）、runStreamAttemptsTracked 的中止判据（isAbortReason）、planRetryStep 的 kind 判据、request/end 载荷或 outcome 取值域、任一 startRequest 写入点时；compaction 摘要补 outcome 时；实现 turn/step 合一（本契约由 step 的单一事件承接）时。",
       "specs": [".trae/specs/request-boundary-events.md"]
     }
   ]

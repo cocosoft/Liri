@@ -1,10 +1,10 @@
 /**
  * streamMessageChunkPump —— 流式 chunk 泵的**逐帧处理**（S4 切分第 2 片，2026-12-12）
  *
- * **来源**：`streamMessageAttempts.runStreamAttempts` 的 `while (!result.done)` 循环体分支
+ * **来源**：`attempt/stepAttempt.runStepAttempt` 的 `while (!result.done)` 循环体分支
  * （正文擦洗 / chunk 级护栏 / 入缓冲与批量 flush / `yield`；thinking 防抖合并）与流尾收口
- * （残留擦洗 → 入缓冲 → flush → `yield` 残留）。**泵循环本身仍留在
- * `streamMessageAttempts`** —— 它是 turn 边界的两条结构循环之一
+ * （残留擦洗 → 入缓冲 → flush → `yield` 残留）。**泵循环本身仍留在 step 层**
+ * （`attempt/stepAttempt.ts`；L3 P3 起尝试体与泵同属该层）
  * （`tests/chat/loopKernelLayering.test.ts` 棘轮）。
  *
  * **拆分手法**：跨帧可变状态收进 `ChunkPumpState`（**原地回写**，不逐帧传值），

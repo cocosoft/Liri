@@ -23,7 +23,7 @@
  * stepRequest —— 「组装请求 → 流式 → 判 tool_calls」的**单一 step 原语**（L3，2026-12-12）
  *
  * **背景**：同一件事实在两条链里各写一遍 ——
- *  1. 外层 turn 尝试循环（`orchestrator/streamMessageAttempts.ts`）：TTFB 心跳 / 上下文降级 /
+ *  1. 外层 turn 尝试循环（`attempt/stepAttempt.ts`）：TTFB 心跳 / 上下文降级 /
  *     max_tokens 截断续写等**重试策略**；
  *  2. 工具循环推理轮（`streamingLlm.ts`）：工具轮输出预算（`max_output_tokens` 与聊天级取大、
  *     截断续接放大）等**预算策略**。

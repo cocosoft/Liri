@@ -94,9 +94,12 @@
 > `partial` 13 条 —— C1 / C2 / C4 / A1 / A2 / A3 / A4 / A5 / B1 / B2 / B3 / O2 / O4；
 > `verified` 6 条 —— C3 / B4 / O1 / O3 / O5 / **O6**。
 > 口径：以 `invariant-registry.json` 为准（本段只做人读摘要；EC 19 条 = partial 13 + verified 6）。
-> O6（2026-12-12 升 verified）：四处 `startRequest` 写入点均落 `request/end`（turn 边界 `settleAttempt` /
+> O6（2026-12-12 升 verified）：四处 `startRequest` 写入点均落 `request/end`（turn 侧
+> `settleAttempt` 单点 —— L3 P3 起位于 step 原语 `app/src/chat/attempt/stepAttempt.ts` /
 > 工具轮 `_settleRound` / TAOR / 非流式）；真机三场景 3/3 配对（正常流式、非流式、中止 +
-> 中止后的 TAOR/PDCA 两轮，中止归 `aborted` 未误标 error）。**唯一边界**：compaction 摘要请求
+> 中止后的 TAOR/PDCA 两轮，中止归 `aborted` 未误标 error）。L3 P4 修：首块前中止的异常从
+> TTFB 等待块（chunk 泵 `try` 之外）穿透，`runStreamAttemptsTracked` 按 `isAbortReason`
+> 判非中止才置 `threw` ⇒ 补写仍为 `aborted`（`INV-EC-O2`）。**唯一边界**：compaction 摘要请求
 > 仍只有 start + `metric/timing`（reporter 契约无 outcome），已在 Spec v0.3 §3.5 登记。
 > 读数注意：中止后 TAOR 轮的 end 可能晚到数秒（未绑定中止信号），须等在飞请求落地再判"未配对"。
 > O6 早期排查记录（2026-12-12，已收口）：首轮真机复验时曾观察到 **非 turn 边界** 的

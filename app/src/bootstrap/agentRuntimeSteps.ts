@@ -143,4 +143,32 @@ export async function initializeAgentRuntime(
       logger.info('计划重启续接扫描完成', { ...report });
     }
   });
+
+  // A1 临时对话（2026-12-12）：临时会话的**生命周期收口**。
+  // 临时会话只被「可见性」过滤（lite 列表 / FTS / 记忆），本身照常落盘；历史列表看不到
+  // ⇒ UI 无删除入口，运行期也没有定时剪枝（`SessionPruner` 只挂在手动路径）⇒ 被放弃的
+  // 临时会话连同其 Inbox 审批项 / 检查点会永久滞留。此处清扫「非当前 + 超 TTL」的临时会话，
+  // 删除走 `CoreAPI.deleteSession` ⇒ `ChatManager` 级联（审批项 / 检查点 / 工具作用域）。
+  // 放在恢复与续接扫描**之后**：先让恢复看到完整会话集，再回收陈旧临时会话。
+  await run('TemporarySessionSweep', async () => {
+    const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl');
+    const { sweepStaleTemporarySessions } =
+      await import('@modules/chat/manager/temporarySessionSweep');
+    const coreAPI = getCoreAPI();
+    await coreAPI.ensureSessionsLoaded();
+    // ⚠️ 必须列**持久层**（`includeTemporary: true`）：临时会话不在内存会话表里
+    //（`loadSessionsFromGateway` 走默认 `listSessions()` ⇒ 排除临时会话），而
+    // `coreAPI.listSessions()` 是内存投影（仅返回已加载会话）⇒ 用它一个都扫不到，
+    // 正好漏掉本函数要清的那些"重启后已不在内存"的临时会话。
+    const persisted = await coreAPI
+      .getChatManager()
+      .getSessionGateway()
+      .listSessions({ includeTemporary: true });
+    const current = await coreAPI.getCurrentSession();
+    await sweepStaleTemporarySessions({
+      listSessions: async () => persisted,
+      getCurrentSessionId: () => current?.id,
+      deleteSession: (sessionId) => coreAPI.deleteSession(sessionId),
+    });
+  });
 }

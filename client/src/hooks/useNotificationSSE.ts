@@ -29,6 +29,7 @@ import { useSleepNoticeStore } from "../stores/sleepNoticeStore";
 import { useEstopStore } from "../stores/estopStore";
 import { useResourceGovernorStore } from "../stores/resourceGovernorStore";
 import { useOutputGuardStore } from "../stores/outputGuardStore";
+import { usePendingApprovalsStore } from "../stores/pendingApprovalsStore";
 
 /**
  * P1（2026-11-04）：`session:meta_updated` 广播 → 单条会话重取并合并进列表。
@@ -108,10 +109,16 @@ export function useNotificationSSE() {
     };
 
     // P1-1: Inbox 决策事件 → 若属当前会话则实时刷新（决策卡片流式出现）
-    const onInboxNew = (data: unknown): void =>
+    // 2026-12-12：同时刷新「全局待审批」角标/列表 —— HTTP 直调等非聊天回合的卡
+    // 只在这里可见，否则要等用户手动打开面板才知道有新的待审批。
+    const onInboxNew = (data: unknown): void => {
       refreshSessionIfActive((data as { sessionId?: string }).sessionId);
-    const onInboxUpdate = (data: unknown): void =>
+      void usePendingApprovalsStore.getState().load({ silent: true });
+    };
+    const onInboxUpdate = (data: unknown): void => {
       refreshSessionIfActive((data as { sessionId?: string }).sessionId);
+      void usePendingApprovalsStore.getState().load({ silent: true });
+    };
 
     // 阶段 A（遗留项 2）：系统续跑完成后端广播 → 命中当前打开会话则重拉消息
     const onSessionContinued = (data: unknown): void =>
@@ -180,6 +187,7 @@ export function useNotificationSSE() {
     const onConnectionOpen = (): void => {
       void syncLatest();
       loadCounts();
+      void usePendingApprovalsStore.getState().load({ silent: true });
     };
 
     sseService.on("notification:new", onNew);

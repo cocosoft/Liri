@@ -987,6 +987,21 @@ const enWorkspace = {
     footerHint:
       "The latest 1000 notifications are kept; read ones are archived after 30 days",
   },
+  pendingApprovals: {
+    title: "Pending approvals",
+    entry: "Pending approvals",
+    entryHint:
+      "Review and resolve every pending approval (including cards created by direct HTTP/API calls)",
+    count: "{{count}} total",
+    hint: "Approving lets the backend resume that session; denying skips execution. Approvals created outside a chat turn (e.g. direct HTTP/API calls) are handled here too.",
+    sourceSession: "Session",
+    refresh: "Refresh",
+    refreshing: "Refreshing…",
+    empty: "No pending approvals",
+    loadFailed: "Failed to load, please retry later",
+    retry: "Retry",
+    processing: "Processing…",
+  },
   header: {
     productZh: "Linglong Bird",
     notifications: "Notifications",
@@ -1640,8 +1655,7 @@ const enWorkspace = {
     pdcaStartCancel: "Cancel",
     pdcaStarting: "Starting…",
     pdcaStartFailed: "Failed to start orchestration",
-    pdcaUnknownState:
-      "Unable to confirm orchestration state. Please retry.",
+    pdcaUnknownState: "Unable to confirm orchestration state. Please retry.",
     pdcaStreamingBlocked:
       "This session is generating. Try again when it finishes.",
     pdcaSessionUnavailable:

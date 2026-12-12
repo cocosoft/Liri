@@ -1,0 +1,231 @@
+/**
+ * PendingApprovalsPanel — 全局待审批面板（2026-12-12）
+ *
+ * 入口在 `Header`（盾牌图标 + 角标），数据来自 `usePendingApprovalsStore`
+ * （`GET /v1/inbox`，不带 sessionId）。
+ *
+ * 为什么需要：聊天内的审批卡只挂在对应会话的消息流里（`InboxBlock`）。HTTP/API
+ * 直调（`POST /v1/tools/:name/execute`）等**不属于任何聊天回合**的调用触发的卡
+ * 在 UI 上原本完全没有入口 ⇒ 这里提供统一的查看与就地批准/拒绝。
+ */
+
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { usePendingApprovalsStore } from "../../stores/pendingApprovalsStore";
+import {
+  inboxReplyNotAppliedReason,
+  isInboxReplyApplied,
+} from "../ChatArea/inboxReplyResult";
+import { currentLocale } from "../../utils/format";
+
+function formatCreatedAt(ts?: number): string {
+  if (typeof ts !== "number" || !Number.isFinite(ts)) return "";
+  return new Date(ts).toLocaleString(currentLocale());
+}
+
+export default function PendingApprovalsPanel() {
+  const { t } = useTranslation();
+  const panelOpen = usePendingApprovalsStore((s) => s.panelOpen);
+  const closePanel = usePendingApprovalsStore((s) => s.closePanel);
+  const items = usePendingApprovalsStore((s) => s.items);
+  const total = usePendingApprovalsStore((s) => s.total);
+  const loading = usePendingApprovalsStore((s) => s.loading);
+  const loadFailed = usePendingApprovalsStore((s) => s.loadFailed);
+  const load = usePendingApprovalsStore((s) => s.load);
+  const reply = usePendingApprovalsStore((s) => s.reply);
+  /** 正在处理的那一条（避免并发点击同一张卡） */
+  const [replyingId, setReplyingId] = useState<string | null>(null);
+  /** 单卡失败原因（就地内联：位置本身说明"哪一张卡没处理成功"） */
+  const [failed, setFailed] = useState<{ id: string; message: string } | null>(
+    null,
+  );
+
+  // ESC 关闭（与 NotificationPanel 同口径）
+  useEffect(() => {
+    if (!panelOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closePanel();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [panelOpen, closePanel]);
+
+  if (!panelOpen) return null;
+
+  const handleReply = async (id: string, value: string) => {
+    if (replyingId) return;
+    setReplyingId(id);
+    setFailed(null);
+    try {
+      const res = await reply(id, value);
+      if (!res.ok) {
+        setFailed({ id, message: res.error?.message || t("common.failed") });
+        return;
+      }
+      if (!isInboxReplyApplied(res.data)) {
+        // HTTP 200 也可能没生效（过期/已处理）——就地如实告知，不显示成功
+        setFailed({
+          id,
+          message: inboxReplyNotAppliedReason(res.data) || t("common.failed"),
+        });
+        return;
+      }
+      // 生效 ⇒ 与服务端对齐（该卡已不再是 pending）
+      await load({ silent: true });
+    } finally {
+      setReplyingId(null);
+    }
+  };
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 bg-black/30 z-40 transition-opacity"
+        onClick={closePanel}
+      />
+
+      <div
+        className="fixed right-0 top-0 bottom-0 w-[440px] max-w-[100vw] bg-white dark:bg-gray-900 shadow-2xl z-50 flex flex-col"
+        style={{ animation: "slideIn 300ms cubic-bezier(0.16,1,0.3,1)" }}
+      >
+        {/* 头部 */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-800">
+          <div className="flex items-baseline gap-2 min-w-0">
+            <h2 className="text-base font-semibold text-gray-800 dark:text-gray-200">
+              {t("pendingApprovals.title")}
+            </h2>
+            {total > 0 && (
+              <span className="text-xs text-gray-500 dark:text-gray-400">
+                {t("pendingApprovals.count", { count: total })}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => void load()}
+              disabled={loading}
+              className="text-xs text-blue-500 hover:text-blue-600 disabled:opacity-40 font-medium px-2 py-1"
+            >
+              {loading
+                ? t("pendingApprovals.refreshing")
+                : t("pendingApprovals.refresh")}
+            </button>
+            <button
+              onClick={closePanel}
+              className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-1"
+              aria-label={t("common.close")}
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M18 6L6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        {/* 说明：这也是 API 直调等非聊天回合审批卡的唯一入口 */}
+        <p className="px-4 py-2 text-xs text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-800">
+          {t("pendingApprovals.hint")}
+        </p>
+
+        {/* 列表 */}
+        <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2">
+          {loadFailed && (
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-xs">
+              <span>{t("pendingApprovals.loadFailed")}</span>
+              <button
+                onClick={() => void load()}
+                className="font-medium underline"
+              >
+                {t("pendingApprovals.retry")}
+              </button>
+            </div>
+          )}
+
+          {!loading && !loadFailed && items.length === 0 && (
+            <div className="flex flex-col items-center justify-center py-16 text-gray-400 dark:text-gray-500">
+              <p className="text-sm">{t("pendingApprovals.empty")}</p>
+            </div>
+          )}
+
+          {items.map((item) => {
+            const busy = replyingId === item.id;
+            return (
+              <div
+                key={item.id}
+                className="p-3.5 rounded-lg bg-white dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="text-sm font-medium text-gray-800 dark:text-gray-200 min-w-0 break-words">
+                    {item.title}
+                  </div>
+                  {item.toolName && (
+                    <span className="shrink-0 text-[11px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300 font-mono">
+                      {item.toolName}
+                    </span>
+                  )}
+                </div>
+
+                {item.message && (
+                  <p className="mt-1 text-xs text-gray-600 dark:text-gray-400 whitespace-pre-wrap break-words line-clamp-3">
+                    {item.message}
+                  </p>
+                )}
+
+                <div className="mt-2 flex items-center gap-2 text-[11px] text-gray-400 dark:text-gray-500">
+                  {item.sessionId && (
+                    <span className="font-mono truncate">
+                      {t("pendingApprovals.sourceSession")}: {item.sessionId}
+                    </span>
+                  )}
+                  <span className="shrink-0 ml-auto">
+                    {formatCreatedAt(item.createdAt)}
+                  </span>
+                </div>
+
+                <div className="mt-2.5 flex items-center gap-2">
+                  <button
+                    onClick={() => void handleReply(item.id, "approve")}
+                    disabled={busy || replyingId !== null}
+                    className="px-3 py-1.5 rounded-md text-xs font-medium text-white bg-green-500 hover:bg-green-600 disabled:opacity-50"
+                  >
+                    {busy
+                      ? t("pendingApprovals.processing")
+                      : t("chat.inboxReplyApprove")}
+                  </button>
+                  <button
+                    onClick={() => void handleReply(item.id, "deny")}
+                    disabled={busy || replyingId !== null}
+                    className="px-3 py-1.5 rounded-md text-xs font-medium text-white bg-red-500 hover:bg-red-600 disabled:opacity-50"
+                  >
+                    {busy
+                      ? t("pendingApprovals.processing")
+                      : t("chat.inboxReplyReject")}
+                  </button>
+                </div>
+
+                {failed?.id === item.id && (
+                  <p className="mt-2 text-xs text-red-600 dark:text-red-400 break-words">
+                    {failed.message}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+
+          {loading && (
+            <div className="flex justify-center py-4">
+              <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

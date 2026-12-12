@@ -9,7 +9,8 @@
  * 而不是静默改变重试姿态。
  *
  * 分类器（全部直接 import 真实实现，不 mock）：
- *  1. `categorizeAPIError`（`@openliri/infra/utils/withRetry`）—— LLM 请求侧重试判据；
+ *  1. `categorizeAPIError`（`@openliri/infra/utils/withRetry`）—— LLM 请求侧重试判据，
+ *     **同时是 `isRetryableError` 的唯一判据源**（后者只做委托，2026-12-13 收敛）；
  *  2. `classifyOutboundError`（`@modules/channels/routing/channelErrorClass`）—— 通道出站重试安全性；
  *  3. `classifyRouterError`（同文件）—— 入站路由异常遥测分类（**不参与控制流**，故 `retryable` 记 `null`）。
  *
@@ -32,6 +33,7 @@ import {
 } from '@modules/channels/routing/channelErrorClass';
 import {
   categorizeAPIError,
+  isRetryableError,
   RetryableErrorType,
 } from '@openliri/infra/utils/withRetry';
 import {
@@ -74,7 +76,7 @@ interface SnapshotTable {
 /** 每个分类器的判据来源 —— 说明为何某些 fixture 只对某一侧"有效" */
 const APPLICABILITY: Record<ClassifierId, string> = {
   categorizeAPIError:
-    '读 status 与 message；唯一能识别 HTTP 状态类错误的分类器（LLM 请求侧）',
+    '读 status / code / message；唯一能识别 HTTP 状态类错误的分类器（LLM 请求侧，亦为 isRetryableError 的判据源）',
   classifyOutboundError:
     '读 code 与 name；HTTP 状态类 fixture 无 code ⇒ 归入 unknown（保留可重试）',
   classifyRouterError:
@@ -105,9 +107,9 @@ function namedError(name: string, message: string): Error {
 }
 
 /**
- * 10 个 fixture：全部是构造出来的**真实 Error 对象**（带 `status` / `code` / `name`），
+ * 16 个 fixture：全部是构造出来的**真实 Error 对象**（带 `status` / `code` / `name`），
  * 不是透传的假数据。消息文本与真实运行时（Node/Undici、fetch、HTTP 客户端）一致，
- * 因为 `categorizeAPIError` 的判据之一就是 message 子串。
+ * 因为 `categorizeAPIError` 的 message 分支仍是第三方只给文案时的兜底判据。
  */
 const FIXTURES: readonly Fixture[] = [
   {
@@ -124,6 +126,22 @@ const FIXTURES: readonly Fixture[] = [
     build: () => httpStatusError(503, '503 Service Unavailable'),
   },
   {
+    input: 'status=502',
+    build: () => httpStatusError(502, '502 Bad Gateway'),
+  },
+  {
+    input: 'status=504',
+    build: () => httpStatusError(504, '504 Gateway Timeout'),
+  },
+  {
+    input: 'status=408',
+    build: () => httpStatusError(408, '408 Request Timeout'),
+  },
+  {
+    input: 'status=400',
+    build: () => httpStatusError(400, '400 Bad Request'),
+  },
+  {
     input: 'code=ECONNRESET',
     build: () => codedError('ECONNRESET', 'ECONNRESET: socket hang up'),
   },
@@ -132,17 +150,24 @@ const FIXTURES: readonly Fixture[] = [
     build: () => codedError('EPIPE', 'EPIPE: broken pipe'),
   },
   {
-    // 超时错误的真实形态：`categorizeAPIError` **不读 code**，只认 message 子串
-    // （`timeout` / `timed out`）⇒ 这里取 HTTP 客户端超时的真实文案形态，
-    // 否则裸 `connect ETIMEDOUT …` 会落到 UNKNOWN（见下方「实现事实」用例）。
     input: 'code=ETIMEDOUT',
     build: () =>
       codedError('ETIMEDOUT', 'timeout of 5000ms exceeded (ETIMEDOUT)'),
   },
   {
+    // 裸 Node 文案：收敛前 `categorizeAPIError` 只认 message 字样 ⇒ 这里曾落到 UNKNOWN；
+    // 现按 `code` 结构化识别为 TIMEOUT，与 `isRetryableError` 一致。
+    input: 'code=ETIMEDOUT(bare)',
+    build: () => codedError('ETIMEDOUT', 'connect ETIMEDOUT 10.0.0.1:443'),
+  },
+  {
     input: 'code=ECONNREFUSED',
     build: () =>
       codedError('ECONNREFUSED', 'connect ECONNREFUSED 127.0.0.1:443'),
+  },
+  {
+    input: 'code=EAI_AGAIN',
+    build: () => codedError('EAI_AGAIN', 'getaddrinfo EAI_AGAIN api.example'),
   },
   {
     input: 'name=AbortError',
@@ -228,10 +253,10 @@ function fixtureByInput(input: string): Fixture {
 }
 
 describe('错误可重试性分类器表征快照', () => {
-  it('表结构：10 个 fixture × 3 个分类器 = 30 行，两次构建逐字一致（无时间戳）', () => {
+  it('表结构：16 个 fixture × 3 个分类器 = 48 行，两次构建逐字一致（无时间戳）', () => {
     const table = buildTable();
 
-    expect(FIXTURES).toHaveLength(10);
+    expect(FIXTURES).toHaveLength(16);
     expect(table.rows).toHaveLength(FIXTURES.length * CLASSIFIER_IDS.length);
 
     const keys = table.rows.map((row) => `${row.input}|${row.classifier}`);
@@ -322,23 +347,71 @@ describe('已裁定的场景性分歧（通道侧不重试 / LLM 侧重试）', 
 });
 
 /**
- * 实现事实（客观记录，不判定对错）：`categorizeAPIError` **不读 `code`**，超时只靠 message 子串
- * （`timeout` / `timed out`）识别。故同一个 `ETIMEDOUT` 码，文案不同则结论不同 ——
- * 裸 `connect ETIMEDOUT …` 会落到 `UNKNOWN`（不可重试），与 `DEFAULT_RETRY_CONFIG.retryableErrors`
- * （含 `ETIMEDOUT`，但那是 `isRetryableError` 的判据，不是本分类器的）不一致。
+ * 收敛不变量（2026-12-13）：`isRetryableError` 不再自带判据，**委托** `categorizeAPIError`。
+ * 对「带结构化信号」的错误（`status` / `code`），两侧结论必须完全一致 ——
+ * 这是 R48-001「同一语义只允许一个定义点」在重试语义上的可执行读数。
+ *
+ * 唯一允许的偏离来源是 `RetryConfig` 的调用方增量白名单（`RetryableError` 实例除外）：
+ * 默认白名单已是统一分类器的子集，故默认配置下无偏离。
  */
-describe('实现事实：LLM 侧超时判据只看 message', () => {
-  it('裸 connect ETIMEDOUT 在通道侧仍是 ambiguous，在 LLM 侧落到 UNKNOWN（记录事实）', () => {
-    const bareTimeout = codedError(
-      'ETIMEDOUT',
-      'connect ETIMEDOUT 10.0.0.1:443'
-    );
+describe('收敛不变量：isRetryableError 与 categorizeAPIError 同源', () => {
+  const STRUCTURED_INPUTS = [
+    'status=429',
+    'status=529',
+    'status=500',
+    'status=503',
+    'status=502',
+    'status=504',
+    'status=408',
+    'status=400',
+    'code=ECONNRESET',
+    'code=EPIPE',
+    'code=ETIMEDOUT',
+    'code=ETIMEDOUT(bare)',
+    'code=ECONNREFUSED',
+    'code=EAI_AGAIN',
+  ] as const;
 
-    expect(classifyOutboundError(bareTimeout)).toMatchObject({
-      kind: 'ambiguous',
-      retryable: false,
+  for (const input of STRUCTURED_INPUTS) {
+    it(`结构化信号下两侧结论一致：${input}`, () => {
+      const err = fixtureByInput(input).build();
+      expect(isRetryableError(err)).toBe(categorizeAPIError(err).retryable);
     });
+  }
+
+  it('裸 connect ETIMEDOUT（收敛前 LLM 侧落 UNKNOWN）⇒ 现按 code 判 TIMEOUT 且可重试', () => {
+    const bareTimeout = fixtureByInput('code=ETIMEDOUT(bare)').build();
+
     expect(categorizeAPIError(bareTimeout)).toMatchObject({
+      type: RetryableErrorType.TIMEOUT,
+      retryable: true,
+    });
+    expect(isRetryableError(bareTimeout)).toBe(true);
+  });
+
+  it('502 / 504 / 408 收敛前 LLM 侧不可重试 ⇒ 现按并集判为可重试（只增不减）', () => {
+    expect(
+      categorizeAPIError(httpStatusError(502, '502 Bad Gateway'))
+    ).toMatchObject({
+      type: RetryableErrorType.SERVICE_UNAVAILABLE,
+      retryable: true,
+    });
+    expect(
+      categorizeAPIError(httpStatusError(504, '504 Gateway Timeout'))
+    ).toMatchObject({
+      type: RetryableErrorType.SERVICE_UNAVAILABLE,
+      retryable: true,
+    });
+    expect(
+      categorizeAPIError(httpStatusError(408, '408 Request Timeout'))
+    ).toMatchObject({
+      type: RetryableErrorType.TIMEOUT,
+      retryable: true,
+    });
+    // 4xx（除 408 / 429）仍不可重试
+    expect(
+      categorizeAPIError(httpStatusError(400, '400 Bad Request'))
+    ).toMatchObject({
       type: RetryableErrorType.UNKNOWN,
       retryable: false,
     });
@@ -353,7 +426,9 @@ const CHANNEL_AXIS_DIVERGENCE: readonly string[] = [
   'code=ECONNRESET 出站=ambiguous 入站=network',
   'code=EPIPE 出站=ambiguous 入站=network',
   'code=ETIMEDOUT 出站=ambiguous 入站=timeout',
+  'code=ETIMEDOUT(bare) 出站=ambiguous 入站=timeout',
   'code=ECONNREFUSED 出站=pre_send 入站=network',
+  'code=EAI_AGAIN 出站=pre_send 入站=network',
   'name=AbortError 出站=ambiguous 入站=aborted',
 ];
 

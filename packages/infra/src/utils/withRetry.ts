@@ -77,20 +77,36 @@ export class RetryableError extends AppError {
   }
 }
 
+/**
+ * 是否可重试。
+ *
+ * **语义判据唯一事实源 = `categorizeAPIError()`**（同一语义只允许一个定义点，见 R48-001）。
+ * 本函数只负责两件事：
+ *  1. `RetryableError`：调用方已显式声明「这次失败值得重走」⇒ 直接放行；
+ *  2. `config` 里的 `retryableStatusCodes` / `retryableErrors`：**调用方增量白名单**
+ *     （默认值已被统一分类器覆盖，无自定义调用方；保留字段以维持公开接口与放宽能力）。
+ *
+ * 2026-12-13 收敛前两侧判据各自实现，差异为 `status=502/504/408`（本函数可重试、
+ * 分类器不可重试）与裸 `ETIMEDOUT` 文案（本函数可重试、分类器落 `UNKNOWN`）；
+ * 现统一按**并集**判定（只增不减），由 `tests/contract/retryClassificationSnapshot.test.ts` 钉住。
+ */
 export function isRetryableError(
   error: unknown,
   config: Partial<RetryConfig> = {}
 ): boolean {
-  const fullConfig = { ...DEFAULT_RETRY_CONFIG, ...config };
-
   if (error instanceof RetryableError) {
     return true;
   }
 
+  const fullConfig = { ...DEFAULT_RETRY_CONFIG, ...config };
   const err = error as Record<string, unknown>;
 
   if (typeof err.status === 'number') {
-    return fullConfig.retryableStatusCodes.includes(err.status);
+    if (fullConfig.retryableStatusCodes.includes(err.status)) {
+      return true;
+    }
+    // 白名单未命中：状态码是更强的结构化信号，交给统一分类器（4xx ⇒ 不可重试）
+    return categorizeAPIError(error).retryable;
   }
 
   const errorMessage = typeof err.message === 'string' ? err.message : '';
@@ -100,7 +116,7 @@ export function isRetryableError(
     }
   }
 
-  return false;
+  return categorizeAPIError(error).retryable;
 }
 
 export async function withRetry<T>(
@@ -342,19 +358,25 @@ export function categorizeAPIError(error: unknown): APIErrorClassification {
     };
   }
 
-  // 其他连接错误
+  // 其他连接错误（结构化 code 优先；message 兜底）
   if (
     code === 'ECONNREFUSED' ||
     code === 'ENOTFOUND' ||
+    code === 'EAI_AGAIN' ||
+    code === 'ENETUNREACH' ||
     msg.includes('econnrefused') ||
     msg.includes('enotfound') ||
+    msg.includes('eai_again') ||
+    msg.includes('enetunreach') ||
     // 第三方 SDK 只给文案、无结构化字段 ⇒ 保留但收窄为完整短语：
     // 原 `includes('connection')` / `includes('network')` 过宽（「connection timeout」
     // 「network quota exceeded」等非连接错误会被误判为可重试）。
     msg.includes('connection reset') ||
     msg.includes('connection refused') ||
     msg.includes('connection failed') ||
-    msg.includes('network error')
+    msg.includes('network error') ||
+    msg.includes('socket hang up') ||
+    msg.includes('failed to fetch')
   ) {
     return {
       type: RetryableErrorType.CONNECTION_ERROR,
@@ -362,29 +384,8 @@ export function categorizeAPIError(error: unknown): APIErrorClassification {
     };
   }
 
-  // 超时
-  if (msg.includes('timeout') || msg.includes('timed out')) {
-    return {
-      type: RetryableErrorType.TIMEOUT,
-      retryable: true,
-    };
-  }
-
-  // 结构化网络类：`AppError` 的 category 直接给出连接类归因，不再依赖文案字样。
-  // 置于「超时」之后 —— 文案已明确指向超时的 AppError（如 `ApiTimeoutError('Request timed out')`）
-  // 仍归 TIMEOUT；自带 HTTP 状态的错误交给下方状态分支（状态是更具体的结构化信号）。
-  if (
-    !hasHttpStatus &&
-    error instanceof AppError &&
-    error.category === ErrorCategory.NETWORK
-  ) {
-    return {
-      type: RetryableErrorType.CONNECTION_ERROR,
-      retryable: true,
-    };
-  }
-
-  // 服务器内部错误
+  // 结构化状态码优先于文案（CS02）：HTTP 语义由状态码决定 ——
+  // 否则 504「504 Gateway Timeout」会因文案含 `timeout` 被判成 TIMEOUT（状态才是更强信号）。
   if (statusCode === 500) {
     return {
       type: RetryableErrorType.INTERNAL_SERVER_ERROR,
@@ -393,12 +394,39 @@ export function categorizeAPIError(error: unknown): APIErrorClassification {
     };
   }
 
-  // 服务不可用
-  if (statusCode === 503) {
+  // 服务不可用（503）与上游网关错误（502 网关错误 / 504 网关超时）
+  if (statusCode === 502 || statusCode === 503 || statusCode === 504) {
     return {
       type: RetryableErrorType.SERVICE_UNAVAILABLE,
       retryable: true,
       retryAfterMs: 3000,
+    };
+  }
+
+  // 超时（结构化 code / 状态码 408 优先；message 只作第三方文案兜底）
+  if (
+    code === 'ETIMEDOUT' ||
+    statusCode === 408 ||
+    msg.includes('timeout') ||
+    msg.includes('timed out')
+  ) {
+    return {
+      type: RetryableErrorType.TIMEOUT,
+      retryable: true,
+    };
+  }
+
+  // 结构化网络类：`AppError` 的 category 直接给出连接类归因，不再依赖文案字样。
+  // 置于「超时」之后 —— 文案已明确指向超时的 AppError（如 `ApiTimeoutError('Request timed out')`）
+  // 仍归 TIMEOUT；自带 HTTP 状态的错误已在上面按状态码判定（状态是更具体的结构化信号）。
+  if (
+    !hasHttpStatus &&
+    error instanceof AppError &&
+    error.category === ErrorCategory.NETWORK
+  ) {
+    return {
+      type: RetryableErrorType.CONNECTION_ERROR,
+      retryable: true,
     };
   }
 

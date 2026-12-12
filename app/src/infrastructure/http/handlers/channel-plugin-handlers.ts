@@ -20,7 +20,7 @@
 // SOFTWARE.
 
 import type http from 'http';
-import { sendError, readRequestBody } from './handler-utils';
+import { sendApiError, sendError, readRequestBody } from './handler-utils';
 // C1（2026-09-30 D-92）：插件管理改经服务层端口（消除 service → app 跨层引用）
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 
@@ -65,10 +65,12 @@ export async function handleInstallChannelPlugin(
     const packageName = parsed.package as string | undefined;
 
     if (!packageName || typeof packageName !== 'string') {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: '"package" field is required' } })
-      );
+      // 2026-12-12（P2 收尾）：走唯一构造点（canonical 信封要求 `code` 必填）
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '"package" field is required',
+      });
       return;
     }
 
@@ -87,13 +89,19 @@ export async function handleInstallChannelPlugin(
         })
       );
     } else {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          success: false,
-          error: result.error || 'Install failed',
-        })
-      );
+      // 2026-12-12（P2 收尾）：5xx 走唯一构造点；`success:false` 由 HTTP 状态码表达，
+      // 业务位（name/version/path）移入 details（客户端在该分支只读 `success`，从不读它们）。
+      sendApiError(res, {
+        status: 500,
+        code: 'plugin_install_failed',
+        message: result.error || '插件安装失败',
+        details: {
+          package: packageName,
+          ...(result.name ? { name: result.name } : {}),
+          ...(result.version ? { version: result.version } : {}),
+          ...(result.path ? { path: result.path } : {}),
+        },
+      });
     }
   } catch (err) {
     sendError(res, err);

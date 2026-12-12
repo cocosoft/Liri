@@ -292,12 +292,13 @@ export async function handleToggleChannel(
           droppedByBuild: isChannelDroppedByBuild(channelId),
           known: getChannelCatalogEntry(channelId) !== undefined,
         });
-        res.writeHead(failure.status, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            error: { code: failure.code, message: failure.message },
-          })
-        );
+        sendApiError(res, {
+          status: failure.status,
+          // 机器码沿用 `describeChannelToggleFailure` 的既有取值（不在本批改契约值，只收敛信封）
+          code: failure.code,
+          message: failure.message,
+          details: { id: channelId },
+        });
         return;
       }
     }
@@ -310,18 +311,14 @@ export async function handleToggleChannel(
         // #21：连接失败必须把落盘的 enabled **回滚**，否则 DB 停在 enabled=1、
         // 运行时却是断开态 ⇒ UI 与真实状态长期不一致（实测正是这种"静默无效"）。
         channelRegistry.updateConfig(channelId, { enabled: false });
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            success: false,
-            id: channelId,
-            enabled: false,
-            error: {
-              code: 'CHANNEL_CONNECT_FAILED',
-              message: `通道 ${channelId} 连接失败，已回滚为禁用；请检查配置后重试`,
-            },
-          })
-        );
+        // 2026-12-12（P2 收尾）：5xx 也走唯一构造点 ⇒ 进统一形态；业务位（id/enabled）
+        // 移入 details（客户端走 `httpLegacy` 抛错分支，从不读这两个字段）。
+        sendApiError(res, {
+          status: 502,
+          code: 'channel_connect_failed',
+          message: `通道 ${channelId} 连接失败，已回滚为禁用；请检查配置后重试`,
+          details: { id: channelId, enabled: false },
+        });
         return;
       }
     } else {

@@ -34,7 +34,7 @@ import {
 } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import { resolveLlamaModelsDir } from '@openliri/infra/environment';
-import { sendError, readRequestBody } from './handler-utils';
+import { sendApiError, sendError, readRequestBody } from './handler-utils';
 import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 
 const logger = getLogger('http:llama');
@@ -145,13 +145,12 @@ export async function handleLlamaRestart(
     const status = await llamaCppServerManager.getStatus();
     if (status.status === 'error' || !status.running) {
       // 重启后未就绪（如未配置 GGUF 模型）：返回错误而非静默 success:true
-      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(
-        JSON.stringify({
-          success: false,
-          error: status.lastError || 'llama-server 重启后未就绪',
-        })
-      );
+      // 2026-12-12（P2 收尾）：5xx 走唯一构造点，客户端 `llamaService.restart` 读 `error.message`
+      sendApiError(res, {
+        status: 500,
+        code: 'llama_not_ready',
+        message: status.lastError || 'llama-server 重启后未就绪',
+      });
       return;
     }
     const providerRegistered = await (
@@ -217,13 +216,12 @@ export async function handleLlamaForceRestart(
     const status = await llamaCppServerManager.getStatus();
 
     if (status.status === 'error' || !status.running) {
-      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(
-        JSON.stringify({
-          success: false,
-          error: status.lastError || '强制重启后服务未就绪',
-        })
-      );
+      // 2026-12-12（P2 收尾）：5xx 走唯一构造点（客户端读 `error.message`）
+      sendApiError(res, {
+        status: 500,
+        code: 'llama_not_ready',
+        message: status.lastError || '强制重启后服务未就绪',
+      });
       return;
     }
 

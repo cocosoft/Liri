@@ -762,20 +762,20 @@ export async function handleSetDataDirectory(
       if (migrationResult.errors.length > 0) {
         rollbackMigration(resolvedDir, fs, path, currentDir);
 
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            success: false,
+        // 2026-12-12（P2 收尾）：5xx 走唯一构造点；业务位（原顶层 message / directory /
+        // migration / rolledBack）移入 details（键名不变）。客户端读 `error.message`
+        // 展示失败原因，成功路径才读 `migration`（错误路径从不读这几个字段）。
+        sendApiError(res, {
+          status: 500,
+          code: 'migration_error',
+          message: `迁移过程中出现 ${migrationResult.errors.length} 个错误，目录已回滚`,
+          details: {
             message: `数据迁移失败，已回滚，保留了 ${migrationResult.copied} 个已复制的文件作为备份参考`,
             directory: resolvedDir,
             migration: migrationResult,
             rolledBack: true,
-            error: {
-              message: `迁移过程中出现 ${migrationResult.errors.length} 个错误，目录已回滚`,
-              type: 'migration_error',
-            },
-          })
-        );
+          },
+        });
         return;
       }
 

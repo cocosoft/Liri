@@ -920,6 +920,14 @@ export interface LiriEventMap {
     phase: 'suspended' | 'resumed' | 'saved' | 'hit' | 'miss';
     /** 挂起 / 续跑所属回合号（跨挂起回合的**唯一归属键**；`saved`/`hit`/`miss` 可省略） */
     turn?: number;
+    /**
+     * `phase='suspended'` 时的**回合级终态**（与 `turn/end.terminationReason` 同义）。
+     *
+     * 为什么需要：L5 起挂起轮不写 `turn/end` ⇒ 刷新/回放（服务端 `EventMessageDeriver`）
+     * 若只认 `turn/end` 就会丢掉 `awaiting_approval`；本字段由写入侧（app，常量
+     * `TRANSIENT_AWAITING_APPROVAL`）提供，读取侧通用消费，不在 packages 另立状态字面量。
+     */
+    terminationReason?: string;
     /** 挂起点：审批调用的 `assistant/tool_call` 事件 seq（0/缺失 = 未知） */
     suspendedAtCallSeq?: number;
     /** 模型可见输入的条数（saved/hit）；miss 时省略 */

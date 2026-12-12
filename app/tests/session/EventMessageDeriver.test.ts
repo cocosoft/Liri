@@ -279,6 +279,48 @@ describe('deriveMessagesFromEvents', () => {
       messages.find((m) => m.id === 'msg-2')?.terminationReason
     ).toBeUndefined();
   });
+
+  // L5（2026-12-12）：挂起轮不写 turn/end ⇒ 刷新/回放的终态由挂起事件携带。
+  it('session/suspension(suspended) 带 terminationReason ⇒ 该 turn 消息带上（刷新可见）', () => {
+    const events: LiriEvent[] = [
+      ev(1, 'turn/start', { turn: 1 }),
+      ev(2, 'assistant/text', { content: '我先执行命令', messageId: 'msg-2' }),
+      ev(3, 'session/suspension', {
+        phase: 'suspended',
+        turn: 1,
+        suspendedAtCallSeq: 3,
+        terminationReason: 'awaiting_approval',
+      }),
+    ];
+
+    const messages = deriveMessagesFromEvents(events, []);
+    const assistant = messages.find((m) => m.id === 'msg-2');
+    // 没有 turn/end，仍能还原「等待审批」⇒ 前端可剥掉正文提示、由审批卡接管
+    expect(assistant?.terminationReason).toBe('awaiting_approval');
+  });
+
+  it('后续真实 turn/end 覆盖挂起事件给出的原因（续跑跑完 ⇒ completed）', () => {
+    const events: LiriEvent[] = [
+      ev(1, 'turn/start', { turn: 1 }),
+      ev(2, 'assistant/text', { content: '我先执行命令', messageId: 'msg-2' }),
+      ev(3, 'session/suspension', {
+        phase: 'suspended',
+        turn: 1,
+        terminationReason: 'awaiting_approval',
+      }),
+      ev(4, 'session/suspension', { phase: 'resumed', turn: 1 }),
+      ev(5, 'turn/end', {
+        turn: 1,
+        finishReason: 'stop',
+        terminationReason: 'completed',
+      }),
+    ];
+
+    const messages = deriveMessagesFromEvents(events, []);
+    expect(messages.find((m) => m.id === 'msg-2')?.terminationReason).toBe(
+      'completed'
+    );
+  });
 });
 
 /**

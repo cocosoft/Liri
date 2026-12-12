@@ -655,6 +655,9 @@ export class ChatStreamFinalize {
           data: {
             phase: 'suspended',
             turn,
+            // L5 补（刷新/回放同源）：回合级终态随事件走。挂起轮不写 `turn/end`，
+            // 服务端派生据此仍能给出 `awaiting_approval`（否则刷新后正文提示不复位）。
+            terminationReason: TRANSIENT_AWAITING_APPROVAL,
             // S2-b-1（3b）：让回放能区分"回合结束"与"挂起在调用 N"
             ...(pendingSuspendSeq
               ? { suspendedAtCallSeq: pendingSuspendSeq }

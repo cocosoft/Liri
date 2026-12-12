@@ -15,10 +15,10 @@ const logger = getLogger('services:api:errors');
 /**
  * API 错误类
  *
- * @deprecated 请使用 @openliri/infra/error/types 中的 APIError 替代。
- *   本类为 services/api 模块自定义的 API 错误类型，与 error/types.ts 中的
- *   标准 APIError 功能重叠。新代码应直接使用 @openliri/infra/error/types 的 APIError。
- *   此类型将在未来版本中移除。
+ * @deprecated 请改用 `AppError`（`@openliri/infra/error`）或其工厂 `AppError.fromCode()`；
+ *   原替代目标 `error/types.ts#APIError` 已于 2026-12-13 按 CD01–CD06 退役（零消费者）。
+ *   本类为 services/api 模块自定义的 API 错误类型，保留仅为兼容既有调用方，
+ *   新代码不要再新增使用；此类型将在后续版本中移除。
  */
 export class ApiError extends AppError {
   public readonly status: number;

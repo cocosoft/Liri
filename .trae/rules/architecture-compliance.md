@@ -37,9 +37,9 @@ description: 架构合规规则（AI 可执行版）。适用于代码审查、P
 
 **标准错误类列表**（禁止重复定义）：
 ```
-AppError, NetworkError, FileSystemError, PermissionError, ValidationError,
-ExecutionError, ConfigParseError, ShellError, PluginError, ToolError,
-CacheError, SecurityError, APIError, DatabaseError, AbortError,
+AppError, NetworkError, PermissionError, ValidationError,
+ConfigParseError, ShellError, PluginError, ToolError,
+SecurityError, DatabaseError, AbortError,
 ModuleError, FallbackTriggeredError, SafeTelemetryError,
 MalformedCommandError, LightweightNetworkError, LightweightFileError,
 LightweightAPIError, LightweightConfigError

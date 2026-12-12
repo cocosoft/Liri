@@ -56,24 +56,6 @@ export class NetworkError extends AppError {
 }
 
 /**
- * 文件系统错误类
- *
- * @deprecated 未接线（2026-12-12 退役批次，R19 观察期）：唯一引用方
- * `error/utils.ts#ErrorUtils` 已随未接线面退役；现役归类走 `AppError.category`。
- */
-export class FileSystemError extends AppError {
-  constructor(
-    message: string,
-    severity: ErrorSeverity = ErrorSeverity.MEDIUM,
-    code?: string,
-    context?: Record<string, unknown>
-  ) {
-    super(message, ErrorCategory.FILESYSTEM, severity, code, context);
-    this.name = 'FileSystemError';
-  }
-}
-
-/**
  * 权限错误类
  */
 export class PermissionError extends AppError {
@@ -100,24 +82,6 @@ export class ValidationError extends AppError {
   ) {
     super(message, ErrorCategory.VALIDATION, severity, code, context);
     this.name = 'ValidationError';
-  }
-}
-
-/**
- * 执行错误类
- *
- * @deprecated 未接线（2026-12-12 退役批次，R19 观察期）：唯一引用方
- * `error/utils.ts#ErrorUtils` 已随未接线面退役；现役归类走 `AppError.category`。
- */
-export class ExecutionError extends AppError {
-  constructor(
-    message: string,
-    severity: ErrorSeverity = ErrorSeverity.MEDIUM,
-    code?: string,
-    context?: Record<string, unknown>
-  ) {
-    super(message, ErrorCategory.EXECUTION, severity, code, context);
-    this.name = 'ExecutionError';
   }
 }
 
@@ -231,26 +195,6 @@ export class SecurityError extends AppError {
 }
 
 /**
- * API错误类
- *
- * @deprecated 未接线（2026-12-12 退役批次，R19 观察期）：唯一引用方
- * `error/api/APISceneClassifier` 已退役；现役 HTTP 错误形态是 `sendApiError` 信封。
- */
-export class APIError extends AppError {
-  constructor(
-    message: string,
-    public readonly status?: number,
-    public readonly response?: unknown,
-    severity: ErrorSeverity = ErrorSeverity.MEDIUM,
-    code?: string,
-    context?: Record<string, unknown>
-  ) {
-    super(message, ErrorCategory.API, severity, code, context);
-    this.name = 'APIError';
-  }
-}
-
-/**
  * 数据库错误类
  */
 export class DatabaseError extends AppError {
@@ -277,69 +221,6 @@ export class AbortError extends AppError {
       'ABORT'
     );
     this.name = 'AbortError';
-  }
-}
-
-/**
- * 遥测安全错误类（不包含敏感信息）
- *
- * @deprecated 未接线（2026-12-12 退役批次，R19 观察期）：唯一引用方
- * `error/safeLog.ts#SafeLogger` 已退役；现役脱敏在 `monitoring` 的 logger 侧。
- */
-export class TelemetrySafeError extends AppError {
-  readonly telemetryMessage: string;
-
-  constructor(
-    message: string,
-    category: ErrorCategory,
-    severity: ErrorSeverity,
-    telemetryMessage?: string,
-    code?: string,
-    context?: Record<string, unknown>
-  ) {
-    // 移除上下文可能包含的敏感信息
-    const safeContext = context
-      ? TelemetrySafeError.sanitizeContext(context)
-      : undefined;
-    super(message, category, severity, code, safeContext);
-    this.name = 'TelemetrySafeError';
-    this.telemetryMessage = telemetryMessage || message;
-  }
-
-  /**
-   * 清理上下文，移除敏感信息
-   */
-  static sanitizeContext(
-    context: Record<string, unknown>
-  ): Record<string, unknown> {
-    const sensitiveKeys = [
-      'password',
-      'token',
-      'apiKey',
-      'secret',
-      'credential',
-      'auth',
-      'key',
-    ];
-    const safeContext: Record<string, unknown> = {};
-
-    for (const [key, value] of Object.entries(context)) {
-      if (
-        sensitiveKeys.some((sensitiveKey) =>
-          key.toLowerCase().includes(sensitiveKey.toLowerCase())
-        )
-      ) {
-        safeContext[key] = '***REDACTED***';
-      } else if (typeof value === 'object' && value !== null) {
-        safeContext[key] = this.sanitizeContext(
-          value as Record<string, unknown>
-        );
-      } else {
-        safeContext[key] = value;
-      }
-    }
-
-    return safeContext;
   }
 }
 

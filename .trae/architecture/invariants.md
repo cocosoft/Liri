@@ -79,7 +79,7 @@
 | INV-EC-B3 | 上下文丢弃必须显式留痕 | partial |
 | INV-EC-B4 | 分层窗口与模型窗口不混算 | verified |
 | INV-EC-O1 | 模型可见即已落盘，工具参数不得落空对象 | verified |
-| INV-EC-O2 | 工具结果失败必须如实归因 | partial |
+| INV-EC-O2 | 工具结果失败必须如实归因 | verified |
 | INV-EC-O3 | 工具结果内容完整性（乱码/截断须归因） | verified |
 | INV-EC-O4 | 用户可见运行状态与后端同源 | partial |
 | INV-EC-O5 | 每条不变量必须有可复查读数 | verified |
@@ -91,9 +91,15 @@
 
 > **执行契约链（EC）缺口（2026-12-01，S5 更新；2026-12-12 按注册表复核）**：`gap` **0 条**
 >（O3 已由 `outputIntegrity` 的检测+归因与单测补齐；原记「A4 为 gap」与注册表不符 —— A4 实为 `partial`）。
-> `partial` 13 条 —— C1 / C2 / C4 / A1 / A2 / A3 / A4 / A5 / B1 / B2 / B3 / O2 / O4；
-> `verified` 6 条 —— C3 / B4 / O1 / O3 / O5 / **O6**。
-> 口径：以 `invariant-registry.json` 为准（本段只做人读摘要；EC 19 条 = partial 13 + verified 6）。
+> `partial` 12 条 —— C1 / C2 / C4 / A1 / A2 / A3 / A4 / A5 / B1 / B2 / B3 / O4；
+> `verified` 7 条 —— C3 / B4 / O1 / **O2** / O3 / O5 / **O6**。
+> 口径：以 `invariant-registry.json` 为准（本段只做人读摘要；EC 19 条 = partial 12 + verified 7）。
+> O2（2026-12-13 升 verified）：五类语义（`not_found` / `aborted` / `permission_denied` /
+> `env_unavailable` / `sandbox_write_denied`，后者承接不变量里的 `sandbox_denied`）在
+> `packages/**` + `app/src` **各至少一处**真实注入点，且 `resolveToolFailureText()` 在
+> `success:false` 且无 `error` 时必产出非空文案 —— 读数 `app/tests/contract/toolFailureKindReadout.test.ts`
+> （任一类注入点归零即红）。**如实边界**：只验「有生产者 + 判定点不空归因」，不验单条结果
+> `failureKind` 与正文语义是否贴切（那属评审 / L3 读数 `isErrorConsistency`）。
 > O6（2026-12-12 升 verified）：四处 `startRequest` 写入点均落 `request/end`（turn 侧
 > `settleAttempt` 单点 —— L3 P3 起位于 step 原语 `app/src/chat/attempt/stepAttempt.ts` /
 > 工具轮 `_settleRound` / TAOR / 非流式）；真机三场景 3/3 配对（正常流式、非流式、中止 +

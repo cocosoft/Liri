@@ -109,7 +109,7 @@ class SelfWakeTimerTool extends BaseTool {
     const selfWake = getSelfWakeService();
     if (!selfWake) {
       return {
-        failureKind: 'tool_error',
+        failureKind: 'env_unavailable',
         success: false,
         error:
           'SelfWake 服务未初始化（CG3 未启动），无法登记唤醒。请检查启动模式是否包含 CG3 闭环。',

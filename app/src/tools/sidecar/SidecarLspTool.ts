@@ -45,6 +45,8 @@ import type { ToolResult } from '../types/ToolResult';
 import { ToolTag } from '../types/Tool';
 import { LSP_OUTPUT_JSON_SCHEMA, lspEnvHint } from '@openliri/tool-code';
 import { maybeStartLspSidecar } from './toolSidecarLifecycle';
+// 取消语义的取值走契约常量（`lint:state-ratchet` 禁止裸状态字面量散落）
+import { TOOL_FAILURE_KIND_ABORTED } from '@openliri/infra/utils/toolContract/ToolResult';
 
 /**
  * Landlock 适用性 —— **显式 N/A 声明**（spec `.trae/specs/tool-sidecar-isolation.md` §3-D6）。
@@ -261,7 +263,7 @@ export class SidecarLspTool implements Tool {
       const supervisor = await this.provideSupervisor();
       if (!supervisor) {
         return {
-          failureKind: 'tool_error',
+          failureKind: 'env_unavailable',
           success: false,
           error:
             'LSP 侧车不可用（未启动/握手失败）；已 fail-closed，不回落内置实现。',
@@ -298,7 +300,7 @@ export class SidecarLspTool implements Tool {
             typeof params.language === 'string' ? params.language : undefined
           );
       return {
-        failureKind: 'tool_error',
+        failureKind: canceled ? TOOL_FAILURE_KIND_ABORTED : 'tool_error',
         success: false,
         error: canceled
           ? `LSP 工具调用已取消：${message}`

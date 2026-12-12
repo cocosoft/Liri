@@ -158,7 +158,7 @@ export class VideoDisplayTool extends BaseTool {
 
     if (displayVideos.length === 0) {
       return {
-        failureKind: 'tool_error',
+        failureKind: 'not_found',
         success: false,
         error: '没有有效的视频可显示（文件不存在或路径无效）',
       };

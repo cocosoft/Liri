@@ -186,7 +186,7 @@ export class ChannelTool extends BaseTool {
         if (!ch) {
           return {
             success: false,
-            failureKind: 'tool_error',
+            failureKind: 'not_found',
             output: `Channel '${channel}' not found`,
           };
         }

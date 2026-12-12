@@ -354,7 +354,7 @@ export class KanbanTool extends BaseTool {
     if (!existing) {
       return {
         success: false,
-        failureKind: 'tool_error',
+        failureKind: 'not_found',
         error: `Card "${params.cardId}" not found`,
       };
     }
@@ -428,7 +428,7 @@ export class KanbanTool extends BaseTool {
     if (!existing) {
       return {
         success: false,
-        failureKind: 'tool_error',
+        failureKind: 'not_found',
         error: `Card "${params.cardId}" not found`,
       };
     }
@@ -462,7 +462,7 @@ export class KanbanTool extends BaseTool {
     if (!existing) {
       return {
         success: false,
-        failureKind: 'tool_error',
+        failureKind: 'not_found',
         error: `Card "${params.cardId}" not found`,
       };
     }

@@ -596,7 +596,7 @@ export class ImageAnalysisTool extends BaseTool {
           inputPath: params.inputPath,
         });
         return {
-          failureKind: 'tool_error',
+          failureKind: 'not_found',
           success: false,
           error: `Input file not found: ${params.inputPath}`,
         };
@@ -609,7 +609,7 @@ export class ImageAnalysisTool extends BaseTool {
         });
         return {
           success: false,
-          failureKind: 'tool_error',
+          failureKind: 'not_found',
           error: `Not a file: ${params.inputPath}`,
         };
       }
@@ -766,7 +766,7 @@ export class ImageAnalysisTool extends BaseTool {
 
       if (!response) {
         return {
-          failureKind: 'tool_error',
+          failureKind: 'env_unavailable',
           success: false,
           error:
             'L2 OCR is unavailable. Python worker circuit is open. Try L3 vision analysis instead.',
@@ -848,7 +848,7 @@ export class ImageAnalysisTool extends BaseTool {
 
       if (!response) {
         return {
-          failureKind: 'tool_error',
+          failureKind: 'env_unavailable',
           success: false,
           error:
             'L2 object detection is unavailable. Python worker circuit is open.',
@@ -1088,7 +1088,7 @@ export class ImageAnalysisTool extends BaseTool {
     }
     if (!fs.existsSync(params.comparePath)) {
       return {
-        failureKind: 'tool_error',
+        failureKind: 'not_found',
         success: false,
         error: `Compare file not found: ${params.comparePath}`,
       };

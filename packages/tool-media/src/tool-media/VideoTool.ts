@@ -156,7 +156,7 @@ export class VideoTool extends BaseTool {
 
       if (!fs.existsSync(params.inputPath)) {
         return {
-          failureKind: 'tool_error',
+          failureKind: 'not_found',
           success: false,
           error: `Input file not found: ${params.inputPath}`,
         };

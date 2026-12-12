@@ -889,7 +889,7 @@ export class SubAgentEngine {
           success: false,
           error: `Tool '${toolCall.name}' not found`,
         }),
-        failureKind: 'tool_error',
+        failureKind: 'not_found',
       };
     }
 

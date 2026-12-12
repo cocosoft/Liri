@@ -190,7 +190,7 @@ export class AgentsListTool extends BaseTool {
     if (!agentTool) {
       logger.warn('agents_list 不可用：AgentTool 真身未就绪');
       return {
-        failureKind: 'tool_error',
+        failureKind: 'env_unavailable',
         success: false,
         error:
           'agents_list 暂不可用：Agent 控制面（AgentTool）未注册或尚未加载。请稍后重试。',

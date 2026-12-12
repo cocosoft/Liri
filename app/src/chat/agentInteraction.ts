@@ -219,7 +219,17 @@ export async function* awaitAnswersWithHeartbeat(
  * @param outcomes 选项的结构化语义（决策门控用；缺省 ⇒ 落盘不带该字段，提问路径逐字不变）
  */
 export async function* suspendForQuestion(
-  pending: { questionData: QuestionData; promise: Promise<string[]> },
+  pending: {
+    questionData: QuestionData;
+    promise: Promise<string[]>;
+    /**
+     * L4（2026-12-12）：挂起所属的工具调用 id（可选）。
+     *
+     * 落进 `assistant/question` 事件 ⇒ 进程重启后仍能把"这次提问"定位到"哪一次调用"，
+     * 续跑据此重放该调用并注入用户答案（与审批卡的 `pendingCallIds` 同源语义）。
+     */
+    toolCallId?: string;
+  },
   deps: AgentInteractionDeps,
   outcomes?: readonly (string | undefined)[]
 ): AsyncGenerator<ReActEvent, string[] | undefined> {
@@ -229,6 +239,8 @@ export async function* suspendForQuestion(
       questionId: questionData.questionId,
       question: questionData.question,
       header: questionData.header,
+      // 缺省不落该字段（决策门控等无工具调用的提问逐字不变）
+      ...(pending.toolCallId ? { toolCallId: pending.toolCallId } : {}),
       options: questionData.options.map((o, i) =>
         outcomes
           ? { label: o.label, description: o.description, outcome: outcomes[i] }

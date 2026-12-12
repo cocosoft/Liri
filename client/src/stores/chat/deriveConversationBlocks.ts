@@ -69,6 +69,8 @@ import {
 import { createLogger } from "@/utils/logger";
 // 事件名单一事实源（台账 D-57）：`KNOWN_EVENT_TYPES` 由此派生，禁用本端手写副本
 import { LIRI_EVENT_NAMES } from "@shared/events/eventNames";
+// L4（2026-12-12）：挂起结算标记（`assistant/status{suspension_settled}`）与提问块的结构化配对
+import { STATUS_TYPE } from "@shared/types";
 
 const logger = createLogger("stores:chat:derive");
 
@@ -564,10 +566,30 @@ function handleEvent(
         statusType?: string;
         phase?: "compacting" | "done";
         toolCallId?: string;
+        /** L4：挂起结算所属提问（仅 `suspension_settled` 携带） */
+        questionId?: string;
         watermark?: { pct: number; severity: "warn" | "compact" };
       };
       // compaction 事件在 context/compaction 分支已处理，这里避免重复
       if (data.statusType === "compaction") break;
+      // L4（2026-12-12）：提问已结算（超时/中断 fail-closed）⇒ 把**同一 questionId** 的提问块
+      // 标记为已结算，卡片据此锁定（结构化配对，不做文案匹配 —— CS02）。
+      if (
+        data.statusType === STATUS_TYPE.SUSPENSION_SETTLED &&
+        typeof data.questionId === "string"
+      ) {
+        const settledId = data.questionId;
+        for (let i = state.current!.blocks!.length - 1; i >= 0; i--) {
+          const block = state.current!.blocks![i];
+          if (
+            block.type === "question" &&
+            block.questionData?.questionId === settledId
+          ) {
+            state.current!.blocks![i] = { ...block, settled: true };
+            break;
+          }
+        }
+      }
       // 内部过渡状态（AI is thinking 等）→ 丢弃，与 ChronologicalBlockBuilder.addStatus
       // 共用 isInternalTransitionStatus，保证流式/回放一致过滤（修复状态块堆积）
       if (isInternalTransitionStatus(data.content, data.statusType)) break;

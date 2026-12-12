@@ -152,6 +152,11 @@ export interface MessageBlock {
   pinned?: boolean;
   taskCard?: TaskCardData;
   questionData?: QuestionData;
+  /**
+   * L4（2026-12-12）：该提问已在事件流里**结算**（`assistant/status{suspension_settled}`，
+   * 超时/中断 fail-closed）⇒ 卡片锁定不可再答（结构化标记，不靠超时猜测）。
+   */
+  settled?: boolean;
   deliverableData?: DeliverableData;
   diffData?: DiffData;
   inboxData?: InboxBlockData;

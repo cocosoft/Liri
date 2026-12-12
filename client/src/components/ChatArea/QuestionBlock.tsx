@@ -11,6 +11,12 @@ interface QuestionBlockProps {
   questionData: QuestionData;
   sessionId?: string;
   onResponse?: (content: string) => void;
+  /**
+   * L4（2026-12-12）：该提问已在事件流里结算（超时/中断 fail-closed）。
+   *
+   * 锁定不可再答 —— 结算原因由同一事件流的状态块如实展示，这里不另造文案（O4：不猜测）。
+   */
+  settled?: boolean;
 }
 
 // "其他"选项的固定 label
@@ -55,6 +61,7 @@ function QuestionBlock({
   questionData,
   sessionId,
   onResponse,
+  settled,
 }: QuestionBlockProps) {
   const { t } = useTranslation();
   // TDZ 修复（2026-08-27）：questionId 等字段必须在任何 useState 之前解构——
@@ -103,11 +110,18 @@ function QuestionBlock({
     (opt) => opt.label && opt.label.trim().length > 0,
   );
 
+  /**
+   * L4（2026-12-12）：锁定判据 = 已提交 或 已结算（由事件流给出）。
+   *
+   * 结算后不再接受输入 —— 此时已无等待方可投递答复（fail-closed 已收口）。
+   */
+  const locked = submitted || settled === true;
+
   const isOtherSelected = selectedLabels.includes(OTHER_LABEL);
   const otherRequiresText = isOtherSelected && otherText.trim().length === 0;
 
   const handleToggle = (label: string) => {
-    if (submitted) return;
+    if (locked) return;
 
     setSelectedLabels((prev) => {
       if (multiSelect) {
@@ -193,7 +207,7 @@ function QuestionBlock({
 
   const handleSubmit = async () => {
     // #9 修复：提交期间防重（原双击/连点会重复提交）
-    if (submitted || submitting) return;
+    if (locked || submitting) return;
 
     // 构造答案：无选项模式提交自由文本；有选项模式按选中项提交
     let answers: string[];
@@ -271,13 +285,13 @@ function QuestionBlock({
                   <button
                     key={`${questionId}-${idx}`}
                     onClick={() => handleToggle(option.label)}
-                    disabled={submitted}
+                    disabled={locked}
                     className={`w-full text-left px-3 py-2.5 rounded-lg border text-sm transition-all ${
                       isSelected
                         ? "border-blue-500 bg-blue-100 dark:bg-blue-900/50 dark:border-blue-500 ring-1 ring-blue-400"
                         : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:border-blue-300 dark:hover:border-blue-600"
                     } ${
-                      submitted ? "opacity-60 cursor-default" : "cursor-pointer"
+                      locked ? "opacity-60 cursor-default" : "cursor-pointer"
                     }`}
                   >
                     <div className="flex items-start gap-2">
@@ -318,14 +332,12 @@ function QuestionBlock({
               {/* 固定"其他"选项 */}
               <button
                 onClick={() => handleToggle(OTHER_LABEL)}
-                disabled={submitted}
+                disabled={locked}
                 className={`w-full text-left px-3 py-2.5 rounded-lg border text-sm transition-all ${
                   isOtherSelected
                     ? "border-blue-500 bg-blue-100 dark:bg-blue-900/50 dark:border-blue-500 ring-1 ring-blue-400"
                     : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:border-blue-300 dark:hover:border-blue-600"
-                } ${
-                  submitted ? "opacity-60 cursor-default" : "cursor-pointer"
-                }`}
+                } ${locked ? "opacity-60 cursor-default" : "cursor-pointer"}`}
               >
                 <div className="flex items-start gap-2">
                   <span
@@ -359,7 +371,7 @@ function QuestionBlock({
               </button>
 
               {/* "其他"对应的补充输入框 */}
-              {isOtherSelected && !submitted && (
+              {isOtherSelected && !locked && (
                 <div className="pl-7 pr-1">
                   <textarea
                     value={otherText}
@@ -378,7 +390,10 @@ function QuestionBlock({
                     </span>
                     {otherRequiresText && (
                       <span className="text-xs text-amber-600 dark:text-amber-400">
-                        {t("chat.questionOtherRequired", "选中“其它”时需填写内容")}
+                        {t(
+                          "chat.questionOtherRequired",
+                          "选中“其它”时需填写内容",
+                        )}
                       </span>
                     )}
                   </div>
@@ -405,14 +420,14 @@ function QuestionBlock({
                 )}
                 maxLength={200}
                 rows={3}
-                disabled={submitted}
+                disabled={locked}
                 className="w-full px-2.5 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-md bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 resize-none"
               />
               <div className="flex items-center justify-between">
                 <span className="text-xs text-gray-400">
                   {freeText.length}/200
                 </span>
-                {!submitted && (
+                {!locked && (
                   <button
                     onClick={handleSubmit}
                     disabled={!canSubmit || submitting}
@@ -428,7 +443,7 @@ function QuestionBlock({
           )}
 
           {/* 提交按钮（仅选项模式显示在下方；无选项模式按钮已内联在上方分支） */}
-          {!submitted && validOptions.length > 0 && (
+          {!locked && validOptions.length > 0 && (
             <div className="flex items-center gap-2 pt-1">
               <button
                 onClick={handleSubmit}
@@ -454,10 +469,13 @@ function QuestionBlock({
 
           {/* 残余项 2（2026-08-26）：本地 outbox 重试提示——上次提交未成功，
               回答已保留，提供一键重试（不依赖当前 UI 选择状态） */}
-          {pendingOutbox && !submitted && !interrupted && (
+          {pendingOutbox && !locked && !interrupted && (
             <div className="flex items-center justify-between gap-2 text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded px-2.5 py-2">
               <span>
-                {t("chat.questionOutboxPending", "⚠️ 上次提交未成功，您的回答已保留")}
+                {t(
+                  "chat.questionOutboxPending",
+                  "⚠️ 上次提交未成功，您的回答已保留",
+                )}
               </span>
               <button
                 onClick={handleRetryOutbox}

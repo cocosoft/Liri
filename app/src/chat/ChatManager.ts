@@ -650,6 +650,8 @@ export class ChatManagerImpl implements ChatManager {
     getRollbackIntegrations: () => this.rollbackIntegrations,
     getPermissionManager: () => this.permissionManager,
     getSessionGateway: () => this.sessionGateway,
+    isSessionExecuting: (sid) => this.isSessionStreaming(sid),
+    resumeStreamForAnswer: (sid) => this.resumeStream(sid, ''),
     getImageContextService: () => this.imageContextService,
     getSessionAccess: () => this.sessionAccess,
     recordModelInputSnapshot: (sid, input) =>

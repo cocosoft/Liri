@@ -42,6 +42,8 @@ import {
   toToolCallDeclarations,
 } from './utils/toolCallDeclarations.js';
 import { safeStringify } from './toolResultPostProcess.js';
+// L3（2026-12-12）：本轮是否带 tool_calls 的**唯一判定口径**（单一 step 原语）
+import { hasStepToolCalls } from './stepRequest.js';
 import type { StreamingLlm } from './streamingLlm.js';
 
 const logger = getLogger('chat:reactToolLoop');
@@ -128,7 +130,7 @@ export async function* runToolReasonRound(
 
   // 1. 残缺工具调用重试：流式输出尾部残留未闭合标签且无 tool_calls → 重试一次
   if (
-    !response.tool_calls?.length &&
+    !hasStepToolCalls(response) &&
     TRUNCATED_TAG_RE.test(cleanContent.trimEnd())
   ) {
     logger.warn('reactToolLoop:truncated_tool_call_retry', {

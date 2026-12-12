@@ -21,6 +21,8 @@ import type { OutputGuard } from '@openliri/kernel';
 import type { StreamingThinkScrubber } from '@openliri/service/streaming';
 // B5-2㊸/㊹ 合一：THINKING_BATCH_SIZE / THINKING_BATCH_MS 唯一真源在 ../streamingLlm.js
 import { THINKING_BATCH_SIZE, THINKING_BATCH_MS } from '../streamingLlm.js';
+// L3（2026-12-12）P2：帧归一（正文 / 思考 / 忽略）与工具轮共用同一判形实现
+import { normalizeAttemptFrame } from '../attempt/attemptRunner.js';
 import type { ChatOrchestratorHost } from './ChatOrchestratorHost.js';
 import type { makeEventEmitter } from './streamMessageEvents.js';
 import {
@@ -163,13 +165,15 @@ export async function* consumeStreamFrame(input: {
   io: ChunkPumpIo;
 }): AsyncGenerator<ChatStreamChunk, void, unknown> {
   const { chunk, state, io } = input;
-  if (typeof chunk === 'string') {
+  // L3（2026-12-12）P2：帧归一收敛到 `normalizeAttemptFrame`（与工具轮同一判形）
+  const frame = normalizeAttemptFrame(chunk);
+  if (frame.kind === 'text') {
     countStreamChunk(state.streamStats, false);
     // Think 标签擦洗：擦除 <think>…</think>（含内容）、剥离 <response> 标签（保留内容）。
     // 擦洗后为空（整块是标签或思考内容）→ 跳过累积、落盘与 yield。
     // token 水位统计仍用原始 chunk（思考内容同样消耗输出 token）。
     let scrubbedContent = io.thinkScrubber.scrub({
-      content: chunk,
+      content: frame.text,
       isComplete: false,
     }).content;
     if (scrubbedContent && io.chunkOutputGuards.length > 0) {
@@ -193,7 +197,7 @@ export async function* consumeStreamFrame(input: {
         state.firstContentChunkAt = Date.now();
       }
       state.accumulatedContent += scrubbedContent;
-      io.host.unifiedTracker.onStreamChunk(chunk, io.sessionId);
+      io.host.unifiedTracker.onStreamChunk(frame.text, io.sessionId);
 
       // STAGE-A/A-2①：text chunk 入存储层缓冲（不落盘）；
       // flush 触发策略 A-3（64KB/2s 先到先刷）；落盘/聚合/回退在存储层
@@ -217,27 +221,28 @@ export async function* consumeStreamFrame(input: {
         messageId: io.assistantMessageId,
       };
     }
-  } else if (chunk?.type === 'thinking') {
+  } else if (frame.kind === 'thinking') {
+    const thinkingFrame = frame.chunk;
     countStreamChunk(state.streamStats, true);
-    if (chunk.content) {
+    if (thinkingFrame.content) {
       // TTFT 接线（2026-09-22）：首个**有内容**的 thinking chunk 同样算首个 token
       // （推理模型的可见输出自思考开始）
       if (state.firstContentChunkAt === null) {
         state.firstContentChunkAt = Date.now();
       }
       io.host.unifiedTracker.onStreamChunk(
-        typeof chunk.content === 'string'
-          ? chunk.content
-          : JSON.stringify(chunk.content),
+        typeof thinkingFrame.content === 'string'
+          ? thinkingFrame.content
+          : JSON.stringify(thinkingFrame.content),
         io.sessionId
       );
     }
 
     // M1 事件溯源：thinking chunk 防抖合并落盘（KB-EVENT-BATCH）
     const thinkingContent =
-      typeof chunk.content === 'string'
-        ? chunk.content
-        : JSON.stringify(chunk.content);
+      typeof thinkingFrame.content === 'string'
+        ? thinkingFrame.content
+        : JSON.stringify(thinkingFrame.content);
     state.thinkingAccum.push(thinkingContent);
     if (
       state.thinkingAccum.length >= THINKING_BATCH_SIZE ||
@@ -248,7 +253,7 @@ export async function* consumeStreamFrame(input: {
 
     const thinkingChunk: ChatStreamChunk = {
       type: 'thinking',
-      content: chunk.content,
+      content: thinkingFrame.content,
       sessionId: io.sessionId,
       messageId: io.assistantMessageId,
     };

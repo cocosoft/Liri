@@ -43,8 +43,13 @@ import {
   type RequestEndOutcome,
 } from '@modules/session/types/eventPayloads';
 import { recoverTextualToolCalls } from './textualToolCalls';
-// L3（2026-12-12）：「组装请求 → 流式 → 判 tool_calls」的单一 step 原语
-import { buildStepLlmRequest } from './stepRequest';
+// L3（2026-12-12）P1/P2：一次尝试的**策略契约** + **执行原语**（形状 → 发流 / 帧归一 / 结果）
+import { resolveAttemptPolicy } from './attempt/attemptPolicy';
+import {
+  buildAttemptResult,
+  normalizeAttemptFrame,
+  runAttemptOnce,
+} from './attempt/attemptRunner';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('chat:reactToolLoop');
@@ -327,11 +332,13 @@ export class StreamingLlm {
       this.deps.getLoopState().assistantMessage?.id ||
       `msg-turn-${Date.now().toString(36)}-${randomIdSuffix(6)}`;
     // BUG-C（2026-10-27 真机长程任务）：工具轮输出预算同样以 DB 的 `max_output_tokens`
-    // 为准（此前硬编码 4096 ⇒ 生成大文件参数的轮次被整点截断）；取不到才回落 4096。
+    // 为准（此前硬编码 4096 ⇒ 生成大文件参数的轮次被整点截断）；取不到才回落缺省预算。
     // N-1（2026-11-06 真机长程任务）：调用方下发的聊天级 `maxTokens`（客户端默认 8192）
     // 此前**优先**于 DB 值 ⇒ 上面 BUG-C 的口径被静默架空，写大文件的工具参数被整点截断
     // （实测 `game.js` 两轮全断）。工具轮生成的是**工具参数**而非聊天回复，故取两者较大者：
     // 聊天级上限仍按用户设置生效（只影响非工具轮），这里只放宽"生成参数"的预算。
+    // P1（2026-12-12）：缺省预算 / 输出上限改读策略契约（取值与改动前逐字相等）
+    const attemptPolicy = resolveAttemptPolicy('step');
     const clientMaxTokens = this.deps.getCtx().options?.maxTokens as
       | number
       | undefined;
@@ -339,29 +346,30 @@ export class StreamingLlm {
       this.deps.getCtx().options?.model as string | undefined
     );
     const toolRoundBaseMaxTokens =
-      Math.max(clientMaxTokens ?? 0, dbMaxOutputTokens ?? 0) || 4096;
+      Math.max(clientMaxTokens ?? 0, dbMaxOutputTokens ?? 0) ||
+      attemptPolicy.defaultMaxTokens;
     // 截断续接放大（2026-09-03）：onIncompleteTurn truncated 分支置位后，本轮预算 base×4
-    //（封顶 64K），一次性消费掉标记，避免后续轮次持续放大。
+    //（封顶策略上限），一次性消费掉标记，避免后续轮次持续放大。
     const boostMaxTokens = this.deps.getBoostNextReasonMaxTokens();
     if (boostMaxTokens) this.deps.setBoostNextReasonMaxTokens(false);
+    const outputCeiling = attemptPolicy.maxOutput.maxOutputLimit;
     const toolRoundMaxTokens = boostMaxTokens
-      ? Math.min(Math.max(toolRoundBaseMaxTokens * 4, 32768), 64000)
+      ? Math.min(Math.max(toolRoundBaseMaxTokens * 4, 32768), outputCeiling)
       : retried
-        ? Math.min(Math.max(toolRoundBaseMaxTokens * 2, 8192), 64000)
+        ? Math.min(Math.max(toolRoundBaseMaxTokens * 2, 8192), outputCeiling)
         : toolRoundBaseMaxTokens;
     // P1-16（2026-10-05）：**每次**流式请求发出前落 `request/start`（一次请求一条，
     // 非每 chunk）；requestId 透传到本轮用量条 ⇒ 工具轮请求区间可闭合。
     const requestId = await this._beginRequest();
-    // L3（2026-12-12）：请求形状（消息 / maxTokens / signal / tools 是否下发）由单一 step 原语给出
-    const step = buildStepLlmRequest({
+    // L3（2026-12-12）P2：请求形状（消息 / maxTokens / signal / tools 是否下发）与发流由
+    // 单一尝试原语给出（帧循环仍在本方法）
+    const gen = runAttemptOnce({
+      client: this.deps.getCtx().activeClient,
       messages: this.deps.getLoopState().messages,
       maxTokens: toolRoundMaxTokens,
       signal: this.deps.getCtx().abortSignal,
       toolDefinitions: this.deps.getCtx().toolDefinitions,
-    });
-    const gen = this.deps.getCtx().activeClient.streamMessage(step.messages, {
-      ...this.deps.getCtx().options,
-      ...step.overrides,
+      options: this.deps.getCtx().options,
     });
     const textChunks: string[] = [];
     // N-13（2026-11-06）：本轮分片计数（推理 vs 正文）—— 供上层判断"预算是否被推理耗尽"。
@@ -397,12 +405,13 @@ export class StreamingLlm {
     let pendingReplace = this.deps.getSupersedeNextRoundText() || retried;
     this.deps.setSupersedeNextRoundText(false);
     while (!next.done) {
-      const chunk = next.value;
-      if (typeof chunk === 'string') {
+      // L3（2026-12-12）P2：帧归一收敛到 `normalizeAttemptFrame`（与 turn 侧泵同一判形）
+      const frame = normalizeAttemptFrame(next.value);
+      if (frame.kind === 'text') {
         // P13（2026-09-01）：流式擦除 think/response/XML 标签——此前原样输出，
         // 前端实时看到 <think> 思考内容泄露到正文（仅最终 content 有清洗链）。
         const scrubbed = thinkScrubber.scrub({
-          content: chunk,
+          content: frame.text,
           isComplete: false,
         }).content;
         if (scrubbed) {
@@ -424,20 +433,21 @@ export class StreamingLlm {
           // O2-4：取代标记同步落事件（回放/轨迹视图与实时流同源）
           await this._writeToolRoundText(scrubbed, replace);
         }
-      } else if (chunk?.type === 'thinking') {
+      } else if (frame.kind === 'thinking') {
+        const thinkingFrame = frame.chunk;
         thinkingChunkCount += 1;
         // 本轮产出 thinking 标记（reasoning-only 检测用，对标 openclaw 2026-09-01）
         this.deps.setLastRoundHadThinking(true);
         yield {
           type: 'thinking_delta',
-          content: chunk.content,
+          content: thinkingFrame.content,
           messageId: this._activeToolRoundMessageId,
         };
         // KB-EVENT-BATCH：thinking 防抖合并落盘
         const thinkingContent =
-          typeof chunk.content === 'string'
-            ? chunk.content
-            : JSON.stringify(chunk.content);
+          typeof thinkingFrame.content === 'string'
+            ? thinkingFrame.content
+            : JSON.stringify(thinkingFrame.content);
         thinkingAccum.push(thinkingContent);
         if (
           thinkingAccum.length >= THINKING_BATCH_SIZE ||
@@ -466,6 +476,8 @@ export class StreamingLlm {
     const thinkResidual = thinkScrubber.flush();
     if (thinkResidual) textChunks.push(thinkResidual);
     const final = next.value as ChatResponse;
+    // L3（2026-12-12）P2：结果判读（`tool_calls` / stopReason / usage）由统一原语给出
+    const attemptResult = buildAttemptResult(final);
     /**
      * F4（2026-11-18，真机 `session_mwkthat73b80a6724f`）：**只出思考的轮次不得把 body 里的
      * `content` 当可见正文**。
@@ -525,7 +537,7 @@ export class StreamingLlm {
     // L3（2026-12-12）：本轮流式工具请求以成功收口（每条 start 必配 end，INV-EC-O6）
     await this._settleRound(REQUEST_END_OUTCOME.success);
     // 每轮 LLM 响应后向骨架预算记账（用 provider **真实** prompt_tokens；无预算时 no-op）
-    this._chargeStreamBudget(this._usageOf(final));
+    this._chargeStreamBudget(attemptResult.usage);
 
     // N-13：记录本轮推理/正文分片数（供上层判断"预算是否被推理耗尽"）
     this._lastRoundChunkStats = {
@@ -547,6 +559,8 @@ export class StreamingLlm {
   async *consumeStreamingLlm(
     retried: boolean
   ): AsyncGenerator<ReActEvent, ChatResponse> {
+    // L3（2026-12-12）P1：瞬态重试开关读策略契约（step 为开；关 ⇒ 直接上抛交上层）
+    const attemptPolicy = resolveAttemptPolicy('step');
     try {
       // S3（2026-12-11）：纯转发改 `yield*` 委托（转发 / 返回值 / `.return()` 传递一次完成，
       // 不再手写 `while (!done)`）；异常仍在此 try 内被捕获 ⇒ 中断重试语义不变。
@@ -560,7 +574,7 @@ export class StreamingLlm {
         turnCount: this.deps.getLoopState().toolTurnCount,
         tokenUsage: 0,
       });
-      if (recovery.action !== 'abort') {
+      if (attemptPolicy.transientRetry && recovery.action !== 'abort') {
         logger.warn('reactToolLoop:llm_interrupt_retry', {
           sessionId: this.deps.getCtx().session.id,
           error: e.message.slice(0, 200),

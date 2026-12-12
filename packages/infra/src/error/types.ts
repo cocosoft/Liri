@@ -57,6 +57,9 @@ export class NetworkError extends AppError {
 
 /**
  * 文件系统错误类
+ *
+ * @deprecated 未接线（2026-12-12 退役批次，R19 观察期）：唯一引用方
+ * `error/utils.ts#ErrorUtils` 已随未接线面退役；现役归类走 `AppError.category`。
  */
 export class FileSystemError extends AppError {
   constructor(
@@ -102,6 +105,9 @@ export class ValidationError extends AppError {
 
 /**
  * 执行错误类
+ *
+ * @deprecated 未接线（2026-12-12 退役批次，R19 观察期）：唯一引用方
+ * `error/utils.ts#ErrorUtils` 已随未接线面退役；现役归类走 `AppError.category`。
  */
 export class ExecutionError extends AppError {
   constructor(
@@ -210,25 +216,6 @@ export class ToolError extends AppError {
 }
 
 /**
- * 缓存错误类
- *
- * @deprecated 未接线（零生产消费者，2026-12-12 P4/R19 观察期）：全仓零 `new CacheError`、
- * 零 `instanceof CacheError`，仅经 `error/types` 转出。缓存层若需错误类型，先裁定与
- * `AppError` + `ErrorCodes` 的归置，避免第三套分类。
- */
-export class CacheError extends AppError {
-  constructor(
-    message: string,
-    severity: ErrorSeverity = ErrorSeverity.MEDIUM,
-    code?: string,
-    context?: Record<string, unknown>
-  ) {
-    super(message, ErrorCategory.EXECUTION, severity, code, context);
-    this.name = 'CacheError';
-  }
-}
-
-/**
  * 安全错误类
  */
 export class SecurityError extends AppError {
@@ -245,6 +232,9 @@ export class SecurityError extends AppError {
 
 /**
  * API错误类
+ *
+ * @deprecated 未接线（2026-12-12 退役批次，R19 观察期）：唯一引用方
+ * `error/api/APISceneClassifier` 已退役；现役 HTTP 错误形态是 `sendApiError` 信封。
  */
 export class APIError extends AppError {
   constructor(
@@ -292,6 +282,9 @@ export class AbortError extends AppError {
 
 /**
  * 遥测安全错误类（不包含敏感信息）
+ *
+ * @deprecated 未接线（2026-12-12 退役批次，R19 观察期）：唯一引用方
+ * `error/safeLog.ts#SafeLogger` 已退役；现役脱敏在 `monitoring` 的 logger 侧。
  */
 export class TelemetrySafeError extends AppError {
   readonly telemetryMessage: string;

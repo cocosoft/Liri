@@ -10762,7 +10762,6 @@
       },
       "code": [
         "app/src/entrypoints/mcp.ts",
-        "packages/infra/src/error/api/errorUtils.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
       ],
       "tests": [],
@@ -15783,8 +15782,6 @@
       },
       "code": [
         "packages/infra/src/error/index.ts",
-        "packages/infra/src/error/safeLog.ts",
-        "packages/infra/src/error/api/APISceneClassifier.ts",
         "app/src/bootstrap/preflight.ts",
         "app/src/main.ts",
         "app/scripts/infraBoundaryCore.ts",
@@ -17035,7 +17032,6 @@
       "code": [
         "packages/infra/src/error/index.ts",
         "packages/infra/src/error/types.ts",
-        "packages/infra/src/error/api/APISceneClassifier.ts",
         "packages/infra/src/error/handleError.ts",
         "app/tsconfig.json",
         "packages/infra/package.json",

@@ -7,9 +7,9 @@
     "消费者面：app/src、packages/*/src、client/src、app/tests、tests"
   ],
   "totals": {
-    "exports": 162,
-    "unused": 126,
-    "deprecated": 126,
+    "exports": 18,
+    "unused": 4,
+    "deprecated": 4,
     "unmarked": 0
   },
   "note": "files 只登记「零消费者且未标 @deprecated」>0 的文件（值为个数）；未出现的文件即 0。棘轮判据只看 unmarked；deprecated 属观察期登记，不受基线约束。",

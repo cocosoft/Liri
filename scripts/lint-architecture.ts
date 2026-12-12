@@ -4790,6 +4790,167 @@ function checkAppToolImplementationWhitelist(
 }
 
 /**
+ * R48-001（2026-12-13，错误体系归一 P2/P3）—— **语义单一定义点**（白名单制，不用基线）。
+ *
+ * 背景：`packages/query/src/query/withRetry.ts` 与 `packages/infra/src/utils/withRetry.ts`
+ * **各有一份** `categorizeAPIError` 与 `RetryableErrorType`（后者注释自称「从 query 合并」⇒
+ * 实为复制粘贴）。两份都在编译、都被 import 时，「哪一份是权威」只能靠读注释回答；新增者会顺手
+ * 写第三份（`coding-standards.md CS01` / `architecture.md` 实现唯一性）。
+ * **已收敛（2026-12-13 人裁定）**：infra 为唯一事实源，query 侧改为 re-export ⇒ 白名单删去 2 条。
+ *
+ * **边界（如实）**：只防「同一语义概念多份实现」，**不判断分类语义对错** —— status 码表 /
+ * message 子串 / 重试延迟是否合理不属本规则（属评审与 R14 的范围）。文本级判定，不解析类型与导入图。
+ */
+const SEMANTIC_DEFINITION_PATTERNS: ReadonlyArray<{
+  family: string;
+  re: RegExp;
+}> = [
+  {
+    family: '重试判定入口',
+    re: /export\s+(?:async\s+)?function\s+(?:is|should|can)?(?:Retryable|Retry)\w*\s*[(<]/g,
+  },
+  {
+    family: '错误分型入口（classify）',
+    re: /export\s+(?:async\s+)?function\s+classify\w*Error\s*[(<]/g,
+  },
+  {
+    family: '错误分型入口（categorize）',
+    re: /export\s+(?:async\s+)?function\s+categorize\w*Error\s*[(<]/g,
+  },
+  {
+    family: '可重试错误类型枚举',
+    re: /export\s+enum\s+\w*Retryable\w*/g,
+  },
+];
+
+/** 从命中片段里取符号名（`export function f(` / `export enum E`） */
+const SEMANTIC_SYMBOL_RE = /(?:function|enum)\s+([A-Za-z0-9_$]+)/;
+
+/**
+ * R48-001 白名单：`<仓库相对 POSIX 路径>#<符号名>` → 一行理由。
+ *
+ * **条目数 = 当前真实定义点数量**（便于审计：新增定义点必须显式登记，否则阻断）。
+ * 登记 ≠ 认可重复：同一语义的重复实现须先裁定唯一事实源，另一侧改为 re-export 后再删条目
+ * （`categorizeAPIError` / `RetryableErrorType` 已于 2026-12-13 裁定 infra 为唯一事实源）。
+ */
+const SEMANTIC_DEFINITION_WHITELIST: ReadonlyMap<string, string> = new Map([
+  [
+    'packages/infra/src/utils/withRetry.ts#isRetryableError',
+    '重试判定唯一入口（status 码 + 错误串表驱动，配置可覆盖）',
+  ],
+  [
+    'packages/infra/src/utils/withRetry.ts#categorizeAPIError',
+    'API 错误分类入口（infra 侧）；唯一事实源（query 侧已收敛为 re-export）',
+  ],
+  [
+    'packages/infra/src/utils/withRetry.ts#RetryableErrorType',
+    '可重试错误类型枚举（infra 侧）；唯一事实源（query 侧已收敛为 re-export）',
+  ],
+  [
+    'app/src/ai/providers/openaiStreamFailure.ts#shouldRetryStreamFailure',
+    '流式失败重试判定（provider 级：流中断/半包语义，非 API 状态码分类）',
+  ],
+  [
+    'app/src/ai/MaxOutputRetryHandler.ts#shouldRetryMaxOutput',
+    'max_output 截断续写判定（长度未达上限则续跑，非错误分类）',
+  ],
+  [
+    'packages/infra/src/chronos/EnhancedCronTask.ts#canRetryTask',
+    'cron 任务重试次数/状态判定（领域规则，非 API 错误分类）',
+  ],
+  [
+    'packages/channels/src/channels/routing/channelErrorClass.ts#classifyOutboundError',
+    '通道出站错误分型（通道侧唯一实现，输入为出站失败原因）',
+  ],
+  [
+    'packages/channels/src/channels/routing/channelErrorClass.ts#classifyRouterError',
+    '通道路由错误分型（与出站分型不同域：路由决策失败）',
+  ],
+  [
+    'app/src/tools/ToolInputSelfCorrector.ts#classifyJsonError',
+    '工具入参 JSON 解析错误分型（用于自纠正提示，非重试判定）',
+  ],
+  [
+    'packages/query/src/query/CascadeAbortManager.ts#classifyToolError',
+    '工具错误分型（级联中止判定，与 API 重试分类不同域）',
+  ],
+]);
+
+/** 反向规则：错误码 / 错误类型模块只允许纯转出的文件名 */
+const ERROR_MODULE_SHELL_FILE_RE = /Error(?:Codes|Types)\.tsx?$/;
+
+/**
+ * 反向规则：`*ErrorCodes.ts` / `*ErrorTypes.ts` 里**不得出现实现体**
+ * （`class` / `enum` / `function` / `const|let|var … =`）—— 它们只应是转出壳，
+ * 否则同一错误码表就有第二个事实源。
+ */
+const ERROR_MODULE_SHELL_IMPLEMENTATION_RE =
+  /^\s*(?:export\s+)?(?:declare\s+)?(?:default\s+)?(?:abstract\s+)?(?:class|enum|function)\s+[A-Za-z0-9_$]+|^\s*(?:export\s+)?(?:const|let|var)\s+[A-Za-z0-9_$]+\s*(?::[^=\n]+)?=/m;
+
+/** 反向规则存量例外：路径 → 一行理由（新增不得登记，须先收敛实现点） */
+const ERROR_MODULE_SHELL_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
+  [
+    'packages/tool-media/src/tool-media/MediaErrorCodes.ts',
+    '存量：Media 错误码唯一事实源（enum + 中文消息表），非转出壳；是否下沉 core/errorCodes 由 owner 另裁',
+  ],
+]);
+
+/**
+ * R48-001：扫描全部源码根（`scripts/lib/sourceRoots.ts` 单一事实源），
+ * 校验「重试判定 / 错误分型 / 可重试枚举」的导出定义点在白名单内，
+ * 以及 `*ErrorCodes.ts` / `*ErrorTypes.ts` 只做纯转出。
+ */
+function checkSemanticSingleDefinitionPoint(
+  projectDir: string
+): RuleViolation[] {
+  const violations: RuleViolation[] = [];
+  for (const root of resolveSourceRoots(projectDir)) {
+    for (const file of collectTsFiles(root.path)) {
+      const rel = relative(projectDir, file).split('\\').join('/');
+      const content = readFileSync(file, 'utf-8');
+
+      for (const { family, re } of SEMANTIC_DEFINITION_PATTERNS) {
+        for (const match of content.matchAll(re)) {
+          const symbol = SEMANTIC_SYMBOL_RE.exec(match[0])?.[1];
+          if (!symbol) continue;
+          if (SEMANTIC_DEFINITION_WHITELIST.get(`${rel}#${symbol}`)?.trim())
+            continue;
+          violations.push({
+            ruleId: 'R48-001',
+            severity: 'error',
+            file: rel,
+            line: content.slice(0, match.index ?? 0).split('\n').length,
+            message: `${family}「${symbol}」是白名单外的定义点（同一语义多份实现 ⇒ 权威实现不唯一）`,
+            suggestion:
+              '优先复用既有实现（如 @openliri/infra/utils/withRetry）；确属不同语义，请在 scripts/lint-architecture.ts 的 SEMANTIC_DEFINITION_WHITELIST 登记「路径#符号 → 一行理由」',
+          });
+        }
+      }
+
+      if (!ERROR_MODULE_SHELL_FILE_RE.test(file)) continue;
+      // 屏蔽注释后再判实现体，避免文档示例被误判
+      const code = content
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/^\s*\/\/.*$/gm, '');
+      const impl = ERROR_MODULE_SHELL_IMPLEMENTATION_RE.exec(code);
+      if (!impl) continue;
+      if (ERROR_MODULE_SHELL_EXCEPTIONS.get(rel)?.trim()) continue;
+      violations.push({
+        ruleId: 'R48-001',
+        severity: 'error',
+        file: rel,
+        line: code.slice(0, impl.index ?? 0).split('\n').length,
+        message:
+          '错误码 / 错误类型模块出现实现体（应只做纯转出 export … from / export type）',
+        suggestion:
+          '把实现收敛到唯一定义点（如 @openliri/kernel/errorCodes），本文件只保留转出；存量例外须在 ERROR_MODULE_SHELL_EXCEPTIONS 登记理由',
+      });
+    }
+  }
+  return violations;
+}
+
+/**
  * **门禁可解释性**（2026-10-31，`dev_docs/20261031/deepseek建议.md` §3）。
  *
  * 每条规则分组各打印一次「为什么是问题」，避免开发者只看到"某处违规"却不理解后果、
@@ -4851,6 +5012,8 @@ async function main(): Promise<void> {
   violations.push(...checkFrontendStoreSubscription(projectDir));
   // R13-001（2026-12-09，工具层拆包扫尾 P5）：app/src/tools 只允许装配 / 执行基础设施
   violations.push(...checkAppToolImplementationWhitelist(projectDir));
+  // R48-001（2026-12-13，错误体系归一 P2/P3）：语义单一定义点（重试判定 / 错误分型 / 错误码壳）
+  violations.push(...checkSemanticSingleDefinitionPoint(projectDir));
 
   const errors = violations.filter((v) => v.severity === 'error');
   const warnings = violations.filter((v) => v.severity === 'warning');

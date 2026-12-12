@@ -1046,12 +1046,59 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
 
 ---
 
+## R48 语义单一定义点（MUST）
+
+> 背景（2026-12-13，错误体系归一 P2/P3）：`packages/query/src/query/withRetry.ts` 与
+> `packages/infra/src/utils/withRetry.ts` **各有一份** `categorizeAPIError` 与 `RetryableErrorType`
+> （后者注释自称「从 query 合并」⇒ 实为复制粘贴）。两份都在编译、都被 import 时，「哪一份是权威」
+> 只能靠读注释回答；新增者会顺手写第三份（`coding-standards.md CS01` / `architecture.md` 实现唯一性）。
+> **编号说明**：本文档 R 号（架构合规规则）此前至 R19；仓库全局已用到 R47（`lint:infra` 的逐包边界号，
+> 与本命名空间互不引用）⇒ 取**全局下一个未用号 R48**，避免与两套既有编号复用。
+
+### R48-001 [MUST] 同一语义概念只允许一个定义点（或显式登记）
+
+- **判据（可证伪）**：扫描 `scripts/lib/sourceRoots.ts` 全部源码根中的 `*.ts` / `*.tsx`，凡命中
+  ① `export (async )?function (is|should|can)?(Retryable|Retry)\w*(`；
+  ② `export (async )?function classify\w*Error(`；③ `export (async )?function categorize\w*Error(`；
+  ④ `export enum \w*Retryable\w*` 的**导出定义**，其 `<仓库相对 POSIX 路径>#<符号名>` 必须出现在
+  `scripts/lint-architecture.ts` 的 `SEMANTIC_DEFINITION_WHITELIST`（精确路径 + 一行非空理由）；
+  白名单外命中 ⇒ **error**（阻断）。反向判据：文件名匹配 `*ErrorCodes.ts` / `*ErrorTypes.ts` 的模块
+  只能纯转出（`export … from` / `export type`），出现 `class` / `enum` / `function` / `const|let|var … =`
+  实现体 ⇒ **error**（存量 `MediaErrorCodes.ts` 已按 `ERROR_MODULE_SHELL_EXCEPTIONS` 登记理由）。
+- **事实源**：`scripts/lint-architecture.ts` → `checkSemanticSingleDefinitionPoint` /
+  `SEMANTIC_DEFINITION_WHITELIST` / `ERROR_MODULE_SHELL_EXCEPTIONS`；由 `bun run lint:arch` 阻断。
+- **白名单而非基线**：条目数 = 当前真实定义点数量（**便于审计**：多一条即说明多了一个定义点，
+  须给出"为什么是不同语义"）。登记 ≠ 认可重复。**等价性已裁定（2026-12-13）**：`categorizeAPIError` /
+  `RetryableErrorType` 以 `packages/infra/src/utils/withRetry.ts` 为**唯一事实源**，query 侧改为
+  re-export ⇒ 上述两条 query 条目已删，白名单 **12 → 10 条**（infra 2 条 + 6 条他域语义 + 2 条通道分型
+  等不同域定义点），实际定义点数 = 条目数。
+- **边界（如实）**：本规则**只防「同一语义概念多份实现」**，**不判断分类语义对错** —— status 码表、
+  message 子串、重试延迟是否合理**不属**本规则（属评审与 R14 的范围，避免重复治理）；文本级判定，
+  不解析类型与导入图，跨文件 helper / 类型别名 / 私有方法（非 `export`）不在扫描面内。
+- **修法**：优先复用既有实现（如 `@openliri/infra/utils/withRetry`），旧位置改为 re-export；
+  确属不同语义，同批在白名单登记理由，并在输出里能读到"为什么不是同一件事"。
+- **AI 自查问句**：我即将写下的这个 `classify*Error` / `is*Retryable*` / `*ErrorCodes` 定义，
+  **是不是已有实现的第二份**？如果它和既有实现只差几个常量，我为什么不去改那一份？
+
+### R48-002 [MUST] 门禁寿命（季度减法）
+
+| 字段 | 值 |
+|---|---|
+| owner | 错误体系归一（语义单一定义点门禁） |
+| expiresOn | 2027-03-31 |
+| retireWhen | **等价性裁定已完成（2026-12-13）**：`categorizeAPIError` / `RetryableErrorType` 以 `packages/infra/src/utils/withRetry.ts` 为唯一事实源，query 侧已改 re-export ⇒ 两份收敛为 1 份、白名单 10 条 = 实际定义点数；**规则继续保留**，用于挡住新增第 5 套分类器（白名单外定义点一律阻断）。剩余退役判据：连续两个发布周期无新增定义点 ⇒ 降级为 warning，再一个周期后移除门禁（读数保留）；移除前须保留等价的测试级断言（`app/tests/gates/architectureRuleSelfProof.test.ts`） |
+
+到期未续 ⇒ 自动降级为 warning；季度门禁减法须在 `CHANGELOG.md` 写明"覆盖不降"的证据。
+
+---
+
 ## 规则版本
 
 | 项目 | 值 |
 |------|-----|
-| 版本 | 1.10.0 |
+| 版本 | 1.11.0 |
 | 创建 | 2026-06-09 |
+| 更新 | 2026-12-13 — 新增 **R48 语义单一定义点**（重试判定 / 错误分型 / 可重试枚举的导出定义点须在白名单内；`*ErrorCodes.ts` / `*ErrorTypes.ts` 只允许纯转出；`lint:arch` 阻断级；只防"多份实现"，不判分类语义对错） |
 | 更新 | 2026-12-12 — 新增 **R19 错误子模块接线状态**（`error/` 零消费者导出必须标 `@deprecated`；`lint:error-consumers:check` 进 `ci` / pre-commit；存量 126 处全部标注、基线归零） |
 | 更新 | 2026-12-12 — 新增 **R18 工具失败归因一致性**（`success:false` ⇒ 必带 `failureKind`；`@tool-failure-exempt` 豁免须写明原因；`lint:tool-failure:check` 进 `ci` / pre-commit；存量零归因 43 文件 → 0） |
 | 更新 | 2026-12-12 — 新增 **R17 错误处理出口一致性**（catch 五类出口 + 基线棘轮 + fail-closed；`lint:error-handling:check` 进 `ci` / pre-commit；存量静默 1822 冻结） |

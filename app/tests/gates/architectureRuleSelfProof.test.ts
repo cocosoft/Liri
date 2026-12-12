@@ -34,6 +34,7 @@
  * | R03-002 子目录 import | `@modules/<m>/<sub>` 且目标有 index ⇒ 退出 1 | 走模块桶 ⇒ 退出 0 |
  * | R05-003 Console 基线 | 基线文件缺失 ⇒ 退出 1（fail-closed） | （已有合法夹具覆盖） |
  * | R07-001 微小文件 | — | <10 行文件 ⇒ **退出 0**（warning 不误杀） |
+ * | R48-001 语义单一定义点 | 白名单外 `classify*Error` / `*ErrorCodes.ts` 内实现体 ⇒ 退出 1 | 白名单内 `categorizeAPIError`（infra 侧）⇒ 退出 0 |
  *
  * 为什么只测 error 级会阻断：`lint-architecture.ts` 的退出码只由 error 决定
  * （warning 打印但 `exit 0`）——这也是「门禁是否静默失效」的核心判据（AR-3）。
@@ -320,5 +321,65 @@ describe('R5 门禁自证 · 规则级（lint:arch）', () => {
     });
     const r = runGate(dir);
     expect(r.code).toBe(0);
+  });
+
+  // ── R48-001 语义单一定义点（2026-12-13，错误体系归一 P2/P3）────
+  it('【正向对照】白名单内的定义点（infra 侧 categorizeAPIError）⇒ 退出 0', () => {
+    const dir = makeFixture('r48001-ok', {
+      'app/src/chat/probe.ts': 'export const ok = 1;\n',
+      'packages/infra/src/utils/withRetry.ts': [
+        'export function categorizeAPIError(error: unknown): unknown {',
+        '  return error;',
+        '}',
+        '',
+      ].join('\n'),
+    });
+    const r = runGate(dir);
+    expect(r.code).toBe(0);
+  });
+
+  it('【违规样例】白名单外的 classify*Error 定义点 ⇒ 退出 1 且报 R48-001', () => {
+    const dir = makeFixture('r48001-bad', {
+      'app/src/chat/probe.ts': 'export const ok = 1;\n',
+      'app/src/chat/fooError.ts': [
+        'export function classifyFooError(error: unknown): string {',
+        '  return String(error);',
+        '}',
+        '',
+      ].join('\n'),
+    });
+    const r = runGate(dir);
+    expect(r.code).toBe(1);
+    expect(r.output).toContain('R48-001');
+  });
+
+  it('【违规样例】白名单外的 categorize*Error 定义点 ⇒ 退出 1 且报 R48-001（目标族非恒真）', () => {
+    const dir = makeFixture('r48001-cat', {
+      'app/src/chat/probe.ts': 'export const ok = 1;\n',
+      'app/src/chat/bazError.ts': [
+        'export function categorizeBazError(error: unknown): string {',
+        '  return String(error);',
+        '}',
+        '',
+      ].join('\n'),
+    });
+    const r = runGate(dir);
+    expect(r.code).toBe(1);
+    expect(r.output).toContain('R48-001');
+  });
+
+  it('【违规样例】*ErrorCodes.ts 内写实现体 ⇒ 退出 1 且报 R48-001', () => {
+    const dir = makeFixture('r48001-shell', {
+      'app/src/chat/probe.ts': 'export const ok = 1;\n',
+      'app/src/chat/BarErrorCodes.ts': [
+        'export const BAR_CODES = {',
+        "  A: 'BAR_A',",
+        '};',
+        '',
+      ].join('\n'),
+    });
+    const r = runGate(dir);
+    expect(r.code).toBe(1);
+    expect(r.output).toContain('R48-001');
   });
 });

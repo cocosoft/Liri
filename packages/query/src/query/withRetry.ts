@@ -102,7 +102,10 @@ export async function withRetry<T>(
       // 「可能已发出」的连接类失败收口为 fail，见 infra `classifyError`）
       const classification = classifyError(error, { effect: 'idempotent' });
 
-      if (classification.disposition === 'fail' || attempt >= config.maxRetries) {
+      if (
+        classification.disposition === 'fail' ||
+        attempt >= config.maxRetries
+      ) {
         throw error;
       }
 

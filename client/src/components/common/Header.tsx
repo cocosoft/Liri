@@ -1,7 +1,14 @@
+import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useNotificationStore } from "../../stores/notificationStore";
-import { BellIcon, BookOpenIcon, SearchIcon } from "../../assets/icons";
+import { usePendingApprovalsStore } from "../../stores/pendingApprovalsStore";
+import {
+  BellIcon,
+  BookOpenIcon,
+  SearchIcon,
+  ShieldIcon,
+} from "../../assets/icons";
 import { APP_EVENTS } from "../../constants/events";
 
 /**
@@ -31,6 +38,16 @@ function Header() {
   // 通知中心
   const openPanel = useNotificationStore((s) => s.openPanel);
   const unreadTotal = useNotificationStore((s) => s.counts.total);
+
+  // 待审批（2026-12-12）：全局入口 —— 审批卡不再只存在于聊天消息流里
+  const openApprovals = usePendingApprovalsStore((s) => s.openPanel);
+  const pendingApprovals = usePendingApprovalsStore((s) => s.total);
+  const loadApprovals = usePendingApprovalsStore((s) => s.load);
+
+  useEffect(() => {
+    // 首屏拉一次角标计数；后续由 SSE inbox 事件与连接重建驱动刷新
+    void loadApprovals({ silent: true });
+  }, [loadApprovals]);
 
   return (
     <header className="h-14 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between px-4">
@@ -80,6 +97,21 @@ function Header() {
           aria-label={t("header.helpCenter")}
         >
           <BookOpenIcon size={16} />
+        </button>
+
+        {/* 待审批（全局入口：HTTP/API 直调等非聊天回合的审批卡在此处理） */}
+        <button
+          onClick={openApprovals}
+          className="relative flex items-center justify-center w-8 h-8 rounded hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400 transition-colors"
+          title={t("pendingApprovals.entryHint")}
+          aria-label={t("pendingApprovals.entry")}
+        >
+          <ShieldIcon size={16} />
+          {pendingApprovals > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center rounded-full bg-amber-500 text-white text-[10px] font-bold px-1 leading-none">
+              {pendingApprovals > 99 ? "99+" : pendingApprovals}
+            </span>
+          )}
         </button>
 
         {/* 消息中心 */}

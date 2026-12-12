@@ -24,6 +24,7 @@ import { useKeyboard } from "./hooks/useKeyboard";
 import { useBuddyNotification } from "./hooks/useBuddyNotification";
 import { useNotificationSSE } from "./hooks/useNotificationSSE";
 import NotificationPanel from "./components/views/NotificationPanel";
+import PendingApprovalsPanel from "./components/views/PendingApprovalsPanel";
 import SettingsPanel from "./components/settings/SettingsPanel";
 import { useInitApp } from "./hooks/useInitApp";
 import { useAutoUpdate } from "./hooks/useAutoUpdate";
@@ -235,6 +236,7 @@ function App() {
         <OperationStatusBar />
         <ToastContainer />
         <NotificationPanel />
+        <PendingApprovalsPanel />
         <SettingsPanel />
         <QuickNoteModal
           open={quickNoteOpen}

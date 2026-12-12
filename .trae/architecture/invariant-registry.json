@@ -354,7 +354,7 @@
     {
       "id": "INV-EC-C3",
       "title": "审批为调用级挂起而非回合终止",
-      "statement": "等待审批不得终止当前回合；审批应挂起在具体 callSeq 上，批准后从同一调用续跑，不重建回合上下文。",
+      "statement": "等待审批不得终止当前回合；审批应挂起在具体 callSeq 上，批准后从同一调用续跑，不重建回合上下文。L5（2026-12-12）起按字面口径落实：挂起轮不写 turn/end（回合跨挂起保持未闭合），批准后的续跑接管同一 turn（不写新 turn/start），真正跑完才写唯一一条 turn/end。",
       "sources": [
         "app/src/chat/manager/facadeWiring.ts",
         "app/src/chat/terminationOutput.ts",
@@ -362,12 +362,17 @@
         "app/src/chat/services/approvalSuspension.ts",
         "app/src/chat/manager/resumeSuspension.ts",
         "app/src/chat/manager/streamResume.ts",
-        "app/src/chat/manager/streamFinalize.ts"
+        "app/src/chat/manager/streamFinalize.ts",
+        "app/src/chat/turnEndRegistry.ts",
+        "app/src/chat/services/turnRuntime.ts",
+        "packages/service/src/session/recovery/turnTail.ts",
+        "packages/service/src/session/storage/EventLogRepair.ts"
       ],
       "tests": [
         "app/tests/chat/sessionSuspensionRegistry.test.ts",
         "app/tests/chat/approvalSuspensionEquality.test.ts",
-        "app/tests/chat/streamFinalizeDecisionTables.test.ts"
+        "app/tests/chat/streamFinalizeDecisionTables.test.ts",
+        "app/tests/chat/turnSuspensionL5.test.ts"
       ],
       "level": "integration",
       "status": "partial",

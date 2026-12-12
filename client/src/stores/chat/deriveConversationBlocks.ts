@@ -70,7 +70,7 @@ import { createLogger } from "@/utils/logger";
 // 事件名单一事实源（台账 D-57）：`KNOWN_EVENT_TYPES` 由此派生，禁用本端手写副本
 import { LIRI_EVENT_NAMES } from "@shared/events/eventNames";
 // L4（2026-12-12）：挂起结算标记（`assistant/status{suspension_settled}`）与提问块的结构化配对
-import { STATUS_TYPE } from "@shared/types";
+import { AWAITING_APPROVAL_FINISH_REASON, STATUS_TYPE } from "@shared/types";
 
 const logger = createLogger("stores:chat:derive");
 
@@ -340,6 +340,22 @@ function handleEvent(
       // 与 finishReason 分开透传 —— 前者是"这轮为什么停"，后者是 provider 末次响应。
       if (target && endData.terminationReason) {
         target.terminationReason = endData.terminationReason;
+      }
+      flushCurrent(state);
+      break;
+    }
+
+    case "session/suspension": {
+      // L5（2026-12-12）：挂起轮**不写** `turn/end`（跨挂起回合）⇒ 审批等待的收尾语义改由
+      // 本事件承载，与 `turn/end` 同一口径（结构化标记 + flush），不靠文案/超时猜状态（CS02）。
+      // 只认 `suspended`：`resumed` 表示续跑开始，不需要收尾当前消息。
+      const data = event.data as { phase?: string; turn?: number };
+      if (data.phase !== "suspended") break;
+      const target = state.current ?? state.lastAssistantMsg;
+      if (target) {
+        target.finishReason =
+          AWAITING_APPROVAL_FINISH_REASON as Message["finishReason"];
+        target.terminationReason = AWAITING_APPROVAL_FINISH_REASON;
       }
       flushCurrent(state);
       break;

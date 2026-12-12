@@ -527,9 +527,8 @@ describe("deriveConversationBlocks — 中断提示链路 turn/end 透传（2026
 
 describe("deriveConversationBlocks — 待审批工具卡状态（2026-11-12）", () => {
   const toolCard = (msgs: ReturnType<typeof deriveConversationBlocks>) =>
-    msgs
-      .flatMap((m) => m.blocks ?? [])
-      .find((b) => b.type === "tool_call")?.toolCall;
+    msgs.flatMap((m) => m.blocks ?? []).find((b) => b.type === "tool_call")
+      ?.toolCall;
 
   it("awaiting_approval 结果 ⇒ status=running（副标题不写「已…」，与 ⏳ 徽标一致）", () => {
     const msgs = deriveConversationBlocks([
@@ -594,7 +593,9 @@ describe("deriveConversationBlocks — 提问结算映射（L4，2026-12-12）",
         questionId: "q1",
       }),
     ];
-    const blocks = deriveConversationBlocks(events).flatMap((m) => m.blocks ?? []);
+    const blocks = deriveConversationBlocks(events).flatMap(
+      (m) => m.blocks ?? [],
+    );
     const qb = blocks.find((b) => b.type === "question");
     expect(qb?.settled).toBe(true);
   });
@@ -609,14 +610,21 @@ describe("deriveConversationBlocks — 提问结算映射（L4，2026-12-12）",
         questionId: "q2",
       }),
     ];
-    const blocks = deriveConversationBlocks(events).flatMap((m) => m.blocks ?? []);
+    const blocks = deriveConversationBlocks(events).flatMap(
+      (m) => m.blocks ?? [],
+    );
     const qb = blocks.find((b) => b.type === "question");
     expect(qb?.settled).toBeUndefined();
   });
 
   it("无结算事件 ⇒ 提问块不带 settled（未结算不等于已结算）", () => {
-    const events: LiriEvent[] = [ev(1, "turn/start", { turn: 1 }), question("q1")];
-    const blocks = deriveConversationBlocks(events).flatMap((m) => m.blocks ?? []);
+    const events: LiriEvent[] = [
+      ev(1, "turn/start", { turn: 1 }),
+      question("q1"),
+    ];
+    const blocks = deriveConversationBlocks(events).flatMap(
+      (m) => m.blocks ?? [],
+    );
     const qb = blocks.find((b) => b.type === "question");
     expect(qb?.settled).toBeUndefined();
   });
@@ -645,5 +653,26 @@ describe("deriveConversationBlocks — 审批等待提示剥离（2026-11-12）"
     expect(textBlocks.every((b) => !b.content.includes("等待你的审批"))).toBe(
       true,
     );
+  });
+
+  it("L5：session/suspension(suspended) 等价于审批收尾 ⇒ flush 并剥掉提示", () => {
+    const deriver = new IncrementalDeriver({ sessionId: SID });
+    const head: LiriEvent[] = [
+      ev(1, "turn/start", { turn: 1 }),
+      ev(2, "assistant/text", {
+        content: `我要写文件。\n\n${AWAITING_APPROVAL_NOTICE}`,
+        messageId: "asst-1",
+      }),
+    ];
+    expect(deriver.derive(head)).toHaveLength(1);
+    // 挂起轮不写 turn/end ⇒ 收尾语义由 suspension(suspended) 承担（同一判定口径）
+    const msgs = deriver.derive([
+      ...head,
+      ev(3, "session/suspension", { phase: "suspended", turn: 1 }),
+    ]);
+    const asst = msgs.find((m) => m.id === "asst-1");
+    expect(asst?.content).toBe("我要写文件。");
+    expect(asst?.finishReason).toBe("awaiting_approval");
+    expect(asst?.terminationReason).toBe("awaiting_approval");
   });
 });

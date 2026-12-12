@@ -19,6 +19,9 @@ import type { LiriEventMap } from '@modules/session/types/eventPayloads';
 // 2026-12-11（口径统一）：原因 → (会话状态, turn/end 词) 的唯一表（语义取 `loopFacets`，
 // 与 `loop_runs` / 会话状态收敛同表）；本文件不再自建原因清单或 facet 分支。
 import { resolveTurnDisposition } from '../terminationOutput';
+// L5（2026-12-12）：挂起轮不写 turn/end（跨挂起回合）—— 判定与登记都取自既有单点
+import { DataSessionStatus } from '@modules/session/types/session.js';
+import { markTurnSuspended } from '../turnEndRegistry';
 
 /**
  * `turn/end.finishReason` 的运行时常量（值与 `LiriEventMap['turn/end']` 的类型联合同源）。
@@ -108,6 +111,25 @@ export async function endTurn(
 ): Promise<void> {
   if (!handle.started || handle.turn <= 0) return;
   try {
+    // L5（2026-12-12，INV-EC-C3 字面口径）：**挂起轮不写 `turn/end`** —— 回合跨挂起保持
+    // 未闭合，批准后的续跑接管同一 turn（`streamResume`），真正跑完才写唯一一条 `turn/end`。
+    // 判定读**唯一表**（`resolveTurnDisposition`），不在此处新写原因字面量；
+    // `REQUIRES_ACTION` 只由「等待审批」映射而来（见 `terminationOutput`）。
+    const disposition = resolveTurnDisposition(info.terminationReason);
+    if (disposition?.sessionStatus === DataSessionStatus.REQUIRES_ACTION) {
+      markTurnSuspended(sessionId, handle.turn);
+      await host.appendStreamEvent(sessionId, {
+        type: 'session/suspension',
+        seq: 0,
+        time: Date.now(),
+        sessionId,
+        data: {
+          phase: 'suspended',
+          turn: handle.turn,
+        },
+      });
+      return;
+    }
     await host.appendStreamEvent(sessionId, {
       type: 'turn/end',
       schemaVersion: 1,

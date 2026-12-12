@@ -28,7 +28,11 @@ import type { PreparedStream } from './streamMessagePrepare.js';
 import { releaseStreamOwnership } from './streamMessageOwnership.js';
 import { savePlainTextCheckpoint } from './plainTextCheckpointSave.js';
 // 2026-11-24（批次 2）：兜底补写前查跨层单写者登记（与 ChatEventLogStore 共用）
-import { hasTurnEnded, markTurnEnded } from '../turnEndRegistry';
+import {
+  hasTurnEnded,
+  hasTurnSuspended,
+  markTurnEnded,
+} from '../turnEndRegistry';
 // P2-S1（2026-12-11）：中止补齐也不裸写终态词，统一走收尾唯一判定点
 import { TURN_STOP_REASONS, decideTurnEnd } from '../services/turnRuntime';
 import type {
@@ -120,7 +124,10 @@ export async function finalizeStreamFlow(
     turnTrace.turnNo > 0 ? turnTrace.turnNo : host.toolRoundCount + 1;
   // 2026-11-24（批次 2）：该 turn 已由其它写者闭合（管理层 finalize / 工具轮次补写）⇒ 不再补 canceled。
   // 否则"terminationReason=awaiting_approval"会被紧随其后的 canceled 覆盖，前端显示"生成中断"。
-  if (hasTurnEnded(session.id, turn)) return;
+  // L5（2026-12-12）：挂起轮**故意不写** turn/end（回合跨挂起保持未闭合）⇒ 这里同样跳过，
+  // 否则会把它补成 canceled（前端把"等待审批"显示成"生成中断"）。
+  if (hasTurnEnded(session.id, turn) || hasTurnSuspended(session.id, turn))
+    return;
   try {
     const appended = await emitEvent({
       type: 'turn/end',

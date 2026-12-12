@@ -42,6 +42,16 @@ export interface TurnTailInfo {
   /** 真实 `turn/end` 的收尾原因（`open` 时不提供） */
   finishReason?: string;
   terminationReason?: string;
+  /**
+   * L5（2026-12-12）：未闭合的最后 turn 是否**挂起中**（等用户审批 / 操作）。
+   *
+   * 判据 = 该轮 `turn/start` 之后最近的 `session/suspension` 标记为 `suspended`
+   *（`resumed` 之后视为已继续执行）。挂起轮**故意不写 `turn/end`**（`INV-EC-C3`
+   * 字面口径「批准后无新 turn/start」），因此"未闭合"不等于"被中断"。
+   */
+  suspended?: boolean;
+  /** L5：未闭合 / 挂起中的 turn 号（`open=true` 且可读出时提供） */
+  turn?: number;
 }
 
 /**
@@ -63,7 +73,7 @@ export interface TurnTailSource {
   getTailSeq(): Promise<number>;
   read(query: {
     fromSeq: number;
-    types: Array<'turn/start' | 'turn/end'>;
+    types: Array<'turn/start' | 'turn/end' | 'session/suspension'>;
   }): Promise<readonly TurnTailEvent[]>;
 }
 
@@ -83,11 +93,12 @@ export async function readTurnTailFromLog(
     const fromSeq = Math.max(1, tail - window);
     const events = await log.read({
       fromSeq,
-      types: ['turn/start', 'turn/end'],
+      types: ['turn/start', 'turn/end', 'session/suspension'],
     });
     if (events.length > 0) return classifyTurnTail(events);
     if (fromSeq === 1) return { open: false, hasTurn: false };
-    if (window >= TURN_TAIL_SCAN_CAP) return { open: true, hasTurn: true };
+    if (window >= TURN_TAIL_SCAN_CAP)
+      return { open: true, hasTurn: true, suspended: false };
     window *= 4;
   }
 }
@@ -96,20 +107,58 @@ export function classifyTurnTail(
   events: readonly TurnTailEvent[]
 ): TurnTailInfo {
   let last: TurnTailEvent | undefined;
-  for (const event of events) {
-    if (event.type === 'turn/start' || event.type === 'turn/end') last = event;
+  let lastIndex = -1;
+  for (let i = 0; i < events.length; i++) {
+    const event = events[i];
+    if (event.type === 'turn/start' || event.type === 'turn/end') {
+      last = event;
+      lastIndex = i;
+    }
   }
   if (!last) return { open: false, hasTurn: false };
-  if (last.type === 'turn/start') return { open: true, hasTurn: true };
+  if (last.type === 'turn/start') {
+    // L5：`turn/start` 之后若有挂起标记（且未被 `resumed` 覆盖）⇒ 该轮"挂起中"而非"被中断"。
+    const startTurn = Number((last.data as { turn?: unknown })?.turn);
+    const turn = Number.isInteger(startTurn) && startTurn > 0 ? startTurn : 0;
+    let suspended = false;
+    for (let i = lastIndex + 1; i < events.length; i++) {
+      const event = events[i];
+      if (event.type !== 'session/suspension') continue;
+      const data = event.data as
+        | { phase?: unknown; turn?: unknown }
+        | undefined;
+      // 只认同一 turn 的标记（载荷缺 turn 时按同轮处理，兼容早期写入）
+      const markerTurn =
+        typeof data?.turn === 'number' ? (data.turn as number) : 0;
+      if (turn > 0 && markerTurn > 0 && markerTurn !== turn) continue;
+      if (data?.phase === 'suspended') suspended = true;
+      else if (data?.phase === 'resumed') suspended = false;
+    }
+    return {
+      open: true,
+      hasTurn: true,
+      suspended,
+      ...(turn > 0 ? { turn } : {}),
+    };
+  }
 
   const data = last.data as
     | {
         finishReason?: unknown;
         terminationReason?: unknown;
         synthetic?: unknown;
+        turn?: unknown;
       }
     | undefined;
-  if (data?.synthetic === true) return { open: true, hasTurn: true };
+  const endTurn = Number(data?.turn);
+  const turn = Number.isInteger(endTurn) && endTurn > 0 ? endTurn : 0;
+  if (data?.synthetic === true)
+    return {
+      open: true,
+      hasTurn: true,
+      suspended: false,
+      ...(turn > 0 ? { turn } : {}),
+    };
   return {
     open: false,
     hasTurn: true,

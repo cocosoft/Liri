@@ -517,7 +517,7 @@ describe('工具活动轮次的 turn/end 补写（外移自 finalize）', () => 
     );
   });
 
-  it('等待审批 + 快照存在 ⇒ turn/end 带 suspendedAtCallSeq，随后落 session/suspension(saved)', async () => {
+  it('L5：等待审批 + 快照存在 ⇒ **不写 turn/end**，落 session/suspension(suspended) 并带快照字段', async () => {
     process.env['FEATURE_APPROVAL_CALL_SUSPEND'] = 'true';
     const registry = getSessionSuspensionRegistry();
     registry.clearAll();
@@ -545,25 +545,27 @@ describe('工具活动轮次的 turn/end 补写（外移自 finalize）', () => 
         terminationReason: TRANSIENT_AWAITING_APPROVAL,
       });
 
-      const turnEndIdx = capture.events.findIndex((e) => e.type === 'turn/end');
-      const savedIdx = capture.events.findIndex(
-        (e) => e.type === 'session/suspension' && e.data?.['phase'] === 'saved'
+      // L5（2026-12-12）：回合跨挂起保持未闭合（批准后续跑在同一 turn 内继续）
+      expect(capture.events.some((e) => e.type === 'turn/end')).toBe(false);
+      const suspendedIdx = capture.events.findIndex(
+        (e) =>
+          e.type === 'session/suspension' && e.data?.['phase'] === 'suspended'
       );
-      expect(turnEndIdx).toBeGreaterThanOrEqual(0);
-      // 顺序契约：turn/end → session/suspension(saved)
-      expect(savedIdx).toBeGreaterThan(turnEndIdx);
-      expect(capture.events[turnEndIdx].data?.['suspendedAtCallSeq']).toBe(42);
-      const saved = capture.events[savedIdx];
-      expect(saved.data?.['apiMessagesHash']).toBe('h-42');
-      expect(saved.data?.['messageCount']).toBe(1);
-      expect(saved.data?.['pendingCallCount']).toBe(1);
+      expect(suspendedIdx).toBeGreaterThanOrEqual(0);
+      const suspended = capture.events[suspendedIdx];
+      // 归属键：挂起在哪个 turn（回放据此把该轮判为"挂起中"）
+      expect(suspended.data?.['turn']).toBe(1);
+      expect(suspended.data?.['suspendedAtCallSeq']).toBe(42);
+      expect(suspended.data?.['apiMessagesHash']).toBe('h-42');
+      expect(suspended.data?.['messageCount']).toBe(1);
+      expect(suspended.data?.['pendingCallCount']).toBe(1);
     } finally {
       registry.clearAll();
       delete process.env['FEATURE_APPROVAL_CALL_SUSPEND'];
     }
   });
 
-  it('开关关 + 仅记录挂起点 ⇒ turn/end 仍有 suspendedAtCallSeq，但不落 session/suspension', async () => {
+  it('L5：开关关 + 仅记录挂起点 ⇒ 不写 turn/end，suspension(suspended) 仍带 suspendedAtCallSeq', async () => {
     const registry = getSessionSuspensionRegistry();
     registry.clearAll();
     const sessionId = 'sess-turn-end-suspend-2';
@@ -581,11 +583,14 @@ describe('工具活动轮次的 turn/end 补写（外移自 finalize）', () => 
         terminationReason: TRANSIENT_AWAITING_APPROVAL,
       });
 
-      const turnEnd = capture.events.find((e) => e.type === 'turn/end');
-      expect(turnEnd?.data?.['suspendedAtCallSeq']).toBe(43);
-      expect(capture.events.some((e) => e.type === 'session/suspension')).toBe(
-        false
+      expect(capture.events.some((e) => e.type === 'turn/end')).toBe(false);
+      const suspended = capture.events.find(
+        (e) => e.type === 'session/suspension'
       );
+      expect(suspended?.data?.['phase']).toBe('suspended');
+      expect(suspended?.data?.['suspendedAtCallSeq']).toBe(43);
+      // 开关关 ⇒ 无快照 ⇒ 不落快照观测字段（零行为）
+      expect(suspended?.data?.['apiMessagesHash']).toBeUndefined();
     } finally {
       registry.clearAll();
     }

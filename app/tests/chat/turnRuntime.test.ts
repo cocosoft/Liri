@@ -7,7 +7,7 @@
  * 锁定：编号 = 最大 turn + 1；`started=false` 时 `endTurn` 为 no-op；写入失败不阻断；
  * 停止原因 → `finishReason` 的口径（等待审批 ≠ 用户中止 ≠ 系统终止）。
  */
-import { describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it } from 'bun:test';
 import {
   beginTurn,
   endTurn,
@@ -15,6 +15,14 @@ import {
   type TurnRuntimeHost,
 } from '../../src/chat/services/turnRuntime';
 import type { LiriEvent } from '@modules/session/types/events';
+import {
+  __resetTurnEndRegistry,
+  hasTurnSuspended,
+} from '../../src/chat/turnEndRegistry';
+
+afterEach(() => {
+  __resetTurnEndRegistry();
+});
 
 function makeHost(maxTurn = 4): {
   host: TurnRuntimeHost;
@@ -69,6 +77,25 @@ describe('turnRuntime', () => {
       finishReason: 'error',
       terminationReason: 'max_turns',
     });
+  });
+
+  it('L5：等待审批⇒endTurn 不写 turn/end，改写 session/suspension(suspended)', async () => {
+    const { host, events } = makeHost(4);
+
+    await endTurn(
+      host,
+      's1',
+      { turn: 5, started: true },
+      { finishReason: 'tool_use', terminationReason: 'awaiting_approval' }
+    );
+
+    expect(events.some((e) => e.type === 'turn/end')).toBe(false);
+    const suspended = events.find((e) => e.type === 'session/suspension');
+    expect(suspended?.data).toMatchObject({
+      phase: 'suspended',
+      turn: 5,
+    });
+    expect(hasTurnSuspended('s1', 5)).toBe(true);
   });
 
   it('append 失败 ⇒ started=false（不阻断主流程）', async () => {

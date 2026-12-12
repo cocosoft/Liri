@@ -57,6 +57,8 @@ import { takeSuspensionForResume } from './resumeSuspension.js';
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
 // L4（2026-12-12）：答复触发续跑的一次性答案注入（取走即消费）
 import { getQuestionAnswerResumeRegistry } from '../services/questionAnswerResume';
+// L5（2026-12-12）：跨挂起回合 —— 续跑接管挂起轮（不新开 turn/start），再次挂起仍不写 turn/end
+import { clearTurnSuspended, markTurnSuspended } from '../turnEndRegistry';
 import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 // 2026-12-11（单一判定点）：`turn/end.finishReason` 的唯一映射入口
 import { decideTurnEnd } from '../services/turnRuntime';
@@ -179,6 +181,14 @@ export interface StreamResumeDeps {
    * （实时侧由聚合器本地补 turn/start），且缺少 `finishReason`/`terminationReason`。
    */
   getStreamMaxTurn: (sessionId: string) => Promise<number>;
+  /**
+   * L5（2026-12-12）：该会话**挂起中的 turn 号**（进程内登记优先，否则读事件日志的
+   * `session/suspension{suspended}` 标记）；无挂起 ⇒ null。
+   *
+   * 命中 ⇒ 续跑**接管该 turn**（不写 `turn/start`，收尾写该 turn 的 `turn/end`）；
+   * 未命中 ⇒ 沿用「新开一轮」的既有口径（兼容历史会话 / 无挂起标记的续跑）。
+   */
+  findSuspendedTurn: (sessionId: string) => Promise<number | null>;
   /** Token 追踪器（流式水位） */
   unifiedTracker: UnifiedTokenTracker;
   /** 用量记账（宿主唯一入口） */
@@ -656,24 +666,45 @@ export class ChatStreamResume {
       // 2026-11-12（真机 `session_mwd9bnoyc7e3051cde`）：续跑轮此前**不写 turn/start**，
       // 其 text/tool_call/tool_result 事件全部落在上一个 `turn/end` 之后 ⇒ 回放时这一段没有
       // turn 归属（实时侧由聚合器本地补 turn/start，二者不对称），也没有 finishReason。
-      // 这里与流式主路径同源开启新 turn（编号 = 事件日志最大 turn + 1）。
+      // L5（2026-12-12，INV-EC-C3 字面口径）：挂起轮**没有** turn/end ⇒ 续跑**接管同一 turn**
+      //（不写新 turn/start，只落 `session/suspension{resumed}`）；无挂起轮时才沿用"新开一轮"。
       try {
-        const persistedTurn = await deps.getStreamMaxTurn(sessionId);
-        const nextTurn = persistedTurn + 1;
-        const started = await deps.appendStreamEvent(sessionId, {
-          type: 'turn/start',
-          seq: 0,
-          time: Date.now(),
-          sessionId,
-          data: {
-            turn: nextTurn,
-            // S2-b-1（A2 断言）：快照命中时显式标明"本回合从哪次调用接续"
-            ...(suspensionProbe.hit
-              ? { resumedFromCallSeq: suspensionProbe.suspendedAtCallSeq }
-              : {}),
-          },
-        });
-        if (started.ok) resumeTurnNo = nextTurn;
+        const suspendedTurn = await deps.findSuspendedTurn(sessionId);
+        if (suspendedTurn && suspendedTurn > 0) {
+          resumeTurnNo = suspendedTurn;
+          clearTurnSuspended(sessionId, suspendedTurn);
+          await deps.appendStreamEvent(sessionId, {
+            type: 'session/suspension',
+            seq: 0,
+            time: Date.now(),
+            sessionId,
+            data: { phase: 'resumed', turn: suspendedTurn },
+          });
+          logger.info('resumeStream: 接管挂起中的回合（不新开 turn/start）', {
+            sessionId,
+            turn: suspendedTurn,
+            resumedFromCallSeq: suspensionProbe.hit
+              ? suspensionProbe.suspendedAtCallSeq
+              : undefined,
+          });
+        } else {
+          const persistedTurn = await deps.getStreamMaxTurn(sessionId);
+          const nextTurn = persistedTurn + 1;
+          const started = await deps.appendStreamEvent(sessionId, {
+            type: 'turn/start',
+            seq: 0,
+            time: Date.now(),
+            sessionId,
+            data: {
+              turn: nextTurn,
+              // S2-b-1（A2 断言）：快照命中时显式标明"本回合从哪次调用接续"
+              ...(suspensionProbe.hit
+                ? { resumedFromCallSeq: suspensionProbe.suspendedAtCallSeq }
+                : {}),
+            },
+          });
+          if (started.ok) resumeTurnNo = nextTurn;
+        }
       } catch {
         // @ignore-catch — 事件追加失败不阻断续跑（CS03）；未开启 ⇒ finally 也不写 end
         resumeTurnNo = 0;
@@ -895,47 +926,75 @@ export class ChatStreamResume {
           // S2-b-1（3b 修复）：续跑轮再次挂起时同样写挂起点 seq（旁路由探测回填/本轮 save 记录）
           const pendingSuspendSeq =
             getSessionSuspensionRegistry().takeSuspendSeq(sessionId);
-          await deps.appendStreamEvent(sessionId, {
-            type: 'turn/end',
-            seq: 0,
-            time: Date.now(),
-            sessionId,
-            data: {
-              turn: resumeTurnNo,
-              // 2026-12-11（单一判定点）：有终止原因时由 `decideTurnEnd` 统一映射
-              //（此前直接透传 `resumeFinishReason`，`awaiting_approval` 会被写成 `stop`）；
-              // 无终止原因才用续跑侧已判好的兜底。
-              finishReason: resumeTerminationReason
-                ? decideTurnEnd({ terminationReason: resumeTerminationReason })
-                : (resumeFinishReason ?? 'error'),
-              ...(resumeTerminationReason
-                ? { terminationReason: resumeTerminationReason }
-                : {}),
-              ...(resumeTerminationReason === TRANSIENT_AWAITING_APPROVAL &&
-              pendingSuspendSeq
-                ? { suspendedAtCallSeq: pendingSuspendSeq }
-                : {}),
-            },
-          });
-          // 与 `streamFinalize` 同口径：顺序 turn/end → session/suspension(saved)。
-          // 开关关 ⇒ 无快照 ⇒ 不写（零行为）；只落哈希与条数。
-          const suspension = getSessionSuspensionRegistry().peek(sessionId);
-          if (suspension) {
+          const awaitingApproval =
+            resumeTerminationReason === TRANSIENT_AWAITING_APPROVAL;
+          if (awaitingApproval) {
+            // L5（2026-12-12）：续跑再次挂起 ⇒ 仍**不写** turn/end（回合继续跨挂起）。
+            // 挂起事实由 `session/suspension{suspended, turn}` 承载；本 turn 的终态由
+            // 真正跑完的那次续跑写（同一 turn，唯一一条 turn/end）。
+            markTurnSuspended(sessionId, resumeTurnNo);
+            const suspension = getSessionSuspensionRegistry().peek(sessionId);
             await deps.appendStreamEvent(sessionId, {
               type: 'session/suspension',
               seq: 0,
               time: Date.now(),
               sessionId,
               data: {
-                phase: 'saved',
-                ...(suspension.suspendedAtCallSeq > 0
-                  ? { suspendedAtCallSeq: suspension.suspendedAtCallSeq }
+                phase: 'suspended',
+                turn: resumeTurnNo,
+                ...(pendingSuspendSeq
+                  ? { suspendedAtCallSeq: pendingSuspendSeq }
                   : {}),
-                messageCount: suspension.apiMessages.length,
-                apiMessagesHash: suspension.apiMessagesHash,
-                pendingCallCount: suspension.pendingCallIds.length,
+                ...(suspension
+                  ? {
+                      messageCount: suspension.apiMessages.length,
+                      apiMessagesHash: suspension.apiMessagesHash,
+                      pendingCallCount: suspension.pendingCallIds.length,
+                    }
+                  : {}),
               },
             });
+          } else {
+            await deps.appendStreamEvent(sessionId, {
+              type: 'turn/end',
+              seq: 0,
+              time: Date.now(),
+              sessionId,
+              data: {
+                turn: resumeTurnNo,
+                // 2026-12-11（单一判定点）：有终止原因时由 `decideTurnEnd` 统一映射
+                //（此前直接透传 `resumeFinishReason`，`awaiting_approval` 会被写成 `stop`）；
+                // 无终止原因才用续跑侧已判好的兜底。
+                finishReason: resumeTerminationReason
+                  ? decideTurnEnd({
+                      terminationReason: resumeTerminationReason,
+                    })
+                  : (resumeFinishReason ?? 'error'),
+                ...(resumeTerminationReason
+                  ? { terminationReason: resumeTerminationReason }
+                  : {}),
+              },
+            });
+            // 与 `streamFinalize` 同口径：顺序 turn/end → session/suspension(saved)。
+            // 开关关 ⇒ 无快照 ⇒ 不写（零行为）；只落哈希与条数。
+            const suspension = getSessionSuspensionRegistry().peek(sessionId);
+            if (suspension) {
+              await deps.appendStreamEvent(sessionId, {
+                type: 'session/suspension',
+                seq: 0,
+                time: Date.now(),
+                sessionId,
+                data: {
+                  phase: 'saved',
+                  ...(suspension.suspendedAtCallSeq > 0
+                    ? { suspendedAtCallSeq: suspension.suspendedAtCallSeq }
+                    : {}),
+                  messageCount: suspension.apiMessages.length,
+                  apiMessagesHash: suspension.apiMessagesHash,
+                  pendingCallCount: suspension.pendingCallIds.length,
+                },
+              });
+            }
           }
         } catch {
           // @ignore-catch — 收尾事件失败不阻断（CS03）

@@ -65,4 +65,43 @@ export function releaseTurnEndReservation(
 /** 清空登记（仅测试用；生产无需重置——进程内单次运行） */
 export function __resetTurnEndRegistry(): void {
   endedTurnsBySession.clear();
+  suspendedTurnsBySession.clear();
+}
+
+// ─── L5（2026-12-12）：跨挂起回合的「挂起中」登记 ──────────────────────────────
+//
+// 与 `turn/end` 登记**互斥**：挂起轮不写 `turn/end`，因此不能占用"已闭合"位（否则
+// 续跑真正收尾时会被 `tryReserveTurnEnd` 判重复而写不出终态）。这里单独一份集合，
+// 供兜底写者（编排器 `finalizeStreamFlow` 的中止补齐）判断"这一轮是挂起，不是中断"。
+
+const suspendedTurnsBySession = new Map<string, Set<number>>();
+
+/** 登记某会话的指定 turn 已挂起（等待用户操作；`turn <= 0` 忽略） */
+export function markTurnSuspended(sessionId: string, turn: number): void {
+  if (turn <= 0) return;
+  let set = suspendedTurnsBySession.get(sessionId);
+  if (!set) {
+    set = new Set<number>();
+    suspendedTurnsBySession.set(sessionId, set);
+  }
+  set.add(turn);
+}
+
+/** 该会话的指定 turn 是否处于挂起中（尚未真正收尾） */
+export function hasTurnSuspended(sessionId: string, turn: number): boolean {
+  return suspendedTurnsBySession.get(sessionId)?.has(turn) ?? false;
+}
+
+/** 续跑接管该 turn ⇒ 摘掉挂起标记（此后由真正的 `turn/end` 收尾） */
+export function clearTurnSuspended(sessionId: string, turn: number): void {
+  suspendedTurnsBySession.get(sessionId)?.delete(turn);
+}
+
+/** 该会话当前挂起中的 turn 号（多个时取最大；无 ⇒ null） */
+export function findSuspendedTurn(sessionId: string): number | null {
+  const set = suspendedTurnsBySession.get(sessionId);
+  if (!set || set.size === 0) return null;
+  let max = 0;
+  for (const turn of set) max = Math.max(max, turn);
+  return max > 0 ? max : null;
 }

@@ -63,6 +63,8 @@ import {
 import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 // S2-b-1（3b）：挂起点 seq 的轻量旁路 + 快照（事件可观测）；开关关时快照不存在 ⇒ 零行为
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
+// L5（2026-12-12）：挂起轮登记（不写 turn/end，供兜底写者跳过"中止补齐"）
+import { markTurnSuspended } from '../turnEndRegistry';
 import {
   applyBareSessionEscalation,
   collectBareUserTexts,
@@ -621,22 +623,58 @@ export class ChatStreamFinalize {
           (b) => b.type === 'tool_call' || b.type === 'tool_result'
         ));
     if (!hasToolActivity) return;
-    // S2-b-1（3b）：无条件**消费**挂起点 seq（避免异常路径留下的陈旧值串到下一轮），
-    // 仅"等待审批"收尾时才写入 `turn/end`（与开关无关，事件契约）。
+    // S2-b-1（3b）：无条件**消费**挂起点 seq（避免异常路径留下的陈旧值串到下一轮）。
     const pendingSuspendSeq = getSessionSuspensionRegistry().takeSuspendSeq(
       session.id
     );
-    const suspendedAtCallSeq =
-      terminationReason === TRANSIENT_AWAITING_APPROVAL
-        ? pendingSuspendSeq
-        : undefined;
+    const awaitingApproval = terminationReason === TRANSIENT_AWAITING_APPROVAL;
+
     /**
-     * 2026-12-11（INV-EC-O2 / C2）：`finishReason` 由**单一判定点**给出 ——
-     * `resolveStreamTurnFinishReason` 语义取 `loopFacets`（与 `loop_runs` 台账同表），
-     * 与非流式 TAOR 的 `resolveTurnFinishReason` 共用「中止 ⇒ canceled」口径。
-     * 此前只看"有没有工具调用" ⇒ 中止轮写 `tool_use`/`stop`，与同轮 `terminationReason`
-     * 自相矛盾，客户端 `isInterruptedFinish` 也认不出中止。
+     * L5（2026-12-12，`INV-EC-C3` 字面口径）：**挂起轮不写 `turn/end`** —— 回合保持未闭合，
+     * 批准后的续跑在**同一 turn** 内继续（不写新 `turn/start`）。
+     *
+     * 归属键改由 `session/suspension{phase:'suspended', turn}` 承担（回放据此把该轮判为
+     * "挂起中"而非"已结束"）。同批配套：`EventLogRepair` 不对挂起轮补 `canceled`、
+     * 编排器兜底 `finalizeStreamFlow` 见挂起登记即跳过、前端按该事件收尾审批卡生命周期。
+     *
+     * 快照可观测字段（`messageCount` / `apiMessagesHash` / `pendingCallCount`）并入本事件，
+     * 不再另落一条 `saved`（同一事实一个事件，避免"挂起"与"快照"两条并列事实源）。
      */
+    if (awaitingApproval) {
+      try {
+        const persistedTurn = await deps.getStreamMaxTurn(session.id);
+        const turn =
+          persistedTurn > 0 ? persistedTurn : deps.getToolRound(session.id) + 1;
+        markTurnSuspended(session.id, turn);
+        const suspension = getSessionSuspensionRegistry().peek(session.id);
+        await deps.appendStreamEvent(session.id, {
+          type: 'session/suspension',
+          seq: 0,
+          time: Date.now(),
+          sessionId: session.id,
+          data: {
+            phase: 'suspended',
+            turn,
+            // S2-b-1（3b）：让回放能区分"回合结束"与"挂起在调用 N"
+            ...(pendingSuspendSeq
+              ? { suspendedAtCallSeq: pendingSuspendSeq }
+              : {}),
+            // 开关关 ⇒ 注册表无快照 ⇒ 三项省略（零行为）；只落哈希与条数，不落全文
+            ...(suspension
+              ? {
+                  messageCount: suspension.apiMessages.length,
+                  apiMessagesHash: suspension.apiMessagesHash,
+                  pendingCallCount: suspension.pendingCallIds.length,
+                }
+              : {}),
+          },
+        });
+      } catch {
+        // @ignore-catch — 事件追加失败不阻断主流程
+      }
+      return;
+    }
+
     try {
       // turn 编号与 turn/start 一致：turn/start 已写入事件日志，读取最大 turn 即为当前轮编号
       const persistedTurn = await deps.getStreamMaxTurn(session.id);
@@ -669,8 +707,6 @@ export class ChatStreamFinalize {
             // TB-16（2026-09-24）：主循环终止判定（与 finishReason 语义不同；无循环时省略）
             ...(terminationReason ? { terminationReason } : {}),
             ...(yieldPending ? { yielded: true } : {}),
-            // S2-b-1（3b）：仅等待审批时出现；让回放能区分"回合结束"与"挂起在调用 N"
-            ...(suspendedAtCallSeq ? { suspendedAtCallSeq } : {}),
           },
         });
         // S2-b-1（3b）：快照写入的可观测（顺序契约：turn/end → session/suspension(saved)）。

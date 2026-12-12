@@ -21,6 +21,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { LiriEvent } from "@/types";
+import i18n from "@/i18n";
 import {
   buildLogEventsFromEvents,
   countRawToolErrorRecords,
@@ -41,6 +42,83 @@ function ev(
     data: data as never,
   };
 }
+
+describe("buildLogEventsFromEvents — 工具行摘要时态（2026-12-12）", () => {
+  /** 台账 2026-12-02：失败行 ❌ +「工具执行失败」，摘要却仍是「正在执行命令」 */
+  it("failed 行摘要带失败后缀，不再谎报进行中", () => {
+    const events: LiriEvent[] = [
+      ev(1, "assistant/tool_call", {
+        toolCallId: "tc-1",
+        name: "bash",
+        args: { command: "type missing-cmd" },
+      }),
+      ev(2, "tool/result", {
+        toolCallId: "tc-1",
+        result: "Command failed: type missing-cmd",
+        isError: true,
+      }),
+    ];
+    const logs = buildLogEventsFromEvents(events);
+    expect(logs[0].status).toBe("failed");
+    expect(logs[0].title).toContain(
+      String(i18n.t("tool.summary.failedSuffix")),
+    );
+    expect(logs[0].title).not.toContain(
+      String(i18n.t("tool.summary.tensePresent")),
+    );
+  });
+
+  it("completed 行摘要为完成式", () => {
+    const events: LiriEvent[] = [
+      ev(1, "assistant/tool_call", {
+        toolCallId: "tc-1",
+        name: "bash",
+        args: { command: "echo hi" },
+      }),
+      ev(2, "tool/result", { toolCallId: "tc-1", result: "hi" }),
+    ];
+    const logs = buildLogEventsFromEvents(events);
+    expect(logs[0].status).toBe("completed");
+    // zh：过去式「已…」；en 无时态前缀 ⇒ 断言不以进行时开头
+    const present = String(i18n.t("tool.summary.tensePresent"));
+    if (present) {
+      expect(logs[0].title).toContain(String(i18n.t("tool.summary.tensePast")));
+    }
+    expect(logs[0].title).not.toContain(
+      String(i18n.t("tool.summary.failedSuffix")),
+    );
+  });
+
+  it("canceled 行摘要为已取消后缀（不谎报进行中）", () => {
+    const events: LiriEvent[] = [
+      ev(1, "assistant/tool_call", {
+        toolCallId: "tc-1",
+        name: "grep",
+        args: { pattern: "TODO" },
+      }),
+      ev(2, "tool/canceled", { toolCallId: "tc-1", reason: "用户中止" }),
+    ];
+    const logs = buildLogEventsFromEvents(events);
+    expect(logs[0].status).toBe("canceled");
+    expect(logs[0].title).toContain(
+      String(i18n.t("tool.summary.canceledSuffix")),
+    );
+  });
+
+  it("running 行保持进行时", () => {
+    const events: LiriEvent[] = [
+      ev(1, "assistant/tool_call", {
+        toolCallId: "tc-1",
+        name: "bash",
+        args: { command: "npm test" },
+      }),
+    ];
+    const logs = buildLogEventsFromEvents(events);
+    expect(logs[0].status).toBe("running");
+    const present = String(i18n.t("tool.summary.tensePresent"));
+    if (present) expect(logs[0].title).toContain(present);
+  });
+});
 
 describe("buildLogEventsFromEvents — 工具终态（B-3）", () => {
   it("tool_call + tool/canceled → canceled 状态（未完成终态）", () => {

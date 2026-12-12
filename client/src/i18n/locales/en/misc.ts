@@ -249,6 +249,8 @@ const enMisc = {
       tensePast: "",
       // 2026-11-12: suffix for failed summaries (never "executed …" on failure)
       failedSuffix: " (failed)",
+      // 2026-12-12: tool ended without a result (aborted / loop ended)
+      canceledSuffix: " (canceled)",
       // 2026-11-24: approval resolved without an execution result
       notExecutedSuffix: " (not executed)",
       searchingCode: "Searching code",

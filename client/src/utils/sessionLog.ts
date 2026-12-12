@@ -9,7 +9,7 @@
  * `buildLogEvents`（消息投影重建路径），事件流路径为唯一实现。
  */
 
-import type { LiriEvent, ToolCall } from "../types";
+import type { LiriEvent } from "../types";
 import { getToolDisplayName, getToolHumanSummary } from "./toolHumanSummary";
 // G6（2026-11-03）：审批等待信号复用 U-06-5 的**唯一**结构化解析（CS01，禁止另写字符串匹配）
 import { parseApprovalSignal } from "../stores/chat/chat-message-shared";
@@ -67,11 +67,17 @@ function firstLine(text: string): string {
 
 function toolEventTitle(rec: ToolCallRecord): string {
   const name = getToolDisplayName(rec.name);
+  // 2026-12-12（台账 2026-12-02 面板核验）：原实现只传 name/arguments/id，丢掉 status
+  // ⇒ 终态行的摘要恒为「正在…」，与同一行的 ❌/✓/⏹ 自相矛盾。
+  // 状态是结构化字段，直接透传（时态映射仍在 `toolHumanSummary` 单点实现）。
   const summary = getToolHumanSummary({
     name: rec.name,
     arguments: rec.arguments,
     id: rec.id,
-  } as ToolCall);
+    status: rec.status,
+    pendingApproval: rec.pendingApproval,
+    inboxId: rec.inboxId,
+  });
   return summary ? `${name} — ${summary}` : name;
 }
 

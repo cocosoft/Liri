@@ -154,12 +154,25 @@ export function getToolDisplayName(toolName: string): string {
 }
 
 /**
+ * 摘要时态可接受的调用状态。
+ *
+ * `ToolCall.status` 只含 `running/completed/failed`；会话日志的 `ToolCallRecord`
+ * 另有 `canceled`（工具未完成终态）⇒ 这里放宽一格，避免调用方为传状态而做类型断言。
+ */
+type ToolSummaryStatus = NonNullable<ToolCall["status"]> | "canceled";
+
+/** `getToolHumanSummary` 的入参（`ToolCall` 是它的子类型） */
+export type ToolSummarySource = Omit<ToolCall, "status"> & {
+  status?: ToolSummaryStatus;
+};
+
+/**
  * 获取工具体的中文人话摘要
  *
  * 根据工具名和参数生成一行自然语言描述，替代原始的 key=value 罗列。
  * 折叠态只显示这一行摘要，展开态才显示完整参数。
  */
-export function getToolHumanSummary(toolCall: ToolCall): string {
+export function getToolHumanSummary(toolCall: ToolSummarySource): string {
   const summary = buildToolHumanSummary(toolCall);
   // 2026-11-24（真机 `session_mwpj4amge75a67ec4f`）：审批已落定但没有执行结果时，
   // 恒用「正在…」会与 ⏸ 已中断自相矛盾（行内文案写「正在执行命令」）。
@@ -187,11 +200,10 @@ export function getToolHumanSummary(toolCall: ToolCall): string {
  * 进行中/待执行保持"正在…"（`正在` → `已`，其余动作短语不带时态、原样保留）。
  *
  * 2026-11-12：`failed` 不再套过去式（见下方注释），改为「动作短语 + （失败）」。
+ * 2026-12-12：`canceled`（会话日志的工具未完成终态）同样不套过去式，改为「动作短语 +（已取消）」——
+ * 否则 ❌/⏹ 行旁仍写「正在执行命令」（台账 2026-12-02 面板核验）。
  */
-function applyStatusTense(
-  summary: string,
-  status?: ToolCall["status"],
-): string {
+function applyStatusTense(summary: string, status?: ToolSummaryStatus): string {
   const presentTense = i18n.t("tool.summary.tensePresent");
   const hasPresent =
     presentTense.length > 0 && summary.startsWith(presentTense);
@@ -202,12 +214,16 @@ function applyStatusTense(
   if (status === "failed") {
     return `${body}${i18n.t("tool.summary.failedSuffix")}`;
   }
+  // 2026-12-12：工具未完成终态（用户中止 / 工具循环结束）不是"正在执行"，也不是"已执行"。
+  if (status === "canceled") {
+    return `${body}${i18n.t("tool.summary.canceledSuffix")}`;
+  }
   if (status !== "completed" || !hasPresent) return summary;
   return `${i18n.t("tool.summary.tensePast")}${body}`;
 }
 
 /** 摘要主体（不含时态） */
-function buildToolHumanSummary(toolCall: ToolCall): string {
+function buildToolHumanSummary(toolCall: ToolSummarySource): string {
   const args = (toolCall.arguments || {}) as Record<string, unknown>;
   const name = toolCall.name;
 

@@ -5857,7 +5857,6 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-70-71","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §7.2；lint:consts 同名常量组"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-70-71","k":"notes","i":0,"c":"mcp 入口改用 utils 常量；error/api 复用 error/network 的 SSL 集合（同模块无环）；基线 177→175。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-70-71","k":"code#0","i":0,"c":"app/src/entrypoints/mcp.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-70-71","k":"code#1","i":0,"c":"packages/infra/src/error/api/errorUtils.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-70-71","k":"code#2","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-72-73","k":"title","i":0,"c":"U-20/B5-2-72..73：按域消歧 DEFAULT_MAX_ENTRIES 与 MAX_RECORDS"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-72-73","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §7.2；lint:consts 同名常量组"}
@@ -7363,8 +7362,6 @@
 {"id":"INFRA-CYCLE-BREAK-ERROR","k":"notes","i":1,"c":"setAPISceneEnvReader 注入，启动期由 bootstrap/preflight.wireErrorModuleDeps 接 configManager.env（main.ts 在所有模式调用）；未注入按\"变量不存在\"处理。safeLog 的死导入 LogLevel 一并移除。R7 用 AST 解析 infra→infra 边求 SCC，基线"}
 {"id":"INFRA-CYCLE-BREAK-ERROR","k":"notes","i":2,"c":"锁 13 成员（只许缩小）；缺基线/解析失败 fail-closed。"}
 {"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#0","i":0,"c":"packages/infra/src/error/index.ts"}
-{"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#1","i":0,"c":"packages/infra/src/error/safeLog.ts"}
-{"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#2","i":0,"c":"packages/infra/src/error/api/APISceneClassifier.ts"}
 {"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#3","i":0,"c":"app/src/bootstrap/preflight.ts"}
 {"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#4","i":0,"c":"app/src/main.ts"}
 {"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#5","i":0,"c":"app/scripts/infraBoundaryCore.ts"}
@@ -8059,7 +8056,6 @@
 {"id":"INFRA-PACKAGE-P27-ERROR","k":"notes","i":5,"c":"校验：两侧 typecheck 绿；`lint` 首跑 16 条 prettier 因别名变长需折行 ⇒ `lint:fix` 归一；全量 CI 9736 pass · 44 skip · 0 fail。负向自证：包内注入 `@modules/chat` ⇒ R6 点名 error/index.ts:116 依赖 app 层模块；注入 `@openliri/infra/config` ⇒ R7 报 2 成员环 config/error（均回滚，SCC 0）。"}
 {"id":"INFRA-PACKAGE-P27-ERROR","k":"code#0","i":0,"c":"packages/infra/src/error/index.ts"}
 {"id":"INFRA-PACKAGE-P27-ERROR","k":"code#1","i":0,"c":"packages/infra/src/error/types.ts"}
-{"id":"INFRA-PACKAGE-P27-ERROR","k":"code#2","i":0,"c":"packages/infra/src/error/api/APISceneClassifier.ts"}
 {"id":"INFRA-PACKAGE-P27-ERROR","k":"code#3","i":0,"c":"packages/infra/src/error/handleError.ts"}
 {"id":"INFRA-PACKAGE-P27-ERROR","k":"code#4","i":0,"c":"app/tsconfig.json"}
 {"id":"INFRA-PACKAGE-P27-ERROR","k":"code#5","i":0,"c":"packages/infra/package.json"}

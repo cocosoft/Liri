@@ -1028,11 +1028,11 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
 
 - **判据**：`packages/infra/src/error/**` 的每个 `export <decl>`，若在**定义文件之外**没有任何标识符引用（排除 barrel 的 `export *` 转出、排除注释与字符串内的提及），则其声明处必须带 `@deprecated`（声明级 JSDoc，或文件头模块级 —— 整模块未接线时用后者），并写明"未接线 + 现役替代 owner + 观察期"。
 - **事实源**：`scripts/lint-error-module-consumers.ts` → `bun run lint:error-consumers:check`（已进 `ci` 链与 pre-commit 棘轮门禁，**阻断级**）。
-- **棘轮**：只拦**新增**。存量按 `.trae/architecture/error-module-consumers-baseline.json` 逐文件冻结（只登记"零消费者且未标注" `>0`，未出现即 0）。当前存量已收敛为 **0**（126 处全部标注）⇒ 本基线为空，任何新增的"写了导出但没人用"即红。
+- **棘轮**：只拦**新增**。存量按 `.trae/architecture/error-module-consumers-baseline.json` 逐文件冻结（只登记"零消费者且未标注" `>0`，未出现即 0）。当前存量 **0**：P4 观察期收编的 126 处已按「不删除」条流程退役 15 个文件（2026-12-12），留存的 4 个标准错误类（`FileSystemError` / `ExecutionError` / `APIError` / `TelemetrySafeError`）改标 `@deprecated` 观察 ⇒ 基线为空，任何新增的"写了导出但没人用"即红。
 - **fail-closed（AR-3）**：基线缺失 / JSON 或结构非法 / 扫描结果为 0 个模块文件或 0 个导出（扫描根失效）/ 判据自证失败 ⇒ `exit 2`，不得当作通过。
 - **误报边界（如实）**：文本级、**标识符级**计数，不解析类型与导入关系。已知边界：① 同名标识符会**互相冒充**（实测 `isSSLError` 在 `app/src` 是布尔变量、`classifyError` 在 `packages/query` 是私有方法名 ⇒ 本门禁把它们记成"消费者"）；② 只有测试引用也算"有消费者"（本门禁不判"生产专用"这一更严口径）；③ `export { a } from '…'` 转出声明不在扫描面内。新增误报应修判据，**不得调高基线绕过**（`coding-standards.md CS06`）。
 - **不删除**：标注 ≠ 删除。退役任何一个未接线面仍须走 `code-deletion.md` CD01–CD06（先摘入口 → 观察期确认无运行时消费者 → 独立提交 + 回滚路径）。
-- **运行期信号**：P4 目标模块的入口函数在被调用时发一次 `process.emitWarning`（`packages/infra/src/error/utils.ts#warnUnwiredErrorModule`，进程级去重；落在既有 `utils.ts` 而非新文件，避免 `lint:startup-graph` 的 eager 文件数 +1）⇒ 观察期内"谁还在调"可见；常量表类（`ErrorIds`）无统一入口，只有标注、无提示。
+- **运行期信号（观察期已结束，2026-12-12）**：P4 曾用 `packages/infra/src/error/utils.ts#warnUnwiredErrorModule`（入口被调时 `process.emitWarning`、进程级去重）回答"谁还在调"；该函数的 5 个调用点**全部位于本次退役的模块内**，故随退役一并删除。现存未接线面只剩 `types.ts` 的 4 个错误类（声明级 `@deprecated`，无统一入口 ⇒ 无需运行期提示）；若将来新增未接线面，仍按本条「先标注 + 观察期」处置，不恢复全局告警函数。
 
 ### R19-002 [MUST] 门禁寿命（季度减法）
 

@@ -37,7 +37,6 @@
       "packages/channels/src/channels/routing/channelErrorClass.ts",
       "packages/evals/src/evals/online/deriveTurnSignals.ts",
       "packages/evals/src/evals/online/types.ts",
-      "packages/infra/src/error/api/APISceneClassifier.ts",
       "packages/infra/src/system/loopFacets.ts",
       "packages/kernel/src/core/abortReason.ts",
       "packages/kernel/src/core/data-models.ts",
@@ -2131,7 +2130,6 @@
       "app/src/infrastructure/http/handlers/cron-handlers.ts",
       "client/src/components/modelAdmin/TaskAssignment.tsx",
       "client/src/stores/root-store/moduleContextSlice.ts",
-      "packages/infra/src/error/context/QuerySource.ts",
       "packages/infra/src/utils/aiContract/routes.ts",
       "packages/office/src/office/calendar/CalendarMerger.ts",
       "packages/office/src/office/calendar/ScheduleHook.ts",
@@ -2391,10 +2389,6 @@
       "packages/infra/src/diagnostics/DiagnosticService.ts",
       "packages/infra/src/diagnostics/DiagnosticsService.ts",
       "packages/infra/src/diagnostics/InstallationTypeDetector.ts",
-      "packages/infra/src/error/api/APISceneClassifier.ts",
-      "packages/infra/src/error/ErrorClassifier.ts",
-      "packages/infra/src/error/network/ConnectionErrorAnalyzer.ts",
-      "packages/infra/src/error/network/SSLErrorHandler.ts",
       "packages/infra/src/media/video/VideoProcessor.ts",
       "packages/infra/src/memory/consolidation/MemoryDreamService.ts",
       "packages/infra/src/memory/MemoryManager.ts",
@@ -2502,8 +2496,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "S4 切分：provider 未报结束原因的哨兵 unknown 随 reason() 搬到 toolReasonRound.ts，非新增状态词汇",
-  "generatedAt": "2026-12-11T16:20:50.850Z",
+  "reason": "退役未接线错误面：删除 15 个 error 子模块文件，基线中对应出现点归零（CD05/CD06 独立退役提交）",
+  "generatedAt": "2026-12-12T12:35:37.505Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

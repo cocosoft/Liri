@@ -820,6 +820,26 @@ export function deriveMessagesFromEvents(
       continue;
     }
 
+    /**
+     * L5（2026-12-12）：挂起轮**不写** `turn/end`（跨挂起回合）⇒ 回合级终态改由
+     * `session/suspension{phase:'suspended', terminationReason}` 提供。
+     *
+     * 为什么必须消费：刷新/回放走服务端派生（本函数 → `getSessionMessages`），若只认
+     * `turn/end`，挂起轮派生消息会丢掉 `awaiting_approval` ⇒ 前端 `isAwaitingApprovalTurn`
+     * 失效（助手正文里的「等待审批」提示不再被审批卡替代，刷新后重复一行）。
+     * 后写覆盖：真正跑完的 `turn/end` 会把同一 turn 的原因刷新为 `completed`。
+     */
+    if (ev.type === 'session/suspension') {
+      const tr = data.terminationReason;
+      if (data.phase === 'suspended' && typeof tr === 'string' && tr) {
+        // `turn` 缺省时按当前轮归属（兼容早期写入）
+        const turnNo =
+          typeof data.turn === 'number' ? data.turn : currentTurnNo;
+        terminationReasonByTurn.set(turnNo, tr);
+      }
+      continue;
+    }
+
     const mid = typeof data.messageId === 'string' ? data.messageId : undefined;
 
     // C-2：富块事件（无 messageId）→ 归属最近 assistant 消息的 blocks

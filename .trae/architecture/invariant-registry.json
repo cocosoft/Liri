@@ -366,13 +366,15 @@
         "app/src/chat/turnEndRegistry.ts",
         "app/src/chat/services/turnRuntime.ts",
         "packages/service/src/session/recovery/turnTail.ts",
-        "packages/service/src/session/storage/EventLogRepair.ts"
+        "packages/service/src/session/storage/EventLogRepair.ts",
+        "packages/service/src/session/storage/EventMessageDeriver.ts"
       ],
       "tests": [
         "app/tests/chat/sessionSuspensionRegistry.test.ts",
         "app/tests/chat/approvalSuspensionEquality.test.ts",
         "app/tests/chat/streamFinalizeDecisionTables.test.ts",
-        "app/tests/chat/turnSuspensionL5.test.ts"
+        "app/tests/chat/turnSuspensionL5.test.ts",
+        "app/tests/session/EventMessageDeriver.test.ts"
       ],
       "level": "integration",
       "status": "partial",

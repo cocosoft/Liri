@@ -942,6 +942,8 @@ export class ChatStreamResume {
               data: {
                 phase: 'suspended',
                 turn: resumeTurnNo,
+                // L5 补：回合级终态随事件走（与 `streamFinalize` 同口径）
+                terminationReason: TRANSIENT_AWAITING_APPROVAL,
                 ...(pendingSuspendSeq
                   ? { suspendedAtCallSeq: pendingSuspendSeq }
                   : {}),

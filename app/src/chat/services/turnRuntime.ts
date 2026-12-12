@@ -126,6 +126,10 @@ export async function endTurn(
         data: {
           phase: 'suspended',
           turn: handle.turn,
+          // L5 补：回合级终态随事件走（刷新/回放的服务端派生据此还原状态）
+          ...(info.terminationReason
+            ? { terminationReason: info.terminationReason }
+            : {}),
         },
       });
       return;

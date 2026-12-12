@@ -555,6 +555,8 @@ describe('工具活动轮次的 turn/end 补写（外移自 finalize）', () => 
       const suspended = capture.events[suspendedIdx];
       // 归属键：挂起在哪个 turn（回放据此把该轮判为"挂起中"）
       expect(suspended.data?.['turn']).toBe(1);
+      // 刷新/回放同源：回合级终态随事件走（没有 turn/end 也能还原"等待审批"）
+      expect(suspended.data?.['terminationReason']).toBe('awaiting_approval');
       expect(suspended.data?.['suspendedAtCallSeq']).toBe(42);
       expect(suspended.data?.['apiMessagesHash']).toBe('h-42');
       expect(suspended.data?.['messageCount']).toBe(1);

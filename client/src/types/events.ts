@@ -350,6 +350,8 @@ export interface LiriEventMap {
     phase: "suspended" | "resumed" | "saved" | "hit" | "miss";
     /** 挂起 / 续跑所属回合号 */
     turn?: number;
+    /** `suspended` 时的回合级终态（与 `turn/end.terminationReason` 同义） */
+    terminationReason?: string;
     suspendedAtCallSeq?: number;
     messageCount?: number;
     apiMessagesHash?: string;

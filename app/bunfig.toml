@@ -1,4 +1,7 @@
 [test]
+# 2026-12-12（台账 2026-12-03）：仓库根新增 `bunfig.toml`，把同一条 preload 链
+# 以 `./app/tests/...` 的形式再挂一遍 —— 否则从仓库根跑 `bun test` 时这些隔离不生效，
+# 进程级单例会写进生产库。**两处 preload 顺序必须保持一致**（改这里请同步根配置）。
 # 台账 N-46：AgentTool 的单元测试会经 `getAgentRunStore()` 落盘到生产 DB
 # （`~/.pyapp/data/app.db`）⇒ 用 preload 把该单例重定向到临时库，隔离生产台账
 # 2026-11-13：测试会经真实权限链写审计事件（boom / failing_tool 等 fixture）⇒

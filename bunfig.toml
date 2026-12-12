@@ -1,0 +1,36 @@
+# 仓库根 `bun test` 的配置（2026-12-12）
+#
+# 台账 2026-12-03：从**仓库根**执行 `bun test`（而非 `app/` 内 `bun run test`）时，
+# 隔离 preload 不生效 —— 它原先只由 `app/bunfig.toml` 加载，而根目录没有 bunfig.toml
+# ⇒ `AgentRunStore` 等进程级单例回落到生产库 `~/.pyapp/data/app.db`，把测试夹具
+# （`x-agent-*`、`agentType='foo'`、`sess-idle-done` 等）写进真实台账。
+#
+# 处置：根配置**对齐 app 的 preload 链与排除规则** —— 使"在根跑"与"在 app 跑"的
+# 隔离口径一致。preload 脚本内部按**自身文件位置**解析依赖，与 cwd 无关。
+# 生产不受影响：`bunfig.toml` 只作用于 `bun test`。
+#
+# 如实边界（2026-12-12 实测）：本配置只解决**污染**，不解决**cwd 口径** ——
+# 根跑 app 全量仍有 106 例失败（如 `ComfyUIProvider.video.test.ts` 按
+# `process.cwd()` 解析夹具、`lint:permission-single-source` 按相对目录扫描），
+# 这些用例假定 cwd=`app/`。**全量套件仍应在 `app/` 内执行**；根配置覆盖的是
+# "顺手在根跑单个文件/目录"这类用法 —— 它此前会把夹具写进生产库。
+[test]
+# 顺序有语义（与 app/bunfig.toml 同序）：数据目录隔离（最后一项）必须排在所有
+# 可能 import app 模块并设 `userDataDirOverride` 的 preload 之后，才能清掉真实根。
+preload = [
+  "./app/tests/setupIsolateAgentStore.ts",
+  "./app/tests/setupIsolateSecurityAudit.ts",
+  "./app/tests/setupChannelServicePorts.ts",
+  "./app/tests/setupProjectWorkspacePorts.ts",
+  "./app/tests/setupKnowledgeRuntimePorts.ts",
+  "./app/tests/setupIsolateDataDir.ts",
+]
+pathIgnorePatterns = [
+  # 客户端测试是 vitest 口径（`vi.mock` / @testing-library），bun test 无法收集
+  "client/**",
+  # 构建产物含编译后的 *.test.js（同 app 侧排除理由）
+  "**/dist/**",
+  "**/data/testing/**",
+  "**/data/pyapp/knowledge/**",
+  "**/src/oauth/tests/**",
+]

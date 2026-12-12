@@ -4836,7 +4836,7 @@ const SEMANTIC_SYMBOL_RE = /(?:function|enum)\s+([A-Za-z0-9_$]+)/;
 const SEMANTIC_DEFINITION_WHITELIST: ReadonlyMap<string, string> = new Map([
   [
     'packages/infra/src/utils/withRetry.ts#isRetryableError',
-    '重试判定唯一入口（status 码 + 错误串表驱动，配置可覆盖）',
+    '重试判定入口；判据已委托同文件 categorizeAPIError（2026-12-13 收敛），本身只做 RetryableError 直通与配置增量',
   ],
   [
     'packages/infra/src/utils/withRetry.ts#categorizeAPIError',

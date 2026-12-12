@@ -1072,6 +1072,9 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
   `RetryableErrorType` 以 `packages/infra/src/utils/withRetry.ts` 为**唯一事实源**，query 侧改为
   re-export ⇒ 上述两条 query 条目已删，白名单 **12 → 10 条**（infra 2 条 + 6 条他域语义 + 2 条通道分型
   等不同域定义点），实际定义点数 = 条目数。
+  同批追加：`isRetryableError` **不再是判据的第二份实现**，改为委托 `categorizeAPIError`
+  （仅保留 `RetryableError` 直通与 `RetryConfig` 增量白名单）⇒ 重试语义的定义点实际收敛为 **1 个**；
+  并集行为由 `app/tests/contract/retryClassificationSnapshot.test.ts` 的「收敛不变量」用例钉住。
 - **边界（如实）**：本规则**只防「同一语义概念多份实现」**，**不判断分类语义对错** —— status 码表、
   message 子串、重试延迟是否合理**不属**本规则（属评审与 R14 的范围，避免重复治理）；文本级判定，
   不解析类型与导入图，跨文件 helper / 类型别名 / 私有方法（非 `export`）不在扫描面内。
@@ -1098,7 +1101,7 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
 |------|-----|
 | 版本 | 1.11.0 |
 | 创建 | 2026-06-09 |
-| 更新 | 2026-12-13 — 新增 **R48 语义单一定义点**（重试判定 / 错误分型 / 可重试枚举的导出定义点须在白名单内；`*ErrorCodes.ts` / `*ErrorTypes.ts` 只允许纯转出；`lint:arch` 阻断级；只防"多份实现"，不判分类语义对错） |
+| 更新 | 2026-12-13 — **重试判据收敛**：`isRetryableError` 改为委托 `categorizeAPIError`（重试语义由 2 个定义点收敛为 1 个）；`categorizeAPIError` 补齐 502/504/408、`ETIMEDOUT`/`EAI_AGAIN`/`ENETUNREACH` 与 `socket hang up`/`failed to fetch` 文案兜底，并让结构化状态码先于文案（并集判定，只增不减）；表征快照 10→16 fixture / 30→48 行 |
 | 更新 | 2026-12-12 — 新增 **R19 错误子模块接线状态**（`error/` 零消费者导出必须标 `@deprecated`；`lint:error-consumers:check` 进 `ci` / pre-commit；存量 126 处全部标注、基线归零） |
 | 更新 | 2026-12-12 — 新增 **R18 工具失败归因一致性**（`success:false` ⇒ 必带 `failureKind`；`@tool-failure-exempt` 豁免须写明原因；`lint:tool-failure:check` 进 `ci` / pre-commit；存量零归因 43 文件 → 0） |
 | 更新 | 2026-12-12 — 新增 **R17 错误处理出口一致性**（catch 五类出口 + 基线棘轮 + fail-closed；`lint:error-handling:check` 进 `ci` / pre-commit；存量静默 1822 冻结） |

@@ -45,7 +45,11 @@ import {
   type FileChange,
 } from '@openliri/infra/security';
 import type { SessionGateway } from '@modules/session';
+import type { EventLogStorage } from '@modules/session';
 import type { Message } from '@modules/session/types/message.js';
+// L4（2026-12-12）：提问「答复 ⇒ 续跑」—— 持久化定位 + 一次性答案注入
+import { findPendingQuestionToolCallId } from './questionResume';
+import { getQuestionAnswerResumeRegistry } from '../services/questionAnswerResume';
 // S4（2026-10-19）：条目形状收敛到 `@modules/utils/pendingInteractions`（含 `expiresAt`），
 // 避免宿主 / 回滚 / 恢复 / 适配器各写一份同形声明（R02 双源）。
 import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInteractions';
@@ -71,6 +75,16 @@ export interface ChatRollbackDeps {
   getPermissionManager: () => unknown;
   /** 会话网关（子 Agent 操作继承需取 `parentSessionId`） */
   getSessionGateway: () => SessionGateway;
+  /**
+   * L4（2026-12-12）：取该会话的事件日志（定位"仍挂起的提问"，事实源 = `assistant/question`）。
+   *
+   * 缺省 ⇒ 不自动续跑（退回"只落盘回答"的既有行为，见 `_locateResumableQuestion`）。
+   */
+  getOrCreateEventLog?: (sessionId: string) => EventLogStorage;
+  /** L4：该会话是否仍有在飞执行者（`ChatManager.isSessionStreaming`，同口径；缺省 ⇒ 视为在跑） */
+  isSessionExecuting?: (sessionId: string) => boolean;
+  /** L4：服务端内部续跑通道（与预算放行续跑同一入口：`ChatManager.resumeStream`） */
+  resumeStreamForAnswer?: (sessionId: string) => AsyncIterable<unknown>;
 }
 
 export class ChatRollback {
@@ -151,9 +165,15 @@ export class ChatRollback {
     //   ① 回答不丢（进入消息历史，用户后续消息自动携带）；
     //   ② 前端/审计可区分「已回答但任务已结束」与「未回答」；
     //   ③ 不复活已终态任务（与 #6 replan 语义一致）。
-    // 注：等待循环超时后已无存活执行方可唤醒，「超时窗口内的自动续跑」需
-    // entry 宽限保留（候选 C，§10.7）——该产品决策未定，不在本分支实现。
+    // L4（2026-12-12）：进程内等待者已不在 ≠ 任务已结束 —— 只要事件日志里该提问**仍挂起**
+    // （未解析、轮次未收口），答复就是"该继续的那一次调用"的输入 ⇒ 与审批卡同源：
+    // 落盘回答后主动续跑，续跑侧重放该调用并注入答案（不再让用户重答一遍）。
     if (sessionId && answers.length > 0) {
+      // 先判定"是否还能续跑"（单一判定点）：有目标 ⇒ 这次答复不是终态答复
+      const resumeTarget = await this._resolveResumeTarget(
+        sessionId,
+        questionId
+      );
       try {
         const answerMsg = this.deps
           .getMessageService()
@@ -161,13 +181,29 @@ export class ChatRollback {
             sessionId,
             metadata: {
               questionId,
-              answeredAfterExpiry: true,
+              // 无续跑目标（任务确已终态）才打过期标记 —— 有目标时这是"继续任务"的输入
+              ...(resumeTarget ? {} : { answeredAfterExpiry: true }),
               answeredAt: new Date().toISOString(),
             },
           });
         await this.deps.addAndPersistMessage(sessionId, answerMsg, {
           throwOnError: true,
         });
+        if (resumeTarget) {
+          // 答案注入由续跑侧（`manager/streamResume.ts`）取走并转成 `interactionContext`
+          getQuestionAnswerResumeRegistry().register(
+            sessionId,
+            resumeTarget,
+            answers
+          );
+          void this._drainResume(sessionId, resumeTarget);
+          logger.info('交互挂起仍存活：回答落盘并触发续跑', {
+            sessionId,
+            questionId,
+            toolCallId: resumeTarget,
+          });
+          return true;
+        }
         logger.info('交互已过期：回答已兜底落盘（任务已结束，未自动续跑）', {
           sessionId,
           questionId,
@@ -183,6 +219,80 @@ export class ChatRollback {
     }
     logger.warn('未找到匹配的待处理交互', { questionId });
     return false;
+  }
+
+  /**
+   * L4（2026-12-12）：解析"这条答复要续跑的那一次调用"（单一判定点）。
+   *
+   * 返回 `undefined` 的三种情形（都退回既有"只落盘回答"行为，不谎报已续跑）：
+   * - 宿主未接续跑通道；
+   * - 会话仍有在飞执行者（此时等待方已 fail-closed 继续，再起第二跑只会重复执行工具）；
+   * - 事件日志里找不到"仍挂起且带 `toolCallId`"的该提问。
+   */
+  private async _resolveResumeTarget(
+    sessionId: string,
+    questionId: string
+  ): Promise<string | undefined> {
+    if (!this.deps.resumeStreamForAnswer) return undefined;
+    // 缺省视为"仍在执行"（fail-safe：宁可不续跑，也不并发第二跑）
+    if (this.deps.isSessionExecuting?.(sessionId) ?? true) {
+      logger.info('答复后续跑跳过：会话仍在执行', { sessionId, questionId });
+      return undefined;
+    }
+    return this._locateResumableQuestion(sessionId, questionId);
+  }
+
+  /**
+   * L4（2026-12-12）：定位"仍挂起且可续跑"的提问所属工具调用。
+   *
+   * 事实源 = 事件日志（`assistant/question.toolCallId`）。读取失败 ⇒ `undefined`
+   * （不阻断回答落盘：答复优先，自动续跑是增量能力 —— CS03）。
+   */
+  private async _locateResumableQuestion(
+    sessionId: string,
+    questionId: string
+  ): Promise<string | undefined> {
+    const log = this.deps.getOrCreateEventLog?.(sessionId);
+    if (!log) return undefined;
+    try {
+      return await findPendingQuestionToolCallId(log, sessionId, questionId);
+    } catch (e) {
+      // @ignore-catch — 定位失败只影响"是否自动续跑"，不得让回答落盘失败（CS03）
+      logger.warn('定位待续跑提问失败', {
+        sessionId,
+        questionId,
+        error: e instanceof Error ? e.message : String(e),
+      });
+      return undefined;
+    }
+  }
+
+  /**
+   * L4：驱动一次服务端内部续跑（chunk 无外部消费者，消费本身即"继续执行"）。
+   *
+   * 注入已由调用方在落盘后登记（与"是否可续跑"同一判定点）。
+   */
+  private async _drainResume(
+    sessionId: string,
+    toolCallId: string
+  ): Promise<void> {
+    try {
+      let chunks = 0;
+      for await (const chunk of this.deps.resumeStreamForAnswer!(sessionId)) {
+        // 续跑产出由事件日志/前端拉取承担；此处只为把生成器跑完（不空转、不吞错）
+        void chunk;
+        chunks++;
+      }
+      logger.info('答复后续跑完成', { sessionId, toolCallId, chunks });
+    } catch (e) {
+      // 未消费的答案注入必须清理，避免下一次无关续跑误用旧答案
+      getQuestionAnswerResumeRegistry().clear(sessionId);
+      logger.warn('答复后续跑失败', {
+        sessionId,
+        toolCallId,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
   }
 
   /**

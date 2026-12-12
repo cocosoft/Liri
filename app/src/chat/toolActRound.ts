@@ -337,7 +337,7 @@ export async function* runToolActRound(
           // P0 落盘缺口（2026-08-25）：assistant/question 落盘 + 心跳等待 —— 见挂起原语头注。
           // S2（2026-12-11）：原实现此处第二份 while 转发已收敛到 `suspendForQuestion`。
           const answers = yield* suspendForQuestion(
-            { questionData, promise },
+            { questionData, promise, toolCallId: tc.id },
             host.interactionDeps()
           );
           if (answers) {

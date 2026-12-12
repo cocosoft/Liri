@@ -32,6 +32,12 @@ export interface PendingSuspension {
   askedAt: number;
   /** 结算截止时间 = askedAt + timeoutMs */
   deadline: number;
+  /**
+   * L4（2026-12-12）：本次提问所属的工具调用 id（`assistant/question.toolCallId`）。
+   *
+   * 缺失（旧事件 / 决策门控提问）⇒ `undefined`，调用方不得据此推断"无挂起"。
+   */
+  toolCallId?: string;
 }
 
 /** 默认挂起超时（ms）：与 `NegotiationState.timeoutMs` 默认值一致（5 分钟） */
@@ -69,16 +75,27 @@ export function projectPendingSuspensions(
   if (tail.some((e) => e.type === 'turn/end')) return [];
 
   // 3. 收集提问 + 解析标记（结构化 id 配对）
-  const askedAtById = new Map<string, { askedAt: number; question: string }>();
+  const askedAtById = new Map<
+    string,
+    { askedAt: number; question: string; toolCallId?: string }
+  >();
   const resolvedIds = new Set<string>();
   for (const e of tail) {
     if (e.type === 'assistant/question') {
-      const d = e.data as { questionId?: string; question?: string };
+      const d = e.data as {
+        questionId?: string;
+        question?: string;
+        toolCallId?: string;
+      };
       if (typeof d.questionId === 'string' && d.questionId.length > 0) {
         if (!askedAtById.has(d.questionId)) {
           askedAtById.set(d.questionId, {
             askedAt: e.time,
             question: d.question ?? '',
+            toolCallId:
+              typeof d.toolCallId === 'string' && d.toolCallId.length > 0
+                ? d.toolCallId
+                : undefined,
           });
         }
       }
@@ -101,11 +118,28 @@ export function projectPendingSuspensions(
       question: meta.question,
       askedAt: meta.askedAt,
       deadline: meta.askedAt + timeoutMs,
+      ...(meta.toolCallId ? { toolCallId: meta.toolCallId } : {}),
     });
   }
   // 稳定顺序：按提问时间升序（清单可复现）
   pending.sort((a, b) => a.askedAt - b.askedAt);
   return pending;
+}
+
+/**
+ * L4（2026-12-12）：定位**指定的**仍挂起提问（按 questionId 精确匹配）。
+ *
+ * 与清单投影同一实现（不另写一套判定）：答复到达而进程内等待者已不在时，
+ * 调用方据此确认"这次回答确实对应一条仍挂起的提问"，并取回要重放的调用 id。
+ */
+export function findPendingSuspension(
+  events: readonly LiriEvent[],
+  questionId: string,
+  opts: { sessionId: string; timeoutMs?: number }
+): PendingSuspension | undefined {
+  return projectPendingSuspensions(events, opts).find(
+    (item) => item.refId === questionId
+  );
 }
 
 /** 单条挂起项的 fail-closed 结算动作（纯决策，供 IO 层落盘） */

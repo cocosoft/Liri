@@ -55,6 +55,8 @@ import {
 import { takeSuspensionForResume } from './resumeSuspension.js';
 // S2-b-1（3b 修复）：续跑轮的挂起点 seq 回填 + 快照写事件（与 streamFinalize 同口径）
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
+// L4（2026-12-12）：答复触发续跑的一次性答案注入（取走即消费）
+import { getQuestionAnswerResumeRegistry } from '../services/questionAnswerResume';
 import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 // 2026-12-11（单一判定点）：`turn/end.finishReason` 的唯一映射入口
 import { decideTurnEnd } from '../services/turnRuntime';
@@ -523,6 +525,8 @@ export class ChatStreamResume {
           );
         }
         logger.info('resumeStream: 所有工具已完成，无需恢复', { sessionId });
+        // L4（2026-12-12）：无可重放调用 ⇒ 未消费的答案注入作废（避免后续无关续跑误用旧答案）
+        getQuestionAnswerResumeRegistry().clear(sessionId);
         // BUG-1 修复：此处不再 release（由最外层 finally 统一释放一次）
         yield {
           type: 'status',
@@ -531,6 +535,23 @@ export class ChatStreamResume {
           sessionId,
         } as ChatStreamChunk;
         return session.messages[session.messages.length - 1] || ({} as Message);
+      }
+
+      // L4（2026-12-12）：答复触发的续跑 —— 取走一次性答案注入。
+      // 命中 ⇒ 重放该调用时注入用户答案（不再重复提问）；未命中索引 ⇒ 作废并如实留痕，
+      // 由原路径重新提问（不静默丢答复）。
+      const injectedAnswer = getQuestionAnswerResumeRegistry().take(sessionId);
+      const interactionIdx = injectedAnswer
+        ? remainingToolCalls.findIndex(
+            (tc) => tc.id === injectedAnswer.toolCallId
+          )
+        : -1;
+      if (injectedAnswer && interactionIdx < 0) {
+        logger.warn('答复后续跑：答案注入未命中重放集合（本次重新提问）', {
+          sessionId,
+          toolCallId: injectedAnswer.toolCallId,
+          replayCount: remainingToolCalls.length,
+        });
       }
 
       // 2026-11-06（审批根因簇 P0-1）：重放的调用在历史里**已有**一条 awaiting_approval
@@ -755,6 +776,15 @@ export class ChatStreamResume {
           currentToolCalls: remainingToolCalls,
           assistantMessage: resumeAssistantMsg,
           needsInitialLlmCall: false, // 首轮直接执行剩余工具（恢复语义）
+          // L4：命中答案注入 ⇒ 重放的交互工具按"已答"处理（与 `toolActRound` 的 isRecovery 同源）
+          ...(injectedAnswer && interactionIdx >= 0
+            ? {
+                interactionContext: {
+                  userAnswers: injectedAnswer.answers,
+                  interactionIdx,
+                },
+              }
+            : {}),
         },
         config: { maxIterations: MAX_TOOL_TURNS },
       });

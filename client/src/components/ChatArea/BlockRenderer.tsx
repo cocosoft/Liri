@@ -187,6 +187,7 @@ function BlockRenderer({
             questionData={block.questionData}
             sessionId={sessionId}
             onResponse={onQuestionResponse}
+            settled={block.settled === true}
           />
         );
       }

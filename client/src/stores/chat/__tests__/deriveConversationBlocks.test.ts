@@ -575,6 +575,53 @@ describe("deriveConversationBlocks — 待审批工具卡状态（2026-11-12）"
   });
 });
 
+describe("deriveConversationBlocks — 提问结算映射（L4，2026-12-12）", () => {
+  const question = (qid: string) =>
+    ev(2, "assistant/question" as LiriEvent["type"], {
+      questionId: qid,
+      question: "继续？",
+      header: "确认",
+      options: [{ label: "是" }],
+    });
+
+  it("suspension_settled(同 questionId) ⇒ 该提问块 settled=true（卡片锁定）", () => {
+    const events: LiriEvent[] = [
+      ev(1, "turn/start", { turn: 1 }),
+      question("q1"),
+      ev(3, "assistant/status" as LiriEvent["type"], {
+        content: "上一条提问已超时，已按 fail-closed 结算（未获回答）",
+        statusType: "suspension_settled",
+        questionId: "q1",
+      }),
+    ];
+    const blocks = deriveConversationBlocks(events).flatMap((m) => m.blocks ?? []);
+    const qb = blocks.find((b) => b.type === "question");
+    expect(qb?.settled).toBe(true);
+  });
+
+  it("suspension_settled 的 questionId 不匹配 ⇒ 不误标别的提问（结构化配对）", () => {
+    const events: LiriEvent[] = [
+      ev(1, "turn/start", { turn: 1 }),
+      question("q1"),
+      ev(3, "assistant/status" as LiriEvent["type"], {
+        content: "结算",
+        statusType: "suspension_settled",
+        questionId: "q2",
+      }),
+    ];
+    const blocks = deriveConversationBlocks(events).flatMap((m) => m.blocks ?? []);
+    const qb = blocks.find((b) => b.type === "question");
+    expect(qb?.settled).toBeUndefined();
+  });
+
+  it("无结算事件 ⇒ 提问块不带 settled（未结算不等于已结算）", () => {
+    const events: LiriEvent[] = [ev(1, "turn/start", { turn: 1 }), question("q1")];
+    const blocks = deriveConversationBlocks(events).flatMap((m) => m.blocks ?? []);
+    const qb = blocks.find((b) => b.type === "question");
+    expect(qb?.settled).toBeUndefined();
+  });
+});
+
 describe("deriveConversationBlocks — 审批等待提示剥离（2026-11-12）", () => {
   it("增量派生：turn/end 标 awaiting_approval 后 flush 的消息已剥掉提示（不闪现）", () => {
     const deriver = new IncrementalDeriver({ sessionId: SID });

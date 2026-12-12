@@ -95,6 +95,8 @@ export interface QuestionBlockProps {
   questionData: QuestionData;
   sessionId?: string;
   onResponse?: (content: string) => void;
+  /** L4（2026-12-12）：该提问已结算（事件流给出）⇒ 卡片锁定不可再答 */
+  settled?: boolean;
 }
 
 /** DeliverableCard Props */

@@ -979,6 +979,7 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
 - **棘轮**：只拦**新增**。存量按 `.trae/architecture/error-handling-baseline.json` 逐文件冻结（只登记 `silent>0`，未出现即 0）；`current > baseline` ⇒ `exit 1`。存量下降只**提示**可下调基线，不自动改写（门禁不得自我修改）。
 - **fail-closed（AR-3）**：基线缺失 / JSON 或结构非法 / 扫描结果 0 个 catch（扫描根失效）/ 判据自证失败 ⇒ `exit 2`，不得当作通过。
 - **误报边界（如实）**：文本级判定，不解析类型。已知漏判：跨文件 helper、类方法包装器、计算属性调用（`handlers[action](err)`）。**新增误报应修判据，不得调高基线绕过**（`coding-standards.md CS06`）；`@ignore-catch` 的"原因是否充分"仍由评审把关，静态门禁只保证"有标注"。
+- **合法出口的边界（§7-D3 裁定）**：`logger.warn/info/debug` 属**合法出口**（探测、可选路径、可降级的非关键分支），不得要求全部返工改 `handleError`；但**业务失败路径**（用户请求因该错误未达成）必须走 `handleError`（进 ErrorTracker + 级别映射），不得只用 `logger.warn` 了事。「是否属业务失败路径」由评审把关，静态门禁只判「有没有出口」。
 - **与 R14 分工**：R14 管「级别声明 ⇔ 落盘级别」，R17 管「错误**交给谁**」；两者不重叠。
 
 ### R17-002 [MUST] 门禁寿命（季度减法）

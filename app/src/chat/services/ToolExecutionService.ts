@@ -84,6 +84,7 @@ export {
 } from './workspaceBoundaryGuard';
 // T3 stage 7（2026-11-17）：工具「需要审批」结果整形 + 图像结果登记/媒体事件
 import { resolveToolApprovalOutcome } from './toolApprovalOutcome';
+import { resolveToolFailureText } from './toolFailureText';
 import { registerImageToolResults } from './imageResultRegistration';
 import {
   createFileStateCacheWithSizeLimit,
@@ -1094,6 +1095,8 @@ export class ToolExecutionService {
             metadata?: { error?: string };
             output?: string;
             status?: string;
+            // 工具契约的成功位：`false` = 失败（2026-12-12：失败文案解析见 `./toolFailureText`）
+            success?: boolean;
             requireApproval?: boolean;
             approvalReason?: string;
             // LRO-09：工具侧的结构化失败分类（如 BashTool 预处理 ⇒ safety_blocked）
@@ -1160,19 +1163,13 @@ export class ToolExecutionService {
         });
         if (approvalOutcome) return approvalOutcome;
 
-        // 检查错误
-        let error: string | undefined;
-        if (toolResult.error) {
-          error =
-            typeof toolResult.error === 'string'
-              ? toolResult.error
-              : JSON.stringify(toolResult.error);
-        } else if (toolResult.metadata?.error) {
-          error =
-            typeof toolResult.metadata.error === 'string'
-              ? toolResult.metadata.error
-              : JSON.stringify(toolResult.metadata.error);
-        }
+        // 失败文案（唯一实现 = `./toolFailureText`，2026-12-12）：
+        // `success:false` 也是失败 —— 此前只看 `error`/`metadata.error`，把失败文案写在
+        // `output` 的工具（PlanTool / BroadcastTool / ChannelTool）会被下游判成 success（INV-EC-O2）。
+        const error = resolveToolFailureText(
+          normalizedToolCall.name,
+          toolResult
+        );
 
         // 注册图像工具输出路径 + 媒体交付事件
         // （T3 stage 7，2026-11-17：实现外移 `./imageResultRegistration`，判据口径不变）

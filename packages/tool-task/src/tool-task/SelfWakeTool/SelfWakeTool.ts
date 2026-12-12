@@ -99,6 +99,7 @@ class SelfWakeTimerTool extends BaseTool {
     if (!sessionId) {
       // 无会话上下文 ⇒ 唤醒无从归属（到点后的续跑需要 sessionId），显式失败
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `${this.name} requires a session context (context.sessionId is missing)`,
       };
@@ -108,6 +109,7 @@ class SelfWakeTimerTool extends BaseTool {
     const selfWake = getSelfWakeService();
     if (!selfWake) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error:
           'SelfWake 服务未初始化（CG3 未启动），无法登记唤醒。请检查启动模式是否包含 CG3 闭环。',
@@ -141,7 +143,11 @@ class SelfWakeTimerTool extends BaseTool {
       });
       return { success: true, data: result, output: JSON.stringify(result) };
     } catch (err) {
-      return { success: false, error: `登记唤醒失败: ${String(err)}` };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: `登记唤醒失败: ${String(err)}`,
+      };
     }
   }
 }

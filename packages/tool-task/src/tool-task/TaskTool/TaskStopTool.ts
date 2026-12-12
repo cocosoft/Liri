@@ -168,6 +168,7 @@ export class TaskStopTool extends BaseTool<
           message: validation.message || 'Validation failed',
         },
         {
+          failureKind: 'tool_error',
           success: false,
           error: validation.message,
         }
@@ -178,6 +179,7 @@ export class TaskStopTool extends BaseTool<
       const task = taskRegistry.getTask(input.task_id);
 
       if (!task) {
+        // @tool-failure-exempt TaskStopToolOutput 是 data 载荷；归因在下方 ToolResult 信封
         const output: TaskStopToolOutput = {
           task_id: input.task_id,
           previous_status: 'not_found',
@@ -186,6 +188,7 @@ export class TaskStopTool extends BaseTool<
           message: `Task not found: ${input.task_id}`,
         };
         return createToolResult(output, {
+          failureKind: 'tool_error',
           success: false,
           error: output.message,
         });
@@ -232,6 +235,7 @@ export class TaskStopTool extends BaseTool<
         output: output.message,
       });
     } catch (error: unknown) {
+      // @tool-failure-exempt TaskStopToolOutput 是 data 载荷；归因在下方 ToolResult 信封
       const output: TaskStopToolOutput = {
         task_id: input.task_id,
         previous_status: 'unknown',
@@ -240,6 +244,7 @@ export class TaskStopTool extends BaseTool<
         message: `Failed to stop task ${input.task_id}: ${error instanceof Error ? error.message : String(error)}`,
       };
       return createToolResult(output, {
+        failureKind: 'tool_error',
         success: false,
         error: output.message,
       });

@@ -198,6 +198,7 @@ export class MusicGenerateTool extends BaseTool {
 
       if (!params.prompt || typeof params.prompt !== 'string') {
         return {
+          failureKind: 'tool_error',
           success: false,
           error: 'prompt is required and must be a string',
         };
@@ -206,6 +207,7 @@ export class MusicGenerateTool extends BaseTool {
       const duration = params.duration ?? 30;
       if (duration < 15 || duration > 300) {
         return {
+          failureKind: 'tool_error',
           success: false,
           error: 'duration must be between 15 and 300 seconds',
         };
@@ -218,6 +220,7 @@ export class MusicGenerateTool extends BaseTool {
         requestedProvider: params.provider ?? null,
       });
       return {
+        failureKind: 'tool_error',
         success: false,
         error:
           'music_generate 尚未接入音乐生成 provider（OpenAI / Suno / Udio 均无实现）。' +
@@ -225,6 +228,7 @@ export class MusicGenerateTool extends BaseTool {
       };
     } catch (error) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `Failed to generate music: ${error instanceof Error ? error.message : String(error)}`,
       };

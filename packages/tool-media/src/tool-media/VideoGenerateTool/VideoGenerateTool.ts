@@ -289,6 +289,7 @@ export class VideoGenerateTool extends BaseTool {
     const hasImage = !!(params.imagePath || params.imageUrl);
     if (!hasImage && (!params.prompt || typeof params.prompt !== 'string')) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error:
           'prompt is required and must be a string (optional when image is provided)',
@@ -299,6 +300,7 @@ export class VideoGenerateTool extends BaseTool {
     const safetyCheck = getImageSafetyFilter().beforeGenerate(params.prompt);
     if (!safetyCheck.passed) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `内容安全审核未通过: ${safetyCheck.reason}`,
       };
@@ -319,6 +321,7 @@ export class VideoGenerateTool extends BaseTool {
         action: 'execute',
       });
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `视频生成失败: ${error instanceof Error ? error.message : String(error)}`,
       };
@@ -558,6 +561,7 @@ export class VideoGenerateTool extends BaseTool {
         resolvedParams.provider
       );
       if (!provider.generateVideo) {
+        // @tool-failure-exempt VideoGenerationResult 是中间结果；ToolResult 信封在 execute 组装
         return {
           success: false,
           data: [],
@@ -646,6 +650,7 @@ export class VideoGenerateTool extends BaseTool {
 
       if (!model) {
         logger.error('VideoGenerateTool . 未解析到生视频模型');
+        // @tool-failure-exempt VideoGenerationResult 是中间结果；ToolResult 信封在 execute 组装
         return {
           success: false,
           data: [],
@@ -685,6 +690,7 @@ export class VideoGenerateTool extends BaseTool {
         module: 'tools:videoGenerate',
         action: 'generate',
       });
+      // @tool-failure-exempt VideoGenerationResult 是中间结果；ToolResult 信封在 execute 组装
       return {
         success: false,
         data: [],
@@ -952,6 +958,7 @@ export class VideoGenerateTool extends BaseTool {
   ): Promise<ToolResult> {
     if (!result.success) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: result.error || '视频生成失败',
       };

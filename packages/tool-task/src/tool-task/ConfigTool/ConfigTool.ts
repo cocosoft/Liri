@@ -105,6 +105,7 @@ export class ConfigTool extends BaseTool<ConfigToolInput> {
         return this.listConfig();
       default:
         return {
+          failureKind: 'tool_error',
           success: false,
           error: 'Invalid action',
         };
@@ -121,6 +122,7 @@ export class ConfigTool extends BaseTool<ConfigToolInput> {
       };
     } catch (error) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: (error as Error).message,
       };
@@ -137,6 +139,7 @@ export class ConfigTool extends BaseTool<ConfigToolInput> {
       };
     } catch (error) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: (error as Error).message,
       };
@@ -153,6 +156,7 @@ export class ConfigTool extends BaseTool<ConfigToolInput> {
       };
     } catch (error) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: (error as Error).message,
       };
@@ -169,6 +173,7 @@ export class ConfigTool extends BaseTool<ConfigToolInput> {
       };
     } catch (error) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: (error as Error).message,
       };

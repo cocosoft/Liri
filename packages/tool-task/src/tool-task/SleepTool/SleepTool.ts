@@ -69,17 +69,23 @@ export class SleepTool extends BaseTool<Record<string, unknown>> {
 
       if (!durationMs || typeof durationMs !== 'number') {
         return {
+          failureKind: 'tool_error',
           success: false,
           error: 'durationMs is required and must be a number',
         };
       }
 
       if (durationMs < 100) {
-        return { success: false, error: 'durationMs must be at least 100ms' };
+        return {
+          success: false,
+          failureKind: 'tool_error',
+          error: 'durationMs must be at least 100ms',
+        };
       }
 
       if (durationMs > 300000) {
         return {
+          failureKind: 'tool_error',
           success: false,
           error: 'durationMs must not exceed 300000ms (5 minutes)',
         };
@@ -98,6 +104,7 @@ export class SleepTool extends BaseTool<Record<string, unknown>> {
       };
     } catch (error) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `Sleep tool failed: ${error instanceof Error ? error.message : String(error)}`,
       };

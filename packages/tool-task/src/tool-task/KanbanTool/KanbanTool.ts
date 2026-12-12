@@ -211,6 +211,7 @@ export class KanbanTool extends BaseTool {
     const params = input as unknown as KanbanInput;
     if (!params.action || typeof params.action !== 'string') {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'action is required and must be a string',
       };
@@ -237,6 +238,7 @@ export class KanbanTool extends BaseTool {
           return await this.remove(port, params);
         default:
           return {
+            failureKind: 'tool_error',
             success: false,
             error: `Invalid action "${String(params.action)}". Must be one of: list, create, update, move, delete`,
           };
@@ -247,7 +249,11 @@ export class KanbanTool extends BaseTool {
         action: params.action,
         error: message,
       });
-      return { success: false, error: `Kanban tool failed: ${message}` };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: `Kanban tool failed: ${message}`,
+      };
     }
   }
 
@@ -287,13 +293,23 @@ export class KanbanTool extends BaseTool {
   ): Promise<ToolResult> {
     const title = typeof params.title === 'string' ? params.title.trim() : '';
     if (!title) {
-      return { success: false, error: 'title is required for create' };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: 'title is required for create',
+      };
     }
 
     const column = normalizeColumn(params.columnId);
-    if (!column.ok) return { success: false, error: column.error };
+    if (!column.ok)
+      return { success: false, failureKind: 'tool_error', error: column.error };
     const priority = normalizePriority(params.priority);
-    if (!priority.ok) return { success: false, error: priority.error };
+    if (!priority.ok)
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: priority.error,
+      };
 
     const card: KanbanCard = {
       id: `kb_${randomUUID()}`,
@@ -327,21 +343,39 @@ export class KanbanTool extends BaseTool {
     params: KanbanInput
   ): Promise<ToolResult> {
     if (!params.cardId) {
-      return { success: false, error: 'cardId is required for update' };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: 'cardId is required for update',
+      };
     }
     const cards = await this.loadCards(port);
     const existing = cards.find((c) => c.id === params.cardId);
     if (!existing) {
-      return { success: false, error: `Card "${params.cardId}" not found` };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: `Card "${params.cardId}" not found`,
+      };
     }
 
     if (params.columnId !== undefined) {
       const column = normalizeColumn(params.columnId);
-      if (!column.ok) return { success: false, error: column.error };
+      if (!column.ok)
+        return {
+          success: false,
+          failureKind: 'tool_error',
+          error: column.error,
+        };
     }
     if (params.priority !== undefined) {
       const priority = normalizePriority(params.priority);
-      if (!priority.ok) return { success: false, error: priority.error };
+      if (!priority.ok)
+        return {
+          success: false,
+          failureKind: 'tool_error',
+          error: priority.error,
+        };
     }
 
     // `saveKanbanCard` 是**整行 upsert** ⇒ 必须先合并旧值，避免未提供的字段被清空
@@ -380,17 +414,23 @@ export class KanbanTool extends BaseTool {
   ): Promise<ToolResult> {
     if (!params.cardId || params.columnId === undefined) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'cardId and columnId are required for move',
       };
     }
     const column = normalizeColumn(params.columnId);
-    if (!column.ok) return { success: false, error: column.error };
+    if (!column.ok)
+      return { success: false, failureKind: 'tool_error', error: column.error };
 
     const cards = await this.loadCards(port);
     const existing = cards.find((c) => c.id === params.cardId);
     if (!existing) {
-      return { success: false, error: `Card "${params.cardId}" not found` };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: `Card "${params.cardId}" not found`,
+      };
     }
 
     await port.moveKanbanCard(params.cardId, column.columnId, Date.now());
@@ -411,12 +451,20 @@ export class KanbanTool extends BaseTool {
     params: KanbanInput
   ): Promise<ToolResult> {
     if (!params.cardId) {
-      return { success: false, error: 'cardId is required for delete' };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: 'cardId is required for delete',
+      };
     }
     const cards = await this.loadCards(port);
     const existing = cards.find((c) => c.id === params.cardId);
     if (!existing) {
-      return { success: false, error: `Card "${params.cardId}" not found` };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: `Card "${params.cardId}" not found`,
+      };
     }
 
     await port.deleteKanbanCard(params.cardId);

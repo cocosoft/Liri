@@ -218,6 +218,7 @@ export class ImageSvgTool extends BaseTool<ImageSvgInput, ImageSvgOutput> {
     const [width, height] = size.split('x').map(Number);
     if (isNaN(width) || isNaN(height) || width <= 0 || height <= 0) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `Invalid size: "${input.size}". Expected format: WxH (e.g. "256x256")`,
       };
@@ -305,6 +306,7 @@ export class ImageSvgTool extends BaseTool<ImageSvgInput, ImageSvgOutput> {
           rawContent: rawContent.slice(0, 200),
         });
         return {
+          failureKind: 'tool_error',
           success: false,
           error: 'LLM 未能生成有效的 SVG 代码。请尝试更明确的描述。',
           output: `原始响应：${rawContent.substring(0, 500)}`,
@@ -352,6 +354,7 @@ export class ImageSvgTool extends BaseTool<ImageSvgInput, ImageSvgOutput> {
             downloadsDir,
           });
           return {
+            failureKind: 'tool_error',
             success: false,
             error: `保存路径必须在 output 或 downloads 目录下，当前路径不在允许范围: ${resolvedPath}`,
           };

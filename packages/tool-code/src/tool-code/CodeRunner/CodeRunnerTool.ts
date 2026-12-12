@@ -370,18 +370,21 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
     // 1. 参数校验
     if (typeof code !== 'string' || code.trim().length === 0) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'code is required and must be a non-empty string',
       };
     }
     if (Buffer.byteLength(code, 'utf8') > CODE_MAX_BYTES) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `code exceeds ${CODE_MAX_BYTES} bytes limit`,
       };
     }
     if (language && language !== 'ts') {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'only TypeScript (language=ts) is supported in this version',
       };
@@ -399,6 +402,7 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
       const messages = validation.issues.map((i) => i.message).join('; ');
       if (hasForbidden) {
         return {
+          failureKind: 'tool_error',
           success: false,
           error: `[security-rejected] ${messages}`,
           data: {
@@ -408,6 +412,7 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
         };
       }
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `[compiled-error] ${messages}`,
         data: { status: 'compiled-error' as const, issues: validation.issues },
@@ -429,6 +434,7 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
         scanStatus: validation.scanStatus,
       });
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `[security-rejected] deep static scan not completed (scanStatus=${validation.scanStatus}); CODE_RUN_DEEP_SCAN_STRICT requires review`,
         data: {
@@ -463,6 +469,7 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
     }
     if (roundTracker.isExceeded(sessionId)) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `code_run round limit exceeded (used ${roundTracker.current(sessionId)})`,
         data: {
@@ -618,6 +625,7 @@ function mapRunResult(
   }
   // 失败类统一（error 前缀携带 status，供上层/模型识别）
   return {
+    failureKind: 'tool_error',
     success: false,
     error: `[${status}] ${result.structuredError?.message ?? result.error ?? 'code runner failed'}`,
     data: {

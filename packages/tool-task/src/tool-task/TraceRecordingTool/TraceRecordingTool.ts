@@ -235,12 +235,14 @@ export class TraceRecordingTool extends BaseTool {
 
         default:
           return {
+            failureKind: 'tool_error',
             success: false,
             error: `不支持的操作 "${action}"。可选操作: get_stats, get_records, get_status, export_records`,
           };
       }
     } catch (error) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `TraceRecordingTool 执行失败: ${error instanceof Error ? error.message : String(error)}`,
       };
@@ -395,6 +397,7 @@ export class TraceRecordingTool extends BaseTool {
       };
     } catch (error) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `获取记录失败: ${error instanceof Error ? error.message : String(error)}`,
       };
@@ -409,6 +412,7 @@ export class TraceRecordingTool extends BaseTool {
 
     if (!engine) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'Trace 引擎未启动，无法导出数据',
       };
@@ -455,6 +459,7 @@ export class TraceRecordingTool extends BaseTool {
       };
     } catch (error) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `导出失败: ${error instanceof Error ? error.message : String(error)}`,
       };

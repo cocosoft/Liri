@@ -277,6 +277,7 @@ export class FamilyTool extends BaseTool {
     const member = this.resolveMember(raw);
     if (!member) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error:
           `${this.name} 缺少或非法的 ${this.discriminator}；可选值：` +
@@ -289,6 +290,7 @@ export class FamilyTool extends BaseTool {
     });
     if (missing.length > 0) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `${this.discriminator}=${member.key} 需要参数：${missing.join('、')}`,
       };

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "scanner": "scripts/lint-tool-failure-attribution.ts",
+  "plan": "dev_docs/20261212/错误处理统一治理-方案-20261212.md",
+  "scope": [
+    "packages/tool-*/src/**/*Tool.{ts,tsx}",
+    "app/src/tools/**/*Tool.{ts,tsx}",
+    "（跳过 tests/__tests__/dist 与 *.test/*.spec/*.d.ts）"
+  ],
+  "totals": {
+    "failureReturns": 258,
+    "attributed": 242,
+    "exempt": 16,
+    "unattributed": 0,
+    "invalidKind": 0
+  },
+  "note": "files 只登记零归因（unattributed）>0 的文件（值为零归因数）；未出现的文件即 0。棘轮判据只看 unattributed；invalidKind 无基线（存量须为 0）。",
+  "files": {}
+}

@@ -10,7 +10,11 @@ import {
   ToolResult,
   createToolResult,
   ErrorLevel,
+  warnErrorLevelDeprecated,
 } from '@openliri/infra/utils/toolContract/ToolResult';
+
+// §7-D5（2026-12-12）：`errorLevel` 已废弃（失败归因唯一事实源 = failureKind）；观察期后迁移
+warnErrorLevelDeprecated('tool-task/TodoWriteTool');
 // C1（2026-10-09）：todo id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';

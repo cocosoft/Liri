@@ -26,6 +26,7 @@ async function failVfs(error: unknown): Promise<ToolResult> {
   const message = error instanceof Error ? error.message : String(error);
   logger.error('list_vfs 执行失败', { error: message, errorCode: code });
   return createToolResult(null, {
+    failureKind: 'tool_error',
     success: false,
     error: code ? `[${code}] ${message}` : message,
     metadata: { errorCode: code },

@@ -110,6 +110,7 @@ export class BroadcastTool extends BaseTool {
 
       if (!message || typeof message !== 'string') {
         return {
+          failureKind: 'tool_error',
           success: false,
           output: 'message is required and must be a string',
         };
@@ -119,6 +120,7 @@ export class BroadcastTool extends BaseTool {
         case 'send': {
           if (!channel) {
             return {
+              failureKind: 'tool_error',
               success: false,
               output: 'channel is required for send action',
             };
@@ -126,6 +128,7 @@ export class BroadcastTool extends BaseTool {
           const ch = channelRegistry.get(channel);
           if (!ch) {
             return {
+              failureKind: 'tool_error',
               success: false,
               output: `Channel '${channel}' not found`,
             };
@@ -165,6 +168,7 @@ export class BroadcastTool extends BaseTool {
         case 'home': {
           if (!channel) {
             return {
+              failureKind: 'tool_error',
               success: false,
               output: 'channel is required for home action',
             };
@@ -185,12 +189,14 @@ export class BroadcastTool extends BaseTool {
         case 'thread': {
           if (!channel) {
             return {
+              failureKind: 'tool_error',
               success: false,
               output: 'channel is required for thread action',
             };
           }
           if (!threadId) {
             return {
+              failureKind: 'tool_error',
               success: false,
               output: 'threadId is required for thread action',
             };
@@ -211,12 +217,14 @@ export class BroadcastTool extends BaseTool {
 
         default:
           return {
+            failureKind: 'tool_error',
             success: false,
             output: `Unknown action: ${action}`,
           };
       }
     } catch (error) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `Broadcast operation failed: ${error instanceof Error ? error.message : String(error)}`,
       };

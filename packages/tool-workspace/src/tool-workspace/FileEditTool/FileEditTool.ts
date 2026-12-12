@@ -412,6 +412,7 @@ export class FileEditTool extends BaseTool {
         ? ` 同一处已连续 ${streak} 次未命中：禁止原样重试，先读文件或改用 file_write。`
         : '');
     return createToolResult(msg, {
+      failureKind: 'tool_error',
       success: false,
       error: msg,
       newMessages: [{ role: 'system', content: `Error: ${msg}` }],
@@ -490,6 +491,7 @@ export class FileEditTool extends BaseTool {
           `单次上限 ${FILE_EDIT_MAX_ARG_BYTES} 字节）。请拆成多次小范围编辑（按行分段，` +
           `每次只改一处），或改用 file_write 整段重写；不要原样重试。`;
         return createToolResult(msg, {
+          failureKind: 'tool_error',
           success: false,
           error: msg,
           newMessages: [{ role: 'system', content: `Error: ${msg}` }],

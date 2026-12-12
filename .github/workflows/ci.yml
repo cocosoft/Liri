@@ -126,6 +126,14 @@ jobs:
       if: matrix.os == 'ubuntu-latest'
       run: bun run lint:error-handling:check
 
+    - name: "Tool failure attribution ratchet (P3：success:false ⇒ failureKind)"
+      # 2026-12-12：错误处理统一治理 §4 P3 — `failureKind` 是失败分型唯一事实源，
+      # 缺省只能兜底 tool_error（熔断分型把环境阻塞当无效轮次）。实测 43 个工具文件零归因，
+      # 本门禁以逐文件基线冻结存量、只阻断新增（fail-closed ⇒ exit 2，
+      # 见 scripts/lint-tool-failure-attribution.ts）。
+      if: matrix.os == 'ubuntu-latest'
+      run: bun run lint:tool-failure:check
+
     - name: "Skill docs parity (BundledSkillLoader ↔ 两份文档)"
       # 2026-12-08：内置技能清单漂移（代码 14 个、文档仍写 10 个）⇒ 代码/文档不一致
       # 必须在 CI 阻断；判据见 scripts/lint-skill-docs-parity.ts。

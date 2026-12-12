@@ -157,6 +157,7 @@ export class McpAuthTool extends BaseTool {
     const params = input as unknown as McpAuthParams;
     if (!params.action || typeof params.action !== 'string') {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'action is required and must be a string',
       };
@@ -165,6 +166,7 @@ export class McpAuthTool extends BaseTool {
     const validActions = ['status', 'list', 'login', 'logout', 'refresh'];
     if (!validActions.includes(params.action)) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `Invalid action "${params.action}". Must be one of: ${validActions.join(', ')}`,
       };
@@ -172,6 +174,7 @@ export class McpAuthTool extends BaseTool {
 
     if (!feature('MCP_OAUTH')) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error:
           'mcp_auth 未启用：MCP OAuth 受 FEATURE_MCP_OAUTH 门控（默认关）。开启后重试。',
@@ -192,6 +195,7 @@ export class McpAuthTool extends BaseTool {
           return await this.refresh(params);
         default:
           return {
+            failureKind: 'tool_error',
             success: false,
             error: `Unhandled action: ${params.action}`,
           };
@@ -202,7 +206,11 @@ export class McpAuthTool extends BaseTool {
         action: params.action,
         error: message,
       });
-      return { success: false, error: `MCP auth tool failed: ${message}` };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: `MCP auth tool failed: ${message}`,
+      };
     }
   }
 
@@ -232,7 +240,11 @@ export class McpAuthTool extends BaseTool {
 
   private status(params: McpAuthParams): ToolResult {
     if (!params.serverName) {
-      return { success: false, error: 'serverName is required for status' };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: 'serverName is required for status',
+      };
     }
     const view = this.statusOf(params.serverName);
     return {
@@ -244,10 +256,19 @@ export class McpAuthTool extends BaseTool {
 
   private async login(params: McpAuthParams): Promise<ToolResult> {
     if (!params.serverName) {
-      return { success: false, error: 'serverName is required for login' };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: 'serverName is required for login',
+      };
     }
     const resolved = this.resolveOAuth(params.serverName);
-    if (!resolved.ok) return { success: false, error: resolved.message };
+    if (!resolved.ok)
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: resolved.message,
+      };
 
     const { authUrl, state } = await this.getAuth().initiateAuth(
       resolved.oauth
@@ -268,10 +289,19 @@ export class McpAuthTool extends BaseTool {
 
   private async logout(params: McpAuthParams): Promise<ToolResult> {
     if (!params.serverName) {
-      return { success: false, error: 'serverName is required for logout' };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: 'serverName is required for logout',
+      };
     }
     const resolved = this.resolveOAuth(params.serverName);
-    if (!resolved.ok) return { success: false, error: resolved.message };
+    if (!resolved.ok)
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: resolved.message,
+      };
 
     await this.getAuth().revokeToken(params.serverName, resolved.oauth);
     return {
@@ -287,10 +317,19 @@ export class McpAuthTool extends BaseTool {
 
   private async refresh(params: McpAuthParams): Promise<ToolResult> {
     if (!params.serverName) {
-      return { success: false, error: 'serverName is required for refresh' };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: 'serverName is required for refresh',
+      };
     }
     const resolved = this.resolveOAuth(params.serverName);
-    if (!resolved.ok) return { success: false, error: resolved.message };
+    if (!resolved.ok)
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: resolved.message,
+      };
 
     // 只用来确认"能拿到有效 token"；token 本身**不**回传（避免凭据进入模型上下文）
     await this.getAuth().getAccessToken(params.serverName, resolved.oauth);

@@ -299,6 +299,7 @@ export class MCPResourceTool extends BaseTool<
           message: validation.message,
         },
         {
+          failureKind: 'tool_error',
           success: false,
           error: validation.message,
         }
@@ -365,6 +366,7 @@ export class MCPResourceTool extends BaseTool<
                 message: 'server_name is required for read_resource',
               },
               {
+                failureKind: 'tool_error',
                 success: false,
                 error: 'server_name is required for read_resource',
               }
@@ -439,6 +441,7 @@ export class MCPResourceTool extends BaseTool<
                 message: 'server_name is required for get_prompt',
               },
               {
+                failureKind: 'tool_error',
                 success: false,
                 error: 'server_name is required for get_prompt',
               }
@@ -468,6 +471,7 @@ export class MCPResourceTool extends BaseTool<
               message: `Unknown action: ${input.action}`,
             },
             {
+              failureKind: 'tool_error',
               success: false,
               error: `Unknown action: ${input.action}`,
             }
@@ -480,6 +484,7 @@ export class MCPResourceTool extends BaseTool<
           message: `MCP resource operation failed: ${error instanceof Error ? error.message : String(error)}`,
         },
         {
+          failureKind: 'tool_error',
           success: false,
           error: `MCP resource operation failed: ${error instanceof Error ? error.message : String(error)}`,
         }

@@ -993,12 +993,39 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
 
 ---
 
+## R18 工具失败归因一致性（MUST）
+
+> 背景（2026-12-12，错误处理统一治理 P3）：`failureKind` 是工具失败分型的**唯一事实源**（`packages/infra/src/utils/toolContract/ToolResult.ts` 的 `TOOL_FAILURE_KINDS`），`classifyTurn()` 靠它区分「安全拦截 / 环境阻塞 / 事实性不存在 / 中止」。缺省时 `buildExecutedToolResultEntry()` 只能兜底成 `tool_error` ⇒ 熔断分型把「环境阻塞」算成「无效轮次」、把「目标不存在」算成「工具故障」（`INV-EC-O2`）。实测（2026-12-12）：114 个工具文件中 53 个返回 `success:false`，其中 **43 个文件零归因**。方案与阶段：`dev_docs/20261212/错误处理统一治理-方案-20261212.md` §4 P3。
+
+### R18-001 [MUST] `success:false` 的对象字面量必须带 `failureKind`
+
+- **判据**：工具实现文件（`packages/tool-<domain>/src` 与 `app/src/tools` 下的 `*Tool.ts(x)`）内，含 `success: false` 的对象字面量必须**在同一字面量内**含 `failureKind`（属性或简写）；`failureKind` 的**字面量取值**必须在 `TOOL_FAILURE_KINDS` 内（越界的自由文本即违规）。
+- **豁免**：非 ToolResult 信封的中间载荷（`createToolResult(data, …)` 的 data、驱动/生成器的中间结果类型）须在字面量起始行**上一行**或同段内标注 `@tool-failure-exempt <原因>`；**空原因不算登记**（按零归因处理）。
+- **事实源**：`scripts/lint-tool-failure-attribution.ts` → `bun run lint:tool-failure:check`（已进 `ci` 链与 pre-commit 棘轮门禁，**阻断级**）。
+- **棘轮**：只拦**新增**。存量按 `.trae/architecture/tool-failure-attribution-baseline.json` 逐文件冻结（只登记零归因 `>0`，未出现即 0）；`current > baseline` ⇒ `exit 1`。存量下降只**提示**可下调基线，不自动改写。
+- **fail-closed（AR-3）**：基线缺失 / JSON 或结构非法 / 扫描结果为 0 个工具文件或 0 个失败字面量（扫描根失效）/ 判据自证失败 ⇒ `exit 2`，不得当作通过。
+- **误报边界（如实）**：文本级判定，不解析类型。已知边界：`spread`（`{ success:false, ...base }`）不视为已归因；类型位置（`success: false;`）不计入；`failureKind` 取值为变量 / 三元时不做取值校验；**共享 helper**（非 `*Tool` 命名，如 `projectToolGuidance.ts`）不在扫描面内。新增误报应修判据或补 `@tool-failure-exempt` 原因，**不得调高基线绕过**（`coding-standards.md CS06`）。
+- **与 R17 / R14 分工**：R17 管「catch 交给谁」，R18 管「工具失败怎么归因」，R14 管「错误级别声明 ⇔ 落盘级别」；三者不重叠。
+
+### R18-002 [MUST] 门禁寿命（季度减法）
+
+| 字段 | 值 |
+|---|---|
+| owner | 错误处理统一治理（P3 门禁） |
+| expiresOn | 2027-03-31 |
+| retireWhen | 基线零归因归零 且 `failureKind` 取值越界为 0 且 连续两个发布周期无新增零归因 ⇒ 降级为 warning，再一个周期后移除门禁（读数保留）；移除前须保留等价的测试级断言（`app/tests/gates/toolFailureAttributionGate.test.ts`） |
+
+到期未续 ⇒ 自动降级为 warning；季度门禁减法须在 `CHANGELOG.md` 写明"覆盖不降"的证据。
+
+---
+
 ## 规则版本
 
 | 项目 | 值 |
 |------|-----|
-| 版本 | 1.9.0 |
+| 版本 | 1.10.0 |
 | 创建 | 2026-06-09 |
+| 更新 | 2026-12-12 — 新增 **R18 工具失败归因一致性**（`success:false` ⇒ 必带 `failureKind`；`@tool-failure-exempt` 豁免须写明原因；`lint:tool-failure:check` 进 `ci` / pre-commit；存量零归因 43 文件 → 0） |
 | 更新 | 2026-12-12 — 新增 **R17 错误处理出口一致性**（catch 五类出口 + 基线棘轮 + fail-closed；`lint:error-handling:check` 进 `ci` / pre-commit；存量静默 1822 冻结） |
 | 更新 | 2026-12-09 — 新增 **R16-001 工具实现必须下沉 `packages/tool-<domain>`**（工具层拆包扫尾 P5；`lint:arch` 阻断级；`app/src/tools` 仅保留基础设施白名单 + `ToolSearchTool` 显式例外） |
 | 更新 | 2026-11-14 — 补「物理包边界门禁（R9–R28）」命名空间说明（与本文 R 号互不引用；事实源 `lint:infra`，当前 20 条 `lint:<pkg>`、`ci` 75 条）；订正 `evals` 与 `error/handleError` 的物理路径（迁包后分别在 `packages/evals` / `packages/infra`）；检查覆盖口径改为实测门禁数 |

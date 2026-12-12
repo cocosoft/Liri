@@ -177,13 +177,18 @@ export class ChannelTool extends BaseTool {
       case 'status': {
         if (!channel) {
           return {
+            failureKind: 'tool_error',
             success: false,
             output: 'channel name is required for status action',
           };
         }
         const ch = channelRegistry.get(channel);
         if (!ch) {
-          return { success: false, output: `Channel '${channel}' not found` };
+          return {
+            success: false,
+            failureKind: 'tool_error',
+            output: `Channel '${channel}' not found`,
+          };
         }
         const status = ch.getStatus();
         return {
@@ -196,6 +201,7 @@ export class ChannelTool extends BaseTool {
       case 'connect': {
         if (!channel) {
           return {
+            failureKind: 'tool_error',
             success: false,
             output: 'channel name is required for connect action',
           };
@@ -213,6 +219,7 @@ export class ChannelTool extends BaseTool {
       case 'disconnect': {
         if (!channel) {
           return {
+            failureKind: 'tool_error',
             success: false,
             output: 'channel name is required for disconnect action',
           };
@@ -270,6 +277,7 @@ export class ChannelTool extends BaseTool {
           };
         } catch (error) {
           return {
+            failureKind: 'tool_error',
             success: false,
             output: `Failed to read logs: ${(error as Error).message}`,
           };
@@ -277,7 +285,11 @@ export class ChannelTool extends BaseTool {
       }
 
       default:
-        return { success: false, output: `Unknown action: ${action}` };
+        return {
+          success: false,
+          failureKind: 'tool_error',
+          output: `Unknown action: ${action}`,
+        };
     }
   }
 }

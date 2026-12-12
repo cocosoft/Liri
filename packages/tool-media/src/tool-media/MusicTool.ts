@@ -140,6 +140,7 @@ export class MusicTool extends BaseTool {
 
       if (!params.inputPath) {
         return {
+          failureKind: 'tool_error',
           success: false,
           error: 'inputPath is required',
         };
@@ -147,6 +148,7 @@ export class MusicTool extends BaseTool {
 
       if (!fs.existsSync(params.inputPath)) {
         return {
+          failureKind: 'tool_error',
           success: false,
           error: `Input file not found: ${params.inputPath}`,
         };
@@ -163,12 +165,14 @@ export class MusicTool extends BaseTool {
           return this.handleVolume(params);
         default:
           return {
+            failureKind: 'tool_error',
             success: false,
             error: `Unknown action: ${params.action}. Supported: convert, info, trim, volume`,
           };
       }
     } catch (error) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `Audio operation failed: ${error instanceof Error ? error.message : String(error)}`,
       };
@@ -181,6 +185,7 @@ export class MusicTool extends BaseTool {
   private async handleConvert(params: MusicEditInput): Promise<ToolResult> {
     if (!params.format) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'Target format is required for convert action',
       };
@@ -208,6 +213,7 @@ export class MusicTool extends BaseTool {
 
     if (!result.success) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `Convert failed: ${result.stderr.substring(0, 500)}`,
       };
@@ -241,6 +247,7 @@ export class MusicTool extends BaseTool {
 
     if (!probing) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'Failed to probe audio file',
       };
@@ -280,6 +287,7 @@ export class MusicTool extends BaseTool {
   private async handleTrim(params: MusicEditInput): Promise<ToolResult> {
     if (params.startTime === undefined && params.duration === undefined) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error:
           'At least one of startTime or duration is required for trim action',
@@ -309,6 +317,7 @@ export class MusicTool extends BaseTool {
 
     if (!result.success) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `Trim failed: ${result.stderr.substring(0, 500)}`,
       };
@@ -339,6 +348,7 @@ export class MusicTool extends BaseTool {
   private async handleVolume(params: MusicEditInput): Promise<ToolResult> {
     if (params.volume === undefined || params.volume < 0) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error:
           'Volume multiplier is required and must be >= 0 for volume action',
@@ -360,6 +370,7 @@ export class MusicTool extends BaseTool {
 
     if (!result.success) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `Volume adjustment failed: ${result.stderr.substring(0, 500)}`,
       };

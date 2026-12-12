@@ -42,9 +42,9 @@ import type { ToolLoopContext, ToolLoopInput } from './ToolLoopRunner.js';
 import { ToolTurnBudget } from './toolTurnBudget.js';
 import { StreamingLlm } from './streamingLlm.js';
 // S4（2026-12-11）：工具轮执行主体（循环检测 / 门控 / 交互等待 / 串行与并发批次 / 结果落账）
-import { runToolActRound, type ToolActHost } from './toolActRound.js';
+import { runToolActRound } from './toolActRound.js';
 // S4（2026-12-11）：推理轮主体（LLM 调用 / 残缺重试 / 截断归因 / 助手消息投影）
-import { runToolReasonRound, type ToolReasonHost } from './toolReasonRound.js';
+import { runToolReasonRound } from './toolReasonRound.js';
 import { ToolResultPostProcess } from './toolResultPostProcess.js';
 import type { Message } from '@modules/session/types/message.js';
 // B3-2（2026-09-23）：注入片段统一类型 —— 通道前缀由类型给出（唯一渲染入口 renderFragment）
@@ -61,8 +61,6 @@ import {
 // S4（2026-12-11）：落 Goal / 收尾投影已外移 `./toolLoopTermination` ⇒ 此处只保留原因码类型。
 import type { GoalTurnReason } from '@modules/tasks';
 import { resolveToolParamNames } from '@modules/tools';
-// 2026-12-11：run 级读数复位外移（守 R04-001 行数上限）
-import { resetRunLevelReadings } from './runLevelReset';
 // 2026-11-01：工具调用纠偏（同参数重复 / 跨轮重读已读文件）外移到 manager（守 R04-001 行数）
 import { ToolCallCorrection } from './manager/toolCallCorrection';
 // R4（2026-12-08）：同文件未变更的读取复用（主对话链；LRO 侧已有 repeatedReads）
@@ -70,17 +68,7 @@ import { ReadReuseCache } from './readReuseCache';
 // R5（2026-12-08）：终稿校验（mermaid + 结论-证据绑定）外移，守 R04-001 行数
 import { toolCallArgsKey } from '@openliri/infra/utils/toolCallKey';
 import type { TodoBlockData } from '@openliri/service/runtime/api/todo-types';
-import type { QuestionData } from '@modules/runtime/api/CoreAPI.js';
 import type { GateTier } from './services/DecisionGate';
-// U-22/S1（2026-10-17）：提问/等待/结算链路外移（行为等价搬迁）
-// S4（2026-12-11）：挂起点（`yield* suspendForQuestion`）随 `act()` 外移 `./toolActRound`。
-import {
-  registerInteraction,
-  type AgentInteractionDeps,
-} from './agentInteraction';
-// S4（2026-10-19）：待处理交互单槽的 TTL 自愈（判据处顺带清除过期条目）
-import { hasActivePendingInteraction } from '@openliri/infra/utils/pendingInteractions';
-import { noteDemandAsk } from './interactionAutoApprove';
 // U-22/S1（2026-10-17）：终止输出/目标原因码外移（行为等价搬迁）
 // S4（2026-12-11）：收尾（finalize / 投影 / 落 Goal / 终止副作用）整组外移
 // `./toolLoopTermination` —— 本文件只保留薄委托与宿主快照。
@@ -91,7 +79,6 @@ import {
   resolveLoopTerminationOutput,
   settleGoalForTurnNow as settleGoalNow,
   settleLoopTerminalState,
-  type ToolLoopTerminationHost,
 } from './toolLoopTermination';
 // U-22/S1（2026-10-17）：reason 前钩子（清理/动态上限/检查点/上下文保护）外移
 // S4（2026-12-11）：钩子接线（预算挂起 / reason 前 / 不完整回合 / 终稿校验 / steering /
@@ -107,46 +94,20 @@ import {
   runSanitizeForNewTaskHook,
   runSteeringHook,
   shouldLoopContinue,
-  type ToolLoopHookHost,
 } from './toolLoopHooks';
-// U-22/S1（2026-10-17）：不完整回合检测外移（行为等价搬迁）
-import { INITIAL_INCOMPLETE_RETRIES } from './agentIncompleteTurn';
+// L2（2026-12-12）：四个外移主体的宿主装配收进**单一依赖面**（`toolLoopHosts`）
+import {
+  buildToolLoopHosts,
+  createLoopRunFlags,
+  type ReActToolLoopState,
+  type ToolLoopHostPorts,
+  type ToolLoopHosts,
+} from './toolLoopHosts';
 import {
   loadNegotiationState,
   createNegotiationState,
   type NegotiationState,
 } from './services/NegotiationState';
-
-/** M1 子类自持的跨轮状态 */
-interface ReActToolLoopState {
-  messages: Record<string, unknown>[];
-  assistantMessage: Message | null;
-  toolTurnCount: number;
-  llmCallCount: number;
-  completedToolNames: string[];
-  totalCompletedToolCount: number;
-  completedToolCallIds: string[];
-  loopDetected: { detector: string; message: string } | null;
-  /** 工具结果携带的 todo 数据（供转换层产出 todo chunk，对齐旧类 extractTodoData） */
-  pendingTodos: TodoBlockData[];
-  /** 达上限收尾总结（对标 hermes 2026-09-01：onMaxIterations 不带 tools 总结请求的结果，finalize 使用） */
-  maxIterationsSummary?: string;
-  /** P10（2026-09-01）：本轮循环是否涉及外部获取/技能探索（web_fetch/web_search/skill_view 等）——
-   *  用于无 todo 时的动态轮次扩容（此类任务需要多轮尝试）。 */
-  hasExternalFetchActivity?: boolean;
-  /** R2（2026-09-16）：工具轮内压缩连续 no_effect 次数——达到阈值后在低用量时稳态跳过，避免每轮白跑重 token */
-  consecutiveCompactNoEffect: number;
-  /**
-   * 最近一次实测的上下文占用比（2026-09-22，"压缩失败暂停续接"判据）。
-   *
-   * 事实来源：`unifiedTracker.checkBeforeRequest()` 的 `ratio`（每轮发送前实测）。
-   * 与 `consecutiveCompactNoEffect` 组合可区分"压不动**且**吃紧"与"低占用会话"。
-   */
-  lastCompactRatio?: number;
-  /** `beforeReasoning` 段写入的 run 级标记（复位见 `resetRunState()`） */
-  noEffectNoticeEmitted?: boolean;
-  lastPeriodicCheckpointTurn?: number;
-}
 
 export class ReActToolLoop extends ReActLoop<
   ToolLoopInput,
@@ -158,64 +119,13 @@ export class ReActToolLoop extends ReActLoop<
 
   private loopState: ReActToolLoopState;
 
-  /** 分层窗口压缩最近触发时间（2026-09-02，防抖用，最小间隔见 `agentPreReasoning.ts`） */
-  private _lastLayerCompactAt = 0;
-  /** 本轮 reason 是否产出 thinking（reasoning-only 检测，对标 openclaw 2026-09-01） */
-  private _lastRoundHadThinking = false;
-  private _orderFlushedMessageId: string | null = null; // 逐轮复用同消息 ⇒ 只落一次
   /**
-   * O2-4（2026-09-24）：下一轮 reason 的正文是否**取代**已下发正文（续接/重试轮）。
+   * L2（2026-12-12）：run 级可变标记（跨轮/跨帧原地回写；字段说明见 `./toolLoopHosts`）。
    *
-   * 由 `onIncompleteTurn` 在注入回捞指令时置位（该路径只处理"无 tool_calls 的不完整回合"
-   * ⇒ 续接轮正文与前一轮处于**同一显示位置**，应取代而非追加）；在 `_streamLlm` 的首个
-   * 正文 delta 上消费并清零（一次性）。
+   * 从 15 个散落的类字段收进一个对象：四个宿主直接读写字段，不再为每个标记各生成一对
+   * getter/setter 闭包（那是"同一事实多处表达"的来源）。
    */
-  private _supersedeNextRoundText = false;
-  /** 不完整回合重试计数（初值/重置同源 `INITIAL_INCOMPLETE_RETRIES`，防漏项） */
-  private readonly _incompleteRetries = { ...INITIAL_INCOMPLETE_RETRIES };
-  /**
-   * P1-1②（2026-09-28）：终稿校验回喂是否已用掉（**每 run 至多 1 次**）。
-   *
-   * 上限 1 的理由：预检是**启发式**（见 `utils/mermaidLint.ts` 头注释，与 mermaid 真解析器判定
-   * 不保证一致）⇒ 若模型按指令改了而启发式仍判不合格，再回喂就是**纯空转**（每轮多一次
-   * LLM 请求）。只给一次机会，其后如实放行（用户仍看到前端 ① 的降级卡片，不会静默）。
-   */
-  private _outputValidationRetried = false;
-  /**
-   * R5（2026-12-08）：**结论-证据绑定**回喂是否已用掉（每 run 至多 1 次）。
-   *
-   * 触发条件见 `needsEvidenceBinding`：已做过实质工具取证（≥6 次）且终稿较长，
-   * 但正文里没有任何可追溯依据（文件路径/行号、命令、事件 seq、或"未验证"标注）。
-   * 只回喂一次，避免启发式误判造成循环。
-   */
-  private _evidenceBindingRetried = false;
-  /**
-   * 二期 F2-0/F2-2（2026-09-23 修复计划 §六）：本轮因**外部拦停**（超时）而未执行的
-   * tool_calls 数量（0 = 无）。
-   *
-   * 用途：把"这批调用已被丢弃"**显式告知**（结构化日志 + 收尾文案），修复
-   * "`shouldContinue` 说停、`onIncompleteTurn` 又因'有工具调用'拒收 ⇒ 无人认领、
-   * 静默消失"这一**两侧判据相反**的缺陷。
-   */
-  private droppedToolCallsAtStop = 0;
-  /**
-   * 二期 F2-3（2026-09-23 修复计划 §六）：终止副作用（落 Goal）**幂等守卫**。
-   *
-   * `finalize()` 每轮至少被调用 2 次（`run()` 的 return 值 + `getAssistantMessage()`）
-   * ⇒ 守卫从"防御性"变为"必要性"（N1）。
-   */
-  private _terminalSettled = false;
-  private _loopStartedAt = Date.now();
-  /**
-   * 二期 F3-1（2026-09-23 修复计划 §六）：终止副作用（落 Goal）的 **pending promise**。
-   *
-   * 由 `settleTerminalState()` 记录、由 `flushTerminalSettlement()` 在轮次边界 await
-   * ⇒ 落盘失败可被观测/断言（治 N4：原为 fire-and-forget，调用方无法感知）。
-   */
-  private _terminalSettle: Promise<void> | null = null;
-  /** 截断续接重试的 maxTokens 放大标记（2026-09-03）：onIncompleteTurn truncated 分支置位，
-   *  下一轮 reason 的 LLM 调用把输出预算放大到 base×4（封顶 64K），避免"重试仍被截断"空转。 */
-  private _boostNextReasonMaxTokens = false;
+  private readonly flags = createLoopRunFlags();
   /**
    * L2（2026-09-06）：PathGuard 越界路径防护（对齐 batch 三守卫；仅 deny 列表命中才拦截）
    * 2026-09-29：注入**运行期注册表**派生解析器 ⇒ 覆盖静态名单外的工具（含 MCP 动态工具）
@@ -262,10 +172,6 @@ export class ReActToolLoop extends ReActLoop<
       this.repeatCorrectionPending = true;
     },
   });
-  /** R4（2026-09-16）：任务硬收敛——是否已注入强制收尾 steering（每会话仅 1 次，避免反复打扰） */
-  private convergeSteeringPrompted = false;
-  /** R3（2026-12-08）：中期结论 steering 是否已注入（预算 60%，每会话仅 1 次） */
-  private midtermConclusionPrompted = false;
   /** R4（2026-12-08）：同文件未变更时的读取复用（每 run 复位） */
   private readonly readReuse = new ReadReuseCache();
   /** 动态上限固定基础值（构造时确定，env MAX_TOOL_TURNS/MAX_TAOR_TURNS 覆盖），
@@ -300,17 +206,17 @@ export class ReActToolLoop extends ReActLoop<
     getConfig: () => this.config,
     getState: () => this.state,
     getInput: () => this.input,
-    getBoostNextReasonMaxTokens: () => this._boostNextReasonMaxTokens,
+    getBoostNextReasonMaxTokens: () => this.flags.boostNextReasonMaxTokens,
     setBoostNextReasonMaxTokens: (value) => {
-      this._boostNextReasonMaxTokens = value;
+      this.flags.boostNextReasonMaxTokens = value;
     },
-    getSupersedeNextRoundText: () => this._supersedeNextRoundText,
+    getSupersedeNextRoundText: () => this.flags.supersedeNextRoundText,
     setSupersedeNextRoundText: (value) => {
-      this._supersedeNextRoundText = value;
+      this.flags.supersedeNextRoundText = value;
     },
-    getLastRoundHadThinking: () => this._lastRoundHadThinking,
+    getLastRoundHadThinking: () => this.flags.lastRoundHadThinking,
     setLastRoundHadThinking: (value) => {
-      this._lastRoundHadThinking = value;
+      this.flags.lastRoundHadThinking = value;
     },
   });
 
@@ -329,7 +235,8 @@ export class ReActToolLoop extends ReActLoop<
       this.queueSteering(text, 'loop-guard');
     },
     getCompletedWork: () => this.completedWork,
-    recordPendingTodo: (todoData) => this._recordPendingTodo(todoData),
+    recordPendingTodo: (todoData) =>
+      this.toolTurnBudget._recordPendingTodo(todoData),
     // 2026-12-07：重读守卫连续触发 ⇒ 收口（限制剩余轮次，走 onMaxIterations 文字总结）
     requestForceConverge: (reason) => this.requestForceConverge(reason),
   });
@@ -425,36 +332,35 @@ export class ReActToolLoop extends ReActLoop<
   protected override async onBudgetExhausted(
     kind: 'loop' | 'daily'
   ): Promise<void> {
-    return runBudgetExhaustedHook(this.hookHost(), kind);
+    return runBudgetExhaustedHook(this.hosts().hooks, kind);
   }
 
   /**
-   * 最后一次预算耗尽的事实（`onBudgetExhausted` 在 `finalize` **之前**被 await ⇒ 收尾文案
-   * 一定能读到；两个来源在同一轮互斥，故只需记最后一次）。
-   *
-   * 用途：`resolveTerminationOutput()` 的 `budget_exhausted` 分支据此产出**与事实一致**的文案
-   * —— `loop`（窗口预算，不可放行续跑）vs `daily`（日限额，已挂起 ⇒ 可放行自动续跑）。
-   */
-  private _lastBudgetExhausted?: {
-    kind: 'loop' | 'daily';
-    suspended: boolean;
-  }; /**
    * 骨架 hook：每轮 reason 前（U-22/S1 外移；实现在 `./agentPreReasoning`，行为等价搬迁）。
    */
   protected override async beforeReasoning(): Promise<void> {
-    return runBeforeReasoningHook(this.hookHost());
+    return runBeforeReasoningHook(this.hosts().hooks);
   }
+
   /**
-   * S4（2026-12-11）：钩子宿主依赖（钩子实现已外移 `./toolLoopHooks`）。
+   * L2（2026-12-12）：宿主装配的**唯一入口**（四个主体的构造已合并到 `./toolLoopHosts`）。
    *
-   * 每次调用重建：快照字段（`config` / `consts`）与 run 级标记的读写闭包都在**调用时**取值，
-   * 保证跨 run 复位后读到的是最新值。
+   * 每次调用重建：快照字段（`config` / `consts` / 终止原因 / 轮次）与 run 级标记都在
+   * **调用时**取值 ⇒ 跨 run 复位后读到的是最新值。
    */
-  private hookHost(): ToolLoopHookHost {
+  private hosts(): ToolLoopHosts {
+    return buildToolLoopHosts(this.hostPorts());
+  }
+
+  /** 宿主依赖面（实例引用 + 少数委派；边界与理由见 `./toolLoopHosts` 的 `ToolLoopHostPorts`） */
+  private hostPorts(): ToolLoopHostPorts {
     return {
       ctx: this.ctx,
+      input: this.input,
       loopState: this.loopState,
       config: this.config,
+      state: this.state,
+      flags: this.flags,
       consts: {
         convergeWindow: ReActToolLoop.CONVERGE_WINDOW,
         layerCompactBackoffCapMs: ReActToolLoop.LAYER_COMPACT_BACKOFF_CAP_MS,
@@ -462,92 +368,39 @@ export class ReActToolLoop extends ReActLoop<
         compactNoEffectSkipThreshold:
           ReActToolLoop.COMPACT_NO_EFFECT_SKIP_THRESHOLD,
       },
-      getPhase: () => this.state.phase,
-      setPhase: (phase) => {
-        this.state.phase = phase as typeof this.state.phase;
-      },
-      isCompactionStalled: () => this.isCompactionStalled(),
-      getConvergeSteeringPrompted: () => this.convergeSteeringPrompted,
-      setConvergeSteeringPrompted: (value) => {
-        this.convergeSteeringPrompted = value;
-      },
-      getMidtermConclusionPrompted: () => this.midtermConclusionPrompted,
-      setMidtermConclusionPrompted: (value) => {
-        this.midtermConclusionPrompted = value;
-      },
-      getLastLayerCompactAt: () => this._lastLayerCompactAt,
-      setLastLayerCompactAt: (value) => {
-        this._lastLayerCompactAt = value;
-      },
-      getLastRoundHadThinking: () => this._lastRoundHadThinking,
-      setLastRoundHadThinking: (value) => {
-        this._lastRoundHadThinking = value;
-      },
-      getDroppedToolCallsAtStop: () => this.droppedToolCallsAtStop,
-      setDroppedToolCallsAtStop: (value) => {
-        this.droppedToolCallsAtStop = value;
-      },
-      incompleteRetries: this._incompleteRetries,
       startedAt: this.startedAt,
       maxTotalDurationMs: ReActToolLoop.MAX_TOTAL_DURATION_MS,
+      heartbeatMs: this.heartbeatMs,
+      maxWaitMs: this.maxWaitMs,
+      pathGuard: this.pathGuard,
+      gateTier: this.gateTier,
+      negotiationState: this.negotiationState,
+      streamingLlm: this.streamingLlm,
+      toolResultPostProcess: this.toolResultPostProcess,
+      readReuse: this.readReuse,
+      toolTurnBudget: this.toolTurnBudget,
+      toolCallCorrection: this._toolCallCorrection,
+      getTerminationReason: () => this.getTerminationReason(),
       getForceConvergeReason: () => this.getForceConvergeReason(),
-      setBoostNextReasonMaxTokens: (value) => {
-        this._boostNextReasonMaxTokens = value;
-      },
-      setSupersedeNextRoundText: (value) => {
-        this._supersedeNextRoundText = value;
-      },
-      setTerminalSettle: (settle) => {
-        this._terminalSettle = settle;
-      },
-      getOutputValidationRetried: () => this._outputValidationRetried,
-      setOutputValidationRetried: (value) => {
-        this._outputValidationRetried = value;
-      },
-      getEvidenceBindingRetried: () => this._evidenceBindingRetried,
-      setEvidenceBindingRetried: (value) => {
-        this._evidenceBindingRetried = value;
-      },
-      getUnfinishedTodoCount: () =>
-        this.toolTurnBudget.getLongTaskSignal().pendingTodoCount,
+      getSupersededConvergeReasons: () => this.getSupersededConvergeReasons(),
+      isCompactionStalled: () => this.isCompactionStalled(),
+      resolveDynamicMaxIterations: () => this._resolveDynamicMaxIterations(),
       queueSteering: (text, source) => this.queueSteering(text, source),
       pushSteering: (text, source) => {
         this.steeringQueue.push({ text, source });
       },
-      resolveDynamicMaxIterations: () => this._resolveDynamicMaxIterations(),
-      publishToolTurnBudget: () => this.toolTurnBudget._publishToolTurnBudget(),
       settleGoalForTurnNow: (reason) => this.settleGoalForTurnNow(reason),
-      getLastBudgetExhausted: () => this._lastBudgetExhausted,
-      setLastBudgetExhausted: (value) => {
-        this._lastBudgetExhausted = value;
-      },
-      resetRunLevelReadings: () => resetRunLevelReadings(this.loopState),
-      resetToolTurnBudget: () => this.toolTurnBudget.resetRunState(),
-      resetReadReuse: () => this.readReuse.reset(),
-      resetToolCallCorrection: () => this._toolCallCorrection.reset(),
-      resetToolResultPostProcess: () =>
-        this.toolResultPostProcess.resetRunState(),
-      resetStreamingLlm: () => this.streamingLlm.resetRunState(),
-      setOrderFlushedMessageId: (id) => {
-        this._orderFlushedMessageId = id;
-      },
-      setTerminalSettled: (value) => {
-        this._terminalSettled = value;
-      },
-      setLoopStartedAt: (value) => {
-        this._loopStartedAt = value;
-      },
+      mapTerminationToGoalReason: (reason) =>
+        this.mapTerminationToGoalReason(reason),
+      emitProjection: (message) => this._emitProjection(message),
     };
-  } /**
+  }
+
+  /**
    * 新任务首轮清理旧任务残留（U-22/S1 外移；实现在 `./agentPreReasoning`）。
    */
   private _sanitizeForNewTask(): void {
-    runSanitizeForNewTaskHook(this.hookHost());
-  }
-
-  /** todo 登记（消费队列 + 扩容快照双写；实现见 `toolTurnBudget`） */
-  private _recordPendingTodo(todoData: TodoBlockData): void {
-    this.toolTurnBudget._recordPendingTodo(todoData);
+    runSanitizeForNewTaskHook(this.hosts().hooks);
   }
 
   /** S0（2026-12-11）：循环体写盘的**唯一**通道 —— 只投递投影事件，直调清零 */
@@ -592,72 +445,21 @@ export class ReActToolLoop extends ReActLoop<
     _input: ToolLoopInput,
     context?: ToolLoopContext
   ): AsyncGenerator<ReActEvent, ReasonResult<ToolLoopContext>> {
-    return yield* runToolReasonRound(_input, context, this.toolReasonHost());
-  }
-
-  /**
-   * S4（2026-12-11）：推理轮的宿主依赖（`reason()` 已外移 `./toolReasonRound`）。
-   * 每次调用重建；全部为实例引用或薄闭包。
-   */
-  private toolReasonHost(): ToolReasonHost {
-    return {
-      ctx: this.ctx,
-      loopState: this.loopState,
-      streamingLlm: this.streamingLlm,
-      iteration: this.state.iteration,
-      setLastRoundHadThinking: (value) => {
-        this._lastRoundHadThinking = value;
-      },
-      emitProjection: (message) => this._emitProjection(message),
-      setOrderFlushedMessageId: (id) => {
-        this._orderFlushedMessageId = id;
-      },
-    };
+    return yield* runToolReasonRound(_input, context, this.hosts().reason);
   }
 
   protected async *act(
     calls: ToolCallEntry[],
     _context?: ToolLoopContext
   ): AsyncGenerator<ReActEvent, ActResult> {
-    return yield* runToolActRound(calls, this.toolActHost());
-  }
-
-  /**
-   * S4（2026-12-11）：工具轮执行的宿主依赖（`act()` 已外移 `./toolActRound`）。
-   *
-   * 每轮重建；全部为实例引用或薄闭包（宿主状态在 run 期内可变）⇒ 不做值拷贝，
-   * 与 `toolResultPostProcess` / `streamingLlm` / `toolTurnBudget` 的注入形态一致。
-   */
-  private toolActHost(): ToolActHost {
-    return {
-      ctx: this.ctx,
-      input: this.input,
-      loopState: this.loopState,
-      pathGuard: this.pathGuard,
-      gateTier: this.gateTier,
-      negotiationState: this.negotiationState,
-      toolResultPostProcess: this.toolResultPostProcess,
-      readReuse: this.readReuse,
-      streamingLlm: this.streamingLlm,
-      getOrderFlushedMessageId: () => this._orderFlushedMessageId,
-      setOrderFlushedMessageId: (id) => {
-        this._orderFlushedMessageId = id;
-      },
-      hasPendingInteraction: () => this._hasPendingInteraction(),
-      registerInteraction: (tc) => this._registerInteraction(tc),
-      interactionDeps: () => this.interactionDeps(),
-      recordPendingTodo: (todoData) => this._recordPendingTodo(todoData),
-      emitProjection: (message) => this._emitProjection(message),
-      injectRepeatCallCorrection: (calls) =>
-        this._injectRepeatCallCorrection(calls),
-    };
+    return yield* runToolActRound(calls, this.hosts().act);
   }
 
   protected shouldContinue(
     _input: ToolLoopInput,
     result: ReasonResult<ToolLoopContext>
   ): boolean {
-    return shouldLoopContinue(this.hookHost(), result);
+    return shouldLoopContinue(this.hosts().hooks, result);
   }
 
   /** 2026-12-10：把 `onMaxIterations()` 生成的总结交给基类（收敛原因走 error 族时拼进正文）。 */
@@ -671,12 +473,12 @@ export class ReActToolLoop extends ReActLoop<
    * S4（2026-12-11）：实现外移 `./toolLoopHooks#runMaxIterationsSummary`（行为不变）。
    */
   protected override async onMaxIterations(): Promise<void> {
-    return runMaxIterationsSummary(this.hookHost());
+    return runMaxIterationsSummary(this.hosts().hooks);
   }
 
   /** 压缩是否处于"压不动且吃紧"（判据与注释见 `./toolLoopHooks#isLoopCompactionStalled`） */
   private isCompactionStalled(): boolean {
-    return isLoopCompactionStalled(this.hookHost());
+    return isLoopCompactionStalled(this.hosts().hooks);
   }
 
   /**
@@ -686,7 +488,7 @@ export class ReActToolLoop extends ReActLoop<
     result: ReasonResult<ToolLoopContext>,
     _context?: ToolLoopContext
   ): Promise<boolean> {
-    return runIncompleteTurnHook(this.hookHost(), result);
+    return runIncompleteTurnHook(this.hosts().hooks, result);
   }
 
   /**
@@ -704,12 +506,12 @@ export class ReActToolLoop extends ReActLoop<
     result: ReasonResult<ToolLoopContext>,
     _context?: ToolLoopContext
   ): Promise<boolean> {
-    return runFinalOutputValidationHook(this.hookHost(), result);
+    return runFinalOutputValidationHook(this.hosts().hooks, result);
   }
 
   /** 下沉自 TAORLoop（2026-09-01）：steering 消息注入到工具轮对话上下文，下一轮 reason 生效 */
   protected override async onSteering(entries: SteeringEntry[]): Promise<void> {
-    return runSteeringHook(this.hookHost(), entries);
+    return runSteeringHook(this.hosts().hooks, entries);
   }
 
   /**
@@ -725,7 +527,7 @@ export class ReActToolLoop extends ReActLoop<
    */
   protected override resetRunState(): void {
     super.resetRunState();
-    resetLoopRunState(this.hookHost());
+    resetLoopRunState(this.hosts().hooks);
   }
 
   /** A2（2026-09-05）：循环检测终止由 loopState.loopDetected 判别（供骨架访问器） */
@@ -740,6 +542,8 @@ export class ReActToolLoop extends ReActLoop<
    * - **不掩盖失败**：catch 留痕（CS03）——目标状态属"意图/观测面"，落盘失败**不得抛出**给收尾路径；
    * - **可观测**（二期 F3-1 / 治 N4）：改为返回 Promise，由调用方决定 await 还是显式 detach
    *   —— 原实现为 fire-and-forget，调用方**无法感知、无法重试、无法断言**。
+   *
+   * L2（2026-12-12）：保留为宿主方法（不直接调模块函数）—— 实例级替身/诊断据此观测副作用次数。
    */
   private async settleGoalForTurnNow(reason: GoalTurnReason): Promise<void> {
     return settleGoalNow(this.ctx.session.id, reason);
@@ -756,49 +560,13 @@ export class ReActToolLoop extends ReActLoop<
     return mapTerminationToGoalReason(reason);
   }
 
-  /**
-   * S4（2026-12-11）：收尾的宿主依赖（`finalize` 系列已外移 `./toolLoopTermination`）。
-   *
-   * 快照字段（轮次 / 终止原因 / 预算读数）在**调用时**取值 ⇒ 每次收尾重建；
-   * `_terminalSettled` / `_terminalSettle` 两个幂等标记经闭包读写（跨调用保持同一实例字段）。
-   */
-  private terminationHost(): ToolLoopTerminationHost {
-    return {
-      ctx: this.ctx,
-      loopState: this.loopState,
-      terminationReason: this.getTerminationReason(),
-      iteration: this.state.iteration,
-      maxIterations: this.config.maxIterations,
-      lastError: this.state.lastError,
-      forceConvergeReason: this.getForceConvergeReason(),
-      supersededConvergeReasons: this.getSupersededConvergeReasons(),
-      droppedToolCallsAtStop: this.droppedToolCallsAtStop,
-      maxTotalDurationMs: ReActToolLoop.MAX_TOTAL_DURATION_MS,
-      loopStartedAt: this._loopStartedAt,
-      lastBudgetExhausted: this._lastBudgetExhausted,
-      isLongTaskSignal: this.toolTurnBudget._isLongTaskSignal(),
-      toolBudget: this.toolTurnBudget.readBudget(this.config.maxIterations),
-      isTerminalSettled: () => this._terminalSettled,
-      markTerminalSettled: () => {
-        this._terminalSettled = true;
-      },
-      getPendingSettle: () => this._terminalSettle,
-      setPendingSettle: (settle) => {
-        this._terminalSettle = settle;
-      },
-      mapTerminationToGoalReason: (reason) =>
-        this.mapTerminationToGoalReason(reason),
-      settleGoalForTurnNow: (reason) => this.settleGoalForTurnNow(reason),
-    };
-  }
-
   protected finalize(): Message {
     // 二期 F2-3（2026-09-23 修复计划 §六）：`finalize` = **纯投影**（可重入）+ **幂等**副作用。
     // 背景（N1）：本方法每轮**至少被调用 2 次**（`run()` 的 return 值 + `streamMessageFlow`
     // 的 `getAssistantMessage()`），而 `getAssistantMessage()` 只是转调本方法 ⇒ 它实际是
     // "带写库副作用的 getter"（D3）；原实现在 loopDetected 分支内**直接**发副作用
     // ⇒ 重复取消息会重复落 Goal、加速把目标打成 failed。
-    const host = this.terminationHost();
+    const host = this.hosts().termination;
     const msg = projectLoopFinalMessage(host);
     settleLoopTerminalState(host);
     return msg;
@@ -812,20 +580,10 @@ export class ReActToolLoop extends ReActLoop<
    * 未发起过副作用（如正常完成无需落 Goal）⇒ 立即 resolve。
    */
   async flushTerminalSettlement(): Promise<void> {
-    await flushLoopTerminalSettlement(this.terminationHost());
+    await flushLoopTerminalSettlement(this.hosts().termination);
   }
 
   // ─── 私有辅助 ───────────────────────────────────────
-
-  /**
-   * 工具调用纠偏（P2-3 同参数重复；2026-11-01 跨轮重读已读文件）。
-   *
-   * 实现外移到 `./manager/toolCallCorrection`（守 R04-001 行数上限），本方法只做转发，
-   * 调用点与历史行为不变。
-   */
-  private _injectRepeatCallCorrection(calls: ToolCallEntry[]): void {
-    this._toolCallCorrection.evaluate(calls);
-  }
 
   /**
    * G12（2026-08-23）：骨架 run() 产出的 tool_start/tool_end 事件携带工具轮消息 id，
@@ -833,45 +591,6 @@ export class ReActToolLoop extends ReActLoop<
    */
   protected override getCurrentMessageId(): string | undefined {
     return this.streamingLlm.currentMessageId();
-  }
-
-  /** S4：该会话是否仍有未过期的挂起交互（顺带清除过期条目） */
-  private _hasPendingInteraction(): boolean {
-    return hasActivePendingInteraction(
-      this.ctx.pendingInteractions,
-      this.ctx.session.id
-    );
-  }
-
-  /**
-   * 注册 pendingInteraction（U-22/S1 外移；实现在 `./agentInteraction`）。
-   */
-  private _registerInteraction(tc: ToolCallEntry): {
-    questionData: QuestionData;
-    promise: Promise<string[]>;
-  } {
-    // B7：demand 会话唯一一次问询在此记账（此后转自动代答）
-    noteDemandAsk(this.ctx.session);
-    return registerInteraction(
-      tc.id ?? '',
-      tc.input as Record<string, unknown>,
-      this.interactionDeps()
-    );
-  }
-
-  /** U-22/S1：交互链路依赖（每次调用重建，全部为轻量引用） */
-  private interactionDeps(): AgentInteractionDeps {
-    return {
-      sessionId: this.ctx.session.id,
-      pendingInteractions: this.ctx.pendingInteractions,
-      abortSignal: this.ctx.abortSignal,
-      heartbeatMs: this.heartbeatMs,
-      maxWaitMs: this.maxWaitMs,
-      appendStreamEvent: this.ctx.appendStreamEvent,
-      // S2（2026-12-11）：提问落盘口径由宿主注入（工具轮 messageId + 吞异常在 StreamingLlm 内）
-      persistQuestion: (data) =>
-        this.streamingLlm.appendStreamEvent('assistant/question', data),
-    };
   }
 
   /** 供调用点读取最终消息（A2 runCollect 取 return 值即达）。
@@ -891,7 +610,7 @@ export class ReActToolLoop extends ReActLoop<
    * 与 finalize 落库正文逐字相等（此前本方法是第二份硬编码，且只覆盖 2/4 类终止）。
    */
   getTerminationTip(): string {
-    return resolveLoopTerminationOutput(this.terminationHost()).suffix;
+    return resolveLoopTerminationOutput(this.hosts().termination).suffix;
   }
 
   /** 供转换层聚合心跳（M1c）：已完成工具名（去重）+ 执行总次数 */

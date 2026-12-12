@@ -290,9 +290,12 @@ describe('ReActToolLoop 终止语义（二期 O2-1）', () => {
         lastPeriodicCheckpointTurn?: number;
       };
       state: { iteration: number; phase: string; lastError?: string };
-      convergeSteeringPrompted: boolean;
-      midtermConclusionPrompted: boolean;
-      _lastLayerCompactAt: number;
+      // L2（2026-12-12）：run 级标记收进 `flags` 对象（原先散落为类字段）
+      flags: {
+        convergeSteeringPrompted: boolean;
+        midtermConclusionPrompted: boolean;
+        lastLayerCompactAt: number;
+      };
       toolResultPostProcess: {
         writtenFiles: Array<{ path: string; contentHead: string }>;
         fileWriteLoopPrompted: boolean;
@@ -331,9 +334,9 @@ describe('ReActToolLoop 终止语义（二期 O2-1）', () => {
     inst.state.iteration = 9;
     inst.state.phase = 'no_progress';
     inst.state.lastError = '上一段残留';
-    inst.convergeSteeringPrompted = true;
-    inst.midtermConclusionPrompted = true;
-    inst._lastLayerCompactAt = Date.now();
+    inst.flags.convergeSteeringPrompted = true;
+    inst.flags.midtermConclusionPrompted = true;
+    inst.flags.lastLayerCompactAt = Date.now();
     // 2026-12-11（第三批）：子模块的 run 级台账 / 单次守卫
     inst.toolResultPostProcess.writtenFiles.push({
       path: 'old.html',
@@ -378,9 +381,9 @@ describe('ReActToolLoop 终止语义（二期 O2-1）', () => {
     expect(inst.loopState.noEffectNoticeEmitted).toBe(false);
     expect(inst.loopState.lastPeriodicCheckpointTurn).toBeUndefined();
     // 残留 ⇒ 新一段永不获得软提示（直接硬收尾），旧草稿的节流时间戳还会压住压缩
-    expect(inst.convergeSteeringPrompted).toBe(false);
-    expect(inst.midtermConclusionPrompted).toBe(false);
-    expect(inst._lastLayerCompactAt).toBe(0);
+    expect(inst.flags.convergeSteeringPrompted).toBe(false);
+    expect(inst.flags.midtermConclusionPrompted).toBe(false);
+    expect(inst.flags.lastLayerCompactAt).toBe(0);
     // 残留 ⇒ 新一段**首轮**读到上一段已累计 ≥5 次的文件即被判"反复读取"并强制收敛
     expect(inst.toolResultPostProcess.writtenFiles).toEqual([]);
     expect(inst.toolResultPostProcess.fileWriteLoopPrompted).toBe(false);

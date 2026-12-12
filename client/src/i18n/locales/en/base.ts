@@ -513,7 +513,9 @@ const enBase = {
     temporaryHint:
       "Toggling either way starts a new session. Temporary chats stay out of history, memory and search",
     // UI 期 UI-3（2026-09-23）：开启态行内只显示精简徽标，全文走 title
-    temporaryBadge: "Temporary · not saved",
+    // 2026-12-12：原文 "Temporary · not saved" 与实际不符 —— 临时会话照常落盘
+    // （退出临时模式 / 超 TTL 才回收），只是不进历史列表；与中文「临时 · 不入历史」对齐
+    temporaryBadge: "Temporary · not in history",
     // UI 期 UI-2（2026-09-23）：PDCA 编排入口徽标
     pdcaBadge: "PDCA",
     pdcaBadgeHint: "Expand / collapse the PDCA orchestration panel",

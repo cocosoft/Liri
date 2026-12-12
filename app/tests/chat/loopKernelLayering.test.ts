@@ -86,7 +86,9 @@ describe('循环内核分层（S3 棘轮）', () => {
     expect(count(streamAttempts, 'yield* awaitFirstChunkWithHeartbeat(')).toBe(
       1
     );
-    expect(count(streamFlow, 'yield* runStreamAttempts(')).toBe(1);
+    // L3（2026-12-12）：外层只做**一次**委托；`Tracked` 包装仅补 `threw` 标记（不拥有循环）
+    expect(count(streamFlow, 'yield* runStreamAttemptsTracked(')).toBe(1);
+    expect(count(streamAttempts, 'yield* runStreamAttempts(')).toBe(1);
     expect(count(streamFlow, 'yield* runStreamToolLoop(')).toBe(1);
   });
 

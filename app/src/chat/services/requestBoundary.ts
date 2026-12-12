@@ -35,16 +35,21 @@
  * 按 callSeq 配对）⇒ `metric/timing.callSeq` 恒等于自身 seq，**不含"属于哪次请求"的信息**，
  * 拿它配对等于什么都没配。故 D2'：另立 `requestId`，且**严禁改写 callSeq 语义**。
  *
- * 本模块**只做两件事**（生产端唯一的请求边界写入实现，普通请求与 compaction 共用）：
+ * 本模块**只做三件事**（生产端唯一的请求边界写入实现，普通请求与 compaction 共用）：
  *   1. `startRequest()`：请求发出**前**落 `request/start`，返回其 seq 作 requestId；
  *   2. `finishRequest()`：请求结束后落**请求级** `metric/timing`，带上同一 requestId
- *      （用量分桶复用 `buildRequestTimingData` 唯一实现；字段**能拿才写**，拿不到缺省）。
+ *      （用量分桶复用 `buildRequestTimingData` 唯一实现；字段**能拿才写**，拿不到缺省）；
+ *   3. `endRequest()`：请求结束后落 `request/end`（**每条 start 必配一条**，`outcome` 必写）
+ *      —— 结局归因的结构化出口（L3 契约 / `INV-EC-O6`）。
  *
  * **拿不到 requestId ⇒ 完成侧不写该字段**（不硬凑）—— 读端据此如实视为"无可配对区间"。
  */
 
 import type { LiriEvent } from '@modules/session/types/events';
-import type { LiriEventMap } from '@modules/session/types/eventPayloads';
+import type {
+  LiriEventMap,
+  RequestEndOutcome,
+} from '@modules/session/types/eventPayloads';
 import { buildRequestTimingData, type TimingEventData } from './timingEvent';
 
 /**
@@ -153,6 +158,72 @@ export async function finishRequest(
     });
   } catch {
     // @ignore-catch — 用量/延迟是可观测数据，不是渲染依赖（CS03）
+    return null;
+  }
+}
+
+/** 请求结束信息（`outcome` 必写，其余**能拿才传**） */
+export interface RequestEndInfo {
+  /** 结局归因（枚举，与判定分支同源 —— 见 `REQUEST_END_OUTCOMES`） */
+  outcome: RequestEndOutcome;
+  /** 所属回合（能拿才写） */
+  turn?: number;
+  /** provider 原始 `stop_reason`（能拿才写；**不替代** `outcome`） */
+  stopReason?: string;
+  /** 本次尝试墙钟耗时 ms（能拿才写） */
+  durationMs?: number;
+}
+
+/**
+ * 请求结束后落 `request/end`（**每条 `request/start` 必配一条**，L3 契约 / `INV-EC-O6`）。
+ *
+ * **为什么必须有本事件**：修复前"上下文溢出降级重试"只有 `logger.warn` + 前端 `context_state`
+ * chunk —— 事件流里两次 `request/start` 之间**没有任何归因**（刷新/回放/事后诊断看到的是
+ * "静默重试"）。本事件把「这次尝试为什么结束」收敛为**结构化枚举**，与判定分支同源
+ * （`planRetryStep` 的 `kind` / `tryDegradeContext` 的 `shouldRetry` / 中止判定），
+ * 读端不需要按 `assistant/status` 文案反推（CS02）。
+ *
+ * 与 `metric/timing` 的分工：后者是**用量/延迟**（同一请求可多条、可缺省），本事件是**结局**
+ * （一条 start 一条 end、`outcome` 必写）。
+ *
+ * @returns 追加结果；写入异常 ⇒ `null`（可观测性不阻断对话主流程，CS03）
+ */
+export async function endRequest(
+  appender: RequestEventAppender,
+  sessionId: string,
+  requestId: number | undefined,
+  info: RequestEndInfo
+): Promise<{ ok: boolean; reason?: string; tailSeq: number } | null> {
+  const data: LiriEventMap['request/end'] = { outcome: info.outcome };
+  if (requestId !== undefined) data.requestId = requestId;
+  if (
+    typeof info.turn === 'number' &&
+    Number.isFinite(info.turn) &&
+    info.turn > 0
+  ) {
+    data.turn = info.turn;
+  }
+  if (typeof info.stopReason === 'string' && info.stopReason) {
+    data.stopReason = info.stopReason;
+  }
+  if (
+    typeof info.durationMs === 'number' &&
+    Number.isFinite(info.durationMs) &&
+    info.durationMs >= 0
+  ) {
+    data.durationMs = info.durationMs;
+  }
+
+  try {
+    return await appender(sessionId, {
+      type: 'request/end',
+      seq: 0,
+      time: Date.now(),
+      sessionId,
+      data,
+    });
+  } catch {
+    // @ignore-catch — 结局归因是可观测数据，不是渲染依赖（CS03）
     return null;
   }
 }

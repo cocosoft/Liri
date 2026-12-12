@@ -1,6 +1,6 @@
 # Spec：请求边界事件（P2-2「turn × request 双边界」）
 
-> 版本: **0.2** ｜ 创建: 2026-09-23 ｜ 更新: 2026-09-23 ｜ 状态: **已实施（含实测验证）**
+> 版本: **0.3** ｜ 创建: 2026-09-23 ｜ 更新: 2026-12-12 ｜ 状态: **已实施（v0.2 含实测验证；v0.3 增量见 §0.2）**
 > 关联：对标不足报告 P2-2 ｜`.trae/rules/project_rules.md` §1.6「模型可见 ⇔ 已落盘」｜`dev_docs/error_repairs/预存错误与待处理问题.md` §TB-12（本 Spec 修订依据）
 >
 > ⚠️ **v0.1 原文保留在文末 §A（历史快照，已被 v0.2 取代）** —— 其 D2/D6 的**前提已被实测推翻**。
@@ -26,6 +26,21 @@
   该会话全部 5 条 `metric/timing` 的 `callSeq` 与自身 seq **一一相等**（3/3、10/10、13/13、21/21、24/24）。
 - **机制推论**：一个在"请求发出**前**"写入的 `request/start`，其 seq **必然小于**同一次请求的完成事件 seq，且**无法预知**该 seq ⇒ 用 `callSeq`（=自身 seq）配对在算术上不可能成立。
 - **本轮实施后的复测**（同一约束仍成立，见 §5 原始 JSON）：`request/start` seq=2 的载荷里被 append **自动填** `"callSeq":2`；延迟条 seq=6 带 `"callSeq":6`、用量条 seq=8 带 `"callSeq":8` ⇒ **`callSeq` 语义未被改动**（本轮硬性禁止项），而三者的请求归属由新字段 `requestId=2` 表达。
+
+---
+
+## 0.2 v0.3 增量（2026-12-12）：`request/end` —— 尝试结局归因
+
+| # | 决策 | 理由 / 依据 |
+|---|---|---|
+| **D8** | 新增会话事件 `request/end`：`{ outcome, requestId?, turn?, stopReason?, durationMs? }`，**每次尝试必落一条**；`outcome` 与判定分支同源（`planRetryStep().outcome` / 降级判定 / 中止判定），读端不得按 `assistant/status` 文案反推 | 修复前「上下文溢出降级重试」只有 `logger.warn` + 前端 `context_state` chunk ⇒ 事件流里是 `start → start`，**无任何归因**（静默重试，刷新/回放不可诊断）；且"截断但重试预算耗尽"与正常结束都当成功 ⇒ 与 `INV-EC-O2` 冲突 |
+| **D9** | 收口**单点**：`settleAttempt(outcome)`（幂等守卫）+ 各出口显式调用；**中止/异常穿透**（生成器被 `.return()` 关闭 / TTFB 超时穿透）由 `finalizeStreamFlow` 补写，共享 `attemptTrace{open,settled,threw,requestId,turn}`，`threw` 区分 `error` 与 `aborted` | 与 `endLlmRequestSpan`（`streamMessageAttempts` 头注）同一先例：整体 `try/finally` 会给既有数百行带来大范围缩进，违反"外科手术式修改" |
+| **D10** | `stop` 必须细分：`success`（正常结束）vs `truncated_exhausted`（截断但重试预算耗尽） | 正文可能不完整时不得标成功（`INV-EC-O2` 如实归因） |
+| **D11** | 契约编号 = `INV-EC-O6`（L0 规范面 `.trae/rules/execution-contract.md` EC-4；机器可读见 `invariant-registry.json`） | 与既有 EC 契约同源登记，避免第二套规则 ID |
+
+**`outcome` 取值域（8 值，单一事实源 `REQUEST_END_OUTCOMES`）**：`success` / `truncated_retry` /
+`truncated_exhausted` / `budget_degraded_retry` / `context_degraded_retry` / `give_up` / `error` / `aborted`
+—— 每个值都对应一个**既有判定分支**（新增分支才允许新增值）。
 
 ---
 
@@ -77,7 +92,35 @@
   /** P2-2：所属请求标识（= 同请求 request/start 的 seq）；可选，拿不到则**不写** */
   requestId?: number;
 };
+
+// v0.3（D8）：尝试**结局**（每条 start 必配一条；载荷内 requestId 为配对键）
+'request/end': {
+  /** 结局归因（必写；8 值见 §0.2，单一事实源 `REQUEST_END_OUTCOMES`） */
+  outcome: 'success' | 'truncated_retry' | 'truncated_exhausted'
+    | 'budget_degraded_retry' | 'context_degraded_retry' | 'give_up' | 'error' | 'aborted';
+  /** 所属请求标识（= 同请求 request/start 的 seq）；start 落盘失败 ⇒ 缺省，不硬凑 */
+  requestId?: number;
+  /** 所属回合（能拿才写；首轮 turn 在请求发出后才分配时由收尾补写带上） */
+  turn?: number;
+  /** provider 原始 stop_reason（能拿才写；**不替代** outcome） */
+  stopReason?: string;
+  /** 本次尝试墙钟耗时 ms（能拿才写） */
+  durationMs?: number;
+};
 ```
+
+### 3.5 v0.3 覆盖边界（**如实**，不当作已受保护）
+
+`INV-EC-O6` 当前覆盖 **turn 边界的尝试循环**（`chat/orchestrator/streamMessageAttempts.ts`）+ 中止/异常穿透补写
+（`streamMessageFinalize.ts`）。下列请求来源**已有 `request/start` 但尚无 `request/end`**，属后续增量
+（未做前不得声称"所有请求都可配对"）：
+
+| 来源 | 现状 | 触发条件（何时补） |
+|---|---|---|
+| 工具轮 LLM 请求（`StreamingLlm._beginRequest`） | 只有 start + 用量条 | 工具轮预算策略与 turn 边界策略**真正合并**（turn/step 合一）时同批补 |
+| 非流式路径（`sendMessageFlow`） | 只有 start + 用量条 | 同上；或非流式路径接入统一 step 原语时 |
+| compaction 摘要请求（`CompactionOrchestrator`） | start + 完成条（`metric/timing`） | compaction 需要按结局统计失败率时（当前失败已由 `metric/timing` + 日志表达） |
+
 
 **`request/start` 落盘时机与位置（如实说明一处既有排布）**：写入点在 `streamMessageFlow` 的**请求发出前**（紧邻 `gen.next()`）。本仓现有代码把 `turn/start` 的落盘点排在 `gen.next()` **之后**（历史排布，本轮**未动**）⇒ 首轮 `request/start` 落盘时 `turn` 尚未分配，故载荷**不带** `turn`（`turn` 为可选，不猜）；重试轮的 `currentTurnNo` 已就绪则带上。
 
@@ -129,7 +172,14 @@
 | `app/src/chat/ChatManager.ts` | `recordChatResponseUsage(…, requestId?)` 写 `requestId`；三处 ctx 接线透传；注入 compaction reporter |
 | `app/src/chat/orchestrator/ChatOrchestrator.ts` / `app/src/chat/ToolLoopRunner.ts` | 接口签名加可选 `requestId` |
 | `app/src/context/compaction/CompactionOrchestrator.ts` | `CompactionRequestReporter`（注入）；`_foldBatchSummary` 包 start/finish（成功与失败都闭合） |
-| `client/src/types/events.ts` | 类型镜像（新事件 + `requestId`） |
+| `client/src/types/events.ts` | 类型镜像（新事件 + `requestId`）；**v0.3**：`request/end` 镜像 |
+| `packages/service/src/session/types/eventPayloads.ts` | **v0.3**：`REQUEST_END_OUTCOMES`（单一事实源）+ `request/end` 载荷 |
+| `packages/service/src/session/types/knownEventTypes.ts` | **v0.3**：登记 `request/end`（代码内第三节同步点） |
+| `shared/events/eventNames.ts` | **v0.3**：`request/end`（双端事件名唯一事实源） |
+| `app/src/chat/services/requestBoundary.ts` | **v0.3**：`endRequest()`（唯一写实现） |
+| `app/src/chat/orchestrator/streamMessageAttempts.ts` | **v0.3**：`settleAttempt()` 单点收口 + 6 处出口 |
+| `app/src/chat/orchestrator/streamMessageFinalize.ts` | **v0.3**：中止 / 异常穿透补写（共享 `attemptTrace`） |
+| `app/src/chat/orchestrator/streamMessageRetryDecision.ts` | **v0.3**：`RetryPlan.outcome`（归因与判据同源） |
 | `client/src/stores/chat/deriveRequestSpans.ts` | **新建**：区间派生纯函数 |
 | `client/src/components/Trajectory/TrajectoryTimeline.tsx` | 「请求」轨 |
 | `client/src/components/ChatInspector/ChatInspector.tsx` | turn 头 `R#n` |
@@ -145,6 +195,7 @@
 |---|---|---|
 | 编译期 | 三处同步（§3.2）：临时移除 `ALL_SESSION_EVENT_TYPES` 中的 `'request/start'` | ✅ `bun run typecheck` 报 `src/chat/types/knownEventTypes.ts(165,7): error TS2322: Type 'true' is not assignable to type 'never'.`；恢复登记后 `bun run typecheck` **0 错**（移除→报错→恢复→0 错，逐步实跑） |
 | 后端单测 | `app/tests/chat/requestBoundary.test.ts`（14 例）：start 取 tailSeq 作 requestId / 载荷无 `callSeq` / 失败返回 undefined / finish 分桶+requestId / 只写 duration / 都不写则不产事件 / 拿不到 requestId 不写 / start→延迟条→用量条同 requestId / compaction 成功与失败均闭合 / 未注入 reporter 不伪造 | ✅ 14 pass |
+| **v0.3 后端单测** | `app/tests/chat/attemptSettlement.test.ts`（10 例：四态归因同源 / `stop` 两子态 / 出口棘轮 `continue`2+`break`3+`settleAttempt`6 / 不裸写事件 / 补写早于早退）+ `requestBoundary.test.ts`（+4 例 `endRequest` 载荷口径） | ✅ **28 pass / 0 fail**（两文件合计；`bun run typecheck` 0 错） |
 | 后端回归 | `bun test tests/chat tests/session tests/ai` | ✅ 559 pass / 0 fail（74 文件） |
 | 后端静态 | `bun run typecheck` ｜ `bunx eslint src --ext .ts` | ✅ 0 ｜ 0（EXIT=0） |
 | 读端单测 | `deriveRequestSpans.test.ts`（9 例：配对/多完成归并/缺完成缺省/陌生 requestId 忽略/编号稳定/不跨 requestId 混用/倒挂/非法字段/空输入） | ✅ 9 pass |

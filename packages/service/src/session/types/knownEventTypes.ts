@@ -78,6 +78,8 @@ const ALL_SESSION_EVENT_TYPES = [
   'channel/message',
   // ─── 请求边界（P2-2，2026-09-23） ───
   'request/start',
+  // L3（2026-12-12）：请求**结局**（每条 start 必配一条；INV-EC-O6）
+  'request/end',
   // ─── 目标（Goal）生命周期（B2-2，2026-09-23） ───
   'goal/created',
   'goal/updated',

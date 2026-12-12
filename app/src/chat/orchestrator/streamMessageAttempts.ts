@@ -84,7 +84,12 @@ import {
 import { createWatermarkReporter } from './streamMessageWatermark.js';
 import { startStreamTurn } from './streamMessageTurnStart.js';
 // P2-2（2026-09-23）：请求边界事件（request/start；requestId = 该事件的 seq）
-import { startRequest } from '../services/requestBoundary.js';
+// L3（2026-12-12）：请求**结局**事件（request/end；每条 start 必配一条，见 INV-EC-O6）
+import { endRequest, startRequest } from '../services/requestBoundary.js';
+import {
+  REQUEST_END_OUTCOME,
+  type RequestEndOutcome,
+} from '@modules/session/types/eventPayloads';
 // L3（2026-12-12）：「组装请求 → 流式 → 判 tool_calls」的单一 step 原语
 import { buildStepLlmRequest, hasStepToolCalls } from '../stepRequest.js';
 // A5（2026-10-05）：跨会话资源治理准入点
@@ -124,6 +129,22 @@ type PreparedStreamCtx = Awaited<
 export interface StreamAttemptOwnership {
   mutexHeld: boolean;
   governorAdmitted: boolean;
+  /** L3（2026-12-12）：尝试收口追踪（同一对象，收尾据此补写 `request/end`） */
+  attempt: StreamAttemptTrace;
+}
+
+/**
+ * 创建跨 `try/finally` 共享的所有权对象（**唯一构造点**）。
+ *
+ * 为什么把尝试收口追踪也放进来：`streamMessageFlow` 的函数行数受棘轮约束
+ * （`function-size-baseline.json`：只允许缩小）⇒ 复用既有对象，不新增顶层 `const`。
+ */
+export function createStreamOwnership(): StreamAttemptOwnership {
+  return {
+    mutexHeld: false,
+    governorAdmitted: false,
+    attempt: { open: false, settled: false, threw: false },
+  };
 }
 
 /** `turn/start` ↔ `turn/end` 配对追踪（中止补齐用；与调用方共享同一对象） */
@@ -131,6 +152,27 @@ export interface StreamTurnTrace {
   started: boolean;
   turnNo: number;
   ended: boolean;
+}
+
+/**
+ * 尝试收口追踪（L3「尝试收口契约」，2026-12-12；`INV-EC-O6`）
+ *
+ * **为什么与调用方共享同一对象**：客户端中止时消费方 `.return()` 关闭本生成器 ⇒
+ * 返回值不交付、`request/end` 也不会被本函数写到 ⇒ 事件流会留下"有 `request/start`
+ * 无 `request/end`"的悬空尝试。共享对象让 `finalizeStreamFlow` 在收尾时补写一条
+ * （归因 `aborted` / `error`，由 `threw` 区分）。
+ */
+export interface StreamAttemptTrace {
+  /** 当前有已发出、尚未收口的请求 */
+  open: boolean;
+  /** 当前尝试已由本函数收口（正常出口写过 `request/end`） */
+  settled: boolean;
+  /** 调用方是否观察到异常穿透（决定补写归因为 `error` 还是 `aborted`） */
+  threw: boolean;
+  /** 当前尝试的 requestId（能拿才写） */
+  requestId?: number;
+  /** 当前尝试归属的 turn（能拿才写） */
+  turn?: number;
 }
 
 export interface StreamAttemptsInput {
@@ -183,6 +225,8 @@ export async function* runStreamAttempts(
     turnTrace,
     ownership,
   } = input;
+  /** L3：尝试收口追踪（与调用方共享同一对象；收尾据此补写悬空尝试的 `request/end`） */
+  const attemptTrace = ownership.attempt;
   let apiMessages = input.apiMessages;
   let finalResponse: ChatResponse | null = null;
 
@@ -238,10 +282,57 @@ export async function* runStreamAttempts(
       data: notice.eventData,
     });
   };
+  // L3（2026-12-12）：本次尝试是否已收口（幂等守卫）+ 本尝试起点（`durationMs` 用）。
+  // **未用 try/finally 包裹循环体** —— 与 `endLlmRequestSpan` 同一先例（整体包裹会给既有
+  // 数百行带来大范围缩进，违反"外科手术式修改"）⇒ 各退出路径显式调用 + 守护幂等；
+  // 异常穿透 / 客户端中止这类"来不及显式调用"的路径由 `finalizeStreamFlow` 补写（共享 trace）。
+  let attemptSettled = false;
+  let attemptStartedAt = 0;
+  /**
+   * 本次尝试收口（落 `request/end`，`INV-EC-O6`）：每条 `request/start` 必配一条。
+   *
+   * `outcome` 由**判定分支**直接给出（`planRetryStep` 的 `plan.outcome` / 降级判定 / 中止判定），
+   * 本函数不写映射表 ⇒ 归因与判据同源（读端不按文案反推，CS02）。
+   */
+  const settleAttempt = async (
+    outcome: RequestEndOutcome,
+    stopReason?: string
+  ): Promise<void> => {
+    if (attemptSettled) return;
+    attemptSettled = true;
+    attemptTrace.settled = true;
+    attemptTrace.open = false;
+    const appended = await endRequest(
+      (sid, event) => host.appendStreamEvent(sid, event),
+      session.id,
+      currentRequestId,
+      {
+        outcome,
+        turn: currentTurnNo > 0 ? currentTurnNo : undefined,
+        stopReason,
+        durationMs:
+          attemptStartedAt > 0
+            ? Math.max(0, Date.now() - attemptStartedAt)
+            : undefined,
+      }
+    );
+    if (!appended || !appended.ok) {
+      logger.warn('request/end 事件追加失败（尝试结局归因）', {
+        sessionId: session.id,
+        outcome,
+        reason: appended?.reason ?? 'append-threw',
+      });
+    }
+  };
   // P2 修复（AB-1）：mutex 仅首轮获取（重试轮重复 acquire 会因 release 未执行而 30s 超时）
   // （`ownership.mutexHeld` 由调用方在 try 外持有 ⇒ 本生成器中止时外层 finally 仍可释放）
   while (true) {
     streamHadError = false;
+    // L3：新一轮尝试 ⇒ 收口标记复位（保证「一条 start 一条 end」，不跨轮复用）
+    attemptSettled = false;
+    attemptStartedAt = 0;
+    attemptTrace.open = false;
+    attemptTrace.settled = false;
     host.unifiedTracker.resetStreamTokens(session.id);
     streamSpan.addEvent('streamMessage.llm.call', {
       'retry.count': retryState.retryCount,
@@ -371,6 +462,10 @@ export async function* runStreamAttempts(
         );
       }
       requestStartAt = Date.now();
+      // L3（2026-12-12）：本尝试已发出 ⇒ 标记"在飞但未收口"（中止时由收尾补写 request/end）
+      attemptStartedAt = requestStartAt;
+      attemptTrace.open = true;
+      attemptTrace.requestId = currentRequestId;
       const firstNextPromise = gen.next();
       // S3（2026-12-11）：TTFB 心跳竞速外移为 `awaitFirstChunkWithHeartbeat`（原内联
       // `while (true)`）—— 本函数只保留 **turn 边界**（下方重试/降级循环）与 ReAct 骨架的
@@ -466,6 +561,8 @@ export async function* runStreamAttempts(
         turnStarted = true;
         turnTrace.started = true;
         turnTrace.turnNo = turn.turnNo;
+        // L3：turn 在请求发出后分配 ⇒ 补齐「本尝试归属的 turn」（中止补写时用）
+        attemptTrace.turn = turn.turnNo;
       }
     }
 
@@ -594,6 +691,9 @@ export async function* runStreamAttempts(
             options?.maxTokens
           );
           endLlmRequestSpan(); // TR-20：降级重试前结束本轮 span（下一轮会新建）
+          // L3：本轮尝试以「上下文降级重试」收口（修复前此处只有 logger + 前端 chunk，
+          // 事件流里节奏为 start → start，缺失归因 ⇒ 静默重试）
+          await settleAttempt(REQUEST_END_OUTCOME.contextDegradedRetry);
           continue;
         }
       }
@@ -629,6 +729,11 @@ export async function* runStreamAttempts(
       }
       // TR-20：本轮失败 ⇒ 结束 span（success:false + error 一并写入，失败同样有诊断价值）
       endLlmRequestSpan();
+      // L3（2026-12-12）：本轮尝试收口 —— 预期中断（客户端中止 / 显式 abort）标 `aborted`，
+      // 其余标 `error`（`INV-EC-O2` 如实归因；不把"被中止"记成"失败"）
+      await settleAttempt(
+        expectedAbort ? REQUEST_END_OUTCOME.aborted : REQUEST_END_OUTCOME.error
+      );
     }
 
     if (!streamHadError) {
@@ -712,6 +817,8 @@ export async function* runStreamAttempts(
       });
       await persistStatusNotice(plan.notice);
       yield plan.notice.chunk;
+      // L3：本轮尝试以「预算降级重试」收口（归因取自计划，不在此写映射表）
+      await settleAttempt(plan.outcome, aiStopReason);
       // 复用既有重发循环（while(true) + retryState.shouldRetry）执行降级轮，
       // 与"上下文溢出降级后 continue 重发"同一模式；不落入下方通用
       // "以更大 token 限制重试"提示块（该提示语义仅适用于有正文续写）。
@@ -730,10 +837,17 @@ export async function* runStreamAttempts(
       );
       await persistStatusNotice(plan.notice);
       yield plan.notice.chunk;
+      // L3：本轮尝试以「降级后仍无产出」收口（give_up）
+      await settleAttempt(plan.outcome, aiStopReason);
       break;
     }
 
-    if (plan.kind === 'stop') break;
+    if (plan.kind === 'stop') {
+      // L3：收口归因由纯函数给出 —— `success`（正常结束）与 `truncated_exhausted`
+      // （截断但重试预算耗尽，正文可能不完整）**不可混为一种**（INV-EC-O2 如实归因）
+      await settleAttempt(plan.outcome, aiStopReason);
+      break;
+    }
 
     // grow：以更大预算**续写**（消息对已在计划里追加；正文保留，不清空）
     apiMessages = plan.apiMessages;
@@ -753,6 +867,8 @@ export async function* runStreamAttempts(
     });
     await persistStatusNotice(plan.notice);
     yield plan.notice.chunk;
+    // L3：本轮尝试以「截断续写」收口（下一轮的预算由 plan.retryState 决定）
+    await settleAttempt(plan.outcome, aiStopReason);
   }
 
   return {
@@ -766,4 +882,25 @@ export async function* runStreamAttempts(
     currentRequestId,
     streamStats,
   };
+}
+
+/**
+ * `runStreamAttempts` 的**异常穿透**包装（L3，2026-12-12；`INV-EC-O6`）
+ *
+ * 只做一件事：异常逃出尝试循环时置 `ownership.attempt.threw` 再原样抛出 ——
+ * 收尾（`finalizeStreamFlow`）据此把悬空尝试归因为 `error`；客户端中止（生成器被
+ * `.return()` 关闭、不抛异常）则归因为 `aborted`（`INV-EC-O2`：不把被中止记成失败）。
+ *
+ * 为什么包装放在本模块而不是调用方：`streamMessageFlow.runStreamMessage` 受函数行数棘轮
+ * 约束（`function-size-baseline.json`，只允许缩小）⇒ 调用方保持单行 `yield*` 委托。
+ */
+export async function* runStreamAttemptsTracked(
+  input: StreamAttemptsInput
+): AsyncGenerator<ChatStreamChunk, StreamAttemptsResult, unknown> {
+  try {
+    return yield* runStreamAttempts(input);
+  } catch (err) {
+    input.ownership.attempt.threw = true;
+    throw err;
+  }
 }

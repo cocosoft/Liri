@@ -49,6 +49,46 @@ export type SteeringSource =
   /** 未归类（如构造期 `steeringMessages` 初始注入） */
   | 'other';
 
+/**
+ * 一次 LLM 请求尝试的**结局归因**（`request/end.outcome` 的单一事实源）。
+ *
+ * 契约来源：`.trae/specs/request-boundary-events.md` v0.3（D8）与
+ * `INV-EC-O6`（每次尝试必须可重建 + 禁止静默重试）。
+ *
+ * **每个字面量都对应一个既有判定分支**（归因与判据同源，读端不得按文案反推）：
+ * - `success`：正常收口（含纯 `tool_calls` 响应）；
+ * - `truncated_retry`：`max_tokens` 截断且有正文 ⇒ 放大预算**续写**；
+ * - `truncated_exhausted`：截断且重试预算耗尽 ⇒ 按现状收口；
+ * - `budget_degraded_retry`：截断**无正文** ⇒ 注入收敛指令 + 更小预算重发一轮；
+ * - `context_degraded_retry`：上下文溢出 ⇒ 降低窗口后重发一轮；
+ * - `give_up`：降级一轮后仍无产出 ⇒ 放弃本轮；
+ * - `error`：流/请求失败（含 TTFB 超时、chunk 间停滞超时）；
+ * - `aborted`：客户端中止（消费方 `.return()` 关闭生成器 / 预期中断）。
+ */
+export const REQUEST_END_OUTCOME = {
+  success: 'success',
+  truncatedRetry: 'truncated_retry',
+  truncatedExhausted: 'truncated_exhausted',
+  budgetDegradedRetry: 'budget_degraded_retry',
+  contextDegradedRetry: 'context_degraded_retry',
+  giveUp: 'give_up',
+  error: 'error',
+  aborted: 'aborted',
+} as const;
+
+/** `request/end.outcome` 的取值域（由 {@link REQUEST_END_OUTCOME} 派生，不重复维护） */
+export type RequestEndOutcome =
+  (typeof REQUEST_END_OUTCOME)[keyof typeof REQUEST_END_OUTCOME];
+
+/**
+ * 取值域清单（读端校验 / 测试用；**由上面的对象派生**，避免两份真值）。
+ *
+ * 为什么还要一个对象：状态字面量门禁（`lint:state-ratchet`）要求状态词以**常量**引用，
+ * 不允许在比较/分支处裸写 `'aborted'` / `'error'` 之类的字面量。
+ */
+export const REQUEST_END_OUTCOMES: readonly RequestEndOutcome[] =
+  Object.values(REQUEST_END_OUTCOME);
+
 // ─── 事件载荷映射 ───────────────────────────────────────────────────────────
 
 /**
@@ -599,6 +639,31 @@ export interface LiriEventMap {
     model?: string;
     /** 请求来源：普通对话请求 / compaction 摘要请求（两者**共用同一编号序列**） */
     reason?: 'chat' | 'compaction';
+  };
+
+  /**
+   * 请求结束（L3「尝试收口契约」，2026-12-12）
+   *
+   * **每条 `request/start` 必落一条本事件**（成功 / 重试 / 降级 / 收口 / 失败 / 中止一律落）：
+   * `outcome` 是"这次尝试为什么结束"的**唯一结构化归因**，与判定分支同源
+   * （`planRetryStep` / `tryDegradeContext` / 中止判定），读端不得按 `assistant/status` 文案反推。
+   *
+   * 与既有事件的分工（**互不替代**）：
+   * - `request/start`：尝试**开始**（配对键 requestId 由它分配）；
+   * - `metric/timing`：**用量/延迟**（同一请求可多条，字段能拿才写）；
+   * - `request/end`：**结局**（每条 start 一条；`outcome` 必写）。
+   */
+  'request/end': {
+    /** 结局归因（枚举见 {@link REQUEST_END_OUTCOMES}，必写） */
+    outcome: RequestEndOutcome;
+    /** 所属请求标识（= 同请求 `request/start` 的 seq）；start 落盘失败 ⇒ 缺省，不硬凑 */
+    requestId?: number;
+    /** 所属回合（能拿才写） */
+    turn?: number;
+    /** provider 原始 `stop_reason`（能拿才写；**不替代** `outcome`） */
+    stopReason?: string;
+    /** 本次尝试墙钟耗时 ms（能拿才写） */
+    durationMs?: number;
   };
 
   // ─── 目标（Goal）生命周期事件族（B2-2，2026-09-23） ───
@@ -1332,10 +1397,7 @@ export interface LiriEventMap {
     action: 'accept' | 'queue';
     /** 判定理由（闭集，禁止自由文本） */
     reason:
-      | 'session_free'
-      | 'owner_autonomous'
-      | 'owner_manual'
-      | 'occupied_unknown';
+      'session_free' | 'owner_autonomous' | 'owner_manual' | 'occupied_unknown';
     /** 会话当前的持有者类别 */
     ownerKind: 'none' | 'autonomous' | 'manual';
     /** 持有者的工作项（自主持有时有值） */
@@ -1385,11 +1447,7 @@ export interface LiriEventMap {
   'approval/decided': {
     approvalId: string;
     decision:
-      | 'allow_once'
-      | 'allow_session'
-      | 'allow_task'
-      | 'allow_always'
-      | 'deny';
+      'allow_once' | 'allow_session' | 'allow_task' | 'allow_always' | 'deny';
     /** 决定来源；`timeout` = fail-closed 自动拒绝 */
     by: 'user' | 'timeout';
     /** 原始回复值（对账用；`by:'timeout'` 时省略） */
@@ -1400,11 +1458,7 @@ export interface LiriEventMap {
   'approval/recorded': {
     approvalId: string;
     decision:
-      | 'allow_once'
-      | 'allow_session'
-      | 'allow_task'
-      | 'allow_always'
-      | 'deny';
+      'allow_once' | 'allow_session' | 'allow_task' | 'allow_always' | 'deny';
     /** 放行缓存键（`hashCommandForExecution(approvalFingerprint)`） */
     commandHash?: string;
     /**

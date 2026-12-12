@@ -371,6 +371,30 @@ export interface LiriEventMap {
     /** 请求来源：普通对话请求 / compaction 摘要请求（共用同一编号序列） */
     reason?: "chat" | "compaction";
   };
+  /**
+   * 请求结束（L3「尝试收口契约」，2026-12-12）—— 与 app 侧同一契约
+   * （`packages/service/src/session/types/eventPayloads.ts` 的 `request/end`）。
+   *
+   * 每条 `request/start` 必配一条本事件；`outcome` 是唯一结构化归因
+   * （取值域见后端 `REQUEST_END_OUTCOMES`，此处逐字镜像）。
+   */
+  "request/end": {
+    outcome:
+      | "success"
+      | "truncated_retry"
+      | "truncated_exhausted"
+      | "budget_degraded_retry"
+      | "context_degraded_retry"
+      | "give_up"
+      | "error"
+      | "aborted";
+    /** 所属请求标识（= 同请求 request/start 的 seq）；start 落盘失败 ⇒ 缺省 */
+    requestId?: number;
+    turn?: number;
+    /** provider 原始 stop_reason（不替代 outcome） */
+    stopReason?: string;
+    durationMs?: number;
+  };
   // ─── 富块事件载荷（M4-1-a 扩展） ───
   "assistant/status": {
     content: string;

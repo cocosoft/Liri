@@ -73,6 +73,9 @@ export const LIRI_EVENT_NAMES = [
   // P2-2（2026-09-23）：请求边界事件 —— turn × request 双边界
   // （见 `.trae/specs/request-boundary-events.md` v0.2；requestId = 本事件的 seq）
   'request/start',
+  // L3（2026-12-12）：请求**结局**事件 —— 每条 start 必配一条 end（`outcome` 结构化归因），
+  // 修复「上下文降级重试在事件流里无任何归因」的静默重试缺口（见该 Spec v0.3 / D8）。
+  'request/end',
   // B2-2（2026-09-23）：目标（Goal）生命周期事件族 —— 见 `.trae/specs/goal-entity.md` §4.1。
   // `goal/injected` 是 §1.6「模型可见 ⇔ 已落盘」红线（缺口 X2）的正面修复：
   // 目标指令（预算收尾 / 停滞停止 / idle 续接）进了模型输入，就必须有事件可重建。

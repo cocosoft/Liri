@@ -303,10 +303,13 @@ export interface APIErrorClassification {
 }
 
 /**
- * 分类 API 错误，判断是否可重试及建议延迟
+ * 分类 API 错误（**原因轴**，场景无关）
  * 从 query/withRetry.ts 合并
+ *
+ * 模块私有：对外只暴露两个入口 —— `classifyError()`（带场景参数）与
+ * `categorizeAPIError()`（其 `effect: 'idempotent'` 投影，供既有 LLM 消费方）。
  */
-export function categorizeAPIError(error: unknown): APIErrorClassification {
+function classifyCause(error: unknown): APIErrorClassification {
   const err = error as Record<string, unknown>;
   const msg = (
     typeof err.message === 'string' ? err.message : ''
@@ -442,6 +445,87 @@ export function categorizeAPIError(error: unknown): APIErrorClassification {
     type: RetryableErrorType.UNKNOWN,
     retryable: false,
   };
+}
+
+// ═══════════════════════════════════════════════════════════
+// 场景化分类契约（2026-12-13，Liri 建议第 4 步）
+//
+// 同一个失败在两种场景下处置不同，根因不是「判据不同」而是「副作用语义不同」：
+//  - `idempotent`（LLM 请求）：重发不会产生额外副作用 ⇒ 网络类失败可重试；
+//  - `at-most-once`（通道出站 / 写入）：请求可能已发出 ⇒ 重试会重复产生副作用
+//    ⇒ **只有「尚未发出即失败」的连接类**允许重试。
+//
+// 因此场景必须是**调用方显式声明**的参数，而不是靠「调用哪个函数」隐式表达
+// （这是 2026-12-13 之前两套分类器分裂的结构性原因）。
+// ═══════════════════════════════════════════════════════════
+
+/** 副作用语义 —— 决定同一失败是否可重试（调用方声明，不可推断） */
+export type ErrorEffect = 'idempotent' | 'at-most-once';
+
+/** 处置唯一结论 —— 控制流只允许读这一项 */
+export type ErrorDisposition = 'retry' | 'fail';
+
+/**
+ * 四轴分类结果。
+ *
+ * | 轴 | 字段 | 回答的问题 |
+ * |---|---|---|
+ * | Cause | `cause` | 为什么失败（词表 = `RetryableErrorType`，不另立一套） |
+ * | Disposition | `disposition` | 该怎么办（`retry` / `fail`，唯一控制流依据） |
+ * | Severity | `severity` | 有多严重（**仅**取自 `AppError`，不另建映射表） |
+ * | Effect | `effect` | 在什么副作用语义下判定的（场景，调用方声明） |
+ */
+export interface ErrorClassification {
+  cause: RetryableErrorType;
+  disposition: ErrorDisposition;
+  /** 建议延迟（来自分类结果或 `Retry-After`） */
+  retryAfterMs?: number;
+  /** 严重度：错误自带 `AppError.severity` 时给出，否则缺省（不臆造） */
+  severity?: ErrorSeverity;
+  effect: ErrorEffect;
+}
+
+/**
+ * 分类错误并给出**场景化处置**（唯一契约入口）。
+ *
+ * `at-most-once` 只对「连接已建立后失败」的两类原因收口为 `fail`
+ * （`STALE_CONNECTION` / `TIMEOUT`）：这两类无法判断请求是否已被对端接收，
+ * 重试即可能重复产生副作用；`CONNECTION_ERROR`（连接尚未建立）仍可重试。
+ */
+export function classifyError(
+  error: unknown,
+  options: { effect: ErrorEffect }
+): ErrorClassification {
+  const base = classifyCause(error);
+  const disposition: ErrorDisposition =
+    !base.retryable
+      ? 'fail'
+      : options.effect === 'at-most-once' &&
+          (base.type === RetryableErrorType.STALE_CONNECTION ||
+            base.type === RetryableErrorType.TIMEOUT)
+        ? 'fail'
+        : 'retry';
+
+  return {
+    cause: base.type,
+    disposition,
+    retryAfterMs: base.retryAfterMs,
+    severity: error instanceof AppError ? error.severity : undefined,
+    effect: options.effect,
+  };
+}
+
+/**
+ * 分类 API 错误（`classifyError` 在 `effect: 'idempotent'` 场景下的投影）。
+ *
+ * 保留该入口是为了既有 LLM 消费方（`query/withRetry.ts` / `QueryEngine`）零改动，
+ * **不是第二套判据**：`retryable === (disposition === 'retry')`，判据唯一。
+ */
+export function categorizeAPIError(error: unknown): APIErrorClassification {
+  const { cause, disposition, retryAfterMs } = classifyError(error, {
+    effect: 'idempotent',
+  });
+  return { type: cause, retryable: disposition === 'retry', retryAfterMs };
 }
 
 /**

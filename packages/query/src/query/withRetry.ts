@@ -4,8 +4,9 @@
  * @deprecated 核心重试功能已迁移至 @openliri/infra/utils/withRetry；新代码优先使用
  *   `@openliri/infra/utils/withRetry` 的 `withRetry` / `withRetryAsync`。
  *   本模块仅保留查询层退避实现（`withRetry` / `RetryConfig` / `DEFAULT_RETRY_CONFIG`），
- *   仅供 `query/QueryEngine.ts` 消费；`categorizeAPIError` / `RetryableErrorType` /
- *   `APIErrorClassification` 以 `@openliri/infra/utils/withRetry` 为唯一事实源（本文件 re-export）。
+ *   仅供 `query/QueryEngine.ts` 消费；`classifyError`（场景化契约）/ `categorizeAPIError` /
+ *   `RetryableErrorType` / `APIErrorClassification` 以 `@openliri/infra/utils/withRetry`
+ *   为唯一事实源（本文件 re-export）。
  *
  *   ⚠️ B 类复核（2026-10-07）：原模块的扩展导出（`withRetryGenerator` /
  *   `withRetryEnhanced` / `withRetryWithTimeout` / `createExponentialBackoffStrategy` /
@@ -14,7 +15,7 @@
  *   `MAX_529_RETRIES` 等）经全仓 grep **零消费者** ⇒ 已删除；内部常量与助手收紧为模块私有。
  */
 
-import { categorizeAPIError } from '@openliri/infra/utils/withRetry';
+import { classifyError } from '@openliri/infra/utils/withRetry';
 
 const MAX_RETRY_DELAY_MS = 60000;
 const JITTER_FACTOR = 0.1;
@@ -97,9 +98,11 @@ export async function withRetry<T>(
       return await operation();
     } catch (error) {
       lastError = error;
-      const classification = categorizeAPIError(error);
+      // 场景显式声明：LLM 请求幂等 ⇒ 允许重试（`at-most-once` 场景则对
+      // 「可能已发出」的连接类失败收口为 fail，见 infra `classifyError`）
+      const classification = classifyError(error, { effect: 'idempotent' });
 
-      if (!classification.retryable || attempt >= config.maxRetries) {
+      if (classification.disposition === 'fail' || attempt >= config.maxRetries) {
         throw error;
       }
 

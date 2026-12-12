@@ -4839,6 +4839,10 @@ const SEMANTIC_DEFINITION_WHITELIST: ReadonlyMap<string, string> = new Map([
     '重试判定入口；判据已委托同文件 categorizeAPIError（2026-12-13 收敛），本身只做 RetryableError 直通与配置增量',
   ],
   [
+    'packages/infra/src/utils/withRetry.ts#classifyError',
+    '场景化分类唯一契约入口（Cause/Disposition/Severity/Effect）；categorizeAPIError 是其 idempotent 投影',
+  ],
+  [
     'packages/infra/src/utils/withRetry.ts#categorizeAPIError',
     'API 错误分类入口（infra 侧）；唯一事实源（query 侧已收敛为 re-export）',
   ],

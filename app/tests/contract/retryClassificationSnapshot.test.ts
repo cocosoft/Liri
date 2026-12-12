@@ -33,6 +33,7 @@ import {
 } from '@modules/channels/routing/channelErrorClass';
 import {
   categorizeAPIError,
+  classifyError,
   isRetryableError,
   RetryableErrorType,
 } from '@openliri/infra/utils/withRetry';
@@ -446,5 +447,93 @@ describe('classifyOutboundError 与 classifyRouterError 的分歧清单', () => 
       .map((item) => `${item.input} 出站=${item.outbound} 入站=${item.router}`);
 
     expect(divergent).toEqual([...CHANNEL_AXIS_DIVERGENCE]);
+  });
+});
+
+/**
+ * 场景化契约（2026-12-13，Liri 建议第 4 步）：`classifyError(err, { effect })`。
+ *
+ * 场景（副作用语义）由调用方**显式声明**，不再靠「调用哪个函数」隐式表达：
+ *  - `idempotent`：LLM 请求重发无额外副作用 ⇒ 既有 `categorizeAPIError` 结论的原样投影；
+ *  - `at-most-once`：请求可能已发出 ⇒ 只有「连接未建立即失败」仍可重试。
+ */
+describe('场景化契约 classifyError(err, { effect })', () => {
+  const CODE_INPUTS = [
+    'code=ECONNRESET',
+    'code=EPIPE',
+    'code=ETIMEDOUT',
+    'code=ETIMEDOUT(bare)',
+    'code=ECONNREFUSED',
+    'code=EAI_AGAIN',
+  ] as const;
+
+  it('idempotent 场景 = 既有 categorizeAPIError 结论（同一判据的投影，不是第二套）', () => {
+    for (const fixture of FIXTURES) {
+      const err = fixture.build();
+      const classification = classifyError(err, { effect: 'idempotent' });
+      const legacy = categorizeAPIError(err);
+
+      expect(classification.cause).toBe(legacy.type);
+      expect(classification.disposition === 'retry').toBe(legacy.retryable);
+      expect(classification.retryAfterMs).toBe(legacy.retryAfterMs);
+      expect(classification.effect).toBe('idempotent');
+    }
+  });
+
+  it('at-most-once：可能已发出的失败（连接重置 / 超时）⇒ fail', () => {
+    for (const input of [
+      'code=ECONNRESET',
+      'code=EPIPE',
+      'code=ETIMEDOUT',
+      'code=ETIMEDOUT(bare)',
+    ] as const) {
+      const classification = classifyError(fixtureByInput(input).build(), {
+        effect: 'at-most-once',
+      });
+      expect(classification.disposition).toBe('fail');
+      expect(classification.effect).toBe('at-most-once');
+    }
+  });
+
+  it('at-most-once：连接未建立的失败仍可重试（pre-send）', () => {
+    for (const input of ['code=ECONNREFUSED', 'code=EAI_AGAIN'] as const) {
+      const classification = classifyError(fixtureByInput(input).build(), {
+        effect: 'at-most-once',
+      });
+      expect(classification.disposition).toBe('retry');
+      expect(classification.cause).toBe(RetryableErrorType.CONNECTION_ERROR);
+    }
+  });
+
+  it('同一契约能复现通道侧出站结论（code 类 fixture 全等）', () => {
+    for (const input of CODE_INPUTS) {
+      const err = fixtureByInput(input).build();
+      const shared = classifyError(err, { effect: 'at-most-once' });
+      const channel = classifyOutboundError(err);
+
+      expect(shared.disposition === 'retry').toBe(channel.retryable);
+    }
+  });
+
+  it('severity 只取自 AppError，普通 Error 不臆造', () => {
+    const appError = classifyError(
+      fixtureByInput('AppError(category=network)').build(),
+      { effect: 'idempotent' }
+    );
+    const plainError = classifyError(fixtureByInput('status=500').build(), {
+      effect: 'idempotent',
+    });
+
+    expect(appError.severity).toBeDefined();
+    expect(plainError.severity).toBeUndefined();
+  });
+
+  it('at-most-once 不改变原因轴（cause 与 idempotent 逐条一致）', () => {
+    for (const fixture of FIXTURES) {
+      const err = fixture.build();
+      expect(classifyError(err, { effect: 'at-most-once' }).cause).toBe(
+        classifyError(err, { effect: 'idempotent' }).cause
+      );
+    }
   });
 });

@@ -25,6 +25,9 @@ import type { ChatSession } from '@modules/session/types/session.js';
 import type { PlainTextCheckpoint } from '../services/PlainTextCheckpoint.js';
 import type { ChatOrchestratorHost } from './ChatOrchestratorHost.js';
 import type { PreparedStream } from './streamMessagePrepare.js';
+import type { StreamAttemptOwnership } from './streamMessageAttempts.js';
+import { endRequest } from '../services/requestBoundary.js';
+import { REQUEST_END_OUTCOME } from '@modules/session/types/eventPayloads';
 import { releaseStreamOwnership } from './streamMessageOwnership.js';
 import { savePlainTextCheckpoint } from './plainTextCheckpointSave.js';
 // 2026-11-24（批次 2）：兜底补写前查跨层单写者登记（与 ChatEventLogStore 共用）
@@ -60,8 +63,8 @@ export interface FinalizeStreamFlowParams {
   host: ChatOrchestratorHost;
   session: ChatSession;
   mutex: PreparedStream['ctx']['mutex'];
-  mutexHeld: boolean;
-  governorAdmitted: boolean;
+  /** 跨 `try/finally` 共享的所有权对象（互斥锁 / 治理准入 / 尝试收口追踪，同一份） */
+  ownership: StreamAttemptOwnership;
   turnTrace: StreamTurnTrace;
   emitEvent: StreamEventEmitter;
   streamSpan: PreparedStream['ctx']['streamSpan'];
@@ -82,8 +85,7 @@ export async function finalizeStreamFlow(
     host,
     session,
     mutex,
-    mutexHeld,
-    governorAdmitted,
+    ownership,
     turnTrace,
     emitEvent,
     streamSpan,
@@ -91,6 +93,8 @@ export async function finalizeStreamFlow(
     plainTextCheckpoint,
     interactionTracing,
   } = params;
+  const { mutexHeld, governorAdmitted } = ownership;
+  const attemptTrace = ownership.attempt;
 
   // P2 修复（AB-2）+ BUG-1/2 收敛 + P2-1e：**唯一释放点**，释放恰好一次。
   // 「只释放确实持有的」「内层不再 release」「时序为何不可外移」等口径沉淀在
@@ -119,6 +123,26 @@ export async function finalizeStreamFlow(
   // 而不是切回会话后看到进度冻结的假空闲。
   // ⚠ 顺序：必须放在既有清理之后 —— 上面几步是**资源释放**，不可因 append 失败而跳过；
   // append 自身失败只 warn（与非阻断口径一致，CS03）。
+  // L3（2026-12-12）：**悬空尝试补收口**（`INV-EC-O6`）—— `request/start` 已落、`request/end`
+  // 未落的场景只有两种：客户端中止（消费方 `.return()` 关闭生成器）与异常穿透（如 TTFB 超时）。
+  // 归因按 `threw` 区分：`error` / `aborted`（不把"被中止"记成"失败"，INV-EC-O2）。
+  // ⚠ 顺序：必须放在下面 `turn/end` 补齐的**早退之前** —— 二者是独立契约，互不依赖。
+  if (attemptTrace.open && !attemptTrace.settled) {
+    await endRequest(
+      (sid, event) => host.appendStreamEvent(sid, event),
+      session.id,
+      attemptTrace.requestId,
+      {
+        outcome: attemptTrace.threw
+          ? REQUEST_END_OUTCOME.error
+          : REQUEST_END_OUTCOME.aborted,
+        turn: attemptTrace.turn,
+      }
+    );
+    attemptTrace.settled = true;
+    attemptTrace.open = false;
+  }
+
   if (!turnTrace.started || turnTrace.ended) return;
   const turn =
     turnTrace.turnNo > 0 ? turnTrace.turnNo : host.toolRoundCount + 1;

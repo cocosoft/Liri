@@ -29,6 +29,10 @@ import {
 } from './streamMessageHelpers.js';
 import { decideTruncationStep } from './streamMessageTruncationStep.js';
 import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
+import {
+  REQUEST_END_OUTCOME,
+  type RequestEndOutcome,
+} from '@modules/session/types/eventPayloads';
 
 /** 落盘 + 前端各一份的提示载荷（`give-up` 无 `statusType`，与改动前逐字一致） */
 export interface RetryNotice {
@@ -43,6 +47,8 @@ export type RetryPlan =
   /** 无正文 + 未降级过 ⇒ 降级一轮（注入收敛指令 + 更小预算，`continue` 由调用方执行） */
   | {
       kind: 'degrade';
+      /** L3（2026-12-12）：结局归因随计划一起给出（调用方不另写 kind→outcome 映射表） */
+      outcome: Extract<RequestEndOutcome, 'budget_degraded_retry'>;
       retryState: MaxOutputRetryState;
       apiMessages: Array<Record<string, unknown>>;
       degradeRetryDone: true;
@@ -53,16 +59,31 @@ export type RetryPlan =
       notice: RetryNotice;
     }
   /** 无正文 + 已降级过 ⇒ 终态（不再连环重试） */
-  | { kind: 'give-up'; retryState: MaxOutputRetryState; notice: RetryNotice }
+  | {
+      kind: 'give-up';
+      outcome: Extract<RequestEndOutcome, 'give_up'>;
+      retryState: MaxOutputRetryState;
+      notice: RetryNotice;
+    }
   /** 有正文 ⇒ 以更大预算**续写** */
   | {
       kind: 'grow';
+      outcome: Extract<RequestEndOutcome, 'truncated_retry'>;
       retryState: MaxOutputRetryState;
       apiMessages: Array<Record<string, unknown>>;
       notice: RetryNotice;
     }
-  /** 非截断结束 / 重试已耗尽 ⇒ 收口（无提示） */
-  | { kind: 'stop'; retryState: MaxOutputRetryState };
+  /**
+   * 非截断结束 / 重试已耗尽 ⇒ 收口（无提示）。
+   *
+   * L3（2026-12-12）：收口**不是**一种结局 —— 正常结束与"截断但预算耗尽"必须可区分
+   * （`INV-EC-O2` 如实归因：正文可能不完整时不得标 success）。
+   */
+  | {
+      kind: 'stop';
+      outcome: Extract<RequestEndOutcome, 'success' | 'truncated_exhausted'>;
+      retryState: MaxOutputRetryState;
+    };
 
 /**
  * 由「停止原因 / 是否有正文 / 是否已降级过 / 重试预算」算出下一步计划（**纯函数**）。
@@ -92,6 +113,7 @@ export function planRetryStep(params: {
     // 小预算迫使模型无法再次以思考占满输出窗口，只能给出简短结论或必要工具调用。
     return {
       kind: 'degrade',
+      outcome: REQUEST_END_OUTCOME.budgetDegradedRetry,
       retryState: {
         ...params.retryState,
         currentMaxTokens: step.maxTokens,
@@ -118,6 +140,7 @@ export function planRetryStep(params: {
   if (step.kind === 'give-up') {
     return {
       kind: 'give-up',
+      outcome: REQUEST_END_OUTCOME.giveUp,
       retryState: { ...params.retryState, shouldRetry: false },
       notice: buildNotice(
         TRUNCATION_NO_CONTENT_FINAL_NOTICE,
@@ -133,12 +156,17 @@ export function planRetryStep(params: {
       params.retryState,
       params.cfg
     );
-    // 重试次数 / 预算已耗尽 ⇒ 与改动前一致：不提示、直接收口
+    // 重试次数 / 预算已耗尽 ⇒ 与改动前一致：不提示、直接收口（归因如实标"截断耗尽"）
     if (!nextState.shouldRetry) {
-      return { kind: 'stop', retryState: nextState };
+      return {
+        kind: 'stop',
+        outcome: REQUEST_END_OUTCOME.truncatedExhausted,
+        retryState: nextState,
+      };
     }
     return {
       kind: 'grow',
+      outcome: REQUEST_END_OUTCOME.truncatedRetry,
       retryState: nextState,
       // P0-2（2026-08-26）：截断重试改为"续写"而非"从头重发"——
       // ① 不再清空 accumulatedContent（原置空导致前端已显示内容"闪断重来"）；
@@ -161,6 +189,7 @@ export function planRetryStep(params: {
 
   return {
     kind: 'stop',
+    outcome: REQUEST_END_OUTCOME.success,
     retryState: { ...params.retryState, shouldRetry: false },
   };
 }

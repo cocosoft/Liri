@@ -59,7 +59,10 @@ import { selectAndObserveToolDefinitions } from './streamMessageToolSelectionFlo
 // U-18/S1（2026-10-17）：工具轮主体外移为内层 async generator（`yield*` 逐帧转发）
 import { runStreamToolLoop } from './streamMessageToolLoop.js';
 // S4（2026-12-11）：turn 边界（尝试/重试循环）外移为内层 async generator
-import { runStreamAttempts } from './streamMessageAttempts.js';
+import {
+  createStreamOwnership,
+  runStreamAttemptsTracked,
+} from './streamMessageAttempts.js';
 // S4（2026-12-11）：本轮响应收口段（turn/end → 用量观测 → 助手消息 → 终稿护栏 → 检查点）
 import { commitStreamResponse } from './streamMessageResponseCommit.js';
 // U-18/S7（2026-10-18）：终态提交片段（资源释放 → 兜底检查点 → span 结束 → 中止补齐）
@@ -140,11 +143,9 @@ export async function* runStreamMessage(
   // 注：需按 `reason` 分支 / 读 `tailSeq` / 改变控制流的追加点**不外移**（见该模块头注边界）。
   const emitEvent = makeEventEmitter(host, session.id);
 
-  // BUG-1 修复：互斥锁持有标记必须在 try 外声明——finally 块是 try 的子句，
-  // 与 try Block 平行，看不到 try 块内声明的 let（此前 tsc 报 Cannot find name）。
-  // S4（2026-12-11）：尝试循环外移为内层 generator 后，其返回值在中止路径**不交付**，
-  // 而最外层 finally 仍需释放 ⇒ 标记改为**共享对象**（生成器内原地写入，双方同一份）。
-  const attemptOwnership = { mutexHeld: false, governorAdmitted: false };
+  // BUG-1 修复：互斥锁持有标记必须在 try 外声明——finally 与 try Block 平行，看不到 try 内 let。
+  // S4（2026-12-11）：尝试循环外移后返回值在**中止路径不交付**，而 finally 仍需释放 ⇒ 改共享对象。
+  const attemptOwnership = createStreamOwnership();
 
   // A5（2026-10-05）：跨会话资源治理 —— 与互斥锁同生命周期（准入一次、释放一次）。
   // 开关关闭时治理器内部为 no-op（见 `resourceGovernor/index.ts` 头注）。
@@ -522,9 +523,9 @@ export async function* runStreamMessage(
     // === turn 边界（尝试/重试循环）—— S4 切分第 1 片（2026-12-11）===
     // 上下文溢出降级 / max_tokens 截断续写 / TTFB 与 chunk 间等待 / chunk 泵与事件落盘
     // 整段外移为内层 async generator（`yield*` 逐帧转发，行为逐字不变）。
-    // `attemptOwnership` 在 try 外声明：客户端中止时生成器返回值不交付，但外层 finally
-    // 仍需据此释放互斥锁 / 治理准入。
-    const attempts = yield* runStreamAttempts({
+    // `attemptOwnership` 在 try 外声明：客户端中止时返回值不交付，外层 finally 仍需释放互斥锁 /
+    // 治理准入；**尝试收口追踪同在此对象**（`Tracked` 只置 `threw`：异常 ⇒ error，中止 ⇒ aborted）。
+    const attempts = yield* runStreamAttemptsTracked({
       host,
       session,
       options,
@@ -692,8 +693,7 @@ export async function* runStreamMessage(
       host,
       session,
       mutex,
-      mutexHeld: attemptOwnership.mutexHeld,
-      governorAdmitted: attemptOwnership.governorAdmitted,
+      ownership: attemptOwnership,
       turnTrace,
       emitEvent,
       streamSpan,

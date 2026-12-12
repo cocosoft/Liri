@@ -17,6 +17,7 @@
 import { describe, it, expect } from 'bun:test';
 import type { LiriEvent } from '@modules/session/types/events';
 import {
+  endRequest,
   finishRequest,
   startRequest,
   type RequestEventAppender,
@@ -319,5 +320,61 @@ describe('compaction 请求边界 — 摘要调用同样有 start + 完成事件
       sessionId: 's1',
     });
     expect(summary).toBeTruthy();
+  });
+});
+
+describe('endRequest — request/end（L3 尝试收口契约，2026-12-12）', () => {
+  it('outcome 必写；requestId / turn / stopReason / durationMs 能拿才写', async () => {
+    const { appender, written } = makeAppender();
+    const res = await endRequest(appender, 's1', 7, {
+      outcome: 'context_degraded_retry',
+      turn: 3,
+      stopReason: 'max_tokens',
+      durationMs: 1234,
+    });
+
+    expect(res?.ok).toBe(true);
+    expect(written).toHaveLength(1);
+    expect(written[0].type).toBe('request/end');
+    expect(written[0].data).toEqual({
+      outcome: 'context_degraded_retry',
+      requestId: 7,
+      turn: 3,
+      stopReason: 'max_tokens',
+      durationMs: 1234,
+    });
+  });
+
+  it('拿不到的一律不写（不估不填 0）：无 requestId / turn=0 / 空 stopReason / 负耗时', async () => {
+    const { appender, written } = makeAppender();
+    await endRequest(appender, 's1', undefined, {
+      outcome: 'success',
+      turn: 0,
+      stopReason: '',
+      durationMs: -1,
+    });
+
+    expect(written[0].data).toEqual({ outcome: 'success' });
+    // D2' 口径不变：不得借用 callSeq 表达请求归属
+    expect('callSeq' in (written[0].data as object)).toBe(false);
+  });
+
+  it('追加抛错 ⇒ 返回 null 且不抛（可观测性不阻断对话主流程，CS03）', async () => {
+    const throwing: RequestEventAppender = async () => {
+      throw new Error('disk full');
+    };
+    await expect(
+      endRequest(throwing, 's1', 1, { outcome: 'error' })
+    ).resolves.toBeNull();
+  });
+
+  it('写入失败（ok=false）⇒ 原样回报失败原因，不吞掉', async () => {
+    const failing: RequestEventAppender = async () => ({
+      ok: false,
+      reason: 'seq-conflict',
+      tailSeq: 0,
+    });
+    const res = await endRequest(failing, 's1', 1, { outcome: 'aborted' });
+    expect(res).toEqual({ ok: false, reason: 'seq-conflict', tailSeq: 0 });
   });
 });

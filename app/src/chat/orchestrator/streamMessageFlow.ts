@@ -50,7 +50,7 @@ import { makeEventEmitter } from './streamMessageEvents.js';
 // P2-1e（2026-10-10，同上 §3-S2/S7）：所有权释放（唯一释放点）随终态提交片段外移
 // `./streamMessageFinalize`（U-18/S7，2026-10-18）⇒ 本文件不再直接引用。
 // P2-1h/1d-3（S4，2026-12-11）：水位上报 / 截断决策 / chunk 间等待 / turn 边界循环
-// 随尝试循环外移 `./streamMessageAttempts` ⇒ 本文件不再直接引用。
+// 随尝试循环外移 `./streamMessageAttempts`，再经 L3 P3 下移 `./attempt/stepAttempt`。
 // P2-1i（2026-10-10，同上 §3-S3）：本轮工具集选择（任务类型判定 + 裁剪；动作留在本函数）
 // G18（2026-10-11）：本轮"工具集选择 + 工具面观测"（原 63 行内联块）外移为具名模块
 import { selectAndObserveToolDefinitions } from './streamMessageToolSelectionFlow.js';
@@ -520,11 +520,11 @@ export async function* runStreamMessage(
       }
     }
 
-    // === turn 边界（尝试/重试循环）—— S4 切分第 1 片（2026-12-11）===
-    // 上下文溢出降级 / max_tokens 截断续写 / TTFB 与 chunk 间等待 / chunk 泵与事件落盘
-    // 整段外移为内层 async generator（`yield*` 逐帧转发，行为逐字不变）。
+    // === turn 边界：零手写循环，只委托（S4 第 1 片 2026-12-11；L3 P3 2026-12-12 再下移）===
+    // 尝试/重试循环（降级 / max_tokens 续写 / TTFB 与 chunk 间等待 / chunk 泵）现归 step 原语
+    // `../attempt/stepAttempt`（`streamMessageAttempts` 只做准备与终态提交）；本处 `yield*` 逐帧转发。
     // `attemptOwnership` 在 try 外声明：客户端中止时返回值不交付，外层 finally 仍需释放互斥锁 /
-    // 治理准入；**尝试收口追踪同在此对象**（`Tracked` 只置 `threw`：异常 ⇒ error，中止 ⇒ aborted）。
+    // 治理准入；**尝试收口追踪同在此对象**（`Tracked` 只置 `threw`：非中止异常 ⇒ error，中止 ⇒ aborted）。
     const attempts = yield* runStreamAttemptsTracked({
       host,
       session,

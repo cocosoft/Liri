@@ -1,6 +1,6 @@
 # Spec：请求边界事件（P2-2「turn × request 双边界」）
 
-> 版本: **0.3** ｜ 创建: 2026-09-23 ｜ 更新: 2026-12-12 ｜ 状态: **已实施（v0.2 含实测验证；v0.3 增量见 §0.2）**
+> 版本: **0.4** ｜ 创建: 2026-09-23 ｜ 更新: 2026-12-12 ｜ 状态: **已实施（v0.2 含实测验证；v0.3 增量见 §0.2；v0.4 增量见 §0.3）**
 > 关联：对标不足报告 P2-2 ｜`.trae/rules/project_rules.md` §1.6「模型可见 ⇔ 已落盘」｜`dev_docs/error_repairs/预存错误与待处理问题.md` §TB-12（本 Spec 修订依据）
 >
 > ⚠️ **v0.1 原文保留在文末 §A（历史快照，已被 v0.2 取代）** —— 其 D2/D6 的**前提已被实测推翻**。
@@ -34,13 +34,28 @@
 | # | 决策 | 理由 / 依据 |
 |---|---|---|
 | **D8** | 新增会话事件 `request/end`：`{ outcome, requestId?, turn?, stopReason?, durationMs? }`，**每次尝试必落一条**；`outcome` 与判定分支同源（`planRetryStep().outcome` / 降级判定 / 中止判定），读端不得按 `assistant/status` 文案反推 | 修复前「上下文溢出降级重试」只有 `logger.warn` + 前端 `context_state` chunk ⇒ 事件流里是 `start → start`，**无任何归因**（静默重试，刷新/回放不可诊断）；且"截断但重试预算耗尽"与正常结束都当成功 ⇒ 与 `INV-EC-O2` 冲突 |
-| **D9** | 收口**单点**：`settleAttempt(outcome)`（幂等守卫）+ 各出口显式调用；**中止/异常穿透**（生成器被 `.return()` 关闭 / TTFB 超时穿透）由 `finalizeStreamFlow` 补写，共享 `attemptTrace{open,settled,threw,requestId,turn}`，`threw` 区分 `error` 与 `aborted` | 与 `endLlmRequestSpan`（`streamMessageAttempts` 头注）同一先例：整体 `try/finally` 会给既有数百行带来大范围缩进，违反"外科手术式修改" |
+| **D9** | 收口**单点**：`settleAttempt(outcome)`（幂等守卫；L3 P3 起位于 step 原语 `app/src/chat/attempt/stepAttempt.ts`）+ 各出口显式调用；**中止/异常穿透**（生成器被 `.return()` 关闭 / TTFB 超时穿透 / **首块前客户端中止**）由 `finalizeStreamFlow` 补写，共享 `attemptTrace{open,settled,threw,requestId,turn}`，`threw` 区分 `error` 与 `aborted`（**L3 P4**：`threw` 只在 `!isAbortReason(err)` 时置位，中止不记成失败） | 与 `endLlmRequestSpan`（`stepAttempt` 头注）同一先例：整体 `try/finally` 会给既有数百行带来大范围缩进，违反"外科手术式修改" |
 | **D10** | `stop` 必须细分：`success`（正常结束）vs `truncated_exhausted`（截断但重试预算耗尽） | 正文可能不完整时不得标成功（`INV-EC-O2` 如实归因） |
 | **D11** | 契约编号 = `INV-EC-O6`（L0 规范面 `.trae/rules/execution-contract.md` EC-4；机器可读见 `invariant-registry.json`） | 与既有 EC 契约同源登记，避免第二套规则 ID |
 
 **`outcome` 取值域（8 值，单一事实源 `REQUEST_END_OUTCOMES`）**：`success` / `truncated_retry` /
 `truncated_exhausted` / `budget_degraded_retry` / `context_degraded_retry` / `give_up` / `error` / `aborted`
 —— 每个值都对应一个**既有判定分支**（新增分支才允许新增值）。
+
+---
+
+## 0.3 v0.4 增量（2026-12-12，L3 P4）：收口点随 step 原语迁移 + 首块前中止归因
+
+1. **收口点迁移（规则不变）**：L3 P3 把「尝试/重试循环」从 turn 边界下移进 step 原语 ⇒
+   `settleAttempt()`（单点收口 + 6 处出口）现位于 `app/src/chat/attempt/stepAttempt.ts`；
+   `streamMessageAttempts.ts` 只剩准备 / `yield*` 委托 / 终态提交。本 Spec 的路径与写入点表已同步。
+2. **首块前中止归因修正**（`INV-EC-O2`）：客户端在 TTFB 等待窗口中止时，异常从 chunk 泵 `try`
+   **之外**穿透 ⇒ `runStreamAttemptsTracked` 原先一律置 `threw` ⇒ 收尾把"被中止"记成 `error`。
+   现按 `isAbortReason(err)` 判据：中止不置位 ⇒ 补写 `aborted`；其余异常仍置位 ⇒ `error`。
+3. **真机复验**（2026-12-12，`--http-port 18990`，`deepseek-v4-flash`，临时会话验证后已删）：
+   轮询到 `request/start` 落盘即中止 ⇒ `start#5` → `end#7{outcome:'aborted', requestId:5}`（1/1 配对；
+   该轮 provider 日志 `chunkCount:0, elapsedMs:7` 证明首块未到；事件流无 `system/error`）。
+   回归：正文流动中途中止 ⇒ `aborted` 1/1；正常流式 ⇒ `success` 1/1。
 
 ---
 
@@ -115,7 +130,7 @@
 
 | 来源 | 写入点 | 收口方式 | 状态 |
 |---|---|---|---|
-| turn 边界尝试 | `orchestrator/streamMessageAttempts.ts` | `settleAttempt()` 6 处出口 + 收尾补写 | ✅ |
+| turn 边界尝试 | `attempt/stepAttempt.ts`（L3 P3 起；turn 边界只剩委托） | `settleAttempt()` 6 处出口 + 收尾补写（`streamMessageAttempts#runStreamAttemptsTracked` 按 `isAbortReason` 判非中止 / `streamMessageFinalize` 补写） | ✅ |
 | 工具轮 LLM 请求 | `chat/streamingLlm.ts` | `_settleRound()`（成功 / 流异常 / 中止关闭的 `finally`） | ✅ |
 | TAOR 工具轮 | `chat/manager/taorContext.ts` | 成功 / 失败分支各一次 | ✅ |
 | 非流式路径 | `orchestrator/sendMessageFlow.ts` | 既有 try/catch 的两条出口 | ✅ |
@@ -129,6 +144,7 @@
 | 正常流式对话 | `session_mxjxj5sbed400279d6` | `start#4{model,turn?}` → `end#11{success, requestId:4, turn:1, stopReason:stop, 620ms}` | ✅ 1:1 |
 | 非流式对话 | `session_mxjxj6iw03713b29b2` | `start#5{model}` → `end#7{success, requestId:5}` | ✅ 1:1 |
 | 中止 + 中止后的 TAOR/PDCA 轮 | `session_mxjxje4q3db2730200` | `start#5` → `end#12{aborted, requestId:5, turn:1, 2894ms}`；`start#18` → `end#20{success}`；`start#23` → `end#25{success}` | ✅ 3/3 配对，中止未误标 error |
+| **首块前中止（TTFB 窗口，P4）** | 临时会话（验证后已删） | `start#5` → `end#7{aborted, requestId:5}`；无任何 `assistant/*` 内容事件、无 `system/error`（provider `chunkCount:0`） | ✅ 1:1，修复前该窗口为 `error` |
 
 > 读数口径：等待在飞请求落地后再统计（中止后 TAOR 轮可能仍在使用 **未绑定中止信号** 的 provider 调用，
 > 其 end 会晚到数秒 —— 曾据此误判为"有 start 无 end"，实测 +1 分钟后 3/3 闭合）。
@@ -190,7 +206,8 @@
 | `packages/service/src/session/types/knownEventTypes.ts` | **v0.3**：登记 `request/end`（代码内第三节同步点） |
 | `shared/events/eventNames.ts` | **v0.3**：`request/end`（双端事件名唯一事实源） |
 | `app/src/chat/services/requestBoundary.ts` | **v0.3**：`endRequest()`（唯一写实现） |
-| `app/src/chat/orchestrator/streamMessageAttempts.ts` | **v0.3**：`settleAttempt()` 单点收口 + 6 处出口 |
+| `app/src/chat/attempt/stepAttempt.ts` | **v0.3**：`settleAttempt()` 单点收口 + 6 处出口（L3 P3 由 turn 边界下移至此） |
+| `app/src/chat/orchestrator/streamMessageAttempts.ts` | **v0.3**：turn 边界只剩准备 / `yield*` 委托 / 终态提交；`runStreamAttemptsTracked` 按 `isAbortReason` 判中止（L3 P4） |
 | `app/src/chat/orchestrator/streamMessageFinalize.ts` | **v0.3**：中止 / 异常穿透补写（共享 `attemptTrace`） |
 | `app/src/chat/orchestrator/streamMessageRetryDecision.ts` | **v0.3**：`RetryPlan.outcome`（归因与判据同源） |
 | `client/src/stores/chat/deriveRequestSpans.ts` | **新建**：区间派生纯函数 |

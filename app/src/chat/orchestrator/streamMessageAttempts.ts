@@ -46,6 +46,8 @@
  * 结果字段与拆分前逐一相等（`hasToolCalls` 仍由**同一** `buildAttemptResult` 判定）。
  */
 
+// L3 P4（2026-12-12）：预期中断判据（TTFB 等待期客户端中止不得记成失败，`INV-EC-O2`）
+import { isAbortReason } from '@openliri/infra/error';
 import { resolveAttemptPolicy } from '../attempt/attemptPolicy.js';
 import { buildAttemptResult } from '../attempt/attemptRunner.js';
 import {
@@ -90,9 +92,15 @@ export async function* runStreamAttempts(
 /**
  * `runStreamAttempts` 的**异常穿透**包装（L3，2026-12-12；`INV-EC-O6`）
  *
- * 只做一件事：异常逃出尝试循环时置 `ownership.attempt.threw` 再原样抛出 ——
- * 收尾（`finalizeStreamFlow`）据此把悬空尝试归因为 `error`；客户端中止（生成器被
- * `.return()` 关闭、不抛异常）则归因为 `aborted`（`INV-EC-O2`：不把被中止记成失败）。
+ * 只做一件事：**非预期**异常逃出尝试循环时置 `ownership.attempt.threw` 再原样抛出 ——
+ * 收尾（`finalizeStreamFlow`）据此把悬空尝试归因为 `error`；客户端中止则归因为 `aborted`
+ * （`INV-EC-O2`：不把被中止记成失败）。
+ *
+ * **为什么中止要单独判**（P4，2026-12-12）：客户端中止有两条穿透路径 ——
+ *  ① 生成器被消费方 `.return()` 关闭（不抛异常）；
+ *  ② **首块前**中止（TTFB 等待块在 chunk 泵的 `try` **之外**，异常从那里直接穿透）。
+ * 路径②若一律置 `threw`，收尾就把"被中止"记成 `error`。判据复用 `isAbortReason`
+ * （不新写字符串匹配，CS02）；中止不置位 ⇒ 收尾补写 `aborted`。
  *
  * 为什么包装放在本模块而不是调用方：`streamMessageFlow.runStreamMessage` 受函数行数棘轮
  * 约束（`function-size-baseline.json`，只允许缩小）⇒ 调用方保持单行 `yield*` 委托。
@@ -103,7 +111,8 @@ export async function* runStreamAttemptsTracked(
   try {
     return yield* runStreamAttempts(input);
   } catch (err) {
-    input.ownership.attempt.threw = true;
+    // 预期中断不是失败：不收口（`request/end` 已由 step 内或收尾补写），也不标 error
+    if (!isAbortReason(err)) input.ownership.attempt.threw = true;
     throw err;
   }
 }

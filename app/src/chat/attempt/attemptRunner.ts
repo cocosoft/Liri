@@ -27,9 +27,9 @@
  *  2. `normalizeAttemptFrame`：**帧归一**（provider chunk → 正文 / 思考 / 忽略）；
  *  3. `buildAttemptResult`：**结果判定**（`tool_calls` / stopReason / usage）。
  *
- * **不做什么（P2 的边界，P3 才动）**：
- *  - **不拥有循环**：帧泵循环、重试 / 降级循环仍在各自链（`streamMessageAttempts` /
- *    `streamingLlm`）；本模块只给"一次"尝试的装配与判读；
+ * **不做什么**：
+ *  - **不拥有循环**：帧泵与重试 / 降级循环在 `./stepAttempt`（turn 链）与 `streamingLlm`
+ *    （step 链）；本模块只给"一次"尝试的装配与判读；
  *  - 不判策略、不落事件、不写日志 —— 策略在 `./attemptPolicy`，观测点留在各链原位。
  *
  * 行为契约：帧归一与结果判定的口径必须与拆分前**逐字等价**（`typeof chunk === 'string'` /

@@ -9,12 +9,21 @@
  *    `stop` 必须能区分「正常结束」与「截断但重试预算耗尽」。
  * 2. **出口覆盖棘轮**：尝试循环的每个 `continue` / `break` 出口都有 `settleAttempt(`；
  *    且 `request/end` 只经 `endRequest(` 落盘（禁止各处裸写事件）。
+ *
+ * L3 P4（2026-12-12）补第 3 件：**中止不记成失败**（`INV-EC-O2`）—— 首块前中止的异常从
+ * TTFB 等待块（chunk 泵 `try` 之外）穿透，`runStreamAttemptsTracked` 必须按 `isAbortReason`
+ * 区分：中止 ⇒ 不置 `threw`（收尾补写 `aborted`），其余异常 ⇒ 置 `threw`（补写 `error`）。
  */
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { planRetryStep } from '../../src/chat/orchestrator/streamMessageRetryDecision.js';
+import {
+  createStreamOwnership,
+  runStreamAttemptsTracked,
+  type StreamAttemptOwnership,
+} from '../../src/chat/orchestrator/streamMessageAttempts.js';
 import { REQUEST_END_OUTCOMES } from '@modules/session/types/eventPayloads';
 
 const CFG = { maxRetries: 3, maxOutputLimit: 64000 };
@@ -173,5 +182,58 @@ describe('L3 · 尝试循环出口覆盖棘轮（INV-EC-O6）', () => {
     ).toBeLessThan(
       finalize.indexOf('if (!turnTrace.started || turnTrace.ended) return;')
     );
+  });
+});
+
+describe('L3 P4 · 中止不记成失败（INV-EC-O2）', () => {
+  /**
+   * 让第一次尝试在 `host.unifiedTracker.resetStreamTokens`（尝试体第一行）就抛出，
+   * 模拟「异常从 chunk 泵 `try` 之外穿透」—— 首块前客户端中止正是这条路径。
+   */
+  function inputThrowing(
+    ownership: StreamAttemptOwnership,
+    thrown: unknown
+  ): Parameters<typeof runStreamAttemptsTracked>[0] {
+    return {
+      host: {
+        unifiedTracker: {
+          resetStreamTokens: () => {
+            throw thrown;
+          },
+        },
+      },
+      session: { id: 's1' },
+      assistantMessageId: 'm1',
+      streamAbortController: new AbortController(),
+      ownership,
+    } as unknown as Parameters<typeof runStreamAttemptsTracked>[0];
+  }
+
+  async function drain(thrown: unknown): Promise<{
+    caught: unknown;
+    threw: boolean;
+  }> {
+    const ownership = createStreamOwnership();
+    let caught: unknown;
+    try {
+      await runStreamAttemptsTracked(inputThrowing(ownership, thrown)).next();
+    } catch (e) {
+      caught = e;
+    }
+    return { caught, threw: ownership.attempt.threw };
+  }
+
+  it('客户端中止（AbortError）⇒ 不置 threw（收尾补写 aborted）', async () => {
+    const aborted = new DOMException('stopped', 'AbortError');
+    const r = await drain(aborted);
+    expect(r.caught).toBe(aborted); // 异常仍原样穿透（不吞）
+    expect(r.threw).toBe(false);
+  });
+
+  it('非预期异常 ⇒ 置 threw（收尾归因 error）', async () => {
+    const boom = new Error('disk full');
+    const r = await drain(boom);
+    expect(r.caught).toBe(boom);
+    expect(r.threw).toBe(true);
   });
 });

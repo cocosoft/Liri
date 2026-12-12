@@ -123,6 +123,19 @@ export const MINUTES_PER_DAY = 24 * 60;
 export const MS_PER_DAY = 24 * MS_PER_HOUR;
 
 /**
+ * 陈旧临时会话回收阈值（毫秒，2026-12-12）。
+ *
+ * 口径：启动期清扫（`app/src/chat/manager/temporarySessionSweep.ts`）只回收
+ * 「**非当前会话** + 最后活动早于该阈值」的 `metadata.temporary === true` 会话 ——
+ * 临时会话只被「可见性」过滤（lite 列表 / FTS / 记忆）但本身照常落盘，历史列表看不到
+ * ⇒ UI 无删除入口，无阈值就会永久滞留（连同其 Inbox 审批项 / 检查点）。
+ * 24h 保证仍在使用的临时会话至少跨过一个重启周期。
+ *
+ * @kind A
+ */
+export const TEMPORARY_SESSION_TTL_MS = MS_PER_DAY;
+
+/**
  * 2026-11-18：聊天流只读 attach（Spec `.trae/specs/stream-attach.md`）的两个节奏值。
  *
  * - 心跳：与主链路 SSE 保活（`chat-handlers.ts` 的 15000ms 定时器）对齐，

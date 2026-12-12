@@ -16,6 +16,20 @@ import { useSessionStore } from "../../stores/sessionStore";
  * 2026-11-05（前端控制面简化 A′）：从输入区工具栏移到「新建会话」入口旁，
  * 以 `compact` 纯图标形态挂载（它本就是"新建会话"动作，不该占会话级工具栏）。
  */
+/** 退出临时模式后回收旧临时会话（失败仅告警：新会话已就位，不影响当前使用） */
+async function discardTemporarySession(sessionId: string): Promise<void> {
+  try {
+    const { sessionService } = await import("../../services/sessionService");
+    await sessionService.delete(sessionId);
+  } catch (e) {
+    const { handleClientError } = await import("@/utils/handleError");
+    handleClientError(e, {
+      module: "components:ChatArea:TemporarySessionToggle",
+      action: "discardTemporarySession",
+    });
+  }
+}
+
 function TemporarySessionToggle({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
   const currentSession = useSessionStore((s) => s.currentSession);
@@ -26,12 +40,20 @@ function TemporarySessionToggle({ compact = false }: { compact?: boolean }) {
     if (next === isTemporary) return; // 已在目标模式，无需新建
     // 关闭时回到普通会话（标题用"新建会话"），开启时用"临时对话"
     const title = next ? t("chat.temporaryToggle") : t("chat.newSession");
+    const previousSessionId = currentSession?.id;
+    const previousWasTemporary = isTemporary;
     void createSession(title, { temporary: next })
       .then(() => {
         const url = new URL(window.location.href);
         if (next) url.searchParams.set("temporary", "1");
         else url.searchParams.delete("temporary");
         window.history.replaceState({}, "", url.pathname + url.search);
+        // A1 临时对话（2026-12-12）：退出临时模式即回收旧临时会话 —— 临时会话不入历史
+        // 列表（后端 lite 列表过滤）⇒ UI 无删除入口，不回收就会永久留在磁盘
+        // （含其 Inbox 审批项 / 检查点）。启动期清扫（TemporarySessionSweep）只兜底超 TTL 的。
+        if (!next && previousWasTemporary && previousSessionId) {
+          void discardTemporarySession(previousSessionId);
+        }
       })
       .catch(() => {
         // @ignore-catch — 创建失败已由 createChatSession toast，URL 保持原样避免状态不一致

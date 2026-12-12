@@ -113,6 +113,35 @@ function snapshotTimestamp(now: number): string {
   return new Date(now).toISOString().replace(/[-:.]/g, '');
 }
 
+/**
+ * 写入一份快照，返回实际路径。
+ *
+ * **独占创建**（`flag: 'wx'`）：同毫秒内的第二份快照不得覆盖第一份 ——
+ * 否则「恢复前抓当前文件」会把待恢复的旧快照顶掉，恢复出来仍是坏内容
+ * （2026-12-13 ubuntu CI 实测：`restoreControlPlaneSnapshot` 读到的是被覆盖后的当前内容）。
+ * 冲突时时间戳顺延 1ms 重试，文件名仍保持「字典序 = 时间序」。
+ */
+async function writeSnapshotFile(
+  backupsDir: string,
+  file: ControlPlaneFileName,
+  content: Buffer,
+  baseMs: number
+): Promise<string> {
+  for (let bump = 0; bump < 1000; bump++) {
+    const snapshotPath = join(
+      backupsDir,
+      `${file}.${snapshotTimestamp(baseMs + bump)}.bak`
+    );
+    try {
+      await writeFile(snapshotPath, content, { mode: 0o600, flag: 'wx' });
+      return snapshotPath;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+  throw new Error(`快照文件名冲突过多（>1000 次）：${file}`);
+}
+
 function sha256(content: Buffer): string {
   return createHash('sha256').update(content).digest('hex');
 }
@@ -150,7 +179,6 @@ export async function snapshotControlPlaneFiles(
     Math.floor(options.retention ?? DEFAULT_CONTROL_PLANE_RETENTION)
   );
   const now = Date.now();
-  const timestamp = snapshotTimestamp(now);
 
   const result: ControlPlaneSnapshotResult = {
     captured: [],
@@ -181,8 +209,7 @@ export async function snapshotControlPlaneFiles(
       }
 
       await mkdir(backupsDir, { recursive: true });
-      const snapshotPath = join(backupsDir, `${file}.${timestamp}.bak`);
-      await writeFile(snapshotPath, content, { mode: 0o600 });
+      const snapshotPath = await writeSnapshotFile(backupsDir, file, content, now);
       lastSnapshotHash.set(source, digest);
       result.captured.push({
         file,

@@ -16,6 +16,10 @@ import { join } from 'node:path';
 import { getKernelServiceRegistry } from '@openliri/plugins/api/KernelServiceRegistry';
 import { PythonPluginAdapter } from '@openliri/plugins/core/PythonPluginAdapter';
 import { createPythonWorkerGuard } from '../../src/plugins/pythonWorkerGuardFactory';
+// 插件工具运行时端口（2026-12-12）：`adapter.destroy()` → `unregisterTools` 走
+// `resolvePluginToolRuntimeProvider()`，未注册即 fail-closed 抛错 ⇒ 单跑本文件时
+// finally 里的 destroy 会把用例打成红（与断言无关）。与其它插件用例同源装配。
+import './pluginRuntimeTestSetup';
 import type { PluginConfigPort } from '@openliri/plugins/host/pluginConfigPort';
 
 const PLUGIN_ID = 'py-cfg-probe';
@@ -70,6 +74,17 @@ if (!PYTHON && REQUIRE_PYTHON) {
 const savedDataDir = process.env['LIRI_DATA_DIR'];
 const temps: string[] = [];
 
+/**
+ * Python 子进程启动 + 首次反向 RPC 往返的上限（2026-12-12）。
+ *
+ * 台账 2026-11-27：Windows CI（`windows-latest`，全量并行抢 CPU）下本用例**恰好 20005ms**
+ * 超时失败，本地 `tests/plugins` 133 pass ⇒ 20s 是当时的固定值，不是被测行为。
+ * 与 `tests/tools/repl.integration.test.ts` 的 `REPL_TEST_TIMEOUT_MS` 同法处理：
+ * **默认值不变**（常态判据不动），仅提供环境变量出口，供慢机/CI 上调。
+ */
+const STARTUP_TIMEOUT_MS =
+  Number(process.env['PYTHON_PLUGIN_E2E_STARTUP_MS']) || 20000;
+
 beforeEach(() => {
   // 隔离旧配置迁移路径（`<data>/plugin-config/`），避免读开发机真实数据
   process.env['LIRI_DATA_DIR'] = mkdtempSync(
@@ -110,41 +125,49 @@ function memoryPort(
 }
 
 describeE2E('Python 插件 config 真链（反向 RPC）', () => {
-  it('ctx.config.get/set/save ⇒ 落到宿主侧共用端口', async () => {
-    const port = memoryPort({ theme: 'light' });
-    const adapter = new PythonPluginAdapter(
-      {
-        pluginId: PLUGIN_ID,
-        pluginName: PLUGIN_ID,
-        version: '1.0.0',
-        pythonPath: PYTHON as string,
-        workerScript: WORKER_SCRIPT,
-        startupTimeoutMs: 20000,
-        env: {
-          PATH: process.env['PATH'] ?? '',
-          SYSTEMROOT: process.env['SYSTEMROOT'] ?? '',
-          TEMP: process.env['TEMP'] ?? '',
-          TMP: process.env['TMP'] ?? '',
+  it(
+    'ctx.config.get/set/save ⇒ 落到宿主侧共用端口',
+    async () => {
+      const port = memoryPort({ theme: 'light' });
+      const adapter = new PythonPluginAdapter(
+        {
+          pluginId: PLUGIN_ID,
+          pluginName: PLUGIN_ID,
+          version: '1.0.0',
+          pythonPath: PYTHON as string,
+          workerScript: WORKER_SCRIPT,
+          startupTimeoutMs: STARTUP_TIMEOUT_MS,
+          env: {
+            PATH: process.env['PATH'] ?? '',
+            SYSTEMROOT: process.env['SYSTEMROOT'] ?? '',
+            TEMP: process.env['TEMP'] ?? '',
+            TMP: process.env['TMP'] ?? '',
+          },
+          configPort: port,
         },
-        configPort: port,
-      },
-      getKernelServiceRegistry(),
-      createPythonWorkerGuard
-    );
+        getKernelServiceRegistry(),
+        createPythonWorkerGuard
+      );
 
-    try {
-      await adapter.initialize();
-      await adapter.activate();
-      const result = (await adapter.callTool('cfg_probe', {})) as {
-        before: unknown;
-        after: unknown;
-      };
-      // `before` 来自宿主（证明读走了反向 RPC）；`after` 是 Python 侧缓存（写成功才更新）
-      expect(result).toEqual({ before: 'light', after: 'dark' });
-      // 写入真实落到宿主端口（save 由宿主即时落盘，故无额外断言）
-      expect(port.store.get(PLUGIN_ID)).toEqual({ theme: 'dark', lang: 'zh' });
-    } finally {
-      await adapter.destroy();
-    }
-  }, 30000);
+      try {
+        await adapter.initialize();
+        await adapter.activate();
+        const result = (await adapter.callTool('cfg_probe', {})) as {
+          before: unknown;
+          after: unknown;
+        };
+        // `before` 来自宿主（证明读走了反向 RPC）；`after` 是 Python 侧缓存（写成功才更新）
+        expect(result).toEqual({ before: 'light', after: 'dark' });
+        // 写入真实落到宿主端口（save 由宿主即时落盘，故无额外断言）
+        expect(port.store.get(PLUGIN_ID)).toEqual({
+          theme: 'dark',
+          lang: 'zh',
+        });
+      } finally {
+        await adapter.destroy();
+      }
+      // 用例级超时随启动上限一起放宽（否则调大 startupTimeoutMs 仍会被 30s 截断）
+    },
+    STARTUP_TIMEOUT_MS + 10000
+  );
 });

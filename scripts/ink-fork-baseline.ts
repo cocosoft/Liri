@@ -125,7 +125,8 @@ if (wantWrite) {
     baselineCommit: headCommit(),
     upstream: {
       lineage: 'ink 5–6 代际源码派生（具体 major 与 tag 未确证）',
-      installedReference: 'ink@7.0.0（app/node_modules，传递依赖，仅作同名率参照）',
+      installedReference:
+        'ink@7.0.0（app/node_modules，传递依赖，仅作同名率参照）',
       evidence:
         '① 本仓保留 ink 上游注释（issue 链接 / TODO(vadimdemedes)），确属源码派生；② 上游 v6.5.0 的 src 清单为 parse-keypress.ts / log-update.ts / render-to-screen.ts，与本仓一致；③ v8.0.0 的 src 已改为 ansi-tokenizer.ts / input-parser.ts / line-update.ts（2026-12-12 经 GitHub contents API 核对）⇒ 本仓停留在 7 之前的结构；④ 与已安装 ink@7.0.0 build 的 146 个模块名仅 30 个同名',
       inHouse:

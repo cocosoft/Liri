@@ -594,7 +594,7 @@
     {
       "id": "INV-EC-O6",
       "title": "每次尝试必须可重建（结局归因不得静默）",
-      "statement": "turn 边界的每条 request/start 必须配一条 request/end：outcome 为结构化枚举（success / truncated_retry / truncated_exhausted / budget_degraded_retry / context_degraded_retry / give_up / error / aborted），与判定分支同源；禁止「两次 request/start 之间无任何归因」的静默重试，禁止把被中止记成失败。**边界（如实）**：当前覆盖 turn 边界的尝试循环（streamMessageAttempts）+ 中止/异常穿透补写（streamMessageFinalize）；**读数口径 = 只统计带 turn 的 request/start**（不带 turn 的 start 来自标题生成 / TAOR / 工具轮 / 非流式 / compaction，属 Spec v0.3 §3.5 登记增量，会造成全局配对假阳性）。",
+      "statement": "对话类请求的每条 request/start 必须配一条 request/end：outcome 为结构化枚举（success / truncated_retry / truncated_exhausted / budget_degraded_retry / context_degraded_retry / give_up / error / aborted），与判定分支同源；禁止「两次 request/start 之间无任何归因」的静默重试，禁止把被中止记成失败。覆盖 turn 边界尝试 / 工具轮 / TAOR / 非流式（2026-12-12 真机复验 3/3 配对）。**边界（如实）**：compaction 摘要请求仍只有 start + metric/timing（reporter 契约无 outcome），属登记增量。",
       "sources": [
         "packages/service/src/session/types/eventPayloads.ts",
         "app/src/chat/services/requestBoundary.ts",
@@ -607,8 +607,8 @@
         "app/tests/chat/requestBoundary.test.ts"
       ],
       "level": "integration",
-      "status": "partial",
-      "reopenWhen": "修改尝试循环的出口（continue / break）、planRetryStep 的 kind 判据、request/end 载荷或 outcome 取值域时；实现 turn/step 合一（本契约由 step 的单一事件承接）时。",
+      "status": "verified",
+      "reopenWhen": "修改尝试循环的出口（continue / break）、planRetryStep 的 kind 判据、request/end 载荷或 outcome 取值域、任一 startRequest 写入点时；compaction 摘要补 outcome 时；实现 turn/step 合一（本契约由 step 的单一事件承接）时。",
       "specs": [".trae/specs/request-boundary-events.md"]
     }
   ]

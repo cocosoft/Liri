@@ -37,7 +37,11 @@ import {
   StreamingThinkScrubber,
 } from '@openliri/service/streaming';
 import { repairImageUrls, resolveMaxOutputTokens } from './services/ChatHelper';
-import { startRequest } from './services/requestBoundary';
+import { endRequest, startRequest } from './services/requestBoundary';
+import {
+  REQUEST_END_OUTCOME,
+  type RequestEndOutcome,
+} from '@modules/session/types/eventPayloads';
 import { recoverTextualToolCalls } from './textualToolCalls';
 // L3（2026-12-12）：「组装请求 → 流式 → 判 tool_calls」的单一 step 原语
 import { buildStepLlmRequest } from './stepRequest';
@@ -108,6 +112,12 @@ export class StreamingLlm {
     thinking: 0,
   };
 
+  /**
+   * L3（2026-12-12）：在飞的工具轮请求 id —— 每条 `request/start` 必配一条 `request/end`
+   * （`INV-EC-O6`）。收口后清空；中止关闭时由 `consumeStreamingLlm` 的 `finally` 补 `aborted`。
+   */
+  private _pendingRoundRequestId?: number;
+
   constructor(private readonly deps: StreamingLlmDeps) {}
 
   /**
@@ -142,8 +152,15 @@ export class StreamingLlm {
               ? this.deps.getCtx().toolDefinitions
               : undefined,
         }
-      );
+      )
+      .catch(async (err: unknown) => {
+        // L3（2026-12-12）：本轮工具请求以失败收口（每条 start 必配 end，INV-EC-O6）
+        await this._settleRound(REQUEST_END_OUTCOME.error);
+        throw err;
+      });
     this._reportUsage(response, requestId);
+    // L3：本轮工具请求以成功收口
+    await this._settleRound(REQUEST_END_OUTCOME.success);
     // 每轮 LLM 响应后向骨架预算记账（用 provider **真实** prompt_tokens；无预算时 no-op）
     this._chargeStreamBudget(this._usageOf(response));
     this._logNonStreamingReasoningShape(response);
@@ -436,6 +453,8 @@ export class StreamingLlm {
         // 避免最后一批 thinking 丢失（原异常路径直接跳过 flush），再传播异常。
         await this._flushToolRoundText().catch(() => {});
         await flushThinkingEvents().catch(() => {});
+        // L3（2026-12-12）：本轮工具请求以失败收口（上层可能再走非流式重试，那是新的一次请求）
+        await this._settleRound(REQUEST_END_OUTCOME.error);
         throw err;
       }
     }
@@ -503,6 +522,8 @@ export class StreamingLlm {
     onStream?.(cleanContent);
 
     this._reportUsage(final, requestId);
+    // L3（2026-12-12）：本轮流式工具请求以成功收口（每条 start 必配 end，INV-EC-O6）
+    await this._settleRound(REQUEST_END_OUTCOME.success);
     // 每轮 LLM 响应后向骨架预算记账（用 provider **真实** prompt_tokens；无预算时 no-op）
     this._chargeStreamBudget(this._usageOf(final));
 
@@ -550,6 +571,10 @@ export class StreamingLlm {
         return await this.callLlmNonStreaming();
       }
       throw error;
+    } finally {
+      // L3（2026-12-12）：生成器被 `.return()` 关闭（客户端中止）时上面两条出口都不会走 ⇒
+      // 在此补写 `aborted`（已收口的轮次是 no-op；`INV-EC-O6` / 不把中止记成失败）。
+      await this._settleRound(REQUEST_END_OUTCOME.aborted);
     }
   }
 
@@ -560,9 +585,34 @@ export class StreamingLlm {
     const append = ctx.appendStreamEvent;
     if (!append) return undefined;
     const model = ctx.options?.model;
-    return startRequest((sid, ev) => append(sid, ev), ctx.session.id, {
-      model: typeof model === 'string' ? model : undefined,
-      reason: 'chat',
+    const requestId = await startRequest(
+      (sid, ev) => append(sid, ev),
+      ctx.session.id,
+      {
+        model: typeof model === 'string' ? model : undefined,
+        reason: 'chat',
+      }
+    );
+    // L3（2026-12-12）：登记"在飞但未收口"的本轮请求 —— 生成器被 `.return()` 关闭（客户端中止）
+    // 时不会再走任何出口，由 `consumeStreamingLlm` 的 `finally` 补写 `aborted`（INV-EC-O6）。
+    this._pendingRoundRequestId = requestId;
+    return requestId;
+  }
+
+  /**
+   * 本轮工具请求收口（`request/end`，L3 / `INV-EC-O6`）：**幂等**（收口后清空在飞标记）。
+   *
+   * 归因来自本路径的既有分支（成功返回 / 流异常 / 中止关闭），不在读端映射文案（CS02）。
+   */
+  private async _settleRound(outcome: RequestEndOutcome): Promise<void> {
+    const requestId = this._pendingRoundRequestId;
+    if (requestId === undefined) return;
+    this._pendingRoundRequestId = undefined;
+    const ctx = this.deps.getCtx();
+    const append = ctx.appendStreamEvent;
+    if (!append) return;
+    await endRequest((sid, ev) => append(sid, ev), ctx.session.id, requestId, {
+      outcome,
     });
   }
 

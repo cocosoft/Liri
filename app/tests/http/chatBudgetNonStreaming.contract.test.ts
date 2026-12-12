@@ -120,7 +120,7 @@ describe('T8：非流式 chat 补日预算闸门（G-2/B）', () => {
     expect(sendMessage()).toBe(0);
   });
 
-  it('未超限 ⇒ 放行且**既有非流式行为不回归**（照发模型请求 + 照落 request/start）', async () => {
+  it('未超限 ⇒ 放行且**既有非流式行为不回归**（照发模型请求 + 照落 request/start/end）', async () => {
     const { appendStreamEvent, events } = makeAppender();
     const ctx = makeCtx(appendStreamEvent);
     const { client, sendMessage } = makeClient();
@@ -129,8 +129,14 @@ describe('T8：非流式 chat 补日预算闸门（G-2/B）', () => {
 
     expect(response.content).toBe('ok');
     expect(sendMessage()).toBe(1);
-    expect(events.length).toBe(1);
-    expect((events[0] as { type?: string }).type).toBe('request/start');
+    // L3（2026-12-12）：非流式同样闭环 —— 每条 request/start 必配一条 request/end（INV-EC-O6）
+    expect(events.map((e) => (e as { type?: string }).type)).toEqual([
+      'request/start',
+      'request/end',
+    ]);
+    expect(events[1]).toMatchObject({
+      data: { outcome: 'success', requestId: 1 },
+    });
   });
 });
 

@@ -2,12 +2,13 @@
   "version": 1,
   "scope": "app/src/ink",
   "generatedAt": "2026-12-12",
-  "baselineCommit": "3f54e1cd1",
+  "baselineCommit": "c4511de49",
   "upstream": {
     "lineage": "ink 5–6 代际源码派生（具体 major 与 tag 未确证）",
     "installedReference": "ink@7.0.0（app/node_modules，传递依赖，仅作同名率参照）",
     "evidence": "① 本仓保留 ink 上游注释（issue 链接 / TODO(vadimdemedes)），确属源码派生；② 上游 v6.5.0 的 src 清单为 parse-keypress.ts / log-update.ts / render-to-screen.ts，与本仓一致；③ v8.0.0 的 src 已改为 ansi-tokenizer.ts / input-parser.ts / line-update.ts（2026-12-12 经 GitHub contents API 核对）⇒ 本仓停留在 7 之前的结构；④ 与已安装 ink@7.0.0 build 的 146 个模块名仅 30 个同名",
     "inHouse": "termio/（9 文件）与 ink/events/input-event.ts、Button / ScrollBox / AlternateScreen / CompanionSprite 等为本仓自有 —— 上游 v6.5.0 与 v8.0.0 的 src 均无 termio 目录",
+    "tagProbe": "2026-12-12 试过「去注释后行集合 Jaccard」定位 tag（14 个同名文件 × 6 个候选 tag，原始数据取自 raw.githubusercontent.com）：v5.2.1 0.2041 / v6.5.0 0.2002 / v6.6.0 0.2001 / v6.7.0 0.1999 / v6.8.0 0.1968 / v7.0.0 0.1914 —— 全部落在 0.19–0.20 且彼此差 < 0.005，**不可区分**（本仓改造幅度过大，源码相似度法失效）⇒ 不再尝试用相似度钉 tag，需要精确基线只能人工逐文件对拍",
     "mergeGuidance": "升级前先跑本脚本得到「相对基线的新增/修改/删除 + 行数差」，再对照上游**同代际**（5–6）同名文件人工判定；不要按 7.x/8.x 的目录结构合并（输入层与行更新模块已改名重构）"
   },
   "summary": {

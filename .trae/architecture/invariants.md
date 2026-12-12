@@ -67,7 +67,7 @@
 |---|---|---|
 | INV-EC-C1 | 新输入必须显式归为 steer/queue/abort，不得隐式中止在飞工具 | partial |
 | INV-EC-C2 | 中断归因唯一，用户文案由归因派生 | partial |
-| INV-EC-C3 | 审批为调用级挂起，挂起轮不写 turn/end，批准后同一 turn/callSeq 续跑 | partial |
+| INV-EC-C3 | 审批为调用级挂起，挂起轮不写 turn/end，批准后同一 turn/callSeq 续跑 | verified |
 | INV-EC-C4 | 生命周期迁移只走状态机，非法迁移 fail-fast | partial |
 | INV-EC-A1 | 可执行性单一判定点，预检与执行同源 | partial |
 | INV-EC-A2 | 批准即等价于可执行，注定被拦不发卡 | partial |

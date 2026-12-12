@@ -471,6 +471,29 @@ seq 生效待**新会话**复测。
 `saved` 4 / `hit` 0 / `miss` 24 · 命中上界 15/286（5.2%）。⇒「开关**关**零行为」仍成立（`hit/miss`
 只来自 L5 前开关开窗口的历史数据），判据③ 按新口径续记。
 
+**开窗真机复验（2026-12-12）**：以 `FEATURE_APPROVAL_CALL_SUSPEND=true` 重启本机实例（18990），
+临时加 `ask` 规则（`bash` + 内容含 `l5-smoke`），经 HTTP 触发真实审批（会话
+`session_mxjvd2lx19d0d74d64`）。
+
+- **流式路径（`stream:true`，与前端同形）结果**：单 `turn=1` 内
+  `turn/start → assistant/tool_call → tool/result(pending) → session/suspension{suspended, turn=1,
+  terminationReason=awaiting_approval, messageCount=5, apiMessagesHash=6122157468…}`
+  →（批准）→ `session/suspension{miss, missReason=messages-differ}` →
+  `session/suspension{resumed, turn=1}` → `tool/result`（真实执行，输出 `l5-smoke-probe`）→
+  **唯一** `turn/end{turn=1, completed}`。⇒ 判据②（无重复执行 / 上下文错位）成立：续跑**未**新建
+  `turn/start`、`assistant/tool_call` 只有 1 条、真实工具结果只有 1 条。
+- **判据③读数**：本次为 `miss(messages-differ)`，与「严格等式门禁下真实会话几乎必 miss」一致。
+- **如实发现（既有边界，非本轮引入）**：**非流式请求**（`stream:false`）批准后**不续跑** ——
+  无 `resumed` / `hit` / `miss` 事件、无 `turn/end`，会话停在未闭合的 active（会话
+  `session_mxjvbaun24b00a627a` 已删除）。前端走流式，故不影响用户路径；此处仅登记，避免下次
+  以非流式探测误判"续跑失效"。
+- **判据①的 L5 后订正**：原文「开关关 ⇒ `session/suspension` = 0」**不再成立** ——
+  `suspended` / `resumed` 是 L5 的**回合归属**事件，与开关无关；开关只管快照三项
+  （`messageCount` / `apiMessagesHash` / `pendingCallCount`）与 `hit` / `miss`。L5 后口径：
+  开关关 ⇒ 快照字段与 `hit/miss` 为 0，归属事件照写（`suspended` 无快照三项）。
+- **判据④仍未满足**：需 ≥1 个发布周期的开/关 `inputTokens` 对照；本轮仅得单点样本
+  （续跑轮 `prompt_tokens=12022`），**不作对照结论**。
+
 ---
 
 ## 3. 观测点 O1–O5（触发条件可操作化的**使能步**）

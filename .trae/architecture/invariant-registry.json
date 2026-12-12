@@ -377,8 +377,8 @@
         "app/tests/session/EventMessageDeriver.test.ts"
       ],
       "level": "integration",
-      "status": "partial",
-      "reopenWhen": "修改审批与回合生命周期的关系，或调整 pauseSessionMachine / resumeStream 语义时。当前边界：开关 APPROVAL_CALL_SUSPEND 默认关，严格等式门禁在真实会话多数 miss（同轮已落定工具 / 注入提示 / 历史跨轮裁剪），重启与未命中走原重建。",
+      "status": "verified",
+      "reopenWhen": "修改审批与回合生命周期的关系，或调整 pauseSessionMachine / resumeStream 语义时。2026-12-12 开窗真机复验（流式 /v1/chat/completions + 临时 ask 规则，FEATURE_APPROVAL_CALL_SUSPEND=true）：单 turn 内 suspended → miss（messages-differ）→ resumed → tool/result → 唯一 turn/end（completed），工具只真实执行一次 ⇒ 判据②成立。剩余边界不在本不变量：快照复用开关默认关且严格等式门禁下多数 miss（同轮已落定工具 / 注入提示 / 历史跨轮裁剪），重启与未命中走原重建；非流式请求（stream:false）不承载续跑 —— 批准后无 resumed 事件、回合停在未闭合，属既有边界（台账 #22 已记）。判据④（≥1 发布周期开/关对照）仍待。",
       "specs": [".trae/specs/pending-acceptance-state-machine.md"]
     },
     {

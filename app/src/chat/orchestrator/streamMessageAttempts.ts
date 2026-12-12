@@ -85,6 +85,8 @@ import { createWatermarkReporter } from './streamMessageWatermark.js';
 import { startStreamTurn } from './streamMessageTurnStart.js';
 // P2-2（2026-09-23）：请求边界事件（request/start；requestId = 该事件的 seq）
 import { startRequest } from '../services/requestBoundary.js';
+// L3（2026-12-12）：「组装请求 → 流式 → 判 tool_calls」的单一 step 原语
+import { buildStepLlmRequest, hasStepToolCalls } from '../stepRequest.js';
 // A5（2026-10-05）：跨会话资源治理准入点
 import { getResourceGovernor } from '@modules/resourceGovernor';
 import { DEFAULT_REQUEST_PRIORITY } from '@modules/types/requestPriority';
@@ -108,7 +110,7 @@ import type {
   StreamMessageOptions,
 } from '@modules/session/types/message.js';
 import type { ChatSession } from '@modules/session/types/session.js';
-import type { ChatMessage, ThinkingProviderChunk } from '@modules/ai';
+import type { ThinkingProviderChunk } from '@modules/ai';
 import type { ToolAwareClient, ToolDefinition } from '@modules/ai';
 import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
 
@@ -151,6 +153,8 @@ export interface StreamAttemptsInput {
 
 export interface StreamAttemptsResult {
   finalResponse: ChatResponse | null;
+  /** L3（2026-12-12）：本轮是否带 tool_calls（单一 step 原语判定，调用方不再各写一遍） */
+  hasToolCalls: boolean;
   accumulatedContent: string;
   /** 循环内可能被替换（截断续写 / 降级指令注入 / 上下文截断）后的最终消息 */
   apiMessages: Array<Record<string, unknown>>;
@@ -265,18 +269,17 @@ export async function* runStreamAttempts(
     // 在流式源头擦除 think 标签及内容、剥离 response 标签（保留内容）。
     // 每轮重试新建实例，避免上一轮残留的标签缓冲状态污染本轮。
     const thinkScrubber = new StreamingThinkScrubber();
-    const gen = activeClient.streamMessage(
-      apiMessages as unknown as ChatMessage[],
-      {
-        ...options,
-        maxTokens: retryState.nextMaxTokens,
-        signal: streamAbortController.signal,
-        tools:
-          toolDefinitions.length > 0
-            ? (toolDefinitions as unknown as ToolDefinition[])
-            : undefined,
-      }
-    );
+    // L3（2026-12-12）：请求形状（消息 / maxTokens / signal / tools 是否下发）由单一 step 原语给出
+    const step = buildStepLlmRequest({
+      messages: apiMessages,
+      maxTokens: retryState.nextMaxTokens,
+      signal: streamAbortController.signal,
+      toolDefinitions,
+    });
+    const gen = activeClient.streamMessage(step.messages, {
+      ...options,
+      ...step.overrides,
+    });
 
     beginStreamLoop(streamStats);
     // Fix A（2026-08-19）：等待模型首块（TTFB）期间每 10s 心跳保活——思考模型
@@ -754,6 +757,7 @@ export async function* runStreamAttempts(
 
   return {
     finalResponse,
+    hasToolCalls: hasStepToolCalls(finalResponse),
     accumulatedContent: pumpState.accumulatedContent,
     apiMessages,
     retryState,

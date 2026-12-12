@@ -39,6 +39,8 @@ import {
 import { repairImageUrls, resolveMaxOutputTokens } from './services/ChatHelper';
 import { startRequest } from './services/requestBoundary';
 import { recoverTextualToolCalls } from './textualToolCalls';
+// L3（2026-12-12）：「组装请求 → 流式 → 判 tool_calls」的单一 step 原语
+import { buildStepLlmRequest } from './stepRequest';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('chat:reactToolLoop');
@@ -333,20 +335,17 @@ export class StreamingLlm {
     // P1-16（2026-10-05）：**每次**流式请求发出前落 `request/start`（一次请求一条，
     // 非每 chunk）；requestId 透传到本轮用量条 ⇒ 工具轮请求区间可闭合。
     const requestId = await this._beginRequest();
-    const gen = this.deps
-      .getCtx()
-      .activeClient.streamMessage(
-        this.deps.getLoopState().messages as unknown as ChatMessage[],
-        {
-          ...this.deps.getCtx().options,
-          maxTokens: toolRoundMaxTokens,
-          signal: this.deps.getCtx().abortSignal,
-          tools:
-            this.deps.getCtx().toolDefinitions.length > 0
-              ? this.deps.getCtx().toolDefinitions
-              : undefined,
-        }
-      );
+    // L3（2026-12-12）：请求形状（消息 / maxTokens / signal / tools 是否下发）由单一 step 原语给出
+    const step = buildStepLlmRequest({
+      messages: this.deps.getLoopState().messages,
+      maxTokens: toolRoundMaxTokens,
+      signal: this.deps.getCtx().abortSignal,
+      toolDefinitions: this.deps.getCtx().toolDefinitions,
+    });
+    const gen = this.deps.getCtx().activeClient.streamMessage(step.messages, {
+      ...this.deps.getCtx().options,
+      ...step.overrides,
+    });
     const textChunks: string[] = [];
     // N-13（2026-11-06）：本轮分片计数（推理 vs 正文）—— 供上层判断"预算是否被推理耗尽"。
     // 只在内存里累加，不引入新的磁盘/事件字段。

@@ -587,7 +587,7 @@ export async function* runStreamMessage(
     // todo 落盘 / 终止副作用与跨轮预算持久化）外移为**内层 async generator**
     // （`./streamMessageToolLoop`），`yield*` 逐帧转发 chunk
     // （先例 P2-1o：chunk 顺序与心跳语义不变）。
-    if (finalResponse?.tool_calls && finalResponse.tool_calls.length > 0) {
+    if (attempts.hasToolCalls && finalResponse) {
       const loopResult = yield* runStreamToolLoop({
         host,
         session,

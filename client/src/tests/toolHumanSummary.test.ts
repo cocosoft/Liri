@@ -39,4 +39,11 @@ describe("getToolHumanSummary 时态（2026-11-24）", () => {
     const summary = getToolHumanSummary({ ...bash, status: "failed" });
     expect(summary).toContain(String(i18n.t("tool.summary.failedSuffix")));
   });
+
+  /** 2026-12-12：工具未完成终态（会话日志 canceled）不能继续写「正在…」 */
+  it("canceled ⇒ 已取消后缀", () => {
+    const summary = getToolHumanSummary({ ...bash, status: "canceled" });
+    expect(summary).toContain(String(i18n.t("tool.summary.canceledSuffix")));
+    if (presentTense) expect(summary).not.toContain(presentTense);
+  });
 });

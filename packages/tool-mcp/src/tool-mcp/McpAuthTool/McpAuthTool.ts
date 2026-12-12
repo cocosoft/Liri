@@ -266,7 +266,7 @@ export class McpAuthTool extends BaseTool {
     if (!resolved.ok)
       return {
         success: false,
-        failureKind: 'tool_error',
+        failureKind: 'env_unavailable',
         error: resolved.message,
       };
 

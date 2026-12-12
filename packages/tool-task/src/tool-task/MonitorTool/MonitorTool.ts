@@ -108,7 +108,7 @@ export class MonitorTool extends BaseTool {
           // "not fully implemented" 且 `success=true` ⇒ 模型会把占位串当数据继续）。
           // 声明面已摘除；此处只为旧调用/直调保留可操作的诚实失败。
           return {
-            failureKind: 'tool_error',
+            failureKind: 'env_unavailable',
             success: false,
             error: `metric "${metric}" is not available in this build (only memory / cpu are implemented)`,
             metadata: { reason: 'metric_unavailable', metric },

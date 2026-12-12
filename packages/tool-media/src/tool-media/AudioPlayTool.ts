@@ -158,7 +158,7 @@ export class AudioPlayTool extends BaseTool {
 
     if (displayAudios.length === 0) {
       return {
-        failureKind: 'tool_error',
+        failureKind: 'not_found',
         success: false,
         error: '没有有效的音频可播放（文件不存在或路径无效）',
       };

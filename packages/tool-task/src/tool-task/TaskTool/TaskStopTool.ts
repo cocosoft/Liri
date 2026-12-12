@@ -188,7 +188,7 @@ export class TaskStopTool extends BaseTool<
           message: `Task not found: ${input.task_id}`,
         };
         return createToolResult(output, {
-          failureKind: 'tool_error',
+          failureKind: 'not_found',
           success: false,
           error: output.message,
         });

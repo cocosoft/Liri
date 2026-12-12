@@ -338,7 +338,7 @@ export class TaskOutputTool extends BaseTool<
           },
           {
             success: false,
-            failureKind: 'tool_error',
+            failureKind: 'not_found',
             error: `Task ${task_id} not found after wait`,
           }
         );

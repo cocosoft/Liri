@@ -128,7 +128,7 @@ export class BroadcastTool extends BaseTool {
           const ch = channelRegistry.get(channel);
           if (!ch) {
             return {
-              failureKind: 'tool_error',
+              failureKind: 'not_found',
               success: false,
               output: `Channel '${channel}' not found`,
             };

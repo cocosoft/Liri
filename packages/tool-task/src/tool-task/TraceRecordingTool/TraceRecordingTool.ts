@@ -412,7 +412,7 @@ export class TraceRecordingTool extends BaseTool {
 
     if (!engine) {
       return {
-        failureKind: 'tool_error',
+        failureKind: 'env_unavailable',
         success: false,
         error: 'Trace 引擎未启动，无法导出数据',
       };

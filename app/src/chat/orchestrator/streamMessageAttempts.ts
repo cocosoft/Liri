@@ -61,6 +61,7 @@ import {
   createDegradationState,
   tryDegradeContext,
   getDegradationWarning,
+  type DegradationResult,
   type DegradationState,
 } from '@modules/ai';
 import { resolveMaxContextTokens } from '../services/ChatHelper';
@@ -90,8 +91,13 @@ import {
   REQUEST_END_OUTCOME,
   type RequestEndOutcome,
 } from '@modules/session/types/eventPayloads';
-// L3（2026-12-12）：「组装请求 → 流式 → 判 tool_calls」的单一 step 原语
-import { buildStepLlmRequest, hasStepToolCalls } from '../stepRequest.js';
+// L3（2026-12-12）P1/P2：一次尝试的**策略契约** + **执行原语**（形状 → 发流 / 结果判定；
+// 帧归一在泵与工具轮共用 `normalizeAttemptFrame`，循环位置仍在本函数）
+import { resolveAttemptPolicy } from '../attempt/attemptPolicy.js';
+import {
+  buildAttemptResult,
+  runAttemptOnce,
+} from '../attempt/attemptRunner.js';
 // A5（2026-10-05）：跨会话资源治理准入点
 import { getResourceGovernor } from '@modules/resourceGovernor';
 import { DEFAULT_REQUEST_PRIORITY } from '@modules/types/requestPriority';
@@ -231,11 +237,14 @@ export async function* runStreamAttempts(
   let finalResponse: ChatResponse | null = null;
 
   // P2-12: max_output 加倍重试
-  const MAX_OUTPUT_RETRY_CFG = { maxRetries: 3, maxOutputLimit: 64000 };
-  const initialMaxTokens = (options?.maxTokens as number | undefined) ?? 4096;
+  // P1（2026-12-12）：重试次数 / 输出上限 / 预算缺省值改读策略契约（取值与改动前逐字相等）
+  const attemptPolicy = resolveAttemptPolicy('turn');
+  const initialMaxTokens =
+    (options?.maxTokens as number | undefined) ??
+    attemptPolicy.defaultMaxTokens;
   let retryState: MaxOutputRetryState = createMaxOutputRetryState(
     initialMaxTokens,
-    MAX_OUTPUT_RETRY_CFG
+    attemptPolicy.maxOutput
   );
   // R2（2026-09-06，走查 W2/W8）：max_tokens 截断且无正文时先做 1 次"降级重试"
   // （收敛指令 + 更小 maxTokens），不再直接"本轮作废"。严格限 1 次，防连环无效重试。
@@ -360,16 +369,15 @@ export async function* runStreamAttempts(
     // 在流式源头擦除 think 标签及内容、剥离 response 标签（保留内容）。
     // 每轮重试新建实例，避免上一轮残留的标签缓冲状态污染本轮。
     const thinkScrubber = new StreamingThinkScrubber();
-    // L3（2026-12-12）：请求形状（消息 / maxTokens / signal / tools 是否下发）由单一 step 原语给出
-    const step = buildStepLlmRequest({
+    // L3（2026-12-12）P2：请求形状（消息 / maxTokens / signal / tools 是否下发）与发流由
+    // 单一尝试原语给出（帧泵循环仍在本函数）
+    const gen = runAttemptOnce({
+      client: activeClient,
       messages: apiMessages,
       maxTokens: retryState.nextMaxTokens,
       signal: streamAbortController.signal,
       toolDefinitions,
-    });
-    const gen = activeClient.streamMessage(step.messages, {
-      ...options,
-      ...step.overrides,
+      options,
     });
 
     beginStreamLoop(streamStats);
@@ -432,7 +440,8 @@ export async function* runStreamAttempts(
     };
     {
       const TTFB_MAX_WAIT_MS = Number(
-        configManager.env('TTFB_MAX_WAIT_MS') ?? '300000'
+        configManager.env('TTFB_MAX_WAIT_MS') ??
+          String(attemptPolicy.firstChunkTimeoutMs)
       );
       // P2-2（2026-09-23）：**请求发出前**落 `request/start`（D4：失败也保留），
       // 取其被分配的 seq 作为本请求的 requestId，贯穿到本请求的完成侧写入
@@ -663,7 +672,15 @@ export async function* runStreamAttempts(
           session.id,
           turnModel ?? options?.model
         );
-        const degradationResult = tryDegradeContext(ctxDegradation, genErr);
+        // L3/P1：「是否允许上下文降级」由策略给出（turn 允许；step 不降级，由 turn 级预算兜住）
+        const degradationResult: DegradationResult =
+          attemptPolicy.allowContextDegrade
+            ? tryDegradeContext(ctxDegradation, genErr)
+            : {
+                limit: ctxDegradation.currentLimit,
+                shouldRetry: false,
+                state: ctxDegradation,
+              };
         if (degradationResult.shouldRetry) {
           logger.warn('chat:context_degraded — 降低上下文窗口重试', {
             sessionId: session.id,
@@ -788,9 +805,8 @@ export async function* runStreamAttempts(
     // P2-12: 检查是否需要加倍重试
     // 防御：result.value 可能为 undefined（模型空响应），as 断言不改变运行时值，
     // 直接访问 .stop_reason 会抛 undefined is not an object，故用可选链降级。
-    const aiStopReason = (
-      finalResponse as unknown as { stop_reason?: string } | null
-    )?.stop_reason;
+    // P2（2026-12-12）：停止原因由统一结果判定给出（不再就地 `as` 断言字段）
+    const aiStopReason = buildAttemptResult(finalResponse).stopReason;
     // P2-1d-3（S6）判据 + S4 片 B（2026-12-12）"判据 → 计划"外移 `planRetryStep`：
     // 分支判据仍是 `decideTruncationStep`（唯一），计划（下一轮 retryState / apiMessages /
     // 提示载荷）在纯函数里算；**动作**（日志 / 落盘 / yield / `continue` / `break`）留在本函数。
@@ -800,7 +816,7 @@ export async function* runStreamAttempts(
       retryState,
       degradeRetryDone,
       apiMessages,
-      cfg: MAX_OUTPUT_RETRY_CFG,
+      cfg: attemptPolicy.maxOutput,
       sessionId: session.id,
     });
     retryState = plan.retryState;
@@ -873,7 +889,7 @@ export async function* runStreamAttempts(
 
   return {
     finalResponse,
-    hasToolCalls: hasStepToolCalls(finalResponse),
+    hasToolCalls: buildAttemptResult(finalResponse).hasToolCalls,
     accumulatedContent: pumpState.accumulatedContent,
     apiMessages,
     retryState,

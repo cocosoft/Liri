@@ -112,14 +112,27 @@
 ### 3.5 v0.3 覆盖边界（**如实**，不当作已受保护）
 
 `INV-EC-O6` 当前覆盖 **turn 边界的尝试循环**（`chat/orchestrator/streamMessageAttempts.ts`）+ 中止/异常穿透补写
-（`streamMessageFinalize.ts`）。下列请求来源**已有 `request/start` 但尚无 `request/end`**，属后续增量
-（未做前不得声称"所有请求都可配对"）：
+（`streamMessageFinalize.ts`）—— 即**事件带 `turn` 的尝试**。下列请求来源**已有 `request/start` 但尚无
+`request/end`**，属后续增量（未做前不得声称"所有请求都可配对"）：
 
-| 来源 | 现状 | 触发条件（何时补） |
-|---|---|---|
-| 工具轮 LLM 请求（`StreamingLlm._beginRequest`） | 只有 start + 用量条 | 工具轮预算策略与 turn 边界策略**真正合并**（turn/step 合一）时同批补 |
-| 非流式路径（`sendMessageFlow`） | 只有 start + 用量条 | 同上；或非流式路径接入统一 step 原语时 |
-| compaction 摘要请求（`CompactionOrchestrator`） | start + 完成条（`metric/timing`） | compaction 需要按结局统计失败率时（当前失败已由 `metric/timing` + 日志表达） |
+| 来源 | 写入点 | 真机观察 | 触发条件（何时补） |
+|---|---|---|---|
+| 工具轮 LLM 请求 | `chat/streamingLlm.ts:563` | 工具轮内出现 start，无 end | 工具轮预算策略与 turn 边界策略**真正合并**（turn/step 合一）时同批补 |
+| 非流式路径 | `orchestrator/sendMessageFlow.ts:621` | 同上 | 同上；或非流式接入统一 step 原语时 |
+| compaction 摘要 | `CompactionOrchestrator` | start + `metric/timing`，无 end | compaction 需要按结局统计失败率时 |
+| **标题生成** | `chat/manager/hostWiring.ts:74` | **实测：`request/start{reason:'chat'}` 无 `model`/`turn`，无 end** | 与 compaction 同批（非对话尝试，只是取名） |
+| **TAOR 摘要 / PDCA 后续** | `chat/manager/taorContext.ts:200` | **实测：`assistant/pdca_workflow` + `assistant/text` 之后留下无 end 的 start** | TAOR 路径需要按结局统计时 |
+
+**真机复验（2026-12-12，`--http-port 18990` 真实模型 `deepseek-v4-flash`）**
+
+| 场景 | 会话 | 事件读数 | 结论 |
+|---|---|---|---|
+| 正常对话 | `session_mxjx8120814a2bb2ab` | `start#4` → `end#10{outcome:success, requestId:4, turn:1, stopReason:stop, durationMs:394}` | ✅ 1:1 配对，归因正确 |
+| 客户端中止（curl `--max-time 3`） | `session_mxjx890c6f34c58fd7` | `start#5` → `end#12{outcome:aborted, requestId:5, turn:1, durationMs:2884}` | ✅ 中止归因正确（未误标 error） |
+| 同上会话的**非 turn 边界**请求 | 同上 | `start#18{reason:'chat'}` 无 end | ⚠ 属上表未覆盖入口（不影响上面两条的配对结论） |
+
+⇒ 读数口径：**只统计带 `turn` 的 `request/start`**；不带 `turn` 的 start 归上表未覆盖入口，
+**不得**据此判定契约违反（但它们会在全局"start 数 vs end 数"里造成假阳性 —— 已知、已登记）。
 
 
 **`request/start` 落盘时机与位置（如实说明一处既有排布）**：写入点在 `streamMessageFlow` 的**请求发出前**（紧邻 `gen.next()`）。本仓现有代码把 `turn/start` 的落盘点排在 `gen.next()` **之后**（历史排布，本轮**未动**）⇒ 首轮 `request/start` 落盘时 `turn` 尚未分配，故载荷**不带** `turn`（`turn` 为可选，不猜）；重试轮的 `currentTurnNo` 已就绪则带上。

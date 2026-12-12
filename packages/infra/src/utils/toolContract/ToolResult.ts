@@ -25,43 +25,6 @@ export interface FileOperationResult {
 }
 
 /**
- * 错误级别
- *
- * @deprecated（2026-12-12，错误处理统一治理 §7-D5）失败严重程度已由 `failureKind`
- * （`TOOL_FAILURE_KINDS`）唯一表达；本枚举仅保留观察期兼容，**不得新增使用**，
- * 新代码一律写 `failureKind`。观察期后随 `ToolResult.errorLevel` 一并删除。
- */
-export enum ErrorLevel {
-  /** 纠正型错误：用户可自行纠正，不需要重试 */
-  RECOVERABLE = 'recoverable',
-  /** 可重试错误：系统可自动重试 */
-  RETRYABLE = 'retryable',
-  /** 致命错误：需要终止执行 */
-  FATAL = 'fatal',
-}
-
-/** `errorLevel` 废弃观察期提示是否已发出（进程级去重，避免启动刷屏） */
-let errorLevelDeprecationWarned = false;
-
-/**
- * 发一次 `errorLevel` 废弃观察期提示（D5，2026-12-12）。
- *
- * **为什么需要运行时提示**：`@deprecated` 只是编译期信号，而 `errorLevel` 的写入点
- * 散在 11 个工具/安全模块里（`grep errorLevel` 可查），静态看代码的人与新增者都容易
- * 沿用它 ⇒ 用**进程级只提示一次**的 `DeprecationWarning` 让"仍在写该字段"可见，
- * 又不至于让启动日志刷屏。观察期结束（R18-002 retireWhen）后连同字段一起删除。
- */
-export function warnErrorLevelDeprecated(where: string): void {
-  if (errorLevelDeprecationWarned) return;
-  errorLevelDeprecationWarned = true;
-  process.emitWarning(
-    `ToolResult.errorLevel 已废弃（首个写入方：${where}）；` +
-      '失败归因的唯一事实源是 failureKind（见 TOOL_FAILURE_KINDS），请改用 failureKind。',
-    { type: 'DeprecationWarning', code: 'PYAPP_TOOL_ERROR_LEVEL_DEPRECATED' }
-  );
-}
-
-/**
  * 工具失败分类的**唯一取值表**（LRO-09 单一事实源；P2-3 起同时用于落盘侧读回校验）。
  *
  * 新增取值只改这一处 ⇒ `ToolFailureKind` 与 `isToolFailureKind()` 自动跟随
@@ -274,13 +237,6 @@ export interface ToolResult<T = unknown> extends CoreToolResult<T> {
   timestamp?: number;
   content?: string;
   truncated?: boolean;
-  /**
-   * 错误级别，用于区分错误严重程度。
-   *
-   * @deprecated（2026-12-12，§7-D5）与 `failureKind` 语义重叠且无单一判定点；
-   * 归因唯一事实源是 `failureKind`。本字段仅观察期保留，**禁止新增写入**。
-   */
-  errorLevel?: ErrorLevel;
   /** 是否需要用户审批（工具执行层标记，供 TAORLoop 检测） */
   requireApproval?: boolean;
   /** 审批原因描述 */

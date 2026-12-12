@@ -29,14 +29,9 @@ import type {
 } from '@openliri/infra/utils/toolContract';
 import {
   createToolResult,
-  ErrorLevel,
   TOOL_FAILURE_KIND_ABORTED,
   ToolExecutionStatus,
-  warnErrorLevelDeprecated,
 } from '@openliri/infra/utils/toolContract/ToolResult';
-
-// §7-D5（2026-12-12）：`errorLevel` 已废弃（失败归因唯一事实源 = failureKind）；观察期后迁移
-warnErrorLevelDeprecated('tool-web/HttpProbeTool');
 import {
   describeOutboundFailure,
   outboundFetch,
@@ -187,14 +182,12 @@ export interface HttpProbeResult {
 
 function probeFailure(
   message: string,
-  failureKind: ToolFailureKind,
-  errorLevel: ErrorLevel = ErrorLevel.RECOVERABLE
+  failureKind: ToolFailureKind
 ): ToolResult<unknown> {
   return createToolResult(message, {
     status: ToolExecutionStatus.FAILURE,
     error: message,
     failureKind,
-    errorLevel,
     newMessages: [{ role: 'system', content: `Error: ${message}` }],
   });
 }
@@ -467,16 +460,14 @@ export class HttpProbeTool extends BaseTool {
           canceled
             ? 'Request canceled'
             : `Request timed out after ${params.timeout}ms`,
-          canceled ? TOOL_FAILURE_KIND_ABORTED : 'env_unavailable',
-          canceled ? ErrorLevel.RECOVERABLE : ErrorLevel.RETRYABLE
+          canceled ? TOOL_FAILURE_KIND_ABORTED : 'env_unavailable'
         );
       }
       const outboundHint = describeOutboundFailure(error);
       return probeFailure(
         outboundHint ??
           (error instanceof Error ? error.message : String(error)),
-        outboundHint ? 'env_unavailable' : 'tool_error',
-        ErrorLevel.RETRYABLE
+        outboundHint ? 'env_unavailable' : 'tool_error'
       );
     }
   }

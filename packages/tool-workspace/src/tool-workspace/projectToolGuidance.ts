@@ -12,17 +12,12 @@
 
 import {
   createToolResult,
-  ErrorLevel,
   ToolExecutionStatus,
-  warnErrorLevelDeprecated,
 } from '@openliri/infra/utils/toolContract/ToolResult';
 import type {
   ToolFailureKind,
   ToolResult,
 } from '@openliri/infra/utils/toolContract/ToolResult';
-
-// §7-D5（2026-12-12）：`errorLevel` 已废弃（失败归因唯一事实源 = failureKind）；观察期后迁移
-warnErrorLevelDeprecated('tool-workspace/projectToolGuidance');
 
 const GUIDANCE =
   '若当前会话未绑定项目：请直接**向用户询问项目**（或请用户到项目页发起会话）；' +
@@ -45,14 +40,12 @@ export function projectNotFoundMessage(projectId: string): string {
  */
 export function failProjectTool(
   message: string,
-  errorLevel: ErrorLevel,
   // §8（2026-12-01）：失败出口必须归类；缺省仍为工具层失败
   failureKind: ToolFailureKind = 'tool_error'
 ): ToolResult<null> {
   return createToolResult(null, {
     success: false,
     error: message,
-    errorLevel,
     failureKind,
     status: ToolExecutionStatus.FAILURE,
     newMessages: [{ role: 'assistant' as const, content: message }],

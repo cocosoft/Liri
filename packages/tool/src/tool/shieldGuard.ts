@@ -42,15 +42,10 @@ import {
   loadShieldPlan,
 } from '@openliri/infra/security/pathShield';
 import {
-  ErrorLevel,
   ToolExecutionStatus,
   createToolResult,
   type ToolResult,
-  warnErrorLevelDeprecated,
 } from '@openliri/infra/utils/toolContract/ToolResult';
-
-// §7-D5（2026-12-12）：`errorLevel` 已废弃（失败归因唯一事实源 = failureKind）；观察期后迁移
-warnErrorLevelDeprecated('tool/shieldGuard');
 
 const logger = getLogger('tools:shieldGuard');
 
@@ -77,7 +72,6 @@ export function guardShieldedToolCall(
     success: false,
     status: ToolExecutionStatus.FAILURE,
     error: reason,
-    errorLevel: ErrorLevel.FATAL,
     // F22（2026-11-22）：机器可读拦截码（此前只有自然语言 error）
     metadata: { reason: 'path_shield_blocked' },
     newMessages: [{ role: 'system', content: `Error: ${reason}` }],

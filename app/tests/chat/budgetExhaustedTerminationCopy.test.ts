@@ -108,10 +108,12 @@ function forceBudgetExhausted(
 ): void {
   const inst = loop as unknown as {
     state: { phase: string };
-    _lastBudgetExhausted?: { kind: 'loop' | 'daily'; suspended: boolean };
+    flags: {
+      lastBudgetExhausted?: { kind: 'loop' | 'daily'; suspended: boolean };
+    };
   };
   inst.state.phase = 'budget_exhausted';
-  if (fact) inst._lastBudgetExhausted = fact;
+  if (fact) inst.flags.lastBudgetExhausted = fact;
 }
 
 describe('预算耗尽收尾文案三态（与事实一致）', () => {

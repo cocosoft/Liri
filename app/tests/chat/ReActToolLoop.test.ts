@@ -1097,7 +1097,8 @@ describe('ReActToolLoop：压缩失败暂停续接', () => {
       lastCompactRatio?: number;
       messages: Array<Record<string, unknown>>;
     };
-    _boostNextReasonMaxTokens: boolean;
+    // L2（2026-12-12）：run 级标记收进 `flags` 对象（原先散落为类字段）
+    flags: { boostNextReasonMaxTokens: boolean };
     onIncompleteTurn: (result: {
       text: string;
       toolCalls: unknown[];
@@ -1121,7 +1122,7 @@ describe('ReActToolLoop：压缩失败暂停续接', () => {
     });
     return {
       continued,
-      boosted: internals._boostNextReasonMaxTokens,
+      boosted: internals.flags.boostNextReasonMaxTokens,
       messageCount: internals.loopState.messages.length,
     };
   }
@@ -1181,7 +1182,7 @@ describe('ReActToolLoop：压缩失败暂停续接', () => {
 
     // `empty` 分支与压缩停摆无关：仍注入重试指令（该续接的是"没有可见产出"）
     expect(continued).toBe(true);
-    expect(internals._boostNextReasonMaxTokens).toBe(false);
+    expect(internals.flags.boostNextReasonMaxTokens).toBe(false);
   });
 });
 

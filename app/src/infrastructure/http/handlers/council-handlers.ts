@@ -13,6 +13,7 @@ import type http from 'http';
 import { randomUUID } from 'crypto';
 import { handleError } from '@openliri/infra/error';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 // C1（2026-09-30 D-114，`workspace` 域 P2）：Council 引擎 / 事件槽 / 编排器改经服务层端口
 // （原具名导入**不在此处复写** —— 门禁不剥离注释，写了会让「对」复活，见台账 D-77）
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
@@ -89,12 +90,11 @@ export async function handleCreateCouncil(
       !Array.isArray(agents) ||
       agents.length < 2
     ) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: '缺少必要参数：topic, context, agents（至少 2 个 Agent）',
-        })
-      );
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '缺少必要参数：topic, context, agents（至少 2 个 Agent）',
+      });
       return;
     }
 
@@ -128,8 +128,11 @@ export async function handleCreateCouncil(
       action: 'create_council',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '创建 Council 会话失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '创建 Council 会话失败',
+      });
     }
   }
 }
@@ -149,8 +152,11 @@ export async function handleGetCouncil(
     const session = engine.getSession(sessionId);
 
     if (!session) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Council 会话不存在' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Council 会话不存在',
+      });
       return;
     }
 
@@ -162,8 +168,11 @@ export async function handleGetCouncil(
       action: 'get_council',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '获取 Council 会话失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '获取 Council 会话失败',
+      });
     }
   }
 }
@@ -182,8 +191,11 @@ export async function handleCouncilStream(
   const session = engine.getSession(sessionId);
 
   if (!session) {
-    res.writeHead(404, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Council 会话不存在' }));
+    sendApiError(res, {
+      status: 404,
+      code: 'not_found',
+      message: 'Council 会话不存在',
+    });
     return;
   }
 
@@ -258,8 +270,11 @@ export async function handleListCouncils(
       action: 'list_councils',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '列出 Council 会话失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '列出 Council 会话失败',
+      });
     }
   }
 }
@@ -280,8 +295,11 @@ export async function handleSubmitStatement(
     const { agentId, agentName, round, type, content, keyPoints } = data;
 
     if (!agentId || !agentName || !round || !type || !content) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '缺少必要参数' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '缺少必要参数',
+      });
       return;
     }
 
@@ -289,8 +307,11 @@ export async function handleSubmitStatement(
     const session = engine.getSession(sessionId);
 
     if (!session) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Council 会话不存在' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Council 会话不存在',
+      });
       return;
     }
 
@@ -331,8 +352,11 @@ export async function handleSubmitStatement(
       action: 'submit_statement',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '提交 Council 发言失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '提交 Council 发言失败',
+      });
     }
   }
 }

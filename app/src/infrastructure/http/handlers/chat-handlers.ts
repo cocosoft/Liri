@@ -26,6 +26,7 @@
 import type http from 'http';
 import { randomUUID } from 'crypto';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 // N-45：会话级 yield 状态派生（同处 handlers 层，单向依赖，无环）
 import { deriveYieldState } from './session-handlers';
 // 等待态可见性（2026-09-27 Spec `wait-state-visibility.md` D1）：只读取本会话待触发唤醒
@@ -754,15 +755,11 @@ async function handleNormalChat(
     res.end(JSON.stringify(completionResponse));
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'chat_completion' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(
-      JSON.stringify({
-        error: {
-          message: 'AI 服务返回错误，请检查 API 密钥和模型配置',
-          type: 'server_error',
-        },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: 'AI 服务返回错误，请检查 API 密钥和模型配置',
+    });
   }
 }
 
@@ -1366,8 +1363,11 @@ export async function handleSessionStreamingStatus(
       module: 'infra:http',
       action: 'session_streaming_status',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Internal server error' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: 'Internal server error',
+    });
   }
 }
 
@@ -1404,8 +1404,11 @@ export async function handleStopSessionStream(
       module: 'infra:http',
       action: 'session_stop_stream',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Internal server error' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: 'Internal server error',
+    });
   }
 }
 
@@ -1566,8 +1569,11 @@ export async function handleLatestCheckpoint(
       module: 'infra:http',
       action: 'latest_checkpoint',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Internal server error' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: 'Internal server error',
+    });
   }
 }
 
@@ -1793,12 +1799,11 @@ export async function handleQuestionAnswer(
       answers.length > 0 &&
       answers.every((a) => typeof a === 'string' && a.trim().length > 0);
     if (typeof questionId !== 'string' || !questionId.trim() || !validAnswers) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: 'questionId 和 answers（非空字符串数组）为必填项',
-        })
-      );
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'questionId 和 answers（非空字符串数组）为必填项',
+      });
       return;
     }
 
@@ -1826,10 +1831,12 @@ export async function handleQuestionAnswer(
     }
 
     // 未命中（第五十二次清理：非流式 continueInteraction 已删除，统一走流式 promise 恢复）
-    res.writeHead(404, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({ error: '未找到匹配的待处理交互', resolved: false })
-    );
+    // 2026-12-12（P2 剩余批次）：原载荷带 `resolved:false` —— 与 404 语义重复，前端只判状态码
+    sendApiError(res, {
+      status: 404,
+      code: 'interaction_not_found',
+      message: '未找到匹配的待处理交互',
+    });
   } catch (err) {
     ctx.sendError(res, err);
   }
@@ -1901,7 +1908,10 @@ export async function handleGetDataDirectory(
       module: 'infra:handler:chat',
       action: 'get_data_directory',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: String(error) }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: String(error),
+    });
   }
 }

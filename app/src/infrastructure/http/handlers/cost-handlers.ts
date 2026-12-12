@@ -8,6 +8,7 @@
 
 import type http from 'http';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import { resolveWorkspacePath } from './workspaces-handlers';
@@ -118,10 +119,11 @@ export async function handleWorkspaceCostReport(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'cost_report' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to get cost report' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to get cost report',
+      });
     }
   }
 }
@@ -198,10 +200,11 @@ export async function handleWorkspaceBudgetStatus(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'budget_status' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to get budget status' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to get budget status',
+      });
     }
   }
 }
@@ -402,8 +405,11 @@ export async function handleGlobalCostSummary(
       module: 'infra:http',
       action: 'global_cost_summary',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: { message: '获取成本摘要失败' } }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取成本摘要失败',
+    });
   }
 }
 
@@ -453,8 +459,11 @@ export async function handleGlobalCostRecords(
       module: 'infra:http',
       action: 'global_cost_records',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: { message: '获取成本记录失败' } }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取成本记录失败',
+    });
   }
 }
 
@@ -500,8 +509,11 @@ export async function handleGlobalCostRange(
       module: 'infra:http',
       action: 'global_cost_range',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: { message: '获取成本范围数据失败' } }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取成本范围数据失败',
+    });
   }
 }
 
@@ -545,7 +557,10 @@ export async function handleCostReconcile(
       module: 'infra:http',
       action: 'cost_reconcile',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: { message: '对账失败' } }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '对账失败',
+    });
   }
 }

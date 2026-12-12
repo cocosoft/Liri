@@ -21,6 +21,7 @@
 
 import type http from 'http';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -108,6 +109,21 @@ function effectiveProjectId(
 // ========== Session Handlers ==========
 
 /** 会话列表的作用域过滤参数（`/v1/sessions?moduleType=&projectId=`） */
+/**
+ * 会话 API 的 5xx 兜底（本地包装）。
+ *
+ * 2026-12-12（P2）：会话 handler 的 25 个 catch 分支都发同一条 `Internal server error`，
+ * 逐处展开 `sendApiError` 会把本已接近 2000 行上限的文件继续撑大 ⇒ 收敛为一个委托调用
+ * （构造点仍是 `handler-utils#sendApiError`，此处只做参数固定，不另立形态）。
+ */
+function sendInternalError(res: http.ServerResponse): void {
+  sendApiError(res, {
+    status: 500,
+    code: 'internal_error',
+    message: 'Internal server error',
+  });
+}
+
 export interface SessionScopeFilter {
   moduleType?: string;
   projectId?: string;
@@ -214,10 +230,7 @@ export async function handleSearchMessagesFTS(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -299,10 +312,7 @@ export async function handleListSessions(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -379,10 +389,7 @@ export async function handleCreateSession(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -421,10 +428,7 @@ export async function handleGetSession(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -576,10 +580,7 @@ export async function handleGetSessionMessages(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -628,10 +629,7 @@ export async function handleGetSessionRoundSummaries(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -695,10 +693,7 @@ export async function handleGetSessionTimeline(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -819,10 +814,7 @@ export async function handleAddSessionMessage(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -887,10 +879,7 @@ export async function handleUpdateMessageBlocks(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -920,10 +909,7 @@ export async function handleDeleteSession(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -952,10 +938,7 @@ export async function handleClearAllSessions(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -1038,8 +1021,11 @@ export async function handleBatchDeleteSessions(
     }
 
     if (deleted === 0) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'batch delete failed' } }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'batch delete failed',
+      });
       return;
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -1049,10 +1035,7 @@ export async function handleBatchDeleteSessions(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -1081,10 +1064,7 @@ export async function handleGetCurrentSession(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -1181,10 +1161,7 @@ export async function handleRenameSession(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -1231,10 +1208,7 @@ export async function handleGenerateTitle(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -1274,8 +1248,7 @@ export async function handleRecoverStaleSession(
       action: 'recover_stale_error',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'Internal server error' } }));
+      sendInternalError(res);
     }
   }
 }
@@ -1459,10 +1432,7 @@ export async function handleUpdateSessionMeta(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -1507,10 +1477,7 @@ export async function handleCompactSession(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -1542,10 +1509,7 @@ export async function handlePruneSession(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -1599,10 +1563,7 @@ export async function handleGetSessionMemory(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -1704,10 +1665,7 @@ export async function handleGetSessionEvents(
     });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch {
         /* res可能已结束, 忽略 */
       }
@@ -1758,10 +1716,7 @@ export async function handleGetSessionStats(
     });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch {
         /* res可能已结束, 忽略 */
       }
@@ -1839,10 +1794,7 @@ export async function handleForkSession(
     });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch {
         /* res可能已结束, 忽略 */
       }
@@ -1952,10 +1904,7 @@ export async function handleExportSessionEvents(
     });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendInternalError(res);
       } catch {
         /* res可能已结束, 忽略 */
       }

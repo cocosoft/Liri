@@ -10,6 +10,7 @@
 import type http from 'http';
 import { handleError } from '@openliri/infra/error';
 import { currentOwnerKey } from '@openliri/kernel/identity/requestScope.js';
+import { sendApiError } from './handler-utils';
 
 export async function handleTraceStats(
   _req: http.IncomingMessage,
@@ -20,13 +21,13 @@ export async function handleTraceStats(
       await import('@openliri/infra/trace-recording');
     const plugin = getAITracePlugin();
     if (!plugin) {
-      res.writeHead(503, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Trace 引擎未启动' },
-          data: null,
-        })
-      );
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'Trace 引擎未启动',
+        // 原响应体的顶层 `data: null` 是「本端点无数据」的显式标记，收进 details 保持字段不丢
+        details: { data: null },
+      });
       return;
     }
 
@@ -52,12 +53,11 @@ export async function handleTraceStats(
       module: 'infra:handler:trace',
       action: 'trace_stats',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        error: { message: '获取 Trace 统计失败' },
-        data: null,
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取 Trace 统计失败',
+      details: { data: null },
+    });
   }
 }

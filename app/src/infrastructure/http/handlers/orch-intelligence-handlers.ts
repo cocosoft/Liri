@@ -15,6 +15,7 @@
 import type http from 'http';
 import { handleError } from '@openliri/infra/error';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 // C1（2026-09-30 D-113，`workspace` 域 P1）：5 个单例改经服务层端口**聚合句柄**
 // （原具名导入**不在此处复写** —— 门禁不剥离注释，写了会让「对」复活，见台账 D-77）
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
@@ -36,8 +37,11 @@ export async function handleImpactAnalysis(
     const { changedFiles, changedContent } = data;
 
     if (!changedFiles || !Array.isArray(changedFiles)) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '缺少必要参数：changedFiles' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '缺少必要参数：changedFiles',
+      });
       return;
     }
 
@@ -57,8 +61,11 @@ export async function handleImpactAnalysis(
       action: 'impact_analysis',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '变更影响评估失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '变更影响评估失败',
+      });
     }
   }
 }
@@ -78,8 +85,11 @@ export async function handleRiskDetection(
     const { title, description, changedFiles } = data;
 
     if (!title) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '缺少必要参数：title' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '缺少必要参数：title',
+      });
       return;
     }
 
@@ -102,8 +112,11 @@ export async function handleRiskDetection(
       action: 'risk_detection',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '风险识别失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '风险识别失败',
+      });
     }
   }
 }
@@ -123,8 +136,11 @@ export async function handleDecisionClassify(
     const { title, description, impactResult, risks } = data;
 
     if (!title) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '缺少必要参数：title' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '缺少必要参数：title',
+      });
       return;
     }
 
@@ -146,8 +162,11 @@ export async function handleDecisionClassify(
       action: 'decision_classify',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '决策分级失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '决策分级失败',
+      });
     }
   }
 }
@@ -167,10 +186,11 @@ export async function handleEscalation(
     const { workItemId, type, description, suggestedDirection } = data;
 
     if (!workItemId || !type || !description) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: '缺少必要参数：workItemId, type, description' })
-      );
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '缺少必要参数：workItemId, type, description',
+      });
       return;
     }
 
@@ -201,8 +221,11 @@ export async function handleEscalation(
       action: 'escalation',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '异常升级失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '异常升级失败',
+      });
     }
   }
 }
@@ -230,8 +253,11 @@ export async function handleGetEscalations(
       action: 'get_escalations',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '获取活跃异常失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '获取活跃异常失败',
+      });
     }
   }
 }
@@ -256,8 +282,11 @@ export async function handleResourceSchedule(
     const { workItemId, resources, priority, useWorkItemPriority } = data;
 
     if (!workItemId || !resources || !Array.isArray(resources)) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '缺少必要参数：workItemId, resources' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '缺少必要参数：workItemId, resources',
+      });
       return;
     }
 
@@ -328,8 +357,11 @@ export async function handleResourceSchedule(
       action: 'resource_schedule',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '资源调度失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '资源调度失败',
+      });
     }
   }
 }
@@ -353,8 +385,11 @@ export async function handleResourceRelease(
     const { workItemId, resources } = data;
 
     if (!workItemId || !Array.isArray(resources)) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '缺少必要参数：workItemId, resources' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '缺少必要参数：workItemId, resources',
+      });
       return;
     }
 
@@ -376,8 +411,11 @@ export async function handleResourceRelease(
       action: 'resource_release',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '资源释放失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '资源释放失败',
+      });
     }
   }
 }
@@ -405,8 +443,11 @@ export async function handleGetResources(
       action: 'get_resources',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '获取资源状态失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '获取资源状态失败',
+      });
     }
   }
 }

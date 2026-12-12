@@ -8,6 +8,7 @@
 
 import type http from 'http';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 // C1（2026-09-30 D-114，`workspace` 域 P2）：工作空间配置 / 工作项存储 / 类型改经服务层端口
 // （原具名导入**不在此处复写** —— 门禁不剥离注释，写了会让「对」复活，见台账 D-77）
@@ -128,10 +129,11 @@ export async function handleSearchWorkItems(
       action: 'search_workitems',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to search work items' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to search work items',
+      });
     }
   }
 }
@@ -199,10 +201,11 @@ export async function handleWorkItemReview(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'workitem_review' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to get work item review' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to get work item review',
+      });
     }
   }
 }

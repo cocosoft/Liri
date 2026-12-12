@@ -21,7 +21,7 @@ import {
 import { handleError } from '@openliri/infra/error';
 import { resolveTempDir } from '@openliri/infra/environment';
 import { videoProcessor } from '@openliri/infra/media/video/VideoProcessor';
-import { MAX_HTTP_BODY_BYTES } from './handler-utils';
+import { sendApiError, MAX_HTTP_BODY_BYTES } from './handler-utils';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
 
 /** 支持的媒体文件扩展名 */
@@ -227,8 +227,11 @@ export async function handleMediaSubtitleGenerate(
   try {
     const parsed = await readMultipartBody(req);
     if (!parsed) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '无法解析上传文件' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '无法解析上传文件',
+      });
       return;
     }
 
@@ -265,10 +268,11 @@ export async function handleMediaSubtitleGenerate(
         audioPath = join(tempDir, `audio_${taskId}.wav`);
         const success = await videoProcessor.extractAudio(inputPath, audioPath);
         if (!success || !existsSync(audioPath)) {
-          res.writeHead(500, { 'Content-Type': 'application/json' });
-          res.end(
-            JSON.stringify({ error: '视频音频提取失败，请确认 ffmpeg 已安装' })
-          );
+          sendApiError(res, {
+            status: 500,
+            code: 'internal_error',
+            message: '视频音频提取失败，请确认 ffmpeg 已安装',
+          });
           return;
         }
         // 清理视频临时文件
@@ -351,8 +355,11 @@ export async function handleMediaSubtitleGenerate(
       module: 'http:media',
       action: 'subtitle_generate',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: '字幕生成失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '字幕生成失败',
+    });
   }
 }
 
@@ -367,8 +374,11 @@ export async function handleMediaSubtitleDownload(
   try {
     const result = subtitleCache.get(id);
     if (!result) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '字幕结果不存在或已过期' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: '字幕结果不存在或已过期',
+      });
       return;
     }
 
@@ -392,8 +402,11 @@ export async function handleMediaSubtitleDownload(
       contentType = 'text/plain; charset=utf-8';
       fileExt = '.txt';
     } else {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '不支持的格式，请使用 srt 或 txt' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '不支持的格式，请使用 srt 或 txt',
+      });
       return;
     }
 
@@ -410,7 +423,10 @@ export async function handleMediaSubtitleDownload(
       module: 'http:media',
       action: 'subtitle_download',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: '下载失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '下载失败',
+    });
   }
 }

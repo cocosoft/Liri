@@ -27,6 +27,7 @@ import type http from 'http';
 import os from 'os';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import { LogLevel, StructuredLogger } from '@openliri/infra/monitoring';
 import { getMonitoringService } from '@openliri/infra/monitoring';
 import {
@@ -461,8 +462,11 @@ export async function handleExportLogs(
       module: 'infra:handler:monitoring',
       action: 'export_logs',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: '导出日志失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '导出日志失败',
+    });
   }
 }
 
@@ -494,8 +498,11 @@ export async function handleMonitorSessions(
       module: 'infra:handler:monitoring',
       action: 'sessions',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: '获取会话列表失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取会话列表失败',
+    });
   }
 }
 
@@ -514,8 +521,11 @@ export async function handleMonitorSessionDetail(
       await import('@openliri/infra/monitoring/llm/getLLMTracker');
     const sessionDetail = getLLMTracker().getSessionDetail(sessionId);
     if (!sessionDetail) {
-      res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: '会话不存在' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: '会话不存在',
+      });
       return;
     }
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -525,8 +535,11 @@ export async function handleMonitorSessionDetail(
       module: 'infra:handler:monitoring',
       action: 'session_detail',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: '获取会话详情失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取会话详情失败',
+    });
   }
 }
 
@@ -549,8 +562,11 @@ export async function handleSessionsSummary(
       module: 'infra:handler:monitoring',
       action: 'sessions_summary',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: '获取会话汇总失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取会话汇总失败',
+    });
   }
 }
 
@@ -609,8 +625,11 @@ export async function handleOTelMetrics(
       module: 'infra:handler:monitoring',
       action: 'otel_metrics',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: '获取 OTel 指标失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取 OTel 指标失败',
+    });
   }
 }
 
@@ -646,8 +665,11 @@ export async function handleOrchestrationMetrics(
       module: 'infra:handler:monitoring',
       action: 'orchestration_metrics',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: '获取编排指标失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取编排指标失败',
+    });
   }
 }
 
@@ -764,8 +786,11 @@ export async function handleInfrastructureStatus(
       module: 'infra:handler:monitoring',
       action: 'infra_status',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: '获取基础设施状态失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取基础设施状态失败',
+    });
   }
 }
 
@@ -792,8 +817,11 @@ export async function handlePathGuardMetrics(
       module: 'infra:handler:monitoring',
       action: 'path_guard_metrics',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: '获取路径守卫指标失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取路径守卫指标失败',
+    });
   }
 }
 
@@ -818,8 +846,11 @@ export async function handlePathGuardMetricsReset(
       module: 'infra:handler:monitoring',
       action: 'path_guard_reset',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: '重置路径守卫指标失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '重置路径守卫指标失败',
+    });
   }
 }
 
@@ -858,8 +889,11 @@ export async function handleResourceGovernorSnapshot(
       module: 'infra:handler:monitoring',
       action: 'resource_governor_snapshot',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: '读取资源治理读数失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '读取资源治理读数失败',
+    });
   }
 }
 
@@ -890,7 +924,11 @@ export async function handleStartupError(
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ error: content, source: 'startup-error.log' }));
   } catch (err) {
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: String(err) }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: String(err),
+      cause: err,
+    });
   }
 }

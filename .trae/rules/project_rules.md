@@ -260,6 +260,8 @@ try { nonCriticalOp(); } catch { /* @ignore-catch 缺注释 */ }
 
 **`@ignore-catch` 注释规范**：非关键路径 catch 块如不调 `handleError()` 必须标注原因。
 
+**自动门禁（2026-12-12 起）**：`bun run lint:error-handling:check`（`ci` + pre-commit，阻断新增）—— catch 必须命中「统一入口 / 重抛 / 结构化失败 / 本地包装 / `@ignore-catch`」五类之一；存量按 `.trae/architecture/error-handling-baseline.json` 冻结，判据见 [architecture-compliance.md R17](./architecture-compliance.md)。
+
 #### 1.9.1 其他关键规则
 - **业务异常必须 `throw new AppError()`**，禁止 `logger.warning` 替代（错误到不了 ErrorTracker）
 - **failure-logs JSON schema** 必须包含 AppError 核心字段（`error`、`category`、`severity`、`errorCode`、`errorStack`、`context`、`retryCount`/`maxRetries`、`startedAt`/`failedAt`）

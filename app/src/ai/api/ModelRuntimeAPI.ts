@@ -39,6 +39,11 @@ import {
 import { modelPricingService } from '../models/ModelPricingService.js';
 import type { AIProvider } from '../providers/AIProvider.js';
 import { parseBody, sendJson, sendError } from './utils.js';
+// 2026-12-12（P2）：5xx 错误载荷改由统一构造点产出（原实现手写 writeHead + JSON.stringify，
+// 形态与本文件 4xx 的 `{ error: { message, type } }` 不一致）。
+// 经模块 barrel 出口导入（R03-002：`infrastructure` 的规范入口是 `@modules/infrastructure`，
+// 直连 `infrastructure/http/handlers/*` 属子目录导入）。
+import { sendApiError } from '@modules/infrastructure';
 
 /**
  * GET /v1/models — 模型列表（DB 驱动）
@@ -213,10 +218,11 @@ export async function handleListModels(
       action: 'listModels',
     });
     otel.endSpanSafe(span, SpanStatusCode.ERROR, (err as Error).message);
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(
-      JSON.stringify({ error: `获取模型列表失败: ${(err as Error).message}` })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: `获取模型列表失败: ${(err as Error).message}`,
+    });
   }
 }
 
@@ -298,8 +304,11 @@ export async function handleSystemSkillFileContent(
       module: 'ai:modelManagement',
       action: 'getSkillFileContent',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: { message: '读取文件失败' } }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '读取文件失败',
+    });
   }
 }
 
@@ -439,8 +448,11 @@ export async function handleGetCurrentModel(
       module: 'ai:modelManagement',
       action: 'getCurrentModel',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: (err as Error).message }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: (err as Error).message,
+    });
   }
 }
 
@@ -521,8 +533,11 @@ export async function handleSwitchModel(
       module: 'ai:modelManagement',
       action: 'switchModel',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: (err as Error).message }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: (err as Error).message,
+    });
   }
 }
 
@@ -543,8 +558,11 @@ export async function handleGetTaskDefinitions(
       module: 'ai:modelManagement',
       action: 'getTaskDefinitions',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: (err as Error).message }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: (err as Error).message,
+    });
   }
 }
 
@@ -582,8 +600,11 @@ export async function handleGetTasks(
       module: 'ai:modelManagement',
       action: 'getTasks',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: (err as Error).message }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: (err as Error).message,
+    });
   }
 }
 
@@ -806,12 +827,13 @@ export async function handleSaveTasks(
       module: 'ai:modelManagement',
       action: 'updateTasks',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
     // 2026-11-08（I6）：**不回显内部错误文本** —— 原实现把 SQLite 绑定错误原样回给客户端
     // （`Binding expected string...`），既误导用户也泄露实现细节；细节留在服务端日志。
-    res.end(
-      JSON.stringify({ error: '保存任务分工失败（内部错误，详见服务端日志）' })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '保存任务分工失败（内部错误，详见服务端日志）',
+    });
   }
 }
 
@@ -829,8 +851,12 @@ export async function handleGetPhaseMapping(
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(mapping));
   } catch (err) {
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: (err as Error).message }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: (err as Error).message,
+      cause: err,
+    });
   }
 }
 
@@ -849,8 +875,12 @@ export async function handleSavePhaseMapping(
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ success: true }));
   } catch (err) {
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: (err as Error).message }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: (err as Error).message,
+      cause: err,
+    });
   }
 }
 
@@ -872,8 +902,11 @@ export async function handleValidateTasks(
       module: 'ai:modelManagement',
       action: 'validateTasks',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: (err as Error).message }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: (err as Error).message,
+    });
   }
 }
 
@@ -934,7 +967,10 @@ export async function handleSetDefaultModel(
       module: 'ai:modelManagement',
       action: 'setDefaultModel',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: (err as Error).message }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: (err as Error).message,
+    });
   }
 }

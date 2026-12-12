@@ -116,6 +116,11 @@ export function isServerFaultStatus(status: number): boolean {
 /**
  * 发送 JSON 格式的错误响应
  *
+ * 2026-12-12（P2 批次 3）：改为**委托** `sendApiError` —— 412 个调用点的载荷形态一次性
+ * 收敛到 `{ error: { code, message } }`，本文件不再是第二套形态的来源。
+ * `code` 由状态码派生（见 `apiErrorCodeForStatus`），调用方若要更精确的领域码，
+ * 直接用 `sendApiError` 并显式给 `code`。
+ *
  * @param res - HTTP 响应对象
  * @param err - 错误信息
  * @param status - HTTP 状态码（默认 500）
@@ -126,16 +131,103 @@ export function sendError(
   status = 500
 ): void {
   const message = err instanceof Error ? err.message : String(err);
-  // 统一经 handleError 记录（Logger + ErrorTracker），替代手写 logger.error；
-  // 4xx 不记录（见 isServerFaultStatus 注释）。
-  if (isServerFaultStatus(status)) {
-    void handleError(err, {
-      module: 'infrastructure:http',
-      action: 'api_error',
+  // 上报口径不变：只有 5xx 进 handleError（4xx 的裁定见 isServerFaultStatus 注释）；
+  // `sendApiError` 只在 5xx 且传了 cause 时才记账 —— 此处恒传 cause，4xx 仍不记。
+  sendApiError(res, {
+    status,
+    code: apiErrorCodeForStatus(status),
+    message,
+    cause: err,
+  });
+}
+
+/** 状态码 → 机器可读错误码（`sendError` 的默认派生；领域码请显式传 `code`） */
+const API_ERROR_CODE_BY_STATUS: Record<number, string> = {
+  400: 'bad_request',
+  401: 'unauthorized',
+  403: 'forbidden',
+  404: 'not_found',
+  405: 'method_not_allowed',
+  408: 'request_timeout',
+  409: 'conflict',
+  413: 'payload_too_large',
+  415: 'unsupported_media_type',
+  422: 'unprocessable_entity',
+  429: 'rate_limited',
+  500: 'internal_error',
+  501: 'not_implemented',
+  502: 'bad_gateway',
+  503: 'service_unavailable',
+  504: 'gateway_timeout',
+};
+
+/**
+ * 由 HTTP 状态码派生错误码。
+ *
+ * 只服务「调用方没有更具体领域码」的场景（主要是 `sendError`）；有领域语义的端点
+ * 应直接 `sendApiError(res, { code: 'session_not_found', ... })`，不要依赖本映射。
+ */
+export function apiErrorCodeForStatus(status: number): string {
+  return (
+    API_ERROR_CODE_BY_STATUS[status] ??
+    (isServerFaultStatus(status) ? 'internal_error' : 'request_error')
+  );
+}
+
+/**
+ * 结构化 HTTP 错误响应的入参。
+ *
+ * 形态裁定见 `dev_docs/20261212/错误处理统一治理-方案-20261212.md` §7-D1：
+ * 载荷固定为 `{ error: { code, message, details? } }` —— `code` 是**机器可读**标识
+ * （前端分支、门禁统计都消费它），`message` 是**人读**文案，`details` 承载结构化附加信息。
+ */
+export interface ApiErrorInit {
+  /** HTTP 状态码 */
+  status: number;
+  /** 机器可读错误码（如 `internal_error` / `session_not_found`），禁止写成句子 */
+  code: string;
+  /** 客户端可见文案（5xx 不得回显内部实现细节） */
+  message: string;
+  /** 结构化附加信息（可选，仅在调用方确有可公开字段时使用） */
+  details?: Record<string, unknown>;
+  /** 5xx 上报给 ErrorTracker 的原始错误；缺省用 `message` 构造 */
+  cause?: unknown;
+  /** 5xx 上报时的 module（缺省 `infrastructure:http`） */
+  module?: string;
+  /** 5xx 上报时的 action（缺省 `api_error`） */
+  action?: string;
+}
+
+/**
+ * 发送**结构化**错误响应（HTTP 错误载荷的唯一构造点）。
+ *
+ * 与 `sendError` 的差异只有一处：载荷形态从「自由文本 `type`」改为「机器可读 `code`」。
+ * 5xx 仍走 `handleError` 上报（4xx 不上报的既有裁定不变，见 `isServerFaultStatus`）。
+ *
+ * **上报唯一的表达方式**：只有传了 `cause` 才上报。catch 块内若已用更具体的
+ * module/action 调过 `handleError`，就**不要**再传 `cause` —— 否则同一错误被记账两次。
+ *
+ * @param res - HTTP 响应对象
+ * @param init - 状态码 / 错误码 / 文案 / 可选细节
+ */
+export function sendApiError(
+  res: http.ServerResponse,
+  init: ApiErrorInit
+): void {
+  const { status, code, message, details, cause, module, action } = init;
+  if (isServerFaultStatus(status) && cause !== undefined) {
+    void handleError(cause, {
+      module: module ?? 'infrastructure:http',
+      action: action ?? 'api_error',
+      context: { code, ...(details ? { details } : {}) },
     });
   }
   res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ error: { message, type: 'api_error' } }));
+  res.end(
+    JSON.stringify({
+      error: { code, message, ...(details ? { details } : {}) },
+    })
+  );
 }
 
 /**

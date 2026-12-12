@@ -11,6 +11,7 @@ import type http from 'http';
 import fs from 'fs';
 import path from 'path';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 import { resolveMediaDir, isPathWithin } from '@openliri/infra/environment';
 
@@ -66,30 +67,30 @@ export async function handleAudioStatic(
 ): Promise<void> {
   try {
     if (!isAudioRootSafe(filePath)) {
-      res.writeHead(403, {
-        'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*',
+      sendApiError(res, {
+        status: 403,
+        code: 'forbidden',
+        message: 'Access denied',
       });
-      res.end(JSON.stringify({ error: 'Access denied' }));
       return;
     }
 
     const fullPath = resolveAudioPath(filePath);
     if (!fullPath) {
-      res.writeHead(404, {
-        'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*',
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Audio not found',
       });
-      res.end(JSON.stringify({ error: 'Audio not found' }));
       return;
     }
 
     if (!fs.existsSync(fullPath) || !fs.statSync(fullPath).isFile()) {
-      res.writeHead(404, {
-        'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*',
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Audio not found',
       });
-      res.end(JSON.stringify({ error: 'Audio not found' }));
       return;
     }
 
@@ -175,8 +176,11 @@ export async function handleAudioStatic(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'audio_static' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Internal server error' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Internal server error',
+      });
     }
   }
 }

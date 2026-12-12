@@ -45,3 +45,7 @@ export {
   hasShutdownRequester,
   requestGracefulShutdown,
 } from './shutdownRequest';
+// 2026-12-12（P2）：HTTP 错误载荷统一构造点经本 barrel 出口 ——
+// `ai/api/ModelRuntimeAPI.ts` 与 `modules/doc/api/officeHandlers.ts` 属模块外调用方，
+// 直连 `handlers/handler-utils` 会被 R03-002 判为子目录直连（模块出口单一）。
+export { sendApiError, type ApiErrorInit } from './handlers/handler-utils';

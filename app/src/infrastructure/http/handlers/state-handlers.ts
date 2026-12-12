@@ -21,6 +21,7 @@
 
 import type http from 'http';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 
 /**
  * GET /v1/state/all — 聚合 StateMachineRegistry 中所有已注册状态机（§十 阶段 D）
@@ -54,9 +55,11 @@ export async function handleStateAll(
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ generatedAt: Date.now(), machines }));
   } catch (e) {
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({ error: e instanceof Error ? e.message : String(e) })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: e instanceof Error ? e.message : String(e),
+      cause: e,
+    });
   }
 }

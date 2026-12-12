@@ -21,7 +21,7 @@ import type http from 'http';
 import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { sendError, readRequestBody } from './handler-utils';
+import { sendApiError, sendError, readRequestBody } from './handler-utils';
 // C1（2026-09-30 D-104，`tasks` 域 P4）：改经服务层端口
 // C1（2026-09-30 D-117，`query` 域静态面）：编排器 / 结果 / 回调**类型位**改经服务层端口镜像
 // （原具名导入**不在此处复写** —— 门禁不剥离注释，写了会让「对」复活，见台账 D-77）
@@ -53,8 +53,11 @@ export async function handleResearchStatus(
     const url = new URL(req.url ?? '/', LOCAL_REQUEST_BASE_URL);
     const sessionId = url.searchParams.get('sessionId');
     if (!sessionId) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '缺少 sessionId' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '缺少 sessionId',
+      });
       return;
     }
     const active = activeResearch.get(sessionId);
@@ -87,15 +90,20 @@ export async function handleResearchStart(
     };
     const { description, sessionId } = body;
     if (!description || !sessionId) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '缺少 description 或 sessionId' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '缺少 description 或 sessionId',
+      });
       return;
     }
     if (activeResearch.has(sessionId)) {
-      res.writeHead(409, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: '该会话已有进行中的研究任务', existing: true })
-      );
+      sendApiError(res, {
+        status: 409,
+        code: 'research_in_progress',
+        message: '该会话已有进行中的研究任务',
+        details: { sessionId },
+      });
       return;
     }
 
@@ -140,8 +148,11 @@ export async function handleResearchStop(
     };
     const { sessionId } = body;
     if (!sessionId) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '缺少 sessionId' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '缺少 sessionId',
+      });
       return;
     }
     const active = activeResearch.get(sessionId);

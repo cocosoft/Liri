@@ -28,7 +28,12 @@ import {
   PDCA_LIST_DEFAULT_LIMIT,
   PDCA_LIST_MAX_LIMIT,
 } from '@openliri/infra/constants';
-import { sendError, readRequestBody, broadcastEvent } from './handler-utils';
+import {
+  sendApiError,
+  sendError,
+  readRequestBody,
+  broadcastEvent,
+} from './handler-utils';
 // 2026-12-05（方案 §5.7 可选后续）：项目级单活跃门禁（纯选择器，同层复用）
 import { pickActiveProjectPdcaTask } from './pdcaProjectCleanup';
 // 2026-12-05（§7.2）：项目关联旁路（失败不阻塞启动；独立函数便于直驱测试）
@@ -469,8 +474,11 @@ export async function handlePdcaStart(
     };
 
     if (!description || !sessionId) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '缺少 description 或 sessionId' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '缺少 description 或 sessionId',
+      });
       return;
     }
 
@@ -679,15 +687,12 @@ export async function handlePdcaResumeTask(
     // 2026-11-08（真机 `pdca_mw78nolv`）：**待审批 ≠ 可续跑** —— 此时调续跑只会把步骤
     // 再跑一遍（命令仍被 ask 拦下、卡也不新增），白烧 token。审批走收件箱卡片 / `/goal`。
     if (phase === 'plan_pending' || phase === 'stage_awaiting_approval') {
-      res.writeHead(409, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: '任务正在等待人工决策，请先审批（收件箱卡片或 /goal）',
-          taskId,
-          status,
-          phase,
-        })
-      );
+      sendApiError(res, {
+        status: 409,
+        code: 'task_awaiting_approval',
+        message: '任务正在等待人工决策，请先审批（收件箱卡片或 /goal）',
+        details: { taskId, status, phase },
+      });
       return;
     }
     // 重复调用幂等：同一任务已有续跑在飞 ⇒ 直接告知，不再并行起一轮
@@ -707,16 +712,12 @@ export async function handlePdcaResumeTask(
       (status === 'abort' && !crashLeftover) ||
       (status === 'failed' && !replanPending);
     if (notResumable) {
-      res.writeHead(409, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: '任务已终止且不可 replan',
-          taskId,
-          status,
-          phase,
-          replanPending,
-        })
-      );
+      sendApiError(res, {
+        status: 409,
+        code: 'task_not_resumable',
+        message: '任务已终止且不可 replan',
+        details: { taskId, status, phase, replanPending },
+      });
       return;
     }
     // 2026-11-08（真机 `pdca_mw79lfjh` 复盘中发现）：**运行中的任务不得再被续跑**。
@@ -734,15 +735,12 @@ export async function handlePdcaResumeTask(
     if (liveOrchestrator && !pendingAcceptance) {
       const { active } = await port.getPdcaStatusSets();
       if (status !== undefined && active.has(status)) {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            error: '任务正在运行，无需续跑',
-            taskId,
-            status,
-            phase,
-          })
-        );
+        sendApiError(res, {
+          status: 409,
+          code: 'task_running',
+          message: '任务正在运行，无需续跑',
+          details: { taskId, status, phase },
+        });
         return;
       }
     }
@@ -866,8 +864,12 @@ export async function handlePdcaAbortTask(
     const port = await getCoreAPI().getTaskOpsPort();
     const ck = await port.readPdcaCheckpoint(taskId);
     if (!ck) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '任务不存在', taskId }));
+      sendApiError(res, {
+        status: 404,
+        code: 'task_not_found',
+        message: '任务不存在',
+        details: { taskId },
+      });
       return;
     }
     const statusSets = await port.getPdcaStatusSets();
@@ -877,10 +879,12 @@ export async function handlePdcaAbortTask(
       (status !== undefined && statusSets.terminal.has(status)) ||
       (phase !== undefined && statusSets.terminalPhases.has(phase));
     if (terminal) {
-      res.writeHead(409, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: 'already_terminal', taskId, status, phase })
-      );
+      sendApiError(res, {
+        status: 409,
+        code: 'task_already_terminal',
+        message: '任务已终止，不可重复中止',
+        details: { taskId, status, phase },
+      });
       return;
     }
 
@@ -1165,15 +1169,12 @@ export async function handlePdcaAudit(
         res.end(JSON.stringify(persisted));
         return;
       }
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          ok: false,
-          error: 'not_found',
-          taskId,
-          message: `PDCA 任务审计报告不存在：${taskId}`,
-        })
-      );
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: `PDCA 任务审计报告不存在：${taskId}`,
+        details: { taskId },
+      });
       return;
     }
     const report = orchestrator.generateReport();
@@ -1212,45 +1213,31 @@ function rejectTerminalOrMissingStep(
   };
   const phase = status.phase;
   if (phase !== undefined && terminalPhases.has(phase)) {
-    res.writeHead(409, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        ok: false,
-        error: 'task_terminal',
-        taskId,
-        stepId,
-        phase,
-        message: `任务已终止（phase=${phase}），不可再审查/决策步骤`,
-      })
-    );
+    sendApiError(res, {
+      status: 409,
+      code: 'task_terminal',
+      message: `任务已终止（phase=${phase}），不可再审查/决策步骤`,
+      details: { taskId, stepId, phase },
+    });
     return true;
   }
   const steps = status.plan?.steps;
   if (!steps || steps.length === 0) {
-    res.writeHead(409, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        ok: false,
-        error: 'plan_not_ready',
-        taskId,
-        stepId,
-        phase,
-        message: `任务尚无计划（phase=${phase ?? 'unknown'}），暂不可审查/决策步骤`,
-      })
-    );
+    sendApiError(res, {
+      status: 409,
+      code: 'plan_not_ready',
+      message: `任务尚无计划（phase=${phase ?? 'unknown'}），暂不可审查/决策步骤`,
+      details: { taskId, stepId, phase },
+    });
     return true;
   }
   if (!steps.some((s) => s.id === stepId)) {
-    res.writeHead(404, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        ok: false,
-        error: 'step_not_found',
-        taskId,
-        stepId,
-        message: `步骤不存在：${stepId}`,
-      })
-    );
+    sendApiError(res, {
+      status: 404,
+      code: 'step_not_found',
+      message: `步骤不存在：${stepId}`,
+      details: { taskId, stepId },
+    });
     return true;
   }
   return false;
@@ -1280,15 +1267,12 @@ export async function handlePdcaReviewStep(
     if (!orchestrator) {
       // 2026-11-07（真机）：原实现回 `200 {error:'Not available'}` —— 与 `confirm` 同源的
       // 假成功（调用方无法区分"已审阅"与"什么都没做"）。任务未装载/不存在 ⇒ 404。
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          ok: false,
-          error: 'not_found',
-          taskId,
-          message: `PDCA 任务不存在或未在运行：${taskId}`,
-        })
-      );
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: `PDCA 任务不存在或未在运行：${taskId}`,
+        details: { taskId },
+      });
       return;
     }
     const { terminal } = await (
@@ -1327,15 +1311,12 @@ export async function handlePdcaDecideStep(
       decision = '';
     }
     if (!isPdcaStepDecision(decision)) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          ok: false,
-          error: 'invalid_decision',
-          decision,
-          allowed: PDCA_STEP_DECISIONS,
-        })
-      );
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_decision',
+        message: `decision 取值非法（允许：${PDCA_STEP_DECISIONS.join(' / ')}）`,
+        details: { decision, allowed: PDCA_STEP_DECISIONS },
+      });
       return;
     }
     let orchestrator: PdcaOrchestratorPort | null = null;
@@ -1351,15 +1332,12 @@ export async function handlePdcaDecideStep(
     } /* 可选模块, 加载失败时降级 */
     if (!orchestrator) {
       // 2026-11-07（真机）：与 review / confirm 同口径 —— 不再回 `200 {error}` 假成功。
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          ok: false,
-          error: 'not_found',
-          taskId,
-          message: `PDCA 任务不存在或未在运行：${taskId}`,
-        })
-      );
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: `PDCA 任务不存在或未在运行：${taskId}`,
+        details: { taskId },
+      });
       return;
     }
     const { terminal } = await (
@@ -1720,28 +1698,22 @@ export async function handlePdcaConfirm(
       });
     } /* 可选模块, 加载失败时降级 */
     if (!orchestrator) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          ok: false,
-          error: 'not_found',
-          taskId,
-          message: `PDCA 任务不存在或未在运行：${taskId}`,
-        })
-      );
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: `PDCA 任务不存在或未在运行：${taskId}`,
+        details: { taskId },
+      });
       return;
     }
     if (typeof orchestrator.confirm !== 'function') {
       logger.warn('pdca:confirm_unavailable', { taskId });
-      res.writeHead(501, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          ok: false,
-          error: 'not_implemented',
-          taskId,
-          message: '当前编排器未提供 confirm 能力（尚未实现），未执行任何操作',
-        })
-      );
+      sendApiError(res, {
+        status: 501,
+        code: 'not_implemented',
+        message: '当前编排器未提供 confirm 能力（尚未实现），未执行任何操作',
+        details: { taskId },
+      });
       return;
     }
     await orchestrator.confirm();

@@ -18,6 +18,7 @@ import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 // 2026-10-01 D-194（tools 域取用面收敛）：原**静态** `@modules/tools` 取
 // `refreshAvailableSubagentTypeNames` ⇒ `infrastructure -> app` 倒挂；改经 **service 侧端口**。
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 
 const logger = getLogger('http:agentRoles');
 
@@ -196,8 +197,11 @@ export async function handleGetAgentRole(
     ).getAgentRoleStore();
     const role = await store.getByAgentId(agentId);
     if (!role) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Agent 角色不存在' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Agent 角色不存在',
+      });
       return;
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -221,8 +225,11 @@ export async function handleCreateAgentRole(
     const data = JSON.parse(body);
 
     if (!data.agentId || !data.name) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '缺少必要参数：agentId, name' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '缺少必要参数：agentId, name',
+      });
       return;
     }
 
@@ -304,8 +311,11 @@ export async function handleUpdateAgentRole(
     ).getAgentRoleStore();
     const existing = await store.getByAgentId(agentId);
     if (!existing) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Agent 角色不存在' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Agent 角色不存在',
+      });
       return;
     }
 
@@ -379,8 +389,11 @@ export async function handleDeleteAgentRole(
     ).getAgentRoleStore();
     const existing = await store.getByAgentId(agentId);
     if (!existing) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Agent 角色不存在' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Agent 角色不存在',
+      });
       return;
     }
 

@@ -186,7 +186,9 @@ describe('P2-E：abort 在无在飞编排器时就地收口', () => {
     const { status, body } = await abort('pdca_done');
 
     expect(status).toBe(409);
-    expect(body.error).toBe('already_terminal');
+    expect((body.error as { code?: string }).code).toBe(
+      'task_already_terminal'
+    );
     expect(written).toHaveLength(0);
     expect(settled).toEqual([]);
   });
@@ -194,7 +196,8 @@ describe('P2-E：abort 在无在飞编排器时就地收口', () => {
   test('无检查点 ⇒ 404', async () => {
     const { status, body } = await abort('pdca_missing');
     expect(status).toBe(404);
-    expect(body.error).toBe('任务不存在');
+    expect((body.error as { code?: string }).code).toBe('task_not_found');
+    expect((body.error as { message?: string }).message).toBe('任务不存在');
   });
 
   test('有在飞编排器 ⇒ 走既有 abort 路径（不带 checkpointOnly）', async () => {

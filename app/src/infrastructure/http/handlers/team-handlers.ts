@@ -15,6 +15,7 @@
 import type http from 'http';
 import * as path from 'path';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 // C1（2026-09-30 D-113，`workspace` 域 P1）：改经服务层端口
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
@@ -56,8 +57,11 @@ export async function handleListTeams(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'list_teams' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'Failed to list teams' } }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to list teams',
+      });
     }
   }
 }
@@ -103,8 +107,11 @@ export async function handleCreateTeam(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'create_team' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'Failed to create team' } }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to create team',
+      });
     }
   }
 }
@@ -142,8 +149,11 @@ export async function handleGetTeam(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'get_team' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'Failed to get team' } }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to get team',
+      });
     }
   }
 }
@@ -184,8 +194,11 @@ export async function handleUpdateTeam(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'update_team' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'Failed to update team' } }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to update team',
+      });
     }
   }
 }
@@ -223,8 +236,11 @@ export async function handleDeleteTeam(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'delete_team' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'Failed to delete team' } }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to delete team',
+      });
     }
   }
 }
@@ -281,10 +297,11 @@ export async function handleAddTeamMember(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'add_team_member' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to add team member' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to add team member',
+      });
     }
   }
 }
@@ -328,10 +345,11 @@ export async function handleRemoveTeamMember(
       action: 'remove_team_member',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to remove team member' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to remove team member',
+      });
     }
   }
 }
@@ -384,10 +402,11 @@ export async function handleUpdateMemberRole(
       action: 'update_member_role',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to update member role' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to update member role',
+      });
     }
   }
 }

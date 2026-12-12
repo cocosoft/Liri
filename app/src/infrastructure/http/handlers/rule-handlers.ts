@@ -13,6 +13,7 @@
 import type http from 'http';
 import { handleError } from '@openliri/infra/error';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 // C1（2026-09-30 D-114，`workspace` 域 P2）：规则引擎 + 类型位改经服务层端口
 // （原具名导入**不在此处复写** —— 门禁不剥离注释，写了会让「对」复活，见台账 D-77）
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
@@ -47,8 +48,11 @@ export async function handleListRules(
       action: 'list_rules',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '列出规则失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '列出规则失败',
+      });
     }
   }
 }
@@ -83,8 +87,11 @@ export async function handleGetRule(
   } catch (err) {
     void handleError(err, { module: 'infra:handler:rule', action: 'get_rule' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '读取规则失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '读取规则失败',
+      });
     }
   }
 }
@@ -105,8 +112,11 @@ export async function handleWriteRule(
     const { content } = data;
 
     if (!content) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '缺少必要参数：content' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '缺少必要参数：content',
+      });
       return;
     }
 
@@ -121,8 +131,11 @@ export async function handleWriteRule(
       action: 'write_rule',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '写入规则失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '写入规则失败',
+      });
     }
   }
 }
@@ -143,8 +156,11 @@ export async function handleAppendRule(
     const { content } = data;
 
     if (!content) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '缺少必要参数：content' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '缺少必要参数：content',
+      });
       return;
     }
 
@@ -159,8 +175,11 @@ export async function handleAppendRule(
       action: 'append_rule',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '追加规则失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '追加规则失败',
+      });
     }
   }
 }
@@ -180,8 +199,11 @@ export async function handleLoadRulesForWorkItem(
     const { title, description, changedFiles } = data;
 
     if (!title) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '缺少必要参数：title' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '缺少必要参数：title',
+      });
       return;
     }
 
@@ -200,8 +222,11 @@ export async function handleLoadRulesForWorkItem(
       action: 'load_rules',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '加载规则失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '加载规则失败',
+      });
     }
   }
 }
@@ -227,8 +252,11 @@ export async function handleRulesOverview(
       action: 'rules_overview',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '获取规则总览失败' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '获取规则总览失败',
+      });
     }
   }
 }

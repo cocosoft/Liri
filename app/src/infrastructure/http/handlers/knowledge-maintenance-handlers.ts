@@ -11,7 +11,12 @@
  */
 
 import type http from 'http';
-import { sendError, readRequestBody, broadcastEvent } from './handler-utils';
+import {
+  sendApiError,
+  sendError,
+  readRequestBody,
+  broadcastEvent,
+} from './handler-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import {
   assertDocPathWithin,
@@ -140,8 +145,11 @@ export async function handleListSnapshots(
     const url = new URL(req.url || '/', `http://${req.headers.host}`);
     const title = url.searchParams.get('title');
     if (!title) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'title query param required' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'title query param required',
+      });
       return;
     }
 
@@ -162,8 +170,11 @@ export async function handleRestoreSnapshot(
     const body = await readRequestBody(req);
     const { title, snapshot } = JSON.parse(body);
     if (!title || !snapshot) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'title and snapshot required' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'title and snapshot required',
+      });
       return;
     }
 
@@ -187,8 +198,11 @@ export async function handleTrashKnowledge(
     const body = await readRequestBody(req);
     const { docPath } = JSON.parse(body);
     if (!docPath) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'docPath required' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'docPath required',
+      });
       return;
     }
 
@@ -229,8 +243,11 @@ export async function handleRestoreTrash(
     const body = await readRequestBody(req);
     const { docPath } = JSON.parse(body);
     if (!docPath) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'docPath required' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'docPath required',
+      });
       return;
     }
 

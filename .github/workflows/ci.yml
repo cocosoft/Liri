@@ -119,6 +119,13 @@ jobs:
       if: matrix.os == 'ubuntu-latest'
       run: bun run lint:scripts
 
+    - name: "Error handling catch exits ratchet (E1：只拦新增静默 catch)"
+      # 2026-12-12：project_rules §1.9「所有 catch 必须 handleError / @ignore-catch 标注」
+      # 此前无自动检查，实测 1822 处静默；本门禁以基线冻结存量、只阻断新增
+      # （fail-closed：基线缺失/非法/扫描根失效 ⇒ exit 2，见 scripts/lint-error-handling.ts）。
+      if: matrix.os == 'ubuntu-latest'
+      run: bun run lint:error-handling:check
+
     - name: "Skill docs parity (BundledSkillLoader ↔ 两份文档)"
       # 2026-12-08：内置技能清单漂移（代码 14 个、文档仍写 10 个）⇒ 代码/文档不一致
       # 必须在 CI 阻断；判据见 scripts/lint-skill-docs-parity.ts。

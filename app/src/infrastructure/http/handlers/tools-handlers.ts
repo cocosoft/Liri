@@ -21,6 +21,7 @@
 
 import type http from 'http';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { handleError } from '@openliri/infra/error';
 
@@ -40,10 +41,11 @@ export async function handleListTools(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:tools-handlers',
@@ -88,10 +90,11 @@ export async function handleGetToolVisibility(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:tools-handlers',
@@ -126,10 +129,11 @@ export async function handleExecuteTool(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:tools-handlers',

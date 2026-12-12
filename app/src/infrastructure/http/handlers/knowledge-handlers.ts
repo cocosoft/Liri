@@ -4,6 +4,7 @@
 
 import type http from 'http';
 import {
+  sendApiError,
   sendError,
   readRequestBody,
   broadcastEvent,
@@ -1320,13 +1321,12 @@ export async function handleKnowledgeLineage(
       !query.artifactType &&
       !query.domain
     ) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error:
-            '至少提供一个过滤条件（docPath/artifactType+artifactId/domain）',
-        })
-      );
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message:
+          '至少提供一个过滤条件（docPath/artifactType+artifactId/domain）',
+      });
       return;
     }
 

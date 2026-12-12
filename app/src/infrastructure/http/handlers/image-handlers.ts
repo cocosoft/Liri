@@ -14,6 +14,7 @@ import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import {
   readRawBody,
   parseMultipartBody,
@@ -219,22 +220,31 @@ export async function handleImageStatic(
   try {
     // 安全检查
     if (!isAnyRootSafe(filePath)) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Access denied' }));
+      sendApiError(res, {
+        status: 403,
+        code: 'forbidden',
+        message: 'Access denied',
+      });
       return;
     }
 
     const fullPath = resolveFullPath(filePath);
     if (!fullPath) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Image not found' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Image not found',
+      });
       return;
     }
 
     // 文件存在性检查
     if (!fs.existsSync(fullPath) || !fs.statSync(fullPath).isFile()) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Image not found' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Image not found',
+      });
       return;
     }
 
@@ -252,8 +262,11 @@ export async function handleImageStatic(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'image_static' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Internal server error' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Internal server error',
+      });
     }
   }
 }
@@ -333,21 +346,30 @@ export async function handleImageMetadata(
     const filePath = urlObj.searchParams.get('path');
 
     if (!filePath) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Missing path parameter' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'Missing path parameter',
+      });
       return;
     }
 
     if (!isAnyRootSafe(filePath)) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Access denied' }));
+      sendApiError(res, {
+        status: 403,
+        code: 'forbidden',
+        message: 'Access denied',
+      });
       return;
     }
 
     const fullPath = resolveFullPath(filePath);
     if (!fullPath || !fs.existsSync(fullPath)) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Image not found' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Image not found',
+      });
       return;
     }
 
@@ -370,8 +392,11 @@ export async function handleImageMetadata(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'image_metadata' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Internal server error' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Internal server error',
+      });
     }
   }
 }
@@ -388,8 +413,11 @@ export async function handleImageUpload(
   try {
     const contentType = req.headers['content-type'] || '';
     if (!contentType.includes('multipart/form-data')) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Expected multipart/form-data' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'Expected multipart/form-data',
+      });
       return;
     }
 
@@ -426,21 +454,22 @@ export async function handleImageUpload(
       (t) => t > now - RATE_LIMIT_WINDOW_MS
     );
     if (recentUploads.length >= UPLOAD_RATE_LIMIT) {
-      res.writeHead(429, {
-        'Content-Type': 'application/json',
-        'Retry-After': '60',
+      sendApiError(res, {
+        status: 429,
+        code: 'rate_limited',
+        message: 'Too many uploads. Please try again later.',
       });
-      res.end(
-        JSON.stringify({ error: 'Too many uploads. Please try again later.' })
-      );
       return;
     }
 
     // P2-9 修复：上传体积预检（超限直接 413，配合 readRawBody 内部守卫防 OOM）
     const contentLength = parseInt(req.headers['content-length'] || '0', 10);
     if (contentLength > MAX_HTTP_BODY_BYTES) {
-      res.writeHead(413, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'File too large (max 100MB)' }));
+      sendApiError(res, {
+        status: 413,
+        code: 'payload_too_large',
+        message: 'File too large (max 100MB)',
+      });
       return;
     }
 
@@ -453,8 +482,11 @@ export async function handleImageUpload(
       !(filePart.data instanceof Buffer) ||
       filePart.data.length === 0
     ) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'No file uploaded or file is empty' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'No file uploaded or file is empty',
+      });
       return;
     }
 
@@ -517,8 +549,11 @@ export async function handleImageUpload(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'image_upload' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Internal server error' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Internal server error',
+      });
     }
   }
 }
@@ -637,8 +672,11 @@ export async function handleImageList(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'image_list' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Internal server error' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Internal server error',
+      });
     }
   }
 }
@@ -661,30 +699,42 @@ export async function handleImageDelete(
     const filePath = urlObj.searchParams.get('path');
 
     if (!filePath) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Missing path parameter' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'Missing path parameter',
+      });
       return;
     }
 
     // 安全检查：仅允许在已知根目录内
     if (!isAnyRootSafe(filePath)) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Access denied' }));
+      sendApiError(res, {
+        status: 403,
+        code: 'forbidden',
+        message: 'Access denied',
+      });
       return;
     }
 
     const fullPath = resolveFullPath(filePath);
     if (!fullPath || !fs.existsSync(fullPath)) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Image not found' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Image not found',
+      });
       return;
     }
 
     // 安全校验：必须是文件，不能是目录
     const stat = fs.statSync(fullPath);
     if (!stat.isFile()) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Cannot delete directory' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'Cannot delete directory',
+      });
       return;
     }
 
@@ -718,8 +768,11 @@ export async function handleImageDelete(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'image_delete' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Internal server error' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Internal server error',
+      });
     }
   }
 }

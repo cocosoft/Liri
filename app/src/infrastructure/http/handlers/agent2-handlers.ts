@@ -21,6 +21,7 @@
 
 import type http from 'http';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { handleError } from '@openliri/infra/error';
 
@@ -65,10 +66,11 @@ export async function handleCancelAgentTask(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:agent2-handlers',
@@ -89,8 +91,11 @@ export async function handleGetAgentTaskState(
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const state = await taskOps.getTaskState(taskId);
     if (!state) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Task not found' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Task not found',
+      });
       return;
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -99,10 +104,11 @@ export async function handleGetAgentTaskState(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:agent2-handlers',
@@ -128,10 +134,11 @@ export async function handleGetAgentTaskAudit(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:agent2-handlers',
@@ -182,10 +189,11 @@ export async function handleGetAgentTaskLogs(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:agent2-handlers',
@@ -218,10 +226,11 @@ export async function handleGetAgentTaskOutput(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:agent2-handlers',
@@ -242,8 +251,11 @@ export async function handleRecoverAgentTask(
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const recovered = await taskOps.recoverLostTask(taskId);
     if (!recovered) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Task not found or not in LOST state' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Task not found or not in LOST state',
+      });
       return;
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -252,10 +264,11 @@ export async function handleRecoverAgentTask(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:agent2-handlers',
@@ -295,10 +308,11 @@ export async function handleAgentTaskChat(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:agent2-handlers',

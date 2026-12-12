@@ -9,6 +9,9 @@ import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { handleError } from '@openliri/infra/error/handleError';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
 import { resolveTenantDbPath } from '@openliri/infra/environment';
+// 2026-12-12（P2）：HTTP 错误载荷唯一构造点 —— 本文件历史上有 33 处 5xx 直写
+// （`{ code, message }` / `{ error: string }` 混用），统一改由 `sendApiError` 产出。
+import { sendApiError } from '@modules/infrastructure';
 import { CronJobStore } from '@modules/tasks';
 
 const logger = getLogger('doc:api');
@@ -148,8 +151,11 @@ export async function handleOfficeCLIStatus(
       module: 'doc:api',
       action: 'officecli_status',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: { message: '获取 OfficeCLI 状态失败' } }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取 OfficeCLI 状态失败',
+    });
   }
 }
 
@@ -186,8 +192,11 @@ export async function handleOfficeCLIInstall(
       module: 'doc:api',
       action: 'officecli_install',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: { message: 'OfficeCLI 安装失败' } }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: 'OfficeCLI 安装失败',
+    });
   }
 }
 
@@ -243,8 +252,11 @@ export async function handleDocStatus(
     res.end(JSON.stringify({ code: 200, message: 'ok', data: capabilities }));
   } catch (err) {
     await handleError(err, { module: 'doc:api', action: 'doc_status' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: { message: '获取状态失败' } }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取状态失败',
+    });
   }
 }
 
@@ -273,8 +285,11 @@ export async function handleDocCapabilities(
     res.end(JSON.stringify(capabilities));
   } catch (err) {
     await handleError(err, { module: 'doc:api', action: 'doc_capabilities' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: { message: '获取能力列表失败' } }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取能力列表失败',
+    });
   }
 }
 
@@ -327,8 +342,11 @@ export async function handleDocDetect(
     );
   } catch (err) {
     await handleError(err, { module: 'doc:api', action: 'doc_detect' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: { message: '检测失败' } }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '检测失败',
+    });
   }
 }
 
@@ -353,8 +371,11 @@ export async function handleDocUndo(
     res.end(JSON.stringify({ success: true, target }));
   } catch (err) {
     await handleError(err, { module: 'doc:api', action: 'doc_undo' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: { message: '撤销失败' } }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '撤销失败',
+    });
   }
 }
 
@@ -385,8 +406,11 @@ export async function handleDocGraph(
     );
   } catch (err) {
     await handleError(err, { module: 'doc:api', action: 'doc_graph' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: { message: '查询文档图失败' } }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '查询文档图失败',
+    });
   }
 }
 
@@ -417,8 +441,11 @@ export async function handleMailPatchRead(
     );
   } catch (err) {
     await handleError(err, { module: 'mail:api', action: 'mail_patch_read' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '标记已读失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '标记已读失败',
+    });
   }
 }
 
@@ -445,8 +472,11 @@ export async function handleMailSearch(
     res.end(JSON.stringify({ code: 200, message: 'ok', data: { mails } }));
   } catch (err) {
     await handleError(err, { module: 'mail:api', action: 'mail_search' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '邮件搜索失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '邮件搜索失败',
+    });
   }
 }
 
@@ -469,8 +499,11 @@ export async function handleMailStatus(
     res.end(JSON.stringify({ code: 200, message: 'ok', data: capabilities }));
   } catch (err) {
     await handleError(err, { module: 'mail:api', action: 'mail_status' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '获取邮件状态失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取邮件状态失败',
+    });
   }
 }
 
@@ -496,8 +529,11 @@ export async function handleCalendarStatus(
       module: 'calendar:api',
       action: 'calendar_status',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: { message: '获取日历状态失败' } }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取日历状态失败',
+    });
   }
 }
 
@@ -605,8 +641,11 @@ export async function handleMailConfig(
     );
   } catch (err) {
     await handleError(err, { module: 'mail:api', action: 'mail_config' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '保存邮箱配置失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '保存邮箱配置失败',
+    });
   }
 }
 
@@ -640,8 +679,11 @@ export async function handleMailConfigRead(
     );
   } catch (err) {
     await handleError(err, { module: 'mail:api', action: 'mail_config_read' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '读取邮箱配置失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '读取邮箱配置失败',
+    });
   }
 }
 
@@ -672,8 +714,11 @@ export async function handleMailConfigDelete(
       module: 'mail:api',
       action: 'mail_config_delete',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '清除邮箱配置失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '清除邮箱配置失败',
+    });
   }
 }
 
@@ -762,8 +807,11 @@ export async function handleMailDelete(
     );
   } catch (err) {
     await handleError(err, { module: 'mail:api', action: 'mail_delete' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '删除邮件失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '删除邮件失败',
+    });
   }
 }
 
@@ -793,8 +841,11 @@ export async function handleMailRefresh(
     );
   } catch (err) {
     await handleError(err, { module: 'mail:api', action: 'mail_refresh' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '刷新收件箱失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '刷新收件箱失败',
+    });
   }
 }
 
@@ -833,8 +884,11 @@ export async function handleMailInbox(
       return;
     }
     await handleError(err, { module: 'mail:api', action: 'mail_inbox' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '获取收件箱失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取收件箱失败',
+    });
   }
 }
 
@@ -855,8 +909,11 @@ export async function handleMailSent(
     res.end(JSON.stringify({ code: 200, message: 'ok', data: { mails } }));
   } catch (err) {
     await handleError(err, { module: 'mail:api', action: 'mail_sent' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '获取已发送失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取已发送失败',
+    });
   }
 }
 
@@ -895,8 +952,11 @@ export async function handleCalendarList(
     res.end(JSON.stringify({ code: 200, message: 'ok', data: { events } }));
   } catch (err) {
     await handleError(err, { module: 'calendar:api', action: 'calendar_list' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '获取日程列表失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取日程列表失败',
+    });
   }
 }
 
@@ -945,8 +1005,11 @@ export async function handleCalendarAdd(
     );
   } catch (err) {
     await handleError(err, { module: 'calendar:api', action: 'calendar_add' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '添加日程失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '添加日程失败',
+    });
   }
 }
 
@@ -979,8 +1042,11 @@ export async function handleCalendarUpdate(
       module: 'calendar:api',
       action: 'calendar_update',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '更新日程失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '更新日程失败',
+    });
   }
 }
 
@@ -1009,8 +1075,11 @@ export async function handleCalendarDelete(
       module: 'calendar:api',
       action: 'calendar_delete',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '删除日程失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '删除日程失败',
+    });
   }
 }
 
@@ -1048,25 +1117,21 @@ export async function handleDocCreate(
 
     // 三元路由：根据 OfficeCLI 可用性
     if (capabilities.status === 'degraded') {
-      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(
-        JSON.stringify({
-          code: 503,
-          message: 'OfficeCLI 未安装。文档创建功能需要 OfficeCLI 命令行工具。',
-          data: { installGuide: capabilities },
-        })
-      );
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'OfficeCLI 未安装。文档创建功能需要 OfficeCLI 命令行工具。',
+        details: { data: { installGuide: capabilities } },
+      });
       return;
     }
 
     if (capabilities.status !== 'full') {
-      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(
-        JSON.stringify({
-          code: 503,
-          message: '文档模块未就绪，请稍后重试',
-        })
-      );
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: '文档模块未就绪，请稍后重试',
+      });
       return;
     }
 
@@ -1086,8 +1151,11 @@ export async function handleDocCreate(
     );
   } catch (err) {
     await handleError(err, { module: 'doc:api', action: 'doc_create' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '文档创建失败，请稍后重试' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '文档创建失败，请稍后重试',
+    });
   }
 }
 
@@ -1142,8 +1210,11 @@ export async function handleDocRename(
     res.end(JSON.stringify({ code: 200, message: '文档已重命名' }));
   } catch (err) {
     await handleError(err, { module: 'doc:api', action: 'doc_rename' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '重命名失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '重命名失败',
+    });
   }
 }
 
@@ -1179,8 +1250,11 @@ export async function handleDocDelete(
     res.end(JSON.stringify({ code: 200, message: '文档已删除' }));
   } catch (err) {
     await handleError(err, { module: 'doc:api', action: 'doc_delete' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '删除失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '删除失败',
+    });
   }
 }
 
@@ -1231,8 +1305,11 @@ export async function handleDocUpload(
     );
   } catch (err) {
     await handleError(err, { module: 'doc:api', action: 'doc_upload' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '上传失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '上传失败',
+    });
   }
 }
 
@@ -1299,8 +1376,11 @@ export async function handleDocDownload(
     res.end(content);
   } catch (err) {
     await handleError(err, { module: 'doc:api', action: 'doc_download' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '文件下载失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '文件下载失败',
+    });
   }
 }
 
@@ -1333,8 +1413,11 @@ export async function handleCalendarExport(
       module: 'calendar:api',
       action: 'calendar_export',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '导出失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '导出失败',
+    });
   }
 }
 
@@ -1437,8 +1520,11 @@ export async function handleCalendarBatchStatus(
       module: 'calendar:api',
       action: 'calendar_batch_status',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '批量更新状态失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '批量更新状态失败',
+    });
   }
 }
 
@@ -1469,8 +1555,11 @@ export async function handleCalendarOverdueCheck(
       module: 'calendar:api',
       action: 'calendar_overdue_check',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '超时检测失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '超时检测失败',
+    });
   }
 }
 
@@ -1529,7 +1618,10 @@ export async function handleCalendarMerged(
       module: 'calendar:api',
       action: 'calendar_merged',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 500, message: '获取聚合日历数据失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取聚合日历数据失败',
+    });
   }
 }

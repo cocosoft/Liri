@@ -6,6 +6,7 @@ import type http from 'http';
 import fs from 'fs';
 import path from 'path';
 import {
+  sendApiError,
   sendError,
   readRequestBody,
   checkFilePathPermission,
@@ -514,23 +515,19 @@ export async function handleDreamMemories(
     const outcome = await triggerManualDream();
 
     if (outcome === 'not_running') {
-      res.writeHead(503, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          success: false,
-          error: '梦境引擎未启动（后台维护未运行），本次未执行梦境',
-        })
-      );
+      sendApiError(res, {
+        status: 503,
+        code: 'dream_not_running',
+        message: '梦境引擎未启动（后台维护未运行），本次未执行梦境',
+      });
       return;
     }
     if (outcome === 'busy') {
-      res.writeHead(409, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          success: false,
-          error: '梦境周期正在进行中，请稍后再试',
-        })
-      );
+      sendApiError(res, {
+        status: 409,
+        code: 'dream_busy',
+        message: '梦境周期正在进行中，请稍后再试',
+      });
       return;
     }
 
@@ -733,16 +730,40 @@ export async function handleGetTeamSyncAudit(
 }
 
 /**
+ * 团队记忆同步的机器码 → 人读文案（唯一映射）。
+ *
+ * 2026-12-12（P2 剩余批次）：错误载荷统一为 `{ error: { code, message } }`，
+ * 原先只回机器码（`error: 'NOT_CONFIGURED'`）⇒ 前端 `extractApiErrorMessage`
+ * 取不到 `error.message`，只能显示 axios 的 "Request failed with status code 400"。
+ */
+const TEAM_SYNC_ERROR_MESSAGES: Record<string, string> = {
+  NOT_ENABLED: '团队记忆同步总开关未开启（memory.teamSync.enabled）',
+  NOT_CONFIGURED:
+    '未配置团队记忆同步（memory.teamSync.serverUrl 或 sharedDir）',
+  SYNC_IN_PROGRESS: '已有同步在进行中，请稍后再试',
+  INVALID_REQUEST: '请求体不是合法 JSON',
+  RESOLVE_FAILED: '冲突采纳失败（某一侧缺失，或源内容含密钥被拒）',
+};
+
+/** 机器码 → `sendApiError` 的 `code`（小写）与 `message`（缺文案时回退机器码） */
+function teamSyncApiError(code: string): { code: string; message: string } {
+  return {
+    code: code.toLowerCase(),
+    message: TEAM_SYNC_ERROR_MESSAGES[code] ?? code,
+  };
+}
+
+/**
  * POST /v1/memory/team/sync — 手动触发一轮网络同步（Phase 2N-8，2026-11-25）
  *
  * body（可选）`{ full?: boolean }`：`full=true` ⇒ 清空基线做全量重同步
  * （与自动周期共用同一状态机，因此同样受"单飞"约束）。
  *
- * 状态码：
- * - 400 `NOT_ENABLED`：总开关 `memory.teamSync.enabled` 未开启（2N-16：开关关 ⇒ 零请求）
- * - 400 `NOT_CONFIGURED`：未配置 `memory.teamSync.serverUrl`（**不伪造成功**）
- * - 400 `INVALID_REQUEST`：body 不是合法 JSON
- * - 409 `SYNC_IN_PROGRESS`：已有同步在跑（不排队、不并发覆盖基线）
+ * 状态码（载荷统一 `{ error: { code, message } }`）：
+ * - 400 `not_enabled`：总开关 `memory.teamSync.enabled` 未开启（2N-16：开关关 ⇒ 零请求）
+ * - 400 `not_configured`：未配置 `memory.teamSync.serverUrl`（**不伪造成功**）
+ * - 400 `invalid_request`：body 不是合法 JSON
+ * - 409 `sync_in_progress`：已有同步在跑（不排队、不并发覆盖基线）
  * - 200 `{ success, result }`：已执行完一轮，`result.errors` 如实返回本轮错误
  */
 export async function handleTriggerTeamSync(
@@ -757,8 +778,10 @@ export async function handleTriggerTeamSync(
       full = parsed.full === true;
     }
   } catch {
-    res.writeHead(400, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ success: false, error: 'INVALID_REQUEST' }));
+    sendApiError(res, {
+      status: 400,
+      ...teamSyncApiError('INVALID_REQUEST'),
+    });
     return;
   }
 
@@ -774,9 +797,10 @@ export async function handleTriggerTeamSync(
       syncing: defaultTeamMemorySyncService.getStatus() === SyncStatus.SYNCING,
     });
     if (triggerError) {
-      const status = triggerError === 'SYNC_IN_PROGRESS' ? 409 : 400;
-      res.writeHead(status, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: false, error: triggerError }));
+      sendApiError(res, {
+        status: triggerError === 'SYNC_IN_PROGRESS' ? 409 : 400,
+        ...teamSyncApiError(triggerError),
+      });
       return;
     }
 
@@ -854,8 +878,12 @@ export async function handleResolveTeamConflict(
       resolution?: string;
     };
     if (!id || (resolution !== 'keep_local' && resolution !== 'keep_shared')) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: false, error: 'INVALID_REQUEST' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_request',
+        message:
+          '请求体缺少合法的 id 或 resolution（keep_local / keep_shared）',
+      });
       return;
     }
 
@@ -877,13 +905,17 @@ export async function handleResolveTeamConflict(
         resolution
       );
     if (networkOutcome === 'not_configured') {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: false, error: 'NOT_CONFIGURED' }));
+      sendApiError(res, {
+        status: 400,
+        ...teamSyncApiError('NOT_CONFIGURED'),
+      });
       return;
     }
     if (networkOutcome === 'not_resolved') {
-      res.writeHead(409, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: false, error: 'RESOLVE_FAILED' }));
+      sendApiError(res, {
+        status: 409,
+        ...teamSyncApiError('RESOLVE_FAILED'),
+      });
       return;
     }
     if (networkOutcome === 'resolved') {
@@ -895,8 +927,10 @@ export async function handleResolveTeamConflict(
     }
 
     if (!sharedDir) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: false, error: 'NOT_CONFIGURED' }));
+      sendApiError(res, {
+        status: 400,
+        ...teamSyncApiError('NOT_CONFIGURED'),
+      });
       return;
     }
 
@@ -909,8 +943,10 @@ export async function handleResolveTeamConflict(
       resolution,
     });
     if (!ok) {
-      res.writeHead(409, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: false, error: 'RESOLVE_FAILED' }));
+      sendApiError(res, {
+        status: 409,
+        ...teamSyncApiError('RESOLVE_FAILED'),
+      });
       return;
     }
 
@@ -1001,14 +1037,11 @@ export async function handleFileOpen(
       action: 'file_open',
       context: { path: req.url },
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        error: {
-          message: `Failed to open file: ${err instanceof Error ? err.message : String(err)}`,
-        },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: `Failed to open file: ${err instanceof Error ? err.message : String(err)}`,
+    });
   }
 }
 
@@ -1202,12 +1235,11 @@ export async function handleFileRead(
       action: 'file_read',
       context: { path: req.url },
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        error: { message: `Failed to read file: ${message}` },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: `Failed to read file: ${message}`,
+    });
   }
 }
 
@@ -1314,12 +1346,11 @@ export async function handleFilePreview(
       context: { path: req.url },
     });
     const message = err instanceof Error ? err.message : String(err);
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        error: { message: `Failed to preview file: ${message}` },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: `Failed to preview file: ${message}`,
+    });
   }
 }
 
@@ -1415,10 +1446,11 @@ export async function handleFileStream(
       context: { path: req.url },
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: `Stream failed: ${message}` } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: `Stream failed: ${message}`,
+      });
     }
   }
 }

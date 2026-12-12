@@ -23,13 +23,8 @@ import type {
 } from '@openliri/infra/utils/toolContract';
 import {
   createToolResult,
-  ErrorLevel,
   ToolExecutionStatus,
-  warnErrorLevelDeprecated,
 } from '@openliri/infra/utils/toolContract/ToolResult';
-
-// §7-D5（2026-12-12）：`errorLevel` 已废弃（失败归因唯一事实源 = failureKind）；观察期后迁移
-warnErrorLevelDeprecated('tool-web/WebFetchTool');
 import { buildUserAgent } from '@openliri/infra/constants';
 import {
   resolveDownloadsDir,
@@ -70,14 +65,12 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 function webFetchFailure(
   message: string,
   failureKind: ToolFailureKind,
-  errorLevel: ErrorLevel = ErrorLevel.RECOVERABLE,
   metadata?: Record<string, unknown>
 ): ToolResult<unknown> {
   return createToolResult(message, {
     status: ToolExecutionStatus.FAILURE,
     error: message,
     failureKind,
-    errorLevel,
     ...(metadata ? { metadata } : {}),
     newMessages: [{ role: 'system', content: `Error: ${message}` }],
   });
@@ -277,7 +270,6 @@ export class WebFetchTool extends BaseTool {
         return webFetchFailure(
           describeSsrfBlock(ssrfResult),
           'safety_blocked',
-          ErrorLevel.RECOVERABLE,
           // P2-2（2026-11-22，G7）：拦截事件带**机器可读 reason 码**（登记于
           // `tools/governance/interceptionReasons.ts`，由 lint:tool-interception-reasons 对账）
           { reason: 'ssrf_blocked' }
@@ -347,11 +339,7 @@ export class WebFetchTool extends BaseTool {
           },
         });
 
-        return webFetchFailure(
-          httpError,
-          'tool_error',
-          status >= 500 ? ErrorLevel.RETRYABLE : ErrorLevel.RECOVERABLE
-        );
+        return webFetchFailure(httpError, 'tool_error');
       }
 
       // P3-2（2026-11-15）：正文读取/截断外移为纯 IO 函数（`webFetchResponse.ts`，含单测）
@@ -426,8 +414,7 @@ export class WebFetchTool extends BaseTool {
 
         return webFetchFailure(
           message,
-          canceled ? 'aborted' : 'env_unavailable',
-          canceled ? ErrorLevel.RECOVERABLE : ErrorLevel.RETRYABLE
+          canceled ? 'aborted' : 'env_unavailable'
         );
       }
 
@@ -449,8 +436,7 @@ export class WebFetchTool extends BaseTool {
 
       return webFetchFailure(
         msg,
-        outboundHint ? 'env_unavailable' : 'tool_error',
-        ErrorLevel.RETRYABLE
+        outboundHint ? 'env_unavailable' : 'tool_error'
       );
     }
   }

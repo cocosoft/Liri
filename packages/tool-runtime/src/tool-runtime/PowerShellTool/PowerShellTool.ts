@@ -11,12 +11,7 @@ import { BaseTool } from '@openliri/tool-base';
 import {
   ToolResult,
   createToolResult,
-  ErrorLevel,
-  warnErrorLevelDeprecated,
 } from '@openliri/infra/utils/toolContract/ToolResult';
-
-// §7-D5（2026-12-12）：`errorLevel` 已废弃（失败归因唯一事实源 = failureKind）；观察期后迁移
-warnErrorLevelDeprecated('tool-runtime/PowerShellTool');
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import {
   ToolParam,
@@ -644,7 +639,6 @@ export function buildPowerShellSecurityBlock(
       });
       return createFailureResult(correction.message, {
         executionTime: Date.now() - input.startTime,
-        errorLevel: ErrorLevel.RECOVERABLE,
         failureKind: 'tool_error',
         metadata: {
           reason: correction.reasonCode,
@@ -687,7 +681,6 @@ export function buildPowerShellSecurityBlock(
       };
   return createFailureResult(`${prefix}${decision.message ?? ''}`, {
     executionTime: Date.now() - input.startTime,
-    errorLevel: isAsk ? ErrorLevel.RECOVERABLE : ErrorLevel.FATAL,
     ...approvalFields,
   });
 }
@@ -860,7 +853,6 @@ export function buildSandboxWriteDeniedResult(
       (stderrTail ? `\n[stderr]\n${stderrTail}` : ''),
     {
       executionTime,
-      errorLevel: ErrorLevel.FATAL,
       // P0-2（2026-12-08）：命令已执行（退出码 0），只是写被沙箱拒绝 ⇒
       // 与"执行前拦截"（safety_blocked）区分，避免被判定为"未真正执行"。
       failureKind: 'sandbox_write_denied',
@@ -1079,7 +1071,6 @@ export class PowerShellTool extends BaseTool {
           `${workingDirCheck.accessible ? `PowerShell 工作目录不是目录: ${workingDirCheck.resolvedPath}` : workingDirCheck.reason}${workingDirCheck.suggestions?.length ? `\n建议: ${workingDirCheck.suggestions.join('; ')}` : ''}`,
           {
             executionTime: Date.now() - startTime,
-            errorLevel: ErrorLevel.RECOVERABLE,
             metadata: {
               errorCategory: 'filesystem',
               errorCode: 'WORKING_DIR_NOT_ACCESSIBLE',
@@ -1091,7 +1082,6 @@ export class PowerShellTool extends BaseTool {
       if (!command) {
         return createFailureResult('command is required', {
           executionTime: Date.now() - startTime,
-          errorLevel: ErrorLevel.RECOVERABLE,
           metadata: {
             errorCategory: 'validation',
             errorCode: 'COMMAND_REQUIRED',
@@ -1221,7 +1211,6 @@ export class PowerShellTool extends BaseTool {
       if (runResult.kind === 'refused') {
         return createFailureResult(runResult.message, {
           executionTime: Date.now() - startTime,
-          errorLevel: ErrorLevel.FATAL,
           // 2026-12-06（近期会话复查）：沙箱不可用属**环境层**阻塞（helper 未就绪），
           // 此前未带 failureKind ⇒ `classifyTurn` 计 invalid；与 ToolFailureKind 的
           // `env_unavailable` 定义（「沙箱 helper 不可用」）一致。
@@ -1343,7 +1332,6 @@ export class PowerShellTool extends BaseTool {
           `Command timed out（${timeoutConfig}ms）：请缩小命令范围（限定子目录 / 排除 node_modules）或显式调大 timeout 参数后重试`,
           {
             executionTime,
-            errorLevel: ErrorLevel.RETRYABLE,
             // 2026-12-01：执行失败必须归类（此前落 `isError=true` 但 failureKind 空）
             failureKind: 'tool_error',
             metadata: { errorCategory: 'execution', errorCode: 'TIMEOUT' },
@@ -1361,7 +1349,6 @@ export class PowerShellTool extends BaseTool {
 
       return createFailureResult(failureDetail, {
         executionTime,
-        errorLevel: ErrorLevel.RETRYABLE,
         // 2026-12-01（真机 `session_mx4j0bqj027f79a7d0`）：执行失败此前不带 failureKind
         // ⇒ 落盘归因空（INV-EC-O2）。通用执行失败归 `tool_error`；
         // 2026-12-06：沙箱**初始化**拒绝按结构化标记归 `safety_blocked`（未执行）；

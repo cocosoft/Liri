@@ -10,14 +10,9 @@
 import type { Tool } from '@openliri/infra/utils/toolContract/Tool';
 import {
   createToolResult,
-  ErrorLevel,
   ToolExecutionStatus,
-  warnErrorLevelDeprecated,
 } from '@openliri/infra/utils/toolContract/ToolResult';
 import type { ToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
-
-// §7-D5（2026-12-12）：`errorLevel` 已废弃（失败归因唯一事实源 = failureKind）；观察期后迁移
-warnErrorLevelDeprecated('tool-workspace/WriteProjectFileTool');
 import {
   failProjectTool,
   projectIdMissingMessage,
@@ -95,8 +90,8 @@ function getStores() {
  * **无法判定是否落盘成功**，最终绕道 `file_write` 写到应用输出目录（问题清单 W1）；
  * 同时也违反项目既有约定「工具失败信息必须落 `error` 字段供前端展示」。
  */
-function failResult(message: string, errorLevel: ErrorLevel): ToolResult<null> {
-  return failProjectTool(message, errorLevel);
+function failResult(message: string): ToolResult<null> {
+  return failProjectTool(message);
 }
 
 /**
@@ -141,10 +136,7 @@ function enforceSandboxBoundary(params: {
       projectId,
       path: targetRelative,
     });
-    return failResult(
-      '安全拒绝：文件路径超出项目文件夹范围',
-      ErrorLevel.RECOVERABLE
-    );
+    return failResult('安全拒绝：文件路径超出项目文件夹范围');
   };
 
   if (isolated) {
@@ -315,16 +307,12 @@ export class WriteProjectFileTool {
             // W2/Y（2026-09-25）：缺参时给出**可执行出路**。实机观测到模型在"找不到本项目"时
             // 反复探索工作区（180s 内 112 次工具调用）而非向用户索取 ⇒ 在此显式禁止该路径，
             // 并说明"生成类工具顶替"的后果（产物落全局输出目录、不登记「成果」）。
-            return failResult(
-              projectIdMissingMessage(),
-              ErrorLevel.RECOVERABLE
-            );
+            return failResult(projectIdMissingMessage());
           }
           if (!hasContent && !sourceFile) {
             span?.setStatus({ code: SpanStatusCode.OK });
             return failResult(
-              '缺少参数 content 或 source_file（内容在本地文件时必须优先使用 source_file，避免复述长内容导致 token 爆炸）',
-              ErrorLevel.RECOVERABLE
+              '缺少参数 content 或 source_file（内容在本地文件时必须优先使用 source_file，避免复述长内容导致 token 爆炸）'
             );
           }
 
@@ -333,16 +321,13 @@ export class WriteProjectFileTool {
           const project = projectStore.get(projectId);
           if (!project) {
             span?.setStatus({ code: SpanStatusCode.OK });
-            return failResult(
-              `项目 ${projectId} 不存在`,
-              ErrorLevel.RECOVERABLE
-            );
+            return failResult(`项目 ${projectId} 不存在`);
           }
 
           const sandboxPath = project.sandboxPath;
           if (!sandboxPath) {
             span?.setStatus({ code: SpanStatusCode.OK });
-            return failResult('项目未配置文件夹路径', ErrorLevel.RECOVERABLE);
+            return failResult('项目未配置文件夹路径');
           }
 
           // 方案二 2b：单段交付类文件（无目录前缀）自动落入 output/ 目录，
@@ -402,8 +387,7 @@ export class WriteProjectFileTool {
             } catch (e) {
               span?.setStatus({ code: SpanStatusCode.OK });
               return failResult(
-                `source_file 读取失败: ${src}（${e instanceof Error ? e.message : String(e)}）`,
-                ErrorLevel.RECOVERABLE
+                `source_file 读取失败: ${src}（${e instanceof Error ? e.message : String(e)}）`
               );
             }
           } else {
@@ -447,8 +431,7 @@ export class WriteProjectFileTool {
               error: e instanceof Error ? e.message : String(e),
             });
             return failResult(
-              `写入后回读失败：${targetRelative} 未在项目文件夹落地（${e instanceof Error ? e.message : String(e)}）`,
-              ErrorLevel.FATAL
+              `写入后回读失败：${targetRelative} 未在项目文件夹落地（${e instanceof Error ? e.message : String(e)}）`
             );
           }
           if (readBackBytes !== expectedBytes) {
@@ -463,8 +446,7 @@ export class WriteProjectFileTool {
               readBackBytes,
             });
             return failResult(
-              `写入后回读校验不通过：${targetRelative} 期望 ${expectedBytes} 字节，实际 ${readBackBytes} 字节（写盘未完整落地）`,
-              ErrorLevel.FATAL
+              `写入后回读校验不通过：${targetRelative} 期望 ${expectedBytes} 字节，实际 ${readBackBytes} 字节（写盘未完整落地）`
             );
           }
 
@@ -540,7 +522,7 @@ export class WriteProjectFileTool {
           });
           const msg = error instanceof Error ? error.message : '未知错误';
           logger.error('写入项目文件失败', { error: msg });
-          return failResult(`写入文件失败: ${msg}`, ErrorLevel.FATAL);
+          return failResult(`写入文件失败: ${msg}`);
         } finally {
           span?.end();
         }

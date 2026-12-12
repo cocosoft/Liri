@@ -8,10 +8,7 @@
  */
 
 import type { Tool } from '@openliri/infra/utils/toolContract/Tool';
-import {
-  createToolResult,
-  ErrorLevel,
-} from '@openliri/infra/utils/toolContract/ToolResult';
+import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
 import {
   failProjectTool,
   projectIdMissingMessage,
@@ -103,10 +100,7 @@ export class ReadProjectFileTool {
             span?.setStatus({ code: SpanStatusCode.OK });
             // W2/M1（2026-09-25）：缺参时**落 error 字段**（此前只写 newMessages ⇒ 与 O1-3 修的
             // write 侧同型：失败不可判定）+ 给出可执行出路（禁止在工作区瞎搜、禁止顶替）。
-            return failProjectTool(
-              projectIdMissingMessage(),
-              ErrorLevel.RECOVERABLE
-            );
+            return failProjectTool(projectIdMissingMessage());
           }
 
           const { projectStore } = getStores();
@@ -116,7 +110,6 @@ export class ReadProjectFileTool {
             span?.setStatus({ code: SpanStatusCode.OK });
             return failProjectTool(
               projectNotFoundMessage(projectId),
-              ErrorLevel.RECOVERABLE,
               // §8（2026-12-01）：项目不存在属事实性归因
               'not_found'
             );
@@ -130,8 +123,7 @@ export class ReadProjectFileTool {
             // `POST /v1/tools/read_project_file/execute`（项目无 sandboxPath）返回
             // `{success:true,data:null,result:null,error:null}` ⇒ 必须走统一失败构造。
             return failProjectTool(
-              `项目 ${projectId} 未配置文件夹路径，无法读取文件: ${relativePath}`,
-              ErrorLevel.RECOVERABLE
+              `项目 ${projectId} 未配置文件夹路径，无法读取文件: ${relativePath}`
             );
           }
 
@@ -180,8 +172,7 @@ export class ReadProjectFileTool {
             span?.setStatus({ code: SpanStatusCode.OK });
             // 安全拒绝**必须是失败**：此前返回 null 结果 + 无 error ⇒ 模型把"越界被拒"读成成功。
             return failProjectTool(
-              `安全拒绝：文件路径超出项目文件夹范围: ${relativePath}`,
-              ErrorLevel.RECOVERABLE
+              `安全拒绝：文件路径超出项目文件夹范围: ${relativePath}`
             );
           }
 
@@ -193,8 +184,7 @@ export class ReadProjectFileTool {
             span?.setStatus({ code: SpanStatusCode.OK });
             return failProjectTool(
               `这是一个目录，不是文件: ${relativePath}\n` +
-                '请改用 glob / list 查看目录内容，或指定目录下的具体文件后重试（不要重复对目录调用本工具）。',
-              ErrorLevel.RECOVERABLE
+                '请改用 glob / list 查看目录内容，或指定目录下的具体文件后重试（不要重复对目录调用本工具）。'
             );
           }
 

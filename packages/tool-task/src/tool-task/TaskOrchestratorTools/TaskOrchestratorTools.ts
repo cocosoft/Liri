@@ -9,13 +9,8 @@ import { Tool, ToolParam } from '@openliri/infra/utils/toolContract/Tool';
 import {
   ToolResult,
   createToolResult,
-  ErrorLevel,
   type ToolFailureKind,
-  warnErrorLevelDeprecated,
 } from '@openliri/infra/utils/toolContract/ToolResult';
-
-// §7-D5（2026-12-12）：`errorLevel` 已废弃（失败归因唯一事实源 = failureKind）；观察期后迁移
-warnErrorLevelDeprecated('tool-task/TaskOrchestratorTools');
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { taskRegistry, DisplayStatus } from '@openliri/tasks';
 import { TaskStatus } from '@openliri/tasks/types';
@@ -84,7 +79,6 @@ function taskToolFail(
   return createToolResult(null, {
     success: false,
     error: message,
-    errorLevel: ErrorLevel.RECOVERABLE,
     failureKind,
     newMessages: [{ role: 'system', content: `Error: ${message}` }],
   });

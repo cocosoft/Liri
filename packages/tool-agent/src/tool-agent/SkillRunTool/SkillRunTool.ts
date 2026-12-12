@@ -49,14 +49,7 @@ import type {
   ToolValidationResult,
   ToolFailureKind,
 } from '@openliri/infra/utils/toolContract';
-import {
-  ErrorLevel,
-  ToolExecutionStatus,
-  warnErrorLevelDeprecated,
-} from '@openliri/infra/utils/toolContract/ToolResult';
-
-// §7-D5（2026-12-12）：`errorLevel` 已废弃（失败归因唯一事实源 = failureKind）；观察期后迁移
-warnErrorLevelDeprecated('tool-agent/SkillRunTool');
+import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
 import { ToolTag } from '@openliri/infra/utils/toolContract/Tool';
 import { loadExecutableSkillPacks } from '@modules/skills';
 import type { ExecutableSkillPacksResult } from '@modules/skills';
@@ -120,15 +113,13 @@ interface ProcessOutcome {
 
 function failure(
   message: string,
-  failureKind: ToolFailureKind,
-  errorLevel: ErrorLevel = ErrorLevel.RECOVERABLE
+  failureKind: ToolFailureKind
 ): ToolResult<SkillRunResult> {
   return {
     status: ToolExecutionStatus.FAILURE,
     error: message,
     output: message,
     failureKind,
-    errorLevel,
     newMessages: [{ role: 'system', content: `Error: ${message}` }],
   };
 }
@@ -378,7 +369,6 @@ export class SkillRunTool extends BaseTool<SkillRunInput, SkillRunResult> {
           output: outcome.stdout,
           errorOutput: outcome.stderr,
           failureKind: 'tool_error',
-          errorLevel: ErrorLevel.RECOVERABLE,
           data,
           executionTime: durationMs,
           toolName: this.name,
@@ -395,7 +385,6 @@ export class SkillRunTool extends BaseTool<SkillRunInput, SkillRunResult> {
         output: outcome.stdout,
         errorOutput: outcome.stderr,
         failureKind: success ? undefined : 'tool_error',
-        errorLevel: success ? undefined : ErrorLevel.RECOVERABLE,
         data,
         executionTime: durationMs,
         toolName: this.name,

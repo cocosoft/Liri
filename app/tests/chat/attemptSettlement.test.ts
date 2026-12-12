@@ -114,6 +114,25 @@ describe('L3 · 计划的结局归因与判据同源', () => {
   });
 });
 
+describe('L3 · start/end 同点棘轮（每个 startRequest 写入点都必须能落 end）', () => {
+  it('四个真实写入点同批有 endRequest（工具轮 / TAOR / 非流式 / turn 边界）', () => {
+    for (const rel of [
+      'src/chat/orchestrator/streamMessageAttempts.ts',
+      'src/chat/streamingLlm.ts',
+      'src/chat/manager/taorContext.ts',
+      'src/chat/orchestrator/sendMessageFlow.ts',
+    ]) {
+      const src = readSrc(rel);
+      expect(count(src, 'startRequest(')).toBeGreaterThan(0);
+      // 新增 start 写入点却忘了配对 ⇒ 这里失败（而不是等真机看到"有 start 无 end"）
+      expect({ file: rel, ends: count(src, 'endRequest(') > 0 }).toEqual({
+        file: rel,
+        ends: true,
+      });
+    }
+  });
+});
+
 describe('L3 · 尝试循环出口覆盖棘轮（INV-EC-O6）', () => {
   const attempts = readSrc('src/chat/orchestrator/streamMessageAttempts.ts');
   const finalize = readSrc('src/chat/orchestrator/streamMessageFinalize.ts');

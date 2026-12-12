@@ -71,7 +71,8 @@ import { StreamingToolCallScrubber } from '@openliri/service/streaming';
 import { validatePathsInOutput } from '../services/PathGuardService';
 import { trackUsage, extractModelFromResponse } from '@modules/ai';
 import { getModelPricing } from '@openliri/infra/cost';
-import { startRequest } from '../services/requestBoundary';
+import { startRequest, endRequest } from '../services/requestBoundary';
+import { REQUEST_END_OUTCOME } from '@modules/session/types/eventPayloads';
 // G-2/B（2026-10-11）：非流式路径的日预算闸门 —— 与流式同源（单例 + 单一收口判定）。
 import { getDailyBudget } from '@modules/query/DailyBudgetManager.js';
 import {
@@ -639,8 +640,23 @@ export async function invokeLlm(
   } catch (err) {
     // T14 出口③：调用失败 ⇒ 释放本轮预扣（在途不得残留），再上抛原错误
     dailyBudget.settleFor(session.id, 0);
+    // L3（2026-12-12）：本请求以失败收口 —— 每条 start 必配一条 end（INV-EC-O6）
+    await endRequest(
+      (sid, ev) => host.appendStreamEvent(sid, ev),
+      session.id,
+      requestId,
+      { outcome: REQUEST_END_OUTCOME.error }
+    );
     throw err;
   }
+
+  // L3（2026-12-12）：本请求以成功收口（非流式同样可配对；与上方失败分支成对）
+  await endRequest(
+    (sid, ev) => host.appendStreamEvent(sid, ev),
+    session.id,
+    requestId,
+    { outcome: REQUEST_END_OUTCOME.success }
+  );
 
   // 成本 0/0 修复（2026-08-14 复检 #5）：usage 缺失/为空时跳过空记录（与
   // ReActToolLoop._reportUsage / StreamPipeline.recordUsage 对齐），避免 0/0 污染

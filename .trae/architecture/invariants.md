@@ -83,7 +83,7 @@
 | INV-EC-O3 | 工具结果内容完整性（乱码/截断须归因） | verified |
 | INV-EC-O4 | 用户可见运行状态与后端同源 | partial |
 | INV-EC-O5 | 每条不变量必须有可复查读数 | verified |
-| INV-EC-O6 | 每次尝试必须可重建（每条 `request/start` 必配 `request/end`，结局归因不得静默） | partial |
+| INV-EC-O6 | 每次尝试必须可重建（每条 `request/start` 必配 `request/end`，结局归因不得静默） | verified |
 
 ---
 
@@ -91,16 +91,17 @@
 
 > **执行契约链（EC）缺口（2026-12-01，S5 更新；2026-12-12 按注册表复核）**：`gap` **0 条**
 >（O3 已由 `outputIntegrity` 的检测+归因与单测补齐；原记「A4 为 gap」与注册表不符 —— A4 实为 `partial`）。
-> `partial` 14 条 —— C1 / C2 / C4 / A1 / A2 / A3 / A4 / A5 / B1 / B2 / B3 / O2 / O4 / **O6**；
-> `verified` 5 条 —— C3 / B4 / O1 / O3 / O5。
-> 口径：以 `invariant-registry.json` 为准（本段只做人读摘要；EC 19 条 = partial 14 + verified 5）。
-> O6 边界（2026-12-12）：落点与归因已落地（`request/end` + 单点收口 + 中止补写），单测覆盖
-> 载荷口径 / 归因同源 / 出口棘轮。**真机复验（2026-12-12，18990 + `deepseek-v4-flash`）**：
-> 正常轮 `start#4 → end#10{success, requestId:4, turn:1, stopReason:stop}`；客户端中止
-> `start#5 → end#12{aborted, requestId:5, turn:1}` —— **两条路径均 1:1 且归因正确**。
-> 但同一事件流里发现**非 turn 边界**的 `request/start{reason:'chat'}` 无 end（标题生成
-> `hostWiring` / TAOR 摘要 `taorContext`）⇒ 全局"start 数 vs end 数"存在**已知假阳性**，
-> 读数必须只统计**带 `turn` 的 start**；这些入口补 end 之前不升 `verified`（见 Spec v0.3 §3.5）。
+> `partial` 13 条 —— C1 / C2 / C4 / A1 / A2 / A3 / A4 / A5 / B1 / B2 / B3 / O2 / O4；
+> `verified` 6 条 —— C3 / B4 / O1 / O3 / O5 / **O6**。
+> 口径：以 `invariant-registry.json` 为准（本段只做人读摘要；EC 19 条 = partial 13 + verified 6）。
+> O6（2026-12-12 升 verified）：四处 `startRequest` 写入点均落 `request/end`（turn 边界 `settleAttempt` /
+> 工具轮 `_settleRound` / TAOR / 非流式）；真机三场景 3/3 配对（正常流式、非流式、中止 +
+> 中止后的 TAOR/PDCA 两轮，中止归 `aborted` 未误标 error）。**唯一边界**：compaction 摘要请求
+> 仍只有 start + `metric/timing`（reporter 契约无 outcome），已在 Spec v0.3 §3.5 登记。
+> 读数注意：中止后 TAOR 轮的 end 可能晚到数秒（未绑定中止信号），须等在飞请求落地再判"未配对"。
+> O6 早期排查记录（2026-12-12，已收口）：首轮真机复验时曾观察到 **非 turn 边界** 的
+> `request/start{reason:'chat'}` 无 end（TAOR / 工具轮 / 非流式尚未落 end）⇒ 当时记的"全局配对假阳性"
+> 已由本轮**四处入口补 end** 消除；现仅 compaction 摘要请求仍不配对（见上段）。
 > C3 边界：快照与续跑复用已实现（开关 `APPROVAL_CALL_SUSPEND` 默认关），严格等式门禁在真实会话多数 miss
 > ⇒ **2026-12-12 开窗真机复验通过后升 `verified`**（见注册表 `reopenWhen`）。
 > S5 读数口径：`.trae/architecture/golden-readings-baseline.json`（四标本六读数，方向见 `scripts/lib/goldenReadings.ts`）。

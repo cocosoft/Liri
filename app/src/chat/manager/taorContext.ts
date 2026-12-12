@@ -28,7 +28,12 @@ import type {
 import type { ToolCall, ToolResult } from '@modules/session/types/tool.js';
 import type { ToolFailureKind } from '@openliri/infra/utils/toolContract';
 // 2026-12-06（P1）：TAOR 每轮 provider 调用也要有 request 边界（与流式路径同源）
-import { startRequest, finishRequest } from '../services/requestBoundary';
+import {
+  startRequest,
+  finishRequest,
+  endRequest,
+} from '../services/requestBoundary';
+import { REQUEST_END_OUTCOME } from '@modules/session/types/eventPayloads';
 // S4（2026-10-19）：条目形状收敛到单一真源（含 `expiresAt`）
 import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInteractions';
 // 2026-10-23（`/effort` 第二步）：会话元数据 → 本轮思考配置
@@ -207,23 +212,35 @@ export function buildTAORContext(
         deps.getSessionMetadata?.(sessionId),
         await modelSupportsThinking(options?.model)
       );
-      const response = await client.sendMessage(projected.messages, {
-        ...options,
-        ...(thinking ? { thinking } : {}),
-        // BUG-C 第二轮复验（2026-10-27）：TAOR 的 `maxOutputTokens`（首轮归一值 / 翻倍重试）
-        // 此前被**静默丢弃**（只取 `opts.tools`）⇒ 工具轮仍按 provider 默认 4096 截断。
-        ...(typeof opts?.maxOutputTokens === 'number' &&
-        opts.maxOutputTokens > 0
-          ? { maxTokens: opts.maxOutputTokens }
-          : {}),
-        tools: (opts?.tools as Array<Record<string, unknown>>)?.length
-          ? (opts?.tools as unknown as ToolDefinition[])
-          : undefined,
-      });
+      const response = await client
+        .sendMessage(projected.messages, {
+          ...options,
+          ...(thinking ? { thinking } : {}),
+          // BUG-C 第二轮复验（2026-10-27）：TAOR 的 `maxOutputTokens`（首轮归一值 / 翻倍重试）
+          // 此前被**静默丢弃**（只取 `opts.tools`）⇒ 工具轮仍按 provider 默认 4096 截断。
+          ...(typeof opts?.maxOutputTokens === 'number' &&
+          opts.maxOutputTokens > 0
+            ? { maxTokens: opts.maxOutputTokens }
+            : {}),
+          tools: (opts?.tools as Array<Record<string, unknown>>)?.length
+            ? (opts?.tools as unknown as ToolDefinition[])
+            : undefined,
+        })
+        .catch(async (err: unknown) => {
+          // L3（2026-12-12）：本请求以失败收口 —— 每条 start 必配一条 end（INV-EC-O6）
+          await endRequest(appendEvent, sessionId, requestId, {
+            outcome: REQUEST_END_OUTCOME.error,
+          });
+          throw err;
+        });
       // 请求级完成事件（缺字段不写；失败不影响主流程）
       await finishRequest(appendEvent, sessionId, requestId, {
         usage: (response.usage as Record<string, unknown> | undefined) ?? null,
         durationMs: Date.now() - requestStartedAt,
+      });
+      // L3（2026-12-12）：本请求以成功收口（与上方失败分支成对）
+      await endRequest(appendEvent, sessionId, requestId, {
+        outcome: REQUEST_END_OUTCOME.success,
       });
       // 2026-11-09：TAOR **工具轮**（每轮一次 provider 调用）此前**完全不记账** ⇒ 日预算 /
       // 成本台账只覆盖首轮响应，长程任务可用任意轮次绕过日限额（也是 `dailyBudget:usd_skip`

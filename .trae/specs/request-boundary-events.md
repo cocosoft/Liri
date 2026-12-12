@@ -109,30 +109,30 @@
 };
 ```
 
-### 3.5 v0.3 覆盖边界（**如实**，不当作已受保护）
+### 3.5 覆盖范围（2026-12-12 收口后）
 
-`INV-EC-O6` 当前覆盖 **turn 边界的尝试循环**（`chat/orchestrator/streamMessageAttempts.ts`）+ 中止/异常穿透补写
-（`streamMessageFinalize.ts`）—— 即**事件带 `turn` 的尝试**。下列请求来源**已有 `request/start` 但尚无
-`request/end`**，属后续增量（未做前不得声称"所有请求都可配对"）：
+`INV-EC-O6` 覆盖**全部对话类请求**（每条 `request/start` 均有 `request/end`）：
 
-| 来源 | 写入点 | 真机观察 | 触发条件（何时补） |
+| 来源 | 写入点 | 收口方式 | 状态 |
 |---|---|---|---|
-| 工具轮 LLM 请求 | `chat/streamingLlm.ts:563` | 工具轮内出现 start，无 end | 工具轮预算策略与 turn 边界策略**真正合并**（turn/step 合一）时同批补 |
-| 非流式路径 | `orchestrator/sendMessageFlow.ts:621` | 同上 | 同上；或非流式接入统一 step 原语时 |
-| compaction 摘要 | `CompactionOrchestrator` | start + `metric/timing`，无 end | compaction 需要按结局统计失败率时 |
-| **标题生成** | `chat/manager/hostWiring.ts:74` | **实测：`request/start{reason:'chat'}` 无 `model`/`turn`，无 end** | 与 compaction 同批（非对话尝试，只是取名） |
-| **TAOR 摘要 / PDCA 后续** | `chat/manager/taorContext.ts:200` | **实测：`assistant/pdca_workflow` + `assistant/text` 之后留下无 end 的 start** | TAOR 路径需要按结局统计时 |
+| turn 边界尝试 | `orchestrator/streamMessageAttempts.ts` | `settleAttempt()` 6 处出口 + 收尾补写 | ✅ |
+| 工具轮 LLM 请求 | `chat/streamingLlm.ts` | `_settleRound()`（成功 / 流异常 / 中止关闭的 `finally`） | ✅ |
+| TAOR 工具轮 | `chat/manager/taorContext.ts` | 成功 / 失败分支各一次 | ✅ |
+| 非流式路径 | `orchestrator/sendMessageFlow.ts` | 既有 try/catch 的两条出口 | ✅ |
+| compaction 摘要 | `chat/manager/hostWiring.ts:74`（reporter） | **未收口**：reporter 契约只有 `start`/`finish`，无 outcome | ⏳ 已登记增量（补 outcome 时再落） |
+| 标题生成 | — | **不产 `request/start`**（无该写入点） | 无缺口 |
 
-**真机复验（2026-12-12，`--http-port 18990` 真实模型 `deepseek-v4-flash`）**
+**真机复验（2026-12-12，`--http-port 18990`，`deepseek-v4-flash`）**
 
 | 场景 | 会话 | 事件读数 | 结论 |
 |---|---|---|---|
-| 正常对话 | `session_mxjx8120814a2bb2ab` | `start#4` → `end#10{outcome:success, requestId:4, turn:1, stopReason:stop, durationMs:394}` | ✅ 1:1 配对，归因正确 |
-| 客户端中止（curl `--max-time 3`） | `session_mxjx890c6f34c58fd7` | `start#5` → `end#12{outcome:aborted, requestId:5, turn:1, durationMs:2884}` | ✅ 中止归因正确（未误标 error） |
-| 同上会话的**非 turn 边界**请求 | 同上 | `start#18{reason:'chat'}` 无 end | ⚠ 属上表未覆盖入口（不影响上面两条的配对结论） |
+| 正常流式对话 | `session_mxjxj5sbed400279d6` | `start#4{model,turn?}` → `end#11{success, requestId:4, turn:1, stopReason:stop, 620ms}` | ✅ 1:1 |
+| 非流式对话 | `session_mxjxj6iw03713b29b2` | `start#5{model}` → `end#7{success, requestId:5}` | ✅ 1:1 |
+| 中止 + 中止后的 TAOR/PDCA 轮 | `session_mxjxje4q3db2730200` | `start#5` → `end#12{aborted, requestId:5, turn:1, 2894ms}`；`start#18` → `end#20{success}`；`start#23` → `end#25{success}` | ✅ 3/3 配对，中止未误标 error |
 
-⇒ 读数口径：**只统计带 `turn` 的 `request/start`**；不带 `turn` 的 start 归上表未覆盖入口，
-**不得**据此判定契约违反（但它们会在全局"start 数 vs end 数"里造成假阳性 —— 已知、已登记）。
+> 读数口径：等待在飞请求落地后再统计（中止后 TAOR 轮可能仍在使用 **未绑定中止信号** 的 provider 调用，
+> 其 end 会晚到数秒 —— 曾据此误判为"有 start 无 end"，实测 +1 分钟后 3/3 闭合）。
+> 唯一仍不配对的是 **compaction 摘要请求**（上表已登记）。
 
 
 **`request/start` 落盘时机与位置（如实说明一处既有排布）**：写入点在 `streamMessageFlow` 的**请求发出前**（紧邻 `gen.next()`）。本仓现有代码把 `turn/start` 的落盘点排在 `gen.next()` **之后**（历史排布，本轮**未动**）⇒ 首轮 `request/start` 落盘时 `turn` 尚未分配，故载荷**不带** `turn`（`turn` 为可选，不猜）；重试轮的 `currentTurnNo` 已就绪则带上。

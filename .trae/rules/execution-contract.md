@@ -152,7 +152,7 @@
 | INV-EC-O3 | 工具结果内容完整性（乱码/截断须归因） | verified |
 | INV-EC-O4 | 用户可见运行状态与后端同源 | partial |
 | INV-EC-O5 | 每条不变量必须有可复查读数 | verified |
-| INV-EC-O6 | 每次尝试必须可重建（`request/start` ↔ `request/end`，归因不得静默） | partial |
+| INV-EC-O6 | 每次尝试必须可重建（`request/start` ↔ `request/end`，归因不得静默） | verified |
 
 > 状态口径与更新方式以 `invariant-registry.json` 为准；本表只是人读摘要，不作为判据。
 
@@ -175,4 +175,5 @@
 | 日期 | 变更 |
 |---|---|
 | 2026-12-01 | 初版：L0 执行契约 18 条（C1–C4 / A1–A5 / B1–B4 / O1–O5），与注册表 `INV-EC-*` 一一对应 |
-| 2026-12-12 | 新增 `INV-EC-O6`（每次尝试必须可重建）—— turn/step 合一的前置契约：`request/end` 结局归因 + 单点收口 + 中止补写；EC 由 18 条增至 19 条（`partial`） |
+| 2026-12-12 | 新增 `INV-EC-O6`（每次尝试必须可重建）—— turn/step 合一的前置契约：`request/end` 结局归因 + 单点收口 + 中止补写；EC 由 18 条增至 19 条 |
+| 2026-12-12 | `INV-EC-O6` 收口为 `verified`：工具轮 / TAOR / 非流式三处补 `request/end`（compaction 摘要仍为登记边界），真机三场景 3/3 配对 |

@@ -462,6 +462,15 @@ seq 生效待**新会话**复测。
 `pending-mismatch` 2）；`turn/end` 带 `suspendedAtCallSeq` 3 条。与基线估算一致：严格等式门禁下
 真实会话几乎必 miss，支撑判据③「hit 如实记录、不设阈值」。
 
+**L5 后读数口径变更（2026-12-12，`61622a4ee`）**：L5 起挂起轮**不写 `turn/end`**（`INV-EC-C3`
+字面口径），归属键改由 `session/suspension{phase:'suspended'}` 承担 ⇒ 本项读数工具
+（`scripts/measure-approval-suspension.ts`）已改为**双口径**：审批回合 = `turn/end{awaiting_approval}`
+∪ `suspension{suspended}`（按 turn 去重），挂起点同样双轨（`turn/end.suspendedAtCallSeq` ∪
+`suspension.suspendedAtCallSeq`）。否则 L5 之后的 `awaiting` 恒为 0，判据①/③ 结构性采不到样。
+全量重读（223 份事件日志）：回合 931 / awaiting **286**（30.7%）· 带挂起点 95 · 快照
+`saved` 4 / `hit` 0 / `miss` 24 · 命中上界 15/286（5.2%）。⇒「开关**关**零行为」仍成立（`hit/miss`
+只来自 L5 前开关开窗口的历史数据），判据③ 按新口径续记。
+
 ---
 
 ## 3. 观测点 O1–O5（触发条件可操作化的**使能步**）

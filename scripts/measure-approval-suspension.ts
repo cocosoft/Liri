@@ -4,8 +4,12 @@
  * 数据源：`$LIRI_DATA_DIR/sessions/**\/events.jsonl`（排除 `.trash`）——**只读**、零副作用。
  *
  * 口径（CS02：一律取持久化枚举，不做文案匹配）：
- *  - 审批回合 = `turn/end.data.terminationReason === 'awaiting_approval'`
- *  - 挂起点字段 = `turn/end.data.suspendedAtCallSeq`（3b 起；与开关无关）
+ *  - 审批回合（**双口径**）：L5 前 = `turn/end.data.terminationReason === 'awaiting_approval'`；
+ *    L5（2026-12-12，`INV-EC-C3`）后挂起轮**不写 `turn/end`**，归属键改由
+ *    `session/suspension.data.phase === 'suspended'` 承担 ⇒ 两条口径按 turn 去重合并，
+ *    跨版本数据用同一把尺子（否则 L5 之后的 awaiting 恒为 0、判据①无从取样）。
+ *  - 挂起点字段 = `turn/end.data.suspendedAtCallSeq`（3b 起；与开关无关）或
+ *    `session/suspension.data.suspendedAtCallSeq`（L5 后挂起轮只落这一处），按 turn 去重
  *  - 快照生命周期 = `session/suspension.data.phase ∈ {saved,hit,miss}`；hit 比例 = hit / (hit + miss)
  *  - 审批密集会话 = 该会话 `awaiting` 回合数 ≥ `--dense`（默认 3）
  *
@@ -110,6 +114,8 @@ interface MiniEvent {
   phase?: string;
   missReason?: string;
   hasSuspendSeq?: boolean;
+  /** L5 后挂起点只落在 `session/suspension` 上（挂起轮无 `turn/end`） */
+  suspendedAtCallSeq?: number;
 }
 
 function collectEventLogs(dir: string): string[] {
@@ -215,10 +221,33 @@ async function collectMiniEvents(file: string): Promise<MiniEvent[]> {
           typeof data['missReason'] === 'string'
             ? data['missReason']
             : undefined,
+        suspendedAtCallSeq:
+          typeof data['suspendedAtCallSeq'] === 'number'
+            ? data['suspendedAtCallSeq']
+            : undefined,
       });
     }
   }
   return out;
+}
+
+/**
+ * 审批回合（**双口径**，按 turn 去重）：
+ *  - L5 前：`turn/end{terminationReason:'awaiting_approval'}`
+ *  - L5 后：挂起轮不写 `turn/end`，由 `session/suspension{phase:'suspended'}` 承担
+ *
+ * 同一条挂起若两种事件都在（L5 前的 `saved` + `turn/end`、或过渡期数据），Set 去重后只算一轮。
+ */
+function collectAwaitingTurns(events: MiniEvent[]): number[] {
+  const turns = new Set<number>();
+  for (const e of events) {
+    if (e.kind === 'turn-end' && e.reason === 'awaiting_approval') {
+      turns.add(e.turnNo);
+    } else if (e.kind === 'suspension' && e.phase === 'suspended') {
+      turns.add(e.turnNo);
+    }
+  }
+  return [...turns].sort((a, b) => a - b);
 }
 
 /** 估算「严格等式**可能**成立」的 awaiting 回合（命中上界，不冒充真实命中） */
@@ -230,9 +259,7 @@ function estimateHits(events: MiniEvent[], stat: SessionStat): void {
     }
   }
 
-  const awaitingTurns = events
-    .filter((e) => e.kind === 'turn-end' && e.reason === 'awaiting_approval')
-    .map((e) => e.turnNo);
+  const awaitingTurns = collectAwaitingTurns(events);
 
   for (const turnNo of awaitingTurns) {
     const turnEvents = events.filter((e) => e.turnNo === turnNo);
@@ -282,22 +309,27 @@ function computeStat(events: MiniEvent[], sessionId: string): SessionStat {
     estimateHit: 0,
     estimateMiss: { sameRoundTool: 0, writeHint: 0, priorHistory: 0 },
   };
+  // 审批回合与挂起点都走双口径（L5 前 turn/end、L5 后 session/suspension），按 turn 去重
+  const awaitingTurns = collectAwaitingTurns(events);
+  const suspendSeqTurns = new Set<number>();
   for (const e of events) {
     if (e.kind === 'turn-end') {
       stat.turns += 1;
-      if (e.reason === 'awaiting_approval') stat.awaiting += 1;
-      if (e.hasSuspendSeq) stat.withSuspendSeq += 1;
+      if (e.hasSuspendSeq) suspendSeqTurns.add(e.turnNo);
     } else if (e.kind === 'suspension') {
       // L5（2026-12-12）：挂起轮不再写 turn/end，快照可观测字段并入 `suspended` 事件
       //（`saved` 仅见于历史日志）⇒ 两者同计为"写入过快照的挂起"。
       if (e.phase === 'saved' || e.phase === 'suspended') stat.saved += 1;
       else if (e.phase === 'hit') stat.hit += 1;
       else if (e.phase === 'miss') stat.miss += 1;
+      if (e.suspendedAtCallSeq !== undefined) suspendSeqTurns.add(e.turnNo);
     } else if (e.kind === 'result' && e.pending === true) {
       stat.pendingResults += 1;
     }
     stat.lastTime = Math.max(stat.lastTime, e.time);
   }
+  stat.awaiting = awaitingTurns.length;
+  stat.withSuspendSeq = suspendSeqTurns.size;
   estimateHits(events, stat);
   return stat;
 }

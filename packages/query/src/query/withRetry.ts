@@ -1,10 +1,11 @@
 /**
  * 查询层重试工具（指数退避 + 529 过载 + 瞬态错误分类）。
  *
- * @deprecated 核心重试功能已迁移至 @modules/utils/withRetry；新代码优先使用
- *   `@modules/utils/withRetry` 的 `withRetry` / `withRetryAsync`。
- *   本模块保留仅供 `query/QueryEngine.ts` 消费（`withRetry` / `categorizeAPIError` /
- *   `DEFAULT_RETRY_CONFIG` / `RetryConfig`）。
+ * @deprecated 核心重试功能已迁移至 @openliri/infra/utils/withRetry；新代码优先使用
+ *   `@openliri/infra/utils/withRetry` 的 `withRetry` / `withRetryAsync`。
+ *   本模块仅保留查询层退避实现（`withRetry` / `RetryConfig` / `DEFAULT_RETRY_CONFIG`），
+ *   仅供 `query/QueryEngine.ts` 消费；`categorizeAPIError` / `RetryableErrorType` /
+ *   `APIErrorClassification` 以 `@openliri/infra/utils/withRetry` 为唯一事实源（本文件 re-export）。
  *
  *   ⚠️ B 类复核（2026-10-07）：原模块的扩展导出（`withRetryGenerator` /
  *   `withRetryEnhanced` / `withRetryWithTimeout` / `createExponentialBackoffStrategy` /
@@ -13,6 +14,8 @@
  *   `MAX_529_RETRIES` 等）经全仓 grep **零消费者** ⇒ 已删除；内部常量与助手收紧为模块私有。
  */
 
+import { categorizeAPIError } from '@openliri/infra/utils/withRetry';
+
 const MAX_RETRY_DELAY_MS = 60000;
 const JITTER_FACTOR = 0.1;
 /** 默认最大重试次数 */
@@ -20,28 +23,12 @@ const MAX_RETRIES_DEFAULT = 10;
 /** 基础退避延迟（毫秒） */
 const BASE_DELAY_MS = 500;
 
-/**
- * 可重试错误类型枚举
- */
-export enum RetryableErrorType {
-  RATE_LIMIT = 'rate_limit',
-  OVERLOADED = 'overloaded',
-  CONNECTION_ERROR = 'connection_error',
-  TIMEOUT = 'timeout',
-  INTERNAL_SERVER_ERROR = 'internal_server_error',
-  SERVICE_UNAVAILABLE = 'service_unavailable',
-  STALE_CONNECTION = 'stale_connection',
-  UNKNOWN = 'unknown',
-}
-
-/**
- * API错误分类
- */
-export interface APIErrorClassification {
-  type: RetryableErrorType;
-  retryable: boolean;
-  retryAfterMs?: number;
-}
+// 分类语义唯一事实源在 infra（query 侧仅转出，不再保留实现）
+export {
+  categorizeAPIError,
+  RetryableErrorType,
+} from '@openliri/infra/utils/withRetry';
+export type { APIErrorClassification } from '@openliri/infra/utils/withRetry';
 
 /**
  * 重试配置
@@ -72,105 +59,6 @@ export const DEFAULT_RETRY_CONFIG: RetryConfig = {
   maxDelayMs: MAX_RETRY_DELAY_MS,
   jitterFactor: JITTER_FACTOR,
 };
-
-/**
- * 分类API错误
- * @param error 错误对象
- * @returns 错误分类结果
- */
-export function categorizeAPIError(error: unknown): APIErrorClassification {
-  const err = error as Record<string, unknown>;
-  const msg = String(err.message || '').toLowerCase();
-  const statusCode = err.status || err.statusCode;
-
-  // 速率限制
-  if (
-    statusCode === 429 ||
-    msg.includes('rate_limit') ||
-    msg.includes('rate limit')
-  ) {
-    const retryAfter =
-      err.retryAfterMs ||
-      (err.headers as Record<string, unknown>)?.['retry-after'];
-    return {
-      type: RetryableErrorType.RATE_LIMIT,
-      retryable: true,
-      retryAfterMs: retryAfter
-        ? parseInt(String(retryAfter)) * 1000
-        : undefined,
-    };
-  }
-
-  // 服务过载
-  if (statusCode === 529 || msg.includes('overloaded')) {
-    return {
-      type: RetryableErrorType.OVERLOADED,
-      retryable: true,
-      retryAfterMs: 5000,
-    };
-  }
-
-  // 过期连接（ECONNRESET/EPIPE）
-  if (msg.includes('econnreset') || msg.includes('epipe')) {
-    return {
-      type: RetryableErrorType.STALE_CONNECTION,
-      retryable: true,
-      retryAfterMs: BASE_DELAY_MS,
-    };
-  }
-
-  // 其他连接错误
-  if (
-    msg.includes('econnrefused') ||
-    msg.includes('enotfound') ||
-    msg.includes('connection') ||
-    msg.includes('network')
-  ) {
-    return {
-      type: RetryableErrorType.CONNECTION_ERROR,
-      retryable: true,
-    };
-  }
-
-  // 超时
-  if (msg.includes('timeout') || msg.includes('timed out')) {
-    return {
-      type: RetryableErrorType.TIMEOUT,
-      retryable: true,
-    };
-  }
-
-  // 服务器内部错误
-  if (statusCode === 500) {
-    return {
-      type: RetryableErrorType.INTERNAL_SERVER_ERROR,
-      retryable: true,
-      retryAfterMs: 2000,
-    };
-  }
-
-  // 服务不可用
-  if (statusCode === 503) {
-    return {
-      type: RetryableErrorType.SERVICE_UNAVAILABLE,
-      retryable: true,
-      retryAfterMs: 3000,
-    };
-  }
-
-  // 客户端错误（4xx，除429外）不可重试
-  if (statusCode && Number(statusCode) >= 400 && Number(statusCode) < 500) {
-    return {
-      type: RetryableErrorType.UNKNOWN,
-      retryable: false,
-    };
-  }
-
-  return {
-    type: RetryableErrorType.UNKNOWN,
-    retryable: false,
-  };
-}
 
 /**
  * 计算退避延迟

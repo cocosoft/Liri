@@ -8,16 +8,20 @@
  * 或把已收敛的纯转发循环写回来），不是某条分支的行为；与
  * `tests/chat/loopPersistFunnel.test.ts` / `tests/chat/loopSuspensionPrimitive.test.ts` 同一手法。
  *
- * **可达口径**（原文「while 降到 2 个」按实测订正，见方案 S3 段）：
- *   - 结构循环 = **2** 个：turn 边界（`streamMessageFlow` 的尝试/重试循环）+ step
- *     （`ReActLoop.run` 的轮次骨架）；
+ * **可达口径**（原文「while 降到 2 个」按实测订正，见方案 S3 段；P3 后按"层"计）：
+ *   - 结构循环所属 **层** = **1**（step）：L3 P3（2026-12-12）把「尝试/重试循环」从 turn 边界
+ *     下移进 step 原语（`attempt/stepAttempt.ts`）⇒ 结构循环只剩 step 层持有：尝试/重试
+ *     （`stepAttempt` 的 `while (true)`）+ 轮次骨架（`ReActLoop.run` 的 `while (true)`）；
+ *     turn 边界（`streamMessageAttempts.ts`）**零手写循环**，只 `yield*` 委托 step 原语；
  *   - 其余 `while` 必须是**领域小循环**，逐条登记在下方名单里并说明为什么不可合并
  *     （心跳竞速 / chunk 处理 / 带副作用的逐事件转发）。
  *
  * 判据：
- *   1. `ReActLoop.run()` 内 `while (true)` = 1（step），且两处 generator 消费走 `yield*` 委托；
- *   2. turn 边界（尝试/重试循环）唯一：S4 外移后在 `streamMessageAttempts.ts` 内（`while (` = 2：
- *      尝试循环 + chunk 处理）；`streamMessageFlow.ts` 自身**零手写循环**，只 `yield*` 委托；
+ *   1. `ReActLoop.run()` 内 `while (true)` = 1（rounds，step 层），且两处 generator 消费走 `yield*` 委托；
+ *   2. turn 边界**零手写循环**：S4 外移后 `streamMessageFlow.ts` = 0；L3 P3 下移后
+ *      `streamMessageAttempts.ts` 也为 0（只剩 `yield*` 委托 + 结果整形）；
+ *      尝试/重试循环全仓唯一 1 个，在 `chat/attempt/stepAttempt.ts`（step 原语；同文件的
+ *      `while (!result.done)` 是 chunk 泵，属领域小循环，与 `streamingLlm` 的泵同口径）；
  *   3. `streamingLlm.ts` 内 `while (` = 1（chunk 处理）；
  *   4. 等待原语集中在 `chunkIdleWait.ts`（首块 / chunk 间两个），该文件不含手写 `while (`；
  *      两个等待原语用 `for (;;)` 实现，**已登记**（2026-12-12 自检补口：只数 `while (` 会漏）；
@@ -51,6 +55,8 @@ const streamFlow = codeLines(
 const streamAttempts = codeLines(
   join(APP_SRC, 'chat/orchestrator/streamMessageAttempts.ts')
 );
+// L3 P3（2026-12-12）：尝试/重试循环下移进 step 原语（turn 边界不再持有它）
+const stepAttempt = codeLines(join(APP_SRC, 'chat/attempt/stepAttempt.ts'));
 // S4 片 A（2026-12-12）：chunk 泵的逐帧处理外移 ⇒ 泵内**不得**再长出结构循环
 const chunkPump = codeLines(
   join(APP_SRC, 'chat/orchestrator/streamMessageChunkPump.ts')
@@ -72,20 +78,26 @@ describe('循环内核分层（S3 棘轮）', () => {
     expect(count(reactLoop, 'yield* actIter')).toBe(1);
   });
 
-  it('turn 边界唯一：尝试循环 + chunk 处理都在 streamMessageAttempts', () => {
+  it('turn 边界零手写循环：尝试循环下移 step 原语，flow 只委托', () => {
     // S4（2026-12-11）：turn 边界的尝试/重试循环整段外移 ⇒ flow 自身零手写循环
     expect(count(streamFlow, 'while (')).toBe(0);
-    expect(count(streamAttempts, 'while (')).toBe(2);
-    expect(count(streamAttempts, 'while (true)')).toBe(1);
-    // S4 片 A（2026-12-12）：泵体逐帧处理外移后仍不拥有循环（循环留在 attempts）
+    // L3 P3（2026-12-12）：「这次尝试怎么重试」归 step 原语 ⇒ 此处也不再有循环
+    expect(count(streamAttempts, 'while (')).toBe(0);
+    expect(count(streamAttempts, 'yield* runStepAttempt(')).toBe(1);
+    // S4 片 A（2026-12-12）：泵体逐帧处理外移后仍不拥有循环
     expect(count(chunkPump, 'while (')).toBe(0);
     expect(count(chunkPump, 'for (;;)')).toBe(0);
   });
 
+  it('尝试/重试循环全仓唯一：在 step 原语（stepAttempt），泵循环仅 1 个', () => {
+    // P3 前 turn 边界同时持有「尝试循环 + chunk 泵」（while ( = 2）；
+    // P3 后两者随尝试体下移 ⇒ 结构循环只由 step 层持有（本文件 + ReActLoop 轮次骨架）。
+    expect(count(stepAttempt, 'while (true)')).toBe(1);
+    expect(count(stepAttempt, 'while (')).toBe(2);
+    expect(count(stepAttempt, 'yield* awaitFirstChunkWithHeartbeat(')).toBe(1);
+  });
+
   it('首块等待与工具轮都是委托（不恢复为内联手写循环）', () => {
-    expect(count(streamAttempts, 'yield* awaitFirstChunkWithHeartbeat(')).toBe(
-      1
-    );
     // L3（2026-12-12）：外层只做**一次**委托；`Tracked` 包装仅补 `threw` 标记（不拥有循环）
     expect(count(streamFlow, 'yield* runStreamAttemptsTracked(')).toBe(1);
     expect(count(streamAttempts, 'yield* runStreamAttempts(')).toBe(1);
@@ -116,6 +128,8 @@ describe('循环内核分层（S3 棘轮）', () => {
     expect(count(reactLoop, 'for (;;)')).toBe(0);
     expect(count(streamFlow, 'for (;;)')).toBe(0);
     expect(count(streamAttempts, 'for (;;)')).toBe(0);
+    // L3 P3（2026-12-12）：尝试循环下移后同样不得换写成 `for (;;)`
+    expect(count(stepAttempt, 'for (;;)')).toBe(0);
     expect(count(streamingLlm, 'for (;;)')).toBe(0);
     const pool = codeLines(join(APP_SRC, 'chat/toolParallelExecution.ts'));
     expect(count(pool, 'for (;;)')).toBe(0);

@@ -369,6 +369,7 @@ export class PlanTool extends BaseTool<
           message: validation.message || 'Validation failed',
         },
         {
+          failureKind: 'tool_error',
           success: false,
           error: validation.message,
         }
@@ -412,6 +413,7 @@ export class PlanTool extends BaseTool<
         case 'get': {
           const plan = this.plans.get(input.plan_id!);
           if (!plan) {
+            // @tool-failure-exempt PlanToolOutput 是 data 载荷；ToolResult 信封由 createToolResult 组装
             result = {
               success: false,
               message: `Plan not found: ${input.plan_id!}`,
@@ -429,6 +431,7 @@ export class PlanTool extends BaseTool<
         case 'update': {
           const plan = this.plans.get(input.plan_id!);
           if (!plan) {
+            // @tool-failure-exempt PlanToolOutput 是 data 载荷；ToolResult 信封由 createToolResult 组装
             result = {
               success: false,
               message: `Plan not found: ${input.plan_id!}`,
@@ -454,6 +457,7 @@ export class PlanTool extends BaseTool<
 
         case 'delete': {
           if (!this.plans.has(input.plan_id!)) {
+            // @tool-failure-exempt PlanToolOutput 是 data 载荷；ToolResult 信封由 createToolResult 组装
             result = {
               success: false,
               message: `Plan not found: ${input.plan_id!}`,
@@ -474,6 +478,7 @@ export class PlanTool extends BaseTool<
         }
 
         default:
+          // @tool-failure-exempt PlanToolOutput 是 data 载荷；ToolResult 信封由 createToolResult 组装
           result = {
             success: false,
             message: `Unknown action: ${input.action}`,
@@ -491,6 +496,7 @@ export class PlanTool extends BaseTool<
           message: `Plan operation failed: ${(error as Error).message}`,
         },
         {
+          failureKind: 'tool_error',
           success: false,
           error: `Plan operation failed: ${(error as Error).message}`,
         }
@@ -508,6 +514,7 @@ export class PlanTool extends BaseTool<
   ): Promise<PlanToolOutput> {
     const plan = this.plans.get(input.plan_id!);
     if (!plan) {
+      // @tool-failure-exempt PlanToolOutput 是 data 载荷（_executePlan 的返回被 execute 再包一层）
       return {
         success: false,
         message: `Plan not found: ${input.plan_id!}`,
@@ -623,6 +630,7 @@ export class PlanTool extends BaseTool<
       if (!auth.allowed) {
         if (auth.kind === 'ask') {
           return createToolResult(null, {
+            failureKind: 'tool_error',
             success: false,
             error: `工具 ${tool.name} 需要人工审批：${auth.reason ?? '等待批准'}`,
             // F28（2026-11-22）：机器可读拦截码
@@ -630,6 +638,7 @@ export class PlanTool extends BaseTool<
           });
         }
         return createToolResult(null, {
+          failureKind: 'tool_error',
           success: false,
           error: `工具 ${tool.name} 被权限拒绝：${auth.reason ?? '不在允许范围内'}`,
           metadata: { reason: 'permission_denied' },
@@ -681,12 +690,14 @@ export class PlanTool extends BaseTool<
       if (!auth.allowed) {
         if (auth.kind === 'ask') {
           return createToolResult(null, {
+            failureKind: 'tool_error',
             success: false,
             error: `命令需要人工审批：${auth.reason ?? '等待批准'}`,
             metadata: { reason: 'permission_ask' },
           });
         }
         return createToolResult(null, {
+          failureKind: 'tool_error',
           success: false,
           error: `命令被权限拒绝：${auth.reason ?? '不在允许范围内'}`,
           metadata: { reason: 'permission_denied' },

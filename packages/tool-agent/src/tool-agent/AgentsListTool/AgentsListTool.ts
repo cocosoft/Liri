@@ -190,6 +190,7 @@ export class AgentsListTool extends BaseTool {
     if (!agentTool) {
       logger.warn('agents_list 不可用：AgentTool 真身未就绪');
       return {
+        failureKind: 'tool_error',
         success: false,
         error:
           'agents_list 暂不可用：Agent 控制面（AgentTool）未注册或尚未加载。请稍后重试。',
@@ -219,7 +220,11 @@ export class AgentsListTool extends BaseTool {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       logger.error('agents_list 执行异常', { error: message });
-      return { success: false, error: `Failed to list agents: ${message}` };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: `Failed to list agents: ${message}`,
+      };
     }
   }
 }

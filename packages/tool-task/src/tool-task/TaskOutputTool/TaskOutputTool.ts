@@ -273,6 +273,7 @@ export class TaskOutputTool extends BaseTool<
           task: null,
         },
         {
+          failureKind: 'tool_error',
           success: false,
           error: validation.message || 'Validation failed',
         }
@@ -292,6 +293,7 @@ export class TaskOutputTool extends BaseTool<
             task: null,
           },
           {
+            failureKind: 'tool_error',
             success: false,
             error: `No task found with ID: ${task_id}`,
           }
@@ -334,7 +336,11 @@ export class TaskOutputTool extends BaseTool<
             retrieval_status: 'timeout' as const,
             task: null,
           },
-          { success: false, error: `Task ${task_id} not found after wait` }
+          {
+            success: false,
+            failureKind: 'tool_error',
+            error: `Task ${task_id} not found after wait`,
+          }
         );
       }
 
@@ -363,6 +369,7 @@ export class TaskOutputTool extends BaseTool<
           task: null,
         },
         {
+          failureKind: 'tool_error',
           success: false,
           error: `Failed to get task output: ${error instanceof Error ? error.message : String(error)}`,
         }

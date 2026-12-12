@@ -445,6 +445,7 @@ export class FileReadTool extends BaseTool {
         const msg =
           'page/pageRange 仅支持 PDF；文本文件请改用 offset/limit 按行读取';
         return createToolResult(msg, {
+          failureKind: 'tool_error',
           success: false,
           error: msg,
           newMessages: [{ role: 'system', content: msg }],
@@ -597,6 +598,7 @@ export class FileReadTool extends BaseTool {
           const msg =
             '当前文件不支持按页读取（page/pageRange 仅支持 PDF）；请改用 offset/limit';
           return createToolResult(msg, {
+            failureKind: 'tool_error',
             success: false,
             error: msg,
             newMessages: [{ role: 'system', content: msg }],
@@ -605,6 +607,7 @@ export class FileReadTool extends BaseTool {
         const selection = resolvePdfPageRange(pages.length, page, pageRange);
         if ('error' in selection) {
           return createToolResult(selection.error, {
+            failureKind: 'tool_error',
             success: false,
             error: selection.error,
             newMessages: [{ role: 'system', content: selection.error }],
@@ -686,6 +689,7 @@ export class FileReadTool extends BaseTool {
       });
       const msg = error instanceof Error ? error.message : String(error);
       return createToolResult(msg, {
+        failureKind: 'tool_error',
         success: false,
         error: msg,
         output: `自动转换失败: ${msg}`,

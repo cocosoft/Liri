@@ -99,6 +99,7 @@ export class AudioPlayTool extends BaseTool {
 
     if (!Array.isArray(audios) || audios.length === 0) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'audios 参数必须是非空数组',
       };
@@ -157,6 +158,7 @@ export class AudioPlayTool extends BaseTool {
 
     if (displayAudios.length === 0) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: '没有有效的音频可播放（文件不存在或路径无效）',
       };

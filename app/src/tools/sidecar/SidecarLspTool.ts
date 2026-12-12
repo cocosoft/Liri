@@ -261,6 +261,7 @@ export class SidecarLspTool implements Tool {
       const supervisor = await this.provideSupervisor();
       if (!supervisor) {
         return {
+          failureKind: 'tool_error',
           success: false,
           error:
             'LSP 侧车不可用（未启动/握手失败）；已 fail-closed，不回落内置实现。',
@@ -297,6 +298,7 @@ export class SidecarLspTool implements Tool {
             typeof params.language === 'string' ? params.language : undefined
           );
       return {
+        failureKind: 'tool_error',
         success: false,
         error: canceled
           ? `LSP 工具调用已取消：${message}`

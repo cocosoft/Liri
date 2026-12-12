@@ -99,6 +99,7 @@ export class VideoDisplayTool extends BaseTool {
 
     if (!Array.isArray(videos) || videos.length === 0) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'videos 参数必须是非空数组',
       };
@@ -157,6 +158,7 @@ export class VideoDisplayTool extends BaseTool {
 
     if (displayVideos.length === 0) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: '没有有效的视频可显示（文件不存在或路径无效）',
       };

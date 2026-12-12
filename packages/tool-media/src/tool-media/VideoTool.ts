@@ -148,6 +148,7 @@ export class VideoTool extends BaseTool {
 
       if (!params.inputPath) {
         return {
+          failureKind: 'tool_error',
           success: false,
           error: 'inputPath is required',
         };
@@ -155,6 +156,7 @@ export class VideoTool extends BaseTool {
 
       if (!fs.existsSync(params.inputPath)) {
         return {
+          failureKind: 'tool_error',
           success: false,
           error: `Input file not found: ${params.inputPath}`,
         };
@@ -173,12 +175,14 @@ export class VideoTool extends BaseTool {
           return this.handleInfo(params);
         default:
           return {
+            failureKind: 'tool_error',
             success: false,
             error: `Unknown action: ${params.action}. Supported: trim, compress, extract-audio, convert, info`,
           };
       }
     } catch (error) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `Video operation failed: ${error instanceof Error ? error.message : String(error)}`,
       };
@@ -191,6 +195,7 @@ export class VideoTool extends BaseTool {
   private async handleTrim(params: VideoEditInput): Promise<ToolResult> {
     if (params.startTime === undefined && params.duration === undefined) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error:
           'At least one of startTime or duration is required for trim action',
@@ -210,6 +215,7 @@ export class VideoTool extends BaseTool {
 
     if (!result.success) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `Trim failed: ${result.stderr.substring(0, 500)}`,
       };
@@ -255,6 +261,7 @@ export class VideoTool extends BaseTool {
 
     if (!success) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'Compression failed',
       };
@@ -296,6 +303,7 @@ export class VideoTool extends BaseTool {
 
     if (!success) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'Audio extraction failed',
       };
@@ -325,6 +333,7 @@ export class VideoTool extends BaseTool {
   private async handleConvert(params: VideoEditInput): Promise<ToolResult> {
     if (!params.format) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'Target format is required for convert action',
       };
@@ -341,6 +350,7 @@ export class VideoTool extends BaseTool {
     const probing = await ffmpegWrapper.probe(params.inputPath);
     if (!probing) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'Failed to probe input video',
       };
@@ -351,6 +361,7 @@ export class VideoTool extends BaseTool {
 
     if (!result.success) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `Convert failed: ${result.stderr.substring(0, 500)}`,
       };
@@ -383,6 +394,7 @@ export class VideoTool extends BaseTool {
 
     if (!info) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'Failed to get video info',
       };

@@ -489,6 +489,7 @@ export class FileWriteTool extends BaseTool {
               `无法读取隔离工作区内的目标文件，已拒绝追加（避免覆盖既有内容）: ${isolated.isolatedPath}` +
               `（${e instanceof Error ? e.message : String(e)}）`;
             return createToolResult(msg, {
+              failureKind: 'tool_error',
               success: false,
               error: msg,
               newMessages: [{ role: 'system', content: msg }],

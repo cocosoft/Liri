@@ -108,6 +108,7 @@ export class SessionsYieldTool extends BaseTool {
     if (!sessionId) {
       // 无会话上下文即无法建立等待登记：显式失败，不再返回"成功但无副作用"
       return {
+        failureKind: 'tool_error',
         success: false,
         error:
           'sessions_yield requires a session context (context.sessionId is missing)',

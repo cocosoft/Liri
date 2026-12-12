@@ -14,11 +14,15 @@ import {
   createToolResult,
   ErrorLevel,
   ToolExecutionStatus,
+  warnErrorLevelDeprecated,
 } from '@openliri/infra/utils/toolContract/ToolResult';
 import type {
   ToolFailureKind,
   ToolResult,
 } from '@openliri/infra/utils/toolContract/ToolResult';
+
+// §7-D5（2026-12-12）：`errorLevel` 已废弃（失败归因唯一事实源 = failureKind）；观察期后迁移
+warnErrorLevelDeprecated('tool-workspace/projectToolGuidance');
 
 const GUIDANCE =
   '若当前会话未绑定项目：请直接**向用户询问项目**（或请用户到项目页发起会话）；' +

@@ -474,6 +474,7 @@ export class BrowserTool extends BaseTool<BrowserToolInput, BrowserToolOutput> {
     const entries = Object.entries(input.form_data ?? {});
     if (entries.length === 0) {
       return {
+        failureKind: 'tool_error',
         success: false,
         action: 'fill_form',
         error: 'fill_form 需要 form_data（{选择器: 值}）或改用 click',

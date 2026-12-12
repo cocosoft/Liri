@@ -265,7 +265,8 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
           textLength: typeof input.text === 'string' ? input.text.length : 0,
         },
       },
-      async () => {
+      // 返回类型显式标注：让各分支的 `failureKind` 字面量保持窄类型（否则并集被拓宽成 string）
+      async (): Promise<ToolResult> => {
         try {
           const { action, text, voice, language, speed, filename } =
             input as unknown as TTSInput;
@@ -274,6 +275,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
           if (!action || !validActions.includes(action)) {
             logger.warn('TTSTool · 无效操作', { action });
             return {
+              failureKind: 'tool_error',
               success: false,
               error: `action must be one of: ${validActions.join(', ')}`,
             };
@@ -299,6 +301,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
               if (!text || typeof text !== 'string') {
                 logger.warn('TTSTool · 缺少文本内容');
                 return {
+                  failureKind: 'tool_error',
                   success: false,
                   error: 'text is required and must be a string',
                 };
@@ -309,6 +312,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
               if (!validVoiceIds.includes(selectedVoice)) {
                 logger.warn('TTSTool · 无效语音', { selectedVoice });
                 return {
+                  failureKind: 'tool_error',
                   success: false,
                   error: `Invalid voice "${selectedVoice}". Use list-voices to see available voices.`,
                 };
@@ -320,6 +324,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
               if (spd < 0.5 || spd > 2.0) {
                 logger.warn('TTSTool · 语速超出范围', { speed: spd });
                 return {
+                  failureKind: 'tool_error',
                   success: false,
                   error: 'speed must be between 0.5 and 2.0',
                 };
@@ -328,6 +333,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
               if (this.isSynthesizing) {
                 logger.warn('TTSTool · 正在合成中，拒绝并发请求');
                 return {
+                  failureKind: 'tool_error',
                   success: false,
                   error: 'A TTS synthesis is already in progress. Please wait.',
                 };
@@ -340,6 +346,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                 if (!filename) {
                   logger.warn('TTSTool · 缺少文件名');
                   return {
+                    failureKind: 'tool_error',
                     success: false,
                     error: 'filename is required for save action',
                   };
@@ -367,6 +374,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
 
                   if (!audioBuffer) {
                     return {
+                      failureKind: 'tool_error',
                       success: false,
                       error: 'TTS synthesis returned no audio data',
                     };
@@ -396,6 +404,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                     context: { filename: safeFilename, voice: selectedVoice },
                   });
                   return {
+                    failureKind: 'tool_error',
                     success: false,
                     error: `TTS save failed: ${errorMsg}`,
                   };
@@ -442,6 +451,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                   },
                 });
                 return {
+                  failureKind: 'tool_error',
                   success: false,
                   error: `TTS synthesis failed: ${errorMsg}`,
                 };
@@ -451,7 +461,11 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
             }
 
             default:
-              return { success: false, error: `Unhandled action: ${action}` };
+              return {
+                success: false,
+                failureKind: 'tool_error',
+                error: `Unhandled action: ${action}`,
+              };
           }
         } catch (error) {
           const errorMsg =
@@ -461,6 +475,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
             action: 'execute',
           });
           return {
+            failureKind: 'tool_error',
             success: false,
             error: `TTS tool failed: ${errorMsg}`,
           };

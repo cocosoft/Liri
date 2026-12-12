@@ -906,6 +906,7 @@ export class ImageGenerateTool extends BaseTool {
             extraCostBreakdown.push(...extra.costBreakdown);
             if (!extra.result.success) {
               return {
+                failureKind: 'tool_error',
                 success: false,
                 error: String(extra.result.error ?? ''),
                 items: [],
@@ -1177,6 +1178,7 @@ export class ImageGenerateTool extends BaseTool {
             extraDurationMs += extra.durationMs ?? 0;
             if (!extra.success) {
               return {
+                failureKind: 'tool_error',
                 success: false,
                 error: String(extra.error ?? ''),
                 items: [],

@@ -143,6 +143,7 @@ export class BriefTool extends BaseTool<BriefToolInput> {
       };
     } catch (error) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: (error as Error).message,
       };

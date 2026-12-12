@@ -202,12 +202,14 @@ export class ClipboardTool extends BaseTool {
           return await this.handleWrite(params);
         default:
           return {
+            failureKind: 'tool_error',
             success: false,
             error: `Unknown action: ${action}. Supported: read, write`,
           };
       }
     } catch (error) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `Clipboard operation failed: ${error instanceof Error ? error.message : String(error)}`,
       };
@@ -245,6 +247,7 @@ export class ClipboardTool extends BaseTool {
   private async handleWrite(params: ClipboardInput): Promise<ToolResult> {
     if (!params.content) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'Content is required for write action',
       };

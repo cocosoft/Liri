@@ -171,6 +171,7 @@ export class FileConvertTool extends BaseTool {
 
       if (!fs.existsSync(filePath)) {
         return createToolResult('', {
+          failureKind: 'tool_error',
           success: false,
           error: `文件不存在: ${filePath}`,
           output: `文件不存在: ${filePath}`,
@@ -282,6 +283,7 @@ export class FileConvertTool extends BaseTool {
       const msg = error instanceof Error ? error.message : String(error);
 
       return createToolResult(msg, {
+        failureKind: 'tool_error',
         success: false,
         error: msg,
         output: msg,

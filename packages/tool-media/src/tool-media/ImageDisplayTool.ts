@@ -118,6 +118,7 @@ export class ImageDisplayTool extends BaseTool {
 
     if (!Array.isArray(images) || images.length === 0) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'images 参数必须是非空数组',
       };
@@ -180,6 +181,7 @@ export class ImageDisplayTool extends BaseTool {
 
     if (displayImages.length === 0) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: '没有有效的图片可显示（文件不存在或路径无效）',
       };

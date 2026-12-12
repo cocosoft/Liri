@@ -551,7 +551,11 @@ export class ImageAnalysisTool extends BaseTool {
 
       if (!params.inputPath) {
         logger.warn('ImageAnalysisTool · 缺少 inputPath');
-        return { success: false, error: 'inputPath is required' };
+        return {
+          success: false,
+          failureKind: 'tool_error',
+          error: 'inputPath is required',
+        };
       }
 
       // URL 下载：如果 inputPath 是 URL，先下载到本地缓存
@@ -580,6 +584,7 @@ export class ImageAnalysisTool extends BaseTool {
             error: errMsg,
           });
           return {
+            failureKind: 'tool_error',
             success: false,
             error: `图片下载失败：${errMsg}`,
           };
@@ -591,6 +596,7 @@ export class ImageAnalysisTool extends BaseTool {
           inputPath: params.inputPath,
         });
         return {
+          failureKind: 'tool_error',
           success: false,
           error: `Input file not found: ${params.inputPath}`,
         };
@@ -601,7 +607,11 @@ export class ImageAnalysisTool extends BaseTool {
         logger.warn('ImageAnalysisTool · 输入不是文件', {
           inputPath: params.inputPath,
         });
-        return { success: false, error: `Not a file: ${params.inputPath}` };
+        return {
+          success: false,
+          failureKind: 'tool_error',
+          error: `Not a file: ${params.inputPath}`,
+        };
       }
 
       // 安全检查
@@ -620,6 +630,7 @@ export class ImageAnalysisTool extends BaseTool {
           warnings: sanitizeResult.warnings,
         });
         return {
+          failureKind: 'tool_error',
           success: false,
           error: `Image failed security check: ${sanitizeResult.warnings.join(', ')}`,
         };
@@ -690,6 +701,7 @@ export class ImageAnalysisTool extends BaseTool {
               action: params.action,
             });
             result = {
+              failureKind: 'tool_error',
               success: false,
               error: `Unknown action: ${params.action}`,
             };
@@ -722,7 +734,11 @@ export class ImageAnalysisTool extends BaseTool {
         action: (input as ImageAnalysisInput)?.action ?? 'unknown',
       });
       const errorMsg = error instanceof Error ? error.message : String(error);
-      return { success: false, error: `Image analysis failed: ${errorMsg}` };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: `Image analysis failed: ${errorMsg}`,
+      };
     }
   }
 
@@ -750,6 +766,7 @@ export class ImageAnalysisTool extends BaseTool {
 
       if (!response) {
         return {
+          failureKind: 'tool_error',
           success: false,
           error:
             'L2 OCR is unavailable. Python worker circuit is open. Try L3 vision analysis instead.',
@@ -831,6 +848,7 @@ export class ImageAnalysisTool extends BaseTool {
 
       if (!response) {
         return {
+          failureKind: 'tool_error',
           success: false,
           error:
             'L2 object detection is unavailable. Python worker circuit is open.',
@@ -899,6 +917,7 @@ export class ImageAnalysisTool extends BaseTool {
         requestParams.text = params.prompt;
       } else {
         return {
+          failureKind: 'tool_error',
           success: false,
           error:
             'Requires labels, comparePath, or prompt for similarity analysis',
@@ -913,6 +932,7 @@ export class ImageAnalysisTool extends BaseTool {
 
       if (!response) {
         return {
+          failureKind: 'tool_error',
           success: false,
           error:
             'L2 similarity analysis is unavailable. Python worker circuit is open.',
@@ -1038,6 +1058,7 @@ export class ImageAnalysisTool extends BaseTool {
     const content = this.analyzeContent(metadata);
     if (!metadata.width || !metadata.height) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'Cannot analyze content: unable to determine image dimensions',
       };
@@ -1060,12 +1081,14 @@ export class ImageAnalysisTool extends BaseTool {
   private handleCompare(params: ImageAnalysisInput): ToolResult {
     if (!params.comparePath) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'comparePath is required for compare action',
       };
     }
     if (!fs.existsSync(params.comparePath)) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `Compare file not found: ${params.comparePath}`,
       };
@@ -1191,7 +1214,7 @@ export class ImageAnalysisTool extends BaseTool {
       params.prompt || '请详细描述这张图片的内容。'
     );
     if (!result.success) {
-      return { success: false, error: result.error };
+      return { success: false, failureKind: 'tool_error', error: result.error };
     }
     // B2（2026-12-06，INV-EC-O2）：空描述**不得**当成功 —— 真机 vision 通道曾两次返回空，
     // 模型只拿到 "success" 却无内容，只能盲猜图片质量（与「失败如实」同源）。
@@ -1252,6 +1275,7 @@ export class ImageAnalysisTool extends BaseTool {
 
       if (!modelUuid) {
         const taskLabel = taskType === 'ocr' ? 'OCR/识图' : '视觉识别';
+        // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
         return {
           success: false,
           description: '',
@@ -1265,6 +1289,7 @@ export class ImageAnalysisTool extends BaseTool {
       // 但本工具此前只按 UUID 查 ⇒ 存 modelId 时运行期报「在数据库中不存在」，配置"可保存但不可用"。
       const record = await getAiModelCatalogPort().getModelRecord(modelUuid);
       if (!record) {
+        // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
         return {
           success: false,
           description: '',
@@ -1276,6 +1301,7 @@ export class ImageAnalysisTool extends BaseTool {
       // DB 中的 providerId 是原始 UUID，Registry 中的 key 是 "db:${uuid}" 格式
       const providerId = record.providerId;
       if (!providerId) {
+        // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
         return {
           success: false,
           description: '',
@@ -1289,6 +1315,7 @@ export class ImageAnalysisTool extends BaseTool {
           `db:${providerId}`;
         provider = getAiRuntimePort().providerRegistry.get(registryId);
       } catch (err) {
+        // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
         return {
           success: false,
           description: '',
@@ -1301,6 +1328,7 @@ export class ImageAnalysisTool extends BaseTool {
         module: 'tools:imageAnalysis',
         action: 'UUID链路查找失败',
       });
+      // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
       return {
         success: false,
         description: '',
@@ -1311,6 +1339,7 @@ export class ImageAnalysisTool extends BaseTool {
     }
 
     if (!provider?.analyzeImage) {
+      // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
       return {
         success: false,
         description: '',

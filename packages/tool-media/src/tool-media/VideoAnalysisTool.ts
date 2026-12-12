@@ -165,6 +165,7 @@ export class VideoAnalysisTool extends BaseTool {
     const validationError = this.validateVideo(videoPath);
     if (validationError) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: validationError,
         data: null,
@@ -177,6 +178,7 @@ export class VideoAnalysisTool extends BaseTool {
       frames = await this.extractKeyFrames(videoPath, maxFrames);
     } catch (err) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: `帧提取失败: ${(err as Error).message}`,
         data: null,
@@ -185,6 +187,7 @@ export class VideoAnalysisTool extends BaseTool {
 
     if (frames.length === 0) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: '未能从视频中提取到关键帧',
         data: null,

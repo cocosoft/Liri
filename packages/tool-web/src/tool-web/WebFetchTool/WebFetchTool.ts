@@ -25,7 +25,11 @@ import {
   createToolResult,
   ErrorLevel,
   ToolExecutionStatus,
+  warnErrorLevelDeprecated,
 } from '@openliri/infra/utils/toolContract/ToolResult';
+
+// §7-D5（2026-12-12）：`errorLevel` 已废弃（失败归因唯一事实源 = failureKind）；观察期后迁移
+warnErrorLevelDeprecated('tool-web/WebFetchTool');
 import { buildUserAgent } from '@openliri/infra/constants';
 import {
   resolveDownloadsDir,

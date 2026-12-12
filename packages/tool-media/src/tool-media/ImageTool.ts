@@ -279,7 +279,11 @@ export class ImageTool extends BaseTool {
 
       if (!params.inputPath) {
         logger.warn('ImageTool · 缺少 inputPath');
-        return { success: false, error: 'inputPath is required' };
+        return {
+          success: false,
+          failureKind: 'tool_error',
+          error: 'inputPath is required',
+        };
       }
 
       if (!fs.existsSync(params.inputPath)) {
@@ -287,6 +291,7 @@ export class ImageTool extends BaseTool {
           inputPath: params.inputPath,
         });
         return {
+          failureKind: 'tool_error',
           success: false,
           error: `Input file not found: ${params.inputPath}`,
         };
@@ -315,6 +320,7 @@ export class ImageTool extends BaseTool {
           warnings: sanitizeResult.warnings,
         });
         return {
+          failureKind: 'tool_error',
           success: false,
           error: `Image failed security check: ${sanitizeResult.warnings.join(', ')}`,
         };
@@ -347,7 +353,11 @@ export class ImageTool extends BaseTool {
         case 'batch':
           return await this.handleBatch(params);
         default:
-          return { success: false, error: `Unknown action: ${params.action}` };
+          return {
+            success: false,
+            failureKind: 'tool_error',
+            error: `Unknown action: ${params.action}`,
+          };
       }
     } catch (error) {
       await handleError(error, {
@@ -355,7 +365,11 @@ export class ImageTool extends BaseTool {
         action: (input as ImageEditInput)?.action ?? 'unknown',
       });
       const errorMsg = error instanceof Error ? error.message : String(error);
-      return { success: false, error: `Image operation failed: ${errorMsg}` };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: `Image operation failed: ${errorMsg}`,
+      };
     }
   }
 
@@ -364,6 +378,7 @@ export class ImageTool extends BaseTool {
   private async handleResize(params: ImageEditInput): Promise<ToolResult> {
     if (!params.width && !params.height) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'At least one of width or height is required for resize action',
       };
@@ -377,13 +392,18 @@ export class ImageTool extends BaseTool {
       quality: params.quality,
     });
     if (!result.success)
-      return { success: false, error: result.error || 'Resize failed' };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: result.error || 'Resize failed',
+      };
     return this.outputToResult('resize', params.inputPath, result);
   }
 
   private async handleConvert(params: ImageEditInput): Promise<ToolResult> {
     if (!params.format)
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'Target format is required for convert action',
       };
@@ -397,7 +417,11 @@ export class ImageTool extends BaseTool {
       params.format
     );
     if (!result.success)
-      return { success: false, error: result.error || 'Convert failed' };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: result.error || 'Convert failed',
+      };
     return this.outputToResult('convert', params.inputPath, result, {
       format: params.format,
     });
@@ -434,6 +458,7 @@ export class ImageTool extends BaseTool {
     });
     if (!result.success)
       return {
+        failureKind: 'tool_error',
         success: false,
         error: result.error || 'Grayscale conversion failed',
       };
@@ -445,6 +470,7 @@ export class ImageTool extends BaseTool {
     const y = params.cropY ?? 0;
     if (!params.width || !params.height) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'width and height are required for crop action',
       };
@@ -459,7 +485,11 @@ export class ImageTool extends BaseTool {
       height: params.height,
     });
     if (!result.success)
-      return { success: false, error: result.error || 'Crop failed' };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: result.error || 'Crop failed',
+      };
     return this.outputToResult('crop', params.inputPath, result);
   }
 
@@ -474,7 +504,11 @@ export class ImageTool extends BaseTool {
       degrees
     );
     if (!result.success)
-      return { success: false, error: result.error || 'Rotate failed' };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: result.error || 'Rotate failed',
+      };
     return this.outputToResult('rotate', params.inputPath, result);
   }
 
@@ -489,13 +523,18 @@ export class ImageTool extends BaseTool {
       direction
     );
     if (!result.success)
-      return { success: false, error: result.error || 'Flip failed' };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: result.error || 'Flip failed',
+      };
     return this.outputToResult('flip', params.inputPath, result);
   }
 
   private async handleWatermark(params: ImageEditInput): Promise<ToolResult> {
     if (!params.watermarkText) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'watermarkText is required for watermark action',
       };
@@ -516,7 +555,11 @@ export class ImageTool extends BaseTool {
       }
     );
     if (!result.success)
-      return { success: false, error: result.error || 'Watermark failed' };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: result.error || 'Watermark failed',
+      };
     return this.outputToResult('watermark', params.inputPath, result);
   }
 
@@ -528,6 +571,7 @@ export class ImageTool extends BaseTool {
       !params.gamma
     ) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error:
           'At least one of brightness, contrast, saturation, or gamma is required',
@@ -543,7 +587,11 @@ export class ImageTool extends BaseTool {
       gamma: params.gamma,
     });
     if (!result.success)
-      return { success: false, error: result.error || 'Adjust failed' };
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: result.error || 'Adjust failed',
+      };
     return this.outputToResult('adjust', params.inputPath, result);
   }
 
@@ -554,6 +602,7 @@ export class ImageTool extends BaseTool {
     const operations = params.operations ?? [];
     if (operations.length === 0) {
       return {
+        failureKind: 'tool_error',
         success: false,
         error: 'operations array is required for batch action',
       };
@@ -581,7 +630,7 @@ export class ImageTool extends BaseTool {
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           errors.push(`[${op.action}] ${msg}`);
-          return { success: false, error: msg };
+          return { success: false, failureKind: 'tool_error', error: msg };
         }
       });
 

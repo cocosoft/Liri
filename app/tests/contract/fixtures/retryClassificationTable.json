@@ -1,0 +1,190 @@
+{
+  "_note": "本表为表征快照，用于发现分类器漂移；分歧属已裁定，不代表缺陷。",
+  "applicability": {
+    "categorizeAPIError": "读 status 与 message；唯一能识别 HTTP 状态类错误的分类器（LLM 请求侧）",
+    "classifyOutboundError": "读 code 与 name；HTTP 状态类 fixture 无 code ⇒ 归入 unknown（保留可重试）",
+    "classifyRouterError": "读 code 与 name；仅遥测分类，无重试语义（retryable 记 null 表示不适用）"
+  },
+  "rows": [
+    {
+      "classifier": "categorizeAPIError",
+      "input": "AppError(category=network)",
+      "kind": "connection_error",
+      "retryable": true
+    },
+    {
+      "classifier": "classifyOutboundError",
+      "input": "AppError(category=network)",
+      "kind": "unknown",
+      "retryable": true
+    },
+    {
+      "classifier": "classifyRouterError",
+      "input": "AppError(category=network)",
+      "kind": "unknown",
+      "retryable": null
+    },
+    {
+      "classifier": "categorizeAPIError",
+      "input": "code=ECONNREFUSED",
+      "kind": "connection_error",
+      "retryable": true
+    },
+    {
+      "classifier": "classifyOutboundError",
+      "input": "code=ECONNREFUSED",
+      "kind": "pre_send",
+      "retryable": true
+    },
+    {
+      "classifier": "classifyRouterError",
+      "input": "code=ECONNREFUSED",
+      "kind": "network",
+      "retryable": null
+    },
+    {
+      "classifier": "categorizeAPIError",
+      "input": "code=ECONNRESET",
+      "kind": "stale_connection",
+      "retryable": true
+    },
+    {
+      "classifier": "classifyOutboundError",
+      "input": "code=ECONNRESET",
+      "kind": "ambiguous",
+      "retryable": false
+    },
+    {
+      "classifier": "classifyRouterError",
+      "input": "code=ECONNRESET",
+      "kind": "network",
+      "retryable": null
+    },
+    {
+      "classifier": "categorizeAPIError",
+      "input": "code=EPIPE",
+      "kind": "stale_connection",
+      "retryable": true
+    },
+    {
+      "classifier": "classifyOutboundError",
+      "input": "code=EPIPE",
+      "kind": "ambiguous",
+      "retryable": false
+    },
+    {
+      "classifier": "classifyRouterError",
+      "input": "code=EPIPE",
+      "kind": "network",
+      "retryable": null
+    },
+    {
+      "classifier": "categorizeAPIError",
+      "input": "code=ETIMEDOUT",
+      "kind": "timeout",
+      "retryable": true
+    },
+    {
+      "classifier": "classifyOutboundError",
+      "input": "code=ETIMEDOUT",
+      "kind": "ambiguous",
+      "retryable": false
+    },
+    {
+      "classifier": "classifyRouterError",
+      "input": "code=ETIMEDOUT",
+      "kind": "timeout",
+      "retryable": null
+    },
+    {
+      "classifier": "categorizeAPIError",
+      "input": "name=AbortError",
+      "kind": "unknown",
+      "retryable": false
+    },
+    {
+      "classifier": "classifyOutboundError",
+      "input": "name=AbortError",
+      "kind": "ambiguous",
+      "retryable": false
+    },
+    {
+      "classifier": "classifyRouterError",
+      "input": "name=AbortError",
+      "kind": "aborted",
+      "retryable": null
+    },
+    {
+      "classifier": "categorizeAPIError",
+      "input": "status=429",
+      "kind": "rate_limit",
+      "retryable": true
+    },
+    {
+      "classifier": "classifyOutboundError",
+      "input": "status=429",
+      "kind": "unknown",
+      "retryable": true
+    },
+    {
+      "classifier": "classifyRouterError",
+      "input": "status=429",
+      "kind": "unknown",
+      "retryable": null
+    },
+    {
+      "classifier": "categorizeAPIError",
+      "input": "status=500",
+      "kind": "internal_server_error",
+      "retryable": true
+    },
+    {
+      "classifier": "classifyOutboundError",
+      "input": "status=500",
+      "kind": "unknown",
+      "retryable": true
+    },
+    {
+      "classifier": "classifyRouterError",
+      "input": "status=500",
+      "kind": "unknown",
+      "retryable": null
+    },
+    {
+      "classifier": "categorizeAPIError",
+      "input": "status=503",
+      "kind": "service_unavailable",
+      "retryable": true
+    },
+    {
+      "classifier": "classifyOutboundError",
+      "input": "status=503",
+      "kind": "unknown",
+      "retryable": true
+    },
+    {
+      "classifier": "classifyRouterError",
+      "input": "status=503",
+      "kind": "unknown",
+      "retryable": null
+    },
+    {
+      "classifier": "categorizeAPIError",
+      "input": "status=529",
+      "kind": "overloaded",
+      "retryable": true
+    },
+    {
+      "classifier": "classifyOutboundError",
+      "input": "status=529",
+      "kind": "unknown",
+      "retryable": true
+    },
+    {
+      "classifier": "classifyRouterError",
+      "input": "status=529",
+      "kind": "unknown",
+      "retryable": null
+    }
+  ]
+}

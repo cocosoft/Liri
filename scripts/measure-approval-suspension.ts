@@ -288,7 +288,9 @@ function computeStat(events: MiniEvent[], sessionId: string): SessionStat {
       if (e.reason === 'awaiting_approval') stat.awaiting += 1;
       if (e.hasSuspendSeq) stat.withSuspendSeq += 1;
     } else if (e.kind === 'suspension') {
-      if (e.phase === 'saved') stat.saved += 1;
+      // L5（2026-12-12）：挂起轮不再写 turn/end，快照可观测字段并入 `suspended` 事件
+      //（`saved` 仅见于历史日志）⇒ 两者同计为"写入过快照的挂起"。
+      if (e.phase === 'saved' || e.phase === 'suspended') stat.saved += 1;
       else if (e.phase === 'hit') stat.hit += 1;
       else if (e.phase === 'miss') stat.miss += 1;
     } else if (e.kind === 'result' && e.pending === true) {

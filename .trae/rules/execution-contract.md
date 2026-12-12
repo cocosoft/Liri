@@ -49,7 +49,7 @@
 |---|---|---|---|
 | **INV-EC-C1** | 同一会话同一时刻只有一个活动执行者；新输入必须显式归类为 `steer` / `queue` / `abort`，**不得隐式中止在飞工具** | 会话执行所有权（服务端运行态为准） | 出现 `aborted` 工具结果却无同轮中断意图 |
 | **INV-EC-C2** | 每个中断有唯一归因（user / system / preempt / approval / budget / environment），**用户可见文案由归因派生** | 终止原因判定 + 文案映射（穷尽 switch） | 归因缺失或文案与归因不符 |
-| **INV-EC-C3** | 审批是**调用级挂起**，不是回合级终止：批准后从同一 `callSeq` 续跑，不重建回合上下文 | 会话挂起/续跑注册表 | 批准后出现新 `turn/start` 重建上下文 |
+| **INV-EC-C3** | 审批是**调用级挂起**，不是回合级终止：**挂起轮不写 `turn/end`**（回合跨挂起保持未闭合），批准后从同一 `callSeq`、**同一 `turn`** 续跑（不写新 `turn/start`），真正跑完才写唯一一条 `turn/end` | 会话挂起/续跑注册表 + `session/suspension{phase}` | 挂起后出现 `turn/end`；或批准后出现新 `turn/start` 重建回合 |
 | **INV-EC-C4** | 生命周期迁移只能走状态机；非法迁移 fail-fast，禁止「兜底补写 `turn/end{canceled}`」掩盖 | 会话状态机迁移表 | 出现迁移表之外的 from→to |
 
 ### EC-2 准入（Admission）
@@ -135,7 +135,7 @@
 |---|---|---|
 | INV-EC-C1 | 新输入必须显式归类，不得隐式中止在飞工具 | partial |
 | INV-EC-C2 | 中断归因唯一，文案由归因派生 | partial |
-| INV-EC-C3 | 审批为调用级挂起，批准后同一 callSeq 续跑 | partial |
+| INV-EC-C3 | 审批为调用级挂起，挂起轮不写 turn/end，批准后同一 turn/callSeq 续跑 | partial |
 | INV-EC-C4 | 生命周期迁移只走状态机，非法迁移 fail-fast | partial |
 | INV-EC-A1 | 可执行性单一判定点，预检与执行同源 | partial |
 | INV-EC-A2 | 批准即等价于可执行，注定被拦不发卡 | partial |

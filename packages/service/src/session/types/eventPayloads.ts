@@ -910,8 +910,16 @@ export interface LiriEventMap {
    * 的 sections 快照承担）。`expired`（TTL/LRU 淘汰）当前只有 logger，未落本事件。
    */
   'session/suspension': {
-    /** 生命周期阶段：写入快照 / 续跑命中 / 续跑未命中 */
-    phase: 'saved' | 'hit' | 'miss';
+    /**
+     * 生命周期阶段：
+     * - `suspended`（L5，2026-12-12）：**挂起标记本身** —— 本回合在等用户操作，
+     *   因此**不写** `turn/end`（真·跨挂起回合）；回放据此把该轮判为"挂起中"而非"已结束"；
+     * - `resumed`：续跑开始（同一 `turn` 继续执行，不新开 `turn/start`）；
+     * - `saved` / `hit` / `miss`：输入快照的生命周期审计（历史口径，保留兼容）。
+     */
+    phase: 'suspended' | 'resumed' | 'saved' | 'hit' | 'miss';
+    /** 挂起 / 续跑所属回合号（跨挂起回合的**唯一归属键**；`saved`/`hit`/`miss` 可省略） */
+    turn?: number;
     /** 挂起点：审批调用的 `assistant/tool_call` 事件 seq（0/缺失 = 未知） */
     suspendedAtCallSeq?: number;
     /** 模型可见输入的条数（saved/hit）；miss 时省略 */

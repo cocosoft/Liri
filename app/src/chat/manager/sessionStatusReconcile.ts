@@ -85,7 +85,9 @@ export function createTurnOpenProbe(
 ): (sessionId: string) => Promise<boolean> {
   return async (sessionId: string) => {
     const tail = await readTurnTail(getOrCreateEventLog, sessionId);
-    return tail.open;
+    // L5（2026-12-12）：挂起中的轮（等用户审批）**故意未闭合** ⇒ 不算"在飞"。
+    // 否则重启后会把"待审批"会话按崩溃中断标成 paused/error（与 `fileTurnOpenProbe` 同口径）。
+    return tail.open && !tail.suspended;
   };
 }
 
@@ -164,9 +166,13 @@ export async function reconcileInterruptedSessionStatuses(deps: {
     // 旧会话从未被 turn 包裹（无 turn 事件）⇒ 与探针同判"不算被中断"，直接收回 active。
     const tailReason = tail.terminationReason ?? tail.finishReason;
     const next = interrupted
-      ? tail.hasTurn
-        ? resolveReconciledStatus(tailReason)
-        : SessionStatus.ACTIVE
+      ? // L5（2026-12-12）：尾部轮**挂起中**（等用户审批）⇒ 如实收回 `requires_action`，
+        // 而不是保留崩溃徽标（挂起轮不写 turn/end，按"未闭合"会永远 kept）。
+        tail.open && tail.suspended
+        ? SessionStatus.REQUIRES_ACTION
+        : tail.hasTurn
+          ? resolveReconciledStatus(tailReason)
+          : SessionStatus.ACTIVE
       : // active：只清痕迹、不改状态；仅正常成功收尾（或无 turn 事件）可清，
         // 失败/可续/等待审批保持原样（否则会掩盖真实待办）。
         tail.hasTurn &&

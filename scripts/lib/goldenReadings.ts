@@ -10,7 +10,10 @@
  *  - **不判业务好坏**：只回答「契约读数相对基线有没有退化」，模型答得好不好由 eval 负责。
  *
  * 读数口径（与方案 §4.2 一一对应）：
- *  1. `awaitingApprovalTurns`   —— `turn/end.terminationReason = awaiting_approval` 的轮数。
+ *  1. `awaitingApprovalTurns`   —— 等待审批的轮数。双口径（L5 起）：历史日志的
+ *                                  `turn/end.terminationReason = awaiting_approval` +
+ *                                  新日志的 `session/suspension{phase:'suspended'}`（挂起轮
+ *                                  不再写 `turn/end`，见 INV-EC-C3 / L5）。
  *  2. `safetyInterception`      —— `tool/result.failureKind ∈ {safety_blocked, permission_denied}` / 结果数。
  *  3. `compactionApplied`       —— `context/compaction.phase = done`（即"压缩已 applied"）/ 压缩事件数。
  *  4. `abortedAttribution`      —— `turn/end.terminationReason = aborted` 中，同轮存在可辨识中断意图
@@ -175,6 +178,16 @@ export function normalizeEvents(raws: readonly RawEvent[]): GoldenEvent[] {
         const sus = asNum(d.suspendedAtCallSeq);
         if (sus !== undefined) ev.sus = sus;
         if (d.synthetic === true) ev.syn = 1;
+        break;
+      }
+      case 'session/suspension': {
+        // L5（2026-12-12）：挂起轮不写 turn/end ⇒ 审批等待的读数改由本事件承担
+        const ph = asStr(d.phase);
+        if (ph !== undefined) ev.ph = ph;
+        const turn = asNum(d.turn);
+        if (turn !== undefined) ev.turn = turn;
+        const sus = asNum(d.suspendedAtCallSeq);
+        if (sus !== undefined) ev.sus = sus;
         break;
       }
       case 'assistant/tool_call': {
@@ -374,6 +387,10 @@ export function computeReadings(
         if (abortIntentOf(turnEvents) !== null) attributedTurns += 1;
       }
     }
+
+    // L5（2026-12-12）：挂起轮不写 `turn/end` ⇒ 「等待审批」的同一事实由本事件表达。
+    // 与上面的历史口径**互斥**（新日志只有本事件，旧日志只有 turn/end），不会双计。
+    if (ev.t === 'session/suspension' && ev.ph === 'suspended') awaiting += 1;
   }
 
   return {

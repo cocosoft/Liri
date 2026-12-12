@@ -81,6 +81,9 @@ export function createFileTurnOpenProbe(
       );
       logs.set(sessionId, log);
     }
-    return (await readTurnTailFromLog(log)).open;
+    const tail = await readTurnTailFromLog(log);
+    // L5（2026-12-12）：挂起中的轮**故意未闭合**（等用户审批），不属于"崩溃时正在跑"
+    // ⇒ 不参与崩溃恢复（否则会话会被误标 paused/error，把"待审批"改成"已暂停"）。
+    return tail.open && !tail.suspended;
   };
 }

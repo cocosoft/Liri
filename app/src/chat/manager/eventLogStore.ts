@@ -41,8 +41,12 @@ import {
 import { join } from 'path';
 // 2026-11-24（批次 2）：turn/end 单写者登记下沉为叶子模块（与编排器兜底共用）
 import {
+  clearTurnSuspended,
+  findSuspendedTurn,
   hasTurnEnded,
+  hasTurnSuspended,
   markTurnEnded,
+  markTurnSuspended,
   releaseTurnEndReservation,
   tryReserveTurnEnd,
 } from '../turnEndRegistry';
@@ -275,6 +279,27 @@ export class ChatEventLogStore {
   /** Fix2：该会话的指定 turn 是否已写 turn/end */
   hasTurnEnded(sessionId: string, turn: number): boolean {
     return hasTurnEnded(sessionId, turn);
+  }
+
+  // ─── L5（2026-12-12）：跨挂起回合的「挂起中」登记（与 turn/end 登记互斥） ───
+  /** 登记挂起轮（该轮故意不写 turn/end） */
+  markTurnSuspended(sessionId: string, turn: number): void {
+    markTurnSuspended(sessionId, turn);
+  }
+
+  /** 该 turn 是否处于挂起中 */
+  hasTurnSuspended(sessionId: string, turn: number): boolean {
+    return hasTurnSuspended(sessionId, turn);
+  }
+
+  /** 续跑接管 ⇒ 摘掉挂起标记 */
+  clearTurnSuspended(sessionId: string, turn: number): void {
+    clearTurnSuspended(sessionId, turn);
+  }
+
+  /** 进程内挂起中的 turn（无 ⇒ null；跨进程由调用方读事件日志兜底） */
+  findSuspendedTurn(sessionId: string): number | null {
+    return findSuspendedTurn(sessionId);
   }
 
   /** 首次使用前的 eventLog 就绪（懒建 + 旧数据迁移；`appendStreamEvent` 同款逻辑收敛复用） */

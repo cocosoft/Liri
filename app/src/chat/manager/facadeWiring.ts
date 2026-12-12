@@ -47,6 +47,8 @@ import type {
   CreateSessionParams,
 } from '@modules/session/types/session';
 import type { EventLogStorage, SessionGateway } from '@modules/session';
+// L5（2026-12-12）：跨进程兜底 —— 进程内无挂起登记时读事件日志尾部判定"挂起中的 turn"
+import { readTurnTailFromLog } from '@modules/session';
 import type {
   Message,
   SendMessageOptions,
@@ -895,6 +897,16 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     checkpointService: host._checkpointService,
     rebuildTrailingTurnFromEvents: (sid) =>
       host._recovery.rebuildTrailingTurnFromEvents(sid),
+    // L5（2026-12-12）：续跑接管挂起轮 —— 进程内登记优先；重启后读事件日志的
+    // `session/suspension{suspended}` 标记（同一判据 `classifyTurnTail`）。
+    findSuspendedTurn: async (sid) => {
+      const inMemory = host._eventLogStore.findSuspendedTurn(sid);
+      if (inMemory) return inMemory;
+      const tail = await readTurnTailFromLog(
+        host._eventLogStore.getOrCreateEventLog(sid)
+      );
+      return tail.open && tail.suspended && tail.turn ? tail.turn : null;
+    },
     getOrLoadSession: (sid) => host.sessionLifecycle.getOrLoadSession(sid),
     sessionAbortControllers: host._sessionAbortControllers,
     // 2026-12-06：续跑按**会话模型**取客户端（此前用全局 getLLMClient ⇒ 模型被发给

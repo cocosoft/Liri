@@ -45,6 +45,7 @@ interface Manifest {
     lineage: string;
     installedReference: string;
     evidence: string;
+    inHouse: string;
     mergeGuidance: string;
   };
   summary: { files: number; lines: number; bytes: number; largest: string };
@@ -122,12 +123,14 @@ if (wantWrite) {
     generatedAt: new Date().toISOString().slice(0, 10),
     baselineCommit: headCommit(),
     upstream: {
-      lineage: 'undetermined',
-      installedReference: 'ink@7.0.0（app/node_modules，传递依赖）',
+      lineage: 'ink 5–6 代际源码派生（具体 major 与 tag 未确证）',
+      installedReference: 'ink@7.0.0（app/node_modules，传递依赖，仅作同名率参照）',
       evidence:
-        '146 个模块名中仅 30 个与 ink@7.0.0 的 build 同名；目录形态（ink.tsx / reconciler.ts / render-to-screen.ts / termio）更接近 ink 5–6 的源码布局；文件内保留 upstream 的 issue 链接与 TODO(vadimdemedes) 注释 ⇒ 确属 ink 源码派生，但**不能**按 7.0.0 直接合并',
+        '① 本仓保留 ink 上游注释（issue 链接 / TODO(vadimdemedes)），确属源码派生；② 上游 v6.5.0 的 src 清单为 parse-keypress.ts / log-update.ts / render-to-screen.ts，与本仓一致；③ v8.0.0 的 src 已改为 ansi-tokenizer.ts / input-parser.ts / line-update.ts（2026-12-12 经 GitHub contents API 核对）⇒ 本仓停留在 7 之前的结构；④ 与已安装 ink@7.0.0 build 的 146 个模块名仅 30 个同名',
+      inHouse:
+        'termio/（9 文件）与 ink/events/input-event.ts、Button / ScrollBox / AlternateScreen / CompanionSprite 等为本仓自有 —— 上游 v6.5.0 与 v8.0.0 的 src 均无 termio 目录',
       mergeGuidance:
-        '升级前先跑本脚本得到「相对基线的新增/修改/删除 + 行数差」，再对照上游同名文件人工判定；Button / ScrollBox / AlternateScreen / CompanionSprite 等为本仓自有，不必与上游对齐',
+        '升级前先跑本脚本得到「相对基线的新增/修改/删除 + 行数差」，再对照上游**同代际**（5–6）同名文件人工判定；不要按 7.x/8.x 的目录结构合并（输入层与行更新模块已改名重构）',
     },
     summary: summarize(current),
     files: current,

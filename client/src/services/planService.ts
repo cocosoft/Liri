@@ -5,6 +5,7 @@
 import { httpLegacy as http } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
 import { isRootPdcaTaskId } from "../utils/projectPdca";
+import { handleClientError } from "../utils/handleError";
 
 /* ========== 计划管理 ========== */
 
@@ -81,7 +82,7 @@ export const planService = {
     return [];
   },
 
-  /** 获取单个计划详情 */
+  /** 获取单个计划详情（失败仍返回 `null`，但**不再静默**：已上报，见 P5 §4） */
   get: async (id: string): Promise<Plan | null> => {
     try {
       // 后端 handleGetPlan 返回 { plan, progress } 包裹结构（此前未解包，
@@ -90,7 +91,8 @@ export const planService = {
         ENDPOINTS.plans.byIdEncoded(id),
       );
       return res?.plan ?? null;
-    } catch {
+    } catch (e) {
+      handleClientError(e, { module: "services:plan", action: "get" });
       return null;
     }
   },
@@ -100,7 +102,8 @@ export const planService = {
     try {
       const res = await http.post<Plan>(ENDPOINTS.plans.base, input);
       return res ?? (null as Plan | null);
-    } catch {
+    } catch (e) {
+      handleClientError(e, { module: "services:plan", action: "create" });
       return null;
     }
   },
@@ -110,7 +113,8 @@ export const planService = {
     try {
       await http.post(ENDPOINTS.plans.execute(id), {});
       return true;
-    } catch {
+    } catch (e) {
+      handleClientError(e, { module: "services:plan", action: "execute" });
       return false;
     }
   },
@@ -120,7 +124,8 @@ export const planService = {
     try {
       await http.post(ENDPOINTS.plans.abort(id), {});
       return true;
-    } catch {
+    } catch (e) {
+      handleClientError(e, { module: "services:plan", action: "abort" });
       return false;
     }
   },
@@ -130,7 +135,8 @@ export const planService = {
     try {
       const res = await http.get<DAGData>(ENDPOINTS.plans.dag(id));
       return res ?? (null as DAGData | null);
-    } catch {
+    } catch (e) {
+      handleClientError(e, { module: "services:plan", action: "getDAG" });
       return null;
     }
   },
@@ -231,7 +237,9 @@ export const pdcaService = {
       );
       if (res && Array.isArray(res.items)) return res;
       return { items: [], total: 0, limit: 0, offset: 0 };
-    } catch {
+    } catch (e) {
+      // 轮询展示用：失败仍给空列表，但必须**留下上报**，不得把"请求失败"伪装成"没有任务"
+      handleClientError(e, { module: "services:pdca", action: "list" });
       return { items: [], total: 0, limit: 0, offset: 0 };
     }
   },
@@ -267,7 +275,8 @@ export const pdcaService = {
     try {
       const res = await http.get<PdcaStatus>(ENDPOINTS.pdca.byIdEncoded(id));
       return res ?? (null as PdcaStatus | null);
-    } catch {
+    } catch (e) {
+      handleClientError(e, { module: "services:pdca", action: "getStatus" });
       return null;
     }
   },
@@ -288,7 +297,11 @@ export const pdcaService = {
         limit: 10,
       });
       return pickRootTaskId(Array.isArray(res?.items) ? res.items : []);
-    } catch {
+    } catch (e) {
+      handleClientError(e, {
+        module: "services:pdca",
+        action: "latestTaskIdForSession",
+      });
       return null;
     }
   },
@@ -357,7 +370,8 @@ export const kanbanService = {
     try {
       await http.post(ENDPOINTS.kanban.base, card);
       return true;
-    } catch {
+    } catch (e) {
+      handleClientError(e, { module: "services:kanban", action: "create" });
       return false;
     }
   },
@@ -367,7 +381,8 @@ export const kanbanService = {
     try {
       await http.put(ENDPOINTS.kanban.byIdEncoded(id), data);
       return true;
-    } catch {
+    } catch (e) {
+      handleClientError(e, { module: "services:kanban", action: "update" });
       return false;
     }
   },
@@ -377,7 +392,8 @@ export const kanbanService = {
     try {
       await http.delete(ENDPOINTS.kanban.byIdEncoded(id));
       return true;
-    } catch {
+    } catch (e) {
+      handleClientError(e, { module: "services:kanban", action: "delete" });
       return false;
     }
   },
@@ -389,7 +405,8 @@ export const kanbanService = {
         columnId,
       });
       return true;
-    } catch {
+    } catch (e) {
+      handleClientError(e, { module: "services:kanban", action: "move" });
       return false;
     }
   },
@@ -410,7 +427,8 @@ export const researchService = {
         },
       );
       return (res as { taskId?: string } | null)?.taskId ?? null;
-    } catch {
+    } catch (e) {
+      handleClientError(e, { module: "services:research", action: "start" });
       return null;
     }
   },
@@ -426,7 +444,8 @@ export const researchService = {
         { sessionId },
       );
       return (res as { stopped?: boolean } | null)?.stopped === true;
-    } catch {
+    } catch (e) {
+      handleClientError(e, { module: "services:research", action: "stop" });
       return null;
     }
   },
@@ -445,7 +464,8 @@ export const researchService = {
       );
       if (!res) return null;
       return { running: res.running === true, taskId: res.taskId };
-    } catch {
+    } catch (e) {
+      handleClientError(e, { module: "services:research", action: "status" });
       return null;
     }
   },

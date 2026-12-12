@@ -134,6 +134,14 @@ jobs:
       if: matrix.os == 'ubuntu-latest'
       run: bun run lint:tool-failure:check
 
+    - name: "Error module consumers ratchet (P4：error/ 导出无消费者必须标注)"
+      # 2026-12-12：错误处理统一治理 §4 P4 — `error/` 下"存在但无人用"的子模块会被读者
+      # 当成权威实现（双轨）。本门禁要求零消费者导出必须标 @deprecated（观察期），
+      # 以逐文件基线冻结存量、只阻断新增（fail-closed ⇒ exit 2，
+      # 见 scripts/lint-error-module-consumers.ts）。
+      if: matrix.os == 'ubuntu-latest'
+      run: bun run lint:error-consumers:check
+
     - name: "Skill docs parity (BundledSkillLoader ↔ 两份文档)"
       # 2026-12-08：内置技能清单漂移（代码 14 个、文档仍写 10 个）⇒ 代码/文档不一致
       # 必须在 CI 阻断；判据见 scripts/lint-skill-docs-parity.ts。

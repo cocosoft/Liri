@@ -1,6 +1,11 @@
 /**
  * 错误格式化器
  * 提供友好的错误格式化和专门错误处理
+ *
+ * @deprecated 未接线（零生产消费者，2026-12-12 P4/R19 观察期）。`ErrorFormatter`
+ * 只经 `error/index.ts` barrel 转出，全仓零调用点；用户可见文案的现有出口是
+ * `handleError`（后端日志）与前端 `handleError.ts#extractApiErrorMessage`。
+ * 观察期内若被调用会发一次 `DeprecationWarning`；退役前需完成 CD01–CD06 六步核查。
  */
 
 import {
@@ -16,7 +21,7 @@ import {
   ConfigParseError,
   DatabaseError,
 } from './types';
-import { ErrorUtils } from './utils';
+import { ErrorUtils, warnUnwiredErrorModule } from './utils';
 
 /**
  * 错误格式化器类
@@ -28,6 +33,7 @@ export class ErrorFormatter {
    * @returns 格式化后的错误信息
    */
   static format(error: Error): string {
+    warnUnwiredErrorModule('ErrorFormatter.format');
     if (error instanceof ValidationError) {
       return this.formatValidationError(error);
     }

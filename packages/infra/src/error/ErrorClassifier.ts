@@ -2,7 +2,18 @@
  * API 错误分类器
  * 对标 Hermes error_classifier.py
  * 将底层 API 错误映射为结构化的 FailoverReason，支持故障转移决策
+ *
+ * @deprecated 未接线（零生产消费者，2026-12-12 P4/R19 观察期）。
+ * **订正方案原文**：`dev_docs/20261212/错误处理统一治理-方案-20261212.md` §4 P4 曾写
+ * "`ErrorClassifier`（被 `ErrorRecoveryManager` 消费）"—— 实测不成立：
+ * `packages/query/src/query/ErrorRecoveryManager.ts` 自带**私有** `classifyError()`，
+ * 既不 import 本模块，也不用 `FailoverReason`（该包的 `ErrorClassification` 是另一份自有定义）。
+ * 本模块的 `getErrorClassifier()` / `classifyError()` / `ErrorClassifier` 全仓零调用点，
+ * 仅经 `error/index.ts` barrel 转出 ⇒ 已进观察期。观察期内若被调用会发一次
+ * `DeprecationWarning`；退役前需完成 CD01–CD06 六步核查。
  */
+
+import { warnUnwiredErrorModule } from './utils';
 
 /**
  * 故障转移原因枚举
@@ -304,6 +315,7 @@ let globalClassifier: ErrorClassifier | null = null;
  * 获取全局错误分类器
  */
 export function getErrorClassifier(): ErrorClassifier {
+  warnUnwiredErrorModule('ErrorClassifier.getErrorClassifier');
   if (!globalClassifier) {
     globalClassifier = new ErrorClassifier();
   }

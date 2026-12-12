@@ -436,3 +436,59 @@ describe('HD-P0-3 · B4 能力/分类标签（跨部署单元契约）', () => {
     }
   });
 });
+
+/**
+ * **B5 错误分类/严重程度枚举**（P5，`dev_docs/20261212/错误处理统一治理-方案-20261212.md` §4 P5）。
+ *
+ * 前端保留自己的 `AppError`（D4 裁定：双部署单元物理隔离，并入共享包会引入打包耦合），
+ * 但 `ErrorCategory` / `ErrorSeverity` 的**取值必须逐字相等** —— 后端日志/上报里写的
+ * `category: 'filesystem'`，前端按 `ErrorCategory.FILESYSTEM` 分流时必须命中同一个词。
+ * 现有 `client/src/error/errorCodes.ts` 只保证**错误码**同值，不保证这两套枚举同值 ⇒ 本契约补上。
+ *
+ * 解析方式：源码文本正则（与本文件 B1/B4 一致，不引入 TS 解析器）—— 两侧都是
+ * `KEY = 'value'` 的简单枚举；解析不到任何键即报红（防"扫了个空也绿"）。
+ */
+describe('HD-P0-3 · B5 错误分类/严重程度枚举（跨部署单元同值契约）', () => {
+  /** 从 `export enum <name> { … }` 块里抽 `[键, 取值]`（保留声明顺序） */
+  function enumPairs(rel: string, name: string): Array<[string, string]> {
+    const src = read(rel);
+    const block = src.match(
+      new RegExp(`export enum ${name} \\{([\\s\\S]*?)\\}`)
+    )?.[1];
+    if (!block) return [];
+    return [...block.matchAll(/^\s*(\w+)\s*=\s*(['"])([^'"]*)\2\s*,?$/gm)].map(
+      (m) => [m[1] as string, m[3] as string] as [string, string]
+    );
+  }
+
+  const BACKEND = 'packages/kernel/src/core/errors.ts';
+  const CLIENT = 'client/src/error/types.ts';
+
+  it('① ErrorCategory 取值逐字相等（改任一侧即变红）', () => {
+    const backend = enumPairs(BACKEND, 'ErrorCategory');
+    const client = enumPairs(CLIENT, 'ErrorCategory');
+    expect(
+      backend.length,
+      `未从 ${BACKEND} 解析到 ErrorCategory`
+    ).toBeGreaterThan(0);
+    expect(
+      client.length,
+      `未从 ${CLIENT} 解析到 ErrorCategory`
+    ).toBeGreaterThan(0);
+    expect(client).toEqual(backend);
+  });
+
+  it('② ErrorSeverity 取值逐字相等（R14 级别映射依赖同一套词）', () => {
+    const backend = enumPairs(BACKEND, 'ErrorSeverity');
+    const client = enumPairs(CLIENT, 'ErrorSeverity');
+    expect(
+      backend.length,
+      `未从 ${BACKEND} 解析到 ErrorSeverity`
+    ).toBeGreaterThan(0);
+    expect(
+      client.length,
+      `未从 ${CLIENT} 解析到 ErrorSeverity`
+    ).toBeGreaterThan(0);
+    expect(client).toEqual(backend);
+  });
+});

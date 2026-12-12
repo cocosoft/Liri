@@ -17,28 +17,51 @@ import { createLogger } from "./logger";
 const logger = createLogger("error:handler");
 
 /**
- * 从 API 错误响应中提取可读错误信息（5.7 统一解析 {error:{code,message}}）
- * 优先取后端 `response.data.error.message`，附带错误码；无则退回原始 message。
+ * 从 API 错误响应中提取可读错误信息（5.7 统一解析；P5 补齐字符串形态）
+ *
+ * 解析优先级（**四形态**，见 `dev_docs/20261212/错误处理统一治理-方案-20261212.md` §4 P5）：
+ *  1. `{ error: { message, code? } }` —— 唯一信封（P2 后本仓唯一产出形态），带 `code` 时附在括号里；
+ *  2. `{ error: "字符串" }` —— 外部/代理/历史端点可能仍回这种形态（P2 之前本仓也这样）；
+ *  3. `response.data` 本身是字符串（纯文本错误体，如网关返回的 HTML/文本）；
+ *  4. `{ message: "…" }` —— 兜底；
+ * 都不命中才退回 `error.message`（axios 的 `Request failed with status code 400`）。
+ *
+ * 为什么必须补齐 2/3：只认 `error.message` 时，字符串形态会被读成"请求失败 400"，
+ * 用户看到的是状态码而不是后端真正原因（`INV-EC-O2` 失败如实）。
  */
 export function extractApiErrorMessage(e: unknown): string {
   const anyErr = e as {
     response?: {
-      data?: {
-        error?: { code?: string; message?: string };
-        message?: string;
-      };
+      data?:
+        | string
+        | {
+            error?: string | { code?: string; message?: string };
+            message?: string;
+          };
     };
     message?: string;
   };
-  const apiError = anyErr?.response?.data?.error;
-  if (apiError?.message) {
-    return apiError.code
-      ? `${apiError.message} (${apiError.code})`
-      : apiError.message;
+  const data = anyErr?.response?.data;
+
+  if (data && typeof data === "object") {
+    const apiError = data.error;
+    if (typeof apiError === "string") {
+      const text = apiError.trim();
+      if (text) return text;
+    }
+    if (apiError && typeof apiError === "object" && apiError.message) {
+      return apiError.code
+        ? `${apiError.message} (${apiError.code})`
+        : apiError.message;
+    }
+    if (data.message) return data.message;
   }
-  if (anyErr?.response?.data?.message) {
-    return anyErr.response.data.message;
+
+  if (typeof data === "string") {
+    const text = data.trim();
+    if (text) return text;
   }
+
   return anyErr?.message || String(e);
 }
 

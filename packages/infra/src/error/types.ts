@@ -211,6 +211,10 @@ export class ToolError extends AppError {
 
 /**
  * 缓存错误类
+ *
+ * @deprecated 未接线（零生产消费者，2026-12-12 P4/R19 观察期）：全仓零 `new CacheError`、
+ * 零 `instanceof CacheError`，仅经 `error/types` 转出。缓存层若需错误类型，先裁定与
+ * `AppError` + `ErrorCodes` 的归置，避免第三套分类。
  */
 export class CacheError extends AppError {
   constructor(

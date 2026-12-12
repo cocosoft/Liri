@@ -2,6 +2,12 @@
  * 错误消息管理
  *
  * 提供详细的错误消息和处理建议
+ *
+ * @deprecated 整模块未接线（零生产消费者，2026-12-12 P4/R19 观察期）。本文件连
+ * `error/index.ts` barrel **都未转出**，全仓零 import ⇒ 4 个导出全是死面。
+ * 现役出口是 `handleError`（后端日志/上报）+ `ErrorCodes`（码表）+ 前端
+ * `extractApiErrorMessage`（用户文案）；需要"错误码 → 建议操作"时先在 `ErrorCodes` 上扩展。
+ * 退役前需完成 CD01–CD06 六步核查（`code-deletion.md`）。
  */
 
 import { ErrorCategory, ErrorSeverity, AppError } from './types';

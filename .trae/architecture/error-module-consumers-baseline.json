@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "scanner": "scripts/lint-error-module-consumers.ts",
+  "plan": "dev_docs/20261212/错误处理统一治理-方案-20261212.md",
+  "scope": [
+    "packages/infra/src/error/**/*.ts（排除 index.ts barrel / *.test / *.d.ts）",
+    "消费者面：app/src、packages/*/src、client/src、app/tests、tests"
+  ],
+  "totals": {
+    "exports": 162,
+    "unused": 126,
+    "deprecated": 126,
+    "unmarked": 0
+  },
+  "note": "files 只登记「零消费者且未标 @deprecated」>0 的文件（值为个数）；未出现的文件即 0。棘轮判据只看 unmarked；deprecated 属观察期登记，不受基线约束。",
+  "files": {}
+}

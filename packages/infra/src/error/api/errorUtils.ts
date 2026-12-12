@@ -4,6 +4,11 @@
  * 设计参考: cc_code/backend/services/api/errorUtils.ts
  *
  * 提供连接错误提取、SSL 错误识别等通用错误处理工具。
+ *
+ * @deprecated 整模块未接线（零生产消费者，2026-12-12 P4/R19 观察期）。6 个导出中
+ * `isConnectionError` / `isTimeoutError` 全仓零调用点，其余 4 个的唯一消费者是同样未接线的
+ * `api/APISceneClassifier`（且 `network/ConnectionErrorAnalyzer` 已有同名实现 —— 双轨副本）。
+ * 退役前需完成 CD01–CD06 六步核查（`code-deletion.md`）。
  */
 
 // U-20（B5-2-71，2026-10-17）：SSL 错误码集合复用 network 侧单一事实源（同模块、无环）

@@ -41,54 +41,8 @@ export type {
   ErrorCodeValue,
 } from '@openliri/kernel/errorCodes.js';
 
-// 错误 ID 追踪系统
-export * from './ErrorIds';
-
-// API 错误处理子模块
-export * from './api';
-
 // 错误工具函数
 export * from './utils';
-
-// 错误格式化器
-export * from './formatter';
-
-// 安全日志
-export * from './safeLog';
-
-// 错误分类器
-export {
-  ErrorClassifier,
-  getErrorClassifier,
-  classifyError,
-  FailoverReason,
-} from './ErrorClassifier';
-export type { ErrorClassification } from './ErrorClassifier';
-
-// 重试策略（标准实现在 query/withRetry.ts，已删除旧实现）
-
-// 网络错误处理子模块
-export {
-  analyzeConnectionError,
-  formatConnectionError,
-  SSL_ERROR_CODES,
-  getSSLErrorHint,
-  getSSLUserMessage,
-} from './network/ConnectionErrorAnalyzer';
-export type {
-  ConnectionErrorType,
-  ConnectionAnalysis,
-} from './network/ConnectionErrorAnalyzer';
-export {
-  SSLErrorType,
-  analyzeSSLError,
-  isSSLError,
-  formatSSLError,
-} from './network/SSLErrorHandler';
-export type { SSLAnalysisResult } from './network/SSLErrorHandler';
-
-// 错误上下文子模块
-export * from './context';
 
 // 统一错误处理入口
 export { handleError, resolveErrorLogLevel } from './handleError';

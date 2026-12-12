@@ -271,16 +271,26 @@ export class ToolExecutor {
         );
       }
 
-      const success = !result.metadata?.error;
+      // 2026-12-12（观测面收尾，INV-EC-O2）：失败判据必须含**工具契约的 `success` 位** ——
+      // 只看 `metadata.error` 会把「`success:false` 且错误文案在 `output`」的工具
+      // （PlanTool / BroadcastTool / ChannelTool）记成成功（指标失真）。
+      // 判据与上方出参校验（`result.success !== false`）、`classifyToolError` 同口径。
+      const failureText =
+        typeof result.metadata?.error === 'string'
+          ? result.metadata.error
+          : typeof result.output === 'string'
+            ? result.output
+            : undefined;
+      const success = result.success !== false && !result.metadata?.error;
 
       // 记录执行结果到 span
       tracingSpan.setAttribute('tool.success', success);
       tracingSpan.setAttribute('tool.duration_ms', Date.now() - startTime);
-      if (result.metadata?.error) {
+      if (!success) {
         tracing.endSpan(
           tracingSpan,
           SpanStatusCode.ERROR,
-          String(result.metadata.error)
+          failureText ?? '工具返回 success:false'
         );
       } else {
         tracing.endSpan(tracingSpan, SpanStatusCode.OK);

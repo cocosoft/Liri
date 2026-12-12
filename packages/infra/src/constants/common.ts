@@ -50,8 +50,6 @@ export const DEFAULT_SESSION_TIMEOUT = B.sessionTimeoutMs;
 /** @kind B */
 export const COMMON_HEARTBEAT_INTERVAL = B.heartbeatIntervalMs;
 /** @kind B */
-export const CONNECTION_TIMEOUT = B.connectionTimeoutMs;
-/** @kind B */
 export const REQUEST_TIMEOUT = B.requestTimeoutMs;
 
 /**

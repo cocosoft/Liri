@@ -66,6 +66,11 @@ describe('P2-1d-2 S6 retry 段 · 纯助手', () => {
       join(SRC, 'streamMessageAttempts.ts'),
       'utf-8'
     );
+    // S4 片 B（2026-12-12）："判据 → 计划"外移 `streamMessageRetryDecision` ⇒ 同口径覆盖
+    const retryDecision = readFileSync(
+      join(SRC, 'streamMessageRetryDecision.ts'),
+      'utf-8'
+    );
     const helpers = readFileSync(join(SRC, 'streamMessageHelpers.ts'), 'utf-8');
 
     // 这 4 条提示曾各自在「事件」与「chunk」重复出现 ⇒ 必须只在 helpers 里。
@@ -79,6 +84,7 @@ describe('P2-1d-2 S6 retry 段 · 纯助手', () => {
     ]) {
       expect(flow.includes(fragment)).toBe(false);
       expect(attempts.includes(fragment)).toBe(false);
+      expect(retryDecision.includes(fragment)).toBe(false);
       expect(helpers.includes(fragment)).toBe(true);
     }
   });

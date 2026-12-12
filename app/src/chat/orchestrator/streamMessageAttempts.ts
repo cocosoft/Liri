@@ -55,7 +55,6 @@ import { StreamingThinkScrubber } from '@openliri/service/streaming';
 import { getOutputGuardRegistry } from '@openliri/infra/security';
 import {
   createMaxOutputRetryState,
-  advanceMaxOutputRetry,
   type MaxOutputRetryState,
 } from '@modules/ai';
 import {
@@ -73,7 +72,11 @@ import {
   beginStreamLoop,
   logFinalRawResponse,
 } from './preSendContextProtection.js';
-import { decideTruncationStep } from './streamMessageTruncationStep.js';
+// S4 片 B（2026-12-12）：截断 / 降级 / 收口的"判据 → 计划"外移（纯函数）
+import {
+  planRetryStep,
+  type RetryNotice,
+} from './streamMessageRetryDecision.js';
 import {
   awaitFirstChunkWithHeartbeat,
   awaitNextChunkWithHeartbeat,
@@ -95,12 +98,7 @@ import {
   type ChunkPumpIo,
 } from './streamMessageChunkPump.js';
 import {
-  _DEGRADE_CONVERGE_HINT,
   buildDegradationWatermark,
-  TRUNCATION_DEGRADE_RETRY_NOTICE,
-  TRUNCATION_NO_CONTENT_FINAL_NOTICE,
-  truncationLargerBudgetNotice,
-  buildTruncationContinueMessages,
   buildRequestTimingPayload,
 } from './streamMessageHelpers.js';
 import type { ChatOrchestratorHost } from './ChatOrchestratorHost.js';
@@ -220,6 +218,22 @@ export async function* runStreamAttempts(
   // **声明在 while 外**：成功分支之后（`pipeline.recordUsage()`）仍需用它写用量条；
   // 重试轮会整体覆盖为新一轮的 requestId。取不到 ⇒ undefined（完成侧不写该字段）。
   let currentRequestId: number | undefined;
+  /**
+   * 重试/终态提示落盘（P0 落盘缺口 2026-08-25：重试类提示写 `assistant/status`，
+   * 刷新后回放可见）。P2-1c：单一 append 入口（失败不阻断主流程 · CS03）——
+   * `yield` 侧仍留在各分支（生成器内不能经函数转发 `yield`）。
+   */
+  const persistStatusNotice = async (notice: RetryNotice): Promise<void> => {
+    await emitEvent({
+      // P3-7a: seq 由 append 原子分配（seq: 0）
+      type: 'assistant/status',
+      schemaVersion: 1,
+      seq: 0,
+      time: Date.now(),
+      sessionId: session.id,
+      data: notice.eventData,
+    });
+  };
   // P2 修复（AB-1）：mutex 仅首轮获取（重试轮重复 acquire 会因 release 未执行而 30s 超时）
   // （`ownership.mutexHeld` 由调用方在 try 外持有 ⇒ 本生成器中止时外层 finally 仍可释放）
   while (true) {
@@ -669,65 +683,39 @@ export async function* runStreamAttempts(
     const aiStopReason = (
       finalResponse as unknown as { stop_reason?: string } | null
     )?.stop_reason;
-    // P2-1d-3（S6）：**纯决策**（分支判据）外移 `decideTruncationStep` —— 策略原文亦随迁
-    // （见该模块头注）。**动作**（写事件 / yield / `continue` / `break`）留在本函数。
-    const step = decideTruncationStep({
+    // P2-1d-3（S6）判据 + S4 片 B（2026-12-12）"判据 → 计划"外移 `planRetryStep`：
+    // 分支判据仍是 `decideTruncationStep`（唯一），计划（下一轮 retryState / apiMessages /
+    // 提示载荷）在纯函数里算；**动作**（日志 / 落盘 / yield / `continue` / `break`）留在本函数。
+    const plan = planRetryStep({
       stopReason: aiStopReason,
-      hasContent: pumpState.accumulatedContent.length > 0,
-      degradeTried: degradeRetryDone,
-      currentMaxTokens: retryState.currentMaxTokens,
+      accumulatedContent: pumpState.accumulatedContent,
+      retryState,
+      degradeRetryDone,
+      apiMessages,
+      cfg: MAX_OUTPUT_RETRY_CFG,
+      sessionId: session.id,
     });
-    if (step.kind === 'degrade') {
-      // R2：截断无正文 → 降级重试（严格限 1 次，防连环无效重试）。不续写被截断的
-      // 思考（无正文可续），而是注入收敛指令 + 更小 maxTokens 重新请求一轮——
-      // 小预算迫使模型无法再次以思考占满输出窗口，只能给出简短结论或必要工具调用。
-      degradeRetryDone = true;
-      const truncatedMaxTokens = retryState.currentMaxTokens;
-      // 收敛指令以 user 消息注入下一轮请求（仅请求上下文，不回写会话消息；
-      // 与下方"有正文续写"追加 assistant/user 消息对的模式一致，最小侵入）
-      apiMessages = [
-        ...apiMessages,
-        { role: 'user', content: _DEGRADE_CONVERGE_HINT },
-      ];
-      retryState = {
-        ...retryState,
-        currentMaxTokens: step.maxTokens,
-        nextMaxTokens: step.maxTokens,
-        shouldRetry: true,
-      };
+    retryState = plan.retryState;
+
+    if (plan.kind === 'degrade') {
+      degradeRetryDone = plan.degradeRetryDone;
+      apiMessages = plan.apiMessages;
       logger.info('maxOutputRetry:degrade_retry_once', {
         sessionId: session.id,
         retryCount: retryState.retryCount,
-        truncatedMaxTokens,
-        degradeMaxTokens: step.maxTokens,
+        truncatedMaxTokens: plan.truncatedMaxTokens,
+        degradeMaxTokens: plan.degradeMaxTokens,
         model: turnModel ?? options?.model,
       });
-      // P0 落盘缺口（2026-08-25）：重试类提示写 assistant/status，刷新后回放可见。
-      // P2-1c：单一 append 入口（失败不阻断主流程 · CS03）
-      await emitEvent({
-        // P3-7a: seq 由 append 原子分配（seq: 0）
-        type: 'assistant/status',
-        schemaVersion: 1,
-        seq: 0,
-        time: Date.now(),
-        sessionId: session.id,
-        data: {
-          statusType: 'retry',
-          content: TRUNCATION_DEGRADE_RETRY_NOTICE,
-        },
-      });
-      yield {
-        type: 'status',
-        statusType: 'retry',
-        content: TRUNCATION_DEGRADE_RETRY_NOTICE,
-        sessionId: session.id,
-      } as ChatStreamChunk;
+      await persistStatusNotice(plan.notice);
+      yield plan.notice.chunk;
       // 复用既有重发循环（while(true) + retryState.shouldRetry）执行降级轮，
       // 与"上下文溢出降级后 continue 重发"同一模式；不落入下方通用
       // "以更大 token 限制重试"提示块（该提示语义仅适用于有正文续写）。
       continue;
     }
-    if (step.kind === 'give-up') {
+
+    if (plan.kind === 'give-up') {
       logger.warn(
         'maxOutputRetry: max_tokens 截断且无正文，降级重试一轮后仍无产出，结束本轮',
         {
@@ -737,37 +725,15 @@ export async function* runStreamAttempts(
           model: turnModel ?? options?.model,
         }
       );
-      // P0 落盘缺口（2026-08-25）：终态 status 提示写 assistant/status（非 compaction/心跳类）。
-      // P2-1c：单一 append 入口（失败不阻断主流程 · CS03）
-      await emitEvent({
-        // P3-7a: seq 由 append 原子分配（seq: 0）
-        type: 'assistant/status',
-        schemaVersion: 1,
-        seq: 0,
-        time: Date.now(),
-        sessionId: session.id,
-        data: {
-          content: TRUNCATION_NO_CONTENT_FINAL_NOTICE,
-        },
-      });
-      yield {
-        type: 'status',
-        content: TRUNCATION_NO_CONTENT_FINAL_NOTICE,
-        sessionId: session.id,
-      } as ChatStreamChunk;
-      retryState = { ...retryState, shouldRetry: false };
-    } else if (step.kind === 'grow') {
-      retryState = advanceMaxOutputRetry(
-        'max_tokens',
-        retryState,
-        MAX_OUTPUT_RETRY_CFG
-      );
-    } else {
-      retryState = { ...retryState, shouldRetry: false };
+      await persistStatusNotice(plan.notice);
+      yield plan.notice.chunk;
+      break;
     }
 
-    if (!retryState.shouldRetry) break;
+    if (plan.kind === 'stop') break;
 
+    // grow：以更大预算**续写**（消息对已在计划里追加；正文保留，不清空）
+    apiMessages = plan.apiMessages;
     // P2（2026-08-26）：截断重试可观测性——记录 max_tokens 续写重试轮次与累计内容
     streamSpan.addEvent('streamMessage.maxTokensRetry', {
       'retry.count': retryState.retryCount,
@@ -782,36 +748,8 @@ export async function* runStreamAttempts(
       nextMaxTokens: retryState.nextMaxTokens,
       previousContentLength: pumpState.accumulatedContent.length,
     });
-    // P0 落盘缺口（2026-08-25）：retry 终态提示写 assistant/status。
-    // P2-1c：单一 append 入口（失败不阻断主流程 · CS03）
-    await emitEvent({
-      // P3-7a: seq 由 append 原子分配（seq: 0）
-      type: 'assistant/status',
-      schemaVersion: 1,
-      seq: 0,
-      time: Date.now(),
-      sessionId: session.id,
-      data: {
-        statusType: 'retry',
-        content: truncationLargerBudgetNotice(retryState),
-      },
-    });
-    yield {
-      type: 'status',
-      statusType: 'retry',
-      content: truncationLargerBudgetNotice(retryState),
-      sessionId: session.id,
-    } as ChatStreamChunk;
-    // P0-2（2026-08-26）：截断重试改为"续写"而非"从头重发"——
-    // ① 不再清空 accumulatedContent（原置空导致前端已显示内容"闪断重来"）；
-    // ② 把已生成内容作为 assistant 上下文追加，指示模型从中断处继续，不重复已生成内容。
-    // P2-1d-2：消息对构造外移为纯函数（`buildTruncationContinueMessages`）
-    if (pumpState.accumulatedContent.length > 0) {
-      apiMessages = buildTruncationContinueMessages(
-        apiMessages,
-        pumpState.accumulatedContent
-      );
-    }
+    await persistStatusNotice(plan.notice);
+    yield plan.notice.chunk;
   }
 
   return {

@@ -639,7 +639,7 @@ export function buildPowerShellSecurityBlock(
       });
       return createFailureResult(correction.message, {
         executionTime: Date.now() - input.startTime,
-        failureKind: 'tool_error',
+        failureKind: 'safety_blocked',
         metadata: {
           reason: correction.reasonCode,
           targetTool: correction.tool,

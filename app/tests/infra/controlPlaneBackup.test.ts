@@ -99,6 +99,27 @@ describe('R-09 控制面快照', () => {
     expect(restored.preRestoreSnapshot).toBeTruthy();
   });
 
+  it('同一毫秒内的两次快照互不覆盖（独占创建 + 时间戳顺延）', async () => {
+    const fixed = Date.parse('2026-01-01T00:00:00.000Z');
+    const realNow = Date.now;
+    Date.now = () => fixed;
+    try {
+      await snapshotControlPlaneFiles({ home, backupsDir });
+      await writeFile(join(home, '.env'), 'A=9', 'utf8');
+      await snapshotControlPlaneFiles({ home, backupsDir });
+    } finally {
+      Date.now = realNow;
+    }
+
+    const snapshots = readdirSync(backupsDir)
+      .filter((name) => name.startsWith('.env.'))
+      .sort();
+    expect(snapshots).toHaveLength(2);
+    // 字典序 = 时间序：先写的旧内容在前
+    expect(readFileSync(join(backupsDir, snapshots[0]!), 'utf8')).toBe('A=1');
+    expect(readFileSync(join(backupsDir, snapshots[1]!), 'utf8')).toBe('A=9');
+  });
+
   it('拒绝备份目录之外的快照路径', async () => {
     const outside = join(home, 'outside.bak');
     await writeFile(outside, 'x', 'utf8');

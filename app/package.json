@@ -177,6 +177,8 @@
     "lint:evidence-views-drift": "PYAPP_PROJECT_DIR=.. bun run ../scripts/lint-evidence-views-drift.ts",
     "lint:gate-parity": "PYAPP_PROJECT_DIR=.. bun run ../scripts/lint-gate-parity.ts",
     "lint:lockfile": "bun run ../scripts/lint-lockfile.ts",
+    "ink:baseline": "bun run ../scripts/ink-fork-baseline.ts",
+    "ink:baseline:write": "bun run ../scripts/ink-fork-baseline.ts --write",
     "lint:orphan-gates": "bun run scripts/lint-orphan-gates.ts",
     "lint:permission-single-source": "PYAPP_PROJECT_DIR=.. bun run ../scripts/lint-permission-single-source.ts",
     "lint:command-coverage": "bun run scripts/lint-command-coverage.ts",

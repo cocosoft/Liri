@@ -95,8 +95,12 @@
 > `verified` 5 条 —— C3 / B4 / O1 / O3 / O5。
 > 口径：以 `invariant-registry.json` 为准（本段只做人读摘要；EC 19 条 = partial 14 + verified 5）。
 > O6 边界（2026-12-12）：落点与归因已落地（`request/end` + 单点收口 + 中止补写），单测覆盖
-> 载荷口径 / 归因同源 / 出口棘轮；**真机 `events.jsonl` 的 1:1 配对复验未做**，且**工具轮 / 非流式 /
-> compaction 请求尚未落 `request/end`**（Spec v0.3 §3.5 登记为增量）⇒ 未到 verified。
+> 载荷口径 / 归因同源 / 出口棘轮。**真机复验（2026-12-12，18990 + `deepseek-v4-flash`）**：
+> 正常轮 `start#4 → end#10{success, requestId:4, turn:1, stopReason:stop}`；客户端中止
+> `start#5 → end#12{aborted, requestId:5, turn:1}` —— **两条路径均 1:1 且归因正确**。
+> 但同一事件流里发现**非 turn 边界**的 `request/start{reason:'chat'}` 无 end（标题生成
+> `hostWiring` / TAOR 摘要 `taorContext`）⇒ 全局"start 数 vs end 数"存在**已知假阳性**，
+> 读数必须只统计**带 `turn` 的 start**；这些入口补 end 之前不升 `verified`（见 Spec v0.3 §3.5）。
 > C3 边界：快照与续跑复用已实现（开关 `APPROVAL_CALL_SUSPEND` 默认关），严格等式门禁在真实会话多数 miss
 > ⇒ **2026-12-12 开窗真机复验通过后升 `verified`**（见注册表 `reopenWhen`）。
 > S5 读数口径：`.trae/architecture/golden-readings-baseline.json`（四标本六读数，方向见 `scripts/lib/goldenReadings.ts`）。

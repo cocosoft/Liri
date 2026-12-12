@@ -167,7 +167,7 @@ describe('checkpoint HTTP handlers（P1-10 盲区补齐）', () => {
     });
   });
 
-  test('handleCreateCheckpoint：底层抛错 ⇒ 500 api_error（不静默）', async () => {
+  test('handleCreateCheckpoint：底层抛错 ⇒ 500 internal_error（不静默）', async () => {
     throwOnCreate = true;
     const { res, read } = makeRes();
     await handleCreateCheckpoint(
@@ -178,8 +178,9 @@ describe('checkpoint HTTP handlers（P1-10 盲区补齐）', () => {
 
     const r = read();
     expect(r.status).toBe(500);
+    // 2026-12-12（P2 批次 3）：`sendError` 委托 `sendApiError` ⇒ 载荷带机器可读 `code`
     expect(r.body).toEqual({
-      error: { message: 'session not found', type: 'api_error' },
+      error: { code: 'internal_error', message: 'session not found' },
     });
   });
 
@@ -232,7 +233,13 @@ describe('checkpoint HTTP handlers（P1-10 盲区补齐）', () => {
 
     expect(read()).toEqual({
       status: 404,
-      body: { error: { message: 'Checkpoint not found' } },
+      body: {
+        // 2026-12-12（P2）：错误载荷统一带机器可读 `code`
+        error: {
+          code: 'checkpoint_not_found',
+          message: 'Checkpoint not found',
+        },
+      },
     });
   });
 

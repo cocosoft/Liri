@@ -14,6 +14,7 @@ import type http from 'http';
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { join } from 'path';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 // C1（2026-09-30 D-114，`workspace` 域 P2）：工作空间配置 / 工作项存储改经服务层端口
@@ -203,12 +204,11 @@ export async function handleOrchestrationStream(
       action: 'orchestration_stream',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to start orchestration stream' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to start orchestration stream',
+      });
     }
   }
 }
@@ -253,12 +253,11 @@ export async function handleGetOrchestrationSnapshot(
       action: 'orchestration_snapshot',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to get orchestration snapshot' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to get orchestration snapshot',
+      });
     }
   }
 }
@@ -308,10 +307,11 @@ export async function handleGetSwarmStatus(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'swarm_status' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to get swarm status' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to get swarm status',
+      });
     }
   }
 }
@@ -359,12 +359,11 @@ export async function handleGetAgentModelBindings(
       action: 'agent_model_bindings',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to get agent model bindings' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to get agent model bindings',
+      });
     }
   }
 }
@@ -408,12 +407,11 @@ export async function handleUpdateAgentModelBindings(
       action: 'agent_model_bindings_update',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to update agent model bindings' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to update agent model bindings',
+      });
     }
   }
 }
@@ -479,12 +477,11 @@ export async function handleGetOrchestrationHistory(
       action: 'orchestration_history',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to get orchestration history' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to get orchestration history',
+      });
     }
   }
 }

@@ -31,6 +31,7 @@ import fs from 'fs';
 import path from 'path';
 import { homedir } from 'os';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
@@ -154,14 +155,11 @@ export async function handleFileOpen(
       action: 'file_open',
       context: { path: req.url },
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        error: {
-          message: `Failed to open file: ${err instanceof Error ? err.message : String(err)}`,
-        },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: `Failed to open file: ${err instanceof Error ? err.message : String(err)}`,
+    });
   }
 }
 
@@ -353,12 +351,11 @@ export async function handleFileRead(
       action: 'file_read',
       context: { path: req.url },
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        error: { message: `Failed to read file: ${message}` },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: `Failed to read file: ${message}`,
+    });
   }
 }
 
@@ -491,12 +488,11 @@ export async function handleFileResolvePath(
       action: 'file_resolve_path',
       context: { path: req.url },
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        error: { message: `Failed to resolve path: ${message}` },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: `Failed to resolve path: ${message}`,
+    });
   }
 }
 
@@ -579,12 +575,11 @@ export async function handleFilePreview(
       context: { path: req.url },
     });
     const message = err instanceof Error ? err.message : String(err);
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        error: { message: `Failed to preview file: ${message}` },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: `Failed to preview file: ${message}`,
+    });
   }
 }
 
@@ -692,10 +687,11 @@ export async function handleFileHtmlServe(
     });
     if (!res.headersSent) {
       const message = err instanceof Error ? err.message : String(err);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: `Failed to serve: ${message}` } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: `Failed to serve: ${message}`,
+      });
     }
   }
 }

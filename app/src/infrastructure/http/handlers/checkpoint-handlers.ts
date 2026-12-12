@@ -31,6 +31,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 // （原具名导入**不在此处复写** —— 门禁不剥离注释，写了会让「对」复活，见台账 D-77）
 import type { TaorLoopPort } from '@openliri/service/runtime/api/queryOpsPorts';
 import type { HandlerCtx } from './handler-utils';
+// 2026-12-12（P2）：错误响应改经唯一构造点（原 `sendJson(res, { error }, 4xx/5xx)` 直写
+// 与结构化形态不一致，且 500 分支完全不进 ErrorTracker）。
+import { sendApiError } from './handler-utils';
 // 2026-10-01 D-201（chat 域取用面收敛）：原**静态**导入 app 层 `@modules/chat` 的
 // `createChatManager()` ⇒ `infrastructure -> app` 倒挂。
 //
@@ -120,7 +123,11 @@ export async function handleListCheckpoints(
 ): Promise<void> {
   const params = parsePathParams(req.url ?? '', 'v1/sessions/:id/checkpoints');
   if (!params) {
-    sendJson(res, { error: 'Invalid path' }, 400);
+    sendApiError(res, {
+      status: 400,
+      code: 'invalid_path',
+      message: 'Invalid path',
+    });
     return;
   }
 
@@ -134,7 +141,12 @@ export async function handleListCheckpoints(
     const checkpoints = await loop.getCheckpointsForSession();
     sendJson(res, { checkpoints: checkpoints ?? [] });
   } catch (e) {
-    sendJson(res, { error: String(e) }, 500);
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: String(e),
+      cause: e,
+    });
   }
 }
 
@@ -151,21 +163,34 @@ export async function handleResumeCheckpoint(
     'v1/sessions/:id/checkpoints/:checkpointId/resume'
   );
   if (!params) {
-    sendJson(res, { error: 'Invalid path' }, 400);
+    sendApiError(res, {
+      status: 400,
+      code: 'invalid_path',
+      message: 'Invalid path',
+    });
     return;
   }
 
   try {
     const loop = activeLoops.get(params.id);
     if (!loop) {
-      sendJson(res, { error: 'Session not found' }, 404);
+      sendApiError(res, {
+        status: 404,
+        code: 'session_not_found',
+        message: 'Session not found',
+      });
       return;
     }
 
     const success = await loop.resumeFromCheckpoint(params.checkpointId);
     sendJson(res, { resumed: success, checkpointId: params.checkpointId });
   } catch (e) {
-    sendJson(res, { error: String(e) }, 500);
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: String(e),
+      cause: e,
+    });
   }
 }
 
@@ -181,7 +206,11 @@ export async function handlePdcaListCheckpoints(
 ): Promise<void> {
   const params = parsePathParams(req.url ?? '', 'v1/pdca/:taskId/checkpoints');
   if (!params) {
-    sendJson(res, { error: 'Invalid path' }, 400);
+    sendApiError(res, {
+      status: 400,
+      code: 'invalid_path',
+      message: 'Invalid path',
+    });
     return;
   }
 
@@ -195,7 +224,12 @@ export async function handlePdcaListCheckpoints(
     const checkpoints = await loop.getCheckpointsForSession();
     sendJson(res, { checkpoints: checkpoints ?? [] });
   } catch (e) {
-    sendJson(res, { error: String(e) }, 500);
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: String(e),
+      cause: e,
+    });
   }
 }
 
@@ -212,21 +246,34 @@ export async function handlePdcaResumeCheckpoint(
     'v1/pdca/:taskId/checkpoints/:checkpointId/resume'
   );
   if (!params) {
-    sendJson(res, { error: 'Invalid path' }, 400);
+    sendApiError(res, {
+      status: 400,
+      code: 'invalid_path',
+      message: 'Invalid path',
+    });
     return;
   }
 
   try {
     const loop = activeLoops.get(params.taskId);
     if (!loop) {
-      sendJson(res, { error: 'PDCA task not found' }, 404);
+      sendApiError(res, {
+        status: 404,
+        code: 'task_not_found',
+        message: 'PDCA task not found',
+      });
       return;
     }
 
     const success = await loop.resumeFromCheckpoint(params.checkpointId);
     sendJson(res, { resumed: success, checkpointId: params.checkpointId });
   } catch (e) {
-    sendJson(res, { error: String(e) }, 500);
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: String(e),
+      cause: e,
+    });
   }
 }
 
@@ -274,7 +321,11 @@ export async function handleGetCheckpoint(
       if (cp) checkpoint = cp;
     }
     if (!checkpoint) {
-      sendJson(res, { error: { message: 'Checkpoint not found' } }, 404);
+      sendApiError(res, {
+        status: 404,
+        code: 'checkpoint_not_found',
+        message: 'Checkpoint not found',
+      });
       return;
     }
     sendJson(res, checkpoint);

@@ -46,8 +46,9 @@ describe('sendError：4xx 不计入 ErrorTracker（C1）', () => {
     const { res, out } = fakeRes();
     sendError(res, 'Inbox item not found', 404);
     expect(out.status).toBe(404);
+    // 2026-12-12（P2 批次 3）：`sendError` 委托 `sendApiError` ⇒ 载荷带机器可读 `code`
     expect(JSON.parse(out.body)).toEqual({
-      error: { message: 'Inbox item not found', type: 'api_error' },
+      error: { code: 'not_found', message: 'Inbox item not found' },
     });
   });
 

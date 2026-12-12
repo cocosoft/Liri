@@ -6,7 +6,7 @@
  *    200 且返回 `{ success: true, deleted, failed }`；
  * ② ids 缺失 / 空数组 / 非数组 / 元素非法 / 超 5000 ⇒ **400 且 stub 零调用**（绝不误删）；
  * ③ **部分失败不中断** —— 中间某个 id 抛错时其余仍被尝试，200 且如实计数；
- * ④ 全部失败 ⇒ 500 `{ error: { message: 'batch delete failed' } }`。
+ * ④ 全部失败 ⇒ 500 `{ error: { code, message } }`（P2 起带机器可读 code）。
  *
  * 说明：**不使用 `mock.module`**（进程级副作用，bun 无法恢复，会污染同 worker 内其他
  * HTTP 测试）；改用 `spyOn(模块命名空间)` + `mockRestore`，并**动态导入**被测 handler
@@ -161,13 +161,16 @@ describe('POST /v1/sessions/batch-delete —— 按显式 id 列表批删（A′
     expect(r.body).toEqual({ success: true, deleted: 2, failed: 1 });
   });
 
-  test('全部失败 ⇒ 500 { error: { message: "batch delete failed" } }', async () => {
+  test('全部失败 ⇒ 500 { error: { code, message } }', async () => {
     failing = new Set(['sess-a', 'sess-b']);
 
     const r = await call({ ids: ['sess-a', 'sess-b'] });
 
     expect(attempted).toEqual(['sess-a', 'sess-b']);
     expect(r.status).toBe(500);
-    expect(r.body).toEqual({ error: { message: 'batch delete failed' } });
+    // 2026-12-12（P2 / D1）：5xx 载荷统一为 `{ error: { code, message } }`
+    expect(r.body).toEqual({
+      error: { code: 'internal_error', message: 'batch delete failed' },
+    });
   });
 });

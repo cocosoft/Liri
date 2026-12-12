@@ -13,6 +13,7 @@
 
 import type http from 'http';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 // C1（2026-09-30 D-109，`ai` 域 P3）：改经服务层端口
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 // ⚠️ **类型位** app 类型（原文由 ai 域提供）已替换为服务层端口类型。
@@ -36,8 +37,11 @@ export async function handleTranslate(
     ) as TranslateRequestDto;
 
     if (!text || !targetLang) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'text 和 targetLang 是必填项' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'text 和 targetLang 是必填项',
+      });
       return;
     }
 

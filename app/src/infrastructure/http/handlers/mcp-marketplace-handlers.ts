@@ -3,7 +3,7 @@
  */
 
 import type http from 'http';
-import { sendError, readRequestBody } from './handler-utils';
+import { sendApiError, sendError, readRequestBody } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import type { RegistryType, ThirdPartyRegistry } from '@openliri/mcp';
@@ -34,8 +34,11 @@ export async function handleMCPMarketplaceSearch(
     const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
-      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: { message: 'MCP 市场服务未初始化' } }));
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'MCP 市场服务未初始化',
+      });
       return;
     }
 
@@ -59,15 +62,12 @@ export async function handleMCPMarketplaceSearch(
       module: 'infra:http',
       action: 'mcp_marketplace_search',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(
-      JSON.stringify({
-        error: {
-          message: '搜索失败',
-          detail: err instanceof Error ? err.message : String(err),
-        },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '搜索失败',
+      details: { detail: err instanceof Error ? err.message : String(err) },
+    });
   }
 }
 
@@ -83,15 +83,21 @@ export async function handleMCPMarketplaceRegistries(
     const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
-      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: { message: 'MCP 市场服务未初始化' } }));
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'MCP 市场服务未初始化',
+      });
       return;
     }
 
     const marketplace = mcpSystem.marketplace;
     if (!marketplace.registryHub) {
-      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: { message: '注册表中心未初始化' } }));
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: '注册表中心未初始化',
+      });
       return;
     }
 
@@ -114,15 +120,12 @@ export async function handleMCPMarketplaceRegistries(
     res.end(JSON.stringify({ registries }));
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'mcp_registries' });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(
-      JSON.stringify({
-        error: {
-          message: '获取注册表列表失败',
-          detail: err instanceof Error ? err.message : String(err),
-        },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取注册表列表失败',
+      details: { detail: err instanceof Error ? err.message : String(err) },
+    });
   }
 }
 
@@ -137,8 +140,11 @@ export async function handleMCPMarketplaceCategories(
     const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
-      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: { message: 'MCP 市场服务未初始化' } }));
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'MCP 市场服务未初始化',
+      });
       return;
     }
 
@@ -157,15 +163,12 @@ export async function handleMCPMarketplaceCategories(
       module: 'infra:handler:mcp',
       action: 'categories',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(
-      JSON.stringify({
-        error: {
-          message: '获取分类列表失败',
-          detail: err instanceof Error ? err.message : String(err),
-        },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取分类列表失败',
+      details: { detail: err instanceof Error ? err.message : String(err) },
+    });
   }
 }
 
@@ -181,8 +184,11 @@ export async function handleMCPMarketplaceServerDetail(
     const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
-      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: { message: 'MCP 市场服务未初始化' } }));
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'MCP 市场服务未初始化',
+      });
       return;
     }
 
@@ -201,15 +207,12 @@ export async function handleMCPMarketplaceServerDetail(
       module: 'infra:handler:mcp',
       action: 'server_detail',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(
-      JSON.stringify({
-        error: {
-          message: '获取服务器详情失败',
-          detail: err instanceof Error ? err.message : String(err),
-        },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取服务器详情失败',
+      details: { detail: err instanceof Error ? err.message : String(err) },
+    });
   }
 }
 
@@ -224,8 +227,11 @@ export async function handleMCPInstalledServers(
     const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
-      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: { message: 'MCP 市场服务未初始化' } }));
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'MCP 市场服务未初始化',
+      });
       return;
     }
 
@@ -252,15 +258,12 @@ export async function handleMCPInstalledServers(
       module: 'infra:http',
       action: 'mcp_installed_list',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(
-      JSON.stringify({
-        error: {
-          message: '获取已安装服务器列表失败',
-          detail: err instanceof Error ? err.message : String(err),
-        },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取已安装服务器列表失败',
+      details: { detail: err instanceof Error ? err.message : String(err) },
+    });
   }
 }
 
@@ -276,8 +279,11 @@ export async function handleMCPInstallServer(
     const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
-      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: { message: 'MCP 市场服务未初始化' } }));
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'MCP 市场服务未初始化',
+      });
       return;
     }
 
@@ -291,15 +297,12 @@ export async function handleMCPInstallServer(
       action: 'mcp_install_server',
       context: { serverId },
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(
-      JSON.stringify({
-        error: {
-          message: `安装服务器失败: ${serverId}`,
-          detail: err instanceof Error ? err.message : String(err),
-        },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: `安装服务器失败: ${serverId}`,
+      details: { detail: err instanceof Error ? err.message : String(err) },
+    });
   }
 }
 
@@ -315,8 +318,11 @@ export async function handleMCPUninstallServer(
     const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
-      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: { message: 'MCP 市场服务未初始化' } }));
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'MCP 市场服务未初始化',
+      });
       return;
     }
 
@@ -330,15 +336,12 @@ export async function handleMCPUninstallServer(
       action: 'uninstall_server',
       context: { serverId },
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(
-      JSON.stringify({
-        error: {
-          message: `卸载服务器失败: ${serverId}`,
-          detail: err instanceof Error ? err.message : String(err),
-        },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: `卸载服务器失败: ${serverId}`,
+      details: { detail: err instanceof Error ? err.message : String(err) },
+    });
   }
 }
 
@@ -368,8 +371,11 @@ export async function handleMCPToggleServer(
     const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
-      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: { message: 'MCP 市场服务未初始化' } }));
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'MCP 市场服务未初始化',
+      });
       return;
     }
 
@@ -383,15 +389,12 @@ export async function handleMCPToggleServer(
       action: 'mcp_toggle_server',
       context: { serverId },
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(
-      JSON.stringify({
-        error: {
-          message: `切换服务器状态失败: ${serverId}`,
-          detail: err instanceof Error ? err.message : String(err),
-        },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: `切换服务器状态失败: ${serverId}`,
+      details: { detail: err instanceof Error ? err.message : String(err) },
+    });
   }
 }
 

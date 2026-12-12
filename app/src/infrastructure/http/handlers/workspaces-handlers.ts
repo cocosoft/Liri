@@ -23,6 +23,7 @@ import type http from 'http';
 // C1（2026-10-09）：工作区相关 id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import type { SessionInfo } from '@modules/runtime/api/CoreAPI';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -76,10 +77,11 @@ export async function handleListWorkspaces(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
       } catch (_err) {
         handleError(_err, {
           module: 'infrastructure:http:handlers:workspaces-handlers',
@@ -124,10 +126,11 @@ export async function handleDeleteWorkspace(
     });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
       } catch (_err) {
         handleError(_err, {
           module: 'infrastructure:http:handlers:workspaces-handlers',
@@ -173,12 +176,11 @@ export async function handleListWorkspaceSessions(
       action: 'workspace_session_list',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to list workspace sessions' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to list workspace sessions',
+      });
     }
   }
 }
@@ -223,12 +225,11 @@ export async function handleCreateWorkspaceSession(
       action: 'workspace_session_create',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to create workspace session' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to create workspace session',
+      });
     }
   }
 }
@@ -263,10 +264,11 @@ export async function handleListWorkItems(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'work_items_list' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to list work items' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to list work items',
+      });
     }
   }
 }
@@ -328,10 +330,11 @@ export async function handleCreateWorkItem(
       action: 'work_item_create',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to create work item' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to create work item',
+      });
     }
   }
 }
@@ -407,10 +410,11 @@ export async function handleUpdateWorkItem(
       action: 'work_item_update',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to update work item' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to update work item',
+      });
     }
   }
 }
@@ -460,10 +464,11 @@ export async function handleDeleteWorkItem(
       action: 'work_item_delete',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to delete work item' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to delete work item',
+      });
     }
   }
 }
@@ -510,12 +515,11 @@ export async function handleDetectLiriDir(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'liri_detect' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to detect .liri directory' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to detect .liri directory',
+      });
     }
   }
 }
@@ -549,12 +553,11 @@ export async function handleInitLiriDir(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'liri_init' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to initialize .liri directory' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to initialize .liri directory',
+      });
     }
   }
 }
@@ -586,10 +589,11 @@ export async function handleGetWorkspaceConfig(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'liri_config_get' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to get workspace config' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to get workspace config',
+      });
     }
   }
 }
@@ -627,12 +631,11 @@ export async function handleUpdateWorkspaceConfig(
       action: 'liri_config_update',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to update workspace config' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to update workspace config',
+      });
     }
   }
 }
@@ -664,10 +667,11 @@ export async function handleGetWorkspaceRules(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'liri_rules_get' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to get workspace rules' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to get workspace rules',
+      });
     }
   }
 }
@@ -711,12 +715,11 @@ export async function handleUpdateWorkspaceRules(
       action: 'liri_rules_update',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to update workspace rules' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to update workspace rules',
+      });
     }
   }
 }
@@ -752,10 +755,11 @@ export async function handleListChangeSets(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'changesets_list' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to list change sets' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to list change sets',
+      });
     }
   }
 }
@@ -803,10 +807,11 @@ export async function handleCreateChangeSet(
       action: 'changesets_create',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to create change set' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to create change set',
+      });
     }
   }
 }
@@ -846,10 +851,11 @@ export async function handleGetChangeSet(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'changesets_get' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to get change set' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to get change set',
+      });
     }
   }
 }
@@ -909,10 +915,11 @@ export async function handleAddFileChange(
       action: 'changesets_add_file',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to add file change' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to add file change',
+      });
     }
   }
 }
@@ -964,10 +971,11 @@ export async function handleUpdateChangeSet(
       action: 'changesets_update',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to update change set' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to update change set',
+      });
     }
   }
 }
@@ -1010,12 +1018,11 @@ export async function handleGetChangeSetSummary(
       action: 'changesets_summary',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to get change set summary' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to get change set summary',
+      });
     }
   }
 }
@@ -1050,10 +1057,11 @@ export async function handleListProjects(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'projects_list' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to list projects' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to list projects',
+      });
     }
   }
 }
@@ -1101,10 +1109,11 @@ export async function handleCreateProject(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'project_create' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to create project' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to create project',
+      });
     }
   }
 }
@@ -1144,8 +1153,11 @@ export async function handleGetProject(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'project_get' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'Failed to get project' } }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to get project',
+      });
     }
   }
 }
@@ -1188,10 +1200,11 @@ export async function handleUpdateProject(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'project_update' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to update project' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to update project',
+      });
     }
   }
 }
@@ -1234,10 +1247,11 @@ export async function handleDeleteProject(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'project_delete' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to delete project' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to delete project',
+      });
     }
   }
 }
@@ -1277,10 +1291,11 @@ export async function handleGetProjectBoard(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'project_board' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to get project board' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to get project board',
+      });
     }
   }
 }
@@ -1322,10 +1337,11 @@ export async function handleGetProjectRules(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'project_rules' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to get project rules' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to get project rules',
+      });
     }
   }
 }
@@ -1379,10 +1395,11 @@ export async function handleUpdateProjectRules(
       action: 'project_rules_update',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to update project rules' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to update project rules',
+      });
     }
   }
 }
@@ -1415,10 +1432,11 @@ export async function handleGetTemplates(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'templates_list' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Failed to list templates' } })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to list templates',
+      });
     }
   }
 }
@@ -1474,12 +1492,11 @@ export async function handleCreateProjectWorkItem(
       action: 'project_item_create',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to create project work item' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to create project work item',
+      });
     }
   }
 }
@@ -1592,15 +1609,12 @@ export async function handleDecomposeProject(
       .trim();
     const jsonMatch = replyText.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: {
-            message: 'LLM 未返回有效 JSON',
-            reply: replyText.slice(0, 200),
-          },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'LLM 未返回有效 JSON',
+        details: { reply: replyText.slice(0, 200) },
+      });
       return;
     }
 
@@ -1640,12 +1654,12 @@ export async function handleDecomposeProject(
       action: 'project_decompose',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: '项目分解失败', detail: (err as Error).message },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '项目分解失败',
+        details: { detail: (err as Error).message },
+      });
     }
   }
 }
@@ -1692,8 +1706,11 @@ export async function handleListTasks(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'task_list' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: '获取任务列表失败' } }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '获取任务列表失败',
+      });
     }
   }
 }
@@ -1723,8 +1740,11 @@ export async function handleGetTask(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'task_get' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: '获取任务失败' } }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '获取任务失败',
+      });
     }
   }
 }
@@ -1812,8 +1832,11 @@ export async function handleCreateTask(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'task_create' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: '创建任务失败' } }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '创建任务失败',
+      });
     }
   }
 }
@@ -1882,8 +1905,11 @@ export async function handleUpdateTask(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'task_update' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: '更新任务失败' } }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '更新任务失败',
+      });
     }
   }
 }
@@ -1913,8 +1939,11 @@ export async function handleDeleteTask(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'task_delete' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: '删除任务失败' } }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '删除任务失败',
+      });
     }
   }
 }
@@ -1941,8 +1970,11 @@ export async function handleListTaskChildren(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'task_children' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: '获取子任务失败' } }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '获取子任务失败',
+      });
     }
   }
 }

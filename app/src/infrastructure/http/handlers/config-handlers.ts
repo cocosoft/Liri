@@ -21,6 +21,7 @@
 
 import type http from 'http';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import { broadcastEvent } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -224,10 +225,11 @@ export async function handleSetConfig(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:config-handlers',
@@ -258,10 +260,11 @@ export async function handleDeleteConfig(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:config-handlers',
@@ -306,10 +309,11 @@ export async function handleRouterGetConfig(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:config-handlers',
@@ -336,10 +340,11 @@ export async function handleRouterUpdateConfig(
     const router = core.getSmartRouter();
 
     if (!router) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ success: false, error: 'SmartRouter 未初始化' })
-      );
+      sendApiError(res, {
+        status: 404,
+        code: 'not_initialized',
+        message: 'SmartRouter 未初始化',
+      });
       return;
     }
 
@@ -363,10 +368,11 @@ export async function handleRouterUpdateConfig(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: { message: 'Internal server error' } })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:config-handlers',
@@ -915,8 +921,11 @@ export async function handleGetProjectsDirectory(
       module: 'http:config',
       action: 'get_projects_directory',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: String(error) }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: String(error),
+    });
   }
 }
 

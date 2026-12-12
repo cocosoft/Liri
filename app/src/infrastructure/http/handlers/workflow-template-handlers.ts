@@ -14,6 +14,7 @@ import type http from 'http';
 // C1（2026-10-09）：用户模板 id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 // C1（2026-09-30 D-113，`workspace` 域 P1）：**类型位**改为服务层端口**逐字镜像**类型
@@ -290,12 +291,11 @@ export async function handleListWorkflowTemplates(
       action: 'list_workflow_templates',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to list workflow templates' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to list workflow templates',
+      });
     }
   }
 }
@@ -330,12 +330,11 @@ export async function handleGetWorkflowTemplate(
       action: 'get_workflow_template',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to get workflow template' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to get workflow template',
+      });
     }
   }
 }
@@ -390,12 +389,11 @@ export async function handleCreateWorkflowTemplate(
       action: 'create_workflow_template',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to create workflow template' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to create workflow template',
+      });
     }
   }
 }
@@ -452,12 +450,11 @@ export async function handleUpdateWorkflowTemplate(
       action: 'update_workflow_template',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to update workflow template' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to update workflow template',
+      });
     }
   }
 }
@@ -497,12 +494,11 @@ export async function handleDeleteWorkflowTemplate(
       action: 'delete_workflow_template',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to delete workflow template' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to delete workflow template',
+      });
     }
   }
 }
@@ -602,12 +598,11 @@ export async function handleRunWorkflowTemplate(
       action: 'run_workflow_template',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'Failed to run workflow template' },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to run workflow template',
+      });
     }
   }
 }

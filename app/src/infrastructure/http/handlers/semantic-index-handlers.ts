@@ -20,7 +20,7 @@
 // SOFTWARE.
 
 import type http from 'http';
-import { sendError, readRequestBody } from './handler-utils';
+import { sendApiError, sendError, readRequestBody } from './handler-utils';
 import { getLogger } from '@openliri/infra/monitoring';
 import { randomUUID } from 'node:crypto';
 // C1（2026-09-30 D-96，`knowledge` 域 P2）：改经服务层端口
@@ -272,8 +272,11 @@ export async function handleSearchSemantic(
     await aiOps.initGlobalEmbedding();
     const embedding = await aiOps.embedOneText(query);
     if (embedding.length === 0) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'Embedding failed' } }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Embedding failed',
+      });
       return;
     }
     const hits = store.search(new Float32Array(embedding), topK, minScore);
@@ -284,15 +287,12 @@ export async function handleSearchSemantic(
       store.size > 0 &&
       store.dimension !== embedding.length
     ) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: {
-            message:
-              '向量维度不匹配（索引可能由其他嵌入模型构建），请先重建语义索引',
-          },
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message:
+          '向量维度不匹配（索引可能由其他嵌入模型构建），请先重建语义索引',
+      });
       return;
     }
 

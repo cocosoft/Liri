@@ -31,6 +31,9 @@ import {
 } from '@openliri/infra/system/loopShadow';
 import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
 import type { HandlerCtx } from './handler-utils';
+// 2026-12-12（P2）：错误响应改经唯一构造点（原 `sendJson(res, status, { error })` 直写
+// 与结构化形态不一致）。
+import { sendApiError } from './handler-utils';
 
 /**
  * 取 AgentTool 真身（R6，2026-09-22）。
@@ -447,7 +450,11 @@ export async function handleStopAgent(
   try {
     const tools = await getCoreAPI().getToolsPort();
     if (!tools.isAgentToolAvailable()) {
-      sendJson(res, 503, { error: 'Agent 工具当前不可用（工具管理器未注册）' });
+      sendApiError(res, {
+        status: 503,
+        code: 'tool_unavailable',
+        message: 'Agent 工具当前不可用（工具管理器未注册）',
+      });
       return;
     }
 
@@ -457,14 +464,23 @@ export async function handleStopAgent(
       try {
         parsedBody = JSON.parse(rawBody);
       } catch {
-        sendJson(res, 400, { error: '请求体不是合法 JSON' });
+        sendApiError(res, {
+          status: 400,
+          code: 'bad_request',
+          message: '请求体不是合法 JSON',
+        });
         return;
       }
     }
 
     const intent = resolveStopAgentAuthIntent(parsedBody);
     if (!intent.ok) {
-      sendJson(res, 400, { error: intent.reason, hint: intent.hint });
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: intent.reason,
+        details: { hint: intent.hint },
+      });
       return;
     }
 

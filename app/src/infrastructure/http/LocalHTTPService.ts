@@ -24,6 +24,7 @@ import { DEFAULT_HTTP_PORT, LOCAL_HTTP_HOST } from '@openliri/kernel';
 import {
   HandlerCtx,
   createHandlerCtx,
+  sendApiError,
   setBroadcastHandler,
 } from './handlers/handler-utils';
 // 2026-10-01 D-186（子批 C）：`SandboxPermission` **早已是 core 叶子**（`core/sandboxPermission.ts`），
@@ -182,10 +183,11 @@ export class LocalHTTPService {
           action: 'handle_request',
         });
         if (!res.headersSent) {
-          res.writeHead(500, { 'Content-Type': 'application/json' });
-          res.end(
-            JSON.stringify({ error: { message: 'Internal server error' } })
-          );
+          sendApiError(res, {
+            status: 500,
+            code: 'internal_error',
+            message: 'Internal server error',
+          });
         }
       });
     });
@@ -454,10 +456,11 @@ export class LocalHTTPService {
 
     // 应用尚未完全就绪时，对业务请求返回 503
     if (!LocalHTTPService._appReady && url !== '/v1/health/report') {
-      res.writeHead(503, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'Service starting, please retry' } })
-      );
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'Service starting, please retry',
+      });
       return;
     }
 

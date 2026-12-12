@@ -99,6 +99,17 @@ function makeReq(body?: unknown): http.IncomingMessage {
   return makeRawReq(body === undefined ? '' : JSON.stringify(body));
 }
 
+/** 统一错误信封（`{ error: { code, message, details? } }`，见治理方案 §7-D1） */
+interface ApiErrorEnvelope {
+  code: string;
+  message?: string;
+  details?: Record<string, unknown>;
+}
+
+function apiError(body: Record<string, unknown>): ApiErrorEnvelope {
+  return body.error as ApiErrorEnvelope;
+}
+
 function makeRawReq(raw: string): http.IncomingMessage {
   const req = new Readable({ read() {} }) as unknown as http.IncomingMessage & {
     headers: Record<string, string>;
@@ -133,16 +144,16 @@ describe('POST /v1/pdca/:taskId/step/:stepId/decide 契约', () => {
       decision: 'bogus',
     });
     expect(status).toBe(400);
-    expect(body.ok).toBe(false);
-    expect(body.error).toBe('invalid_decision');
-    expect(body.decision).toBe('bogus');
-    expect(Array.isArray(body.allowed)).toBe(true);
+    expect(body.ok).toBeUndefined();
+    expect(apiError(body).code).toBe('invalid_decision');
+    expect(apiError(body).details?.decision).toBe('bogus');
+    expect(Array.isArray(apiError(body).details?.allowed)).toBe(true);
   });
 
   test('缺失 decision ⇒ 400', async () => {
     const { status, body } = await decide('pdca_decide_probe', {});
     expect(status).toBe(400);
-    expect(body.error).toBe('invalid_decision');
+    expect(apiError(body).code).toBe('invalid_decision');
   });
 
   test('请求体不是合法 JSON ⇒ 400（而非 500）', async () => {
@@ -155,7 +166,7 @@ describe('POST /v1/pdca/:taskId/step/:stepId/decide 契约', () => {
     );
     const { status, body } = created.read();
     expect(status).toBe(400);
-    expect(body.error).toBe('invalid_decision');
+    expect(apiError(body).code).toBe('invalid_decision');
   });
 
   test('合法 decision 但任务未装载 ⇒ 404 not_found（原为 200 假成功）', async () => {
@@ -163,9 +174,9 @@ describe('POST /v1/pdca/:taskId/step/:stepId/decide 契约', () => {
       decision: 'approved',
     });
     expect(status).toBe(404);
-    expect(body.ok).toBe(false);
-    expect(body.error).toBe('not_found');
-    expect(body.taskId).toBe('pdca_decide_missing_xyz');
+    expect(body.ok).toBeUndefined();
+    expect(apiError(body).code).toBe('not_found');
+    expect(apiError(body).details?.taskId).toBe('pdca_decide_missing_xyz');
   });
 });
 
@@ -173,8 +184,8 @@ describe('POST /v1/pdca/:taskId/step/:stepId/review 契约', () => {
   test('任务未装载 ⇒ 404 not_found（原为 200 {error:Not available}）', async () => {
     const { status, body } = await review('pdca_review_missing_xyz');
     expect(status).toBe(404);
-    expect(body.ok).toBe(false);
-    expect(body.error).toBe('not_found');
+    expect(body.ok).toBeUndefined();
+    expect(apiError(body).code).toBe('not_found');
   });
 });
 
@@ -219,9 +230,9 @@ describe('终态任务的步骤审查 / 决策准入', () => {
     );
     const { status, body } = created.read();
     expect(status).toBe(409);
-    expect(body.ok).toBe(false);
-    expect(body.error).toBe('task_terminal');
-    expect(body.phase).toBe('completed');
+    expect(body.ok).toBeUndefined();
+    expect(apiError(body).code).toBe('task_terminal');
+    expect(apiError(body).details?.phase).toBe('completed');
   });
 
   test('completed 任务的 decide=retry ⇒ 409，步骤状态不被改回 pending', async () => {
@@ -238,7 +249,7 @@ describe('终态任务的步骤审查 / 决策准入', () => {
     );
     const { status, body } = created.read();
     expect(status).toBe(409);
-    expect(body.error).toBe('task_terminal');
+    expect(apiError(body).code).toBe('task_terminal');
     expect(step.status).toBe('completed');
     expect(step.retryCount).toBe(0);
   });
@@ -255,7 +266,7 @@ describe('终态任务的步骤审查 / 决策准入', () => {
     );
     const { status, body } = created.read();
     expect(status).toBe(404);
-    expect(body.error).toBe('step_not_found');
+    expect(apiError(body).code).toBe('step_not_found');
   });
 });
 
@@ -283,9 +294,9 @@ describe('规划期（无计划）的步骤审查 / 决策准入', () => {
     await handlePdcaReviewStep(makeReq(), created.res, taskId, 'step_1');
     const { status, body } = created.read();
     expect(status).toBe(409);
-    expect(body.ok).toBe(false);
-    expect(body.error).toBe('plan_not_ready');
-    expect(body.phase).toBe('plan');
+    expect(body.ok).toBeUndefined();
+    expect(apiError(body).code).toBe('plan_not_ready');
+    expect(apiError(body).details?.phase).toBe('plan');
   });
 
   test('decide ⇒ 409 plan_not_ready（不再 500）', async () => {
@@ -300,7 +311,7 @@ describe('规划期（无计划）的步骤审查 / 决策准入', () => {
     );
     const { status, body } = created.read();
     expect(status).toBe(409);
-    expect(body.error).toBe('plan_not_ready');
+    expect(apiError(body).code).toBe('plan_not_ready');
   });
 });
 
@@ -456,7 +467,8 @@ describe('GET /v1/pdca/:taskId/audit 契约（重启后恢复）', () => {
   test('既无编排器也无落盘报告 ⇒ 404 not_found', async () => {
     const { status, body } = await audit('pdca_audit_missing_xyz');
     expect(status).toBe(404);
-    expect(body.ok).toBe(false);
-    expect(body.error).toBe('not_found');
+    expect(body.ok).toBeUndefined();
+    expect(apiError(body).code).toBe('not_found');
+    expect(apiError(body).details?.taskId).toBe('pdca_audit_missing_xyz');
   });
 });

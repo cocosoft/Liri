@@ -21,7 +21,12 @@
 
 import type http from 'http';
 import { randomUUID } from 'crypto';
-import { sendError, readRequestBody, type HandlerCtx } from './handler-utils';
+import {
+  sendApiError,
+  sendError,
+  readRequestBody,
+  type HandlerCtx,
+} from './handler-utils';
 import { getLogger, getMetricsService } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
@@ -536,15 +541,12 @@ export async function handleApplyChannelConfig(
       module: 'infra:handler:channel',
       action: 'apply_channel_config',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(
-      JSON.stringify({
-        error: {
-          message: '配置应用失败',
-          detail: err instanceof Error ? err.message : String(err),
-        },
-      })
-    );
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '配置应用失败',
+      details: { detail: err instanceof Error ? err.message : String(err) },
+    });
   }
 }
 

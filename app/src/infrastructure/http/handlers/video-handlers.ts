@@ -15,6 +15,7 @@ import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 // C1（2026-09-30 D-93）：工具运行时改经服务层端口（消除 service → app 跨层引用）
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
@@ -230,31 +231,31 @@ export async function handleVideoStatic(
   try {
     // 安全检查
     if (!isVideoRootSafe(filePath)) {
-      res.writeHead(403, {
-        'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*',
+      sendApiError(res, {
+        status: 403,
+        code: 'forbidden',
+        message: 'Access denied',
       });
-      res.end(JSON.stringify({ error: 'Access denied' }));
       return;
     }
 
     const fullPath = resolveVideoPath(filePath);
     if (!fullPath) {
-      res.writeHead(404, {
-        'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*',
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Video not found',
       });
-      res.end(JSON.stringify({ error: 'Video not found' }));
       return;
     }
 
     // 文件存在性检查
     if (!fs.existsSync(fullPath) || !fs.statSync(fullPath).isFile()) {
-      res.writeHead(404, {
-        'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*',
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Video not found',
       });
-      res.end(JSON.stringify({ error: 'Video not found' }));
       return;
     }
 
@@ -342,8 +343,11 @@ export async function handleVideoStatic(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'video_static' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Internal server error' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Internal server error',
+      });
     }
   }
 }
@@ -367,15 +371,21 @@ export async function handleVideoMetadata(
     const filePath = urlObj.searchParams.get('path');
 
     if (!filePath) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Missing path parameter' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'Missing path parameter',
+      });
       return;
     }
 
     const fullPath = resolveVideoPath(filePath);
     if (!fullPath || !fs.existsSync(fullPath)) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Video not found' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Video not found',
+      });
       return;
     }
 
@@ -458,8 +468,11 @@ export async function handleVideoMetadata(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'video_metadata' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Internal server error' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Internal server error',
+      });
     }
   }
 }
@@ -482,8 +495,11 @@ export async function handleVideoBySourceImage(
     const imagePath = urlObj.searchParams.get('path');
 
     if (!imagePath) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Missing path parameter' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'Missing path parameter',
+      });
       return;
     }
 
@@ -516,8 +532,11 @@ export async function handleVideoBySourceImage(
       action: 'video_by_source_image',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Internal server error' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Internal server error',
+      });
     }
   }
 }
@@ -647,8 +666,11 @@ export async function handleVideoList(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'video_list' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Internal server error' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Internal server error',
+      });
     }
   }
 }
@@ -671,29 +693,41 @@ export async function handleVideoDelete(
     const filePath = urlObj.searchParams.get('path');
 
     if (!filePath) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Missing path parameter' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'Missing path parameter',
+      });
       return;
     }
 
     // 安全检查
     if (!isVideoRootSafe(filePath)) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Access denied' }));
+      sendApiError(res, {
+        status: 403,
+        code: 'forbidden',
+        message: 'Access denied',
+      });
       return;
     }
 
     const fullPath = resolveVideoPath(filePath);
     if (!fullPath || !fs.existsSync(fullPath)) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Video not found' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Video not found',
+      });
       return;
     }
 
     const stat = fs.statSync(fullPath);
     if (!stat.isFile()) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Cannot delete directory' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'Cannot delete directory',
+      });
       return;
     }
 
@@ -723,8 +757,11 @@ export async function handleVideoDelete(
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'video_delete' });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Internal server error' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Internal server error',
+      });
     }
   }
 }
@@ -751,22 +788,31 @@ export async function handleVideoExtractAudio(
     const filePath = urlObj.searchParams.get('path');
 
     if (!filePath) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Missing path parameter' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'Missing path parameter',
+      });
       return;
     }
 
     // 安全检查（与 handleVideoDelete 一致）
     if (!isVideoRootSafe(filePath)) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Access denied' }));
+      sendApiError(res, {
+        status: 403,
+        code: 'forbidden',
+        message: 'Access denied',
+      });
       return;
     }
 
     const fullPath = resolveVideoPath(filePath);
     if (!fullPath || !fs.existsSync(fullPath)) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Video not found' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Video not found',
+      });
       return;
     }
 
@@ -781,8 +827,11 @@ export async function handleVideoExtractAudio(
 
     const success = await videoProcessor.extractAudio(fullPath, outPath);
     if (!success || !fs.existsSync(outPath)) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '音频提取失败，请确认 ffmpeg 已安装' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: '音频提取失败，请确认 ffmpeg 已安装',
+      });
       return;
     }
 
@@ -800,8 +849,11 @@ export async function handleVideoExtractAudio(
       action: 'video_extract_audio',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Internal server error' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Internal server error',
+      });
     }
   }
 }
@@ -827,22 +879,31 @@ export async function handleVideoThumbnail(
     const filePath = urlObj.searchParams.get('path');
 
     if (!filePath) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Missing path parameter' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'Missing path parameter',
+      });
       return;
     }
 
     // 安全检查（与 handleVideoDelete 一致）
     if (!isVideoRootSafe(filePath)) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Access denied' }));
+      sendApiError(res, {
+        status: 403,
+        code: 'forbidden',
+        message: 'Access denied',
+      });
       return;
     }
 
     const fullPath = resolveVideoPath(filePath);
     if (!fullPath || !fs.existsSync(fullPath)) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Video not found' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Video not found',
+      });
       return;
     }
 
@@ -865,10 +926,11 @@ export async function handleVideoThumbnail(
     ) {
       const ok = await videoProcessor.extractThumbnail(fullPath, thumbPath, 1);
       if (!ok || !fs.existsSync(thumbPath)) {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({ error: '缩略图生成失败，请确认 ffmpeg 已安装' })
-        );
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: '缩略图生成失败，请确认 ffmpeg 已安装',
+        });
         return;
       }
     }
@@ -885,8 +947,11 @@ export async function handleVideoThumbnail(
       action: 'video_thumbnail',
     });
     if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Internal server error' }));
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Internal server error',
+      });
     }
   }
 }

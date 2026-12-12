@@ -20,7 +20,12 @@
 // SOFTWARE.
 
 import type http from 'http';
-import { sendError, readRequestBody, broadcastEvent } from './handler-utils';
+import {
+  sendApiError,
+  sendError,
+  readRequestBody,
+  broadcastEvent,
+} from './handler-utils';
 // C1（2026-09-30 D-102，`tasks` 域 P3）：改经服务层端口
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
@@ -87,8 +92,11 @@ export async function handleGetPlan(
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const plan = await taskOps.getPlan(planId);
     if (!plan) {
-      res.writeHead(404);
-      res.end(JSON.stringify({ error: 'Plan not found' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'plan_not_found',
+        message: 'Plan not found',
+      });
       return;
     }
     const progress = await taskOps.getPlanProgress(planId);
@@ -116,20 +124,20 @@ export async function handleExecutePlan(
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const plan = await taskOps.getPlan(planId);
     if (!plan) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Plan not found' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Plan not found',
+      });
       return;
     }
-    res.writeHead(501, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        ok: false,
-        error: 'not_supported',
-        planId,
-        message:
-          '该端点无执行器：计划执行须经 POST /v1/pdca/start 或会话消息驱动',
-      })
-    );
+    sendApiError(res, {
+      status: 501,
+      code: 'not_supported',
+      message:
+        '该端点无执行器：计划执行须经 POST /v1/pdca/start 或会话消息驱动',
+      details: { planId },
+    });
   } catch (err) {
     sendError(res, err);
   }
@@ -150,8 +158,11 @@ export async function handleAbortPlan(
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const aborted = await taskOps.abortPlan(planId);
     if (!aborted) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Plan not found' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Plan not found',
+      });
       return;
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -241,8 +252,11 @@ export async function handleGetPlanDAG(
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const plan = await taskOps.getPlan(planId);
     if (!plan) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Plan not found' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Plan not found',
+      });
       return;
     }
 
@@ -280,8 +294,11 @@ export async function handleGetFlow(
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const flow = await taskOps.getTaskFlow(flowId);
     if (!flow) {
-      res.writeHead(404);
-      res.end(JSON.stringify({ error: 'Flow not found' }));
+      sendApiError(res, {
+        status: 404,
+        code: 'flow_not_found',
+        message: 'Flow not found',
+      });
       return;
     }
     const stats = await taskOps.getTaskFlowStats();

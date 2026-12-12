@@ -11,6 +11,7 @@ import type http from 'http';
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 import { handleError } from '@openliri/infra/error/handleError';
 import { getErrorStats } from '@openliri/infra/error/handleError';
+import { sendApiError } from './handler-utils';
 
 const logger = getLogger('http:error-report');
 
@@ -51,8 +52,11 @@ export async function handleClientErrorReport(
   try {
     const body = (await parseBody(req)) as { errors: ErrorBatchItem[] } | null;
     if (!body?.errors || !Array.isArray(body.errors)) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'missing errors array' }));
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'missing errors array',
+      });
       return;
     }
 
@@ -88,8 +92,11 @@ export async function handleClientErrorReport(
       module: 'http:error-report',
       action: 'handleClientErrorReport',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'internal error' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: 'internal error',
+    });
   }
 }
 
@@ -106,7 +113,10 @@ export function handleGetErrorStats(
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(stats));
   } catch (_err) {
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'failed to get error stats' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: 'failed to get error stats',
+    });
   }
 }

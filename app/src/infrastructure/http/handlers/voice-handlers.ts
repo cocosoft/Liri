@@ -8,6 +8,7 @@
 import http from 'http';
 import { randomUUID } from 'crypto';
 import {
+  sendApiError,
   sendError,
   readRequestBody,
   readRawBody,
@@ -444,8 +445,13 @@ export async function handleVoiceStream(
   _sessionId: string
 ): Promise<void> {
   try {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Audio streaming not implemented' }));
+    // 2026-12-12（P2 剩余批次）：原实现回 `200 { error }` —— 语义错误（未实现应 501），
+    // 且客户端 `getAudioStream` 按 blob 处理，会把这段 JSON 当音频。
+    sendApiError(res, {
+      status: 501,
+      code: 'not_implemented',
+      message: 'Audio streaming not implemented',
+    });
   } catch (err) {
     void handleError(err, { module: 'http:voice', action: 'stream_audio' });
     sendError(res, err);
@@ -493,12 +499,11 @@ export async function handleTTSSynthesize(
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ audioUrl, audioFormat }));
     } else {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: result.error || 'TTS synthesis failed',
-        })
-      );
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: result.error || 'TTS synthesis failed',
+      });
     }
   } catch (err) {
     void handleError(err, { module: 'http:voice', action: 'tts_synthesize' });

@@ -93,20 +93,23 @@ afterEach(async () => {
 });
 
 describe('POST /v1/pdca/:taskId/confirm 契约（不再假成功）', () => {
-  test('任务不存在 ⇒ 404 {ok:false,error:not_found}（原实现回 200）', async () => {
+  test('任务不存在 ⇒ 404 {error:{code:not_found}}（原实现回 200）', async () => {
     const { status, body } = await call('pdca_confirm_missing_xyz');
     expect(status).toBe(404);
-    expect(body.ok).toBe(false);
-    expect(body.error).toBe('not_found');
-    expect(body.taskId).toBe('pdca_confirm_missing_xyz');
+    expect((body.error as { code?: string }).code).toBe('not_found');
+    expect((body.error as { message?: string }).message).toContain(
+      'PDCA 任务不存在'
+    );
+    expect(
+      (body.error as { details?: { taskId?: string } }).details?.taskId
+    ).toBe('pdca_confirm_missing_xyz');
   });
 
-  test('编排器无 confirm 能力 ⇒ 501 {ok:false,error:not_implemented}', async () => {
+  test('编排器无 confirm 能力 ⇒ 501 {error:{code:not_implemented}}', async () => {
     await createOrchestrator(CONFIRM_PROBE);
     const { status, body } = await call(CONFIRM_PROBE);
     expect(status).toBe(501);
-    expect(body.ok).toBe(false);
-    expect(body.error).toBe('not_implemented');
+    expect((body.error as { code?: string }).code).toBe('not_implemented');
   });
 
   test('编排器具备 confirm ⇒ 真正调用并回 200 {ok:true}', async () => {

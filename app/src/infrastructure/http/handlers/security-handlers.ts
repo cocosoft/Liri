@@ -4,6 +4,7 @@
 
 import type http from 'http';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 import { queryAuditLogs } from '@openliri/infra/security';
 import { denialTracker, PermissionManager } from '@openliri/infra/permission';
@@ -224,7 +225,10 @@ export async function handleQueryAuditLogs(
       module: 'infra:handler:security',
       action: 'audit_logs',
     });
-    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: '查询审计日志失败' }));
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '查询审计日志失败',
+    });
   }
 }

@@ -132,8 +132,15 @@ describe('POST /v1/pdca/:taskId/resume — 入口判定', () => {
 
     const r = await call('pdca_pending');
     expect(r.status).toBe(409);
-    expect(String(r.body['error'])).toContain('等待人工决策');
-    expect(r.body['phase']).toBe('plan_pending');
+    expect((r.body['error'] as { code?: string }).code).toBe(
+      'task_awaiting_approval'
+    );
+    expect((r.body['error'] as { message?: string }).message).toContain(
+      '等待人工决策'
+    );
+    expect(
+      (r.body['error'] as { details?: { phase?: string } }).details?.phase
+    ).toBe('plan_pending');
     expect(resumeCalls).toHaveLength(0);
   });
 
@@ -146,7 +153,9 @@ describe('POST /v1/pdca/:taskId/resume — 入口判定', () => {
 
     const r = await call('pdca_stage');
     expect(r.status).toBe(409);
-    expect(String(r.body['error'])).toContain('等待人工决策');
+    expect((r.body['error'] as { message?: string }).message).toContain(
+      '等待人工决策'
+    );
     expect(resumeCalls).toHaveLength(0);
   });
 
@@ -159,8 +168,13 @@ describe('POST /v1/pdca/:taskId/resume — 入口判定', () => {
 
     const r = await call('pdca_done');
     expect(r.status).toBe(409);
-    expect(String(r.body['error'])).toContain('不可 replan');
-    expect(r.body['replanPending']).toBe(false);
+    expect((r.body['error'] as { code?: string }).code).toBe(
+      'task_not_resumable'
+    );
+    expect(
+      (r.body['error'] as { details?: { replanPending?: boolean } }).details
+        ?.replanPending
+    ).toBe(false);
     expect(resumeCalls).toHaveLength(0);
   });
 
@@ -250,7 +264,7 @@ describe('POST /v1/pdca/:taskId/resume — 入口判定', () => {
 
     const r = await call('pdca_running');
     expect(r.status).toBe(409);
-    expect(String(r.body['error'])).toContain('正在运行');
+    expect((r.body['error'] as { code?: string }).code).toBe('task_running');
     expect(resumeCalls).toHaveLength(0);
   });
 
@@ -299,7 +313,9 @@ describe('POST /v1/pdca/:taskId/resume — 入口判定', () => {
 
     const r = await call('pdca_user_abort');
     expect(r.status).toBe(409);
-    expect(String(r.body['error'])).toContain('不可 replan');
+    expect((r.body['error'] as { code?: string }).code).toBe(
+      'task_not_resumable'
+    );
     expect(resumeCalls).toHaveLength(0);
   });
 });

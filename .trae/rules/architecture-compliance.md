@@ -968,12 +968,38 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
 
 ---
 
+## R17 错误处理出口一致性（MUST）
+
+> 背景（2026-12-12，错误处理统一治理 P1）：[`project_rules.md §1.9`](./project_rules.md) 要求「所有 catch 块必须通过 `handleError()` 统一处理」，非关键路径须标 `@ignore-catch` 并写明原因；但**全仓从未有任何自动检查**。实测 6859 个 catch 中 **1822 个（26.6%）既不处理、也不传播、也不标注**，且该规范只能靠人工自觉 ⇒ 与 R13/R14 等"有门禁的项长期稳定"形成对照。方案与阶段：`dev_docs/20261212/错误处理统一治理-方案-20261212.md`。
+
+### R17-001 [MUST] 每个 catch 块必须有明确出口
+
+- **判据**：catch 块正文（屏蔽注释与字符串/模板字面量后）必须命中**五类之一**：① 统一入口或日志（`handleError` / `handleClientError` / `sendError` / `reportError` / `safeLog` / `logError` / `logger.*` / `console.*` / 前端错误态）；② 显式重抛（`throw` / `reject`）；③ 结构化失败返回（`return { error | success:false | ok:false }`）；④ 本地包装函数（函数体内调用统一入口）；⑤ `@ignore-catch` 注释**且写明原因**。以上皆非 ⇒ **静默吞异常**，合规失败。
+- **事实源**：`scripts/lint-error-handling.ts` → `bun run lint:error-handling:check`（已进 `ci` 链与 pre-commit 棘轮门禁，**阻断级**）。
+- **棘轮**：只拦**新增**。存量按 `.trae/architecture/error-handling-baseline.json` 逐文件冻结（只登记 `silent>0`，未出现即 0）；`current > baseline` ⇒ `exit 1`。存量下降只**提示**可下调基线，不自动改写（门禁不得自我修改）。
+- **fail-closed（AR-3）**：基线缺失 / JSON 或结构非法 / 扫描结果 0 个 catch（扫描根失效）/ 判据自证失败 ⇒ `exit 2`，不得当作通过。
+- **误报边界（如实）**：文本级判定，不解析类型。已知漏判：跨文件 helper、类方法包装器、计算属性调用（`handlers[action](err)`）。**新增误报应修判据，不得调高基线绕过**（`coding-standards.md CS06`）；`@ignore-catch` 的"原因是否充分"仍由评审把关，静态门禁只保证"有标注"。
+- **与 R14 分工**：R14 管「级别声明 ⇔ 落盘级别」，R17 管「错误**交给谁**」；两者不重叠。
+
+### R17-002 [MUST] 门禁寿命（季度减法）
+
+| 字段 | 值 |
+|---|---|
+| owner | 错误处理统一治理（P1 门禁） |
+| expiresOn | 2027-03-31 |
+| retireWhen | 基线静默数归零 且 `@ignore-catch` 均带原因（抽样复核） 且 连续两个发布周期无新增回归 ⇒ 降级为 warning，再一个周期后移除门禁（读数保留） |
+
+到期未续 ⇒ 自动降级为 warning；季度门禁减法须在 `CHANGELOG.md` 写明"覆盖不降"的证据（本门禁移除前需保留等价的测试级断言）。
+
+---
+
 ## 规则版本
 
 | 项目 | 值 |
 |------|-----|
-| 版本 | 1.8.0 |
+| 版本 | 1.9.0 |
 | 创建 | 2026-06-09 |
+| 更新 | 2026-12-12 — 新增 **R17 错误处理出口一致性**（catch 五类出口 + 基线棘轮 + fail-closed；`lint:error-handling:check` 进 `ci` / pre-commit；存量静默 1822 冻结） |
 | 更新 | 2026-12-09 — 新增 **R16-001 工具实现必须下沉 `packages/tool-<domain>`**（工具层拆包扫尾 P5；`lint:arch` 阻断级；`app/src/tools` 仅保留基础设施白名单 + `ToolSearchTool` 显式例外） |
 | 更新 | 2026-11-14 — 补「物理包边界门禁（R9–R28）」命名空间说明（与本文 R 号互不引用；事实源 `lint:infra`，当前 20 条 `lint:<pkg>`、`ci` 75 条）；订正 `evals` 与 `error/handleError` 的物理路径（迁包后分别在 `packages/evals` / `packages/infra`）；检查覆盖口径改为实测门禁数 |
 | 更新 | 2026-10-12 — 新增 **R09-006 状态机定义必须登记（编译期硬门禁，error）**（状态机规范管理方案 阶段 1.4；配套 `lint:arch` → R09-006 + 显式豁免清单 `scripts/state-machine-allowlist.json`；实测未登记枚举/状态数组 ⇒ 门禁红、构建阻断） |

@@ -26,10 +26,13 @@
 export {
   ConfigManager,
   ConfigWriteRefusedError,
+  CONFIG_MIGRATION_FAILED_STATE,
   configManager,
   getConfigManager,
   setConfigManagerForTest,
 } from './ConfigManager.js';
+
+export type { ConfigMigrationFailure } from './ConfigManager.js';
 
 export { ConfigValidator } from './ConfigValidator.js';
 

@@ -28,7 +28,11 @@
  */
 import { readFile, stat } from 'fs/promises';
 import { extname } from 'path';
-import type { Tool, ToolInfo, ToolParam } from '@openliri/infra/utils/toolContract/Tool';
+import type {
+  Tool,
+  ToolInfo,
+  ToolParam,
+} from '@openliri/infra/utils/toolContract/Tool';
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
 import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolResult';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
@@ -139,7 +143,9 @@ const CONVERT_FIRST_EXTS: ReadonlySet<string> = new Set([
 ]);
 
 function startsWithMagic(head: Buffer, magic: Buffer): boolean {
-  return head.length >= magic.length && head.subarray(0, magic.length).equals(magic);
+  return (
+    head.length >= magic.length && head.subarray(0, magic.length).equals(magic)
+  );
 }
 
 function zipDetection(format: DocFormat): DocFormatDetection {
@@ -152,10 +158,7 @@ function zipDetection(format: DocFormat): DocFormatDetection {
  * 规则：**魔数优先**（扩展名会被改名/伪造）；魔数为 ZIP 时先用扩展名给出结论，
  * 扩展名不可信时由调用方用 {@link classifyZipEntries} 读容器内条目再定。
  */
-export function detectDocFormat(
-  ext: string,
-  head: Buffer
-): DocFormatDetection {
+export function detectDocFormat(ext: string, head: Buffer): DocFormatDetection {
   const lower = ext.toLowerCase();
   const extFormat = ZIP_EXT_FORMATS.get(lower);
 
@@ -163,7 +166,9 @@ export function detectDocFormat(
     return { format: 'pdf', container: 'pdf' };
   }
   if (startsWithMagic(head, DOC_ZIP_MAGIC)) {
-    return extFormat ? zipDetection(extFormat) : { format: 'unrecognized', container: 'ooxml' };
+    return extFormat
+      ? zipDetection(extFormat)
+      : { format: 'unrecognized', container: 'ooxml' };
   }
   if (startsWithMagic(head, OLE_MAGIC)) {
     // `.xls` 虽为 OLE，但 SheetJS 可直接读 ⇒ 仍按可抽取处理（container 如实标 binary）
@@ -181,7 +186,9 @@ export function detectDocFormat(
 }
 
 /** 按 zip 条目名判定容器内的文档格式（纯函数，供单测） */
-export function classifyZipEntries(names: readonly string[]): DocFormatDetection {
+export function classifyZipEntries(
+  names: readonly string[]
+): DocFormatDetection {
   if (names.some((name) => /(^|\/)Pages\/[^/]+\/Content\.xml$/i.test(name))) {
     return { format: 'ofd', container: 'ofd' };
   }
@@ -474,10 +481,7 @@ export function createDocInspectTool(): Tool {
 
       try {
         const handle = await readFile(filePath);
-        const detection = detectDocFormat(
-          ext,
-          handle.subarray(0, probeBytes)
-        );
+        const detection = detectDocFormat(ext, handle.subarray(0, probeBytes));
         let { format, container } = detection;
 
         // 扩展名不可信（或扩展名不在已知集合）时，用容器内条目定真身
@@ -553,7 +557,9 @@ export function createDocInspectTool(): Tool {
 
         const lines = [
           `格式: ${format}（${container}）；` +
-            (inspected.pages !== undefined ? `页数: ${inspected.pages}；` : '') +
+            (inspected.pages !== undefined
+              ? `页数: ${inspected.pages}；`
+              : '') +
             `文本覆盖: ${inspected.textCoverage}` +
             (inspected.needsOcrPages
               ? `（${inspected.needsOcrPages.length} 页无可用文本层：${inspected.needsOcrPages.join(',')}）`

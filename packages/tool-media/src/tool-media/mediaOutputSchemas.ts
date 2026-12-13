@@ -231,11 +231,13 @@ export const MEDIA_DOC_INSPECT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
       type: 'object',
       description: '识别引擎可用性（只读探测，不发起推理）',
       properties: {
-        textLayer: { type: 'boolean', description: '该格式是否有进程内文本层抽取器' },
+        textLayer: {
+          type: 'boolean',
+          description: '该格式是否有进程内文本层抽取器',
+        },
         localOcr: {
           type: 'boolean',
-          description:
-            '本机 L2 媒体识别通道是否可达（不代表 easyocr 已安装）',
+          description: '本机 L2 媒体识别通道是否可达（不代表 easyocr 已安装）',
         },
         vision: {
           type: 'boolean',
@@ -250,7 +252,14 @@ export const MEDIA_DOC_INSPECT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
         'text / ocr / vision / render+ocr / convert-first（通道形状；vision 仍需 allowCloudUpload=true）',
     },
   },
-  required: ['success', 'format', 'container', 'textCoverage', 'engines', 'recommend'],
+  required: [
+    'success',
+    'format',
+    'container',
+    'textCoverage',
+    'engines',
+    'recommend',
+  ],
 };
 
 /**

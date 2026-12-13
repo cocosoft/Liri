@@ -37,7 +37,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { buildFixTask } from '@modules/evals/fixTaskMaterialize';
+import {
+  buildFixTask,
+  resolveFixCandidate,
+} from '@modules/evals/fixTaskMaterialize';
 import { resolveGitExecutable } from '@modules/evals/externalExecutables';
 import {
   discoverFixCommits,
@@ -158,4 +161,29 @@ describe('S1 物化：setup/assert 闭环（合成仓库，零模型）', () => 
     const result = await task.assert(ctxFor(workspace));
     expect(result.pass).toBe(false);
   }, 120_000);
+});
+
+describe('resolveFixCandidate：已知提交不依赖"最近 N 条历史"窗口', () => {
+  test('落在扫描窗口之外的提交仍能解析（回归：--fix-tasks 整场崩）', async () => {
+    const repo = await makeFixRepo();
+    const fixCommit = (
+      await execFileAsync(resolveGitExecutable(), ['rev-parse', 'HEAD'], {
+        cwd: repo,
+        windowsHide: true,
+        encoding: 'utf-8',
+      })
+    ).stdout.trim();
+
+    // 追加一条普通提交 ⇒ 窗口=1 时只看得到它，修复提交已"落在窗口之外"
+    writeFileSync(join(repo, 'README.md'), 'docs\n', 'utf-8');
+    await git(repo, 'add', '-A');
+    await git(repo, 'commit', '-q', '-m', 'docs: 后续提交');
+    const recent = selectFixCandidates(await discoverFixCommits(repo, 1));
+    expect(recent.some((c) => c.commit === fixCommit)).toBe(false);
+
+    const candidate = await resolveFixCandidate(repo, fixCommit.slice(0, 8));
+    expect(candidate.commit).toBe(fixCommit);
+    expect(candidate.sourcePaths).toEqual(['app/src/impl.ts']);
+    expect(candidate.testPaths).toEqual(['app/tests/impl.test.ts']);
+  }, 60_000);
 });

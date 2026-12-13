@@ -481,6 +481,10 @@ export function wireChatFacades(host: FacadeWiringHost): void {
       if (patch.workspaceRoots !== undefined)
         metadata.workspaceRoots = patch.workspaceRoots;
     },
+    // 2026-12-13：步骤工具授权用**生效值**（本地会话缺省 auto-local），
+    // 与聊天主链同一判定；`capture().approvalMode` 仍是快照用的声明值。
+    resolveApprovalMode: (sid) =>
+      getSessionApprovalMode(host._chatSessions, sid),
   });
 
   // P0-A 残留（2026-12-07）：计划在批次边界让位同会话的用户回合。

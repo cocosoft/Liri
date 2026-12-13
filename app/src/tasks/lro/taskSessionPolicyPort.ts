@@ -26,6 +26,17 @@ export interface TaskSessionPolicyPort {
   capture: (sessionId: string) => PolicySnapshotInput | undefined;
   /** 应用重放补丁（仅内存；缺字段 = 不改动） */
   applyReplay: (sessionId: string, patch: PolicyReplayPatch) => void;
+  /**
+   * 2026-12-13：会话级**生效**审批模式（不是"声明值"）。
+   *
+   * 为什么单独一个方法：`capture` 的 `approvalMode` 是**声明值**（用于策略快照重放，
+   * 语义必须保持"当时显式设置了什么"）；而步骤工具授权要的是**实际生效值** ——
+   * 本地桌面会话缺省 `auto-local`（`resolveSessionApprovalMode` 单一判定）。
+   * 此前授权直接用声明值 ⇒ 本地会话的 `auto-local` 在 LRO 步骤里永不生效（与聊天链不同源）。
+   *
+   * 可选：未实现 ⇒ 授权回落到 `capture().approvalMode`（行为与改造前一致）。
+   */
+  resolveApprovalMode?: (sessionId: string) => 'ask' | 'auto-local';
 }
 
 let port: TaskSessionPolicyPort | undefined;

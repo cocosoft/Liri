@@ -1,0 +1,189 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/**
+ * 零依赖 ZIP 读取（2026-12-13，供 PPTX / OFD 抽取器使用）
+ *
+ * ## 为什么自己实现
+ * OOXML（docx/pptx/xlsx）与 OFD 都是 zip 容器。仓库里的 `adm-zip` 只声明在
+ * **app 层**，infra 不能反向依赖它；`mammoth` 内置的 jszip 属传递依赖，
+ * 直接引用会绕过依赖声明。而这里只需要「列出条目 + 解出单个条目」两件事，
+ * 用 `node:zlib.inflateRawSync` 即可完成，不引入新安装负担。
+ *
+ * ## 支持范围（如实）
+ * - 压缩方法：store(0) / deflate(8) —— OOXML 与 OFD 的生产者只用这两种；
+ * - **不支持 zip64**（>4GB 或条目数 >65535）：命中即抛可行动错误，不静默截断；
+ * - **不校验 CRC**：本模块只做读取，不做完整性验证；损坏文件由上层解析失败暴露。
+ */
+
+import { inflateRawSync } from 'node:zlib';
+
+/** 中央目录结尾签名 `PK\x05\x06` */
+const EOCD_SIG = 0x06054b50;
+/** 中央目录条目签名 `PK\x01\x02` */
+const CD_SIG = 0x02014b50;
+/** 本地文件头签名 `PK\x03\x04` */
+const LFH_SIG = 0x04034b50;
+
+/** EOCD 固定长度（不含注释） */
+const EOCD_MIN_BYTES = 22;
+/** EOCD 注释最大长度（uint16 上限） */
+const EOCD_MAX_COMMENT = 0xffff;
+/** 中央目录条目固定长度（不含文件名/extra/注释） */
+const CD_MIN_BYTES = 46;
+/** 本地文件头固定长度（不含文件名/extra） */
+const LFH_MIN_BYTES = 30;
+
+/** 压缩方法：直接存储 */
+const METHOD_STORED = 0;
+/** 压缩方法：deflate */
+const METHOD_DEFLATED = 8;
+
+/** zip64 哨兵值（出现在 32 位字段里表示"真值在 zip64 extra 中"） */
+const ZIP64_SENTINEL = 0xffffffff;
+
+/** 单个条目（只保留解压所需字段） */
+export interface ZipEntry {
+  name: string;
+  method: number;
+  compressedSize: number;
+  uncompressedSize: number;
+  localHeaderOffset: number;
+}
+
+/**
+ * 只读 ZIP 视图（一次解析中央目录，按需解压单个条目）。
+ */
+export class ZipArchive {
+  private constructor(
+    private readonly buf: Buffer,
+    private readonly entries: Map<string, ZipEntry>
+  ) {}
+
+  /** 解析 zip（只读中央目录，不解压内容） */
+  static open(buf: Buffer): ZipArchive {
+    const eocd = findEocdOffset(buf);
+    const total = buf.readUInt16LE(eocd + 10);
+    const cdOffset = buf.readUInt32LE(eocd + 16);
+    if (cdOffset === ZIP64_SENTINEL) {
+      throw new Error('暂不支持 zip64 容器（条目数或体积超出 32 位上限）');
+    }
+
+    const entries = new Map<string, ZipEntry>();
+    let cursor = cdOffset;
+    for (let i = 0; i < total; i++) {
+      const entry = readCentralEntry(buf, cursor);
+      entries.set(entry.name, entry);
+      cursor +=
+        CD_MIN_BYTES + entry.nameLength + entry.extraLength + entry.commentLength;
+    }
+    return new ZipArchive(buf, entries);
+  }
+
+  /** 全部条目名（按中央目录顺序） */
+  names(): string[] {
+    return [...this.entries.keys()];
+  }
+
+  /** 读取并解压条目；不存在 ⇒ 抛错（不返回空 Buffer，避免被当成"空文档"） */
+  read(name: string): Buffer {
+    const entry = this.entries.get(name);
+    if (!entry) throw new Error(`zip 内不存在条目：${name}`);
+    return inflateEntry(this.buf, entry);
+  }
+
+  /** 按 UTF-8 读取条目文本 */
+  readText(name: string): string {
+    return this.read(name).toString('utf8');
+  }
+}
+
+interface RawCentralEntry extends ZipEntry {
+  nameLength: number;
+  extraLength: number;
+  commentLength: number;
+}
+
+function findEocdOffset(buf: Buffer): number {
+  if (buf.length < EOCD_MIN_BYTES) {
+    throw new Error('不是有效的 zip：文件长度不足 EOCD');
+  }
+  const last = buf.length - EOCD_MIN_BYTES;
+  const first = Math.max(0, buf.length - EOCD_MIN_BYTES - EOCD_MAX_COMMENT);
+  // 从尾部向前扫：EOCD 之后只可能跟着注释，因此命中即是最内层的那一个
+  for (let offset = last; offset >= first; offset--) {
+    if (buf.readUInt32LE(offset) === EOCD_SIG) return offset;
+  }
+  throw new Error('不是有效的 zip：未找到中央目录结尾（EOCD）');
+}
+
+function readCentralEntry(buf: Buffer, offset: number): RawCentralEntry {
+  if (buf.readUInt32LE(offset) !== CD_SIG) {
+    throw new Error(`zip 中央目录损坏：偏移 ${offset} 处不是条目签名`);
+  }
+  const method = buf.readUInt16LE(offset + 10);
+  const compressedSize = buf.readUInt32LE(offset + 20);
+  const uncompressedSize = buf.readUInt32LE(offset + 24);
+  const nameLength = buf.readUInt16LE(offset + 28);
+  const extraLength = buf.readUInt16LE(offset + 30);
+  const commentLength = buf.readUInt16LE(offset + 32);
+  const localHeaderOffset = buf.readUInt32LE(offset + 42);
+  const nameStart = offset + CD_MIN_BYTES;
+  const name = buf.toString('utf8', nameStart, nameStart + nameLength);
+
+  if (
+    compressedSize === ZIP64_SENTINEL ||
+    uncompressedSize === ZIP64_SENTINEL ||
+    localHeaderOffset === ZIP64_SENTINEL
+  ) {
+    throw new Error(`暂不支持 zip64 条目：${name}`);
+  }
+
+  return {
+    name,
+    method,
+    compressedSize,
+    uncompressedSize,
+    localHeaderOffset,
+    nameLength,
+    extraLength,
+    commentLength,
+  };
+}
+
+function inflateEntry(buf: Buffer, entry: ZipEntry): Buffer {
+  const lfh = entry.localHeaderOffset;
+  if (buf.readUInt32LE(lfh) !== LFH_SIG) {
+    throw new Error(`zip 本地文件头损坏：${entry.name}`);
+  }
+  // 本地头的 name/extra 长度可能与中央目录不同（尤其带 data descriptor 时），
+  // 因此必须读本地头自己的长度字段来定位数据起点。
+  const nameLength = buf.readUInt16LE(lfh + 26);
+  const extraLength = buf.readUInt16LE(lfh + 28);
+  const dataStart = lfh + LFH_MIN_BYTES + nameLength + extraLength;
+  const raw = buf.subarray(dataStart, dataStart + entry.compressedSize);
+
+  if (entry.method === METHOD_STORED) return Buffer.from(raw);
+  if (entry.method === METHOD_DEFLATED) return inflateRawSync(raw);
+  throw new Error(
+    `不支持的 zip 压缩方法 ${entry.method}（${entry.name}）：仅支持 store/deflate`
+  );
+}

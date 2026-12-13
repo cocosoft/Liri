@@ -126,6 +126,7 @@ import {
   ensureEnvFileExists,
   checkCriticalDependencies,
   checkFirstRunAndOnboard,
+  probeConfigBackupState,
   wireConstantsDeps,
   wireDaemonDeps,
   wireSecurityDeps,
@@ -1362,6 +1363,9 @@ export async function launch(options: LaunchOptions): Promise<void> {
 
     // 启动时关键依赖完整性校验（非阻塞，缺失时输出修复指引）
     checkCriticalDependencies();
+
+    // 配置备份可发现性探测（只读；供诊断包读取最近备份路径/时间，交互式不打印）
+    probeConfigBackupState();
 
     // 注册工具调用解析器（Hermes / InvokeXml / LlamaJson 等）
     // 必须在 TAORLoop / ChatManager 使用 parserRegistry.parseFallback() 前注册

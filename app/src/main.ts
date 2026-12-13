@@ -1476,6 +1476,13 @@ export async function launch(options: LaunchOptions): Promise<void> {
       // PDCA：检查点迁移 / 启动扫描 / 审批过期收口 / 留存清理（**必须在模式分发之前**：
       // DAEMON 在 launchDaemon() 末尾永久挂起，launch() 尾部在其下永不执行）
       startPdcaPreheat(stepDeps);
+
+      // T1.9（2026-12-13，单一事实源）：模块治理表 → 权限层风险声明的唯一接线。
+      // 必须在**模式分发之前**：REPL / MCP / DAEMON 三种模式的首个工具调用都要读到它；
+      // 缺这一步 ⇒ 运行期注册工具（media_* 等）一律 `undeclared` ⇒ 只读工具每次调用进 Inbox。
+      const { installRuntimeToolRiskBridge } =
+        await import('./tools/runtimeToolRiskBridge');
+      installRuntimeToolRiskBridge();
     }
 
     // T2: 模式分发 + 后台延迟加载

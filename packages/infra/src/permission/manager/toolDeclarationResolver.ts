@@ -16,7 +16,7 @@ import type { ToolRiskClass } from '@openliri/infra/utils/toolContract/Tool';
 export interface PermissionToolDeclaration {
   name: string;
   riskClass?: ToolRiskClass;
-  riskClassFor?(input: Record<string, unknown>): ToolRiskClass;
+  riskClassFor?(input: Record<string, unknown>): ToolRiskClass | undefined;
   getRiskClass?(input?: Record<string, unknown>): ToolRiskClass;
   sandboxCoversAsk?(input: Record<string, unknown>): boolean;
 }

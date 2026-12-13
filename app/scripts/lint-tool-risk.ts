@@ -29,6 +29,17 @@ import {
   loadTools,
 } from '../src/tools/utils/ToolManagerUtils';
 import { deriveToolRiskClass } from '../src/tools/toolRiskClass';
+import { MEDIA_TOOL_GOVERNANCE } from '../src/tools/moduleToolGovernance';
+import {
+  WORKFLOW_TEMPLATE_TOOL_GOVERNANCE,
+} from '../src/workspace/workflowTemplateToolGovernance';
+import { registerRuntimeToolMeta } from '../src/tools/runtimeToolMeta';
+import { installRuntimeToolRiskBridge } from '../src/tools/runtimeToolRiskBridge';
+import {
+  resolveRiskClass,
+  isRuntimeRiskDestructive,
+  RiskClass,
+} from '@openliri/infra/permission/types/RiskClass';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BASELINE_PATH = resolve(
@@ -62,6 +73,79 @@ function writeBaseline(undeclared: string[]): void {
     undeclared: [...undeclared].sort(),
   };
   writeFileSync(BASELINE_PATH, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+}
+
+/**
+ * 运行期注册工具（模块治理表）的覆盖检查（2026-12-13）
+ *
+ * ## 为什么必须加
+ * 本脚本原先只 `getAllBuiltinToolLoaders()`（实测 73 个），而真机注册面 80 个 ——
+ * `media_*` 等运行期工具**从未进过门禁**。后果：治理表写着 `read`，权限层却因
+ * `undeclared` 每次调用都审批（真机实证 `media_info` / `media_qr_decode`）。
+ *
+ * ## 判据（与内建同口径）
+ * ① 治理表声明经「登记 → 桥接 → `resolveRiskClass`」后必须**可达**且与声明同档；
+ * ② `riskClass === 'read'` ⇔ `readOnly === true`（声明自相矛盾即红）。
+ *
+ * ## 如实边界
+ * `LOCAL_QUERY_TOOL_GOVERNANCE`（`chat/manager/toolDefinitions.ts`）未纳入：该模块
+ * 会拉入编排大图，且这些工具是**短路工具**（不经权限判定）；其声明仍由
+ * `runtimeToolMeta.test.ts` 覆盖。
+ */
+function auditRuntimeGovernance(): { issues: string[]; checked: number } {
+  installRuntimeToolRiskBridge();
+  const issues: string[] = [];
+  const disposers: Array<() => void> = [];
+  let checked = 0;
+
+  const tables: Array<{
+    rows: readonly (typeof MEDIA_TOOL_GOVERNANCE)[number][];
+    defaultCategory: 'media' | 'assist';
+  }> = [
+    { rows: MEDIA_TOOL_GOVERNANCE, defaultCategory: 'media' },
+    {
+      rows: [WORKFLOW_TEMPLATE_TOOL_GOVERNANCE],
+      defaultCategory: 'assist',
+    },
+  ];
+
+  for (const { rows, defaultCategory } of tables) {
+    for (const gov of rows) {
+      checked += 1;
+      disposers.push(
+        registerRuntimeToolMeta(gov.name, {
+          category: gov.category ?? defaultCategory,
+          pack: gov.pack ?? gov.module,
+          riskClass: gov.riskClass,
+          readOnly: gov.readOnly,
+          destructive: gov.destructive,
+        })
+      );
+
+      const risk = resolveRiskClass({ name: gov.name }, {});
+      const expected =
+        gov.riskClass === 'read' ? RiskClass.READ : RiskClass.WRITE_LOCAL;
+      if (risk !== expected) {
+        issues.push(
+          `${gov.name}: 治理表 riskClass=${gov.riskClass} ⇒ 权限层解析为 ${risk}（桥接未生效或声明不可达）`
+        );
+      }
+      if ((gov.riskClass === 'read') !== gov.readOnly) {
+        issues.push(
+          `${gov.name}: riskClass=${gov.riskClass} 与 readOnly=${gov.readOnly} 自相矛盾`
+        );
+      }
+      // 破坏性必须如实透传：删除类若在权限层读不到 destructive，会被「无规则即放行」静默放行。
+      if (isRuntimeRiskDestructive(gov.name) !== (gov.destructive === true)) {
+        issues.push(
+          `${gov.name}: destructive=${gov.destructive === true} 未如实透传到权限层`
+        );
+      }
+    }
+  }
+
+  for (const dispose of disposers) dispose();
+  return { issues, checked };
 }
 
 function main(): number {
@@ -144,6 +228,9 @@ function main(): number {
     }
   }
 
+  // 5. 运行期注册工具（模块治理表）——扫描面补齐，堵住「内建 73 / 真机 80」盲区
+  const runtimeAudit = auditRuntimeGovernance();
+
   if (update) {
     writeBaseline(undeclared);
     console.log(
@@ -159,6 +246,9 @@ function main(): number {
   console.log('=== 工具风险声明门禁（PR-0） ===');
   console.log(
     `实测工具 ${tools.length} 个 · undeclared ${undeclared.length} · 基线 ${baseline.size} · 一致性违规 ${inconsistencies.length} · 只读动作违规 ${readOnlyViolations.length}`
+  );
+  console.log(
+    `运行期治理表 ${runtimeAudit.checked} 项 · 违规 ${runtimeAudit.issues.length}（经 runtimeToolMeta → 权限层实测解析）`
   );
   if (skipped.length > 0) {
     console.warn(`[WARN] 实例化失败已跳过 ${skipped.length} 个：\n  ${skipped.join('\n  ')}`);
@@ -184,16 +274,22 @@ function main(): number {
       `[ERROR] 只读动作未声明为 read：${item}（请在 riskClassFor 中按动作分档）`
     );
   }
+  for (const item of runtimeAudit.issues) {
+    console.error(`[ERROR] 运行期治理声明不可达：${item}`);
+  }
 
   if (
     inconsistencies.length > 0 ||
     newUndeclared.length > 0 ||
-    readOnlyViolations.length > 0
+    readOnlyViolations.length > 0 ||
+    runtimeAudit.issues.length > 0
   ) {
     console.error('存在 ERROR 级别违规，请修复后重新提交。');
     return 1;
   }
-  console.log('✅ 通过（无新增未声明、无声明/实际相反、无只读动作误派生）');
+  console.log(
+    '✅ 通过（无新增未声明、无声明/实际相反、无只读动作误派生、运行期治理声明可达）'
+  );
   return 0;
 }
 

@@ -18,8 +18,9 @@
  * ## 如实边界
  * - 只登记**本机真正常驻注册**的 media 族；`calendar:*` / `mail:send` / `office:*` 依赖各自模块
  *   与外部服务（且 office 需 MCP），本表**不猜**其风险，待对应模块接线时再补。
- * - 声明风险**不改变**审批判定（`riskClass` 当前不参与 default 档判定，见
- *   `.trae/rules/tool-governance.md` TG02）；这里只让"声明面"与"报表/矩阵"一致。
+ * - 声明风险**已进入审批判定**（2026-12-13）：`registerRuntimeToolMeta` 登记后经
+ *   `runtimeToolRiskBridge` 注入 `resolveRiskClass()` —— `read` ⇒ 免问、`write` ⇒ 仍询问。
+ *   缺这条接线时模块工具一律落 `undeclared` ⇒ 只读工具每次调用都进 Inbox（真机实证）。
  */
 
 import type { ToolRiskClass } from '@openliri/infra/utils/toolContract/Tool';

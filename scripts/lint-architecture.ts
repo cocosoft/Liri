@@ -4722,6 +4722,8 @@ const APP_TOOL_ROOT_FILES: ReadonlySet<string> = new Set([
   'outputSchemaValidation.ts',
   'pathShield.ts',
   'runtimeToolMeta.ts',
+  // 2026-12-13：模块治理表 → 权限层风险声明的**唯一接线**（组合根注入，非工具实现）
+  'runtimeToolRiskBridge.ts',
   'SchemaSanitizer.ts',
   'sessionToolQuota.ts',
   'shadowToolDispositions.ts',

@@ -222,21 +222,22 @@ describe('media_pdf_extract：云外传必须显式开关（合规）', () => {
   });
 });
 
-describe('media_pdf_extract：风险声明（权限闸门口径）', () => {
-  // 2026-12-13：治理表只喂可见性报表；权限闸门读实例上的声明。
-  // 实例不声明 ⇒ `deriveToolRiskClass` 落 `undeclared` ⇒ 只读工具每次都进 Inbox。
+describe('media_pdf_extract：风险声明（单一事实源）', () => {
+  // 2026-12-13：默认档由治理表 `MEDIA_TOOL_GOVERNANCE` 声明 `read`，经
+  // `runtimeToolMeta` → `runtimeToolRiskBridge` 注入权限层；实例**只声明例外**。
+  // 「有效档位」的端到端断言见 `tests/tools/runtimeToolRiskBridge.test.ts`。
   const tool = createPdfExtractTool();
 
-  it('默认只读 ⇒ read（免问）', () => {
-    expect(tool.riskClassFor?.({})).toBe('read');
-    expect(tool.riskClassFor?.({ mode: 'auto' })).toBe('read');
-    expect(tool.riskClassFor?.({ mode: 'text' })).toBe('read');
-    expect(tool.riskClassFor?.({ mode: 'ocr' })).toBe('read');
-    expect(tool.riskClassFor?.({ mode: 'render' })).toBe('read');
+  it('本地模式不重复声明（undefined ⇒ 交回治理表 read）', () => {
+    expect(tool.riskClassFor?.({})).toBeUndefined();
+    expect(tool.riskClassFor?.({ mode: 'auto' })).toBeUndefined();
+    expect(tool.riskClassFor?.({ mode: 'text' })).toBeUndefined();
+    expect(tool.riskClassFor?.({ mode: 'ocr' })).toBeUndefined();
+    expect(tool.riskClassFor?.({ mode: 'render' })).toBeUndefined();
   });
 
-  it('vision 未开开关仍为 read —— 该调用注定被拒，不能先发审批卡（INV-EC-A2）', () => {
-    expect(tool.riskClassFor?.({ mode: 'vision' })).toBe('read');
+  it('vision 未开开关同样不升级 —— 该调用注定被拒，不能先发审批卡（INV-EC-A2）', () => {
+    expect(tool.riskClassFor?.({ mode: 'vision' })).toBeUndefined();
   });
 
   it('allowCloudUpload=true ⇒ external（页面图外传，审批作第二道闸）', () => {

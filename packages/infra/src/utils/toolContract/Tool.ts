@@ -602,8 +602,12 @@ export interface Tool<
   /**
    * PR-0（2026-10-23）：风险类别**动态声明**（混合工具用；如 `pdf` 的
    * `extract/info` = read、`generate` = write）。优先于 `riskClass`。
+   *
+   * 2026-12-13：允许返回 `undefined` —— 表示「本次调用没有动态结论」，继续交由
+   * 静态声明 / 运行期声明（模块治理表）判定。用于**只声明例外**的场景
+   * （如 `media_pdf_extract`：只有 `allowCloudUpload=true` 时才升为 `external`）。
    */
-  riskClassFor?(input: Record<string, unknown>): ToolRiskClass;
+  riskClassFor?(input: Record<string, unknown>): ToolRiskClass | undefined;
 
   /**
    * PR-0（2026-10-23）：**派生**本次调用的风险类别（实现方内部可结合 `TOOL_EFFECTS` /

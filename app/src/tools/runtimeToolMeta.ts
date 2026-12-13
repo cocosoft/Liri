@@ -17,7 +17,10 @@
  * 3. 可见性报表的遍历域（`toolVisibilityReport.ts`）。
  *
  * ## 边界
- * - **只读元数据**：不参与注册、授权、执行；类别只影响"可见面"，不影响审批（可见 ≠ 放行）。
+ * - **运行期登记本身不参与注册与执行**；**风险声明**经 `runtimeToolRiskBridge`
+ *   注入权限层（2026-12-13）—— `read` 免问、`write`/`external` 仍询问，
+ *   未登记（治理表未覆盖）⇒ 仍判 `undeclared` 并询问（fail-closed）。
+ *   类别只影响"可见面"，不影响审批（可见 ≠ 放行）。
  * - **生命周期与工具注册同源**：登记返回 `disposer`；注销时一并撤销（卸载即撤销，无残留）。
  * - 重名登记 ⇒ 后者覆盖；`disposer` 只在"自己仍是当前登记"时删除（防误删后登记者）。
  */
@@ -45,6 +48,11 @@ export interface RuntimeToolMeta {
   riskPerAction?: boolean;
   /** 是否只读（供并发 / 沙箱豁免判定；缺省 `undefined` = 未声明） */
   readOnly?: boolean;
+  /**
+   * 2026-12-13：破坏性（删除类）。权限层据此**始终询问** —— `default` 档
+   * 「无规则即放行」不得把删除类静默放行（事实源：治理表 `destructive`）。
+   */
+  destructive?: boolean;
 }
 
 /** 登记表（进程级；工具注册 / 注销驱动其生命周期） */

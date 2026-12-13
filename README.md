@@ -430,11 +430,10 @@ Liri/                            # 工程根目录
 │   ├── native/                  # Rust 原生模块（FFI）
 │   ├── docs/                    # 完整中文文档
 │   └── package.json
-├── packages/                    # 已物理拆包的模块（共 23 个；说明符仍为 @modules/<m>）
-│   ├── core 层：kernel
-│   ├── infra 层：infra
+├── packages/                    # 已物理拆包的模块（共 22 个；说明符仍为 @modules/<m>；
+│                                #   含 package.json 的子包总数与口径见 STATUS.md）
 │   ├── service 层：service / channels
-│   └── app 层（19 个）：buddy / compaction / context-engine / docs / dream / evals /
+│   └── app 层（20 个）：agent / buddy / compaction / context-engine / docs / dream / evals /
 │                        governance / plugin-sdk / proactive / project / query /
 │                        resourceGovernor / sandbox / skills / subagent / tokenBudget /
 │                        tool / vfs / workspaces

@@ -29,6 +29,8 @@ import {
 import { join, relative, resolve } from 'node:path';
 // P0（2026-11-13）：通道源码位置收敛到 `scripts/lib/channelPaths`（搬包只改一处）
 import { channelPath } from '../../scripts/lib/channelPaths';
+// T6（2026-12-14）：packages 计数口径收敛到 `scripts/lib/packageCounts`（README 校验器共用）
+import { countPackages } from '../../scripts/lib/packageCounts';
 
 const APP_DIR = resolve(import.meta.dir, '..');
 const REPO_ROOT = resolve(APP_DIR, '..');
@@ -184,6 +186,19 @@ function collect(): Metric[] {
       source: 'packages/evals/src/evals/baseline.json',
       scope: '`tasks` 键数（逐题登记地板）',
     },
+    {
+      // T6（2026-12-14）：README「已物理拆包的模块（共 N 个）」的唯一数字来源
+      label: '拆包模块（M-B）',
+      value: countPackages('M-B'),
+      source: 'app/tsconfig.json（`@modules/*` → `packages/<pkg>`）',
+      scope: '已物理拆包的模块（说明符仍为 `@modules/<m>`）；口径见 `scripts/lib/packageCounts.ts`',
+    },
+    {
+      label: 'packages 子包（M-A）',
+      value: countPackages('M-A'),
+      source: 'packages/*/package.json',
+      scope: '全部含 `package.json` 的子目录（含 kernel/infra 等依赖层包，非模块口径）',
+    },
   ];
 }
 
@@ -194,9 +209,11 @@ function render(metrics: Metric[]): string {
     )
     .join('\n');
   return `<!-- 由 \`bun run gen:status\` 生成，请勿手改；校验见 \`bun run lint:status\` -->
+<!-- PKG-COUNT-MA:${countPackages('M-A')} -->
+<!-- PKG-COUNT-MB:${countPackages('M-B')} -->
 # 仓库状态（STATUS）
 
-> README 中「多少个工具 / 多少条通道 / 多少个模块 / 多少篇文档语料 / 多少道评测题」这类**易漂移数字**只在本文件出现，
+> README 中「多少个工具 / 多少条通道 / 多少个模块 / 多少篇文档语料 / 多少道评测题 / 拆了多少包」这类**易漂移数字**只在本文件出现，
 > 由脚本从事实源现算，避免文档与代码脱节。
 > 更新：\`cd app && bun run gen:status\` ｜ 校验：\`bun run lint:status\`（CI 门禁，内容不一致即阻断）。
 

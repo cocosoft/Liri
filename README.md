@@ -114,6 +114,11 @@ bun run dev
 
 首次启动将自动进入 **Onboard 引导**，引导你配置 API 密钥和基础设置。
 
+### 安装桌面内测版（未签名）
+
+桌面 preview 构建**未做代码签名**，Windows SmartScreen / macOS 会拦截（属预期），
+按 [app/docs/INSTALL-PREVIEW.md](app/docs/INSTALL-PREVIEW.md) 的步骤即可安装（本文不复述步骤，避免两处漂移）。
+
 ### 配置自己的 AI 模型
 
 支持 DeepSeek、OpenAI、Ollama（本地）、Azure、Vertex 等多种模型，修改 `.env` 即可切换。

@@ -796,6 +796,11 @@ jobs:
       GH_REPO: ${{ github.repository }}
 
     steps:
+      # T5（2026-12-14）：需要读取 `.github/release-preview-warning.md`
+      # —— 预览版未签名提示的**唯一事实源**（与 app/docs/INSTALL-PREVIEW.md 同源引用）
+      - name: Checkout preview warning template
+        uses: actions/checkout@v4
+
       - name: Create release if absent
         shell: bash
         env:
@@ -809,6 +814,18 @@ jobs:
               --title "$GITHUB_REF_NAME" \
               --generate-notes \
               --latest
+            # T5/5.2：把 PREVIEW WARNING 插到 release notes **顶部**（E3 验收点）。
+            # 说明：`gh release edit --notes-file` 覆盖正文，故先取回自动生成的 changelog 再拼接；
+            # 只在"刚创建"分支执行 ⇒ 重跑同一 tag 不会重复插入。
+            CURRENT_BODY="$(gh release view "$GITHUB_REF_NAME" --json body -q .body)"
+            {
+              cat .github/release-preview-warning.md
+              echo ""
+              echo "---"
+              echo ""
+              echo "$CURRENT_BODY"
+            } > /tmp/release-notes.md
+            gh release edit "$GITHUB_REF_NAME" --notes-file /tmp/release-notes.md
           fi
 
   # ══════════════════════════════════════════════

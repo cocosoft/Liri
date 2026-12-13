@@ -12,12 +12,22 @@
  * - ask ⇒ 调用方不得执行；deny ⇒ 一律拒绝。
  */
 
-import { describe, expect, it, spyOn } from 'bun:test';
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  spyOn,
+} from 'bun:test';
 import * as permissionModule from '@openliri/infra/permission';
+import type { AuthorizeOutcome } from '@openliri/infra/permission';
 import {
   authorizeLroToolCall,
   classifyAuthOutcome,
 } from '../../src/tasks/lro/toolAuthorization.js';
+import { setTaskSessionPolicyPort } from '../../src/tasks/lro/taskSessionPolicyPort.js';
 
 describe('classifyAuthOutcome：权限层结论 → LRO 三态', () => {
   it('allow + autoApproved ⇒ 放宽档自动放行（透传权限模式）', () => {
@@ -92,5 +102,89 @@ describe('authorizeLroToolCall：权限层故障 fail-closed（P1-6）', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+/**
+ * 2026-12-13：LRO/PDCA 步骤工具的**审批口径与聊天链同源**。
+ *
+ * 此前只读 `capture().approvalMode`（声明值）⇒ 本地桌面会话缺省的 `auto-local`
+ * 在长程任务步骤里永不生效（同一会话在聊天里免问、在 PDCA 步骤里逐条问）。
+ * 现优先取端口的 `resolveApprovalMode`（生效值）；端口未实现 ⇒ 回落声明值（行为不变）。
+ */
+describe('authorizeLroToolCall：审批口径（2026-12-13）', () => {
+  const contexts: Array<Record<string, unknown> | undefined> = [];
+  let authSpy: { mockRestore: () => void } | undefined;
+
+  beforeEach(() => {
+    contexts.length = 0;
+    authSpy = spyOn(permissionModule, 'authorizeToolCall').mockImplementation(
+      async (
+        _port: unknown,
+        request: { context?: Record<string, unknown> }
+      ): Promise<AuthorizeOutcome> => {
+        contexts.push(request.context);
+        return { allowed: true };
+      }
+    );
+  });
+  afterEach(() => {
+    authSpy?.mockRestore();
+    authSpy = undefined;
+    setTaskSessionPolicyPort(undefined);
+  });
+  afterAll(() => {
+    authSpy?.mockRestore();
+  });
+
+  it('端口给出生效值 auto-local ⇒ 透传（即使声明值为空）', async () => {
+    setTaskSessionPolicyPort({
+      capture: () => ({ workspaceRoots: [] }),
+      applyReplay: () => {},
+      resolveApprovalMode: () => 'auto-local',
+    });
+
+    await authorizeLroToolCall({
+      taskId: 'task-auth',
+      sessionId: 'sess-auth',
+      toolName: 'file_write',
+      args: { file_path: 'x.txt' },
+    });
+
+    expect(contexts[0]?.approvalMode).toBe('auto-local');
+  });
+
+  it('端口未实现 resolveApprovalMode ⇒ 回落声明值（ask 不注入）', async () => {
+    setTaskSessionPolicyPort({
+      capture: () => ({ approvalMode: 'ask' }),
+      applyReplay: () => {},
+    });
+
+    await authorizeLroToolCall({
+      taskId: 'task-auth',
+      sessionId: 'sess-auth',
+      toolName: 'file_write',
+      args: { file_path: 'x.txt' },
+    });
+
+    expect(contexts[0]?.approvalMode).toBeUndefined();
+  });
+
+  it('任务工作区作为边界注入（优先于会话根）', async () => {
+    setTaskSessionPolicyPort({
+      capture: () => ({ approvalMode: 'ask', workspaceRoots: ['/sess-root'] }),
+      applyReplay: () => {},
+    });
+
+    await authorizeLroToolCall({
+      taskId: 'task-auth',
+      sessionId: 'sess-auth',
+      workspacePath: '/task-ws',
+      toolName: 'file_write',
+      args: { file_path: 'x.txt' },
+    });
+
+    expect(contexts[0]?.workspaceRoots).toEqual(['/task-ws']);
+    expect(contexts[0]?.workspacePath).toBe('/task-ws');
   });
 });

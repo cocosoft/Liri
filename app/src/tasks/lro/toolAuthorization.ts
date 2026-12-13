@@ -107,8 +107,15 @@ export async function authorizeLroToolCall(input: {
 }): Promise<LroToolAuthDecision> {
   const sessionId = input.sessionId ?? undefined;
   try {
+    const policyPort = sessionId ? getTaskSessionPolicyPort() : undefined;
     const sessionPolicy = sessionId
-      ? getTaskSessionPolicyPort()?.capture(sessionId)
+      ? policyPort?.capture(sessionId)
+      : undefined;
+    // 2026-12-13：授权用会话级**生效**审批模式（本地桌面会话缺省 `auto-local`，
+    // 与聊天主链同一判定）；端口未实现该方法 ⇒ 回落声明值（行为与改造前一致）。
+    const approvalMode = sessionId
+      ? (policyPort?.resolveApprovalMode?.(sessionId) ??
+        sessionPolicy?.approvalMode)
       : undefined;
     const permissionMode = normalizeMode(sessionPolicy?.permissionMode);
     const taskWorkspace =
@@ -133,7 +140,7 @@ export async function authorizeLroToolCall(input: {
         ...(effectiveRole ? { userRole: effectiveRole } : {}),
         ...(effectiveRoles.length > 0 ? { userRoles: effectiveRoles } : {}),
         ...(permissionMode ? { permissionMode } : {}),
-        ...(sessionPolicy?.approvalMode === 'auto-local'
+        ...(approvalMode === 'auto-local'
           ? { approvalMode: 'auto-local' as const }
           : {}),
         ...(workspaceRoots.length > 0

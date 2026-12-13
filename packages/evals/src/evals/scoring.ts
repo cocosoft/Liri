@@ -393,6 +393,13 @@ export interface Baseline {
   note?: string;
   /** 本基线阈值**标定所用模型**（元数据；缺省 = 未标定/未知） */
   calibratedModel?: string;
+  /**
+   * T8（2026-12-14）：本次运行**允许缺失**的基线任务（如只在 nightly 跑的重任务）。
+   *
+   * 豁免**只写在基线文件里**，不写在代码里 —— 否则"代码 + 基线"两处都能决定豁免，
+   * 排查时无法确定"为什么没跑也没报"。
+   */
+  allowMissing?: string[];
   /** 是否要求判分器自检通过（应为 true） */
   requireJudgeSanity: boolean;
   /** 每任务要求：键 = 任务 id */
@@ -479,6 +486,18 @@ export function checkGate(
       baseline.tasks[result.task.id]
     );
     for (const violation of violations) failures.push(violation.message);
+  }
+
+  // T8（2026-12-14）：基线登记但**本次根本没跑**的任务必须判违规 —— 否则"少跑题"
+  // 会被静默当作通过（方案 §F7：checkGate 只遍历 summary.tasks 的缺口）。
+  // 豁免只认基线里的 `allowMissing`（代码不再提供第二个开关）。
+  const allowMissing = new Set(baseline.allowMissing ?? []);
+  const executed = new Set(summary.tasks.map((r) => r.task.id));
+  for (const taskId of Object.keys(baseline.tasks)) {
+    if (executed.has(taskId) || allowMissing.has(taskId)) continue;
+    failures.push(
+      `基线任务未执行：${taskId}（基线登记但本次报告缺失，视为违规）`
+    );
   }
 
   return failures;

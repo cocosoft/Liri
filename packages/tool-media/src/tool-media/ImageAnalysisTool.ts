@@ -192,17 +192,31 @@ let l2SidecarWorker: L2WorkerPort | null = null;
 let l2SidecarJobWorker: L2WorkerJobPort | null = null;
 
 /**
+ * L2 模型调用的**默认超时**（2026-12-13 真机实证）。
+ *
+ * 30s 对**首次调用**不够：easyocr 首跑要下载并加载检测/识别模型 —— 真机日志里
+ * worker 刚打印 `Downloading detection model, please wait…`，请求就被 30s 超时打断，
+ * 上层只能判 `env_unavailable`（把「模型还没下载完」误报成「本机不可用」）。
+ * knowledge 侧扫描件 OCR 早已用 5min（`PdfOcrExtractor.OCR_REQUEST_TIMEOUT_MS`），这里同源。
+ *
+ * 正常调用仍是毫秒级返回；这段预算只对「首跑加载 / 大图推理」有意义。
+ */
+export const L2_DEFAULT_TIMEOUT_MS = 300_000;
+
+/**
  * L2 分析**单一收口**（T1-2② C₂，2026-10-13）：
  *  - `TOOL_SIDECAR_MEDIA && TOOL_JOB_SUSPEND` **双开** ⇒ **作业模式**（提交 → 挂起 → 完成 → 续跑）；
  *  - 否则 ⇒ **既有路径**（`WorkerGuard` / 同步侧车端口），与本改动前**逐字等价**（零行为变更）。
  *
+ * @param timeoutMs 同步路径的请求超时（作业模式自带挂起等待，不用超时）；缺省 {@link L2_DEFAULT_TIMEOUT_MS}
  * @returns `null` = L2 不可用（内置 Python worker 熔断）⇒ 调用方按**既有语义**降级 L3；
  *          侧车（同步 / 作业）不可用或未覆盖 ⇒ **抛错**（fail-closed，**不**回落 `WorkerGuard`）。
  */
 export async function l2Analyze<T>(
   method: string,
   params: Record<string, unknown>,
-  sessionId: string | undefined
+  sessionId: string | undefined,
+  timeoutMs: number = L2_DEFAULT_TIMEOUT_MS
 ): Promise<T | null> {
   if (isMediaSidecarJobEnabled()) {
     // 作业模式**必须**能定位会话（否则无法登记作业挂起）⇒ 缺失时 **fail-closed 抛错**
@@ -219,7 +233,7 @@ export async function l2Analyze<T>(
   }
   const guard = getL2WorkerGuard();
   if (!guard) return null;
-  return guard.requestResult<T>(method, params);
+  return guard.requestResult<T>(method, params, timeoutMs);
 }
 
 /**

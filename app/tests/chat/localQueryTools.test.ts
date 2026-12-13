@@ -23,8 +23,9 @@ import { tryHandleLocalQueryTool } from '../../src/chat/services/localQueryTools
 import {
   GET_TOOL_RESULT_TOOL,
   LIST_TOOL_CALLS_TOOL,
-  LOCAL_QUERY_TOOL_GOVERNANCE,
 } from '../../src/chat/manager/toolDefinitions';
+// 2026-12-13：治理声明已迁入单一事实源（`tools/moduleToolGovernance.ts`）
+import { LOCAL_QUERY_TOOL_GOVERNANCE } from '../../src/tools/moduleToolGovernance';
 
 const spies: Array<{ mockRestore: () => void }> = [];
 

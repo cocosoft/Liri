@@ -31,6 +31,7 @@ import {
 import { deriveToolRiskClass } from '../src/tools/toolRiskClass';
 import {
   CALENDAR_TOOL_GOVERNANCE,
+  LOCAL_QUERY_TOOL_GOVERNANCE,
   MAIL_TOOL_GOVERNANCE,
   MEDIA_TOOL_GOVERNANCE,
   OFFICE_TOOL_GOVERNANCE,
@@ -102,10 +103,10 @@ function writeBaseline(undeclared: string[]): void {
  * ① 治理表声明经「登记 → 桥接 → `resolveRiskClass`」后必须**可达**且与声明同档；
  * ② `riskClass === 'read'` ⇔ `readOnly === true`（声明自相矛盾即红）。
  *
- * ## 如实边界
- * `LOCAL_QUERY_TOOL_GOVERNANCE`（`chat/manager/toolDefinitions.ts`）未纳入：该模块
- * 会拉入编排大图，且这些工具是**短路工具**（不经权限判定）；其声明仍由
- * `runtimeToolMeta.test.ts` 覆盖。
+ * ## 覆盖范围（2026-12-13 补齐）
+ * `LOCAL_QUERY_TOOL_GOVERNANCE`（会话侧短路工具）已迁入 `tools/moduleToolGovernance.ts`
+ * 并纳入本审计：它们虽不经权限判定，但声明登记后仍可由 `resolveRiskClass()` 实测解析
+ * ⇒ 与内建 / 其他模块工具同口径对拍（此前因从 chat 侧导入会加载编排大图而未纳入）。
  */
 function auditRuntimeGovernance(): { issues: string[]; checked: number } {
   installRuntimeToolRiskBridge();
@@ -115,7 +116,7 @@ function auditRuntimeGovernance(): { issues: string[]; checked: number } {
 
   const tables: Array<{
     rows: readonly (typeof MEDIA_TOOL_GOVERNANCE)[number][];
-    defaultCategory: 'media' | 'assist' | 'calendar' | 'mail' | 'doc';
+    defaultCategory: 'media' | 'assist' | 'calendar' | 'mail' | 'doc' | 'session';
   }> = [
     { rows: MEDIA_TOOL_GOVERNANCE, defaultCategory: 'media' },
     {
@@ -125,6 +126,7 @@ function auditRuntimeGovernance(): { issues: string[]; checked: number } {
     { rows: CALENDAR_TOOL_GOVERNANCE, defaultCategory: 'calendar' },
     { rows: MAIL_TOOL_GOVERNANCE, defaultCategory: 'mail' },
     { rows: OFFICE_TOOL_GOVERNANCE, defaultCategory: 'doc' },
+    { rows: LOCAL_QUERY_TOOL_GOVERNANCE, defaultCategory: 'session' },
   ];
 
   for (const { rows, defaultCategory } of tables) {

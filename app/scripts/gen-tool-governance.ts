@@ -51,13 +51,14 @@ import {
 // 2026-12-13：补入 calendar / mail / office 三族，运行期注册面（真机 80）全部有声明行
 import {
   CALENDAR_TOOL_GOVERNANCE,
+  LOCAL_QUERY_TOOL_GOVERNANCE,
   MAIL_TOOL_GOVERNANCE,
   MEDIA_TOOL_GOVERNANCE,
   OFFICE_TOOL_GOVERNANCE,
   type ModuleToolGovernance,
 } from '../src/tools/moduleToolGovernance';
 import { WORKFLOW_TEMPLATE_TOOL_GOVERNANCE } from '../src/workspace/workflowTemplateToolGovernance';
-import { LOCAL_QUERY_TOOL_GOVERNANCE } from '../src/chat/manager/toolDefinitions';
+// 2026-12-13：已迁入 `tools/moduleToolGovernance.ts`（避免为此加载 chat 编排大图）
 // P0（2026-11-22）：判据是纯函数，单测直接 import 本模块（不实例化工具）
 import {
   computeGaps,

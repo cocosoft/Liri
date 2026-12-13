@@ -91,6 +91,8 @@ export class MediaModule {
             pack: getCapabilityPackOf(gov.name) ?? 'media',
             riskClass: gov.riskClass,
             readOnly: gov.readOnly,
+            // 2026-12-13：删除类（destructive）⇒ 权限层始终询问，不随「无规则即放行」
+            destructive: gov.destructive,
           })
         );
       }

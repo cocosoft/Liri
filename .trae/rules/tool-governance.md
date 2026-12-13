@@ -38,6 +38,13 @@ description: 工具 / 命令治理规则（审批-权限关系、三轴分档、
 **判定顺序（自上而下，后者不可推翻前者）**：显式 deny 规则 → 显式 ask 规则 → 显式 allow 规则 → 安全白名单 → 语义护栏 → 默认行为。
 **默认行为**：`default` 档当前为「无规则即 allow」（`PERMISSION_DEFAULT_BEHAVIOR` 可改 deny），且 `riskClass` **不参与**该判定 —— 这是已知结构性缺口，改动需按 TG09 的"自证"路径走，不得直接加宽/收窄。
 
+> **订正（2026-12-13，真机取证）**：`riskClass` **确实参与**「未声明」分支 ——
+> `resolveRiskClass()` 落 `UNDECLARED` 时判定为 **ask**（`PermissionChecker` 风险默认档）。
+> 同一日补上**运行期注册工具**的声明通道：模块治理表 → `runtimeToolMeta` →
+> `runtimeToolRiskBridge` → `resolveRiskClass()`。此前 `media_*` 不在 `TOOL_EFFECTS`
+> 也无实例声明 ⇒ 只读的 `media_info` / `media_qr_decode` 每次调用都进 Inbox
+> （本仓实测）。现口径：治理表 `read` ⇒ 免问、`write` ⇒ 仍询问、**未登记 ⇒ 仍 `undeclared` 询问**（fail-closed）。
+
 ---
 
 ## TG03 逐工具隔离自证（MUST）
@@ -119,7 +126,7 @@ description: 工具 / 命令治理规则（审批-权限关系、三轴分档、
 | 门禁 | 断言 | 覆盖边界（如实） |
 |---|---|---|
 | `lint:tool-governance` | 治理矩阵逐字节 + `tool.execute(` 直调台账登记 | 只实例化内建工厂（71） |
-| `lint:tool-risk` | 声明 read 但 `isReadOnly()===false` ⇒ 红；`undeclared` 棘轮 | 同上 |
+| `lint:tool-risk` | 声明 read 但 `isReadOnly()===false` ⇒ 红；`undeclared` 棘轮；**运行期治理表逐项解析可达**（经 `runtimeToolMeta` → 权限层） | 内建工厂 73 + 模块治理表 16（`LOCAL_QUERY_TOOL_GOVERNANCE` 为短路工具，不在扫描面） |
 | `lint:tool-schema` | 新工具必须声明能力/风险（存量 WARN 棘轮） | 同上 |
 | `lint:tool-enum-coverage` | 参数 enum 取值 ⊂ 同文件分支（棘轮） | 扫描面同 `lint:tool-schema` |
 | `lint:tool-interception-reasons` | 拦截 reason 码双向对账 | shell 域：bash `commandGateRegistry` + powershell `powerShellGateRegistry` 各自对账（含"源码不得裸写拦截码"） |

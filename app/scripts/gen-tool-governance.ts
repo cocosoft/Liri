@@ -149,7 +149,8 @@ function riskSource(
   name: string,
   tool: {
     riskClass?: string;
-    riskClassFor?: (input: Record<string, unknown>) => string;
+    // 2026-12-13：动态声明允许返回 `undefined`（表示"本次无动态结论"）
+    riskClassFor?: (input: Record<string, unknown>) => string | undefined;
     sandboxLevel?: string;
     getRiskClass?: (input?: Record<string, unknown>) => string;
     isReadOnly?: (input?: Record<string, unknown>) => boolean;

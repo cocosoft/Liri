@@ -52,7 +52,11 @@ import {
   PermissionDecisionType,
 } from '../types/PermissionDecision';
 import { PermissionBehavior } from '../types/PermissionRule';
-import { resolveRiskClass, RiskClass } from '../types/RiskClass';
+import {
+  resolveRiskClass,
+  isRuntimeRiskDestructive,
+  RiskClass,
+} from '../types/RiskClass';
 import { resolvePermissionToolDeclaration } from './toolDeclarationResolver';
 import { denyByRule } from './denyByRule';
 import {
@@ -670,10 +674,13 @@ function resolveMatchRoots(
         : resolvePermissionToolDeclaration(toolName);
     if (declaration) {
       const risk = resolveRiskClass(declaration, input);
+      // 2026-12-13：运行期声明的**破坏性**工具（如 `media_delete`）与高危同档 ——
+      // 否则声明为 `write` 后会被「无规则即放行」静默放行（比之前的 undeclared 更宽）。
       const highRisk =
         risk === RiskClass.SHELL ||
         risk === RiskClass.EXTERNAL ||
-        risk === RiskClass.UNDECLARED;
+        risk === RiskClass.UNDECLARED ||
+        isRuntimeRiskDestructive(toolName);
       if (highRisk && declaration.sandboxCoversAsk?.(input) !== true) {
         return createAskDecision(
           `'${toolName}' requires approval (risk: ${risk}, isolation not self-proven)`,

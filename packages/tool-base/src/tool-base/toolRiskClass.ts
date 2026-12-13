@@ -42,7 +42,7 @@ import { resolveToolEffect } from './toolEffects';
 export interface RiskDeclaringTool {
   name: string;
   riskClass?: ToolRiskClass;
-  riskClassFor?(input: Record<string, unknown>): ToolRiskClass;
+  riskClassFor?(input: Record<string, unknown>): ToolRiskClass | undefined;
   sandboxLevel?: ToolSandboxLevel;
   isReadOnly?(input?: Record<string, unknown>): boolean;
 }

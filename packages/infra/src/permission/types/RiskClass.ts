@@ -17,7 +17,7 @@ import type { ToolRiskClass } from '@openliri/infra/utils/toolContract/Tool';
 export interface RiskDeclaringTool {
   name: string;
   riskClass?: ToolRiskClass;
-  riskClassFor?(input: Record<string, unknown>): ToolRiskClass;
+  riskClassFor?(input: Record<string, unknown>): ToolRiskClass | undefined;
   /** 由工具实现侧派生（`BaseTool` 已实现；可结合 `TOOL_EFFECTS` / `sandboxLevel`） */
   getRiskClass?(input?: Record<string, unknown>): ToolRiskClass;
   isReadOnly?(input?: Record<string, unknown>): boolean;
@@ -125,10 +125,68 @@ const RISK_CLASS_BY_DECLARATION: Record<ToolRiskClass, RiskClass> = {
 };
 
 /**
+ * 运行期风险声明解析端口（2026-12-13，CD01–CD06 取证后新增）
+ *
+ * ## 为什么需要
+ * `media_*` 等**运行期注册**的工具既不在 `TOOL_EFFECTS`（`Record<ToolName,…>`，只覆盖内建名），
+ * 也没有实例级 `riskClass`；而模块治理表（`MEDIA_TOOL_GOVERNANCE`）里明明写了 `read`。
+ * 权限层读不到 ⇒ 一律 `UNDECLARED` ⇒ **只读工具每次调用都进 Inbox**
+ * （真机实证：`media_info` / `media_qr_decode` 均返回「需要用户批准 (risk: undeclared)」）。
+ *
+ * ## 分层约束
+ * `permission`（infra）**不得**反向依赖 `tools/`（R00-001）⇒ 这里只留**注入点**：
+ * 单一事实源仍是模块治理表，由 app 组合根把 `runtimeToolMeta`（治理表的运行期镜像）接进来。
+ * 与 `toolDeclarationResolver` 同一范式（按名读取 + 未注入即不判定）。
+ *
+ * ## 边界
+ * 未注入 / 未登记 / 抛错 ⇒ `undefined`（调用方继续按未声明处理，**不猜**）。
+ */
+export interface RuntimeRiskDeclaration {
+  riskClass: ToolRiskClass;
+  /**
+   * 破坏性（删除类）：权限层按**高风险**询问，不随 `default` 档「无规则即放行」放行。
+   * 事实源同治理表（`ModuleToolGovernance.destructive`）。
+   */
+  destructive?: boolean;
+}
+
+export type RuntimeRiskDeclarationResolver = (
+  toolName: string
+) => RuntimeRiskDeclaration | undefined;
+
+let _runtimeRiskResolver: RuntimeRiskDeclarationResolver | null = null;
+
+/** 注入解析器（app 组合根调用；重复调用以后者为准；传 `null` 卸载） */
+export function setRuntimeRiskDeclarationResolver(
+  resolver: RuntimeRiskDeclarationResolver | null
+): void {
+  _runtimeRiskResolver = resolver;
+}
+
+/** 按工具名读取运行期风险声明（未注入 / 未登记 / 抛错 ⇒ `undefined`） */
+export function resolveRuntimeRiskDeclaration(
+  toolName: string
+): RuntimeRiskDeclaration | undefined {
+  if (!_runtimeRiskResolver) return undefined;
+  try {
+    return _runtimeRiskResolver(toolName);
+  } catch {
+    // @ignore-catch — 读取失败按"读不到声明"处理（fail-closed 方向：仍询问）
+    return undefined;
+  }
+}
+
+/** 运行期声明是否标记为破坏性（删除类 ⇒ 必须人工确认） */
+export function isRuntimeRiskDestructive(toolName: string): boolean {
+  return resolveRuntimeRiskDeclaration(toolName)?.destructive === true;
+}
+
+/**
  * 解析本次调用的风险类别（PR-0，**统一入口**）。
  *
  * 优先级：`riskClassFor(input)` > `riskClass` > `tool.getRiskClass(input)`
- * （由工具侧结合 `TOOL_EFFECTS`/`sandboxLevel` 派生）> `UNDECLARED`。
+ * （由工具侧结合 `TOOL_EFFECTS`/`sandboxLevel` 派生）> 运行期声明（按工具名）
+ * > `UNDECLARED`。
  *
  * **自报 `isReadOnly` 不参与判定**（§13.4 ①，2026-11-27）：它是工具自述，不是风险声明；
  * 动态工具（MCP / 插件）必须在自己包装器的 `getRiskClass()` 里显式声明。
@@ -162,16 +220,28 @@ export function resolveRiskClass(
   if (tool.riskClass) return RISK_CLASS_BY_DECLARATION[tool.riskClass];
 
   // 3) 工具侧结构化派生（BaseTool 实现；infra 不感知 TOOL_EFFECTS）
+  //    `undeclared` 不算"已给出结论" —— 继续看运行期声明（模块工具经治理表登记）。
   if (typeof tool.getRiskClass === 'function') {
     try {
       const derived = tool.getRiskClass(input);
-      if (derived) return RISK_CLASS_BY_DECLARATION[derived];
+      if (derived && derived !== 'undeclared') {
+        return RISK_CLASS_BY_DECLARATION[derived];
+      }
     } catch {
       // @ignore-catch — 派生异常 ⇒ 继续降级
     }
   }
 
-  // 4) 不猜
+  // 4) 运行期注册工具的声明（单一事实源：模块治理表 → runtimeToolMeta → 本端口注入）
+  //
+  // 模块工具（`media_*` / `calendar:*` / `mail:send` …）不在 `TOOL_EFFECTS`，实例上也
+  // 没有 `riskClass`；少了这一步就一律 `UNDECLARED` ⇒ 只读工具每次调用都进 Inbox。
+  const runtimeDeclared = resolveRuntimeRiskDeclaration(tool.name);
+  if (runtimeDeclared && runtimeDeclared.riskClass !== 'undeclared') {
+    return RISK_CLASS_BY_DECLARATION[runtimeDeclared.riskClass];
+  }
+
+  // 5) 不猜
   //
   // §13.4 ①（2026-11-27）：**删除**「自报 `isReadOnly === true` ⇒ READ」的兜底。
   // 动态工具（MCP / 插件）没有 `TOOL_EFFECTS` 条目，自报只读即可自动放行等于把档位

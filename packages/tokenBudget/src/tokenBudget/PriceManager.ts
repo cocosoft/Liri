@@ -6,7 +6,10 @@
 import { handleError } from '@openliri/infra/error/handleError';
 import type { IPriceProvider, PricingResult } from './providers/IPriceProvider';
 import type { ModelPriceTable } from './types';
-import { getAiModelCatalogPort } from '@openliri/infra/utils/aiContract/modelCatalog';
+import {
+  getAiModelCatalogPort,
+  hasAiModelCatalogPort,
+} from '@openliri/infra/utils/aiContract/modelCatalog';
 
 // 2026-09-30 直连 core（A1 倒挂收口）：原 `@openliri/infra/cost`，实体已下沉 `core/pricing.ts`
 // 2026-10-13（硬编码治理 HD-P0-1）：兜底价改为**引用 core 唯一真源**（原三处各写一份数值）
@@ -65,6 +68,12 @@ export class PriceManager {
   }
 
   private getPricingFromRegistry(model: string): PricingResult | null {
+    // 启动早期（组合根 `registerAllSpis()` 之前）的预算估算也会走到这里：
+    // 「端口尚未注册」属**正常时序**，不是错误 ⇒ 直接回退默认定价，不写 ERROR。
+    // 否则每次启动都会产生一条 `[getPrice] AiModelCatalogPort 未注册`，并占满诊断包的 lastError。
+    if (!hasAiModelCatalogPort()) {
+      return null;
+    }
     try {
       const pricing = getAiModelCatalogPort().getModelPricing(model);
       if (pricing) {

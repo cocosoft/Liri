@@ -46,6 +46,10 @@ jobs:
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
+      with:
+        # `--fix-tasks` 的题目材料来自**历史提交**（`ELIGIBLE_FIX_COMMITS`）⇒ 浅克隆会
+        # 让 fix 题无法物化 ⇒ 那些基线任务变成"未执行"（T8 判违规）。故取全历史。
+        fetch-depth: 0
 
     - name: Setup Bun (cache + install)
       uses: ./.github/actions/setup-bun
@@ -132,14 +136,20 @@ jobs:
           --task-timeout-ms=300000 \
           --retry-on-infra=1
 
-    # nightly / 手动：全量 50 题（k=8），与主基线比对
+    # nightly / 手动：全量（默认 16 + 24 条 src-* + 11 条 fix-*，与主基线逐条对齐），与主基线比对。
+    # 两个 flag 是必须的：不加 `--source-tasks`/`--fix-tasks` 时默认题集只有 16 条，
+    # T8 会把其余 34+ 条基线任务判成"未执行"（那不是质量回归，是题集没纳入）。
+    # `--gate-only`：fix 集里含**按设计就会失败**的低成功率题 ⇒ 退出码只反映门禁结论。
     - name: Run eval (full suite, k=8)
       if: steps.guard.outputs.ready == 'true' && github.event_name != 'pull_request'
       run: |
         bun run eval -- \
           --model="$EVAL_MODEL" \
           --k=8 \
+          --source-tasks \
+          --fix-tasks \
           --gate \
+          --gate-only \
           --task-timeout-ms=300000 \
           --retry-on-infra=1
 

@@ -77,8 +77,26 @@ PDCA 单步任务 `phase=completed` 且 inbox 0 卡（详见台账）。
 
 ---
 
-## 6 变更记录
+## 6 相邻约束：`file_write` 只登记**产物区**（2026-12-13）
+
+授权口径之外，`file_write` 的「**登记 / 收录**」范围也收敛了一次（`be8952dae`）——
+它决定写入会不会进 `FileRegistry`（⇒ `knowledge/raw/inbound/tool_write/...`）：
+
+| 项 | 口径 |
+|---|---|
+| 产物区 | `~/.pyapp/output` ∪ `<data>/workspace/**`（会话 / 任务工作区） |
+| 判定函数 | `isArtifactOutputPath(resolvedPath, roots)`（`@openliri/tool-workspace` 导出，纯函数） |
+| 不登记 | 仓库源码、`%TEMP%`、校验探针等产物区外路径 |
+| 基准 | 与真实写盘同一个 `baseDir`（`getToolBaseDir(context)`），不得各算一次 |
+| 代价 | 产物区之外的交付物不再自动可投递，需先落到 `output/` 或会话工作区 |
+
+验证：`bun test tests/tools/fileWriteRegistryScope.test.ts`。
+
+---
+
+## 7 变更记录
 
 | 日期 | 变更 |
 |---|---|
 | 2026-12-13 | 初版：三入口口径统一（`9d5a5b5ea` 聊天链边界同源 / `27ee8a6db` HTTP 授权 + 判定下沉 `/ 16c898c95` LRO 生效值 / `7506b3475` HTTP 写盘位置） |
+| 2026-12-13 | §6 新增：`file_write` 只登记产物区（`be8952dae`）；macOS spawn 用例超时放宽（`c753d2ecf`，非功能性） |

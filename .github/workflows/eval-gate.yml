@@ -1,0 +1,156 @@
+name: Eval Gate
+
+# T7（2026-12-14，`dev_docs/fix_plans/release-readiness-gates-20261213.md` §9）：
+# 评测门禁此前**零执行**（8 个 workflow 里 `eval` 零命中）⇒ 基线只是一份文档。
+# 本工作流把它接进 CI：PR 跑 15 条关键任务（k=3），每夜跑全量（k=8）。
+#
+# 需要配置（缺失 ⇒ 打印 `skipped: no-api-key` 并**不判失败**，避免 fork PR 全红）：
+#   Secrets: EVAL_API_KEY            模型供应商 API Key（必填才真跑）
+#   Vars:    EVAL_MODEL_ID           被测模型 id（如某个 chat 模型）
+#            EVAL_BASE_URL          供应商 baseUrl（OpenAI 兼容端点）
+#            EVAL_PROVIDER_TYPE     可选，默认 custom（供应商协议类型）
+#            EVAL_PROVIDER_NAME     可选，默认 ci-eval
+#
+# 为什么需要"播种"步骤：评测沙箱以 `<LIRI_HOME>/data/app.db` 为**真实库快照**、并从
+# `<LIRI_HOME>/credentials.json` 取密钥。干净 runner 两者都没有 ⇒ 先起一次 daemon 建库，
+# 再用公开 HTTP API 建供应商 + 模型（凭据落 credentials.json，DB 只存哨兵）。
+on:
+  pull_request:
+    branches: [ main, develop ]
+  schedule:
+    # 每夜 18:00 UTC（= 02:00 Asia/Shanghai）
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  eval-gate:
+    name: Eval Gate
+    runs-on: ubuntu-latest
+    # nightly 是 50 题 × k=8；PR 只有 15 题 × k=3
+    timeout-minutes: 240
+    env:
+      LIRI_HOME: ${{ runner.temp }}/liri-eval-home
+      EVAL_MODEL: ${{ vars.EVAL_MODEL_ID }}
+      EVAL_BASE_URL: ${{ vars.EVAL_BASE_URL }}
+      EVAL_PROVIDER_TYPE: ${{ vars.EVAL_PROVIDER_TYPE || 'custom' }}
+      EVAL_PROVIDER_NAME: ${{ vars.EVAL_PROVIDER_NAME || 'ci-eval' }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Bun (cache + install)
+      uses: ./.github/actions/setup-bun
+      with:
+        project: app
+
+    # 7.2 防漂移：critical 必须逐条等于主基线里 requirePassK=true 的任务（含阈值），
+    # 防止有人在 critical 里"偷偷放宽"，或主基线新增关键任务却漏同步。
+    - name: Verify critical baseline matches main baseline
+      run: |
+        set -euo pipefail
+        CRITICAL=../packages/evals/src/evals/baseline.critical.json
+        MAIN=../packages/evals/src/evals/baseline.json
+        expected=$(jq '[.tasks[] | select(.requirePassK == true)] | length' "$MAIN")
+        actual=$(jq '.tasks | length' "$CRITICAL")
+        if [ "$expected" != "$actual" ]; then
+          echo "❌ baseline.critical.json 条目数 $actual ≠ 主基线 requirePassK 任务数 $expected（请重新生成）" >&2
+          exit 1
+        fi
+        jq -S '[.tasks | to_entries[] | select(.value.requirePassK == true)] | from_entries' "$MAIN" > /tmp/main-critical.json
+        jq -S '.tasks' "$CRITICAL" > /tmp/critical-tasks.json
+        diff -u /tmp/main-critical.json /tmp/critical-tasks.json
+
+    # 7.3：缺 Key ⇒ skip（不判失败）。同时把原因写进 Step Summary，便于评审看到"没跑"而非"通过"。
+    - name: Check eval prerequisites
+      id: guard
+      env:
+        EVAL_API_KEY: ${{ secrets.EVAL_API_KEY }}
+      run: |
+        set -euo pipefail
+        if [ -z "${EVAL_API_KEY:-}" ] || [ -z "${EVAL_MODEL:-}" ] || [ -z "${EVAL_BASE_URL:-}" ]; then
+          echo "skipped: no-api-key（缺 EVAL_API_KEY / EVAL_MODEL_ID / EVAL_BASE_URL）" >> "$GITHUB_STEP_SUMMARY"
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    # 播种评测 home：建库 → 建供应商（密钥落 credentials.json）→ 登记被测模型
+    - name: Prepare eval home (db + provider + model)
+      if: steps.guard.outputs.ready == 'true'
+      env:
+        EVAL_API_KEY: ${{ secrets.EVAL_API_KEY }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$LIRI_HOME/data"
+        bun run src/main.ts daemon --http-port 18990 &
+        DAEMON_PID=$!
+        trap 'kill "$DAEMON_PID" 2>/dev/null || true' EXIT
+        for _ in $(seq 1 90); do
+          if curl -fsS http://127.0.0.1:18990/health >/dev/null 2>&1; then break; fi
+          sleep 2
+        done
+        curl -fsS http://127.0.0.1:18990/health >/dev/null
+
+        PROVIDER_ID=$(curl -fsS -X POST http://127.0.0.1:18990/v1/providers \
+          -H 'content-type: application/json' \
+          -d "{\"name\":\"$EVAL_PROVIDER_NAME\",\"providerType\":\"$EVAL_PROVIDER_TYPE\",\"baseUrl\":\"$EVAL_BASE_URL\",\"apiKey\":\"$EVAL_API_KEY\"}" \
+          | jq -r '.data.id')
+        test -n "$PROVIDER_ID"
+        echo "provider=$PROVIDER_ID"
+
+        curl -fsS -X POST http://127.0.0.1:18990/v1/models \
+          -H 'content-type: application/json' \
+          -d "{\"modelId\":\"$EVAL_MODEL\",\"displayName\":\"$EVAL_MODEL\",\"providerId\":\"$PROVIDER_ID\",\"capabilities\":[],\"enabled\":true}" \
+          >/dev/null
+
+        kill "$DAEMON_PID" 2>/dev/null || true
+        # 自证：密钥已落盘（评测沙箱靠它取凭据；缺失 ⇒ 调用必然 401）
+        test -s "$LIRI_HOME/credentials.json"
+
+    # PR：只跑 15 条关键任务（k=3），与主基线同一份阈值（baseline.critical.json 逐条复制）
+    - name: Run eval (critical subset, k=3)
+      if: steps.guard.outputs.ready == 'true' && github.event_name == 'pull_request'
+      run: |
+        set -euo pipefail
+        CRITICAL=../packages/evals/src/evals/baseline.critical.json
+        TASKS=$(jq -r '.tasks | keys | join(",")' "$CRITICAL")
+        bun run eval -- \
+          --model="$EVAL_MODEL" \
+          --task="$TASKS" \
+          --k=3 \
+          --gate \
+          --baseline="$CRITICAL" \
+          --task-timeout-ms=300000 \
+          --retry-on-infra=1
+
+    # nightly / 手动：全量 50 题（k=8），与主基线比对
+    - name: Run eval (full suite, k=8)
+      if: steps.guard.outputs.ready == 'true' && github.event_name != 'pull_request'
+      run: |
+        bun run eval -- \
+          --model="$EVAL_MODEL" \
+          --k=8 \
+          --gate \
+          --task-timeout-ms=300000 \
+          --retry-on-infra=1
+
+    # 7.4：报告作为 artifact 保留 30 天（失败也上传，否则无法复盘）
+    - name: Upload eval reports
+      if: always() && steps.guard.outputs.ready == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: eval-reports
+        path: |
+          dev_docs/evals/eval-*.md
+          dev_docs/evals/eval-*.json
+        retention-days: 30
+        if-no-files-found: warn

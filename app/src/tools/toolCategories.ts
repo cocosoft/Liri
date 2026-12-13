@@ -131,6 +131,9 @@ const TOOL_CATEGORY_ENTRIES = {
   // 2026-12-13（方案C）：PDF 抽取（文本层 / 本地 OCR / 云端视觉）是**只读读文件**能力，
   // 归只读子类 `media_read` ⇒ 通用任务面可见；`media` 仍只含写/删类工具。
   media_pdf_extract: 'media_read',
+  // 2026-12-13（方案 §8 第 6 步）：任意文档的第一跳（只读概览）。同为纯读能力 ⇒ 同子类；
+  // 不登记会落 `misc` ⇒ 被任何任务白名单裁掉（"注册了但模型看不见"，N-44 同族）。
+  doc_inspect: 'media_read',
 
   // ── task 任务/todo/cron ──
   todo_write: 'task',

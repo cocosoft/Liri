@@ -16,7 +16,7 @@
  * - `moduleToolLedger.test.ts` 用它的名字集合核对「声明 == 运行期注册」。
  *
  * ## 覆盖范围（2026-12-13 补齐）
- * - `media`（15）/ `calendar`（4）/ `mail`（1）/ `office`（2）四族模块工具；
+ * - `media`（16）/ `calendar`（4）/ `mail`（1）/ `office`（2）四族模块工具；
  * - `chat`（3）：`session_lookup` / `get_tool_result` / `list_tool_calls` —— 执行入口**短路**返回、
  *   不注册进 `ToolRegistry`，但同样需要风险声明（`LOCAL_QUERY_TOOL_GOVERNANCE`）；
  * - `office:*` 由 `DocModule` 注册（依赖 MCP officecli）⇒ 本表是**静态声明**，运行期接线在
@@ -63,7 +63,7 @@ const WRITE = {
   sideEffect: 'local',
 } as const;
 
-/** media 族运行期工具治理声明（15 个，与 `MediaModule.onReady()` 一一对应） */
+/** media 族运行期工具治理声明（16 个，与 `MediaModule.onReady()` 一一对应） */
 export const MEDIA_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
   // 图像处理（写产物）
   {
@@ -125,6 +125,15 @@ export const MEDIA_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
   },
   {
     name: 'media_qr_decode',
+    module: 'media',
+    riskClass: 'read',
+    readOnly: true,
+    effect: READ,
+  },
+  // 2026-12-13（方案 §8 第 6 步）：任意文档的第一跳 —— 纯读概览（格式 / 页数 / 文本覆盖），
+  // 不返回正文、不渲染、不发起 OCR ⇒ `read`，与 `media_pdf_extract` 同档。
+  {
+    name: 'doc_inspect',
     module: 'media',
     riskClass: 'read',
     readOnly: true,

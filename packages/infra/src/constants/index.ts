@@ -37,6 +37,8 @@ export * from './tools.js';
 export * from './toolNameConstants.js';
 export * from './files.js';
 export * from './ioLimits.js';
+// 2026-12-13（方案C）：PDF 稀疏文本判据（media_pdf_extract 的 mode=auto）
+export * from './mediaLimits.js';
 export * from './cyberRiskInstruction.js';
 export * from './outputStyles.js';
 export * from './systemPromptSections.js';

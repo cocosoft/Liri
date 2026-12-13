@@ -28,7 +28,13 @@ export { createVideoExtractAudioTool } from './VideoExtractAudioTool';
 export { createVideoExtractThumbnailTool } from './VideoExtractThumbnailTool';
 export { createQRGenerateTool } from './QRGenerateTool';
 export { createQRDecodeTool } from './QRDecodeTool';
-export { createPdfExtractTool } from './PdfExtractTool';
+export {
+  applyCharBudget,
+  createPdfExtractTool,
+  renderPagesAsText,
+  resolvePdfExtractMode,
+} from './PdfExtractTool';
+export type { PdfExtractMode, PdfPageResult } from './PdfExtractTool';
 // 2026-12-05：image_generate 失败归因（INV-EC-O2）—— 供单测与诊断复用
 export { classifyImageGenerationFailure } from './ImageGenerateTool/failureKind';
 

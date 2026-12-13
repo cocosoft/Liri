@@ -3,157 +3,708 @@
 
 import type {
   Tool,
-  ToolParam,
   ToolInfo,
+  ToolParam,
 } from '@openliri/infra/utils/toolContract/Tool';
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
+import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolResult';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
-import { resolveSafePath } from './MediaPathGuard';
+// 2026-12-13（方案C）：PDF 抽取是纯读能力 —— 用只读守卫（不限制在媒体目录内），
+// 否则 Download/工作区里的 PDF 一律被 `MEDIA_PATH_INSECURE` 拦掉，等于没修。
+import { resolveReadablePath } from './MediaPathGuard';
 import { MediaErrorCode, MEDIA_ERROR_MESSAGES } from './MediaErrorCodes';
 import type { MediaToolResult } from './MediaToolResult';
 import { MEDIA_PDF_EXTRACT_OUTPUT_JSON_SCHEMA } from './mediaOutputSchemas';
 import { extractPdfPages } from '@openliri/infra/media/pdf/PdfPageExtractor';
-import type { PdfExtractOptions } from '@openliri/infra/media/pdf/PdfPageExtractor';
+import type { ExtractedPage } from '@openliri/infra/media/pdf/PdfPageExtractor';
+import {
+  isSparseTextPage,
+  openPdfTextDocument,
+} from '@openliri/infra/media/pdf/PdfTextLayer';
+import type {
+  PdfTable,
+  PdfTextBlock,
+  PdfTextPage,
+} from '@openliri/infra/media/pdf/PdfTextLayer';
+import {
+  groupContiguousPages,
+  parsePdfPageSelection,
+} from '@openliri/infra/media/pdf/PdfPageSelection';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import {
+  envFailureKindOf,
+  ImageAnalysisTool,
+  l2Analyze,
+} from './ImageAnalysisTool';
+import type { OcrResult } from './ImageAnalysisTool';
 import fs from 'fs';
 
 const logger = getLogger('media:tool:pdf-extract');
 
+/** 一次调用返回的字符上限（超出即显式截断，避免把整本书灌进上下文） */
+export const DEFAULT_MAX_CHARS = 60000;
+/** OCR / 视觉渲染的默认 DPI（100 对 EasyOCR 偏糊） */
+export const DEFAULT_RENDER_DPI = 150;
+const DEFAULT_LANGUAGES = ['ch_sim', 'en'];
+const DEFAULT_VISION_PROMPT =
+  '请逐字识别并提取这一页的全部文字；若含表格，请按行列输出。';
+/** 告警条数上限（扫描件整本时逐页告警会撑爆上下文） */
+const MAX_WARNINGS = 20;
+
+export type PdfExtractMode = 'auto' | 'text' | 'ocr' | 'vision' | 'render';
+
+type PdfPageSource = 'text' | 'ocr' | 'vision' | 'render';
+
+/** 统一出参的逐页结构（`mode=render` 只填图片字段，其余模式填 blocks/tables） */
+export interface PdfPageResult {
+  pageNumber: number;
+  source: PdfPageSource;
+  blocks: PdfTextBlock[];
+  tables: PdfTable[];
+  /** OCR 置信度（仅 `source=ocr`；文本层/云端视觉没有该指标时不返回） */
+  confidence?: number;
+  charCount: number;
+  truncated?: boolean;
+  error?: string;
+  imagePath?: string;
+  format?: string;
+  width?: number;
+  height?: number;
+}
+
+/** 解析 `mode`；非法值返回 `null`（由调用方给出可行动错误） */
+export function resolvePdfExtractMode(value: unknown): PdfExtractMode | null {
+  if (value === undefined || value === null || value === '') return 'auto';
+  const mode = String(value).toLowerCase();
+  return mode === 'auto' ||
+    mode === 'text' ||
+    mode === 'ocr' ||
+    mode === 'vision' ||
+    mode === 'render'
+    ? mode
+    : null;
+}
+
+/** 一页的字符口径（blocks 文本 + 表格单元），供预算与稀疏判定一致使用 */
+export function countPageChars(page: PdfPageResult): number {
+  let total = 0;
+  for (const block of page.blocks) total += block.text.length;
+  for (const table of page.tables) {
+    for (const row of table.rows) {
+      for (const cell of row) total += cell.length;
+    }
+  }
+  return total;
+}
+
+/**
+ * 按字符预算截断（纯函数）。
+ *
+ * 语义（INV-EC-B3「丢弃必须显式」）：截断落在 `blocks` 粒度；被截断的页标
+ * `truncated=true`，顶层给 `truncatedAtPage`，**不静默少返回**。
+ */
+export function applyCharBudget(
+  pages: readonly PdfPageResult[],
+  maxChars: number
+): {
+  pages: PdfPageResult[];
+  truncated: boolean;
+  truncatedAtPage?: number;
+} {
+  if (!Number.isFinite(maxChars) || maxChars <= 0) {
+    return { pages: [...pages], truncated: false };
+  }
+  const kept: PdfPageResult[] = [];
+  let remaining = Math.floor(maxChars);
+  let truncated = false;
+  let truncatedAtPage: number | undefined;
+
+  for (const page of pages) {
+    if (remaining <= 0) {
+      truncated = true;
+      truncatedAtPage = page.pageNumber;
+      break;
+    }
+    const size = countPageChars(page);
+    if (size <= remaining) {
+      kept.push(page);
+      remaining -= size;
+      continue;
+    }
+    const blocks: PdfTextBlock[] = [];
+    let used = 0;
+    for (const block of page.blocks) {
+      const room = remaining - used;
+      if (room <= 0) break;
+      if (block.text.length <= room) {
+        blocks.push(block);
+        used += block.text.length;
+      } else {
+        blocks.push({ text: block.text.slice(0, room), bbox: block.bbox });
+        used += room;
+      }
+    }
+    kept.push({
+      ...page,
+      blocks,
+      tables: [],
+      charCount: used,
+      truncated: true,
+    });
+    truncated = true;
+    truncatedAtPage = page.pageNumber;
+    break;
+  }
+
+  return {
+    pages: kept,
+    truncated,
+    ...(truncatedAtPage !== undefined ? { truncatedAtPage } : {}),
+  };
+}
+
+function escapeTableCell(cell: string): string {
+  return cell.replace(/\|/g, '\\|');
+}
+
+/** 逐页渲染成模型可直读的文本（表格转 Markdown，页首标注来源） */
+export function renderPagesAsText(pages: readonly PdfPageResult[]): string {
+  return pages
+    .map((page) => {
+      const header = `--- 第 ${page.pageNumber} 页（${page.source}${
+        page.truncated ? '，已截断' : ''
+      }） ---`;
+      const body: string[] = [header];
+      for (const block of page.blocks) body.push(block.text);
+      for (const table of page.tables) {
+        if (table.rows.length === 0) continue;
+        const head = table.rows[0]!;
+        body.push('');
+        body.push(`| ${head.map(escapeTableCell).join(' | ')} |`);
+        body.push(`| ${head.map(() => '---').join(' | ')} |`);
+        for (const row of table.rows.slice(1)) {
+          body.push(`| ${row.map(escapeTableCell).join(' | ')} |`);
+        }
+      }
+      if (page.error) body.push(`[错误] ${page.error}`);
+      return body.join('\n');
+    })
+    .join('\n\n');
+}
+
+/** EasyOCR 返回多边形 bbox（`[[x,y],…]`）⇒ 统一成 `[x,y,width,height]` */
+function polygonToBbox(points: number[][]): [number, number, number, number] {
+  const xs = points.map((p) => Number(p[0])).filter(Number.isFinite);
+  const ys = points.map((p) => Number(p[1])).filter(Number.isFinite);
+  if (xs.length === 0 || ys.length === 0) return [0, 0, 0, 0];
+  const minX = Math.min(...xs);
+  const minY = Math.min(...ys);
+  const maxX = Math.max(...xs);
+  const maxY = Math.max(...ys);
+  return [minX, minY, Math.max(1, maxX - minX), Math.max(1, maxY - minY)];
+}
+
+const PDF_EXTRACT_PARAMS: ToolParam[] = [
+  {
+    name: 'input',
+    type: 'string',
+    description: 'PDF file path',
+    required: true,
+  },
+  {
+    name: 'mode',
+    type: 'string',
+    enum: ['auto', 'text', 'ocr', 'vision', 'render'],
+    description:
+      'auto (default) = read text layer, OCR pages whose text is sparse; ' +
+      'text = text layer only; ocr = local EasyOCR (no data leaves the machine); ' +
+      'vision = cloud vision model (requires allowCloudUpload=true); ' +
+      'render = only render page images',
+    required: false,
+    default: 'auto',
+  },
+  {
+    name: 'pages',
+    type: 'string',
+    description:
+      'Page selection: "all" (default) / "3" / "3-5" / "5-" / "-3" / "1,4,7-9"',
+    required: false,
+    default: 'all',
+  },
+  {
+    name: 'maxChars',
+    type: 'number',
+    description:
+      `Max characters returned in one call (default ${DEFAULT_MAX_CHARS}); ` +
+      'when exceeded the result is explicitly marked truncated — continue with pages',
+    required: false,
+    default: DEFAULT_MAX_CHARS,
+  },
+  {
+    name: 'allowCloudUpload',
+    type: 'boolean',
+    description:
+      'Allow sending rendered page images to the cloud vision model (default false: ' +
+      'pages never leave the machine; local OCR is used instead)',
+    required: false,
+    default: false,
+  },
+  {
+    name: 'dpi',
+    type: 'number',
+    description: `Render DPI for ocr/vision/render (default ${DEFAULT_RENDER_DPI})`,
+    required: false,
+    default: DEFAULT_RENDER_DPI,
+  },
+  {
+    name: 'format',
+    type: 'string',
+    description: 'Rendered image format (jpeg, png; default jpeg)',
+    required: false,
+  },
+  {
+    name: 'languages',
+    type: 'array',
+    description: 'OCR languages (default [ch_sim, en])',
+    required: false,
+    items: { type: 'string' },
+  },
+  {
+    name: 'prompt',
+    type: 'string',
+    description: 'Prompt override for mode=vision',
+    required: false,
+  },
+];
+
+const TOOL_DESCRIPTION =
+  'Extract PDF content page by page: text layer, local OCR, cloud vision, or page images. ' +
+  'mode=auto (default) reads the text layer and automatically OCRs pages whose text is sparse; ' +
+  'mode=ocr uses local EasyOCR (no upload); mode=vision needs allowCloudUpload=true; ' +
+  'mode=render only renders images. Output is structured per page (blocks, tables, confidence).';
+
 export function createPdfExtractTool(): Tool {
   return {
     name: 'media_pdf_extract',
-    // 2026-12-06：明确"只把页面渲染成图片"——旧文案 `Extract pages ...` 被模型理解成
-    // "提取文本"，真正读取文字请用 file_read（PDF 自动转 Markdown）。
-    description:
-      'Render PDF pages to images (not text extraction; use file_read for PDF text/markdown)',
-    params: [
-      {
-        name: 'input',
-        type: 'string',
-        description: 'Input PDF path',
-        required: true,
-      },
-      {
-        name: 'startPage',
-        type: 'number',
-        description: 'Start page number (1-based)',
-        required: false,
-      },
-      {
-        name: 'endPage',
-        type: 'number',
-        description: 'End page number (inclusive)',
-        required: false,
-      },
-      {
-        name: 'dpi',
-        type: 'number',
-        description: 'DPI for output images (default 100)',
-        required: false,
-      },
-      {
-        name: 'format',
-        type: 'string',
-        description: 'Output format (jpeg, png, default jpeg)',
-        required: false,
-      },
-    ],
+    description: TOOL_DESCRIPTION,
+    params: PDF_EXTRACT_PARAMS,
     aliases: ['pdf_extract', 'pdf_extract_pages'],
-    searchTips: ['pdf', 'render', 'pages', 'image'],
+    searchTips: [
+      'pdf',
+      'extract',
+      'parse',
+      'text',
+      'ocr',
+      'vision',
+      'pages',
+      'table',
+      'render',
+      'image',
+    ],
     isEnabled: () => true,
     isReadOnly: () => true,
     isDestructive: () => false,
     isConcurrencySafe: () => true,
-    /** U-03（2026-10-20）：模型可见出参结构（逐页图片） */
+    /** U-03（2026-10-20）：模型可见出参结构（逐页 blocks/tables 或图片） */
     outputJsonSchema: MEDIA_PDF_EXTRACT_OUTPUT_JSON_SCHEMA,
 
     async execute(
       input: Record<string, unknown>,
-      _context: ToolUseContext
+      context: ToolUseContext
     ): Promise<MediaToolResult> {
       const startTime = Date.now();
-      const inPath = input.input as string;
+      const failure = (
+        error: string,
+        errorCode: MediaErrorCode,
+        failureKind?: ToolFailureKind
+      ): MediaToolResult => ({
+        status: ToolExecutionStatus.FAILURE,
+        error,
+        ...(failureKind ? { failureKind } : {}),
+        executionTime: Date.now() - startTime,
+        output: '',
+        errorOutput: error,
+        metadata: { errorCode },
+        executionId: `pdf_extract_${Date.now()}`,
+        toolName: 'media_pdf_extract',
+        timestamp: Date.now(),
+      });
 
-      const safeInput = resolveSafePath(inPath);
+      const mode = resolvePdfExtractMode(input.mode);
+      if (!mode) {
+        return failure(
+          `mode 取值非法：${String(input.mode)}；支持 auto / text / ocr / vision / render`,
+          MediaErrorCode.PROCESS_FAILED
+        );
+      }
+      // 合规前置：云端外传必须**显式**开关；未开关时连文件都不读，直接拒绝。
+      const allowCloudUpload = input.allowCloudUpload === true;
+      if (mode === 'vision' && !allowCloudUpload) {
+        return failure(
+          'mode=vision 会把页面图像发送到云端视觉模型。确认允许外传请显式传 allowCloudUpload=true；' +
+            '需要本地识别请改用 mode=ocr（本机 EasyOCR，无外传）。',
+          MediaErrorCode.CLOUD_UPLOAD_DENIED,
+          'permission_denied'
+        );
+      }
+
+      const inPath = typeof input.input === 'string' ? input.input : '';
+      if (!inPath) {
+        return failure(
+          'input 必填：PDF 文件路径',
+          MediaErrorCode.FILE_NOT_FOUND
+        );
+      }
+      const safeInput = resolveReadablePath(inPath);
       if (!safeInput.valid) {
-        return {
-          status: ToolExecutionStatus.FAILURE,
-          error: safeInput.error,
-          executionTime: Date.now() - startTime,
-          output: '',
-          errorOutput: safeInput.error!,
-          metadata: { errorCode: MediaErrorCode.PATH_INSECURE },
-          executionId: `pdf_extract_${Date.now()}`,
-          toolName: 'media_pdf_extract',
-          timestamp: Date.now(),
-        };
+        return failure(
+          safeInput.error ?? MEDIA_ERROR_MESSAGES[MediaErrorCode.PATH_INSECURE],
+          MediaErrorCode.PATH_INSECURE
+        );
+      }
+      const pdfPath = safeInput.path!;
+      if (!fs.existsSync(pdfPath)) {
+        return failure(
+          MEDIA_ERROR_MESSAGES[MediaErrorCode.FILE_NOT_FOUND],
+          MediaErrorCode.FILE_NOT_FOUND,
+          'not_found'
+        );
       }
 
-      if (!fs.existsSync(safeInput.path!)) {
-        return {
-          status: ToolExecutionStatus.FAILURE,
-          error: MEDIA_ERROR_MESSAGES[MediaErrorCode.FILE_NOT_FOUND],
-          executionTime: Date.now() - startTime,
-          output: '',
-          errorOutput: MEDIA_ERROR_MESSAGES[MediaErrorCode.FILE_NOT_FOUND],
-          metadata: { errorCode: MediaErrorCode.FILE_NOT_FOUND },
-          executionId: `pdf_extract_${Date.now()}`,
-          toolName: 'media_pdf_extract',
-          timestamp: Date.now(),
-        };
-      }
+      const dpi =
+        typeof input.dpi === 'number' && input.dpi > 0
+          ? Math.floor(input.dpi)
+          : DEFAULT_RENDER_DPI;
+      const format =
+        input.format === 'png' || input.format === 'jpeg'
+          ? input.format
+          : 'jpeg';
+      const maxChars =
+        typeof input.maxChars === 'number' && input.maxChars > 0
+          ? Math.floor(input.maxChars)
+          : DEFAULT_MAX_CHARS;
+      const languages =
+        Array.isArray(input.languages) && input.languages.length > 0
+          ? input.languages.filter((l): l is string => typeof l === 'string')
+          : DEFAULT_LANGUAGES;
+      const visionPrompt =
+        typeof input.prompt === 'string' && input.prompt.trim().length > 0
+          ? input.prompt
+          : DEFAULT_VISION_PROMPT;
+      const pageSpec =
+        typeof input.pages === 'string' ? input.pages : undefined;
 
       try {
-        const options: Record<string, unknown> = {};
-        if (input.startPage !== undefined)
-          options.startPage = input.startPage as number;
-        if (input.endPage !== undefined)
-          options.endPage = input.endPage as number;
-        if (input.dpi !== undefined) options.dpi = input.dpi as number;
-        if (input.format !== undefined) options.format = input.format as string;
+        // ── mode=render：保持既有语义（只出图片） ──
+        if (mode === 'render') {
+          const renderedPages = await renderPages(
+            pdfPath,
+            pageSpec,
+            dpi,
+            format
+          );
+          const totalSize = renderedPages.reduce((sum, page) => {
+            try {
+              return sum + fs.statSync(page.imagePath).size;
+            } catch {
+              return sum;
+            }
+          }, 0);
+          logger.info('PDF pages rendered', {
+            input: pdfPath,
+            pageCount: renderedPages.length,
+          });
+          return {
+            status: ToolExecutionStatus.SUCCESS,
+            data: {
+              success: true,
+              mode,
+              pageCount: renderedPages.length,
+              totalSize,
+              pages: renderedPages.map((page) => ({
+                pageNumber: page.pageNumber,
+                source: 'render',
+                blocks: [],
+                tables: [],
+                charCount: 0,
+                imagePath: page.imagePath,
+                format: page.format,
+                ...(page.width !== undefined ? { width: page.width } : {}),
+                ...(page.height !== undefined ? { height: page.height } : {}),
+              })),
+            },
+            output: JSON.stringify(renderedPages),
+            errorOutput: '',
+            metadata: {
+              inputPath: pdfPath,
+              pageCount: renderedPages.length,
+              mode,
+            },
+            executionTime: Date.now() - startTime,
+            outputPath: renderedPages[0]?.imagePath,
+            outputSize: totalSize,
+            executionId: `pdf_extract_${Date.now()}`,
+            toolName: 'media_pdf_extract',
+            timestamp: Date.now(),
+            content: `PDF 已渲染 ${renderedPages.length} 页`,
+          };
+        }
 
-        const pages = await extractPdfPages(
-          safeInput.path!,
-          options as PdfExtractOptions
-        );
-
-        const totalSize = pages.reduce((sum, p) => {
-          try {
-            return sum + fs.statSync(p.imagePath).size;
-          } catch {
-            return sum;
+        // ── text / ocr / vision / auto：统一走文本层 + 按需 OCR ──
+        const doc = await openPdfTextDocument(pdfPath);
+        try {
+          const selection = parsePdfPageSelection(pageSpec, doc.totalPages);
+          const selected = selection.pages;
+          if (!selected) {
+            return failure(
+              selection.error ?? '页码解析失败',
+              MediaErrorCode.PAGE_RANGE_INVALID
+            );
           }
-        }, 0);
 
-        logger.info('PDF pages extracted', {
-          input: safeInput.path,
-          pageCount: pages.length,
-        });
-        return {
-          status: ToolExecutionStatus.SUCCESS,
-          // U-03（2026-10-20）：结构化出参（与 MEDIA_PDF_EXTRACT_OUTPUT_JSON_SCHEMA 键集一致）
-          data: {
-            success: true,
-            pageCount: pages.length,
-            totalSize,
-            pages,
-          },
-          output: JSON.stringify(pages),
-          errorOutput: '',
-          metadata: {
-            inputPath: safeInput.path,
-            pageCount: pages.length,
-            pages,
-          },
-          executionTime: Date.now() - startTime,
-          outputPath: pages[0]?.imagePath,
-          outputSize: totalSize,
-          executionId: `pdf_extract_${Date.now()}`,
-          toolName: 'media_pdf_extract',
-          timestamp: Date.now(),
-          content: `PDF 已提取 ${pages.length} 页`,
-        };
+          const textPages =
+            mode === 'ocr' || mode === 'vision'
+              ? []
+              : await doc.extractPages(selected);
+          const textByPage = new Map<number, PdfTextPage>(
+            textPages.map((page) => [page.pageNumber, page])
+          );
+
+          const visualPages =
+            mode === 'ocr' || mode === 'vision'
+              ? [...selected]
+              : mode === 'auto'
+                ? textPages
+                    .filter((page) => isSparseTextPage(page))
+                    .map((page) => page.pageNumber)
+                : [];
+
+          const rendered = await renderPageMap(
+            pdfPath,
+            visualPages,
+            dpi,
+            format
+          );
+
+          const warnings: string[] = [];
+          const results: PdfPageResult[] = [];
+          // 云端分析器按需构造一次（复用同一实例，不逐页 new）
+          const visionAnalyzer = allowCloudUpload
+            ? new ImageAnalysisTool()
+            : null;
+          let ocrUnavailable = false;
+          let cloudPages = 0;
+          let cloudError: string | undefined;
+          // 预算前置：达上限即停止（否则整本扫描件会触发数百页 OCR，几十分钟不返回）
+          let accumulatedChars = 0;
+          let budgetExhaustedAt: number | undefined;
+          const record = (page: PdfPageResult): void => {
+            results.push(page);
+            accumulatedChars += countPageChars(page);
+          };
+
+          for (const pageNumber of selected) {
+            if (accumulatedChars >= maxChars) {
+              budgetExhaustedAt = pageNumber;
+              break;
+            }
+            const textPage = textByPage.get(pageNumber);
+            const needsVisual = visualPages.includes(pageNumber);
+
+            if (!needsVisual && textPage) {
+              record({
+                pageNumber,
+                source: 'text',
+                blocks: textPage.blocks,
+                tables: textPage.tables,
+                charCount: textPage.charCount,
+              });
+              continue;
+            }
+
+            const image = rendered.get(pageNumber);
+            if (!image) {
+              record({
+                pageNumber,
+                source: 'text',
+                blocks: textPage?.blocks ?? [],
+                tables: textPage?.tables ?? [],
+                charCount: textPage?.charCount ?? 0,
+                error: '页面渲染失败，未能 OCR / 识别本页',
+              });
+              continue;
+            }
+
+            let handled = false;
+            if (!ocrUnavailable) {
+              try {
+                const ocr = await l2Analyze<OcrResult>(
+                  'ocr',
+                  { image_path: image.imagePath, languages },
+                  context.sessionId
+                );
+                if (ocr && ocr.text.trim().length > 0) {
+                  const blocks: PdfTextBlock[] = ocr.blocks.map((block) => ({
+                    text: block.text,
+                    bbox: polygonToBbox(block.bbox),
+                  }));
+                  record({
+                    pageNumber,
+                    source: 'ocr',
+                    blocks,
+                    tables: [],
+                    confidence: ocr.confidence,
+                    charCount: ocr.text.trim().length,
+                    imagePath: image.imagePath,
+                    format: image.format,
+                    ...(image.width !== undefined
+                      ? { width: image.width }
+                      : {}),
+                    ...(image.height !== undefined
+                      ? { height: image.height }
+                      : {}),
+                  });
+                  handled = true;
+                } else {
+                  ocrUnavailable = true;
+                }
+              } catch (error) {
+                const envKind = envFailureKindOf(error);
+                if (envKind) {
+                  ocrUnavailable = true;
+                  logger.warn(
+                    'PdfExtractTool · 本机 OCR 不可用（环境层），不自动外传',
+                    { code: (error as { code?: string }).code }
+                  );
+                } else {
+                  await handleError(error, {
+                    module: 'media:tool:pdf-extract',
+                    action: 'ocr',
+                  });
+                  ocrUnavailable = true;
+                }
+              }
+            }
+            if (handled) continue;
+
+            if (visionAnalyzer) {
+              const vision = await visionAnalyzer.analyzeWithCloudVision(
+                image.imagePath,
+                visionPrompt,
+                'ocr'
+              );
+              if (vision.success && vision.description.trim().length > 0) {
+                cloudPages++;
+                record({
+                  pageNumber,
+                  source: 'vision',
+                  blocks: [{ text: vision.description, bbox: [0, 0, 0, 0] }],
+                  tables: [],
+                  charCount: vision.description.trim().length,
+                  imagePath: image.imagePath,
+                  format: image.format,
+                });
+                continue;
+              }
+              cloudError = vision.error ?? '云端视觉识别未返回文本';
+            }
+
+            // 兜底：保留文本层（auto）；ocr/vision 模式如实报错
+            const fallbackCharCount = textPage?.charCount ?? 0;
+            const fallback: PdfPageResult = {
+              pageNumber,
+              source: 'text',
+              blocks: textPage?.blocks ?? [],
+              tables: textPage?.tables ?? [],
+              charCount: fallbackCharCount,
+            };
+            if (mode === 'auto') {
+              warnings.push(
+                `第 ${pageNumber} 页文本层稀疏，且本机 OCR 未返回文本（或不可用）；未外传云端（如需云端识别请显式传 allowCloudUpload=true）`
+              );
+            } else {
+              fallback.error =
+                cloudError ??
+                '本机 OCR 未返回文本或不可用；如需云端识别请显式传 allowCloudUpload=true';
+            }
+            record(fallback);
+          }
+
+          if (warnings.length > MAX_WARNINGS) {
+            const omitted = warnings.length - MAX_WARNINGS;
+            warnings.length = MAX_WARNINGS;
+            warnings.push(
+              `……另有 ${omitted} 页同类告警（文本层稀疏且本机 OCR 未返回文本，未外传），已省略`
+            );
+          }
+
+          const withContent = results.filter(
+            (page) => countPageChars(page) > 0 && !page.error
+          );
+          if (withContent.length === 0) {
+            const reason =
+              results.find((page) => page.error)?.error ??
+              '未从所选页面提取到任何文本';
+            return failure(
+              reason,
+              ocrUnavailable
+                ? MediaErrorCode.OCR_UNAVAILABLE
+                : MediaErrorCode.PROCESS_FAILED,
+              ocrUnavailable ? 'env_unavailable' : undefined
+            );
+          }
+
+          const budgeted = applyCharBudget(results, maxChars);
+          const truncated =
+            budgeted.truncated || budgetExhaustedAt !== undefined;
+          const truncatedAtPage = budgeted.truncatedAtPage ?? budgetExhaustedAt;
+          const text = renderPagesAsText(budgeted.pages);
+          const output = truncated
+            ? `${text}\n\n[已截断：达 maxChars=${maxChars}（第 ${truncatedAtPage} 页）；可用 pages 继续读取后续页]`
+            : text;
+
+          logger.info('PDF extracted', {
+            input: pdfPath,
+            mode,
+            pages: budgeted.pages.length,
+            totalPages: doc.totalPages,
+            ocrPages: results.filter((page) => page.source === 'ocr').length,
+            cloudPages,
+          });
+
+          const firstImage = results.find((page) => page.imagePath)?.imagePath;
+          return {
+            status: ToolExecutionStatus.SUCCESS,
+            data: {
+              success: true,
+              mode,
+              totalPages: doc.totalPages,
+              pageCount: budgeted.pages.length,
+              cloudUpload: cloudPages > 0,
+              truncated,
+              ...(truncatedAtPage !== undefined ? { truncatedAtPage } : {}),
+              ...(warnings.length > 0 ? { warnings } : {}),
+              pages: budgeted.pages,
+            },
+            output,
+            errorOutput: '',
+            metadata: {
+              inputPath: pdfPath,
+              mode,
+              pageCount: budgeted.pages.length,
+              cloudPages,
+            },
+            executionTime: Date.now() - startTime,
+            ...(firstImage ? { outputPath: firstImage } : {}),
+            executionId: `pdf_extract_${Date.now()}`,
+            toolName: 'media_pdf_extract',
+            timestamp: Date.now(),
+            content: `PDF 已提取 ${budgeted.pages.length} 页（${mode}）`,
+          };
+        } finally {
+          await doc.close();
+        }
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
         const errorCode = errMsg.includes('不存在')
@@ -161,65 +712,33 @@ export function createPdfExtractTool(): Tool {
           : errMsg.includes('密码') || errMsg.includes('损坏')
             ? MediaErrorCode.FILE_CORRUPTED
             : MediaErrorCode.PROCESS_FAILED;
-
         await handleError(err, {
           module: 'media:tool:pdf-extract',
-          action: 'execute',
-          context: { input: safeInput.path },
+          action: mode,
+          context: { input: pdfPath },
         });
-        return {
-          status: ToolExecutionStatus.FAILURE,
-          error: errMsg,
-          executionTime: Date.now() - startTime,
-          output: '',
-          errorOutput: errMsg,
-          metadata: { errorCode },
-          executionId: `pdf_extract_${Date.now()}`,
-          toolName: 'media_pdf_extract',
-          timestamp: Date.now(),
-        };
+        return failure(errMsg, errorCode);
       }
     },
 
     getInfo(): ToolInfo {
       return {
         name: 'media_pdf_extract',
-        description:
-          'Render PDF pages to images (not text extraction; use file_read for PDF text/markdown)',
-        params: [
-          {
-            name: 'input',
-            type: 'string',
-            description: 'Input PDF path',
-            required: true,
-          },
-          {
-            name: 'startPage',
-            type: 'number',
-            description: 'Start page number (1-based)',
-            required: false,
-          },
-          {
-            name: 'endPage',
-            type: 'number',
-            description: 'End page number (inclusive)',
-            required: false,
-          },
-          {
-            name: 'dpi',
-            type: 'number',
-            description: 'DPI for output images (default 100)',
-            required: false,
-          },
-          {
-            name: 'format',
-            type: 'string',
-            description: 'Output format (jpeg, png, default jpeg)',
-            required: false,
-          },
-        ],
+        description: TOOL_DESCRIPTION,
+        params: PDF_EXTRACT_PARAMS,
         aliases: ['pdf_extract', 'pdf_extract_pages'],
-        searchTips: ['pdf', 'render', 'pages', 'image'],
+        searchTips: [
+          'pdf',
+          'extract',
+          'parse',
+          'text',
+          'ocr',
+          'vision',
+          'pages',
+          'table',
+          'render',
+          'image',
+        ],
         enabled: true,
         readOnly: true,
         destructive: false,
@@ -231,4 +750,61 @@ export function createPdfExtractTool(): Tool {
       };
     },
   };
+}
+
+/** 按整本渲染（`pages` 缺省）或按连续段渲染 */
+async function renderPages(
+  pdfPath: string,
+  pageSpec: string | undefined,
+  dpi: number,
+  format: 'jpeg' | 'png'
+): Promise<ExtractedPage[]> {
+  const spec = (pageSpec ?? '').trim().toLowerCase();
+  if (spec === '' || spec === 'all' || spec === '*') {
+    return extractPdfPages(pdfPath, { dpi, format });
+  }
+  // 渲染模式同样需要总页数来解析 "5-"/"-3"：借文本层句柄读 numPages（只加载结构，不抽文本）
+  const doc = await openPdfTextDocument(pdfPath);
+  try {
+    const selection = parsePdfPageSelection(spec, doc.totalPages);
+    if (!selection.pages) {
+      throw new Error(selection.error ?? '页码解析失败');
+    }
+    return renderSelectedPages(pdfPath, selection.pages, dpi, format);
+  } finally {
+    await doc.close();
+  }
+}
+
+async function renderSelectedPages(
+  pdfPath: string,
+  pages: readonly number[],
+  dpi: number,
+  format: 'jpeg' | 'png'
+): Promise<ExtractedPage[]> {
+  const out: ExtractedPage[] = [];
+  for (const group of groupContiguousPages(pages)) {
+    const rendered = await extractPdfPages(pdfPath, {
+      startPage: group.start,
+      endPage: group.end,
+      dpi,
+      format,
+    });
+    out.push(...rendered);
+  }
+  return out.sort((a, b) => a.pageNumber - b.pageNumber);
+}
+
+async function renderPageMap(
+  pdfPath: string,
+  pages: readonly number[],
+  dpi: number,
+  format: 'jpeg' | 'png'
+): Promise<Map<number, ExtractedPage>> {
+  const map = new Map<number, ExtractedPage>();
+  if (pages.length === 0) return map;
+  for (const page of await renderSelectedPages(pdfPath, pages, dpi, format)) {
+    map.set(page.pageNumber, page);
+  }
+  return map;
 }

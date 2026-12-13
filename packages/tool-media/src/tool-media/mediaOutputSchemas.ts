@@ -78,27 +78,109 @@ export const MEDIA_FILE_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
 };
 
 /**
- * U-03（2026-10-20）：`media_pdf_extract` 的出参结构（`ExtractedPage[]` 投影）。
+ * U-03（2026-10-20）：`media_pdf_extract` 的出参结构。
+ *
+ * 2026-12-13（方案C）：由"逐页图片列表"扩展为**逐页统一结构**
+ * （`blocks` / `tables` / `confidence`）——`mode=render` 仍只填图片字段，
+ * `text|ocr|vision|auto` 填文本结构；`truncated` 显式标记按 `maxChars` 的截断。
  */
 export const MEDIA_PDF_EXTRACT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
   type: 'object',
   properties: {
     success: { type: 'boolean', description: '提取是否成功' },
-    pageCount: { type: 'number', description: '提取到的页数' },
-    totalSize: { type: 'number', description: '各页图片大小之和（字节）' },
+    mode: {
+      type: 'string',
+      description:
+        '实际使用的提取模式：auto / text / ocr / vision / render（出参声明不写 enum —— ' +
+        '枚举门禁只校"入参枚举 vs 实现分支"，出参此处无分支可对应）',
+    },
+    totalPages: { type: 'number', description: 'PDF 总页数' },
+    pageCount: { type: 'number', description: '本次返回的页数' },
+    totalSize: {
+      type: 'number',
+      description: '逐页图片大小之和（字节；仅 mode=render）',
+    },
+    cloudUpload: {
+      type: 'boolean',
+      description: '是否真的把页面图发送到了云端视觉模型',
+    },
+    truncated: {
+      type: 'boolean',
+      description: '是否因 maxChars 上限被截断（可用 pages 继续读取）',
+    },
+    truncatedAtPage: {
+      type: 'number',
+      description: '截断发生所在页码（truncated=true 时返回）',
+    },
+    warnings: {
+      type: 'array',
+      description: '非致命告警（如本机 OCR 不可用且未允许外传）',
+      items: { type: 'string' },
+    },
     pages: {
       type: 'array',
-      description: '逐页导出的图片',
+      description: '逐页结果（按页码升序）',
       items: {
         type: 'object',
         properties: {
           pageNumber: { type: 'number', description: '页码（从 1 开始）' },
-          imagePath: { type: 'string', description: '该页导出的图片路径' },
+          source: {
+            type: 'string',
+            description: '该页内容的来源：text / ocr / vision / render',
+          },
+          blocks: {
+            type: 'array',
+            description: '文本块（逐行，含 bbox）',
+            items: {
+              type: 'object',
+              properties: {
+                text: { type: 'string', description: '行文本' },
+                bbox: {
+                  type: 'array',
+                  description: '[x, y, width, height]（pt）',
+                  items: { type: 'number' },
+                },
+              },
+              required: ['text'],
+            },
+          },
+          tables: {
+            type: 'array',
+            description: '识别出的表格（行 × 列）',
+            items: {
+              type: 'object',
+              properties: {
+                rows: {
+                  type: 'array',
+                  items: { type: 'array', items: { type: 'string' } },
+                },
+                bbox: { type: 'array', items: { type: 'number' } },
+              },
+              required: ['rows'],
+            },
+          },
+          confidence: {
+            type: 'number',
+            description: 'OCR 置信度（仅 source=ocr）',
+          },
+          charCount: { type: 'number', description: '该页字符数' },
+          truncated: {
+            type: 'boolean',
+            description: '该页是否被截断',
+          },
+          error: {
+            type: 'string',
+            description: '该页失败原因（成功时不返回）',
+          },
+          imagePath: {
+            type: 'string',
+            description: '该页渲染出的图片路径（ocr/vision/render）',
+          },
           format: { type: 'string', description: '图片格式（jpeg/png）' },
           width: { type: 'number', description: '宽度（像素）' },
           height: { type: 'number', description: '高度（像素）' },
         },
-        required: ['pageNumber', 'imagePath', 'format'],
+        required: ['pageNumber', 'source', 'blocks', 'tables', 'charCount'],
       },
     },
   },

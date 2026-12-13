@@ -199,7 +199,7 @@ let l2SidecarJobWorker: L2WorkerJobPort | null = null;
  * @returns `null` = L2 不可用（内置 Python worker 熔断）⇒ 调用方按**既有语义**降级 L3；
  *          侧车（同步 / 作业）不可用或未覆盖 ⇒ **抛错**（fail-closed，**不**回落 `WorkerGuard`）。
  */
-async function l2Analyze<T>(
+export async function l2Analyze<T>(
   method: string,
   params: Record<string, unknown>,
   sessionId: string | undefined
@@ -1235,6 +1235,30 @@ export class ImageAnalysisTool extends BaseTool {
       data: { description: result.description, durationMs: result.durationMs },
       output: result.description,
     };
+  }
+
+  /**
+   * 云端视觉识别入口（供同包其他工具复用，如 `media_pdf_extract` 的 `mode=vision`）。
+   *
+   * 复用既有的 UUID 路由链路（任务分工 → 供应商 → `analyzeImage`），**不复制**实现；
+   * 与本类 `execute` 的区别：不写知识库、不构造工具结果信封。
+   * `purpose='ocr'` 走 OCR 任务路由（未配置 OCR 时链路内已降级到 vision）。
+   */
+  async analyzeWithCloudVision(
+    filePath: string,
+    prompt: string,
+    purpose: 'ocr' | 'vision' = 'ocr'
+  ): Promise<{
+    success: boolean;
+    description: string;
+    error?: string;
+    durationMs?: number;
+  }> {
+    return this.doVisionAnalysis(
+      filePath,
+      prompt,
+      purpose === 'ocr' ? RouteKey.IMAGE_OCR : RouteKey.IMAGE_ANALYZE
+    );
   }
 
   private async doVisionAnalysis(

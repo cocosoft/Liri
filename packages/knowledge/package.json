@@ -15,10 +15,7 @@
     }
   },
   "dependencies": {
-    "js-yaml": "^4.2.0",
-    "mammoth": "^1.12.0",
-    "pdfjs-dist": "^5.7.284",
-    "xlsx": "file:../../vendor/xlsx-0.20.2.tgz"
+    "js-yaml": "^4.2.0"
   },
   "scripts": {
     "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""

@@ -4,7 +4,7 @@ import { PRIORITY_SPECIFIC_FILE_FORMAT } from '../engine/types';
 import { AppError, handleError } from '@openliri/infra/error';
 import { ErrorCodes } from '@openliri/infra/error';
 import { resolve, dirname } from 'path';
-import { pathToFileURL } from 'url';
+import { resolvePdfjsCMapBaseUrl } from '@openliri/infra/media/pdf/pdfjsCMap';
 import {
   loadExternal,
   resolvePdfjsDistPath,
@@ -26,7 +26,8 @@ function ensurePdfJsLoaded(): void {
   try {
     _pdfjsLib = require('pdfjs-dist/legacy/build/pdf');
     const pdfjsDistPath = dirname(require.resolve('pdfjs-dist/package.json'));
-    _cMapUrl = pathToFileURL(resolve(pdfjsDistPath, 'cmaps') + '/').href;
+    // 2026-12-13：与 PdfTextLayer 同源（`pdfjsCMap.ts`）—— file:// 在 node 侧工厂会 ENOENT
+    _cMapUrl = resolvePdfjsCMapBaseUrl(resolve(pdfjsDistPath, 'cmaps'));
     return;
   } catch (err) {
     handleError(err, { module: 'tools:converter', action: 'loadPdfjs1' });
@@ -36,7 +37,7 @@ function ensurePdfJsLoaded(): void {
   try {
     _pdfjsLib = loadExternal('pdfjs-dist/legacy/build/pdf');
     const pdfjsDistPath = resolvePdfjsDistPath();
-    _cMapUrl = pathToFileURL(resolve(pdfjsDistPath, 'cmaps') + '/').href;
+    _cMapUrl = resolvePdfjsCMapBaseUrl(resolve(pdfjsDistPath, 'cmaps'));
     return;
   } catch (err) {
     handleError(err, { module: 'tools:converter', action: 'loadPdfjs2' });

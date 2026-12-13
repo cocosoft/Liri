@@ -12,7 +12,7 @@
  * 新增维护命令：在 `MAINTENANCE_COMMANDS` 登记 + `runMaintenanceCommand` 分支即可。
  */
 
-export type MaintenanceCommandName = 'prompt' | 'pairing';
+export type MaintenanceCommandName = 'prompt' | 'pairing' | 'diagnostics';
 
 export interface MaintenanceCommand {
   name: MaintenanceCommandName;
@@ -28,6 +28,8 @@ const INTERNAL_FLAGS = new Set(['--legacy-repl', '--no-legacy-repl']);
 const MAINTENANCE_COMMANDS: readonly MaintenanceCommandName[] = [
   'prompt',
   'pairing',
+  // T3/3.3（2026-12-14）：无头诊断包导出（不启动 HTTP / 不初始化会话）
+  'diagnostics',
 ];
 
 /**
@@ -55,6 +57,12 @@ export function parseMaintenanceCommand(
 export async function runMaintenanceCommand(
   command: MaintenanceCommand
 ): Promise<number> {
+  if (command.name === 'diagnostics') {
+    const { runDiagnosticsCommand } =
+      await import('./handlers/diagnosticsHandler');
+    return runDiagnosticsCommand([command.subcommand, ...command.args]);
+  }
+
   if (command.name === 'pairing') {
     const { createPairingHandler } = await import('./handlers/pairingHandler');
     const handler = createPairingHandler();

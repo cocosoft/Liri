@@ -77,6 +77,12 @@ const enSettings = {
     backendStatus: "Status",
     backendStatusRunning: "Running",
     backendStatusStopped: "Stopped",
+    diagnosticsExport: "Export Diagnostics",
+    diagnosticsExportDesc:
+      "Generate a minimal diagnostics bundle (no conversations or secrets) for troubleshooting",
+    diagnosticsExportDone: "Exported: {{path}}",
+    diagnosticsExportFailed: "Export failed: {{message}}",
+    diagnosticsExporting: "Exporting…",
     categoryAI: "AI & Models",
     categoryGeneral: "General",
     categoryIntegration: "Integrations",

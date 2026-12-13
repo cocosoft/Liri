@@ -20,6 +20,7 @@ import {
   hasShutdownRequester,
   requestGracefulShutdown,
 } from '../../shutdownRequest';
+import { handleError } from '@openliri/infra/error';
 
 /**
  * dispatchSystemRoutes — 系统领域路由分发
@@ -66,7 +67,64 @@ export async function dispatchSystemRoutes(
     return true;
   }
 
+  // T3（2026-12-14）：诊断包 —— 最小信息导出（只读本地、不上传、断网可用）
+  if (method === 'GET' && url === '/v1/diagnostics') {
+    await handleCollectDiagnostics(res);
+    return true;
+  }
+  if (method === 'POST' && url === '/v1/diagnostics/export') {
+    await handleExportDiagnostics(res);
+    return true;
+  }
+
   return false;
+}
+
+/**
+ * GET /v1/diagnostics — 返回 9 字段诊断 JSON（与 `liri diagnostics` 同源）
+ */
+async function handleCollectDiagnostics(
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const { collectDiagnostics } =
+      await import('@modules/runtime/diagnostics.js');
+    json(res, 200, await collectDiagnostics());
+  } catch (err) {
+    void handleError(err, {
+      module: 'app:http:system-routes',
+      action: 'collectDiagnostics',
+    });
+    json(res, 500, {
+      error: {
+        message: `收集诊断信息失败: ${err instanceof Error ? err.message : String(err)}`,
+      },
+    });
+  }
+}
+
+/**
+ * POST /v1/diagnostics/export — 导出诊断 zip，返回本地绝对路径（不自动上传）
+ */
+async function handleExportDiagnostics(
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const { exportDiagnosticsZip } =
+      await import('@modules/runtime/diagnostics.js');
+    const path = await exportDiagnosticsZip();
+    json(res, 200, { path });
+  } catch (err) {
+    void handleError(err, {
+      module: 'app:http:system-routes',
+      action: 'exportDiagnostics',
+    });
+    json(res, 500, {
+      error: {
+        message: `导出诊断包失败: ${err instanceof Error ? err.message : String(err)}`,
+      },
+    });
+  }
 }
 
 /**

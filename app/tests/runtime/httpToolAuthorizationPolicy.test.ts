@@ -2,21 +2,22 @@
 // Copyright (c) 2026 190615273@qq.com
 
 /**
- * 2026-12-13：`POST /v1/tools/:name/execute`（CoreAPI.executeTool）的授权上下文回归。
+ * 2026-12-13：`POST /v1/tools/:name/execute`（CoreAPI.executeTool）的授权上下文与**执行基准**回归。
  *
  * 背景（真机 `session_mxllit2mf23deaa552`）：该入口构造授权上下文时既没有 `approvalMode`
- *（本地会话缺省的 `auto-local` 永不生效 ⇒ 每次写都 ask），也没有把**实际写盘基准**
- *（本入口不传 `options.cwd` ⇒ 相对路径落在 `resolveOutputDir()`）纳入边界。
+ *（本地会话缺省的 `auto-local` 永不生效 ⇒ 每次写都 ask），相对路径也落到 `resolveOutputDir()`
+ *（`~/.pyapp/output`）—— 与聊天主链（会话工作区）不是同一个地方。
  *
- * 本用例锁三件事：
- *  ① 本地会话 ⇒ 传 `approvalMode='auto-local'`，且边界含 `resolveOutputDir()`；
- *  ② 会话显式声明 `ask` ⇒ 原样透传（不放宽）；
- *  ③ 渠道会话 ⇒ `ask`（不因"本机默认"放宽）。
+ * 本用例锁四件事：
+ *  ① 本地会话 ⇒ `approvalMode='auto-local'`，边界 = 会话工作区（裸会话按运行形态回落）；
+ *  ② 会话声明的工作区作为边界（不再与 output 目录合并）；
+ *  ③ 执行时 `options.cwd` 与会话工作区一致（相对路径写盘与授权边界同源）；
+ *  ④ 会话显式 `ask` / 渠道会话 ⇒ 不放宽。
  */
 import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import * as permissionModule from '@openliri/infra/permission';
 import type { AuthorizeOutcome } from '@openliri/infra/permission';
-import { resolveOutputDir } from '@openliri/infra/environment';
+import { resolveBareSessionWorkspace } from '@openliri/infra/environment';
 import { SessionAgentOps } from '../../src/runtime/api/sessionAgentOps';
 
 const TOOL_NAME = 'http_auth_probe';
@@ -24,6 +25,7 @@ const SESSION_ID = 'session_http_auth_probe';
 
 let outcome: AuthorizeOutcome = { allowed: true };
 const seenContexts: Array<Record<string, unknown> | undefined> = [];
+const seenExecContexts: Array<Record<string, unknown> | undefined> = [];
 
 const authSpy = spyOn(permissionModule, 'authorizeToolCall').mockImplementation(
   async (
@@ -40,7 +42,7 @@ afterAll(() => {
 });
 
 beforeEach(() => {
-  // 一律以 ask 收口：只验证授权上下文，不进入工具执行
+  // 缺省以 ask 收口：只验证授权上下文，不进入工具执行
   outcome = {
     allowed: false,
     kind: 'ask',
@@ -48,6 +50,7 @@ beforeEach(() => {
     submittedToInbox: false,
   };
   seenContexts.length = 0;
+  seenExecContexts.length = 0;
 });
 
 function makeOps(metadata: Record<string, unknown>, type?: string) {
@@ -60,6 +63,14 @@ function makeOps(metadata: Record<string, unknown>, type?: string) {
   };
   const ops = new SessionAgentOps({
     getToolManager: () => ({
+      executeTool: async (
+        _name: string,
+        _args: unknown,
+        context?: Record<string, unknown>
+      ) => {
+        seenExecContexts.push(context);
+        return { success: true, data: { ok: true } };
+      },
       getInner: () => ({
         getTool: () => tool,
         validateToolInput: () => null,
@@ -95,19 +106,34 @@ async function run(
 }
 
 describe('CoreAPI.executeTool：HTTP 直调的授权上下文', () => {
-  test('本地会话 ⇒ auto-local，且边界含实际写盘基准（resolveOutputDir）', async () => {
+  test('本地会话 ⇒ auto-local，边界 = 裸会话工作区（与聊天链同源）', async () => {
     const ctx = await run({ sessionType: 'local' }, 'local');
+    const bare = resolveBareSessionWorkspace(SESSION_ID);
     expect(ctx.approvalMode).toBe('auto-local');
-    expect(ctx.workspacePath).toBe(resolveOutputDir());
-    expect(ctx.workspaceRoots).toEqual([resolveOutputDir()]);
+    expect(ctx.workspacePath).toBe(bare);
+    expect(ctx.workspaceRoots).toEqual([bare]);
   });
 
-  test('会话声明的工作区并入根列表（绝对路径写入同样免问）', async () => {
+  test('会话声明的工作区作为边界（不再与 output 目录合并）', async () => {
     const workspace =
       process.platform === 'win32' ? 'D:\\work\\proj' : '/work/proj';
     const ctx = await run({ workspacePath: workspace }, 'local');
     expect(ctx.approvalMode).toBe('auto-local');
-    expect(ctx.workspaceRoots).toEqual([resolveOutputDir(), workspace]);
+    expect(ctx.workspacePath).toBe(workspace);
+    expect(ctx.workspaceRoots).toEqual([workspace]);
+  });
+
+  test('执行上下文 options.cwd 与授权边界同源（相对路径写盘不跑偏）', async () => {
+    outcome = { allowed: true };
+    await makeOps({ sessionType: 'local' }, 'local').executeTool(SESSION_ID, {
+      id: 'call-probe',
+      name: TOOL_NAME,
+      arguments: { file_path: 'probe.txt', content: 'x' },
+    });
+    const execCtx = seenExecContexts[0] as
+      | { options?: { cwd?: string } }
+      | undefined;
+    expect(execCtx?.options?.cwd).toBe(resolveBareSessionWorkspace(SESSION_ID));
   });
 
   test('会话显式声明 ask ⇒ 原样透传（不放宽）', async () => {

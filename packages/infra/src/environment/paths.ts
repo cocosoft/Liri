@@ -273,6 +273,24 @@ export function resolveSessionWorkspaceDir(sessionId: string): string {
 }
 
 /**
+ * **裸会话**（无 `projectId` / `workspacePath`）的工具 cwd 基准（2026-12-13 下沉）。
+ *
+ * 口径（与既有行为逐字一致）：编译版 = {@link resolveSessionWorkspaceDir}；
+ * 开发版 = {@link resolveProjectRoot}（代码仓根，便于调试）。
+ *
+ * 为什么下沉到路径注册表：聊天主链（提示词 / 工具 cwd）、HTTP/CoreAPI 直调入口
+ * （相对路径基准 + 审批边界）都要用同一个值 —— 此前该判定只存在于 chat 的一个私有函数里，
+ * 其它入口只能各自回落（`~/.pyapp/output`），同一会话两条入口写到两个地方。
+ *
+ * @param sessionId 会话 id（编译版会做路径安全化）
+ */
+export function resolveBareSessionWorkspace(sessionId: string): string {
+  return isCompiledRuntime()
+    ? resolveSessionWorkspaceDir(sessionId)
+    : resolveProjectRoot();
+}
+
+/**
  * 默认**项目工作区根**（P1/P2，2026-11-03）：`~/Documents/LiriProjects`
  *
  * 为什么收敛到本注册表：该默认值原先硬编码在 `workspace/ProjectStore.create()`

@@ -46,6 +46,7 @@ export {
 export {
   FileWriteTool,
   writeFile,
+  isArtifactOutputPath,
   type FileWriteInput,
   type FileWriteResult,
 } from './FileWriteTool/FileWriteTool';

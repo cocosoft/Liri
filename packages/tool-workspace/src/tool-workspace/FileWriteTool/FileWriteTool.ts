@@ -11,6 +11,8 @@ import * as path from 'path';
 import {
   resolveOutputDir,
   resolveInboundDir,
+  resolveWorkspaceDataRoot,
+  isPathWithin,
 } from '@openliri/infra/environment';
 import { runRegisteredOutputGuards } from '@openliri/infra/security/outputGuardRegistry';
 import {
@@ -183,6 +185,23 @@ import {
 import { getLogger } from '@openliri/infra/monitoring';
 import { normalizeApprovalPath } from '@openliri/infra/permission';
 const logger = getLogger('tools:FileWriteTool:FileWriteTool');
+
+/**
+ * 写入路径是否属于**产物区**（2026-12-13，纯函数，供单测）。
+ *
+ * 产物区 = `~/.pyapp/output`（AI 生成物）与 `<data>/workspace/**`（会话/任务工作区）。
+ * 只有产物区内的写入才登记 `FileRegistry`（⇒ 才进 `knowledge/raw/inbound`）；
+ * 仓库源码、`%TEMP%`、校验探针等不登记。
+ */
+export function isArtifactOutputPath(
+  resolvedPath: string,
+  artifactRoots: readonly string[]
+): boolean {
+  if (!resolvedPath) return false;
+  return artifactRoots.some(
+    (root) => root.length > 0 && isPathWithin(root, resolvedPath)
+  );
+}
 
 export class FileWriteTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.file_write;
@@ -517,8 +536,8 @@ export class FileWriteTool extends BaseTool {
       // 写成功 ⇒ 刷新读快照（同一轮后续覆盖不再误报 mtime 变化）
       if (cache && !isolated) this.recordSnapshot(cache, resolvedPath);
 
-      // 注册到 FileRegistry（异步执行，不阻塞响应返回）
-      this.registerWriteToFileRegistry(input);
+      // 注册到 FileRegistry（异步执行，不阻塞响应返回；只登记产物区，见方法注释）
+      this.registerWriteToFileRegistry(input, baseDir);
       // 写成功 ⇒ grep 短路缓存失效（否则"写后同 pattern 复查"会回写前的陈旧结果）
       invalidateGrepSearchCache();
 
@@ -601,11 +620,29 @@ export class FileWriteTool extends BaseTool {
   /**
    * 将写入的文件注册到 FileRegistry
    * 异步执行，不阻塞工具调用响应
+   *
+   * 2026-12-13：**只登记产物区**内的文件（`isArtifactOutputPath`）——
+   * 此前所有写入（含仓库源码、`%TEMP%`、校验探针）都会被登记进
+   * `knowledge/raw/inbound/tool_write/...`，把知识暂存区变成垃圾场；
+   * 而该登记的用途是「产物可被检索 / 投递」，源码与临时文件不属于产物。
    */
-  private registerWriteToFileRegistry(input: Record<string, unknown>): void {
+  private registerWriteToFileRegistry(
+    input: Record<string, unknown>,
+    baseDir?: string
+  ): void {
     const filePath = input.file_path as string;
     const content = input.content as string;
     if (!filePath || content === undefined) return;
+    // 与真实写盘用**同一个基准**（此前缺 baseDir ⇒ 产物区判定会跑偏）
+    const resolved = resolveFilePath(filePath, baseDir);
+    if (
+      !isArtifactOutputPath(resolved, [
+        resolveOutputDir(),
+        resolveWorkspaceDataRoot(),
+      ])
+    ) {
+      return;
+    }
 
     Promise.resolve().then(async () => {
       try {
@@ -614,7 +651,6 @@ export class FileWriteTool extends BaseTool {
         const { FileSource } =
           await import('@openliri/service/services/file/types');
 
-        const resolved = resolveFilePath(filePath);
         const registry = FileRegistry.getInstance();
         await registry.initDatabase();
 

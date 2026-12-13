@@ -269,7 +269,18 @@ export function isCompiledRuntime(
  */
 export function resolveSessionWorkspaceDir(sessionId: string): string {
   const safeId = sessionId.replace(/[^A-Za-z0-9._-]/g, '_') || 'session';
-  return join(resolveDataDir(), 'workspace', 'sessions', safeId);
+  return join(resolveWorkspaceDataRoot(), 'sessions', safeId);
+}
+
+/**
+ * 运行期**工作区根**（`<data>/workspace`）：会话工作区（`sessions/<id>`）、
+ * 任务 / 子代理工作区都在其下。
+ *
+ * 用途（2026-12-13）：判定「产物区」—— `file_write` 只把产物区内的文件登记进
+ * `FileRegistry`，避免仓库源码 / 临时探针被写进 `knowledge/raw/inbound/`。
+ */
+export function resolveWorkspaceDataRoot(): string {
+  return join(resolveDataDir(), 'workspace');
 }
 
 /**

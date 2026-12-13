@@ -20,10 +20,9 @@
 
 import {
   normalizePermissionMode,
+  resolveSessionApprovalMode,
   type PermissionMode,
 } from '@openliri/infra/permission';
-// P2-B（2026-11-17）：本地会话缺省 auto-local 的灰度总闸
-import { feature } from '@openliri/kernel';
 import type { ChatSession } from '@modules/session/types/session';
 
 import { isEmptyOutputFallbackMessage } from '../terminationOutput';
@@ -74,6 +73,9 @@ export function isSessionWorkspaceStrict(
  * P2-B（2026-11-17）：**本地桌面会话缺省走 `auto-local`**（工作区内写免问；只读本就放行），
  * 显式 `ask` / `auto-local` 仍优先。渠道 / 无人值守会话保持 `ask`（不因"本机默认"放宽）。
  * 后端开关 `FEATURE_SESSION_AUTO_LOCAL` 仍是总闸（关 ⇒ 全部 `ask`）。
+ *
+ * 2026-12-13：判定下沉 `@openliri/infra/permission#resolveSessionApprovalMode` ——
+ * HTTP / CoreAPI 直调入口（service 层）与本处共用同一份规则，不再各判一次。
  */
 export function getSessionApprovalMode(
   sessions: SessionLookup,
@@ -82,12 +84,11 @@ export function getSessionApprovalMode(
   if (!sessionId) return 'ask';
   const session = sessions.get(sessionId);
   const meta = metaOf(session);
-  const declared = meta?.approvalMode;
-  if (declared === 'auto-local' || declared === 'ask') return declared;
-  const isLocalSession =
-    (session as { type?: unknown } | undefined)?.type === 'local' ||
-    meta?.sessionType === 'local';
-  return isLocalSession && feature('SESSION_AUTO_LOCAL') ? 'auto-local' : 'ask';
+  return resolveSessionApprovalMode({
+    declared: meta?.approvalMode,
+    sessionType: (session as { type?: unknown } | undefined)?.type,
+    metaSessionType: meta?.sessionType,
+  });
 }
 
 /**

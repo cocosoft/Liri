@@ -148,8 +148,12 @@ describe('模块工具注册台账（U-03）', () => {
       for (const name of names) {
         if (NAMING_EXCEPTIONS.has(name)) continue;
         const snakeMedia = /^media_[a-z0-9_]+$/.test(name);
+        // 2026-12-13（方案 §8 D-1）：`doc_inspect` 是**跨格式**的文档概览入口
+        // （pdf/docx/xlsx/pptx/ofd/wps 都要先过它），语义上不属于 media 域 ⇒
+        // `doc_*` 作为独立前缀被承认。它是统一入口的**定名**，不是命名漂移。
+        const snakeDoc = /^doc_[a-z0-9_]+$/.test(name);
         const namespaced = /^[a-z][a-z0-9-]*:[a-z0-9-]+$/.test(name);
-        if (!snakeMedia && !namespaced) offenders.push(name);
+        if (!snakeMedia && !snakeDoc && !namespaced) offenders.push(name);
       }
     }
     expect(offenders).toEqual([]);

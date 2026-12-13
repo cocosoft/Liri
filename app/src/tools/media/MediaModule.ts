@@ -4,7 +4,7 @@
 /**
  * MediaModule — Media 模块生命周期管理
  *
- * 在应用启动时注册 15 个 media 工具到 ToolManager。
+ * 在应用启动时注册 16 个 media 工具到 ToolManager。
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
@@ -29,6 +29,7 @@ import {
   createQRGenerateTool,
   createQRDecodeTool,
   createPdfExtractTool,
+  createDocInspectTool,
 } from '@openliri/tool-media';
 
 const logger = getLogger('media:module');
@@ -82,6 +83,9 @@ export class MediaModule {
       // PDF 工具（1）
       globalToolManager.registerTool(createPdfExtractTool());
 
+      // 文档概览工具（1，2026-12-13 方案 §8 第 6 步）：任意格式的第一跳
+      globalToolManager.registerTool(createDocInspectTool());
+
       // 2026-11-28（11-26 盘点 §7.5）：**声明与报表同源** —— 逐个广播运行期元数据
       // （风险 / 只读 / 类别 / 包），否则可见性报表里 media_* 的风险恒为 `unknown`。
       for (const gov of MEDIA_TOOL_GOVERNANCE) {
@@ -98,7 +102,7 @@ export class MediaModule {
       }
 
       this.status = MediaModuleStatus.READY;
-      logger.info('MediaModule ready — 15 media tools registered');
+      logger.info('MediaModule ready — 16 media tools registered');
     } catch (err) {
       await handleError(err, { module: 'media:module', action: 'onReady' });
       this.status = MediaModuleStatus.DEGRADED;
@@ -122,7 +126,7 @@ export class MediaModule {
   getCapabilities() {
     return {
       status: this.status,
-      toolCount: 15,
+      toolCount: 16,
     };
   }
 }

@@ -126,7 +126,7 @@ describe('runtimeToolRiskBridge：声明可达性', () => {
   });
 });
 
-describe('media 族：治理表逐项可达（15 项）', () => {
+describe('media 族：治理表逐项可达（16 项）', () => {
   for (const gov of MEDIA_TOOL_GOVERNANCE) {
     it(`${gov.name} ⇒ ${gov.riskClass}`, () => {
       const expected =

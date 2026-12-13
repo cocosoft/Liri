@@ -648,7 +648,7 @@ async function displayStartupHealthReport(): Promise<void> {
  * init() 由 bootstrap() 内部调用，此函数仅保留模式分发逻辑。
  */
 /**
- * 注册媒体工具（15 个）—— REPL / HTTP-only / DAEMON 三条启动路径**共用**。
+ * 注册媒体工具（16 个）—— REPL / HTTP-only / DAEMON 三条启动路径**共用**。
  *
  * 2026-12-13（方案C）：此前只在 `launchREPL` 末尾调用，导致
  * ① `--http-only`（在它之前 return）与 ② DAEMON（根本不经过 launchREPL）

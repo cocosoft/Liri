@@ -4,7 +4,7 @@
 /**
  * `@openliri/tool-media` 公共出口 —— media 域工具。
  *
- * - 15 个 `media_*` 纯对象工具（image / video / qr / pdf + 删除）；
+ * - 16 个 `media_*` / `doc_*` 纯对象工具（image / video / qr / pdf / 文档概览 + 删除）；
  * - A 档（2026-11-22）由 app 迁入的模型面媒体工具：`image` / `image_svg` /
  *   `image_generate` / `image_analysis` / `video` / `video_analysis` /
  *   `video_generate` / `music` / `music_generate` / `tts` / `voice_input` /

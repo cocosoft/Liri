@@ -435,6 +435,16 @@ export {
   listRuntimeToolNames,
 } from './runtimeToolMeta';
 export type { RuntimeToolMeta } from './runtimeToolMeta';
+// 2026-12-13：模块工具治理表（模块 `onReady` 的运行期声明与该表同源；R03-002 统一出口）
+export {
+  ALL_MODULE_TOOL_GOVERNANCE,
+  CALENDAR_TOOL_GOVERNANCE,
+  MAIL_TOOL_GOVERNANCE,
+  MEDIA_TOOL_GOVERNANCE,
+  OFFICE_TOOL_GOVERNANCE,
+  moduleToolGovernanceOf,
+} from './moduleToolGovernance';
+export type { ModuleToolGovernance } from './moduleToolGovernance';
 // 2026-11-07（方案 §6.4 续）：会话级「tool_search 已发现工具」登记（内存 LRU，按会话隔离）
 export {
   clearAllDiscoveredTools,

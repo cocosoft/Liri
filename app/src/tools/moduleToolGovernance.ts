@@ -15,11 +15,12 @@
  * - `gen-tool-governance` 用它追加矩阵行（**静态声明驱动，不实例化模块**，避免 DocModule 连 MCP）；
  * - `moduleToolLedger.test.ts` 用它的名字集合核对「声明 == 运行期注册」。
  *
- * ## 如实边界
- * - 只登记**本机真正常驻注册**的 media 族；`calendar:*` / `mail:send` / `office:*` 依赖各自模块
- *   与外部服务（且 office 需 MCP），本表**不猜**其风险，待对应模块接线时再补。
- * - 声明风险**已进入审批判定**（2026-12-13）：`registerRuntimeToolMeta` 登记后经
- *   `runtimeToolRiskBridge` 注入 `resolveRiskClass()` —— `read` ⇒ 免问、`write` ⇒ 仍询问。
+ * ## 覆盖范围（2026-12-13 补齐）
+ * - `media`（15）/ `calendar`（4）/ `mail`（1）/ `office`（2）四族模块工具；
+ * - `office:*` 由 `DocModule` 注册（依赖 MCP officecli）⇒ 本表是**静态声明**，运行期接线在
+ *   `DocModule.setupOrchestrator()`；矩阵生成器只读本表，不实例化模块。
+ * - 声明风险**已进入审批判定**：`registerRuntimeToolMeta` 登记后经
+ *   `runtimeToolRiskBridge` 注入 `resolveRiskClass()` —— `read` ⇒ 免问、`write` / `external` ⇒ 仍询问。
  *   缺这条接线时模块工具一律落 `undeclared` ⇒ 只读工具每次调用都进 Inbox（真机实证）。
  */
 
@@ -31,13 +32,16 @@ export interface ModuleToolGovernance {
   /** 运行期工具真名（与 `globalToolManager.registerTool` 一致） */
   name: string;
   /** 来源模块（同族可整体追溯） */
-  module: 'media' | 'workspace' | 'chat';
+  module: 'media' | 'workspace' | 'chat' | 'calendar' | 'mail' | 'doc';
   /** 归属包（缺省按能力包推导） */
   pack?: string;
   /** 工具类别（缺省按名称查表；内部短路面工具需显式声明） */
   category?: ToolCategory;
-  /** 风险类别（`read` / `write`；不含 `shell` —— 模块工具不执行任意命令） */
-  riskClass: Extract<ToolRiskClass, 'read' | 'write'>;
+  /**
+   * 风险类别（`read` / `write` / `external`；不含 `shell` —— 模块工具不执行任意命令）。
+   * `external` 用于**外发**（`mail:send` / 跨模块编排）⇒ 与内建同名档同样进 Inbox。
+   */
+  riskClass: Extract<ToolRiskClass, 'read' | 'write' | 'external'>;
   /** 该工具按 `action`/`op` 分档（矩阵标为动态声明，不把整工具定性为最坏档） */
   riskPerAction?: boolean;
   /** 是否只读（供并发 / 沙箱豁免判定读同一事实） */
@@ -173,14 +177,124 @@ export const MEDIA_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
   },
 ];
 
+/**
+ * calendar 族（4 个，`CalendarModule.onReady()` 注册）
+ *
+ * `calendar:list` 只读 ⇒ READ 免问；写类仍询问；`calendar:delete` 破坏性 ⇒ 始终询问
+ * （`default` 档「无规则即放行」不得把删除类静默放行）。
+ */
+export const CALENDAR_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
+  {
+    name: 'calendar:add',
+    module: 'calendar',
+    pack: 'calendar',
+    category: 'calendar',
+    riskClass: 'write',
+    readOnly: false,
+    effect: { idempotent: false, sideEffect: 'local' },
+  },
+  {
+    name: 'calendar:list',
+    module: 'calendar',
+    pack: 'calendar',
+    category: 'calendar',
+    riskClass: 'read',
+    readOnly: true,
+    effect: READ,
+  },
+  {
+    name: 'calendar:update',
+    module: 'calendar',
+    pack: 'calendar',
+    category: 'calendar',
+    riskClass: 'write',
+    readOnly: false,
+    effect: { idempotent: false, sideEffect: 'local' },
+  },
+  {
+    name: 'calendar:delete',
+    module: 'calendar',
+    pack: 'calendar',
+    category: 'calendar',
+    riskClass: 'write',
+    readOnly: false,
+    effect: { idempotent: false, sideEffect: 'local' },
+    destructive: true,
+  },
+];
+
+/** mail 族（1 个，`MailModule.onReady()` 注册）：SMTP 外发 ⇒ `external` */
+export const MAIL_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
+  {
+    name: 'mail:send',
+    module: 'mail',
+    pack: 'mail',
+    category: 'mail',
+    riskClass: 'external',
+    readOnly: false,
+    effect: { idempotent: false, sideEffect: 'external' },
+  },
+];
+
+/**
+ * office 族（2 个，`DocModule.setupOrchestrator()` 注册）
+ *
+ * - `office:workflow` 会**跨模块编排**（`mail:send` / `calendar:*` / `doc:*`）⇒ 按 `external`
+ *   记（最保守；不能因"有时只读文档"而降档）；
+ * - `office:doc-pipeline` 只在本机产出文档 ⇒ `write`。
+ */
+export const OFFICE_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
+  {
+    name: 'office:workflow',
+    module: 'doc',
+    pack: 'office',
+    category: 'doc',
+    riskClass: 'external',
+    readOnly: false,
+    effect: { idempotent: false, sideEffect: 'external' },
+  },
+  {
+    name: 'office:doc-pipeline',
+    module: 'doc',
+    pack: 'office',
+    category: 'doc',
+    riskClass: 'write',
+    readOnly: false,
+    effect: { idempotent: false, sideEffect: 'local' },
+  },
+];
+
+/** 全部模块工具治理声明（对账 / 矩阵遍历用） */
+export const ALL_MODULE_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
+  ...MEDIA_TOOL_GOVERNANCE,
+  ...CALENDAR_TOOL_GOVERNANCE,
+  ...MAIL_TOOL_GOVERNANCE,
+  ...OFFICE_TOOL_GOVERNANCE,
+];
+
 /** 按名查模块工具治理声明（未登记 ⇒ `undefined`） */
 export function moduleToolGovernanceOf(
   name: string
 ): ModuleToolGovernance | undefined {
-  return MEDIA_TOOL_GOVERNANCE.find((g) => g.name === name);
+  return ALL_MODULE_TOOL_GOVERNANCE.find((g) => g.name === name);
 }
 
 /** media 族运行期工具名（升序；供台账对账 / 矩阵遍历） */
 export const MEDIA_TOOL_NAMES: readonly string[] = [
   ...MEDIA_TOOL_GOVERNANCE.map((g) => g.name),
+].sort();
+
+/** calendar 族运行期工具名（升序） */
+export const CALENDAR_TOOL_NAMES: readonly string[] = [
+  ...CALENDAR_TOOL_GOVERNANCE.map((g) => g.name),
+].sort();
+
+/** mail 族运行期工具名（升序） */
+export const MAIL_TOOL_NAMES: readonly string[] = [
+  ...MAIL_TOOL_GOVERNANCE.map((g) => g.name),
+].sort();
+
+/** office 族运行期工具名（升序） */
+export const OFFICE_TOOL_NAMES: readonly string[] = [
+  ...OFFICE_TOOL_GOVERNANCE.map((g) => g.name),
 ].sort();

@@ -35,6 +35,7 @@
  *   bun run eval -- --model=<模型名> --keep     # 保留沙箱目录（默认评测结束即删；沙箱内含凭据副本）
  *   bun run eval -- --model=<模型名> --gate     # R12-001 门禁：与基线比对，有回归则退出码 1
  *   bun run eval -- --model=<模型名> --baseline=<file.json>   # 指定基线（按模型分档时用）
+ *   bun run eval -- --model=<模型名> --temperature=0      # 固定采样温度（T4：缺省不下发该字段）
  *   bun run eval -- --model=<模型名> --signal           # A5：信号质量检查（区分度；**仅观测**，不影响退出码）
  *   bun run eval -- --model=<模型名> --signal-baseline=<file.json>  # 指定**信号基线**（与门禁基线分开维护）
  *   bun run eval -- --model=<模型名> --adversarial --adversarial-proposals=<file.json>  # P1-1 形态 A：对抗提案相位（**确定性裁决，仅观测**，不影响退出码）
@@ -51,6 +52,9 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+// T4（E4，2026-12-14）：报告环境元数据（commit / 题集哈希）—— 仅在 CLI 侧收集
+import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { resolveDbPath, resolvePyappHome } from '@openliri/infra/environment';
 import { createSandbox } from '@modules/evals/sandbox.js';
 import type { EvalSandbox } from '@modules/evals/sandbox.js';
@@ -205,6 +209,24 @@ const retryOnInfra = Math.max(
   0,
   parseInt(argValue('retry-on-infra') ?? '0', 10) || 0
 );
+
+/**
+ * T4（E4，2026-12-14）：采样温度（可选）。
+ *
+ * **不设默认值**：未指定 ⇒ 不下发 `temperature`（沿用后端/模型既有默认），
+ * 报告如实写 `n/a`。指定后**透传到实际请求**并写入报告 —— 否则"报告里的温度"就是编造。
+ * 合法区间按 OpenAI 兼容约定 `[0, 2]`；越界/非数字 ⇒ 直接拒绝（不静默回落）。
+ */
+const temperature = ((): number | undefined => {
+  const raw = argValue('temperature');
+  if (raw === undefined) return undefined;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 2) {
+    err('--temperature 必须是 0~2 的数字（未指定则不发送该字段）');
+    process.exit(2);
+  }
+  return parsed;
+})();
 
 /**
  * A3-b（2026-09-26）：**任务级隔离**（每任务一份沙箱）—— 治"任务间状态污染"
@@ -829,6 +851,7 @@ const runPass = async (order: EvalTask[]): Promise<EvalTaskResult[]> => {
           model,
           timeoutOverrideMs: taskTimeoutMs,
           retryOnInfra,
+          temperature,
         });
       }
     );
@@ -843,6 +866,7 @@ const runPass = async (order: EvalTask[]): Promise<EvalTaskResult[]> => {
         model,
         timeoutOverrideMs: taskTimeoutMs,
         retryOnInfra,
+        temperature,
       })
     );
   }
@@ -877,6 +901,34 @@ if (initialStateFailures.length === 0) {
 }
 
 const startedAt = new Date().toISOString();
+
+/**
+ * T4（E4，2026-12-14）：代码版本 —— 报告"可定位到具体代码"的唯一依据。
+ * 取不到（非 git 检出 / 无 git 可执行）⇒ `n/a`，**不臆造**。
+ */
+const runCommit = ((): string => {
+  try {
+    return (
+      execSync('git rev-parse --short HEAD', {
+        encoding: 'utf-8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim() || 'n/a'
+    );
+  } catch {
+    // @ignore-catch: 无 git / 非检出目录属正常部署形态 ⇒ 如实 n/a
+    return 'n/a';
+  }
+})();
+
+/**
+ * T4：题集哈希 —— 参与任务 id **排序后**拼接取 sha256 前 12 位。
+ * 用途：报告可回答"这份结论跑的是哪一版题集"（题集变动会改变哈希）。
+ */
+const runTaskSetHash = createHash('sha256')
+  .update([...tasks.map((t) => t.id)].sort().join('\n'))
+  .digest('hex')
+  .slice(0, 12);
+
 let results: EvalTaskResult[] = [];
 let orderReport: OrderInvarianceReport | undefined;
 /** P39：两次运行对比报告（`--check-variance`；缺省不跑第二轮） */
@@ -917,6 +969,12 @@ const summary = {
     // 用 --task= 只跑子集时，子集里没有控制任务属正常，不应判为"判分器自检失败"
     expectControls: !taskFilter,
   }),
+  // T4（E4）：环境元数据（commit / 温度 / judge / 题集哈希）—— 报告头必写四项
+  commit: runCommit,
+  ...(temperature === undefined ? {} : { temperature }),
+  // 本骨架的判分器 = 确定性断言（L1/L2），不存在判分模型 ⇒ 如实记 deterministic
+  judgeModel: 'deterministic',
+  taskSetHash: runTaskSetHash,
   // P39：两次运行对比随报告落盘（缺省不出现，旧报告逐字不变）
   ...(varianceReport ? { variance: varianceReport } : {}),
 };
@@ -983,6 +1041,12 @@ if (gateEnabled) {
     const baseline = JSON.parse(
       readFileSync(baselineFile, 'utf-8')
     ) as Baseline;
+    // T4/4.7（2026-12-14）：跨模型复用基线 ⇒ 醒目警告但**不阻断**（跨模型复用是设计意图）
+    if (baseline.calibratedModel && baseline.calibratedModel !== model) {
+      out(
+        `  ⚠️ 跨模型复用基线：本基线标定模型=${baseline.calibratedModel} ｜ 本次 --model=${model} —— 不阻断，但阈值可能不适用（应重新标定）`
+      );
+    }
     gateFailures.push(...checkGate(summary, baseline));
   } catch (e) {
     gateFailures.push(

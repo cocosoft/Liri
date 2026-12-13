@@ -384,10 +384,15 @@ export interface BaselineEntry {
  *
  * **不含模型名**：模型名不得硬编码（`model-usage` 规则）；如需按模型分档，用 CLI 的
  * `--baseline=<path>` 显式指定另一份基线文件。
+ *
+ * T4（E4，2026-12-14）：新增 `calibratedModel` —— 它**不是**分档依据，而是**标定元数据**
+ * （这份阈值是在哪个模型上标出来的）。跨模型复用时 CLI 会给出警告但不阻断。
  */
 export interface Baseline {
   /** 基线版本说明（人读） */
   note?: string;
+  /** 本基线阈值**标定所用模型**（元数据；缺省 = 未标定/未知） */
+  calibratedModel?: string;
   /** 是否要求判分器自检通过（应为 true） */
   requireJudgeSanity: boolean;
   /** 每任务要求：键 = 任务 id */

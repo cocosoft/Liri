@@ -110,7 +110,12 @@ export async function streamChat(
   sessionId: string,
   model: string,
   prompt: string,
-  timeoutMs: number
+  timeoutMs: number,
+  /**
+   * T4（E4，2026-12-14）：CLI `--temperature` 透传。
+   * 未显式指定 ⇒ **不发送该字段**（沿用后端/模型既有默认值，不在此臆造默认温度）。
+   */
+  temperature?: number
 ): Promise<StreamOutcome> {
   const res = await fetch(`${baseUrl}/v1/chat/completions`, {
     method: 'POST',
@@ -119,6 +124,7 @@ export async function streamChat(
       stream: true,
       session_id: sessionId,
       model,
+      ...(temperature === undefined ? {} : { temperature }),
       messages: [{ role: 'user', content: prompt }],
     }),
     signal: AbortSignal.timeout(timeoutMs),
@@ -222,6 +228,8 @@ export async function runTask(
     model: string;
     timeoutOverrideMs?: number;
     retryOnInfra?: number;
+    /** T4（E4）：CLI `--temperature`（未指定 ⇒ 不下发，沿用后端默认） */
+    temperature?: number;
   }
 ): Promise<EvalTaskResult> {
   const attempts = await forEachAttemptSandbox(
@@ -297,7 +305,7 @@ async function runAttempt(
   task: EvalTask,
   sandbox: EvalSandbox,
   index: number,
-  opts: { model: string; timeoutOverrideMs?: number }
+  opts: { model: string; timeoutOverrideMs?: number; temperature?: number }
 ): Promise<EvalAttempt> {
   const startedAt = Date.now();
   /**
@@ -337,7 +345,8 @@ async function runAttempt(
       sessionId,
       opts.model,
       task.prompt(sandbox.workspace),
-      timeoutMs
+      timeoutMs,
+      opts.temperature
     );
     promptTokens = outcome.promptTokens;
     completionTokens = outcome.completionTokens;

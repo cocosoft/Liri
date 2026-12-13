@@ -36,6 +36,11 @@ function toMarkdown(summary: EvalRunSummary): string {
   lines.push('# Agent 能力评测报告（D2 骨架）');
   lines.push('');
   lines.push(`> 模型：\`${summary.model}\` ｜ 每任务次数 k=${summary.k}`);
+  // T4（E4，2026-12-14）：环境元数据行 —— **不得省略**（省略 = 报告不可定位到代码/参数）。
+  // 字段缺失时写 `n/a`（旧报告 / 未显式指定温度）。
+  lines.push(
+    `> commit：\`${summary.commit ?? 'n/a'}\` ｜ 温度：${summary.temperature ?? 'n/a'} ｜ judge：\`${summary.judgeModel ?? 'n/a'}\` ｜ 题集哈希：\`${summary.taskSetHash ?? 'n/a'}\``
+  );
   lines.push(`> 起止：${summary.startedAt} → ${summary.finishedAt}`);
   lines.push('');
   // G-08（2026-10-19）：pass 指标的分母只算**已作答**任务（全部为噪声 ⇒ 视为未观测）

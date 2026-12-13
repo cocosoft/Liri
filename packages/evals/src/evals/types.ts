@@ -339,6 +339,18 @@ export interface EvalRunSummary {
   finishedAt: string;
   model: string;
   k: number;
+  /**
+   * T4（E4，2026-12-14）：**运行环境元数据** —— 没有这四项，报告无法定位到具体代码/参数，
+   * 不同结论无法复算（方案 §F6）。旧报告没有这些字段（读取为 `undefined`，向后兼容）。
+   */
+  /** 运行时代码版本（`git rev-parse --short HEAD`；取不到 ⇒ n/a） */
+  commit?: string;
+  /** 实际传给模型的温度（CLI `--temperature`；未显式指定 ⇒ 缺省，报告写 n/a） */
+  temperature?: number;
+  /** 判分器标识（本骨架为确定性断言判分 ⇒ `deterministic`） */
+  judgeModel?: string;
+  /** 题集哈希（参与任务 id 排序拼接后 sha256 前 12 位） */
+  taskSetHash?: string;
   tasks: EvalTaskResult[];
   /** 全部任务 pass^k 的占比 */
   passKRate: number;

@@ -20,7 +20,16 @@
 // SOFTWARE.
 
 /**
- * K1 抽取器 IR 类型
+ * 文档抽取器 IR（2026-12-13 自 `@openliri/knowledge` 下沉）
+ *
+ * ## 为什么在 infra
+ * 抽取器是「任意文档 → 文本层」的**基础能力**，消费方跨包：knowledge（摄取）、
+ * tool-media（`doc_inspect` / `media_pdf_extract`）、tool-office（转换前取文本）。
+ * 放在 knowledge 会让媒体/办公工具反向依赖整个知识库（方案 D-2）。
+ *
+ * ## 与既有 `infra/media/pdf` 的关系
+ * PDF 的逐页抽取仍在 `infra/media/pdf/**`（`PdfPageExtractor` / `PdfTextLayer`）；
+ * 本目录提供**格式无关**的 IR 与 docx/xlsx（以及后续 pptx/ofd）抽取器。
  */
 export interface ExtractedDocument {
   /** 源文件绝对路径 */

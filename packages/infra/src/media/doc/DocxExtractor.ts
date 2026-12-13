@@ -20,10 +20,13 @@
 // SOFTWARE.
 
 /**
- * K1 DOCX 文本抽取器（mammoth，纯 JS、Bun 兼容）
+ * DOCX 文本抽取器（mammoth，纯 JS、Bun 兼容）
+ *
+ * 2026-12-13 自 `@openliri/knowledge` 下沉到 infra（方案 D-2）：
+ * 让 tool-media / tool-office 复用同一实现，避免 `tool-* → knowledge` 反向依赖。
  *
  * 文本层：extractRawText 还原段落文本（表格单元格按顺序并入正文）。
- * 表格结构化还原（表头语义）与段落级定位属 K4/K1b，文本层先行。
+ * 表格结构化还原（表头语义）与段落级定位属后续增强，文本层先行。
  */
 import { extractRawText } from 'mammoth';
 import type { ExtractedDocument, DocumentExtractor } from './types';

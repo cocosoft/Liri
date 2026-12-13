@@ -38,7 +38,7 @@ import { getKnowledgeRuntime, type KnowledgeWorkerGuard } from '../../runtime';
 import { getLogger } from '@openliri/infra/monitoring';
 import { extractPdfPages } from '@openliri/infra/media/pdf/PdfPageExtractor';
 import { isKnowledgeOcrEnabled } from '../../KnowledgeConfig';
-import type { ExtractedDocument } from './types';
+import type { ExtractedDocument } from '@openliri/infra/media/doc/types';
 
 const logger = getLogger('knowledge:ingest:pdf-ocr');
 

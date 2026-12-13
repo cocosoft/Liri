@@ -20,7 +20,9 @@
 // SOFTWARE.
 
 /**
- * K1 XLSX 文本抽取器（SheetJS xlsx，纯 JS、Bun 兼容）
+ * XLSX/XLS 文本抽取器（SheetJS xlsx，纯 JS、Bun 兼容）
+ *
+ * 2026-12-13 自 `@openliri/knowledge` 下沉到 infra（方案 D-2）。
  *
  * 逐 sheet 转文本：首行为表头标注，其后逐行把各单元格拼为一行
  * `表头: 值`（sheet 行间以空行分隔）。行级定位通过每个 sheet 的

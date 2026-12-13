@@ -30,7 +30,7 @@
  * - 跨 locator 行不产生块（页间分隔空行、未定位行自动跳过）
  */
 
-import type { ExtractedDocument } from '../ingestion/extractors/types';
+import type { ExtractedDocument } from '@openliri/infra/media/doc/types';
 
 /** R4 原文块（页码/表格定位由 locators 反查填充） */
 export interface SourceChunk {

@@ -94,3 +94,9 @@ jobs:
 
     - name: "Evidence line-width ratchet (lint:evidence-linewidth · baseline in .trae/architecture)"
       run: bun run lint:evidence-linewidth
+
+    # README 数字一致性（T6，2026-12-14）：README 的「已物理拆包的模块（共 N 个）」
+    # 必须等于 `scripts/lib/packageCounts.ts` 的 M-B 口径现算值，且清单条目数一致；
+    # 同时校验 STATUS.md 的 `<!-- PKG-COUNT-MB:N -->` 机器可读区块。
+    - name: "README counts (check-readme-counts)"
+      run: bun run scripts/check-readme-counts.ts

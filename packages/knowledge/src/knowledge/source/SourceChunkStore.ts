@@ -50,7 +50,7 @@ import { registerScopedResource } from '@openliri/kernel/identity/scopedResource
 import { SimpleMutex } from '@openliri/kernel';
 import type { EvidenceSidecar } from '../evidence/EvidenceLocator';
 import { loadSidecar } from '../evidence/EvidenceLocator';
-import type { ExtractedDocument } from '../ingestion/extractors/types';
+import type { ExtractedDocument } from '@openliri/infra/media/doc/types';
 import { buildSourceChunks, type SourceChunk } from './sourceChunker';
 
 const logger = getLogger('knowledge:source:store');

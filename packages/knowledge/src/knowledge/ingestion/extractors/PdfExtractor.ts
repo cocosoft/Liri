@@ -32,7 +32,10 @@ import {
   getDocument,
   GlobalWorkerOptions,
 } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import type { ExtractedDocument, DocumentExtractor } from './types';
+import type {
+  ExtractedDocument,
+  DocumentExtractor,
+} from '@openliri/infra/media/doc/types';
 import { getLogger } from '@openliri/infra/monitoring';
 import { isPdfOcrEnabled, ocrExtractPdf, requiresOcr } from './PdfOcrExtractor';
 

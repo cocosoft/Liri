@@ -33,9 +33,11 @@
 import { readFile, writeFile } from 'fs/promises';
 import { extname } from 'path';
 import { PdfExtractor } from './PdfExtractor';
-import { DocxExtractor } from './DocxExtractor';
-import { XlsxExtractor } from './XlsxExtractor';
-import type { ExtractedDocument } from './types';
+// 2026-12-13：docx/xlsx 抽取器已下沉 infra（方案 D-2）—— knowledge 只做注册与编排，
+// 避免 tool-media / tool-office 复用同一能力时反向依赖整个知识库。
+import { DocxExtractor } from '@openliri/infra/media/doc/DocxExtractor';
+import { XlsxExtractor } from '@openliri/infra/media/doc/XlsxExtractor';
+import type { ExtractedDocument } from '@openliri/infra/media/doc/types';
 
 const extractors = [
   new PdfExtractor(),

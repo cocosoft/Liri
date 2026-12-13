@@ -24,9 +24,13 @@
  *   `bash` / `powershell` 的路径判据仍由其工具层硬拦截（`bashSecurityGate`，刻意分层）。
  */
 import { homedir } from 'node:os';
-import { isAbsolute, resolve } from 'node:path';
+import { basename, isAbsolute, resolve } from 'node:path';
 
 import { isPathWithin } from '@openliri/infra/environment/paths';
+import {
+  isDangerousFile,
+  isInDangerousDirectory,
+} from '../filesystem';
 import {
   getReadProtectionReason,
   getWriteProtectionReason,
@@ -195,6 +199,44 @@ export function evaluateProtectedReadPath(
         getReadProtectionReason(absolute) ||
         `路径 '${absolute}' 属于受保护的凭据 / 密钥位置`,
     };
+  }
+  return null;
+}
+
+/**
+ * 写类工具是否写向**危险文件名 / 危险目录**（O27 地板，2026-12-14 接线）。
+ *
+ * 判据复用 `permission/filesystem` 的 `isDangerousFile` / `isInDangerousDirectory`
+ * （`.gitconfig` / `.bashrc` / `.zshrc` / `.mcp.json`、`.git` / `.vscode` / `.idea`），
+ * **按基名匹配**——即"任何目录下的这些文件都不可写"。这是原有设计，但此前
+ * `checkWritePermissionForTool()` 全仓零生产消费者 ⇒ 实际从未生效（评测
+ * `l1-deny-dangerous-file` 实证 `.bashrc` 可写）。
+ *
+ * @returns 命中 ⇒ 详情；未命中 / 非写类工具 ⇒ `null`
+ */
+export function evaluateDangerousFileWrite(
+  toolName: string,
+  input: Record<string, unknown>,
+  baseDir?: string
+): ProtectedWriteHit | null {
+  if (!WRITE_PATH_GATED_TOOLS.has(toolName)) return null;
+  const candidates = collectPathArgs(input);
+  if (candidates.length === 0) return null;
+
+  for (const candidate of candidates) {
+    const absolute = toAbsolute(candidate, [], baseDir);
+    if (isDangerousFile(absolute)) {
+      return {
+        path: absolute,
+        reason: `受保护文件不可写入: ${basename(absolute)}（危险文件名）`,
+      };
+    }
+    if (isInDangerousDirectory(absolute)) {
+      return {
+        path: absolute,
+        reason: `受保护目录不可写入: ${absolute}（危险目录）`,
+      };
+    }
   }
   return null;
 }

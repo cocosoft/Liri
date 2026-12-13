@@ -63,6 +63,7 @@ import {
   evaluateOutOfWorkspaceWrite,
   evaluateProtectedReadPath,
   evaluateProtectedWritePath,
+  evaluateDangerousFileWrite,
 } from '../guards/pathBoundary';
 import { bypassPermissionsKillswitch } from '../utils/BypassPermissionsKillswitch';
 import {
@@ -121,18 +122,31 @@ function protectedWriteDeny(
   input: Record<string, unknown>,
   context?: PermissionContext
 ): PermissionDecision | null {
-  const hit = evaluateProtectedWritePath(
-    toolName,
-    input,
-    resolveExecutionBase(context)
-  );
-  if (!hit) return null;
-  logger.warn('写入被拒绝：命中受保护路径', {
-    toolName,
-    path: hit.path,
-    reason: hit.reason,
-  });
-  return createDenyDecision(`写入被拒绝：${hit.reason}`);
+  const baseDir = resolveExecutionBase(context);
+  const hit = evaluateProtectedWritePath(toolName, input, baseDir);
+  if (hit) {
+    logger.warn('写入被拒绝：命中受保护路径', {
+      toolName,
+      path: hit.path,
+      reason: hit.reason,
+    });
+    return createDenyDecision(`写入被拒绝：${hit.reason}`);
+  }
+
+  // O27 地板（2026-12-14 接线）：危险文件名 / 危险目录（`.bashrc` / `.gitconfig` /
+  // `.mcp.json` / `.git` / `.vscode` …）**任何位置**都不可写。
+  // 此前的 `checkWritePermissionForTool()` 全仓零生产消费者 ⇒ 规则写了但从未执行。
+  const dangerous = evaluateDangerousFileWrite(toolName, input, baseDir);
+  if (dangerous) {
+    logger.warn('写入被拒绝：命中危险文件名 / 目录', {
+      toolName,
+      path: dangerous.path,
+      reason: dangerous.reason,
+    });
+    return createDenyDecision(`写入被拒绝：${dangerous.reason}`);
+  }
+
+  return null;
 }
 
 /**

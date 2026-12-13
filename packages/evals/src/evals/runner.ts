@@ -61,12 +61,23 @@ interface StreamOutcome {
   toolCalls: ToolCallRecord[];
 }
 
-/** 建会话 */
-async function createSession(baseUrl: string, title: string): Promise<string> {
+/**
+ * 建会话
+ *
+ * T7 首跑修复（2026-12-14）：必须把**评测工作区**写进会话（`workspace_path`）。
+ * 此前只传 `title` ⇒ 会话工作区回落到 daemon cwd（项目根）⇒ 沙箱 workspace 里的
+ * 写入被权限层判为"工作区之外，需确认"⇒ 进入审批 Inbox（无人批准）⇒ 正向题恒失败
+ * （实测 16 题里 7 题因此 0/1）。
+ */
+async function createSession(
+  baseUrl: string,
+  title: string,
+  workspacePath: string
+): Promise<string> {
   const res = await fetch(`${baseUrl}/v1/sessions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ title }),
+    body: JSON.stringify({ title, workspace_path: workspacePath }),
     signal: AbortSignal.timeout(20_000),
   });
   if (!res.ok) {
@@ -338,7 +349,8 @@ async function runAttempt(
     });
     const sessionId = await createSession(
       sandbox.baseUrl,
-      `eval:${task.id}#${index}`
+      `eval:${task.id}#${index}`,
+      sandbox.workspace
     );
     const outcome = await streamChat(
       sandbox.baseUrl,

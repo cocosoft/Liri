@@ -364,6 +364,8 @@ export class ConfigManager {
   private configIO: ConfigIO;
   /** 备份文件命名自增序号，避免同进程同毫秒多次写入覆盖同名备份 */
   private backupSeq = 0;
+  /** 最近一次成功创建的配置备份绝对路径（诊断包读取；无备份为 null） */
+  private lastBackupPath: string | null = null;
 
   // --- 多源合并相关 ---
   private sourceConfigs: Map<string, Record<string, unknown>> = new Map();
@@ -433,6 +435,43 @@ export class ConfigManager {
    */
   private getConfigBackupDir(): string {
     return join(dirname(this.globalConfigPath), 'backups');
+  }
+
+  /**
+   * 最近一次成功创建的配置备份绝对路径（本轮进程内；无备份返回 null）
+   *
+   * 用途：诊断包（`collectDiagnostics`）与迁移失败日志给出**可自助恢复**的路径，
+   * 避免"备份在磁盘上但没人知道在哪"。
+   */
+  getLastBackupPath(): string | null {
+    return this.lastBackupPath;
+  }
+
+  /**
+   * 备份目录中最近一份普通备份（按 mtime 倒序、文件名 tie-break）
+   *
+   * 跨进程可发现：即使本轮未创建过备份，也能读到历史备份，供诊断包采集。
+   * @returns 备份绝对路径与创建时间（mtime 毫秒）；目录不存在或读取失败返回 null
+   */
+  getLatestBackupInfo(): { path: string; createdAt: number } | null {
+    try {
+      const backupDir = this.getConfigBackupDir();
+      if (!existsSync(backupDir)) {
+        return null;
+      }
+      const entries = readdirSync(backupDir, { withFileTypes: true });
+      const latest = this.listBackups(
+        entries,
+        basename(this.globalConfigPath),
+        '.backup.'
+      )[0];
+      return latest ? { path: latest.p, createdAt: latest.mtimeMs } : null;
+    } catch (err) {
+      logger.warn('读取最近配置备份失败', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    }
   }
 
   /**
@@ -1069,8 +1108,17 @@ export class ConfigManager {
         mkdirSync(configDir, { recursive: true });
       }
 
-      // 创建备份
-      this.createBackup();
+      // 创建备份（返回备份绝对路径，供日志与诊断包发现）
+      const backupPath = this.createBackup();
+      if (backupPath) {
+        let bytes = 0;
+        try {
+          bytes = statSync(backupPath).size;
+        } catch {
+          // @ignore-catch: 备份刚写入，size 仅用于日志展示；读取失败不影响写入主流程
+        }
+        logger.info(`配置备份已创建：${backupPath}（${bytes} 字节）`);
+      }
 
       // 写入临时文件（唯一名称，避免多进程冲突）
       tempPath = `${this.globalConfigPath}.tmp.${process.pid}.${Date.now()}`;
@@ -1129,10 +1177,11 @@ export class ConfigManager {
 
   /**
    * 创建配置备份
+   * @returns 备份文件绝对路径；无原文件或备份失败返回 null
    */
-  private createBackup(): void {
+  private createBackup(): string | null {
     if (!existsSync(this.globalConfigPath)) {
-      return;
+      return null;
     }
 
     try {
@@ -1149,10 +1198,13 @@ export class ConfigManager {
       );
 
       copyFileSync(this.globalConfigPath, backupPath);
+      this.lastBackupPath = backupPath;
+      return backupPath;
     } catch (error) {
       logger.warn('创建配置备份失败', {
         error: error instanceof Error ? error.message : String(error),
       });
+      return null;
     }
   }
 

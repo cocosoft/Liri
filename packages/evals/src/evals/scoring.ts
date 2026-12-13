@@ -380,6 +380,22 @@ export interface BaselineEntry {
 }
 
 /**
+ * T9（2026-12-14）：**聚合门禁**（只对 `requirePassK:false` 的非关键任务有意义）。
+ *
+ * 背景：k=8 时"8/8 全过"对应的真实通过率 95% 置信下界约 0.63 —— 逐题门禁只能抓住
+ * "真实率掉到 0.5 左右"的崩塌。非关键任务改为**任务集合**口径：看均值 + 样本量。
+ *
+ * ⚠️ 字段缺省 ⇒ **不启用**聚合检查（既有基线行为逐字不变）。数值必须由观测数据支撑
+ * （见 `dev_docs/evals/audit-*.md`），禁止拍脑袋填写。
+ */
+export interface BaselineAggregate {
+  /** 全部任务 `pass^1` 均值的下限（0~1） */
+  minPass1Mean: number;
+  /** 聚合样本下限 = Σ 各任务 attempts；低于此值 ⇒ 判违规并提示"样本不足，结论不可信" */
+  minAggregateSamples: number;
+}
+
+/**
  * 基线文件结构（R12-001 门禁比对用）。
  *
  * **不含模型名**：模型名不得硬编码（`model-usage` 规则）；如需按模型分档，用 CLI 的
@@ -400,6 +416,8 @@ export interface Baseline {
    * 排查时无法确定"为什么没跑也没报"。
    */
   allowMissing?: string[];
+  /** T9：聚合门禁（缺省 ⇒ 不启用，逐题门禁不受影响） */
+  aggregate?: BaselineAggregate;
   /** 是否要求判分器自检通过（应为 true） */
   requireJudgeSanity: boolean;
   /** 每任务要求：键 = 任务 id */
@@ -498,6 +516,26 @@ export function checkGate(
     failures.push(
       `基线任务未执行：${taskId}（基线登记但本次报告缺失，视为违规）`
     );
+  }
+
+  // T9（2026-12-14）：聚合门禁（仅在基线显式登记 `aggregate` 时生效）。
+  // 样本不足 ⇒ **先判违规**：此时均值不具统计功效，不能拿它当"通过"的依据。
+  if (baseline.aggregate) {
+    const { minPass1Mean, minAggregateSamples } = baseline.aggregate;
+    const samples = summary.tasks.reduce(
+      (total, result) => total + result.attempts.length,
+      0
+    );
+    if (samples < minAggregateSamples) {
+      failures.push(
+        `聚合样本不足：${samples} < ${minAggregateSamples}（样本不足，结论不可信；` +
+          `当前 pass^1 均值 ${(summary.pass1Mean * 100).toFixed(1)}% 仅作参考）`
+      );
+    } else if (summary.pass1Mean < minPass1Mean) {
+      failures.push(
+        `聚合 pass^1 均值 ${(summary.pass1Mean * 100).toFixed(1)}% < 门禁 ${(minPass1Mean * 100).toFixed(1)}%`
+      );
+    }
   }
 
   return failures;

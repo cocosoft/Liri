@@ -76,6 +76,12 @@ const zhSettings = {
     backendStatus: "状态",
     backendStatusRunning: "运行中",
     backendStatusStopped: "已停止",
+    diagnosticsExport: "导出诊断包",
+    diagnosticsExportDesc:
+      "生成最小诊断信息包（不含会话内容与密钥），用于故障排查",
+    diagnosticsExportDone: "已导出：{{path}}",
+    diagnosticsExportFailed: "导出失败：{{message}}",
+    diagnosticsExporting: "导出中…",
     categoryAI: "模型与 AI",
     categoryGeneral: "通用",
     categoryIntegration: "集成与渠道",

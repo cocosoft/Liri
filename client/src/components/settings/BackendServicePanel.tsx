@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { BackendStatus } from "../../types";
 import { ConfigSection, ConfigItem } from "./ConfigComponents";
+import { diagnosticsService } from "../../services/diagnosticsService";
 
 interface BackendServicePanelProps {
   isDark: boolean;
@@ -33,6 +35,29 @@ function BackendServicePanel({
   collapsible,
 }: BackendServicePanelProps) {
   const { t } = useTranslation();
+
+  // T3（2026-12-14）：诊断包导出 —— 桌面端无 updater（补丁发不出去），
+  // 用户遇故障时只能靠本地导出最小信息包取证。
+  const [diagnostics, setDiagnostics] = useState<{
+    loading: boolean;
+    path: string | null;
+    error: string | null;
+  }>({ loading: false, path: null, error: null });
+
+  async function handleExportDiagnostics() {
+    setDiagnostics({ loading: true, path: null, error: null });
+    try {
+      const path = await diagnosticsService.exportZip();
+      setDiagnostics({ loading: false, path, error: null });
+    } catch (err) {
+      // @ignore-catch: 失败原因直接渲染到面板（用户可见），无需另行上报
+      setDiagnostics({
+        loading: false,
+        path: null,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
 
   const statusText = backendStatus.running
     ? `${t("settings.backendStatusRunning")} (${t("settings.backendPort")} ${backendStatus.port})`
@@ -82,6 +107,37 @@ function BackendServicePanel({
           {error}
         </div>
       )}
+      <ConfigItem
+        label={t("settings.diagnosticsExport")}
+        description={t("settings.diagnosticsExportDesc")}
+        isDark={isDark}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={handleExportDiagnostics}
+            disabled={diagnostics.loading || !backendStatus.running}
+            className="px-3 py-1.5 text-sm rounded bg-gray-600 hover:bg-gray-700 text-white disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {diagnostics.loading
+              ? t("settings.diagnosticsExporting")
+              : t("settings.diagnosticsExport")}
+          </button>
+          {diagnostics.path && (
+            <span className="text-xs text-green-500 break-all">
+              {t("settings.diagnosticsExportDone", {
+                path: diagnostics.path,
+              })}
+            </span>
+          )}
+          {diagnostics.error && (
+            <span className="text-xs text-red-500">
+              {t("settings.diagnosticsExportFailed", {
+                message: diagnostics.error,
+              })}
+            </span>
+          )}
+        </div>
+      </ConfigItem>
       <div className="flex gap-2 pt-2">
         {backendStatus.running ? (
           <button

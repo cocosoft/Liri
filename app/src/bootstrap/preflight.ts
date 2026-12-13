@@ -78,6 +78,7 @@ import {
   type NativeReadFileBridge,
 } from '@openliri/tool-workspace';
 import { setSessionMessagesReader } from '@openliri/tool-session';
+import { setDiscoveredConfigBackup } from '../runtime/diagnosticsState.js';
 
 const logger = getLogger('main');
 
@@ -327,30 +328,15 @@ export function wireAnalyticsDeps(): void {
 }
 
 /**
- * 最近一份配置备份（启动期探测一次，供诊断包采集；交互式下不打印，避免每次启动刷屏）
- */
-let discoveredConfigBackup: { path: string; createdAt: number } | null = null;
-
-/**
  * 配置备份可发现性探测（T1/1.5，2026-12-14）
  *
- * 只读：扫描 `<configDir>/backups/` 取最近一份普通备份的路径与时间。
+ * 只读：扫描 `<configDir>/backups/` 取最近一份普通备份的路径与时间，写入
+ * `runtime/diagnosticsState.ts` 供诊断包读取（`collectDiagnostics().lastBackupPath`）。
  * 背景 —— 配置迁移失败时只 WARN「下次启动将重试」，用户无从自救；
- * 把备份路径暴露给诊断包（`collectDiagnostics().lastBackupPath`）才谈得上可恢复。
+ * 交互式下不打印（避免每次启动刷屏）。
  */
 export function probeConfigBackupState(): void {
-  discoveredConfigBackup = configManager.getLatestBackupInfo();
-}
-
-/**
- * 读取启动期探测到的最近配置备份
- * @returns 备份绝对路径与创建时间；无备份返回 null
- */
-export function getDiscoveredConfigBackup(): {
-  path: string;
-  createdAt: number;
-} | null {
-  return discoveredConfigBackup;
+  setDiscoveredConfigBackup(configManager.getLatestBackupInfo());
 }
 
 /**

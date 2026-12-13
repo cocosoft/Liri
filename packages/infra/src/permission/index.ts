@@ -33,6 +33,12 @@ export {
   shouldAvoidPermissionPrompts,
 } from './PermissionMode';
 
+// 2026-12-13：会话级审批模式的单一判定（聊天主链 + HTTP/CoreAPI 直调入口共用）
+export {
+  resolveSessionApprovalMode,
+  type SessionApprovalMode,
+} from './sessionApprovalMode';
+
 // 2026-11-11：自主度（许愿式）× 权限档的一致性契约（写入口唯一判定点）
 export {
   AUTONOMY_PERMISSION_CONFLICT,

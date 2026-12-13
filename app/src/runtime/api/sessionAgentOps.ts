@@ -44,6 +44,7 @@ import {
   type WorkspaceStatus,
 } from '@openliri/infra/utils/toolContract/workspaceRoots';
 import type { Coordinator } from '@openliri/service/runtime/coordinator';
+import { resolveOutputDir } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 // P0-4（2026-11-05）：任务分区消息（PDCA 步骤）不计入用户面计数；
@@ -53,8 +54,12 @@ import {
   filterTaskPartitionMessages,
   isTaskPartitionMessage,
 } from '@openliri/service/runtime/api/messagePartition';
-// P1（2026-11-04）：会话级权限模式（UI 第三层写入）的取值域
-import type { PermissionMode } from '@openliri/infra/permission';
+// P1（2026-11-04）：会话级权限模式（UI 第三层写入）的取值域；
+// 2026-12-13：会话级审批模式的单一判定（与聊天主链同源）
+import {
+  resolveSessionApprovalMode,
+  type PermissionMode,
+} from '@openliri/infra/permission';
 import type { TaskStatus as TaskStatusType } from '@openliri/kernel/taskStatus';
 import type { ChatManager } from '@modules/chat';
 import type { SessionManager } from '@modules/session/types/session';
@@ -459,19 +464,30 @@ export class SessionAgentOps {
           executionTime: Date.now() - startTime,
         };
       }
-      // D4（2026-11-27）：把会话工作区根带进授权上下文。
-      // 否则写类工具的「工作区外 ⇒ ask」判据在 HTTP 直调路径上拿不到根，只能跳过
-      // （真机实测：工作区外的 file_write 被静默放行）。口径与 `resolveWorkspaceStatus`
-      // 同源（`metadata.workspacePath` 首根 + `metadata.workspaceRoots` 追加根）。
-      const sessionRoots = resolveWorkspaceStatus(
-        this.deps.getSessionManager().getSession(sessionId)?.metadata
-      ).roots;
+      // 2026-12-13：授权口径与聊天主链**同源**（`resolveSessionApprovalMode`，单一判定）。
+      // 此前本入口既没有 `approvalMode`（本地会话缺省的 `auto-local` 永不生效），也没有把
+      // **实际写盘基准**纳入边界 ⇒ 同一会话在聊天链与 HTTP 直调链上两种结果
+      //（真机 `session_mxllit2mf23deaa552` 排查结论）。
+      const session = this.deps.getSessionManager().getSession(sessionId);
+      const metadata = session?.metadata as Record<string, unknown> | undefined;
+      const approvalMode = resolveSessionApprovalMode({
+        declared: metadata?.approvalMode,
+        sessionType: (session as { type?: unknown } | undefined)?.type,
+        metaSessionType: metadata?.sessionType,
+      });
+      // 本入口**不传** `options.cwd` ⇒ 工具相对路径基准 = `resolveOutputDir()`
+      // （`getToolBaseDir` 缺省 / `resolveFilePath` 回落；真机实测相对路径落在 `~/.pyapp/output`）。
+      // 边界必须覆盖**实际写盘基准**，否则"边界判在 A、实际写进 B"；会话工作区（metadata 派生根）并入。
+      const declaredRoots = resolveWorkspaceStatus(metadata).roots;
+      const workspaceRoots = mergeWorkspaceRoots(
+        resolveOutputDir(),
+        declaredRoots
+      );
       const authorization = await authorizeToolCall(
         permissionManager as ToolPermissionPort,
         {
           toolName: registeredTool?.name ?? toolCall.name,
           args: (toolCall.arguments as Record<string, unknown>) ?? {},
-          // HTTP 路径无会话审批模式/工作区上下文 ⇒ 权限层按 `ask` 判定（fail-closed）
           // 多租户 P0（2026-11-03 收敛）：角色显式取自请求作用域，无作用域 ⇒ 无角色
           context: {
             sessionId,
@@ -481,13 +497,10 @@ export class SessionAgentOps {
             userRole: getEffectivePermissionRole() ?? undefined,
             // P2-6（2026-11-11）：RBAC 按角色并集判定（多角色用户全部绑定生效）
             userRoles: getEffectivePermissionRoles(),
-            // D4：工作区边界（缺省 ⇒ 权限层不做边界判定，受保护路径地板不受影响）
-            ...(sessionRoots.length > 0
-              ? {
-                  workspaceRoots: sessionRoots,
-                  workspacePath: sessionRoots[0],
-                }
-              : {}),
+            // 会话级审批模式（与聊天链同一函数：本地会话缺省 auto-local，渠道/无人值守 ask）
+            approvalMode,
+            workspacePath: workspaceRoots[0],
+            workspaceRoots,
           },
         }
       );

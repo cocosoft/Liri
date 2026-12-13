@@ -188,6 +188,72 @@ export const MEDIA_PDF_EXTRACT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
 };
 
 /**
+ * 2026-12-13（方案 §8 第 5 步）：`doc_inspect` 的出参结构。
+ *
+ * 只给**概览**（格式 / 页数 / 文本覆盖 / 需识别页 / 引擎可用性 / 建议通道），
+ * 不返回正文 —— 正文由 `media_pdf_extract`（PDF）或 `file_read` 取。
+ * 字段与方案 §3.4 一致（另加 `success`，与 media 族其它工具同形）。
+ */
+export const MEDIA_DOC_INSPECT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    success: { type: 'boolean', description: '概览是否成功' },
+    format: {
+      type: 'string',
+      description:
+        'pdf / docx / xlsx / pptx / ofd / wps / unrecognized（魔数优先于扩展名）',
+    },
+    container: {
+      type: 'string',
+      description: 'ooxml / pdf / ofd / binary',
+    },
+    pages: {
+      type: 'number',
+      description:
+        '总页数（PDF 为页、PPTX 为幻灯片、OFD 为版式页；DOCX/XLSX 无页概念，不返回）',
+    },
+    textCoverage: {
+      type: 'string',
+      description:
+        'full（全部页有文本层）/ partial（部分页稀疏或为空）/ none（完全没有文本层）',
+    },
+    needsOcrPages: {
+      type: 'array',
+      description: '文本层稀疏或为空的页码（从 1 起；仅 PDF/PPTX/OFD 可给出）',
+      items: { type: 'number' },
+    },
+    images: {
+      type: 'number',
+      description:
+        '容器内嵌图片文件数（OOXML 的 word|xl|ppt/media/ 与 OFD 的 Res/；PDF 不统计）',
+    },
+    engines: {
+      type: 'object',
+      description: '识别引擎可用性（只读探测，不发起推理）',
+      properties: {
+        textLayer: { type: 'boolean', description: '该格式是否有进程内文本层抽取器' },
+        localOcr: {
+          type: 'boolean',
+          description:
+            '本机 L2 媒体识别通道是否可达（不代表 easyocr 已安装）',
+        },
+        vision: {
+          type: 'boolean',
+          description: '任务分工里是否配置了视觉模型',
+        },
+      },
+      required: ['textLayer', 'localOcr', 'vision'],
+    },
+    recommend: {
+      type: 'string',
+      description:
+        'text / ocr / vision / render+ocr / convert-first（通道形状；vision 仍需 allowCloudUpload=true）',
+    },
+  },
+  required: ['success', 'format', 'container', 'textCoverage', 'engines', 'recommend'],
+};
+
+/**
  * U-03（2026-10-20）：`media_qr_decode` 的出参结构（成功时只有解码文本）。
  */
 export const MEDIA_QR_DECODE_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {

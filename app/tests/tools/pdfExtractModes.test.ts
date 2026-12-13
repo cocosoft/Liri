@@ -221,3 +221,28 @@ describe('media_pdf_extract：云外传必须显式开关（合规）', () => {
     expect(params.some((p) => p.name === 'pages')).toBe(true);
   });
 });
+
+describe('media_pdf_extract：风险声明（权限闸门口径）', () => {
+  // 2026-12-13：治理表只喂可见性报表；权限闸门读实例上的声明。
+  // 实例不声明 ⇒ `deriveToolRiskClass` 落 `undeclared` ⇒ 只读工具每次都进 Inbox。
+  const tool = createPdfExtractTool();
+
+  it('默认只读 ⇒ read（免问）', () => {
+    expect(tool.riskClassFor?.({})).toBe('read');
+    expect(tool.riskClassFor?.({ mode: 'auto' })).toBe('read');
+    expect(tool.riskClassFor?.({ mode: 'text' })).toBe('read');
+    expect(tool.riskClassFor?.({ mode: 'ocr' })).toBe('read');
+    expect(tool.riskClassFor?.({ mode: 'render' })).toBe('read');
+  });
+
+  it('vision 未开开关仍为 read —— 该调用注定被拒，不能先发审批卡（INV-EC-A2）', () => {
+    expect(tool.riskClassFor?.({ mode: 'vision' })).toBe('read');
+  });
+
+  it('allowCloudUpload=true ⇒ external（页面图外传，审批作第二道闸）', () => {
+    expect(tool.riskClassFor?.({ allowCloudUpload: true })).toBe('external');
+    expect(tool.riskClassFor?.({ mode: 'auto', allowCloudUpload: true })).toBe(
+      'external'
+    );
+  });
+});

@@ -24,7 +24,15 @@ export type ToolCategory =
   | 'network' // 网络抓取
   | 'image' // 图像生成/分析/处理
   | 'video' // 视频生成/分析/处理
-  | 'media' // 音频/PDF/二维码/媒体元数据
+  | 'media' // 音频/二维码/媒体元数据（写产物类）
+  /**
+   * 只读媒体读取（2026-12-13，方案C）：PDF 文本/OCR 抽取。
+   *
+   * 与 `media` 分开的原因：`media` 里含 `media_delete` / 视频压缩等**写/删**工具，
+   * 直接把它加进 chat/default/coding/agent 白名单会顺带放开删除能力。只读子类
+   * 只收"读文件、出文本"的工具 ⇒ 通用任务面可安全可见。
+   */
+  | 'media_read'
   | 'task' // 任务/todo/cron
   | 'session' // 会话保存/管理
   | 'agent' // SubAgent/团队协作

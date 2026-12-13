@@ -647,6 +647,27 @@ async function displayStartupHealthReport(): Promise<void> {
  * @deprecated 启动路径已统一到 ModuleRegistry.bootstrap()。
  * init() 由 bootstrap() 内部调用，此函数仅保留模式分发逻辑。
  */
+/**
+ * 注册媒体工具（15 个）—— REPL / HTTP-only / DAEMON 三条启动路径**共用**。
+ *
+ * 2026-12-13（方案C）：此前只在 `launchREPL` 末尾调用，导致
+ * ① `--http-only`（在它之前 return）与 ② DAEMON（根本不经过 launchREPL）
+ * 两条路径里 `media_*` 全部未注册 —— 真机实证 `tool_search select:media_pdf_extract`
+ * 回 `not_registered`，模型只能退回 bash 手写脚本读 PDF。
+ *
+ * 失败不阻塞启动（媒体能力缺失 ≠ 应用不可用），但必须留错误日志。
+ */
+async function initializeMediaModule(): Promise<void> {
+  try {
+    const { MediaModule } = await import('./tools/media/MediaModule');
+    const mediaModule = new MediaModule();
+    await mediaModule.onReady();
+    logger.info('Media 模块工具注册完成');
+  } catch (err) {
+    logger.error('Media 模块初始化失败', { error: String(err) });
+  }
+}
+
 async function launchREPL(options: LaunchOptions): Promise<void> {
   // 初始化 ModelRouter 从 DB 加载任务分工
   await modelRouter.initFromDb();
@@ -724,6 +745,10 @@ async function launchREPL(options: LaunchOptions): Promise<void> {
     console.error('  3. app/.env 文件是否存在且配置正确\n');
   }
 
+  // 初始化 Media 模块（注册 15 个媒体工具）。**必须在 `httpOnly` 分支之前**，
+  // 否则 HTTP-only 进程里 `media_*` 全部未注册（见 initializeMediaModule 注释）。
+  await initializeMediaModule();
+
   // --http-only 模式：仅启动 HTTP 服务，不进入 REPL（`DROP_UI` 构建也走这里）
   if (httpOnly) {
     logger.info('HTTP-only 模式，HTTP 服务已在运行，等待信号退出');
@@ -747,16 +772,6 @@ async function launchREPL(options: LaunchOptions): Promise<void> {
   // REPL 启动前，初始化通道持久化并后台连接（与 DAEMON 共用 `startChannelRuntime`）
   const { startChannelRuntime } = await import('./entrypoints/channelRuntime');
   await startChannelRuntime();
-
-  // 初始化 Media 模块（注册 15 个媒体工具）
-  try {
-    const { MediaModule } = await import('./tools/media/MediaModule');
-    const mediaModule = new MediaModule();
-    await mediaModule.onReady();
-    logger.info('Media 模块工具注册完成');
-  } catch (err) {
-    logger.error('Media 模块初始化失败', { error: String(err) });
-  }
 
   // P3（2026-10-20）：`DROP_UI` 时该 import 被编译期整体剔除（headless 产物不含 REPL/ink）。
   // 上面的 httpOnly 分支已 `return`，此处置 `null` 仅为类型完备 + 防御（构建折叠后不可达）。
@@ -868,6 +883,10 @@ async function launchDaemon(options: LaunchOptions): Promise<void> {
   // 待 `refreshTaskCache()` / 命中兜底预加载后才恢复，并刷出 `UUID缓存未命中` 告警。
   // 必须在 HTTP 启动前完成：请求一到就可能触发 resolve。
   await modelRouter.initFromDb();
+
+  // 2026-12-13（方案C）：DAEMON 是**唯一不经过 `launchREPL` 的模式**，媒体工具必须在此
+  // 自行注册，否则桌面端（daemon 后端）的 `media_*` 恒为未注册。
+  await initializeMediaModule();
 
   // DAEMON 模式复用与 REPL 完全一致的 HTTP 启动链路（端口解析优先级、startHTTPServer）：
   //   CLI --http-port > env LIRI_HTTP_PORT > 默认 18990

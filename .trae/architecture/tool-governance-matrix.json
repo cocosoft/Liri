@@ -2554,7 +2554,7 @@
     {
       "name": "media_pdf_extract",
       "pack": null,
-      "category": "media",
+      "category": "media_read",
       "runtimeRegistered": true,
       "effects": {
         "sideEffect": "none",

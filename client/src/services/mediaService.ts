@@ -216,18 +216,25 @@ export const mediaService = {
     return null;
   },
 
-  /** 提取 PDF 页面 */
+  /** 提取 PDF 页面（render 模式：只出图片；文本/OCR 请走后端工具的参数） */
   async extractPDF(
     input: string,
     startPage?: number,
     endPage?: number,
     dpi?: number,
   ): Promise<MediaProcessResult> {
+    // 2026-12-13（方案C）：工具默认 mode=auto（文本/OCR），页面预览必须显式要求渲染
+    const pages =
+      startPage === undefined
+        ? undefined
+        : endPage !== undefined
+          ? `${startPage}-${endPage}`
+          : `${startPage}`;
     const result = await toolService.execute("media_pdf_extract", {
       input,
-      startPage,
-      endPage,
-      dpi,
+      mode: "render",
+      ...(pages !== undefined ? { pages } : {}),
+      ...(dpi !== undefined ? { dpi } : {}),
     });
     return _mapResult(result);
   },

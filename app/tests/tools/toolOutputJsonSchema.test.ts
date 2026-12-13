@@ -1499,7 +1499,19 @@ describe('第二十批工具出参结构（U-03）', () => {
     {
       name: 'media_pdf_extract',
       tool: createPdfExtractTool(),
-      keys: ['pageCount', 'pages', 'success', 'totalSize'],
+      // 2026-12-13（方案C）：逐页统一结构（blocks/tables/confidence）+ 显式截断/外传标记
+      keys: [
+        'cloudUpload',
+        'mode',
+        'pageCount',
+        'pages',
+        'success',
+        'totalPages',
+        'totalSize',
+        'truncated',
+        'truncatedAtPage',
+        'warnings',
+      ],
     },
     {
       name: 'media_delete',

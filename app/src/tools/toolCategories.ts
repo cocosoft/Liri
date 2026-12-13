@@ -128,7 +128,9 @@ const TOOL_CATEGORY_ENTRIES = {
   media_deleteBatch: 'media',
   media_qr_generate: 'media',
   media_qr_decode: 'media',
-  media_pdf_extract: 'media',
+  // 2026-12-13（方案C）：PDF 抽取（文本层 / 本地 OCR / 云端视觉）是**只读读文件**能力，
+  // 归只读子类 `media_read` ⇒ 通用任务面可见；`media` 仍只含写/删类工具。
+  media_pdf_extract: 'media_read',
 
   // ── task 任务/todo/cron ──
   todo_write: 'task',
@@ -413,6 +415,9 @@ export const TASK_TOOL_CATEGORIES: Record<string, ToolCategory[]> = {
     'mail',
     'mcp',
     'assist',
+    // 2026-12-13（方案C）：只读 PDF 抽取（文本/OCR/视觉）——通用对话里读论文/白皮书是常态；
+    // 只放只读子类，`media`（含删除/压缩）仍不放开。
+    'media_read',
     // 2026-11-21：桌面自动化（computer_use）—— 仅"可见"，仍受 COMPUTER_USE 开关约束
     'desktop',
     // C3（2026-11-21）：第三方插件工具（未声明类别时的安全默认；用户装插件即为显式意图）
@@ -435,6 +440,8 @@ export const TASK_TOOL_CATEGORIES: Record<string, ToolCategory[]> = {
     'mail',
     'mcp',
     'assist',
+    // 2026-12-13（方案C）：同 chat（只读 PDF 抽取）
+    'media_read',
     'desktop',
     // C3（2026-11-21）：第三方插件工具（与 chat 同口径）
     'plugin',
@@ -482,6 +489,8 @@ export const TASK_TOOL_CATEGORIES: Record<string, ToolCategory[]> = {
     // 在**编码/代理**任务下同样适用（模板多为开发/运维流程），此前只在 chat/default 可见。
     // ⚠️ 副作用（如实）：同类的 plan / clipboard / canvas 也随之在这些任务下可见。
     'assist',
+    // 2026-12-13（方案C）：编码会话读 PDF 规格/白皮书同样常见（只读抽取）
+    'media_read',
     // C3（2026-11-21）：第三方插件工具（编码/代理场景同样是主要使用场景）
     'plugin',
   ],
@@ -501,6 +510,8 @@ export const TASK_TOOL_CATEGORIES: Record<string, ToolCategory[]> = {
     'mcp',
     // 2026-10-08（用户裁定）：同 coding（见上）。
     'assist',
+    // 2026-12-13（方案C）：同 coding（只读 PDF 抽取）
+    'media_read',
     // 2026-11-21：桌面自动化（受 COMPUTER_USE 开关约束）
     'desktop',
     // C3（2026-11-21）：第三方插件工具（与 coding 同口径）

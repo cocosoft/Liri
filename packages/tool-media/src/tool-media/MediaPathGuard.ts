@@ -39,6 +39,44 @@ export interface PathCheckResult {
   error?: string;
 }
 
+/** 系统目录/穿越黑名单命中（两个入口共用，避免两份判据漂移） */
+function findForbiddenPattern(
+  inputPath: string,
+  normalized: string
+): RegExp | null {
+  for (const pattern of FORBIDDEN_PATTERNS) {
+    if (pattern.test(normalized) || pattern.test(inputPath)) return pattern;
+  }
+  return null;
+}
+
+/**
+ * 只读工具的路径校验（2026-12-13，方案C）。
+ *
+ * 与 `resolveSafePath` 的唯一区别：**不要求落在媒体目录内**。
+ * 理由：PDF 文本/OCR 抽取是纯读能力，用户的 PDF 常在 Downloads / 工作区；
+ * 同等的读文件能力 `file_read` 本身就没有目录边界。写盘（页面渲染图）仍由
+ * `extractPdfPages` 固定落在 output 目录，本函数不放开任何写路径。
+ * 系统目录黑名单与安全审计**保留**。
+ */
+export function resolveReadablePath(inputPath: string): PathCheckResult {
+  if (!inputPath || typeof inputPath !== 'string') {
+    return { valid: false, error: '路径不能为空' };
+  }
+
+  const normalized = resolve(inputPath);
+  const forbidden = findForbiddenPattern(inputPath, normalized);
+  if (forbidden) {
+    logSecurityBlock({
+      kind: 'path_traversal',
+      requestedPath: inputPath,
+      detail: `命中禁止模式 ${forbidden}`,
+    });
+    return { valid: false, error: `路径包含禁止模式: ${forbidden}` };
+  }
+  return { valid: true, path: normalized };
+}
+
 /**
  * 校验并标准化路径
  * @param inputPath 用户/AI 传入的路径
@@ -52,16 +90,15 @@ export function resolveSafePath(inputPath: string): PathCheckResult {
   const normalized = resolve(inputPath);
 
   // 1. 检测路径穿越
-  for (const pattern of FORBIDDEN_PATTERNS) {
-    if (pattern.test(normalized) || pattern.test(inputPath)) {
-      // 2-1（2026-09-03）：越权拦截统一审计
-      logSecurityBlock({
-        kind: 'path_traversal',
-        requestedPath: inputPath,
-        detail: `命中禁止模式 ${pattern}`,
-      });
-      return { valid: false, error: `路径包含禁止模式: ${pattern}` };
-    }
+  const forbidden = findForbiddenPattern(inputPath, normalized);
+  if (forbidden) {
+    // 2-1（2026-09-03）：越权拦截统一审计
+    logSecurityBlock({
+      kind: 'path_traversal',
+      requestedPath: inputPath,
+      detail: `命中禁止模式 ${forbidden}`,
+    });
+    return { valid: false, error: `路径包含禁止模式: ${forbidden}` };
   }
 
   // 2. 校验是否在允许的基础目录内

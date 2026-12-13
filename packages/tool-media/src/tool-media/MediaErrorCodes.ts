@@ -11,6 +11,12 @@ export enum MediaErrorCode {
   PATH_INSECURE = 'MEDIA_PATH_INSECURE',
   PROCESS_FAILED = 'MEDIA_PROCESS_FAILED',
   FFMPEG_UNAVAILABLE = 'MEDIA_FFMPEG_UNAVAILABLE',
+  /** `media_pdf_extract` 的 `pages` 语法非法或越界 */
+  PAGE_RANGE_INVALID = 'MEDIA_PAGE_RANGE_INVALID',
+  /** `media_pdf_extract`：调用方未显式允许把页面图外传云端 */
+  CLOUD_UPLOAD_DENIED = 'MEDIA_CLOUD_UPLOAD_DENIED',
+  /** `media_pdf_extract`：本机 OCR（L2 EasyOCR）不可用，且未允许云端降级 */
+  OCR_UNAVAILABLE = 'MEDIA_OCR_UNAVAILABLE',
 }
 
 /** 错误码对应的中文消息 */
@@ -21,4 +27,7 @@ export const MEDIA_ERROR_MESSAGES: Record<MediaErrorCode, string> = {
   [MediaErrorCode.PATH_INSECURE]: '路径越权，拒绝访问',
   [MediaErrorCode.PROCESS_FAILED]: '处理失败',
   [MediaErrorCode.FFMPEG_UNAVAILABLE]: 'FFmpeg 不可用',
+  [MediaErrorCode.PAGE_RANGE_INVALID]: '页码范围无效',
+  [MediaErrorCode.CLOUD_UPLOAD_DENIED]: '未允许向云端外传页面图像',
+  [MediaErrorCode.OCR_UNAVAILABLE]: '本机 OCR 不可用',
 };

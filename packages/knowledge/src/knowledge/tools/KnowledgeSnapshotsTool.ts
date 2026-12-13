@@ -19,6 +19,8 @@ import { KnowledgeBaseWriter } from '../KnowledgeBaseWriter';
 
 export class KnowledgeSnapshotsTool implements Tool {
   public name: string = 'knowledge_snapshots';
+  /** 2026-12-13：只列版本历史 ⇒ 免问 */
+  public riskClass = 'read' as const;
   public description: string =
     'List all saved snapshot versions of a knowledge document. Use this to browse version history before restoring.';
   public params: ToolParam[] = [

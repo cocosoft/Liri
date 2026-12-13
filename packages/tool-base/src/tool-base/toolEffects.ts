@@ -108,7 +108,15 @@ export const TOOL_EFFECTS: Record<ToolName, ToolEffect> = {
   image_svg_generate: LOCAL,
   // Q-18（2026-10-23）：`kanban` 接线 —— 读写本地 `kanban_cards`（非幂等）
   kanban: LOCAL,
+  // 2026-12-13：知识库 7 件恢复接线（`be299590d` 误摘）—— 检索/版本浏览只读，其余写本地
+  knowledge_delete: LOCAL,
+  knowledge_export: LOCAL,
+  knowledge_import: LOCAL,
+  knowledge_restore: LOCAL,
   knowledge_save: LOCAL,
+  knowledge_search: NONE,
+  knowledge_snapshots: NONE,
+  knowledge_write: LOCAL,
   list_peers: NONE,
   lsp: LOCAL,
   // Q-18（2026-10-23）：`mcp_auth` 接线 —— OAuth 授权/撤销（对外部系统可见影响）

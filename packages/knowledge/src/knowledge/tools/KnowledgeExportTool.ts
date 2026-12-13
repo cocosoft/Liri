@@ -46,6 +46,28 @@ const logger = getLogger('knowledge:tools:knowledgeExportTool');
 
 export class KnowledgeExportTool implements Tool {
   public name: string = 'knowledge_export';
+  /** 2026-12-13：把知识库导出到磁盘 ⇒ 写产物，仍询问 */
+  public riskClass = 'write' as const;
+  /** U-03（2026-12-13）：出参结构 —— `data` = `{ exported, targetDir, format }` */
+  public outputJsonSchema: Record<string, unknown> = {
+    type: 'object',
+    properties: {
+      data: {
+        type: 'object',
+        properties: {
+          exported: { type: 'number', description: '导出篇数' },
+          targetDir: { type: 'string', description: '实际写入目录' },
+          format: {
+            type: 'string',
+            description: '导出格式（markdown / json）',
+          },
+        },
+        required: ['exported', 'targetDir', 'format'],
+      },
+      error: { type: 'string', description: '失败原因（成功时为空）' },
+    },
+    required: ['data'],
+  };
   public description: string =
     'Export all knowledge base documents to a directory. Supports Markdown (with frontmatter metadata) and JSON (structured array) formats.';
   public params: ToolParam[] = [

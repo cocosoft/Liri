@@ -1,7 +1,7 @@
 # 工具治理矩阵（自动生成）
 
 > 由 `bun run gen:tool-governance` 生成，**请勿手改**。规范见 `.trae/specs/tool-security-governance-plan.md`。
-> 实测工具 **99** 个 · pass 99 · accepted-gap 0 · gap 0
+> 实测工具 **106** 个 · pass 106 · accepted-gap 0 · gap 0
 
 ## shell（5）
 
@@ -31,7 +31,7 @@
 | `mail:send` | external | none | external / external / declared:module | no | — | — | — | pass |
 | `office:workflow` | external | none | external / external / declared:module | no | — | — | — | pass |
 
-## write（49）
+## write（54）
 
 | 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -47,7 +47,12 @@
 | `image_generate` | local | none | — / write / derived:effects | no | — | — | — | pass |
 | `image_svg_generate` | local | none | — / write / derived:effects | no | — | — | — | pass |
 | `kanban` | local | none | — / write / derived:effects | no | — | — | — | pass |
+| `knowledge_delete` | local | none | write / write / declared:static | no | — | — | yes | pass |
+| `knowledge_export` | local | none | write / write / declared:static | yes | — | — | yes | pass |
+| `knowledge_import` | local | none | write / write / declared:static | no | — | — | yes | pass |
+| `knowledge_restore` | local | none | write / write / declared:static | no | — | — | yes | pass |
 | `knowledge_save` | local | none | write / write / declared:static | no | — | — | yes | pass |
+| `knowledge_write` | local | none | write / write / declared:static | no | — | — | yes | pass |
 | `lsp` | local | none | write / write / declared:static | no | 10000 | — | yes | pass |
 | `monitor` | local | none | — / write / derived:effects | no | — | — | — | pass |
 | `music` | local | none | — / write / derived:effects | no | — | — | — | pass |
@@ -85,7 +90,7 @@
 | `office:doc-pipeline` | local | none | write / write / declared:module | no | — | — | — | pass |
 | `workflow:run-template` | local | none | write / write / declared:dynamic | no | — | — | — | pass |
 
-## read（31）
+## read（33）
 
 | 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -100,6 +105,8 @@
 | `http_probe` | none | none | read / read / declared:dynamic | yes | — | — | — | pass |
 | `image_analysis` | none | none | — / read / derived:effects | yes | — | — | — | pass |
 | `image_display` | none | none | — / read / derived:effects | yes | — | — | — | pass |
+| `knowledge_search` | none | none | read / read / declared:static | yes | — | — | yes | pass |
+| `knowledge_snapshots` | none | none | read / read / declared:static | yes | — | — | yes | pass |
 | `list_peers` | none | none | — / read / derived:effects | yes | 100000 | — | — | pass |
 | `mcp_resource` | none | none | — / read / derived:effects | yes | 100000 | — | — | pass |
 | `pdf` | local | none | read / read / declared:dynamic | yes | — | — | — | pass |

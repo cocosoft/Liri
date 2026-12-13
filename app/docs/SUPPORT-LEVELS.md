@@ -29,7 +29,7 @@
 | 面 | 总数 | core | community |
 |---|---:|---:|---:|
 | 消息通道 | 27 | 26 | 0 |
-| 内建工具 | 73 | 54 | 19 |
+| 内建工具 | 80 | 54 | 26 |
 
 ## 消息通道
 
@@ -99,7 +99,14 @@
 | `image_generate` | community | —（无专属测试） | write · pass |
 | `image_svg_generate` | community | —（无专属测试） | write · pass |
 | `kanban` | core | `app/tests/tools/kanbanTool.test.ts`（测试文件名） | write · pass |
+| `knowledge_delete` | community | —（无专属测试） | write · pass |
+| `knowledge_export` | community | —（无专属测试） | write · pass |
+| `knowledge_import` | community | —（无专属测试） | write · pass |
+| `knowledge_restore` | community | —（无专属测试） | write · pass |
 | `knowledge_save` | core | `app/tests/tools/knowledgeSaveTool.test.ts`（测试文件名） | write · pass |
+| `knowledge_search` | community | —（无专属测试） | read · pass |
+| `knowledge_snapshots` | community | —（无专属测试） | read · pass |
+| `knowledge_write` | community | —（无专属测试） | write · pass |
 | `list_peers` | community | —（无专属测试） | read · pass |
 | `lsp` | core | `app/tests/tools/lspEnvHint.test.ts`（测试文件名） | write · pass |
 | `mcp_auth` | core | `app/tests/tools/mcpAuthTool.test.ts`（测试文件名） | external · pass |

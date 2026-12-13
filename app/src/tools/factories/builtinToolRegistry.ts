@@ -52,6 +52,20 @@ import {
   AgentsListTool,
   KnowledgeSaveTool,
 } from '@openliri/tool-agent';
+// 2026-12-13：知识库 7 件恢复接线 —— `be299590d`（死代码清零）以"静态零引用"摘掉了注册，
+// 但 `RUNTIME_TOOL_CATEGORIES` / `CAPABILITY_PACKS.knowledge` / agent 工具策略白名单仍引用它们
+// （CD07：工具注册域禁止以静态零引用为删除依据）。`knowledgeRouter` 为同步单例，
+// 构造期只持引用、不做 IO（`getKnowledgeRouter()` 是 async 且会 ensureIndex，不可用于 thunk）。
+import {
+  createKnowledgeDeleteTool,
+  createKnowledgeExportTool,
+  createKnowledgeImportTool,
+  createKnowledgeRestoreTool,
+  createKnowledgeSearchTool,
+  createKnowledgeSnapshotsTool,
+  createKnowledgeWriteTool,
+  knowledgeRouter,
+} from '@openliri/knowledge';
 // ── 交互 / 会话 / 桌面 ──
 // E 档（2026-11-22）：会话与协作域已下沉 `@openliri/tool-session`
 import {
@@ -180,6 +194,14 @@ export const BUILTIN_TOOL_FACTORIES = {
   createAgentTool: () => new AgentTool(),
   createAgentsListTool: () => new AgentsListTool(),
   createKnowledgeSaveTool: () => new KnowledgeSaveTool(),
+  // 2026-12-13：知识库 7 件（恢复 `be299590d` 误摘的接线；风险声明在各工具类内）
+  createKnowledgeSearchTool: () => createKnowledgeSearchTool(knowledgeRouter),
+  createKnowledgeWriteTool: () => createKnowledgeWriteTool(),
+  createKnowledgeDeleteTool: () => createKnowledgeDeleteTool(),
+  createKnowledgeImportTool: () => createKnowledgeImportTool(),
+  createKnowledgeExportTool: () => createKnowledgeExportTool(),
+  createKnowledgeSnapshotsTool: () => createKnowledgeSnapshotsTool(),
+  createKnowledgeRestoreTool: () => createKnowledgeRestoreTool(),
   // ── 交互 / 会话 / 桌面 ──
   createAskUserQuestionTool: () => new AskUserQuestionTool(),
   createBriefTool: () => new BriefTool(),

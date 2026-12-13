@@ -304,6 +304,21 @@ export function createPdfExtractTool(): Tool {
     ],
     isEnabled: () => true,
     isReadOnly: () => true,
+    /**
+     * 2026-12-13（方案C，真机复核）：风险必须**在实例上**声明。
+     *
+     * 治理表（`MEDIA_TOOL_GOVERNANCE`）只喂可见性报表；权限闸门走
+     * `deriveToolRiskClass(instance)`，实例未声明时落 `undeclared` ⇒ 只读工具
+     * 每次调用都被 Inbox 审批（真机实证：`HTTP execute` 直接返回"需要用户批准"）。
+     *
+     * - `allowCloudUpload=true` ⇒ `external`（页面图外传，需人工确认，第二道闸）
+     * - 其余（含 `mode=vision` 但未开开关）⇒ `read`
+     *
+     * 后者刻意保持 `read`：没有开关的 vision **注定被本工具拒绝**，
+     * 若先发审批卡就成了「批了也跑不了」（INV-EC-A2）。
+     */
+    riskClassFor: (input) =>
+      input.allowCloudUpload === true ? 'external' : 'read',
     isDestructive: () => false,
     isConcurrencySafe: () => true,
     /** U-03（2026-10-20）：模型可见出参结构（逐页 blocks/tables 或图片） */

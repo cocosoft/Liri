@@ -314,8 +314,9 @@ export const ARCHIVED_MISC_TOOLS: ReadonlySet<string> = new Set([]);
  * 未登记告警去重集（运行期兜底）。
  *
  * 为什么需要：**测试只能枚举"内置面"（`TOOL_NAMES`）**，而 `office:*` / `calendar:*` /
- * `knowledge_*` / `workflow:*` 等由**模块在运行期注册** ⇒ 测试看不见它们，漏登记**不会被 CI 发现**
+ * `mail:*` / `workflow:*` 等由**模块在运行期注册** ⇒ 测试看不见它们，漏登记**不会被 CI 发现**
  * （历史三次现场：`sessions_yield`、`office:doc-pipeline`、`workflow:run-template`）。
+ * 注：`knowledge_*` 已于 2026-12-13 **恢复为内置注册**（见 `TOOL_CATEGORY_ENTRIES`），不再属此列。
  * 故在裁剪点对"落 `misc` 且非归档"的工具**首次出现即 WARN**，让该缺陷当场可观测。
  */
 const warnedUnregisteredTools = new Set<string>();

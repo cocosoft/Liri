@@ -35,7 +35,11 @@ export {
   readFile,
   addLineNumbers,
   resolvePdfPageRange,
+  // 2026-12-13（方案 §8 第 7 步）：`file_read` 的通道纠偏（图片 / 无文本层格式 / 空转换）
+  resolveFileReadChannelHint,
+  emptyConversionHint,
   MAX_PDF_PAGES_PER_READ,
+  type FileReadChannel,
   type FileReadInput,
   type FileReadResult,
 } from './FileReadTool/FileReadTool';

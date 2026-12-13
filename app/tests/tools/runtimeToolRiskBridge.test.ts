@@ -22,8 +22,11 @@ import { createPdfExtractTool } from '@openliri/tool-media';
 import { globalToolManager } from '../../src/tools/core/ToolManager';
 import { MediaModule } from '../../src/tools/media/MediaModule';
 import {
+  CALENDAR_TOOL_GOVERNANCE,
+  MAIL_TOOL_GOVERNANCE,
   MEDIA_TOOL_GOVERNANCE,
   MEDIA_TOOL_NAMES,
+  OFFICE_TOOL_GOVERNANCE,
 } from '../../src/tools/moduleToolGovernance';
 import {
   registerRuntimeToolMeta,
@@ -131,6 +134,58 @@ describe('media 族：治理表逐项可达（15 项）', () => {
       expect(resolveRiskClass({ name: gov.name }, {})).toBe(expected);
     });
   }
+});
+
+describe('calendar / mail / office 族：治理表逐项可达', () => {
+  const EXPECTED: Record<'read' | 'write' | 'external', RiskClass> = {
+    read: RiskClass.READ,
+    write: RiskClass.WRITE_LOCAL,
+    external: RiskClass.EXTERNAL,
+  };
+  const tables = [
+    ...CALENDAR_TOOL_GOVERNANCE,
+    ...MAIL_TOOL_GOVERNANCE,
+    ...OFFICE_TOOL_GOVERNANCE,
+  ];
+
+  // 本用例**只读治理表**、不实例化模块：`CalendarModule` / `MailModule` 的接线由
+  // `moduleToolLedger.test.ts` 校验；`DocModule.onReady()` 会连 MCP，禁止在用例内拉起。
+  for (const gov of tables) {
+    it(`${gov.name} ⇒ ${gov.riskClass}`, () => {
+      const dispose = registerRuntimeToolMeta(gov.name, {
+        category: gov.category ?? 'doc',
+        pack: gov.pack ?? gov.module,
+        riskClass: gov.riskClass,
+        readOnly: gov.readOnly,
+        destructive: gov.destructive,
+      });
+      expect(resolveRiskClass({ name: gov.name }, {})).toBe(
+        EXPECTED[gov.riskClass]
+      );
+      dispose();
+    });
+  }
+
+  it('calendar:list 只读免问；calendar:delete 破坏性；mail:send 外发档', () => {
+    const disposers = tables.map((gov) =>
+      registerRuntimeToolMeta(gov.name, {
+        category: gov.category ?? 'doc',
+        pack: gov.pack ?? gov.module,
+        riskClass: gov.riskClass,
+        readOnly: gov.readOnly,
+        destructive: gov.destructive,
+      })
+    );
+    expect(resolveRiskClass({ name: 'calendar:list' }, {})).toBe(
+      RiskClass.READ
+    );
+    expect(resolveRiskClass({ name: 'mail:send' }, {})).toBe(
+      RiskClass.EXTERNAL
+    );
+    expect(isRuntimeRiskDestructive('calendar:delete')).toBe(true);
+    expect(isRuntimeRiskDestructive('calendar:add')).toBe(false);
+    for (const dispose of disposers) dispose();
+  });
 });
 
 describe('破坏性工具：删除类必须始终询问', () => {

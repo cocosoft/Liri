@@ -48,8 +48,12 @@ import {
   getToolCategory,
 } from '../src/tools/toolCategories';
 // 2026-11-28（11-26 盘点 §7.5）：模块工具（media_*）的治理声明，静态驱动追加矩阵行
+// 2026-12-13：补入 calendar / mail / office 三族，运行期注册面（真机 80）全部有声明行
 import {
+  CALENDAR_TOOL_GOVERNANCE,
+  MAIL_TOOL_GOVERNANCE,
   MEDIA_TOOL_GOVERNANCE,
+  OFFICE_TOOL_GOVERNANCE,
   type ModuleToolGovernance,
 } from '../src/tools/moduleToolGovernance';
 import { WORKFLOW_TEMPLATE_TOOL_GOVERNANCE } from '../src/workspace/workflowTemplateToolGovernance';
@@ -295,6 +299,9 @@ function buildRows(exceptions: ExceptionsFile): {
       ...rows,
       ...buildModuleRows([
         ...MEDIA_TOOL_GOVERNANCE,
+        ...CALENDAR_TOOL_GOVERNANCE,
+        ...MAIL_TOOL_GOVERNANCE,
+        ...OFFICE_TOOL_GOVERNANCE,
         WORKFLOW_TEMPLATE_TOOL_GOVERNANCE,
         ...LOCAL_QUERY_TOOL_GOVERNANCE,
       ]),
@@ -448,7 +455,11 @@ function buildRiskClassesTs(rows: ToolRow[]): string {
     '',
     '/** 显式风险声明（仅收录有显式声明的运行期工具） */',
     'export const TOOL_RISK_CLASSES: Readonly<Record<string, ToolRiskClass>> = {',
-    ...declared.map((r) => `  ${r.name}: '${r.risk.declared}',`),
+    // 2026-12-13：命名空间名（`calendar:add`）作裸键是语法错误 ⇒ 只给**非标识符**加引号
+    ...declared.map(
+      (r) =>
+        `  ${/^[A-Za-z_$][\w$]*$/.test(r.name) ? r.name : `'${r.name}'`}: '${r.risk.declared}',`
+    ),
     '};',
     '',
     '/** 按操作分档的工具（`riskClassFor`）：设置页显示「按操作」而非整工具最坏档 */',

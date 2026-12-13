@@ -6,7 +6,12 @@
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { resolveOutputDir } from '@openliri/infra/environment';
 import { feature } from '@openliri/kernel';
-import { globalToolManager, getToolRegistry } from '@modules/tools';
+import {
+  globalToolManager,
+  getToolRegistry,
+  OFFICE_TOOL_GOVERNANCE,
+  registerRuntimeToolMeta,
+} from '@modules/tools';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { join } from 'path';
 import { readdirSync, statSync } from 'fs';
@@ -94,6 +99,8 @@ export class DocModule {
   private officeCLIVersion?: string;
   /** D-9：已同步的 MCP 工具数（syncMCPServerTools 时更新，getCapabilities 只读此缓存） */
   private toolCount = 0;
+  /** 运行期元数据登记的撤销函数（与工具注册同生命周期） */
+  private metaDisposers: Array<() => void> = [];
 
   /** 核心组件 */
   readonly executionGuardian = new ExecutionGuardian();
@@ -201,6 +208,8 @@ export class DocModule {
     logger.info('DocModule 销毁中...');
     this.stopHealthCheck();
     this.requestQueue.flush();
+    for (const dispose of this.metaDisposers) dispose();
+    this.metaDisposers = [];
     // N-6：注销编排器工作流工具，避免模块重启后重复注册
     try {
       globalToolManager.unregisterTool('office:workflow');
@@ -277,6 +286,20 @@ export class DocModule {
     globalToolManager.registerTool(this.createWorkflowTool());
     // P1-3（2026-09-26）：doc_pipeline 的生产调用方（此前全链无生产者）
     globalToolManager.registerTool(this.createPipelineTool());
+
+    // 2026-12-13：声明与审批同源 —— `office:workflow` 会跨模块外发（external），
+    // `office:doc-pipeline` 只产本地文件（write）；经运行期声明供权限层解析。
+    for (const gov of OFFICE_TOOL_GOVERNANCE) {
+      this.metaDisposers.push(
+        registerRuntimeToolMeta(gov.name, {
+          category: gov.category ?? 'doc',
+          pack: gov.pack ?? 'office',
+          riskClass: gov.riskClass,
+          readOnly: gov.readOnly,
+          destructive: gov.destructive,
+        })
+      );
+    }
     logger.info('编排器已激活 — office:workflow 工具已注册', {
       workflows: DocOrchestrator.getAvailableWorkflows(),
     });

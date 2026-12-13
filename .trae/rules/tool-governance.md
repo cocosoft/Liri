@@ -126,7 +126,7 @@ description: 工具 / 命令治理规则（审批-权限关系、三轴分档、
 | 门禁 | 断言 | 覆盖边界（如实） |
 |---|---|---|
 | `lint:tool-governance` | 治理矩阵逐字节 + `tool.execute(` 直调台账登记 | 只实例化内建工厂（71） |
-| `lint:tool-risk` | 声明 read 但 `isReadOnly()===false` ⇒ 红；`undeclared` 棘轮；**运行期治理表逐项解析可达**（经 `runtimeToolMeta` → 权限层） | 内建工厂 73 + 模块治理表 16（`LOCAL_QUERY_TOOL_GOVERNANCE` 为短路工具，不在扫描面） |
+| `lint:tool-risk` | 声明 read 但 `isReadOnly()===false` ⇒ 红；`undeclared` 棘轮；**运行期治理表逐项解析可达**（经 `runtimeToolMeta` → 权限层） | 内建工厂 73 + 模块治理表 23（media 15 / calendar 4 / mail 1 / office 2 / workflow 1；`LOCAL_QUERY_TOOL_GOVERNANCE` 为短路工具，不在扫描面） |
 | `lint:tool-schema` | 新工具必须声明能力/风险（存量 WARN 棘轮） | 同上 |
 | `lint:tool-enum-coverage` | 参数 enum 取值 ⊂ 同文件分支（棘轮） | 扫描面同 `lint:tool-schema` |
 | `lint:tool-interception-reasons` | 拦截 reason 码双向对账 | shell 域：bash `commandGateRegistry` + powershell `powerShellGateRegistry` 各自对账（含"源码不得裸写拦截码"） |

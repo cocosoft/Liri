@@ -5,7 +5,11 @@
 
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { feature } from '@openliri/kernel';
-import { globalToolManager } from '@modules/tools';
+import {
+  globalToolManager,
+  MAIL_TOOL_GOVERNANCE,
+  registerRuntimeToolMeta,
+} from '@modules/tools';
 
 import { MailModuleStatus as Status } from '@openliri/office/mail/types';
 import type { MailModuleStatus } from '@openliri/office/mail/types';
@@ -19,6 +23,8 @@ let mailModuleInstance: MailModule | null = null;
 export class MailModule {
   private status: MailModuleStatus = Status.UNINITIALIZED;
   private emailTool: any = null;
+  /** 运行期元数据登记的撤销函数（与工具注册同生命周期） */
+  private metaDisposers: Array<() => void> = [];
 
   /**
    * 获取模块单例
@@ -48,6 +54,19 @@ export class MailModule {
       // 注册邮件工具到全局 ToolManager
       globalToolManager.registerTool(createMailSendTool());
 
+      // 2026-12-13：SMTP 外发 ⇒ `external`（仍进 Inbox），经运行期声明供权限层解析。
+      for (const gov of MAIL_TOOL_GOVERNANCE) {
+        this.metaDisposers.push(
+          registerRuntimeToolMeta(gov.name, {
+            category: gov.category ?? 'mail',
+            pack: gov.pack ?? 'mail',
+            riskClass: gov.riskClass,
+            readOnly: gov.readOnly,
+            destructive: gov.destructive,
+          })
+        );
+      }
+
       this.status = Status.READY;
       logger.info('MailModule 就绪 — 邮件工具已注册', {
         accounts: this.emailTool.getAccounts().length,
@@ -60,6 +79,8 @@ export class MailModule {
 
   async onDestroy(): Promise<void> {
     logger.info('MailModule 销毁中...');
+    for (const dispose of this.metaDisposers) dispose();
+    this.metaDisposers = [];
     // N-6：注销已注册工具，避免模块重启后工具重复注册
     try {
       globalToolManager.unregisterTool('mail:send');

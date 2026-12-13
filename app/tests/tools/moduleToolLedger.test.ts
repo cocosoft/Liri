@@ -20,8 +20,14 @@ import { MailModule } from '../../src/modules/mail/MailModule';
 import { globalToolManager } from '../../src/tools/core/ToolManager';
 import { MediaModule } from '../../src/tools/media/MediaModule';
 import {
+  CALENDAR_TOOL_GOVERNANCE,
+  CALENDAR_TOOL_NAMES,
+  MAIL_TOOL_GOVERNANCE,
+  MAIL_TOOL_NAMES,
   MEDIA_TOOL_GOVERNANCE,
   MEDIA_TOOL_NAMES,
+  OFFICE_TOOL_GOVERNANCE,
+  OFFICE_TOOL_NAMES,
 } from '../../src/tools/moduleToolGovernance';
 import { getRuntimeToolMeta } from '../../src/tools/runtimeToolMeta';
 
@@ -30,15 +36,11 @@ const MODULE_TOOL_LEDGER = {
   // 2026-11-28（§7.5）：media 名字改由治理声明单源派生（`moduleToolGovernance`），
   // 台账与声明不再各存一份；下面的用例同时校验"声明 == 运行期注册"。
   media: MEDIA_TOOL_NAMES,
-  calendar: [
-    'calendar:add',
-    'calendar:delete',
-    'calendar:list',
-    'calendar:update',
-  ],
-  mail: ['mail:send'],
+  // 2026-12-13：三族同样改由治理声明单源派生（声明 == 运行期注册）
+  calendar: CALENDAR_TOOL_NAMES,
+  mail: MAIL_TOOL_NAMES,
   /** 仅文档登记：`DocModule` 在测试中不实例化（会连 MCP officecli） */
-  doc: ['office:workflow', 'office:doc-pipeline'],
+  doc: OFFICE_TOOL_NAMES,
 } as const;
 
 /**
@@ -95,16 +97,49 @@ describe('模块工具注册台账（U-03）', () => {
     }
   });
 
-  it('calendar 模块注册面与台账逐一相等', async () => {
-    expect(await collectRegistered(new CalendarModule())).toEqual(
+  it('calendar 模块注册面与台账逐一相等，运行期元数据随注册/销毁成对', async () => {
+    const module = new CalendarModule();
+    expect(await collectRegistered(module)).toEqual(
       [...MODULE_TOOL_LEDGER.calendar].sort()
     );
+    // 2026-12-13：`calendar:list` 免问的依据就在这条登记里（缺登记 ⇒ 落 undeclared）
+    for (const gov of CALENDAR_TOOL_GOVERNANCE) {
+      expect(getRuntimeToolMeta(gov.name)?.riskClass).toBe(gov.riskClass);
+    }
+    await module.onDestroy();
+    for (const gov of CALENDAR_TOOL_GOVERNANCE) {
+      expect(getRuntimeToolMeta(gov.name)).toBeUndefined();
+    }
   });
 
-  it('mail 模块注册面与台账逐一相等', async () => {
-    expect(await collectRegistered(new MailModule())).toEqual(
+  it('mail 模块注册面与台账逐一相等，运行期元数据随注册/销毁成对', async () => {
+    const module = new MailModule();
+    expect(await collectRegistered(module)).toEqual(
       [...MODULE_TOOL_LEDGER.mail].sort()
     );
+    for (const gov of MAIL_TOOL_GOVERNANCE) {
+      expect(getRuntimeToolMeta(gov.name)?.riskClass).toBe(gov.riskClass);
+    }
+    await module.onDestroy();
+    for (const gov of MAIL_TOOL_GOVERNANCE) {
+      expect(getRuntimeToolMeta(gov.name)).toBeUndefined();
+    }
+  });
+
+  it('四族声明齐全且风险档合法（read / write / external）', () => {
+    const all = [
+      ...MEDIA_TOOL_GOVERNANCE,
+      ...CALENDAR_TOOL_GOVERNANCE,
+      ...MAIL_TOOL_GOVERNANCE,
+      // office 仅静态声明（模块不在用例内实例化）
+      ...OFFICE_TOOL_GOVERNANCE,
+    ];
+    expect(all.length).toBe(new Set(all.map((g) => g.name)).size);
+    for (const gov of all) {
+      expect(['read', 'write', 'external']).toContain(gov.riskClass);
+      // 声明与只读自洽：read ⇔ readOnly
+      expect(gov.riskClass === 'read').toBe(gov.readOnly);
+    }
   });
 
   it('台账名字遵循命名约定（例外须显式登记）', () => {

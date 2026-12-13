@@ -29,7 +29,12 @@ import {
   loadTools,
 } from '../src/tools/utils/ToolManagerUtils';
 import { deriveToolRiskClass } from '../src/tools/toolRiskClass';
-import { MEDIA_TOOL_GOVERNANCE } from '../src/tools/moduleToolGovernance';
+import {
+  CALENDAR_TOOL_GOVERNANCE,
+  MAIL_TOOL_GOVERNANCE,
+  MEDIA_TOOL_GOVERNANCE,
+  OFFICE_TOOL_GOVERNANCE,
+} from '../src/tools/moduleToolGovernance';
 import {
   WORKFLOW_TEMPLATE_TOOL_GOVERNANCE,
 } from '../src/workspace/workflowTemplateToolGovernance';
@@ -55,6 +60,16 @@ interface Baseline {
   note?: string;
   undeclared: string[];
 }
+
+/** 治理表 `riskClass` 声明 → 权限层应解析出的档位（逐项对拍，缺项即类型错误） */
+const EXPECTED_RISK_BY_DECLARATION: Record<
+  'read' | 'write' | 'external',
+  RiskClass
+> = {
+  read: RiskClass.READ,
+  write: RiskClass.WRITE_LOCAL,
+  external: RiskClass.EXTERNAL,
+};
 
 function readBaseline(): Baseline {
   if (!existsSync(BASELINE_PATH)) return { undeclared: [] };
@@ -100,13 +115,16 @@ function auditRuntimeGovernance(): { issues: string[]; checked: number } {
 
   const tables: Array<{
     rows: readonly (typeof MEDIA_TOOL_GOVERNANCE)[number][];
-    defaultCategory: 'media' | 'assist';
+    defaultCategory: 'media' | 'assist' | 'calendar' | 'mail' | 'doc';
   }> = [
     { rows: MEDIA_TOOL_GOVERNANCE, defaultCategory: 'media' },
     {
       rows: [WORKFLOW_TEMPLATE_TOOL_GOVERNANCE],
       defaultCategory: 'assist',
     },
+    { rows: CALENDAR_TOOL_GOVERNANCE, defaultCategory: 'calendar' },
+    { rows: MAIL_TOOL_GOVERNANCE, defaultCategory: 'mail' },
+    { rows: OFFICE_TOOL_GOVERNANCE, defaultCategory: 'doc' },
   ];
 
   for (const { rows, defaultCategory } of tables) {
@@ -123,8 +141,7 @@ function auditRuntimeGovernance(): { issues: string[]; checked: number } {
       );
 
       const risk = resolveRiskClass({ name: gov.name }, {});
-      const expected =
-        gov.riskClass === 'read' ? RiskClass.READ : RiskClass.WRITE_LOCAL;
+      const expected = EXPECTED_RISK_BY_DECLARATION[gov.riskClass];
       if (risk !== expected) {
         issues.push(
           `${gov.name}: 治理表 riskClass=${gov.riskClass} ⇒ 权限层解析为 ${risk}（桥接未生效或声明不可达）`

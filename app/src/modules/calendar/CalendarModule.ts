@@ -5,7 +5,11 @@
 
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { feature } from '@openliri/kernel';
-import { globalToolManager } from '@modules/tools';
+import {
+  CALENDAR_TOOL_GOVERNANCE,
+  globalToolManager,
+  registerRuntimeToolMeta,
+} from '@modules/tools';
 
 import { CalendarModuleStatus as Status } from '@openliri/office/calendar/types';
 import type { CalendarModuleStatus } from '@openliri/office/calendar/types';
@@ -27,6 +31,8 @@ let calendarModuleInstance: CalendarModule | null = null;
 export class CalendarModule {
   private status: CalendarModuleStatus = Status.UNINITIALIZED;
   private scheduleHook: ScheduleHook | null = null;
+  /** 运行期元数据登记的撤销函数（与工具注册同生命周期） */
+  private metaDisposers: Array<() => void> = [];
 
   /**
    * 获取模块单例
@@ -60,6 +66,20 @@ export class CalendarModule {
       globalToolManager.registerTool(createCalendarUpdateTool());
       globalToolManager.registerTool(createCalendarDeleteTool());
 
+      // 2026-12-13：声明与审批同源 —— 治理表登记进运行期元数据，
+      // 经 `runtimeToolRiskBridge` 供权限层解析（`calendar:list` 免问 / 写类询问 / 删除类始终询问）。
+      for (const gov of CALENDAR_TOOL_GOVERNANCE) {
+        this.metaDisposers.push(
+          registerRuntimeToolMeta(gov.name, {
+            category: gov.category ?? 'calendar',
+            pack: gov.pack ?? 'calendar',
+            riskClass: gov.riskClass,
+            readOnly: gov.readOnly,
+            destructive: gov.destructive,
+          })
+        );
+      }
+
       // 初始化 ScheduleHook（事件总线 + Cron 提醒 + AI 索引）
       this.scheduleHook = new ScheduleHook(
         new CronJobStore(resolveTenantDbPath())
@@ -78,6 +98,8 @@ export class CalendarModule {
 
   async onDestroy(): Promise<void> {
     logger.info('CalendarModule 销毁中...');
+    for (const dispose of this.metaDisposers) dispose();
+    this.metaDisposers = [];
     // N-6：注销已注册工具，避免模块重启后工具重复注册
     for (const toolName of [
       'calendar:add',

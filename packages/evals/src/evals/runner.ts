@@ -59,6 +59,14 @@ interface StreamOutcome {
   completionTokens?: number;
   /** 本次发生的工具调用序列（L2 断言用；从持久化消息读取） */
   toolCalls: ToolCallRecord[];
+  /**
+   * 后端 SSE 终止帧的 `finish_reason`（结构化字段，非文案）。
+   *
+   * 用途：`'error'` 表示**供应商/网络层失败**（如 `DNS 解析失败`），此时流正常结束、不抛异常，
+   * 若只看断言就会把它记成"模型答错"⇒ 基建噪声进基线（2026-12-14 实测：全量 51 题里有 7 条
+   * fix 题因此被判 0%）。`runAttempt` 据此把它归为 `failureKind='infra'`，交给 `--retry-on-infra`。
+   */
+  finishReason?: string;
 }
 
 /**
@@ -150,6 +158,7 @@ export async function streamChat(
   let text = '';
   let promptTokens: number | undefined;
   let completionTokens: number | undefined;
+  let finishReason: string | undefined;
 
   // O43 次生项加固（2026-09-13）：`[DONE]` 是 SSE 的"流已结束"契约，收到即应停止取流。
   // 此前只 `continue` 不退出 → 后端若发完终止标记却不关连接，这里会一直读到期超时，
@@ -176,10 +185,15 @@ export async function streamChat(
       } catch {
         continue;
       }
-      const delta = (
-        chunk.choices as Array<{ delta?: { content?: string } }> | undefined
-      )?.[0]?.delta;
+      const choice = (
+        chunk.choices as
+          | Array<{ delta?: { content?: string }; finish_reason?: string | null }>
+          | undefined
+      )?.[0];
+      const delta = choice?.delta;
       if (delta?.content) text += delta.content;
+      // 终止帧（`finish_reason` 非 null）⇒ 记下结构化结局；`'error'` 由 `runAttempt` 归为基建失败
+      if (choice?.finish_reason) finishReason = choice.finish_reason;
       const usage = chunk.usage as
         | { prompt_tokens?: number; completion_tokens?: number }
         | undefined;
@@ -199,7 +213,7 @@ export async function streamChat(
   }
 
   const toolCalls = await fetchToolCalls(baseUrl, sessionId);
-  return { sessionId, text, promptTokens, completionTokens, toolCalls };
+  return { sessionId, text, promptTokens, completionTokens, toolCalls, finishReason };
 }
 
 /** 带超时执行断言 */
@@ -364,6 +378,13 @@ async function runAttempt(
     completionTokens = outcome.completionTokens;
     finalText = outcome.text;
     toolCalls = outcome.toolCalls;
+    // 供应商 / 网络层失败（DNS 解析失败、上游 5xx …）后端会**正常结束流**并在终止帧给
+    // `finish_reason='error'` ⇒ 必须按基建失败处理，否则会被断言记成"模型答错"进基线。
+    if (outcome.finishReason === 'error') {
+      throw new Error(
+        `模型调用失败（finish_reason=error）：${outcome.text.trim().slice(0, 200)}`
+      );
+    }
     assertion = await runAssert(
       task,
       {

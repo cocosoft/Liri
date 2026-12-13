@@ -277,9 +277,20 @@ function readEngines(format: DocFormat): DocEngines {
       });
     }
   }
+  let localOcr = false;
+  try {
+    localOcr = isLocalOcrAvailable();
+  } catch (err) {
+    // 同上：`engines` 是诊断字段。媒体侧车开关要求**入口最早期**注入变体层
+    // （`initVariantFlags`），任何未走标准入口的调用方（脚本 / 单测夹具 / 未来的嵌入场景）
+    // 都会在这里抛错 —— 不能让它把整次概览打成失败。
+    logger.warn('doc_inspect · 本机 OCR 通道探测失败，按不可用处理', {
+      error: String(err),
+    });
+  }
   return {
     textLayer: TEXT_LAYER_FORMATS.has(format),
-    localOcr: isLocalOcrAvailable(),
+    localOcr,
     vision,
   };
 }

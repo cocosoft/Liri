@@ -48,6 +48,21 @@ const logger = getLogger('knowledge:tools:knowledgeDeleteTool');
 
 export class KnowledgeDeleteTool implements Tool {
   public name: string = 'knowledge_delete';
+  /** 2026-12-13：删除类 ⇒ write + `isDestructive()`（后者已存在，权限层据此始终询问） */
+  public riskClass = 'write' as const;
+  /** U-03（2026-12-13）：出参结构 —— 删除成功为 `{title,filePath}`，多候选时为候选数组 */
+  public outputJsonSchema: Record<string, unknown> = {
+    type: 'object',
+    properties: {
+      data: {
+        type: ['object', 'array'],
+        description:
+          '删除结果 { title, filePath }；标题命中多篇时为候选数组（需带 docPath 重调）',
+      },
+      error: { type: 'string', description: '失败原因（成功时为空）' },
+    },
+    required: ['data'],
+  };
   public description: string =
     'Delete a knowledge base document by title or path. If multiple documents match the title, a candidate list is returned — pick the exact one and call again with the specific docPath. Requires explicit confirmation.';
   public params: ToolParam[] = [

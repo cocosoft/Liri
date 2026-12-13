@@ -155,6 +155,24 @@ const NEW_TOOL_REGISTRY: Readonly<Record<string, string>> = {
   // 也不宜经 MCP 转手（需与 bash/code_run 共用审批与平台沙箱）。
   skill_run:
     '可执行技能包在平台沙箱内执行入口脚本；输入是本地 skills-executable 目录，不引入新数据源，不挂 VFS、不经 MCP',
+  // 2026-12-13：知识库 7 件**恢复接线**（`be299590d` 2026-09-30「死代码清零」误摘注册，
+  // 早于本基线冻结日 2026-10-13 ⇒ 门禁按「基线后新增」处理，须逐条登记理由）。
+  // 它们不是新数据源：读写对象是既有 knowledge 索引 / 文档目录（`knowledge_save` 同源），
+  // 无对应 VFS scheme，也不宜经 MCP 转手。
+  knowledge_search:
+    '知识库检索（既有 knowledge 索引）；恢复接线，不引入新数据源；不挂 VFS、不经 MCP',
+  knowledge_write:
+    '知识库写入（既有 knowledge 文档目录）；恢复接线，不引入新数据源；不挂 VFS、不经 MCP',
+  knowledge_delete:
+    '知识库删除（既有 knowledge 文档目录）；恢复接线，不引入新数据源；不挂 VFS、不经 MCP',
+  knowledge_import:
+    '知识库导入（既有文档目录 / JSON 导出文件）；恢复接线，不引入新数据源；不挂 VFS、不经 MCP',
+  knowledge_export:
+    '知识库导出（写出到本地目录）；恢复接线，不引入新数据源；不挂 VFS、不经 MCP',
+  knowledge_restore:
+    '知识库版本恢复（既有快照历史）；恢复接线，不引入新数据源；不挂 VFS、不经 MCP',
+  knowledge_snapshots:
+    '知识库版本浏览（既有快照历史，只读）；恢复接线，不引入新数据源；不挂 VFS、不经 MCP',
 };
 
 /** 判据（纯函数，供真实门禁与**负向自证**共用）：返回"非基线且未登记理由"的新工具名 */

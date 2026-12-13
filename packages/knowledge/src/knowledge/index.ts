@@ -33,7 +33,12 @@
  *   - AutoRagService 分级检索
  */
 
-export { KnowledgeRouter, getKnowledgeRouter } from './KnowledgeRouter';
+export {
+  KnowledgeRouter,
+  getKnowledgeRouter,
+  // 2026-12-13：同步单例（`getKnowledgeRouter()` 为 async 且会 ensureIndex，构造期不能用）
+  knowledgeRouter,
+} from './KnowledgeRouter';
 
 export {
   KnowledgeCompiler,

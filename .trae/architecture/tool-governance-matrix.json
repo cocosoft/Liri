@@ -3,9 +3,9 @@
   "generatedBy": "app/scripts/gen-tool-governance.ts",
   "note": "由 gen:tool-governance 生成，勿手改；矩阵是派生结论的快照，不是新的事实源。",
   "counts": {
-    "total": 99,
-    "runtime": 89,
-    "pass": 99,
+    "total": 106,
+    "runtime": 96,
+    "pass": 106,
     "acceptedGap": 0,
     "gap": 0,
     "riskUndeclared": 0
@@ -992,7 +992,217 @@
       "verdict": "pass"
     },
     {
+      "name": "knowledge_delete",
+      "pack": "knowledge",
+      "category": "knowledge",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:static"
+      },
+      "readOnly": false,
+      "destructive": true,
+      "concurrencySafe": false,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": true,
+      "getPath": false,
+      "getPathOverridden": true,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "knowledge_export",
+      "pack": "knowledge",
+      "category": "knowledge",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:static"
+      },
+      "readOnly": true,
+      "destructive": false,
+      "concurrencySafe": false,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": true,
+      "getPath": false,
+      "getPathOverridden": true,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "knowledge_import",
+      "pack": "knowledge",
+      "category": "knowledge",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:static"
+      },
+      "readOnly": false,
+      "destructive": false,
+      "concurrencySafe": false,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": true,
+      "getPath": false,
+      "getPathOverridden": true,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "knowledge_restore",
+      "pack": "knowledge",
+      "category": "knowledge",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:static"
+      },
+      "readOnly": false,
+      "destructive": true,
+      "concurrencySafe": false,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": true,
+      "getPath": false,
+      "getPathOverridden": true,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
       "name": "knowledge_save",
+      "pack": "knowledge",
+      "category": "knowledge",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:static"
+      },
+      "readOnly": false,
+      "destructive": false,
+      "concurrencySafe": false,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": true,
+      "getPath": false,
+      "getPathOverridden": true,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "knowledge_search",
+      "pack": "knowledge",
+      "category": "knowledge",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "none",
+        "idempotent": true,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "read",
+        "derived": "read",
+        "source": "declared:static"
+      },
+      "readOnly": true,
+      "destructive": false,
+      "concurrencySafe": true,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": true,
+      "getPath": false,
+      "getPathOverridden": true,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "knowledge_snapshots",
+      "pack": "knowledge",
+      "category": "knowledge",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "none",
+        "idempotent": true,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "read",
+        "derived": "read",
+        "source": "declared:static"
+      },
+      "readOnly": true,
+      "destructive": false,
+      "concurrencySafe": true,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": true,
+      "getPath": false,
+      "getPathOverridden": true,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "knowledge_write",
       "pack": "knowledge",
       "category": "knowledge",
       "runtimeRegistered": true,

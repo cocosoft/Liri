@@ -200,8 +200,16 @@ const TOOL_CATEGORY_ENTRIES = {
   list_peers: 'channel',
 
   // ── knowledge 知识库（保存/搜索/管理） ──
-  // 注：`knowledge_save` 在内置常量表；其余 `knowledge_*` 为运行期注册 ⇒ 见 RUNTIME_TOOL_CATEGORIES。
+  // 2026-12-13：7 件恢复接线后**全部为内置工具**（进 `TOOL_NAME_CONSTANTS` 与生成物），
+  // 故类别从 `RUNTIME_TOOL_CATEGORIES` 迁回本表（`MissingBuiltinToolCategory` 编译期强制）。
   knowledge_save: 'knowledge',
+  knowledge_search: 'knowledge',
+  knowledge_write: 'knowledge',
+  knowledge_delete: 'knowledge',
+  knowledge_import: 'knowledge',
+  knowledge_export: 'knowledge',
+  knowledge_restore: 'knowledge',
+  knowledge_snapshots: 'knowledge',
   // 2026-11-23：`recall_memory` 接线（只读召回；与 knowledge_save 同域）
   recall_memory: 'knowledge',
 
@@ -256,13 +264,7 @@ const RUNTIME_TOOL_CATEGORIES = {
   'calendar:update': 'calendar',
   'calendar:delete': 'calendar',
   'mail:send': 'mail',
-  knowledge_search: 'knowledge',
-  knowledge_write: 'knowledge',
-  knowledge_delete: 'knowledge',
-  knowledge_import: 'knowledge',
-  knowledge_export: 'knowledge',
-  knowledge_restore: 'knowledge',
-  knowledge_snapshots: 'knowledge',
+  // 2026-12-13：`knowledge_*` 7 件已恢复为**内置注册**，类别迁至 `TOOL_CATEGORY_ENTRIES`。
   // P0-2 续（2026-10-08）：用户工作流模板工具（运行期注册，tools 域外）。
   'workflow:run-template': 'assist',
 } as const satisfies Record<string, ToolCategory>;
@@ -877,13 +879,21 @@ export const CAPABILITY_PACKS: Readonly<
   },
   knowledge: {
     flag: 'TOOL_PACK_KNOWLEDGE',
-    // 运行期注册的 `knowledge_search|write|delete|import|export|restore|snapshots` 无法在此静态枚举
-    // （见 `RUNTIME_TOOL_CATEGORIES`）；它们不受本包门控约束（现状不变）。
-    summary:
-      '知识库保存 / 记忆召回（运行期 knowledge_* 见 RUNTIME_TOOL_CATEGORIES）',
+    // 2026-12-13：`knowledge_*` 7 件恢复内置注册 ⇒ 可在此静态枚举（此前注释称"运行期注册无法枚举"）
+    summary: '知识库保存 / 检索 / 管理 / 版本 / 迁移 / 记忆召回',
     defaultIn: ['full'],
     risk: 'write',
-    tools: ['knowledge_save', 'recall_memory'],
+    tools: [
+      'knowledge_save',
+      'knowledge_search',
+      'knowledge_write',
+      'knowledge_delete',
+      'knowledge_import',
+      'knowledge_export',
+      'knowledge_restore',
+      'knowledge_snapshots',
+      'recall_memory',
+    ],
   },
   web: {
     flag: 'TOOL_PACK_WEB',

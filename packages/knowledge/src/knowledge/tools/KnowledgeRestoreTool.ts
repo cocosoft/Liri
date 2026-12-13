@@ -24,6 +24,24 @@ const logger = getLogger('knowledge:tools:knowledgeRestoreTool');
 
 export class KnowledgeRestoreTool implements Tool {
   public name: string = 'knowledge_restore';
+  /** 2026-12-13：覆盖文档内容 ⇒ 仍询问 */
+  public riskClass = 'write' as const;
+  /** U-03（2026-12-13）：出参结构 —— `data` = `{ title, snapshot }` */
+  public outputJsonSchema: Record<string, unknown> = {
+    type: 'object',
+    properties: {
+      data: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: '被恢复的文档标题' },
+          snapshot: { type: 'string', description: '所用的快照文件名' },
+        },
+        required: ['title', 'snapshot'],
+      },
+      error: { type: 'string', description: '失败原因（成功时为空）' },
+    },
+    required: ['data'],
+  };
   public description: string =
     'Restore a knowledge document to a previous version from its snapshot history. Use knowledge_snapshots first to see available versions.';
   public params: ToolParam[] = [

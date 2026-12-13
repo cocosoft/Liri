@@ -39,7 +39,14 @@ export const TOOL_NAMES = [
   'image_generate',
   'image_svg_generate',
   'kanban',
+  'knowledge_delete',
+  'knowledge_export',
+  'knowledge_import',
+  'knowledge_restore',
   'knowledge_save',
+  'knowledge_search',
+  'knowledge_snapshots',
+  'knowledge_write',
   'list_peers',
   'lsp',
   'mcp_auth',
@@ -86,4 +93,4 @@ export const TOOL_NAMES = [
 export type ToolName = (typeof TOOL_NAMES)[number];
 
 /** 生成时的工具名总数（门禁守卫用：与真实清单不符 ⇒ 需重新生成） */
-export const TOOL_NAMES_COUNT = 73;
+export const TOOL_NAMES_COUNT = 80;

@@ -47,6 +47,20 @@ const logger = getLogger('knowledge:tools:knowledgeImportTool');
 
 export class KnowledgeImportTool implements Tool {
   public name: string = 'knowledge_import';
+  /** 2026-12-13：批量写本地知识库 ⇒ 仍询问 */
+  public riskClass = 'write' as const;
+  /** U-03（2026-12-13）：出参结构 —— `data` = `{ imported, skipped, total }` */
+  public outputJsonSchema: Record<string, unknown> = {
+    type: 'object',
+    properties: {
+      data: {
+        type: 'object',
+        description: '导入结果计数：成功导入 / 跳过（已存在或解析失败）/ 总数',
+      },
+      error: { type: 'string', description: '失败原因（成功时为空）' },
+    },
+    required: ['data'],
+  };
   public description: string =
     'Import knowledge base documents from a directory (Markdown files) or a JSON export file.';
   public params: ToolParam[] = [

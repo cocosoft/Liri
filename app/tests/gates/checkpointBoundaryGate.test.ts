@@ -26,7 +26,9 @@ describe('Checkpoint 边界 · 派生与判定', () => {
     // P1（2026-10-30）：工具族合并后 TOOL_EFFECTS 由「17 个旧名 + 4 个合并名」重排
     // ⇒ 不可逆边界由 54 条降为 50 条（合并工具的副作用声明按并集保守取 LOCAL）
     // 2026-12-08（P2）：新增 skill_run（EXTERNAL 非幂等）⇒ 50 → 51 条
-    expect(derived.length).toBe(51);
+    // 2026-12-13：知识库 7 件恢复接线（search / snapshots 为 NONE，不计入）
+    // ⇒ 5 个 LOCAL 非幂等入列：51 → 56 条
+    expect(derived.length).toBe(56);
     // 抽查三个代表：写盘（local）/ 命令执行（external）/ 只读（none，不应在列）
     expect(derived).toContain('file_write');
     expect(derived).toContain('bash');

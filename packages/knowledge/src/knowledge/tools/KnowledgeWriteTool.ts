@@ -50,6 +50,25 @@ const logger = getLogger('knowledge:tools:knowledgeWriteTool');
 
 export class KnowledgeWriteTool implements Tool {
   public name: string = 'knowledge_write';
+  /** 2026-12-13：写本地知识库 ⇒ 仍询问（非 BaseTool，必须显式声明） */
+  public riskClass = 'write' as const;
+  /** U-03（2026-12-13）：出参结构 —— 成功分支 `data` = `KnowledgeBaseWriter.writeEntry()` 结果 */
+  public outputJsonSchema: Record<string, unknown> = {
+    type: 'object',
+    properties: {
+      data: {
+        type: 'object',
+        description: '写入结果（由 KnowledgeBaseWriter.writeEntry 返回）',
+      },
+      requireApproval: {
+        type: 'boolean',
+        description: '同名文档已存在时为 true（需审批后覆盖）',
+      },
+      approvalReason: { type: 'string', description: '需要审批时的理由' },
+      error: { type: 'string', description: '失败原因（成功时为空）' },
+    },
+    required: ['data'],
+  };
   public description: string =
     'Create or update a knowledge base document. Use this to persist important information, notes, and learnings as structured knowledge documents.';
   public params: ToolParam[] = [

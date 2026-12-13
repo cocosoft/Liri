@@ -181,6 +181,14 @@ function buildBuiltinToolLoaders(
     byKey('createSkillFamilyTool'),
     // 2026-09-01：知识库保存核心工具（系统能力封装，非技能旁路）
     byKey('createKnowledgeSaveTool'),
+    // 2026-12-13：知识库 7 件恢复接线（`be299590d` 误摘；CD07 + 用户裁定）
+    byKey('createKnowledgeSearchTool'),
+    byKey('createKnowledgeWriteTool'),
+    byKey('createKnowledgeDeleteTool'),
+    byKey('createKnowledgeImportTool'),
+    byKey('createKnowledgeExportTool'),
+    byKey('createKnowledgeSnapshotsTool'),
+    byKey('createKnowledgeRestoreTool'),
     byKey('createWebFetchTool'),
     byKey('createWebSearchTool'),
     // P0（2026-12-07）：本机/开发 HTTP 探测（默认仅回环；替代被拦截的 curl）

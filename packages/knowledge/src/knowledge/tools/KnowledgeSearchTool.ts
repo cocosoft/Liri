@@ -49,6 +49,21 @@ const logger = getLogger('knowledge:tools:knowledgeSearchTool');
 
 export class KnowledgeSearchTool implements Tool {
   public name: string = 'knowledge_search';
+  /** 2026-12-13：只读检索 ⇒ 免问（非 BaseTool，无 `getRiskClass`，必须显式声明） */
+  public riskClass = 'read' as const;
+  /** U-03（2026-12-13）：恢复接线后必须声明出参结构（成功分支 `data` 为命中数组） */
+  public outputJsonSchema: Record<string, unknown> = {
+    type: 'object',
+    properties: {
+      data: {
+        type: 'array',
+        items: { type: 'object' },
+        description: '命中的知识文档（每条含文档元数据与摘句）',
+      },
+      error: { type: 'string', description: '失败原因（成功时为空）' },
+    },
+    required: ['data'],
+  };
   public description: string =
     'Search and retrieve documents from the knowledge base. Use this to find documentation, guides, API references, and wiki articles.';
   public params: ToolParam[] = [

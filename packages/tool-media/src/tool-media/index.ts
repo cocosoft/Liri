@@ -33,6 +33,7 @@ export {
   createPdfExtractTool,
   renderPagesAsText,
   resolvePdfExtractMode,
+  sparsePageFallbackError,
 } from './PdfExtractTool';
 export type { PdfExtractMode, PdfPageResult } from './PdfExtractTool';
 // 2026-12-13（方案 §8 第 5 步）：任意文档的第一跳（只读概览）

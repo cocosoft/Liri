@@ -164,6 +164,25 @@ export function applyCharBudget(
   };
 }
 
+/**
+ * 稀疏页未能取到文字时的兜底文案（INV-EC-O2：失败如实归因）。
+ *
+ * 三种情形必须说清是**哪一种**，不能一律说成「引擎不可用」：
+ *  - 云端视觉给了错误 ⇒ 原样透出；
+ *  - OCR **跑了**但这页确实没字（纯图形/空白页）⇒ 明说「未识别到文字」；
+ *  - OCR 未跑/不可用 ⇒ 提示可用 `allowCloudUpload=true`（可照抄，INV-EC-A4）。
+ */
+export function sparsePageFallbackError(input: {
+  pageNumber: number;
+  cloudError?: string;
+  ocrRanButEmpty: boolean;
+}): string {
+  if (input.cloudError !== undefined) return input.cloudError;
+  return input.ocrRanButEmpty
+    ? `第 ${input.pageNumber} 页 OCR 已执行但未识别到文字（该页可能是纯图形/空白页）`
+    : '本机 OCR 未返回文本或不可用；如需云端识别请显式传 allowCloudUpload=true';
+}
+
 function escapeTableCell(cell: string): string {
   return cell.replace(/\|/g, '\\|');
 }
@@ -550,6 +569,10 @@ export function createPdfExtractTool(): Tool {
             }
 
             let handled = false;
+            // 2026-12-13（真机验收）：OCR **执行了但没识别到文字** ≠ OCR 不可用。
+            // 页面可能是纯图形/空白页（如白皮书附录插图页，easyocr 直接跑也是 0 行）；
+            // 此前把它当成"引擎不可用"⇒ 整次 mode=ocr 归因 env_unavailable（INV-EC-O2 失真）。
+            let ocrRanButEmpty = false;
             if (!ocrUnavailable) {
               try {
                 const ocr = await l2Analyze<OcrResult>(
@@ -580,7 +603,8 @@ export function createPdfExtractTool(): Tool {
                   });
                   handled = true;
                 } else {
-                  ocrUnavailable = true;
+                  // 引擎正常返回、只是这一页没有文字 ⇒ 只影响本页归因，不判整机不可用
+                  ocrRanButEmpty = true;
                 }
               } catch (error) {
                 const envKind = envFailureKindOf(error);
@@ -637,9 +661,11 @@ export function createPdfExtractTool(): Tool {
                 `第 ${pageNumber} 页文本层稀疏，且本机 OCR 未返回文本（或不可用）；未外传云端（如需云端识别请显式传 allowCloudUpload=true）`
               );
             } else {
-              fallback.error =
-                cloudError ??
-                '本机 OCR 未返回文本或不可用；如需云端识别请显式传 allowCloudUpload=true';
+              fallback.error = sparsePageFallbackError({
+                pageNumber,
+                cloudError,
+                ocrRanButEmpty,
+              });
             }
             record(fallback);
           }

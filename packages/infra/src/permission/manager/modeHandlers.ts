@@ -54,7 +54,6 @@ import {
 import { PermissionBehavior } from '../types/PermissionRule';
 import {
   resolveRiskClass,
-  isDeclarationDestructive,
   isRuntimeRiskDestructive,
   RiskClass,
 } from '../types/RiskClass';
@@ -681,10 +680,7 @@ function resolveMatchRoots(
         risk === RiskClass.SHELL ||
         risk === RiskClass.EXTERNAL ||
         risk === RiskClass.UNDECLARED ||
-        isRuntimeRiskDestructive(toolName) ||
-        // 2026-12-13：**内建实例**自报破坏性（如 `knowledge_delete` 的 `isDestructive()`）
-        // 同属高危 —— 否则声明为 `write` 的删除类会被「无规则即放行」静默放行。
-        isDeclarationDestructive(declaration, input);
+        isRuntimeRiskDestructive(toolName);
       if (highRisk && declaration.sandboxCoversAsk?.(input) !== true) {
         return createAskDecision(
           `'${toolName}' requires approval (risk: ${risk}, isolation not self-proven)`,

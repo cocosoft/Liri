@@ -91,18 +91,6 @@ const externalUnproven = { name: 'fixture_external', riskClass: 'external' };
 const undeclaredUnproven = { name: 'fixture_undeclared' };
 const writeTool = { name: 'fixture_write', riskClass: 'write' };
 const readTool = { name: 'fixture_read', riskClass: 'read' };
-/** 2026-12-13：内建实例自报破坏性（如 `knowledge_delete`）—— 档位仍是 write */
-const destructiveWriteTool = {
-  name: 'fixture_delete',
-  riskClass: 'write',
-  isDestructive: () => true,
-};
-/** 自报非破坏性的写工具（对照：不得被误升为高危） */
-const plainWriteWithFlag = {
-  name: 'fixture_write_flag',
-  riskClass: 'write',
-  isDestructive: () => false,
-};
 
 describe('S6：default 档的风险默认档（案 A）', () => {
   test('shell + 自证隔离 ⇒ 仍按默认放行（allow）', async () => {
@@ -119,20 +107,6 @@ describe('S6：default 档的风险默认档（案 A）', () => {
   test('shell 自证为 false ⇒ ask（不因"声明了 execution"放行）', async () => {
     const decision = await decide(createIsolatedManager(), shellDeniedProof);
     expect(decision.type).toBe(PermissionDecisionType.ASK);
-  });
-
-  test('2026-12-13：实例自报 destructive（write 档）⇒ ask，不被「无规则即放行」放过', async () => {
-    const decision = await decide(
-      createIsolatedManager(),
-      destructiveWriteTool
-    );
-    expect(decision.type).toBe(PermissionDecisionType.ASK);
-    expect(decision.context?.['reasonCode']).toBe('risk_isolation_unproven');
-  });
-
-  test('2026-12-13：自报 isDestructive()=false 的写工具 ⇒ 仍按 write 放行（负向对照）', async () => {
-    const decision = await decide(createIsolatedManager(), plainWriteWithFlag);
-    expect(decision.type).toBe(PermissionDecisionType.ALLOW);
   });
 
   test('external / undeclared 未自证 ⇒ ask', async () => {

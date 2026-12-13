@@ -182,6 +182,24 @@ export async function applyToolPermissionGate(
     // （`riskClass`/`riskClassFor`/`TOOL_EFFECTS`/`sandboxLevel`），不再按工具名猜。
     // 取不到（未注册/懒加载未解包）⇒ 传 undefined，权限层回退旧启发式（行为零变更）。
     const permissionTool = deps.resolveRegisteredTool(toolCall.name);
+    // 2026-12-13（真机 session_mxllit2mf23deaa552）：审批边界与**执行 cwd 同源**。
+    //
+    // 本地会话缺省 `auto-local`（工作区内写免问），但裸会话（无 projectId / workspacePath）
+    // 解析不出工作区 ⇒ 权限层 `roots=[]` ⇒ `auto-local` 的 `no-workspace` 分支永远跳过
+    // ⇒ 连 `output/` 里的写也要逐条审批（该会话 18 张卡里 8 张正是这类）。
+    // 执行侧本来就会回落到「项目根 / 会话工作目录」（`resolveToolCwd`）——这里用同一个值兜底：
+    // 显式工作区仍优先，取不到执行 cwd 时不臆造边界（保持原 ask 行为）。
+    const declaredWorkspacePath =
+      deps.getSessionWorkspacePath(toolCall.sessionId) ?? undefined;
+    const declaredWorkspaceRoots =
+      deps.getSessionWorkspaceRoots?.(toolCall.sessionId) ?? [];
+    const approvalWorkspacePath = declaredWorkspacePath ?? params.executionCwd;
+    const approvalWorkspaceRoots =
+      declaredWorkspaceRoots.length > 0
+        ? declaredWorkspaceRoots
+        : approvalWorkspacePath
+          ? [approvalWorkspacePath]
+          : undefined;
     const permissionResult = await authorizeToolCall(pm, {
       toolName: toolCall.name,
       args,
@@ -198,13 +216,11 @@ export async function applyToolPermissionGate(
           deps.getSessionApprovalMode?.(toolCall.sessionId) ?? 'ask',
         // P1（2026-11-04）：会话级权限模式（缺省 ⇒ 权限层的进程默认档）
         permissionMode: deps.getSessionPermissionMode?.(toolCall.sessionId),
-        workspacePath:
-          deps.getSessionWorkspacePath(toolCall.sessionId) ?? undefined,
+        workspacePath: approvalWorkspacePath,
         // P1（2026-11-04，方案 §3.6）：工作区**根列表**同源注入 —— 权限层 `auto-local`
         // 的边界判定据此"任一根之内即放行"（此前只认单根 `workspacePath`，
         // 与执行前严格边界用多根的口径不一致）。取不到 ⇒ 权限层回落单根。
-        workspaceRoots:
-          deps.getSessionWorkspaceRoots?.(toolCall.sessionId) ?? undefined,
+        workspaceRoots: approvalWorkspaceRoots,
         // P2-6（2026-12-05）：实际执行 cwd（相对路径判定优先基准）
         executionCwd: params.executionCwd,
         // PR-3a（2026-10-23）：沙箱信号 —— 审批卡留证 + PR-3b 豁免判定。

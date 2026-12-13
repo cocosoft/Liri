@@ -112,6 +112,72 @@ describe('applyToolPermissionGate：权限闸门四条出口（特征化）', ()
     });
   });
 
+  // 2026-12-13（真机 session_mxllit2mf23deaa552）：裸会话（无 projectId / workspacePath）
+  // 解析不出工作区 ⇒ `auto-local` 的 `no-workspace` 分支永远跳过 ⇒ 工作区内的写也要逐条审批。
+  // 修复：审批边界与**执行 cwd 同源**（显式工作区仍优先；都没有时不臆造边界）。
+  it('① 裸会话：工作区边界回落执行 cwd（与执行同源）', async () => {
+    const authorize = stubAuthorize({ allowed: true });
+
+    await applyToolPermissionGate({
+      toolCall,
+      args,
+      executionCwd: '/repo',
+      deps: makeDeps({
+        getSessionApprovalMode: () => 'auto-local',
+        getSessionWorkspacePath: () => undefined,
+        getSessionWorkspaceRoots: () => [],
+      }),
+    });
+
+    const call = authorize.mock.calls[0]![1] as {
+      context: Record<string, unknown>;
+    };
+    expect(call.context).toMatchObject({
+      approvalMode: 'auto-local',
+      workspacePath: '/repo',
+      workspaceRoots: ['/repo'],
+      executionCwd: '/repo',
+    });
+  });
+
+  it('① 显式工作区优先于执行 cwd（不被 cwd 覆盖）', async () => {
+    const authorize = stubAuthorize({ allowed: true });
+
+    await applyToolPermissionGate({
+      toolCall,
+      args,
+      executionCwd: '/repo',
+      deps: makeDeps({ getSessionWorkspacePath: () => '/declared' }),
+    });
+
+    const call = authorize.mock.calls[0]![1] as {
+      context: Record<string, unknown>;
+    };
+    expect(call.context).toMatchObject({
+      workspacePath: '/declared',
+      workspaceRoots: ['/declared'],
+    });
+  });
+
+  it('① 无工作区且无执行 cwd ⇒ 不臆造边界（保持 ask）', async () => {
+    const authorize = stubAuthorize({ allowed: true });
+
+    await applyToolPermissionGate({
+      toolCall,
+      args,
+      deps: makeDeps({
+        getSessionWorkspacePath: () => undefined,
+        getSessionWorkspaceRoots: () => [],
+      }),
+    });
+
+    const call = authorize.mock.calls[0]![1] as {
+      context: Record<string, unknown>;
+    };
+    expect(call.context.workspacePath).toBeUndefined();
+    expect(call.context.workspaceRoots).toBeUndefined();
+  });
+
   it('② DENY ⇒ permission_denied + 结构化 denyInfo 进 metadata', async () => {
     stubAuthorize({
       allowed: false,

@@ -177,6 +177,46 @@ export async function discoverFixCommits(
   return parseFixCommitLog(String(stdout));
 }
 
+/**
+ * 读取**单个已知提交**的改动清单（`git show --name-status`）。
+ *
+ * 为什么单独需要它：`resolveFixCandidate` 解析的是**基线里写死**的提交，而
+ * `discoverFixCommits` 只扫最近 `scanLimit` 条 —— 本仓 11 条准入提交距 HEAD 已 4400+，
+ * 靠"近期窗口重找"必然失联（2026-12-14 实测：`--fix-tasks` 在材料化阶段整体崩溃）。
+ * 已知提交按 hash 直接取，与扫描窗口无关；机械筛仍由调用方复用 {@link selectFixCandidates}。
+ */
+export async function readFixCommit(
+  repoRoot: string,
+  commit: string
+): Promise<FixCommit> {
+  const { stdout } = await execFileAsync(
+    resolveGitExecutable(),
+    [
+      '-c',
+      'core.quotepath=false',
+      'show',
+      '--no-merges',
+      '--name-status',
+      '--pretty=format:===%H|%s',
+      commit,
+    ],
+    {
+      cwd: repoRoot,
+      maxBuffer: 32 * 1024 * 1024,
+      windowsHide: true,
+      encoding: 'utf-8',
+    }
+  );
+  const [parsed] = parseFixCommitLog(String(stdout));
+  if (!parsed || parsed.files.length === 0) {
+    throw new Error(
+      `提交 ${commit} 读不到改动清单（hash 不存在 / 方向不明确 / 是合并提交？）`
+    );
+  }
+  return parsed;
+}
+
+
 export interface FixScreenResult {
   candidate: FixCandidate;
   snapshotFiles: number;

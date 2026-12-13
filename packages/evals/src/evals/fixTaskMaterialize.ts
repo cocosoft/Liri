@@ -37,7 +37,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-  discoverFixCommits,
+  readFixCommit,
   screenFixCandidate,
   selectFixCandidates,
   type FixCandidate,
@@ -68,19 +68,24 @@ export const ELIGIBLE_FIX_COMMITS: readonly string[] = [
   '7035f271',
 ];
 
-/** 按短/全长 hash 在工作区里解析出候选（复用机械筛，不另写一套判据） */
+/**
+ * 按短/全长 hash 解析出候选（复用机械筛，不另写一套判据）。
+ *
+ * 已知提交**按 hash 直接取**，不在"最近 N 条历史"里重找 —— 基线里写死的提交会随仓库增长
+ * 落到扫描窗口之外（2026-12-14 实测：11 条准入提交距 HEAD 4400+，`--fix-tasks` 直接崩）。
+ * 机械筛口径不变（同时触及 `app/src/` 源码与测试），不满足仍 fail-closed。
+ */
 export async function resolveFixCandidate(
   repoRoot: string,
   commit: string
 ): Promise<FixCandidate> {
-  const all = selectFixCandidates(await discoverFixCommits(repoRoot, 1500));
-  const hit = all.find((c) => c.commit.startsWith(commit));
-  if (!hit) {
+  const [candidate] = selectFixCandidates([await readFixCommit(repoRoot, commit)]);
+  if (!candidate) {
     throw new Error(
-      `未找到匹配 "${commit}" 的修复候选（该提交需同时触及 app/src 与测试）`
+      `commit ${commit} 不满足修复题机械筛（需 fix 类 subject + 同时触及 app/src 源码与测试）`
     );
   }
-  return hit;
+  return candidate;
 }
 
 /** 任务 id（短 hash，稳定且可读） */

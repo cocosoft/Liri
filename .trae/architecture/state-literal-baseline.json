@@ -939,6 +939,7 @@
       "packages/docs/src/docs/types.ts",
       "packages/evals/src/evals/online/deriveTurnSignals.ts",
       "packages/evals/src/evals/online/types.ts",
+      "packages/evals/src/evals/runner.ts",
       "packages/evals/src/evals/sandbox.ts",
       "packages/hooks/src/hooks/executors/HttpHookExecutor.ts",
       "packages/hooks/src/hooks/managers/HookConfigManager.ts",
@@ -2444,7 +2445,6 @@
       "packages/query/src/query/QueryEngine.ts",
       "packages/query/src/query/VerifierAgent.ts",
       "packages/query/src/query/verifyProject.ts",
-      "packages/query/src/query/withRetry.ts",
       "packages/sandbox/src/sandbox/docker/DockerImageManager.ts",
       "packages/sandbox/src/sandbox/landlock/LandlockDetector.ts",
       "packages/sandbox/src/sandbox/SandboxTypes.ts",
@@ -2496,8 +2496,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "退役未接线错误面：删除 15 个 error 子模块文件，基线中对应出现点归零（CD05/CD06 独立退役提交）",
-  "generatedAt": "2026-12-12T12:35:37.505Z",
+  "reason": "packages/evals runner 用 provider SSE 终止帧 finish_reason=error 判基建失败（外部协议取值，非本地状态机）",
+  "generatedAt": "2026-12-13T23:50:47.754Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

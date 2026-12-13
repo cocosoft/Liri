@@ -264,12 +264,50 @@ export const OFFICE_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
   },
 ];
 
+/**
+ * 本地查询工具（3 个；会话侧**短路**工具，2026-12-03 起声明，2026-12-13 迁入本表）
+ *
+ * 由执行入口短路返回、**不注册进 `ToolRegistry`** ⇒ `/v1/tools` 与可见性报表看不到它们；
+ * 风险仍须登记（`registerLocalQueryToolMeta()` 启动时广播），否则属「模型可见却未治理」。
+ * 三者均只读。
+ */
+export const LOCAL_QUERY_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
+  {
+    name: 'session_lookup',
+    module: 'chat',
+    pack: 'context-engine',
+    category: 'session',
+    riskClass: 'read',
+    readOnly: true,
+    effect: READ,
+  },
+  {
+    name: 'get_tool_result',
+    module: 'chat',
+    pack: 'context-engine',
+    category: 'session',
+    riskClass: 'read',
+    readOnly: true,
+    effect: READ,
+  },
+  {
+    name: 'list_tool_calls',
+    module: 'chat',
+    pack: 'context-engine',
+    category: 'session',
+    riskClass: 'read',
+    readOnly: true,
+    effect: READ,
+  },
+];
+
 /** 全部模块工具治理声明（对账 / 矩阵遍历用） */
 export const ALL_MODULE_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
   ...MEDIA_TOOL_GOVERNANCE,
   ...CALENDAR_TOOL_GOVERNANCE,
   ...MAIL_TOOL_GOVERNANCE,
   ...OFFICE_TOOL_GOVERNANCE,
+  ...LOCAL_QUERY_TOOL_GOVERNANCE,
 ];
 
 /** 按名查模块工具治理声明（未登记 ⇒ `undefined`） */

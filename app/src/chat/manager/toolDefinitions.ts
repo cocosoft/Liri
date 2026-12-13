@@ -13,7 +13,7 @@
  */
 
 import type { ToolDefinition } from '@modules/ai';
-import type { ModuleToolGovernance } from '../../tools/moduleToolGovernance';
+import { LOCAL_QUERY_TOOL_GOVERNANCE } from '../../tools/moduleToolGovernance';
 import { registerRuntimeToolMeta } from '../../tools/runtimeToolMeta';
 
 /**
@@ -108,41 +108,12 @@ export const LIST_TOOL_CALLS_TOOL: ToolDefinition = {
 };
 
 /**
- * 本地查询工具治理声明（2026-12-03）。
+ * 本地查询工具治理声明（2026-12-03 起；2026-12-13 **迁入单一事实源**
+ * `tools/moduleToolGovernance.ts`，本文件只保留广播逻辑）。
  *
- * 这三个工具由执行入口**短路返回**，不注册进 `ToolRegistry`、也不经过权限链 ⇒
- * 此前完全不在 `/v1/tools`、治理矩阵与可见性报表内（"模型可见但未治理"）。
- * 统一在此声明其只读风险，供 `gen-tool-governance` 生成矩阵行。
+ * 迁移动机：`lint:tool-risk` 需实测解析这三条声明，若从 chat 侧导入会连带加载编排大图；
+ * 声明本身无宿主依赖，放在 `tools` 叶子模块可被门禁安全引用（CS01 单一事实源）。
  */
-export const LOCAL_QUERY_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
-  {
-    name: 'session_lookup',
-    module: 'chat',
-    pack: 'context-engine',
-    category: 'session',
-    riskClass: 'read',
-    readOnly: true,
-    effect: { idempotent: true, sideEffect: 'none' },
-  },
-  {
-    name: 'get_tool_result',
-    module: 'chat',
-    pack: 'context-engine',
-    category: 'session',
-    riskClass: 'read',
-    readOnly: true,
-    effect: { idempotent: true, sideEffect: 'none' },
-  },
-  {
-    name: 'list_tool_calls',
-    module: 'chat',
-    pack: 'context-engine',
-    category: 'session',
-    riskClass: 'read',
-    readOnly: true,
-    effect: { idempotent: true, sideEffect: 'none' },
-  },
-];
 
 /**
  * 广播本地查询工具的运行期元数据（启动时调用一次，幂等）。

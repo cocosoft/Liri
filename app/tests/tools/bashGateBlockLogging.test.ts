@@ -202,6 +202,9 @@ describe('BashTool 硬拦截分支可观测性（2026-10-25 补日志）', () =>
     }
   });
 
+  // 2026-12-13（macOS runner 超时 flake）：该用例要真实 spawn 一次 `echo`；mac arm64 runner
+  // 排队/负载高时偶发 >30s 触顶（CI 注解 30036ms，本地 1.3s / 10 用例全过）。
+  // 显式放宽本用例超时，避免用"性能抖动"误判安全回归。
   it('负向对照：正常放行命令 ⇒ 零条 security_gate_blocked（不误报）', async () => {
     const reg = new ApprovedCommandRegistry(60_000, false);
     try {
@@ -217,7 +220,7 @@ describe('BashTool 硬拦截分支可观测性（2026-10-25 补日志）', () =>
     } finally {
       reg.dispose();
     }
-  });
+  }, 120_000);
 
   // P2-2（2026-11-04）：只读探测（`if exist …`）被拦时给"改用 glob / list"的出路；
   // **不改判定** —— 仍拦截、分类与 reason 不变，只追加可读文案。

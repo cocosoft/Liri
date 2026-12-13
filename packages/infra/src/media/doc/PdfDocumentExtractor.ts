@@ -37,6 +37,7 @@
  *   不返回空页数组（空数组会被上层误判为"扫描件"而静默走 OCR）。
  */
 import { openPdfTextDocument, type PdfTextPage } from '../pdf/PdfTextLayer';
+import { buildPagedDocument } from './pages';
 import type { DocumentExtractor, ExtractedDocument } from './types';
 
 /**
@@ -65,34 +66,7 @@ export class PdfDocumentExtractor implements DocumentExtractor {
       );
       const structures = await handle.extractPages(pages);
       const pagesText = structures.map(pdfPageToText);
-
-      // 页级行区间定位（页间以 \n\n 连接，占 2 行；页从 1 起）
-      const locators: ExtractedDocument['locators'] = [];
-      let lineAcc = 1;
-      for (let i = 0; i < pagesText.length; i++) {
-        const pageLineCount = pagesText[i].length
-          ? pagesText[i].split('\n').length
-          : 0;
-        locators.push({
-          lineStart: lineAcc,
-          lineEnd: pageLineCount > 0 ? lineAcc + pageLineCount - 1 : lineAcc,
-          page: i + 1,
-        });
-        lineAcc += pageLineCount + (i < pagesText.length - 1 ? 2 : 0);
-      }
-
-      const text = pagesText.join('\n\n');
-      return {
-        path,
-        ext: '.pdf',
-        text,
-        pagesText,
-        locators,
-        meta: {
-          pageCount: handle.totalPages,
-          charCount: text.length,
-        },
-      };
+      return buildPagedDocument(path, '.pdf', pagesText);
     } finally {
       await handle.close();
     }

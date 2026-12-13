@@ -19,6 +19,11 @@ export interface PermissionToolDeclaration {
   riskClassFor?(input: Record<string, unknown>): ToolRiskClass | undefined;
   getRiskClass?(input?: Record<string, unknown>): ToolRiskClass;
   sandboxCoversAsk?(input: Record<string, unknown>): boolean;
+  /**
+   * 2026-12-13：实例声明「破坏性」（删除类）。权限层按**高风险**询问，
+   * 不随 `default` 档「无规则即放行」放行（与运行期登记的 `destructive` 同口径）。
+   */
+  isDestructive?(input?: Record<string, unknown>): boolean;
 }
 
 type ToolDeclarationResolver = (

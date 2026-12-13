@@ -21,6 +21,11 @@ export interface RiskDeclaringTool {
   /** 由工具实现侧派生（`BaseTool` 已实现；可结合 `TOOL_EFFECTS` / `sandboxLevel`） */
   getRiskClass?(input?: Record<string, unknown>): ToolRiskClass;
   isReadOnly?(input?: Record<string, unknown>): boolean;
+  /**
+   * 2026-12-13：实例声明「破坏性」（删除类）。仅供权限层按高风险收口，
+   * **不**参与档位解析（档位仍由上面三项声明决定）。
+   */
+  isDestructive?(input?: Record<string, unknown>): boolean;
 }
 
 export enum RiskClass {
@@ -179,6 +184,28 @@ export function resolveRuntimeRiskDeclaration(
 /** 运行期声明是否标记为破坏性（删除类 ⇒ 必须人工确认） */
 export function isRuntimeRiskDestructive(toolName: string): boolean {
   return resolveRuntimeRiskDeclaration(toolName)?.destructive === true;
+}
+
+/**
+ * 实例声明是否“破坏性”（删除类）
+ *
+ * 与 `isRuntimeRiskDestructive` 同口径，补齐**内建实例工具**（如 `knowledge_delete`）：
+ * 它们不在治理表（无需运行期登记），破坏性写在工具对象自身的 `isDestructive()` 上。
+ * 此前权限层只读运行期登记 ⇒ 这类工具解析为 `write` 后被「无规则即放行」静默放行。
+ *
+ * 自报异常 ⇒ `false`（不改变档位；档位仍由 `resolveRiskClass` 决定，fail-closed 方向不变）。
+ */
+export function isDeclarationDestructive(
+  declaration: RiskDeclaringTool,
+  input: Record<string, unknown> = {}
+): boolean {
+  if (typeof declaration.isDestructive !== 'function') return false;
+  try {
+    return declaration.isDestructive(input) === true;
+  } catch {
+    // @ignore-catch — 自报异常按"未声明破坏性"处理（不额外放宽：档位仍按声明解析）
+    return false;
+  }
 }
 
 /**

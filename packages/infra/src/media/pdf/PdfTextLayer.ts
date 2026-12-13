@@ -17,9 +17,9 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { pathToFileURL } from 'url';
 import { getLogger } from '@openliri/infra/monitoring';
 import { PDF_SPARSE_TEXT_DENSITY_THRESHOLD } from '@openliri/infra/constants';
+import { resolvePdfjsCMapBaseUrl } from './pdfjsCMap';
 import {
   loadExternal,
   resolvePdfjsDistPath,
@@ -106,7 +106,8 @@ function ensurePdfjsLoaded(): void {
   try {
     pdfjsModule = require('pdfjs-dist/legacy/build/pdf') as PdfjsModule;
     const distPath = path.dirname(require.resolve('pdfjs-dist/package.json'));
-    cMapUrl = pathToFileURL(path.resolve(distPath, 'cmaps') + '/').href;
+    // 2026-12-13：不能用 file:// URL（见 `pdfjsCMap.ts`：node 侧工厂按路径读，file:// 会 ENOENT）
+    cMapUrl = resolvePdfjsCMapBaseUrl(path.resolve(distPath, 'cmaps'));
     return;
   } catch (primaryError) {
     logger.warn('PdfTextLayer · 标准 require 加载 pdfjs 失败，改用 externalDeps', {
@@ -115,9 +116,9 @@ function ensurePdfjsLoaded(): void {
   }
   try {
     pdfjsModule = loadExternal('pdfjs-dist/legacy/build/pdf') as PdfjsModule;
-    cMapUrl = pathToFileURL(
-      path.resolve(resolvePdfjsDistPath(), 'cmaps') + '/'
-    ).href;
+    cMapUrl = resolvePdfjsCMapBaseUrl(
+      path.resolve(resolvePdfjsDistPath(), 'cmaps')
+    );
   } catch (fallbackError) {
     // @ignore-catch — 失败原因已存入 loadError，由 openPdfTextDocument 统一抛出可行动错误
     loadError = new Error(

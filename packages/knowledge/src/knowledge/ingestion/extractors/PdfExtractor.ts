@@ -20,18 +20,18 @@
 // SOFTWARE.
 
 /**
- * K1 PDF 文本抽取器（pdfjs-dist，纯 JS、Bun 兼容）
+ * K1 PDF 摄取策略（2026-12-13 起：解析在 infra，策略在 knowledge）
  *
- * 产出逐页文本（pagesText）与页级行区间定位（locators，K4 消费）。
- * 文本型 PDF 直接用；扫描件（抽取文本过少）返回 text 为空串，由调用方
- * 决定是否触发 OCR（OCR 预留，默认关闭）。
+ * ## 拆分原因（方案 D-2 第 3 步）
+ * 此前本文件自带一套 pdfjs 读法，与 `infra/media/pdf/PdfTextLayer` 形成双轨，
+ * 且**未加载 cMap**（中文 PDF 易丢字）。现文本层解析统一由
+ * `@openliri/infra/media/doc/PdfDocumentExtractor` 提供（含 cMap、blocks/tables）。
+ *
+ * 本文件只保留 knowledge **自己的策略**：
+ * 文本层稀薄（扫描件）时是否降级到 L2 OCR —— 这依赖 knowledge 的 worker 与
+ * 配置（`KNOWLEDGE_PDF_OCR` / `knowledge.json`），infra 不应感知。
  */
-import { readFile } from 'fs/promises';
-import { createRequire } from 'module';
-import {
-  getDocument,
-  GlobalWorkerOptions,
-} from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { PdfDocumentExtractor } from '@openliri/infra/media/doc/PdfDocumentExtractor';
 import type {
   ExtractedDocument,
   DocumentExtractor,
@@ -41,103 +41,30 @@ import { isPdfOcrEnabled, ocrExtractPdf, requiresOcr } from './PdfOcrExtractor';
 
 const logger = getLogger('knowledge:ingest:pdf');
 
-const require = createRequire(import.meta.url);
-
-function resolveWorkerSrc(): string {
-  try {
-    return require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs');
-  } catch {
-    return '';
-  }
-}
+/** 无状态解析器（复用 infra 实现，避免每次摄取重复加载 pdfjs 模块） */
+const parser = new PdfDocumentExtractor();
 
 export class PdfExtractor implements DocumentExtractor {
   readonly extensions = ['.pdf'];
 
   async extract(path: string): Promise<ExtractedDocument> {
-    const workerSrc = resolveWorkerSrc();
-    if (workerSrc) GlobalWorkerOptions.workerSrc = workerSrc;
+    const doc = await parser.extract(path);
 
-    const buf = await readFile(path);
-    const loadingTask = getDocument({
-      data: new Uint8Array(buf),
-      disableFontFace: true,
-      useSystemFonts: true,
-      verbosity: 0,
-    });
-
-    let pdf;
-    try {
-      pdf = await loadingTask.promise;
-      const pageCount = pdf.numPages;
-      const pagesText: string[] = [];
-      for (let pageNum = 1; pageNum <= pageCount; pageNum++) {
-        const page = await pdf.getPage(pageNum);
-        const content = await page.getTextContent();
-        // pdf.js 文本项：hasEOL 表示换行，否则空格分隔
-        let pageText = '';
-        for (const item of content.items) {
-          if ('str' in item) {
-            pageText += item.str;
-            pageText += (item as { hasEOL?: boolean }).hasEOL ? '\n' : ' ';
-          }
-        }
-        pagesText.push(pageText.trim());
-        // 释放页对象内存
-        page.cleanup();
-      }
-
-      // 页级行区间定位（文本层逐页以 \n\n 连接；页从 1 起）
-      const locators: ExtractedDocument['locators'] = [];
-      let lineAcc = 1;
-      for (let i = 0; i < pagesText.length; i++) {
-        const pageLineCount = pagesText[i].length
-          ? pagesText[i].split('\n').length
-          : 0;
-        locators.push({
-          lineStart: lineAcc,
-          lineEnd: pageLineCount > 0 ? lineAcc + pageLineCount - 1 : lineAcc,
-          page: i + 1,
-        });
-        // 页间分隔 \n\n 占 2 行
-        lineAcc += pageLineCount + (i < pagesText.length - 1 ? 2 : 0);
-      }
-
-      const text = pagesText.join('\n\n');
-
-      // R1：扫描件（pdfjs 文本层稀薄）→ OCR 降级（默认关，KNOWLEDGE_PDF_OCR=1 开启）
-      if (requiresOcr(text, pageCount)) {
-        if (isPdfOcrEnabled()) {
-          logger.info('PDF 文本层稀薄，触发 L2 OCR', {
-            path,
-            charCount: text.length,
-          });
-          return ocrExtractPdf(path);
-        }
-        logger.info('PDF 文本层稀薄，OCR 未启用', {
+    // R1：扫描件（文本层稀薄）→ OCR 降级（默认关，KNOWLEDGE_PDF_OCR=1 开启）
+    if (requiresOcr(doc.text, doc.meta.pageCount ?? 0)) {
+      if (isPdfOcrEnabled()) {
+        logger.info('PDF 文本层稀薄，触发 L2 OCR', {
           path,
-          charCount: text.length,
+          charCount: doc.text.length,
         });
+        return ocrExtractPdf(path);
       }
-
-      return {
+      logger.info('PDF 文本层稀薄，OCR 未启用', {
         path,
-        ext: '.pdf',
-        text,
-        pagesText,
-        locators,
-        meta: {
-          pageCount,
-          charCount: text.length,
-        },
-      };
-    } finally {
-      try {
-        await loadingTask.destroy();
-        pdf?.destroy?.();
-      } catch {
-        // 销毁失败不阻断
-      }
+        charCount: doc.text.length,
+      });
     }
+
+    return doc;
   }
 }

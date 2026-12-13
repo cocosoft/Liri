@@ -44,7 +44,7 @@ import {
   type WorkspaceStatus,
 } from '@openliri/infra/utils/toolContract/workspaceRoots';
 import type { Coordinator } from '@openliri/service/runtime/coordinator';
-import { resolveOutputDir } from '@openliri/infra/environment';
+import { resolveBareSessionWorkspace } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 // P0-4（2026-11-05）：任务分区消息（PDCA 步骤）不计入用户面计数；
@@ -475,14 +475,15 @@ export class SessionAgentOps {
         sessionType: (session as { type?: unknown } | undefined)?.type,
         metaSessionType: metadata?.sessionType,
       });
-      // 本入口**不传** `options.cwd` ⇒ 工具相对路径基准 = `resolveOutputDir()`
-      // （`getToolBaseDir` 缺省 / `resolveFilePath` 回落；真机实测相对路径落在 `~/.pyapp/output`）。
-      // 边界必须覆盖**实际写盘基准**，否则"边界判在 A、实际写进 B"；会话工作区（metadata 派生根）并入。
+      // 2026-12-13（用户裁定）：相对路径基准与聊天主链**一致** —— 会话工作区优先，
+      // 裸会话按 `resolveBareSessionWorkspace` 回落（开发版=项目根，编译版=会话目录），
+      // 不再落到 `resolveOutputDir()`（此前同一会话：聊天写到工作区、HTTP 直调写到 output 目录）。
+      // 授权边界与实际写盘基准（下面的 `options.cwd`）同源。
       const declaredRoots = resolveWorkspaceStatus(metadata).roots;
-      const workspaceRoots = mergeWorkspaceRoots(
-        resolveOutputDir(),
-        declaredRoots
-      );
+      const executionCwd =
+        declaredRoots[0] ?? resolveBareSessionWorkspace(sessionId);
+      const workspaceRoots =
+        declaredRoots.length > 0 ? declaredRoots : [executionCwd];
       const authorization = await authorizeToolCall(
         permissionManager as ToolPermissionPort,
         {
@@ -564,7 +565,12 @@ export class SessionAgentOps {
         .executeTool(
           toolCall.name,
           toolCall.arguments as Record<string, unknown>,
-          { sessionId, policyContext: { permissionAuthorized: true } }
+          {
+            sessionId,
+            policyContext: { permissionAuthorized: true },
+            // 与授权边界同源：工具相对路径基准 = 会话工作区（裸会话按运行形态回落）
+            options: { cwd: executionCwd },
+          }
         );
       const response = mapToolExecutionResult(
         toolCall,

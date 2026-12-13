@@ -17,6 +17,8 @@
  *
  * ## 覆盖范围（2026-12-13 补齐）
  * - `media`（15）/ `calendar`（4）/ `mail`（1）/ `office`（2）四族模块工具；
+ * - `chat`（3）：`session_lookup` / `get_tool_result` / `list_tool_calls` —— 执行入口**短路**返回、
+ *   不注册进 `ToolRegistry`，但同样需要风险声明（`LOCAL_QUERY_TOOL_GOVERNANCE`）；
  * - `office:*` 由 `DocModule` 注册（依赖 MCP officecli）⇒ 本表是**静态声明**，运行期接线在
  *   `DocModule.setupOrchestrator()`；矩阵生成器只读本表，不实例化模块。
  * - 声明风险**已进入审批判定**：`registerRuntimeToolMeta` 登记后经

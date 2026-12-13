@@ -266,6 +266,99 @@ const FILE_READ_BINARY_EXTENSIONS = new Set([
 export const MAX_PDF_PAGES_PER_READ = 20;
 
 /**
+ * 图片扩展名（`file_read` 只能拿到尺寸/格式，**读不到图里的内容**）。
+ *
+ * `.svg` 刻意不在内：它是文本格式（XML），按文本读是有意义的。
+ */
+const FILE_READ_IMAGE_EXTENSIONS: ReadonlySet<string> = new Set([
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.gif',
+  '.bmp',
+  '.webp',
+  '.tiff',
+  '.tif',
+  '.ico',
+]);
+
+/**
+ * 进程内**没有文本层抽取器**的文档扩展名（按 UTF-8 读只会得到乱码）：
+ * WPS 自有二进制（`.wps/.et/.dps`）、旧版 OLE Office（`.doc/.ppt`）、OFD 版式文档。
+ */
+const FILE_READ_NO_TEXT_LAYER_EXTENSIONS: ReadonlySet<string> = new Set([
+  '.ofd',
+  '.wps',
+  '.et',
+  '.dps',
+  '.doc',
+  '.ppt',
+]);
+
+export type FileReadChannel = 'image' | 'no-text-layer';
+
+/**
+ * 2026-12-13（方案 §8 第 7 步）：为 `file_read` **读不了**的类型给出可照抄的替代通道。
+ *
+ * 返回 `null` = 走既有路径（纯文本 / 可自动转换的二进制）。提示里的调用必须能直接执行
+ * （INV-EC-A4）：工具名与参数名都照抄自各自工具的真实声明。
+ */
+export function resolveFileReadChannelHint(
+  ext: string,
+  filePath: string
+): { channel: FileReadChannel; message: string } | null {
+  const quoted = JSON.stringify(filePath);
+
+  if (FILE_READ_IMAGE_EXTENSIONS.has(ext)) {
+    return {
+      channel: 'image',
+      message:
+        'file_read 读不了图片内容（只会返回尺寸/格式，图里的文字看不到）。\n' +
+        '下一步（可照抄）:\n' +
+        `- 识别图里的文字: image_analysis(action="ocr", inputPath=${quoted})\n` +
+        `- 理解图像内容: image_analysis(action="vision", inputPath=${quoted})\n` +
+        `- 只看元数据: media_info(filePath=${quoted})`,
+    };
+  }
+
+  if (FILE_READ_NO_TEXT_LAYER_EXTENSIONS.has(ext)) {
+    return {
+      channel: 'no-text-layer',
+      message:
+        `file_read 不支持 ${ext}：进程内没有该格式的文本层抽取器，按文本读只会得到乱码。\n` +
+        '下一步（可照抄）:\n' +
+        `- 先概览（格式/页数/文本覆盖/建议通道）: doc_inspect(filePath=${quoted})\n` +
+        `- 能转换时: file_convert(file_path=${quoted}, target_format="md")\n` +
+        '- 也可用 Office / WPS 另存为 docx 后再用 file_read',
+    };
+  }
+
+  return null;
+}
+
+/**
+ * 2026-12-13（方案 §8 第 7 步）：自动转换**结果为空**时的纠偏（扫描件 / 纯图片版式）。
+ *
+ * 「转换成功但正文为空」此前会被当成"读到了空文件"，模型据此误判文档无内容；
+ * 这里如实说明并给出下一步（PDF 可逐页渲染后 OCR，其它格式进程内无渲染器）。
+ */
+export function emptyConversionHint(ext: string, filePath: string): string {
+  const quoted = JSON.stringify(filePath);
+  const lines = [
+    `${ext} 转换结果为空：该文档没有可用文本层（扫描件 / 纯图片版式）。`,
+    '下一步（可照抄）:',
+    `- 先概览并拿到需识别页: doc_inspect(filePath=${quoted})`,
+  ];
+  if (ext === '.pdf') {
+    lines.push(
+      `- 逐页识别（本机 OCR，不外传）: media_pdf_extract(input=${quoted}, mode="auto")`,
+      `- 云端视觉（需显式允许外传）: media_pdf_extract(input=${quoted}, mode="vision", allowCloudUpload=true)`
+    );
+  }
+  return lines.join('\n');
+}
+
+/**
  * 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：解析 PDF 页码/页码范围（纯函数）。
  *
  * 支持 `pageRange`：`"3"` / `"3-5"` / `"5-"`（到末页）/ `"-3"`（从第 1 页）；
@@ -452,6 +545,18 @@ export class FileReadTool extends BaseTool {
         });
       }
 
+      // 2026-12-13（方案 §8 第 7 步）：图片 / 无文本层格式**先纠偏**——直接失败并给出
+      // 可照抄的下一次调用，而不是让模型拿到"元数据"或乱码后自己猜（真机走 bash+python 的根因）。
+      const channelHint = resolveFileReadChannelHint(ext, filePath);
+      if (channelHint) {
+        return createToolResult(channelHint.message, {
+          failureKind: 'tool_error',
+          success: false,
+          error: channelHint.message,
+          newMessages: [{ role: 'system', content: channelHint.message }],
+        });
+      }
+
       if (FILE_READ_BINARY_EXTENSIONS.has(ext)) {
         // 2026-08-24 修复：二进制转换路径透传 offset/limit——
         // 大文档（如 18 万字符 docx）可按行分段读取全文，不再被 30K 截断只读头尾
@@ -589,6 +694,24 @@ export class FileReadTool extends BaseTool {
       this.autoIngestFile(filePath);
 
       const fullMarkdown = result.markdown;
+      const ext = path.extname(filePath).toLowerCase();
+
+      // 2026-12-13（方案 §8 第 7 步）：「转换成功但正文为空」= 扫描件 / 纯图片版式。
+      // 不能当成"文件是空的"回答（模型会据此认为文档无内容，再退回 bash+python）。
+      if (
+        page === undefined &&
+        pageRange === undefined &&
+        fullMarkdown.trim().length === 0
+      ) {
+        const msg = emptyConversionHint(ext, filePath);
+        return createToolResult(msg, {
+          failureKind: 'tool_error',
+          success: false,
+          error: msg,
+          output: msg,
+          newMessages: [{ role: 'system', content: msg }],
+        });
+      }
 
       // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：PDF 按页读取。
       // 优先于 offset/limit（行口径）：分页文档用页码定位比盲探行号可靠得多。
@@ -664,6 +787,12 @@ export class FileReadTool extends BaseTool {
       // 源头截断：限制转换结果进入上下文的体积，避免大文本 tokenize + 高内存 GC 停顿导致事件循环阻塞
       const markdown = truncateConvertOutput(fullMarkdown);
       const totalLines = fullMarkdown.split('\n').length;
+      // 2026-12-13（方案 §8 第 7 步）：PDF 转 Markdown 只给扁平文本（无逐页结构/表格，
+      // 扫描页为空）⇒ 成功时补一句**可照抄**的深处理入口，避免模型另写脚本。
+      const pdfDeepHint =
+        ext === '.pdf'
+          ? `；需要逐页结构/表格或识别扫描页时: media_pdf_extract(input=${JSON.stringify(filePath)}, mode="auto")（先 doc_inspect 可看哪些页需要识别）`
+          : '';
 
       return createToolResult(markdown, {
         success: true,
@@ -678,7 +807,7 @@ export class FileReadTool extends BaseTool {
               markdown !== fullMarkdown
                 ? '；内容过长已截断（仅保留头尾，中段丢弃），可用 offset/limit 分段读取完整内容'
                 : ''
-            }`,
+            }${pdfDeepHint}`,
           },
         ],
       });

@@ -35,6 +35,21 @@ export {
   resolvePdfExtractMode,
 } from './PdfExtractTool';
 export type { PdfExtractMode, PdfPageResult } from './PdfExtractTool';
+// 2026-12-13（方案 §8 第 5 步）：任意文档的第一跳（只读概览）
+export {
+  classifyZipEntries,
+  createDocInspectTool,
+  detectDocFormat,
+  recommendDocChannel,
+} from './DocInspectTool';
+export type {
+  DocContainer,
+  DocEngines,
+  DocFormat,
+  DocFormatDetection,
+  DocRecommend,
+  DocTextCoverage,
+} from './DocInspectTool';
 // 2026-12-05：image_generate 失败归因（INV-EC-O2）—— 供单测与诊断复用
 export { classifyImageGenerationFailure } from './ImageGenerateTool/failureKind';
 

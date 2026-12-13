@@ -247,6 +247,18 @@ export function envFailureKindOf(
 }
 
 /**
+ * 本机 L2 媒体识别通道是否**可达**（2026-12-13，供 `doc_inspect` 的 `engines.localOcr`）。
+ *
+ * 语义边界（如实）：返回 `true` 只说明「worker 通道存在」，**不代表** easyocr 已安装 ——
+ * 是否真的能识别只有发起请求时才知道，失败会由调用方按 `env_unavailable` 如实归因。
+ * 不发起推理、不阻塞（`WorkerGuard` 构造是懒加载，python 进程在首次请求时才拉起）。
+ */
+export function isLocalOcrAvailable(): boolean {
+  if (isMediaSidecarEnabled() || isMediaSidecarJobEnabled()) return true;
+  return getL2WorkerGuard() !== null;
+}
+
+/**
  * B2（2026-12-06）：视觉分析结果是否**空**（非字符串 / 空白串）。
  * 导出供单测锁定「空描述不得当成功」的判据。
  */

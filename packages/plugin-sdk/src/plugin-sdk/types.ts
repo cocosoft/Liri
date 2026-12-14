@@ -70,6 +70,12 @@ export interface PluginContext {
    * 需在插件激活后调用（宿主实现会校验 use-before-activate）。
    */
   onDispose?: (disposer: () => void | Promise<void>) => void;
+
+  /**
+   * 对外提供服务（A2b）：服务名须在本插件 `provides` 中声明，且形如 `plugin.<自身id>.<name>`。
+   * 宿主登记 owner 归属并在插件注销时自动 unregister。
+   */
+  provide?: (serviceName: string, instance: unknown) => void;
 }
 
 /**
@@ -164,6 +170,12 @@ export interface Plugin {
    * 声明式服务注入（可选）：服务缺失时跳过注入，不阻断插件加载。
    */
   injectOptional?: string[];
+
+  /**
+   * 声明式服务提供（A2b）：本插件对外提供的服务名列表（形如 `plugin.<自身id>.<name>`）。
+   * 运行期在 activate 内通过 `context.provide(name, instance)` 注册；注销时自动撤销。
+   */
+  provides?: string[];
 
   /**
    * 插件名依赖（供静态校验层使用）：当 inject 声明第三方服务时，
@@ -277,6 +289,10 @@ export interface PluginManifest {
    * 声明式服务注入（可选）：服务缺失时跳过注入，不阻断插件加载。
    */
   injectOptional?: string[];
+  /**
+   * 声明式服务提供（A2b）：本插件提供的服务名列表（`plugin.<pluginId>.<name>`）。
+   */
+  provides?: string[];
   keywords?: string[];
   homepage?: string;
   license?: string;

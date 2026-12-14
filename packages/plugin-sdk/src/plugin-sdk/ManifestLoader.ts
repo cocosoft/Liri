@@ -225,6 +225,20 @@ function validateManifest(
     }
   }
 
+  // A2b：声明式服务提供（provides）字段校验
+  if (manifest.provides !== undefined) {
+    if (
+      !Array.isArray(manifest.provides) ||
+      !manifest.provides.every((item) => typeof item === 'string')
+    ) {
+      errors.push({
+        field: 'provides',
+        message: '字段 "provides" 必须是字符串数组（服务名列表）',
+        code: 'INVALID_PROVIDES_FIELD',
+      });
+    }
+  }
+
   return {
     valid: errors.length === 0,
     errors,

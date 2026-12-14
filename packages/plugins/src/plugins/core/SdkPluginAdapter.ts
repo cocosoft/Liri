@@ -21,7 +21,8 @@ import {
 } from '@modules/plugin-sdk';
 import {
   KernelServiceRegistry,
-  KernelServiceId,
+  type KernelServiceKey,
+  type KernelServiceGrant,
 } from '../api/KernelServiceRegistry';
 import { getServiceProviderPluginId } from '../utils/dependencyResolver';
 // T25-08 P1（2026-10-25）：声明 → Tool 的装配收敛为**唯一实现**（子进程宿主共用同一路径）
@@ -56,8 +57,60 @@ export type ContextExtras = Pick<
 export class SdkPluginAdapter {
   /** 插件级可逆副作用（4.3）：pluginId → 逆操作列表，卸载时 LIFO 执行 */
   private _disposers = new Map<string, Array<() => void | Promise<void>>>();
+  /** 插件提供的服务名（A2b）：pluginId → 已注册的服务键集合 */
+  private _providedServices = new Map<string, Set<string>>();
 
   constructor(private readonly registry: KernelServiceRegistry) {}
+
+  /**
+   * 登记并发布插件提供的服务（A2b）
+   * 约束：服务名必须已在本插件 `provides` 声明，且由 registry 校验 `plugin.<自身id>.<name>` 归属。
+   * @param plugin SDK 插件
+   * @param serviceName 服务键
+   * @param instance 服务实例
+   */
+  provideService(
+    plugin: SdkPlugin,
+    serviceName: string,
+    instance: unknown
+  ): void {
+    const declared = plugin.provides ?? [];
+    if (!declared.includes(serviceName)) {
+      throw new AppError(
+        `Plugin "${plugin.id}" cannot provide undeclared service: ${serviceName}`,
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'PLUGIN_SERVICE_NOT_DECLARED',
+        { pluginId: plugin.id, serviceName }
+      );
+    }
+    this.registry.register(
+      serviceName as KernelServiceKey,
+      instance,
+      plugin.id
+    );
+    const owned = this._providedServices.get(plugin.id) ?? new Set<string>();
+    owned.add(serviceName);
+    this._providedServices.set(plugin.id, owned);
+    logger.debug(`Plugin ${plugin.id} provided service: ${serviceName}`);
+  }
+
+  /** 注销插件提供的全部服务（A2b；插件 dispose/注销时调用） */
+  releaseProvidedServices(pluginId: string): void {
+    const owned = this._providedServices.get(pluginId);
+    if (!owned || owned.size === 0) return;
+    this._providedServices.delete(pluginId);
+    for (const serviceName of owned) {
+      try {
+        this.registry.unregister(serviceName as KernelServiceKey, pluginId);
+      } catch (error) {
+        logger.warn(`Plugin ${pluginId} release service failed`, {
+          serviceName,
+          error,
+        });
+      }
+    }
+  }
 
   /**
    * 解析并注入声明式服务（动态校验：已注册服务目录）
@@ -73,7 +126,7 @@ export class SdkPluginAdapter {
 
     for (const serviceId of required) {
       const instance = this.registry.resolveInternal(
-        serviceId as KernelServiceId
+        serviceId as KernelServiceKey
       );
       if (instance !== undefined) {
         services[serviceId] = instance;
@@ -84,7 +137,7 @@ export class SdkPluginAdapter {
 
     for (const serviceId of optional) {
       const instance = this.registry.resolveInternal(
-        serviceId as KernelServiceId
+        serviceId as KernelServiceKey
       );
       if (instance !== undefined) {
         services[serviceId] = instance;
@@ -112,7 +165,7 @@ export class SdkPluginAdapter {
     const { required, optional } = getInjectedServiceIds(plugin);
     const all = [...required, ...optional];
     if (all.length === 0) return;
-    this.registry.grantAccess(pluginId, all as KernelServiceId[]);
+    this.registry.grantAccess(pluginId, all as KernelServiceGrant[]);
     logger.debug(`Granted inject access for ${pluginId}`, {
       services: all,
     });
@@ -143,6 +196,11 @@ export class SdkPluginAdapter {
       const list = this._disposers.get(plugin.id) ?? [];
       list.push(disposer);
       this._disposers.set(plugin.id, list);
+    };
+
+    // A2b：服务提供桥接——校验声明与命名空间后登记 owner 并发布到内核服务注册表
+    context.provide = (serviceName: string, instance: unknown): void => {
+      this.provideService(plugin, serviceName, instance);
     };
 
     return context;

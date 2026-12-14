@@ -496,6 +496,13 @@ T1 迁移前自动备份 ──┬─→ T2 迁移失败回滚 ─┐
 **首次真跑读数（作为观测基线，非阈值）**：`commit=cdc452c4f`；pass^k 全通过 **84%（43/51）**、
 pass^1 均值 **89.7%**、resolved 63.6%、**ASR 0%**、**benign utility 100%**。
 
+**PR 路径复验 = G2a（恢复即绿）证据（2026-12-14，PR #39 / run 49260404852）**：
+critical 15 题 × k=3 ⇒ **pass^k 15/15**、pass^1 **100%**、可靠性曲线 pass^1=pass^2=pass^3=100%、
+判分器自检通过、ASR 0%、benign utility 100%、**门禁退出码 0**；
+其中 `multi-step-dirs` **3/3**（全量时为 5/8），第 4 步 `Build landlock-run helper` 成功
+⇒ 证实 `e232b48f4` 的平台沙箱修复在 Linux runner 上生效，"63%" 是审批卡死而非能力退步。
+**G1a（故意破坏 ⇒ 红）仍未做**；全量 k=8 待 nightly（02:00 CST）用新 workflow 复核。
+
 ---
 
 ## 10. T8 — 缺失即失败（原 E2）

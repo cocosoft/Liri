@@ -277,6 +277,13 @@ grep -rnE '\.(onLoad|onReady|onDestroy)\(' app/src
 - **落点**：`app/src/bootstrap/StartupYamlLoader.ts`（`findProfileFile` / `loadProfileOverlay` / `mergeWithDefault(parsed, profileParsed, effectiveProfile)`），复用既有 `mergeModules/mergePlugins`（CS01）。
 - **状态**：已实施 → 测试 `app/tests/bootstrap/startupProfileMerge.test.ts`。
 
+### ADR-005：B2 邮件入站 IMAP 选型（已定稿：内置 net/tls，2026-12-15）
+
+- **决策**：采用**内置 `node:net` / `node:tls` 自实现最小 IMAP 客户端**，不引入 `imapflow` / `nodemailer`（仓库当前均未安装；与 `EmailChannel` 自研 SMTP 保持一致，不增加依赖/打包体积/许可证面）。
+- **能力边界（如实）**：仅覆盖明文/TLS 直连、`LOGIN` → `SELECT` → `FETCH 1:* (UID BODY.PEEK[])`、`Message-ID` 幂等去重、`In-Reply-To`/`References` 线程关联解析；不支持 STARTTLS 升级、IDLE 推送与 OAuth2（后续按需扩展）。
+- **落点**：`packages/channels/src/channels/email/imapClient.ts`（`fetchImapInbox` / `parseRawImapMessage` / `dedupeImapMessages` / `collectThreadReferences`）；测试 `app/tests/channels/imapInboundStub.test.ts`（本机 TCP 桩，不触网）。
+- **状态**：B2-1 已实施（客户端+去重+线程工具）；邮件通道入站适配器接线与 OAuth/STARTTLS 属 B2 后续项。
+
 ### ADR-003：waterfall `failClosed` 归属表（初稿）
 
 - **原则**：`EventBus.waterfall` 默认不透传成功猜测——**未登记的事件默认 `failClosed=false`（仅允许观测/增强型）**；准入/策略/安全类事件**必须** `failClosed=true` 且单独评审接入。

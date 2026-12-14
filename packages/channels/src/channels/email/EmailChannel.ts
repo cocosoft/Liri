@@ -677,13 +677,25 @@ class EmailChannelPlugin extends BaseChannelPlugin {
 
     this.security = {
       ...this.security,
-      dmPolicy: 'open' as const,
+      // 默认收紧为白名单（未配置 allowFrom 时拒绝入站）；仅显式配置才放开
+      dmPolicy: 'allowlist' as const,
+      allowFrom: [],
       maxPairingAttempts: 3,
-      resolveSender: async (sender: Record<string, unknown>) => ({
-        userId: (sender['to'] as string) || 'unknown',
-        displayName: (sender['to'] as string) || 'unknown',
-        isApproved: true,
-      }),
+      resolveSender: async (sender: Record<string, unknown>) => {
+        // 身份必须取发件人地址（from），不是收件人地址（to）
+        const from =
+          typeof sender['from'] === 'string' ? sender['from'].trim() : '';
+        const userId = from || 'unknown';
+        const allowFrom = this.security.allowFrom ?? [];
+        const normalized = from.toLowerCase();
+        const isApproved =
+          allowFrom.includes('*') ||
+          (from !== '' &&
+            allowFrom.some(
+              (entry) => entry.trim().toLowerCase() === normalized
+            ));
+        return { userId, displayName: userId, isApproved };
+      },
     };
   }
 

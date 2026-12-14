@@ -300,6 +300,11 @@ export function getServiceProviderPluginId(
   serviceId: string
 ): string | undefined {
   if (serviceId.startsWith('kernel.')) return undefined;
+  // A2b：插件服务命名空间 `plugin.<pluginId>.<name>` ⇒ 提供者为第二段
+  if (serviceId.startsWith('plugin.')) {
+    const parts = serviceId.split('.');
+    return parts.length >= 3 && parts[1] ? parts[1] : undefined;
+  }
   const providerName = serviceId.split('.')[0];
   return providerName || undefined;
 }

@@ -32,6 +32,9 @@ export {
   resetKernelServiceRegistry,
 } from './KernelServiceRegistry.js';
 export type {
+  KernelServiceKey,
+  KernelServiceGrant,
   ServiceAccessEntry,
   ServiceRegisteredEvent,
+  ServiceUnregisteredEvent,
 } from './KernelServiceRegistry.js';

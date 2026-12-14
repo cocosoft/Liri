@@ -36,20 +36,51 @@ export enum KernelServiceId {
   RESOURCE_API = 'kernel.api.resource',
 }
 
+/** 服务键（A2b）：内置枚举 | 内核命名空间 | 插件命名空间 `plugin.<pluginId>.<name>` */
+export type KernelServiceKey =
+  | KernelServiceId
+  | `kernel.${string}`
+  | `plugin.${string}.${string}`;
+
+/** 访问授权项（A2b）：具体服务键或命名空间通配（`*` / `plugin.<id>.*` / `kernel.*`） */
+export type KernelServiceGrant =
+  | KernelServiceKey
+  | '*'
+  | `kernel.*`
+  | `kernel.${string}.*`
+  | `plugin.*`
+  | `plugin.${string}.*`;
+
 /** 服务注册事件数据 */
 export interface ServiceRegisteredEvent {
-  serviceId: KernelServiceId;
+  serviceId: KernelServiceKey;
   instance: unknown;
+  timestamp: number;
+}
+
+/** 服务注销事件数据（A2b：供宿主停用/挂起依赖方） */
+export interface ServiceUnregisteredEvent {
+  serviceId: KernelServiceKey;
+  ownerPluginId?: string;
   timestamp: number;
 }
 
 /**
  * 服务访问权限条目
- * 定义某个插件可以访问哪些内核服务
+ * 定义某个插件可以访问哪些内核服务（支持命名空间通配）
  */
 export interface ServiceAccessEntry {
   pluginId: string;
-  allowedServices: KernelServiceId[];
+  allowedServices: KernelServiceGrant[];
+}
+
+/** 授权匹配：精确键或通配命名空间（以 `.*` 结尾；`*` 匹配任意） */
+function matchesGrant(grant: string, key: string): boolean {
+  if (grant === '*' || grant === key) return true;
+  if (grant.endsWith('.*')) {
+    return key.startsWith(grant.slice(0, -1));
+  }
+  return false;
 }
 
 /**
@@ -59,6 +90,8 @@ export interface ServiceAccessEntry {
 export class KernelServiceRegistry extends EventEmitter {
   /** 服务注册事件（4.4 响应式加载订阅） */
   static readonly SERVICE_REGISTERED = 'serviceRegistered';
+  /** 服务注销事件（A2b：宿主据此挂起/停用依赖方） */
+  static readonly SERVICE_UNREGISTERED = 'serviceUnregistered';
 
   private services: Map<string, any> = new Map();
   private accessControl: Map<string, Set<string>> = new Map();
@@ -67,18 +100,86 @@ export class KernelServiceRegistry extends EventEmitter {
   /** 默认 false；生产路径无开启点（A2a 审计 2026-12-14），仅 dev/test 可显式开启 */
   private allowAllPlugins = false;
 
+  /** A2b：校验注册键与归属（kernel.* 仅内核；plugin.* 必须归 owner 且形如 plugin.<owner>.<name>） */
+  private assertValidRegistration(
+    key: KernelServiceKey,
+    ownerPluginId?: string
+  ): void {
+    const isKernelNamespace = key.startsWith('kernel.');
+    const isPluginNamespace = key.startsWith('plugin.');
+
+    if (!isKernelNamespace && !isPluginNamespace) {
+      throw new AppError(
+        `Invalid kernel service key: ${key}`,
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'KERNEL_SERVICE_INVALID_KEY',
+        { serviceId: key }
+      );
+    }
+
+    if (isKernelNamespace) {
+      if (ownerPluginId) {
+        throw new AppError(
+          `Plugin "${ownerPluginId}" is not allowed to register kernel namespace service: ${key}`,
+          ErrorCategory.PERMISSION,
+          ErrorSeverity.HIGH,
+          'KERNEL_SERVICE_KERNEL_NAMESPACE_FORBIDDEN',
+          { serviceId: key, ownerPluginId }
+        );
+      }
+      if (key === 'kernel.' || key.endsWith('.*')) {
+        throw new AppError(
+          `Invalid kernel service key: ${key}`,
+          ErrorCategory.VALIDATION,
+          ErrorSeverity.HIGH,
+          'KERNEL_SERVICE_INVALID_KEY',
+          { serviceId: key }
+        );
+      }
+      return;
+    }
+
+    // plugin.* 命名空间：必须声明 owner，且键必须位于 plugin.<owner>.<name>
+    if (!ownerPluginId) {
+      throw new AppError(
+        `Plugin service requires an owner pluginId: ${key}`,
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'KERNEL_SERVICE_OWNER_REQUIRED',
+        { serviceId: key }
+      );
+    }
+    const prefix = `plugin.${ownerPluginId}.`;
+    if (
+      !key.startsWith(prefix) ||
+      key.length <= prefix.length ||
+      key.endsWith('.*')
+    ) {
+      throw new AppError(
+        `Plugin "${ownerPluginId}" is not allowed to register service outside its namespace: ${key}`,
+        ErrorCategory.PERMISSION,
+        ErrorSeverity.HIGH,
+        'KERNEL_SERVICE_NAMESPACE_DENIED',
+        { serviceId: key, ownerPluginId }
+      );
+    }
+  }
+
   /**
-   * 注册内核服务实例
-   * @param serviceId 服务标识符
+   * 注册内核/插件服务实例
+   * @param serviceId 服务键（枚举 / kernel.* / plugin.<owner>.<name>）
    * @param instance 服务实例
-   * @param ownerPluginId 插件提供方的 pluginId（A2a：仅插件服务登记；内核服务留空）
+   * @param ownerPluginId 插件提供方的 pluginId（plugin.* 必填；kernel.* 禁止填写）
    */
   register<T>(
-    serviceId: KernelServiceId,
+    serviceId: KernelServiceKey,
     instance: T,
     ownerPluginId?: string
   ): void {
     const key = serviceId;
+
+    this.assertValidRegistration(key, ownerPluginId);
 
     if (this.services.has(key)) {
       // A2a：重复注册 fail-fast（不再 warning 后覆盖）
@@ -106,11 +207,11 @@ export class KernelServiceRegistry extends EventEmitter {
   }
 
   /**
-   * 注销服务实例（A2a）
+   * 注销服务实例（A2a/A2b）
    * 权限：内核调用（不传 requesterPluginId）或服务 owner 插件；其他插件 ⇒ fail-fast。
    * 不存在的服务：幂等 no-op。
    */
-  unregister(serviceId: KernelServiceId, requesterPluginId?: string): void {
+  unregister(serviceId: KernelServiceKey, requesterPluginId?: string): void {
     const key = serviceId;
 
     if (requesterPluginId) {
@@ -135,9 +236,15 @@ export class KernelServiceRegistry extends EventEmitter {
       return;
     }
 
+    const ownerPluginId = this.serviceOwners.get(key);
     this.services.delete(key);
     this.serviceOwners.delete(key);
     logger.info(`🗑️ Kernel service unregistered: ${key}`);
+    this.emit(KernelServiceRegistry.SERVICE_UNREGISTERED, {
+      serviceId: key,
+      ownerPluginId,
+      timestamp: Date.now(),
+    } satisfies ServiceUnregisteredEvent);
   }
 
   /**
@@ -146,12 +253,12 @@ export class KernelServiceRegistry extends EventEmitter {
    * @param pluginId 发起请求的插件 ID（可选，用于访问控制）
    * @returns 服务实例
    */
-  resolve<T>(serviceId: KernelServiceId, pluginId?: string): T {
+  resolve<T>(serviceId: KernelServiceKey, pluginId?: string): T {
     const key = serviceId;
 
     if (pluginId && !this.allowAllPlugins) {
       const allowed = this.accessControl.get(pluginId);
-      if (!allowed || !allowed.has(key)) {
+      if (!allowed || ![...allowed].some((grant) => matchesGrant(grant, key))) {
         throw new AppError(
           `Plugin "${pluginId}" is not allowed to access service: ${key}`,
           ErrorCategory.PERMISSION,
@@ -180,7 +287,7 @@ export class KernelServiceRegistry extends EventEmitter {
    * @param serviceId 服务标识符
    * @returns 服务实例，不存在时返回 undefined
    */
-  resolveInternal<T>(serviceId: KernelServiceId): T | undefined {
+  resolveInternal<T>(serviceId: KernelServiceKey): T | undefined {
     return this.services.get(serviceId) as T | undefined;
   }
 
@@ -189,7 +296,7 @@ export class KernelServiceRegistry extends EventEmitter {
    * @param pluginId 插件 ID
    * @param allowedServices 允许访问的服务列表
    */
-  grantAccess(pluginId: string, allowedServices: KernelServiceId[]): void {
+  grantAccess(pluginId: string, allowedServices: KernelServiceGrant[]): void {
     const existing = this.accessControl.get(pluginId) || new Set();
 
     for (const service of allowedServices) {
@@ -213,23 +320,25 @@ export class KernelServiceRegistry extends EventEmitter {
    * @param serviceId 服务标识符
    * @returns 是否有访问权限
    */
-  hasAccess(pluginId: string, serviceId: KernelServiceId): boolean {
+  hasAccess(pluginId: string, serviceId: KernelServiceKey): boolean {
     if (this.allowAllPlugins) return true;
 
     const allowed = this.accessControl.get(pluginId);
-    return allowed ? allowed.has(serviceId) : false;
+    return allowed
+      ? [...allowed].some((grant) => matchesGrant(grant, serviceId))
+      : false;
   }
 
   /**
    * 获取有权限访问指定服务的所有插件列表
-   * @param serviceId 服务标识符
+   * @param serviceId 服务键
    * @returns 有权限的插件 ID 列表
    */
-  getAuthorizedPlugins(serviceId: KernelServiceId): string[] {
+  getAuthorizedPlugins(serviceId: KernelServiceKey): string[] {
     const result: string[] = [];
 
     for (const [pluginId, allowed] of this.accessControl.entries()) {
-      if (allowed.has(serviceId)) {
+      if ([...allowed].some((grant) => matchesGrant(grant, serviceId))) {
         result.push(pluginId);
       }
     }
@@ -250,7 +359,7 @@ export class KernelServiceRegistry extends EventEmitter {
    * @param serviceId 服务标识符
    * @returns 是否已注册
    */
-  hasService(serviceId: KernelServiceId): boolean {
+  hasService(serviceId: KernelServiceKey): boolean {
     return this.services.has(serviceId);
   }
 
@@ -258,8 +367,8 @@ export class KernelServiceRegistry extends EventEmitter {
    * 获取所有已注册服务的标识符列表
    * @returns 已注册服务列表
    */
-  getRegisteredServices(): KernelServiceId[] {
-    return Array.from(this.services.keys()) as KernelServiceId[];
+  getRegisteredServices(): KernelServiceKey[] {
+    return Array.from(this.services.keys()) as KernelServiceKey[];
   }
 
   /**
@@ -270,7 +379,7 @@ export class KernelServiceRegistry extends EventEmitter {
     return Array.from(this.accessControl.entries()).map(
       ([pluginId, allowedServices]) => ({
         pluginId,
-        allowedServices: Array.from(allowedServices) as KernelServiceId[],
+        allowedServices: Array.from(allowedServices) as KernelServiceGrant[],
       })
     );
   }

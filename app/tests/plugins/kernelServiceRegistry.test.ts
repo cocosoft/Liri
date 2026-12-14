@@ -11,6 +11,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   KernelServiceRegistry,
   KernelServiceId,
+  type KernelServiceKey,
 } from '@openliri/plugins/api/KernelServiceRegistry';
 
 function expectErrorCode(fn: () => unknown, code: string): void {
@@ -55,16 +56,17 @@ describe('KernelServiceRegistry（A2a）', () => {
 
   it('非 owner 插件调用 unregister 被拒；owner 可注销；内核可注销', () => {
     const reg = new KernelServiceRegistry();
-    reg.register(KernelServiceId.TOOL_API, { id: 'plugin-owned' }, 'plugin-a');
+    const pluginKey = 'plugin.plugin-a.greeter' as KernelServiceKey;
+    reg.register(pluginKey, { id: 'plugin-owned' }, 'plugin-a');
 
     expectErrorCode(
-      () => reg.unregister(KernelServiceId.TOOL_API, 'plugin-b'),
+      () => reg.unregister(pluginKey, 'plugin-b'),
       'KERNEL_SERVICE_UNREGISTER_DENIED'
     );
-    expect(reg.hasService(KernelServiceId.TOOL_API)).toBe(true);
+    expect(reg.hasService(pluginKey)).toBe(true);
 
-    reg.unregister(KernelServiceId.TOOL_API, 'plugin-a');
-    expect(reg.hasService(KernelServiceId.TOOL_API)).toBe(false);
+    reg.unregister(pluginKey, 'plugin-a');
+    expect(reg.hasService(pluginKey)).toBe(false);
 
     // 内核注册的服务：插件不可注销，内核可注销
     reg.register(KernelServiceId.PLUGIN_LOADER, { id: 'kernel-owned' });
@@ -100,7 +102,8 @@ describe('KernelServiceRegistry（A2a）', () => {
 
   it('clear 同时清空服务与 owner 归属', () => {
     const reg = new KernelServiceRegistry();
-    reg.register(KernelServiceId.TOOL_API, { id: 'old' }, 'plugin-a');
+    const pluginKey = 'plugin.plugin-a.svc' as KernelServiceKey;
+    reg.register(pluginKey, { id: 'old' }, 'plugin-a');
     reg.clear();
 
     reg.register(KernelServiceId.TOOL_API, { id: 'kernel' });

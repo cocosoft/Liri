@@ -40,7 +40,10 @@ import {
   createPluginAPI,
 } from '../api/index.js';
 import type { IPluginAPI } from '../api/index.js';
-import type { ServiceRegisteredEvent } from '../api/index.js';
+import type {
+  ServiceRegisteredEvent,
+  ServiceUnregisteredEvent,
+} from '../api/index.js';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import {
@@ -131,6 +134,13 @@ export class PluginHost {
   >();
   /** SDK 程序化注册的技能 */
   private _sdkSkills = new Map<string, SkillInfo>();
+  /** A2b：SDK 插件的 contextExtras（服务注销触发挂起后重激活时复用） */
+  private _sdkContextExtras = new Map<
+    string,
+    PendingContextExtras | undefined
+  >();
+  /** A2b：正在因依赖服务注销而停用/挂起的插件（防重入） */
+  private _suspendingSdkPlugins = new Set<string>();
   /** 响应式挂起队列：inject 必需服务缺失、等待服务注册后自动激活（4.4） */
   private _pendingSdkPlugins = new Map<
     string,
@@ -419,6 +429,14 @@ export class PluginHost {
       KernelServiceRegistry.SERVICE_REGISTERED,
       (data: ServiceRegisteredEvent) => {
         void this.handleServiceRegistered(data);
+      }
+    );
+
+    // A2b：订阅服务注销事件 → 依赖该服务的 SDK 插件停用并挂起等待重新注册
+    this._kernelRegistry.on(
+      KernelServiceRegistry.SERVICE_UNREGISTERED,
+      (data: ServiceUnregisteredEvent) => {
+        void this.handleServiceUnregistered(data);
       }
     );
 
@@ -872,8 +890,15 @@ export class PluginHost {
       services,
       contextExtras
     );
-    await this.sdkAdapter.runLifecycle('initialize', plugin, context);
-    await this.sdkAdapter.runLifecycle('activate', plugin, context);
+    try {
+      await this.sdkAdapter.runLifecycle('initialize', plugin, context);
+      await this.sdkAdapter.runLifecycle('activate', plugin, context);
+    } catch (error) {
+      // A2b：激活失败时回收已发布的服务与已登记的逆操作，避免半激活泄漏
+      this.sdkAdapter.releaseProvidedServices(plugin.id);
+      await this.sdkAdapter.releaseDisposers(plugin.id);
+      throw error;
+    }
 
     // PY-0：注册插件声明的工具到全局单例 ToolRegistry（撞名报错，不静默覆盖）
     this.sdkAdapter.registerTools(plugin);
@@ -895,6 +920,7 @@ export class PluginHost {
     }
 
     this._sdkContexts.set(plugin.id, context);
+    this._sdkContextExtras.set(plugin.id, contextExtras);
     this._sdkPlugins.set(plugin.id, plugin);
 
     logger.info(
@@ -950,6 +976,42 @@ export class PluginHost {
             timedOut: true,
           });
         }
+      }
+    }
+  }
+
+  /**
+   * 服务注销事件处理（A2b）：依赖该必需服务的活跃 SDK 插件 ⇒ 停用并转入挂起队列，
+   * 待服务重新注册后由 `handleServiceRegistered` 自动重激活。
+   */
+  private async handleServiceUnregistered(
+    data: ServiceUnregisteredEvent
+  ): Promise<void> {
+    for (const [pluginId, plugin] of [...this._sdkPlugins.entries()]) {
+      if (this._suspendingSdkPlugins.has(pluginId)) continue;
+      const required = plugin.inject ?? [];
+      if (!required.includes(data.serviceId)) continue;
+
+      const { missingRequired } = this.sdkAdapter.resolveInject(plugin);
+      if (missingRequired.length === 0) continue;
+
+      this._suspendingSdkPlugins.add(pluginId);
+      try {
+        const contextExtras = this._sdkContextExtras.get(pluginId);
+        await this.unregisterPluginFromSDK(pluginId);
+        this._pendingSdkPlugins.set(pluginId, {
+          plugin,
+          contextExtras,
+          missing: missingRequired,
+          createdAt: Date.now(),
+          deadline: Date.now() + SDK_PLUGIN_PENDING_TIMEOUT_MS,
+          timedOut: false,
+        });
+        logger.warn(
+          `SDK plugin ${pluginId} 依赖服务已注销（${data.serviceId}）⇒ 已停用并挂起等待`
+        );
+      } finally {
+        this._suspendingSdkPlugins.delete(pluginId);
       }
     }
   }
@@ -1070,6 +1132,10 @@ export class PluginHost {
 
     // PY-0：注销插件注册的工具
     this.sdkAdapter.unregisterTools(plugin);
+
+    // A2b：撤销插件提供的服务（触发依赖方挂起/停用）
+    this.sdkAdapter.releaseProvidedServices(pluginId);
+    this._sdkContextExtras.delete(pluginId);
 
     // 清理技能
     for (const [id, skill] of this._sdkSkills) {
@@ -1313,6 +1379,8 @@ export class PluginHost {
       this._pendingSdkPlugins.clear();
       this._sdkPlugins.clear();
       this._sdkContexts.clear();
+      this._sdkContextExtras.clear();
+      this._suspendingSdkPlugins.clear();
       this._sdkSkills.clear();
       this._sdkAdapter = null;
       // PY-3：销毁全部 Python 插件子进程（shutdown RPC + 注销工具 + 进程回收）

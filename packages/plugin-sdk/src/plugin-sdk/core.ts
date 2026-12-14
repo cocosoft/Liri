@@ -36,6 +36,8 @@ export function createPlugin(definition: {
    * 声明式服务注入（可选）：服务缺失时跳过注入，不阻断插件加载。
    */
   injectOptional?: string[];
+  /** 声明式服务提供（A2b）：本插件提供的服务名列表 */
+  provides?: string[];
   /**
    * 插件名依赖（供静态校验层使用）：inject 第三方服务时声明其提供者插件。
    */
@@ -79,6 +81,7 @@ export function createPlugin(definition: {
     category: definition.category,
     inject: definition.inject,
     injectOptional: definition.injectOptional,
+    provides: definition.provides,
     dependencies: definition.dependencies,
     optionalDependencies: definition.optionalDependencies,
     initialize: definition.initialize,
@@ -123,6 +126,7 @@ export function createPluginContext(options: {
   config?: PluginContext['config'];
   events?: PluginContext['events'];
   utils?: PluginContext['utils'];
+  provide?: PluginContext['provide'];
 }): PluginContext {
   const noop = (): void => undefined;
 
@@ -151,6 +155,7 @@ export function createPluginContext(options: {
       showNotification: noop,
       showProgress: noop,
     },
+    provide: options.provide,
   };
 }
 
@@ -266,6 +271,20 @@ export function validatePluginManifest(
           field,
         });
       }
+    }
+  }
+
+  // 声明式服务提供（provides）字段校验：必须是字符串数组
+  if (manifest.provides !== undefined) {
+    if (
+      !Array.isArray(manifest.provides) ||
+      !manifest.provides.every((item) => typeof item === 'string')
+    ) {
+      errors.push({
+        code: 'INVALID_PROVIDES_FIELD',
+        message: '字段 "provides" 必须是字符串数组（服务名列表）',
+        field: 'provides',
+      });
     }
   }
 

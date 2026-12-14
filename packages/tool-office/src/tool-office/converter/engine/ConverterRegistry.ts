@@ -31,6 +31,34 @@ const KNOWN_UNSUPPORTED_FORMATS: Record<string, string> = {
 const SUPPORTED_FORMATS_SUMMARY =
   '.txt、.md、.docx、.pdf、.epub、.html、.xlsx、.xls、.csv、.pptx、.jpg、.png、.mp3、.wav、.json、.zip、.ipynb、.msg';
 
+/**
+ * 从转换器异常里取「最具体」的可行动原因（2026-12-14，会话 `session_mxmvk5wz36185d0a62`）。
+ *
+ * 背景：`file_read(.docx)` 只拿到 `转换失败`（错误码文案），真实原因（`Cannot find module
+ * 'mammoth'`）只留在 warning 日志里 ⇒ 模型无法据此修正，只好改用 `bash + python`
+ * 自行解析（并触发一串审批）。失败必须可照抄处置（INV-EC-A4），故把底层原因并入 message。
+ *
+ * 优先级：缺可选依赖（唯一能自助修复的一类）> 转换器给的 `note` > 底层 cause > 自身 message。
+ */
+export function describeConverterFailure(error: unknown): string {
+  const e = error as
+    | {
+        message?: string;
+        context?: Record<string, unknown>;
+        cause?: unknown;
+      }
+    | undefined;
+  const context = e?.context ?? {};
+  const dependency =
+    typeof context.dependency === 'string' ? context.dependency : undefined;
+  const note = typeof context.note === 'string' ? context.note : undefined;
+  if (dependency) {
+    return `缺少可选依赖 ${dependency}${note ? `（${note}）` : ''}`;
+  }
+  const causeMessage = (e?.cause as { message?: string } | undefined)?.message;
+  return note ?? causeMessage ?? e?.message ?? String(error);
+}
+
 export class ConverterRegistry {
   private converters: BaseConverter[] = [];
 
@@ -146,12 +174,23 @@ export class ConverterRegistry {
       }
     }
 
-    throw AppError.fromCode(ErrorCodes.CONVERSION_FAILED, {
-      context: {
+    const failures = errors.map(
+      ({ name, error }) => `${name}: ${describeConverterFailure(error)}`
+    );
+    const displayFormat = fileInfo.extension || fileInfo.mimeType || '未知格式';
+    throw new AppError(
+      // 把每个转换器的具体原因并入文案：模型据此可自助修复（如补装缺失依赖），
+      // 而不是拿到「转换失败」后另起 bash/python 绕行。
+      `转换失败（${displayFormat}）：${failures.join('；')}`,
+      ErrorCategory.DATA,
+      ErrorSeverity.HIGH,
+      String(ErrorCodes.CONVERSION_FAILED.code),
+      {
         extension: fileInfo.extension,
         mimeType: fileInfo.mimeType,
         attemptedConverters: errors.map((e) => e.name),
-      },
-    });
+        failures,
+      }
+    );
   }
 }

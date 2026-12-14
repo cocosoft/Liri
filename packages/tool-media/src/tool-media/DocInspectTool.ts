@@ -331,12 +331,22 @@ async function inspectPdf(
   }
 }
 
-/** 组装可照抄的下一次调用（INV-EC-A4：提示必须能直接执行） */
+/**
+ * 组装可照抄的下一次调用（INV-EC-A4：提示必须能直接执行）。
+ *
+ * 2026-12-14（真机 `session_mxmvk5wz36185d0a62`）：原来 `text` 一律指向
+ * `media_pdf_extract`，而它是 **PDF 专用** —— docx 拿到"下一步：media_pdf_extract"后
+ * 无法照抄，只能退回 `file_read`（当时又因 mammoth 缺失报「转换失败」），最终改去写 py 脚本。
+ * 现在按格式分派：只有 PDF 走 `media_pdf_extract`；有进程内文本层且 `file_read` 支持的
+ * OOXML 格式走 `file_read`；`.ofd` 进程内**没有正文通道**（只能概览）⇒ 返回 `null`，
+ * 由调用方如实说明，而不是给一个必然失败的调用。
+ */
 function nextCallHint(
   recommend: DocRecommend,
+  format: DocFormat,
   filePath: string,
   needsOcrPages: readonly number[] | undefined
-): string {
+): string | null {
   const quoted = JSON.stringify(filePath);
   const pageArg =
     needsOcrPages && needsOcrPages.length > 0
@@ -344,7 +354,13 @@ function nextCallHint(
       : '';
   switch (recommend) {
     case 'text':
-      return `media_pdf_extract(input=${quoted}, mode="text", pages="all")`;
+      if (format === 'pdf') {
+        return `media_pdf_extract(input=${quoted}, mode="text", pages="all")`;
+      }
+      // `.ofd` 只有概览能力（OfdExtractor 未暴露正文工具，也没有 ofd→md 转换器）
+      if (format === 'ofd') return null;
+      // docx / xlsx / pptx：`file_read` 走进程内转换器直出 Markdown 正文
+      return `file_read(file_path=${quoted})`;
     case 'ocr':
       return `media_pdf_extract(input=${quoted}, mode="auto"${pageArg})`;
     case 'vision':
@@ -552,6 +568,15 @@ export function createDocInspectTool(): Tool {
           engines,
         });
 
+        // 2026-12-14：`nextCall` 同时进 `data`（模型实际拿到的载荷是 data，见 chat 域
+        // `result: toolResult.data || toolResult.result`）—— 只写在 `content` 里时，
+        // 模型看不到这行"可照抄"，等于没给出口。
+        const nextCall = nextCallHint(
+          recommend,
+          format,
+          filePath,
+          inspected.needsOcrPages
+        );
         const report = {
           success: true as const,
           format,
@@ -564,6 +589,7 @@ export function createDocInspectTool(): Tool {
           ...(images !== undefined ? { images } : {}),
           engines,
           recommend,
+          ...(nextCall ? { nextCall } : {}),
         };
 
         const lines = [
@@ -578,8 +604,16 @@ export function createDocInspectTool(): Tool {
             (images !== undefined ? `；内嵌图片: ${images}` : ''),
           `识别引擎: 文本层${engines.textLayer ? '✔' : '✘'} / 本机OCR${engines.localOcr ? '✔' : '✘'} / 视觉模型${engines.vision ? '✔' : '✘'}`,
           `建议通道: ${recommend}`,
-          `下一步（可照抄）: ${nextCallHint(recommend, filePath, inspected.needsOcrPages)}`,
         ];
+        if (nextCall) {
+          lines.push(`下一步（可照抄）: ${nextCall}`);
+        }
+        if (recommend === 'text' && format === 'ofd') {
+          lines.push(
+            '说明: .ofd 进程内只有概览能力（无正文读取通道）⇒ 请先用外部工具转成 PDF 或 docx，' +
+              '再用 media_pdf_extract / file_read 读取正文'
+          );
+        }
         if (recommend === 'convert-first') {
           lines.push(
             '说明: 该格式进程内无文本层抽取器 ⇒ 先用 file_convert 转 Markdown/docx，或由 Office 应用另存为 docx 后再概览'

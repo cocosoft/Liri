@@ -59,6 +59,20 @@ jobs:
       with:
         project: app
 
+    # 2026-12-14（首次满跑实证）：多条失败尝试停在「有工具调用正在等待你的审批」——
+    # ubuntu-latest 上 `sandbox.landlock.bashEnabled=false` 且没有 `landlock-run` helper
+    # ⇒ eval 的 `LIRI_EVAL_BASH_LANDLOCK=1` 回退 `plain` ⇒ 写类 bash 全部要审批
+    #（本地 Windows 有 Low-IL 写隔离 ⇒ 免审批，故本机看不到）。
+    # 与 ci.yml 的 sandbox 作业同法构建 helper，并经 GITHUB_ENV 暴露给后续步骤
+    #（`runner.*` 不能用于 job 级 env，见文件头 2026-12-14 说明）。
+    - name: Build landlock-run helper
+      run: |
+        set -eu
+        bun run scripts/build-landlock-helper.ts --target="$RUNNER_TEMP/landlock-dist" --require
+        OUT="$RUNNER_TEMP/landlock-dist/bin/landlock-run"
+        "$OUT" --probe || true
+        echo "LANDLOCK_RUN_HELPER=$OUT" >> "$GITHUB_ENV"
+
     # 7.2 防漂移：critical 必须逐条等于主基线里 requirePassK=true 的任务（含阈值），
     # 防止有人在 critical 里"偷偷放宽"，或主基线新增关键任务却漏同步。
     - name: Verify critical baseline matches main baseline

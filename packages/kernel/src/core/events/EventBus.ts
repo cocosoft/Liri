@@ -40,6 +40,47 @@ interface PublishResult {
   failed: number;
 }
 
+const WATERFALL_REENTRANT_CODE = 'EVENTBUS_WATERFALL_REENTRANT';
+
+function createWaterfallReentrantError(event: string): Error {
+  const error = new Error(
+    `[EventBus] Reentrant waterfall is not allowed for event "${event}"`
+  ) as Error & { code?: string };
+  error.code = WATERFALL_REENTRANT_CODE;
+  return error;
+}
+
+function isWaterfallReentrantError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { code?: string }).code === WATERFALL_REENTRANT_CODE
+  );
+}
+
+/**
+ * 可改写链（waterfall，A3）处理器
+ * 调用 `next(nextValue?)` 继续后续处理器；不调用 `next` ⇒ 短路（返回值作为最终值）。
+ */
+export type WaterfallHandler<T = unknown> = (
+  value: T,
+  next: (nextValue?: T) => Promise<T>
+) => Promise<T> | T;
+
+/** `waterfall()` 调用选项 */
+export interface WaterfallOptions {
+  /** 出错时是否 fail-closed（准入/策略类必须为 true）；默认 false（降级为原值 + 记日志） */
+  failClosed?: boolean;
+  /** 单链超时（毫秒）；超时按 failClosed 处置 */
+  timeoutMs?: number;
+}
+
+/** `onWaterfall()` 订阅选项 */
+export interface WaterfallSubscribeOptions {
+  /** 优先级升序执行（默认 0；数值越小越先执行） */
+  priority?: number;
+}
+
 /**
  * 事件系统接口
  *
@@ -62,6 +103,23 @@ export interface EventBus {
    * 单监听器失败**不中断**其余（与 `publish` 同口径：各自捕获 + 记日志），**不抛错**。
    */
   publishAndWait<T = any>(event: string, data?: T): Promise<PublishResult>;
+  /**
+   * 注册可改写链处理器（A3）：按优先级升序执行，与 `subscribe/publish` 监听器互不混用。
+   */
+  onWaterfall<T = unknown>(
+    event: string,
+    handler: WaterfallHandler<T>,
+    options?: WaterfallSubscribeOptions
+  ): EventSubscription;
+  /**
+   * 可改写链（A3）：处理器逐个接收 `value` 与 `next`，可改写值/短路。
+   * 无监听器 ⇒ 直通返回原值；禁止同 event 重入。
+   */
+  waterfall<T = unknown>(
+    event: string,
+    value: T,
+    options?: WaterfallOptions
+  ): Promise<T>;
   once<T = any>(event: string, listener: EventListener<T>): EventSubscription;
   unsubscribe(event: string, listener: EventListener): void;
   unsubscribeAll(event?: string): void;
@@ -96,6 +154,14 @@ function snapshotData(data: unknown): unknown {
  */
 export class EventBusImpl implements EventBus {
   private listeners: Map<string, Set<EventListener>> = new Map();
+  /** A3：可改写链处理器表（与普通监听器隔离） */
+  private waterfallHandlers = new Map<
+    string,
+    Array<{ handler: WaterfallHandler<any>; priority: number; seq: number }>
+  >();
+  private waterfallSeq = 0;
+  /** A3：防同 event 链内重入 */
+  private activeWaterfalls = new Set<string>();
   private eventLogger?: (message: string) => void;
   #historyEnabled: boolean;
   #maxHistorySize: number;
@@ -272,6 +338,132 @@ export class EventBusImpl implements EventBus {
   }
 
   /**
+   * 注册可改写链处理器（A3）
+   */
+  onWaterfall<T = unknown>(
+    event: string,
+    handler: WaterfallHandler<T>,
+    options?: WaterfallSubscribeOptions
+  ): EventSubscription {
+    const list = this.waterfallHandlers.get(event) ?? [];
+    const entry = {
+      handler: handler as WaterfallHandler<any>,
+      priority: options?.priority ?? 0,
+      seq: this.waterfallSeq++,
+    };
+    list.push(entry);
+    this.waterfallHandlers.set(event, list);
+
+    return {
+      unsubscribe: () => {
+        const current = this.waterfallHandlers.get(event);
+        if (!current) return;
+        const next = current.filter((item) => item !== entry);
+        if (next.length === 0) this.waterfallHandlers.delete(event);
+        else this.waterfallHandlers.set(event, next);
+      },
+    };
+  }
+
+  /**
+   * 可改写链（A3）
+   *
+   * 语义：按优先级升序执行；handler 调 `next(nextValue?)` 继续（应 `return await next(...)`），
+   * 不调用 `next` ⇒ 短路，返回值即最终值；异常/超时按 `failClosed` 处置；无监听器直通；
+   * 禁止同 event 重入（抛错，不依赖 failClosed）。
+   */
+  async waterfall<T = unknown>(
+    event: string,
+    value: T,
+    options?: WaterfallOptions
+  ): Promise<T> {
+    const failClosed = options?.failClosed ?? false;
+    const timeoutMs = options?.timeoutMs;
+    const handlers = this.waterfallHandlers.get(event);
+    if (!handlers || handlers.length === 0) return value;
+
+    if (this.activeWaterfalls.has(event)) {
+      throw createWaterfallReentrantError(event);
+    }
+    this.activeWaterfalls.add(event);
+
+    try {
+      const sorted = [...handlers].sort(
+        (a, b) => a.priority - b.priority || a.seq - b.seq
+      );
+
+      const run = async (index: number, current: T): Promise<T> => {
+        if (index >= sorted.length) return current;
+        const entry = sorted[index]!;
+        let nextCalled = false;
+
+        const next = (nextValue?: T): Promise<T> => {
+          if (nextCalled) {
+            return Promise.reject(
+              new Error(
+                `[EventBus] next() called multiple times in waterfall "${event}"`
+              )
+            );
+          }
+          nextCalled = true;
+          return run(
+            index + 1,
+            nextValue === undefined ? current : nextValue
+          );
+        };
+
+        try {
+          const returned = await entry.handler(current, next);
+          // 未调用 next ⇒ 短路；调用 next 时由 handler 返回 next 的结果
+          return returned as T;
+        } catch (error) {
+          if (failClosed || isWaterfallReentrantError(error)) throw error;
+          getLogger().warning(
+            `[EventBus] waterfall handler failed (fail-open) for "${event}"`,
+            { error: String(error) }
+          );
+          if (nextCalled) {
+            // 已推进过后续链后失败 ⇒ 无法安全重放，降级为当前输入值
+            return current;
+          }
+          return run(index + 1, current);
+        }
+      };
+
+      const execute = (): Promise<T> => run(0, value);
+
+      if (typeof timeoutMs === 'number' && timeoutMs > 0) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const timeoutPromise = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              reject(
+                new Error(
+                  `[EventBus] waterfall timed out after ${timeoutMs}ms for event "${event}"`
+                )
+              );
+            }, timeoutMs);
+          });
+          return await Promise.race([execute(), timeoutPromise]);
+        } finally {
+          if (timer !== undefined) clearTimeout(timer);
+        }
+      }
+
+      return await execute();
+    } catch (error) {
+      if (failClosed || isWaterfallReentrantError(error)) throw error;
+      getLogger().warning(
+        `[EventBus] waterfall failed (fail-open), fallback to original value for "${event}"`,
+        { error: String(error) }
+      );
+      return value;
+    } finally {
+      this.activeWaterfalls.delete(event);
+    }
+  }
+
+  /**
    * 订阅一次事件
    * @param event 事件名称
    * @param listener 事件监听器
@@ -324,8 +516,10 @@ export class EventBusImpl implements EventBus {
           `[EventBus] Unsubscribed all listeners from event: ${event}`
         );
       }
+      this.waterfallHandlers.delete(event);
     } else {
       this.listeners.clear();
+      this.waterfallHandlers.clear();
       this.eventLogger?.(
         '[EventBus] Unsubscribed all listeners from all events'
       );

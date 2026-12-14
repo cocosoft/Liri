@@ -21,12 +21,15 @@ export type PluginCategoryCapability =
   | 'skill'
   | 'middleware'
   | 'image_generation'
-  | 'speech';
+  | 'speech'
+  | 'office';
 
 export interface CategoryMetadata {
   capability: PluginCategoryCapability;
   description: string;
   requiredInterfaces: string[];
+  /** A6-0：复合能力分类（可同时承载多个业务域，如 office = doc/mail/calendar） */
+  composite?: boolean;
 }
 
 export const PLUGIN_CATEGORIES: Record<
@@ -82,6 +85,12 @@ export const PLUGIN_CATEGORIES: Record<
     capability: 'speech',
     description: '注册语音合成 Provider',
     requiredInterfaces: ['ISpeechPlugin'],
+  },
+  office: {
+    capability: 'office',
+    description: '注册办公域插件（文档/邮件/日历复合能力）',
+    requiredInterfaces: ['IOfficePlugin'],
+    composite: true,
   },
 };
 

@@ -14,11 +14,14 @@ import { randomUUID } from 'crypto';
 import { BaseChannelPlugin } from '@modules/channels/base';
 import type {
   IChannelPlugin,
+  IChannelInboundAdapter,
+  MessageContext,
   ChannelMeta,
   ChannelCapabilities,
   SendResult,
   InteractiveCard,
 } from '@modules/channels/types';
+import { fetchImapInbox, collectThreadReferences } from './imapClient';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { handleError } from '@openliri/infra/error';
 import { setEmailRuntime, clearEmailRuntime } from './runtime';
@@ -659,6 +662,8 @@ class EmailChannelPlugin extends BaseChannelPlugin {
   readonly meta = EMAIL_META;
   readonly capabilities = EMAIL_CAPABILITIES;
 
+  /** B2-2：IMAP 轮询定时器（实例字段；stop 中清理；启动后 unref） */
+  private _imapPollTimer: ReturnType<typeof setInterval> | null = null;
   private smtpClient: SmtpClient | null = null;
   private smtpConfig: {
     host: string;
@@ -695,6 +700,129 @@ class EmailChannelPlugin extends BaseChannelPlugin {
               (entry) => entry.trim().toLowerCase() === normalized
             ));
         return { userId, displayName: userId, isApproved };
+      },
+    };
+  }
+
+  /**
+   * B2-2：IMAP 入站轮询适配器（基于内置 net/tls 客户端；增量按 Message-ID 去重）
+   */
+  protected override createInboundAdapter(): IChannelInboundAdapter {
+    let polling = false;
+    let handler: ((message: MessageContext) => Promise<void>) | null = null;
+    const seenMessageIds = new Set<string>();
+    const self = this;
+
+    const pollOnce = async (imapConfig: {
+      host: string;
+      port: number;
+      secure: boolean;
+      user: string;
+      pass: string;
+      mailbox?: string;
+      limit?: number;
+    }): Promise<void> => {
+      if (polling) return;
+      polling = true;
+      try {
+        const messages = await fetchImapInbox(imapConfig);
+        for (const msg of messages) {
+          const dedupeKey = msg.messageId || `uid:${msg.uid}`;
+          if (seenMessageIds.has(dedupeKey)) continue;
+          seenMessageIds.add(dedupeKey);
+          const timestamp = msg.date ? Date.parse(msg.date) : Number.NaN;
+          const message: MessageContext = {
+            channelId: 'email',
+            senderId: msg.from || 'unknown',
+            senderName: msg.from || 'unknown',
+            conversationId: msg.from || 'unknown',
+            messageId: msg.messageId || `imap:${msg.uid}`,
+            messageType: 'text',
+            content: msg.body || msg.subject,
+            timestamp: Number.isFinite(timestamp) ? timestamp : Date.now(),
+            isDirectMessage: true,
+            rawPayload: {
+              ...msg,
+              threadReferences: collectThreadReferences(msg),
+            },
+          };
+          if (handler) {
+            await handler(message);
+          } else {
+            await self.handleIncomingMessage(message);
+          }
+        }
+      } catch (error) {
+        // @ignore-catch — 轮询失败（网络/认证抖动）仅记 warn，下一轮重试；不停止监听
+        self.logger.warning('[email] IMAP 轮询失败，稍后重试', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      } finally {
+        polling = false;
+      }
+    };
+
+    return {
+      protocol: 'polling',
+
+      get isListening(): boolean {
+        return self.inboundListening;
+      },
+
+      setMessageHandler: (
+        nextHandler: (message: MessageContext) => Promise<void>
+      ) => {
+        handler = nextHandler;
+        self.setMessageHandler(nextHandler);
+      },
+
+      start: async (config: Record<string, unknown>): Promise<void> => {
+        const imapSecure = config['imapSecure'] !== false;
+        const imapHost = String(
+          config['imapHost'] ?? config['host'] ?? ''
+        ).trim();
+        const imapPort = Number(config['imapPort'] ?? (imapSecure ? 993 : 143));
+        const imapConfig = {
+          host: imapHost,
+          port: Number.isFinite(imapPort) ? imapPort : imapSecure ? 993 : 143,
+          secure: imapSecure,
+          user: String(config['imapUser'] ?? config['user'] ?? '').trim(),
+          pass: String(config['imapPass'] ?? config['pass'] ?? ''),
+          mailbox: String(config['imapMailbox'] ?? 'INBOX'),
+          limit:
+            typeof config['imapLimit'] === 'number'
+              ? (config['imapLimit'] as number)
+              : undefined,
+        };
+        if (!imapConfig.host || !imapConfig.user) {
+          throw new AppError(
+            'EmailChannel IMAP 入站配置缺少 imapHost/user',
+            ErrorCategory.CONFIGURATION,
+            ErrorSeverity.HIGH,
+            'IMAP_CONFIG_INVALID'
+          );
+        }
+        if (self._imapPollTimer) clearInterval(self._imapPollTimer);
+        self.setInboundListening(true);
+        const rawInterval = Number(config['imapPollIntervalMs'] ?? 30000);
+        const intervalMs =
+          Number.isFinite(rawInterval) && rawInterval >= 10
+            ? rawInterval
+            : 30000;
+        self._imapPollTimer = setInterval(() => {
+          void pollOnce(imapConfig);
+        }, intervalMs);
+        (self._imapPollTimer as unknown as { unref?: () => void }).unref?.();
+        // 首次立即拉取（不等待首个间隔）
+        void pollOnce(imapConfig);
+      },
+
+      stop: async (): Promise<void> => {
+        if (self._imapPollTimer) {
+          clearInterval(self._imapPollTimer);
+          self._imapPollTimer = null;
+        }
+        self.setInboundListening(false);
       },
     };
   }

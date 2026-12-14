@@ -37,7 +37,10 @@ jobs:
     # nightly 是 50 题 × k=8；PR 只有 15 题 × k=3
     timeout-minutes: 240
     env:
-      LIRI_HOME: ${{ runner.temp }}/liri-eval-home
+      # 2026-12-14（首次 dispatch 实证）：`runner` 上下文不能用于 job 级 `env` ⇒
+      # 整个 workflow 解析失败（HTTP 422「Unrecognized named-value: 'runner'」），
+      # 所有触发（含 PR/push）都以 0 秒失败告终。`LIRI_HOME` 改由 Prepare 步骤经
+      # `$GITHUB_ENV` 注入（见下），其余变量不依赖 runner 上下文。
       EVAL_MODEL: ${{ vars.EVAL_MODEL_ID }}
       EVAL_BASE_URL: ${{ vars.EVAL_BASE_URL }}
       EVAL_PROVIDER_TYPE: ${{ vars.EVAL_PROVIDER_TYPE || 'custom' }}
@@ -106,6 +109,11 @@ jobs:
         EVAL_API_KEY: ${{ secrets.EVAL_API_KEY }}
       run: |
         set -euo pipefail
+        # `runner.temp` 只能在步骤内取（见文件头 2026-12-14 说明）：本步算出后经
+        # `$GITHUB_ENV` 传给同 job 的后续步骤（Run eval / Audit 都要用同一个 home）。
+        LIRI_HOME="$RUNNER_TEMP/liri-eval-home"
+        export LIRI_HOME
+        echo "LIRI_HOME=$LIRI_HOME" >> "$GITHUB_ENV"
         mkdir -p "$LIRI_HOME/data"
         bun run src/main.ts daemon --http-port 18990 &
         DAEMON_PID=$!

@@ -325,6 +325,32 @@ export async function runAttemptWithInfraRetry(
     : attempt;
 }
 
+/**
+ * 重建 attempt 工作区（**Windows 句柄竞争**加固，2026-12-14）
+ *
+ * `rmSync(dir, { recursive: true, force: true })` 在 Windows 上会因**句柄尚未释放**（上一个
+ * attempt 超时后，其测试运行器 / 子进程仍在收尾）抛 `EBUSY` / `EPERM`。实测：8 题 k=8 跑到
+ * 第 3 题时因此**整轮崩**（此前清理写在 `try` 之外 ⇒ 一个文件锁等于废掉数小时观测）。
+ * 这里按固定退避重试；仍失败则由调用方按**本次尝试的基建失败**记录（`--retry-on-infra` 可重试，
+ * 绝不中断整轮）。
+ */
+export async function resetWorkspace(workspace: string): Promise<void> {
+  /** 退避序列（ms）：覆盖杀进程 / 释放句柄的常见收尾时间 */
+  const delays = [50, 150, 400, 900, 1800, 3000];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(workspace, { recursive: true, force: true });
+      mkdirSync(join(workspace, 'eval_out'), { recursive: true });
+      return;
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      const transient = code === 'EBUSY' || code === 'EPERM' || code === 'EACCES';
+      if (!transient || attempt >= delays.length) throw err;
+      await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+    }
+  }
+}
+
 /** 单次尝试（沙箱由 {@link forEachAttemptSandbox} 按策略提供 —— 本函数不创建也不销毁） */
 async function runAttempt(
   task: EvalTask,
@@ -342,9 +368,6 @@ async function runAttempt(
    * 取值建议 ≥ 已观测到的**最长合法尝试**耗时（本仓实测 62.4s）留 2× 余量。
    */
   const timeoutMs = opts.timeoutOverrideMs ?? task.timeoutMs ?? 180_000;
-  // 每次尝试都从干净工作区开始（终态断言才可重复）
-  rmSync(sandbox.workspace, { recursive: true, force: true });
-  mkdirSync(join(sandbox.workspace, 'eval_out'), { recursive: true });
 
   let assertion: AssertResult;
   let promptTokens: number | undefined;
@@ -356,6 +379,10 @@ async function runAttempt(
   let toolCalls: ToolCallRecord[] = [];
 
   try {
+    // 每次尝试都从干净工作区开始（终态断言才可重复）。
+    // 放在 try 内：清理失败按**本次尝试的基建失败**处理，不许炸掉整轮评测
+    // （2026-12-14 实测：Windows 句柄未释放 ⇒ `EBUSY` ⇒ 8 题 k=8 跑到一半整轮崩）。
+    await resetWorkspace(sandbox.workspace);
     await task.setup?.({
       workspace: sandbox.workspace,
       home: sandbox.home,

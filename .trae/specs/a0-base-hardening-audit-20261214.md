@@ -265,12 +265,13 @@ grep -rnE '\.(onLoad|onReady|onDestroy)\(' app/src
 - **备选**：方案 2（以模块系统为唯一调度入口，插件适配为模块条目）；若评审优先模块侧改动小，则需补 `PluginHost` 能力映射表后再评估。
 - **状态**：待评审。
 
-### ADR-002：profile × patch 组合配置格式与优先级（待评审）
+### ADR-002：profile × patch 组合配置格式与优先级（已定稿，2026-12-15 A5 实施）
 
-- **建议格式**：沿用 `StartupConfig`（`app/src/bootstrap/StartupConfig.ts:23-46`），增量补 `profile?: string`（或环境变量 `LIRI_PROFILE`），由加载器按 **默认 < profile 文件 < `startup.yaml` < 环境变量** 层叠合并；v1 仅覆盖 `modules.enabled/disabled` 与 `plugins.*`（+ 服务开关），不新建第三套配置文件格式。
-- **合并规则**：同一字段后者覆盖前者；`modules.enabled/disabled` 合并后统一交给 `ModuleEnablement.validate()`（未知 id / 冲突 / 不可禁用集 fail-fast）；非法值在 `validateConfig`/解析阶段 fail-fast。
-- **实现落点**：扩展 `StartupYamlLoader.mergeModules/mergePlugins`（`:368-395`）的合并入口，不新增读取器（CS01）；`profile` 文件路径（如 `startup.<profile>.yaml` 或 `config/profiles/<profile>.yaml`）待评审二选一。
-- **状态**：待评审（文件路径与 `profile` 键名需拍板）。
+- **格式**：沿用 `StartupConfig`（`app/src/bootstrap/StartupConfig.ts`），增量补 `profile?: string`；`LIRI_PROFILE` 环境变量优先于 `startup.yaml` 的 `profile` 字段选择叠加文件；profile 文件命名为 `startup.<profile>.yaml` / `.yml`（与 `startup.yaml` 同搜索路径 `.` / `config` / `searches/conf`），不新建第三套配置文件格式。
+- **层级**：**默认 < profile 文件 < `startup.yaml`**（字段级覆盖）；v1 仅 profile 文件支持 `modules.enabled/disabled` 与 `plugins.*`（其它段忽略；环境变量层 v1 仅用于 `LIRI_PROFILE` 选择）。
+- **校验**：profile 名仅允许 `[A-Za-z0-9_-]+`（防路径注入）；profile 缺失 / 非法 / `modules.*` 类型非法均记入 `parseErrors`（以 `profile` / `modules...` 开头），由 `extractModuleEnablementConfig()` **fail-fast** 阻断启动；合并后未知 id / enabled∩disabled 冲突 / 不可禁用集 / 硬依赖冲突仍由 `ModuleEnablement.resolve()` fail-fast。
+- **落点**：`app/src/bootstrap/StartupYamlLoader.ts`（`findProfileFile` / `loadProfileOverlay` / `mergeWithDefault(parsed, profileParsed, effectiveProfile)`），复用既有 `mergeModules/mergePlugins`（CS01）。
+- **状态**：已实施 → 测试 `app/tests/bootstrap/startupProfileMerge.test.ts`。
 
 ### ADR-003：waterfall `failClosed` 归属表（初稿）
 

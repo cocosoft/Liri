@@ -57,8 +57,8 @@ export interface StartupLoadResult {
 export function extractModuleEnablementConfig(
   result: StartupLoadResult
 ): StartupModulesConfig | undefined {
-  const moduleErrors = result.parseErrors.filter((error) =>
-    error.startsWith('modules')
+  const moduleErrors = result.parseErrors.filter(
+    (error) => error.startsWith('modules') || error.startsWith('profile')
   );
   if (moduleErrors.length > 0) {
     throw new AppError(
@@ -365,6 +365,56 @@ function findStartupFile(): string | null {
   return null;
 }
 
+/** A5：按 profile 名搜索 `startup.<profile>.yaml/.yml`（与 startup.yaml 同搜索路径） */
+function findProfileFile(profile: string): string | null {
+  const cwd = configManager.env('LIRI_PROJECT_DIR') || process.cwd();
+  const names = [`startup.${profile}.yaml`, `startup.${profile}.yml`];
+
+  for (const dir of SEARCH_PATHS) {
+    for (const name of names) {
+      const fullPath = join(cwd, dir, name);
+      if (existsSync(fullPath)) {
+        return resolve(fullPath);
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * A5：加载并校验 profile 叠加文件（仅模块/插件段参与合并；类型非法记入 errors 并 fail-fast）
+ */
+function loadProfileOverlay(
+  profile: string,
+  errors: string[]
+): Record<string, unknown> | undefined {
+  if (!/^[a-zA-Z0-9_-]+$/.test(profile)) {
+    errors.push('profile 只能包含字母、数字、下划线和连字符');
+    return undefined;
+  }
+  const profilePath = findProfileFile(profile);
+  if (!profilePath) {
+    const message = `profile 配置文件不存在: startup.${profile}.yaml/.yml`;
+    errors.push(message);
+    logger.warning(message);
+    return undefined;
+  }
+  try {
+    const parsed = parseYaml(readFileSync(profilePath, 'utf-8'));
+    const profileErrors = validateConfig(parsed).map(
+      (error) => `${error} (profile: ${profile})`
+    );
+    errors.push(...profileErrors);
+    logger.info(`已加载 profile 配置: ${profilePath}`, { profile });
+    return parsed;
+  } catch (err) {
+    // @ignore-catch — 解析失败记入 errors（profile 前缀）并由 extractModuleEnablementConfig fail-fast 阻断
+    errors.push(`profile 配置解析失败 (${profile}): ${String(err)}`);
+    return undefined;
+  }
+}
+
 /**
  * 校验必填字段
  */
@@ -393,6 +443,14 @@ function validateConfig(raw: Record<string, unknown>): string[] {
 
   if (raw.verbose !== undefined && typeof raw.verbose !== 'boolean') {
     errors.push('verbose 必须为布尔值');
+  }
+
+  if (raw.profile !== undefined) {
+    if (typeof raw.profile !== 'string' || raw.profile.trim() === '') {
+      errors.push('profile 必须为非空字符串');
+    } else if (!/^[a-zA-Z0-9_-]+$/.test(raw.profile.trim())) {
+      errors.push('profile 只能包含字母、数字、下划线和连字符');
+    }
   }
 
   if (raw.modules !== undefined) {
@@ -551,15 +609,32 @@ function cloneStartupConfig(config: StartupConfig): StartupConfig {
 
 /**
  * 将解析后的对象合并到默认配置
+ * @param parsed startup.yaml 解析结果
+ * @param profileParsed A5：profile 叠加文件解析结果（仅 modules/plugins 段，优先级低于 startup.yaml）
+ * @param effectiveProfile A5：最终生效的 profile 名（环境变量 LIRI_PROFILE > startup.yaml）
  */
-function mergeWithDefault(parsed: Record<string, unknown>): StartupConfig {
+function mergeWithDefault(
+  parsed: Record<string, unknown>,
+  profileParsed?: Record<string, unknown>,
+  effectiveProfile?: string
+): StartupConfig {
   const config = cloneStartupConfig(DEFAULT_STARTUP_CONFIG);
+
+  // A5：优先级 默认 < profile < startup.yaml（字段级覆盖：后层出现的字段覆盖前层）
+  if (profileParsed) {
+    mergeModules(config, profileParsed);
+    mergePlugins(config, profileParsed);
+  }
 
   if (typeof parsed.version === 'number') config.version = parsed.version;
   if (typeof parsed.mode === 'string')
     config.mode = parsed.mode as StartupConfig['mode'];
   if (typeof parsed.debug === 'boolean') config.debug = parsed.debug;
   if (typeof parsed.verbose === 'boolean') config.verbose = parsed.verbose;
+  if (effectiveProfile) config.profile = effectiveProfile;
+  else if (typeof parsed.profile === 'string' && parsed.profile.trim()) {
+    config.profile = parsed.profile.trim();
+  }
 
   // P3-2（复杂度清理）：各 section 合并逐块外移（类型守卫与覆盖口径逐字未变）
   mergeModules(config, parsed);
@@ -586,10 +661,21 @@ export function loadStartupConfig(): StartupLoadResult {
   };
 
   try {
+    const envProfile = (configManager.env('LIRI_PROFILE') ?? '').trim();
     const filePath = findStartupFile();
 
     if (!filePath) {
-      logger.info('未找到 startup.yaml，使用默认配置');
+      // A5：无 startup.yaml 但显式指定 LIRI_PROFILE 时，仍加载 profile 叠加到默认配置
+      if (envProfile) {
+        const profileParsed = loadProfileOverlay(
+          envProfile,
+          result.parseErrors
+        );
+        result.config = mergeWithDefault({}, profileParsed, envProfile);
+        logger.info(`已加载 profile 配置（默认配置 + ${envProfile}）`);
+      } else {
+        logger.info('未找到 startup.yaml，使用默认配置');
+      }
       return result;
     }
 
@@ -597,17 +683,33 @@ export function loadStartupConfig(): StartupLoadResult {
     const parsed = parseYaml(content);
     const errors = validateConfig(parsed);
 
-    result.sourcePath = filePath;
-    result.found = true;
-    result.parseErrors = errors;
-
-    if (errors.length > 0) {
-      logger.warning('startup.yaml 配置校验发现警告', { errors });
+    // A5：profile 选择 = 环境变量 LIRI_PROFILE 优先于 startup.yaml 的 profile 字段
+    const startupProfile =
+      typeof parsed.profile === 'string' ? parsed.profile.trim() : '';
+    const profileName = envProfile || startupProfile;
+    let profileParsed: Record<string, unknown> | undefined;
+    if (profileName) {
+      profileParsed = loadProfileOverlay(profileName, errors);
     }
 
-    result.config = mergeWithDefault(parsed);
+    result.sourcePath = filePath;
+    result.found = true;
+    result.parseErrors = [...new Set(errors)];
+
+    if (result.parseErrors.length > 0) {
+      logger.warning('startup.yaml 配置校验发现警告', {
+        errors: result.parseErrors,
+      });
+    }
+
+    result.config = mergeWithDefault(
+      parsed,
+      profileParsed,
+      profileName || undefined
+    );
     logger.info(`已加载启动配置: ${filePath}`, {
       mode: result.config.mode,
+      profile: result.config.profile ?? null,
       hasModules: (result.config.modules?.enabled?.length ?? 0) > 0,
     });
 
@@ -633,6 +735,10 @@ export function formatConfigSummary(config: StartupConfig): string {
     `debug=${config.debug}`,
     `verbose=${config.verbose}`,
   ];
+
+  if (config.profile) {
+    parts.push(`profile=${config.profile}`);
+  }
 
   if (
     config.modules &&

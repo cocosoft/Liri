@@ -265,6 +265,7 @@ grep -rnE '\.(onLoad|onReady|onDestroy)\(' app/src
 - **分阶段实施（本轮只做 A4-0，不一次性搬 70 模块）**：
   - **A4-0（已实施）**：生命周期钩子接线 —— `ModuleRegistry.initialize()` 在 `initialize` 后统一驱动 `onReady`（失败隔离、不阻断启动）；`ModuleRegistry.destroy()` 在 `destroy` 后驱动 `onDestroy`（失败隔离）；`MODULE_DEFINITIONS` 的 `mail` / `calendar` 声明式挂载 `onReady`/`onDestroy` 并加幂等守卫（`onReady` 无调用方缺陷收敛）；`doc` 保留既有 HTTP 懒触发、`media` 保留 `main.ts` 显式调用（不新增重型启动阻塞），`onLoad` 不接线/不写入新契约；`initialize`/`destroy` 保留兼容。
   - **A4-1（已实施）**：统一生命周期描述符契约 `app/src/modules/lifecycleDescriptor.ts`（`UnifiedLifecycleDescriptor` + `fromModuleDefinition` / `createLifecycleDescriptors`），只读投影 70 个 `ModuleDefinition`（inject/provides/onDispose 位预留，兼容字段 `initialize/destroy` 不写入）；不改变旧调度路径。
+  - **A4-2（已实施，只读并行适配）**：`ModuleRegistry` 维护 `lifecycleDescriptors` 缓存（register 时投影），`initialize/destroy` 经描述符驱动 `onReady`/`onDestroy`，并开放 `getLifecycleDescriptor(s)` 只读查询；调度权仍在旧路径，行为与 A4-0 等价。
   - **后续步骤**（需另行排期/评审）：描述符统一生命周期契约 → 模块侧只读并行适配 → 分批切换调度权 → 摘旧入口（CD05）→ 观察期后删死代码（CD01–CD06）。
 - **状态**：已定稿（方案 1）；当前仅实施 A4-0。
 

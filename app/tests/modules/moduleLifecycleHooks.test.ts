@@ -93,4 +93,23 @@ describe('A4-0 模块生命周期钩子（ModuleRegistry）', () => {
       expect(typeof MODULE_DEFINITIONS[id]?.onDestroy).toBe('function');
     }
   });
+
+  it('A4-2：注册时缓存统一生命周期描述符，可只读查询（副本不共享 Map）', () => {
+    const registry = new ModuleRegistry();
+    registry.register(
+      makeDef({
+        id: 'desc-module',
+        onReady: async () => {},
+      })
+    );
+    const descriptor = registry.getLifecycleDescriptor('desc-module');
+    expect(descriptor?.id).toBe('desc-module');
+    expect(typeof descriptor?.onReady).toBe('function');
+    expect(registry.getLifecycleDescriptor('missing')).toBeUndefined();
+
+    const all = registry.getLifecycleDescriptors();
+    expect(all.has('desc-module')).toBe(true);
+    all.delete('desc-module');
+    expect(registry.getLifecycleDescriptor('desc-module')).toBeDefined();
+  });
 });

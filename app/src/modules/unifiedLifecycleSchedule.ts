@@ -53,6 +53,8 @@ export type DescriptorLookup = (
  *   lsp, ink, ui, voice
  * 批次 3 = 带真实钩子 / 显式调用点：
  *   mcp, doc (CRITICAL)；cost, mail, calendar, media (DEFERRED)
+ * 批次 4 = 安全域（CD07 关键域：只切调度参数来源，不改语义/不删兜底）：
+ *   security, oauth, permission, featureflags, credentials, sandbox
  */
 export const UNIFIED_SCHEDULE_BATCHES: Record<string, readonly string[]> = {
   batch1: [
@@ -99,6 +101,14 @@ export const UNIFIED_SCHEDULE_BATCHES: Record<string, readonly string[]> = {
     'voice',
   ],
   batch3: ['mcp', 'doc', 'cost', 'mail', 'calendar', 'media'],
+  batch4: [
+    'security',
+    'oauth',
+    'permission',
+    'featureflags',
+    'credentials',
+    'sandbox',
+  ],
 };
 
 /** 当前已切换调度权到统一生命周期的模块清单（单一真源，代码常量） */
@@ -106,6 +116,7 @@ export const UNIFIED_SCHEDULE_MODULES: readonly string[] = [
   ...UNIFIED_SCHEDULE_BATCHES['batch1']!,
   ...UNIFIED_SCHEDULE_BATCHES['batch2']!,
   ...UNIFIED_SCHEDULE_BATCHES['batch3']!,
+  ...UNIFIED_SCHEDULE_BATCHES['batch4']!,
 ];
 
 const unifiedSet = new Set<string>(UNIFIED_SCHEDULE_MODULES);

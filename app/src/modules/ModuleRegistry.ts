@@ -20,6 +20,10 @@ import {
   initRegistry,
 } from './moduleTypes';
 import type { ModuleEnablementConfig } from './moduleEnablement';
+import {
+  fromModuleDefinition,
+  type UnifiedLifecycleDescriptor,
+} from './lifecycleDescriptor';
 
 const logger = getLogger('modules:moduleRegistry');
 
@@ -47,6 +51,8 @@ interface DIContainerLike {
 export class ModuleRegistry {
   private static instance: ModuleRegistry;
   private modules: Map<string, ModuleDefinition> = new Map();
+  /** A4-2：统一生命周期描述符只读并行缓存（与 modules 同生命周期） */
+  private lifecycleDescriptors = new Map<string, UnifiedLifecycleDescriptor>();
   private initializedModules: Set<string> = new Set();
   private container: DIContainerLike | null = null;
   /** 模块启停配置（entry 层在 bootstrap 前注入；未注入 ⇒ 全启用） */
@@ -116,7 +122,20 @@ export class ModuleRegistry {
     }
 
     this.modules.set(module.id, module);
+    this.lifecycleDescriptors.set(module.id, fromModuleDefinition(module));
     this.registerWithContainer(module);
+  }
+
+  /** A4-2：只读查询统一生命周期描述符（未注册返回 undefined） */
+  public getLifecycleDescriptor(
+    moduleId: string
+  ): UnifiedLifecycleDescriptor | undefined {
+    return this.lifecycleDescriptors.get(moduleId);
+  }
+
+  /** A4-2：全部已注册模块的统一生命周期描述符（只读副本） */
+  public getLifecycleDescriptors(): Map<string, UnifiedLifecycleDescriptor> {
+    return new Map(this.lifecycleDescriptors);
   }
 
   /**
@@ -216,10 +235,11 @@ export class ModuleRegistry {
       await module.initialize();
     }
 
-    // A4-0：模块就绪钩子（onReady）由框架统一驱动；单模块失败隔离，不阻断启动
-    if (module.onReady) {
+    // A4-0/A4-2：模块就绪钩子（onReady）经统一生命周期描述符驱动；失败隔离，不阻断启动
+    const descriptor = this.lifecycleDescriptors.get(moduleId);
+    if (descriptor?.onReady) {
       try {
-        await module.onReady();
+        await descriptor.onReady();
       } catch (error) {
         logger.warning(`模块 onReady 失败（已隔离，不阻断启动）: ${moduleId}`, {
           error: error instanceof Error ? error.message : String(error),
@@ -267,10 +287,11 @@ export class ModuleRegistry {
       await module.destroy();
     }
 
-    // A4-0：模块销毁钩子（onDestroy）由框架统一驱动；单模块失败隔离，不阻断后续销毁
-    if (module.onDestroy) {
+    // A4-0/A4-2：模块销毁钩子（onDestroy）经统一生命周期描述符驱动；失败隔离，不阻断后续销毁
+    const descriptor = this.lifecycleDescriptors.get(moduleId);
+    if (descriptor?.onDestroy) {
       try {
-        await module.onDestroy();
+        await descriptor.onDestroy();
       } catch (error) {
         logger.warning(`模块 onDestroy 失败（已隔离）: ${moduleId}`, {
           error: error instanceof Error ? error.message : String(error),

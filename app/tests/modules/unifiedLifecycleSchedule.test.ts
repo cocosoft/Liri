@@ -128,9 +128,37 @@ describe('A4-3 统一生命周期调度查询', () => {
       expect(typeof MODULE_DEFINITIONS[id]!.onReady).toBe('function');
       expect(typeof MODULE_DEFINITIONS[id]!.onDestroy).toBe('function');
     }
-    // 合并清单：7 + 30 + 6 = 43 且无重复
-    expect(UNIFIED_SCHEDULE_MODULES.length).toBe(43);
-    expect(new Set(UNIFIED_SCHEDULE_MODULES).size).toBe(43);
+  });
+
+  it('批次 4 清单：6 个安全域模块（只切调度来源，安全语义不变）', () => {
+    const batch4 = [...UNIFIED_SCHEDULE_BATCHES['batch4']!];
+    expect(batch4).toEqual([
+      'security',
+      'oauth',
+      'permission',
+      'featureflags',
+      'credentials',
+      'sandbox',
+    ]);
+    for (const id of batch4) {
+      expect(isUnifiedScheduled(id)).toBe(true);
+      expect(MODULE_INITIALIZATION_ORDER).toContain(id);
+      expect(getModulePriority(id)).toBe(ModuleLoadPriority.DEFERRED);
+    }
+    // 4 个 ON_DEMAND + 2 个 BATCH（与旧表一致）
+    expect(
+      batch4
+        .filter((id) => getModuleLoadMode(id) === DynamicLoadMode.ON_DEMAND)
+        .sort()
+    ).toEqual(['credentials', 'featureflags', 'sandbox', 'security']);
+    expect(
+      batch4
+        .filter((id) => getModuleLoadMode(id) === DynamicLoadMode.BATCH)
+        .sort()
+    ).toEqual(['oauth', 'permission']);
+    // 合并清单：7 + 30 + 6 + 6 = 49 且无重复
+    expect(UNIFIED_SCHEDULE_MODULES.length).toBe(49);
+    expect(new Set(UNIFIED_SCHEDULE_MODULES).size).toBe(49);
   });
 
   it('描述符携带 schedule：仅已切换批次写入，值与旧表投影一致', () => {
@@ -140,12 +168,12 @@ describe('A4-3 统一生命周期调度查询', () => {
       // 拷贝而非共享引用
       expect(descriptor.schedule).not.toBe(projectModuleSchedule(id));
     }
-    // 未切换（批次 4 的 security / 批次 5 的 core）保持 undefined
-    expect(
-      fromModuleDefinition(MODULE_DEFINITIONS['security']!).schedule
-    ).toBeUndefined();
+    // 未切换（批次 5 的 core / infrastructure）保持 undefined
     expect(
       fromModuleDefinition(MODULE_DEFINITIONS['core']!).schedule
+    ).toBeUndefined();
+    expect(
+      fromModuleDefinition(MODULE_DEFINITIONS['infrastructure']!).schedule
     ).toBeUndefined();
   });
 
@@ -179,6 +207,9 @@ describe('A4-3 统一生命周期调度查询', () => {
       /缺少描述符 schedule/
     );
     expect(() => resolveEffectiveSchedule('mail')).toThrow(
+      /缺少描述符 schedule/
+    );
+    expect(() => resolveEffectiveSchedule('security')).toThrow(
       /缺少描述符 schedule/
     );
 

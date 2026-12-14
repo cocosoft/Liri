@@ -52,6 +52,8 @@ interface Report {
   startedAt?: string;
   model?: string;
   k?: number;
+  /** T4 起报告头带 commit（B3：窗口构成要能看出"修复前/后"） */
+  commit?: string;
   tasks?: ReportTask[];
 }
 
@@ -185,6 +187,21 @@ function main(): number {
   lines.push(
     `> 基线：\`packages/evals/src/evals/baseline.json\`（标定模型：${baseline.calibratedModel ?? 'n/a'}）`
   );
+  lines.push('');
+  // B3（2026-12-14）：把**窗口构成**显式打出来 —— 跨 `commit` / 不同题集 / 不同 k 的报告混算，
+  // FLAKY 会把"题集变化"和"harness 故障"误读成"模型不稳"（实测：窗口里同时有 51 题 k=1、
+  // 15 题 k=3、6 题 k=8）。看到这张表才能判断本轮读数是否可比。
+  lines.push('## 窗口构成（判断可比性用）');
+  lines.push('');
+  lines.push('| 报告 | commit | 题数 | k |');
+  lines.push('|---|---|---:|---:|');
+  for (const { path, report } of reports) {
+    const name = path.split(/[\\/]/).pop() ?? path;
+    const taskCount = (report.tasks ?? []).length;
+    lines.push(
+      `| ${name.replace(/^eval-|\.json$/g, '')} | ${report.commit ?? 'n/a'} | ${taskCount} | ${report.k ?? 'n/a'} |`
+    );
+  }
   lines.push('');
   lines.push('## FLAKY（结论不稳，不可作硬门禁）');
   lines.push('');

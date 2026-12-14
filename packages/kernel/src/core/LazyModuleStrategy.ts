@@ -255,6 +255,10 @@ const LAZY_MODULE_STRATEGY: Record<string, LazyModuleConfig> = {
     priority: ModuleLoadPriority.DEFERRED,
     trigger: '流程引擎首次触发时加载',
   },
+  workflow: {
+    priority: ModuleLoadPriority.DEFERRED,
+    trigger: '工作流模块首次触发时加载（A0-5 C-1 补登记）',
+  },
   media: {
     priority: ModuleLoadPriority.DEFERRED,
     trigger: '媒体处理首次触发时加载',

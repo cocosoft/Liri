@@ -96,10 +96,9 @@ describe('ModuleInitializer 启停接入点（A1）', () => {
 
     expect(calls.initialized).not.toContain('docs');
     expect(calls.initialized).toContain('core');
-    // `workflow` 不在 MODULE_INITIALIZATION_ORDER（A0-5 孤儿），故此时仍未全部完成
-    expect(init.isAllModulesInitialized()).toBe(false);
-    await init.initializeModule('workflow');
-    // 启用集合（70 - 1 禁用）全部初始化 ⇒ 禁用模块不被当作「未完成」
+    // A0-5 C-1 后 workflow 已入顺序表：启用集合（70 - 1 禁用）全部初始化 ⇒
+    // 禁用模块不被当作「未完成」
+    expect(calls.initialized).toContain('workflow');
     expect(init.isAllModulesInitialized()).toBe(true);
 
     await init.destroyAllModules();

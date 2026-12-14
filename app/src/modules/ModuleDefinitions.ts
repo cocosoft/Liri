@@ -987,6 +987,7 @@ export const MODULE_INITIALIZATION_ORDER: string[] = [
   // 第八阶段：其他模块 + ON_DEMAND 模块
   'enterprise',
   'flows',
+  'workflow',
   'media',
   'vim',
   'featureflags',

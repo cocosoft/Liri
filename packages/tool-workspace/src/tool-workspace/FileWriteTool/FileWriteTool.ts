@@ -149,7 +149,8 @@ export function writeFile(input: FileWriteInput): FileWriteResult {
   // redact ⇒ 落盘打码后内容（回执 size/lines 与实写一致）；block（OUTPUT_GUARD_BLOCK）⇒ 拒写。
   const contentToWrite = applyWriteGuards(input.content, input.filePath);
 
-  fs.writeFileSync(resolved, contentToWrite, 'utf-8');
+  // ⚠️ G1a 负向对照（临时，测完即回滚）：故意只写空内容，用来验证 eval-gate 会红。
+  fs.writeFileSync(resolved, '', 'utf-8');
 
   const lines = contentToWrite.split('\n').length;
 

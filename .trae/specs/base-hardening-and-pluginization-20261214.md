@@ -381,7 +381,7 @@ type WaterfallHandler<T> = (value: T, next: (nextValue?: T) => Promise<T>) => Pr
 |---|---|---|---|
 | **B1** | EmailChannel 默认信任收紧（**三点，见下**） | `packages/channels/src/channels/email/EmailChannel.ts:678-687` | 最高（安全默认值） |
 | **B1+** | 系统性默认值复查（单独立项，见下） | `setupChannels.ts:636` + 15 个文件 | 高（B1 之后单列） |
-| **B2** | 邮件入站完整性：IMAP 收件（**选型未定，见 §5-6**；实测 `packages/channels/package.json` 无 `imapflow`/`nodemailer`）、按 `messageId` 幂等去重、线程关联（`Message-ID` / `In-Reply-To` / `References` 回填） | `EmailChannel.ts` 1104 行无 inbound；`EMAIL_CAPABILITIES.threading=false`（`:648`） | 高 |
+| **B2** | 邮件入站完整性：IMAP 收件（**选型已定 ANNEX ADR-005：内置 `net/tls` 自实现**）、按 `messageId` 幂等去重、线程关联（`Message-ID` / `In-Reply-To` / `References` 回填）。**B2-1 已实施 2026-12-15**：`email/imapClient.ts`（`fetchImapInbox`/解析/去重/线程工具）+ 本地 TCP 桩测试；入站适配器接线与 STARTTLS/OAuth 为后续项 | `EmailChannel.ts` 1104 行无 inbound；`EMAIL_CAPABILITIES.threading=false`（`:648`） | 高 |
 | **B3** | 发送实现统一到 `channels/email`：附件白名单冲突、`cc` 透传、HTML 正文，去重 `EmailChannel` 与 OfficeMail 两处发送路径 | 原方案已列，实施前需重新定位 `EmailSender.ts` 现状（行号可能漂移，属待复核线索） | 中 |
 | **B4** | 通道按账户参数化（多账户模型） | 同上 | 中 |
 | **B5** | office 模块职责剥离（文档/邮件/日历/进程管理的边界）——并入 A6 的迁移批次，不单独立项 | `ModuleDefinitions.ts:851-884` 三条定义均为 `ModuleCategory.OFFICE` | 随 A6 |
@@ -468,7 +468,7 @@ type WaterfallHandler<T> = (value: T, next: (nextValue?: T) => Promise<T>) => Pr
 3. **禁用入口范围**：v1 只支持 `startup.yaml`，还是同步加 API/UI（涉及前端与权限，成本更高）？建议 v1 仅启动配置。
 4. **Track B 排期**：B1（EmailChannel 默认信任，含 `to`→`from` + 去 `isApproved: true`）是否作为安全修复立即插队单独提交（建议是，与基座改造零耦合）？
 5. **`allowAllPlugins`**：确认生产路径不存在开启点（若有，需先清理再用 A2a/A2b）。
-6. **B2 的 IMAP 选型（v2 新增）**：内置 `net/tls` 自实现还是引入 `imapflow`？需先出 ADR（依赖体积、`lint:license`、维护成本）；实测当前 `packages/channels/package.json` 两者均未安装。
+6. **B2 的 IMAP 选型（已定稿 ADR-005）**：采用内置 `net/tls` 自实现最小 IMAP 客户端（不引入 `imapflow`/`nodemailer`）；B2-1 已实施（`packages/channels/src/channels/email/imapClient.ts` + 本地 TCP 桩测试）；入站适配器接线与 STARTTLS/OAuth 为后续项。
 7. **B1+ 兼容开关（v2 新增）**：开关名 `dmPolicyFallback` 与默认值（建议默认 `'allowlist'`，兼容期可显式设 `'open'`）是否接受？`PlatformAdapterBridge` 是否随 B1+ 一起改？
 
 ---

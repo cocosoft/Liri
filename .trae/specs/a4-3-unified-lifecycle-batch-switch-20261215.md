@@ -1,6 +1,6 @@
 # A4-3 模块侧调度权分批切换（统一生命周期）— 拆批评审方案
 
-> **状态**：✅ **A4-3-0/1 已实施（2026-12-15，按 D1=A / D2=投影 / D3=批次 1 / D4=代码清单）**；批次 2–5 与 A4-4 待后续评审排期。
+> **状态**：✅ **A4-3-0/1/2 已实施（2026-12-15，按 D1=A / D2=投影 / D3=批次 1–2 / D4=代码清单）**；批次 3–5 与 A4-4 待后续评审排期。
 > **前置**：ADR-001（方案 1，`a0-base-hardening-audit-20261214.md` §5，已定稿）；A4-0/A4-1/A4-2 已实施。
 > **上游方案**：`base-hardening-and-pluginization-20261214.md` §3 A4（迁移步骤第 3 步「按分类分批切换调度权」）。
 > **门禁约束**：CD01–CD07、CS01、CS03；状态联合保持 4 值不新增字面量；每批独立提交。
@@ -32,7 +32,7 @@
 
 - 顺序：`MODULE_INITIALIZATION_ORDER`（`app/src/modules/ModuleDefinitions.ts:922-1013`，70 项，Phase 1–4 CRITICAL / Phase 5–8 DEFERRED）。
 - 优先级/加载模式：`LAZY_MODULE_STRATEGY`（`packages/kernel/src/core/LazyModuleStrategy.ts`，经 `getEssentialModuleIds` `:440-445`、`getDeferredModuleIds` `:451-460`、`getOnDemandModuleIds` `:466-475`、`getModulePriority` `:489-492`、`getModuleLoadMode` `:424-427` 查询）。
-- 三表现状（2026-12-15 运行时实测）：`MODULE_DEFINITIONS` 70 = `MODULE_INITIALIZATION_ORDER` 70 = 懒加载策略已登记 70；**CRITICAL 23 个**、**DEFERRED 47 个**（其中 `ON_DEMAND` 9 个：featureflags、memory、chronos、lsp、ink、ui、security、sandbox、voice）。
+- 三表现状（2026-12-15 运行时实测）：`MODULE_DEFINITIONS` 70 = `MODULE_INITIALIZATION_ORDER` 70 = 懒加载策略已登记 70；**CRITICAL 23 个**、**DEFERRED 47 个**（其中 `ON_DEMAND` 25 个：ink、ui、memory、security、featureflags、buddy、chronos、daemon、lsp、remote、sandbox、voice、keybindings、acp、vim、flows、enterprise、credentials、delivery、auto-reply、extensions、insights、terminal、mail、calendar）。
 - 审计口径勘误：`a0-base-hardening-audit-20261214.md` §3.1 表格的钩子计数（`initialize=1`）因 grep 未覆盖**方法简写**声明；运行时实测另有 `mcp` 声明了 `initialize` + `destroy`（`ModuleDefinitions.ts:425` 起）以及 `cost` 的 `initialize`。A4-3 批次划分已按运行时实测口径纳入。
 
 ### 2.3 A4-1/A4-2 已就绪的边界
@@ -118,7 +118,7 @@ export interface ModuleScheduleMeta {
 | 批次 | 范围（模块 id） | 数量 | 风险理由 / 观察重点 | 验收增量 |
 |---|---|---:|---|---|
 | **批次 1（✅ 已实施 2026-12-15）** | `analytics, diagnostics, docs, knowledge, query, streaming, workflow` | 7 | DEFERRED+BATCH、无钩子、无硬下游（`docs` 仅被 `knowledge` 可选依赖）；不触启动 eager 面 | 对拍 + 清单断言 + 7 个模块测试文件 29 例通过 |
-| **批次 2** | 其余 DEFERRED 外围无钩子：`session, acp, skills, runtime, tasks, governance, agent, bridge, chat, cli, terminal, daemon, enterprise, flows, vim, buddy, remote, services, utils, keybindings, delivery, auto-reply, extensions, insights, chronos, memory, lsp, ink, ui, voice` | 30 | 含 ON_DEMAND（无生产调用方）与 `session`（有后置 `_registerCombinedGateway`）；需覆盖按需集合与延迟批次对拍 | 增加 `requestOnDemandModule` 语义对拍（不拉活、禁用仍 fail-fast） |
+| **批次 2（✅ 已实施 2026-12-15）** | 其余 DEFERRED 外围无钩子：`session, acp, skills, runtime, tasks, governance, agent, bridge, chat, cli, terminal, daemon, enterprise, flows, vim, buddy, remote, services, utils, keybindings, delivery, auto-reply, extensions, insights, chronos, memory, lsp, ink, ui, voice` | 30 | 含 19 个 ON_DEMAND（无生产调用方）与 `session`（有后置 `_registerCombinedGateway`）；已覆盖按需集合/延迟批次对拍与 session 后置钩子触发次数 | 对拍 + 清单断言 + 模块测试 30 例通过 |
 | **批次 3** | 带真实钩子/显式调用点：`mcp, doc, cost, mail, calendar, media` | 6 | `mcp/doc` 属 CRITICAL（Phase 4）；`mail/calendar` 有 onReady/onDestroy；`cost` 有 initialize；`media` 有 `main.ts` 显式 onReady 调用 —— 必须验证 onReady 不被重复驱动 | 钩子调用次数/幂等断言 + 启停开关实测 |
 | **批次 4** | 安全域：`security, oauth, permission, featureflags, credentials, sandbox` | 6 | CD07 关键域：只切调度参数来源，**不改语义、不删任何兜底**；`featureflags` 是 `mcp/sandbox` 硬依赖，不得改变顺序 | 关键域启动面与顺序逐项对拍；禁用品仍 fail-fast |
 | **批次 5** | 其余 CRITICAL 核心：`core, infrastructure, gateway, bootstrap, modules, ai, tools, commands, cache, performance, monitoring, config, context, hooks, plugin-sdk, plugins, channels, error, logger, ecosystem, sdk` | 21 | 启动 eager 面（T1）、`lint:startup-graph` / `lint:critical-modules` 基线敏感；最后切并需启动探针/基线对照 | 启动探针 `getAllModuleStates()` 对拍 + golden + startup-graph 基线核对 |
@@ -163,3 +163,4 @@ export interface ModuleScheduleMeta {
 |---|---|
 | 2026-12-15 | 初稿：A4-3 拆批评审方案（现状证据、D1–D4 决策点、推荐机制、5 批计划、对拍验收、回滚） |
 | 2026-12-15 | 实施 A4-3-0/1（D1=A / D2=投影 / D3=批次 1 / D4=代码清单）：`unifiedLifecycleSchedule.ts` + 描述符 `schedule` + `ModuleInitializer` 4 接入点；单测 `unifiedLifecycleSchedule.test.ts`（7 例）；`typecheck`、`check:circular`、`lint:startup-graph`、`lint:critical-modules`、`lint:state-ratchet`、`contract:golden`、`lint:doc-code` 通过；去掉 `phase` 字段（见 §5.1 实现订正） |
+| 2026-12-15 | 实施 A4-3-2（批次 2，30 个外围 DEFERRED 模块，含 19 个 ON_DEMAND）：累计切换 37 / 70；对拍/描述符/缺 schedule fail-fast/session 后置钩子断言补齐（模块测试 30 例通过）；订正 ON_DEMAND 实测总数 25（见 §2 现状） |

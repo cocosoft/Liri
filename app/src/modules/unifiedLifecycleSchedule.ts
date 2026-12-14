@@ -42,10 +42,15 @@ export type DescriptorLookup = (
 ) => ScheduleCarrier | undefined;
 
 /**
- * A4-3 批次划分：按风险由低到高（当前只切换批次 1）
+ * A4-3 批次划分：按风险由低到高（当前已切换批次 1–2）
  *
  * 批次 1 = 外围低风险（DEFERRED+BATCH、无钩子、无硬下游依赖）：
  *   analytics, diagnostics, docs, knowledge, query, streaming, workflow
+ * 批次 2 = 其余外围 DEFERRED（无钩子；含 ON_DEMAND 与 `session` 后置钩子）：
+ *   session, acp, skills, runtime, tasks, governance, agent, bridge, chat, cli,
+ *   terminal, daemon, enterprise, flows, vim, buddy, remote, services, utils,
+ *   keybindings, delivery, auto-reply, extensions, insights, chronos, memory,
+ *   lsp, ink, ui, voice
  */
 export const UNIFIED_SCHEDULE_BATCHES: Record<string, readonly string[]> = {
   batch1: [
@@ -59,11 +64,44 @@ export const UNIFIED_SCHEDULE_BATCHES: Record<string, readonly string[]> = {
     `streaming`,
     'workflow',
   ],
+  batch2: [
+    'session',
+    'acp',
+    'skills',
+    'runtime',
+    'tasks',
+    'governance',
+    'agent',
+    'bridge',
+    'chat',
+    'cli',
+    'terminal',
+    'daemon',
+    'enterprise',
+    'flows',
+    'vim',
+    'buddy',
+    'remote',
+    'services',
+    'utils',
+    'keybindings',
+    'delivery',
+    'auto-reply',
+    'extensions',
+    'insights',
+    'chronos',
+    'memory',
+    'lsp',
+    'ink',
+    'ui',
+    'voice',
+  ],
 };
 
 /** 当前已切换调度权到统一生命周期的模块清单（单一真源，代码常量） */
 export const UNIFIED_SCHEDULE_MODULES: readonly string[] = [
   ...UNIFIED_SCHEDULE_BATCHES['batch1']!,
+  ...UNIFIED_SCHEDULE_BATCHES['batch2']!,
 ];
 
 const unifiedSet = new Set<string>(UNIFIED_SCHEDULE_MODULES);

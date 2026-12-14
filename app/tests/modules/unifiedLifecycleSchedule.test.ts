@@ -52,7 +52,7 @@ function descriptorLookup() {
 
 describe('A4-3 统一生命周期调度查询', () => {
   it('批次 1 清单：7 个外围低风险模块，定义/顺序/优先级/加载模式全部匹配', () => {
-    expect([...UNIFIED_SCHEDULE_MODULES]).toEqual([
+    expect([...UNIFIED_SCHEDULE_BATCHES['batch1']!]).toEqual([
       'analytics',
       'diagnostics',
       'docs',
@@ -61,19 +61,53 @@ describe('A4-3 统一生命周期调度查询', () => {
       'streaming',
       'workflow',
     ]);
-    expect(UNIFIED_SCHEDULE_MODULES.length).toBe(
-      UNIFIED_SCHEDULE_BATCHES['batch1']!.length
-    );
-    expect(new Set(UNIFIED_SCHEDULE_MODULES).size).toBe(
-      UNIFIED_SCHEDULE_MODULES.length
-    );
-    for (const id of UNIFIED_SCHEDULE_MODULES) {
+    for (const id of UNIFIED_SCHEDULE_BATCHES['batch1']!) {
       expect(isUnifiedScheduled(id)).toBe(true);
       expect(MODULE_DEFINITIONS[id]).toBeDefined();
       expect(MODULE_INITIALIZATION_ORDER).toContain(id);
       expect(getModulePriority(id)).toBe(ModuleLoadPriority.DEFERRED);
       expect(getModuleLoadMode(id)).toBe(DynamicLoadMode.BATCH);
     }
+  });
+
+  it('批次 2 清单：30 个外围 DEFERRED 模块（含 19 个 ON_DEMAND 与 session）', () => {
+    const batch2 = [...UNIFIED_SCHEDULE_BATCHES['batch2']!];
+    expect(batch2.length).toBe(30);
+    for (const id of batch2) {
+      expect(isUnifiedScheduled(id)).toBe(true);
+      expect(MODULE_DEFINITIONS[id]).toBeDefined();
+      expect(MODULE_INITIALIZATION_ORDER).toContain(id);
+      expect(getModulePriority(id)).toBe(ModuleLoadPriority.DEFERRED);
+    }
+    const onDemand = batch2.filter(
+      (id) => getModuleLoadMode(id) === DynamicLoadMode.ON_DEMAND
+    );
+    expect([...onDemand].sort()).toEqual([
+      'acp',
+      'auto-reply',
+      'buddy',
+      'chronos',
+      'daemon',
+      'delivery',
+      'enterprise',
+      'extensions',
+      'flows',
+      'ink',
+      'insights',
+      'keybindings',
+      'lsp',
+      'memory',
+      'remote',
+      'terminal',
+      'ui',
+      'vim',
+      'voice',
+    ]);
+    expect(batch2).toContain('session');
+
+    // 合并清单：7 + 30 = 37 且无重复
+    expect(UNIFIED_SCHEDULE_MODULES.length).toBe(37);
+    expect(new Set(UNIFIED_SCHEDULE_MODULES).size).toBe(37);
     expect(isUnifiedScheduled('core')).toBe(false);
     expect(() => assertUnifiedScheduleConsistency()).not.toThrow();
   });
@@ -85,8 +119,13 @@ describe('A4-3 统一生命周期调度查询', () => {
       // 拷贝而非共享引用
       expect(descriptor.schedule).not.toBe(projectModuleSchedule(id));
     }
-    const unswitched = fromModuleDefinition(MODULE_DEFINITIONS['core']!);
-    expect(unswitched.schedule).toBeUndefined();
+    // 未切换（批次 3 的 mail / 批次 5 的 core）保持 undefined
+    expect(
+      fromModuleDefinition(MODULE_DEFINITIONS['mail']!).schedule
+    ).toBeUndefined();
+    expect(
+      fromModuleDefinition(MODULE_DEFINITIONS['core']!).schedule
+    ).toBeUndefined();
   });
 
   it('全量 70 模块对拍：统一查询与旧函数逐项深等', () => {
@@ -115,6 +154,9 @@ describe('A4-3 统一生命周期调度查询', () => {
     expect(() => resolveEffectiveSchedule('docs')).toThrow(
       /缺少描述符 schedule/
     );
+    expect(() => resolveEffectiveSchedule('session')).toThrow(
+      /缺少描述符 schedule/
+    );
 
     // 清单外回退旧表投影
     expect(resolveEffectiveSchedule('core', undefined)).toEqual(
@@ -141,6 +183,7 @@ interface FakeRegistry {
 describe('A4-3 ModuleInitializer 接入（批次 1 与旧路径对拍）', () => {
   let calls: FakeRegistry;
   let init: ModuleInitializer;
+  let gatewayCalls = 0;
 
   beforeEach(() => {
     calls = { registered: [], initialized: [], destroyed: [], all: new Map() };
@@ -172,9 +215,12 @@ describe('A4-3 ModuleInitializer 接入（批次 1 与旧路径对拍）', () =>
     };
     initRegistry(fake);
     init = new ModuleInitializer();
+    gatewayCalls = 0;
     (
       init as unknown as { _registerCombinedGateway: () => Promise<void> }
-    )._registerCombinedGateway = async () => {};
+    )._registerCombinedGateway = async () => {
+      gatewayCalls++;
+    };
   });
 
   it('initializeEssentialModules 顺序与旧 essential 集合一致', async () => {
@@ -189,6 +235,8 @@ describe('A4-3 ModuleInitializer 接入（批次 1 与旧路径对拍）', () =>
     init.registerAllModules();
     await init.initializeAllModules();
     expect(calls.initialized).toEqual([...MODULE_INITIALIZATION_ORDER]);
+    // 批次 2 的 session 后置钩子仍被触发一次（未被统一切换破坏）
+    expect(gatewayCalls).toBe(1);
 
     await init.destroyAllModules();
     expect(calls.destroyed).toEqual([...MODULE_INITIALIZATION_ORDER].reverse());

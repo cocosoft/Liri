@@ -4,7 +4,9 @@
 
 ## Windows
 
-1. 运行安装包（`Liri_*_x64-setup.exe`）。
+1. 运行安装包 **`Liri_<版本>_x64_zh-CN.msi`**（发布流水线 Windows 只出 MSI，见
+   `.github/workflows/release.yml` 的 `bundles: msi`；以发布页附件名为准）。
+   若附件里另有 `Liri_<版本>_x64-setup.exe`（NSIS 包），同样可直接运行。
 2. SmartScreen 弹窗出现时，点击 **「更多信息」**。
 3. 点击 **「仍要运行」**，然后按向导完成安装。
 
@@ -17,6 +19,13 @@
 ```bash
 xattr -d com.apple.quarantine /Applications/Liri.app
 ```
+
+## Linux
+
+发布流水线同时产出 `.deb` 与 `.AppImage`（以发布页附件名为准），二者均**未签名**：
+
+1. Debian / Ubuntu：`sudo apt install ./<下载的>.deb`（或 `sudo dpkg -i <下载的>.deb`）。
+2. 通用发行版：给 `.AppImage` 加执行权限后运行（`chmod +x <下载的>.AppImage`）。
 
 ## 遇到问题怎么反馈
 

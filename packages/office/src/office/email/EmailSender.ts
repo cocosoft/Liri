@@ -20,6 +20,30 @@ const logger = new Logger({
 let sendCountThisMinute = 0;
 let minuteWindow = Date.now();
 
+/** B3：把发送参数收敛为 SMTP 信封字段（cc 透传 + 可选 HTML 正文） */
+export function buildSmtpEnvelope(args: EmailSendArgs): {
+  to: string;
+  cc?: string;
+  subject: string;
+  text: string;
+  html?: string;
+} {
+  const normalizeList = (value: string | string[] | undefined): string[] =>
+    (Array.isArray(value) ? value : value ? [value] : [])
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0);
+  const to = normalizeList(args.to).join(', ');
+  const cc = normalizeList(args.cc).join(', ');
+  const html = args.htmlBody?.trim();
+  return {
+    to,
+    ...(cc ? { cc } : {}),
+    subject: args.subject,
+    text: args.body,
+    ...(html ? { html } : {}),
+  };
+}
+
 /**
  * 邮件发送器
  * 动态加载 nodemailer 避免非 enterprise 构建的依赖问题
@@ -66,9 +90,7 @@ export class EmailSender {
 
       const mailResult = await transporter.sendMail({
         from: account.user,
-        to: Array.isArray(args.to) ? args.to.join(', ') : args.to,
-        subject: args.subject,
-        text: args.body,
+        ...buildSmtpEnvelope(args),
         attachments: attachments.map((att) => ({
           path: att.path,
           filename: att.filename,

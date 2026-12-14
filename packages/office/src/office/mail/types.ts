@@ -35,6 +35,10 @@ export interface EmailSendArgs {
   to: string | string[];
   subject: string;
   body: string;
+  /** B3：抄送（可选） */
+  cc?: string[];
+  /** B3：HTML 正文（可选；同时保留纯文本 body 供降级） */
+  htmlBody?: string;
   attachments?: {
     path: string;
     filename?: string;

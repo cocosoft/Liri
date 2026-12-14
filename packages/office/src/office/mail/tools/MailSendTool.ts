@@ -33,6 +33,40 @@ const SEND_PARAMS: ToolParam[] = [
   },
 ];
 
+/** B3：构造 EmailTool.send 入参（cc 透传 + 附件路径列表；缺省字段省略） */
+export function buildMailSendArgs(input: Record<string, unknown>): {
+  to: string[];
+  subject: string;
+  body: string;
+  cc?: string[];
+  htmlBody?: string;
+  attachments?: Array<{ path: string }>;
+} {
+  const splitList = (raw: unknown): string[] =>
+    typeof raw === 'string'
+      ? raw
+          .split(',')
+          .map((item) => item.trim())
+          .filter((item) => item.length > 0)
+      : [];
+  const ccList = splitList(input['cc']);
+  const attachmentList = splitList(input['attachments']);
+  const htmlBody =
+    typeof input['htmlBody'] === 'string' && input['htmlBody'].trim()
+      ? input['htmlBody']
+      : undefined;
+  return {
+    to: splitList(input['to']),
+    subject: typeof input['subject'] === 'string' ? input['subject'] : '',
+    body: typeof input['body'] === 'string' ? input['body'] : '',
+    ...(ccList.length > 0 ? { cc: ccList } : {}),
+    ...(htmlBody ? { htmlBody } : {}),
+    ...(attachmentList.length > 0
+      ? { attachments: attachmentList.map((path) => ({ path })) }
+      : {}),
+  };
+}
+
 export function createMailSendTool(): Tool {
   return {
     name: 'mail:send',
@@ -51,11 +85,10 @@ export function createMailSendTool(): Tool {
       _context: ToolUseContext
     ): Promise<ToolResult> {
       const startTime = Date.now();
-      const to = (input.to as string) || '';
-      const subject = (input.subject as string) || '';
-      const body = (input.body as string) || '';
-      const cc = (input.cc as string) || '';
-      const attachments = (input.attachments as string) || '';
+      const args = buildMailSendArgs(input);
+      const to = args.to.join(', ');
+      const subject = args.subject;
+      const body = args.body;
 
       if (!to || !subject || !body) {
         return {
@@ -74,14 +107,7 @@ export function createMailSendTool(): Tool {
       try {
         const { EmailTool } = await import('../../email/EmailTool');
         const emailTool = new EmailTool();
-        const result = await emailTool.send({
-          to: to.split(',').map((s) => s.trim()),
-          subject,
-          body,
-          attachments: attachments
-            ? attachments.split(',').map((s) => ({ path: s.trim() }))
-            : undefined,
-        });
+        const result = await emailTool.send(args);
 
         return {
           status: ToolExecutionStatus.SUCCESS,

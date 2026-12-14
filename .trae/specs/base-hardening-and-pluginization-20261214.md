@@ -381,7 +381,7 @@ type WaterfallHandler<T> = (value: T, next: (nextValue?: T) => Promise<T>) => Pr
 |---|---|---|---|
 | **B1** | EmailChannel 默认信任收紧（**三点，见下**） | `packages/channels/src/channels/email/EmailChannel.ts:678-687` | 最高（安全默认值） |
 | **B1+** | 系统性默认值复查（单独立项，见下） | `setupChannels.ts:636` + 15 个文件 | 高（B1 之后单列） |
-| **B2** | 邮件入站完整性：IMAP 收件（**选型已定 ANNEX ADR-005：内置 `net/tls` 自实现**）、按 `messageId` 幂等去重、线程关联（`Message-ID` / `In-Reply-To` / `References` 回填）。**B2-1 已实施 2026-12-15**：`email/imapClient.ts`（`fetchImapInbox`/解析/去重/线程工具）+ 本地 TCP 桩测试；入站适配器接线与 STARTTLS/OAuth 为后续项 | `EmailChannel.ts` 1104 行无 inbound；`EMAIL_CAPABILITIES.threading=false`（`:648`） | 高 |
+| **B2** | 邮件入站完整性：IMAP 收件（**选型已定 ANNEX ADR-005：内置 `net/tls` 自实现**）、按 `messageId` 幂等去重、线程关联（`Message-ID` / `In-Reply-To` / `References` 回填）。**B2-1/B2-2 已实施 2026-12-15**：`email/imapClient.ts`（`fetchImapInbox`/解析/去重/线程工具）+ `EmailChannel` 轮询入站适配器（去重/线程回填、可配轮询间隔）+ 本地 TCP 桩测试；STARTTLS/OAuth 为后续项 | `EmailChannel.ts` 1104 行无 inbound；`EMAIL_CAPABILITIES.threading=false`（`:648`） | 高 |
 | **B3** | 发送实现统一到 `channels/email`：附件白名单冲突、`cc` 透传、HTML 正文，去重 `EmailChannel` 与 OfficeMail 两处发送路径 | 原方案已列，实施前需重新定位 `EmailSender.ts` 现状（行号可能漂移，属待复核线索） | 中 |
 | **B4** | 通道按账户参数化（多账户模型） | 同上 | 中 |
 | **B5** | office 模块职责剥离（文档/邮件/日历/进程管理的边界）——并入 A6 的迁移批次，不单独立项 | `ModuleDefinitions.ts:851-884` 三条定义均为 `ModuleCategory.OFFICE` | 随 A6 |

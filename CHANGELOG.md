@@ -296,6 +296,15 @@
 - ✅ **macOS 假红** - `mobilePairing` 用例不再用 1ms TTL 与 runner 时钟赛跑
 <!-- EVIDENCE-VIEWS:END -->
 
+#### v0.3.0 (2026-12-14)  评测门禁真正生效、迁移备份与诊断可观测
+
+- ✅ **评测门禁进 CI** - 新增 `Eval Gate`：PR 跑 15 条 critical（k=3）、nightly 跑全量（k=8）；**缺 Key 时 nightly 直接红**（fail-closed），只有 fork PR 豁免，杜绝"CI 全绿但评测一次没跑"
+- ✅ **基线可信度** - `checkGate` 对"基线登记但本次缺失"判违规；新增 `eval:audit` 体检（FLAKY / 阈值可疑 / NEVER_RUN / NO_THRESHOLD）并打印**窗口构成**（commit / 题数 / k），避免跨 harness 版本混算
+- ✅ **评测桩三处真缺陷** - fix 题改为按 hash 直取（原先在"最近 1500 条历史"里重找，必崩）；供应商 `finish_reason=error` 归为基建失败并重试；Windows 工作区清理遇 `EBUSY` 退避重试，不再整轮崩
+- ✅ **迁移与诊断** - 记忆/配置迁移前自动备份且可从诊断页发现；`liri diagnostics` 与 `GET /v1/diagnostics` 输出 9 项（含 build SHA）；安装包内 SHA 由构建期 `build-info.json` 烘入
+- ✅ **安全面接线** - 危险文件名/目录写入 DENY 真正接入五档权限判定（`.bashrc` / `.gitconfig` / `.mcp.json` 等此前实现完整但零消费者）
+- ✅ **分发与口径** - 新增未签名内测版安装说明（Windows MSI / macOS dmg / Linux deb+AppImage）；README 模块口径按脚本产数（M-B=22 / M-A=44）
+
 #### v0.2.0 (2026-12-09)  可观测性闭环、通道出站治理与内核/发布链路修复
 
 - ✅ **span 生命周期统一（P0-1）** - 新增 `withSpan` / `startSpanSafe` / `endSpanSafe` / `startSpanOrNoop` 统一入口，聊天、工具、HTTP、通道、记忆、梦境等链路补齐 OTel span；`lint:otel-span` 基线 81 → 0 并作为只减不增门禁进 CI

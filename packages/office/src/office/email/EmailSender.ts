@@ -20,6 +20,27 @@ const logger = new Logger({
 let sendCountThisMinute = 0;
 let minuteWindow = Date.now();
 
+/** B4：多账户选择（未指定时保持旧行为用第一个账户；指定时按 id/user 精确匹配） */
+export function selectEmailAccount(
+  accounts: EmailAccount[],
+  accountId?: string
+): EmailAccount {
+  if (accounts.length === 0) {
+    throw new Error('MAIL_AUTH_FAILED: 未配置邮箱账户，请先执行 mail:config');
+  }
+  const requested = accountId?.trim();
+  if (requested) {
+    const matched = accounts.find(
+      (account) => account.id === requested || account.user === requested
+    );
+    if (!matched) {
+      throw new Error(`MAIL_SEND_FAILED: 未找到指定邮箱账户: ${requested}`);
+    }
+    return matched;
+  }
+  return accounts[0]!;
+}
+
 /** B3：把发送参数收敛为 SMTP 信封字段（cc 透传 + 可选 HTML 正文） */
 export function buildSmtpEnvelope(args: EmailSendArgs): {
   to: string;
@@ -68,13 +89,9 @@ export class EmailSender {
       hasAttachments: !!args.attachments?.length,
     });
 
-    // 获取配置
+    // 获取配置（B4：支持按 accountId 选择账户；缺省沿用第一个账户）
     const accounts = this.configService.getAccounts();
-    if (accounts.length === 0) {
-      throw new Error('MAIL_AUTH_FAILED: 未配置邮箱账户，请先执行 mail:config');
-    }
-
-    const account = accounts[0]; // 使用第一个账户
+    const account = selectEmailAccount(accounts, args.accountId);
 
     // D-2 安全：附件路径白名单——只允许 ~/.pyapp/attachments/ 内的文件，防止任意文件外发
     const attachments = await this.validateAndResolveAttachments(

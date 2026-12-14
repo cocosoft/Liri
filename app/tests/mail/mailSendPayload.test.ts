@@ -2,7 +2,11 @@
  * B3-1：邮件发送信封映射测试（cc 透传 / HTML 正文 / 收件人归一化）
  */
 import { describe, expect, it } from 'bun:test';
-import { buildSmtpEnvelope } from '@openliri/office/email/EmailSender';
+import {
+  buildSmtpEnvelope,
+  selectEmailAccount,
+} from '@openliri/office/email/EmailSender';
+import type { EmailAccount } from '@openliri/office/mail/types';
 import { buildMailSendArgs } from '@openliri/office/mail/tools/MailSendTool';
 
 describe('B3-1 邮件发送参数透传', () => {
@@ -36,6 +40,31 @@ describe('B3-1 邮件发送参数透传', () => {
     });
     expect('cc' in env).toBe(false);
     expect('html' in env).toBe(false);
+  });
+
+  it('B4 selectEmailAccount：缺省第一个账户；按 id/user 精确匹配；未知/空配置 fail-fast', () => {
+    const accounts = [
+      {
+        id: 'acc-1',
+        provider: 'custom',
+        authMethod: 'password',
+        user: 'one@example.com',
+      },
+      {
+        id: 'acc-2',
+        provider: 'gmail',
+        authMethod: 'oauth2',
+        user: 'two@example.com',
+      },
+    ] as EmailAccount[];
+
+    expect(selectEmailAccount(accounts).id).toBe('acc-1');
+    expect(selectEmailAccount(accounts, 'acc-2').id).toBe('acc-2');
+    expect(selectEmailAccount(accounts, 'two@example.com').id).toBe('acc-2');
+    expect(() => selectEmailAccount(accounts, 'acc-x')).toThrow(
+      /未找到指定邮箱账户/
+    );
+    expect(() => selectEmailAccount([], undefined)).toThrow(/未配置邮箱账户/);
   });
 
   it('buildMailSendArgs：解析 cc/attachments 逗号列表并透传 htmlBody', () => {

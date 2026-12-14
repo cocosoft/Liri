@@ -88,6 +88,13 @@ export async function bootstrapModuleSystem(
 ): Promise<void> {
   const { getDIContainer } = await import('@openliri/kernel');
   const { moduleRegistry } = await import('../modules/ModuleRegistry');
+  // PR-1（A1）：entry 层在模块注册前注入 modules 启停配置（与管道路径共用同一提取 helper；
+  // 非法配置在此 fail-fast；`init()` 内仍保留原有 loadStartupConfig 调用，仅多一次只读解析）
+  const { loadStartupConfig, extractModuleEnablementConfig } =
+    await import('./StartupYamlLoader');
+  moduleRegistry.configureModuleEnablement(
+    extractModuleEnablementConfig(loadStartupConfig())
+  );
   await getDIContainer().bootstrap(moduleRegistry, {
     mode: options.mode,
     args: options.args,

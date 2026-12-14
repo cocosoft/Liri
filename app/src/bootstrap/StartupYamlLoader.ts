@@ -9,7 +9,11 @@ import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 import { configManager } from '@openliri/infra/config';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { handleError } from '@openliri/infra/error';
-import type { StartupConfig, PluginSource } from './StartupConfig.js';
+import type {
+  StartupConfig,
+  PluginSource,
+  StartupModulesConfig,
+} from './StartupConfig.js';
 import { DEFAULT_STARTUP_CONFIG } from './StartupConfig.js';
 
 const logger = getLogger('bootstrap:startup-yaml-loader');
@@ -42,6 +46,36 @@ export interface StartupLoadResult {
   sourcePath: string | null;
   found: boolean;
   parseErrors: string[];
+}
+
+/**
+ * 从启动配置加载结果提取 modules 启停配置（A1）
+ *
+ * 非法 `modules` 配置（类型错误）在 validateConfig 记入 parseErrors，此处 fail-fast 阻断启动，
+ * 避免 `mergeModules` 静默忽略非法值后变成「全启用」。
+ */
+export function extractModuleEnablementConfig(
+  result: StartupLoadResult
+): StartupModulesConfig | undefined {
+  const moduleErrors = result.parseErrors.filter((error) =>
+    error.startsWith('modules')
+  );
+  if (moduleErrors.length > 0) {
+    throw new AppError(
+      `startup.yaml 的 modules 配置非法: ${moduleErrors.join('；')}`,
+      ErrorCategory.CONFIGURATION,
+      ErrorSeverity.HIGH,
+      'MODULE_ENABLEMENT_INVALID_CONFIG',
+      { errors: moduleErrors }
+    );
+  }
+  const modules = result.config.modules;
+  if (!modules) return undefined;
+  const enabled = modules.enabled ?? [];
+  const disabled = modules.disabled ?? [];
+  // 默认配置的 modules 段为空数组 ⇒ 视为「未配置」，退回 undefined（全启用语义）
+  if (enabled.length === 0 && disabled.length === 0) return undefined;
+  return { enabled, disabled };
 }
 
 // ============================================================
@@ -361,6 +395,29 @@ function validateConfig(raw: Record<string, unknown>): string[] {
     errors.push('verbose 必须为布尔值');
   }
 
+  if (raw.modules !== undefined) {
+    const modules = raw.modules;
+    if (
+      modules === null ||
+      typeof modules !== 'object' ||
+      Array.isArray(modules)
+    ) {
+      errors.push('modules 必须为对象');
+    } else {
+      const m = modules as Record<string, unknown>;
+      for (const field of ['enabled', 'disabled'] as const) {
+        const value = m[field];
+        if (
+          value !== undefined &&
+          (!Array.isArray(value) ||
+            value.some((item) => typeof item !== 'string'))
+        ) {
+          errors.push(`modules.${field} 必须为字符串数组`);
+        }
+      }
+    }
+  }
+
   return errors;
 }
 
@@ -485,10 +542,18 @@ function mergeSecurity(
 }
 
 /**
+ * 深拷贝默认配置（避免浅拷贝导致 merge* 就地改写 DEFAULT_STARTUP_CONFIG 的嵌套对象，
+ * 使多次 loadStartupConfig 之间/测试之间互相污染 —— A1 模块启停配置复验时实测暴露）
+ */
+function cloneStartupConfig(config: StartupConfig): StartupConfig {
+  return JSON.parse(JSON.stringify(config)) as StartupConfig;
+}
+
+/**
  * 将解析后的对象合并到默认配置
  */
 function mergeWithDefault(parsed: Record<string, unknown>): StartupConfig {
-  const config = { ...DEFAULT_STARTUP_CONFIG };
+  const config = cloneStartupConfig(DEFAULT_STARTUP_CONFIG);
 
   if (typeof parsed.version === 'number') config.version = parsed.version;
   if (typeof parsed.mode === 'string')
@@ -514,7 +579,7 @@ function mergeWithDefault(parsed: Record<string, unknown>): StartupConfig {
  */
 export function loadStartupConfig(): StartupLoadResult {
   const result: StartupLoadResult = {
-    config: { ...DEFAULT_STARTUP_CONFIG },
+    config: cloneStartupConfig(DEFAULT_STARTUP_CONFIG),
     sourcePath: null,
     found: false,
     parseErrors: [],

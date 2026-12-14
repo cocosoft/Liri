@@ -22,6 +22,10 @@ import {
   validateModuleDependencies,
 } from './ModuleDefinitions';
 import {
+  ModuleEnablement,
+  type ModuleEnablementConfig,
+} from './moduleEnablement';
+import {
   getEssentialModuleIds,
   getDeferredModuleIds,
   getOnDemandModuleIds,
@@ -49,6 +53,9 @@ export class ModuleInitializer {
   /** 断点 9 修复（2026-08-14 排查）：registerAllModules 防重入标记
    *  （对齐 initializeAllModules 的 initializationPromise 保护，日志曾现重复执行） */
   private _modulesRegistered = false;
+  /** 运行期启停解析器（A1）；未注入配置时默认全启 */
+  private enablement: ModuleEnablement | null = null;
+  private lastEnablementConfig?: ModuleEnablementConfig;
 
   /**
    * 获取单例实例
@@ -61,16 +68,40 @@ export class ModuleInitializer {
   }
 
   /**
-   * 注册所有模块
+   * 查询模块是否启用（未注入启停配置时默认全部启用）
    */
-  public registerAllModules(): void {
+  public isModuleEnabled(moduleId: string): boolean {
+    return this.enablement ? this.enablement.isEnabled(moduleId) : true;
+  }
+
+  /**
+   * 当前被禁用的模块 id 列表（未注入配置时为空）
+   */
+  public getDisabledModuleIds(): string[] {
+    return this.enablement ? this.enablement.getDisabledModuleIds() : [];
+  }
+
+  private throwModuleDisabled(moduleId: string): never {
+    throw new AppError(
+      ErrorCodes.INVALID_STATE.message,
+      ErrorCategory.VALIDATION,
+      ErrorSeverity.MEDIUM,
+      'MODULE_DISABLED',
+      { moduleId }
+    );
+  }
+
+  /**
+   * 注册所有模块
+   * @param config 模块启停配置（由 entry 层注入；未提供 ⇒ 全启用）
+   */
+  public registerAllModules(config?: ModuleEnablementConfig): void {
     if (this._modulesRegistered) {
       logger.warn('registerAllModules: 已注册过，跳过重复执行', {
         registrySize: getRegistry().getStatistics().total,
       });
       return;
     }
-    this._modulesRegistered = true;
     logger.info('开始注册所有模块...');
 
     // 验证模块依赖关系
@@ -86,19 +117,35 @@ export class ModuleInitializer {
       );
     }
 
-    // 注册所有模块
+    // 解析启停配置（未知 id / 冲突 / 不可禁用 / 硬依赖冲突 ⇒ fail-fast）
+    this.lastEnablementConfig = config ?? this.lastEnablementConfig;
+    const enablement = ModuleEnablement.resolve(
+      this.lastEnablementConfig,
+      Object.keys(MODULE_DEFINITIONS)
+    );
+    this.enablement = enablement;
+    this._modulesRegistered = true;
+
+    // 仅注册启用模块（禁用模块不进注册表、不进状态表）
+    let registeredCount = 0;
     for (const definition of Object.values(MODULE_DEFINITIONS)) {
+      if (!enablement.isEnabled(definition.id)) continue;
       try {
         getRegistry().register(definition);
         this.initializationStates.set(definition.id, { status: 'pending' });
+        registeredCount++;
       } catch (error) {
         logger.error(`注册模块失败: ${definition.id}`, { error });
         throw error;
       }
     }
 
+    const disabledIds = enablement.getDisabledModuleIds();
     logger.info(
-      `模块注册完成，共注册 ${Object.keys(MODULE_DEFINITIONS).length} 个模块`
+      `模块注册完成，共注册 ${registeredCount} 个模块` +
+        (disabledIds.length > 0
+          ? `（已禁用 ${disabledIds.length} 个: ${disabledIds.join(', ')}）`
+          : '')
     );
   }
 
@@ -123,8 +170,9 @@ export class ModuleInitializer {
     const startTime = Date.now();
 
     try {
-      // 按拓扑顺序初始化模块
+      // 按拓扑顺序初始化模块（跳过禁用模块）
       for (const moduleId of MODULE_INITIALIZATION_ORDER) {
+        if (!this.isModuleEnabled(moduleId)) continue;
         await this.initializeModule(moduleId);
       }
 
@@ -145,6 +193,9 @@ export class ModuleInitializer {
   public async initializeModule(moduleId: string): Promise<void> {
     const state = this.initializationStates.get(moduleId);
     if (!state) {
+      if (MODULE_DEFINITIONS[moduleId] && !this.isModuleEnabled(moduleId)) {
+        this.throwModuleDisabled(moduleId);
+      }
       throw new AppError(
         ErrorCodes.ENTITY_NOT_FOUND.message,
         ErrorCategory.VALIDATION,
@@ -206,10 +257,11 @@ export class ModuleInitializer {
     const startTime = Date.now();
 
     try {
-      // 按逆序销毁模块
+      // 按逆序销毁模块（跳过禁用模块）
       const reverseOrder = [...MODULE_INITIALIZATION_ORDER].reverse();
 
       for (const moduleId of reverseOrder) {
+        if (!this.isModuleEnabled(moduleId)) continue;
         await this.destroyModule(moduleId);
       }
 
@@ -310,7 +362,9 @@ export class ModuleInitializer {
     logger.info('开始初始化必需模块...');
     const startTime = Date.now();
 
-    const essentialIds = getEssentialModuleIds(MODULE_INITIALIZATION_ORDER);
+    const essentialIds = getEssentialModuleIds(
+      MODULE_INITIALIZATION_ORDER
+    ).filter((moduleId) => this.isModuleEnabled(moduleId));
 
     profilePhaseStart('essential_modules_init');
 
@@ -340,6 +394,9 @@ export class ModuleInitializer {
    * 用于延迟加载场景，确保模块及其依赖被正确初始化
    */
   public async lazyInitializeModule(moduleId: string): Promise<void> {
+    if (MODULE_DEFINITIONS[moduleId] && !this.isModuleEnabled(moduleId)) {
+      this.throwModuleDisabled(moduleId);
+    }
     const state = this.initializationStates.get(moduleId);
     if (!state) {
       logger.warning(`模块未注册，尝试按需注册: ${moduleId}`);
@@ -373,8 +430,12 @@ export class ModuleInitializer {
    * @param batchSize - 每批次并发加载数，默认 3
    */
   public scheduleDeferredModules(batchSize = 3): void {
-    const deferredIds = getDeferredModuleIds(MODULE_INITIALIZATION_ORDER);
-    const onDemandIds = getOnDemandModuleIds(MODULE_INITIALIZATION_ORDER);
+    const deferredIds = getDeferredModuleIds(
+      MODULE_INITIALIZATION_ORDER
+    ).filter((moduleId) => this.isModuleEnabled(moduleId));
+    const onDemandIds = getOnDemandModuleIds(
+      MODULE_INITIALIZATION_ORDER
+    ).filter((moduleId) => this.isModuleEnabled(moduleId));
 
     if (deferredIds.length > 0) {
       deferredLoader.schedule(
@@ -409,6 +470,9 @@ export class ModuleInitializer {
    * @returns 模块导出对象
    */
   public async requestOnDemandModule(moduleId: string): Promise<any> {
+    if (MODULE_DEFINITIONS[moduleId] && !this.isModuleEnabled(moduleId)) {
+      this.throwModuleDisabled(moduleId);
+    }
     const state = this.initializationStates.get(moduleId);
 
     if (state && state.status === 'initialized') {

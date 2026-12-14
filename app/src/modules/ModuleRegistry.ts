@@ -19,6 +19,7 @@ import {
   type ModuleDefinition,
   initRegistry,
 } from './moduleTypes';
+import type { ModuleEnablementConfig } from './moduleEnablement';
 
 const logger = getLogger('modules:moduleRegistry');
 
@@ -48,6 +49,8 @@ export class ModuleRegistry {
   private modules: Map<string, ModuleDefinition> = new Map();
   private initializedModules: Set<string> = new Set();
   private container: DIContainerLike | null = null;
+  /** 模块启停配置（entry 层在 bootstrap 前注入；未注入 ⇒ 全启用） */
+  private moduleEnablementConfig: ModuleEnablementConfig | undefined;
 
   /**
    * 获取单例实例
@@ -284,6 +287,16 @@ export class ModuleRegistry {
   }
 
   /**
+   * 注入模块启停配置（A1；由 entry 层在 `bootstrap()` 前调用）
+   * @param config 来自 startup 配置的 `modules` 段；未调用或 undefined ⇒ 全启用
+   */
+  public configureModuleEnablement(
+    config: ModuleEnablementConfig | undefined
+  ): void {
+    this.moduleEnablementConfig = config;
+  }
+
+  /**
    * 启动模块系统（统一入口）
    *
    * 封装完整的模块系统启动流程：
@@ -309,7 +322,9 @@ export class ModuleRegistry {
   ): Promise<void> {
     initRegistry(this);
     const moduleInitializerModule = await import('./ModuleInitializer');
-    moduleInitializerModule.moduleInitializer.registerAllModules();
+    moduleInitializerModule.moduleInitializer.registerAllModules(
+      this.moduleEnablementConfig
+    );
 
     this.useContainer(container);
 

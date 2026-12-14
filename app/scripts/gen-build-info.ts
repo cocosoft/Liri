@@ -82,3 +82,5 @@ writeFileSync(
 console.log(
   `[build-info] 已写入 ${outFile}（commit=${commit.slice(0, 7) || 'n/a'} ｜ version=${version}）`
 );
+// 台账 N-16/N-49（lint:exit）：入口脚本跑完必须显式退出，避免残留句柄让命令"卡住不返回"
+process.exit(0);

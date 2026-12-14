@@ -26,14 +26,21 @@ import {
   type ModuleEnablementConfig,
 } from './moduleEnablement';
 import {
-  getEssentialModuleIds,
-  getDeferredModuleIds,
-  getOnDemandModuleIds,
   deferredLoader,
   requestModule,
   isModuleOnDemand,
   DeferredLoadState,
 } from '@openliri/kernel/LazyModuleStrategy';
+import {
+  assertUnifiedScheduleConsistency,
+  getEssentialModuleIdsUnified,
+  getDeferredModuleIdsUnified,
+  getOnDemandModuleIdsUnified,
+  getDestroyOrderUnified,
+  getInitializationOrderUnified,
+  type DescriptorLookup,
+  type ScheduleCarrier,
+} from './unifiedLifecycleSchedule';
 // 2026-09-30 改走 core 门面（A3 倒挂收口）：原 `../performance/StartupProfiler`（core → infra 倒挂）
 import {
   profilePhaseStart,
@@ -41,6 +48,17 @@ import {
 } from '@openliri/kernel/profilerFacade.js';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 const logger = getLogger('modules:moduleInitializer');
+
+/**
+ * A4-3：从已注册描述符读取调度参数的查询入口（real registry 均实现
+ * `getLifecycleDescriptor`；A1 单测的 fake registry 需提供同方法）。
+ */
+const lookupUnifiedDescriptor: DescriptorLookup = (moduleId) => {
+  const registry = getRegistry() as unknown as {
+    getLifecycleDescriptor?: (id: string) => ScheduleCarrier | undefined;
+  };
+  return registry.getLifecycleDescriptor?.(moduleId);
+};
 
 /**
  * 模块初始化器类
@@ -103,6 +121,9 @@ export class ModuleInitializer {
       return;
     }
     logger.info('开始注册所有模块...');
+
+    // A4-3：统一调度清单一致性校验（未知/重复/顺序缺失 ⇒ fail-fast）
+    assertUnifiedScheduleConsistency();
 
     // 验证模块依赖关系
     const validation = validateModuleDependencies();
@@ -170,9 +191,14 @@ export class ModuleInitializer {
     const startTime = Date.now();
 
     try {
-      // 按拓扑顺序初始化模块（跳过禁用模块）
-      for (const moduleId of MODULE_INITIALIZATION_ORDER) {
-        if (!this.isModuleEnabled(moduleId)) continue;
+      // 按统一调度顺序初始化模块（仅启用模块；顺序按生效 orderIndex）
+      const enabledOrder = MODULE_INITIALIZATION_ORDER.filter((moduleId) =>
+        this.isModuleEnabled(moduleId)
+      );
+      for (const moduleId of getInitializationOrderUnified(
+        enabledOrder,
+        lookupUnifiedDescriptor
+      )) {
         await this.initializeModule(moduleId);
       }
 
@@ -257,11 +283,16 @@ export class ModuleInitializer {
     const startTime = Date.now();
 
     try {
-      // 按逆序销毁模块（跳过禁用模块）
-      const reverseOrder = [...MODULE_INITIALIZATION_ORDER].reverse();
+      // 按统一调度逆序销毁模块（仅启用模块）
+      const enabledOrder = MODULE_INITIALIZATION_ORDER.filter((moduleId) =>
+        this.isModuleEnabled(moduleId)
+      );
+      const reverseOrder = getDestroyOrderUnified(
+        enabledOrder,
+        lookupUnifiedDescriptor
+      );
 
       for (const moduleId of reverseOrder) {
-        if (!this.isModuleEnabled(moduleId)) continue;
         await this.destroyModule(moduleId);
       }
 
@@ -362,9 +393,13 @@ export class ModuleInitializer {
     logger.info('开始初始化必需模块...');
     const startTime = Date.now();
 
-    const essentialIds = getEssentialModuleIds(
-      MODULE_INITIALIZATION_ORDER
-    ).filter((moduleId) => this.isModuleEnabled(moduleId));
+    const enabledOrder = MODULE_INITIALIZATION_ORDER.filter((moduleId) =>
+      this.isModuleEnabled(moduleId)
+    );
+    const essentialIds = getEssentialModuleIdsUnified(
+      enabledOrder,
+      lookupUnifiedDescriptor
+    );
 
     profilePhaseStart('essential_modules_init');
 
@@ -430,12 +465,17 @@ export class ModuleInitializer {
    * @param batchSize - 每批次并发加载数，默认 3
    */
   public scheduleDeferredModules(batchSize = 3): void {
-    const deferredIds = getDeferredModuleIds(
-      MODULE_INITIALIZATION_ORDER
-    ).filter((moduleId) => this.isModuleEnabled(moduleId));
-    const onDemandIds = getOnDemandModuleIds(
-      MODULE_INITIALIZATION_ORDER
-    ).filter((moduleId) => this.isModuleEnabled(moduleId));
+    const enabledOrder = MODULE_INITIALIZATION_ORDER.filter((moduleId) =>
+      this.isModuleEnabled(moduleId)
+    );
+    const deferredIds = getDeferredModuleIdsUnified(
+      enabledOrder,
+      lookupUnifiedDescriptor
+    );
+    const onDemandIds = getOnDemandModuleIdsUnified(
+      enabledOrder,
+      lookupUnifiedDescriptor
+    );
 
     if (deferredIds.length > 0) {
       deferredLoader.schedule(

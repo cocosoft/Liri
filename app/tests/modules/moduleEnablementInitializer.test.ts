@@ -12,6 +12,7 @@ import {
   type ModuleDefinition,
 } from '../../src/modules/moduleTypes';
 import { deferredLoader } from '@openliri/kernel/LazyModuleStrategy';
+import { fromModuleDefinition } from '../../src/modules/lifecycleDescriptor';
 
 interface FakeRegistry {
   registered: string[];
@@ -38,6 +39,11 @@ beforeEach(() => {
     },
     find(moduleId: string): ModuleDefinition | undefined {
       return calls.all.get(moduleId);
+    },
+    // A4-3：统一调度查询经描述符读取 schedule（与真实 ModuleRegistry 同口径投影）
+    getLifecycleDescriptor(moduleId: string) {
+      const definition = calls.all.get(moduleId);
+      return definition ? fromModuleDefinition(definition) : undefined;
     },
     getStatistics(): {
       total: number;

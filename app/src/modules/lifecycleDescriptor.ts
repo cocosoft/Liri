@@ -11,6 +11,11 @@
  * - 钩子字段按需保留，不主动执行、不改变时序。
  */
 import type { ModuleDefinition } from './moduleTypes';
+import {
+  isUnifiedScheduled,
+  projectModuleSchedule,
+  type ModuleScheduleMeta,
+} from './unifiedLifecycleSchedule';
 
 /** 统一生命周期描述符（模块 / 第一方插件迁移共同的目标形态） */
 export interface UnifiedLifecycleDescriptor {
@@ -31,6 +36,8 @@ export interface UnifiedLifecycleDescriptor {
   onDestroy?: () => Promise<void> | void;
   /** 释放语义（对齐 PluginHost onDispose） */
   onDispose?: () => Promise<void> | void;
+  /** A4-3：调度参数（仅已切换批次模块携带；未切换模块保持 undefined） */
+  schedule?: ModuleScheduleMeta;
 }
 
 /**
@@ -49,6 +56,10 @@ export function fromModuleDefinition(
   if (definition.onLoad) descriptor.onLoad = definition.onLoad;
   if (definition.onReady) descriptor.onReady = definition.onReady;
   if (definition.onDestroy) descriptor.onDestroy = definition.onDestroy;
+  // A4-3：已切换批次模块写入调度参数（过渡期由旧表单点投影，见 unifiedLifecycleSchedule）
+  if (isUnifiedScheduled(definition.id)) {
+    descriptor.schedule = { ...projectModuleSchedule(definition.id) };
+  }
   return descriptor;
 }
 

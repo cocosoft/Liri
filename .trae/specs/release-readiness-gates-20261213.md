@@ -803,6 +803,22 @@ harness 修复（`8b23a71c0` / `b1d6b6718`）之后**没有**出现"同一批题
 
 **Go/No-Go：仍为 No-Go（条件）** —— 代码侧判据全部达成；剩余三项依赖所有者环境 / 数据 / 授权（E2、eval-gate 真实跑法、发布 tag）。
 
+**本机产包阻塞（环境，非代码，2026-12-14）**：`cargo build` / `rustc` 在**任何目录**都拿不到写权限
+（`failed to open: …\target\release\.cargo-lock`、`couldn't create a temp dir … (os error 5)`），
+而同机的 pwsh / node / bun 写同一目录完全正常 ⇒ **按进程拦截**。取证：
+
+- 安全产品：**深信服 aES**（`edr_monitor` / `sfewatcher` / `savsvc` / `sfavtray`）+ Lenovo PCManager（火绒内核）；Windows Defender 已停用（`Get-MpPreference` 报 `0x800106ba`）。
+- EDR 日志 `C:\ProgramData\SF\EDR\log\sfavsvc.log` 在失败时刻反复出现
+  `CScanScheduler::ScanFileWithCldScanner … bin\rustc.exe|cargo.exe`，并伴随
+  `SavpScanThreadEx Failed to enqueue temp file` 与 `CacheLookup … 0x80070002` ⇒ 扫描未能完成时**拒绝该进程写入**（fail-closed）。
+- 用全新临时 crate 复现：`cargo` 连 `Cargo.lock` 都写不了（与仓库路径无关）；关掉工具沙箱重试同样失败。
+- `trust.json` 为加密格式 ⇒ **不可脚本化放行**，只能走客户端「信任区」或集中控制台。
+
+处置建议（所有者侧）：在 aES 客户端「信任区/例外」加入
+`%USERPROFILE%\.rustup\toolchains\**\bin\rustc.exe`、`cargo.exe`，以及目录 `%USERPROFILE%\.cargo`、
+`%USERPROFILE%\.rustup`、仓库根、`%TEMP%`（Lenovo PCManager 同步加白）；若终端由公司统一下发，
+需 IT 在控制台放行。**该阻塞不影响发布**：`release.yml` 在 GitHub Runner 上编译，那里无此限制。
+
 
 ---
 

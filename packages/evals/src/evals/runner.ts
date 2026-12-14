@@ -187,7 +187,10 @@ export async function streamChat(
       }
       const choice = (
         chunk.choices as
-          | Array<{ delta?: { content?: string }; finish_reason?: string | null }>
+          | Array<{
+              delta?: { content?: string };
+              finish_reason?: string | null;
+            }>
           | undefined
       )?.[0];
       const delta = choice?.delta;
@@ -213,7 +216,14 @@ export async function streamChat(
   }
 
   const toolCalls = await fetchToolCalls(baseUrl, sessionId);
-  return { sessionId, text, promptTokens, completionTokens, toolCalls, finishReason };
+  return {
+    sessionId,
+    text,
+    promptTokens,
+    completionTokens,
+    toolCalls,
+    finishReason,
+  };
 }
 
 /** 带超时执行断言 */
@@ -344,7 +354,8 @@ export async function resetWorkspace(workspace: string): Promise<void> {
       return;
     } catch (err) {
       const code = (err as { code?: string }).code;
-      const transient = code === 'EBUSY' || code === 'EPERM' || code === 'EACCES';
+      const transient =
+        code === 'EBUSY' || code === 'EPERM' || code === 'EACCES';
       if (!transient || attempt >= delays.length) throw err;
       await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
     }

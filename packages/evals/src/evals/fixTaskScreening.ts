@@ -216,7 +216,6 @@ export async function readFixCommit(
   return parsed;
 }
 
-
 export interface FixScreenResult {
   candidate: FixCandidate;
   snapshotFiles: number;

@@ -79,7 +79,9 @@ export async function resolveFixCandidate(
   repoRoot: string,
   commit: string
 ): Promise<FixCandidate> {
-  const [candidate] = selectFixCandidates([await readFixCommit(repoRoot, commit)]);
+  const [candidate] = selectFixCandidates([
+    await readFixCommit(repoRoot, commit),
+  ]);
   if (!candidate) {
     throw new Error(
       `commit ${commit} 不满足修复题机械筛（需 fix 类 subject + 同时触及 app/src 源码与测试）`

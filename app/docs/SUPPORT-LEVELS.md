@@ -46,7 +46,7 @@
 | `line` | core | `app/tests/channels/lineRequestShape.test.ts`（测试文件名） | — |
 | `irc` | core | `app/tests/channels/ircStub.test.ts`（测试文件名） | — |
 | `nostr` | experimental | `app/tests/channels/nostrStub.test.ts`（测试文件名） | — |
-| `email` | core | `app/tests/channels/emailSmtpStub.test.ts`（测试文件名） | — |
+| `email` | core | `app/tests/channels/emailChannelDefaultTrust.test.ts`（测试文件名） | — |
 | `sms` | core | `app/tests/channels/smsProviderRequests.test.ts`（测试文件名） | — |
 | `webhook` | core | `app/tests/channels/WebhookVerify.test.ts`（测试文件名） | — |
 | `wecom` | core | `app/tests/channels/wecomRequestShape.test.ts`（测试文件名） | — |

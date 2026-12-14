@@ -73,19 +73,31 @@ jobs:
         jq -S '.tasks' "$CRITICAL" > /tmp/critical-tasks.json
         diff -u /tmp/main-critical.json /tmp/critical-tasks.json
 
-    # 7.3：缺 Key ⇒ skip（不判失败）。同时把原因写进 Step Summary，便于评审看到"没跑"而非"通过"。
+    # 7.3 + B1（2026-12-14）：缺 Key 的处置**按事件来源分档**（fail-closed）。
+    # - `pull_request`：保持 skip —— fork PR 拿不到 secrets，判红会把外部贡献者全挡在门外；
+    # - `schedule` / `workflow_dispatch`（主仓定时 / 手动）：**必须红** —— 主分支定时评测缺 Key
+    #   是**配置事故**，若也 skip，就会出现「CI 全绿但评测一次没跑」的假绿灯
+    #   （与本工作流立项时要修的"零执行"同源，只是绿灯更骗人）。
     - name: Check eval prerequisites
       id: guard
       env:
         EVAL_API_KEY: ${{ secrets.EVAL_API_KEY }}
+        EVENT_NAME: ${{ github.event_name }}
       run: |
         set -euo pipefail
-        if [ -z "${EVAL_API_KEY:-}" ] || [ -z "${EVAL_MODEL:-}" ] || [ -z "${EVAL_BASE_URL:-}" ]; then
-          echo "skipped: no-api-key（缺 EVAL_API_KEY / EVAL_MODEL_ID / EVAL_BASE_URL）" >> "$GITHUB_STEP_SUMMARY"
-          echo "ready=false" >> "$GITHUB_OUTPUT"
-        else
+        if [ -n "${EVAL_API_KEY:-}" ] && [ -n "${EVAL_MODEL:-}" ] && [ -n "${EVAL_BASE_URL:-}" ]; then
           echo "ready=true" >> "$GITHUB_OUTPUT"
+          exit 0
         fi
+        echo "ready=false" >> "$GITHUB_OUTPUT"
+        echo "skipped: no-api-key（缺 EVAL_API_KEY / EVAL_MODEL_ID / EVAL_BASE_URL）" >> "$GITHUB_STEP_SUMMARY"
+        if [ "$EVENT_NAME" = "pull_request" ]; then
+          echo "PR 场景：按设计跳过（fork PR 无 secrets），不判失败。" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        echo "::error::主分支的定时/手动评测缺 secrets —— 这是配置事故，必须红（B1 fail-closed）。"
+        echo "❌ 主分支评测缺 secrets：请配置 EVAL_API_KEY（secret）与 EVAL_MODEL_ID / EVAL_BASE_URL（vars）。" >> "$GITHUB_STEP_SUMMARY"
+        exit 1
 
     # 播种评测 home：建库 → 建供应商（密钥落 credentials.json）→ 登记被测模型
     - name: Prepare eval home (db + provider + model)
@@ -153,6 +165,21 @@ jobs:
           --task-timeout-ms=300000 \
           --retry-on-infra=1
 
+    # B3（2026-12-14）：**审计窗口**跟着 nightly 一起跑 —— 帧内的 FLAKY / 阈值可疑 / NEVER_RUN
+    # 必须与本次报告同批产出，否则"9 条 fix-* 不稳"这类结论无法区分是 harness 故障还是模型随机性。
+    # `--recent=10`：窗口太窄（默认 5）会把同一小时内的重复快照当成"跨次分布"。
+    - name: Audit baseline (window=10, nightly only)
+      if: steps.guard.outputs.ready == 'true' && github.event_name != 'pull_request'
+      run: |
+        set -euo pipefail
+        bun run scripts/eval-audit.ts -- --recent=10 | tee /tmp/audit.txt
+        {
+          echo "## 基线体检（recent=10）"
+          echo '```'
+          cat /tmp/audit.txt
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+
     # 7.4：报告作为 artifact 保留 30 天（失败也上传，否则无法复盘）
     - name: Upload eval reports
       if: always() && steps.guard.outputs.ready == 'true'
@@ -162,5 +189,6 @@ jobs:
         path: |
           dev_docs/evals/eval-*.md
           dev_docs/evals/eval-*.json
+          dev_docs/evals/audit-*.md
         retention-days: 30
         if-no-files-found: warn

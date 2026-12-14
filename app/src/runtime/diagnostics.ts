@@ -16,6 +16,7 @@
  * **不自动上传**：导出只在本地落盘（`~/.pyapp/diagnostics/`），网络请求为零
  *（断网可用；符合"外部操作需确认"）。
  */
+import { execFileSync } from 'child_process';
 import {
   closeSync,
   existsSync,
@@ -68,8 +69,33 @@ export interface DiagnosticsBundle {
   featureFlags: Record<string, boolean>;
 }
 
-/** 构建提交号（构建/发布流水线可注入；未注入 ⇒ 无值，不现场跑 git） */
-const BUILD_COMMIT = process.env.LIRI_BUILD_COMMIT?.trim() || 'n/a';
+/**
+ * 构建提交号（B2，2026-12-14）。
+ *
+ * 解析顺序：`LIRI_BUILD_COMMIT`（发布流水线注入）→ 本地仓库 `git rev-parse --short HEAD`
+ * （开发机 / 自 build）→ `n/a`。
+ *
+ * 为什么补 git 兜底：此前**只读 env，而全仓无人设置它** ⇒ 诊断里的 `buildCommit` 恒为 `n/a`，
+ * 内测用户反馈崩溃时拿不到 build 身份证（B2 的实证）。
+ *
+ * 已知边界（如实登记）：**安装包内仍拿不到 SHA** —— 侧车是 `bun build --compile` 产物，
+ * 运行时既没有 `.git` 也没有该 env ⇒ 必须由发布流水线在构建期烘入
+ * （见 `.trae/specs/release-readiness-gates-20261213.md` §15 问题 8）。本函数不假装覆盖该场景。
+ */
+function resolveBuildCommit(): string {
+  const injected = process.env.LIRI_BUILD_COMMIT?.trim();
+  if (injected) return injected;
+  try {
+    return execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
+      encoding: 'utf-8',
+      windowsHide: true,
+      timeout: 1500,
+    }).trim();
+  } catch {
+    // @ignore-catch —— "没有 git" 是安装包内的正常形态，不是错误；此处只需降级为 n/a
+    return 'n/a';
+  }
+}
 
 /** lastError.message 长度上限（方案硬要求） */
 const LAST_ERROR_MAX_CHARS = 500;
@@ -198,7 +224,7 @@ export async function collectDiagnostics(): Promise<DiagnosticsBundle> {
 
   return {
     appVersion: APP_VERSION,
-    buildCommit: BUILD_COMMIT,
+    buildCommit: resolveBuildCommit(),
     runtime: {
       platform: process.platform,
       arch: process.arch,

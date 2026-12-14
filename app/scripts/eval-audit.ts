@@ -1,7 +1,7 @@
 /**
  * 评测基线体检（T4/E4，2026-12-14）
  *
- * 方案：`dev_docs/fix_plans/release-readiness-gates-20261213.md` §6.2
+ * 方案：`.trae/specs/release-readiness-gates-20261213.md` §6.2
  *
  * 回答两个问题：
  *  ① **结论稳不稳**：同一任务跨多份报告的 `pass1` 是否抖动到不可信（`FLAKY`）；

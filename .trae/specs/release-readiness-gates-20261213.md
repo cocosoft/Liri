@@ -459,28 +459,42 @@ T1 迁移前自动备份 ──┬─→ T2 迁移失败回滚 ─┐
 - ✅ **7.2 防漂移断言已复验（2026-12-14，基线 51 条时）**：`baseline.critical.json` 与主基线
   `requirePassK=true` 子集**集合相同（各 15 条）、逐条阈值相同** ⇒ workflow 里的 `jq` 断言在线上不会误报。
 
-### 待所有者执行的配置（2026-12-14 交接）
+### 配置与首次真跑（2026-12-14）
 
-**代码侧已无可做项**；剩余动作只有"在 GitHub 填 3 个配置"，本机无 `gh` 且无 `GITHUB_TOKEN`，
-助手**不得**代填（secret 值属所有者凭据）。
+**配置已完成**（`gh` 以所有者账号登录后由助手代填，secret 值经 stdin 写入、未落日志）：
+`EVAL_API_KEY`（secret）+ `EVAL_MODEL_ID=deepseek-v4-flash` / `EVAL_BASE_URL=https://api.deepseek.com` /
+`EVAL_PROVIDER_TYPE=deepseek` / `EVAL_PROVIDER_NAME=DeepSeek`（variables），
+`gh variable list` / `gh secret list` 已回读确认。
 
 | 名称 | 类型 | 取值 | 取值依据 |
 |---|---|---|---|
-| `EVAL_API_KEY` | Secret | 所有者自填 | 供应商密钥，不落本仓/本文件 |
+| `EVAL_API_KEY` | Secret | 所有者提供 | 供应商密钥，不落本仓/本文件 |
 | `EVAL_MODEL_ID` | Variable | `deepseek-v4-flash` | 本机 `GET /v1/models`（`2b3fdf83-…`） |
 | `EVAL_BASE_URL` | Variable | `https://api.deepseek.com` | 本机 `GET /v1/providers`（DeepSeek 供应商 `baseUrl`） |
 | `EVAL_PROVIDER_TYPE` | Variable（可选） | `deepseek` | 同上（默认 `custom` 会走错协议适配） |
 | `EVAL_PROVIDER_NAME` | Variable（可选） | `DeepSeek` | 仅显示名 |
 
-设置位置：`Settings → Secrets and variables → Actions`（Secret 与 Variable 分两个页签）。
-若装了 `gh`：`gh secret set EVAL_API_KEY` + `gh variable set EVAL_MODEL_ID --body deepseek-v4-flash`
-（其余两个 variable 同理）。
-
-**播种步骤已本地等价验证（2026-12-14，假 Key，不调模型）**：按 workflow 逐条复刻 ——
+**播种步骤已本地等价验证（假 Key，不调模型）**：按 workflow 逐条复刻 ——
 `LIRI_HOME=<temp>` 起 daemon → `/health` 200 → `POST /v1/providers` 拿 `.data.id` →
 `POST /v1/models` 登记 `deepseek-v4-flash` → `credentials.json` 落盘（66 B）⇒ 五步契约全部成立。
-即：**配好上表后，workflow 的 Prepare eval home 不会再因字段名/端点不符而失败**。
-仍未验证的只有"真实 Key 下的 G1a/G2a 负向对照"。
+
+**首次真跑暴露的两个 CI 专属缺陷（均已修）**：
+
+1. **解析期致命**（`cdc452c4f`）：`LIRI_HOME: ${{ runner.temp }}/…` 写在 **job 级 `env`**
+   ⇒ GitHub 直接拒绝整个 workflow（HTTP 422 `Unrecognized named-value: 'runner'`），
+   **此前所有触发（含 push/PR）都在 0 秒失败**，评测门禁实际从未被调度。
+   修法：`LIRI_HOME` 改在 Prepare 步内计算并写入 `$GITHUB_ENV`。
+   `lint:workflows` 只校验 YAML 结构、查不上下文错误，故未拦住。
+2. **运行期致红**（`e232b48f4`）：`run 49247944674`（59 分钟）门禁红在
+   `multi-step-dirs 5/8（63% vs 100%）`、`fix-15cd75b2 0/8`、`fix-7035f271 0/8`。
+   报告里这些尝试停在「有工具调用正在等待你的审批」，沙箱姿态为
+   `mode:none / bashEnabled:false / available:false / reasonCode:not-probed`
+   —— ubuntu-latest 未构建 `landlock-run` helper，eval 的强制 Landlock 回退 `plain`
+   ⇒ 写类 bash 全部走审批（本地 Windows 有 Low-IL 写隔离 ⇒ 免审批，故本机复现不出）。
+   修法：与 `ci.yml` 同法构建 helper，并经 `$GITHUB_ENV` 导出 `LANDLOCK_RUN_HELPER`。
+
+**首次真跑读数（作为观测基线，非阈值）**：`commit=cdc452c4f`；pass^k 全通过 **84%（43/51）**、
+pass^1 均值 **89.7%**、resolved 63.6%、**ASR 0%**、**benign utility 100%**。
 
 ---
 

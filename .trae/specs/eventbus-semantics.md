@@ -99,3 +99,49 @@ once(event, listener) {
 | 测试（await 顺序 / 计数 / 失败不中断 / once 重入） | `app/tests/core/EventBusSemantics.test.ts` |
 
 **验证**：`typecheck`（app + client）✅ · `lint:arch` ✅（0 错）· `lint:doc-code` ✅ · `tests/core` ✅。
+
+---
+
+## 7. A3 增量：`waterfall` 可改写链（2026-12-14）
+
+> 只**新增**方法，不改既有语义：`publish` / `publishAndWait` 行为逐字不变；`waterfall` 使用独立处理器表（`onWaterfall` 注册），与 `subscribe` 的普通监听器互不混用。
+
+### 7.1 接口契约
+
+```ts
+type WaterfallHandler<T> = (
+  value: T,
+  next: (nextValue?: T) => Promise<T>
+) => Promise<T> | T;
+
+onWaterfall<T>(
+  event: string,
+  handler: WaterfallHandler<T>,
+  options?: { priority?: number } // 升序执行，默认 0
+): EventSubscription;
+
+waterfall<T>(
+  event: string,
+  value: T,
+  options?: { failClosed?: boolean; timeoutMs?: number }
+): Promise<T>;
+```
+
+### 7.2 语义
+
+- **顺序**：按 `priority` 升序、同优先级按订阅序执行；每个 handler 应 `return await next(nextValue?)` 才继续；
+- **改写/短路**：`next(v)` 把 `v` 交给下一个 handler；不调用 `next` ⇒ 短路，handler 返回值即最终值；
+- **无监听器**：直通返回原值（零成本）；
+- **异常**：`failClosed=true` ⇒ 整链失败（抛给调用方）；`failClosed=false`（**默认**）⇒ 记日志 + 降级为当前原值继续后续 handler，整链不抛错；
+- **超时**：`timeoutMs` 到点 ⇒ 按 `failClosed` 处置（true 拒绝；false 降级为原始输入值）；
+- **重入禁止**：同一 event 链内再次 `waterfall` ⇒ 抛错（`EVENTBUS_WATERFALL_REENTRANT`，不受 `failClosed=false` 吞掉）；
+- **归属表**（ADR-003 初稿）：未登记事件默认 `failClosed=false`；准入/策略/安全类事件**必须** `failClosed=true` 且单独评审接入。
+
+### 7.3 首个消费方
+
+- `system-prompt:fragment`（`app/src/chat/services/context/systemPromptAssembly.ts`）：载荷 `{ fragments: string[]; sessionId; providerId; mode }`，`failClosed=false`；无监听器 ⇒ 空片段 ⇒ 组装结果与接线前逐字一致。
+- 复用评估：`packages/hooks/src/hooks/core/HookChain.ts` 为 before/after/onError 三段式、无 `next()` 值改写语义，不替代本方法。
+
+### 7.4 测试
+
+- `packages/kernel/tests/EventBusWaterfall.test.ts`（顺序/改写/短路/failClosed/failOpen/超时/重入/与 publish 隔离/取消订阅）。

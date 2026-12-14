@@ -11,6 +11,7 @@
  * 这里只在组装提示时读取 `session.metadata` 与目标提取结果。
  * 对外符号与实现逐字搬迁，日志 module 名（`chat:context-pipeline`）不变。
  */
+import { globalEventBus } from '@openliri/kernel';
 import { getLogger } from '@openliri/infra/monitoring';
 import { readdirSync } from 'node:fs';
 import type { ChatSession } from '@modules/session/types/session.js';
@@ -46,6 +47,35 @@ import {
 } from '@modules/context';
 
 const logger = getLogger('chat:context-pipeline');
+
+/** A3：system-prompt 片段注入（EventBus.waterfall 首个消费方） */
+export const SYSTEM_PROMPT_FRAGMENT_EVENT = 'system-prompt:fragment';
+
+/** A3：waterfall 载荷（`fragments` 按序追加为动态系统提示段） */
+export interface SystemPromptFragmentChain {
+  fragments: string[];
+  sessionId: string;
+  providerId: string;
+  mode: 'local' | 'conversation';
+}
+
+/** A3：执行 `system-prompt:fragment` waterfall，返回非空片段列表（无监听器 ⇒ 空数组） */
+export async function resolveSystemPromptFragments(context: {
+  sessionId: string;
+  providerId: string;
+  mode: 'local' | 'conversation';
+}): Promise<string[]> {
+  const chain = await globalEventBus.waterfall<SystemPromptFragmentChain>(
+    SYSTEM_PROMPT_FRAGMENT_EVENT,
+    { fragments: [], ...context },
+    { failClosed: false }
+  );
+  const fragments = Array.isArray(chain?.fragments) ? chain.fragments : [];
+  return fragments.filter(
+    (fragment): fragment is string =>
+      typeof fragment === 'string' && fragment.trim().length > 0
+  );
+}
 
 /** 系统提示词中的上下文保持 + 行为约束规则 */
 const MEMORY_CONTEXT_RULES = `## 上下文保持规则
@@ -425,6 +455,22 @@ export async function assembleContextualSystemPrompt(
   });
   if (lessonSection) {
     extraDynamicSections.push(lessonSection);
+  }
+
+  // A3：可改写链首个消费方 —— 片段注入（无监听器 ⇒ 直通，零行为变化；失败降级为不注入）
+  const waterfallFragments = await resolveSystemPromptFragments({
+    sessionId: session.id,
+    providerId,
+    mode: isLocal ? 'local' : 'conversation',
+  });
+  for (const [index, fragment] of waterfallFragments.entries()) {
+    extraDynamicSections.push(
+      DANGEROUS_uncachedSystemPromptSection(
+        `waterfallFragment${index}`,
+        () => fragment,
+        'waterfall 片段注入（system-prompt:fragment）'
+      )
+    );
   }
 
   const prompt = await assembleSystemPrompt({

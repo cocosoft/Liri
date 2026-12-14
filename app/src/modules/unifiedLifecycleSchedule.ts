@@ -51,6 +51,8 @@ export type DescriptorLookup = (
  *   terminal, daemon, enterprise, flows, vim, buddy, remote, services, utils,
  *   keybindings, delivery, auto-reply, extensions, insights, chronos, memory,
  *   lsp, ink, ui, voice
+ * 批次 3 = 带真实钩子 / 显式调用点：
+ *   mcp, doc (CRITICAL)；cost, mail, calendar, media (DEFERRED)
  */
 export const UNIFIED_SCHEDULE_BATCHES: Record<string, readonly string[]> = {
   batch1: [
@@ -96,12 +98,14 @@ export const UNIFIED_SCHEDULE_BATCHES: Record<string, readonly string[]> = {
     'ui',
     'voice',
   ],
+  batch3: ['mcp', 'doc', 'cost', 'mail', 'calendar', 'media'],
 };
 
 /** 当前已切换调度权到统一生命周期的模块清单（单一真源，代码常量） */
 export const UNIFIED_SCHEDULE_MODULES: readonly string[] = [
   ...UNIFIED_SCHEDULE_BATCHES['batch1']!,
   ...UNIFIED_SCHEDULE_BATCHES['batch2']!,
+  ...UNIFIED_SCHEDULE_BATCHES['batch3']!,
 ];
 
 const unifiedSet = new Set<string>(UNIFIED_SCHEDULE_MODULES);

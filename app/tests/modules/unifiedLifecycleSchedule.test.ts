@@ -105,11 +105,32 @@ describe('A4-3 统一生命周期调度查询', () => {
     ]);
     expect(batch2).toContain('session');
 
-    // 合并清单：7 + 30 = 37 且无重复
-    expect(UNIFIED_SCHEDULE_MODULES.length).toBe(37);
-    expect(new Set(UNIFIED_SCHEDULE_MODULES).size).toBe(37);
     expect(isUnifiedScheduled('core')).toBe(false);
     expect(() => assertUnifiedScheduleConsistency()).not.toThrow();
+  });
+
+  it('批次 3 清单：6 个带钩子/显式调用点模块（mcp/doc CRITICAL + 4 个 DEFERRED）', () => {
+    const batch3 = [...UNIFIED_SCHEDULE_BATCHES['batch3']!];
+    expect(batch3).toEqual(['mcp', 'doc', 'cost', 'mail', 'calendar', 'media']);
+    for (const id of batch3) {
+      expect(isUnifiedScheduled(id)).toBe(true);
+      expect(MODULE_INITIALIZATION_ORDER).toContain(id);
+    }
+    expect(getModulePriority('mcp')).toBe(ModuleLoadPriority.CRITICAL);
+    expect(getModulePriority('doc')).toBe(ModuleLoadPriority.CRITICAL);
+    for (const id of ['cost', 'mail', 'calendar', 'media']) {
+      expect(getModulePriority(id)).toBe(ModuleLoadPriority.DEFERRED);
+    }
+    // 钩子声明仍在（调度切换不改变钩子接线）
+    expect(typeof MODULE_DEFINITIONS['mcp']!.initialize).toBe('function');
+    expect(typeof MODULE_DEFINITIONS['cost']!.initialize).toBe('function');
+    for (const id of ['mail', 'calendar']) {
+      expect(typeof MODULE_DEFINITIONS[id]!.onReady).toBe('function');
+      expect(typeof MODULE_DEFINITIONS[id]!.onDestroy).toBe('function');
+    }
+    // 合并清单：7 + 30 + 6 = 43 且无重复
+    expect(UNIFIED_SCHEDULE_MODULES.length).toBe(43);
+    expect(new Set(UNIFIED_SCHEDULE_MODULES).size).toBe(43);
   });
 
   it('描述符携带 schedule：仅已切换批次写入，值与旧表投影一致', () => {
@@ -119,9 +140,9 @@ describe('A4-3 统一生命周期调度查询', () => {
       // 拷贝而非共享引用
       expect(descriptor.schedule).not.toBe(projectModuleSchedule(id));
     }
-    // 未切换（批次 3 的 mail / 批次 5 的 core）保持 undefined
+    // 未切换（批次 4 的 security / 批次 5 的 core）保持 undefined
     expect(
-      fromModuleDefinition(MODULE_DEFINITIONS['mail']!).schedule
+      fromModuleDefinition(MODULE_DEFINITIONS['security']!).schedule
     ).toBeUndefined();
     expect(
       fromModuleDefinition(MODULE_DEFINITIONS['core']!).schedule
@@ -155,6 +176,9 @@ describe('A4-3 统一生命周期调度查询', () => {
       /缺少描述符 schedule/
     );
     expect(() => resolveEffectiveSchedule('session')).toThrow(
+      /缺少描述符 schedule/
+    );
+    expect(() => resolveEffectiveSchedule('mail')).toThrow(
       /缺少描述符 schedule/
     );
 

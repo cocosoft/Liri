@@ -62,21 +62,39 @@ export class KernelServiceRegistry extends EventEmitter {
 
   private services: Map<string, any> = new Map();
   private accessControl: Map<string, Set<string>> = new Map();
+  /** 服务归属：仅登记插件提供的服务（内核服务无 owner） */
+  private serviceOwners: Map<string, string> = new Map();
+  /** 默认 false；生产路径无开启点（A2a 审计 2026-12-14），仅 dev/test 可显式开启 */
   private allowAllPlugins = false;
 
   /**
    * 注册内核服务实例
    * @param serviceId 服务标识符
    * @param instance 服务实例
+   * @param ownerPluginId 插件提供方的 pluginId（A2a：仅插件服务登记；内核服务留空）
    */
-  register<T>(serviceId: KernelServiceId, instance: T): void {
+  register<T>(
+    serviceId: KernelServiceId,
+    instance: T,
+    ownerPluginId?: string
+  ): void {
     const key = serviceId;
 
     if (this.services.has(key)) {
-      logger.warning(`Kernel service already registered, overwriting: ${key}`);
+      // A2a：重复注册 fail-fast（不再 warning 后覆盖）
+      throw new AppError(
+        `Kernel service already registered: ${key}`,
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'KERNEL_SERVICE_ALREADY_REGISTERED',
+        { serviceId: key }
+      );
     }
 
     this.services.set(key, instance);
+    if (ownerPluginId) {
+      this.serviceOwners.set(key, ownerPluginId);
+    }
     logger.info(`✅ Kernel service registered: ${key}`);
 
     // 4.4：发射服务注册事件，供响应式加载（pending 插件自动激活）订阅
@@ -85,6 +103,41 @@ export class KernelServiceRegistry extends EventEmitter {
       instance,
       timestamp: Date.now(),
     } satisfies ServiceRegisteredEvent);
+  }
+
+  /**
+   * 注销服务实例（A2a）
+   * 权限：内核调用（不传 requesterPluginId）或服务 owner 插件；其他插件 ⇒ fail-fast。
+   * 不存在的服务：幂等 no-op。
+   */
+  unregister(serviceId: KernelServiceId, requesterPluginId?: string): void {
+    const key = serviceId;
+
+    if (requesterPluginId) {
+      const owner = this.serviceOwners.get(key);
+      if (owner !== requesterPluginId) {
+        throw new AppError(
+          `Plugin "${requesterPluginId}" is not allowed to unregister service: ${key}`,
+          ErrorCategory.PERMISSION,
+          ErrorSeverity.HIGH,
+          'KERNEL_SERVICE_UNREGISTER_DENIED',
+          {
+            serviceId: key,
+            requesterPluginId,
+            owner: owner ?? null,
+          }
+        );
+      }
+    }
+
+    if (!this.services.has(key)) {
+      logger.debug(`Kernel service not registered, skip unregister: ${key}`);
+      return;
+    }
+
+    this.services.delete(key);
+    this.serviceOwners.delete(key);
+    logger.info(`🗑️ Kernel service unregistered: ${key}`);
   }
 
   /**
@@ -227,6 +280,7 @@ export class KernelServiceRegistry extends EventEmitter {
    */
   clear(): void {
     this.services.clear();
+    this.serviceOwners.clear();
     this.accessControl.clear();
     this.allowAllPlugins = false;
     logger.info('Kernel service registry cleared');

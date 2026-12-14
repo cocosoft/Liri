@@ -751,7 +751,7 @@ V5 = `WINDOWS_CERTIFICATE` **2** 处 ✓。⇒ 方案事实基线在收尾时与
 | T8 缺失即失败 | ✅ | `730706616`：`checkGate` 遍历 `baseline.tasks`，未跑即违规；豁免只认 `Baseline.allowMissing` |
 | T9 统计口径 | ⚠️ 机制已落地 / 数值阻塞 | `865c615ca`：`Baseline.aggregate` + 样本不足先判；`minPass1Mean` 需 nightly 全量观测后再填（现最多只有 12/50 题有数据） |
 
-### 收口状态（2026-12-14，HEAD `7fe45d682`）
+### 收口状态（2026-12-14，HEAD `97ecb4ea4`）
 | 项 | 状态 | 说明 |
 |---|---|---|
 | 本地全量 CI（`bun run ci`） | ✅ | `16363 pass / 42 skip / 0 fail`（16405 用例 / 1961 文件 / 256s）；格式化问题（`lint:packages` 的 5 处 prettier error）已修 `7fe45d682` |
@@ -763,6 +763,24 @@ V5 = `WINDOWS_CERTIFICATE` **2** 处 ✓。⇒ 方案事实基线在收尾时与
 | T9 数值（`minPass1Mean`） | ⚠️ 覆盖已闭合 / 样本仍不足 | 51 题各有观测 + 8 条 k=8 复核；但聚合样本仍 < `minAggregateSamples: 200` ⇒ 不填 `minPass1Mean`。仅 `fix-15cd75b2` 需决策（建议保留 75% + 观察） |
 | E2 干净 Windows 实机安装 | ⛔ 未执行（需实机） | 按 `app/docs/INSTALL-PREVIEW.md` 走查，并确认 release notes 顶部 PREVIEW WARNING |
 | 发布 tag `0.3.0-preview` | ⛔ 未授权 | 需所有者显式确认后才 bump 版本并打 tag。**前置条件已核（2026-12-14）**：当前全仓 `v0.2.0`、8 处版本号一致（`bun run version:check` ✅）；按方案命名需 bump 到 `0.3.0-preview`（`app` / `app/native` / `client` / `tauri.conf.json` / 两个 `Cargo.toml` / `README.md` / `CHANGELOG.md`），`packages/kernel` 的包版本独立（v0.1.0）不受影响 |
+
+### 第四轮评估落地的修复（2026-12-14，来自 `session_mxlyvh4i4ac067f9e5` 的最新复盘）
+
+外部复盘提出 B1–B4 四条，逐条核对后**三条成立、一条前提有误**：
+
+| 条目 | 核对结果 | 处置 |
+|---|---|---|
+| B1 门禁 fail-open（缺 Key 也绿） | ✅ 成立：`eval-gate.yml` 原逻辑对**所有**事件 skip | **已修 `11e5f1ed2`**：按事件分档 —— `pull_request` 保留 skip（fork PR 无 secrets）；`schedule` / `workflow_dispatch` **缺 Key 直接红**（配置事故，不是 fork 场景）。验收：删掉 `EVAL_API_KEY` ⇒ nightly 必须红 |
+| B2 版本号无 build 身份证 | ✅ 成立且更严重：`buildCommit` 只读 `process.env.LIRI_BUILD_COMMIT`，**全仓无人设置它** ⇒ 恒为 `n/a` | **半修 `11e5f1ed2`**：解析顺序改为 env → `git rev-parse --short HEAD` → `n/a`；真机验证 `buildCommit=3376926d7`。**残留**：安装包内（`bun build --compile` 产物、无 `.git`）仍为 `n/a` ⇒ 需发布流水线构建期烘入（见下） |
+| B3 审计数据全部产生于 harness 修复前 | ✅ 成立，且比复盘更具体：窗口里同时混有 **51 题 k=1 / 15 题 k=3 / 6 题 k=8**、commit 跨 6 个 | **已修 `97ecb4ea4`**：审计输出新增「窗口构成」表（报告 / commit / 题数 / k）；nightly 补审计步骤（`--recent=10` + Step Summary + artifact） |
+| B4 fix-* 应从 `requirePassK: true` 降级 | ❌ **前提有误**：11 条 fix 题**没有一条** `requirePassK: true`（9 条 `minPass1=0.75`、1 条 `0.5`、2 条 `0`） | 无需该动作；fix 族的门禁力来自 `minPass1`，降级杠杆是阈值或迁 `signal-baseline.json`（T9 已由所有者裁定保留 75% + 观察） |
+
+B2 的残留项（安装包内 build SHA）需要发布流水线改动，**必须构建后验证**，故单列：
+
+- 目标：`0.3.0-preview.N` 的包在诊断页显示 `version + build SHA`。
+- 可行实现（二选一，待实施时评估）：① 侧车构建命令加 `--define`，把 `LIRI_BUILD_COMMIT` 烘成字面量；
+  ② 构建脚本生成 `build-info.json` 打进 `dist/`，运行时按资源目录读取（与 `resolveDocsDir()` 同源）。
+- 验收：装一次包 → `liri diagnostics` 的 `buildCommit` 为 7 位短 SHA（不是 `n/a`）。
 
 **Go/No-Go：仍为 No-Go（条件）** —— 代码侧判据全部达成；剩余三项依赖所有者环境 / 数据 / 授权（E2、eval-gate 真实跑法、发布 tag）。
 

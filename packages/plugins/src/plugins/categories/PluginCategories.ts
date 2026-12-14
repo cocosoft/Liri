@@ -41,7 +41,8 @@ export type PluginCapability =
   | 'mcp_server'
   | 'middleware'
   | 'image_generation'
-  | 'speech';
+  | 'speech'
+  | 'office';
 
 export interface PluginCategoryMetadata {
   capability: PluginCapability;
@@ -126,6 +127,12 @@ export const PLUGIN_CATEGORIES: Record<
     requiredInterfaces: ['ISpeechPlugin'],
     optionalInterfaces: [],
   },
+  office: {
+    capability: 'office',
+    description: '注册办公域插件（文档/邮件/日历复合能力）',
+    requiredInterfaces: ['IOfficePlugin'],
+    optionalInterfaces: [],
+  },
 };
 
 export interface IProviderPlugin {
@@ -191,13 +198,22 @@ export interface IMCPSkillLoader {
   >;
 }
 
+/** A6-0：办公域复合能力插件契约（doc / mail / calendar 等域） */
+export interface IOfficePlugin {
+  readonly capability: 'office';
+  readonly officeName: string;
+  readonly domains: Array<'doc' | 'mail' | 'calendar'>;
+  healthCheck(): Promise<boolean>;
+}
+
 export type CategoryPlugin =
   | IProviderPlugin
   | IToolPlugin
   | IHookPlugin
   | IChannelPlugin
   | ISkillPlugin
-  | IMCPServerPlugin;
+  | IMCPServerPlugin
+  | IOfficePlugin;
 
 export function getPluginCategory(
   capability: PluginCapability

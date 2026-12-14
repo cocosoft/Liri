@@ -366,7 +366,7 @@ type WaterfallHandler<T> = (value: T, next: (nextValue?: T) => Promise<T>) => Pr
 - **前置**：A0 四栏表 + A1 启停能力 + A2 服务契约 + A4 统一生命周期就绪。
 - **顺序**：
   1. SDK 已有类别的模块（`image_generation` / `speech` / `cli_backend` / `provider` / `skill`）；
-  2. **SDK 补复合能力契约**（`categories.ts:14-24` 增加 office 或复合能力声明）→ 再迁 office：`DocModule.ts`（**800** 行）里的 MCP 直连/降级/健康检查与 `officeHandlers.ts`（**1628** 行、**33 个导出 `handleXxx` 函数**；复核口径 `^export\s+(async\s+)?function\s+handle\w+`）归位；
+  2. **SDK 补复合能力契约**（`categories.ts:14-24` 增加 office 或复合能力声明）→ 再迁 office：`DocModule.ts`（**800** 行）里的 MCP 直连/降级/健康检查与 `officeHandlers.ts`（**1628** 行、**33 个导出 `handleXxx` 函数**；复核口径 `^export\s+(async\s+)?function\s+handle\w+`）归位；**A6-0（已实施 2026-12-15）**：SDK `PluginCategoryCapability` 增 `office`（`composite: true`，`IOfficePlugin`），`packages/plugins` 的 `PluginCapability`/`PLUGIN_CATEGORIES` 同步增 `office`；office 模块本体迁移仍待 A4 统一调度就绪；
   3. 最后才是强耦合面（`tools` 注册表 / `session`）；**`security`/`permission`/`sandbox` 永不移出基座**。
 - **判据**：每一项迁移都要回答「把它禁用后，剩下的是否还能起来、起不来是不是缺失依赖的显式报错」。
 - **验收**：每迁一个模块，单测 + 启停开关实测 + CI 全绿；删除旧实现前走 CD01–CD06。

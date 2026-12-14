@@ -34,6 +34,7 @@
     ],
     "resources": {
       "../../app/docs": "app/docs",
+      "../../dist/build-info.json": "build-info.json",
       "../../app/trusted-keys": "app/trusted-keys",
       "../../app/config": "app/config",
       "../../app/seed/pyapp": "app/data/pyapp",

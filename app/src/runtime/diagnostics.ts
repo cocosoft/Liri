@@ -34,6 +34,7 @@ import { APP_VERSION } from '@openliri/infra/constants';
 import {
   resolveLogsDir,
   resolveMemoryDir,
+  resolveProjectRoot,
   resolvePyappHome,
 } from '@openliri/infra/environment';
 import {
@@ -85,6 +86,8 @@ export interface DiagnosticsBundle {
 function resolveBuildCommit(): string {
   const injected = process.env.LIRI_BUILD_COMMIT?.trim();
   if (injected) return injected;
+  const stamped = readStampedCommit();
+  if (stamped) return stamped;
   try {
     return execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
       encoding: 'utf-8',
@@ -94,6 +97,27 @@ function resolveBuildCommit(): string {
   } catch {
     // @ignore-catch —— "没有 git" 是安装包内的正常形态，不是错误；此处只需降级为 n/a
     return 'n/a';
+  }
+}
+
+/**
+ * 读构建期写入的 `build-info.json`（随包资源，位于项目根；见 `app/scripts/gen-build-info.ts`）。
+ *
+ * 这是**安装包内唯一能拿到 SHA 的通路** —— 编译产物没有 `.git`，也没有构建期环境变量。
+ */
+function readStampedCommit(): string | null {
+  try {
+    const file = join(resolveProjectRoot(), 'build-info.json');
+    if (!existsSync(file)) return null;
+    const info = JSON.parse(readFileSync(file, 'utf-8')) as {
+      commitShort?: string;
+      commit?: string;
+    };
+    const value = (info.commitShort || info.commit || '').trim();
+    return value ? value.slice(0, 12) : null;
+  } catch {
+    // @ignore-catch —— 构建信息缺失/损坏只意味着"没有身份证"，不应阻断诊断导出
+    return null;
   }
 }
 

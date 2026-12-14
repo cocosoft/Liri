@@ -778,9 +778,13 @@ V5 = `WINDOWS_CERTIFICATE` **2** 处 ✓。⇒ 方案事实基线在收尾时与
 B2 的残留项（安装包内 build SHA）需要发布流水线改动，**必须构建后验证**，故单列：
 
 - 目标：`0.3.0-preview.N` 的包在诊断页显示 `version + build SHA`。
-- 可行实现（二选一，待实施时评估）：① 侧车构建命令加 `--define`，把 `LIRI_BUILD_COMMIT` 烘成字面量；
-  ② 构建脚本生成 `build-info.json` 打进 `dist/`，运行时按资源目录读取（与 `resolveDocsDir()` 同源）。
-- 验收：装一次包 → `liri diagnostics` 的 `buildCommit` 为 7 位短 SHA（不是 `n/a`）。
+- **已实现（`7fd012eb1`，2026-12-14）**：构建期由 `app/scripts/gen-build-info.ts` 写 `dist/build-info.json`
+  （commit / commitShort / version / builtAt），`tauri.conf.json` 新增资源映射 `../../dist/build-info.json`
+  → 安装包内落在项目根；运行时 `resolveBuildCommit()` 顺序为 **env → `build-info.json` → `git` → `n/a`**。
+  四个打包脚本（`build:win:coding` / `build:mac` / `build:linux` / `build:bundle`）末尾已串上生成步骤。
+- **已验证**：模拟安装布局（`LIRI_PROJECT_DIR=dist`）并写入假戳 `deadbee` ⇒ 诊断读出 `buildCommit=deadbee`
+  （证明资源戳优先于 git 兜底）；恢复真实戳后读数为 `0a81bcf`。
+- **仍需实机确认**：装一次包 → `liri diagnostics` 的 `buildCommit` 为 7 位短 SHA（不是 `n/a`）。
 
 **B3 的同口径验收结果（2026-12-14，已有结论）**：在当前 HEAD 族上跑了两份**同题集（51）× 同 k（1）**报告
 （`7fe45d682` → `97ecb4ea4`），逐题对比：

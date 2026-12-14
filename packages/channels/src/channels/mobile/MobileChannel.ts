@@ -129,7 +129,7 @@ export class MobileChannel extends BaseChannelPlugin {
     // 通道侧再叠加设备配对与工具面裁剪（`CHANNEL_TOOL_POLICY`）。
     this.security = {
       ...this.security,
-      dmPolicy: 'open' as const,
+      dmPolicy: 'allowlist' as const,
       resolveSender: async (sender: Record<string, unknown>) => ({
         userId: String(sender['deviceId'] ?? 'mobile-device'),
         displayName: String(sender['deviceName'] ?? '移动端'),

@@ -57,7 +57,7 @@ class SlackChannelPlugin extends BaseChannelPlugin {
 
     this.security = {
       ...this.security,
-      dmPolicy: 'open' as const,
+      dmPolicy: 'allowlist' as const,
       maxPairingAttempts: 3,
       resolveSender: async (sender: Record<string, unknown>) => ({
         userId: (sender['user'] as string) || 'unknown',

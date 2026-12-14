@@ -219,7 +219,7 @@ export class PlatformAdapterBridge implements IChannelPlugin {
 
   private createSecurityAdapter(): IChannelSecurityAdapter {
     return {
-      dmPolicy: 'open' as DmPolicy,
+      dmPolicy: 'allowlist' as DmPolicy,
       pairingCodeTimeoutMs: 300_000,
       maxPairingAttempts: 3,
       resolveSender: async (

@@ -400,21 +400,21 @@ type WaterfallHandler<T> = (value: T, next: (nextValue?: T) => Promise<T>) => Pr
 **B1+（单独立项）**：
 
 - 范围：`packages/channels/src` 下 `dmPolicy: 'open'` 实测 **15 个文件**（逐文件勾选评估；`PlatformAdapterBridge` 不是 Channel，处理方式单列）：
-  - [ ] `email/EmailChannel.ts`（B1 已处理）
-  - [ ] `googlechat/GoogleChatChannel.ts`
-  - [ ] `irc/IrcChannel.ts`
-  - [ ] `line/LineChannel.ts`
-  - [ ] `matrix/MatrixChannel.ts`
-  - [ ] `mobile/MobileChannel.ts`
-  - [ ] `msteams/MSTeamsChannel.ts`
-  - [ ] `nostr/NostrChannel.ts`
-  - [ ] `platform/PlatformAdapterBridge.ts`（非 Channel，单列评估）
-  - [ ] `qq/QQChannel.ts`
-  - [ ] `slack/SlackChannel.ts`
-  - [ ] `sms/SmsChannel.ts`
-  - [ ] `webhook/WebhookChannel.ts`
-  - [ ] `yuanbao/YuanbaoChannel.ts`
-  - [ ] `zalo/ZaloChannel.ts`
+  - [x] `email/EmailChannel.ts`（B1 已处理）
+  - [x] `googlechat/GoogleChatChannel.ts`
+  - [x] `irc/IrcChannel.ts`
+  - [x] `line/LineChannel.ts`
+  - [x] `matrix/MatrixChannel.ts`
+  - [x] `mobile/MobileChannel.ts`
+  - [x] `msteams/MSTeamsChannel.ts`
+  - [x] `nostr/NostrChannel.ts`
+  - [x] `platform/PlatformAdapterBridge.ts`（非 Channel，单列评估；同步收紧 allowlist）
+  - [x] `qq/QQChannel.ts`
+  - [x] `slack/SlackChannel.ts`
+  - [x] `sms/SmsChannel.ts`
+  - [x] `webhook/WebhookChannel.ts`
+  - [x] `yuanbao/YuanbaoChannel.ts`
+  - [x] `zalo/ZaloChannel.ts`
 - 另 `packages/channels/src/channels/setupChannels.ts:636`：`policy: plugin.security?.dmPolicy ?? 'open'`——兜底同样是 `'open'`；
 - 兼容开关（**B1+ 部分实施 2026-12-15**）：环境变量 `LIRI_DM_POLICY_FALLBACK`（默认 `'allowlist'`，可显式设 `open|pairing|allowlist` 兼容回退），单点出口 `packages/channels/src/channels/dmPolicyFallback.ts`；`setupChannels.ts` 未声明 `security.dmPolicy` 时改走该兜底（不再硬编码 `'open'`）；15 个渠道逐文件 `dmPolicy: 'open'` 评估/切换仍待逐项确认（避免一次性改变现网行为）。
 

@@ -147,7 +147,7 @@ class YuanbaoChannelPlugin extends BaseChannelPlugin {
     super();
     this.security = {
       ...this.security,
-      dmPolicy: 'open' as const,
+      dmPolicy: 'allowlist' as const,
       maxPairingAttempts: 3,
       resolveSender: async (
         sender: Record<string, unknown>

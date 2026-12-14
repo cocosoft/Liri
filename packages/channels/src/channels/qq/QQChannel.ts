@@ -170,7 +170,7 @@ class QQChannelPlugin extends BaseChannelPlugin {
 
     this.security = {
       ...this.security,
-      dmPolicy: 'open' as const,
+      dmPolicy: 'allowlist' as const,
       maxPairingAttempts: 5,
       resolveSender: async (sender: Record<string, unknown>) => {
         const author = sender['author'] as Record<string, unknown> | undefined;

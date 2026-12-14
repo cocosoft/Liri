@@ -167,6 +167,53 @@ function offendingToken(command: string | undefined, message: string): string {
 }
 
 /**
+ * 按管道/串联符切段，但**跳过引号内**的分隔符（2026-12-14，会话 `session_mxmvk5wz36185d0a62`）。
+ *
+ * 背景：`python -c "import docx; ps=[p.text.strip() for p in d.paragraphs]; …"` 里的 `;`
+ * 被按"命令分隔符"切开，段首 `ps` 命中 POSIX 等价表 ⇒ 命令**根本没 spawn** 就被判
+ * `env_unavailable` 并注入一次 steering（模型因此改去写临时脚本，触发串行审批）。
+ * 引号内的 `;` / `|` / `&` 是**参数内容**，不是命令边界。
+ */
+export function splitCommandSegments(command: string): string[] {
+  const segments: string[] = [];
+  let current = '';
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+    if (quote) {
+      current += ch;
+      // 引号内的反斜杠转义（如 python 代码里的 `\"`）不结束当前引号
+      if (ch === '\\' && i + 1 < command.length) {
+        current += command[++i];
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === '|' || ch === ';' || ch === '&') {
+      // `||` / `&&` 是同一个分隔符，吞掉第二个字符（对切段结果无影响，仅为可读）
+      if (
+        (ch === '|' && command[i + 1] === '|') ||
+        (ch === '&' && command[i + 1] === '&')
+      ) {
+        i++;
+      }
+      segments.push(current);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  segments.push(current);
+  return segments;
+}
+
+/**
  * **执行前预检**：win32 下命令是否使用了 cmd 不存在的 POSIX 工具。
  *
  * 2026-12-08（真机 `session_mxene16h360a2fef4b`）：`bun test | tail -40` 连续失败 3 次，
@@ -180,7 +227,7 @@ export function findUnavailablePosixOnCmd(
   platform: NodeJS.Platform = process.platform
 ): { token: string; equivalent: string } | null {
   if (platform !== 'win32') return null;
-  const segments = (command ?? '').split(/\|\||&&|[|;&]/);
+  const segments = splitCommandSegments(command ?? '');
   for (const segment of segments) {
     const token = firstToken(segment);
     if (!token) continue;

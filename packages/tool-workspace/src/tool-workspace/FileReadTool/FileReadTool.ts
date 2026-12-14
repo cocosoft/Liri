@@ -696,6 +696,17 @@ export class FileReadTool extends BaseTool {
       const fullMarkdown = result.markdown;
       const ext = path.extname(filePath).toLowerCase();
 
+      // 2026-12-14（真机 `session_mxmvk5wz36185d0a62`）：docx 曾因转换器缺 mammoth 报
+      // 「转换失败」，模型据此把"写 python/zipfile 解析"固化成后续路径（并触发串行审批）。
+      // 成功时**显式声明正文已直出**，避免它在同一会话里继续沿用脚本绕行。
+      //
+      // 必须随**载荷**（`data`）返回：chat 侧模型消息只取 `data`/`error`
+      //（见 `ToolExecutor.processResult`），`newMessages` 不进入模型上下文。
+      const directTextNote =
+        ext === '.docx'
+          ? '\n\n———\n[file_read] 正文已直出（docx → Markdown），无需再写 python / zipfile / docx 解析脚本。'
+          : '';
+
       // 2026-12-13（方案 §8 第 7 步）：「转换成功但正文为空」= 扫描件 / 纯图片版式。
       // 不能当成"文件是空的"回答（模型会据此认为文档无内容，再退回 bash+python）。
       if (
@@ -766,6 +777,7 @@ export class FileReadTool extends BaseTool {
         const startIdx = Math.max(0, (offset ?? 1) - 1);
         const maxLines = limit ?? lines.length;
         const selected = lines.slice(startIdx, startIdx + maxLines);
+        // 分段读取不加直出提示：首读（无 offset/limit）已经声明过一次，逐段重复只会污染正文
         const markdown = selected.join('\n');
         const totalLines = lines.length;
         const endIdx = Math.min(startIdx + maxLines, totalLines);
@@ -785,7 +797,8 @@ export class FileReadTool extends BaseTool {
       }
 
       // 源头截断：限制转换结果进入上下文的体积，避免大文本 tokenize + 高内存 GC 停顿导致事件循环阻塞
-      const markdown = truncateConvertOutput(fullMarkdown);
+      const truncatedMarkdown = truncateConvertOutput(fullMarkdown);
+      const markdown = truncatedMarkdown + directTextNote;
       const totalLines = fullMarkdown.split('\n').length;
       // 2026-12-13（方案 §8 第 7 步）：PDF 转 Markdown 只给扁平文本（无逐页结构/表格，
       // 扫描页为空）⇒ 成功时补一句**可照抄**的深处理入口，避免模型另写脚本。
@@ -804,7 +817,7 @@ export class FileReadTool extends BaseTool {
             // 明确给出「共 N 行 + 可用 offset/limit 取回」，此前只写「（内容过长已截断）」、
             // 无任何取回路径（同族缺口见台账 N-54：file_convert 因此让模型改用外部脚本绕行）。
             content: `文件 [${filePath}] 为二进制格式，已自动转换为 Markdown（共 ${totalLines} 行）${
-              markdown !== fullMarkdown
+              truncatedMarkdown !== fullMarkdown
                 ? '；内容过长已截断（仅保留头尾，中段丢弃），可用 offset/limit 分段读取完整内容'
                 : ''
             }${pdfDeepHint}`,

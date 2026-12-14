@@ -53,6 +53,30 @@ describe('findUnavailablePosixOnCmd（执行前预检）', () => {
   it('win32：正常命令不命中', () => {
     expect(findUnavailablePosixOnCmd('git status --short', 'win32')).toBeNull();
   });
+
+  // 2026-12-14（真机 `session_mxmvk5wz36185d0a62`）：`python -c "…; ps=[…]; …"` 里
+  // 引号内的 `;` 被当命令分隔符，段首 `ps` 命中等价表 ⇒ 命令未执行却被判 env_unavailable，
+  // 模型因此改去写临时脚本（触发 file_write + bash 串行审批）。
+  it('win32：引号内的分号不是命令分隔符（python -c 里的 ps= 不拦截）', () => {
+    const cmd =
+      'python -c "import docx, sys; d=docx.Document(r\'C:\\x.docx\'); ps=[p.text.strip() for p in d.paragraphs]; print(len(ps))"';
+    expect(findUnavailablePosixOnCmd(cmd, 'win32')).toBeNull();
+  });
+
+  it('win32：引号内的管道不是命令分隔符（powershell -Command 里的 | 不拦截）', () => {
+    expect(
+      findUnavailablePosixOnCmd(
+        'powershell -Command "Get-Process | Where-Object { $_.Name -eq \'bun\' }"',
+        'win32'
+      )
+    ).toBeNull();
+  });
+
+  it('win32：引号外的真实段仍照常命中（不该因引号感知而漏检）', () => {
+    expect(
+      findUnavailablePosixOnCmd('echo "a;b|c" && ps aux', 'win32')
+    ).toMatchObject({ token: 'ps' });
+  });
 });
 
 describe('BashTool 预检：不 spawn', () => {

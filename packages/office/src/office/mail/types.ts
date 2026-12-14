@@ -35,6 +35,8 @@ export interface EmailSendArgs {
   to: string | string[];
   subject: string;
   body: string;
+  /** B4：指定发件账户（缺省 = 配置中的第一个账户） */
+  accountId?: string;
   /** B3：抄送（可选） */
   cc?: string[];
   /** B3：HTML 正文（可选；同时保留纯文本 body 供降级） */

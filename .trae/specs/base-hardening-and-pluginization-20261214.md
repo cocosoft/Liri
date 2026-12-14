@@ -416,7 +416,7 @@ type WaterfallHandler<T> = (value: T, next: (nextValue?: T) => Promise<T>) => Pr
   - [ ] `yuanbao/YuanbaoChannel.ts`
   - [ ] `zalo/ZaloChannel.ts`
 - 另 `packages/channels/src/channels/setupChannels.ts:636`：`policy: plugin.security?.dmPolicy ?? 'open'`——兜底同样是 `'open'`；
-- 兼容开关（供实施有据可依，默认值待 §5-7 拍板）：开关名 **`dmPolicyFallback`**，建议默认 `'allowlist'`（逐渠道修复完成前/兼容期可显式配置为 `'open'`，并输出一次 warning）；实现时先查已有配置键命名（CS01）再定最终键名。
+- 兼容开关（**B1+ 部分实施 2026-12-15**）：环境变量 `LIRI_DM_POLICY_FALLBACK`（默认 `'allowlist'`，可显式设 `open|pairing|allowlist` 兼容回退），单点出口 `packages/channels/src/channels/dmPolicyFallback.ts`；`setupChannels.ts` 未声明 `security.dmPolicy` 时改走该兜底（不再硬编码 `'open'`）；15 个渠道逐文件 `dmPolicy: 'open'` 评估/切换仍待逐项确认（避免一次性改变现网行为）。
 
 **B2 前置**：IMAP 选型未定（内置 `net/tls` 自实现 vs 引入 `imapflow`，后者涉及新增运行时依赖、打包体积与 `lint:license` 影响）——进入 §5 决策点 6，先出 ADR 再开工。
 

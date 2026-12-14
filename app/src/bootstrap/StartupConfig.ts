@@ -23,6 +23,8 @@ export type PluginSource = 'marketplace' | 'local' | 'npm';
 export interface StartupConfig {
   /** 配置文件版本 */
   version: number;
+  /** 部署 profile 名（A5：加载 `startup.<profile>.yaml` 叠加，环境变量 `LIRI_PROFILE` 可覆盖） */
+  profile?: string;
   /** 启动模式 */
   mode: StartupMode;
   /** 调试配置 */

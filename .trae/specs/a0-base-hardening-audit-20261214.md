@@ -257,13 +257,15 @@ grep -rnE '\.(onLoad|onReady|onDestroy)\(' app/src
 
 ## 5. ADR 初稿（落 `.trae/specs/`，待评审）
 
-### ADR-001：A4 两套机制收口方向（待评审）
+### ADR-001：A4 两套机制收口方向（已定稿：方案 1，2026-12-15）
 
-- **建议**：**方案 1** —— 模块成为「第一方插件的内部呈现」：70 个 `ModuleDefinition` 适配为内置插件描述符，由 `PluginHost` 统一生命周期与启停（复用 `onDispose`、依赖管理、目录扫描、`SdkPluginAdapter` 工具注册/注销）。
+- **决策**：采用 **方案 1** —— 模块成为「第一方插件的内部呈现」：70 个 `ModuleDefinition` 适配为内置插件描述符，由 `PluginHost` 统一生命周期与启停（复用 `onDispose`、依赖管理、目录扫描、`SdkPluginAdapter` 工具注册/注销）。
 - **理由**：`PluginHost` 已具备运行时启停/热重载/卸载/第三方目录扫描/签名信任能力（`app/src/plugins/index.ts:33-98`、`BundledPluginManager.ts:52-117`），模块侧反而缺 `onLoad/onReady/onDestroy` 驱动（§3）；方案 1 复用度更高。
-- **前置条件**：① A0-4 钩子三选一结论落定（特别是 `onReady` 接线）；② A2a + A2b 服务契约就绪；③ ADR 确认后再动代码。
-- **备选**：方案 2（以模块系统为唯一调度入口，插件适配为模块条目）；若评审优先模块侧改动小，则需补 `PluginHost` 能力映射表后再评估。
-- **状态**：待评审。
+- **前置条件**：① A0-4 钩子三选一结论落定；② A2a + A2b 服务契约就绪（已完成）。
+- **分阶段实施（本轮只做 A4-0，不一次性搬 70 模块）**：
+  - **A4-0（已实施）**：生命周期钩子接线 —— `ModuleRegistry.initialize()` 在 `initialize` 后统一驱动 `onReady`（失败隔离、不阻断启动）；`ModuleRegistry.destroy()` 在 `destroy` 后驱动 `onDestroy`（失败隔离）；`MODULE_DEFINITIONS` 的 `mail` / `calendar` 声明式挂载 `onReady`/`onDestroy` 并加幂等守卫（`onReady` 无调用方缺陷收敛）；`doc` 保留既有 HTTP 懒触发、`media` 保留 `main.ts` 显式调用（不新增重型启动阻塞），`onLoad` 不接线/不写入新契约；`initialize`/`destroy` 保留兼容。
+  - **后续步骤**（需另行排期/评审）：描述符统一生命周期契约 → 模块侧只读并行适配 → 分批切换调度权 → 摘旧入口（CD05）→ 观察期后删死代码（CD01–CD06）。
+- **状态**：已定稿（方案 1）；当前仅实施 A4-0。
 
 ### ADR-002：profile × patch 组合配置格式与优先级（已定稿，2026-12-15 A5 实施）
 

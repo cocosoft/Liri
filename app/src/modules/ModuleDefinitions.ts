@@ -870,6 +870,15 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
       '邮件模块，提供 SMTP/IMAP 收发、OAuth2 认证、附件管理和加密凭据存储',
     dependencies: ['core', 'infrastructure', 'tools'],
     optionalDependencies: ['monitoring', 'mcp', 'doc'],
+    // A4-0（声明式生命周期）：由 ModuleRegistry 在初始化后统一驱动 onReady
+    onReady: async () => {
+      const { MailModule } = await import('./mail/MailModule');
+      await MailModule.getInstance().onReady();
+    },
+    onDestroy: async () => {
+      const { MailModule } = await import('./mail/MailModule');
+      await MailModule.getInstance().onDestroy();
+    },
   },
 
   calendar: {
@@ -881,6 +890,15 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
     description: '日历模块，提供日程管理、.ics 文件操作和事件提醒',
     dependencies: ['core', 'infrastructure', 'chronos'],
     optionalDependencies: ['monitoring', 'doc', 'mail'],
+    // A4-0（声明式生命周期）：由 ModuleRegistry 在初始化后统一驱动 onReady
+    onReady: async () => {
+      const { CalendarModule } = await import('./calendar/CalendarModule');
+      await CalendarModule.getInstance().onReady();
+    },
+    onDestroy: async () => {
+      const { CalendarModule } = await import('./calendar/CalendarModule');
+      await CalendarModule.getInstance().onDestroy();
+    },
   },
 };
 

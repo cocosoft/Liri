@@ -49,6 +49,10 @@ export class CalendarModule {
   }
 
   async onReady(): Promise<void> {
+    // A4-0：幂等守卫（框架驱动 + 手动/兜底调用不重复注册工具）
+    if (this.status !== Status.UNINITIALIZED) {
+      return;
+    }
     if (!feature('CALENDAR_MODULE')) {
       logger.info('CALENDAR_MODULE feature flag 已关闭，跳过 calendar 模块');
       return;

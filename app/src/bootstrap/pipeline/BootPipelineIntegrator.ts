@@ -170,8 +170,11 @@ export function registerStandardHandlers(): void {
       logger.info('[Phase 2] 配置加载');
 
       // 0. 加载 startup.yaml（在 enableConfigs 之前，以影响配置加载行为）
-      const { loadStartupConfig, formatConfigSummary } =
-        await import('@modules/bootstrap/StartupYamlLoader.js');
+      const {
+        loadStartupConfig,
+        formatConfigSummary,
+        extractModuleEnablementConfig,
+      } = await import('@modules/bootstrap/StartupYamlLoader.js');
       const startupResult = loadStartupConfig();
       if (startupResult.found) {
         logger.info(
@@ -180,6 +183,11 @@ export function registerStandardHandlers(): void {
       }
       // 将 startup 配置写入上下文供后续阶段使用
       _ctx.data.set('startupConfig', startupResult.config);
+      // PR-1（A1）：此处校验并提取 modules 启停配置，Phase 4 注入 ModuleRegistry（非法即 fail-fast）
+      _ctx.data.set(
+        'moduleEnablementConfig',
+        extractModuleEnablementConfig(startupResult)
+      );
 
       // 1. 加载用户数据目录配置
       try {
@@ -284,6 +292,12 @@ export function registerStandardHandlers(): void {
       logger.info('[Phase 4] DIContainer 启动');
       const { getDIContainer } = await import('@openliri/kernel');
       const { moduleRegistry } = await import('../../modules/ModuleRegistry');
+      // PR-1（A1）：注入 Phase 2 提取的 modules 启停配置（缺省 undefined ⇒ 全启用）
+      moduleRegistry.configureModuleEnablement(
+        ctx.data.get('moduleEnablementConfig') as
+          | { enabled?: string[]; disabled?: string[] }
+          | undefined
+      );
       await getDIContainer().bootstrap(moduleRegistry, {
         mode: ctx.mode,
         args: ctx.args,

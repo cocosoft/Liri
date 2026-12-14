@@ -242,12 +242,12 @@ grep -rnE '\.(onLoad|onReady|onDestroy)\(' app/src
 
 - **运行期影响**：`registerAllModules()` 为全部 70 个定义建 `{ status: 'pending' }`（`ModuleInitializer.ts:92-96`）；`workflow` 既不在顺序表（`initializeEssentialModules` / `initializeAllModules` 不遍历）也不在懒加载表（`getDeferredModuleIds` 过滤 `LAZY_MODULE_STRATEGY`，`LazyModuleStrategy.ts:447-456`）⇒ 其状态永远 `pending` ⇒ `isAllModulesInitialized()`（`ModuleInitializer.ts:277-284`）遍历 `initializationStates` 恒返回 `false`；其便捷消费点见 `ModuleInitializer.ts:503-511`（`checkModuleInitialization().allInitialized`）。
 
-### 4.2 处置建议（二选一，待评审）
+### 4.2 处置建议（C-1 已实施：2026-12-15）
 
-- **C-1（推荐）：补登记**
-  - 在 `LAZY_MODULE_STRATEGY` 增加 `workflow: { priority: ModuleLoadPriority.DEFERRED, loadMode: DynamicLoadMode.BATCH }`（需核对现有条目字段写法），并把 `'workflow'` 加入 `MODULE_INITIALIZATION_ORDER` 的 DEFERRED 段（Phase 5-8 相邻位置）；
-  - 预期：`DependencyValidator.initializationOrderIssues` 清空、`isAllModulesInitialized()` 恢复可达成 `true`、`/modules` 列表不再标 `✗ workflow`；
-  - 验证：`bun run lint:critical-modules`（新增项是 DEFERRED 不入 CRITICAL 基线，不应触发）、`bun run lint:startup-graph`（不改变 eager 图）、`bun run contract:golden` 不退化；单测断言 `getDeferredModuleIds` 含 `workflow` 且 `isAllModulesInitialized()` 在模拟全初始化后为 `true`。
+- **C-1（已实施）：补登记**
+  - 在 `LAZY_MODULE_STRATEGY` 增加 `workflow`（`priority: DEFERRED`，默认 BATCH），并把 `'workflow'` 加入 `MODULE_INITIALIZATION_ORDER` 的第 8 相位（`flows` 之后）；
+  - 结果：`DependencyValidator.initializationOrderIssues` 清空、`isAllModulesInitialized()` 可达成 `true`、`/modules` 列表不再标 `✗ workflow`；
+  - 验证：`bun run lint:critical-modules`（DEFERRED 不入 CRITICAL 基线）、`bun run lint:startup-graph`（eager 图不变）、`bun run contract:golden` 不退化；单测 `moduleTopologyConsistency.test.ts` 断言三表一致、`getDeferredModuleIds` 含 `workflow`、`isAllModulesInitialized()` 恢复 `true`。
 - **C-2：删除定义（若评审确认该定义已废弃）**
   - 严格走 CD01–CD06：先确认无运行时消费者（定义仅在 `MODULE_DEFINITIONS`；业务入口是 `registerWorkflowTemplateDomain` 与 `@openliri/workflow` 直接 import，与定义无关）→ 独立提交删除 `ModuleDefinitions.ts:683-693` 条目 → 同步更新 `workflow-engine-seam.md` 的历史断言/或注明已被包替代 → 观察；
   - 风险：可能触发启动面/测试中引用 `'workflow'` 模块 id 的断言（先在 `grep` 全仓确认后再删）。

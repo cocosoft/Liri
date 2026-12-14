@@ -459,6 +459,29 @@ T1 迁移前自动备份 ──┬─→ T2 迁移失败回滚 ─┐
 - ✅ **7.2 防漂移断言已复验（2026-12-14，基线 51 条时）**：`baseline.critical.json` 与主基线
   `requirePassK=true` 子集**集合相同（各 15 条）、逐条阈值相同** ⇒ workflow 里的 `jq` 断言在线上不会误报。
 
+### 待所有者执行的配置（2026-12-14 交接）
+
+**代码侧已无可做项**；剩余动作只有"在 GitHub 填 3 个配置"，本机无 `gh` 且无 `GITHUB_TOKEN`，
+助手**不得**代填（secret 值属所有者凭据）。
+
+| 名称 | 类型 | 取值 | 取值依据 |
+|---|---|---|---|
+| `EVAL_API_KEY` | Secret | 所有者自填 | 供应商密钥，不落本仓/本文件 |
+| `EVAL_MODEL_ID` | Variable | `deepseek-v4-flash` | 本机 `GET /v1/models`（`2b3fdf83-…`） |
+| `EVAL_BASE_URL` | Variable | `https://api.deepseek.com` | 本机 `GET /v1/providers`（DeepSeek 供应商 `baseUrl`） |
+| `EVAL_PROVIDER_TYPE` | Variable（可选） | `deepseek` | 同上（默认 `custom` 会走错协议适配） |
+| `EVAL_PROVIDER_NAME` | Variable（可选） | `DeepSeek` | 仅显示名 |
+
+设置位置：`Settings → Secrets and variables → Actions`（Secret 与 Variable 分两个页签）。
+若装了 `gh`：`gh secret set EVAL_API_KEY` + `gh variable set EVAL_MODEL_ID --body deepseek-v4-flash`
+（其余两个 variable 同理）。
+
+**播种步骤已本地等价验证（2026-12-14，假 Key，不调模型）**：按 workflow 逐条复刻 ——
+`LIRI_HOME=<temp>` 起 daemon → `/health` 200 → `POST /v1/providers` 拿 `.data.id` →
+`POST /v1/models` 登记 `deepseek-v4-flash` → `credentials.json` 落盘（66 B）⇒ 五步契约全部成立。
+即：**配好上表后，workflow 的 Prepare eval home 不会再因字段名/端点不符而失败**。
+仍未验证的只有"真实 Key 下的 G1a/G2a 负向对照"。
+
 ---
 
 ## 10. T8 — 缺失即失败（原 E2）

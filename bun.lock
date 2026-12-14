@@ -278,6 +278,10 @@
     "packages/tool-office": {
       "name": "@openliri/tool-office",
       "version": "0.1.0",
+      "dependencies": {
+        "mammoth": "^1.12.0",
+        "xlsx": "file:../../vendor/xlsx-0.20.2.tgz",
+      },
     },
     "packages/tool-runtime": {
       "name": "@openliri/tool-runtime",

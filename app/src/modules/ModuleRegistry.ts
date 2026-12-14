@@ -216,6 +216,17 @@ export class ModuleRegistry {
       await module.initialize();
     }
 
+    // A4-0：模块就绪钩子（onReady）由框架统一驱动；单模块失败隔离，不阻断启动
+    if (module.onReady) {
+      try {
+        await module.onReady();
+      } catch (error) {
+        logger.warning(`模块 onReady 失败（已隔离，不阻断启动）: ${moduleId}`, {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+
     this.initializedModules.add(moduleId);
   }
 
@@ -254,6 +265,17 @@ export class ModuleRegistry {
     if (module.destroy) {
       logger.info(`销毁模块: ${module.displayName}`);
       await module.destroy();
+    }
+
+    // A4-0：模块销毁钩子（onDestroy）由框架统一驱动；单模块失败隔离，不阻断后续销毁
+    if (module.onDestroy) {
+      try {
+        await module.onDestroy();
+      } catch (error) {
+        logger.warning(`模块 onDestroy 失败（已隔离）: ${moduleId}`, {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
 
     this.initializedModules.delete(moduleId);

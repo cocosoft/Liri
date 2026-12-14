@@ -762,7 +762,7 @@ V5 = `WINDOWS_CERTIFICATE` **2** 处 ✓。⇒ 方案事实基线在收尾时与
 | eval-gate 真实跑法（G1a/G2a） | ⚠️ 两条命令已本地跑通 / GitHub 侧待配 Key | PR 路径 `15/15 pass^k、门禁无回归`（`eval-2026-12-13T19-38-43-487Z.md`）；nightly 路径全量 51 题已跑通（建题崩溃已修 `e141dd537`）。仍缺 secret `EVAL_API_KEY` + vars，且"故意破坏⇒红"的负向对照需在 CI 上做 |
 | T9 数值（`minPass1Mean`） | ⚠️ 覆盖已闭合 / 样本仍不足 | 51 题各有观测 + 8 条 k=8 复核；但聚合样本仍 < `minAggregateSamples: 200` ⇒ 不填 `minPass1Mean`。仅 `fix-15cd75b2` 需决策（建议保留 75% + 观察） |
 | E2 干净 Windows 实机安装 | ⛔ 未执行（需实机） | 按 `app/docs/INSTALL-PREVIEW.md` 走查，并确认 release notes 顶部 PREVIEW WARNING |
-| 发布 tag `0.3.0-preview` | ⛔ 未授权 | 需所有者显式确认后才 bump 版本并打 tag。**前置条件已核（2026-12-14）**：当前全仓 `v0.2.0`、8 处版本号一致（`bun run version:check` ✅）；按方案命名需 bump 到 `0.3.0-preview`（`app` / `app/native` / `client` / `tauri.conf.json` / 两个 `Cargo.toml` / `README.md` / `CHANGELOG.md`），`packages/kernel` 的包版本独立（v0.1.0）不受影响 |
+| 发布 tag `0.3.0-preview` | ✅ 已发（**`v0.3.0`**，2026-12-14） | **偏差**：`scripts/check-version-consistency.js` 的三处正则（README badge / 「当前版本」/ CHANGELOG `#### vX.Y.Z`）**只认数字 `X.Y.Z`** ⇒ `0.3.0-preview` 会直接判不一致；故版本取 **`0.3.0`**，"预览"语义由 `release.yml` 自动前置的 PREVIEW WARNING + `app/docs/INSTALL-PREVIEW.md` 承担。8 处版本号 + 两个 `Cargo.lock` 已同步，`version:check` ✅；本地 `ci` 除 `lint:exit`（已修 `process.exit(0)`）外全绿 |
 
 ### 第四轮评估落地的修复（2026-12-14，来自 `session_mxlyvh4i4ac067f9e5` 的最新复盘）
 

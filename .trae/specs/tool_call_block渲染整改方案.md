@@ -1,5 +1,7 @@
 # 工具调用 Block 渲染整改方案
 
+> 状态：**已落地**（2026-12-14 代码核对：`addStatus` 已按结构化 `statusType` 过滤内部过渡状态（`isInternalTransitionStatus`，字符串回退兼容旧后端）+ 连续重复去重，流式派生 / 渲染 / 旧构建器三处共用；契约见 `chat-status-type-contract.md`）。
+
 ## 一、问题概述
 
 当前前端聊天界面中，工具调用（tool_call）block 渲染出大量碎片化的状态块（status block）和工具调用块（tool_call block），每工具调用产生 3 个独立 status block，信息冗余严重，UI 杂乱。

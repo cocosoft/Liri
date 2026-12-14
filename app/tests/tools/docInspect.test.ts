@@ -269,6 +269,63 @@ describe('doc_inspect · 端到端（合成容器）', () => {
     });
   });
 
+  it('PPTX 全页有文本 ⇒ text 通道，下一步是 file_read（不是 PDF 专用的 media_pdf_extract）', async () => {
+    const path = join(dir, 'full.pptx');
+    writeFileSync(
+      path,
+      buildZip([
+        {
+          name: 'ppt/slides/slide1.xml',
+          data: Buffer.from('<a:p><a:t>第一页正文</a:t></a:p>'),
+        },
+      ])
+    );
+
+    const result = await createDocInspectTool().execute(
+      { filePath: path },
+      CTX
+    );
+    expect(result.status).toBe('success');
+    expect(result.data).toMatchObject({
+      format: 'pptx',
+      textCoverage: 'full',
+      recommend: 'text',
+    });
+    // 2026-12-14（真机 session_mxmvk5wz36185d0a62）：非 PDF 的 text 通道必须指向 file_read，
+    // 且 nextCall 要进 data（模型实际拿到的载荷），否则等于没给出口。
+    const nextCall = (result.data as { nextCall?: string }).nextCall;
+    expect(nextCall).toContain('file_read(file_path=');
+    expect(nextCall).not.toContain('media_pdf_extract');
+    expect(result.content).toContain('file_read(file_path=');
+  });
+
+  it('OFD 全页有文本 ⇒ text + 无 nextCall，并如实说明无正文通道', async () => {
+    const path = join(dir, 'text-only.ofd');
+    writeFileSync(
+      path,
+      buildZip([
+        {
+          name: 'Doc_0/Pages/Page_0/Content.xml',
+          data: Buffer.from(
+            '<ofd:Page><ofd:Content><ofd:TextCode>正文</ofd:TextCode></ofd:Content></ofd:Page>'
+          ),
+        },
+      ])
+    );
+
+    const result = await createDocInspectTool().execute(
+      { filePath: path },
+      CTX
+    );
+    expect(result.status).toBe('success');
+    expect(result.data).toMatchObject({ format: 'ofd', recommend: 'text' });
+    // 进程内没有 ofd 正文通道 ⇒ 不给一个必然失败的调用
+    expect((result.data as { nextCall?: string }).nextCall).toBeUndefined();
+    expect(result.content).toContain('无正文读取通道');
+    // 不得给出「可照抄」的假调用（提及转成 PDF 后用 media_pdf_extract 是允许的说明）
+    expect(result.content).not.toContain('media_pdf_extract(input=');
+  });
+
   it('不支持的扩展名 ⇒ 失败并指向 file_read（可行动）', async () => {
     const path = join(dir, 'notes.txt');
     writeFileSync(path, '纯文本');

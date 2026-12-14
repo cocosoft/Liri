@@ -251,6 +251,12 @@ export const MEDIA_DOC_INSPECT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
       description:
         'text / ocr / vision / render+ocr / convert-first（通道形状；vision 仍需 allowCloudUpload=true）',
     },
+    nextCall: {
+      type: 'string',
+      description:
+        '可照抄的下一次调用（按格式分派：PDF→media_pdf_extract，docx/xlsx/pptx→file_read，' +
+        'wps/doc 等→file_convert）；.ofd 进程内无正文通道 ⇒ 不返回该字段',
+    },
   },
   required: [
     'success',

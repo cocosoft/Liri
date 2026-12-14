@@ -23,6 +23,7 @@ import type {
 } from './types/IChannel';
 import { routeChannelMessage } from './routing/messageRouter';
 import { configManager } from '@openliri/infra/config';
+import { resolveChannelDmPolicy } from './dmPolicyFallback';
 import { feature } from '@openliri/kernel';
 import { handleError } from '@openliri/infra/error';
 import { getDeliveryRouter } from './DeliveryRouter';
@@ -631,9 +632,10 @@ export async function lazyConnectChannels(options?: {
               supportsQuestionAnswer:
                 feature('CHANNEL_QUESTION_ANSWER') &&
                 plugin.capabilities?.interactive === true,
-              // 2026-08-06（P0-2）：传入渠道 DM 策略配置，启用授权检查（未提供时默认不拦截）
+              // 2026-08-06（P0-2）：传入渠道 DM 策略配置，启用授权检查
+              // B1+：未显式声明时走统一兜底开关（默认 allowlist，可用 LIRI_DM_POLICY_FALLBACK 兼容覆盖）
               dmPolicy: {
-                policy: plugin.security?.dmPolicy ?? 'open',
+                policy: resolveChannelDmPolicy(plugin),
                 allowFrom: plugin.security?.allowFrom ?? [],
               },
               // 2026-08-20 spec qq-file-transfer：渠道声明 fileUpload 能力时绑定

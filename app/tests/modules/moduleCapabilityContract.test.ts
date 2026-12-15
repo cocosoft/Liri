@@ -44,4 +44,11 @@ describe('A6-1-0 模块 pluginCapability 声明', () => {
     expect(enablement.isEnabled('media')).toBe(false);
     expect(enablement.isEnabled('core')).toBe(true);
   });
+
+  it('A6-2d：A6-2 涉及的无 SDK 类别模块不伪造 pluginCapability', () => {
+    for (const id of ['auto-reply', 'docs', 'knowledge', 'buddy'] as const) {
+      expect(MODULE_DEFINITIONS[id]).toBeDefined();
+      expect(MODULE_DEFINITIONS[id]?.pluginCapability).toBeUndefined();
+    }
+  });
 });

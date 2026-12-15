@@ -7,8 +7,9 @@
  * - batch3：非安全/非核心的钩子模块（mail/calendar；onReady/onDestroy 由适配器隔离）；
  * - batch4：DEFERRED + ON_DEMAND 无钩子的业务/UI/外围模块（排除核心/安全域与遗留驱动）；
  * - batch5：CRITICAL 基础/观测层无钩子模块（cache/config/context/error/hooks/logger/monitoring/performance/gateway/infrastructure/core/modules/bootstrap）；
- *   `ai`/`tools`/`commands`/`channels`/`plugins`/`plugin-sdk`/`ecosystem`/`sdk`/`doc` 等业务 CRITICAL 与 `mcp`（遗留钩子）留待后续批次；
- *   `cost`（兼容 initialize 未入新契约）、`media`（main.ts 驱动）、`enterprise`/`memory`/UI 核心等暂不切入；
+ * - batch6：CRITICAL 业务/插件/渠道/文档层无钩子模块（ai/tools/commands/channels/plugin-sdk/plugins/ecosystem/sdk/doc）；
+ *   `mcp`（遗留 initialize/destroy）与 `cost`（兼容 initialize）、`media`（main.ts 驱动）暂不切入；
+ *   安全域、会话核心（session/chat/bridge/remote）与 enterprise/memory/UI 核心/agent/runtime/tasks 暂缓评审；
  * - 切换只移交生命周期执行（映射 activate/destroy），调度顺序、状态机、
  *   启停校验与失败隔离仍由 ModuleInitializer/ModuleRegistry 承担；
  * - 旧入口在未注入 `BuiltinModuleLifecyclePort` 时保留作为开关回退。
@@ -57,6 +58,17 @@ export const BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES = {
     'core',
     'modules',
     'bootstrap',
+  ],
+  batch6: [
+    'ai',
+    'tools',
+    'commands',
+    'plugin-sdk',
+    'plugins',
+    'channels',
+    'ecosystem',
+    'sdk',
+    'doc',
   ],
 } as const;
 

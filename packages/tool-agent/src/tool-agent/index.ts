@@ -67,6 +67,10 @@ export {
   buildSkillNotFoundMessage,
 } from './SkillTool/SkillViewTool';
 export {
+  SkillInstallTool,
+  SKILL_INSTALL_OUTPUT_JSON_SCHEMA,
+} from './SkillTool/SkillInstallTool';
+export {
   getSkillRegistryLazy,
   loadSkillRegistry,
 } from './SkillTool/skillRegistryAccess';

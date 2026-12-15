@@ -155,6 +155,10 @@ const NEW_TOOL_REGISTRY: Readonly<Record<string, string>> = {
   // 也不宜经 MCP 转手（需与 bash/code_run 共用审批与平台沙箱）。
   skill_run:
     '可执行技能包在平台沙箱内执行入口脚本；输入是本地 skills-executable 目录，不引入新数据源，不挂 VFS、不经 MCP',
+  // 2026-12-15（P0）：技能族 install 成员（skill(op="install") 的旧名 alias）。
+  // 不是新数据源：写入 `~/.pyapp/skills` 并走同一注册表热重载链；不挂 VFS、不经 MCP。
+  skill_install:
+    '技能安装/更新（skill(op="install") 的旧名 alias）；写入既有用户技能目录并热重载，不引入新数据源，不挂 VFS、不经 MCP',
   // 2026-12-13：知识库 7 件**恢复接线**（`be299590d` 2026-09-30「死代码清零」误摘注册，
   // 早于本基线冻结日 2026-10-13 ⇒ 门禁按「基线后新增」处理，须逐条登记理由）。
   // 它们不是新数据源：读写对象是既有 knowledge 索引 / 文档目录（`knowledge_save` 同源），

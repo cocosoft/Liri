@@ -161,7 +161,7 @@ describe('六族声明面（与注册表口径一致）', () => {
     {
       make: createSkillFamilyTool,
       name: 'skill',
-      aliases: ['skill_view', 'skills_list'],
+      aliases: ['skill_view', 'skills_list', 'skill_install'],
     },
     {
       make: createCronFamilyTool,

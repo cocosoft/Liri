@@ -458,6 +458,7 @@ What to do in this step.
       'glob',
       'grep',
       'ask_user_question',
+      'skill',
     ],
     userInvocable: true,
     async getPromptForCommand(args) {
@@ -475,7 +476,8 @@ ${args ? `目标技能："${args}"\n\n` : ''}
 - 技能是注入到 LLM 上下文中的**提示词指令模板**，不是可执行代码。
 - Liri 中**已永久禁用 shell 执行**。绝不要在技能中引用或要求运行 shell/Python 脚本。
 - 内置技能是 BundledSkillLoader 中的编程式定义；用户技能位于 \`~/.pyapp/skills/<name>/SKILL.md\`；第三方技能位于 \`~/.pyapp/skills/vendor/\`。
-- 为用户创建的技能写入 \`~/.pyapp/skills/<name>/SKILL.md\`（写入即自动注册，无需重启）。
+- **安装/更新必须调用 \`skill(op="install", …)\`**（可用 \`content\` 传 SKILL.md 全文，或 \`path\` 传本地目录/文件/zip，或 \`url\` 传链接）。该工具统一完成校验、写入 \`~/.pyapp/skills/<name>/SKILL.md\` 与热重载（registry + 注入刷新）。
+- **不要**只手写 SKILL.md 后假定它已生效，也**不要**去源码里找重载接口 —— 手写文件不会自动注册，必须再走 \`skill(op="install", path=…, overwrite=true)\` 才会进入运行时。
 
 ## 核心原则
 
@@ -505,18 +507,20 @@ skill-name/
 ## 创建技能（工作流）
 
 1. **结合具体示例理解需求**：与用户一起厘清功能及其触发场景（使用 AskUserQuestion，每次只问少量问题）。
-2. **规划可复用内容**：确定哪些脚本/references/assets 会有帮助。在 Liri 中省略 shell/Python 脚本（shell 已禁用）；优先用 references/ 存放结构化知识。
-3. **初始化**：用模板创建 \`~/.pyapp/skills/<name>/SKILL.md\`。
-4. **编写 SKILL.md**（祈使语气）：
+2. **规划可复用内容**：确定哪些 references/assets 会有帮助。在 Liri 中省略 shell/Python 脚本（shell 已禁用）；优先用 references/ 存放结构化知识。
+3. **编写 SKILL.md**（祈使语气）：
    - Frontmatter：只写 \`name\` 与 \`description\`。\`description\` 是主要触发依据 —— 必须**同时**包含技能做什么以及具体的何时使用触发条件/场景。所有"何时使用"的信息都属于 description，而不是正文。
    - 正文：过程式指令、带成功标准的步骤、对随附资源的引用。保持在 500 行以内。
-5. **保存并验证**：写入文件（自动注册），确认列表中能看到它，并根据真实使用情况迭代。
+4. **安装并验证**：调用 \`skill(op="install", content="---\\nname: <name>\\ndescription: <description>\\n---\\n\\n<正文>")\` 完成校验、写盘与热重载；然后调用 \`skill(op="list")\` 确认新技能已出现在列表中。若同名技能已存在，传 \`overwrite=true\` 更新。
+   - 若用户提供了本地目录 / zip / URL，直接用 \`skill(op="install", path=…)\` 或 \`url=…\`，无需先手写文件。
+   - 安装结果里 \`requiresApproval=true\` 表示技能声明了敏感权限（file-write/command/host-access），已标记为待用户审批（\`.enabled=false\`），需如实告知用户启用后才会生效。
 
 ## 审查 / 改进现有技能
 
 - 审查 frontmatter 中的 \`description\`：是否覆盖了触发场景？是否是一行清晰的描述？
 - 检查正文是否有过时步骤、重复引用或冗余；用渐进式披露重新组织。
-- 确保不需要执行 shell/Python（Liri 的约束）。`,
+- 确保不需要执行 shell/Python（Liri 的约束）。
+- 修改后同样用 \`skill(op="install", path=<技能目录>, overwrite=true)\`（或直接传 \`content\`）热重载，再用 \`skill(op="list")\` 验证。`,
         },
       ];
     },

@@ -77,12 +77,23 @@ export async function initBuiltinSkills(): Promise<void> {
   getSkillHub().bindTo(skillRegistry);
 }
 
+/** 重载结果（供安装服务/调用方核对实际生效的技能集合） */
+export interface UserSkillsReloadStats {
+  added: number;
+  updated: number;
+  removed: number;
+}
+
 /**
  * 重载用户技能目录（~/.pyapp/skills/）到运行时 registry。
  * 2026-08-06：用户通过技能创建/导入写盘 SKILL.md 后调用，使新增技能立即可被
  * SkillTool 同步与 SkillInjectionService 注入感知，无需重启。
+ *
+ * 2026-12-15：修复「同名更新被跳过 / 删除与更新不刷新注入」——
+ * 磁盘上的同名用户技能必须覆盖内存中的旧版本；任何新增/更新/删除都要刷新注入，
+ * 否则 `skill(op=list)` / `<available_skills>` 会与磁盘长期不一致。
  */
-export async function reloadUserSkills(): Promise<void> {
+export async function reloadUserSkills(): Promise<UserSkillsReloadStats> {
   const dir = resolveUserSkillsDir();
   const loader = new FileSkillLoader({
     directories: [dir],
@@ -90,32 +101,40 @@ export async function reloadUserSkills(): Promise<void> {
     loadedFrom: 'user',
   });
   const skills = await loader.loadSkills();
+
   // 磁盘上已删除的用户技能 → 从 registry 移除（覆盖删除场景）
   const onDisk = new Set(skills.map((s) => s.name));
+  let removed = 0;
   for (const existing of skillRegistry.getAll({ includeDisabled: true })) {
     if (existing.loadedFrom === 'user' && !onDisk.has(existing.name)) {
       skillRegistry.unregister(existing.name);
+      removed++;
     }
   }
-  // 新增用户技能 → 注册（含 .enabled 审批标记）
+
+  // 新增 / 更新用户技能 → 注册（启用状态以磁盘 `.enabled` 审批标记为准）
   let added = 0;
+  let updated = 0;
   for (const skill of skills) {
-    if (skillRegistry.has(skill.name, { includeDisabled: true })) continue;
+    const existing = skillRegistry.get(skill.name, { includeDisabled: true });
+    // 同名内置/第三方技能优先（与 initBuiltinSkills 口径一致，不覆盖）
+    if (existing && existing.loadedFrom !== 'user') continue;
     skillRegistry.register(skill);
-    added++;
-    // 导入审批：敏感权限技能 .enabled 标记为 false → 注册为禁用（含权限审批技能）
+    if (existing) updated++;
+    else added++;
+    // 用户技能启用状态的磁盘事实源 = `.enabled` 审批标记（仅 false 禁用；缺失/true 启用）
     const enabledFile = join(dir, skill.name, '.enabled');
-    if (
+    const disabled =
       existsSync(enabledFile) &&
-      readFileSync(enabledFile, 'utf-8').trim() === 'false'
-    ) {
-      skillRegistry.setEnabled(skill.name, false);
-    }
+      readFileSync(enabledFile, 'utf-8').trim() === 'false';
+    // register 会覆盖旧 skill 对象 ⇒ 重新挂上 isEnabled 钩子并同步内存态
+    skillRegistry.setEnabled(skill.name, !disabled);
   }
-  if (added > 0) {
+
+  if (added + updated + removed > 0) {
     getSkillHub().bindTo(skillRegistry);
-    // refreshAll 内部会 clear L1 缓存并重读 registry，使注入服务感知新技能
+    // refreshAll 内部会 clear L1 缓存并重读 registry，使注入服务感知新增/更新/删除
     await skillInjectionService.refreshAll();
   }
-  return;
+  return { added, updated, removed };
 }

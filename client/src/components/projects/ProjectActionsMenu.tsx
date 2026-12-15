@@ -52,7 +52,15 @@ export function ProjectActionsMenu({
       ?.focus();
     const trigger = triggerRef?.current;
     return () => {
-      if (trigger?.isConnected) trigger.focus();
+      if (!trigger?.isConnected) return;
+      // 延迟到本帧提交完成后再判定：菜单项动作可能同时挂载新的聚焦元素
+      // （如「重命名」的内联输入框 autoFocus）。无条件归还会把刚挂载的编辑框
+      // 挤 blur，触发 onBlur 以未改动值误提交（2026-12-16 浏览器实测缺陷）。
+      // 仅当焦点因卸载落回 body 时才归还触发按钮。
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (!active || active === document.body) trigger.focus();
+      }, 0);
     };
   }, [triggerRef]);
 

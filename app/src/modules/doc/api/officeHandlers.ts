@@ -4,7 +4,6 @@
  */
 
 import type http from 'http';
-import type { EmailAccount } from '@openliri/office/mail/types';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { handleError } from '@openliri/infra/error/handleError';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
@@ -427,10 +426,9 @@ export async function handleMailPatchRead(
     const body = JSON.parse(await readBody(req));
     const read = body.read === true;
 
-    const { EmailTool } = await import('@openliri/office/email/EmailTool');
-    const emailTool = new EmailTool();
-    await emailTool.configService.load();
-    await emailTool.reader.markRead(uid, read);
+    const { markMailReadByUid } =
+      await import('@openliri/office/mail/api/mailApiService');
+    await markMailReadByUid(uid, read);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
@@ -462,11 +460,9 @@ export async function handleMailSearch(
     const q = url.searchParams.get('q') || '';
     const limit = parseInt(url.searchParams.get('limit') || '20');
 
-    const { EmailTool } = await import('@openliri/office/email/EmailTool');
-    const emailTool = new EmailTool();
-    await emailTool.configService.load();
-
-    const mails = await emailTool.search(q, limit);
+    const { searchMail } =
+      await import('@openliri/office/mail/api/mailApiService');
+    const mails = await searchMail(q, limit);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: 'ok', data: { mails } }));
@@ -550,93 +546,22 @@ export async function handleMailConfig(
   try {
     const body = JSON.parse(await readBody(req));
 
-    // 输入验证
-    if (
-      !body.emailAddress ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.emailAddress)
-    ) {
+    const { saveMailConfig } =
+      await import('@openliri/office/mail/api/mailApiService');
+    const outcome = await saveMailConfig(body);
+
+    if (!outcome.ok) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ code: 400, message: '邮箱地址格式不正确' }));
+      res.end(JSON.stringify({ code: 400, message: outcome.message }));
       return;
     }
-    if (!body.password) {
-      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ code: 400, message: '密码不能为空' }));
-      return;
-    }
-
-    const { encryptPassword } = await import('@openliri/office/email/crypto');
-
-    // 构建 EmailAccount 对象（从 JSON body 转换）
-    const account: EmailAccount = {
-      id: `acct-${Date.now()}`,
-      provider: (body.provider as EmailAccount['provider']) || 'gmail',
-      authMethod: (body.authMethod as EmailAccount['authMethod']) || 'password',
-      user: String(body.emailAddress),
-    };
-
-    // 明文密码先用于下方 IMAP 连通性测试，通过后再加密落盘（BUG-2/G-7）
-    if (body.password) {
-      account.pass = String(body.password);
-    }
-
-    // 填充 SMTP/IMAP 默认值
-    if (body.provider === 'gmail' || !body.smtpHost) {
-      account.smtpHost = 'smtp.gmail.com';
-      account.smtpPort = 587;
-      account.imapHost = 'imap.gmail.com';
-      account.imapPort = 993;
-    } else if (body.provider === 'outlook') {
-      account.smtpHost = 'smtp.office365.com';
-      account.smtpPort = 587;
-      account.imapHost = 'outlook.office365.com';
-      account.imapPort = 993;
-    } else {
-      account.smtpHost = String(body.smtpHost || '');
-      account.smtpPort = Number(body.smtpPort) || 587;
-      account.imapHost = String(body.imapHost || '');
-      account.imapPort = Number(body.imapPort) || 993;
-    }
-
-    const { EmailTool } = await import('@openliri/office/email/EmailTool');
-    const emailTool = new EmailTool();
-
-    // 保存前先做 IMAP 连通性测试（用明文密码）
-    try {
-      await emailTool.testConnection(
-        account as unknown as Record<string, unknown>
-      );
-    } catch (connErr) {
-      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(
-        JSON.stringify({
-          code: 400,
-          message: `连接测试失败：${(connErr as Error).message}`,
-        })
-      );
-      return;
-    }
-
-    // 连接测试通过后再加密密码落盘（BUG-2：禁止密文参与认证测试）
-    if (body.password) {
-      account.pass = encryptPassword(String(body.password));
-    }
-
-    // 幂等：先清除已有配置，再写入（BUG-7：避免每次保存堆积账户）
-    const existingAccounts = emailTool.getAccounts();
-    if (existingAccounts.length > 0) {
-      const config = await emailTool.configService.load();
-      config.accounts = [];
-      await emailTool.configService.save(config);
-    }
-    await emailTool.config(account);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
       JSON.stringify({
         code: 200,
         message: '邮箱配置已保存',
-        data: { accountCount: emailTool.getAccounts().length },
+        data: { accountCount: outcome.accountCount },
       })
     );
   } catch (err) {
@@ -658,16 +583,9 @@ export async function handleMailConfigRead(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { EmailTool } = await import('@openliri/office/email/EmailTool');
-    const emailTool = new EmailTool();
-    await emailTool.configService.load();
-    const accounts = emailTool.getAccounts();
-
-    const safeAccounts = accounts.map((a: EmailAccount) => ({
-      provider: a.provider,
-      user: a.user,
-      authMethod: a.authMethod,
-    }));
+    const { readMailConfig } =
+      await import('@openliri/office/mail/api/mailApiService');
+    const safeAccounts = await readMailConfig();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
@@ -696,16 +614,9 @@ export async function handleMailConfigDelete(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const fs = await import('fs');
-    const path = await import('path');
-    const { resolvePyappHome } = await import('@openliri/infra/environment');
-
-    const officeDir = path.join(resolvePyappHome(), 'office');
-    const configPath = path.join(officeDir, 'config', 'email.json');
-    const sentPath = path.join(officeDir, 'sent.json');
-
-    if (fs.existsSync(configPath)) fs.unlinkSync(configPath);
-    if (fs.existsSync(sentPath)) fs.unlinkSync(sentPath);
+    const { deleteMailConfig } =
+      await import('@openliri/office/mail/api/mailApiService');
+    await deleteMailConfig();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: '邮箱配置已清除' }));
@@ -733,39 +644,24 @@ export async function handleMailSend(
   try {
     const body = JSON.parse(await readBody(req));
 
-    if (!body.to || !body.subject || !body.body) {
+    const { sendMailFromApi } =
+      await import('@openliri/office/mail/api/mailApiService');
+    const outcome = await sendMailFromApi(body);
+
+    if (!outcome.ok) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(
-        JSON.stringify({ code: 400, message: '收件人、主题、正文不能为空' })
-      );
+      res.end(JSON.stringify({ code: 400, message: outcome.message }));
       return;
     }
 
-    const { EmailTool } = await import('@openliri/office/email/EmailTool');
-    const emailTool = new EmailTool();
-    await emailTool.configService.load();
-
-    const result = await emailTool.send({
-      to:
-        typeof body.to === 'string'
-          ? body.to.split(',').map((s: string) => s.trim())
-          : body.to,
-      subject: body.subject,
-      body: body.body,
-      attachments: body.attachments,
-    });
-
-    // 记录已发送（G-8：写入失败仅记日志，不返回 500——否则已发出邮件被误报失败，用户重试导致重复发送）
-    try {
-      const { recordSentMail } =
-        await import('@openliri/office/doc/officeSentRecorder');
-      await recordSentMail({ to: body.to, subject: body.subject });
-    } catch (recordErr) {
-      logger.warn('已发送记录写入失败', { error: String(recordErr) });
-    }
-
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 200, message: '邮件已发送', data: result }));
+    res.end(
+      JSON.stringify({
+        code: 200,
+        message: '邮件已发送',
+        data: outcome.result,
+      })
+    );
   } catch (err) {
     await handleError(err, { module: 'mail:api', action: 'mail_send' });
     const message = (err as Error).message || '';
@@ -790,12 +686,9 @@ export async function handleMailDelete(
   try {
     const uid = extractMailUid(req);
 
-    const { EmailTool } = await import('@openliri/office/email/EmailTool');
-    const emailTool = new EmailTool();
-    await emailTool.configService.load();
-
-    // EmailReader 暂无 IMAP delete 支持，标记为已读作为替代
-    await emailTool.reader.markRead(uid, true);
+    const { deleteMailByUid } =
+      await import('@openliri/office/mail/api/mailApiService');
+    await deleteMailByUid(uid);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
@@ -824,19 +717,16 @@ export async function handleMailRefresh(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { EmailTool } = await import('@openliri/office/email/EmailTool');
-    const emailTool = new EmailTool();
-    await emailTool.configService.load();
-
-    // 重新拉取收件箱，触发 IMAP 连接刷新
-    const mails = await emailTool.inbox(20);
+    const { refreshMailInbox } =
+      await import('@openliri/office/mail/api/mailApiService');
+    const count = await refreshMailInbox();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
       JSON.stringify({
         code: 200,
         message: '收件箱已刷新',
-        data: { count: mails.length },
+        data: { count },
       })
     );
   } catch (err) {
@@ -861,11 +751,9 @@ export async function handleMailInbox(
     const url = new URL(req.url!, `http://${req.headers.host}`);
     const limit = parseInt(url.searchParams.get('limit') || '20');
 
-    const { EmailTool } = await import('@openliri/office/email/EmailTool');
-    const emailTool = new EmailTool();
-    await emailTool.configService.load();
-
-    const mails = await emailTool.inbox(limit);
+    const { listMailInbox } =
+      await import('@openliri/office/mail/api/mailApiService');
+    const mails = await listMailInbox(limit);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: 'ok', data: { mails } }));
@@ -901,9 +789,9 @@ export async function handleMailSent(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { getSentMails } =
-      await import('@openliri/office/doc/officeSentRecorder');
-    const mails = getSentMails();
+    const { listSentMails } =
+      await import('@openliri/office/mail/api/mailApiService');
+    const mails = await listSentMails();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: 'ok', data: { mails } }));

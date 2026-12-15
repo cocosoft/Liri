@@ -23,6 +23,7 @@ export * from './calendar/types';
 export * from './mail/tools/MailSendTool';
 export * from './mail/channel/MailChannelHandler';
 export * from './mail/types';
+export * from './mail/api/mailApiService';
 
 export * from './doc/index';
 export * from './ports';

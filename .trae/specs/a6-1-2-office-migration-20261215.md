@@ -1,6 +1,6 @@
 # A6-1-2 Office 归位（officeHandlers 端口化 + DocModule 拆分）— 拆批评审方案
 
-> **状态**：📋 **待评审（2026-12-15）**；本文件只给评审方案，本轮不改代码。
+> **状态**：🚧 **A6-1-2a（mail 域）已实施（2026-12-15）**；A6-1-2b（calendar）与 A6-1-2c（doc + DocModule）待后续实施。
 > **前置**：A6-1-0/1 已实施（2026-12-15，`a6-1-module-migration-20261215.md`）；A6-0 office 复合能力契约已落地；A4 统一生命周期与定义层调度声明已完成。
 > **上游方案**：`base-hardening-and-pluginization-20261214.md` §3 A6；`a0-base-hardening-audit-20261214.md` §1.2（doc 行：**需拆**）。
 > **门禁约束**：CD01–CD07（删除旧实现走六步核查）；`lint:arch` / `lint:package-independence` / `lint:architecture-boundaries`；每步单测 + 启停实测 + `bun run ci` + `contract:golden`。
@@ -110,3 +110,4 @@
 | 日期 | 变更 |
 |---|---|
 | 2026-12-15 | 初稿：A6-1-2 Office 归位评审方案（耦合证据、D1–D4、mail→calendar→doc 三批拆分与验收） |
+| 2026-12-15 | 实施 A6-1-2a（mail 域）：新增 `packages/office/src/office/mail/api/mailApiService.ts`（注入式依赖 `MailApiDeps`；覆盖配置保存校验/连通性/加密、脱敏读取、清除、发送与已发送记录、读标记、搜索、删除归档、刷新、收件箱、已发送列表）；app `officeHandlers` 中 10 个 mail 业务 handler 改薄壳（HTTP 解析/响应/`sendApiError` 留 app），`handleMailStatus` 保留 app 生命周期薄读；新增 `app/tests/mail/mailApiService.test.ts`（9 例）；保持历史默认值/错误语义（含 outlook 未传 smtpHost 落入 gmail 默认分支的既有行为） |

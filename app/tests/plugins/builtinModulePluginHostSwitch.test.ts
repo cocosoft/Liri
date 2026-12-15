@@ -104,9 +104,25 @@ describe('A6-4-4 分批清单', () => {
       'mail',
       'calendar',
     ]);
-    expect(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS.length).toBe(14);
+    expect([...BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch4]).toEqual([
+      'buddy',
+      'chronos',
+      'daemon',
+      'delivery',
+      'lsp',
+      'voice',
+      'keybindings',
+      'acp',
+      'vim',
+      'flows',
+      'auto-reply',
+      'extensions',
+      'insights',
+      'terminal',
+    ]);
+    expect(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS.length).toBe(28);
     expect(new Set(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS).size).toBe(
-      14
+      28
     );
 
     const noHookBatchIds = [
@@ -160,6 +176,36 @@ describe('A6-4-4 分批清单', () => {
     }
 
     for (const excluded of ['cost', 'media', 'doc']) {
+      expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
+    }
+  });
+
+  it('batch4 仅含 DEFERRED+ON_DEMAND、无钩子的外围模块，不含核心/安全域', () => {
+    for (const id of BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch4) {
+      const definition = MODULE_DEFINITIONS[id]!;
+      expect(definition).toBeDefined();
+      expect(definition.schedule?.priority).toBe(ModuleLoadPriority.DEFERRED);
+      expect(definition.schedule?.loadMode).toBe(DynamicLoadMode.ON_DEMAND);
+      expect(definition.initialize).toBeUndefined();
+      expect(definition.destroy).toBeUndefined();
+      expect(definition.onLoad).toBeUndefined();
+      expect(definition.onReady).toBeUndefined();
+      expect(definition.onDestroy).toBeUndefined();
+      expect(isBuiltinModulePluginHostManaged(id)).toBe(true);
+    }
+
+    for (const excluded of [
+      'enterprise',
+      'memory',
+      'ui',
+      'ink',
+      'agent',
+      'remote',
+      'runtime',
+      'tasks',
+      'media',
+      'cost',
+    ]) {
       expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
     }
   });

@@ -48,6 +48,7 @@ import {
   formatConfigSummary,
   type StartupConfig,
 } from '@modules/bootstrap';
+import { isBuiltinModuleShadowObserve } from './builtinModuleShadowFlag';
 
 const logger = getLogger('entrypoints:init');
 
@@ -256,6 +257,18 @@ export async function init(): Promise<void> {
           // 2026-08-06 修复（Q1）：启动即发现并加载已安装文件插件（~/.pyapp/plugins/installed/），
           // 避免"插件装了但未被加载导致不可用"；加载失败不阻塞启动
           await pluginSystem.loadInstalledPlugins();
+          // A6-4-3：内置模块影子登记与观察（默认关；仅 BUILTIN_MODULE_SHADOW=observe/true 启用，失败不影响启动）
+          if (isBuiltinModuleShadowObserve()) {
+            try {
+              const { runBuiltinModuleShadowAtStartup } =
+                await import('./builtinModuleShadowObservation');
+              runBuiltinModuleShadowAtStartup(pluginSystem);
+            } catch (shadowError) {
+              logger.warning('内置模块影子登记失败（不影响启动）', {
+                error: String(shadowError),
+              });
+            }
+          }
           const duration = Date.now() - startTime;
           if (duration > 100) {
             logger.warning(`插件系统加载较慢: ${duration}ms`);

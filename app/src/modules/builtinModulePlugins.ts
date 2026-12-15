@@ -48,11 +48,18 @@ export function toBuiltinModuleDescriptor(
   return descriptor;
 }
 
-/** 按模块顺序投影全部内置模块插件描述符（默认使用唯一顺序 manifest） */
+/** 按模块顺序投影全部内置模块描述符（默认使用唯一顺序 manifest） */
+export function createBuiltinModuleDescriptors(
+  order: readonly string[] = MODULE_INITIALIZATION_ORDER
+): BuiltinModuleDescriptor[] {
+  return order.map((id) => toBuiltinModuleDescriptor(getModuleDefinition(id)));
+}
+
+/** 按模块顺序投影全部内置模块插件（默认使用唯一顺序 manifest） */
 export function createBuiltinModulePlugins(
   order: readonly string[] = MODULE_INITIALIZATION_ORDER
 ): Plugin[] {
-  return order.map((id) =>
-    toBuiltinModulePlugin(toBuiltinModuleDescriptor(getModuleDefinition(id)))
+  return createBuiltinModuleDescriptors(order).map((descriptor) =>
+    toBuiltinModulePlugin(descriptor)
   );
 }

@@ -31,7 +31,7 @@
 | 服务契约（A2a/A2b） | ✅ | `KernelServiceRegistry` 命名空间/owner/unregister；SDK `provides/inject` |
 | 事件链（A3） | ✅ | `EventBus.waterfall`；system-prompt 片段注入已接 |
 | Office 复合能力契约（A6-0） | ✅ | SDK `PLUGIN_CATEGORIES.office`（`composite: true`，`IOfficePlugin`）；宿主 `PluginCapability` 同步 |
-| PluginHost 内置模块适配器 | ❌ 未建 | `PluginHost.registerPluginFromSDK` 只接收 SDK `Plugin`；尚未有 `ModuleDefinition → 内置插件描述符` 适配（A4-4 方案已记录） |
+| PluginHost 内置模块适配器 | ✅ A6-4-1 已建（A6-4-4 batch1–8 切换 60 模块） | `BuiltinModulePluginAdapter` + `builtinModulePlugins` 投影（`app/src/modules/builtinModulePlugins.ts`）；batch1–8 经 `BuiltinModuleLifecyclePort` 交由 `PluginHost` 执行生命周期 |
 
 ### 2.2 A6 候选模块（来自 A0-1 四栏表 + 本次复核）
 

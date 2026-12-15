@@ -40,6 +40,7 @@ export {
   listEmailAccountIds,
   removeEmailAccount,
   extractEmailAccounts,
+  listEnabledEmailAccounts,
   selectEmailChannelAccount,
 } from './accounts.js';
 export type {

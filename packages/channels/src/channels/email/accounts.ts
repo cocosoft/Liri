@@ -126,6 +126,13 @@ export function extractEmailAccounts(
   return [normalizeEmailAccount(config, 'default')];
 }
 
+/** B4-5：所有未显式禁用的账户（按账户并行入站用） */
+export function listEnabledEmailAccounts(
+  accounts: readonly NamedEmailAccount[]
+): NamedEmailAccount[] {
+  return accounts.filter((account) => account.enabled !== false);
+}
+
 /** B4：按 activeAccountId/id/user 选择账户；显式指定未知账户 ⇒ null（fail-fast） */
 export function selectEmailChannelAccount(
   accounts: readonly NamedEmailAccount[],

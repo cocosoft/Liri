@@ -306,6 +306,15 @@ export interface CompactionOrchestratorOptions {
  * - `start`：请求发出前调用，返回该请求标识（= `request/start` 事件的 seq）；失败 ⇒ `undefined`
  * - `finish`：请求结束后调用（用量/延迟，**能拿才传**；两个字段都拿不到则宿主不产事件）
  */
+/** P0-2 / B17（2026-12-15）：compaction 请求结局归因（宿主映射到 request/end.outcome） */
+export const COMPACTION_REQUEST_OUTCOME = {
+  success: 'success',
+  error: 'error',
+  aborted: 'aborted',
+} as const;
+export type CompactionRequestOutcome =
+  (typeof COMPACTION_REQUEST_OUTCOME)[keyof typeof COMPACTION_REQUEST_OUTCOME];
+
 export interface CompactionRequestReporter {
   start(
     sessionId: string,
@@ -314,7 +323,12 @@ export interface CompactionRequestReporter {
   finish(
     sessionId: string,
     requestId: number | undefined,
-    info: { usage?: unknown; durationMs?: number }
+    info: {
+      usage?: unknown;
+      durationMs?: number;
+      /** P0-2 / B17：结局归因（必写；host 落 request/end） */
+      outcome: CompactionRequestOutcome;
+    }
   ): Promise<void>;
 }
 
@@ -1616,12 +1630,16 @@ export class CompactionOrchestrator {
     const requestId = await this._reportRequestStart(requestCtx);
     let requestFinishReported = false;
     /** 闭合本请求区间（**恰好一次**；用量能拿才写，拿不到只写真实墙钟耗时） */
-    const closeRequest = async (usage?: unknown): Promise<void> => {
+    const closeRequest = async (
+      usage?: unknown,
+      outcome: CompactionRequestOutcome = COMPACTION_REQUEST_OUTCOME.success
+    ): Promise<void> => {
       if (requestFinishReported) return;
       requestFinishReported = true;
       await this._reportRequestFinish(requestCtx, requestId, {
         usage,
         durationMs: Date.now() - requestStartedAt,
+        outcome,
       });
     };
     try {
@@ -1653,7 +1671,7 @@ export class CompactionOrchestrator {
       // P1-16：累加进跨批累加器（传入时），供 runFullCompaction 汇总写入信封
       if (usageCollector)
         accumulateCompactionUsage(usageCollector, responseUsage);
-      await closeRequest(responseUsage);
+      await closeRequest(responseUsage, COMPACTION_REQUEST_OUTCOME.success);
 
       const raw = response.content?.trim();
       if (!raw) return null;
@@ -1675,7 +1693,13 @@ export class CompactionOrchestrator {
       return `[Previous conversation summary]\n${raw}`;
     } catch (err) {
       // 失败同样闭合区间（真实墙钟；用量未知 ⇒ 不写 tokens，不估不算）
-      await closeRequest();
+      // P0-2 / B17：中止/超时与真实失败区分归因（与 request/end.outcome 枚举同源）
+      await closeRequest(
+        undefined,
+        signal?.aborted
+          ? COMPACTION_REQUEST_OUTCOME.aborted
+          : COMPACTION_REQUEST_OUTCOME.error
+      );
       // 单批折叠失败不整体回退——调用方保留残余并停止折叠（暂不需 handleError 上报主链路）
       // @ignore-catch: Tier3 所有批都失败时 runFullCompaction 走 applied:false；此处避免
       //  汇总多次 handleError 刷 ErrorTracker。
@@ -1720,7 +1744,11 @@ export class CompactionOrchestrator {
   private async _reportRequestFinish(
     ctx: CompactionContext,
     requestId: number | undefined,
-    info: { usage?: unknown; durationMs?: number }
+    info: {
+      usage?: unknown;
+      durationMs?: number;
+      outcome: CompactionRequestOutcome;
+    }
   ): Promise<void> {
     if (!this.requestReporter || !ctx.sessionId) return;
     try {

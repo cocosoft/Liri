@@ -37,13 +37,54 @@ import { setStateTransitionEventAppender } from '@openliri/service/session/state
 // P36-b（2026-11-02）：会话持有者的读侧投影（读 `ticket_assignments`；service 不反向依赖 app）
 import { resolveSessionOwner } from '../ownership/resolveSessionOwner';
 import {
+  endRequest,
   finishRequest,
   startRequest,
   type RequestEventAppender,
 } from '../services/requestBoundary';
+import {
+  COMPACTION_REQUEST_OUTCOME,
+  type CompactionRequestReporter,
+} from '@modules/context';
+import { REQUEST_END_OUTCOME } from '@modules/session/types/eventPayloads';
 import { setYieldRecoveryAuditSink } from '../yield';
 
 const logger = getLogger('chat:host-wiring');
+
+/**
+ * P0-2 / B17（2026-12-15）：compaction 请求边界上报器唯一装配实现。
+ *
+ * `finish` 双写：`metric/timing`（用量/延迟，能拿才写）+ `request/end{outcome}`
+ * （每条 `request/start` 必配一条；之前只写 metric/timing ⇒ 107 条 compaction 请求永久缺 end）。
+ */
+export function createCompactionRequestReporter(
+  appendStreamEvent: RequestEventAppender
+): CompactionRequestReporter {
+  return {
+    start: (sessionId, info) =>
+      startRequest(appendStreamEvent, sessionId, {
+        model: info.model,
+        reason: 'compaction',
+      }),
+    finish: async (sessionId, requestId, info) => {
+      await finishRequest(appendStreamEvent, sessionId, requestId, {
+        usage: info.usage as Record<string, unknown> | undefined,
+        durationMs: info.durationMs,
+      });
+      if (requestId === undefined) return;
+      const outcome =
+        info.outcome === COMPACTION_REQUEST_OUTCOME.aborted
+          ? REQUEST_END_OUTCOME.aborted
+          : info.outcome === COMPACTION_REQUEST_OUTCOME.error
+            ? REQUEST_END_OUTCOME.error
+            : REQUEST_END_OUTCOME.success;
+      await endRequest(appendStreamEvent, sessionId, requestId, {
+        outcome,
+        durationMs: info.durationMs,
+      });
+    },
+  };
+}
 
 export interface HostWiringPorts {
   /** 会话事件日志的唯一写入出口（`chat` 层持有；多方 sink 共用同一实现） */
@@ -69,19 +110,9 @@ export function installHostWiring(ports: HostWiringPorts): void {
   // （与普通请求共用同一编号序列，带 reason='compaction'）。本模块持有会话事件日志，
   // 故在此实现上报并注入单例编排器（避免 `context/` → `chat/` 的反向 import）。
   // 用量/延迟**能拿才写**；未拿到 usage ⇒ 只写真实墙钟耗时（不估不算）。
-  compactionOrchestrator.setRequestReporter({
-    start: (sessionId, info) =>
-      startRequest(ports.appendStreamEvent, sessionId, {
-        model: info.model,
-        reason: 'compaction',
-      }),
-    finish: async (sessionId, requestId, info) => {
-      await finishRequest(ports.appendStreamEvent, sessionId, requestId, {
-        usage: info.usage as Record<string, unknown> | undefined,
-        durationMs: info.durationMs,
-      });
-    },
-  });
+  compactionOrchestrator.setRequestReporter(
+    createCompactionRequestReporter(ports.appendStreamEvent)
+  );
   // B2-2（2026-09-23）：目标生命周期事件落盘 —— 本模块持有会话事件日志，故在此注入
   // 唯一写入实现（与上方 requestReporter 同一手法；避免 `tasks/` → `chat/` 的反向依赖）。
   // 目标状态迁移与"注入模型的目标指令"（`goal/injected`）都经此出口落 `events.jsonl`。

@@ -216,7 +216,7 @@ describe('compaction 请求边界 — 摘要调用同样有 start + 完成事件
     finish(
       sessionId: string,
       requestId: number | undefined,
-      info: { usage?: unknown; durationMs?: number }
+      info: { usage?: unknown; durationMs?: number; outcome: string }
     ): Promise<void>;
   };
 
@@ -225,7 +225,7 @@ describe('compaction 请求边界 — 摘要调用同样有 start + 完成事件
     const finished: Array<{
       sessionId: string;
       requestId: number | undefined;
-      info: { usage?: unknown; durationMs?: number };
+      info: { usage?: unknown; durationMs?: number; outcome: string };
     }> = [];
     const reporter: Reporter = {
       start: async (sessionId, info) => {
@@ -289,6 +289,7 @@ describe('compaction 请求边界 — 摘要调用同样有 start + 完成事件
       completion_tokens: 50,
     });
     expect(finished[0].info.durationMs).toBeGreaterThanOrEqual(0);
+    expect(finished[0].info.outcome).toBe('success');
   });
 
   it('失败（generate 抛错）：区间同样闭合（只带真实耗时，usage 未知不写）', async () => {
@@ -310,6 +311,45 @@ describe('compaction 请求边界 — 摘要调用同样有 start + 完成事件
     expect(finished[0].requestId).toBe(9);
     expect(finished[0].info.usage).toBeUndefined();
     expect(finished[0].info.durationMs).toBeGreaterThanOrEqual(0);
+    expect(finished[0].info.outcome).toBe('error');
+  });
+
+  it('中止（signal.aborted）⇒ outcome=aborted（与真实失败区分归因）', async () => {
+    const { reporter, finished } = makeReporter(11);
+    const orch = new CompactionOrchestrator({ requestReporter: reporter });
+    const controller = new AbortController();
+    controller.abort();
+    const ai = {
+      generate: async () => {
+        throw new Error('The operation was aborted');
+      },
+    };
+
+    const summary = await (
+      orch as unknown as {
+        _foldBatchSummary: (
+          ai: { generate: Function },
+          p: typeof procs,
+          head: ChatMessage[],
+          batch: ChatMessage[],
+          ctx: { model: string; sessionId?: string },
+          summaryModel: string,
+          signal?: AbortSignal
+        ) => Promise<string | null>;
+      }
+    )._foldBatchSummary(
+      ai,
+      procs,
+      [],
+      batch,
+      { model: 'm-compact', sessionId: 's1' },
+      '',
+      controller.signal
+    );
+
+    expect(summary).toBeNull();
+    expect(finished).toHaveLength(1);
+    expect(finished[0].info.outcome).toBe('aborted');
   });
 
   it('未注入 reporter ⇒ 不产请求事件（如实缺省，不伪造），折叠逻辑照常', async () => {
@@ -320,6 +360,61 @@ describe('compaction 请求边界 — 摘要调用同样有 start + 完成事件
       sessionId: 's1',
     });
     expect(summary).toBeTruthy();
+  });
+});
+
+describe('P0-2 / B17：compaction 请求边界双写（createCompactionRequestReporter）', () => {
+  it('start → request/start；finish → metric/timing + request/end(outcome/requestId/durationMs)', async () => {
+    const { createCompactionRequestReporter } =
+      await import('../../src/chat/manager/hostWiring.js');
+    const { appender, written } = makeAppender();
+    const reporter = createCompactionRequestReporter(appender);
+
+    const requestId = await reporter.start('s1', { model: 'm-compact' });
+    expect(typeof requestId).toBe('number');
+    await reporter.finish('s1', requestId, {
+      usage: { prompt_tokens: 100, completion_tokens: 20 },
+      durationMs: 123,
+      outcome: 'success',
+    });
+
+    expect(written.map((e) => e.type)).toEqual([
+      'request/start',
+      'metric/timing',
+      'request/end',
+    ]);
+    expect((written[0].data as { reason?: string }).reason).toBe('compaction');
+    const end = written[2].data as Record<string, unknown>;
+    expect(end).toMatchObject({
+      outcome: 'success',
+      requestId,
+      durationMs: 123,
+    });
+  });
+
+  it('失败/中止 outcome 透传；requestId 缺失不写 request/end（start 未落盘）', async () => {
+    const { createCompactionRequestReporter } =
+      await import('../../src/chat/manager/hostWiring.js');
+    const { appender, written } = makeAppender();
+    const reporter = createCompactionRequestReporter(appender);
+
+    await reporter.finish('s1', 9, {
+      durationMs: 10,
+      outcome: 'error',
+    });
+    await reporter.finish('s1', 10, {
+      durationMs: 11,
+      outcome: 'aborted',
+    });
+    await reporter.finish('s1', undefined, {
+      durationMs: 12,
+      outcome: 'error',
+    });
+
+    const ends = written.filter((e) => e.type === 'request/end');
+    expect(ends).toHaveLength(2);
+    expect((ends[0].data as { outcome?: string }).outcome).toBe('error');
+    expect((ends[1].data as { outcome?: string }).outcome).toBe('aborted');
   });
 });
 

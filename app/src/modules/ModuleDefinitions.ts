@@ -1063,6 +1063,24 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
       '文档模块，基于 OfficeCLI MCP 提供 Word/Excel/PPT 的创建、读取、修改、渲染和模板化生成',
     dependencies: ['core', 'infrastructure', 'mcp', 'tools'],
     optionalDependencies: ['monitoring'],
+    // A4-0（声明式生命周期）：由统一生命周期驱动 doc 的就绪。
+    // 重型初始化（OfficeCLI 探测 / MCP 直连，最长数十秒）不阻塞启动：
+    // 钩子只负责在后台触发，幂等/并发单飞由 DocLifecycleService.onReady 兜底；
+    // HTTP 懒触发（officeHandlers）保留作访问兜底。
+    onReady: () => {
+      void import('./doc/DocModule')
+        .then(({ DocModule }) => DocModule.getInstance().onReady())
+        .catch((error) => {
+          logger.warning('doc 模块后台 onReady 失败（已隔离，不阻断启动）', {
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
+      return Promise.resolve();
+    },
+    onDestroy: async () => {
+      const { DocModule } = await import('./doc/DocModule');
+      await DocModule.getInstance().onDestroy();
+    },
   },
 
   mail: {

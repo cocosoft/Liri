@@ -87,8 +87,8 @@ describe('A4-0 模块生命周期钩子（ModuleRegistry）', () => {
     expect(registry.getStatistics().initialized).toBe(0);
   });
 
-  it('mail / calendar 定义声明 onReady 与 onDestroy（声明式生命周期接线）', () => {
-    for (const id of ['mail', 'calendar'] as const) {
+  it('doc / mail / calendar 定义声明 onReady 与 onDestroy（声明式生命周期接线）', () => {
+    for (const id of ['doc', 'mail', 'calendar'] as const) {
       expect(typeof MODULE_DEFINITIONS[id]?.onReady).toBe('function');
       expect(typeof MODULE_DEFINITIONS[id]?.onDestroy).toBe('function');
     }

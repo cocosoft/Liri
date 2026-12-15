@@ -1,7 +1,7 @@
 # 模块 `onReady` 生命周期驱动缺失 —— 设计方案
 
-> 状态：**🟡 部分实施（2026-12-15，A4-0 / A6-4-4 batch8 / doc 幂等守卫）**：`ModuleRegistry` 已统一驱动 `ModuleDefinition.onReady`/`onDestroy`（失败隔离）；`MODULE_DEFINITIONS` 的 `mail`/`calendar`/`media` 已声明式挂载（修复 `mail`/`calendar` 的 `onReady` 零调用方，`media` 改为定义层钩子、`main.ts` 显式调用已移除）；`doc` 保留 HTTP 懒触发，`DocLifecycleService.onReady` 已补幂等/并发合并守卫（已就绪直接返回，重复/并发调用只初始化一次）。历史复核见下（2026-10-05 曾判定「未实施」）｜ 建立 2026-09-14 ｜ 关联台账：V-17（残余）、V-30（遗留）
-> 结论摘要：`mail` / `calendar` / `doc` 三模块的 `onReady()` 原先**无统一驱动方** → 其工具永不注册 → 相关能力（含 V-17 名单中 5 项）在运行期不可用。（2026-12-15 起 `mail`/`calendar`/`media` 已由框架驱动；`doc` 仍走 HTTP 懒触发。）
+> 状态：**🟢 已实施（2026-12-15，A4-0 / A6-4-4 batch8 / doc 幂等守卫；2026-12-16 补 doc 声明式挂载）**：`ModuleRegistry` 已统一驱动 `ModuleDefinition.onReady`/`onDestroy`（失败隔离）；`MODULE_DEFINITIONS` 的 `doc`/`mail`/`calendar`/`media` 均已声明式挂载（修复 `mail`/`calendar` 的 `onReady` 零调用方，`media` 改为定义层钩子、`main.ts` 显式调用已移除；`doc` 于 2026-12-16 接入 —— 重型 OfficeCLI 探测在后台触发不阻塞启动，HTTP 懒触发保留作访问兜底）；`DocLifecycleService.onReady` 已补幂等/并发合并守卫（已就绪直接返回，重复/并发调用只初始化一次）。历史复核见下（2026-10-05 曾判定「未实施」）｜ 建立 2026-09-14 ｜ 关联台账：V-17（已裁定保持不接线）、V-30（遗留）
+> 结论摘要：`mail` / `calendar` / `doc` 三模块的 `onReady()` 原先**无统一驱动方** → 其工具永不注册 → 相关能力（含 V-17 名单中 5 项）在运行期不可用。（2026-12-15 起 `mail`/`calendar`/`media` 已由框架驱动；2026-12-16 起 `doc` 亦由统一生命周期后台触发，HTTP 懒触发降级为兜底。）
 
 ## ⚠️ 2026-10-05 复核订正（任务计划 §2.4 B-3）
 
@@ -141,13 +141,13 @@ V-17 的**代码收尾已完成并通过运行期验证**（名单 13 项 / 门�
 
 ---
 
-## §9 待用户决策项
+## §9 决策项（2026-12-16 已裁定）
 
-| # | 问题 | 选项 |
+| # | 问题 | 裁定 |
 |---|---|---|
-| **Q1** | 采用哪个方案修复生命周期驱动？ | **C（统一驱动，推荐）** / A（最小补调用）/ B（走 DI 容器） |
-| **Q2** | `ModuleDefinitions`（称 eager）与 `LazyModuleStrategy`（标 DEFERRED）的口径矛盾如何处理？ | 校正注释以匹配策略 / 调整策略使其真正 eager / 暂不处理（仅记录） |
-| **Q3** | V-17 残余两项：`responseTimeoutMs` 期望取值？`autoDegradeOnTimeout` 是否接线？ | ① 保持 10 分钟常量（不接线）/ 接线为 5 分钟 / 其它取值；② 保持不接线（fail-safe，推荐）/ 接线但对外部动作强制 fail-safe |
+| **Q1** | 采用哪个方案修复生命周期驱动？ | **C（统一驱动）**；`doc` 于 2026-12-16 接入 `MODULE_DEFINITIONS` 声明式 `onReady/onDestroy`（后台触发，OfficeCLI 探测不阻塞启动；HTTP 懒触发保留为兜底） |
+| **Q2** | `ModuleDefinitions`（称 eager）与 `LazyModuleStrategy`（标 DEFERRED）的口径矛盾如何处理？ | 已校正注释以匹配策略 |
+| **Q3** | V-17 残余两项：`responseTimeoutMs` 期望取值？`autoDegradeOnTimeout` 是否接线？ | **2026-12-16 裁定：两项均保持现状不接线**（`responseTimeoutMs` 维持现有 10 分钟常量；`autoDegradeOnTimeout` 维持 fail-safe 不接线，避免超时自动确认外部操作） |
 
 ---
 

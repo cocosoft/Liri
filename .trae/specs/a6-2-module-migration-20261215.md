@@ -1,6 +1,6 @@
 # A6-2 其余可抽模块迁移（首批 auto-reply + 已包化三域边界收尾）— 分批评审方案
 
-> **状态**：✅ **A6-2a（`auto-reply` 包化）、A6-2b（已包化三域边界收尾）已实施（2026-12-15）**；✅ **A6-2c 后续批次预审已完成（2026-12-15，6 个候选均暂不单独拆包，后续待拍板项见 §4.3）**。
+> **状态**：✅ **A6-2 全部完成（2026-12-15）**：A6-2a（`auto-reply` 包化）、A6-2b（已包化三域边界收尾）、A6-2c（后续批次预审，6 候选暂不单独拆包）与 A6-2d（收尾检查）均已实施/完成。
 > **前置**：A1 启停 / A2 服务契约 / A3 waterfall / A4 统一生命周期 / A5 profile 层叠已实施；A6-1（SDK 能力声明 + media 试点）与 A6-1-2（office 归位 a/b/c/d）已于 2026-12-15 完成。
 > **上游**：`a6-1-module-migration-20261215.md` §4.4（A6-2/A6-4 后续）；`a0-base-hardening-audit-20261214.md` §1.2 四栏表；`base-hardening-and-pluginization-20261214.md` §3 A6。
 > **门禁约束**：A6 迁移判据「禁用后剩余仍能起」；CD01–CD06（移动/删除旧实现前取证、独立提交、保留回滚路径）；CS01（单一事实源）；`lint:package-independence` / `lint:architecture-boundaries` / `lint:arch` / `typecheck` / 启停回归。
@@ -93,6 +93,14 @@
 3. `insights`：模块定义占位保留与否（归并 analytics/命令层）；
 4. `diagnostics` / `delivery` / `remote`：维持现有 infra/service 能力边界，若后续出现插件化/启停接线需求再按端口化立项。
 
+### 4.4 A6-2d（收尾检查）— ✅ 已完成（2026-12-15）
+
+- **交付复核**：`auto-reply` 已迁 `packages/auto-reply` 且 app 仅剩组合根/HTTP 薄壳；`docs`/`knowledge`/`buddy` 包边界与单域禁用回归已锁定；A6-2c 6 个候选预审结论落盘（均暂不拆包，待拍板项清单见 §4.3）；
+- **能力声明复核**：`moduleCapabilityContract.test.ts` 新增断言锁定 `auto-reply`/`docs`/`knowledge`/`buddy` 的 `pluginCapability` 保持 `undefined`（不伪造 SDK 类别）；
+- **包与计数复核**：`STATUS.md` 已同步为 45 个 packages 子包 / 23 个拆包模块；`app/src/auto-reply` 已不存在，无第二份实现；`lint:package-independence` 命中 0 处；
+- **验收**：`moduleCapabilityContract.test.ts` + `moduleEnablementInitializer.test.ts` 通过；`typecheck`、`lint:package-independence`、`lint:architecture-boundaries`、`lint:arch`、`lint:state-ratchet`、`lint:lockfile`、`lint:doc-code`、`lint:doc-alias` 通过；
+- **诚实边界**：A6-2 不宣称完成 PluginHost 宿主接管（仍属 A6-4）；A6-2c 暂不拆包的 6 项及待拍板事项继续保持独立跟踪，不在收尾中顺手扩范围。
+
 ---
 
 ## 5. 验收、回滚与诚实边界
@@ -111,3 +119,4 @@
 | 2026-12-15 | 实施 A6-2a（`auto-reply` 包化）：新建 `packages/auto-reply`（`package.json` + 自包含 `tsconfig.json`），`app/src/auto-reply/{AutoReplyEngine,preChatAutoReply,defaults,index}.ts` 以 `git mv` 整体迁入 `packages/auto-reply/src/auto-reply/`（保留单例 `autoReplyEngine`、`resolveDataSubDir('auto-reply')` 持久化路径与日志/统计语义）；`app/tsconfig.json` 增 `@openliri/auto-reply` / `@modules/auto-reply` 别名与源 include/exclude；`coreApiAppDepsFacades.ts`、`channel-handlers.ts` 动态导入改为 `@openliri/auto-reply`，`preChatAutoReply.test.ts` 改从包入口导入；新增 `app/eslint.auto-reply.config.js` 并纳入 `eslint.packages.config.js` / `lint:packages`；`bun.lock` 更新新增 workspace；`scripts/modules-to-layers.json` 描述与 `app/docs/开发指南/architecture.md` 目录树同步。CD01–CD06 取证：全仓检索 `auto-reply` 静态/动态/测试消费者仅 3 处（门面、channel handler、单测），已全部切换为包别名；旧 `app/src/auto-reply` 实现随迁出删除（git rename，无第二份实现）；本提交为独立回滚点，revert 即恢复 app 原实现路径。状态字面量基线 `state-literal-baseline.json` 按 `--reason` 更新（`preChatAutoReply.ts` 路径迁移，3 处合法字面量随文件登记，并下调 4 处失效旧条目）。新增 `moduleEnablementInitializer.test.ts` 的 `modules.disabled:['auto-reply']` 回归（不进注册表/不可初始化/基座 essential 正常启动）。验证：`auto-reply` 相关测试（27 例）+ 模块启停测试（5 例）通过；app `typecheck` 与 `packages/auto-reply` 独立 `tsc` 通过；`lint:packages`、`lint:package-independence`（命中 0）、`lint:architecture-boundaries`、`lint:arch`、`lint:infra`、`lint:state-ratchet`、`lint:lockfile`、`lint:gate-parity`、`lint:error-handling`、`lint:doc-alias`、`lint:doc-code` 通过 |
 | 2026-12-15 | 实施 A6-2b（已包化三域 `docs`/`knowledge`/`buddy` 边界收尾）：① 包独立性复核——`lint:package-independence` 命中 0 处 / 0 个文件；逐包检索确认 `packages/docs` 仅模板字符串中示例出现 `@modules/*`、`packages/knowledge` 仅 `CONTRIBUTING.md` 示例、`packages/buddy` 仅注释，无运行期/类型反向 import（`@modules` app 命名空间）；② app 入口复核——三域业务实现均已在包内，app 剩余仅为组合根（`entrypoints/init.ts`、`bootstrap/knowledgeRuntime.ts`、`coreApiAppDepsFacades.ts`）、命令（`commands/builtin/docs`、`commands/builtin/knowledge`）、HTTP 薄壳与 `ui/buddy`（UI 层不回迁），无第二份业务实现；③ 启停回归——`moduleEnablementInitializer.test.ts` 新增 `docs`/`knowledge`/`buddy` 单域禁用表驱动用例（被禁域不进注册表、不可初始化/懒加载 fail-fast，其余两域仍注册且启用，基座 `core` essential 正常启动）；④ 不新增 SDK 伪类别，三域 `pluginCapability` 保持 `undefined`。验证：`moduleEnablementInitializer.test.ts` 8 例通过；app `typecheck`、`packages/docs` / `packages/buddy` 独立 `tsc` 通过；`lint:package-independence`、`lint:architecture-boundaries`、`lint:state-ratchet` 通过 |
 | 2026-12-15 | 完成 A6-2c 后续批次预审（无代码变更）：对 `diagnostics` / `delivery` / `lsp` / `remote` / `acp` / `insights` 逐项补消费者清单、物理落点与层归属评估（见 §4.3 表）。结论：6 项均不满足低风险独立拆包条件，本轮统一不拆包；待拍板项为 `lsp` 清理/保留评估、`acp` 层归属（modules-to-layers 登记留 core 待拍板）、`insights` 模块占位评估；`diagnostics`/`delivery`/`remote` 维持 infra/service 能力边界 |
+| 2026-12-15 | 完成 A6-2d 收尾检查：复核 A6-2a/b/c 交付与包计数（45 packages 子包 / 23 拆包模块，`app/src/auto-reply` 无残留），在 `moduleCapabilityContract.test.ts` 新增断言锁定 `auto-reply`/`docs`/`knowledge`/`buddy` 的 `pluginCapability` 保持 `undefined`；验证 `moduleCapabilityContract.test.ts` + `moduleEnablementInitializer.test.ts`、`typecheck`、`lint:package-independence`、`lint:architecture-boundaries`、`lint:state-ratchet`、`lint:lockfile`、`lint:doc-code`、`lint:doc-alias` 通过 |

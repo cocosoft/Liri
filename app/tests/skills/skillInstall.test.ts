@@ -24,6 +24,7 @@ import {
   skillRegistry,
 } from '@modules/skills';
 import { BundledSkillLoader } from '@modules/skills/loaders/sources/BundledSkillLoader';
+import { skillCommand } from '@modules/commands/builtin/skill/index.js';
 import type { PromptImplementation, Skill } from '@modules/skills/types';
 import {
   createSkillFamilyTool,
@@ -304,6 +305,59 @@ describe('B4 技能安装与使用端到端验证（initBuiltinSkills → instal
     );
     const reran = await family.execute({ op: 'run', name: 'demo-e2e' }, ctx);
     expect(String(reran.data)).toContain('E2E_MARKER_V2');
+  });
+});
+
+describe('B6 CLI /skill：reload 走运行时热重载，enable/disable 落盘生效', () => {
+  it('/skill reload 将磁盘变更同步到运行时 registry 与注入块；enable/disable 持久化 .enabled', async () => {
+    await initBuiltinSkills();
+    const res = await installSkill({
+      content: skillMd('demo-cli', 'CLI v1', 'CLI_BODY_V1'),
+    });
+    const loadSkillCommand = skillCommand.load;
+    if (!loadSkillCommand) throw new Error('skillCommand.load 缺失');
+    const loaded = await loadSkillCommand();
+    const execute = loaded.execute;
+    if (!execute) throw new Error('skillCommand.execute 缺失');
+    const ctx = {} as never;
+
+    // 模拟外部手改磁盘文件（未经安装工具/HTTP），运行时仍是旧版本
+    await writeFile(
+      join(res.path, 'SKILL.md'),
+      skillMd('demo-cli', 'CLI v2', 'CLI_BODY_V2'),
+      'utf8'
+    );
+    expect(skillRegistry.get('demo-cli')?.description).toBe('CLI v1');
+
+    const reload = await execute('reload', ctx);
+    expect(reload.success).toBe(true);
+    expect(String(reload.message)).toContain('更新 1');
+    expect(skillRegistry.get('demo-cli')?.description).toBe('CLI v2');
+    expect(skillInjectionService.getInjectionPrompt()).toContain(
+      '<name>demo-cli</name>'
+    );
+
+    // disable：写 .enabled=false + 运行时禁用 + 注入移除
+    const disabled = await execute('disable demo-cli', ctx);
+    expect(disabled.success).toBe(true);
+    expect(skillRegistry.has('demo-cli')).toBe(false);
+    expect(skillInjectionService.getInjectionPrompt()).not.toContain(
+      '<name>demo-cli</name>'
+    );
+    expect(
+      existsSync(join(resolveUserSkillsDir(), 'demo-cli', '.enabled'))
+    ).toBe(true);
+
+    // enable：移除 .enabled + 运行时恢复 + 注入恢复
+    const enabled = await execute('enable demo-cli', ctx);
+    expect(enabled.success).toBe(true);
+    expect(skillRegistry.has('demo-cli')).toBe(true);
+    expect(skillInjectionService.getInjectionPrompt()).toContain(
+      '<name>demo-cli</name>'
+    );
+    expect(
+      existsSync(join(resolveUserSkillsDir(), 'demo-cli', '.enabled'))
+    ).toBe(false);
   });
 });
 

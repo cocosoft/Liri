@@ -22,46 +22,46 @@
  * 技能命令
  * 管理和查看技能
  */
+import { existsSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { Command, CommandContext } from '@modules/commands';
-import { SkillRegistry } from '@modules/skills';
-import { SkillSource } from '@modules/skills/types';
 import {
-  FileSkillLoader,
-  PluginSkillLoader,
-  MCPSkillLoader,
-  BundledSkillLoader,
-  collectSkillsFromProviders,
+  initBuiltinSkills,
+  loadBuiltinEnabled,
+  persistBuiltinEnabled,
+  reloadUserSkills,
+  skillInjectionService,
+  skillRegistry,
 } from '@modules/skills';
-import {
-  resolveUserSkillsDir,
-  resolveDataDir,
-} from '@openliri/infra/environment';
+import { resolveUserSkillsDir } from '@openliri/infra/environment';
 
-/** 加载所有技能到注册表（统一经 SkillProvider 契约聚合，顺序语义与原 loaders 数组一致） */
-async function loadAllSkills(): Promise<SkillRegistry> {
-  const registry = new SkillRegistry();
-  const providers = [
-    new BundledSkillLoader(),
-    new FileSkillLoader({
-      directories: [resolveUserSkillsDir()],
-      source: SkillSource.THIRD_PARTY,
-      loadedFrom: 'user',
-    }),
-    new FileSkillLoader({
-      directories: [join(resolveDataDir(), 'skills')],
-      source: SkillSource.OFFICIAL,
-      loadedFrom: 'project',
-    }),
-    new PluginSkillLoader(),
-    new MCPSkillLoader(),
-  ];
-  const skills = await collectSkillsFromProviders(providers, {
-    // L1：显式启用 rank 语义（低 rank 优先），与数组顺序解耦；当前顺序等价，行为不变
-    sortByRank: true,
-  });
-  registry.registerBatch(skills);
-  return registry;
+/**
+ * B6：统一使用运行时单例 `skillRegistry`（不再另建本地 registry）——
+ * `/skill reload` 走 `reloadUserSkills()` 刷新运行时 registry + 注入缓存；
+ * `/skill enable|disable` 对用户技能落盘 `.enabled` 并热重载，避免 CLI 与模型视图不一致。
+ */
+async function ensureSkillsReady(): Promise<void> {
+  if (skillRegistry.getAll({ includeDisabled: true }).length === 0) {
+    await initBuiltinSkills();
+  }
+}
+
+function setUserSkillEnabledOnDisk(name: string, enabled: boolean): boolean {
+  const skillDir = join(resolveUserSkillsDir(), name);
+  if (!existsSync(join(skillDir, 'SKILL.md'))) return false;
+  const marker = join(skillDir, '.enabled');
+  if (enabled) {
+    if (existsSync(marker)) rmSync(marker, { force: true });
+  } else {
+    writeFileSync(marker, 'false', 'utf-8');
+  }
+  return true;
+}
+
+function persistBuiltinEnabledState(name: string, enabled: boolean): void {
+  const state = loadBuiltinEnabled();
+  state.set(name, enabled);
+  persistBuiltinEnabled(state);
 }
 
 /**
@@ -75,8 +75,9 @@ export const skillCommand: Command = {
   argumentHint: '[list|info|enable|disable|reload]',
   whenToUse: '当你需要管理或查看系统技能时',
   load: async () => ({
-    execute: async (args: string, context: CommandContext) => {
-      let registry = await loadAllSkills();
+    execute: async (args: string, _context: CommandContext) => {
+      await ensureSkillsReady();
+      const registry = skillRegistry;
 
       const parts = args.split(/\s+/);
       const subcommand = parts[0];
@@ -199,21 +200,26 @@ export const skillCommand: Command = {
           const skillToEnable = registry.get(enableSkill, {
             includeDisabled: true,
           });
-          if (skillToEnable) {
-            registry.setEnabled(enableSkill, true);
-            return {
-              success: true,
-              type: 'text',
-              value: `✅ 已启用技能: ${enableSkill}`,
-              message: `✅ 已启用技能: ${enableSkill}`,
-            };
-          } else {
+          if (!skillToEnable) {
             return {
               success: false,
               type: 'error',
               message: `未找到技能: ${enableSkill}`,
             };
           }
+          if (setUserSkillEnabledOnDisk(enableSkill, true)) {
+            await reloadUserSkills();
+          } else {
+            registry.setEnabled(enableSkill, true);
+            persistBuiltinEnabledState(enableSkill, true);
+            await skillInjectionService.refreshAll();
+          }
+          return {
+            success: true,
+            type: 'text',
+            value: `✅ 已启用技能: ${enableSkill}`,
+            message: `✅ 已启用技能: ${enableSkill}`,
+          };
         }
 
         case 'disable': {
@@ -221,31 +227,39 @@ export const skillCommand: Command = {
           const skillToDisable = registry.get(disableSkill, {
             includeDisabled: true,
           });
-          if (skillToDisable) {
-            registry.setEnabled(disableSkill, false);
-            return {
-              success: true,
-              type: 'text',
-              value: `❌ 已禁用技能: ${disableSkill}`,
-              message: `❌ 已禁用技能: ${disableSkill}`,
-            };
-          } else {
+          if (!skillToDisable) {
             return {
               success: false,
               type: 'error',
               message: `未找到技能: ${disableSkill}`,
             };
           }
-        }
-
-        case 'reload': {
-          registry = await loadAllSkills();
-          const skills = registry.getAll();
+          if (setUserSkillEnabledOnDisk(disableSkill, false)) {
+            await reloadUserSkills();
+          } else {
+            registry.setEnabled(disableSkill, false);
+            persistBuiltinEnabledState(disableSkill, false);
+            await skillInjectionService.refreshAll();
+          }
           return {
             success: true,
             type: 'text',
-            value: `🔄 已重新加载技能\n\n总技能数: ${skills.length}`,
-            message: `🔄 已重新加载技能\n\n总技能数: ${skills.length}`,
+            value: `❌ 已禁用技能: ${disableSkill}`,
+            message: `❌ 已禁用技能: ${disableSkill}`,
+          };
+        }
+
+        case 'reload': {
+          // 先补齐内置技能（独立 CLI 首次调用场景），再重载用户目录并强制刷新注入缓存
+          await initBuiltinSkills();
+          const stats = await reloadUserSkills();
+          await skillInjectionService.refreshAll();
+          const skills = registry.getAll({ includeDisabled: true });
+          return {
+            success: true,
+            type: 'text',
+            value: `🔄 已重新加载技能（新增 ${stats.added} / 更新 ${stats.updated} / 移除 ${stats.removed}）\n\n总技能数: ${skills.length}`,
+            message: `🔄 已重新加载技能（新增 ${stats.added} / 更新 ${stats.updated} / 移除 ${stats.removed}）\n\n总技能数: ${skills.length}`,
           };
         }
 

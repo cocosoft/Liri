@@ -19,7 +19,7 @@ import type {
   WorkItem as OldWorkItem,
   WorkItemStatus,
 } from "@/stores/workStore";
-import { updateProjectStatus } from "@/services/projectService";
+import { renameProject, updateProjectStatus } from "@/services/projectService";
 import { createLogger } from "@/utils/logger";
 
 const logger = createLogger("root-store:workspaceSlice");
@@ -111,6 +111,8 @@ export interface WorkspaceSlice {
   ) => void;
   /** S7: 标记项目为已完成（前端乐观更新 + 后端持久化） */
   completeWorkspace: (id: string) => Promise<void>;
+  /** 重命名项目（前端乐观更新 + 后端持久化，失败回滚；2026-12-16） */
+  renameWorkspace: (id: string, name: string) => Promise<void>;
   /** S7: 取消项目完成标记（前端乐观更新 + 后端持久化） */
   uncompleteWorkspace: (id: string) => Promise<void>;
   /** P2/S7: 置顶项目 */
@@ -210,6 +212,29 @@ export const createWorkspaceSlice: StateCreator<
       };
     });
     logger.info("工作空间更新", { workspaceId: id, ...updates });
+  },
+
+  renameWorkspace: async (id, name) => {
+    const prev = get().worktrees[id];
+    if (!prev) return;
+    set((state) => ({
+      worktrees: {
+        ...state.worktrees,
+        [id]: { ...prev, name, updatedAt: Date.now() },
+      },
+    }));
+    try {
+      await renameProject(id, name);
+      logger.info("项目已重命名（已持久化）", { workspaceId: id, name });
+    } catch (e) {
+      logger.warn("项目重命名持久化失败，已回滚", {
+        workspaceId: id,
+        error: String(e),
+      });
+      set((state) => ({
+        worktrees: { ...state.worktrees, [id]: prev },
+      }));
+    }
   },
 
   completeWorkspace: async (id) => {

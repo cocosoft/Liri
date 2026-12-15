@@ -93,6 +93,7 @@ export function ProjectHeader({
               if (e.key === "Escape") onCancelRename();
             }}
             autoFocus
+            onFocus={(e) => e.currentTarget.select()}
             className="min-w-0 flex-1 rounded border border-blue-400 bg-white px-2 py-1 text-base font-medium text-gray-800 outline-none dark:bg-gray-800 dark:text-gray-100"
           />
         ) : (

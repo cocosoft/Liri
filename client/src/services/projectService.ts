@@ -56,6 +56,31 @@ export interface RelocateProjectResult {
 }
 
 /**
+ * `PATCH /v1/projects/:id` 共用发送体（后端字段白名单：name/description/status/tags/template）。
+ * 失败抛可操作中文错误（供乐观更新回滚时记日志）。
+ */
+async function patchProject(
+  projectId: string,
+  fields: Record<string, unknown>,
+  failMessage: string,
+): Promise<void> {
+  const res = await fetch(
+    `${ENDPOINTS.project.base}/${encodeURIComponent(projectId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(fields),
+    },
+  );
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+    throw new Error(data?.error || `${failMessage}（HTTP ${res.status}）`);
+  }
+}
+
+/**
  * 持久化项目状态（完成 / 取消完成）。
  *
  * P2-5 前置：此前 `completeWorkspace` 只改前端 zustand，后端 ProjectStore
@@ -65,20 +90,20 @@ export async function updateProjectStatus(
   projectId: string,
   status: "active" | "completed",
 ): Promise<void> {
-  const res = await fetch(
-    `${ENDPOINTS.project.base}/${encodeURIComponent(projectId)}`,
-    {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    },
-  );
-  if (!res.ok) {
-    const data = (await res.json().catch(() => null)) as {
-      error?: string;
-    } | null;
-    throw new Error(data?.error || `更新项目状态失败（HTTP ${res.status}）`);
-  }
+  await patchProject(projectId, { status }, "更新项目状态失败");
+}
+
+/**
+ * 持久化项目重命名（2026-12-16 浏览器实测缺陷）：
+ * 此前「重命名」只调 `updateWorkspace`（纯本地 zustand），后端 `project.name`
+ * 永远不知道项目改了名 —— 与 P2-5 修复前的完成状态同型。
+ * 走既有 `PATCH /v1/projects/:id`（字段白名单含 name）。
+ */
+export async function renameProject(
+  projectId: string,
+  name: string,
+): Promise<void> {
+  await patchProject(projectId, { name }, "重命名失败");
 }
 
 /**
@@ -88,7 +113,7 @@ export async function updateProjectStatus(
  */
 export async function relocateProject(
   projectId: string,
-  sandboxPath: string
+  sandboxPath: string,
 ): Promise<RelocateProjectResult> {
   const res = await fetch(
     `${ENDPOINTS.project.base}/${encodeURIComponent(projectId)}/relocate`,
@@ -96,11 +121,10 @@ export async function relocateProject(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sandboxPath }),
-    }
+    },
   );
   const data = (await res.json().catch(() => null)) as
-    | (Partial<RelocateProjectResult> & { error?: string })
-    | null;
+    (Partial<RelocateProjectResult> & { error?: string }) | null;
   if (!res.ok || !data?.success) {
     throw new Error(data?.error || `重新定位失败（HTTP ${res.status}）`);
   }
@@ -116,7 +140,7 @@ export async function relocateProject(
  */
 export async function setProjectAutonomy(
   projectId: string,
-  enabled: boolean
+  enabled: boolean,
 ): Promise<void> {
   const res = await fetch(
     `${ENDPOINTS.project.base}/${encodeURIComponent(projectId)}/autonomy`,
@@ -124,13 +148,15 @@ export async function setProjectAutonomy(
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled }),
-    }
+    },
   );
   const data = (await res.json().catch(() => null)) as {
     success?: boolean;
     error?: string;
   } | null;
   if (!res.ok || !data?.success) {
-    throw new Error(data?.error || `更新自主执行开关失败（HTTP ${res.status}）`);
+    throw new Error(
+      data?.error || `更新自主执行开关失败（HTTP ${res.status}）`,
+    );
   }
 }

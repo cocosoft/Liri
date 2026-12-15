@@ -106,6 +106,7 @@ export default function ProjectsPage() {
   const sessionsLoading = useRootStore((s) => s.isLoading);
   const deleteWorkspace = useRootStore((s) => s.deleteWorkspace);
   const updateWorkspace = useRootStore((s) => s.updateWorkspace);
+  const renameWorkspace = useRootStore((s) => s.renameWorkspace);
   const completeWorkspace = useRootStore((s) => s.completeWorkspace);
   const uncompleteWorkspace = useRootStore((s) => s.uncompleteWorkspace);
   const togglePinWorkspace = useRootStore((s) => s.togglePinWorkspace);
@@ -330,6 +331,8 @@ export default function ProjectsPage() {
       await deleteWorkspace(selectedProjectId);
       setSelectedProjectId(null);
       setShowDeleteConfirm(false);
+      // 删除后刷新共享目录，否则首页计数/卡片停留在陈旧快照（须手动 reload 才更新）
+      void refreshBackendProjects();
       navigate("/projects", { replace: true });
     } catch (e) {
       setDeleting(false);
@@ -362,10 +365,13 @@ export default function ProjectsPage() {
               editName={editName}
               onEditNameChange={setEditName}
               onSubmitRename={() => {
-                if (editName.trim()) {
-                  updateWorkspace(selectedProject.id, {
-                    name: editName.trim(),
-                  });
+                const next = editName.trim();
+                // 2026-12-16 实测缺陷修复：此前只调 updateWorkspace（纯本地），
+                // 后端 project.name 永不更新。改走乐观更新 + PATCH 持久化 + 回滚。
+                if (next && next !== selectedProject.name) {
+                  void renameWorkspace(selectedProject.id, next).then(() =>
+                    refreshBackendProjects(),
+                  );
                 }
                 setEditingId(null);
               }}
@@ -397,6 +403,7 @@ export default function ProjectsPage() {
                     return;
                   }
                   deleteWorkspace(project.id);
+                  void refreshBackendProjects();
                 })();
               }}
               onRequestDelete={(project) => {
@@ -464,7 +471,10 @@ export default function ProjectsPage() {
 
       {/* ---------- 新建项目弹窗 ---------- */}
       {showCreate && (
-        <CreateProjectModal onClose={() => setShowCreate(false)} />
+        <CreateProjectModal
+          onClose={() => setShowCreate(false)}
+          onCreated={() => void refreshBackendProjects()}
+        />
       )}
 
       {/* ---------- 重新定位弹窗（§九：只改指向，不搬文件） ---------- */}

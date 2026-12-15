@@ -12,9 +12,11 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 interface Props {
   onClose: () => void;
+  /** 创建成功后的回调（用于刷新共享项目目录，避免首页列表陈旧） */
+  onCreated?: () => void;
 }
 
-export default function CreateProjectModal({ onClose }: Props) {
+export default function CreateProjectModal({ onClose, onCreated }: Props) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
@@ -70,6 +72,7 @@ export default function CreateProjectModal({ onClose }: Props) {
         workspaceType: "project",
       });
       navigate(`/projects/${project.id}`);
+      onCreated?.();
       onClose();
     } catch (e) {
       setError(String(e));

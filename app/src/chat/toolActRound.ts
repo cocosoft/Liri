@@ -35,6 +35,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { TOOL_FAILURE_KIND_ABORTED } from '@openliri/infra/utils/toolContract/ToolResult';
 import type { TodoBlockData } from '@openliri/service/runtime/api/todo-types';
 import { createPathGuard } from '@modules/query';
 import type {
@@ -277,11 +278,13 @@ export async function* runToolActRound(
           // 收进 `agentInteraction.suspendForQuestion`，循环体只做委托（不再自带 while 转发）。
           // CS02：选项的结构化 outcome 一并落盘 —— 回放/审计据此重建「取消」判定，
           // 无需再对 label 做字面量匹配（事件日志即结构化事实源，用既有事件类型）。
-          const gateAnswers = yield* suspendForQuestion(
+          const gateWait = yield* suspendForQuestion(
             { questionData: gateQuestionData, promise: gatePromise },
             host.interactionDeps(),
             gateOptions.map((o) => o.outcome)
           );
+          const gateAnswers =
+            gateWait.kind === 'answered' ? gateWait.answers : undefined;
           if (negotiationState && gateAnswers) {
             recordAnswer(negotiationState, gateQuestion.id, gateAnswers);
           }
@@ -336,13 +339,33 @@ export async function* runToolActRound(
           });
           // P0 落盘缺口（2026-08-25）：assistant/question 落盘 + 心跳等待 —— 见挂起原语头注。
           // S2（2026-12-11）：原实现此处第二份 while 转发已收敛到 `suspendForQuestion`。
-          const answers = yield* suspendForQuestion(
+          const waitResult = yield* suspendForQuestion(
             { questionData, promise, toolCallId: tc.id },
             host.interactionDeps()
           );
-          if (answers) {
-            injectUserAnswers(tc, answers);
+          if (waitResult.kind !== 'answered') {
+            // P0-3 / B18（2026-12-15）：提问超时/中止 ⇒ 跳过工具执行（不再以缺失
+            // `_userAnswers` 执行并计入 tool_error/all-tools-failed），回填未执行终态。
+            // failureKind='aborted' 在 classifyTurn 属中性（不计 invalid、不清零）。
+            const expired = waitResult.kind === 'expired';
+            logger.warn('reactToolLoop:interaction_not_executed', {
+              sessionId: ctx.session.id,
+              toolName: tc.name,
+              toolCallId: tc.id,
+              waitKind: waitResult.kind,
+            });
+            recordSkippedToolCall(
+              roundResults,
+              tc,
+              expired
+                ? '提问等待已超时（未获回答），本次调用未执行'
+                : '提问等待被中止，本次调用未执行',
+              TOOL_FAILURE_KIND_ABORTED,
+              { reason: expired ? 'ask_user_timeout' : 'ask_user_aborted' }
+            );
+            continue;
           }
+          injectUserAnswers(tc, waitResult.answers);
         }
       }
 

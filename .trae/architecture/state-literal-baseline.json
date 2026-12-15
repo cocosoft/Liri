@@ -4,6 +4,7 @@
   "files": {
     "aborted": [
       "app/src/ai/providers/ModelFetcher.ts",
+      "app/src/chat/agentInteraction.ts",
       "app/src/chat/launchers/PdcaLauncher.ts",
       "app/src/chat/orchestrator/ChatOrchestrator.ts",
       "app/src/chat/reactEventsToChunks.ts",
@@ -1151,8 +1152,10 @@
     ],
     "expired": [
       "app/src/ai/providers/VolcengineProvider.ts",
+      "app/src/chat/agentInteraction.ts",
       "app/src/chat/manager/approvalExpiryCloseout.ts",
       "app/src/chat/services/turnOwnership.ts",
+      "app/src/chat/toolActRound.ts",
       "app/src/infrastructure/http/handlers/inbox-handlers.ts",
       "app/src/tasks/evolution/promptSnippet.ts",
       "client/src/components/ChatArea/InboxBlock.tsx",
@@ -2501,8 +2504,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "P0-2/B17 compaction 请求结束归因：CompactionOrchestrator 新增 COMPACTION_REQUEST_OUTCOME(success/error/aborted) 常量，与 request/end 枚举同源",
-  "generatedAt": "2026-12-15T12:08:14.504Z",
+  "reason": "P0-3/B18 提问超时收口：AgentWaitResult 新增 expired/aborted 状态、toolActRound 回填中性 aborted 终态",
+  "generatedAt": "2026-12-15T12:28:27.170Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

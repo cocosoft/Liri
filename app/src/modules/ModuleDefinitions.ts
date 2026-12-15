@@ -419,8 +419,9 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
     description: '成本模块，提供成本监控和分析功能',
     dependencies: ['core', 'infrastructure'],
     optionalDependencies: ['memory', 'monitoring'],
+    // A6-4-4 batch8：兼容 initialize 迁移为统一生命周期 onReady（经 PluginHost 适配器执行/隔离）
     // 初始化成本跟踪系统：注册 COST_RECORDED 事件订阅，将成本事件持久化到 cost_records 表
-    initialize: async () => {
+    onReady: async () => {
       const { initializeCostTrackingSystem } =
         await import('@openliri/infra/cost');
       await initializeCostTrackingSystem();
@@ -514,7 +515,8 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
     dependencies: ['core', 'infrastructure', 'featureflags', 'oauth'],
     optionalDependencies: ['memory', 'monitoring'],
     // 2026-08-06 P0-1：补模块生命周期接线（原仅元数据、无 instance → 注册后 initialize 空操作，MCP 从未实际初始化）
-    async initialize() {
+    // A6-4-4 batch8：兼容 initialize/destroy 迁移为统一生命周期 onReady/onDestroy
+    async onReady() {
       const { mcpSystem } = await import('@openliri/mcp');
       // 2026-10-01 B18-a：**工具注册端口的组合根注入**。
       // `MCPToolBridge`(service) 已删除对 `@modules/tools`(app) 的静态依赖；本文件属 **app 层**
@@ -537,7 +539,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
         logger.warn(`MCP 系统初始化超时或失败（非阻塞）: ${String(err)}`);
       });
     },
-    async destroy() {
+    async onDestroy() {
       const { mcpSystem } = await import('@openliri/mcp');
       await mcpSystem.cleanup();
     },
@@ -804,6 +806,16 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
       '媒体模块，提供图片编辑、视频处理、二维码、PDF提取等 15 个 AI 工具',
     dependencies: ['core'],
     optionalDependencies: ['monitoring'],
+    // A6-4-4 batch8：main.ts 直接驱动迁移为统一生命周期 onReady/onDestroy；
+    // 内部经 MediaModule 单例 helper 保证重复调用幂等（deferred 调度与 main.ts 显式触发共用）。
+    onReady: async () => {
+      const { ensureMediaModuleReady } = await import('@modules/tools');
+      await ensureMediaModuleReady();
+    },
+    onDestroy: async () => {
+      const { destroyMediaModule } = await import('@modules/tools');
+      await destroyMediaModule();
+    },
   },
 
   flows: {

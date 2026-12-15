@@ -154,9 +154,15 @@ describe('A6-4-4 分批清单', () => {
       'runtime',
       'tasks',
     ]);
-    expect(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS.length).toBe(56);
+    expect([...BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch8]).toEqual([
+      'cost',
+      'mcp',
+      'media',
+      'enterprise',
+    ]);
+    expect(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS.length).toBe(60);
     expect(new Set(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS).size).toBe(
-      56
+      60
     );
 
     const noHookBatchIds = [
@@ -179,16 +185,16 @@ describe('A6-4-4 分批清单', () => {
     }
 
     for (const excluded of [
-      'media',
-      'cost',
       'security',
       'permission',
       'sandbox',
+      'credentials',
+      'oauth',
+      'featureflags',
       'session',
       'chat',
       'bridge',
-      'mcp',
-      'enterprise',
+      'remote',
     ]) {
       expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
     }
@@ -209,7 +215,7 @@ describe('A6-4-4 分批清单', () => {
       expect(isBuiltinModulePluginHostManaged(id)).toBe(true);
     }
 
-    for (const excluded of ['cost', 'media', 'mcp']) {
+    for (const excluded of ['security', 'session', 'chat']) {
       expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
     }
   });
@@ -229,14 +235,11 @@ describe('A6-4-4 分批清单', () => {
     }
 
     for (const excluded of [
-      'enterprise',
-      'remote',
-      'media',
-      'cost',
-      'mcp',
+      'security',
       'session',
       'chat',
       'bridge',
+      'remote',
     ]) {
       expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
     }
@@ -259,7 +262,6 @@ describe('A6-4-4 分批清单', () => {
     }
 
     for (const excluded of [
-      'mcp',
       'session',
       'chat',
       'bridge',
@@ -292,14 +294,10 @@ describe('A6-4-4 分批清单', () => {
     }
 
     for (const excluded of [
-      'mcp',
-      'cost',
-      'media',
       'session',
       'chat',
       'bridge',
       'remote',
-      'enterprise',
       'security',
       'permission',
       'sandbox',
@@ -346,10 +344,59 @@ describe('A6-4-4 分批清单', () => {
       'chat',
       'bridge',
       'remote',
+    ]) {
+      expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
+    }
+  });
+
+  it('batch8 遗留生命周期迁移：cost/mcp 兼容钩子迁为 onReady/onDestroy，media 钩子化，enterprise 无钩子', () => {
+    expect([...BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch8]).toEqual([
       'cost',
-      'media',
       'mcp',
+      'media',
       'enterprise',
+    ]);
+
+    const cost = MODULE_DEFINITIONS.cost!;
+    expect(cost.initialize).toBeUndefined();
+    expect(typeof cost.onReady).toBe('function');
+    expect(cost.schedule?.priority).toBe(ModuleLoadPriority.DEFERRED);
+
+    const mcp = MODULE_DEFINITIONS.mcp!;
+    expect(mcp.initialize).toBeUndefined();
+    expect(mcp.destroy).toBeUndefined();
+    expect(typeof mcp.onReady).toBe('function');
+    expect(typeof mcp.onDestroy).toBe('function');
+    expect(mcp.schedule?.priority).toBe(ModuleLoadPriority.CRITICAL);
+
+    const media = MODULE_DEFINITIONS.media!;
+    expect(media.initialize).toBeUndefined();
+    expect(media.destroy).toBeUndefined();
+    expect(typeof media.onReady).toBe('function');
+    expect(typeof media.onDestroy).toBe('function');
+    expect(media.schedule?.priority).toBe(ModuleLoadPriority.DEFERRED);
+
+    const enterprise = MODULE_DEFINITIONS.enterprise!;
+    expect(enterprise.initialize).toBeUndefined();
+    expect(enterprise.destroy).toBeUndefined();
+    expect(enterprise.onReady).toBeUndefined();
+    expect(enterprise.onDestroy).toBeUndefined();
+    expect(enterprise.schedule?.loadMode).toBe(DynamicLoadMode.ON_DEMAND);
+
+    for (const id of BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch8) {
+      expect(isBuiltinModulePluginHostManaged(id)).toBe(true);
+    }
+    for (const excluded of [
+      'security',
+      'oauth',
+      'permission',
+      'featureflags',
+      'credentials',
+      'sandbox',
+      'session',
+      'chat',
+      'bridge',
+      'remote',
     ]) {
       expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
     }

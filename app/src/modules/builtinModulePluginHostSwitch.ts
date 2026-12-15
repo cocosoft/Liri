@@ -9,8 +9,9 @@
  * - batch5：CRITICAL 基础/观测层无钩子模块（cache/config/context/error/hooks/logger/monitoring/performance/gateway/infrastructure/core/modules/bootstrap）；
  * - batch6：CRITICAL 业务/插件/渠道/文档层无钩子模块（ai/tools/commands/channels/plugin-sdk/plugins/ecosystem/sdk/doc）；
  * - batch7：剩余 deferred/on-demand 无钩子边界模块（agent/ink/ui/memory/runtime/tasks）；
- *   安全域（security/oauth/permission/featureflags/credentials/sandbox）、会话核心（session/chat/bridge/remote）、
- *   遗留/特殊（cost/media/mcp/enterprise）不切入；
+ * - batch8：遗留/特殊生命周期迁移批次（cost/mcp 的兼容 initialize/destroy 迁为 onReady/onDestroy；
+ *   media 的 main.ts 驱动迁为 ModuleDefinition 钩子 + 单例 helper；enterprise 无钩子一并切入）；
+ *   安全域（security/oauth/permission/featureflags/credentials/sandbox）与会话核心（session/chat/bridge/remote）不切入；
  * - 切换只移交生命周期执行（映射 activate/destroy），调度顺序、状态机、
  *   启停校验与失败隔离仍由 ModuleInitializer/ModuleRegistry 承担；
  * - 旧入口在未注入 `BuiltinModuleLifecyclePort` 时保留作为开关回退。
@@ -72,6 +73,7 @@ export const BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES = {
     'doc',
   ],
   batch7: ['agent', 'ink', 'ui', 'memory', 'runtime', 'tasks'],
+  batch8: ['cost', 'mcp', 'media', 'enterprise'],
 } as const;
 
 export type BuiltinModulePluginHostSwitchBatch =

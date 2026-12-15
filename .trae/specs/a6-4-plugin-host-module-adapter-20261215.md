@@ -1,6 +1,6 @@
 # A6-4 PluginHost 内置模块适配器与 bundled 条目收敛 — 分批评审方案
 
-> **状态**：✅ **A6-4-0 盘点与评审方案完成（2026-12-15）**；✅ **A6-4-1 适配器契约 + 70 模块投影已实施（2026-12-15，未切调度权）**；✅ **A6-4-2 bundled 8 条目分类与元数据收敛已实施（2026-12-15，未删除旧包装类）**；✅ **A6-4-3 影子登记与观察已实施（2026-12-15，默认关闭、零副作用）**；✅ **A6-4-4 前置失败隔离语义已确认：保持现网隔离（onReady/onDestroy 失败均不阻断，2026-12-15）**；✅ **A6-4-4 batch1–batch7 已实施（2026-12-15：56 模块生命周期执行权移交 PluginHost，含 mail/calendar 钩子、on-demand 外围、CRITICAL 基础/观测层、业务/插件/渠道/文档层与剩余 deferred 边界模块；调度顺序/状态/启停仍由 ModuleInitializer 承担）**；✅ **A6-4-5 旧入口清理已实施（2026-12-15：bundled 8 条目与包装类已摘除/删除，台账与文档同步；`bundled` 端口保留空实现）**；剩余 14 个安全/会话/遗留边界待评审。
+> **状态**：✅ **A6-4-0 盘点与评审方案完成（2026-12-15）**；✅ **A6-4-1 适配器契约 + 70 模块投影已实施（2026-12-15，未切调度权）**；✅ **A6-4-2 bundled 8 条目分类与元数据收敛已实施（2026-12-15，未删除旧包装类）**；✅ **A6-4-3 影子登记与观察已实施（2026-12-15，默认关闭、零副作用）**；✅ **A6-4-4 前置失败隔离语义已确认：保持现网隔离（onReady/onDestroy 失败均不阻断，2026-12-15）**；✅ **A6-4-4 batch1–batch8 已实施（2026-12-15：60 模块生命周期执行权移交 PluginHost，含 mail/calendar 钩子、on-demand 外围、CRITICAL 各层、deferred 边界模块与 cost/mcp/media 遗留生命周期迁移；调度顺序/状态/启停仍由 ModuleInitializer 承担）**；✅ **A6-4-5 旧入口清理已实施（2026-12-15：bundled 8 条目与包装类已摘除/删除，台账与文档同步；`bundled` 端口保留空实现）**；仅剩 security 域 6 与会话核心 4 不切换。
 > **前置**：ADR-001（方案 1：模块成为第一方插件的内部呈现，`a0-base-hardening-audit-20261214.md` §5）；A4-0–A4-4 已完成（统一生命周期描述符 + 定义层调度声明）；A6-1（能力声明 + media 试点）与 A6-2（auto-reply 包化 + 已包化三域收尾）已完成。
 > **上游方案**：`base-hardening-and-pluginization-20261214.md` §3 A6；`a6-1-module-migration-20261215.md` §4.4（A6-4 作为 ADR-001 终态）。
 > **门禁约束**：CD01–CD07（删除走六步核查、关键模块不以静态零引用为删除依据）、CS01（单一事实源）、CS05（根因优先）；每阶段独立提交、保留回滚路径；不改 `security`/`permission`/`sandbox` 与会话核心。
@@ -166,6 +166,14 @@
   - 批次清单新增 `batch7: ['agent', 'ink', 'ui', 'memory', 'runtime', 'tasks']`（6 个无钩子边界模块；`agent`/`runtime`/`tasks` 为 DEFERRED+BATCH，`ink`/`ui`/`memory` 为 DEFERRED+ON_DEMAND）；
   - 累计 56 个已切换模块（batch1–batch7）；剩余 14 个明确不切换：安全域 6（security/oauth/permission/featureflags/credentials/sandbox）、会话核心 4（session/chat/bridge/remote）、遗留/特殊 4（cost/media/mcp/enterprise）；
   - 测试新增 batch7 清单/调度/无钩子与剩余 14 项排除校验，并同步更新前序批次排除断言；定向 30 例测试与门禁通过。
+- **batch8 遗留生命周期迁移批次（2026-12-15，独立提交）**：
+  - 批次清单新增 `batch8: ['cost', 'mcp', 'media', 'enterprise']`（累计 60 个已切换模块）；
+  - **cost**：`ModuleDefinitions.cost.initialize` 迁为统一 `onReady`（原成本跟踪初始化逻辑保持不变，经适配器执行；初始化失败按 onReady 隔离 warning，不再向上抛出）；
+  - **mcp**：`ModuleDefinitions.mcp.initialize/destroy` 迁为 `onReady/onDestroy`（保留工具端口注入与 3 秒超时保护；清理失败按 onDestroy 隔离 warning）；
+  - **media**：`ModuleDefinitions.media` 新增 `onReady/onDestroy`；`MediaModule` 新增单例 helper `ensureMediaModuleReady()/destroyMediaModule()`（并发/重复调用共享 ready Promise，避免 16 工具与运行期元数据重复注册），经 `@modules/tools` 桶导出；`main.ts initializeMediaModule()` 改为调用 `moduleInitializer.lazyInitializeModule('media')`，不再直接 new MediaModule；`modules.disabled: ['media']` 现按启停语义跳过工具注册；
+  - **enterprise**：无钩子 ON_DEMAND 模块，直接纳入生命周期端口；
+  - **剩余 10 个不切换**：安全域 6（security/oauth/permission/featureflags/credentials/sandbox）与会话核心 4（session/chat/bridge/remote）；
+  - 测试更新：`lifecycleDescriptor.test.ts`/`builtinModuleAdapter.test.ts` 改验 cost/mcp/media 统一钩子形态；`builtinModulePluginHostSwitch.test.ts` 增 batch8 清单/迁移形态/剩余 10 项排除校验；定向测试与 `typecheck`/`lint:arch`/`lint:state-ratchet`/`lint:startup-graph`/`lint:doc-code`/`check:circular` 通过。
 - **失败隔离语义已确认（2026-12-15，用户确认）**：
   - **onReady（映射 `activate`）失败 ⇒ 保持现网隔离**：在 `BuiltinModulePluginAdapter` 内捕获并记录 warning，不阻断启动/注册，模块仍视为已初始化/已激活；**不改变** `PluginHost` 对第三方插件的 fail-fast 语义（`registerPluginFromSDK` 仍向上抛错并回收服务/disposer）；
   - **onDestroy（映射 `destroy`）失败 ⇒ 保持隔离**：记录 warning，继续释放 `context.onDispose`、注销 `PluginRegistry`/工具/服务与清理技能，不阻断其余销毁流程；
@@ -231,3 +239,4 @@
 | 2026-12-15 | 实施 A6-4-4 batch5：`builtinModulePluginHostSwitch.ts` 增 `batch5`（13 个 CRITICAL 基础/观测层无钩子模块，累计 41 个；`error` id 使用无插值模板串避 state-ratchet 误报）；更新 docs 依赖链端口激活预期、新增 CRITICAL `core` 真实 PluginHost 端到端测试；`typecheck`/`lint:arch`/`lint:state-ratchet`/`lint:startup-graph`/`lint:doc-code`/`check:circular` 与 28 例定向测试通过 |
 | 2026-12-15 | 实施 A6-4-4 batch6：`builtinModulePluginHostSwitch.ts` 增 `batch6`（9 个 CRITICAL 业务/插件/渠道/文档无钩子模块，累计 50 个）；更新测试批次清单/排除列表（安全/会话/cost/media/mcp 等）；`typecheck`/`lint:arch`/`lint:state-ratchet`/`lint:startup-graph`/`lint:doc-code`/`check:circular` 与 29 例定向测试通过 |
 | 2026-12-15 | 实施 A6-4-4 batch7：`builtinModulePluginHostSwitch.ts` 增 `batch7`（`agent/ink/ui/memory/runtime/tasks`，累计 56 个）；测试新增 batch7 清单/调度/无钩子与剩余 14 项排除校验；`typecheck`/`lint:arch`/`lint:state-ratchet`/`lint:startup-graph`/`lint:doc-code`/`check:circular` 与 30 例定向测试通过 |
+| 2026-12-15 | 实施 A6-4-4 batch8（遗留生命周期迁移）：cost initialize→onReady、mcp initialize/destroy→onReady/onDestroy、media 定义钩子化 + MediaModule 单例 helper（main.ts 改经 `moduleInitializer.lazyInitializeModule('media')` 触发）、enterprise 纳入；累计 60 个模块；更新描述符/适配器/切换测试与文档；剩余 security 6 + 会话核心 4 不切换 |

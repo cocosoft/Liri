@@ -660,9 +660,10 @@ async function displayStartupHealthReport(): Promise<void> {
  */
 async function initializeMediaModule(): Promise<void> {
   try {
-    const { MediaModule } = await import('./tools/media/MediaModule');
-    const mediaModule = new MediaModule();
-    await mediaModule.onReady();
+    // A6-4-4 batch8：media 生命周期已迁入统一 ModuleDefinition + PluginHost 端口；
+    // 这里只触发模块初始化（与 deferred 调度并发安全由 ModuleInitializer 状态机保证）。
+    const { moduleInitializer } = await import('@modules/modules');
+    await moduleInitializer.lazyInitializeModule('media');
     logger.info('Media 模块工具注册完成');
   } catch (err) {
     logger.error('Media 模块初始化失败', { error: String(err) });

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectListItem } from "@/services/projectService";
 import {
+  decideProjectRoute,
   projectToWorkspace,
   reconcileProjectCatalog,
   selectMissingProjects,
@@ -62,9 +63,7 @@ describe("selectProjectStatusUpdates", () => {
   });
 
   it("后端缺 status 时忽略（不把未知状态映射成两态）", () => {
-    const backendStatus = [
-      { id: "p1", name: "a" },
-    ] as ProjectListItem[];
+    const backendStatus = [{ id: "p1", name: "a" }] as ProjectListItem[];
     expect(
       selectProjectStatusUpdates(backendStatus, { p1: { status: "active" } }),
     ).toEqual([]);
@@ -133,5 +132,51 @@ describe("sortProjectsByRecentSession", () => {
       { projectId: "p2", updatedAt: "2026-12-03T00:00:00Z" },
     ]);
     expect(sorted.map((p) => p.id)).toEqual(["p2", "p1", "p3"]);
+  });
+});
+
+describe("decideProjectRoute（2026-12-16 深链回退缺陷回归锁）", () => {
+  const base = {
+    routeProjectId: "p1",
+    hasLocalProject: false,
+    catalogLoading: false,
+    inBackendCatalog: false,
+    hasAnyLocalProject: true,
+  };
+
+  it("无路由参数 ⇒ clear", () => {
+    expect(decideProjectRoute({ ...base, routeProjectId: null })).toBe("clear");
+  });
+
+  it("本地已有项目 ⇒ select", () => {
+    expect(decideProjectRoute({ ...base, hasLocalProject: true })).toBe(
+      "select",
+    );
+  });
+
+  it("后端目录仍在加载 ⇒ wait（不得因旧 workspace 已填充而误回退）", () => {
+    expect(
+      decideProjectRoute({
+        ...base,
+        catalogLoading: true,
+        hasAnyLocalProject: true,
+      }),
+    ).toBe("wait");
+  });
+
+  it("后端目录已含该项目（worktrees 待补全）⇒ wait", () => {
+    expect(decideProjectRoute({ ...base, inBackendCatalog: true })).toBe(
+      "wait",
+    );
+  });
+
+  it("目录已就绪且本地/后端都查无此项目 ⇒ fallback", () => {
+    expect(decideProjectRoute(base)).toBe("fallback");
+  });
+
+  it("本地为空且目录未命中 ⇒ wait（保留原行为，不提前判定不存在）", () => {
+    expect(decideProjectRoute({ ...base, hasAnyLocalProject: false })).toBe(
+      "wait",
+    );
   });
 });

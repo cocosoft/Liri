@@ -5,7 +5,13 @@
  * 登录失败 fail-fast。
  */
 import { describe, expect, it, afterEach } from 'bun:test';
-import { createServer, type Server, type Socket } from 'node:net';
+import {
+  createServer,
+  connect as tcpConnect,
+  type Server,
+  type Socket,
+} from 'node:net';
+import type { TLSSocket } from 'node:tls';
 import {
   collectThreadReferences,
   dedupeImapMessages,
@@ -17,6 +23,7 @@ interface StubState {
   server: Server;
   port: number;
   rejectLogin?: boolean;
+  rejectStartTls?: boolean;
 }
 
 function buildFetchResponse(
@@ -33,11 +40,17 @@ function buildFetchResponse(
 async function startImapStub(opts: {
   entries: Array<{ uid: number; raw: string }>;
   rejectLogin?: boolean;
+  rejectStartTls?: boolean;
 }): Promise<StubState> {
   const state: StubState = { server: null as unknown as Server, port: 0 };
+  let connectionCount = 0;
   const server = createServer((socket: Socket) => {
+    const connectionIndex = ++connectionCount;
     socket.setEncoding('utf8');
-    socket.write('* OK stub IMAP4rev1 ready\r\n');
+    // 第一次连接发送明文欢迎语；STARTTLS 升级后的第二条连接（模拟 TLS 通道）不再发送
+    if (connectionIndex === 1) {
+      socket.write('* OK stub IMAP4rev1 ready\r\n');
+    }
     let buffer = '';
     socket.on('data', (chunk: string) => {
       buffer += chunk;
@@ -45,19 +58,28 @@ async function startImapStub(opts: {
       while ((idx = buffer.indexOf('\r\n')) >= 0) {
         const line = buffer.slice(0, idx);
         buffer = buffer.slice(idx + 2);
-        if (line.startsWith('a1 LOGIN')) {
+        const sep = line.indexOf(' ');
+        const tag = sep > 0 ? line.slice(0, sep) : '';
+        const rest = sep > 0 ? line.slice(sep + 1) : line;
+        if (rest.startsWith('STARTTLS')) {
+          socket.write(
+            opts.rejectStartTls
+              ? `${tag} NO STARTTLS not supported\r\n`
+              : `${tag} OK begin TLS negotiation\r\n`
+          );
+        } else if (rest.startsWith('LOGIN')) {
           socket.write(
             opts.rejectLogin
-              ? 'a1 NO invalid credentials\r\n'
-              : 'a1 OK LOGIN completed\r\n'
+              ? `${tag} NO invalid credentials\r\n`
+              : `${tag} OK LOGIN completed\r\n`
           );
-        } else if (line.startsWith('a2 SELECT')) {
-          socket.write('a2 OK [READ-WRITE] SELECT completed\r\n');
-        } else if (line.startsWith('a3 FETCH')) {
+        } else if (rest.startsWith('SELECT')) {
+          socket.write(`${tag} OK [READ-WRITE] SELECT completed\r\n`);
+        } else if (rest.startsWith('FETCH')) {
           socket.write(buildFetchResponse(opts.entries));
-          socket.write('a3 OK FETCH completed\r\n');
-        } else if (line.startsWith('a4 LOGOUT')) {
-          socket.write('a4 OK LOGOUT completed\r\n');
+          socket.write(`${tag} OK FETCH completed\r\n`);
+        } else if (rest.startsWith('LOGOUT')) {
+          socket.write(`${tag} OK LOGOUT completed\r\n`);
         }
       }
     });
@@ -160,6 +182,53 @@ describe('B2-1 邮件入站 IMAP 客户端', () => {
       noId,
     ]);
     expect(deduped).toHaveLength(2);
+  });
+
+  it('STARTTLS 升级：先 STARTTLS 再在升级后的连接执行 LOGIN/SELECT/FETCH', async () => {
+    stub = await startImapStub({ entries: [{ uid: 1, raw: RAW1 }] });
+    const messages = await fetchImapInbox(
+      {
+        host: '127.0.0.1',
+        port: stub.port,
+        secure: false,
+        starttls: true,
+        rejectUnauthorized: false,
+        user: 'u',
+        pass: 'p',
+        timeoutMs: 5000,
+      },
+      {
+        // 本地桩：用第二条明文连接模拟 TLS 升级后的通道（只验证协议顺序与换 socket）
+        upgradeToTls: async (socket) => {
+          socket.destroy();
+          return tcpConnect({
+            host: '127.0.0.1',
+            port: stub!.port,
+          }) as unknown as TLSSocket;
+        },
+      }
+    );
+    expect(messages).toHaveLength(1);
+    expect(messages[0]!.messageId).toBe('<m1@example.com>');
+  });
+
+  it('STARTTLS 被服务端拒绝 ⇒ fail-fast（IMAP_STARTTLS_FAILED）', async () => {
+    stub = await startImapStub({ entries: [], rejectStartTls: true });
+    let caught: unknown;
+    try {
+      await fetchImapInbox({
+        host: '127.0.0.1',
+        port: stub.port,
+        secure: false,
+        starttls: true,
+        user: 'u',
+        pass: 'p',
+        timeoutMs: 5000,
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect((caught as { code?: string }).code).toBe('IMAP_STARTTLS_FAILED');
   });
 
   it('登录失败 ⇒ fail-fast（IMAP_LOGIN_FAILED）', async () => {

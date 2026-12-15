@@ -1,6 +1,6 @@
 # A6-1 模块迁移（SDK 类别试点 + Office 归位）— 拆批评审方案
 
-> **状态**：✅ **A6-1-0 / A6-1-1 已实施（2026-12-15，media 试点）**；A6-1-2 Office 归位待单独评审。
+> **状态**：✅ **A6-1-0 / A6-1-1 已实施（2026-12-15，media 试点）**；A6-1-2 Office 归位评审方案已出（`a6-1-2-office-migration-20261215.md`，待拍板）。
 > **前置**：ADR-001（方案 1）；A4-0/A4-1/A4-2/A4-3（批次 1–5）/A4-4（0–3）已实施（统一生命周期描述符 + 定义层调度声明）；A6-0 已实施（office 复合能力分类契约）。
 > **上游方案**：`base-hardening-and-pluginization-20261214.md` §3 A6；`a0-base-hardening-audit-20261214.md` §1.2（四栏表）。
 > **门禁约束**：CD01–CD07（删除走六步核查、关键模块不以静态零引用为删除依据）；CS01（单一真源）；每迁一个模块需单测 + 启停开关实测 + CI 全绿。
@@ -83,7 +83,7 @@
 - 若选 `skills`：补齐 SDK `ISkillPlugin` 与模块 `skills` 的契约映射与端口测试，验证禁用后基座仍可启动；
 - 诚实边界：本条不宣称完成了 PluginHost 宿主接管（D1=A 第二步另立）。
 
-### 4.3 A6-1-2 Office 归位（需单独评审，本方案只列框架）
+### 4.3 A6-1-2 Office 归位（具体评审方案见 `a6-1-2-office-migration-20261215.md`）
 
 1. `officeHandlers.ts`（33 个 `handleXxx`，覆盖 doc/mail/calendar 三域）按域拆到 `packages/office`，经端口注入替代 app 层 import（`CronJobStore`、`@modules/infrastructure`、`getCoreAPI`）；
 2. `DocModule`（约 800 行）拆出 MCP 直连/降级/健康检查/编排工具注册，app 侧保留薄生命周期装配（对齐 A4 描述符 `onReady/onDestroy`）；

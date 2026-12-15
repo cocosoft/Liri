@@ -1,0 +1,95 @@
+# A6-2 其余可抽模块迁移（首批 auto-reply + 已包化三域边界收尾）— 分批评审方案
+
+> **状态**：📋 **评审方案（2026-12-15，待拍板）**；本方案不直接改代码，拍板后按 `A6-2a → A6-2b → A6-2c` 分单实施。
+> **前置**：A1 启停 / A2 服务契约 / A3 waterfall / A4 统一生命周期 / A5 profile 层叠已实施；A6-1（SDK 能力声明 + media 试点）与 A6-1-2（office 归位 a/b/c/d）已于 2026-12-15 完成。
+> **上游**：`a6-1-module-migration-20261215.md` §4.4（A6-2/A6-4 后续）；`a0-base-hardening-audit-20261214.md` §1.2 四栏表；`base-hardening-and-pluginization-20261214.md` §3 A6。
+> **门禁约束**：A6 迁移判据「禁用后剩余仍能起」；CD01–CD06（移动/删除旧实现前取证、独立提交、保留回滚路径）；CS01（单一事实源）；`lint:package-independence` / `lint:architecture-boundaries` / `lint:arch` / `typecheck` / 启停回归。
+
+---
+
+## 1. 范围与结论先行
+
+**A6-2 要解决什么**：A6-1 已完成 SDK 类别试点（media）与 Office 复合域归位（doc/mail/calendar）。A6-2 接管 A0 四栏表中的「可抽」剩余项，按低风险优先逐批把 **app 侧残留业务实现**包化、把 **已在包内的可抽模块**做边界与启停收尾，并继续用「禁用单域后另两域与基座仍可启动」回归锁定。
+
+**结论（推荐）**：
+
+1. **首批选 `auto-reply`（A6-2a，独立提交）**：它是剩余候选中唯一仍完整住在 `app/src/auto-reply` 的低耦合小模块（3 个业务文件 + 1 个桶文件，约 22KB），依赖仅 `core`（可选 `error`），已有 `preChatAutoReply` / HTTP handlers 测试；迁移边界清晰、可独立回滚。
+2. **第二批做已包化三域收尾（A6-2b）**：`docs` / `knowledge` / `buddy` 的业务实现已在 `packages/docs`、`packages/knowledge`、`packages/buddy`，本轮不重复搬运；只做包独立性/边界复核、app 侧入口薄化确认与单域禁用回归。`buddy` 的 `app/src/ui/buddy` 属 UI，不回收到包内。
+3. **其余候选（A6-2c 预审后再定）**：`diagnostics` / `delivery` 当前嵌在 `packages/infra`，`lsp` / `remote` 当前嵌在 `packages/service`，`acp` 层归属仍有「留 core / 拆分待拍板」裁定，`insights` 的物理落点尚未确认；这些需要先做消费者与接口稳定性盘点，不在首批动刀。
+4. **能力声明诚实边界**：`auto-reply` / `docs` / `knowledge` / `buddy` 无对应 SDK 类别（`PLUGIN_CATEGORIES` 现有 10 类 + `office`）⇒ 不新增伪类别，`pluginCapability` 保持 `undefined`；仅有 `speech` / `skill` 等现成类别的模块才按 A6-1-0 口径声明。
+
+---
+
+## 2. 现状核对（证据，2026-12-15）
+
+### 2.1 A6-2 候选四栏（基于 A0 表 + 当前复核）
+
+| 模块 id | 物理落点 | 声明依赖 | 当前 app 耦合 | 建议批次 / 判定 |
+|---|---|---|---|---|
+| `auto-reply` | `app/src/auto-reply`（`AutoReplyEngine.ts` 8.4KB、`preChatAutoReply.ts` 11.2KB、`defaults.ts` 1KB、`index.ts` 1.7KB） | `core`；可选 `error` | 仅 2 处动态相对导入（`coreApiAppDepsFacades.ts` `../auto-reply/index.js`、`channel-handlers.ts` `../../../auto-reply/index`）+ 1 处测试相对导入；引擎自持 `autoReplyEngine` 单例与 `resolveDataSubDir('auto-reply')` 落盘；已有经 `AutoReplyPort` 的 HTTP 薄壳 | **A6-2a 首批（推荐）**：新建 `@openliri/auto-reply` 包，app 改经包入口/端口 |
+| `docs` | `packages/docs`（约 243KB） | `core`、`infrastructure`；可选 `memory`、`monitoring` | 业务已在包内；app 侧仅 `/docs` 命令 `app/src/commands/builtin/docs/Docs.ts` 等消费 `@modules/docs`；无 app 残留实现 | **A6-2b 收尾**：包独立性复核 + 单域禁用回归；不动 UI/命令 |
+| `knowledge` | `packages/knowledge`（约 667KB） | `core`、`ai`；可选 `monitoring`、`memory`、`docs` | 业务已迁包（2026-12-08）；app 仅保留组合根 `entrypoints/init.ts`、`bootstrap/knowledgeRuntime.ts` 的运行时端口装配与工具 UI | **A6-2b 收尾**：确认组合根装配属 app 合法职责，补边界/启停复核 |
+| `buddy` | `packages/buddy`（约 90KB）+ `app/src/ui/buddy` | `core`、`ui`；可选 `monitoring` | 业务在包内；UI 精灵等仍在 `app/src/ui/buddy`（UI 层，不搬入包）；facade 在 `coreApiAppDepsFacades.ts` 动态取用 | **A6-2b 收尾**：包独立性 + 启停回归；UI 不回迁 |
+| `diagnostics` | `packages/infra/src/diagnostics` | `core`；可选 `monitoring` | 嵌在 infra 包内，由 `spiWiring.ts` 注册诊断探针 | **A6-2c 预审**：先确认稳定接口与跨 infra 消费者，再决定是否独立成包 |
+| `delivery` | `packages/infra/src/runtimeHost/delivery` | `core`；可选 `monitoring` | 嵌在 infra 包内；可选投递适配 | **A6-2c 预审**：先确认适配器接口稳定性 |
+| `lsp` | `packages/service/src/services/lsp` + `packages/tool-code/.../lsp` | `core`、`infrastructure` | 当前按需通道零调用（既有 `tool-sidecar-isolation.md` 登记） | **A6-2c 预审**：价值/落点待复核，不首批动 |
+| `remote` | `packages/service/src/session/remote` | `core`、`infrastructure`、`security` | 实现分散，涉及 security 依赖 | **A6-2c 预审**：先做接口定位与安全域边界确认 |
+| `acp` | `app/src/acp`（约 40 文件） | `core`；可选 `error`、`tools`、`monitoring`、`utils` | 协议适配体量大；`scripts/modules-to-layers.json` 登记其整模块留 core（拆分待拍板） | **A6-2c 预审**：体量/层归属均有待拍板项，不并入首批 |
+| `insights` | 仅 `commands/builtin/insights` 命令入口，无同名实现目录 | `core` | 落点待确认 | **A6-2c 预审**：先确认是否有独立模块实现，避免为占位建空包 |
+
+### 2.2 `auto-reply` 现有依赖与消费面（CD01–CD03 预查）
+
+- 业务文件仅依赖：`@openliri/infra/error`、`@openliri/infra/environment`、`@openliri/infra/utils/common`、`@openliri/infra/monitoring`、`node:crypto`、`fs/path`；
+- `preChatAutoReply.ts` 仅**类型导入** `@modules/channels/routing/messageRouterContract`（`@modules/channels` 在 app tsconfig 中映射到 `packages/channels`，不是 app 命名空间；包内可用同一别名，或按 channels 包公开子路径对齐）；
+- 单例与持久化：`autoReplyEngine = new AutoReplyEngine(..., join(resolveDataSubDir('auto-reply'), 'rules.json'))`，路径语义由 `resolveDataSubDir` 决定，迁移后保持不变；
+- 已有测试：`app/tests/auto-reply/preChatAutoReply.test.ts`（拒绝路径/冷却统计）、`app/tests/http/auto-reply-handlers.test.ts`（规则 CRUD）、`app/tests/session/sessionRouterWiring.test.ts` 等间接消费。
+
+---
+
+## 3. 待评审决策点（含推荐）
+
+| # | 决策 | 推荐 | 备选与理由 |
+|---|---|---|---|
+| **D1** | A6-2 首批范围 | **A：`auto-reply` 单独首批（A6-2a）**，docs/knowledge/buddy 放第二批只做收尾 | B：首批同时动 `auto-reply` + `acp`（acp 体量与层归属待拍板，风险大）；C：只做已包化三域复核（不产生实际迁移价值） |
+| **D2** | `auto-reply` 落点 | **A：新建 `packages/auto-reply`（`@openliri/auto-reply`，`@modules/auto-reply` 兼容别名）**，对齐 `packages/docs`/`packages/buddy` 现有包形态 | B：塞进 `packages/service`（该包已登记「需拆」，会加剧聚合）；C：留 app + 仅端口化（不满足 A6 包化目标） |
+| **D3** | `app/src/auto-reply` 旧实现处置 | **A：消费方切到包入口后在独立提交中删除旧实现**（或仅保留薄转出桶，禁止双份实现） | B：长期保留 app 实现作为双轨（违反「双轨禁止」）；按 CD05 先切入口验证 → 再删实现 |
+| **D4** | 能力声明 | **A：无匹配 SDK 类别的模块不声明 `pluginCapability`（保持 `undefined`）**；不新增伪类别 | B：强行映射到 `tool`/`middleware` 等现有类别（语义不符，污染宿主能力判定） |
+
+---
+
+## 4. 推荐推进步骤
+
+### 4.1 A6-2a（首批：`auto-reply` 包化，独立提交）
+
+1. **新建 `packages/auto-reply`**：`package.json`（name `@openliri/auto-reply`、exports `.` / `./*`、层归属 app、仅依赖 infra/kernel/channels 既有包）+ `tsconfig.json`（`extends ../tsconfig.base.json`）+ `src/auto-reply/{AutoReplyEngine.ts,preChatAutoReply.ts,defaults.ts,index.ts}`；沿用现有 `resolveDataSubDir('auto-reply')` 持久化路径与日志/指标语义；
+2. **app 侧装配与别名**：`app/tsconfig.json` 增加 `@openliri/auto-reply` / `@modules/auto-reply` 路径与包源 include；`coreApiAppDepsFacades.ts` 与 `channel-handlers.ts` 动态导入改为包入口；清理 `app/src/auto-reply` 前按 CD01–CD03 重搜全部静态/动态/测试消费者并保留回滚路径；
+3. **不改变公开契约**：`AutoReplyPort` 方法集、HTTP 路由 `/v1/auto-reply/rules` 与错误体、`autoReplyEngine` 单例行为、`preChatAutoReply` 统计/冷却/限流语义均不变；
+4. **测试与启停回归**：迁移既有 `preChatAutoReply.test.ts` / `auto-reply-handlers.test.ts`（或保留 app 测试并改导入路径）；新增/扩展 `modules.disabled:['auto-reply']` 启停回归（另域与基座 essential 仍可启动，禁用域 `MODULE_DISABLED` fail-fast）；如删旧实现，补 CD01–CD06 取证记录；
+5. **验收**：`typecheck`、`lint:package-independence`（新包 0 命中 app/src）、`lint:architecture-boundaries`、`lint:arch`、`lint:state-ratchet`、`bun test` 相关套件、`bun run ci`、`bun run contract:golden` 不退化。
+
+### 4.2 A6-2b（已包化三域边界收尾，独立提交）
+
+- 对 `docs` / `knowledge` / `buddy`：逐包复核 `lint:package-independence` / `lint:architecture-boundaries` / 运行时入口；确认 app 剩余代码只含组合根/命令/UI 薄适配；
+- 对三域分别补 `modules.disabled:['docs'|'knowledge'|'buddy']` 启停回归（基座 essential 可启动、被禁域 fail-fast）；
+- 若发现反向 import（`packages/*` import `@modules/*` app 命名空间）按端口补齐，不在包内反向 import；不新增 SDK 伪类别。
+
+### 4.3 A6-2c（后续批次预审）
+
+- 对 `diagnostics` / `delivery`（infra 内嵌）、`lsp` / `remote`（service 内嵌）、`acp`（layer 归属待拍板）、`insights`（落点待确认）逐项补「消费者清单 + 稳定接口 + 落点选择」评审表；
+- 只有在接口稳定、禁用语义可回归、且不违反层向红线时才拆独立包；`insights` 若确无独立实现，按 CD01–CD06 走「保留不建包/删除占位」裁定，不为占位造空壳包。
+
+---
+
+## 5. 验收、回滚与诚实边界
+
+- **验收（每批）**：单测 + 模块启停回归 + `typecheck` + `bun run ci` + `bun run contract:golden` + `lint:arch` / `lint:package-independence` / `lint:architecture-boundaries` / `lint:state-ratchet`；
+- **回滚**：每批独立提交；包化提交与 app 消费方切换同提交配对，回退即恢复 app 原实现路径；
+- **诚实边界**：A6-2 不宣称完成 PluginHost 宿主接管（仍属 A6-4）；不新增 SDK 类别或伪 `pluginCapability`；不触碰 security/permission/sandbox/会话核心；`auto-reply` 包化不改变 HTTP API 与持久化路径。
+
+---
+
+## 6. 变更记录
+
+| 日期 | 变更 |
+|---|---|
+| 2026-12-15 | 初稿：A6-2 分批评审方案（候选现状核对、D1–D4 决策点、首批 `auto-reply` 包化步骤、已包化三域收尾与后续预审批次） |

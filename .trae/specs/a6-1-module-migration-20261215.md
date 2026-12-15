@@ -92,7 +92,7 @@
 
 ### 4.4 A6-2 / A6-4（后续，不在本轮）
 
-- **A6-2**：其余可抽模块（buddy/docs/lsp/remote/knowledge/acp/delivery/auto-reply/diagnostics/insights）逐批迁移；
+- **A6-2**：其余可抽模块（buddy/docs/lsp/remote/knowledge/acp/delivery/auto-reply/diagnostics/insights）逐批迁移；评审方案见 `a6-2-module-migration-20261215.md`（首批 `auto-reply` 包化 + 已包化三域边界收尾）；
 - **A6-4**：PluginHost 内置模块适配器与 8 个 bundled 硬编码条目收敛（ADR-001 方案 1 终态）。
 
 ---

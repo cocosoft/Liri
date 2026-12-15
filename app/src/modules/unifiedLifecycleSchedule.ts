@@ -16,8 +16,6 @@ import {
 import {
   DynamicLoadMode,
   ModuleLoadPriority,
-  getModuleLoadMode,
-  getModulePriority,
 } from '@openliri/kernel/LazyModuleStrategy';
 import {
   MODULE_DEFINITIONS,
@@ -170,13 +168,24 @@ export function isUnifiedScheduled(moduleId: string): boolean {
 }
 
 /**
- * 过渡期单点投影：读取旧表生成调度参数（A4-4 删旧表前唯一读取旧表的位置）
+ * 调度声明投影：定义层 `ModuleDefinition.schedule`（priority/loadMode/trigger）
+ * + 顺序 manifest `MODULE_INITIALIZATION_ORDER` 下标 → 描述符 `schedule`。
+ * A4-4 起不再读取旧 kernel 策略表；缺 schedule / 不在顺序表 ⇒ fail-fast。
  */
 export function projectModuleSchedule(moduleId: string): ModuleScheduleMeta {
-  if (!MODULE_DEFINITIONS[moduleId]) {
+  const definition = MODULE_DEFINITIONS[moduleId];
+  if (!definition) {
     throw scheduleError(
       'MODULE_SCHEDULE_UNKNOWN_ID',
       `模块未在 MODULE_DEFINITIONS 中定义: ${moduleId}`,
+      { moduleId }
+    );
+  }
+  const declaration = definition.schedule;
+  if (!declaration) {
+    throw scheduleError(
+      'MODULE_SCHEDULE_MISSING',
+      `模块定义缺少 schedule 声明: ${moduleId}`,
       { moduleId }
     );
   }
@@ -189,8 +198,8 @@ export function projectModuleSchedule(moduleId: string): ModuleScheduleMeta {
     );
   }
   return {
-    priority: getModulePriority(moduleId),
-    loadMode: getModuleLoadMode(moduleId),
+    priority: declaration.priority,
+    loadMode: declaration.loadMode ?? DynamicLoadMode.BATCH,
     orderIndex,
   };
 }

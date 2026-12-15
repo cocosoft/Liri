@@ -182,6 +182,21 @@ describe('A4-3 统一生命周期调度查询', () => {
     }
   });
 
+  it('A4-4-0 迁源对拍：定义层 schedule 与旧 kernel 策略表 70 项逐项一致', () => {
+    const declaredIds = Object.keys(MODULE_DEFINITIONS);
+    for (const id of declaredIds) {
+      const declaration = MODULE_DEFINITIONS[id]?.schedule;
+      expect(declaration).toBeDefined();
+      expect(declaration!.priority).toBe(getModulePriority(id));
+      expect(declaration!.loadMode ?? DynamicLoadMode.BATCH).toBe(
+        getModuleLoadMode(id)
+      );
+      if (declaration!.priority === ModuleLoadPriority.CRITICAL) {
+        expect((declaration!.trigger ?? '').length).toBeGreaterThan(0);
+      }
+    }
+  });
+
   it('全量 70 模块对拍：统一查询与旧函数逐项深等', () => {
     const { lookup } = descriptorLookup();
     const order = [...MODULE_INITIALIZATION_ORDER];

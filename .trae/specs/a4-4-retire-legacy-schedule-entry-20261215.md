@@ -1,6 +1,6 @@
 # A4-4 摘除旧调度入口（模块统一生命周期收尾）— 拆批评审方案
 
-> **状态**：📋 **待评审（2026-12-15）**；本文件只给评审方案，本轮不改代码。
+> **状态**：🚧 **A4-4-0 已实施（2026-12-15）**；A4-4-1 待实施，A4-4-2/3 按 CD05 观察期后另立提交。
 > **前置**：A4-3 批次 1–5 已实施（70/70 模块已切换，`a4-3-unified-lifecycle-batch-switch-20261215.md`）；ADR-001（方案 1）。
 > **门禁约束**：CD01–CD07（先摘入口 → 观察 → 再删实现；关键模块不得以「静态零引用」为删除依据）、执行契约 §4.1/§4.2（门禁寿命与退役条件）、CS01（单一事实源）。
 
@@ -124,3 +124,4 @@
 | 日期 | 变更 |
 |---|---|
 | 2026-12-15 | 初稿：A4-4 拆批评审方案（现状数据流、旧表消费面清单、D1–D4 决策点、四步实施、验收与回滚） |
+| 2026-12-15 | 实施 A4-4-0 迁源：`ModuleDefinition.schedule`（priority/loadMode/trigger）写入全部 70 项定义；`projectModuleSchedule` 改读定义层；`DependencyValidator`、`moduleTopologyConsistency`/`moduleTiering` 测试、`lint-critical-modules`、`lint-architecture` R10-004 改读定义层；新增定义层 ↔ 旧 kernel 策略表 70 项对拍测试（观察期临时保留） |

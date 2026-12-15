@@ -11,6 +11,10 @@ import {
 // 错误码表本体在内核（core 层）；这里经 `error` 模块桶转出 —— 单点出口，R03-002 口径
 import { ErrorCodes } from '@openliri/infra/error';
 import { ModuleCategory, type ModuleDefinition } from './moduleTypes';
+import {
+  DynamicLoadMode,
+  ModuleLoadPriority,
+} from '@openliri/kernel/LazyModuleStrategy';
 
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 const logger = getLogger('modules:ModuleDefinitions');
@@ -23,6 +27,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   core: {
     id: 'core',
+    schedule: { priority: ModuleLoadPriority.CRITICAL, trigger: '启动必需' },
     name: 'core',
     displayName: '核心模块',
     version: '1.0.0',
@@ -34,6 +39,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   infrastructure: {
     id: 'infrastructure',
+    schedule: { priority: ModuleLoadPriority.CRITICAL, trigger: '启动必需' },
     name: 'infrastructure',
     displayName: '基础设施模块',
     version: '1.0.0',
@@ -45,6 +51,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   gateway: {
     id: 'gateway',
+    schedule: {
+      priority: ModuleLoadPriority.CRITICAL,
+      trigger: 'Gateway 通道服务启动时初始化',
+    },
     name: 'gateway',
     displayName: '网关模块',
     version: '1.0.0',
@@ -57,6 +67,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   bootstrap: {
     id: 'bootstrap',
+    schedule: { priority: ModuleLoadPriority.CRITICAL, trigger: '启动引导' },
     name: 'bootstrap',
     displayName: '启动引导模块',
     version: '1.0.0',
@@ -68,6 +79,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   modules: {
     id: 'modules',
+    schedule: {
+      priority: ModuleLoadPriority.CRITICAL,
+      trigger: '模块系统自身',
+    },
     name: 'modules',
     displayName: '模块系统自身',
     version: '1.0.0',
@@ -81,6 +96,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   ai: {
     id: 'ai',
+    schedule: {
+      priority: ModuleLoadPriority.CRITICAL,
+      trigger: '核心 AI 功能',
+    },
     name: 'ai',
     displayName: 'AI模块',
     version: '1.0.0',
@@ -92,6 +111,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   agent: {
     id: 'agent',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'agent',
     displayName: '代理模块',
     version: '1.0.0',
@@ -104,6 +124,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   bridge: {
     id: 'bridge',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'bridge',
     displayName: '桥接模块',
     version: '1.0.0',
@@ -117,6 +138,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   ink: {
     id: 'ink',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'ink',
     displayName: 'Ink UI渲染引擎',
     version: '1.0.0',
@@ -129,6 +154,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   ui: {
     id: 'ui',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'ui',
     displayName: '用户界面模块',
     version: '1.1.0',
@@ -141,6 +170,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   cli: {
     id: 'cli',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'cli',
     displayName: '命令行界面模块',
     version: '1.1.0',
@@ -155,6 +185,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   tools: {
     id: 'tools',
+    schedule: {
+      priority: ModuleLoadPriority.CRITICAL,
+      trigger: '工具管理器启动时预创建',
+    },
     name: 'tools',
     displayName: '工具管理模块',
     version: '1.0.0',
@@ -166,6 +200,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   commands: {
     id: 'commands',
+    schedule: {
+      priority: ModuleLoadPriority.CRITICAL,
+      trigger: '命令系统启动时初始化',
+    },
     name: 'commands',
     displayName: '命令模块',
     version: '1.0.0',
@@ -179,6 +217,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   memory: {
     id: 'memory',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'memory',
     displayName: '记忆管理模块',
     version: '1.0.0',
@@ -190,6 +232,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   cache: {
     id: 'cache',
+    schedule: { priority: ModuleLoadPriority.CRITICAL, trigger: '缓存系统' },
     name: 'cache',
     displayName: '缓存模块',
     version: '1.0.0',
@@ -203,6 +246,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   security: {
     id: 'security',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'security',
     displayName: '安全模块',
     version: '1.0.0',
@@ -214,6 +261,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   oauth: {
     id: 'oauth',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'oauth',
     displayName: 'OAuth认证模块',
     version: '2.0.0',
@@ -226,6 +274,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   permission: {
     id: 'permission',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'permission',
     displayName: '权限模块',
     version: '1.0.0',
@@ -237,6 +286,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   performance: {
     id: 'performance',
+    schedule: {
+      priority: ModuleLoadPriority.CRITICAL,
+      trigger: '性能追踪系统',
+    },
     name: 'performance',
     displayName: '性能模块',
     version: '1.0.0',
@@ -248,6 +301,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   monitoring: {
     id: 'monitoring',
+    schedule: {
+      priority: ModuleLoadPriority.CRITICAL,
+      trigger: '监控服务启动时启动',
+    },
     name: 'monitoring',
     displayName: '监控模块',
     version: '1.0.0',
@@ -259,6 +316,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   featureflags: {
     id: 'featureflags',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'featureflags',
     displayName: '功能开关模块',
     version: '1.0.0',
@@ -272,6 +333,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   analytics: {
     id: 'analytics',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'analytics',
     displayName: '分析模块',
     version: '1.0.0',
@@ -283,6 +345,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   buddy: {
     id: 'buddy',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'buddy',
     displayName: '伙伴模块',
     version: '1.0.0',
@@ -294,6 +360,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   chat: {
     id: 'chat',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'chat',
     displayName: '聊天模块',
     version: '1.0.0',
@@ -305,6 +372,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   chronos: {
     id: 'chronos',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'chronos',
     displayName: '时间管理模块',
     version: '1.0.0',
@@ -316,6 +387,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   config: {
     id: 'config',
+    schedule: { priority: ModuleLoadPriority.CRITICAL, trigger: '配置管理' },
     name: 'config',
     displayName: '配置模块',
     version: '1.0.0',
@@ -327,6 +399,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   context: {
     id: 'context',
+    schedule: { priority: ModuleLoadPriority.CRITICAL, trigger: '上下文管理' },
     name: 'context',
     displayName: '上下文模块',
     version: '1.0.0',
@@ -338,6 +411,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   cost: {
     id: 'cost',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'cost',
     displayName: '成本模块',
     version: '1.0.0',
@@ -355,6 +429,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   docs: {
     id: 'docs',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'docs',
     displayName: '文档模块',
     version: '1.0.0',
@@ -366,6 +441,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   daemon: {
     id: 'daemon',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'daemon',
     displayName: '守护进程模块',
     version: '1.0.0',
@@ -380,6 +459,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   error: {
     id: 'error',
+    schedule: {
+      priority: ModuleLoadPriority.CRITICAL,
+      trigger: '错误处理基础设施',
+    },
     name: 'error',
     displayName: '错误处理模块',
     version: '2.0.0',
@@ -392,6 +475,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   hooks: {
     id: 'hooks',
+    schedule: { priority: ModuleLoadPriority.CRITICAL, trigger: '事件系统' },
     name: 'hooks',
     displayName: '钩子模块',
     version: '1.0.0',
@@ -403,6 +487,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   lsp: {
     id: 'lsp',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'lsp',
     displayName: 'LSP模块',
     version: '1.0.0',
@@ -414,6 +502,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   mcp: {
     id: 'mcp',
+    schedule: {
+      priority: ModuleLoadPriority.CRITICAL,
+      trigger: '启动必需（doc 模块依赖 mcp 注册 MCP 工具）',
+    },
     name: 'mcp',
     displayName: 'MCP模块',
     version: '1.0.0',
@@ -453,6 +545,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   'plugin-sdk': {
     id: 'plugin-sdk',
+    schedule: { priority: ModuleLoadPriority.CRITICAL, trigger: '启动必需' },
     name: 'plugin-sdk',
     displayName: '插件SDK',
     version: '1.0.0',
@@ -465,6 +558,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   plugins: {
     id: 'plugins',
+    schedule: {
+      priority: ModuleLoadPriority.CRITICAL,
+      trigger: '可扩展性服务启动时初始化',
+    },
     name: 'plugins',
     displayName: '插件模块',
     version: '1.0.0',
@@ -476,6 +573,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   query: {
     id: 'query',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'query',
     displayName: '查询模块',
     version: '1.0.0',
@@ -487,6 +585,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   remote: {
     id: 'remote',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'remote',
     displayName: '远程连接模块',
     version: '1.0.0',
@@ -499,6 +601,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   sandbox: {
     id: 'sandbox',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'sandbox',
     displayName: '沙箱模块',
     version: '1.0.0',
@@ -510,6 +616,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   services: {
     id: 'services',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'services',
     displayName: '服务模块',
     version: '1.0.0',
@@ -522,6 +629,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   voice: {
     id: 'voice',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'voice',
     displayName: '实时语音模块',
     version: '1.0.0',
@@ -534,6 +645,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   streaming: {
     id: 'streaming',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'streaming',
     displayName: '流式处理模块',
     version: '1.0.0',
@@ -546,6 +658,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   utils: {
     id: 'utils',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'utils',
     displayName: '工具模块',
     version: '1.0.0',
@@ -558,6 +671,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   keybindings: {
     id: 'keybindings',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'keybindings',
     displayName: '快捷键管理模块',
     version: '1.0.0',
@@ -572,6 +689,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   channels: {
     id: 'channels',
+    schedule: {
+      priority: ModuleLoadPriority.CRITICAL,
+      trigger: '启动时自动注册通道',
+    },
     name: 'channels',
     displayName: '渠道模块',
     version: '1.0.0',
@@ -583,6 +704,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   session: {
     id: 'session',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'session',
     displayName: '会话模块',
     version: '1.0.0',
@@ -594,6 +716,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   skills: {
     id: 'skills',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'skills',
     displayName: '技能模块',
     version: '1.0.0',
@@ -614,6 +737,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   runtime: {
     id: 'runtime',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'runtime',
     displayName: '运行时模块',
     version: '1.0.0',
@@ -625,6 +749,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   acp: {
     id: 'acp',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'acp',
     displayName: 'ACP 协议模块',
     version: '1.0.0',
@@ -637,6 +765,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   tasks: {
     id: 'tasks',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'tasks',
     displayName: '任务模块',
     version: '1.0.0',
@@ -648,6 +777,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   vim: {
     id: 'vim',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'vim',
     displayName: 'Vim 模式模块',
     version: '1.0.0',
@@ -659,6 +792,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   media: {
     id: 'media',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'media',
     displayName: '媒体模块',
     version: '1.1.0',
@@ -671,6 +805,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   flows: {
     id: 'flows',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'flows',
     displayName: '流程引擎模块',
     version: '1.0.0',
@@ -682,6 +820,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   workflow: {
     id: 'workflow',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'workflow',
     displayName: '工作流模块',
     version: '1.0.0',
@@ -694,6 +833,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   governance: {
     id: 'governance',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'governance',
     displayName: '治理模块',
     version: '1.0.0',
@@ -712,6 +852,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   enterprise: {
     id: 'enterprise',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'enterprise',
     displayName: '企业版模块',
     tier: 'enterprise',
@@ -724,6 +868,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   knowledge: {
     id: 'knowledge',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'knowledge',
     displayName: '知识库模块',
     version: '1.0.0',
@@ -735,6 +880,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   credentials: {
     id: 'credentials',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'credentials',
     displayName: '凭据管理模块',
     version: '1.0.0',
@@ -746,6 +895,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   delivery: {
     id: 'delivery',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'delivery',
     displayName: '投递模块',
     version: '1.0.0',
@@ -758,6 +911,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   'auto-reply': {
     id: 'auto-reply',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'auto-reply',
     displayName: '自动回复模块',
     version: '1.0.0',
@@ -769,6 +926,7 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   diagnostics: {
     id: 'diagnostics',
+    schedule: { priority: ModuleLoadPriority.DEFERRED },
     name: 'diagnostics',
     displayName: '诊断模块',
     version: '1.0.0',
@@ -780,6 +938,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   extensions: {
     id: 'extensions',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'extensions',
     displayName: 'Provider 扩展模块',
     version: '1.0.0',
@@ -791,6 +953,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   insights: {
     id: 'insights',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'insights',
     displayName: '洞察模块',
     version: '1.0.0',
@@ -804,6 +970,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   logger: {
     id: 'logger',
+    schedule: {
+      priority: ModuleLoadPriority.CRITICAL,
+      trigger: '日志基础设施',
+    },
     name: 'logger',
     displayName: '日志系统',
     version: '1.0.0',
@@ -815,6 +985,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   terminal: {
     id: 'terminal',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'terminal',
     displayName: '终端UI系统',
     version: '1.0.0',
@@ -826,6 +1000,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   ecosystem: {
     id: 'ecosystem',
+    schedule: {
+      priority: ModuleLoadPriority.CRITICAL,
+      trigger: '生态基础设施',
+    },
     name: 'ecosystem',
     displayName: '插件生态系统',
     version: '1.0.0',
@@ -837,6 +1015,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   sdk: {
     id: 'sdk',
+    schedule: {
+      priority: ModuleLoadPriority.CRITICAL,
+      trigger: 'SDK 基础设施',
+    },
     name: 'sdk',
     displayName: '插件SDK',
     version: '1.0.0',
@@ -850,6 +1032,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   doc: {
     id: 'doc',
+    schedule: {
+      priority: ModuleLoadPriority.CRITICAL,
+      trigger: '启动必需（注册 MCP 工具）',
+    },
     name: 'doc',
     displayName: '文档模块',
     version: '1.0.0',
@@ -862,6 +1048,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   mail: {
     id: 'mail',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'mail',
     displayName: '邮件模块',
     version: '1.0.0',
@@ -883,6 +1073,10 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   calendar: {
     id: 'calendar',
+    schedule: {
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    },
     name: 'calendar',
     displayName: '日历模块',
     version: '1.0.0',

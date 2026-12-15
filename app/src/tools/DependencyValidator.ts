@@ -16,9 +16,7 @@ import {
   validateModuleDependencies,
 } from '../modules/ModuleDefinitions';
 import {
-  getEssentialModuleIds,
-  getDeferredModuleIds,
-  getOnDemandModuleIds,
+  DynamicLoadMode,
   ModuleLoadPriority,
 } from '@openliri/kernel/LazyModuleStrategy';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -183,6 +181,11 @@ export class DependencyValidator {
     const definedIds = Object.keys(MODULE_DEFINITIONS);
 
     for (const moduleId of definedIds) {
+      if (!MODULE_DEFINITIONS[moduleId]?.schedule) {
+        result.initializationOrderIssues.push(
+          `模块 "${moduleId}" 缺少定义层 schedule 声明`
+        );
+      }
       if (!orderedSet.has(moduleId)) {
         result.initializationOrderIssues.push(
           `模块 "${moduleId}" 已定义但未出现在 MODULE_INITIALIZATION_ORDER 中`
@@ -198,14 +201,29 @@ export class DependencyValidator {
   private checkInitializationOrderAlignment(
     result: DependencyValidationResult
   ): void {
+    // A4-4：统一从定义层 schedule 读取（BATCH 为 loadMode 缺省值）
+    const priorityOf = (id: string): ModuleLoadPriority =>
+      MODULE_DEFINITIONS[id]?.schedule?.priority ?? ModuleLoadPriority.DEFERRED;
+    const loadModeOf = (id: string): DynamicLoadMode =>
+      MODULE_DEFINITIONS[id]?.schedule?.loadMode ?? DynamicLoadMode.BATCH;
     const essentialIds = new Set(
-      getEssentialModuleIds(MODULE_INITIALIZATION_ORDER)
+      MODULE_INITIALIZATION_ORDER.filter(
+        (id) => priorityOf(id) === ModuleLoadPriority.CRITICAL
+      )
     );
     const deferredIds = new Set(
-      getDeferredModuleIds(MODULE_INITIALIZATION_ORDER)
+      MODULE_INITIALIZATION_ORDER.filter(
+        (id) =>
+          priorityOf(id) === ModuleLoadPriority.DEFERRED &&
+          loadModeOf(id) !== DynamicLoadMode.ON_DEMAND
+      )
     );
     const onDemandIds = new Set(
-      getOnDemandModuleIds(MODULE_INITIALIZATION_ORDER)
+      MODULE_INITIALIZATION_ORDER.filter(
+        (id) =>
+          priorityOf(id) === ModuleLoadPriority.DEFERRED &&
+          loadModeOf(id) === DynamicLoadMode.ON_DEMAND
+      )
     );
 
     // 寻找 Phase 4 和 Phase 5 的分界点（从 CRITICAL 过渡到 DEFERRED）
@@ -225,7 +243,7 @@ export class DependencyValidator {
         result.initializationOrderIssues.push(
           `模块 "${moduleId}" 在初始化顺序中位于 Phase 1-4（索引 ${i}），` +
             `但未声明为 CRITICAL 优先级。若该模块由 init.ts 急切加载，` +
-            `请在 LazyModuleStrategy.ts 中将其设置为 CRITICAL`
+            `请在 ModuleDefinitions.ts 的 schedule 中将其设置为 CRITICAL`
         );
       }
     }
@@ -237,7 +255,7 @@ export class DependencyValidator {
         result.initializationOrderIssues.push(
           `模块 "${moduleId}" 在初始化顺序中位于 Phase 5-8（索引 ${i}），` +
             `但声明为 CRITICAL 优先级。延迟模块不应在启动时急切加载，` +
-            `请在 LazyModuleStrategy.ts 中将其调整为 DEFERRED 或 ON_DEMAND`
+            `请在 ModuleDefinitions.ts 的 schedule 中将其调整为 DEFERRED 或 ON_DEMAND`
         );
       }
     }

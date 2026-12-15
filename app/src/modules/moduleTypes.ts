@@ -25,6 +25,23 @@ export enum ModuleCategory {
   OFFICE = 'office',
 }
 
+import type {
+  DynamicLoadMode,
+  ModuleLoadPriority,
+} from '@openliri/kernel/LazyModuleStrategy';
+
+/**
+ * A4-4：模块调度声明（定义层单一事实源）
+ *
+ * `priority` 必填；`loadMode` 缺省 = BATCH；CRITICAL 必填 `trigger`（为什么必须进启动面，
+ * 也是 CRITICAL 棘轮门禁的理由来源）。
+ */
+export interface ModuleScheduleDeclaration {
+  priority: ModuleLoadPriority;
+  loadMode?: DynamicLoadMode;
+  trigger?: string;
+}
+
 /**
  * 模块定义接口
  */
@@ -39,6 +56,8 @@ export interface ModuleDefinition {
   dependencies: string[];
   optionalDependencies: string[];
   configSchema?: object;
+  /** A4-4：调度声明（priority/loadMode/trigger）；顺序仍由 MODULE_INITIALIZATION_ORDER 表达 */
+  schedule?: ModuleScheduleDeclaration;
 
   /** @deprecated 由 onLoad 替代，保留向后兼容 */
   initialize?: () => Promise<void>;

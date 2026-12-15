@@ -12,9 +12,7 @@ import { describe, expect, it } from 'bun:test';
 
 import {
   DynamicLoadMode,
-  getDeferredModuleIds,
-  getModuleLoadMode,
-  getOnDemandModuleIds,
+  ModuleLoadPriority,
   PURE_ACCOUNTING_ON_DEMAND_MODULES,
 } from '@openliri/kernel/LazyModuleStrategy';
 import {
@@ -22,11 +20,36 @@ import {
   MODULE_INITIALIZATION_ORDER,
 } from '../../src/modules/ModuleDefinitions';
 
+/** A4-4：从定义层 schedule 计算生效加载模式（缺省 BATCH） */
+function loadModeOf(id: string): DynamicLoadMode {
+  return MODULE_DEFINITIONS[id]?.schedule?.loadMode ?? DynamicLoadMode.BATCH;
+}
+
+function deferredIdsFromDefinitions(): string[] {
+  return MODULE_INITIALIZATION_ORDER.filter((id) => {
+    const schedule = MODULE_DEFINITIONS[id]?.schedule;
+    return (
+      schedule?.priority === ModuleLoadPriority.DEFERRED &&
+      (schedule?.loadMode ?? DynamicLoadMode.BATCH) !==
+        DynamicLoadMode.ON_DEMAND
+    );
+  });
+}
+
+function onDemandIdsFromDefinitions(): string[] {
+  return MODULE_INITIALIZATION_ORDER.filter(
+    (id) =>
+      MODULE_DEFINITIONS[id]?.schedule?.priority ===
+        ModuleLoadPriority.DEFERRED &&
+      loadModeOf(id) === DynamicLoadMode.ON_DEMAND
+  );
+}
+
 describe('P1b 方案 A：纯记账模块降级为 ON_DEMAND', () => {
   it('名单内 16 个模块的生效加载模式都是 ON_DEMAND', () => {
     expect(PURE_ACCOUNTING_ON_DEMAND_MODULES.length).toBe(16);
     for (const id of PURE_ACCOUNTING_ON_DEMAND_MODULES) {
-      expect({ id, mode: getModuleLoadMode(id) }).toEqual({
+      expect({ id, mode: loadModeOf(id) }).toEqual({
         id,
         mode: DynamicLoadMode.ON_DEMAND,
       });
@@ -34,22 +57,16 @@ describe('P1b 方案 A：纯记账模块降级为 ON_DEMAND', () => {
   });
 
   it('名单内模块不再出现在批次（BATCH）名单里', () => {
-    const batch = new Set(
-      getDeferredModuleIds([...MODULE_INITIALIZATION_ORDER])
-    );
+    const batch = new Set(deferredIdsFromDefinitions());
     for (const id of PURE_ACCOUNTING_ON_DEMAND_MODULES) {
       expect({ id, inBatch: batch.has(id) }).toEqual({ id, inBatch: false });
     }
   });
 
   it('cli 仍为 BATCH（commands 的必需依赖，降级无效果）', () => {
-    expect(getModuleLoadMode('cli')).toBe(DynamicLoadMode.BATCH);
-    expect(getDeferredModuleIds([...MODULE_INITIALIZATION_ORDER])).toContain(
-      'cli'
-    );
-    expect(
-      getOnDemandModuleIds([...MODULE_INITIALIZATION_ORDER])
-    ).not.toContain('cli');
+    expect(loadModeOf('cli')).toBe(DynamicLoadMode.BATCH);
+    expect(deferredIdsFromDefinitions()).toContain('cli');
+    expect(onDemandIdsFromDefinitions()).not.toContain('cli');
   });
 
   it('回归保护：名单内模块**没有** initialize()（否则必须重新分级）', () => {

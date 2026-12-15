@@ -120,9 +120,24 @@ describe('A6-4-4 分批清单', () => {
       'insights',
       'terminal',
     ]);
-    expect(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS.length).toBe(28);
+    expect([...BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch5]).toEqual([
+      'cache',
+      'config',
+      'context',
+      'error',
+      'hooks',
+      'logger',
+      'monitoring',
+      'performance',
+      'gateway',
+      'infrastructure',
+      'core',
+      'modules',
+      'bootstrap',
+    ]);
+    expect(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS.length).toBe(41);
     expect(new Set(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS).size).toBe(
-      28
+      41
     );
 
     const noHookBatchIds = [
@@ -209,6 +224,48 @@ describe('A6-4-4 分批清单', () => {
       expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
     }
   });
+
+  it('batch5 仅含 CRITICAL 基础/观测层无钩子模块，不含安全/会话/业务 CRITICAL', () => {
+    for (const id of BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch5) {
+      const definition = MODULE_DEFINITIONS[id]!;
+      expect(definition).toBeDefined();
+      expect(definition.schedule?.priority).toBe(ModuleLoadPriority.CRITICAL);
+      expect(definition.schedule?.loadMode ?? DynamicLoadMode.BATCH).toBe(
+        DynamicLoadMode.BATCH
+      );
+      expect(definition.initialize).toBeUndefined();
+      expect(definition.destroy).toBeUndefined();
+      expect(definition.onLoad).toBeUndefined();
+      expect(definition.onReady).toBeUndefined();
+      expect(definition.onDestroy).toBeUndefined();
+      expect(isBuiltinModulePluginHostManaged(id)).toBe(true);
+    }
+
+    for (const excluded of [
+      'ai',
+      'tools',
+      'commands',
+      'channels',
+      'plugin-sdk',
+      'plugins',
+      'ecosystem',
+      'sdk',
+      'doc',
+      'mcp',
+      'session',
+      'chat',
+      'bridge',
+      'remote',
+      'security',
+      'permission',
+      'sandbox',
+      'credentials',
+      'oauth',
+      'featureflags',
+    ]) {
+      expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
+    }
+  });
 });
 
 describe('A6-4-4 ModuleRegistry 生命周期端口路由', () => {
@@ -234,11 +291,21 @@ describe('A6-4-4 ModuleRegistry 生命周期端口路由', () => {
     });
 
     await registry.initialize('docs');
-    expect(calls).toEqual(['activate:docs']);
+    // docs 依赖的 core/infrastructure 同属已切换批次，按依赖序先经端口激活
+    expect(calls).toEqual([
+      'activate:core',
+      'activate:infrastructure',
+      'activate:docs',
+    ]);
     expect(registry.getStatistics().initialized).toBeGreaterThanOrEqual(1);
 
     await registry.destroy('docs');
-    expect(calls).toEqual(['activate:docs', 'deactivate:docs']);
+    expect(calls).toEqual([
+      'activate:core',
+      'activate:infrastructure',
+      'activate:docs',
+      'deactivate:docs',
+    ]);
   });
 
   it('未切换模块仍走直连 descriptor 钩子（端口不被调用）', async () => {
@@ -412,6 +479,34 @@ describe('A6-4-4 PluginHost 生命周期端口实现', () => {
     await registry.destroy('mail');
     expect(calls).toEqual(['ready', 'destroy']);
     expect(host.getRegistry().getPlugin('mail')).toBeUndefined();
+    await host.destroy();
+  });
+
+  it('batch5 CRITICAL 模块 core 经真实 PluginHost 端口激活/注销成功', async () => {
+    resetKernelServiceRegistry();
+    const host = new PluginHost({}, {}, stubPorts);
+    registerPluginHostBuiltinModuleLifecyclePort(host);
+    const calls: string[] = [];
+    const registry = new ModuleRegistry();
+    registry.register({
+      ...MODULE_DEFINITIONS.core!,
+      dependencies: [],
+      optionalDependencies: [],
+      onReady: async () => {
+        calls.push('ready');
+      },
+      onDestroy: async () => {
+        calls.push('destroy');
+      },
+    });
+
+    await registry.initialize('core');
+    expect(calls).toEqual(['ready']);
+    expect(host.getRegistry().getPlugin('core')?.id).toBe('core');
+
+    await registry.destroy('core');
+    expect(calls).toEqual(['ready', 'destroy']);
+    expect(host.getRegistry().getPlugin('core')).toBeUndefined();
     await host.destroy();
   });
 

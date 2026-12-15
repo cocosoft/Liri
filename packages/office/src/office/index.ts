@@ -27,4 +27,5 @@ export * from './mail/types';
 export * from './mail/api/mailApiService';
 
 export * from './doc/index';
+export * from './doc/api/docApiService';
 export * from './ports';

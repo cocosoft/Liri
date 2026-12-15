@@ -139,9 +139,9 @@ export async function handleOfficeCLIStatus(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { officeCliInstallService } =
-      await import('@openliri/office/doc/installation/OfficeCliInstallService');
-    const status = await officeCliInstallService.getStatus();
+    const { getOfficeCliStatus } =
+      await import('@openliri/office/doc/api/docApiService');
+    const status = await getOfficeCliStatus();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: 'ok', data: status }));
@@ -180,9 +180,9 @@ export async function handleOfficeCLIInstall(
       return;
     }
 
-    const { officeCliInstallService } =
-      await import('@openliri/office/doc/installation/OfficeCliInstallService');
-    const status = await officeCliInstallService.install();
+    const { installOfficeCli } =
+      await import('@openliri/office/doc/api/docApiService');
+    const status = await installOfficeCli();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: 'ok', data: status }));
@@ -271,14 +271,9 @@ export async function handleDocCapabilities(
     const { DocModule } = await import('../DocModule');
     const doc = DocModule.getInstance();
 
-    const capabilities = {
-      status: doc.getStatus(),
-      formats: ['docx', 'xlsx', 'pptx', 'html'],
-      operations:
-        doc.getStatus() === 'full'
-          ? ['create', 'read', 'edit', 'render']
-          : ['read'],
-    };
+    const { getDocCapabilitiesSnapshot } =
+      await import('@openliri/office/doc/api/docApiService');
+    const capabilities = getDocCapabilitiesSnapshot(doc.getStatus());
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(capabilities));
@@ -318,27 +313,15 @@ export async function handleDocDetect(
     const { DocModule } = await import('../DocModule');
     const doc = DocModule.getInstance();
 
-    // 先尝试重新检测本地 PATH 上的 officecli
-    const { detectOfficeCLI, buildOfficeCLIMcpConfig } =
-      await import('@openliri/office/doc/detection/OfficeCLIDetector');
-    const info = await detectOfficeCLI();
-
-    // 再动态刷新 MCP 状态：即使用户通过 UI 连接，也能识别
-    await doc.refreshMCPStatus();
-
-    const capabilities = doc.getCapabilities();
+    const { detectOfficeCliState } =
+      await import('@openliri/office/doc/api/docApiService');
+    const result = await detectOfficeCliState({
+      refreshMcpStatus: () => doc.refreshMCPStatus(),
+      getCapabilities: () => doc.getCapabilities(),
+    });
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(
-      JSON.stringify({
-        detected: info.installed,
-        version: info.version,
-        path: info.path,
-        mcpConfig: info.installed ? buildOfficeCLIMcpConfig(info) : null,
-        currentStatus: capabilities.status,
-        connected: capabilities.officeCliInfo.installed,
-      })
-    );
+    res.end(JSON.stringify(result));
   } catch (err) {
     await handleError(err, { module: 'doc:api', action: 'doc_detect' });
     sendApiError(res, {
@@ -364,7 +347,9 @@ export async function handleDocUndo(
     const { DocModule } = await import('../DocModule');
     const doc = DocModule.getInstance();
 
-    await doc.executionGuardian.undo(target);
+    const { undoDocEdit } =
+      await import('@openliri/office/doc/api/docApiService');
+    await undoDocEdit(doc.executionGuardian, target);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ success: true, target }));
@@ -390,19 +375,12 @@ export async function handleDocGraph(
     const url = new URL(req.url!, `http://${req.headers.host}`);
     const docPath = url.searchParams.get('path') || '';
 
-    const { DocumentGraph } =
-      await import('@openliri/office/doc/document/DocumentGraph');
-    const graph = await DocumentGraph.load();
-    const related = graph.getRelatedDocuments(docPath, 2);
+    const { getDocumentGraphData } =
+      await import('@openliri/office/doc/api/docApiService');
+    const result = await getDocumentGraphData(docPath);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(
-      JSON.stringify({
-        path: docPath,
-        relatedDocuments: related,
-        totalNodes: graph.size,
-      })
-    );
+    res.end(JSON.stringify(result));
   } catch (err) {
     await handleError(err, { module: 'doc:api', action: 'doc_graph' });
     sendApiError(res, {
@@ -953,38 +931,30 @@ export async function handleDocCreate(
 ): Promise<void> {
   try {
     const body = JSON.parse(await readBody(req));
-    const type = (body.type as string) || 'docx';
-    const name = (body.name as string) || '';
-
-    // 输入验证
-    const validTypes = ['docx', 'xlsx', 'pptx', 'html'];
-    if (!validTypes.includes(type)) {
-      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(
-        JSON.stringify({
-          code: 400,
-          message: `不支持的文档类型：${type}。支持：${validTypes.join(', ')}`,
-        })
-      );
-      return;
-    }
 
     const { DocModule } = await import('../DocModule');
     const doc = DocModule.getInstance();
-    const capabilities = doc.getCapabilities();
+    const { createDocFromApi } =
+      await import('@openliri/office/doc/api/docApiService');
+    const outcome = await createDocFromApi(body, () => doc.getCapabilities());
 
-    // 三元路由：根据 OfficeCLI 可用性
-    if (capabilities.status === 'degraded') {
-      sendApiError(res, {
-        status: 503,
-        code: 'service_unavailable',
-        message: 'OfficeCLI 未安装。文档创建功能需要 OfficeCLI 命令行工具。',
-        details: { data: { installGuide: capabilities } },
-      });
-      return;
-    }
-
-    if (capabilities.status !== 'full') {
+    if (!outcome.ok) {
+      if (outcome.reason === 'invalid-type') {
+        res.writeHead(400, {
+          'Content-Type': 'application/json; charset=utf-8',
+        });
+        res.end(JSON.stringify({ code: 400, message: outcome.message }));
+        return;
+      }
+      if (outcome.reason === 'degraded') {
+        sendApiError(res, {
+          status: 503,
+          code: 'service_unavailable',
+          message: 'OfficeCLI 未安装。文档创建功能需要 OfficeCLI 命令行工具。',
+          details: { data: { installGuide: outcome.installGuide } },
+        });
+        return;
+      }
       sendApiError(res, {
         status: 503,
         code: 'service_unavailable',
@@ -1001,8 +971,8 @@ export async function handleDocCreate(
         code: 200,
         message: '文档模块就绪',
         data: {
-          type,
-          template: body.template as string | undefined,
+          type: outcome.type,
+          template: outcome.template,
           hint: '请在聊天界面中使用 AI 创建文档',
         },
       })
@@ -1018,21 +988,6 @@ export async function handleDocCreate(
 }
 
 /**
- * 校验文档路径是否在 output 目录内（防路径遍历，与 handleDocDownload 同源）
- */
-async function assertDocPathWithin(fileName: string): Promise<string> {
-  const path = await import('path');
-  const { resolveOutputDir, isPathWithin } =
-    await import('@openliri/infra/environment');
-  const base = path.resolve(resolveOutputDir());
-  const target = path.resolve(path.join(base, fileName));
-  if (!isPathWithin(base, target)) {
-    throw new Error('非法路径');
-  }
-  return target;
-}
-
-/**
  * 处理 POST /v1/doc/rename
  * BUG-1 修复：重命名 output 目录内的文档
  */
@@ -1045,25 +1000,17 @@ export async function handleDocRename(
       name?: string;
       newName?: string;
     };
-    const name = (body.name || '').trim();
-    const newName = (body.newName || '').trim();
-    if (!name || !newName) {
-      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(
-        JSON.stringify({ code: 400, message: 'name 与 newName 不能为空' })
-      );
+    const { renameDocument } =
+      await import('@openliri/office/doc/api/docApiService');
+    const outcome = await renameDocument(body);
+    if (!outcome.ok) {
+      const status = outcome.reason === 'not-found' ? 404 : 400;
+      res.writeHead(status, {
+        'Content-Type': 'application/json; charset=utf-8',
+      });
+      res.end(JSON.stringify({ code: status, message: outcome.message }));
       return;
     }
-
-    const fs = await import('fs');
-    const src = await assertDocPathWithin(name);
-    const dest = await assertDocPathWithin(newName);
-    if (!fs.existsSync(src)) {
-      res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ code: 404, message: '文档不存在' }));
-      return;
-    }
-    fs.renameSync(src, dest);
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: '文档已重命名' }));
   } catch (err) {
@@ -1090,20 +1037,17 @@ export async function handleDocDelete(
       `http://${req.headers.host ?? LOCAL_SERVICE_HOST}`
     );
     const file = url.searchParams.get('file') || '';
-    if (!file) {
-      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ code: 400, message: '缺少 file 参数' }));
+    const { deleteDocumentFile } =
+      await import('@openliri/office/doc/api/docApiService');
+    const outcome = await deleteDocumentFile(file);
+    if (!outcome.ok) {
+      const status = outcome.reason === 'not-found' ? 404 : 400;
+      res.writeHead(status, {
+        'Content-Type': 'application/json; charset=utf-8',
+      });
+      res.end(JSON.stringify({ code: status, message: outcome.message }));
       return;
     }
-
-    const fs = await import('fs');
-    const target = await assertDocPathWithin(file);
-    if (!fs.existsSync(target)) {
-      res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ code: 404, message: '文档不存在' }));
-      return;
-    }
-    fs.unlinkSync(target);
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: '文档已删除' }));
   } catch (err) {
@@ -1150,15 +1094,18 @@ export async function handleDocUpload(
       return;
     }
 
-    const fs = await import('fs');
-    const target = await assertDocPathWithin(parsed.filename);
-    fs.writeFileSync(target, parsed.content);
+    const { uploadDocumentFile } =
+      await import('@openliri/office/doc/api/docApiService');
+    const outcome = await uploadDocumentFile({
+      filename: parsed.filename,
+      content: parsed.content,
+    });
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
       JSON.stringify({
         code: 200,
         message: '文档已上传',
-        data: { file: parsed.filename },
+        data: { file: outcome.file },
       })
     );
   } catch (err) {
@@ -1185,53 +1132,25 @@ export async function handleDocDownload(
     const url = new URL(req.url!, `http://${req.headers.host}`);
     const file = url.searchParams.get('file') || '';
 
-    if (!file) {
-      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ code: 400, message: '缺少 file 参数' }));
+    const { prepareDocDownload } =
+      await import('@openliri/office/doc/api/docApiService');
+    const outcome = await prepareDocDownload(file);
+    if (!outcome.ok) {
+      const status =
+        outcome.reason === 'missing-file'
+          ? 400
+          : outcome.reason === 'forbidden'
+            ? 403
+            : 404;
+      res.writeHead(status, {
+        'Content-Type': 'application/json; charset=utf-8',
+      });
+      res.end(JSON.stringify({ code: status, message: outcome.message }));
       return;
     }
 
-    const path = await import('path');
-    const fs = await import('fs');
-    const { resolveOutputDir, isPathWithin } =
-      await import('@openliri/infra/environment');
-
-    const filePath = path.join(resolveOutputDir(), file);
-
-    // 安全检查：防止路径遍历
-    // R7 修复：原 `resolvedPath.startsWith(resolvedBase)` 无路径分隔符边界，
-    // `..\out_evil\secret.docx` resolve 后落在 base 的兄弟目录，前缀仍匹配可绕过；
-    // 改用 isPathWithin（带 sep 边界，与文件访问白名单同源）
-    const resolvedPath = path.resolve(filePath);
-    const resolvedBase = path.resolve(resolveOutputDir());
-    if (!isPathWithin(resolvedBase, resolvedPath)) {
-      res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ code: 403, message: '禁止访问' }));
-      return;
-    }
-
-    if (!fs.existsSync(filePath)) {
-      res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ code: 404, message: '文件不存在' }));
-      return;
-    }
-
-    const content = fs.readFileSync(filePath);
-
-    // 根据扩展名设置 Content-Type
-    const ext = path.extname(file).toLowerCase();
-    const mimeTypes: Record<string, string> = {
-      '.docx':
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      '.xlsx':
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      '.pptx':
-        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    };
-    const contentType = mimeTypes[ext] || 'application/octet-stream';
-
-    res.writeHead(200, { 'Content-Type': contentType });
-    res.end(content);
+    res.writeHead(200, { 'Content-Type': outcome.contentType });
+    res.end(outcome.content);
   } catch (err) {
     await handleError(err, { module: 'doc:api', action: 'doc_download' });
     sendApiError(res, {

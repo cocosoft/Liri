@@ -1,0 +1,229 @@
+/**
+ * A6-1-2c：doc 域领域服务（@openliri/office/doc/api/docApiService）单测
+ */
+import { describe, expect, it } from 'bun:test';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import {
+  createDocFromApi,
+  deleteDocumentFile,
+  detectOfficeCliState,
+  getDocCapabilitiesSnapshot,
+  getDocumentGraphData,
+  getOfficeCliStatus,
+  installOfficeCli,
+  prepareDocDownload,
+  renameDocument,
+  undoDocEdit,
+  uploadDocumentFile,
+} from '@openliri/office/doc/api/docApiService';
+import { isPathWithin } from '@openliri/infra/environment';
+
+describe('A6-1-2c docApiService', () => {
+  it('OfficeCLI 状态/安装经注入服务透传', async () => {
+    const service = {
+      getStatus: async () => ({ state: 'idle' }),
+      install: async () => ({ state: 'running' }),
+    };
+    await expect(
+      getOfficeCliStatus({ getInstallService: () => service })
+    ).resolves.toEqual({ state: 'idle' });
+    await expect(
+      installOfficeCli({ getInstallService: () => service })
+    ).resolves.toEqual({ state: 'running' });
+  });
+
+  it('getDocCapabilitiesSnapshot：full 含读写渲染，其余只读', () => {
+    expect(getDocCapabilitiesSnapshot('full')).toEqual({
+      status: 'full',
+      formats: ['docx', 'xlsx', 'pptx', 'html'],
+      operations: ['create', 'read', 'edit', 'render'],
+    });
+    expect(getDocCapabilitiesSnapshot('degraded')).toEqual({
+      status: 'degraded',
+      formats: ['docx', 'xlsx', 'pptx', 'html'],
+      operations: ['read'],
+    });
+  });
+
+  it('detectOfficeCliState：先检测、再刷新 MCP、再读能力并组装结果', async () => {
+    const order: string[] = [];
+    const result = await detectOfficeCliState(
+      {
+        refreshMcpStatus: async () => {
+          order.push('refresh');
+        },
+        getCapabilities: () => {
+          order.push('caps');
+          return { status: 'full', officeCliInfo: { installed: true } };
+        },
+      },
+      {
+        detectCli: async () => {
+          order.push('detect');
+          return {
+            installed: true,
+            version: '1.2.3',
+            path: '/bin/officecli',
+          } as never;
+        },
+        buildMcpConfig: () => ({ mcp: true }),
+      }
+    );
+    expect(order).toEqual(['detect', 'refresh', 'caps']);
+    expect(result).toEqual({
+      detected: true,
+      version: '1.2.3',
+      path: '/bin/officecli',
+      mcpConfig: { mcp: true },
+      currentStatus: 'full',
+      connected: true,
+    });
+
+    const notInstalled = await detectOfficeCliState(
+      {
+        refreshMcpStatus: async () => {},
+        getCapabilities: () => ({
+          status: 'degraded',
+          officeCliInfo: { installed: false },
+        }),
+      },
+      {
+        detectCli: async () => ({ installed: false }) as never,
+        buildMcpConfig: () => ({ mcp: true }),
+      }
+    );
+    expect(notInstalled.mcpConfig).toBeNull();
+    expect(notInstalled.connected).toBe(false);
+  });
+
+  it('undoDocEdit 与 getDocumentGraphData 透传', async () => {
+    const targets: string[] = [];
+    await undoDocEdit(
+      {
+        async undo(target: string) {
+          targets.push(target);
+        },
+      },
+      'a.docx'
+    );
+    expect(targets).toEqual(['a.docx']);
+
+    const graph = await getDocumentGraphData('a.docx', {
+      loadDocumentGraph: async () => ({
+        getRelatedDocuments: (_p: string, depth: number) => [
+          { id: 'b.docx', depth },
+        ],
+        size: 2,
+      }),
+    });
+    expect(graph).toEqual({
+      path: 'a.docx',
+      relatedDocuments: [{ id: 'b.docx', depth: 2 }],
+      totalNodes: 2,
+    });
+  });
+
+  it('createDocFromApi：类型校验 / degraded / not-ready / full 路由', async () => {
+    let capsCalled = 0;
+    const caps = () => {
+      capsCalled++;
+      return { status: 'full' };
+    };
+    expect(await createDocFromApi({ type: 'exe' }, caps)).toEqual({
+      ok: false,
+      reason: 'invalid-type',
+      message: '不支持的文档类型：exe。支持：docx, xlsx, pptx, html',
+    });
+    expect(capsCalled).toBe(0);
+
+    expect(
+      await createDocFromApi({ type: 'docx' }, () => ({ status: 'degraded' }))
+    ).toEqual({
+      ok: false,
+      reason: 'degraded',
+      installGuide: { status: 'degraded' },
+    });
+    expect(
+      await createDocFromApi({ type: 'docx' }, () => ({
+        status: 'uninitialized',
+      }))
+    ).toEqual({ ok: false, reason: 'not-ready' });
+    expect(
+      await createDocFromApi({ template: 'prd' }, () => ({ status: 'full' }))
+    ).toEqual({ ok: true, type: 'docx', template: 'prd' });
+  });
+
+  it('output 目录文件操作：重命名/删除/上传/下载（含路径穿越拒绝）', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'office-doc-'));
+    const deps = {
+      resolveOutputDir: () => dir,
+      isPathWithin,
+    };
+    try {
+      // 上传
+      const uploaded = await uploadDocumentFile(
+        { filename: 'a.docx', content: Buffer.from('hello') },
+        deps
+      );
+      expect(uploaded).toEqual({ file: 'a.docx' });
+      expect(fs.existsSync(path.join(dir, 'a.docx'))).toBe(true);
+
+      // 重命名：缺参 / 不存在 / 成功
+      expect(await renameDocument({}, deps)).toEqual({
+        ok: false,
+        reason: 'missing-name',
+        message: 'name 与 newName 不能为空',
+      });
+      expect(
+        await renameDocument({ name: 'no.docx', newName: 'b.docx' }, deps)
+      ).toEqual({ ok: false, reason: 'not-found', message: '文档不存在' });
+      expect(
+        await renameDocument({ name: 'a.docx', newName: 'b.docx' }, deps)
+      ).toEqual({ ok: true });
+      expect(fs.existsSync(path.join(dir, 'b.docx'))).toBe(true);
+
+      // 下载：缺参 / 路径穿越 / 不存在 / 成功
+      expect(await prepareDocDownload('', deps)).toEqual({
+        ok: false,
+        reason: 'missing-file',
+        message: '缺少 file 参数',
+      });
+      expect(await prepareDocDownload('../evil.docx', deps)).toEqual({
+        ok: false,
+        reason: 'forbidden',
+        message: '禁止访问',
+      });
+      expect(await prepareDocDownload('no.docx', deps)).toEqual({
+        ok: false,
+        reason: 'not-found',
+        message: '文件不存在',
+      });
+      const ok = await prepareDocDownload('b.docx', deps);
+      expect(ok.ok).toBe(true);
+      if (ok.ok) {
+        expect(ok.content.toString()).toBe('hello');
+        expect(ok.contentType).toBe(
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        );
+      }
+
+      // 删除：缺参 / 不存在 / 成功
+      expect(await deleteDocumentFile('', deps)).toEqual({
+        ok: false,
+        reason: 'missing-file',
+        message: '缺少 file 参数',
+      });
+      expect(await deleteDocumentFile('no.docx', deps)).toEqual({
+        ok: false,
+        reason: 'not-found',
+        message: '文档不存在',
+      });
+      expect(await deleteDocumentFile('b.docx', deps)).toEqual({ ok: true });
+      expect(fs.existsSync(path.join(dir, 'b.docx'))).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

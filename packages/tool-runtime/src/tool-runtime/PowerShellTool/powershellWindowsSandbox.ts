@@ -110,6 +110,11 @@ export interface PowerShellRunInput {
    * 为 `true` 时执行期一旦无法施加隔离 ⇒ 拒绝执行（否则就是"已免审批却裸跑"）。
    */
   approvalSkipped?: boolean;
+  /**
+   * 2026-12-15（P0-5，与 bash 同口径）：从命令/脚本推导出的**工作区内既有写目标目录**。
+   * Windows Low IL 下既有子目录标签不随 cwd 继承 ⇒ 需显式列入 writableDirs。
+   */
+  writeTargetDirs?: string[];
   /** 注入真实 icacls / helper（离线用例不需要改真实 ACL） */
   sandboxDeps?: WindowsWriteIsolationDeps;
 }
@@ -318,6 +323,8 @@ export async function runPowerShellInWindowsSandbox(
         resolveAttachmentsDir(),
         windowsTemp,
         ...config.extraWritablePaths,
+        // 2026-12-15（P0-5）：工作区内既有子目录（output/01_work 等）显式授权
+        ...(input.writeTargetDirs ?? []),
       ],
       cwd: input.cwd,
       env,

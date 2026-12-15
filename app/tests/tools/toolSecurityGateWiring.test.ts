@@ -616,7 +616,11 @@ describe('FIX-3/4：PS 方法/静态调用与键值行的白名单边界', () =>
     expect(ifWhy!.reason).toContain('等价单条写法');
     expect(ifWhy!.reason).toContain('Test-Path');
 
-    const tryWhy = explainPowerShellNotAllowed('try { Get-Item a } catch { }');
+    // try/catch 已在 2026-12-15 支持（块内语句逐条校验）；不支持的子表达式仍回退控制流拒绝，
+    // 此时仍必须附「等价单条写法」提示。
+    const tryWhy = explainPowerShellNotAllowed(
+      'try { Get-Item a } catch { "$(Remove-Item x)" }'
+    );
     expect(tryWhy!.reason).toContain('等价单条写法');
 
     // ⑤ 白名单未命中
@@ -655,5 +659,94 @@ describe('FIX-3/4：PS 方法/静态调用与键值行的白名单边界', () =>
     expect(
       explainPowerShellNotAllowed('Join-Path -Path a -ChildPath b')
     ).toBeNull();
+  });
+});
+
+/**
+ * 2026-12-15（会话 `session_mxof4d8dda8faa1a8f`，P1-6）：
+ * try/catch 块解析 + 引号感知 + 门禁求值顺序（分析与白名单不再互相短路）。
+ */
+describe('P1-6：try/catch 块解析与门禁求值顺序', () => {
+  const moveInTry =
+    '$src = "E:\\\\work\\\\a.docx"; $dst = Join-Path $env:TEMP "x.docx"; ' +
+    'try { Move-Item -LiteralPath $src -Destination $dst -Force -ErrorAction Stop; "MOVED OK -> $dst" } ' +
+    'catch { "MOVE FAILED: $($_.Exception.Message)" }';
+
+  it('try/catch 内层均为白名单动词 ⇒ 放行（含 catch 内 $($_.Exception.Message)）', () => {
+    expect(explainPowerShellNotAllowed(moveInTry)).toBeNull();
+    expect(isPowerShellCommandAllowed(moveInTry)).toBe(true);
+  });
+
+  it('try { Get-Item a } catch { } ⇒ 放行（旧行为整段拒绝）', () => {
+    expect(
+      explainPowerShellNotAllowed('try { Get-Item a } catch { }')
+    ).toBeNull();
+  });
+
+  it('try/catch 内层含非白名单动词 ⇒ 拒绝并点名该动词（不是笼统 try）', () => {
+    const why = explainPowerShellNotAllowed(
+      'try { Invoke-Mystery -X 1 } catch { }'
+    );
+    expect(why).not.toBeNull();
+    expect(why!.verb).toBe('invoke-mystery');
+    expect(why!.reason).toContain('invoke-mystery');
+  });
+
+  it('try/catch 内层含不支持的控制流 / 子表达式 ⇒ 回退 fail-closed', () => {
+    expect(
+      explainPowerShellNotAllowed(
+        'try { foreach ($p in $x) { Get-Item $p } } catch { }'
+      )
+    ).not.toBeNull();
+    expect(
+      explainPowerShellNotAllowed(
+        'try { Get-Item a } catch { "$(Remove-Item x)" }'
+      )
+    ).not.toBeNull();
+  });
+
+  it('引号内纯字面量（如 python -c 的 .write(...)）不再触发 PowerShell 方法白名单误杀', () => {
+    const cmd =
+      "python -c \"import os; p=r'x.txt'; open(p,'w').write('x'); os.remove(p); print('OK')\"";
+    expect(explainPowerShellNotAllowed(cmd)).toBeNull();
+    expect(isPowerShellCommandAllowed(cmd)).toBe(true);
+    // 负向：引号外的真实 PowerShell 危险方法仍拒绝（不扩大安全面）
+    expect(
+      explainPowerShellNotAllowed('(Get-Item a.md).Delete()')
+    ).not.toBeNull();
+  });
+
+  it('引号内含 $() 的字符串保留扫描：真实子表达式里的危险方法仍拒', () => {
+    expect(
+      explainPowerShellNotAllowed('Write-Output "$((Get-Item a.md).Delete())"')
+    ).not.toBeNull();
+    // 纯字面量文本（不含 $()）不再误杀
+    expect(
+      explainPowerShellNotAllowed('Write-Output "(Get-Item a.md).Delete()"')
+    ).toBeNull();
+  });
+
+  it('门禁顺序：同形 try/catch 不因分析器 ask 而让白名单被跳过', () => {
+    // Remove-Item 触发分析器 ask；try 语法若未被解析会走白名单硬拒（旧分叉点）。
+    // 现在 try 内的内层语句被逐条校验：Remove-Item 属可审批族（保留 ask 通道），
+    // 而「Remove-Item + 未知动词」必须被白名单硬拒（不得被 ask/sandboxCoversAsk 绕过）。
+    const removeOnly = evaluatePowerShellSecurity(
+      'try { Remove-Item C:\\tmp\\x -Force } catch { }'
+    );
+    expect(removeOnly.behavior).not.toBe('allow');
+
+    const sneaky = evaluatePowerShellSecurity(
+      'Remove-Item C:\\tmp\\x -Force; try { Invoke-Mystery -X 1 } catch { }'
+    );
+    expect(sneaky.allowed).toBe(false);
+    expect(sneaky.behavior).toBe('deny');
+    expect(sneaky.message).toContain('不在允许列表');
+
+    // 语法类硬拒（方法调用）同样不得因分析器 ask 被短路
+    const methodWithAsk = evaluatePowerShellSecurity(
+      'Remove-Item C:\\tmp\\x -Force; (Get-Item a.md).Delete()'
+    );
+    expect(methodWithAsk.behavior).toBe('deny');
+    expect(methodWithAsk.message).toContain('方法调用');
   });
 });

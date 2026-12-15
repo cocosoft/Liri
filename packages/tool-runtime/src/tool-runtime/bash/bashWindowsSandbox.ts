@@ -51,6 +51,7 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -139,7 +140,16 @@ export function buildIntegrityLevelArgs(
   dir: string,
   level: IntegrityLevel
 ): string[] {
-  return [dir, '/setintegritylevel', `(OI)(CI)${level}`];
+  // 2026-12-15（P0-5）：目标可能是**既有文件**（工作区文件删除/移动链路）。
+  // 文件不接受 `(OI)(CI)`（实测 icacls 返回 0 但标签未变）⇒ 必须用纯级别；
+  // 目录保留 `(OI)(CI)` 继承语义。不存在路径按目录处理（保持既有 argv 兼容）。
+  let isFile = false;
+  try {
+    isFile = existsSync(dir) && statSync(dir).isFile();
+  } catch {
+    // @ignore-catch 探测失败 ⇒ 按目录形态（既有行为）
+  }
+  return [dir, '/setintegritylevel', isFile ? level : `(OI)(CI)${level}`];
 }
 
 /**
@@ -995,8 +1005,25 @@ async function revokeLabel(
   dir: string,
   restoreLevel: IntegrityLevel,
   run: IcaclsRunner,
-  journalPath: string
+  journalPath: string,
+  pathExists: (path: string) => boolean = existsSync
 ): Promise<boolean> {
+  // 2026-12-15（P0-5）：目标在命令执行期间被删除（如清理脚本删文件）⇒ 标签随对象消失，
+  // 无需恢复；同时清掉台账条目与对应 WO 记录（否则每次启动都留着幽灵路径）。
+  if (!pathExists(dir)) {
+    const journal = readIntegrityJournal(journalPath);
+    writeIntegrityJournal(journalPath, {
+      ...journal,
+      entries: journal.entries.filter(
+        (entry) => grantKey(entry.dir) !== grantKey(dir)
+      ),
+      writeOwners: journal.writeOwners.filter(
+        (entry) => grantKey(entry) !== grantKey(dir)
+      ),
+    });
+    logger.info('bash: windows-revoke-target-gone', { dir });
+    return true;
+  }
   const restore = await run(buildIntegrityLevelArgs(dir, restoreLevel));
   const restoreError = restore.ok
     ? undefined
@@ -1074,7 +1101,8 @@ function pruneVanishedGrantEntries(journalPath: string, dirs: string[]): void {
 async function releaseGrants(
   dirs: string[],
   run: IcaclsRunner,
-  journalPath: string
+  journalPath: string,
+  pathExists: (path: string) => boolean = existsSync
 ): Promise<void> {
   for (const dir of dirs) {
     const key = grantKey(dir);
@@ -1084,7 +1112,7 @@ async function releaseGrants(
     if (active.refs > 0) continue;
 
     activeGrants.delete(key);
-    await revokeLabel(dir, active.restoreLevel, run, journalPath);
+    await revokeLabel(dir, active.restoreLevel, run, journalPath, pathExists);
   }
 }
 
@@ -1192,7 +1220,7 @@ export async function beginWindowsBashGrants(
       (failure) =>
         failure.kind === 'control-plane' || failure.kind === 'integrity-low'
     ),
-    release: () => releaseGrants(granted, run, journalPath),
+    release: () => releaseGrants(granted, run, journalPath, pathExists),
   };
 }
 
@@ -1491,7 +1519,13 @@ export async function cleanupStaleWindowsBashGrants(
         to: restoreLevel,
       });
     }
-    const ok = await revokeLabel(entry.dir, restoreLevel, run, journalPath);
+    const ok = await revokeLabel(
+      entry.dir,
+      restoreLevel,
+      run,
+      journalPath,
+      pathExists
+    );
     if (ok) {
       restored.push(entry.dir);
       logger.info('bash: windows-revoke-stale', {

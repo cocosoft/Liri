@@ -58,9 +58,16 @@
  */
 
 import { exec, execFile } from 'node:child_process';
-import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import {
+  dirname,
+  extname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from 'node:path';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
@@ -330,6 +337,189 @@ export function collectWorkspaceWriteTargetDirs(
     }
   }
   return [...out];
+}
+
+/** 2026-12-15：脚本文件后缀（仅用于从**脚本内字面路径**推导工作区写目标） */
+const SCRIPT_LITERAL_SCAN_EXTENSIONS = new Set([
+  '.py',
+  '.pyw',
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.ts',
+  '.ps1',
+  '.bat',
+  '.cmd',
+  '.sh',
+]);
+
+/** 从文本（命令或脚本正文）提取**路径样**候选（引号/空白分隔；URL 与纯开关跳过） */
+function extractPathLikeCandidates(text: string): string[] {
+  const out = new Set<string>();
+  const add = (raw: string): void => {
+    let s = raw.trim().replace(/^['"`]+|['"`]+$/g, '');
+    s = s.replace(/[),;]+$/g, '');
+    if (!s || s.length > 400) return;
+    if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(s)) return; // http(s)/file 等 URL
+    if (!/[\\/]/.test(s)) return;
+    if (/^[\\/]+$/.test(s)) return;
+    // 字面量里的双反斜杠（普通字符串转义）归一为单反斜杠；盘符后保持路径形态
+    s = s.replace(/^([A-Za-z]):[\\/]+/, '$1:\\').replace(/\\{2,}/g, '\\');
+    out.add(s);
+  };
+
+  const quoted = /['"`]([^'"`\r\n]{1,400})['"`]/g;
+  let match: RegExpExecArray | null;
+  while ((match = quoted.exec(text)) !== null) {
+    const inner = match[1] ?? '';
+    if (/[\\/]/.test(inner)) add(inner);
+  }
+  for (const token of text.split(/[\s;|&<>()=,]+/)) {
+    if (/[\\/]/.test(token)) add(token);
+  }
+  return [...out];
+}
+
+/** 从脚本正文提取**文件名样**字面量（用于与同脚本出现的目录字面量拼接成目标文件） */
+function extractFilenameLikeLiterals(text: string): string[] {
+  const out = new Set<string>();
+  const quoted = /['"`]([^'"`\r\n]{1,160})['"`]/g;
+  let match: RegExpExecArray | null;
+  while ((match = quoted.exec(text)) !== null) {
+    const s = (match[1] ?? '').trim();
+    if (!s || /[\\/]/.test(s) || s.includes('..')) continue;
+    if (!/^[^\\/:*?"<>|\r\n]+\.[A-Za-z0-9]{1,12}$/.test(s)) continue;
+    out.add(s);
+  }
+  return [...out];
+}
+
+/**
+ * 2026-12-15（P0-5）：收集工作区内**可写对象**（既有文件 + 既有目录）。
+ *
+ * 为何同时包含文件：Windows 既有文件保留自身 Medium 标签，仅把父目录降为 Low
+ * **不足以**让 Low 进程删除/改写既有文件（实测 `Remove-Item` 仍 Access denied）。
+ * 仅接受 cwd 内路径；工作区外/控制面一律丢弃（仍由 preflight 拒绝）。
+ */
+export function collectWorkspaceWriteTargetPaths(
+  paths: readonly string[],
+  cwd: string
+): string[] {
+  const root = resolve(cwd);
+  const insideRoot = (target: string): boolean => {
+    const rel = relative(root, target);
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  };
+  const addExistingAncestorDir = (target: string): void => {
+    let probe = target;
+    for (let depth = 0; depth < 32 && !existsSync(probe); depth++) {
+      const parent = dirname(probe);
+      if (parent === probe) break;
+      probe = parent;
+    }
+    try {
+      if (existsSync(probe) && statSync(probe).isFile()) probe = dirname(probe);
+      if (!existsSync(probe) || !statSync(probe).isDirectory()) return;
+      if (!insideRoot(probe)) return;
+      out.add(probe);
+    } catch {
+      // @ignore-catch 探测失败 ⇒ 不放宽写授权（fail-closed）
+    }
+  };
+
+  const out = new Set<string>();
+  for (const raw of paths) {
+    if (!raw || raw.startsWith('-')) continue;
+    const abs = resolve(root, raw);
+    if (!insideRoot(abs)) continue;
+    try {
+      if (existsSync(abs) && statSync(abs).isFile()) {
+        out.add(abs);
+        const parent = dirname(abs);
+        if (insideRoot(parent) && existsSync(parent)) out.add(parent);
+        continue;
+      }
+      addExistingAncestorDir(abs);
+    } catch {
+      // @ignore-catch 探测失败 ⇒ 不放宽写授权（fail-closed）
+    }
+  }
+  return [...out];
+}
+
+/**
+ * 2026-12-15（会话 `session_mxof4d8dda8faa1a8f`，P0-5）：**为一次 shell 命令推导工作区写授权对象**。
+ *
+ * 相比只看绝对路径 `std.paths`，这里额外覆盖：
+ * 1. 相对路径（如 `python output\_cleanup_drafts.py`）；
+ * 2. 命令调用的脚本文件（`.py/.js/.ps1…`）内部的**字面路径**（如脚本把产物写到 `output/…`）；
+ * 3. 脚本里「目录字面量 + 文件名字面量」的组合（如 `base = r"…\output"` + `targets = ["a.docx", …]`
+ *    —— 清理脚本的常见形态；只取工作区内**已存在**的文件，不枚举目录）。
+ *
+ * 每个命中对象同时包含**既有文件本身**与其父目录（Low IL 下文件自身标签不会随父目录生效）。
+ * 安全边界与 `collectWorkspaceWriteTargetPaths` 一致：只接受 `cwd` 内路径；控制面/工作区外丢弃；
+ * 脚本读取失败/超限（>512KB）时静默跳过（不放宽）。
+ */
+export function collectWorkspaceWriteTargetsForCommand(
+  command: string,
+  paths: readonly string[],
+  cwd: string
+): string[] {
+  const root = resolve(cwd);
+  const insideRoot = (target: string): boolean => {
+    const rel = relative(root, target);
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  };
+
+  const candidates = new Set<string>([
+    ...paths,
+    ...extractPathLikeCandidates(command),
+  ]);
+  const scriptCandidates = new Set<string>();
+  for (const raw of [...candidates]) {
+    if (!raw || raw.startsWith('-')) continue;
+    const abs = resolve(root, raw);
+    if (!insideRoot(abs)) continue;
+    try {
+      if (!existsSync(abs) || !statSync(abs).isFile()) continue;
+      if (!SCRIPT_LITERAL_SCAN_EXTENSIONS.has(extname(abs).toLowerCase()))
+        continue;
+      if (statSync(abs).size > 512 * 1024) continue;
+      const source = readFileSync(abs, 'utf8');
+      const dirCandidates: string[] = [];
+      for (const p of extractPathLikeCandidates(source)) {
+        scriptCandidates.add(p);
+        const pAbs = resolve(root, p);
+        if (!insideRoot(pAbs)) continue;
+        try {
+          if (existsSync(pAbs) && statSync(pAbs).isDirectory())
+            dirCandidates.push(pAbs);
+        } catch {
+          // @ignore-catch 探测失败 ⇒ 不追加
+        }
+      }
+      const filenames = extractFilenameLikeLiterals(source);
+      for (const dir of dirCandidates) {
+        for (const name of filenames) {
+          const candidate = resolve(dir, name);
+          if (!insideRoot(candidate)) continue;
+          try {
+            if (existsSync(candidate) && statSync(candidate).isFile()) {
+              scriptCandidates.add(candidate);
+            }
+          } catch {
+            // @ignore-catch 探测失败 ⇒ 不追加
+          }
+        }
+      }
+    } catch {
+      // @ignore-catch 脚本不可读/探测失败 ⇒ 不追加写授权（fail-closed）
+    }
+  }
+  return collectWorkspaceWriteTargetPaths(
+    [...candidates, ...scriptCandidates],
+    root
+  );
 }
 
 /** 门控判定结果（`refuse` 时 `message` 必填，供用户可操作地排障） */

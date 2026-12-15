@@ -213,3 +213,329 @@ export function isReadOnlyFormatExpression(statement: string): boolean {
 
   return !hasUnquotedChar(trimmed, '><|&');
 }
+
+/**
+ * 2026-12-15（会话 `session_mxof4d8dda8faa1a8f`）：屏蔽引号内的**字面量文本**，
+ * 供 PowerShell 安全门的方法/静态调用正则扫描使用。
+ *
+ * 动机：`powershell python -c "…open(p,'w').write('x')…"` 的 `.write(` 位于双引号里的
+ * Python 代码，却被 `findDisallowedMethodCall` 当成 PowerShell 方法调用而误拒。
+ *
+ * 边界（保守，不降低安全面）：
+ * - 单引号字符串（PowerShell 不展开）整段替换为空格；`''` 视为转义的单引号。
+ * - 双引号字符串：若内部**不含** `$(`，整段替换为空格（纯数据）；
+ *   若含 `$(`（可执行子表达式），整段保留原文继续参与扫描（宁可更严，不放过真实调用）。
+ * - 反引号转义（双引号内）按两字符跳过。
+ */
+export function maskPowerShellQuotedLiterals(command: string): string {
+  let out = '';
+  let i = 0;
+  while (i < command.length) {
+    const ch = command[i]!;
+    if (ch === "'") {
+      let j = i + 1;
+      while (j < command.length) {
+        if (command[j] === "'") {
+          if (command[j + 1] === "'") {
+            j += 2;
+            continue;
+          }
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      out += ' '.repeat(j - i);
+      i = j;
+      continue;
+    }
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < command.length) {
+        if (command[j] === '`' && j + 1 < command.length) {
+          j += 2;
+          continue;
+        }
+        if (command[j] === '"') {
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      const raw = command.slice(i, j);
+      out += raw.includes('$(') ? raw : ' '.repeat(j - i);
+      i = j;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+function skipPowerShellWhitespace(text: string, index: number): number {
+  let i = index;
+  while (i < text.length && /\s/.test(text[i]!)) i += 1;
+  return i;
+}
+
+/** 找与 `openIndex` 处 `{`/`[` 配对的闭括号（引号感知；未配对 −1） */
+function findMatchingPowerShellDelimiter(
+  text: string,
+  openIndex: number,
+  open: '{' | '[',
+  close: '}' | ']'
+): number {
+  let depth = 0;
+  let quote: '"' | "'" | null = null;
+  for (let i = openIndex; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (quote === "'") {
+      if (ch === "'") {
+        if (text[i + 1] === "'") {
+          i += 1;
+        } else {
+          quote = null;
+        }
+      }
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '`' && i + 1 < text.length) {
+        i += 1;
+        continue;
+      }
+      if (ch === '"') quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (ch === open) depth += 1;
+    else if (ch === close) {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function consumePowerShellBraceBlock(
+  text: string,
+  start: number
+): { body: string; next: number } | null {
+  const i = skipPowerShellWhitespace(text, start);
+  if (text[i] !== '{') return null;
+  const end = findMatchingPowerShellDelimiter(text, i, '{', '}');
+  if (end < 0) return null;
+  return { body: text.slice(i + 1, end), next: end + 1 };
+}
+
+/**
+ * 解析一条以 `try` 开头的顶层语句为 try/catch/finally 各块正文（未校验内部语句）。
+ * 语法不完整 / 无 catch|finally / 尾部有多余内容 ⇒ `null`（调用方按 fail-closed 处理）。
+ */
+function parsePowerShellTryCatchBodies(statement: string): string[] | null {
+  const trimmed = statement.trim();
+  const head = /^try\b/i.exec(trimmed);
+  if (!head) return null;
+  const rest = trimmed.slice(head[0].length);
+  const first = consumePowerShellBraceBlock(rest, 0);
+  if (!first) return null;
+  const bodies = [first.body];
+  let idx = first.next;
+  let sawHandler = false;
+  for (;;) {
+    idx = skipPowerShellWhitespace(rest, idx);
+    if (idx >= rest.length) break;
+    const tail = rest.slice(idx);
+    const catchMatch = /^catch\b/i.exec(tail);
+    if (catchMatch) {
+      sawHandler = true;
+      idx += catchMatch[0].length;
+      // 可选异常类型限定符（catch 后接 [System.Exception] 等类型）
+      for (;;) {
+        idx = skipPowerShellWhitespace(rest, idx);
+        if (rest[idx] !== '[') break;
+        const end = findMatchingPowerShellDelimiter(rest, idx, '[', ']');
+        if (end < 0) return null;
+        idx = end + 1;
+      }
+      const block = consumePowerShellBraceBlock(rest, idx);
+      if (!block) return null;
+      bodies.push(block.body);
+      idx = block.next;
+      continue;
+    }
+    const finallyMatch = /^finally\b/i.exec(tail);
+    if (finallyMatch) {
+      sawHandler = true;
+      idx += finallyMatch[0].length;
+      const block = consumePowerShellBraceBlock(rest, idx);
+      if (!block) return null;
+      bodies.push(block.body);
+      idx = skipPowerShellWhitespace(rest, block.next);
+      if (idx < rest.length) return null;
+      break;
+    }
+    return null;
+  }
+  return sawHandler ? bodies : null;
+}
+
+/** 找 `$(` 的配对 `)`（嵌套括号与引号感知；未配对 −1） */
+function findMatchingPowerShellParen(text: string, openIndex: number): number {
+  let depth = 0;
+  let quote: '"' | "'" | null = null;
+  for (let i = openIndex; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '`' && i + 1 < text.length) {
+        i += 1;
+        continue;
+      }
+      if (ch === '"') quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '(') depth += 1;
+    else if (ch === ')') {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/** `$()` 子表达式只允许变量/属性链（如 `$_.Exception.Message`）；其余一律视为不可证明安全 */
+function hasUnsupportedPowerShellSubexpression(text: string): boolean {
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (quote === "'") {
+      if (ch === "'") {
+        if (text[i + 1] === "'") i += 1;
+        else quote = null;
+      }
+      continue;
+    }
+    if (ch === '`' && quote === '"' && i + 1 < text.length) {
+      i += 1;
+      continue;
+    }
+    if (quote === null && (ch === '"' || ch === "'")) {
+      quote = ch;
+      continue;
+    }
+    if (quote === '"' && ch === '"') {
+      quote = null;
+      continue;
+    }
+    if (ch === '$' && text[i + 1] === '(') {
+      const end = findMatchingPowerShellParen(text, i + 1);
+      if (end < 0) return true;
+      const inner = text.slice(i + 2, end).trim();
+      if (!/^\$[A-Za-z_][\w:]*(\.[A-Za-z_]\w*)*$/.test(inner)) return true;
+      i = end;
+    }
+  }
+  return false;
+}
+
+/**
+ * 按顶层 `;`/换行切分（感知引号与 `{}` 嵌套）；try/catch/finally 整块保持为一条。
+ * 引号/花括号未闭合 ⇒ `null`（调用方回退原解析，保持既有 fail-closed 行为）。
+ */
+function splitPowerShellTopLevelStatements(command: string): string[] | null {
+  const statements: string[] = [];
+  let current = '';
+  let quote: '"' | "'" | null = null;
+  let braceDepth = 0;
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]!;
+    if (quote === "'") {
+      current += ch;
+      if (ch === "'") {
+        if (command[i + 1] === "'") {
+          current += command[i + 1];
+          i += 1;
+        } else {
+          quote = null;
+        }
+      }
+      continue;
+    }
+    if (quote === '"') {
+      current += ch;
+      if (ch === '`' && i + 1 < command.length) {
+        current += command[i + 1];
+        i += 1;
+        continue;
+      }
+      if (ch === '"') quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === '{') braceDepth += 1;
+    else if (ch === '}') {
+      if (braceDepth === 0) return null;
+      braceDepth -= 1;
+    }
+    if ((ch === ';' || ch === '\n' || ch === '\r') && braceDepth === 0) {
+      statements.push(current);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  if (quote !== null || braceDepth !== 0) return null;
+  statements.push(current);
+  return statements.map((s) => s.trim()).filter((s) => s.length > 0);
+}
+
+/**
+ * 展开顶层 try/catch/finally 块为可逐条校验的语句序列。
+ *
+ * - 仅处理 `try` 块：内层语句递归展开后交由既有动词白名单逐条校验；
+ *   其它控制流（`foreach`/`if`/…）保持原样，继续由控制流分支拒绝。
+ * - 不支持的形态（语法不完整 / `$()` 子表达式不是变量或属性链 / 嵌套过深）⇒ `null`
+ *   （调用方回退原语句解析，仍按控制流「try」拒绝，fail-closed）。
+ * - 对**不含** `try` 的脚本，逐字返回顶层语句序列（与 `splitPowerShellStatements` 同口径，
+ *   仅对 `{…}` 内的 `;` 不再误拆）。
+ */
+export function expandPowerShellTryBlocks(
+  command: string,
+  depth = 0
+): string[] | null {
+  if (depth > 8) return null;
+  const top = splitPowerShellTopLevelStatements(command);
+  if (!top) return null;
+  const out: string[] = [];
+  for (const statement of top) {
+    if (!/^try\b/i.test(statement)) {
+      out.push(statement);
+      continue;
+    }
+    const bodies = parsePowerShellTryCatchBodies(statement);
+    if (!bodies) return null;
+    for (const body of bodies) {
+      if (hasUnsupportedPowerShellSubexpression(body)) return null;
+      const inner = expandPowerShellTryBlocks(body, depth + 1);
+      if (!inner) return null;
+      out.push(...inner);
+    }
+  }
+  return out;
+}

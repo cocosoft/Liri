@@ -113,7 +113,7 @@ import { composeShellOutputWithIntegrity } from '../outputIntegrity';
 // G1-A（2026-09-26）：bash 执行的唯一收敛入口 —— 配置显式开启时在 Landlock 域内执行
 // （G1-C 的顾问性提示已随之收敛到该入口的"普通路径"分支内）
 import {
-  collectWorkspaceWriteTargetDirs,
+  collectWorkspaceWriteTargetsForCommand,
   execBashCommand,
 } from './bashLandlockExec';
 import {
@@ -726,8 +726,10 @@ export class BashTool extends BaseTool {
         approvalSkipped: sandboxCoversAsk,
         onProgress,
         // 2026-12-07：由 `execute`（`std` 在作用域内）预先推导，避免下层重新解析命令
+        // 2026-12-15（P0-5）：补相对路径与脚本内字面路径（工作区子目录既有标签不随父目录继承）
         writeTargetDirs: sandboxRequired
-          ? collectWorkspaceWriteTargetDirs(
+          ? collectWorkspaceWriteTargetsForCommand(
+              command,
               std.paths,
               expandEnvVarsInPath(cwd ?? context?.options?.cwd ?? process.cwd())
             )

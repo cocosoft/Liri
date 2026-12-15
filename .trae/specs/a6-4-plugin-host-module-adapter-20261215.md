@@ -1,6 +1,6 @@
 # A6-4 PluginHost 内置模块适配器与 bundled 条目收敛 — 分批评审方案
 
-> **状态**：✅ **A6-4-0 盘点与评审方案完成（2026-12-15）**；✅ **A6-4-1 适配器契约 + 70 模块投影已实施（2026-12-15，未切调度权）**；✅ **A6-4-2 bundled 8 条目分类与元数据收敛已实施（2026-12-15，未删除旧包装类）**；✅ **A6-4-3 影子登记与观察已实施（2026-12-15，默认关闭、零副作用）**；✅ **A6-4-4 前置失败隔离语义已确认：保持现网隔离（onReady/onDestroy 失败均不阻断，2026-12-15）**；✅ **A6-4-4 batch1–batch8 已实施（2026-12-15：60 模块生命周期执行权移交 PluginHost，含 mail/calendar 钩子、on-demand 外围、CRITICAL 各层、deferred 边界模块与 cost/mcp/media 遗留生命周期迁移；调度顺序/状态/启停仍由 ModuleInitializer 承担）**；✅ **A6-4-5 旧入口清理已实施（2026-12-15：bundled 8 条目与包装类已摘除/删除，台账与文档同步；`bundled` 端口保留空实现）**；仅剩 security 域 6 与会话核心 4 不切换。
+> **状态**：✅ **A6-4-0 ~ A6-4-5 已实施（2026-12-15）**：✅ A6-4-0 盘点/方案；✅ A6-4-1 适配器契约 + 70 模块投影；✅ A6-4-2 bundled 8 条目分类与元数据收敛；✅ A6-4-3 影子登记与观察；✅ A6-4-4 失败隔离语义确认 + batch1–batch8（60/70 模块生命周期执行权移交 PluginHost；剩余 security 6 + 会话核心 4 不切换）；✅ A6-4-5 旧入口清理（bundled 8 条目与包装类删除、台账同步；`bundled` 端口保留空实现）；✅ **A6-4 收尾验收完成（2026-12-15，当前约束口径，见 §4.7）**。
 > **前置**：ADR-001（方案 1：模块成为第一方插件的内部呈现，`a0-base-hardening-audit-20261214.md` §5）；A4-0–A4-4 已完成（统一生命周期描述符 + 定义层调度声明）；A6-1（能力声明 + media 试点）与 A6-2（auto-reply 包化 + 已包化三域收尾）已完成。
 > **上游方案**：`base-hardening-and-pluginization-20261214.md` §3 A6；`a6-1-module-migration-20261215.md` §4.4（A6-4 作为 ADR-001 终态）。
 > **门禁约束**：CD01–CD07（删除走六步核查、关键模块不以静态零引用为删除依据）、CS01（单一事实源）、CS05（根因优先）；每阶段独立提交、保留回滚路径；不改 `security`/`permission`/`sandbox` 与会话核心。
@@ -201,6 +201,13 @@
   - 文档：`app/docs/开发指南/module-to-plugin-migration.md` 与 `app/docs/插件系统/review-process.md` 改为当前 `BuiltinModulePluginAdapter` + PluginHost/SDK 口径；
   - 保留边界：`packages/plugins` 的 `bundled` 端口类型与 `PluginHostPorts` 仍保留（app 侧注入空 `scan: () => []`），避免无关跨包 API 变更；后续如需收回端口单独立项。
 
+### 4.7 A6-4 收尾验收记录（2026-12-15）
+
+- **切换清单核验**：70 个模块中 60 个纳入 `BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES`（batch1 7 / batch2 5 / batch3 2 / batch4 14 / batch5 13 / batch6 9 / batch7 6 / batch8 4），无重复、无缺失定义；剩余 10 个为 security 6（`security`/`oauth`/`permission`/`featureflags`/`credentials`/`sandbox`）与 session 核心 4（`session`/`chat`/`bridge`/`remote`），按红线不切换；
+- **全量测试**：`bun run test:guarded` → **16537 pass / 42 skip / 1 fail**；唯一失败为预存 `tests/packaging/packageManifests.test.ts`（`app/package.json` 0.3.0 与仓库内共享清单 0.2.0 不一致，与 A6-4 无关）；本次验收同步修复 `tests/core/DIContainerIntegration.test.ts` 的测试隔离（stub `deferredLoader.schedule`，避免 bootstrap 后台延迟加载 media 污染全局工具/元数据登记）；
+- **门禁与读数**：`typecheck`、`lint:arch`、`lint:package-independence`、`lint:architecture-boundaries`、`lint:startup-graph`（116 / 基线 129，未增长）、`lint:state-ratchet`、`lint:doc-code`、`check:circular`、`contract:golden`（六读数未退化）通过；既有 A6-4-3 影子观察 70/70 对拍一致；
+- **诚实边界**：本轮移交的是 **60 个模块的生命周期执行权（activate/destroy）**；模块调度顺序、状态机、启停过滤与 session 后置钩子仍由 `ModuleInitializer`/`ModuleRegistry` 承担（完整调度权移交不在当前验收范围）；剩余 10 个红线模块与 A6-4-5 保留的 `bundled` 空端口留待专项评审。
+
 ---
 
 ## 5. 验收与回滚（汇总）
@@ -240,3 +247,4 @@
 | 2026-12-15 | 实施 A6-4-4 batch6：`builtinModulePluginHostSwitch.ts` 增 `batch6`（9 个 CRITICAL 业务/插件/渠道/文档无钩子模块，累计 50 个）；更新测试批次清单/排除列表（安全/会话/cost/media/mcp 等）；`typecheck`/`lint:arch`/`lint:state-ratchet`/`lint:startup-graph`/`lint:doc-code`/`check:circular` 与 29 例定向测试通过 |
 | 2026-12-15 | 实施 A6-4-4 batch7：`builtinModulePluginHostSwitch.ts` 增 `batch7`（`agent/ink/ui/memory/runtime/tasks`，累计 56 个）；测试新增 batch7 清单/调度/无钩子与剩余 14 项排除校验；`typecheck`/`lint:arch`/`lint:state-ratchet`/`lint:startup-graph`/`lint:doc-code`/`check:circular` 与 30 例定向测试通过 |
 | 2026-12-15 | 实施 A6-4-4 batch8（遗留生命周期迁移）：cost initialize→onReady、mcp initialize/destroy→onReady/onDestroy、media 定义钩子化 + MediaModule 单例 helper（main.ts 改经 `moduleInitializer.lazyInitializeModule('media')` 触发）、enterprise 纳入；累计 60 个模块；更新描述符/适配器/切换测试与文档；剩余 security 6 + 会话核心 4 不切换 |
+| 2026-12-15 | A6-4 收尾验收：核验 60/70 切换清单与剩余 10 红线；全量 `test:guarded` 16537 pass / 42 skip / 1 fail（仅预存打包清单版本不一致）；`contract:golden` 六读数不退化、启动面 116/129；修复 `DIContainerIntegration.test.ts` deferredLoader 测试隔离（media 延迟初始化不再跨文件污染全局工具/元数据）；验收记录写入 §4.7 |

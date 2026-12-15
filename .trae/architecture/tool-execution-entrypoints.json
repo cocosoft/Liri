@@ -3,12 +3,6 @@
   "scanRoots": ["src", "../packages/tool/src", "../packages/agent/src", "../packages/tool-task/src", "../packages/tool-agent/src", "../packages/office/src", "../packages/plugins/src", "../packages/mcp/src"],
   "entries": [
     {
-      "file": "src/plugins/bundled/MediaPlugin.ts",
-      "status": "unreachable",
-      "occurrences": 2,
-      "note": "F8 取证：generateImage / analyzeImage 无生产调用方（未接线插件兼容接口）；接线前必须补 authorizeToolCall。"
-    },
-    {
       "file": "src/commands/builtin/config/Config.ts",
       "status": "caller-authorized",
       "authorizedBy": "用户 CLI 命令入口（/config）；非模型工具面",

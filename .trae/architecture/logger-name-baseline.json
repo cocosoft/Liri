@@ -347,9 +347,6 @@
     "permissionsLoader": [
       "packages/infra/src/permission/permissionsLoader.ts"
     ],
-    "plugify": [
-      "app/src/scripts/plugify.ts"
-    ],
     "pluginHandler": [
       "app/src/cli/handlers/pluginHandler.ts"
     ],

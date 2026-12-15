@@ -1,6 +1,6 @@
 # A6-4 PluginHost 内置模块适配器与 bundled 条目收敛 — 分批评审方案
 
-> **状态**：✅ **A6-4-0 盘点与评审方案完成（2026-12-15）**；✅ **A6-4-1 适配器契约 + 70 模块投影已实施（2026-12-15，未切调度权）**；✅ **A6-4-2 bundled 8 条目分类与元数据收敛已实施（2026-12-15，未删除旧包装类）**；✅ **A6-4-3 影子登记与观察已实施（2026-12-15，默认关闭、零副作用）**；✅ **A6-4-4 前置失败隔离语义已确认：保持现网隔离（onReady/onDestroy 失败均不阻断，2026-12-15）**；✅ **A6-4-4 batch1 首次切换已实施（2026-12-15，生命周期执行权移交 PluginHost，调度顺序/状态/启停仍由 ModuleInitializer 承担）**；A6-4-4 后续批次 ~ A6-4-5 待推进。
+> **状态**：✅ **A6-4-0 盘点与评审方案完成（2026-12-15）**；✅ **A6-4-1 适配器契约 + 70 模块投影已实施（2026-12-15，未切调度权）**；✅ **A6-4-2 bundled 8 条目分类与元数据收敛已实施（2026-12-15，未删除旧包装类）**；✅ **A6-4-3 影子登记与观察已实施（2026-12-15，默认关闭、零副作用）**；✅ **A6-4-4 前置失败隔离语义已确认：保持现网隔离（onReady/onDestroy 失败均不阻断，2026-12-15）**；✅ **A6-4-4 batch1 首次切换已实施（2026-12-15，生命周期执行权移交 PluginHost，调度顺序/状态/启停仍由 ModuleInitializer 承担）**；✅ **A6-4-5 旧入口清理已实施（2026-12-15：bundled 8 条目与包装类已摘除/删除，台账与文档同步；`bundled` 端口保留空实现）**；A6-4-4 后续批次待推进。
 > **前置**：ADR-001（方案 1：模块成为第一方插件的内部呈现，`a0-base-hardening-audit-20261214.md` §5）；A4-0–A4-4 已完成（统一生命周期描述符 + 定义层调度声明）；A6-1（能力声明 + media 试点）与 A6-2（auto-reply 包化 + 已包化三域收尾）已完成。
 > **上游方案**：`base-hardening-and-pluginization-20261214.md` §3 A6；`a6-1-module-migration-20261215.md` §4.4（A6-4 作为 ADR-001 终态）。
 > **门禁约束**：CD01–CD07（删除走六步核查、关键模块不以静态零引用为删除依据）、CS01（单一事实源）、CS05（根因优先）；每阶段独立提交、保留回滚路径；不改 `security`/`permission`/`sandbox` 与会话核心。
@@ -147,10 +147,23 @@
 - 仅切换 D5 的低风险批次先行；每批要求 70 模块顺序/分层对拍、启停回归（禁用单域剩余可启动）、`contract:golden` 不退化；
 - `security`/`permission`/`sandbox` 不切换；会话核心不切换。
 
-### 4.6 A6-4-5 摘旧入口与删除（后续，独立提交；先 CD01–CD07 取证）
+### 4.6 A6-4-5 摘旧入口与删除（✅ 已实施，2026-12-15，分两步独立提交）
 
-- 若进入旧入口/旧实现清理，必须先摘入口 → 观察 → 再删实现；独立提交并记录回滚点；
-- `BundledPluginManager` 的 8 条硬编码与 `bundled/*.ts` 的删除必须先处理其基线/证据台账引用（`error-handling-baseline.json`、`fix-evidence-registry.json`、`tool-execution-entrypoints.json`、`defaultLocaleTimezone.test.ts` 等），并提供运行时可证无消费者证据。
+- **CD01–CD07 六步核查证据（2026-12-15）**：
+  - **CD01 静态/动态/配置**：全仓（排除 node_modules）检索 8 个包装类与 `create*Plugin`：仅命中 `app/src/plugins/bundled/**`、`bundled/index.ts` 转出、文档/历史 specs、`defaultLocaleTimezone.test.ts` 与架构基准/证据台账；无生产 import、无动态 `import()`/字符串拼接加载、无配置注册（catalog 仅元数据字符串）。
+  - **CD02 构建/插件/发现入口**：`BundledPluginManager` 唯一运行时实例化点在 `app/src/plugins/index.ts`（A6-4-5a 已摘除）；`PluginHost.initialize()` 的 `bundled.scan()` 只用于 `PluginRegistry` 回退元数据（`path: entryPoint` 字符串，不加载类），`getPlugin` 无内置 id 生产调用；构建变体/目录扫描/第三方插件加载器均不引用这些类；`plugify.ts` 仅是旧包装器开发脚手架（无运行时消费者，已随清理删除）。
+  - **CD03 DI/反射/外部协议**：无 DI 容器注册、无装饰器/约定式发现、无 HTTP/IPC/ACP/webhook 入口引用。
+  - **CD04 测试/变体/模式**：测试仅 `defaultLocaleTimezone.test.ts` 读取 `SettingsPlugin.ts` 作为语言决策点（已移除该站点）、`bundledPluginCatalog.test.ts` 单测已验证并在删实现时移除；`PluginSystem` 在各运行模式只经 loader/注册表消费，不依赖 bundled 回退元数据；无构建变体开关。
+  - **CD05 先摘入口 → 观察 → 再删实现**：① `2fd36e8e8`（A6-4-5a）移除 `app/src/plugins/index.ts` 的 `BundledPluginManager` 注入与 `export * from './bundled'`，`bundled.scan` 返回 `[]`；② 本地观察：`typecheck`、`lint:arch`、`lint:startup-graph`、`lint:doc-code`、`tests/plugins + tests/modules` 通过，生产代码检索仅剩 `bundled/**` 自身与旧 `plugify.ts`；③ 随后独立提交删除实现（A6-4-5b）。
+  - **CD06 独立提交 + 回滚**：入口摘除与实现删除分开提交；删除前清单：`app/src/plugins/bundled/{BundledPluginManager,bundledPluginCatalog,BuddyPlugin,CanvasToolPlugin,HelpPlugin,MediaPlugin,MonitoringPlugin,SettingsPlugin,StatusPlugin,WelcomePlugin,index}.ts`、`app/tests/plugins/bundledPluginCatalog.test.ts`、`app/src/scripts/plugify.ts`；可 `git revert` A6-4-5a/A6-4-5b 恢复。
+  - **CD07 关键域**：本清理不涉及 security/permission/sandbox/会话恢复/通道工具注册表核心；8 个包装类无仓库内运行时消费者证据如上。
+- **同步处理的台账/文档/脚手架**：
+  - `.trae/architecture/error-handling-baseline.json`：移除 `SettingsPlugin.ts` 条目（静默 catch 基线合计同步下调 2）；
+  - `.trae/architecture/tool-execution-entrypoints.json`：移除 `MediaPlugin.ts`（unreachable）条目；
+  - `.trae/architecture/archive/evidence-detail.jsonl` + `fix-evidence-log.jsonl`：从 `HARDCODE-QH2-LOCALE-TZ` 证据清单移除 `SettingsPlugin.ts`（8 → 7），运行 `gen-evidence-views.ts` 重生 `fix-evidence-registry.json` / `修复证据登记.md`；
+  - `.trae/architecture/logger-name-baseline.json` + `app/package.json`：随旧脚手架 `plugify.ts` 删除同步清理；`scripts/modules-to-layers.json` scripts 描述同步为 6 个；
+  - 文档：`app/docs/开发指南/module-to-plugin-migration.md` 与 `app/docs/插件系统/review-process.md` 改为当前 `BuiltinModulePluginAdapter` + PluginHost/SDK 口径；
+  - 保留边界：`packages/plugins` 的 `bundled` 端口类型与 `PluginHostPorts` 仍保留（app 侧注入空 `scan: () => []`），避免无关跨包 API 变更；后续如需收回端口单独立项。
 
 ---
 
@@ -183,3 +196,4 @@
 | 2026-12-15 | 实施 A6-4-3：`PluginHost` 增影子登记方法（只存克隆副本、不进 PluginRegistry/不执行钩子/不初始化内核服务）；`BuiltinModulePluginAdapter` 增 `cloneBuiltinModuleDescriptor`；`builtinModulePlugins` 增 `createBuiltinModuleDescriptors` 并经模块桶导出；新增 `app/src/entrypoints/builtinModuleShadowFlag.ts`（`BUILTIN_MODULE_SHADOW` 默认 off）与 `builtinModuleShadowObservation.ts`（70 模块与真实 ModuleRegistry + disabled 对拍，报告/日志，默认关零副作用），`init.ts` 仅在显式 observe 时动态加载；新增 `app/tests/plugins/builtinModuleShadow.test.ts`（7 例）；`typecheck` / `lint:arch` / `lint:package-independence` / `lint:architecture-boundaries` / `lint:startup-graph` / `lint:state-ratchet` / `lint:doc-code` / `contract:golden` 通过 |
 | 2026-12-15 | 确认 A6-4-4 前置失败隔离语义（用户确认）：`onReady`/`onDestroy` 均保持现网隔离（adapter 内 catch + warning，不阻断启动/销毁；`onDestroy` 仍继续释放 disposer 与注销清理）；不改 `PluginHost` 第三方插件 fail-fast 语义；不改写模块内部状态；`onDispose` 沿用 LIFO 先于 destroy |
 | 2026-12-15 | 实施 A6-4-4 batch1 首次切换：新增 `builtinModulePluginHostSwitch.ts`（7 模块清单）与 `builtinModuleLifecyclePort.ts`（端口契约/注入）；`ModuleRegistry` 对已切换模块经端口执行生命周期（未注入端口回退旧入口）；新增 `app/src/plugins/builtinModuleLifecyclePort.ts` 由 `init.ts` 装配（默认启用，`BUILTIN_MODULE_PLUGIN_HOST_SWITCH=off/false` 可回退）；`BuiltinModulePluginAdapter` 落地 onReady/onDestroy 隔离 catch；新增/扩展测试 9 例；`typecheck` / `lint:arch` / `lint:package-independence` / `lint:architecture-boundaries` / `lint:startup-graph` / `lint:state-ratchet` / `lint:doc-code` / `contract:golden` 通过 |
+| 2026-12-15 | 实施 A6-4-5 旧入口清理（CD01–CD07）：**A6-4-5a** `app/src/plugins/index.ts` 摘除 `BundledPluginManager` 注入与 `export * from './bundled'`，`bundled` 端口返回空（`2fd36e8e8`）；本地观察通过后 **A6-4-5b** 删除 `app/src/plugins/bundled/**`（8 包装类 + manager + catalog + barrel）、`bundledPluginCatalog.test.ts` 与旧脚手架 `app/src/scripts/plugify.ts`，同步清理 `defaultLocaleTimezone.test.ts`、`error-handling-baseline.json`、`tool-execution-entrypoints.json`、`fix-evidence-log.jsonl`/archive/registry/文档、`logger-name-baseline.json`、`package.json`、`modules-to-layers.json` 及迁移/评审指南；保留 `bundled` 端口空实现；定向测试与全量门禁通过（`lint:*`、`typecheck`、`contract:golden`、`check:circular` 等） |

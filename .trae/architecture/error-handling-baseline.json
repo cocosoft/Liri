@@ -9,12 +9,12 @@
     "（跳过 tests/__tests__/dist/vendor/third_party 与 *.test/*.spec/*.d.ts）"
   ],
   "totals": {
-    "catchTotal": 6859,
+    "catchTotal": 6857,
     "reported": 4124,
     "rethrow": 239,
     "structured": 292,
     "ignoreCatch": 397,
-    "silent": 1807
+    "silent": 1805
   },
   "note": "files 只登记 silent>0 的文件（值为静默 catch 数）；未出现的文件即 0。棘轮判据只看 silent。",
   "files": {
@@ -228,7 +228,6 @@
     "app/src/modules/doc/DocModule.ts": 2,
     "app/src/modules/mail/MailModule.ts": 1,
     "app/src/modules/ModuleRegistry.ts": 1,
-    "app/src/plugins/bundled/SettingsPlugin.ts": 2,
     "app/src/pyapp.ts": 1,
     "app/src/runtime/api/CoreAPIImpl.ts": 1,
     "app/src/runtime/api/domainSnapshotOps.ts": 1,

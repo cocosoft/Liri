@@ -77,10 +77,6 @@ describe('Q-H2：默认语言 / 时区口径归一（zh-CN / Asia/Shanghai）', 
         rel: 'hooks/useVoice.ts',
         decision: /language: DEFAULT_LOCALE/,
       },
-      {
-        rel: 'plugins/bundled/SettingsPlugin.ts',
-        decision: /language: DEFAULT_LOCALE/,
-      },
     ];
     for (const { rel, decision } of sites) {
       const code = read(rel);

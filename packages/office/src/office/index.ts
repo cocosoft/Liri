@@ -19,6 +19,7 @@ export * from './calendar/AIScheduleIndex';
 export * from './calendar/CalendarMerger';
 export * from './calendar/ScheduleHook';
 export * from './calendar/types';
+export * from './calendar/api/calendarApiService';
 
 export * from './mail/tools/MailSendTool';
 export * from './mail/channel/MailChannelHandler';

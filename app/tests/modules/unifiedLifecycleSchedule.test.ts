@@ -104,8 +104,6 @@ describe('A4-3 统一生命周期调度查询', () => {
       'voice',
     ]);
     expect(batch2).toContain('session');
-
-    expect(isUnifiedScheduled('core')).toBe(false);
     expect(() => assertUnifiedScheduleConsistency()).not.toThrow();
   });
 
@@ -156,25 +154,32 @@ describe('A4-3 统一生命周期调度查询', () => {
         .filter((id) => getModuleLoadMode(id) === DynamicLoadMode.BATCH)
         .sort()
     ).toEqual(['oauth', 'permission']);
-    // 合并清单：7 + 30 + 6 + 6 = 49 且无重复
-    expect(UNIFIED_SCHEDULE_MODULES.length).toBe(49);
-    expect(new Set(UNIFIED_SCHEDULE_MODULES).size).toBe(49);
   });
 
-  it('描述符携带 schedule：仅已切换批次写入，值与旧表投影一致', () => {
+  it('批次 5 清单：剩余 21 个 CRITICAL 核心模块，累计覆盖全部 70 个', () => {
+    const batch5 = [...UNIFIED_SCHEDULE_BATCHES['batch5']!];
+    expect(batch5.length).toBe(21);
+    for (const id of batch5) {
+      expect(isUnifiedScheduled(id)).toBe(true);
+      expect(MODULE_INITIALIZATION_ORDER).toContain(id);
+      expect(getModulePriority(id)).toBe(ModuleLoadPriority.CRITICAL);
+    }
+    // 7 + 30 + 6 + 6 + 21 = 70，与定义表全量对齐且无重复
+    expect(UNIFIED_SCHEDULE_MODULES.length).toBe(70);
+    expect(new Set(UNIFIED_SCHEDULE_MODULES).size).toBe(70);
+    const definedIds = Object.keys(MODULE_DEFINITIONS);
+    expect([...UNIFIED_SCHEDULE_MODULES].sort()).toEqual(definedIds.sort());
+    expect(definedIds.every((id) => isUnifiedScheduled(id))).toBe(true);
+    expect(() => assertUnifiedScheduleConsistency()).not.toThrow();
+  });
+
+  it('描述符携带 schedule：全部 70 个模块均已写入，值与旧表投影一致', () => {
     for (const id of UNIFIED_SCHEDULE_MODULES) {
       const descriptor = fromModuleDefinition(MODULE_DEFINITIONS[id]!);
       expect(descriptor.schedule).toEqual(projectModuleSchedule(id));
       // 拷贝而非共享引用
       expect(descriptor.schedule).not.toBe(projectModuleSchedule(id));
     }
-    // 未切换（批次 5 的 core / infrastructure）保持 undefined
-    expect(
-      fromModuleDefinition(MODULE_DEFINITIONS['core']!).schedule
-    ).toBeUndefined();
-    expect(
-      fromModuleDefinition(MODULE_DEFINITIONS['infrastructure']!).schedule
-    ).toBeUndefined();
   });
 
   it('全量 70 模块对拍：统一查询与旧函数逐项深等', () => {
@@ -213,9 +218,9 @@ describe('A4-3 统一生命周期调度查询', () => {
       /缺少描述符 schedule/
     );
 
-    // 清单外回退旧表投影
-    expect(resolveEffectiveSchedule('core', undefined)).toEqual(
-      projectModuleSchedule('core')
+    // 过渡期旧表投影单点仍可独立查询（A4-4 删旧表前保持可用）
+    expect(projectModuleSchedule('core').priority).toBe(
+      ModuleLoadPriority.CRITICAL
     );
 
     expect(() => assertUnifiedScheduleConsistency(['docs', 'docs'])).toThrow(

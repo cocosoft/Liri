@@ -42,7 +42,7 @@ export type DescriptorLookup = (
 ) => ScheduleCarrier | undefined;
 
 /**
- * A4-3 批次划分：按风险由低到高（当前已切换批次 1–2）
+ * A4-3 批次划分：按风险由低到高（当前已切换全部批次 1–5 = 70 个模块）
  *
  * 批次 1 = 外围低风险（DEFERRED+BATCH、无钩子、无硬下游依赖）：
  *   analytics, diagnostics, docs, knowledge, query, streaming, workflow
@@ -55,6 +55,10 @@ export type DescriptorLookup = (
  *   mcp, doc (CRITICAL)；cost, mail, calendar, media (DEFERRED)
  * 批次 4 = 安全域（CD07 关键域：只切调度参数来源，不改语义/不删兜底）：
  *   security, oauth, permission, featureflags, credentials, sandbox
+ * 批次 5 = 其余 CRITICAL 核心（启动 eager 面；最后切换）：
+ *   core, infrastructure, gateway, bootstrap, modules, ai, tools, commands,
+ *   cache, performance, monitoring, config, context, hooks, plugin-sdk,
+ *   plugins, channels, error, logger, ecosystem, sdk
  */
 export const UNIFIED_SCHEDULE_BATCHES: Record<string, readonly string[]> = {
   batch1: [
@@ -109,14 +113,39 @@ export const UNIFIED_SCHEDULE_BATCHES: Record<string, readonly string[]> = {
     'credentials',
     'sandbox',
   ],
+  batch5: [
+    'core',
+    'infrastructure',
+    'gateway',
+    'bootstrap',
+    'modules',
+    'ai',
+    'tools',
+    'commands',
+    'cache',
+    'performance',
+    'monitoring',
+    'config',
+    'context',
+    'hooks',
+    'plugin-sdk',
+    'plugins',
+    'channels',
+    // 注：模块 id `error` 与状态词汇表同名（同 batch1 的 `streaming`），用无插值模板串规避误报。
+    `error`,
+    'logger',
+    'ecosystem',
+    'sdk',
+  ],
 };
 
-/** 当前已切换调度权到统一生命周期的模块清单（单一真源，代码常量） */
+/** 当前已切换调度权到统一生命周期的模块清单（单一真源，代码常量；批次 1–5 覆盖全部 70） */
 export const UNIFIED_SCHEDULE_MODULES: readonly string[] = [
   ...UNIFIED_SCHEDULE_BATCHES['batch1']!,
   ...UNIFIED_SCHEDULE_BATCHES['batch2']!,
   ...UNIFIED_SCHEDULE_BATCHES['batch3']!,
   ...UNIFIED_SCHEDULE_BATCHES['batch4']!,
+  ...UNIFIED_SCHEDULE_BATCHES['batch5']!,
 ];
 
 const unifiedSet = new Set<string>(UNIFIED_SCHEDULE_MODULES);

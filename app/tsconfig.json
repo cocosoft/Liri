@@ -107,6 +107,12 @@
       "@openliri/knowledge/*": ["../../packages/knowledge/src/knowledge/*"],
       "@openliri/docs": ["../../packages/docs/src/docs/index.ts"],
       "@openliri/docs/*": ["../../packages/docs/src/docs/*"],
+      "@openliri/auto-reply": [
+        "../../packages/auto-reply/src/auto-reply/index.ts"
+      ],
+      "@openliri/auto-reply/*": [
+        "../../packages/auto-reply/src/auto-reply/*"
+      ],
       "@openliri/plugins": ["../../packages/plugins/src/plugins/index.ts"],
       "@openliri/plugins/*": ["../../packages/plugins/src/plugins/*"],
       "@openliri/mcp": ["../../packages/mcp/src/mcp/index.ts"],
@@ -350,6 +356,12 @@
       "@openliri/infra/chronos/*": ["../../packages/infra/src/chronos/*"],
       "@modules/docs": ["../../packages/docs/src/docs/index.ts"],
       "@modules/docs/*": ["../../packages/docs/src/docs/*"],
+      "@modules/auto-reply": [
+        "../../packages/auto-reply/src/auto-reply/index.ts"
+      ],
+      "@modules/auto-reply/*": [
+        "../../packages/auto-reply/src/auto-reply/*"
+      ],
       "@modules/hooks": ["hooks"],
       "@modules/hooks/*": ["hooks/*"],
       "@modules/query": ["../../packages/query/src/query/index.ts"],
@@ -495,6 +507,7 @@
     "../packages/compaction/src/**/*",
     "../packages/workspaces/src/**/*",
     "../packages/docs/src/**/*",
+    "../packages/auto-reply/src/**/*",
     "../packages/plugin-sdk/src/**/*",
     "../packages/governance/src/**/*",
     "../packages/dream/src/**/*",
@@ -541,6 +554,8 @@
     "../packages/workspaces/src/**/*.test.ts",
     "../packages/docs/src/**/tests",
     "../packages/docs/src/**/*.test.ts",
+    "../packages/auto-reply/src/**/tests",
+    "../packages/auto-reply/src/**/*.test.ts",
     "../packages/plugin-sdk/src/**/tests",
     "../packages/plugin-sdk/src/**/*.test.ts",
     "../packages/governance/src/**/tests",

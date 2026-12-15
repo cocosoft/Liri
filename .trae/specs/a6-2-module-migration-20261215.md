@@ -1,6 +1,6 @@
 # A6-2 其余可抽模块迁移（首批 auto-reply + 已包化三域边界收尾）— 分批评审方案
 
-> **状态**：📋 **评审方案（2026-12-15，待拍板）**；本方案不直接改代码，拍板后按 `A6-2a → A6-2b → A6-2c` 分单实施。
+> **状态**：✅ **A6-2a（`auto-reply` 包化）已实施（2026-12-15）**；A6-2b（已包化三域边界收尾）与 A6-2c（后续批次预审）待后续。
 > **前置**：A1 启停 / A2 服务契约 / A3 waterfall / A4 统一生命周期 / A5 profile 层叠已实施；A6-1（SDK 能力声明 + media 试点）与 A6-1-2（office 归位 a/b/c/d）已于 2026-12-15 完成。
 > **上游**：`a6-1-module-migration-20261215.md` §4.4（A6-2/A6-4 后续）；`a0-base-hardening-audit-20261214.md` §1.2 四栏表；`base-hardening-and-pluginization-20261214.md` §3 A6。
 > **门禁约束**：A6 迁移判据「禁用后剩余仍能起」；CD01–CD06（移动/删除旧实现前取证、独立提交、保留回滚路径）；CS01（单一事实源）；`lint:package-independence` / `lint:architecture-boundaries` / `lint:arch` / `typecheck` / 启停回归。
@@ -59,7 +59,7 @@
 
 ## 4. 推荐推进步骤
 
-### 4.1 A6-2a（首批：`auto-reply` 包化，独立提交）
+### 4.1 A6-2a（首批：`auto-reply` 包化，独立提交）— ✅ 已实施（2026-12-15）
 
 1. **新建 `packages/auto-reply`**：`package.json`（name `@openliri/auto-reply`、exports `.` / `./*`、层归属 app、仅依赖 infra/kernel/channels 既有包）+ `tsconfig.json`（`extends ../tsconfig.base.json`）+ `src/auto-reply/{AutoReplyEngine.ts,preChatAutoReply.ts,defaults.ts,index.ts}`；沿用现有 `resolveDataSubDir('auto-reply')` 持久化路径与日志/指标语义；
 2. **app 侧装配与别名**：`app/tsconfig.json` 增加 `@openliri/auto-reply` / `@modules/auto-reply` 路径与包源 include；`coreApiAppDepsFacades.ts` 与 `channel-handlers.ts` 动态导入改为包入口；清理 `app/src/auto-reply` 前按 CD01–CD03 重搜全部静态/动态/测试消费者并保留回滚路径；
@@ -93,3 +93,4 @@
 | 日期 | 变更 |
 |---|---|
 | 2026-12-15 | 初稿：A6-2 分批评审方案（候选现状核对、D1–D4 决策点、首批 `auto-reply` 包化步骤、已包化三域收尾与后续预审批次） |
+| 2026-12-15 | 实施 A6-2a（`auto-reply` 包化）：新建 `packages/auto-reply`（`package.json` + 自包含 `tsconfig.json`），`app/src/auto-reply/{AutoReplyEngine,preChatAutoReply,defaults,index}.ts` 以 `git mv` 整体迁入 `packages/auto-reply/src/auto-reply/`（保留单例 `autoReplyEngine`、`resolveDataSubDir('auto-reply')` 持久化路径与日志/统计语义）；`app/tsconfig.json` 增 `@openliri/auto-reply` / `@modules/auto-reply` 别名与源 include/exclude；`coreApiAppDepsFacades.ts`、`channel-handlers.ts` 动态导入改为 `@openliri/auto-reply`，`preChatAutoReply.test.ts` 改从包入口导入；新增 `app/eslint.auto-reply.config.js` 并纳入 `eslint.packages.config.js` / `lint:packages`；`bun.lock` 更新新增 workspace；`scripts/modules-to-layers.json` 描述与 `app/docs/开发指南/architecture.md` 目录树同步。CD01–CD06 取证：全仓检索 `auto-reply` 静态/动态/测试消费者仅 3 处（门面、channel handler、单测），已全部切换为包别名；旧 `app/src/auto-reply` 实现随迁出删除（git rename，无第二份实现）；本提交为独立回滚点，revert 即恢复 app 原实现路径。状态字面量基线 `state-literal-baseline.json` 按 `--reason` 更新（`preChatAutoReply.ts` 路径迁移，3 处合法字面量随文件登记，并下调 4 处失效旧条目）。新增 `moduleEnablementInitializer.test.ts` 的 `modules.disabled:['auto-reply']` 回归（不进注册表/不可初始化/基座 essential 正常启动）。验证：`auto-reply` 相关测试（27 例）+ 模块启停测试（5 例）通过；app `typecheck` 与 `packages/auto-reply` 独立 `tsc` 通过；`lint:packages`、`lint:package-independence`（命中 0）、`lint:architecture-boundaries`、`lint:arch`、`lint:infra`、`lint:state-ratchet`、`lint:lockfile`、`lint:gate-parity`、`lint:error-handling`、`lint:doc-alias`、`lint:doc-code` 通过 |

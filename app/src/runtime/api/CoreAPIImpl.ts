@@ -215,7 +215,7 @@ export interface CoreApiAppDeps {
   };
   /**
    * 自动回复运行时门面（2026-11-24，R00-003 收口）：原 `DomainSnapshotOps` 内以相对路径
-   * 动态导入 app 层 `auto-reply`（该模块无 `@modules/*` 别名）。
+   * 动态导入 `auto-reply`；A6-2a 起业务实现已迁入 `@openliri/auto-reply` 包。
    */
   autoReplyOps: () => Promise<AutoReplyPort>;
   /**

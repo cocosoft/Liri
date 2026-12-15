@@ -267,9 +267,9 @@ grep -rnE '\.(onLoad|onReady|onDestroy)\(' app/src
   - **A4-1（已实施）**：统一生命周期描述符契约 `app/src/modules/lifecycleDescriptor.ts`（`UnifiedLifecycleDescriptor` + `fromModuleDefinition` / `createLifecycleDescriptors`），只读投影 70 个 `ModuleDefinition`（inject/provides/onDispose 位预留，兼容字段 `initialize/destroy` 不写入）；不改变旧调度路径。
   - **A4-2（已实施，只读并行适配）**：`ModuleRegistry` 维护 `lifecycleDescriptors` 缓存（register 时投影），`initialize/destroy` 经描述符驱动 `onReady`/`onDestroy`，并开放 `getLifecycleDescriptor(s)` 只读查询；调度权仍在旧路径，行为与 A4-0 等价。
   - **A4-3（批次 1–5 全部已实施，2026-12-15，70/70 全覆盖）**：拆批评审方案与实施记录见 `.trae/specs/a4-3-unified-lifecycle-batch-switch-20261215.md`（D1=A 描述符驱动调度查询单点 / D2=旧表单点投影 / D3=批次 1–5 覆盖全部 70 模块 / D4=代码清单）。已落地 `app/src/modules/unifiedLifecycleSchedule.ts`，`UnifiedLifecycleDescriptor.schedule` + `ModuleInitializer` 4 个接入点。
-  - **A4-4（评审方案已出，待拍板）**：拆批方案见 `.trae/specs/a4-4-retire-legacy-schedule-entry-20261215.md`（迁移定义层 `schedule` → 摘白名单/回退入口 → 观察期 → 按 CD01–CD07 删旧策略表与查询函数）。
-  - **后续步骤**（需另行排期/评审）：A4-4 摘旧调度入口（CD05，先入口→观察→再删实现；CD01–CD07）。
-- **状态**：已定稿（方案 1）；A4-0/A4-1/A4-2/A4-3（批次 1–5）已实施；A4-4 评审方案待拍板。
+  - **A4-4（A4-4-0/1 已实施，2026-12-15）**：拆批方案与实施记录见 `.trae/specs/a4-4-retire-legacy-schedule-entry-20261215.md`。A4-4-0：调度声明迁到 `ModuleDefinition.schedule`（70 项定义），`projectModuleSchedule` 及依赖校验/门禁/测试改读定义层；A4-4-1：摘除批次白名单与未切换回退分支，`resolveEffectiveSchedule` 统一要求描述符 `schedule`，`requestOnDemandModule` 经 `isOnDemandSchedule` 判定。旧 kernel 策略表保留作观察期对拍，A4-4-2 观察后按 CD01–CD07 删除（A4-4-3）。
+  - **后续步骤**（需另行排期/评审）：A4-4-2 观察期 → A4-4-3 删旧策略表与查询函数（CD05/CD01–CD07）。
+- **状态**：已定稿（方案 1）；A4-0/A4-1/A4-2/A4-3（批次 1–5）已实施；A4-4 已实施 A4-4-0/1，观察与删除待后续。
 
 ### ADR-002：profile × patch 组合配置格式与优先级（已定稿，2026-12-15 A5 实施）
 

@@ -28,7 +28,6 @@ import {
 import {
   deferredLoader,
   requestModule,
-  isModuleOnDemand,
   DeferredLoadState,
 } from '@openliri/kernel/LazyModuleStrategy';
 import {
@@ -38,6 +37,7 @@ import {
   getOnDemandModuleIdsUnified,
   getDestroyOrderUnified,
   getInitializationOrderUnified,
+  isOnDemandSchedule,
   type DescriptorLookup,
   type ScheduleCarrier,
 } from './unifiedLifecycleSchedule';
@@ -519,7 +519,7 @@ export class ModuleInitializer {
       return;
     }
 
-    if (!isModuleOnDemand(moduleId)) {
+    if (!isOnDemandSchedule(moduleId, lookupUnifiedDescriptor(moduleId))) {
       throw new AppError(
         ErrorCodes.INVALID_STATE.message,
         ErrorCategory.VALIDATION,

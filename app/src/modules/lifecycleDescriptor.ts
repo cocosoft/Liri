@@ -6,13 +6,12 @@
  * 供后续迁移到 PluginHost 统一调度时消费。
  *
  * 边界：
- * - **不改变现有调度路径**（旧 ModuleRegistry/ModuleInitializer 仍生效）；
+ * - A4-4：`schedule` 由定义层 `ModuleDefinition.schedule` + 顺序 manifest 投影；
  * - `initialize`/`destroy`（@deprecated 兼容字段）不写入新契约（A0-4 三选一结论）；
  * - 钩子字段按需保留，不主动执行、不改变时序。
  */
 import type { ModuleDefinition } from './moduleTypes';
 import {
-  isUnifiedScheduled,
   projectModuleSchedule,
   type ModuleScheduleMeta,
 } from './unifiedLifecycleSchedule';
@@ -56,8 +55,9 @@ export function fromModuleDefinition(
   if (definition.onLoad) descriptor.onLoad = definition.onLoad;
   if (definition.onReady) descriptor.onReady = definition.onReady;
   if (definition.onDestroy) descriptor.onDestroy = definition.onDestroy;
-  // A4-3：已切换批次模块写入调度参数（过渡期由旧表单点投影，见 unifiedLifecycleSchedule）
-  if (isUnifiedScheduled(definition.id)) {
+  // A4-4：调度参数由定义层 schedule 投影写入（真实模块定义全部声明 schedule；
+  // 测试用合成定义可不带 schedule，此时描述符不携带调度参数，由查询侧 fail-fast）
+  if (definition.schedule) {
     descriptor.schedule = { ...projectModuleSchedule(definition.id) };
   }
   return descriptor;

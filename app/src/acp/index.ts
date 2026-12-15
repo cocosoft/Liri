@@ -18,6 +18,12 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
+
+/**
+ * A6-2c 层归属裁定（2026-12-15）：维持整模块留 core 层（zone: protocol），
+ * boot 接线保留在 `app/src/bootstrap/moduleBridge`（唯一消费者），本轮不拆包；
+ * 若未来拆纯协议包须按 P2 专项先隔离传输/control-plane 与 runtime 依赖。
+ */
 export {
   ACP_PROTOCOL_VERSION,
   ACP_SESSION_ID_PREFIX,

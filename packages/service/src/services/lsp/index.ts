@@ -18,6 +18,12 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
+
+/**
+ * @deprecated A6-2c 评估（2026-12-15）：全仓零外部消费者，属未接线残留
+ * （`ModuleDefinition.lsp` 无生命周期钩子）；保留观察、禁止新增依赖。
+ * 后续清理须按 code-deletion CD01–CD06 先摘入口（模块定义/动态发现）再删实现。
+ */
 export {
   DiagnosticRegistry,
   globalDiagnosticRegistry,

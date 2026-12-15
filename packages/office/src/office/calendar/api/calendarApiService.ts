@@ -1,0 +1,234 @@
+/**
+ * calendar 域 HTTP API 的领域服务（A6-1-2b 归位）
+ *
+ * 日程查询/新增/更新/删除/导出、状态校验与批量更新、超时检测、聚合日历（手动 + Cron + AI）
+ * 的业务逻辑集中在 `@openliri/office`；app 的 HTTP 外壳只保留请求解析、状态码/错误体映射。
+ * CronJobStore 由 app 经 `CronJobStorePort` 注入（包内不 import `@modules/tasks`）。
+ */
+import { CalendarTool } from '../CalendarTool';
+import { CalendarMerger } from '../CalendarMerger';
+import type { CronJobStorePort } from '../../ports';
+import { EventStatus } from '../types';
+import type { CalendarAddArgs, CalendarEvent } from '../types';
+
+/** CalendarTool 最小结构（便于单测注入 fake） */
+export interface CalendarToolLike {
+  list(): Promise<CalendarEvent[]>;
+  add(args: CalendarAddArgs): Promise<CalendarEvent>;
+  update(id: string, updates: Partial<CalendarEvent>): Promise<void>;
+  delete(id: string): Promise<void>;
+  updateStatus(id: string, status: EventStatus): Promise<CalendarEvent>;
+  batchUpdateStatus(ids: string[], status: EventStatus): Promise<number>;
+  checkOverdue(): Promise<string[]>;
+  export(id: string): Promise<string>;
+}
+
+export interface CalendarMergerLike {
+  init(): Promise<void>;
+  getMergedEvents(
+    range: { start: string; end: string; timezone?: string },
+    events: CalendarEvent[]
+  ): Promise<unknown>;
+  close(): Promise<void>;
+}
+
+export interface CalendarApiDeps {
+  createCalendarTool: () => CalendarToolLike;
+  /** 聚合日历时由 app 注入（生产：`new CronJobStore(resolveTenantDbPath())`） */
+  createCronJobStore?: () => CronJobStorePort;
+  /** 便于单测替换聚合器；默认使用包内 CalendarMerger */
+  createMerger?: (store: CronJobStorePort) => CalendarMergerLike;
+}
+
+function resolveDeps(deps?: Partial<CalendarApiDeps>): CalendarApiDeps {
+  return {
+    createCalendarTool: deps?.createCalendarTool ?? (() => new CalendarTool()),
+    createCronJobStore: deps?.createCronJobStore,
+    createMerger: deps?.createMerger ?? ((store) => new CalendarMerger(store)),
+  };
+}
+
+/** 日程列表（支持 from / to / q 过滤并按开始时间排序） */
+export async function listCalendarEvents(
+  query: { from?: string; to?: string; q?: string },
+  deps?: Partial<CalendarApiDeps>
+): Promise<CalendarEvent[]> {
+  const resolved = resolveDeps(deps);
+  const cal = resolved.createCalendarTool();
+  let events = await cal.list();
+  const from = query.from || '';
+  const to = query.to || '';
+  const q = query.q || '';
+  if (from) events = events.filter((event) => event.start >= from);
+  if (to) events = events.filter((event) => event.end <= to);
+  if (q) {
+    events = events.filter(
+      (event) =>
+        event.summary.includes(q) || (event.description || '').includes(q)
+    );
+  }
+  events.sort((a, b) => a.start.localeCompare(b.start));
+  return events;
+}
+
+export type AddCalendarEventResult =
+  | { ok: true; event: CalendarEvent }
+  | { ok: false; reason: 'missing-summary'; message: string };
+
+/** 添加日程（summary 必填；minutesBefore 同步写 reminder 与 reminderMinutes） */
+export async function addCalendarEvent(
+  body: Record<string, unknown>,
+  deps?: Partial<CalendarApiDeps>
+): Promise<AddCalendarEventResult> {
+  if (!body['summary']) {
+    return {
+      ok: false,
+      reason: 'missing-summary',
+      message: '日程标题不能为空',
+    };
+  }
+  const resolved = resolveDeps(deps);
+  const cal = resolved.createCalendarTool();
+  const minutesBefore = body['minutesBefore'];
+  const event = await cal.add({
+    summary: String(body['summary']),
+    start:
+      typeof body['start'] === 'string'
+        ? body['start']
+        : new Date().toISOString(),
+    end: typeof body['end'] === 'string' ? body['end'] : '',
+    description: body['description'] as string | undefined,
+    location: body['location'] as string | undefined,
+    status: body['status'] as EventStatus | undefined,
+    priority: body['priority'] as number | undefined,
+    tags: body['tags'] as string[] | undefined,
+    reminder: minutesBefore
+      ? { minutesBefore: Number(minutesBefore), method: 'push' as const }
+      : undefined,
+    // N-4：ScheduleHook 通过 reminderMinutes 兜底创建提醒（registerReminder 仍是 TODO），
+    // 不传则永远走默认 [15] 分钟，用户设置"提前 N 分钟"静默失效
+    reminderMinutes: minutesBefore ? [Number(minutesBefore)] : undefined,
+  });
+  return { ok: true, event };
+}
+
+/** 更新日程 */
+export async function updateCalendarEvent(
+  id: string,
+  updates: Record<string, unknown>,
+  deps?: Partial<CalendarApiDeps>
+): Promise<void> {
+  const resolved = resolveDeps(deps);
+  const cal = resolved.createCalendarTool();
+  await cal.update(id, updates as Partial<CalendarEvent>);
+}
+
+/** 删除日程 */
+export async function deleteCalendarEvent(
+  id: string,
+  deps?: Partial<CalendarApiDeps>
+): Promise<void> {
+  const resolved = resolveDeps(deps);
+  const cal = resolved.createCalendarTool();
+  await cal.delete(id);
+}
+
+/** 导出 .ics 文件（返回文件路径，响应读取/下发留 app） */
+export async function exportCalendarIcs(
+  id: string,
+  deps?: Partial<CalendarApiDeps>
+): Promise<string> {
+  const resolved = resolveDeps(deps);
+  const cal = resolved.createCalendarTool();
+  return cal.export(id);
+}
+
+export type UpdateCalendarStatusResult =
+  | { ok: true; event: CalendarEvent }
+  | { ok: false; reason: 'missing-status' | 'invalid-status'; message: string };
+
+/** 更新单个日程状态（校验 status 必填且属于 EventStatus） */
+export async function updateCalendarEventStatus(
+  id: string,
+  body: Record<string, unknown>,
+  deps?: Partial<CalendarApiDeps>
+): Promise<UpdateCalendarStatusResult> {
+  if (!body['status']) {
+    return {
+      ok: false,
+      reason: 'missing-status',
+      message: '缺少 status 参数',
+    };
+  }
+  const validStatuses = Object.values(EventStatus) as string[];
+  if (!validStatuses.includes(String(body['status']))) {
+    return {
+      ok: false,
+      reason: 'invalid-status',
+      message: `无效的状态值：${String(body['status'])}`,
+    };
+  }
+  const resolved = resolveDeps(deps);
+  const cal = resolved.createCalendarTool();
+  const event = await cal.updateStatus(id, body['status'] as EventStatus);
+  return { ok: true, event };
+}
+
+export type BatchCalendarStatusResult =
+  | { ok: true; updated: number; total: number }
+  | { ok: false; reason: 'missing-params'; message: string };
+
+/** 批量更新日程状态 */
+export async function batchUpdateCalendarStatus(
+  body: Record<string, unknown>,
+  deps?: Partial<CalendarApiDeps>
+): Promise<BatchCalendarStatusResult> {
+  const ids = body['ids'];
+  if (!ids || !Array.isArray(ids) || !body['status']) {
+    return {
+      ok: false,
+      reason: 'missing-params',
+      message: '缺少 ids 数组或 status 参数',
+    };
+  }
+  const resolved = resolveDeps(deps);
+  const cal = resolved.createCalendarTool();
+  const count = await cal.batchUpdateStatus(
+    ids as string[],
+    body['status'] as EventStatus
+  );
+  return { ok: true, updated: count, total: ids.length };
+}
+
+/** 超时检测：把过期 pending 事件标记为 overdue，返回被标记的 id 列表 */
+export async function checkCalendarOverdue(
+  deps?: Partial<CalendarApiDeps>
+): Promise<string[]> {
+  const resolved = resolveDeps(deps);
+  const cal = resolved.createCalendarTool();
+  return cal.checkOverdue();
+}
+
+/** 聚合日历（手动日程 + Cron 定时任务 + AI 日程）；确保异常时也关闭连接 */
+export async function getMergedCalendarEvents(
+  range: { start: string; end: string; timezone?: string },
+  deps?: Partial<CalendarApiDeps>
+): Promise<unknown> {
+  const resolved = resolveDeps(deps);
+  if (!resolved.createCronJobStore) {
+    throw new Error(
+      'CALENDAR_MERGER_MISSING_CRON_PORT: 缺少 CronJobStore 端口注入'
+    );
+  }
+  const cal = resolved.createCalendarTool();
+  const events = await cal.list();
+  const store = resolved.createCronJobStore();
+  const merger = resolved.createMerger!(store);
+  try {
+    await merger.init();
+    return await merger.getMergedEvents(range, events);
+  } finally {
+    // G-2 修复：getMergedEvents 抛错时也必须关闭 SQLite 连接，防止连接泄漏
+    await merger.close();
+  }
+}

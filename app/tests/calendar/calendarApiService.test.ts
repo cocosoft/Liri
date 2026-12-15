@@ -1,0 +1,278 @@
+/**
+ * A6-1-2b：calendar 域领域服务（@openliri/office/calendar/api/calendarApiService）单测
+ */
+import { describe, expect, it } from 'bun:test';
+import {
+  addCalendarEvent,
+  batchUpdateCalendarStatus,
+  checkCalendarOverdue,
+  deleteCalendarEvent,
+  exportCalendarIcs,
+  getMergedCalendarEvents,
+  listCalendarEvents,
+  updateCalendarEvent,
+  updateCalendarEventStatus,
+  type CalendarApiDeps,
+  type CalendarMergerLike,
+  type CalendarToolLike,
+} from '@openliri/office/calendar/api/calendarApiService';
+import { EventStatus } from '@openliri/office/calendar/types';
+import type {
+  CalendarAddArgs,
+  CalendarEvent,
+} from '@openliri/office/calendar/types';
+import type { CronJobStorePort } from '@openliri/office/ports';
+
+function evt(
+  id: string,
+  start: string,
+  end: string,
+  summary = '会议',
+  description = ''
+): CalendarEvent {
+  return {
+    id,
+    summary,
+    start,
+    end,
+    description,
+    status: EventStatus.PENDING,
+  };
+}
+
+function makeFakeTool(events: CalendarEvent[]) {
+  const calls: {
+    added: CalendarAddArgs[];
+    updated: Array<{ id: string; updates: Partial<CalendarEvent> }>;
+    deleted: string[];
+    statusUpdates: Array<{ id: string; status: EventStatus }>;
+    batch: Array<{ ids: string[]; status: EventStatus }>;
+    exported: string[];
+  } = {
+    added: [],
+    updated: [],
+    deleted: [],
+    statusUpdates: [],
+    batch: [],
+    exported: [],
+  };
+  const tool: CalendarToolLike = {
+    async list() {
+      return events;
+    },
+    async add(args) {
+      calls.added.push(args);
+      return { ...evt('new-1', args.start, args.end, args.summary), ...args };
+    },
+    async update(id, updates) {
+      calls.updated.push({ id, updates });
+    },
+    async delete(id) {
+      calls.deleted.push(id);
+    },
+    async updateStatus(id, status) {
+      calls.statusUpdates.push({ id, status });
+      return { ...evt(id, '2026-01-01', '2026-01-01'), status };
+    },
+    async batchUpdateStatus(ids, status) {
+      calls.batch.push({ ids, status });
+      return ids.length;
+    },
+    async checkOverdue() {
+      return ['a', 'b'];
+    },
+    async export(id) {
+      calls.exported.push(id);
+      return `/tmp/${id}.ics`;
+    },
+  };
+  return { tool, calls };
+}
+
+const fakeStore = {} as CronJobStorePort;
+
+describe('A6-1-2b calendarApiService', () => {
+  it('listCalendarEvents：from/to/q 过滤并按 start 升序', async () => {
+    const events = [
+      evt('b', '2026-01-02T10:00:00Z', '2026-01-02T11:00:00Z', '周会'),
+      evt('a', '2026-01-01T10:00:00Z', '2026-01-01T11:00:00Z', '评审', '重要'),
+      evt('c', '2026-01-05T10:00:00Z', '2026-01-05T11:00:00Z', '复盘'),
+    ];
+    const { tool } = makeFakeTool(events);
+    const deps: Partial<CalendarApiDeps> = { createCalendarTool: () => tool };
+
+    const all = await listCalendarEvents({}, deps);
+    expect(all.map((e) => e.id)).toEqual(['a', 'b', 'c']);
+
+    const ranged = await listCalendarEvents(
+      { from: '2026-01-02T00:00:00Z', to: '2026-01-05T09:00:00Z' },
+      deps
+    );
+    expect(ranged.map((e) => e.id)).toEqual(['b']);
+
+    const searched = await listCalendarEvents({ q: '重要' }, deps);
+    expect(searched.map((e) => e.id)).toEqual(['a']);
+  });
+
+  it('addCalendarEvent：缺 summary ⇒ 400 语义；成功时透传 reminder/reminderMinutes', async () => {
+    const { tool, calls } = makeFakeTool([]);
+    const deps = { createCalendarTool: () => tool };
+
+    const invalid = await addCalendarEvent({}, deps);
+    expect(invalid).toEqual({
+      ok: false,
+      reason: 'missing-summary',
+      message: '日程标题不能为空',
+    });
+
+    const ok = await addCalendarEvent(
+      {
+        summary: '评审会',
+        start: '2026-01-01T10:00:00Z',
+        end: '2026-01-01T11:00:00Z',
+        description: 'desc',
+        minutesBefore: 30,
+      },
+      deps
+    );
+    expect(ok.ok).toBe(true);
+    expect(calls.added.length).toBe(1);
+    expect(calls.added[0]).toMatchObject({
+      summary: '评审会',
+      reminder: { minutesBefore: 30, method: 'push' },
+      reminderMinutes: [30],
+    });
+
+    // 缺省 start 走当前时间、end 为空串
+    await addCalendarEvent({ summary: '默认时间' }, deps);
+    expect(calls.added[1]!.start.length).toBeGreaterThan(0);
+    expect(calls.added[1]!.end).toBe('');
+  });
+
+  it('update / delete / export 透传参数', async () => {
+    const { tool, calls } = makeFakeTool([]);
+    const deps = { createCalendarTool: () => tool };
+    await updateCalendarEvent('id-1', { summary: '改' }, deps);
+    expect(calls.updated).toEqual([{ id: 'id-1', updates: { summary: '改' } }]);
+    await deleteCalendarEvent('id-1', deps);
+    expect(calls.deleted).toEqual(['id-1']);
+    await expect(exportCalendarIcs('id-1', deps)).resolves.toBe(
+      '/tmp/id-1.ics'
+    );
+  });
+
+  it('updateCalendarEventStatus：缺 status / 非法状态 / 成功更新', async () => {
+    const { tool, calls } = makeFakeTool([]);
+    const deps = { createCalendarTool: () => tool };
+
+    expect(await updateCalendarEventStatus('a', {}, deps)).toEqual({
+      ok: false,
+      reason: 'missing-status',
+      message: '缺少 status 参数',
+    });
+    expect(
+      await updateCalendarEventStatus('a', { status: 'nope' }, deps)
+    ).toEqual({
+      ok: false,
+      reason: 'invalid-status',
+      message: '无效的状态值：nope',
+    });
+
+    const ok = await updateCalendarEventStatus(
+      'a',
+      { status: EventStatus.COMPLETED },
+      deps
+    );
+    expect(ok.ok).toBe(true);
+    expect(calls.statusUpdates).toEqual([
+      { id: 'a', status: EventStatus.COMPLETED },
+    ]);
+  });
+
+  it('batchUpdateCalendarStatus：缺参 ⇒ 400 语义；成功返回 updated/total', async () => {
+    const { tool, calls } = makeFakeTool([]);
+    const deps = { createCalendarTool: () => tool };
+
+    expect(await batchUpdateCalendarStatus({ ids: ['a'] }, deps)).toEqual({
+      ok: false,
+      reason: 'missing-params',
+      message: '缺少 ids 数组或 status 参数',
+    });
+    const ok = await batchUpdateCalendarStatus(
+      { ids: ['a', 'b'], status: EventStatus.CANCELLED },
+      deps
+    );
+    expect(ok).toEqual({ ok: true, updated: 2, total: 2 });
+    expect(calls.batch).toEqual([
+      { ids: ['a', 'b'], status: EventStatus.CANCELLED },
+    ]);
+  });
+
+  it('checkCalendarOverdue 返回被标记的 id 列表', async () => {
+    const { tool } = makeFakeTool([]);
+    await expect(
+      checkCalendarOverdue({ createCalendarTool: () => tool })
+    ).resolves.toEqual(['a', 'b']);
+  });
+
+  it('getMergedCalendarEvents：注入 CronJobStore 端口；异常时仍关闭连接', async () => {
+    const { tool } = makeFakeTool([evt('a', '2026-01-01', '2026-01-01')]);
+    let closed = 0;
+    let gotEvents: CalendarEvent[] = [];
+    const merger: CalendarMergerLike = {
+      async init() {},
+      async getMergedEvents(range, events) {
+        gotEvents = events;
+        return { range, events };
+      },
+      async close() {
+        closed++;
+      },
+    };
+
+    const result = await getMergedCalendarEvents(
+      { start: '2026-01-01', end: '2026-01-02' },
+      {
+        createCalendarTool: () => tool,
+        createCronJobStore: () => fakeStore,
+        createMerger: () => merger,
+      }
+    );
+    expect(result).toEqual({
+      range: { start: '2026-01-01', end: '2026-01-02' },
+      events: gotEvents,
+    });
+    expect(closed).toBe(1);
+
+    // 异常路径：finally 仍 close
+    let closedOnErr = 0;
+    const failing: CalendarMergerLike = {
+      async init() {},
+      async getMergedEvents() {
+        throw new Error('boom');
+      },
+      async close() {
+        closedOnErr++;
+      },
+    };
+    await expect(
+      getMergedCalendarEvents(
+        { start: '2026-01-01', end: '2026-01-02' },
+        {
+          createCalendarTool: () => tool,
+          createCronJobStore: () => fakeStore,
+          createMerger: () => failing,
+        }
+      )
+    ).rejects.toThrow('boom');
+    expect(closedOnErr).toBe(1);
+
+    // 未注入 CronJobStore 端口 ⇒ 显式失败
+    await expect(
+      getMergedCalendarEvents(
+        { start: '2026-01-01', end: '2026-01-02' },
+        { createCalendarTool: () => tool }
+      )
+    ).rejects.toThrow(/缺少 CronJobStore 端口注入/);
+  });
+});

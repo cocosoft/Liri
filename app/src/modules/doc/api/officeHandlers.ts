@@ -821,20 +821,9 @@ export async function handleCalendarList(
     const to = url.searchParams.get('to') || '';
     const q = url.searchParams.get('q') || '';
 
-    const { CalendarTool } =
-      await import('@openliri/office/calendar/CalendarTool');
-    const cal = new CalendarTool();
-    let events = await cal.list();
-
-    if (from) events = events.filter((e) => e.start >= from);
-    if (to) events = events.filter((e) => e.end <= to);
-    if (q)
-      events = events.filter(
-        (e) => e.summary.includes(q) || (e.description || '').includes(q)
-      );
-
-    // 按开始时间排序
-    events.sort((a, b) => a.start.localeCompare(b.start));
+    const { listCalendarEvents } =
+      await import('@openliri/office/calendar/api/calendarApiService');
+    const events = await listCalendarEvents({ from, to, q });
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: 'ok', data: { events } }));
@@ -859,37 +848,23 @@ export async function handleCalendarAdd(
   try {
     const body = JSON.parse(await readBody(req));
 
-    if (!body.summary) {
+    const { addCalendarEvent } =
+      await import('@openliri/office/calendar/api/calendarApiService');
+    const outcome = await addCalendarEvent(body);
+
+    if (!outcome.ok) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ code: 400, message: '日程标题不能为空' }));
+      res.end(JSON.stringify({ code: 400, message: outcome.message }));
       return;
     }
 
-    const { CalendarTool } =
-      await import('@openliri/office/calendar/CalendarTool');
-    const cal = new CalendarTool();
-    const event = await cal.add({
-      summary: body.summary,
-      start: body.start || new Date().toISOString(),
-      end: body.end || '',
-      description: body.description,
-      location: body.location,
-      status: body.status,
-      priority: body.priority,
-      tags: body.tags,
-      reminder: body.minutesBefore
-        ? { minutesBefore: Number(body.minutesBefore), method: 'push' as const }
-        : undefined,
-      // N-4：ScheduleHook 通过 reminderMinutes 兜底创建提醒（registerReminder 仍是 TODO），
-      // 不传则永远走默认 [15] 分钟，用户设置"提前 N 分钟"静默失效
-      reminderMinutes: body.minutesBefore
-        ? [Number(body.minutesBefore)]
-        : undefined,
-    });
-
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
-      JSON.stringify({ code: 200, message: '日程已添加', data: { event } })
+      JSON.stringify({
+        code: 200,
+        message: '日程已添加',
+        data: { event: outcome.event },
+      })
     );
   } catch (err) {
     await handleError(err, { module: 'calendar:api', action: 'calendar_add' });
@@ -915,13 +890,9 @@ export async function handleCalendarUpdate(
     const id = url.pathname.split('/v1/calendar/events/')[1];
     const body = JSON.parse(await readBody(req));
 
-    const { CalendarTool } =
-      await import('@openliri/office/calendar/CalendarTool');
-    const cal = new CalendarTool();
-    await cal.update(
-      id,
-      body as Partial<import('@openliri/office/calendar/types').CalendarEvent>
-    );
+    const { updateCalendarEvent } =
+      await import('@openliri/office/calendar/api/calendarApiService');
+    await updateCalendarEvent(id, body);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: '日程已更新', data: { id } }));
@@ -951,10 +922,9 @@ export async function handleCalendarDelete(
     const url = new URL(req.url!, `http://${req.headers.host}`);
     const id = url.pathname.split('/v1/calendar/events/')[1];
 
-    const { CalendarTool } =
-      await import('@openliri/office/calendar/CalendarTool');
-    const cal = new CalendarTool();
-    await cal.delete(id);
+    const { deleteCalendarEvent } =
+      await import('@openliri/office/calendar/api/calendarApiService');
+    await deleteCalendarEvent(id);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: '日程已删除', data: { id } }));
@@ -1283,10 +1253,9 @@ export async function handleCalendarExport(
   try {
     const id = req.url!.split('/v1/calendar/export/')[1];
 
-    const { CalendarTool } =
-      await import('@openliri/office/calendar/CalendarTool');
-    const cal = new CalendarTool();
-    const filePath = await cal.export(id);
+    const { exportCalendarIcs } =
+      await import('@openliri/office/calendar/api/calendarApiService');
+    const filePath = await exportCalendarIcs(id);
 
     const fs = await import('fs');
     const content = fs.readFileSync(filePath, 'utf-8');
@@ -1321,39 +1290,23 @@ export async function handleCalendarUpdateStatus(
     const id = req.url!.split('/v1/calendar/events/')[1].split('/status')[0];
     const body = JSON.parse(await readBody(req));
 
-    if (!body.status) {
+    const { updateCalendarEventStatus } =
+      await import('@openliri/office/calendar/api/calendarApiService');
+    const outcome = await updateCalendarEventStatus(id, body);
+
+    if (!outcome.ok) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ code: 400, message: '缺少 status 参数' }));
+      res.end(JSON.stringify({ code: 400, message: outcome.message }));
       return;
     }
-
-    const validStatuses = [
-      'pending',
-      'in_progress',
-      'completed',
-      'cancelled',
-      'overdue',
-    ];
-    if (!validStatuses.includes(body.status)) {
-      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(
-        JSON.stringify({ code: 400, message: `无效的状态值：${body.status}` })
-      );
-      return;
-    }
-
-    const { CalendarTool } =
-      await import('@openliri/office/calendar/CalendarTool');
-    const { EventStatus } = await import('@openliri/office/calendar/types');
-    const cal = new CalendarTool();
-    const event = await cal.updateStatus(
-      id,
-      body.status as (typeof EventStatus)[keyof typeof EventStatus]
-    );
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
-      JSON.stringify({ code: 200, message: '状态已更新', data: { event } })
+      JSON.stringify({
+        code: 200,
+        message: '状态已更新',
+        data: { event: outcome.event },
+      })
     );
   } catch (err) {
     await handleError(err, {
@@ -1378,29 +1331,22 @@ export async function handleCalendarBatchStatus(
   try {
     const body = JSON.parse(await readBody(req));
 
-    if (!body.ids || !Array.isArray(body.ids) || !body.status) {
+    const { batchUpdateCalendarStatus } =
+      await import('@openliri/office/calendar/api/calendarApiService');
+    const outcome = await batchUpdateCalendarStatus(body);
+
+    if (!outcome.ok) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(
-        JSON.stringify({ code: 400, message: '缺少 ids 数组或 status 参数' })
-      );
+      res.end(JSON.stringify({ code: 400, message: outcome.message }));
       return;
     }
-
-    const { CalendarTool } =
-      await import('@openliri/office/calendar/CalendarTool');
-    const { EventStatus } = await import('@openliri/office/calendar/types');
-    const cal = new CalendarTool();
-    const count = await cal.batchUpdateStatus(
-      body.ids,
-      body.status as (typeof EventStatus)[keyof typeof EventStatus]
-    );
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
       JSON.stringify({
         code: 200,
         message: '批量状态更新完成',
-        data: { updated: count, total: body.ids.length },
+        data: { updated: outcome.updated, total: outcome.total },
       })
     );
   } catch (err) {
@@ -1425,10 +1371,9 @@ export async function handleCalendarOverdueCheck(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { CalendarTool } =
-      await import('@openliri/office/calendar/CalendarTool');
-    const cal = new CalendarTool();
-    const overdueIds = await cal.checkOverdue();
+    const { checkCalendarOverdue } =
+      await import('@openliri/office/calendar/api/calendarApiService');
+    const overdueIds = await checkCalendarOverdue();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
@@ -1474,33 +1419,22 @@ export async function handleCalendarMerged(
       return;
     }
 
-    const { CalendarTool } =
-      await import('@openliri/office/calendar/CalendarTool');
-    const { CalendarMerger } =
-      await import('@openliri/office/calendar/CalendarMerger');
-
-    const cal = new CalendarTool();
-    const events = await cal.list();
-
-    const merger = new CalendarMerger(new CronJobStore(resolveTenantDbPath()));
-    try {
-      await merger.init();
-      const result = await merger.getMergedEvents(
-        { start, end, timezone },
-        events
-      );
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(
-        JSON.stringify({
-          code: 200,
-          message: 'OK',
-          data: result,
-        })
-      );
-    } finally {
-      // G-2 修复：getMergedEvents 抛错时也必须关闭 SQLite 连接，防止连接泄漏
-      await merger.close();
-    }
+    const { getMergedCalendarEvents } =
+      await import('@openliri/office/calendar/api/calendarApiService');
+    const result = await getMergedCalendarEvents(
+      { start, end, timezone },
+      {
+        createCronJobStore: () => new CronJobStore(resolveTenantDbPath()),
+      }
+    );
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(
+      JSON.stringify({
+        code: 200,
+        message: 'OK',
+        data: result,
+      })
+    );
   } catch (err) {
     await handleError(err, {
       module: 'calendar:api',

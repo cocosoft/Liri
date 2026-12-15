@@ -48,6 +48,34 @@ export function buildMemoryConversationText(
 }
 
 /**
+ * B19 / P1-2：清洗待写入 `memory.md` 的会话摘要。
+ * - 剥离 `<system-info>…</system-info>` 模板块（含残留标签）；
+ * - 移除重复的 `[Previous conversation summary]` 包装头；
+ * - 去空行/相邻重复行并截断到上限；清洗后为空 ⇒ 调用方应跳过上卷。
+ */
+export function cleanSummaryForMemory(raw: string, maxLen = 1000): string {
+  if (typeof raw !== 'string') return '';
+  let text = raw.replace(/\r\n/g, '\n');
+  // 先整块剥离历史压缩模板，避免留下模板正文
+  text = text.replace(/<system-info>[\s\S]*?<\/system-info>/gi, '\n');
+  // 未闭合/残留标签
+  text = text.replace(/<\/?system-info[^>]*>/gi, '\n');
+  // 重复摘要包装头
+  text = text.replace(/\[Previous conversation summary\]/gi, '\n');
+  // 单行分隔符清理
+  text = text.replace(/^\s*-{3,}\s*$/gm, '\n');
+  const lines = text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  const deduped: string[] = [];
+  for (const line of lines) {
+    if (deduped[deduped.length - 1] !== line) deduped.push(line);
+  }
+  return deduped.join('\n').trim().slice(0, maxLen).trim();
+}
+
+/**
  * Session Memory 管理器
  * 提取自 ChatManager._accumulateSessionMemory（L6954-L7064）
  *
@@ -214,19 +242,27 @@ export class SessionMemoryManager {
   rollupSummary(sessionId: string, summary: string, keywords?: string[]): void {
     if (!sessionId || !summary) return;
     try {
+      const cleaned = cleanSummaryForMemory(summary);
+      if (!cleaned) {
+        logger.warn('chat:memory 会话摘要清洗后为空，跳过上卷', { sessionId });
+        return;
+      }
       const mm = this.sessionAccess.getMemoryManager();
       const memory = mm.loadMemory(sessionId);
       if (memory.items.length === 0) {
         mm.initMemory(sessionId);
       }
       const content =
-        `【会话阶段摘要】${summary.slice(0, 1000)}` +
+        `【会话阶段摘要】${cleaned}` +
         (keywords && keywords.length > 0
           ? `（关键词：${keywords.join('、')}）`
           : '');
-      mm.appendToMemory(memory, [
-        { type: 'session_summary' as const, content },
-      ]);
+      // B19/P2-6：上卷不是提炼完成，不得清零累计计数头
+      mm.appendToMemory(
+        memory,
+        [{ type: 'session_summary' as const, content }],
+        { resetProgress: false }
+      );
       logger.info('chat:memory 会话摘要已上卷至会话记忆', {
         sessionId,
         keywords: keywords?.length ?? 0,

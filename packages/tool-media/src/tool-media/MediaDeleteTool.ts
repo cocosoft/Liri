@@ -13,6 +13,8 @@ import type {
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { resolveSafePath } from './MediaPathGuard';
+// B19 P1-D：模块加载即注册发卡前预检（与 BashTool 同模式；同文件注册批量变体）
+import './mediaApprovalPreview';
 import { MediaErrorCode } from './MediaErrorCodes';
 import type { MediaToolResult } from './MediaToolResult';
 import { MEDIA_DELETE_OUTPUT_JSON_SCHEMA } from './mediaOutputSchemas';
@@ -29,17 +31,18 @@ const logger = getLogger('media:tool:delete');
 export function createMediaDeleteTool(): Tool {
   return {
     name: 'media_delete',
-    description: 'Delete a media file (requires approval)',
+    description: 'Delete managed media file (approval)',
     params: [
       {
         name: 'filePath',
         type: 'string',
-        description: 'Path to the file to delete',
+        description: 'Managed media file path',
         required: true,
       },
     ],
-    aliases: ['file_delete'],
-    searchTips: ['media', 'delete', 'remove'],
+    // B19 P1-D：移除误导性 `file_delete` 别名（media_delete 不是通用工作区删除工具）
+    aliases: [],
+    searchTips: ['media', 'delete'],
     isEnabled: () => true,
     isReadOnly: () => false,
     isDestructive: () => true,
@@ -152,12 +155,12 @@ export function createMediaDeleteTool(): Tool {
     getInfo(): ToolInfo {
       return {
         name: 'media_delete',
-        description: 'Delete a media file (requires approval)',
+        description: 'Delete managed media file (approval)',
         params: [
           {
             name: 'filePath',
             type: 'string',
-            description: 'Path to the file to delete',
+            description: 'Managed media file path',
             required: true,
           },
         ],

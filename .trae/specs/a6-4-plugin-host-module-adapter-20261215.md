@@ -208,6 +208,17 @@
 - **门禁与读数**：`typecheck`、`lint:arch`、`lint:package-independence`、`lint:architecture-boundaries`、`lint:startup-graph`（116 / 基线 129，未增长）、`lint:state-ratchet`、`lint:doc-code`、`check:circular`、`contract:golden`（六读数未退化）通过；既有 A6-4-3 影子观察 70/70 对拍一致；
 - **诚实边界**：本轮移交的是 **60 个模块的生命周期执行权（activate/destroy）**；模块调度顺序、状态机、启停过滤与 session 后置钩子仍由 `ModuleInitializer`/`ModuleRegistry` 承担（完整调度权移交不在当前验收范围）；剩余 10 个红线模块与 A6-4-5 保留的 `bundled` 空端口留待专项评审。
 
+### 4.8 剩余红线模块与 bundled 空端口专项评审（2026-12-15）
+
+- **结论 1（剩余 10 红线模块：保持 `ModuleInitializer` 原所有权，不切换 PluginHost）**：
+  - 安全域 6：`security` / `oauth` / `permission` / `featureflags` / `credentials` / `sandbox`——按 CD07 安全关键域红线，生命周期/初始化顺序必须与 fail-closed 门禁同源，不能交由插件宿主旁路执行；
+  - 会话核心 4：`session` / `chat` / `bridge` / `remote`——会话状态机/审批挂起/恢复链所有权必须唯一（INV-EC-C1/C3/C4），PluginHost 仅持钩子生命周期，移交会造成双所有权；
+  - **行动**：维持现状（60/70 已移交，10/70 按红线不切换）；后续若要扩展须先立安全/会话所有权专项，不在本轮推进。
+- **结论 2（`bundled` 空端口：保留兼容端口，不删除）**：
+  - 现状：`packages/plugins` 的 `PluginHostPorts.bundled` 类型仍在，app 侧 [app/src/plugins/index.ts](../../app/src/plugins/index.ts#L46-L50) 注入空实现 `scan: () => []`；全仓无其他运行期消费者；
+  - 裁定：**保留空端口**（跨包 API 稳定、零运行开销、避免无关包契约变更与测试/基线扩散）；若未来做 PluginHost API 清理专项，再按 CD01–CD06 先摘端口类型/注入点、观察后独立提交删除。
+- **结论 3（完整调度权）**：调度顺序、状态机、启停过滤与 session 后置钩子继续由 `ModuleInitializer`/`ModuleRegistry` 承担；本轮明确**不**做完整调度权移交（维持 §6 非目标）。
+
 ---
 
 ## 5. 验收与回滚（汇总）
@@ -248,3 +259,4 @@
 | 2026-12-15 | 实施 A6-4-4 batch7：`builtinModulePluginHostSwitch.ts` 增 `batch7`（`agent/ink/ui/memory/runtime/tasks`，累计 56 个）；测试新增 batch7 清单/调度/无钩子与剩余 14 项排除校验；`typecheck`/`lint:arch`/`lint:state-ratchet`/`lint:startup-graph`/`lint:doc-code`/`check:circular` 与 30 例定向测试通过 |
 | 2026-12-15 | 实施 A6-4-4 batch8（遗留生命周期迁移）：cost initialize→onReady、mcp initialize/destroy→onReady/onDestroy、media 定义钩子化 + MediaModule 单例 helper（main.ts 改经 `moduleInitializer.lazyInitializeModule('media')` 触发）、enterprise 纳入；累计 60 个模块；更新描述符/适配器/切换测试与文档；剩余 security 6 + 会话核心 4 不切换 |
 | 2026-12-15 | A6-4 收尾验收：核验 60/70 切换清单与剩余 10 红线；全量 `test:guarded` 16537 pass / 42 skip / 1 fail（仅预存打包清单版本不一致）；`contract:golden` 六读数不退化、启动面 116/129；修复 `DIContainerIntegration.test.ts` deferredLoader 测试隔离（media 延迟初始化不再跨文件污染全局工具/元数据）；验收记录写入 §4.7 |
+| 2026-12-15 | A6-4 剩余专项评审收口（§4.8）：10 个红线模块（security 6 + 会话核心 4）维持 `ModuleInitializer` 所有权；`bundled` 空端口保留兼容（app 注入 `scan: () => []`）；完整调度权明确仍不实施（非目标） |

@@ -6,19 +6,33 @@
  *
  * 数据源与详情页同源（`useUserProjects`），本组件只做展示与本地搜索。
  */
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DashboardIcon, SearchIcon } from "@/assets/icons";
 import { useRootStore } from "@/stores/root-store";
 import { sessionBelongsToProject } from "@/stores/selectors";
 import type { Workspace } from "@/stores/root-store/types";
 import { WORKSPACE_STATUS_COMPLETED } from "@/stores/root-store/types";
-import {
-  isPinyinQuery,
-  toPinyinInitials,
-} from "@/utils/projectSearch";
+import { buildProjectSearchHits } from "@/utils/projectSearch";
 import { sanitizeProjectDisplayName } from "@/utils/projectDisplay";
 import { groupProjects } from "@/utils/projectGrouping";
+
+/** 高亮查询词的第一个字面命中片段（拼音命中无字面片段时原样显示） */
+function renderHighlight(text: string, query: string): ReactNode {
+  const q = query.trim();
+  if (!q) return text;
+  const index = text.toLowerCase().indexOf(q.toLowerCase());
+  if (index < 0) return text;
+  return (
+    <>
+      {text.slice(0, index)}
+      <mark className="rounded bg-yellow-200 px-0.5 dark:bg-yellow-700/50">
+        {text.slice(index, index + q.length)}
+      </mark>
+      {text.slice(index + q.length)}
+    </>
+  );
+}
 
 interface Props {
   projects: Workspace[];
@@ -37,18 +51,57 @@ export function ProjectsHome({
   const { t } = useTranslation();
   const chatSessions = useRootStore((s) => s.chatSessions);
   const [query, setQuery] = useState("");
+  const [sortMode, setSortMode] = useState<"recent" | "name">("recent");
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return projects;
-    const pinyinQ = isPinyinQuery(q);
-    return projects.filter((p) => {
-      const name = sanitizeProjectDisplayName(p.name).toLowerCase();
+  // P1-2：按名称 / 拼音 / 会话标题统一命中索引（含命中来源，用于展示「会话：<命中标题>」）
+  const searchHits = useMemo(() => {
+    const q = query.trim();
+    if (!q) return null;
+    return buildProjectSearchHits(
+      projects.map((p) => ({
+        id: p.id,
+        name: sanitizeProjectDisplayName(p.name) || t("projects.untitled"),
+      })),
+      chatSessions.map((s) => ({
+        id: s.id,
+        title: s.title,
+        projectId:
+          (s as { projectId?: string | null }).projectId ??
+          (s as { workspaceId?: string | null }).workspaceId,
+      })),
+      q,
+    );
+  }, [projects, chatSessions, query, t]);
+
+  const filtered = useMemo(
+    () =>
+      searchHits
+        ? projects.filter((project) => searchHits.has(project.id))
+        : projects,
+    [projects, searchHits],
+  );
+
+  // P1-3：置顶优先 + 最近活跃/名称排序（同分用 id 兜底，保证顺序稳定）
+  const displayed = useMemo(() => {
+    const displayName = (p: Workspace) =>
+      sanitizeProjectDisplayName(p.name) || t("projects.untitled");
+    return [...filtered].sort((a, b) => {
+      if ((a.pinned === true) !== (b.pinned === true)) {
+        return a.pinned === true ? -1 : 1;
+      }
+      if (sortMode === "name") {
+        return (
+          displayName(a).localeCompare(displayName(b)) ||
+          a.id.localeCompare(b.id)
+        );
+      }
       return (
-        name.includes(q) || (pinyinQ && toPinyinInitials(name).includes(q))
+        (b.updatedAt ?? 0) - (a.updatedAt ?? 0) ||
+        displayName(a).localeCompare(displayName(b)) ||
+        a.id.localeCompare(b.id)
       );
     });
-  }, [projects, query]);
+  }, [filtered, sortMode, t]);
 
   const sessionCount = (projectId: string) =>
     chatSessions.filter((s) => sessionBelongsToProject(s, projectId)).length;
@@ -92,19 +145,74 @@ export function ProjectsHome({
         </div>
 
         {!loading && projects.length > 0 && (
-          <div className="relative mb-4 max-w-sm">
-            <SearchIcon
-              size={14}
-              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400"
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("projects.searchPlaceholder")}
-              aria-label={t("projects.searchPlaceholder")}
-              className="w-full rounded-md border border-gray-200 bg-white py-1.5 pl-8 pr-3 text-sm text-gray-700 placeholder-gray-400 outline-none focus:border-blue-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
-            />
+          <div className="mb-4 flex max-w-xl items-center gap-3">
+            <div className="relative max-w-sm flex-1">
+              <SearchIcon
+                size={14}
+                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400"
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && query) setQuery("");
+                }}
+                placeholder={t("projects.searchPlaceholder")}
+                aria-label={t("projects.searchPlaceholder")}
+                className="w-full rounded-md border border-gray-200 bg-white py-1.5 pl-8 pr-8 text-sm text-gray-700 placeholder-gray-400 outline-none focus:border-blue-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+              />
+              {query.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label={t("projects.clearSearch")}
+                  title={t("projects.clearSearch")}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded px-1.5 py-0.5 text-xs text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+            {query.trim() && (
+              <span
+                className="shrink-0 text-xs text-gray-500 dark:text-gray-400"
+                aria-live="polite"
+              >
+                {t("projects.searchCount", {
+                  count: displayed.length,
+                  total: projects.length,
+                })}
+              </span>
+            )}
+            <div className="ml-auto flex shrink-0 items-center gap-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setSortMode("recent")}
+                aria-pressed={sortMode === "recent"}
+                title={t("projects.sortByRecent")}
+                className={`rounded px-2 py-1 transition-colors ${
+                  sortMode === "recent"
+                    ? "bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300"
+                    : "text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
+                }`}
+              >
+                {t("projects.sortRecentShort")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSortMode("name")}
+                aria-pressed={sortMode === "name"}
+                title={t("projects.sortByName")}
+                className={`rounded px-2 py-1 transition-colors ${
+                  sortMode === "name"
+                    ? "bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300"
+                    : "text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
+                }`}
+              >
+                {t("projects.sortNameShort")}
+              </button>
+            </div>
           </div>
         )}
 
@@ -148,11 +256,12 @@ export function ProjectsHome({
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-            {filtered.map((project) => {
+            {displayed.map((project) => {
               const name =
                 sanitizeProjectDisplayName(project.name) ||
                 t("projects.untitled");
               const count = sessionCount(project.id);
+              const sessionHit = searchHits?.get(project.id)?.sessionTitle;
               return (
                 <button
                   key={project.id}
@@ -165,7 +274,7 @@ export function ProjectsHome({
                       title={name}
                       className="line-clamp-2 break-words text-sm font-medium text-gray-800 group-hover:text-blue-700 dark:text-gray-100 dark:group-hover:text-blue-400"
                     >
-                      {name}
+                      {renderHighlight(name, query)}
                     </span>
                     {project.status === WORKSPACE_STATUS_COMPLETED ? (
                       <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-gray-700 dark:text-gray-300">
@@ -181,6 +290,12 @@ export function ProjectsHome({
                       </span>
                     ) : null}
                   </div>
+                  {sessionHit && (
+                    <p className="mt-1 line-clamp-1 text-[11px] text-amber-600 dark:text-amber-400">
+                      {t("projects.matchedSessionPrefix")}
+                      {renderHighlight(sessionHit, query)}
+                    </p>
+                  )}
                   {project.description?.trim() && (
                     <p className="mt-1 line-clamp-2 text-xs text-gray-500 dark:text-gray-400">
                       {project.description}

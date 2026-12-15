@@ -29,17 +29,18 @@ const logger = getLogger('media:tool:deleteBatch');
 export function createMediaDeleteBatchTool(): Tool {
   return {
     name: 'media_deleteBatch',
-    description: 'Batch delete multiple media files (requires approval)',
+    description: 'Batch delete managed media files (approval)',
     params: [
       {
         name: 'filePaths',
         type: 'string',
-        description: 'JSON array of file paths to delete',
+        description: 'JSON array of managed media paths',
         required: true,
       },
     ],
-    aliases: ['media_delete_batch', 'file_delete_batch'],
-    searchTips: ['media', 'delete', 'batch', 'remove'],
+    // B19 P1-D：移除误导性 `file_delete_batch` 别名
+    aliases: ['media_delete_batch'],
+    searchTips: ['media', 'delete', 'batch'],
     isEnabled: () => true,
     isReadOnly: () => false,
     isDestructive: () => true,
@@ -193,12 +194,12 @@ export function createMediaDeleteBatchTool(): Tool {
     getInfo(): ToolInfo {
       return {
         name: 'media_deleteBatch',
-        description: 'Batch delete media files (requires approval)',
+        description: 'Batch delete managed media files (approval)',
         params: [
           {
             name: 'filePaths',
             type: 'string',
-            description: 'JSON array of file paths',
+            description: 'JSON array of managed media paths',
             required: true,
           },
         ],

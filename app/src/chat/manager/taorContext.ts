@@ -153,6 +153,17 @@ export interface TaorContextDeps {
   getRunningStep?: (
     sessionId: string
   ) => { planId: string; stepId: string } | null;
+  /**
+   * B20 P2-2（2026-12-16）：主链用量记账唯一入口（会话 totalTokens/totalCost、预算/成本、
+   * 用量 `metric/timing` 与目标入账）。提供时替换下方 fallback 旧记账，使 TAOR 与非流式
+   * /流式路径同口径；未提供（单测/嵌入）⇒ 保持旧 `finishRequest(usage)` + 日预算 fallback。
+   */
+  recordChatResponseUsage?: (
+    sessionId: string,
+    usage: Record<string, number> | null | undefined,
+    requestId?: number,
+    model?: string
+  ) => void;
 }
 
 /** 构建 TAORLoopDeps 上下文（批次4：sendMessage 路径）。 */
@@ -233,32 +244,37 @@ export function buildTAORContext(
           });
           throw err;
         });
-      // 请求级完成事件（缺字段不写；失败不影响主流程）
-      await finishRequest(appendEvent, sessionId, requestId, {
-        usage: (response.usage as Record<string, unknown> | undefined) ?? null,
-        durationMs: Date.now() - requestStartedAt,
-      });
+      // 模型名取本轮实际模型：options.model 优先，缺失/占位时用响应体回显兜底
+      // （复用 StreamPipeline/sendMessageFlow 同一助手，数出同源）。
+      const usageModel = resolveUsageModelName(
+        options?.model ?? client.getConfiguredModel?.(),
+        response.model
+      );
+      // B20 P2-2（2026-12-16）：TAOR 工具轮走主链唯一记账入口（会话 totalTokens/totalCost、
+      // 预算/成本、用量 metric/timing 一次记全）；延迟条只带 duration，与用量条共享 requestId。
+      if (deps.recordChatResponseUsage) {
+        deps.recordChatResponseUsage(
+          sessionId,
+          response.usage as Record<string, number> | undefined,
+          requestId,
+          usageModel
+        );
+        await finishRequest(appendEvent, sessionId, requestId, {
+          durationMs: Date.now() - requestStartedAt,
+        });
+      } else {
+        // 未注入记账端口（单测/嵌入）⇒ 保持旧行为：一条 metric/timing 含用量+延迟
+        await finishRequest(appendEvent, sessionId, requestId, {
+          usage:
+            (response.usage as Record<string, unknown> | undefined) ?? null,
+          durationMs: Date.now() - requestStartedAt,
+        });
+        recordDailyBudgetFromUsage(response.usage, sessionId, usageModel);
+      }
       // L3（2026-12-12）：本请求以成功收口（与上方失败分支成对）
       await endRequest(appendEvent, sessionId, requestId, {
         outcome: REQUEST_END_OUTCOME.success,
       });
-      // 2026-11-09：TAOR **工具轮**（每轮一次 provider 调用）此前**完全不记账** ⇒ 日预算 /
-      // 成本台账只覆盖首轮响应，长程任务可用任意轮次绕过日限额（也是 `dailyBudget:usd_skip`
-      // 的另一来源）。模型名取本轮**实际模型**：`options.model` 优先，缺失/占位时用响应体回显
-      // 兜底（复用 `StreamPipeline`/`sendMessageFlow` 的同一助手，数出同源）；两者都无 ⇒
-      // 只记 token、不臆造金额（Q-U5，由 `recordTurnCostUsd` 内部告警）。
-      // ⚠️ 真机证据：`options.model` 在服务端自发轮次/工具轮（如 `PdcaLauncher` 传
-      // `undefined`）常为空 ⇒ 原先传 `undefined` 使这些轮次整轮金额漏记
-      // （日志 `dailyBudget:usd_skip`，`model: null`）。现按「请求声明 → 客户端默认模型
-      // → 响应体回显」三级取值，仍都不可得才落到 `'unknown'` 并如实告警。
-      recordDailyBudgetFromUsage(
-        response.usage,
-        sessionId,
-        resolveUsageModelName(
-          options?.model ?? client.getConfiguredModel?.(),
-          response.model
-        )
-      );
       return {
         content:
           typeof response.content === 'string'

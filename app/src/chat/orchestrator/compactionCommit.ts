@@ -129,32 +129,12 @@ export async function commitCompactionToSession(params: {
       if (fold) {
         const { compressedSeqs, compactedRange, summary, summaryMessageId } =
           fold;
-        const appendResult = await host.appendStreamEvent(session.id, {
-          type: 'context/compaction',
-          schemaVersion: 1,
-          seq: 0,
-          time: Date.now(),
-          sessionId: session.id,
-          // D6：replace 语义溯源（被折叠的源消息事件 seq）
-          sourceEventSeqs: compressedSeqs,
-          data: buildCompactionDoneData({
-            compactedRange,
-            summary,
-            summaryMessageId,
-            beforeTokens,
-            afterTokens,
-            summaryEnvelope: params.summaryEnvelope as never,
-          }),
-        });
-        if (!appendResult.ok) {
-          throw new Error(
-            `appendStreamEvent failed: ${appendResult.reason ?? 'unknown'}`
-          );
-        }
         // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：Tier2 折叠没有摘要（summary=''），
         // 旧实现仍写 5 条空 `session/summary` 事件并上卷空字符串 ⇒ 长期记忆永远为空。
         // 现分三种情况：① LLM 摘要 ⇒ 原样写；② 无 LLM 摘要但折叠区有结构化事实
         // （路径/命令）⇒ 写**确定性提取式摘要**（summaryKind=extractive）；③ 两者皆无 ⇒ 不写。
+        // B20/P1-A（2026-12-15）：提取式计算提前到 done 事件之前 ⇒ done.summary 不再恒为空串
+        // （有事实时写提取式摘要；确实为空时标 summaryEmpty:true，供消费方区分）。
         const llmSummary = summary.trim();
         const removedSeqs = new Set(compressedSeqs);
         const extractiveSummary = llmSummary
@@ -167,6 +147,29 @@ export async function commitCompactionToSession(params: {
               compactedRange,
             });
         const effectiveSummary = llmSummary || extractiveSummary;
+        const appendResult = await host.appendStreamEvent(session.id, {
+          type: 'context/compaction',
+          schemaVersion: 1,
+          seq: 0,
+          time: Date.now(),
+          sessionId: session.id,
+          // D6：replace 语义溯源（被折叠的源消息事件 seq）
+          sourceEventSeqs: compressedSeqs,
+          data: buildCompactionDoneData({
+            compactedRange,
+            summary: effectiveSummary,
+            summaryEmpty: effectiveSummary === '',
+            summaryMessageId,
+            beforeTokens,
+            afterTokens,
+            summaryEnvelope: params.summaryEnvelope as never,
+          }),
+        });
+        if (!appendResult.ok) {
+          throw new Error(
+            `appendStreamEvent failed: ${appendResult.reason ?? 'unknown'}`
+          );
+        }
         const summaryKeywords = extractSummaryKeywords(effectiveSummary);
         if (effectiveSummary) {
           let summaryTailSeq: number | undefined;

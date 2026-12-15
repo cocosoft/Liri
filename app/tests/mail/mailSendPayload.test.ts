@@ -85,4 +85,23 @@ describe('B3-1 邮件发送参数透传', () => {
       attachments: [{ path: '/tmp/one.pdf' }, { path: '/tmp/two.txt' }],
     });
   });
+
+  it('B4 buildMailSendArgs：accountId 透传（空值省略）', () => {
+    expect(
+      buildMailSendArgs({
+        to: 'a@example.com',
+        subject: 'S',
+        body: 'B',
+        accountId: ' acc-2 ',
+      }).accountId
+    ).toBe('acc-2');
+    expect(
+      buildMailSendArgs({
+        to: 'a@example.com',
+        subject: 'S',
+        body: 'B',
+        accountId: '   ',
+      })
+    ).not.toHaveProperty('accountId');
+  });
 });

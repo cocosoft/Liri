@@ -40,7 +40,7 @@ describe('空正文 assistant 持久化判据（FIX-8）', () => {
     expect(shouldRejectEmptyAssistantMessage(msg)).toBe(false);
   });
 
-  it('空正文 + blocks 含 tool_call / text ⇒ 放行', () => {
+  it('空正文 + blocks 含 tool_call / 非空 text ⇒ 放行', () => {
     expect(
       shouldRejectEmptyAssistantMessage(
         assistant({
@@ -51,10 +51,20 @@ describe('空正文 assistant 持久化判据（FIX-8）', () => {
     expect(
       shouldRejectEmptyAssistantMessage(
         assistant({
-          blocks: [{ type: 'text' }],
+          blocks: [{ type: 'text', content: '正文' }],
         } as unknown as Partial<Message>)
       )
     ).toBe(false);
+  });
+
+  it('B19 P1-C：空正文 + 空串 text 块 ⇒ 拒绝（与上下文清洗同源）', () => {
+    expect(
+      shouldRejectEmptyAssistantMessage(
+        assistant({
+          blocks: [{ type: 'text', content: '' }],
+        } as unknown as Partial<Message>)
+      )
+    ).toBe(true);
   });
 
   it('空正文 + 无任何工具/块 ⇒ 拒绝（真正的终态真空）', () => {

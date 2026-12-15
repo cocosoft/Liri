@@ -46,6 +46,16 @@ export interface SessionMemory {
   items: MemoryItem[];
 }
 
+/** appendToMemory 可选项（B19 / P2-6） */
+export interface AppendMemoryOptions {
+  /**
+   * 是否重置累计计数（默认 true，用于真正的提炼完成）。
+   * `false` 用于摘要上卷/普通追加：保留已累计的 processedTokens/processedToolCalls 头，
+   * 且与磁盘已有值取 max，保证计数单调不减。
+   */
+  resetProgress?: boolean;
+}
+
 /** 提炼输入 */
 export interface ExtractionInput {
   /** 用户消息内容 */

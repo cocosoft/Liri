@@ -1,6 +1,6 @@
 # 方案：`session_mxof4d8dda8faa1a8f` 问题分析与修复方案（待实施）
 
-> 状态：取证完成、方案落盘；**P1-6 / P0-5 / P1-7 / P0-6 / P0-4（B14）已实施（2026-12-15）**：try/catch 块解析、引号感知扫描、门禁求值顺序（P1-6）、工作区 shell 写/删授权（P0-5，B7）、bash 引号基命令解析（P1-7，提交 `19275bc87`）、审批卡 TTL 过期挂起轮/调用收口（P0-6，B13，提交 `e46bfd3a4`）、历史孤儿审批调用收割（P0-4，B14）已修复并验证（见 §3 各节「实施记录」）；**`rollupSummary` 摘要清洗与 P2-6 待实施**。
+> 状态：取证完成、方案落盘；**P1-6 / P0-5 / P1-7 / P0-6 / P0-4（B14）已实施（2026-12-15）**：try/catch 块解析、引号感知扫描、门禁求值顺序（P1-6）、工作区 shell 写/删授权（P0-5，B7）、bash 引号基命令解析（P1-7，提交 `19275bc87`）、审批卡 TTL 过期挂起轮/调用收口（P0-6，B13，提交 `e46bfd3a4`）、历史孤儿审批调用收割（P0-4，B14）已修复并验证（见 §3 各节「实施记录」）；**`rollupSummary` 摘要清洗与 P2-6 已实施（2026-12-15，B19/P1-B）**。
 > 数据来源：`C:\Users\csdnc\.pyapp\data\sessions\57971aa3\session_mxof4d8dda8faa1a8f`
 > （`events.jsonl` / `messages.jsonl` / `session.json` / `memory.md`）+ `C:\Users\csdnc\.pyapp\data\logs\app.log`
 > + `C:\Users\csdnc\.pyapp\data\plans\plan_plan_mxofn4a3_6032.json` + 当前源码复核。
@@ -807,6 +807,12 @@
 
 ### P1-3 空 assistant 污染与发送前清洗隐式丢弃
 
+> **实施记录（2026-12-15，B19）**：单一谓词收敛到 `ChatHelper.isEmptyAssistantWithoutToolCalls`
+> （补 `tool_call` 块判定），`messagePersistence.shouldRejectEmptyAssistantMessage` 委托它；
+> `updateMessageBlocks` 占位创建与已有消息回写均在进入内存/落盘前用同一谓词拦截空 assistant，
+> 工具轮 `tool_call` 块不误伤；`history_sanitize` 保留兜底并继续落 `truncated` 事件（EC-B3）；
+> 新增 `app/tests/chat/emptyAssistantMemoryHistory.test.ts`（6 例）。
+
 **现象与证据**
 
 - `context/compaction{phase:'truncated', truncateReason:'history_sanitize'}` 基线 5 次丢弃 1/4/9/6/3 条（合计 23），
@@ -1080,6 +1086,12 @@
 
 ### P1-8（新增，增量三）`media_delete` 路径域与审批提示/工具发现矛盾
 
+> **实施记录（2026-12-15，B19）**：`resolveManagedMediaAllowedDirs()` 单一事实源（infra）
+> 供 `MediaPathGuard` 与审批提示共用；`formatManagedMediaRootsHint` 按工具路径域提示真实
+> 允许目录；`mediaApprovalPreview.ts` 随模块加载注册 `media_delete`/`media_deleteBatch`
+> 发卡前预检（`resolveSafePath`，越界 `safety_blocked` 不发卡）；移除 `file_delete` 系列
+> 误导别名并收窄描述/`searchTips`；测试 `tests/tools/mediaDeletePathDomain.test.ts`。
+
 **现象与证据**
 
 - 17:53:58 `tool_search` 早前把 `media_delete` 作为「delete file remove 删除文件」首条返回（seq 4027），
@@ -1136,6 +1148,11 @@
 ---
 
 ### P2-5（新增，增量三）脚本级失败被 `[OK]` 掩盖
+
+> **实施记录（2026-12-15，B20）**：在 zh/en `toolUse` 提示词段明确「清理/验收脚本部分失败
+> 必须非 0 退出（`sys.exit(1)` / `process.exitCode = 1`），必要时写 stderr/结构化 JSON，
+> 禁止吞异常退出 0」；`prompts:export` 已同步冻结资源与 manifest；测试断言该约定。
+> 不引入 stdout 文本分类（CS02）。
 
 **现象与证据**
 
@@ -1210,6 +1227,14 @@
 
 ### P2-2 会话元数据与用量口径不一致
 
+> **复核记录（2026-12-15，B20）**：`messageCount/roundCount` 已由 `resolveSessionCounts`
+> （持久层优先）+ 打开会话回写校正 + 列表持久层优先统一（P1-5，`tests/runtime/sessionCounts.test.ts`）；
+> `totalMessages` 随压缩替换消息数变化（非单调，既有语义）。
+> **补充修复（2026-12-16）**：TAOR 工具轮补走主链 `recordChatResponseUsage`（会话
+> `metadata.totalTokens/totalCost`、预算/成本、用量 `metric/timing` 一次记全；延迟条只带
+> duration 共享 requestId），修复 `totalTokens` 漏计 TAOR 工具轮；`tests/chat/taorUsageAccounting.test.ts`。
+> 口径保持：会话 metadata 只累计对话主链用量，compaction 摘要请求只入 `metric/timing`。
+
 **现象与证据**
 
 - 基线：`session.json` `totalMessages=404`、`messageCount=14`、`roundCount=4`、`roundCounter=299`、`totalTokens=13,754,731`；
@@ -1230,6 +1255,10 @@
 
 ### P2-3（观察）计划失败与主回合并行
 
+> **复核记录（2026-12-15，B20）**：计划失败原因/步数已由 `lro/terminalReceipt.ts`（唯一终态
+> 回执：completed/failed/挂起/中止 + 失败分类）与 `plan/planStatusAudit.ts`（状态转移审计）
+> 回流会话，覆盖见 `tests/http/pdca-receipt.test.ts` 等；回合所有权重叠面已随 B15/B16 收口。
+
 - `plan_mxofn4a3_6032`：16:21:28 创建，16:32:48 `failed`，step 2/3 `cancelled`；期间会话同时有 turn 5/6/7
   的重叠与 `circuit_breaker`。
 - 与 P0-1 的「回合所有权」同源；计划失败原因是否回流用户可见，需单独核对（本次未继续深挖，避免超出会话证据）。
@@ -1237,6 +1266,11 @@
 ---
 
 ### P2-4 安全拦截回执的替代写法不相关（增量新发现）
+
+> **实施记录（2026-12-15，B20）**：`bashSecurityGate.buildWhitelistAlternativesHint`
+> 按被拦基命令语义生成替代提示（`attrib`/文件查询→glob/file_read/powershell 只读查询、
+> `del`→ask_user_question/file_write、`icacls`→只能用户执行；仅网络类/`for` 才出现 HTTP 示例，
+> 未知命令给 tool_search 入口）；新增 `tests/tools/interceptionHintsRelevance.test.ts`。
 
 **现象与证据**
 
@@ -1263,15 +1297,15 @@
 | B1 | P0-2 compaction 请求边界闭合（reporter outcome + hostWiring 双写） | `CompactionOrchestrator.ts`、`hostWiring.ts`、`requestBoundary.ts` 类型/单测 | 无 |
 | B2 | P0-1 回合所有权（未闭合/挂起轮收口 + `startStreamTurn` 守卫 + 投影扫描未闭合轮）**并 P0-4 审批—回合—调用绑定（按 `(turn, toolCallId)` 恢复、结果归属校验、单挂起约束）** | `streamMessageTurnStart.ts`、`streamResume.ts` 共用 helper/审批映射、`pendingSuspensions.ts`、`EventLogRepair.ts`、inboxApproval 恢复入口 | 可与 B1 并行 |
 | B3 | P0-3 提问超时不再执行工具、归因文案、提问/结算事件必落盘 | `agentInteraction.ts`、`toolActRound.ts`、`AskUserQuestionTool.ts`、`streamingLlm.ts`、`eventSanitize` 相关 | B2（避免重叠 turn 干扰验证） |
-| B4 | P1-1 压缩收敛/估算口径/Tier3 预算/后台锁不阻断主请求/事件口径同源 | `CompactionOrchestrator.ts`、`agentPreReasoning.ts`、token tracker 判定链 | 无 |
+| B4 | P1-1 压缩收敛/估算口径/Tier3 预算/后台锁不阻断主请求/事件口径同源（**主体已实施 2026-12-15**） | `CompactionOrchestrator.ts`、`agentPreReasoning.ts`、token tracker 判定链 | 无 |
 | B5 | P1-2 摘要单模板合并 + fallback 校验 + 历史摘要剥离 | `CompactionOrchestrator.ts`、`StructuredCompactionPrompt.ts` | B4 可并行 |
-| B6 | P1-3 空 assistant 源头消除 | `messagePersistence.ts` 谓词复用、流式收口/工具轮消息构造点 | 无 |
+| B6 | P1-3 空 assistant 源头消除（**已实施 2026-12-15**） | `messagePersistence.ts` 谓词复用、流式收口/工具轮消息构造点 | 无 |
 | B7 | P0-5（原 P1-4）Windows shell 写授权与工作区边界对齐（含 PowerShell）+ 审批前沙箱预检（**已实施 2026-12-15**） | `bashLandlockExec.ts`、`bashWindowsSandbox.ts`、`powershellWindowsSandbox.ts`、`BashTool.ts` 提示、权限/审批预检处 | 需先在 Windows 真机验证 Low IL 授权方案 |
-| B8 | P2 项（环境快照/去重提示/口径对账/计划状态/**P2-4 拦截提示相关性**） | 按既有 specs 增补 | B1–B7 之后 |
+| B8 | P2 项（环境快照/去重提示/口径对账/计划状态/**P2-4 拦截提示相关性**）（**P2-4/去重提示文案已实施 2026-12-15；环境快照/口径对账/计划状态待复核**） | 按既有 specs 增补 | B1–B7 之后 |
 | B9 | **P1-6 PowerShell 安全门解析与口径**（引号感知、`try/catch` 块处理、门禁求值顺序统一、清理路径可行动、终态文案落盘）（**已实施 2026-12-15**，终态文案落盘仍待补） | `PowerShellTool.ts`（`:242-248`、`:490-525`、`:1129-1148`）、`powerShellStatementParser.ts`、`bashSecurityGate.ts` 提示、`ReActLoop.ts`（`:1293-1313`）、事件落盘 | 可与 B7 并行；清理路径需与 B7 对齐 |
 | B10 | **P1-7 bash 引号可执行文件路径基命令解析**（引号感知首 token、含空格路径、回归用例）（**已实施 2026-12-15，提交 `19275bc87`**） | `commandNormalization.ts`（`:282-307`）、`commandNormalization.test.ts`、`bashSecurityGate.ts` 提示 | 可独立实施 |
-| B11 | **P1-8 `media_delete` 路径域与审批提示对齐**（按工具路径域生成 roots hint、注册发卡前预检、工具发现/别名修正或补一等 workspace 删除能力） | `ToolExecutionService.ts`（`:388-402`、`:937-939`）、`permissionGate.ts`、`MediaPathGuard.ts`、`MediaDeleteTool.ts`、`approvalPreviewRegistry` | 依赖 P1-6/P0-5 清理路径决策；可与 B10 并行 |
-| B12 | **P2-5 脚本级失败被 `[OK]` 掩盖**（脚本退出码规范 + 清理工具化，不做 stdout 文案分类） | 提示词/脚本模板、`BashTool`/`PowerShellTool` 结果说明、P1-8 工具方案 | 与 B11 联动 |
+| B11 | **P1-8 `media_delete` 路径域与审批提示对齐**（按工具路径域生成 roots hint、注册发卡前预检、工具发现/别名修正或补一等 workspace 删除能力）（**已实施 2026-12-15**） | `ToolExecutionService.ts`（`:388-402`、`:937-939`）、`permissionGate.ts`、`MediaPathGuard.ts`、`MediaDeleteTool.ts`、`approvalPreviewRegistry` | 依赖 P1-6/P0-5 清理路径决策；可与 B10 并行 |
+| B12 | **P2-5 脚本级失败被 `[OK]` 掩盖**（脚本退出码规范 + 清理工具化，不做 stdout 文案分类）（**已实施 2026-12-15**） | 提示词/脚本模板、`BashTool`/`PowerShellTool` 结果说明、P1-8 工具方案 | 与 B11 联动 |
 | B13 | **P0-6 审批过期收口**（过期时结案挂起轮/调用 + 事件日志 sessionState 迁移，与 B2 原语共用）（**已实施 2026-12-15**） | `inboxApproval.ts`（`convergeSessionAfterApprovalExpiry`）、`approvalExpiryCloseout.ts`、`facadeWiring.ts`、`SessionSuspensionRegistry` / turn 登记、状态机审计 sink | 与 B2 同批实施 |
 | B14 | **P0-4 历史孤儿审批调用收割**（启动/加载/下一轮前扫描仅占位调用，对照 inbox `expired`/`replied` 状态收口，多挂起轮处置；幂等）（**已实施 2026-12-15**） | 复用 `approvalExpiryCloseout` 原语、事件日志扫描、`inboxManager` 只读查询、启动对账/会话加载钩子 | 依赖 B2/P0-4 绑定修复；优先回收本会话 3 条已批准未执行 + turn 4/16 |
 

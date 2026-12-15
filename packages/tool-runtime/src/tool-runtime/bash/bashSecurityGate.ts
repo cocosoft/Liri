@@ -454,6 +454,107 @@ export function checkAstAndAnalyzer(params: {
   return null;
 }
 
+/** B20 P2-4：按被拦命令语义分流的命令集合（避免对 attrib/del/icacls 塞 HTTP 示例） */
+const NETWORK_BASE_COMMANDS = new Set([
+  'curl',
+  'wget',
+  'http',
+  'httpie',
+  'xh',
+  'nc',
+  'netcat',
+  'telnet',
+  'ssh',
+  'scp',
+  'sftp',
+  'invoke-webrequest',
+  'iwr',
+  'invoke-restmethod',
+  'irm',
+]);
+const DELETE_BASE_COMMANDS = new Set([
+  'del',
+  'erase',
+  'rm',
+  'rd',
+  'rmdir',
+  'deltree',
+  'remove-item',
+  'ri',
+]);
+const FILE_ATTR_QUERY_COMMANDS = new Set([
+  'attrib',
+  'stat',
+  'lsattr',
+  'get-item',
+  'get-childitem',
+  'gci',
+  'gi',
+]);
+
+/**
+ * B20 P2-4（INV-EC-A4，2026-12-15）：白名单拒绝时的**相关**替代提示。
+ *
+ * 旧实现对任何被拦命令都先列 HTTP 示例（attrib / del / icacls 收到 web_fetch /
+ * http_probe 提示，与文件属性查询、删除毫无关系）。现按被拦基命令语义给出对应建议；
+ * 只有网络类命令（或可包裹任意命令的 for）才出现 HTTP 替代，其余默认给文件工具与
+ * tool_search 入口。
+ */
+export function buildWhitelistAlternativesHint(baseCommand: string): string {
+  const cmd = (baseCommand || '').toLowerCase();
+  const lines: string[] = [];
+  if (cmd === 'for') {
+    lines.push(
+      '- cmd 批处理循环（for %d in (…) do …）：安全门只判定单条命令，循环体可任意串命令，' +
+        '不能整体放行；等价写法是**逐目录各跑一条**：如 `git ls-files app | find /c /v ""`，' +
+        '换成 client / packages 再各跑一条；只需总计则合并成一条：' +
+        '`git ls-files app client packages | find /c /v ""`。'
+    );
+  }
+  if (cmd === 'icacls' || cmd === 'takeown') {
+    lines.push(
+      '- 完整性标签修复（icacls /setintegritylevel …）只能由**用户**在 Medium/High 终端执行；' +
+        '助手侧不要重试该命令（安全层会拒绝，且无权修改系统安全标签）。'
+    );
+  }
+  if (FILE_ATTR_QUERY_COMMANDS.has(cmd)) {
+    lines.push(
+      '- 查询文件属性 / 列目录：用 glob（按模式列文件）与 file_read（读文件）；' +
+        'Windows 文件属性可用 powershell 工具执行只读查询 ' +
+        '`Get-ChildItem <路径> | Select-Object Name,Length,LastWriteTime,Attributes`；'
+    );
+  }
+  if (DELETE_BASE_COMMANDS.has(cmd)) {
+    lines.push(
+      '- 删除文件 / 目录不在自动放行范围：请用 ask_user_question 说明路径与原因，' +
+        '由用户确认后手动执行；如需改写文件用 file_write / file_edit；'
+    );
+  }
+  if (cmd === 'for' || NETWORK_BASE_COMMANDS.has(cmd)) {
+    lines.push(
+      '- HTTP 请求：公网用 web_fetch（GET/POST 均支持，如 {"method":"POST","url":"https://…","headers":{"Content-Type":"application/json"},"body":"{…}"}）；' +
+        '本机/回环或显式允许的开发主机用 http_probe（默认仅回环，先 tool_search({"query":"select:http_probe"}) 查看参数，如 {"url":"http://<host>:<port>/v1/tools"}）；' +
+        '需要把响应/图片保存到磁盘时给 web_fetch 传 {"saveToFile":true}（写入受管 downloads 目录并登记 FileRegistry）；'
+    );
+  }
+  lines.push('- 读文件 / 列目录：用 file_read / glob；');
+  lines.push(
+    '- 写文件：用 file_write / file_edit（不要用重定向或 shell 写文件）；'
+  );
+  if (!DELETE_BASE_COMMANDS.has(cmd)) {
+    lines.push(
+      '- 删除文件 / 目录不在自动放行范围：请用 ask_user_question 说明路径与原因，由用户确认后手动执行；'
+    );
+  }
+  lines.push(
+    '- 仅探测命令是否存在：用 where <cmd>（Windows）或 command -v <cmd>（POSIX）。'
+  );
+  lines.push(
+    '- 不确定该用哪个工具：先 tool_search({"query":"<要做的事>"}) 查可用工具。'
+  );
+  return lines.join('\n');
+}
+
 /**
  * 硬拦截④：**命令白名单 + 沙箱二次校验**。
  *
@@ -479,36 +580,11 @@ export function checkWhitelistAndSandbox(
       ? `（经 ${std.shellWrappers.join(' → ')} 包裹）`
       : '';
   if (!isBaseCommandAllowed(std.baseCommand)) {
-    // 2026-12-01（全量会话复查 §7-1）：`for %d in (…) do @(…)` 24 次被白名单拦，
-    // 通用替代（web_fetch / file_read / where）对"批处理循环"没有任何指导 ⇒ 模型反复重试。
-    // 循环体等价于任意命令串联，无法按"单条只读"安全放行 ⇒ 只给可照抄的展开写法。
-    const batchLoopHint =
-      std.baseCommand === 'for'
-        ? '\n- cmd 批处理循环（for %d in (…) do …）：安全门只判定单条命令，循环体可任意串命令，' +
-          '不能整体放行；等价写法是**逐目录各跑一条**：如 `git ls-files app | find /c /v ""`，' +
-          '换成 client / packages 再各跑一条；只需总计则合并成一条：' +
-          '`git ls-files app client packages | find /c /v ""`。'
-        : '';
-    // 2026-12-07（近期会话）：沙箱初始化报错让用户执行 `icacls` 修完整性标签，模型却把它
-    // 当成可调用的修复命令反复尝试（13 次被白名单拒绝）⇒ 明确"只能用户执行"。
-    const integrityHint =
-      std.baseCommand === 'icacls' || std.baseCommand === 'takeown'
-        ? '\n- 完整性标签修复（icacls /setintegritylevel …）只能由**用户**在 Medium/High 终端执行；' +
-          '助手侧不要重试该命令（安全层会拒绝，且无权修改系统安全标签）。'
-        : '';
+    // B20 P2-4：替代提示按被拦命令语义生成（不再对所有命令塞 HTTP 示例）
     return blockedResult(
       `安全检查: 命令 "${std.baseCommand || command.split(/\s+/)[0]}" 不在允许列表中${wrapperNote}。` +
-        '可照抄的替代写法：' +
-        batchLoopHint +
-        integrityHint +
-        '\n' +
-        '- HTTP 请求：公网用 web_fetch（GET/POST 均支持，如 {"method":"POST","url":"https://…","headers":{"Content-Type":"application/json"},"body":"{…}"}）；' +
-        '本机/回环或显式允许的开发主机用 http_probe（默认仅回环，先 tool_search({"query":"select:http_probe"}) 查看参数，如 {"url":"http://<host>:<port>/v1/tools"}）；' +
-        '需要把响应/图片保存到磁盘时给 web_fetch 传 {"saveToFile":true}（写入受管 downloads 目录并登记 FileRegistry）；\n' +
-        '- 读文件 / 列目录：用 file_read / glob；\n' +
-        '- 写文件：用 file_write / file_edit（不要用重定向或 shell 写文件）；\n' +
-        '- 删除文件 / 目录不在自动放行范围：请用 ask_user_question 说明路径与原因，由用户确认后手动执行；\n' +
-        '- 仅探测命令是否存在：用 where <cmd>（Windows）或 command -v <cmd>（POSIX）。',
+        '可照抄的替代写法：\n' +
+        buildWhitelistAlternativesHint(std.baseCommand),
       { reason: 'command_whitelist' }
     );
   }

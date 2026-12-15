@@ -39,7 +39,12 @@ import { getLogger } from '@openliri/infra/monitoring';
 import type { SessionMemoryPort } from './SessionMemoryPort';
 // T-①07 T1-7 后续 · 类型下沉：三方共享类型（`MemoryItem`/`SessionMemory`/`ExtractionInput`）
 // 移至 `./types` ⇒ 端口与实现共同依赖之，端口不再回指本实现模块。
-import type { ExtractionInput, MemoryItem, SessionMemory } from './types';
+import type {
+  AppendMemoryOptions,
+  ExtractionInput,
+  MemoryItem,
+  SessionMemory,
+} from './types';
 
 const logger = getLogger('session:memory');
 
@@ -292,7 +297,11 @@ export class SessionMemoryManager implements SessionMemoryPort {
   /**
    * 将提炼结果追加到 Markdown 文件并重置计数器
    */
-  appendToMemory(memory: SessionMemory, newItems: MemoryItem[]): SessionMemory {
+  appendToMemory(
+    memory: SessionMemory,
+    newItems: MemoryItem[],
+    options?: AppendMemoryOptions
+  ): SessionMemory {
     const path = this.getMemoryPath(memory.sessionId);
 
     // B2 修复：全量重写前先合并磁盘已有记忆（含 extractPerTurn 行级追加的
@@ -316,9 +325,25 @@ export class SessionMemoryManager implements SessionMemoryPort {
       }
     }
 
-    // 重置计数器
-    memory.processedTokens = 0;
-    memory.processedToolCalls = 0;
+    // B19/P2-6：真正的提炼完成默认重置计数；摘要上卷/普通追加（resetProgress=false）
+    // 保留累计进度并与磁盘取 max，保证计数头单调不减（此前 rollupSummary 每次把 0 写回）。
+    if (options?.resetProgress === false) {
+      memory.processedTokens = Math.max(
+        memory.processedTokens,
+        existing.processedTokens
+      );
+      memory.processedToolCalls = Math.max(
+        memory.processedToolCalls,
+        existing.processedToolCalls
+      );
+      memory.lastPromptTokens = Math.max(
+        memory.lastPromptTokens,
+        existing.lastPromptTokens
+      );
+    } else {
+      memory.processedTokens = 0;
+      memory.processedToolCalls = 0;
+    }
     memory.updatedAt = new Date().toISOString();
 
     // 生成 Markdown 并写入文件

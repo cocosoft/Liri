@@ -169,7 +169,9 @@ turn 12；callSeq 3452 只有占位、无最终结果。当前会话的 3 条 `r
 3. 不因该分支触发 `all-tools-failed` 熔断。
 4. 测试：600s 超时不再调用 `executeTool`、不产生 `tool_error`；事件回放可重建挂起/结算。
 
-### P1-A 压缩抖动与口径（原 P1-1，未修）
+### P1-A 压缩抖动与口径（原 P1-1，**主体已实施 2026-12-15**）
+
+> 实施记录：① 分层窗口加 5% 最小超限门槛（`shouldTriggerLayerCompaction`，45080/45000 不再触发）且只做确定性压缩（`skipTier3Sync`，不再同步升级 Tier3）；② `CompactionOrchestrator` 新增连续低收益（<5% ×2）降级冷却（`low_saving`）与并发锁占用结构化降级（`lock_busy`），文案可解释；③ `②完成` 前后统一 `estimateMessagesTokens` 同口径并输出 `savingPercent`，`windowBasis` 由调用方声明（layer/model）；④ `estimateLowerBound=true` 时不直接升 Tier3，改全量实测校准；⑤ `compaction:completed` / `ctx_done` 字段同源（`applied/savedPercent`）。新增 `tests/context/compactionAntiJitter.test.ts`（5 例）。**补充实施 2026-12-15**：`context/compaction done` 的 `summary` 改为复用提取式摘要（LLM 摘要为空时不再恒写空串；确实无摘要时标 `summaryEmpty:true`），消除 `done.summary=''`。**补充实施 2026-12-15（用户裁定收紧）**：`retentionProbe` 新增 `DEFAULT_RETENTION_REJECT_RATIO = 0.1`；Tier3 批摘要保留度 `<0.1`（含 0）时拒绝 LLM 摘要，回退确定性结构化事实；无事实可回退则拒绝该批并写入 failure（`compaction:tier3_rejected_low_retention`）；`[0.1, 0.4)` 维持仅告警 + 补事实；同步修订 `compaction-retention-probe.md` D3。
 
 - 本会话压缩 applied 164 次（Tier1 135 / Tier2 11 / Tier3 18）、97 次节省率 <5%、中位数 3%；
   Tier3 累计 793,293ms、60s 超时 9 次；`beforeTokens < afterTokens` 仍 `applied:true`（口径混算）。
@@ -177,7 +179,9 @@ turn 12；callSeq 3452 只有占位、无最终结果。当前会话的 3 条 `r
   `applied ⇒ after < before`（同口径）强校验；日志/事件统一 `windowBasis`（已部分有 EC-B4 读数）；
   后台 Tier3 锁不阻断主请求；见第一轮方案 P1-1（§3）。
 
-### P1-B 摘要模板污染与记忆计数（原 P1-2 / P2-6，未修）
+### P1-B 摘要模板污染与记忆计数（原 P1-2 / P2-6，**已实施 2026-12-15**）
+
+> 实施记录：`SessionMemoryManager.ts` 导出 `cleanSummaryForMemory`（剥离 `<system-info>` 块/标签、移除重复 `[Previous conversation summary]`、相邻重复行去重、长度上限 1000），`rollupSummary` 清洗后为空则跳过；`appendToMemory` 增 `resetProgress?: boolean`，上卷传 `false` 保留并与磁盘取 max 的 `processedTokens/processedToolCalls/lastPromptTokens`；新增 `tests/memory/sessionMemoryRollup.test.ts`。
 
 - `app/src/chat/services/SessionMemoryManager.ts:214-233`：`rollupSummary` 仍直接
   `【会话阶段摘要】${summary.slice(0, 1000)}` 写入 `memory.md`，未剥离 `<system-info>` 模板/重复摘要；
@@ -188,13 +192,17 @@ turn 12；callSeq 3452 只有占位、无最终结果。当前会话的 3 条 `r
   `[Previous conversation summary]`、去前后空白、长度上限），`rollupSummary` 入库前调用；
   修复 `saveProgress`/`appendToMemory` 写回时保留计数头单调不减；补单测与迁移清洗（可选）。
 
-### P1-C 空 assistant 历史清洗（原 P1-3，未修）
+### P1-C 空 assistant 历史清洗（原 P1-3，**已实施 2026-12-15**）
+
+> 实施记录：`ChatHelper.isEmptyAssistantWithoutToolCalls` 作为单一谓词（补 `tool_call` 块判定），`messagePersistence.shouldRejectEmptyAssistantMessage` 改为委托它（旧实现把空串 `text` 块当有正文）；`updateMessageBlocks` 占位创建与已有消息回写均在进入内存/落盘前用同一谓词拦截空 assistant，工具轮 `tool_call` 块不误伤；`history_sanitize` 保留兜底（仍落 `truncated` 事件 EC-B3）；新增 `tests/chat/emptyAssistantMemoryHistory.test.ts`（6 例）并更新空正文判据/过滤测试。
 
 - 本会话历史清洗 8 次、累计丢弃空 assistant 41 条；空正文入内存历史后才在落盘被拒。
 - 方案：`messagePersistence` 的落盘谓词前移到流式/工具轮消息构造点，空正文不进入历史；
   仍丢弃时落事件（EC-B3）；见第一轮方案 P1-3。
 
-### P1-D `media_delete` 路径域与审批提示矛盾（原 P1-8，未修）
+### P1-D `media_delete` 路径域与审批提示矛盾（原 P1-8，**已实施 2026-12-15**）
+
+> 实施记录：① `packages/infra` 新增 `resolveManagedMediaAllowedDirs()` 作为受管媒体目录单一事实源，`MediaPathGuard` 与 `ToolExecutionService._workspaceRootsHint` 共用；媒体路径工具审批提示改为 `formatManagedMediaRootsHint`（列出真实允许目录，不再出现「本会话可访问根：<工作区>」）；② 新增 `mediaApprovalPreview.ts` 并随 `MediaDeleteTool` 模块加载注册 `media_delete` / `media_deleteBatch` 发卡前预检（复用 `resolveSafePath`，越界硬拦截 `safety_blocked`、不发审批卡）；③ 移除 `file_delete` / `file_delete_batch` 误导别名，描述与 `searchTips` 明确「仅受管媒体目录、不删工作区文件」。新增 `tests/tools/mediaDeletePathDomain.test.ts`（8 例）。
 
 - 证据：seq 4215 `media_delete` 删工作区 `output/_analyze.py`；seq 4217 审批卡提示允许
   会话工作区根 `E:\...\PY_APP`，用户批准后 seq 4252 被 `MediaPathGuard` 拒绝（仅允许
@@ -203,14 +211,14 @@ turn 12；callSeq 3452 只有占位、无最终结果。当前会话的 3 条 `r
   `MediaDeleteTool` 注册发卡前预检（越界路径不发卡）；修正 `tool_search` 别名/描述
   （或新增一等工作区删除工具）；见第一轮方案 P1-8。
 
-### P2（次优先，未修）
+### P2（次优先）
 
-- **P2-4**：安全拦截回执的替代写法仍与命令语义无关（`attrib`/`del`/`icacls` 提示 HTTP）；
-  需要按被拦命令语义生成可照抄提示。
-- **P2-5**：脚本级部分失败仍退出 0 ⇒ 工具结果标 `[OK]`（`DELETED:0 / FAILED:55`）；
-  需清理/验收脚本非 0 退出 + 工具结果如实归因（不做 stdout 文案分类）。
-- **P2-6**：`memory.md` 计数头为 0（并入 P1-B）。
-- **P2-1/2/3**：重复调用/熔断、元数据口径、计划与回合状态一致性（第一轮方案已有记录）。
+- **P2-4（已实施 2026-12-15）**：`bashSecurityGate.buildWhitelistAlternativesHint` 按被拦命令语义生成替代提示（`attrib`→glob/file_read/powershell 只读查询、`del`→ask_user_question/file_write、`icacls`→只能用户执行；仅网络类/`for` 才出现 HTTP 示例，未知命令给 tool_search 入口）。新增 `tests/tools/interceptionHintsRelevance.test.ts`。
+- **P2-5（已实施 2026-12-15）**：`toolUse` 提示词段（zh/en）明确「清理/验收脚本部分失败必须非 0 退出（`sys.exit(1)` / `process.exitCode = 1`），禁止吞异常退出 0」；`prompts:export` 已同步冻结资源与 manifest；测试断言提示词约定。不做 stdout 文案分类（CS02）。
+- **P2-6**：`memory.md` 计数头为 0（并入 P1-B，已实施）。
+- **P2-1（部分实施 2026-12-15）**：同参重复调用纠偏文案补齐「结果已在上文，直接引用；不要通过微调参数绕过」；环境阻塞 steering 补充「内联代码/多行 shell 被拦或写失败 → file_write 写脚本 + `python <file>`/`node <file>`」改道；超时/中止结算不计入 `all-tools-failed` 已由 B18 落地。其余环境能力快照运行期失效与熔断放大复核待专项。
+- **P2-2（部分实施 2026-12-16）**：`messageCount/roundCount` 已由 `resolveSessionCounts`（持久层优先）+ 打开会话回写校正 + 列表持久层优先统一（P1-5，测试 `tests/runtime/sessionCounts.test.ts`）；`session.json.totalMessages` 会随压缩替换消息数变化（非单调，属既有语义）。**补充修复**：TAOR 工具轮此前只经 `finishRequest(usage)` 落 `metric/timing` 未走 `recordChatResponseUsage` ⇒ 会话 `metadata.totalTokens/totalCost` 漏计 TAOR（与 `metric/timing` 合计不一致）；现经 `taorContextWiring` 注入主链记账入口，用量记账一次（会话 totals/预算/成本/用量事件），延迟条只带 duration 并共享 `requestId`；新增 `tests/chat/taorUsageAccounting.test.ts`。仍保留口径：`metadata.totalTokens/totalCost` = 对话主链记账（流式/非流式/TAOR），compaction 摘要请求用量只入 `metric/timing` 不累加到会话 metadata（如需纳入需另行定义）。
+- **P2-3（已复核 2026-12-15）**：计划失败原因/步数已由 `terminalReceipt.ts`（唯一终态回执：completed/failed/挂起/中止 + 失败分类）与 `planStatusAudit.ts`（plan 状态转移审计）回流会话，有 `tests/http/pdca-receipt.test.ts` 等覆盖；与回合所有权重叠面已随 B15/B16 收口。无需额外代码改动。
 
 ---
 
@@ -223,7 +231,7 @@ turn 12；callSeq 3452 只有占位、无最终结果。当前会话的 3 条 `r
 | **B17** | P0-2 compaction 请求边界闭合（reporter outcome + hostWiring 双写 + 分支归因） | `CompactionOrchestrator.ts`、`hostWiring.ts`、`requestBoundary.ts` | 无 |
 | **B18** | P0-3 提问超时结构化结果 + 跳过执行 + 提问/结算事件必落盘 | `agentInteraction.ts`、`toolActRound.ts`、`eventPayloads`/注入校验 | 可与 B15 并行 |
 | **B19** | P1-1 压缩收敛、P1-2/P2-6 `rollupSummary` 清洗与计数、P1-3 空 assistant、P1-8 `media_delete` | `CompactionOrchestrator.ts`、`SessionMemoryManager.ts`、`messagePersistence.ts`、`ToolExecutionService.ts`、`MediaPathGuard.ts`、`MediaDeleteTool.ts` | B17 后做 P1-1 |
-| **B20** | P2-4 拦截提示相关性、P2-5 脚本失败可见性、P2-1/2/3 | 安全门提示、脚本/工具结果、统计对账 | B15–B19 后 |
+| **B20** | P2-4 拦截提示相关性、P2-5 脚本失败可见性、P2-1/2/3（**P2-4/P2-5 及 P2-1 纠偏文案已实施 2026-12-15；P2-2/P2-3 待复核**） | 安全门提示、脚本/工具结果、统计对账 | B15–B19 后 |
 
 ### 每批统一验收门槛
 

@@ -499,15 +499,20 @@ export class StreamPipeline {
       }
     }
 
+    const applied = compResult?.applied ?? false;
     const afterTokens = estimateMessagesTokens(this.ctx.apiMessages);
     const savedPercent =
       afterTokens > 0 ? Math.round((1 - afterTokens / beforeCompact) * 100) : 0;
     if (savedPercent > 0) {
+      // B19 P1-A：与 ctx_done 同源字段（applied/savedPercent/truncated 同值），
+      // 消除"completed 省 91% + ctx_done applied:false"的自相矛盾日志。
       logger.info('compaction:completed', {
         sessionId: session.id,
         before: beforeCompact,
         after: afterTokens,
         savedPercent,
+        applied,
+        truncated: truncated !== null,
       });
       options?.onProgress?.({
         stage: 'generating',
@@ -524,7 +529,8 @@ export class StreamPipeline {
     logger.info('compaction:ctx_done — 发送路径压缩完成', {
       sessionId: session.id,
       elapsedMs: ctxElapsed,
-      applied: compResult?.applied,
+      applied,
+      savedPercent,
       beforeTokens: beforeCompact,
       afterTokens: estimateMessagesTokens(this.ctx.apiMessages),
       skipTier3Sync: true,
@@ -533,7 +539,7 @@ export class StreamPipeline {
 
     // 返回压缩信息（供 streamMessageFlow 发射前端可见的压缩状态块）
     return {
-      applied: compResult?.applied ?? false,
+      applied,
       beforeTokens: beforeCompact,
       afterTokens: estimateMessagesTokens(this.ctx.apiMessages),
       savedPercent,

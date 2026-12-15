@@ -65,7 +65,6 @@ export default function ProjectsPage() {
   const [relocating, setRelocating] = useState(false);
   const [relocateError, setRelocateError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [showSmartMenu, setShowSmartMenu] = useState(false);
   /** P0：右栏常驻会挤压中栏（1047px 下溢出）⇒ 窄视口默认收起，宽屏默认展开 */
   const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
@@ -452,7 +451,7 @@ export default function ProjectsPage() {
         <>
           {/* 窄视口下右栏改为覆盖式抽屉：点击遮罩关闭，不挤压中栏 */}
           <div
-            className="hidden max-xl:block max-xl:fixed max-xl:inset-0 max-xl:z-20 max-xl:bg-black/20"
+            className="hidden max-xl:block max-xl:absolute max-xl:inset-x-0 max-xl:top-14 max-xl:bottom-0 max-xl:z-20 max-xl:bg-black/20"
             aria-hidden="true"
             onClick={() => setRightPanelOpen(false)}
           />
@@ -461,11 +460,6 @@ export default function ProjectsPage() {
             refreshKey={refreshKey}
           />
         </>
-      )}
-
-      {/* ---------- Smart 菜单（输入框左侧下拉，浮层预留位） ---------- */}
-      {showSmartMenu && (
-        <div className="fixed z-50" onClick={() => setShowSmartMenu(false)} />
       )}
 
       {/* ---------- 新建项目弹窗 ---------- */}

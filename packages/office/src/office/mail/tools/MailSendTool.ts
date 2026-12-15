@@ -31,15 +31,22 @@ const SEND_PARAMS: ToolParam[] = [
     description: '附件路径（逗号分隔）',
     required: false,
   },
+  {
+    name: 'accountId',
+    type: 'string',
+    description: '发件账户（id 或邮箱地址；缺省使用第一个账户）',
+    required: false,
+  },
 ];
 
-/** B3：构造 EmailTool.send 入参（cc 透传 + 附件路径列表；缺省字段省略） */
+/** B3/B4：构造 EmailTool.send 入参（cc/附件/发件账户透传；缺省字段省略） */
 export function buildMailSendArgs(input: Record<string, unknown>): {
   to: string[];
   subject: string;
   body: string;
   cc?: string[];
   htmlBody?: string;
+  accountId?: string;
   attachments?: Array<{ path: string }>;
 } {
   const splitList = (raw: unknown): string[] =>
@@ -55,12 +62,17 @@ export function buildMailSendArgs(input: Record<string, unknown>): {
     typeof input['htmlBody'] === 'string' && input['htmlBody'].trim()
       ? input['htmlBody']
       : undefined;
+  const accountId =
+    typeof input['accountId'] === 'string' && input['accountId'].trim()
+      ? input['accountId'].trim()
+      : undefined;
   return {
     to: splitList(input['to']),
     subject: typeof input['subject'] === 'string' ? input['subject'] : '',
     body: typeof input['body'] === 'string' ? input['body'] : '',
     ...(ccList.length > 0 ? { cc: ccList } : {}),
     ...(htmlBody ? { htmlBody } : {}),
+    ...(accountId ? { accountId } : {}),
     ...(attachmentList.length > 0
       ? { attachments: attachmentList.map((path) => ({ path })) }
       : {}),

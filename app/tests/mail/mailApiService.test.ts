@@ -241,6 +241,49 @@ describe('A6-1-2a mailApiService', () => {
     expect(custom.toolState.accounts[0]!.imapPort).toBe(993);
   });
 
+  it('saveMailConfig（B4-3）：带 accountId 时按多账户 upsert 保留其它账户', async () => {
+    const { deps, toolState } = makeDeps();
+    toolState.accounts = [
+      {
+        id: 'acc-1',
+        provider: 'custom',
+        authMethod: 'password',
+        user: 'one@x.com',
+        smtpHost: 'smtp.one.com',
+      },
+    ];
+    const saved = await saveMailConfig(
+      {
+        accountId: 'acc-2',
+        emailAddress: 'two@x.com',
+        password: 'p2',
+        provider: 'custom',
+        smtpHost: 'smtp.two.com',
+        imapHost: 'imap.two.com',
+      },
+      deps
+    );
+    expect(saved).toEqual({ ok: true, accountCount: 2 });
+    expect(toolState.accounts.map((a) => a.id)).toEqual(['acc-1', 'acc-2']);
+    expect(toolState.accounts[1]!.pass).toBe('enc(p2)');
+
+    // 同 id 再次保存 ⇒ 更新而非追加
+    const updated = await saveMailConfig(
+      {
+        accountId: 'acc-2',
+        emailAddress: 'two@x.com',
+        password: 'p3',
+        provider: 'custom',
+        smtpHost: 'smtp.two.com',
+        imapHost: 'imap.two.com',
+      },
+      deps
+    );
+    expect(updated).toEqual({ ok: true, accountCount: 2 });
+    expect(toolState.accounts).toHaveLength(2);
+    expect(toolState.accounts[1]!.pass).toBe('enc(p3)');
+  });
+
   it('readMailConfig：只返回 provider/user/authMethod（不泄露密码）', async () => {
     const { deps, toolState } = makeDeps();
     toolState.accounts = [
@@ -308,6 +351,33 @@ describe('A6-1-2a mailApiService', () => {
       },
     ]);
     expect(recorded).toEqual([{ to: 'a@x.com, b@y.com', subject: '主题' }]);
+  });
+
+  it('sendMailFromApi：cc/htmlBody/accountId 透传给 EmailTool.send（B3/B4）', async () => {
+    const { deps, toolState } = makeDeps();
+    const res = await sendMailFromApi(
+      {
+        to: 'a@x.com',
+        subject: '主题',
+        body: '正文',
+        cc: 'c@x.com, d@x.com',
+        htmlBody: '<p>正文</p>',
+        accountId: 'acc-2',
+      },
+      deps
+    );
+    expect(res.ok).toBe(true);
+    expect(toolState.sentArgs).toEqual([
+      {
+        to: ['a@x.com'],
+        subject: '主题',
+        body: '正文',
+        attachments: undefined,
+        cc: ['c@x.com', 'd@x.com'],
+        htmlBody: '<p>正文</p>',
+        accountId: 'acc-2',
+      },
+    ]);
   });
 
   it('sendMailFromApi：已发送记录写入失败不阻断发送结果（G-8）', async () => {

@@ -425,6 +425,11 @@ export interface LiriEventMap {
     compactedRange?: { startSeq: number; endSeq: number };
     /** 压缩后 summary 文本（与投影写入的 summary 同一份，供派生器合成 summary 消息） */
     summary?: string;
+    /**
+     * B20/P1-A（2026-12-15）：`phase:'done'` 且无任何摘要（LLM 与确定性提取均为空）时为 true。
+     * 消费方据此不把空摘要当作可注入的压缩产物；禁止再写无标记的空摘要。
+     */
+    summaryEmpty?: boolean;
     /** 投影 summary 消息的真实 id（派生器合成 summary 消息时复用，T-D 对账跳过其 lastEventSeq 比对） */
     summaryMessageId?: string;
     /** P1-2（2026-08-27）：摘要调用信封（model/usage/structured，使本次摘要请求可从事件重建） */

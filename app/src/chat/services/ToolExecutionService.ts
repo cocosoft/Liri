@@ -26,7 +26,10 @@ import { convergenceDetector } from '../services/ConvergenceDetector.js';
 import { toolResultRegistry } from '@modules/tool/ToolResultRegistry.js';
 import { resolveToolCwd } from './toolCwdScope';
 // 2026-11-28：回滚录制的相对路径基准目录与工具 cwd 同源（会话工作区，缺省项目根）
-import { resolveProjectRoot } from '@openliri/infra/environment';
+import {
+  resolveManagedMediaAllowedDirs,
+  resolveProjectRoot,
+} from '@openliri/infra/environment';
 // G8（2026-11-03）：会话工作区不可用时向事件流投影一次提示（界面可见）
 import type { LiriEvent } from '@modules/session/types/events';
 // T3 stage 7（2026-11-17）：媒体交付事件随图像结果登记外移至 `./imageResultRegistration`
@@ -71,6 +74,7 @@ import { guardImageInputPath } from './imagePathGuard';
 import { trackFileOpBeforeExecute } from './rollbackTracker';
 // T3 stage 6（2026-11-17）：工作区严格边界守卫（越界判定 / 失效 fail-fast / 审批分型）
 import {
+  formatManagedMediaRootsHint,
   formatWorkspaceRootsHint,
   guardWorkspaceBoundary,
   precheckWorkspaceBoundaryBeforePermission,
@@ -126,6 +130,30 @@ import type { ToolPermissionPort } from '@openliri/infra/permission';
 export const TRANSIENT_AWAITING_APPROVAL = 'awaiting_approval' as const;
 
 const logger = getLogger('chat:toolExecution');
+
+/**
+ * B19 P1-D（2026-12-15）：执行期只认受管媒体目录（`MediaPathGuard.resolveSafePath`）的工具。
+ * 审批提示必须按工具路径域给出该目录，不得宣称「本会话可访问根」。
+ */
+const MANAGED_MEDIA_PATH_TOOLS = new Set([
+  'media_delete',
+  'media_deleteBatch',
+  'media_delete_batch',
+  'file_delete',
+  'file_delete_batch',
+  'media_info',
+  'media_image_adjust',
+  'media_image_convert',
+  'media_image_crop',
+  'media_image_rotate',
+  'media_image_resize',
+  'media_image_watermark',
+  'media_qr_decode',
+  'media_qr_generate',
+  'media_video_compress',
+  'media_video_extract_audio',
+  'media_video_extract_thumbnail',
+]);
 
 /** O3-2（2026-09-24「会话暴露问题分析与优化方案」§五）：工具单次执行耗时告警阈值默认值（ms） */
 export const DEFAULT_SLOW_TOOL_WARN_MS = 15_000;
@@ -391,7 +419,8 @@ export class ToolExecutionService {
    */
   private _workspaceRootsHint(
     sessionId: string | undefined,
-    args: Record<string, unknown> | undefined
+    args: Record<string, unknown> | undefined,
+    toolName?: string
   ): string {
     if (!args) return '';
     const hasPathArg = PATH_ARG_KEYS.some(
@@ -399,6 +428,11 @@ export class ToolExecutionService {
         typeof args[key] === 'string' && (args[key] as string).trim() !== ''
     );
     if (!hasPathArg) return '';
+    // B19 P1-D：受管媒体工具（执行期只认 ~/.pyapp/{media,output,attachments}）
+    // 不得追加「本会话可访问根：<工作区>」——与真实路径域同源提示。
+    if (toolName && MANAGED_MEDIA_PATH_TOOLS.has(toolName)) {
+      return formatManagedMediaRootsHint(resolveManagedMediaAllowedDirs());
+    }
     const listed = this.deps.getSessionWorkspaceRoots?.(sessionId) ?? [];
     const primary = this.deps.getSessionWorkspacePath(sessionId);
     const roots = listed.length > 0 ? listed : primary ? [primary] : [];
@@ -934,7 +968,7 @@ export class ToolExecutionService {
         isCommandApproved: (name, callArgs, sessionId, fingerprint) =>
           this.deps.isCommandApproved(name, callArgs, sessionId, fingerprint),
         workspaceRootsHint: (sessionId, callArgs) =>
-          this._workspaceRootsHint(sessionId, callArgs),
+          this._workspaceRootsHint(sessionId, callArgs, toolCall.name),
         resolveNonIdempotentRetryReason: (name, callArgs, sessionId) =>
           this._resolveNonIdempotentRetryReason(name, callArgs, sessionId),
         resolveIntentText: (sessionId) => this._resolveIntentText(sessionId),

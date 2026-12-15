@@ -13,6 +13,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createEmailChannel } from '@modules/channels/email/EmailChannel';
+import {
+  extractEmailAccounts,
+  selectEmailChannelAccount,
+} from '@modules/channels/email/accounts';
 import { SmtpClient } from '@modules/channels/email/smtpTransport';
 import {
   getUserDataDirOverride,
@@ -141,6 +145,64 @@ describe('邮件通道 SMTP 桩', () => {
     expect(mail).toContain('Content-Type: text/plain; charset="utf-8"');
     expect(mail).toContain('你好，世界');
 
+    await ch.lifecycle.disconnect();
+  });
+
+  it('B4-4 多账户配置：accounts 数组解析/选择，activeAccountId 决定发件账户', async () => {
+    const accounts = extractEmailAccounts({
+      accounts: [
+        {
+          id: 'a1',
+          host: 'smtp.one',
+          user: 'one@example.com',
+          pass: 'p1',
+        },
+        {
+          id: 'a2',
+          host: 'smtp.two',
+          user: 'two@example.com',
+          pass: 'p2',
+          fromAddress: 'two@example.com',
+        },
+      ],
+    });
+    expect(accounts.map((a) => a.id)).toEqual(['a1', 'a2']);
+    expect(selectEmailChannelAccount(accounts)?.id).toBe('a1');
+    expect(selectEmailChannelAccount(accounts, 'a2')?.id).toBe('a2');
+    expect(selectEmailChannelAccount(accounts, 'two@example.com')?.id).toBe(
+      'a2'
+    );
+    expect(selectEmailChannelAccount(accounts, 'missing')).toBeNull();
+
+    stub = await startSmtpStub();
+    const ch = createEmailChannel();
+    await ch.lifecycle.connect({
+      accounts: [
+        {
+          id: 'a1',
+          host: '127.0.0.1',
+          port: stub.port,
+          secure: false,
+          user: 'one@example.com',
+          pass: 'p1',
+          fromAddress: 'one@example.com',
+        },
+        {
+          id: 'a2',
+          host: '127.0.0.1',
+          port: stub.port,
+          secure: false,
+          user: 'two@example.com',
+          pass: 'p2',
+          fromAddress: 'two@example.com',
+        },
+      ],
+      activeAccountId: 'a2',
+    });
+    const sent = await ch.outbound.sendText('to@example.com', 'multi');
+    expect(sent.success).toBe(true);
+    expect(stub.commands).toContain('MAIL FROM:<two@example.com>');
+    expect(stub.commands).not.toContain('MAIL FROM:<one@example.com>');
     await ch.lifecycle.disconnect();
   });
 

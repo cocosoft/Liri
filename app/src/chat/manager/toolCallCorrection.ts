@@ -91,8 +91,8 @@ export class ToolCallCorrection {
     this.deps.pushReminder(
       `你刚刚重复调用了与上一轮完全相同的工具（${names}，参数相同）。` +
         `该工具的结果已在上文上下文中，请直接基于已有内容分析并作答，` +
-        `不要再调用相同的工具与参数。如确需查看不同部分，请使用不同的参数` +
-        `（例如 file_read 的 offset/limit 分页读取不同行段）。`
+        `不要再调用相同的工具与参数，也不要通过微调参数绕过同一结果缺口。` +
+        `仅当确实需要查看不同部分时才使用不同参数（例如 file_read 的 offset/limit 分页读取不同行段）。`
     );
     logger.warn('reactToolLoop:repeat_call_correction_injected', {
       sessionId: this.deps.getSessionId(),

@@ -79,6 +79,14 @@ const LITERAL_ESCAPE_SEQUENCES = /\\[nrt]/g;
 /** 低保留度告警阈值（M5 裁定 D2：0.4 = 丢失 >60% 才告警） */
 export const DEFAULT_RETENTION_WARN_RATIO = 0.4;
 
+/**
+ * B20/P1-A（2026-12-15 用户裁定）：保留度**拒绝**阈值（0.1，含 0）。
+ * 极低保留（<0.1）的 Tier3 批摘要不再采纳，回退确定性结构化事实提取；
+ * 无事实可回退时拒绝该批并标记失败，避免把空泛摘要注入上下文。
+ * 区间 [0.1, 0.4) 维持 M5「仅告警 + 补事实」口径。
+ */
+export const DEFAULT_RETENTION_REJECT_RATIO = 0.1;
+
 export interface RetentionResult {
   /** 原文抽取出的实体总数（去重后） */
   total: number;

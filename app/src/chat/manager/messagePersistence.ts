@@ -36,6 +36,7 @@ import { resolveWorktreeHash } from '@openliri/infra/environment';
 import {
   buildUnifiedMessage,
   persistChatMessage,
+  isEmptyAssistantWithoutToolCalls,
 } from '../services/ChatHelper';
 import { buildAssistantTimingData } from '../services/timingEvent';
 // P1-2（2026-11-06）：会话状态变更 → 前端单条重取（复用 SSE 广播唯一入口）
@@ -129,20 +130,10 @@ export function filterAlreadyPersistedToolEvents(
  * assistant/tool_call，下一轮模型看不到自己发起过调用。
  */
 export function shouldRejectEmptyAssistantMessage(message: Message): boolean {
-  if (message.role !== 'assistant') return false;
-  if (typeof message.content !== 'string') return false;
-  if (message.content.trim() !== '') return false;
-  if ((message.tool_calls?.length ?? 0) > 0) return false;
-
-  const metaToolCalls = (
-    message.metadata as { tool_calls?: unknown } | undefined
-  )?.tool_calls;
-  if (Array.isArray(metaToolCalls) && metaToolCalls.length > 0) return false;
-
-  const blockTypes = (message.blocks ?? []).map(
-    (b) => (b as { type?: unknown }).type
-  );
-  return !blockTypes.includes('text') && !blockTypes.includes('tool_call');
+  // B19 P1-C（2026-12-15）：与上下文构建 / 发送前清洗**共用单一谓词**
+  // （`isEmptyAssistantWithoutToolCalls`）—— 旧实现只看"是否有 text 块"，
+  // 空串 text 块会被放行并进入内存/磁盘，随后被发送前清洗丢弃（内存/落盘/上下文三轨）。
+  return isEmptyAssistantWithoutToolCalls(message);
 }
 
 /** 用户重新发言可"重开"的状态（不碰 archived/ended 等生命周期态） */
@@ -849,6 +840,17 @@ export class ChatMessagePersistence {
       message.blocks = blocks;
       message.createdAt = new Date();
       message.updatedAt = new Date();
+      // B19 P1-C（2026-12-15）：占位创建是空 assistant 绕过落盘拒绝的**唯一入口**
+      // （前端 SaveQueue / blocks 回写先于 assistant 消息创建到达）。空正文且无工具调用
+      // 的助手消息不得进入内存历史（否则每轮发送前都要被 history_sanitize 丢弃）。
+      if (shouldRejectEmptyAssistantMessage(message)) {
+        logger.debug('updateMessageBlocks: 空正文助手消息跳过占位创建', {
+          sessionId,
+          messageId,
+          blockTypes: blocks.map((b) => b.type).filter(Boolean),
+        });
+        return;
+      }
       session.messages.push(message);
       await persistChatMessage(deps.sessionGateway, sessionId, message);
       return;
@@ -867,15 +869,10 @@ export class ChatMessagePersistence {
     // SaveQueue（chat-history）会对同一消息连发两次**相同 blocks** ⇒ 旧实现每发一次都
     // 追加一整行（messages.jsonl 同 id 3 行，最后一行还是丢了 finishReason 的残缺快照）。
     const previousProjection = projectionPayload(message);
-    if (text !== undefined) message.content = text;
-    message.blocks = blocks;
-    session.updatedAt = new Date();
-    session.metadata.lastActivityAt = new Date();
-
     // L-修复（2026-08-23）：content 为空但 blocks 含 text 时聚合 text 到 content。
     // 规则单点实现见 `pickMoreCompleteContent`（`@modules/utils/common`），读路径同源。
-    const rawContent =
-      typeof message.content === 'string' ? message.content : '';
+    const nextContent = text !== undefined ? text : message.content;
+    const rawContent = typeof nextContent === 'string' ? nextContent : '';
     const blocksText = blocks
       .filter(
         (b) =>
@@ -887,6 +884,25 @@ export class ChatMessagePersistence {
       .join('')
       .trim();
     const content = pickMoreCompleteContent(rawContent, blocksText);
+    // B19 P1-C：回写不得把已有消息退化成空 assistant（空正文 + 无工具调用）。
+    if (
+      shouldRejectEmptyAssistantMessage({
+        ...message,
+        content,
+        blocks,
+      } as Message)
+    ) {
+      logger.debug('updateMessageBlocks: 空正文助手消息跳过回写', {
+        sessionId,
+        messageId: message.id,
+        blockTypes: blocks.map((b) => b.type).filter(Boolean),
+      });
+      return;
+    }
+    if (text !== undefined) message.content = text;
+    message.blocks = blocks;
+    session.updatedAt = new Date();
+    session.metadata.lastActivityAt = new Date();
     if (projectionPayload(message, content) === previousProjection) {
       // 载荷（正文 / blocks / metadata / finishReason）**逐字节等价** ⇒ 无需落盘。
       // 此前即使载荷不变也会刷新 `lastEventSeq` 并追加一行"只有版本戳不同"的快照，

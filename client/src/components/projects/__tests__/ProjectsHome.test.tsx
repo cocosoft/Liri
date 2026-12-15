@@ -51,7 +51,7 @@ describe("ProjectsHome", () => {
   });
 
   it("搜索按名称过滤；无匹配显示提示", () => {
-    render(
+    const { container } = render(
       <ProjectsHome
         projects={[project("p1", "Alpha"), project("p2", "Beta")]}
         onOpen={() => {}}
@@ -61,11 +61,85 @@ describe("ProjectsHome", () => {
 
     const input = screen.getByLabelText("projects.searchPlaceholder");
     fireEvent.change(input, { target: { value: "alp" } });
-    expect(screen.getByText("Alpha")).toBeTruthy();
+    // P1-2：命中片段被高亮（Alp 在 mark 内），卡片名称仍完整显示
+    expect(screen.getByText("Alp")).toBeTruthy();
+    expect(container.textContent).toContain("Alpha");
     expect(screen.queryByText("Beta")).toBeNull();
 
     fireEvent.change(input, { target: { value: "zzz" } });
     expect(screen.getByText("projects.noMatchQuery")).toBeTruthy();
+  });
+
+  it("搜索只命中会话标题 ⇒ 展示命中会话行并高亮片段", () => {
+    store.chatSessions = [
+      { id: "s1", projectId: "p1", title: "季度汇报材料" },
+    ];
+    const { container } = render(
+      <ProjectsHome
+        projects={[project("p1", "Alpha"), project("p2", "Beta")]}
+        onOpen={() => {}}
+        onCreate={() => {}}
+      />,
+    );
+
+    const input = screen.getByLabelText("projects.searchPlaceholder");
+    fireEvent.change(input, { target: { value: "季度" } });
+
+    expect(container.textContent).toContain("Alpha");
+    expect(screen.queryByText("Beta")).toBeNull();
+    const mark = container.querySelector("mark");
+    expect(mark?.textContent).toBe("季度");
+    expect(mark?.closest("p")?.textContent).toContain(
+      "projects.matchedSessionPrefix",
+    );
+    expect(mark?.closest("p")?.textContent).toContain("汇报材料");
+  });
+
+  it("搜索框支持清除按钮与 Esc 清空，并展示结果计数", () => {
+    render(
+      <ProjectsHome
+        projects={[project("p1", "Alpha"), project("p2", "Beta")]}
+        onOpen={() => {}}
+        onCreate={() => {}}
+      />,
+    );
+
+    const input = screen.getByLabelText(
+      "projects.searchPlaceholder",
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "alp" } });
+    expect(input.value).toBe("alp");
+    expect(screen.getByLabelText("projects.clearSearch")).toBeTruthy();
+    expect(screen.getByText("projects.searchCount")).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText("projects.clearSearch"));
+    expect(input.value).toBe("");
+
+    fireEvent.change(input, { target: { value: "alp" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(input.value).toBe("");
+  });
+
+  it("排序：默认置顶优先 + 最近活跃，可切换名称排序", () => {
+    const { container } = render(
+      <ProjectsHome
+        projects={[
+          project("p1", "Beta", { updatedAt: 200 }),
+          project("p2", "Alpha", { updatedAt: 100 }),
+          project("p3", "PinnedOld", { updatedAt: 1, pinned: true }),
+        ]}
+        onOpen={() => {}}
+        onCreate={() => {}}
+      />,
+    );
+    const names = () =>
+      [...container.querySelectorAll(".group span[title]")].map((el) =>
+        el.getAttribute("title"),
+      );
+    expect(names()).toEqual(["PinnedOld", "Beta", "Alpha"]);
+
+    fireEvent.click(screen.getByTitle("projects.sortByName"));
+    expect(names()).toEqual(["PinnedOld", "Alpha", "Beta"]);
   });
 
   it("无项目 ⇒ 空态主按钮触发新建", () => {

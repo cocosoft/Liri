@@ -42,7 +42,7 @@
       "locale": "zh-CN",
       "source": "app/src/context/promptSections/builtinSections.ts",
       "file": "sections/toolUse.md",
-      "sha256": "39556d1664b555b0413d9630d87db652c6672975d558247959a4094fc16d152f"
+      "sha256": "ee62699f6915c7b0636c3b9432c9e1422c4567d84b952211cb2f679aaaae51bf"
     },
     {
       "id": "section:toolIntegrity",

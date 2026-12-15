@@ -477,16 +477,19 @@ export async function compactContext(
     );
   }
 
+  const applied = compResult.applied;
   const afterTokens = estimateMessagesTokens(ctx.apiMessages);
   const savedPercent =
     afterTokens > 0 ? Math.round((1 - afterTokens / beforeCompact) * 100) : 0;
   if (savedPercent > 0) {
     const displayMsg = `上下文已压缩: ${beforeCompact} → ${afterTokens} tokens（节省 ${savedPercent}%）`;
+    // B19 P1-A：与 ctx_done 同源字段（applied/savedPercent 同值），不得互相矛盾。
     logger.info('compaction:completed', {
       sessionId: session.id,
       before: beforeCompact,
       after: afterTokens,
       savedPercent,
+      applied,
     });
     options?.onProgress?.({
       stage: 'generating',
@@ -504,7 +507,8 @@ export async function compactContext(
   logger.info('compaction:ctx_done — 发送路径压缩完成', {
     sessionId: session.id,
     elapsedMs: ctxElapsed,
-    applied: compResult.applied,
+    applied,
+    savedPercent,
     beforeTokens: beforeCompact,
     afterTokens: estimateMessagesTokens(ctx.apiMessages),
     skipTier3Sync: true,

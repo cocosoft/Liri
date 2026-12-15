@@ -37,6 +37,17 @@ const logger = getLogger('chat:reactToolLoop');
 const sleep = (ms: number): Promise<void> =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/**
+ * P0-3 / B18（2026-12-15）：一次提问等待的结构化结果（闭集）。
+ *
+ * 旧实现以 `string[] | undefined` 表达三态 ⇒ 调用方只区分"有答案/无答案"，
+ * 超时后会继续执行工具并触发 `_userAnswers 缺失`。现显式区分 answered / expired / aborted。
+ */
+export type AgentWaitResult =
+  | { kind: 'answered'; answers: string[] }
+  | { kind: 'expired' }
+  | { kind: 'aborted' };
+
 export interface AgentInteractionDeps {
   sessionId: string;
   /** 会话级待处理交互表（与宿主共享同一 Map） */
@@ -135,7 +146,7 @@ export async function* awaitAnswersWithHeartbeat(
   questionId: string,
   promise: Promise<string[]>,
   deps: AgentInteractionDeps
-): AsyncGenerator<ReActEvent, string[] | undefined> {
+): AsyncGenerator<ReActEvent, AgentWaitResult> {
   const sig = deps.abortSignal;
   // S3（2026-10-19）：超时 + 中止统一走 `withDeadline` —— 定时器与 abort 监听器由
   // 单一实现回收（原实现 `setTimeout` 句柄未保存，等待结束后定时器仍挂到 maxWaitMs）。
@@ -177,7 +188,7 @@ export async function* awaitAnswersWithHeartbeat(
           answerCount: outcome.value.length,
           waitMs: Date.now() - waitStart,
         });
-        return outcome.value;
+        return { kind: 'answered', answers: outcome.value };
       }
 
       logger.warn('reactToolLoop:interaction_stopped', {
@@ -194,7 +205,7 @@ export async function* awaitAnswersWithHeartbeat(
       await emitSuspensionSettled(questionId, content, deps);
       // A1 T5：同一结算**实时**下发 status chunk（前端即时可见，无需重载会话）
       yield { type: 'suspension_settled', content };
-      return undefined;
+      return { kind: outcome.kind === 'timeout' ? 'expired' : 'aborted' };
     }
   } finally {
     // abort 监听器已由 `withDeadline` 在竞速结算时移除（S3，2026-10-19）
@@ -232,7 +243,7 @@ export async function* suspendForQuestion(
   },
   deps: AgentInteractionDeps,
   outcomes?: readonly (string | undefined)[]
-): AsyncGenerator<ReActEvent, string[] | undefined> {
+): AsyncGenerator<ReActEvent, AgentWaitResult> {
   const { questionData, promise } = pending;
   if (deps.persistQuestion) {
     await deps.persistQuestion({
@@ -271,7 +282,14 @@ export async function emitSuspensionSettled(
   deps: AgentInteractionDeps
 ): Promise<void> {
   const appendStreamEvent = deps.appendStreamEvent;
-  if (!appendStreamEvent) return;
+  if (!appendStreamEvent) {
+    logger.warn('reactToolLoop:suspension_settled_skipped_no_appender', {
+      sessionId: deps.sessionId,
+      questionId,
+      reason: 'appendStreamEvent 未注入，无法落盘结算标记',
+    });
+    return;
+  }
   const event: LiriEvent<'assistant/status'> = {
     type: 'assistant/status',
     schemaVersion: 1,

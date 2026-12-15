@@ -700,6 +700,59 @@ describe('ReActToolLoop (M1a)', () => {
     expect(ctxWithLlm.pendingInteractions.has('sess-test')).toBe(false);
   });
 
+  it('P0-3/B18：提问超时 ⇒ 跳过 executeTool、回填未执行终态、落 question + suspension_settled', async () => {
+    const capture: { executedArgs?: Record<string, unknown> } = {};
+    const base = makeInteractionCtx(capture);
+    const capturedEvents: Array<{
+      type: string;
+      data?: unknown;
+    }> = [];
+    const ctxWithLlm = makeCtx({
+      ...base,
+      appendStreamEvent: async (
+        _sid: string,
+        ev: { type: string; data?: unknown }
+      ) => {
+        capturedEvents.push(ev);
+        return { ok: true, tailSeq: 0 };
+      },
+      activeClient: interactionLlm(),
+    });
+    const loop = new ReActToolLoop(ctxWithLlm, makeInput(), {
+      maxIterations: 3,
+      interactionMaxWaitMs: 10,
+    });
+    const received: ReActEvent[] = [];
+    for await (const e of loop.run(makeInput())) {
+      received.push(e);
+    }
+
+    // 1) 超时不再执行工具（不再产生 _userAnswers 缺失的 tool_error）
+    expect(capture.executedArgs).toBeUndefined();
+    // 2) 提问与结算事件均已落盘
+    expect(capturedEvents.some((ev) => ev.type === 'assistant/question')).toBe(
+      true
+    );
+    const settled = capturedEvents.find(
+      (ev) =>
+        ev.type === 'assistant/status' &&
+        (ev.data as Record<string, unknown> | undefined)?.statusType ===
+          'suspension_settled'
+    );
+    expect(settled).toBeTruthy();
+    // 3) 该调用回填未执行终态（tool_end 闭环），且归因为中性 aborted
+    const tcEnd = received.find(
+      (ev) => ev.type === 'tool_end' && ev.result.toolCallId === 'tc1'
+    );
+    expect(tcEnd && tcEnd.type === 'tool_end' ? tcEnd.result.status : '').toBe(
+      'error'
+    );
+    expect(
+      tcEnd && tcEnd.type === 'tool_end' ? tcEnd.result.failureKind : undefined
+    ).toBe('aborted');
+    expect(ctxWithLlm.pendingInteractions.has('sess-test')).toBe(false);
+  });
+
   it('同轮多提问防护：已有 pending 交互时产出 error result（tool_end 闭环，v3）', async () => {
     const ctx = makeInteractionCtx();
     const ctxWithLlm = makeCtx({

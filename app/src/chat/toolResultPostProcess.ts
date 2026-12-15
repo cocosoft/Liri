@@ -956,6 +956,7 @@ export function recordSkippedToolCall(
       toolCallId: tc.id,
       toolName: tc.name,
       error,
+      ...(failureKind ? { failureKind } : {}),
       ...(metadata ? { metadata } : {}),
     },
   });

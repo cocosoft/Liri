@@ -22,6 +22,8 @@
 
 import { getLogger } from '@openliri/infra/monitoring';
 import type { ChatOrchestratorHost } from './ChatOrchestratorHost.js';
+// P0-1 / B15（2026-12-15）：新回合分配前的回合所有权守卫（未闭合/挂起轮显式收口）
+import { closeSupersededTurnsBeforeNewTurn } from '../services/turnOwnership.js';
 
 // 复用与原编排函数**同名**的 logger ⇒ 日志 `module` 字段与拆分前逐字一致（`chat:streamFlow`）。
 const logger = getLogger('chat:streamFlow');
@@ -36,10 +38,16 @@ export interface StartTurnResult {
   started: boolean;
   /** 本次分配的 turn 编号（`max(persistedTurn, toolRoundCount) + 1`；失败时为 0） */
   turnNo: number;
+  /** P0-1：本次分配前显式收口的旧未闭合轮（无则省略，保持既有出参形状） */
+  closedTurns?: number[];
 }
 
 /**
  * 写入本轮 `turn/start`（详见模块头注）。
+ *
+ * P0-1 / B15（2026-12-15）：分配新编号前先做回合所有权守卫 —— 存在未闭合/挂起轮时
+ * 按普通用户输入策略显式收口（`session/suspension{abandoned}` + 非合成 `turn/end`）；
+ * 收口失败则 fail-closed 拒绝分配新编号（不再以 `max+1` 直接叠开重叠轮）。
  *
  * **不抛错**：追加失败仅 `debug` 留痕（CS03：事件写入失败不阻断流式）。
  */
@@ -48,6 +56,29 @@ export async function startStreamTurn(
 ): Promise<StartTurnResult> {
   const { host, sessionId } = deps;
   try {
+    // P0-1：先收口旧未闭合/挂起轮；读取面缺失（旧测试替身）⇒ 跳过守卫，保持既有行为
+    let closedTurns: number[] = [];
+    if (typeof host.readSessionEvents === 'function') {
+      const superseded = await closeSupersededTurnsBeforeNewTurn({
+        sessionId,
+        readEvents: (query) => host.readSessionEvents(sessionId, query),
+        appendEvent: (event) => host.appendStreamEvent(sessionId, event),
+      });
+      if (superseded.failedTurns.length > 0) {
+        logger.warn('streamMessageFlow: 旧未闭合轮收口失败，拒绝分配新 turn', {
+          sessionId,
+          failedTurns: superseded.failedTurns,
+        });
+        return { started: false, turnNo: 0 };
+      }
+      closedTurns = superseded.closedTurns;
+      if (closedTurns.length > 0) {
+        logger.info('streamMessageFlow: 新回合前已收口旧未闭合轮', {
+          sessionId,
+          closedTurns,
+        });
+      }
+    }
     // 从事件日志恢复最大 turn（重启后继续递增），兜底取内存计数器的较大值
     const [persistedTurn, memTurn] = await Promise.all([
       host.getStreamMaxTurn(sessionId),
@@ -55,14 +86,25 @@ export async function startStreamTurn(
     ]);
     const nextTurn = Math.max(persistedTurn, memTurn) + 1;
     // P3-7a：turn/start 的 seq 交由 append 原子分配（seq=0）
-    await host.appendStreamEvent(sessionId, {
+    const appended = await host.appendStreamEvent(sessionId, {
       type: 'turn/start',
       seq: 0,
       time: Date.now(),
       sessionId,
       data: { turn: nextTurn },
     });
-    return { started: true, turnNo: nextTurn };
+    if (appended && appended.ok === false) {
+      logger.debug('streamMessageFlow: turn/start 追加失败', {
+        sessionId,
+        reason: appended.reason,
+      });
+      return { started: false, turnNo: 0 };
+    }
+    return {
+      started: true,
+      turnNo: nextTurn,
+      ...(closedTurns.length > 0 ? { closedTurns } : {}),
+    };
   } catch (e) {
     // @ignore-catch — 事件追加失败不阻断流式（CS03）
     logger.debug('streamMessageFlow: turn/start 追加失败', {

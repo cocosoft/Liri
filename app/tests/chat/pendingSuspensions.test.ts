@@ -110,6 +110,29 @@ describe('projectPendingSuspensions（A1 T3 挂起清单投影）', () => {
     expect(pending.map((p) => p.refId)).toEqual(['q_new']);
   });
 
+  it('P0-1：重叠未闭合轮（旧轮 1 未闭合、新轮 2 已闭合）⇒ 仍投影旧轮提问', () => {
+    const events = [
+      ev('turn/start', { turn: 1 }, 1000, 1),
+      ev('assistant/question', { questionId: 'q_open' }, 1100, 2),
+      ev('turn/start', { turn: 2 }, 2000, 3),
+      ev('assistant/question', { questionId: 'q_closed' }, 2100, 4),
+      ev('turn/end', { turn: 2, finishReason: 'stop' }, 2200, 5),
+    ];
+    const pending = projectPendingSuspensions(events, { sessionId: SID });
+    expect(pending.map((p) => p.refId)).toEqual(['q_open']);
+  });
+
+  it('P0-1：多个未闭合轮 ⇒ 各自提问均投影（不再只看最后一个 turn/start）', () => {
+    const events = [
+      ev('turn/start', { turn: 1 }, 1000, 1),
+      ev('assistant/question', { questionId: 'q1' }, 1100, 2),
+      ev('turn/start', { turn: 2 }, 2000, 3),
+      ev('assistant/question', { questionId: 'q2' }, 2100, 4),
+    ];
+    const pending = projectPendingSuspensions(events, { sessionId: SID });
+    expect(pending.map((p) => p.refId)).toEqual(['q1', 'q2']);
+  });
+
   it('多条挂起按 askedAt 升序（清单可复现）', () => {
     const events = [
       ev('turn/start', { turn: 1 }, 1000, 1),

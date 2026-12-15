@@ -721,6 +721,7 @@ class EmailChannelPlugin extends BaseChannelPlugin {
       pass: string;
       mailbox?: string;
       limit?: number;
+      starttls?: boolean;
     }): Promise<void> => {
       if (polling) return;
       polling = true;
@@ -786,6 +787,7 @@ class EmailChannelPlugin extends BaseChannelPlugin {
           host: imapHost,
           port: Number.isFinite(imapPort) ? imapPort : imapSecure ? 993 : 143,
           secure: imapSecure,
+          starttls: !imapSecure && config['imapStartTls'] === true,
           user: String(config['imapUser'] ?? config['user'] ?? '').trim(),
           pass: String(config['imapPass'] ?? config['pass'] ?? ''),
           mailbox: String(config['imapMailbox'] ?? 'INBOX'),

@@ -3,7 +3,7 @@
  *
  * ADR-005：选型 = 内置 `node:net` / `node:tls`（与 EmailChannel 自研 SMTP 一致；仓库无 imapflow/nodemailer）。
  * 能力边界（如实）：
- *   - 仅覆盖明文与 TLS 直连（不支持 STARTTLS 升级、IDLE/推送、OAuth）；
+ *   - 支持明文、TLS 直连与显式 STARTTLS 升级（`starttls: true`）；不支持 IDLE/推送、OAuth；
  *   - 仅拉取 INBOX 全量（或 limit 最后 N 封）并解析头部/线程字段 + 正文原文；
  *   - 发送侧仍由 EmailChannel SMTP 负责；本模块只提供收件读取与入站去重/线程关联工具。
  */
@@ -20,6 +20,63 @@ export interface ImapConfig {
   mailbox?: string;
   timeoutMs?: number;
   limit?: number;
+  /** B2 后续项：明文连接后显式 STARTTLS 升级（`secure: true` 时忽略） */
+  starttls?: boolean;
+  /** TLS 证书校验（默认 true；仅测试/自签环境可显式关闭） */
+  rejectUnauthorized?: boolean;
+}
+
+/** 可注入的 TLS 升级实现（单测用于本地桩验证协议顺序，生产走默认 tls.connect） */
+export type ImapSocketUpgrader = (
+  socket: Socket | TLSSocket,
+  host: string,
+  timeoutMs: number,
+  rejectUnauthorized: boolean
+) => Promise<TLSSocket>;
+
+export interface ImapFetchDeps {
+  upgradeToTls?: ImapSocketUpgrader;
+}
+
+async function defaultUpgradeToTls(
+  socket: Socket | TLSSocket,
+  host: string,
+  timeoutMs: number,
+  rejectUnauthorized: boolean
+): Promise<TLSSocket> {
+  return new Promise<TLSSocket>((resolve, reject) => {
+    const tlsSocket = tlsConnect({
+      socket,
+      servername: host,
+      rejectUnauthorized,
+    });
+    const timer = setTimeout(() => {
+      tlsSocket.destroy();
+      reject(
+        new AppError(
+          `IMAP STARTTLS 握手超时（${timeoutMs}ms）`,
+          ErrorCategory.NETWORK,
+          ErrorSeverity.HIGH,
+          'IMAP_TIMEOUT'
+        )
+      );
+    }, timeoutMs);
+    tlsSocket.once('secureConnect', () => {
+      clearTimeout(timer);
+      resolve(tlsSocket);
+    });
+    tlsSocket.once(`error`, (error: Error) => {
+      clearTimeout(timer);
+      reject(
+        new AppError(
+          `IMAP STARTTLS 握手失败: ${error.message}`,
+          ErrorCategory.NETWORK,
+          ErrorSeverity.HIGH,
+          'IMAP_STARTTLS_FAILED'
+        )
+      );
+    });
+  });
 }
 
 export interface ImapMessage {
@@ -209,7 +266,8 @@ function parseFetchLiterals(text: string): Array<{ uid: string; raw: string }> {
  * @throws AppError（IMAP_CONNECTION_ERROR / IMAP_TIMEOUT / IMAP_COMMAND_FAILED）
  */
 export async function fetchImapInbox(
-  config: ImapConfig
+  config: ImapConfig,
+  deps: ImapFetchDeps = {}
 ): Promise<ImapMessage[]> {
   if (!config.host || !config.user) {
     throw new AppError(
@@ -221,17 +279,20 @@ export async function fetchImapInbox(
   }
   const timeoutMs = config.timeoutMs ?? 15000;
   const mailbox = config.mailbox ?? 'INBOX';
-  const socket: Socket | TLSSocket = config.secure
+  let socket: Socket | TLSSocket = config.secure
     ? tlsConnect({
         host: config.host,
         port: config.port,
         servername: config.host,
+        rejectUnauthorized: config.rejectUnauthorized ?? true,
       })
     : tcpConnect({ host: config.host, port: config.port });
 
   const send = (line: string) => {
     socket.write(`${line}\r\n`);
   };
+  let tagSeq = 0;
+  const nextTag = () => `a${++tagSeq}`;
 
   try {
     // 等待服务端问候（读到首行即可；随后命令响应由 readUntilTagged 收集）
@@ -239,6 +300,7 @@ export async function fetchImapInbox(
       let greeting = '';
       const timer = setTimeout(() => {
         socket.off('data', onData);
+        socket.off(`error`, onError);
         reject(
           new AppError(
             'IMAP 欢迎语超时',
@@ -248,18 +310,10 @@ export async function fetchImapInbox(
           )
         );
       }, timeoutMs);
-      const onData = (chunk: Buffer | string) => {
-        greeting += chunk.toString('utf8');
-        if (greeting.includes('\n')) {
-          clearTimeout(timer);
-          socket.off('data', onData);
-          resolve();
-        }
-      };
-      socket.on('data', onData);
-      socket.on(`error`, (error) => {
+      const onError = (error: Error) => {
         clearTimeout(timer);
         socket.off('data', onData);
+        socket.off(`error`, onError);
         reject(
           new AppError(
             `IMAP 连接错误: ${error.message}`,
@@ -268,14 +322,48 @@ export async function fetchImapInbox(
             'IMAP_CONNECTION_ERROR'
           )
         );
-      });
+      };
+      const onData = (chunk: Buffer | string) => {
+        greeting += chunk.toString('utf8');
+        if (greeting.includes('\n')) {
+          clearTimeout(timer);
+          socket.off('data', onData);
+          socket.off(`error`, onError);
+          resolve();
+        }
+      };
+      socket.on('data', onData);
+      socket.on(`error`, onError);
       socket.once('connect', () => undefined);
     });
 
+    // B2 后续项：显式 STARTTLS 升级（仅明文连接；TLS 直连无需）
+    if (config.starttls === true && !config.secure) {
+      const starttlsTag = nextTag();
+      send(`${starttlsTag} STARTTLS`);
+      const upgraded = await readUntilTagged(socket, starttlsTag, timeoutMs);
+      if (!upgraded.ok) {
+        throw new AppError(
+          'IMAP STARTTLS 被服务端拒绝',
+          ErrorCategory.NETWORK,
+          ErrorSeverity.HIGH,
+          'IMAP_STARTTLS_FAILED'
+        );
+      }
+      const upgrade = deps.upgradeToTls ?? defaultUpgradeToTls;
+      socket = await upgrade(
+        socket,
+        config.host,
+        timeoutMs,
+        config.rejectUnauthorized ?? true
+      );
+    }
+
+    const loginTag = nextTag();
     send(
-      `a1 LOGIN ${quoteImapString(config.user)} ${quoteImapString(config.pass)}`
+      `${loginTag} LOGIN ${quoteImapString(config.user)} ${quoteImapString(config.pass)}`
     );
-    const login = await readUntilTagged(socket, 'a1', timeoutMs);
+    const login = await readUntilTagged(socket, loginTag, timeoutMs);
     if (!login.ok) {
       throw new AppError(
         'IMAP 登录失败',
@@ -285,8 +373,9 @@ export async function fetchImapInbox(
       );
     }
 
-    send(`a2 SELECT ${quoteImapString(mailbox)}`);
-    const select = await readUntilTagged(socket, 'a2', timeoutMs);
+    const selectTag = nextTag();
+    send(`${selectTag} SELECT ${quoteImapString(mailbox)}`);
+    const select = await readUntilTagged(socket, selectTag, timeoutMs);
     if (!select.ok) {
       throw new AppError(
         `IMAP 选择邮箱失败: ${mailbox}`,
@@ -296,8 +385,9 @@ export async function fetchImapInbox(
       );
     }
 
-    send('a3 FETCH 1:* (UID BODY.PEEK[])');
-    const fetch = await readUntilTagged(socket, 'a3', timeoutMs);
+    const fetchTag = nextTag();
+    send(`${fetchTag} FETCH 1:* (UID BODY.PEEK[])`);
+    const fetch = await readUntilTagged(socket, fetchTag, timeoutMs);
     if (!fetch.ok) {
       throw new AppError(
         'IMAP FETCH 失败',
@@ -307,9 +397,10 @@ export async function fetchImapInbox(
       );
     }
 
-    send('a4 LOGOUT');
+    const logoutTag = nextTag();
+    send(`${logoutTag} LOGOUT`);
     try {
-      await readUntilTagged(socket, 'a4', Math.min(timeoutMs, 2000));
+      await readUntilTagged(socket, logoutTag, Math.min(timeoutMs, 2000));
     } catch {
       /* @ignore-catch — LOGOUT 响应失败不影响已拉取结果 */
     }

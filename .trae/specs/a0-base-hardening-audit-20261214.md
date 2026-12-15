@@ -284,7 +284,7 @@ grep -rnE '\.(onLoad|onReady|onDestroy)\(' app/src
 - **决策**：采用**内置 `node:net` / `node:tls` 自实现最小 IMAP 客户端**，不引入 `imapflow` / `nodemailer`（仓库当前均未安装；与 `EmailChannel` 自研 SMTP 保持一致，不增加依赖/打包体积/许可证面）。
 - **能力边界（如实）**：仅覆盖明文/TLS 直连、`LOGIN` → `SELECT` → `FETCH 1:* (UID BODY.PEEK[])`、`Message-ID` 幂等去重、`In-Reply-To`/`References` 线程关联解析；不支持 STARTTLS 升级、IDLE 推送与 OAuth2（后续按需扩展）。
 - **落点**：`packages/channels/src/channels/email/imapClient.ts`（`fetchImapInbox` / `parseRawImapMessage` / `dedupeImapMessages` / `collectThreadReferences`）；测试 `app/tests/channels/imapInboundStub.test.ts`（本机 TCP 桩，不触网）。
-- **状态**：B2-1 已实施（客户端+去重+线程工具）；**B2-2 已实施（2026-12-15）**：`EmailChannel.createInboundAdapter()` 以 30s 默认轮询（`imapPollIntervalMs` 可配）接入 `fetchImapInbox`，首次立即拉取、跨轮询按 Message-ID 幂等去重、构造 `MessageContext`（`rawPayload.threadReferences` 回填），`stop()` 停止定时器；OAuth/STARTTLS 属后续项。
+- **状态**：B2-1 已实施（客户端+去重+线程工具）；**B2-2 已实施（2026-12-15）**：`EmailChannel.createInboundAdapter()` 以 30s 默认轮询（`imapPollIntervalMs` 可配）接入 `fetchImapInbox`，首次立即拉取、跨轮询按 Message-ID 幂等去重、构造 `MessageContext`（`rawPayload.threadReferences` 回填），`stop()` 停止定时器；**STARTTLS 后续项已实施（2026-12-15）**：`fetchImapInbox` 支持 `starttls: true` 显式升级（`rejectUnauthorized` 可配、可注入升级器供本地桩测试），`EmailChannel` 透传 `imapStartTls`；OAuth 仍属后续项。
 
 ### ADR-003：waterfall `failClosed` 归属表（初稿）
 

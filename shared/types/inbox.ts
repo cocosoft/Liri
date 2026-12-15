@@ -22,6 +22,10 @@ export const INBOX_STATUS_PENDING: InboxItemStatus = 'pending';
 export const INBOX_STATUS_PROCESSING: InboxItemStatus = 'processing';
 /** 2026-11-21：过期态字面量的同一事实源（启动续接闸门按它判「过期未决策」） */
 export const INBOX_STATUS_EXPIRED: InboxItemStatus = 'expired';
+/** 2026-12-15（P0-4 / B14）：已批准态字面量的同一事实源（孤儿占位收割判定） */
+export const INBOX_STATUS_REPLIED: InboxItemStatus = 'replied';
+/** 2026-12-15（P0-4 / B14）：已关闭态字面量的同一事实源（孤儿占位收割判定） */
+export const INBOX_STATUS_DISMISSED: InboxItemStatus = 'dismissed';
 
 /**
  * 渠道绑定（2026-11-11）：审批项要「回传渠道 / 在 IM 内解析」所需的**最小来源事实**。

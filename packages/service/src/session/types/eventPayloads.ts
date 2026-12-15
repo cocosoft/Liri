@@ -981,9 +981,17 @@ export interface LiriEventMap {
      *   因此**不写** `turn/end`（真·跨挂起回合）；回放据此把该轮判为"挂起中"而非"已结束"；
      * - `resumed`：续跑开始（同一 `turn` 继续执行，不新开 `turn/start`）；
      * - `expired`（2026-12-15，P0-6）：审批卡 TTL 过期导致挂起轮不再可续跑 ⇒ 结案标记；
+     * - `abandoned`（2026-12-15，P0-4 / B14）：审批已通过但续跑从未发生的历史孤儿 ⇒ 未执行结案；
      * - `saved` / `hit` / `miss`：输入快照的生命周期审计（历史口径，保留兼容）。
      */
-    phase: 'suspended' | 'resumed' | 'expired' | 'saved' | 'hit' | 'miss';
+    phase:
+      | 'suspended'
+      | 'resumed'
+      | 'expired'
+      | 'abandoned'
+      | 'saved'
+      | 'hit'
+      | 'miss';
     /** 挂起 / 续跑所属回合号（跨挂起回合的**唯一归属键**；`saved`/`hit`/`miss` 可省略） */
     turn?: number;
     /**

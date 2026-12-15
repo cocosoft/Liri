@@ -56,9 +56,11 @@ const logger = getLogger('runtime:inbox');
 // （channels 读取待办/审批卡需要，service 不得与 channels 形成包级双向依赖）。
 // 本文件保留原出口 `@openliri/service/runtime/InboxManager`，消费者零改动。
 import {
+  INBOX_STATUS_DISMISSED,
   INBOX_STATUS_EXPIRED,
   INBOX_STATUS_PENDING,
   INBOX_STATUS_PROCESSING,
+  INBOX_STATUS_REPLIED,
   type InboxChannelBinding,
   type InboxItem,
   type InboxItemStatus,
@@ -66,9 +68,11 @@ import {
 } from '@shared/types/inbox';
 
 export {
+  INBOX_STATUS_DISMISSED,
   INBOX_STATUS_EXPIRED,
   INBOX_STATUS_PENDING,
   INBOX_STATUS_PROCESSING,
+  INBOX_STATUS_REPLIED,
 };
 export type {
   InboxChannelBinding,

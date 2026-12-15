@@ -167,6 +167,7 @@
       "packages/channels/src/channels/dedup/index.ts"
     ],
     "awaiting_approval": [
+      "app/src/chat/manager/approvalExpiryCloseout.ts",
       "app/src/chat/orchestrator/ChatOrchestrator.ts",
       "app/src/chat/orchestrator/streamMessageToolLoop.ts",
       "app/src/chat/services/ToolExecutionService.ts",
@@ -1177,6 +1178,8 @@
       "packages/service/src/runtime/inbox/expireScan.ts",
       "packages/service/src/runtime/inboxApproval.ts",
       "packages/service/src/runtime/NotificationPersistence.ts",
+      "packages/service/src/session/recovery/turnTail.ts",
+      "packages/service/src/session/storage/EventLogRepair.ts",
       "packages/service/src/session/types/eventPayloads.ts",
       "packages/tasks/src/tasks/selfwake/SelfWakeService.ts",
       "packages/tasks/src/tasks/selfwake/WakeStore.ts"
@@ -2495,8 +2498,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "P0-6 审批过期收口：新增 session/suspension phase=expired 与 sessionState requires_action→idle 审计（session_mxof4d8dda8faa1a8f）",
-  "generatedAt": "2026-12-15T10:55:58.661Z",
+  "reason": "P0-4 孤儿审批收割：approvalExpiryCloseout 复用 awaiting_approval 判据；turnTail/EventLogRepair 把 expired/abandoned 结案视为解除挂起",
+  "generatedAt": "2026-12-15T11:12:49.813Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

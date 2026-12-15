@@ -1,6 +1,6 @@
 # A6-1-2 Office 归位（officeHandlers 端口化 + DocModule 拆分）— 拆批评审方案
 
-> **状态**：✅ **A6-1-2a（mail 域）、A6-1-2b（calendar 域）与 A6-1-2c（doc API 域 + DocModule 生命周期服务化）已实施（2026-12-15）**；A6-1-2d 收尾检查待后续。
+> **状态**：✅ **A6-1-2a（mail 域）、A6-1-2b（calendar 域）、A6-1-2c（doc API 域 + DocModule 生命周期服务化）与 A6-1-2d（收尾检查）均已实施（2026-12-15）**。
 > **前置**：A6-1-0/1 已实施（2026-12-15，`a6-1-module-migration-20261215.md`）；A6-0 office 复合能力契约已落地；A4 统一生命周期与定义层调度声明已完成。
 > **上游方案**：`base-hardening-and-pluginization-20261214.md` §3 A6；`a0-base-hardening-audit-20261214.md` §1.2（doc 行：**需拆**）。
 > **门禁约束**：CD01–CD07（删除旧实现走六步核查）；`lint:arch` / `lint:package-independence` / `lint:architecture-boundaries`；每步单测 + 启停实测 + `bun run ci` + `contract:golden`。
@@ -90,7 +90,7 @@
 4. 验收：现有 `shouldReconnectOfficeCli`/`officeHandlers`/doc 相关测试全绿 + 新增 DocLifecycleService 单测（端口 mock）+ 启停实测（`modules.disabled:['doc']` 仍显式失败/缺依赖行为符合 A1 约定）+ `bun run ci`/golden；
 5. 删除旧实现前按 CD01–CD06 取证（先摘旧调用入口 → 观察 → 删 `DocModule` 内旧方法体），保留回滚提交。
 
-### 4.4 A6-1-2d（收尾检查）
+### 4.4 A6-1-2d（收尾检查）— ✅ 已实施（2026-12-15）
 
 - office 复合能力声明（doc/mail/calendar → `office`）已由 A6-1-0 完成；本阶段补「禁用单域后另两域与基座仍可启动」的启停回归测试与 `lint:package-independence` 检查；
 - 若发现 `packages/office` 对 app 的隐式依赖（`@modules/*`），按端口补齐而非在包内反向 import（层向红线）。
@@ -114,3 +114,4 @@
 | 2026-12-15 | 实施 A6-1-2b（calendar 域）：新增 `packages/office/src/office/calendar/api/calendarApiService.ts`（`CalendarApiDeps` 注入 CalendarTool 工厂、`CronJobStorePort` 工厂与可选 merger 工厂；覆盖列表过滤排序、新增校验与 reminder 透传、更新/删除/导出、状态校验与批量状态、超时检测、聚合日历且异常时关闭连接）；app `officeHandlers` 中 9 个 calendar 业务 handler 改薄壳（`handleCalendarStatus` 保留 app 生命周期薄读；`handleCalendarMerged` 注入 `new CronJobStore(resolveTenantDbPath())` 端口）；新增 `app/tests/calendar/calendarApiService.test.ts`（7 例） |
 | 2026-12-15 | 实施 A6-1-2c（doc API 域）：新增 `packages/office/src/office/doc/api/docApiService.ts`（OfficeCLI 状态/安装、能力快照、CLI 检测、撤销、文档图、创建路由判定、output 目录重命名/删除/上传/下载准备；含路径穿越拒绝与 `DocApiDeps` 注入）；app `officeHandlers` 中 11 个 doc 业务 handler 改薄壳（`handleDocStatus` 保留 app 生命周期/懒加载诊断薄读，admin 鉴权留 app）；新增 `app/tests/doc/docApiService.test.ts`（6 例）。`DocModule` 生命周期/MCP 服务化（`DocLifecycleService`）为剩余子项，待后续实施 |
 | 2026-12-15 | 实施 A6-1-2c 剩余子项（DocModule 生命周期服务化）：新增 `packages/office/src/office/doc/DocLifecycleService.ts`（承接 `onLoad/onReady/onDestroy`、Feature Flag 判定、OfficeCLI 检测/版本兼容、MCP 直连/降级/工具同步、健康检查与 3 次指数退避重连、`office:workflow`/`office:doc-pipeline` 工具注册与治理元数据登记、workflow seam Provider 注册、能力报告与输出目录扫描；`shouldReconnectOfficeCli` 一并迁入并导出）；`packages/office/src/office/ports.ts` 新增 `DocLifecyclePorts`/`OfficeMcpPort`/`DocToolManagerPort`/`FeatureFlagPort`/`DocOfficeCliDetectionPort`/`DocAuditPort`/`OfficeToolGovernancePort` 与 `WorkflowEnginePort`（`DocPipelinePorts.getWorkflowEngine` 升级）；app 新增 `app/src/modules/doc/docLifecyclePorts.ts`（用动态 `import('@openliri/mcp/**')` 适配 MCP 端口，保持懒加载时机与失败隔离），`app/src/modules/doc/DocModule.ts` 由约 800 行薄化为 facade（转发既有公开 API、保留 `getInstance()`/`shouldReconnectOfficeCli` 导出/只读组件访问面）。CD01–CD06 取证：旧方法均为 `private`，全仓无外部消费者（仅 `DocModule` 自身与测试经窄化 cast 访问 `createPipelineTool`）；公开面、工具名与注册顺序、日志/状态机与动态导入时序不变；删除旧方法体与对偶 facade 同提交（回退即恢复原实现，独立回滚路径）。新增 `app/tests/doc/docLifecycleService.test.ts`（11 例，端口 mock 覆盖 flag 关闭/完整/降级/回退 MCP/注册失败/状态刷新/健康检查重连/重试降级/输出目录扫描/工具元信息）；既有 doc/office 相关测试 119 例通过，`typecheck`、`lint:package-independence`、`lint:architecture-boundaries`、`lint:doc-code`、`lint:arch`、`lint:state-ratchet`、`lint:size`/`fn-size`/`complexity` 通过 |
+| 2026-12-15 | 实施 A6-1-2d（收尾检查）：新增 `app/tests/modules/officeDomainDisableRegression.test.ts`（8 例，真实 `MODULE_DEFINITIONS` + `ModuleEnablement` + `ModuleInitializer`、注册表 fake）：分别禁用 `doc`/`mail`/`calendar` 单域后，另两域保持启用、可注册并按需初始化，被禁域显式 `MODULE_DISABLED` fail-fast，基座 CRITICAL essential 正常启动；另覆盖三域全禁仍可启动基座、禁用单域不影响 deferred 调度收集；`packages/office` 复核无 `@modules/*` 运行期/类型导入（仅注释说明端口来源），`lint:package-independence` 命中 0 处 / 0 个文件、`lint:architecture-boundaries` 通过；`typecheck` 通过 |

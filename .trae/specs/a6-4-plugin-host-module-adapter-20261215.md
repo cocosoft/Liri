@@ -1,0 +1,161 @@
+# A6-4 PluginHost 内置模块适配器与 bundled 条目收敛 — 分批评审方案
+
+> **状态**：✅ **A6-4-0 盘点与评审方案完成（2026-12-15）**；✅ **A6-4-1 适配器契约 + 70 模块投影已实施（2026-12-15，未切调度权）**；A6-4-2 ~ A6-4-5 待推进。
+> **前置**：ADR-001（方案 1：模块成为第一方插件的内部呈现，`a0-base-hardening-audit-20261214.md` §5）；A4-0–A4-4 已完成（统一生命周期描述符 + 定义层调度声明）；A6-1（能力声明 + media 试点）与 A6-2（auto-reply 包化 + 已包化三域收尾）已完成。
+> **上游方案**：`base-hardening-and-pluginization-20261214.md` §3 A6；`a6-1-module-migration-20261215.md` §4.4（A6-4 作为 ADR-001 终态）。
+> **门禁约束**：CD01–CD07（删除走六步核查、关键模块不以静态零引用为删除依据）、CS01（单一事实源）、CS05（根因优先）；每阶段独立提交、保留回滚路径；不改 `security`/`permission`/`sandbox` 与会话核心。
+
+---
+
+## 1. 范围与结论先行
+
+**A6-4 要解决什么**：ADR-001 方案 1 的终态是「70 个 `ModuleDefinition` 适配为内置插件描述符，由 `PluginHost` 统一生命周期与启停」。当前只完成了模块侧的半程：
+
+- 模块侧已有 `UnifiedLifecycleDescriptor`（只读投影）与定义层 `schedule`（A4-1/A4-2/A4-4），但**没有** `ModuleDefinition → 插件描述符` 的适配器；
+- `PluginHost.registerPluginFromSDK()` 只接收 SDK `Plugin`，无法直接承接内置模块描述符；
+- `BundledPluginManager` 仍有 **8 个硬编码内置插件条目**，其中 3 个（`buddy` / `monitoring` / `media`）与 `MODULE_DEFINITIONS` 同名、5 个（`canvas` / `help` / `settings` / `status` / `welcome`）无对应模块定义，双清单来源不清。
+
+**结论（建议）**：
+
+1. **分阶段推进，先适配器后切权**：A6-4-1 先落「统一生命周期描述符 → SDK `Plugin`」的**纯适配器**与 70 模块投影（`只读并行适配`，不改变现有 `ModuleInitializer` 调度与任何启动行为）；调度权切换、shadow 观察、旧入口摘除与死代码删除按 CD05 后置。
+2. **适配器放 `packages/plugins`，app 侧只做投影**：适配器输入是结构化的内置模块描述符（与 `UnifiedLifecycleDescriptor` 兼容，包内不反向 import app）；app 侧 `app/src/modules/builtinModulePlugins.ts` 从 `MODULE_DEFINITIONS` 经 `fromModuleDefinition()` 投影，保持「定义层单一事实源」。
+3. **生命周期映射按 A4 结论，不复活旧钩子**：`onReady → activate`、`onDestroy → destroy`、`onDispose → context.onDispose`（LIFO 释放）；`onLoad` 不接线（A4-1 结论）；兼容字段 `initialize`/`destroy` 不进入新契约（A4-1 结论，`cost.initialize` 仍由旧模块路径消费）。
+4. **bundled 8 条目先分类后收敛，不在适配器阶段删除**：先建立「模块承载（3） / 插件独立（5）」的分类与映射测试；删除 `bundled/*.ts` 与 8 条硬编码必须另立阶段并走 CD01–CD06（已有基线/证据登记引用 `SettingsPlugin.ts`、`MediaPlugin.ts`，不能以静态零引用直接删）。
+5. **诚实边界**：A6-4-1 完成后**不宣称**模块已由 `PluginHost` 调度、不宣称 8 硬编码已删除、不宣称 `BundledPluginManager` 已与模块清单合并；只完成「适配器契约 + 70 模块可投影 + 生命周期映射可验证」。
+
+---
+
+## 2. 现状核对（证据，2026-12-15 实测）
+
+### 2.1 `PluginHost` 侧能力与缺口
+
+| 事实 | 证据 |
+|---|---|
+| SDK 程序化注册入口只接 SDK `Plugin` | `packages/plugins/src/plugins/host/PluginHost.ts:822-932`（`registerPluginFromSDK` → `resolveInject` → `finalizeSdkPluginRegistration` → `initialize`/`activate` → `registerTools`） |
+| 注销顺序：`deactivate` → LIFO disposers → `destroy` → 注销工具/释放服务 | `PluginHost.ts:1105-1148`、`packages/plugins/src/plugins/core/SdkPluginAdapter.ts:181-228` |
+| 内置插件目前只作 `PluginRegistry` 回退元数据，不加载类 | `PluginHost.ts:443-480`（`_ports.bundled.scan()` → `setFallback`）；`app/src/plugins/index.ts:47-71`（`bundled: { scan: () => new BundledPluginManager().scan() }`） |
+| 尚无「内置模块描述符」适配器 | `a4-3-unified-lifecycle-batch-switch-20261215.md:42`；`a6-1-module-migration-20261215.md` §2.1 |
+
+### 2.2 模块侧可投影契约（A4 已就绪）
+
+- `UnifiedLifecycleDescriptor`：`id / displayName / version / dependencies / optionalDependencies / inject? / injectOptional? / provides? / onLoad? / onReady? / onDestroy? / onDispose? / schedule?`（`app/src/modules/lifecycleDescriptor.ts:20-40`）；
+- `fromModuleDefinition()` 只读投影，**不写入**兼容字段 `initialize`/`destroy`（`:45-64`）；
+- `ModuleRegistry.register()` 缓存描述符；`initialize()` 驱动 `initialize` → `onReady`（失败隔离）；`destroy()` 驱动 `destroy` → `onDestroy`（失败隔离）（`ModuleRegistry.ts:113-127, 211-303`）；
+- 70 个模块均声明 `schedule`（A4-4），`MODULE_INITIALIZATION_ORDER` 为唯一顺序 manifest（`ModuleDefinitions.ts:1122-1213`）；
+- 实际声明钩子的模块：`cost.initialize`（`ModuleDefinitions.ts:412-428`）、`mail.onReady/onDestroy`（`:1068-1076`）、`calendar.onReady/onDestroy`（`:1093-1101`）；`media` 无定义钩子，运行期由 `main.ts:661-664,751,890` 显式调用 `MediaModule.onReady()`（`app/src/tools/media/MediaModule.ts`）。
+
+### 2.3 bundled 8 条目与模块映射（CD01–CD03 预查）
+
+| bundled 条目（`BundledPluginManager.ts:52-117`） | 对应 `MODULE_DEFINITIONS` | 备注 |
+|---|---|---|
+| `buddy` | ✅ `buddy`（`ModuleDefinitions.ts:346-359`，DEFERRED/ON_DEMAND） | 模块能力 `pluginCapability` 未声明 |
+| `monitoring` | ✅ `monitoring`（`:302-315`，CRITICAL） | 有 `MonitoringPlugin.ts` 包装，无实例化调用方 |
+| `media` | ✅ `media`（`:795-807`，DEFERRED，`pluginCapability: image_generation`） | A6-1-1 已确认 bundled `MediaPlugin` 无实例化调用方，运行期走 `MediaModule` |
+| `canvas` | ❌ 无同名模块定义 | 仅有 `CanvasToolPlugin.ts` 包装类 |
+| `help` | ❌ 无同名模块定义 | 仅有 `HelpPlugin.ts` 包装类 |
+| `settings` | ❌ 无同名模块定义 | 仅有 `SettingsPlugin.ts` 包装类；被 `error-handling-baseline.json:231`、`fix-evidence-registry.json:3470`、`app/tests/config/defaultLocaleTimezone.test.ts:81` 引用 |
+| `status` | ❌ 无同名模块定义 | 仅有 `StatusPlugin.ts` 包装类 |
+| `welcome` | ❌ 无同名模块定义 | 仅有 `WelcomePlugin.ts` 包装类 |
+
+- 静态/动态消费检索（全仓排除 `node_modules`）：8 个类与 `create*Plugin` 工厂**只被 `app/src/plugins/bundled/index.ts` 转出**，无生产实例化调用；`SettingsPlugin.ts` 与 `MediaPlugin.ts` 另被架构基线/证据台账引用（不能直接删除）；`BundledPluginManager` 仅被 `app/src/plugins/index.ts:41,49` 使用。
+- 结论：8 条硬编码条目当前是「**仅元数据回退来源**」；其中 3 条可回归模块定义单一真源，5 条属无模块承载的独立内置插件描述。分类清楚后再决定保留/降级/删除。
+
+### 2.4 迁移边界（不在 A6-4 本轮）
+
+- `security` / `permission` / `sandbox` / 会话核心不迁移、不改安全语义；
+- `ModuleInitializer` 的启动时序、状态机、启停校验、失败隔离与 `session` 后置钩子不变；
+- `PluginHost` 的第三方文件插件 / Python 插件 / 签名信任 / 能力授权路径不变。
+
+---
+
+## 3. 待评审决策点（含推荐）
+
+| # | 决策 | 推荐 | 备选与理由 |
+|---|---|---|---|
+| **D1** | 适配器落点 | **A**：`packages/plugins/src/plugins/core/BuiltinModulePluginAdapter.ts`（纯映射，无 app 依赖），app 侧投影 `app/src/modules/builtinModulePlugins.ts` | B：写在 app 侧（无法被 `PluginHost` 其他宿主复用、后续跨包迁移需再搬）；C：直接改 `PluginHost` 内部（耦合模块概念） |
+| **D2** | 生命周期映射 | **A**：`onReady ↔ activate`、`onDestroy ↔ destroy`、`onDispose ↔ context.onDispose`；`onLoad` 不接线；`initialize`/`destroy` 兼容字段不投影 | B：把 `onLoad` 映射到 `initialize`（违背 A4-1「不接线」结论）；C：映射到旧 `Plugin`（`bundled/`）接口（该接口非 SDK，无注册链路） |
+| **D3** | 调度权切换时机 | **A**：A6-4-1 不切权，`ModuleInitializer` 仍是唯一调度者；后续另做「shadow 注册/观察 → 按风险分批切换」 | B：适配器落地即用 `PluginHost` 接管启动（跨 70 模块顺序/优先级/启停，行为差异与回滚风险过大） |
+| **D4** | bundled 8 条目收敛 | **A**：先分类（3 模块承载 / 5 插件独立）并补映射测试；后续阶段再让模块承载条目从 `MODULE_DEFINITIONS` 派生元数据；5 条独立项保留待评估，不删除 | B：直接把 8 条替换为 70 个模块全量映射（超出当前 `PluginRegistry` 回退语义，会改变插件列表可见性）；C：立即删除 8 条与 `bundled/*.ts`（违反 CD05/CD07，且触达基线引用） |
+| **D5** | 分批顺序（后续阶段） | **A**：先低风险 DEFERRED/BATCH 无钩子模块（如 `analytics` / `diagnostics` / `docs` / `knowledge` / `query` / `streaming` / `workflow`），再钩子模块（`mail`/`calendar`/`cost`/`media`），最后 CRITICAL 与安全域（安全域不迁） | B：从 CRITICAL 开始（启动风险高，不可取） |
+
+---
+
+## 4. 分阶段实施设计
+
+### 4.1 A6-4-0 盘点与评审方案（本文档，独立提交）
+
+- 盘点 `PluginHost` / `BundledPluginManager` / 模块描述符现状与 8 条目映射；
+- 定 D1–D5 推荐与后续有序列表；
+- 不改代码。
+
+### 4.2 A6-4-1 适配器契约 + 70 模块投影（✅ 已实施，独立提交，2026-12-15）
+
+1. **新增 `packages/plugins/src/plugins/core/BuiltinModulePluginAdapter.ts`**：
+   - 定义 `BuiltinModuleDescriptor`（与 `UnifiedLifecycleDescriptor` 结构兼容，另含可选 `description` / `category`）；
+   - 导出 `toBuiltinModulePlugin(descriptor): Plugin`（经 `createPlugin` 构造 SDK `Plugin`）：
+     - 元数据：`id = descriptor.id`、`name = descriptor.displayName`、`version`、`description`（缺省 `Built-in module: <id>`）、`author = 'Liri built-in'`、`tags = ['builtin', 'module']`、`category = descriptor.category ?? 'module'`；
+     - 依赖/服务声明：`dependencies` / `optionalDependencies` / `inject` / `injectOptional` / `provides` 浅拷贝透传；
+     - 生命周期：`activate` 先登记 `descriptor.onDispose` 到 `context.onDispose`（若存在），再调用 `descriptor.onReady`；`destroy` 调用 `descriptor.onDestroy`；`initialize` / `deactivate` 不声明（避免与旧模块 `cost.initialize` 及 A4 结论冲突）；
+     - 明确不读取/不透传 `onLoad` 与兼容字段 `initialize`/`destroy`；
+   - 从 `packages/plugins/src/plugins/index.ts` 导出类型与函数（R03-002 单点出口）。
+2. **新增 `app/src/modules/builtinModulePlugins.ts`**：
+   - 从 `MODULE_DEFINITIONS` 取定义、经 `fromModuleDefinition()` 投影为 `UnifiedLifecycleDescriptor`，再转为 `BuiltinModuleDescriptor`（补 `description` = 定义描述、`category` = `pluginCapability ?? category`）；
+   - 导出 `toBuiltinModuleDescriptor(definition)` 与 `createBuiltinModulePlugins(order = MODULE_INITIALIZATION_ORDER)`；
+   - **不接线启动路径**（`ModuleInitializer` / `ModuleRegistry` / `init.ts` 不调用），保持行为零变化；待 A6-4-2+ 的 shadow/切换阶段消费。
+3. **新增测试**（`app/tests/plugins/builtinModuleAdapter.test.ts`）：
+   - 合成描述符：元数据/数组拷贝/`inject/provides` 透传/缺省字段；`activate` 调用 `onReady`、`unregisterPluginFromSDK` 顺序为 `onReady → onDispose → onDestroy`；`onLoad` 不被调用；
+   - 全量 70 模块投影：数量 70、id 与定义表一致、顺序遵循顺序 manifest；`mail` / `calendar` 携带 `onReady`+`onDestroy`；`cost` 的兼容 `initialize` 不进入插件描述符；`media` 无生命周期钩子；
+   - 与 `PluginHost` 集成：用 stub 端口创建 host，注册单个模块适配器插件并注销，验证服务/生命周期链路（不启动完整应用）。
+4. **验收**：`bun test app/tests/plugins/builtinModuleAdapter.test.ts`、既有模块/插件测试、`typecheck`、`lint:package-independence`、`lint:architecture-boundaries`、`lint:arch`、`lint:state-ratchet`、`lint:startup-graph`、`bun run ci`、`bun run contract:golden` 不退化。
+5. **回滚**：独立提交 `git revert` 即可；无启动路径改动，回退零行为影响。
+
+### 4.3 A6-4-2 bundled 8 条目分类与元数据收敛（后续，独立提交）
+
+- 新增/归一化内置插件目录分类：3 个模块承载条目（`buddy` / `monitoring` / `media`）从模块定义/描述符派生版本、名称、描述；5 个插件独立条目（`canvas` / `help` / `settings` / `status` / `welcome`）保留在独立清单并标注无模块承载；
+- 测试锁定：8 条目无重复、模块承载条目 ⊆ `MODULE_DEFINITIONS`、插件独立条目 ∩ `MODULE_DEFINITIONS` 为空、映射总数 8；
+- 不删除 `bundled/*.ts` 类与 `BundledPluginManager` 文件（CD05 观察后再评估）。
+
+### 4.4 A6-4-3 影子注册 / 观察期（后续，独立提交）
+
+- 在 `PluginHost` 侧以只读/影子方式登记内置模块描述符（不执行 `onReady`、不影响现有调度），核对 70 模块元数据/依赖/服务声明与实际 `ModuleRegistry` 一致；
+- 观察项：启动时间/启动面、模块状态统计、`modules.disabled` 启停行为、golden 读数；
+- shadow 模式需有显式开关/无副作用证明，不进入生产默认行为，除非评审拍板。
+
+### 4.5 A6-4-4 按风险分批切换调度权（后续，独立提交/批）
+
+- 仅切换 D5 的低风险批次先行；每批要求 70 模块顺序/分层对拍、启停回归（禁用单域剩余可启动）、`contract:golden` 不退化；
+- 钩子模块切换前需先对齐失败隔离语义（`ModuleRegistry` 对 `onReady`/`onDestroy` 隔离 vs `PluginHost` 对 `activate`/`destroy` 的抛错行为）；
+- `security`/`permission`/`sandbox` 不切换；会话核心不切换。
+
+### 4.6 A6-4-5 摘旧入口与删除（后续，独立提交；先 CD01–CD07 取证）
+
+- 若进入旧入口/旧实现清理，必须先摘入口 → 观察 → 再删实现；独立提交并记录回滚点；
+- `BundledPluginManager` 的 8 条硬编码与 `bundled/*.ts` 的删除必须先处理其基线/证据台账引用（`error-handling-baseline.json`、`fix-evidence-registry.json`、`tool-execution-entrypoints.json`、`defaultLocaleTimezone.test.ts` 等），并提供运行时可证无消费者证据。
+
+---
+
+## 5. 验收与回滚（汇总）
+
+- **A6-4-1 验收**：适配器单测 + 70 模块投影单测 + `PluginHost` 注册/注销集成测试全绿；现有启动/模块/插件测试无回归；`bun run ci` + `contract:golden` 不退化；
+- **行为零变化证明**：生产入口不 import `builtinModulePlugins.ts`；`ModuleInitializer` / `ModuleRegistry` / `PluginHost` 既有调用路径不改；
+- **回滚**：每个子阶段独立提交可 `git revert`；A6-4-1 回退只移除新文件与导出，不影响运行；
+- **诚实边界**：A6-4-1 只建立适配器与投影契约；在 A6-4-2 之前 `BundledPluginManager` 的 8 条硬编码仍在，A6-4-4 之前模块调度仍由 `ModuleInitializer` 承担。
+
+---
+
+## 6. 非目标与诚实边界
+
+- 不做「一次性把 70 模块执行权交给 `PluginHost`」；
+- 不改 `PluginHost` 第三方插件、Python 插件、签名/信任、能力授权与目录扫描语义；
+- 不删除 `bundled/*.ts` 与 8 条硬编码（等待分类、观察与 CD05/CD07 证据）；
+- 不迁移 `security` / `permission` / `sandbox` 与会话核心；
+- 不新增 SDK 伪类别或改变 `pluginCapability` 语义。
+
+---
+
+## 7. 变更记录
+
+| 日期 | 变更 |
+|---|---|
+| 2026-12-15 | 初稿：A6-4 分批评审方案（现状与 8 条目映射证据、D1–D5 决策点、A6-4-0 ~ A6-4-5 阶段、验收与回滚） |
+| 2026-12-15 | 实施 A6-4-1：新增 `packages/plugins/src/plugins/core/BuiltinModulePluginAdapter.ts`（`BuiltinModuleDescriptor` + `toBuiltinModulePlugin`，`onReady→activate` / `onDispose→context.onDispose` / `onDestroy→destroy`，`onLoad` 不接线、兼容 `initialize/destroy` 不投影）与包出口；新增 `app/src/modules/builtinModulePlugins.ts`（从 `MODULE_DEFINITIONS` 经 `fromModuleDefinition()` 投影 70 模块，未接入启动路径）；新增 `app/tests/plugins/builtinModuleAdapter.test.ts`（6 例：纯映射/缺省值/PluginHost 生命周期顺序/70 模块投影/钩子边界/未知 id fail-fast），`bun test`、`typecheck`、`lint:package-independence` 通过 |

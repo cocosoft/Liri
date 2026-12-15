@@ -80,3 +80,6 @@ export type {
   PluginConfigView,
 } from './utils/pluginConfigValues.js';
 export { PluginManager } from './managers/PluginManager';
+
+export { toBuiltinModulePlugin } from './core/BuiltinModulePluginAdapter';
+export type { BuiltinModuleDescriptor } from './core/BuiltinModulePluginAdapter';

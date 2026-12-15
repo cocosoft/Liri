@@ -188,6 +188,25 @@ describe('S1-5 路径提取与基命令归一化（统一口径）', () => {
     // 中缀复合不在此处放宽（仍由安全分析器判定，fail-closed）
     expect(deriveBaseCommand('git&&dir')).toBe('git&&dir');
   });
+
+  // 2026-12-15（P1-7，session_mxof4d8dda8faa1a8f）：首 token 引号感知
+  it('基命令归一化：带引号的可执行文件路径（含空格路径）正确取基名', () => {
+    expect(
+      deriveBaseCommand(
+        '"D:\\Python\\Python313\\python.exe" -X utf8 -c "print(1)"'
+      )
+    ).toBe('python');
+    expect(deriveBaseCommand('"C:\\Program Files\\nodejs\\node.exe" -v')).toBe(
+      'node'
+    );
+    expect(deriveBaseCommand("'node' -v")).toBe('node');
+    expect(
+      standardizeCommand(
+        '"D:\\Python\\Python313\\python.exe" -X utf8 -c "print(1)"',
+        { isWindows: true }
+      ).baseCommand
+    ).toBe('python');
+  });
 });
 
 describe('S1-5 预处理迁移等价性（模块迁出后行为不变）', () => {

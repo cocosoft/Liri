@@ -282,9 +282,26 @@ export function isUnixSensitivePath(p: string): boolean {
 export function deriveBaseCommand(command: string): string {
   const trimmed = command.trim();
   if (!trimmed) return '';
-  const firstWord = trimmed.split(/\s+/)[0].toLowerCase();
+  // 2026-12-15（P1-7，会话 `session_mxof4d8dda8faa1a8f`）：首 token **引号感知**。
+  // 旧实现用 `split(/\s+/)[0]` ⇒
+  // - `"D:\Python\Python313\python.exe" -X utf8 -c "…"` 去路径后残留尾引号 ⇒ `python.exe"`（白名单误拒）；
+  // - `"C:\Program Files\nodejs\node.exe" -v` 被空格切碎 ⇒ `program`。
+  const quote = trimmed[0];
+  let firstWord: string;
+  if (quote === '"' || quote === "'") {
+    const close = trimmed.indexOf(quote, 1);
+    firstWord =
+      close > 0
+        ? trimmed.slice(1, close)
+        : (trimmed.slice(1).split(/\s+/)[0] ?? '');
+  } else {
+    firstWord = trimmed.split(/\s+/)[0] ?? '';
+  }
   const baseName = firstWord
+    .toLowerCase()
     .replace(/^.*[/\\]/, '')
+    // 兼容 `& "C:\Program Files\...\node.exe"` 等未从首字符起的情形：剥残留引号
+    .replace(/^["']+|["']+$/g, '')
     // 去掉粘在命令名尾部的一次或多次 shell 分隔符（`pwd;` / `cmd&` / `ls|`）
     .replace(/[;&|<>]+$/, '');
   return baseName.replace(/\.(exe|cmd|bat|ps1|com)$/i, '');

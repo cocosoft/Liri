@@ -4,11 +4,12 @@
 > 数据来源：`C:\Users\csdnc\.pyapp\data\sessions\57971aa3\session_mxof4d8dda8faa1a8f`
 > （`events.jsonl` / `messages.jsonl` / `session.json` / `memory.md`）+ `C:\Users\csdnc\.pyapp\data\logs\app.log`
 > + `C:\Users\csdnc\.pyapp\data\plans\plan_plan_mxofn4a3_6032.json` + 当前源码复核。
-> 快照口径：该会话在分析期间**仍在运行**；基线快照为 **seq 3362（17:44:56）**，依次追加
-> **增量一 seq 3363–3536（17:44:57–17:48:28）**、**增量二 seq 3537–4101（17:48:28–17:52:14，
-> 含 turn 15「请清理」被 `environment_blocked` 收口与 turn 16 在途）**；
-> 落盘前最后一次复查 17:53:24 已达 seq 4180（turn 16 在途）。文中三段分节列出；
-> 当前数值以各节标注的截止点为准。
+> 快照口径：基线为 **seq 3362（17:44:56）**，依次追加
+> **增量一 seq 3363–3536（17:44:57–17:48:28）**、**增量二 seq 3537–4101（17:48:28–17:52:14）**、
+> **增量三 seq 4102–4330（17:52:14–18:13:27，turn 16 停在等待审批 `requires_action`，事件流已静止）**。
+> 注：增量三发生在 P1-6/P0-5 源码修复提交之前（修复提交与运行中进程加载时间见 §3 各节），
+> 该段事件来自**修复前的运行实例**；其中 P0-5 相关失败属已知问题重现，新暴露的问题见 §3 P1-7 / P1-8 / P2-5。
+> 文中四段分节列出；当前数值以各节标注的截止点为准。
 > 代码位置以当前 `main` 分支为准；凡属推断、尚未单独复现，统一列在 §6。
 
 ---
@@ -60,6 +61,25 @@
         `sandbox_covers_approval` 跳过（白名单根本没被求值）；而 `Move-Item` 分析器给 allow 才落入白名单。
    - 清理路径整体无可行解：`del` 被 bash 白名单拒（且提示 HTTP）、Python 写法被 PowerShell 白名单拒、
      `Remove-Item` 执行了又被 Windows 写沙箱拒（P0-5），用户侧也没有“放行 safety_blocked”的入口。
+9. **新增 P1-7：bash 对「带引号的可执行文件路径」基命令提取缺陷（增量三）**：seq 4301
+   `"D:\Python\Python313\python.exe" -X utf8 -c "…"` 被 `safety_blocked` 报
+   `命令 "python.exe"" 不在允许列表中`。根因 `deriveBaseCommand` 用 `split(/\s+/)[0]` 取首词后
+   仅去路径前缀/尾部 `[;&|<>]`，未剥离外层引号 ⇒ 引号残留导致白名单误拒（同命令加 `cd &&` 前缀时
+   seq 4304/4310/4316 均正常执行，说明是解析分叉而非命令非法）。同时回执仍给 HTTP 替代写法（P2-4 复发）。
+10. **新增 P1-8：`media_delete` 路径域与审批提示/工具发现互相矛盾（增量三）**：
+    - 17:53:58 模型用 `media_delete` 删工作区 `output/_analyze.py`（seq 4215，tool_search 早前把
+      `media_delete` 作为「delete file remove 删除文件」首条返回）。
+    - 17:53:58 审批卡提示「本会话可访问根：`E:\...\PY_APP`；若你使用的是真实项目路径，请改用这些根内的路径」
+      （seq 4217），用户 18:10:22 批准；18:11:22 真正执行却被 `MediaPathGuard` 拒绝：
+      `路径不在允许的目录范围内 … 允许目录: ~/.pyapp/media、~/.pyapp/output、~/.pyapp/attachments`（seq 4252）。
+    - 审批白等 16 分钟且批准后执行必败（违反 `INV-EC-A2`）；根因是通用 `workspaceRootsHint` 把会话工作区根
+      拼到任何带路径参数工具的 ask 文案上，而 `media_delete` 的 `resolveSafePath` 只认受管目录；
+      `MediaDeleteTool` 别名 `file_delete` / searchTips 又让它被当作通用删除工具发现，且未注册发卡前预检
+      （`getApprovalPreview` 目前仅 bash 注册）。
+11. **P2-5：脚本级大量失败仍被工具结果标 `[OK]`（增量三复发）**：18:13:14 模型运行 `_do_cleanup.py`
+    （seq 4316），输出 `DELETED: 0 / ALREADY_GONE: 4 / FAILED: 55`（55 个目标均 `PermissionError [WinError 5]`），
+    因脚本捕获异常退出码 0，bash 结果仍为 `[OK]`（seq 4318）；模型与用户只能从长 stdout 自读失败。
+    该次写失败本身属 P0-5（修复前运行实例），但「失败数量未进入结构化结果」是独立可观测性缺口。
 
 ---
 
@@ -229,6 +249,39 @@
 | `context/compaction` 事件 | truncated 6 / failed 3 / done 4 | **truncated 8 / failed 5 / done 4**；新增 seq 3949 / 4075 两次 `failed{no_effect}`（before 130,680 / 128,171）、seq 3950 / 4076 两次 `truncated` 各丢弃 4 条空 assistant（累计丢弃 **41** 条） |
 | 日志聚合（17:53 复查） | applied 164 / <5% 97 / Tier3 793s / 超时 9 | **applied 184（T1 153/T2 11/T3 20）/ <5% 112 / 中位 2.9% / Tier3 913,318ms（约 15.2 分钟）/ 超时 11**；`token_estimate_mismatch` 15、`low_retention` 20、`still_over_budget` 14、`already_in_progress` 20、`bg_retry_cas` 6、`bg_skip` 8、`空正文拒绝持久化` 16、`历史污染` 24 |
 
+### 1.8 增量三跟踪：seq 4102–4330（17:52:14–18:13:27，会话停在等待审批）
+
+> **口径说明**：本段事件发生于 P1-6 / P0-5 源码修复提交（提交时间晚于 18:13）之前，来自**未重启的旧运行实例**；
+> 其中工作区删除仍 `WinError 5` 属 P0-5 修复前的已知复现，不作为修复失败证据。其余为新增问题。
+
+**（1）关键时间线**
+
+| 时间 / seq | 事件 |
+|---|---|
+| 17:52:09–17:53:27 | 用户「请继续」（seq 4073）→ turn 16 在 turn 4 仍悬空时启动（seq 4080）；模型继续清理任务，整理待清理清单（grep `_*` 于 output/01_work） |
+| 17:53:40–17:53:51 | `Remove-Item output\_analyze.py`（seq 4200）→ `awaiting_approval`（inbox `2ee6b490`）→ 17:53:44 用户批准 → 17:53:51 执行结果 `[FAILED:sandbox_write_denied]`（seq 4211，P0-5 修复前） |
+| 17:53:58–17:54:05 | 模型改用 `media_delete{filePath: output\_analyze.py}`（seq 4215，别名 `file_delete`）→ `awaiting_approval`（inbox `2b643b15`，提示含「本会话可访问根：`E:\...\PY_APP`」）；17:54:05 `session/suspension{suspended, turn:16, suspendedAtCallSeq:4215}`，状态 `requires_action` |
+| 18:08:19 | `context/compaction{phase:'done', compactedRange:769–3261}` 再次产出嵌套摘要（seq 4237/4238：`<system-info>` + `[Previous conversation summary]`，P1-2 复发） |
+| 18:10:22 | 用户批准 inbox `2b643b15` → `session/suspension{resumed, turn:16}`（等待约 16 分 17 秒） |
+| 18:11:22 | `media_delete` 执行（callSeq 4215）→ `[FAILED:tool_error] 路径不在允许的目录范围内 … 允许目录: ~/.pyapp/media、output、attachments`（seq 4252）；17:53 的审批白等 |
+| 18:12:42–18:12:49 | bash `cd /d "…\output" && "D:\Python\Python313\python.exe" -X utf8 -c "…zipfile…"`（seq 4298）因 Python 自身 `BadZipFile` 非零退出，工具结果 `[FAILED:tool_error]` 并给出 `&&` 链提示（seq 4299，分类合理、但连续两次尝试均失败）；改写的第二条 `"D:\Python\Python313\python.exe" -X utf8 -c "…"`（seq 4301）被 `safety_blocked`：`命令 "python.exe"" 不在允许列表中`（seq 4302，**P1-7**） |
+| 18:12:53–18:13:11 | 模型绕开引号写法：`cd /d "…" && "<python>" -X utf8 01_work\_cleanup_check.py` 正常（seq 4310/4311）；`file_read delivery-summary.md` |
+| 18:13:14–18:13:20 | 模型运行 `_do_cleanup.py`（seq 4316）→ 输出 `DELETED: 0 / ALREADY_GONE: 4 / FAILED: 55`（55 条 `PermissionError [WinError 5]`），但工具结果为 `[OK]`（seq 4318，P2-5 + P0-5 修复前） |
+| 18:13:27 | 模型请求 `powershell Remove-Item 01_work\_cleanup_check.py`（seq 4326）→ `awaiting_approval`（inbox `42702cbe`）；`session/suspension{suspended, turn:16}`、状态 `running → requires_action`（seq 4328–4330）——**会话至此静止，等待用户审批** |
+
+**（2）增量三终局计数（seq ≤ 4330）**
+
+| 指标 | 增量二（seq 4101） | 终局（seq 4330） |
+|---|---|---|
+| 事件 / user / turn | 4,101 / 17 / 16 start、14 end | **4,330 / 17 / 16 start、14 end**；未闭合 `{4,16}`（16 为挂起未完结轮），重叠启动 12 次 |
+| 工具调用 / 结果 / 失败 | 760 / 771 / 101 | **808 / 823 / 107**（failureKind：tool_error 31、**safety_blocked 29**、env_unavailable 17、not_found 15、sandbox_write_denied 12、无 3） |
+| 请求边界 | start 484（chat 390 / compaction 94），end 390 | **start 507（chat 400 / compaction 107），end 400**；缺 end 107 全为 compaction（P0-2 未修） |
+| 挂起/续跑 | suspended 16 / resumed 15 | **suspended 19 / resumed 17**；终态 `requires_action`（等待 inbox `42702cbe`） |
+| `context/compaction` 事件 | truncated 8 / failed 5 / done 4 | **truncated 8 / failed 5 / done 5**（18:08 新增 `done`，摘要仍含 `<system-info>` + `[Previous conversation summary]`） |
+| `session.json` 元数据 | totalMessages 389… | **totalMessages 498、messageCount 39、roundCount 8、roundCounter 444、totalTokens 17,425,008、totalCost 8.531181**、lastActivity `18:13:27`、crashRecovery=resumed |
+| 增量三工具分布（seq≥4102 调用） | — | powershell 14、bash 13、grep 11、file_read 7、file_write 2、media_delete 1 |
+| 增量三失败（seq≥4102） | — | safety_blocked 3（icacls×2 + 引号 python）、sandbox_write_denied 1、tool_error 1（zipfile BadZipFile）、awaiting_approval 结果 2 |
+
 ---
 
 ## 2. 问题 → 根因映射（总表）
@@ -244,10 +297,13 @@
 | P1-2 | 单条摘要含 4 个 `<system-info>` + 1→**3** 段 fallback JSON；done 事件 summary 空串（新增 seq 3502） | 上下文质量 / 摘要可读性 | `_foldBatchSummary` 逐批返回完整模板；`runFullCompaction` 直接 `folded.join('\n\n')`；fallback 接受空 JSON；重压缩未剥离旧摘要模板 | **P1** |
 | P1-3 | 历史清洗 5 → **8 次**，累计丢弃空 assistant 23 → **41** 条；新增两次各 4 条（seq 3950/4076）；空正文拒绝落盘 13 → **16** 次 | `INV-EC-B3` | 空 assistant 先生成/入内存历史，落盘时才拒；每轮发送前再清洗 | **P1** |
 | P1-6 | 用户报告的「本轮无法继续…powershell → safety_blocked：控制流 try…」：turn 15 清理任务两轮连续被拦后 `environment_blocked`；`python -c "...write(...)"` 被 PowerShell 方法白名单误杀；同形 `try` 前 5 次放行、第 6 次拒绝 | `INV-EC-A4` / 安全门口径一致性 | `findDisallowedMethodCall` 扫引号内 Python 代码；`splitPowerShellStatements` 按 `;` 拆块并把 `try` 判控制流；`evaluatePowerShellSecurity` 在分析器 `ask` 处提前返回，`sandbox_covers_approval` 跳过 ask 时白名单未求值；拦截提示与终态文案无可行路径 | **P1** |
+| P1-7 | bash 命令以带引号的可执行文件路径开头（`"D:\...\python.exe" -X utf8 -c "…"`）被 `safety_blocked` 报 `命令 "python.exe"" 不在允许列表中`；同命令加 `cd &&` 前缀即可执行 | `INV-EC-A4` / 安全门口径一致性 | `deriveBaseCommand` 用 `split(/\s+/)[0]` 取首词且未剥离外层引号 ⇒ 路径前缀剥离后残留尾引号 → 基名不在白名单；拦截提示仍为 HTTP 模板（P2-4） | **P1** |
+| P1-8 | `media_delete` 审批卡提示「本会话可访问根：`E:\...\PY_APP`」，用户批准后执行却被 `MediaPathGuard` 拒绝（只允许 `~/.pyapp/media/output/attachments`）；`tool_search` 还把它当通用删除工具返回 | `INV-EC-A2`（批准即等价可执行）/ A4 | `ToolExecutionService._workspaceRootsHint` 对任何带路径参数工具都拼会话工作区根，未按工具路径域过滤；`MediaDeleteTool` 别名 `file_delete` 且未注册发卡前预检（`getApprovalPreview` 仅 bash） | **P1** |
 | P2-1 | 重复同参调用 51 → **57 组**；3 个 turn `circuit_breaker`、1 个 `environment_blocked`；`env_unavailable` 16 | 效率 / 熔断质量 | 探针结果不保留、去重短路语义不清晰、环境阻塞归因与 steering 未收敛 | **P2** |
 | P2-2 | 元数据与事件口径不一致（totalMessages 404→389、messageCount 14→25、roundCount 4→7；事件/投影数量对不上） | 可观测一致性 | 统计口径分散在 `session.json` 与 `metric/timing`，无对账 | **P2** |
 | P2-3 | 计划 `plan_mxofn4a3_6032` 失败、步骤 cancelled，主会话继续用新回合推进 | 计划/回合状态一致性 | 计划与回合并行且失败原因未回流会话（与 P0-1 同源，需单独确认） | **P2** |
-| P2-4 | `attrib` 被 `safety_blocked`，替代写法却提示 HTTP（`web_fetch`/`http_probe`） | `INV-EC-A4` 拦截可行动 | 安全拦截回执的“可照抄替代写法”按通用模板生成，未按被拦命令的语义匹配 | **P2** |
+| P2-4 | `attrib` 被 `safety_blocked`，替代写法却提示 HTTP（`web_fetch`/`http_probe`）；增量三 `icacls`（seq 4170/4171）与引号 python（seq 4302）再次出现 | `INV-EC-A4` 拦截可行动 | 安全拦截回执的“可照抄替代写法”按通用模板生成，未按被拦命令的语义匹配 | **P2** |
+| P2-5 | 清理脚本输出 `DELETED: 0 / ALREADY_GONE: 4 / FAILED: 55` 但 bash 结果仍 `[OK]`（seq 4318） | 可观测性 / `INV-EC-O2` | 脚本捕获异常退出码 0；工具结果只按退出码与编码完整性分类，不感知脚本级失败计数 | **P2** |
 
 ---
 
@@ -792,6 +848,139 @@
 
 ---
 
+### P1-7（新增，增量三）bash 带引号可执行文件路径的基命令误判
+
+> **实施记录（2026-12-15）**：`deriveBaseCommand`（`commandNormalization.ts:282-306`）改为**引号感知首 token**：
+> 双引号/单引号包裹的路径按整 token 取内容（支持含空格路径）、再剥残留引号/路径前缀/尾部分隔符/扩展名；
+> 新增 `commandNormalization.test.ts` 用例（seq 4301 原命令 ⇒ `python`、`"C:\Program Files\nodejs\node.exe" -v` ⇒ `node`、
+> `'node' -v` ⇒ `node`）。定向 173 pass / 0 fail，本地探针 `standardizeCommand` 输出 `python` / `node`；
+> `bun run typecheck`、ESLint、`lint:fn-size`、`lint:complexity` 通过。P2-4 的无关 HTTP 回执提示仍未改（另列）。
+
+**现象与证据**
+
+- seq 4301（18:12:49）：`"D:\Python\Python313\python.exe" -X utf8 -c "import zipfile,glob,os;…"` 被
+  `safety_blocked`：`命令 "python.exe"" 不在允许列表中`（seq 4302）；回执仍是 HTTP 替代写法。
+- 同会话同样内容的命令加 `cd /d "E:\…" && "<python>" …` 时全部成功（seq 4304/4310/4316）——
+  差别只在命令**是否以引号包住的可执行文件路径开头**。
+- 本地复核源码（`standardizeCommand` / `deriveBaseCommand`）：
+
+  ```text
+  "D:\Python\Python313\python.exe" -X utf8 -c "…"    ⇒ baseCommand = 'python.exe"'
+  cd /d "E:\…" && "D:\Python\Python313\python.exe" …  ⇒ baseCommand = 'cd'
+  "C:\Program Files\nodejs\node.exe" -v               ⇒ baseCommand = 'program'（按空格切碎）
+  ```
+
+**根因（代码层）**
+
+- [`commandNormalization.ts:282-291`](../../packages/tool-runtime/src/tool-runtime/bash/commandNormalization.ts#L282-L291)
+  `deriveBaseCommand` 用 `trimmed.split(/\s+/)[0]` 取首词：
+  1. 未剥离外层引号 ⇒ 去路径前缀后残留尾部 `"`，扩展名剥离失效；
+  2. 带空格的引号路径（`"C:\Program Files\...\node.exe"`）被空格切碎成 `"C:\Program`。
+- [`bashSecurityGate.ts:481-513`](../../packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts#L481-L513)
+  基命令白名单用该 `baseCommand` 判定 ⇒ 合法 Python 命令被报成不在允许列表；报文里的 HTTP 替代提示
+  沿用 P2-4 的通用模板（无相关性）。
+- 相邻命令 `cd /d ... && ...` 正常，进一步证明不是权限/沙箱问题，而是首词解析分叉。
+
+**修复方案**
+
+1. `deriveBaseCommand` 改为**引号感知取首 token**（支持双引号/单引号包裹的路径、含空格路径），
+   去引号后再做：去路径前缀 → 去粘尾分隔符 → 去扩展名；保持既有 `git&&dir` 等用例不被误改。
+2. 增加回归用例（`commandNormalization.test.ts`）：
+   - `"D:\Python\Python313\python.exe" -X utf8 -c "…"` ⇒ `python`；
+   - `"C:\Program Files\nodejs\node.exe" -v` ⇒ `node`；
+   - `'node' -v` ⇒ `node`；未加引号与既有用例零回归。
+3. 与 P2-4 一并对拦截回执做相关性修正（不能对 `python.exe` 再给 HTTP 示例）。
+4. **验收**：上述命令 `checkWhitelistAndSandbox` 不再报 `python.exe""`；有引号/无引号/带空格路径
+   三种形态得到同一基命令；负向（真正未知命令）仍拒绝。
+
+---
+
+### P1-8（新增，增量三）`media_delete` 路径域与审批提示/工具发现矛盾
+
+**现象与证据**
+
+- 17:53:58 `tool_search` 早前把 `media_delete` 作为「delete file remove 删除文件」首条返回（seq 4027），
+  模型据此调用 `media_delete{filePath: "E:\...\PY_APP\output\_analyze.py"}`（seq 4215）。
+- 审批卡（seq 4217）提示：
+  「工具 'media_delete' 需要审批…（本会话可访问根：`E:\PY\Documents\CODES\PY_APP`；若你使用的是真实项目路径，
+  请改用这些根内的路径）」。用户 18:10:22 批准（inbox `2b643b15`）。
+- 18:11:22 真正执行（callSeq 4215）返回：
+  `[FAILED:tool_error] 路径不在允许的目录范围内: E:\...\output\_analyze.py`
+  `允许目录: C:\Users\csdnc\.pyapp\media、C:\Users\csdnc\.pyapp\output、C:\Users\csdnc\.pyapp\attachments`（seq 4252）。
+- 同一 turn 的 `powershell Remove-Item output\_analyze.py` 已于 17:53:44 获批准但 17:53:51 被沙箱拒（P0-5 修复前）；
+  之后 `media_delete` 又白等审批 16 分钟并必然失败。
+
+**根因（代码层）**
+
+1. **审批提示与工具实际路径域不一致**：
+   - [`ToolExecutionService.ts:388-402`](../../app/src/chat/services/ToolExecutionService.ts#L388-L402)
+     `_workspaceRootsHint` 仅按 `PATH_ARG_KEYS` 是否含路径字符串判断，对**所有**工具都拼
+     `本会话可访问根：<workspace>`（由 [`permissionGate.ts:248-252`](../../app/src/chat/services/permissionGate.ts#L248-L252)
+     写入 ask 文案；文案来自 [`workspaceBoundaryGuard.ts:101-107`](../../app/src/chat/services/workspaceBoundaryGuard.ts#L101-L107)）。
+   - 而 [`MediaPathGuard.ts:20-25,107-126`](../../packages/tool-media/src/tool-media/MediaPathGuard.ts#L20-L25) 只允许
+     `~/.pyapp/media|output|attachments`，**不包含**会话工作区根；两处“允许根”互相矛盾。
+2. **发卡前未做工具自身预检（EC-A2）**：
+   [`MediaDeleteTool.ts:58-70`](../../packages/tool-media/src/tool-media/MediaDeleteTool.ts#L58-L70) 只在执行期调用
+   `resolveSafePath`；`ToolExecutionService` 的 `previewApprovalBlock`
+   （[`ToolExecutionService.ts:937-939`](../../app/src/chat/services/ToolExecutionService.ts#L937-L939)）目前仅
+   `bash` 注册了预检（[`BashTool.ts:158`](../../packages/tool-runtime/src/tool-runtime/bash/BashTool.ts#L158)），
+   `media_delete` 未注册 ⇒ 注定被 `MediaPathGuard` 拒绝的路径仍发出审批卡。
+3. **工具发现语义误导**：[`MediaDeleteTool.ts:31-42`](../../packages/tool-media/src/tool-media/MediaDeleteTool.ts#L31-L42)
+   名为 `media_delete` 却带别名 `file_delete`、`searchTips: ['media','delete','remove']`；
+   模型按「删除工作区文件」意图搜到的却是媒体目录工具。
+
+**修复方案**
+
+1. **审批提示按工具路径域派生**：
+   - 为工具声明路径域（如 `pathScope: 'workspace' | 'managed-media' | 'unrestricted'`，或在 `ToolExecutionDeps`
+     提供按工具名解析的 roots hint）；`_workspaceRootsHint` 只对 `workspace` 域工具返回工作区根；
+   - `media_delete`/`media_deleteBatch` 等受管媒体工具返回其真实允许目录（或直接不追加“会话可访问根”提示），
+     保证审批卡文案与执行期 `resolveSafePath` 同源。
+2. **发卡前可执行性预检（EC-A2）**：
+   - 为 `media_delete`（及批量变体）注册 `getApprovalPreview` 钩子：用 `resolveSafePath` 预检；
+     路径越界直接返回硬失败（不创建 inbox 项、不发审批卡），文案给出真实允许目录；
+   - 回归：越界路径 `requireApproval` 不出现；在允许目录内的路径批准后执行成功。
+3. **工具契约/发现修正（二选一，建议同时）**：
+   - 若产品需要“工作区内文件删除”：提供一等公民的 workspace `file_delete` 工具（受工作区边界 + 审批约束），
+     复用 P0-5 的沙箱授权与 P1-8 的预检，而不是让模型借 `media_delete`；
+   - 若暂不提供：移除 `media_delete` 的 `file_delete` 别名、把描述/`searchTips` 明确为「仅受管媒体目录」，
+     并让 `tool_search` 对“删除文件”返回时显式标注其路径域或不给误导性首条（与 P1-6 A4 闭环）。
+4. **验收**：
+   - 审批卡提示不再出现与工具路径域冲突的根；越界调用不发审批卡；
+   - 同一次批准后执行结论与发卡文案一致（EC-A2）；
+   - `tool_search("delete file remove 删除文件")` 不再把模型导向无法处理工作区文件的工具，或新工具可处理。
+
+---
+
+### P2-5（新增，增量三）脚本级失败被 `[OK]` 掩盖
+
+**现象与证据**
+
+- seq 4316/4318（18:13:14）：模型运行 `python 01_work\_do_cleanup.py`，stdout：
+  `DELETED: 0`、`ALREADY_GONE: 4`、`FAILED: 55`（55 条均为 `PermissionError [WinError 5] 拒绝访问`），
+  因脚本捕获异常未 `sys.exit(1)`，bash 工具结果仍为 `[OK]`。
+- 同类现象此前已出现：seq 3441、3487 的清理脚本均输出 `FAILED: …` 但结果 `[OK]`。
+
+**根因**
+
+- 工具层按退出码与编码完整性分类结果；Python 脚本把错误捕获后只打印到 stdout，工具不可能从语义上
+  区分“正常日志”与“失败记录”。此外当前缺少工作区文件删除的一等能力（P1-6/P1-8），模型只能写脚本来删文件，
+  更容易出现吞异常退出 0 的形态。
+
+**修复方案**
+
+1. **不引入 stdout 文本正则分类**（CS02：状态判断不靠字符串匹配）；改为在产品能力侧收敛：
+   - 优先落 P1-6/P1-8 的“正式删除路径/工具”，避免模型为此临时写脚本；
+   - 在 `file_write`/运行脚本的提示词约定中明确：**清理/验收脚本部分失败必须以非 0 退出**（如
+     `failed > 0 ⇒ sys.exit(1)`），使工具层 `[FAILED]` 分类如实生效；
+   - 若仍需要脚本输出可读摘要，由脚本自身写入 `stderr` 或结构化 JSON 文件供后续 `file_read` 校验，
+     而不是依赖工具解析 stdout。
+2. **验收 / 测试**：
+   - 回归脚本夹具：50% 目标失败时脚本以非 0 退出 ⇒ 工具结果 `isError=true`；
+   - 不改变既有 `echo`/空输出等文本行为（无基于文案的误分类）。
+
+---
+
 ### P2-1 重复调用、无效环境探测与熔断放大
 
 **现象与证据**
@@ -875,9 +1064,12 @@
 | B4 | P1-1 压缩收敛/估算口径/Tier3 预算/后台锁不阻断主请求/事件口径同源 | `CompactionOrchestrator.ts`、`agentPreReasoning.ts`、token tracker 判定链 | 无 |
 | B5 | P1-2 摘要单模板合并 + fallback 校验 + 历史摘要剥离 | `CompactionOrchestrator.ts`、`StructuredCompactionPrompt.ts` | B4 可并行 |
 | B6 | P1-3 空 assistant 源头消除 | `messagePersistence.ts` 谓词复用、流式收口/工具轮消息构造点 | 无 |
-| B7 | P0-5（原 P1-4）Windows shell 写授权与工作区边界对齐（含 PowerShell）+ 审批前沙箱预检 | `bashLandlockExec.ts`、`bashWindowsSandbox.ts`、`powershellWindowsSandbox.ts`、`BashTool.ts` 提示、权限/审批预检处 | 需先在 Windows 真机验证 Low IL 授权方案 |
+| B7 | P0-5（原 P1-4）Windows shell 写授权与工作区边界对齐（含 PowerShell）+ 审批前沙箱预检（**已实施 2026-12-15**） | `bashLandlockExec.ts`、`bashWindowsSandbox.ts`、`powershellWindowsSandbox.ts`、`BashTool.ts` 提示、权限/审批预检处 | 需先在 Windows 真机验证 Low IL 授权方案 |
 | B8 | P2 项（环境快照/去重提示/口径对账/计划状态/**P2-4 拦截提示相关性**） | 按既有 specs 增补 | B1–B7 之后 |
-| B9 | **P1-6 PowerShell 安全门解析与口径**（引号感知、`try/catch` 块处理、门禁求值顺序统一、清理路径可行动、终态文案落盘） | `PowerShellTool.ts`（`:242-248`、`:490-525`、`:1129-1148`）、`powerShellStatementParser.ts`、`bashSecurityGate.ts` 提示、`ReActLoop.ts`（`:1293-1313`）、事件落盘 | 可与 B7 并行；清理路径需与 B7 对齐 |
+| B9 | **P1-6 PowerShell 安全门解析与口径**（引号感知、`try/catch` 块处理、门禁求值顺序统一、清理路径可行动、终态文案落盘）（**已实施 2026-12-15**，终态文案落盘仍待补） | `PowerShellTool.ts`（`:242-248`、`:490-525`、`:1129-1148`）、`powerShellStatementParser.ts`、`bashSecurityGate.ts` 提示、`ReActLoop.ts`（`:1293-1313`）、事件落盘 | 可与 B7 并行；清理路径需与 B7 对齐 |
+| B10 | **P1-7 bash 引号可执行文件路径基命令解析**（引号感知首 token、含空格路径、回归用例） | `commandNormalization.ts`（`:282-291`）、`commandNormalization.test.ts`、`bashSecurityGate.ts` 提示 | 可独立实施 |
+| B11 | **P1-8 `media_delete` 路径域与审批提示对齐**（按工具路径域生成 roots hint、注册发卡前预检、工具发现/别名修正或补一等 workspace 删除能力） | `ToolExecutionService.ts`（`:388-402`、`:937-939`）、`permissionGate.ts`、`MediaPathGuard.ts`、`MediaDeleteTool.ts`、`approvalPreviewRegistry` | 依赖 P1-6/P0-5 清理路径决策；可与 B10 并行 |
+| B12 | **P2-5 脚本级失败被 `[OK]` 掩盖**（脚本退出码规范 + 清理工具化，不做 stdout 文案分类） | 提示词/脚本模板、`BashTool`/`PowerShellTool` 结果说明、P1-8 工具方案 | 与 B11 联动 |
 
 **规范关联（避免重复造轮子）**：
 
@@ -913,22 +1105,30 @@
    - `python -c "... .write(...)"` 不再被 PowerShell 方法白名单误杀；引号外危险方法仍拒绝；
    - `try { … }` 的判定不因块内是否含 `Remove-Item`（分析器 ask）而分叉；同形语法结果一致；
    - 用户「清理」有可执行路径（批准后可删或明确告知仅用户手动）；终态「本轮无法继续…」可行动且可从事件日志重建。
-7. **门禁**：`bun run typecheck`（app/client）、相关单测、契约/回放测试通过；不改动既有行为等价测试的既有断言。
+7. **bash 引号路径与 `media_delete` 契约（P1-7 / P1-8）**：
+   - `"D:\Python\Python313\python.exe" -X utf8 -c "…"` 的 `baseCommand` 为 `python`，不再出现 `python.exe""`；
+     `"C:\Program Files\nodejs\node.exe" -v` 同样得到 `node`；
+   - `media_delete` 的审批提示与 `MediaPathGuard` 允许目录同源（不得宣称会话工作区根可删）；
+     越界路径不发审批卡（发卡前预检），允许目录内批准后执行成功；
+   - `tool_search("delete file remove 删除文件")` 不再把工作区删除导向媒体目录工具（或新的一等删除工具可处理）。
+8. **脚本失败可见性（P2-5）**：清理/验收脚本部分失败时以非 0 退出并触发工具 `[FAILED]`；
+   不以 stdout 文案正则做状态判断；回归夹具覆盖“部分失败仍退出 0 的脚本”。
+9. **门禁**：`bun run typecheck`（app/client）、相关单测、契约/回放测试通过；不改动既有行为等价测试的既有断言。
 
 ---
 
 ## 6. 诚实边界与待复核项
 
-1. **本方案基于只读取证与源码复核，尚未实施修复，也未在真机重放验证修复效果。**
+1. **本方案基于只读取证与源码复核；P1-6 与 P0-5 已实施并验证（见 §3 各节实施记录），其余批次（含 P1-7/P1-8/P2-5）尚未实施。**
 2. `assistant/question` 0 条落盘的两个候选原因（`messageId: undefined` 被 `sanitizeEvent` 整条拒绝，
    或 `ctx.appendStreamEvent` 未注入）**尚未单独复现**，需在 B3 中通过最小单测确认后再改。
-3. Windows Low IL 下「工作区子树授权」的可行性/性能（避免每次对大目录打标签的 9s 开销）尚未实测；
-   B7 必须先做真机实验确认授权方式，再落代码。
+3. Windows Low IL 下「工作区子树授权」的可行性/性能已由 P0-5 实施验证（按命令/脚本字面目标 + 既有文件+父目录授权，真机探针成功）；仍保留临时 WO ACE 直到下次启动清理的既有机制。
 4. P1-1 的触发阈值/冷却参数（X% / K 次 / Y tokens）为建议值，应在回放本会话与既有基准样本上校准。
 5. P2-2 的统计口径差异只确认了数值不一致，尚未完成字段定义核对；本项不应阻塞 P0/P1。
-6. 分析期间会话仍在继续（增量一 seq 3536 时 turn 14 在途；增量二 seq 4101 时 turn 16 在途；
-   落盘前最后一次复查 17:53:24 已达 **seq 4180**，`turn/start` 16 / `turn/end` 14），文中数字是固定快照；
-   若需最终结论，应以最新事件尾部复核一次。
+6. 会话事件流已停在 **seq 4330（18:13:27，turn 16 `requires_action` 等待 inbox `42702cbe` 审批）**；
+   文中数字是固定快照。增量三（17:52–18:13）来自修复提交前的旧运行实例，需在重启应用后复测 P0-5/P1-6 路径。
 7. 增量新增的 P0-4（审批—回合错配）与 P0-5 的「批准后被沙箱否决」已由事件/日志确证；
-   其精确代码缺陷位置（例如 `findSuspendedTurn` 与 inbox 恢复项的数据结构）尚未逐行复核，
-   需在 B2 / B7 实施前补一次源码走读。
+   P0-5 已实施，P0-4 的精确代码缺陷位置（例如 `findSuspendedTurn` 与 inbox 恢复项的数据结构）尚未逐行复核，
+   需在 B2 实施前补一次源码走读。
+8. P1-8 的 `media_delete` 路径域/审批提示/预检已定位到具体代码位置；修复方向（是否新增工作区删除工具 vs 仅收窄媒体工具）需产品取舍后再实施。
+9. P1-7 的 `deriveBaseCommand` 行为已由本地探针复核（`python.exe"`、`program`）；修复与回归用例尚未实施。

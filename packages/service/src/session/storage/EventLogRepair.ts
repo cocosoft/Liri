@@ -332,7 +332,13 @@ export class EventLogRepair {
                 typeof data.turn === 'number' ? (data.turn as number) : 0;
               if (turn <= 0) continue;
               if (data.phase === 'suspended') suspendedTurns.add(turn);
-              else if (data.phase === 'resumed') suspendedTurns.delete(turn);
+              else if (
+                data.phase === 'resumed' ||
+                data.phase === 'expired' ||
+                data.phase === 'abandoned'
+              ) {
+                suspendedTurns.delete(turn);
+              }
             }
           }
         }

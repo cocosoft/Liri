@@ -45,7 +45,17 @@ export async function initializeAgentRuntime(
   // （`sessionState` 全量重建默认跳过，避免拖慢启动；设计见 `.trae/specs/recovery-orchestration.md`）。
   await run('Recovery', async () => {
     const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl');
-    await getCoreAPI().getChatManager().bootstrapRecovery();
+    const chatManager = getCoreAPI().getChatManager();
+    await chatManager.bootstrapRecovery();
+    // P0-4 / B14（2026-12-15）：启动期收割历史孤儿审批调用（仅占位无最终结果 +
+    // 未闭合挂起轮收口）；失败不阻断启动（下次会话加载 / 回合前会重试）。
+    try {
+      await chatManager.reapOrphanApprovalCalls?.();
+    } catch (reapErr) {
+      logger.warn('启动期孤儿审批调用收割失败（不阻断启动）', {
+        error: String(reapErr),
+      });
+    }
     // PR5-S2（2026-10-09，`.trae/specs/durable-execution.md`）：接入 Execution 持久化并做
     // **启动期恢复** —— 陈旧心跳的"孤儿执行" ⇒ `STALE` + `generation++`（不注入 owner，
     // 该 session 下次 acquire 视为空闲）；否则保留。DB 写入失败仅留痕，不阻断内存状态机。

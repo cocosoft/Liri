@@ -1,6 +1,6 @@
 # 方案：`session_mxof4d8dda8faa1a8f` 问题分析与修复方案（待实施）
 
-> 状态：取证完成、方案落盘；**P1-6 / P0-5 / P1-7 / P0-6 已实施（2026-12-15）**：try/catch 块解析、引号感知扫描、门禁求值顺序（P1-6）、工作区 shell 写/删授权（P0-5，B7）、bash 引号基命令解析（P1-7，提交 `19275bc87`）、审批卡 TTL 过期挂起轮/调用收口（P0-6，B13，未提交）已修复并验证（见 §3 各节「实施记录」），其余批次待实施。
+> 状态：取证完成、方案落盘；**P1-6 / P0-5 / P1-7 / P0-6 / P0-4（B14）已实施（2026-12-15）**：try/catch 块解析、引号感知扫描、门禁求值顺序（P1-6）、工作区 shell 写/删授权（P0-5，B7）、bash 引号基命令解析（P1-7，提交 `19275bc87`）、审批卡 TTL 过期挂起轮/调用收口（P0-6，B13，提交 `e46bfd3a4`）、历史孤儿审批调用收割（P0-4，B14）已修复并验证（见 §3 各节「实施记录」）；**`rollupSummary` 摘要清洗与 P2-6 待实施**。
 > 数据来源：`C:\Users\csdnc\.pyapp\data\sessions\57971aa3\session_mxof4d8dda8faa1a8f`
 > （`events.jsonl` / `messages.jsonl` / `session.json` / `memory.md`）+ `C:\Users\csdnc\.pyapp\data\logs\app.log`
 > + `C:\Users\csdnc\.pyapp\data\plans\plan_plan_mxofn4a3_6032.json` + 当前源码复核。
@@ -9,8 +9,11 @@
 > **增量三 seq 4102–4330（17:52:14–18:13:27）**、
 > **增量四 seq 4331–4337（18:13:27–18:44:19，审批卡 TTL 过期 `inbox_expired_ttl`，会话状态被收回 `active`）**。
 > 注：增量三发生在 P1-6/P0-5 源码修复提交之前，来自**修复前的运行实例**；增量四同样由该运行实例产生
-> （含 P0-6 审批过期收口缺口）。新问题见 §3 P1-7 / P1-8 / P2-5 / P0-6。
-> 文中五段分节列出；当前数值以各节标注的截止点为准。
+> （含 P0-6 审批过期收口缺口）。
+> **全量复核补遗（§1.10，2026-12-15 19:05）**：增量四后事件流无新增（仍止于 seq 4337）；全量重扫发现
+> 4 条历史孤儿 `awaiting_approval` 占位（3 条已批准未收口、1 条已过期）与 `memory.md` 摘要模板污染，
+> 见 §1.10 / P0-4 / P1-2 / P2-6。
+> 文中六段分节列出；当前数值以各节标注的截止点为准。
 > 代码位置以当前 `main` 分支为准；凡属推断、尚未单独复现，统一列在 §6。
 
 ---
@@ -319,6 +322,42 @@
 - 终局计数（seq ≤ 4337）：events 4,337；turn `start` 16 / `end` 14，未闭合 `{4,16}`；
   `session/suspension` suspended 19 / resumed 17；请求 start 507（chat 400 / compaction 107）、end 400。
 
+### 1.10 全量复核补遗（2026-12-15 19:05，事件流无新增）
+
+> 复核口径：`events.jsonl`（seq ≤ 4337）、`messages.jsonl`（395 条）、`memory.md`、`session.json`、`inbox_items`（只读 DB）。
+
+**（1）历史孤儿 `awaiting_approval` 占位：4 条，均无最终 `tool/result`**
+
+| callSeq | 时间 | 工具 | 所属 turn | inbox 状态（DB） | 证据 |
+|---:|---|---|---:|---|---|
+| 491 | 16:22:43 | `file_convert` | 4 | `replied`（`019a0686`，已批准） | seq 492 仅 `awaiting_approval` 占位；无最终结果 |
+| 1386 | 16:36:56 | `powershell` | 6 | `replied`（`e13b4a2c`，已批准） | seq 1387 仅占位；turn 6 以 `circuit_breaker` 收尾 |
+| 3452 | 17:45:51 | `powershell` | 13 | `replied`（`18b229fa`，已批准） | seq 3453 仅占位；turn 13 由接管续跑结束，批准后调用未落结果 |
+| 4326 | 18:13:27 | `powershell` | 16 | `expired`（`42702cbe`，TTL） | seq 4327 仅占位；turn 16 未闭合（P0-6） |
+
+- `tool/result` 823 条中 808 个调用**均至少有占位结果**（无结果缺失），但上述 4 条只有 `awaiting_approval` 占位 ⇒
+  对 `INV-EC-O6` 而言仍属“无最终结局”。
+- 前 3 条 inbox 状态为 `replied`（用户已批准）却从未执行/收口：这是 **P0-4 审批—回合错配**的跨轮证据，
+  说明缺陷不止发生在单次 turn 12/13 切换，而是**历史多轮普遍**；P0-6 只覆盖“未来过期”，**无法回收**这 3 条
+  已批准未续跑调用与 turn 4/16 的悬空状态。
+- `tool/result` 同 `(callSeq, toolCallId)` 重复组 15 组（较增量二 12 组继续增加）。
+
+**（2）`memory.md` 摘要模板污染 + 计数头为 0**
+
+- `memory.md`（6,829 字符，更新于 18:08:19）第 107 行起「## 会话摘要」内直接嵌入了完整
+  `<system-info>…## 任务概览…` 模板（P1-2 的摘要嵌套污染已扩散到长期记忆文件，不止 `messages.jsonl`）。
+- 代码定位：[`SessionMemoryManager.ts:214-233`](../../app/src/chat/services/SessionMemoryManager.ts#L214-L233)
+  `rollupSummary` 直接 `【会话阶段摘要】${summary.slice(0, 1000)}` 追加进 memory.md，未做模板清洗/字段规整；
+  上游把带 `<system-info>` 包装的压缩摘要原样传入。
+- 同文件头：`processedTokens: 0 | processedToolCalls: 0 | lastPromptTokens: 18115`，但正文持续累积了 48 条讨论要点
+  ⇒ 累计计数头疑似未随写入同步/被重置（待核对 `saveProgress`/`appendToMemory` 写回路径，见 P2-6）。
+
+**（3）存储投影尾巴仍停在等待审批**
+
+- `messages.jsonl` 末条为 `assistant`（`finishReason:'awaiting_approval'`，57 字占位提示）与 `tool` 的
+  `awaiting_approval` 结果（seq 4327）；审批过期后该存储投影未追加新消息/收口文案；
+  读取路径的陈旧标记清理（`sessionMessagesRead.ts:57,766-788`）只在读取时生效，事件日志回放侧需依赖 P0-6 收口。
+
 ---
 
 ## 2. 问题 → 根因映射（总表）
@@ -326,13 +365,13 @@
 | 编号 | 症状（会话表现） | 违反契约 / 领域 | 根因（代码层） | 优先级 |
 |---|---|---|---|---|
 | P0-1 | 挂起轮下用户文本另起新 turn；turn 4 永久未闭合；基线 7 次重叠 → 增量 **10 次重叠**，turn 12/13 结束顺序倒置 | `INV-EC-C1` / `INV-EC-C3` | `startStreamTurn` 只做 `max+1`，不识别/接管/关闭挂起轮；仅审批续跑路径有接管逻辑 | **P0** |
-| P0-4 | 审批续跑与挂起回合错配：turn 12 审批 → 恢复 turn 13；turn 13 审批 → 恢复 turn 12；callSeq 3452 批准后无最终结果 | `INV-EC-C3` / `INV-EC-A2` | 审批卡/挂起记录与回合无稳定绑定（`findSuspendedTurn` 取单一挂起轮；恢复只看「最新挂起」而非 approval 的 `(turn, toolCallId)`）；crashRecovery 重放再叠加 | **P0** |
+| P0-4 | 审批续跑与挂起回合错配：turn 12 审批 → 恢复 turn 13；turn 13 审批 → 恢复 turn 12；**全量复核：3 条已批准（replied）调用（callSeq 491 file_convert/turn4、1386 powershell/turn6、3452 powershell/turn13）仅剩 `awaiting_approval` 占位、无最终 `tool/result`，均未执行/未收口** | `INV-EC-C3` / `INV-EC-A2` / `INV-EC-O6` | 审批卡/挂起记录与回合无稳定绑定（`findSuspendedTurn` 取单一挂起轮；恢复只看「最新挂起」而非 approval 的 `(turn, toolCallId)`）；crashRecovery 重放再叠加；**历史孤儿占位缺少启动/加载期收割器**（P0-6 只处理未来过期） | **P0** |
 | P0-2 | compaction 70 → **83 条** `request/start` 全缺 `request/end` | `INV-EC-O6` | `CompactionRequestReporter` 只有 `start/finish`；`hostWiring` 的 `finish` 只写 `metric/timing`，未写 `request/end{outcome}` | **P0** |
 | P0-3 | 提问超时后仍执行工具，报「执行路径不支持等待」；提问/结算事件 0 条 | `INV-EC-O2` / 挂起投影事实源 | 超时返回 `undefined` 后循环继续执行工具；工具错误文案混淆原因；事件落盘缺口（`undefined` 字段被整条拒写 / 写入结果被吞） | **P0** |
 | P0-5（原 P1-4） | 工作区脚本写/删被拒（`sandbox_write_denied` 10 → **11**）；**已批准命令仍被拒**（callSeq 3368）；脚本失败仍显示 `[OK]` | `INV-EC-A2` / 工具写边界一致性 | Windows Low IL 只授权 `cwd` 本体 + 受管目录 + **命令行字面路径**推导的既有子目录；脚本内路径不可见；`cd /d` 不改授权；批准与沙箱授权未联动 | **P0** |
 | P0-6 | 审批卡 TTL 过期（seq 4337 `inbox_expired_ttl`）后：会话持久化 status 变 `active`，但事件流无 sessionState 迁移、无 suspension 结案、turn 16 仍无 `turn/end`、callSeq 4326 无最终 tool/result | `INV-EC-O4` / `INV-EC-O6` / `INV-EC-C3` | `convergeSessionAfterApprovalExpiry` 只做 markToolCallDenied + 内存生命周期事件 + 会话表回写，不写事件日志状态迁移、不结案挂起轮/调用；与 P0-1 同源 | **P0** |
 | P1-1 | 压缩抖动失真（applied 157 → **164**、节省率 <5% 95 → **97 次**）、Tier3 11.2 → **13.2 分钟**、`②完成` 同事件 before<after、估算口径不一致 | `INV-EC-B2` / `INV-EC-B4` | 分层窗口超 0.18% 即触发；估算下界直接参与 Tier 决策；缺少按收益/冷却的收敛；`②完成` 日志混用 decision raw 与 measured；后台 Tier3 锁阻塞同步压缩 | **P1** |
-| P1-2 | 单条摘要含 4 个 `<system-info>` + 1→**3** 段 fallback JSON；done 事件 summary 空串（新增 seq 3502） | 上下文质量 / 摘要可读性 | `_foldBatchSummary` 逐批返回完整模板；`runFullCompaction` 直接 `folded.join('\n\n')`；fallback 接受空 JSON；重压缩未剥离旧摘要模板 | **P1** |
+| P1-2 | 单条摘要含 4 个 `<system-info>` + 1→**3** 段 fallback JSON；done 事件 summary 空串（新增 seq 3502）；**全量复核：`memory.md` 第 107 行起「会话摘要」同样嵌入完整 `<system-info>` 模板**（`rollupSummary` 直拼原始 summary） | 上下文质量 / 摘要可读性 | `_foldBatchSummary` 逐批返回完整模板；`runFullCompaction` 直接 `folded.join('\n\n')`；fallback 接受空 JSON；重压缩未剥离旧摘要模板；`SessionMemoryManager.rollupSummary` 未清洗摘要即上卷长期记忆 | **P1** |
 | P1-3 | 历史清洗 5 → **8 次**，累计丢弃空 assistant 23 → **41** 条；新增两次各 4 条（seq 3950/4076）；空正文拒绝落盘 13 → **16** 次 | `INV-EC-B3` | 空 assistant 先生成/入内存历史，落盘时才拒；每轮发送前再清洗 | **P1** |
 | P1-6 | 用户报告的「本轮无法继续…powershell → safety_blocked：控制流 try…」：turn 15 清理任务两轮连续被拦后 `environment_blocked`；`python -c "...write(...)"` 被 PowerShell 方法白名单误杀；同形 `try` 前 5 次放行、第 6 次拒绝 | `INV-EC-A4` / 安全门口径一致性 | `findDisallowedMethodCall` 扫引号内 Python 代码；`splitPowerShellStatements` 按 `;` 拆块并把 `try` 判控制流；`evaluatePowerShellSecurity` 在分析器 `ask` 处提前返回，`sandbox_covers_approval` 跳过 ask 时白名单未求值；拦截提示与终态文案无可行路径 | **P1** |
 | P1-7 | bash 命令以带引号的可执行文件路径开头（`"D:\...\python.exe" -X utf8 -c "…"`）被 `safety_blocked` 报 `命令 "python.exe"" 不在允许列表中`；同命令加 `cd &&` 前缀即可执行 | `INV-EC-A4` / 安全门口径一致性 | `deriveBaseCommand` 用 `split(/\s+/)[0]` 取首词且未剥离外层引号 ⇒ 路径前缀剥离后残留尾引号 → 基名不在白名单；拦截提示仍为 HTTP 模板（P2-4） | **P1** |
@@ -342,6 +381,7 @@
 | P2-3 | 计划 `plan_mxofn4a3_6032` 失败、步骤 cancelled，主会话继续用新回合推进 | 计划/回合状态一致性 | 计划与回合并行且失败原因未回流会话（与 P0-1 同源，需单独确认） | **P2** |
 | P2-4 | `attrib` 被 `safety_blocked`，替代写法却提示 HTTP（`web_fetch`/`http_probe`）；增量三 `icacls`（seq 4170/4171）与引号 python（seq 4302）再次出现 | `INV-EC-A4` 拦截可行动 | 安全拦截回执的“可照抄替代写法”按通用模板生成，未按被拦命令的语义匹配 | **P2** |
 | P2-5 | 清理脚本输出 `DELETED: 0 / ALREADY_GONE: 4 / FAILED: 55` 但 bash 结果仍 `[OK]`（seq 4318） | 可观测性 / `INV-EC-O2` | 脚本捕获异常退出码 0；工具结果只按退出码与编码完整性分类，不感知脚本级失败计数 | **P2** |
+| P2-6 | `memory.md` 头 `processedTokens: 0 / processedToolCalls: 0`，但正文已累积 48 条讨论要点（更新 18:08） | 记忆可观测性（待核对） | 疑似 `rollupSummary`/降级追写只改正文、未同步累计计数头，或计数随重启重置；需核对 `saveProgress` / `appendToMemory` 写回路径 | **P2** |
 
 ---
 
@@ -437,6 +477,39 @@
    - 夹具复现：turn A 挂起 + 用户新回合 B 启动 + A 审批批准 ⇒ 只能恢复 A 的对应 call，B 不受影响；
    - 两个审批交错 ⇒ 不存在「恢复 turn 与审批归属不同」的事件序列；
    - 任意审批项被批准后，其对应 call 必有恰一条最终 `tool/result`（或明确失败归因）。
+6. **全量复核补遗（B14，必须补齐历史收割）**：
+   - 证据：3 条已批准（inbox `replied`）调用（callSeq 491 file_convert/turn4、1386 powershell/turn6、
+     3452 powershell/turn13）在事件日志里只有 `awaiting_approval` 占位、无最终结果，turn 4/13 仍悬空；
+     P0-6（已实施）只覆盖**未来** TTL 过期，不会回收这些历史孤儿。
+   - 新增**未决审批调用收割器**（启动/会话加载/下一轮开始前，幂等、只读事件日志 + inbox 状态）：
+     1. 扫描每个会话事件尾部中「只有 `awaiting_approval` 占位、无最终 `tool/result`」的 `toolCallId`；
+     2. 对照 inbox 状态：`expired` ⇒ 复用 P0-6 收口原语（最终结果 `permission_denied` + `suspension{expired}`
+        + 非合成 `turn/end`）；`replied` 但从未续跑 ⇒ **不得静默补执行**（可能已过很久/环境已变），
+        写最终 `tool/result`（`isError:true`、`permission_denied`，文案「审批已通过，但续跑未发生（未执行）」）
+        并结案对应挂起轮/写审计；仍 pending 的保留；
+     3. 同一会话只允许一个悬空挂起轮，发现多挂起轮（本会话 turn 4/16）按 turn 顺序收口或标孤儿，
+        不再放任重叠；
+   - 验收：回放本会话 fixture ⇒ 4 条占位均获得唯一最终结果（3 replied → 未执行归因，1 expired → 过期归因），
+     未闭合 turn 4/16 按规则收口；二次运行零新增（幂等）；正常 pending 审批不受影响。
+
+**实施记录（2026-12-15，P0-4 / B14）**
+
+- 新增 `app/src/chat/manager/approvalOrphanReaper.ts`：全量扫描（分批读 5 类事件）仅 `awaiting_approval`
+  占位、无最终 `tool/result` 的调用；占位解析兼容 JSON 字符串 / `[OK]` 前缀 / 嵌套 `tool_result`
+  （复用 `approvalExpiryCloseout.extractAwaitingApprovalInfo`）；按占位内 `inboxId` 只读查 inbox：
+  `replied`/`dismissed` ⇒ 最终结果 `permission_denied`「审批已通过，但续跑未发生（未执行）」+ 未闭合轮
+  写 `session/suspension{phase:'abandoned', reason:'approval_not_resumed'}` + `turn/end{canceled}`；
+  `expired` ⇒ 复用过期文案 / `phase:'expired'` / `approval_expired`；`pending`/`processing`/查不到 ⇒ 保留且不结案该轮。
+  多未闭合轮按 turn 升序收口；已写结案 suspension 但 `turn/end` 缺失时幂等补偿；`turn/end` 走既有单写者登记。
+- 触发点：`wireApprovalOrphanReaper`（`facadeWiring` 装配，同会话并发合并 + 事件尾部未变跳过）；
+  `SessionLifecycleManager.getOrLoadSession`（会话加载 / 下一轮前）；`agentRuntimeSteps` Recovery 段（启动全量）。
+- 契约同步：`session/suspension` 增加 `phase:'abandoned'`（eventPayloads + client 镜像）；`classifyTurnTail`
+  与 `EventLogRepair` 将 `expired`/`abandoned` 视为解除挂起；`loopFacets` 增 `approval_not_resumed`；
+  `shared/types/inbox.ts` 增 `INBOX_STATUS_REPLIED/DISMISSED` 并再导出。
+- 验证：`app/tests/chat/approvalOrphanReaper.test.ts` 5 例（4 条 fixture 回放/幂等/pending 保留/混合 round/已有终态）
+  + 既有 `approvalExpiryCloseout` 7 例 / `approvalExpiryConvergence` 等 72 例相关回归通过；app/client typecheck、
+  ESLint、`lint:size` / `lint:arch` / `lint:state-ratchet` / `lint:complexity` / `lint:fn-size` /
+  `lint:error-handling:check` / `lint:session` 通过（state-literal 基线已按理由收编 3 处合法新出现点）。
 
 ---
 
@@ -538,7 +611,7 @@
 
 ### P0-6（新增，增量四）审批卡 TTL 过期后的挂起轮与调用未收口
 
-> **实施记录（2026-12-15）**：已按 B13 实施（未提交）——
+> **实施记录（2026-12-15）**：已按 B13 实施并提交 `e46bfd3a4`——
 > - 新增 [`approvalExpiryCloseout.ts`](../../app/src/chat/manager/approvalExpiryCloseout.ts)：按挂起轮补齐最终 `tool/result`
 >   （`failureKind='permission_denied'`，文案「审批已过期（未执行）」）、写
 >   `session/suspension{phase:'expired', reason:'approval_expired', inboxId, suspendedAtCallSeq}` 与非合成
@@ -718,10 +791,17 @@
    再作为「既有摘要」参与新摘要，避免模板套模板。
 4. **模板静态校验**：渲染结果断言只含 1 个 `<system-info>`、1 组 5 字段标题；对字段内容剔除内嵌
    `<system-info>` 标签（防注入式嵌套）。
-5. **验收 / 测试**：
+5. **上卷长期记忆前同源清洗（全量复核补遗）**：
+   - 证据：`memory.md`「## 会话摘要」第 107 行起直接嵌入 `<system-info>…## 任务概览…` 原文；
+   - [`SessionMemoryManager.ts:214-233`](../../app/src/chat/services/SessionMemoryManager.ts#L214-L233)
+     `rollupSummary` 直接 `【会话阶段摘要】${summary.slice(0, 1000)}` 追加，未做模板剥离/字段规整；
+   - 方案：压缩摘要渲染改为单模板（本项 1–4）之后，`rollupSummary` 写入前再走同一 `sanitizeCompactionSummary`
+     （剥离 `<system-info>`/重复标题、只保留 5 字段有效内容；无效则跳过上卷并记日志），避免记忆文件被模板污染。
+6. **验收 / 测试**：
    - 单测：3 批折叠 ⇒ 输出恰好 1 个 `<system-info>`、5 个标题各 1 次；
    - 单测：解析失败的批不会产出空 JSON fallback；
-   - 回放 fixture：`messages[0]` 中 `<system-info>` 计数为 1；`context/compaction done.summary` 不再出现多模板。
+   - 单测：含 `<system-info>` 的 summary 经 `rollupSummary` 后 memory.md 不含标签与重复模板；
+   - 回放 fixture：`messages[0]` 中 `<system-info>` 计数为 1；`memory.md` 摘要段无模板；`context/compaction done.summary` 不再出现多模板。
 
 ---
 
@@ -1084,6 +1164,25 @@
 
 ---
 
+### P2-6（全量复核补遗）`memory.md` 累计计数头为 0
+
+**现象与证据**
+
+- `memory.md` 头：`processedTokens: 0 | processedToolCalls: 0 | lastPromptTokens: 18115`，更新于 18:08:19；
+  但正文已累积 48 条讨论要点、决策记录、文件变更、待办等（6,829 字），显然经过多轮更新。
+- 代码路径：[`SessionMemoryManager.ts:104-109`](../../app/src/chat/services/SessionMemoryManager.ts#L104-L109)
+  先 `accumulateTurn` 再 `saveProgress`；`rollupSummary`（`:214-233`）走 `loadMemory` + `appendToMemory`，
+  未显式回写累计计数头。
+
+**修复方案（待核对根因）**
+
+1. 核对 `appendToMemory` / `writeRawMemory` 的落盘模板：若它们用默认 `processedTokens=0` 重新渲染头部，
+   应保留内存/磁盘已有计数并在更新时合并；`rollupSummary` 与降级追写不得重置累计计数。
+2. 增加单测：连续 `accumulate` 后触发 `rollupSummary`/降级追加，读回 `memory.md` 的累计计数单调不减。
+3. 低优先级：不影响主流程正确性，但会导致记忆提炼阈值判定退化（每次重启/上卷后从 0 累计）。
+
+---
+
 ### P2-1 重复调用、无效环境探测与熔断放大
 
 **现象与证据**
@@ -1174,6 +1273,7 @@
 | B11 | **P1-8 `media_delete` 路径域与审批提示对齐**（按工具路径域生成 roots hint、注册发卡前预检、工具发现/别名修正或补一等 workspace 删除能力） | `ToolExecutionService.ts`（`:388-402`、`:937-939`）、`permissionGate.ts`、`MediaPathGuard.ts`、`MediaDeleteTool.ts`、`approvalPreviewRegistry` | 依赖 P1-6/P0-5 清理路径决策；可与 B10 并行 |
 | B12 | **P2-5 脚本级失败被 `[OK]` 掩盖**（脚本退出码规范 + 清理工具化，不做 stdout 文案分类） | 提示词/脚本模板、`BashTool`/`PowerShellTool` 结果说明、P1-8 工具方案 | 与 B11 联动 |
 | B13 | **P0-6 审批过期收口**（过期时结案挂起轮/调用 + 事件日志 sessionState 迁移，与 B2 原语共用）（**已实施 2026-12-15**） | `inboxApproval.ts`（`convergeSessionAfterApprovalExpiry`）、`approvalExpiryCloseout.ts`、`facadeWiring.ts`、`SessionSuspensionRegistry` / turn 登记、状态机审计 sink | 与 B2 同批实施 |
+| B14 | **P0-4 历史孤儿审批调用收割**（启动/加载/下一轮前扫描仅占位调用，对照 inbox `expired`/`replied` 状态收口，多挂起轮处置；幂等）（**已实施 2026-12-15**） | 复用 `approvalExpiryCloseout` 原语、事件日志扫描、`inboxManager` 只读查询、启动对账/会话加载钩子 | 依赖 B2/P0-4 绑定修复；优先回收本会话 3 条已批准未执行 + turn 4/16 |
 
 **规范关联（避免重复造轮子）**：
 
@@ -1219,13 +1319,18 @@
    不以 stdout 文案正则做状态判断；回归夹具覆盖“部分失败仍退出 0 的脚本”。
 9. **审批过期收口（P0-6）**：审批 TTL 过期后事件日志包含 `inboxApproval expired` + `sessionState` 迁移 +
    挂起轮/调用结案 + 对应最终 `tool/result`；`pendingSuspensions` 投影为空；后续用户输入不产生重叠 turn。
-10. **门禁**：`bun run typecheck`（app/client）、相关单测、契约/回放测试通过；不改动既有行为等价测试的既有断言。
+10. **历史孤儿审批调用收割（P0-4 / B14）**：本会话 4 条仅有 `awaiting_approval` 占位的调用（491/1386/3452/4326）
+    在启动/加载对账后均获得唯一最终 `tool/result`（3 条 `replied` 未续跑 → 未执行归因；1 条 `expired` → 过期归因）；
+    未闭合 turn 4/16 按规则收口；二次运行幂等零新增；pending 卡不被误收。
+11. **记忆摘要清洗与计数（P1-2 补遗 / P2-6）**：`rollupSummary` 写入 `memory.md` 前剥离 `<system-info>`/重复模板；
+    连续累计 + 上卷/降级追加后 `processedTokens`/`processedToolCalls` 单调不减。
+12. **门禁**：`bun run typecheck`（app/client）、相关单测、契约/回放测试通过；不改动既有行为等价测试的既有断言。
 
 ---
 
 ## 6. 诚实边界与待复核项
 
-1. **本方案基于只读取证与源码复核；P1-6 / P0-5 / P1-7 已实施并验证（见 §3 各节实施记录），其余批次（含 P0-6/P1-8/P2-5）尚未实施。**
+1. **本方案基于只读取证与源码复核；P1-6 / P0-5 / P1-7 / P0-6 / P0-4（B14）已实施并验证（见 §3 各节实施记录），其余批次（含 P1-8、P2-5、P2-6、`rollupSummary` 清洗）尚未实施。**
 2. `assistant/question` 0 条落盘的两个候选原因（`messageId: undefined` 被 `sanitizeEvent` 整条拒绝，
    或 `ctx.appendStreamEvent` 未注入）**尚未单独复现**，需在 B3 中通过最小单测确认后再改。
 3. Windows Low IL 下「工作区子树授权」的可行性/性能已由 P0-5 实施验证（按命令/脚本字面目标 + 既有文件+父目录授权，真机探针成功）；仍保留临时 WO ACE 直到下次启动清理的既有机制。
@@ -1239,4 +1344,5 @@
    需在 B2 实施前补一次源码走读。
 8. P1-8 的 `media_delete` 路径域/审批提示/预检已定位到具体代码位置；修复方向（是否新增工作区删除工具 vs 仅收窄媒体工具）需产品取舍后再实施。
 9. P1-7 已实施（`deriveBaseCommand` 引号感知首 token；回归用例通过，提交 `19275bc87`）；P2-4 的无关 HTTP 回执提示仍未改。
-10. P0-6（审批 TTL 过期收口）由增量四事件与 `inboxApproval.ts` 源码确证；尚未实施，建议与 B2 回合收口原语同批处理。
+10. P0-6（审批 TTL 过期收口）已实施并提交 **`e46bfd3a4`**（最终 `tool/result` + `session/suspension{expired}` + 非合成 `turn/end` + `sessionState` 审计）；**仅覆盖未来过期**。P0-4 / B14 历史孤儿收割已实施（`approvalOrphanReaper.ts` + 启动/会话加载触发；本会话 4 条占位与 turn 4/16 可由收割器按 `replied`→未执行、`expired`→过期归因收口；pending 保留），**尚未在本会话真实事件上执行**（待重启应用/触发加载时生效）。
+11. 全量复核（§1.10）已确认 3 条 `replied` 审批未执行（491/1386/3452）、`memory.md` 模板污染来自 `rollupSummary` 直拼；`processedTokens:0` 计数头根因待核对（P2-6）。事件流自 seq 4337 后无新增。

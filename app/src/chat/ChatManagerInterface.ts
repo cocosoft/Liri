@@ -39,6 +39,7 @@ import type {
   QuestionData,
 } from '@modules/runtime/api/CoreAPI.js';
 import { eventNotificationService } from './services/EventNotificationService.js';
+import type { OrphanApprovalReapSummary } from './manager/approvalOrphanReaper.js';
 
 export interface ChatManager {
   /**
@@ -114,6 +115,14 @@ export interface ChatManager {
     finalizedCalls: number;
     sessionStateTransitioned?: boolean;
   }>;
+
+  /**
+   * 2026-12-15（P0-4 / B14）：历史孤儿审批调用收割（仅占位无最终结果的调用 +
+   * 未闭合挂起轮收口）。不传 sessionId ⇒ 对全部会话执行（启动对账入口）。
+   */
+  reapOrphanApprovalCalls?(
+    sessionId?: string
+  ): Promise<OrphanApprovalReapSummary>;
 
   /** M1 事件溯源：获取会话当前 tailSeq（O(1) 缓存，事件 seq 分配用） */
   getStreamTailSeq(sessionId: string): Promise<number>;

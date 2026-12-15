@@ -60,6 +60,7 @@ import type {
   TAORLoop,
 } from '@modules/query';
 import { wireApprovalExpiryCloseout } from './approvalExpiryCloseout';
+import { wireApprovalOrphanReaper } from './approvalOrphanReaper';
 import type { UnifiedTokenTracker } from '@modules/tokenBudget';
 import type { HookChainManager } from '@modules/hooks';
 import { CompactServiceImpl } from '@modules/compaction';
@@ -709,6 +710,13 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     sessionAccess: host.sessionAccess,
     hookChainManager: host.hookChainManager,
     messageService: host.messageService,
+    // P0-4 / B14（2026-12-15）：会话加载 / 下一轮开始前收割历史孤儿审批调用
+    reapOrphanApprovalCalls: (sid) =>
+      (
+        host as unknown as {
+          reapOrphanApprovalCalls?: (sessionId?: string) => Promise<unknown>;
+        }
+      ).reapOrphanApprovalCalls?.(sid) ?? Promise.resolve(),
   });
 
   // 检查点/恢复门面：注入 checkpointService + 共享会话 Map + createSession 委托
@@ -959,4 +967,6 @@ export function wireChatFacades(host: FacadeWiringHost): void {
   // 2026-12-15（P0-6 / B13）：审批过期事件收口方法（实现见 manager/approvalExpiryCloseout）。
   // 放在装配末端：不新增 `ChatManager.ts` 行数（已贴 2000 行大小棘轮），运行期对象即宿主实例。
   wireApprovalExpiryCloseout(host);
+  // 2026-12-15（P0-4 / B14）：历史孤儿审批调用收割器（实现见 manager/approvalOrphanReaper）。
+  wireApprovalOrphanReaper(host);
 }

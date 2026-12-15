@@ -21,7 +21,6 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { EventLogQuery } from '@modules/session';
 import { classifyTurnTail } from '@modules/session';
@@ -33,10 +32,103 @@ const logger = getLogger('chat:manager');
 /** 审批过期的统一归因字面量（结构化字段，禁文案匹配 — CS02） */
 export const APPROVAL_EXPIRED_REASON = 'approval_expired' as const;
 
-const EXPIRY_TOOL_RESULT =
+/** `session/suspension` 的过期结案相位（供其他结案模块复用，避免散落状态字面量） */
+export const SUSPENSION_PHASE_EXPIRED = 'expired' as const;
+
+/** 审批过期未执行的最终工具结果文案（P0-6 与 P0-4 收割器共用） */
+export const APPROVAL_EXPIRED_TOOL_RESULT =
   '[FAILED:permission_denied]\n' +
   '⚠️ 工具执行失败: 审批已过期（未执行）。该审批卡已超过有效期，本次调用不会执行；' +
   '如需执行请重新发起。';
+
+/** 解析后的审批占位信息（`pendingApproval:true` 或 `status:'awaiting_approval'`） */
+export interface AwaitingApprovalInfo {
+  isPlaceholder: boolean;
+  /** 占位载荷内携带的审批卡 id（若有） */
+  inboxId?: string;
+}
+
+function tryParseJsonCandidate(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    // @ignore-catch — 工具结果可能带 `[OK]` 等前缀（历史写法），继续尝试截取 JSON 边界
+  }
+  const objectStart = raw.indexOf('{');
+  if (objectStart >= 0) {
+    const objectEnd = raw.lastIndexOf('}');
+    if (objectEnd > objectStart) {
+      try {
+        return JSON.parse(raw.slice(objectStart, objectEnd + 1));
+      } catch {
+        // @ignore-catch — 对象边界解析失败，继续尝试数组边界
+      }
+    }
+  }
+  const arrayStart = raw.indexOf('[');
+  if (arrayStart >= 0) {
+    const arrayEnd = raw.lastIndexOf(']');
+    if (arrayEnd > arrayStart) {
+      try {
+        return JSON.parse(raw.slice(arrayStart, arrayEnd + 1));
+      } catch {
+        // @ignore-catch — 解析失败按非 JSON 字符串处理（返回非占位）
+      }
+    }
+  }
+  return undefined;
+}
+
+function inspectApprovalPayload(
+  value: unknown,
+  depth = 0
+): AwaitingApprovalInfo {
+  if (depth > 4 || value == null) return { isPlaceholder: false };
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return { isPlaceholder: false };
+    const parsed = tryParseJsonCandidate(trimmed);
+    return parsed === undefined
+      ? { isPlaceholder: false }
+      : inspectApprovalPayload(parsed, depth + 1);
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const info = inspectApprovalPayload(item, depth + 1);
+      if (info.isPlaceholder) return info;
+    }
+    return { isPlaceholder: false };
+  }
+  if (typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    if (obj.type === 'tool_result' && ('value' in obj || 'content' in obj)) {
+      const nested = inspectApprovalPayload(
+        obj.value ?? obj.content,
+        depth + 1
+      );
+      if (nested.isPlaceholder) return nested;
+    }
+    if (obj.pendingApproval === true || obj.status === 'awaiting_approval') {
+      const inboxId =
+        typeof obj.inboxId === 'string' && obj.inboxId
+          ? obj.inboxId
+          : undefined;
+      return { isPlaceholder: true, ...(inboxId ? { inboxId } : {}) };
+    }
+  }
+  return { isPlaceholder: false };
+}
+
+/**
+ * 从 `tool/result` 载荷提取审批占位信息（兼容 JSON 字符串 / `[OK]` 前缀 / 嵌套 tool_result 块）。
+ *
+ * 单一实现：P0-6 过期收口与 P0-4 历史孤儿收割器共用同一判据（CS01）。
+ */
+export function extractAwaitingApprovalInfo(
+  payload: unknown
+): AwaitingApprovalInfo {
+  return inspectApprovalPayload(payload);
+}
 
 const EXPIRY_SCAN_INITIAL_WINDOW = 500;
 const EXPIRY_SCAN_MAX_WINDOW = 10_000;
@@ -162,14 +254,14 @@ export async function closeOutApprovalExpiredTurn(
       const toolCallId =
         typeof data.toolCallId === 'string' ? data.toolCallId : '';
       if (!toolCallId) continue;
-      if (isAwaitingApprovalPayload(data.result)) {
+      if (extractAwaitingApprovalInfo(data.result).isPlaceholder) {
         awaitingPlaceholderIds.add(toolCallId);
       } else {
         finalResultIds.add(toolCallId);
       }
     } else if (event.type === 'session/suspension') {
       if (
-        data.phase === 'expired' &&
+        data.phase === SUSPENSION_PHASE_EXPIRED &&
         Number(data.turn ?? suspendedTurn) === suspendedTurn
       ) {
         hasExpiredSuspension = true;
@@ -226,7 +318,7 @@ export async function closeOutApprovalExpiredTurn(
         callSeq: call.seq,
         toolCallId: call.id,
         ...(call.name ? { toolName: call.name } : {}),
-        result: EXPIRY_TOOL_RESULT,
+        result: APPROVAL_EXPIRED_TOOL_RESULT,
         isError: true,
         failureKind: 'permission_denied',
         ...(call.messageId ? { messageId: call.messageId } : {}),
@@ -249,7 +341,7 @@ export async function closeOutApprovalExpiredTurn(
       time: now(),
       sessionId: ports.sessionId,
       data: {
-        phase: 'expired',
+        phase: SUSPENSION_PHASE_EXPIRED,
         turn: suspendedTurn,
         reason: APPROVAL_EXPIRED_REASON,
         inboxId: ports.inboxId,

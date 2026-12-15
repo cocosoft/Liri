@@ -132,7 +132,13 @@ export function classifyTurnTail(
         typeof data?.turn === 'number' ? (data.turn as number) : 0;
       if (turn > 0 && markerTurn > 0 && markerTurn !== turn) continue;
       if (data?.phase === 'suspended') suspended = true;
-      else if (data?.phase === 'resumed') suspended = false;
+      else if (
+        data?.phase === 'resumed' ||
+        data?.phase === 'expired' ||
+        data?.phase === 'abandoned'
+      ) {
+        suspended = false;
+      }
     }
     return {
       open: true,

@@ -105,6 +105,8 @@ export interface SessionLifecycleDeps {
   sessionAccess: SessionAccessFacade;
   hookChainManager: HookChainManager;
   messageService: MessageService;
+  /** 2026-12-15（P0-4 / B14）：会话加载 / 下一轮前收割历史孤儿审批调用 */
+  reapOrphanApprovalCalls?: (sessionId: string) => Promise<unknown>;
 }
 
 /**
@@ -120,6 +122,9 @@ export class SessionLifecycleManager {
   private readonly sessionAccess: SessionAccessFacade;
   private readonly hookChainManager: HookChainManager;
   private readonly messageService: MessageService;
+  private readonly reapOrphanApprovalCalls?: (
+    sessionId: string
+  ) => Promise<unknown>;
 
   constructor(deps: SessionLifecycleDeps) {
     this.chatSessions = deps.chatSessions;
@@ -131,6 +136,23 @@ export class SessionLifecycleManager {
     this.sessionAccess = deps.sessionAccess;
     this.hookChainManager = deps.hookChainManager;
     this.messageService = deps.messageService;
+    this.reapOrphanApprovalCalls = deps.reapOrphanApprovalCalls;
+  }
+
+  /** 2026-12-15（P0-4 / B14）：会话加载 / 下一轮前触发孤儿收割；失败不阻断加载 */
+  private async _maybeReapOrphanApprovalCalls(
+    sessionId: string
+  ): Promise<void> {
+    if (!this.reapOrphanApprovalCalls) return;
+    try {
+      await this.reapOrphanApprovalCalls(sessionId);
+    } catch (err) {
+      // @ignore-catch — 收割失败不影响会话加载（下次回合 / 启动会重试）
+      logger.warn('会话加载：孤儿审批调用收割失败（不影响加载）', {
+        sessionId,
+        error: String(err),
+      });
+    }
   }
 
   /**
@@ -576,6 +598,7 @@ export class SessionLifecycleManager {
       // B1（2026-11-09）：请求体 autonomy 落到既有会话（缓存命中分支）
       await this._applyRequestAutonomy(cached, metadata);
       await this._clearStaleRecoveryMarkers(cached);
+      await this._maybeReapOrphanApprovalCalls(sessionId);
       return cached;
     }
 
@@ -662,6 +685,7 @@ export class SessionLifecycleManager {
         // B1（2026-11-09）：请求体 autonomy 落到既有会话（存储加载分支）
         await this._applyRequestAutonomy(chatSession, metadata);
         await this._clearStaleRecoveryMarkers(chatSession);
+        await this._maybeReapOrphanApprovalCalls(sessionId);
         return chatSession;
       }
     } catch (e) {

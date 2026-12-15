@@ -101,6 +101,8 @@ export const TOOL_NAME_CONSTANTS = {
   skill: 'skill',
   skill_view: 'skill_view',
   skills_list: 'skills_list',
+  // 2026-12-15（P0）：技能族 install 成员（skill(op="install") 的旧名 alias）
+  skill_install: 'skill_install',
   sleep: 'sleep',
   sleep_for: 'sleep_for',
   sleep_until: 'sleep_until',
@@ -157,6 +159,7 @@ export const LEGACY_ALIAS_TOOL_NAMES = [
   'sleep_until',
   'skill_view',
   'skills_list',
+  'skill_install',
   'cron_create',
   'cron_list',
   'cron_stop',

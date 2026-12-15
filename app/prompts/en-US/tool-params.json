@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 80,
-    "params": 425
+    "params": 430
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -320,9 +320,14 @@
     "sessions.until": "End timestamp filter for history",
     "sessions_yield.message": "Optional message passed to the receiving session",
     "sessions_yield.reason": "Reason for yielding control",
-    "skill.arguments": "Arguments passed to the skill",
-    "skill.name": "Name of the skill to run",
-    "skill.op": "Operation: run | view | list (default run)",
+    "skill.arguments": "op=run: arguments object passed to the skill (optional)",
+    "skill.content": "op=install: raw SKILL.md content (YAML frontmatter + body)",
+    "skill.name": "Skill name (op=run/view/install; for install defaults to frontmatter.name)",
+    "skill.op": "Operation: run | view | list | install (install/update user skill); default run",
+    "skill.overwrite": "op=install: overwrite an existing skill with the same name (default false)",
+    "skill.path": "op=install: local skill directory / .md file / .zip archive path",
+    "skill.source": "op=install: install source (auto-detects local path / URL / SKILL.md text); alternatively use path/url/content",
+    "skill.url": "op=install: http(s) URL returning SKILL.md text or a zip archive",
     "skill_run.args": "Arguments object passed to the entry script (JSON via LIRI_SKILL_ARGS)",
     "skill_run.name": "Skill pack name (skill.json name under skills-executable)",
     "skill_run.timeoutMs": "Timeout in milliseconds (default 120000, max 600000)",

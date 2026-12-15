@@ -63,7 +63,7 @@
     "send_message": "Send a message to another agent",
     "sessions": "Unified session management tool. List sessions, query status, view history, fork sessions, send messages, and delete sessions.",
     "sessions_yield": "While delegated sub-agents are running, yield the current turn back to the session so their results can be awaited; the turn then continues with those results. This is the only tool that yields a turn — the `sessions` tool manages sessions and cannot yield.",
-    "skill": "Execute a registered skill.",
+    "skill": "Unified skill entry (op dispatch): op=\"run\" executes a skill (optional arguments); op=\"view\" shows skill content (SKILL.md / prompt); op=\"list\" lists available skills; op=\"install\" installs or updates a user skill (content/path/url/overwrite) and hot-reloads it immediately. Omitting op keeps the legacy `skill{name,arguments}` run semantics.",
     "skill_run": "Run a registered executable skill pack (~/.pyapp/skills-executable/<name>/skill.json) inside the platform sandbox. Disabled by default (EXECUTABLE_SKILLS=false); every call still requires approval when enabled.",
     "sleep": "Pause execution for a specified duration. Use when you need to wait before continuing (e.g. waiting for a resource, rate limiting, or timing).",
     "task_list": "Unified long-task checklist entry (op dispatch): create a list, get lists/stats, or update a task status. Omitting op defaults to the read-only get; use task_output/task_stop for background tasks.",

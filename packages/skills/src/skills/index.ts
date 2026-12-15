@@ -102,6 +102,18 @@ export { SkillDB, getSkillDB } from './persistence/index.js';
 
 // 全局单例（惰性 Proxy：SkillRegistry / SkillInjectionService）
 export { skillRegistry, skillInjectionService } from './skillSingletons.js';
+// 内置/用户技能装配与热重载（技能安装、HTTP 导入写盘后共用同一条刷新链）
+export {
+  initBuiltinSkills,
+  reloadUserSkills,
+  type UserSkillsReloadStats,
+} from './BuiltinSkillBootstrap.js';
+// 用户技能安装（校验 → 写盘 → 热重载，供 skill(op=install) 调用）
+export {
+  installSkill,
+  type SkillInstallInput,
+  type SkillInstallResult,
+} from './SkillInstaller.js';
 // U-21（D-3-c 批次⑥，2026-10-17）：services/cli 子入口入桶（原仅叶子直连）
 export {
   skillUsageTracker,

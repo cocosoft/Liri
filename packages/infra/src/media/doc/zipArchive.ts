@@ -103,6 +103,11 @@ export class ZipArchive {
     return [...this.entries.keys()];
   }
 
+  /** 条目元数据快照（供上层在解压前做数量/体积门限，避免 zip 炸弹） */
+  list(): ZipEntry[] {
+    return [...this.entries.values()];
+  }
+
   /** 读取并解压条目；不存在 ⇒ 抛错（不返回空 Buffer，避免被当成"空文档"） */
   read(name: string): Buffer {
     const entry = this.entries.get(name);

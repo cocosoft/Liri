@@ -10,7 +10,9 @@ import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants/toolNameConstants
 import { SkillTool } from '../SkillTool/SkillTool';
 import { SkillViewTool } from '../SkillTool/SkillViewTool';
 import { SkillListTool } from '../SkillTool/SkillListTool';
+import { SkillInstallTool } from '../SkillTool/SkillInstallTool';
 import { SKILL_VIEW_OUTPUT_JSON_SCHEMA } from '../SkillTool/SkillViewTool';
+import { SKILL_INSTALL_OUTPUT_JSON_SCHEMA } from '../SkillTool/SkillInstallTool';
 import { FamilyTool } from '@openliri/tool-task';
 
 /**
@@ -77,24 +79,64 @@ export function createSkillFamilyTool(): FamilyTool {
     name: TOOL_NAME_CONSTANTS.skill,
     description:
       '技能统一入口（op 分派）：op="run" 执行指定技能（可传 arguments）；' +
-      'op="view" 查看技能内容（SKILL.md / prompt 原文）；op="list" 列出可用技能。' +
+      'op="view" 查看技能内容（SKILL.md / prompt 原文）；op="list" 列出可用技能；' +
+      'op="install" 安装/更新用户技能（content/path/url/overwrite，写入后热重载立即可用）。' +
       '省略 op 时按旧的 `skill{name,arguments}` 语义执行（run）。',
     discriminator: 'op',
     discriminatorDescription:
-      '操作：run（执行）| view（查看）| list（列出）；缺省 run',
-    searchTips: ['skill', 'skills', 'run skill', 'skill list'],
+      '操作：run（执行）| view（查看）| list（列出）| install（安装/更新用户技能）；缺省 run',
+    searchTips: [
+      'skill',
+      'skills',
+      'run skill',
+      'skill list',
+      'install skill',
+      'skill install',
+    ],
     defaultKey: 'run',
     params: [
       {
         name: 'name',
         type: 'string',
-        description: '技能名（op=run/view 需要）',
+        description:
+          '技能名（op=run/view/install 可选；install 缺省取 frontmatter.name）',
         required: false,
       },
       {
         name: 'arguments',
         type: 'object',
         description: 'op=run：传给技能的参数对象（可选）',
+        required: false,
+      },
+      {
+        name: 'source',
+        type: 'string',
+        description:
+          'op=install：安装来源（自动识别本地路径 / URL / SKILL.md 文本）；也可分别用 path/url/content',
+        required: false,
+      },
+      {
+        name: 'path',
+        type: 'string',
+        description: 'op=install：本地技能目录 / .md 文件 / .zip 压缩包路径',
+        required: false,
+      },
+      {
+        name: 'url',
+        type: 'string',
+        description: 'op=install：http(s) 链接（返回 SKILL.md 文本或 zip）',
+        required: false,
+      },
+      {
+        name: 'content',
+        type: 'string',
+        description: 'op=install：SKILL.md 原文（YAML frontmatter + 正文）',
+        required: false,
+      },
+      {
+        name: 'overwrite',
+        type: 'boolean',
+        description: 'op=install：同名技能已存在时是否覆盖更新（默认 false）',
         required: false,
       },
     ],
@@ -121,6 +163,14 @@ export function createSkillFamilyTool(): FamilyTool {
         readOnly: true,
         outputJsonSchema: SKILL_LIST_OUTPUT_JSON_SCHEMA,
         create: () => new SkillListTool(),
+      },
+      {
+        key: 'install',
+        legacyName: TOOL_NAME_CONSTANTS.skill_install,
+        required: [],
+        readOnly: false,
+        outputJsonSchema: SKILL_INSTALL_OUTPUT_JSON_SCHEMA,
+        create: () => new SkillInstallTool(),
       },
     ],
   });

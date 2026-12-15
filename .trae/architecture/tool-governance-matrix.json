@@ -22,6 +22,7 @@
     "list_vfs",
     "music_generate",
     "read_vfs",
+    "skill_install",
     "skill_view",
     "skills_list",
     "sleep_for",

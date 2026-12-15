@@ -78,6 +78,9 @@ export class SkillTool implements Tool {
   /** Skill注册表 */
   private skills: Map<string, SkillDefinition> = new Map();
 
+  /** 上次从 registry 同步的技能名（用于感知删除/卸载） */
+  private syncedSkillNames = new Set<string>();
+
   /** 活跃执行映射 */
   private activeExecutions: Map<
     string,
@@ -126,16 +129,17 @@ export class SkillTool implements Tool {
   /**
    * 2026-08-06：从真实 SkillRegistry（skillSingletons 单例）同步技能，
    * 使 LLM 可通过 Skill 工具调用注册表内技能（含 skillify/update-config 等 bundled 技能）。
-   * 幂等：每次执行时同步，仅注册缺失技能（用户新建技能写盘后重载 registry 即可感知）。
-   * prompt 型技能绑定 promptProvider，执行时取 impl.getPromptForCommand 真实内容。
+   * 2026-12-15（P0）：从「仅补缺失」改为「全量对齐」——同名技能更新（安装/热重载）
+   * 会覆盖缓存中的旧 prompt，磁盘删除后也会从缓存移除，避免执行到过期技能内容。
    */
   private async ensureSyncedFromRegistry(): Promise<void> {
     try {
       const { skillRegistry } = await import('@modules/skills');
+      const nextNames = new Set<string>();
       for (const skill of skillRegistry.getAll({ includeDisabled: true })) {
-        if (this.skills.has(skill.name)) continue;
-        const enabled = !(skill.isEnabled && skill.isEnabled() === false);
         if (skill.impl.kind !== 'prompt') continue;
+        nextNames.add(skill.name);
+        const enabled = !(skill.isEnabled && skill.isEnabled() === false);
         const impl = skill.impl;
         this.registerSkill({
           name: skill.name,
@@ -155,6 +159,16 @@ export class SkillTool implements Tool {
           },
         });
       }
+      for (const name of this.syncedSkillNames) {
+        if (nextNames.has(name)) continue;
+        const builtin = BUILTIN_SKILLS[name as keyof typeof BUILTIN_SKILLS];
+        if (builtin && builtin.type === 'prompt') {
+          this.registerSkill({ ...builtin, deferred: false });
+        } else {
+          this.skills.delete(name);
+        }
+      }
+      this.syncedSkillNames = nextNames;
     } catch {
       // @ignore-catch: 注册表不可用时仅保留硬编码内置技能
     }

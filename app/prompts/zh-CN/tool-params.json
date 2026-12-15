@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 80,
-    "params": 425
+    "params": 430
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -327,8 +327,13 @@
     "sessions_yield.message": "传递给接收会话的可选消息",
     "sessions_yield.reason": "交还控制权的原因",
     "skill.arguments": "op=run：传给技能的参数对象（可选）",
-    "skill.name": "技能名（op=run/view 需要）",
-    "skill.op": "操作：run（执行）| view（查看）| list（列出）；缺省 run",
+    "skill.content": "op=install：SKILL.md 原文（YAML frontmatter + 正文）",
+    "skill.name": "技能名（op=run/view/install 可选；install 缺省取 frontmatter.name）",
+    "skill.op": "操作：run（执行）| view（查看）| list（列出）| install（安装/更新用户技能）；缺省 run",
+    "skill.overwrite": "op=install：同名技能已存在时是否覆盖更新（默认 false）",
+    "skill.path": "op=install：本地技能目录 / .md 文件 / .zip 压缩包路径",
+    "skill.source": "op=install：安装来源（自动识别本地路径 / URL / SKILL.md 文本）；也可分别用 path/url/content",
+    "skill.url": "op=install：http(s) 链接（返回 SKILL.md 文本或 zip）",
     "skill_run.args": "传给入口脚本的参数对象（以 LIRI_SKILL_ARGS 环境变量提供 JSON）",
     "skill_run.name": "技能包名称（对应 skills-executable 下的 skill.json name）",
     "skill_run.timeoutMs": "超时时间（毫秒，默认 120000，最大 600000）",

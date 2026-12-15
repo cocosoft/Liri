@@ -128,6 +128,37 @@ export function projectSessionTs(session: { updatedAt?: string }): number {
   return session.updatedAt ? Date.parse(session.updatedAt) || 0 : 0;
 }
 
+/**
+ * 项目深链 `/projects/:projectId` 的路由裁决（2026-12-16 深链缺陷回归锁）。
+ *
+ * 背景：全新会话（空 localStorage）直接打开深链时，旧 workspace 列表会先把
+ * 与项目 id 无关的条目补进 worktrees；若此时就看 `Object.keys(worktrees).length`
+ * 回退，会在后端项目目录加载完成前把用户踢回首页。
+ *
+ * 返回：
+ * - `clear`：无路由参数 ⇒ 清空选中（项目首页）；
+ * - `select`：本地已有该项目 ⇒ 选中；
+ * - `wait`：后端目录仍在加载，或目录已含该项目（待 `createWorkspace` 补全）⇒ 保持等待；
+ * - `fallback`：目录已就绪且本地/后端均查无此项目 ⇒ 回退首页。
+ */
+export type ProjectRouteDecision = "clear" | "select" | "wait" | "fallback";
+
+export function decideProjectRoute(input: {
+  routeProjectId?: string | null;
+  hasLocalProject: boolean;
+  catalogLoading: boolean;
+  inBackendCatalog: boolean;
+  hasAnyLocalProject: boolean;
+}): ProjectRouteDecision {
+  if (!input.routeProjectId) return "clear";
+  if (input.hasLocalProject) return "select";
+  if (input.catalogLoading) return "wait";
+  if (input.inBackendCatalog) return "wait";
+  if (input.hasAnyLocalProject) return "fallback";
+  // 本地尚空且目录未命中：后端可能尚未拉完，保持等待（原行为）
+  return "wait";
+}
+
 /** 按最近会话时间排序；同分用 id 兜底，保证刷新前后顺序稳定 */
 export function sortProjectsByRecentSession(
   projects: readonly Workspace[],

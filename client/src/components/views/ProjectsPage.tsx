@@ -37,6 +37,7 @@ import { ProjectHeader } from "@/components/projects/ProjectHeader";
 import { ProjectsHome } from "@/components/projects/ProjectsHome";
 import { ProjectRightPanel } from "@/components/projects/ProjectRightPanel";
 import { sanitizeProjectDisplayName } from "@/utils/projectDisplay";
+import { decideProjectRoute } from "@/utils/projectMerge";
 
 /** 右栏展开状态（记住用户上次选择） */
 const RIGHT_PANEL_STORAGE_KEY = "liri.projects.rightPanelOpen";
@@ -46,7 +47,7 @@ const RIGHT_PANEL_STORAGE_KEY = "liri.projects.rightPanelOpen";
 export default function ProjectsPage() {
   const { t } = useTranslation();
   // 模态框 & 选中状态
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   // N-62（2026-09-20）：支持 `/projects/:projectId` 深链 —— 路由参数优先级最高
   const { projectId: routeProjectId } = useParams<{ projectId?: string }>();
@@ -162,13 +163,13 @@ export default function ProjectsPage() {
     return () => leaveModule();
   }, [enterModule, leaveModule]);
 
-  // 兼容旧入口：`/projects?open=<id>` ⇒ 规范化为 `/projects/<id>`（并清掉查询参数）。
+  // 兼容旧入口：`/projects?open=<id>` ⇒ 规范化为 `/projects/<id>`（新路径不带查询参数）。
+  // 2026-12-16 修复：原先在 navigate 之后又 setSearchParams（按旧 pathname 重写 URL），
+  // 会把刚跳转的 `/projects/<id>` 覆盖回 `/projects`。直接整页 navigate 即可清掉 query。
   useEffect(() => {
     if (!openParam || !worktrees[openParam]) return;
     navigate(`/projects/${openParam}`, { replace: true });
-    searchParams.delete("open");
-    setSearchParams(searchParams, { replace: true });
-  }, [openParam, worktrees, navigate, searchParams, setSearchParams]);
+  }, [openParam, worktrees, navigate]);
 
   /**
    * 路由 → 选中项目（URL 是唯一导航来源）。
@@ -178,21 +179,36 @@ export default function ProjectsPage() {
    * - 项目 id 不存在（已删除/拼错）⇒ 回退首页（`replace` 不留历史）。
    */
   useEffect(() => {
-    if (!routeProjectId) {
+    const decision = decideProjectRoute({
+      routeProjectId,
+      hasLocalProject: Boolean(routeProjectId && worktrees[routeProjectId]),
+      catalogLoading: projectsLoading,
+      inBackendCatalog: Boolean(
+        routeProjectId && backendProjects.some((p) => p.id === routeProjectId),
+      ),
+      hasAnyLocalProject: Object.keys(worktrees).length > 0,
+    });
+    if (decision === "clear") {
       if (selectedProjectId !== null) setSelectedProjectId(null);
       return;
     }
-    if (worktrees[routeProjectId]) {
-      if (routeProjectId !== selectedProjectId) {
+    if (decision === "select") {
+      if (routeProjectId && routeProjectId !== selectedProjectId) {
         setSelectedProjectId(routeProjectId);
       }
       return;
     }
-    // worktrees 尚未加载完成时不判定"不存在"，避免误回退
-    if (Object.keys(worktrees).length > 0) {
+    if (decision === "fallback") {
       navigate("/projects", { replace: true });
     }
-  }, [routeProjectId, worktrees, selectedProjectId, navigate]);
+  }, [
+    routeProjectId,
+    worktrees,
+    selectedProjectId,
+    navigate,
+    projectsLoading,
+    backendProjects,
+  ]);
 
   /** P0：窄视口默认收起右栏，宽屏恢复展开（与三栏固定宽溢出问题配套） */
   useEffect(() => {

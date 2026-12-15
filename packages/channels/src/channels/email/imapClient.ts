@@ -3,7 +3,8 @@
  *
  * ADR-005：选型 = 内置 `node:net` / `node:tls`（与 EmailChannel 自研 SMTP 一致；仓库无 imapflow/nodemailer）。
  * 能力边界（如实）：
- *   - 支持明文、TLS 直连与显式 STARTTLS 升级（`starttls: true`）；不支持 IDLE/推送、OAuth；
+ *   - 支持明文、TLS 直连、显式 STARTTLS 升级（`starttls: true`）与 IMAP OAuth2（XOAUTH2）；
+ *   - 不支持 IDLE/推送；
  *   - 仅拉取 INBOX 全量（或 limit 最后 N 封）并解析头部/线程字段 + 正文原文；
  *   - 发送侧仍由 EmailChannel SMTP 负责；本模块只提供收件读取与入站去重/线程关联工具。
  */
@@ -11,12 +12,19 @@ import { Socket, connect as tcpConnect } from 'node:net';
 import { connect as tlsConnect, TLSSocket } from 'node:tls';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 
+export type ImapAuthMethod = 'login' | 'oauth2';
+
 export interface ImapConfig {
   host: string;
   port: number;
   secure: boolean;
   user: string;
-  pass: string;
+  /** LOGIN 密码（`authMethod='oauth2'` 时可留空） */
+  pass?: string;
+  /** 认证方式（默认 login；oauth2 ⇒ AUTH XOAUTH2 + accessToken） */
+  authMethod?: ImapAuthMethod;
+  /** OAuth2 访问令牌（`authMethod='oauth2'` 时必填） */
+  accessToken?: string;
   mailbox?: string;
   timeoutMs?: number;
   limit?: number;
@@ -184,10 +192,12 @@ interface TaggedResponse {
 async function readUntilTagged(
   socket: Socket | TLSSocket,
   tag: string,
-  timeoutMs: number
+  timeoutMs: number,
+  onContinuation?: () => void
 ): Promise<TaggedResponse> {
   return new Promise((resolve, reject) => {
     let buffer = '';
+    let continued = false;
     const timer = setTimeout(() => {
       cleanup();
       reject(
@@ -209,6 +219,16 @@ async function readUntilTagged(
           ok: match[1] === 'OK',
           text: buffer,
         });
+        return;
+      }
+      // SASL 失败挑战（`+ <base64>`）：客户端回空行后服务端才给最终 tagged NO
+      if (
+        onContinuation &&
+        !continued &&
+        /(?:^|\r?\n)\+[^\r\n]*(?:\r?\n|$)/.test(buffer)
+      ) {
+        continued = true;
+        onContinuation();
       }
     };
     const onError = (error: Error) => {
@@ -272,6 +292,15 @@ export async function fetchImapInbox(
   if (!config.host || !config.user) {
     throw new AppError(
       'IMAP 配置缺少 host/user',
+      ErrorCategory.CONFIGURATION,
+      ErrorSeverity.HIGH,
+      'IMAP_CONFIG_INVALID'
+    );
+  }
+  const useOAuth2 = config.authMethod === 'oauth2';
+  if (useOAuth2 && !config.accessToken) {
+    throw new AppError(
+      'IMAP OAuth2 配置缺少 accessToken',
       ErrorCategory.CONFIGURATION,
       ErrorSeverity.HIGH,
       'IMAP_CONFIG_INVALID'
@@ -359,14 +388,25 @@ export async function fetchImapInbox(
       );
     }
 
-    const loginTag = nextTag();
-    send(
-      `${loginTag} LOGIN ${quoteImapString(config.user)} ${quoteImapString(config.pass)}`
-    );
-    const login = await readUntilTagged(socket, loginTag, timeoutMs);
+    const authTag = nextTag();
+    if (useOAuth2) {
+      const sasl = Buffer.from(
+        `user=${config.user}\x01auth=Bearer ${config.accessToken}\x01\x01`,
+        'utf8'
+      ).toString('base64');
+      send(`${authTag} AUTH XOAUTH2 ${sasl}`);
+    } else {
+      send(
+        `${authTag} LOGIN ${quoteImapString(config.user)} ${quoteImapString(config.pass ?? '')}`
+      );
+    }
+    const login = await readUntilTagged(socket, authTag, timeoutMs, () => {
+      // SASL 失败挑战：回空行让服务端结束认证并返回 tagged NO
+      send('');
+    });
     if (!login.ok) {
       throw new AppError(
-        'IMAP 登录失败',
+        useOAuth2 ? 'IMAP XOAUTH2 认证失败' : 'IMAP 登录失败',
         ErrorCategory.PERMISSION,
         ErrorSeverity.HIGH,
         'IMAP_LOGIN_FAILED'

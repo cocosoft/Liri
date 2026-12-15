@@ -719,6 +719,8 @@ class EmailChannelPlugin extends BaseChannelPlugin {
       secure: boolean;
       user: string;
       pass: string;
+      authMethod?: 'login' | 'oauth2';
+      accessToken?: string;
       mailbox?: string;
       limit?: number;
       starttls?: boolean;
@@ -783,11 +785,19 @@ class EmailChannelPlugin extends BaseChannelPlugin {
           config['imapHost'] ?? config['host'] ?? ''
         ).trim();
         const imapPort = Number(config['imapPort'] ?? (imapSecure ? 993 : 143));
+        const imapAuthMethod =
+          config['imapAuthMethod'] === 'oauth2' || config['imapOAuth'] === true
+            ? ('oauth2' as const)
+            : ('login' as const);
         const imapConfig = {
           host: imapHost,
           port: Number.isFinite(imapPort) ? imapPort : imapSecure ? 993 : 143,
           secure: imapSecure,
           starttls: !imapSecure && config['imapStartTls'] === true,
+          authMethod: imapAuthMethod,
+          accessToken: String(
+            config['imapAccessToken'] ?? config['accessToken'] ?? ''
+          ),
           user: String(config['imapUser'] ?? config['user'] ?? '').trim(),
           pass: String(config['imapPass'] ?? config['pass'] ?? ''),
           mailbox: String(config['imapMailbox'] ?? 'INBOX'),

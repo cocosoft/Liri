@@ -1,6 +1,6 @@
 # A6-4 PluginHost 内置模块适配器与 bundled 条目收敛 — 分批评审方案
 
-> **状态**：✅ **A6-4-0 盘点与评审方案完成（2026-12-15）**；✅ **A6-4-1 适配器契约 + 70 模块投影已实施（2026-12-15，未切调度权）**；✅ **A6-4-2 bundled 8 条目分类与元数据收敛已实施（2026-12-15，未删除旧包装类）**；A6-4-3 ~ A6-4-5 待推进。
+> **状态**：✅ **A6-4-0 盘点与评审方案完成（2026-12-15）**；✅ **A6-4-1 适配器契约 + 70 模块投影已实施（2026-12-15，未切调度权）**；✅ **A6-4-2 bundled 8 条目分类与元数据收敛已实施（2026-12-15，未删除旧包装类）**；✅ **A6-4-3 影子登记与观察已实施（2026-12-15，默认关闭、零副作用）**；A6-4-4 ~ A6-4-5 待推进。
 > **前置**：ADR-001（方案 1：模块成为第一方插件的内部呈现，`a0-base-hardening-audit-20261214.md` §5）；A4-0–A4-4 已完成（统一生命周期描述符 + 定义层调度声明）；A6-1（能力声明 + media 试点）与 A6-2（auto-reply 包化 + 已包化三域收尾）已完成。
 > **上游方案**：`base-hardening-and-pluginization-20261214.md` §3 A6；`a6-1-module-migration-20261215.md` §4.4（A6-4 作为 ADR-001 终态）。
 > **门禁约束**：CD01–CD07（删除走六步核查、关键模块不以静态零引用为删除依据）、CS01（单一事实源）、CS05（根因优先）；每阶段独立提交、保留回滚路径；不改 `security`/`permission`/`sandbox` 与会话核心。
@@ -115,11 +115,18 @@
 - 测试锁定：8 条目无重复、模块承载条目 ⊆ `MODULE_DEFINITIONS`、插件独立条目 ∩ `MODULE_DEFINITIONS` 为空、映射总数 8；
 - 不删除 `bundled/*.ts` 类与 `BundledPluginManager` 文件（CD05 观察后再评估）。
 
-### 4.4 A6-4-3 影子注册 / 观察期（后续，独立提交）
+### 4.4 A6-4-3 影子注册 / 观察期（✅ 已实施，独立提交，2026-12-15）
 
-- 在 `PluginHost` 侧以只读/影子方式登记内置模块描述符（不执行 `onReady`、不影响现有调度），核对 70 模块元数据/依赖/服务声明与实际 `ModuleRegistry` 一致；
-- 观察项：启动时间/启动面、模块状态统计、`modules.disabled` 启停行为、golden 读数；
-- shadow 模式需有显式开关/无副作用证明，不进入生产默认行为，除非评审拍板。
+- **PluginHost 侧影子存储**：`packages/plugins/src/plugins/host/PluginHost.ts` 新增 `_builtinModuleShadows` + `registerBuiltinModuleShadows / getBuiltinModuleShadow(s) / getBuiltinModuleShadowCount / clearBuiltinModuleShadows`；只保存描述符克隆副本，**不**进入 `PluginRegistry`、**不**调用 `ensureInitialized()`、**不**执行 `onLoad/onReady/onDestroy/onDispose`、**不**注册工具/服务/事件；`destroy()` 同步清空。
+- **显式开关**：`app/src/entrypoints/builtinModuleShadowFlag.ts` 解析 `BUILTIN_MODULE_SHADOW`，仅 `observe` / `true` 开启，默认 `off`；`init.ts` 在插件系统初始化后按开关决定是否动态 import 观察模块（关闭时零额外加载、仅一次 env 读取）。
+- **对拍观察**：`app/src/entrypoints/builtinModuleShadowObservation.ts` 的 `observeBuiltinModuleShadow()` 登记 70 模块影子描述符，并与真实 `ModuleRegistry.getLifecycleDescriptors()` + `moduleInitializer.getDisabledModuleIds()` 对拍；报告字段含 `shadowCount / registryCount / disabledModuleIds / missingInRegistry / unexpectedRegisteredDisabled / extraInRegistry / mismatches / consistent`；`runBuiltinModuleShadowAtStartup()` 失败只告警、不阻断启动。
+- **观察读数（2026-12-15 本地）**：
+  - 70 模块影子 vs `ModuleRegistry` 描述符：`consistent=true`（70/70，元数据/依赖/可选依赖/服务声明/钩子位逐项一致）；
+  - `modules.disabled: ['docs']` 模拟：`disabledModuleIds=['docs']`、`missingInRegistry=[]`、`consistent=true`；未标记禁用或误注册时可正确报告差异；
+  - 默认关闭：`runBuiltinModuleShadowAtStartup()` 返回 `null`、`getBuiltinModuleShadowCount() === 0`、宿主 `_registry`/`_kernelRegistry` 保持 `null`（零副作用）；
+  - 启动面：`lint:startup-graph` 未增长（实测 116 文件 / 基线 129）；`contract:golden` 六读数未退化；
+  - 诚实边界：本轮对拍不比较 `schedule`（PluginHost SDK 插件适配器暂未携带调度参数；调度权仍归 `ModuleInitializer`，A6-4-4 再处理）。
+- **测试**：`app/tests/plugins/builtinModuleShadow.test.ts`（7 例：开关解析、无副作用影子登记、70 模块对拍、disabled 回归、字段漂移/额外条目、默认关、显式 observe）全绿。
 
 ### 4.5 A6-4-4 按风险分批切换调度权（后续，独立提交/批）
 
@@ -160,3 +167,4 @@
 | 2026-12-15 | 初稿：A6-4 分批评审方案（现状与 8 条目映射证据、D1–D5 决策点、A6-4-0 ~ A6-4-5 阶段、验收与回滚） |
 | 2026-12-15 | 实施 A6-4-1：新增 `packages/plugins/src/plugins/core/BuiltinModulePluginAdapter.ts`（`BuiltinModuleDescriptor` + `toBuiltinModulePlugin`，`onReady→activate` / `onDispose→context.onDispose` / `onDestroy→destroy`，`onLoad` 不接线、兼容 `initialize/destroy` 不投影）与包出口；新增 `app/src/modules/builtinModulePlugins.ts`（从 `MODULE_DEFINITIONS` 经 `fromModuleDefinition()` 投影 70 模块，未接入启动路径）；新增 `app/tests/plugins/builtinModuleAdapter.test.ts`（6 例：纯映射/缺省值/PluginHost 生命周期顺序/70 模块投影/钩子边界/未知 id fail-fast），`bun test`、`typecheck`、`lint:package-independence` 通过 |
 | 2026-12-15 | 实施 A6-4-2：新增 `app/src/plugins/bundled/bundledPluginCatalog.ts`（`MODULE_BACKED_BUNDLED_PLUGINS` 3 条：buddy/monitoring/media 元数据从 `MODULE_DEFINITIONS` 派生；`PLUGIN_ONLY_BUNDLED_PLUGINS` 5 条：canvas/help/settings/status/welcome 静态清单；`createBundledPluginCatalog()`）；`BundledPluginManager.scan()` 改消费分类目录并给 `BundledPlugin` 增加 `moduleBacked` 标记（目录扫描条目为 false）；新增 `app/tests/plugins/bundledPluginCatalog.test.ts`（3 例：分类/单一真源派生与 media 1.1.0/scan 启停统计口径）；未删除 `bundled/*Plugin.ts` 包装类与静态映射绑定 |
+| 2026-12-15 | 实施 A6-4-3：`PluginHost` 增影子登记方法（只存克隆副本、不进 PluginRegistry/不执行钩子/不初始化内核服务）；`BuiltinModulePluginAdapter` 增 `cloneBuiltinModuleDescriptor`；`builtinModulePlugins` 增 `createBuiltinModuleDescriptors` 并经模块桶导出；新增 `app/src/entrypoints/builtinModuleShadowFlag.ts`（`BUILTIN_MODULE_SHADOW` 默认 off）与 `builtinModuleShadowObservation.ts`（70 模块与真实 ModuleRegistry + disabled 对拍，报告/日志，默认关零副作用），`init.ts` 仅在显式 observe 时动态加载；新增 `app/tests/plugins/builtinModuleShadow.test.ts`（7 例）；`typecheck` / `lint:arch` / `lint:package-independence` / `lint:architecture-boundaries` / `lint:startup-graph` / `lint:state-ratchet` / `lint:doc-code` / `contract:golden` 通过 |

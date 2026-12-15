@@ -31,6 +31,35 @@ export interface BuiltinModuleDescriptor {
 }
 
 /**
+ * 克隆内置模块描述符（数组浅拷贝，避免影子登记与调用方共享引用）
+ */
+export function cloneBuiltinModuleDescriptor(
+  descriptor: BuiltinModuleDescriptor
+): BuiltinModuleDescriptor {
+  const clone: BuiltinModuleDescriptor = {
+    id: descriptor.id,
+    displayName: descriptor.displayName,
+    version: descriptor.version,
+    dependencies: [...descriptor.dependencies],
+    optionalDependencies: [...descriptor.optionalDependencies],
+  };
+  if (descriptor.description !== undefined) {
+    clone.description = descriptor.description;
+  }
+  if (descriptor.category !== undefined) clone.category = descriptor.category;
+  if (descriptor.inject) clone.inject = [...descriptor.inject];
+  if (descriptor.injectOptional) {
+    clone.injectOptional = [...descriptor.injectOptional];
+  }
+  if (descriptor.provides) clone.provides = [...descriptor.provides];
+  if (descriptor.onLoad) clone.onLoad = descriptor.onLoad;
+  if (descriptor.onReady) clone.onReady = descriptor.onReady;
+  if (descriptor.onDestroy) clone.onDestroy = descriptor.onDestroy;
+  if (descriptor.onDispose) clone.onDispose = descriptor.onDispose;
+  return clone;
+}
+
+/**
  * 将内置模块描述符适配为 SDK 插件
  *
  * 仅透传声明式依赖/服务与 A4 约定的生命周期钩子；`onLoad` 保留在描述符上但不接线。

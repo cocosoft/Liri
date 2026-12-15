@@ -48,6 +48,10 @@ export {
   getAllModuleDefinitions,
 } from './ModuleDefinitions';
 
+// 导出内置模块描述符投影（A6-4；供 PluginHost 影子登记/观察消费）
+export { createBuiltinModuleDescriptors } from './builtinModulePlugins';
+export type { UnifiedLifecycleDescriptor } from './lifecycleDescriptor';
+
 // 导出模块初始化器
 export {
   moduleInitializer,

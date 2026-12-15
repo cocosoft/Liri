@@ -81,5 +81,8 @@ export type {
 } from './utils/pluginConfigValues.js';
 export { PluginManager } from './managers/PluginManager';
 
-export { toBuiltinModulePlugin } from './core/BuiltinModulePluginAdapter';
+export {
+  cloneBuiltinModuleDescriptor,
+  toBuiltinModulePlugin,
+} from './core/BuiltinModulePluginAdapter';
 export type { BuiltinModuleDescriptor } from './core/BuiltinModulePluginAdapter';

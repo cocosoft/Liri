@@ -62,6 +62,10 @@ import type { PluginInfo, SkillInfo } from '../types/PluginDisplay.js';
 import type { Plugin, SkillContext } from '@modules/plugin-sdk';
 import { SdkPluginAdapter } from '../core/SdkPluginAdapter';
 import {
+  cloneBuiltinModuleDescriptor,
+  type BuiltinModuleDescriptor,
+} from '../core/BuiltinModulePluginAdapter';
+import {
   mapPluginStateToStatus,
   PLUGIN_PENDING_STATE,
 } from '../core/PluginStateMapper';
@@ -127,6 +131,8 @@ export class PluginHost {
 
   /** SDK 程序化注册的插件（非文件扫描加载） */
   private _sdkPlugins = new Map<string, Plugin>();
+  /** A6-4-3：影子登记的内置模块描述符（只读副本；不进入 PluginRegistry / 不执行生命周期） */
+  private _builtinModuleShadows = new Map<string, BuiltinModuleDescriptor>();
   /** SDK 程序化注册的插件上下文（含注入的 services，生命周期使用） */
   private _sdkContexts = new Map<
     string,
@@ -807,6 +813,66 @@ export class PluginHost {
     return results;
   }
 
+  // ==================== A6-4-3 内置模块影子登记（只读观察面） ====================
+
+  /**
+   * 影子登记内置模块描述符：仅保存克隆副本供观察对拍，
+   * **不**进入 `PluginRegistry`、**不**执行 `onReady/onDestroy/onDispose`、
+   * **不**注册工具/服务/事件，也不触发 `ensureInitialized()`。
+   */
+  registerBuiltinModuleShadows(
+    descriptors: readonly BuiltinModuleDescriptor[]
+  ): void {
+    const seen = new Set<string>();
+    for (const descriptor of descriptors) {
+      if (
+        seen.has(descriptor.id) ||
+        this._builtinModuleShadows.has(descriptor.id)
+      ) {
+        throw new AppError(
+          `Builtin module shadow already registered: ${descriptor.id}`,
+          ErrorCategory.VALIDATION,
+          ErrorSeverity.HIGH,
+          'BUILTIN_MODULE_SHADOW_DUPLICATE_ID',
+          { moduleId: descriptor.id }
+        );
+      }
+      seen.add(descriptor.id);
+    }
+
+    for (const descriptor of descriptors) {
+      this._builtinModuleShadows.set(
+        descriptor.id,
+        cloneBuiltinModuleDescriptor(descriptor)
+      );
+    }
+  }
+
+  /** 获取全部影子登记描述符（克隆副本） */
+  getBuiltinModuleShadows(): BuiltinModuleDescriptor[] {
+    return Array.from(this._builtinModuleShadows.values(), (descriptor) =>
+      cloneBuiltinModuleDescriptor(descriptor)
+    );
+  }
+
+  /** 获取指定模块的影子描述符（克隆副本） */
+  getBuiltinModuleShadow(
+    moduleId: string
+  ): BuiltinModuleDescriptor | undefined {
+    const descriptor = this._builtinModuleShadows.get(moduleId);
+    return descriptor ? cloneBuiltinModuleDescriptor(descriptor) : undefined;
+  }
+
+  /** 影子登记数量 */
+  getBuiltinModuleShadowCount(): number {
+    return this._builtinModuleShadows.size;
+  }
+
+  /** 清空影子登记（不影响正式插件/模块） */
+  clearBuiltinModuleShadows(): void {
+    this._builtinModuleShadows.clear();
+  }
+
   // ==================== SDK 程序化注册 ====================
 
   /**
@@ -1383,6 +1449,7 @@ export class PluginHost {
       this._suspendingSdkPlugins.clear();
       this._sdkSkills.clear();
       this._sdkAdapter = null;
+      this._builtinModuleShadows.clear();
       // PY-3：销毁全部 Python 插件子进程（shutdown RPC + 注销工具 + 进程回收）
       for (const adapter of this._pythonPlugins.values()) {
         try {

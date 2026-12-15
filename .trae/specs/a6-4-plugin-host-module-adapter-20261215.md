@@ -1,6 +1,6 @@
 # A6-4 PluginHost 内置模块适配器与 bundled 条目收敛 — 分批评审方案
 
-> **状态**：✅ **A6-4-0 盘点与评审方案完成（2026-12-15）**；✅ **A6-4-1 适配器契约 + 70 模块投影已实施（2026-12-15，未切调度权）**；✅ **A6-4-2 bundled 8 条目分类与元数据收敛已实施（2026-12-15，未删除旧包装类）**；✅ **A6-4-3 影子登记与观察已实施（2026-12-15，默认关闭、零副作用）**；✅ **A6-4-4 前置失败隔离语义已确认：保持现网隔离（onReady/onDestroy 失败均不阻断，2026-12-15）**；✅ **A6-4-4 batch1 首次切换已实施（2026-12-15，生命周期执行权移交 PluginHost，调度顺序/状态/启停仍由 ModuleInitializer 承担）**；✅ **A6-4-5 旧入口清理已实施（2026-12-15：bundled 8 条目与包装类已摘除/删除，台账与文档同步；`bundled` 端口保留空实现）**；A6-4-4 后续批次待推进。
+> **状态**：✅ **A6-4-0 盘点与评审方案完成（2026-12-15）**；✅ **A6-4-1 适配器契约 + 70 模块投影已实施（2026-12-15，未切调度权）**；✅ **A6-4-2 bundled 8 条目分类与元数据收敛已实施（2026-12-15，未删除旧包装类）**；✅ **A6-4-3 影子登记与观察已实施（2026-12-15，默认关闭、零副作用）**；✅ **A6-4-4 前置失败隔离语义已确认：保持现网隔离（onReady/onDestroy 失败均不阻断，2026-12-15）**；✅ **A6-4-4 batch1/batch2 已实施（2026-12-15：12 个低风险模块生命周期执行权移交 PluginHost，调度顺序/状态/启停仍由 ModuleInitializer 承担）**；✅ **A6-4-5 旧入口清理已实施（2026-12-15：bundled 8 条目与包装类已摘除/删除，台账与文档同步；`bundled` 端口保留空实现）**；A6-4-4 后续批次待推进。
 > **前置**：ADR-001（方案 1：模块成为第一方插件的内部呈现，`a0-base-hardening-audit-20261214.md` §5）；A4-0–A4-4 已完成（统一生命周期描述符 + 定义层调度声明）；A6-1（能力声明 + media 试点）与 A6-2（auto-reply 包化 + 已包化三域收尾）已完成。
 > **上游方案**：`base-hardening-and-pluginization-20261214.md` §3 A6；`a6-1-module-migration-20261215.md` §4.4（A6-4 作为 ADR-001 终态）。
 > **门禁约束**：CD01–CD07（删除走六步核查、关键模块不以静态零引用为删除依据）、CS01（单一事实源）、CS05（根因优先）；每阶段独立提交、保留回滚路径；不改 `security`/`permission`/`sandbox` 与会话核心。
@@ -138,6 +138,10 @@
   - **适配器失败隔离落地**：`BuiltinModulePluginAdapter` 的 `activate`/`destroy` 内捕获 `onReady`/`onDestroy` 异常并记录 warning，不阻断注册/启动/注销清理；`PluginHost` 第三方插件 fail-fast 不变；
   - **诚实边界**：本轮移交的是**生命周期执行权**（batch1 无钩子，行为等价），调度顺序/状态机/启停过滤/`session` 后置钩子仍由 `ModuleInitializer` 承担；后续批次（含钩子模块、CRITICAL）与旧入口摘除仍待推进；
   - **测试**：`app/tests/plugins/builtinModulePluginHostSwitch.test.ts`（batch1 清单校验、端口路由/未切换直连/无端口回退/端口抛错隔离、真实 PluginHost 端口实现与 ModuleRegistry 联动）与 `builtinModuleAdapter.test.ts` 新增 3 例失败隔离/第三方 fail-fast 测试均通过。
+- **batch2 后续低风险切换实施（2026-12-15，独立提交）**：
+  - 批次清单扩展 `batch2: ['cli', 'services', 'utils', 'governance', 'skills']`（共 5 个 DEFERRED+BATCH 无钩子模块）；
+  - 排除 `session`/`chat`/`bridge`/`runtime`/`tasks` 等核心面、`security`/`permission`/`sandbox` 安全域，以及 `cost`（兼容 `initialize` 未入新契约）、`media`（生命周期由 main.ts 驱动）；
+  - 测试更新为分批清单校验（batch1+batch2 共 12 个、无重复、均无钩子），路由/回退/隔离/PluginHost 端口测试全绿；`typecheck`/lint 定向门禁通过。
 - **失败隔离语义已确认（2026-12-15，用户确认）**：
   - **onReady（映射 `activate`）失败 ⇒ 保持现网隔离**：在 `BuiltinModulePluginAdapter` 内捕获并记录 warning，不阻断启动/注册，模块仍视为已初始化/已激活；**不改变** `PluginHost` 对第三方插件的 fail-fast 语义（`registerPluginFromSDK` 仍向上抛错并回收服务/disposer）；
   - **onDestroy（映射 `destroy`）失败 ⇒ 保持隔离**：记录 warning，继续释放 `context.onDispose`、注销 `PluginRegistry`/工具/服务与清理技能，不阻断其余销毁流程；
@@ -197,3 +201,4 @@
 | 2026-12-15 | 确认 A6-4-4 前置失败隔离语义（用户确认）：`onReady`/`onDestroy` 均保持现网隔离（adapter 内 catch + warning，不阻断启动/销毁；`onDestroy` 仍继续释放 disposer 与注销清理）；不改 `PluginHost` 第三方插件 fail-fast 语义；不改写模块内部状态；`onDispose` 沿用 LIFO 先于 destroy |
 | 2026-12-15 | 实施 A6-4-4 batch1 首次切换：新增 `builtinModulePluginHostSwitch.ts`（7 模块清单）与 `builtinModuleLifecyclePort.ts`（端口契约/注入）；`ModuleRegistry` 对已切换模块经端口执行生命周期（未注入端口回退旧入口）；新增 `app/src/plugins/builtinModuleLifecyclePort.ts` 由 `init.ts` 装配（默认启用，`BUILTIN_MODULE_PLUGIN_HOST_SWITCH=off/false` 可回退）；`BuiltinModulePluginAdapter` 落地 onReady/onDestroy 隔离 catch；新增/扩展测试 9 例；`typecheck` / `lint:arch` / `lint:package-independence` / `lint:architecture-boundaries` / `lint:startup-graph` / `lint:state-ratchet` / `lint:doc-code` / `contract:golden` 通过 |
 | 2026-12-15 | 实施 A6-4-5 旧入口清理（CD01–CD07）：**A6-4-5a** `app/src/plugins/index.ts` 摘除 `BundledPluginManager` 注入与 `export * from './bundled'`，`bundled` 端口返回空（`2fd36e8e8`）；本地观察通过后 **A6-4-5b** 删除 `app/src/plugins/bundled/**`（8 包装类 + manager + catalog + barrel）、`bundledPluginCatalog.test.ts` 与旧脚手架 `app/src/scripts/plugify.ts`，同步清理 `defaultLocaleTimezone.test.ts`、`error-handling-baseline.json`、`tool-execution-entrypoints.json`、`fix-evidence-log.jsonl`/archive/registry/文档、`logger-name-baseline.json`、`package.json`、`modules-to-layers.json` 及迁移/评审指南；保留 `bundled` 端口空实现；定向测试与全量门禁通过（`lint:*`、`typecheck`、`contract:golden`、`check:circular` 等） |
+| 2026-12-15 | 实施 A6-4-4 batch2：`builtinModulePluginHostSwitch.ts` 增 `batch2`（`cli/services/utils/governance/skills`，5 模块）；共享 `ModuleRegistry` 端口路由/回退/隔离逻辑自动覆盖，测试更新为 batch1+batch2 共 12 模块清单与唯一性校验；`typecheck`/`lint:state-ratchet`/`lint:startup-graph`/定向测试通过 |

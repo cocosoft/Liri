@@ -1,9 +1,10 @@
 /**
- * A6-4-4：首批切换至 PluginHost 生命周期执行的内置模块清单（D5 低风险批次）
+ * A6-4-4：分批切换至 PluginHost 生命周期执行的内置模块清单（D5 风险分层）
  *
  * 口径（见 `.trae/specs/a6-4-plugin-host-module-adapter-20261215.md` §4.5）：
- * - 仅包含 DEFERRED + BATCH、无生命周期钩子、无安全域/会话核心的模块；
- * - 首次切换只移交生命周期执行（映射 activate/destroy），调度顺序、状态机、
+ * - batch1：DEFERRED + BATCH、无生命周期钩子的外围低风险模块；
+ * - batch2：其余 DEFERRED + BATCH 无钩子业务模块（排除 session/chat/bridge/runtime/tasks 等核心面与 security/permission/sandbox 安全域）；
+ * - 切换只移交生命周期执行（映射 activate/destroy），调度顺序、状态机、
  *   启停校验与失败隔离仍由 ModuleInitializer/ModuleRegistry 承担；
  * - 旧入口在未注入 `BuiltinModuleLifecyclePort` 时保留作为开关回退。
  */
@@ -18,6 +19,7 @@ export const BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES = {
     `streaming`,
     'workflow',
   ],
+  batch2: ['cli', 'services', 'utils', 'governance', 'skills'],
 } as const;
 
 export type BuiltinModulePluginHostSwitchBatch =

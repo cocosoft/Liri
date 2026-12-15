@@ -111,6 +111,32 @@ describe('ModuleInitializer 启停接入点（A1）', () => {
     );
   });
 
+  for (const moduleId of ['docs', 'knowledge', 'buddy'] as const) {
+    it(`A6-2b：禁用 ${moduleId} ⇒ 不进注册表/不可初始化，其余域与基座 essential 仍正常启动`, async () => {
+      init.registerAllModules({ disabled: [moduleId] });
+
+      expect(calls.registered).not.toContain(moduleId);
+      expect(calls.registered).toContain('core');
+      expect(init.isModuleEnabled(moduleId)).toBe(false);
+      for (const other of ['docs', 'knowledge', 'buddy'] as const) {
+        if (other === moduleId) continue;
+        expect(calls.registered).toContain(other);
+        expect(init.isModuleEnabled(other)).toBe(true);
+      }
+
+      await init.initializeEssentialModules();
+      expect(calls.initialized).toContain('core');
+      expect(calls.initialized).not.toContain(moduleId);
+
+      await expect(init.initializeModule(moduleId)).rejects.toMatchObject({
+        code: 'MODULE_DISABLED',
+      });
+      await expect(init.lazyInitializeModule(moduleId)).rejects.toMatchObject({
+        code: 'MODULE_DISABLED',
+      });
+    });
+  }
+
   it('批量初始化/销毁跳过禁用模块；禁用模块不计入完成判定', async () => {
     (
       init as unknown as { _registerCombinedGateway: () => Promise<void> }

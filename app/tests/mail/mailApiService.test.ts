@@ -1,0 +1,350 @@
+/**
+ * A6-1-2a：mail 域领域服务（@openliri/office/mail/api/mailApiService）单测
+ *
+ * 通过 MailApiDeps 注入 fake EmailTool / 加密 / 落盘目录，覆盖：
+ * 配置保存（校验/连通性失败/成功）、脱敏读取、清除、发送与已发送记录、
+ * 读标记、搜索、删除归档、刷新、收件箱、已发送列表。
+ */
+import { describe, expect, it } from 'bun:test';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+
+import {
+  deleteMailByUid,
+  deleteMailConfig,
+  listMailInbox,
+  listSentMails,
+  markMailReadByUid,
+  readMailConfig,
+  refreshMailInbox,
+  saveMailConfig,
+  searchMail,
+  sendMailFromApi,
+  type MailApiDeps,
+  type MailEmailToolLike,
+} from '@openliri/office/mail/api/mailApiService';
+import type { EmailAccount, EmailConfig } from '@openliri/office/mail/types';
+
+function makeFakeTool(overrides: Partial<MailEmailToolLike> = {}) {
+  const state: {
+    loaded: number;
+    savedConfig: EmailConfig | null;
+    accounts: EmailAccount[];
+    markRead: Array<{ uid: number; read: boolean }>;
+    sentArgs: unknown[];
+    sentMails: unknown[];
+    inboxLimit: number | null;
+  } = {
+    loaded: 0,
+    savedConfig: null,
+    accounts: [],
+    markRead: [],
+    sentArgs: [],
+    sentMails: [],
+    inboxLimit: null,
+  };
+
+  const tool: MailEmailToolLike = {
+    configService: {
+      async load(): Promise<EmailConfig> {
+        state.loaded++;
+        return { accounts: [...state.accounts] };
+      },
+      async save(config: EmailConfig): Promise<void> {
+        state.savedConfig = config;
+        state.accounts = [...config.accounts];
+      },
+    },
+    getAccounts: () => [...state.accounts],
+    async config(account: EmailAccount): Promise<void> {
+      state.accounts.push(account);
+    },
+    async testConnection() {
+      return { ok: true };
+    },
+    reader: {
+      async markRead(uid: number, read: boolean): Promise<void> {
+        state.markRead.push({ uid, read });
+      },
+    },
+    async search(_query: string, _limit?: number) {
+      return state.sentMails;
+    },
+    async inbox(limit?: number) {
+      state.inboxLimit = limit ?? 20;
+      return state.inboxLimit === 5
+        ? [1, 2]
+        : Array.from({ length: state.inboxLimit }, (_, i) => i);
+    },
+    async send(args) {
+      state.sentArgs.push(args);
+      return {
+        messageId: 'mid-1',
+        accepted: ['a@x.com'],
+        rejected: [],
+      };
+    },
+    ...overrides,
+  };
+  return { tool, state };
+}
+
+function makeDeps(overrides: Partial<MailApiDeps> = {}): {
+  deps: MailApiDeps;
+  toolState: ReturnType<typeof makeFakeTool>['state'];
+  encrypted: string[];
+  recorded: Array<{ to: string; subject: string }>;
+} {
+  const fake = makeFakeTool();
+  const encrypted: string[] = [];
+  const recorded: Array<{ to: string; subject: string }> = [];
+  const deps: MailApiDeps = {
+    createEmailTool: () => fake.tool,
+    encryptPassword: (plain: string) => {
+      encrypted.push(plain);
+      return `enc(${plain})`;
+    },
+    officeHome: () => '/tmp/fake-home',
+    recordSentMail: (entry) => {
+      recorded.push(entry);
+    },
+    getSentMails: () => [
+      {
+        messageId: 'm1',
+        to: 'b@y.com',
+        subject: 'hi',
+        sentAt: '2026-01-01T00:00:00.000Z',
+      },
+    ],
+    ...overrides,
+  };
+  return { deps, toolState: fake.state, encrypted, recorded };
+}
+
+describe('A6-1-2a mailApiService', () => {
+  it('saveMailConfig：邮箱格式非法 / 密码为空 ⇒ 400 语义错误结果', async () => {
+    const { deps } = makeDeps();
+    const badEmail = await saveMailConfig({ emailAddress: 'not-mail' }, deps);
+    expect(badEmail).toEqual({
+      ok: false,
+      reason: 'invalid-email',
+      message: '邮箱地址格式不正确',
+    });
+    const noPass = await saveMailConfig(
+      { emailAddress: 'a@x.com', password: '' },
+      deps
+    );
+    expect(noPass).toEqual({
+      ok: false,
+      reason: 'missing-password',
+      message: '密码不能为空',
+    });
+  });
+
+  it('saveMailConfig：IMAP 连通性失败 ⇒ connection-test-failed（带原因）', async () => {
+    const fake = makeFakeTool({
+      testConnection: async () => {
+        throw new Error('login refused');
+      },
+    });
+    const { deps } = makeDeps({ createEmailTool: () => fake.tool });
+    const outcome = await saveMailConfig(
+      { emailAddress: 'a@x.com', password: 'secret' },
+      deps
+    );
+    expect(outcome).toEqual({
+      ok: false,
+      reason: 'connection-test-failed',
+      message: '连接测试失败：login refused',
+    });
+    expect(fake.state.loaded).toBe(0);
+  });
+
+  it('saveMailConfig：默认值填充 + 连通性通过后用密文落盘', async () => {
+    const { deps, toolState, encrypted } = makeDeps();
+    const outcome = await saveMailConfig(
+      { emailAddress: 'a@x.com', password: 'secret' },
+      deps
+    );
+    expect(outcome).toEqual({ ok: true, accountCount: 1 });
+    expect(encrypted).toEqual(['secret']);
+    expect(toolState.accounts.length).toBe(1);
+    const account = toolState.accounts[0]!;
+    expect(account.provider).toBe('gmail');
+    expect(account.smtpHost).toBe('smtp.gmail.com');
+    expect(account.smtpPort).toBe(587);
+    expect(account.imapHost).toBe('imap.gmail.com');
+    expect(account.imapPort).toBe(993);
+    expect(account.pass).toBe('enc(secret)');
+  });
+
+  it('saveMailConfig：outlook / custom 默认值与已有配置清空逻辑', async () => {
+    const { deps, toolState } = makeDeps();
+    toolState.accounts = [
+      {
+        id: 'old',
+        provider: 'custom',
+        authMethod: 'password',
+        user: 'old@x.com',
+      },
+    ];
+    // 原实现条件为 `provider==='gmail' || !smtpHost`：outlook 未给 smtpHost 时落入 gmail 默认分支
+    const legacy = await saveMailConfig(
+      {
+        emailAddress: 'o@x.com',
+        password: 'p',
+        provider: 'outlook',
+      },
+      deps
+    );
+    expect(legacy.ok).toBe(true);
+    expect(toolState.accounts[0]!.smtpHost).toBe('smtp.gmail.com');
+
+    // 提供 smtpHost 后命中 outlook 分支
+    const outlook = makeDeps();
+    outlook.toolState.accounts = [
+      {
+        id: 'old',
+        provider: 'custom',
+        authMethod: 'password',
+        user: 'old@x.com',
+      },
+    ];
+    const outcome = await saveMailConfig(
+      {
+        emailAddress: 'o@x.com',
+        password: 'p',
+        provider: 'outlook',
+        smtpHost: 'smtp.office365.com',
+      },
+      outlook.deps
+    );
+    expect(outcome.ok).toBe(true);
+    // 原逻辑：先清除已有配置（load→accounts=[]→save）再追加新账户
+    expect(outlook.toolState.savedConfig?.accounts).toEqual([]);
+    expect(outlook.toolState.accounts.length).toBe(1);
+    expect(outlook.toolState.accounts[0]!.smtpHost).toBe('smtp.office365.com');
+
+    const custom = makeDeps();
+    await saveMailConfig(
+      {
+        emailAddress: 'c@x.com',
+        password: 'p',
+        provider: 'custom',
+        smtpHost: 'smtp.c.com',
+        imapHost: 'imap.c.com',
+      },
+      custom.deps
+    );
+    expect(custom.toolState.accounts[0]!.smtpPort).toBe(587);
+    expect(custom.toolState.accounts[0]!.imapPort).toBe(993);
+  });
+
+  it('readMailConfig：只返回 provider/user/authMethod（不泄露密码）', async () => {
+    const { deps, toolState } = makeDeps();
+    toolState.accounts = [
+      {
+        id: 'a1',
+        provider: 'gmail',
+        authMethod: 'password',
+        user: 'a@x.com',
+        pass: 'cipher',
+        smtpHost: 'smtp.gmail.com',
+      },
+    ];
+    const accounts = await readMailConfig(deps);
+    expect(accounts).toEqual([
+      { provider: 'gmail', user: 'a@x.com', authMethod: 'password' },
+    ]);
+    expect(toolState.loaded).toBe(1);
+  });
+
+  it('deleteMailConfig：删除 office/config/email.json 与 sent.json', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'office-mail-'));
+    const officeDir = path.join(home, 'office');
+    const configDir = path.join(officeDir, 'config');
+    fs.mkdirSync(configDir, { recursive: true });
+    const configPath = path.join(configDir, 'email.json');
+    const sentPath = path.join(officeDir, 'sent.json');
+    fs.writeFileSync(configPath, '{}');
+    fs.writeFileSync(sentPath, '[]');
+
+    const { deps } = makeDeps({ officeHome: () => home });
+    await deleteMailConfig(deps);
+    expect(fs.existsSync(configPath)).toBe(false);
+    expect(fs.existsSync(sentPath)).toBe(false);
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+
+  it('sendMailFromApi：缺必填 ⇒ 400 语义；成功发送并记录已发送', async () => {
+    const { deps, toolState, recorded } = makeDeps();
+    const invalid = await sendMailFromApi({ subject: 's' }, deps);
+    expect(invalid).toEqual({
+      ok: false,
+      reason: 'missing-fields',
+      message: '收件人、主题、正文不能为空',
+    });
+
+    const ok = await sendMailFromApi(
+      {
+        to: 'a@x.com, b@y.com',
+        subject: '主题',
+        body: '正文',
+        attachments: [{ path: '/tmp/a.pdf' }],
+      },
+      deps
+    );
+    expect(ok).toEqual({
+      ok: true,
+      result: { messageId: 'mid-1', accepted: ['a@x.com'], rejected: [] },
+    });
+    expect(toolState.sentArgs).toEqual([
+      {
+        to: ['a@x.com', 'b@y.com'],
+        subject: '主题',
+        body: '正文',
+        attachments: [{ path: '/tmp/a.pdf' }],
+      },
+    ]);
+    expect(recorded).toEqual([{ to: 'a@x.com, b@y.com', subject: '主题' }]);
+  });
+
+  it('sendMailFromApi：已发送记录写入失败不阻断发送结果（G-8）', async () => {
+    const { deps } = makeDeps({
+      recordSentMail: () => {
+        throw new Error('disk full');
+      },
+    });
+    const res = await sendMailFromApi(
+      { to: 'a@x.com', subject: 's', body: 'b' },
+      deps
+    );
+    expect(res.ok).toBe(true);
+  });
+
+  it('读标记 / 搜索 / 删除归档 / 刷新 / 收件箱 / 已发送列表', async () => {
+    const { deps, toolState } = makeDeps();
+    await markMailReadByUid(7, true, deps);
+    expect(toolState.markRead).toEqual([{ uid: 7, read: true }]);
+
+    await deleteMailByUid(9, deps);
+    expect(toolState.markRead).toEqual([
+      { uid: 7, read: true },
+      { uid: 9, read: true },
+    ]);
+
+    await searchMail('invoice', 15, deps);
+    const inbox5 = await listMailInbox(5, deps);
+    expect(toolState.inboxLimit).toBe(5);
+    expect(inbox5.length).toBe(2);
+
+    const refreshed = await refreshMailInbox(deps);
+    expect(toolState.inboxLimit).toBe(20);
+    expect(refreshed).toBe(20);
+
+    const sent = await listSentMails(deps);
+    expect(sent.length).toBe(1);
+    expect(sent[0]!.messageId).toBe('m1');
+  });
+});

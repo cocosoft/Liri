@@ -14,6 +14,8 @@
  * 本包只提供工具实现，不触碰全局单例与模块生命周期。
  */
 
+// A6-1-1：media 模块运行期工具清单（app MediaModule 薄适配调用）
+export { createMediaModuleTools } from './mediaModuleTools';
 export { createImageConvertTool } from './ImageConvertTool';
 export { createImageResizeTool } from './ImageResizeTool';
 export { createImageCropTool } from './ImageCropTool';

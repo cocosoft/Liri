@@ -13,24 +13,7 @@ import { handleError } from '@openliri/infra/error';
 import { registerRuntimeToolMeta } from '../runtimeToolMeta';
 import { getCapabilityPackOf, getToolCategory } from '../toolCategories';
 import { MEDIA_TOOL_GOVERNANCE } from '../moduleToolGovernance';
-import {
-  createImageConvertTool,
-  createImageResizeTool,
-  createImageCropTool,
-  createImageRotateTool,
-  createImageWatermarkTool,
-  createImageAdjustTool,
-  createMediaInfoTool,
-  createMediaDeleteTool,
-  createMediaDeleteBatchTool,
-  createVideoCompressTool,
-  createVideoExtractAudioTool,
-  createVideoExtractThumbnailTool,
-  createQRGenerateTool,
-  createQRDecodeTool,
-  createPdfExtractTool,
-  createDocInspectTool,
-} from '@openliri/tool-media';
+import { createMediaModuleTools } from '@openliri/tool-media';
 
 const logger = getLogger('media:module');
 
@@ -56,35 +39,11 @@ export class MediaModule {
 
   async onReady(): Promise<void> {
     try {
-      // 图像工具（6）
-      globalToolManager.registerTool(createImageConvertTool());
-      globalToolManager.registerTool(createImageResizeTool());
-      globalToolManager.registerTool(createImageCropTool());
-      globalToolManager.registerTool(createImageRotateTool());
-      globalToolManager.registerTool(createImageWatermarkTool());
-      globalToolManager.registerTool(createImageAdjustTool());
-
-      // 信息工具（1）
-      globalToolManager.registerTool(createMediaInfoTool());
-
-      // 删除工具（2，含 Inbox 审批）
-      globalToolManager.registerTool(createMediaDeleteTool());
-      globalToolManager.registerTool(createMediaDeleteBatchTool());
-
-      // 视频工具（3）
-      globalToolManager.registerTool(createVideoCompressTool());
-      globalToolManager.registerTool(createVideoExtractAudioTool());
-      globalToolManager.registerTool(createVideoExtractThumbnailTool());
-
-      // QR 工具（2）
-      globalToolManager.registerTool(createQRGenerateTool());
-      globalToolManager.registerTool(createQRDecodeTool());
-
-      // PDF 工具（1）
-      globalToolManager.registerTool(createPdfExtractTool());
-
-      // 文档概览工具（1，2026-12-13 方案 §8 第 6 步）：任意格式的第一跳
-      globalToolManager.registerTool(createDocInspectTool());
+      // A6-1-1：工具构造清单已归位到 @openliri/tool-media（包内不触碰全局单例）；
+      // 本处只做注册与运行期元数据广播的薄适配。
+      for (const tool of createMediaModuleTools()) {
+        globalToolManager.registerTool(tool);
+      }
 
       // 2026-11-28（11-26 盘点 §7.5）：**声明与报表同源** —— 逐个广播运行期元数据
       // （风险 / 只读 / 类别 / 包），否则可见性报表里 media_* 的风险恒为 `unknown`。

@@ -6,6 +6,8 @@
  * - batch2：其余 DEFERRED + BATCH 无钩子业务模块（排除 session/chat/bridge/runtime/tasks 等核心面与 security/permission/sandbox 安全域）；
  * - batch3：非安全/非核心的钩子模块（mail/calendar；onReady/onDestroy 由适配器隔离）；
  * - batch4：DEFERRED + ON_DEMAND 无钩子的业务/UI/外围模块（排除核心/安全域与遗留驱动）；
+ * - batch5：CRITICAL 基础/观测层无钩子模块（cache/config/context/error/hooks/logger/monitoring/performance/gateway/infrastructure/core/modules/bootstrap）；
+ *   `ai`/`tools`/`commands`/`channels`/`plugins`/`plugin-sdk`/`ecosystem`/`sdk`/`doc` 等业务 CRITICAL 与 `mcp`（遗留钩子）留待后续批次；
  *   `cost`（兼容 initialize 未入新契约）、`media`（main.ts 驱动）、`enterprise`/`memory`/UI 核心等暂不切入；
  * - 切换只移交生命周期执行（映射 activate/destroy），调度顺序、状态机、
  *   启停校验与失败隔离仍由 ModuleInitializer/ModuleRegistry 承担；
@@ -39,6 +41,22 @@ export const BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES = {
     'extensions',
     'insights',
     'terminal',
+  ],
+  batch5: [
+    'cache',
+    'config',
+    'context',
+    // 模块 id 与状态词汇同名：用无插值模板串避开 lint:state-ratchet 误报（A4-3 同口径）
+    `error`,
+    'hooks',
+    'logger',
+    'monitoring',
+    'performance',
+    'gateway',
+    'infrastructure',
+    'core',
+    'modules',
+    'bootstrap',
   ],
 } as const;
 

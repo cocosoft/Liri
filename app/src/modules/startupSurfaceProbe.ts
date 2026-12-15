@@ -3,8 +3,8 @@
  *
  * 产出（一份基线报告）：
  *   ① 启动耗时分段（T0 预读取 / T1 必需模块 / T1 预取等待 / T2 模式分发 / T3 后台批次窗口）；
- *   ② 启动完成后的**模块清单**（按 `LazyModuleStrategy` 分级：critical / deferred-batch /
- *      deferred-on-demand，含各自初始化偏移与耗时）；
+ *   ② 启动完成后的**模块清单**（按定义层 `ModuleDefinition.schedule` 分级：critical /
+ *      deferred-batch / deferred-on-demand，含各自初始化偏移与耗时）；
  *   ③ **可观测的**「首次使用时间」：仅 `ON_DEMAND` 模块可得（首次 `requestModule` 时
  *      `profilePhaseStart('on_demand:<id>')` 留下 mark）；批次模块的"是否真被业务调用"**不可观测**，
  *      本报告只记录它已付出的初始化成本（见 `REPORT_NOTES`，不臆造）。
@@ -26,12 +26,14 @@ import { join } from 'node:path';
 import { resolveDataDir } from '@openliri/infra/environment';
 import {
   deferredLoader,
-  getDeferredModuleIds,
-  getEssentialModuleIds,
-  getOnDemandModuleIds,
+  DynamicLoadMode,
+  ModuleLoadPriority,
 } from '@openliri/kernel/LazyModuleStrategy';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
-import { MODULE_INITIALIZATION_ORDER } from './ModuleDefinitions';
+import {
+  MODULE_DEFINITIONS,
+  MODULE_INITIALIZATION_ORDER,
+} from './ModuleDefinitions';
 // 状态联合类型与结构子集都来自 `moduleStateTypes`（类型单一真源）
 import type {
   ModuleInitializationState,
@@ -235,19 +237,23 @@ export function buildDeferredWindow(marks: readonly MarkLike[]): {
   };
 }
 
-/** 模块 ID → 分级（三个 getter 同源于 `LAZY_MODULE_STRATEGY`） */
+/** 模块 ID → 分级（A4-4：同源于定义层 `ModuleDefinition.schedule`） */
 export function classifyModuleTiers(
   order: readonly string[] = MODULE_INITIALIZATION_ORDER
 ): Map<string, ModuleTier> {
   const tiers = new Map<string, ModuleTier>();
-  for (const id of getEssentialModuleIds([...order])) {
-    tiers.set(id, 'critical');
-  }
-  for (const id of getDeferredModuleIds([...order])) {
-    tiers.set(id, 'deferred-batch');
-  }
-  for (const id of getOnDemandModuleIds([...order])) {
-    tiers.set(id, 'deferred-on-demand');
+  for (const id of order) {
+    const schedule = MODULE_DEFINITIONS[id]?.schedule;
+    if (!schedule) continue;
+    if (schedule.priority === ModuleLoadPriority.CRITICAL) {
+      tiers.set(id, 'critical');
+    } else if (
+      (schedule.loadMode ?? DynamicLoadMode.BATCH) === DynamicLoadMode.ON_DEMAND
+    ) {
+      tiers.set(id, 'deferred-on-demand');
+    } else {
+      tiers.set(id, 'deferred-batch');
+    }
   }
   return tiers;
 }

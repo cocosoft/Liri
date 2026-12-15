@@ -13,12 +13,36 @@ import { describe, expect, it } from 'bun:test';
 import {
   DynamicLoadMode,
   ModuleLoadPriority,
-  PURE_ACCOUNTING_ON_DEMAND_MODULES,
 } from '@openliri/kernel/LazyModuleStrategy';
 import {
   MODULE_DEFINITIONS,
   MODULE_INITIALIZATION_ORDER,
 } from '../../src/modules/ModuleDefinitions';
+
+/**
+ * P1b（2026-10-20）「纯记账」ON_DEMAND 名单（16 项）
+ *
+ * 原常量在 kernel `PURE_ACCOUNTING_ON_DEMAND_MODULES`；A4-4-3 删除旧策略表后，
+ * 该名单随回归守卫保留在测试本地（理由：这些模块无 initialize、无启动面静态引用）。
+ */
+const PURE_ACCOUNTING_ON_DEMAND_MODULES: readonly string[] = [
+  'acp',
+  'terminal',
+  'daemon',
+  'credentials',
+  'enterprise',
+  'flows',
+  'vim',
+  'buddy',
+  'remote',
+  'keybindings',
+  'delivery',
+  'auto-reply',
+  'extensions',
+  'insights',
+  'mail',
+  'calendar',
+];
 
 /** A4-4：从定义层 schedule 计算生效加载模式（缺省 BATCH） */
 function loadModeOf(id: string): DynamicLoadMode {

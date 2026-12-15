@@ -11,7 +11,7 @@
  *      已被静态拉进来，**降级不会省加载**（这是"批次降级收益有限"的结构性原因）。
  *
  * 口径声明（重要）：本工具是**启发式静态文本匹配**（不建 AST、不跑 bundler metafile），
- * 只用于给 P1a 候选排序与复核，**不作为门禁**，也不得据此直接改 `LAZY_MODULE_STRATEGY`。
+ * 只用于给 P1a 候选排序与复核，**不作为门禁**，也不得据此直接改模块定义层 `schedule`。
  *
  * 用法：`bun run scripts/startup-tiering-report.ts <startup-surface.json>`（在 `app/` 下）
  */

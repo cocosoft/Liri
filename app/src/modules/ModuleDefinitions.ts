@@ -1097,21 +1097,21 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 };
 
 /**
- * 模块初始化顺序（拓扑排序）
+ * 模块初始化顺序（拓扑排序；A4-4 起为唯一顺序 manifest）
  *
- * 阶段划分与 LazyModuleStrategy.ts 的 LAZY_MODULE_STRATEGY 对齐：
+ * 调度声明（priority/loadMode/trigger）位于各模块定义的 `schedule` 字段（定义层单一事实源），
+ * 本清单只表达全局顺序：
  *   - Phase 1-4: CRITICAL 优先级模块，启动时 T1 阶段急切加载
  *   - Phase 5-8: DEFERRED 优先级模块，启动完成后延迟加载
  *   - Phase 4 中的 monitoring/plugins/channels/tools/commands 在 init.ts
- *     的 T1 并行加载阶段被急切初始化（含 try/catch 容错），
- *     与 LazyModuleStrategy 声明一致（均为 CRITICAL）。
+ *     的 T1 并行加载阶段被急切初始化（含 try/catch 容错），其定义 schedule 均为 CRITICAL。
  *
- * 两套系统必须保持以下对齐规则：
+ * 定义 schedule 与本顺序清单必须保持以下对齐规则：
  *   1. CRITICAL 模块必须集中在 Phase 1-4
  *   2. DEFERRED 模块必须在 Phase 5-8（含 ON_DEMAND 子模式）
  *   3. featureflags/memory 等 ON_DEMAND 模块放在 Phase 8
- *   4. 新增模块时同步更新 LAZY_MODULE_STRATEGY 的优先级
- *   5. 若在 init.ts 中急切加载某模块，须将其提升为 CRITICAL
+ *   4. 新增模块时在定义 `schedule` 中声明优先级（`lint:arch` R10-004 校验）
+ *   5. 若在 init.ts 中急切加载某模块，须将其定义为 CRITICAL
  */
 export const MODULE_INITIALIZATION_ORDER: string[] = [
   // ==================== CRITICAL 阶段 ====================

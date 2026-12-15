@@ -1,6 +1,6 @@
 # A4-4 摘除旧调度入口（模块统一生命周期收尾）— 拆批评审方案
 
-> **状态**：🚧 **A4-4-0 / A4-4-1 已实施（2026-12-15）**；A4-4-2 观察期与 A4-4-3 删除（CD05/CD01–CD07）待观察后另立提交。
+> **状态**：✅ **A4-4-0 / A4-4-1 / A4-4-3 已实施（2026-12-15）**：旧 kernel 策略表与纯调度查询已删除；A4-4-2 本地观察（模块测试、全量门禁、golden）通过，推送后继续由 CI 观察。
 > **前置**：A4-3 批次 1–5 已实施（70/70 模块已切换，`a4-3-unified-lifecycle-batch-switch-20261215.md`）；ADR-001（方案 1）。
 > **门禁约束**：CD01–CD07（先摘入口 → 观察 → 再删实现；关键模块不得以「静态零引用」为删除依据）、执行契约 §4.1/§4.2（门禁寿命与退役条件）、CS01（单一事实源）。
 
@@ -126,3 +126,5 @@
 | 2026-12-15 | 初稿：A4-4 拆批评审方案（现状数据流、旧表消费面清单、D1–D4 决策点、四步实施、验收与回滚） |
 | 2026-12-15 | 实施 A4-4-0 迁源：`ModuleDefinition.schedule`（priority/loadMode/trigger）写入全部 70 项定义；`projectModuleSchedule` 改读定义层；`DependencyValidator`、`moduleTopologyConsistency`/`moduleTiering` 测试、`lint-critical-modules`、`lint-architecture` R10-004 改读定义层；新增定义层 ↔ 旧 kernel 策略表 70 项对拍测试（观察期临时保留） |
 | 2026-12-15 | 实施 A4-4-1 摘入口：删除 `UNIFIED_SCHEDULE_BATCHES`/`UNIFIED_SCHEDULE_MODULES`/`isUnifiedScheduled` 与未切换回退分支；`resolveEffectiveSchedule` 一律要求描述符 `schedule`（缺失 fail-fast）；`assertUnifiedScheduleConsistency` 改为全量定义/顺序校验（新增可注入 `validateScheduleDeclarations`）；`ModuleInitializer.requestOnDemandModule` 改经 `isOnDemandSchedule` 描述符判定（不再读 kernel `isModuleOnDemand`）；测试改为全量 70 声明/对拍/合成 fail-fast 断言 |
+| 2026-12-15 | A4-4-2 本地观察：模块相关 9 个测试文件 48 例全绿、`typecheck` / `lint:critical-modules` / `lint:state-ratchet` / `lint:doc-code` / `lint:kernel-surface` / `lint:startup-graph` / `check:circular` 通过；无运行时消费者依赖旧 kernel 查询 |
+| 2026-12-15 | 实施 A4-4-3 删实现（CD01–CD07）：`LazyModuleStrategy.ts` 删除 `LAZY_MODULE_STRATEGY` 表、`PURE_ACCOUNTING_ON_DEMAND_MODULES` 与 10 个纯调度查询导出（保留 loaderRegistry/`requestModule`/`hasDynamicImport`/`DeferredLoader`/枚举）；`startupSurfaceProbe`、`analyze-startup-graph`、`modules/index.ts` 出口、`moduleTiering`/`unifiedLifecycleSchedule` 测试同步到定义层；更新 `kernel-api-surface.json`（含 A3 EventBus 导出补登记）与 `architecture-compliance.md` R10-004 口径；模块分层回归守卫名单迁至测试本地 |

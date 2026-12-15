@@ -7,13 +7,12 @@
  *
  * 棘轮语义（`内核瘦身-方案.md` §3 B3 / §4 P2）：
  *   - **启动面只允许收窄**：新增 CRITICAL 必须在基线里报备理由，否则 exit 1；
- *   - **清单外自动归 DEFERRED**（由 `LazyModuleStrategy.getModulePriority` 的默认值兑现）；
- *   - 已知模块（`MODULE_INITIALIZATION_ORDER`）**必须**在策略表登记 —— 未登记不会被任何
- *     阶段初始化（`getEssentialModuleIds` / `getDeferredModuleIds` / `getOnDemandModuleIds`
- *     都要求 `config` 存在）⇒ 属静默漏初始化，必须阻断。
+ *   - A4-4 起事实源 = 定义层 `ModuleDefinition.schedule` + `MODULE_INITIALIZATION_ORDER`；
+ *   - 已知模块（顺序表）**必须**在定义层声明 `schedule` —— 未声明不会被任何阶段调度
+ *     ⇒ 属静默漏初始化，必须阻断。
  */
 
-/** 一条 CRITICAL 登记（`reason` 即策略表的 `trigger`，也就是"为什么它必须进启动面"） */
+/** 一条 CRITICAL 登记（`reason` 即定义层 `schedule.trigger`，也就是"为什么它必须进启动面"） */
 export interface CriticalModuleEntry {
   id: string;
   reason: string;
@@ -53,9 +52,9 @@ function duplicates(ids: readonly string[]): string[] {
 /**
  * 比较「当前 CRITICAL 清单」与「基线」。
  *
- * @param current - 运行时从策略表取出的 CRITICAL 清单（`getCriticalModuleRegistry()`）
+ * @param current - 运行时从定义层 schedule 取出的 CRITICAL 清单
  * @param baseline - 棘轮基线
- * @param declaredIds - 策略表已登记的模块 id（`getDeclaredModuleIds()`）
+ * @param declaredIds - 定义层已声明 schedule 的模块 id
  * @param orderedIds - 初始化顺序（`MODULE_INITIALIZATION_ORDER`）
  */
 export function compareCriticalModules(

@@ -17,7 +17,11 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { getOnDemandModuleIds } from '@openliri/kernel/LazyModuleStrategy';
+import {
+  DynamicLoadMode,
+  ModuleLoadPriority,
+} from '@openliri/kernel/LazyModuleStrategy';
+import { MODULE_DEFINITIONS } from '../src/modules/ModuleDefinitions';
 import {
   bucketOf,
   buildEagerGraph,
@@ -180,11 +184,21 @@ function main(): void {
   const summary = summarizeEager(meta, args.entry);
   const eager = buildEagerGraph(meta, args.entry);
 
-  // 声明 ON_DEMAND 的模块：用策略表自身判定（不在此再抄一份名单）
+  // 声明 ON_DEMAND 的模块：用定义层 schedule 自身判定（不在此再抄一份名单）
   const appDirs = Object.keys(summary.byTopDir).filter((d) => d !== '(root)');
-  const declaredOnDemandInEager: Record<string, SizeStat & { upstream: unknown }> =
-    {};
-  for (const dir of [...getOnDemandModuleIds(appDirs)].sort()) {
+  const onDemandDirs = appDirs.filter((dir) => {
+    const schedule = MODULE_DEFINITIONS[dir]?.schedule;
+    return (
+      schedule?.priority === ModuleLoadPriority.DEFERRED &&
+      (schedule?.loadMode ?? DynamicLoadMode.BATCH) ===
+        DynamicLoadMode.ON_DEMAND
+    );
+  });
+  const declaredOnDemandInEager: Record<
+    string,
+    SizeStat & { upstream: unknown }
+  > = {};
+  for (const dir of [...onDemandDirs].sort()) {
     const stat = summary.byTopDir[dir];
     if (!stat) continue;
     declaredOnDemandInEager[dir] = {

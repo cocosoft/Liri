@@ -22,8 +22,10 @@ import {
 interface StubState {
   server: Server;
   port: number;
+  commands: string[];
   rejectLogin?: boolean;
   rejectStartTls?: boolean;
+  rejectOAuth2?: boolean;
 }
 
 function buildFetchResponse(
@@ -41,8 +43,13 @@ async function startImapStub(opts: {
   entries: Array<{ uid: number; raw: string }>;
   rejectLogin?: boolean;
   rejectStartTls?: boolean;
+  rejectOAuth2?: boolean;
 }): Promise<StubState> {
-  const state: StubState = { server: null as unknown as Server, port: 0 };
+  const state: StubState = {
+    server: null as unknown as Server,
+    port: 0,
+    commands: [],
+  };
   let connectionCount = 0;
   const server = createServer((socket: Socket) => {
     const connectionIndex = ++connectionCount;
@@ -52,21 +59,37 @@ async function startImapStub(opts: {
       socket.write('* OK stub IMAP4rev1 ready\r\n');
     }
     let buffer = '';
+    let oauthChallengeTag = '';
     socket.on('data', (chunk: string) => {
       buffer += chunk;
       let idx: number;
       while ((idx = buffer.indexOf('\r\n')) >= 0) {
         const line = buffer.slice(0, idx);
         buffer = buffer.slice(idx + 2);
+        if (line === '' && oauthChallengeTag) {
+          socket.write(`${oauthChallengeTag} NO invalid token\r\n`);
+          oauthChallengeTag = '';
+          continue;
+        }
         const sep = line.indexOf(' ');
         const tag = sep > 0 ? line.slice(0, sep) : '';
         const rest = sep > 0 ? line.slice(sep + 1) : line;
+        state.commands.push(rest);
         if (rest.startsWith('STARTTLS')) {
           socket.write(
             opts.rejectStartTls
               ? `${tag} NO STARTTLS not supported\r\n`
               : `${tag} OK begin TLS negotiation\r\n`
           );
+        } else if (rest.startsWith('AUTH XOAUTH2')) {
+          if (opts.rejectOAuth2) {
+            oauthChallengeTag = tag;
+            socket.write(
+              `+ ${Buffer.from('invalid token').toString('base64')}\r\n`
+            );
+          } else {
+            socket.write(`${tag} OK AUTH completed\r\n`);
+          }
         } else if (rest.startsWith('LOGIN')) {
           socket.write(
             opts.rejectLogin
@@ -229,6 +252,71 @@ describe('B2-1 邮件入站 IMAP 客户端', () => {
       caught = error;
     }
     expect((caught as { code?: string }).code).toBe('IMAP_STARTTLS_FAILED');
+  });
+
+  it('OAuth2（XOAUTH2）：发送 SASL 串认证，不发送 LOGIN', async () => {
+    stub = await startImapStub({ entries: [{ uid: 1, raw: RAW1 }] });
+    const messages = await fetchImapInbox({
+      host: '127.0.0.1',
+      port: stub.port,
+      secure: false,
+      authMethod: 'oauth2',
+      accessToken: 'tok-123',
+      user: 'u@example.com',
+      pass: '',
+      timeoutMs: 5000,
+    });
+    expect(messages).toHaveLength(1);
+    const authCmd = stub.commands.find((c) => c.startsWith('AUTH XOAUTH2 '));
+    expect(authCmd).toBeDefined();
+    const payload = Buffer.from(
+      authCmd!.slice('AUTH XOAUTH2 '.length),
+      'base64'
+    ).toString('utf8');
+    expect(payload).toBe(
+      'user=u@example.com\u0001auth=Bearer tok-123\u0001\u0001'
+    );
+    expect(stub.commands.some((c) => c.startsWith('LOGIN'))).toBe(false);
+  });
+
+  it('OAuth2 认证失败（SASL 挑战 + 空行收口）⇒ fail-fast（IMAP_LOGIN_FAILED）', async () => {
+    stub = await startImapStub({ entries: [], rejectOAuth2: true });
+    let caught: unknown;
+    try {
+      await fetchImapInbox({
+        host: '127.0.0.1',
+        port: stub.port,
+        secure: false,
+        authMethod: 'oauth2',
+        accessToken: 'bad-token',
+        user: 'u@example.com',
+        pass: '',
+        timeoutMs: 5000,
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect((caught as { code?: string }).code).toBe('IMAP_LOGIN_FAILED');
+    expect(String((caught as Error).message)).toContain('XOAUTH2');
+    expect(stub.commands.some((c) => c.startsWith('LOGIN'))).toBe(false);
+  });
+
+  it('OAuth2 缺少 accessToken ⇒ 配置校验 fail-fast（IMAP_CONFIG_INVALID）', async () => {
+    let caught: unknown;
+    try {
+      await fetchImapInbox({
+        host: '127.0.0.1',
+        port: 1,
+        secure: false,
+        authMethod: 'oauth2',
+        user: 'u@example.com',
+        pass: '',
+        timeoutMs: 100,
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect((caught as { code?: string }).code).toBe('IMAP_CONFIG_INVALID');
   });
 
   it('登录失败 ⇒ fail-fast（IMAP_LOGIN_FAILED）', async () => {

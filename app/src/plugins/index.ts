@@ -24,7 +24,8 @@
  *
  * 2026-12-08：宿主编排（PluginHost，原 1400 行 `PluginSystem`）已下沉
  * `@openliri/plugins/host/PluginHost`；本文件只保留：
- *  - 宿主端口实现：`bundled/` 第一方插件、ClawHub 技能回退、Python 适配器；
+ *  - 宿主端口实现：技能回退（ClawHub）与 Python 适配器；
+ *    第一方内置插件轨道已于 A6-4-5 清理（模块经 `BuiltinModulePluginAdapter` 进入 PluginHost）；
  *  - 全局单例 `pluginSystem`（构造函数轻量，不创建子系统）；
  *  - 配置端口 DI 与 PluginManager 反向注入；
  *  - 对外的兼容出口（`@modules/plugins` 的公开面保持不变）。
@@ -38,15 +39,14 @@ import { resolvePythonPluginConfig } from '@openliri/plugins/install/PythonPlugi
 import { PythonPluginAdapter } from '@openliri/plugins/core/PythonPluginAdapter';
 import { getLogger } from '@openliri/infra/monitoring';
 import { ClawHubAdapter } from '@modules/skills/loaders/adapter/clawhub/ClawHubAdapter';
-import { BundledPluginManager } from './bundled/BundledPluginManager';
 import { createPythonWorkerGuard } from './pythonWorkerGuardFactory';
 
 const logger = getLogger('plugins:index');
 
-/** app 侧宿主端口：第一方插件 / 技能回退 / Python 适配器 */
+/** app 侧宿主端口：技能回退 / Python 适配器；bundled 已退场（A6-4-5） */
 const appHostPorts: PluginHostPorts = {
   bundled: {
-    scan: () => new BundledPluginManager().scan(),
+    scan: () => [],
   },
   skillsFallback: {
     createFallbackLoader: () =>
@@ -115,7 +115,6 @@ export { default as PluginDependencyManager } from '@openliri/plugins/management
 export { default as PluginConfigManager } from '@openliri/plugins/management/PluginConfigManager';
 export { default as PluginEventSystem } from '@openliri/plugins/core/PluginEventSystem';
 
-export * from './bundled';
 export {
   createPluginHostBuiltinModuleLifecyclePort,
   registerPluginHostBuiltinModuleLifecyclePort,

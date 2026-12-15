@@ -10,12 +10,17 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { getDIContainer, resetDIContainer } from '@openliri/kernel';
+import { deferredLoader } from '@openliri/kernel/LazyModuleStrategy';
 
 let container: ReturnType<typeof getDIContainer>;
 let bootstrapSucceeded = false;
+let originalSchedule: typeof deferredLoader.schedule;
 
 beforeAll(async () => {
   container = getDIContainer();
+  // 防止后台 deferredLoader 在测试结束/后续文件运行期间初始化 media 等模块，污染全局工具/元数据登记表
+  originalSchedule = deferredLoader.schedule;
+  deferredLoader.schedule = (() => {}) as typeof deferredLoader.schedule;
   try {
     // 真实签名：`bootstrap(moduleRegistry, options)`（P4 搬出 `src/**/__tests__` 后才被
     // `tsc` 覆盖 —— 原写法把 options 当第一个参数传，一直被 catch 吞掉、断言空转）。
@@ -31,6 +36,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+  deferredLoader.schedule = originalSchedule;
   resetDIContainer();
 });
 

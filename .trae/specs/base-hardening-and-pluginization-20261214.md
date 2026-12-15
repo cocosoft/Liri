@@ -1,6 +1,6 @@
 # Liri 基座加固改造方案（「一切皆插件」）
 
-> **状态**：🚧 **主体已实施（2026-12-15 复查更新）**：A0–A6 与 B1–B4 主体均已有独立提交；剩余后续项 = B4 多账户通道实例参数化、A6-2c `lsp`/`acp`/`insights` 评估、A6-4 完整调度权移交（剩余 10 红线模块与 bundled 空端口专项）。本轮复查补漏：B1+ 遗漏的 `dmPolicy ?? 'open'` 兜底（桥接遗留通道 + HTTP 动态注册通道）已统一改走 `resolveChannelDmPolicy` 并扩展回归锁（§3 B1+）；B2 STARTTLS 升级与 IMAP OAuth2（XOAUTH2）已实施并覆盖本地桩测试（§3 B2）；B3 发送路径已统一到 `channels/email`（`SmtpClient` 单一实现 + cc 透传 + 交付面附件白名单复用到 EmailSender/EmailChannel，§3 B3）
+> **状态**：🚧 **主体已实施（2026-12-15 复查更新）**：A0–A6 与 B1–B4 主体均已有独立提交；剩余后续项 = B4 多账户通道实例参数化、A6-4 完整调度权移交（剩余 10 红线模块与 bundled 空端口专项）；A6-2c 六候选评估已全部收口（均不拆包，`lsp` 保留观察、`acp` 留 core、`insights` 保留元数据）。本轮复查补漏：B1+ 遗漏的 `dmPolicy ?? 'open'` 兜底（桥接遗留通道 + HTTP 动态注册通道）已统一改走 `resolveChannelDmPolicy` 并扩展回归锁（§3 B1+）；B2 STARTTLS 升级与 IMAP OAuth2（XOAUTH2）已实施并覆盖本地桩测试（§3 B2）；B3 发送路径已统一到 `channels/email`（`SmtpClient` 单一实现 + cc 透传 + 交付面附件白名单复用到 EmailSender/EmailChannel，§3 B3）
 > **文档性质**：工程方案（可拆单执行；每阶段含改动点 / 验收命令 / 回滚点）
 > **输入**：`dev_docs/基座加固与一切皆插件方案-20261214.md`（同轮方向原方案）、`dev_docs/基座加固改造方案-20261214.md`（v1 复验稿）、第二轮评审意见（`E:\PY\Downloads\chat-export-1797259309019-full.md`，2026-12-14）、本轮代码复验
 > **落点**：`.trae/specs/base-hardening-and-pluginization-20261214.md`（按 `development-workflow.md` §2.18 入库跟踪；`dev_docs/**` 被 `.gitignore` 排除，只作本地草稿）

@@ -968,6 +968,9 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
 
   insights: {
     id: 'insights',
+    // A6-2c 评估（2026-12-15）：仅元数据占位，无独立实现目录/生命周期钩子；
+    // 真实引擎在 @openliri/infra/analytics，CLI 薄壳在 commands/builtin/insights。
+    // 裁定保留元数据（归并 analytics/命令层，不另建包），避免破坏模块投影与启停表。
     schedule: {
       priority: ModuleLoadPriority.DEFERRED,
       loadMode: DynamicLoadMode.ON_DEMAND,

@@ -59,6 +59,7 @@ import type {
   LoopDetector,
   TAORLoop,
 } from '@modules/query';
+import { wireApprovalExpiryCloseout } from './approvalExpiryCloseout';
 import type { UnifiedTokenTracker } from '@modules/tokenBudget';
 import type { HookChainManager } from '@modules/hooks';
 import { CompactServiceImpl } from '@modules/compaction';
@@ -954,4 +955,8 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     buildToolRoundMessages: (msgs, am, tcs, prs) =>
       host._buildToolRoundMessages(msgs, am, tcs, prs),
   });
+
+  // 2026-12-15（P0-6 / B13）：审批过期事件收口方法（实现见 manager/approvalExpiryCloseout）。
+  // 放在装配末端：不新增 `ChatManager.ts` 行数（已贴 2000 行大小棘轮），运行期对象即宿主实例。
+  wireApprovalExpiryCloseout(host);
 }

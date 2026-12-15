@@ -1193,6 +1193,27 @@ export async function convergeSessionAfterApprovalExpiry(
     markToolCallDenied(item.sessionId, toolCallId);
   }
 
+  // 2026-12-15（P0-6 / B13）：审批过期 ⇒ 事件级收口挂起轮与未决调用
+  // （最终 tool/result + session/suspension{expired} + turn/end + sessionState 迁移）。
+  // 只做日志收尾/登记清理，不执行、不重放被拦工具；纯单测缺端口 ⇒ 降级，由下方落状态审计。
+  let sessionStateTransitioned = false;
+  try {
+    const chatManager = getRuntimeCoreApi()?.chatManager;
+    if (chatManager?.closeOutApprovalExpiredTurn) {
+      const result = await chatManager.closeOutApprovalExpiredTurn(
+        item.sessionId,
+        { toolCallId, inboxId: item.id }
+      );
+      sessionStateTransitioned = result?.sessionStateTransitioned === true;
+    }
+  } catch (err) {
+    await handleError(err, {
+      module: 'runtime:inboxApproval',
+      action: 'closeOutApprovalExpiredTurn',
+      context: { sessionId: item.sessionId, inboxId: item.id, toolCallId },
+    });
+  }
+
   const { getGlobalEventBus } =
     await import('../session/lifecycle/SessionLifecycleEventBus.js');
   const { createSessionLifecycleEvent } =
@@ -1229,7 +1250,20 @@ export async function convergeSessionAfterApprovalExpiry(
         if (!alreadyMarked || needsStatus) {
           meta.approvalExpiredAt = Date.now();
           meta.approvalExpiredInboxId = item.id;
-          if (needsStatus) stored.status = SessionStatus.ACTIVE;
+          if (needsStatus) {
+            stored.status = SessionStatus.ACTIVE;
+            // 2026-12-15（P0-6）：事件日志与持久化同源 —— 若 app 侧状态机未触发迁移
+            // （端口未装配/替身），显式落 sessionState requires_action → idle 审计。
+            if (!sessionStateTransitioned) {
+              emitStateTransitionAudit(item.sessionId, {
+                machine: 'sessionState',
+                from: 'requires_action',
+                to: 'idle',
+                reason: 'approval_expired',
+                subjectId: item.id,
+              });
+            }
+          }
           // 维护类写入：只登记"上次审批已过期"，不刷新会话的最近活动时间
           await gateway.updateSession(stored, { touch: false });
           // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：会话可能因崩溃恢复停在

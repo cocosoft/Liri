@@ -346,13 +346,17 @@ export interface LiriEventMap {
   };
   // S2-b-1（2026-11-30）：审批调用级挂起快照的生命周期审计（log-only；镜像 app 侧同名载荷）
   "session/suspension": {
-    /** `suspended`/`resumed` = L5 跨挂起回合的挂起标记与续跑标记；其余为快照审计 */
-    phase: "suspended" | "resumed" | "saved" | "hit" | "miss";
+    /** `suspended`/`resumed` = L5 跨挂起回合的挂起标记与续跑标记；`expired` = 审批过期结案；其余为快照审计 */
+    phase: "suspended" | "resumed" | "expired" | "saved" | "hit" | "miss";
     /** 挂起 / 续跑所属回合号 */
     turn?: number;
     /** `suspended` 时的回合级终态（与 `turn/end.terminationReason` 同义） */
     terminationReason?: string;
     suspendedAtCallSeq?: number;
+    /** `expired` 时的结构化归因 */
+    reason?: string;
+    /** `expired` 时导致结案的审批卡 id */
+    inboxId?: string;
     messageCount?: number;
     apiMessagesHash?: string;
     pendingCallCount?: number;

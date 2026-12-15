@@ -559,7 +559,6 @@
       "packages/tool-code/src/tool-code/CodeRunner/types.ts",
       "packages/tool-media/src/tool-media/VideoGenerateTool/VideoGenerateTool.ts",
       "packages/tool-media/src/tool-media/VideoGenerateTool/VideoTaskPersistence.ts",
-      "packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts",
       "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts",
       "packages/tool-session/src/tool-session/SessionsTool/SessionsTool.ts",
       "packages/tool-task/src/tool-task/PlanTool/PlanTool.ts",
@@ -1125,7 +1124,6 @@
       "packages/tool-media/src/tool-media/VideoGenerateTool/VideoTaskPersistence.ts",
       "packages/tool-office/src/tool-office/notebook/types/index.ts",
       "packages/tool-office/src/tool-office/notebook/types/NotebookTool.ts",
-      "packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts",
       "packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts",
       "packages/tool-runtime/src/tool-runtime/python/JsonRpcBridge.ts",
       "packages/tool-runtime/src/tool-runtime/python/StdioBridge.ts",
@@ -1150,6 +1148,7 @@
     ],
     "expired": [
       "app/src/ai/providers/VolcengineProvider.ts",
+      "app/src/chat/manager/approvalExpiryCloseout.ts",
       "app/src/infrastructure/http/handlers/inbox-handlers.ts",
       "app/src/tasks/evolution/promptSnippet.ts",
       "client/src/components/ChatArea/InboxBlock.tsx",
@@ -1160,6 +1159,7 @@
       "client/src/stores/chat/chat-message-set-messages.ts",
       "client/src/stores/chat/toolOutcome.ts",
       "client/src/stores/notificationStore.ts",
+      "client/src/types/events.ts",
       "client/src/types/message.ts",
       "client/src/types/notification.ts",
       "packages/channels/src/channels/bridge/inboxChannelReply.ts",
@@ -1177,6 +1177,7 @@
       "packages/service/src/runtime/inbox/expireScan.ts",
       "packages/service/src/runtime/inboxApproval.ts",
       "packages/service/src/runtime/NotificationPersistence.ts",
+      "packages/service/src/session/types/eventPayloads.ts",
       "packages/tasks/src/tasks/selfwake/SelfWakeService.ts",
       "packages/tasks/src/tasks/selfwake/WakeStore.ts"
     ],
@@ -1556,6 +1557,7 @@
       "packages/service/src/bridge/managers/HeartbeatManager.ts",
       "packages/service/src/bridge/managers/PollManager.ts",
       "packages/service/src/bridge/sessions/MultiSessionManager.ts",
+      "packages/service/src/runtime/inboxApproval.ts",
       "packages/service/src/services/voice/services/audioPlayer.ts",
       "packages/service/src/session/activity/SessionActivityTracker.ts",
       "packages/service/src/session/maintenance/SessionStoreAdapter.ts",
@@ -1936,6 +1938,7 @@
       "client/src/types/session.ts",
       "packages/infra/src/state/session/SessionStateMachine.ts",
       "packages/kernel/src/core/data-models.ts",
+      "packages/service/src/runtime/inboxApproval.ts",
       "packages/service/src/session/types/UnifiedSession.ts"
     ],
     "requires_approval": [
@@ -2492,8 +2495,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "A6-2a auto-reply 迁包：preChatAutoReply.ts 路径由 app/src 移至 packages/auto-reply/src，合法状态字面量随文件迁移",
-  "generatedAt": "2026-12-15T02:30:30.917Z",
+  "reason": "P0-6 审批过期收口：新增 session/suspension phase=expired 与 sessionState requires_action→idle 审计（session_mxof4d8dda8faa1a8f）",
+  "generatedAt": "2026-12-15T10:55:58.661Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

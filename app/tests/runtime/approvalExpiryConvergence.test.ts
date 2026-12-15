@@ -37,6 +37,8 @@ const { normalizeApprovalTtlMs, APPROVAL_TTL_MS } =
   await import('@openliri/service/runtime/InboxManager');
 const { registerRuntimeCoreApiProvider } =
   await import('@openliri/service/runtime/api/coreApiProvider');
+const { setStateTransitionAuditSink } =
+  await import('@openliri/infra/state/engine/stateTransitionAudit');
 
 interface FakeSession {
   id?: string;
@@ -50,7 +52,19 @@ interface FakeGatewayState {
 }
 
 /** 装一个会话网关替身：getSession 返回副本，updateSession 写回数组（模拟持久化） */
-function stubGateway(sessions: FakeSession[]): FakeGatewayState {
+function stubGateway(
+  sessions: FakeSession[],
+  opts: {
+    closeOutApprovalExpiredTurn?: (
+      sessionId: string,
+      closeOpts: { toolCallId?: string; inboxId: string }
+    ) => Promise<{
+      closedTurn?: number;
+      finalizedCalls: number;
+      sessionStateTransitioned?: boolean;
+    }>;
+  } = {}
+): FakeGatewayState {
   const state: FakeGatewayState = { sessions, updates: [] };
   const gateway = {
     getSession: async (id: string) => {
@@ -65,7 +79,17 @@ function stubGateway(sessions: FakeSession[]): FakeGatewayState {
     listSessions: async () => state.sessions.map((s) => ({ ...s })),
   };
   registerRuntimeCoreApiProvider(
-    () => ({ chatManager: { getSessionGateway: () => gateway } }) as never
+    () =>
+      ({
+        chatManager: {
+          getSessionGateway: () => gateway,
+          ...(opts.closeOutApprovalExpiredTurn
+            ? {
+                closeOutApprovalExpiredTurn: opts.closeOutApprovalExpiredTurn,
+              }
+            : {}),
+        },
+      }) as never
   );
   return state;
 }
@@ -90,6 +114,7 @@ function expiredApprovalItem(overrides: Partial<InboxItem> = {}): InboxItem {
 
 afterEach(() => {
   registerRuntimeCoreApiProvider(undefined);
+  setStateTransitionAuditSink(null);
 });
 
 afterAll(() => {
@@ -170,6 +195,79 @@ describe('convergeSessionAfterApprovalExpiry：过期 ⇒ 持久化状态收回 
     );
 
     expect(state.updates).toEqual([]);
+  });
+
+  it('P0-6：调用挂起轮事件收口，并补 sessionState requires_action→idle 审计', async () => {
+    const closeOutCalls: Array<{
+      sessionId: string;
+      closeOpts: { toolCallId?: string; inboxId: string };
+    }> = [];
+    const state = stubGateway(
+      [{ id: 'sess-expiry-1', status: SessionStatus.REQUIRES_ACTION }],
+      {
+        closeOutApprovalExpiredTurn: async (sessionId, closeOpts) => {
+          closeOutCalls.push({ sessionId, closeOpts });
+          return {
+            closedTurn: 7,
+            finalizedCalls: 1,
+            sessionStateTransitioned: false,
+          };
+        },
+      }
+    );
+    const audits: Array<{
+      sessionId: string;
+      record: Record<string, unknown>;
+    }> = [];
+    setStateTransitionAuditSink((sessionId, record) => {
+      audits.push({
+        sessionId,
+        record: record as unknown as Record<string, unknown>,
+      });
+    });
+
+    await convergeSessionAfterApprovalExpiry(expiredApprovalItem());
+
+    expect(closeOutCalls).toEqual([
+      {
+        sessionId: 'sess-expiry-1',
+        closeOpts: { toolCallId: 'tc-1', inboxId: 'inbox-expired-1' },
+      },
+    ]);
+    expect(state.updates).toEqual([
+      { id: 'sess-expiry-1', status: SessionStatus.ACTIVE },
+    ]);
+    expect(
+      audits.some(
+        (a) =>
+          a.sessionId === 'sess-expiry-1' &&
+          a.record.machine === 'sessionState' &&
+          a.record.from === 'requires_action' &&
+          a.record.to === 'idle' &&
+          a.record.reason === 'approval_expired'
+      )
+    ).toBe(true);
+  });
+
+  it('P0-6：app 侧状态机已迁移 ⇒ 服务层不重复落 sessionState 审计', async () => {
+    stubGateway(
+      [{ id: 'sess-expiry-1', status: SessionStatus.REQUIRES_ACTION }],
+      {
+        closeOutApprovalExpiredTurn: async () => ({
+          closedTurn: 7,
+          finalizedCalls: 1,
+          sessionStateTransitioned: true,
+        }),
+      }
+    );
+    const audits: Array<Record<string, unknown>> = [];
+    setStateTransitionAuditSink((_sessionId, record) => {
+      audits.push(record as unknown as Record<string, unknown>);
+    });
+
+    await convergeSessionAfterApprovalExpiry(expiredApprovalItem());
+
+    expect(audits.filter((r) => r.machine === 'sessionState')).toHaveLength(0);
   });
 });
 

@@ -102,6 +102,19 @@ export interface ChatManager {
     event: LiriEvent
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
 
+  /**
+   * 2026-12-15（P0-6）：审批卡 TTL 过期 ⇒ 收口挂起轮与未决调用（事件日志收尾）。
+   * 可选：纯替身未实现时由调用方降级。
+   */
+  closeOutApprovalExpiredTurn?(
+    sessionId: string,
+    opts: { toolCallId?: string; inboxId: string }
+  ): Promise<{
+    closedTurn?: number;
+    finalizedCalls: number;
+    sessionStateTransitioned?: boolean;
+  }>;
+
   /** M1 事件溯源：获取会话当前 tailSeq（O(1) 缓存，事件 seq 分配用） */
   getStreamTailSeq(sessionId: string): Promise<number>;
 

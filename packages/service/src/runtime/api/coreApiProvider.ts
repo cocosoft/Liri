@@ -70,6 +70,21 @@ export interface RuntimeChatManagerPort {
     sessionId: string,
     event: unknown
   ): Promise<{ ok?: boolean; reason?: string } | undefined>;
+  /**
+   * 2026-12-15（P0-6）：审批卡 TTL 过期 ⇒ 收口挂起轮与未决调用（事件日志收尾）。
+   * 由 app 侧 `ChatManagerImpl` 实现；纯单测/未装配时缺省（调用方降级并自行落状态迁移审计）。
+   */
+  closeOutApprovalExpiredTurn?(
+    sessionId: string,
+    opts: { toolCallId?: string; inboxId: string }
+  ): Promise<
+    | {
+        closedTurn?: number;
+        finalizedCalls: number;
+        sessionStateTransitioned?: boolean;
+      }
+    | void
+  >;
 }
 
 export interface RuntimeCoreApiPort {

@@ -11,8 +11,9 @@
  *   - 提问项 = `assistant/question.questionId`；
  *   - 已解析 = 其后出现 ①带同 `questionId` 的 `user/message`（用户答复），
  *     或 ②带同 `questionId` 的 `assistant/status`（fail-closed 结算标记）；
- *   - 仅在**未完结的 turn 尾部**才可能挂起：若最后一个 `turn/start` 之后存在 `turn/end`，
- *     则该轮已收口 ⇒ 无挂起（提问要么已答、要么随轮结束被放弃）。
+ *   - 仅在**未闭合的 turn** 内才可能挂起：按 turn 分段后取所有无同 turn `turn/end` 的段
+ *     （P0-1 / B15：不再只看最后一个 `turn/start` 尾部，避免新轮叠加后旧挂起轮在投影里消失）；
+ *     已闭合轮内的提问视为已解析/随轮结束放弃。
  *
  * ⚠️ 本模块只做投影（纯函数，无 IO）；启动重建与结算见 `chat/manager/recovery.ts`。
  */
@@ -64,46 +65,70 @@ export function projectPendingSuspensions(
   events: readonly LiriEvent[],
   opts: { sessionId: string; timeoutMs?: number }
 ): PendingSuspension[] {
-  // 1. 定位最后一个 turn/start：只有它之后的尾部才可能是"未完结轮"
-  let lastTurnStart = -1;
-  for (let i = 0; i < events.length; i++) {
-    if (events[i].type === 'turn/start') lastTurnStart = i;
+  // 1. 按 turn/start 分段，并全局收集已闭合的 turn 号（支持重叠 turn 的历史日志）
+  const segments: Array<{ turn: number | null; events: LiriEvent[] }> = [];
+  const endedTurns = new Set<number>();
+  let current: { turn: number | null; events: LiriEvent[] } | null = null;
+  let sawTurnStart = false;
+  for (const e of events) {
+    if (e.type === 'turn/start') {
+      sawTurnStart = true;
+      const raw = (e.data as { turn?: unknown } | undefined)?.turn;
+      const turn = typeof raw === 'number' && raw > 0 ? raw : null;
+      current = { turn, events: [e] };
+      segments.push(current);
+    } else if (e.type === 'turn/end') {
+      const raw = (e.data as { turn?: unknown } | undefined)?.turn;
+      if (typeof raw === 'number' && raw > 0) endedTurns.add(raw);
+      if (current) current.events.push(e);
+    } else if (current) {
+      current.events.push(e);
+    } else {
+      current = { turn: null, events: [e] };
+      segments.push(current);
+    }
   }
-  const tail = lastTurnStart >= 0 ? events.slice(lastTurnStart) : events;
 
-  // 2. 尾轮已收口（存在 turn/end）⇒ 无挂起
-  if (tail.some((e) => e.type === 'turn/end')) return [];
+  // 2. 取所有未闭合轮的事件段；无任何 turn 事件时沿用"整段、遇 turn/end 即收口"旧口径
+  const openSegments = sawTurnStart
+    ? segments.filter((seg) => seg.turn !== null && !endedTurns.has(seg.turn))
+    : events.some((e) => e.type === 'turn/end')
+      ? []
+      : [{ turn: null, events: [...events] }];
+  if (openSegments.length === 0) return [];
+  const openEvents = openSegments.flatMap((seg) => seg.events);
 
-  // 3. 收集提问 + 解析标记（结构化 id 配对）
+  // 3. 收集未闭合轮中的提问 + 全局解析标记（结构化 id 配对）
   const askedAtById = new Map<
     string,
     { askedAt: number; question: string; toolCallId?: string }
   >();
   const resolvedIds = new Set<string>();
-  for (const e of tail) {
-    if (e.type === 'assistant/question') {
-      const d = e.data as {
-        questionId?: string;
-        question?: string;
-        toolCallId?: string;
-      };
-      if (typeof d.questionId === 'string' && d.questionId.length > 0) {
-        if (!askedAtById.has(d.questionId)) {
-          askedAtById.set(d.questionId, {
-            askedAt: e.time,
-            question: d.question ?? '',
-            toolCallId:
-              typeof d.toolCallId === 'string' && d.toolCallId.length > 0
-                ? d.toolCallId
-                : undefined,
-          });
-        }
+  for (const e of openEvents) {
+    if (e.type !== 'assistant/question') continue;
+    const d = e.data as {
+      questionId?: string;
+      question?: string;
+      toolCallId?: string;
+    };
+    if (typeof d.questionId === 'string' && d.questionId.length > 0) {
+      if (!askedAtById.has(d.questionId)) {
+        askedAtById.set(d.questionId, {
+          askedAt: e.time,
+          question: d.question ?? '',
+          toolCallId:
+            typeof d.toolCallId === 'string' && d.toolCallId.length > 0
+              ? d.toolCallId
+              : undefined,
+        });
       }
-    } else if (e.type === 'user/message' || e.type === 'assistant/status') {
-      const d = e.data as { questionId?: string };
-      if (typeof d.questionId === 'string' && d.questionId.length > 0) {
-        resolvedIds.add(d.questionId);
-      }
+    }
+  }
+  for (const e of events) {
+    if (e.type !== 'user/message' && e.type !== 'assistant/status') continue;
+    const d = e.data as { questionId?: string };
+    if (typeof d.questionId === 'string' && d.questionId.length > 0) {
+      resolvedIds.add(d.questionId);
     }
   }
 

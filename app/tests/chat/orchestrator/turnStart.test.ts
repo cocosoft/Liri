@@ -13,6 +13,8 @@ import { describe, expect, it } from 'bun:test';
 
 import { startStreamTurn } from '../../../src/chat/orchestrator/streamMessageTurnStart.js';
 import type { ChatOrchestratorHost } from '../../../src/chat/orchestrator/ChatOrchestrator.js';
+import type { EventLogQuery } from '@modules/session';
+import type { LiriEvent } from '@modules/session/types/events';
 
 type AppendedEvent = {
   type?: string;
@@ -84,5 +86,150 @@ describe('P2-1l S4 turn/start 写入 · 恢复最大 turn + 失败留痕', () =>
     });
     expect(r).toEqual({ started: false, turnNo: 0 });
     expect(appended).toHaveLength(1); // 已尝试写入
+  });
+});
+
+/** P0-1 / B15：带事件日志读/写面的宿主（用于回合所有权守卫回归） */
+function eventHost(initial: LiriEvent[], opts: { failTurnEnd?: number } = {}) {
+  const events = [...initial];
+  const appended: LiriEvent[] = [];
+  const host = {
+    toolRoundCount: 0,
+    getStreamMaxTurn: () =>
+      Promise.resolve(
+        events.reduce((max, e) => Math.max(max, e.seq ?? 0), 0) > 0
+          ? Math.max(
+              ...events
+                .filter((e) => e.type === 'turn/start' || e.type === 'turn/end')
+                .map((e) => Number((e.data as { turn?: number })?.turn ?? 0))
+            )
+          : 0
+      ),
+    readSessionEvents: (_sid: string, query: EventLogQuery) => {
+      const from = query.fromSeq ?? 1;
+      const limit = query.limit ?? 10_000;
+      const types = query.types ? new Set(query.types) : null;
+      return Promise.resolve(
+        events
+          .filter((e) => (e.seq ?? 0) >= from && (!types || types.has(e.type)))
+          .slice(0, limit)
+      );
+    },
+    appendStreamEvent: (_sid: string, event: LiriEvent) => {
+      const data = event.data as { turn?: number };
+      if (
+        event.type === 'turn/end' &&
+        opts.failTurnEnd !== undefined &&
+        data.turn === opts.failTurnEnd
+      ) {
+        return Promise.resolve({ ok: false, reason: 'io_failed', tailSeq: 0 });
+      }
+      const nextSeq =
+        events.reduce((max, e) => Math.max(max, e.seq ?? 0), 0) + 1;
+      const stored = { ...event, seq: nextSeq } as LiriEvent;
+      events.push(stored);
+      appended.push(stored);
+      return Promise.resolve({ ok: true, tailSeq: nextSeq });
+    },
+  } as unknown as ChatOrchestratorHost;
+  return { host, events, appended };
+}
+
+function ev(
+  seq: number,
+  type: LiriEvent['type'],
+  data: Record<string, unknown>
+): LiriEvent {
+  return {
+    type,
+    seq,
+    time: 1_000 + seq,
+    sessionId: 's1',
+    data,
+  } as unknown as LiriEvent;
+}
+
+describe('P0-1 回合所有权守卫：新 turn 分配前收口旧未闭合/挂起轮', () => {
+  it('挂起轮存在 ⇒ 先写 abandoned/superseded 收口 + turn/end，再分配新 turn', async () => {
+    const { host, appended } = eventHost([
+      ev(1, 'turn/start', { turn: 1 }),
+      ev(2, 'session/suspension', {
+        phase: 'suspended',
+        turn: 1,
+        suspendedAtCallSeq: 1,
+      }),
+      ev(3, 'assistant/tool_call', { toolCallId: 'tc-1' }),
+    ]);
+
+    const r = await startStreamTurn({ host, sessionId: 's1' });
+
+    expect(r).toEqual({ started: true, turnNo: 2, closedTurns: [1] });
+    expect(appended.map((e) => e.type)).toEqual([
+      'session/suspension',
+      'turn/end',
+      'turn/start',
+    ]);
+    expect(appended[0].data).toMatchObject({
+      phase: 'abandoned',
+      turn: 1,
+      reason: 'superseded_by_user_input',
+      terminationReason: 'superseded_by_user_input',
+    });
+    expect(appended[1].data).toEqual({
+      turn: 1,
+      finishReason: 'canceled',
+      terminationReason: 'superseded_by_user_input',
+    });
+    expect(appended[2].data).toEqual({ turn: 2 });
+  });
+
+  it('多个未闭合轮（4 非挂起 + 16 挂起，中间 5 已闭合）⇒ 按 turn 升序收口后再开轮', async () => {
+    const { host, appended } = eventHost([
+      ev(1, 'turn/start', { turn: 4 }),
+      ev(2, 'turn/start', { turn: 5 }),
+      ev(3, 'turn/end', {
+        turn: 5,
+        finishReason: 'stop',
+        terminationReason: 'completed',
+      }),
+      ev(4, 'turn/start', { turn: 16 }),
+      ev(5, 'session/suspension', { phase: 'suspended', turn: 16 }),
+    ]);
+
+    const r = await startStreamTurn({ host, sessionId: 's1' });
+
+    expect(r).toEqual({ started: true, turnNo: 17, closedTurns: [4, 16] });
+    expect(appended.map((e) => e.type)).toEqual([
+      'turn/end',
+      'session/suspension',
+      'turn/end',
+      'turn/start',
+    ]);
+    expect(appended[0].data).toEqual({
+      turn: 4,
+      finishReason: 'canceled',
+      terminationReason: 'superseded_by_user_input',
+    });
+    expect(appended[2].data).toEqual({
+      turn: 16,
+      finishReason: 'canceled',
+      terminationReason: 'superseded_by_user_input',
+    });
+    expect(appended[3].data).toEqual({ turn: 17 });
+  });
+
+  it('旧轮收口失败 ⇒ fail-closed 拒绝分配新 turn（不追加 turn/start）', async () => {
+    const { host, appended } = eventHost(
+      [
+        ev(1, 'turn/start', { turn: 1 }),
+        ev(2, 'session/suspension', { phase: 'suspended', turn: 1 }),
+      ],
+      { failTurnEnd: 1 }
+    );
+
+    const r = await startStreamTurn({ host, sessionId: 's1' });
+
+    expect(r).toEqual({ started: false, turnNo: 0 });
+    expect(appended.some((e) => e.type === 'turn/start')).toBe(false);
   });
 });

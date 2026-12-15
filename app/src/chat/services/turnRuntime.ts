@@ -15,6 +15,7 @@
  */
 
 import type { LiriEvent } from '@modules/session/types/events';
+import type { EventLogQuery } from '@modules/session';
 import type { LiriEventMap } from '@modules/session/types/eventPayloads';
 // 2026-12-11（口径统一）：原因 → (会话状态, turn/end 词) 的唯一表（语义取 `loopFacets`，
 // 与 `loop_runs` / 会话状态收敛同表）；本文件不再自建原因清单或 facet 分支。
@@ -22,6 +23,8 @@ import { resolveTurnDisposition } from '../terminationOutput';
 // L5（2026-12-12）：挂起轮不写 turn/end（跨挂起回合）—— 判定与登记都取自既有单点
 import { DataSessionStatus } from '@modules/session/types/session.js';
 import { markTurnSuspended } from '../turnEndRegistry';
+// P0-1 / B15（2026-12-15）：新回合前收口旧未闭合/挂起轮（与流式入口共用同一守卫）
+import { closeSupersededTurnsBeforeNewTurn } from './turnOwnership';
 
 /**
  * `turn/end.finishReason` 的运行时常量（值与 `LiriEventMap['turn/end']` 的类型联合同源）。
@@ -41,6 +44,11 @@ export interface TurnRuntimeHost {
     event: LiriEvent
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
   getStreamMaxTurn(sessionId: string): Promise<number>;
+  /** P0-1：事件读取面（缺省 ⇒ 旧测试替身跳过回合所有权守卫） */
+  readSessionEvents?(
+    sessionId: string,
+    query: EventLogQuery
+  ): Promise<LiriEvent[]>;
 }
 
 export type TurnFinishReason = NonNullable<
@@ -76,6 +84,16 @@ export async function beginTurn(
   sessionId: string
 ): Promise<TurnHandle> {
   try {
+    // P0-1：先收口旧未闭合/挂起轮；失败则拒绝分配新编号（fail-closed）
+    const readSessionEvents = host.readSessionEvents;
+    if (typeof readSessionEvents === 'function') {
+      const superseded = await closeSupersededTurnsBeforeNewTurn({
+        sessionId,
+        readEvents: (query) => readSessionEvents(sessionId, query),
+        appendEvent: (event) => host.appendStreamEvent(sessionId, event),
+      });
+      if (superseded.failedTurns.length > 0) return { turn: 0, started: false };
+    }
     const turn = (await host.getStreamMaxTurn(sessionId)) + 1;
     const result = await host.appendStreamEvent(sessionId, {
       type: 'turn/start',

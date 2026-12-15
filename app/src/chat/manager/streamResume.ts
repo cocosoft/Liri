@@ -62,6 +62,7 @@ import { clearTurnSuspended, markTurnSuspended } from '../turnEndRegistry';
 import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 // 2026-12-11（单一判定点）：`turn/end.finishReason` 的唯一映射入口
 import { decideTurnEnd } from '../services/turnRuntime';
+import { closeSupersededTurnsBeforeNewTurn } from '../services/turnOwnership';
 
 import { StreamingAutoCheckpoint } from '../services/StreamingAutoCheckpoint';
 // 2026-12-06：续跑前把状态机从 requires_action 复位到 running（与 pauseForApproval 同风格）
@@ -173,6 +174,14 @@ export interface StreamResumeDeps {
     sessionId: string,
     event: LiriEvent
   ) => Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
+  /**
+   * P0-1 / B15（2026-12-15）：事件读取面 —— 续跑新开轮前与流式入口共用同一回合所有权守卫
+   * （缺省 ⇒ 旧测试替身跳过收口，保持既有行为）。
+   */
+  readSessionEvents?: (
+    sessionId: string,
+    query: import('@modules/session').EventLogQuery
+  ) => Promise<LiriEvent[]>;
   /**
    * 2026-11-12（真机 `session_mwd9bnoyc7e3051cde`）：事件日志中已写入的最大 turn 编号。
    *
@@ -688,22 +697,42 @@ export class ChatStreamResume {
               : undefined,
           });
         } else {
-          const persistedTurn = await deps.getStreamMaxTurn(sessionId);
-          const nextTurn = persistedTurn + 1;
-          const started = await deps.appendStreamEvent(sessionId, {
-            type: 'turn/start',
-            seq: 0,
-            time: Date.now(),
-            sessionId,
-            data: {
-              turn: nextTurn,
-              // S2-b-1（A2 断言）：快照命中时显式标明"本回合从哪次调用接续"
-              ...(suspensionProbe.hit
-                ? { resumedFromCallSeq: suspensionProbe.suspendedAtCallSeq }
-                : {}),
-            },
-          });
-          if (started.ok) resumeTurnNo = nextTurn;
+          // P0-1 / B15：无挂起轮时新开轮前先收口旧未闭合轮（与 startStreamTurn 共用守卫）；
+          // 收口失败 ⇒ fail-closed 不写新 turn/start（保留 resumeTurnNo=0）。
+          let closeoutFailed = false;
+          const readSessionEvents = deps.readSessionEvents;
+          if (typeof readSessionEvents === 'function') {
+            const superseded = await closeSupersededTurnsBeforeNewTurn({
+              sessionId,
+              readEvents: (query) => readSessionEvents(sessionId, query),
+              appendEvent: (event) => deps.appendStreamEvent(sessionId, event),
+            });
+            closeoutFailed = superseded.failedTurns.length > 0;
+            if (closeoutFailed) {
+              logger.warn('resumeStream: 旧未闭合轮收口失败，不新开 turn', {
+                sessionId,
+                failedTurns: superseded.failedTurns,
+              });
+            }
+          }
+          if (!closeoutFailed) {
+            const persistedTurn = await deps.getStreamMaxTurn(sessionId);
+            const nextTurn = persistedTurn + 1;
+            const started = await deps.appendStreamEvent(sessionId, {
+              type: 'turn/start',
+              seq: 0,
+              time: Date.now(),
+              sessionId,
+              data: {
+                turn: nextTurn,
+                // S2-b-1（A2 断言）：快照命中时显式标明"本回合从哪次调用接续"
+                ...(suspensionProbe.hit
+                  ? { resumedFromCallSeq: suspensionProbe.suspendedAtCallSeq }
+                  : {}),
+              },
+            });
+            if (started.ok) resumeTurnNo = nextTurn;
+          }
         }
       } catch {
         // @ignore-catch — 事件追加失败不阻断续跑（CS03）；未开启 ⇒ finally 也不写 end

@@ -1150,6 +1150,7 @@
     "expired": [
       "app/src/ai/providers/VolcengineProvider.ts",
       "app/src/chat/manager/approvalExpiryCloseout.ts",
+      "app/src/chat/services/turnOwnership.ts",
       "app/src/infrastructure/http/handlers/inbox-handlers.ts",
       "app/src/tasks/evolution/promptSnippet.ts",
       "client/src/components/ChatArea/InboxBlock.tsx",
@@ -2498,8 +2499,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "P0-4 孤儿审批收割：approvalExpiryCloseout 复用 awaiting_approval 判据；turnTail/EventLogRepair 把 expired/abandoned 结案视为解除挂起",
-  "generatedAt": "2026-12-15T11:12:49.813Z",
+  "reason": "P0-1/B15 回合所有权：turnOwnership 识别 session/suspension expired/abandoned 结案相位（解除挂起/半收口补偿）",
+  "generatedAt": "2026-12-15T11:26:58.417Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

@@ -312,6 +312,13 @@ export const LOOP_FACET_BY_LOCAL_REASON: Readonly<Record<string, LoopFacet>> = {
     needsHuman: false,
     bucket: 'loop_aborted',
   },
+  // 2026-12-15（P0-1 / B15）：普通用户输入取代未闭合/挂起轮 ⇒ 旧轮按中止收口
+  superseded_by_user_input: {
+    outcome: 'aborted',
+    resumable: false,
+    needsHuman: false,
+    bucket: 'loop_aborted',
+  },
   // StageOrchestrator：StageChainPhase（必须覆盖全部成员；见 app 侧穷尽守卫测试）
   stage_awaiting_approval: {
     outcome: 'paused',

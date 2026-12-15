@@ -499,7 +499,7 @@ export class DomainSnapshotOps {
 
   // ---- 自动回复运行时（HTTP 等 service 侧消费；见 CoreAPI 声明处沿革 D-202）----
   // 2026-11-24（R00-003 收口）：getAutoReplyPort 已移入 `CoreAPIImpl`，经组合根注入的
-  // `autoReplyOps` 门面取值（auto-reply 无 `@modules/*` 别名，门面内用相对路径导入）。
+  // `autoReplyOps` 门面取值（A6-2a 起业务实现位于 `@openliri/auto-reply` 包）。
 
   // ---- A2A 对外面运行时（HTTP 等 service 侧消费；见 CoreAPI 声明处沿革 D-204）----
 

@@ -37,11 +37,11 @@ app/src/                      应用源码（34 个顶层目录；已物理拆�
 │
 ├── ui/ components/ ink/ cli/ vim/ keybindings/    终端 UI 与交互
 ├── types/                   共享类型定义
-├── auto-reply/ flows/ promptSuggestion/           自动回复 / 工作流 / 提示建议
+├── flows/ promptSuggestion/                       工作流 / 提示建议（auto-reply 已迁至 packages/）
 ├── remote/ subagents/ testing/ scripts/ wizard/   远程接入 / 子代理事件泵 / 测试辅助 / 内部脚本 / 配置向导
 └── （层归属逐一以 scripts/modules-to-layers.json 为准）
 
-packages/                     物理独立包（23 个，各含 package.json + tsconfig.json；说明符仍为 @modules/<module>）
+packages/                     物理独立包（45 个，各含 package.json + tsconfig.json；说明符为 @openliri/<pkg> 或 @modules/<module>）
 ├── kernel/                  core 层：内核桶 @openliri/kernel
 ├── infra/                   infra 层：config / error / monitoring / utils / system(含 state) / security …
 ├── service/                 service 层：session / execution / runtime / voice / bridge / streaming / ports …
@@ -53,6 +53,7 @@ packages/                     物理独立包（23 个，各含 package.json + t
 ├── tokenBudget/             app 层：Token 预算 / 定价 / 上下文窗口
 ├── vfs/                     app 层：AI-VFS（挂载 + 驱动契约）
 ├── docs/                    app 层：文档帮助
+├── auto-reply/              app 层：自动回复（规则引擎 + 渠道入站预处理钩子）
 ├── plugin-sdk/              app 层：插件 SDK
 ├── workspaces/              app 层：工作区注册 / 扫描 / 清理 / Git
 ├── governance/              app 层：治理模块
@@ -69,7 +70,7 @@ packages/                     物理独立包（23 个，各含 package.json + t
 
 > **层序**：`entry > ui > app > service > infra > core`（唯一事实源 `scripts/modules-to-layers.json`）。
 > **包边界门禁**：`bun run lint:infra`（R1–R34，逐包 `lint:<pkg>` 由 `lint:gate-parity` 校验覆盖）。
-> **迁移状态**：`app/src` 仍有 34 个顶层目录，迁包是**逐模块**进行、未迁者留在原地的中间态，不是双实现。
+> **迁移状态**：`app/src` 仍有 30 个顶层目录，迁包是**逐模块**进行、未迁者留在原地的中间态，不是双实现。
 
 ---
 

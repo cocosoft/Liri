@@ -45,7 +45,7 @@
     "context":  { "layer": "app", "description": "上下文管理" },
     "tokenBudget": { "layer": "app", "description": "Token 预算/定价/上下文窗口子系统（2026-10-02 D-224 由 `core/tokenBudget/` 改归 app）。根因：其出向依赖**全为 app**（`ai` 的 ModelRegistry/ALL_MODEL_CONFIGS/tokenizer 与 `context` 的 resolveContextWindow），且**无任何 core 消费者**（infra 侧唯一消费者 `analytics/CostTrackerPassesHook.ts` 系 @deprecated 死码已删）⇒ 原置 core 时 5 条 `core -> app` 倒挂（BULK-012 全量来源）。改归后出向一律合法，`core -> app` 归零。同 D-120(`modules`)/D-164(`appState`)/D-217(`compaction`) 手法。" },
     "query":    { "layer": "app", "description": "查询引擎 (TAOR)" },
-    "auto-reply": { "layer": "app", "description": "自动回复" },
+    "auto-reply": { "layer": "app", "description": "自动回复物理包（`packages/auto-reply`，2026-12-15 由 `app/src/auto-reply` 迁入，A6-2a）：规则引擎（优先级/冷却/持久化/统计）与渠道入站预处理钩子（DM/bot 过滤、冷却、限速、有界观测）。组合根门面与 HTTP 薄壳仍留 app" },
     "docs":     { "layer": "app", "description": "文档帮助" },
     "tasks":    { "layer": "app", "description": "任务系统" },
     "buddy":    { "layer": "app", "description": "虚拟伙伴" },

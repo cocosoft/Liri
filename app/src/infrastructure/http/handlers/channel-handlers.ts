@@ -74,15 +74,14 @@ async function getDisplayOptions(channelId: string): Promise<{
 /**
  * 获取自动回复预处理钩子（懒加载，全进程唯一）。
  *
- * - 守卫与统计实现见 `app/src/auto-reply/preChatAutoReply.ts`（经服务层端口取用引擎，channels 包不 import app，D2）；
+ * - 守卫与统计实现见 `@openliri/auto-reply`（`packages/auto-reply/src/auto-reply/preChatAutoReply.ts`；经服务层端口取用引擎，channels 包不 import app，D2）；
  * - v1 仅 DM、bot/自身过滤、发送者冷却、每分钟上限均在钩子内判定；
  * - 取用失败 ⇒ 返回 `undefined` 并留痕：自动回复是增强能力，**不得**阻断入站（D4 fail-open）。
  */
 async function getPreChatAutoReplyHook(): Promise<PreChatHook | undefined> {
   try {
-    // ⚠️ `auto-reply` 模块**无 `@modules/*` 别名**（同 `coreApiAppDepsFacades.ts`）⇒ 相对路径
-    const { initPreChatAutoReplyHook } =
-      await import('../../../auto-reply/index');
+    // A6-2a：业务实现已迁入 `@openliri/auto-reply` 包，此处只懒加载包入口。
+    const { initPreChatAutoReplyHook } = await import('@openliri/auto-reply');
     const port = await getCoreAPI().getAutoReplyPort();
     return await initPreChatAutoReplyHook((message, channel, sender) =>
       port.process(message, channel, sender)

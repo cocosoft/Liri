@@ -90,10 +90,9 @@ export function createDreamOpsFacade() {
 /** 自动回复运行时门面（`CoreApiAppDeps.autoReplyOps`） */
 export function createAutoReplyOpsFacade(): () => Promise<AutoReplyPort> {
   return async () => {
-    // ⚠️ `auto-reply` 模块**无 `@modules/*` 别名**（tsconfig 逐模块显式声明）
-    // ⇒ 入口层用相对路径导入（原 service 侧同样只能走相对路径）。
+    // A6-2a：业务实现已迁入 `@openliri/auto-reply` 包，本门面只做组合根取值。
     const { autoReplyEngine, getPreChatAutoReplyStats, mergeAutoReplyStats } =
-      await import('../auto-reply/index.js');
+      await import('@openliri/auto-reply');
     return {
       getAllRules: () => autoReplyEngine.getAllRules(),
       // M3（2026-12-06）：引擎统计 + 渠道预处理统计（命中/跳过 + 最近事件）

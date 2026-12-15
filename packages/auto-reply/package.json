@@ -1,0 +1,25 @@
+{
+  "name": "@openliri/auto-reply",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Liri 自动回复包（2026-12-15 由 `app/src/auto-reply` 迁入，A6-2a）：规则引擎（优先级/冷却/持久化/统计）与渠道入站预处理钩子（仅 DM、自身/bot 过滤、发送者冷却、每分钟上限、有界观测）。层归属 app：可依赖 app / service / infra / core；entry / ui 不得依赖本包，包内不得依赖 entry / ui 层。app 仅保留组合根门面与 HTTP 薄壳。",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/auto-reply/index.ts",
+      "import": "./src/auto-reply/index.ts"
+    },
+    "./*": {
+      "types": "./src/auto-reply/*.ts",
+      "import": "./src/auto-reply/*.ts"
+    }
+  },
+  "dependencies": {
+    "@openliri/channels": "file:../channels",
+    "@openliri/infra": "file:../infra",
+    "@openliri/kernel": "file:../kernel"
+  },
+  "scripts": {
+    "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  // P2（2026-12-01）：包自包含配置（不再 extends app/tsconfig.json）。
+  // @modules/channels 指向 packages/channels（service 层，app 可直接依赖），不含任何 app/src 命名空间。
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@openliri/auto-reply": ["./src/auto-reply/index.ts"],
+      "@openliri/auto-reply/*": ["./src/auto-reply/*"],
+      "@modules/auto-reply": ["./src/auto-reply/index.ts"],
+      "@modules/auto-reply/*": ["./src/auto-reply/*"],
+      "@openliri/kernel": ["../kernel/src/index.ts"],
+      "@openliri/kernel/*": ["../kernel/src/core/*"],
+      "@openliri/infra/*": ["../infra/src/*"],
+      "@openliri/channels": ["../channels/src/channels/index.ts"],
+      "@openliri/channels/*": ["../channels/src/channels/*"],
+      "@modules/channels": ["../channels/src/channels/index.ts"],
+      "@modules/channels/*": ["../channels/src/channels/*"],
+      "@shared/*": ["../../shared/*"]
+    }
+  },
+  "include": ["src/**/*"],
+  "exclude": ["dist", "**/tests/**", "**/*.test.ts", "**/*.test.tsx"]
+}

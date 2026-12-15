@@ -92,6 +92,25 @@ describe('ModuleInitializer 启停接入点（A1）', () => {
     expect(calls.initialized).toContain('core');
   });
 
+  it('A6-2a：禁用 auto-reply ⇒ 不进注册表/不可初始化，基座 essential 仍正常启动', async () => {
+    init.registerAllModules({ disabled: ['auto-reply'] });
+
+    expect(calls.registered).not.toContain('auto-reply');
+    expect(calls.registered).toContain('core');
+    expect(init.isModuleEnabled('auto-reply')).toBe(false);
+
+    await init.initializeEssentialModules();
+    expect(calls.initialized).toContain('core');
+    expect(calls.initialized).not.toContain('auto-reply');
+
+    await expect(init.initializeModule('auto-reply')).rejects.toMatchObject({
+      code: 'MODULE_DISABLED',
+    });
+    await expect(init.lazyInitializeModule('auto-reply')).rejects.toMatchObject(
+      { code: 'MODULE_DISABLED' }
+    );
+  });
+
   it('批量初始化/销毁跳过禁用模块；禁用模块不计入完成判定', async () => {
     (
       init as unknown as { _registerCombinedGateway: () => Promise<void> }

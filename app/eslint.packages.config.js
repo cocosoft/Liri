@@ -19,6 +19,7 @@
  */
 
 import cfg_agent from './eslint.agent.config.js';
+import cfg_auto_reply from './eslint.auto-reply.config.js';
 import cfg_buddy from './eslint.buddy.config.js';
 import cfg_channels from './eslint.channels.config.js';
 import cfg_compaction from './eslint.compaction.config.js';
@@ -62,6 +63,7 @@ import cfg_workspaces from './eslint.workspaces.config.js';
 
 export default [
   ...cfg_agent,
+  ...cfg_auto_reply,
   ...cfg_buddy,
   ...cfg_channels,
   ...cfg_compaction,

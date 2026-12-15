@@ -32,7 +32,7 @@ import {
   createPreChatAutoReplyHook,
   isIgnoredSender,
   mergeAutoReplyStats,
-} from '../../src/auto-reply/preChatAutoReply';
+} from '@openliri/auto-reply';
 
 const ZERO_SKIP = {
   ignored_sender: 0,

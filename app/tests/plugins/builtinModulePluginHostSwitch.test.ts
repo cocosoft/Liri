@@ -100,9 +100,13 @@ describe('A6-4-4 分批清单', () => {
       'governance',
       'skills',
     ]);
-    expect(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS.length).toBe(12);
+    expect([...BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch3]).toEqual([
+      'mail',
+      'calendar',
+    ]);
+    expect(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS.length).toBe(14);
     expect(new Set(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS).size).toBe(
-      12
+      14
     );
 
     const noHookBatchIds = [
@@ -125,8 +129,6 @@ describe('A6-4-4 分批清单', () => {
     }
 
     for (const excluded of [
-      'mail',
-      'calendar',
       'media',
       'cost',
       'security',
@@ -138,6 +140,26 @@ describe('A6-4-4 分批清单', () => {
       'runtime',
       'tasks',
     ]) {
+      expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
+    }
+  });
+
+  it('batch3 仅含非安全/非核心钩子模块 mail/calendar，钩子已声明且被管理', () => {
+    expect([...BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch3]).toEqual([
+      'mail',
+      'calendar',
+    ]);
+
+    for (const id of BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch3) {
+      const definition = MODULE_DEFINITIONS[id]!;
+      expect(definition.schedule?.priority).toBe(ModuleLoadPriority.DEFERRED);
+      expect(definition.schedule?.loadMode).toBe(DynamicLoadMode.ON_DEMAND);
+      expect(typeof definition.onReady).toBe('function');
+      expect(typeof definition.onDestroy).toBe('function');
+      expect(isBuiltinModulePluginHostManaged(id)).toBe(true);
+    }
+
+    for (const excluded of ['cost', 'media', 'doc']) {
       expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
     }
   });
@@ -221,6 +243,52 @@ describe('A6-4-4 ModuleRegistry 生命周期端口路由', () => {
     expect(calls).toEqual(['direct:onReady', 'direct:onDestroy']);
   });
 
+  it('batch3 钩子模块 mail：端口激活/注销不重复直连；无端口回退直连钩子', async () => {
+    const calls: string[] = [];
+    registerBuiltinModuleLifecyclePort({
+      async activate(descriptor: UnifiedLifecycleDescriptor) {
+        calls.push(`activate:${descriptor.id}`);
+      },
+      async deactivate(moduleId: string) {
+        calls.push(`deactivate:${moduleId}`);
+      },
+    });
+
+    const registry = new ModuleRegistry();
+    registry.register({
+      ...MODULE_DEFINITIONS.mail!,
+      dependencies: [],
+      optionalDependencies: [],
+      onReady: async () => {
+        calls.push('direct:onReady');
+      },
+      onDestroy: async () => {
+        calls.push('direct:onDestroy');
+      },
+    });
+    await registry.initialize('mail');
+    await registry.destroy('mail');
+    expect(calls).toEqual(['activate:mail', 'deactivate:mail']);
+
+    const fallbackCalls: string[] = [];
+    registerBuiltinModuleLifecyclePort(null);
+    const fallbackRegistry = new ModuleRegistry();
+    fallbackRegistry.register({
+      ...MODULE_DEFINITIONS.mail!,
+      dependencies: [],
+      optionalDependencies: [],
+      onReady: async () => {
+        fallbackCalls.push('direct:onReady');
+      },
+      onDestroy: async () => {
+        fallbackCalls.push('direct:onDestroy');
+      },
+    });
+    await fallbackRegistry.initialize('mail');
+    await fallbackRegistry.destroy('mail');
+    expect(fallbackCalls).toEqual(['direct:onReady', 'direct:onDestroy']);
+  });
+
   it('端口 activate/deactivate 抛错按隔离语义不阻断初始化与销毁', async () => {
     registerBuiltinModuleLifecyclePort({
       async activate() {
@@ -270,6 +338,34 @@ describe('A6-4-4 PluginHost 生命周期端口实现', () => {
     await port.deactivate('docs');
     expect(calls).toEqual(['ready', 'dispose', 'destroy']);
     expect(host.getRegistry().getPlugin('docs')).toBeUndefined();
+    await host.destroy();
+  });
+
+  it('batch3 钩子模块经真实 PluginHost 端口注册/注销，钩子执行且注销清理', async () => {
+    resetKernelServiceRegistry();
+    const host = new PluginHost({}, {}, stubPorts);
+    registerPluginHostBuiltinModuleLifecyclePort(host);
+    const calls: string[] = [];
+    const registry = new ModuleRegistry();
+    registry.register({
+      ...MODULE_DEFINITIONS.mail!,
+      dependencies: [],
+      optionalDependencies: [],
+      onReady: async () => {
+        calls.push('ready');
+      },
+      onDestroy: async () => {
+        calls.push('destroy');
+      },
+    });
+
+    await registry.initialize('mail');
+    expect(calls).toEqual(['ready']);
+    expect(host.getRegistry().getPlugin('mail')?.id).toBe('mail');
+
+    await registry.destroy('mail');
+    expect(calls).toEqual(['ready', 'destroy']);
+    expect(host.getRegistry().getPlugin('mail')).toBeUndefined();
     await host.destroy();
   });
 

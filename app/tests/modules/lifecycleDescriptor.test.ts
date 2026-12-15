@@ -21,15 +21,17 @@ describe('A4-1 统一生命周期描述符', () => {
     expect(descriptor.onDestroy).toBe(def.onDestroy);
   });
 
-  it('兼容字段 initialize/destroy 不写入新契约（A0-4 结论）', () => {
+  it('A6-4-4 batch8：cost 兼容 initialize 已迁为 onReady，且旧兼容字段不写入新契约', () => {
     const cost = MODULE_DEFINITIONS.cost!;
-    expect(typeof cost.initialize).toBe('function');
+    expect(cost.initialize).toBeUndefined();
+    expect(typeof cost.onReady).toBe('function');
     const descriptor = fromModuleDefinition(cost) as unknown as Record<
       string,
       unknown
     >;
     expect(descriptor.initialize).toBeUndefined();
     expect(descriptor.destroy).toBeUndefined();
+    expect(typeof descriptor.onReady).toBe('function');
   });
 
   it('70 个模块全部可投影且 id 唯一', () => {

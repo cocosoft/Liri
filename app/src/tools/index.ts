@@ -44,6 +44,12 @@ import {
 } from './security/ToolPermissionManager';
 import { ToolMonitor, globalToolMonitor } from './monitoring/ToolMonitor';
 
+// A6-4-4 batch8：media 模块统一生命周期 helper（供 ModuleDefinitions.media 钩子调用）
+export {
+  ensureMediaModuleReady,
+  destroyMediaModule,
+} from './media/MediaModule';
+
 // 导出核心组件
 export { ToolManager, globalToolManager };
 export {

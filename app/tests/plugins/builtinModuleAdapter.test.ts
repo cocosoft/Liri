@@ -237,15 +237,16 @@ describe('A6-4-1 70 模块投影', () => {
     expect(typeof calendar.onDestroy).toBe('function');
     expect(calendar.category).toBe('office');
 
-    // 兼容字段 initialize 不进入新契约（A4-1 结论）
+    // A6-4-4 batch8：cost 兼容 initialize 已迁为 onReady；旧兼容字段不进入新契约
     const cost = toBuiltinModuleDescriptor(MODULE_DEFINITIONS.cost!);
     expect('initialize' in cost).toBe(false);
     expect('destroy' in cost).toBe(false);
+    expect(typeof cost.onReady).toBe('function');
 
-    // media 的定义层无生命周期钩子（运行期由 main.ts 显式驱动 MediaModule）
+    // A6-4-4 batch8：media 生命周期迁入定义层钩子（main.ts 只触发模块初始化）
     const media = toBuiltinModuleDescriptor(MODULE_DEFINITIONS.media!);
-    expect(media.onReady).toBeUndefined();
-    expect(media.onDestroy).toBeUndefined();
+    expect(typeof media.onReady).toBe('function');
+    expect(typeof media.onDestroy).toBe('function');
     expect(media.category).toBe('image_generation');
   });
 

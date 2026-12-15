@@ -108,6 +108,11 @@ export {
   reloadUserSkills,
   type UserSkillsReloadStats,
 } from './BuiltinSkillBootstrap.js';
+export {
+  loadBuiltinEnabled,
+  persistBuiltinEnabled,
+  builtinEnabledFilePath,
+} from './BuiltinEnabledStore.js';
 // 用户技能安装（校验 → 写盘 → 热重载，供 skill(op=install) 调用）
 export {
   installSkill,

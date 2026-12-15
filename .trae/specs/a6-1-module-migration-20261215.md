@@ -1,6 +1,6 @@
 # A6-1 模块迁移（SDK 类别试点 + Office 归位）— 拆批评审方案
 
-> **状态**：📋 **待评审（2026-12-15）**；本文件只给评审方案，本轮不改代码。
+> **状态**：🚧 **A6-1-0 已实施（2026-12-15）**；A6-1-1（media 试点）随后实施；A6-1-2 Office 归位待单独评审。
 > **前置**：ADR-001（方案 1）；A4-0/A4-1/A4-2/A4-3（批次 1–5）/A4-4（0–3）已实施（统一生命周期描述符 + 定义层调度声明）；A6-0 已实施（office 复合能力分类契约）。
 > **上游方案**：`base-hardening-and-pluginization-20261214.md` §3 A6；`a0-base-hardening-audit-20261214.md` §1.2（四栏表）。
 > **门禁约束**：CD01–CD07（删除走六步核查、关键模块不以静态零引用为删除依据）；CS01（单一真源）；每迁一个模块需单测 + 启停开关实测 + CI 全绿。
@@ -118,3 +118,4 @@
 | 日期 | 变更 |
 |---|---|
 | 2026-12-15 | 初稿：A6-1 拆批评审方案（前置就绪核对、候选评估、D1–D4 决策点、A6-1-0/1/2 步骤与验收） |
+| 2026-12-15 | 实施 A6-1-0：`ModuleDefinition` 增可选 `pluginCapability`（复用 SDK `PluginCategoryCapability`）；声明 6 个模块（doc/mail/calendar → office，media → image_generation，skills → skill，voice → speech）；新增 `moduleCapabilityContract.test.ts`（validateCategory 校验 + 可选字段不影响调度/启停） |

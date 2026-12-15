@@ -29,6 +29,7 @@ import type {
   DynamicLoadMode,
   ModuleLoadPriority,
 } from '@openliri/kernel/LazyModuleStrategy';
+import type { PluginCategoryCapability } from '@modules/plugin-sdk';
 
 /**
  * A4-4：模块调度声明（定义层单一事实源）
@@ -58,6 +59,8 @@ export interface ModuleDefinition {
   configSchema?: object;
   /** A4-4：调度声明（priority/loadMode/trigger）；顺序仍由 MODULE_INITIALIZATION_ORDER 表达 */
   schedule?: ModuleScheduleDeclaration;
+  /** A6-1-0：插件能力分类声明（复用 SDK `PluginCategoryCapability`，值经 validateCategory 校验） */
+  pluginCapability?: PluginCategoryCapability;
 
   /** @deprecated 由 onLoad 替代，保留向后兼容 */
   initialize?: () => Promise<void>;

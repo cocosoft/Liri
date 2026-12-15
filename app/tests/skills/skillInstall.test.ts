@@ -16,7 +16,13 @@ import {
   setUserDataDirOverride,
 } from '@openliri/infra/environment';
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
-import { installSkill, reloadUserSkills, skillRegistry } from '@modules/skills';
+import {
+  initBuiltinSkills,
+  installSkill,
+  reloadUserSkills,
+  skillInjectionService,
+  skillRegistry,
+} from '@modules/skills';
 import { BundledSkillLoader } from '@modules/skills/loaders/sources/BundledSkillLoader';
 import type { PromptImplementation, Skill } from '@modules/skills/types';
 import {
@@ -238,6 +244,66 @@ describe('installSkill：目录 / zip / URL 边界', () => {
     await expect(installSkill({ url: 'file:///tmp/skill.md' })).rejects.toThrow(
       'http/https'
     );
+  });
+});
+
+describe('B4 技能安装与使用端到端验证（initBuiltinSkills → install → list/view/run → 注入）', () => {
+  it('安装后 15 个技能可见、view/run 返回新内容、注入块包含该技能，overwrite 更新生效', async () => {
+    await initBuiltinSkills();
+    const family = createSkillFamilyTool();
+    const ctx = {} as never;
+    const installed = await family.execute(
+      {
+        op: 'install',
+        content: skillMd(
+          'demo-e2e',
+          '端到端验证技能',
+          '# E2E 技能正文\n\nE2E_MARKER_V1'
+        ),
+      },
+      ctx
+    );
+    expect(installed.status).toBe(ToolExecutionStatus.SUCCESS);
+
+    // list：内置 14 + 用户 1 = 15，且模型可见
+    const listed = await family.execute({ op: 'list' }, ctx);
+    const listData = listed.data as {
+      skills: Array<{ name: string }>;
+      total: number;
+    };
+    expect(listData.total).toBe(15);
+    const names = listData.skills.map((s) => s.name);
+    expect(names).toContain('skill-creator');
+    expect(names).toContain('demo-e2e');
+
+    // view / run：实际读取到用户技能正文
+    const viewed = await family.execute({ op: 'view', name: 'demo-e2e' }, ctx);
+    const viewData = viewed.data as { content: string; name: string };
+    expect(viewData.name).toBe('demo-e2e');
+    expect(viewData.content).toContain('E2E_MARKER_V1');
+    const ran = await family.execute({ op: 'run', name: 'demo-e2e' }, ctx);
+    expect(String(ran.data)).toContain('E2E_MARKER_V1');
+
+    // 注入块：新技能立即可见（无需重启/手动刷新）
+    const prompt = skillInjectionService.getInjectionPrompt();
+    expect(prompt).toContain('<name>demo-e2e</name>');
+    expect(prompt).toContain('<name>skill-creator</name>');
+
+    // overwrite 更新后 view/run 返回新正文
+    await family.execute(
+      {
+        op: 'install',
+        content: skillMd(
+          'demo-e2e',
+          '端到端验证技能',
+          '# E2E 技能正文\n\nE2E_MARKER_V2'
+        ),
+        overwrite: true,
+      },
+      ctx
+    );
+    const reran = await family.execute({ op: 'run', name: 'demo-e2e' }, ctx);
+    expect(String(reran.data)).toContain('E2E_MARKER_V2');
   });
 });
 

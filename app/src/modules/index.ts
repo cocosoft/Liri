@@ -60,19 +60,12 @@ export {
 export const requestOnDemandModule = (moduleId: string) =>
   moduleInitializer.requestOnDemandModule(moduleId);
 
-// 导出延迟加载策略
+// 导出延迟加载基础设施（A4-4-3：纯调度查询已删除，调度声明见定义层 schedule）
 export {
   ModuleLoadPriority,
   DynamicLoadMode,
   DeferredLoader,
   deferredLoader,
-  getEssentialModuleIds,
-  getDeferredModuleIds,
-  getOnDemandModuleIds,
-  getModulePriority,
-  getModuleLoadMode,
-  isModuleDeferred,
-  isModuleOnDemand,
   requestModule,
   hasDynamicImport,
 } from '@openliri/kernel/LazyModuleStrategy';

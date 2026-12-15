@@ -3,7 +3,7 @@
  *
  * 钉四件事：
  *  ① **分段只认既有打点**（`launch_start` / `T0_preroll_*` …），缺失即不出现（不臆造 0）；
- *  ② **分级来自 `LAZY_MODULE_STRATEGY`**（critical / batch / on-demand），不另写清单；
+ *  ② **分级来自定义层 `ModuleDefinition.schedule`**（critical / batch / on-demand），不另写清单；
  *  ③ **首次使用只对 ON_DEMAND 可观测**，批次模块必须 `null` + `usageObservable=false`
  *     —— 报告不得把"不可观测"写成"未使用"；
  *  ④ 汇总口径：`initialized` 是 D1 主指标；`initializedAtStartup` 按就绪时刻切分。
@@ -91,7 +91,7 @@ describe('分段（复用既有打点）', () => {
   });
 });
 
-describe('分级（同源于 LAZY_MODULE_STRATEGY）', () => {
+describe('分级（同源于定义层 schedule）', () => {
   it('critical / deferred-batch / deferred-on-demand 三类各自落位', () => {
     const tiers = classifyModuleTiers(['monitoring', 'session', 'memory']);
     expect(tiers.get('monitoring')).toBe('critical');

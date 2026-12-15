@@ -648,10 +648,10 @@ src/<module>/
 
 ### R10-004 [MUST] 模块定义与加载策略必须数据对齐
 
-`ModuleDefinitions.ts` 的 `MODULE_INITIALIZATION_ORDER`（Phase 1-4 CRITICAL 段 / Phase 5-8 DEFERRED 段）与 `LazyModuleStrategy.ts` 的 `LAZY_MODULE_STRATEGY` 优先级必须对齐：
+`ModuleDefinitions.ts` 的 `MODULE_INITIALIZATION_ORDER`（Phase 1-4 CRITICAL 段 / Phase 5-8 DEFERRED 段）与各模块定义 `schedule.priority`（定义层单一事实源；A4-4 起不再有 kernel 策略表）必须对齐：
 - CRITICAL 模块必须位于 DEFERRED 标记之前（Phase 1-4）
 - DEFERRED 模块必须位于 DEFERRED 标记之后（Phase 5-8）
-- 新增/提升模块时同步更新两处（注释约定 → lint 校验：`bun run lint:arch` → R10-004，缺失声明/段位错配均报违规）
+- 新增/提升模块时在定义 `schedule` 中声明优先级并放到对应段位（lint 校验：`bun run lint:arch` → R10-004，缺失声明/段位错配均报违规）
 
 ---
 

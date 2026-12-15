@@ -6,11 +6,6 @@ import {
   DynamicLoadMode,
   ModuleLoadPriority,
   deferredLoader,
-  getEssentialModuleIds,
-  getDeferredModuleIds,
-  getOnDemandModuleIds,
-  getModulePriority,
-  getModuleLoadMode,
 } from '@openliri/kernel/LazyModuleStrategy';
 import {
   MODULE_DEFINITIONS,
@@ -49,21 +44,65 @@ function descriptorLookup() {
   };
 }
 
+function declarationOf(id: string) {
+  return MODULE_DEFINITIONS[id]!.schedule!;
+}
+
+function expectedEssentialIds(): string[] {
+  return MODULE_INITIALIZATION_ORDER.filter(
+    (id) => declarationOf(id).priority === ModuleLoadPriority.CRITICAL
+  );
+}
+
+function expectedDeferredBatchIds(): string[] {
+  return MODULE_INITIALIZATION_ORDER.filter((id) => {
+    const schedule = declarationOf(id);
+    return (
+      schedule.priority === ModuleLoadPriority.DEFERRED &&
+      (schedule.loadMode ?? DynamicLoadMode.BATCH) !== DynamicLoadMode.ON_DEMAND
+    );
+  });
+}
+
+function expectedOnDemandIds(): string[] {
+  return MODULE_INITIALIZATION_ORDER.filter((id) => {
+    const schedule = declarationOf(id);
+    return (
+      schedule.priority === ModuleLoadPriority.DEFERRED &&
+      (schedule.loadMode ?? DynamicLoadMode.BATCH) === DynamicLoadMode.ON_DEMAND
+    );
+  });
+}
+
 describe('A4-4 定义层调度声明与统一查询', () => {
-  it('全部 70 个模块声明 schedule，且与旧 kernel 策略表逐项一致（观察期对拍）', () => {
+  it('全部 70 个模块声明 schedule：23 CRITICAL / 47 DEFERRED / 25 ON_DEMAND', () => {
     const declaredIds = Object.keys(MODULE_DEFINITIONS);
     expect(declaredIds.length).toBe(70);
+    const critical = declaredIds.filter(
+      (id) => declarationOf(id).priority === ModuleLoadPriority.CRITICAL
+    );
+    expect(critical.length).toBe(23);
+    for (const id of critical) {
+      expect((declarationOf(id).trigger ?? '').length).toBeGreaterThan(0);
+    }
     for (const id of declaredIds) {
-      const declaration = MODULE_DEFINITIONS[id]?.schedule;
-      expect(declaration).toBeDefined();
-      expect(declaration!.priority).toBe(getModulePriority(id));
-      expect(declaration!.loadMode ?? DynamicLoadMode.BATCH).toBe(
-        getModuleLoadMode(id)
-      );
-      if (declaration!.priority === ModuleLoadPriority.CRITICAL) {
-        expect((declaration!.trigger ?? '').length).toBeGreaterThan(0);
+      const declaration = declarationOf(id);
+      expect(Object.values(ModuleLoadPriority)).toContain(declaration.priority);
+      if (declaration.loadMode !== undefined) {
+        expect(Object.values(DynamicLoadMode)).toContain(declaration.loadMode);
       }
     }
+    expect(expectedEssentialIds().length).toBe(23);
+    expect(expectedDeferredBatchIds().length).toBe(22);
+    expect(expectedOnDemandIds().length).toBe(25);
+    // 关键成员哨兵
+    expect(declarationOf('workflow')).toEqual({
+      priority: ModuleLoadPriority.DEFERRED,
+    });
+    expect(declarationOf('memory')).toEqual({
+      priority: ModuleLoadPriority.DEFERRED,
+      loadMode: DynamicLoadMode.ON_DEMAND,
+    });
     expect(() => assertUnifiedScheduleConsistency()).not.toThrow();
   });
 
@@ -76,30 +115,39 @@ describe('A4-4 定义层调度声明与统一查询', () => {
     }
   });
 
-  it('全量 70 模块对拍：统一查询与旧函数逐项深等', () => {
+  it('全量 70 模块：统一查询与定义层声明一致（顺序/分层/关键成员）', () => {
     const { lookup } = descriptorLookup();
     const order = [...MODULE_INITIALIZATION_ORDER];
     expect(getInitializationOrderUnified(order, lookup)).toEqual(order);
-    expect(getEssentialModuleIdsUnified(order, lookup)).toEqual(
-      getEssentialModuleIds(order)
-    );
-    expect(getDeferredModuleIdsUnified(order, lookup)).toEqual(
-      getDeferredModuleIds(order)
-    );
-    expect(getOnDemandModuleIdsUnified(order, lookup)).toEqual(
-      getOnDemandModuleIds(order)
-    );
+    const essential = getEssentialModuleIdsUnified(order, lookup);
+    expect(essential).toEqual(expectedEssentialIds());
+    expect(essential).toContain('core');
+    expect(essential).toContain('doc');
+    expect(essential).toContain('mcp');
+    expect(essential).not.toContain('workflow');
+
+    const deferred = getDeferredModuleIdsUnified(order, lookup);
+    expect(deferred).toEqual(expectedDeferredBatchIds());
+    expect(deferred).toContain('workflow');
+    expect(deferred).not.toContain('memory');
+
+    const onDemand = getOnDemandModuleIdsUnified(order, lookup);
+    expect(onDemand).toEqual(expectedOnDemandIds());
+    expect(onDemand).toContain('memory');
+    expect(onDemand).toContain('mail');
+    expect(onDemand).not.toContain('core');
+
     expect(getDestroyOrderUnified(order, lookup)).toEqual([...order].reverse());
   });
 
-  it('isOnDemandSchedule 与旧加载模式一致（25 个 ON_DEMAND）', () => {
+  it('isOnDemandSchedule 与定义层声明一致（25 个 ON_DEMAND）', () => {
     const { lookup } = descriptorLookup();
     const ids = Object.keys(MODULE_DEFINITIONS);
     const onDemandIds = ids.filter((id) => isOnDemandSchedule(id, lookup(id)));
     expect(onDemandIds.length).toBe(25);
-    expect(new Set(onDemandIds)).toEqual(
-      new Set(getOnDemandModuleIds([...MODULE_INITIALIZATION_ORDER]))
-    );
+    expect(new Set(onDemandIds)).toEqual(new Set(expectedOnDemandIds()));
+    expect(isOnDemandSchedule('core', lookup('core'))).toBe(false);
+    expect(isOnDemandSchedule('mail', lookup('mail'))).toBe(true);
   });
 
   it('fail-fast：描述符缺 schedule / 定义缺声明 / 顺序重复、缺失、未知', () => {
@@ -183,12 +231,11 @@ describe('A4-3/A4-4 ModuleInitializer 接入（与旧路径对拍）', () => {
     };
   });
 
-  it('initializeEssentialModules 顺序与旧 essential 集合一致', async () => {
+  it('initializeEssentialModules 顺序与定义层 CRITICAL 集合一致', async () => {
     init.registerAllModules();
     await init.initializeEssentialModules();
-    expect(calls.initialized).toEqual(
-      getEssentialModuleIds(MODULE_INITIALIZATION_ORDER)
-    );
+    expect(calls.initialized).toEqual(expectedEssentialIds());
+    expect(calls.initialized.length).toBe(23);
   });
 
   it('initializeAllModules / destroyAllModules 顺序与旧路径一致，session 后置钩子触发一次', async () => {
@@ -211,9 +258,7 @@ describe('A4-3/A4-4 ModuleInitializer 接入（与旧路径对拍）', () => {
       init.registerAllModules({ disabled: ['docs'] });
       init.scheduleDeferredModules();
       expect(scheduledIds).toEqual(
-        getDeferredModuleIds(MODULE_INITIALIZATION_ORDER).filter(
-          (id) => id !== 'docs'
-        )
+        expectedDeferredBatchIds().filter((id) => id !== 'docs')
       );
       expect(calls.registered).not.toContain('docs');
     } finally {

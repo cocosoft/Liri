@@ -405,7 +405,7 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
   ]);
 
   return (
-    <aside className="w-72 border-l border-gray-200 dark:border-gray-700 flex flex-col flex-shrink-0 bg-white dark:bg-gray-900 max-xl:absolute max-xl:inset-y-0 max-xl:right-0 max-xl:z-30 max-xl:shadow-2xl">
+    <aside className="w-72 border-l border-gray-200 dark:border-gray-700 flex flex-col flex-shrink-0 bg-white dark:bg-gray-900 max-xl:absolute max-xl:top-14 max-xl:bottom-0 max-xl:right-0 max-xl:z-30 max-xl:shadow-2xl">
       {/* Tab 栏 */}
       <div className="flex border-b border-gray-200 dark:border-gray-700 shrink-0">
         {[

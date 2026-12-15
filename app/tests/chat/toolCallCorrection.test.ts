@@ -51,6 +51,9 @@ describe('工具调用纠偏', () => {
 
     expect(h.reminders).toHaveLength(1);
     expect(h.reminders[0]).toContain('完全相同的工具');
+    // B20 P2-1：明确结果已在上文、不要改参数绕过
+    expect(h.reminders[0]).toContain('结果已在上文');
+    expect(h.reminders[0]).toContain('不要通过微调参数绕过');
     expect(h.pendingCount()).toBe(1);
   });
 

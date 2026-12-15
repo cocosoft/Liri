@@ -10,19 +10,18 @@
 
 import { resolve } from 'path';
 import {
-  resolveMediaDir,
-  resolveOutputDir,
-  resolveAttachmentsDir,
   isPathWithin,
+  resolveManagedMediaAllowedDirs,
 } from '@openliri/infra/environment';
 import { logSecurityBlock } from '@openliri/infra/security/SecurityAuditLogger';
 
-/** 允许的基础目录 */
-const ALLOWED_BASE_DIRS = [
-  resolveMediaDir(),
-  resolveOutputDir(),
-  resolveAttachmentsDir(),
-];
+/** 允许的基础目录（与审批提示/路径预检同源：`resolveManagedMediaAllowedDirs`） */
+const ALLOWED_BASE_DIRS = resolveManagedMediaAllowedDirs();
+
+/** 读取本模块实际生效的允许目录（预检/执行期校验同一份，供测试与诊断使用） */
+export function getManagedMediaAllowedDirs(): readonly string[] {
+  return ALLOWED_BASE_DIRS;
+}
 
 /** 禁止的路径模式 */
 const FORBIDDEN_PATTERNS = [

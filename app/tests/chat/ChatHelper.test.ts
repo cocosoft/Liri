@@ -62,6 +62,28 @@ describe('isEmptyAssistantWithoutToolCalls', () => {
     ).toBe(false);
   });
 
+  it('B19 P1-C：blocks 仅 tool_call（无顶层 tool_calls）⇒ 不判为空', () => {
+    expect(
+      isEmptyAssistantWithoutToolCalls(
+        asst({
+          content: '',
+          blocks: [{ type: 'tool_call', id: 'call_1' }],
+        } as Partial<Message>)
+      )
+    ).toBe(false);
+  });
+
+  it('B19 P1-C：空串 text 块仍判为空（无可见正文）', () => {
+    expect(
+      isEmptyAssistantWithoutToolCalls(
+        asst({
+          content: '',
+          blocks: [{ type: 'text', content: '' }],
+        } as Partial<Message>)
+      )
+    ).toBe(true);
+  });
+
   it('2026-12-06：content 为空但 blocks 有正文 ⇒ 不判为空（不再丢正文）', () => {
     expect(
       isEmptyAssistantWithoutToolCalls(

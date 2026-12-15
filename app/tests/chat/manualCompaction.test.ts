@@ -194,8 +194,13 @@ describe('压缩提交：无摘要时不写空 session/summary', () => {
 
     expect(result.committed).toBe(true);
     expect(events.map((e) => e.type)).toEqual(['context/compaction']);
-    const compaction = events[0].data as { summary: string };
+    const compaction = events[0].data as {
+      summary: string;
+      summaryEmpty?: boolean;
+    };
     expect(compaction.summary).toBe('');
+    // B20/P1-A：真正无摘要时显式标记，避免消费方把空串当压缩产物
+    expect(compaction.summaryEmpty).toBe(true);
   });
 });
 
@@ -249,6 +254,13 @@ describe('压缩提交：无 LLM 摘要时的确定性提取式摘要', () => {
       'context/compaction',
       'session/summary',
     ]);
+    const done = events[0].data as {
+      summary: string;
+      summaryEmpty?: boolean;
+    };
+    // B20/P1-A：done 事件摘要不再是空串（与 session/summary 同源提取式摘要）
+    expect(done.summary).toContain('确定性提取');
+    expect(done.summaryEmpty).toBeUndefined();
     const summary = events[1].data as {
       content: string;
       summaryKind?: string;

@@ -26,7 +26,12 @@
  * **同步懒初始化**（`session/bootstrap/SessionSystemBootstrap.ts:16,50`），故 `accumulateTurn` /
  * `appendToMemory` / `getMemoryContext` / `readRawMemory` / `writeRawMemory` 保持**同步**签名。
  */
-import type { ExtractionInput, MemoryItem, SessionMemory } from './types';
+import type {
+  AppendMemoryOptions,
+  ExtractionInput,
+  MemoryItem,
+  SessionMemory,
+} from './types';
 
 export interface SessionMemoryPort {
   /** 读取会话记忆 */
@@ -45,7 +50,11 @@ export interface SessionMemoryPort {
   ): { memory: SessionMemory; shouldTrigger: boolean };
 
   /** 把提炼结果追加进会话记忆，返回更新后的记忆 */
-  appendToMemory(memory: SessionMemory, newItems: MemoryItem[]): SessionMemory;
+  appendToMemory(
+    memory: SessionMemory,
+    newItems: MemoryItem[],
+    options?: AppendMemoryOptions
+  ): SessionMemory;
 
   /** 生成用于注入提示词的记忆上下文文本 */
   getMemoryContext(sessionId: string): string;

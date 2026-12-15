@@ -76,7 +76,7 @@ export type CompactionOutcome = {
    * 直接交给调用方走截断兜底。存在即表示"本次主动跳过"，与"未触发/无效果"区分。
    */
   degraded?: {
-    reason: 'consecutive_no_effect';
+    reason: 'consecutive_no_effect' | 'low_saving' | 'lock_busy';
     /** 冷却截止时间（ms epoch）；到期后允许再试 */
     until: number;
   };

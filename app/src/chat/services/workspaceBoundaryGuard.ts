@@ -106,6 +106,21 @@ export function formatWorkspaceRootsHint(roots: readonly string[]): string {
   );
 }
 
+/**
+ * B19 P1-D（2026-12-15）：受管媒体工具的审批提示 —— 按**工具真实路径域**给出允许目录。
+ *
+ * 旧实现对 `media_delete` 也追加「本会话可访问根：<工作区>」，与执行期
+ * `MediaPathGuard.resolveSafePath`（只认 ~/.pyapp/{media,output,attachments}）冲突，
+ * 导致审批白等、批准后必拒。
+ */
+export function formatManagedMediaRootsHint(roots: readonly string[]): string {
+  if (roots.length === 0) return '';
+  return (
+    `（本工具仅允许受管目录：${roots.join(' | ')}；` +
+    '会话工作区文件不在此路径域内，请改用其它工作区工具/命令处理）'
+  );
+}
+
 export interface WorkspaceBoundaryDeps {
   isSessionWorkspaceStrict?(sessionId?: string): boolean;
   getSessionWorkspaceRoots?(sessionId?: string): string[] | undefined;

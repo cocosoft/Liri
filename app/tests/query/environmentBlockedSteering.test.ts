@@ -140,6 +140,9 @@ describe('INV-EC-A5 环境阻塞先纠偏后收尾', () => {
     expect(steering).toHaveLength(1);
     expect(steering[0]?.source).toBe('orchestrator');
     expect(steering[0]?.text).toContain('环境阻塞');
+    // B20 P2-1：内联脚本/写失败给出明确改道（file_write 写脚本 + python <file>）
+    expect(steering[0]?.text).toContain('file_write');
+    expect(steering[0]?.text).toContain('python <file>');
     // 纠偏必须发生在收尾 error 事件**之前**（模型有机会改道）
     const steeringIndex = loop.observed.findIndex((o) => o.kind === 'steering');
     const firstErrorIndex = loop.observed.findIndex(

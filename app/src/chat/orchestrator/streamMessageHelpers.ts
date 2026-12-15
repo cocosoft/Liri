@@ -45,7 +45,10 @@ export function isStreamedContentSuperset(
 export function resolveCompactionFailureAttribution(
   failureOrDegraded:
     | { reason: 'exception'; message: string }
-    | { reason: 'consecutive_no_effect'; until?: number }
+    | {
+        reason: 'consecutive_no_effect' | 'low_saving' | 'lock_busy';
+        until?: number;
+      }
     | undefined
 ): {
   reason: 'exception' | 'no_effect';
@@ -69,6 +72,23 @@ export function resolveCompactionFailureAttribution(
         '可在「模型管理 → 任务分工」更换响应更快的摘要模型后重试。',
     };
   }
+  // B19 P1-A：低收益收敛（连续多次节省 <5%）与后台锁占用各自的降级文案可解释。
+  if (failureOrDegraded?.reason === 'low_saving') {
+    return {
+      reason: 'no_effect',
+      message:
+        '压缩已降级（连续多次压缩收益低于 5%）：本轮跳过 LLM 压缩，直接走截断兜底。' +
+        '可在「模型管理 → 任务分工」调整摘要模型或继续对话让上下文自然变化。',
+    };
+  }
+  if (failureOrDegraded?.reason === 'lock_busy') {
+    return {
+      reason: 'no_effect',
+      message:
+        '压缩已降级（同会话后台压缩正在进行）：本轮避免并发压缩，直接走截断兜底；' +
+        '后台压缩写回后下一轮会自动生效。',
+    };
+  }
   return {
     reason: 'no_effect',
     message:
@@ -90,6 +110,8 @@ export function resolveCompactionFailureAttribution(
 export function buildCompactionDoneData(params: {
   compactedRange: { startSeq: number; endSeq: number };
   summary: string;
+  /** B20/P1-A：摘要确实为空（LLM 与提取式均为空）⇒ 写标记供消费方区分 */
+  summaryEmpty?: boolean;
   /** 投影 summary 消息 id —— 可能不存在（`undefined`）⇒ 有值才写键 */
   summaryMessageId?: string;
   beforeTokens: number;
@@ -101,6 +123,7 @@ export function buildCompactionDoneData(params: {
     phase: 'done',
     compactedRange: params.compactedRange,
     summary: params.summary,
+    ...(params.summaryEmpty === true ? { summaryEmpty: true } : {}),
     ...(params.summaryMessageId !== undefined
       ? { summaryMessageId: params.summaryMessageId }
       : {}),

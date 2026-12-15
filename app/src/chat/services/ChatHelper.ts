@@ -97,6 +97,16 @@ export function isEmptyAssistantWithoutToolCalls(msg: Message): boolean {
   const hasMsgToolCalls =
     Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0;
   if (hasMetaToolCalls || hasMsgToolCalls) return false;
+  // 工具轮次助手消息可能仅以 block 承载 toolCall（无顶层 tool_calls 字段）——
+  // 与落盘判据（shouldRejectEmptyAssistantMessage）同源，不能当成空 assistant。
+  const blocks = Array.isArray(msg.blocks) ? msg.blocks : [];
+  const hasToolCallBlock = blocks.some(
+    (raw) =>
+      raw !== null &&
+      typeof raw === 'object' &&
+      (raw as { type?: unknown }).type === 'tool_call'
+  );
+  if (hasToolCallBlock) return false;
   if (msg.content.trim() !== '') return false;
   return extractVisibleMessageText({ blocks: msg.blocks }).trim() === '';
 }

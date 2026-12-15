@@ -39,8 +39,14 @@ export {
   resolveEmailAccount,
   listEmailAccountIds,
   removeEmailAccount,
+  extractEmailAccounts,
+  selectEmailChannelAccount,
 } from './accounts.js';
-export type { EmailAccount, ResolvedEmailAccount } from './accounts.js';
+export type {
+  EmailAccount,
+  ResolvedEmailAccount,
+  NamedEmailAccount,
+} from './accounts.js';
 
 export { EmailMonitor } from './monitor.js';
 

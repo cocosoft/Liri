@@ -50,7 +50,7 @@
     },
     "coding": {
       "disclosureCount": 25,
-      "providerSurfaceTokens": 2729,
+      "providerSurfaceTokens": 2786,
       "disclosureNames": [
         "agent",
         "bash",
@@ -81,7 +81,7 @@
     },
     "agent": {
       "disclosureCount": 25,
-      "providerSurfaceTokens": 2880,
+      "providerSurfaceTokens": 2938,
       "disclosureNames": [
         "agent",
         "bash",

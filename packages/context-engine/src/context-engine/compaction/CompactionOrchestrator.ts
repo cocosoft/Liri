@@ -50,6 +50,7 @@ import {
   measureRetention,
   mergeRetention,
   DEFAULT_RETENTION_WARN_RATIO,
+  DEFAULT_RETENTION_REJECT_RATIO,
   type RetentionResult,
 } from './retentionProbe';
 // P1-2（2026-11-04）：低保留时用**结构化事实**兜底（路径/命令；确定性抽取，无 LLM）
@@ -121,6 +122,12 @@ const TIER3_ABORT_GRACE_MS = Math.min(5_000, COMPACTION_TIMEOUT_MS);
 const COMPACTION_DEGRADED_AFTER_STREAK = 2;
 /** 降级冷却时长：10 个 Tier3 超时周期（=10 分钟）；到期后允许重新尝试一次 */
 const COMPACTION_DEGRADED_COOLDOWN_MS = COMPACTION_TIMEOUT_MS * 10;
+/**
+ * B19 P1-A（2026-12-15）：低收益压缩收敛阈值（同口径节省率 <5%）。
+ * 连续 K 次 trigger 压缩虽 applied 但收益 <5% ⇒ 同样进入降级冷却，避免"触发→微压→再触发"抖动。
+ */
+const COMPACTION_LOW_SAVING_PERCENT = 5;
+const COMPACTION_LOW_SAVING_STREAK = 2;
 
 /** R1（2026-09-16）：Tier3 迭代折叠——单批折叠源 token 预算（≤约 5 倍 max_tokens=2560，单次摘要可覆盖） */
 const FOLD_BATCH_SOURCE_TOKENS = 12_000;
@@ -367,7 +374,12 @@ export class CompactionOrchestrator {
    * - `degradedUntil`：降级冷却截止时间（epoch ms）。
    */
   private consecutiveNoEffect = new Map<string, number>();
+  private consecutiveLowSaving = new Map<string, number>();
   private degradedUntil = new Map<string, number>();
+  private degradedReason = new Map<
+    string,
+    'consecutive_no_effect' | 'low_saving'
+  >();
   /** 2026-12-06：后台压缩单飞（同一会话已有在途任务 ⇒ 复用其 Promise，不重复启动） */
   private bgCompactionInFlight = new Map<string, Promise<boolean>>();
 
@@ -446,8 +458,11 @@ export class CompactionOrchestrator {
       skipTier3Sync?: boolean;
       preEvaluated?: CompactionDecision;
       tracker?: CompactionTrackerLike;
+      /** B19 P1-A：本次决策所用窗口尺子（layer = 分层工作集窗口；缺省 model） */
+      windowBasis?: 'layer' | 'model';
     }
   ): Promise<CompactionOutcome> {
+    const windowBasis = options?.windowBasis ?? 'model';
     enterPhase('compaction:orchestrate');
     try {
       // 防止双管线并发压缩同一会话（P2-5：内存 + 磁盘双层锁，崩溃残留锁自动清除）
@@ -456,16 +471,23 @@ export class CompactionOrchestrator {
         const acquired = compactionLockStore.tryAcquire(ctx.sessionId);
         if (acquired === null) {
           // 并发拒绝是异常路径（同会话已被另一压缩管线占用），提升为 warn 便于排查
+          // B19 P1-A：不再把并发锁拒绝当成"无事发生"——结构化 degraded 回传给调用方，
+          // 由其走截断兜底并给出可解释提示（后台压缩在途时主请求可见降级原因）。
           logger.warn(
-            'compaction:already_in_progress — 压缩被并发锁拒绝，跳过本次压缩',
+            'compaction:already_in_progress — 压缩被并发锁拒绝，本轮降级跳过',
             {
               sessionId: ctx.sessionId,
               model: ctx.model,
               messageCount: messages.length,
               estimatedTokens: options?.preEvaluated?.calibratedTotal,
+              windowBasis,
             }
           );
-          return { messages, applied: false };
+          return {
+            messages,
+            applied: false,
+            degraded: { reason: 'lock_busy', until: Date.now() },
+          };
         }
         lockCompactionId = acquired;
         logger.info('compaction:lock_acquired — 编排器已获取压缩锁', {
@@ -510,9 +532,9 @@ export class CompactionOrchestrator {
           estimateLowerBound: decision.estimateLowerBound,
           reason: decision.reason ?? null,
           sessionId: ctx.sessionId,
-          // INV-EC-B4（2026-12-01）：决策用的是**模型窗口**（tracker.maxTokens），
+          // INV-EC-B4（2026-12-01）：决策窗口尺子由调用方声明（layer/model）——
           // 与 45K「分层工作集窗口」是两个概念；不得跨尺相减/相除算节省率。
-          windowBasis: 'model',
+          windowBasis,
         });
 
         // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：收敛冷却。
@@ -522,26 +544,35 @@ export class CompactionOrchestrator {
           const until = this.degradedUntil.get(ctx.sessionId);
           if (until !== undefined) {
             if (until > Date.now()) {
+              const reason =
+                this.degradedReason.get(ctx.sessionId) ??
+                'consecutive_no_effect';
               logger.warn(
                 'compaction:degraded_skip — 压缩降级冷却中，跳过本轮 LLM 压缩',
                 {
                   sessionId: ctx.sessionId,
                   until,
                   remainingMs: until - Date.now(),
+                  reason,
                   consecutiveNoEffect:
                     this.consecutiveNoEffect.get(ctx.sessionId) ?? 0,
+                  consecutiveLowSaving:
+                    this.consecutiveLowSaving.get(ctx.sessionId) ?? 0,
                   beforeTokens: decision.rawInputTokens,
+                  windowBasis,
                 }
               );
               return {
                 messages,
                 applied: false,
-                degraded: { reason: 'consecutive_no_effect', until },
+                degraded: { reason, until },
               };
             }
             // 冷却到期 ⇒ 重置计数，允许重新尝试一次
             this.degradedUntil.delete(ctx.sessionId);
+            this.degradedReason.delete(ctx.sessionId);
             this.consecutiveNoEffect.delete(ctx.sessionId);
+            this.consecutiveLowSaving.delete(ctx.sessionId);
           }
         }
 
@@ -552,8 +583,8 @@ export class CompactionOrchestrator {
             logger.debug('compaction:skip', {
               ratio: Number(decision.ratio.toFixed(3)),
               reason: decision.reason ?? 'below warning threshold',
-              // INV-EC-B4：占用比按**模型窗口**算
-              windowBasis: 'model',
+              // INV-EC-B4：占用比按调用方声明的窗口尺子算
+              windowBasis,
             });
             return { messages, applied: false };
           }
@@ -601,22 +632,85 @@ export class CompactionOrchestrator {
           return { messages, applied: false, failure };
         }
         // 排查日志：压缩完成（applied + 压缩后 tokens + 耗时）
+        // B19 P1-A（2026-12-15）：前后**同口径**（都用 estimateMessagesTokens 全量估值）。
+        // 旧实现 before 取 decision.rawInputTokens（可能是尾部下界）、after 取全量实测 ⇒
+        // 同一对象出现 before < after 且 applied:true 的矛盾日志（EC-B2/B4）。
+        const measuredBeforeTokens = estimateMessagesTokens(messages);
+        const measuredAfterTokens = estimateMessagesTokens(result.messages);
+        const effectiveApplied =
+          result.applied &&
+          isCompactionReduction(measuredBeforeTokens, measuredAfterTokens);
+        let finalResult: CompactionOutcome = result;
+        if (result.applied && !effectiveApplied) {
+          logger.warn('compaction:rejected_no_reduction', {
+            sessionId: ctx.sessionId,
+            reason: 'applied_but_not_smaller',
+            beforeTokens: measuredBeforeTokens,
+            afterTokens: measuredAfterTokens,
+            windowBasis,
+          });
+          finalResult = { messages, applied: false };
+        }
+        const savingPercent =
+          effectiveApplied && measuredBeforeTokens > 0
+            ? ((measuredBeforeTokens - measuredAfterTokens) /
+                measuredBeforeTokens) *
+              100
+            : 0;
         logger.info('compaction:②完成', {
           sessionId: ctx.sessionId,
-          applied: result.applied,
-          beforeTokens: decision.rawInputTokens,
-          afterTokens: estimateMessagesTokens(result.messages),
+          applied: effectiveApplied,
+          beforeTokens: measuredBeforeTokens,
+          afterTokens: measuredAfterTokens,
+          savingPercent: Number(savingPercent.toFixed(1)),
           elapsedMs: Date.now() - startTime,
-          // INV-EC-B4：前后值**同一估值器**（内容口径）⇒ 可相减；与分层窗口无换算关系
-          windowBasis: 'model',
+          // INV-EC-B4：前后值**同一估值器**（内容口径）⇒ 可相减；标注本次决策所用尺子
+          windowBasis,
         });
 
         // 2026-12-06：收敛计数 —— 只有"明确要压（trigger）却没压动"才累计；
-        // 成功应用一次即清零；达到阈值进入降级冷却（见上方 degraded_skip）。
+        // B19 P1-A：trigger 且 applied 但连续低收益（<5%）同样累计，达阈值进入降级冷却。
         if (ctx.sessionId) {
-          if (result.applied) {
-            this.consecutiveNoEffect.delete(ctx.sessionId);
-            this.degradedUntil.delete(ctx.sessionId);
+          if (finalResult.applied) {
+            if (decision.decision === 'trigger') {
+              if (savingPercent < COMPACTION_LOW_SAVING_PERCENT) {
+                const nextLow =
+                  (this.consecutiveLowSaving.get(ctx.sessionId) ?? 0) + 1;
+                this.consecutiveLowSaving.set(ctx.sessionId, nextLow);
+                if (nextLow >= COMPACTION_LOW_SAVING_STREAK) {
+                  const until = Date.now() + COMPACTION_DEGRADED_COOLDOWN_MS;
+                  this.degradedUntil.set(ctx.sessionId, until);
+                  this.degradedReason.set(ctx.sessionId, 'low_saving');
+                  this.consecutiveNoEffect.delete(ctx.sessionId);
+                  logger.warn(
+                    'compaction:degraded_enter — 连续低收益压缩，进入降级冷却',
+                    {
+                      sessionId: ctx.sessionId,
+                      reason: 'low_saving',
+                      consecutiveLowSaving: nextLow,
+                      savingPercent: Number(savingPercent.toFixed(1)),
+                      cooldownMs: COMPACTION_DEGRADED_COOLDOWN_MS,
+                      until,
+                      beforeTokens: measuredBeforeTokens,
+                      windowBasis,
+                    }
+                  );
+                } else {
+                  this.degradedUntil.delete(ctx.sessionId);
+                  this.degradedReason.delete(ctx.sessionId);
+                  this.consecutiveNoEffect.delete(ctx.sessionId);
+                }
+              } else {
+                this.consecutiveLowSaving.delete(ctx.sessionId);
+                this.consecutiveNoEffect.delete(ctx.sessionId);
+                this.degradedUntil.delete(ctx.sessionId);
+                this.degradedReason.delete(ctx.sessionId);
+              }
+            } else {
+              this.consecutiveNoEffect.delete(ctx.sessionId);
+              this.degradedUntil.delete(ctx.sessionId);
+              this.degradedReason.delete(ctx.sessionId);
+            }
           } else if (
             decision.decision === 'trigger' &&
             // 发送路径（skipTier3Sync）只跑 Tier1/2，压不动是"便宜路径没效果"，
@@ -625,24 +719,28 @@ export class CompactionOrchestrator {
           ) {
             const next = (this.consecutiveNoEffect.get(ctx.sessionId) ?? 0) + 1;
             this.consecutiveNoEffect.set(ctx.sessionId, next);
+            this.consecutiveLowSaving.delete(ctx.sessionId);
             if (next >= COMPACTION_DEGRADED_AFTER_STREAK) {
               const until = Date.now() + COMPACTION_DEGRADED_COOLDOWN_MS;
               this.degradedUntil.set(ctx.sessionId, until);
+              this.degradedReason.set(ctx.sessionId, 'consecutive_no_effect');
               logger.warn(
                 'compaction:degraded_enter — 连续压缩未应用，进入降级冷却',
                 {
                   sessionId: ctx.sessionId,
+                  reason: 'consecutive_no_effect',
                   consecutiveNoEffect: next,
                   cooldownMs: COMPACTION_DEGRADED_COOLDOWN_MS,
                   until,
                   beforeTokens: decision.rawInputTokens,
-                  failure: result.failure?.message,
+                  failure: finalResult.failure?.message,
+                  windowBasis,
                 }
               );
             }
           }
         }
-        return result;
+        return finalResult;
       } finally {
         if (ctx.sessionId && lockCompactionId) {
           compactionLockStore.release(ctx.sessionId, lockCompactionId);
@@ -891,8 +989,12 @@ export class CompactionOrchestrator {
     ctx: CompactionContext,
     decision: CompactionDecision,
     startTime: number,
-    options?: { skipTier3Sync?: boolean }
+    options?: {
+      skipTier3Sync?: boolean;
+      windowBasis?: 'layer' | 'model';
+    }
   ): Promise<CompactionOutcome> {
+    const windowBasis = options?.windowBasis ?? 'model';
     const beforeTokens = decision.rawInputTokens;
     /**
      * 2026-11-18（真机 `session_mwkthat73b80a6724f`）：**与压缩后同口径**的体积基线。
@@ -1069,6 +1171,8 @@ export class CompactionOrchestrator {
         afterTokens,
         maxTokens: decision.maxTokens,
         measuredBeforeTokens,
+        // INV-EC-B4：比较双方同尺（maxTokens 即本次决策所用窗口）
+        windowBasis,
       });
     }
     const durationMs = Date.now() - startTime;
@@ -1412,7 +1516,46 @@ export class CompactionOrchestrator {
           batchRetention.total > 0 &&
           batchRetention.ratio < DEFAULT_RETENTION_WARN_RATIO;
         const retentionUnmeasurable = batchRetention.total === 0;
-        if (lowRetention || retentionUnmeasurable) {
+        // B20/P1-A（2026-12-15 用户裁定）：极低保留（<0.1，含 0）拒绝该批 LLM 摘要，
+        // 回退确定性结构化事实；无事实可回退则拒绝该批并标记失败（不注入空泛摘要）。
+        const rejectLowRetention =
+          batchRetention.total > 0 &&
+          batchRetention.ratio < DEFAULT_RETENTION_REJECT_RATIO;
+        if (rejectLowRetention) {
+          const facts = extractStructuredFacts(batch);
+          const fallbackBlock = renderStructuredFactsBlock(facts);
+          if (fallbackBlock) {
+            const fallbackTokens = estimateMessagesTokens([
+              { role: 'system', content: fallbackBlock } as ChatMessage,
+            ]);
+            if (fallbackTokens < batchTokens) {
+              finalSummary = fallbackBlock;
+              factsInjected++;
+              logger.warn('compaction:low_retention_rejected_fallback_facts', {
+                sessionId: ctx.sessionId,
+                retentionRatio: Number(batchRetention.ratio.toFixed(3)),
+                retentionTotal: batchRetention.total,
+                retentionRetained: batchRetention.retained,
+                fallbackTokens,
+              });
+            }
+          }
+          if (finalSummary === summary) {
+            pool = [...batch, ...pool];
+            const message =
+              `Tier3 批次摘要保留度过低（ratio=${batchRetention.ratio.toFixed(3)}，` +
+              `${batchRetention.retained}/${batchRetention.total}），已拒绝该批摘要`;
+            foldFailure.message = message;
+            logger.warn('compaction:tier3_rejected_low_retention', {
+              sessionId: ctx.sessionId,
+              retentionRatio: Number(batchRetention.ratio.toFixed(3)),
+              retentionTotal: batchRetention.total,
+              retentionRetained: batchRetention.retained,
+              batchMessages: batch.length,
+            });
+            break;
+          }
+        } else if (lowRetention || retentionUnmeasurable) {
           const facts = extractStructuredFacts(batch);
           const block = renderStructuredFactsBlock(facts, {
             alreadyPresentIn: summary,
@@ -1584,7 +1727,12 @@ export class CompactionOrchestrator {
     ctx: CompactionContext
   ): Promise<boolean> {
     const decision = await this.evaluateCompaction(messages, ctx);
-    return decision.decision === 'trigger';
+    if (decision.decision !== 'trigger') return false;
+    // B19 P1-A（EC-B4）：`estimateLowerBound=true` 表示决策估值可能是尾部估算下界，
+    // 不得直接据此升 Tier3；用全量估值 `estimateMessagesTokens` 实测校准后再判。
+    if (!decision.estimateLowerBound) return true;
+    if (decision.maxTokens <= 0) return true;
+    return estimateMessagesTokens(messages) > decision.maxTokens;
   }
 
   /**

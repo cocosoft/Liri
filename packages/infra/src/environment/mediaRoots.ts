@@ -49,3 +49,14 @@ export const IMAGE_ROOTS = [
   MEDIA_IMAGES_ROOT,
   ATTACHMENTS_ROOT,
 ] as const;
+
+/**
+ * 受管媒体工具的允许目录（唯一事实源，B19 P1-D 2026-12-15）。
+ *
+ * 同时被 `MediaPathGuard.resolveSafePath`（执行期校验）与
+ * `ToolExecutionService._workspaceRootsHint`（审批提示）使用，保证两处"允许根"同源，
+ * 不再出现审批卡宣称"会话工作区根可删"而执行期只认受管目录的矛盾。
+ */
+export function resolveManagedMediaAllowedDirs(): string[] {
+  return [resolveMediaDir(), resolveOutputDir(), resolveAttachmentsDir()];
+}

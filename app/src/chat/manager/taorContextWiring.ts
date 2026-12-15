@@ -57,6 +57,13 @@ export interface TaorContextWiringHost {
     event: LiriEvent
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
   flushPendingPersists(): Promise<void>;
+  /** B20 P2-2：TAOR 工具轮用量走主链记账入口（含会话 totalTokens 回写） */
+  recordChatResponseUsage(
+    sessionId: string,
+    usage: Record<string, number> | null | undefined,
+    requestId?: number,
+    model?: string
+  ): void;
 }
 
 const TAOR_CONTEXT_HOST_KEYS = [
@@ -69,6 +76,7 @@ const TAOR_CONTEXT_HOST_KEYS = [
   '_msgPersist',
   'appendStreamEvent',
   'flushPendingPersists',
+  'recordChatResponseUsage',
 ] as const;
 
 /** 编译期全量覆盖检查（接口加成员而键表漏登记 ⇒ `tsc` 报错） */
@@ -124,6 +132,9 @@ export function buildTAORContextFor(
       host._msgPersist.addAndPersistMessage(sid, message),
     appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
     flushPendingPersists: () => host.flushPendingPersists(),
+    // B20 P2-2：TAOR 工具轮用量会话累计与主链同源
+    recordChatResponseUsage: (sid, usage, requestId, model) =>
+      host.recordChatResponseUsage(sid, usage, requestId, model),
     // P2（2026-12-06）：计划步骤的 assistant/tool 消息带 planId/stepId/isTaskMessage
     getRunningStep: (id) => taskOrchestrator.getRunningStepForSession(id),
   });

@@ -44,6 +44,26 @@ const logger = getLogger('chat:reactToolLoop');
 
 /** 分层窗口压缩的最小间隔（毫秒；`beforeReasoning` 独用） */
 export const LAYER_COMPACT_MIN_INTERVAL_MS = 30_000;
+/**
+ * B19 P1-A（2026-12-15）：分层窗口触发的最小超限比例（5%）。
+ * 旧实现仅 `estLayer > layerWindow` 即触发（真机 45080 vs 45000 只超 0.18% 就微压），
+ * 导致"超 80 tokens → Tier1 微压 0.7% → 下一轮再触发"的高频抖动。
+ */
+export const LAYER_COMPACT_MIN_OVERFLOW_RATIO = 0.05;
+
+/** B19 P1-A：分层窗口是否达到最小超限比例（纯函数，导出便于单测）。 */
+export function shouldTriggerLayerCompaction(
+  estimatedTokens: number,
+  layerWindowTokens: number
+): boolean {
+  if (layerWindowTokens <= 0 || estimatedTokens <= layerWindowTokens) {
+    return false;
+  }
+  return (
+    (estimatedTokens - layerWindowTokens) / layerWindowTokens >=
+    LAYER_COMPACT_MIN_OVERFLOW_RATIO
+  );
+}
 
 /** 本簇读取/改写的循环状态（与宿主共享同一对象 ⇒ 就地改写即生效） */
 export interface PreReasoningLoopState {
@@ -327,7 +347,11 @@ export async function runBeforeReasoning(
       Date.now() - deps.getLastLayerCompactAt() > layerMinIntervalMs
     ) {
       const estLayer = deps.estimateMessagesTokens(deps.loopState.messages);
-      if (estLayer > layerWindowTokens) {
+      const overflowRatio =
+        layerWindowTokens > 0
+          ? (estLayer - layerWindowTokens) / layerWindowTokens
+          : 0;
+      if (shouldTriggerLayerCompaction(estLayer, layerWindowTokens)) {
         deps.setLastLayerCompactAt(Date.now());
         logger.warn('reactToolLoop:分层窗口压缩触发（提前压缩点）', {
           sessionId: session.id,
@@ -335,6 +359,8 @@ export async function runBeforeReasoning(
           messageCount: deps.loopState.messages.length,
           estimatedTokens: estLayer,
           layerWindow: layerWindowTokens,
+          overflowRatio: Number(overflowRatio.toFixed(3)),
+          minOverflowRatio: LAYER_COMPACT_MIN_OVERFLOW_RATIO,
           // INV-EC-B4（2026-12-01）：**标明本次判定用的尺子** —— 分层工作集窗口，
           // 不是模型窗口；两把尺子不得相减/相除算节省率（节省率只用同一估值器的前后值）。
           windowBasis: 'layer',
@@ -345,14 +371,16 @@ export async function runBeforeReasoning(
           session.id,
           'react 分层窗口压缩触发'
         );
-        // R2①（2026-09-16 fix A）：去掉 skipTier3Sync，循环内同步执行 Tier3 迭代折叠。
-        // 根因：skipTier3Sync 使 LLM 折叠在 ReAct 循环内从不执行（且无人调用 compactSessionInBackground），
-        // 而 Tier2 snip 因 ReAct 单任务 user 轮次少（turns≤6）天然不生效 → applied 恒 false → 退避白跑。
-        // 这是 ReAct 循环内唯一能真实削减上下文的路径，代价是工具循环最多让步 60s（_runFullCompactionWithTimeout 兜底）。
+        // B19 P1-A（2026-12-15）：分层窗口只允许**确定性压缩**（Tier2 snip，毫秒级），
+        // 不再同步升级 Tier3 LLM 摘要（真机单会话 Tier3 累计数分钟 / 60s 超时 9 次）。
+        // Tier3 只由模型窗口真实超限驱动（由 streamMessageFlow / 后台压缩承担）。
         const layered = await compactionOrchestrator.compact(
           deps.loopState.messages as unknown as ChatMessage[],
           { model, sessionId: session.id },
           {
+            skipTier3Sync: true,
+            // INV-EC-B4：本次决策按分层窗口（layer）尺子
+            windowBasis: 'layer',
             preEvaluated: {
               decision: 'trigger',
               // G2（2026-11-18）：口径自解释 —— 本处 estLayer 是原始 input 估值，

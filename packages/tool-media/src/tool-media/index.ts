@@ -24,6 +24,7 @@ export { createImageWatermarkTool } from './ImageWatermarkTool';
 export { createImageAdjustTool } from './ImageAdjustTool';
 export { createMediaInfoTool } from './MediaInfoTool';
 export { createMediaDeleteTool } from './MediaDeleteTool';
+export { getManagedMediaAllowedDirs, resolveSafePath } from './MediaPathGuard';
 export { createMediaDeleteBatchTool } from './MediaDeleteBatchTool';
 export { createVideoCompressTool } from './VideoCompressTool';
 export { createVideoExtractAudioTool } from './VideoExtractAudioTool';

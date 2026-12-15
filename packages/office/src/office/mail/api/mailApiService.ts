@@ -146,6 +146,30 @@ export async function saveMailConfig(
   // 连接测试通过后再加密密码落盘（BUG-2：禁止密文参与认证测试）
   account.pass = deps.encryptPassword(String(password));
 
+  // B4-3：给定 accountId ⇒ 多账户 upsert（保留其余账户）；缺省沿用旧「清空后写入」语义
+  const requestedAccountId =
+    typeof body['accountId'] === 'string' && body['accountId'].trim()
+      ? body['accountId'].trim()
+      : '';
+  if (requestedAccountId) {
+    const config = await emailTool.configService.load();
+    const matchIndex = config.accounts.findIndex(
+      (item) => item.id === requestedAccountId || item.user === emailAddress
+    );
+    const mergedAccount: EmailAccount = {
+      ...account,
+      id:
+        matchIndex >= 0 ? config.accounts[matchIndex]!.id : requestedAccountId,
+    };
+    if (matchIndex >= 0) {
+      config.accounts[matchIndex] = mergedAccount;
+    } else {
+      config.accounts.push(mergedAccount);
+    }
+    await emailTool.configService.save(config);
+    return { ok: true, accountCount: config.accounts.length };
+  }
+
   // 幂等：先清除已有配置，再写入（BUG-7：避免每次保存堆积账户）
   const existingAccounts = emailTool.getAccounts();
   if (existingAccounts.length > 0) {
@@ -204,6 +228,24 @@ export async function sendMailFromApi(
   const emailTool = deps.createEmailTool();
   await emailTool.configService.load();
 
+  const ccRaw = body['cc'];
+  const ccList = Array.isArray(ccRaw)
+    ? ccRaw.map((item) => String(item).trim()).filter(Boolean)
+    : typeof ccRaw === 'string'
+      ? ccRaw
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean)
+      : [];
+  const htmlBody =
+    typeof body['htmlBody'] === 'string' && body['htmlBody'].trim()
+      ? body['htmlBody']
+      : undefined;
+  const accountId =
+    typeof body['accountId'] === 'string' && body['accountId'].trim()
+      ? body['accountId'].trim()
+      : undefined;
+
   const result = await emailTool.send({
     to:
       typeof toValue === 'string'
@@ -212,6 +254,9 @@ export async function sendMailFromApi(
     subject: String(body['subject']),
     body: String(body['body']),
     attachments: body['attachments'] as EmailSendArgs['attachments'],
+    ...(ccList.length > 0 ? { cc: ccList } : {}),
+    ...(htmlBody ? { htmlBody } : {}),
+    ...(accountId ? { accountId } : {}),
   });
 
   // G-8：写入失败仅记日志，不返回 500——否则已发出邮件被误报失败，用户重试导致重复发送

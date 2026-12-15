@@ -20,6 +20,11 @@ import type {
 } from '@modules/channels/types';
 import { fetchImapInbox, collectThreadReferences } from './imapClient';
 import { SmtpClient, mimeTypeForExt } from './smtpTransport';
+import {
+  extractEmailAccounts,
+  selectEmailChannelAccount,
+  type NamedEmailAccount,
+} from './accounts';
 import { validateDeliveryAttachmentPath } from '@openliri/infra/security/attachmentPathGuard';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { handleError } from '@openliri/infra/error';
@@ -27,6 +32,26 @@ import { setEmailRuntime, clearEmailRuntime } from './runtime';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('channels:email:EmailChannel');
+
+/** B4：解析邮件通道配置中的账户列表与当前选中账户（未知显式账户 ⇒ selected=null） */
+function resolveEmailAccountSelection(config: Record<string, unknown>): {
+  accounts: NamedEmailAccount[];
+  requested?: string;
+  selected: NamedEmailAccount | null;
+} {
+  const accounts = extractEmailAccounts(config);
+  const requested =
+    typeof config['activeAccountId'] === 'string'
+      ? config['activeAccountId']
+      : typeof config['accountId'] === 'string'
+        ? config['accountId']
+        : undefined;
+  return {
+    accounts,
+    ...(requested !== undefined ? { requested } : {}),
+    selected: selectEmailChannelAccount(accounts, requested),
+  };
+}
 
 /**
  * Email 配置
@@ -325,31 +350,71 @@ class EmailChannelPlugin extends BaseChannelPlugin {
       },
 
       start: async (config: Record<string, unknown>): Promise<void> => {
-        const imapSecure = config['imapSecure'] !== false;
+        const { requested, selected: account } =
+          resolveEmailAccountSelection(config);
+        if (requested?.trim() && !account) {
+          throw new AppError(
+            `Email: 未找到指定邮箱账户: ${requested}`,
+            ErrorCategory.VALIDATION,
+            ErrorSeverity.HIGH,
+            'INVALID_INPUT',
+            { channel: 'email', accountId: requested }
+          );
+        }
+        const imapSecure =
+          account?.imapSecure ?? config['imapSecure'] !== false;
         const imapHost = String(
-          config['imapHost'] ?? config['host'] ?? ''
+          account?.imapHost ??
+            config['imapHost'] ??
+            account?.host ??
+            config['host'] ??
+            ''
         ).trim();
-        const imapPort = Number(config['imapPort'] ?? (imapSecure ? 993 : 143));
+        const imapPort = Number(
+          account?.imapPort ?? config['imapPort'] ?? (imapSecure ? 993 : 143)
+        );
         const imapAuthMethod =
-          config['imapAuthMethod'] === 'oauth2' || config['imapOAuth'] === true
+          account?.imapAuthMethod ??
+          (config['imapAuthMethod'] === 'oauth2' || config['imapOAuth'] === true
             ? ('oauth2' as const)
-            : ('login' as const);
+            : ('login' as const));
         const imapConfig = {
           host: imapHost,
           port: Number.isFinite(imapPort) ? imapPort : imapSecure ? 993 : 143,
           secure: imapSecure,
-          starttls: !imapSecure && config['imapStartTls'] === true,
+          starttls:
+            !imapSecure &&
+            (account?.imapStartTls ?? config['imapStartTls'] === true),
           authMethod: imapAuthMethod,
           accessToken: String(
-            config['imapAccessToken'] ?? config['accessToken'] ?? ''
+            account?.imapAccessToken ??
+              config['imapAccessToken'] ??
+              config['accessToken'] ??
+              ''
           ),
-          user: String(config['imapUser'] ?? config['user'] ?? '').trim(),
-          pass: String(config['imapPass'] ?? config['pass'] ?? ''),
-          mailbox: String(config['imapMailbox'] ?? 'INBOX'),
+          user: String(
+            account?.imapUser ??
+              config['imapUser'] ??
+              account?.user ??
+              config['user'] ??
+              ''
+          ).trim(),
+          pass: String(
+            account?.imapPass ??
+              config['imapPass'] ??
+              account?.pass ??
+              config['pass'] ??
+              ''
+          ),
+          mailbox: String(
+            account?.imapMailbox ?? config['imapMailbox'] ?? 'INBOX'
+          ),
           limit:
-            typeof config['imapLimit'] === 'number'
-              ? (config['imapLimit'] as number)
-              : undefined,
+            typeof account?.imapLimit === 'number'
+              ? account.imapLimit
+              : typeof config['imapLimit'] === 'number'
+                ? (config['imapLimit'] as number)
+                : undefined,
         };
         if (!imapConfig.host || !imapConfig.user) {
           throw new AppError(
@@ -400,33 +465,67 @@ class EmailChannelPlugin extends BaseChannelPlugin {
 
   protected validateConfig(config: Record<string, unknown>): string[] {
     const errors: string[] = [];
-    if (!config['host']) errors.push('缺少 host (SMTP 服务器地址)');
-    if (!config['user']) errors.push('缺少 user (SMTP 用户名)');
-    if (!config['pass']) errors.push('缺少 pass (SMTP 密码)');
-    if (!config['fromAddress']) errors.push('缺少 fromAddress (发件人邮箱)');
+    const { accounts, requested, selected } =
+      resolveEmailAccountSelection(config);
+    if (accounts.length === 0) {
+      if (!config['host']) errors.push('缺少 host (SMTP 服务器地址)');
+      if (!config['user']) errors.push('缺少 user (SMTP 用户名)');
+      if (!config['pass']) errors.push('缺少 pass (SMTP 密码)');
+      if (!config['fromAddress']) {
+        errors.push('缺少 fromAddress (发件人邮箱)');
+      }
+      return errors;
+    }
+    if (requested?.trim() && !selected) {
+      errors.push(`未找到指定邮箱账户: ${requested}`);
+      return errors;
+    }
+    if (!selected) return errors;
+    if (!selected.host) errors.push('缺少 host (SMTP 服务器地址)');
+    if (!selected.user) errors.push('缺少 user (SMTP 用户名)');
+    if (selected.authMethod === 'oauth2') {
+      if (!selected.accessToken) errors.push('缺少 accessToken (OAuth2)');
+    } else if (!selected.pass) {
+      errors.push('缺少 pass (SMTP 密码)');
+    }
+    if (!selected.fromAddress) errors.push('缺少 fromAddress (发件人邮箱)');
     return errors;
   }
 
   protected async onConnect(config: Record<string, unknown>): Promise<void> {
+    const { requested, selected } = resolveEmailAccountSelection(config);
+    if (requested?.trim() && !selected) {
+      throw new AppError(
+        `Email: 未找到指定邮箱账户: ${requested}`,
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'INVALID_INPUT',
+        { channel: 'email', accountId: requested }
+      );
+    }
     const authMethod =
-      config['authMethod'] === 'oauth2' || config['oauth2'] === true
+      selected?.authMethod ??
+      (config['authMethod'] === 'oauth2' || config['oauth2'] === true
         ? ('oauth2' as const)
-        : ('login' as const);
+        : ('login' as const));
     this.smtpConfig = {
-      host: (config['host'] as string) || '',
-      port: (config['port'] as number) || 587,
-      secure: (config['secure'] as boolean) || false,
-      user: (config['user'] as string) || '',
-      pass: (config['pass'] as string) || '',
+      host: selected?.host || (config['host'] as string) || '',
+      port: selected?.port || (config['port'] as number) || 587,
+      secure: selected?.secure ?? ((config['secure'] as boolean) || false),
+      user: selected?.user || (config['user'] as string) || '',
+      pass: selected?.pass || (config['pass'] as string) || '',
       authMethod,
-      accessToken: String(
-        config['accessToken'] ??
-          config['oauthAccessToken'] ??
-          config['smtpAccessToken'] ??
-          ''
-      ),
-      fromAddress: (config['fromAddress'] as string) || '',
-      fromName: (config['fromName'] as string) || 'Liri',
+      accessToken:
+        selected?.accessToken ??
+        String(
+          config['accessToken'] ??
+            config['oauthAccessToken'] ??
+            config['smtpAccessToken'] ??
+            ''
+        ),
+      fromAddress:
+        selected?.fromAddress || (config['fromAddress'] as string) || '',
+      fromName: selected?.fromName || (config['fromName'] as string) || 'Liri',
       timeout: (config['timeout'] as number) || 30000,
     };
 

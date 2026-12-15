@@ -14,7 +14,11 @@ import { CompactionOrchestrator } from '../../src/context/compaction/CompactionO
 type RunFull = (
   messages: ChatMessage[],
   ctx: { model: string; sessionId?: string }
-) => Promise<{ messages: ChatMessage[]; applied: boolean }>;
+) => Promise<{
+  messages: ChatMessage[];
+  applied: boolean;
+  failure?: { message: string };
+}>;
 
 const runFull = (orch: CompactionOrchestrator): RunFull =>
   (orch as unknown as { runFullCompaction: RunFull }).runFullCompaction.bind(
@@ -94,6 +98,22 @@ describe('P1-2：低保留折叠补结构化事实', () => {
     expect(joined).toContain('【结构化事实（压缩时原样保留）】');
     expect(joined).toContain(targetPath);
     expect(joined).toContain(command);
+  });
+
+  it('B20：极低保留（ratio=0）且无结构化事实可回退 ⇒ 拒绝该批摘要并标失败', async () => {
+    const orch = new CompactionOrchestrator({
+      aiService: { generate: async () => ({ content: '短摘要' }) },
+    });
+    const result = await runFull(orch)(
+      [head, noisyUser(), user('第 2 轮补充')],
+      {
+        model: 'm',
+        sessionId: 's',
+      }
+    );
+
+    expect(result.applied).toBe(false);
+    expect(result.failure?.message).toContain('保留度过低');
   });
 
   it('摘要已保留这些事实 ⇒ 不重复追加（零噪声）', async () => {

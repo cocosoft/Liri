@@ -1,15 +1,24 @@
 /**
  * SMTP 邮件发送器
- * 基于 nodemailer，支持密码模式和 OAuth2 模式
- * 强制 TLS、频率限制、日志脱敏
+ *
+ * B3（2026-12-15）：发送实现统一到 `channels/email`（SmtpClient 单一事实源），
+ * 本类只负责账户选择、信封映射、附件白名单与限流；不再维护第二套 nodemailer 发送路径。
+ * 支持密码模式与 OAuth2（AUTH XOAUTH2）。
  */
 
+import { readFileSync } from 'fs';
 import { Logger, LogLevel } from '@openliri/infra/monitoring';
+import {
+  SmtpClient,
+  mimeTypeForExt,
+  type SmtpAttachment,
+  type SmtpTransportConfig,
+} from '@modules/channels/email/smtpTransport';
+import { validateDeliveryAttachmentPath } from '@openliri/infra/security/attachmentPathGuard';
 import type { EmailSendArgs, EmailSendResult } from '../mail/types';
 import { EmailConfigService } from './EmailConfigService';
 import type { EmailAccount } from '../mail/types';
 import { resolvePlainPassword } from './crypto';
-import { resolveAttachmentsDir } from '@openliri/infra/environment';
 
 const logger = new Logger({
   module: 'mail:email',
@@ -65,9 +74,15 @@ export function buildSmtpEnvelope(args: EmailSendArgs): {
   };
 }
 
+function splitAddressList(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
 /**
  * 邮件发送器
- * 动态加载 nodemailer 避免非 enterprise 构建的依赖问题
  */
 export class EmailSender {
   private configService: EmailConfigService;
@@ -92,32 +107,33 @@ export class EmailSender {
     // 获取配置（B4：支持按 accountId 选择账户；缺省沿用第一个账户）
     const accounts = this.configService.getAccounts();
     const account = selectEmailAccount(accounts, args.accountId);
+    const envelope = buildSmtpEnvelope(args);
+    const toList = splitAddressList(envelope.to);
+    const ccList = splitAddressList(envelope.cc);
+    if (toList.length === 0) {
+      throw new Error('MAIL_SEND_FAILED: 收件人不能为空');
+    }
 
-    // D-2 安全：附件路径白名单——只允许 ~/.pyapp/attachments/ 内的文件，防止任意文件外发
-    const attachments = await this.validateAndResolveAttachments(
-      args.attachments
-    );
+    // B3：附件白名单与交付面统一（与 EmailChannel 共用同一校验）
+    const attachments = this.resolveAttachments(args.attachments);
+    const transportConfig = this.buildTransportConfig(account);
+    const client = new SmtpClient(transportConfig);
 
     try {
-      // 动态导入 nodemailer（仅在 enterprise 构建中可用）
-      const nodemailer = await import('nodemailer');
-
-      const transportConfig = this.buildTransportConfig(account);
-      const transporter = nodemailer.default.createTransport(transportConfig);
-
-      const mailResult = await transporter.sendMail({
-        from: account.user,
-        ...buildSmtpEnvelope(args),
-        attachments: attachments.map((att) => ({
-          path: att.path,
-          filename: att.filename,
-        })),
+      await client.connect();
+      const messageId = await client.sendMail({
+        to: toList,
+        ...(ccList.length > 0 ? { cc: ccList } : {}),
+        subject: envelope.subject,
+        body: envelope.text,
+        ...(envelope.html ? { htmlBody: envelope.html } : {}),
+        attachments,
       });
 
       return {
-        messageId: mailResult.messageId,
-        accepted: (mailResult.accepted as string[]) || [],
-        rejected: (mailResult.rejected as string[]) || [],
+        messageId: messageId ?? '',
+        accepted: Array.from(new Set([...toList, ...ccList])),
+        rejected: [],
       };
     } catch (error) {
       // G-17：发送失败释放占位配额（checkRateLimit 已同步占位递增）
@@ -125,80 +141,75 @@ export class EmailSender {
       throw new Error(
         `MAIL_SEND_FAILED: ${error instanceof Error ? error.message : String(error)}`
       );
+    } finally {
+      if (client.connected) {
+        try {
+          await client.quit();
+        } catch {
+          // @ignore-catch: 关闭连接失败不覆盖发送结果（SmtpClient.quit 内部已记录）
+        }
+      }
     }
   }
 
   /**
-   * 构建 nodemailer 传输配置
+   * 构建 channels/email SmtpClient 配置
    */
-  private buildTransportConfig(account: EmailAccount): Record<string, unknown> {
-    if (account.authMethod === 'oauth2') {
-      return {
-        host: account.smtpHost,
-        port: account.smtpPort || 587,
-        secure: false, // STARTTLS
-        auth: {
-          type: 'OAuth2',
-          user: account.user,
-          clientId: account.clientId,
-          clientSecret: account.clientSecret,
-          refreshToken: account.refreshToken,
-          accessToken: account.accessToken,
-        },
-        tls: { rejectUnauthorized: true },
-      };
+  private buildTransportConfig(account: EmailAccount): SmtpTransportConfig {
+    const host = account.smtpHost?.trim() ?? '';
+    if (!host) {
+      throw new Error('MAIL_SEND_FAILED: 邮箱账户未配置 smtpHost');
     }
-
-    // 密码模式
-    return {
-      host: account.smtpHost,
+    const base: SmtpTransportConfig = {
+      host,
       port: account.smtpPort || 587,
       secure: false,
-      auth: {
-        user: account.user,
-        // BUG-2：存储的是密文，认证前必须解密为明文
-        pass: resolvePlainPassword(account.pass),
-      },
-      tls: { rejectUnauthorized: true },
+      user: account.user ?? '',
+      fromAddress: account.user ?? '',
+      fromName: 'Liri',
+      timeout: 30000,
+    };
+    if (account.authMethod === 'oauth2') {
+      if (!account.accessToken) {
+        throw new Error(
+          'MAIL_AUTH_FAILED: OAuth2 账户缺少 accessToken，请重新授权邮箱账户'
+        );
+      }
+      return {
+        ...base,
+        authMethod: 'oauth2',
+        accessToken: account.accessToken,
+      };
+    }
+    return {
+      ...base,
+      authMethod: 'login',
+      // BUG-2：存储的是密文，认证前必须解密为明文
+      pass: resolvePlainPassword(account.pass ?? ''),
     };
   }
 
   /**
-   * D-2 附件安全校验：仅允许 ~/.pyapp/attachments/ 目录内的文件
-   * 拒绝任意绝对路径/上级目录穿越，防止服务器任意文件外发
+   * B3 附件白名单：与交付面一致（`~/.pyapp/{output,downloads,attachments}`），
+   * 拒绝任意绝对路径/上级目录穿越/符号链接逃逸；读取内容后交由 SmtpClient 打包 MIME。
    */
-  private async validateAndResolveAttachments(
+  private resolveAttachments(
     attachments: Array<{ path?: string; filename?: string }> | undefined
-  ): Promise<Array<{ path: string; filename?: string }>> {
+  ): SmtpAttachment[] {
     if (!attachments?.length) return [];
-    const { resolve } = await import('path');
-    const { existsSync } = await import('fs');
-
-    const base = resolve(resolveAttachmentsDir());
-    const allowed = [];
-
-    for (const att of attachments) {
-      const raw = att.path || '';
-      if (!raw) {
-        throw new Error(`MAIL_SEND_FAILED: 附件缺少路径`);
+    return attachments.map((att) => {
+      const checked = validateDeliveryAttachmentPath(att.path ?? '');
+      if (!checked.ok) {
+        throw new Error(`MAIL_SEND_FAILED: ${checked.reason}`);
       }
-      const abs = resolve(raw);
-      if (
-        abs !== base &&
-        !abs.startsWith(base + '\\') &&
-        !abs.startsWith(base + '/')
-      ) {
-        throw new Error(`MAIL_SEND_FAILED: 附件路径不在允许目录内: ${raw}`);
-      }
-      if (!existsSync(abs)) {
-        throw new Error(`MAIL_SEND_FAILED: 附件文件不存在: ${raw}`);
-      }
-      allowed.push({
-        path: abs,
-        filename: att.filename || raw.split(/[\\/]/).pop(),
-      });
-    }
-    return allowed;
+      const ext =
+        checked.attachment.filename.split('.').pop()?.toLowerCase() ?? '';
+      return {
+        filename: att.filename || checked.attachment.filename,
+        content: readFileSync(checked.attachment.path),
+        contentType: mimeTypeForExt(ext),
+      };
+    });
   }
 
   /**

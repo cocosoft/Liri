@@ -4440,8 +4440,7 @@ class ArchitectureLinter {
 
     // 解析定义层 schedule：`id: 'xxx',` 后紧跟 `schedule: { priority: ..., ... }`
     const strategy = new Map<string, { priority: string; loadMode?: string }>();
-    const declRe =
-      /id:\s*'([^']+)',\s*\n\s*schedule:\s*\{([\s\S]*?)\}/g;
+    const declRe = /id:\s*'([^']+)',\s*\n\s*schedule:\s*\{([\s\S]*?)\}/g;
     let m: RegExpExecArray | null;
     while ((m = declRe.exec(defContent)) !== null) {
       const prio = /priority:\s*ModuleLoadPriority\.(\w+)/.exec(m[2]);

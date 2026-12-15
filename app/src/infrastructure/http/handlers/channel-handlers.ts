@@ -30,7 +30,11 @@ import {
 import { getLogger, getMetricsService } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
-import { messageTraceBuffer, getMessageTraceStore } from '@modules/channels';
+import {
+  messageTraceBuffer,
+  getMessageTraceStore,
+  resolveChannelDmPolicy,
+} from '@modules/channels';
 import {
   describeChannelUnavailable,
   getChannelCatalogEntry,
@@ -712,7 +716,7 @@ function bindInboundHandler(channelType: string, plugin: IChannelPlugin): void {
         enableTracing: true,
         preChatHook: await getPreChatAutoReplyHook(),
         dmPolicy: {
-          policy: plugin.security?.dmPolicy ?? 'open',
+          policy: resolveChannelDmPolicy(plugin),
           allowFrom: plugin.security?.allowFrom ?? [],
         },
         onOutbound: async (content, target) => {

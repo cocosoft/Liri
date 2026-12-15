@@ -169,6 +169,11 @@ export type {
   ChannelBootstrapResult,
 } from './bootstrap/index.js';
 export { setupChannelsFromConfig } from './setupChannels.js';
+export {
+  resolveChannelDmPolicy,
+  resolveDmPolicyFallback,
+  DEFAULT_DM_POLICY_FALLBACK,
+} from './dmPolicyFallback.js';
 
 // 2026-08-29 R03-002 收敛：base / accounts 统一出口
 export { BaseChannelPlugin } from './base';

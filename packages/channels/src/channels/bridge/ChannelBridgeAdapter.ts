@@ -38,6 +38,7 @@
 import { getLogger } from '@openliri/infra/monitoring';
 // C1（2026-10-09）：桥接 messageId 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
+import { resolveChannelDmPolicy } from '../dmPolicyFallback';
 import { channelRegistry } from '../registry/ChannelRegistry';
 import {
   routeChannelMessage,
@@ -201,9 +202,9 @@ export function bridgeLegacyChannels(options: BridgeOptions): void {
             coreAPI,
             channelName,
             enableTracing: true,
-            // DEEP-3：桥接入口与应用同一套 DM 授权策略（未配置时默认 open）
+            // DEEP-3 / B1+：桥接入口与应用同一套 DM 授权策略（未配置时走统一兜底 allowlist）
             dmPolicy: {
-              policy: legacy.security?.dmPolicy ?? 'open',
+              policy: resolveChannelDmPolicy(legacy),
               allowFrom: legacy.security?.allowFrom ?? [],
             },
             onOutbound: async (content, target) => {

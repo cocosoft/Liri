@@ -1,6 +1,6 @@
 # Liri 基座加固改造方案（「一切皆插件」）
 
-> **状态**：📋 **v2 已按第二轮评审优化（2026-12-14），尚未开工**；待评审拍板后按 §6 的 PR-1 / PR-2 / PR-3 分单执行
+> **状态**：🚧 **主体已实施（2026-12-15 复查更新）**：A0–A6 与 B1–B4 主体均已有独立提交；剩余后续项 = B2 STARTTLS/OAuth、B3 两处发送路径彻底合并/附件白名单对拍、B4 多账户通道实例参数化、A6-2c `lsp`/`acp`/`insights` 评估、A6-4 完整调度权移交（剩余 10 红线模块与 bundled 空端口专项）。本轮复查补漏：B1+ 遗漏的 `dmPolicy ?? 'open'` 兜底（桥接遗留通道 + HTTP 动态注册通道）已统一改走 `resolveChannelDmPolicy` 并扩展回归锁，见 §3 B1+
 > **文档性质**：工程方案（可拆单执行；每阶段含改动点 / 验收命令 / 回滚点）
 > **输入**：`dev_docs/基座加固与一切皆插件方案-20261214.md`（同轮方向原方案）、`dev_docs/基座加固改造方案-20261214.md`（v1 复验稿）、第二轮评审意见（`E:\PY\Downloads\chat-export-1797259309019-full.md`，2026-12-14）、本轮代码复验
 > **落点**：`.trae/specs/base-hardening-and-pluginization-20261214.md`（按 `development-workflow.md` §2.18 入库跟踪；`dev_docs/**` 被 `.gitignore` 排除，只作本地草稿）
@@ -417,7 +417,7 @@ type WaterfallHandler<T> = (value: T, next: (nextValue?: T) => Promise<T>) => Pr
   - [x] `yuanbao/YuanbaoChannel.ts`
   - [x] `zalo/ZaloChannel.ts`
 - 另 `packages/channels/src/channels/setupChannels.ts:636`：`policy: plugin.security?.dmPolicy ?? 'open'`——兜底同样是 `'open'`；
-- 兼容开关（**B1+ 部分实施 2026-12-15**）：环境变量 `LIRI_DM_POLICY_FALLBACK`（默认 `'allowlist'`，可显式设 `open|pairing|allowlist` 兼容回退），单点出口 `packages/channels/src/channels/dmPolicyFallback.ts`；`setupChannels.ts` 未声明 `security.dmPolicy` 时改走该兜底（不再硬编码 `'open'`）；15 个渠道逐文件 `dmPolicy: 'open'` 评估/切换仍待逐项确认（避免一次性改变现网行为）。
+- 兼容开关（**B1+ 实施 2026-12-15，含复查补漏**）：环境变量 `LIRI_DM_POLICY_FALLBACK`（默认 `'allowlist'`，可显式设 `open|pairing|allowlist` 兼容回退），单点出口 `packages/channels/src/channels/dmPolicyFallback.ts`；`setupChannels.ts` 未声明 `security.dmPolicy` 时改走该兜底（不再硬编码 `'open'`）；15 个渠道已逐文件收紧为 `allowlist`/显式声明。**复查补漏（2026-12-15）**：`ChannelBridgeAdapter.ts`（桥接遗留通道）与 `app/src/infrastructure/http/handlers/channel-handlers.ts`（动态注册通道入站）此前仍残留 `legacy.security?.dmPolicy ?? 'open'` / `plugin.security?.dmPolicy ?? 'open'`，现统一改走 `resolveChannelDmPolicy(...)`（`@modules/channels` 桶导出），并把回归锁 `app/tests/channels/dmPolicyDefaults.test.ts` 扩展到 `app/src` 的 `dmPolicy ?? 'open'` 兜底扫描；移动端网关 `dmPolicy: { policy: 'open' }` 属设备 token 鉴权后的受信接入（传输层认证），保留并注明边界。
 
 **B2 前置**：IMAP 选型未定（内置 `net/tls` 自实现 vs 引入 `imapflow`，后者涉及新增运行时依赖、打包体积与 `lint:license` 影响）——进入 §5 决策点 6，先出 ADR 再开工。
 

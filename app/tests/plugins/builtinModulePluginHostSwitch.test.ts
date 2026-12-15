@@ -1,8 +1,8 @@
 /**
- * A6-4-4 首次切换（batch1）测试
+ * A6-4-4 分批切换（batch1/batch2/...）测试
  *
  * 锁定：
- * - batch1 仅包含 DEFERRED+BATCH 且无生命周期钩子的低风险模块；
+ * - 低风险批次包含 DEFERRED+BATCH 且无生命周期钩子的模块，不含安全/会话核心；
  * - 已切换模块的 onReady/onDestroy 执行经注入的 PluginHost 生命周期端口，
  *   不直接调用 descriptor 钩子；未切换模块仍走旧直连路径；
  * - 端口未注入时保留旧入口回退；端口抛错按隔离语义不阻断；
@@ -23,6 +23,7 @@ import {
 } from '../../src/modules/moduleTypes';
 import { ModuleRegistry } from '../../src/modules/ModuleRegistry';
 import {
+  BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES,
   BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS,
   isBuiltinModulePluginHostManaged,
 } from '../../src/modules/builtinModulePluginHostSwitch';
@@ -81,9 +82,9 @@ function registerCoreInfraAndDocs(
   });
 }
 
-describe('A6-4-4 batch1 清单', () => {
-  it('仅含 DEFERRED+BATCH、无钩子的低风险模块，不含安全/会话核心', () => {
-    expect([...BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS]).toEqual([
+describe('A6-4-4 分批清单', () => {
+  it('batch1 / batch2 仅含 DEFERRED+BATCH、无钩子的低风险模块，不含安全/会话核心', () => {
+    expect([...BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch1]).toEqual([
       'analytics',
       'diagnostics',
       'docs',
@@ -92,8 +93,23 @@ describe('A6-4-4 batch1 清单', () => {
       'streaming',
       'workflow',
     ]);
+    expect([...BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch2]).toEqual([
+      'cli',
+      'services',
+      'utils',
+      'governance',
+      'skills',
+    ]);
+    expect(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS.length).toBe(12);
+    expect(new Set(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS).size).toBe(
+      12
+    );
 
-    for (const id of BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS) {
+    const noHookBatchIds = [
+      ...BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch1,
+      ...BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch2,
+    ];
+    for (const id of noHookBatchIds) {
       const definition = MODULE_DEFINITIONS[id]!;
       expect(definition).toBeDefined();
       expect(definition.schedule?.priority).toBe(ModuleLoadPriority.DEFERRED);
@@ -112,10 +128,15 @@ describe('A6-4-4 batch1 清单', () => {
       'mail',
       'calendar',
       'media',
+      'cost',
       'security',
       'permission',
       'sandbox',
       'session',
+      'chat',
+      'bridge',
+      'runtime',
+      'tasks',
     ]) {
       expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
     }

@@ -180,6 +180,24 @@ describe('installSkill：Markdown / 更新 / 单一事实源', () => {
     await expect(installSkill({})).rejects.toThrow('缺少安装来源');
   });
 
+  it('重启后 initBuiltinSkills 仍尊重用户技能 .enabled=false（不绕过审批）', async () => {
+    const res = await installSkill({
+      content: skillMd(
+        'demo-restart-gate',
+        '重启审批门控',
+        '# Gated',
+        'permissions: [command]\n'
+      ),
+    });
+    expect(res.requiresApproval).toBe(true);
+    skillRegistry.clear();
+    await initBuiltinSkills();
+    expect(skillRegistry.has('demo-restart-gate')).toBe(false);
+    expect(
+      skillRegistry.has('demo-restart-gate', { includeDisabled: true })
+    ).toBe(true);
+  });
+
   it('敏感权限技能标记待审批（.enabled=false，注册为禁用）', async () => {
     const res = await installSkill({
       content: skillMd(

@@ -54,8 +54,9 @@ import { SkillSource } from './types';
  */
 export async function initBuiltinSkills(): Promise<void> {
   const loader = new BundledSkillLoader();
+  const userSkillsDir = resolveUserSkillsDir();
   const userLoader = new FileSkillLoader({
-    directories: [resolveUserSkillsDir()],
+    directories: [userSkillsDir],
     source: SkillSource.THIRD_PARTY,
     loadedFrom: 'user',
   });
@@ -69,12 +70,25 @@ export async function initBuiltinSkills(): Promise<void> {
   for (const skill of allSkills) {
     if (skillRegistry.has(skill.name, { includeDisabled: true })) continue;
     skillRegistry.register(skill);
-    if (builtinEnabled.has(skill.name)) {
+    if (skill.loadedFrom === 'user') {
+      // 用户技能启用状态以磁盘 `.enabled` 审批标记为准（不可被重启绕过）
+      if (isUserSkillDisabledOnDisk(userSkillsDir, skill.name)) {
+        skillRegistry.setEnabled(skill.name, false);
+      }
+    } else if (builtinEnabled.has(skill.name)) {
       skillRegistry.setEnabled(skill.name, builtinEnabled.get(skill.name)!);
     }
   }
   // v1.5：绑定 SkillHub 只读投影（幂等），后续 setEnabled 经 skill-updated 事件自动刷新
   getSkillHub().bindTo(skillRegistry);
+}
+
+function isUserSkillDisabledOnDisk(dir: string, name: string): boolean {
+  const enabledFile = join(dir, name, '.enabled');
+  return (
+    existsSync(enabledFile) &&
+    readFileSync(enabledFile, 'utf-8').trim() === 'false'
+  );
 }
 
 /** 重载结果（供安装服务/调用方核对实际生效的技能集合） */
@@ -123,10 +137,7 @@ export async function reloadUserSkills(): Promise<UserSkillsReloadStats> {
     if (existing) updated++;
     else added++;
     // 用户技能启用状态的磁盘事实源 = `.enabled` 审批标记（仅 false 禁用；缺失/true 启用）
-    const enabledFile = join(dir, skill.name, '.enabled');
-    const disabled =
-      existsSync(enabledFile) &&
-      readFileSync(enabledFile, 'utf-8').trim() === 'false';
+    const disabled = isUserSkillDisabledOnDisk(dir, skill.name);
     // register 会覆盖旧 skill 对象 ⇒ 重新挂上 isEnabled 钩子并同步内存态
     skillRegistry.setEnabled(skill.name, !disabled);
   }

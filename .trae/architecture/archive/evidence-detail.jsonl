@@ -1423,7 +1423,6 @@
 {"id":"HARDCODE-QH2-LOCALE-TZ","k":"code#4","i":0,"c":"packages/service/src/services/voice/VoiceProvider.ts"}
 {"id":"HARDCODE-QH2-LOCALE-TZ","k":"code#5","i":0,"c":"packages/service/src/voice/WakeWordEngine.ts"}
 {"id":"HARDCODE-QH2-LOCALE-TZ","k":"code#6","i":0,"c":"app/src/hooks/useVoice.ts"}
-{"id":"HARDCODE-QH2-LOCALE-TZ","k":"code#7","i":0,"c":"app/src/plugins/bundled/SettingsPlugin.ts"}
 {"id":"HARDCODE-QH2-LOCALE-TZ","k":"tests#0","i":0,"c":"app/tests/config/defaultLocaleTimezone.test.ts"}
 {"id":"HARDCODE-HDP0-1-FALLBACK-PRICE","k":"title","i":0,"c":"硬编码治理 **HD-P0-1**：兜底价**单一真源** —— 收编 `tokenBudget/PriceManager` 与 `ai/prompts/PromptCacheManager` 两处数值副本（此前未知模型在「闸门折算 / 报表回落 / prompt-cache 估价」可能得**不同单价**）"}
 {"id":"HARDCODE-HDP0-1-FALLBACK-PRICE","k":"source","i":0,"c":"`dev_docs/20261013/硬编码统一治理方案-20261013.md` §4.1 **A2** / §7.2 `HD-P0-1`（2026-10-13 用户裁定「按方案执行」）"}

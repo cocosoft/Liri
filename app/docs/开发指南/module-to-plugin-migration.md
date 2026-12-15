@@ -1,155 +1,23 @@
 # 模块到插件迁移指南
 
-## 概述
+> **2026-12-15 更新（A6-4-5）**：旧的 `src/plugins/bundled/*Plugin.ts` 包装器轨道已清理（8 个包装类与 `BundledPluginManager` 硬编码条目已移除）。
+> 内置模块现在统一经 `ModuleDefinition → UnifiedLifecycleDescriptor → BuiltinModulePluginAdapter → PluginHost` 路径进入统一宿主；第三方插件仍按 Plugin SDK 契约开发。
 
-将现有模块迁移为标准插件，使其享受热加载、依赖管理、版本控制和独立测试等能力。
+## 内置模块接入
 
-## 迁移步骤
+1. 在 `app/src/modules/ModuleDefinitions.ts` 声明模块元数据、依赖与 `schedule`（调度声明单一事实源）；
+2. 生命周期钩子只使用 A4 契约字段：`onReady` / `onDestroy` / `onDispose`（`onLoad` 不接线；兼容字段 `initialize`/`destroy` 不进入新契约）；
+3. `BuiltinModulePluginAdapter`（`packages/plugins/src/plugins/core/BuiltinModulePluginAdapter.ts`）负责把统一描述符适配为 SDK `Plugin`；
+4. 已切换批次模块通过 `BuiltinModuleLifecyclePort` 交给 `PluginHost.registerPluginFromSDK()` / `unregisterPluginFromSDK()` 执行；
+5. 失败隔离口径：`onReady` / `onDestroy` 失败记录 warning 后继续，不阻断启动/注销；`PluginHost` 第三方插件 fail-fast 语义不变。
 
-### 1. 创建插件包装器
+## 第三方插件
 
-在 `src/plugins/bundled/` 下创建 `<Module>Plugin.ts`：
+第三方插件按 SDK 清单（`plugin.json` / `createPlugin`）与 `PluginHost` 的 `registerPluginFromSDK`、目录扫描、签名信任、能力授权链路接入；不再向 `app/src/plugins/bundled/` 添加包装类。
 
-```typescript
-import type { Plugin, PluginContext } from '../../plugin-sdk';
-import type { IPluginAPI } from '../api/PluginAPI';
+## 验证
 
-export class MyModulePlugin implements Plugin {
-  id = '@pyapp/plugin-my-module';
-  name = 'My Module Plugin';
-  version = '1.0.0';
-  description = '插件化后的模块';
+- 模块侧：`bun test tests/modules`、`bun test tests/plugins`；
+- 门禁：`bun run typecheck`、`bun run lint:arch`、`bun run lint:package-independence`、`bun run lint:architecture-boundaries`、`bun run lint:startup-graph`、`bun run contract:golden`。
 
-  private _api: IPluginAPI | null = null;
-
-  setAPI(api: IPluginAPI): void {
-    this._api = api;
-  }
-
-  getAPI(): IPluginAPI | null {
-    return this._api;
-  }
-
-  async initialize(ctx: PluginContext): Promise<void> {
-    // 通过 ctx.api 或 this._api 访问内核服务
-  }
-
-  async activate(): Promise<void> {
-    // 注册命令、工具、事件监听器
-  }
-
-  async deactivate(): Promise<void> {
-    // 清理资源、注销监听器
-  }
-
-  async dispose(): Promise<void> {
-    this._api = null;
-  }
-}
-```
-
-### 2. 实现 Plugin 接口
-
-| 方法 | 说明 | 必须实现 |
-|------|------|---------|
-| `initialize(ctx)` | 初始化，获取 API 引用 | 是 |
-| `activate()` | 激活，注册资源 | 是 |
-| `deactivate()` | 停用，清理资源 | 是 |
-| `dispose()` | 销毁，释放内存 | 否 |
-
-### 3. 替换直接导入为 PluginAPI 调用
-
-迁移前：
-
-```typescript
-import { someService } from '@modules/some-module';
-const result = await someService.doSomething();
-```
-
-迁移后：
-
-```typescript
-const result = await this._api.services.resolve('kernel.someService').doSomething();
-```
-
-### 4. 注册到 PluginRegistry
-
-在 `BundledPluginManager.ts` 中添加注册：
-
-```typescript
-this.plugins.set('my-module', {
-  name: 'my-module',
-  description: '我的模块插件',
-  entryPoint: 'bundled/MyModulePlugin.js',
-  enabled: true,
-  builtin: true,
-});
-```
-
-### 5. 编写契约测试
-
-```typescript
-import { describe, it, expect } from 'bun:test';
-import { MyModulePlugin } from './MyModulePlugin';
-import { createPluginAPI } from '../api/PluginAPI';
-
-describe('MyModulePlugin — 插件契约', () => {
-  it('应具有正确的元数据', () => {
-    const plugin = new MyModulePlugin();
-    expect(plugin.id).toBe('@pyapp/plugin-my-module');
-    expect(plugin.version).toBeDefined();
-  });
-
-  it('应支持完整的生命周期', async () => {
-    const plugin = new MyModulePlugin();
-    const api = createPluginAPI('test');
-    plugin.setAPI(api);
-    await plugin.initialize({ api } as any);
-    await plugin.activate();
-    await plugin.deactivate();
-    await plugin.dispose();
-  });
-});
-```
-
-### 6. 验证向后兼容性
-
-- 保留原有模块的直接导入路径（`@modules/my-module`）
-- 新增插件路径（`@modules/plugins/bundled/MyModulePlugin`）
-- 确保所有已有测试通过
-
-## PluginAPI 参考
-
-| 域 | 方法 | 说明 |
-|------|--------|------|
-| `commands` | `registerCommand(name, fn)` | 注册命令 |
-| `commands` | `executeCommand(name, args)` | 执行命令 |
-| `commands` | `getRegisteredCommands()` | 列出命令 |
-| `tools` | `registerTool(name, tool)` | 注册工具 |
-| `tools` | `getTool(name)` | 获取工具 |
-| `tools` | `getRegisteredTools()` | 列出工具 |
-| `settings` | `get(key, default?)` | 读取设置 |
-| `settings` | `set(key, value)` | 写入设置 |
-| `settings` | `watch(key, cb)` | 监听设置变更 |
-| `events` | `on(event, handler)` | 订阅事件 |
-| `events` | `emit(event, data)` | 触发事件 |
-| `events` | `off(event, handler)` | 取消订阅 |
-| `resources` | `read(path)` | 读取资源文件 |
-| `services` | `resolve(serviceId)` | 访问内核服务 |
-| `services` | `hasService(serviceId)` | 检查服务可用性 |
-| `session` | `createSession()` | 创建会话 |
-| `session` | `sendMessage(msg)` | 发送消息 |
-
-## 热加载
-
-插件化后自动获得热加载能力：
-
-```typescript
-await pluginSystem.hotloadPlugin('my-module');   // 热加载
-await pluginSystem.reloadPlugin('my-module');     // 重载（含依赖）
-await pluginSystem.unloadPlugin('my-module');     // 卸载
-```
-
-## 参考示例
-
-完整的迁移示例请参考 `src/plugins/bundled/BuddyPlugin.ts`（阶段2试点）。
+完整设计与实施记录见 `.trae/specs/a6-4-plugin-host-module-adapter-20261215.md`。

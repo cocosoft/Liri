@@ -1,5 +1,7 @@
 # 插件评审机制
 
+> **2026-12-15 更新（A6-4-5）**：旧 `src/plugins/bundled/*Plugin.ts` 包装器与 `BundledPluginManager` 硬编码条目已清理；内置模块走 `BuiltinModulePluginAdapter` + `PluginHost`，第三方插件按 Plugin SDK 契约评审。
+
 本文档定义插件的评审标准与流程，确保所有插件符合微内核架构规范。
 
 ## 评审流程
@@ -32,8 +34,8 @@
 
 ### 3. 测试覆盖
 
-- 必须包含契约测试，覆盖：元数据、生命周期、IPluginAPI 集成、基本功能
-- 契约测试遵循 `BuddyPlugin.test.ts` 的四段式结构
+- 必须包含契约测试，覆盖：元数据、生命周期、注入服务/工具注册与基本功能
+- 内置模块适配器测试参考 `app/tests/plugins/builtinModuleAdapter.test.ts`；第三方插件按 SDK 契约测试
 - 所有测试必须通过
 
 ### 4. 依赖管理
@@ -44,9 +46,9 @@
 
 ### 5. 注册规范
 
-- 在 `BundledPluginManager.ts` 的 `scan()` 方法中注册
-- 在 `bundled/index.ts` 中导出
-- `entryPoint` 指向 `bundled/<PluginName>.js`
+- 内置模块在 `ModuleDefinitions.ts` 声明，经 `BuiltinModulePluginAdapter` / `PluginHost` 生命周期端口接入
+- 第三方插件按 Plugin SDK 清单与 `PluginHost.registerPluginFromSDK` / 安装目录链路注册
+- 不再向 `src/plugins/bundled/` 添加包装类或硬编码条目
 
 ## 自检清单
 
@@ -56,7 +58,7 @@
 - [ ] 导出了 `create<Name>Plugin()` 工厂函数
 - [ ] 导出了 `<Name>PluginMetadata` 常量
 - [ ] 契约测试全部通过
-- [ ] 在 `BundledPluginManager.ts` 中注册
-- [ ] 在 `bundled/index.ts` 中导出
-- [ ] 无直接 import 内核模块（使用 IPluginAPI 代理）
+- [ ] 内置模块已声明 `ModuleDefinition`（含 `schedule`），或第三方插件已按 SDK 清单注册
+- [ ] 生命周期/失败隔离符合 A6-4 口径（内置模块 onReady/onDestroy 隔离）
+- [ ] 无直接 import 内核模块（使用 SDK 注入/PluginAPI 代理）
 - [ ] 遵循生命周期规范（initialize/activate/deactivate/dispose）

@@ -118,7 +118,7 @@
 {"id":"DEBT4-S1S2","scope":"core 换算内核**下沉/复用** + query 取价适配器（经 core SPI；**未接线 ⇒ 零行为变更**）","stages":"DFT","flags":"dcu","files":4,"tn":2,"ref":"archive/evidence-detail.jsonl#DEBT4-S1S2"}
 {"id":"DEBT4-USD-WIRING","scope":"真实记账点补 `model` ⇒ 「用量 + 模型 ⇒ 金额」**入账** `usedUsd`（与 token 并行；**不改硬闸门**）","stages":"DFT","flags":"dcu","files":9,"tn":2,"ref":"archive/evidence-detail.jsonl#DEBT4-USD-WIRING"}
 {"id":"DEBT4-QU3-RULING","scope":"**不设默认值** + USD 上限由**用户在 UI 自主配置**（未配置 ⇒ 不启用金额闸门）⇒ **解锁 S3/USD-4**","stages":"D","flags":"d","files":1,"tn":0,"ref":"archive/evidence-detail.jsonl#DEBT4-QU3-RULING"}
-{"id":"HARDCODE-QH2-LOCALE-TZ","scope":"默认语言/时区口径归一 **`zh-CN` / `Asia/Shanghai`** —— 消除 `en-US`/`UTC` 与 `zh-CN` 的**自相矛盾…","stages":"DFT","flags":"dcu","files":8,"tn":1,"ref":"archive/evidence-detail.jsonl#HARDCODE-QH2-LOCALE-TZ"}
+{"id":"HARDCODE-QH2-LOCALE-TZ","scope":"默认语言/时区口径归一 **`zh-CN` / `Asia/Shanghai`** —— 消除 `en-US`/`UTC` 与 `zh-CN` 的**自相矛盾…","stages":"DFT","flags":"dcu","files":7,"tn":1,"ref":"archive/evidence-detail.jsonl#HARDCODE-QH2-LOCALE-TZ"}
 {"id":"HARDCODE-HDP0-1-FALLBACK-PRICE","scope":"兜底价**单一真源** —— 收编 `tokenBudget/PriceManager` 与 `ai/prompts/PromptCacheManager` …","stages":"DFT","flags":"dcu","files":3,"tn":1,"ref":"archive/evidence-detail.jsonl#HARDCODE-HDP0-1-FALLBACK-PRICE"}
 {"id":"T3-12-GUARD-SUSPEND","scope":"熵门禁 / 轮上限「接通挂起」+ 独立继续入口（用户裁定推翻 `TOOLGOV-TG5` 的「绝不阻断」）","stages":"DFT","flags":"dcu","files":13,"tn":3,"ref":"archive/evidence-detail.jsonl#T3-12-GUARD-SUSPEND"}
 {"id":"WAIVE-ONCE-DEBT","scope":"`waive-once` 放行的「计入欠账、次日扣回」此前为**静默 no-op**（`debtTokens` 无自增点）","stages":"DFT","flags":"dcu","files":1,"tn":1,"ref":"archive/evidence-detail.jsonl#WAIVE-ONCE-DEBT"}

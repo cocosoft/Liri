@@ -262,7 +262,6 @@
     "service:restart": "bun run scripts/install-service.ts restart",
     "service:status": "bun run scripts/install-service.ts status",
     "service:dev": "bun run scripts/install-service.ts install --dev",
-    "plugify": "bun run src/scripts/plugify.ts",
     "native:build": "cd native && cargo build --release",
     "native:build:debug": "cd native && cargo build",
     "native:test": "cd native && cargo test",

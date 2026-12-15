@@ -363,7 +363,8 @@ type WaterfallHandler<T> = (value: T, next: (nextValue?: T) => Promise<T>) => Pr
 
 #### A6 按审计结果迁移模块（Office 为例）
 
-- **前置**：A0 四栏表 + A1 启停能力 + A2 服务契约 + A4 统一生命周期就绪。
+- **前置**：A0 四栏表 + A1 启停能力 + A2 服务契约 + A4 统一生命周期就绪（A4 已于 2026-12-15 完成 A4-0–A4-4）。
+- **A6-1 评审方案（2026-12-15）**：`.trae/specs/a6-1-module-migration-20261215.md`（SDK 类别试点 + Office 归位分批、D1–D4 决策点；待拍板）。
 - **顺序**：
   1. SDK 已有类别的模块（`image_generation` / `speech` / `cli_backend` / `provider` / `skill`）；
   2. **SDK 补复合能力契约**（`categories.ts:14-24` 增加 office 或复合能力声明）→ 再迁 office：`DocModule.ts`（**800** 行）里的 MCP 直连/降级/健康检查与 `officeHandlers.ts`（**1628** 行、**33 个导出 `handleXxx` 函数**；复核口径 `^export\s+(async\s+)?function\s+handle\w+`）归位；**A6-0（已实施 2026-12-15）**：SDK `PluginCategoryCapability` 增 `office`（`composite: true`，`IOfficePlugin`），`packages/plugins` 的 `PluginCapability`/`PLUGIN_CATEGORIES` 同步增 `office`；office 模块本体迁移仍待 A4 统一调度就绪；

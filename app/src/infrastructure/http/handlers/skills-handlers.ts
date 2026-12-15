@@ -52,6 +52,26 @@ async function reloadUserSkillsAfterWrite(): Promise<void> {
 }
 
 /**
+ * B7：启停/切换后刷新技能注入缓存（SkillInjectionService 不订阅 registry 事件，
+ * 仅 setEnabled 不会让 `<available_skills>` 立即变化；vendor/内置技能也需刷新）。
+ */
+async function refreshSkillInjectionAfterToggle(): Promise<void> {
+  try {
+    const { skillInjectionService } = await import('@modules/skills');
+    await skillInjectionService.refreshAll();
+  } catch (err) {
+    logger.warning('技能注入刷新失败（不影响启停落盘）', {
+      error: String(err),
+    });
+  }
+}
+
+async function syncSkillRuntimeAfterToggle(): Promise<void> {
+  await reloadUserSkillsAfterWrite();
+  await refreshSkillInjectionAfterToggle();
+}
+
+/**
  * 取 ClawHub 适配器 —— 自 2026-09-30（台账 D-90，C1「口径 C」站点 7）起**委托服务层门面**。
  *
  * 原编排（registry 查找 → `instanceof` 收窄 → `initialize()` → 单例 fallback）已**内聚到 `CoreAPIImpl`**
@@ -1293,9 +1313,11 @@ export async function handleToggleSkill(
     if (enabled === true) {
       await adapter.enableSkill(skillId);
       await applyLocalSkillEnabled(skillId, true);
+      await syncSkillRuntimeAfterToggle();
     } else if (enabled === false) {
       await adapter.disableSkill(skillId);
       await applyLocalSkillEnabled(skillId, false);
+      await syncSkillRuntimeAfterToggle();
     } else {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(
@@ -1629,6 +1651,7 @@ export async function handleEnableSkill(
     const adapter = await getClawHubAdapter();
     await adapter.enableSkill(skillId);
     await applyLocalSkillEnabled(skillId, true);
+    await syncSkillRuntimeAfterToggle();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ id: skillId, status: 'enabled' }));
     broadcastEvent('skill:enabled', { skillId });
@@ -1646,6 +1669,7 @@ export async function handleDisableSkill(
     const adapter = await getClawHubAdapter();
     await adapter.disableSkill(skillId);
     await applyLocalSkillEnabled(skillId, false);
+    await syncSkillRuntimeAfterToggle();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ id: skillId, status: 'disabled' }));
     broadcastEvent('skill:disabled', { skillId });

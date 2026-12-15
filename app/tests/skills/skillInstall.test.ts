@@ -9,6 +9,8 @@ import { existsSync, mkdtempSync, rmSync } from 'fs';
 import { mkdir, readFile, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import type http from 'http';
+import { PassThrough } from 'stream';
 import AdmZip from 'adm-zip';
 
 import {
@@ -25,6 +27,12 @@ import {
 } from '@modules/skills';
 import { BundledSkillLoader } from '@modules/skills/loaders/sources/BundledSkillLoader';
 import { skillCommand } from '@modules/commands/builtin/skill/index.js';
+import {
+  handleDeleteSkill,
+  handleImportSkill,
+  handleListSystemSkills,
+  handleToggleSkill,
+} from '../../src/infrastructure/http/handlers/skills-handlers';
 import type { PromptImplementation, Skill } from '@modules/skills/types';
 import {
   createSkillFamilyTool,
@@ -358,6 +366,122 @@ describe('B6 CLI /skill：reload 走运行时热重载，enable/disable 落盘�
     expect(
       existsSync(join(resolveUserSkillsDir(), 'demo-cli', '.enabled'))
     ).toBe(false);
+  });
+});
+
+function makeHttpReq(body?: unknown): http.IncomingMessage {
+  const req = new PassThrough() as unknown as http.IncomingMessage &
+    PassThrough;
+  const headers: Record<string, string> = {};
+  const payload =
+    body === undefined ? null : Buffer.from(JSON.stringify(body), 'utf8');
+  if (payload) headers['content-length'] = String(payload.length);
+  Object.assign(req, {
+    headers,
+    method: body === undefined ? 'GET' : 'POST',
+    url: '/',
+  });
+  if (payload) {
+    process.nextTick(() => req.end(payload));
+  }
+  return req;
+}
+
+function makeHttpRes(): {
+  res: http.ServerResponse;
+  result: () => { status: number; body: unknown };
+} {
+  let status = 0;
+  let text = '';
+  const res = {
+    writeHead: (...args: unknown[]) => {
+      status = Number(args[0]);
+      return res;
+    },
+    end: (chunk?: string | Buffer) => {
+      if (chunk) text += chunk.toString();
+      return res;
+    },
+    setHeader: () => res,
+  } as unknown as http.ServerResponse;
+  return {
+    res,
+    result: () => ({ status, body: text ? JSON.parse(text) : null }),
+  };
+}
+
+async function waitFor(
+  predicate: () => boolean,
+  timeoutMs = 1500
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error('waitFor 超时');
+}
+
+describe('B7 HTTP 技能 API：import → list → toggle → delete 与运行时/注入同步', () => {
+  it('导入后列表可见；toggle 立即影响 registry 与注入块；删除后运行时移除', async () => {
+    await initBuiltinSkills();
+
+    const importRes = makeHttpRes();
+    await handleImportSkill(
+      makeHttpReq({
+        skillId: 'demo-http',
+        files: { 'SKILL.md': skillMd('demo-http', 'HTTP desc', 'HTTP_BODY') },
+      }),
+      importRes.res
+    );
+    expect(importRes.result().status).toBe(200);
+    await waitFor(() => skillRegistry.has('demo-http'));
+
+    const listRes = makeHttpRes();
+    await handleListSystemSkills(makeHttpReq(), listRes.res);
+    const listBody = listRes.result().body as {
+      skills: Array<{ id: string }>;
+      total: number;
+    };
+    expect(listBody.skills.map((s) => s.id)).toContain('demo-http');
+    expect(listBody.total).toBeGreaterThanOrEqual(15);
+
+    // disable：HTTP 切换后运行时与注入块立即移除
+    const disableRes = makeHttpRes();
+    await handleToggleSkill(
+      makeHttpReq({ enabled: false }),
+      disableRes.res,
+      'demo-http'
+    );
+    expect(disableRes.result().status).toBe(200);
+    expect(skillRegistry.has('demo-http')).toBe(false);
+    expect(skillInjectionService.getInjectionPrompt()).not.toContain(
+      '<name>demo-http</name>'
+    );
+
+    // enable：恢复运行时与注入块
+    const enableRes = makeHttpRes();
+    await handleToggleSkill(
+      makeHttpReq({ enabled: true }),
+      enableRes.res,
+      'demo-http'
+    );
+    expect(enableRes.result().status).toBe(200);
+    expect(skillRegistry.has('demo-http')).toBe(true);
+    expect(skillInjectionService.getInjectionPrompt()).toContain(
+      '<name>demo-http</name>'
+    );
+
+    // delete：删除磁盘并热重载移除运行时/注入
+    const deleteRes = makeHttpRes();
+    await handleDeleteSkill(makeHttpReq(), deleteRes.res, 'demo-http');
+    expect(deleteRes.result().status).toBe(200);
+    await waitFor(
+      () => !skillRegistry.has('demo-http', { includeDisabled: true })
+    );
+    expect(skillInjectionService.getInjectionPrompt()).not.toContain(
+      '<name>demo-http</name>'
+    );
   });
 });
 

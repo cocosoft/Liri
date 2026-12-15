@@ -5,7 +5,8 @@
  * - batch1：DEFERRED + BATCH、无生命周期钩子的外围低风险模块；
  * - batch2：其余 DEFERRED + BATCH 无钩子业务模块（排除 session/chat/bridge/runtime/tasks 等核心面与 security/permission/sandbox 安全域）；
  * - batch3：非安全/非核心的钩子模块（mail/calendar；onReady/onDestroy 由适配器隔离）；
- *   `cost`（兼容 initialize 未入新契约）、`media`（main.ts 驱动）与 CRITICAL/安全域暂不切入；
+ * - batch4：DEFERRED + ON_DEMAND 无钩子的业务/UI/外围模块（排除核心/安全域与遗留驱动）；
+ *   `cost`（兼容 initialize 未入新契约）、`media`（main.ts 驱动）、`enterprise`/`memory`/UI 核心等暂不切入；
  * - 切换只移交生命周期执行（映射 activate/destroy），调度顺序、状态机、
  *   启停校验与失败隔离仍由 ModuleInitializer/ModuleRegistry 承担；
  * - 旧入口在未注入 `BuiltinModuleLifecyclePort` 时保留作为开关回退。
@@ -23,6 +24,22 @@ export const BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES = {
   ],
   batch2: ['cli', 'services', 'utils', 'governance', 'skills'],
   batch3: ['mail', 'calendar'],
+  batch4: [
+    'buddy',
+    'chronos',
+    'daemon',
+    'delivery',
+    'lsp',
+    'voice',
+    'keybindings',
+    'acp',
+    'vim',
+    'flows',
+    'auto-reply',
+    'extensions',
+    'insights',
+    'terminal',
+  ],
 } as const;
 
 export type BuiltinModulePluginHostSwitchBatch =

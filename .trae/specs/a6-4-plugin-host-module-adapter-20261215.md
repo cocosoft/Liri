@@ -1,6 +1,6 @@
 # A6-4 PluginHost 内置模块适配器与 bundled 条目收敛 — 分批评审方案
 
-> **状态**：✅ **A6-4-0 盘点与评审方案完成（2026-12-15）**；✅ **A6-4-1 适配器契约 + 70 模块投影已实施（2026-12-15，未切调度权）**；A6-4-2 ~ A6-4-5 待推进。
+> **状态**：✅ **A6-4-0 盘点与评审方案完成（2026-12-15）**；✅ **A6-4-1 适配器契约 + 70 模块投影已实施（2026-12-15，未切调度权）**；✅ **A6-4-2 bundled 8 条目分类与元数据收敛已实施（2026-12-15，未删除旧包装类）**；A6-4-3 ~ A6-4-5 待推进。
 > **前置**：ADR-001（方案 1：模块成为第一方插件的内部呈现，`a0-base-hardening-audit-20261214.md` §5）；A4-0–A4-4 已完成（统一生命周期描述符 + 定义层调度声明）；A6-1（能力声明 + media 试点）与 A6-2（auto-reply 包化 + 已包化三域收尾）已完成。
 > **上游方案**：`base-hardening-and-pluginization-20261214.md` §3 A6；`a6-1-module-migration-20261215.md` §4.4（A6-4 作为 ADR-001 终态）。
 > **门禁约束**：CD01–CD07（删除走六步核查、关键模块不以静态零引用为删除依据）、CS01（单一事实源）、CS05（根因优先）；每阶段独立提交、保留回滚路径；不改 `security`/`permission`/`sandbox` 与会话核心。
@@ -109,7 +109,7 @@
 4. **验收**：`bun test app/tests/plugins/builtinModuleAdapter.test.ts`、既有模块/插件测试、`typecheck`、`lint:package-independence`、`lint:architecture-boundaries`、`lint:arch`、`lint:state-ratchet`、`lint:startup-graph`、`bun run ci`、`bun run contract:golden` 不退化。
 5. **回滚**：独立提交 `git revert` 即可；无启动路径改动，回退零行为影响。
 
-### 4.3 A6-4-2 bundled 8 条目分类与元数据收敛（后续，独立提交）
+### 4.3 A6-4-2 bundled 8 条目分类与元数据收敛（✅ 已实施，独立提交，2026-12-15）
 
 - 新增/归一化内置插件目录分类：3 个模块承载条目（`buddy` / `monitoring` / `media`）从模块定义/描述符派生版本、名称、描述；5 个插件独立条目（`canvas` / `help` / `settings` / `status` / `welcome`）保留在独立清单并标注无模块承载；
 - 测试锁定：8 条目无重复、模块承载条目 ⊆ `MODULE_DEFINITIONS`、插件独立条目 ∩ `MODULE_DEFINITIONS` 为空、映射总数 8；
@@ -159,3 +159,4 @@
 |---|---|
 | 2026-12-15 | 初稿：A6-4 分批评审方案（现状与 8 条目映射证据、D1–D5 决策点、A6-4-0 ~ A6-4-5 阶段、验收与回滚） |
 | 2026-12-15 | 实施 A6-4-1：新增 `packages/plugins/src/plugins/core/BuiltinModulePluginAdapter.ts`（`BuiltinModuleDescriptor` + `toBuiltinModulePlugin`，`onReady→activate` / `onDispose→context.onDispose` / `onDestroy→destroy`，`onLoad` 不接线、兼容 `initialize/destroy` 不投影）与包出口；新增 `app/src/modules/builtinModulePlugins.ts`（从 `MODULE_DEFINITIONS` 经 `fromModuleDefinition()` 投影 70 模块，未接入启动路径）；新增 `app/tests/plugins/builtinModuleAdapter.test.ts`（6 例：纯映射/缺省值/PluginHost 生命周期顺序/70 模块投影/钩子边界/未知 id fail-fast），`bun test`、`typecheck`、`lint:package-independence` 通过 |
+| 2026-12-15 | 实施 A6-4-2：新增 `app/src/plugins/bundled/bundledPluginCatalog.ts`（`MODULE_BACKED_BUNDLED_PLUGINS` 3 条：buddy/monitoring/media 元数据从 `MODULE_DEFINITIONS` 派生；`PLUGIN_ONLY_BUNDLED_PLUGINS` 5 条：canvas/help/settings/status/welcome 静态清单；`createBundledPluginCatalog()`）；`BundledPluginManager.scan()` 改消费分类目录并给 `BundledPlugin` 增加 `moduleBacked` 标记（目录扫描条目为 false）；新增 `app/tests/plugins/bundledPluginCatalog.test.ts`（3 例：分类/单一真源派生与 media 1.1.0/scan 启停统计口径）；未删除 `bundled/*Plugin.ts` 包装类与静态映射绑定 |

@@ -7,27 +7,15 @@ import path from 'path';
 import { handleError } from '@openliri/infra/error';
 
 import { getLogger } from '@openliri/infra/monitoring';
+import {
+  createBundledPluginCatalog,
+  type BundledPlugin,
+  type BundledPluginConfig,
+} from './bundledPluginCatalog';
+
 const logger = getLogger('plugins:bundled:BundledPluginManager');
 
-/**
- * 内置插件
- */
-export interface BundledPlugin {
-  name: string;
-  version: string;
-  description: string;
-  entryPoint: string;
-  enabled: boolean;
-  builtin: boolean;
-}
-
-/**
- * 内置插件配置
- */
-export interface BundledPluginConfig {
-  dir: string;
-  autoEnable: boolean;
-}
+export type { BundledPlugin, BundledPluginConfig };
 
 /**
  * 内置插件管理器
@@ -49,72 +37,7 @@ export class BundledPluginManager {
   scan(): BundledPlugin[] {
     this.plugins.clear();
 
-    const builtinPlugins: BundledPlugin[] = [
-      {
-        name: 'buddy',
-        version: '1.0.0',
-        description: '伙伴模块插件（阶段2试点，微内核架构迁移）',
-        entryPoint: 'bundled/BuddyPlugin.js',
-        enabled: this.config.autoEnable,
-        builtin: true,
-      },
-      {
-        name: 'canvas',
-        version: '1.0.0',
-        description: '画布工具模块插件（阶段4推广，工具类模块插件化）',
-        entryPoint: 'bundled/CanvasToolPlugin.js',
-        enabled: this.config.autoEnable,
-        builtin: true,
-      },
-      {
-        name: 'monitoring',
-        version: '1.0.0',
-        description: '监控模块插件（阶段4推广，服务类模块插件化）',
-        entryPoint: 'bundled/MonitoringPlugin.js',
-        enabled: this.config.autoEnable,
-        builtin: true,
-      },
-      {
-        name: 'help',
-        version: '1.0.0',
-        description: '帮助信息插件',
-        entryPoint: 'bundled/HelpPlugin.js',
-        enabled: this.config.autoEnable,
-        builtin: true,
-      },
-      {
-        name: 'settings',
-        version: '1.0.0',
-        description: '设置管理插件',
-        entryPoint: 'bundled/SettingsPlugin.js',
-        enabled: this.config.autoEnable,
-        builtin: true,
-      },
-      {
-        name: 'status',
-        version: '1.0.0',
-        description: '系统状态监控插件',
-        entryPoint: 'bundled/StatusPlugin.js',
-        enabled: this.config.autoEnable,
-        builtin: true,
-      },
-      {
-        name: 'welcome',
-        version: '1.0.0',
-        description: '欢迎引导插件',
-        entryPoint: 'bundled/WelcomePlugin.js',
-        enabled: this.config.autoEnable,
-        builtin: true,
-      },
-      {
-        name: 'media',
-        version: '1.0.0',
-        description: '媒体资源插件',
-        entryPoint: 'bundled/MediaPlugin.js',
-        enabled: this.config.autoEnable,
-        builtin: true,
-      },
-    ];
+    const builtinPlugins = createBundledPluginCatalog(this.config.autoEnable);
 
     for (const plugin of builtinPlugins) {
       this.plugins.set(plugin.name, plugin);
@@ -151,6 +74,7 @@ export class BundledPluginManager {
                   entryPoint: path.join(entry.name, 'index.js'),
                   enabled: this.config.autoEnable,
                   builtin: false,
+                  moduleBacked: false,
                 });
               }
             } catch (err) {

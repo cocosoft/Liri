@@ -64,6 +64,10 @@ export interface ToolPermissionGateDeps {
     sessionId?: string
   ): string | undefined;
   resolveIntentText(sessionId?: string): string | undefined;
+  /** P0-4 / B16（2026-12-15）：当前回合号（写审批卡 metadata.turn，续跑绑定键） */
+  getCurrentTurn?: (
+    sessionId?: string
+  ) => number | undefined | Promise<number | undefined>;
   /** 瞬态「等待审批」状态值（唯一事实源仍在 `ToolExecutionService` 常量） */
   awaitingApprovalStatus: string;
   /**
@@ -200,6 +204,14 @@ export async function applyToolPermissionGate(
         : approvalWorkspacePath
           ? [approvalWorkspacePath]
           : undefined;
+    // P0-4 / B16：审批卡归属回合（读事件日志权威 turn；失败不阻断判定）
+    let currentTurn: number | undefined;
+    try {
+      const resolved = await deps.getCurrentTurn?.(toolCall.sessionId);
+      if (typeof resolved === 'number' && resolved > 0) currentTurn = resolved;
+    } catch {
+      // @ignore-catch — 回合解析失败只降级为无 turn 绑定
+    }
     const permissionResult = await authorizeToolCall(pm, {
       toolName: toolCall.name,
       args,
@@ -207,6 +219,7 @@ export async function applyToolPermissionGate(
         sessionId: toolCall.sessionId,
         // 2026-11-12：审批卡据此记下调用 id（用户拒绝时写终态结果并续跑）
         toolCallId: toolCall.id,
+        ...(typeof currentTurn === 'number' ? { turn: currentTurn } : {}),
         userId: requestUserId,
         ...(requestRole ? { userRole: requestRole } : {}),
         ...(requestRoles.length > 0 ? { userRoles: requestRoles } : {}),

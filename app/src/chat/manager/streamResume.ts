@@ -63,6 +63,12 @@ import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 // 2026-12-11（单一判定点）：`turn/end.finishReason` 的唯一映射入口
 import { decideTurnEnd } from '../services/turnRuntime';
 import { closeSupersededTurnsBeforeNewTurn } from '../services/turnOwnership';
+import {
+  readApprovalResumeEvents,
+  resolveSuspendedTurnForApproval,
+  resolveToolCallTurns,
+  type ApprovalResumeBinding,
+} from './approvalBinding';
 
 import { StreamingAutoCheckpoint } from '../services/StreamingAutoCheckpoint';
 // 2026-12-06：续跑前把状态机从 requires_action 复位到 running（与 pauseForApproval 同风格）
@@ -357,7 +363,8 @@ export class ChatStreamResume {
 
   async *resume(
     sessionId: string,
-    checkpointId: string
+    checkpointId: string,
+    binding?: ApprovalResumeBinding
   ): AsyncGenerator<string | ChatStreamChunk, Message, unknown> {
     const deps = this.deps;
 
@@ -448,6 +455,23 @@ export class ChatStreamResume {
 
       const { checkpoint, stepIndex, completedToolCallIds, generatorState } =
         restoreResult;
+
+      // P0-4 / B16：读取事件流一次，用于审批绑定解析与结果归属校验（读失败降级为旧路径）
+      let resumeEvents: LiriEvent[] | undefined;
+      if (typeof deps.readSessionEvents === 'function') {
+        try {
+          resumeEvents = await readApprovalResumeEvents(
+            deps.readSessionEvents,
+            sessionId
+          );
+        } catch (e) {
+          // @ignore-catch — 事件读取失败降级为无绑定旧路径（不阻断续跑）
+          logger.warn('resumeStream: 读取审批绑定事件失败（降级旧路径）', {
+            sessionId,
+            error: String(e),
+          });
+        }
+      }
 
       // BUG-A2 修复（2026-08-26）：恢复后同步检查点节奏——新实例 stepIndex=0
       // 会导致恢复后的全量/delta 检查点时间错位
@@ -678,7 +702,54 @@ export class ChatStreamResume {
       // L5（2026-12-12，INV-EC-C3 字面口径）：挂起轮**没有** turn/end ⇒ 续跑**接管同一 turn**
       //（不写新 turn/start，只落 `session/suspension{resumed}`）；无挂起轮时才沿用"新开一轮"。
       try {
-        const suspendedTurn = await deps.findSuspendedTurn(sessionId);
+        // P0-4 / B16：有绑定时按 (turn, toolCallId, inboxId) 反查唯一挂起轮；
+        // 绑定不一致 ⇒ fail-fast，禁止静默接管别的回合。
+        let suspendedTurn: number | null = null;
+        if (binding && resumeEvents) {
+          const resolution = resolveSuspendedTurnForApproval(
+            resumeEvents,
+            binding
+          );
+          if (resolution.kind === 'conflict') {
+            logger.warn('resumeStream: 审批绑定与挂起回合不一致，中止续跑', {
+              sessionId,
+              reason: resolution.reason,
+              candidates: resolution.candidates,
+              binding,
+            });
+            try {
+              await deps.appendStreamEvent(sessionId, {
+                type: 'session/suspension',
+                seq: 0,
+                time: Date.now(),
+                sessionId,
+                data: {
+                  phase: 'miss',
+                  ...(binding.turn && binding.turn > 0
+                    ? { turn: binding.turn }
+                    : {}),
+                  reason: 'approval_binding_conflict',
+                  ...(binding.inboxId ? { inboxId: binding.inboxId } : {}),
+                  ...(binding.toolCallId
+                    ? { toolCallId: binding.toolCallId }
+                    : {}),
+                },
+              });
+            } catch {
+              // @ignore-catch — 审计事件写入失败不阻断 fail-fast 收口
+            }
+            yield {
+              type: 'error',
+              content: `审批绑定不一致（${resolution.reason}），已中止本次续跑，请重新发起。`,
+              sessionId,
+            } as ChatStreamChunk;
+            return null as unknown as Message;
+          }
+          if (resolution.kind === 'bound') suspendedTurn = resolution.turn;
+        }
+        if (suspendedTurn === null) {
+          suspendedTurn = await deps.findSuspendedTurn(sessionId);
+        }
         if (suspendedTurn && suspendedTurn > 0) {
           resumeTurnNo = suspendedTurn;
           clearTurnSuspended(sessionId, suspendedTurn);
@@ -687,7 +758,15 @@ export class ChatStreamResume {
             seq: 0,
             time: Date.now(),
             sessionId,
-            data: { phase: 'resumed', turn: suspendedTurn },
+            data: {
+              phase: 'resumed',
+              turn: suspendedTurn,
+              // P0-4 / B16：回放可证明"哪张审批卡恢复了哪一轮的哪次调用"
+              ...(binding?.inboxId ? { inboxId: binding.inboxId } : {}),
+              ...(binding?.toolCallId
+                ? { toolCallId: binding.toolCallId }
+                : {}),
+            },
           });
           logger.info('resumeStream: 接管挂起中的回合（不新开 turn/start）', {
             sessionId,
@@ -753,6 +832,46 @@ export class ChatStreamResume {
         ),
         toolTurnCount + remainingToolCalls.length + 5
       );
+
+      // P0-4 / B16：结果归属校验 —— 待重放调用所属 turn 与本次恢复 turn 不一致 ⇒ fail-fast，
+      // 禁止把跨回合调用的结果写入当前回合上下文。
+      if (resumeEvents && resumeTurnNo > 0) {
+        const callTurns = resolveToolCallTurns(resumeEvents);
+        const mismatched = remainingToolCalls.filter((tc) => {
+          const owner = callTurns.get(tc.id);
+          return owner !== undefined && owner !== resumeTurnNo;
+        });
+        if (mismatched.length > 0) {
+          logger.warn('resumeStream: 待重放调用不属于当前恢复回合，中止续跑', {
+            sessionId,
+            resumeTurnNo,
+            toolCallIds: mismatched.map((tc) => tc.id),
+          });
+          try {
+            await deps.appendStreamEvent(sessionId, {
+              type: 'session/suspension',
+              seq: 0,
+              time: Date.now(),
+              sessionId,
+              data: {
+                phase: 'miss',
+                turn: resumeTurnNo,
+                reason: 'tool_call_turn_mismatch',
+                ...(mismatched[0] ? { toolCallId: mismatched[0].id } : {}),
+                ...(binding?.inboxId ? { inboxId: binding.inboxId } : {}),
+              },
+            });
+          } catch {
+            // @ignore-catch — 审计事件失败不阻断 fail-fast 收口
+          }
+          yield {
+            type: 'error',
+            content: '工具调用所属回合与当前恢复回合不一致，已中止本次续跑。',
+            sessionId,
+          } as ChatStreamChunk;
+          return null as unknown as Message;
+        }
+      }
 
       // 5. 工具执行循环（轻量模式收敛 2026-09-01：复用 ReActToolLoop，经统一工厂。
       //    对齐 ReActToolLoop.reason 首轮"直接执行剩余工具"语义（needsInitialLlmCall=false），
@@ -955,6 +1074,9 @@ export class ChatStreamResume {
           // S2-b-1（3b 修复）：续跑轮再次挂起时同样写挂起点 seq（旁路由探测回填/本轮 save 记录）
           const pendingSuspendSeq =
             getSessionSuspensionRegistry().takeSuspendSeq(sessionId);
+          // P0-4 / B16：续跑再次挂起时同样写 toolCallId/inboxId 绑定
+          const pendingSuspendBinding =
+            getSessionSuspensionRegistry().takeSuspendBinding(sessionId);
           const awaitingApproval =
             resumeTerminationReason === TRANSIENT_AWAITING_APPROVAL;
           if (awaitingApproval) {
@@ -975,6 +1097,12 @@ export class ChatStreamResume {
                 terminationReason: TRANSIENT_AWAITING_APPROVAL,
                 ...(pendingSuspendSeq
                   ? { suspendedAtCallSeq: pendingSuspendSeq }
+                  : {}),
+                ...(pendingSuspendBinding?.toolCallId
+                  ? { toolCallId: pendingSuspendBinding.toolCallId }
+                  : {}),
+                ...(pendingSuspendBinding?.inboxId
+                  ? { inboxId: pendingSuspendBinding.inboxId }
                   : {}),
                 ...(suspension
                   ? {

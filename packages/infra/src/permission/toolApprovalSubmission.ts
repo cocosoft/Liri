@@ -66,6 +66,12 @@ export interface ToolApprovalCardInput {
    * 缺省 ⇒ 不写入、该卡不参与合并（无法证明同轮 ⇒ fail-closed 不合并）。
    */
   roundId?: number;
+  /**
+   * P0-4 / B16（2026-12-15）：所属回合号（事件日志 turn/start 的权威编号）。
+   *
+   * 审批批准后的续跑按 `(turn, toolCallId, inboxId)` 恢复同一挂起轮，禁止"取最新挂起轮"。
+   */
+  turn?: number;
   /** 所属长任务 id */
   taskId?: string;
   /** 卡片来源模块（缺省 `permission`） */
@@ -206,6 +212,10 @@ export function buildToolApprovalCard(
     toolCallId: params.toolCallId,
     // B8：仅在同轮次标识可得时写入（缺省即 `undefined` ⇒ 不参与批量合并）
     roundId: params.roundId,
+    // P0-4 / B16：审批卡归属回合（续跑绑定键之一）
+    ...(typeof params.turn === 'number' && params.turn > 0
+      ? { turn: params.turn }
+      : {}),
     approvalId,
     commandHash,
     approvalFingerprintHash: fingerprintHash,

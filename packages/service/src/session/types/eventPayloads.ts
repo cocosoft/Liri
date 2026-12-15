@@ -1006,8 +1006,10 @@ export interface LiriEventMap {
     suspendedAtCallSeq?: number;
     /** `phase='expired'` 时的结构化归因（值域与 `turn/end.terminationReason` 同源） */
     reason?: string;
-    /** `phase='expired'` 时导致结案的审批卡 id */
+    /** 本次挂起/续跑对应的审批卡 id（P0-4 / B16：续跑绑定键之一） */
     inboxId?: string;
+    /** 本次挂起/续跑对应的工具调用 id（P0-4 / B16：续跑绑定键之一） */
+    toolCallId?: string;
     /** 模型可见输入的条数（saved/hit）；miss 时省略 */
     messageCount?: number;
     /** 输入内容的稳定哈希（saved/hit；不落全文） */

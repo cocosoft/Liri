@@ -31,6 +31,8 @@ export interface SuspendedCallContext {
   suspendedAtCallSeq: number;
   /** 仍待执行的调用 id（与 Inbox 卡一一对应；命中前必须与此集合一致） */
   pendingCallIds: string[];
+  /** P0-4 / B16（2026-12-15）：待审批卡 id（与 pendingCallIds 对齐，供挂起事件绑定） */
+  pendingInboxIds?: string[];
   /** ★ 唯一复用对象：暂停时模型可见输入 */
   apiMessages: ChatMessage[];
   /**
@@ -65,6 +67,17 @@ export class SessionSuspensionRegistry {
    * 而快照数组只在开关开启时保存。这里只记一个数字，`_writeTurnEnd` 取走后即删。
    */
   private readonly suspendSeqHints = new Map<string, number>();
+
+  /**
+   * P0-4 / B16（2026-12-15）：挂起调用绑定旁路（`sessionId → {toolCallId, inboxId}`）。
+   *
+   * 与快照分开：即使 `APPROVAL_CALL_SUSPEND` 关闭，`session/suspension{suspended}` 也要
+   * 写出 `toolCallId/inboxId`，供批准后续跑按 `(turn, toolCallId, inboxId)` 绑定恢复。
+   */
+  private readonly suspendBindingHints = new Map<
+    string,
+    { toolCallId?: string; inboxId?: string }
+  >();
 
   constructor(private readonly now: () => number = () => Date.now()) {}
 
@@ -126,9 +139,35 @@ export class SessionSuspensionRegistry {
     return seq;
   }
 
+  /** 记录本次审批挂起的调用绑定（`session/suspension` 写入 `toolCallId/inboxId` 用） */
+  recordSuspendBinding(
+    sessionId: string,
+    binding: { toolCallId?: string; inboxId?: string }
+  ): void {
+    if (!binding.toolCallId && !binding.inboxId) return;
+    this.suspendBindingHints.set(sessionId, { ...binding });
+  }
+
+  /** 只读探测挂起绑定 */
+  peekSuspendBinding(
+    sessionId: string
+  ): { toolCallId?: string; inboxId?: string } | undefined {
+    return this.suspendBindingHints.get(sessionId);
+  }
+
+  /** **原子取走**挂起绑定（回合挂起事件写入时消费一次） */
+  takeSuspendBinding(
+    sessionId: string
+  ): { toolCallId?: string; inboxId?: string } | undefined {
+    const binding = this.suspendBindingHints.get(sessionId);
+    if (binding) this.suspendBindingHints.delete(sessionId);
+    return binding;
+  }
+
   /** 主动清理（会话删除 / 用户放弃） */
   clear(sessionId: string): boolean {
     this.suspendSeqHints.delete(sessionId);
+    this.suspendBindingHints.delete(sessionId);
     return this.entries.delete(sessionId);
   }
 
@@ -142,6 +181,7 @@ export class SessionSuspensionRegistry {
   clearAll(): void {
     this.entries.clear();
     this.suspendSeqHints.clear();
+    this.suspendBindingHints.clear();
   }
 
   /** 删除过期条目，返回被删的会话 id */

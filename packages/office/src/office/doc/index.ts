@@ -28,6 +28,10 @@ export { OfficeAuditLogger } from './audit/OfficeAuditLogger';
 export { DocChannelHandler } from './channel/DocChannelHandler';
 export { DocOrchestrator } from './orchestration/DocOrchestrator';
 export { DocumentGraph } from './document/DocumentGraph';
+export {
+  DocLifecycleService,
+  shouldReconnectOfficeCli,
+} from './DocLifecycleService';
 
 export { TemplateEngine, BUILTIN_TEMPLATES } from './template/TemplateEngine';
 export { TemplateMarketplace } from './template/TemplateMarketplace';

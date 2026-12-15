@@ -146,9 +146,17 @@ describe('A6-4-4 分批清单', () => {
       'sdk',
       'doc',
     ]);
-    expect(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS.length).toBe(50);
+    expect([...BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch7]).toEqual([
+      'agent',
+      'ink',
+      'ui',
+      'memory',
+      'runtime',
+      'tasks',
+    ]);
+    expect(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS.length).toBe(56);
     expect(new Set(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS).size).toBe(
-      50
+      56
     );
 
     const noHookBatchIds = [
@@ -179,8 +187,8 @@ describe('A6-4-4 分批清单', () => {
       'session',
       'chat',
       'bridge',
-      'runtime',
-      'tasks',
+      'mcp',
+      'enterprise',
     ]) {
       expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
     }
@@ -222,15 +230,13 @@ describe('A6-4-4 分批清单', () => {
 
     for (const excluded of [
       'enterprise',
-      'memory',
-      'ui',
-      'ink',
-      'agent',
       'remote',
-      'runtime',
-      'tasks',
       'media',
       'cost',
+      'mcp',
+      'session',
+      'chat',
+      'bridge',
     ]) {
       expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
     }
@@ -293,12 +299,6 @@ describe('A6-4-4 分批清单', () => {
       'chat',
       'bridge',
       'remote',
-      'agent',
-      'runtime',
-      'tasks',
-      'ink',
-      'ui',
-      'memory',
       'enterprise',
       'security',
       'permission',
@@ -306,6 +306,50 @@ describe('A6-4-4 分批清单', () => {
       'credentials',
       'oauth',
       'featureflags',
+    ]) {
+      expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
+    }
+  });
+
+  it('batch7 仅含剩余 deferred/on-demand 无钩子边界模块，不含安全/会话/遗留', () => {
+    const expectedModes: Record<string, DynamicLoadMode> = {
+      agent: DynamicLoadMode.BATCH,
+      ink: DynamicLoadMode.ON_DEMAND,
+      ui: DynamicLoadMode.ON_DEMAND,
+      memory: DynamicLoadMode.ON_DEMAND,
+      runtime: DynamicLoadMode.BATCH,
+      tasks: DynamicLoadMode.BATCH,
+    };
+    for (const id of BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch7) {
+      const definition = MODULE_DEFINITIONS[id]!;
+      expect(definition).toBeDefined();
+      expect(definition.schedule?.priority).toBe(ModuleLoadPriority.DEFERRED);
+      expect(definition.schedule?.loadMode ?? DynamicLoadMode.BATCH).toBe(
+        expectedModes[id]
+      );
+      expect(definition.initialize).toBeUndefined();
+      expect(definition.destroy).toBeUndefined();
+      expect(definition.onLoad).toBeUndefined();
+      expect(definition.onReady).toBeUndefined();
+      expect(definition.onDestroy).toBeUndefined();
+      expect(isBuiltinModulePluginHostManaged(id)).toBe(true);
+    }
+
+    for (const excluded of [
+      'security',
+      'oauth',
+      'permission',
+      'featureflags',
+      'credentials',
+      'sandbox',
+      'session',
+      'chat',
+      'bridge',
+      'remote',
+      'cost',
+      'media',
+      'mcp',
+      'enterprise',
     ]) {
       expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
     }

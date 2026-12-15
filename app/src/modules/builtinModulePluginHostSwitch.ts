@@ -8,8 +8,9 @@
  * - batch4：DEFERRED + ON_DEMAND 无钩子的业务/UI/外围模块（排除核心/安全域与遗留驱动）；
  * - batch5：CRITICAL 基础/观测层无钩子模块（cache/config/context/error/hooks/logger/monitoring/performance/gateway/infrastructure/core/modules/bootstrap）；
  * - batch6：CRITICAL 业务/插件/渠道/文档层无钩子模块（ai/tools/commands/channels/plugin-sdk/plugins/ecosystem/sdk/doc）；
- *   `mcp`（遗留 initialize/destroy）与 `cost`（兼容 initialize）、`media`（main.ts 驱动）暂不切入；
- *   安全域、会话核心（session/chat/bridge/remote）与 enterprise/memory/UI 核心/agent/runtime/tasks 暂缓评审；
+ * - batch7：剩余 deferred/on-demand 无钩子边界模块（agent/ink/ui/memory/runtime/tasks）；
+ *   安全域（security/oauth/permission/featureflags/credentials/sandbox）、会话核心（session/chat/bridge/remote）、
+ *   遗留/特殊（cost/media/mcp/enterprise）不切入；
  * - 切换只移交生命周期执行（映射 activate/destroy），调度顺序、状态机、
  *   启停校验与失败隔离仍由 ModuleInitializer/ModuleRegistry 承担；
  * - 旧入口在未注入 `BuiltinModuleLifecyclePort` 时保留作为开关回退。
@@ -70,6 +71,7 @@ export const BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES = {
     'sdk',
     'doc',
   ],
+  batch7: ['agent', 'ink', 'ui', 'memory', 'runtime', 'tasks'],
 } as const;
 
 export type BuiltinModulePluginHostSwitchBatch =

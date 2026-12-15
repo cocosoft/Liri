@@ -142,6 +142,27 @@ describe("ProjectsHome", () => {
     expect(names()).toEqual(["PinnedOld", "Alpha", "Beta"]);
   });
 
+  it("点击放大镜图标聚焦搜索框", () => {
+    const { container } = render(
+      <ProjectsHome
+        projects={[project("p1", "Alpha")]}
+        onOpen={() => {}}
+        onCreate={() => {}}
+      />,
+    );
+
+    const input = screen.getByLabelText(
+      "projects.searchPlaceholder",
+    ) as HTMLInputElement;
+    expect(document.activeElement).not.toBe(input);
+
+    // 放大镜为装饰图标（aria-hidden），点击后把焦点交给搜索框
+    const icon = container.querySelector('[aria-hidden="true"].cursor-text');
+    expect(icon).toBeTruthy();
+    fireEvent.click(icon!);
+    expect(document.activeElement).toBe(input);
+  });
+
   it("无项目 ⇒ 空态主按钮触发新建", () => {
     const onCreate = vi.fn();
     render(

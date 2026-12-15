@@ -6,7 +6,7 @@
  *
  * 数据源与详情页同源（`useUserProjects`），本组件只做展示与本地搜索。
  */
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DashboardIcon, SearchIcon } from "@/assets/icons";
 import { useRootStore } from "@/stores/root-store";
@@ -51,6 +51,7 @@ export function ProjectsHome({
   const { t } = useTranslation();
   const chatSessions = useRootStore((s) => s.chatSessions);
   const [query, setQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [sortMode, setSortMode] = useState<"recent" | "name">("recent");
 
   // P1-2：按名称 / 拼音 / 会话标题统一命中索引（含命中来源，用于展示「会话：<命中标题>」）
@@ -147,11 +148,16 @@ export function ProjectsHome({
         {!loading && projects.length > 0 && (
           <div className="mb-4 flex max-w-xl items-center gap-3">
             <div className="relative max-w-sm flex-1">
-              <SearchIcon
-                size={14}
-                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400"
-              />
+              {/* 放大镜可点击聚焦搜索框（纯指针便利；键盘用户直接 Tab 到 input） */}
+              <span
+                aria-hidden="true"
+                onClick={() => searchInputRef.current?.focus()}
+                className="absolute left-2.5 top-1/2 flex -translate-y-1/2 cursor-text text-gray-400"
+              >
+                <SearchIcon size={14} />
+              </span>
               <input
+                ref={searchInputRef}
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}

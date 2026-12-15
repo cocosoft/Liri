@@ -298,6 +298,13 @@ export const LOOP_REASON_COMPLETED = 'completed' as const;
 export const LOOP_REASON_SKIPPED = 'skipped' as const;
 
 export const LOOP_FACET_BY_LOCAL_REASON: Readonly<Record<string, LoopFacet>> = {
+  // 2026-12-15（P0-6）：审批卡 TTL 过期 ⇒ 挂起轮以「系统结案」收尾（不可续跑，非未分类失败）
+  approval_expired: {
+    outcome: 'aborted',
+    resumable: false,
+    needsHuman: false,
+    bucket: 'loop_aborted',
+  },
   // StageOrchestrator：StageChainPhase（必须覆盖全部成员；见 app 侧穷尽守卫测试）
   stage_awaiting_approval: {
     outcome: 'paused',

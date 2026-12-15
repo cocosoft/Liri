@@ -1,6 +1,6 @@
 # A6-4 PluginHost 内置模块适配器与 bundled 条目收敛 — 分批评审方案
 
-> **状态**：✅ **A6-4-0 盘点与评审方案完成（2026-12-15）**；✅ **A6-4-1 适配器契约 + 70 模块投影已实施（2026-12-15，未切调度权）**；✅ **A6-4-2 bundled 8 条目分类与元数据收敛已实施（2026-12-15，未删除旧包装类）**；✅ **A6-4-3 影子登记与观察已实施（2026-12-15，默认关闭、零副作用）**；✅ **A6-4-4 前置失败隔离语义已确认：保持现网隔离（onReady/onDestroy 失败均不阻断，2026-12-15）**；✅ **A6-4-4 batch1–batch5 已实施（2026-12-15：41 模块生命周期执行权移交 PluginHost，含 mail/calendar 钩子、on-demand 外围与 CRITICAL 基础/观测层；调度顺序/状态/启停仍由 ModuleInitializer 承担）**；✅ **A6-4-5 旧入口清理已实施（2026-12-15：bundled 8 条目与包装类已摘除/删除，台账与文档同步；`bundled` 端口保留空实现）**；A6-4-4 业务 CRITICAL 与安全/会话边界待推进。
+> **状态**：✅ **A6-4-0 盘点与评审方案完成（2026-12-15）**；✅ **A6-4-1 适配器契约 + 70 模块投影已实施（2026-12-15，未切调度权）**；✅ **A6-4-2 bundled 8 条目分类与元数据收敛已实施（2026-12-15，未删除旧包装类）**；✅ **A6-4-3 影子登记与观察已实施（2026-12-15，默认关闭、零副作用）**；✅ **A6-4-4 前置失败隔离语义已确认：保持现网隔离（onReady/onDestroy 失败均不阻断，2026-12-15）**；✅ **A6-4-4 batch1–batch6 已实施（2026-12-15：50 模块生命周期执行权移交 PluginHost，含 mail/calendar 钩子、on-demand 外围、CRITICAL 基础/观测层与业务/插件/渠道/文档层；调度顺序/状态/启停仍由 ModuleInitializer 承担）**；✅ **A6-4-5 旧入口清理已实施（2026-12-15：bundled 8 条目与包装类已摘除/删除，台账与文档同步；`bundled` 端口保留空实现）**；A6-4-4 安全/会话/遗留边界待评审。
 > **前置**：ADR-001（方案 1：模块成为第一方插件的内部呈现，`a0-base-hardening-audit-20261214.md` §5）；A4-0–A4-4 已完成（统一生命周期描述符 + 定义层调度声明）；A6-1（能力声明 + media 试点）与 A6-2（auto-reply 包化 + 已包化三域收尾）已完成。
 > **上游方案**：`base-hardening-and-pluginization-20261214.md` §3 A6；`a6-1-module-migration-20261215.md` §4.4（A6-4 作为 ADR-001 终态）。
 > **门禁约束**：CD01–CD07（删除走六步核查、关键模块不以静态零引用为删除依据）、CS01（单一事实源）、CS05（根因优先）；每阶段独立提交、保留回滚路径；不改 `security`/`permission`/`sandbox` 与会话核心。
@@ -157,6 +157,11 @@
   - 累计 41 个已切换模块（batch1 7 + batch2 5 + batch3 2 + batch4 14 + batch5 13）；
   - 明确保留：业务/插件/渠道/文档 CRITICAL（`ai`/`tools`/`commands`/`channels`/`plugin-sdk`/`plugins`/`ecosystem`/`sdk`/`doc`）与 `mcp`（遗留 `initialize/destroy`）待后续批次；`session`/`chat`/`bridge`/`remote` 会话核心、所有安全域（security/permission/sandbox/credentials/oauth/featureflags）、`enterprise`/`memory`/UI 核心与 `cost`/`media` 暂不切入；
   - 依赖链验证：`docs` 初始化现按依赖序先经端口激活 `core`/`infrastructure` 再激活 `docs`（测试预期同步更新）；新增 CRITICAL `core` 经真实 PluginHost 端口注册/注销端到端用例；定向 28 例测试与门禁通过。
+- **batch6 业务/插件/渠道/文档 CRITICAL 切换实施（2026-12-15，独立提交）**：
+  - 批次清单新增 `batch6: ['ai', 'tools', 'commands', 'plugin-sdk', 'plugins', 'channels', 'ecosystem', 'sdk', 'doc']`（9 个 CRITICAL+BATCH 无钩子模块）；
+  - 累计 50 个已切换模块（batch1 7 + batch2 5 + batch3 2 + batch4 14 + batch5 13 + batch6 9）；
+  - 保留未切换 20 个边界项：安全域 6（security/oauth/permission/featureflags/credentials/sandbox）、会话核心 4（session/chat/bridge/remote）、特殊/遗留 4（cost/media/mcp/enterprise）、核心/UI 边界 6（agent/ink/ui/memory/runtime/tasks）；`mcp`/`cost` 涉及兼容 `initialize/destroy`，`media` 由 main.ts 驱动，需专项迁移后再评估；
+  - 测试补充 batch6 清单/调度/无钩子与排除列表校验；定向 29 例测试与门禁通过。
 - **失败隔离语义已确认（2026-12-15，用户确认）**：
   - **onReady（映射 `activate`）失败 ⇒ 保持现网隔离**：在 `BuiltinModulePluginAdapter` 内捕获并记录 warning，不阻断启动/注册，模块仍视为已初始化/已激活；**不改变** `PluginHost` 对第三方插件的 fail-fast 语义（`registerPluginFromSDK` 仍向上抛错并回收服务/disposer）；
   - **onDestroy（映射 `destroy`）失败 ⇒ 保持隔离**：记录 warning，继续释放 `context.onDispose`、注销 `PluginRegistry`/工具/服务与清理技能，不阻断其余销毁流程；
@@ -220,3 +225,4 @@
 | 2026-12-15 | 实施 A6-4-4 batch3：`builtinModulePluginHostSwitch.ts` 增 `batch3`（`mail/calendar` 钩子模块，累计 14 个）；测试新增 batch3 清单/钩子校验、mail 端口路由/回退与真实 PluginHost 端口端到端用例；`typecheck`/`lint:arch`/`lint:state-ratchet`/`lint:startup-graph`/`lint:doc-code`/`check:circular` 与 34 例定向测试通过 |
 | 2026-12-15 | 实施 A6-4-4 batch4：`builtinModulePluginHostSwitch.ts` 增 `batch4`（14 个 DEFERRED+ON_DEMAND 无钩子外围模块，累计 28 个）；测试新增 batch4 清单/调度/无钩子与排除列表校验；`typecheck`/`lint:arch`/`lint:state-ratchet`/`lint:startup-graph`/`lint:doc-code`/`check:circular` 与 26 例定向测试通过 |
 | 2026-12-15 | 实施 A6-4-4 batch5：`builtinModulePluginHostSwitch.ts` 增 `batch5`（13 个 CRITICAL 基础/观测层无钩子模块，累计 41 个；`error` id 使用无插值模板串避 state-ratchet 误报）；更新 docs 依赖链端口激活预期、新增 CRITICAL `core` 真实 PluginHost 端到端测试；`typecheck`/`lint:arch`/`lint:state-ratchet`/`lint:startup-graph`/`lint:doc-code`/`check:circular` 与 28 例定向测试通过 |
+| 2026-12-15 | 实施 A6-4-4 batch6：`builtinModulePluginHostSwitch.ts` 增 `batch6`（9 个 CRITICAL 业务/插件/渠道/文档无钩子模块，累计 50 个）；更新测试批次清单/排除列表（安全/会话/cost/media/mcp 等）；`typecheck`/`lint:arch`/`lint:state-ratchet`/`lint:startup-graph`/`lint:doc-code`/`check:circular` 与 29 例定向测试通过 |

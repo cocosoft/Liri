@@ -135,9 +135,20 @@ describe('A6-4-4 分批清单', () => {
       'modules',
       'bootstrap',
     ]);
-    expect(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS.length).toBe(41);
+    expect([...BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch6]).toEqual([
+      'ai',
+      'tools',
+      'commands',
+      'plugin-sdk',
+      'plugins',
+      'channels',
+      'ecosystem',
+      'sdk',
+      'doc',
+    ]);
+    expect(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS.length).toBe(50);
     expect(new Set(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS).size).toBe(
-      41
+      50
     );
 
     const noHookBatchIds = [
@@ -190,7 +201,7 @@ describe('A6-4-4 分批清单', () => {
       expect(isBuiltinModulePluginHostManaged(id)).toBe(true);
     }
 
-    for (const excluded of ['cost', 'media', 'doc']) {
+    for (const excluded of ['cost', 'media', 'mcp']) {
       expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
     }
   });
@@ -242,20 +253,53 @@ describe('A6-4-4 分批清单', () => {
     }
 
     for (const excluded of [
-      'ai',
-      'tools',
-      'commands',
-      'channels',
-      'plugin-sdk',
-      'plugins',
-      'ecosystem',
-      'sdk',
-      'doc',
       'mcp',
       'session',
       'chat',
       'bridge',
       'remote',
+      'security',
+      'permission',
+      'sandbox',
+      'credentials',
+      'oauth',
+      'featureflags',
+    ]) {
+      expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
+    }
+  });
+
+  it('batch6 仅含 CRITICAL 业务/插件/渠道/文档无钩子模块，不含安全/会话/遗留钩子', () => {
+    for (const id of BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch6) {
+      const definition = MODULE_DEFINITIONS[id]!;
+      expect(definition).toBeDefined();
+      expect(definition.schedule?.priority).toBe(ModuleLoadPriority.CRITICAL);
+      expect(definition.schedule?.loadMode ?? DynamicLoadMode.BATCH).toBe(
+        DynamicLoadMode.BATCH
+      );
+      expect(definition.initialize).toBeUndefined();
+      expect(definition.destroy).toBeUndefined();
+      expect(definition.onLoad).toBeUndefined();
+      expect(definition.onReady).toBeUndefined();
+      expect(definition.onDestroy).toBeUndefined();
+      expect(isBuiltinModulePluginHostManaged(id)).toBe(true);
+    }
+
+    for (const excluded of [
+      'mcp',
+      'cost',
+      'media',
+      'session',
+      'chat',
+      'bridge',
+      'remote',
+      'agent',
+      'runtime',
+      'tasks',
+      'ink',
+      'ui',
+      'memory',
+      'enterprise',
       'security',
       'permission',
       'sandbox',

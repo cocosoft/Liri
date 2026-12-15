@@ -252,8 +252,19 @@ export async function init(): Promise<void> {
             registerRuntimeToolMeta,
             unregisterRuntimeToolMeta,
           });
-          const { pluginSystem } = await import('@modules/plugins');
+          const { pluginSystem, registerPluginHostBuiltinModuleLifecyclePort } =
+            await import('@modules/plugins');
           await pluginSystem.initialize();
+          // A6-4-4：首批低风险模块（D5 batch1）的生命周期执行切换到 PluginHost；
+          // 默认启用，显式 BUILTIN_MODULE_PLUGIN_HOST_SWITCH=off/false 时回退旧入口
+          const switchValue = (
+            configManager.env('BUILTIN_MODULE_PLUGIN_HOST_SWITCH') ?? ''
+          )
+            .trim()
+            .toLowerCase();
+          if (switchValue !== 'off' && switchValue !== 'false') {
+            registerPluginHostBuiltinModuleLifecyclePort(pluginSystem);
+          }
           // 2026-08-06 修复（Q1）：启动即发现并加载已安装文件插件（~/.pyapp/plugins/installed/），
           // 避免"插件装了但未被加载导致不可用"；加载失败不阻塞启动
           await pluginSystem.loadInstalledPlugins();

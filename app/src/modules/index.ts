@@ -60,6 +60,18 @@ export {
   checkModuleInitialization,
 } from './ModuleInitializer';
 
+// A6-4-4：首批切换至 PluginHost 生命周期执行的模块清单与端口
+export {
+  BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES,
+  BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS,
+  isBuiltinModulePluginHostManaged,
+} from './builtinModulePluginHostSwitch';
+export {
+  registerBuiltinModuleLifecyclePort,
+  resolveBuiltinModuleLifecyclePort,
+} from './builtinModuleLifecyclePort';
+export type { BuiltinModuleLifecyclePort } from './builtinModuleLifecyclePort';
+
 // 导出按需加载方法（别名，方便使用）
 export const requestOnDemandModule = (moduleId: string) =>
   moduleInitializer.requestOnDemandModule(moduleId);

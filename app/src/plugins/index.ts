@@ -116,6 +116,10 @@ export { default as PluginConfigManager } from '@openliri/plugins/management/Plu
 export { default as PluginEventSystem } from '@openliri/plugins/core/PluginEventSystem';
 
 export * from './bundled';
+export {
+  createPluginHostBuiltinModuleLifecyclePort,
+  registerPluginHostBuiltinModuleLifecyclePort,
+} from './builtinModuleLifecyclePort';
 export * from '@openliri/plugins/distribution';
 
 // 2026-08-29 R03-002 收敛：utils / managers 统一出口

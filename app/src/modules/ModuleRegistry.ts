@@ -24,6 +24,8 @@ import {
   fromModuleDefinition,
   type UnifiedLifecycleDescriptor,
 } from './lifecycleDescriptor';
+import { isBuiltinModulePluginHostManaged } from './builtinModulePluginHostSwitch';
+import { resolveBuiltinModuleLifecyclePort } from './builtinModuleLifecyclePort';
 
 const logger = getLogger('modules:moduleRegistry');
 
@@ -235,19 +237,57 @@ export class ModuleRegistry {
       await module.initialize();
     }
 
-    // A4-0/A4-2：模块就绪钩子（onReady）经统一生命周期描述符驱动；失败隔离，不阻断启动
+    // A4-0/A4-2/A6-4-4：模块就绪钩子（onReady）经统一生命周期描述符驱动；
+    // 已切换批次由 PluginHost 生命周期端口执行（旧入口在端口未注入时回退）；
+    // 失败隔离，不阻断启动。
     const descriptor = this.lifecycleDescriptors.get(moduleId);
-    if (descriptor?.onReady) {
-      try {
-        await descriptor.onReady();
-      } catch (error) {
-        logger.warning(`模块 onReady 失败（已隔离，不阻断启动）: ${moduleId}`, {
-          error: error instanceof Error ? error.message : String(error),
-        });
+    if (descriptor) {
+      if (isBuiltinModulePluginHostManaged(moduleId)) {
+        const port = resolveBuiltinModuleLifecyclePort();
+        if (port) {
+          try {
+            await port.activate(descriptor);
+          } catch (error) {
+            logger.warning(
+              `模块 ${moduleId} 经 PluginHost 激活失败（已隔离，不阻断启动）`,
+              { error: error instanceof Error ? error.message : String(error) }
+            );
+          }
+        } else if (descriptor.onReady) {
+          await this.invokeIsolatedModuleHook(
+            moduleId,
+            'onReady',
+            descriptor.onReady
+          );
+        }
+      } else if (descriptor.onReady) {
+        await this.invokeIsolatedModuleHook(
+          moduleId,
+          'onReady',
+          descriptor.onReady
+        );
       }
     }
 
     this.initializedModules.add(moduleId);
+  }
+
+  /** 执行模块生命周期钩子（失败隔离：记录 warning，不阻断调用方） */
+  private async invokeIsolatedModuleHook(
+    moduleId: string,
+    hookName: 'onReady' | 'onDestroy',
+    hook: () => Promise<void> | void
+  ): Promise<void> {
+    try {
+      await hook();
+    } catch (error) {
+      logger.warning(
+        hookName === 'onReady'
+          ? `模块 onReady 失败（已隔离，不阻断启动）: ${moduleId}`
+          : `模块 onDestroy 失败（已隔离）: ${moduleId}`,
+        { error: error instanceof Error ? error.message : String(error) }
+      );
+    }
   }
 
   /**
@@ -287,15 +327,35 @@ export class ModuleRegistry {
       await module.destroy();
     }
 
-    // A4-0/A4-2：模块销毁钩子（onDestroy）经统一生命周期描述符驱动；失败隔离，不阻断后续销毁
+    // A4-0/A4-2/A6-4-4：模块销毁钩子（onDestroy）经统一生命周期描述符驱动；
+    // 已切换批次交给 PluginHost 端口（映射 destroy，含 onDispose 释放）；
+    // 旧入口在端口未注入时回退；失败隔离，不阻断后续销毁。
     const descriptor = this.lifecycleDescriptors.get(moduleId);
-    if (descriptor?.onDestroy) {
-      try {
-        await descriptor.onDestroy();
-      } catch (error) {
-        logger.warning(`模块 onDestroy 失败（已隔离）: ${moduleId}`, {
-          error: error instanceof Error ? error.message : String(error),
-        });
+    if (descriptor) {
+      if (isBuiltinModulePluginHostManaged(moduleId)) {
+        const port = resolveBuiltinModuleLifecyclePort();
+        if (port) {
+          try {
+            await port.deactivate(moduleId);
+          } catch (error) {
+            logger.warning(
+              `模块 ${moduleId} 经 PluginHost 注销失败（已隔离）`,
+              { error: error instanceof Error ? error.message : String(error) }
+            );
+          }
+        } else if (descriptor.onDestroy) {
+          await this.invokeIsolatedModuleHook(
+            moduleId,
+            'onDestroy',
+            descriptor.onDestroy
+          );
+        }
+      } else if (descriptor.onDestroy) {
+        await this.invokeIsolatedModuleHook(
+          moduleId,
+          'onDestroy',
+          descriptor.onDestroy
+        );
       }
     }
 

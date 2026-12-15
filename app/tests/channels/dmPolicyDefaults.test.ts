@@ -37,6 +37,16 @@ describe('B1+ 渠道默认 DM 策略收紧', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('渠道与 HTTP 入口不再以 open 兜底 dmPolicy', () => {
+    const appSrc = join(import.meta.dir, '..', '..', 'src');
+    const files = [...listTsFiles(CHANNELS_SRC), ...listTsFiles(appSrc)];
+    const offenders = files.filter((file) => {
+      const content = readFileSync(file, 'utf-8');
+      return /dmPolicy\s*\?\?\s*'open'/.test(content);
+    });
+    expect(offenders).toEqual([]);
+  });
+
   it('至少 15 个渠道安全适配器显式声明 allowlist', () => {
     const files = listTsFiles(CHANNELS_SRC);
     const allowlisted = files.filter((file) => {

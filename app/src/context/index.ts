@@ -120,10 +120,13 @@ export {
   parseContextOverflowSignal,
   calibrateContextWindow,
 } from './window/ContextWindowResolver';
+export { COMPACTION_REQUEST_OUTCOME } from './compaction/CompactionOrchestrator';
 export type {
   CompactionContext,
   CompactionFailure,
   CompactionOutcome,
+  CompactionRequestOutcome,
+  CompactionRequestReporter,
 } from './compaction/CompactionOrchestrator';
 
 // B3-2（2026-09-23）：注入型提示统一类型（前缀由类型给出，唯一渲染入口 renderFragment）

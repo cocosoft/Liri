@@ -1586,9 +1586,7 @@ export class ChatManagerImpl implements ChatManager {
     this._recovery.ensureYieldResumerInstalled(outbox);
   }
 
-  /**
-   * 断点续跑（U-22/S4 外移；实现在 `manager/streamResume.ts`）
-   */
+  /** 断点续跑（U-22/S4 外移；实现在 `manager/streamResume.ts`） */
   async *resumeStream(
     sessionId: string,
     checkpointId: string,

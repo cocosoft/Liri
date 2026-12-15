@@ -35,6 +35,7 @@
       "packages/agent/src/agent/harness/index.ts",
       "packages/agent/src/agent/ResultClassifier.ts",
       "packages/channels/src/channels/routing/channelErrorClass.ts",
+      "packages/context-engine/src/context-engine/compaction/CompactionOrchestrator.ts",
       "packages/evals/src/evals/online/deriveTurnSignals.ts",
       "packages/evals/src/evals/online/types.ts",
       "packages/infra/src/system/loopFacets.ts",
@@ -930,6 +931,7 @@
       "packages/channels/src/channels/zalo/runtime.ts",
       "packages/channels/src/channels/zalo/ZaloChannel.ts",
       "packages/compaction/src/compaction/reactiveCompact.ts",
+      "packages/context-engine/src/context-engine/compaction/CompactionOrchestrator.ts",
       "packages/docs/src/docs/ContextHelp.ts",
       "packages/docs/src/docs/ExampleCommands.ts",
       "packages/docs/src/docs/HelpSystem.ts",
@@ -2499,8 +2501,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "P0-1/B15 回合所有权：turnOwnership 识别 session/suspension expired/abandoned 结案相位（解除挂起/半收口补偿）",
-  "generatedAt": "2026-12-15T11:26:58.417Z",
+  "reason": "P0-2/B17 compaction 请求结束归因：CompactionOrchestrator 新增 COMPACTION_REQUEST_OUTCOME(success/error/aborted) 常量，与 request/end 枚举同源",
+  "generatedAt": "2026-12-15T12:08:14.504Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

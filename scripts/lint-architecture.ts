@@ -4404,24 +4404,23 @@ class ArchitectureLinter {
   }
 
   /**
-   * R10-004: ModuleDefinitions 初始化顺序 与 LazyModuleStrategy 优先级对齐（§十二 步骤 4）
+   * R10-004: ModuleDefinitions 初始化顺序 与 定义层 schedule 优先级对齐（§十二 步骤 4）
    * 文档规则（ModuleDefinitions.ts 注释）：
    *   1. CRITICAL 模块必须集中在 Phase 1-4（DEFERRED 标记之前）
    *   2. DEFERRED 模块必须在 Phase 5-8（DEFERRED 标记之后）
-   *   3. 新增模块时同步更新 LAZY_MODULE_STRATEGY 的优先级
+   *   3. 新增模块时在定义层 `schedule` 声明优先级
+   *
+   * A4-4（2026-12-15）：调度声明已迁到 `ModuleDefinition.schedule`，不再解析
+   * kernel `LazyModuleStrategy` 的策略表（口径不变，仅事实源换到定义层）。
    */
   async checkModulePhaseAlignment(): Promise<void> {
     const norm = (f: string) => f.replace(/\\/g, '/');
     const defFile = this.allFiles.find((f) =>
       norm(f).includes('/modules/ModuleDefinitions.ts')
     );
-    const stratFile = this.allFiles.find((f) =>
-      norm(f).includes('/modules/LazyModuleStrategy.ts')
-    );
-    if (!defFile || !stratFile) return;
+    if (!defFile) return;
 
     const defContent = readFileSync(defFile, 'utf-8');
-    const stratContent = readFileSync(stratFile, 'utf-8');
 
     // 解析 MODULE_INITIALIZATION_ORDER：按 "DEFERRED 阶段" 注释切成 critical / deferred 两段
     const orderStart = defContent.indexOf('MODULE_INITIALIZATION_ORDER');
@@ -4439,24 +4438,16 @@ class ArchitectureLinter {
     const criticalSet = new Set(critical);
     const orderAll = new Set([...critical, ...deferred]);
 
-    // 解析 LAZY_MODULE_STRATEGY
-    const stratStart = stratContent.indexOf('LAZY_MODULE_STRATEGY');
-    const sArrStart = stratContent.indexOf('{', stratStart);
-    const sArrEnd = stratContent.indexOf('};', sArrStart);
-    const sBody = stratContent.slice(sArrStart, sArrEnd);
-    // 块级解析：支持单行与多行条目（key: { priority: ..., trigger: '...' }）
-    const entryStartRe = /^\s*'?([\w-]+)'?\s*:\s*\{/gm;
+    // 解析定义层 schedule：`id: 'xxx',` 后紧跟 `schedule: { priority: ..., ... }`
     const strategy = new Map<string, { priority: string; loadMode?: string }>();
+    const declRe =
+      /id:\s*'([^']+)',\s*\n\s*schedule:\s*\{([\s\S]*?)\}/g;
     let m: RegExpExecArray | null;
-    while ((m = entryStartRe.exec(sBody)) !== null) {
-      const endRel = sBody.indexOf('},', m.index);
-      if (endRel < 0) continue;
-      const entryBody = sBody.slice(m.index, endRel);
-      const prio = /priority:\s*ModuleLoadPriority\.(\w+)/.exec(entryBody);
-      const loadMode = /loadMode:\s*DynamicLoadMode\.(\w+)/.exec(entryBody);
+    while ((m = declRe.exec(defContent)) !== null) {
+      const prio = /priority:\s*ModuleLoadPriority\.(\w+)/.exec(m[2]);
+      const loadMode = /loadMode:\s*DynamicLoadMode\.(\w+)/.exec(m[2]);
       if (prio)
         strategy.set(m[1], { priority: prio[1], loadMode: loadMode?.[1] });
-      entryStartRe.lastIndex = endRel;
     }
 
     let errors = 0;
@@ -4467,8 +4458,8 @@ class ArchitectureLinter {
         this.violations.push({
           ruleId: 'R10-004',
           severity: 'error',
-          file: relative(process.cwd(), stratFile),
-          message: `LAZY_MODULE_STRATEGY 声明了 '${id}'（${cfg.priority}），但 MODULE_INITIALIZATION_ORDER 中不存在`,
+          file: relative(process.cwd(), defFile),
+          message: `定义层 schedule 声明了 '${id}'（${cfg.priority}），但 MODULE_INITIALIZATION_ORDER 中不存在`,
           suggestion:
             '在 ModuleDefinitions.ts 的 MODULE_INITIALIZATION_ORDER 中按优先级阶段补充该模块',
         });
@@ -4482,12 +4473,12 @@ class ArchitectureLinter {
           ruleId: 'R10-004',
           severity: 'error',
           file: relative(process.cwd(), defFile),
-          message: `模块 '${id}' 优先级 ${cfg.priority}，但位于 ${inCritical ? 'CRITICAL 段（Phase 1-4）' : 'DEFERRED 段（Phase 5-8）'}——与 LazyModuleStrategy 不对齐`,
+          message: `模块 '${id}' 优先级 ${cfg.priority}，但位于 ${inCritical ? 'CRITICAL 段（Phase 1-4）' : 'DEFERRED 段（Phase 5-8）'}——与定义层 schedule 不对齐`,
           suggestion: `按对齐规则调整：${isCritical ? '移到 DEFERRED 标记之前（Phase 1-4）' : '移到 DEFERRED 标记之后（Phase 5-8）'}`,
         });
       }
     }
-    // 反向：初始化顺序中缺少 strategy 优先级声明的模块（新增模块未同步）
+    // 反向：初始化顺序中缺少 schedule 优先级声明的模块（新增模块未同步）
     for (const id of orderAll) {
       if (!strategy.has(id)) {
         warnings++;
@@ -4495,10 +4486,10 @@ class ArchitectureLinter {
           ruleId: 'R10-004',
           severity: 'warning',
           file: relative(process.cwd(), defFile),
-          message: `MODULE_INITIALIZATION_ORDER 包含 '${id}'，但 LAZY_MODULE_STRATEGY 未声明其优先级`,
+          message: `MODULE_INITIALIZATION_ORDER 包含 '${id}'，但定义层 schedule 未声明其优先级`,
           suggestion:
-            '在 LazyModuleStrategy.ts 中补充 ' +
-            `'${id}': { priority: ModuleLoadPriority.X, ... }`,
+            `在 ModuleDefinitions.ts 的 '${id}' 定义中补充 ` +
+            `schedule: { priority: ModuleLoadPriority.X, ... }`,
         });
       }
     }

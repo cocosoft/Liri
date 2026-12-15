@@ -2,8 +2,9 @@
 /**
  * lint-critical-modules.ts — **CRITICAL 清单棘轮门禁**（内核瘦身 P2 / 方案 §3 B3）
  *
- * 做什么：把 `LazyModuleStrategy` 的 CRITICAL 清单与基线
+ * 做什么：把定义层 `ModuleDefinition.schedule` 的 CRITICAL 清单与基线
  * `.trae/architecture/critical-modules-baseline.json` 比较 —— **只允许收窄**。
+ * （A4-4 迁源：此前事实源为 kernel `LazyModuleStrategy`，现已迁到定义层）
  *
  * 三条判据（口径实现在 `criticalModulesCore.ts`，与测试共用）：
  *   1. 新增 CRITICAL 未在基线报备 ⇒ exit 1（启动面回涨）；
@@ -68,18 +69,27 @@ async function main(): Promise<number> {
     ? resolve(APP_DIR, process.env['CRITICAL_MODULES_BASELINE'])
     : DEFAULT_BASELINE;
 
-  // 运行时取事实源（零文本解析，策略表改写法也不会让门禁失效）
-  const { getCriticalModuleRegistry, getDeclaredModuleIds } =
+  // 运行时取事实源（A4-4：定义层 schedule + 顺序 manifest，零文本解析）
+  const { ModuleLoadPriority } =
     await import('@openliri/kernel/LazyModuleStrategy');
-  const { MODULE_INITIALIZATION_ORDER } =
+  const { MODULE_DEFINITIONS, MODULE_INITIALIZATION_ORDER } =
     await import('../src/modules/ModuleDefinitions');
 
-  const current: CriticalModuleEntry[] = getCriticalModuleRegistry();
-  const declaredIds: string[] = getDeclaredModuleIds();
+  const definitions = Object.values(MODULE_DEFINITIONS);
+  const current: CriticalModuleEntry[] = definitions
+    .filter((def) => def.schedule?.priority === ModuleLoadPriority.CRITICAL)
+    .map((def) => ({ id: def.id, reason: def.schedule?.trigger ?? '' }));
+  const declaredIds: string[] = definitions
+    .filter((def) => def.schedule !== undefined)
+    .map((def) => def.id);
   const orderedIds: string[] = MODULE_INITIALIZATION_ORDER;
   // AR-3（2026-12-10，真机 `session_mxhlesj1a944eadb81`）：注册表/模块扫描为空 ⇒ 门禁失效。
   // `compareCriticalModules` 只比较"新增/理由"，0 输入会静默通过（与边界门禁同源缺陷）。
-  if (current.length === 0 || declaredIds.length === 0 || orderedIds.length === 0) {
+  if (
+    current.length === 0 ||
+    declaredIds.length === 0 ||
+    orderedIds.length === 0
+  ) {
     console.error(
       `❌ 扫描面为空（CRITICAL ${current.length} / 已登记模块 ${declaredIds.length} / ` +
         `初始化顺序 ${orderedIds.length}）—— 门禁未真正执行，按失败处理`

@@ -6,7 +6,10 @@ import {
   MODULE_DEFINITIONS,
   MODULE_INITIALIZATION_ORDER,
 } from '../../src/modules/ModuleDefinitions';
-import { getDeferredModuleIds } from '@openliri/kernel/LazyModuleStrategy';
+import {
+  DynamicLoadMode,
+  ModuleLoadPriority,
+} from '@openliri/kernel/LazyModuleStrategy';
 
 describe('A0-5 C-1 三表拓扑一致性', () => {
   it('所有 MODULE_DEFINITIONS 定义都在初始化顺序中，且无重复', () => {
@@ -19,8 +22,10 @@ describe('A0-5 C-1 三表拓扑一致性', () => {
 
   it('workflow 已登记为 DEFERRED 批次模块（不再是拓扑孤儿）', () => {
     expect(MODULE_INITIALIZATION_ORDER).toContain('workflow');
-    expect(getDeferredModuleIds([...MODULE_INITIALIZATION_ORDER])).toContain(
-      'workflow'
+    const schedule = MODULE_DEFINITIONS['workflow']?.schedule;
+    expect(schedule?.priority).toBe(ModuleLoadPriority.DEFERRED);
+    expect(schedule?.loadMode ?? DynamicLoadMode.BATCH).toBe(
+      DynamicLoadMode.BATCH
     );
   });
 });

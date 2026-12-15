@@ -51,6 +51,28 @@ describe("T9' skills_list/skill_view 注册（循环根因修复回归）", () =
     expect(info.params.map((p) => p.name)).toContain('op');
   });
 
+  it('B8 安装能力对模型可见：op=install 参数/别名/检索均命中', async () => {
+    const registry = setupRegistry();
+    const skill = registry.getTool('skill')!;
+    const info = skill.getInfo();
+
+    expect(String(info.description)).toContain('op="install"');
+    const opParam = info.params.find((p) => p.name === 'op');
+    expect(opParam?.enum).toContain('install');
+    const paramNames = info.params.map((p) => p.name);
+    for (const key of ['source', 'path', 'url', 'content', 'overwrite']) {
+      expect(paramNames).toContain(key);
+    }
+    expect(registry.getTool('skill_install')?.name).toBe('skill');
+
+    const searchTool = registry.getTool('tool_search')!;
+    const context = {} as Parameters<typeof searchTool.execute>[1];
+    for (const query of ['安装技能', 'install skill', 'select:skill_install']) {
+      const r = await searchTool.execute({ query, max_results: 5 }, context);
+      expect((r.data as { matches: string[] }).matches).toContain('skill');
+    }
+  });
+
   it('tool_search execute: select:skills_list 命中；select:不存在工具给出候选提示（A 项）', async () => {
     const registry = setupRegistry();
 

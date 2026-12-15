@@ -643,6 +643,11 @@ export function wireChatFacades(host: FacadeWiringHost): void {
               host._chatSessions.get(sid)?.metadata?.['roundCounter'];
             return typeof counter === 'number' ? counter : undefined;
           },
+          // P0-4 / B16（2026-12-15）：审批卡归属回合（事件日志权威 turn）
+          resolveCurrentTurn: async (sid) => {
+            const turn = await host._eventLogStore.getStreamMaxTurn(sid);
+            return turn > 0 ? turn : undefined;
+          },
         },
         toolName,
         input,
@@ -679,6 +684,12 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     // P1（2026-11-04）：会话级权限模式（缺省 ⇒ 进程默认档）
     getSessionPermissionMode: (sid) =>
       getSessionPermissionMode(host._chatSessions, sid),
+    // P0-4 / B16：工具权限层建审批卡时写 metadata.turn（同一事件日志权威来源）
+    getCurrentTurn: async (sid) => {
+      if (!sid) return undefined;
+      const turn = await host._eventLogStore.getStreamMaxTurn(sid);
+      return turn > 0 ? turn : undefined;
+    },
     // P0（2026-11-17）：会话自主度 —— 许愿式（demand）在权限层兑现"中途最多问一次"
     getSessionAutonomy: (sid) => getSessionAutonomy(host._chatSessions, sid),
     isCommandApproved: (toolName, input, sid, approvalFingerprint) =>

@@ -330,6 +330,10 @@ export interface ToolExecutionDeps {
    * （工作区外写仍人工），兑现"中途最多问一次"。未注入 ⇒ `interactive`（零行为变更）。
    */
   getSessionAutonomy?: (sessionId?: string) => 'interactive' | 'demand';
+  /** P0-4 / B16（2026-12-15）：当前回合号（审批卡 metadata.turn，续跑绑定键） */
+  getCurrentTurn?: (
+    sessionId?: string
+  ) => number | undefined | Promise<number | undefined>;
   isCommandApproved(
     toolName: string,
     args: Record<string, unknown>,
@@ -922,6 +926,7 @@ export class ToolExecutionService {
         resolveRegisteredTool: (name) => this._resolveRegisteredTool(name),
         getSessionApprovalMode: this.deps.getSessionApprovalMode,
         getSessionPermissionMode: this.deps.getSessionPermissionMode,
+        getCurrentTurn: this.deps.getCurrentTurn,
         getSessionWorkspacePath: (sessionId) =>
           this.deps.getSessionWorkspacePath(sessionId),
         getSessionWorkspaceRoots: this.deps.getSessionWorkspaceRoots,

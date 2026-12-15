@@ -19,6 +19,11 @@ export interface PermissionContext {
   toolCallId?: string;
 
   /**
+   * P0-4 / B16（2026-12-15）：本次调用所属回合号（审批卡 metadata.turn，续跑绑定键）。
+   */
+  turn?: number;
+
+  /**
    * 用户ID（可选）
    */
   userId?: string;

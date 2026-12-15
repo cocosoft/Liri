@@ -627,6 +627,9 @@ export class ChatStreamFinalize {
     const pendingSuspendSeq = getSessionSuspensionRegistry().takeSuspendSeq(
       session.id
     );
+    // P0-4 / B16：挂起事件同时写 toolCallId/inboxId（续跑按绑定恢复同一挂起轮）
+    const pendingSuspendBinding =
+      getSessionSuspensionRegistry().takeSuspendBinding(session.id);
     const awaitingApproval = terminationReason === TRANSIENT_AWAITING_APPROVAL;
 
     /**
@@ -661,6 +664,13 @@ export class ChatStreamFinalize {
             // S2-b-1（3b）：让回放能区分"回合结束"与"挂起在调用 N"
             ...(pendingSuspendSeq
               ? { suspendedAtCallSeq: pendingSuspendSeq }
+              : {}),
+            // P0-4 / B16：审批—回合—调用绑定键
+            ...(pendingSuspendBinding?.toolCallId
+              ? { toolCallId: pendingSuspendBinding.toolCallId }
+              : {}),
+            ...(pendingSuspendBinding?.inboxId
+              ? { inboxId: pendingSuspendBinding.inboxId }
               : {}),
             // 开关关 ⇒ 注册表无快照 ⇒ 三项省略（零行为）；只落哈希与条数，不落全文
             ...(suspension

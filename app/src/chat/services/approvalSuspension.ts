@@ -70,6 +70,24 @@ export function isPendingApprovalPayload(payload: unknown): boolean {
   return false;
 }
 
+/** 从待审批占位载荷提取 inboxId（P0-4 / B16：挂起事件绑定键之一） */
+function extractPendingInboxId(payload: unknown): string | undefined {
+  let value: unknown = payload;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      // @ignore-catch — 非 JSON 占位载荷按无 inboxId 处理（不阻断挂起判定）
+      return undefined;
+    }
+  }
+  if (value && typeof value === 'object') {
+    const inboxId = (value as { inboxId?: unknown }).inboxId;
+    if (typeof inboxId === 'string' && inboxId.length > 0) return inboxId;
+  }
+  return undefined;
+}
+
 /**
  * @returns 本轮是否存在「已提交审批、等待用户批准」的调用（= `ActResult.awaitingApproval`）
  */
@@ -82,10 +100,14 @@ export function saveApprovalSuspensionSnapshot(
     result: ToolResult;
   }>
 ): boolean {
-  const pendingCallIds = processedResults
-    .filter((pr) => isPendingApprovalPayload(pr.result.result))
-    .map((pr) => pr.normalizedToolCall.id);
+  const pending = processedResults.filter((pr) =>
+    isPendingApprovalPayload(pr.result.result)
+  );
+  const pendingCallIds = pending.map((pr) => pr.normalizedToolCall.id);
   if (pendingCallIds.length === 0) return false;
+  const pendingInboxIds = pending
+    .map((pr) => extractPendingInboxId(pr.result.result))
+    .filter((id): id is string => Boolean(id));
 
   const suspendedAtCallSeq = toolCallSeqMap?.get(pendingCallIds[0]) ?? 0;
   // 事件契约（3b）：`turn/end.suspendedAtCallSeq` 与开关无关 —— 开关关时只记这一个数字，
@@ -94,6 +116,11 @@ export function saveApprovalSuspensionSnapshot(
     sessionId,
     suspendedAtCallSeq
   );
+  // P0-4 / B16：即使快照开关关闭也记绑定（挂起事件写 toolCallId/inboxId 供续跑恢复）
+  getSessionSuspensionRegistry().recordSuspendBinding(sessionId, {
+    toolCallId: pendingCallIds[0],
+    ...(pendingInboxIds[0] ? { inboxId: pendingInboxIds[0] } : {}),
+  });
 
   // 开关关 ⇒ 只回报"在等审批"，不保存（避免长会话内存驻留）
   if (!feature('APPROVAL_CALL_SUSPEND')) return true;
@@ -105,6 +132,7 @@ export function saveApprovalSuspensionSnapshot(
       sessionId,
       suspendedAtCallSeq,
       pendingCallIds,
+      ...(pendingInboxIds.length > 0 ? { pendingInboxIds } : {}),
       apiMessages,
       // 只落哈希（事件可观测），全文不重复落盘（§1.6 由 context/model-input 承担）
       apiMessagesHash: hashContent(canonicalJson(apiMessages)),

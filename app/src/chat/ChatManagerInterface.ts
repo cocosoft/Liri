@@ -494,7 +494,8 @@ export interface ChatManager {
    */
   resumeStream(
     sessionId: string,
-    checkpointId: string
+    checkpointId: string,
+    binding?: { inboxId?: string; toolCallId?: string; turn?: number }
   ): AsyncGenerator<
     string | import('@modules/runtime/api/CoreAPI').ChatStreamChunk,
     import('@modules/session/types/message').Message,

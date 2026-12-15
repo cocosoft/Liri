@@ -362,8 +362,10 @@ export interface LiriEventMap {
     suspendedAtCallSeq?: number;
     /** `expired` 时的结构化归因 */
     reason?: string;
-    /** `expired` 时导致结案的审批卡 id */
+    /** 本次挂起/续跑对应的审批卡 id */
     inboxId?: string;
+    /** 本次挂起/续跑对应的工具调用 id */
+    toolCallId?: string;
     messageCount?: number;
     apiMessagesHash?: string;
     pendingCallCount?: number;

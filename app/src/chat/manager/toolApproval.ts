@@ -37,6 +37,13 @@ export interface ToolApprovalPorts {
    * ⇒ 卡片不带 `roundId`，该卡不参与合并（fail-closed，不做"猜同轮"）。
    */
   getCurrentRoundId?: (sessionId: string) => number | undefined;
+  /**
+   * P0-4 / B16（2026-12-15）：本条 ask 所属回合号（读事件日志权威最大 turn）。
+   * 缺省 ⇒ 卡片不带 metadata.turn（历史兼容，续跑走无绑定降级分支）。
+   */
+  resolveCurrentTurn?: (
+    sessionId: string
+  ) => number | undefined | Promise<number | undefined>;
 }
 
 /**
@@ -205,6 +212,14 @@ export async function submitToolApproval(
     const sid = sessionId || 'default';
     // B8（2026-11-18）：本条 ask 所属工具轮次（批量合并的同轮次限定依据）
     const roundId = ports.getCurrentRoundId?.(sid);
+    // P0-4 / B16（2026-12-15）：审批卡归属回合（权威 turn，续跑绑定键）
+    let currentTurn: number | undefined;
+    try {
+      const resolved = await ports.resolveCurrentTurn?.(sid);
+      if (typeof resolved === 'number' && resolved > 0) currentTurn = resolved;
+    } catch {
+      // @ignore-catch — 回合解析失败只降级为无 turn 绑定，不阻断审批
+    }
 
     // P2（2026-12-07）：工具执行前提示 —— 本轮注入的教训若命中该工具，附一行到卡片文案。
     // 纯文案，不参与风险/放行判定；失败不影响审批。
@@ -229,6 +244,7 @@ export async function submitToolApproval(
       approvalScope,
       approvalSnapshot,
       ...(typeof roundId === 'number' ? { roundId } : {}),
+      ...(typeof currentTurn === 'number' ? { turn: currentTurn } : {}),
       ...(lessonHint ? { lessonHint } : {}),
     });
 

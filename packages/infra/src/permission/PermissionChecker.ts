@@ -763,6 +763,8 @@ export class PermissionChecker {
         sandbox: context.sandbox,
         // 2026-11-12：记下调用 id —— 用户拒绝时据此写终态结果并续跑
         toolCallId: context.toolCallId,
+        // P0-4 / B16（2026-12-15）：记下所属回合，批准后续跑按 (turn, toolCallId) 绑定恢复
+        ...(typeof context.turn === 'number' ? { turn: context.turn } : {}),
       });
       const commandHash = card.commandHash;
 

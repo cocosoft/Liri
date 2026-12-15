@@ -1591,9 +1591,10 @@ export class ChatManagerImpl implements ChatManager {
    */
   async *resumeStream(
     sessionId: string,
-    checkpointId: string
+    checkpointId: string,
+    binding?: { inboxId?: string; toolCallId?: string; turn?: number }
   ): AsyncGenerator<string | ChatStreamChunk, Message, unknown> {
-    return yield* this._streamResume.resume(sessionId, checkpointId);
+    return yield* this._streamResume.resume(sessionId, checkpointId, binding);
   }
 
   /**

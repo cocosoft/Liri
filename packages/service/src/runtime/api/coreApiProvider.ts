@@ -65,7 +65,11 @@ export interface RuntimeChatManagerPort {
   persistSessionMetadata?(session: RuntimeSessionLike): Promise<void>;
   getSessionGateway?(): RuntimeSessionGatewayPort | undefined;
   isSessionStreaming?(sessionId: string): boolean;
-  resumeStream?(sessionId: string, checkpointId: string): AsyncIterable<unknown>;
+  resumeStream?(
+    sessionId: string,
+    checkpointId: string,
+    binding?: { inboxId?: string; toolCallId?: string; turn?: number }
+  ): AsyncIterable<unknown>;
   appendStreamEvent?(
     sessionId: string,
     event: unknown

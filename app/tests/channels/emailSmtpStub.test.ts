@@ -9,7 +9,16 @@
  */
 import { describe, expect, it, afterEach } from 'bun:test';
 import { createServer, type Server, type Socket } from 'node:net';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createEmailChannel } from '@modules/channels/email/EmailChannel';
+import { SmtpClient } from '@modules/channels/email/smtpTransport';
+import {
+  getUserDataDirOverride,
+  resolveAttachmentsDir,
+  setUserDataDirOverride,
+} from '@openliri/infra/environment';
 
 interface SmtpStub {
   server: Server;
@@ -133,5 +142,65 @@ describe('邮件通道 SMTP 桩', () => {
     expect(mail).toContain('你好，世界');
 
     await ch.lifecycle.disconnect();
+  });
+
+  it('B3 cc 透传：RCPT 覆盖 to+cc，MIME 带 Cc 头', async () => {
+    stub = await startSmtpStub();
+    const client = new SmtpClient({
+      host: '127.0.0.1',
+      port: stub.port,
+      secure: false,
+      user: 'u@example.com',
+      pass: 'secret',
+      fromAddress: 'from@example.com',
+      fromName: 'Liri',
+      timeout: 3000,
+    });
+    await client.connect();
+    await client.sendMail({
+      to: ['to@example.com'],
+      cc: ['cc@example.com'],
+      subject: '抄送测试',
+      body: 'hello',
+    });
+    await client.quit();
+
+    expect(stub.commands).toContain('RCPT TO:<to@example.com>');
+    expect(stub.commands).toContain('RCPT TO:<cc@example.com>');
+    const mail = stub.data.join('\r\n');
+    expect(mail).toContain('Cc: cc@example.com');
+  });
+
+  it('B3 本地附件白名单：交付面内放行、面外拒绝', async () => {
+    stub = await startSmtpStub();
+    const prevHome = getUserDataDirOverride();
+    const home = mkdtempSync(join(tmpdir(), 'liri-email-attach-'));
+    setUserDataDirOverride(home);
+    const ch = await connect(stub.port);
+    try {
+      const attachDir = resolveAttachmentsDir();
+      mkdirSync(attachDir, { recursive: true });
+      const allowed = join(attachDir, 'report.txt');
+      writeFileSync(allowed, 'allowed-content', 'utf8');
+      const ok = await ch.outbound.sendFile('to@example.com', allowed);
+      expect(ok.success).toBe(true);
+      expect(stub.data.join('\r\n')).toContain(
+        Buffer.from('allowed-content').toString('base64')
+      );
+
+      const outside = join(home, 'secret.txt');
+      writeFileSync(outside, 'secret-content', 'utf8');
+      const blocked = await ch.outbound.sendFile('to@example.com', outside);
+      expect(blocked.success).toBe(false);
+      expect(String(blocked.error)).toContain('不在允许的交付目录内');
+    } finally {
+      await ch.lifecycle.disconnect();
+      setUserDataDirOverride(prevHome);
+      try {
+        rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+      } catch {
+        // @ignore-catch — Windows 句柄可能延迟释放
+      }
+    }
   });
 });

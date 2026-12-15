@@ -15,6 +15,7 @@ import {
   toBuiltinModulePlugin,
   type BuiltinModuleDescriptor,
 } from '@openliri/plugins/core/BuiltinModulePluginAdapter';
+import { createPlugin } from '@modules/plugin-sdk';
 import {
   createBuiltinModulePlugins,
   toBuiltinModuleDescriptor,
@@ -130,6 +131,73 @@ describe('A6-4-1 生命周期映射（经 PluginHost SDK 路径）', () => {
 
     await host.unregisterPluginFromSDK(descriptor.id);
     expect(calls).toEqual(['onReady', 'onDispose', 'onDestroy']);
+  });
+
+  it('A6-4-4 确认语义：onReady 抛错被隔离（注册不失败），onDestroy 仍执行', async () => {
+    const calls: string[] = [];
+    const descriptor = makeDescriptor({
+      onReady: () => {
+        calls.push('onReady-throw');
+        throw new Error('onReady boom');
+      },
+      onDispose: () => {
+        calls.push('onDispose');
+      },
+      onDestroy: () => {
+        calls.push('onDestroy');
+      },
+    });
+
+    await expect(
+      host.registerPluginFromSDK(toBuiltinModulePlugin(descriptor))
+    ).resolves.toBeUndefined();
+    expect(calls).toEqual(['onReady-throw']);
+    expect(host.getRegistry().getPlugin(descriptor.id)?.id).toBe(descriptor.id);
+
+    await host.unregisterPluginFromSDK(descriptor.id);
+    expect(calls).toEqual(['onReady-throw', 'onDispose', 'onDestroy']);
+    expect(host.getRegistry().getPlugin(descriptor.id)).toBeUndefined();
+  });
+
+  it('A6-4-4 确认语义：onDestroy 抛错被隔离，onDispose 与宿主注销清理继续', async () => {
+    const calls: string[] = [];
+    const descriptor = makeDescriptor({
+      onReady: () => {
+        calls.push('onReady');
+      },
+      onDispose: () => {
+        calls.push('onDispose');
+      },
+      onDestroy: () => {
+        calls.push('onDestroy-throw');
+        throw new Error('onDestroy boom');
+      },
+    });
+
+    await host.registerPluginFromSDK(toBuiltinModulePlugin(descriptor));
+    await expect(
+      host.unregisterPluginFromSDK(descriptor.id)
+    ).resolves.toBeUndefined();
+    expect(calls).toEqual(['onReady', 'onDispose', 'onDestroy-throw']);
+    expect(host.getRegistry().getPlugin(descriptor.id)).toBeUndefined();
+  });
+
+  it('第三方插件 activate 失败仍走 PluginHost fail-fast（不改变既有语义）', async () => {
+    const thirdParty = createPlugin({
+      id: 'third-party-fail',
+      name: 'Third Party Fail',
+      version: '1.0.0',
+      description: 'third party failure probe',
+      author: 'test',
+      category: 'other',
+      activate: () => {
+        throw new Error('third party boom');
+      },
+    });
+
+    await expect(host.registerPluginFromSDK(thirdParty)).rejects.toMatchObject({
+      code: 'SDK_PLUGIN_LIFECYCLE_FAILED',
+    });
   });
 });
 

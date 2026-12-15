@@ -11,6 +11,9 @@
  * - `onLoad` 不接线（A4-1 结论）；兼容字段 `initialize`/`destroy` 不进入新契约。
  */
 import { createPlugin, type Plugin } from '@modules/plugin-sdk';
+import { getLogger } from '@openliri/infra/monitoring';
+
+const logger = getLogger('plugins:core:builtin-module-adapter');
 
 /** 内置模块描述符（结构兼容 app `UnifiedLifecycleDescriptor`，并带展示元数据） */
 export interface BuiltinModuleDescriptor {
@@ -87,10 +90,29 @@ export function toBuiltinModulePlugin(
         const dispose = descriptor.onDispose;
         context.onDispose?.(() => dispose());
       }
-      await descriptor.onReady?.();
+      if (!descriptor.onReady) return;
+      try {
+        await descriptor.onReady();
+      } catch (error) {
+        // A6-4-4（已确认语义）：保持模块现网失败隔离 —— 记录 warning 后继续，
+        // 不阻断启动/注册；不影响 PluginHost 第三方插件 fail-fast 路径。
+        logger.warn(
+          `Built-in module ${descriptor.id} onReady failed (isolated)`,
+          { error: error instanceof Error ? error.message : String(error) }
+        );
+      }
     },
     destroy: async () => {
-      await descriptor.onDestroy?.();
+      if (!descriptor.onDestroy) return;
+      try {
+        await descriptor.onDestroy();
+      } catch (error) {
+        // A6-4-4（已确认语义）：onDestroy 失败仅告警，继续宿主注销/清理流程。
+        logger.warn(
+          `Built-in module ${descriptor.id} onDestroy failed (isolated)`,
+          { error: error instanceof Error ? error.message : String(error) }
+        );
+      }
     },
   });
 }

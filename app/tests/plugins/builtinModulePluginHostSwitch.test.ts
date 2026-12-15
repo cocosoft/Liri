@@ -1,0 +1,270 @@
+/**
+ * A6-4-4 首次切换（batch1）测试
+ *
+ * 锁定：
+ * - batch1 仅包含 DEFERRED+BATCH 且无生命周期钩子的低风险模块；
+ * - 已切换模块的 onReady/onDestroy 执行经注入的 PluginHost 生命周期端口，
+ *   不直接调用 descriptor 钩子；未切换模块仍走旧直连路径；
+ * - 端口未注入时保留旧入口回退；端口抛错按隔离语义不阻断；
+ * - PluginHost 端口实现经适配器注册/注销内置模块，保持 onReady/onDestroy 隔离。
+ */
+import { describe, expect, it, afterEach } from 'bun:test';
+import { PluginHost } from '@openliri/plugins/host/PluginHost';
+import type { PluginHostPorts } from '@openliri/plugins/host/pluginHostPorts';
+import { resetKernelServiceRegistry } from '@openliri/plugins/api/KernelServiceRegistry';
+import {
+  DynamicLoadMode,
+  ModuleLoadPriority,
+} from '@openliri/kernel/LazyModuleStrategy';
+import { MODULE_DEFINITIONS } from '../../src/modules/ModuleDefinitions';
+import {
+  ModuleCategory,
+  type ModuleDefinition,
+} from '../../src/modules/moduleTypes';
+import { ModuleRegistry } from '../../src/modules/ModuleRegistry';
+import {
+  BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS,
+  isBuiltinModulePluginHostManaged,
+} from '../../src/modules/builtinModulePluginHostSwitch';
+import {
+  registerBuiltinModuleLifecyclePort,
+  resolveBuiltinModuleLifecyclePort,
+} from '../../src/modules/builtinModuleLifecyclePort';
+import type { UnifiedLifecycleDescriptor } from '../../src/modules/lifecycleDescriptor';
+import {
+  createPluginHostBuiltinModuleLifecyclePort,
+  registerPluginHostBuiltinModuleLifecyclePort,
+} from '../../src/plugins/builtinModuleLifecyclePort';
+
+const stubPorts: PluginHostPorts = {
+  bundled: { scan: () => [] },
+  skillsFallback: {
+    createFallbackLoader: () => () => undefined,
+    attachPluginRegistry: () => {},
+  },
+  python: {
+    create: async () => {
+      throw new Error('python runtime not used in this test');
+    },
+    resolveConfig: () => null,
+  },
+};
+
+afterEach(() => {
+  registerBuiltinModuleLifecyclePort(null);
+  resetKernelServiceRegistry();
+});
+
+function makeDef(overrides: Partial<ModuleDefinition> = {}): ModuleDefinition {
+  return {
+    id: 'fake-module',
+    name: 'fake-module',
+    displayName: 'Fake',
+    version: '1.0.0',
+    category: ModuleCategory.OTHER,
+    description: 'test',
+    dependencies: [],
+    optionalDependencies: [],
+    ...overrides,
+  };
+}
+
+function registerCoreInfraAndDocs(
+  registry: ModuleRegistry,
+  docsOverrides: Partial<ModuleDefinition> = {}
+): void {
+  registry.register(MODULE_DEFINITIONS.core!);
+  registry.register(MODULE_DEFINITIONS.infrastructure!);
+  registry.register({
+    ...MODULE_DEFINITIONS.docs!,
+    ...docsOverrides,
+  });
+}
+
+describe('A6-4-4 batch1 清单', () => {
+  it('仅含 DEFERRED+BATCH、无钩子的低风险模块，不含安全/会话核心', () => {
+    expect([...BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS]).toEqual([
+      'analytics',
+      'diagnostics',
+      'docs',
+      'knowledge',
+      'query',
+      'streaming',
+      'workflow',
+    ]);
+
+    for (const id of BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS) {
+      const definition = MODULE_DEFINITIONS[id]!;
+      expect(definition).toBeDefined();
+      expect(definition.schedule?.priority).toBe(ModuleLoadPriority.DEFERRED);
+      expect(definition.schedule?.loadMode ?? DynamicLoadMode.BATCH).toBe(
+        DynamicLoadMode.BATCH
+      );
+      expect(definition.initialize).toBeUndefined();
+      expect(definition.destroy).toBeUndefined();
+      expect(definition.onLoad).toBeUndefined();
+      expect(definition.onReady).toBeUndefined();
+      expect(definition.onDestroy).toBeUndefined();
+      expect(isBuiltinModulePluginHostManaged(id)).toBe(true);
+    }
+
+    for (const excluded of [
+      'mail',
+      'calendar',
+      'media',
+      'security',
+      'permission',
+      'sandbox',
+      'session',
+    ]) {
+      expect(isBuiltinModulePluginHostManaged(excluded)).toBe(false);
+    }
+  });
+});
+
+describe('A6-4-4 ModuleRegistry 生命周期端口路由', () => {
+  it('已切换模块：onReady/onDestroy 经端口执行，不重复调用 descriptor 钩子', async () => {
+    const calls: string[] = [];
+    registerBuiltinModuleLifecyclePort({
+      async activate(descriptor: UnifiedLifecycleDescriptor) {
+        calls.push(`activate:${descriptor.id}`);
+      },
+      async deactivate(moduleId: string) {
+        calls.push(`deactivate:${moduleId}`);
+      },
+    });
+
+    const registry = new ModuleRegistry();
+    registerCoreInfraAndDocs(registry, {
+      onReady: async () => {
+        calls.push('direct:onReady');
+      },
+      onDestroy: async () => {
+        calls.push('direct:onDestroy');
+      },
+    });
+
+    await registry.initialize('docs');
+    expect(calls).toEqual(['activate:docs']);
+    expect(registry.getStatistics().initialized).toBeGreaterThanOrEqual(1);
+
+    await registry.destroy('docs');
+    expect(calls).toEqual(['activate:docs', 'deactivate:docs']);
+  });
+
+  it('未切换模块仍走直连 descriptor 钩子（端口不被调用）', async () => {
+    const calls: string[] = [];
+    registerBuiltinModuleLifecyclePort({
+      async activate() {
+        calls.push('port:activate');
+      },
+      async deactivate() {
+        calls.push('port:deactivate');
+      },
+    });
+
+    const registry = new ModuleRegistry();
+    registry.register(
+      makeDef({
+        id: 'fake-module',
+        onReady: async () => {
+          calls.push('direct:onReady');
+        },
+        onDestroy: async () => {
+          calls.push('direct:onDestroy');
+        },
+      })
+    );
+
+    await registry.initialize('fake-module');
+    await registry.destroy('fake-module');
+    expect(calls).toEqual(['direct:onReady', 'direct:onDestroy']);
+  });
+
+  it('端口未注入时，已切换模块回退旧入口（直连 descriptor 钩子）', async () => {
+    registerBuiltinModuleLifecyclePort(null);
+    const calls: string[] = [];
+
+    const registry = new ModuleRegistry();
+    registerCoreInfraAndDocs(registry, {
+      onReady: async () => {
+        calls.push('direct:onReady');
+      },
+      onDestroy: async () => {
+        calls.push('direct:onDestroy');
+      },
+    });
+
+    await registry.initialize('docs');
+    await registry.destroy('docs');
+    expect(calls).toEqual(['direct:onReady', 'direct:onDestroy']);
+  });
+
+  it('端口 activate/deactivate 抛错按隔离语义不阻断初始化与销毁', async () => {
+    registerBuiltinModuleLifecyclePort({
+      async activate() {
+        throw new Error('port activate boom');
+      },
+      async deactivate() {
+        throw new Error('port deactivate boom');
+      },
+    });
+
+    const registry = new ModuleRegistry();
+    registerCoreInfraAndDocs(registry);
+
+    await expect(registry.initialize('docs')).resolves.toBeUndefined();
+    expect(registry.getStatistics().initialized).toBeGreaterThanOrEqual(1);
+    await expect(registry.destroy('docs')).resolves.toBeUndefined();
+  });
+});
+
+describe('A6-4-4 PluginHost 生命周期端口实现', () => {
+  it('端口实现经 PluginHost 注册/注销内置模块，保持 onDispose → onDestroy 与隔离', async () => {
+    resetKernelServiceRegistry();
+    const host = new PluginHost({}, {}, stubPorts);
+    const calls: string[] = [];
+    const port = createPluginHostBuiltinModuleLifecyclePort(host);
+    const descriptor: UnifiedLifecycleDescriptor = {
+      id: 'docs',
+      displayName: 'Docs',
+      version: '1.0.0',
+      dependencies: ['core', 'infrastructure'],
+      optionalDependencies: [],
+      onReady: () => {
+        calls.push('ready');
+      },
+      onDispose: () => {
+        calls.push('dispose');
+      },
+      onDestroy: () => {
+        calls.push('destroy');
+      },
+    };
+
+    await port.activate(descriptor);
+    expect(calls).toEqual(['ready']);
+    expect(host.getRegistry().getPlugin('docs')?.id).toBe('docs');
+
+    await port.deactivate('docs');
+    expect(calls).toEqual(['ready', 'dispose', 'destroy']);
+    expect(host.getRegistry().getPlugin('docs')).toBeUndefined();
+    await host.destroy();
+  });
+
+  it('registerPluginHostBuiltinModuleLifecyclePort 装配全局端口并可经 ModuleRegistry 驱动真实 host', async () => {
+    resetKernelServiceRegistry();
+    const host = new PluginHost({}, {}, stubPorts);
+    registerPluginHostBuiltinModuleLifecyclePort(host);
+    expect(resolveBuiltinModuleLifecyclePort()).not.toBeNull();
+
+    const registry = new ModuleRegistry();
+    registerCoreInfraAndDocs(registry);
+    await registry.initialize('docs');
+    expect(host.getRegistry().getPlugin('docs')?.id).toBe('docs');
+
+    await registry.destroy('docs');
+    expect(host.getRegistry().getPlugin('docs')).toBeUndefined();
+    await host.destroy();
+  });
+});

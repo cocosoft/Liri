@@ -1,6 +1,6 @@
 # A6-4 PluginHost 内置模块适配器与 bundled 条目收敛 — 分批评审方案
 
-> **状态**：✅ **A6-4-0 盘点与评审方案完成（2026-12-15）**；✅ **A6-4-1 适配器契约 + 70 模块投影已实施（2026-12-15，未切调度权）**；✅ **A6-4-2 bundled 8 条目分类与元数据收敛已实施（2026-12-15，未删除旧包装类）**；✅ **A6-4-3 影子登记与观察已实施（2026-12-15，默认关闭、零副作用）**；✅ **A6-4-4 前置失败隔离语义已确认：保持现网隔离（onReady/onDestroy 失败均不阻断，2026-12-15）**；A6-4-4 实施 ~ A6-4-5 待推进。
+> **状态**：✅ **A6-4-0 盘点与评审方案完成（2026-12-15）**；✅ **A6-4-1 适配器契约 + 70 模块投影已实施（2026-12-15，未切调度权）**；✅ **A6-4-2 bundled 8 条目分类与元数据收敛已实施（2026-12-15，未删除旧包装类）**；✅ **A6-4-3 影子登记与观察已实施（2026-12-15，默认关闭、零副作用）**；✅ **A6-4-4 前置失败隔离语义已确认：保持现网隔离（onReady/onDestroy 失败均不阻断，2026-12-15）**；✅ **A6-4-4 batch1 首次切换已实施（2026-12-15，生命周期执行权移交 PluginHost，调度顺序/状态/启停仍由 ModuleInitializer 承担）**；A6-4-4 后续批次 ~ A6-4-5 待推进。
 > **前置**：ADR-001（方案 1：模块成为第一方插件的内部呈现，`a0-base-hardening-audit-20261214.md` §5）；A4-0–A4-4 已完成（统一生命周期描述符 + 定义层调度声明）；A6-1（能力声明 + media 试点）与 A6-2（auto-reply 包化 + 已包化三域收尾）已完成。
 > **上游方案**：`base-hardening-and-pluginization-20261214.md` §3 A6；`a6-1-module-migration-20261215.md` §4.4（A6-4 作为 ADR-001 终态）。
 > **门禁约束**：CD01–CD07（删除走六步核查、关键模块不以静态零引用为删除依据）、CS01（单一事实源）、CS05（根因优先）；每阶段独立提交、保留回滚路径；不改 `security`/`permission`/`sandbox` 与会话核心。
@@ -128,8 +128,16 @@
   - 诚实边界：本轮对拍不比较 `schedule`（PluginHost SDK 插件适配器暂未携带调度参数；调度权仍归 `ModuleInitializer`，A6-4-4 再处理）。
 - **测试**：`app/tests/plugins/builtinModuleShadow.test.ts`（7 例：开关解析、无副作用影子登记、70 模块对拍、disabled 回归、字段漂移/额外条目、默认关、显式 observe）全绿。
 
-### 4.5 A6-4-4 按风险分批切换调度权（后续，独立提交/批）
+### 4.5 A6-4-4 按风险分批切换调度权（✅ batch1 首次切换已实施，2026-12-15；后续批次待推进）
 
+- **batch1 首次切换实施（2026-12-15，独立提交）**：
+  - **批次清单**：`app/src/modules/builtinModulePluginHostSwitch.ts` 登记 D5 batch1 共 7 个低风险模块（`analytics` / `diagnostics` / `docs` / `knowledge` / `query` / `streaming` / `workflow`），测试锁定均为 DEFERRED+BATCH、无钩子、不含安全/会话核心；
+  - **生命周期端口**：`app/src/modules/builtinModuleLifecyclePort.ts` 定义 `BuiltinModuleLifecyclePort`（`activate(descriptor)` / `deactivate(moduleId)`）+ 注入/解析函数；未注入（`null`）表示回退旧入口（直接 descriptor 钩子）；
+  - **ModuleRegistry 路由**：`initialize()` 对已切换模块优先经端口 `activate` 执行 `onReady`，`destroy()` 经端口 `deactivate` 执行 `onDestroy`/`onDispose`；不重复调用 descriptor 钩子；端口抛错按确认的隔离语义 warning 后继续；未切换模块保持直连旧路径；
+  - **PluginHost 端口实现**：`app/src/plugins/builtinModuleLifecyclePort.ts` 将 `UnifiedLifecycleDescriptor` 经 `BuiltinModulePluginAdapter` 适配后用 `registerPluginFromSDK` / `unregisterPluginFromSDK` 注册/注销；`init.ts` 在 `pluginSystem.initialize()` 后装配，默认启用，`BUILTIN_MODULE_PLUGIN_HOST_SWITCH=off|false` 时回退旧入口；
+  - **适配器失败隔离落地**：`BuiltinModulePluginAdapter` 的 `activate`/`destroy` 内捕获 `onReady`/`onDestroy` 异常并记录 warning，不阻断注册/启动/注销清理；`PluginHost` 第三方插件 fail-fast 不变；
+  - **诚实边界**：本轮移交的是**生命周期执行权**（batch1 无钩子，行为等价），调度顺序/状态机/启停过滤/`session` 后置钩子仍由 `ModuleInitializer` 承担；后续批次（含钩子模块、CRITICAL）与旧入口摘除仍待推进；
+  - **测试**：`app/tests/plugins/builtinModulePluginHostSwitch.test.ts`（batch1 清单校验、端口路由/未切换直连/无端口回退/端口抛错隔离、真实 PluginHost 端口实现与 ModuleRegistry 联动）与 `builtinModuleAdapter.test.ts` 新增 3 例失败隔离/第三方 fail-fast 测试均通过。
 - **失败隔离语义已确认（2026-12-15，用户确认）**：
   - **onReady（映射 `activate`）失败 ⇒ 保持现网隔离**：在 `BuiltinModulePluginAdapter` 内捕获并记录 warning，不阻断启动/注册，模块仍视为已初始化/已激活；**不改变** `PluginHost` 对第三方插件的 fail-fast 语义（`registerPluginFromSDK` 仍向上抛错并回收服务/disposer）；
   - **onDestroy（映射 `destroy`）失败 ⇒ 保持隔离**：记录 warning，继续释放 `context.onDispose`、注销 `PluginRegistry`/工具/服务与清理技能，不阻断其余销毁流程；
@@ -174,3 +182,4 @@
 | 2026-12-15 | 实施 A6-4-2：新增 `app/src/plugins/bundled/bundledPluginCatalog.ts`（`MODULE_BACKED_BUNDLED_PLUGINS` 3 条：buddy/monitoring/media 元数据从 `MODULE_DEFINITIONS` 派生；`PLUGIN_ONLY_BUNDLED_PLUGINS` 5 条：canvas/help/settings/status/welcome 静态清单；`createBundledPluginCatalog()`）；`BundledPluginManager.scan()` 改消费分类目录并给 `BundledPlugin` 增加 `moduleBacked` 标记（目录扫描条目为 false）；新增 `app/tests/plugins/bundledPluginCatalog.test.ts`（3 例：分类/单一真源派生与 media 1.1.0/scan 启停统计口径）；未删除 `bundled/*Plugin.ts` 包装类与静态映射绑定 |
 | 2026-12-15 | 实施 A6-4-3：`PluginHost` 增影子登记方法（只存克隆副本、不进 PluginRegistry/不执行钩子/不初始化内核服务）；`BuiltinModulePluginAdapter` 增 `cloneBuiltinModuleDescriptor`；`builtinModulePlugins` 增 `createBuiltinModuleDescriptors` 并经模块桶导出；新增 `app/src/entrypoints/builtinModuleShadowFlag.ts`（`BUILTIN_MODULE_SHADOW` 默认 off）与 `builtinModuleShadowObservation.ts`（70 模块与真实 ModuleRegistry + disabled 对拍，报告/日志，默认关零副作用），`init.ts` 仅在显式 observe 时动态加载；新增 `app/tests/plugins/builtinModuleShadow.test.ts`（7 例）；`typecheck` / `lint:arch` / `lint:package-independence` / `lint:architecture-boundaries` / `lint:startup-graph` / `lint:state-ratchet` / `lint:doc-code` / `contract:golden` 通过 |
 | 2026-12-15 | 确认 A6-4-4 前置失败隔离语义（用户确认）：`onReady`/`onDestroy` 均保持现网隔离（adapter 内 catch + warning，不阻断启动/销毁；`onDestroy` 仍继续释放 disposer 与注销清理）；不改 `PluginHost` 第三方插件 fail-fast 语义；不改写模块内部状态；`onDispose` 沿用 LIFO 先于 destroy |
+| 2026-12-15 | 实施 A6-4-4 batch1 首次切换：新增 `builtinModulePluginHostSwitch.ts`（7 模块清单）与 `builtinModuleLifecyclePort.ts`（端口契约/注入）；`ModuleRegistry` 对已切换模块经端口执行生命周期（未注入端口回退旧入口）；新增 `app/src/plugins/builtinModuleLifecyclePort.ts` 由 `init.ts` 装配（默认启用，`BUILTIN_MODULE_PLUGIN_HOST_SWITCH=off/false` 可回退）；`BuiltinModulePluginAdapter` 落地 onReady/onDestroy 隔离 catch；新增/扩展测试 9 例；`typecheck` / `lint:arch` / `lint:package-independence` / `lint:architecture-boundaries` / `lint:startup-graph` / `lint:state-ratchet` / `lint:doc-code` / `contract:golden` 通过 |

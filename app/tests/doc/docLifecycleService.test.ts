@@ -272,6 +272,41 @@ describe('A6-1-2c DocLifecycleService', () => {
     );
   });
 
+  it('onReady 幂等/单飞：并发与重复调用只检测一次、工具只注册一次', async () => {
+    const h = makeHarness({
+      mcp: { syncCount: 7, injectedTools: 7 },
+      detection: {
+        installed: true,
+        version: '1.0.144',
+        path: '/bin/officecli',
+      },
+    });
+
+    await Promise.all([h.service.onReady(), h.service.onReady()]);
+    await h.service.onReady();
+
+    expect(h.detection.detectCalls).toBe(1);
+    expect(h.tools.registered).toEqual([
+      'office:workflow',
+      'office:doc-pipeline',
+    ]);
+    expect(h.audits.map((a) => a.operation)).toEqual(['doc_init_full']);
+    expect(h.service.getStatus()).toBe(DocModuleStatus.FULL);
+    await h.service.onDestroy();
+  });
+
+  it('onReady 在开关关闭时不缓存未就绪状态：后续开启开关仍可初始化', async () => {
+    const h = makeHarness({ flags: { DOC_MODULE: false } });
+    await h.service.onReady();
+    expect(h.service.getStatus()).toBe(DocModuleStatus.UNINITIALIZED);
+
+    h.flags['DOC_MODULE'] = true;
+    await h.service.onReady();
+    expect(h.detection.detectCalls).toBe(1);
+    expect(h.service.getStatus()).toBe(DocModuleStatus.FULL);
+    await h.service.onDestroy();
+  });
+
   it('完整模式：检测到兼容 OfficeCLI ⇒ 注册 MCP / 同步工具 / 注册编排工具与 Provider / 可销毁', async () => {
     const h = makeHarness({
       mcp: { syncCount: 7, injectedTools: 7 },

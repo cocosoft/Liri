@@ -22,6 +22,7 @@ import { fetchImapInbox, collectThreadReferences } from './imapClient';
 import { SmtpClient, mimeTypeForExt } from './smtpTransport';
 import {
   extractEmailAccounts,
+  listEnabledEmailAccounts,
   selectEmailChannelAccount,
   type NamedEmailAccount,
 } from './accounts';
@@ -32,6 +33,105 @@ import { setEmailRuntime, clearEmailRuntime } from './runtime';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('channels:email:EmailChannel');
+
+/** B4-5：账户 IMAP 入站参数（每账户独立轮询实例） */
+interface ResolvedImapConfig {
+  host: string;
+  port: number;
+  secure: boolean;
+  starttls: boolean;
+  authMethod: 'login' | 'oauth2';
+  accessToken: string;
+  user: string;
+  pass: string;
+  mailbox: string;
+  limit?: number;
+  accountId?: string;
+}
+
+/** 显式配置了 IMAP 字段（用于决定连接时是否启动入站轮询，避免 SMTP-only 配置空转） */
+function hasExplicitImapFields(record: Record<string, unknown>): boolean {
+  const hasText = (key: string): boolean =>
+    typeof record[key] === 'string' && (record[key] as string).trim() !== '';
+  return (
+    hasText('imapHost') ||
+    hasText('imapUser') ||
+    record['imapPort'] !== undefined ||
+    record['imapStartTls'] === true ||
+    hasText('imapMailbox') ||
+    record['imapAuthMethod'] === 'oauth2' ||
+    hasText('imapAccessToken')
+  );
+}
+
+function hasExplicitImapConfig(config: Record<string, unknown>): boolean {
+  if (hasExplicitImapFields(config)) return true;
+  return extractEmailAccounts(config).some(
+    (account) =>
+      account.enabled !== false &&
+      hasExplicitImapFields(account as unknown as Record<string, unknown>)
+  );
+}
+
+/** B4-5：按账户构建 IMAP 入站配置（缺省字段回落通道级配置/账户 SMTP 字段） */
+function buildImapConfigForAccount(
+  config: Record<string, unknown>,
+  account: NamedEmailAccount | null
+): ResolvedImapConfig {
+  const imapSecure = account?.imapSecure ?? config['imapSecure'] !== false;
+  const imapHost = String(
+    account?.imapHost ??
+      config['imapHost'] ??
+      account?.host ??
+      config['host'] ??
+      ''
+  ).trim();
+  const imapPort = Number(
+    account?.imapPort ?? config['imapPort'] ?? (imapSecure ? 993 : 143)
+  );
+  const imapAuthMethod =
+    account?.imapAuthMethod ??
+    (config['imapAuthMethod'] === 'oauth2' || config['imapOAuth'] === true
+      ? ('oauth2' as const)
+      : ('login' as const));
+  const limit =
+    typeof account?.imapLimit === 'number'
+      ? account.imapLimit
+      : typeof config['imapLimit'] === 'number'
+        ? (config['imapLimit'] as number)
+        : undefined;
+  return {
+    host: imapHost,
+    port: Number.isFinite(imapPort) ? imapPort : imapSecure ? 993 : 143,
+    secure: imapSecure,
+    starttls:
+      !imapSecure && (account?.imapStartTls ?? config['imapStartTls'] === true),
+    authMethod: imapAuthMethod,
+    accessToken: String(
+      account?.imapAccessToken ??
+        config['imapAccessToken'] ??
+        config['accessToken'] ??
+        ''
+    ),
+    user: String(
+      account?.imapUser ??
+        config['imapUser'] ??
+        account?.user ??
+        config['user'] ??
+        ''
+    ).trim(),
+    pass: String(
+      account?.imapPass ??
+        config['imapPass'] ??
+        account?.pass ??
+        config['pass'] ??
+        ''
+    ),
+    mailbox: String(account?.imapMailbox ?? config['imapMailbox'] ?? 'INBOX'),
+    ...(limit !== undefined ? { limit } : {}),
+    ...(account ? { accountId: account.id } : {}),
+  };
+}
 
 /** B4：解析邮件通道配置中的账户列表与当前选中账户（未知显式账户 ⇒ selected=null） */
 function resolveEmailAccountSelection(config: Record<string, unknown>): {
@@ -230,8 +330,6 @@ class EmailChannelPlugin extends BaseChannelPlugin {
   readonly meta = EMAIL_META;
   readonly capabilities = EMAIL_CAPABILITIES;
 
-  /** B2-2：IMAP 轮询定时器（实例字段；stop 中清理；启动后 unref） */
-  private _imapPollTimer: ReturnType<typeof setInterval> | null = null;
   private smtpClient: SmtpClient | null = null;
   private smtpConfig: {
     host: string;
@@ -275,64 +373,69 @@ class EmailChannelPlugin extends BaseChannelPlugin {
   }
 
   /**
-   * B2-2：IMAP 入站轮询适配器（基于内置 net/tls 客户端；增量按 Message-ID 去重）
+   * B2-2 / B4-5：IMAP 入站轮询适配器（基于内置 net/tls 客户端；增量按 Message-ID 去重）。
+   * 多账户配置下，每个启用账户各起一个独立轮询实例（独立去重集合/在途守卫与错误隔离）。
    */
   protected override createInboundAdapter(): IChannelInboundAdapter {
-    let polling = false;
+    let runtimes: Array<{
+      accountId?: string;
+      timer: ReturnType<typeof setInterval>;
+    }> = [];
     let handler: ((message: MessageContext) => Promise<void>) | null = null;
-    const seenMessageIds = new Set<string>();
     const self = this;
 
-    const pollOnce = async (imapConfig: {
-      host: string;
-      port: number;
-      secure: boolean;
-      user: string;
-      pass: string;
-      authMethod?: 'login' | 'oauth2';
-      accessToken?: string;
-      mailbox?: string;
-      limit?: number;
-      starttls?: boolean;
-    }): Promise<void> => {
-      if (polling) return;
-      polling = true;
-      try {
-        const messages = await fetchImapInbox(imapConfig);
-        for (const msg of messages) {
-          const dedupeKey = msg.messageId || `uid:${msg.uid}`;
-          if (seenMessageIds.has(dedupeKey)) continue;
-          seenMessageIds.add(dedupeKey);
-          const timestamp = msg.date ? Date.parse(msg.date) : Number.NaN;
-          const message: MessageContext = {
-            channelId: 'email',
-            senderId: msg.from || 'unknown',
-            senderName: msg.from || 'unknown',
-            conversationId: msg.from || 'unknown',
-            messageId: msg.messageId || `imap:${msg.uid}`,
-            messageType: 'text',
-            content: msg.body || msg.subject,
-            timestamp: Number.isFinite(timestamp) ? timestamp : Date.now(),
-            isDirectMessage: true,
-            rawPayload: {
-              ...msg,
-              threadReferences: collectThreadReferences(msg),
-            },
-          };
-          if (handler) {
-            await handler(message);
-          } else {
-            await self.handleIncomingMessage(message);
+    const clearTimers = (): void => {
+      for (const runtime of runtimes) clearInterval(runtime.timer);
+      runtimes = [];
+    };
+
+    const createPoller = (imapConfig: ResolvedImapConfig) => {
+      let polling = false;
+      const seenMessageIds = new Set<string>();
+      return async (): Promise<void> => {
+        if (polling) return;
+        polling = true;
+        try {
+          const messages = await fetchImapInbox(imapConfig);
+          for (const msg of messages) {
+            const dedupeKey = msg.messageId || `uid:${msg.uid}`;
+            if (seenMessageIds.has(dedupeKey)) continue;
+            seenMessageIds.add(dedupeKey);
+            const timestamp = msg.date ? Date.parse(msg.date) : Number.NaN;
+            const message: MessageContext = {
+              channelId: 'email',
+              senderId: msg.from || 'unknown',
+              senderName: msg.from || 'unknown',
+              conversationId: msg.from || 'unknown',
+              messageId: msg.messageId || `imap:${msg.uid}`,
+              messageType: 'text',
+              content: msg.body || msg.subject,
+              timestamp: Number.isFinite(timestamp) ? timestamp : Date.now(),
+              isDirectMessage: true,
+              rawPayload: {
+                ...msg,
+                threadReferences: collectThreadReferences(msg),
+                ...(imapConfig.accountId
+                  ? { accountId: imapConfig.accountId }
+                  : {}),
+              },
+            };
+            if (handler) {
+              await handler(message);
+            } else {
+              await self.handleIncomingMessage(message);
+            }
           }
+        } catch (error) {
+          // @ignore-catch — 轮询失败（网络/认证抖动）仅记 warn，下一轮重试；不停止监听
+          self.logger.warning('[email] IMAP 轮询失败，稍后重试', {
+            accountId: imapConfig.accountId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        } finally {
+          polling = false;
         }
-      } catch (error) {
-        // @ignore-catch — 轮询失败（网络/认证抖动）仅记 warn，下一轮重试；不停止监听
-        self.logger.warning('[email] IMAP 轮询失败，稍后重试', {
-          error: error instanceof Error ? error.message : String(error),
-        });
-      } finally {
-        polling = false;
-      }
+      };
     };
 
     return {
@@ -350,9 +453,9 @@ class EmailChannelPlugin extends BaseChannelPlugin {
       },
 
       start: async (config: Record<string, unknown>): Promise<void> => {
-        const { requested, selected: account } =
+        const { accounts, requested, selected } =
           resolveEmailAccountSelection(config);
-        if (requested?.trim() && !account) {
+        if (requested?.trim() && !selected) {
           throw new AppError(
             `Email: 未找到指定邮箱账户: ${requested}`,
             ErrorCategory.VALIDATION,
@@ -361,89 +464,76 @@ class EmailChannelPlugin extends BaseChannelPlugin {
             { channel: 'email', accountId: requested }
           );
         }
-        const imapSecure =
-          account?.imapSecure ?? config['imapSecure'] !== false;
-        const imapHost = String(
-          account?.imapHost ??
-            config['imapHost'] ??
-            account?.host ??
-            config['host'] ??
-            ''
-        ).trim();
-        const imapPort = Number(
-          account?.imapPort ?? config['imapPort'] ?? (imapSecure ? 993 : 143)
-        );
-        const imapAuthMethod =
-          account?.imapAuthMethod ??
-          (config['imapAuthMethod'] === 'oauth2' || config['imapOAuth'] === true
-            ? ('oauth2' as const)
-            : ('login' as const));
-        const imapConfig = {
-          host: imapHost,
-          port: Number.isFinite(imapPort) ? imapPort : imapSecure ? 993 : 143,
-          secure: imapSecure,
-          starttls:
-            !imapSecure &&
-            (account?.imapStartTls ?? config['imapStartTls'] === true),
-          authMethod: imapAuthMethod,
-          accessToken: String(
-            account?.imapAccessToken ??
-              config['imapAccessToken'] ??
-              config['accessToken'] ??
-              ''
-          ),
-          user: String(
-            account?.imapUser ??
-              config['imapUser'] ??
-              account?.user ??
-              config['user'] ??
-              ''
-          ).trim(),
-          pass: String(
-            account?.imapPass ??
-              config['imapPass'] ??
-              account?.pass ??
-              config['pass'] ??
-              ''
-          ),
-          mailbox: String(
-            account?.imapMailbox ?? config['imapMailbox'] ?? 'INBOX'
-          ),
-          limit:
-            typeof account?.imapLimit === 'number'
-              ? account.imapLimit
-              : typeof config['imapLimit'] === 'number'
-                ? (config['imapLimit'] as number)
-                : undefined,
-        };
-        if (!imapConfig.host || !imapConfig.user) {
-          throw new AppError(
-            'EmailChannel IMAP 入站配置缺少 imapHost/user',
-            ErrorCategory.CONFIGURATION,
-            ErrorSeverity.HIGH,
-            'IMAP_CONFIG_INVALID'
+
+        // B4-5：多账户 ⇒ 全部启用账户并行；无账户数组 ⇒ 沿用单配置回落
+        const enabledAccounts = listEnabledEmailAccounts(accounts);
+        const targets: Array<NamedEmailAccount | null> =
+          accounts.length > 0
+            ? enabledAccounts.length > 0
+              ? enabledAccounts
+              : selected
+                ? [selected]
+                : []
+            : [null];
+
+        const validConfigs: ResolvedImapConfig[] = [];
+        let firstError: AppError | null = null;
+        for (const account of targets) {
+          const imapConfig = buildImapConfigForAccount(config, account);
+          if (!imapConfig.host || !imapConfig.user) {
+            const invalid = new AppError(
+              'EmailChannel IMAP 入站配置缺少 imapHost/user',
+              ErrorCategory.CONFIGURATION,
+              ErrorSeverity.HIGH,
+              'IMAP_CONFIG_INVALID'
+            );
+            if (targets.length === 1) throw invalid;
+            firstError ??= invalid;
+            self.logger.warning('邮件账户 IMAP 配置不完整，跳过该账户', {
+              accountId: account?.id,
+            });
+            continue;
+          }
+          validConfigs.push(imapConfig);
+        }
+        if (validConfigs.length === 0) {
+          throw (
+            firstError ??
+            new AppError(
+              'EmailChannel IMAP 入站配置缺少 imapHost/user',
+              ErrorCategory.CONFIGURATION,
+              ErrorSeverity.HIGH,
+              'IMAP_CONFIG_INVALID'
+            )
           );
         }
-        if (self._imapPollTimer) clearInterval(self._imapPollTimer);
+
+        clearTimers();
         self.setInboundListening(true);
         const rawInterval = Number(config['imapPollIntervalMs'] ?? 30000);
         const intervalMs =
           Number.isFinite(rawInterval) && rawInterval >= 10
             ? rawInterval
             : 30000;
-        self._imapPollTimer = setInterval(() => {
-          void pollOnce(imapConfig);
-        }, intervalMs);
-        (self._imapPollTimer as unknown as { unref?: () => void }).unref?.();
-        // 首次立即拉取（不等待首个间隔）
-        void pollOnce(imapConfig);
+        for (const imapConfig of validConfigs) {
+          const pollOnce = createPoller(imapConfig);
+          const timer = setInterval(() => {
+            void pollOnce();
+          }, intervalMs);
+          (timer as unknown as { unref?: () => void }).unref?.();
+          runtimes.push({
+            ...(imapConfig.accountId
+              ? { accountId: imapConfig.accountId }
+              : {}),
+            timer,
+          });
+          // 首次立即拉取（不等待首个间隔）
+          void pollOnce();
+        }
       },
 
       stop: async (): Promise<void> => {
-        if (self._imapPollTimer) {
-          clearInterval(self._imapPollTimer);
-          self._imapPollTimer = null;
-        }
+        clearTimers();
         self.setInboundListening(false);
       },
     };
@@ -556,9 +646,17 @@ class EmailChannelPlugin extends BaseChannelPlugin {
       this.logger.info('邮件通道已连接（SMTP）');
 
       await emailChannel.connect();
+      // B2-2 / B4-5：显式配置了 IMAP 入站时随连接启动轮询（多账户并行）
+      if (hasExplicitImapConfig(config)) {
+        await this.inbound.start(config);
+      }
     } catch (err) {
+      if (this.inbound?.isListening) {
+        await this.inbound.stop();
+      }
       this._connected = false;
       this.smtpClient = null;
+      if (err instanceof AppError) throw err;
       throw new AppError(
         `Email: SMTP 连接失败 — ${(err as Error).message}`,
         ErrorCategory.API,
@@ -570,6 +668,9 @@ class EmailChannelPlugin extends BaseChannelPlugin {
   }
 
   protected override async onDisconnect(): Promise<void> {
+    if (this.inbound?.isListening) {
+      await this.inbound.stop();
+    }
     if (this.smtpClient) {
       try {
         await this.smtpClient.quit();

@@ -86,7 +86,7 @@
 |---|---|---|---|
 | R2-P1 | 删除 `app/src/remote/**` + `RemoteSessionManagerUI` + `ToolCallBatch` | 中 | ✅ `62525e2c9` |
 | R2-P2 | `PythonPluginAdapter` 端口化 → 迁 `packages/plugins` | 中高 | ✅ 随本轮提交 |
-| R2-P3 | `packages/workflow`：先定义端口（tasks / session events），再纯移动 | 中高 | ⏸ 未执行（按决策登记） |
+| R2-P3 | `packages/workflow`：先定义端口（tasks / session events），再纯移动 | 中高 | ✅ 已执行（2026-12-08，见 §10） |
 | R2-P4 | （可选）`RemoteSessionManager` 改名消歧 | 低 | ✅ 自然消解：app 版本已随 P1 删除，仅剩 service 一份 |
 
 **提交纪律**：每阶段独立提交；删除项提交信息写明 CD01–CD06 结论与回滚哈希；迁移项写明"纯移动、行为逐字不变"。

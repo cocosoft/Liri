@@ -96,6 +96,8 @@ export class DocLifecycleService {
   private healthCheckTimer: ReturnType<typeof setInterval> | null = null;
   /** 健康检查触发的重连是否在途（单飞，防重连风暴；2026-10-31 P1） */
   private reconnectInFlight = false;
+  /** 就绪初始化在途（单飞：并发 HTTP 懒触发/重复调用只执行一次） */
+  private readyInFlight: Promise<void> | null = null;
   /** 检测到的 OfficeCLI 版本号（initFullMode 时记录） */
   private officeCLIVersion?: string;
   /** D-9：已同步的 MCP 工具数（syncMCPServerTools 时更新，getCapabilities 只读此缓存） */
@@ -129,9 +131,24 @@ export class DocLifecycleService {
   }
 
   /**
-   * 就绪阶段：所有依赖模块已就绪，执行业务初始化
+   * 就绪阶段：所有依赖模块已就绪，执行业务初始化。
+   * 幂等：已就绪（FULL/DEGRADED）直接返回；并发调用合并到同一次在途初始化。
    */
   async onReady(): Promise<void> {
+    if (this.status === Status.FULL || this.status === Status.DEGRADED) {
+      return;
+    }
+    if (this.readyInFlight) {
+      return this.readyInFlight;
+    }
+    this.readyInFlight = this.initializeReady().finally(() => {
+      this.readyInFlight = null;
+    });
+    return this.readyInFlight;
+  }
+
+  /** 就绪初始化本体（仅由 onReady 单飞调用） */
+  private async initializeReady(): Promise<void> {
     if (!this.ports.featureFlag.isEnabled('DOC_MODULE')) {
       logger.info('DOC_MODULE feature flag 已关闭，跳过 doc 模块');
       return;

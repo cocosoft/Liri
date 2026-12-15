@@ -40,14 +40,18 @@ import {
 // INV-EC-O3（2026-12-11）：输出内容完整性（编码损坏 / 截断）检测与归因（与 bash 同一实现）
 import { composeShellOutputWithIntegrity } from '../outputIntegrity';
 import {
+  expandPowerShellTryBlocks,
   extractPowerShellStatementVerb,
   isReadOnlyArithmeticExpression,
   isReadOnlyFormatExpression,
+  maskPowerShellQuotedLiterals,
   splitPowerShellStatements,
 } from './powerShellStatementParser';
 import { isPowerShellReadOnlyCommand } from './powerShellReadOnly';
 // 2026-12-06：沙箱初始化拒绝（G1A_*）的结构化识别（与 bash 共用）
 import { isSandboxInitDeniedError } from '../bash/sandboxErrorAttribution';
+// 2026-12-15（P0-5）：工作区内既有子目录写目标推导（与 bash 共用同一实现）
+import { collectWorkspaceWriteTargetsForCommand } from '../bash/bashLandlockExec';
 // 2026-11-28（§7.6）：安全门登记表 —— 拦截码唯一来源（与 bash `commandGateRegistry` 对称）
 import {
   PS_GATE_CODES,
@@ -107,6 +111,13 @@ export interface PowerShellNotAllowed {
   statement?: string;
   /** 命中的动词（命令名） */
   verb?: string;
+  /**
+   * 2026-12-15：拒绝类别（供门禁排序使用）。
+   * - `method`/`static`/`control`/`empty`：语法/结构类**硬拒**，不得被分析器 ask 短路放行；
+   * - `verb`：动词未命中白名单（若分析器同时判 ask 且全部未命中动词属可审批族，
+   *   保留历史「ask 审批」通道，见 `APPROVABLE_ASK_VERBS`）。
+   */
+  kind?: 'method' | 'static' | 'control' | 'empty' | 'verb';
 }
 
 /**
@@ -215,7 +226,8 @@ const ALLOWED_ENVIRONMENT_METHODS = new Set([
 
 /** 取第一处**不在**只读类型白名单的静态调用（无 ⇒ `null`） */
 function findDisallowedStaticCall(command: string): string | null {
-  for (const match of command.matchAll(
+  // 2026-12-15：引号内纯字面量文本不参与扫描（如 `python -c "…"` 里的方法调用）
+  for (const match of maskPowerShellQuotedLiterals(command).matchAll(
     /\[\s*([A-Za-z_][\w.]*)\s*\]\s*::\s*([A-Za-z_]\w*)\s*\(/g
   )) {
     const rawType = match[1];
@@ -240,7 +252,11 @@ function findDisallowedStaticCall(command: string): string | null {
 
 /** 取脚本中**第一处不在只读白名单**的方法调用名（无 ⇒ `null`） */
 function findDisallowedMethodCall(command: string): string | null {
-  for (const match of command.matchAll(/\.([A-Za-z_]\w*)\s*\(/g)) {
+  // 2026-12-15：引号内纯字面量文本不参与扫描（如 `python -c "…open(p,'w').write('x')…"`）
+  // 双引号内含 `$(` 的字符串保留原文（子表达式可执行，宁可更严）。
+  for (const match of maskPowerShellQuotedLiterals(command).matchAll(
+    /\.([A-Za-z_]\w*)\s*\(/g
+  )) {
     const name = match[1].toLowerCase();
     if (!ALLOWED_READONLY_METHODS.has(name)) return name;
   }
@@ -281,6 +297,48 @@ function isAllowedPowerShellVerb(verb: string): boolean {
     }
   }
   return false;
+}
+
+/**
+ * 2026-12-15（会话 `session_mxof4d8dda8faa1a8f`）：分析器判 `ask` 时**仍保留审批通道**的
+ * 白名单未命中动词（危险但可人工确认的删除 / 下载族）。
+ *
+ * 背景：旧实现在分析器 `ask` 处提前返回，`Remove-Item`/`iwr` 等由审批卡确认；
+ * 不能因收紧门禁顺序丢掉既有人工确认路径（`poweshellAskApproval` / wrapper 测试）。
+ */
+const APPROVABLE_ASK_VERBS: ReadonlySet<string> = new Set([
+  ...POWERSHELL_DELETION_ALIASES.map((v) => v.toLowerCase()),
+  'iwr',
+  'irm',
+  'invoke-webrequest',
+  'invoke-restmethod',
+  'curl',
+  'wget',
+]);
+
+/**
+ * 分析器 `ask` 且白名单未命中的命令，是否属于「可审批」类：
+ * 全部未命中动词都必须在该白名单里（删除 / 下载族），且不含控制流/语法违规。
+ * 任一其它未知动词 ⇒ 不可审批（按白名单硬拒，避免 sandboxCoversAsk 跳过之后执行任意命令）。
+ */
+function isApprovableAskWhitelistMiss(
+  notAllowed: PowerShellNotAllowed,
+  command: string
+): boolean {
+  if (notAllowed.kind !== 'verb' || !notAllowed.verb) return false;
+  if (!APPROVABLE_ASK_VERBS.has(notAllowed.verb)) return false;
+  const statements =
+    expandPowerShellTryBlocks(command) ?? splitPowerShellStatements(command);
+  for (const statement of statements) {
+    const verb = extractPowerShellStatementVerb(statement);
+    if (!verb) continue;
+    if (POWERSHELL_CONTROL_KEYWORDS.has(verb)) return false;
+    if (isAllowedPowerShellVerb(verb) || APPROVABLE_ASK_VERBS.has(verb)) {
+      continue;
+    }
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -338,6 +396,7 @@ export function explainPowerShellNotAllowed(
   const disallowedMethod = findDisallowedMethodCall(command);
   if (disallowedMethod) {
     return {
+      kind: 'method',
       reason:
         `检测到方法调用「.${disallowedMethod}(…)」不在只读白名单；允许的纯内存方法：Substring/Trim/Split/Replace/ToLower/ToUpper/StartsWith/EndsWith/Contains/IndexOf/PadLeft/PadRight/ToString/Join/ContainsKey/GetEnumerator/ToLocalTime/ToUniversalTime/AddHours/AddMinutes/AddSeconds/AddDays/AddMonths/AddYears（其余请去掉方法链）` +
         `｜等价单条写法：文本检索用「Select-String -Path <文件> -Pattern '<词>'」或「findstr /C:"词" <文件>」；取文件属性用「Get-Item <路径> | Select-Object Length,LastWriteTime」`,
@@ -347,6 +406,7 @@ export function explainPowerShellNotAllowed(
   const disallowedStatic = findDisallowedStaticCall(command);
   if (disallowedStatic) {
     return {
+      kind: 'static',
       reason:
         `检测到静态方法调用「${disallowedStatic}(…)」不在只读类型白名单（仅 ${[
           ...ALLOWED_STATIC_TYPES,
@@ -355,7 +415,10 @@ export function explainPowerShellNotAllowed(
     };
   }
 
-  const statements = splitPowerShellStatements(command);
+  // 2026-12-15（会话 `session_mxof4d8dda8faa1a8f`）：`try { … } catch { … }` 展开为内层语句逐条校验；
+  // 不支持/不安全的形态回退原解析（仍按控制流「try」fail-closed）。
+  const statements =
+    expandPowerShellTryBlocks(command) ?? splitPowerShellStatements(command);
   const verbs = statements.map(extractPowerShellStatementVerb);
 
   // ③ 无可执行动词：纯赋值/注释仍拒；但**只读表达式**（方法链/静态调用）应放行 ——
@@ -373,6 +436,7 @@ export function explainPowerShellNotAllowed(
       statements.some(isReadOnlyArithmeticExpression);
     if (hasReadOnlyExpression) return null;
     return {
+      kind: 'empty',
       reason:
         '脚本没有可执行命令（纯赋值/注释），不在允许列表' +
         '｜变量不跨工具调用保留（每次调用都是新的 pwsh 进程）：请把赋值与使用放在同一条命令里（用 ; 分隔）' +
@@ -386,6 +450,7 @@ export function explainPowerShellNotAllowed(
     if (verb === null) continue;
     if (POWERSHELL_CONTROL_KEYWORDS.has(verb)) {
       return {
+        kind: 'control',
         reason:
           `控制流「${verb}」不在支持范围（安全门只判定单条命令）；请改用管道 / Where-Object，或拆成多次工具调用` +
           `｜${controlFlowSingleCommandHint(verb)}`,
@@ -401,6 +466,7 @@ export function explainPowerShellNotAllowed(
         ? '｜完整性标签修复只能由用户在 Medium/High 终端执行；助手侧不要重试该命令'
         : '';
     return {
+      kind: 'verb',
       // FIX-6（2026-10-27）：报文补**允许摘要** —— 真机 65 次白名单拒绝中模型只能靠试错
       // 反推边界（信息熵黑洞）。给一句"允许哪几族"，一次拒绝即可自纠。
       reason:
@@ -497,20 +563,27 @@ export function evaluatePowerShellSecurity(
       message: securityResult.message || '命令被阻止执行',
     };
   }
-  if (securityResult.behavior === 'ask') {
-    return {
-      allowed: false,
-      behavior: 'ask',
-      code: PS_GATE_CODES.securityAnalyzerAsk,
-      message: securityResult.message || '此命令需要确认后执行',
-    };
-  }
 
+  // 2026-12-15（会话 `session_mxof4d8dda8faa1a8f`，P1-6）：原实现在分析器 `ask` 处提前返回，
+  // 导致「沙箱内执行 ⇒ 免审批」（sandboxCoversAsk）跳过 ask 时**白名单从未被求值** ⇒
+  // 同形 `try { … }` 因块内是否含 Remove-Item（触发 ask）而一放一拒。
+  // 现顺序：分析器 deny → 白名单（未受信）→ 沙箱危险命令 → 分析器 ask → 受信放行/allow；
+  // 仅「分析器 ask + 全部未命中动词属可审批族（删除/下载）」保留历史 ask 审批通道。
   const trustedWorkspace =
     options.trustLevel === 'development' || options.trustLevel === 'work';
   const notAllowed = explainPowerShellNotAllowed(command);
-  // 未受信 ⇒ 与改造前逐字一致：白名单未命中即硬拒（先于沙箱检查，fail-closed）。
   if (notAllowed && !trustedWorkspace) {
+    if (
+      securityResult.behavior === 'ask' &&
+      isApprovableAskWhitelistMiss(notAllowed, command)
+    ) {
+      return {
+        allowed: false,
+        behavior: 'ask',
+        code: PS_GATE_CODES.securityAnalyzerAsk,
+        message: securityResult.message || '此命令需要确认后执行',
+      };
+    }
     // F4（2026-10-27）：报文必须指向**真实原因与命中语句**；旧实现只回显首词
     //（`PowerShell 命令 "Select-String" 不在允许列表`），而实际原因可能是别处的方法调用。
     return {
@@ -531,6 +604,17 @@ export function evaluatePowerShellSecurity(
       behavior: 'deny',
       code: PS_GATE_CODES.sandboxChecker,
       message: sandboxCheckResult.reason,
+    };
+  }
+
+  // 分析器 ask 仍返回 ask（由工具层按「已批准/沙箱覆盖」跳过人工确认）；
+  // 白名单已被求值，不会像旧实现那样被 ask 短路跳过。
+  if (securityResult.behavior === 'ask') {
+    return {
+      allowed: false,
+      behavior: 'ask',
+      code: PS_GATE_CODES.securityAnalyzerAsk,
+      message: securityResult.message || '此命令需要确认后执行',
     };
   }
 
@@ -1202,6 +1286,16 @@ export class PowerShellTool extends BaseTool {
         // 原始脚本仅供"写拒绝"归因的写意图判定（不参与执行）
         commandIntent: command,
         sandboxRequired,
+        // 2026-12-15（P0-5）：工作区内既有子目录（output/01_work/…）按命令+脚本字面路径显式授权
+        ...(sandboxRequired
+          ? {
+              writeTargetDirs: collectWorkspaceWriteTargetsForCommand(
+                command,
+                [],
+                workingDirectory
+              ),
+            }
+          : {}),
         // 2026-11-26（fail-closed 配套）：审批卡已因"沙箱覆盖"免掉 ⇒ 执行期不可隔离时必须拒绝
         approvalSkipped: sandboxCoversAsk,
         ...(context.abortController?.signal

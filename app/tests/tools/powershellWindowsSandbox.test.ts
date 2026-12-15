@@ -308,6 +308,32 @@ describe('runPowerShellInWindowsSandbox', () => {
     expect(runs[0].env?.TMPDIR).toBe(resolveTempDir());
   });
 
+  // 2026-12-15（P0-5）：命令/脚本推导的工作区写目标必须进入 writableDirs（否则既有子目录/文件仍是 Medium）
+  test('writeTargetDirs 进入 writableDirs（请求授权清单包含命令推导目标）', async () => {
+    const calls: string[][] = [];
+    const targetFile = join(workDir, 'victim.txt');
+    const targetDir = join(workDir, 'output');
+    const attempt = await runPowerShellInWindowsSandbox(
+      { ...makeInput(), writeTargetDirs: [targetDir, targetFile] },
+      { failClosed: false, extraWritablePaths: [] },
+      {
+        ...baseDeps,
+        runIcacls: async (args) => {
+          calls.push(args);
+          return baseDeps.runIcacls(args);
+        },
+        detect: () => ({ available: true }),
+        run: async () => sandboxRunResult(),
+      }
+    );
+    expect(attempt.kind).toBe('sandboxed');
+    const setTargets = calls
+      .filter((args) => args[1] === '/setintegritylevel')
+      .map((args) => args[0]);
+    expect(setTargets).toContain(targetDir);
+    expect(setTargets).toContain(targetFile);
+  });
+
   // 2026-11-28（11-26 盘点 §7.10）：退出码为 0 但写被沙箱拒绝（`| Out-Null; "ok"` 形态）
   test('退出码为 0 + stderr 拒绝访问 ⇒ 归因写拒绝（仅非只读命令）', () => {
     expect(

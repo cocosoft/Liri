@@ -13,14 +13,18 @@
  * ⚠️ 本机为 Windows ⇒ **真实 Linux 上的 enforce 行为未验证**；用例覆盖的是判据、形状与分支。
  */
 import { describe, expect, it } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import {
   resolveAttachmentsDir,
   resolveOutputDir,
 } from '@openliri/infra/environment';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   buildBashLandlockPolicy,
   collectWorkspaceWriteTargetDirs,
+  collectWorkspaceWriteTargetPaths,
+  collectWorkspaceWriteTargetsForCommand,
   decideBashLandlockGate,
   execBashCommand,
   type LandlockHelperRunner,
@@ -744,5 +748,57 @@ describe('collectWorkspaceWriteTargetDirs', () => {
         repo
       )
     ).toEqual([]);
+  });
+});
+
+/**
+ * 2026-12-15（P0-5）：工作区**既有文件**与其脚本内目标也必须纳入写授权。
+ */
+describe('collectWorkspaceWriteTargetsForCommand（P0-5）', () => {
+  it('命令中的既有文件 → 包含文件本身与父目录；工作区外仍丢弃', () => {
+    const root = mkdtempSync(join(tmpdir(), 'liri-write-targets-'));
+    try {
+      mkdirSync(join(root, 'output'), { recursive: true });
+      const file = join(root, 'output', 'victim.txt');
+      writeFileSync(file, 'x');
+      const targets = collectWorkspaceWriteTargetsForCommand(
+        `$t = "${file}"; Remove-Item -LiteralPath $t -Force`,
+        [],
+        root
+      );
+      expect(targets.map((t) => resolve(t))).toContain(resolve(file));
+      expect(targets.map((t) => resolve(t))).toContain(resolve(root, 'output'));
+      expect(
+        collectWorkspaceWriteTargetPaths(
+          [resolve(root, '..', 'outside.txt')],
+          root
+        )
+      ).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('相对脚本路径 + 脚本内「目录字面量 + 文件名」→ 推导出既有目标文件', () => {
+    const root = mkdtempSync(join(tmpdir(), 'liri-write-script-'));
+    try {
+      const out = join(root, 'output');
+      mkdirSync(out, { recursive: true });
+      const victim = join(out, 'victim.docx');
+      writeFileSync(victim, 'x');
+      writeFileSync(
+        join(out, 'clean.py'),
+        `import os\nbase = ${JSON.stringify(out)}\nnames = ["victim.docx"]\nfor n in names:\n  p = os.path.join(base, n)\n  if os.path.exists(p): os.remove(p)\n`
+      );
+      const targets = collectWorkspaceWriteTargetsForCommand(
+        'python output/clean.py',
+        [],
+        root
+      );
+      expect(targets.map((t) => resolve(t))).toContain(resolve(victim));
+      expect(targets.map((t) => resolve(t))).toContain(resolve(out));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

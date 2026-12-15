@@ -146,6 +146,32 @@ describe('§10 授权形态与解析', () => {
     ]);
   });
 
+  // 2026-12-15（P0-5）：文件不接受 (OI)(CI)（icacls 返回 0 但标签未变）⇒ 纯级别
+  it('既有文件 ⇒ 纯 level（不带 OI/CI）；目录仍带 (OI)(CI)', () => {
+    const root = mkdtempSync(join(tmpdir(), 'liri-label-args-'));
+    try {
+      const file = join(root, 'a.txt');
+      writeFileSync(file, 'x');
+      expect(buildIntegrityLevelArgs(root, 'Low')).toEqual([
+        root,
+        '/setintegritylevel',
+        '(OI)(CI)Low',
+      ]);
+      expect(buildIntegrityLevelArgs(file, 'Low')).toEqual([
+        file,
+        '/setintegritylevel',
+        'Low',
+      ]);
+      expect(buildIntegrityLevelArgs(file, 'Medium')).toEqual([
+        file,
+        '/setintegritylevel',
+        'Medium',
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('解析显式标签（中英文），无标签 ⇒ null', () => {
     expect(
       parseIntegrityLevel('X Mandatory Label\\Low Mandatory Level:(OI)(CI)(NW)')

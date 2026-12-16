@@ -886,6 +886,20 @@ harness 修复（`8b23a71c0` / `b1d6b6718`）之后**没有**出现"同一批题
   **CI 产出的 MSI 已就绪**，待所有者在一台**未安装过 Liri 的干净 Windows 主机**按
   `app/docs/INSTALL-PREVIEW.md` 完成 SmartScreen → 安装 → 启动走查后，E2 才可置 ✅。
 
+### v0.3.2 安装版版本修复（2026-12-16，MSI 预检）
+
+- **预检方法**：下载 v0.3.1 MSI（大小 `97,879,731`，SHA256 `5496595CA4116826B00F74492D750ECF5C43AE15C7BEFBA55F68DED9BBFA002F`），
+  用 `msiexec /a` 解包到临时目录，在临时隔离 `LIRI_HOME` 下按 Tauri 相同 cwd/env
+  （`cwd=Liri/`、`LIRI_PROJECT_DIR=Liri/`）运行 `liri_terminal.exe --healthcheck`。
+- **发现**：安装目录缺 `app/package.json` ⇒ healthcheck 输出 `version: 0.0.0`（`pyapp.ts` 的版本注入回落值）；
+  桌面端诊断/版本也会失实。
+- **修复**：`client/src-tauri/tauri.conf.json` 的 `bundle.resources` 增 `../../app/package.json: app/package.json`；
+  新增 `app/tests/packaging/tauriBundleResources.test.ts` 锁定安装包必须携带 `app/package.json` 与 `build-info.json`。
+  同一解包布局补入该文件后复测 healthcheck 输出 `version: 0.3.1`（证明根因与修法）。
+- **v0.3.2 已发布**：tag `v0.3.2`（`af742e23b`）的 `Release Cross-Platform` 全作业成功，
+  生成 `Liri_0.3.2_x64_zh-CN.msi`；E2 实机验收请使用 **v0.3.2 MSI**。
+  注：本机对 v0.3.2 MSI 的二次下载因网络超时未完成（配置已由测试锁定且发布构建成功）。
+
 
 ---
 

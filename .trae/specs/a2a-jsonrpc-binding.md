@@ -1,6 +1,6 @@
 # Spec：A2A JSON-RPC 标准绑定（T4）
 
-> 版本 1.0 ｜ 创建 2026-10-07 ｜ 状态：🟡 **实施中** —— 用户裁定「**全量 T4**」（11 操作 + SSE + 扩展卡 + v1.0 卡片形状）
+> 版本 1.0 ｜ 创建 2026-10-07 ｜ 状态：🟢 **已实施（2026-10-07 批次 A–E 全部 ✅；2026-12-16 复核 `app/tests/http/a2aRpc.test.ts` 13 pass）** —— 用户裁定「**全量 T4**」（11 操作 + SSE + 扩展卡 + v1.0 卡片形状；按规范 §3.3.4 能力门控 4 个 push 操作与 extended card 如实报错，见 §3 诚实边界）
 > 来源：`.trae/specs/a2a-v1-naming-alignment.md` **§4-D2 = (b) 本批不做 ⇒ T4 待裁定** / **§5-T4**（JSON-RPC 分发（11 操作）/ SSE / 扩展卡 / 能力协商）
 > 上游：`.trae/specs/a2a-external-exposure.md`（对外面主 spec）· `.trae/specs/a2a-capability-negotiation.md`（**R11-3 D3 撤销 JSONRPC 声明** —— 本 spec 完成后可**如实重声明**）
 > 关联规则：GR15（**API 变更必立 spec**）/ GR01（复用）/ CS01 / CS03 / CS06（证据驱动）/ R06-008（分层）

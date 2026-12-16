@@ -515,3 +515,148 @@ describe('/v1/goals/{id}：更新（PATCH，X4）', () => {
     expect((await store.get(goal.id))?.objective).toBe('经表改');
   });
 });
+
+/**
+ * 目标终态收敛（2026-12-16）：取消入口（PATCH status / DELETE / POST cancel）。
+ *
+ * 背景：`task_goals` 状态机已有 `cancelled` 终态、idle 续跑以 `!isTerminalGoalStatus`
+ * 过滤，但没有任何外部入口能把目标推进到该终态 ⇒ 目标只能等预算触顶。
+ */
+describe('/v1/goals/{id}：取消目标（终态收敛）', () => {
+  test('PATCH { status: cancelled } ⇒ 200 + 落库 + goal/status_changed(manual)', async () => {
+    const store = installStore();
+    const events = makeSink();
+    const goal = await store.create({
+      objective: '待取消目标',
+      sessionId: 'sess-cancel-1',
+    });
+
+    const r = await call('PATCH', `/v1/goals/${goal.id}`, {
+      status: 'cancelled',
+    });
+    expect(r.status).toBe(200);
+    expect((r.body['goal'] as Record<string, unknown>)['status']).toBe(
+      'cancelled'
+    );
+    expect((await store.get(goal.id))?.status).toBe('cancelled');
+
+    const changed = events.filter((e) => e.type === 'goal/status_changed');
+    expect(changed).toHaveLength(1);
+    const data = changed[0].data as LiriEventMap['goal/status_changed'];
+    expect(data).toMatchObject({
+      goalId: goal.id,
+      from: 'active',
+      to: 'cancelled',
+      reason: 'manual',
+    });
+  });
+
+  test('PATCH：非法 status / 与 objective 混用 ⇒ 400', async () => {
+    const store = installStore();
+    const goal = await store.create({
+      objective: '校验取消',
+      sessionId: 'sess-cancel-2',
+    });
+    expect(
+      (
+        await call('PATCH', `/v1/goals/${goal.id}`, {
+          status: 'completed',
+        })
+      ).status
+    ).toBe(400);
+    expect(
+      (
+        await call('PATCH', `/v1/goals/${goal.id}`, {
+          status: 'cancelled',
+          objective: 'x',
+        })
+      ).status
+    ).toBe(400);
+    expect((await store.get(goal.id))?.status).toBe('active');
+  });
+
+  test('POST /cancel：幂等（重复 200 不重复产事件）；其它终态 409；不存在 404', async () => {
+    const store = installStore();
+    const events = makeSink();
+    const goal = await store.create({
+      objective: '幂等取消',
+      sessionId: 'sess-cancel-3',
+    });
+
+    const first = await call('POST', `/v1/goals/${goal.id}/cancel`);
+    expect(first.status).toBe(200);
+    expect((first.body['goal'] as Record<string, unknown>)['status']).toBe(
+      'cancelled'
+    );
+    const second = await call('POST', `/v1/goals/${goal.id}/cancel`);
+    expect(second.status).toBe(200);
+    expect(events.filter((e) => e.type === 'goal/status_changed')).toHaveLength(
+      1
+    );
+
+    const failed = await store.create({
+      objective: '已失败',
+      sessionId: 'sess-cancel-4',
+    });
+    await store.markStatusChanged(failed.id, 'failed', 'stop_threshold');
+    expect((await call('POST', `/v1/goals/${failed.id}/cancel`)).status).toBe(
+      409
+    );
+    expect((await call('POST', '/v1/goals/goal-nope/cancel')).status).toBe(404);
+  });
+
+  test('DELETE /v1/goals/{id} ⇒ 取消；经路由表命中', async () => {
+    const store = installStore();
+    const events = makeSink();
+    const goal = await store.create({
+      objective: 'DELETE 取消',
+      sessionId: 'sess-cancel-5',
+    });
+
+    const { res, read } = createRes();
+    const matched = await dispatchRoute(
+      createReq('DELETE', `/v1/goals/${goal.id}`),
+      res,
+      `/v1/goals/${goal.id}`,
+      noopBroadcast,
+      ctx
+    );
+    expect(matched).toBe(true);
+    expect(read().status).toBe(200);
+    expect((await store.get(goal.id))?.status).toBe('cancelled');
+    expect(events.filter((e) => e.type === 'goal/status_changed')).toHaveLength(
+      1
+    );
+  });
+
+  test('PATCH 取消经路由表命中（POST cancel 同样）', async () => {
+    const store = installStore();
+    const goal = await store.create({
+      objective: 'PATCH 取消',
+      sessionId: 'sess-cancel-6',
+    });
+    const viaPatch = await dispatchRoute(
+      createReq('PATCH', `/v1/goals/${goal.id}`, { status: 'cancelled' }),
+      createRes().res,
+      `/v1/goals/${goal.id}`,
+      noopBroadcast,
+      ctx
+    );
+    expect(viaPatch).toBe(true);
+    expect((await store.get(goal.id))?.status).toBe('cancelled');
+
+    const goal2 = await store.create({
+      objective: 'POST cancel',
+      sessionId: 'sess-cancel-7',
+    });
+    const viaPost = await dispatchRoute(
+      createReq('POST', `/v1/goals/${goal2.id}/cancel`),
+      createRes().res,
+      `/v1/goals/${goal2.id}/cancel`,
+      noopBroadcast,
+      ctx
+    );
+    expect(viaPost).toBe(true);
+    expect((await store.get(goal2.id))?.status).toBe('cancelled');
+  });
+});

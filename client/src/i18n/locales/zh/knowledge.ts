@@ -1179,6 +1179,10 @@ const zhKnowledge = {
     save: "保存",
     cancel: "取消",
     edit: "编辑",
+    cancelGoal: "取消目标",
+    cancelGoalConfirmMessage:
+      "取消后该目标将进入终态，idle 续跑将不再触发。确定取消？",
+    cancelGoalConfirm: "确认取消",
     progress: "已用 {{used}} / {{budget}} tokens",
     progressNoBudget: "已用 {{used}} tokens",
     historyToggle: "历史目标（{{count}}）",

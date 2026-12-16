@@ -288,7 +288,9 @@
 |------|------|----------|-----------|
 | POST | `/v1/goals` | ✅ | `client/src/services/goalService.ts#create`（聊天区 `GoalBar`）；另：**后端内部自动创建**（`AgentTool.runSwarmPath` → `ensureGoalForBatch`，X11，2026-10-05） |
 | GET | `/v1/goals?sessionId=<id>[&active=1]` | ✅ | `client/src/services/goalService.ts#list`（`GoalBar` 挂载时拉取） |
-| PATCH | `/v1/goals/{id}` | ✅ | `client/src/services/goalService.ts#update`（`GoalBar` 内联编辑） |
+| PATCH | `/v1/goals/{id}` | ✅ | `client/src/services/goalService.ts#update`（`GoalBar` 内联编辑）；body `{ status: 'cancelled' }` 亦支持终态取消 |
+| DELETE | `/v1/goals/{id}` | ✅ | 取消目标（幂等；已 cancelled ⇒ 200，其它终态 ⇒ 409，不存在 ⇒ 404） |
+| POST | `/v1/goals/{id}/cancel` | ✅ | `client/src/services/goalService.ts#cancel`（`GoalBar` 取消目标按钮；幂等语义同 DELETE） |
 
 **POST 契约**：body `{ objective: string（必填，trim 非空）, sessionId?: string（会话 id 白名单格式）, tokenBudget?: number（正有限数）, id?: string }`
 
@@ -300,6 +302,8 @@
 
 **GET 契约**：`sessionId` ⇒ 该会话目标（加 `active=1` 只回未终结）；**不给 `sessionId` 时必须 `active=1`**（否则 **400**，避免无界全表扫描）。
 返回 `{ goals, count }`。
+
+**取消（终态收敛）契约（2026-12-16）**：`PATCH /v1/goals/{id}` 支持 body `{ status: 'cancelled' }`（不可与 `objective`/`tokenBudget` 混用；其它 status ⇒ 400）；`DELETE /v1/goals/{id}` 与 `POST /v1/goals/{id}/cancel` 为幂等取消入口。三者共同语义：不存在 ⇒ 404；已 `cancelled` ⇒ 200 幂等返回且不重复产事件；其它终态 ⇒ 409；成功迁移经状态机写入并落 `goal/status_changed{from,to:'cancelled',reason:'manual'}`。
 
 ### §3.8.2 A2A 对外发现（`/.well-known/agent-card.json`，2026-09-29 新增；2026-10-07 增补健康探针）
 

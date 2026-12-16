@@ -19,6 +19,7 @@
 import type { BenchmarkAdapter } from '@modules/evals/benchmarks/contract.js';
 import { makeBenchmarkSource } from '@modules/evals/benchmarks/contract.js';
 import type { EvalTask } from '@modules/evals/types.js';
+import { isRecord } from './jsonText.js';
 
 export const GAIA_ADAPTER_ID = 'gaia';
 
@@ -33,10 +34,6 @@ export interface GaiaRecord {
   Level?: unknown;
   level?: unknown;
   file_name?: unknown;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function normalizeGaiaText(raw: string): string {

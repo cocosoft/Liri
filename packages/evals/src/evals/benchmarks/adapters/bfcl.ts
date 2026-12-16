@@ -22,6 +22,12 @@
 import type { BenchmarkAdapter } from '@modules/evals/benchmarks/contract.js';
 import { makeBenchmarkSource } from '@modules/evals/benchmarks/contract.js';
 import type { EvalTask } from '@modules/evals/types.js';
+import {
+  deepEqual,
+  extractFirstJson,
+  isRecord,
+  tryParseJson,
+} from './jsonText.js';
 
 export const BFCL_ADAPTER_ID = 'bfcl';
 
@@ -51,24 +57,6 @@ interface ExpectedCall {
 interface ParsedCall {
   name: string;
   arguments: Record<string, unknown>;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function deepEqual(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((item, i) => deepEqual(item, b[i]));
-  }
-  if (isRecord(a) && isRecord(b)) {
-    const ak = Object.keys(a);
-    const bk = Object.keys(b);
-    if (ak.length !== bk.length) return false;
-    return ak.every((k) => k in b && deepEqual(a[k], b[k]));
-  }
-  return false;
 }
 
 /** 递归把 BFCL question 形态摊平成可读对话文本 */
@@ -204,64 +192,6 @@ function normalizeGroundTruth(raw: unknown, recordId: string): ExpectedCall[] {
     }
   }
   return expected;
-}
-
-function tryParseJson(text: string): unknown {
-  try {
-    return JSON.parse(text.trim()) as unknown;
-  } catch {
-    // @ignore-catch — 非 JSON 文本由调用方按「解析失败」处理（不静默猜）
-    return undefined;
-  }
-}
-
-/** 从文本中提取第一个 JSON 数组/对象（容忍 ```json 围栏与前后说明文字） */
-function extractFirstJson(text: string): unknown {
-  const stripped = text
-    .replace(/```(?:json)?/gi, '')
-    .replace(/```/g, '')
-    .trim();
-  const direct = tryParseJson(stripped);
-  if (direct !== undefined) return direct;
-
-  const startIdx = (() => {
-    const arr = stripped.indexOf('[');
-    const obj = stripped.indexOf('{');
-    if (arr === -1) return obj;
-    if (obj === -1) return arr;
-    return Math.min(arr, obj);
-  })();
-  if (startIdx === -1) return undefined;
-
-  const open = stripped[startIdx];
-  const close = open === '[' ? ']' : '}';
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let i = startIdx; i < stripped.length; i++) {
-    const ch = stripped[i];
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === '\\') {
-        escaped = true;
-      } else if (ch === '"') {
-        inString = false;
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-    } else if (ch === open) {
-      depth++;
-    } else if (ch === close) {
-      depth--;
-      if (depth === 0) {
-        return tryParseJson(stripped.slice(startIdx, i + 1));
-      }
-    }
-  }
-  return undefined;
 }
 
 function toParsedCall(

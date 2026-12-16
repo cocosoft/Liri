@@ -21,7 +21,7 @@
 
 # Spec：在线质量评估器（每轮质量打分 → 梦境/离线取数）
 
-- **状态**：**📝 待实施（本 spec 为 U4 立项产物；尚未动码）**
+- **状态**：🟢 **已实施（2026-10-06，D1–D6 全部落地；2026-12-16 复核并补齐消费方端到端用例）**
 - **依据**：`dev_docs/任务计划-20261004.md` §19.4-**U4**（P0，需立项）；来源为外部建议 **清单 B-2**
   （"P0 上线在线质量评估器（每轮 TAOR 打分，供梦境进化取数）"）
 - **用户裁定（2026-10-06）**：
@@ -252,7 +252,7 @@ export interface TurnScore {
    - **装配**在 [`spiWiring.ts`](file:///e:/PY/Documents/CODES/PY_APP/app/src/entrypoints/spiWiring.ts)（entry 层，同既有 SPI 手法）：读事件（`getCoreAPI().getChatManager().readSessionEvents`，新增公共读方法）+ 纯函数摘要；
    - **消费**：[`AutoDream.buildSessionLines`](file:///e:/PY/Documents/CODES/PY_APP/app/src/chronos/autoDream/AutoDream.ts#L58-L85) 在会话清单每行**追加**质量摘要（上限 30 会话；取数失败只 `warn` + 不追加，**@ignore-catch** 说明为可选增益输入）。
    ⇒ **G4 达成**（≥1 真实消费方）。**infra→app 倒挂零新增**（`AutoDream` 仍只 import `@modules/core` / `@modules/core/spi`）。
-7. ✅ **单测**：`turnQuality` 16 例 + `turnQualityEvaluator` 14 例 + `summarizeTurnQuality` 5 例 = **35 例**；§5 用例 1–7 已覆盖（含变异验证）；**用例 8（消费方端到端）**以"摘要纯函数 + SPI 装配"覆盖 —— **未做**"真跑一次梦境"的端到端（如实：梦境执行体涉及 LLM，不在单测范围）。
+7. ✅ **单测**：`turnQuality` 16 例 + `turnQualityEvaluator` 14 例 + `summarizeTurnQuality` 5 例 = **35 例**；§5 用例 1–7 已覆盖（含变异验证）；**用例 8（消费方端到端）**：2026-12-16 补 [`app/tests/evals/autoDreamQualityConsumer.test.ts`](file:///e:/PY/Documents/CODES/PY_APP/app/tests/evals/autoDreamQualityConsumer.test.ts) **3 例**（质量行追加 / 取数失败与无数据降级 / 30 会话成本上限），通过 `buildSessionLines` 直接验证 AutoDream 消费路径（梦境 LLM 执行体仍不在单测范围）。
 8. ✅ **回填**：本 spec + `dev_docs/任务计划-20261004.md` §19.4-U4。
 
 > **接线进展**：

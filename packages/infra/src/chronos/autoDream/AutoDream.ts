@@ -61,7 +61,7 @@ const MAX_QUALITY_SUMMARY_SESSIONS = 30;
  * - 取数失败 ⇒ `logger.warn` + 跳过该会话（**@ignore-catch**：质量摘要属**可选增益**输入，
  *   失败不得影响梦境主流程 —— CS03；同时不静默，便于排查）。
  */
-async function buildSessionLines(sessionIds: string[]): Promise<string> {
+export async function buildSessionLines(sessionIds: string[]): Promise<string> {
   const port = resolveSessionQuality();
   const lines: string[] = [];
   for (let i = 0; i < sessionIds.length; i++) {

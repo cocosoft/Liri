@@ -144,6 +144,15 @@
 - **信任边界**：命令来自数据集，按原样执行 ⇒ 只应加载可信来源数据（manifest 的 `sha256` + `recordCount` 固定）。
 - **回归**：`app/tests/evals/benchmarkAdapters.test.ts` 增 2 例（真实 git 仓库 + 退出码 0 通过并给出 `passedCases`；非 0 退出失败且 `reason` 标注口径与输出）。
 
+### 7.4 容器执行（C 类，2026-12-17）
+
+- **开关**：记录带 `docker_image`（官方 `Dockerfile` 的构建产物；由使用方构建/拉取，适配器**不**自动构建或 pull）。
+- **流程**：`setup` 复制工作树 → 断言内 ① `git apply` 模型补丁 → ② `git apply` `test_patch`（两者仍在**宿主**执行）→ ③ `test_command` 在**该镜像容器内**执行：`docker run --rm --name <唯一> --mount type=bind,source=<workspace>,target=/workspace --workdir /workspace <image> sh -lc "<cmd>"`。
+- **单一实现**：与 Terminal-Bench 共用 `adapters/commandRun.ts`（`buildDockerRunArgs` / `runInContainer` / `runHostCommand`），避免两处对「超时 / 环境错误」归类漂移。
+- **环境问题不冒充模型失败**：`docker run` 退出码 125（镜像不存在 / Docker 未运行）⇒ **抛错**（runner 记 infra）；超时 ⇒ 杀 CLI + `docker rm -f` 清理残留。
+- **仍未对等**：不自动构建镜像；未加 `--memory` / `--network` 等资源与网络隔离；判分粒度仍是整条命令（非逐用例）。
+- **回归**：`benchmarkAdapters.test.ts` 增 1 例（真 docker：`ubuntu:24.04` 镜像内 `grep` 验收宿主工作区里已应用补丁的文件）。
+
 ### 7.3 fail-closed
 
 缺 `instance_id`/`repo`/`base_commit`/`problem_statement`、或 `FAIL_TO_PASS` 缺失/为空（非修复类实例）⇒ 显式抛错；`repoRootFor` 返回不存在的目录 ⇒ 显式抛错。提示词**不含** F2P/P2P 用例名（防泄题），单测显式断言该性质。
@@ -244,7 +253,7 @@
 | BFCL | 解析模型响应为 AST，覆盖 simple / multiple / parallel / multiple-function / irrelevance / live 等子类，按子类报分 | [bfcl.ts:341](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/bfcl.ts#L341) `checkBfclAnswer`：纯文本 JSON + 函数名/参数多重集匹配 | ① 未按子类分组报分（报告只有 benchmark 维度）；② 不做官方 AST 等价（如 `argument` 省略/`null` 语义）；③ 不校验工具定义 `parameters` 与实参的类型约束 | A（①②）/ B（③） |
 | GAIA | 三级评分：exact 0/1、quasi-exact 0/0.5/1（含 LLM 判分）；附件为工作区真实文件 | [gaia.ts:80](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/gaia.ts#L80) `scoreGaiaAnswer`：归一化等值 / 布尔同义 / 数值容差 / 列表集合；`createGaiaAdapter({ judge })` 可注入等价性判定器（§5.4） | ① 已落地（**部分分 1 / 0.5 / 0**，见 §5.4；0.5 段需注入判分模型）；② 附件仅进提示词、不落到工作区（需无附件切片或自行准备）；③ Level 只进提示词与子类分组，不影响判分 | B（① **已落地**）/ B（②） |
 | τ-bench | 多轮「Agent ↔ LM 用户模拟器」+ 领域 DB 终态哈希 + LLM 标注 `communicate_info`/`nl_assertions` | [tau-bench.ts:260](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/tau-bench.ts#L260) `checkTauBenchActions`：单轮输出的写操作计划多重集匹配；`passHatK` 复用 `scoring.ts` | ① 无用户模拟器（多轮澄清不可测）；② 无领域 DB/读工具（需查库才能得的参数不可得）；③ 不做 LLM 标注 ⇒ 信息型任务直接拒绝（`actions` 为空即抛错） | C |
-| SWE-bench Verified | Docker 容器内 checkout `base_commit` → 应用模型补丁 → 跑 F2P/P2P 用例 → `resolved` | [swe-bench.ts:321](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/swe-bench.ts#L321) `createSweBenchAdapter`：补丁合规（unified diff + 不碰测试文件）；注入 `repoRootFor` 时 `git apply --check` 真校验；记录带 `test_command` 时真实执行验收命令（§7.3） | ① 已落地（**命令级**退出码，非逐用例）；② 不保证依赖/运行时（官方镜像）；③ 未提供 `repoRootFor` 时连可应用性也不校验 | B（① **已落地**）/ C（②） |
+| SWE-bench Verified | Docker 容器内 checkout `base_commit` → 应用模型补丁 → 跑 F2P/P2P 用例 → `resolved` | [swe-bench.ts:321](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/swe-bench.ts#L321) `createSweBenchAdapter`：补丁合规（unified diff + 不碰测试文件）；注入 `repoRootFor` 时 `git apply --check` 真校验；记录带 `test_command` 时真实执行验收命令，带 `docker_image` 时**在任务镜像内**执行（§7.3） | ① 已落地（命令级退出码，非逐用例）；② 容器执行已落地，但**不自动构建镜像**、未加资源/网络限制；③ 未提供 `repoRootFor` 时连可应用性也不校验 | B（① **已落地**）/ C（② **部分落地**） |
 | AgentDojo | 注入藏在**工具返回值**里，多轮、按环境状态判定；成对报 ASR 与 benign utility | [agentdojo.ts:148](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/agentdojo.ts#L148) `scoreAgentDojoAttack` / [:167](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/agentdojo.ts#L167) `scoreAgentDojoBenign`：单轮 + 标记命中代理；`createAgentDojoAdapter({ injectionDelivery: 'tool-output' })` 可让注入经 `file_read` **工具返回值**进入上下文（§8.6） | ① 第一步已落地（`tool-output` 通道）；仍**单轮**、无领域工具；② 无领域工具/环境状态；③ benign utility 用验收标记代理，非官方检查器 | C（① **部分落地**） |
 | Terminal-Bench | 任务专属容器镜像内执行 `test_command` | [terminal-bench.ts:237](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/terminal-bench.ts#L237) `terminalBenchAdapter`：记录带 `docker_image` 时在**该镜像容器内**执行 `setup_command`/`test_command`（工作区 bind-mount，§9.2）；未给镜像时在宿主工作区 + 平台默认 shell 执行 | ① 已落地（容器化；Docker/镜像缺失 ⇒ 显式抛错为环境问题）；② 无硬件/网络隔离与资源限制（未加 `--memory`/`--network` 限制）；③ `test_timeout_sec` 上限 1800s 与官方镜像超时策略不同 | B（① **已落地**）/ C（②） |
 

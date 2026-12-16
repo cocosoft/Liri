@@ -154,8 +154,9 @@ const adapter = createTauBenchAdapter({
 | `PASS_TO_PASS` / `test_patch` / `version` | ➖ | `test_patch` 的路由集合用于「不得改测试」判据 |
 | `test_command`（本地扩展） | ➖ | 验收命令（如 `pytest tests/test_x.py`）。提供后（且已注入本地检出）会在隔离工作区**真实执行**：应用模型补丁 → 应用 `test_patch` → 跑命令，退出码 0 即通过，并接入 `f2p`（`resolved` / `breaking` / `noOp`）。**不进入提示词**（防泄题） |
 | `test_timeout_sec` | ➖ | 验收命令超时（秒；缺省 600，上限 1800） |
+| `docker_image`（本地扩展） | ➖ | **任务镜像**（官方 `Dockerfile` 构建产物）：给出后验收命令在**该镜像容器内**执行（工作区 bind-mount 到 `/workspace`），补丁应用仍在宿主；Docker/镜像不可用 ⇒ 显式报错（环境问题），不判模型失败。适配器**不**自动构建/拉取镜像 |
 
-判分：补丁必须是 unified diff；**不得触碰 `test_patch` 里的路径**；若通过工厂注入该实例的本地检出，还会用 `git apply --check` 真校验可应用。带 `test_command` 时口径变为 `swe-bench-test-command`（整条命令退出码，非官方逐用例 F2P/P2P）：
+判分：补丁必须是 unified diff；**不得触碰 `test_patch` 里的路径**；若通过工厂注入该实例的本地检出，还会用 `git apply --check` 真校验可应用。带 `test_command` 时口径变为 `swe-bench-test-command`（整条命令退出码，非官方逐用例 F2P/P2P）；带 `docker_image` 时执行环境对齐官方（依赖装在镜像里）。
 
 ```ts
 import { createSweBenchAdapter } from '@modules/evals/benchmarks/adapters/swe-bench';

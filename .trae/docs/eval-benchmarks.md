@@ -11,7 +11,7 @@
 | 外部基准适配契约 + manifest 加载器（SHA-256 / 条数 / 来源一致性 fail-closed） | 已就绪 |
 | 适配器：BFCL / GAIA / τ-bench / SWE-bench Verified / AgentDojo / Terminal-Bench | 已就绪 |
 | 本地数据集物化脚本（本文件 §3） | 已就绪 |
-| CLI 直接跑外部基准（`--benchmark=<manifest>`） | 已就绪（不支持与 `--gate` / `--baseline` 同用） |
+| CLI 直接跑外部基准（`--benchmark=<manifest>`，含干跑 `--list-benchmark-tasks`） | 已就绪（不支持与 `--gate` / `--baseline` 同用） |
 
 **官方数据集不入库**：许可、体积与离线要求决定了仓库只保存**适配器 + 你的本地 manifest**，不保存数据本体。manifest 用 `sha256` + `recordCount` 把「跑的是哪份数据」固定下来。
 
@@ -171,6 +171,10 @@ const adapter = createSweBenchAdapter({
 
 ```bash
 cd app
+# ① 先干跑校验（不调模型）：确认 manifest + 数据文件 + 适配器对得上
+bun run eval -- --list-benchmark-tasks --benchmark=../data/benchmarks/bfcl/bfcl-v3-simple.manifest.json
+
+# ② 再真实运行并出标准报告
 bun run eval -- --model=<模型名> --benchmark=../data/benchmarks/bfcl/bfcl-v3-simple.manifest.json --standard-report
 ```
 

@@ -13,8 +13,19 @@ import { terminalBenchAdapter } from './terminal-bench.js';
 
 export { BFCL_ADAPTER_ID, bfclAdapter, checkBfclAnswer } from './bfcl.js';
 export type { BfclFunctionDef, BfclRecord } from './bfcl.js';
-export { GAIA_ADAPTER_ID, gaiaAdapter, scoreGaiaAnswer } from './gaia.js';
-export type { GaiaRecord } from './gaia.js';
+export {
+  GAIA_ADAPTER_ID,
+  createGaiaAdapter,
+  gaiaAdapter,
+  parseGaiaRecord,
+  scoreGaiaAnswer,
+} from './gaia.js';
+export type {
+  GaiaAdapterOptions,
+  GaiaJudgeInput,
+  GaiaJudgeVerdict,
+  GaiaRecord,
+} from './gaia.js';
 export {
   TAU_BENCH_ADAPTER_ID,
   createTauBenchAdapter,

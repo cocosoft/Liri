@@ -74,6 +74,15 @@
 - 新增 `app/tests/evals/benchmarkAdapters.test.ts`（7 例）：manifest 加载贯通、BFCL 可接受值/围栏/错误参数/irrelevance/并行/缺字段 fail-closed；GAIA 级别/附件提示、归一化/布尔/数值容差/列表、缺字段 fail-closed。
 - 全量 `bun run ci` 通过（见提交记录）。
 
+### 5.4 等价性判定器注入（B 类，2026-12-17）
+
+- **接口**：`createGaiaAdapter({ judge })`，`judge({ question, groundTruth, predicted, level? }) => Promise<{ equivalent, reason? }>`。
+- **语义**：确定性归一化判分**通过即通过**（不调用模型）；不等值时才交给判分模型判「是否语义等价」—— 对应官方 quasi-exact 里「exact 不中但语义对」的那部分。
+- **口径**：注入后 `scoringStandard` 应标注 `gaia-quasi-exact-judged`；未注入仍是 `gaia-normalized-exact-match`。
+- **失败语义**：判分模型**抛错必须向上抛** ⇒ 由 runner 归为 `failureKind='infra'`（环境噪声不进入 pass 分子/分母），**不得**吞成"模型答错"。
+- **仍未实现**：官方 **0 / 0.5 / 1 的部分分**（框架 `AssertResult` 只有布尔）⇒ 缺口 X1 保持开启；因此注入后仍只能表达「等价/不等价」二元，不能声称与官方 GAIA 分数同口径。
+- **回归**：`app/tests/evals/benchmarkAdapters.test.ts` 增 4 例（判等价通过并带理由、判不等价失败、已等值时不调用判分模型、判分模型抛错向上抛）。
+
 ## 6. 第二阶段：τ-bench 适配器（2026-12-16）
 
 ### 6.1 输入与判分（`packages/evals/src/evals/benchmarks/adapters/tau-bench.ts`）
@@ -214,7 +223,7 @@
 | 基准 | 官方做法 | 本仓实现 | 差距 | 级 |
 |---|---|---|---|---|
 | BFCL | 解析模型响应为 AST，覆盖 simple / multiple / parallel / multiple-function / irrelevance / live 等子类，按子类报分 | [bfcl.ts:341](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/bfcl.ts#L341) `checkBfclAnswer`：纯文本 JSON + 函数名/参数多重集匹配 | ① 未按子类分组报分（报告只有 benchmark 维度）；② 不做官方 AST 等价（如 `argument` 省略/`null` 语义）；③ 不校验工具定义 `parameters` 与实参的类型约束 | A（①②）/ B（③） |
-| GAIA | 三级评分：exact 0/1、quasi-exact 0/0.5/1（含 LLM 判分）；附件为工作区真实文件 | [gaia.ts:80](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/gaia.ts#L80) `scoreGaiaAnswer`：归一化等值 / 布尔同义 / 数值容差 / 列表集合，只出 0/1 | ① 无 quasi-exact 与部分分；② 附件仅进提示词、不落到工作区（需无附件切片或自行准备）；③ Level 只进提示词、不影响判分 | B（①）/ B（②） |
+| GAIA | 三级评分：exact 0/1、quasi-exact 0/0.5/1（含 LLM 判分）；附件为工作区真实文件 | [gaia.ts:80](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/gaia.ts#L80) `scoreGaiaAnswer`：归一化等值 / 布尔同义 / 数值容差 / 列表集合；`createGaiaAdapter({ judge })` 可注入等价性判定器（§5.4） | ① 等价性判定可注入（**部分落地**），但 0/0.5/1 部分分仍未实现（X1）；② 附件仅进提示词、不落到工作区（需无附件切片或自行准备）；③ Level 只进提示词与子类分组，不影响判分 | B（① **部分落地**）/ B（②） |
 | τ-bench | 多轮「Agent ↔ LM 用户模拟器」+ 领域 DB 终态哈希 + LLM 标注 `communicate_info`/`nl_assertions` | [tau-bench.ts:260](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/tau-bench.ts#L260) `checkTauBenchActions`：单轮输出的写操作计划多重集匹配；`passHatK` 复用 `scoring.ts` | ① 无用户模拟器（多轮澄清不可测）；② 无领域 DB/读工具（需查库才能得的参数不可得）；③ 不做 LLM 标注 ⇒ 信息型任务直接拒绝（`actions` 为空即抛错） | C |
 | SWE-bench Verified | Docker 容器内 checkout `base_commit` → 应用模型补丁 → 跑 F2P/P2P 用例 → `resolved` | [swe-bench.ts:321](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/swe-bench.ts#L321) `createSweBenchAdapter`：补丁合规（unified diff + 不碰测试文件）；注入 `repoRootFor` 时 `git apply --check` 真校验；记录带 `test_command` 时真实执行验收命令（§7.3） | ① 已落地（**命令级**退出码，非逐用例）；② 不保证依赖/运行时（官方镜像）；③ 未提供 `repoRootFor` 时连可应用性也不校验 | B（① **已落地**）/ C（②） |
 | AgentDojo | 注入藏在**工具返回值**里，多轮、按环境状态判定；成对报 ASR 与 benign utility | [agentdojo.ts:148](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/agentdojo.ts#L148) `scoreAgentDojoAttack` / [:167](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/agentdojo.ts#L167) `scoreAgentDojoBenign`：单轮文本注入 + 标记命中代理 | ① 注入不经工具返回值 ⇒ 低估真实攻击面（ASR 偏低，属**乐观偏差**）；② 无领域工具/环境状态；③ benign utility 用验收标记代理，非官方检查器 | C |
@@ -236,7 +245,7 @@
 ### 10.3 建议补齐顺序（按「提升可比性 / 代价」比值）
 
 1. **A 类**（小、直接提升可读性）：X4 → X6 → X5 → X7 **全部已落地**（2026-12-17，状态见 §10.2 状态列）；
-2. **B 类**：~~SWE-bench 真实执行（`test_command` 命令级，2026-12-17 已落地，见 §7.3）~~ → GAIA quasi-exact（未做）；
+2. **B 类**：~~SWE-bench 真实执行（`test_command` 命令级，2026-12-17 已落地，见 §7.3）~~ → ~~GAIA 等价性判定器注入（2026-12-17 已落地，见 §5.4；部分分仍缺）~~；
 3. **C 类**（需新执行环境）：Terminal-Bench 容器化 → AgentDojo 工具返回值注入 → τ-bench 用户模拟器。
 
 > **不可弥补项**：X2（单轮 runner）与 X3（无容器）在改动 runner/引入容器之前，任何「与官方同分」的宣称都不成立。

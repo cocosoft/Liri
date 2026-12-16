@@ -1,6 +1,6 @@
 # Liri 基座加固改造方案（「一切皆插件」）
 
-> **状态**：🚧 **主体已实施（2026-12-15 复查更新）**：A0–A6 与 B1–B4 主体均已有独立提交；B4-5 多账户并行入站运行时与生命周期接通已实施（B4-1~B4-5 已实施；每账户独立注册插件实例维持非目标）；A6-2c 六候选评估与 A6-4 剩余 10 红线模块/bundled 空端口专项均已收口（完整调度权移交维持非目标）。本轮复查补漏：B1+ 遗漏的 `dmPolicy ?? 'open'` 兜底（桥接遗留通道 + HTTP 动态注册通道）已统一改走 `resolveChannelDmPolicy` 并扩展回归锁（§3 B1+）；B2 STARTTLS 升级与 IMAP OAuth2（XOAUTH2）已实施并覆盖本地桩测试（§3 B2）；B3 发送路径已统一到 `channels/email`（`SmtpClient` 单一实现 + cc 透传 + 交付面附件白名单复用到 EmailSender/EmailChannel，§3 B3）
+> **状态**：🚧 **主体已实施（2026-12-15 复查更新）**：A0–A6 与 B1–B4 主体均已有独立提交；B4-5 多账户并行入站运行时与生命周期接通已实施（B4-1~B4-5 已实施；每账户独立注册插件实例维持非目标）；A6-2c 六候选评估与 A6-4 剩余 10 红线模块/bundled 空端口专项均已收口（完整调度权移交维持非目标）。本轮复查补漏：B1+ 遗漏的 `dmPolicy ?? 'open'` 兜底（桥接遗留通道 + HTTP 动态注册通道）已统一改走 `resolveChannelDmPolicy` 并扩展回归锁（§3 B1+）；B2 STARTTLS 升级与 IMAP OAuth2（XOAUTH2）已实施并覆盖本地桩测试（§3 B2）；B3 发送路径已统一到 `channels/email`（`SmtpClient` 单一实现 + cc 透传 + 交付面附件白名单复用到 EmailSender/EmailChannel，§3 B3）；2026-12-16 `doc` 接入定义层统一生命周期（后台触发 OfficeCLI 探测不阻塞启动，幂等守卫 + HTTP 懒触发兜底），V-17 两项配置裁定保持不接线（fail-safe）
 > **文档性质**：工程方案（可拆单执行；每阶段含改动点 / 验收命令 / 回滚点）
 > **输入**：`dev_docs/基座加固与一切皆插件方案-20261214.md`（同轮方向原方案）、`dev_docs/基座加固改造方案-20261214.md`（v1 复验稿）、第二轮评审意见（`E:\PY\Downloads\chat-export-1797259309019-full.md`，2026-12-14）、本轮代码复验
 > **落点**：`.trae/specs/base-hardening-and-pluginization-20261214.md`（按 `development-workflow.md` §2.18 入库跟踪；`dev_docs/**` 被 `.gitignore` 排除，只作本地草稿）
@@ -132,7 +132,7 @@
    - 70 个定义里：`initialize` 仅 **1** 处（`cost`，`ModuleDefinitions.ts:349`），`destroy/onLoad/onReady/onDestroy` **0** 处；
    - `ModuleRegistry.initialize()`（`:189-217`）只调用旧字段 `module.initialize()`（`:212-214`），`destroy()`（`:239-257`）只调用 `module.destroy()`（`:251-254`）；`ModuleInitializer.ts`/`ModuleRegistry.ts` 对 `onLoad/onReady/onDestroy` **引用为 0**；
    - 实例侧：`DocModule`/`MailModule`/`CalendarModule`/`MediaModule` 实现了 `onLoad/onReady/onDestroy` 方法；但全仓 `\.onReady\(` 调用点只有 `main.ts:665`（media）与 `officeHandlers.ts:219`（doc 的 HTTP 状态端点懒触发）；
-   - **`mail` / `calendar` 的 `onReady()` 无任何调用方**——已有 spec `.trae/specs/module-onready-lifecycle.md`（状态 ⛔ 未实施，2026-10-05 复核）；本方案不重复立项，A0-4 负责给出「接线 / 保留不写进契约 / 删除（CD01–CD06）」的三选一建议；
+   - **`mail` / `calendar` 的 `onReady()` 无任何调用方**——已有 spec `.trae/specs/module-onready-lifecycle.md`（2026-10-05 复核曾判 ⛔ 未实施；**2026-12-16 已实施**：`doc`/`mail`/`calendar`/`media` 均接入定义层 `onReady`/`onDestroy`，doc 为后台触发不阻塞启动）；本方案不重复立项，A0-4 负责给出「接线 / 保留不写进契约 / 删除（CD01–CD06）」的三选一建议；
    - 另注意**同名不同物**：`packages/kernel/src/core/di/types.ts:30-42` 与 `ContainerScope.ts:199-236` 也有一对 `onLoad/onReady`，那是 **DI 服务**钩子，不是 `ModuleDefinition` 钩子，A4 统一契约时不得混并。
 
 3. **`resolveSender` 当前无运行时调用点**
@@ -501,7 +501,7 @@ PR-1 与 PR-2 可并行、互不阻塞；PR-3（A0）与 PR-1 可并行，但 PR
 | 环境初始化里加载 startup.yaml | `app/src/entrypoints/init.ts:117` 起、`:132`（loadStartupConfig）、`:55`（`_startupConfig`）、`:72-74`（`getStartupConfig`，零调用） | Read / Grep `loadStartupConfig` |
 | 两条启动路径 | 内联：`app/src/bootstrap/bootT1Pipeline.ts:86-110`（`:97-100` 注入 initializeEnvironment）；管道：`app/src/bootstrap/pipeline/BootPipelineIntegrator.ts:166-182`（Phase 2 加载 startupConfig 入 ctx.data）、`:287-293`（Phase 4 传 `skipEnvInit`，无 initializeEnvironment） | Read 两段 |
 | DIContainer 启动与 DI 服务钩子（同名不同物） | `packages/kernel/src/core/di/DIContainer.ts:297-342`；`packages/kernel/src/core/di/types.ts:30-42`；`packages/kernel/src/core/di/ContainerScope.ts:199-236` | Grep `onLoad|onReady` |
-| 模块 `onReady` 驱动缺失（已有审计） | `.trae/specs/module-onready-lifecycle.md`（状态 ⛔ 未实施）；调用点：`app/src/main.ts:665`（media）、`app/src/modules/doc/api/officeHandlers.ts:219`（doc 懒触发） | Grep `\.(onLoad|onReady|onDestroy)\(` |
+| 模块 `onReady` 驱动缺失（已有审计） | `.trae/specs/module-onready-lifecycle.md`（状态：2026-12-16 已实施；当年基线调用点：`app/src/main.ts:665`（media）、`app/src/modules/doc/api/officeHandlers.ts:219`（doc 懒触发，作为兜底保留）） | Grep `\.(onLoad|onReady|onDestroy)\(` |
 | 模块加载分级与按需加载 | `packages/kernel/src/core/LazyModuleStrategy.ts:67`（`LAZY_MODULE_STRATEGY` 69 键，无 workflow）、`:436-441`、`:447-456`、`:462-471`、`:535`；零生产调用登记 `:400-406` | Read / Grep |
 | EventBus 现有语义 | `packages/kernel/src/core/events/EventBus.ts:43-70`；全仓 `waterfall` 0 命中 | Grep |
 | HookChain 三段式（无 next 改写） | `packages/hooks/src/hooks/core/HookChain.ts:70-99` | Read 该段 |

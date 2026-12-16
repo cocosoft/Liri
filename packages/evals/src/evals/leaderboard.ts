@@ -64,6 +64,8 @@ export interface LeaderboardBenchmarkEntry {
   pass1Mean: number;
   passKRate: number;
   resolvedRate?: number;
+  /** X1（2026-12-17）：部分分均值（镜像标准报告同名字段；无任务给分 ⇒ 缺省） */
+  scoreMean?: number;
   confidence: StandardConfidence;
 }
 
@@ -99,6 +101,8 @@ export interface LeaderboardEntry {
     pass1Mean: number;
     passKRate: number;
     resolvedRate?: number;
+    /** X1（2026-12-17）：部分分均值（镜像标准报告 `metrics.scoreMean`） */
+    scoreMean?: number;
     confidence: StandardConfidence;
   };
   benchmarks: LeaderboardBenchmarkEntry[];
@@ -129,6 +133,7 @@ function toEntry(group: StandardBenchmarkGroup): LeaderboardBenchmarkEntry {
     ...(group.resolvedRate === undefined
       ? {}
       : { resolvedRate: group.resolvedRate }),
+    ...(group.scoreMean === undefined ? {} : { scoreMean: group.scoreMean }),
     confidence: group.confidence,
   };
 }
@@ -186,6 +191,9 @@ export function buildLeaderboardEntry(
       ...(report.metrics.resolvedRate === undefined
         ? {}
         : { resolvedRate: report.metrics.resolvedRate }),
+      ...(report.metrics.scoreMean === undefined
+        ? {}
+        : { scoreMean: report.metrics.scoreMean }),
       confidence: report.metrics.confidence,
     },
     benchmarks,

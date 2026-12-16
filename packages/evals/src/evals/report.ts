@@ -52,7 +52,11 @@ function toMarkdown(summary: EvalRunSummary): string {
       // A2（2026-10-06）：resolved 率 —— **仅** F2P/P2P 任务参与分母；无该类任务则**不出该段**
       (summary.resolvedRate === undefined
         ? ''
-        : `；**resolved 率 ${(summary.resolvedRate * 100).toFixed(0)}%**（k 次全 resolved 的 F2P/P2P 任务占比）`)
+        : `；**resolved 率 ${(summary.resolvedRate * 100).toFixed(0)}%**（k 次全 resolved 的 F2P/P2P 任务占比）`) +
+      // X1（2026-12-17）：部分分均值 —— 仅计**给出分数**的任务；无该类任务则**不出该段**
+      (summary.scoreMean === undefined
+        ? ''
+        : `；**部分分均值 ${(summary.scoreMean * 100).toFixed(1)}%**（仅计给出分数的任务）`)
   );
   // G-08：环境噪声（超时 / 限流 / 网络中断）单独列示，明示"未进分母"
   if (summary.environmentNoise) {
@@ -160,6 +164,8 @@ function toMarkdown(summary: EvalRunSummary): string {
                 }`
               : ''
           }` +
+          // X1（2026-12-17）：部分分（仅显式给分时打印，避免给旧题集凭空加"1 分"）
+          `${a.assertion.score === undefined ? '' : ` ｜ 得分: ${a.assertion.score}`}` +
           `${a.assertion.reason ? ` ｜ ${a.assertion.reason}` : ''}`
       );
     }

@@ -9,6 +9,12 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'bun:test';
+import { buildLeaderboardEntry } from '@modules/evals/leaderboard';
+import {
+  assertScore,
+  summarizeRun,
+  summarizeTask,
+} from '@modules/evals/scoring';
 import {
   STANDARD_REPORT_CSV_HEADER,
   STANDARD_REPORT_SCHEMA,
@@ -331,5 +337,161 @@ describe('CSV / 文件写出', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+/** X1：一个给分任务（GAIA quasi-exact 的 1 / 0.5）+ 一个不给分任务（旧题集口径） */
+function makeScoredRun(): EvalRunSummary {
+  const gaiaTask = makeTask({
+    id: 'gaia:g1',
+    name: 'GAIA g1',
+    source: {
+      benchmark: 'gaia',
+      version: 'v1',
+      split: 'validation',
+      instanceId: 'g1',
+      license: 'CC-BY-4.0',
+      scoringStandard: 'gaia-quasi-exact-judged',
+    },
+  });
+  const bfclTask = makeTask({
+    id: 'bfcl:1',
+    name: 'BFCL 1',
+    source: {
+      benchmark: 'bfcl-v3',
+      version: 'v3',
+      split: 'test',
+      instanceId: '1',
+      license: 'Apache-2.0',
+      scoringStandard: 'ast_match',
+    },
+  });
+  const gaia = summarizeTask(gaiaTask, [
+    {
+      index: 1,
+      assertion: { pass: true, score: 1 },
+      asExpected: true,
+      durationMs: 1,
+    },
+    {
+      index: 2,
+      assertion: { pass: false, score: 0.5, reason: '部分分' },
+      asExpected: false,
+      durationMs: 1,
+    },
+  ]);
+  const bfcl = summarizeTask(bfclTask, [makeAttempt()]);
+  return summarizeRun({
+    startedAt: '2026-12-17T00:00:00.000Z',
+    finishedAt: '2026-12-17T00:01:00.000Z',
+    model: 'unit-model',
+    k: 2,
+    tasks: [gaia, bfcl],
+  });
+}
+
+describe('部分分（X1，2026-12-17）', () => {
+  it('assertScore：显式分数优先（夹到 [0,1]）；未给分由 pass 推导 ⇒ 旧题集数值不变', () => {
+    expect(assertScore({ pass: true })).toBe(1);
+    expect(assertScore({ pass: false })).toBe(0);
+    expect(assertScore({ pass: false, score: 0.5 })).toBe(0.5);
+    expect(assertScore({ pass: true, score: 1.4 })).toBe(1);
+    expect(assertScore({ pass: false, score: -0.2 })).toBe(0);
+    expect(assertScore({ pass: true, score: Number.NaN })).toBe(1);
+  });
+
+  it('summarizeTask：全部已作答 attempt 显式给分才出 scoreMean；混合口径如实留白', () => {
+    const task = makeTask({ id: 'gaia:g1', name: 'GAIA g1' });
+
+    const scored = summarizeTask(task, [
+      {
+        index: 1,
+        assertion: { pass: true, score: 1 },
+        asExpected: true,
+        durationMs: 1,
+      },
+      {
+        index: 2,
+        assertion: { pass: false, score: 0.5, reason: '部分分' },
+        asExpected: false,
+        durationMs: 1,
+      },
+    ]);
+    // 部分分**不抬高** pass1（pass 只表示完全正确），只体现在 scoreMean
+    expect(scored.scoreMean).toBe(0.75);
+    expect(scored.pass1).toBe(0.5);
+
+    const mixed = summarizeTask(task, [
+      {
+        index: 1,
+        assertion: { pass: true, score: 1 },
+        asExpected: true,
+        durationMs: 1,
+      },
+      makeAttempt({ index: 2 }),
+    ]);
+    expect('scoreMean' in mixed).toBe(false);
+    expect(mixed.scoreMean).toBeUndefined();
+
+    const unscored = summarizeTask(task, [makeAttempt()]);
+    expect(unscored.scoreMean).toBeUndefined();
+  });
+
+  it('summarizeRun：只对给出 scoreMean 的任务取平均（未给分任务不进分母）', () => {
+    const run = makeScoredRun();
+    expect(run.tasks[0].scoreMean).toBe(0.75);
+    expect(run.tasks[1].scoreMean).toBeUndefined();
+    expect(run.scoreMean).toBe(0.75);
+
+    // 全部任务都不给分 ⇒ 字段不出，旧输出逐字不变
+    const plain = summarizeRun({
+      startedAt: '2026-12-17T00:00:00.000Z',
+      finishedAt: '2026-12-17T00:01:00.000Z',
+      model: 'unit-model',
+      k: 1,
+      tasks: [summarizeTask(makeTask({ id: 'x', name: 'X' }), [makeAttempt()])],
+    });
+    expect('scoreMean' in plain).toBe(false);
+  });
+
+  it('标准报告：attempt / 任务 / 分组 / metrics / CSV 均透出部分分', () => {
+    const run = makeScoredRun();
+    const report = buildStandardReport(run);
+
+    expect(report.tasks[0].scoreMean).toBe(0.75);
+    expect(report.tasks[0].attempts[1].assertion.score).toBe(0.5);
+    // 未给分的 attempt 不出现 score 字段（不给旧题集凭空加"1 分"）
+    expect('score' in report.tasks[1].attempts[0].assertion).toBe(false);
+    expect(report.tasks[1].scoreMean).toBeUndefined();
+    expect(report.metrics.scoreMean).toBe(0.75);
+
+    const gaia = report.dataset.benchmarks.find((b) => b.benchmark === 'gaia');
+    expect(gaia?.scoreMean).toBe(0.75);
+    const bfcl = report.dataset.benchmarks.find(
+      (b) => b.benchmark === 'bfcl-v3'
+    );
+    expect('scoreMean' in (bfcl ?? {})).toBe(false);
+
+    const csv = buildStandardReportCsv(report).trim().split('\n');
+    const index = STANDARD_REPORT_CSV_HEADER.indexOf('scoreMean');
+    expect(index).toBeGreaterThan(-1);
+    expect(csv[0].split(',')[index]).toBe('scoreMean');
+    const gaiaRow = csv.find((line) => line.includes('gaia,'))!.split(',');
+    expect(Number(gaiaRow[index])).toBe(0.75);
+    const bfclRow = csv.find((line) => line.includes('bfcl-v3,'))!.split(',');
+    expect(bfclRow[index]).toBe('');
+  });
+
+  it('榜单条目：overall 与分基准条目镜像 scoreMean', () => {
+    const entry = buildLeaderboardEntry(buildStandardReport(makeScoredRun()));
+    expect(entry.overall.scoreMean).toBe(0.75);
+    const gaia = entry.benchmarks.find((b) => b.benchmark === 'gaia');
+    expect(gaia?.scoreMean).toBe(0.75);
+    const bfcl = entry.benchmarks.find((b) => b.benchmark === 'bfcl-v3');
+    expect(bfcl?.scoreMean).toBeUndefined();
+
+    // 无任何部分分 ⇒ 不出现该字段（旧报告逐字不变）
+    const plain = buildLeaderboardEntry(buildStandardReport(makeSummary()));
+    expect('scoreMean' in plain.overall).toBe(false);
   });
 });

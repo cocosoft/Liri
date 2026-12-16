@@ -12,8 +12,11 @@
  * - `file_name`（可选，附件名）
  *
  * 评分：确定性 normalized exact match（大小写/冠词/标点/空白归一；数值容差；是/否；列表集合比较）。
- * ⚠️ 官方 GAIA 含部分 LLM-judge 的准精确匹配；本适配器不臆造 LLM 判分，报告中 scoringStandard
- * 由 manifest 如实标明（例如 `gaia-normalized-exact-match`）。
+ * 分数口径对齐官方 quasi-exact 的**三段分**（X1，2026-12-17）：
+ * `exact ⇒ 1` / 判分模型判语义等价 ⇒ `0.5` / 其余 ⇒ `0`。
+ * ⚠️ 官方 GAIA 的 0.5 段由 LLM 判分产生；本适配器**不内置**判分模型，须由调用方注入
+ * `judge`（未注入 ⇒ 只做确定性判分，等价段永远拿不到分），报告中 `scoringStandard`
+ * 由 manifest 如实标明（`gaia-normalized-exact-match` / `gaia-quasi-exact-judged`）。
  */
 
 import type { BenchmarkAdapter } from '@modules/evals/benchmarks/contract.js';
@@ -214,13 +217,14 @@ export interface GaiaJudgeVerdict {
  * 适配器选项（2026-12-17，B 类 GAIA）：
  *
  * `judge` 是**可选**的等价性判定器 —— 官方 quasi-exact 允许「规范化不等值但语义等价」得 0.5。
- * 本框架只认布尔 `pass`，所以注入后语义为：**确定性判分不等值 ⇒ 交给判分模型判等价与否**。
  *
- * - 未注入 ⇒ 只做确定性判分（现状；`scoringStandard` 用 `gaia-normalized-exact-match`）；
- * - 注入后 ⇒ 口径应标注 `gaia-quasi-exact-judged`；
+ * - 未注入 ⇒ 只做确定性判分（`scoringStandard` 用 `gaia-normalized-exact-match`）；
+ * - 注入后 ⇒ 三段分 `1 / 0.5 / 0`（`scoringStandard` 应标注 `gaia-quasi-exact-judged`）；
  * - **判分模型抛错必须向上抛**（由 runner 归为基建失败、不计入 pass 分母），不得吞成"模型答错"。
  *
- * ⚠️ 仍未实现官方 **0 / 0.5 / 1 的部分分**（框架 `AssertResult` 只有布尔；缺口 X1 未动）。
+ * 分数语义（`types.ts#AssertResult.score`）：`pass` 只表示**完全正确**（= 1 分），
+ * 等价段的 0.5 记为 `pass: false` + `score: 0.5` —— 于是 `pass1` 不被部分分抬高，
+ * 部分分只经 `scoreMean` 体现。
  */
 export interface GaiaAdapterOptions {
   judge?: (input: GaiaJudgeInput) => Promise<GaiaJudgeVerdict>;
@@ -250,7 +254,17 @@ export function createGaiaAdapter(
           },
           assert: async ({ finalText }) => {
             const deterministic = scoreGaiaAnswer(finalText, parsed.answer);
-            if (deterministic.pass || !judge) return deterministic;
+            // 官方 quasi-exact 三段分：exact ⇒ 1；判分模型判等价 ⇒ 0.5；其余 ⇒ 0
+            if (deterministic.pass) return { pass: true, score: 1 };
+            if (!judge) {
+              return {
+                pass: false,
+                score: 0,
+                ...(deterministic.reason
+                  ? { reason: deterministic.reason }
+                  : {}),
+              };
+            }
             // 判分模型异常**不捕获**：向上抛 ⇒ runner 记为基建失败（不计入 pass 分母）
             const judged = await judge({
               question: parsed.question,
@@ -260,11 +274,14 @@ export function createGaiaAdapter(
             });
             return judged.equivalent
               ? {
-                  pass: true,
-                  reason: `确定性判分不等值 ⇒ 判分模型判为等价${judged.reason ? `：${judged.reason}` : ''}`,
+                  // 语义等价但非 exact ⇒ 官方 quasi-exact 的 0.5 段（pass 仍为 false：非完全正确）
+                  pass: false,
+                  score: 0.5,
+                  reason: `确定性判分不等值 ⇒ 判分模型判为等价，按准精确口径记部分分 0.5${judged.reason ? `：${judged.reason}` : ''}`,
                 }
               : {
                   pass: false,
+                  score: 0,
                   reason: `确定性判分不等值，判分模型亦判为不等价${judged.reason ? `：${judged.reason}` : ''}`,
                 };
           },

@@ -98,7 +98,9 @@ bun run ../scripts/eval-benchmark-materialize.ts \
 | `Final answer` / `final_answer` / `answer` | ✅ | 标准答案 |
 | `Level` / `level`、`file_name` | ➖ | `Level` 进提示词并映射为子类 `level-<n>`（报告 `subgroups`）；`file_name` 仅进提示词（附件需自行放入工作区） |
 
-判分：归一化后精确匹配（大小写/冠词/标点/千分位）、布尔同义、数值容差（相对 `1e-4`）、列表集合比较。**不含**官方 0/0.5/1 的部分分。
+判分：归一化后精确匹配（大小写/冠词/标点/千分位）、布尔同义、数值容差（相对 `1e-4`）、列表集合比较。分数按官方 quasi-exact 的**三段口径**：exact ⇒ `score=1`、判分模型判语义等价 ⇒ `score=0.5`、其余 ⇒ `0`（未注入判分模型 ⇒ 只有 1 / 0 两段）。
+
+> **部分分语义（X1）**：`pass` 只表示**完全正确**（= 1 分）；0.5 段记 `pass:false` + `score:0.5`。因此 `pass1` / `passK` 不会被部分分抬高，部分分只经 `scoreMean`（任务 / 分组 / 汇总）与 CSV `scoreMean` 列体现。
 
 可注入等价性判定器（对应官方 quasi-exact 里「exact 不中但语义对」）：
 
@@ -113,10 +115,11 @@ const adapter = createGaiaAdapter({
 });
 ```
 
-- 确定性判分**通过即通过**（不调用模型）；只有不等值时才问判分模型；
+- 确定性判分**通过即通过**（不调用模型，记 `score=1`）；只有不等值时才问判分模型；
+- 判等价 ⇒ `score=0.5`（官方 quasi-exact 的 0.5 段）；不等价 ⇒ `score=0`；
 - 口径改标 `gaia-quasi-exact-judged`；
 - 判分模型**抛错会向上抛** ⇒ 由 runner 记成基建失败（环境噪声不进 pass 分母），不会被当成"模型答错"；
-- 仍**没有**部分分（框架 `AssertResult` 只有布尔），不能声称与官方 GAIA 分数同口径。
+- 0.5 段是否计入"通过"由消费者决定：`pass1` 只算 exact，`scoreMean` 才是与官方可比的平均分。
 
 ### 4.3 τ-bench（`--adapter tau-bench`，默认口径 `tau-bench-action-plan-match`）
 
@@ -234,7 +237,7 @@ bun run eval -- --model=<模型名> --benchmark=<manifest> --standard-report --l
 
 写出 `<outDir>/leaderboard-<开始时间>.json`（schema `liri-leaderboard-entry/v1`），一条目一基准：
 `benchmark` / `external` / `versions` / `splits` / `licenses` / `scoringStandards` / `taskCount` /
-`answeredTaskCount` / `pass1Mean` / `passKRate` / `resolvedRate?` / `confidence`，外加 `overall`、
+`answeredTaskCount` / `pass1Mean` / `passKRate` / `resolvedRate?` / `scoreMean?` / `confidence`，外加 `overall`、
 溯源的 `report`（含 `taskSetHash`）、按「基准 + 子类」的 `subgroups?`（镜像标准报告，官方榜单常按子类分列）与 `notes`。
 
 - **结果级而非样本级**：第三方（Inspect AI / OpenAI Evals）要的是「prompt + 期望输出 + 模型响应」的样本，

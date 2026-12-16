@@ -2259,7 +2259,6 @@
       "app/src/chat/orchestrator/streamMessageResponseCommit.ts",
       "app/src/chat/pipeline/StreamPipeline.ts",
       "app/src/chat/services/AwaySummaryService.ts",
-      "app/src/chat/services/MessageProcessingService.ts",
       "app/src/chat/services/PathGuardService.ts",
       "app/src/chat/services/SessionSummarizer.ts",
       "app/src/chat/streamingLlm.ts",
@@ -2504,8 +2503,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "P0-3/B18 提问超时收口：AgentWaitResult 新增 expired/aborted 状态、toolActRound 回填中性 aborted 终态",
-  "generatedAt": "2026-12-15T12:28:27.170Z",
+  "reason": "D7 删除 chat/services 三个零消费者旧服务（MessageProcessingService/MessageCompressionService/PerformanceOptimizationService）",
+  "generatedAt": "2026-12-16T11:38:19.394Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

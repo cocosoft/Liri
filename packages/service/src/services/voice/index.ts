@@ -68,7 +68,11 @@ export { VoiceService, createVoiceService };
 export { STTRegistry } from './services/sttRegistry';
 export { parseDshowDevices } from './services/dshowDevices';
 export type { DshowDevice } from './services/dshowDevices';
-export { ensureSTTProvidersReady } from './services/sttBootstrap';
+export { transcodeToPcm16 } from './services/audioNormalizer';
+export {
+  ensureSTTProvidersReady,
+  isCloudSttExplicitlyEnabled,
+} from './services/sttBootstrap';
 export type { STTReadiness } from './services/sttBootstrap';
 export type { STTProvider, STTStreamConnection } from './services/sttProvider';
 

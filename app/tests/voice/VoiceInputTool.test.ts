@@ -775,4 +775,38 @@ describe('voice_input transcribeFile（G2/G3/G8）', () => {
       restoreAvail.mockRestore();
     }
   });
+
+  it('并发两次 transcribeFile 均成功（G9 状态隔离）', async () => {
+    const restoreAll = spyOn(STTRegistry, 'getAllProviders').mockReturnValue([
+      { id: '__test__' },
+    ] as never);
+    const restoreAvail = spyOn(
+      STTRegistry,
+      'hasAvailableProvider'
+    ).mockResolvedValue(true);
+    mockVoiceService.recognizeSpeech.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return {
+        text: '并发识别结果',
+        confidence: 0.9,
+        isFinal: true,
+        duration: 1,
+        language: 'zh-CN',
+        provider: 'local',
+      };
+    });
+    try {
+      const [a, b] = await Promise.all([
+        tool.execute({ action: 'transcribeFile', inputPath: wavPath }),
+        tool.execute({ action: 'transcribeFile', inputPath: wavPath }),
+      ]);
+      expect(a.status).toBe('success');
+      expect(b.status).toBe('success');
+      expect((a.data as { text?: string }).text).toBe('并发识别结果');
+      expect((b.data as { text?: string }).text).toBe('并发识别结果');
+    } finally {
+      restoreAll.mockRestore();
+      restoreAvail.mockRestore();
+    }
+  });
 });

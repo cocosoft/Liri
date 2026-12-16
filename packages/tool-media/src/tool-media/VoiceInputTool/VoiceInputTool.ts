@@ -29,6 +29,7 @@ import voiceService, {
 } from '@openliri/service/services/voice';
 import type { STTResult } from '@openliri/service/services/voice';
 import { buildRemediation, formatRemediationText } from './sttRemediation';
+import { pcm16ToWav, segmentAudioFile } from './audioSegmenter';
 
 const logger = getLogger('tools:voiceInput');
 
@@ -382,6 +383,76 @@ export class VoiceInputTool implements Tool {
           ? input.language
           : 'zh-CN';
       const audioData = await readFile(inputPath);
+
+      // G7：长音频（>=256KB）优先 VAD 切段，逐段识别后拼接；失败回落整段识别
+      if (input.segment !== false && audioData.length >= 256 * 1024) {
+        try {
+          const pieces = await segmentAudioFile(inputPath);
+          if (pieces.length > 1) {
+            const segments: Array<{
+              start: number;
+              end: number;
+              text: string;
+            }> = [];
+            let provider: string | undefined;
+            let detectedLanguage = language;
+            let totalSeconds = 0;
+            for (const piece of pieces) {
+              const res = await voiceService.recognizeSpeech(
+                pcm16ToWav(piece.pcm),
+                { language }
+              );
+              totalSeconds = Math.max(totalSeconds, piece.end);
+              if (!res) continue;
+              const pid = providerIdOf(res.provider);
+              if (pid && !provider) provider = pid;
+              if (res.language) detectedLanguage = res.language;
+              segments.push({
+                start: piece.start,
+                end: piece.end,
+                text: res.text.trim(),
+              });
+            }
+            const text = segments
+              .map((s) => s.text)
+              .filter(Boolean)
+              .join('\n');
+            if (provider && text) {
+              return {
+                status: ToolExecutionStatus.SUCCESS,
+                data: {
+                  text,
+                  language: detectedLanguage,
+                  confidence: 0,
+                  duration: totalSeconds,
+                  durationMs: Math.round(totalSeconds * 1000),
+                  provider,
+                  segments,
+                },
+                error: undefined,
+                executionTime: 0,
+                output: `识别结果: ${text}`,
+                errorOutput: '',
+                metadata: {
+                  provider,
+                  durationMs: Math.round(totalSeconds * 1000),
+                  inputPath,
+                  segments: segments.length,
+                },
+                executionId: `voice-input-transcribe-${Date.now()}`,
+                toolName: this.name,
+                timestamp: Date.now(),
+              };
+            }
+          }
+        } catch (error) {
+          logger.warn('长音频切段失败，回落整段识别', {
+            error: error instanceof Error ? error.message : String(error),
+            inputPath,
+          });
+        }
+      }
+
       const result = await voiceService.recognizeSpeech(audioData, {
         language,
       });

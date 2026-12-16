@@ -130,8 +130,11 @@ export async function handleSTTTranscribe(
         await import('@openliri/service/services/voice/services/localSTTProvider');
       STTRegistry.register(new LocalSTTProvider());
 
+      // G11 隐私门：默认本地；云端需显式 LIRI_ALLOW_CLOUD_STT=true
+      const { isCloudSttExplicitlyEnabled } =
+        await import('@openliri/service/services/voice/services/sttBootstrap');
       const openAIApiKey = configManager.env('OPENAI_API_KEY');
-      if (openAIApiKey) {
+      if (openAIApiKey && isCloudSttExplicitlyEnabled()) {
         const { CloudSTTProvider } =
           await import('@openliri/service/services/voice/services/cloudSTTProvider');
         STTRegistry.register(new CloudSTTProvider({ apiKey: openAIApiKey }));
@@ -541,16 +544,21 @@ export async function handleListVoiceProviders(
         // sherpa-onnx 未安装时静默跳过
       }
 
-      // 注册流式 STT 提供者
-      const { StreamSTTProvider } =
-        await import('@openliri/service/services/voice/services/streamSTTProvider');
-      STTRegistry.register(new StreamSTTProvider({}));
+      // G11 隐私门：流式/云端 provider 均需显式开启，避免录音静默外发
+      const { isCloudSttExplicitlyEnabled } =
+        await import('@openliri/service/services/voice/services/sttBootstrap');
+      if (isCloudSttExplicitlyEnabled()) {
+        // 注册流式 STT 提供者
+        const { StreamSTTProvider } =
+          await import('@openliri/service/services/voice/services/streamSTTProvider');
+        STTRegistry.register(new StreamSTTProvider({}));
 
-      const openAIApiKey = configManager.env('OPENAI_API_KEY');
-      if (openAIApiKey) {
-        const { CloudSTTProvider } =
-          await import('@openliri/service/services/voice/services/cloudSTTProvider');
-        STTRegistry.register(new CloudSTTProvider({ apiKey: openAIApiKey }));
+        const openAIApiKey = configManager.env('OPENAI_API_KEY');
+        if (openAIApiKey) {
+          const { CloudSTTProvider } =
+            await import('@openliri/service/services/voice/services/cloudSTTProvider');
+          STTRegistry.register(new CloudSTTProvider({ apiKey: openAIApiKey }));
+        }
       }
     }
 

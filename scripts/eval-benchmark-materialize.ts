@@ -29,7 +29,7 @@
  *   或**以 ID 为键的对象映射**（`{ "user_task_0": {...} }` ⇒ 自动补 `id` 字段）。
  *
  * 注意：本脚本只做「规范化 + 校验 + 固定哈希」，**不下载数据集、不转换官方格式**。
- * 各适配器要求的字段见 `docs/eval-benchmarks.md`。
+ * 各适配器要求的字段见 `.trae/docs/eval-benchmarks.md`。
  */
 
 import { createHash } from 'node:crypto';

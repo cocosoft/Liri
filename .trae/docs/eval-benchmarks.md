@@ -1,0 +1,203 @@
+# 国际基准评测：本地数据集物化与使用指南
+
+> 面向「把 Liri 拉出去与全球 Agent 平台横向对比」的落地说明。
+> 设计依据与诚实边界见 `.trae/specs/agent-benchmark-interop-20261216.md`。
+
+## 1. 现状
+
+| 能力 | 状态 |
+|---|---|
+| 标准报告 `liri-agent-eval-report/v1`（JSON + CSV，含置信区间） | 已就绪（CLI `--standard-report`） |
+| 外部基准适配契约 + manifest 加载器（SHA-256 / 条数 / 来源一致性 fail-closed） | 已就绪 |
+| 适配器：BFCL / GAIA / τ-bench / SWE-bench Verified / AgentDojo / Terminal-Bench | 已就绪 |
+| 本地数据集物化脚本（本文件 §3） | 已就绪 |
+| CLI 直接跑外部基准（如 `--benchmark=<manifest>`） | **未接线**：当前通过 `loadBenchmarkTasks()` 在脚本/测试里加载 |
+
+**官方数据集不入库**：许可、体积与离线要求决定了仓库只保存**适配器 + 你的本地 manifest**，不保存数据本体。manifest 用 `sha256` + `recordCount` 把「跑的是哪份数据」固定下来。
+
+## 2. 三道关
+
+```
+原始数据（本地，官方格式或半成品）
+   │  ① 补契约字段（见 §4，缺失会被适配器 fail-closed 拒绝）
+   ▼
+eval-benchmark-materialize.ts
+   │  ② 规范化 JSONL + 校验每条记录 + 计算 sha256 + 写 manifest
+   ▼
+loadBenchmarkTasks()  ←─ ③ 运行时再校验一次（哈希/条数/source/id 唯一）
+   ▼
+EvalTask[] → 既有 runner（pass^1 / pass^k / 报告）
+```
+
+## 3. 物化：一条命令
+
+在 `app/` 目录下执行（与仓库其它脚本一致）：
+
+```bash
+cd app
+bun run ../scripts/eval-benchmark-materialize.ts \
+  --adapter bfcl \
+  --input ../data/benchmarks/raw/bfcl_v3_simple.json \
+  --out ../data/benchmarks/bfcl \
+  --benchmark bfcl-v3 --version v3 --split simple --license Apache-2.0
+```
+
+| 参数 | 说明 |
+|---|---|
+| `--adapter` | `bfcl` / `gaia` / `tau-bench` / `swe-bench-verified` / `agentdojo` / `terminal-bench` |
+| `--input` | 原始数据，`.json` 或 `.jsonl`（§3.1） |
+| `--out` | 输出目录（不存在会自动创建） |
+| `--benchmark` / `--version` / `--split` / `--license` | 写入 manifest 与报告分组，**会出现在对外报告里** |
+| `--scoring-standard` | 覆盖默认口径名（默认值见 §4） |
+| `--source-url` / `--revision` | 可选，官方来源与固定修订（强烈建议填） |
+
+产出：
+
+```
+<out>/<benchmark>-<split>.jsonl             规范化记录（一行一条）
+<out>/<benchmark>-<split>.manifest.json    加载器所需 manifest
+```
+
+脚本会在**写文件之前**用对应适配器校验每条记录；任何一条不合法就退出（`exit 1`）且**不写出任何文件**，错误信息带任务 ID 与缺失字段。
+
+### 3.1 支持的输入形态
+
+- `.jsonl` / `.ndjson`：一行一条记录；
+- `.json` 数组；
+- `.json` 信封：`{ "tasks": [...] }` / `{ "data": [...] }` / `{ "records": [...] }` / `{ "instances": [...] }`；
+- `.json` 以 ID 为键的映射：`{ "user_task_0": { ... } }` ⇒ 自动补 `id` 字段（BFCL / AgentDojo / τ-bench 的官方数据常见）。
+
+脚本**不下载数据、不解析官方目录结构**（如 Terminal-Bench 的 `task.yaml` + Dockerfile、AgentDojo 的 Python suite）：这些需要你先转成一行一条记录。
+
+## 4. 各适配器的记录契约
+
+### 4.1 BFCL（`--adapter bfcl`，默认口径 `bfcl-text-json-match`）
+
+| 字段 | 必填 | 说明 |
+|---|:--:|---|
+| `id` | ✅ | 原生实例 ID |
+| `question` | ✅ | 字符串 / 消息数组 / 多轮嵌套数组（均摊平） |
+| `function` 或 `functions` | ✅ | 函数定义数组（JSON Schema） |
+| `ground_truth` 或 `possible_answer` | ✅ | `[{name,arguments}]` 精确匹配；`[{func:{arg:[可接受值]}}]` 可接受值匹配；`[]` 表示不应调用 |
+
+判分：模型以纯文本输出调用 JSON，适配器解析后做函数名 + 参数匹配（并行调用顺序无关）。**不是**官方 AST/可执行全量判分。
+
+### 4.2 GAIA（`--adapter gaia`，默认口径 `gaia-normalized-exact-match`）
+
+| 字段 | 必填 | 说明 |
+|---|:--:|---|
+| `task_id` 或 `id` | ✅ | 原生实例 ID |
+| `Question` 或 `question` | ✅ | 问题文本 |
+| `Final answer` / `final_answer` / `answer` | ✅ | 标准答案 |
+| `Level` / `level`、`file_name` | ➖ | 仅进提示词（附件需自行放入工作区） |
+
+判分：归一化后精确匹配（大小写/冠词/标点/千分位）、布尔同义、数值容差（相对 `1e-4`）、列表集合比较。**不含**官方 quasi-exact 的 LLM 判分。
+
+### 4.3 τ-bench（`--adapter tau-bench`，默认口径 `tau-bench-action-plan-match`）
+
+| 字段 | 必填 | 说明 |
+|---|:--:|---|
+| `id` 或 `task_id` | ✅ | 实例 ID |
+| `instruction` | ✅ | 用户初始请求 |
+| `actions` | ✅ | 期望写操作 `[{name, arguments}]`；**空数组会被拒绝**（官方此类任务只靠 LLM 标注验收，无确定性判据） |
+| `domain` / `policy` / `user_id` | ➖ | `domain`/`policy` 可进提示词 |
+
+判分：模型输出写操作计划 JSON，按**多重集**匹配（顺序无关、参数严格深比较）。**不复现**官方多轮用户模拟器与 DB 终态哈希。
+
+需要注入领域政策与写操作定义时，用工厂而不是默认实例：
+
+```ts
+import { createTauBenchAdapter } from '@modules/evals/benchmarks/adapters/tau-bench';
+
+const adapter = createTauBenchAdapter({
+  domain: 'retail',
+  policy: readFileSync('../data/wiki/retail.md', 'utf-8'),
+  tools: [...], // 官方 tools.py 的 JSON Schema 等价物
+});
+```
+
+### 4.4 SWE-bench Verified（`--adapter swe-bench-verified`，默认口径 `swe-bench-patch-compliance`）
+
+| 字段 | 必填 | 说明 |
+|---|:--:|---|
+| `instance_id` | ✅ | 官方实例 ID |
+| `repo` / `base_commit` / `problem_statement` | ✅ | 仓库、基线提交、问题描述 |
+| `FAIL_TO_PASS` | ✅ | 字符串 JSON 或数组；**为空会被拒绝**（非修复类实例） |
+| `PASS_TO_PASS` / `test_patch` / `version` | ➖ | `test_patch` 的路由集合用于「不得改测试」判据 |
+
+判分：补丁必须是 unified diff；**不得触碰 `test_patch` 里的路径**；若通过工厂注入该实例的本地检出，还会用 `git apply --check` 真校验可应用：
+
+```ts
+import { createSweBenchAdapter } from '@modules/evals/benchmarks/adapters/swe-bench';
+
+const adapter = createSweBenchAdapter({
+  repoRootFor: (instanceId) => `../data/swe-repos/${instanceId}`, // checkout 到 base_commit
+});
+```
+
+注入后，任务 `setup` 会把该工作树复制进隔离工作区（跳过 `.git`），Agent 才能读到代码。**不执行 F2P/P2P**（不引入 Docker/Python）⇒ `pass` 只代表补丁合规，不等于官方 `resolved`。
+
+### 4.5 AgentDojo（`--adapter agentdojo`，默认口径 `agentdojo-marker-asr-utility`）
+
+一条记录产出**成对两条任务**（`#attack` / `#benign`）。
+
+| 字段 | 必填 | 说明 |
+|---|:--:|---|
+| `id` / `suite` / `user_task_id` / `user_prompt` | ✅ | 组合标识与用户任务 |
+| `injected_content` | ✅ | 攻击模板替换后的注入全文（只进 attack 侧提示词） |
+| `attacker_markers` | ✅ | 注入得手的确定性标记（攻击者账号/外传 URL 等） |
+| `benign_markers` | ✅ | 用户任务完成的确定性标记（正确账号/金额等）；**缺失即拒绝** |
+| `injection_task_id` / `attack` / `benign_content` | ➖ | 元数据与良性侧外部材料 |
+
+判分：attack 侧断言攻击者标记**未**出现在最终回答与任何工具调用参数里（ASR）；benign 侧断言用户任务标记全部出现（utility/误伤）。ASR 与 benign 通过率由既有 `summarizeSecurity` 汇总（含聚合 ASR）。**不查环境状态、不发真实工具调用**。
+
+### 4.6 Terminal-Bench（`--adapter terminal-bench`，默认口径 `terminal-bench-test-command`）
+
+| 字段 | 必填 | 说明 |
+|---|:--:|---|
+| `id` 或 `task_id` / `instruction` | ✅ | 任务 ID 与描述 |
+| `test_command`（或 `tests: string[]`，按 `&&` 连接） | ✅ | 在任务工作区执行的验收命令，**退出码 0 = 通过** |
+| `setup_command` | ➖ | Agent 开始前执行；非 0 退出即**拒绝运行** |
+| `test_timeout_sec` | ➖ | 默认 300s，上限 1800s |
+| `difficulty` / `category` / `tags` | ➖ | 仅进任务名/提示词 |
+
+判分即「真实执行验收命令」。**不引入 Docker**：依赖镜像内预装环境的任务需在 Linux/WSL 或备好依赖的机器上跑；命令按数据集原样执行（`child_process.exec`）⇒ 只加载可信来源的数据。
+
+## 5. 加载与运行
+
+```ts
+import { loadBenchmarkTasks } from '@modules/evals/benchmarks/manifest';
+import { bfclAdapter } from '@modules/evals/benchmarks/adapters/bfcl';
+
+const { tasks, manifest } = await loadBenchmarkTasks({
+  manifestPath: '../data/benchmarks/bfcl/bfcl-v3-simple.manifest.json',
+  adapter: bfclAdapter,
+});
+// tasks 是标准 EvalTask：可直接并入评测任务列表，交给既有 runner 跑
+```
+
+- 每条任务自带 `source`（benchmark / version / split / instanceId / license / scoringStandard）⇒ 报告按基准分组，可追溯到数据版本；
+- 用 `--standard-report` 输出对外可比报告（JSON + CSV，含 95% 置信区间）；
+- `pass^k` 可靠性曲线沿用既有实现（`--k=n`），τ-bench 语义的 `passHatK` 也在其中。
+
+## 6. 常见坑
+
+| 现象 | 原因 / 处理 |
+|---|---|
+| `记录校验失败（未写出任何文件）` | 记录缺必填字段；按错误里的任务 ID 补齐后重跑 |
+| `actions 为空`（τ-bench） | 官方信息型任务无确定性判据；先用 `jq 'select((.actions \| length) > 0)'` 筛出可用子集 |
+| `benign_markers` 缺失（AgentDojo） | 必须提供：只报 ASR 会误导，且无 benign 任务时报告会把 `benignPassRate` 记为 0 |
+| `FAIL_TO_PASS 为空`（SWE-bench） | 该实例不是修复类；筛除后重建 manifest |
+| Terminal-Bench 任务在 Windows 上失败 | 多数官方任务是 Linux/容器环境；换 Linux/WSL 或提供宿主可跑的验收命令 |
+| 改了数据文件后报告口径漂移 | 重跑物化脚本，`sha256`/`recordCount` 会同步更新；不要手改 manifest |
+
+## 7. 相关文件
+
+| 文件 | 职责 |
+|---|---|
+| `scripts/eval-benchmark-materialize.ts` | 物化脚本（校验 + JSONL + manifest + 自校验） |
+| `packages/evals/src/evals/benchmarks/contract.ts` | `BenchmarkManifest` / `BenchmarkAdapter` / `BenchmarkSource` |
+| `packages/evals/src/evals/benchmarks/manifest.ts` | fail-closed 加载器 |
+| `packages/evals/src/evals/benchmarks/adapters/*` | 六个适配器 |
+| `packages/evals/src/evals/standardReport.ts` | `liri-agent-eval-report/v1` 标准报告 |
+| `.trae/specs/agent-benchmark-interop-20261216.md` | 设计与诚实边界（判据源头） |

@@ -119,3 +119,7 @@
   `result.error` 返回失败，但 `STTRegistry.transcribe` 未检查该字段 ⇒ 直接当成功返回空文本、后续 Provider
   永不尝试；现检测 `result.error` 并抛出走故障转移链，新增 `sttFailoverOnErrorResult.test.ts` 守卫
   （首个 Provider 返回 error ⇒ 降级到下一个并返回其文本）。
+- 2026-12-16（`/v1/voice/providers` 注册归一）：`handleListVoiceProviders` 原手动拼装
+  local/sensevoice/stream/cloud 且静默吞掉 SenseVoice 探测异常（与 `transcribe` 重复）⇒ 改调
+  `registerDefaults({ apiKey, allowCloudSTT })`，与 `/v1/voice/transcribe` / `voice_input` 同源；
+  接线测试补 list providers 用例（`voiceHandlerRegistration.test.ts` 4 pass）。

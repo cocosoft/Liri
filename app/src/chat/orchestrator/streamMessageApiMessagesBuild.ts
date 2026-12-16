@@ -33,6 +33,7 @@
  *  3. 失败（超时/构建失败）仍以 `throw` 上抛，由外层 `finally` 统一收口；
  *  4. 日志 module 复用 `chat:streamFlow` ⇒ 与拆分前逐字一致。
  */
+import { STATUS_TYPE } from '@shared/types';
 import { getLogger } from '@openliri/infra/monitoring';
 import type { Message } from '@modules/session/types/message.js';
 import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
@@ -108,7 +109,7 @@ export async function* buildStreamApiMessages(
     if (Date.now() > buildDeadline) {
       yield {
         type: 'status',
-        statusType: 'compaction',
+        statusType: STATUS_TYPE.COMPACTION,
         phase: 'error',
         content: '上下文构建超时，已中止本次回复',
         sessionId,
@@ -129,7 +130,7 @@ export async function* buildStreamApiMessages(
       buildHeartbeatCount++;
       yield {
         type: 'status',
-        statusType: 'compaction',
+        statusType: STATUS_TYPE.COMPACTION,
         phase: 'compacting',
         content: '正在读取上下文...',
         sessionId,
@@ -142,7 +143,7 @@ export async function* buildStreamApiMessages(
     }
     yield {
       type: 'status',
-      statusType: 'compaction',
+      statusType: STATUS_TYPE.COMPACTION,
       phase: 'error',
       content: `上下文构建失败：${settled.error}`,
       sessionId,

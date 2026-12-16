@@ -54,6 +54,14 @@ export const STATUS_TYPE = {
   TASK_ALL_DONE: "task_all_done",
   /** 会话恢复提示 */
   RESUME: "resume",
+  /** 收敛终态提示（2026-12-11 起独立于 truncated） */
+  CONVERGED: "converged",
+  /** 目标叙述停滞提示 */
+  GOAL_NARRATION_STALL: "goal_narration_stall",
+  /** 工作区重建提示 */
+  WORKSPACE_RECREATED: "workspace_recreated",
+  /** 工作区不可用提示 */
+  WORKSPACE_INVALID: "workspace_invalid",
   /** 错误提示（前端自制） */
   ERROR: "error",
   /**

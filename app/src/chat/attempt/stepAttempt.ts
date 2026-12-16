@@ -49,6 +49,7 @@
  * 日志 module 名仍为 `chat:streamFlow`（与拆分前一致）。
  */
 
+import { STATUS_TYPE } from '@shared/types';
 import { getLogger, getSessionTracing } from '@openliri/infra/monitoring';
 import {
   handleError,
@@ -490,7 +491,7 @@ export async function* runStepAttempt(
         onHeartbeat: ({ remainingMs }) =>
           ({
             type: 'status',
-            statusType: 'compaction',
+            statusType: STATUS_TYPE.COMPACTION,
             phase: 'compacting',
             content: `等待模型响应（首块）... [剩余超时: ${Math.round(
               remainingMs / 1000

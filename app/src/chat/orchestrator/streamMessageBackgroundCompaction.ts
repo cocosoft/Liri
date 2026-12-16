@@ -21,6 +21,7 @@
  * 使"达阈值 ⇒ 出块 + 文案百分比"成为**确定性**断言（不依赖估算器实现细节）。
  */
 
+import { STATUS_TYPE } from '@shared/types';
 import { estimateMessagesTokens } from '@modules/ai';
 import type { ChatMessage } from '@modules/ai';
 import { getModelThresholds } from '@modules/tokenBudget';
@@ -56,7 +57,7 @@ export function buildBackgroundCompactionNotice(
   if (ratio < thresholds.warn) return null;
   return {
     type: 'status',
-    statusType: 'compaction',
+    statusType: STATUS_TYPE.COMPACTION,
     phase: 'compacting',
     content: `上下文较长（${Math.round(ratio * 100)}%），正在后台压缩历史...`,
     sessionId: deps.sessionId,

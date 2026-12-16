@@ -27,6 +27,7 @@
  * 直接读写）仍归宿主所有 —— 本模块不持有，经 getter/setter 注入。
  */
 
+import { STATUS_TYPE } from '@shared/types';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   getYieldRegistry,
@@ -668,7 +669,7 @@ export class ChatRecovery {
         content:
           `⏸ 目标自动续跑已暂停：最近连续 ${run} 轮只有文字自述、没有实际工具调用` +
           `（阈值 ${NARRATION_STALL_LENGTH}）。请确认下一步后手动继续，或直接结束该目标。`,
-        statusType: 'goal_narration_stall',
+        statusType: STATUS_TYPE.GOAL_NARRATION_STALL,
       },
     };
     try {

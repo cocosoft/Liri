@@ -15,7 +15,7 @@
 | **v2** | **更正为「8 处缺标记，其中 5 处属瞬态类」**；并把"完备性验收"从"所有 status chunk 均带标记"收窄为"**瞬态类判据 100% 来自结构化标记**" | 穷尽复扫 `type: 'status'` 全量发射点后逐点核对（见 §1.3）；**v1 的两处错误已纠正**：① `chat-handlers.ts:428-429` 实际**已带** `__pyapp_status_type: 'ai_thinking'`（v1 误列为缺标记）；② v1 遗漏 `reactEventsToChunks.ts:73/107` 与 `streamMessageFlow.ts:1825` |
 | **v3（实施中更正）** | **§1.6「别名已具备」的结论有误**：`@shared/*` 仅在 **tsconfig** 中映射（服务类型检查）；`client/vite.config.ts` 的 `resolve.alias` **原本只有 `@`**，**无 `@shared`**。既有先例（`voiceService.ts:5`）是 `import type` ⇒ **被擦除、不需运行时解析**；本项引入**值导入**（`isTransientStatusType`）后，dev / build / vitest **三处均解析失败**（实测：18 个测试文件加载失败、用例数 476→313）。**已补** `"@shared": path.resolve(__dirname, "../shared")` | 实施时实测（CS06：以运行时证据覆盖静态推断） |
 
-> **实施状态**：步骤 1-4 + 步骤 6 单测已落地（见 §9）；步骤 3 的**其余生产者字面量替换**与**真机复验**待完成（如实记录，未粉饰）。
+> **实施状态**：步骤 1-6 已落地（见 §9）；仅剩**真机 §6.3 的 ③⑤ 复验**未完成（需实时流式触发压缩/截断，如实记录，未粉饰）。
 
 ---
 
@@ -271,7 +271,7 @@ export const TRANSIENT_STATUS_TYPES: ReadonlySet<string> = new Set([
 |:--:|---|:---:|
 | 1 | 新增 `shared/types/status-types.ts` + 转出 | ✅ 已完成（另**补** `client/vite.config.ts` 的 `@shared` 运行时别名 —— 见 §0 v3） |
 | 2 | §1.3 的 1-5 号补 `statusType` | ✅ 已完成（`CoreAPIImpl` 5 处：4×`AI_THINKING` + 2×图像工具 `TOOL_RUNNING`） |
-| 3 | 生产者改用常量（禁字面量） | 🟡 **部分**：`CoreAPIImpl` 已全部改常量并引入契约；**其余待替换**：`reactEventsToChunks`（3 处）、`streamMessageFlow`（compaction×9 / retry×2）、`ChatManager`（2 处）、`chat-handlers`（1 处） |
+| 3 | 生产者改用常量（禁字面量） | ✅ 已完成（2026-12-16）：`app/src`/`packages`/`shared` 生产代码 `statusType` 裸字面量 **0 命中**（排除 tests）；本轮补齐 11 文件 24 处（`stepAttempt`/`compactionNotice`/`reactEventsToChunks`/`streamMessageRetryDecision`/`streamMessageFlow`/`streamMessageBackgroundCompaction`/`streamMessageApiMessagesBuild`/`preSendContextProtection`/`ToolExecutionService`/`streamResume`/`recovery`），并在 `shared/types/status-types.ts` 补入 4 个后续出现的既有值（`CONVERGED`/`GOAL_NARRATION_STALL`/`WORKSPACE_RECREATED`/`WORKSPACE_INVALID`，均为可见值，不入瞬态集合）；`app` 全量 `bun run ci` 通过 |
 | 4 | 删双端字符串回退，判据收敛为 shared 集合 | ✅ 已完成（client `chat-toolcall.slice.ts`、app `EventMessageDeriver.ts` 均改为 `isTransientStatusType`，同一集合） |
 | 5 | 消费点对齐与注释澄清 | ✅ 已完成（两端函数注释已重写并指向本 spec；`content` 形参保留、判据不再使用） |
 | 6 | 单测 5 组 + 双端门禁 + 真机 | 🟡 **单测+门禁 ✅ / 真机 ◑ 部分（2026-10-04）**：client 新增 `status-type-contract.test.ts` **10 例**；client **51 文件 486 用例全通过**；app `typecheck` 0 且 `tests/session tests/chat` **591 pass / 0 fail**。**真机（§6.3）**：① `🔧 Running tool` **0 命中** ✅；② `✅/❌ Tool …` **0 命中** ✅（`✅ 已执行 N 个工具调用` 属工具组汇总，非禁用形态）；④ `工具执行中 20%` **出现** ✅（BUG-10 行为保持）；⑥ 仅 **SSE 重连** 1 error + 2 warn（非 status 契约告警）。**③「正在压缩历史」/ ⑤ `truncated` 未观测**（需**实时流式**触发压缩/截断，静态态不可复现）⇒ 记「未验」。⚠️ 附带观察：2 处 `工具执行中 20%` 出现在**已完成**的工具组行上、会话已空闲 ⇒ 疑"完成后标签残留"，**未做代码级判定**。详见台账 R-6e |

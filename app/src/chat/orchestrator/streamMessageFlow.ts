@@ -27,6 +27,7 @@
  * 编排顺序由 runStreamMessage 控制，各阶段为纯函数。
  */
 
+import { STATUS_TYPE } from '@shared/types';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   resolveMaxContextTokens,
@@ -99,9 +100,8 @@ export {
 
 const logger = getLogger('chat:streamFlow');
 
-// （`isStreamedContentSuperset` / `resolveCompactionFailureAttribution` /
-//  `buildCompactionDoneData` / `_DEGRADE_CONVERGE_HINT` / `sleep` /
-//  `extractSummaryKeywords` 已外迁 `./streamMessageHelpers`，spec §43）
+// （`isStreamedContentSuperset` / `resolveCompactionFailureAttribution` / `buildCompactionDoneData` /
+//  `_DEGRADE_CONVERGE_HINT` / `sleep` / `extractSummaryKeywords` 已外迁 `./streamMessageHelpers`，spec §43）
 
 // 归一化（CS01）：压缩区间合并统一复用 EventMessageDeriver.mergeCompactionRanges
 // （写路径持久化 metadata 与读路径派生共用，避免两处重复维护）。
@@ -176,7 +176,7 @@ export async function* runStreamMessage(
     // 1) 发射"读取上下文"状态块（前端可见，类似工具调用），大历史准备期间用户能感知处理进度
     yield {
       type: 'status',
-      statusType: 'compaction',
+      statusType: STATUS_TYPE.COMPACTION,
       phase: 'compacting',
       content: '正在读取上下文...',
       sessionId: session.id,
@@ -210,7 +210,7 @@ export async function* runStreamMessage(
       // 2026-11-18（G2-P2）：只报比例（唯一可跨口径比较）；绝对 K 值是校准总量、非输入 tokens，故移除。详见 token-accounting-unification.md
       yield {
         type: 'status',
-        statusType: 'compaction',
+        statusType: STATUS_TYPE.COMPACTION,
         phase: 'compacting',
         content: `上下文水位 ${Math.round(preCompactEval.ratio * 100)}%（估算），正在压缩历史...`,
         sessionId: session.id,
@@ -301,7 +301,7 @@ export async function* runStreamMessage(
               : 0;
           yield {
             type: 'status',
-            statusType: 'compaction',
+            statusType: STATUS_TYPE.COMPACTION,
             phase: 'done',
             content: `上下文已压缩: ${commit.beforeTokens.toLocaleString()} → ${commit.afterTokens.toLocaleString()} tokens（节省 ${savedPercent}%）`,
             sessionId: session.id,

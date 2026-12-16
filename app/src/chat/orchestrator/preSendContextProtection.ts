@@ -30,6 +30,7 @@
  *  4. applyErrorCalibration — 400 context 超限错误 → 自动回写 DB 校准
  */
 
+import { STATUS_TYPE } from '@shared/types';
 import { getLogger } from '@openliri/infra/monitoring';
 import { configManager } from '@openliri/infra/config';
 import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
@@ -232,7 +233,7 @@ async function recordContextTruncation(params: {
   });
   return {
     type: 'status',
-    statusType: 'truncated',
+    statusType: STATUS_TYPE.TRUNCATED,
     content: message,
     sessionId: params.sessionId,
   } as ChatStreamChunk;
@@ -256,7 +257,7 @@ function* yieldCompactionDoneStatus(params: {
   }
   yield {
     type: 'status',
-    statusType: 'compaction',
+    statusType: STATUS_TYPE.COMPACTION,
     phase: 'done',
     content: `上下文已压缩: ${params.beforeTokens.toLocaleString()} → ${params.afterTokens.toLocaleString()} tokens（节省 ${params.savedPercent}%）`,
     sessionId: params.sessionId,

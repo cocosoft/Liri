@@ -50,6 +50,42 @@ export function isAsExpected(task: EvalTask, assertion: AssertResult): boolean {
 }
 
 /**
+ * X1（2026-12-17）：单次断言的**得分**（0..1）—— 全仓唯一取值口径。
+ *
+ * 显式 `score` 优先（非有限数 / 越界 ⇒ 夹到 `[0,1]`）；未给 ⇒ 由 `pass` 推导（1/0），
+ * 因此旧题集与旧报告的数值逐字不变。`pass` 与 `score === 1` 的对应关系由适配器保证
+ * （契约见 `types.ts#AssertResult.score`）。
+ */
+export function assertScore(assertion: AssertResult): number {
+  const explicit = assertion.score;
+  if (typeof explicit === 'number' && Number.isFinite(explicit)) {
+    return Math.min(1, Math.max(0, explicit));
+  }
+  return assertion.pass ? 1 : 0;
+}
+
+/**
+ * X1：任务级部分分均值 —— **仅当全部已作答 attempt 都显式给分**时给出。
+ *
+ * 混合口径（部分显式 / 部分由 `pass` 推导）会以两套尺子混算 ⇒ 如实留白（`undefined`）。
+ */
+function meanExplicitScore(
+  answered: readonly EvalAttempt[]
+): number | undefined {
+  if (answered.length === 0) return undefined;
+  const allExplicit = answered.every(
+    (a) =>
+      typeof a.assertion.score === 'number' &&
+      Number.isFinite(a.assertion.score)
+  );
+  if (!allExplicit) return undefined;
+  return (
+    answered.reduce((sum, a) => sum + assertScore(a.assertion), 0) /
+    answered.length
+  );
+}
+
+/**
  * G-08（2026-10-19）：**环境噪声**判定（超时 / 限流 / 网络中断等执行异常）。
  *
  * 判据**只用结构化字段** `failureKind === 'infra'`（CS02：禁止对 `assertion.reason`
@@ -76,12 +112,15 @@ export function summarizeTask(
   const asExpectedCount = answered.filter((a) => a.asExpected).length;
   const noiseAttempts = attempts.length - answered.length;
   const f2pP2P = summarizeF2pP2P(task, attempts);
+  const scoreMean = meanExplicitScore(answered);
   return {
     task,
     attempts,
     assertPassCount,
     pass1: answered.length === 0 ? 0 : asExpectedCount / answered.length,
     passK: answered.length > 0 && asExpectedCount === answered.length,
+    // X1：部分分均值（仅当全部已作答 attempt 显式给分；未给分 ⇒ 缺省，旧报告不变）
+    ...(scoreMean === undefined ? {} : { scoreMean }),
     // G-08：噪声只列示、不参与计算（无噪声 ⇒ 缺省，旧报告逐字不变）
     ...(noiseAttempts > 0 ? { environmentNoiseAttempts: noiseAttempts } : {}),
     // 未声明 F2P/P2P 的任务**不带该字段** ⇒ 旧题输出逐字不变
@@ -266,6 +305,13 @@ export function summarizeRun(args: {
   const noiseTasks = tasks.filter(
     (t) => t.attempts.length > (answeredByTask.get(t)?.length ?? 0)
   ).length;
+  // X1：部分分均值只对**给出 scoreMean 的任务**取平均（其余任务不进分母）
+  const scoredTasks = answeredTasks.filter((t) => t.scoreMean !== undefined);
+  const scoreMean =
+    scoredTasks.length === 0
+      ? undefined
+      : scoredTasks.reduce((sum, t) => sum + (t.scoreMean as number), 0) /
+        scoredTasks.length;
   return {
     startedAt: args.startedAt,
     finishedAt: args.finishedAt,
@@ -282,6 +328,8 @@ export function summarizeRun(args: {
         ? 0
         : answeredTasks.reduce((sum, t) => sum + t.pass1, 0) /
           answeredTasks.length,
+    // X1：部分分均值（无任务给分 ⇒ 缺省，旧输出逐字不变）
+    ...(scoreMean === undefined ? {} : { scoreMean }),
     // G-08：环境噪声单独列示（无噪声 ⇒ 缺省，旧输出逐字不变）
     ...(noiseAttempts > 0
       ? { environmentNoise: { attempts: noiseAttempts, tasks: noiseTasks } }

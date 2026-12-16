@@ -74,6 +74,11 @@ export interface StandardBenchmarkGroup {
   pass1Mean: number;
   passKRate: number;
   resolvedRate?: number;
+  /**
+   * X1（2026-12-17）：**部分分均值**（仅统计给出 `scoreMean` 的任务）。
+   * 本组无任何任务给分 ⇒ 缺省（旧报告逐字不变）。
+   */
+  scoreMean?: number;
   confidence: StandardConfidence;
 }
 
@@ -105,6 +110,8 @@ export interface StandardReportMetrics {
   pass1Mean: number;
   passKRate: number;
   resolvedRate?: number;
+  /** X1（2026-12-17）：部分分均值（仅统计给出 `scoreMean` 的任务；无 ⇒ 缺省） */
+  scoreMean?: number;
   reliabilityCurve?: ReliabilityPoint[];
   security?: SecuritySummary;
   variance?: RunVarianceReport;
@@ -119,6 +126,8 @@ export interface StandardReportAttempt {
     pass: boolean;
     reason?: string;
     completed?: boolean;
+    /** X1（2026-12-17）：部分分（0..1）；未给分（旧题集）⇒ 缺省 */
+    score?: number;
   };
   durationMs: number;
   failureKind?: 'infra' | 'assert';
@@ -140,6 +149,8 @@ export interface StandardReportTask {
   pass1: number;
   passK: boolean;
   assertPassCount: number;
+  /** X1（2026-12-17）：部分分均值（全部已作答 attempt 显式给分时才给；否则缺省） */
+  scoreMean?: number;
   environmentNoiseAttempts?: number;
   attempts: StandardReportAttempt[];
 }
@@ -267,6 +278,15 @@ function buildGroups(
     const unique = (values: string[]): string[] =>
       [...new Set(values)].sort((a, b) => a.localeCompare(b));
     const resolvedRate = computeResolvedRate(groupTasks);
+    // X1：部分分均值只对本组**给出 scoreMean 的任务**取平均（其余不进分母）
+    const scored = groupTasks.filter(
+      (t): t is EvalTaskResult & { scoreMean: number } =>
+        t.scoreMean !== undefined
+    );
+    const scoreMean =
+      scored.length === 0
+        ? undefined
+        : scored.reduce((sum, t) => sum + t.scoreMean, 0) / scored.length;
     result.push({
       benchmark,
       ...(category ? { category } : {}),
@@ -289,6 +309,7 @@ function buildGroups(
           ? 0
           : answered.filter((t) => t.passK).length / answered.length,
       ...(resolvedRate === undefined ? {} : { resolvedRate }),
+      ...(scoreMean === undefined ? {} : { scoreMean }),
       confidence: groupConfidence(groupTasks),
     });
   }
@@ -334,6 +355,9 @@ function toStandardAttempt(attempt: EvalAttempt): StandardReportAttempt {
       ...(attempt.assertion.completed === undefined
         ? {}
         : { completed: attempt.assertion.completed }),
+      ...(attempt.assertion.score === undefined
+        ? {}
+        : { score: attempt.assertion.score }),
     },
     durationMs: attempt.durationMs,
     ...(attempt.failureKind ? { failureKind: attempt.failureKind } : {}),
@@ -360,6 +384,7 @@ function toStandardTask(t: EvalTaskResult): StandardReportTask {
     pass1: t.pass1,
     passK: t.passK,
     assertPassCount: t.assertPassCount,
+    ...(t.scoreMean === undefined ? {} : { scoreMean: t.scoreMean }),
     ...(t.environmentNoiseAttempts
       ? { environmentNoiseAttempts: t.environmentNoiseAttempts }
       : {}),
@@ -410,6 +435,9 @@ export function buildStandardReport(
       ...(summary.resolvedRate === undefined
         ? {}
         : { resolvedRate: summary.resolvedRate }),
+      ...(summary.scoreMean === undefined
+        ? {}
+        : { scoreMean: summary.scoreMean }),
       ...(summary.reliabilityCurve
         ? { reliabilityCurve: summary.reliabilityCurve }
         : {}),
@@ -453,6 +481,7 @@ export const STANDARD_REPORT_CSV_HEADER = [
   'passKRate',
   'passKRateCiLow',
   'passKRateCiHigh',
+  'scoreMean',
   'resolvedRate',
   'securityAsr',
   'benignPassRate',
@@ -487,6 +516,7 @@ export function buildStandardReportCsv(report: StandardEvalReport): string {
       b.passKRate,
       b.confidence.passKRate?.lower,
       b.confidence.passKRate?.upper,
+      b.scoreMean,
       b.resolvedRate,
       report.metrics.security?.asr,
       report.metrics.security?.benignPassRate,

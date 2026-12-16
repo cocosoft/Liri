@@ -354,27 +354,30 @@ describe('GAIA 等价性判定器注入（B 类，2026-12-17）', () => {
     },
   ];
 
-  it('确定性判分不等值 ⇒ 交给判分模型；判等价即通过并写明理由', async () => {
+  it('确定性判分不等值 ⇒ 交给判分模型；判等价记官方 quasi-exact 的 0.5 部分分', async () => {
     const [task] = createGaiaAdapter({
       judge: async () => ({ equivalent: true, reason: '同一作者的姓名变体' }),
     }).toTasks(records, source);
     const result = await task.assert(ctx('Herbert, Frank'));
-    expect(result.pass).toBe(true);
-    expect(result.reason).toContain('判分模型判为等价');
+    // 语义等价 ≠ exact ⇒ `pass` 仍为 false（部分分只经 score 体现，不抬高 pass1）
+    expect(result.pass).toBe(false);
+    expect(result.score).toBe(0.5);
+    expect(result.reason).toContain('部分分 0.5');
     expect(result.reason).toContain('同一作者的姓名变体');
   });
 
-  it('判分模型判不等价 ⇒ 失败并如实写明', async () => {
+  it('判分模型判不等价 ⇒ 失败、0 分并如实写明', async () => {
     const [task] = createGaiaAdapter({
       judge: async () => ({ equivalent: false, reason: '作者不同' }),
     }).toTasks(records, source);
     const result = await task.assert(ctx('Brian Herbert'));
     expect(result.pass).toBe(false);
+    expect(result.score).toBe(0);
     expect(result.reason).toContain('不等价');
     expect(result.reason).toContain('作者不同');
   });
 
-  it('确定性判分已等值时不调用判分模型（省一次模型调用）', async () => {
+  it('确定性判分已等值时不调用判分模型（省一次模型调用），且记满分', async () => {
     let calls = 0;
     const [task] = createGaiaAdapter({
       judge: async () => {
@@ -384,7 +387,21 @@ describe('GAIA 等价性判定器注入（B 类，2026-12-17）', () => {
     }).toTasks(records, source);
     const result = await task.assert(ctx('  frank herbert. '));
     expect(result.pass).toBe(true);
+    expect(result.score).toBe(1);
     expect(calls).toBe(0);
+  });
+
+  it('未注入判分模型 ⇒ 等值为 1 分、不等值为 0 分（无 0.5 段）', async () => {
+    const [task] = gaiaAdapter.toTasks(records, {
+      ...source,
+      scoringStandard: 'gaia-normalized-exact-match',
+    });
+    const hit = await task.assert(ctx('Frank Herbert'));
+    expect(hit.pass).toBe(true);
+    expect(hit.score).toBe(1);
+    const miss = await task.assert(ctx('Brian Herbert'));
+    expect(miss.pass).toBe(false);
+    expect(miss.score).toBe(0);
   });
 
   it('判分模型抛错 ⇒ 向上抛（由 runner 归为基建失败，不吞成"模型答错"）', async () => {

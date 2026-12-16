@@ -34,10 +34,23 @@
 // 判定实现留在 `runVariance.ts`（R00-003：types ↔ 实现互引会成环）
 /** 断言结果（L1/L2 均为确定性判据） */
 export interface AssertResult {
-  /** 是否通过 */
+  /** 是否通过（= **完全正确**，等价于 `score === 1`） */
   pass: boolean;
   /** 失败原因（pass=false 时必填） */
   reason?: string;
+  /**
+   * X1（2026-12-17）：**部分分**（0..1）。
+   *
+   * 语义契约（两条，缺一不可）：
+   * - `pass` 表示**完全正确**，即 `score === 1`；部分分场景（如 GAIA quasi-exact 的 0.5）
+   *   必须 `pass: false` —— 既有 `asExpected` / `pass1` 只看 `pass`，因此部分分**不会**
+   *   把"不完全正确"算成通过；
+   * - 缺省 ⇒ 由 `pass` 推导（`pass ? 1 : 0`），旧题集/旧报告的行为与数值**逐字不变**。
+   *
+   * 取值口径**只在** `scoring.ts#assertScore` 实现（越界/非有限数夹到 `[0,1]`），
+   * 适配器只负责给出原始分（如 1 / 0.5 / 0），不得自行定义"如何取分"。
+   */
+  score?: number;
   /**
    * A4（2026-09-26，《Liri 优化方案》）：**完成度**——Agent 是否真的"动了手"（有动作证据）。
    *
@@ -340,6 +353,13 @@ export interface EvalTaskResult {
   /** k 次全部符合预期 */
   passK: boolean;
   /**
+   * X1（2026-12-17）：任务级**部分分均值**（已作答 attempt 的 `score` 平均）。
+   *
+   * **仅当全部已作答 attempt 都显式给分**时出现；混合（部分显式 / 部分由 `pass` 推导）
+   * 会用两套口径混算 ⇒ 如实留白（缺省）。未给分题集 ⇒ 字段不出，旧报告逐字不变。
+   */
+  scoreMean?: number;
+  /**
    * A2（2026-10-06）：F2P/P2P 任务级汇总 —— **仅声明了 `task.f2p` 的任务提供**。
    *
    * 三态在**逐 attempt** 上判定后计数（判据见 `scoring.ts#summarizeF2pP2P`）：
@@ -398,6 +418,12 @@ export interface EvalRunSummary {
   passKRate: number;
   /** 全部任务 pass^1 的均值 */
   pass1Mean: number;
+  /**
+   * X1（2026-12-17）：全部任务**部分分均值**（对给出 `scoreMean` 的任务取平均；
+   * 未给分的任务**不参与**，避免把"没有部分分口径"的题集混进分母）。
+   * 无任何任务给分 ⇒ 缺省（旧报告逐字不变）。
+   */
+  scoreMean?: number;
   /**
    * A2（2026-10-06）：**resolved 率** —— **仅对声明了 F2P/P2P 的任务**计算
    * （口径与 `pass^k` 同构：k 次 attempt 全 `resolved` 才计入分子）。

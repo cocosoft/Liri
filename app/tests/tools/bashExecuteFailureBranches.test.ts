@@ -17,7 +17,16 @@
  * `bashGateBlockLogging.test.ts` 覆盖，本次外移**不改**其判定与日志。
  */
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { getLogger } from '@openliri/infra/monitoring';
+import {
+  ENVIRONMENT_PROFILE_VERSION,
+  getEnvironmentProfile,
+  setEnvironmentProfileForTest,
+  type EnvironmentProfile,
+} from '@openliri/infra/environment/environmentProfile';
 import {
   BashTool,
   resetGraySwitchWarningForTest,
@@ -84,7 +93,45 @@ afterEach(() => {
   for (const spy of logSpies) spy.mockRestore();
   logSpies = [];
   resetGraySwitchWarningForTest();
+  setEnvironmentProfileForTest(null);
 });
+
+function makeEnvironmentProfile(): EnvironmentProfile {
+  return {
+    host: 'win32',
+    arch: 'x64',
+    runner: 'cmd',
+    commands: {},
+    probedAt: new Date().toISOString(),
+    probeVersion: ENVIRONMENT_PROFILE_VERSION,
+    source: 'cache',
+  };
+}
+
+/** 在隔离的 LIRI_DATA_DIR 下执行（避免写入真实 ~/.pyapp 数据） */
+async function withTempEnvironment<T>(fn: () => Promise<T>): Promise<T> {
+  const dir = mkdtempSync(join(tmpdir(), 'bash-env-lim-'));
+  const prev = process.env['LIRI_DATA_DIR'];
+  process.env['LIRI_DATA_DIR'] = dir;
+  setEnvironmentProfileForTest(makeEnvironmentProfile());
+  try {
+    return await fn();
+  } finally {
+    setEnvironmentProfileForTest(null);
+    if (prev === undefined) delete process.env['LIRI_DATA_DIR'];
+    else process.env['LIRI_DATA_DIR'] = prev;
+    try {
+      rmSync(dir, {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 100,
+      });
+    } catch {
+      /* 临时目录清理失败不影响测试结论 */
+    }
+  }
+}
 
 async function runWithExecError(
   command: string,
@@ -125,6 +172,65 @@ async function runWithExecError(
 }
 
 describe('BashTool.execute catch 收尾（P3-2 外移前特征化）', () => {
+  it('P2-1：沙箱写拒绝 ⇒ 环境快照记录 sandbox-write-denied 限制', async () => {
+    await withTempEnvironment(async () => {
+      const err = makeExecError({
+        message: '拒绝访问',
+        code: 1,
+        stderr: '拒绝访问',
+      });
+      (err as Error & { sandboxDenied?: string }).sandboxDenied = 'write';
+      const result = await runWithExecError('echo write-denied', err);
+      expect(result.failureKind).toBe('sandbox_write_denied');
+      expect(
+        getEnvironmentProfile()?.limitations?.map((item) => item.kind)
+      ).toContain('sandbox-write-denied');
+    });
+  });
+
+  it('P2-1：内联代码被安全门硬拦截 ⇒ 环境快照记录 inline-code-blocked', async () => {
+    await withTempEnvironment(async () => {
+      const reg = new ApprovedCommandRegistry(60_000, false);
+      try {
+        const tool = new BashTool(reg);
+        const securitySpy = spyOn(
+          tool as unknown as {
+            runSecurityGates: () => unknown;
+          },
+          'runSecurityGates'
+        ).mockReturnValue({
+          success: false,
+          status: 'error',
+          error: '安全检查失败: 内联代码不允许',
+          failureKind: 'safety_blocked',
+        } as never);
+        const approvalSpy = spyOn(
+          tool as unknown as TestDouble,
+          'resolveApprovalState'
+        ).mockResolvedValue({
+          hash: 'test-hash',
+          bypassAsk: false,
+          source: 'none',
+        });
+        try {
+          const result = await tool.execute(
+            { command: 'python -c "print(1)"' },
+            makeContext('sess-inline-block')
+          );
+          expect(result.success).toBe(false);
+          expect(
+            getEnvironmentProfile()?.limitations?.map((item) => item.kind)
+          ).toContain('inline-code-blocked');
+        } finally {
+          approvalSpy.mockRestore();
+          securitySpy.mockRestore();
+        }
+      } finally {
+        reg.dispose();
+      }
+    });
+  });
+
   it('普通非零退出 ⇒ 失败 + 退出码/stdout 事实补充 + execute_error', async () => {
     const result = await runWithExecError(
       'echo boom-fail',

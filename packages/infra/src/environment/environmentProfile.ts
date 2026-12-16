@@ -62,12 +62,32 @@ export interface EnvironmentCommand {
   path?: string;
 }
 
+/** 运行期观测到的环境限制类别（P2-1；结构化原因，不解析报错文案） */
+export type EnvironmentLimitationKind =
+  | 'sandbox-write-denied'
+  | 'inline-code-blocked';
+
+export interface EnvironmentLimitation {
+  kind: EnvironmentLimitationKind;
+  observedAt: string;
+}
+
+const ENVIRONMENT_LIMITATION_HINTS: Record<EnvironmentLimitationKind, string> =
+  {
+    'sandbox-write-denied':
+      '命令沙箱拒绝写工作区/未授权路径：产物改写到 cwd 或 ~/.pyapp/{output,temp}；改仓库文件用 file_write。',
+    'inline-code-blocked':
+      '内联代码（python -c / node -e / 多行 shell）被安全/环境拦截：用 file_write 写脚本文件后运行 `python <file>` / `node <file>`。',
+  };
+
 export interface EnvironmentProfile {
   host: NodeJS.Platform;
   arch: string;
   /** `bash` 工具实际执行的执行器；Windows 为 cmd，POSIX 为 sh */
   runner: 'cmd' | 'pwsh' | 'posix' | 'unresolved';
   commands: Record<string, EnvironmentCommand>;
+  /** 运行期观测到的限制（可选，兼容旧缓存；同 kind 去重） */
+  limitations?: EnvironmentLimitation[];
   probedAt: string;
   probeVersion: typeof ENVIRONMENT_PROFILE_VERSION;
   source: 'startup' | 'cache';
@@ -112,6 +132,15 @@ export function formatEnvironmentProfileForPrompt(
     lines.push(
       '不可用命令请改用等价写法（如 Windows 上用 findstr 代替 grep、type 代替 cat）；不要反复现场探测。'
     );
+  }
+  const limitations = (profile.limitations ?? []).filter(
+    (item) => ENVIRONMENT_LIMITATION_HINTS[item.kind] !== undefined
+  );
+  if (limitations.length > 0) {
+    lines.push(`已观测限制：${limitations.map((item) => item.kind).join('、')}`);
+    for (const item of limitations) {
+      lines.push(`- ${ENVIRONMENT_LIMITATION_HINTS[item.kind]}`);
+    }
   }
   return lines.join('\n');
 }
@@ -170,6 +199,27 @@ export function markCommandUnavailable(name: string): void {
   const current = profile.commands[command];
   if (current?.available === false) return;
   profile.commands[command] = { available: false };
+  saveProfileToDisk(profile);
+}
+
+/**
+ * 运行期记录环境限制（P2-1）：同一 kind 只记一次。
+ *
+ * 调用点：BashTool 沙箱写拒绝（`sandbox-write-denied`）、内联代码被拦截
+ * （`inline-code-blocked`）。记录后经 `formatEnvironmentProfileForPrompt`
+ * 注入下次系统提示，避免模型反复换写法撞同一限制。
+ */
+export function markEnvironmentLimitation(
+  kind: EnvironmentLimitationKind
+): void {
+  const profile = getEnvironmentProfile();
+  if (!profile) return;
+  const limitations = profile.limitations ?? [];
+  if (limitations.some((item) => item.kind === kind)) return;
+  profile.limitations = [
+    ...limitations,
+    { kind, observedAt: new Date().toISOString() },
+  ];
   saveProfileToDisk(profile);
 }
 

@@ -59,7 +59,10 @@ import { isPathNotFound } from './pathNotFound';
 import { isSandboxInitDeniedError } from './sandboxErrorAttribution';
 // 2026-12-06（P1-B）：运行期命令缺失 ⇒ 反向失效环境快照
 // 走子路径：该模块静态依赖 child_process，不能进入启动面的 environment 桶。
-import { markCommandUnavailable } from '@openliri/infra/environment/environmentProfile';
+import {
+  markCommandUnavailable,
+  markEnvironmentLimitation,
+} from '@openliri/infra/environment/environmentProfile';
 // 2026-11-24（会话 session_mwurduuh1b0b38db30 复盘）：`dir` 无匹配（exit 1 + `2>nul` 吞诊断）
 // 与 `&&` 短路 —— 前者判为事实结果，后者给可观测性提示（均不改安全判定）
 import {
@@ -275,6 +278,17 @@ function extractMissingCommandName(message: string): string | undefined {
     /['"`]?([A-Za-z0-9_.-]+)['"`]?\s+(?:is not recognized|不是内部或外部命令|command not found|not found)/i
   );
   return match?.[1];
+}
+
+/**
+ * P2-1：是否为内联代码形态（`python -c` / `node -e` / 多行 shell）。
+ * 按命令形态判定，不解析报错文案（CS02）。
+ */
+function isInlineCodeCommand(command: string): boolean {
+  const trimmed = command.trim();
+  if (!trimmed) return false;
+  if (/\r?\n/.test(trimmed)) return true;
+  return /^(?:python[0-9.]*|py|node)\s+(?:-c|-e|-p)\b/i.test(trimmed);
 }
 
 export class BashTool extends BaseTool {
@@ -526,6 +540,9 @@ export class BashTool extends BaseTool {
         isWindows: this.isWindows,
       });
       if (std.warnings.some((w) => w.includes('禁止'))) {
+        if (isInlineCodeCommand(command)) {
+          markEnvironmentLimitation('inline-code-blocked');
+        }
         const warningMsg = `BashTool 命令预处理警告:\n${std.warnings.join('\n')}`;
         // LRO-09 步骤 4（2026-10-26）：预处理"禁止"分支**不再返回 success** ——
         // 该分支的命令从未执行，返回成功会让模型误以为已生效、也让熔断器把它当"有推进"。
@@ -678,7 +695,16 @@ export class BashTool extends BaseTool {
         skipAskByPolicy,
         permissionMode: context.policyContext?.permissionMode,
       });
-      if (securityBlock) return securityBlock;
+      if (securityBlock) {
+        // P2-1：内联代码被硬拦截（非审批卡）⇒ 记入环境快照限制，下次提示直接改道
+        if (
+          securityBlock.requireApproval !== true &&
+          isInlineCodeCommand(command)
+        ) {
+          markEnvironmentLimitation('inline-code-blocked');
+        }
+        return securityBlock;
+      }
 
       // P0-2（2026-12-08）：安全门通过后再做 POSIX-on-cmd 预检（不在安全判定之前，
       // 避免把 `rm -rf /` 这类危险命令误归为 env_unavailable）；命中即不 spawn。
@@ -687,6 +713,8 @@ export class BashTool extends BaseTool {
         this.isWindows ? 'win32' : process.platform
       );
       if (unavailablePosix) {
+        // P2-1：Windows cmd 预检确认本机不可用的 POSIX 命令 ⇒ 反向失效环境快照
+        markCommandUnavailable(unavailablePosix.token);
         const msg =
           `命令未执行：Windows cmd.exe 没有「${unavailablePosix.token}」。` +
           `等价写法: ${unavailablePosix.equivalent}。` +
@@ -1011,6 +1039,10 @@ export class BashTool extends BaseTool {
       ? '\n提示: 写操作被命令沙箱拒绝（仅授权 cwd 与受管目录）。把产物改写到 cwd / ' +
         '`~/.pyapp/{output,temp}`；要改仓库文件请用 file_write（受工作区边界约束）。'
       : '';
+    if (sandboxWriteDenied) {
+      // P2-1：写拒绝记入环境快照限制（下次系统提示直接说明改道）
+      markEnvironmentLimitation('sandbox-write-denied');
+    }
     const msg =
       (detail ? `${rawMsg}\n（${detail}）` : rawMsg) +
       enoentHint +

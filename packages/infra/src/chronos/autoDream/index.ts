@@ -61,6 +61,7 @@ export {
   abortAutoDream,
   isAutoDreamRunning,
   runKnowledgeRain,
+  buildSessionLines,
 } from './AutoDream';
 export type {
   DreamTask,

@@ -111,3 +111,4 @@
 - 2026-12-16（HTTP STT 注册归一）：`voice-handlers.ts` 原手动注册 Local/Cloud Provider（与
   `STTRegistry.registerDefaults` 重复且漏 SenseVoice）⇒ 改调 `registerDefaults({ apiKey, allowCloudSTT })`，
   与 `voice_input`/`VoiceServiceBridge` 同源；云端仍严格受 `LIRI_ALLOW_CLOUD_STT` 隐私门约束。
+  接线回归：`app/tests/voice/voiceHandlerRegistration.test.ts`（3 例：空注册表默认关云、显式开云透传、已有 Provider 不重复注册）。

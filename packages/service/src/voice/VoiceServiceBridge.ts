@@ -38,6 +38,7 @@ import { STTRegistry } from '@openliri/service/services/voice/services/sttRegist
 import { LocalSTTProvider } from '@openliri/service/services/voice/services/localSTTProvider';
 import { CloudSTTProvider } from '@openliri/service/services/voice/services/cloudSTTProvider';
 import { StreamSTTProvider } from '@openliri/service/services/voice/services/streamSTTProvider';
+import { isCloudSttExplicitlyEnabled } from '@openliri/service/services/voice/services/sttBootstrap';
 import { VadDetector } from '@openliri/service/services/voice/services/vadDetector';
 import { EnvironmentDetector } from '@openliri/service/services/voice/services/environmentDetector';
 import {
@@ -429,7 +430,9 @@ export class VoiceServiceBridge {
     const sttConfig = this.config.service?.stt;
     const sttApiKey =
       sttConfig?.openAIApiKey || this.config.service?.openAIApiKey;
-    if (sttApiKey) {
+    // G11 隐私门：默认本地；云端/流式需显式 LIRI_ALLOW_CLOUD_STT=true
+    const allowCloudStt = isCloudSttExplicitlyEnabled();
+    if (allowCloudStt && sttApiKey) {
       const cloudProvider = new CloudSTTProvider({ apiKey: sttApiKey });
       if (cloudProvider.isAvailable()) {
         STTRegistry.register(cloudProvider);
@@ -437,7 +440,7 @@ export class VoiceServiceBridge {
       }
     }
 
-    if (sttConfig?.wsUrl || sttConfig?.streamApiKey) {
+    if (allowCloudStt && (sttConfig?.wsUrl || sttConfig?.streamApiKey)) {
       const streamProvider = new StreamSTTProvider({
         apiKey: sttConfig?.streamApiKey,
         wsUrl: sttConfig?.wsUrl,

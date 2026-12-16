@@ -1,6 +1,6 @@
 # 语音输入可达性与摄像头采集补齐（2026-12-16）
 
-> 状态：🟢 P0 已实施 + P1 部分（G6/G10/G11，2026-12-16）
+> 状态：🟢 P0 已实施 + P1 已实施（G6/G7/G9/G10/G11，2026-12-16）
 > 上游方案：`docs/feature-completion-plan.md`（听觉 G1–G13）/ `dev_docs/20261216/语音能力补齐方案-20261216.md`（摄像头 C1–C5）
 > 本文为仓库内可追踪 spec；实现细节以代码为准，验收证据记录于 §验收。
 
@@ -32,17 +32,23 @@
 
 ## 非目标 / 后续项
 
-- G7 长音频 VAD 切段（`audioSegmenter.ts`）尚未实施；G9 仅完成 `concurrencySafe`/转写与录音状态隔离/toolEffects；
-- 不改 STT 故障转移算法、不新建 ASR/VAD 实现；
-- 摄像头前端 `getUserMedia` 采集 UI 不做。
+- 不改 STT 故障转移算法、不新建 ASR/VAD 实现（切段复用既有 `VadDetector`）；
+- 摄像头前端 `getUserMedia` 采集 UI 不做；
+- 真机硬件验证（真实麦克风/摄像头/STT 引擎）留待有设备环境执行。
 
 ## P1 增量（2026-12-16）
 
 - **G6 补救提示**：新增 `VoiceInputTool/sttRemediation.ts`，`check` 与 `transcribeFile` 缺引擎失败输出
   `remediation` 数组与可执行命令（`pip install faster-whisper` 等），输出 schema 已声明 `remediation`。
 - **G11 隐私门**：`STTRegistry.registerDefaults` 云端/流式 provider 需显式 `allowCloudSTT=true` 才注册或升级；
+  HTTP `voice-handlers` 与 `VoiceServiceBridge` 统一按 `LIRI_ALLOW_CLOUD_STT=true` 显式开关门控；
   `check` 输出 `providerMode`（local/cloud）并明文显示「当前 STT 识别模式」。
 - **G10 命名归一**：`VoiceOutputTool` 常量改为 `voice_output` 并写明与 `tts` 分工（保持不装配）。
+- **G7 长音频切段**：新增 `VoiceInputTool/audioSegmenter.ts`（复用 `VadDetector`；WAV PCM16 直取，
+  其他格式经 `transcodeToPcm16`；静音容忍/单段上限/无语音退化为等长切段）；
+  `transcribeFile` 对 >=256KB 音频优先切段逐段识别并回填 `segments`，切段失败记录 warning 后回落整段。
+- **G9 并发契约**：`transcribeFile` 不读写录音态字段，`concurrencySafe: true` 与 `toolEffects: LOCAL`
+  保持；新增并发两次 `transcribeFile` 均成功的回归用例。
 
 ## 验收（P0）
 
@@ -64,5 +70,7 @@
   - `camera` 归 `media`（`media_video` 能力包），`riskClass=external`；未加入默认披露面（需经能力/任务面调用）。
   - 回归锁：`checkpointBoundaryGate` 不可逆集 56 → 58；`toolDataSourcesNotNewTools` 登记
     `voice_input` / `camera` 的非新数据源理由；`toolCategories` 默认披露白名单 12 → 13（静态集）。
-- 2026-12-16（P1 增量）：G6 补救提示、G11 云端隐私开关 + check 模式显示、G10 `voice_output` 命名归一；
-  `VoiceInputTool.test.ts` 68 pass；全量 `bun run ci` exit 0（16672 pass / 42 skip / 0 fail）。
+- 2026-12-16（P1 增量）：G6 补救提示、G11 云端隐私开关 + check 模式显示 + HTTP 入口对齐、
+  G10 `voice_output` 命名归一、G7 VAD 长音频切段、G9 并发回归；
+  `tests/voice` 207 pass（含 `audioSegmenter.test.ts` 3 例）；
+  全量 `bun run ci` exit 0（16675 pass / 42 skip / 0 fail，新增并发用例后定向复跑通过）。

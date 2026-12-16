@@ -17,6 +17,14 @@ export interface STTReadiness {
   missing: string[];
 }
 
+/** 云端 STT 显式开关（G11）：默认 false，只有显式开启才允许注册/升级云端 provider */
+export function isCloudSttExplicitlyEnabled(
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  const value = env.LIRI_ALLOW_CLOUD_STT;
+  return value === 'true' || value === '1';
+}
+
 let registerInFlight: Promise<void> | null = null;
 
 export async function ensureSTTProvidersReady(): Promise<STTReadiness> {

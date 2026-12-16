@@ -36,6 +36,7 @@ import { CommandTTSProvider } from '@openliri/service/services/voice/services/co
 import { PiperTTSProvider } from '@openliri/service/services/voice/services/piperTTSProvider';
 import { STTRegistry } from '@openliri/service/services/voice/services/sttRegistry';
 import { LocalSTTProvider } from '@openliri/service/services/voice/services/localSTTProvider';
+import { SenseVoiceSTTProvider } from '@openliri/service/services/voice/services/senseVoiceSTTProvider';
 import { CloudSTTProvider } from '@openliri/service/services/voice/services/cloudSTTProvider';
 import { StreamSTTProvider } from '@openliri/service/services/voice/services/streamSTTProvider';
 import { isCloudSttExplicitlyEnabled } from '@openliri/service/services/voice/services/sttBootstrap';
@@ -424,8 +425,10 @@ export class VoiceServiceBridge {
       }
     }
 
-    // 注册 STT 提供者
+    // 注册 STT 提供者：本地 Whisper + SenseVoice（与 voice_input / HTTP 转写同源；
+    // 默认仍本地优先，不可用时由 registry 故障转移链逐级降级）。
     STTRegistry.register(new LocalSTTProvider());
+    STTRegistry.register(new SenseVoiceSTTProvider());
 
     const sttConfig = this.config.service?.stt;
     const sttApiKey =

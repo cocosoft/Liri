@@ -274,10 +274,17 @@ export class VoiceInputTool implements Tool {
 
       this.audioChunks = [];
       const provider = providerIdOf(result.provider);
-      if (!provider && !result.text) {
+      if (!provider) {
         return this.failResult(
-          'STT 引擎未就绪或识别失败：未返回识别结果',
+          'STT 引擎未就绪或识别失败：没有可用的 STT Provider',
           '语音识别失败：没有可用的 STT Provider'
+        );
+      }
+      // R1 同口径（2026-12-16）：空文本不得报成功 ⇒ 显式失败（静音/空音频可解释）
+      if (!result.text.trim()) {
+        return this.failResult(
+          '未识别到语音内容（音频为空或静音）',
+          '语音识别失败：未识别到语音内容'
         );
       }
       logger.info('VoiceInputTool · 语音识别完成', {

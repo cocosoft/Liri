@@ -29,8 +29,14 @@ export const VoiceInputOutputSchema = z.object({
   text: z.string().optional().describe('识别结果文本'),
   confidence: z.number().optional().describe('识别置信度'),
   duration: z.number().optional().describe('音频时长'),
-  available: z.boolean().optional().describe('录音功能是否可用'),
-  dependenciesAvailable: z.boolean().optional().describe('依赖是否可用'),
+  available: z
+    .boolean()
+    .optional()
+    .describe('语音输入是否可用（录音与 STT 引擎均就绪）'),
+  dependenciesAvailable: z
+    .boolean()
+    .optional()
+    .describe('依赖是否可用（录音依赖与 STT 引擎）'),
   missing: z.array(z.string()).optional().describe('缺失的依赖列表'),
   // G8（2026-12-16）：以下字段均为 optional，保持既有 start/stop/check 出参兼容
   durationMs: z.number().optional().describe('音频时长（毫秒）'),
@@ -78,8 +84,14 @@ export const VOICE_INPUT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
     duration: { type: 'number', description: '音频时长（秒）' },
     durationMs: { type: 'number', description: '音频时长（毫秒）' },
     provider: { type: 'string', description: '实际使用的 STT provider' },
-    available: { type: 'boolean', description: '录音功能是否可用' },
-    dependenciesAvailable: { type: 'boolean', description: '依赖是否可用' },
+    available: {
+      type: 'boolean',
+      description: '语音输入是否可用（录音与 STT 引擎均就绪）',
+    },
+    dependenciesAvailable: {
+      type: 'boolean',
+      description: '依赖是否可用（录音依赖与 STT 引擎）',
+    },
     missing: {
       type: 'array',
       items: { type: 'string' },

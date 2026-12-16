@@ -12,6 +12,7 @@
 | 适配器：BFCL / GAIA / τ-bench / SWE-bench Verified / AgentDojo / Terminal-Bench | 已就绪 |
 | 本地数据集物化脚本（本文件 §3） | 已就绪 |
 | CLI 直接跑外部基准（`--benchmark=<manifest>`，含干跑 `--list-benchmark-tasks`） | 已就绪（不支持与 `--gate` / `--baseline` 同用） |
+| 对外榜单条目导出（`--leaderboard`） | 已就绪（结果级；非第三方官方导入格式） |
 
 **官方数据集不入库**：许可、体积与离线要求决定了仓库只保存**适配器 + 你的本地 manifest**，不保存数据本体。manifest 用 `sha256` + `recordCount` 把「跑的是哪份数据」固定下来。
 
@@ -198,6 +199,22 @@ const { tasks, manifest } = await loadBenchmarkTasks({
 - 每条任务自带 `source`（benchmark / version / split / instanceId / license / scoringStandard）⇒ 报告按基准分组，可追溯到数据版本；
 - 用 `--standard-report` 输出对外可比报告（JSON + CSV，含 95% 置信区间）；
 - `pass^k` 可靠性曲线沿用既有实现（`--k=n`），τ-bench 语义的 `passHatK` 也在其中。
+
+### 5.3 对外榜单条目（`--leaderboard`）
+
+```bash
+bun run eval -- --model=<模型名> --benchmark=<manifest> --standard-report --leaderboard
+```
+
+写出 `<outDir>/leaderboard-<开始时间>.json`（schema `liri-leaderboard-entry/v1`），一条目一基准：
+`benchmark` / `external` / `versions` / `splits` / `licenses` / `scoringStandards` / `taskCount` /
+`answeredTaskCount` / `pass1Mean` / `passKRate` / `resolvedRate?` / `confidence`，外加 `overall`、
+溯源的 `report`（含 `taskSetHash`）与 `notes`。
+
+- **结果级而非样本级**：第三方（Inspect AI / OpenAI Evals）要的是「prompt + 期望输出 + 模型响应」的样本，
+  本仓断言是代码、期望值在各适配器闭包内 ⇒ 硬转只能伪造口径，故只做结果级，`notes` 里显式写明非官方格式；
+- `notes` 恒有「非官方 schema」声明；存在外部基准时追加「与官方榜单数值不可直接对等」；判分器自检未通过时再追加提示。
+- 横向对比时**先看 `scoringStandards`**：口径不同 ⇒ 数值不可直接比较。
 
 ## 6. 常见坑
 

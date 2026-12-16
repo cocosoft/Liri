@@ -47,6 +47,7 @@
  *   #   # 纳入本地物化的外部基准（BFCL / GAIA / τ-bench / SWE-bench Verified / AgentDojo / Terminal-Bench）
  *   #   # manifest 由 scripts/eval-benchmark-materialize.ts 生成；**不可**与 --gate/--baseline 同用
  *   bun run eval -- --list-benchmark-tasks --benchmark=<manifest.json>   # 干跑校验（不需要模型；恒退出 0）
+ *   bun run eval -- --model=<模型名> --leaderboard   # 额外写出对外榜单条目 liri-leaderboard-entry/v1（一条目一基准）
  *
  * 约束：模型名**必须显式传入**（按 model-usage 规则，代码中不得硬编码模型名或默认值）。
  * 退出码：0 = 全部任务符合预期、判分器自检通过、且门禁无回归；1 = 有任务不符合预期/自检失败/门禁回归；2 = 环境准备失败。
@@ -88,7 +89,11 @@ import {
 } from '@modules/evals/initialStateCheck.js';
 import { runTask } from '@modules/evals/runner.js';
 import { writeReport } from '@modules/evals/report.js';
-import { writeStandardReport } from '@modules/evals/standardReport.js';
+import {
+  buildStandardReport,
+  writeStandardReport,
+} from '@modules/evals/standardReport.js';
+import { writeLeaderboardEntry } from '@modules/evals/leaderboard.js';
 import { allTasks } from '@modules/evals/tasks/index.js';
 import {
   loadBenchmarkTasks,
@@ -1118,6 +1123,10 @@ const { jsonPath, mdPath } = writeReport(summary, outDir);
 const standardPaths = process.argv.includes('--standard-report')
   ? writeStandardReport(summary, outDir)
   : undefined;
+// 2026-12-16：对外榜单条目（可选；缺省不写，旧输出逐字不变）
+const leaderboardPath = process.argv.includes('--leaderboard')
+  ? writeLeaderboardEntry(buildStandardReport(summary), outDir)
+  : undefined;
 
 out('\n================ 汇总 ================');
 // G-08（2026-10-19）：pass 指标分母只算**已作答**任务（噪声不算失败，单独列示）
@@ -1171,6 +1180,9 @@ if (standardPaths) {
     `标准报告（liri-agent-eval-report/v1）：${standardPaths.csvPath}\n` +
       `                                  ${standardPaths.jsonPath}`
   );
+}
+if (leaderboardPath) {
+  out(`对外榜单条目（liri-leaderboard-entry/v1）：${leaderboardPath}`);
 }
 
 // R12-001 门禁：--gate 或 --baseline=<path> 时与基线比对（默认基线 = 本目录 baseline.json）

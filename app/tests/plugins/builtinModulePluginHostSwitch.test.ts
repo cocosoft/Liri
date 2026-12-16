@@ -277,7 +277,7 @@ describe('A6-4-4 分批清单', () => {
     }
   });
 
-  it('batch6 仅含 CRITICAL 业务/插件/渠道/文档无钩子模块，不含安全/会话/遗留钩子', () => {
+  it('batch6 仅含 CRITICAL 业务/插件/渠道/文档层模块（doc 已声明钩子），不含安全/会话/遗留钩子', () => {
     for (const id of BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES.batch6) {
       const definition = MODULE_DEFINITIONS[id]!;
       expect(definition).toBeDefined();
@@ -288,8 +288,14 @@ describe('A6-4-4 分批清单', () => {
       expect(definition.initialize).toBeUndefined();
       expect(definition.destroy).toBeUndefined();
       expect(definition.onLoad).toBeUndefined();
-      expect(definition.onReady).toBeUndefined();
-      expect(definition.onDestroy).toBeUndefined();
+      // 2026-12-16：doc 接入声明式 onReady/onDestroy（统一生命周期后台触发），其余仍无钩子
+      if (id === 'doc') {
+        expect(typeof definition.onReady).toBe('function');
+        expect(typeof definition.onDestroy).toBe('function');
+      } else {
+        expect(definition.onReady).toBeUndefined();
+        expect(definition.onDestroy).toBeUndefined();
+      }
       expect(isBuiltinModulePluginHostManaged(id)).toBe(true);
     }
 

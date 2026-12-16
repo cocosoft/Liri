@@ -19,7 +19,7 @@ import { DOC_PIPELINE_WORKFLOW } from '@openliri/office/doc/workflow/DocWorkflow
 import type { DocPipelinePorts } from '@openliri/office/ports';
 import {
   createRunRecordCollector,
-  getWorkflowEngine,
+  WorkflowEngine,
   type WorkflowDefinition,
   type WorkflowProvider,
   type WorkflowRunResult,
@@ -27,8 +27,14 @@ import {
 import { ToolExecutionStatus } from '../../../src/tools/types/ToolResult';
 import type { ToolUseContext } from '../../../src/tools/types/Tool';
 
-/** 测试用端口：工具查找/进度落盘为空操作，工作流走真实 seam（桩 Provider 顶替） */
-function makeTool() {
+/**
+ * 测试用端口：工具查找/进度落盘为空操作，工作流走**独立引擎实例**（桩 Provider 顶替）。
+ *
+ * 2026-12-16：doc 接入启动期统一生命周期后，真实 `DocWorkflowProvider`（'doc'）会注册到
+ * 全局 `getWorkflowEngine()` 并声明 `doc_pipeline`；引擎按注册顺序取首个命中 Provider ⇒
+ * 全局引擎里桩会输给真 Provider。用独立实例保证本文件与全局注册解耦（不再依赖注册顺序）。
+ */
+function makeTool(engine: WorkflowEngine) {
   const ports: DocPipelinePorts = {
     getToolRegistry: () => ({ getTool: () => null }),
     getCoreAPI: () => ({
@@ -36,7 +42,7 @@ function makeTool() {
         persistDocWorkflowProgress: async () => {},
       }),
     }),
-    getWorkflowEngine,
+    getWorkflowEngine: () => engine,
     createRunRecordCollector,
   };
   return createDocPipelineTool(ports);
@@ -91,9 +97,7 @@ function makeContext(abortController: AbortController): ToolUseContext {
   } as unknown as ToolUseContext;
 }
 
-function installStub(delayMs = 0): StubProvider {
-  const engine = getWorkflowEngine();
-  engine.unregisterProvider(PROVIDER_ID);
+function installStub(engine: WorkflowEngine, delayMs = 0): StubProvider {
   const stub = new StubProvider(delayMs);
   engine.registerProvider(stub);
   return stub;
@@ -109,16 +113,20 @@ async function waitFor(cond: () => boolean, timeoutMs = 2000): Promise<void> {
 }
 
 afterAll(() => {
-  getWorkflowEngine().unregisterProvider(PROVIDER_ID);
+  /* 独立引擎实例随用例回收；全局引擎不被本文件修改 */
 });
 
 describe('doc 编排工具透传会话中止信号（P1-19 ⑤ 传输行守卫）', () => {
   it('已中止的会话 controller ⇒ 引擎入口短路为 cancelled，且不进入 Provider', async () => {
-    const stub = installStub();
+    const engine = new WorkflowEngine();
+    const stub = installStub(engine);
     const controller = new AbortController();
     controller.abort();
 
-    const result = await makeTool().execute(INPUT, makeContext(controller));
+    const result = await makeTool(engine).execute(
+      INPUT,
+      makeContext(controller)
+    );
 
     // 信号已透传 ⇒ pre-check 短路，Provider 完全不被调用
     expect(stub.executeCalled).toBe(0);
@@ -127,10 +135,14 @@ describe('doc 编排工具透传会话中止信号（P1-19 ⑤ 传输行守卫�
   });
 
   it('对照组：未中止 ⇒ 正常进入 Provider 并 completed', async () => {
-    const stub = installStub();
+    const engine = new WorkflowEngine();
+    const stub = installStub(engine);
     const controller = new AbortController();
 
-    const result = await makeTool().execute(INPUT, makeContext(controller));
+    const result = await makeTool(engine).execute(
+      INPUT,
+      makeContext(controller)
+    );
 
     expect(stub.executeCalled).toBe(1);
     expect(result.status).toBe(ToolExecutionStatus.SUCCESS);
@@ -138,10 +150,11 @@ describe('doc 编排工具透传会话中止信号（P1-19 ⑤ 传输行守卫�
   });
 
   it('运行中中止 ⇒ grace=0 立即结算 cancelled（不再等默认 5000ms 宽限）', async () => {
-    const stub = installStub(150); // Provider 需 150ms 才结束
+    const engine = new WorkflowEngine();
+    const stub = installStub(engine, 150); // Provider 需 150ms 才结束
     const controller = new AbortController();
 
-    const pending = makeTool().execute(INPUT, makeContext(controller));
+    const pending = makeTool(engine).execute(INPUT, makeContext(controller));
     // 等 Provider 真正进入（此后中止 ⇒ 落在"运行中"而非 pre-check）
     await waitFor(() => stub.executeCalled === 1);
     controller.abort();

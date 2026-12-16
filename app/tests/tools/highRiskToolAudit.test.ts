@@ -10,7 +10,10 @@
  * - `browser` / `computer_use`：按操作分档（读动作 read、写动作 external），整工具取最坏档；
  * - `browser_vision`：动作只读，但会把页面内容发送给视觉模型（数据外发）⇒ 保守 high；
  * - `code_run` / `mcp_tool` / `mcp_auth`：本构建未接线（conditional / feature-gated），
- *   但声明必须保持 high —— 一旦接线就必须继续走审批。
+ *   但声明必须保持 high —— 一旦接线就必须继续走审批；
+ * - `office:workflow`：跨模块编排（可触发 `mail:send` / `calendar:*` 等外部写入）⇒ external/high；
+ *   2026-12-16 起 doc 接入启动期统一生命周期后它属**运行期注册**工具：是否出现在本进程的
+ *   报表中取决于 doc 是否已就绪（异步），故单列断言：存在时必须仍为 high，不绑定全集。
  */
 import { describe, expect, it } from 'bun:test';
 import { resolveToolVisibilityReport } from '../../src/tools/toolVisibilityReport';
@@ -36,12 +39,21 @@ const EXPECTED_HIGH = [
 
 describe('高风险工具核对结论', () => {
   it('报表 risk=high 的集合与人工核对结论一致（含未接线工具）', () => {
-    const actual = resolveToolVisibilityReport({ taskType: 'chat' })
+    const report = resolveToolVisibilityReport({ taskType: 'chat' });
+    const actual = report
       .filter((r) => r.risk === 'high')
       .map((r) => r.name)
       .sort();
 
-    expect(actual).toEqual(EXPECTED_HIGH);
+    // 运行期注册的 office:workflow：存在时必须仍为 high（不得静默降档），不存在不视为缺失
+    const officeWorkflow = report.find((r) => r.name === 'office:workflow');
+    if (officeWorkflow) {
+      expect(officeWorkflow.risk).toBe('high');
+    }
+
+    expect(actual.filter((name) => name !== 'office:workflow')).toEqual(
+      EXPECTED_HIGH
+    );
   });
 
   it('只读工具不得出现在高风险集合（ask_user_question 回归）', () => {

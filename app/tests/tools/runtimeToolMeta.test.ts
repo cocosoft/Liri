@@ -37,7 +37,11 @@ describe('runtimeToolMeta：登记 / 撤销', () => {
     registerRuntimeToolMeta('b_tool', { category: 'plugin', pack: 'p1' });
     registerRuntimeToolMeta('a_tool', { category: 'plugin', pack: 'p1' });
     expect(getRuntimeToolMeta('b_tool')?.pack).toBe('p1');
-    expect(listRuntimeToolNames()).toEqual(['a_tool', 'b_tool']);
+    // 2026-12-16：doc 接入启动期统一生命周期后会登记 office:* 运行期工具（全局注册表），
+    // 这里只断言本次登记的两个名字按升序出现，不锁定整个全局清单。
+    const names = listRuntimeToolNames();
+    expect(names.indexOf('a_tool')).toBeGreaterThanOrEqual(0);
+    expect(names.indexOf('b_tool')).toBeGreaterThan(names.indexOf('a_tool'));
   });
 
   it('disposer 只撤销自己那次登记（后登记者覆盖后不被误删）', () => {

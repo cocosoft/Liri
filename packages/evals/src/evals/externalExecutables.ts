@@ -21,6 +21,7 @@ import { join } from 'node:path';
 /** 显式指定外部命令路径的环境变量名 */
 export const GIT_BIN_ENV = 'PYAPP_GIT_BIN';
 export const TAR_BIN_ENV = 'PYAPP_TAR_BIN';
+export const DOCKER_BIN_ENV = 'PYAPP_DOCKER_BIN';
 
 /** 在 `PATH` 的每个目录里找命令（Windows 依次试 `.exe/.cmd/.bat` 与无扩展名） */
 function findInPath(
@@ -95,7 +96,8 @@ function gitKnownLocations(
   ]);
 }
 
-/** tar 的常见安装位置（Windows 自带 bsdtar 位于 System32） */
+/**
+ * tar 的常见安装位置（Windows 自带 bsdtar 位于 System32） */
 function tarKnownLocations(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform
@@ -105,6 +107,26 @@ function tarKnownLocations(
   }
   const systemRoot = (env['SystemRoot'] ?? 'C:\\Windows').trim();
   return [join(systemRoot, 'System32', 'tar.exe')];
+}
+
+/** Docker CLI 的常见安装位置（Windows 为 Docker Desktop 自带 CLI） */
+function dockerKnownLocations(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform
+): string[] {
+  if (platform !== 'win32') {
+    return [
+      '/usr/bin/docker',
+      '/usr/local/bin/docker',
+      '/opt/homebrew/bin/docker',
+    ];
+  }
+  const roots = [env['ProgramFiles'], env['ProgramW6432']].filter(
+    (root): root is string => !!root && root.trim() !== ''
+  );
+  return roots.map((root) =>
+    join(root, 'Docker', 'Docker', 'resources', 'bin', 'docker.exe')
+  );
 }
 
 /**
@@ -140,6 +162,25 @@ export function resolveTarExecutable(
     'tar',
     TAR_BIN_ENV,
     tarKnownLocations,
+    env,
+    platform
+  );
+}
+
+/**
+ * 解析 Docker CLI 路径（Terminal-Bench 容器化执行用，2026-12-17）。
+ *
+ * 与 git/tar 同源解析顺序：显式变量 `PYAPP_DOCKER_BIN` → `PATH` → 常见安装位置；
+ * 都找不到 ⇒ 返回 `docker`（由子进程报 ENOENT，调用方按环境问题如实报错）。
+ */
+export function resolveDockerExecutable(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
+): string {
+  return resolveExecutable(
+    'docker',
+    DOCKER_BIN_ENV,
+    dockerKnownLocations,
     env,
     platform
   );

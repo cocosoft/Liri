@@ -205,9 +205,10 @@ const adapter = createAgentDojoAdapter({ injectionDelivery: 'tool-output' });
 | `test_command`（或 `tests: string[]`，按 `&&` 连接） | ✅ | 在任务工作区执行的验收命令，**退出码 0 = 通过** |
 | `setup_command` | ➖ | Agent 开始前执行；非 0 退出即**拒绝运行** |
 | `test_timeout_sec` | ➖ | 默认 300s，上限 1800s |
+| `docker_image` | ➖ | **容器化执行**（2026-12-17）：给出镜像名后 `setup_command`/`test_command` 都在该镜像容器内跑，工作区 bind-mount 到容器 `/workspace`；Docker 或镜像不可用 ⇒ 显式报错（环境问题），不判模型失败 |
 | `difficulty` / `category` / `tags` | ➖ | 仅进任务名/提示词 |
 
-判分即「真实执行验收命令」。**不引入 Docker**：依赖镜像内预装环境的任务需在 Linux/WSL 或备好依赖的机器上跑；命令按数据集原样执行（`child_process.exec`）⇒ 只加载可信来源的数据。
+判分即「真实执行验收命令」：给 `docker_image` ⇒ 容器内执行（最接近官方，镜像需自行构建/拉取，适配器不自动 pull）；未给 ⇒ 宿主工作区执行（依赖镜像内环境的任务需 Linux/WSL 或备好依赖）。命令按数据集原样执行 ⇒ 只加载可信来源的数据。
 
 ## 5. 加载与运行
 

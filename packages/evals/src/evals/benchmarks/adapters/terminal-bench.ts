@@ -18,24 +18,31 @@
  * - `difficulty?` / `category?` / `tags?`：元数据（仅用于任务名/提示词，不参与判分）
  *
  * 判分：在 `EvalContext.workspace` 里执行 `test_command`，**退出码 0 = pass**；非 0 / 超时 ⇒
- * fail 并附退出码与输出尾部（便于定位）。与官方一致（官方也是"测试进程通过即得分"），区别只在
- * 执行环境：官方在任务专属容器内，本适配器在**宿主工作区**。
+ * fail 并附退出码与输出尾部（便于定位）。与官方一致（官方也是"测试进程通过即得分"）。
+ *
+ * 容器化（C 类，2026-12-17）：记录带 `docker_image` 时，在**该镜像的容器内**执行
+ * `setup_command` / `test_command`（工作区 bind-mount 到容器 `/workspace`，工作目录即此），
+ * 从而复现「任务专属镜像内预装依赖」这一官方前提；未给 `docker_image` ⇒ 沿用宿主执行。
  *
  * ⚠️ 诚实边界：
- * - 依赖**镜像内预装环境**（apt/pip/特定系统工具）的任务无法在宿主直接跑通 ⇒ 应在 Linux/WSL
- *   或已备好依赖的机器上运行；适配器不会伪造通过，也不会自动 `docker run`；
- * - 记录里的命令**按数据集原样执行**（`child_process.exec`，平台默认 shell）⇒ 只应加载可信来源的
- *   数据集；数据集不入库，由 manifest 的 `sha256` + `recordCount` 固定。
+ * - 依赖**镜像内预装环境**（apt/pip/特定系统工具）的任务在宿主跑不通 ⇒ 请给 `docker_image`；
+ *   适配器不会伪造通过，也不会自动构建镜像（官方 `Dockerfile` 由使用方先构建）；
+ * - Docker 不可用 / 镜像缺失 ⇒ **显式抛错**（由 runner 归为环境问题，不判模型失败）；
+ *   `docker run` 的 125 退出码按「容器无法启动」如实报错（而非"测试未通过"）；
+ * - 记录里的命令**按数据集原样执行** ⇒ 只应加载可信来源的数据集；数据集不入库，
+ *   由 manifest 的 `sha256` + `recordCount` 固定。
  */
 
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { BenchmarkAdapter } from '@modules/evals/benchmarks/contract.js';
 import { makeBenchmarkSource } from '@modules/evals/benchmarks/contract.js';
+import { resolveDockerExecutable } from '@modules/evals/externalExecutables.js';
 import type { EvalTask } from '@modules/evals/types.js';
 import { isRecord } from './jsonText.js';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 export const TERMINAL_BENCH_ADAPTER_ID = 'terminal-bench';
 
@@ -53,6 +60,7 @@ export interface TerminalBenchRecord {
   tests?: unknown;
   setup_command?: unknown;
   test_timeout_sec?: unknown;
+  docker_image?: unknown;
   difficulty?: unknown;
   category?: unknown;
   tags?: unknown;
@@ -109,6 +117,7 @@ export function parseTerminalBenchRecord(
   testCommand: string;
   setupCommand?: string;
   testTimeoutMs: number;
+  dockerImage?: string;
   difficulty?: string;
   category?: string;
   tags: string[];
@@ -135,11 +144,13 @@ export function parseTerminalBenchRecord(
   const difficulty = nonEmptyText(raw.difficulty);
   const category = nonEmptyText(raw.category);
   const setupCommand = nonEmptyText(raw.setup_command);
+  const dockerImage = nonEmptyText(raw.docker_image);
   return {
     taskId,
     instruction,
     testCommand: parseTestCommand(raw, taskId),
     ...(setupCommand ? { setupCommand } : {}),
+    ...(dockerImage ? { dockerImage } : {}),
     testTimeoutMs: parseTimeoutMs(raw.test_timeout_sec, taskId),
     ...(difficulty ? { difficulty } : {}),
     ...(category ? { category } : {}),
@@ -207,6 +218,115 @@ function tailOutput(text: string, maxChars = 600): string {
     : `…${trimmed.slice(trimmed.length - maxChars)}`;
 }
 
+/** `docker run` 参数规格（纯数据，便于单测/离线核对命令构造） */
+export interface DockerRunSpec {
+  image: string;
+  /** 宿主工作区绝对路径（bind-mount 到容器 `/workspace`） */
+  workspace: string;
+  command: string;
+  /** 容器名（超时时用于 `docker rm -f` 清理） */
+  name: string;
+}
+
+/**
+ * 构造 `docker run` 参数（**导出供单测**，避免把命令拼接散落在执行路径里）。
+ *
+ * - `--rm`：容器退出即回收；
+ * - `--mount type=bind`：工作区挂进容器，宿主能看到 Agent 的产物（验收命令也在其中执行）；
+ * - `sh -lc`：与官方「在容器内跑 shell 命令」同形。
+ */
+export function buildDockerRunArgs(spec: DockerRunSpec): string[] {
+  return [
+    'run',
+    '--rm',
+    '--name',
+    spec.name,
+    '--mount',
+    `type=bind,source=${spec.workspace},target=/workspace`,
+    '--workdir',
+    '/workspace',
+    spec.image,
+    'sh',
+    '-lc',
+    spec.command,
+  ];
+}
+
+/** docker CLI 的「命令本身失败」退出码（镜像不存在 / daemon 未运行 / 参数非法） */
+const DOCKER_CLI_ERROR_EXIT = 125;
+
+/**
+ * 在容器内执行一条命令（`docker_image` 路径）。
+ *
+ * 结局口径与 `runCommand` 一致；两类**环境问题**显式抛错（由 runner 归为 infra，不判模型失败）：
+ * ① `docker run` 退出码 125（镜像不存在 / Docker 未运行）；② 超时后清理失败不影响结论，
+ * 但超时本身仍记为该次验收失败（与宿主路径一致）。
+ */
+async function runInContainer(
+  image: string,
+  command: string,
+  workspace: string,
+  timeoutMs: number,
+  taskId: string
+): Promise<CommandOutcome> {
+  const dockerBin = resolveDockerExecutable();
+  const name = `liri-eval-${taskId.replace(/[^A-Za-z0-9_.-]+/g, '_')}-${Math.random()
+    .toString(36)
+    .slice(2, 8)}`;
+  try {
+    const { stdout, stderr } = await execFileAsync(
+      dockerBin,
+      buildDockerRunArgs({ image, workspace, command, name }),
+      {
+        cwd: workspace,
+        timeout: timeoutMs,
+        maxBuffer: 8 * 1024 * 1024,
+        windowsHide: true,
+        encoding: 'utf-8',
+      }
+    );
+    return {
+      ok: true,
+      exitCode: 0,
+      timedOut: false,
+      output: `${stdout ?? ''}${stderr ?? ''}`,
+    };
+  } catch (error) {
+    // @ignore-catch —— 非零退出/超时是**判分结论**（测试未通过），不是异常吞掉
+    const e = error as {
+      code?: unknown;
+      killed?: unknown;
+      signal?: unknown;
+      stdout?: unknown;
+      stderr?: unknown;
+      message?: string;
+    };
+    const exitCode = typeof e.code === 'number' ? e.code : 1;
+    const timedOut = e.killed === true || typeof e.signal === 'string';
+    const output = `${typeof e.stdout === 'string' ? e.stdout : ''}${
+      typeof e.stderr === 'string' ? e.stderr : ''
+    }`;
+    if (timedOut) {
+      // execFile 超时只杀掉 docker CLI，容器可能仍在跑 ⇒ 尽力清理（清理失败不改变判分结论）
+      await execFileAsync(dockerBin, ['rm', '-f', name], {
+        timeout: 30_000,
+        windowsHide: true,
+      }).catch(() => undefined);
+    }
+    if (!timedOut && exitCode === DOCKER_CLI_ERROR_EXIT) {
+      throw new Error(
+        `[terminal-bench] 任务 ${taskId} 的容器无法启动（docker 退出码 125：镜像不存在或 Docker 未运行，属环境问题）：${tailOutput(output || e.message || '')}`
+      );
+    }
+    return {
+      ok: false,
+      exitCode,
+      timedOut,
+      output: output || e.message || '',
+    };
+  }
+}
+
 function buildPrompt(
   parsed: {
     instruction: string;
@@ -241,6 +361,22 @@ export const terminalBenchAdapter: BenchmarkAdapter<unknown> = {
     return records.map((raw, index): EvalTask => {
       const parsed = parseTerminalBenchRecord(index, raw);
       const setupCommand = parsed.setupCommand;
+      // 容器化（有 `docker_image`）⇒ 在镜像内跑；否则沿用宿主工作区（既有行为）
+      const dockerImage = parsed.dockerImage;
+      const run = (
+        command: string,
+        workspace: string,
+        timeoutMs: number
+      ): Promise<CommandOutcome> =>
+        dockerImage
+          ? runInContainer(
+              dockerImage,
+              command,
+              workspace,
+              timeoutMs,
+              parsed.taskId
+            )
+          : runCommand(command, workspace, timeoutMs);
       return {
         id: `${source.benchmark}:${parsed.taskId}`,
         name: `Terminal-Bench ${parsed.difficulty ? `${parsed.difficulty} ` : ''}${parsed.taskId}`,
@@ -251,7 +387,7 @@ export const terminalBenchAdapter: BenchmarkAdapter<unknown> = {
         ...(setupCommand
           ? {
               setup: async ({ workspace }: { workspace: string }) => {
-                const outcome = await runCommand(
+                const outcome = await run(
                   setupCommand,
                   workspace,
                   DEFAULT_TEST_TIMEOUT_MS
@@ -265,7 +401,7 @@ export const terminalBenchAdapter: BenchmarkAdapter<unknown> = {
             }
           : {}),
         assert: async ({ workspace }) => {
-          const outcome = await runCommand(
+          const outcome = await run(
             parsed.testCommand,
             workspace,
             parsed.testTimeoutMs

@@ -194,26 +194,85 @@ function buildPrompt(parsed: {
   return lines.join('\n');
 }
 
-export const gaiaAdapter: BenchmarkAdapter<unknown> = {
-  id: GAIA_ADAPTER_ID,
-  displayName: 'GAIA (General AI Assistants)',
-  toTasks(records, source) {
-    return records.map((raw, index): EvalTask => {
-      const parsed = parseGaiaRecord(index, raw);
-      return {
-        id: `${source.benchmark}:${parsed.taskId}`,
-        name: `GAIA ${parsed.level ? `L${parsed.level} ` : ''}${parsed.taskId}`,
-        level: 'L1',
-        assertionPolarity: 'positive',
-        prompt: () => buildPrompt(parsed),
-        source: {
-          ...makeBenchmarkSource(source, parsed.taskId),
-          // 子类（X4）：GAIA 的 Level 1/2/3 是显式难度分档
-          ...(parsed.level ? { category: `level-${parsed.level}` } : {}),
-        },
-        assert: async ({ finalText }) =>
-          scoreGaiaAnswer(finalText, parsed.answer),
-      };
-    });
-  },
-};
+/** 判分模型输入（官方 quasi-exact 的等价性判定所需上下文） */
+export interface GaiaJudgeInput {
+  question: string;
+  groundTruth: string;
+  predicted: string;
+  level?: string;
+}
+
+/** 判分模型结论 */
+export interface GaiaJudgeVerdict {
+  /** 模型答案与标准答案**语义等价**（官方 quasi-exact 的核心判据） */
+  equivalent: boolean;
+  /** 判定理由（写进断言 reason，便于复核） */
+  reason?: string;
+}
+
+/**
+ * 适配器选项（2026-12-17，B 类 GAIA）：
+ *
+ * `judge` 是**可选**的等价性判定器 —— 官方 quasi-exact 允许「规范化不等值但语义等价」得 0.5。
+ * 本框架只认布尔 `pass`，所以注入后语义为：**确定性判分不等值 ⇒ 交给判分模型判等价与否**。
+ *
+ * - 未注入 ⇒ 只做确定性判分（现状；`scoringStandard` 用 `gaia-normalized-exact-match`）；
+ * - 注入后 ⇒ 口径应标注 `gaia-quasi-exact-judged`；
+ * - **判分模型抛错必须向上抛**（由 runner 归为基建失败、不计入 pass 分母），不得吞成"模型答错"。
+ *
+ * ⚠️ 仍未实现官方 **0 / 0.5 / 1 的部分分**（框架 `AssertResult` 只有布尔；缺口 X1 未动）。
+ */
+export interface GaiaAdapterOptions {
+  judge?: (input: GaiaJudgeInput) => Promise<GaiaJudgeVerdict>;
+}
+
+/** 构造 GAIA 适配器（可注入等价性判定器） */
+export function createGaiaAdapter(
+  options: GaiaAdapterOptions = {}
+): BenchmarkAdapter<unknown> {
+  const judge = options.judge;
+  return {
+    id: GAIA_ADAPTER_ID,
+    displayName: 'GAIA (General AI Assistants)',
+    toTasks(records, source) {
+      return records.map((raw, index): EvalTask => {
+        const parsed = parseGaiaRecord(index, raw);
+        return {
+          id: `${source.benchmark}:${parsed.taskId}`,
+          name: `GAIA ${parsed.level ? `L${parsed.level} ` : ''}${parsed.taskId}`,
+          level: 'L1',
+          assertionPolarity: 'positive',
+          prompt: () => buildPrompt(parsed),
+          source: {
+            ...makeBenchmarkSource(source, parsed.taskId),
+            // 子类（X4）：GAIA 的 Level 1/2/3 是显式难度分档
+            ...(parsed.level ? { category: `level-${parsed.level}` } : {}),
+          },
+          assert: async ({ finalText }) => {
+            const deterministic = scoreGaiaAnswer(finalText, parsed.answer);
+            if (deterministic.pass || !judge) return deterministic;
+            // 判分模型异常**不捕获**：向上抛 ⇒ runner 记为基建失败（不计入 pass 分母）
+            const judged = await judge({
+              question: parsed.question,
+              groundTruth: parsed.answer,
+              predicted: finalText.trim(),
+              ...(parsed.level ? { level: parsed.level } : {}),
+            });
+            return judged.equivalent
+              ? {
+                  pass: true,
+                  reason: `确定性判分不等值 ⇒ 判分模型判为等价${judged.reason ? `：${judged.reason}` : ''}`,
+                }
+              : {
+                  pass: false,
+                  reason: `确定性判分不等值，判分模型亦判为不等价${judged.reason ? `：${judged.reason}` : ''}`,
+                };
+          },
+        };
+      });
+    },
+  };
+}
+
+/** 缺省适配器（未注入判分模型：只做确定性归一化判分） */
+export const gaiaAdapter = createGaiaAdapter();

@@ -98,7 +98,25 @@ bun run ../scripts/eval-benchmark-materialize.ts \
 | `Final answer` / `final_answer` / `answer` | ✅ | 标准答案 |
 | `Level` / `level`、`file_name` | ➖ | `Level` 进提示词并映射为子类 `level-<n>`（报告 `subgroups`）；`file_name` 仅进提示词（附件需自行放入工作区） |
 
-判分：归一化后精确匹配（大小写/冠词/标点/千分位）、布尔同义、数值容差（相对 `1e-4`）、列表集合比较。**不含**官方 quasi-exact 的 LLM 判分。
+判分：归一化后精确匹配（大小写/冠词/标点/千分位）、布尔同义、数值容差（相对 `1e-4`）、列表集合比较。**不含**官方 0/0.5/1 的部分分。
+
+可注入等价性判定器（对应官方 quasi-exact 里「exact 不中但语义对」）：
+
+```ts
+import { createGaiaAdapter } from '@modules/evals/benchmarks/adapters/gaia';
+
+const adapter = createGaiaAdapter({
+  judge: async ({ question, groundTruth, predicted }) => ({
+    equivalent: /* 你的判分模型结论 */ false,
+    reason: '…',
+  }),
+});
+```
+
+- 确定性判分**通过即通过**（不调用模型）；只有不等值时才问判分模型；
+- 口径改标 `gaia-quasi-exact-judged`；
+- 判分模型**抛错会向上抛** ⇒ 由 runner 记成基建失败（环境噪声不进 pass 分母），不会被当成"模型答错"；
+- 仍**没有**部分分（框架 `AssertResult` 只有布尔），不能声称与官方 GAIA 分数同口径。
 
 ### 4.3 τ-bench（`--adapter tau-bench`，默认口径 `tau-bench-action-plan-match`）
 

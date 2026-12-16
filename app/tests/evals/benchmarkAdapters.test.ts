@@ -30,6 +30,7 @@ import {
 } from '@modules/evals/benchmarks/adapters/bfcl';
 import {
   gaiaAdapter,
+  createGaiaAdapter,
   scoreGaiaAnswer,
 } from '@modules/evals/benchmarks/adapters/gaia';
 import {
@@ -333,6 +334,68 @@ describe('GAIA 适配器', () => {
     expect(() =>
       gaiaAdapter.toTasks([{ task_id: 'x', Question: 'q' }], source)
     ).toThrow('Final answer');
+  });
+});
+
+describe('GAIA 等价性判定器注入（B 类，2026-12-17）', () => {
+  const source: BenchmarkSourceContext = {
+    benchmark: 'gaia',
+    version: 'v1.0',
+    split: 'test',
+    license: 'TEST',
+    scoringStandard: 'gaia-quasi-exact-judged',
+  };
+  const records = [
+    {
+      task_id: 'g1',
+      Question: 'Who wrote Dune?',
+      'Final answer': 'Frank Herbert',
+      Level: 1,
+    },
+  ];
+
+  it('确定性判分不等值 ⇒ 交给判分模型；判等价即通过并写明理由', async () => {
+    const [task] = createGaiaAdapter({
+      judge: async () => ({ equivalent: true, reason: '同一作者的姓名变体' }),
+    }).toTasks(records, source);
+    const result = await task.assert(ctx('Herbert, Frank'));
+    expect(result.pass).toBe(true);
+    expect(result.reason).toContain('判分模型判为等价');
+    expect(result.reason).toContain('同一作者的姓名变体');
+  });
+
+  it('判分模型判不等价 ⇒ 失败并如实写明', async () => {
+    const [task] = createGaiaAdapter({
+      judge: async () => ({ equivalent: false, reason: '作者不同' }),
+    }).toTasks(records, source);
+    const result = await task.assert(ctx('Brian Herbert'));
+    expect(result.pass).toBe(false);
+    expect(result.reason).toContain('不等价');
+    expect(result.reason).toContain('作者不同');
+  });
+
+  it('确定性判分已等值时不调用判分模型（省一次模型调用）', async () => {
+    let calls = 0;
+    const [task] = createGaiaAdapter({
+      judge: async () => {
+        calls += 1;
+        return { equivalent: false };
+      },
+    }).toTasks(records, source);
+    const result = await task.assert(ctx('  frank herbert. '));
+    expect(result.pass).toBe(true);
+    expect(calls).toBe(0);
+  });
+
+  it('判分模型抛错 ⇒ 向上抛（由 runner 归为基建失败，不吞成"模型答错"）', async () => {
+    const [task] = createGaiaAdapter({
+      judge: async () => {
+        throw new Error('judge unavailable');
+      },
+    }).toTasks(records, source);
+    await expect(task.assert(ctx('Herbert'))).rejects.toThrow(
+      'judge unavailable'
+    );
   });
 });
 

@@ -856,6 +856,54 @@ describe('适配器登记表（CLI --benchmark 依赖）', () => {
   });
 });
 
+describe('子类分组（X4，2026-12-17）', () => {
+  it('BFCL 记录的 category 透传到 source.category；缺失则不出该字段（不从 id 前缀猜）', async () => {
+    const manifestPath = writeManifestFixture({
+      benchmark: 'bfcl-cat',
+      adapter: 'bfcl',
+      scoringStandard: 'bfcl-text-json-match',
+      records: [
+        {
+          id: 'simple_python_0',
+          category: 'simple',
+          question: 'q1',
+          function: [{ name: 'f', parameters: {} }],
+          ground_truth: [{ name: 'f', arguments: {} }],
+        },
+        {
+          id: 'parallel_0',
+          question: 'q2',
+          function: [{ name: 'f', parameters: {} }],
+          ground_truth: [{ name: 'f', arguments: {} }],
+        },
+      ],
+    });
+    const loaded = await loadBenchmarkTasks({
+      manifestPath,
+      adapter: bfclAdapter,
+    });
+    expect(loaded.tasks[0].source?.category).toBe('simple');
+    // 第二个记录没有 category：宁可"无子类"，也不按 `parallel_0` 前缀猜成 parallel
+    expect(loaded.tasks[1].source?.category).toBeUndefined();
+  });
+
+  it('GAIA 的 Level 映射为 level-<n> 子类', async () => {
+    const manifestPath = writeManifestFixture({
+      benchmark: 'gaia-cat',
+      adapter: 'gaia',
+      scoringStandard: 'gaia-normalized-exact-match',
+      records: [
+        { task_id: 'g1', Question: 'q1', 'Final answer': '42', Level: 2 },
+      ],
+    });
+    const loaded = await loadBenchmarkTasks({
+      manifestPath,
+      adapter: gaiaAdapter,
+    });
+    expect(loaded.tasks[0].source?.category).toBe('level-2');
+  });
+});
+
 describe('manifest 溯源字段（X5/X6，2026-12-17）', () => {
   it('retrievedAt 合法 ISO 8601 ⇒ 透传到 manifest 与任务 source', async () => {
     const manifestPath = writeManifestFixture({

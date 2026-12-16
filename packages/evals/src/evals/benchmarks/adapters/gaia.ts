@@ -206,7 +206,11 @@ export const gaiaAdapter: BenchmarkAdapter<unknown> = {
         level: 'L1',
         assertionPolarity: 'positive',
         prompt: () => buildPrompt(parsed),
-        source: makeBenchmarkSource(source, parsed.taskId),
+        source: {
+          ...makeBenchmarkSource(source, parsed.taskId),
+          // 子类（X4）：GAIA 的 Level 1/2/3 是显式难度分档
+          ...(parsed.level ? { category: `level-${parsed.level}` } : {}),
+        },
         assert: async ({ finalText }) =>
           scoreGaiaAnswer(finalText, parsed.answer),
       };

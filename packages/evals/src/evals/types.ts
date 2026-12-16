@@ -138,6 +138,13 @@ export interface BenchmarkSource {
    * 官方数据集会原地更新，缺它就无法证明「跑的是何时拿到的那份」。
    */
   retrievedAt?: string;
+  /**
+   * 子类/子集（如 BFCL 的 `simple` / `parallel`、GAIA 的 `level-1`）。
+   *
+   * 只由**记录里显式提供**的信息填充（BFCL 记录的 `category`、GAIA 的 `Level`）；
+   * 不从 ID 前缀猜测 —— 猜错会把子类分数算到别的桶里。
+   */
+  category?: string;
   /** 官方评分口径名（如 resolved / normalized_exact_match / pass_hat_k） */
   scoringStandard?: string;
 }

@@ -35,6 +35,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
+  StandardBenchmarkGroup,
   StandardConfidence,
   StandardEvalReport,
 } from '@modules/evals/standardReport.js';
@@ -46,6 +47,8 @@ export const LEADERBOARD_ENTRY_SCHEMA = 'liri-leaderboard-entry/v1';
 /** 单个基准的榜单条目 */
 export interface LeaderboardBenchmarkEntry {
   benchmark: string;
+  /** 子类（仅 `subgroups` 中出现，如 BFCL `parallel`、GAIA `level-2`） */
+  category?: string;
   /** 是否来自外部公开基准（false ⇒ 本仓自研题集 `liri-internal`） */
   external: boolean;
   versions: string[];
@@ -99,8 +102,35 @@ export interface LeaderboardEntry {
     confidence: StandardConfidence;
   };
   benchmarks: LeaderboardBenchmarkEntry[];
+  /**
+   * 按「基准 + 子类」的二段条目（镜像标准报告 `dataset.subgroups`；无子类信息时缺省）。
+   *
+   * 官方榜单常按子类分列（BFCL simple/parallel/live、GAIA Level 1-3），保留它才能逐行对照。
+   */
+  subgroups?: LeaderboardBenchmarkEntry[];
   /** 诚实声明（任何使用该条目的展示都应保留） */
   notes: string[];
+}
+
+/** 分组 → 榜单条目（benchmark 维度与子类维度共用，避免两份映射） */
+function toEntry(group: StandardBenchmarkGroup): LeaderboardBenchmarkEntry {
+  return {
+    benchmark: group.benchmark,
+    ...(group.category ? { category: group.category } : {}),
+    external: group.benchmark !== INTERNAL_BENCHMARK_ID,
+    versions: [...group.versions],
+    splits: [...group.splits],
+    licenses: [...group.licenses],
+    scoringStandards: [...group.scoringStandards],
+    taskCount: group.taskCount,
+    answeredTaskCount: group.answeredTaskCount,
+    pass1Mean: group.pass1Mean,
+    passKRate: group.passKRate,
+    ...(group.resolvedRate === undefined
+      ? {}
+      : { resolvedRate: group.resolvedRate }),
+    confidence: group.confidence,
+  };
 }
 
 /**
@@ -111,24 +141,11 @@ export interface LeaderboardEntry {
 export function buildLeaderboardEntry(
   report: StandardEvalReport
 ): LeaderboardEntry {
-  const benchmarks: LeaderboardBenchmarkEntry[] = report.dataset.benchmarks.map(
-    (group) => ({
-      benchmark: group.benchmark,
-      external: group.benchmark !== INTERNAL_BENCHMARK_ID,
-      versions: [...group.versions],
-      splits: [...group.splits],
-      licenses: [...group.licenses],
-      scoringStandards: [...group.scoringStandards],
-      taskCount: group.taskCount,
-      answeredTaskCount: group.answeredTaskCount,
-      pass1Mean: group.pass1Mean,
-      passKRate: group.passKRate,
-      ...(group.resolvedRate === undefined
-        ? {}
-        : { resolvedRate: group.resolvedRate }),
-      confidence: group.confidence,
-    })
-  );
+  const benchmarks: LeaderboardBenchmarkEntry[] =
+    report.dataset.benchmarks.map(toEntry);
+  const subgroups: LeaderboardBenchmarkEntry[] = (
+    report.dataset.subgroups ?? []
+  ).map(toEntry);
 
   const notes = [
     '本条目为 Liri 自定义 schema（liri-leaderboard-entry/v1），非 Inspect AI / OpenAI Evals 等第三方官方导入格式；跨系统对比请按 scoringStandards 逐项核对口径。',
@@ -172,6 +189,7 @@ export function buildLeaderboardEntry(
       confidence: report.metrics.confidence,
     },
     benchmarks,
+    ...(subgroups.length > 0 ? { subgroups } : {}),
     notes,
   };
 }

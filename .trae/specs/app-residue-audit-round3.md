@@ -3,7 +3,7 @@
 
 # app 残留 / 重复审计（第三轮）：workflow 迁出后的复核与清理方案
 
-- **状态**：✅ **P0 / P1 / P3 已执行（2026-12-08）**；P2 仍待评审 —— 审计读数与后续方案见下
+- **状态**：✅ **P0 / P1 / P3 已执行（2026-12-08）；P2 已执行（2026-12-16）** —— 审计读数与后续方案见下
 - **前置**：第一轮 [app-residue-audit-and-cleanup.md](./app-residue-audit-and-cleanup.md)、第二轮 [app-residue-audit-round2.md](./app-residue-audit-round2.md)、workflow 已迁出为 `packages/workflow`（`e4bed14e7`）
 - **目标**：回答 ① app 内是否还有**未迁移**实现；② 是否存在**重复**；③ 给出可执行的清理方案。
 
@@ -67,7 +67,7 @@
 |---|---|---|---|
 | P0 | 删 5 个空目录（本地）；删 D1 `cli/exports.ts`；删 D2 `commands/builtin/index.ts` 并移除 `layer-exceptions.json#BRL-001` | 低 | `typecheck` + `lint:arch` + `lint:refs` 全绿；无新增基线 |
 | P1 | D3–D5（wizard / ai-policy / ToolExecutionOptimizer）：先摘导出与登记（`ModuleDefinitions` 的 wizard id 需同批判定），观察一个提交后再删实现 | 中 | ✅ 已执行（见 §10） |
-| P2 | D6/D7：逐项确认旧钩子引擎/旧 chat 服务是否被字符串或按名加载；确认后同 P1 两步删除 | 中高 | 全量 `ci`；钩子相关测试全绿 |
+| P2 | D6/D7：逐项确认旧钩子引擎/旧 chat 服务是否被字符串或按名加载；确认后同 P1 两步删除 | 中高 | ✅ 已执行（见 §11） |
 | P3 | `knowledge` 下沉：先定义 `AIProviderPort`（embedding/modelRouter/aiService），再纯移动到 `packages/knowledge` | 高 | ✅ 已执行（见 §9） |
 
 **提交纪律**：删除项在提交信息写明 CD01–CD06 核查结论（静态/动态/配置/构建变体/运行模式/回滚方式）；迁移项写明"纯移动、行为逐字不变"。
@@ -165,3 +165,28 @@ Grep "class (MCPConnectionManager|MCPToolBridge|MCPServerManager|MCPMarketplace|
 **CD01–CD06 核查**：三者均为 0 静态/动态/字符串消费者（wizard 仅有元数据登记，无实现注册；
 ai/policy 仅 1 处注释提及；optimizer 无引用且无 CLI main 守卫）；不属 `code-deletion.md` §2
 关键模块白名单；删除落在独立提交，可按提交 revert。
+
+---
+
+## 11. 实施记录：P2（D6/D7，2026-12-16）
+
+### 11.1 CD01–CD04 核查结论
+
+| 核查项 | D6（旧钩子引擎） | D7（旧 chat 服务） |
+|---|---|---|
+| **CD01** 静态/动态/配置注册 | `app/src/hooks/{core,utils}` 旧文件已不存在（运行时钩子链 2026-12-10 下沉 `packages/hooks`；`app/src/hooks/index.ts` 仅 `export * from '@openliri/hooks'` + React hooks），无需再删 | 三文件（`MessageProcessingService.ts` 461 行 / `MessageCompressionService.ts` 412 行 / `PerformanceOptimizationService.ts` 389 行）全仓仅自身命中；无 `import`/`require`/`import()`/字符串路径/按名 `getInstance` 调用；`app/src/chat/index.ts` 与 `chat/services/__tests__` 均无导出或引用 |
+| **CD02** 构建/插件/运行时发现 | 无 build variant / 插件入口引用 | `app/scripts/build-variant.ts` 无按名入口；无目录扫描/约定式加载；`chat/services` 无 barrel |
+| **CD03** DI/反射/协议入口 | 无 | 无 DI 注册、无装饰器/反射、无 HTTP/IPC 路由引用；非安全/权限/会话恢复关键模块（CD07 不适用） |
+| **CD04** 测试/变体/运行模式 | 相关 hooks 测试在 `packages/hooks` 覆盖 | `app/tests`、`app/src/**` 内联测试 0 引用；CLI/REPL/MCP/DAEMON/TEST 均不可达（零入口） |
+| **CD05** 先摘入口再删实现 | 入口已先移除（已迁移） | 不存在任何入口（0 引用、0 注册）⇒ 摘入口步骤为空操作；直接删除实现 |
+| **CD06** 独立提交 + 回滚 | 沿用迁移提交 | 独立提交；回滚 = `git revert <commit>` 或恢复以下 blob：`MessageProcessingService` `6ff6713cfc65…`、`MessageCompressionService` `b7b4c68fb395…`、`PerformanceOptimizationService` `07f0e86e30fb…` |
+
+### 11.2 文档/台账同步
+
+- `.trae/architecture/state-literal-baseline.json` 经 `lint:state-ratchet --update --reason` 下调（移出已删文件条目）；
+- `.trae/rules/architecture-compliance.md` R01-004 例外行转为历史记录（已删除）；
+- 本文件 §5 P2 标 ✅。
+
+### 11.3 验证
+
+- `typecheck` 通过；`lint:state-ratchet` 通过（基线已下调）；全量 `bun run ci` 通过（见提交记录）。

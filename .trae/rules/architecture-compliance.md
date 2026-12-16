@@ -848,7 +848,7 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
 | R01-004 | ~~`subagent/communication/PermissionSync.ts`~~ | 已修复（改用 TTLCache）；**2026-10-06 该文件已删除**（N-78：整套 `subagent/communication/` 家族 0 消费者、被 `TeammateManager` 取代）⇒ 本行转为历史记录 | ~~✅~~ **已删除** |
 | R01-004 | ~~`cost/CostCache.ts`~~ | 已使用 CacheService（非自建 Map），不违反 R01-004；**2026-10-24 核查：全仓已不存在** ⇒ 本行转为历史记录 | ~~✅~~ **已删除** |
 | R01-004 | `tools/cache/ToolCacheManager.ts` | 自建持久缓存 + ICache 实现，待委托到标准实现 | 2026-Q3 |
-| R01-004 | `chat/services/PerformanceOptimizationService.ts` | 缓存+批处理+事件混合服务，需模块级重构 | 2026-Q3 |
+| R01-004 | ~~`chat/services/PerformanceOptimizationService.ts`~~ | 缓存+批处理+事件混合服务；**2026-12-16 全仓 0 消费者，已按 CD01–CD06 删除**（见 `app-residue-audit-round3.md` §11）⇒ 本行转为历史记录 | ~~2026-Q3~~ **已删除** |
 | R01-004 | `core/utils/Performance.ts` | 自建 MemoryCache（大小驱动淘汰），待改用标准实现 | 2026-Q3 |
 | R01-004 | `performance/CacheAndLazyLoading.ts` | 自建 CacheManager（大小+过期管理），需模块级重构 | 2026-Q3 |
 | R01-004 | `acp/control-plane/runtime-cache.ts` | 已修复，改用 TTLCache | ✅ |

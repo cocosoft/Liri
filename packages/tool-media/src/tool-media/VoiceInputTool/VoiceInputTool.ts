@@ -518,15 +518,23 @@ export class VoiceInputTool implements Tool {
   private async handleCheck(): Promise<ToolResult> {
     const availability = await voiceService.checkRecordingAvailability();
     const dependencies = await voiceService.checkVoiceDependencies();
+    // G3/G6（2026-12-16 修复）：check 此前只看录音依赖，未探测 STT Provider 就绪
+    // ⇒ 未装 faster-whisper 的机器仍报 available:true / missing:[]（与 transcribeFile 实际失败矛盾）。
+    const readiness = await ensureSTTProvidersReady();
     const missing = [
-      ...new Set([...dependencies.missing, ...availability.missing]),
+      ...new Set([
+        ...dependencies.missing,
+        ...availability.missing,
+        ...readiness.missing,
+      ]),
     ];
     const remediation = buildRemediation(missing);
     const providerMode = this.resolveProviderMode();
     const modeText = providerMode === 'cloud' ? '云端' : '本地';
     const remediationText = formatRemediationText(remediation);
+    const ready = availability.available && readiness.ready;
     const output = [
-      availability.reason || '语音输入就绪',
+      availability.reason || (ready ? '语音输入就绪' : '语音输入未就绪'),
       `当前 STT 识别模式：${modeText}`,
       ...(remediationText ? [remediationText] : []),
     ].join('\n');
@@ -535,8 +543,8 @@ export class VoiceInputTool implements Tool {
       status: ToolExecutionStatus.SUCCESS,
       data: {
         recording: this.isActive,
-        available: availability.available,
-        dependenciesAvailable: dependencies.available,
+        available: ready,
+        dependenciesAvailable: dependencies.available && readiness.ready,
         missing,
         ...(remediation.length > 0 ? { remediation } : {}),
         providerMode,

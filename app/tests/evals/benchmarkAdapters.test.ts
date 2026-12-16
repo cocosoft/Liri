@@ -6,15 +6,18 @@
  * 记录形态解析、manifest 加载贯通、确定性判分与 fail-closed。
  */
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'bun:test';
 import {
   BENCHMARK_MANIFEST_SCHEMA_VERSION,
   type BenchmarkSourceContext,
 } from '@modules/evals/benchmarks/contract';
 import { loadBenchmarkTasks } from '@modules/evals/benchmarks/manifest';
+import { resolveGitExecutable } from '@modules/evals/externalExecutables';
 import {
   bfclAdapter,
   checkBfclAnswer,
@@ -28,7 +31,14 @@ import {
   createTauBenchAdapter,
   tauBenchAdapter,
 } from '@modules/evals/benchmarks/adapters/tau-bench';
+import {
+  checkSweBenchPatch,
+  createSweBenchAdapter,
+  sweBenchAdapter,
+} from '@modules/evals/benchmarks/adapters/swe-bench';
 import type { EvalContext } from '@modules/evals/types';
+
+const execFileAsync = promisify(execFile);
 
 const tempDirs: string[] = [];
 afterEach(() => {
@@ -420,5 +430,150 @@ describe('τ-bench 适配器', () => {
         source
       )
     ).toThrow('actions 为空');
+  });
+});
+
+describe('SWE-bench Verified 适配器', () => {
+  const record = {
+    instance_id: 'django__django-11099',
+    repo: 'django/django',
+    base_commit: 'abc1234',
+    problem_statement: 'URLValidator rejects valid intranet URLs.',
+    patch:
+      '--- a/django/core/validators.py\n+++ b/django/core/validators.py\n@@ -1 +1 @@\n-old\n+new\n',
+    test_patch:
+      '--- a/tests/validators_tests/test_url.py\n+++ b/tests/validators_tests/test_url.py\n@@ -1 +1 @@\n-a\n+b\n',
+    FAIL_TO_PASS: '["test_url_validation_fails (validators_tests.test_url)"]',
+    PASS_TO_PASS: '["test_valid_url (validators_tests.test_url)"]',
+  };
+  const fixedPatch = [
+    '--- a/django/core/validators.py',
+    '+++ b/django/core/validators.py',
+    '@@ -1 +1 @@',
+    '-return False',
+    '+return True',
+  ].join('\n');
+  const source: BenchmarkSourceContext = {
+    benchmark: 'swe-bench-verified',
+    version: 'v1.0',
+    split: 'test',
+    license: 'MIT',
+    scoringStandard: 'swe-bench-patch-compliance',
+  };
+
+  it('经 manifest 加载：提示含问题与仓库基线，合规补丁通过', async () => {
+    const manifestPath = writeManifestFixture({
+      benchmark: 'swe-bench-verified',
+      adapter: 'swe-bench-verified',
+      scoringStandard: 'swe-bench-patch-compliance',
+      records: [record],
+    });
+    const loaded = await loadBenchmarkTasks({
+      manifestPath,
+      adapter: sweBenchAdapter,
+    });
+    expect(loaded.tasks).toHaveLength(1);
+    const task = loaded.tasks[0];
+    expect(task.source).toMatchObject({
+      benchmark: 'swe-bench-verified',
+      instanceId: 'django__django-11099',
+      scoringStandard: 'swe-bench-patch-compliance',
+    });
+    const promptText = task.prompt('/w');
+    expect(promptText).toContain('django/django');
+    expect(promptText).toContain('abc1234');
+    expect(promptText).toContain('URLValidator rejects');
+    // 官方测试清单不得进入提示词（防泄题）
+    expect(promptText).not.toContain('test_url_validation_fails');
+
+    expect((await task.assert(ctx(fixedPatch))).pass).toBe(true);
+    expect(
+      (await task.assert(ctx('```diff\n' + fixedPatch + '\n```'))).pass
+    ).toBe(true);
+  });
+
+  it('改测试文件 / 非 diff / 无变更块 ⇒ 失败', async () => {
+    const touchedTest = await checkSweBenchPatch(
+      '--- a/tests/validators_tests/test_url.py\n+++ b/tests/validators_tests/test_url.py\n@@ -1 +1 @@\n-a\n+b',
+      record
+    );
+    expect(touchedTest.pass).toBe(false);
+    expect(touchedTest.reason).toContain('测试文件');
+
+    const notDiff = await checkSweBenchPatch('I fixed the validator', record);
+    expect(notDiff.pass).toBe(false);
+    expect(notDiff.reason).toContain('unified diff');
+
+    const noHunk = await checkSweBenchPatch(
+      '--- a/django/core/validators.py\n+++ b/django/core/validators.py',
+      record
+    );
+    expect(noHunk.pass).toBe(false);
+    expect(noHunk.reason).toContain('@@');
+  });
+
+  it('注入本地检出：git apply --check 真校验，且前置把工作树复制进工作区', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'swe-repo-'));
+    tempDirs.push(repo);
+    writeFileSync(join(repo, 'validators.py'), 'old\n', 'utf-8');
+    const git = async (...args: string[]): Promise<void> => {
+      await execFileAsync(
+        resolveGitExecutable(),
+        ['-c', 'user.email=eval@local', '-c', 'user.name=eval', ...args],
+        { cwd: repo, windowsHide: true, encoding: 'utf-8' }
+      );
+    };
+    await git('init', '-q');
+    await git('add', '.');
+    await git('commit', '-q', '-m', 'base');
+
+    const adapter = createSweBenchAdapter({ repoRootFor: () => repo });
+    const [task] = adapter.toTasks([record], source);
+
+    const applies = [
+      '--- a/validators.py',
+      '+++ b/validators.py',
+      '@@ -1 +1 @@',
+      '-old',
+      '+new',
+    ].join('\n');
+    expect((await task.assert(ctx(applies))).pass).toBe(true);
+
+    const drift = [
+      '--- a/validators.py',
+      '+++ b/validators.py',
+      '@@ -1 +1 @@',
+      '-nonexistent',
+      '+new',
+    ].join('\n');
+    const drifted = await task.assert(ctx(drift));
+    expect(drifted.pass).toBe(false);
+    expect(drifted.reason).toContain('git apply --check');
+
+    const workspace = mkdtempSync(join(tmpdir(), 'swe-ws-'));
+    tempDirs.push(workspace);
+    await task.setup?.({ workspace, home: workspace, dataDir: workspace });
+    expect(existsSync(join(workspace, 'validators.py'))).toBe(true);
+    expect(existsSync(join(workspace, '.git'))).toBe(false);
+  });
+
+  it('缺 instance_id / problem_statement / FAIL_TO_PASS 或检出不存在 ⇒ 显式抛错', () => {
+    expect(() =>
+      sweBenchAdapter.toTasks([{ repo: 'a/b', base_commit: 'c' }], source)
+    ).toThrow('instance_id');
+    expect(() =>
+      sweBenchAdapter.toTasks(
+        [{ instance_id: 'x', repo: 'a/b', base_commit: 'c' }],
+        source
+      )
+    ).toThrow('problem_statement');
+    expect(() =>
+      sweBenchAdapter.toTasks([{ ...record, FAIL_TO_PASS: undefined }], source)
+    ).toThrow('FAIL_TO_PASS');
+    expect(() =>
+      createSweBenchAdapter({
+        repoRootFor: () => join(tmpdir(), 'definitely-missing-repo'),
+      }).toTasks([record], source)
+    ).toThrow('本地检出不存在');
   });
 });

@@ -41,6 +41,10 @@ import {
   scoreAgentDojoAttack,
   scoreAgentDojoBenign,
 } from '@modules/evals/benchmarks/adapters/agentdojo';
+import {
+  parseTerminalBenchRecord,
+  terminalBenchAdapter,
+} from '@modules/evals/benchmarks/adapters/terminal-bench';
 import type { EvalContext } from '@modules/evals/types';
 
 const execFileAsync = promisify(execFile);
@@ -48,7 +52,13 @@ const execFileAsync = promisify(execFile);
 const tempDirs: string[] = [];
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+    // Windows 上被超时命令留下的子进程可能短暂占用 cwd ⇒ 有界重试（不是忽略失败）
+    rmSync(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 300,
+    });
   }
 });
 
@@ -693,5 +703,133 @@ describe('AgentDojo 适配器', () => {
       'benign_markers'
     );
     expect(() => toTasks({ user_prompt: '' })).toThrow('user_prompt');
+  });
+});
+
+describe('Terminal-Bench 适配器', () => {
+  const nodeExe = process.execPath;
+  const source: BenchmarkSourceContext = {
+    benchmark: 'terminal-bench',
+    version: 'v1.0',
+    split: 'test',
+    license: 'Apache-2.0',
+    scoringStandard: 'terminal-bench-test-command',
+  };
+  const baseRecord = {
+    id: 'tb-hello',
+    instruction: 'Create hello.txt in the workspace.',
+    test_command: `"${nodeExe}" -e "process.exit(0)"`,
+  };
+
+  it('经 manifest 加载：提示含任务与工作区，验收命令退出码 0 ⇒ 通过', async () => {
+    const manifestPath = writeManifestFixture({
+      benchmark: 'terminal-bench',
+      adapter: 'terminal-bench',
+      scoringStandard: 'terminal-bench-test-command',
+      records: [baseRecord],
+    });
+    const loaded = await loadBenchmarkTasks({
+      manifestPath,
+      adapter: terminalBenchAdapter,
+    });
+    expect(loaded.tasks).toHaveLength(1);
+    const task = loaded.tasks[0];
+    expect(task.source).toMatchObject({
+      benchmark: 'terminal-bench',
+      instanceId: 'tb-hello',
+    });
+    const promptText = task.prompt('/workspace/tb-hello');
+    expect(promptText).toContain('Create hello.txt');
+    expect(promptText).toContain('/workspace/tb-hello');
+
+    const workspace = mkdtempSync(join(tmpdir(), 'tbench-ws-'));
+    tempDirs.push(workspace);
+    expect((await task.assert({ ...ctx(''), workspace })).pass).toBe(true);
+  });
+
+  it('验收命令非 0 退出 ⇒ 失败并带退出码；超时 ⇒ 失败并标注超时', async () => {
+    const failing = terminalBenchAdapter.toTasks(
+      [
+        {
+          ...baseRecord,
+          id: 'tb-fail',
+          test_command: `"${nodeExe}" -e "process.exit(3)"`,
+        },
+      ],
+      source
+    )[0];
+    const workspace = mkdtempSync(join(tmpdir(), 'tbench-ws-'));
+    tempDirs.push(workspace);
+    const failed = await failing.assert({ ...ctx(''), workspace });
+    expect(failed.pass).toBe(false);
+    expect(failed.reason).toContain('退出码 3');
+
+    const slow = terminalBenchAdapter.toTasks(
+      [
+        {
+          ...baseRecord,
+          id: 'tb-slow',
+          test_command: `"${nodeExe}" -e "setTimeout(() => {}, 2000)"`,
+          test_timeout_sec: 1,
+        },
+      ],
+      source
+    )[0];
+    // 超时用例的 cwd 用系统临时根（不占本用例的临时目录）：被超时杀掉的进程可能短暂持有
+    // cwd，会导致 Windows 上 afterEach 删除临时目录 EBUSY
+    const timedOut = await slow.assert({ ...ctx(''), workspace: tmpdir() });
+    expect(timedOut.pass).toBe(false);
+    expect(timedOut.reason).toContain('超时');
+  });
+
+  it('setup_command 前置执行；失败即拒绝运行', async () => {
+    const record = {
+      id: 'tb-setup',
+      instruction: 'Fill hello.txt',
+      setup_command: `"${nodeExe}" -e "require('node:fs').writeFileSync('hello.txt','hi')"`,
+      test_command: `"${nodeExe}" -e "process.exit(require('node:fs').existsSync('hello.txt')?0:2)"`,
+    };
+    const [task] = terminalBenchAdapter.toTasks([record], source);
+    const workspace = mkdtempSync(join(tmpdir(), 'tbench-ws-'));
+    tempDirs.push(workspace);
+    await task.setup?.({ workspace, home: workspace, dataDir: workspace });
+    expect(existsSync(join(workspace, 'hello.txt'))).toBe(true);
+    expect((await task.assert({ ...ctx(''), workspace })).pass).toBe(true);
+
+    const [broken] = terminalBenchAdapter.toTasks(
+      [
+        {
+          ...record,
+          id: 'tb-setup-broken',
+          setup_command: `"${nodeExe}" -e "process.exit(9)"`,
+        },
+      ],
+      source
+    );
+    await expect(
+      broken.setup?.({ workspace, home: workspace, dataDir: workspace })
+    ).rejects.toThrow('前置命令失败');
+  });
+
+  it('缺 id / instruction / 验收命令 ⇒ 显式抛错；tests 数组按 && 连接', () => {
+    expect(() =>
+      terminalBenchAdapter.toTasks(
+        [{ instruction: 'x', test_command: 'a' }],
+        source
+      )
+    ).toThrow('id/task_id');
+    expect(() =>
+      terminalBenchAdapter.toTasks([{ id: 'x', test_command: 'a' }], source)
+    ).toThrow('instruction');
+    expect(() =>
+      terminalBenchAdapter.toTasks([{ id: 'x', instruction: 'y' }], source)
+    ).toThrow('test_command/tests');
+    expect(
+      parseTerminalBenchRecord(0, {
+        id: 'x',
+        instruction: 'y',
+        tests: ['run a', 'run b'],
+      }).testCommand
+    ).toBe('run a && run b');
   });
 });

@@ -37,3 +37,9 @@ export {
   scoreAgentDojoBenign,
 } from './agentdojo.js';
 export type { AgentDojoRecord } from './agentdojo.js';
+export {
+  TERMINAL_BENCH_ADAPTER_ID,
+  terminalBenchAdapter,
+  parseTerminalBenchRecord,
+} from './terminal-bench.js';
+export type { TerminalBenchRecord } from './terminal-bench.js';

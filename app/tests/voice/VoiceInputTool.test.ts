@@ -718,6 +718,44 @@ describe('voice_input transcribeFile（G2/G3/G8）', () => {
     expect(VoiceInputOutputSchema.safeParse(r.data).success).toBe(true);
   });
 
+  it('check 探测 STT 引擎未就绪 ⇒ available=false + missing faster_whisper + 可执行命令', async () => {
+    const restoreAll = spyOn(STTRegistry, 'getAllProviders').mockReturnValue(
+      []
+    );
+    const restoreReg = spyOn(STTRegistry, 'registerDefaults').mockResolvedValue(
+      undefined
+    );
+    const restoreAvail = spyOn(
+      STTRegistry,
+      'hasAvailableProvider'
+    ).mockResolvedValue(false);
+    try {
+      const r = await tool.execute({ action: 'check' });
+      expect(r.status).toBe('success');
+      const data = r.data as {
+        available?: boolean;
+        dependenciesAvailable?: boolean;
+        missing?: string[];
+        remediation?: Array<{ missing: string; command?: string }>;
+      };
+      expect(data.available).toBe(false);
+      expect(data.dependenciesAvailable).toBe(false);
+      expect(data.missing).toContain('faster_whisper');
+      expect(data.remediation).toEqual([
+        expect.objectContaining({
+          missing: 'faster_whisper',
+          command: 'pip install faster-whisper',
+        }),
+      ]);
+      expect(r.output).toContain('pip install faster-whisper');
+      expect(r.output).toContain('未就绪');
+    } finally {
+      restoreAll.mockRestore();
+      restoreReg.mockRestore();
+      restoreAvail.mockRestore();
+    }
+  });
+
   it('存在云端 provider 时 check 明示云端模式（G11）', async () => {
     const spy = spyOn(STTRegistry, 'getAllProviders').mockReturnValue([
       { id: 'cloud', type: 'cloud' },

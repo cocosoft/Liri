@@ -94,3 +94,9 @@
 - 2026-12-16（摄像头前端采集）：新增 `CameraCaptureModal.tsx` 并接入 `ChatInput` 上传菜单；
   `chat.camera*` zh/en 文案补齐；新增 `cameraCaptureModal.test.tsx`（5 例）；
   client 全量测试与类型检查、ESLint 通过。
+- 2026-12-16（G6 实测修复）：`VoiceInputTool.handleCheck` 原只查录音依赖、未探测 STT Provider 就绪
+  ⇒ 未装 `faster_whisper` 的机器仍报 `available:true / missing:[]`（与 `transcribeFile` 实际失败矛盾）。
+  现合并 `ensureSTTProvidersReady()` 的 `missing` 与 `remediation`，`available`/`dependenciesAvailable`
+  反映整机就绪状态；本机真机快照：`available:false`、`missing:['faster_whisper']`、
+  `remediation[0].command='pip install faster-whisper'`、`providerMode:'local'`；
+  新增 1 条引擎未就绪回归用例（`VoiceInputTool.test.ts`，70 pass）。

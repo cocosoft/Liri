@@ -37,6 +37,7 @@
 - CLI 新增可选 `--standard-report`（缺省不写，既有输出逐字不变）；既有 `report.ts` JSON 在任务有 `source` 时附带该字段。
 - CLI 新增可选 `--benchmark=<manifest路径>[,...]`（2026-12-16）：按 manifest 加载外部基准任务并**追加**到本次运行（默认题集与基线分母不变）；适配器 id 由 manifest 自身声明（`findBenchmarkAdapter`）；**禁止**与 `--gate` / `--baseline` 同用（外部题不在本仓基线内，否则门禁一律判红）；基准对比用 `--standard-report`。
 - CLI 新增干跑 `--list-benchmark-tasks`（与 `--list-source-tasks` 同取向）：**不需要模型**，打印每个 manifest 的基准名/切片/任务数/口径/前 5 个任务 ID 并退出 0；加载失败仍 `exit 2`。二者共用 `loadBenchmarkSets()`，避免两套口径漂移。
+- 新增 `packages/evals/src/evals/leaderboard.ts`（2026-12-16）：标准报告 → `liri-leaderboard-entry/v1`（一条目一基准；字段逐项映射，不新增派生指标）+ CLI 可选 `--leaderboard`（写 `leaderboard-<stamp>.json`，缺省不写）。**刻意不做样本级导出**（Inspect AI / OpenAI Evals 需 prompt+期望输出+模型响应，本仓断言是代码且标准报告已剥离 attempt 正文 ⇒ 硬转即伪造口径）；`notes` 恒声明非官方格式，存在外部基准时追加「与官方数值不可直接对等」。
 
 ## 3. 非目标（本轮不做）
 

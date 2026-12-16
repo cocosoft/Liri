@@ -278,3 +278,26 @@
 3. **C 类**（需新执行环境）：~~Terminal-Bench 容器化（2026-12-17 已落地，见 §9.2）~~ → AgentDojo 工具返回值注入（**第一步已落地** 2026-12-17，见 §8.6）→ τ-bench 用户模拟器（**基础设施已落地** 2026-12-17：多轮驱动 + `userSimulator` 注入；真实模型验证与领域工具仍缺）。
 
 > **不可弥补项**：X2（单轮 runner）与 X3（无容器）在改动 runner/引入容器之前，任何「与官方同分」的宣称都不成立。
+> （2026-12-17 更新：X2 的多轮基础设施已在评测层落地，见 §10.2 X2 行；X3 已由 Terminal-Bench / SWE-bench 的 `docker_image` 通道覆盖。）
+>
+> **冒烟证据（2026-12-17）**：用临时 manifest（各 1 条记录，含 τ-bench `actions`、Terminal-Bench `docker_image`+`docker_memory/cpus/network`）跑
+> `bun run eval -- --list-benchmark-tasks --benchmark=<manifest>`，两个基准均通过 manifest 校验（sha256/recordCount）并成功物化任务；
+> 说明"manifest → 适配器 → 任务"的干跑链路与新增字段解析未被破坏。
+
+## 11. 待评审：领域工具与会话状态判定（X2.1 设计草案，未实现）
+
+**为什么单独立项**：官方 τ-bench / AgentDojo 的分值建立在「Agent 通过**领域工具**改变环境状态，再按**状态检查器**判定」上。
+本仓适配器目前只看**最终回答里的动作计划**（τ-bench）或**标记命中**（AgentDojo），因此即使多轮已可用（§10.2 X2），
+也仍不能与官方数值对等。补齐它需要给评测侧引入 per-task 工具注册与状态检查，属能力层改动，**先评审再动手**。
+
+**若批准，建议的最小路线**
+
+1. **工具注册面**：`EvalTask.domainTools?: DomainToolDef[]`（name / JSON Schema / 只读或写）+ 评测侧运行时把任务级工具注册进沙箱的工具表；
+   只允许**写进隔离工作区里的状态文件**，不得触达宿主路径（与 A7 防泄题同一约束）。
+2. **状态检查面**：`EvalTask.stateCheck?: (ctx: { stateFile }) => Promise<AssertResult>` —— 由适配器提供，按官方 suite 的检查语义实现
+   （τ-bench 是 SQLite 终态哈希；AgentDojo 是环境快照比对）。
+3. **口径与门禁**：新口径名（如 `tau-bench-state-hash`）不得复用 `tau-bench-action-plan-match`；未实现状态检查的任务必须继续用旧口径名，
+   报告不得把两者混算（子类分组按 `scoringStandard` 已可区分）。
+4. **真机验收**：需真实模型 + 官方数据各一组，跑通「多轮 → 工具 → 状态检查」后再更新 §10.1 对应行的状态列；
+   在此之前保持 B/C 标记与"不可与官方同分"的表述。
+5. **不做的部分**：不内置模型调用（用户模拟器与工具语义仍由调用方注入）；不下载官方数据；不复现 LLM 标注（`communicate_info` / `nl_assertions`）。

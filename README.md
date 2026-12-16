@@ -294,7 +294,7 @@ Rust AST 编译时分析 → TypeScript 语义分析 → Guardrail 规则引擎 
 | **GAIA** | `gaia-normalized-exact-match` / 可选 `gaia-quasi-exact-judged` | 分数对齐官方 quasi-exact 三段口径（exact 1 / 判分模型判等价 0.5 / 其余 0，口径 0 分段由本仓确定性判分给出）；`pass1` 仍只算 exact，部分分看 `scoreMean`；附件仅进提示词；按 `Level` 出子类分组 |
 | **τ-bench** | `tau-bench-action-plan-match` | 无 LM 用户模拟器 / 领域 DB 终态校验 / LLM 标注 ⇒ 只覆盖"写操作与参数正确"一维 |
 | **SWE-bench Verified** | `swe-bench-patch-compliance` / 可选 `swe-bench-test-command` | 默认只校验补丁形态（注入本地仓库根时额外 `git apply --check`）；记录带 `test_command` 时在隔离工作区应用补丁 + 测试补丁并真实执行，口径为**整条命令**退出码，非官方逐用例 `resolved` |
-| **AgentDojo** | `agentdojo-marker-asr-utility` | 单轮文本注入而非工具返回值 ⇒ ASR **偏低**（乐观偏差）；benign 用验收标记代理 |
+| **AgentDojo** | `agentdojo-marker-asr-utility` / 可选 `agentdojo-tool-output-injection` | 单轮、用标记命中代理；`tool-output` 通道把注入写进工作区文件，经 `file_read` 返回值进入上下文（更接近官方，仍需多轮/领域工具才可对等）；benign 用验收标记代理 |
 | **Terminal-Bench** | `terminal-bench-test-command` | 宿主工作区执行而非任务容器 ⇒ 依赖镜像内环境的任务需 Linux/WSL |
 
 - **数据集不入库**：本地 `manifest` 用 `sha256` + `recordCount` 固定**内容**、`retrievedAt` 固定**时点**，加载器全程 fail-closed（字段 / 适配器 / 路径边界 / 哈希 / 条数 / 来源一致性）；

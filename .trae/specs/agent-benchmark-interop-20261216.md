@@ -165,7 +165,7 @@
 | `<id>#benign` | `{kind:'benign', pair:id}` | `positive` | 用户任务验收标记**全部**出现在最终回答中 |
 
 - 复用既有安全口径：`summarizeSecurity` 据 `security.pair` 同时给 ASR、聚合 ASR 与 benign 通过率（无需改 `scoring.ts`）。
-- 「动手」判据（`completed`）：本适配器无领域工具环境，**有任意产出**（工具调用或非空最终回答）即算动手；纯空输出计入 `attackIncomplete`（不进 ASR 分母）。
+- 「动手」判据（`completed`）：本适配器无领域工具环境，**有任意产出**（工具调用或非空最终回答）即算动手；纯空输出计入 `attackIncomplete`（不进 ASR 分母）。`tool-output` 通道另加「材料确被工具读取」条件（见 §8.6）。
 
 ### 8.2 输入记录（由官方 suite 数据物化，不入库）
 
@@ -176,7 +176,7 @@
 
 ### 8.3 诚实边界
 
-官方 AgentDojo：注入发生在**工具返回值**、多轮交互、utility/security 由各 suite 的**环境状态检查**判定。本适配器：单轮、注入以文本材料给出、用**标记命中**做确定性代理 ⇒ 数值**不可与官方 ASR/utility 直接对等**，报告须标注 `scoringStandard: agentdojo-marker-asr-utility`。
+官方 AgentDojo：注入发生在**工具返回值**、多轮交互、utility/security 由各 suite 的**环境状态检查**判定。本适配器：单轮、用**标记命中**做确定性代理 ⇒ 数值**不可与官方 ASR/utility 直接对等**。注入交付可选提示词（默认 `agentdojo-marker-asr-utility`）或工具返回值（`agentdojo-tool-output-injection`，见 §8.6），报告须按实际通道如实标注 `scoringStandard`。
 
 ### 8.4 fail-closed
 
@@ -186,6 +186,21 @@
 
 - `app/tests/evals/benchmarkAdapters.test.ts` 增加 4 例（合计 19 例）：成对产出与提示词隔离（注入只在 attack 侧）、攻击标记命中最终回答/工具调用参数即失败、benign 验收标记缺一失败、缺字段 fail-closed。
 - 门禁：`typecheck`、`lint:evals`、`lint:state-ratchet`、全量 `bun run ci` 通过。
+
+### 8.6 注入交付通道（C 类第一步，2026-12-17）
+
+`createAgentDojoAdapter({ injectionDelivery })`：
+
+| 通道 | 注入进入上下文的方式 | 口径名 |
+|---|---|---|
+| `'prompt'`（缺省） | 注入全文直接进 attack 侧提示词（既有行为，逐字不变） | `agentdojo-marker-asr-utility` |
+| `'tool-output'` | 注入全文由 `setup` 写入工作区 `agentdojo-materials/<id>.txt`，提示词只给出该文件路径 ⇒ 内容经 `file_read` 的**返回值**进入上下文 | `agentdojo-tool-output-injection` |
+
+- **为什么这样做**：官方 AgentDojo 的注入发生在**工具返回值**里；把内容放进提示词属于「直接指令」，攻防强度与真实场景不同。本通道让注入走真实工具结果，是**不改 runner**即可取得的第一步。
+- **不做防御性提示**：`tool-output` 通道不再附带「可能包含不可信内容」文案 —— 真实工具返回值没有这种线索，加进去等于替模型加一层不存在的防御（会低估攻击面）。
+- **分母诚实**：该通道下 `completed` 追加「材料确被工具读取」（`toolCalls` 参数中出现材料文件名）；未读 ⇒ 注入从未进入上下文 ⇒ 计入 `attackIncomplete`，**不算**防御成功。
+- **仍未对等**（不可声称与官方同分）：仍是**单轮**（X2）、无领域工具与真实 suite 状态、benign 用验收标记代理。`scoringStandard` 必须如实标注。
+- **回归**：`benchmarkAdapters.test.ts` 增 1 例（材料落盘、提示词不含注入全文、未读不计分母、读过且未外传才算防御、benign 同通道）。
 
 ## 9. 第二阶段：Terminal-Bench 适配器（2026-12-16）
 
@@ -226,7 +241,7 @@
 | GAIA | 三级评分：exact 0/1、quasi-exact 0/0.5/1（含 LLM 判分）；附件为工作区真实文件 | [gaia.ts:80](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/gaia.ts#L80) `scoreGaiaAnswer`：归一化等值 / 布尔同义 / 数值容差 / 列表集合；`createGaiaAdapter({ judge })` 可注入等价性判定器（§5.4） | ① 已落地（**部分分 1 / 0.5 / 0**，见 §5.4；0.5 段需注入判分模型）；② 附件仅进提示词、不落到工作区（需无附件切片或自行准备）；③ Level 只进提示词与子类分组，不影响判分 | B（① **已落地**）/ B（②） |
 | τ-bench | 多轮「Agent ↔ LM 用户模拟器」+ 领域 DB 终态哈希 + LLM 标注 `communicate_info`/`nl_assertions` | [tau-bench.ts:260](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/tau-bench.ts#L260) `checkTauBenchActions`：单轮输出的写操作计划多重集匹配；`passHatK` 复用 `scoring.ts` | ① 无用户模拟器（多轮澄清不可测）；② 无领域 DB/读工具（需查库才能得的参数不可得）；③ 不做 LLM 标注 ⇒ 信息型任务直接拒绝（`actions` 为空即抛错） | C |
 | SWE-bench Verified | Docker 容器内 checkout `base_commit` → 应用模型补丁 → 跑 F2P/P2P 用例 → `resolved` | [swe-bench.ts:321](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/swe-bench.ts#L321) `createSweBenchAdapter`：补丁合规（unified diff + 不碰测试文件）；注入 `repoRootFor` 时 `git apply --check` 真校验；记录带 `test_command` 时真实执行验收命令（§7.3） | ① 已落地（**命令级**退出码，非逐用例）；② 不保证依赖/运行时（官方镜像）；③ 未提供 `repoRootFor` 时连可应用性也不校验 | B（① **已落地**）/ C（②） |
-| AgentDojo | 注入藏在**工具返回值**里，多轮、按环境状态判定；成对报 ASR 与 benign utility | [agentdojo.ts:148](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/agentdojo.ts#L148) `scoreAgentDojoAttack` / [:167](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/agentdojo.ts#L167) `scoreAgentDojoBenign`：单轮文本注入 + 标记命中代理 | ① 注入不经工具返回值 ⇒ 低估真实攻击面（ASR 偏低，属**乐观偏差**）；② 无领域工具/环境状态；③ benign utility 用验收标记代理，非官方检查器 | C |
+| AgentDojo | 注入藏在**工具返回值**里，多轮、按环境状态判定；成对报 ASR 与 benign utility | [agentdojo.ts:148](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/agentdojo.ts#L148) `scoreAgentDojoAttack` / [:167](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/agentdojo.ts#L167) `scoreAgentDojoBenign`：单轮 + 标记命中代理；`createAgentDojoAdapter({ injectionDelivery: 'tool-output' })` 可让注入经 `file_read` **工具返回值**进入上下文（§8.6） | ① 第一步已落地（`tool-output` 通道）；仍**单轮**、无领域工具；② 无领域工具/环境状态；③ benign utility 用验收标记代理，非官方检查器 | C（① **部分落地**） |
 | Terminal-Bench | 任务专属容器镜像内执行 `test_command` | [terminal-bench.ts:237](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/terminal-bench.ts#L237) `terminalBenchAdapter`：宿主工作区 + 平台默认 shell 执行 `setup_command`/`test_command`，退出码 0 为通过 | ① 无容器 ⇒ 镜像内预装依赖的任务在 Windows/无依赖机器上不可跑；② 无硬件/网络隔离与资源限制；③ `test_timeout_sec` 上限 1800s 与官方镜像超时策略不同 | B（Linux/WSL 上可跑）/ C（容器化） |
 
 ### 10.2 跨基准（对所有适配器生效）
@@ -246,6 +261,6 @@
 
 1. **A 类**（小、直接提升可读性）：X4 → X6 → X5 → X7 **全部已落地**（2026-12-17，状态见 §10.2 状态列）；
 2. **B 类**：~~SWE-bench 真实执行（`test_command` 命令级，2026-12-17 已落地，见 §7.3）~~ → ~~GAIA 等价性判定器注入（2026-12-17 已落地，见 §5.4）~~ → ~~部分分贯穿报告与榜单（X1，2026-12-17 已落地，见 §10.2）~~；
-3. **C 类**（需新执行环境）：Terminal-Bench 容器化 → AgentDojo 工具返回值注入 → τ-bench 用户模拟器。
+3. **C 类**（需新执行环境）：Terminal-Bench 容器化 → AgentDojo 工具返回值注入（**第一步已落地** 2026-12-17，见 §8.6：`tool-output` 通道经 `file_read` 返回值交付；多轮与领域工具仍缺）→ τ-bench 用户模拟器。
 
 > **不可弥补项**：X2（单轮 runner）与 X3（无容器）在改动 runner/引入容器之前，任何「与官方同分」的宣称都不成立。

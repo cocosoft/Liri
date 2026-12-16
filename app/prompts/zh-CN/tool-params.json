@@ -3,8 +3,8 @@
   "locale": "zh-CN",
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
-    "tools": 80,
-    "params": 430
+    "tools": 82,
+    "params": 438
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -57,6 +57,10 @@
     "browser_vision.prompt": "要分析截图中的什么内容（如 \"Describe this webpage\"、\"Find the login button\"）",
     "browser_vision.quality": "JPEG 质量 0-100（默认 80）",
     "browser_vision.returnScreenshot": "是否返回截图路径（默认 true）",
+    "camera.action": "操作类型：list 枚举设备，snapshot 拍照，record 限时录像",
+    "camera.device": "摄像头设备名（来自 list；缺省取枚举到的第一个）",
+    "camera.durationSecs": "录像时长（秒），默认 5，上限 60",
+    "camera.output": "输出路径；缺省写入全局输出目录（~/.pyapp/output/）",
     "canvas.action": "Canvas operation: create(canvas) → draw/text → export",
     "canvas.backgroundColor": "Background color (hex, e.g. #ffffff)",
     "canvas.canvasId": "Canvas instance ID. Required for draw/text/clear/export, returned by create.",
@@ -414,6 +418,10 @@
     "video_generate.resolution": "Video resolution (e.g. \"720p\", \"1080p\")",
     "video_generate.seed": "Random seed for reproducible generation",
     "video_generate.style": "Video style (e.g., cinematic, anime, realistic)",
+    "voice_input.action": "操作类型：start, stop, check, transcribeFile",
+    "voice_input.inputPath": "待转写的音频文件绝对路径（transcribeFile 必填）",
+    "voice_input.language": "识别语言",
+    "voice_input.segment": "是否按静音切段（长音频建议开启，默认 true）",
     "web_fetch.body": "POST/PUT 请求的请求体",
     "web_fetch.headers": "要发送的 HTTP 请求头",
     "web_fetch.maxContentLength": "最大内容长度（字符数）",

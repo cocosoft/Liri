@@ -3,8 +3,8 @@
   "locale": "en-US",
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
-    "tools": 80,
-    "params": 430
+    "tools": 82,
+    "params": 438
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -57,6 +57,10 @@
     "browser_vision.prompt": "What to analyze in the screenshot (e.g. \"Describe this webpage\", \"Find the login button\")",
     "browser_vision.quality": "JPEG quality 0-100 (default 80)",
     "browser_vision.returnScreenshot": "Whether to return the screenshot path (default true)",
+    "camera.action": "Operation: list devices, snapshot, or timed record",
+    "camera.device": "Camera device name (from list; defaults to the first detected device)",
+    "camera.durationSecs": "Recording duration in seconds (default 5, max 60)",
+    "camera.output": "Output path; defaults to the output directory (~/.pyapp/output/)",
     "canvas.action": "Canvas operation: create(canvas) → draw/text → export",
     "canvas.backgroundColor": "Background color (hex, e.g. #ffffff)",
     "canvas.canvasId": "Canvas instance ID. Required for draw/text/clear/export, returned by create.",
@@ -414,6 +418,10 @@
     "http_probe.method": "HTTP method: GET / HEAD / POST",
     "http_probe.timeout": "Timeout in milliseconds (max 30000)",
     "http_probe.url": "URL to probe (loopback by default; set LIRI_HTTP_PROBE_ALLOWLIST for other dev hosts)",
+    "voice_input.action": "Operation: start, stop, check, or transcribeFile",
+    "voice_input.inputPath": "Absolute path to the audio file to transcribe (required for transcribeFile)",
+    "voice_input.language": "Recognition language",
+    "voice_input.segment": "Whether to split by silence (recommended for long audio; default true)",
     "web_fetch.body": "Request body for POST/PUT requests",
     "web_fetch.headers": "HTTP headers to send",
     "web_fetch.maxContentLength": "Maximum content length (in characters)",

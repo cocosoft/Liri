@@ -235,6 +235,10 @@ function buildBuiltinToolLoaders(
     // P4b（2026-10-23，Q-18 `rewrite` 处置）：`tts` 接线 —— 真实 `voiceService`
     // （speak / list-voices / save）；与 `VoiceOutputTool` 的**唯一归属**定为 tts（功能为超集）。
     byKey('createTTSTool'),
+    // 2026-12-16：语音输入接线（G1；原实现与 UI 映射均在但没有装配到模型工具面）
+    byKey('createVoiceInputTool'),
+    // 2026-12-16：摄像头采集工具（list/snapshot/record）
+    byKey('createCameraTool'),
 
     // P0-2: 删除无条件注册 createNotebookEditTool（与下方 conditionalTool(NOTEBOOK) 重复，
     // 且无条件注册导致 NOTEBOOK=false 时 notebook 仍默认可用）；notebook 只保留一条条件注册

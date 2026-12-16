@@ -16,6 +16,7 @@ export const TOOL_NAMES = [
   'broadcast',
   'browser',
   'browser_vision',
+  'camera',
   'canvas',
   'channel',
   'clipboard',
@@ -83,6 +84,7 @@ export const TOOL_NAMES = [
   'video_analysis',
   'video_display',
   'video_generate',
+  'voice_input',
   'web_fetch',
   'web_search',
   'worktree',
@@ -93,4 +95,4 @@ export const TOOL_NAMES = [
 export type ToolName = (typeof TOOL_NAMES)[number];
 
 /** 生成时的工具名总数（门禁守卫用：与真实清单不符 ⇒ 需重新生成） */
-export const TOOL_NAMES_COUNT = 80;
+export const TOOL_NAMES_COUNT = 82;

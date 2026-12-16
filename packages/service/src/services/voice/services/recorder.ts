@@ -26,6 +26,7 @@ import {
   RECORDING_BITS_PER_SAMPLE,
 } from './recordingDetector';
 import type { RecordingOptions, RecordingStateHandler } from '../models/types';
+import { parseDshowDevices } from './dshowDevices';
 
 const logger = getLogger('voice:recorder');
 
@@ -203,12 +204,11 @@ export class Recorder {
       output = String(e.stderr ?? '') || String(e.stdout ?? '');
     }
 
-    const audioDeviceMatch =
-      output.match(/"([^"]+)"\s*\(audio\)/i) ??
-      output.match(/"([^"]+)"\s*\(音频\)/i);
-
-    if (audioDeviceMatch) {
-      return audioDeviceMatch[1];
+    const audioDevice = parseDshowDevices(output).find(
+      (d) => d.kind === 'audio'
+    );
+    if (audioDevice) {
+      return audioDevice.name;
     }
 
     const lines = output.split('\n');

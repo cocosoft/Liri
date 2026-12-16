@@ -2,6 +2,9 @@
  * 语音输入工具
  */
 
+import { existsSync, statSync } from 'fs';
+import { readFile } from 'fs/promises';
+import { isAbsolute } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import {
@@ -16,8 +19,14 @@ import {
 } from '@openliri/infra/utils/toolContract/ToolResult';
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { VOICE_INPUT_TOOL_NAME } from './constants';
-import { VoiceInputOutputSchema } from './schemas';
-import voiceService from '@openliri/service/services/voice';
+import {
+  VOICE_INPUT_OUTPUT_JSON_SCHEMA,
+  VoiceInputOutputSchema,
+} from './schemas';
+import voiceService, {
+  ensureSTTProvidersReady,
+} from '@openliri/service/services/voice';
+import type { STTResult } from '@openliri/service/services/voice';
 
 const logger = getLogger('tools:voiceInput');
 
@@ -25,9 +34,9 @@ const VOICE_INPUT_PARAMS = [
   {
     name: 'action',
     type: 'string' as const,
-    description: '操作类型：start, stop, check',
+    description: '操作类型：start, stop, check, transcribeFile',
     required: true,
-    enum: ['start', 'stop', 'check'],
+    enum: ['start', 'stop', 'check', 'transcribeFile'],
   },
   {
     name: 'language',
@@ -36,10 +45,58 @@ const VOICE_INPUT_PARAMS = [
     required: false,
     default: 'zh-CN',
   },
+  {
+    name: 'inputPath',
+    type: 'string' as const,
+    description: '待转写的音频文件绝对路径（transcribeFile 必填）',
+    required: false,
+  },
+  {
+    name: 'segment',
+    type: 'boolean' as const,
+    description: '是否按静音切段（长音频建议开启，默认 true）',
+    required: false,
+    default: true,
+  },
 ];
+
+function providerIdOf(provider: STTResult['provider']): string | undefined {
+  if (!provider) return undefined;
+  return typeof provider === 'string' ? provider : provider.id;
+}
+
+function pickRecognitionData(
+  result: STTResult,
+  fallbackLanguage: string
+): Record<string, unknown> {
+  const provider = providerIdOf(result.provider);
+  const durationMs =
+    result.duration !== undefined
+      ? Math.round(result.duration * 1000)
+      : undefined;
+  return {
+    text: result.text,
+    language: result.language ?? fallbackLanguage,
+    confidence: result.confidence,
+    ...(result.duration !== undefined ? { duration: result.duration } : {}),
+    ...(durationMs !== undefined ? { durationMs } : {}),
+    ...(provider !== undefined ? { provider } : {}),
+    ...(result.segments && result.segments.length > 0
+      ? {
+          segments: result.segments.map(({ start, end, text }) => ({
+            start,
+            end,
+            text,
+          })),
+        }
+      : {}),
+  };
+}
 
 export class VoiceInputTool implements Tool {
   name: string = VOICE_INPUT_TOOL_NAME;
+  /** 非 BaseTool：显式声明风险档（录音/转写/本地文件读写 ⇒ write） */
+  readonly riskClass = 'write' as const;
 
   /**
    * 出参契约（P1-3 A 档；2026-09-29 **T6 批次 3 接线**）。
@@ -56,6 +113,7 @@ export class VoiceInputTool implements Tool {
    * 上文的历史说明保留作沿革。
    */
   outputSchema = VoiceInputOutputSchema;
+  outputJsonSchema = VOICE_INPUT_OUTPUT_JSON_SCHEMA;
   description: string = '语音输入工具，用于将语音转换为文本';
   params = VOICE_INPUT_PARAMS;
   private isActive: boolean = false;
@@ -75,6 +133,8 @@ export class VoiceInputTool implements Tool {
         return await this.handleStop(input);
       case 'check':
         return await this.handleCheck();
+      case 'transcribeFile':
+        return await this.handleTranscribeFile(input);
       default:
         logger.warn('VoiceInputTool · 未知操作', { action });
         return {
@@ -203,19 +263,31 @@ export class VoiceInputTool implements Tool {
       const result = await voiceService.recognize(audioData);
 
       this.audioChunks = [];
+      const provider = providerIdOf(result.provider);
+      if (!provider && !result.text) {
+        return this.failResult(
+          'STT 引擎未就绪或识别失败：未返回识别结果',
+          '语音识别失败：没有可用的 STT Provider'
+        );
+      }
       logger.info('VoiceInputTool · 语音识别完成', {
         text: result.text,
         confidence: result.confidence,
+        provider,
       });
 
       return {
         status: ToolExecutionStatus.SUCCESS,
-        data: result,
+        data: pickRecognitionData(result, 'zh-CN'),
         error: undefined,
         executionTime: 0,
         output: `识别结果: ${result.text}`,
         errorOutput: '',
-        metadata: { confidence: result.confidence, duration: result.duration },
+        metadata: {
+          confidence: result.confidence,
+          duration: result.duration,
+          ...(provider !== undefined ? { provider } : {}),
+        },
         executionId: `voice-input-${Date.now()}`,
         toolName: this.name,
         timestamp: Date.now(),
@@ -238,6 +310,121 @@ export class VoiceInputTool implements Tool {
         toolName: this.name,
         timestamp: Date.now(),
       };
+    }
+  }
+
+  private failResult(
+    error: string,
+    errorOutput: string,
+    metadata: Record<string, unknown> = {}
+  ): ToolResult {
+    return {
+      status: ToolExecutionStatus.FAILURE,
+      data: null,
+      error,
+      executionTime: 0,
+      output: '',
+      errorOutput,
+      metadata,
+      executionId: `voice-input-${Date.now()}`,
+      toolName: this.name,
+      timestamp: Date.now(),
+    };
+  }
+
+  private async handleTranscribeFile(
+    input: Record<string, unknown>
+  ): Promise<ToolResult> {
+    try {
+      const inputPath =
+        typeof input.inputPath === 'string' ? input.inputPath.trim() : '';
+      if (!inputPath) {
+        return this.failResult(
+          'Missing required parameter: inputPath',
+          '缺少必填参数 inputPath（音频文件路径）'
+        );
+      }
+      if (!isAbsolute(inputPath)) {
+        return this.failResult(
+          `inputPath must be an absolute path: ${inputPath}`,
+          `inputPath 必须是绝对路径: ${inputPath}`
+        );
+      }
+      if (!existsSync(inputPath)) {
+        return this.failResult(
+          `音频文件不存在: ${inputPath}`,
+          `文件不存在: ${inputPath}`
+        );
+      }
+      if (!statSync(inputPath).isFile()) {
+        return this.failResult(
+          `输入路径不是文件: ${inputPath}`,
+          `不是音频文件: ${inputPath}`
+        );
+      }
+
+      const readiness = await ensureSTTProvidersReady();
+      if (!readiness.ready) {
+        const missing = readiness.missing.join(', ') || 'faster_whisper';
+        return this.failResult(
+          `STT 引擎未就绪（缺少: ${missing}）。请安装本地 STT 引擎：pip install faster-whisper`,
+          `STT 引擎未就绪，缺失: ${missing}`,
+          { missing: readiness.missing }
+        );
+      }
+
+      const language =
+        typeof input.language === 'string' && input.language
+          ? input.language
+          : 'zh-CN';
+      const audioData = await readFile(inputPath);
+      const result = await voiceService.recognizeSpeech(audioData, {
+        language,
+      });
+      if (!result) {
+        return this.failResult(
+          'STT 转录未返回结果（音频为空或引擎不可用）',
+          '转录未返回结果'
+        );
+      }
+      const provider = providerIdOf(result.provider);
+      if (!provider) {
+        return this.failResult(
+          'STT 转录失败：没有可用的 STT Provider',
+          '转录失败：STT Provider 未返回结果'
+        );
+      }
+      if (!result.text.trim()) {
+        return this.failResult(
+          '未识别到语音内容（音频为空或静音）',
+          '未识别到语音内容'
+        );
+      }
+
+      const data = pickRecognitionData(result, language);
+      return {
+        status: ToolExecutionStatus.SUCCESS,
+        data,
+        error: undefined,
+        executionTime: 0,
+        output: `识别结果: ${result.text}`,
+        errorOutput: '',
+        metadata: {
+          provider,
+          durationMs: data.durationMs,
+          inputPath,
+        },
+        executionId: `voice-input-transcribe-${Date.now()}`,
+        toolName: this.name,
+        timestamp: Date.now(),
+      };
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      void handleError(error, {
+        module: 'tools:voiceInput',
+        action: '音频文件转写异常',
+      });
+      return this.failResult(errorMsg, `音频文件转写失败: ${errorMsg}`);
     }
   }
 
@@ -301,11 +488,20 @@ export class VoiceInputTool implements Tool {
       return { result: false, message: 'Missing required parameter: action' };
     }
 
-    const validActions = ['start', 'stop', 'check'];
+    const validActions = ['start', 'stop', 'check', 'transcribeFile'];
     if (!validActions.includes(input.action as string)) {
       return {
         result: false,
         message: `action must be one of: ${validActions.join(', ')}`,
+      };
+    }
+    if (
+      input.action === 'transcribeFile' &&
+      (typeof input.inputPath !== 'string' || !input.inputPath.trim())
+    ) {
+      return {
+        result: false,
+        message: 'Missing required parameter: inputPath',
       };
     }
 
@@ -317,7 +513,7 @@ export class VoiceInputTool implements Tool {
     if (action === 'start') {
       return 'Voice Input (Recording)';
     }
-    if (action === 'stop') {
+    if (action === 'stop' || action === 'transcribeFile') {
       return 'Voice Input (Processing)';
     }
     return 'Voice Input';
@@ -328,7 +524,7 @@ export class VoiceInputTool implements Tool {
     if (action === 'start') {
       return 'Starting voice input';
     }
-    if (action === 'stop') {
+    if (action === 'stop' || action === 'transcribeFile') {
       return 'Processing voice input';
     }
     if (action === 'check') {
@@ -347,6 +543,9 @@ export class VoiceInputTool implements Tool {
     }
     if (action === 'check') {
       return 'Check voice input availability';
+    }
+    if (action === 'transcribeFile') {
+      return 'Transcribe audio file to text';
     }
     return null;
   }

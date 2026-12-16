@@ -29,7 +29,7 @@
 | 面 | 总数 | core | community |
 |---|---:|---:|---:|
 | 消息通道 | 27 | 26 | 0 |
-| 内建工具 | 80 | 54 | 26 |
+| 内建工具 | 82 | 56 | 26 |
 
 ## 消息通道
 
@@ -76,6 +76,7 @@
 | `broadcast` | community | —（无专属测试） | external · pass |
 | `browser` | core | `app/tests/tools/browserSsrf.test.ts`（测试文件名） | external · pass |
 | `browser_vision` | core | `app/tests/tools/browserVisionTool.test.ts`（测试文件名） | external · pass |
+| `camera` | core | `app/tests/media/CameraTool.test.ts`（测试文件名） | external · pass |
 | `canvas` | core | `app/tests/tools/canvasTool.test.ts`（测试文件名） | write · pass |
 | `channel` | core | `app/tests/channels/ChannelContract.test.ts`（测试文件名） | external · pass |
 | `clipboard` | community | —（无专属测试） | write · pass |
@@ -143,6 +144,7 @@
 | `video_analysis` | community | —（无专属测试） | read · pass |
 | `video_display` | community | —（无专属测试） | read · pass |
 | `video_generate` | core | `app/tests/tools/VideoGenerateTool.test.ts`（测试文件名） | write · pass |
+| `voice_input` | core | `app/tests/voice/VoiceInputTool.test.ts`（测试文件名） | write · pass |
 | `web_fetch` | core | `app/tests/tools/webFetchFailureAttribution.test.ts`（测试文件名） | read · pass |
 | `web_search` | core | `app/tests/tools/webSearchRouting.test.ts`（测试文件名） | read · pass |
 | `worktree` | core | `app/tests/tools/worktreeContextCwd.test.ts`（测试文件名） | write · pass |

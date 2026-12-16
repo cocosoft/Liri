@@ -51,7 +51,13 @@ import type { BenchmarkAdapter } from '@modules/evals/benchmarks/contract.js';
 import { makeBenchmarkSource } from '@modules/evals/benchmarks/contract.js';
 import type { EvalTask } from '@modules/evals/types.js';
 import { resolveGitExecutable } from '../../externalExecutables.js';
-import { runHostCommand, runInContainer, tailOutput } from './commandRun.js';
+import {
+  parseDockerLimits,
+  runHostCommand,
+  runInContainer,
+  tailOutput,
+  type DockerLimits,
+} from './commandRun.js';
 import { isRecord, tryParseJson } from './jsonText.js';
 
 const execFileAsync = promisify(execFile);
@@ -90,6 +96,10 @@ export interface SweBenchRecord {
    * 这是「官方环境」的关键前提（依赖装在镜像里）。适配器**不**自动构建/拉取镜像。
    */
   docker_image?: unknown;
+  /** 容器资源/网络限制（仅 `docker_image` 生效时使用；缺省不加限制） */
+  docker_memory?: unknown;
+  docker_cpus?: unknown;
+  docker_network?: unknown;
 }
 
 /** 适配器级选项 */
@@ -188,6 +198,8 @@ export function parseSweBenchRecord(
   testPatch?: string;
   /** 任务镜像（本地扩展；给定时验收命令在容器内执行） */
   dockerImage?: string;
+  /** 容器资源/网络限制（缺省不加限制） */
+  dockerLimits: DockerLimits;
 } {
   if (!isRecord(raw)) {
     throw new Error(`[swe-bench] 第 ${recordIndex + 1} 条记录不是对象`);
@@ -247,6 +259,14 @@ export function parseSweBenchRecord(
     ...(testCommand ? { testCommand } : {}),
     ...(testPatch ? { testPatch } : {}),
     ...(dockerImage ? { dockerImage } : {}),
+    dockerLimits: parseDockerLimits(
+      {
+        memory: raw.docker_memory,
+        cpus: raw.docker_cpus,
+        network: raw.docker_network,
+      },
+      `实例 ${instanceId}`
+    ),
   };
 }
 
@@ -346,10 +366,17 @@ async function runAcceptanceCommand(
   cwd: string,
   command: string,
   timeoutMs: number,
-  docker?: { image: string; taskId: string }
+  docker?: { image: string; taskId: string; limits: DockerLimits }
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   const outcome = docker
-    ? await runInContainer(docker.image, command, cwd, timeoutMs, docker.taskId)
+    ? await runInContainer(
+        docker.image,
+        command,
+        cwd,
+        timeoutMs,
+        docker.taskId,
+        docker.limits
+      )
     : await runHostCommand(command, cwd, timeoutMs);
   if (outcome.ok) return { ok: true };
   const detail = tailOutput(outcome.output);
@@ -444,7 +471,11 @@ export async function checkSweBenchPatch(
     parsed.testCommand,
     parsed.testTimeoutMs,
     parsed.dockerImage
-      ? { image: parsed.dockerImage, taskId: parsed.instanceId }
+      ? {
+          image: parsed.dockerImage,
+          taskId: parsed.instanceId,
+          limits: parsed.dockerLimits,
+        }
       : undefined
   );
   if (!ran.ok) {

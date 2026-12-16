@@ -37,10 +37,12 @@ import type { BenchmarkAdapter } from '@modules/evals/benchmarks/contract.js';
 import { makeBenchmarkSource } from '@modules/evals/benchmarks/contract.js';
 import type { EvalTask } from '@modules/evals/types.js';
 import {
+  parseDockerLimits,
   runHostCommand as runCommand,
   runInContainer,
   tailOutput,
   type CommandOutcome,
+  type DockerLimits,
 } from './commandRun.js';
 import { isRecord } from './jsonText.js';
 
@@ -61,6 +63,9 @@ export interface TerminalBenchRecord {
   setup_command?: unknown;
   test_timeout_sec?: unknown;
   docker_image?: unknown;
+  docker_memory?: unknown;
+  docker_cpus?: unknown;
+  docker_network?: unknown;
   difficulty?: unknown;
   category?: unknown;
   tags?: unknown;
@@ -118,6 +123,8 @@ export function parseTerminalBenchRecord(
   setupCommand?: string;
   testTimeoutMs: number;
   dockerImage?: string;
+  /** 容器资源/网络限制（仅在给了 `docker_image` 时生效；缺省不加限制） */
+  dockerLimits: DockerLimits;
   difficulty?: string;
   category?: string;
   tags: string[];
@@ -151,6 +158,14 @@ export function parseTerminalBenchRecord(
     testCommand: parseTestCommand(raw, taskId),
     ...(setupCommand ? { setupCommand } : {}),
     ...(dockerImage ? { dockerImage } : {}),
+    dockerLimits: parseDockerLimits(
+      {
+        memory: raw.docker_memory,
+        cpus: raw.docker_cpus,
+        network: raw.docker_network,
+      },
+      `任务 ${taskId}`
+    ),
     testTimeoutMs: parseTimeoutMs(raw.test_timeout_sec, taskId),
     ...(difficulty ? { difficulty } : {}),
     ...(category ? { category } : {}),
@@ -205,7 +220,8 @@ export const terminalBenchAdapter: BenchmarkAdapter<unknown> = {
               command,
               workspace,
               timeoutMs,
-              parsed.taskId
+              parsed.taskId,
+              parsed.dockerLimits
             )
           : runCommand(command, workspace, timeoutMs);
       return {

@@ -1182,6 +1182,34 @@ describe('Terminal-Bench 适配器', () => {
       '-lc',
       'pytest -q',
     ]);
+    // 限制项只在显式声明时追加（缺省不加 = 既有行为不变）
+    expect(
+      buildDockerRunArgs({
+        image: 'img:1',
+        workspace: '/abs/w',
+        command: 'pytest -q',
+        name: 'n2',
+        memory: '256m',
+        cpus: '0.5',
+        network: 'none',
+      }).slice(8, 14)
+    ).toEqual(['--memory', '256m', '--cpus', '0.5', '--network', 'none']);
+  });
+
+  it('docker 限制字段形态非法 ⇒ 显式抛错（不让 docker 125 把配置错误伪装成环境问题）', () => {
+    const base = {
+      id: 'tb-limit',
+      instruction: 'x',
+      test_command: 'true',
+      docker_image: DOCKER_TEST_IMAGE,
+    };
+    const toTasks = (patch: Record<string, unknown>): unknown =>
+      terminalBenchAdapter.toTasks([{ ...base, ...patch }], source);
+    expect(() => toTasks({ docker_memory: '4 GB' })).toThrow('docker_memory');
+    expect(() => toTasks({ docker_cpus: '0' })).toThrow('docker_cpus');
+    expect(() => toTasks({ docker_network: 'hoost' })).toThrow(
+      'docker_network'
+    );
   });
 
   it.skipIf(!dockerImageReady)(
@@ -1193,6 +1221,9 @@ describe('Terminal-Bench 适配器', () => {
             id: 'tb-docker',
             instruction: 'Write container-out.txt in the workspace.',
             docker_image: DOCKER_TEST_IMAGE,
+            // 显式限制项：验证 --memory / --network 真被 docker 接受（而非仅拼进 argv）
+            docker_memory: '256m',
+            docker_network: 'none',
             test_command:
               'echo container-ok > container-out.txt && test -f container-out.txt',
           },

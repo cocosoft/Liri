@@ -108,3 +108,6 @@
   返回 SUCCESS + 空文本；现拆为「无 Provider 显式失败」与「未识别到语音内容（静音/空音频）显式失败」，
   与 transcribeFile 同口径；同步修正输出 schema 中 `available/dependenciesAvailable` 描述为整体就绪语义；
   新增空文本回归用例（`VoiceInputTool.test.ts` 72 pass）。
+- 2026-12-16（HTTP STT 注册归一）：`voice-handlers.ts` 原手动注册 Local/Cloud Provider（与
+  `STTRegistry.registerDefaults` 重复且漏 SenseVoice）⇒ 改调 `registerDefaults({ apiKey, allowCloudSTT })`，
+  与 `voice_input`/`VoiceServiceBridge` 同源；云端仍严格受 `LIRI_ALLOW_CLOUD_STT` 隐私门约束。

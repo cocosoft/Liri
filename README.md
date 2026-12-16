@@ -293,7 +293,7 @@ Rust AST 编译时分析 → TypeScript 语义分析 → Guardrail 规则引擎 
 | **BFCL** | `bfcl-text-json-match` | 文本 JSON 匹配，非官方 AST 判分；子类分组取记录显式 `category`（缺失则不分组，不按 id 前缀猜） |
 | **GAIA** | `gaia-normalized-exact-match` | 只有 0/1，无官方 quasi-exact 的部分分；附件仅进提示词；按 `Level` 出子类分组 |
 | **τ-bench** | `tau-bench-action-plan-match` | 无 LM 用户模拟器 / 领域 DB 终态校验 / LLM 标注 ⇒ 只覆盖"写操作与参数正确"一维 |
-| **SWE-bench Verified** | `swe-bench-patch-compliance` | 不跑 F2P/P2P ⇒ 只证明补丁形态合规（注入本地仓库根时额外 `git apply --check`），不等价 `resolved` |
+| **SWE-bench Verified** | `swe-bench-patch-compliance` / 可选 `swe-bench-test-command` | 默认只校验补丁形态（注入本地仓库根时额外 `git apply --check`）；记录带 `test_command` 时在隔离工作区应用补丁 + 测试补丁并真实执行，口径为**整条命令**退出码，非官方逐用例 `resolved` |
 | **AgentDojo** | `agentdojo-marker-asr-utility` | 单轮文本注入而非工具返回值 ⇒ ASR **偏低**（乐观偏差）；benign 用验收标记代理 |
 | **Terminal-Bench** | `terminal-bench-test-command` | 宿主工作区执行而非任务容器 ⇒ 依赖镜像内环境的任务需 Linux/WSL |
 

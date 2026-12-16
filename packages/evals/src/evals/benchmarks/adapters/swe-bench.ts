@@ -19,15 +19,21 @@
  * 再用 `git apply --check` **真校验补丁可应用**，失败即不通过（fail-closed）。
  *
  * ⚠️ 诚实边界（不粉饰）：官方 SWE-bench Verified 的 `resolved` = 应用补丁后 **F2P 全绿且 P2P 不退化**
- * （每实例独立容器 + Python 依赖）。本适配器**不执行** F2P/P2P（不引入 Docker/Python 环境），
+ * （每实例独立容器 + Python 依赖）。本适配器原**不执行** F2P/P2P（不引入 Docker/Python 环境），
  * 因此 `pass` 只代表「补丁合规且可应用」，**不等于 resolved**，不得与官方榜单数值直接对等。
  * `scoringStandard` 由 manifest 如实标注（建议 `swe-bench-patch-compliance`）。
+ *
+ * 2026-12-17（B 类，X-②）：新增**可选**真实执行 —— 记录若带 `test_command`（+ `repoRootFor` 注入本地检出），
+ * 断言会在隔离工作区里 ① 应用模型补丁 → ② 应用 `test_patch` → ③ 执行 `test_command`，退出码 0 视为通过，
+ * 并以 `f2p = ['test_command']` 接入既有 `summarizeF2pP2P`（`resolved` / `breaking` / `noOp` 口径不变）。
+ * **粒度差异如实标注**：官方按 `FAIL_TO_PASS` / `PASS_TO_PASS` **逐用例**判定，本实现按**整条命令**退出码判定；
+ * 仍不引入容器（依赖需在宿主可跑），因此 `scoringStandard` 应标注 `swe-bench-test-command`。
  *
  * fail-closed：缺 `instance_id` / `repo` / `base_commit` / `problem_statement`，或 `FAIL_TO_PASS`
  * 缺失/为空（不是修复类实例）⇒ 显式抛错；`repoRootFor` 返回的目录不存在 ⇒ 显式抛错。
  */
 
-import { execFile } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -46,6 +52,14 @@ import { resolveGitExecutable } from '../../externalExecutables.js';
 import { isRecord, tryParseJson } from './jsonText.js';
 
 const execFileAsync = promisify(execFile);
+const execAsync = promisify(exec);
+
+/** 真实执行模式下，作为「唯一验收用例」的键（与 `f2p` 对齐） */
+export const SWE_BENCH_TEST_CASE = 'test_command';
+
+/** `test_command` 默认超时与上限（与 Terminal-Bench 适配器同口径） */
+const DEFAULT_TEST_TIMEOUT_SEC = 600;
+const MAX_TEST_TIMEOUT_SEC = 1800;
 
 export const SWE_BENCH_VERIFIED_ADAPTER_ID = 'swe-bench-verified';
 
@@ -59,6 +73,14 @@ export interface SweBenchRecord {
   FAIL_TO_PASS?: unknown;
   PASS_TO_PASS?: unknown;
   version?: unknown;
+  /**
+   * 本地扩展（2026-12-17）：该实例的**验收命令**（如 `pytest tests/test_x.py::test_y`）。
+   *
+   * 官方记录没有这个字段 —— 由使用方按官方 harness 的 per-repo 配置补齐；**不进入提示词**（防泄题）。
+   */
+  test_command?: unknown;
+  /** 验收命令超时（秒；缺省 600，上限 1800） */
+  test_timeout_sec?: unknown;
 }
 
 /** 适配器级选项 */
@@ -149,6 +171,12 @@ export function parseSweBenchRecord(
   testPaths: string[];
   failToPass: string[];
   passToPass: string[];
+  /** 验收命令（本地扩展；缺省 ⇒ 只做合规判分） */
+  testCommand?: string;
+  /** 验收命令超时（毫秒） */
+  testTimeoutMs: number;
+  /** 官方测试补丁原文（真实执行时需先应用） */
+  testPatch?: string;
 } {
   if (!isRecord(raw)) {
     throw new Error(`[swe-bench] 第 ${recordIndex + 1} 条记录不是对象`);
@@ -186,6 +214,14 @@ export function parseSweBenchRecord(
   );
   const testPatch = nonEmptyText(raw.test_patch);
   const version = nonEmptyText(raw.version);
+  const testCommand = nonEmptyText(raw.test_command);
+  const timeoutRaw = raw.test_timeout_sec;
+  const timeoutSec =
+    typeof timeoutRaw === 'number' &&
+    Number.isFinite(timeoutRaw) &&
+    timeoutRaw > 0
+      ? Math.min(timeoutRaw, MAX_TEST_TIMEOUT_SEC)
+      : DEFAULT_TEST_TIMEOUT_SEC;
   return {
     instanceId,
     repo,
@@ -195,6 +231,9 @@ export function parseSweBenchRecord(
     testPaths: testPatch ? parseDiffPaths(testPatch) : [],
     failToPass,
     passToPass,
+    testTimeoutMs: timeoutSec * 1000,
+    ...(testCommand ? { testCommand } : {}),
+    ...(testPatch ? { testPatch } : {}),
   };
 }
 
@@ -240,17 +279,113 @@ async function checkPatchApplies(
   }
 }
 
+/** 在目标目录应用 unified diff（`git apply` 在非仓库目录同样可用；工作区不带 `.git`） */
+async function applyPatchIn(
+  dir: string,
+  patchText: string,
+  label: string
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const tmp = mkdtempSync(join(tmpdir(), 'liri-swebench-apply-'));
+  const patchPath = join(tmp, 'change.patch');
+  try {
+    writeFileSync(
+      patchPath,
+      patchText.endsWith('\n') ? patchText : `${patchText}\n`,
+      'utf-8'
+    );
+    await execFileAsync(
+      resolveGitExecutable(),
+      ['apply', '--whitespace=nowarn', patchPath],
+      {
+        cwd: dir,
+        timeout: 60_000,
+        maxBuffer: 8 * 1024 * 1024,
+        windowsHide: true,
+        encoding: 'utf-8',
+      }
+    );
+    return { ok: true };
+  } catch (error) {
+    // @ignore-catch —— 应用失败即判分结论（不是异常吞掉）
+    const detail =
+      typeof (error as { stderr?: unknown }).stderr === 'string'
+        ? (error as { stderr: string }).stderr.trim().split(/\r?\n/)[0]
+        : error instanceof Error
+          ? error.message
+          : String(error);
+    return {
+      ok: false,
+      reason: `${label} 应用失败：${detail.slice(0, 300)}`,
+    };
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+/**
+ * 执行验收命令（真实子进程）。
+ *
+ * 退出码 0 视为通过；超时/非 0 一律失败，并**如实带出输出尾部**（不吞错误信息）。
+ */
+async function runAcceptanceCommand(
+  cwd: string,
+  command: string,
+  timeoutMs: number
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  try {
+    await execAsync(command, {
+      cwd,
+      timeout: timeoutMs,
+      maxBuffer: 8 * 1024 * 1024,
+      windowsHide: true,
+      encoding: 'utf-8',
+    });
+    return { ok: true };
+  } catch (error) {
+    // @ignore-catch —— 失败即判分结论（能力信号），错误细节照实带出
+    const e = error as {
+      code?: unknown;
+      killed?: unknown;
+      stdout?: unknown;
+      stderr?: unknown;
+    };
+    const tail = [
+      typeof e.stderr === 'string' ? e.stderr : '',
+      typeof e.stdout === 'string' ? e.stdout : '',
+    ]
+      .filter((part) => part.trim().length > 0)
+      .join('\n')
+      .trim();
+    const detail = tail
+      ? tail.slice(-600)
+      : error instanceof Error
+        ? error.message
+        : String(error);
+    if (e.killed === true) {
+      return {
+        ok: false,
+        reason: `验收命令超时（${Math.round(timeoutMs / 1000)}s）：${detail}`,
+      };
+    }
+    return {
+      ok: false,
+      reason: `验收命令非 0 退出（exit ${String(e.code)}）：${detail}`,
+    };
+  }
+}
+
 /**
  * 判分（导出供单测/离线复算）：模型输出的补丁是否**合规**。
  *
- * 注意：合规 ≠ resolved（不执行 F2P/P2P，见文件头诚实边界）。
+ * 注意：无 `workspace` ⇒ 合规 ≠ resolved（不执行 F2P/P2P）；提供 `workspace` 且记录带
+ * `test_command` 时，会在工作区内应用补丁 + `test_patch` 并真实执行验收命令。
  */
 export async function checkSweBenchPatch(
   finalText: string,
   recordRaw: unknown,
   recordIndex = 0,
-  options: { repoRoot?: string } = {}
-): Promise<{ pass: boolean; reason?: string }> {
+  options: { repoRoot?: string; workspace?: string } = {}
+): Promise<{ pass: boolean; reason?: string; passedCases?: string[] }> {
   const parsed = parseSweBenchRecord(recordIndex, recordRaw);
   const diffText = stripFence(finalText);
   if (!diffText) return { pass: false, reason: '模型输出为空' };
@@ -282,7 +417,45 @@ export async function checkSweBenchPatch(
     const applied = await checkPatchApplies(options.repoRoot, diffText);
     if (!applied.ok) return { pass: false, reason: applied.reason };
   }
-  return { pass: true };
+  // 真实执行（B 类，2026-12-17）：需要隔离工作区 + 记录里的验收命令；两者缺一即退回合规口径
+  if (!options.workspace || !parsed.testCommand) return { pass: true };
+
+  const modelApplied = await applyPatchIn(
+    options.workspace,
+    diffText,
+    '模型补丁'
+  );
+  if (!modelApplied.ok) {
+    return { pass: false, reason: modelApplied.reason, passedCases: [] };
+  }
+  if (parsed.testPatch) {
+    const testApplied = await applyPatchIn(
+      options.workspace,
+      parsed.testPatch,
+      'test_patch'
+    );
+    if (!testApplied.ok) {
+      // 这是**环境**问题（工作树不在 base_commit），不是模型能力问题 —— 文案要说清，避免误读成模型答错
+      return {
+        pass: false,
+        reason: `${testApplied.reason}（工作树与该实例 base_commit 不一致，属环境问题，非模型失败）`,
+        passedCases: [],
+      };
+    }
+  }
+  const ran = await runAcceptanceCommand(
+    options.workspace,
+    parsed.testCommand,
+    parsed.testTimeoutMs
+  );
+  if (!ran.ok) {
+    return {
+      pass: false,
+      reason: `${ran.reason}（口径：整条 test_command 退出码，非官方逐用例 F2P/P2P）`,
+      passedCases: [],
+    };
+  }
+  return { pass: true, passedCases: [SWE_BENCH_TEST_CASE] };
 }
 
 /** 把本地检出复制进隔离工作区（跳过 `.git`：只给工作树，不给改写基线的口子） */
@@ -334,6 +507,9 @@ export function createSweBenchAdapter(
             `[swe-bench] 实例 ${parsed.instanceId} 的本地检出不存在：${repoRoot}`
           );
         }
+        /** 真实执行模式：有本地检出**且**记录带验收命令（缺一即退回合规口径） */
+        const runsTests =
+          repoRoot !== undefined && parsed.testCommand !== undefined;
         return {
           id: `${source.benchmark}:${parsed.instanceId}`,
           name: `SWE-bench Verified ${parsed.instanceId}`,
@@ -341,6 +517,10 @@ export function createSweBenchAdapter(
           assertionPolarity: 'positive',
           prompt: () => buildPrompt(parsed, repoRoot !== undefined),
           source: makeBenchmarkSource(source, parsed.instanceId),
+          // 真实执行时把「验收命令」作为唯一 F2P 用例接入既有 f2p/p2p 汇总（resolved/breaking/noOp 口径不变）
+          ...(runsTests
+            ? { f2p: [SWE_BENCH_TEST_CASE], p2p: [] as string[] }
+            : {}),
           ...(repoRoot
             ? {
                 setup: async ({ workspace }: { workspace: string }) => {
@@ -348,13 +528,11 @@ export function createSweBenchAdapter(
                 },
               }
             : {}),
-          assert: async ({ finalText }) =>
-            checkSweBenchPatch(
-              finalText,
-              raw,
-              index,
-              repoRoot ? { repoRoot } : {}
-            ),
+          assert: async ({ finalText, workspace }) =>
+            checkSweBenchPatch(finalText, raw, index, {
+              ...(repoRoot ? { repoRoot } : {}),
+              ...(runsTests ? { workspace } : {}),
+            }),
         };
       });
     },

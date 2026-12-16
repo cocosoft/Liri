@@ -131,8 +131,10 @@ const adapter = createTauBenchAdapter({
 | `repo` / `base_commit` / `problem_statement` | ✅ | 仓库、基线提交、问题描述 |
 | `FAIL_TO_PASS` | ✅ | 字符串 JSON 或数组；**为空会被拒绝**（非修复类实例） |
 | `PASS_TO_PASS` / `test_patch` / `version` | ➖ | `test_patch` 的路由集合用于「不得改测试」判据 |
+| `test_command`（本地扩展） | ➖ | 验收命令（如 `pytest tests/test_x.py`）。提供后（且已注入本地检出）会在隔离工作区**真实执行**：应用模型补丁 → 应用 `test_patch` → 跑命令，退出码 0 即通过，并接入 `f2p`（`resolved` / `breaking` / `noOp`）。**不进入提示词**（防泄题） |
+| `test_timeout_sec` | ➖ | 验收命令超时（秒；缺省 600，上限 1800） |
 
-判分：补丁必须是 unified diff；**不得触碰 `test_patch` 里的路径**；若通过工厂注入该实例的本地检出，还会用 `git apply --check` 真校验可应用：
+判分：补丁必须是 unified diff；**不得触碰 `test_patch` 里的路径**；若通过工厂注入该实例的本地检出，还会用 `git apply --check` 真校验可应用。带 `test_command` 时口径变为 `swe-bench-test-command`（整条命令退出码，非官方逐用例 F2P/P2P）：
 
 ```ts
 import { createSweBenchAdapter } from '@modules/evals/benchmarks/adapters/swe-bench';

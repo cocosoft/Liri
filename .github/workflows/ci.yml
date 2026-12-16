@@ -369,6 +369,10 @@ jobs:
         [ -f client/dist/index.html ] || printf '<!doctype html><title>ci</title>' > client/dist/index.html
         printf 'placeholder' > dist/node_modules/.placeholder
         printf 'placeholder' > dist/prompts/.placeholder
+        # 2026-12-16：tauri.conf.json 新增资源映射 `../../dist/build-info.json`
+        #（发布构建由 gen-build-info.ts 生成）⇒ 编译检查占位缺失会报
+        # `resource path ../../dist/build-info.json doesn't exist`。
+        printf '{}' > dist/build-info.json
 
     - name: Cache cargo registry
       uses: actions/cache@v4

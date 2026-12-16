@@ -203,6 +203,9 @@ describe('validateVoiceInputInput', () => {
 
 describe('VoiceInputTool', () => {
   let tool: InstanceType<typeof VoiceInputTool>;
+  let sttProvidersSpy: ReturnType<typeof spyOn>;
+  let sttRegisterSpy: ReturnType<typeof spyOn>;
+  let sttAvailableSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
     tool = new VoiceInputTool();
@@ -211,6 +214,24 @@ describe('VoiceInputTool', () => {
     mockVoiceService.stopRecording.mockClear();
     mockVoiceService.recognize.mockClear();
     mockVoiceService.recognizeSpeech.mockClear();
+    // 默认视为 STT 引擎已就绪（stop 路径已接入 ensureSTTProvidersReady）；
+    // 需要验证"未就绪"的用例自行覆盖为 false。
+    sttProvidersSpy = spyOn(STTRegistry, 'getAllProviders').mockReturnValue([
+      { id: '__ready__' },
+    ] as never);
+    sttRegisterSpy = spyOn(STTRegistry, 'registerDefaults').mockResolvedValue(
+      undefined
+    );
+    sttAvailableSpy = spyOn(
+      STTRegistry,
+      'hasAvailableProvider'
+    ).mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    sttProvidersSpy.mockRestore();
+    sttRegisterSpy.mockRestore();
+    sttAvailableSpy.mockRestore();
   });
 
   describe('getInfo()', () => {
@@ -528,6 +549,20 @@ describe('VoiceInputTool', () => {
 
       // recognize 应被调用且收到音频数据
       expect(mockVoiceService.recognize).toHaveBeenCalled();
+    });
+
+    it('stop 时 STT 引擎未就绪 ⇒ FAILURE + remediation，且不调用 recognize', async () => {
+      sttProvidersSpy.mockReturnValue([] as never);
+      sttRegisterSpy.mockResolvedValue(undefined);
+      sttAvailableSpy.mockResolvedValue(false as never);
+      await tool.execute({ action: 'start' });
+
+      const result = await tool.execute({ action: 'stop' });
+      expect(result.status).toBe('failure');
+      expect(result.data).toBeNull();
+      expect(result.error).toContain('STT 引擎未就绪');
+      expect(result.error).toContain('pip install faster-whisper');
+      expect(mockVoiceService.recognize).not.toHaveBeenCalled();
     });
   });
 

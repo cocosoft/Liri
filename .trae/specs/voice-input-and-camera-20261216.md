@@ -112,3 +112,6 @@
   `STTRegistry.registerDefaults` 重复且漏 SenseVoice）⇒ 改调 `registerDefaults({ apiKey, allowCloudSTT })`，
   与 `voice_input`/`VoiceServiceBridge` 同源；云端仍严格受 `LIRI_ALLOW_CLOUD_STT` 隐私门约束。
   接线回归：`app/tests/voice/voiceHandlerRegistration.test.ts`（3 例：空注册表默认关云、显式开云透传、已有 Provider 不重复注册）。
+- 2026-12-16（Bridge STT 注册补齐）：`VoiceServiceBridge` 构造期同步注册 `LocalSTTProvider` 时同步登记
+  `SenseVoiceSTTProvider`（与 HTTP / `voice_input` 候选对齐；默认仍本地优先，不可用走故障转移链）；
+  新增 `voiceBridgeSttRegistration.test.ts` 守卫（默认隐私门关闭不注册 cloud/stream）。

@@ -45,6 +45,7 @@ describe('STTRegistry failover on result.error', () => {
     for (const p of original) STTRegistry.unregister(p.id);
 
     let fallbackCalled = false;
+    let cloudCalled = false;
     const failing: STTProvider = {
       id: 'local',
       name: 'Local',
@@ -80,13 +81,34 @@ describe('STTRegistry failover on result.error', () => {
       },
     } as unknown as STTProvider;
 
+    const cloud: STTProvider = {
+      id: 'cloud',
+      name: 'Cloud',
+      type: 'cloud',
+      isAvailable: async () => true,
+      transcribe: async () => {
+        cloudCalled = true;
+        return {
+          text: '云端识别',
+          confidence: 0.9,
+          isFinal: true,
+          provider: 'cloud',
+        };
+      },
+      transcribeStream: () => {
+        throw new Error('unused');
+      },
+    } as unknown as STTProvider;
+
     STTRegistry.register(failing);
     STTRegistry.register(ok);
+    STTRegistry.register(cloud);
 
     const result = await STTRegistry.transcribe(Buffer.alloc(2048), {
       skipCache: true,
     });
     expect(fallbackCalled).toBe(true);
+    expect(cloudCalled).toBe(false);
     expect(result.text).toBe('降级识别成功');
     expect(result.provider).toBe('sensevoice');
   });

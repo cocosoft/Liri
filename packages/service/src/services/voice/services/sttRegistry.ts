@@ -410,8 +410,10 @@ class STTCache {
   }
 }
 
-/** 默认故障转移链（本地优先 + 云端兜底，对齐方案 §4.2 混合路由） */
-const DEFAULT_FAILOVER_CHAIN = ['local', 'cloud', 'stream'];
+/** 默认故障转移链（本地优先 + 云端兜底，对齐方案 §4.2 混合路由）
+ *  2026-12-16：本地双引擎（local Whisper → SenseVoice）均排在云端/流式之前，
+ *  避免本地已安装 SenseVoice 时因云端超时先外发/阻塞。 */
+const DEFAULT_FAILOVER_CHAIN = ['local', 'sensevoice', 'cloud', 'stream'];
 
 /**
  * 故障转移配置

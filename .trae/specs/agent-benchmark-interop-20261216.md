@@ -35,6 +35,7 @@
 - 逐任务 attempt 剥离 `finalText` / `toolCallsDetail` / `behavior`（可公开分享/上传），保留 `assertion` / 耗时 / failureKind / token / toolCalls / error；
 - `writeStandardReport` 写 `standard-<stamp>.json` + `standard-<stamp>.csv`（CSV 一行一个 benchmark 分组，固定表头）；
 - CLI 新增可选 `--standard-report`（缺省不写，既有输出逐字不变）；既有 `report.ts` JSON 在任务有 `source` 时附带该字段。
+- CLI 新增可选 `--benchmark=<manifest路径>[,...]`（2026-12-16）：按 manifest 加载外部基准任务并**追加**到本次运行（默认题集与基线分母不变）；适配器 id 由 manifest 自身声明（`findBenchmarkAdapter`）；**禁止**与 `--gate` / `--baseline` 同用（外部题不在本仓基线内，否则门禁一律判红）；基准对比用 `--standard-report`。
 
 ## 3. 非目标（本轮不做）
 

@@ -11,7 +11,7 @@
 | 外部基准适配契约 + manifest 加载器（SHA-256 / 条数 / 来源一致性 fail-closed） | 已就绪 |
 | 适配器：BFCL / GAIA / τ-bench / SWE-bench Verified / AgentDojo / Terminal-Bench | 已就绪 |
 | 本地数据集物化脚本（本文件 §3） | 已就绪 |
-| CLI 直接跑外部基准（如 `--benchmark=<manifest>`） | **未接线**：当前通过 `loadBenchmarkTasks()` 在脚本/测试里加载 |
+| CLI 直接跑外部基准（`--benchmark=<manifest>`） | 已就绪（不支持与 `--gate` / `--baseline` 同用） |
 
 **官方数据集不入库**：许可、体积与离线要求决定了仓库只保存**适配器 + 你的本地 manifest**，不保存数据本体。manifest 用 `sha256` + `recordCount` 把「跑的是哪份数据」固定下来。
 
@@ -164,6 +164,21 @@ const adapter = createSweBenchAdapter({
 判分即「真实执行验收命令」。**不引入 Docker**：依赖镜像内预装环境的任务需在 Linux/WSL 或备好依赖的机器上跑；命令按数据集原样执行（`child_process.exec`）⇒ 只加载可信来源的数据。
 
 ## 5. 加载与运行
+
+### 5.1 直接用 CLI 跑（推荐）
+
+物化完成后，把 manifest 交给评测 CLI 即可（适配器 id 由 manifest 自身声明，无需再传）：
+
+```bash
+cd app
+bun run eval -- --model=<模型名> --benchmark=../data/benchmarks/bfcl/bfcl-v3-simple.manifest.json --standard-report
+```
+
+- 多个基准可逗号分隔：`--benchmark=a.json,b.json`；
+- 外部基准任务是**追加**到自研题集之外（默认题集不变，基线分母不受影响）；配合 `--task=` 可只跑其中一部分；
+- **不可**与 `--gate` / `--baseline` 同用（外部题不在本仓基线内，门禁会一律判红）；基准对比请用 `--standard-report`。
+
+### 5.2 在脚本里加载
 
 ```ts
 import { loadBenchmarkTasks } from '@modules/evals/benchmarks/manifest';

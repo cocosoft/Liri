@@ -21,6 +21,10 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { STTRegistry } from '@openliri/service/services/voice/services/sttRegistry';
+import {
+  STT_MIN_TRANSCRIBE_BYTES,
+  trimAudioWindow,
+} from '@openliri/service/services/voice/services/audioWindow';
 import { upgradeToVoiceConnection } from './upgrade';
 import type { VoiceConnection } from './types';
 
@@ -30,8 +34,6 @@ const logger = getLogger('voice:sttStream');
 const INTERIM_MIN_SECONDS = 2.5;
 /** interim 转写节流：音频达到该字节数即触发（2.5s * 16kHz * 2B ≈ 80KB） */
 const INTERIM_MIN_BYTES = 80 * 1024;
-/** 单次转写的最大音频时长（秒），超过则只取尾部，防止转录过长音频耗时 */
-const STT_MAX_TRANSCRIBE_SECONDS = 30;
 
 /** 会话配置 */
 interface STTSessionConfig {
@@ -116,7 +118,7 @@ class STTStreamSession {
   /** 触发一次 interim 转写（节流 + 防并发） */
   private triggerInterim(): void {
     const snapshot = this.trimSnapshot();
-    if (snapshot.length < 256) return; // 过短音频跳过（STTCache 最小阈值）
+    if (snapshot.length < STT_MIN_TRANSCRIBE_BYTES) return; // 过短音频跳过（与缓存阈值同源）
 
     this.lastInterimAt = Date.now();
     this.transcribing = this.runTranscribe(snapshot, 'interim').finally(() => {
@@ -124,11 +126,9 @@ class STTStreamSession {
     });
   }
 
-  /** 截取用于转写的音频快照（限长取尾） */
+  /** 截取用于转写的音频快照（限长取尾，复用共享滑窗口径） */
   private trimSnapshot(): Buffer {
-    const maxBytes = STT_MAX_TRANSCRIBE_SECONDS * 16000 * 2;
-    if (this.audioBuffer.length <= maxBytes) return this.audioBuffer;
-    return this.audioBuffer.subarray(this.audioBuffer.length - maxBytes);
+    return trimAudioWindow(this.audioBuffer);
   }
 
   /** 执行一次转写并回推结果 */

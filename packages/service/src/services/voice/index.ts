@@ -66,6 +66,11 @@ export { VoiceService, createVoiceService };
 
 // 导出 STT 提供者系统
 export { STTRegistry } from './services/sttRegistry';
+export {
+  STT_STREAM_WINDOW_SECONDS,
+  STT_MIN_TRANSCRIBE_BYTES,
+  trimAudioWindow,
+} from './services/audioWindow';
 export { parseDshowDevices } from './services/dshowDevices';
 export type { DshowDevice } from './services/dshowDevices';
 export { transcodeToPcm16 } from './services/audioNormalizer';

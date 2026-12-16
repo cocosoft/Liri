@@ -13,6 +13,7 @@ import {
   DEFAULT_MAX_TURNS,
   MAX_TURNS_CAP,
   runConversation,
+  truncateTranscript,
 } from '@modules/evals/conversation';
 
 describe('runConversation（X2）', () => {
@@ -112,5 +113,19 @@ describe('runConversation（X2）', () => {
         send: async () => ({ text: 'ok' }),
       })
     ).rejects.toThrow('模拟器模型失败');
+  });
+
+  it('truncateTranscript：逐轮截断并标注原长度（多轮证据可离线复盘且不失控）', () => {
+    const long = 'x'.repeat(12);
+    const truncated = truncateTranscript(
+      [
+        { role: 'user', content: '短' },
+        { role: 'assistant', content: long },
+      ],
+      5
+    );
+    expect(truncated[0]).toEqual({ role: 'user', content: '短' });
+    expect(truncated[1].content).toBe('xxxxx…（截断，共 12 字）');
+    expect(truncated[1].role).toBe('assistant');
   });
 });

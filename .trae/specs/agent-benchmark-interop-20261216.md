@@ -263,7 +263,7 @@
 | # | 差距 | 影响 | 级 |
 |---|---|---|---|
 | X1 | 指标只有 0/1（无部分分/分级分） | GAIA 的 quasi-exact、BFCL 的部分匹配无法体现 | B **已落地** 2026-12-17：`AssertResult.score`（0..1，缺省由 `pass` 推导 ⇒ 旧题集数值不变）+ `scoring.ts#assertScore` 唯一取值口径 + 任务 `scoreMean` / 汇总 `scoreMean` / 标准报告（attempt·任务·分组·metrics + CSV `scoreMean` 列）/ 榜单 `overall.scoreMean`；GAIA 按官方三段口径 1 / 0.5 / 0。**BFCL 的部分匹配仍未定义**（官方无确定性部分分口径 ⇒ 不臆造） |
-| X2 | 单轮执行模型（`runner.ts`：prompt → finalText/工具调用） | τ-bench / AgentDojo 的多轮语义无法复现 | B **基础设施已落地** 2026-12-17：多轮在**评测层**实现（后端 `/v1/chat/completions` 支持按 `session_id` 连续发消息，故不改核心会话/生命周期实现）—— `conversation.ts#runConversation`（轮次上限缺省 4 / 上限 8、结束条件、transcript）+ `EvalTask.nextUserMessage` + `EvalContext.transcript` + τ-bench `userSimulator` 注入。**仍缺**：真实模型下的端到端验证、会话级状态判定（官方终态哈希）、AgentDojo 领域工具 |
+| X2 | 单轮执行模型（`runner.ts`：prompt → finalText/工具调用） | τ-bench / AgentDojo 的多轮语义无法复现 | B **基础设施已落地** 2026-12-17：多轮在**评测层**实现（后端 `/v1/chat/completions` 支持按 `session_id` 连续发消息，故不改核心会话/生命周期实现）—— `conversation.ts#runConversation`（轮次上限缺省 4 / 上限 8、结束条件、transcript、`truncateTranscript`）+ `EvalTask.nextUserMessage` + `EvalContext.transcript` + attempt 证据 `turns`/`transcript` + τ-bench `userSimulator` 注入。**仍缺**：真实模型下的端到端验证、会话级状态判定（官方终态哈希）、AgentDojo 领域工具 |
 | X3 | 无容器/镜像隔离 | SWE-bench / Terminal-Bench 的「官方环境」不可复现 | C |
 | X4 | 报告不按**子类**（BFCL simple/parallel/live、GAIA Level 1-3）分组 | 无法与官方「分类表」逐行对照 | A **已落地** 2026-12-17：`BenchmarkSource.category` + 标准报告 `dataset.subgroups` + 榜单条目 `subgroups`；BFCL 取记录显式 `category`、GAIA 取 `Level`（**不从 id 前缀猜**） |
 | X5 | manifest 无「下载时间/来源快照时间」字段 | 无法证明数据版本与官方发布时点一致（`sha256` + `revision` 已能固定内容，但缺时间证据） | A **已落地** 2026-12-17：manifest `retrievedAt`（ISO 8601 校验）+ `--retrieved-at` + 透传到任务 `source` |

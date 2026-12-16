@@ -29,6 +29,25 @@ export interface ConversationReply {
 }
 
 /**
+ * 截断多轮对话以便落盘（A1「可离线复算」的延伸，X2）：每轮保留前 `maxCharsPerTurn` 字。
+ *
+ * 为什么截断：多轮 transcript 会随轮数线性增长，原文落进报告会让单题体积失控；
+ * 截断后仍能看出"模型在哪一轮跑偏"，且不改变任何判分结论（判分只看 `finalText`）。
+ */
+export function truncateTranscript(
+  transcript: readonly ConversationTurn[],
+  maxCharsPerTurn = 500
+): ConversationTurn[] {
+  return transcript.map((turn) => ({
+    role: turn.role,
+    content:
+      turn.content.length <= maxCharsPerTurn
+        ? turn.content
+        : `${turn.content.slice(0, maxCharsPerTurn)}…（截断，共 ${turn.content.length} 字）`,
+  }));
+}
+
+/**
  * 跑完一次多轮对话。
  *
  * @param firstPrompt 首轮用户发言（= 任务 `prompt()` 的产物）

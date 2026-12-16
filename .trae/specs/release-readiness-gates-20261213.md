@@ -320,6 +320,7 @@ T1 迁移前自动备份 ──┬─→ T2 迁移失败回滚 ─┐
   - 5.2：新增 `.github/release-preview-warning.md` 作为提示唯一事实源；`release.yml` 的 `create-release` 作业加 `actions/checkout`，创建 Release 后取回自动 changelog 并**前置拼接**警告，再 `gh release edit --notes-file` 回写；只在"刚创建"分支执行 ⇒ 重跑同 tag 不重复插入。
   - 5.3：README 安装章节加一行指针（不复述步骤）。
   - 验收：E1 ✓（两条可照做步骤）；E3 以 `bun run lint:workflows`（9 个 YAML 可解析）+ 拼接顺序（`cat` 警告在前、changelog 在后）静态确认，**首个 preview tag 实跑时复核**；E4 ✓（`grep` README 无「更多信息 / 仍要运行 / quarantine」）；E2（干净 Windows 实机安装）**未执行** —— 需真实未安装环境，留待发布前人工验收。
+  - **2026-12-16 复核**：E1/E3/E4 证据再次核对均成立（`app/docs/INSTALL-PREVIEW.md` 存在；`.github/release-preview-warning.md` 存在且 release.yml L799–L828 `cat` 前置拼接；README L120 仅一行引用；`bun run lint:workflows` 10 个 YAML 通过）。E2 仍阻塞：当前开发机已安装过 Liri，无法复现干净环境 SmartScreen 流程；本地尝试出包时 sidecar 编译成功（`bun run build:win:coding`），但 `cargo build --release` 在当前环境被拒绝写入（`os error 5`，连临时目录的 `Cargo.lock` 也无法创建，环境安全策略限制 cargo 写盘）⇒ 本机无法产出当前版本 MSI；需在 CI 发布流水线或具正常写权限的机器出包，再在干净 Windows 主机按 `app/docs/INSTALL-PREVIEW.md` 验收 E2。
 
 ---
 

@@ -898,7 +898,15 @@ harness 修复（`8b23a71c0` / `b1d6b6718`）之后**没有**出现"同一批题
   同一解包布局补入该文件后复测 healthcheck 输出 `version: 0.3.1`（证明根因与修法）。
 - **v0.3.2 已发布**：tag `v0.3.2`（`af742e23b`）的 `Release Cross-Platform` 全作业成功，
   生成 `Liri_0.3.2_x64_zh-CN.msi`；E2 实机验收请使用 **v0.3.2 MSI**。
-  注：本机对 v0.3.2 MSI 的二次下载因网络超时未完成（配置已由测试锁定且发布构建成功）。
+- **v0.3.2 MSI 二次解包预检通过**（2026-12-16）：
+  - 下载大小 `97,883,965`，SHA256 `232510C5E214FC6C263E02FCBB3FD871052CF78F9018779B8130095FFD54C4D0`；
+  - `msiexec /a` 解包 exit 0；`app/package.json=True`、`build-info.json=True`（commit `af742e23b…` / version `0.3.2`）；
+  - 隔离 `LIRI_HOME` 下按 Tauri 相同 cwd/env 运行 `liri_terminal.exe --healthcheck`：
+    `version: 0.3.2` / `bootstrap: ok` / `LIRI_HEALTHCHECK_OK` / exit 0；
+  - `liri_terminal.exe diagnostics`：`appVersion: 0.3.2`、`buildCommit: af742e2`；
+  - 关键资源均存在（docs / config / seed `SOUL.md` / `models.default.yaml` / `capabilities.default.yaml` /
+    alerts presets / trusted-keys / `.env.example` / prompts / `node_modules` 依赖）。
+  - 仍未覆盖：干净 Windows 实机上的 SmartScreen 交互安装与桌面窗口启动（E2 人工走查项）。
 
 
 ---

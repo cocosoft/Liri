@@ -58,6 +58,10 @@ export const VoiceInputOutputSchema = z.object({
     )
     .optional()
     .describe('缺失项的补救动作'),
+  providerMode: z
+    .enum(['local', 'cloud'])
+    .optional()
+    .describe('当前 STT 识别模式（本地优先，云端需显式开启）'),
 });
 
 export type VoiceInputInput = z.infer<typeof VoiceInputInputSchema>;
@@ -104,6 +108,10 @@ export const VOICE_INPUT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
           command: { type: 'string' },
         },
       },
+    },
+    providerMode: {
+      type: 'string',
+      description: '当前 STT 识别模式（local / cloud）',
     },
   },
 };

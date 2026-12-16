@@ -24,9 +24,11 @@ import {
   VoiceInputOutputSchema,
 } from './schemas';
 import voiceService, {
+  STTRegistry,
   ensureSTTProvidersReady,
 } from '@openliri/service/services/voice';
 import type { STTResult } from '@openliri/service/services/voice';
+import { buildRemediation, formatRemediationText } from './sttRemediation';
 
 const logger = getLogger('tools:voiceInput');
 
@@ -366,10 +368,12 @@ export class VoiceInputTool implements Tool {
       const readiness = await ensureSTTProvidersReady();
       if (!readiness.ready) {
         const missing = readiness.missing.join(', ') || 'faster_whisper';
+        const remediation = buildRemediation(readiness.missing);
+        const hint = formatRemediationText(remediation);
         return this.failResult(
-          `STT 引擎未就绪（缺少: ${missing}）。请安装本地 STT 引擎：pip install faster-whisper`,
+          `STT 引擎未就绪（缺少: ${missing}）。${hint ? `补救建议：${hint}` : '请安装本地 STT 引擎：pip install faster-whisper'}`,
           `STT 引擎未就绪，缺失: ${missing}`,
-          { missing: readiness.missing }
+          { missing: readiness.missing, remediation }
         );
       }
 
@@ -428,9 +432,33 @@ export class VoiceInputTool implements Tool {
     }
   }
 
+  private resolveProviderMode(): 'local' | 'cloud' {
+    try {
+      const providers = STTRegistry.getAllProviders();
+      return providers.some((p) => p.type === 'cloud') ? 'cloud' : 'local';
+    } catch (error) {
+      logger.warn('读取 STT provider 失败，回落本地模式', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return 'local';
+    }
+  }
+
   private async handleCheck(): Promise<ToolResult> {
     const availability = await voiceService.checkRecordingAvailability();
     const dependencies = await voiceService.checkVoiceDependencies();
+    const missing = [
+      ...new Set([...dependencies.missing, ...availability.missing]),
+    ];
+    const remediation = buildRemediation(missing);
+    const providerMode = this.resolveProviderMode();
+    const modeText = providerMode === 'cloud' ? '云端' : '本地';
+    const remediationText = formatRemediationText(remediation);
+    const output = [
+      availability.reason || '语音输入就绪',
+      `当前 STT 识别模式：${modeText}`,
+      ...(remediationText ? [remediationText] : []),
+    ].join('\n');
 
     return {
       status: ToolExecutionStatus.SUCCESS,
@@ -438,13 +466,15 @@ export class VoiceInputTool implements Tool {
         recording: this.isActive,
         available: availability.available,
         dependenciesAvailable: dependencies.available,
-        missing: dependencies.missing,
+        missing,
+        ...(remediation.length > 0 ? { remediation } : {}),
+        providerMode,
       },
       error: undefined,
       executionTime: 0,
-      output: availability.reason || '语音输入就绪',
+      output,
       errorOutput: '',
-      metadata: {},
+      metadata: { providerMode },
       executionId: `voice-input-check-${Date.now()}`,
       toolName: this.name,
       timestamp: Date.now(),

@@ -30,6 +30,14 @@ import { getRealToolNamesForTask } from '../../src/tools/toolCategories';
 // ============================================================
 // Mock voiceService：模拟录音、识别、依赖检查
 // ============================================================
+type MockVoiceDeps = {
+  available: boolean;
+  missing: string[];
+  installCommand: string | null;
+  method: string | null;
+  reason: string | null;
+};
+
 const mockVoiceService = {
   startRecording: mock((_onData: (chunk: Buffer) => void, _onEnd: () => void) =>
     Promise.resolve(true)
@@ -54,23 +62,25 @@ const mockVoiceService = {
       provider: 'local',
     })
   ),
-  checkRecordingAvailability: mock(() =>
-    Promise.resolve({
-      available: true,
-      missing: [],
-      installCommand: null,
-      method: 'sox',
-      reason: null,
-    })
+  checkRecordingAvailability: mock(
+    (): Promise<MockVoiceDeps> =>
+      Promise.resolve({
+        available: true,
+        missing: [],
+        installCommand: null,
+        method: 'sox',
+        reason: null,
+      })
   ),
-  checkVoiceDependencies: mock(() =>
-    Promise.resolve({
-      available: true,
-      missing: [],
-      installCommand: null,
-      method: 'sox',
-      reason: null,
-    })
+  checkVoiceDependencies: mock(
+    (): Promise<MockVoiceDeps> =>
+      Promise.resolve({
+        available: true,
+        missing: [],
+        installCommand: null,
+        method: 'sox',
+        reason: null,
+      })
   ),
 };
 
@@ -117,6 +127,8 @@ const { validateVoiceInputInput, VoiceInputOutputSchema } =
   await import('@openliri/tool-media/VoiceInputTool/schemas');
 const { VOICE_INPUT_TOOL_NAME, VOICE_INPUT_DESCRIPTION, VOICE_INPUT_ALIASES } =
   await import('@openliri/tool-media/VoiceInputTool/constants');
+const { VOICE_OUTPUT_TOOL_NAME } =
+  await import('@openliri/tool-media/VoiceOutputTool/constants');
 
 // ============================================================
 // schemas 验证函数测试
@@ -611,6 +623,11 @@ describe('voice_input 命名与可见性（G4/G1/G5）', () => {
   it('chat 任务面裁剪后包含 voice_input', () => {
     expect(getRealToolNamesForTask('chat')).toContain('voice_input');
   });
+
+  it('VoiceOutput 命名归一且保持不装配（G10）', () => {
+    expect(VOICE_OUTPUT_TOOL_NAME).toBe('voice_output');
+    expect(TOOL_NAMES).not.toContain('voice_output');
+  });
 });
 
 describe('voice_input transcribeFile（G2/G3/G8）', () => {
@@ -671,6 +688,47 @@ describe('voice_input transcribeFile（G2/G3/G8）', () => {
       restoreAll.mockRestore();
       restoreReg.mockRestore();
       restoreAvail.mockRestore();
+    }
+  });
+
+  it('check 缺 faster_whisper 时输出可执行命令且 remediation 通过 schema（G6）', async () => {
+    mockVoiceService.checkVoiceDependencies.mockImplementationOnce(() =>
+      Promise.resolve({
+        available: false,
+        missing: ['faster_whisper'],
+        installCommand: 'pip install faster-whisper',
+        method: null,
+        reason: null,
+      })
+    );
+    const r = await tool.execute({ action: 'check' });
+    expect(r.status).toBe('success');
+    expect(r.output).toContain('pip install faster-whisper');
+    const data = r.data as {
+      remediation?: Array<{ missing: string; command?: string }>;
+      providerMode?: string;
+    };
+    expect(data.remediation).toEqual([
+      expect.objectContaining({
+        missing: 'faster_whisper',
+        command: 'pip install faster-whisper',
+      }),
+    ]);
+    expect(data.providerMode).toBe('local');
+    expect(VoiceInputOutputSchema.safeParse(r.data).success).toBe(true);
+  });
+
+  it('存在云端 provider 时 check 明示云端模式（G11）', async () => {
+    const spy = spyOn(STTRegistry, 'getAllProviders').mockReturnValue([
+      { id: 'cloud', type: 'cloud' },
+    ] as never);
+    try {
+      const r = await tool.execute({ action: 'check' });
+      expect(r.status).toBe('success');
+      expect(r.output).toContain('云端');
+      expect((r.data as { providerMode?: string }).providerMode).toBe('cloud');
+    } finally {
+      spy.mockRestore();
     }
   });
 

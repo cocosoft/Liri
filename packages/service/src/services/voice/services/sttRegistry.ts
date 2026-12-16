@@ -666,8 +666,17 @@ export class STTRegistry {
    * 注册所有默认 STT 提供者
    */
   static async registerDefaults(
-    cloudConfig?: { apiKey?: string; baseUrl?: string },
-    streamConfig?: { apiKey?: string; wsUrl?: string }
+    cloudConfig?: {
+      apiKey?: string;
+      baseUrl?: string;
+      /** 隐私门：默认 false；显式开启才允许注册/升级云端 STT（G11） */
+      allowCloudSTT?: boolean;
+    },
+    streamConfig?: {
+      apiKey?: string;
+      wsUrl?: string;
+      allowCloudSTT?: boolean;
+    }
   ): Promise<void> {
     await STTRegistry.defaultInstance.registerDefaultsInstance(
       cloudConfig,
@@ -850,8 +859,16 @@ export class STTRegistry {
    * 在当前实例注册所有默认提供者
    */
   private async registerDefaultsInstance(
-    cloudConfig?: { apiKey?: string; baseUrl?: string },
-    streamConfig?: { apiKey?: string; wsUrl?: string }
+    cloudConfig?: {
+      apiKey?: string;
+      baseUrl?: string;
+      allowCloudSTT?: boolean;
+    },
+    streamConfig?: {
+      apiKey?: string;
+      wsUrl?: string;
+      allowCloudSTT?: boolean;
+    }
   ): Promise<void> {
     const localProvider = new LocalSTTProvider();
     this.registerInstance(localProvider);
@@ -866,7 +883,9 @@ export class STTRegistry {
       this.setDefaultProviderInstance(senseVoiceProvider.id);
     }
 
-    if (cloudConfig?.apiKey) {
+    // 隐私门（G11）：云端/流式 provider 默认不参与，必须显式 allowCloudSTT=true。
+    // 不因 apiKey 存在就自动注册或升级默认 provider（防止录音静默外发）。
+    if (cloudConfig?.allowCloudSTT === true && cloudConfig.apiKey) {
       const cloudProvider = new CloudSTTProvider({
         apiKey: cloudConfig.apiKey,
         baseUrl: cloudConfig.baseUrl,
@@ -877,7 +896,10 @@ export class STTRegistry {
       }
     }
 
-    if (streamConfig?.apiKey || streamConfig?.wsUrl) {
+    if (
+      streamConfig?.allowCloudSTT === true &&
+      (streamConfig.apiKey || streamConfig.wsUrl)
+    ) {
       const streamProvider = new StreamSTTProvider({
         apiKey: streamConfig.apiKey,
         wsUrl: streamConfig.wsUrl,

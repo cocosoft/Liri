@@ -242,7 +242,9 @@ const TOOL_CATEGORY_ENTRIES = {
   kanban: 'task',
   mcp_auth: 'mcp',
   music_generate: 'media',
-  tts: 'media',
+  // 2026-12-16（U4）：tts 与 voice_input 同源归 assist —— 普通对话（chat/default）可见；
+  // 原归 media ⇒ chat/default 类别白名单不含 media ⇒ 模型永远看不到"嘴巴"能力。
+  tts: 'assist',
 
   // ── misc 其他（⚠️ 不会被任何任务白名单保留 —— 仅作"已知但不默认开放"的归档） ──
   // 2026-11-21（browser-use-and-computer-use-completion P1/P2）：两个工具已**解除归档** ——
@@ -537,8 +539,8 @@ export const TASK_TOOL_CATEGORIES: Record<string, ToolCategory[]> = {
   video: ['video', 'file', 'file_read', 'media', 'system'],
   text_to_video: ['video', 'file', 'file_read', 'media', 'system'],
   image_to_video: ['video', 'image', 'file', 'file_read', 'media', 'system'],
-  // 语音
-  tts: ['media', 'system'],
+  // 语音（2026-12-16 U4：tts 类别改为 assist，任务白名单保留 media 并补 assist）
+  tts: ['media', 'system', 'assist'],
   stt: ['media', 'system'],
   // 本地模型（Ollama/llama.cpp）：工具能力弱 + 上下文小，只保留最小只读集 + 提问交互。
   // 9 个工具（file_read 3 + search 4 + interaction 2），工具定义 ~1.4K tokens，
@@ -654,6 +656,9 @@ export const DEFAULT_DISCLOSURE_TOOLS: ReadonlySet<string> = new Set([
   // 2026-12-16：voice_input 装配接线 —— 普通对话（chat/default）直接可见，
   // 否则会被默认披露白名单静默裁剪（显式评审：披露数 +1，基线经 measure:tool-disclosure --update 同步）。
   'voice_input',
+  // 2026-12-16（U4）：tts 可见性修复 —— 与 voice_input 同源纳入默认披露面（普通对话可见），
+  // 仍受 media_audio 能力包开关约束（显式评审：披露数 +1，基线同步）。
+  'tts',
 ]);
 
 /**
@@ -1199,7 +1204,9 @@ export const STRICT_DISCLOSURE_BUDGETS: Readonly<Record<string, number>> = {
  * 未列入者一律排在最后 —— 预算吃紧时先被截断，仍可经 `tool_search` 检索到。
  */
 export const STRICT_DISCLOSURE_PRIORITY: readonly string[] = [
-  ...DEFAULT_DISCLOSURE_TOOLS,
+  // 2026-12-16（U4）：tts 仅需在 chat/default 默认面可见（无严格预算）；
+  // 不放进严格优先级前缀，避免挤占 coding/agent 既有 25 项预算。
+  ...[...DEFAULT_DISCLOSURE_TOOLS].filter((name) => name !== 'tts'),
   'glob',
   'powershell',
   'read_project_file',
@@ -1218,6 +1225,8 @@ export const STRICT_DISCLOSURE_PRIORITY: readonly string[] = [
   'create_project',
   'config',
   'monitor',
+  // 2026-12-16（U4）：排在严格预算末尾（超预算时先被截断，仍可经 tool_search 检索）
+  'tts',
 ];
 
 /**

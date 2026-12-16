@@ -115,3 +115,7 @@
 - 2026-12-16（Bridge STT 注册补齐）：`VoiceServiceBridge` 构造期同步注册 `LocalSTTProvider` 时同步登记
   `SenseVoiceSTTProvider`（与 HTTP / `voice_input` 候选对齐；默认仍本地优先，不可用走故障转移链）；
   新增 `voiceBridgeSttRegistration.test.ts` 守卫（默认隐私门关闭不注册 cloud/stream）。
+- 2026-12-16（STT 故障转移修复）：`LocalSTTProvider` / `SenseVoiceSTTProvider` 内部 catch 后以
+  `result.error` 返回失败，但 `STTRegistry.transcribe` 未检查该字段 ⇒ 直接当成功返回空文本、后续 Provider
+  永不尝试；现检测 `result.error` 并抛出走故障转移链，新增 `sttFailoverOnErrorResult.test.ts` 守卫
+  （首个 Provider 返回 error ⇒ 降级到下一个并返回其文本）。

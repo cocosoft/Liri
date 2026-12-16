@@ -7,7 +7,7 @@
  * - batch3：非安全/非核心的钩子模块（mail/calendar；onReady/onDestroy 由适配器隔离）；
  * - batch4：DEFERRED + ON_DEMAND 无钩子的业务/UI/外围模块（排除核心/安全域与遗留驱动）；
  * - batch5：CRITICAL 基础/观测层无钩子模块（cache/config/context/error/hooks/logger/monitoring/performance/gateway/infrastructure/core/modules/bootstrap）；
- * - batch6：CRITICAL 业务/插件/渠道/文档层无钩子模块（ai/tools/commands/channels/plugin-sdk/plugins/ecosystem/sdk/doc）；
+ * - batch6：CRITICAL 业务/插件/渠道/文档层模块（ai/tools/commands/channels/plugin-sdk/plugins/ecosystem/sdk/doc；doc 于 2026-12-16 接入声明式 onReady/onDestroy，其余仍无钩子）；
  * - batch7：剩余 deferred/on-demand 无钩子边界模块（agent/ink/ui/memory/runtime/tasks）；
  * - batch8：遗留/特殊生命周期迁移批次（cost/mcp 的兼容 initialize/destroy 迁为 onReady/onDestroy；
  *   media 的 main.ts 驱动迁为 ModuleDefinition 钩子 + 单例 helper；enterprise 无钩子一并切入）；

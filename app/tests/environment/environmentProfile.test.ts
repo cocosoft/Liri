@@ -18,6 +18,7 @@ import {
   getEnvironmentProfile,
   isProfileFresh,
   markCommandUnavailable,
+  markEnvironmentLimitation,
   probeEnvironmentProfile,
   resolveEnvironmentProfilePath,
   setEnvironmentProfileForTest,
@@ -117,6 +118,37 @@ describe('formatEnvironmentProfileForPrompt', () => {
     expect(text).toContain('不可用命令：head、grep');
     expect(text).toContain('执行器：cmd');
     expect(text).not.toContain('C:\\Secret');
+  });
+});
+
+describe('运行期限制记录（P2-1）', () => {
+  it('markEnvironmentLimitation ⇒ 内存/磁盘去重记录，提示词注入改道指引', () => {
+    setEnvironmentProfileForTest(makeProfile());
+    markEnvironmentLimitation('sandbox-write-denied');
+    markEnvironmentLimitation('sandbox-write-denied');
+
+    const profile = getEnvironmentProfile();
+    expect(profile?.limitations?.map((item) => item.kind)).toEqual([
+      'sandbox-write-denied',
+    ]);
+    const saved = JSON.parse(
+      readFileSync(resolveEnvironmentProfilePath(), 'utf8')
+    ) as EnvironmentProfile;
+    expect(saved.limitations?.map((item) => item.kind)).toEqual([
+      'sandbox-write-denied',
+    ]);
+
+    const text = formatEnvironmentProfileForPrompt(profile!);
+    expect(text).toContain('已观测限制：sandbox-write-denied');
+    expect(text).toContain('file_write');
+  });
+
+  it('内联代码被拦 ⇒ 提示词给出脚本文件改道', () => {
+    setEnvironmentProfileForTest(makeProfile());
+    markEnvironmentLimitation('inline-code-blocked');
+    const text = formatEnvironmentProfileForPrompt(getEnvironmentProfile()!);
+    expect(text).toContain('inline-code-blocked');
+    expect(text).toContain('python <file>');
   });
 });
 

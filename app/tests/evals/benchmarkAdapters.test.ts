@@ -45,6 +45,10 @@ import {
   parseTerminalBenchRecord,
   terminalBenchAdapter,
 } from '@modules/evals/benchmarks/adapters/terminal-bench';
+import {
+  BENCHMARK_ADAPTERS,
+  findBenchmarkAdapter,
+} from '@modules/evals/benchmarks/adapters/index';
 import type { EvalContext } from '@modules/evals/types';
 
 const execFileAsync = promisify(execFile);
@@ -831,5 +835,20 @@ describe('Terminal-Bench 适配器', () => {
         tests: ['run a', 'run b'],
       }).testCommand
     ).toBe('run a && run b');
+  });
+});
+
+describe('适配器登记表（CLI --benchmark 依赖）', () => {
+  it('六个基准均已登记，且可按 id 反查；未知 id 返回 undefined', () => {
+    expect(BENCHMARK_ADAPTERS.map((a) => a.id).sort()).toEqual([
+      'agentdojo',
+      'bfcl',
+      'gaia',
+      'swe-bench-verified',
+      'tau-bench',
+      'terminal-bench',
+    ]);
+    expect(findBenchmarkAdapter('gaia')?.displayName).toContain('GAIA');
+    expect(findBenchmarkAdapter('not-a-benchmark')).toBeUndefined();
   });
 });

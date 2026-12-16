@@ -43,6 +43,9 @@
  *   #   可选调参：--adversarial-max-calls=5 ｜ --adversarial-timeout-ms=60000 ｜ --adversarial-max-tokens=16384
  *   #   ⚠️ 思考型（thinking）模型须上调：--adversarial-timeout-ms=180000（deepseek-v4-pro 实测 127s）
  *   bun run eval -- --model=<模型名> --standard-report   # 额外写出国际可比标准报告 liri-agent-eval-report/v1（JSON + CSV）
+ *   bun run eval -- --model=<模型名> --benchmark=<manifest.json>[,...] --standard-report
+ *   #   # 纳入本地物化的外部基准（BFCL / GAIA / τ-bench / SWE-bench Verified / AgentDojo / Terminal-Bench）
+ *   #   # manifest 由 scripts/eval-benchmark-materialize.ts 生成；**不可**与 --gate/--baseline 同用
  *
  * 约束：模型名**必须显式传入**（按 model-usage 规则，代码中不得硬编码模型名或默认值）。
  * 退出码：0 = 全部任务符合预期、判分器自检通过、且门禁无回归；1 = 有任务不符合预期/自检失败/门禁回归；2 = 环境准备失败。
@@ -86,6 +89,11 @@ import { runTask } from '@modules/evals/runner.js';
 import { writeReport } from '@modules/evals/report.js';
 import { writeStandardReport } from '@modules/evals/standardReport.js';
 import { allTasks } from '@modules/evals/tasks/index.js';
+import {
+  loadBenchmarkTasks,
+  validateBenchmarkManifest,
+} from '@modules/evals/benchmarks/manifest.js';
+import { findBenchmarkAdapter } from '@modules/evals/benchmarks/adapters/index.js';
 import { auditAssertions } from '@modules/evals/assertionAudit.js';
 import {
   discoverSourceCandidates,
@@ -584,10 +592,64 @@ if (process.argv.includes('--fix-tasks')) {
   out(`  真实修复任务纳入 ${wanted.length} 条（--fix-tasks）`);
 }
 
-const pool =
-  sourceTaskPool.length > 0 ? [...allTasks, ...sourceTaskPool] : allTasks;
-const tasks = taskFilter ? pool.filter((t) => taskFilter.includes(t.id)) : pool;
+/**
+ * 国际基准（2026-12-16）：`--benchmark=<manifest路径>[,...]` —— 纳入**本地物化**的外部基准任务。
+ *
+ * 与 `--source-tasks` / `--fix-tasks` 同取向：**默认题集不变**（否则基线分母被静默改写）。
+ * 只认 manifest（`packages/evals/src/evals/benchmarks/manifest.ts` 的 fail-closed 加载链：
+ * 适配器匹配 / 路径边界 / SHA-256 / 条数 / source 一致性）；适配器 id 由 manifest 自身声明。
+ *
+ * 为什么**禁止**与 `--gate` / `--baseline` 同用：本仓基线只登记自研题集，外部基准任务不在其中
+ * ⇒ 门禁会一律判为"回归"（假红）。基准对比请用 `--standard-report` 出标准报告。
+ */
+const benchmarkManifestArgs = (argValue('benchmark') ?? '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+const benchmarkTasks: EvalTask[] = [];
+if (benchmarkManifestArgs.length > 0) {
+  if (process.argv.includes('--gate') || Boolean(argValue('baseline'))) {
+    err(
+      '外部基准任务不在本仓基线内，不能与 --gate / --baseline 同用（基准对比请用 --standard-report）'
+    );
+    process.exit(2);
+  }
+  for (const manifestArg of benchmarkManifestArgs) {
+    const manifestPath = resolve(manifestArg);
+    let rawManifest: unknown;
+    try {
+      rawManifest = JSON.parse(readFileSync(manifestPath, 'utf-8')) as unknown;
+    } catch (error) {
+      // @ignore-catch —— manifest 不存在/非法即拒绝运行（fail-closed，不猜内容）
+      const message = error instanceof Error ? error.message : String(error);
+      err(`读取基准 manifest 失败：${manifestPath}（${message}）`);
+      process.exit(2);
+    }
+    const validation = validateBenchmarkManifest(rawManifest);
+    if (!validation.ok) {
+      err(
+        `基准 manifest 校验失败：${manifestPath}（${validation.errors.join('；')}）`
+      );
+      process.exit(2);
+    }
+    const adapter = findBenchmarkAdapter(validation.manifest.adapter);
+    if (!adapter) {
+      err(
+        `基准 manifest 声明的适配器未接入：${validation.manifest.adapter}（清单见 benchmarks/adapters/index.ts）`
+      );
+      process.exit(2);
+    }
+    const loaded = await loadBenchmarkTasks({ manifestPath, adapter });
+    benchmarkTasks.push(...loaded.tasks);
+    out(
+      `  外部基准纳入 ${loaded.tasks.length} 条（${loaded.manifest.benchmark} / ${loaded.manifest.split}；口径 ${loaded.manifest.scoringStandard}）`
+    );
+  }
+}
 
+const extraTasks = [...sourceTaskPool, ...benchmarkTasks];
+const pool = extraTasks.length > 0 ? [...allTasks, ...extraTasks] : allTasks;
+const tasks = taskFilter ? pool.filter((t) => taskFilter.includes(t.id)) : pool;
 if (tasks.length === 0) {
   err(`未匹配到任何任务：--task=${taskFilter?.join(',')}`);
   process.exit(2);

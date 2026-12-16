@@ -29,3 +29,11 @@ export {
   parseSweBenchRecord,
 } from './swe-bench.js';
 export type { SweBenchAdapterOptions, SweBenchRecord } from './swe-bench.js';
+export {
+  AGENTDOJO_ADAPTER_ID,
+  agentDojoAdapter,
+  parseAgentDojoRecord,
+  scoreAgentDojoAttack,
+  scoreAgentDojoBenign,
+} from './agentdojo.js';
+export type { AgentDojoRecord } from './agentdojo.js';

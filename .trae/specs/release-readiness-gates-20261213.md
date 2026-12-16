@@ -871,6 +871,21 @@ harness 修复（`8b23a71c0` / `b1d6b6718`）之后**没有**出现"同一批题
 `%USERPROFILE%\.rustup`、仓库根、`%TEMP%`（Lenovo PCManager 同步加白）；若终端由公司统一下发，
 需 IT 在控制台放行。**该阻塞不影响发布**：`release.yml` 在 GitHub Runner 上编译，那里无此限制。
 
+### v0.3.1 出包与 E2 前置（2026-12-16）
+
+- **tag `v0.3.1` 已发**（`f2ec60b93`）：`Release Cross-Platform` 全部作业成功（Lint & Test / Bundle JS /
+  三平台 Portable Bundle / 三平台 Tauri Build / Publish Release Assets），`Release CLI Packages` 亦成功。
+  - Windows 安装包：`Liri_0.3.1_x64_zh-CN.msi`（97,879,731 字节），已挂到 GitHub Release；
+  - Release notes 顶部已自动前置 `PREVIEW WARNING — 未签名的内测构建`（E3 复核通过）。
+- **版本号说明**：`check-version-consistency.js` 只接受数字 `X.Y.Z`（沿用 `v0.3.0` 的偏差处理），
+  因此以 `v0.3.1` 发版，预览语义由 PREVIEW WARNING 与 `app/docs/INSTALL-PREVIEW.md` 承担。
+- **同批发 CI 修复**：`1e1b14ac1`（README M-B 口径 22→23、`cargo check` 的 `dist/build-info.json` 占位、
+  skillInstall 单测隔离）与 `e6ee4f36d`（`skillRegistry` 文件级快照恢复，修复 macOS SK-2 跨文件污染）；
+  推送后 `main` 的 `CI Test` 与 `Doc Gate` 均绿。
+- **E2 状态**：本机 `cargo` 仍被安全策略拒绝（复测 `cargo init` 仍 `os error 5`），无法本机出包；
+  **CI 产出的 MSI 已就绪**，待所有者在一台**未安装过 Liri 的干净 Windows 主机**按
+  `app/docs/INSTALL-PREVIEW.md` 完成 SmartScreen → 安装 → 启动走查后，E2 才可置 ✅。
+
 
 ---
 

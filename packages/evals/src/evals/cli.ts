@@ -720,6 +720,13 @@ if (benchmarkArgs.length > 0) {
       `  外部基准纳入 ${set.tasks.length} 条（${set.manifest.benchmark} / ${set.manifest.split}；口径 ${set.manifest.scoringStandard}）`
     );
   }
+  // X7（2026-12-17）：横向对比的前提是**采样设置可对齐**；未指定温度时如实提示，
+  // 不臆造默认温度（沿用后端/模型默认值，报告 `system.temperature` 将缺省）。
+  if (argValue('temperature') === undefined) {
+    out(
+      '  ⚠️ 未指定 --temperature：外部基准对比要求固定采样温度，本次沿用后端默认值（报告将不记录温度）'
+    );
+  }
 }
 
 const extraTasks = [...sourceTaskPool, ...benchmarkTasks];

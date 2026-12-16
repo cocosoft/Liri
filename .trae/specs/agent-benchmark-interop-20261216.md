@@ -14,18 +14,18 @@
 
 ### 2.1 `EvalTask.source?: BenchmarkSource`（`packages/evals/src/evals/types.ts`）
 
-字段：`benchmark` / `version` / `split` / `instanceId` / `license` / `sourceUrl?` / `revision?` / `scoringStandard?`。
+字段：`benchmark` / `version` / `split` / `instanceId` / `license` / `sourceUrl?` / `revision?` / `retrievedAt?` / `scoringStandard?`。
 无 `source` ⇒ 自研题集，报告分组为 `liri-internal`。
 
 ### 2.2 manifest（`packages/evals/src/evals/benchmarks/contract.ts`）
 
-`BenchmarkManifest`：`schemaVersion: 1`、`benchmark`、`version`、`split`、`license`、`sourceUrl?`、`revision?`、`recordsFile`（相对 manifest 目录）、`sha256`（64 位 hex）、`recordCount`、`scoringStandard`、`adapter`。
+`BenchmarkManifest`：`schemaVersion: 1`、`benchmark`、`version`、`split`、`license`、`sourceUrl?`、`revision?`、`retrievedAt?`（ISO 8601，数据获取时点）、`recordsFile`（相对 manifest 目录）、`sha256`（64 位 hex）、`recordCount`、`scoringStandard`、`adapter`。
 
 `BenchmarkAdapter<TRecord>`：`id`、`displayName`、`toTasks(records, source)`；产出任务必须通过 `makeBenchmarkSource(source, instanceId)` 附来源。
 
 ### 2.3 加载器（`packages/evals/src/evals/benchmarks/manifest.ts`）
 
-- `validateBenchmarkManifest(raw)`：纯函数，返回 `{ok:true, manifest} | {ok:false, errors}`；
+- `validateBenchmarkManifest(raw)`：纯函数，返回 `{ok:true, manifest} | {ok:false, errors}`；除字段必填/形态外，校验 `split` 形态（字母/数字/`._-`，≤40，不以分隔符开头）与 `retrievedAt` 的 ISO 8601 形态（2026-12-17 增）；
 - `loadBenchmarkTasks({manifestPath, adapter})`：fail-closed 校验链 = manifest 字段 → 适配器匹配 → 路径边界（禁绝对/`..`）→ SHA-256 → JSONL 解析 → `recordCount` → 适配器输出（id 唯一非空 + `source` 与 manifest 逐字段一致）。
 
 ### 2.4 标准报告（`packages/evals/src/evals/standardReport.ts`）
@@ -217,14 +217,14 @@
 | X2 | 单轮执行模型（`runner.ts`：prompt → finalText/工具调用） | τ-bench / AgentDojo 的多轮语义无法复现 | C（需改 runner，超出本 spec 范围） |
 | X3 | 无容器/镜像隔离 | SWE-bench / Terminal-Bench 的「官方环境」不可复现 | C |
 | X4 | 报告不按**子类**（BFCL simple/parallel/live、GAIA Level 1-3）分组 | 无法与官方「分类表」逐行对照 | A |
-| X5 | manifest 无「下载时间/来源快照时间」字段 | 无法证明数据版本与官方发布时点一致（`sha256` + `revision` 已能固定内容，但缺时间证据） | A |
-| X6 | 无「官方 split 白名单」校验 | `--split` 可填任意字符串，报告里的切片名可能与官方不一致 | A |
-| X7 | 温度/采样未绑定官方默认 | 横向对比时采样设置可能不同（报告 `system.temperature` 已如实记录，但未强制） | A |
+| X5 | manifest 无「下载时间/来源快照时间」字段 | 无法证明数据版本与官方发布时点一致（`sha256` + `revision` 已能固定内容，但缺时间证据） | A **已落地** 2026-12-17：manifest `retrievedAt`（ISO 8601 校验）+ `--retrieved-at` + 透传到任务 `source` |
+| X6 | 无「官方 split 白名单」校验 | `--split` 可填任意字符串，报告里的切片名可能与官方不一致 | A **部分落地** 2026-12-17：改为形态校验（字母/数字/`._-`，≤40）；**不维护**官方白名单（未核实的清单不能当校验依据） |
+| X7 | 温度/采样未绑定官方默认 | 横向对比时采样设置可能不同（报告 `system.temperature` 已如实记录，但未强制） | A **已落地** 2026-12-17：`--benchmark` 且未给 `--temperature` 时打印提示（不臆造默认温度） |
 | X8 | 无第三方榜单提交格式（样本级） | 不能直接导入 Inspect AI / OpenAI Evals（见 §2.4 末条：断言为代码，样本级导出必然伪造口径） | — |
 
 ### 10.3 建议补齐顺序（按「提升可比性 / 代价」比值）
 
-1. **A 类**（小、直接提升可读性）：X4 子类分组 → X6 split 白名单 → X5 manifest `retrievedAt` → X7 强制记录温度；
+1. **A 类**（小、直接提升可读性）：~~X6~~ → ~~X5~~ → ~~X7~~（2026-12-17 已落地，见 §10.2 状态列）→ **X4 子类分组**（唯一剩余项：需给 `BenchmarkSource` 增 `category` 并在报告按「基准+子类」出二段分组，涉及六个适配器与报告 schema，单独一轮）；
 2. **B 类**：SWE-bench 复用本仓既有 F2P/P2P 执行能力（让 `pass` 逼近官方 `resolved`）→ GAIA quasi-exact；
 3. **C 类**（需新执行环境）：Terminal-Bench 容器化 → AgentDojo 工具返回值注入 → τ-bench 用户模拟器。
 

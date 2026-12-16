@@ -131,6 +131,13 @@ export interface BenchmarkSource {
   sourceUrl?: string;
   /** 固定修订（git commit / tag / release） */
   revision?: string;
+  /**
+   * 数据获取时间（ISO 8601）。
+   *
+   * `revision` + `sha256` 固定的是**内容**，此字段固定的是**时点**：
+   * 官方数据集会原地更新，缺它就无法证明「跑的是何时拿到的那份」。
+   */
+  retrievedAt?: string;
   /** 官方评分口径名（如 resolved / normalized_exact_match / pass_hat_k） */
   scoringStandard?: string;
 }

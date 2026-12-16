@@ -52,6 +52,10 @@ bun run ../scripts/eval-benchmark-materialize.ts \
 | `--benchmark` / `--version` / `--split` / `--license` | 写入 manifest 与报告分组，**会出现在对外报告里** |
 | `--scoring-standard` | 覆盖默认口径名（默认值见 §4） |
 | `--source-url` / `--revision` | 可选，官方来源与固定修订（强烈建议填） |
+| `--retrieved-at` | 可选，数据获取时间（ISO 8601，如 `2026-12-17T09:30:00Z`）。`revision` + `sha256` 固定**内容**，它固定**时点**（官方数据集会原地更新）。缺省不写，脚本会提示补齐 |
+
+> `--split` 只允许字母/数字/`._-`（≤40 字符，不以分隔符开头）：它会进报告分组键与输出文件名，`"test v2"` 这类写法会让同一份数据在报告里分裂成两个分组，加载器会直接拒绝。
+> manifest 可选字段 `retrievedAt` 非 ISO 8601 时同样 fail-closed（自由文本无法比较时点）。
 
 产出：
 

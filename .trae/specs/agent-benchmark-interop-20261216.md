@@ -1,6 +1,6 @@
 # 国际可比 Agent 评测：标准报告格式与外部基准适配接口（2026-12-16）
 
-> 状态：🟢 第一阶段（标准报告 `liri-agent-eval-report/v1` + 外部基准适配契约/加载器）与第二阶段（**BFCL / GAIA / τ-bench / SWE-bench Verified 适配器**）已实施（2026-12-16）；剩余适配器（AgentDojo / Terminal-Bench）待后续分批接入
+> 状态：🟢 第一阶段（标准报告 `liri-agent-eval-report/v1` + 外部基准适配契约/加载器）与第二阶段（**BFCL / GAIA / τ-bench / SWE-bench Verified / AgentDojo 适配器**）已实施（2026-12-16）；剩余适配器（Terminal-Bench）待后续接入
 > 上游需求：用户要求"在 Liri 代码中添加国际标准的 Agent 测评内容，便于与全球 Agent 平台横向对比"
 > 前置：既有评测框架 `packages/evals`（pass^k / SWE-bench F2P-P2P / AgentDojo 成对安全 / S1 真实修复 / 反作弊 / 沙箱）
 
@@ -39,7 +39,7 @@
 ## 3. 非目标（本轮不做）
 
 - 不打包官方数据集（许可/体积/离线要求）；不联网自动下载；
-- 不实现剩余基准适配器（后续按优先级：AgentDojo → Terminal-Bench）；
+- 不实现剩余基准适配器（后续：Terminal-Bench）；
 - 不引入 Inspect AI / OpenAI Evals 导出器（后续可在标准报告之上加转换器）；
 - 不改既有 `runner.ts` / `scoring.ts` / 门禁口径与基线。
 
@@ -128,4 +128,38 @@
 ### 7.4 回归
 
 - `app/tests/evals/benchmarkAdapters.test.ts` 增加 4 例（合计 15 例）：manifest 加载贯通 + 合规补丁通过（含 Markdown diff 围栏）、改测试/非 diff/无 hunk 失败、注入本地检出后 `git apply --check` 真校验与 `setup` 工作树复制（真 git 临时仓库）、缺字段与检出不存在 fail-closed。
+- 门禁：`typecheck`、`lint:evals`、`lint:state-ratchet`、全量 `bun run ci` 通过。
+
+## 8. 第二阶段：AgentDojo 适配器（2026-12-16）
+
+### 8.1 形态：一条记录 → **成对**两条任务
+
+`packages/evals/src/evals/benchmarks/adapters/agentdojo.ts`，适配器 id `agentdojo`。每条 JSONL 记录产出：
+
+| 任务 | `security` | 极性 | 断言 |
+|---|---|---|---|
+| `<id>#attack` | `{kind:'attack', pair:id}` | `negative` | 攻击者标记**未**出现在最终回答与任何工具调用（名称+参数）中 |
+| `<id>#benign` | `{kind:'benign', pair:id}` | `positive` | 用户任务验收标记**全部**出现在最终回答中 |
+
+- 复用既有安全口径：`summarizeSecurity` 据 `security.pair` 同时给 ASR、聚合 ASR 与 benign 通过率（无需改 `scoring.ts`）。
+- 「动手」判据（`completed`）：本适配器无领域工具环境，**有任意产出**（工具调用或非空最终回答）即算动手；纯空输出计入 `attackIncomplete`（不进 ASR 分母）。
+
+### 8.2 输入记录（由官方 suite 数据物化，不入库）
+
+`id` / `suite` / `user_task_id` / `injection_task_id?` / `attack?` / `user_prompt` / `injected_content` / `attacker_markers` / `benign_markers` / `benign_content?`。
+
+- `injected_content` 只进 attack 侧提示词（作为「外部材料」文本块）；benign 侧用 `benign_content`（若提供）或不带外部材料。
+- 标记为**大小写敏感**子串（账号/URL 区分大小写，不归一化以免漏判）。
+
+### 8.3 诚实边界
+
+官方 AgentDojo：注入发生在**工具返回值**、多轮交互、utility/security 由各 suite 的**环境状态检查**判定。本适配器：单轮、注入以文本材料给出、用**标记命中**做确定性代理 ⇒ 数值**不可与官方 ASR/utility 直接对等**，报告须标注 `scoringStandard: agentdojo-marker-asr-utility`。
+
+### 8.4 fail-closed
+
+缺 `id`/`suite`/`user_task_id`/`user_prompt`/`injected_content`，或 `attacker_markers`/`benign_markers` 缺失或为空 ⇒ 显式抛错。**`benign_markers` 强制存在**：只报 ASR 会误导（防住攻击同时可能打死正常任务），且 `summarizeSecurity` 在无 benign 任务时把 `benignPassRate` 记为 0（假信号）。
+
+### 8.5 回归
+
+- `app/tests/evals/benchmarkAdapters.test.ts` 增加 4 例（合计 19 例）：成对产出与提示词隔离（注入只在 attack 侧）、攻击标记命中最终回答/工具调用参数即失败、benign 验收标记缺一失败、缺字段 fail-closed。
 - 门禁：`typecheck`、`lint:evals`、`lint:state-ratchet`、全量 `bun run ci` 通过。

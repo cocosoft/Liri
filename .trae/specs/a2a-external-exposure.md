@@ -1,6 +1,6 @@
 # A2A 对外暴露（`/.well-known/agent.json` + 任务委派）—— 立项
 
-> **状态**：🟢 **边界已裁定（2026-09-29，用户）→ 待实施** —— **`ACP 对内`、`A2A 对外`**（T0 完成，见 §4）；实现任务 T1–T5 见 §4
+> **状态**：🟢 **已实施（2026-12-16 复核订正）** —— 边界已裁定（2026-09-29，用户）：**`ACP 对内`、`A2A 对外`**（T0–T6 均 ✅，见 §4）；后续 T4 JSON-RPC 标准绑定与多钥轮换均已实施（见 `a2a-jsonrpc-binding.md`、`a2a-multikey-rotation.md`）
 > **来源**：[`liri-upgrade-plan-20260928.md`](./liri-upgrade-plan-20260928.md) §2.F **F2** / §2.G **G2** / §3 **P3-1**；[`architecture-benchmark-20260928.md`](./architecture-benchmark-20260928.md) #15（协议双轨）
 > **关联规则**：GR01（基础设施复用）/ GR02（实现唯一性）/ GR03（证据驱动）/ CS01 / CS03 / CS05 / §1.6.1（前后端接口清单 `api-spec.md`）/ §1.8（日志）
 > **最后更新**：2026-09-29

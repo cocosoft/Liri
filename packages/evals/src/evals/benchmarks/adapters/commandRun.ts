@@ -82,8 +82,18 @@ export async function runHostCommand(
   }
 }
 
+/** 容器资源/网络限制（记录可选声明；缺省不加任何限制 = 与官方"数据集自带限制"等价） */
+export interface DockerLimits {
+  /** `docker --memory`（如 `4g`；格式限形，避免把非法值传给 docker） */
+  memory?: string;
+  /** `docker --cpus`（如 `2`、`0.5`） */
+  cpus?: string;
+  /** `docker --network`（白名单：`none` / `bridge` / `host`） */
+  network?: string;
+}
+
 /** `docker run` 参数规格（纯数据，便于单测/离线核对命令构造） */
-export interface DockerRunSpec {
+export interface DockerRunSpec extends DockerLimits {
   image: string;
   /** 宿主工作区绝对路径（bind-mount 到容器 `/workspace`） */
   workspace: string;
@@ -92,12 +102,63 @@ export interface DockerRunSpec {
   name: string;
 }
 
+const MEMORY_RE = /^\d+(\.\d+)?[bkmg]$/i;
+/** 允许的网络模式（不放开任意值：`--network` 传错会让容器直接起不来，且可能是拼写事故） */
+const NETWORK_MODES = ['none', 'bridge', 'host'] as const;
+
+/**
+ * 解析容器限制字段（两个适配器共用，fail-closed）。
+ *
+ * 为什么要限形而不是原样透传：`--memory`/`--cpus`/`--network` 的非法值会让 `docker run`
+ * 以 125 退出 ⇒ 被归成"环境问题"，真实原因（数据集字段写错）会被藏起来。
+ */
+export function parseDockerLimits(
+  raw: { memory?: unknown; cpus?: unknown; network?: unknown },
+  label: string
+): DockerLimits {
+  const memory = nonEmptyText(raw.memory);
+  if (memory !== undefined && !MEMORY_RE.test(memory)) {
+    throw new Error(
+      `[commandRun] ${label} 的 docker_memory 形态非法（应如 4g / 512m）：${memory}`
+    );
+  }
+  const cpus = nonEmptyText(raw.cpus);
+  if (cpus !== undefined) {
+    const value = Number(cpus);
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new Error(
+        `[commandRun] ${label} 的 docker_cpus 必须是正数：${cpus}`
+      );
+    }
+  }
+  const network = nonEmptyText(raw.network);
+  if (
+    network !== undefined &&
+    !(NETWORK_MODES as readonly string[]).includes(network)
+  ) {
+    throw new Error(
+      `[commandRun] ${label} 的 docker_network 只允许 ${NETWORK_MODES.join(' / ')}：${network}`
+    );
+  }
+  return {
+    ...(memory ? { memory } : {}),
+    ...(cpus ? { cpus } : {}),
+    ...(network ? { network } : {}),
+  };
+}
+
+function nonEmptyText(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.trim().length > 0) return value.trim();
+  return undefined;
+}
+
 /**
  * 构造 `docker run` 参数（**导出供单测**，避免把命令拼接散落在执行路径里）。
  *
  * - `--rm`：容器退出即回收；
  * - `--mount type=bind`：工作区挂进容器，宿主能看到 Agent 的产物（验收命令也在其中执行）；
- * - `sh -lc`：与官方「在容器内跑 shell 命令」同形。
+ * - `sh -lc`：与官方「在容器内跑 shell 命令」同形；
+ * - 限制项**只在记录显式声明时**追加（缺省不加，保持既有行为）。
  */
 export function buildDockerRunArgs(spec: DockerRunSpec): string[] {
   return [
@@ -109,6 +170,9 @@ export function buildDockerRunArgs(spec: DockerRunSpec): string[] {
     `type=bind,source=${spec.workspace},target=/workspace`,
     '--workdir',
     '/workspace',
+    ...(spec.memory ? ['--memory', spec.memory] : []),
+    ...(spec.cpus ? ['--cpus', spec.cpus] : []),
+    ...(spec.network ? ['--network', spec.network] : []),
     spec.image,
     'sh',
     '-lc',
@@ -127,13 +191,15 @@ const DOCKER_CLI_ERROR_EXIT = 125;
  * `docker rm -f` 清理残留容器（清理失败不改变判分结论）。
  *
  * @param taskId 任务 ID（进错误文案与容器名，便于定位残留容器）
+ * @param limits 记录显式声明的资源/网络限制（缺省不加任何限制）
  */
 export async function runInContainer(
   image: string,
   command: string,
   workspace: string,
   timeoutMs: number,
-  taskId: string
+  taskId: string,
+  limits: DockerLimits = {}
 ): Promise<CommandOutcome> {
   const dockerBin = resolveDockerExecutable();
   const name = `liri-eval-${taskId.replace(/[^A-Za-z0-9_.-]+/g, '_')}-${Math.random()
@@ -142,7 +208,13 @@ export async function runInContainer(
   try {
     const { stdout, stderr } = await execFileAsync(
       dockerBin,
-      buildDockerRunArgs({ image, workspace, command, name }),
+      buildDockerRunArgs({
+        image,
+        workspace,
+        command,
+        name,
+        ...limits,
+      }),
       {
         cwd: workspace,
         timeout: timeoutMs,

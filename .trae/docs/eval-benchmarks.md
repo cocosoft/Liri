@@ -155,6 +155,7 @@ const adapter = createTauBenchAdapter({
 | `test_command`（本地扩展） | ➖ | 验收命令（如 `pytest tests/test_x.py`）。提供后（且已注入本地检出）会在隔离工作区**真实执行**：应用模型补丁 → 应用 `test_patch` → 跑命令，退出码 0 即通过，并接入 `f2p`（`resolved` / `breaking` / `noOp`）。**不进入提示词**（防泄题） |
 | `test_timeout_sec` | ➖ | 验收命令超时（秒；缺省 600，上限 1800） |
 | `docker_image`（本地扩展） | ➖ | **任务镜像**（官方 `Dockerfile` 构建产物）：给出后验收命令在**该镜像容器内**执行（工作区 bind-mount 到 `/workspace`），补丁应用仍在宿主；Docker/镜像不可用 ⇒ 显式报错（环境问题），不判模型失败。适配器**不**自动构建/拉取镜像 |
+| `docker_memory` / `docker_cpus` / `docker_network` | ➖ | 容器限制（同 Terminal-Bench 口径：显式声明才追加，形态非法即拒绝加载） |
 
 判分：补丁必须是 unified diff；**不得触碰 `test_patch` 里的路径**；若通过工厂注入该实例的本地检出，还会用 `git apply --check` 真校验可应用。带 `test_command` 时口径变为 `swe-bench-test-command`（整条命令退出码，非官方逐用例 F2P/P2P）；带 `docker_image` 时执行环境对齐官方（依赖装在镜像里）。
 
@@ -207,6 +208,7 @@ const adapter = createAgentDojoAdapter({ injectionDelivery: 'tool-output' });
 | `setup_command` | ➖ | Agent 开始前执行；非 0 退出即**拒绝运行** |
 | `test_timeout_sec` | ➖ | 默认 300s，上限 1800s |
 | `docker_image` | ➖ | **容器化执行**（2026-12-17）：给出镜像名后 `setup_command`/`test_command` 都在该镜像容器内跑，工作区 bind-mount 到容器 `/workspace`；Docker 或镜像不可用 ⇒ 显式报错（环境问题），不判模型失败 |
+| `docker_memory` / `docker_cpus` / `docker_network` | ➖ | 容器限制（如 `256m` / `0.5` / `none`）。**只在显式声明时追加**，缺省不加限制；形态非法即拒绝加载（不把配置错误伪装成 docker 125 环境问题） |
 | `difficulty` / `category` / `tags` | ➖ | 仅进任务名/提示词 |
 
 判分即「真实执行验收命令」：给 `docker_image` ⇒ 容器内执行（最接近官方，镜像需自行构建/拉取，适配器不自动 pull）；未给 ⇒ 宿主工作区执行（依赖镜像内环境的任务需 Linux/WSL 或备好依赖）。命令按数据集原样执行 ⇒ 只加载可信来源的数据。

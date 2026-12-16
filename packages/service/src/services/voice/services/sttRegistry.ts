@@ -1018,6 +1018,14 @@ export class STTRegistry {
           result = await provider.transcribe(sttAudio, options);
         }
 
+        // 2026-12-16：Provider 内部捕获异常后以 `result.error` 表达失败（Local/SenseVoice 均如此）
+        // ⇒ 必须视为失败并抛出，才能触发故障转移链（否则直接返回空结果，后续 Provider 永不尝试）。
+        if (result.error) {
+          throw new Error(
+            `Provider ${provider.id} 转录失败（${result.error.code}）：${result.error.message}`
+          );
+        }
+
         // §4.2 端到端延迟观测：按 Provider 记录转录耗时（混合路由切换阈值数据源）
         const latencyMs = Date.now() - attemptStart;
         this.observeSttLatency(provider.id, latencyMs);

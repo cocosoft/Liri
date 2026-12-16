@@ -190,12 +190,28 @@ describe('installSkill：Markdown / 更新 / 单一事实源', () => {
       ),
     });
     expect(res.requiresApproval).toBe(true);
-    skillRegistry.clear();
-    await initBuiltinSkills();
-    expect(skillRegistry.has('demo-restart-gate')).toBe(false);
-    expect(
-      skillRegistry.has('demo-restart-gate', { includeDisabled: true })
-    ).toBe(true);
+    // initBuiltinSkills 会向全局单例写入内置技能；测试结束恢复快照，
+    // 避免同进程后续用例（如 SkillTool 内置技能断言）被残留状态污染。
+    const snapshot = skillRegistry
+      .getAll({ includeDisabled: true })
+      .map((skill) => ({
+        skill,
+        enabled: skill.isEnabled?.() ?? true,
+      }));
+    try {
+      skillRegistry.clear();
+      await initBuiltinSkills();
+      expect(skillRegistry.has('demo-restart-gate')).toBe(false);
+      expect(
+        skillRegistry.has('demo-restart-gate', { includeDisabled: true })
+      ).toBe(true);
+    } finally {
+      skillRegistry.clear();
+      for (const { skill, enabled } of snapshot) {
+        skillRegistry.register(skill);
+        skillRegistry.setEnabled(skill.name, enabled);
+      }
+    }
   });
 
   it('敏感权限技能标记待审批（.enabled=false，注册为禁用）', async () => {

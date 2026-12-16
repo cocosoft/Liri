@@ -520,41 +520,17 @@ export async function handleListVoiceProviders(
   try {
     const { STTRegistry } =
       await import('@openliri/service/services/voice/services/sttRegistry');
+    const { isCloudSttExplicitlyEnabled } =
+      await import('@openliri/service/services/voice/services/sttBootstrap');
 
-    // 自动注册默认 STT 提供者（如尚未注册）
+    // 自动注册默认 STT 提供者（如尚未注册）：统一走 registerDefaults，
+    // 与 `/v1/voice/transcribe` / voice_input 同源；云端/流式仍受 LIRI_ALLOW_CLOUD_STT 隐私门约束。
     if (STTRegistry.getAllProviders().length === 0) {
-      const { LocalSTTProvider } =
-        await import('@openliri/service/services/voice/services/localSTTProvider');
-      STTRegistry.register(new LocalSTTProvider());
-
-      // SenseVoice（中文优化，sherpa-onnx）
-      try {
-        const { SenseVoiceSTTProvider } =
-          await import('@openliri/service/services/voice/services/senseVoiceSTTProvider');
-        const svProvider = new SenseVoiceSTTProvider();
-        if (await svProvider.isAvailable()) {
-          STTRegistry.register(svProvider);
-        }
-      } catch (_err) {
-        // sherpa-onnx 未安装时静默跳过
-      }
-
-      // G11 隐私门：流式/云端 provider 均需显式开启，避免录音静默外发
-      const { isCloudSttExplicitlyEnabled } =
-        await import('@openliri/service/services/voice/services/sttBootstrap');
-      if (isCloudSttExplicitlyEnabled()) {
-        // 注册流式 STT 提供者
-        const { StreamSTTProvider } =
-          await import('@openliri/service/services/voice/services/streamSTTProvider');
-        STTRegistry.register(new StreamSTTProvider({}));
-
-        const openAIApiKey = configManager.env('OPENAI_API_KEY');
-        if (openAIApiKey) {
-          const { CloudSTTProvider } =
-            await import('@openliri/service/services/voice/services/cloudSTTProvider');
-          STTRegistry.register(new CloudSTTProvider({ apiKey: openAIApiKey }));
-        }
-      }
+      const openAIApiKey = configManager.env('OPENAI_API_KEY') || undefined;
+      await STTRegistry.registerDefaults({
+        apiKey: openAIApiKey,
+        allowCloudSTT: isCloudSttExplicitlyEnabled(),
+      });
     }
 
     const providerIds = STTRegistry.getProviderIds();

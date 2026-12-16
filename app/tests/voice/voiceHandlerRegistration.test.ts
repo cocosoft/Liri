@@ -28,7 +28,10 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import type http from 'http';
 import { STTRegistry } from '@openliri/service/services/voice/services/sttRegistry';
-import { handleSTTTranscribe } from '../../src/infrastructure/http/handlers/voice-handlers';
+import {
+  handleListVoiceProviders,
+  handleSTTTranscribe,
+} from '../../src/infrastructure/http/handlers/voice-handlers';
 
 function createJsonReq(payload: unknown): http.IncomingMessage {
   const text = JSON.stringify(payload);
@@ -146,6 +149,34 @@ describe('voice-handlers STT 注册接线', () => {
       providers.mockRestore();
       register.mockRestore();
       transcribe.mockRestore();
+    }
+  });
+
+  it('list providers 空注册表 ⇒ 复用 registerDefaults 并返回 provider ids', async () => {
+    delete process.env['LIRI_ALLOW_CLOUD_STT'];
+    const providers = spyOn(STTRegistry, 'getAllProviders').mockReturnValue([]);
+    const register = spyOn(STTRegistry, 'registerDefaults').mockResolvedValue(
+      undefined
+    );
+    const ids = spyOn(STTRegistry, 'getProviderIds').mockReturnValue([
+      'local',
+      'sensevoice',
+    ]);
+    try {
+      const { res, read } = createRes();
+      await handleListVoiceProviders(
+        {} as unknown as http.IncomingMessage,
+        res
+      );
+      expect(read().status).toBe(200);
+      expect(read().body).toEqual(['local', 'sensevoice']);
+      expect(register).toHaveBeenCalledTimes(1);
+      const arg = register.mock.calls[0][0] as { allowCloudSTT?: boolean };
+      expect(arg.allowCloudSTT).toBe(false);
+    } finally {
+      providers.mockRestore();
+      register.mockRestore();
+      ids.mockRestore();
     }
   });
 

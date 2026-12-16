@@ -10,6 +10,7 @@
  * 依赖注入：所有 ChatManager 实例依赖通过构造函数注入，服务本身无状态。
  */
 
+import { STATUS_TYPE } from '@shared/types';
 import {
   getLogger,
   getOTelTracing,
@@ -461,7 +462,7 @@ export class ToolExecutionService {
         content:
           `会话工作区不存在，已自动重建为空目录：${workspacePath}\n` +
           '任务会继续执行；但原目录里的文件可能已被删除或移走（如属误删，请用「重新定位」指回原目录）。',
-        statusType: 'workspace_recreated',
+        statusType: STATUS_TYPE.WORKSPACE_RECREATED,
       },
     };
     try {
@@ -498,7 +499,7 @@ export class ToolExecutionService {
           `会话工作区不可用：${workspacePath}\n` +
           '工具会以该无效目录启动子进程并失败（这不是 cmd.exe 缺失）。' +
           '请修正项目 sandboxPath，或为该会话指定一个真实存在的 workspacePath。',
-        statusType: 'workspace_invalid',
+        statusType: STATUS_TYPE.WORKSPACE_INVALID,
       },
     };
     try {

@@ -13,6 +13,7 @@
  * - `assistant/status`（statusType='truncated'）：派生为对话内状态块（用户可见）。
  * 写失败不阻断推理（CS03），仅告警。
  */
+import { STATUS_TYPE } from '@shared/types';
 import { getLogger } from '@openliri/infra/monitoring';
 import type { LiriEvent } from '@modules/session/types/events.js';
 
@@ -68,7 +69,7 @@ export function recordCompactionIneffective(
   void append(sessionId, {
     ...envelope,
     type: 'assistant/status',
-    data: { content: info.message, statusType: 'truncated' },
+    data: { content: info.message, statusType: STATUS_TYPE.TRUNCATED },
   }).catch(() => {
     // @ignore-catch — 可见状态块写失败不影响主链（同上）
   });

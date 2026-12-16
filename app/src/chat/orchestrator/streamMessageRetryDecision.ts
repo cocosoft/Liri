@@ -15,6 +15,7 @@
  * 本模块只把它编排成「下一步计划」，不另起第二套判据（CS01）。
  */
 
+import { STATUS_TYPE } from '@shared/types';
 import {
   advanceMaxOutputRetry,
   type MaxOutputRetryConfig,
@@ -206,7 +207,7 @@ function buildNotice(
   withStatusType: boolean
 ): RetryNotice {
   const statusFields = withStatusType
-    ? ({ statusType: 'retry' } as const)
+    ? ({ statusType: STATUS_TYPE.RETRY } as const)
     : ({} as const);
   return {
     eventData: { ...statusFields, content },

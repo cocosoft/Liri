@@ -6,6 +6,7 @@
  * 迁移期间作为新旧循环的薄适配层（M2 双跑对比的转换基准）。
  */
 
+import { STATUS_TYPE } from '@shared/types';
 import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
 import type { ReActEvent } from '@modules/query';
 import { describeConvergeReason } from './forcedConvergeNotice.js';
@@ -36,7 +37,7 @@ export function reactEventsToChunks(
           type: 'status',
           content: '思考中',
           sessionId,
-          statusType: 'ai_thinking',
+          statusType: STATUS_TYPE.AI_THINKING,
         },
       ];
 
@@ -117,7 +118,7 @@ export function reactEventsToChunks(
           type: 'status',
           content: `工具执行中 ${Math.round(event.progress)}%`,
           sessionId,
-          statusType: 'tool_progress',
+          statusType: STATUS_TYPE.TOOL_PROGRESS,
           toolCallId: event.callId,
         },
       ];
@@ -164,7 +165,7 @@ export function reactEventsToChunks(
                 type: 'status',
                 content: event.result.error ?? '工具执行失败',
                 sessionId,
-                statusType: 'tool_retry',
+                statusType: STATUS_TYPE.TOOL_RETRY,
               } as ChatStreamChunk,
             ]
           : []),
@@ -202,7 +203,7 @@ export function reactEventsToChunks(
                 : ''),
             sessionId,
             // 2026-12-11：收敛用自己的状态标记（既非完成也非截断；此前借 'truncated'）
-            statusType: 'converged',
+            statusType: STATUS_TYPE.CONVERGED,
           },
         ];
       }
@@ -214,7 +215,7 @@ export function reactEventsToChunks(
           type: 'status',
           content: `已达到最大工具轮次限制 (${event.maxIterations})，任务提前收尾`,
           sessionId,
-          statusType: 'truncated',
+          statusType: STATUS_TYPE.TRUNCATED,
         },
       ];
 
@@ -266,7 +267,7 @@ export function reactEventsToChunks(
           type: 'status',
           content: event.content,
           sessionId,
-          statusType: 'suspension_settled',
+          statusType: STATUS_TYPE.SUSPENSION_SETTLED,
         },
       ];
 

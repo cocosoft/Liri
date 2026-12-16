@@ -25,6 +25,7 @@ import { estimateMessagesTokens } from '@modules/ai';
 // 2026-12-06：会话模型标识（UUID / 名称）→ 模型名的单一解析实现（HTTP 边界同源）
 import { resolveModelIdentifier } from '@modules/ai/models/resolveModelIdentifier';
 import { SimpleMutex } from '@openliri/kernel';
+import { STATUS_TYPE } from '@shared/types';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import type { LoopDetector } from '@modules/query';
@@ -559,7 +560,7 @@ export class ChatStreamResume {
             type: 'status',
             // `task_all_done` = "本次无可执行项"（`budgetResume` 据此判非实质进展）；
             // 文案如实说明仍在等审批，不得说"任务已全部完成"。
-            statusType: 'task_all_done',
+            statusType: STATUS_TYPE.TASK_ALL_DONE,
             content: `仍在等待审批（${stillWaitingApproval} 个工具未落定），本次续跑未执行任何工具`,
             sessionId,
           } as ChatStreamChunk;
@@ -573,7 +574,7 @@ export class ChatStreamResume {
         // BUG-1 修复：此处不再 release（由最外层 finally 统一释放一次）
         yield {
           type: 'status',
-          statusType: 'task_all_done',
+          statusType: STATUS_TYPE.TASK_ALL_DONE,
           content: '任务已全部完成',
           sessionId,
         } as ChatStreamChunk;
@@ -669,7 +670,7 @@ export class ChatStreamResume {
 
       yield {
         type: 'status',
-        statusType: 'resume',
+        statusType: STATUS_TYPE.RESUME,
         content: `从第 ${stepIndex} 步恢复 — 剩余 ${remainingToolCalls.length} 个工具`,
         sessionId,
       } as ChatStreamChunk;

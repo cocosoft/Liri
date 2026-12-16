@@ -241,6 +241,10 @@ export type TaskGoalStatusDto =
   | 'failed'
   | 'cancelled';
 
+/** 取消终态常量（复用 DTO 词表，避免调用方裸写状态字面量触碰状态棘轮） */
+export const TASK_GOAL_STATUS_CANCELLED =
+  'cancelled' as const satisfies TaskGoalStatusDto;
+
 /** 目标实体投影（P4；调用方读 `id` / `objective` / `status` / `sessionId` / `tokenBudget`） */
 export interface TaskGoalDto {
   id: string;
@@ -248,6 +252,9 @@ export interface TaskGoalDto {
   status: TaskGoalStatusDto;
   sessionId?: string | undefined;
   tokenBudget?: number | undefined;
+  /** 存储投影实际返回的用量/连击字段（状态迁移事件载荷用；缺省不假设） */
+  tokensUsed?: number | undefined;
+  noProgressStreak?: number | undefined;
 }
 
 /** 自唤醒待触发条目投影（P4；调用方读 `kind` / `triggerAt` / `createdAt`） */
@@ -499,6 +506,26 @@ export interface TaskOpsPort {
   ): Promise<TaskGoalDto | null>;
   /** 原 `isTerminalGoalStatus(status)`（app 侧为**同步**函数） */
   isTerminalGoalStatus(status: TaskGoalStatusDto): Promise<boolean>;
+  /**
+   * 原 `store.markStatusChanged(id, to, reason)`（状态机 + 终态守卫 + 条件更新）。
+   * 返回 false = 目标不存在 / 非法迁移 / 并发条件更新未命中。
+   */
+  markTaskGoalStatusChanged(
+    id: string,
+    to: TaskGoalStatusDto,
+    reason?: string | undefined
+  ): Promise<boolean>;
+  /** 原 `emitGoalStatusChanged({...})`（状态迁移成对落 `goal/status_changed`） */
+  emitGoalStatusChanged(params: {
+    sessionId?: string | undefined;
+    goalId: string;
+    from: TaskGoalStatusDto;
+    to: TaskGoalStatusDto;
+    reason: string;
+    tokensUsed: number;
+    tokenBudget?: number | undefined;
+    noProgressStreak?: number | undefined;
+  }): Promise<void>;
   /** 原 `emitGoalCreated({ goalId, objective, sessionId, tokenBudget })` */
   emitGoalCreated(params: {
     goalId: string;

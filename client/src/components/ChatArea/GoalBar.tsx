@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { goalService } from "../../services/goalService";
 import type { TaskGoalDto, TaskGoalStatus } from "../../types/events";
 import { createLogger } from "@/utils/logger";
+import ConfirmDialog from "../common/ConfirmDialog";
 
 const logger = createLogger("components:goalBar");
 
@@ -51,6 +52,7 @@ function GoalBar({ sessionId }: GoalBarProps) {
   const [editObjective, setEditObjective] = useState("");
   const [editBudget, setEditBudget] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<TaskGoalDto | null>(null);
 
   const refresh = useCallback(async () => {
     const list = await goalService.list({ sessionId });
@@ -107,6 +109,18 @@ function GoalBar({ sessionId }: GoalBarProps) {
       return;
     }
     setEditingId(null);
+    await refresh();
+  };
+
+  const handleConfirmCancel = async () => {
+    const target = cancelTarget;
+    setCancelTarget(null);
+    if (!target) return;
+    const cancelled = await goalService.cancel(target.id);
+    if (!cancelled) {
+      logger.warn("取消目标失败", { sessionId, goalId: target.id });
+      return;
+    }
     await refresh();
   };
 
@@ -227,13 +241,22 @@ function GoalBar({ sessionId }: GoalBarProps) {
                   {statusLabel(goal.status)} · {progressLabel(goal)}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => startEdit(goal)}
-                className="text-[11px] px-2 py-1 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors shrink-0"
-              >
-                {t("goalBar.edit")}
-              </button>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => startEdit(goal)}
+                  className="text-[11px] px-2 py-1 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
+                >
+                  {t("goalBar.edit")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCancelTarget(goal)}
+                  className="text-[11px] px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-300 dark:hover:bg-red-900/50 transition-colors"
+                >
+                  {t("goalBar.cancelGoal")}
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -265,6 +288,17 @@ function GoalBar({ sessionId }: GoalBarProps) {
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={cancelTarget !== null}
+        title={t("goalBar.cancelGoal")}
+        message={t("goalBar.cancelGoalConfirmMessage")}
+        confirmText={t("goalBar.cancelGoalConfirm")}
+        cancelText={t("common.cancel")}
+        variant="danger"
+        onCancel={() => setCancelTarget(null)}
+        onConfirm={() => void handleConfirmCancel()}
+      />
     </div>
   );
 }

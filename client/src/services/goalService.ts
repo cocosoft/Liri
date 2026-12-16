@@ -5,7 +5,8 @@
  * 后端契约见 `app/src/infrastructure/http/handlers/routes/goal-routes.ts`：
  * - `GET   /v1/goals?sessionId=<id>[&active=1]` ⇒ `{ goals, count }`
  * - `POST  /v1/goals` `{ objective, sessionId?, tokenBudget? }` ⇒ `{ goal }`
- * - `PATCH /v1/goals/{id}` `{ objective?, tokenBudget? }` ⇒ `{ goal }`
+ * - `PATCH /v1/goals/{id}` `{ objective?, tokenBudget?, status?: 'cancelled' }` ⇒ `{ goal }`
+ * - `POST  /v1/goals/{id}/cancel` ⇒ `{ goal }`（终态收敛，幂等）
  *
  * 注：本 service 仅服务聊天区会话级「目标条」；PDCA `/goal`（`goal_metrics`）由
  * planService/pdcaService 分治，二者不得混放（Spec `goal-entity.md` §D6）。
@@ -80,6 +81,21 @@ export const goalService = {
     );
     if (!res.ok) {
       logger.warn("更新目标失败", { error: res.error });
+      return null;
+    }
+    return res.data?.goal ?? null;
+  },
+
+  /**
+   * 取消目标（终态收敛，幂等）
+   * `POST /v1/goals/{id}/cancel`（已 cancelled ⇒ 200 幂等；其它终态 ⇒ 409）
+   */
+  async cancel(id: string): Promise<TaskGoalDto | null> {
+    const res = await http.post<GoalResponse>(
+      `${ENDPOINTS.goals.byId(id)}/cancel`,
+    );
+    if (!res.ok) {
+      logger.warn("取消目标失败", { error: res.error });
       return null;
     }
     return res.data?.goal ?? null;

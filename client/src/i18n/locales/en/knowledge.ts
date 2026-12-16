@@ -1238,6 +1238,10 @@ const enKnowledge = {
     save: "Save",
     cancel: "Cancel",
     edit: "Edit",
+    cancelGoal: "Cancel goal",
+    cancelGoalConfirmMessage:
+      "Cancelling moves this goal to a terminal state and stops idle continuation. Continue?",
+    cancelGoalConfirm: "Cancel goal",
     progress: "{{used}} / {{budget}} tokens used",
     progressNoBudget: "{{used}} tokens used",
     historyToggle: "Goal history ({{count}})",

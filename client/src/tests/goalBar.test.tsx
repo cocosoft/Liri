@@ -22,6 +22,7 @@ vi.mock("../services/goalService", () => ({
     list: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    cancel: vi.fn(),
   },
 }));
 
@@ -31,6 +32,7 @@ import type { TaskGoalDto } from "../types/events";
 
 const mockList = vi.mocked(goalService.list);
 const mockCreate = vi.mocked(goalService.create);
+const mockCancel = vi.mocked(goalService.cancel);
 
 function makeGoal(overrides: Partial<TaskGoalDto> = {}): TaskGoalDto {
   return {
@@ -91,5 +93,29 @@ describe("GoalBar 会话级目标条（X11 / V19）", () => {
     });
     expect(mockList).toHaveBeenCalledTimes(2);
     expect(await screen.findByText("新建目标")).toBeInTheDocument();
+  });
+
+  it("取消目标：确认后调用 cancel 并刷新列表", async () => {
+    const user = userEvent.setup();
+    mockList.mockResolvedValueOnce([
+      makeGoal({ id: "g9", objective: "要取消" }),
+    ]);
+    mockCancel.mockResolvedValue(
+      makeGoal({ id: "g9", objective: "要取消", status: "cancelled" }),
+    );
+    mockList.mockResolvedValueOnce([]);
+
+    render(<GoalBar sessionId="s1" />);
+    await user.click(await screen.findByRole("button", { name: "取消目标" }));
+    expect(screen.getByText(/idle 续跑/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "确认取消" }));
+
+    await waitFor(() => {
+      expect(mockCancel).toHaveBeenCalledWith("g9");
+    });
+    expect(mockList).toHaveBeenCalledTimes(2);
+    expect(
+      await screen.findByRole("button", { name: /设目标/ }),
+    ).toBeInTheDocument();
   });
 });

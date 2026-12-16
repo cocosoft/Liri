@@ -1166,6 +1166,24 @@ export class DomainSnapshotOps {
           .updateFields(id, changes, reason as never),
       isTerminalGoalStatus: async (status) =>
         (await goalModule()).isTerminalGoalStatus(status),
+      markTaskGoalStatusChanged: async (
+        id: string,
+        to,
+        reason?: string | undefined
+      ) =>
+        // reason 原为原因码联合（无端口侧静态类型可依）⇒ 边界收窄
+        (await goalModule())
+          .getTaskGoalStore()
+          .markStatusChanged(id, to, reason as never),
+      emitGoalStatusChanged: async (params) => {
+        // reason 原为原因码联合（无端口侧静态类型可依）⇒ 边界收窄
+        await (
+          await goalEvents()
+        ).emitGoalStatusChanged({
+          ...params,
+          reason: params.reason as never,
+        });
+      },
       emitGoalCreated: async (params: {
         goalId: string;
         objective: string;

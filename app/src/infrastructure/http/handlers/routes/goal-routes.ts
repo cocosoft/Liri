@@ -4,6 +4,8 @@
  * 长程任务**目标（Goal）**入口（M-6 接线，2026-09-22）：
  * - `POST /v1/goals` 创建目标（body：`{ objective, sessionId?, tokenBudget?, id? }`）
  * - `GET  /v1/goals` 列出目标（`?sessionId=` 按会话；`?active=1` 仅未终结）
+ * - `PATCH /v1/goals/{id}` 更新目标字段，或 body `{ status: 'cancelled' }` 取消（终态收敛）
+ * - `DELETE /v1/goals/{id}` / `POST /v1/goals/{id}/cancel` 取消目标（幂等）
  *
  * 为什么需要：`TaskGoalStore`（M-6）落地后**没有创建入口** ⇒ 真实会话无法产生目标，
  * §15.11（批次收口落状态）与 §15.12（用量记账 / 触顶收尾）永远不会被触发。
@@ -26,6 +28,7 @@ import {
 // C1（2026-09-30 D-104，`tasks` 域 P4）：改经服务层端口
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
+import { TASK_GOAL_STATUS_CANCELLED } from '@openliri/service/runtime/api/taskOpsPorts';
 
 /** 解析并校验创建目标的请求体（返回 null 表示已写出错误响应） */
 function parseCreateBody(
@@ -151,6 +154,68 @@ async function handleListGoals(
 }
 
 /**
+ * 取消目标（`DELETE /v1/goals/{id}` / `POST /v1/goals/{id}/cancel` / PATCH status）。
+ *
+ * 终态收敛契约：
+ * - 不存在 ⇒ **404**；
+ * - 已是 `cancelled` ⇒ **200** 幂等返回（不重复落事件）；
+ * - 已是其它终态 ⇒ **409**（终态不可改写）；
+ * - 成功迁移 ⇒ 写库（`markStatusChanged`，经状态机 + 终态守卫）后成对落
+ *   `goal/status_changed{from,to:'cancelled',reason:'manual'}`，返回 200 + `{ goal }`。
+ */
+async function handleCancelGoal(
+  res: http.ServerResponse,
+  goalId: string
+): Promise<void> {
+  const taskOps = await getCoreAPI().getTaskOpsPort();
+  const before = await taskOps.getTaskGoal(goalId);
+  if (!before) {
+    json(res, 404, { error: { message: `目标 ${goalId} 不存在` } });
+    return;
+  }
+  if (before.status === TASK_GOAL_STATUS_CANCELLED) {
+    json(res, 200, { goal: before });
+    return;
+  }
+  if (await taskOps.isTerminalGoalStatus(before.status)) {
+    json(res, 409, {
+      error: {
+        message: `目标 ${goalId} 已是终态（${before.status}），不可取消`,
+      },
+    });
+    return;
+  }
+
+  const changed = await taskOps.markTaskGoalStatusChanged(
+    goalId,
+    TASK_GOAL_STATUS_CANCELLED,
+    'manual'
+  );
+  if (!changed) {
+    json(res, 409, {
+      error: { message: `目标 ${goalId} 状态已变化，取消未生效` },
+    });
+    return;
+  }
+  const updated = (await taskOps.getTaskGoal(goalId)) ?? before;
+  await taskOps.emitGoalStatusChanged({
+    sessionId: updated.sessionId,
+    goalId,
+    from: before.status,
+    to: TASK_GOAL_STATUS_CANCELLED,
+    reason: 'manual',
+    tokensUsed: updated.tokensUsed ?? 0,
+    ...(updated.tokenBudget !== undefined
+      ? { tokenBudget: updated.tokenBudget }
+      : {}),
+    ...(updated.noProgressStreak !== undefined
+      ? { noProgressStreak: updated.noProgressStreak }
+      : {}),
+  });
+  json(res, 200, { goal: updated });
+}
+
+/**
  * `PATCH /v1/goals/{id}`（B2-2 / X4，2026-09-23）
  *
  * 用途：给 `objective_updated` 模板（§5.3.2）与 `goal/updated` 事件（§4.1）提供**真实来源** ——
@@ -179,6 +244,21 @@ async function handlePatchGoal(
 
   const hasObjective = body['objective'] !== undefined;
   const hasBudget = body['tokenBudget'] !== undefined;
+  const hasStatus = body['status'] !== undefined;
+  if (hasStatus) {
+    if (hasObjective || hasBudget) {
+      json(res, 400, {
+        error: { message: 'status 不能与 objective / tokenBudget 同时提交' },
+      });
+      return;
+    }
+    if (body['status'] !== TASK_GOAL_STATUS_CANCELLED) {
+      json(res, 400, { error: { message: 'status 仅支持 cancelled' } });
+      return;
+    }
+    await handleCancelGoal(res, goalId);
+    return;
+  }
   if (!hasObjective && !hasBudget) {
     json(res, 400, {
       error: { message: '至少需提供 objective 或 tokenBudget 之一' },
@@ -276,11 +356,24 @@ export async function dispatchGoalRoutes(
       }
       return false;
     }
-    // `/v1/goals/{id}`（B2-2 / X4）：仅 PATCH（改写目标陈述 / 预算）
-    const match = /^\/v1\/goals\/([^/]+)$/.exec(path);
-    if (match && method === 'PATCH') {
-      await handlePatchGoal(req, res, decodeURIComponent(match[1]));
+    // `/v1/goals/{id}/cancel`（2026-12-16）：显式取消动作（幂等）
+    const cancelMatch = /^\/v1\/goals\/([^/]+)\/cancel$/.exec(path);
+    if (cancelMatch && method === 'POST') {
+      await handleCancelGoal(res, decodeURIComponent(cancelMatch[1]));
       return true;
+    }
+    // `/v1/goals/{id}`：PATCH 改写目标陈述 / 预算 / 取消；DELETE 取消（终态收敛）
+    const match = /^\/v1\/goals\/([^/]+)$/.exec(path);
+    if (match) {
+      const goalId = decodeURIComponent(match[1]);
+      if (method === 'PATCH') {
+        await handlePatchGoal(req, res, goalId);
+        return true;
+      }
+      if (method === 'DELETE') {
+        await handleCancelGoal(res, goalId);
+        return true;
+      }
     }
   } catch (err) {
     sendError(res, err);

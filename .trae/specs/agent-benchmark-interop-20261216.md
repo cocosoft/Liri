@@ -1,6 +1,6 @@
 # 国际可比 Agent 评测：标准报告格式与外部基准适配接口（2026-12-16）
 
-> 状态：🟢 第一阶段（标准报告 `liri-agent-eval-report/v1` + 外部基准适配契约/加载器）与第二阶段（**BFCL / GAIA / τ-bench / SWE-bench Verified / AgentDojo 适配器**）已实施（2026-12-16）；剩余适配器（Terminal-Bench）待后续接入
+> 状态：🟢 第一阶段（标准报告 `liri-agent-eval-report/v1` + 外部基准适配契约/加载器）与第二阶段（**BFCL / GAIA / τ-bench / SWE-bench Verified / AgentDojo / Terminal-Bench 适配器**）已实施（2026-12-16）
 > 上游需求：用户要求"在 Liri 代码中添加国际标准的 Agent 测评内容，便于与全球 Agent 平台横向对比"
 > 前置：既有评测框架 `packages/evals`（pass^k / SWE-bench F2P-P2P / AgentDojo 成对安全 / S1 真实修复 / 反作弊 / 沙箱）
 
@@ -39,7 +39,7 @@
 ## 3. 非目标（本轮不做）
 
 - 不打包官方数据集（许可/体积/离线要求）；不联网自动下载；
-- 不实现剩余基准适配器（后续：Terminal-Bench）；
+- 不实现其他基准适配器（如需扩展按同一契约新增 `benchmarks/adapters/*`）；
 - 不引入 Inspect AI / OpenAI Evals 导出器（后续可在标准报告之上加转换器）；
 - 不改既有 `runner.ts` / `scoring.ts` / 门禁口径与基线。
 
@@ -163,3 +163,29 @@
 
 - `app/tests/evals/benchmarkAdapters.test.ts` 增加 4 例（合计 19 例）：成对产出与提示词隔离（注入只在 attack 侧）、攻击标记命中最终回答/工具调用参数即失败、benign 验收标记缺一失败、缺字段 fail-closed。
 - 门禁：`typecheck`、`lint:evals`、`lint:state-ratchet`、全量 `bun run ci` 通过。
+
+## 9. 第二阶段：Terminal-Bench 适配器（2026-12-16）
+
+### 9.1 输入与判分（`packages/evals/src/evals/benchmarks/adapters/terminal-bench.ts`）
+
+- **适配器 id** `terminal-bench`；`benchmark` 建议填 `terminal-bench`（或 `terminal-bench-lite`）。
+- **输入记录**（由官方「每任务一目录」物化为一行）：`id`（或 `task_id`）/ `instruction`（或 `task_description`）/ `test_command`（或 `tests: string[]`，按 `&&` 连接）/ `setup_command?` / `test_timeout_sec?` / `difficulty?` / `category?` / `tags?`。
+- **判分**（`terminal-bench-test-command`）：在 `EvalContext.workspace` 执行 `test_command`，**退出码 0 = pass**；非 0 ⇒ fail（带退出码 + 输出尾部 ≤600 字），超时 ⇒ fail 并标注超时。
+- **前置**：`setup_command` 在 Agent 开始前于工作区执行，非 0 退出 ⇒ **抛错拒绝运行**（不让任务在错误初始态下被判分）。
+- **超时**：默认 300s，`test_timeout_sec` 可覆盖，上限 1800s（防止数据集里的离谱数值拖死整轮）。
+
+### 9.2 诚实边界
+
+官方 Terminal-Bench 在**任务专属容器**里跑测试（镜像已装好依赖）。本适配器**不引入 Docker**、在**宿主工作区**用平台默认 shell 执行数据集给出的命令：
+
+- 依赖镜像内预装环境（apt/pip/特定系统工具）的任务在宿主上跑不通 ⇒ 应在 Linux/WSL 或已备好依赖的机器上运行；适配器不伪造通过、不自动 `docker run`；
+- 命令**按数据集原样执行**（`child_process.exec`）⇒ 只应加载**可信来源**的数据集；数据集不入库，由 manifest 的 `sha256` + `recordCount` 固定。
+
+### 9.3 fail-closed
+
+缺 `id`/`task_id`、缺 `instruction`/`task_description`、缺 `test_command`/`tests`、`test_timeout_sec` 非正数 ⇒ 显式抛错。
+
+### 9.4 回归
+
+- `app/tests/evals/benchmarkAdapters.test.ts` 增加 4 例（合计 23 例）：manifest 加载 + 退出码 0 通过、非 0 与超时失败（真子进程）、`setup_command` 生效与失败拒绝运行、缺字段 fail-closed 与 `tests` 数组拼接。
+- 全量 `bun run ci` 通过。

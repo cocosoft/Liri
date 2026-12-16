@@ -4,7 +4,14 @@
  * 覆盖：统一安装服务（Markdown / 目录 / zip / 更新 / 删除热重载 / 敏感权限审批）、
  * skill(op="install") 族工具与旧名 alias、skill-creator 提示词不再承诺「写入即自动注册」。
  */
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import {
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterEach,
+  afterAll,
+} from 'bun:test';
 import { existsSync, mkdtempSync, rmSync } from 'fs';
 import { mkdir, readFile, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
@@ -91,6 +98,15 @@ function storedZip(entries: Array<{ name: string; content: string }>): Buffer {
 
 let root: string;
 
+// initBuiltinSkills 会向全局单例写入内置技能；本文件多处调用它，
+// 记录进入本文件前的注册表并在 afterAll 恢复，避免污染同进程后续测试。
+const INITIAL_SKILLS = skillRegistry
+  .getAll({ includeDisabled: true })
+  .map((skill) => ({
+    skill,
+    enabled: skill.isEnabled?.() ?? true,
+  }));
+
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'liri-skill-install-'));
   setUserDataDirOverride(root);
@@ -105,6 +121,14 @@ afterEach(() => {
     rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   } catch {
     // @ignore-catch — Windows 句柄可能延迟释放，清理失败不影响断言
+  }
+});
+
+afterAll(() => {
+  skillRegistry.clear();
+  for (const { skill, enabled } of INITIAL_SKILLS) {
+    skillRegistry.register(skill);
+    skillRegistry.setEnabled(skill.name, enabled);
   }
 });
 

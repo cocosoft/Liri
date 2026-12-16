@@ -5,9 +5,18 @@ import { z } from 'zod';
  */
 export const VoiceInputInputSchema = z.strictObject({
   action: z
-    .enum(['start', 'stop', 'check', 'transcribeFile'])
+    .enum([
+      'start',
+      'stop',
+      'check',
+      'transcribeFile',
+      'partial',
+      'wakeStatus',
+      'wakeStart',
+      'wakeStop',
+    ])
     .describe(
-      '操作类型：start 开始录音，stop 停止并识别，check 检查状态，transcribeFile 转写音频文件'
+      '操作类型：start 开始录音，stop 停止并识别，check 检查状态，transcribeFile 转写音频文件，partial 录音中获取实时字幕，wakeStatus/wakeStart/wakeStop 唤醒词监听管理'
     ),
   language: z.string().optional().describe('识别语言，默认为 zh-CN'),
   inputPath: z
@@ -18,6 +27,10 @@ export const VoiceInputInputSchema = z.strictObject({
     .boolean()
     .optional()
     .describe('是否按静音切段（长音频建议开启，默认 true）'),
+  wakeWords: z
+    .array(z.string())
+    .optional()
+    .describe('唤醒词列表（wakeStart 可选；提供时更新并持久化）'),
 });
 
 /**
@@ -68,6 +81,17 @@ export const VoiceInputOutputSchema = z.object({
     .enum(['local', 'cloud'])
     .optional()
     .describe('当前 STT 识别模式（本地优先，云端需显式开启）'),
+  // G14（2026-12-16）：流式实时字幕与唤醒词监听
+  isFinal: z
+    .boolean()
+    .optional()
+    .describe('识别结果是否为最终结果（partial 恒为 false）'),
+  pending: z
+    .boolean()
+    .optional()
+    .describe('实时字幕是否尚未产生可用文本（结果为空时为 true）'),
+  listening: z.boolean().optional().describe('唤醒词监听是否运行中'),
+  wakeWords: z.array(z.string()).optional().describe('当前生效的唤醒词列表'),
 });
 
 export type VoiceInputInput = z.infer<typeof VoiceInputInputSchema>;
@@ -124,6 +148,23 @@ export const VOICE_INPUT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
     providerMode: {
       type: 'string',
       description: '当前 STT 识别模式（local / cloud）',
+    },
+    isFinal: {
+      type: 'boolean',
+      description: '识别结果是否为最终结果（partial 恒为 false）',
+    },
+    pending: {
+      type: 'boolean',
+      description: '实时字幕是否尚未产生可用文本',
+    },
+    listening: {
+      type: 'boolean',
+      description: '唤醒词监听是否运行中',
+    },
+    wakeWords: {
+      type: 'array',
+      description: '当前生效的唤醒词列表',
+      items: { type: 'string' },
     },
   },
 };

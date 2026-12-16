@@ -26,7 +26,16 @@ import {
 import voiceService, {
   STTRegistry,
   ensureSTTProvidersReady,
+  STT_MIN_TRANSCRIBE_BYTES,
+  trimAudioWindow,
 } from '@openliri/service/services/voice';
+import {
+  isWakeListening,
+  loadVoiceWakeConfig,
+  setVoiceWakeTriggers,
+  startWakeListening,
+  stopWakeListening,
+} from '@openliri/service/voice/VoiceWakeManager';
 import type { STTResult } from '@openliri/service/services/voice';
 import { buildRemediation, formatRemediationText } from './sttRemediation';
 import { pcm16ToWav, segmentAudioFile } from './audioSegmenter';
@@ -37,9 +46,19 @@ const VOICE_INPUT_PARAMS = [
   {
     name: 'action',
     type: 'string' as const,
-    description: '操作类型：start, stop, check, transcribeFile',
+    description:
+      '操作类型：start, stop, check, transcribeFile, partial（录音中实时字幕）, wakeStatus, wakeStart, wakeStop',
     required: true,
-    enum: ['start', 'stop', 'check', 'transcribeFile'],
+    enum: [
+      'start',
+      'stop',
+      'check',
+      'transcribeFile',
+      'partial',
+      'wakeStatus',
+      'wakeStart',
+      'wakeStop',
+    ],
   },
   {
     name: 'language',
@@ -60,6 +79,13 @@ const VOICE_INPUT_PARAMS = [
     description: '是否按静音切段（长音频建议开启，默认 true）',
     required: false,
     default: true,
+  },
+  {
+    name: 'wakeWords',
+    type: 'array' as const,
+    description: '唤醒词列表（wakeStart 可选；提供时更新并持久化）',
+    required: false,
+    items: { type: 'string' as const },
   },
 ];
 
@@ -121,6 +147,8 @@ export class VoiceInputTool implements Tool {
   params = VOICE_INPUT_PARAMS;
   private isActive: boolean = false;
   private audioChunks: Buffer[] = [];
+  /** 当前录音使用的识别语言（partial 沿用，避免与 start 口径不一致） */
+  private activeLanguage: string = 'zh-CN';
 
   async execute(
     input: Record<string, unknown>,
@@ -138,6 +166,14 @@ export class VoiceInputTool implements Tool {
         return await this.handleCheck();
       case 'transcribeFile':
         return await this.handleTranscribeFile(input);
+      case 'partial':
+        return await this.handlePartial(input);
+      case 'wakeStatus':
+        return await this.handleWakeStatus();
+      case 'wakeStart':
+        return await this.handleWakeStart(input);
+      case 'wakeStop':
+        return await this.handleWakeStop();
       default:
         logger.warn('VoiceInputTool · 未知操作', { action });
         return {
@@ -204,6 +240,7 @@ export class VoiceInputTool implements Tool {
 
       this.isActive = true;
       this.audioChunks = [];
+      this.activeLanguage = language;
       logger.info('VoiceInputTool · 录音已启动', { language });
 
       return {
@@ -525,6 +562,195 @@ export class VoiceInputTool implements Tool {
     }
   }
 
+  /**
+   * G14：录音进行中返回实时字幕（interim），不结束录音。
+   *
+   * 与 `/v1/voice/stt` 共用 `trimAudioWindow`（尾部 30s 滑窗）与 `STTRegistry.transcribe`；
+   * 空结果如实标 `pending:true`（尚无可用字幕），STT 未就绪/异常仍显式失败。
+   */
+  private async handlePartial(
+    input: Record<string, unknown>
+  ): Promise<ToolResult> {
+    try {
+      if (!this.isActive) {
+        return this.failResult(
+          'No recording in progress',
+          '没有正在进行的录音（请先调用 start）'
+        );
+      }
+      const readiness = await ensureSTTProvidersReady();
+      if (!readiness.ready) {
+        return this.sttNotReadyResult(readiness);
+      }
+      const language =
+        typeof input.language === 'string' && input.language
+          ? input.language
+          : this.activeLanguage;
+      const snapshot = trimAudioWindow(Buffer.concat(this.audioChunks));
+      if (snapshot.length < STT_MIN_TRANSCRIBE_BYTES) {
+        return {
+          status: ToolExecutionStatus.SUCCESS,
+          data: {
+            text: '',
+            language,
+            recording: true,
+            isFinal: false,
+            pending: true,
+          },
+          error: undefined,
+          executionTime: 0,
+          output: '暂无可用实时字幕（录音中，音频过短）',
+          errorOutput: '',
+          metadata: {
+            partial: true,
+            pending: true,
+            audioBytes: snapshot.length,
+          },
+          executionId: `voice-input-partial-${Date.now()}`,
+          toolName: this.name,
+          timestamp: Date.now(),
+        };
+      }
+
+      const result = await STTRegistry.transcribe(snapshot, { language });
+      const provider = providerIdOf(result.provider);
+      const text = (result.text ?? '').trim();
+      const data = {
+        ...pickRecognitionData(result, language),
+        recording: true,
+        isFinal: false,
+        pending: text.length === 0,
+      };
+      return {
+        status: ToolExecutionStatus.SUCCESS,
+        data,
+        error: undefined,
+        executionTime: 0,
+        output: text ? `实时字幕: ${text}` : '暂无可用实时字幕（录音中）',
+        errorOutput: '',
+        metadata: {
+          partial: true,
+          pending: text.length === 0,
+          audioBytes: snapshot.length,
+          ...(provider !== undefined ? { provider } : {}),
+        },
+        executionId: `voice-input-partial-${Date.now()}`,
+        toolName: this.name,
+        timestamp: Date.now(),
+      };
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      void handleError(error, {
+        module: 'tools:voiceInput',
+        action: '实时字幕异常',
+      });
+      return this.failResult(errorMsg, `获取实时字幕失败: ${errorMsg}`);
+    }
+  }
+
+  /** G14：查询唤醒词监听状态与已配置唤醒词 */
+  private async handleWakeStatus(): Promise<ToolResult> {
+    try {
+      const config = await loadVoiceWakeConfig();
+      const listening = isWakeListening();
+      return {
+        status: ToolExecutionStatus.SUCCESS,
+        data: { listening, wakeWords: config.triggers },
+        error: undefined,
+        executionTime: 0,
+        output: `唤醒词监听：${listening ? '监听中' : '未监听'}；唤醒词：${config.triggers.join('、')}`,
+        errorOutput: '',
+        metadata: { listening, wakeWords: config.triggers },
+        executionId: `voice-input-wake-status-${Date.now()}`,
+        toolName: this.name,
+        timestamp: Date.now(),
+      };
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      void handleError(error, {
+        module: 'tools:voiceInput',
+        action: '查询唤醒词状态异常',
+      });
+      return this.failResult(errorMsg, `查询唤醒词状态失败: ${errorMsg}`);
+    }
+  }
+
+  /** G14：启动唤醒词监听（可选 wakeWords 更新并持久化） */
+  private async handleWakeStart(
+    input: Record<string, unknown>
+  ): Promise<ToolResult> {
+    try {
+      let triggers: string[];
+      if (input.wakeWords !== undefined) {
+        if (
+          !Array.isArray(input.wakeWords) ||
+          input.wakeWords.some(
+            (w) => typeof w !== 'string' || w.trim().length === 0
+          )
+        ) {
+          return this.failResult(
+            'wakeWords must be a non-empty array of non-empty strings',
+            'wakeWords 必须是非空字符串数组'
+          );
+        }
+        const saved = await setVoiceWakeTriggers(input.wakeWords as string[]);
+        triggers = saved.triggers;
+      } else {
+        triggers = (await loadVoiceWakeConfig()).triggers;
+      }
+
+      await startWakeListening(triggers);
+      const listening = isWakeListening();
+      return {
+        status: ToolExecutionStatus.SUCCESS,
+        data: { listening, wakeWords: triggers },
+        error: undefined,
+        executionTime: 0,
+        output: `唤醒词监听已${listening ? '启动' : '就绪'}；唤醒词：${triggers.join('、')}`,
+        errorOutput: '',
+        metadata: { listening, wakeWords: triggers },
+        executionId: `voice-input-wake-start-${Date.now()}`,
+        toolName: this.name,
+        timestamp: Date.now(),
+      };
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      void handleError(error, {
+        module: 'tools:voiceInput',
+        action: '启动唤醒词监听异常',
+      });
+      return this.failResult(errorMsg, `启动唤醒词监听失败: ${errorMsg}`);
+    }
+  }
+
+  /** G14：停止唤醒词监听 */
+  private async handleWakeStop(): Promise<ToolResult> {
+    try {
+      await stopWakeListening();
+      const config = await loadVoiceWakeConfig();
+      const listening = isWakeListening();
+      return {
+        status: ToolExecutionStatus.SUCCESS,
+        data: { listening, wakeWords: config.triggers },
+        error: undefined,
+        executionTime: 0,
+        output: `唤醒词监听已停止；唤醒词：${config.triggers.join('、')}`,
+        errorOutput: '',
+        metadata: { listening, wakeWords: config.triggers },
+        executionId: `voice-input-wake-stop-${Date.now()}`,
+        toolName: this.name,
+        timestamp: Date.now(),
+      };
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      void handleError(error, {
+        module: 'tools:voiceInput',
+        action: '停止唤醒词监听异常',
+      });
+      return this.failResult(errorMsg, `停止唤醒词监听失败: ${errorMsg}`);
+    }
+  }
+
   private resolveProviderMode(): 'local' | 'cloud' {
     try {
       const providers = STTRegistry.getAllProviders();
@@ -619,7 +845,16 @@ export class VoiceInputTool implements Tool {
       return { result: false, message: 'Missing required parameter: action' };
     }
 
-    const validActions = ['start', 'stop', 'check', 'transcribeFile'];
+    const validActions = [
+      'start',
+      'stop',
+      'check',
+      'transcribeFile',
+      'partial',
+      'wakeStatus',
+      'wakeStart',
+      'wakeStop',
+    ];
     if (!validActions.includes(input.action as string)) {
       return {
         result: false,
@@ -635,6 +870,18 @@ export class VoiceInputTool implements Tool {
         message: 'Missing required parameter: inputPath',
       };
     }
+    if (
+      input.wakeWords !== undefined &&
+      (!Array.isArray(input.wakeWords) ||
+        input.wakeWords.some(
+          (w) => typeof w !== 'string' || w.trim().length === 0
+        ))
+    ) {
+      return {
+        result: false,
+        message: 'wakeWords must be an array of non-empty strings',
+      };
+    }
 
     return { result: true };
   }
@@ -646,6 +893,16 @@ export class VoiceInputTool implements Tool {
     }
     if (action === 'stop' || action === 'transcribeFile') {
       return 'Voice Input (Processing)';
+    }
+    if (action === 'partial') {
+      return 'Voice Input (Live Captions)';
+    }
+    if (
+      action === 'wakeStatus' ||
+      action === 'wakeStart' ||
+      action === 'wakeStop'
+    ) {
+      return 'Voice Input (Wake Word)';
     }
     return 'Voice Input';
   }
@@ -660,6 +917,18 @@ export class VoiceInputTool implements Tool {
     }
     if (action === 'check') {
       return 'Checking voice input status';
+    }
+    if (action === 'partial') {
+      return 'Listening for live captions';
+    }
+    if (action === 'wakeStatus') {
+      return 'Checking wake word status';
+    }
+    if (action === 'wakeStart') {
+      return 'Starting wake word listening';
+    }
+    if (action === 'wakeStop') {
+      return 'Stopping wake word listening';
     }
     return null;
   }
@@ -677,6 +946,18 @@ export class VoiceInputTool implements Tool {
     }
     if (action === 'transcribeFile') {
       return 'Transcribe audio file to text';
+    }
+    if (action === 'partial') {
+      return 'Get live voice captions';
+    }
+    if (action === 'wakeStatus') {
+      return 'Check wake word listening status';
+    }
+    if (action === 'wakeStart') {
+      return 'Start wake word listening';
+    }
+    if (action === 'wakeStop') {
+      return 'Stop wake word listening';
     }
     return null;
   }

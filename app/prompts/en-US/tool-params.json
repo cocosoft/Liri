@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 82,
-    "params": 438
+    "params": 439
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -418,10 +418,11 @@
     "http_probe.method": "HTTP method: GET / HEAD / POST",
     "http_probe.timeout": "Timeout in milliseconds (max 30000)",
     "http_probe.url": "URL to probe (loopback by default; set LIRI_HTTP_PROBE_ALLOWLIST for other dev hosts)",
-    "voice_input.action": "Operation: start, stop, check, or transcribeFile",
+    "voice_input.action": "Operation: start, stop, check, transcribeFile, partial (live captions while recording), wakeStatus, wakeStart, wakeStop",
     "voice_input.inputPath": "Absolute path to the audio file to transcribe (required for transcribeFile)",
     "voice_input.language": "Recognition language",
     "voice_input.segment": "Whether to split by silence (recommended for long audio; default true)",
+    "voice_input.wakeWords": "Wake word list (optional for wakeStart; when provided it updates and persists the triggers)",
     "web_fetch.body": "Request body for POST/PUT requests",
     "web_fetch.headers": "HTTP headers to send",
     "web_fetch.maxContentLength": "Maximum content length (in characters)",

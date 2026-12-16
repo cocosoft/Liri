@@ -245,9 +245,9 @@ describe('VoiceInputTool', () => {
       expect(info.description).toBe(VOICE_INPUT_DESCRIPTION);
     });
 
-    it('params 应包含 action / language / inputPath / segment', () => {
+    it('params 应包含 action / language / inputPath / segment / wakeWords', () => {
       const info = tool.getInfo();
-      expect(info.params.length).toBe(4);
+      expect(info.params.length).toBe(5);
 
       const actionParam = info.params.find((p) => p.name === 'action');
       expect(actionParam).toBeDefined();
@@ -257,6 +257,10 @@ describe('VoiceInputTool', () => {
         'stop',
         'check',
         'transcribeFile',
+        'partial',
+        'wakeStatus',
+        'wakeStart',
+        'wakeStop',
       ]);
 
       const langParam = info.params.find((p) => p.name === 'language');
@@ -271,6 +275,11 @@ describe('VoiceInputTool', () => {
       const segmentParam = info.params.find((p) => p.name === 'segment');
       expect(segmentParam).toBeDefined();
       expect(segmentParam?.default).toBe(true);
+
+      const wakeWordsParam = info.params.find((p) => p.name === 'wakeWords');
+      expect(wakeWordsParam).toBeDefined();
+      expect(wakeWordsParam?.type).toBe('array');
+      expect(wakeWordsParam?.required).toBe(false);
     });
 
     it('enabled 应为 true', () => {

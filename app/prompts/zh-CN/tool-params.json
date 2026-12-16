@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 82,
-    "params": 438
+    "params": 439
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -418,10 +418,11 @@
     "video_generate.resolution": "Video resolution (e.g. \"720p\", \"1080p\")",
     "video_generate.seed": "Random seed for reproducible generation",
     "video_generate.style": "Video style (e.g., cinematic, anime, realistic)",
-    "voice_input.action": "操作类型：start, stop, check, transcribeFile",
+    "voice_input.action": "操作类型：start, stop, check, transcribeFile, partial（录音中实时字幕）, wakeStatus, wakeStart, wakeStop",
     "voice_input.inputPath": "待转写的音频文件绝对路径（transcribeFile 必填）",
     "voice_input.language": "识别语言",
     "voice_input.segment": "是否按静音切段（长音频建议开启，默认 true）",
+    "voice_input.wakeWords": "唤醒词列表（wakeStart 可选；提供时更新并持久化）",
     "web_fetch.body": "POST/PUT 请求的请求体",
     "web_fetch.headers": "要发送的 HTTP 请求头",
     "web_fetch.maxContentLength": "最大内容长度（字符数）",

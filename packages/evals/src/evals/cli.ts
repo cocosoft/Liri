@@ -46,6 +46,7 @@
  *   bun run eval -- --model=<模型名> --benchmark=<manifest.json>[,...] --standard-report
  *   #   # 纳入本地物化的外部基准（BFCL / GAIA / τ-bench / SWE-bench Verified / AgentDojo / Terminal-Bench）
  *   #   # manifest 由 scripts/eval-benchmark-materialize.ts 生成；**不可**与 --gate/--baseline 同用
+ *   bun run eval -- --list-benchmark-tasks --benchmark=<manifest.json>   # 干跑校验（不需要模型；恒退出 0）
  *
  * 约束：模型名**必须显式传入**（按 model-usage 规则，代码中不得硬编码模型名或默认值）。
  * 退出码：0 = 全部任务符合预期、判分器自检通过、且门禁无回归；1 = 有任务不符合预期/自检失败/门禁回归；2 = 环境准备失败。
@@ -169,6 +170,71 @@ const err = (line: string): void => void process.stderr.write(`${line}\n`);
 function argValue(name: string): string | undefined {
   const hit = process.argv.find((a) => a.startsWith(`--${name}=`));
   return hit?.slice(name.length + 3);
+}
+
+/** `--benchmark=` 的清单（逗号分隔；空 → `[]`） */
+function benchmarkManifestArgs(): string[] {
+  return (argValue('benchmark') ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** 一组已加载的外部基准任务 */
+interface LoadedBenchmarkSet {
+  manifestPath: string;
+  manifest: {
+    benchmark: string;
+    version: string;
+    split: string;
+    scoringStandard: string;
+  };
+  tasks: EvalTask[];
+}
+
+/**
+ * 国际基准（2026-12-16）：按 manifest 加载外部基准任务集。
+ *
+ * `--benchmark=`（并入运行）与 `--list-benchmark-tasks`（干跑）**共用**此实现，避免两套口径漂移。
+ * 全程 fail-closed：读不到 / manifest 字段不合法 / 适配器未接入 / 数据文件校验失败 ⇒ `exit 2`。
+ */
+async function loadBenchmarkSets(
+  manifestArgs: readonly string[]
+): Promise<LoadedBenchmarkSet[]> {
+  const sets: LoadedBenchmarkSet[] = [];
+  for (const manifestArg of manifestArgs) {
+    const manifestPath = resolve(manifestArg);
+    let rawManifest: unknown;
+    try {
+      rawManifest = JSON.parse(readFileSync(manifestPath, 'utf-8')) as unknown;
+    } catch (error) {
+      // @ignore-catch —— manifest 不存在/非法即拒绝运行（fail-closed，不猜内容）
+      const message = error instanceof Error ? error.message : String(error);
+      err(`读取基准 manifest 失败：${manifestPath}（${message}）`);
+      process.exit(2);
+    }
+    const validation = validateBenchmarkManifest(rawManifest);
+    if (!validation.ok) {
+      err(
+        `基准 manifest 校验失败：${manifestPath}（${validation.errors.join('；')}）`
+      );
+      process.exit(2);
+    }
+    const adapter = findBenchmarkAdapter(validation.manifest.adapter);
+    if (!adapter) {
+      err(
+        `基准 manifest 声明的适配器未接入：${validation.manifest.adapter}（清单见 benchmarks/adapters/index.ts）`
+      );
+      process.exit(2);
+    }
+    const loaded = await loadBenchmarkTasks({ manifestPath, adapter });
+    sets.push({
+      manifestPath,
+      manifest: loaded.manifest,
+      tasks: loaded.tasks,
+    });
+  }
+  return sets;
 }
 
 /**
@@ -530,6 +596,38 @@ if (compareRunPaths.length > 0) {
   process.exit(report.withinTolerance ? 0 : 1);
 }
 
+/**
+ * 国际基准（2026-12-16）：`--list-benchmark-tasks` —— 干跑校验物化后的 manifest。
+ *
+ * 与 `--list-source-tasks` 同取向：**不需要模型** ⇒ 在模型校验之前处理并立即退出；恒退出 0
+ * （加载失败仍是 fail-closed 的 `exit 2`）。用途：在花费真实模型调用之前确认
+ * 「manifest + 数据文件 + 适配器」三者对得上。
+ */
+if (process.argv.includes('--list-benchmark-tasks')) {
+  const manifestArgs = benchmarkManifestArgs();
+  if (manifestArgs.length === 0) {
+    err('--list-benchmark-tasks 需要至少一个 --benchmark=<manifest路径>');
+    process.exit(2);
+  }
+  const sets = await loadBenchmarkSets(manifestArgs);
+  out('\n[国际基准] 已加载的外部基准任务集');
+  for (const set of sets) {
+    out(
+      `  · ${set.manifest.benchmark} / ${set.manifest.split}（${set.manifest.version}）：${set.tasks.length} 条任务`
+    );
+    out(`    manifest=${set.manifestPath}`);
+    out(`    口径=${set.manifest.scoringStandard}`);
+    const preview = set.tasks.slice(0, 5).map((t) => t.id);
+    out(
+      `    任务：${preview.join(', ')}${set.tasks.length > preview.length ? ` …（共 ${set.tasks.length} 条）` : ''}`
+    );
+  }
+  out(
+    '  ✅ 可用于 --benchmark=<manifest> 运行（**不**参与 --gate/--baseline 基线门禁）'
+  );
+  process.exit(0);
+}
+
 const outDir = argValue('out') ?? resolve(repoRoot, 'dev_docs', 'evals');
 
 if (!model) {
@@ -602,47 +700,19 @@ if (process.argv.includes('--fix-tasks')) {
  * 为什么**禁止**与 `--gate` / `--baseline` 同用：本仓基线只登记自研题集，外部基准任务不在其中
  * ⇒ 门禁会一律判为"回归"（假红）。基准对比请用 `--standard-report` 出标准报告。
  */
-const benchmarkManifestArgs = (argValue('benchmark') ?? '')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
+const benchmarkArgs = benchmarkManifestArgs();
 const benchmarkTasks: EvalTask[] = [];
-if (benchmarkManifestArgs.length > 0) {
+if (benchmarkArgs.length > 0) {
   if (process.argv.includes('--gate') || Boolean(argValue('baseline'))) {
     err(
       '外部基准任务不在本仓基线内，不能与 --gate / --baseline 同用（基准对比请用 --standard-report）'
     );
     process.exit(2);
   }
-  for (const manifestArg of benchmarkManifestArgs) {
-    const manifestPath = resolve(manifestArg);
-    let rawManifest: unknown;
-    try {
-      rawManifest = JSON.parse(readFileSync(manifestPath, 'utf-8')) as unknown;
-    } catch (error) {
-      // @ignore-catch —— manifest 不存在/非法即拒绝运行（fail-closed，不猜内容）
-      const message = error instanceof Error ? error.message : String(error);
-      err(`读取基准 manifest 失败：${manifestPath}（${message}）`);
-      process.exit(2);
-    }
-    const validation = validateBenchmarkManifest(rawManifest);
-    if (!validation.ok) {
-      err(
-        `基准 manifest 校验失败：${manifestPath}（${validation.errors.join('；')}）`
-      );
-      process.exit(2);
-    }
-    const adapter = findBenchmarkAdapter(validation.manifest.adapter);
-    if (!adapter) {
-      err(
-        `基准 manifest 声明的适配器未接入：${validation.manifest.adapter}（清单见 benchmarks/adapters/index.ts）`
-      );
-      process.exit(2);
-    }
-    const loaded = await loadBenchmarkTasks({ manifestPath, adapter });
-    benchmarkTasks.push(...loaded.tasks);
+  for (const set of await loadBenchmarkSets(benchmarkArgs)) {
+    benchmarkTasks.push(...set.tasks);
     out(
-      `  外部基准纳入 ${loaded.tasks.length} 条（${loaded.manifest.benchmark} / ${loaded.manifest.split}；口径 ${loaded.manifest.scoringStandard}）`
+      `  外部基准纳入 ${set.tasks.length} 条（${set.manifest.benchmark} / ${set.manifest.split}；口径 ${set.manifest.scoringStandard}）`
     );
   }
 }

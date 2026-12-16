@@ -13,6 +13,7 @@
 | 本地数据集物化脚本（本文件 §3） | 已就绪 |
 | CLI 直接跑外部基准（`--benchmark=<manifest>`，含干跑 `--list-benchmark-tasks`） | 已就绪（不支持与 `--gate` / `--baseline` 同用） |
 | 对外榜单条目导出（`--leaderboard`） | 已就绪（结果级；非第三方官方导入格式） |
+| 与官方口径的差距清单（逐基准 + 跨基准 + 补齐顺序） | 见 spec §10：`agent-benchmark-interop-20261216.md` |
 
 **官方数据集不入库**：许可、体积与离线要求决定了仓库只保存**适配器 + 你的本地 manifest**，不保存数据本体。manifest 用 `sha256` + `recordCount` 把「跑的是哪份数据」固定下来。
 

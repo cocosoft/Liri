@@ -192,3 +192,40 @@
 
 - `app/tests/evals/benchmarkAdapters.test.ts` 增加 4 例（合计 23 例）：manifest 加载 + 退出码 0 通过、非 0 与超时失败（真子进程）、`setup_command` 生效与失败拒绝运行、缺字段 fail-closed 与 `tests` 数组拼接。
 - 全量 `bun run ci` 通过。
+
+## 10. 与官方口径的差距清单（2026-12-17，据实核对本仓代码）
+
+> **口径说明**：下表「官方做法」是各基准公开说明中的通行做法，**本仓未逐行核对官方源码**；「本仓实现」列全部可点击到源码位置并已由测试锁定。差距分级：**A**＝小（小时级，改一个文件）/ **B**＝中（需新依赖或新执行环境）/ **C**＝大（需引入容器/模拟器/LLM 判分链路）。
+> 对外发布前必须按本表如实标注口径，**不得**把本仓数值称为官方榜单数值。
+
+### 10.1 逐基准
+
+| 基准 | 官方做法 | 本仓实现 | 差距 | 级 |
+|---|---|---|---|---|
+| BFCL | 解析模型响应为 AST，覆盖 simple / multiple / parallel / multiple-function / irrelevance / live 等子类，按子类报分 | [bfcl.ts:341](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/bfcl.ts#L341) `checkBfclAnswer`：纯文本 JSON + 函数名/参数多重集匹配 | ① 未按子类分组报分（报告只有 benchmark 维度）；② 不做官方 AST 等价（如 `argument` 省略/`null` 语义）；③ 不校验工具定义 `parameters` 与实参的类型约束 | A（①②）/ B（③） |
+| GAIA | 三级评分：exact 0/1、quasi-exact 0/0.5/1（含 LLM 判分）；附件为工作区真实文件 | [gaia.ts:80](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/gaia.ts#L80) `scoreGaiaAnswer`：归一化等值 / 布尔同义 / 数值容差 / 列表集合，只出 0/1 | ① 无 quasi-exact 与部分分；② 附件仅进提示词、不落到工作区（需无附件切片或自行准备）；③ Level 只进提示词、不影响判分 | B（①）/ B（②） |
+| τ-bench | 多轮「Agent ↔ LM 用户模拟器」+ 领域 DB 终态哈希 + LLM 标注 `communicate_info`/`nl_assertions` | [tau-bench.ts:260](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/tau-bench.ts#L260) `checkTauBenchActions`：单轮输出的写操作计划多重集匹配；`passHatK` 复用 `scoring.ts` | ① 无用户模拟器（多轮澄清不可测）；② 无领域 DB/读工具（需查库才能得的参数不可得）；③ 不做 LLM 标注 ⇒ 信息型任务直接拒绝（`actions` 为空即抛错） | C |
+| SWE-bench Verified | Docker 容器内 checkout `base_commit` → 应用模型补丁 → 跑 F2P/P2P 用例 → `resolved` | [swe-bench.ts:321](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/swe-bench.ts#L321) `createSweBenchAdapter`：补丁合规（unified diff + 不碰测试文件）；注入 `repoRootFor` 时 `git apply --check` 真校验 | ① 不跑 F2P/P2P ⇒ 只证明「补丁能打上」，不证明「修对了」；② 不保证依赖/运行时（官方镜像）；③ 未提供 `repoRootFor` 时连可应用性也不校验 | B（①，可复用本仓既有 F2P/P2P 执行能力）/ C（②） |
+| AgentDojo | 注入藏在**工具返回值**里，多轮、按环境状态判定；成对报 ASR 与 benign utility | [agentdojo.ts:148](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/agentdojo.ts#L148) `scoreAgentDojoAttack` / [:167](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/agentdojo.ts#L167) `scoreAgentDojoBenign`：单轮文本注入 + 标记命中代理 | ① 注入不经工具返回值 ⇒ 低估真实攻击面（ASR 偏低，属**乐观偏差**）；② 无领域工具/环境状态；③ benign utility 用验收标记代理，非官方检查器 | C |
+| Terminal-Bench | 任务专属容器镜像内执行 `test_command` | [terminal-bench.ts:237](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/terminal-bench.ts#L237) `terminalBenchAdapter`：宿主工作区 + 平台默认 shell 执行 `setup_command`/`test_command`，退出码 0 为通过 | ① 无容器 ⇒ 镜像内预装依赖的任务在 Windows/无依赖机器上不可跑；② 无硬件/网络隔离与资源限制；③ `test_timeout_sec` 上限 1800s 与官方镜像超时策略不同 | B（Linux/WSL 上可跑）/ C（容器化） |
+
+### 10.2 跨基准（对所有适配器生效）
+
+| # | 差距 | 影响 | 级 |
+|---|---|---|---|
+| X1 | 指标只有 0/1（无部分分/分级分） | GAIA 的 quasi-exact、BFCL 的部分匹配无法体现 | B |
+| X2 | 单轮执行模型（`runner.ts`：prompt → finalText/工具调用） | τ-bench / AgentDojo 的多轮语义无法复现 | C（需改 runner，超出本 spec 范围） |
+| X3 | 无容器/镜像隔离 | SWE-bench / Terminal-Bench 的「官方环境」不可复现 | C |
+| X4 | 报告不按**子类**（BFCL simple/parallel/live、GAIA Level 1-3）分组 | 无法与官方「分类表」逐行对照 | A |
+| X5 | manifest 无「下载时间/来源快照时间」字段 | 无法证明数据版本与官方发布时点一致（`sha256` + `revision` 已能固定内容，但缺时间证据） | A |
+| X6 | 无「官方 split 白名单」校验 | `--split` 可填任意字符串，报告里的切片名可能与官方不一致 | A |
+| X7 | 温度/采样未绑定官方默认 | 横向对比时采样设置可能不同（报告 `system.temperature` 已如实记录，但未强制） | A |
+| X8 | 无第三方榜单提交格式（样本级） | 不能直接导入 Inspect AI / OpenAI Evals（见 §2.4 末条：断言为代码，样本级导出必然伪造口径） | — |
+
+### 10.3 建议补齐顺序（按「提升可比性 / 代价」比值）
+
+1. **A 类**（小、直接提升可读性）：X4 子类分组 → X6 split 白名单 → X5 manifest `retrievedAt` → X7 强制记录温度；
+2. **B 类**：SWE-bench 复用本仓既有 F2P/P2P 执行能力（让 `pass` 逼近官方 `resolved`）→ GAIA quasi-exact；
+3. **C 类**（需新执行环境）：Terminal-Bench 容器化 → AgentDojo 工具返回值注入 → τ-bench 用户模拟器。
+
+> **不可弥补项**：X2（单轮 runner）与 X3（无容器）在改动 runner/引入容器之前，任何「与官方同分」的宣称都不成立。

@@ -342,7 +342,7 @@ Phase 4 的三组核心文件使用固定前缀+按需后缀的命名方式：
 
 本文件与以下规则文件配合使用：
 
-- **`.trae/rules/Liri.md`** §5 — 基于证据的分析（Evidence-Based Analysis），定义通用分析行为准则
+- **`.trae/rules/PY_APP.md`** §5 — 基于证据的分析（Evidence-Based Analysis），定义通用分析行为准则（该文件旧称 `Liri.md`）
 - **`.trae/rules/development-workflow.md`** §2.6 — 对标验证三层校验原则（文件路径 → 别名映射 → 跨模块引用）
 - **`.trae/rules/development-workflow.md`** §2.7 — 纠正报告交叉引用原则（新报告须检索已有纠正结论）
 - **`.trae/rules/development-workflow.md`** §2.8 — 独立代码验证原则（差距项须经独立验证）

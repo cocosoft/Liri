@@ -241,4 +241,6 @@ bun run eval -- --model=<模型名> --benchmark=<manifest> --standard-report --l
 | `packages/evals/src/evals/benchmarks/manifest.ts` | fail-closed 加载器 |
 | `packages/evals/src/evals/benchmarks/adapters/*` | 六个适配器 |
 | `packages/evals/src/evals/standardReport.ts` | `liri-agent-eval-report/v1` 标准报告 |
-| `.trae/specs/agent-benchmark-interop-20261216.md` | 设计与诚实边界（判据源头） |
+| `packages/evals/src/evals/leaderboard.ts` | `liri-leaderboard-entry/v1` 结果级榜单条目（`--leaderboard`） |
+| `packages/evals/src/evals/cli.ts` | `--benchmark` / `--list-benchmark-tasks` / `--standard-report` / `--leaderboard` |
+| `.trae/specs/agent-benchmark-interop-20261216.md` | 设计与诚实边界（判据源头）；§10 为与官方口径的逐项差距清单 |

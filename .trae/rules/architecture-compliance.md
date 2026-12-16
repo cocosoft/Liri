@@ -366,8 +366,8 @@ Barrel 文件（仅做 re-export 的 `index.ts`）不利于 tree-shaking，且�
 
 > 来源：`dev_docs/20260809/架构暴胀分析与收敛规范.md` AR01-AR06 / GR01-GR07
 > 生效日期：2026-08-09
-> 检查覆盖：`lint:arch`（20+ 项）+ `lint:infra`（物理包边界 **R1–R34**）+ `ci` 链 **75 条**门禁
-> （`lint:gate-parity` 断言 CI 覆盖 77 + 登记豁免 1）；规则与门禁的对应关系见文末「物理包边界门禁（R9–R28）」。
+> 检查覆盖：`lint:arch`（20+ 项，含 R48）+ `lint:infra`（物理包边界 **R1–R47**）+ `ci` 链 **78 条**门禁
+> （`lint:gate-parity` 实测：CI 覆盖 77 + 登记豁免 1 = 78，2026-12-17 核对）；规则与门禁的对应关系见文末「物理包边界门禁（R9–R28）」。**数值以门禁实跑输出为准**。
 
 ### R06-001 [MUST] Handler 注册模式（AR02）
 
@@ -1103,6 +1103,7 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
 | 版本 | 1.11.0 |
 | 创建 | 2026-06-09 |
 | 更新 | 2026-12-13 — **场景化分类契约**：新增 `classifyError(err, { effect: 'idempotent' \| 'at-most-once' })`（四轴：Cause / Disposition / Severity / Effect），`categorizeAPIError` 改为其 `idempotent` 投影、query 重试循环显式声明场景；`at-most-once` 仅对 `STALE_CONNECTION` / `TIMEOUT`（请求可能已发出）收口为 `fail`，`CONNECTION_ERROR` 仍可重试；R48 白名单 +1 |
+| 更新 | 2026-12-17 — **门禁数值同步（防文档漂移）**：实测 `lint:infra` 报「合规（R1–R47）」、`lint:gate-parity` 报「78 条（CI 覆盖 77 + 登记豁免 1）」⇒ 订正 §R06 检查覆盖行的旧值（R1–R34 / 75 条），并同步 `AGENTS.md` 的「75 条 → 78 条」「R1–R34 → R1–R47」「规则文件 17 → 18」「执行契约 18 → 19 条」 |
 | 更新 | 2026-12-13 — **重试判据收敛**：`isRetryableError` 改为委托 `categorizeAPIError`（重试语义由 2 个定义点收敛为 1 个）；`categorizeAPIError` 补齐 502/504/408、`ETIMEDOUT`/`EAI_AGAIN`/`ENETUNREACH` 与 `socket hang up`/`failed to fetch` 文案兜底，并让结构化状态码先于文案（并集判定，只增不减）；表征快照 10→16 fixture / 30→48 行 |
 | 更新 | 2026-12-13 — 新增 **R48 语义单一定义点**（重试判定 / 错误分型 / 可重试枚举的导出定义点须在白名单内；`*ErrorCodes.ts` / `*ErrorTypes.ts` 只允许纯转出；`lint:arch` 阻断级；只防"多份实现"，不判分类语义对错） |
 | 更新 | 2026-12-12 — 新增 **R19 错误子模块接线状态**（`error/` 零消费者导出必须标 `@deprecated`；`lint:error-consumers:check` 进 `ci` / pre-commit；存量 126 处全部标注、基线归零） |

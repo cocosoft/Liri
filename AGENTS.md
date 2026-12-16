@@ -11,7 +11,7 @@
 
 | 文件 | 用途 |
 |------|------|
-| [execution-contract.md](.trae/rules/execution-contract.md) | 会话执行链 18 条不变量（INV-EC-C1–O5）：控制权 / 准入 / 容量 / 观测；事实源为 `.trae/architecture/invariant-registry.json` |
+| [execution-contract.md](.trae/rules/execution-contract.md) | 会话执行链 19 条不变量（INV-EC-C1–O6，2026-12-12 增 O6「每次尝试可重建」）：控制权 / 准入 / 容量 / 观测；事实源为 `.trae/architecture/invariant-registry.json` |
 
 ### 第一层：强制编码铁律（编码前必读）
 
@@ -70,6 +70,8 @@
 | 新输入/中断/审批怎么处理？ | [INV-EC-C1–C4 控制权](.trae/rules/execution-contract.md) |
 | 上下文压缩/截断该落什么事件？ | [INV-EC-B1–B4 容量](.trae/rules/execution-contract.md) + [context-contract.md](.trae/specs/context-contract.md) |
 | 改了执行契约怎么验证？ | [execution-contract.md §5 三层验证](.trae/rules/execution-contract.md) + `bun run contract:golden` |
+| 想对接国际公开基准 / 出对外标准报告？ | [eval-benchmarks.md](.trae/docs/eval-benchmarks.md)（用法与字段契约）+ [agent-benchmark-interop-20261216.md §10](.trae/specs/agent-benchmark-interop-20261216.md)（与官方口径的差距，**不得**把自测数值当官方榜单） |
+| 评测题/基线怎么改？ | `packages/evals/src/evals/baseline.json`（逐题登记地板）+ [benchmark-rules.md](.trae/rules/benchmark-rules.md)（对标分析方法论，**不是**跑基准的规范） |
 
 ---
 
@@ -101,9 +103,9 @@
 ## 规则体系说明
 
 - **规则分级**：MUST（违反即阻断）> SHOULD（需登记例外）> MAY（建议）
-- **规则文件总数**：17 个（`.trae/rules/`；含 `code-deletion.md` CD01–CD07、`session-budget.md` SB01–SB11 与 `tool-governance.md` TG01–TG09）
-- **可执行检查**：`bun run lint:arch`（`scripts/lint-architecture.ts`，20+ 项检查）+ `bun run lint:infra`（物理包边界 **R1–R34**）
-- **CI 门禁**：`.github/workflows/ci.yml`（`lint:gate-parity` 覆盖 **75 条** ci 门禁：74 覆盖 + 1 登记豁免 `test:guarded`）
+- **规则文件总数**：18 个（`.trae/rules/`；含 `code-deletion.md` CD01–CD07、`session-budget.md` SB01–SB11 与 `tool-governance.md` TG01–TG09）
+- **可执行检查**：`bun run lint:arch`（`scripts/lint-architecture.ts`，20+ 项检查，含 R48）+ `bun run lint:infra`（物理包边界 **R1–R47**，逐包边界项编号见 R9–R28）
+- **CI 门禁**：`.github/workflows/ci.yml`（`lint:gate-parity` 实测 **78 条** ci 门禁：77 覆盖 + 1 登记豁免 `test:guarded`；数值以门禁实跑输出为准）
 - **例外管理**：`scripts/layer-exceptions.json`（带过期衰减机制）
 - **架构治理文档**：`dev_docs/20260809/`（分析报告，非规则源）
 

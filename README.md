@@ -48,7 +48,7 @@ Liri 是一个运行在终端中的 **AI 智能助手**。你用它做什么？
 |---|------|------------------|
 | 1 | **可复现优先** | 凡**进入模型请求**的内容（提示词、工具清单、注入上下文、检索结果）都必须落为**会话事件**（`events.jsonl`），可重建、回放、审计。事件类型的三处登记由**编译期**强制 —— 漏登记直接 `TS2322` 编译失败 |
 | 2 | **写前持久化（Write-Ahead）** | 渲染所依赖的数据**先落盘再渲染**；工具调用完成/失败、输出截断、会话切换等关键节点**即时**落盘（非防抖），切换会话前 `flush` 且带超时保护 |
-| 3 | **自带评测与回归门禁** | 能力评测**内建**于仓库：基线**逐题登记地板**（题目数见 [STATUS.md](STATUS.md)），含**成对安全测量**（7 攻击变体 + 1 良性对照）与**判分器自检控制题**；支持 `pass^k` 重复运行可靠性口径（详见下文） |
+| 3 | **自带评测与回归门禁** | 能力评测**内建**于仓库：基线**逐题登记地板**（题目数见 [STATUS.md](STATUS.md)），含**成对安全测量**（7 攻击变体 + 1 良性对照）与**判分器自检控制题**；支持 `pass^k` 重复运行可靠性口径；并可对接**六类国际公开基准**、输出带置信区间的标准报告（自测口径，非官方榜单；详见下文） |
 | 4 | **架构门禁化** | 六层分层（`entry > ui > app > service > infra > core`）+ 可执行门禁 `lint:arch`：跨层违规、基础设施重复实现、数据模型分叉、单文件超长等均**脚本化检查**（分层检查违规 0、门禁 0 错误；WARNING 级仅上报不阻断，条数随基线与豁免变化，以门禁输出为准） |
 | 5 | **数据库是唯一事实来源** | 模型、供应商、定价、上下文窗口、能力标签全部读 DB；**禁止**按模型名硬编码属性表（如"某模型上下文 200K"这类表）与硬编码供应商名 |
 | 6 | **用真实语料自测** | 检索基准以**仓库自身文档**（篇数见 [STATUS.md](STATUS.md)）为语料，输出 `recall@k` / `MRR` / 延迟，而非假数据自证；语料为空直接**报错**而非回退模拟数据 |
@@ -62,7 +62,7 @@ Liri 是一个运行在终端中的 **AI 智能助手**。你用它做什么？
 | 层级 | 技术 |
 |------|------|
 | **运行时** | Bun（必需） |
-| **语言** | TypeScript（约百万行级：`app/src` + `packages/*/src`（23 个包） + `client/src`，不含测试与脚本）+ Rust（≈2.5 千行原生模块：`app/native`） |
+| **语言** | TypeScript（约百万行级：`app/src` + `packages/*/src`（23 个拆包模块 / 45 个子包，口径见 [STATUS.md](STATUS.md)） + `client/src`，不含测试与脚本）+ Rust（≈2.5 千行原生模块：`app/native`） |
 | **终端 UI** | React + Ink |
 | **AI 接口** | DeepSeek API（默认），支持多 Provider 切换（OpenAI、Gemini 等） |
 | **协议层** | ACP（Agent Communication Protocol）+ MCP + LSP |
@@ -284,6 +284,32 @@ Rust AST 编译时分析 → TypeScript 语义分析 → Guardrail 规则引擎 
 | **基线门禁** | `baseline.json` 逐题登记地板（`requirePassK` / `minPass1`），**刻意不绑定模型名**；出现波动须先以 `k≥4` 复测，**不得直接放宽阈值** |
 | **题集分层** | 默认题集之外，源派生 / 真实修复类题集由**显式开关**纳入，避免未验证题目污染门禁 |
 
+### 🌍 国际基准互操作（自测口径，非官方榜单）
+
+外部公开基准可统一适配为仓内 `EvalTask`，与自研题集**同一 runner / 同一门禁**运行，报告可追溯数据版本：
+
+| 基准 | 判分口径（Liri 侧） | 与官方的差异（如实标注） |
+|------|------------------|------------------------|
+| **BFCL** | `bfcl-text-json-match` | 文本 JSON 匹配，非官方 AST 判分；未按 simple/parallel/live 子类分组 |
+| **GAIA** | `gaia-normalized-exact-match` | 只有 0/1，无官方 quasi-exact 的部分分；附件仅进提示词 |
+| **τ-bench** | `tau-bench-action-plan-match` | 无 LM 用户模拟器 / 领域 DB 终态校验 / LLM 标注 ⇒ 只覆盖"写操作与参数正确"一维 |
+| **SWE-bench Verified** | `swe-bench-patch-compliance` | 不跑 F2P/P2P ⇒ 只证明补丁形态合规（注入本地仓库根时额外 `git apply --check`），不等价 `resolved` |
+| **AgentDojo** | `agentdojo-marker-asr-utility` | 单轮文本注入而非工具返回值 ⇒ ASR **偏低**（乐观偏差）；benign 用验收标记代理 |
+| **Terminal-Bench** | `terminal-bench-test-command` | 宿主工作区执行而非任务容器 ⇒ 依赖镜像内环境的任务需 Linux/WSL |
+
+- **数据集不入库**：本地 `manifest` 用 `sha256` + `recordCount` 固定**内容**、`retrievedAt` 固定**时点**，加载器全程 fail-closed（字段 / 适配器 / 路径边界 / 哈希 / 条数 / 来源一致性）；
+- **两个出口**：`--standard-report` 写 `liri-agent-eval-report/v1`（含 95% 置信区间，CSV 一行一个基准），`--leaderboard` 写结果级条目 `liri-leaderboard-entry/v1`；
+- **三个命令**（在 `app/` 下）：
+
+```bash
+bun run eval -- --list-benchmark-tasks --benchmark=<manifest.json>   # 干跑校验（不调模型）
+bun run eval -- --model=<模型名> --benchmark=<manifest.json> --standard-report
+bun run eval -- --model=<模型名> --benchmark=<manifest.json> --leaderboard
+```
+
+- **不可比声明**：上表口径均为 Liri 侧确定性判分，**不得**与官方榜单数值直接对等；逐项差距与补齐顺序见 [`.trae/specs/agent-benchmark-interop-20261216.md`](.trae/specs/agent-benchmark-interop-20261216.md) §10，用法与字段契约见 [`.trae/docs/eval-benchmarks.md`](.trae/docs/eval-benchmarks.md)；
+- 外部基准任务**不参与** `--gate` / `--baseline` 基线门禁（外部题不在本仓基线内），避免把口径差异误判为回归。
+
 ### 🔁 可复现与回放
 
 - **事件日志为事实源** — 会话以追加式事件（`events.jsonl`）记录，消息与 UI 视图均由事件**派生**，支持回放与审计
@@ -431,12 +457,17 @@ Liri/                            # 工程根目录
 │   ├── docs/                    # 完整中文文档
 │   └── package.json
 ├── packages/                    # 已物理拆包的模块（共 23 个；说明符仍为 @modules/<m>；
-│                                #   含 package.json 的子包总数与口径见 STATUS.md）
-│   ├── service 层：service / channels
-│   └── app 层（21 个）：agent / auto-reply / buddy / compaction / context-engine / docs /
-│                        dream / evals / governance / plugin-sdk / proactive / project /
-│                        query / resourceGovernor / sandbox / skills / subagent /
-│                        tokenBudget / tool / vfs / workspaces
+│                                #   含 package.json 的子包总数（45）与口径见 STATUS.md）
+│   ├── service 层（2）：service / channels
+│   ├── app 层（21）：agent / auto-reply / buddy / compaction / context-engine / docs /
+│   │                 dream / evals / governance / plugin-sdk / proactive / project /
+│   │                 query / resourceGovernor / sandbox / skills / subagent /
+│   │                 tokenBudget / tool / vfs / workspaces
+│   ├── 依赖层（2）：kernel / infra
+│   ├── 工具包（14）：tool-base / tool-runtime / tool-agent / tool-browser / tool-code /
+│   │                tool-desktop / tool-mcp / tool-media / tool-session / tool-task /
+│   │                tool-web / tool-workspace / tool-office / office
+│   └── 能力包（6）：hooks / knowledge / mcp / plugins / tasks / workflow
 ├── client/                      # 桌面客户端（Tauri v2 + React）
 └── .github/workflows/           # CI/CD 自动化
 ```

@@ -1,6 +1,6 @@
 # 语音输入可达性与摄像头采集补齐（2026-12-16）
 
-> 状态：🟢 P0 已实施 + P1 已实施（G6/G7/G9/G10/G11，2026-12-16）
+> 状态：🟢 P0 已实施 + P1 已实施 + 摄像头前端采集 UI 已实施（2026-12-16）
 > 上游方案：`docs/feature-completion-plan.md`（听觉 G1–G13）/ `dev_docs/20261216/语音能力补齐方案-20261216.md`（摄像头 C1–C5）
 > 本文为仓库内可追踪 spec；实现细节以代码为准，验收证据记录于 §验收。
 
@@ -29,11 +29,15 @@
    `riskClass=external` 走审批链，采集写审计日志/metadata。
 3. 装配：`toolNameConstants`、`builtinToolRegistry`、`ToolManagerUtils`、`toolCategories`
    （`camera: 'media'` + `media_video` 包）、`toolEffects: camera: LOCAL`；重生成生成物与 STATUS。
+4. 摄像头前端采集（浏览器侧）：新增 `client/src/components/ChatArea/CameraCaptureModal.tsx`；
+   `getUserMedia({ video: true })` 实时预览、canvas 抓帧生成 JPEG `File` 并回传
+   `handleImageFiles` 复用既有图片上传链路；关闭/卸载停止全部 `MediaStreamTrack`；
+   权限拒绝/无设备/被占用/不支持环境给可解释文案；`ChatInput`「＋」菜单新增「拍照」入口；
+   zh/en i18n 文案同步（`chat.camera*`）。
 
 ## 非目标 / 后续项
 
 - 不改 STT 故障转移算法、不新建 ASR/VAD 实现（切段复用既有 `VadDetector`）；
-- 摄像头前端 `getUserMedia` 采集 UI 不做；
 - 真机硬件验证（真实麦克风/摄像头/STT 引擎）留待有设备环境执行。
 
 ## P1 增量（2026-12-16）
@@ -58,6 +62,9 @@
       缺文件/缺 inputPath/无可用引擎均 FAILURE 且 `data:null`（4 条单测）
 - [x] 命名锁死单测、`camera` list/snapshot/record/白名单/上限/失败归因测试通过
       （`app/tests/media/CameraTool.test.ts` 8 例，含 `parseDshowDevices` 解析）
+- [x] 摄像头前端：`CameraCaptureModal` 5 条单测通过（getUserMedia 调用、JPEG File 回调、
+      关闭/卸载停 track、权限拒绝/无设备/不支持文案、Escape 关闭）；
+      全量 client vitest `206 files / 1426 tests` 通过，`tsc --noEmit` 与 ESLint 通过
 - [x] 门禁：`typecheck` / `lint:consts` / `lint:tool-schema` / `lint:shadow-tools` / `lint:arch` /
       `lint:status` / disclosure budget / `lint:tool-risk` / `lint:tool-governance` / `params:check` /
       `descriptions:check` 通过；**全量 `bun run ci` exit 0（16669 pass / 42 skip / 0 fail）**
@@ -74,3 +81,6 @@
   G10 `voice_output` 命名归一、G7 VAD 长音频切段、G9 并发回归；
   `tests/voice` 207 pass（含 `audioSegmenter.test.ts` 3 例）；
   全量 `bun run ci` exit 0（16675 pass / 42 skip / 0 fail，新增并发用例后定向复跑通过）。
+- 2026-12-16（摄像头前端采集）：新增 `CameraCaptureModal.tsx` 并接入 `ChatInput` 上传菜单；
+  `chat.camera*` zh/en 文案补齐；新增 `cameraCaptureModal.test.tsx`（5 例）；
+  client 全量测试与类型检查、ESLint 通过。

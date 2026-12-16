@@ -26,6 +26,7 @@ import {
 import { APP_EVENTS } from "../../constants/events";
 import { registerComposerInsert } from "../../lib/composerBridge";
 import VoiceInputButton, { type VoiceInputHandle } from "../VoiceInputButton";
+import CameraCaptureModal from "./CameraCaptureModal";
 import FileAttachmentBar from "./FileAttachmentBar";
 import type { FileAttachmentBarHandle } from "./FileAttachmentBar";
 import SlashCommandMenu, { SLASH_COMMANDS } from "./SlashCommandMenu";
@@ -89,6 +90,7 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
   const [translatingId, setTranslatingId] = useState<string | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showUploadMenu, setShowUploadMenu] = useState(false);
+  const [showCameraCapture, setShowCameraCapture] = useState(false);
   const [chatMode, setChatMode] = useState<ReplyMode>("auto");
   /** P1（2026-12-02）：研究模式遇到附件/图片/引用回复时的显式确认（禁止静默降级） */
   const [researchFallbackSource, setResearchFallbackSource] = useState<
@@ -1565,6 +1567,34 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
                         </button>
                         <button
                           onClick={() => {
+                            setShowCameraCapture(true);
+                            setShowUploadMenu(false);
+                          }}
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
+                        >
+                          <svg
+                            className="h-4 w-4"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2}
+                              d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"
+                            />
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2}
+                              d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"
+                            />
+                          </svg>
+                          {t("chat.cameraCapture")}
+                        </button>
+                        <button
+                          onClick={() => {
                             fileBarRef.current?.triggerFileInput();
                             setShowUploadMenu(false);
                           }}
@@ -1771,6 +1801,12 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
           </div>
         </div>
       </div>
+
+      <CameraCaptureModal
+        open={showCameraCapture}
+        onClose={() => setShowCameraCapture(false)}
+        onCapture={(file) => handleImageFiles([file])}
+      />
 
       {/* P1（2026-12-02）：研究模式无法承载附件/图片/引用回复 ⇒ 显式确认，
           禁止静默按普通对话执行（用户会误以为在跑研究链路）。 */}

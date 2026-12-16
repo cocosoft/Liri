@@ -109,12 +109,40 @@ export type EquivalentVariantKind =
   /** JSON 对象**键序**反转（键序不承载语义；仅当内容是 JSON 对象时适用） */
   | 'json-key-order';
 
+/**
+ * 外部基准来源元数据（国际基准适配层契约，2026-12-16）。
+ *
+ * 用于把 Liri 的评测结果与全球 Agent 平台横向对比时**可追溯地标明题集身份**：
+ * benchmark / version / split / license / 固定修订 / 官方评分口径。
+ * 未声明 ⇒ 本题属 Liri 自研题集（报告归入 `liri-internal`）。
+ */
+export interface BenchmarkSource {
+  /** 基准标识（如 swe-bench-verified / gaia / bfcl-v3 / tau-bench / agentdojo） */
+  benchmark: string;
+  /** 基准版本/发布年份（如 v1.0 / 2024-11） */
+  version: string;
+  /** 数据切片（verified / test / dev / lite 等） */
+  split: string;
+  /** 原生实例 ID */
+  instanceId: string;
+  /** 数据集许可（SPDX 或官方许可名） */
+  license: string;
+  /** 来源 URL（官方仓库/数据集页） */
+  sourceUrl?: string;
+  /** 固定修订（git commit / tag / release） */
+  revision?: string;
+  /** 官方评分口径名（如 resolved / normalized_exact_match / pass_hat_k） */
+  scoringStandard?: string;
+}
+
 /** 一条评测任务 */
 export interface EvalTask {
   /** 稳定 ID（报告与回归对照的键） */
   id: string;
   /** 人读名称 */
   name: string;
+  /** 外部基准来源元数据（可选；未声明 ⇒ 自研题集） */
+  source?: BenchmarkSource;
   /** 判分层级（本骨架仅 L1/L2） */
   level: 'L1' | 'L2';
   /**

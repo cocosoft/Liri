@@ -26,6 +26,8 @@
  * 2026-12-17（B 类，X-②）：新增**可选**真实执行 —— 记录若带 `test_command`（+ `repoRootFor` 注入本地检出），
  * 断言会在隔离工作区里 ① 应用模型补丁 → ② 应用 `test_patch` → ③ 执行 `test_command`，退出码 0 视为通过，
  * 并以 `f2p = ['test_command']` 接入既有 `summarizeF2pP2P`（`resolved` / `breaking` / `noOp` 口径不变）。
+ * 2026-12-17（C 类）：记录带 `docker_image` 时，③ 在**该实例的任务镜像容器内**执行（工作区挂载到
+ * `/workspace`）—— 这是「官方环境（依赖装在镜像里）」的前提；镜像/daemon 不可用 ⇒ 显式抛错（环境问题）。
  * **粒度差异如实标注**：官方按 `FAIL_TO_PASS` / `PASS_TO_PASS` **逐用例**判定，本实现按**整条命令**退出码判定；
  * 仍不引入容器（依赖需在宿主可跑），因此 `scoringStandard` 应标注 `swe-bench-test-command`。
  *
@@ -33,7 +35,7 @@
  * 缺失/为空（不是修复类实例）⇒ 显式抛错；`repoRootFor` 返回的目录不存在 ⇒ 显式抛错。
  */
 
-import { exec, execFile } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -49,10 +51,10 @@ import type { BenchmarkAdapter } from '@modules/evals/benchmarks/contract.js';
 import { makeBenchmarkSource } from '@modules/evals/benchmarks/contract.js';
 import type { EvalTask } from '@modules/evals/types.js';
 import { resolveGitExecutable } from '../../externalExecutables.js';
+import { runHostCommand, runInContainer, tailOutput } from './commandRun.js';
 import { isRecord, tryParseJson } from './jsonText.js';
 
 const execFileAsync = promisify(execFile);
-const execAsync = promisify(exec);
 
 /** 真实执行模式下，作为「唯一验收用例」的键（与 `f2p` 对齐） */
 export const SWE_BENCH_TEST_CASE = 'test_command';
@@ -81,6 +83,13 @@ export interface SweBenchRecord {
   test_command?: unknown;
   /** 验收命令超时（秒；缺省 600，上限 1800） */
   test_timeout_sec?: unknown;
+  /**
+   * 本地扩展（2026-12-17，C 类）：该实例的**任务镜像**（官方 `Dockerfile` 的构建产物）。
+   *
+   * 给出后验收命令在**该镜像容器内**执行（工作区 bind-mount 到 `/workspace`）——
+   * 这是「官方环境」的关键前提（依赖装在镜像里）。适配器**不**自动构建/拉取镜像。
+   */
+  docker_image?: unknown;
 }
 
 /** 适配器级选项 */
@@ -177,6 +186,8 @@ export function parseSweBenchRecord(
   testTimeoutMs: number;
   /** 官方测试补丁原文（真实执行时需先应用） */
   testPatch?: string;
+  /** 任务镜像（本地扩展；给定时验收命令在容器内执行） */
+  dockerImage?: string;
 } {
   if (!isRecord(raw)) {
     throw new Error(`[swe-bench] 第 ${recordIndex + 1} 条记录不是对象`);
@@ -215,6 +226,7 @@ export function parseSweBenchRecord(
   const testPatch = nonEmptyText(raw.test_patch);
   const version = nonEmptyText(raw.version);
   const testCommand = nonEmptyText(raw.test_command);
+  const dockerImage = nonEmptyText(raw.docker_image);
   const timeoutRaw = raw.test_timeout_sec;
   const timeoutSec =
     typeof timeoutRaw === 'number' &&
@@ -234,6 +246,7 @@ export function parseSweBenchRecord(
     testTimeoutMs: timeoutSec * 1000,
     ...(testCommand ? { testCommand } : {}),
     ...(testPatch ? { testPatch } : {}),
+    ...(dockerImage ? { dockerImage } : {}),
   };
 }
 
@@ -326,52 +339,30 @@ async function applyPatchIn(
  * 执行验收命令（真实子进程）。
  *
  * 退出码 0 视为通过；超时/非 0 一律失败，并**如实带出输出尾部**（不吞错误信息）。
+ * 给 `docker` 时在**该实例的镜像容器内**执行（官方前提：依赖装在镜像里，2026-12-17）；
+ * 容器无法启动（镜像缺失 / Docker 未运行）**向上抛错** ⇒ runner 记 infra，不判模型失败。
  */
 async function runAcceptanceCommand(
   cwd: string,
   command: string,
-  timeoutMs: number
+  timeoutMs: number,
+  docker?: { image: string; taskId: string }
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
-  try {
-    await execAsync(command, {
-      cwd,
-      timeout: timeoutMs,
-      maxBuffer: 8 * 1024 * 1024,
-      windowsHide: true,
-      encoding: 'utf-8',
-    });
-    return { ok: true };
-  } catch (error) {
-    // @ignore-catch —— 失败即判分结论（能力信号），错误细节照实带出
-    const e = error as {
-      code?: unknown;
-      killed?: unknown;
-      stdout?: unknown;
-      stderr?: unknown;
-    };
-    const tail = [
-      typeof e.stderr === 'string' ? e.stderr : '',
-      typeof e.stdout === 'string' ? e.stdout : '',
-    ]
-      .filter((part) => part.trim().length > 0)
-      .join('\n')
-      .trim();
-    const detail = tail
-      ? tail.slice(-600)
-      : error instanceof Error
-        ? error.message
-        : String(error);
-    if (e.killed === true) {
-      return {
-        ok: false,
-        reason: `验收命令超时（${Math.round(timeoutMs / 1000)}s）：${detail}`,
-      };
-    }
+  const outcome = docker
+    ? await runInContainer(docker.image, command, cwd, timeoutMs, docker.taskId)
+    : await runHostCommand(command, cwd, timeoutMs);
+  if (outcome.ok) return { ok: true };
+  const detail = tailOutput(outcome.output);
+  if (outcome.timedOut) {
     return {
       ok: false,
-      reason: `验收命令非 0 退出（exit ${String(e.code)}）：${detail}`,
+      reason: `验收命令超时（${Math.round(timeoutMs / 1000)}s）：${detail}`,
     };
   }
+  return {
+    ok: false,
+    reason: `验收命令非 0 退出（exit ${outcome.exitCode}）：${detail}`,
+  };
 }
 
 /**
@@ -384,7 +375,12 @@ export async function checkSweBenchPatch(
   finalText: string,
   recordRaw: unknown,
   recordIndex = 0,
-  options: { repoRoot?: string; workspace?: string } = {}
+  options: {
+    repoRoot?: string;
+    workspace?: string;
+    /** 任务镜像：给定时验收命令在容器内执行（否则宿主） */
+    dockerImage?: string;
+  } = {}
 ): Promise<{ pass: boolean; reason?: string; passedCases?: string[] }> {
   const parsed = parseSweBenchRecord(recordIndex, recordRaw);
   const diffText = stripFence(finalText);
@@ -446,7 +442,10 @@ export async function checkSweBenchPatch(
   const ran = await runAcceptanceCommand(
     options.workspace,
     parsed.testCommand,
-    parsed.testTimeoutMs
+    parsed.testTimeoutMs,
+    parsed.dockerImage
+      ? { image: parsed.dockerImage, taskId: parsed.instanceId }
+      : undefined
   );
   if (!ran.ok) {
     return {
@@ -532,6 +531,9 @@ export function createSweBenchAdapter(
             checkSweBenchPatch(finalText, raw, index, {
               ...(repoRoot ? { repoRoot } : {}),
               ...(runsTests ? { workspace } : {}),
+              ...(parsed.dockerImage
+                ? { dockerImage: parsed.dockerImage }
+                : {}),
             }),
         };
       });

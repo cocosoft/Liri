@@ -163,6 +163,14 @@ const SKIP_REGISTRY: SkipEntry[] = [
     severity: 'env',
   },
   {
+    file: 'app/tests/evals/benchmarkAdapters.test.ts',
+    match: 'swe-docker',
+    reason:
+      'SWE-bench 任务镜像内执行验收命令需要**本机 Docker daemon + 本地已存在测试镜像**；缺一即跳过',
+    module: 'evals',
+    severity: 'env',
+  },
+  {
     file: 'app/tests/performance/benchmark.test.ts',
     match: "describe.skip('OAuth 认证'",
     reason: 'OAuthAuth 已重构迁移（2026-08），该组基准已失效',

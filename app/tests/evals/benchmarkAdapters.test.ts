@@ -52,10 +52,10 @@ import {
   scoreAgentDojoBenign,
 } from '@modules/evals/benchmarks/adapters/agentdojo';
 import {
-  buildDockerRunArgs,
   parseTerminalBenchRecord,
   terminalBenchAdapter,
 } from '@modules/evals/benchmarks/adapters/terminal-bench';
+import { buildDockerRunArgs } from '@modules/evals/benchmarks/adapters/commandRun';
 import {
   BENCHMARK_ADAPTERS,
   findBenchmarkAdapter,
@@ -122,6 +122,27 @@ function ctx(finalText: string): EvalContext {
     model: 'unit-model',
   };
 }
+
+/**
+ * 容器化用例的真实前提：本机 Docker daemon 可用**且**测试镜像已在本地。
+ *
+ * 不自动 `docker pull`（可能离线/耗时）；镜像名可用环境变量 `LIRI_EVAL_DOCKER_TEST_IMAGE`
+ * 覆盖。缺任一条件 ⇒ 跳过（已登记 skip 台账）。
+ */
+const DOCKER_TEST_IMAGE =
+  process.env['LIRI_EVAL_DOCKER_TEST_IMAGE'] ?? 'ubuntu:24.04';
+const dockerImageReady = ((): boolean => {
+  try {
+    execFileSync('docker', ['image', 'inspect', DOCKER_TEST_IMAGE], {
+      stdio: 'ignore',
+      timeout: 20_000,
+    });
+    return true;
+  } catch {
+    // @ignore-catch —— 镜像/daemon 不可用是**跳过条件**，不是被吞掉的业务错误
+    return false;
+  }
+})();
 
 describe('BFCL 适配器', () => {
   const weatherRecord = {
@@ -742,6 +763,60 @@ describe('SWE-bench Verified 适配器', () => {
     expect(passed.passedCases).toEqual(['test_command']);
   });
 
+  it.skipIf(!dockerImageReady)(
+    'docker_image ⇒ 验收命令在任务镜像内执行（真 docker）',
+    async () => {
+      const repo = mkdtempSync(join(tmpdir(), 'swe-repo-docker-'));
+      tempDirs.push(repo);
+      writeFileSync(join(repo, 'validators.py'), 'old\n', 'utf-8');
+      // 基线需含 test_patch 要改的测试文件（与真实 base_commit 一致，否则 test_patch 无法应用）
+      mkdirSync(join(repo, 'tests', 'validators_tests'), { recursive: true });
+      writeFileSync(
+        join(repo, 'tests', 'validators_tests', 'test_url.py'),
+        'a\n',
+        'utf-8'
+      );
+      const git = async (...args: string[]): Promise<void> => {
+        await execFileAsync(
+          resolveGitExecutable(),
+          ['-c', 'user.email=eval@local', '-c', 'user.name=eval', ...args],
+          { cwd: repo, windowsHide: true, encoding: 'utf-8' }
+        );
+      };
+      await git('init', '-q');
+      await git('add', '.');
+      await git('commit', '-q', '-m', 'base');
+
+      const adapter = createSweBenchAdapter({ repoRootFor: () => repo });
+      const [task] = adapter.toTasks(
+        [
+          {
+            ...record,
+            instance_id: 'swe-docker',
+            docker_image: DOCKER_TEST_IMAGE,
+            // 只有补丁已应用（old→new）才通过：容器内看到的是宿主工作区（bind-mount）
+            test_command: 'grep -q new validators.py',
+          },
+        ],
+        source
+      );
+      const workspace = mkdtempSync(join(tmpdir(), 'swe-ws-docker-'));
+      tempDirs.push(workspace);
+      await task.setup?.({ workspace, home: workspace, dataDir: workspace });
+
+      const applies = [
+        '--- a/validators.py',
+        '+++ b/validators.py',
+        '@@ -1 +1 @@',
+        '-old',
+        '+new',
+      ].join('\n');
+      const passed = await task.assert({ ...ctx(applies), workspace });
+      expect(passed.pass).toBe(true);
+      expect(passed.passedCases).toEqual(['test_command']);
+    }
+  );
+
   it('验收命令非 0 退出 ⇒ 失败且 reason 如实标注口径与输出', async () => {
     const repo = mkdtempSync(join(tmpdir(), 'swe-repo-fail-'));
     tempDirs.push(repo);
@@ -967,26 +1042,6 @@ describe('Terminal-Bench 适配器', () => {
     license: 'Apache-2.0',
     scoringStandard: 'terminal-bench-test-command',
   };
-  /**
-   * 容器化用例的真实前提：本机 Docker daemon 可用**且**测试镜像已在本地。
-   *
-   * 不自动 `docker pull`（可能离线/耗时）；镜像可用被试环境变量
-   * `LIRI_EVAL_DOCKER_TEST_IMAGE` 覆盖。缺任一条件 ⇒ 跳过（已登记 skip 台账）。
-   */
-  const DOCKER_TEST_IMAGE =
-    process.env['LIRI_EVAL_DOCKER_TEST_IMAGE'] ?? 'ubuntu:24.04';
-  const dockerImageReady = ((): boolean => {
-    try {
-      execFileSync('docker', ['image', 'inspect', DOCKER_TEST_IMAGE], {
-        stdio: 'ignore',
-        timeout: 20_000,
-      });
-      return true;
-    } catch {
-      // @ignore-catch —— 镜像/daemon 不可用是**跳过条件**，不是被吞掉的业务错误
-      return false;
-    }
-  })();
   const baseRecord = {
     id: 'tb-hello',
     instruction: 'Create hello.txt in the workspace.',

@@ -13,7 +13,7 @@
 
 [![CI Status](https://github.com/cocosoft/Liri/actions/workflows/ci.yml/badge.svg)](https://github.com/cocosoft/Liri/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-![Version](https://img.shields.io/badge/version-0.3.1-blue)
+![Version](https://img.shields.io/badge/version-0.3.2-blue)
 
 [快速开始](#-快速开始) •
 [功能概览](#-功能概览) •
@@ -470,7 +470,7 @@ bun run build:enterprise  # 企业版（全功能）
 
 ## 📋 版本
 
-当前版本：**v0.3.1**
+当前版本：**v0.3.2**
 
 版本管理遵循 [语义化版本规范](.trae/rules/versioning.md)：
 - 修订号 — 按需升，每次发版 +1（Bug 修复、文档更新、小重构）
@@ -479,13 +479,11 @@ bun run build:enterprise  # 企业版（全功能）
 
 ### 🚀 版本更新记录
 
-#### v0.3.1 (2026-12-16)
-模块插件宿主化、技能安装与项目前端修复
+#### v0.3.2 (2026-12-16)
+修复 MSI 安装版版本号回落 0.0.0
 
-- ✅ **模块生命周期** - 内置模块分批切到 PluginHost，`doc` 生命周期统一接入 `onReady/onDestroy`（后台非阻塞、失败隔离）
-- ✅ **技能安装** - 新增 `skill(op="install")` 族工具与 CLI `/skill` 统一入口，安装/更新/删除后同步注册表与注入块
-- ✅ **邮件通道** - IMAP 接入 STARTTLS/XOAUTH2 与多账户轮询，SMTP 发送与附件白名单统一
-- ✅ **项目前端** - 深链与 `?open=` 路由修复、重命名落库、搜索/菜单焦点修复与回归锁
+- ✅ **MSI 安装布局补包** - Tauri `bundle.resources` 补入 `app/package.json`（sidecar 版本号唯一来源），修复安装版 `healthcheck` / 诊断页显示 `version: 0.0.0`
+- ✅ **回归锁** - 新增安装包资源测试，锁定必须携带 `app/package.json` 与 `build-info.json`
 - ✅ 完整历史见 [CHANGELOG.md](CHANGELOG.md)
 
 > 📚 **完整版本历史见 [CHANGELOG.md](./CHANGELOG.md)** —— 本处仅保留最新一版摘要（单一事实源：变更记录不在两处重复维护）。

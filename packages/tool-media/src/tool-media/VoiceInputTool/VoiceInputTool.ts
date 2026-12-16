@@ -263,6 +263,13 @@ export class VoiceInputTool implements Tool {
       this.isActive = false;
 
       const audioData = Buffer.concat(this.audioChunks);
+      // G3（2026-12-16 修复）：start→stop 路径此前直接 recognize 未 bootstrap
+      // ⇒ 默认 STT Provider 未注册时永远失败（与 transcribeFile/check 不同源）。
+      const readiness = await ensureSTTProvidersReady();
+      if (!readiness.ready) {
+        this.audioChunks = [];
+        return this.sttNotReadyResult(readiness);
+      }
       const result = await voiceService.recognize(audioData);
 
       this.audioChunks = [];
@@ -335,6 +342,21 @@ export class VoiceInputTool implements Tool {
     };
   }
 
+  /** STT 引擎未就绪的统一失败结果（stop / transcribeFile 共用，带可执行补救建议） */
+  private sttNotReadyResult(readiness: {
+    ready: boolean;
+    missing: string[];
+  }): ToolResult {
+    const missing = readiness.missing.join(', ') || 'faster_whisper';
+    const remediation = buildRemediation(readiness.missing);
+    const hint = formatRemediationText(remediation);
+    return this.failResult(
+      `STT 引擎未就绪（缺少: ${missing}）。${hint ? `补救建议：${hint}` : '请安装本地 STT 引擎：pip install faster-whisper'}`,
+      `STT 引擎未就绪，缺失: ${missing}`,
+      { missing: readiness.missing, remediation }
+    );
+  }
+
   private async handleTranscribeFile(
     input: Record<string, unknown>
   ): Promise<ToolResult> {
@@ -368,14 +390,7 @@ export class VoiceInputTool implements Tool {
 
       const readiness = await ensureSTTProvidersReady();
       if (!readiness.ready) {
-        const missing = readiness.missing.join(', ') || 'faster_whisper';
-        const remediation = buildRemediation(readiness.missing);
-        const hint = formatRemediationText(remediation);
-        return this.failResult(
-          `STT 引擎未就绪（缺少: ${missing}）。${hint ? `补救建议：${hint}` : '请安装本地 STT 引擎：pip install faster-whisper'}`,
-          `STT 引擎未就绪，缺失: ${missing}`,
-          { missing: readiness.missing, remediation }
-        );
+        return this.sttNotReadyResult(readiness);
       }
 
       const language =

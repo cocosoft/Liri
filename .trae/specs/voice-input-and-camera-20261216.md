@@ -100,3 +100,7 @@
   反映整机就绪状态；本机真机快照：`available:false`、`missing:['faster_whisper']`、
   `remediation[0].command='pip install faster-whisper'`、`providerMode:'local'`；
   新增 1 条引擎未就绪回归用例（`VoiceInputTool.test.ts`，70 pass）。
+- 2026-12-16（G3 stop 路径闭环）：`start→stop` 路径此前直接 `voiceService.recognize`，未经
+  `ensureSTTProvidersReady()` ⇒ 默认 Provider 未注册时录音转写恒失败（与 transcribeFile/check 不同源）。
+  现 stop 在识别前确保 Provider 就绪，未就绪时走共用 `sttNotReadyResult`（含 `missing/remediation`，
+  不调用 `recognize`）；新增回归用例，`VoiceInputTool.test.ts` 71 pass。

@@ -28,9 +28,11 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import type http from 'http';
 import { STTRegistry } from '@openliri/service/services/voice/services/sttRegistry';
+import { TTSRegistry } from '@openliri/service/services/voice/services/ttsProvider';
 import {
   handleListVoiceProviders,
   handleSTTTranscribe,
+  handleVoiceHealth,
 } from '../../src/infrastructure/http/handlers/voice-handlers';
 
 function createJsonReq(payload: unknown): http.IncomingMessage {
@@ -177,6 +179,40 @@ describe('voice-handlers STT 注册接线', () => {
       providers.mockRestore();
       register.mockRestore();
       ids.mockRestore();
+    }
+  });
+
+  it('health 的 stt.available 取自真实可用性探测而非注册数量', async () => {
+    const ttsNames = spyOn(TTSRegistry, 'getProviderNames').mockReturnValue([
+      'edge',
+    ]);
+    const sttIds = spyOn(STTRegistry, 'getProviderIds').mockReturnValue([
+      'local',
+      'sensevoice',
+    ]);
+    const hasAvailable = spyOn(
+      STTRegistry,
+      'hasAvailableProvider'
+    ).mockResolvedValue(false);
+    try {
+      const { res, read } = createRes();
+      await handleVoiceHealth({} as unknown as http.IncomingMessage, res);
+      const body = read().body as {
+        stt: { available: boolean; providers: string[] };
+      };
+      expect(body.stt.available).toBe(false);
+      expect(body.stt.providers).toEqual(['local', 'sensevoice']);
+      expect(hasAvailable).toHaveBeenCalledTimes(1);
+      hasAvailable.mockResolvedValue(true);
+      const { res: res2, read: read2 } = createRes();
+      await handleVoiceHealth({} as unknown as http.IncomingMessage, res2);
+      expect(
+        (read2().body as { stt: { available: boolean } }).stt.available
+      ).toBe(true);
+    } finally {
+      ttsNames.mockRestore();
+      sttIds.mockRestore();
+      hasAvailable.mockRestore();
     }
   });
 

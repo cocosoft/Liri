@@ -37,7 +37,7 @@
 
 ## 非目标 / 后续项
 
-- 不改 STT 故障转移算法、不新建 ASR/VAD 实现（切段复用既有 `VadDetector`）；
+- 不新建 ASR/VAD 实现（切段复用既有 `VadDetector`）；STT 故障转移链修复见「实施记录」；
 - 真机硬件验证（真实麦克风/摄像头/STT 引擎）留待有设备环境执行。
 
 ## P1 增量（2026-12-16）
@@ -126,3 +126,6 @@
 - 2026-12-16（STT 故障转移链顺序）：`DEFAULT_FAILOVER_CHAIN` 补入 `sensevoice`
   （`local → sensevoice → cloud → stream`）⇒ 本地已装 SenseVoice 时不会先尝试云端/流式；
   `sttFailoverOnErrorResult.test.ts` 补断言（local 失败且 cloud 同时注册时，优先降级 SenseVoice，cloud 不被调用）。
+- 2026-12-16（`/v1/voice/health` 可用性诚实化）：`stt.available` 原判断 `getProviderIds().length > 0`
+  （已注册但依赖未装也报 true）⇒ 改调 `STTRegistry.hasAvailableProvider()` 真实探测；探测异常记录
+  handleError 并按 false 返回；接线测试补 health 用例（`voiceHandlerRegistration.test.ts` 5 pass）。

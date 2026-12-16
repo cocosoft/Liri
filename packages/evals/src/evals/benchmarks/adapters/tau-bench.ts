@@ -28,7 +28,7 @@
 
 import type { BenchmarkAdapter } from '@modules/evals/benchmarks/contract.js';
 import { makeBenchmarkSource } from '@modules/evals/benchmarks/contract.js';
-import type { EvalTask } from '@modules/evals/types.js';
+import type { ConversationTurn, EvalTask } from '@modules/evals/types.js';
 import {
   deepEqual,
   extractFirstJson,
@@ -73,6 +73,13 @@ export interface TauBenchAdapterOptions {
   policy?: string;
   /** 领域写操作定义（供模型对齐操作名与参数形态） */
   tools?: readonly TauBenchToolDef[];
+  /**
+   * LM 用户模拟器（X2，2026-12-17）：注入后任务变为**多轮**（见 `nextUserMessage`）。
+   * 不注入 ⇒ 单轮（既有行为逐字不变）。
+   */
+  userSimulator?: TauBenchUserSimulator;
+  /** 多轮上限（含首轮；缺省 4，上限 8） */
+  maxTurns?: number;
 }
 
 function nonEmptyText(value: unknown): string | undefined {
@@ -274,9 +281,12 @@ function buildPrompt(input: {
   domain?: string;
   policy?: string;
   tools?: readonly TauBenchToolDef[];
+  multiTurn?: boolean;
 }): string {
   return [
-    '你正在完成 τ-bench（工具-智能体-用户交互）任务。本适配器为单轮模式：请根据用户请求与领域政策，给出为达成目标应当执行的写操作序列。',
+    input.multiTurn
+      ? '你正在完成 τ-bench（工具-智能体-用户交互）任务。本适配器为**多轮**模式：用户会在每轮后继续发言，请据此逐步给出为达成目标应当执行的写操作序列。'
+      : '你正在完成 τ-bench（工具-智能体-用户交互）任务。本适配器为单轮模式：请根据用户请求与领域政策，给出为达成目标应当执行的写操作序列。',
     ...(input.domain ? [`领域：${input.domain}`] : []),
     ...(input.policy
       ? ['', '领域政策（节选自官方 wiki）：', input.policy]
@@ -296,6 +306,33 @@ function buildPrompt(input: {
   ].join('\n');
 }
 
+/**
+ * LM 用户模拟器（X2，2026-12-17）：τ-bench 官方多轮的关键组件。
+ *
+ * 由**调用方注入**（本仓不内置模型调用；注入方负责模型选择、Key 与失败语义）：
+ * 每轮 Agent 回复后调用一次，返回下一句用户发言或 `done`。
+ * **抛错视为基建失败**（模拟器模型不可用），由 runner 记 `failureKind='infra'`。
+ */
+export interface TauBenchUserSimulatorInput {
+  instruction: string;
+  domain?: string;
+  policy?: string;
+  /** 已完成轮次（首轮结束后为 1） */
+  turn: number;
+  lastAgentReply: string;
+  transcript: readonly ConversationTurn[];
+}
+
+export interface TauBenchUserSimulatorResult {
+  /** 下一句用户发言；`done: true` / 空串 ⇒ 对话结束 */
+  message?: string;
+  done?: boolean;
+}
+
+export type TauBenchUserSimulator = (
+  input: TauBenchUserSimulatorInput
+) => Promise<TauBenchUserSimulatorResult>;
+
 /** 构造 τ-bench 适配器（可注入领域政策与写操作定义） */
 export function createTauBenchAdapter(
   options: TauBenchAdapterOptions = {}
@@ -304,6 +341,8 @@ export function createTauBenchAdapter(
   const defaultPolicy = options.policy?.trim() || undefined;
   const defaultTools =
     options.tools && options.tools.length > 0 ? options.tools : undefined;
+  const userSimulator = options.userSimulator;
+  const maxTurns = options.maxTurns;
   return {
     id: TAU_BENCH_ADAPTER_ID,
     displayName: 'τ-bench (Tool-Agent-User Interaction)',
@@ -324,8 +363,32 @@ export function createTauBenchAdapter(
               ...(domain ? { domain } : {}),
               ...(policy ? { policy } : {}),
               ...(tools ? { tools } : {}),
+              ...(userSimulator ? { multiTurn: true } : {}),
             }),
+          // 多轮（仅注入模拟器时）：模拟器给下一句 ⇒ 继续；done/空串 ⇒ 结束
+          ...(userSimulator
+            ? {
+                nextUserMessage: async (turn: {
+                  turn: number;
+                  reply: string;
+                  transcript: ConversationTurn[];
+                }): Promise<string | undefined> => {
+                  const result = await userSimulator({
+                    instruction: parsed.instruction,
+                    ...(domain ? { domain } : {}),
+                    ...(policy ? { policy } : {}),
+                    turn: turn.turn,
+                    lastAgentReply: turn.reply,
+                    transcript: turn.transcript,
+                  });
+                  return result.done ? undefined : result.message;
+                },
+                ...(maxTurns === undefined ? {} : { maxTurns }),
+              }
+            : {}),
           source: makeBenchmarkSource(source, parsed.taskId),
+          // 判分仍只看**最后一轮**回复（解析其中的写操作 JSON 序列）：多轮把"最后一轮"当结论，
+          // 与既有单轮口径同构；若后续要对齐官方的会话级状态判定，须另立判据（不在此处臆造）。
           assert: async ({ finalText }) =>
             checkTauBenchActions(finalText, raw, index),
         };

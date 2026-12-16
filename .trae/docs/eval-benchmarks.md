@@ -130,7 +130,22 @@ const adapter = createGaiaAdapter({
 | `actions` | ✅ | 期望写操作 `[{name, arguments}]`；**空数组会被拒绝**（官方此类任务只靠 LLM 标注验收，无确定性判据） |
 | `domain` / `policy` / `user_id` | ➖ | `domain`/`policy` 可进提示词 |
 
-判分：模型输出写操作计划 JSON，按**多重集**匹配（顺序无关、参数严格深比较）。**不复现**官方多轮用户模拟器与 DB 终态哈希。
+判分：模型输出写操作计划 JSON，按**多重集**匹配（顺序无关、参数严格深比较）。**不复现**官方 DB 终态哈希。
+
+**多轮（X2，2026-12-17）**：注入 LM 用户模拟器后，任务变为多轮（`EvalTask.nextUserMessage` + `conversation.ts#runConversation`，轮次缺省 4、上限 8）：
+
+```ts
+const adapter = createTauBenchAdapter({
+  userSimulator: async ({ instruction, turn, lastAgentReply, transcript }) => {
+    // 这里调用你的模拟器模型；返回 { message } 继续，{ done: true } 结束
+    return { message: '我的订单号是 42' };
+  },
+  maxTurns: 4,
+});
+```
+
+- 模拟器**由调用方注入**（本仓不内置模型调用）；它抛错 ⇒ 归为基建失败（不计入 pass 分母）；
+- 判分仍只看**最后一轮**回复里的写操作序列：多轮不会自动把前几轮的动作合并进判据（官方是会话级 DB 终态，本仓不具备）；
 
 需要注入领域政策与写操作定义时，用工厂而不是默认实例：
 

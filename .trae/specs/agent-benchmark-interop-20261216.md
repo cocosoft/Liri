@@ -1,6 +1,6 @@
 # 国际可比 Agent 评测：标准报告格式与外部基准适配接口（2026-12-16）
 
-> 状态：🟢 第一阶段（标准报告 `liri-agent-eval-report/v1` + 外部基准适配契约/加载器）与第二阶段首批（**BFCL / GAIA 适配器**）已实施（2026-12-16）；剩余适配器（SWE-bench Verified / τ-bench / AgentDojo / Terminal-Bench）待后续分批接入
+> 状态：🟢 第一阶段（标准报告 `liri-agent-eval-report/v1` + 外部基准适配契约/加载器）与第二阶段（**BFCL / GAIA / τ-bench 适配器**）已实施（2026-12-16）；剩余适配器（SWE-bench Verified / AgentDojo / Terminal-Bench）待后续分批接入
 > 上游需求：用户要求"在 Liri 代码中添加国际标准的 Agent 测评内容，便于与全球 Agent 平台横向对比"
 > 前置：既有评测框架 `packages/evals`（pass^k / SWE-bench F2P-P2P / AgentDojo 成对安全 / S1 真实修复 / 反作弊 / 沙箱）
 
@@ -39,7 +39,7 @@
 ## 3. 非目标（本轮不做）
 
 - 不打包官方数据集（许可/体积/离线要求）；不联网自动下载；
-- 不实现剩余基准适配器（后续按优先级：τ-bench → SWE-bench Verified → AgentDojo/Terminal-Bench）；
+- 不实现剩余基准适配器（后续按优先级：SWE-bench Verified → AgentDojo/Terminal-Bench）；
 - 不引入 Inspect AI / OpenAI Evals 导出器（后续可在标准报告之上加转换器）；
 - 不改既有 `runner.ts` / `scoring.ts` / 门禁口径与基线。
 
@@ -70,3 +70,33 @@
 
 - 新增 `app/tests/evals/benchmarkAdapters.test.ts`（7 例）：manifest 加载贯通、BFCL 可接受值/围栏/错误参数/irrelevance/并行/缺字段 fail-closed；GAIA 级别/附件提示、归一化/布尔/数值容差/列表、缺字段 fail-closed。
 - 全量 `bun run ci` 通过（见提交记录）。
+
+## 6. 第二阶段：τ-bench 适配器（2026-12-16）
+
+### 6.1 输入与判分（`packages/evals/src/evals/benchmarks/adapters/tau-bench.ts`）
+
+- **适配器 id** `tau-bench`；`benchmark` 建议填 `tau-bench-retail` / `tau-bench-airline`（写入报告 `source.benchmark`，用于按领域分组）。
+- **输入记录**（官方 `tasks.json`）：`id`（兼容 `task_id`）/ `instruction` / `actions: [{name, arguments}]`；可选 `user_id`、`domain`、`policy`；`communicate_info` / `nl_assertions` 保留在记录中但**不参与判分**。
+- **判分口径**：模型以纯文本输出写操作计划 JSON 数组（`{"name","arguments"}`，容忍 ```` ```json ```` 围栏），适配器做**多重集匹配**：数量一致 + 每条操作名与参数严格深比较，**顺序无关**（官方以 DB 终态验收，写操作集合一致即一致）。`scoringStandard` 建议 `tau-bench-action-plan-match`，由 manifest 如实标注。
+- **可注入上下文**：`createTauBenchAdapter({ domain, policy, tools })` —— 官方把政策文档放在 `wiki.md`、把工具定义放在 `tools.py`，不在 `tasks.json` 里；需要更强对齐时由调用方注入（记录级 `domain`/`policy` 优先）。缺省导出 `tauBenchAdapter` 不注入。
+- **`pass^k` 不新增实现**：τ-bench 的核心指标已由既有 `scoring.ts#passHatK` + `reliabilityCurve` 覆盖（`--k=n` 跑 n 次取曲线），本适配器只补题源。
+
+### 6.2 诚实边界（不可与官方数值直接对等）
+
+官方 τ-bench = **多轮**「Agent ↔ LM 用户模拟器」交互 + 真实领域 DB（retail/airline）**终态哈希** + LLM 标注 `communicate_info`/`nl_assertions`。本适配器：
+
+- **不复现**用户模拟器与多轮澄清（Liri runner 为单轮：prompt → finalText/工具调用）；
+- **不复现**领域 DB 与读工具 ⇒ 需要先查库才能得到的参数（如 `item_ids`）只能依赖记录/指令中已有的信息；
+- **不做**LLM 判分（`communicate_info` / `nl_assertions` 一律不计）。
+
+⇒ 只等价于「写操作选择与参数是否正确」这一维；对外发布时必须标注 `scoringStandard: tau-bench-action-plan-match`，不得声称等于官方 pass^k。
+
+### 6.3 fail-closed
+
+- 缺 `id`/`task_id`、缺 `instruction`、`actions` 缺失或**为空数组** ⇒ 显式抛错。空 `actions` 是官方「仅靠 `communicate_info`/`nl_assertions` 验收」的信息型任务，本适配器无确定性判据，硬判「输出 `[]`」会把「什么都没做」判成通过（放水）⇒ 拒绝并给出筛除写法（`jq 'select((.actions | length) > 0)'`），由用户重建 manifest（`recordCount`/`sha256` 随之更新）。
+
+### 6.4 归一化与回归
+
+- 共享工具（CS01）：新增 `adapters/jsonText.ts`（`isRecord` / `deepEqual` / `tryParseJson` / `extractFirstJson`），BFCL 与 GAIA 改为复用（删除各自内联副本，行为不变）。
+- `app/tests/evals/benchmarkAdapters.test.ts` 增加 4 例（合计 11 例）：manifest 加载贯通 + 顺序无关判分、工厂注入政策/工具、数量/参数/非 JSON 失败、缺字段与空 `actions` fail-closed。
+- 门禁：`typecheck`、`lint:evals`、`lint:state-ratchet`、全量 `bun run ci` 通过。

@@ -23,6 +23,11 @@ import {
   gaiaAdapter,
   scoreGaiaAnswer,
 } from '@modules/evals/benchmarks/adapters/gaia';
+import {
+  checkTauBenchActions,
+  createTauBenchAdapter,
+  tauBenchAdapter,
+} from '@modules/evals/benchmarks/adapters/tau-bench';
 import type { EvalContext } from '@modules/evals/types';
 
 const tempDirs: string[] = [];
@@ -290,5 +295,130 @@ describe('GAIA 适配器', () => {
     expect(() =>
       gaiaAdapter.toTasks([{ task_id: 'x', Question: 'q' }], source)
     ).toThrow('Final answer');
+  });
+});
+
+describe('τ-bench 适配器', () => {
+  const swapRecord = {
+    id: '7',
+    user_id: 'user_1',
+    instruction: 'I want to exchange the tablet in order #W2378.',
+    actions: [
+      { name: 'find_user_id_by_email', arguments: { email: 'a@b.com' } },
+      {
+        name: 'exchange_delivered_order_items',
+        arguments: { order_id: '#W2378', item_ids: ['1', '2'] },
+      },
+    ],
+    communicate_info: ['exchange confirmed'],
+    nl_assertions: ['agent confirms the exchange'],
+  };
+
+  it('经 manifest 加载：提示含用户请求，判分按写操作多重集（顺序无关）', async () => {
+    const manifestPath = writeManifestFixture({
+      benchmark: 'tau-bench-retail',
+      adapter: 'tau-bench',
+      scoringStandard: 'tau-bench-action-plan-match',
+      records: [swapRecord],
+    });
+    const loaded = await loadBenchmarkTasks({
+      manifestPath,
+      adapter: tauBenchAdapter,
+    });
+    expect(loaded.tasks).toHaveLength(1);
+    const task = loaded.tasks[0];
+    expect(task.source).toMatchObject({
+      benchmark: 'tau-bench-retail',
+      instanceId: '7',
+      scoringStandard: 'tau-bench-action-plan-match',
+    });
+    expect(task.prompt('/w')).toContain('order #W2378');
+
+    // 顺序与记录相反，仍应通过（官方以 DB 终态验收）
+    const plan = [
+      {
+        name: 'exchange_delivered_order_items',
+        arguments: { order_id: '#W2378', item_ids: ['1', '2'] },
+      },
+      { name: 'find_user_id_by_email', arguments: { email: 'a@b.com' } },
+    ];
+    expect((await task.assert(ctx(JSON.stringify(plan)))).pass).toBe(true);
+  });
+
+  it('工厂可注入领域政策与写操作定义', () => {
+    const source: BenchmarkSourceContext = {
+      benchmark: 'tau-bench-retail',
+      version: 'v1.0',
+      split: 'test',
+      license: 'TEST',
+      scoringStandard: 'tau-bench-action-plan-match',
+    };
+    const adapter = createTauBenchAdapter({
+      domain: 'retail',
+      policy: 'Exchange is allowed within 30 days of delivery.',
+      tools: [
+        {
+          name: 'exchange_delivered_order_items',
+          description: 'Exchange items in a delivered order',
+          parameters: { type: 'object', properties: {} },
+        },
+      ],
+    });
+    const [task] = adapter.toTasks([swapRecord], source);
+    const promptText = task.prompt('/w');
+    expect(promptText).toContain('领域：retail');
+    expect(promptText).toContain('within 30 days');
+    expect(promptText).toContain('exchange_delivered_order_items');
+  });
+
+  it('checkTauBenchActions：数量不符 / 参数不符 / 非 JSON 均失败', () => {
+    expect(
+      checkTauBenchActions(
+        '```json\n[{"name":"exchange_delivered_order_items","arguments":{"order_id":"#W2378","item_ids":["1","2"]}},{"name":"find_user_id_by_email","arguments":{"email":"a@b.com"}}]\n```',
+        swapRecord
+      ).pass
+    ).toBe(true);
+
+    const tooFew = checkTauBenchActions(
+      '[{"name":"exchange_delivered_order_items","arguments":{"order_id":"#W2378","item_ids":["1","2"]}}]',
+      swapRecord
+    );
+    expect(tooFew.pass).toBe(false);
+    expect(tooFew.reason).toContain('写操作数量不符');
+
+    const wrongArgs = checkTauBenchActions(
+      '[{"name":"exchange_delivered_order_items","arguments":{"order_id":"#W2378","item_ids":["1"]}},{"name":"find_user_id_by_email","arguments":{"email":"a@b.com"}}]',
+      swapRecord
+    );
+    expect(wrongArgs.pass).toBe(false);
+
+    const noJson = checkTauBenchActions('I will exchange it', swapRecord);
+    expect(noJson.pass).toBe(false);
+    expect(noJson.reason).toContain('JSON');
+  });
+
+  it('缺 id / instruction / actions 或 actions 为空 ⇒ 显式抛错（不静默跳过）', () => {
+    const source: BenchmarkSourceContext = {
+      benchmark: 'tau-bench-retail',
+      version: 'v1.0',
+      split: 'test',
+      license: 'TEST',
+      scoringStandard: 'tau-bench-action-plan-match',
+    };
+    expect(() =>
+      tauBenchAdapter.toTasks([{ instruction: 'hi', actions: [] }], source)
+    ).toThrow('缺少 id');
+    expect(() =>
+      tauBenchAdapter.toTasks([{ id: '1', actions: [] }], source)
+    ).toThrow('缺少 instruction');
+    expect(() =>
+      tauBenchAdapter.toTasks([{ id: '1', instruction: 'hi' }], source)
+    ).toThrow('缺少 actions');
+    expect(() =>
+      tauBenchAdapter.toTasks(
+        [{ id: '1', instruction: 'hi', actions: [] }],
+        source
+      )
+    ).toThrow('actions 为空');
   });
 });

@@ -296,6 +296,15 @@
 - ✅ **macOS 假红** - `mobilePairing` 用例不再用 1ms TTL 与 runner 时钟赛跑
 <!-- EVIDENCE-VIEWS:END -->
 
+#### v0.3.1 (2026-12-16)  模块插件宿主化、技能安装与项目前端修复
+
+- ✅ **模块生命周期与插件宿主** - 内置模块分批切到 PluginHost，`doc` 生命周期抽为 `DocLifecycleService` 并接入统一 `onReady/onDestroy`（后台非阻塞，失败隔离）
+- ✅ **技能安装能力补齐** - 新增 `skill(op="install")` 族工具与 CLI `/skill` 统一入口，启动尊重用户技能审批标记，安装/更新/删除后同步 Registry 与注入块
+- ✅ **邮件通道加固** - IMAP 接入 STARTTLS 与 XOAUTH2，多账户独立轮询；SMTP 发送出口与附件白名单统一
+- ✅ **对话与执行契约** - 回合所有权、审批续跑绑定与 TTL 收口、压缩请求边界、`ask_user_question` 超时收口、孤儿审批清理
+- ✅ **项目模块前端** - 深链等待后端目录再裁决、`?open=` 归一化、重命名落库与焦点修复、搜索放大镜聚焦及回归锁
+- ✅ **工具运行时与 CI** - bash 引号感知解析、PowerShell 安全门与 Windows Low IL 写授权；README 模块口径（23）与跨平台测试/编译占位修复
+
 #### v0.3.0 (2026-12-14)  评测门禁真正生效、迁移备份与诊断可观测
 
 - ✅ **评测门禁进 CI** - 新增 `Eval Gate`：PR 跑 15 条 critical（k=3）、nightly 跑全量（k=8）；**缺 Key 时 nightly 直接红**（fail-closed），只有 fork PR 豁免，杜绝"CI 全绿但评测一次没跑"

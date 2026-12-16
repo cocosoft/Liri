@@ -1,6 +1,6 @@
 # Spec：A2A 能力协商字段与独立健康探针（R11-3）
 
-> 版本 1.1 ｜ 创建 2026-10-07 ｜ 状态：🟢 **已实施（2026-10-07）** —— D1/D2/D3 全部落地（**D3 由用户裁定取 (b) 撤销 JSON-RPC 声明**）
+> 版本 1.1 ｜ 创建 2026-10-07 ｜ 状态：🟢 **已实施（2026-10-07）** —— D1/D2/D3 全部落地（**D3 当批由用户裁定取 (b) 撤销 JSON-RPC 声明**；T4 实现 JSON-RPC + SSE 后已于 2026-10-07 批次 D 按 v1.0 形状**如实恢复** `supportedInterfaces[0].protocolBinding='JSONRPC'`）
 > 来源：台账 `dev_docs/任务计划-20261004.md` §24.4 **R11-3**（报告 11 §五-P2；§25.2 细化为「能力协商字段 + 独立健康探针」）
 > 关联规则：GR15（Spec-Driven，**本项含 API 变更**）/ GR01（复用）/ CS01（归一化）/ CS03（回退最小化）/ CS06（证据驱动）/ R06-008（分层）
 > 关联文档：`.trae/specs/a2a-external-exposure.md`（对外面主 spec，**G2"不得虚报 capabilities"**）· `.trae/specs/a2a-v1-naming-alignment.md`（**T4 待裁定**）· `.trae/docs/api-spec.md` §3.8.2

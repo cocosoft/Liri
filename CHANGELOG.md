@@ -296,6 +296,12 @@
 - ✅ **macOS 假红** - `mobilePairing` 用例不再用 1ms TTL 与 runner 时钟赛跑
 <!-- EVIDENCE-VIEWS:END -->
 
+#### v0.3.2 (2026-12-16)  修复 MSI 安装版版本号回落 0.0.0
+
+- ✅ **MSI 安装布局补包** - Tauri `bundle.resources` 补入 `app/package.json`（sidecar 版本号唯一来源）；此前安装目录缺该文件，`healthcheck` / 诊断页显示 `version: 0.0.0`
+- ✅ **回归锁** - 新增 `app/tests/packaging/tauriBundleResources.test.ts`，锁定安装包必须携带 `app/package.json` 与 `build-info.json`
+- ✅ **验证** - 从 v0.3.1 MSI 管理安装解包后隔离运行 sidecar：补文件前 `version: 0.0.0`，补文件后 `version: 0.3.1`（本版打包后应为 `0.3.2`）
+
 #### v0.3.1 (2026-12-16)  模块插件宿主化、技能安装与项目前端修复
 
 - ✅ **模块生命周期与插件宿主** - 内置模块分批切到 PluginHost，`doc` 生命周期抽为 `DocLifecycleService` 并接入统一 `onReady/onDestroy`（后台非阻塞，失败隔离）

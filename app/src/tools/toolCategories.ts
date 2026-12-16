@@ -228,6 +228,10 @@ const TOOL_CATEGORY_ENTRIES = {
   plan: 'assist',
   clipboard: 'assist',
   canvas: 'assist',
+  // 2026-12-16：语音输入归 assist（chat/default/coding/agent 四个任务面均收录）
+  voice_input: 'assist',
+  // 2026-12-16：摄像头采集归 media（敏感外部操作，由风险档 external 走审批）
+  camera: 'media',
 
   // ── 编译期完整性补齐（I-1，2026-10-18）──
   // 这些名字在 `TOOL_NAME_CONSTANTS` 中但此前未登记类别（落 misc ⇒ 被裁剪）。
@@ -647,6 +651,9 @@ export const DEFAULT_DISCLOSURE_TOOLS: ReadonlySet<string> = new Set([
   'ask_user_question',
   'mcp_tool',
   'tool_search',
+  // 2026-12-16：voice_input 装配接线 —— 普通对话（chat/default）直接可见，
+  // 否则会被默认披露白名单静默裁剪（显式评审：披露数 +1，基线经 measure:tool-disclosure --update 同步）。
+  'voice_input',
 ]);
 
 /**
@@ -818,7 +825,13 @@ export const CAPABILITY_PACKS: Readonly<
     summary: '视频生成/分析/展示（浏览器视觉已归 `desktop` 包）',
     defaultIn: ['standard', 'full'],
     risk: 'write',
-    tools: ['video', 'video_analysis', 'video_display', 'video_generate'],
+    tools: [
+      'video',
+      'video_analysis',
+      'video_display',
+      'video_generate',
+      'camera',
+    ],
   },
   media_audio: {
     flag: 'TOOL_PACK_MEDIA_AUDIO',

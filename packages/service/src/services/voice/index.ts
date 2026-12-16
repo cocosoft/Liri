@@ -66,6 +66,10 @@ export { VoiceService, createVoiceService };
 
 // 导出 STT 提供者系统
 export { STTRegistry } from './services/sttRegistry';
+export { parseDshowDevices } from './services/dshowDevices';
+export type { DshowDevice } from './services/dshowDevices';
+export { ensureSTTProvidersReady } from './services/sttBootstrap';
+export type { STTReadiness } from './services/sttBootstrap';
 export type { STTProvider, STTStreamConnection } from './services/sttProvider';
 
 // 导出 STT 提供者实现

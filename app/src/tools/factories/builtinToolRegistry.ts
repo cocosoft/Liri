@@ -125,6 +125,8 @@ import {
   AudioPlayTool,
   CanvasTool,
   createTTSTool,
+  VoiceInputTool,
+  CameraTool,
 } from '@openliri/tool-media';
 // ── MCP（三方工具面） ──
 import { MCPTool } from '@openliri/service/mcp/MCPTool';
@@ -275,6 +277,10 @@ export const BUILTIN_TOOL_FACTORIES = {
   createAudioPlayTool: () => new AudioPlayTool(),
   createMusicTool: () => new MusicTool(),
   createTTSTool: () => createTTSTool(),
+  // 2026-12-16：语音输入装配（原实现与 UI 均在但从未注册到模型工具面）
+  createVoiceInputTool: () => new VoiceInputTool(),
+  // 2026-12-16：摄像头采集工具（外部敏感操作 ⇒ riskClass=external 走审批）
+  createCameraTool: () => new CameraTool(),
   createCanvasTool: () => new CanvasTool(),
   // ── MCP ──
   /** 原实现直返模块绑定（**无 `new`**）—— 逐字保留 */

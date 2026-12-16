@@ -8,11 +8,11 @@
     "providerSurfaceTokens": 1500
   },
   "targetMet": false,
-  "totalToolCount": 80,
-  "disclosureCount": 13,
-  "structuralTokens": 2898,
-  "providerSurfaceTokens": 1577,
-  "sourceDescriptionChars": 4054,
+  "totalToolCount": 82,
+  "disclosureCount": 14,
+  "structuralTokens": 3216,
+  "providerSurfaceTokens": 1678,
+  "sourceDescriptionChars": 4169,
   "disclosureNames": [
     "agent",
     "ask_user_question",
@@ -25,13 +25,14 @@
     "powershell",
     "todo_write",
     "tool_search",
+    "voice_input",
     "web_fetch",
     "web_search"
   ],
   "perTask": {
     "default": {
-      "disclosureCount": 13,
-      "providerSurfaceTokens": 1577,
+      "disclosureCount": 14,
+      "providerSurfaceTokens": 1678,
       "disclosureNames": [
         "agent",
         "ask_user_question",
@@ -44,19 +45,19 @@
         "powershell",
         "todo_write",
         "tool_search",
+        "voice_input",
         "web_fetch",
         "web_search"
       ]
     },
     "coding": {
       "disclosureCount": 25,
-      "providerSurfaceTokens": 2786,
+      "providerSurfaceTokens": 2822,
       "disclosureNames": [
         "agent",
         "bash",
         "clipboard",
         "code_run",
-        "config",
         "create_project",
         "file_convert",
         "file_edit",
@@ -74,6 +75,7 @@
         "todo_write",
         "tool_search",
         "vfs",
+        "voice_input",
         "web_fetch",
         "web_search",
         "write_project_file"
@@ -81,12 +83,11 @@
     },
     "agent": {
       "disclosureCount": 25,
-      "providerSurfaceTokens": 2938,
+      "providerSurfaceTokens": 2959,
       "disclosureNames": [
         "agent",
         "bash",
         "clipboard",
-        "code_run",
         "file_convert",
         "file_edit",
         "file_read",
@@ -105,6 +106,7 @@
         "todo_write",
         "tool_search",
         "vfs",
+        "voice_input",
         "web_fetch",
         "web_search",
         "write_project_file"

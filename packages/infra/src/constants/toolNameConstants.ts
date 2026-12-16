@@ -37,6 +37,7 @@ export const TOOL_NAME_CONSTANTS = {
   broadcast: 'broadcast',
   browser: 'browser',
   browser_vision: 'browser_vision',
+  camera: 'camera',
   canvas: 'canvas',
   channel: 'channel',
   clipboard: 'clipboard',
@@ -123,6 +124,8 @@ export const TOOL_NAME_CONSTANTS = {
   video_display: 'video_display',
   video_generate: 'video_generate',
   vfs: 'vfs',
+  // 2026-12-16：语音输入工具装配接线（原未注册；命名统一为 wire 名）
+  voice_input: 'voice_input',
   web_fetch: 'web_fetch',
   web_search: 'web_search',
   // P0（2026-12-07）：本机/开发 HTTP 探测（默认仅回环），替代被拦截的 curl

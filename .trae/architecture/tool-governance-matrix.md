@@ -1,7 +1,7 @@
 # 工具治理矩阵（自动生成）
 
 > 由 `bun run gen:tool-governance` 生成，**请勿手改**。规范见 `.trae/specs/tool-security-governance-plan.md`。
-> 实测工具 **107** 个 · pass 107 · accepted-gap 0 · gap 0
+> 实测工具 **109** 个 · pass 109 · accepted-gap 0 · gap 0
 
 ## shell（5）
 
@@ -13,7 +13,7 @@
 | `repl` | local | execution | shell / shell / declared:static | no | 10000 | — | yes | pass |
 | `skill_run` | external | execution | — / shell / derived:sandboxLevel | no | 100000 | — | — | pass |
 
-## external（13）
+## external（14）
 
 | 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -21,6 +21,7 @@
 | `broadcast` | external | none | — / external / derived:effects | no | — | — | — | pass |
 | `browser` | external | none | external / external / declared:dynamic | no | 100000 | — | — | pass |
 | `browser_vision` | external | none | external / external / declared:static | no | — | — | — | pass |
+| `camera` | local | none | external / external / declared:dynamic | no | — | — | yes | pass |
 | `channel` | external | none | — / external / derived:effects | no | — | — | — | pass |
 | `computer_use` | external | none | external / external / declared:dynamic | no | — | — | — | pass |
 | `mcp_auth` | external | none | — / external / derived:effects | no | — | — | — | pass |
@@ -31,7 +32,7 @@
 | `mail:send` | external | none | external / external / declared:module | no | — | — | — | pass |
 | `office:workflow` | external | none | external / external / declared:module | no | — | — | — | pass |
 
-## write（54）
+## write（55）
 
 | 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -70,6 +71,7 @@
 | `vfs` | local(op) | none | write / write / declared:dynamic | no | — | — | — | pass |
 | `video` | local | none | — / write / derived:effects | no | — | — | — | pass |
 | `video_generate` | local | none | — / write / derived:effects | no | — | — | — | pass |
+| `voice_input` | local | none | write / write / declared:static | no | — | — | yes | pass |
 | `worktree` | local | none | write / write / declared:dynamic | no | — | — | — | pass |
 | `write_project_file` | local | file-io | write / write / declared:static | no | — | — | yes | pass |
 | `calendar:add` | local | none | write / write / declared:module | no | — | — | — | pass |

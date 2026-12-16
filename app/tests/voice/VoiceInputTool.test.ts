@@ -20,7 +20,12 @@ import {
   afterEach,
   spyOn,
 } from 'bun:test';
-import voiceService from '@openliri/service/services/voice';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import voiceService, { STTRegistry } from '@openliri/service/services/voice';
+import { TOOL_NAMES } from '@openliri/infra/constants/toolNames.generated';
+import { getRealToolNamesForTask } from '../../src/tools/toolCategories';
 
 // ============================================================
 // Mock voiceService：模拟录音、识别、依赖检查
@@ -37,6 +42,16 @@ const mockVoiceService = {
       isFinal: true,
       duration: 2.5,
       provider: 'cloud',
+    })
+  ),
+  recognizeSpeech: mock((_audioData: Buffer, _options?: unknown) =>
+    Promise.resolve({
+      text: '文件识别结果',
+      confidence: 0.9,
+      isFinal: true,
+      duration: 1.5,
+      language: 'zh-CN',
+      provider: 'local',
     })
   ),
   checkRecordingAvailability: mock(() =>
@@ -79,6 +94,9 @@ beforeEach(() => {
     spyOn(voiceService, 'recognize').mockImplementation((...a) =>
       mockVoiceService.recognize(...a)
     ),
+    spyOn(voiceService, 'recognizeSpeech').mockImplementation((...a) =>
+      mockVoiceService.recognizeSpeech(...a)
+    ),
     spyOn(voiceService, 'checkRecordingAvailability').mockImplementation(() =>
       mockVoiceService.checkRecordingAvailability()
     ),
@@ -95,7 +113,7 @@ afterEach(() => {
 // 动态导入
 const { VoiceInputTool } =
   await import('@openliri/tool-media/VoiceInputTool/VoiceInputTool');
-const { validateVoiceInputInput } =
+const { validateVoiceInputInput, VoiceInputOutputSchema } =
   await import('@openliri/tool-media/VoiceInputTool/schemas');
 const { VOICE_INPUT_TOOL_NAME, VOICE_INPUT_DESCRIPTION, VOICE_INPUT_ALIASES } =
   await import('@openliri/tool-media/VoiceInputTool/constants');
@@ -180,6 +198,7 @@ describe('VoiceInputTool', () => {
     mockVoiceService.startRecording.mockClear();
     mockVoiceService.stopRecording.mockClear();
     mockVoiceService.recognize.mockClear();
+    mockVoiceService.recognizeSpeech.mockClear();
   });
 
   describe('getInfo()', () => {
@@ -193,19 +212,32 @@ describe('VoiceInputTool', () => {
       expect(info.description).toBe(VOICE_INPUT_DESCRIPTION);
     });
 
-    it('params 应包含 action 和 language', () => {
+    it('params 应包含 action / language / inputPath / segment', () => {
       const info = tool.getInfo();
-      expect(info.params.length).toBe(2);
+      expect(info.params.length).toBe(4);
 
       const actionParam = info.params.find((p) => p.name === 'action');
       expect(actionParam).toBeDefined();
       expect(actionParam?.required).toBe(true);
-      expect(actionParam?.enum).toEqual(['start', 'stop', 'check']);
+      expect(actionParam?.enum).toEqual([
+        'start',
+        'stop',
+        'check',
+        'transcribeFile',
+      ]);
 
       const langParam = info.params.find((p) => p.name === 'language');
       expect(langParam).toBeDefined();
       expect(langParam?.required).toBe(false);
       expect(langParam?.default).toBe('zh-CN');
+
+      const inputPathParam = info.params.find((p) => p.name === 'inputPath');
+      expect(inputPathParam).toBeDefined();
+      expect(inputPathParam?.required).toBe(false);
+
+      const segmentParam = info.params.find((p) => p.name === 'segment');
+      expect(segmentParam).toBeDefined();
+      expect(segmentParam?.default).toBe(true);
     });
 
     it('enabled 应为 true', () => {
@@ -306,6 +338,24 @@ describe('VoiceInputTool', () => {
     it('无效 action=delete 应验证失败', () => {
       const result = tool.validateInput({ action: 'delete' });
       expect(result.result).toBe(false);
+    });
+
+    it('transcribeFile 缺少 inputPath 应验证失败', () => {
+      const result = tool.validateInput({ action: 'transcribeFile' });
+      expect(result.result).toBe(false);
+      if (!result.result) {
+        expect(result.message).toContain(
+          'Missing required parameter: inputPath'
+        );
+      }
+    });
+
+    it('transcribeFile 带 inputPath 应验证通过', () => {
+      const result = tool.validateInput({
+        action: 'transcribeFile',
+        inputPath: '/tmp/demo.wav',
+      });
+      expect(result.result).toBe(true);
     });
   });
 
@@ -548,5 +598,123 @@ describe('VoiceInputTool', () => {
       expect(after.status).toBe('success');
       expect((after.data as Record<string, unknown>)?.recording).toBe(false);
     });
+  });
+});
+
+describe('voice_input 命名与可见性（G4/G1/G5）', () => {
+  it('工具真名统一为 voice_input，别名包含自身且进入 TOOL_NAMES', () => {
+    expect(VOICE_INPUT_TOOL_NAME).toBe('voice_input');
+    expect(VOICE_INPUT_ALIASES).toContain('voice_input');
+    expect(TOOL_NAMES).toContain('voice_input');
+  });
+
+  it('chat 任务面裁剪后包含 voice_input', () => {
+    expect(getRealToolNamesForTask('chat')).toContain('voice_input');
+  });
+});
+
+describe('voice_input transcribeFile（G2/G3/G8）', () => {
+  let tool: InstanceType<typeof VoiceInputTool>;
+  let dir: string;
+  let wavPath: string;
+
+  beforeEach(() => {
+    tool = new VoiceInputTool();
+    dir = mkdtempSync(join(tmpdir(), 'liri-voice-transcribe-'));
+    wavPath = join(dir, 'sample.wav');
+    writeFileSync(wavPath, Buffer.from('RIFF....WAVEfmt '));
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  });
+
+  it('缺少 inputPath 应失败', async () => {
+    const r = await tool.execute({ action: 'transcribeFile' });
+    expect(r.status).toBe('failure');
+    expect(r.error).toContain('Missing required parameter: inputPath');
+  });
+
+  it('文件不存在应明确失败并带路径', async () => {
+    const missing = join(dir, 'missing.wav');
+    const r = await tool.execute({
+      action: 'transcribeFile',
+      inputPath: missing,
+    });
+    expect(r.status).toBe('failure');
+    expect(r.error).toContain('文件不存在');
+    expect(r.error).toContain(missing);
+    expect(r.data).toBeNull();
+  });
+
+  it('STT 引擎不可用时应明确失败，不允许 SUCCESS + 空文本', async () => {
+    const restoreAll = spyOn(STTRegistry, 'getAllProviders').mockReturnValue(
+      []
+    );
+    const restoreReg = spyOn(STTRegistry, 'registerDefaults').mockResolvedValue(
+      undefined
+    );
+    const restoreAvail = spyOn(
+      STTRegistry,
+      'hasAvailableProvider'
+    ).mockResolvedValue(false);
+    try {
+      const r = await tool.execute({
+        action: 'transcribeFile',
+        inputPath: wavPath,
+      });
+      expect(r.status).toBe('failure');
+      expect(r.data).toBeNull();
+      expect(r.error).toContain('STT 引擎未就绪');
+      expect(mockVoiceService.recognizeSpeech).not.toHaveBeenCalled();
+    } finally {
+      restoreAll.mockRestore();
+      restoreReg.mockRestore();
+      restoreAvail.mockRestore();
+    }
+  });
+
+  it('文件转写成功应返回 text/provider/durationMs/segments 且通过输出 schema', async () => {
+    const restoreAll = spyOn(STTRegistry, 'getAllProviders').mockReturnValue([
+      { id: '__test__' },
+    ] as never);
+    const restoreAvail = spyOn(
+      STTRegistry,
+      'hasAvailableProvider'
+    ).mockResolvedValue(true);
+    mockVoiceService.recognizeSpeech.mockImplementationOnce(() =>
+      Promise.resolve({
+        text: '文件识别结果',
+        confidence: 0.9,
+        isFinal: true,
+        duration: 1.5,
+        language: 'zh-CN',
+        provider: 'local',
+        segments: [
+          { start: 0, end: 1, text: '文件', confidence: 0.9 },
+          { start: 1, end: 1.5, text: '识别结果', confidence: 0.9 },
+        ],
+      })
+    );
+    try {
+      const r = await tool.execute({
+        action: 'transcribeFile',
+        inputPath: wavPath,
+        language: 'zh-CN',
+      });
+      expect(r.status).toBe('success');
+      expect(r.data).toMatchObject({
+        text: '文件识别结果',
+        provider: 'local',
+        durationMs: 1500,
+      });
+      expect(
+        (r.data as { segments?: Array<{ text: string }> }).segments
+      ).toHaveLength(2);
+      expect(VoiceInputOutputSchema.safeParse(r.data).success).toBe(true);
+    } finally {
+      restoreAll.mockRestore();
+      restoreAvail.mockRestore();
+    }
   });
 });

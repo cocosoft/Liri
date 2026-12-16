@@ -59,6 +59,14 @@ export { classifyImageGenerationFailure } from './ImageGenerateTool/failureKind'
 
 // ── A 档（2026-11-22）：模型面媒体编辑 / 分析工具（由 app 迁入） ──
 export { MusicTool, createMusicTool } from './MusicTool';
+// 2026-12-16：摄像头采集工具（list/snapshot/record）
+export { CameraTool, createCameraTool } from './CameraTool/CameraTool';
+export type {
+  CameraExecResult,
+  CameraRunner,
+  CameraToolDeps,
+} from './CameraTool/CameraTool';
+export { CameraOutputSchema } from './CameraTool/schemas';
 export { VideoTool, createVideoTool } from './VideoTool';
 export { VideoAnalysisTool } from './VideoAnalysisTool';
 export {

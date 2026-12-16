@@ -48,12 +48,14 @@ export const TOOL_RISK_CLASSES: Readonly<Record<string, ToolRiskClass>> = {
   read_project_file: 'read',
   recall_memory: 'read',
   session_lookup: 'read',
+  voice_input: 'write',
   write_project_file: 'write',
 };
 
 /** 按操作分档的工具（`riskClassFor`）：设置页显示「按操作」而非整工具最坏档 */
 export const TOOL_RISK_PER_ACTION: ReadonlySet<string> = new Set([
   'browser',
+  'camera',
   'computer_use',
   'http_probe',
   'notebook',

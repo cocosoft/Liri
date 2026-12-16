@@ -101,8 +101,8 @@ describe('toolCategories — P0 工具可见性回归', () => {
     expect(widened.sort()).toEqual(['knowledge_save', 'skill']);
   });
 
-  test('白名单自洽：12 个名字都已登记类别（拼错/改名 ⇒ 默认面对模型为空）', () => {
-    expect(DEFAULT_DISCLOSURE_TOOLS.size).toBe(12);
+  test('白名单自洽：13 个名字都已登记类别（拼错/改名 ⇒ 默认面对模型为空）', () => {
+    expect(DEFAULT_DISCLOSURE_TOOLS.size).toBe(13);
     for (const name of DEFAULT_DISCLOSURE_TOOLS) {
       expect(getToolCategory(name)).not.toBe('misc');
     }
@@ -440,10 +440,10 @@ describe('默认披露面 — 平台专属项（方案 §6.4，2026-11-07）', (
     expect(isInDefaultDisclosure('tool_search', 'linux')).toBe(true);
   });
 
-  test('平台专属项不进静态 12 项白名单（非 Windows 面预算不变）', () => {
+  test('平台专属项不进静态 13 项白名单（非 Windows 面预算不变）', () => {
     // 静态集合是跨平台基线；powershell 由 PLATFORM_DISCLOSURE_TOOLS 按平台叠加
     expect(DEFAULT_DISCLOSURE_TOOLS.has('powershell')).toBe(false);
-    expect(DEFAULT_DISCLOSURE_TOOLS.size).toBe(12);
+    expect(DEFAULT_DISCLOSURE_TOOLS.size).toBe(13);
     expect(PLATFORM_DISCLOSURE_TOOLS.has('powershell')).toBe(
       process.platform === 'win32'
     );

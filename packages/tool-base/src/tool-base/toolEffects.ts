@@ -78,6 +78,8 @@ export const TOOL_EFFECTS: Record<ToolName, ToolEffect> = {
   broadcast: EXTERNAL,
   browser: EXTERNAL,
   browser_vision: EXTERNAL,
+  // 2026-12-16：摄像头采集（本地设备 + 本地文件；高风险由工具 riskClass=external + 审批链承担）
+  camera: LOCAL,
   canvas: LOCAL,
   channel: EXTERNAL,
   clipboard: LOCAL,
@@ -168,6 +170,8 @@ export const TOOL_EFFECTS: Record<ToolName, ToolEffect> = {
   trace_recording: NONE,
   // Q-18（2026-10-23）：`tts` 接线 —— 朗读/落盘音频（本地、非幂等）
   tts: LOCAL,
+  // 2026-12-16：`voice_input` 装配接线 —— 读取本地音频 / 录音临时文件（本地、非幂等）
+  voice_input: LOCAL,
   tungsten: LOCAL,
   video: LOCAL,
   video_analysis: NONE,

@@ -3,9 +3,9 @@
   "generatedBy": "app/scripts/gen-tool-governance.ts",
   "note": "由 gen:tool-governance 生成，勿手改；矩阵是派生结论的快照，不是新的事实源。",
   "counts": {
-    "total": 107,
-    "runtime": 97,
-    "pass": 107,
+    "total": 109,
+    "runtime": 99,
+    "pass": 109,
     "acceptedGap": 0,
     "gap": 0,
     "riskUndeclared": 0
@@ -297,6 +297,36 @@
       "checkPermissionsOverridden": false,
       "getPath": true,
       "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "camera",
+      "pack": "media_video",
+      "category": "media",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "external",
+        "derived": "external",
+        "source": "declared:dynamic"
+      },
+      "readOnly": false,
+      "destructive": false,
+      "concurrencySafe": false,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": true,
+      "getPath": false,
+      "getPathOverridden": true,
       "resolveFileIoRoot": false,
       "gaps": [],
       "acceptedBy": null,
@@ -2307,6 +2337,36 @@
       "checkPermissionsOverridden": false,
       "getPath": true,
       "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "voice_input",
+      "pack": null,
+      "category": "assist",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "write",
+        "derived": "write",
+        "source": "declared:static"
+      },
+      "readOnly": false,
+      "destructive": false,
+      "concurrencySafe": true,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": true,
+      "getPath": false,
+      "getPathOverridden": true,
       "resolveFileIoRoot": false,
       "gaps": [],
       "acceptedBy": null,

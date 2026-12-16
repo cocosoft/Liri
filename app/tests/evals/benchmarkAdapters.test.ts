@@ -7,7 +7,13 @@
  */
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -597,6 +603,104 @@ describe('SWE-bench Verified 适配器', () => {
         repoRootFor: () => join(tmpdir(), 'definitely-missing-repo'),
       }).toTasks([record], source)
     ).toThrow('本地检出不存在');
+  });
+
+  it('记录带 test_command ⇒ 真实执行验收命令：退出码 0 通过并给出 passedCases', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'swe-repo-run-'));
+    tempDirs.push(repo);
+    writeFileSync(join(repo, 'validators.py'), 'old\n', 'utf-8');
+    // 基线需含 test_patch 要改的测试文件（与真实 base_commit 一致，否则 test_patch 无法应用）
+    mkdirSync(join(repo, 'tests', 'validators_tests'), { recursive: true });
+    writeFileSync(
+      join(repo, 'tests', 'validators_tests', 'test_url.py'),
+      'a\n',
+      'utf-8'
+    );
+    // 验收脚本放在基线里：补丁把 old→new 后脚本才退出 0（跨平台，不依赖 shell 引号）
+    writeFileSync(
+      join(repo, 'check.js'),
+      "const t = require('node:fs').readFileSync('validators.py', 'utf8');\nprocess.exit(t.includes('new') ? 0 : 1);\n",
+      'utf-8'
+    );
+    const git = async (...args: string[]): Promise<void> => {
+      await execFileAsync(
+        resolveGitExecutable(),
+        ['-c', 'user.email=eval@local', '-c', 'user.name=eval', ...args],
+        { cwd: repo, windowsHide: true, encoding: 'utf-8' }
+      );
+    };
+    await git('init', '-q');
+    await git('add', '.');
+    await git('commit', '-q', '-m', 'base');
+
+    const adapter = createSweBenchAdapter({ repoRootFor: () => repo });
+    const [task] = adapter.toTasks(
+      [{ ...record, test_command: 'node check.js' }],
+      source
+    );
+    // 真实执行模式：验收命令作为唯一 F2P 用例接入既有 f2p/p2p 汇总
+    expect(task.f2p).toEqual(['test_command']);
+    expect(task.p2p).toEqual([]);
+
+    const workspace = mkdtempSync(join(tmpdir(), 'swe-ws-run-'));
+    tempDirs.push(workspace);
+    await task.setup?.({ workspace, home: workspace, dataDir: workspace });
+
+    const applies = [
+      '--- a/validators.py',
+      '+++ b/validators.py',
+      '@@ -1 +1 @@',
+      '-old',
+      '+new',
+    ].join('\n');
+    const passed = await task.assert({ ...ctx(applies), workspace });
+    expect(passed.pass).toBe(true);
+    expect(passed.passedCases).toEqual(['test_command']);
+  });
+
+  it('验收命令非 0 退出 ⇒ 失败且 reason 如实标注口径与输出', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'swe-repo-fail-'));
+    tempDirs.push(repo);
+    writeFileSync(join(repo, 'validators.py'), 'old\n', 'utf-8');
+    mkdirSync(join(repo, 'tests', 'validators_tests'), { recursive: true });
+    writeFileSync(
+      join(repo, 'tests', 'validators_tests', 'test_url.py'),
+      'a\n',
+      'utf-8'
+    );
+    writeFileSync(join(repo, 'fail.js'), 'process.exit(3);\n', 'utf-8');
+    const git = async (...args: string[]): Promise<void> => {
+      await execFileAsync(
+        resolveGitExecutable(),
+        ['-c', 'user.email=eval@local', '-c', 'user.name=eval', ...args],
+        { cwd: repo, windowsHide: true, encoding: 'utf-8' }
+      );
+    };
+    await git('init', '-q');
+    await git('add', '.');
+    await git('commit', '-q', '-m', 'base');
+
+    const adapter = createSweBenchAdapter({ repoRootFor: () => repo });
+    const [task] = adapter.toTasks(
+      [{ ...record, test_command: 'node fail.js' }],
+      source
+    );
+    const workspace = mkdtempSync(join(tmpdir(), 'swe-ws-fail-'));
+    tempDirs.push(workspace);
+    await task.setup?.({ workspace, home: workspace, dataDir: workspace });
+
+    const applies = [
+      '--- a/validators.py',
+      '+++ b/validators.py',
+      '@@ -1 +1 @@',
+      '-old',
+      '+new',
+    ].join('\n');
+    const result = await task.assert({ ...ctx(applies), workspace });
+    expect(result.pass).toBe(false);
+    expect(result.reason).toContain('非 0 退出');
+    expect(result.reason).toContain('test_command');
+    expect(result.passedCases).toEqual([]);
   });
 });
 

@@ -20,3 +20,12 @@ export type {
   TauBenchRecord,
   TauBenchToolDef,
 } from './tau-bench.js';
+export {
+  SWE_BENCH_VERIFIED_ADAPTER_ID,
+  createSweBenchAdapter,
+  sweBenchAdapter,
+  checkSweBenchPatch,
+  parseDiffPaths,
+  parseSweBenchRecord,
+} from './swe-bench.js';
+export type { SweBenchAdapterOptions, SweBenchRecord } from './swe-bench.js';

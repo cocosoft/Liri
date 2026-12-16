@@ -1,6 +1,6 @@
 # 国际可比 Agent 评测：标准报告格式与外部基准适配接口（2026-12-16）
 
-> 状态：🟢 第一阶段（标准报告 `liri-agent-eval-report/v1` + 外部基准适配契约/加载器）与第二阶段（**BFCL / GAIA / τ-bench 适配器**）已实施（2026-12-16）；剩余适配器（SWE-bench Verified / AgentDojo / Terminal-Bench）待后续分批接入
+> 状态：🟢 第一阶段（标准报告 `liri-agent-eval-report/v1` + 外部基准适配契约/加载器）与第二阶段（**BFCL / GAIA / τ-bench / SWE-bench Verified 适配器**）已实施（2026-12-16）；剩余适配器（AgentDojo / Terminal-Bench）待后续分批接入
 > 上游需求：用户要求"在 Liri 代码中添加国际标准的 Agent 测评内容，便于与全球 Agent 平台横向对比"
 > 前置：既有评测框架 `packages/evals`（pass^k / SWE-bench F2P-P2P / AgentDojo 成对安全 / S1 真实修复 / 反作弊 / 沙箱）
 
@@ -39,7 +39,7 @@
 ## 3. 非目标（本轮不做）
 
 - 不打包官方数据集（许可/体积/离线要求）；不联网自动下载；
-- 不实现剩余基准适配器（后续按优先级：SWE-bench Verified → AgentDojo/Terminal-Bench）；
+- 不实现剩余基准适配器（后续按优先级：AgentDojo → Terminal-Bench）；
 - 不引入 Inspect AI / OpenAI Evals 导出器（后续可在标准报告之上加转换器）；
 - 不改既有 `runner.ts` / `scoring.ts` / 门禁口径与基线。
 
@@ -99,4 +99,33 @@
 
 - 共享工具（CS01）：新增 `adapters/jsonText.ts`（`isRecord` / `deepEqual` / `tryParseJson` / `extractFirstJson`），BFCL 与 GAIA 改为复用（删除各自内联副本，行为不变）。
 - `app/tests/evals/benchmarkAdapters.test.ts` 增加 4 例（合计 11 例）：manifest 加载贯通 + 顺序无关判分、工厂注入政策/工具、数量/参数/非 JSON 失败、缺字段与空 `actions` fail-closed。
+- 门禁：`typecheck`、`lint:evals`、`lint:state-ratchet`、全量 `bun run ci` 通过。
+
+## 7. 第二阶段：SWE-bench Verified 适配器（2026-12-16）
+
+### 7.1 输入与判分（`packages/evals/src/evals/benchmarks/adapters/swe-bench.ts`）
+
+- **适配器 id** `swe-bench-verified`；`benchmark` 建议填 `swe-bench-verified`。
+- **输入记录**（官方 `test.jsonl`）：`instance_id` / `repo` / `base_commit` / `problem_statement` / `test_patch` / `FAIL_TO_PASS` / `PASS_TO_PASS`（字符串 JSON 或真数组）；`patch`（黄金补丁）**不进入提示词**，仅保留供离线核对。
+- **判分口径**（`swe-bench-patch-compliance`，由 manifest 如实标注）：模型输出 unified diff 后的**确定性合规校验** ——
+  1. 必须识别出 `---/+++`（或 `diff --git`）文件头与 `@@` 变更块；
+  2. 触及路径与 `test_patch` 触及路径**无交集**（官方评测会把测试覆盖回原样 ⇒ 改测试无效）；
+  3. 若调用方注入该实例的本地检出，再以 `git apply --check` **真校验补丁可应用**（`resolveGitExecutable()` 解析 git，失败 ⇒ 不通过，fail-closed；git 不可用同样判不通过，不静默放行）。
+- **可注入检出**：`createSweBenchAdapter({ repoRootFor })` —— 返回该实例 `base_commit` 的本地工作树时，任务 `setup` 把它复制进隔离工作区（**跳过 `.git`**，不给改写基线的口子），提示词同步说明仓库已就位；返回的目录不存在 ⇒ 显式抛错。未注入 ⇒ 提示词如实说明「本机未提供检出」，判分只做结构合规。
+
+### 7.2 诚实边界（不与官方 resolved 对等）
+
+官方 Verified 的 `resolved` = **应用补丁后 F2P 全绿且 P2P 不退化**（每实例独立容器 + Python 依赖）。本适配器**不执行** F2P/P2P（不引入 Docker/Python 环境），因此：
+
+- `pass` 仅代表「补丁合规（且可应用）」，**不等于 resolved**；
+- 未声明 `EvalTask.f2p/p2p`（否则 `summarizeF2pP2P` 会以 `passedCases` 缺失把 `resolved` 率算成 0%，是假信号）；
+- 对外发布须标注 `scoringStandard: swe-bench-patch-compliance`，不得与官方榜单数值直接对等。
+
+### 7.3 fail-closed
+
+缺 `instance_id`/`repo`/`base_commit`/`problem_statement`、或 `FAIL_TO_PASS` 缺失/为空（非修复类实例）⇒ 显式抛错；`repoRootFor` 返回不存在的目录 ⇒ 显式抛错。提示词**不含** F2P/P2P 用例名（防泄题），单测显式断言该性质。
+
+### 7.4 回归
+
+- `app/tests/evals/benchmarkAdapters.test.ts` 增加 4 例（合计 15 例）：manifest 加载贯通 + 合规补丁通过（含 Markdown diff 围栏）、改测试/非 diff/无 hunk 失败、注入本地检出后 `git apply --check` 真校验与 `setup` 工作树复制（真 git 临时仓库）、缺字段与检出不存在 fail-closed。
 - 门禁：`typecheck`、`lint:evals`、`lint:state-ratchet`、全量 `bun run ci` 通过。

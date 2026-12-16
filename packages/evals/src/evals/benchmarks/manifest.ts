@@ -22,6 +22,17 @@ import {
 } from '@modules/evals/benchmarks/contract.js';
 
 const SHA256_RE = /^[0-9a-f]{64}$/i;
+/**
+ * 切片名形态（X6，2026-12-17）：只允许字母/数字/`._-`，且不得以分隔符开头。
+ *
+ * 为什么不让它自由填：`split` 会进报告的基准分组键，`"test v2"` 这类带空格/括号的写法
+ * 会让同一份数据在报告里分裂成两个基准分组（且拼不进文件名）。这里**只校验形态**，
+ * 官方切片名仍由调用方如实提供（不维护「官方 split 白名单」，避免把猜测写进校验）。
+ */
+const SPLIT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
+/** ISO 8601（日期，或日期+时间，可带毫秒与时区） */
+const ISO8601_RE =
+  /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -66,6 +77,11 @@ export function validateBenchmarkManifest(
   if (sha256 !== undefined && !SHA256_RE.test(sha256)) {
     errors.push('sha256 必须是 64 位十六进制字符串');
   }
+  if (split !== undefined && !SPLIT_RE.test(split)) {
+    errors.push(
+      `split 只允许字母/数字/._-（≤40 字符，不以分隔符开头；当前：${split}）`
+    );
+  }
   if (
     typeof recordCount !== 'number' ||
     !Number.isInteger(recordCount) ||
@@ -83,7 +99,7 @@ export function validateBenchmarkManifest(
     );
   }
   const optionalString = (
-    key: 'sourceUrl' | 'revision'
+    key: 'sourceUrl' | 'revision' | 'retrievedAt'
   ): string | undefined => {
     const v = raw[key];
     if (v === undefined) return undefined;
@@ -95,6 +111,12 @@ export function validateBenchmarkManifest(
   };
   const sourceUrl = optionalString('sourceUrl');
   const revision = optionalString('revision');
+  const retrievedAt = optionalString('retrievedAt');
+  if (retrievedAt !== undefined && !ISO8601_RE.test(retrievedAt)) {
+    errors.push(
+      `retrievedAt 必须是 ISO 8601（如 2026-12-17 或 2026-12-17T09:30:00Z；当前：${retrievedAt}）`
+    );
+  }
 
   if (errors.length > 0) return { ok: false, errors };
   return {
@@ -112,6 +134,7 @@ export function validateBenchmarkManifest(
       adapter: adapter!,
       ...(sourceUrl ? { sourceUrl } : {}),
       ...(revision ? { revision } : {}),
+      ...(retrievedAt ? { retrievedAt } : {}),
     },
   };
 }
@@ -163,6 +186,7 @@ function assertTaskSources(
       s.split !== manifest.split ||
       s.license !== manifest.license ||
       (s.revision ?? undefined) !== (manifest.revision ?? undefined) ||
+      (s.retrievedAt ?? undefined) !== (manifest.retrievedAt ?? undefined) ||
       (s.scoringStandard ?? undefined) !== manifest.scoringStandard
     ) {
       throw new Error(
@@ -239,6 +263,7 @@ export async function loadBenchmarkTasks<TRecord = unknown>(options: {
     license: manifest.license,
     ...(manifest.sourceUrl ? { sourceUrl: manifest.sourceUrl } : {}),
     ...(manifest.revision ? { revision: manifest.revision } : {}),
+    ...(manifest.retrievedAt ? { retrievedAt: manifest.retrievedAt } : {}),
     scoringStandard: manifest.scoringStandard,
   });
   assertTaskSources(tasks, manifest);

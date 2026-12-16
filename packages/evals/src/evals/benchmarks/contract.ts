@@ -38,6 +38,12 @@ export interface BenchmarkManifest {
   sourceUrl?: string;
   /** 固定修订（git commit / tag / release） */
   revision?: string;
+  /**
+   * 数据获取时间（ISO 8601，如 `2026-12-17T09:30:00Z`）。
+   *
+   * 校验只认 ISO 8601（日期或日期时间）：自由文本会让「何时拿的数据」无法比较。
+   */
+  retrievedAt?: string;
   /** JSONL 数据文件（相对 manifest 目录） */
   recordsFile: string;
   /** 数据文件 SHA-256（64 位十六进制；防静默替换/漂移） */
@@ -64,6 +70,7 @@ export type BenchmarkSourceContext = Pick<
   | 'license'
   | 'sourceUrl'
   | 'revision'
+  | 'retrievedAt'
   | 'scoringStandard'
 >;
 
@@ -100,6 +107,7 @@ export function makeBenchmarkSource(
     license: source.license,
     ...(source.sourceUrl ? { sourceUrl: source.sourceUrl } : {}),
     ...(source.revision ? { revision: source.revision } : {}),
+    ...(source.retrievedAt ? { retrievedAt: source.retrievedAt } : {}),
     ...(source.scoringStandard
       ? { scoringStandard: source.scoringStandard }
       : {}),

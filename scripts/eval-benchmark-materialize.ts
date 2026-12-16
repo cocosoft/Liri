@@ -79,7 +79,8 @@ const USAGE = [
   '  --adapter <bfcl|gaia|tau-bench|swe-bench-verified|agentdojo|terminal-bench> \\',
   '  --input <原始数据 .json/.jsonl> --out <输出目录> \\',
   '  --benchmark <基准标识> --version <版本> --split <切片> --license <许可> \\',
-  '  [--scoring-standard <口径名>] [--source-url <URL>] [--revision <固定修订>]',
+  '  [--scoring-standard <口径名>] [--source-url <URL>] [--revision <固定修订>] \\',
+  '  [--retrieved-at <ISO 8601>]',
 ].join('\n');
 
 interface Args {
@@ -93,6 +94,7 @@ interface Args {
   scoringStandard?: string;
   sourceUrl?: string;
   revision?: string;
+  retrievedAt?: string;
 }
 
 function fail(message: string): never {
@@ -127,6 +129,7 @@ function parseArgs(argv: readonly string[]): Args {
   const scoringStandard = optionalValue('scoring-standard');
   const sourceUrl = optionalValue('source-url');
   const revision = optionalValue('revision');
+  const retrievedAt = optionalValue('retrieved-at');
   return {
     adapter: requireValue('adapter'),
     input: requireValue('input'),
@@ -138,6 +141,7 @@ function parseArgs(argv: readonly string[]): Args {
     ...(scoringStandard ? { scoringStandard } : {}),
     ...(sourceUrl ? { sourceUrl } : {}),
     ...(revision ? { revision } : {}),
+    ...(retrievedAt ? { retrievedAt } : {}),
   };
 }
 
@@ -228,6 +232,7 @@ async function main(): Promise<void> {
     scoringStandard,
     ...(args.sourceUrl ? { sourceUrl: args.sourceUrl } : {}),
     ...(args.revision ? { revision: args.revision } : {}),
+    ...(args.retrievedAt ? { retrievedAt: args.retrievedAt } : {}),
   };
 
   const records = readRecords(inputPath);
@@ -263,6 +268,7 @@ async function main(): Promise<void> {
     license: args.license,
     ...(args.sourceUrl ? { sourceUrl: args.sourceUrl } : {}),
     ...(args.revision ? { revision: args.revision } : {}),
+    ...(args.retrievedAt ? { retrievedAt: args.retrievedAt } : {}),
     recordsFile,
     sha256,
     recordCount: records.length,
@@ -294,6 +300,9 @@ async function main(): Promise<void> {
   console.log(`  sha256      ：${sha256}`);
   console.log(
     `  评分口径    ：${scoringStandard}（如实反映 Liri 口径，非官方口径）`
+  );
+  console.log(
+    `  数据获取时间：${args.retrievedAt ?? '（未提供 --retrieved-at；官方数据集会原地更新，建议补上以便追溯）'}`
   );
   console.log('');
   console.log('下一步（在自定义评测脚本里加载）：');

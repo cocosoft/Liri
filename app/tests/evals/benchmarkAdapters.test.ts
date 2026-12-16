@@ -71,6 +71,8 @@ function writeManifestFixture(options: {
   adapter: string;
   scoringStandard: string;
   records: unknown[];
+  /** 覆盖/追加 manifest 字段（用于 fail-closed 用例） */
+  manifestOverrides?: Record<string, unknown>;
 }): string {
   const dir = mkdtempSync(join(tmpdir(), 'eval-adapter-'));
   tempDirs.push(dir);
@@ -91,6 +93,7 @@ function writeManifestFixture(options: {
     recordCount: options.records.length,
     scoringStandard: options.scoringStandard,
     adapter: options.adapter,
+    ...options.manifestOverrides,
   };
   const manifestPath = join(dir, 'manifest.json');
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf-8');
@@ -850,5 +853,70 @@ describe('适配器登记表（CLI --benchmark 依赖）', () => {
     ]);
     expect(findBenchmarkAdapter('gaia')?.displayName).toContain('GAIA');
     expect(findBenchmarkAdapter('not-a-benchmark')).toBeUndefined();
+  });
+});
+
+describe('manifest 溯源字段（X5/X6，2026-12-17）', () => {
+  it('retrievedAt 合法 ISO 8601 ⇒ 透传到 manifest 与任务 source', async () => {
+    const manifestPath = writeManifestFixture({
+      benchmark: 'bfcl-trace',
+      adapter: 'bfcl',
+      scoringStandard: 'bfcl-text-json-match',
+      records: [
+        {
+          id: 'simple_python_0',
+          question: 'weather in Paris?',
+          function: [{ name: 'get_weather', parameters: {} }],
+          ground_truth: [{ get_weather: { city: ['Paris'] } }],
+        },
+      ],
+      manifestOverrides: { retrievedAt: '2026-12-17T09:30:00Z' },
+    });
+    const loaded = await loadBenchmarkTasks({
+      manifestPath,
+      adapter: bfclAdapter,
+    });
+    expect(loaded.manifest.retrievedAt).toBe('2026-12-17T09:30:00Z');
+    expect(loaded.tasks[0].source?.retrievedAt).toBe('2026-12-17T09:30:00Z');
+  });
+
+  it('retrievedAt 非 ISO 8601 ⇒ fail-closed（自由文本无法比较时点）', async () => {
+    const manifestPath = writeManifestFixture({
+      benchmark: 'bfcl-trace',
+      adapter: 'bfcl',
+      scoringStandard: 'bfcl-text-json-match',
+      records: [
+        {
+          id: 'simple_python_0',
+          question: 'weather in Paris?',
+          function: [{ name: 'get_weather', parameters: {} }],
+          ground_truth: [{ get_weather: { city: ['Paris'] } }],
+        },
+      ],
+      manifestOverrides: { retrievedAt: '2026/12/17' },
+    });
+    await expect(
+      loadBenchmarkTasks({ manifestPath, adapter: bfclAdapter })
+    ).rejects.toThrow(/retrievedAt/);
+  });
+
+  it('split 含空格 ⇒ fail-closed（会污染报告分组键与文件名）', async () => {
+    const manifestPath = writeManifestFixture({
+      benchmark: 'bfcl-trace',
+      adapter: 'bfcl',
+      scoringStandard: 'bfcl-text-json-match',
+      records: [
+        {
+          id: 'simple_python_0',
+          question: 'weather in Paris?',
+          function: [{ name: 'get_weather', parameters: {} }],
+          ground_truth: [{ get_weather: { city: ['Paris'] } }],
+        },
+      ],
+      manifestOverrides: { split: 'test v2' },
+    });
+    await expect(
+      loadBenchmarkTasks({ manifestPath, adapter: bfclAdapter })
+    ).rejects.toThrow(/split/);
   });
 });

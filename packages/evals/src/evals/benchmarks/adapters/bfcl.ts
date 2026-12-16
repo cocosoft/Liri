@@ -376,13 +376,21 @@ export const bfclAdapter: BenchmarkAdapter<unknown> = {
           ? raw.id.trim()
           : `record-${index + 1}`;
       const parsed = parseBfclRecord(recordId, raw);
+      // 子类（X4）：只认记录里**显式**的 `category`；不从 ID 前缀推断（simple_python_0 → simple 是猜测）
+      const category =
+        isRecord(raw) && typeof raw.category === 'string' && raw.category.trim()
+          ? raw.category.trim()
+          : undefined;
       return {
         id: `${source.benchmark}:${recordId}`,
         name: `BFCL ${recordId}`,
         level: 'L1',
         assertionPolarity: 'positive',
         prompt: () => buildPrompt(parsed.questionText, parsed.functions),
-        source: makeBenchmarkSource(source, recordId),
+        source: {
+          ...makeBenchmarkSource(source, recordId),
+          ...(category ? { category } : {}),
+        },
         assert: async ({ finalText }) =>
           checkBfclAnswer(finalText, raw, recordId),
       };

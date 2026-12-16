@@ -150,6 +150,66 @@ function makeSummary(): EvalRunSummary {
   };
 }
 
+describe('子类分组（X4，2026-12-17）', () => {
+  const withCategory = (id: string, category?: string): EvalTask =>
+    makeTask({
+      id,
+      name: id,
+      source: {
+        benchmark: 'bfcl-v3',
+        version: 'v3',
+        split: 'test',
+        instanceId: id,
+        license: 'Apache-2.0',
+        scoringStandard: 'bfcl-text-json-match',
+        ...(category ? { category } : {}),
+      },
+    });
+
+  it('带 category 的任务额外产出 subgroups；指标与 benchmark 维度同源', () => {
+    const results: EvalTaskResult[] = [
+      makeResult(withCategory('bfcl:simple_0', 'simple'), [makeAttempt()]),
+      makeResult(withCategory('bfcl:simple_1', 'simple'), [makeAttempt()]),
+      makeResult(
+        withCategory('bfcl:parallel_0', 'parallel'),
+        [makeAttempt({ assertion: { pass: false }, asExpected: false })],
+        { pass1: 0, passK: false, assertPassCount: 0 }
+      ),
+      makeResult(withCategory('bfcl:nocat_0'), [makeAttempt()]),
+    ];
+    const report = buildStandardReport({ ...makeSummary(), tasks: results });
+
+    const subgroups = report.dataset.subgroups ?? [];
+    expect(
+      subgroups.map((g) => [g.benchmark, g.category, g.taskCount])
+    ).toEqual([
+      ['bfcl-v3', 'parallel', 1],
+      ['bfcl-v3', 'simple', 2],
+    ]);
+    const simple = subgroups.find((g) => g.category === 'simple');
+    const parallel = subgroups.find((g) => g.category === 'parallel');
+    expect(simple?.pass1Mean).toBe(1);
+    expect(parallel?.pass1Mean).toBe(0);
+    expect(simple?.scoringStandards).toEqual(['bfcl-text-json-match']);
+
+    // benchmark 维度仍是全量 4 条，且不带 category（子类只出现在 subgroups）
+    const group = report.dataset.benchmarks.find(
+      (g) => g.benchmark === 'bfcl-v3'
+    );
+    expect(group?.taskCount).toBe(4);
+    expect(group?.category).toBeUndefined();
+  });
+
+  it('无任何 category ⇒ 不出现 subgroups 字段（旧报告逐字不变）', () => {
+    const results: EvalTaskResult[] = [
+      makeResult(withCategory('bfcl:0'), [makeAttempt()]),
+    ];
+    const report = buildStandardReport({ ...makeSummary(), tasks: results });
+    expect(report.dataset.subgroups).toBeUndefined();
+    expect('subgroups' in report.dataset).toBe(false);
+  });
+});
+
 describe('标准报告置信区间', () => {
   it('Wilson 边界：n=0 返回 undefined；全成功上界为 1、下界 < 1', () => {
     expect(wilsonInterval(0, 0)).toBeUndefined();

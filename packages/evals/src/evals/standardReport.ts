@@ -59,6 +59,12 @@ export interface StandardReportSystem {
 /** 标准报告：按 benchmark 分组 */
 export interface StandardBenchmarkGroup {
   benchmark: string;
+  /**
+   * 子类（X4，2026-12-17）：仅出现在 `dataset.subgroups` 里（如 BFCL `parallel`、GAIA `level-2`）。
+   *
+   * 只有任务 `source.category` 显式存在时才分组 —— 缺子类信息的任务只计入 benchmark 维度。
+   */
+  category?: string;
   versions: string[];
   splits: string[];
   licenses: string[];
@@ -77,6 +83,12 @@ export interface StandardReportDataset {
   taskCount: number;
   externalTaskCount: number;
   benchmarks: StandardBenchmarkGroup[];
+  /**
+   * 按「基准 + 子类」的二段分组（X4，2026-12-17）。
+   *
+   * 无任何任务带 `source.category` ⇒ **不出现该字段**（旧报告逐字不变）。
+   */
+  subgroups?: StandardBenchmarkGroup[];
 }
 
 /** 标准报告：评测运行信息 */
@@ -215,18 +227,39 @@ function computeResolvedRate(
   return fullyResolved / withLists.length;
 }
 
-function buildBenchmarkGroups(
-  tasks: readonly EvalTaskResult[]
+/** 分组键：返回 undefined ⇒ 该任务不进入这个分组维度 */
+interface GroupKey {
+  key: string;
+  benchmark: string;
+  category?: string;
+}
+
+/**
+ * 通用分组（benchmark 维度与「benchmark + 子类」维度共用同一套指标与置信区间实现）。
+ *
+ * **只有一处实现**：子类分组不是"另一套统计"，只是换个分组键，避免两个口径漂移。
+ */
+function buildGroups(
+  tasks: readonly EvalTaskResult[],
+  keyOf: (task: EvalTaskResult) => GroupKey | undefined
 ): StandardBenchmarkGroup[] {
-  const groups = new Map<string, EvalTaskResult[]>();
+  const groups = new Map<
+    string,
+    { benchmark: string; category?: string; tasks: EvalTaskResult[] }
+  >();
   for (const t of tasks) {
-    const key = t.task.source?.benchmark ?? INTERNAL_BENCHMARK_ID;
-    const list = groups.get(key) ?? [];
-    list.push(t);
-    groups.set(key, list);
+    const keyed = keyOf(t);
+    if (!keyed) continue;
+    const bucket = groups.get(keyed.key) ?? {
+      benchmark: keyed.benchmark,
+      ...(keyed.category ? { category: keyed.category } : {}),
+      tasks: [],
+    };
+    bucket.tasks.push(t);
+    groups.set(keyed.key, bucket);
   }
   const result: StandardBenchmarkGroup[] = [];
-  for (const [benchmark, groupTasks] of groups) {
+  for (const { benchmark, category, tasks: groupTasks } of groups.values()) {
     const answered = groupTasks.filter(isAnsweredTask);
     const sources = groupTasks
       .map((t) => t.task.source)
@@ -236,6 +269,7 @@ function buildBenchmarkGroups(
     const resolvedRate = computeResolvedRate(groupTasks);
     result.push({
       benchmark,
+      ...(category ? { category } : {}),
       versions: unique(sources.map((s) => s.version)),
       splits: unique(sources.map((s) => s.split)),
       licenses: unique(sources.map((s) => s.license)),
@@ -258,7 +292,36 @@ function buildBenchmarkGroups(
       confidence: groupConfidence(groupTasks),
     });
   }
-  return result.sort((a, b) => a.benchmark.localeCompare(b.benchmark));
+  return result.sort(
+    (a, b) =>
+      a.benchmark.localeCompare(b.benchmark) ||
+      (a.category ?? '').localeCompare(b.category ?? '')
+  );
+}
+
+/** 按 benchmark 分组（自研题集归入 `liri-internal`） */
+function buildBenchmarkGroups(
+  tasks: readonly EvalTaskResult[]
+): StandardBenchmarkGroup[] {
+  return buildGroups(tasks, (t) => {
+    const benchmark = t.task.source?.benchmark ?? INTERNAL_BENCHMARK_ID;
+    return { key: benchmark, benchmark };
+  });
+}
+
+/** 按「benchmark + 子类」分组（仅统计带 `source.category` 的外部基准任务） */
+function buildBenchmarkSubgroups(
+  tasks: readonly EvalTaskResult[]
+): StandardBenchmarkGroup[] {
+  return buildGroups(tasks, (t) => {
+    const source = t.task.source;
+    if (!source?.category) return undefined;
+    return {
+      key: `${source.benchmark}\u0000${source.category}`,
+      benchmark: source.benchmark,
+      category: source.category,
+    };
+  });
 }
 
 function toStandardAttempt(attempt: EvalAttempt): StandardReportAttempt {
@@ -308,6 +371,7 @@ function toStandardTask(t: EvalTaskResult): StandardReportTask {
 export function buildStandardReport(
   summary: EvalRunSummary
 ): StandardEvalReport {
+  const subgroups = buildBenchmarkSubgroups(summary.tasks);
   return {
     schema: STANDARD_REPORT_SCHEMA,
     generatedAt: summary.finishedAt,
@@ -328,6 +392,8 @@ export function buildStandardReport(
         (t) => t.task.source !== undefined
       ).length,
       benchmarks: buildBenchmarkGroups(summary.tasks),
+      // X4：无任务带 category ⇒ 不出现该字段（旧报告逐字不变）
+      ...(subgroups.length > 0 ? { subgroups } : {}),
     },
     evaluation: {
       k: summary.k,

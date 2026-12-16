@@ -30,7 +30,7 @@
 
 ### 2.4 标准报告（`packages/evals/src/evals/standardReport.ts`）
 
-- `schema = 'liri-agent-eval-report/v1'`；字段：`system` / `dataset`（含 `benchmarks[]` 分组：版本/切片/许可/评分口径/任务数/通过率/置信区间）/ `evaluation` / `metrics` / `tasks`；
+- `schema = 'liri-agent-eval-report/v1'`；字段：`system` / `dataset`（含 `benchmarks[]` 分组：版本/切片/许可/评分口径/任务数/通过率/置信区间；以及 `subgroups?`：按「基准 + 子类」的同一套指标）/ `evaluation` / `metrics` / `tasks`；`subgroups` 仅在有任务带 `source.category` 时出现（旧报告逐字不变）；
 - 指标复用既有 `EvalRunSummary` 口径（`pass^1` / `pass^k` / `resolved` / `reliabilityCurve` / `security` / `variance` / `environmentNoise`），新增 95% 置信区间：`passKRate` 用 Wilson、`pass1Mean` 用正态近似（样本不足 ⇒ 不出区间，不伪造）；
 - 逐任务 attempt 剥离 `finalText` / `toolCallsDetail` / `behavior`（可公开分享/上传），保留 `assertion` / 耗时 / failureKind / token / toolCalls / error；
 - `writeStandardReport` 写 `standard-<stamp>.json` + `standard-<stamp>.csv`（CSV 一行一个 benchmark 分组，固定表头）；
@@ -216,7 +216,7 @@
 | X1 | 指标只有 0/1（无部分分/分级分） | GAIA 的 quasi-exact、BFCL 的部分匹配无法体现 | B |
 | X2 | 单轮执行模型（`runner.ts`：prompt → finalText/工具调用） | τ-bench / AgentDojo 的多轮语义无法复现 | C（需改 runner，超出本 spec 范围） |
 | X3 | 无容器/镜像隔离 | SWE-bench / Terminal-Bench 的「官方环境」不可复现 | C |
-| X4 | 报告不按**子类**（BFCL simple/parallel/live、GAIA Level 1-3）分组 | 无法与官方「分类表」逐行对照 | A |
+| X4 | 报告不按**子类**（BFCL simple/parallel/live、GAIA Level 1-3）分组 | 无法与官方「分类表」逐行对照 | A **已落地** 2026-12-17：`BenchmarkSource.category` + 标准报告 `dataset.subgroups` + 榜单条目 `subgroups`；BFCL 取记录显式 `category`、GAIA 取 `Level`（**不从 id 前缀猜**） |
 | X5 | manifest 无「下载时间/来源快照时间」字段 | 无法证明数据版本与官方发布时点一致（`sha256` + `revision` 已能固定内容，但缺时间证据） | A **已落地** 2026-12-17：manifest `retrievedAt`（ISO 8601 校验）+ `--retrieved-at` + 透传到任务 `source` |
 | X6 | 无「官方 split 白名单」校验 | `--split` 可填任意字符串，报告里的切片名可能与官方不一致 | A **部分落地** 2026-12-17：改为形态校验（字母/数字/`._-`，≤40）；**不维护**官方白名单（未核实的清单不能当校验依据） |
 | X7 | 温度/采样未绑定官方默认 | 横向对比时采样设置可能不同（报告 `system.temperature` 已如实记录，但未强制） | A **已落地** 2026-12-17：`--benchmark` 且未给 `--temperature` 时打印提示（不臆造默认温度） |
@@ -224,7 +224,7 @@
 
 ### 10.3 建议补齐顺序（按「提升可比性 / 代价」比值）
 
-1. **A 类**（小、直接提升可读性）：~~X6~~ → ~~X5~~ → ~~X7~~（2026-12-17 已落地，见 §10.2 状态列）→ **X4 子类分组**（唯一剩余项：需给 `BenchmarkSource` 增 `category` 并在报告按「基准+子类」出二段分组，涉及六个适配器与报告 schema，单独一轮）；
+1. **A 类**（小、直接提升可读性）：X4 → X6 → X5 → X7 **全部已落地**（2026-12-17，状态见 §10.2 状态列）；
 2. **B 类**：SWE-bench 复用本仓既有 F2P/P2P 执行能力（让 `pass` 逼近官方 `resolved`）→ GAIA quasi-exact；
 3. **C 类**（需新执行环境）：Terminal-Bench 容器化 → AgentDojo 工具返回值注入 → τ-bench 用户模拟器。
 

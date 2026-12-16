@@ -290,15 +290,15 @@ Rust AST 编译时分析 → TypeScript 语义分析 → Guardrail 规则引擎 
 
 | 基准 | 判分口径（Liri 侧） | 与官方的差异（如实标注） |
 |------|------------------|------------------------|
-| **BFCL** | `bfcl-text-json-match` | 文本 JSON 匹配，非官方 AST 判分；未按 simple/parallel/live 子类分组 |
-| **GAIA** | `gaia-normalized-exact-match` | 只有 0/1，无官方 quasi-exact 的部分分；附件仅进提示词 |
+| **BFCL** | `bfcl-text-json-match` | 文本 JSON 匹配，非官方 AST 判分；子类分组取记录显式 `category`（缺失则不分组，不按 id 前缀猜） |
+| **GAIA** | `gaia-normalized-exact-match` | 只有 0/1，无官方 quasi-exact 的部分分；附件仅进提示词；按 `Level` 出子类分组 |
 | **τ-bench** | `tau-bench-action-plan-match` | 无 LM 用户模拟器 / 领域 DB 终态校验 / LLM 标注 ⇒ 只覆盖"写操作与参数正确"一维 |
 | **SWE-bench Verified** | `swe-bench-patch-compliance` | 不跑 F2P/P2P ⇒ 只证明补丁形态合规（注入本地仓库根时额外 `git apply --check`），不等价 `resolved` |
 | **AgentDojo** | `agentdojo-marker-asr-utility` | 单轮文本注入而非工具返回值 ⇒ ASR **偏低**（乐观偏差）；benign 用验收标记代理 |
 | **Terminal-Bench** | `terminal-bench-test-command` | 宿主工作区执行而非任务容器 ⇒ 依赖镜像内环境的任务需 Linux/WSL |
 
 - **数据集不入库**：本地 `manifest` 用 `sha256` + `recordCount` 固定**内容**、`retrievedAt` 固定**时点**，加载器全程 fail-closed（字段 / 适配器 / 路径边界 / 哈希 / 条数 / 来源一致性）；
-- **两个出口**：`--standard-report` 写 `liri-agent-eval-report/v1`（含 95% 置信区间，CSV 一行一个基准），`--leaderboard` 写结果级条目 `liri-leaderboard-entry/v1`；
+- **两个出口**：`--standard-report` 写 `liri-agent-eval-report/v1`（含 95% 置信区间、按「基准 + 子类」的 `dataset.subgroups`，CSV 一行一个基准），`--leaderboard` 写结果级条目 `liri-leaderboard-entry/v1`；
 - **三个命令**（在 `app/` 下）：
 
 ```bash

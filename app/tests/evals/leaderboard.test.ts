@@ -172,6 +172,23 @@ describe('对外榜单条目（liri-leaderboard-entry/v1）', () => {
     expect(entry.notes.some((n) => n.includes('自检未通过'))).toBe(true);
   });
 
+  it('子类分组镜像到 subgroups；无子类信息时不出现该字段', () => {
+    const summary = makeSummary(true);
+    const external = summary.tasks[1].task.source;
+    if (!external) throw new Error('fixture 缺少外部基准任务');
+    summary.tasks[1].task.source = { ...external, category: 'level-1' };
+
+    const entry = buildLeaderboardEntry(buildStandardReport(summary));
+    expect(entry.subgroups?.map((g) => [g.benchmark, g.category])).toEqual([
+      ['gaia', 'level-1'],
+    ]);
+    // benchmark 维度不带 category（只有 subgroups 带）
+    expect(entry.benchmarks.every((b) => b.category === undefined)).toBe(true);
+
+    const plain = buildLeaderboardEntry(buildStandardReport(makeSummary(true)));
+    expect(plain.subgroups).toBeUndefined();
+  });
+
   it('writeLeaderboardEntry 写出可解析 JSON，文件名由 startedAt 派生', () => {
     const dir = mkdtempSync(join(tmpdir(), 'eval-leaderboard-'));
     scratchDirs.push(dir);

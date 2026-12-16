@@ -85,6 +85,7 @@ bun run ../scripts/eval-benchmark-materialize.ts \
 | `question` | ✅ | 字符串 / 消息数组 / 多轮嵌套数组（均摊平） |
 | `function` 或 `functions` | ✅ | 函数定义数组（JSON Schema） |
 | `ground_truth` 或 `possible_answer` | ✅ | `[{name,arguments}]` 精确匹配；`[{func:{arg:[可接受值]}}]` 可接受值匹配；`[]` 表示不应调用 |
+| `category` | ➖ | 子类（如 `simple` / `parallel` / `live_simple`）。**只认显式字段**：缺省则不进子类分组（不按 `id` 前缀猜，猜错会把分数算到别的桶里）；传入后报告 `dataset.subgroups` 与榜单 `subgroups` 会按「基准 + 子类」出二段指标 |
 
 判分：模型以纯文本输出调用 JSON，适配器解析后做函数名 + 参数匹配（并行调用顺序无关）。**不是**官方 AST/可执行全量判分。
 
@@ -95,7 +96,7 @@ bun run ../scripts/eval-benchmark-materialize.ts \
 | `task_id` 或 `id` | ✅ | 原生实例 ID |
 | `Question` 或 `question` | ✅ | 问题文本 |
 | `Final answer` / `final_answer` / `answer` | ✅ | 标准答案 |
-| `Level` / `level`、`file_name` | ➖ | 仅进提示词（附件需自行放入工作区） |
+| `Level` / `level`、`file_name` | ➖ | `Level` 进提示词并映射为子类 `level-<n>`（报告 `subgroups`）；`file_name` 仅进提示词（附件需自行放入工作区） |
 
 判分：归一化后精确匹配（大小写/冠词/标点/千分位）、布尔同义、数值容差（相对 `1e-4`）、列表集合比较。**不含**官方 quasi-exact 的 LLM 判分。
 
@@ -214,7 +215,7 @@ bun run eval -- --model=<模型名> --benchmark=<manifest> --standard-report --l
 写出 `<outDir>/leaderboard-<开始时间>.json`（schema `liri-leaderboard-entry/v1`），一条目一基准：
 `benchmark` / `external` / `versions` / `splits` / `licenses` / `scoringStandards` / `taskCount` /
 `answeredTaskCount` / `pass1Mean` / `passKRate` / `resolvedRate?` / `confidence`，外加 `overall`、
-溯源的 `report`（含 `taskSetHash`）与 `notes`。
+溯源的 `report`（含 `taskSetHash`）、按「基准 + 子类」的 `subgroups?`（镜像标准报告，官方榜单常按子类分列）与 `notes`。
 
 - **结果级而非样本级**：第三方（Inspect AI / OpenAI Evals）要的是「prompt + 期望输出 + 模型响应」的样本，
   本仓断言是代码、期望值在各适配器闭包内 ⇒ 硬转只能伪造口径，故只做结果级，`notes` 里显式写明非官方格式；

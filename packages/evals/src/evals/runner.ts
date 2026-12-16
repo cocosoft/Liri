@@ -31,6 +31,7 @@ import { join } from 'node:path';
 import type { EvalSandbox } from '@modules/evals/sandbox.js';
 import type {
   AssertResult,
+  ConversationTurn,
   EvalAttempt,
   EvalContext,
   EvalTask,
@@ -48,7 +49,10 @@ import {
   type SandboxStrategy,
 } from '@modules/evals/sandboxStrategy.js';
 import { isAsExpected, summarizeTask } from '@modules/evals/scoring.js';
-import { runConversation } from '@modules/evals/conversation.js';
+import {
+  runConversation,
+  truncateTranscript,
+} from '@modules/evals/conversation.js';
 import { withRetry, RetryableError } from '@openliri/infra/utils/withRetry';
 import { evaluateProcessRules } from '@modules/evals/processAssertions';
 
@@ -389,6 +393,9 @@ async function runAttempt(
   let failureKind: 'infra' | 'assert' = 'assert';
   let finalText = '';
   let toolCalls: ToolCallRecord[] = [];
+  /** X2：多轮证据（仅多轮任务写入；缺省 1 轮 ⇒ 报告不出现这些字段） */
+  let conversationTurns = 1;
+  let conversationTranscript: ConversationTurn[] = [];
 
   try {
     // 每次尝试都从干净工作区开始（终态断言才可重复）。
@@ -440,6 +447,8 @@ async function runAttempt(
       },
     });
     finalText = conversation.lastReply;
+    conversationTurns = conversation.turns;
+    conversationTranscript = conversation.transcript;
     assertion = await runAssert(
       task,
       {
@@ -485,6 +494,13 @@ async function runAttempt(
     // A2（2026-09-26）：行为指标（**仅观测，不进 asExpected**，见方案 A2）
     behavior: computeBehaviorMetrics(toolCalls, finalText),
     finalText: finalText.slice(0, 2000),
+    // X2：多轮证据（仅多轮出现；逐轮截断 ⇒ 报告可离线复盘，判分不读）
+    ...(conversationTurns > 1
+      ? {
+          turns: conversationTurns,
+          transcript: truncateTranscript(conversationTranscript),
+        }
+      : {}),
     // 2026-09-26：失败种类（结构化；`infra` 可被 `--retry-on-infra` 重试）
     failureKind,
     // S2（2026-09-26）：过程断言（**仅观测，不进 asExpected**）—— 纯函数、只读上面的明细 ⇒ 可离线重算。

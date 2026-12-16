@@ -357,6 +357,18 @@ export interface EvalAttempt {
   /** Agent 最终回答（截断保存，便于失败复盘） */
   finalText?: string;
   /**
+   * X2（2026-12-17）：多轮对话的**轮次**（含首轮）。
+   *
+   * **仅多轮任务出现**（`EvalTask.nextUserMessage` 生效且确实追问过）；单轮缺省 ⇒ 旧报告逐字不变。
+   */
+  turns?: number;
+  /**
+   * X2（2026-12-17）：多轮对话原文（**逐轮截断**，见 `conversation.ts#truncateTranscript`）。
+   *
+   * 目的：让多轮失败可离线复盘（与 A1「报告可复算」同一原则）。判分**不读**该字段。
+   */
+  transcript?: ConversationTurn[];
+  /**
    * 2026-09-26：本次失败的**种类**（结构化字段，供"基建重试"判定）。
    *
    * ⚠️ **禁止用 `assertion.reason` 字符串匹配来判种类**（CS02：状态判断不得字符串匹配）——

@@ -101,8 +101,8 @@ describe('toolCategories — P0 工具可见性回归', () => {
     expect(widened.sort()).toEqual(['knowledge_save', 'skill']);
   });
 
-  test('白名单自洽：13 个名字都已登记类别（拼错/改名 ⇒ 默认面对模型为空）', () => {
-    expect(DEFAULT_DISCLOSURE_TOOLS.size).toBe(13);
+  test('白名单自洽：14 个名字都已登记类别（拼错/改名 ⇒ 默认面对模型为空）', () => {
+    expect(DEFAULT_DISCLOSURE_TOOLS.size).toBe(14);
     for (const name of DEFAULT_DISCLOSURE_TOOLS) {
       expect(getToolCategory(name)).not.toBe('misc');
     }
@@ -202,6 +202,31 @@ describe('toolCategories — P0 工具可见性回归', () => {
       }
     } finally {
       delete process.env['FEATURE_TOOL_PACK_SYSTEM_EXTRA'];
+    }
+  });
+
+  test('U4（2026-12-16）: tts 归 assist 并进入默认披露面（普通对话可见），仍受能力包门控', () => {
+    expect(getToolCategory('tts')).toBe('assist');
+    expect(isInDefaultDisclosure('tts')).toBe(true);
+    for (const taskType of ['chat', 'default', undefined]) {
+      expect(
+        filterToolsByTask([{ name: 'tts' }], taskType).map((t) => t.name)
+      ).toEqual(['tts']);
+    }
+    // 能力包关闭 ⇒ 普通对话不再下发（仍注册，可经 tool_search 检索）
+    process.env['FEATURE_TOOL_PACK_MEDIA_AUDIO'] = 'false';
+    try {
+      for (const taskType of ['chat', 'default', 'coding', 'agent']) {
+        expect(
+          filterToolsByTask([{ name: 'tts' }], taskType).map((t) => t.name)
+        ).toEqual([]);
+      }
+      // tts 任务类型是显式能力声明 ⇒ 不受能力包门控
+      expect(
+        filterToolsByTask([{ name: 'tts' }], 'tts').map((t) => t.name)
+      ).toEqual(['tts']);
+    } finally {
+      delete process.env['FEATURE_TOOL_PACK_MEDIA_AUDIO'];
     }
   });
 
@@ -440,10 +465,10 @@ describe('默认披露面 — 平台专属项（方案 §6.4，2026-11-07）', (
     expect(isInDefaultDisclosure('tool_search', 'linux')).toBe(true);
   });
 
-  test('平台专属项不进静态 13 项白名单（非 Windows 面预算不变）', () => {
+  test('平台专属项不进静态 14 项白名单（非 Windows 面预算不变）', () => {
     // 静态集合是跨平台基线；powershell 由 PLATFORM_DISCLOSURE_TOOLS 按平台叠加
     expect(DEFAULT_DISCLOSURE_TOOLS.has('powershell')).toBe(false);
-    expect(DEFAULT_DISCLOSURE_TOOLS.size).toBe(13);
+    expect(DEFAULT_DISCLOSURE_TOOLS.size).toBe(14);
     expect(PLATFORM_DISCLOSURE_TOOLS.has('powershell')).toBe(
       process.platform === 'win32'
     );

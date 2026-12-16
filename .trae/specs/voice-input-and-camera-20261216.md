@@ -54,6 +54,16 @@
 - **G9 并发契约**：`transcribeFile` 不读写录音态字段，`concurrencySafe: true` 与 `toolEffects: LOCAL`
   保持；新增并发两次 `transcribeFile` 均成功的回归用例。
 
+## U4 收口：tts（「嘴巴」）可见性（2026-12-16）
+
+- **实测结论**：`tts` 原归 `media` 且不在默认披露白名单 ⇒ `chat`/`default` 类别白名单不含 `media`
+  ⇒ 普通对话模型始终看不到 `tts`，与 `voice_input` 原缺口同源（U4 判定成立）。
+- **修复**：`tts` 类别改归 `assist`（与 `voice_input` 一致）；纳入 `DEFAULT_DISCLOSURE_TOOLS`
+  （普通对话默认可见，披露基线经 `measure:tool-disclosure --update` 显式评审更新）；
+  `tts` 任务类型白名单保留 `media` 并补 `assist`；严格披露优先级不把 `tts` 放进前缀、
+  排在末尾，避免挤占 `coding`/`agent` 既有 25 项预算；仍受 `TOOL_PACK_MEDIA_AUDIO` 能力包开关约束。
+- **回归**：`app/tests/tools/toolCategories.test.ts` 新增 U4 用例（类别 / 默认披露 / 能力包门控 / tts 任务面）。
+
 ## 验收（P0）
 
 - [x] `voice_input` 出现在 `TOOL_NAMES` 与 `chat` 任务面可见集合

@@ -2135,7 +2135,7 @@
     {
       "name": "tts",
       "pack": "media_audio",
-      "category": "media",
+      "category": "assist",
       "runtimeRegistered": true,
       "effects": {
         "sideEffect": "local",

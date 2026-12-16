@@ -104,3 +104,7 @@
   `ensureSTTProvidersReady()` ⇒ 默认 Provider 未注册时录音转写恒失败（与 transcribeFile/check 不同源）。
   现 stop 在识别前确保 Provider 就绪，未就绪时走共用 `sttNotReadyResult`（含 `missing/remediation`，
   不调用 `recognize`）；新增回归用例，`VoiceInputTool.test.ts` 71 pass。
+- 2026-12-16（R1 stop 对齐）：`handleStop` 原判定 `!provider && !text` ⇒ Provider 存在但文本为空时
+  返回 SUCCESS + 空文本；现拆为「无 Provider 显式失败」与「未识别到语音内容（静音/空音频）显式失败」，
+  与 transcribeFile 同口径；同步修正输出 schema 中 `available/dependenciesAvailable` 描述为整体就绪语义；
+  新增空文本回归用例（`VoiceInputTool.test.ts` 72 pass）。

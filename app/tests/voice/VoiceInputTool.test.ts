@@ -551,6 +551,23 @@ describe('VoiceInputTool', () => {
       expect(mockVoiceService.recognize).toHaveBeenCalled();
     });
 
+    it('stop 识别返回空文本 ⇒ FAILURE（不允许 SUCCESS + 空文本）', async () => {
+      mockVoiceService.recognize.mockImplementationOnce(() =>
+        Promise.resolve({
+          text: '   ',
+          confidence: 0,
+          isFinal: true,
+          duration: 1,
+          provider: 'local',
+        })
+      );
+      await tool.execute({ action: 'start' });
+      const result = await tool.execute({ action: 'stop' });
+      expect(result.status).toBe('failure');
+      expect(result.data).toBeNull();
+      expect(result.error).toContain('未识别到语音内容');
+    });
+
     it('stop 时 STT 引擎未就绪 ⇒ FAILURE + remediation，且不调用 recognize', async () => {
       sttProvidersSpy.mockReturnValue([] as never);
       sttRegisterSpy.mockResolvedValue(undefined);

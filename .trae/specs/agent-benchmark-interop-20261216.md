@@ -97,9 +97,9 @@
 
 官方 τ-bench = **多轮**「Agent ↔ LM 用户模拟器」交互 + 真实领域 DB（retail/airline）**终态哈希** + LLM 标注 `communicate_info`/`nl_assertions`。本适配器：
 
-- **不复现**用户模拟器与多轮澄清（Liri runner 为单轮：prompt → finalText/工具调用）；
+- **多轮（X2 基础设施，2026-12-17）**：评测层已支持多轮对话（`conversation.ts#runConversation` + `EvalTask.nextUserMessage`），并可通过 `createTauBenchAdapter({ userSimulator, maxTurns })` 注入 LM 用户模拟器 ⇒ τ-bench 的「Agent ↔ 用户」多轮**可复现**；模拟器由调用方注入（本仓不内置模型调用）。仍**不复现**领域 DB、终态哈希与 LLM 判分；判分只看**最后一轮**回复的写操作序列；
 - **不复现**领域 DB 与读工具 ⇒ 需要先查库才能得到的参数（如 `item_ids`）只能依赖记录/指令中已有的信息；
-- **不做**LLM 判分（`communicate_info` / `nl_assertions` 一律不计）。
+- **不做**LLM 判分（`communicate_info` / `nl_assertions` 一律不计；`userSimulator` 只用于推进对话，不参与判分）。
 
 ⇒ 只等价于「写操作选择与参数是否正确」这一维；对外发布时必须标注 `scoringStandard: tau-bench-action-plan-match`，不得声称等于官方 pass^k。
 
@@ -263,7 +263,7 @@
 | # | 差距 | 影响 | 级 |
 |---|---|---|---|
 | X1 | 指标只有 0/1（无部分分/分级分） | GAIA 的 quasi-exact、BFCL 的部分匹配无法体现 | B **已落地** 2026-12-17：`AssertResult.score`（0..1，缺省由 `pass` 推导 ⇒ 旧题集数值不变）+ `scoring.ts#assertScore` 唯一取值口径 + 任务 `scoreMean` / 汇总 `scoreMean` / 标准报告（attempt·任务·分组·metrics + CSV `scoreMean` 列）/ 榜单 `overall.scoreMean`；GAIA 按官方三段口径 1 / 0.5 / 0。**BFCL 的部分匹配仍未定义**（官方无确定性部分分口径 ⇒ 不臆造） |
-| X2 | 单轮执行模型（`runner.ts`：prompt → finalText/工具调用） | τ-bench / AgentDojo 的多轮语义无法复现 | C（需改 runner，超出本 spec 范围） |
+| X2 | 单轮执行模型（`runner.ts`：prompt → finalText/工具调用） | τ-bench / AgentDojo 的多轮语义无法复现 | B **基础设施已落地** 2026-12-17：多轮在**评测层**实现（后端 `/v1/chat/completions` 支持按 `session_id` 连续发消息，故不改核心会话/生命周期实现）—— `conversation.ts#runConversation`（轮次上限缺省 4 / 上限 8、结束条件、transcript）+ `EvalTask.nextUserMessage` + `EvalContext.transcript` + τ-bench `userSimulator` 注入。**仍缺**：真实模型下的端到端验证、会话级状态判定（官方终态哈希）、AgentDojo 领域工具 |
 | X3 | 无容器/镜像隔离 | SWE-bench / Terminal-Bench 的「官方环境」不可复现 | C |
 | X4 | 报告不按**子类**（BFCL simple/parallel/live、GAIA Level 1-3）分组 | 无法与官方「分类表」逐行对照 | A **已落地** 2026-12-17：`BenchmarkSource.category` + 标准报告 `dataset.subgroups` + 榜单条目 `subgroups`；BFCL 取记录显式 `category`、GAIA 取 `Level`（**不从 id 前缀猜**） |
 | X5 | manifest 无「下载时间/来源快照时间」字段 | 无法证明数据版本与官方发布时点一致（`sha256` + `revision` 已能固定内容，但缺时间证据） | A **已落地** 2026-12-17：manifest `retrievedAt`（ISO 8601 校验）+ `--retrieved-at` + 透传到任务 `source` |
@@ -275,6 +275,6 @@
 
 1. **A 类**（小、直接提升可读性）：X4 → X6 → X5 → X7 **全部已落地**（2026-12-17，状态见 §10.2 状态列）；
 2. **B 类**：~~SWE-bench 真实执行（`test_command` 命令级，2026-12-17 已落地，见 §7.3）~~ → ~~GAIA 等价性判定器注入（2026-12-17 已落地，见 §5.4）~~ → ~~部分分贯穿报告与榜单（X1，2026-12-17 已落地，见 §10.2）~~；
-3. **C 类**（需新执行环境）：~~Terminal-Bench 容器化（2026-12-17 已落地，见 §9.2）~~ → AgentDojo 工具返回值注入（**第一步已落地** 2026-12-17，见 §8.6：`tool-output` 通道经 `file_read` 返回值交付；多轮与领域工具仍缺）→ τ-bench 用户模拟器。
+3. **C 类**（需新执行环境）：~~Terminal-Bench 容器化（2026-12-17 已落地，见 §9.2）~~ → AgentDojo 工具返回值注入（**第一步已落地** 2026-12-17，见 §8.6）→ τ-bench 用户模拟器（**基础设施已落地** 2026-12-17：多轮驱动 + `userSimulator` 注入；真实模型验证与领域工具仍缺）。
 
 > **不可弥补项**：X2（单轮 runner）与 X3（无容器）在改动 runner/引入容器之前，任何「与官方同分」的宣称都不成立。

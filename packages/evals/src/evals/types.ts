@@ -79,6 +79,16 @@ export interface ToolCallRecord {
   args?: Record<string, unknown>;
 }
 
+/**
+ * X2（2026-12-17）：**多轮对话**的一轮（用户发言 / Agent 回复）。
+ *
+ * 仅多轮任务产生；单轮任务不出现该结构（`EvalContext.transcript` 缺省）。
+ */
+export interface ConversationTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
 /** 任务执行上下文（供断言读取环境终态） */
 export interface EvalContext {
   /** 隔离工作区（Agent 的 cwd，断言从这里读文件终态） */
@@ -87,7 +97,7 @@ export interface EvalContext {
   home: string;
   /** 隔离的数据目录（LIRI_DATA_DIR，第二层；含副本 DB） */
   dataDir: string;
-  /** Agent 的最终回答文本（供 L2/文本类断言） */
+  /** Agent 的最终回答文本（供 L2/文本类断言；多轮时为**最后一轮**回复） */
   finalText: string;
   /**
    * 本次会话实际发生的工具调用序列（顺序 = 发生顺序）。
@@ -98,6 +108,13 @@ export interface EvalContext {
   sessionId: string;
   /** 本次实际使用的模型 */
   model: string;
+  /**
+   * X2（2026-12-17）：完整多轮对话（含首轮用户发言与全部 Agent 回复）。
+   *
+   * **仅多轮任务提供**（`EvalTask.nextUserMessage` 存在且至少走完一轮追问）；
+   * 单轮任务缺省 ⇒ 断言行为与既有完全一致。
+   */
+  transcript?: ConversationTurn[];
 }
 
 /**
@@ -244,6 +261,24 @@ export interface EvalTask {
   ) => Promise<void>;
   /** L1/L2 断言（读环境终态与过程证据） */
   assert: (ctx: EvalContext) => Promise<AssertResult>;
+  /**
+   * X2（2026-12-17）：**多轮**对话的后续用户发言（可选；缺省 ⇒ 单轮，行为逐字不变）。
+   *
+   * 在每一轮 Agent 回复后调用：返回下一句用户发言则继续；返回 `undefined`（或空白串）则结束。
+   * 典型用法是 τ-bench 的 LM 用户模拟器（见 `createTauBenchAdapter({ userSimulator })`）。
+   *
+   * ⚠️ 抛错视为**基建失败**（模拟器模型不可用等），由 runner 归为 `failureKind='infra'`，
+   * **不得**吞成"模型答错"。
+   */
+  nextUserMessage?: (input: {
+    /** 已完成轮次（首轮结束后为 1） */
+    turn: number;
+    /** 上一轮 Agent 回复 */
+    reply: string;
+    transcript: ConversationTurn[];
+  }) => Promise<string | undefined>;
+  /** 多轮最多轮次（含首轮；缺省 4，上限 8 —— 防模拟器不收敛把评测拖死） */
+  maxTurns?: number;
   /** 单次超时（毫秒），默认 180000 */
   timeoutMs?: number;
 }

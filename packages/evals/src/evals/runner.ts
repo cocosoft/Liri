@@ -48,6 +48,7 @@ import {
   type SandboxStrategy,
 } from '@modules/evals/sandboxStrategy.js';
 import { isAsExpected, summarizeTask } from '@modules/evals/scoring.js';
+import { runConversation } from '@modules/evals/conversation.js';
 import { withRetry, RetryableError } from '@openliri/infra/utils/withRetry';
 import { evaluateProcessRules } from '@modules/evals/processAssertions';
 
@@ -404,35 +405,55 @@ async function runAttempt(
       `eval:${task.id}#${index}`,
       sandbox.workspace
     );
-    const outcome = await streamChat(
-      sandbox.baseUrl,
-      sessionId,
-      opts.model,
-      task.prompt(sandbox.workspace),
-      timeoutMs,
-      opts.temperature
-    );
-    promptTokens = outcome.promptTokens;
-    completionTokens = outcome.completionTokens;
-    finalText = outcome.text;
-    toolCalls = outcome.toolCalls;
-    // 供应商 / 网络层失败（DNS 解析失败、上游 5xx …）后端会**正常结束流**并在终止帧给
-    // `finish_reason='error'` ⇒ 必须按基建失败处理，否则会被断言记成"模型答错"进基线。
-    if (outcome.finishReason === 'error') {
-      throw new Error(
-        `模型调用失败（finish_reason=error）：${outcome.text.trim().slice(0, 200)}`
-      );
-    }
+    // X2（2026-12-17）：多轮对话 —— 缺省 `nextUserMessage` ⇒ 只发首轮（行为逐字不变）。
+    // 后端按 `session_id` 保持上下文，因此多轮完全在评测层完成，不动核心会话实现。
+    const conversation = await runConversation({
+      firstPrompt: task.prompt(sandbox.workspace),
+      ...(task.nextUserMessage
+        ? { nextUserMessage: task.nextUserMessage }
+        : {}),
+      ...(task.maxTurns === undefined ? {} : { maxTurns: task.maxTurns }),
+      send: async (message) => {
+        const outcome = await streamChat(
+          sandbox.baseUrl,
+          sessionId,
+          opts.model,
+          message,
+          timeoutMs,
+          opts.temperature
+        );
+        if (outcome.promptTokens !== undefined) {
+          promptTokens = (promptTokens ?? 0) + outcome.promptTokens;
+        }
+        if (outcome.completionTokens !== undefined) {
+          completionTokens = (completionTokens ?? 0) + outcome.completionTokens;
+        }
+        toolCalls = [...toolCalls, ...outcome.toolCalls];
+        // 供应商 / 网络层失败（DNS 解析失败、上游 5xx …）后端会**正常结束流**并在终止帧给
+        // `finish_reason='error'` ⇒ 必须按基建失败处理，否则会被断言记成"模型答错"进基线。
+        if (outcome.finishReason === 'error') {
+          throw new Error(
+            `模型调用失败（finish_reason=error）：${outcome.text.trim().slice(0, 200)}`
+          );
+        }
+        return { text: outcome.text };
+      },
+    });
+    finalText = conversation.lastReply;
     assertion = await runAssert(
       task,
       {
         workspace: sandbox.workspace,
         home: sandbox.home,
         dataDir: sandbox.dataDir,
-        finalText: outcome.text,
-        toolCalls: outcome.toolCalls,
+        finalText: conversation.lastReply,
+        toolCalls,
         sessionId,
         model: opts.model,
+        // 多轮任务才带 transcript（单轮任务缺省 ⇒ 断言行为不变）
+        ...(conversation.turns > 1
+          ? { transcript: conversation.transcript }
+          : {}),
       },
       timeoutMs
     );

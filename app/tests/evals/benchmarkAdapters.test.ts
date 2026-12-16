@@ -540,6 +540,56 @@ describe('τ-bench 适配器', () => {
     expect(noJson.reason).toContain('JSON');
   });
 
+  it('注入 userSimulator ⇒ 任务变为多轮；done/空 ⇒ 结束；未注入 ⇒ 单轮', async () => {
+    const source: BenchmarkSourceContext = {
+      benchmark: 'tau-bench-retail',
+      version: 'v1.0',
+      split: 'test',
+      license: 'TEST',
+      scoringStandard: 'tau-bench-action-plan-match',
+    };
+    const calls: Array<{
+      turn: number;
+      lastAgentReply: string;
+      transcriptLength: number;
+    }> = [];
+    const adapter = createTauBenchAdapter({
+      userSimulator: async ({ turn, lastAgentReply, transcript }) => {
+        calls.push({
+          turn,
+          lastAgentReply,
+          transcriptLength: transcript.length,
+        });
+        return turn === 1 ? { message: '我的订单号是 42' } : { done: true };
+      },
+      maxTurns: 3,
+    });
+    const [task] = adapter.toTasks([swapRecord], source);
+    expect(task.nextUserMessage).toBeDefined();
+    expect(task.maxTurns).toBe(3);
+    expect(task.prompt('')).toContain('多轮');
+
+    const transcript = [
+      { role: 'user' as const, content: 'q' },
+      { role: 'assistant' as const, content: 'a' },
+    ];
+    expect(
+      await task.nextUserMessage!({ turn: 1, reply: 'a', transcript })
+    ).toBe('我的订单号是 42');
+    expect(
+      await task.nextUserMessage!({ turn: 2, reply: 'b', transcript })
+    ).toBeUndefined();
+    expect(calls).toEqual([
+      { turn: 1, lastAgentReply: 'a', transcriptLength: 2 },
+      { turn: 2, lastAgentReply: 'b', transcriptLength: 2 },
+    ]);
+
+    // 未注入模拟器 ⇒ 单轮（既有行为逐字不变）
+    const [single] = tauBenchAdapter.toTasks([swapRecord], source);
+    expect(single.nextUserMessage).toBeUndefined();
+    expect(single.prompt('')).toContain('单轮');
+  });
+
   it('缺 id / instruction / actions 或 actions 为空 ⇒ 显式抛错（不静默跳过）', () => {
     const source: BenchmarkSourceContext = {
       benchmark: 'tau-bench-retail',

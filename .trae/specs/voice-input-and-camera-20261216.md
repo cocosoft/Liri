@@ -123,3 +123,6 @@
   local/sensevoice/stream/cloud 且静默吞掉 SenseVoice 探测异常（与 `transcribe` 重复）⇒ 改调
   `registerDefaults({ apiKey, allowCloudSTT })`，与 `/v1/voice/transcribe` / `voice_input` 同源；
   接线测试补 list providers 用例（`voiceHandlerRegistration.test.ts` 4 pass）。
+- 2026-12-16（STT 故障转移链顺序）：`DEFAULT_FAILOVER_CHAIN` 补入 `sensevoice`
+  （`local → sensevoice → cloud → stream`）⇒ 本地已装 SenseVoice 时不会先尝试云端/流式；
+  `sttFailoverOnErrorResult.test.ts` 补断言（local 失败且 cloud 同时注册时，优先降级 SenseVoice，cloud 不被调用）。

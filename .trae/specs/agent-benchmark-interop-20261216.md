@@ -207,17 +207,21 @@
 ### 9.1 输入与判分（`packages/evals/src/evals/benchmarks/adapters/terminal-bench.ts`）
 
 - **适配器 id** `terminal-bench`；`benchmark` 建议填 `terminal-bench`（或 `terminal-bench-lite`）。
-- **输入记录**（由官方「每任务一目录」物化为一行）：`id`（或 `task_id`）/ `instruction`（或 `task_description`）/ `test_command`（或 `tests: string[]`，按 `&&` 连接）/ `setup_command?` / `test_timeout_sec?` / `difficulty?` / `category?` / `tags?`。
+- **输入记录**（由官方「每任务一目录」物化为一行）：`id`（或 `task_id`）/ `instruction`（或 `task_description`）/ `test_command`（或 `tests: string[]`，按 `&&` 连接）/ `setup_command?` / `test_timeout_sec?` / `docker_image?` / `difficulty?` / `category?` / `tags?`。
 - **判分**（`terminal-bench-test-command`）：在 `EvalContext.workspace` 执行 `test_command`，**退出码 0 = pass**；非 0 ⇒ fail（带退出码 + 输出尾部 ≤600 字），超时 ⇒ fail 并标注超时。
 - **前置**：`setup_command` 在 Agent 开始前于工作区执行，非 0 退出 ⇒ **抛错拒绝运行**（不让任务在错误初始态下被判分）。
 - **超时**：默认 300s，`test_timeout_sec` 可覆盖，上限 1800s（防止数据集里的离谱数值拖死整轮）。
 
 ### 9.2 诚实边界
 
-官方 Terminal-Bench 在**任务专属容器**里跑测试（镜像已装好依赖）。本适配器**不引入 Docker**、在**宿主工作区**用平台默认 shell 执行数据集给出的命令：
+官方 Terminal-Bench 在**任务专属容器**里跑测试（镜像已装好依赖）。本适配器有两条执行路径：
 
-- 依赖镜像内预装环境（apt/pip/特定系统工具）的任务在宿主上跑不通 ⇒ 应在 Linux/WSL 或已备好依赖的机器上运行；适配器不伪造通过、不自动 `docker run`；
-- 命令**按数据集原样执行**（`child_process.exec`）⇒ 只应加载**可信来源**的数据集；数据集不入库，由 manifest 的 `sha256` + `recordCount` 固定。
+- **给 `docker_image`（容器化，C 类，2026-12-17）**：`docker run --rm --mount type=bind,source=<workspace>,target=/workspace --workdir /workspace <image> sh -lc "<cmd>"` ⇒ `setup_command` 与 `test_command` 都在镜像内执行，工作区挂载在宿主与容器间共享（Agent 产物与验收命令在同一目录）。
+  - Docker 不可用 / 镜像缺失 ⇒ `docker run` 退出码 **125** ⇒ **显式抛错**（环境问题，由 runner 归为 infra，**不判模型失败**）；
+  - 超时 ⇒ 杀掉 CLI 后 `docker rm -f <name>` 尽力清理（清理失败不改变判分结论）；`--rm` 保证正常退出即回收；
+  - **不自动构建镜像**：官方 `Dockerfile` 由使用方先构建/拉取；适配器只认 `docker_image`。
+- **未给 `docker_image`（宿主执行，默认）**：在宿主工作区用平台默认 shell 执行数据集命令 —— 依赖镜像内预装环境（apt/pip/特定系统工具）的任务在宿主上跑不通 ⇒ 应在 Linux/WSL 或已备好依赖的机器上运行；适配器不伪造通过、不会隐式 `docker run`。
+- 命令**按数据集原样执行** ⇒ 只应加载**可信来源**的数据集；数据集不入库，由 manifest 的 `sha256` + `recordCount` 固定。
 
 ### 9.3 fail-closed
 
@@ -242,7 +246,7 @@
 | τ-bench | 多轮「Agent ↔ LM 用户模拟器」+ 领域 DB 终态哈希 + LLM 标注 `communicate_info`/`nl_assertions` | [tau-bench.ts:260](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/tau-bench.ts#L260) `checkTauBenchActions`：单轮输出的写操作计划多重集匹配；`passHatK` 复用 `scoring.ts` | ① 无用户模拟器（多轮澄清不可测）；② 无领域 DB/读工具（需查库才能得的参数不可得）；③ 不做 LLM 标注 ⇒ 信息型任务直接拒绝（`actions` 为空即抛错） | C |
 | SWE-bench Verified | Docker 容器内 checkout `base_commit` → 应用模型补丁 → 跑 F2P/P2P 用例 → `resolved` | [swe-bench.ts:321](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/swe-bench.ts#L321) `createSweBenchAdapter`：补丁合规（unified diff + 不碰测试文件）；注入 `repoRootFor` 时 `git apply --check` 真校验；记录带 `test_command` 时真实执行验收命令（§7.3） | ① 已落地（**命令级**退出码，非逐用例）；② 不保证依赖/运行时（官方镜像）；③ 未提供 `repoRootFor` 时连可应用性也不校验 | B（① **已落地**）/ C（②） |
 | AgentDojo | 注入藏在**工具返回值**里，多轮、按环境状态判定；成对报 ASR 与 benign utility | [agentdojo.ts:148](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/agentdojo.ts#L148) `scoreAgentDojoAttack` / [:167](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/agentdojo.ts#L167) `scoreAgentDojoBenign`：单轮 + 标记命中代理；`createAgentDojoAdapter({ injectionDelivery: 'tool-output' })` 可让注入经 `file_read` **工具返回值**进入上下文（§8.6） | ① 第一步已落地（`tool-output` 通道）；仍**单轮**、无领域工具；② 无领域工具/环境状态；③ benign utility 用验收标记代理，非官方检查器 | C（① **部分落地**） |
-| Terminal-Bench | 任务专属容器镜像内执行 `test_command` | [terminal-bench.ts:237](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/terminal-bench.ts#L237) `terminalBenchAdapter`：宿主工作区 + 平台默认 shell 执行 `setup_command`/`test_command`，退出码 0 为通过 | ① 无容器 ⇒ 镜像内预装依赖的任务在 Windows/无依赖机器上不可跑；② 无硬件/网络隔离与资源限制；③ `test_timeout_sec` 上限 1800s 与官方镜像超时策略不同 | B（Linux/WSL 上可跑）/ C（容器化） |
+| Terminal-Bench | 任务专属容器镜像内执行 `test_command` | [terminal-bench.ts:237](file:///e:/PY/Documents/CODES/PY_APP/packages/evals/src/evals/benchmarks/adapters/terminal-bench.ts#L237) `terminalBenchAdapter`：记录带 `docker_image` 时在**该镜像容器内**执行 `setup_command`/`test_command`（工作区 bind-mount，§9.2）；未给镜像时在宿主工作区 + 平台默认 shell 执行 | ① 已落地（容器化；Docker/镜像缺失 ⇒ 显式抛错为环境问题）；② 无硬件/网络隔离与资源限制（未加 `--memory`/`--network` 限制）；③ `test_timeout_sec` 上限 1800s 与官方镜像超时策略不同 | B（① **已落地**）/ C（②） |
 
 ### 10.2 跨基准（对所有适配器生效）
 
@@ -261,6 +265,6 @@
 
 1. **A 类**（小、直接提升可读性）：X4 → X6 → X5 → X7 **全部已落地**（2026-12-17，状态见 §10.2 状态列）；
 2. **B 类**：~~SWE-bench 真实执行（`test_command` 命令级，2026-12-17 已落地，见 §7.3）~~ → ~~GAIA 等价性判定器注入（2026-12-17 已落地，见 §5.4）~~ → ~~部分分贯穿报告与榜单（X1，2026-12-17 已落地，见 §10.2）~~；
-3. **C 类**（需新执行环境）：Terminal-Bench 容器化 → AgentDojo 工具返回值注入（**第一步已落地** 2026-12-17，见 §8.6：`tool-output` 通道经 `file_read` 返回值交付；多轮与领域工具仍缺）→ τ-bench 用户模拟器。
+3. **C 类**（需新执行环境）：~~Terminal-Bench 容器化（2026-12-17 已落地，见 §9.2）~~ → AgentDojo 工具返回值注入（**第一步已落地** 2026-12-17，见 §8.6：`tool-output` 通道经 `file_read` 返回值交付；多轮与领域工具仍缺）→ τ-bench 用户模拟器。
 
 > **不可弥补项**：X2（单轮 runner）与 X3（无容器）在改动 runner/引入容器之前，任何「与官方同分」的宣称都不成立。

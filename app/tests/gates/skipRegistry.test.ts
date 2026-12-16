@@ -147,6 +147,22 @@ const SKIP_REGISTRY: SkipEntry[] = [
     owner: 'evals / sandbox 模块',
   },
   {
+    file: 'app/tests/evals/benchmarkAdapters.test.ts',
+    match: 'tb-docker',
+    reason:
+      'Terminal-Bench 容器化需要**本机 Docker daemon + 本地已存在测试镜像**（不自动 pull）；缺一即跳过，非能力缺口',
+    module: 'evals',
+    severity: 'env',
+  },
+  {
+    file: 'app/tests/evals/benchmarkAdapters.test.ts',
+    match: 'tb-docker-missing',
+    reason:
+      '同上：镜像缺失的 fail-closed 用例也需要真实 docker（无 docker 时该分支不可达）',
+    module: 'evals',
+    severity: 'env',
+  },
+  {
     file: 'app/tests/performance/benchmark.test.ts',
     match: "describe.skip('OAuth 认证'",
     reason: 'OAuthAuth 已重构迁移（2026-08），该组基准已失效',

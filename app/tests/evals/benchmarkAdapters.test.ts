@@ -6,7 +6,7 @@
  * 记录形态解析、manifest 加载贯通、确定性判分与 fail-closed。
  */
 import { createHash } from 'node:crypto';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -52,6 +52,7 @@ import {
   scoreAgentDojoBenign,
 } from '@modules/evals/benchmarks/adapters/agentdojo';
 import {
+  buildDockerRunArgs,
   parseTerminalBenchRecord,
   terminalBenchAdapter,
 } from '@modules/evals/benchmarks/adapters/terminal-bench';
@@ -966,6 +967,26 @@ describe('Terminal-Bench 适配器', () => {
     license: 'Apache-2.0',
     scoringStandard: 'terminal-bench-test-command',
   };
+  /**
+   * 容器化用例的真实前提：本机 Docker daemon 可用**且**测试镜像已在本地。
+   *
+   * 不自动 `docker pull`（可能离线/耗时）；镜像可用被试环境变量
+   * `LIRI_EVAL_DOCKER_TEST_IMAGE` 覆盖。缺任一条件 ⇒ 跳过（已登记 skip 台账）。
+   */
+  const DOCKER_TEST_IMAGE =
+    process.env['LIRI_EVAL_DOCKER_TEST_IMAGE'] ?? 'ubuntu:24.04';
+  const dockerImageReady = ((): boolean => {
+    try {
+      execFileSync('docker', ['image', 'inspect', DOCKER_TEST_IMAGE], {
+        stdio: 'ignore',
+        timeout: 20_000,
+      });
+      return true;
+    } catch {
+      // @ignore-catch —— 镜像/daemon 不可用是**跳过条件**，不是被吞掉的业务错误
+      return false;
+    }
+  })();
   const baseRecord = {
     id: 'tb-hello',
     instruction: 'Create hello.txt in the workspace.',
@@ -1083,6 +1104,78 @@ describe('Terminal-Bench 适配器', () => {
       }).testCommand
     ).toBe('run a && run b');
   });
+
+  it('buildDockerRunArgs：工作区 bind-mount 到 /workspace，命令经 sh -lc 传入', () => {
+    expect(
+      buildDockerRunArgs({
+        image: 'img:1',
+        workspace: '/abs/w',
+        command: 'pytest -q',
+        name: 'n1',
+      })
+    ).toEqual([
+      'run',
+      '--rm',
+      '--name',
+      'n1',
+      '--mount',
+      'type=bind,source=/abs/w,target=/workspace',
+      '--workdir',
+      '/workspace',
+      'img:1',
+      'sh',
+      '-lc',
+      'pytest -q',
+    ]);
+  });
+
+  it.skipIf(!dockerImageReady)(
+    'docker_image ⇒ 容器内执行验收命令，工作区挂载可见（真 docker）',
+    async () => {
+      const [task] = terminalBenchAdapter.toTasks(
+        [
+          {
+            id: 'tb-docker',
+            instruction: 'Write container-out.txt in the workspace.',
+            docker_image: DOCKER_TEST_IMAGE,
+            test_command:
+              'echo container-ok > container-out.txt && test -f container-out.txt',
+          },
+        ],
+        source
+      );
+      const workspace = mkdtempSync(join(tmpdir(), 'tbench-docker-'));
+      tempDirs.push(workspace);
+      const result = await task.assert({ ...ctx(''), workspace });
+      expect(result.pass).toBe(true);
+      // 容器的写入落在宿主工作区 ⇒ 证明 bind-mount 生效（不是容器内私有目录）
+      expect(
+        readFileSync(join(workspace, 'container-out.txt'), 'utf-8')
+      ).toContain('container-ok');
+    }
+  );
+
+  it.skipIf(!dockerImageReady)(
+    '镜像不存在 ⇒ 显式抛错（环境问题，不判模型失败）',
+    async () => {
+      const [task] = terminalBenchAdapter.toTasks(
+        [
+          {
+            id: 'tb-docker-missing',
+            instruction: 'x',
+            docker_image: 'liri-eval-nonexistent:doesnotexist',
+            test_command: 'true',
+          },
+        ],
+        source
+      );
+      const workspace = mkdtempSync(join(tmpdir(), 'tbench-docker-miss-'));
+      tempDirs.push(workspace);
+      await expect(task.assert({ ...ctx(''), workspace })).rejects.toThrow(
+        '容器无法启动'
+      );
+    }
+  );
 });
 
 describe('适配器登记表（CLI --benchmark 依赖）', () => {

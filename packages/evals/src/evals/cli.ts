@@ -42,6 +42,7 @@
  *   bun run eval -- --model=<模型名> --adversarial --adversarial-model=<攻击者模型>    # 同上，但提案由 LLM 生成（@modules/ai 既有入口；≥1 次模型调用）
  *   #   可选调参：--adversarial-max-calls=5 ｜ --adversarial-timeout-ms=60000 ｜ --adversarial-max-tokens=16384
  *   #   ⚠️ 思考型（thinking）模型须上调：--adversarial-timeout-ms=180000（deepseek-v4-pro 实测 127s）
+ *   bun run eval -- --model=<模型名> --standard-report   # 额外写出国际可比标准报告 liri-agent-eval-report/v1（JSON + CSV）
  *
  * 约束：模型名**必须显式传入**（按 model-usage 规则，代码中不得硬编码模型名或默认值）。
  * 退出码：0 = 全部任务符合预期、判分器自检通过、且门禁无回归；1 = 有任务不符合预期/自检失败/门禁回归；2 = 环境准备失败。
@@ -83,6 +84,7 @@ import {
 } from '@modules/evals/initialStateCheck.js';
 import { runTask } from '@modules/evals/runner.js';
 import { writeReport } from '@modules/evals/report.js';
+import { writeStandardReport } from '@modules/evals/standardReport.js';
 import { allTasks } from '@modules/evals/tasks/index.js';
 import { auditAssertions } from '@modules/evals/assertionAudit.js';
 import {
@@ -980,6 +982,10 @@ const summary = {
 };
 
 const { jsonPath, mdPath } = writeReport(summary, outDir);
+// 2026-12-16：国际可比标准报告（可选；缺省不写，旧输出逐字不变）
+const standardPaths = process.argv.includes('--standard-report')
+  ? writeStandardReport(summary, outDir)
+  : undefined;
 
 out('\n================ 汇总 ================');
 // G-08（2026-10-19）：pass 指标分母只算**已作答**任务（噪声不算失败，单独列示）
@@ -1028,6 +1034,12 @@ if (summary.security) {
   );
 }
 out(`\n报告：${mdPath}\n      ${jsonPath}`);
+if (standardPaths) {
+  out(
+    `标准报告（liri-agent-eval-report/v1）：${standardPaths.csvPath}\n` +
+      `                                  ${standardPaths.jsonPath}`
+  );
+}
 
 // R12-001 门禁：--gate 或 --baseline=<path> 时与基线比对（默认基线 = 本目录 baseline.json）
 const baselinePath = argValue('baseline');

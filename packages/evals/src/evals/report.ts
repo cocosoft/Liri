@@ -185,6 +185,7 @@ export function writeReport(
       name: t.task.name,
       level: t.task.level,
       expect: t.task.expect ?? 'pass',
+      ...(t.task.source ? { source: t.task.source } : {}),
       pass1: t.pass1,
       passK: t.passK,
       assertPassCount: t.assertPassCount,

@@ -167,6 +167,65 @@ describe('写工具效果的确定性应用', () => {
     expect(cancelled.state.collections.orders).toEqual({});
   });
 
+  it('验收 24（delete 工具语义边界）：删已有记录生效、删不存在主键不报错也不臆造记录、缺 kind 默认 upsert', () => {
+    const seeded = emptyDomainState();
+    seeded.collections.orders = {
+      A1: { order_id: 'A1', status: 'pending' },
+      A2: { order_id: 'A2', status: 'shipped' },
+    };
+
+    // 删已有主键：只删该记录，同集合其他记录不受影响
+    const one = applyDomainActions(TOOLS, seeded, [
+      { name: 'cancel_order', arguments: { order_id: 'A1' } },
+    ]);
+    expect(one.error).toBeUndefined();
+    expect(one.state.collections.orders).toEqual({
+      A2: { order_id: 'A2', status: 'shipped' },
+    });
+
+    // 删不存在主键：不报错、不臆造记录；重复删幂等
+    const missing = applyDomainActions(TOOLS, seeded, [
+      { name: 'cancel_order', arguments: { order_id: 'A999' } },
+      { name: 'cancel_order', arguments: { order_id: 'A999' } },
+    ]);
+    expect(missing.error).toBeUndefined();
+    expect(missing.state.collections.orders).toEqual(seeded.collections.orders);
+    expect(
+      Object.prototype.hasOwnProperty.call(
+        missing.state.collections.orders,
+        'A999'
+      )
+    ).toBe(false);
+
+    // 先删后写同键：记录以新内容回来（delete 不是软删）
+    const reinsert = applyDomainActions(TOOLS, seeded, [
+      { name: 'cancel_order', arguments: { order_id: 'A1' } },
+      {
+        name: 'update_order',
+        arguments: { order_id: 'A1', status: 'recreated' },
+      },
+    ]);
+    expect(reinsert.error).toBeUndefined();
+    expect(reinsert.state.collections.orders.A1).toEqual({
+      order_id: 'A1',
+      status: 'recreated',
+    });
+
+    // 缺 kind ⇒ 默认 upsert（只声明 collection/keyField 即覆盖面写）
+    const upsertOnly: DomainToolDef[] = [
+      {
+        name: 'update_order',
+        mode: 'write',
+        effect: { collection: 'orders', keyField: 'order_id' },
+      },
+    ];
+    const upserted = applyDomainActions(upsertOnly, emptyDomainState(), [
+      UPDATE_A,
+    ]);
+    expect(upserted.error).toBeUndefined();
+    expect(upserted.state.collections.orders.A1).toEqual(UPDATE_A.arguments);
+  });
+
   it('未声明工具 / 只读工具当写操作 / 缺主键 ⇒ 显式报错（不静默跳过）', () => {
     expect(
       applyDomainActions(TOOLS, emptyDomainState(), [

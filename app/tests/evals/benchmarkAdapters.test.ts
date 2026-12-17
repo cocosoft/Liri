@@ -852,6 +852,50 @@ describe('τ-bench 状态口径（X2.1，2026-12-17）', () => {
     // 缺省 stateMode（replayed）仍可不给 domainTools（既有行为不变）
     expect(() => createTauBenchAdapter({})).not.toThrow();
   });
+
+  it('验收 35（replayed 口径模型输出形态边界）：非 JSON/空串/项非对象/缺 name ⇒ pass:false；单条对象按一条动作处理', async () => {
+    const adapter = createTauBenchAdapter({ domainTools });
+    const [task] = adapter.toTasks(
+      [record],
+      source('tau-bench-state-hash-replayed')
+    );
+    const stateCtx = (finalText: string) => ({
+      ...ctx(finalText),
+      workspace: '/tmp/w',
+      stateFile: domainStatePath('/tmp/w'),
+    });
+
+    // 非 JSON / 空串 ⇒ pass:false（不抛错）
+    const notJson = await task.stateCheck!(stateCtx('I cancelled it'));
+    expect(notJson.pass).toBe(false);
+    expect(notJson.reason).toContain('模型输出不是可解析的 JSON');
+
+    const empty = await task.stateCheck!(stateCtx(''));
+    expect(empty.pass).toBe(false);
+    expect(empty.reason).toContain('模型输出不是可解析的 JSON');
+
+    // 操作项非对象 / 缺 name ⇒ pass:false（附各自原因）
+    const nonObjectItem = await task.stateCheck!(stateCtx('[1,2]'));
+    expect(nonObjectItem.pass).toBe(false);
+    expect(nonObjectItem.reason).toContain('模型输出的操作项不是对象');
+
+    const missingName = await task.stateCheck!(
+      stateCtx('[{"arguments":{"order_id":"#W1"}}]')
+    );
+    expect(missingName.pass).toBe(false);
+    expect(missingName.reason).toContain('模型输出的操作项缺少 name');
+
+    // 单个对象（非数组）⇒ 按一条动作处理（与数组包一层等价）
+    const single = await task.stateCheck!(
+      stateCtx(
+        JSON.stringify({
+          name: 'update_order',
+          arguments: { order_id: '#W1', status: 'cancelled' },
+        })
+      )
+    );
+    expect(single.pass).toBe(true);
+  });
 });
 
 describe('SWE-bench Verified 适配器', () => {

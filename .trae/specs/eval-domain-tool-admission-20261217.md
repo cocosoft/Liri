@@ -113,6 +113,7 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
 | 32 | readDomainState 形态校验边界（2026-12-18 增） | 顶层 / `collections` / 集合映射 / 每条记录 四层一律拒绝数组与非对象（`typeof [] === 'object'` 陷阱）⇒ 抛「形态非法」；缺 `version` / `version≠1` 同样抛错；合法空集合与带记录集合读回原样 |
 | 33 | 同名工具等价判定边界（2026-12-18 增） | `collectEvalDomainTools` 等价比较改按规范化 JSON（键序无关）：仅键序不同 ⇒ 去重（此前 `JSON.stringify` 误判冲突）；值/字段不同 ⇒ 仍抛冲突（不静默合并）；数组顺序仍承载语义 |
 | 34 | 判分器 fail-closed 划分（2026-12-18 增） | 参考动作引用未声明工具（题集/工具定义缺陷）⇒ `checkReplayedState` / `checkStateFileHash` **抛错**；模型动作非法 / 空回复 / 状态文件损坏 ⇒ `pass:false`（附原因），不抛错 |
+| 35 | replayed 口径模型输出形态边界（2026-12-18 增） | `stateCheck`（replayed）对非 JSON / 空串 / 操作项非对象 / 缺 `name` ⇒ `pass:false`（附原因、不抛错）；单个对象（非数组）按一条动作处理（与数组包一层等价） |
 
 ## 6. 分期
 
@@ -235,6 +236,9 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
      （题集/工具定义缺陷）⇒ `checkReplayedState` / `checkStateFileHash` 抛错（不混成模型失败）；
      模型动作非法 / 空回复 / 状态文件损坏 ⇒ `pass:false`（附原因），不抛错
      （`domainState.test.ts` 用例锁定）。
+   - **验收 35（replayed 口径模型输出形态边界，2026-12-18 新增并已测）**：replayed 口径的
+     `stateCheck` 对非 JSON / 空串 / 操作项非对象 / 缺 `name` ⇒ `pass:false`（附各自原因、不抛错）；
+     单个对象（非数组）按一条动作处理（与数组包一层等价）（`benchmarkAdapters.test.ts` 锁定）。
 3. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
 4. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
 

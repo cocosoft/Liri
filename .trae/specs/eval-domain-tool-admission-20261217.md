@@ -99,6 +99,7 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
 | 18 | CLI 同名工具冲突 fail-closed（2026-12-17 增） | `collectEvalDomainTools(tasks)`：同名同义去重（保留首次出现顺序）、同名异义抛错（不启动，不静默选一个）、无 `domainTools` 返回空表 |
 | 19 | stateCheck 单一判据点（2026-12-17 增） | 带 `stateCheck` 的任务：`runner.ts#runAssert` 只调 `stateCheck`（传 `stateFile = <workspace>/.eval/domain-state.json`），不调 `assert`、超时不回落；无 `stateCheck` 照旧调 `assert` |
 | 20 | tau-bench state-file 生命周期（2026-12-17 增） | `stateMode: 'state-file'`：`setup` 把（非空）`initialState` 落盘到 `<workspace>/.eval/domain-state.json`（规范化 JSON + LF）；setup 未跑（文件不存在）⇒ 断言失败且判分**只读不建文件**；`replayed` 口径不提供 `setup`（不落盘） |
+| 21 | state-file 缺 domainTools fail-closed（2026-12-17 增） | `createTauBenchAdapter({ stateMode: 'state-file' })` 未给非空 `domainTools`（缺省或 `[]`）⇒ **构造期抛错**（不静默退化为动作匹配）；缺省 `stateMode` 仍可不给 `domainTools`（既有行为不变） |
 
 ## 6. 分期
 
@@ -172,6 +173,10 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
      `setup` 把**非空** `initialState` 落盘到固定状态文件（规范化 JSON + LF）；setup 未跑 ⇒ 断言失败
      且判分只读不建文件；初始态 ≠ 期望终态 ⇒ 失败，改到期望终态 ⇒ 通过；`replayed` 口径
      `task.setup` 为 `undefined`（不落盘）（`benchmarkAdapters.test.ts` 用例锁定）。
+   - **验收 21（state-file 缺 domainTools fail-closed，2026-12-17 新增并已测）**：`stateMode: 'state-file'`
+     但未给非空 `domainTools`（缺省或 `[]`）⇒ `createTauBenchAdapter` **构造期抛错**（此前会静默退化为
+     动作匹配口径）；给了 `domainTools` 照常、缺省 `stateMode` 仍可不给
+     （`benchmarkAdapters.test.ts` 用例锁定）。
 3. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
 4. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
 

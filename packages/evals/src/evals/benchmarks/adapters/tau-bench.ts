@@ -442,6 +442,13 @@ export function createTauBenchAdapter(
       }
     }
   }
+  // 验收 21（2026-12-17）fail-closed：state-file 口径依赖领域工具改状态文件；缺 domainTools
+  // 时既无工具可调用也无状态判据，静默退化回动作匹配是错误口径 ⇒ 构造期直接抛错
+  if (stateMode === 'state-file' && !domainTools) {
+    throw new Error(
+      "[tau-bench] stateMode='state-file' 需要非空 domainTools（状态文件由领域工具写入；缺省会退化为动作匹配口径）"
+    );
+  }
   const requiredStandard =
     stateMode === 'state-file'
       ? TAU_BENCH_STATE_HASH_STANDARD

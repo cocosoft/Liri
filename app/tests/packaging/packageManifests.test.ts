@@ -15,10 +15,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  DEFAULT_REPO_SLUG,
   MANIFEST_PATHS,
   renderHomebrewFormula,
   renderNpmPackageJson,
   renderScoopManifest,
+  repoSlugFromDownloadBase,
   sha256OfFile,
   type ManifestInput,
 } from '../../../scripts/gen-package-manifests';
@@ -87,6 +89,47 @@ describe('gen-package-manifests：渲染', () => {
     expect(renderHomebrewFormula(INPUT)).toBe(renderHomebrewFormula(INPUT));
     expect(renderScoopManifest(INPUT)).toBe(renderScoopManifest(INPUT));
   });
+
+  it('仓库地址单一来源：url / checkver / autoupdate 同一仓库，且无 openliri/Liri 硬编码', () => {
+    expect(DEFAULT_REPO_SLUG).toBe('cocosoft/Liri');
+    // 从 --download-base 推导 owner/name；非 GitHub 形态回退默认
+    expect(
+      repoSlugFromDownloadBase(
+        'https://github.com/cocosoft/Liri/releases/download'
+      )
+    ).toBe('cocosoft/Liri');
+    expect(
+      repoSlugFromDownloadBase('https://mirror.example.com/releases')
+    ).toBe(DEFAULT_REPO_SLUG);
+
+    const downloadBase = 'https://github.com/acme/fork/releases/download';
+    const scoop = renderScoopManifest({ ...INPUT, downloadBase });
+    const parsed = JSON.parse(scoop) as {
+      architecture: Record<string, { url: string }>;
+      checkver: { github: string };
+      autoupdate: { architecture: Record<string, { url: string }> };
+    };
+    const homebrew = renderHomebrewFormula({ ...INPUT, downloadBase });
+    // 三处（url / checkver / autoupdate）都跟随 --download-base 的仓库
+    expect(parsed.architecture['64bit'].url).toContain(
+      'https://github.com/acme/fork/releases/download/v9.9.9/'
+    );
+    expect(parsed.checkver.github).toBe('https://github.com/acme/fork');
+    expect(parsed.autoupdate.architecture['64bit'].url).toBe(
+      'https://github.com/acme/fork/releases/download/v$version/liri-cli-$version.tgz'
+    );
+    expect(homebrew).toContain(
+      'https://github.com/acme/fork/releases/download/v9.9.9/liri-cli-9.9.9.tgz'
+    );
+    expect(scoop).not.toContain('openliri/Liri');
+    expect(homebrew).not.toContain('openliri/Liri');
+
+    // --repo 显式覆盖（优先于 download-base 推导）
+    const explicit = JSON.parse(
+      renderScoopManifest({ ...INPUT, repo: 'other/repo' })
+    ) as { checkver: { github: string } };
+    expect(explicit.checkver.github).toBe('https://github.com/other/repo');
+  });
 });
 
 describe('gen-package-manifests：仓库内清单与脚本一致', () => {
@@ -104,6 +147,14 @@ describe('gen-package-manifests：仓库内清单与脚本一致', () => {
     for (const [rel, content] of Object.entries(expected)) {
       const actual = readFileSync(join(REPO_ROOT, rel), 'utf-8');
       expect(actual).toBe(content);
+    }
+  });
+
+  it('仓内清单不含 openliri/Liri 残留（仓库地址已改单一来源）', () => {
+    for (const rel of [MANIFEST_PATHS.scoop, MANIFEST_PATHS.homebrew]) {
+      const actual = readFileSync(join(REPO_ROOT, rel), 'utf-8');
+      expect(actual).not.toContain('openliri/Liri');
+      expect(actual).toContain('https://github.com/cocosoft/Liri');
     }
   });
 });

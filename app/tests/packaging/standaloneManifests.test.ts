@@ -94,7 +94,7 @@ describe('standalone 清单', () => {
     expect(manifest['depends']).toBeUndefined();
     expect(manifest['architecture']).toEqual({
       '64bit': {
-        url: 'https://github.com/openliri/Liri/releases/download/v0.5.28/liri-win32-x64.exe',
+        url: 'https://github.com/cocosoft/Liri/releases/download/v0.5.28/liri-win32-x64.exe',
         hash: 'a'.repeat(64),
       },
     });

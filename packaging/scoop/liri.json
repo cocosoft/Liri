@@ -9,7 +9,7 @@
   ],
   "architecture": {
     "64bit": {
-      "url": "https://github.com/openliri/Liri/releases/download/v0.3.2/liri-cli-0.3.2.tgz",
+      "url": "https://github.com/cocosoft/Liri/releases/download/v0.3.2/liri-cli-0.3.2.tgz",
       "hash": "0000000000000000000000000000000000000000000000000000000000000000",
       "extract_dir": "liri-cli-0.3.2"
     }
@@ -21,12 +21,12 @@
     ]
   ],
   "checkver": {
-    "github": "https://github.com/openliri/Liri"
+    "github": "https://github.com/cocosoft/Liri"
   },
   "autoupdate": {
     "architecture": {
       "64bit": {
-        "url": "https://github.com/openliri/Liri/releases/download/v$version/liri-cli-$version.tgz"
+        "url": "https://github.com/cocosoft/Liri/releases/download/v$version/liri-cli-$version.tgz"
       }
     }
   },

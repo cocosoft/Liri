@@ -107,6 +107,7 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
 | 26 | 主键类型边界（2026-12-17 增） | `requireKey`：数字主键按字符串规范化（`0` 合法，不被当 falsy；数字写入与字符串删除定位同一记录）；纯空白主键拒绝；`null`/布尔/对象/数组作主键拒绝（不猜、不字符串化） |
 | 27 | 两种状态口径名互不冒充（2026-12-17 增） | `stateMode:'state-file'` 只接受 `tau-bench-state-hash`（拒收 `-replayed` 与旧动作匹配名）；`stateMode:'replayed'` 只接受 `tau-bench-state-hash-replayed`（拒收 `tau-bench-state-hash` 与旧动作匹配名）⇒ manifest 声明不符一律抛错 |
 | 28 | 写工具回执与落盘一致（2026-12-17 增） | `tools/call` 写工具回执 `{ok:true,state}`：回执 `state` 与落盘后读回的状态哈希一致；落盘字节 = 规范化 JSON + LF，且其 sha256 与 `stateHash` 相同（同源） |
+| 29 | stdio 多帧/空行/CRLF 边界（2026-12-17 增） | 单块写入两帧 JSON-RPC（CRLF 行尾 + 中间空行）⇒ 两个请求都得到回复、空行被忽略不产生错误帧、不串帧（stdout 仅两行 JSON-RPC） |
 
 ## 6. 分期
 
@@ -207,6 +208,9 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
    - **验收 28（写工具回执与落盘一致，2026-12-17 新增并已测）**：`tools/call` 写工具回执
      `{ok:true,state}` —— 回执 `state` 与落盘后读回的状态哈希一致；落盘字节 = 规范化 JSON + LF，
      且其 sha256 与 `stateHash` 相同（同源）（`domainToolServer.test.ts` 用例锁定）。
+   - **验收 29（stdio 多帧/空行/CRLF 边界，2026-12-17 新增并已测）**：单块写入两帧 JSON-RPC
+     （CRLF 行尾 + 中间空行）⇒ 两个请求都得到回复、空行被忽略不产生错误帧、不串帧
+     （`domainToolServer.test.ts` 真子进程用例锁定）。
 3. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
 4. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
 

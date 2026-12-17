@@ -143,3 +143,25 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
 - **不**把写工具标成 `annotations.readOnlyHint: true` 来换取放行（放水：豁免并发/审批语义，且与官方工具形态不符）；
 - **不**降低默认风险档、**不**给普通用户会话开这个口；
 - **不**为单个基准写特判（放行口只认工具名白名单，不认 benchmark id）。
+
+## 9. P1 真机端到端验收记录（2026-12-17，合成 1 题 + 真实模型）
+
+**范围声明**：用的是**合成题目**（自造 1 条 τ-bench 形状记录，manifest 标 `license: synthetic-not-official`）；
+按主 spec §11 第 5 条「不下载官方数据」，**未跑官方数据集**，因此不产生、不宣称任何与官方可比的分数。
+
+- **环境**：真实沙箱（`createSandbox({ evalDomainTools })`）+ 真实模型 `deepseek-v4-flash`（本机 DB 配置的 chat 模型）
+  + `createTauBenchAdapter({ domainTools, stateMode: 'state-file', initialState, userSimulator: 脚本化(2 轮) })`
+  + `runTask(..., { k: 1 })`。
+- **题目**：初始状态 `orders['#W1'] = {status:'pending', items:['a']}`；指令「把订单 #W1 的状态改为 cancelled」；
+  参考写操作 `update_order({order_id:'#W1', status:'cancelled'})`。
+- **结果**：**pass1 = 1，断言通过**（`终态哈希一致（493265ad9764…）`）；
+  `toolCalls` 含 `evaldomain__get_order` / `evaldomain__update_order`（真实经 MCP 调用的领域工具）；
+  落盘状态 `{"orders":{"#W1":{"order_id":"#W1","status":"cancelled"}}}` = 期望终态（哈希逐字节一致）。
+- **中途暴露并已修的两个问题（据实记录）**：
+  1. **权限层有两条决策路径**：只改 `PermissionChecker._handleDefaultAsk` 时，真机仍弹审批
+     （daemon 的 `default` 权限档走 `modeHandlers.handleDefault` 的「未自证隔离的高危工具 ⇒ ask」分支）。
+     ⇒ 抽出唯一判定 `verdictForEvalDomainTool`，两处共用；补 `evalDomainGateWiring.test.ts`（走 `PermissionManager`
+     真实链路，见主 spec §11.1）。
+  2. **state-file 模式的提示词仍写"只输出 JSON 文本、不要调用工具"**：模型因此不调工具 ⇒ 必判 0。
+     ⇒ `buildPrompt` 增 `stateFile` 分支：明确要求**调用可用领域工具**（按环境终态判定）。
+- **未做**：官方数据集一组、官方 harness、领域 DB、LLM 标注（`communicate_info` / `nl_assertions`）。

@@ -715,6 +715,17 @@ describe('τ-bench 状态口径（X2.1，2026-12-17）', () => {
     ).toThrow(/未声明 effect/);
   });
 
+  it('stateMode=state-file：提示词要求调用工具（不再是"只输出 JSON 文本、不要调用工具"）', () => {
+    const adapter = createTauBenchAdapter({
+      domainTools,
+      stateMode: 'state-file',
+    });
+    const [task] = adapter.toTasks([record], source('tau-bench-state-hash'));
+    const prompt = task.prompt('/w');
+    expect(prompt).toContain('调用可用的领域工具');
+    expect(prompt).not.toContain('不要调用真实工具');
+  });
+
   it('stateMode=state-file：读工作区状态文件（"说了没做"必失败，真改环境才通过）', async () => {
     const workspace = mkdtempSync(join(tmpdir(), 'liri-tau-state-'));
     tempDirs.push(workspace);

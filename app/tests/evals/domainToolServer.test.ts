@@ -28,6 +28,7 @@ import {
 import type { DomainToolDef } from '@modules/evals/types';
 import {
   emptyDomainState,
+  expectedState,
   readDomainState,
   stateHash,
   writeDomainState,
@@ -473,5 +474,80 @@ describe('stdio MCP server（真子进程，行分隔 JSON-RPC）', () => {
 
     // 只读调用不创建状态文件（零副作用）
     expect(existsSync(stateFile)).toBe(false);
+  }, 20_000);
+
+  it('验收 11（多轮状态累积 + 读回一致）：写 → 读回 → 再写，终态 = 合并重放', async () => {
+    const ws = makeWorkspace();
+    const specFile = join(ws, 'spec.json');
+    const stateFile = join(ws, '.eval', 'domain-state.json');
+    writeFileSync(specFile, JSON.stringify({ tools: TOOLS }), 'utf-8');
+    // 初始状态：一条待处理的订单
+    const seed = emptyDomainState();
+    seed.collections.orders = {
+      '#W1': { order_id: '#W1', status: 'pending' },
+    };
+    writeDomainState(stateFile, seed);
+
+    const { rpc } = startServer(specFile, stateFile);
+    await rpc('initialize', { protocolVersion: '2025-06-18' });
+    /** 取 `tools/call` 响应的文本载荷（JSON 串） */
+    const payloadOf = (msg: Record<string, unknown>): unknown => {
+      const result = msg.result as { content: Array<{ text: string }> };
+      return JSON.parse(result.content[0].text);
+    };
+
+    // 第 1 轮：先查回初始状态
+    const read1 = await rpc('tools/call', {
+      name: 'get_order',
+      arguments: { order_id: '#W1' },
+    });
+    expect(payloadOf(read1)).toMatchObject({
+      record: { order_id: '#W1', status: 'pending' },
+    });
+
+    // 第 2 轮：写一条，再读回应看到最新值
+    const w1 = await rpc('tools/call', {
+      name: 'update_order',
+      arguments: { order_id: '#W1', status: 'cancelled' },
+    });
+    expect((w1.result as { isError?: boolean }).isError).toBeUndefined();
+    const read2 = await rpc('tools/call', {
+      name: 'get_order',
+      arguments: { order_id: '#W1' },
+    });
+    expect(payloadOf(read2)).toMatchObject({
+      record: { order_id: '#W1', status: 'cancelled' },
+    });
+
+    // 第 3 轮：再写另一条，整集合读回应同时含两条（累积，不丢前一轮）
+    const w2 = await rpc('tools/call', {
+      name: 'update_order',
+      arguments: { order_id: '#W2', status: 'shipped' },
+    });
+    expect((w2.result as { isError?: boolean }).isError).toBeUndefined();
+    const readAll = await rpc('tools/call', {
+      name: 'get_order',
+      arguments: {},
+    });
+    expect(payloadOf(readAll)).toMatchObject({
+      collection: 'orders',
+      records: {
+        '#W1': { status: 'cancelled' },
+        '#W2': { status: 'shipped' },
+      },
+    });
+
+    // 终态哈希 = 把两轮写操作合并重放到初始状态的结果
+    const expected = expectedState(TOOLS, seed, [
+      {
+        name: 'update_order',
+        arguments: { order_id: '#W1', status: 'cancelled' },
+      },
+      {
+        name: 'update_order',
+        arguments: { order_id: '#W2', status: 'shipped' },
+      },
+    ]);
+    expect(stateHash(readDomainState(stateFile))).toBe(stateHash(expected));
   }, 20_000);
 });

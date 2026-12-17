@@ -49,6 +49,12 @@ import { buildRedactedInputPreview } from '@openliri/infra/security';
 import { getActiveTaskId } from './activeTaskScope';
 // PR-3b（2026-10-23）：沙箱豁免判定（纯函数，§3.9.4 S1–S4）
 import { resolveSandboxExemption } from './sandboxExemption';
+// X2.1（2026-12-17）：评测领域工具的进程级放行名单（解析在纯函数里，见方案
+// `.trae/specs/eval-domain-tool-admission-20261217.md`）
+import {
+  EVAL_DOMAIN_TOOLS_ENV,
+  parseEvalDomainToolAllowlist,
+} from './evalDomainAllowlist';
 // Q-16（2026-10-23）：命令规则匹配语义（prefix / regex，单点实现，见 utils）
 import { matchesAnyCommandRule } from '@openliri/infra/utils/commandRuleMatch';
 import { feature } from '@openliri/kernel';
@@ -91,7 +97,7 @@ export interface PermissionRuntimeDeps {
    * 未注入 ⇒ 仅保留结构化日志（不阻断，CS03）。
    */
   auditAutoAllow?(event: {
-    rule: 'approval:sandbox' | 'approval:auto';
+    rule: 'approval:sandbox' | 'approval:auto' | 'approval:eval-domain';
     toolName: string;
     risk: string;
     sessionId?: string;
@@ -473,6 +479,10 @@ export class PermissionChecker {
       });
     }
 
+    // X2.1（2026-12-17）：评测领域工具放行口 —— 仅由进程 env 开启，只放名单内非命令类工具
+    const evalDomainAllow = this._resolveEvalDomainAllow(toolName, risk, context);
+    if (evalDomainAllow) return evalDomainAllow;
+
     // 无人值守模式下的降级策略（运行时依赖由入口注入；未注入 ⇒ 跳过本分支）
     const unattendedMode = _runtimeDeps?.unattendedMode;
     if (unattendedMode?.isUnattended()) {
@@ -639,7 +649,7 @@ export class PermissionChecker {
    * 未注入或写入失败 ⇒ 只丢审计、**不影响**放行决策本身（CS03）。
    */
   private _auditAutoAllow(
-    rule: 'approval:sandbox' | 'approval:auto',
+    rule: 'approval:sandbox' | 'approval:auto' | 'approval:eval-domain',
     toolName: string,
     risk: RiskClass,
     context: PermissionContext,
@@ -661,6 +671,61 @@ export class PermissionChecker {
         error: err instanceof Error ? err.message : String(err),
       });
     }
+  }
+
+  /**
+   * X2.1（2026-12-17）：**评测领域工具放行口**的唯一实现。
+   *
+   * 位置语义：位于「deny / 显式 ask / 用户 allow 规则」之后、「风险默认档 / 无人值守分支」之前 ——
+   * 与 `_resolveSessionAutoLocal` / `_resolveSandboxExemption` 同一层：**只能把"本来要问"变成"不问"**，
+   * 永不越过人工拦截（deny 与显式 ask 已在调用链上游返回）。
+   *
+   * 为什么对无人值守分支也生效：评测沙箱本身可能被判为无人值守，而领域工具是否可用
+   * **不应取决于与评测无关的运行模式开关**（否则同一份题集会因部署形态得出不同分数）。
+   *
+   * 放行条件（全部满足）：
+   * 1. 进程 env `LIRI_EVAL_DOMAIN_TOOLS` 是**合法**名单（缺省 / 非法 ⇒ 不放行，fail-closed）；
+   * 2. 工具名在名单内；
+   * 3. 不是 shell / 命令类工具（命令有独立安全闸，名单不得成为绕过口）。
+   *
+   * 审计：`approval:eval-domain`（不可关闭；detail 写明名单来源）。
+   */
+  private _resolveEvalDomainAllow(
+    toolName: string,
+    risk: RiskClass,
+    context: PermissionContext
+  ): PermissionDecision | null {
+    const result = parseEvalDomainToolAllowlist(
+      configManager.env(EVAL_DOMAIN_TOOLS_ENV)
+    );
+    if (result.kind === 'unset') return null;
+    if (result.kind === 'invalid') {
+      logger.error('评测领域工具放行名单非法，按不放行处理（fail-closed）', {
+        env: EVAL_DOMAIN_TOOLS_ENV,
+        reason: result.reason,
+        toolName,
+      });
+      return null;
+    }
+    if (!result.names.has(toolName)) return null;
+    if (isCommandToolName(toolName) || isShellToolName(toolName)) {
+      logger.warn('评测放行名单命中 shell/命令类工具，拒绝放行', { toolName });
+      return null;
+    }
+    logger.info('approval:eval-domain', {
+      sessionId: context.sessionId,
+      toolName,
+      risk,
+      basis: `${EVAL_DOMAIN_TOOLS_ENV} allowlist (eval sandbox only)`,
+    });
+    this._auditAutoAllow(
+      'approval:eval-domain',
+      toolName,
+      risk,
+      context,
+      `eval domain tool allowlist: ${EVAL_DOMAIN_TOOLS_ENV}`
+    );
+    return createAllowDecision('Eval sandbox: domain tool allowlisted');
   }
 
   /**

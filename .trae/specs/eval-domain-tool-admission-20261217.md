@@ -1,6 +1,6 @@
 # 评测领域工具「放行口」设计方案（X2.1 阻塞项，待评审）
 
-> 状态：🟡 方案（**未实现**，不改产品代码）
+> 状态：🟢 **已落地**（2026-12-18 更新：验收 1–35 已实施并推送，提交至 `fa9e0f129`；实现见 `evalDomainAllowlist.ts` / `domainToolServer.ts` / `domainState.ts` / `tau-bench.ts` / `runner.ts` / `cli.ts`）
 > 上游：[`agent-benchmark-interop-20261216.md`](./agent-benchmark-interop-20261216.md) §11.2 第 1 条
 > 目标：让 `EvalTask.domainTools` 真正进入沙箱 daemon 的**模型可见工具表**，从而让 `tau-bench-state-hash`（官方语义：看环境终态）可用，而不是只能退到 `…-replayed`。
 > 前提：本方案只解决「工具**可被 Agent 调用**」；官方数据与真实模型验收仍是独立事项。

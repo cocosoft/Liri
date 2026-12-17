@@ -78,6 +78,32 @@ export function loadDomainToolSpec(
   return { tools, stateFile };
 }
 
+/**
+ * X2.1（2026-12-17）：本次运行的**领域工具并集**（来自各任务的 `domainTools`）。
+ *
+ * 口径声明（如实）：daemon 的工具表在**启动时固定** ⇒ 只能给并集。同一 benchmark suite 的
+ * 任务本来就共用一套领域工具（官方 tools.py 即如此），所以并集与官方一致；但**混跑多个
+ * benchmark** 时各自的领域工具会互相可见（想按 task 隔离请用 `--fresh-per-task` 分次跑）。
+ * 同名工具而定义不一致 ⇒ 抛错（fail-closed：不定哪个才是对的，就不启动）。
+ */
+export function collectEvalDomainTools(
+  tasks: readonly { domainTools?: readonly DomainToolDef[] }[]
+): readonly DomainToolDef[] {
+  const byName = new Map<string, DomainToolDef>();
+  for (const task of tasks) {
+    for (const tool of task.domainTools ?? []) {
+      const existing = byName.get(tool.name);
+      if (existing && JSON.stringify(existing) !== JSON.stringify(tool)) {
+        throw new Error(
+          `领域工具 ${tool.name} 在不同任务里定义不一致（无法合并为一张工具表）`
+        );
+      }
+      if (!existing) byName.set(tool.name, tool);
+    }
+  }
+  return [...byName.values()];
+}
+
 /** 读工具的返回视图：按 `effect.collection` 收窄（带主键 ⇒ 单条记录） */
 function readToolView(
   def: DomainToolDef,

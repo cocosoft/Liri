@@ -541,4 +541,56 @@ describe('口径 B：读状态文件比终态哈希（官方语义）', () => {
     expect(withInitial.reason).toMatch(/终态哈希不一致/);
     expect(existsSync(file)).toBe(false);
   });
+
+  it('验收 34（判分器把题集缺陷与模型失败分开）：参考动作非法 ⇒ 抛错；模型动作非法/空回复/状态文件坏 ⇒ pass:false', () => {
+    const workspace = makeWorkspace();
+    const file = domainStatePath(workspace);
+    const illegalReference: DomainAction[] = [
+      { name: 'no_such_tool', arguments: {} },
+    ];
+
+    // 参考动作引用未声明工具 = 题集/工具定义缺陷 ⇒ 抛错（不判成模型失败）
+    expect(() =>
+      checkReplayedState({
+        defs: TOOLS,
+        expectedActions: illegalReference,
+        actualActions: [UPDATE_A],
+      })
+    ).toThrow(/未声明的领域工具/);
+    expect(() =>
+      checkStateFileHash({
+        defs: TOOLS,
+        expectedActions: illegalReference,
+        stateFile: file,
+      })
+    ).toThrow(/未声明的领域工具/);
+
+    // 模型动作非法 ⇒ 判失败（pass:false + 原因），不抛错
+    const badActual = checkReplayedState({
+      defs: TOOLS,
+      expectedActions: [UPDATE_A],
+      actualActions: [{ name: 'delete_everything', arguments: {} }],
+    });
+    expect(badActual.pass).toBe(false);
+    expect(badActual.reason).toMatch(/未声明的领域工具/);
+
+    // 模型空回复（没声明任何写操作）⇒ pass:false（模型侧失败，不是题集缺陷）
+    const emptyReply = checkReplayedState({
+      defs: TOOLS,
+      expectedActions: [UPDATE_A],
+      actualActions: [],
+    });
+    expect(emptyReply.pass).toBe(false);
+
+    // 状态文件损坏 ⇒ pass:false（不抛错、不混成题集缺陷）
+    writeDomainState(file, emptyDomainState());
+    writeFileSync(file, 'not json', 'utf-8');
+    const corrupt = checkStateFileHash({
+      defs: TOOLS,
+      expectedActions: [UPDATE_A],
+      stateFile: file,
+    });
+    expect(corrupt.pass).toBe(false);
+    expect(corrupt.reason).toMatch(/状态文件不可读/);
+  });
 });

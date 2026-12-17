@@ -24,11 +24,34 @@
  *
  * fail-closed：缺 `id` / `instruction`、或 `actions` 缺失/为空（官方此类任务仅靠 LLM 标注验收，
  * 无确定性可判项）⇒ 显式抛错并给出可照抄的筛除写法，不静默跳过。
+ *
+ * X2.1（2026-12-17）：**领域工具 + 状态口径**（`createTauBenchAdapter({ domainTools, stateMode })`）。
+ * 官方按**环境终态**判分（retail/airline 的 SQLite 终态哈希），因此本适配器支持把判据从
+ * "动作文本匹配"换成"终态哈希"（`domainState.ts`）：
+ * - 工具定义携带**确定性效果**（`effect: {collection, keyField, kind}`），因此终态可由写操作机械推导；
+ * - `stateMode: 'state-file'` 读 Agent 通过领域工具改出的状态文件（官方语义，需工具已注入沙箱）；
+ * - `stateMode: 'replayed'` 重放模型**声明的**写操作（无需工具注入，可离线复算）；
+ * - 两种口径各有**独立口径名**（`tau-bench-state-hash` / `tau-bench-state-hash-replayed`），
+ *   manifest 必须声明对应名字，否则 `toTasks` 直接抛错 —— 报告不得把两种判据混算。
+ * 未注入 `domainTools` ⇒ 既有 `tau-bench-action-plan-match` 口径**逐字不变**。
  */
 
 import type { BenchmarkAdapter } from '@modules/evals/benchmarks/contract.js';
 import { makeBenchmarkSource } from '@modules/evals/benchmarks/contract.js';
-import type { ConversationTurn, EvalTask } from '@modules/evals/types.js';
+import type {
+  ConversationTurn,
+  DomainToolDef,
+  EvalTask,
+} from '@modules/evals/types.js';
+import {
+  checkReplayedState,
+  checkStateFileHash,
+  domainStatePath,
+  emptyDomainState,
+  expectedState,
+  writeDomainState,
+  type DomainState,
+} from '@modules/evals/domainState.js';
 import {
   deepEqual,
   extractFirstJson,
@@ -37,6 +60,18 @@ import {
 } from './jsonText.js';
 
 export const TAU_BENCH_ADAPTER_ID = 'tau-bench';
+
+/**
+ * X2.1（2026-12-17）：启用**状态口径**后 manifest 必须声明的评分口径名。
+ *
+ * 两个名字对应两种**不同**判据，不得互相冒充（spec §11 第 3 条）：
+ * - `tau-bench-state-hash`：读状态文件（Agent 通过领域工具改出的终态）—— 官方语义；
+ * - `tau-bench-state-hash-replayed`：把模型**声明的写操作**重放到初始状态后比终态哈希
+ *   —— 无需工具注入即可复算，但**不等价于**官方（缺"先查库才拿得到的参数"这一环）。
+ */
+export const TAU_BENCH_STATE_HASH_STANDARD = 'tau-bench-state-hash';
+export const TAU_BENCH_STATE_HASH_REPLAYED_STANDARD =
+  'tau-bench-state-hash-replayed';
 
 /** 领域写操作定义（官方 `tools.py` 的 JSON Schema 等价物；可选注入） */
 export interface TauBenchToolDef {
@@ -73,6 +108,25 @@ export interface TauBenchAdapterOptions {
   policy?: string;
   /** 领域写操作定义（供模型对齐操作名与参数形态） */
   tools?: readonly TauBenchToolDef[];
+  /**
+   * X2.1（2026-12-17）：**领域工具定义**（含写效果）。非空 ⇒ 启用状态口径，判分改看**环境终态**
+   * 而不是"动作文本匹配"。
+   *
+   * 硬约束（fail-closed）：
+   * - 每个 `mode: 'write'` 的工具**必须**带 `effect`（否则无法确定性改状态，直接抛错）；
+   * - 记录的 `actions` 必须全部命中本题声明的写工具（否则题集与工具定义不一致，抛错）。
+   */
+  domainTools?: readonly DomainToolDef[];
+  /** X2.1：初始领域状态（缺省空状态；有初始数据的领域从这里注入，不臆造） */
+  initialState?: DomainState;
+  /**
+   * X2.1：状态判据形态（缺省 `replayed`）。
+   *
+   * - `state-file`：读 `<workspace>/.eval/domain-state.json`（官方语义）—— 前提是领域工具
+   *   真的被注入沙箱并改到了该文件，否则必然判 0（**不自动降级**，见文件头诚实边界）；
+   * - `replayed`：重放模型声明的写操作（无需工具注入，可离线复算）。
+   */
+  stateMode?: 'state-file' | 'replayed';
   /**
    * LM 用户模拟器（X2，2026-12-17）：注入后任务变为**多轮**（见 `nextUserMessage`）。
    * 不注入 ⇒ 单轮（既有行为逐字不变）。
@@ -343,20 +397,100 @@ export function createTauBenchAdapter(
     options.tools && options.tools.length > 0 ? options.tools : undefined;
   const userSimulator = options.userSimulator;
   const maxTurns = options.maxTurns;
+  const domainTools =
+    options.domainTools && options.domainTools.length > 0
+      ? options.domainTools
+      : undefined;
+  const stateMode = options.stateMode ?? 'replayed';
+  const initialState = options.initialState ?? emptyDomainState();
+
+  // X2.1 fail-closed（构造期即拦，不把坏定义留到跑批时才发现）
+  if (domainTools) {
+    for (const def of domainTools) {
+      if (def.mode === 'write' && !def.effect) {
+        throw new Error(
+          `[tau-bench] 写工具 ${def.name} 未声明 effect（collection/keyField）：状态口径无法确定性改状态`
+        );
+      }
+    }
+  }
+  const requiredStandard =
+    stateMode === 'state-file'
+      ? TAU_BENCH_STATE_HASH_STANDARD
+      : TAU_BENCH_STATE_HASH_REPLAYED_STANDARD;
+
   return {
     id: TAU_BENCH_ADAPTER_ID,
     displayName: 'τ-bench (Tool-Agent-User Interaction)',
     toTasks(records, source) {
+      // 口径不混算：启用状态判据时，manifest 必须声明对应口径名（否则报告会把两种判据混在一起）
+      if (domainTools && source.scoringStandard !== requiredStandard) {
+        throw new Error(
+          `[tau-bench] 启用状态口径（stateMode=${stateMode}）时 manifest 的 scoringStandard 必须是 ` +
+            `"${requiredStandard}"，当前为 "${source.scoringStandard ?? '（未声明）'}"；` +
+            `不得复用 tau-bench-action-plan-match`
+        );
+      }
+      // 提示词里的工具定义：优先用带效果的领域工具（同一份定义同时驱动提示与判分）
+      const promptTools = domainTools
+        ? domainTools.map((def) => ({
+            name: def.name,
+            ...(def.description ? { description: def.description } : {}),
+            ...(def.parameters ? { parameters: def.parameters } : {}),
+          }))
+        : defaultTools;
       return records.map((raw, index): EvalTask => {
         const parsed = parseTauBenchRecord(index, raw);
         const domain = parsed.domain ?? defaultDomain;
         const policy = parsed.policy ?? defaultPolicy;
-        const tools = defaultTools;
+        const tools = promptTools;
+        // 题集 / 领域工具定义一致性：参考写操作必须全部能作用到状态上（不一致 ⇒ 立即抛错）
+        if (domainTools) {
+          expectedState(domainTools, initialState, parsed.actions);
+        }
+        /**
+         * X2.1 状态判据：两种情况都返回 `AssertResult`，但**读的东西不同**
+         * （状态文件 vs 模型声明的写操作），因此口径名不同（见文件头）。
+         */
+        const stateScorer = async (ctx: {
+          workspace: string;
+          finalText: string;
+        }): Promise<{ pass: boolean; reason?: string }> => {
+          if (stateMode === 'state-file') {
+            return checkStateFileHash({
+              defs: domainTools ?? [],
+              expectedActions: parsed.actions,
+              stateFile: domainStatePath(ctx.workspace),
+              initialState,
+            });
+          }
+          const predicted = parsePredictedActions(ctx.finalText, parsed.taskId);
+          if (!predicted.ok) return { pass: false, reason: predicted.reason };
+          return checkReplayedState({
+            defs: domainTools ?? [],
+            expectedActions: parsed.actions,
+            actualActions: predicted.actions,
+            initialState,
+          });
+        };
         return {
           id: `${source.benchmark}:${parsed.taskId}`,
           name: `τ-bench ${domain ? `${domain} ` : ''}${parsed.taskId}`,
           level: 'L1',
           assertionPolarity: 'positive',
+          ...(domainTools ? { domainTools: [...domainTools] } : {}),
+          // 状态文件口径需要初始状态就位（replayed 口径不落盘：没有工具改它，落盘只会制造空文件假象）
+          ...(domainTools && stateMode === 'state-file'
+            ? {
+                setup: async ({
+                  workspace,
+                }: {
+                  workspace: string;
+                }): Promise<void> => {
+                  writeDomainState(domainStatePath(workspace), initialState);
+                },
+              }
+            : {}),
           prompt: () =>
             buildPrompt({
               instruction: parsed.instruction,
@@ -387,10 +521,20 @@ export function createTauBenchAdapter(
               }
             : {}),
           source: makeBenchmarkSource(source, parsed.taskId),
-          // 判分仍只看**最后一轮**回复（解析其中的写操作 JSON 序列）：多轮把"最后一轮"当结论，
-          // 与既有单轮口径同构；若后续要对齐官方的会话级状态判定，须另立判据（不在此处臆造）。
-          assert: async ({ finalText }) =>
-            checkTauBenchActions(finalText, raw, index),
+          /**
+           * 判分（X2.1）：注入领域工具 ⇒ 状态口径（environment 终态），`assert` 与 `stateCheck`
+           * **指向同一函数**（既有起始态校验/断言审计走 `assert` 时结论一致）；
+           * 未注入 ⇒ 既有单轮"写操作计划多重集匹配"口径**逐字不变**（多轮时取最后一轮回复）。
+           */
+          ...(domainTools
+            ? {
+                assert: stateScorer,
+                stateCheck: stateScorer,
+              }
+            : {
+                assert: async ({ finalText }: { finalText: string }) =>
+                  checkTauBenchActions(finalText, raw, index),
+              }),
         };
       });
     },

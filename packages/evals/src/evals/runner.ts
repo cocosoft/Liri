@@ -53,6 +53,7 @@ import {
   runConversation,
   truncateTranscript,
 } from '@modules/evals/conversation.js';
+import { domainStatePath } from '@modules/evals/domainState.js';
 import { withRetry, RetryableError } from '@openliri/infra/utils/withRetry';
 import { evaluateProcessRules } from '@modules/evals/processAssertions';
 
@@ -237,10 +238,23 @@ async function runAssert(
   ctx: EvalContext,
   timeoutMs: number
 ): Promise<AssertResult> {
+  /**
+   * X2.1（2026-12-17）：声明了 `stateCheck` ⇒ 它就是本题**唯一**判据
+   * （取 `stateCheck ?? assert`，不做"两套判据各判一半"）。
+   *
+   * 适配器按契约把 `assert` 指向同一函数 ⇒ 起始态校验 / 断言审计走 `assert` 时结论一致。
+   */
+  const scorer = task.stateCheck
+    ? (input: EvalContext) =>
+        task.stateCheck!({
+          ...input,
+          stateFile: domainStatePath(input.workspace),
+        })
+    : task.assert;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      task.assert(ctx),
+      scorer(ctx),
       new Promise<AssertResult>((_, reject) => {
         timer = setTimeout(
           () => reject(new Error(`断言超时（${timeoutMs}ms）`)),

@@ -179,6 +179,55 @@ export interface BenchmarkSource {
   scoringStandard?: string;
 }
 
+/**
+ * X2.1（2026-12-17，spec §11）：领域写工具的**确定性效果**。
+ *
+ * 评测侧不执行真实的领域后端（官方是 retail/airline 的 SQLite DB）：状态就是
+ * **隔离工作区**里的一个 JSON 文档（`domainState.ts`），写工具按本字段确定性地改它。
+ * 因此「同一组写操作」必然得到同一份终态 ⇒ 可哈希、可比对、可离线复算。
+ */
+export interface DomainToolEffect {
+  /** 作用的集合名（如 `orders` / `reservations`） */
+  collection: string;
+  /** 记录主键字段（缺省 `id`） */
+  keyField?: string;
+  /**
+   * 写语义：
+   * - `upsert`（缺省）：把 `arguments` 作为**整条记录**写入（同键覆盖，官方 DB 的 UPDATE 语义）
+   * - `delete`：按键删除
+   */
+  kind?: 'upsert' | 'delete';
+}
+
+/**
+ * X2.1（2026-12-17）：**任务级领域工具**定义（评测侧对 Agent 声明的工具面）。
+ *
+ * ⚠️ 诚实边界（当前实现，见 spec §11「已落地/未落地」）：
+ * - 工具**定义**（名称 / JSON Schema / 读写 / 效果）已进任务契约，并驱动判分（写操作必须命中本题声明的写工具）；
+ * - 把工具**注入沙箱 daemon 的工具表**仍受权限层阻断（MCP 包装器风险级为 `undeclared` ⇒ 每次调用需
+ *   人工审批，而评测会话没有审批人，见 `PermissionChecker` 的 ask 分支）⇒ 本轮**未接线**，不假装可用。
+ */
+export interface DomainToolDef {
+  /** 工具名（与记录 `actions[].name` 一致） */
+  name: string;
+  /** 人读说明（进提示词） */
+  description?: string;
+  /** 入参 JSON Schema（object；进提示词，供模型对齐参数形态） */
+  parameters?: Record<string, unknown>;
+  /** 只读工具不改状态；写工具必须声明 `effect` */
+  mode: 'read' | 'write';
+  /** 写工具的确定性效果（`mode: 'write'` 时必填） */
+  effect?: DomainToolEffect;
+}
+
+/**
+ * X2.1（2026-12-17）：状态检查上下文 —— 在既有 `EvalContext` 上补出**本题状态文件**绝对路径。
+ */
+export type DomainStateCheckContext = EvalContext & {
+  /** 状态文件绝对路径（`<workspace>/.eval/domain-state.json`） */
+  stateFile: string;
+};
+
 /** 一条评测任务 */
 export interface EvalTask {
   /** 稳定 ID（报告与回归对照的键） */
@@ -261,6 +310,22 @@ export interface EvalTask {
   ) => Promise<void>;
   /** L1/L2 断言（读环境终态与过程证据） */
   assert: (ctx: EvalContext) => Promise<AssertResult>;
+  /**
+   * X2.1（2026-12-17，spec §11）：本题的**领域工具**定义（只读/写 + 写效果）。
+   *
+   * 作用（当前实现）：① 进提示词，供模型对齐工具名与参数形态；② 进判分 —— 状态检查只接受
+   * 本题声明的**写工具**，未声明的工具名一律判失败（防"编一个实现了的操作"）。
+   */
+  domainTools?: DomainToolDef[];
+  /**
+   * X2.1（2026-12-17）：**会话状态检查**（官方 τ-bench / AgentDojo 的判分语义：看环境终态，
+   * 不看动作文本）。
+   *
+   * 契约（单一判据点）：声明后它就是本题**唯一**判据（`runner.ts` 取 `stateCheck ?? assert`）；
+   * 适配器应把 `assert` 与它指向**同一函数**（既有审计/起始态校验仍走 `assert`），
+   * 从而不存在"两套判据各判一半"。
+   */
+  stateCheck?: (ctx: DomainStateCheckContext) => Promise<AssertResult>;
   /**
    * X2（2026-12-17）：**多轮**对话的后续用户发言（可选；缺省 ⇒ 单轮，行为逐字不变）。
    *

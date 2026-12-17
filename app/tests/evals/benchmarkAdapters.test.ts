@@ -61,6 +61,12 @@ import {
   findBenchmarkAdapter,
 } from '@modules/evals/benchmarks/adapters/index';
 import type { EvalContext } from '@modules/evals/types';
+import {
+  domainStatePath,
+  emptyDomainState,
+  expectedState,
+  writeDomainState,
+} from '@modules/evals/domainState';
 
 const execFileAsync = promisify(execFile);
 
@@ -613,6 +619,128 @@ describe('τ-bench 适配器', () => {
         source
       )
     ).toThrow('actions 为空');
+  });
+});
+
+describe('τ-bench 状态口径（X2.1，2026-12-17）', () => {
+  const source = (scoringStandard: string): BenchmarkSourceContext => ({
+    benchmark: 'tau-bench-retail',
+    version: 'v1.0',
+    split: 'test',
+    license: 'TEST',
+    scoringStandard,
+  });
+  /** 记录里只有一条写操作（读工具不进 `actions`：官方 actions 只列期望写操作） */
+  const record = {
+    id: '9',
+    instruction: 'Cancel order #W1.',
+    actions: [
+      {
+        name: 'update_order',
+        arguments: { order_id: '#W1', status: 'cancelled' },
+      },
+    ],
+  };
+  const domainTools = [
+    {
+      name: 'update_order',
+      mode: 'write' as const,
+      effect: { collection: 'orders', keyField: 'order_id' },
+      parameters: { type: 'object' },
+    },
+    { name: 'get_order', mode: 'read' as const },
+  ];
+
+  it('启用状态口径 ⇒ manifest 必须声明 tau-bench-state-hash-replayed（不得复用动作匹配口径）', () => {
+    const adapter = createTauBenchAdapter({ domainTools });
+    // 沿用旧口径名 ⇒ 直接拒绝（报告不得混算两种判据）
+    expect(() =>
+      adapter.toTasks([record], source('tau-bench-action-plan-match'))
+    ).toThrow(/scoringStandard 必须是/);
+    expect(() =>
+      adapter.toTasks([record], source('tau-bench-state-hash-replayed'))
+    ).not.toThrow();
+  });
+
+  it('判分改为终态哈希：动作顺序无关、字段不一致必失败', async () => {
+    const adapter = createTauBenchAdapter({ domainTools });
+    const [task] = adapter.toTasks(
+      [record],
+      source('tau-bench-state-hash-replayed')
+    );
+    expect(task.stateCheck).toBeDefined();
+    // 契约：assert 与 stateCheck 指向同一判据（避免两套判据各判一半）
+    expect(task.assert).toBe(task.stateCheck);
+
+    /** replayed 口径不读状态文件，但契约要求上下文带 `stateFile`（显式给出，不省略字段） */
+    const stateCtx = (finalText: string) => {
+      const workspace = '/tmp/w';
+      return {
+        ...ctx(finalText),
+        workspace,
+        stateFile: domainStatePath(workspace),
+      };
+    };
+
+    const plan = {
+      name: 'update_order',
+      arguments: { order_id: '#W1', status: 'cancelled' },
+    };
+    expect(
+      (await task.stateCheck!(stateCtx(JSON.stringify([plan])))).pass
+    ).toBe(true);
+
+    // 只声明、参数不同 ⇒ 终态不同 ⇒ 失败
+    const wrong = {
+      name: 'update_order',
+      arguments: { order_id: '#W1', status: 'pending' },
+    };
+    const failed = await task.stateCheck!(stateCtx(JSON.stringify([wrong])));
+    expect(failed.pass).toBe(false);
+    expect(failed.reason).toContain('终态哈希不一致');
+
+    // 未声明工具（如自造一个"实现"）⇒ 显式失败，不静默通过
+    const madeUp = await task.stateCheck!(
+      stateCtx('[{"name":"delete_everything","arguments":{}}]')
+    );
+    expect(madeUp.pass).toBe(false);
+    expect(madeUp.reason).toContain('未声明的领域工具');
+  });
+
+  it('写工具缺 effect ⇒ 构造期抛错（fail-closed，不留到跑批）', () => {
+    expect(() =>
+      createTauBenchAdapter({
+        domainTools: [{ name: 'update_order', mode: 'write' }],
+      })
+    ).toThrow(/未声明 effect/);
+  });
+
+  it('stateMode=state-file：读工作区状态文件（"说了没做"必失败，真改环境才通过）', async () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'liri-tau-state-'));
+    tempDirs.push(workspace);
+    const adapter = createTauBenchAdapter({
+      domainTools,
+      stateMode: 'state-file',
+    });
+    const [task] = adapter.toTasks([record], source('tau-bench-state-hash'));
+    // setup 预置初始状态（空）
+    await task.setup!({ workspace, home: '', dataDir: '' });
+
+    const stateCtx = {
+      ...ctx(''),
+      workspace,
+      stateFile: domainStatePath(workspace),
+    };
+    const before = await task.stateCheck!(stateCtx);
+    expect(before.pass).toBe(false);
+
+    // 模拟"领域工具真的改了环境"：把期望终态写进状态文件
+    writeDomainState(
+      domainStatePath(workspace),
+      expectedState(domainTools, emptyDomainState(), record.actions)
+    );
+    const after = await task.stateCheck!(stateCtx);
+    expect(after.pass).toBe(true);
   });
 });
 

@@ -801,10 +801,29 @@ jobs:
       - name: Checkout preview warning template
         uses: actions/checkout@v4
 
+      # 2026-12-18（P0-2）：是否已签名作为 step output（signing=on|off）。
+      # on 的条件 = Windows 与 macOS 两平台签名凭据**都**已配置；缺任一 ⇒ off（如实按未签名处理）。
+      - name: Determine signing status
+        id: signing
+        shell: bash
+        env:
+          WIN_CERT: ${{ secrets.LIRI_SIGN_WIN_CERT_PFX_BASE64 }}
+          MAC_CERT: ${{ secrets.LIRI_SIGN_MAC_CERT_P12_BASE64 }}
+          MAC_IDENTITY: ${{ secrets.LIRI_SIGN_MAC_IDENTITY }}
+        run: |
+          if [ -n "${WIN_CERT:-}" ] && [ -n "${MAC_CERT:-}" ] && [ -n "${MAC_IDENTITY:-}" ]; then
+            echo "signing=on" >> "$GITHUB_OUTPUT"
+            echo "✅ 签名凭据齐全 ⇒ 正文不插 PREVIEW WARNING（改写「已签名」）"
+          else
+            echo "signing=off" >> "$GITHUB_OUTPUT"
+            echo "⚠️ 签名凭据不全 ⇒ 正文顶部插入 PREVIEW WARNING"
+          fi
+
       - name: Create release if absent
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNING: ${{ steps.signing.outputs.signing }}
         run: |
           set -euo pipefail
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
@@ -814,12 +833,20 @@ jobs:
               --title "$GITHUB_REF_NAME" \
               --generate-notes \
               --latest
-            # T5/5.2：把 PREVIEW WARNING 插到 release notes **顶部**（E3 验收点）。
+            # T5/5.2 + P0-2：正文顶部按签名状态条件渲染 ——
+            #   signing=off（缺证书）⇒ 插入 PREVIEW WARNING 模板（未签名内测提示）；
+            #   signing=on（已签名）⇒ 不插模板，改写「已签名」说明。
             # 说明：`gh release edit --notes-file` 覆盖正文，故先取回自动生成的 changelog 再拼接；
             # 只在"刚创建"分支执行 ⇒ 重跑同一 tag 不会重复插入。
             CURRENT_BODY="$(gh release view "$GITHUB_REF_NAME" --json body -q .body)"
             {
-              cat .github/release-preview-warning.md
+              if [ "${SIGNING:-off}" = "on" ]; then
+                echo "## ✅ 已签名构建"
+                echo ""
+                echo "本次发布的安装包已进行代码签名（Windows Authenticode / macOS codesign）。"
+              else
+                cat .github/release-preview-warning.md
+              fi
               echo ""
               echo "---"
               echo ""

@@ -136,7 +136,7 @@ export function renderScoopManifest(input: ManifestInput): string {
           },
         },
       },
-      '//': '由 scripts/gen-package-manifests.ts 生成，勿手改；提交目标是 openliri/scoop bucket。',
+      '//': '由 scripts/gen-package-manifests.ts 生成，勿手改；提交目标是 cocosoft/scoop bucket。',
     },
     null,
     2
@@ -145,7 +145,7 @@ export function renderScoopManifest(input: ManifestInput): string {
 
 /** Homebrew formula（macOS/Linux；`bun` 为运行前置，安装为 libexec 脚本 + shim） */
 export function renderHomebrewFormula(input: ManifestInput): string {
-  return `# 由 scripts/gen-package-manifests.ts 生成，勿手改；提交目标是 openliri/homebrew-tap。
+  return `# 由 scripts/gen-package-manifests.ts 生成，勿手改；提交目标是 cocosoft/homebrew-tap。
 class Liri < Formula
   desc "Liri — AI 私人助手（CLI）"
   homepage "https://openliri.com"

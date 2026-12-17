@@ -13,7 +13,7 @@
 
 [![CI Status](https://github.com/cocosoft/Liri/actions/workflows/ci.yml/badge.svg)](https://github.com/cocosoft/Liri/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-![Version](https://img.shields.io/badge/version-0.3.2-blue)
+![Version](https://img.shields.io/badge/version-0.3.3-blue)
 
 [快速开始](#-快速开始) •
 [功能概览](#-功能概览) •
@@ -501,7 +501,7 @@ bun run build:enterprise  # 企业版（全功能）
 
 ## 📋 版本
 
-当前版本：**v0.3.2**
+当前版本：**v0.3.3**
 
 版本管理遵循 [语义化版本规范](.trae/rules/versioning.md)：
 - 修订号 — 按需升，每次发版 +1（Bug 修复、文档更新、小重构）
@@ -510,11 +510,12 @@ bun run build:enterprise  # 企业版（全功能）
 
 ### 🚀 版本更新记录
 
-#### v0.3.2 (2026-12-16)
-修复 MSI 安装版版本号回落 0.0.0
+#### v0.3.3 (2026-12-18)
+外部基准互操作、语音与摄像头能力、发布前分发准备
 
-- ✅ **MSI 安装布局补包** - Tauri `bundle.resources` 补入 `app/package.json`（sidecar 版本号唯一来源），修复安装版 `healthcheck` / 诊断页显示 `version: 0.0.0`
-- ✅ **回归锁** - 新增安装包资源测试，锁定必须携带 `app/package.json` 与 `build-info.json`
+- ✅ **外部基准互操作** - 接入六个外部基准适配器（如实标注判分口径）、标准可比报告与部分分全链路、结果级榜单导出、评测 CLI `--benchmark`
+- ✅ **语音与摄像头** - STT 故障转移与 SenseVoice 注册、云 STT 隐私门、语音输入/输出工具接线、VAD 长音频分段、摄像头抓拍与实时字幕/唤醒词动作
+- ✅ **发布前分发准备** - 清单仓库地址单一来源、PREVIEW 警告按签名状态条件渲染、npm 发布区分跳过与失败
 - ✅ 完整历史见 [CHANGELOG.md](CHANGELOG.md)
 
 > 📚 **完整版本历史见 [CHANGELOG.md](./CHANGELOG.md)** —— 本处仅保留最新一版摘要（单一事实源：变更记录不在两处重复维护）。

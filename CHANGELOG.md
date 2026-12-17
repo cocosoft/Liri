@@ -296,6 +296,15 @@
 - ✅ **macOS 假红** - `mobilePairing` 用例不再用 1ms TTL 与 runner 时钟赛跑
 <!-- EVIDENCE-VIEWS:END -->
 
+#### v0.3.3 (2026-12-18)  外部基准互操作、语音与摄像头能力、发布前分发准备
+
+- ✅ **外部基准互操作** - 接入 BFCL / GAIA / τ-bench / SWE-bench Verified / AgentDojo / Terminal-Bench 六个适配器（各自判分口径与诚实边界如实标注）；标准可比报告支持子类分组、置信区间与部分分全链路；结果级 `liri-leaderboard-entry/v1` 导出；评测 CLI `--benchmark` 接入与干跑清单
+- ✅ **评测域工具准入** - τ-bench 状态文件模式经 MCP 注入域工具与状态检查，增加权限白名单与可见性门禁，补齐验收 8–35 回归锁
+- ✅ **语音与摄像头** - STT 故障转移链与 SenseVoice 注册、云 STT 隐私门、语音输入/输出工具接线、VAD 长音频分段、摄像头抓拍与实时字幕/唤醒词动作；语音健康检查披露就绪状态
+- ✅ **发布前分发准备** - 清单仓库地址单一来源（`--repo` / `--download-base` 推导，统一 `cocosoft/Liri`）；Release 正文按签名状态条件渲染 PREVIEW 警告；npm 发布区分跳过与失败并断言 registry 版本一致
+- ✅ **其他** - 目标终态取消端点与 GoalBar 操作；清理遗留 chat 死代码；环境受限快照记录
+- ✅ **验证** - 本地 `bun run ci` 16903 tests / 0 fail；`lint:workflows`、`version:check` 绿
+
 #### v0.3.2 (2026-12-16)  修复 MSI 安装版版本号回落 0.0.0
 
 - ✅ **MSI 安装布局补包** - Tauri `bundle.resources` 补入 `app/package.json`（sidecar 版本号唯一来源）；此前安装目录缺该文件，`healthcheck` / 诊断页显示 `version: 0.0.0`

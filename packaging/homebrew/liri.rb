@@ -1,11 +1,11 @@
-# 由 scripts/gen-package-manifests.ts 生成，勿手改；提交目标是 openliri/homebrew-tap。
+# 由 scripts/gen-package-manifests.ts 生成，勿手改；提交目标是 cocosoft/homebrew-tap。
 class Liri < Formula
   desc "Liri — AI 私人助手（CLI）"
   homepage "https://openliri.com"
-  url "https://github.com/cocosoft/Liri/releases/download/v0.3.2/liri-cli-0.3.2.tgz"
+  url "https://github.com/cocosoft/Liri/releases/download/v0.3.3/liri-cli-0.3.3.tgz"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   license "MIT"
-  version "0.3.2"
+  version "0.3.3"
 
   depends_on "bun"
 

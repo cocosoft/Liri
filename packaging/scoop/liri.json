@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/ScoopInstaller/Scoop/master/schema.json",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Liri — AI 私人助手（CLI）",
   "homepage": "https://openliri.com",
   "license": "MIT",
@@ -9,9 +9,9 @@
   ],
   "architecture": {
     "64bit": {
-      "url": "https://github.com/cocosoft/Liri/releases/download/v0.3.2/liri-cli-0.3.2.tgz",
+      "url": "https://github.com/cocosoft/Liri/releases/download/v0.3.3/liri-cli-0.3.3.tgz",
       "hash": "0000000000000000000000000000000000000000000000000000000000000000",
-      "extract_dir": "liri-cli-0.3.2"
+      "extract_dir": "liri-cli-0.3.3"
     }
   },
   "bin": [
@@ -30,5 +30,5 @@
       }
     }
   },
-  "//": "由 scripts/gen-package-manifests.ts 生成，勿手改；提交目标是 openliri/scoop bucket。"
+  "//": "由 scripts/gen-package-manifests.ts 生成，勿手改；提交目标是 cocosoft/scoop bucket。"
 }

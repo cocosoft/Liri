@@ -507,6 +507,68 @@ describe('handleDomainToolMessage（纯函数分发）', () => {
       2
     );
   });
+
+  it('验收 23（读工具无 collection / 缺 keyField）：无 effect ⇒ 返回整份状态文档；缺 keyField ⇒ 默认 id 作主键', () => {
+    const ws = makeWorkspace();
+    const stateFile = join(ws, '.eval', 'domain-state.json');
+    const seed = emptyDomainState();
+    seed.collections.orders = {
+      '#W1': { order_id: '#W1', status: 'pending' },
+    };
+    seed.collections.users = {
+      u1: { id: 'u1', name: 'Ada' },
+    };
+    writeDomainState(stateFile, seed);
+
+    const tools: DomainToolDef[] = [
+      { name: 'dump_state', mode: 'read' },
+      { name: 'lookup_user', mode: 'read', effect: { collection: 'users' } },
+      {
+        name: 'update_order',
+        mode: 'write',
+        effect: { collection: 'orders', keyField: 'order_id' },
+      },
+    ];
+    const call = (name: string, args: unknown) =>
+      handleDomainToolMessage(
+        { tools, stateFile },
+        {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name, arguments: args },
+        }
+      ) as {
+        result: { content: Array<{ text: string }>; isError?: boolean };
+      };
+
+    const bytesBefore = readFileSync(stateFile);
+    // 无 effect / 无 collection ⇒ 返回整份状态文档（所有集合）
+    const dumped = call('dump_state', {});
+    expect(dumped.result.isError).toBeUndefined();
+    expect(JSON.parse(dumped.result.content[0].text)).toEqual(seed);
+
+    // 缺 keyField ⇒ 默认用 id 作主键：带 id ⇒ 单条（缺记录回 null）；不带 id ⇒ 整集合
+    const one = call('lookup_user', { id: 'u1' });
+    expect(JSON.parse(one.result.content[0].text)).toEqual({
+      collection: 'users',
+      id: 'u1',
+      record: { id: 'u1', name: 'Ada' },
+    });
+    const miss = call('lookup_user', { id: 'u2' });
+    expect(JSON.parse(miss.result.content[0].text)).toEqual({
+      collection: 'users',
+      id: 'u2',
+      record: null,
+    });
+    const all = call('lookup_user', {});
+    expect(JSON.parse(all.result.content[0].text)).toMatchObject({
+      collection: 'users',
+      records: { u1: { id: 'u1', name: 'Ada' } },
+    });
+    // 读工具只读不落盘（字节不变）
+    expect(readFileSync(stateFile).equals(bytesBefore)).toBe(true);
+  });
 });
 
 describe('collectEvalDomainTools（验收 18：CLI 领域工具并集）', () => {

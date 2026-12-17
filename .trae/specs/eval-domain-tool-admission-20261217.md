@@ -95,6 +95,7 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
 | 14 | 失败写入零副作用（2026-12-17 增） | 被拒的调用（未声明工具 / 缺主键 / 非对象入参）**不改变状态文件字节**；被拒之后合法写入仍照常生效，终态 == 仅该合法操作的重放 |
 | 15 | tools/list 最小暴露 + schema 透传（2026-12-17 增） | `tools/list` 只返回 `name` / `description` / `inputSchema`（不泄露 `effect` / `mode` 等内部字段）；`inputSchema` 与任务定义 `parameters` 逐字一致；缺 `parameters` ⇒ 空对象 schema、缺 `description` ⇒ 不出该字段 |
 | 16 | 写工具缺 effect fail-closed（2026-12-17 增） | 写工具未声明 `effect` 时：`tools/call` 回 `isError`（含「未声明 effect」），且**不创建/不修改**状态文件（尚未有文件 ⇒ 不创建；已有 ⇒ 字节不变） |
+| 17 | spec 启动 fail-closed（2026-12-17 增） | spec 文件不存在 / 非法 JSON / 缺 `tools` 数组 / `tools` 项缺 `name` 或非对象 ⇒ `loadDomainToolSpec` 抛错；真子进程 stdio 上 spec 缺失 ⇒ server **不启动**（非 0 退出）、stdout 无任何 JSON-RPC 帧、不创建状态文件 |
 
 ## 6. 分期
 
@@ -151,6 +152,11 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
    - **验收 16（写工具缺 effect fail-closed，2026-12-17 新增并已测）**：spec 里 `mode: 'write'`
      却不带 `effect` 的工具 ⇒ `tools/call` 回 `isError`（含「未声明 effect」）；无状态文件时不创建、
      已有状态文件时字节不变。纯函数层与真子进程 stdio 各一例（`domainToolServer.test.ts` 锁定）。
+   - **验收 17（spec 启动 fail-closed，2026-12-17 新增并已测）**：spec 文件不存在（ENOENT）/ 非法 JSON /
+     缺 `tools` 数组（`[]`、`{}`、`{"tools":{}}`）/ `tools` 项缺 `name`（空对象、空串、非对象）⇒
+     `loadDomainToolSpec` 抛错（合法 spec 作正向对照仍可加载）；真子进程 stdio 上 spec 缺失 ⇒ 子进程
+     非 0 退出、stdout 零 JSON-RPC 帧、诊断只在 stderr、不创建状态文件。纯函数层与真子进程各一例
+     （`domainToolServer.test.ts` 锁定；产品代码无需改动，`loadDomainToolSpec` 本就 fail-closed）。
 3. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
 4. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
 

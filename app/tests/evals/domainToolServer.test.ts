@@ -465,6 +465,41 @@ describe('handleDomainToolMessage（纯函数分发）', () => {
       })
     ).toThrow(/mode 必须是 read 或 write/);
   });
+
+  it('验收 17（spec 启动 fail-closed）：spec 缺失/非法 JSON/缺 tools/缺 name/项非对象 ⇒ loadDomainToolSpec 抛错', () => {
+    const ws = makeWorkspace();
+    const stateFile = join(ws, 'state.json');
+    let seq = 0;
+    const specOf = (content: string): string => {
+      const file = join(ws, `spec-${++seq}.json`);
+      writeFileSync(file, content, 'utf-8');
+      return file;
+    };
+    const load = (specPath: string) => () =>
+      loadDomainToolSpec({
+        [EVAL_DOMAIN_TOOLS_SPEC_ENV]: specPath,
+        [EVAL_DOMAIN_STATE_FILE_ENV]: stateFile,
+      });
+
+    // spec 文件不存在
+    expect(load(join(ws, 'missing-spec.json'))).toThrow();
+    // 非法 JSON
+    expect(load(specOf('{not json'))).toThrow();
+    // 缺 tools 数组（非对象 / 对象无 tools / tools 非数组）
+    expect(load(specOf('[]'))).toThrow(/领域工具规格非法/);
+    expect(load(specOf('{}'))).toThrow(/领域工具规格非法/);
+    expect(load(specOf('{"tools":{}}'))).toThrow(/领域工具规格非法/);
+    // tools 项缺 name（空对象 / 空串）或非对象
+    expect(load(specOf('{"tools":[{}]}'))).toThrow(/缺少 name/);
+    expect(load(specOf('{"tools":[{"name":"","mode":"read"}]}'))).toThrow(
+      /缺少 name/
+    );
+    expect(load(specOf('{"tools":["x"]}'))).toThrow(/缺少 name/);
+    // 正向对照：合法 spec 仍能加载
+    expect(load(specOf(JSON.stringify({ tools: TOOLS })))().tools).toHaveLength(
+      2
+    );
+  });
 });
 
 describe('stdio MCP server（真子进程，行分隔 JSON-RPC）', () => {
@@ -870,6 +905,39 @@ describe('stdio MCP server（真子进程，行分隔 JSON-RPC）', () => {
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('未声明 effect');
     // 状态文件没被创建（没有写盘发生）
+    expect(existsSync(stateFile)).toBe(false);
+  }, 20_000);
+
+  it('验收 17（spec 启动 fail-closed，stdio）：spec 缺失 ⇒ 子进程非 0 退出、stdout 无 JSON-RPC 帧、不建状态文件', async () => {
+    const ws = makeWorkspace();
+    const stateFile = join(ws, '.eval', 'domain-state.json');
+    const child = spawn(process.execPath, ['run', SERVER_SCRIPT], {
+      cwd: APP_DIR,
+      env: {
+        ...process.env,
+        [EVAL_DOMAIN_TOOLS_SPEC_ENV]: join(ws, 'missing-spec.json'),
+        [EVAL_DOMAIN_STATE_FILE_ENV]: stateFile,
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    children.push(child);
+    let stdout = '';
+    let stderr = '';
+    child.stdout?.setEncoding('utf8');
+    child.stderr?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr?.on('data', (chunk: string) => {
+      stderr += chunk;
+    });
+    const exitCode = await new Promise<number | null>((resolveExit) => {
+      child.on('exit', (code) => resolveExit(code));
+    });
+    // server 没起来：非 0 退出、协议流（stdout）一帧都没有、诊断只在 stderr
+    expect(exitCode).not.toBe(0);
+    expect(stdout).toBe('');
+    expect(stderr.length).toBeGreaterThan(0);
     expect(existsSync(stateFile)).toBe(false);
   }, 20_000);
 });

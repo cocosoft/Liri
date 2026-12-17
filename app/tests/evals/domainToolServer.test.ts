@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'bun:test';
 import {
+  collectEvalDomainTools,
   handleDomainToolMessage,
   loadDomainToolSpec,
   EVAL_DOMAIN_STATE_FILE_ENV,
@@ -499,6 +500,52 @@ describe('handleDomainToolMessage（纯函数分发）', () => {
     expect(load(specOf(JSON.stringify({ tools: TOOLS })))().tools).toHaveLength(
       2
     );
+  });
+});
+
+describe('collectEvalDomainTools（验收 18：CLI 领域工具并集）', () => {
+  it('同名同义去重（顺序稳定）、同名异义抛错（fail-closed）、无领域工具返回空表', () => {
+    const update: DomainToolDef = {
+      name: 'update_order',
+      description: '更新订单状态',
+      mode: 'write',
+      effect: { collection: 'orders', keyField: 'order_id' },
+    };
+    const read: DomainToolDef = {
+      name: 'get_order',
+      description: '按订单号查询',
+      mode: 'read',
+      effect: { collection: 'orders', keyField: 'order_id' },
+    };
+
+    // 无领域工具 ⇒ 空表
+    expect(collectEvalDomainTools([])).toEqual([]);
+    expect(collectEvalDomainTools([{}, { domainTools: [] }])).toEqual([]);
+
+    // 同名同义（同内容不同对象）⇒ 去重，保留首次出现顺序
+    const merged = collectEvalDomainTools([
+      { domainTools: [update] },
+      { domainTools: [{ ...update }, read] },
+      { domainTools: [read] },
+    ]);
+    expect(merged.map((tool) => tool.name)).toEqual([
+      'update_order',
+      'get_order',
+    ]);
+    expect(merged[0]).toEqual(update);
+    expect(merged[1]).toEqual(read);
+
+    // 同名异义 ⇒ 抛错（不静默选其中一个）
+    const conflicting: DomainToolDef = {
+      ...update,
+      description: '另一种定义',
+    };
+    expect(() =>
+      collectEvalDomainTools([
+        { domainTools: [update] },
+        { domainTools: [conflicting] },
+      ])
+    ).toThrow(/领域工具 update_order 在不同任务里定义不一致/);
   });
 });
 

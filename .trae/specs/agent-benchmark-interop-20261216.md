@@ -300,7 +300,8 @@
 | τ-bench 状态口径 | `adapters/tau-bench.ts` | `createTauBenchAdapter({domainTools, stateMode, initialState})`；两个新口径名 `tau-bench-state-hash`（读状态文件，官方语义）/ `tau-bench-state-hash-replayed`（重放声明）；**不复用** `tau-bench-action-plan-match`，manifest 声明不符即抛错 |
 | 哈希可独立复算 | `domainState.ts#stateHash` | 哈希覆盖**落盘字节**（规范化 JSON + LF）⇒ 报告里的哈希 = 状态文件的 `sha256sum`；已用 `ubuntu:24.04` 容器实测复算一致 |
 | 回归 | `app/tests/evals/domainState.test.ts`（12 例）、`benchmarkAdapters.test.ts` 新增 4 例 | 顺序无关、同键覆盖、delete、缺主键/未声明/只读/缺 effect 全 fail-closed；"只说了没做"必失败 |
-| 领域工具注入链路（P0 第二片） | `benchmarks/domainToolServer.ts`（stdio MCP server）、`sandbox.ts`（`evalDomainTools` ⇒ 隔离 HOME 的 `mcp.json` + 放行名单 env）、`cli.ts`（任务工具并集）、`app/tests/evals/domainToolServer.test.ts`（5 例） | 真实沙箱 `GET /v1/tools` 已见 `evaldomain__update_order` / `evaldomain__get_order`；**模型可见性（验收 7）仍被默认披露白名单挡住**，见 §11.2 第 1 条 |
+| 领域工具注入链路（P0 第二片） | `benchmarks/domainToolServer.ts`（stdio MCP server）、`sandbox.ts`（`evalDomainTools` ⇒ 隔离 HOME 的 `mcp.json` + 放行名单 env）、`cli.ts`（任务工具并集）、`app/tests/evals/domainToolServer.test.ts`（5 例） | 真实沙箱 `GET /v1/tools` 已见 `evaldomain__update_order` / `evaldomain__get_order` |
+| 评测可见性门（验收 7） | `toolCategories.ts#isEvalVisibleTool`（`isOutsideDefaultDisclosure` 对 `LIRI_EVAL_DOMAIN_TOOLS` 名单放行）、`app/tests/tools/evalDomainVisibilityGate.test.ts`（4 例） | `selectToolsForTurn` 返回集含该工具；未设 env ⇒ 动态 MCP 工具仍被默认披露白名单裁（行为不变）；`/v1/tools/visibility` 报表不枚举动态 MCP 名属预存报表口径 |
 
 ### 11.2 未落地（阻塞点，据实记录）
 
@@ -310,13 +311,11 @@
    - 注入：`benchmarks/domainToolServer.ts`（领域工具 stdio MCP server）+ `sandbox.ts` 写隔离 HOME 的
      `mcp.json` 与放行名单 + `cli.ts` 取本次运行任务并集；
    - **真机冒烟**：真实沙箱 `GET /v1/tools` 已出现 `evaldomain__update_order` / `evaldomain__get_order`（验收 6 通过）。
-   - **仍阻塞（验收 7 未过）**：动态 MCP 工具在 **chat/default** 面被**默认披露白名单**裁掉
-     （`isOutsideDefaultDisclosure`，且 `settings.tools` 覆写会把动态名当"未知工具"丢弃）
-     ⇒ 模型在评测会话里**还看不见**这些工具。三条候选解法（详见
-     [`eval-domain-tool-admission-20261217.md`](./eval-domain-tool-admission-20261217.md) §7.3）：
-     ① MCP 工具注册 `registerRuntimeToolMeta`（产品面，影响全部 MCP 用户与披露预算）；
-     ② 只加"评测可见性门"（对 `LIRI_EVAL_DOMAIN_TOOLS` 名单放行，范围最小）；
-     ③ 评测会话走 `coding` 面（但 `metadata.taskType` 目前无法经 HTTP 传入）。**待拍板**。
+   - **模型可见性（验收 7，2026-12-17 已解）**：动态 MCP 工具在 chat/default 面被**默认披露白名单**裁掉
+     （`isOutsideDefaultDisclosure`；且 `settings.tools` 覆写会把动态名当"未知工具"丢弃）；
+     现按方案 ② 加「评测可见性门」——`isOutsideDefaultDisclosure` 对 `LIRI_EVAL_DOMAIN_TOOLS` 名单放行
+     （未设 env ⇒ 逐字不变；单测 `app/tests/tools/evalDomainVisibilityGate.test.ts` 锁定 `selectToolsForTurn`
+     返回集含该工具）。注：`/v1/tools/visibility` 报表不枚举动态 MCP 名属预存报表口径（`nameDomain` 限制）。
      不把写工具谎报为 `readOnlyHint: true`（那会放宽权限语义，且并发语义也失真）。
 2. **真实模型端到端验收**：需真实模型 + 官方数据各一组跑通「多轮 → 工具 → 状态检查」才可更新 §10.1 状态列；
    本轮**未跑任何官方数据**，因此不产生、也不宣称任何分数。

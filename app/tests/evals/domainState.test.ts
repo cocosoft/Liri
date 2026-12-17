@@ -283,6 +283,43 @@ describe('写工具效果的确定性应用', () => {
     expect(stateHash(again.state)).toBe(stateHash(applied.state));
   });
 
+  it('验收 26（主键类型边界）：数字主键按字符串规范化（含 0 合法）；纯空白主键拒绝；null/布尔/对象作主键拒绝', () => {
+    // 数字主键 0 合法（不被当成 falsy），键按字符串规范化
+    const zero = applyDomainActions(TOOLS, emptyDomainState(), [
+      { name: 'update_order', arguments: { order_id: 0, status: 'cancelled' } },
+    ]);
+    expect(zero.error).toBeUndefined();
+    expect(zero.state.collections.orders['0']).toEqual({
+      order_id: 0,
+      status: 'cancelled',
+    });
+
+    // 数字/字符串主键等价定位同一记录（删除用字符串 '0' 命中数字写入的记录）
+    const removed = applyDomainActions(TOOLS, zero.state, [
+      { name: 'cancel_order', arguments: { order_id: '0' } },
+    ]);
+    expect(removed.error).toBeUndefined();
+    expect(removed.state.collections.orders).toEqual({});
+
+    // 纯空白主键 ⇒ 拒绝
+    for (const blank of ['', '   ', '\t\n']) {
+      expect(
+        applyDomainActions(TOOLS, emptyDomainState(), [
+          { name: 'update_order', arguments: { order_id: blank, status: 'x' } },
+        ]).error
+      ).toMatch(/主键参数 order_id 为空/);
+    }
+
+    // null / 布尔 / 对象 / 数组作主键 ⇒ 拒绝（不猜、不字符串化）
+    for (const bad of [null, true, false, { id: 1 }, ['A1']]) {
+      const res = applyDomainActions(TOOLS, emptyDomainState(), [
+        { name: 'update_order', arguments: { order_id: bad, status: 'x' } },
+      ]);
+      expect(res.error).toMatch(/缺少主键参数 order_id（要求字符串或数字）/);
+      expect(res.state).toEqual(emptyDomainState());
+    }
+  });
+
   it('未声明工具 / 只读工具当写操作 / 缺主键 ⇒ 显式报错（不静默跳过）', () => {
     expect(
       applyDomainActions(TOOLS, emptyDomainState(), [

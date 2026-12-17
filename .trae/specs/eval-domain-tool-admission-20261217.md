@@ -104,7 +104,9 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
    - 单测 `app/tests/evals/domainToolServer.test.ts`（5 例，含真子进程 stdio）；
    - **沙箱真机冒烟（验收 6 通过）**：带 `evalDomainTools` 启动真实沙箱，`GET /v1/tools` 出现
      `evaldomain__update_order` / `evaldomain__get_order`（第 1–2 次轮询内注册完成）。
-   - **验收 7 未通过（阻塞，见 §7.3）**：`GET /v1/tools/visibility?taskType=chat` 不含该工具。
+   - **验收 7（已解，2026-12-17）**：加评测可见性门（`isOutsideDefaultDisclosure` 对名单放行）后，
+     `selectToolsForTurn`（模型真实选面路径）返回集含 `evaldomain__update_order`（单测锁定）；
+     原口径的 `/v1/tools/visibility` 报表不枚举动态 MCP 名（其 nameDomain 限制，见 §7.3 与台账附六补注）。
    - 验收 8（状态文件越界）随 MCP 通道天然成立：state file 由 server 的 env 固定，模型无法改路径参数。
 3. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
 4. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
@@ -123,12 +125,16 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
      （`isKnownToolName` = 编译期常量表 ∪ 运行期登记，动态 MCP 名两者都不在）⇒ 写 `on` 无效；
    - 即：**当前产品里动态 MCP 工具在 chat/default 面不可见**（这是预存行为，已记入本机台账
      `dev_docs/error_repairs/预存错误与待处理问题.md` 附六）。
-   - 可行解法（待拍板，均属产品面改动）：① 让 MCP 工具注册 `registerRuntimeToolMeta(name, {category:'mcp'})`
-     ——一举解决"可见 + 可覆写"，但要评估对披露预算与既有用户的影响；② 只在评测环境加"可见性门"
-     （`isOutsideDefaultDisclosure` 对 `LIRI_EVAL_DOMAIN_TOOLS` 名单返回 false），范围最小但新增第二处
-     评测 env 读取点；③ 评测会话走 `coding` 面（`usesDefaultDisclosure('coding') === false` 且白名单含 `mcp`）
-     ——但 `metadata.taskType` 目前无法经 HTTP 传入（`buildRequestMetadata` 只带
-     workspacePath/chatMode/autonomy）。
+   - **已拍板并落地（2026-12-17，选 ② 评测可见性门）**：`isOutsideDefaultDisclosure` 在
+     `isInDefaultDisclosure` 之后加 `isEvalVisibleTool`（读同一份 `LIRI_EVAL_DOMAIN_TOOLS`，按 env 原值缓存
+     解析、fail-closed；未设 env ⇒ 逐字不变）；单测 `app/tests/tools/evalDomainVisibilityGate.test.ts`（4 例，
+     含 `selectToolsForTurn` 真实选面路径）。
+   - **验收 7 改口径（原口径不可达，非门没生效）**：真机复跑 `GET /v1/tools/visibility?taskType=chat` 仍不含
+     `evaldomain__update_order` —— 因为该报表的 `nameDomain` 只枚举 `TOOL_NAME_CONSTANTS` ∪ 运行期登记
+     （`toolVisibilityReport.ts:264-269`），**动态 MCP 名本就不在报表域内**（预存行为，记台账附六补注）。
+     模型可见性的真实判据改为「`selectToolsForTurn` 返回集含该工具」——已由单测锁定通过。
+   - 未采纳的候选：① 让 MCP 工具注册 `registerRuntimeToolMeta`（影响全部 MCP 用户 + 披露预算基线）；
+     ③ 评测走 `coding` 面（`metadata.taskType` 目前无法经 HTTP 传入，且要另核严格披露预算）。
 4. `POST /v1/sessions` 已有 `approval_mode` 入参（`session-handlers.ts:1413`），评测侧创建会话时是否需要用（与放行口独立，仅在选 B/C 时有意义）——未用。
 
 

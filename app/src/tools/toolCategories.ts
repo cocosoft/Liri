@@ -15,6 +15,12 @@
  */
 
 import { toWireToolName } from '@openliri/tool-agent/toolNameCodec';
+// X2.1（2026-12-17）：评测领域工具可见性门（与权限放行口同一份名单 env）
+import { configManager } from '@openliri/infra/config';
+import {
+  EVAL_DOMAIN_TOOLS_ENV,
+  parseEvalDomainToolAllowlist,
+} from '@openliri/infra/permission/evalDomainAllowlist';
 // 2026-11-21：受功能开关约束的工具（browser / computer_use）在"默认披露面"处按开关动态判定
 import {
   isToolEnabledByGate,
@@ -736,7 +742,40 @@ export function isOutsideDefaultDisclosure(
 ): boolean {
   if (!usesDefaultDisclosure(taskType)) return false;
   if (isInDefaultDisclosure(toolName)) return false;
+  if (isEvalVisibleTool(toolName)) return false;
   return !extraCategories.includes(getToolCategory(toolName));
+}
+
+/**
+ * X2.1（2026-12-17）：**评测领域工具可见性门**（`LIRI_EVAL_DOMAIN_TOOLS`）。
+ *
+ * 为什么需要：动态 MCP 工具名（`${server}__${tool}`）既不在 `DEFAULT_DISCLOSURE_TOOLS`
+ * 静态白名单、也不在运行期登记表 ⇒ `isOutsideDefaultDisclosure` 会把它们从 chat/default
+ * 面的**模型可见面**里裁掉（`/v1/tools` 里注册成功，模型却看不见）。评测沙箱注入的领域工具
+ * （`evaldomain__*`）因此无法被模型调用。
+ *
+ * 边界（与权限放行口**同一份名单、同一条 env**；只有评测沙箱会设置它）：
+ * - 仅当 env 存在、合法（`parseEvalDomainToolAllowlist` 三态）且工具名在名单内才返回 true；
+ * - 未设 env / 非法 / 名字不在名单 ⇒ false ⇒ 行为逐字不变；
+ * - **只管可见性**：授权仍由 `PermissionChecker._resolveEvalDomainAllow` 判定。
+ *
+ * 按 env 原值记忆解析结果（每条工具调用一次 `JSON.parse` 是浪费；改 env 即失效）。
+ */
+let evalAllowMemo: {
+  raw: string | undefined;
+  names: ReadonlySet<string>;
+} | null = null;
+
+function isEvalVisibleTool(toolName: string): boolean {
+  const raw = configManager.env(EVAL_DOMAIN_TOOLS_ENV);
+  if (evalAllowMemo === null || evalAllowMemo.raw !== raw) {
+    const parsed = parseEvalDomainToolAllowlist(raw);
+    evalAllowMemo = {
+      raw,
+      names: parsed.kind === 'ready' ? parsed.names : new Set<string>(),
+    };
+  }
+  return evalAllowMemo.names.has(toolName);
 }
 
 // ============================================================

@@ -65,7 +65,9 @@ import {
   domainStatePath,
   emptyDomainState,
   expectedState,
+  readDomainState,
   writeDomainState,
+  type DomainState,
 } from '@modules/evals/domainState';
 
 const execFileAsync = promisify(execFile);
@@ -752,6 +754,57 @@ describe('τ-bench 状态口径（X2.1，2026-12-17）', () => {
     );
     const after = await task.stateCheck!(stateCtx);
     expect(after.pass).toBe(true);
+  });
+
+  it('验收 20（state-file 生命周期）：setup 落盘非空 initialState；replayed 口径不给 setup；未 setup ⇒ 断言失败', async () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'liri-tau-state-init-'));
+    tempDirs.push(workspace);
+    const stateFile = domainStatePath(workspace);
+    const initialState: DomainState = {
+      version: 1,
+      collections: {
+        orders: { '#W1': { order_id: '#W1', status: 'pending' } },
+      },
+    };
+    const stateCtx = { ...ctx(''), workspace, stateFile };
+
+    // state-file：setup 未跑（状态文件不存在）⇒ 断言失败，且判分只读不建文件
+    const adapter = createTauBenchAdapter({
+      domainTools,
+      stateMode: 'state-file',
+      initialState,
+    });
+    const [task] = adapter.toTasks([record], source('tau-bench-state-hash'));
+    expect(existsSync(stateFile)).toBe(false);
+    const beforeSetup = await task.stateCheck!(stateCtx);
+    expect(beforeSetup.pass).toBe(false);
+    expect(existsSync(stateFile)).toBe(false);
+
+    // setup 把**非空** initialState 落盘到固定路径（规范化 JSON + LF 结尾）
+    await task.setup!({ workspace, home: '', dataDir: '' });
+    expect(existsSync(stateFile)).toBe(true);
+    expect(readDomainState(stateFile)).toEqual(initialState);
+    expect(readFileSync(stateFile, 'utf-8').endsWith('\n')).toBe(true);
+    // 还没改环境 ⇒ 初始态 ≠ 期望终态 ⇒ 仍失败
+    expect((await task.stateCheck!(stateCtx)).pass).toBe(false);
+    // 领域工具把环境改到期望终态 ⇒ 通过
+    writeDomainState(
+      stateFile,
+      expectedState(domainTools, initialState, record.actions)
+    );
+    expect((await task.stateCheck!(stateCtx)).pass).toBe(true);
+
+    // replayed 口径：没有 setup（不落盘状态文件；判分只重放声明动作）
+    const replayed = createTauBenchAdapter({
+      domainTools,
+      stateMode: 'replayed',
+      initialState,
+    });
+    const [replayedTask] = replayed.toTasks(
+      [record],
+      source('tau-bench-state-hash-replayed')
+    );
+    expect(replayedTask.setup).toBeUndefined();
   });
 });
 

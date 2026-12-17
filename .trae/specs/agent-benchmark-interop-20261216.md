@@ -263,7 +263,7 @@
 | # | 差距 | 影响 | 级 |
 |---|---|---|---|
 | X1 | 指标只有 0/1（无部分分/分级分） | GAIA 的 quasi-exact、BFCL 的部分匹配无法体现 | B **已落地** 2026-12-17：`AssertResult.score`（0..1，缺省由 `pass` 推导 ⇒ 旧题集数值不变）+ `scoring.ts#assertScore` 唯一取值口径 + 任务 `scoreMean` / 汇总 `scoreMean` / 标准报告（attempt·任务·分组·metrics + CSV `scoreMean` 列）/ 榜单 `overall.scoreMean`；GAIA 按官方三段口径 1 / 0.5 / 0。**BFCL 的部分匹配仍未定义**（官方无确定性部分分口径 ⇒ 不臆造） |
-| X2 | 单轮执行模型（`runner.ts`：prompt → finalText/工具调用） | τ-bench / AgentDojo 的多轮语义无法复现 | B **基础设施已落地** 2026-12-17：多轮在**评测层**实现（后端 `/v1/chat/completions` 支持按 `session_id` 连续发消息，故不改核心会话/生命周期实现）—— `conversation.ts#runConversation`（轮次上限缺省 4 / 上限 8、结束条件、transcript、`truncateTranscript`）+ `EvalTask.nextUserMessage` + `EvalContext.transcript` + attempt 证据 `turns`/`transcript` + τ-bench `userSimulator` 注入。**仍缺**：真实模型下的端到端验证、会话级状态判定（官方终态哈希）、AgentDojo 领域工具 |
+| X2 | 单轮执行模型（`runner.ts`：prompt → finalText/工具调用） | τ-bench / AgentDojo 的多轮语义无法复现 | B **基础设施已落地** 2026-12-17：多轮在**评测层**实现（后端 `/v1/chat/completions` 支持按 `session_id` 连续发消息，故不改核心会话/生命周期实现）—— `conversation.ts#runConversation`（轮次上限缺省 4 / 上限 8、结束条件、transcript、`truncateTranscript`）+ `EvalTask.nextUserMessage` + `EvalContext.transcript` + attempt 证据 `turns`/`transcript` + τ-bench `userSimulator` 注入。**仍缺**：真实模型下的端到端验证、AgentDojo 领域工具。会话级状态判定**判据**已落地（X2.1，2026-12-17，见 §11.1：`tau-bench-state-hash` / `tau-bench-state-hash-replayed` + 终态哈希状态层），但**领域工具注入沙箱工具表**被权限审批门挡住（§11.2 第 1 条）⇒ `state-file` 口径暂无可用的默认注入链路。 |
 | X3 | 无容器/镜像隔离 | SWE-bench / Terminal-Bench 的「官方环境」不可复现 | C |
 | X4 | 报告不按**子类**（BFCL simple/parallel/live、GAIA Level 1-3）分组 | 无法与官方「分类表」逐行对照 | A **已落地** 2026-12-17：`BenchmarkSource.category` + 标准报告 `dataset.subgroups` + 榜单条目 `subgroups`；BFCL 取记录显式 `category`、GAIA 取 `Level`（**不从 id 前缀猜**） |
 | X5 | manifest 无「下载时间/来源快照时间」字段 | 无法证明数据版本与官方发布时点一致（`sha256` + `revision` 已能固定内容，但缺时间证据） | A **已落地** 2026-12-17：manifest `retrievedAt`（ISO 8601 校验）+ `--retrieved-at` + 透传到任务 `source` |
@@ -284,11 +284,37 @@
 > `bun run eval -- --list-benchmark-tasks --benchmark=<manifest>`，两个基准均通过 manifest 校验（sha256/recordCount）并成功物化任务；
 > 说明"manifest → 适配器 → 任务"的干跑链路与新增字段解析未被破坏。
 
-## 11. 待评审：领域工具与会话状态判定（X2.1 设计草案，未实现）
+## 11. 领域工具与会话状态判定（X2.1：判据已落地，工具注入被审批门挡住，2026-12-17）
 
 **为什么单独立项**：官方 τ-bench / AgentDojo 的分值建立在「Agent 通过**领域工具**改变环境状态，再按**状态检查器**判定」上。
 本仓适配器目前只看**最终回答里的动作计划**（τ-bench）或**标记命中**（AgentDojo），因此即使多轮已可用（§10.2 X2），
 也仍不能与官方数值对等。补齐它需要给评测侧引入 per-task 工具注册与状态检查，属能力层改动，**先评审再动手**。
+
+### 11.1 已落地（2026-12-17）
+
+| 项 | 落点 | 说明 |
+|---|---|---|
+| 任务级领域工具契约 | `types.ts#DomainToolDef`（`EvalTask.domainTools`） | name / JSON Schema / `mode: read\|write` / `effect{collection,keyField,kind}`；写效果**声明为数据** ⇒ 终态可机械推导 |
+| 状态检查契约 | `types.ts#EvalTask.stateCheck`（`DomainStateCheckContext`） | 单一判据点：`runner.ts#runAssert` 取 `stateCheck ?? assert`；适配器让二者指向同一函数（不存在两套判据各判一半） |
+| 状态层 | `domainState.ts` | 状态文档 `{version:1, collections:{集合:{主键:记录}}}`、写操作确定性应用、规范化 JSON、sha256 终态哈希、两种判据（重放 / 状态文件） |
+| τ-bench 状态口径 | `adapters/tau-bench.ts` | `createTauBenchAdapter({domainTools, stateMode, initialState})`；两个新口径名 `tau-bench-state-hash`（读状态文件，官方语义）/ `tau-bench-state-hash-replayed`（重放声明）；**不复用** `tau-bench-action-plan-match`，manifest 声明不符即抛错 |
+| 哈希可独立复算 | `domainState.ts#stateHash` | 哈希覆盖**落盘字节**（规范化 JSON + LF）⇒ 报告里的哈希 = 状态文件的 `sha256sum`；已用 `ubuntu:24.04` 容器实测复算一致 |
+| 回归 | `app/tests/evals/domainState.test.ts`（12 例）、`benchmarkAdapters.test.ts` 新增 4 例 | 顺序无关、同键覆盖、delete、缺主键/未声明/只读/缺 effect 全 fail-closed；"只说了没做"必失败 |
+
+### 11.2 未落地（阻塞点，据实记录）
+
+1. **工具注入沙箱工具表**（最小路线第 1 条）：沙箱 daemon 的工具表在启动时固定，可用通道是 MCP
+   （`$LIRI_HOME/mcp.json` → `MCPToolBridge`）。但 MCP 包装器未声明 `annotations.readOnlyHint`
+   时风险级为 `undeclared` ⇒ `PermissionChecker` 返回 ask（进 Inbox），而**评测会话没有审批人**
+   ⇒ 写工具不可用。因此 `stateMode: 'state-file'` 已就绪但**没有默认启用的注入链路**；
+   不把写工具谎报为 `readOnlyHint: true`（那会放宽权限语义，且并发语义也失真）。
+   ⇒ 后续需在**权限层**给出受控的评测放行口（例如按会话的评测白名单），或改用可声明 `riskClass`
+   的进程内工具注册面；两者都是产品面改动，须单独评审。
+2. **真实模型端到端验收**：需真实模型 + 官方数据各一组跑通「多轮 → 工具 → 状态检查」才可更新 §10.1 状态列；
+   本轮**未跑任何官方数据**，因此不产生、也不宣称任何分数。
+3. 官方其余部分仍未复现：领域 DB（retail/airline）、LLM 标注（`communicate_info` / `nl_assertions`）、官方 harness。
+
+### 11.3 原设计草案（保留原文，便于对照）
 
 **若批准，建议的最小路线**
 

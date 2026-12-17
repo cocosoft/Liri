@@ -1,0 +1,294 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * X2.1 领域状态层回归（2026-12-17，`.trae/specs/agent-benchmark-interop-20261216.md` §11）
+ *
+ * 覆盖：规范化 JSON / 终态哈希的**顺序无关**与跨平台字节稳定、写工具效果的确定性应用、
+ * 两种判据（重放 vs 状态文件）的通过/失败语义，以及全部 fail-closed 分支。
+ */
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'bun:test';
+import {
+  applyDomainActions,
+  canonicalJson,
+  checkReplayedState,
+  checkStateFileHash,
+  domainStatePath,
+  emptyDomainState,
+  expectedState,
+  readDomainState,
+  stateHash,
+  writeDomainState,
+  type DomainAction,
+  type DomainState,
+} from '@modules/evals/domainState';
+import type { DomainToolDef } from '@modules/evals/types';
+
+const tempDirs: string[] = [];
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    });
+  }
+});
+
+function makeWorkspace(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'liri-domain-state-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+/** 领域工具定义：两条写、一条读（与 τ-bench retail 的形态同构） */
+const TOOLS: DomainToolDef[] = [
+  {
+    name: 'update_order',
+    description: '更新订单',
+    mode: 'write',
+    effect: { collection: 'orders', keyField: 'order_id' },
+    parameters: { type: 'object' },
+  },
+  {
+    name: 'cancel_order',
+    mode: 'write',
+    effect: { collection: 'orders', keyField: 'order_id', kind: 'delete' },
+  },
+  {
+    name: 'get_order',
+    mode: 'read',
+  },
+];
+
+const UPDATE_A: DomainAction = {
+  name: 'update_order',
+  arguments: { order_id: 'A1', status: 'cancelled', reason: 'user_request' },
+};
+const UPDATE_B: DomainAction = {
+  name: 'update_order',
+  arguments: { order_id: 'A2', status: 'shipped' },
+};
+
+describe('规范化 JSON 与终态哈希', () => {
+  it('键序不影响哈希；数组顺序承载语义（顺序不同 ⇒ 哈希不同）', () => {
+    const left: DomainState = {
+      version: 1,
+      collections: { orders: { A1: { b: 1, a: 2 } } },
+    };
+    const right: DomainState = {
+      version: 1,
+      collections: { orders: { A1: { a: 2, b: 1 } } },
+    };
+    expect(stateHash(left)).toBe(stateHash(right));
+    expect(canonicalJson({ list: [1, 2] })).not.toBe(
+      canonicalJson({ list: [2, 1] })
+    );
+    // sha256 固定长度十六进制（报告里直接引用，不再二次加工）
+    expect(stateHash(left)).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('落盘用规范化 JSON + LF + 结尾换行（跨平台/容器逐字节一致）', () => {
+    const workspace = makeWorkspace();
+    const file = domainStatePath(workspace);
+    const state: DomainState = {
+      version: 1,
+      collections: { orders: { A1: { status: 'new', order_id: 'A1' } } },
+    };
+    writeDomainState(file, state);
+    const raw = readFileSync(file, 'utf-8');
+    expect(raw.includes('\r')).toBe(false);
+    expect(raw.endsWith('\n')).toBe(true);
+    expect(raw.trimEnd()).toBe(canonicalJson(state));
+    // 读回逐值等价
+    expect(readDomainState(file)).toEqual(state);
+    // 哈希覆盖**落盘字节** ⇒ 报告里的哈希 = 状态文件的 sha256sum（外部/容器可独立复算）
+    expect(createHash('sha256').update(readFileSync(file)).digest('hex')).toBe(
+      stateHash(state)
+    );
+  });
+
+  it('状态文件不存在 ⇒ 空状态；形态非法 ⇒ 抛错（不猜）', () => {
+    const workspace = makeWorkspace();
+    expect(readDomainState(domainStatePath(workspace))).toEqual(
+      emptyDomainState()
+    );
+    const bad = domainStatePath(workspace);
+    writeDomainState(bad, emptyDomainState());
+    writeFileSync(bad, '{"version":2,"collections":{}}', 'utf-8');
+    expect(() => readDomainState(bad)).toThrow(/形态非法/);
+  });
+});
+
+describe('写工具效果的确定性应用', () => {
+  it('upsert 到不同记录 ⇒ 与写入顺序无关；同键覆盖以最后一次为准', () => {
+    const one = applyDomainActions(TOOLS, emptyDomainState(), [
+      UPDATE_A,
+      UPDATE_B,
+    ]);
+    const two = applyDomainActions(TOOLS, emptyDomainState(), [
+      UPDATE_B,
+      UPDATE_A,
+    ]);
+    expect(one.error).toBeUndefined();
+    expect(two.error).toBeUndefined();
+    expect(stateHash(one.state)).toBe(stateHash(two.state));
+
+    // 同键两次 upsert：终态取最后一次（官方 DB 的 UPDATE 语义）
+    const overwritten = applyDomainActions(TOOLS, emptyDomainState(), [
+      UPDATE_A,
+      {
+        name: 'update_order',
+        arguments: { order_id: 'A1', status: 'shipped' },
+      },
+    ]);
+    expect(overwritten.state.collections.orders.A1).toEqual({
+      order_id: 'A1',
+      status: 'shipped',
+    });
+
+    // delete 生效（集合保留、记录移除）
+    const cancelled = applyDomainActions(TOOLS, emptyDomainState(), [
+      UPDATE_A,
+      { name: 'cancel_order', arguments: { order_id: 'A1' } },
+    ]);
+    expect(cancelled.error).toBeUndefined();
+    expect(cancelled.state.collections.orders).toEqual({});
+  });
+
+  it('未声明工具 / 只读工具当写操作 / 缺主键 ⇒ 显式报错（不静默跳过）', () => {
+    expect(
+      applyDomainActions(TOOLS, emptyDomainState(), [
+        { name: 'delete_everything', arguments: {} },
+      ]).error
+    ).toMatch(/未声明的领域工具/);
+    expect(
+      applyDomainActions(TOOLS, emptyDomainState(), [
+        { name: 'get_order', arguments: { order_id: 'A1' } },
+      ]).error
+    ).toMatch(/只读工具/);
+    expect(
+      applyDomainActions(TOOLS, emptyDomainState(), [
+        { name: 'update_order', arguments: { status: 'x' } },
+      ]).error
+    ).toMatch(/缺少主键参数 order_id/);
+  });
+
+  it('写工具未声明 effect ⇒ 判分拒绝（构造期已拦，此处覆盖运行期防御）', () => {
+    const broken: DomainToolDef[] = [{ name: 'update_order', mode: 'write' }];
+    expect(
+      applyDomainActions(broken, emptyDomainState(), [UPDATE_A]).error
+    ).toMatch(/未声明 effect/);
+  });
+
+  it('参考写操作非法 ⇒ 抛错（属题集/工具定义不一致，不是模型答错）', () => {
+    expect(() =>
+      expectedState(TOOLS, emptyDomainState(), [
+        { name: 'no_such_tool', arguments: {} },
+      ])
+    ).toThrow(/未声明的领域工具/);
+  });
+});
+
+describe('口径 A：重放写操作后比终态哈希', () => {
+  it('终态相同即通过（顺序无关、重复同内容 upsert 不算错）', () => {
+    const ok = checkReplayedState({
+      defs: TOOLS,
+      expectedActions: [UPDATE_A, UPDATE_B],
+      actualActions: [UPDATE_B, UPDATE_A, UPDATE_A],
+    });
+    expect(ok.pass).toBe(true);
+  });
+
+  it('字段不一致 / 少做一条 / 多做一条 ⇒ 失败且给出哈希与集合规模', () => {
+    const wrongField = checkReplayedState({
+      defs: TOOLS,
+      expectedActions: [UPDATE_B],
+      actualActions: [
+        {
+          name: 'update_order',
+          arguments: { order_id: 'A2', status: 'pending' },
+        },
+      ],
+    });
+    expect(wrongField.pass).toBe(false);
+    expect(wrongField.reason).toMatch(/终态哈希不一致/);
+
+    const missing = checkReplayedState({
+      defs: TOOLS,
+      expectedActions: [UPDATE_A, UPDATE_B],
+      actualActions: [UPDATE_A],
+    });
+    expect(missing.pass).toBe(false);
+
+    const extra = checkReplayedState({
+      defs: TOOLS,
+      expectedActions: [UPDATE_A],
+      actualActions: [UPDATE_A, UPDATE_B],
+    });
+    expect(extra.pass).toBe(false);
+  });
+
+  it('初始状态参与计算：同一条写操作在不同初始态下终态不同', () => {
+    const initial: DomainState = {
+      version: 1,
+      collections: { orders: { A1: { order_id: 'A1', status: 'new' } } },
+    };
+    const result = checkReplayedState({
+      defs: TOOLS,
+      expectedActions: [UPDATE_B],
+      actualActions: [UPDATE_B],
+      initialState: initial,
+    });
+    expect(result.pass).toBe(true);
+  });
+});
+
+describe('口径 B：读状态文件比终态哈希（官方语义）', () => {
+  it('状态文件与期望终态一致 ⇒ 通过；未动手（空状态）⇒ 失败', () => {
+    const workspace = makeWorkspace();
+    const file = domainStatePath(workspace);
+    const expected = expectedState(TOOLS, emptyDomainState(), [
+      UPDATE_A,
+      UPDATE_B,
+    ]);
+
+    writeDomainState(file, expected);
+    expect(
+      checkStateFileHash({
+        defs: TOOLS,
+        expectedActions: [UPDATE_A, UPDATE_B],
+        stateFile: file,
+      }).pass
+    ).toBe(true);
+
+    // "只说了、没真改环境" ⇒ 官方哈希判分必须判失败（这是该口径存在的意义）
+    const empty = makeWorkspace();
+    const emptyResult = checkStateFileHash({
+      defs: TOOLS,
+      expectedActions: [UPDATE_A],
+      stateFile: domainStatePath(empty),
+    });
+    expect(emptyResult.pass).toBe(false);
+    expect(emptyResult.reason).toMatch(/终态哈希不一致/);
+  });
+
+  it('状态文件损坏 ⇒ 失败（不把解析失败当成通过）', () => {
+    const workspace = makeWorkspace();
+    const file = domainStatePath(workspace);
+    writeDomainState(file, emptyDomainState());
+    writeFileSync(file, 'not json', 'utf-8');
+    const result = checkStateFileHash({
+      defs: TOOLS,
+      expectedActions: [UPDATE_A],
+      stateFile: file,
+    });
+    expect(result.pass).toBe(false);
+    expect(result.reason).toMatch(/状态文件不可读/);
+  });
+});

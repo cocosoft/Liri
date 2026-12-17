@@ -160,6 +160,50 @@ const adapter = createTauBenchAdapter({
 });
 ```
 
+#### 4.3.1 领域工具与状态口径（X2.1，2026-12-17）
+
+官方 τ-bench / AgentDojo 的分数建立在「Agent 用**领域工具**改环境 → 判分器看**终态**」上。
+本仓没有领域后端，因此把"环境"收敛成**隔离工作区里的 JSON 状态文件**（`domainState.ts`）：
+
+| 口径名 | 判据 | 适用 |
+|---|---|---|
+| `tau-bench-action-plan-match` | 最终回复里的写操作多重集匹配（不看环境） | 未注入 `domainTools`（默认，行为不变） |
+| `tau-bench-state-hash-replayed` | 把模型**声明的**写操作重放到初始状态 → 比终态 sha256 | 注入 `domainTools`，`stateMode: 'replayed'`（缺省） |
+| `tau-bench-state-hash` | 直接读 `<workspace>/.eval/domain-state.json` → 比终态 sha256 | 注入 `domainTools`，`stateMode: 'state-file'` |
+
+```ts
+const adapter = createTauBenchAdapter({
+  domainTools: [
+    { name: 'update_order', mode: 'write',
+      effect: { collection: 'orders', keyField: 'order_id' },  // upsert（缺省）
+      parameters: { type: 'object' } },
+    { name: 'cancel_order', mode: 'write',
+      effect: { collection: 'orders', keyField: 'order_id', kind: 'delete' } },
+    { name: 'get_order', mode: 'read' },
+  ],
+  stateMode: 'replayed',
+});
+```
+
+硬约束：
+
+- manifest 的 `scoringStandard` **必须**与 `stateMode` 对应的口径名一致，否则 `toTasks` 抛错 ——
+  三种口径**不得混算**（报告按 `scoringStandard` 分组即天然隔离）；
+- 写工具**必须**声明 `effect`（否则无法确定性改状态，构造期即抛错）；
+- 记录的 `actions` 必须全部命中本题声明的**写**工具，未声明/只读/缺主键 ⇒ 判失败（不静默跳过）；
+- 终态哈希覆盖**落盘字节**（规范化 JSON：键递归排序、LF、结尾换行）⇒ 报告里的哈希就是
+  `<workspace>/.eval/domain-state.json` 的 `sha256sum`，可在任意容器里独立复算。
+
+**诚实边界（不粉饰）**：
+
+- 领域工具**注入沙箱 daemon 的工具表**本轮**未接线** —— MCP 包装器的风险级为 `undeclared`
+  ⇒ 每次调用需人工审批，而评测会话没有审批人（见 `PermissionChecker` 的 ask 分支）。
+  故 `stateMode: 'state-file'` 只在"工具确实被注入并改到状态文件"时才可能通过，
+  **不自动降级**成 replayed（降级即换口径）；
+- `replayed` 只能重放"模型自己声明的写操作"，因此**拿不到**官方那种"必须先查库才知道的参数"
+  （如 `item_ids`）—— 它比动作文本匹配更贴近终态语义，但**不等于**官方数值；
+- 仍未复现：真实领域 DB、LLM 标注（`communicate_info` / `nl_assertions`）、官方 harness。
+
 ### 4.4 SWE-bench Verified（`--adapter swe-bench-verified`，默认口径 `swe-bench-patch-compliance`）
 
 | 字段 | 必填 | 说明 |

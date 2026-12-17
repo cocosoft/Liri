@@ -217,10 +217,19 @@ export function handleDomainToolMessage(
   }
 }
 
-/** 启动 stdio 服务（仅作为脚本入口被 `sandbox.ts` 启动时调用） */
+/**
+ * 启动 stdio 服务（仅作为脚本入口被 `sandbox.ts` 启动时调用）。
+ *
+ * 验收 10（X2.1，2026-12-17）：**stdout 纯净** —— 它只允许出现 JSON-RPC 2.0 行（协议流）；
+ * 任何诊断/异常信息一律走 `stderr`（`process.stderr.write`），否则会污染 MCP 客户端的
+ * 行解析（客户端按行 `JSON.parse`，一行脏输出即协议流损坏）。
+ */
 export function startDomainToolStdioServer(): void {
   const ctx = loadDomainToolSpec();
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  const writeStderr = (message: string): void => {
+    process.stderr.write(`[eval-domain] ${message}\n`);
+  };
   rl.on('line', (line) => {
     const text = line.trim();
     if (!text) return;
@@ -234,9 +243,26 @@ export function startDomainToolStdioServer(): void {
       );
       return;
     }
-    if (!isRecord(parsed)) return;
-    const reply = handleDomainToolMessage(ctx, parsed);
-    if (reply) process.stdout.write(`${JSON.stringify(reply)}\n`);
+    if (!isRecord(parsed)) {
+      writeStderr(`收到非对象 JSON 请求（已回 -32600）: ${text.slice(0, 120)}`);
+      process.stdout.write(
+        `${JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'invalid request' } })}\n`
+      );
+      return;
+    }
+    try {
+      const reply = handleDomainToolMessage(ctx, parsed);
+      if (reply) process.stdout.write(`${JSON.stringify(reply)}\n`);
+    } catch (error) {
+      // @ignore-catch: **不是吞错** —— 异常必须转成 JSON-RPC 错误帧回客户端（stdout 协议流），
+      // 细节只写 stderr（不污染协议流）；不让单条消息的异常把 server 打死成"掉线"。
+      const message = error instanceof Error ? error.message : String(error);
+      writeStderr(`处理消息失败: ${message}`);
+      const id = parsed.id ?? null;
+      process.stdout.write(
+        `${JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32603, message: 'internal error' } })}\n`
+      );
+    }
   });
 }
 

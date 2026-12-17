@@ -26,6 +26,12 @@ import {
   EVAL_DOMAIN_TOOLS_SPEC_ENV,
 } from '@modules/evals/benchmarks/domainToolServer';
 import type { DomainToolDef } from '@modules/evals/types';
+import {
+  emptyDomainState,
+  readDomainState,
+  stateHash,
+  writeDomainState,
+} from '@modules/evals/domainState';
 
 const SERVER_SCRIPT = resolve(
   import.meta.dir,
@@ -246,6 +252,47 @@ describe('handleDomainToolMessage（纯函数分发）', () => {
     expect(({} as Record<string, unknown>).status).toBeUndefined();
   });
 
+  it('验收 10（只读零副作用）：读工具不创建/不改写状态文件，状态哈希前后一致', () => {
+    const ws = makeWorkspace();
+    const stateFile = join(ws, '.eval', 'domain-state.json');
+    const ctx = { tools: TOOLS, stateFile };
+    const call = (name: string, args: unknown) =>
+      handleDomainToolMessage(ctx, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name, arguments: args },
+      }) as {
+        result: { content: Array<{ text: string }>; isError?: boolean };
+      };
+
+    // ① 尚无状态文件：读工具可用，但不得凭空落盘
+    const empty = call('get_order', { order_id: '#W1' });
+    expect(empty.result.isError).toBeUndefined();
+    expect(JSON.parse(empty.result.content[0].text)).toMatchObject({
+      collection: 'orders',
+      order_id: '#W1',
+      record: null,
+    });
+    expect(existsSync(stateFile)).toBe(false);
+
+    // ② 已有状态：读工具前后文件字节与状态哈希不变
+    const seed = emptyDomainState();
+    seed.collections.orders = {
+      '#W1': { order_id: '#W1', status: 'pending' },
+    };
+    writeDomainState(stateFile, seed);
+    const bytesBefore = readFileSync(stateFile);
+    const hashBefore = stateHash(seed);
+    const read = call('get_order', {});
+    expect(JSON.parse(read.result.content[0].text)).toMatchObject({
+      collection: 'orders',
+      records: { '#W1': { status: 'pending' } },
+    });
+    expect(readFileSync(stateFile).equals(bytesBefore)).toBe(true);
+    expect(stateHash(readDomainState(stateFile))).toBe(hashBefore);
+  });
+
   it('loadDomainToolSpec：缺 env / 规格非法 ⇒ 抛错', () => {
     expect(() => loadDomainToolSpec({})).toThrow(/缺少/);
     const ws = makeWorkspace();
@@ -349,5 +396,82 @@ describe('stdio MCP server（真子进程，行分隔 JSON-RPC）', () => {
       order_id: '#W9',
       status: 'shipped',
     });
+  }, 20_000);
+
+  it('验收 10（stdout 纯净）：每一行都是 JSON-RPC 2.0 帧，脏输入只回错误帧且不落盘', async () => {
+    const ws = makeWorkspace();
+    const specFile = join(ws, 'spec.json');
+    const stateFile = join(ws, '.eval', 'domain-state.json');
+    writeFileSync(specFile, JSON.stringify({ tools: TOOLS }), 'utf-8');
+
+    const child = spawn(process.execPath, ['run', SERVER_SCRIPT], {
+      cwd: APP_DIR,
+      env: {
+        ...process.env,
+        [EVAL_DOMAIN_TOOLS_SPEC_ENV]: specFile,
+        [EVAL_DOMAIN_STATE_FILE_ENV]: stateFile,
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    children.push(child);
+    let stdout = '';
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => {
+      stdout += chunk;
+    });
+    const send = (line: string): void => {
+      child.stdin?.write(`${line}\n`);
+    };
+    send(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-06-18' },
+      })
+    );
+    send(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }));
+    send(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: { name: 'get_order', arguments: { order_id: '#W1' } },
+      })
+    );
+    send('not-json-at-all');
+    send('[1,2,3]');
+
+    const countLines = (): string[] =>
+      stdout
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0);
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline && countLines().length < 5) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const lines = countLines();
+    expect(lines.length).toBe(5);
+    // 每一行都必须是 JSON-RPC 2.0 帧（没有任何诊断文本混入 stdout）
+    for (const line of lines) {
+      const frame = JSON.parse(line) as Record<string, unknown>;
+      expect(frame.jsonrpc).toBe('2.0');
+      expect(frame.id === null || typeof frame.id === 'number').toBe(true);
+    }
+    expect(JSON.parse(lines[0])).toMatchObject({
+      id: 1,
+      result: { serverInfo: { name: 'eval-domain' } },
+    });
+    expect(JSON.parse(lines[1])).toMatchObject({
+      id: 2,
+      result: { tools: [{ name: 'update_order' }, { name: 'get_order' }] },
+    });
+    expect(JSON.parse(lines[2])).toMatchObject({ id: 3, result: {} });
+    expect(JSON.parse(lines[3])).toMatchObject({ error: { code: -32700 } });
+    expect(JSON.parse(lines[4])).toMatchObject({ error: { code: -32600 } });
+
+    // 只读调用不创建状态文件（零副作用）
+    expect(existsSync(stateFile)).toBe(false);
   }, 20_000);
 });

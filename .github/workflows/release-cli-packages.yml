@@ -133,20 +133,34 @@ jobs:
           exit 1
 
       - name: Publish to npm (optional)
-        # 未配置 `NPM_TOKEN` ⇒ 步骤内自行跳过（step `if` 无法读 secrets 值）
-        continue-on-error: true
+        # 2026-12-18（P0-3）：未配置 `NPM_TOKEN` ⇒ 显式跳过（写 step summary，exit 0）；
+        # 有 token 时**发布失败必须红**（去掉原先的 continue-on-error —— 那会把失败静默记成成功）。
+        # 另修正路径：本作业 cwd 是 `app/`，包目录在 `../packaging/npm`（与上方 pack 步骤一致）。
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           if [ -z "${NPM_TOKEN:-}" ]; then
             echo "⚠️ 未配置 NPM_TOKEN ⇒ 跳过 npm 发布（tarball 已挂 GitHub Release，可离线安装/人工 publish）"
+            {
+              echo "### npm 发布：已跳过（未配置 NPM_TOKEN）"
+              echo ""
+              echo "tarball 仍在 GitHub Release 资产中，可离线安装或人工 \`npm publish\`。"
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          mkdir -p packaging/npm/dist
-          cp dist/main.js packaging/npm/dist/main.js
+          PKG_NAME="$(bun -e 'console.log(require("../packaging/npm/package.json").name)')"
+          mkdir -p ../packaging/npm/dist
+          cp dist/main.js ../packaging/npm/dist/main.js
           printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$HOME/.npmrc"
-          npm publish packaging/npm --access public
+          npm publish ../packaging/npm --access public
+          # 发布后断言 registry 版本一致（避免"发布成功但版本没动"）
+          PUBLISHED="$(npm view "${PKG_NAME}" version --registry=https://registry.npmjs.org)"
+          if [ "$PUBLISHED" != "$VERSION" ]; then
+            echo "::error::npm 版本不一致：registry=${PUBLISHED}，期望=${VERSION}"
+            exit 1
+          fi
+          echo "✅ npm 已发布：${PKG_NAME}@${VERSION}"
 
   # G2 剩余三期（2026-11-14）：三平台单文件二进制。
   # `bun build --compile` 只能产出**当前平台**产物 ⇒ 用矩阵在各自 OS 原生构建。

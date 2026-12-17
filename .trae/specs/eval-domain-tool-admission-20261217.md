@@ -103,6 +103,7 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
 | 22 | 状态文件缺失 ⇒ 判分边界（2026-12-17 增） | `checkStateFileHash`：状态文件不存在（从未落盘）时按空状态判——期望终态非空（或带非空 `initialState`）⇒ `pass:false`（含「终态哈希不一致」，不抛错）；期望为空且缺省初始态 ⇒ 空态即通过；判分**只读不建文件** |
 | 23 | 读工具无 collection / 缺 keyField（2026-12-17 增） | 读工具无 `effect` / 无 `collection` ⇒ 返回整份状态文档（全部集合）；缺 `keyField` ⇒ 默认用 `id` 作主键（带主键回单条、缺记录 `record: null`、不带主键回整集合）；只读不落盘 |
 | 24 | delete 工具语义边界（2026-12-17 增） | `applyDomainActions`：`kind:'delete'` 只删该主键、不动同集合其他记录；删不存在主键不报错、不臆造记录（重复删幂等）；先删后写同键可重新写回（非软删）；缺 `kind` 默认 `upsert` |
+| 25 | applyDomainActions 输入不可变（2026-12-17 增） | `applyDomainActions` 为纯函数：不就地修改 `initialState` 与 `action.arguments`；之后外部改入参不影响已得终态（深拷贝隔离）；同输入重算哈希一致 |
 
 ## 6. 分期
 
@@ -190,6 +191,9 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
    - **验收 24（delete 工具语义边界，2026-12-17 新增并已测）**：`kind:'delete'` 只删目标主键（同集合
      其他记录不动）；删不存在主键不报错也不臆造记录（重复删幂等）；先删后写同键可重新写回（非软删）；
      缺 `kind` 默认 `upsert`（`domainState.test.ts` 用例锁定）。
+   - **验收 25（applyDomainActions 输入不可变，2026-12-17 新增并已测）**：`applyDomainActions` 为纯函数，
+     不就地修改 `initialState` 与 `action.arguments`；之后外部修改这些入参不影响已得终态（深拷贝隔离）；
+     同输入重算哈希一致（`domainState.test.ts` 用例锁定）。
 3. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
 4. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
 

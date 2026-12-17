@@ -226,6 +226,63 @@ describe('写工具效果的确定性应用', () => {
     expect(upserted.state.collections.orders.A1).toEqual(UPDATE_A.arguments);
   });
 
+  it('验收 25（applyDomainActions 输入不可变）：不就地改 initialState / action.arguments；外部改入参不影响已得终态', () => {
+    const initialState = emptyDomainState();
+    initialState.collections.orders = {
+      A1: { order_id: 'A1', status: 'pending' },
+    };
+    const initialStateSnapshot = JSON.stringify(initialState);
+    const action: DomainAction = {
+      name: 'update_order',
+      arguments: { order_id: 'A1', status: 'cancelled' },
+    };
+    const actionArgsSnapshot = JSON.stringify(action.arguments);
+
+    const applied = applyDomainActions(TOOLS, initialState, [
+      {
+        name: 'update_order',
+        arguments: { order_id: 'A2', status: 'shipped' },
+      },
+      action,
+      { name: 'cancel_order', arguments: { order_id: 'A2' } },
+    ]);
+    expect(applied.error).toBeUndefined();
+    // 入参未被就地修改
+    expect(JSON.stringify(initialState)).toBe(initialStateSnapshot);
+    expect(JSON.stringify(action.arguments)).toBe(actionArgsSnapshot);
+
+    // 之后外部改入参不影响已得终态（终态是深拷贝隔离的）
+    action.arguments.status = 'mutated-later';
+    initialState.collections.orders.A1.status = 'mutated-later';
+    expect(applied.state.collections.orders).toEqual({
+      A1: { order_id: 'A1', status: 'cancelled' },
+    });
+
+    // 同输入重算 ⇒ 哈希一致（确定性）
+    const again = applyDomainActions(
+      TOOLS,
+      {
+        version: 1,
+        collections: {
+          orders: { A1: { order_id: 'A1', status: 'pending' } },
+        },
+      },
+      [
+        {
+          name: 'update_order',
+          arguments: { order_id: 'A2', status: 'shipped' },
+        },
+        {
+          name: 'update_order',
+          arguments: { order_id: 'A1', status: 'cancelled' },
+        },
+        { name: 'cancel_order', arguments: { order_id: 'A2' } },
+      ]
+    );
+    expect(again.error).toBeUndefined();
+    expect(stateHash(again.state)).toBe(stateHash(applied.state));
+  });
+
   it('未声明工具 / 只读工具当写操作 / 缺主键 ⇒ 显式报错（不静默跳过）', () => {
     expect(
       applyDomainActions(TOOLS, emptyDomainState(), [

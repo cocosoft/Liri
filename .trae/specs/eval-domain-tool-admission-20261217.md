@@ -88,6 +88,7 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
 | 7 | 沙箱真机：`GET /v1/tools/visibility` 含该工具 | 证明"模型这轮看得见"（第 10 条裁剪面） |
 | 8 | 状态文件越界 | 工具拒绝写（路径必须固定在 `<workspace>/.eval/` 内） |
 | 9 | 保留键注入（2026-12-17 增） | `__proto__` / `constructor` / `prototype` 作主键入参 ⇒ `isError` 拒绝，状态与对象原型均不被污染；读工具只认自有属性（不命中原型链） |
+| 10 | 只读零副作用 + stdout 纯净（2026-12-17 增） | 读工具不改写也不创建状态文件（字节与哈希前后一致）；MCP server 的 stdout **只有 JSON-RPC 2.0 行**（脏输入回 `-32700` / `-32600`，处理异常回 `-32603`，诊断只走 stderr） |
 
 ## 6. 分期
 
@@ -117,6 +118,11 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
      （否则 `collection['__proto__'] = rec` 改的是原型链、哈希里看不到）；`domainToolServer.ts#readToolView`
      只读自有属性（`hasOwnProperty`）⇒ 读工具不会命中原型链。单测：`domainState.test.ts`（upsert 与
      delete 两条路径均拒绝）+ `domainToolServer.test.ts`（`isError` 且读工具返回 `record: null`）。
+   - **验收 10（只读零副作用 + stdout 纯净，2026-12-17 新增并已测）**：
+     - 读工具（`readToolView` / `callDomainTool` 只读分支）不调用 `writeDomainState`：无状态文件时读工具可用
+       但不创建文件；有状态时文件字节与 `stateHash` 前后一致（`domainToolServer.test.ts` 纯函数用例）；
+     - `startDomainToolStdioServer`：stdout 只写 JSON-RPC 2.0 帧；非 JSON 行回 `-32700`、非对象 JSON 回 `-32600`、
+       处理异常回 `-32603` 且细节写 stderr（真子进程用例：5 个请求 → 5 行全为 JSON-RPC 帧，且只读调用后无状态文件）。
 3. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
 4. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
 

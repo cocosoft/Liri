@@ -550,4 +550,72 @@ describe('stdio MCP server（真子进程，行分隔 JSON-RPC）', () => {
     ]);
     expect(stateHash(readDomainState(stateFile))).toBe(stateHash(expected));
   }, 20_000);
+
+  it('验收 12（多沙箱隔离）：两个 server 实例各自状态文件，写入互不串台', async () => {
+    const wsA = makeWorkspace();
+    const wsB = makeWorkspace();
+    const specA = join(wsA, 'spec.json');
+    const specB = join(wsB, 'spec.json');
+    writeFileSync(specA, JSON.stringify({ tools: TOOLS }), 'utf-8');
+    writeFileSync(specB, JSON.stringify({ tools: TOOLS }), 'utf-8');
+    const stateA = join(wsA, '.eval', 'domain-state.json');
+    const stateB = join(wsB, '.eval', 'domain-state.json');
+
+    const a = startServer(specA, stateA);
+    const b = startServer(specB, stateB);
+    await a.rpc('initialize', { protocolVersion: '2025-06-18' });
+    await b.rpc('initialize', { protocolVersion: '2025-06-18' });
+
+    // A 写：只在 A 的状态文件落盘，B 的状态文件不会出现
+    const writeA = await a.rpc('tools/call', {
+      name: 'update_order',
+      arguments: { order_id: '#A1', status: 'cancelled' },
+    });
+    expect((writeA.result as { isError?: boolean }).isError).toBeUndefined();
+    expect(existsSync(stateA)).toBe(true);
+    expect(existsSync(stateB)).toBe(false);
+
+    // B 读：看不到 A 的记录（空集合）
+    const readB = await b.rpc('tools/call', {
+      name: 'get_order',
+      arguments: {},
+    });
+    const payloadB = JSON.parse(
+      (readB.result as { content: Array<{ text: string }> }).content[0].text
+    ) as unknown;
+    expect(payloadB).toMatchObject({ collection: 'orders', records: {} });
+
+    // B 写自己的记录：两份状态文件互不影响、哈希各算各的
+    const writeB = await b.rpc('tools/call', {
+      name: 'update_order',
+      arguments: { order_id: '#B1', status: 'shipped' },
+    });
+    expect((writeB.result as { isError?: boolean }).isError).toBeUndefined();
+    expect(Object.keys(readDomainState(stateA).collections.orders)).toEqual([
+      '#A1',
+    ]);
+    expect(Object.keys(readDomainState(stateB).collections.orders)).toEqual([
+      '#B1',
+    ]);
+    expect(stateHash(readDomainState(stateA))).toBe(
+      stateHash(
+        expectedState(TOOLS, emptyDomainState(), [
+          {
+            name: 'update_order',
+            arguments: { order_id: '#A1', status: 'cancelled' },
+          },
+        ])
+      )
+    );
+    expect(stateHash(readDomainState(stateB))).toBe(
+      stateHash(
+        expectedState(TOOLS, emptyDomainState(), [
+          {
+            name: 'update_order',
+            arguments: { order_id: '#B1', status: 'shipped' },
+          },
+        ])
+      )
+    );
+  }, 20_000);
 });

@@ -94,6 +94,7 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
 | 13 | 坏状态文件 fail-closed（2026-12-17 增） | 状态文件为非法 JSON 时，读工具与写工具都回 `isError`（含「状态文件不可读」）；server 不被打成掉线（`ping` 仍响应）；坏文件原样保留（不覆盖现场） |
 | 14 | 失败写入零副作用（2026-12-17 增） | 被拒的调用（未声明工具 / 缺主键 / 非对象入参）**不改变状态文件字节**；被拒之后合法写入仍照常生效，终态 == 仅该合法操作的重放 |
 | 15 | tools/list 最小暴露 + schema 透传（2026-12-17 增） | `tools/list` 只返回 `name` / `description` / `inputSchema`（不泄露 `effect` / `mode` 等内部字段）；`inputSchema` 与任务定义 `parameters` 逐字一致；缺 `parameters` ⇒ 空对象 schema、缺 `description` ⇒ 不出该字段 |
+| 16 | 写工具缺 effect fail-closed（2026-12-17 增） | 写工具未声明 `effect` 时：`tools/call` 回 `isError`（含「未声明 effect」），且**不创建/不修改**状态文件（尚未有文件 ⇒ 不创建；已有 ⇒ 字节不变） |
 
 ## 6. 分期
 
@@ -147,6 +148,9 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
      `name` / `description` / `inputSchema` 三键（含嵌套/枚举/required/additionalProperties 的
      `parameters` 逐字透传）；缺 `description`/`parameters` 时不补假字段；整份响应不含
      `effect` / `collection` / `keyField` 等内部定义（`domainToolServer.test.ts` 用例锁定）。
+   - **验收 16（写工具缺 effect fail-closed，2026-12-17 新增并已测）**：spec 里 `mode: 'write'`
+     却不带 `effect` 的工具 ⇒ `tools/call` 回 `isError`（含「未声明 effect」）；无状态文件时不创建、
+     已有状态文件时字节不变。纯函数层与真子进程 stdio 各一例（`domainToolServer.test.ts` 锁定）。
 3. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
 4. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
 

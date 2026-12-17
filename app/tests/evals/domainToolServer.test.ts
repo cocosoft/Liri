@@ -417,6 +417,42 @@ describe('handleDomainToolMessage（纯函数分发）', () => {
     );
   });
 
+  it('验收 16（写工具缺 effect fail-closed）：tools/call 回 isError（未声明 effect），不建/不改状态文件', () => {
+    const ws = makeWorkspace();
+    const stateFile = join(ws, '.eval', 'domain-state.json');
+    const broken: DomainToolDef[] = [
+      { name: 'update_order', mode: 'write' },
+      { name: 'get_order', mode: 'read' },
+    ];
+    const ctx = { tools: broken, stateFile };
+    const call = (name: string, args: unknown) =>
+      handleDomainToolMessage(ctx, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name, arguments: args },
+      }) as {
+        result: { content: Array<{ text: string }>; isError?: boolean };
+      };
+
+    // 尚无状态文件：被拒且不创建
+    const first = call('update_order', { order_id: '#W1', status: 'x' });
+    expect(first.result.isError).toBe(true);
+    expect(first.result.content[0].text).toContain('未声明 effect');
+    expect(existsSync(stateFile)).toBe(false);
+
+    // 已有状态文件：同样被拒且字节不变
+    const seed = emptyDomainState();
+    seed.collections.orders = {
+      '#W1': { order_id: '#W1', status: 'pending' },
+    };
+    writeDomainState(stateFile, seed);
+    const bytesBefore = readFileSync(stateFile);
+    const second = call('update_order', { order_id: '#W1', status: 'x' });
+    expect(second.result.isError).toBe(true);
+    expect(readFileSync(stateFile).equals(bytesBefore)).toBe(true);
+  });
+
   it('loadDomainToolSpec：缺 env / 规格非法 ⇒ 抛错', () => {
     expect(() => loadDomainToolSpec({})).toThrow(/缺少/);
     const ws = makeWorkspace();
@@ -809,5 +845,31 @@ describe('stdio MCP server（真子进程，行分隔 JSON-RPC）', () => {
         ])
       )
     );
+  }, 20_000);
+
+  it('验收 16（写工具缺 effect fail-closed，stdio）：tools/call 回 isError（未声明 effect），不建状态文件', async () => {
+    const ws = makeWorkspace();
+    const specFile = join(ws, 'spec.json');
+    const stateFile = join(ws, '.eval', 'domain-state.json');
+    const brokenTools: DomainToolDef[] = [
+      { name: 'update_order', mode: 'write' },
+      { name: 'get_order', mode: 'read' },
+    ];
+    writeFileSync(specFile, JSON.stringify({ tools: brokenTools }), 'utf-8');
+
+    const { rpc } = startServer(specFile, stateFile);
+    await rpc('initialize', { protocolVersion: '2025-06-18' });
+    const res = await rpc('tools/call', {
+      name: 'update_order',
+      arguments: { order_id: '#W1', status: 'cancelled' },
+    });
+    const result = res.result as {
+      isError?: boolean;
+      content: Array<{ text: string }>;
+    };
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('未声明 effect');
+    // 状态文件没被创建（没有写盘发生）
+    expect(existsSync(stateFile)).toBe(false);
   }, 20_000);
 });

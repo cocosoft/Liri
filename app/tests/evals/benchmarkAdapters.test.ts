@@ -1449,7 +1449,10 @@ describe('Terminal-Bench 适配器', () => {
       await expect(task.assert({ ...ctx(''), workspace })).rejects.toThrow(
         '容器无法启动'
       );
-    }
+    },
+    // 2026-12-17：真 docker「镜像不存在」探测在满载 CI 下 6–7.8s（默认 5s 超时 ⇒ flake）
+    // ⇒ 单独放宽到 20s（断言语义不变；见本地台账 附五）
+    20_000
   );
 });
 

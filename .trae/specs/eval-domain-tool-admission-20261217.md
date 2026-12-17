@@ -100,6 +100,7 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
 | 19 | stateCheck 单一判据点（2026-12-17 增） | 带 `stateCheck` 的任务：`runner.ts#runAssert` 只调 `stateCheck`（传 `stateFile = <workspace>/.eval/domain-state.json`），不调 `assert`、超时不回落；无 `stateCheck` 照旧调 `assert` |
 | 20 | tau-bench state-file 生命周期（2026-12-17 增） | `stateMode: 'state-file'`：`setup` 把（非空）`initialState` 落盘到 `<workspace>/.eval/domain-state.json`（规范化 JSON + LF）；setup 未跑（文件不存在）⇒ 断言失败且判分**只读不建文件**；`replayed` 口径不提供 `setup`（不落盘） |
 | 21 | state-file 缺 domainTools fail-closed（2026-12-17 增） | `createTauBenchAdapter({ stateMode: 'state-file' })` 未给非空 `domainTools`（缺省或 `[]`）⇒ **构造期抛错**（不静默退化为动作匹配）；缺省 `stateMode` 仍可不给 `domainTools`（既有行为不变） |
+| 22 | 状态文件缺失 ⇒ 判分边界（2026-12-17 增） | `checkStateFileHash`：状态文件不存在（从未落盘）时按空状态判——期望终态非空（或带非空 `initialState`）⇒ `pass:false`（含「终态哈希不一致」，不抛错）；期望为空且缺省初始态 ⇒ 空态即通过；判分**只读不建文件** |
 
 ## 6. 分期
 
@@ -177,6 +178,10 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
      但未给非空 `domainTools`（缺省或 `[]`）⇒ `createTauBenchAdapter` **构造期抛错**（此前会静默退化为
      动作匹配口径）；给了 `domainTools` 照常、缺省 `stateMode` 仍可不给
      （`benchmarkAdapters.test.ts` 用例锁定）。
+   - **验收 22（状态文件缺失 ⇒ 判分边界，2026-12-17 新增并已测）**：`checkStateFileHash` 在状态文件
+     从未落盘（不存在）时按空状态判：期望非空 / 带非空 `initialState` ⇒ `pass:false`（「终态哈希不一致」，
+     不抛错）；期望为空且缺省初始态 ⇒ 空态即通过；三种情形判分都不创建状态文件
+     （`domainState.test.ts` 用例锁定）。
 3. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
 4. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
 

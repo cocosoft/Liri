@@ -8,7 +8,13 @@
  * 两种判据（重放 vs 状态文件）的通过/失败语义，以及全部 fail-closed 分支。
  */
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'bun:test';
@@ -308,5 +314,44 @@ describe('口径 B：读状态文件比终态哈希（官方语义）', () => {
     });
     expect(result.pass).toBe(false);
     expect(result.reason).toMatch(/状态文件不可读/);
+  });
+
+  it('验收 22（状态文件缺失边界）：期望非空且文件不存在 ⇒ 失败（不抛错、不建文件）；期望为空且缺失 ⇒ 空态即通过', () => {
+    const workspace = makeWorkspace();
+    const file = domainStatePath(workspace);
+
+    // 期望非空、状态文件从未落盘 ⇒ 判失败（不抛错），且判分只读不创建文件
+    const missing = checkStateFileHash({
+      defs: TOOLS,
+      expectedActions: [UPDATE_A],
+      stateFile: file,
+    });
+    expect(missing.pass).toBe(false);
+    expect(missing.reason).toMatch(/终态哈希不一致/);
+    expect(existsSync(file)).toBe(false);
+
+    // 期望为空（无写操作）且文件缺失 ⇒ 空态即通过
+    const emptyExpected = checkStateFileHash({
+      defs: TOOLS,
+      expectedActions: [],
+      stateFile: file,
+    });
+    expect(emptyExpected.pass).toBe(true);
+    expect(existsSync(file)).toBe(false);
+
+    // 非空初始态 + 无写操作：文件缺失（读到空态）≠ 初始态 ⇒ 失败（不误判为"空态通过"）
+    const seeded = emptyDomainState();
+    seeded.collections.orders = {
+      '#W1': { order_id: '#W1', status: 'pending' },
+    };
+    const withInitial = checkStateFileHash({
+      defs: TOOLS,
+      expectedActions: [],
+      stateFile: file,
+      initialState: seeded,
+    });
+    expect(withInitial.pass).toBe(false);
+    expect(withInitial.reason).toMatch(/终态哈希不一致/);
+    expect(existsSync(file)).toBe(false);
   });
 });

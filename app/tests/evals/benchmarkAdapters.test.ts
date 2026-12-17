@@ -806,6 +806,22 @@ describe('τ-bench 状态口径（X2.1，2026-12-17）', () => {
     );
     expect(replayedTask.setup).toBeUndefined();
   });
+
+  it('验收 21（state-file 缺 domainTools fail-closed）：未给非空 domainTools ⇒ 构造期抛错（不静默退化为动作匹配）', () => {
+    expect(() => createTauBenchAdapter({ stateMode: 'state-file' })).toThrow(
+      /stateMode='state-file' 需要非空 domainTools/
+    );
+    expect(() =>
+      createTauBenchAdapter({ stateMode: 'state-file', domainTools: [] })
+    ).toThrow(/stateMode='state-file' 需要非空 domainTools/);
+
+    // 正向对照：给了 domainTools 照常构造
+    expect(() =>
+      createTauBenchAdapter({ stateMode: 'state-file', domainTools })
+    ).not.toThrow();
+    // 缺省 stateMode（replayed）仍可不给 domainTools（既有行为不变）
+    expect(() => createTauBenchAdapter({})).not.toThrow();
+  });
 });
 
 describe('SWE-bench Verified 适配器', () => {

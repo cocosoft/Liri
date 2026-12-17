@@ -109,6 +109,7 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
 | 28 | 写工具回执与落盘一致（2026-12-17 增） | `tools/call` 写工具回执 `{ok:true,state}`：回执 `state` 与落盘后读回的状态哈希一致；落盘字节 = 规范化 JSON + LF，且其 sha256 与 `stateHash` 相同（同源） |
 | 29 | stdio 多帧/空行/CRLF 边界（2026-12-17 增） | 单块写入两帧 JSON-RPC（CRLF 行尾 + 中间空行）⇒ 两个请求都得到回复、空行被忽略不产生错误帧、不串帧（stdout 仅两行 JSON-RPC） |
 | 30 | MCP 握手/心跳边界（2026-12-17 增） | `initialize` 缺 `params` / 缺 `protocolVersion` / 非字符串 ⇒ 回退默认 `2024-11-05`（字符串版本照常回显）；`ping` ⇒ 空结果 `{}`（无错误、无副作用） |
+| 31 | tools/call 缺参边界（2026-12-18 增） | 缺 `params` / 缺 `name` / `name` 非字符串 ⇒ `isError`（未声明工具，不崩）；读工具缺 `arguments` / 非对象 ⇒ 按空对象处理（回整集合）；写工具缺 `arguments` / 非对象 ⇒ 缺主键被拒且不创建状态文件 |
 
 ## 6. 分期
 
@@ -215,6 +216,10 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
    - **验收 30（MCP 握手/心跳边界，2026-12-17 新增并已测）**：`initialize` 缺 `params` / 缺
      `protocolVersion` / 非字符串 ⇒ 回退默认 `2024-11-05`（字符串版本照常回显）；`ping` ⇒ 空结果 `{}`
      （无错误、无副作用）（`domainToolServer.test.ts` 用例锁定）。
+   - **验收 31（tools/call 缺参边界，2026-12-18 新增并已测）**：缺 `params` / 缺 `name` / `name` 非字符串
+     ⇒ `isError`（未声明工具，不崩）；读工具缺 `arguments` / 非对象 ⇒ 按空对象处理（回整集合）；
+     写工具缺 `arguments` / 非对象 ⇒ 缺主键被拒（`isError`）且不创建状态文件
+     （`domainToolServer.test.ts` 用例锁定）。
 3. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
 4. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
 

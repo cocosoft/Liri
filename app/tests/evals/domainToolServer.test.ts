@@ -125,6 +125,43 @@ describe('handleDomainToolMessage（纯函数分发）', () => {
     ).toMatchObject({ error: { code: -32601 } });
   });
 
+  it('验收 30（MCP 握手/心跳边界）：initialize 缺 protocolVersion 或非字符串 ⇒ 回退默认 2024-11-05；ping 回空结果', () => {
+    const stateFile = join(makeWorkspace(), 's.json');
+    const ctx = { tools: TOOLS, stateFile };
+    const init = (params?: unknown) =>
+      handleDomainToolMessage(ctx, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        ...(params === undefined ? {} : { params }),
+      }) as {
+        result: { protocolVersion: string; serverInfo: { name: string } };
+      };
+
+    // 缺 params / 缺 protocolVersion / 非字符串 ⇒ 回退默认版本
+    expect(init(undefined).result.protocolVersion).toBe('2024-11-05');
+    expect(init({}).result.protocolVersion).toBe('2024-11-05');
+    expect(init({ protocolVersion: 20250618 }).result.protocolVersion).toBe(
+      '2024-11-05'
+    );
+    expect(init({ protocolVersion: null }).result.protocolVersion).toBe(
+      '2024-11-05'
+    );
+    // 字符串版本照常回显
+    expect(init({ protocolVersion: '2025-06-18' }).result.protocolVersion).toBe(
+      '2025-06-18'
+    );
+
+    // ping ⇒ 空结果对象（无错误、无副作用）
+    const ping = handleDomainToolMessage(ctx, {
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'ping',
+    }) as { id: number; result: Record<string, unknown> };
+    expect(ping).toEqual({ jsonrpc: '2.0', id: 2, result: {} });
+    expect(existsSync(stateFile)).toBe(false);
+  });
+
   it('tools/list 暴露名称 / 描述 / inputSchema（缺 parameters 用空对象 schema）', () => {
     const reply = handleDomainToolMessage(
       ctx(join(makeWorkspace(), 's.json')),

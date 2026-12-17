@@ -12,6 +12,7 @@
  *
  * 用法：
  *   bun run scripts/gen-package-manifests.ts --version 0.5.28 --artifact dist/liri-cli.tgz
+ *   bun run scripts/gen-package-manifests.ts --version 0.5.28 --artifact <path> --repo <owner/name>
  *   bun run scripts/gen-package-manifests.ts --version 0.5.28 --artifact <path> --check
  *   bun run scripts/gen-package-manifests.ts --version 0.5.28 --placeholder
  *   bun run scripts/gen-package-manifests.ts --standalone --version 0.5.28 --assets app/dist/cli-bin
@@ -44,9 +45,27 @@ import { renderSha256Sums } from './build-cli-binary';
 /** 仓库根（脚本位于 `scripts/`） */
 const REPO_ROOT = resolve(import.meta.dir, '..');
 
-/** 发布产物下载地址前缀（发版时由 CI 传入真实 Release 资产 URL） */
-export const DEFAULT_DOWNLOAD_BASE =
-  'https://github.com/openliri/Liri/releases/download';
+/**
+ * 默认仓库 slug（`owner/name`）—— 清单里仓库地址的**唯一来源**（2026-12-18 P0-1）。
+ *
+ * `--repo <owner/name>` 可覆盖；缺省时由 `--download-base` 推导，再缺省才用它。
+ */
+export const DEFAULT_REPO_SLUG = 'cocosoft/Liri';
+
+/** 发布产物下载地址前缀（发版时由 CI 传入真实 Release 资产 URL；缺省由 {@link DEFAULT_REPO_SLUG} 推导） */
+export const DEFAULT_DOWNLOAD_BASE = `https://github.com/${DEFAULT_REPO_SLUG}/releases/download`;
+
+/** 从 `--download-base` 推导仓库 slug（`https://github.com/<owner>/<name>/releases/download`） */
+export function repoSlugFromDownloadBase(downloadBase: string): string {
+  const match =
+    /^https:\/\/github\.com\/([^/\s]+\/[^/\s]+)\/releases\/download\/?$/.exec(
+      downloadBase.trim()
+    );
+  return match ? match[1] : DEFAULT_REPO_SLUG;
+}
+
+/** `--repo` 形态（`owner/name`；非法即拒绝，不猜） */
+const REPO_SLUG_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 /** 清单输出路径（相对仓库根） */
 export const MANIFEST_PATHS = {
@@ -67,10 +86,20 @@ export interface ManifestInput {
   sha256: string;
   /** 下载地址前缀（缺省 {@link DEFAULT_DOWNLOAD_BASE}） */
   downloadBase?: string;
+  /** 仓库 slug（`owner/name`；缺省由 `downloadBase` 推导，再缺省 {@link DEFAULT_REPO_SLUG}） */
+  repo?: string;
+}
+
+function resolvedDownloadBase(input: { downloadBase?: string }): string {
+  return input.downloadBase ?? DEFAULT_DOWNLOAD_BASE;
+}
+
+function resolvedRepo(input: { repo?: string; downloadBase?: string }): string {
+  return input.repo ?? repoSlugFromDownloadBase(resolvedDownloadBase(input));
 }
 
 function downloadUrl(input: ManifestInput): string {
-  const base = input.downloadBase ?? DEFAULT_DOWNLOAD_BASE;
+  const base = resolvedDownloadBase(input);
   return `${base}/v${input.version}/${input.artifactName}`;
 }
 
@@ -80,6 +109,8 @@ function downloadUrl(input: ManifestInput): string {
  * 产物内含 `Liri.cmd` 启动脚本（由发版作业打包时生成），Scoop 只负责落盘与暴露 `liri`。
  */
 export function renderScoopManifest(input: ManifestInput): string {
+  const repo = resolvedRepo(input);
+  const base = resolvedDownloadBase(input);
   return `${JSON.stringify(
     {
       $schema:
@@ -97,11 +128,11 @@ export function renderScoopManifest(input: ManifestInput): string {
         },
       },
       bin: [['Liri.cmd', 'liri']],
-      checkver: { github: 'https://github.com/openliri/Liri' },
+      checkver: { github: `https://github.com/${repo}` },
       autoupdate: {
         architecture: {
           '64bit': {
-            url: `${DEFAULT_DOWNLOAD_BASE}/v$version/liri-cli-$version.tgz`,
+            url: `${base}/v$version/liri-cli-$version.tgz`,
           },
         },
       },
@@ -250,10 +281,12 @@ export interface StandaloneInput {
   version: string;
   assets: ReadonlyArray<StandaloneAsset>;
   downloadBase?: string;
+  /** 仓库 slug（`owner/name`；缺省由 `downloadBase` 推导，再缺省 {@link DEFAULT_REPO_SLUG}） */
+  repo?: string;
 }
 
 function assetUrl(input: StandaloneInput, asset: StandaloneAsset): string {
-  const base = input.downloadBase ?? DEFAULT_DOWNLOAD_BASE;
+  const base = resolvedDownloadBase(input);
   return `${base}/v${input.version}/${asset.name}`;
 }
 
@@ -287,7 +320,7 @@ export function renderScoopStandaloneManifest(input: StandaloneInput): string {
         '64bit': { url: assetUrl(input, win), hash: win.sha256 },
       },
       bin: [[win.name, 'liri']],
-      checkver: { github: 'https://github.com/openliri/Liri' },
+      checkver: { github: `https://github.com/${resolvedRepo(input)}` },
       '//': '由 scripts/gen-package-manifests.ts --standalone 生成；不含 bun 前置。',
     },
     null,
@@ -493,6 +526,7 @@ function parseArgs(argv: string[]): {
   check: boolean;
   placeholder: boolean;
   downloadBase?: string;
+  repo?: string;
 } | null {
   const get = (name: string): string | undefined => {
     const i = argv.indexOf(`--${name}`);
@@ -508,6 +542,7 @@ function parseArgs(argv: string[]): {
     check: argv.includes('--check'),
     placeholder,
     ...(get('download-base') ? { downloadBase: get('download-base') } : {}),
+    ...(get('repo') ? { repo: get('repo') } : {}),
   };
 }
 
@@ -547,10 +582,16 @@ function runStandalone(argv: string[]): number {
   }
 
   const downloadBase = get('download-base');
+  const repo = get('repo');
+  if (repo !== undefined && !REPO_SLUG_RE.test(repo)) {
+    console.error(`❌ --repo 必须是 owner/name 形式：${repo}`);
+    return 1;
+  }
   const rendered = renderStandaloneManifests({
     version,
     assets,
     ...(downloadBase ? { downloadBase } : {}),
+    ...(repo ? { repo } : {}),
   });
   for (const [rel, content] of Object.entries(rendered)) {
     const abs = join(REPO_ROOT, rel);
@@ -633,8 +674,12 @@ function main(argv: string[]): number {
   const args = parseArgs(argv);
   if (!args) {
     console.error(
-      '用法：bun run scripts/gen-package-manifests.ts --version <v> --artifact <path> [--check] [--download-base <url>] | --version <v> --placeholder'
+      '用法：bun run scripts/gen-package-manifests.ts --version <v> --artifact <path> [--check] [--download-base <url>] [--repo <owner/name>] | --version <v> --placeholder'
     );
+    return 1;
+  }
+  if (args.repo !== undefined && !REPO_SLUG_RE.test(args.repo)) {
+    console.error(`❌ --repo 必须是 owner/name 形式：${args.repo}`);
     return 1;
   }
   if (!args.placeholder && !existsSync(args.artifact)) {
@@ -647,6 +692,7 @@ function main(argv: string[]): number {
     artifactName: `liri-cli-${args.version}.tgz`,
     sha256: args.placeholder ? '0'.repeat(64) : sha256OfFile(args.artifact),
     ...(args.downloadBase ? { downloadBase: args.downloadBase } : {}),
+    ...(args.repo ? { repo: args.repo } : {}),
   };
   const rendered = renderAllManifests(input);
 

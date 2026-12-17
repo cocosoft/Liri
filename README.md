@@ -458,19 +458,16 @@ Liri/                            # 工程根目录
 │   └── package.json
 ├── packages/                    # 已物理拆包的模块（共 23 个；说明符仍为 @modules/<m>；
 │                                #   含 package.json 的子包总数（45）与口径见 STATUS.md）
-│   ├── service 层（2）：service / channels
-│   ├── app 层（21）：agent / auto-reply / buddy / compaction / context-engine / docs /
-│   │                 dream / evals / governance / plugin-sdk / proactive / project /
-│   │                 query / resourceGovernor / sandbox / skills / subagent /
-│   │                 tokenBudget / tool / vfs / workspaces
-│   ├── 依赖层（2）：kernel / infra
-│   ├── 工具包（14）：tool-base / tool-runtime / tool-agent / tool-browser / tool-code /
-│   │                tool-desktop / tool-mcp / tool-media / tool-session / tool-task /
-│   │                tool-web / tool-workspace / tool-office / office
-│   └── 能力包（6）：hooks / knowledge / mcp / plugins / tasks / workflow
+│   ├── service 层：service / channels
+│   └── app 层（21 个）：agent / auto-reply / buddy / compaction / context-engine / docs /
+│                        dream / evals / governance / plugin-sdk / proactive / project /
+│                        query / resourceGovernor / sandbox / skills / subagent /
+│                        tokenBudget / tool / vfs / workspaces
 ├── client/                      # 桌面客户端（Tauri v2 + React）
 └── .github/workflows/           # CI/CD 自动化
 ```
+
+> **包口径说明**：`packages/` 下另有 22 个非 `@modules/*` 别名子包（依赖层 kernel、infra；工具包 tool-base、tool-runtime、tool-agent、tool-browser、tool-code、tool-desktop、tool-mcp、tool-media、tool-session、tool-task、tool-web、tool-workspace、tool-office、office；能力包 hooks、knowledge、mcp、plugins、tasks、workflow），与上表 23 个合计 45 个含 `package.json` 的子目录（M-A），两种口径见 [STATUS.md](STATUS.md)。
 
 ---
 

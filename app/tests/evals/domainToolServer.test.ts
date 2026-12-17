@@ -324,6 +324,52 @@ describe('handleDomainToolMessage（纯函数分发）', () => {
     expect(readFileSync(stateFile, 'utf-8')).toBe('{not valid json');
   });
 
+  it('验收 14（失败写入零副作用）：被拒调用不改状态文件字节，后续合法写入仍正确', () => {
+    const ws = makeWorkspace();
+    const stateFile = join(ws, '.eval', 'domain-state.json');
+    const seed = emptyDomainState();
+    seed.collections.orders = {
+      '#W1': { order_id: '#W1', status: 'pending' },
+    };
+    writeDomainState(stateFile, seed);
+    const bytesBefore = readFileSync(stateFile);
+    const ctx = { tools: TOOLS, stateFile };
+    const call = (name: string, args: unknown) =>
+      handleDomainToolMessage(ctx, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name, arguments: args },
+      }) as {
+        result: { content: Array<{ text: string }>; isError?: boolean };
+      };
+
+    // ① 未声明工具；② 缺主键（空对象 / 非对象入参都视为无主键）
+    expect(call('delete_everything', { order_id: '#W1' }).result.isError).toBe(
+      true
+    );
+    expect(call('update_order', { status: 'x' }).result.isError).toBe(true);
+    expect(call('update_order', 'not-an-object').result.isError).toBe(true);
+    // ③ 被拒之后状态文件字节原封不动（不半写、不弄坏已有终态）
+    expect(readFileSync(stateFile).equals(bytesBefore)).toBe(true);
+    // ④ 之后合法写入照常生效，终态 == 仅该合法操作重放到初始状态的结果
+    const ok = call('update_order', {
+      order_id: '#W1',
+      status: 'cancelled',
+    });
+    expect(ok.result.isError).toBeUndefined();
+    expect(stateHash(readDomainState(stateFile))).toBe(
+      stateHash(
+        expectedState(TOOLS, seed, [
+          {
+            name: 'update_order',
+            arguments: { order_id: '#W1', status: 'cancelled' },
+          },
+        ])
+      )
+    );
+  });
+
   it('loadDomainToolSpec：缺 env / 规格非法 ⇒ 抛错', () => {
     expect(() => loadDomainToolSpec({})).toThrow(/缺少/);
     const ws = makeWorkspace();
@@ -673,5 +719,48 @@ describe('stdio MCP server（真子进程，行分隔 JSON-RPC）', () => {
     expect((await rpc('ping')).result).toEqual({});
     // 坏文件原样保留（现场未被覆盖）
     expect(readFileSync(stateFile, 'utf-8')).toBe('{broken');
+  }, 20_000);
+
+  it('验收 14（失败写入零副作用，stdio）：连续被拒调用后字节不变，合法写入仍正确', async () => {
+    const ws = makeWorkspace();
+    const specFile = join(ws, 'spec.json');
+    const stateFile = join(ws, '.eval', 'domain-state.json');
+    writeFileSync(specFile, JSON.stringify({ tools: TOOLS }), 'utf-8');
+    const seed = emptyDomainState();
+    seed.collections.orders = {
+      '#W1': { order_id: '#W1', status: 'pending' },
+    };
+    writeDomainState(stateFile, seed);
+    const bytesBefore = readFileSync(stateFile);
+
+    const { rpc } = startServer(specFile, stateFile);
+    await rpc('initialize', { protocolVersion: '2025-06-18' });
+    const attempts: Array<[string, Record<string, unknown>]> = [
+      ['delete_everything', { order_id: '#W1' }],
+      ['update_order', { status: 'x' }],
+      ['update_order', {}],
+    ];
+    for (const [name, args] of attempts) {
+      const res = await rpc('tools/call', { name, arguments: args });
+      expect((res.result as { isError?: boolean }).isError).toBe(true);
+    }
+    // 被拒调用没有动过状态文件
+    expect(readFileSync(stateFile).equals(bytesBefore)).toBe(true);
+    // 合法写入照常生效，终态 == 只重放这一条合法写操作
+    const ok = await rpc('tools/call', {
+      name: 'update_order',
+      arguments: { order_id: '#W1', status: 'cancelled' },
+    });
+    expect((ok.result as { isError?: boolean }).isError).toBeUndefined();
+    expect(stateHash(readDomainState(stateFile))).toBe(
+      stateHash(
+        expectedState(TOOLS, seed, [
+          {
+            name: 'update_order',
+            arguments: { order_id: '#W1', status: 'cancelled' },
+          },
+        ])
+      )
+    );
   }, 20_000);
 });

@@ -111,6 +111,7 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
 | 30 | MCP 握手/心跳边界（2026-12-17 增） | `initialize` 缺 `params` / 缺 `protocolVersion` / 非字符串 ⇒ 回退默认 `2024-11-05`（字符串版本照常回显）；`ping` ⇒ 空结果 `{}`（无错误、无副作用） |
 | 31 | tools/call 缺参边界（2026-12-18 增） | 缺 `params` / 缺 `name` / `name` 非字符串 ⇒ `isError`（未声明工具，不崩）；读工具缺 `arguments` / 非对象 ⇒ 按空对象处理（回整集合）；写工具缺 `arguments` / 非对象 ⇒ 缺主键被拒且不创建状态文件 |
 | 32 | readDomainState 形态校验边界（2026-12-18 增） | 顶层 / `collections` / 集合映射 / 每条记录 四层一律拒绝数组与非对象（`typeof [] === 'object'` 陷阱）⇒ 抛「形态非法」；缺 `version` / `version≠1` 同样抛错；合法空集合与带记录集合读回原样 |
+| 33 | 同名工具等价判定边界（2026-12-18 增） | `collectEvalDomainTools` 等价比较改按规范化 JSON（键序无关）：仅键序不同 ⇒ 去重（此前 `JSON.stringify` 误判冲突）；值/字段不同 ⇒ 仍抛冲突（不静默合并）；数组顺序仍承载语义 |
 
 ## 6. 分期
 
@@ -225,6 +226,10 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
      收紧 —— 顶层 / `collections` / 集合映射 / 每条记录 四层一律拒绝数组与非对象（原实现只查
      `typeof === 'object'`，`collections: []` 等会混过校验 ⇒ 发现即修的预存缺陷）；缺 `version` /
      `version≠1` 同样抛「形态非法」；合法空集合与带记录集合读回原样（`domainState.test.ts` 锁定）。
+   - **验收 33（同名工具等价判定边界，2026-12-18 新增并已测）**：`collectEvalDomainTools` 的等价比较
+     改按规范化 JSON（键序无关）—— 仅键序不同 ⇒ 等价去重（原先 `JSON.stringify` 因键序误判冲突，
+     属发现即修）；值/字段不同 ⇒ 仍抛冲突（不静默合并）；数组顺序仍承载语义
+     （`domainToolServer.test.ts` 用例锁定）。
 3. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
 4. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
 

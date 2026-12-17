@@ -25,6 +25,7 @@ import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import {
   applyDomainActions,
+  canonicalJson,
   readDomainState,
   writeDomainState,
   type DomainAction,
@@ -85,6 +86,9 @@ export function loadDomainToolSpec(
  * 任务本来就共用一套领域工具（官方 tools.py 即如此），所以并集与官方一致；但**混跑多个
  * benchmark** 时各自的领域工具会互相可见（想按 task 隔离请用 `--fresh-per-task` 分次跑）。
  * 同名工具而定义不一致 ⇒ 抛错（fail-closed：不定哪个才是对的，就不启动）。
+ *
+ * 验收 33（2026-12-18）：等价判定按**规范化 JSON**（键序无关）比较 —— 同一份定义仅键序不同
+ * 不算冲突（`JSON.stringify` 会因对象键序误判）；值/字段不同仍抛错，数组顺序仍承载语义。
  */
 export function collectEvalDomainTools(
   tasks: readonly { domainTools?: readonly DomainToolDef[] }[]
@@ -93,7 +97,7 @@ export function collectEvalDomainTools(
   for (const task of tasks) {
     for (const tool of task.domainTools ?? []) {
       const existing = byName.get(tool.name);
-      if (existing && JSON.stringify(existing) !== JSON.stringify(tool)) {
+      if (existing && canonicalJson(existing) !== canonicalJson(tool)) {
         throw new Error(
           `领域工具 ${tool.name} 在不同任务里定义不一致（无法合并为一张工具表）`
         );

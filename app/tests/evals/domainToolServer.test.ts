@@ -750,6 +750,39 @@ describe('collectEvalDomainTools（验收 18：CLI 领域工具并集）', () =>
       ])
     ).toThrow(/领域工具 update_order 在不同任务里定义不一致/);
   });
+
+  it('验收 33（同名工具等价判定）：仅键序不同 ⇒ 等价去重；值/字段不同 ⇒ 仍抛冲突', () => {
+    const base: DomainToolDef = {
+      name: 'update_order',
+      description: '更新订单状态',
+      mode: 'write',
+      effect: { collection: 'orders', keyField: 'order_id' },
+      parameters: { type: 'object', required: ['order_id'] },
+    };
+    // 仅键序不同（顶层字段反向书写、effect 字段反序）⇒ 语义等价，去重
+    const reordered: DomainToolDef = {
+      parameters: { required: ['order_id'], type: 'object' },
+      effect: { keyField: 'order_id', collection: 'orders' },
+      mode: 'write',
+      description: '更新订单状态',
+      name: 'update_order',
+    };
+    const merged = collectEvalDomainTools([
+      { domainTools: [base] },
+      { domainTools: [reordered] },
+      { domainTools: [base] },
+    ]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toEqual(base);
+
+    // 值不同 / 字段缺失 ⇒ 仍视为冲突抛错（不静默合并）
+    expect(() =>
+      collectEvalDomainTools([
+        { domainTools: [base] },
+        { domainTools: [{ ...base, description: '另一种定义' }] },
+      ])
+    ).toThrow(/领域工具 update_order 在不同任务里定义不一致/);
+  });
 });
 
 describe('runAssert（验收 19：stateCheck 单一判据点）', () => {

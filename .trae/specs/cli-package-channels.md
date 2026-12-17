@@ -29,7 +29,7 @@
 | 项 | 口径 |
 |---|---|
 | 发布 | **未执行**：无 `NPM_TOKEN`、无网络；npm 包未真实 `npm publish` |
-| Scoop / Homebrew | 只产出**可提交的清单**；提 PR 到 `openliri/scoop` / `openliri/homebrew-tap` 需人工；清单字段未在真实 bucket 上校验 |
+| Scoop / Homebrew | 只产出**可提交的清单**；提 PR 到 `cocosoft/scoop` / `cocosoft/homebrew-tap` 需人工；清单字段未在真实 bucket 上校验 |
 | 运行时 | 产物是 **Bun target** 的 JS bundle ⇒ 三个渠道都以 `bun` 为运行前置（`depends: [bun]` / `depends_on "bun"` / `engines.bun`），不是独立二进制 |
 | 签名 | 本渠道产物**未签名**；与插件签名闸无关（方案 §2 提到的签名策略评估仍待做） |
 | CI 未验证 | 新 workflow 未在 GitHub 上跑过（本地只能校验 YAML 结构）；首次发版需观察 |

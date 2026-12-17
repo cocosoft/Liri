@@ -90,10 +90,15 @@ function readToolView(
   const keyField = def.effect?.keyField ?? 'id';
   const key = args[keyField];
   if (typeof key === 'string' || typeof key === 'number') {
+    const keyText = String(key);
+    // 只看**自有属性**：否则 `__proto__` / `constructor` 会命中原型链（读到非状态数据）
+    const record = Object.prototype.hasOwnProperty.call(records, keyText)
+      ? records[keyText]
+      : null;
     return {
       collection,
-      [keyField]: String(key),
-      record: records[String(key)] ?? null,
+      [keyField]: keyText,
+      record,
     };
   }
   return { collection, records };

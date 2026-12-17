@@ -87,6 +87,7 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
 | 6 | 沙箱真机：`GET /v1/tools` 含 `<server>__<tool>` | 证明"注册成功" |
 | 7 | 沙箱真机：`GET /v1/tools/visibility` 含该工具 | 证明"模型这轮看得见"（第 10 条裁剪面） |
 | 8 | 状态文件越界 | 工具拒绝写（路径必须固定在 `<workspace>/.eval/` 内） |
+| 9 | 保留键注入（2026-12-17 增） | `__proto__` / `constructor` / `prototype` 作主键入参 ⇒ `isError` 拒绝，状态与对象原型均不被污染；读工具只认自有属性（不命中原型链） |
 
 ## 6. 分期
 
@@ -107,7 +108,15 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
    - **验收 7（已解，2026-12-17）**：加评测可见性门（`isOutsideDefaultDisclosure` 对名单放行）后，
      `selectToolsForTurn`（模型真实选面路径）返回集含 `evaldomain__update_order`（单测锁定）；
      原口径的 `/v1/tools/visibility` 报表不枚举动态 MCP 名（其 nameDomain 限制，见 §7.3 与台账附六补注）。
-   - 验收 8（状态文件越界）随 MCP 通道天然成立：state file 由 server 的 env 固定，模型无法改路径参数。
+   - **验收 8（状态文件越界，2026-12-17 已测）**：状态文件路径由 server 的 env 固定（模型入参里的
+     `path`/`state_file`/`stateFile`/`file` 只作记录数据，不被解释为路径）——`domainToolServer.test.ts`
+     用 `liri-x21-escape-probe.json`（工作区父目录）与 `escape-probe.json`（工作区内非 `.eval`）
+     两个探针证实：只有固定的 `<workspace>/.eval/domain-state.json` 落盘，探针文件都不存在。
+   - **验收 9（保留键注入，2026-12-17 新增并已测）**：主键值来自模型入参（不可信）⇒
+     `domainState.ts#requireKey` 拒绝 `__proto__` / `constructor` / `prototype`
+     （否则 `collection['__proto__'] = rec` 改的是原型链、哈希里看不到）；`domainToolServer.ts#readToolView`
+     只读自有属性（`hasOwnProperty`）⇒ 读工具不会命中原型链。单测：`domainState.test.ts`（upsert 与
+     delete 两条路径均拒绝）+ `domainToolServer.test.ts`（`isError` 且读工具返回 `record: null`）。
 3. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
 4. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
 

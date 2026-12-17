@@ -53,7 +53,7 @@ import { resolveSandboxExemption } from './sandboxExemption';
 // `.trae/specs/eval-domain-tool-admission-20261217.md`）
 import {
   EVAL_DOMAIN_TOOLS_ENV,
-  parseEvalDomainToolAllowlist,
+  verdictForEvalDomainTool,
 } from './evalDomainAllowlist';
 // Q-16（2026-10-23）：命令规则匹配语义（prefix / regex，单点实现，见 utils）
 import { matchesAnyCommandRule } from '@openliri/infra/utils/commandRuleMatch';
@@ -695,21 +695,14 @@ export class PermissionChecker {
     risk: RiskClass,
     context: PermissionContext
   ): PermissionDecision | null {
-    const result = parseEvalDomainToolAllowlist(
-      configManager.env(EVAL_DOMAIN_TOOLS_ENV)
-    );
-    if (result.kind === 'unset') return null;
-    if (result.kind === 'invalid') {
+    const verdict = verdictForEvalDomainTool(toolName);
+    if (verdict.kind === 'none') return null;
+    if (verdict.kind === 'invalid') {
       logger.error('评测领域工具放行名单非法，按不放行处理（fail-closed）', {
         env: EVAL_DOMAIN_TOOLS_ENV,
-        reason: result.reason,
+        reason: verdict.reason,
         toolName,
       });
-      return null;
-    }
-    if (!result.names.has(toolName)) return null;
-    if (isCommandToolName(toolName) || isShellToolName(toolName)) {
-      logger.warn('评测放行名单命中 shell/命令类工具，拒绝放行', { toolName });
       return null;
     }
     logger.info('approval:eval-domain', {

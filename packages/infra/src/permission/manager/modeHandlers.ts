@@ -58,6 +58,11 @@ import {
   RiskClass,
 } from '../types/RiskClass';
 import { resolvePermissionToolDeclaration } from './toolDeclarationResolver';
+// X2.1（2026-12-17）：评测领域工具放行口（与 PermissionChecker 共用唯一判定）
+import {
+  EVAL_DOMAIN_TOOLS_ENV,
+  verdictForEvalDomainTool,
+} from '../evalDomainAllowlist';
 import { denyByRule } from './denyByRule';
 import {
   evaluateOutOfWorkspaceWrite,
@@ -680,6 +685,25 @@ function resolveMatchRoots(
         deps.denialTracker.trackSuccess(toolName, context.sessionId);
         return createAllowDecision('Read-only command (structural check)');
       }
+    }
+
+    // X2.1（2026-12-17）：评测领域工具放行口 —— 位于全部显式 deny / ask / allow 规则之后、
+    // 「未自证隔离的高危工具 ⇒ ask」之前：只把风险默认 ask 变成 allow（评测沙箱无审批人）。
+    // 与 `PermissionChecker._resolveEvalDomainAllow` 共用唯一判定 `verdictForEvalDomainTool`。
+    const evalDomainVerdict = verdictForEvalDomainTool(toolName);
+    if (evalDomainVerdict.kind === 'invalid') {
+      logger.error('评测领域工具放行名单非法，按不放行处理（fail-closed）', {
+        env: EVAL_DOMAIN_TOOLS_ENV,
+        reason: evalDomainVerdict.reason,
+        toolName,
+      });
+    } else if (evalDomainVerdict.kind === 'allow') {
+      logger.info('approval:eval-domain', {
+        sessionId: context.sessionId,
+        toolName,
+        basis: `${EVAL_DOMAIN_TOOLS_ENV} allowlist (eval sandbox only)`,
+      });
+      return createAllowDecision('Eval sandbox: domain tool allowlisted');
     }
 
     const declaration =

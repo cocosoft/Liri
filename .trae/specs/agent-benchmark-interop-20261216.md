@@ -302,6 +302,9 @@
 | 回归 | `app/tests/evals/domainState.test.ts`（12 例）、`benchmarkAdapters.test.ts` 新增 4 例 | 顺序无关、同键覆盖、delete、缺主键/未声明/只读/缺 effect 全 fail-closed；"只说了没做"必失败 |
 | 领域工具注入链路（P0 第二片） | `benchmarks/domainToolServer.ts`（stdio MCP server）、`sandbox.ts`（`evalDomainTools` ⇒ 隔离 HOME 的 `mcp.json` + 放行名单 env）、`cli.ts`（任务工具并集）、`app/tests/evals/domainToolServer.test.ts`（5 例） | 真实沙箱 `GET /v1/tools` 已见 `evaldomain__update_order` / `evaldomain__get_order` |
 | 评测可见性门（验收 7） | `toolCategories.ts#isEvalVisibleTool`（`isOutsideDefaultDisclosure` 对 `LIRI_EVAL_DOMAIN_TOOLS` 名单放行）、`app/tests/tools/evalDomainVisibilityGate.test.ts`（4 例） | `selectToolsForTurn` 返回集含该工具；未设 env ⇒ 动态 MCP 工具仍被默认披露白名单裁（行为不变）；`/v1/tools/visibility` 报表不枚举动态 MCP 名属预存报表口径 |
+| 放行口补齐真实决策链路（P1 实测发现） | `evalDomainAllowlist.ts#verdictForEvalDomainTool`（唯一判定）+ `modeHandlers.ts#handleDefault`（`default` 权限档的「未自证隔离的高危工具 ⇒ ask」分支）+ `PermissionChecker` 复用同一判定；`app/tests/permission/evalDomainGateWiring.test.ts`（3 例，走 `PermissionManager.checkPermissionForTool` 真实链路） | 只改 `PermissionChecker._handleDefaultAsk` 时真机仍弹审批（daemon 的 `default` 权限档走 `handleDefault`）|
+| state-file 提示词（P1 实测修正） | `tau-bench.ts#buildPrompt` 的 `stateFile` 分支 | 工具已注入时提示模型**真的调用领域工具**（旧的"只输出 JSON 文本、不要调用工具"会让模型不调工具 ⇒ 必判 0）；`benchmarkAdapters.test.ts` 增 1 例 |
+| **P1 真机端到端（合成 1 题，2026-12-17）** | 脚本（一次性，不入库）：真实沙箱 + `evalDomainTools` + `stateMode: 'state-file'` + 注入脚本化 `userSimulator`（多轮 2 轮）+ 真实模型 `deepseek-v4-flash` | 结果 **pass1=1 / 断言通过**（`终态哈希一致（493265ad9764…）`）；`toolCalls` 含 `evaldomain__get_order` / `evaldomain__update_order`（真实经 MCP 调用并被放行）；落盘状态 `{"orders":{"#W1":{"order_id":"#W1","status":"cancelled"}}}` = 期望终态。**用的是合成题、非官方数据**（按 §11 第 5 条不下载官方数据）|
 
 ### 11.2 未落地（阻塞点，据实记录）
 
@@ -317,8 +320,9 @@
      （未设 env ⇒ 逐字不变；单测 `app/tests/tools/evalDomainVisibilityGate.test.ts` 锁定 `selectToolsForTurn`
      返回集含该工具）。注：`/v1/tools/visibility` 报表不枚举动态 MCP 名属预存报表口径（`nameDomain` 限制）。
      不把写工具谎报为 `readOnlyHint: true`（那会放宽权限语义，且并发语义也失真）。
-2. **真实模型端到端验收**：需真实模型 + 官方数据各一组跑通「多轮 → 工具 → 状态检查」才可更新 §10.1 状态列；
-   本轮**未跑任何官方数据**，因此不产生、也不宣称任何分数。
+2. **真实模型端到端验收**：**链路已通（2026-12-17，合成 1 题 + 真实模型 `deepseek-v4-flash`，见 §11.1 末行）**；
+   但仍**未跑官方数据**（按 §11 第 5 条不下载官方数据）⇒ §10.1 τ-bench 行的状态列**不更新**，
+   也不产生、不宣称任何与官方可比的分数。
 3. 官方其余部分仍未复现：领域 DB（retail/airline）、LLM 标注（`communicate_info` / `nl_assertions`）、官方 harness。
 
 ### 11.3 原设计草案（保留原文，便于对照）

@@ -17,6 +17,12 @@
  * 3. shell / 命令类工具**永不放行**，即使被误写进名单（命令有独立安全闸，见 `BashSecurityAnalyzer`）。
  */
 
+import { configManager } from '@openliri/infra/config';
+import {
+  isCommandToolName,
+  isShellToolName,
+} from '@openliri/infra/utils/toolContract/toolRoles';
+
 /** 放行名单的环境变量名（评测沙箱唯一开启方式） */
 export const EVAL_DOMAIN_TOOLS_ENV = 'LIRI_EVAL_DOMAIN_TOOLS';
 
@@ -28,6 +34,41 @@ export type EvalDomainAllowlistResult =
   | { kind: 'unset' }
   | { kind: 'invalid'; reason: string }
   | { kind: 'ready'; names: ReadonlySet<string> };
+
+/**
+ * X2.1（2026-12-17）：判定结果（**唯一判定**，两处权限决策路径共用）：
+ * - `allow`：名单内且不是 shell / 命令类工具；
+ * - `none`：未设 env / 名单不含该名 / 被规则排除；
+ * - `invalid`：env 存在但非法（调用方须记 error 并按不放行处理）。
+ */
+export type EvalDomainAllowVerdict =
+  | { kind: 'allow' }
+  | { kind: 'none' }
+  | { kind: 'invalid'; reason: string };
+
+/**
+ * 判定某工具是否被评测领域工具放行名单放行。
+ *
+ * 为什么要独立成函数：放行判定在权限层有**两条**决策路径（`PermissionChecker._handleDefaultAsk`
+ * 与 `modeHandlers.handleDefault` 的「未自证隔离的高危工具 ⇒ ask」分支），两处若各写一份
+ * 名单解析就会漂移；这里是唯一判定。
+ */
+export function verdictForEvalDomainTool(
+  toolName: string
+): EvalDomainAllowVerdict {
+  const parsed = parseEvalDomainToolAllowlist(
+    configManager.env(EVAL_DOMAIN_TOOLS_ENV)
+  );
+  if (parsed.kind === 'unset') return { kind: 'none' };
+  if (parsed.kind === 'invalid') {
+    return { kind: 'invalid', reason: parsed.reason };
+  }
+  if (!parsed.names.has(toolName)) return { kind: 'none' };
+  if (isCommandToolName(toolName) || isShellToolName(toolName)) {
+    return { kind: 'none' };
+  }
+  return { kind: 'allow' };
+}
 
 /**
  * 解析放行名单（纯函数，不做 I/O）。

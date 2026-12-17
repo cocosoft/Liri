@@ -336,7 +336,35 @@ function buildPrompt(input: {
   policy?: string;
   tools?: readonly TauBenchToolDef[];
   multiTurn?: boolean;
+  /**
+   * X2.1：`state-file` 口径 —— 领域工具已注入沙箱工具表，要求模型**真的调用工具**
+   * （判分读环境终态；继续用"只输出 JSON 文本"的提示词会让模型不调工具 ⇒ 必然判 0）。
+   */
+  stateFile?: boolean;
 }): string {
+  if (input.stateFile) {
+    return [
+      input.multiTurn
+        ? '你正在完成 τ-bench（工具-智能体-用户交互）任务。用户会在每轮后继续发言；请通过**调用可用的领域工具**逐步完成请求（工具会直接修改环境状态）。'
+        : '你正在完成 τ-bench（工具-智能体-用户交互）任务。请通过**调用可用的领域工具**完成请求（工具会直接修改环境状态）。',
+      ...(input.domain ? [`领域：${input.domain}`] : []),
+      ...(input.policy
+        ? ['', '领域政策（节选自官方 wiki）：', input.policy]
+        : []),
+      ...(input.tools && input.tools.length > 0
+        ? [
+            '',
+            '可用领域工具（JSON Schema；调用时使用工具名与参数）：',
+            JSON.stringify(input.tools, null, 2),
+          ]
+        : []),
+      '',
+      `用户请求：${input.instruction}`,
+      '',
+      '请直接调用上述工具完成任务（系统按环境终态判定）；完成后用简短自然语言回复即可。',
+      '不要只输出 JSON 文本而不调用工具。',
+    ].join('\n');
+  }
   return [
     input.multiTurn
       ? '你正在完成 τ-bench（工具-智能体-用户交互）任务。本适配器为**多轮**模式：用户会在每轮后继续发言，请据此逐步给出为达成目标应当执行的写操作序列。'
@@ -498,6 +526,9 @@ export function createTauBenchAdapter(
               ...(policy ? { policy } : {}),
               ...(tools ? { tools } : {}),
               ...(userSimulator ? { multiTurn: true } : {}),
+              ...(domainTools && stateMode === 'state-file'
+                ? { stateFile: true }
+                : {}),
             }),
           // 多轮（仅注入模拟器时）：模拟器给下一句 ⇒ 继续；done/空串 ⇒ 结束
           ...(userSimulator

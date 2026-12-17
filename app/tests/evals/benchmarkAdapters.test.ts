@@ -664,6 +664,36 @@ describe('τ-bench 状态口径（X2.1，2026-12-17）', () => {
     ).not.toThrow();
   });
 
+  it('验收 27（两种状态口径名互不冒充）：state-file 拒收 -replayed；replayed 拒收 tau-bench-state-hash；均拒旧动作匹配名', () => {
+    const fileAdapter = createTauBenchAdapter({
+      domainTools,
+      stateMode: 'state-file',
+    });
+    expect(() =>
+      fileAdapter.toTasks([record], source('tau-bench-state-hash-replayed'))
+    ).toThrow(/必须是 "tau-bench-state-hash"/);
+    expect(() =>
+      fileAdapter.toTasks([record], source('tau-bench-action-plan-match'))
+    ).toThrow(/scoringStandard 必须是/);
+    expect(() =>
+      fileAdapter.toTasks([record], source('tau-bench-state-hash'))
+    ).not.toThrow();
+
+    const replayAdapter = createTauBenchAdapter({
+      domainTools,
+      stateMode: 'replayed',
+    });
+    expect(() =>
+      replayAdapter.toTasks([record], source('tau-bench-state-hash'))
+    ).toThrow(/必须是 "tau-bench-state-hash-replayed"/);
+    expect(() =>
+      replayAdapter.toTasks([record], source('tau-bench-action-plan-match'))
+    ).toThrow(/scoringStandard 必须是/);
+    expect(() =>
+      replayAdapter.toTasks([record], source('tau-bench-state-hash-replayed'))
+    ).not.toThrow();
+  });
+
   it('判分改为终态哈希：动作顺序无关、字段不一致必失败', async () => {
     const adapter = createTauBenchAdapter({ domainTools });
     const [task] = adapter.toTasks(

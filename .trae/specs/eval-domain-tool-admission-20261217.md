@@ -105,6 +105,7 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
 | 24 | delete 工具语义边界（2026-12-17 增） | `applyDomainActions`：`kind:'delete'` 只删该主键、不动同集合其他记录；删不存在主键不报错、不臆造记录（重复删幂等）；先删后写同键可重新写回（非软删）；缺 `kind` 默认 `upsert` |
 | 25 | applyDomainActions 输入不可变（2026-12-17 增） | `applyDomainActions` 为纯函数：不就地修改 `initialState` 与 `action.arguments`；之后外部改入参不影响已得终态（深拷贝隔离）；同输入重算哈希一致 |
 | 26 | 主键类型边界（2026-12-17 增） | `requireKey`：数字主键按字符串规范化（`0` 合法，不被当 falsy；数字写入与字符串删除定位同一记录）；纯空白主键拒绝；`null`/布尔/对象/数组作主键拒绝（不猜、不字符串化） |
+| 27 | 两种状态口径名互不冒充（2026-12-17 增） | `stateMode:'state-file'` 只接受 `tau-bench-state-hash`（拒收 `-replayed` 与旧动作匹配名）；`stateMode:'replayed'` 只接受 `tau-bench-state-hash-replayed`（拒收 `tau-bench-state-hash` 与旧动作匹配名）⇒ manifest 声明不符一律抛错 |
 
 ## 6. 分期
 
@@ -198,6 +199,10 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
    - **验收 26（主键类型边界，2026-12-17 新增并已测）**：`requireKey` —— 数字主键按字符串规范化
      （`0` 合法，不被当 falsy；数字写入与字符串删除定位同一记录）；纯空白主键拒绝；`null`/布尔/对象/
      数组作主键拒绝（`domainState.test.ts` 用例锁定）。
+   - **验收 27（两种状态口径名互不冒充，2026-12-17 新增并已测）**：`stateMode:'state-file'` 只接受
+     `tau-bench-state-hash`（拒收 `-replayed` 与旧动作匹配名）；`stateMode:'replayed'` 只接受
+     `tau-bench-state-hash-replayed`（拒收 `tau-bench-state-hash` 与旧动作匹配名）；manifest 声明不符
+     一律抛错（`benchmarkAdapters.test.ts` 用例锁定）。
 3. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
 4. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
 

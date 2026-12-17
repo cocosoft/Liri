@@ -94,17 +94,43 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
    + `PermissionChecker._resolveEvalDomainAllow`（唯一判定点，位于 deny/显式 ask/用户 allow 之后、
    风险默认档与无人值守分支之前）+ 审计 `approval:eval-domain`；
    单测 `app/tests/permission/evalDomainAllowlist.test.ts` 覆盖上表 1–5。
-2. **P0 第二片（未做）**：沙箱侧写 `$LIRI_HOME/mcp.json`（工具定义取本次运行任务**并集**，
-   因为 daemon 工具表在启动时固定）+ 领域工具 stdio server + 冒烟（上表 6–8，其中 8 含状态文件路径越界）。
+2. **P0 第二片（2026-12-17 已落地：注入链路 + 验收 6）**：
+   - `benchmarks/domainToolServer.ts`：领域工具 stdio MCP server（行分隔 JSON-RPC：`initialize` / `ping` /
+     `tools/list` / `tools/call`；写工具按 `effect` 改状态文件、读工具返回状态视图、未声明工具 `isError`）；
+   - `sandbox.ts`：`createSandbox({ evalDomainTools })` 非空时写隔离 HOME 的 `mcp.json`（server 名
+     `evaldomain`、规格文件在沙箱根、状态文件 `<workspace>/.eval/domain-state.json`）并把
+     `evaldomain__<tool>` 写进放行名单 env；缺省零行为；
+   - `cli.ts`：`collectEvalDomainTools()` 取本次运行任务的并集（同名定义冲突 ⇒ 抛错）；
+   - 单测 `app/tests/evals/domainToolServer.test.ts`（5 例，含真子进程 stdio）；
+   - **沙箱真机冒烟（验收 6 通过）**：带 `evalDomainTools` 启动真实沙箱，`GET /v1/tools` 出现
+     `evaldomain__update_order` / `evaldomain__get_order`（第 1–2 次轮询内注册完成）。
+   - **验收 7 未通过（阻塞，见 §7.3）**：`GET /v1/tools/visibility?taskType=chat` 不含该工具。
+   - 验收 8（状态文件越界）随 MCP 通道天然成立：state file 由 server 的 env 固定，模型无法改路径参数。
 3. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
 4. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
 
-## 7. 动手前待核实（写进 P0 前置检查）
+## 7. 核实结果（2026-12-17 实测）
 
-1. 评测会话的 `type` 实际取值（决定方案 B 是否"天然可用"，只影响 B 的判断）；
-2. MCP 初始化 3 秒超时在"多工具 + 冷启动"下是否够（不够 ⇒ 需评估超时配置，而不是把工具面做小）；
-3. 可见性裁剪规则是否会把 `<server>__<tool>` 裁掉（上表 #7 会测到，但需先知道裁剪依据的登记处）；
-4. `POST /v1/sessions` 已有 `approval_mode` 入参（`session-handlers.ts:1413`），评测侧创建会话时是否需要用（与放行口独立，仅在选 B/C 时有意义）。
+1. 评测会话的 `type` 实际取值（决定方案 B 是否"天然可用"，只影响 B 的判断）——未用（已推荐 A）；
+2. MCP 初始化 3 秒超时：**够**（真机冒烟第 2 次轮询即已注册，实测 < 2s）；
+3. **可见性裁剪 —— 实测会把动态 MCP 工具裁掉（阻塞验收 7）**：
+   - `isDynamicToolName`（名字含 `__`）⇒ `getToolCategory` 判为 `'mcp'`（`toolCategories.ts:371-391`）；
+   - `chat` / `default` 的任务类别白名单**含** `mcp`（`toolCategories.ts:414-460`）；
+   - 但这两类任务还套用**默认披露白名单**：`isOutsideDefaultDisclosure`（`:732-740`）里
+     `isInDefaultDisclosure('evaldomain__update_order')` 为 false（白名单 `DEFAULT_DISCLOSURE_TOOLS`
+     只列静态工具名，动态 MCP 名不在其中；`getRuntimeToolMeta` 也查不到）⇒ 被裁；
+   - `settings.tools` 覆写这条路也不通：`normalizeToolVisibilityOverrides` 会把"未知工具名"丢弃
+     （`isKnownToolName` = 编译期常量表 ∪ 运行期登记，动态 MCP 名两者都不在）⇒ 写 `on` 无效；
+   - 即：**当前产品里动态 MCP 工具在 chat/default 面不可见**（这是预存行为，已记入本机台账
+     `dev_docs/error_repairs/预存错误与待处理问题.md` 附六）。
+   - 可行解法（待拍板，均属产品面改动）：① 让 MCP 工具注册 `registerRuntimeToolMeta(name, {category:'mcp'})`
+     ——一举解决"可见 + 可覆写"，但要评估对披露预算与既有用户的影响；② 只在评测环境加"可见性门"
+     （`isOutsideDefaultDisclosure` 对 `LIRI_EVAL_DOMAIN_TOOLS` 名单返回 false），范围最小但新增第二处
+     评测 env 读取点；③ 评测会话走 `coding` 面（`usesDefaultDisclosure('coding') === false` 且白名单含 `mcp`）
+     ——但 `metadata.taskType` 目前无法经 HTTP 传入（`buildRequestMetadata` 只带
+     workspacePath/chatMode/autonomy）。
+4. `POST /v1/sessions` 已有 `approval_mode` 入参（`session-handlers.ts:1413`），评测侧创建会话时是否需要用（与放行口独立，仅在选 B/C 时有意义）——未用。
+
 
 ## 8. 明确不做
 

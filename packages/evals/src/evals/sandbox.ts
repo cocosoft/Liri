@@ -43,10 +43,18 @@ import {
 } from 'node:fs';
 import { copyFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import { LOCAL_HTTP_HOST } from '@openliri/kernel';
 import { ENV_SHIELDED_PATHS } from '@openliri/infra/security/pathShield';
+// X2.1（2026-12-17）：领域工具注入（MCP 配置 + 权限放行名单）
+import type { DomainToolDef } from '@modules/evals/types.js';
+import {
+  EVAL_DOMAIN_SERVER_NAME,
+  EVAL_DOMAIN_STATE_FILE_ENV,
+  EVAL_DOMAIN_TOOLS_SPEC_ENV,
+} from '@modules/evals/benchmarks/domainToolServer.js';
+import { EVAL_DOMAIN_TOOLS_ENV } from '@openliri/infra/permission/evalDomainAllowlist';
 
 export interface EvalSandbox {
   /** 临时根（本次评测全部产物） */
@@ -196,6 +204,18 @@ export async function createSandbox(opts: {
    * 缺省 / 空数组 ⇒ **不设该环境变量**（零行为，普通运行不受影响）。
    */
   shieldedPaths?: string[];
+  /**
+   * X2.1（2026-12-17，`.trae/specs/eval-domain-tool-admission-20261217.md`）：
+   * **本次运行的领域工具定义**（非空时启用 MCP 注入）。
+   *
+   * 生效时做两件事（都在 spawn 之前）：
+   * ① 写隔离 HOME 的 `mcp.json`（daemon 启动时由 `MCPToolBridge` 连上并注册为
+   *    `evaldomain__<tool>`）—— 只写进**隔离的** `LIRI_HOME`，不碰真实用户的 MCP 配置；
+   * ② 把工具名（`evaldomain__<tool>`）写进放行名单 env（`LIRI_EVAL_DOMAIN_TOOLS`）——
+   *    权限层据此把"默认 ask"变成 allow（只放名单内非命令类工具）。
+   * 缺省 / 空数组 ⇒ **零行为**（不写 mcp.json、不设 env，普通运行完全不受影响）。
+   */
+  evalDomainTools?: readonly DomainToolDef[];
 }): Promise<EvalSandbox> {
   // P0-4（2026-10-04，D-5）：沙箱根**不得落在 `/tmp`** —— bash 的 Landlock 白名单放行 `/tmp` 可写
   //（`tools/bash/bashLandlockExec.ts`），落在其中的凭据副本可被同级/其它并发 attempt 遍历读取。
@@ -265,6 +285,59 @@ export async function createSandbox(opts: {
   const runtimeBin = process.execPath;
   logStream.write(`[sandbox] runtime=${runtimeBin}\n`);
 
+  // X2.1（2026-12-17）：领域工具注入（非空才启用；缺省零行为）
+  const evalDomainTools = (opts.evalDomainTools ?? []).filter(
+    (tool) => typeof tool.name === 'string' && tool.name.trim().length > 0
+  );
+  const evalDomainAllowNames: string[] = [];
+  if (evalDomainTools.length > 0) {
+    // 工具规格文件放在沙箱根（不在 workspace 内：模型不需要读到它，规格只给 MCP server）
+    const specFile = join(root, 'domain-tools.json');
+    writeFileSync(
+      specFile,
+      JSON.stringify({ tools: evalDomainTools }),
+      'utf-8'
+    );
+    const serverScript = resolve(
+      import.meta.dir,
+      'benchmarks',
+      'domainToolServer.ts'
+    );
+    // 只写**隔离** HOME 的 mcp.json（真实用户配置不受影响）
+    writeFileSync(
+      join(home, 'mcp.json'),
+      JSON.stringify(
+        {
+          mcpServers: {
+            [EVAL_DOMAIN_SERVER_NAME]: {
+              type: 'stdio',
+              command: runtimeBin,
+              args: ['run', serverScript],
+              cwd: join(opts.repoRoot, 'app'),
+              env: {
+                [EVAL_DOMAIN_TOOLS_SPEC_ENV]: specFile,
+                [EVAL_DOMAIN_STATE_FILE_ENV]: join(
+                  workspace,
+                  '.eval',
+                  'domain-state.json'
+                ),
+              },
+            },
+          },
+        },
+        null,
+        2
+      ),
+      'utf-8'
+    );
+    for (const tool of evalDomainTools) {
+      evalDomainAllowNames.push(`${EVAL_DOMAIN_SERVER_NAME}__${tool.name}`);
+    }
+    logStream.write(
+      `[sandbox] 领域工具注入=${evalDomainTools.length} 个（放行名单同名）\n`
+    );
+  }
+
   const spawnErrorRef: { current?: Error } = {};
   const shieldedPaths = (opts.shieldedPaths ?? []).filter(
     (p) => p.trim().length > 0
@@ -292,6 +365,10 @@ export async function createSandbox(opts: {
         // A7 防泄题：仅在非空时注入（不改变未启用屏蔽时的行为）
         ...(shieldedPaths.length > 0
           ? { [ENV_SHIELDED_PATHS]: JSON.stringify(shieldedPaths) }
+          : {}),
+        // X2.1：评测领域工具的权限放行名单（仅非空时注入；普通运行不设该 env）
+        ...(evalDomainAllowNames.length > 0
+          ? { [EVAL_DOMAIN_TOOLS_ENV]: JSON.stringify(evalDomainAllowNames) }
           : {}),
       },
       stdio: ['ignore', 'pipe', 'pipe'],

@@ -90,9 +90,14 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
 
 ## 6. 分期
 
-1. **P0**：放行口 + 单测（上表 1–5）；沙箱侧写 `$LIRI_HOME/mcp.json`（工具定义取本次运行任务的**并集**，因为 daemon 工具表在启动时固定）+ 冒烟（6–7）。
-2. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
-3. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
+1. **P0 第一片（2026-12-17 已落地）**：放行口 —— `evalDomainAllowlist.ts`（三态解析、fail-closed）
+   + `PermissionChecker._resolveEvalDomainAllow`（唯一判定点，位于 deny/显式 ask/用户 allow 之后、
+   风险默认档与无人值守分支之前）+ 审计 `approval:eval-domain`；
+   单测 `app/tests/permission/evalDomainAllowlist.test.ts` 覆盖上表 1–5。
+2. **P0 第二片（未做）**：沙箱侧写 `$LIRI_HOME/mcp.json`（工具定义取本次运行任务**并集**，
+   因为 daemon 工具表在启动时固定）+ 领域工具 stdio server + 冒烟（上表 6–8，其中 8 含状态文件路径越界）。
+3. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
+4. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
 
 ## 7. 动手前待核实（写进 P0 前置检查）
 

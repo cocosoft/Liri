@@ -138,6 +138,53 @@ describe('handleDomainToolMessage（纯函数分发）', () => {
     });
   });
 
+  it('验收 15（tools/list 最小暴露 + schema 逐字透传）：只给 name/description/inputSchema，parameters 原样返回', () => {
+    const parameters = {
+      type: 'object',
+      properties: {
+        order_id: { type: 'string', description: '订单号' },
+        status: { type: 'string', enum: ['pending', 'cancelled'] },
+        meta: { type: 'object', properties: { note: { type: 'string' } } },
+      },
+      required: ['order_id'],
+      additionalProperties: false,
+    };
+    const rich: DomainToolDef[] = [
+      {
+        name: 'update_order',
+        description: '更新订单',
+        mode: 'write',
+        effect: { collection: 'orders', keyField: 'order_id', kind: 'delete' },
+        parameters,
+      },
+      { name: 'silent_tool', mode: 'read' },
+    ];
+    const reply = handleDomainToolMessage(
+      { tools: rich, stateFile: join(makeWorkspace(), 's.json') },
+      { jsonrpc: '2.0', id: 1, method: 'tools/list' }
+    ) as { result: { tools: Array<Record<string, unknown>> } };
+    const [withSchema, noSchema] = reply.result.tools;
+
+    // 只暴露模型需要的 3 个字段（不泄露 effect / mode 等内部定义）
+    expect(Object.keys(withSchema).sort()).toEqual([
+      'description',
+      'inputSchema',
+      'name',
+    ]);
+    expect(withSchema).not.toHaveProperty('effect');
+    expect(withSchema).not.toHaveProperty('mode');
+    // parameters 逐字透传（含嵌套 / enum / required / additionalProperties）
+    expect(withSchema.inputSchema).toEqual(parameters);
+    // 缺 description / parameters ⇒ 不补假字段：只有 name + 空对象 schema
+    expect(Object.keys(noSchema).sort()).toEqual(['inputSchema', 'name']);
+    expect(noSchema.inputSchema).toEqual({ type: 'object', properties: {} });
+    // 整份响应序列化后不含 effect 内部细节
+    const text = JSON.stringify(reply);
+    expect(text).not.toContain('"effect"');
+    expect(text).not.toContain('"collection"');
+    expect(text).not.toContain('"keyField"');
+  });
+
   it('写工具确定性改状态文件；读工具返回该集合/该记录；未声明工具 isError', () => {
     const stateFile = join(makeWorkspace(), 'state.json');
     const call = (name: string, args: unknown) =>

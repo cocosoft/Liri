@@ -9,6 +9,7 @@
  * 写工具确定性改状态文件、读工具快照、未声明工具 fail-closed，以及**真子进程** stdio 直连。
  */
 import { spawn, type ChildProcess } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   mkdtempSync,
   readFileSync,
@@ -32,12 +33,14 @@ import type {
   EvalTask,
 } from '@modules/evals/types';
 import {
+  canonicalJson,
   domainStatePath,
   emptyDomainState,
   expectedState,
   readDomainState,
   stateHash,
   writeDomainState,
+  type DomainState,
 } from '@modules/evals/domainState';
 import { runAssert } from '@modules/evals/runner';
 
@@ -568,6 +571,47 @@ describe('handleDomainToolMessage（纯函数分发）', () => {
     });
     // 读工具只读不落盘（字节不变）
     expect(readFileSync(stateFile).equals(bytesBefore)).toBe(true);
+  });
+
+  it('验收 28（写工具回执与落盘一致）：回执 {ok:true,state} 与落盘读回哈希一致，落盘字节 = 规范化 JSON + LF', () => {
+    const ws = makeWorkspace();
+    const stateFile = join(ws, '.eval', 'domain-state.json');
+    const reply = handleDomainToolMessage(
+      { tools: TOOLS, stateFile },
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'update_order',
+          arguments: { order_id: '#W1', status: 'cancelled' },
+        },
+      }
+    ) as {
+      result: { content: Array<{ text: string }>; isError?: boolean };
+    };
+    expect(reply.result.isError).toBeUndefined();
+    const payload = JSON.parse(reply.result.content[0].text) as {
+      ok: boolean;
+      state: DomainState;
+    };
+    expect(payload.ok).toBe(true);
+    expect(payload.state.collections.orders['#W1']).toEqual({
+      order_id: '#W1',
+      status: 'cancelled',
+    });
+
+    // 回执里的 state 与落盘后读回的状态哈希一致
+    const onDisk = readDomainState(stateFile);
+    expect(stateHash(onDisk)).toBe(stateHash(payload.state));
+
+    // 落盘字节 = 规范化 JSON + LF（与 stateHash 的哈希面同源）
+    const text = readFileSync(stateFile, 'utf-8');
+    expect(text.endsWith('\n')).toBe(true);
+    expect(text).toBe(`${canonicalJson(onDisk)}\n`);
+    expect(createHash('sha256').update(text).digest('hex')).toBe(
+      stateHash(onDisk)
+    );
   });
 });
 

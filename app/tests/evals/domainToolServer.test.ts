@@ -1193,4 +1193,67 @@ describe('stdio MCP server（真子进程，行分隔 JSON-RPC）', () => {
     expect(stderr.length).toBeGreaterThan(0);
     expect(existsSync(stateFile)).toBe(false);
   }, 20_000);
+
+  it('验收 29（stdio 多帧/空行/CRLF 边界）：单块两帧 + 空行 + CRLF ⇒ 两个请求都回复、空行忽略、不串帧', async () => {
+    const ws = makeWorkspace();
+    const specFile = join(ws, 'spec.json');
+    const stateFile = join(ws, 'state.json');
+    writeFileSync(specFile, JSON.stringify({ tools: TOOLS }), 'utf-8');
+    const child = spawn(process.execPath, ['run', SERVER_SCRIPT], {
+      cwd: APP_DIR,
+      env: {
+        ...process.env,
+        [EVAL_DOMAIN_TOOLS_SPEC_ENV]: specFile,
+        [EVAL_DOMAIN_STATE_FILE_ENV]: stateFile,
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    children.push(child);
+
+    const received: Array<Record<string, unknown>> = [];
+    let buffer = '';
+    let resolveTwo: (() => void) | undefined;
+    const twoReplies = new Promise<void>((resolveReady) => {
+      resolveTwo = resolveReady;
+    });
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => {
+      buffer += chunk;
+      let index = buffer.indexOf('\n');
+      while (index >= 0) {
+        const line = buffer.slice(0, index).trim();
+        buffer = buffer.slice(index + 1);
+        if (line) received.push(JSON.parse(line) as Record<string, unknown>);
+        index = buffer.indexOf('\n');
+      }
+      if (received.length >= 2) resolveTwo?.();
+    });
+
+    // 单块写入：两帧（CRLF 行尾）夹一个空行
+    child.stdin?.write(
+      `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } })}\r\n` +
+        `\r\n` +
+        `${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' })}\r\n`
+    );
+    await Promise.race([
+      twoReplies,
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error('stdio 两帧回复超时')), 5_000);
+      }),
+    ]);
+    // 留一点窗口：若空行被当成脏输入而产生错误帧，这里会多出一行
+    await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+
+    expect(received.map((msg) => msg.id)).toEqual([1, 2]);
+    expect(received.every((msg) => msg.jsonrpc === '2.0')).toBe(true);
+    expect(received.every((msg) => msg.error === undefined)).toBe(true);
+    expect(
+      (received[0].result as { protocolVersion: string }).protocolVersion
+    ).toBe('2025-06-18');
+    expect(
+      (received[1].result as { tools: Array<{ name: string }> }).tools.map(
+        (tool) => tool.name
+      )
+    ).toEqual(['update_order', 'get_order']);
+  }, 20_000);
 });

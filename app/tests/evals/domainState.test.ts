@@ -129,6 +129,40 @@ describe('规范化 JSON 与终态哈希', () => {
     writeFileSync(bad, '{"version":2,"collections":{}}', 'utf-8');
     expect(() => readDomainState(bad)).toThrow(/形态非法/);
   });
+
+  it('验收 32（readDomainState 形态校验边界）：数组/非对象容器 ⇒ 抛「形态非法」；合法形态读回原样', () => {
+    const workspace = makeWorkspace();
+    const file = domainStatePath(workspace);
+
+    // 合法形态：带记录集合读回原样
+    const withRecords = emptyDomainState();
+    withRecords.collections.orders = {
+      A1: { order_id: 'A1', status: 'pending' },
+    };
+    writeDomainState(file, withRecords);
+    expect(readDomainState(file)).toEqual(withRecords);
+    // 合法空集合同样可读
+    writeDomainState(file, emptyDomainState());
+    expect(readDomainState(file)).toEqual(emptyDomainState());
+
+    // 非法形态：数组容器 / 非对象容器 / 标量记录 ⇒ 一律抛「形态非法」
+    const invalid: unknown[] = [
+      [],
+      { version: 1, collections: [] },
+      { version: 1, collections: { orders: [] } },
+      { version: 1, collections: { orders: { A1: [] } } },
+      { version: 1, collections: { orders: { A1: 'oops' } } },
+      { version: 1, collections: { orders: null } },
+      { version: 1, collections: { orders: 42 } },
+      { version: 1 },
+      { collections: {} },
+      { version: 2, collections: {} },
+    ];
+    for (const payload of invalid) {
+      writeFileSync(file, JSON.stringify(payload), 'utf-8');
+      expect(() => readDomainState(file)).toThrow(/形态非法/);
+    }
+  });
 });
 
 describe('写工具效果的确定性应用', () => {

@@ -54,15 +54,38 @@ export function domainStatePath(workspace: string): string {
   return join(workspace, '.eval', 'domain-state.json');
 }
 
-/** 形态校验（读盘/外部输入边界用；不合法 ⇒ 显式报错，不猜） */
+/**
+ * 形态校验（读盘/外部输入边界用；不合法 ⇒ 显式报错，不猜）。
+ *
+ * 验收 32（2026-12-18）：数组不是记录映射 —— `typeof [] === 'object'` 的陷阱会让
+ * `collections: []` / 集合映射 `[]` / 记录 `[]` 混过校验（后续按键取值/规范化全走偏），
+ * 因此四层（顶层 / collections / 集合映射 / 每条记录）一律拒绝数组与非对象。
+ */
 export function isDomainState(value: unknown): value is DomainState {
-  if (typeof value !== 'object' || value === null) return false;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
   const raw = value as Record<string, unknown>;
   if (raw.version !== 1) return false;
   const collections = raw.collections;
-  if (typeof collections !== 'object' || collections === null) return false;
+  if (
+    typeof collections !== 'object' ||
+    collections === null ||
+    Array.isArray(collections)
+  ) {
+    return false;
+  }
   return Object.values(collections as Record<string, unknown>).every(
-    (records) => typeof records === 'object' && records !== null
+    (records) =>
+      typeof records === 'object' &&
+      records !== null &&
+      !Array.isArray(records) &&
+      Object.values(records as Record<string, unknown>).every(
+        (record) =>
+          typeof record === 'object' &&
+          record !== null &&
+          !Array.isArray(record)
+      )
   );
 }
 

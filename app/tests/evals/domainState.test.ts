@@ -179,6 +179,24 @@ describe('写工具效果的确定性应用', () => {
     ).toMatch(/缺少主键参数 order_id/);
   });
 
+  it('验收 9：保留键（__proto__/constructor/prototype）作主键 ⇒ 拒绝写入，状态与原型均不被污染', () => {
+    for (const key of ['__proto__', 'constructor', 'prototype']) {
+      const res = applyDomainActions(TOOLS, emptyDomainState(), [
+        { name: 'update_order', arguments: { order_id: key, status: 'x' } },
+      ]);
+      expect(res.error).toMatch(/保留键/);
+      expect(res.state).toEqual(emptyDomainState());
+      expect(stateHash(res.state)).toBe(stateHash(emptyDomainState()));
+    }
+    // delete 语义同样拒绝（不能借 delete 碰原型链）
+    expect(
+      applyDomainActions(TOOLS, emptyDomainState(), [
+        { name: 'cancel_order', arguments: { order_id: '__proto__' } },
+      ]).error
+    ).toMatch(/保留键/);
+    expect(({} as Record<string, unknown>).status).toBeUndefined();
+  });
+
   it('写工具未声明 effect ⇒ 判分拒绝（构造期已拦，此处覆盖运行期防御）', () => {
     const broken: DomainToolDef[] = [{ name: 'update_order', mode: 'write' }];
     expect(

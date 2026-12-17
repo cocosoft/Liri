@@ -305,6 +305,7 @@
 | 放行口补齐真实决策链路（P1 实测发现） | `evalDomainAllowlist.ts#verdictForEvalDomainTool`（唯一判定）+ `modeHandlers.ts#handleDefault`（`default` 权限档的「未自证隔离的高危工具 ⇒ ask」分支）+ `PermissionChecker` 复用同一判定；`app/tests/permission/evalDomainGateWiring.test.ts`（3 例，走 `PermissionManager.checkPermissionForTool` 真实链路） | 只改 `PermissionChecker._handleDefaultAsk` 时真机仍弹审批（daemon 的 `default` 权限档走 `handleDefault`）|
 | state-file 提示词（P1 实测修正） | `tau-bench.ts#buildPrompt` 的 `stateFile` 分支 | 工具已注入时提示模型**真的调用领域工具**（旧的"只输出 JSON 文本、不要调用工具"会让模型不调工具 ⇒ 必判 0）；`benchmarkAdapters.test.ts` 增 1 例 |
 | **P1 真机端到端（合成 1 题，2026-12-17）** | 脚本（一次性，不入库）：真实沙箱 + `evalDomainTools` + `stateMode: 'state-file'` + 注入脚本化 `userSimulator`（多轮 2 轮）+ 真实模型 `deepseek-v4-flash` | 结果 **pass1=1 / 断言通过**（`终态哈希一致（493265ad9764…）`）；`toolCalls` 含 `evaldomain__get_order` / `evaldomain__update_order`（真实经 MCP 调用并被放行）；落盘状态 `{"orders":{"#W1":{"order_id":"#W1","status":"cancelled"}}}` = 期望终态。**用的是合成题、非官方数据**（按 §11 第 5 条不下载官方数据）|
+| 验收 8 / 9（状态越界 + 保留键注入，2026-12-17） | `domainState.ts#requireKey`（拒绝 `__proto__`/`constructor`/`prototype` 主键）、`domainToolServer.ts#readToolView`（只认自有属性）；`domainState.test.ts` +1、`domainToolServer.test.ts` +2 | 路径类入参只作数据、仅固定 `<workspace>/.eval/domain-state.json` 落盘；保留键主键 ⇒ `isError` 且读工具 `record: null`；原型不被污染 |
 
 ### 11.2 未落地（阻塞点，据实记录）
 

@@ -135,8 +135,24 @@ function requireKey(
   if (key.trim().length === 0) {
     return { ok: false, error: `工具 ${def.name} 的主键参数 ${keyField} 为空` };
   }
+  // X2.1 验收 9（2026-12-17）：主键值来自**模型入参**（不可信）⇒ 保留键必须拒绝 ——
+  // `__proto__` / `constructor` / `prototype` 作映射键不会成为数据，而是改写对象原型
+  // （`collection['__proto__'] = rec` 改的是原型链，终态哈希里看不到、却已污染对象）。
+  if (RESERVED_RECORD_KEYS.has(key)) {
+    return {
+      ok: false,
+      error: `工具 ${def.name} 的主键参数 ${keyField} 使用了保留键（${key}），拒绝写入`,
+    };
+  }
   return { ok: true, key };
 }
+
+/** 映射键保留字（X2.1 验收 9：模型入参不得作原型型键） */
+const RESERVED_RECORD_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
 
 /**
  * 把一组写操作**确定性地**作用到状态上（纯函数：输入不被修改）。

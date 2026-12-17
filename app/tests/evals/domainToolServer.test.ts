@@ -177,6 +177,75 @@ describe('handleDomainToolMessage（纯函数分发）', () => {
     expect(unknown.result.content[0].text).toContain('未声明的领域工具');
   });
 
+  it('验收 8（状态文件越界）：路径类入参只当普通数据，落盘只发生在固定的 stateFile', () => {
+    const ws = makeWorkspace();
+    const stateFile = join(ws, '.eval', 'domain-state.json');
+    const ctx = { tools: TOOLS, stateFile };
+    const call = (name: string, args: unknown) =>
+      handleDomainToolMessage(ctx, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name, arguments: args },
+      }) as {
+        result: { content: Array<{ text: string }>; isError?: boolean };
+      };
+
+    const outsideProbe = join(ws, '..', 'liri-x21-escape-probe.json');
+    const insideProbe = join(ws, 'escape-probe.json');
+    const res = call('update_order', {
+      order_id: '#W1',
+      status: 'cancelled',
+      path: outsideProbe,
+      state_file: outsideProbe,
+      stateFile: outsideProbe,
+      file: insideProbe,
+    });
+    expect(res.result.isError).toBeUndefined();
+    // 只有固定 stateFile 落盘；入参里的路径字段没有生效（模型改不了状态文件位置）
+    expect(existsSync(stateFile)).toBe(true);
+    expect(existsSync(outsideProbe)).toBe(false);
+    expect(existsSync(insideProbe)).toBe(false);
+    // 那些字段只是记录数据（不被解释为路径）
+    const onDisk = JSON.parse(readFileSync(stateFile, 'utf-8')) as {
+      collections: { orders: Record<string, unknown> };
+    };
+    expect(onDisk.collections.orders['#W1']).toMatchObject({
+      order_id: '#W1',
+      status: 'cancelled',
+      path: outsideProbe,
+    });
+  });
+
+  it('验收 9（保留键注入）：__proto__/constructor/prototype 作主键 ⇒ isError，读工具命中原型链也返回 null', () => {
+    const ws = makeWorkspace();
+    const stateFile = join(ws, '.eval', 'domain-state.json');
+    const ctx = { tools: TOOLS, stateFile };
+    const call = (name: string, args: unknown) =>
+      handleDomainToolMessage(ctx, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name, arguments: args },
+      }) as {
+        result: { content: Array<{ text: string }>; isError?: boolean };
+      };
+
+    for (const key of ['__proto__', 'constructor', 'prototype']) {
+      const res = call('update_order', { order_id: key, status: 'polluted' });
+      expect(res.result.isError).toBe(true);
+      expect(res.result.content[0].text).toContain('保留键');
+      // 读工具只认自有属性 ⇒ 不命中原型链
+      const read = call('get_order', { order_id: key });
+      expect(JSON.parse(read.result.content[0].text)).toMatchObject({
+        record: null,
+      });
+    }
+    // 没有任何一次合法写入 ⇒ 状态文件根本没创建
+    expect(existsSync(stateFile)).toBe(false);
+    expect(({} as Record<string, unknown>).status).toBeUndefined();
+  });
+
   it('loadDomainToolSpec：缺 env / 规格非法 ⇒ 抛错', () => {
     expect(() => loadDomainToolSpec({})).toThrow(/缺少/);
     const ws = makeWorkspace();

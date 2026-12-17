@@ -294,6 +294,36 @@ describe('handleDomainToolMessage（纯函数分发）', () => {
     expect(stateHash(readDomainState(stateFile))).toBe(hashBefore);
   });
 
+  it('验收 13（坏状态文件 fail-closed）：读/写工具都回 isError，坏文件原样保留', () => {
+    const ws = makeWorkspace();
+    const stateFile = join(ws, '.eval', 'domain-state.json');
+    writeDomainState(stateFile, emptyDomainState());
+    writeFileSync(stateFile, '{not valid json', 'utf-8');
+    const ctx = { tools: TOOLS, stateFile };
+    const call = (name: string, args: unknown) =>
+      handleDomainToolMessage(ctx, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name, arguments: args },
+      }) as {
+        result: { content: Array<{ text: string }>; isError?: boolean };
+      };
+
+    const read = call('get_order', { order_id: '#W1' });
+    expect(read.result.isError).toBe(true);
+    expect(read.result.content[0].text).toContain('状态文件不可读');
+    // 写工具同样 fail-closed（不在坏文件上强行写入/覆盖）
+    const write = call('update_order', {
+      order_id: '#W1',
+      status: 'cancelled',
+    });
+    expect(write.result.isError).toBe(true);
+    expect(write.result.content[0].text).toContain('状态文件不可读');
+    // 坏文件原样保留（现场不被覆盖）
+    expect(readFileSync(stateFile, 'utf-8')).toBe('{not valid json');
+  });
+
   it('loadDomainToolSpec：缺 env / 规格非法 ⇒ 抛错', () => {
     expect(() => loadDomainToolSpec({})).toThrow(/缺少/);
     const ws = makeWorkspace();
@@ -617,5 +647,31 @@ describe('stdio MCP server（真子进程，行分隔 JSON-RPC）', () => {
         ])
       )
     );
+  }, 20_000);
+
+  it('验收 13（坏状态文件 fail-closed，stdio）：读写都 isError、server 不掉线、坏文件保留', async () => {
+    const ws = makeWorkspace();
+    const specFile = join(ws, 'spec.json');
+    const stateFile = join(ws, '.eval', 'domain-state.json');
+    writeFileSync(specFile, JSON.stringify({ tools: TOOLS }), 'utf-8');
+    writeDomainState(stateFile, emptyDomainState());
+    writeFileSync(stateFile, '{broken', 'utf-8');
+
+    const { rpc } = startServer(specFile, stateFile);
+    await rpc('initialize', { protocolVersion: '2025-06-18' });
+    const read = await rpc('tools/call', {
+      name: 'get_order',
+      arguments: {},
+    });
+    expect((read.result as { isError?: boolean }).isError).toBe(true);
+    const write = await rpc('tools/call', {
+      name: 'update_order',
+      arguments: { order_id: '#W1', status: 'x' },
+    });
+    expect((write.result as { isError?: boolean }).isError).toBe(true);
+    // server 仍然响应（没被坏文件打成"掉线"）
+    expect((await rpc('ping')).result).toEqual({});
+    // 坏文件原样保留（现场未被覆盖）
+    expect(readFileSync(stateFile, 'utf-8')).toBe('{broken');
   }, 20_000);
 });

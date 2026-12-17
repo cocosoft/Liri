@@ -249,7 +249,8 @@ function defaultResolveWinProgram(command: string): WinResolvedProgram | null {
   try {
     const out = spawnSync('where.exe', [command], {
       encoding: 'utf8',
-      timeout: 5_000,
+      // 2026-12-18：Windows CI 全量并行时 where.exe 曾超过 5s ⇒ 解析 null ⇒ REPL 沙箱 fail-closed 拒绝启动
+      timeout: 15_000,
       windowsHide: true,
     });
     if (out.status !== 0 || !out.stdout) return null;

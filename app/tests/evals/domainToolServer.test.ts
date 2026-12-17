@@ -1,0 +1,284 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * X2.1（2026-12-17）：领域工具 **stdio MCP server** 回归
+ * （`.trae/specs/eval-domain-tool-admission-20261217.md` 验收 6–8 的离线部分）。
+ *
+ * 覆盖：JSON-RPC 分发（initialize / tools/list / tools/call / 未知方法 / 通知）、
+ * 写工具确定性改状态文件、读工具快照、未声明工具 fail-closed，以及**真子进程** stdio 直连。
+ */
+import { spawn, type ChildProcess } from 'node:child_process';
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  existsSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterEach, describe, expect, it } from 'bun:test';
+import {
+  handleDomainToolMessage,
+  loadDomainToolSpec,
+  EVAL_DOMAIN_STATE_FILE_ENV,
+  EVAL_DOMAIN_TOOLS_SPEC_ENV,
+} from '@modules/evals/benchmarks/domainToolServer';
+import type { DomainToolDef } from '@modules/evals/types';
+
+const SERVER_SCRIPT = resolve(
+  import.meta.dir,
+  '../../../packages/evals/src/evals/benchmarks/domainToolServer.ts'
+);
+const APP_DIR = resolve(import.meta.dir, '../..');
+
+const tempDirs: string[] = [];
+const children: ChildProcess[] = [];
+afterEach(() => {
+  for (const child of children.splice(0)) child.kill();
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    });
+  }
+});
+
+function makeWorkspace(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'liri-domain-mcp-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+const TOOLS: DomainToolDef[] = [
+  {
+    name: 'update_order',
+    description: '更新订单状态',
+    mode: 'write',
+    effect: { collection: 'orders', keyField: 'order_id' },
+    parameters: {
+      type: 'object',
+      properties: { order_id: { type: 'string' }, status: { type: 'string' } },
+      required: ['order_id'],
+    },
+  },
+  {
+    name: 'get_order',
+    description: '按订单号查询',
+    mode: 'read',
+    effect: { collection: 'orders', keyField: 'order_id' },
+  },
+];
+
+describe('handleDomainToolMessage（纯函数分发）', () => {
+  function ctx(stateFile: string) {
+    return { tools: TOOLS, stateFile };
+  }
+
+  it('initialize 回显协议版本；通知（无 id）不回复；未知方法回 -32601', () => {
+    const { stateFile } = { stateFile: join(makeWorkspace(), 's.json') };
+    const init = handleDomainToolMessage(ctx(stateFile), {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: '2025-06-18' },
+    });
+    expect(init).toMatchObject({
+      id: 1,
+      result: {
+        protocolVersion: '2025-06-18',
+        serverInfo: { name: 'eval-domain' },
+      },
+    });
+    expect(
+      handleDomainToolMessage(ctx(stateFile), {
+        jsonrpc: '2.0',
+        method: 'notifications/initialized',
+      })
+    ).toBeUndefined();
+    expect(
+      handleDomainToolMessage(ctx(stateFile), {
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'resources/list',
+      })
+    ).toMatchObject({ error: { code: -32601 } });
+  });
+
+  it('tools/list 暴露名称 / 描述 / inputSchema（缺 parameters 用空对象 schema）', () => {
+    const reply = handleDomainToolMessage(
+      ctx(join(makeWorkspace(), 's.json')),
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/list',
+      }
+    ) as { result: { tools: Array<Record<string, unknown>> } };
+    expect(reply.result.tools.map((t) => t.name)).toEqual([
+      'update_order',
+      'get_order',
+    ]);
+    expect(reply.result.tools[0].inputSchema).toMatchObject({
+      type: 'object',
+      required: ['order_id'],
+    });
+    expect(reply.result.tools[1].inputSchema).toEqual({
+      type: 'object',
+      properties: {},
+    });
+  });
+
+  it('写工具确定性改状态文件；读工具返回该集合/该记录；未声明工具 isError', () => {
+    const stateFile = join(makeWorkspace(), 'state.json');
+    const call = (name: string, args: unknown) =>
+      handleDomainToolMessage(ctx(stateFile), {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name, arguments: args },
+      }) as {
+        result: { content: Array<{ text: string }>; isError?: boolean };
+      };
+
+    const written = call('update_order', {
+      order_id: '#W1',
+      status: 'cancelled',
+    });
+    expect(written.result.isError).toBeUndefined();
+    // 状态文件真的落盘了（判分读的是它）
+    expect(existsSync(stateFile)).toBe(true);
+    const onDisk = JSON.parse(readFileSync(stateFile, 'utf-8')) as {
+      collections: { orders: Record<string, unknown> };
+    };
+    expect(onDisk.collections.orders['#W1']).toEqual({
+      order_id: '#W1',
+      status: 'cancelled',
+    });
+
+    // 读工具：带主键 ⇒ 单条记录
+    const one = call('get_order', { order_id: '#W1' });
+    expect(JSON.parse(one.result.content[0].text)).toMatchObject({
+      collection: 'orders',
+      order_id: '#W1',
+      record: { order_id: '#W1', status: 'cancelled' },
+    });
+    // 不带主键 ⇒ 整个集合
+    const all = call('get_order', {});
+    expect(JSON.parse(all.result.content[0].text)).toMatchObject({
+      collection: 'orders',
+      records: { '#W1': { status: 'cancelled' } },
+    });
+    // 未声明工具 ⇒ isError（fail-closed）
+    const unknown = call('delete_everything', {});
+    expect(unknown.result.isError).toBe(true);
+    expect(unknown.result.content[0].text).toContain('未声明的领域工具');
+  });
+
+  it('loadDomainToolSpec：缺 env / 规格非法 ⇒ 抛错', () => {
+    expect(() => loadDomainToolSpec({})).toThrow(/缺少/);
+    const ws = makeWorkspace();
+    const bad = join(ws, 'bad.json');
+    writeFileSync(bad, '{"tools":[{"name":"x","mode":"bogus"}]}', 'utf-8');
+    expect(() =>
+      loadDomainToolSpec({
+        [EVAL_DOMAIN_TOOLS_SPEC_ENV]: bad,
+        [EVAL_DOMAIN_STATE_FILE_ENV]: join(ws, 'state.json'),
+      })
+    ).toThrow(/mode 必须是 read 或 write/);
+  });
+});
+
+describe('stdio MCP server（真子进程，行分隔 JSON-RPC）', () => {
+  function startServer(
+    specFile: string,
+    stateFile: string
+  ): {
+    child: ChildProcess;
+    rpc: (
+      method: string,
+      params?: Record<string, unknown>
+    ) => Promise<Record<string, unknown>>;
+  } {
+    const child = spawn(process.execPath, ['run', SERVER_SCRIPT], {
+      cwd: APP_DIR,
+      env: {
+        ...process.env,
+        [EVAL_DOMAIN_TOOLS_SPEC_ENV]: specFile,
+        [EVAL_DOMAIN_STATE_FILE_ENV]: stateFile,
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    children.push(child);
+    let buffer = '';
+    const waiters = new Map<number, (msg: Record<string, unknown>) => void>();
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => {
+      buffer += chunk;
+      let index = buffer.indexOf('\n');
+      while (index >= 0) {
+        const line = buffer.slice(0, index).trim();
+        buffer = buffer.slice(index + 1);
+        if (line) {
+          const msg = JSON.parse(line) as Record<string, unknown>;
+          const waiter = waiters.get(msg.id as number);
+          if (waiter) {
+            waiters.delete(msg.id as number);
+            waiter(msg);
+          }
+        }
+        index = buffer.indexOf('\n');
+      }
+    });
+    let nextId = 1;
+    const rpc = (
+      method: string,
+      params?: Record<string, unknown>
+    ): Promise<Record<string, unknown>> =>
+      new Promise((resolveMsg) => {
+        const id = nextId++;
+        waiters.set(id, resolveMsg);
+        child.stdin?.write(
+          `${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`
+        );
+      });
+    return { child, rpc };
+  }
+
+  it('initialize → tools/list → tools/call：写工具改盘、状态可被判分读到', async () => {
+    const ws = makeWorkspace();
+    const specFile = join(ws, 'spec.json');
+    const stateFile = join(ws, 'state.json');
+    writeFileSync(specFile, JSON.stringify({ tools: TOOLS }), 'utf-8');
+
+    const { rpc } = startServer(specFile, stateFile);
+    const init = await rpc('initialize', { protocolVersion: '2025-06-18' });
+    expect(init.result).toMatchObject({
+      protocolVersion: '2025-06-18',
+      serverInfo: { name: 'eval-domain' },
+    });
+
+    const list = (await rpc('tools/list')) as {
+      result: { tools: Array<{ name: string }> };
+    };
+    expect(list.result.tools.map((t) => t.name)).toEqual([
+      'update_order',
+      'get_order',
+    ]);
+
+    const called = (await rpc('tools/call', {
+      name: 'update_order',
+      arguments: { order_id: '#W9', status: 'shipped' },
+    })) as { result: { isError?: boolean } };
+    expect(called.result.isError).toBeUndefined();
+    const onDisk = JSON.parse(readFileSync(stateFile, 'utf-8')) as {
+      collections: { orders: Record<string, unknown> };
+    };
+    expect(onDisk.collections.orders['#W9']).toEqual({
+      order_id: '#W9',
+      status: 'shipped',
+    });
+  }, 20_000);
+});

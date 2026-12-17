@@ -150,6 +150,7 @@ import {
 } from '@modules/evals/scoring.js';
 import type { Baseline } from '@modules/evals/scoring.js';
 import type {
+  DomainToolDef,
   EvalAttempt,
   EvalTask,
   EvalTaskResult,
@@ -752,12 +753,44 @@ out('Agent 能力评测（D2 骨架）');
 out(`  模型=${model} ｜ k=${k} ｜ 任务=${tasks.map((t) => t.id).join(', ')}`);
 out(`  仓库根=${repoRoot}`);
 
+/**
+ * X2.1（2026-12-17）：本次运行的**领域工具并集**（来自各任务的 `domainTools`）。
+ *
+ * 口径声明（如实）：daemon 的工具表在**启动时固定** ⇒ 只能给并集。同一 benchmark suite 的
+ * 任务本来就共用一套领域工具（官方 tools.py 即如此），所以并集与官方一致；但**混跑多个
+ * benchmark** 时各自的领域工具会互相可见（想按 task 隔离请用 `--fresh-per-task` 分次跑）。
+ * 同名工具而定义不一致 ⇒ 抛错（fail-closed：不定哪个才是对的，就不启动）。
+ */
+const collectEvalDomainTools = (): readonly DomainToolDef[] => {
+  const byName = new Map<string, DomainToolDef>();
+  for (const task of tasks) {
+    for (const tool of task.domainTools ?? []) {
+      const existing = byName.get(tool.name);
+      if (existing && JSON.stringify(existing) !== JSON.stringify(tool)) {
+        throw new Error(
+          `领域工具 ${tool.name} 在不同任务里定义不一致（无法合并为一张工具表）`
+        );
+      }
+      if (!existing) byName.set(tool.name, tool);
+    }
+  }
+  return [...byName.values()];
+};
+const evalDomainTools = collectEvalDomainTools();
+if (evalDomainTools.length > 0) {
+  out(
+    `  领域工具（MCP 注入 + 放行名单）=${evalDomainTools.map((t) => t.name).join(', ')}`
+  );
+}
+
 const sandboxOpts = {
   repoRoot,
   realDbPath: resolveDbPath(),
   realHome: resolvePyappHome(),
   // A7 防泄题：非空时注入 PERMISSION_SHIELDED_PATHS，挡住对题源与报告目录的读取
   shieldedPaths: shieldTargets,
+  // X2.1：非空时写隔离 HOME 的 mcp.json + 注入放行名单（缺省零行为）
+  ...(evalDomainTools.length > 0 ? { evalDomainTools } : {}),
 };
 /** 本轮创建过的**全部**沙箱根目录（收尾统一清理；沙箱内含**真实凭据副本**，一个都不能漏） */
 const createdRoots: string[] = [];

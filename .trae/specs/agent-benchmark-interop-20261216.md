@@ -300,17 +300,24 @@
 | τ-bench 状态口径 | `adapters/tau-bench.ts` | `createTauBenchAdapter({domainTools, stateMode, initialState})`；两个新口径名 `tau-bench-state-hash`（读状态文件，官方语义）/ `tau-bench-state-hash-replayed`（重放声明）；**不复用** `tau-bench-action-plan-match`，manifest 声明不符即抛错 |
 | 哈希可独立复算 | `domainState.ts#stateHash` | 哈希覆盖**落盘字节**（规范化 JSON + LF）⇒ 报告里的哈希 = 状态文件的 `sha256sum`；已用 `ubuntu:24.04` 容器实测复算一致 |
 | 回归 | `app/tests/evals/domainState.test.ts`（12 例）、`benchmarkAdapters.test.ts` 新增 4 例 | 顺序无关、同键覆盖、delete、缺主键/未声明/只读/缺 effect 全 fail-closed；"只说了没做"必失败 |
+| 领域工具注入链路（P0 第二片） | `benchmarks/domainToolServer.ts`（stdio MCP server）、`sandbox.ts`（`evalDomainTools` ⇒ 隔离 HOME 的 `mcp.json` + 放行名单 env）、`cli.ts`（任务工具并集）、`app/tests/evals/domainToolServer.test.ts`（5 例） | 真实沙箱 `GET /v1/tools` 已见 `evaldomain__update_order` / `evaldomain__get_order`；**模型可见性（验收 7）仍被默认披露白名单挡住**，见 §11.2 第 1 条 |
 
 ### 11.2 未落地（阻塞点，据实记录）
 
-1. **工具注入沙箱工具表**（最小路线第 1 条）：沙箱 daemon 的工具表在启动时固定，可用通道是 MCP
-   （`$LIRI_HOME/mcp.json` → `MCPToolBridge`）。但 MCP 包装器未声明 `annotations.readOnlyHint`
-   时风险级为 `undeclared` ⇒ `PermissionChecker` 返回 ask（进 Inbox），而**评测会话没有审批人**
-   ⇒ 写工具不可用。因此 `stateMode: 'state-file'` 已就绪但**没有默认启用的注入链路**；
-   不把写工具谎报为 `readOnlyHint: true`（那会放宽权限语义，且并发语义也失真）。
-   ⇒ 后续需在**权限层**给出受控的评测放行口（例如按会话的评测白名单），或改用可声明 `riskClass`
-   的进程内工具注册面；两者都是产品面改动，须单独评审。**方案已出（待评审，未实现）**：
-   [`eval-domain-tool-admission-20261217.md`](./eval-domain-tool-admission-20261217.md)（推荐进程级白名单总闸 + 现有 MCP 通道）。
+1. **工具注入沙箱工具表**（最小路线第 1 条）：**注入链路与放行口已落地（2026-12-17）** ——
+   - 放行口：`packages/infra/src/permission/evalDomainAllowlist.ts` + `PermissionChecker._resolveEvalDomainAllow`
+     （进程 env `LIRI_EVAL_DOMAIN_TOOLS` 名单 ⇒ 默认 ask 变 allow，审计 `approval:eval-domain`）；
+   - 注入：`benchmarks/domainToolServer.ts`（领域工具 stdio MCP server）+ `sandbox.ts` 写隔离 HOME 的
+     `mcp.json` 与放行名单 + `cli.ts` 取本次运行任务并集；
+   - **真机冒烟**：真实沙箱 `GET /v1/tools` 已出现 `evaldomain__update_order` / `evaldomain__get_order`（验收 6 通过）。
+   - **仍阻塞（验收 7 未过）**：动态 MCP 工具在 **chat/default** 面被**默认披露白名单**裁掉
+     （`isOutsideDefaultDisclosure`，且 `settings.tools` 覆写会把动态名当"未知工具"丢弃）
+     ⇒ 模型在评测会话里**还看不见**这些工具。三条候选解法（详见
+     [`eval-domain-tool-admission-20261217.md`](./eval-domain-tool-admission-20261217.md) §7.3）：
+     ① MCP 工具注册 `registerRuntimeToolMeta`（产品面，影响全部 MCP 用户与披露预算）；
+     ② 只加"评测可见性门"（对 `LIRI_EVAL_DOMAIN_TOOLS` 名单放行，范围最小）；
+     ③ 评测会话走 `coding` 面（但 `metadata.taskType` 目前无法经 HTTP 传入）。**待拍板**。
+     不把写工具谎报为 `readOnlyHint: true`（那会放宽权限语义，且并发语义也失真）。
 2. **真实模型端到端验收**：需真实模型 + 官方数据各一组跑通「多轮 → 工具 → 状态检查」才可更新 §10.1 状态列；
    本轮**未跑任何官方数据**，因此不产生、也不宣称任何分数。
 3. 官方其余部分仍未复现：领域 DB（retail/airline）、LLM 标注（`communicate_info` / `nl_assertions`）、官方 harness。

@@ -162,6 +162,60 @@ describe('handleDomainToolMessage（纯函数分发）', () => {
     expect(existsSync(stateFile)).toBe(false);
   });
 
+  it('验收 31（tools/call 缺参边界）：缺 params/name 或 name 非字符串 ⇒ isError 不崩；缺 arguments/非对象 ⇒ 按空对象处理', () => {
+    const ws = makeWorkspace();
+    const stateFile = join(ws, '.eval', 'domain-state.json');
+    const ctx = { tools: TOOLS, stateFile };
+    const rpc = (msg: Record<string, unknown>) =>
+      handleDomainToolMessage(ctx, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        ...msg,
+      }) as {
+        result: { content: Array<{ text: string }>; isError?: boolean };
+      };
+
+    // 缺 params / 缺 name / name 非字符串 ⇒ 未声明工具（fail-closed，不崩）
+    for (const msg of [
+      {},
+      { params: {} },
+      { params: { name: 123 } },
+      { params: { name: null } },
+    ]) {
+      const reply = rpc(msg);
+      expect(reply.result.isError).toBe(true);
+      expect(reply.result.content[0].text).toContain('未声明的领域工具');
+    }
+
+    // 读工具缺 arguments / 非对象参数 ⇒ 按空对象处理（回整集合，不崩）
+    for (const params of [
+      { name: 'get_order' },
+      { name: 'get_order', arguments: null },
+      { name: 'get_order', arguments: 'oops' },
+      { name: 'get_order', arguments: [] },
+    ]) {
+      const reply = rpc({ params });
+      expect(reply.result.isError).toBeUndefined();
+      expect(JSON.parse(reply.result.content[0].text)).toEqual({
+        collection: 'orders',
+        records: {},
+      });
+    }
+
+    // 写工具缺 arguments / 非对象 ⇒ 缺主键被拒（isError），且不创建状态文件
+    for (const params of [
+      { name: 'update_order' },
+      { name: 'update_order', arguments: null },
+      { name: 'update_order', arguments: 'nope' },
+    ]) {
+      const reply = rpc({ params });
+      expect(reply.result.isError).toBe(true);
+      expect(reply.result.content[0].text).toContain('缺少主键参数 order_id');
+    }
+    expect(existsSync(stateFile)).toBe(false);
+  });
+
   it('tools/list 暴露名称 / 描述 / inputSchema（缺 parameters 用空对象 schema）', () => {
     const reply = handleDomainToolMessage(
       ctx(join(makeWorkspace(), 's.json')),

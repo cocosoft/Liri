@@ -97,6 +97,7 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
 | 16 | 写工具缺 effect fail-closed（2026-12-17 增） | 写工具未声明 `effect` 时：`tools/call` 回 `isError`（含「未声明 effect」），且**不创建/不修改**状态文件（尚未有文件 ⇒ 不创建；已有 ⇒ 字节不变） |
 | 17 | spec 启动 fail-closed（2026-12-17 增） | spec 文件不存在 / 非法 JSON / 缺 `tools` 数组 / `tools` 项缺 `name` 或非对象 ⇒ `loadDomainToolSpec` 抛错；真子进程 stdio 上 spec 缺失 ⇒ server **不启动**（非 0 退出）、stdout 无任何 JSON-RPC 帧、不创建状态文件 |
 | 18 | CLI 同名工具冲突 fail-closed（2026-12-17 增） | `collectEvalDomainTools(tasks)`：同名同义去重（保留首次出现顺序）、同名异义抛错（不启动，不静默选一个）、无 `domainTools` 返回空表 |
+| 19 | stateCheck 单一判据点（2026-12-17 增） | 带 `stateCheck` 的任务：`runner.ts#runAssert` 只调 `stateCheck`（传 `stateFile = <workspace>/.eval/domain-state.json`），不调 `assert`、超时不回落；无 `stateCheck` 照旧调 `assert` |
 
 ## 6. 分期
 
@@ -162,6 +163,10 @@ runner 监听 `awaiting_approval` 终态，调 `POST /v1/inbox/approve-all`（`i
      从 `cli.ts` 抽到 `domainToolServer.ts`（纯函数可测，行为不变）：同名同义去重且保留首次出现顺序、
      同名异义抛错（不静默选一个、不启动）、无 `domainTools` 返回空表
      （`domainToolServer.test.ts` 用例锁定）。
+   - **验收 19（stateCheck 单一判据点，2026-12-17 新增并已测）**：`runner.ts#runAssert` 导出供单测：
+     带 `stateCheck` 的任务只调 `stateCheck`（入参 `stateFile = domainStatePath(workspace)`），`assert`
+     零调用、返回值取 `stateCheck`；`stateCheck` 超时 ⇒ 拒绝（不回落 `assert`）；无 `stateCheck` 照旧调
+     `assert`（`domainToolServer.test.ts` 用例锁定）。
 3. **P1**：官方数据一组 + 真实模型，跑通「多轮 → 领域工具 → 状态检查」⇒ 才能把 §10.1 τ-bench 行的状态列改成"已落地"，并把 `stateMode: 'state-file'` 设为可用默认。
 4. **P2**（可选）：若 MCP 通道不稳定，评估方案 D。
 

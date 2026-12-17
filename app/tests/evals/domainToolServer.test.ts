@@ -26,14 +26,20 @@ import {
   EVAL_DOMAIN_STATE_FILE_ENV,
   EVAL_DOMAIN_TOOLS_SPEC_ENV,
 } from '@modules/evals/benchmarks/domainToolServer';
-import type { DomainToolDef } from '@modules/evals/types';
+import type {
+  DomainToolDef,
+  EvalContext,
+  EvalTask,
+} from '@modules/evals/types';
 import {
+  domainStatePath,
   emptyDomainState,
   expectedState,
   readDomainState,
   stateHash,
   writeDomainState,
 } from '@modules/evals/domainState';
+import { runAssert } from '@modules/evals/runner';
 
 const SERVER_SCRIPT = resolve(
   import.meta.dir,
@@ -546,6 +552,100 @@ describe('collectEvalDomainTools（验收 18：CLI 领域工具并集）', () =>
         { domainTools: [conflicting] },
       ])
     ).toThrow(/领域工具 update_order 在不同任务里定义不一致/);
+  });
+});
+
+describe('runAssert（验收 19：stateCheck 单一判据点）', () => {
+  function baseTask(overrides: Partial<EvalTask>): EvalTask {
+    return {
+      id: 't-state',
+      name: '状态检查任务',
+      level: 'L1',
+      assertionPolarity: 'positive',
+      prompt: () => 'p',
+      assert: async () => ({ pass: true }),
+      ...overrides,
+    };
+  }
+  function baseCtx(workspace: string): EvalContext {
+    return {
+      workspace,
+      home: join(workspace, 'home'),
+      dataDir: join(workspace, 'data'),
+      finalText: 'ok',
+      toolCalls: [],
+      sessionId: 's1',
+      model: 'unit-model',
+    };
+  }
+
+  it('有 stateCheck ⇒ 只调 stateCheck（传固定状态文件路径），assert 不被调用，返回值取 stateCheck', async () => {
+    const workspace = makeWorkspace();
+    let assertCalls = 0;
+    const seen: Array<{
+      stateFile: string;
+      workspace: string;
+      finalText: string;
+    }> = [];
+    const task = baseTask({
+      assert: async () => {
+        assertCalls += 1;
+        return { pass: false, reason: 'assert 不应被调用' };
+      },
+      stateCheck: async (ctx) => {
+        seen.push({
+          stateFile: ctx.stateFile,
+          workspace: ctx.workspace,
+          finalText: ctx.finalText,
+        });
+        return { pass: true };
+      },
+    });
+
+    const result = await runAssert(task, baseCtx(workspace), 5_000);
+    expect(result).toEqual({ pass: true });
+    expect(assertCalls).toBe(0);
+    expect(seen).toEqual([
+      {
+        stateFile: join(workspace, '.eval', 'domain-state.json'),
+        workspace,
+        finalText: 'ok',
+      },
+    ]);
+    // 与 domainStatePath 同一取值（唯一取法）
+    expect(seen[0].stateFile).toBe(domainStatePath(workspace));
+  });
+
+  it('无 stateCheck ⇒ 照旧调 assert（行为不变）', async () => {
+    const workspace = makeWorkspace();
+    let assertCalls = 0;
+    const task = baseTask({
+      assert: async (ctx) => {
+        assertCalls += 1;
+        return { pass: true, reason: ctx.finalText };
+      },
+    });
+
+    const result = await runAssert(task, baseCtx(workspace), 5_000);
+    expect(assertCalls).toBe(1);
+    expect(result).toEqual({ pass: true, reason: 'ok' });
+  });
+
+  it('stateCheck 超时 ⇒ 拒绝（不回落 assert）', async () => {
+    const workspace = makeWorkspace();
+    let assertCalls = 0;
+    const task = baseTask({
+      assert: async () => {
+        assertCalls += 1;
+        return { pass: true };
+      },
+      stateCheck: () => new Promise(() => {}),
+    });
+
+    await expect(runAssert(task, baseCtx(workspace), 20)).rejects.toThrow(
+      /断言超时/
+    );
+    expect(assertCalls).toBe(0);
   });
 });
 

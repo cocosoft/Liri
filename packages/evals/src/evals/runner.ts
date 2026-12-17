@@ -232,8 +232,8 @@ export async function streamChat(
   };
 }
 
-/** 带超时执行断言 */
-async function runAssert(
+/** 带超时执行断言（导出供单测：验收 19「stateCheck 单一判据点」） */
+export async function runAssert(
   task: EvalTask,
   ctx: EvalContext,
   timeoutMs: number

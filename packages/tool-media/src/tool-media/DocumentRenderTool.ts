@@ -17,6 +17,7 @@ import type {
   ToolInfo,
   ToolParam,
 } from '@openliri/infra/utils/toolContract/Tool';
+import { persistToolResultImages } from '@openliri/infra/media/toolResultImages';
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
 import type {
   ToolFailureKind,
@@ -27,6 +28,7 @@ import {
   DocumentRenderError,
   renderDocument,
   type DocumentRenderResult,
+  type RenderedDocumentPage,
 } from '@openliri/infra/media/doc/renderService';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -165,6 +167,27 @@ function buildAttachedImages(result: DocumentRenderResult): ToolResultImage[] {
   }));
 }
 
+/**
+ * T-11 Phase B2：attachToContext 时把渲染图持久化到受管媒体目录，
+ * 返回改写为持久路径的 pages 与图片引用（文本提示与图片引用保持同源，temp 清理后仍可读）。
+ */
+async function attachPersistedImages(
+  rendered: DocumentRenderResult,
+  sessionId: string | undefined
+): Promise<{ pages: RenderedDocumentPage[]; images: ToolResultImage[] }> {
+  const persisted = await persistToolResultImages(
+    buildAttachedImages(rendered),
+    {
+      sessionId,
+    }
+  );
+  const pages = rendered.pages.map((p) => {
+    const mapped = persisted.mapping.get(p.imagePath);
+    return mapped && mapped !== p.imagePath ? { ...p, imagePath: mapped } : p;
+  });
+  return { pages, images: persisted.images };
+}
+
 export function createDocumentRenderTool(): Tool {
   return {
     name: 'document_render',
@@ -193,7 +216,7 @@ export function createDocumentRenderTool(): Tool {
 
     async execute(
       input: Record<string, unknown>,
-      _context: ToolUseContext
+      context: ToolUseContext
     ): Promise<MediaToolResult> {
       const startTime = Date.now();
       const failure = (
@@ -255,23 +278,25 @@ export function createDocumentRenderTool(): Tool {
           dpi,
           format,
         });
-        const nextCallHint = buildNextCallHint(rendered);
-        const attachedImages = attachToContext
-          ? buildAttachedImages(rendered)
-          : [];
+        const attached = attachToContext
+          ? await attachPersistedImages(rendered, context.sessionId)
+          : { pages: rendered.pages, images: [] as ToolResultImage[] };
+        const pages = attached.pages;
+        const attachedImages = attached.images;
+        const nextCallHint = buildNextCallHint({ ...rendered, pages });
         const data = {
           success: true as const,
           format: rendered.format,
           renderer: rendered.renderer,
           pageCount: rendered.pageCount,
           totalPages: rendered.totalPages,
-          pages: rendered.pages,
+          pages,
           totalBytes: rendered.totalBytes,
           nextCallHint,
         };
         const lines = [
           `已渲染 ${rendered.pageCount}/${rendered.totalPages} 页（${rendered.format}，${rendered.renderer}，合计 ${(rendered.totalBytes / 1024).toFixed(1)}KB）`,
-          ...rendered.pages.map(
+          ...pages.map(
             (p) =>
               `第 ${p.page} 页: ${p.imagePath}（${p.format}${p.width && p.height ? `，${p.width}x${p.height}` : ''}，${(p.bytes / 1024).toFixed(1)}KB）`
           ),

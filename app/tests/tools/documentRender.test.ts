@@ -32,6 +32,7 @@ import {
   createDocumentRenderTool,
 } from '@openliri/tool-media';
 import { MediaErrorCode } from '@openliri/tool-media/MediaErrorCodes';
+import { resolveToolResultImagesRoot } from '@openliri/infra/media/toolResultImages';
 import { buildZip } from '../fixtures/zipBuilder';
 
 const CTX = {} as unknown as ToolUseContext;
@@ -389,16 +390,18 @@ describe('document_render · 工具契约与失败归因', () => {
     expect(result.metadata?.renderer).toBe(readiness.renderer);
   });
 
-  it('T-11 Phase B1：attachToContext 默认 false 不带图片；true 带受管图片引用', async () => {
+  it('T-11 Phase B2：attachToContext 默认 false 不带图片；true 持久化到受管媒体目录', async () => {
     const readiness = getRenderReadiness('pdf');
     if (!readiness.ready) return;
     const pdfPath = join(dir, 'tool-b1.pdf');
     writeFileSync(pdfPath, buildMinimalPdf(1));
     const tool = createDocumentRenderTool();
+    const sessionId = `b2-doc-render-test-${process.pid}`;
+    const ctx = { sessionId } as unknown as ToolUseContext;
 
     const off = await tool.execute(
       { file_path: pdfPath, pageRange: '1', dpi: 72 },
-      CTX
+      ctx
     );
     expect(off.status).toBe('success');
     expect(off.images).toBeUndefined();
@@ -412,17 +415,28 @@ describe('document_render · 工具契约与失败归因', () => {
         format: 'png',
         attachToContext: true,
       },
-      CTX
+      ctx
     );
     expect(on.status).toBe('success');
     expect(on.images).toHaveLength(1);
-    expect(on.images![0]!.path).toBe(
+    const imagePath = on.images![0]!.path;
+    expect(imagePath).toBe(
       (on.data as { pages: Array<{ imagePath: string }> }).pages[0]!.imagePath
     );
+    // B2：持久化到 media/images/tool-results/<sessionId>/...（temp 清理后仍可读）
+    expect(imagePath.startsWith(resolveToolResultImagesRoot())).toBe(true);
+    expect(imagePath).toContain(sessionId);
+    expect(existsSync(imagePath)).toBe(true);
     expect(on.images![0]!.mimeType).toBe('image/png');
     expect(on.content).toContain('已附 1 张页面图到工具结果');
+    expect(on.content).toContain(imagePath);
     expect(on.metadata?.attachToContext).toBe(true);
     expect(on.metadata?.attachedImages).toBe(1);
+
+    rmSync(join(resolveToolResultImagesRoot(), sessionId), {
+      recursive: true,
+      force: true,
+    });
   });
 
   it('Office 缺 LibreOffice ⇒ env_unavailable + hint；doc_inspect 暴露 render.ready', async () => {

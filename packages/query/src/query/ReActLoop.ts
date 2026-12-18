@@ -32,7 +32,10 @@ import type { QuestionData } from '@shared/types/chat-stream';
 // `session/types/eventPayloads.ts`（service 层）⇒ app 层向下引用合法，不另立第二份联合。
 import type { SteeringSource } from '@modules/session/types/eventPayloads';
 // LRO-09（2026-10-26）：失败分类的**单一事实源**在 session 工具契约（与 `ToolResult.failureKind` 同源）
-import type { ToolFailureKind } from '@modules/session/types/tool.js';
+import type {
+  ToolFailureKind,
+  ToolResultImage,
+} from '@modules/session/types/tool.js';
 import {
   buildRoundSignature,
   fileToolSignatureArgs,
@@ -332,6 +335,8 @@ export interface RawToolResult {
   failureKind?: ToolFailureKind;
   /** P1-C（2026-12-06）：工具结果结构化标记（如 `deduped` / `searchNoMatch`） */
   metadata?: Record<string, unknown>;
+  /** T-11 Phase B1：工具结果图片引用（仅受管文件路径，不内联 base64） */
+  images?: ToolResultImage[];
 }
 
 /** 中间结果 → `ActResult.results`（`failureKind` 原样透传，未分类不臆造） */

@@ -29,3 +29,28 @@ export const PDF_SPARSE_TEXT_DENSITY_THRESHOLD = 5;
  * @kind A（产品判据常数，非 env 可覆盖）
  */
 export const DEFAULT_OFFICE_CONVERT_TIMEOUT_MS = 60_000;
+
+/**
+ * T-11 Phase B1（2026-12-18）：工具结果图片直连的独立预算。
+ *
+ * 图片不计入 D-14 字符预算（文本截断与图片字节是两把尺子），改由请求构建层
+ * 统一配额：单图 ≤ 5MB（与 Anthropic 单图建议上限对齐）、单次请求最多 4 张、
+ * 总字节 ≤ 8MB；超限 fail-closed（丢弃该图/后续图，回落文本 + Phase A 提示）。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const MAX_TOOL_RESULT_IMAGE_BYTES = 5 * 1024 * 1024;
+
+/**
+ * T-11 Phase B1：单次请求最多附带的工具结果图片数（跨工具消息累计）。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const MAX_TOOL_RESULT_IMAGES_PER_REQUEST = 4;
+
+/**
+ * T-11 Phase B1：单次请求工具结果图片总字节上限（跨工具消息累计）。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const MAX_TOOL_RESULT_TOTAL_IMAGE_BYTES = 8 * 1024 * 1024;

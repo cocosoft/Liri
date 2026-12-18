@@ -82,4 +82,15 @@ describe('buildTaorToolMessage', () => {
     expect(msg.content.startsWith('[OK]')).toBe(false);
     expect(msg.metadata?.['deduped']).toBe(true);
   });
+
+  it('T-11 Phase B1：工具结果图片引用随消息与 metadata 透传（不塞进 content）', () => {
+    const images = [{ path: '/tmp/page1.png', mimeType: 'image/png' }];
+    const msg = buildTaorToolMessage('call-8', 'document_render', {
+      result: { success: true },
+      images,
+    });
+    expect(msg.toolResultImages).toEqual(images);
+    expect(msg.metadata?.['toolResultImages']).toEqual(images);
+    expect(msg.content).not.toContain('/tmp/page1.png');
+  });
 });

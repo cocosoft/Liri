@@ -688,6 +688,8 @@ export function createChatManagerTAORDeps(
             failureKind: toolResult.failureKind,
             // P1-C（2026-12-06）：结构化标记（检索无匹配 / 目标不存在）随消息透传
             ...(toolResult.metadata ? { metadata: toolResult.metadata } : {}),
+            // T-11 Phase B1：工具结果图片引用随消息透传（能力门在请求构建层）
+            ...(toolResult.images?.length ? { images: toolResult.images } : {}),
           });
 
           // P4（2026-09-17）：非流式路径 todo 链路——工具结果含 _todoData 时产出

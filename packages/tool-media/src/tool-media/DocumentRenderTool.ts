@@ -18,7 +18,10 @@ import type {
   ToolParam,
 } from '@openliri/infra/utils/toolContract/Tool';
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
-import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolResult';
+import type {
+  ToolFailureKind,
+  ToolResultImage,
+} from '@openliri/infra/utils/toolContract/ToolResult';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import {
   DocumentRenderError,
@@ -69,6 +72,15 @@ const DOCUMENT_RENDER_PARAMS: ToolParam[] = [
     required: false,
     default: 'jpeg',
     enum: ['jpeg', 'png'],
+  },
+  {
+    name: 'attachToContext',
+    type: 'boolean',
+    description:
+      'Attach rendered page images to the tool result for vision-capable models (default false). ' +
+      'When the active model/protocol does not support tool-result images, images are omitted and the text nextCallHint still applies',
+    required: false,
+    default: false,
   },
 ];
 
@@ -141,6 +153,16 @@ function buildNextCallHint(result: DocumentRenderResult): string {
     `可用 image_analysis(inputPath=${JSON.stringify(first.imagePath)}, action="vision", ` +
     'prompt="检查这页的版式与图表") 查看页面像素；文本/备注仍可用 file_read 读取。'
   );
+}
+
+/** T-11 Phase B1：把渲染页转成工具结果图片引用（仅受管 temp 路径，不内联 base64） */
+function buildAttachedImages(result: DocumentRenderResult): ToolResultImage[] {
+  return result.pages.map((p) => ({
+    path: p.imagePath,
+    mimeType: p.format === 'png' ? 'image/png' : 'image/jpeg',
+    ...(p.width ? { width: p.width } : {}),
+    ...(p.height ? { height: p.height } : {}),
+  }));
 }
 
 export function createDocumentRenderTool(): Tool {
@@ -225,6 +247,7 @@ export function createDocumentRenderTool(): Tool {
         input.format === 'jpeg' || input.format === 'png'
           ? input.format
           : undefined;
+      const attachToContext = input.attachToContext === true;
 
       try {
         const rendered = await renderDocument(filePath, {
@@ -233,6 +256,9 @@ export function createDocumentRenderTool(): Tool {
           format,
         });
         const nextCallHint = buildNextCallHint(rendered);
+        const attachedImages = attachToContext
+          ? buildAttachedImages(rendered)
+          : [];
         const data = {
           success: true as const,
           format: rendered.format,
@@ -249,6 +275,11 @@ export function createDocumentRenderTool(): Tool {
             (p) =>
               `第 ${p.page} 页: ${p.imagePath}（${p.format}${p.width && p.height ? `，${p.width}x${p.height}` : ''}，${(p.bytes / 1024).toFixed(1)}KB）`
           ),
+          ...(attachedImages.length > 0
+            ? [
+                `已附 ${attachedImages.length} 张页面图到工具结果（模型/协议支持图片输入时直接可见；否则按下一步提示用 image_analysis）`,
+              ]
+            : []),
           `下一步（可照抄）: ${nextCallHint}`,
         ];
         const content = lines.join('\n');
@@ -264,12 +295,19 @@ export function createDocumentRenderTool(): Tool {
           data,
           output: content,
           errorOutput: '',
+          ...(attachedImages.length > 0 ? { images: attachedImages } : {}),
           metadata: {
             inputPath: filePath,
             format: rendered.format,
             renderer: rendered.renderer,
             pageCount: rendered.pageCount,
             totalBytes: rendered.totalBytes,
+            ...(attachToContext
+              ? {
+                  attachToContext: true,
+                  attachedImages: attachedImages.length,
+                }
+              : {}),
           },
           executionTime: Date.now() - startTime,
           executionId: `document_render_${Date.now()}`,

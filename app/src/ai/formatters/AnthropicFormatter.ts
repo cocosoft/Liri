@@ -41,7 +41,8 @@ interface AnthropicToolUseBlock extends AnthropicContentBlock {
 interface AnthropicToolResultBlock extends AnthropicContentBlock {
   type: 'tool_result';
   tool_use_id: string;
-  content: string;
+  /** T-11 Phase B1：无图片时保持字符串；含图片时为 text/image 块数组 */
+  content: string | AnthropicContentBlock[];
   is_error?: boolean;
 }
 
@@ -118,8 +119,21 @@ export class AnthropicFormatter extends ModelFormatter {
       blocks.push({
         type: 'tool_result',
         tool_use_id: msg.tool_result.tool_call_id,
-        content: msg.tool_result.content,
+        content: this.buildToolResultContent(
+          msg.tool_result.content,
+          msg.multimodal
+        ),
         is_error: msg.tool_result.is_error,
+      } as AnthropicToolResultBlock);
+      return blocks;
+    }
+
+    // T-11 Phase B1：tool 角色携带 multimodal 图片块时，包进 tool_result（而非裸 user 块）
+    if (msg.role === 'tool' && msg.multimodal && msg.multimodal.length > 0) {
+      blocks.push({
+        type: 'tool_result',
+        tool_use_id: msg.tool_call_id ?? '',
+        content: this.buildToolResultContent(msg.content, msg.multimodal),
       } as AnthropicToolResultBlock);
       return blocks;
     }
@@ -158,6 +172,38 @@ export class AnthropicFormatter extends ModelFormatter {
 
     blocks.push({ type: 'text', text: msg.content });
     return blocks;
+  }
+
+  /**
+   * T-11 Phase B1：构造 tool_result 的 content。
+   * 无图片时返回原字符串（请求体不变）；含图片时返回 text/image 块数组。
+   */
+  private buildToolResultContent(
+    text: string,
+    parts?: ChatMessage['multimodal']
+  ): string | AnthropicContentBlock[] {
+    if (!parts || parts.length === 0) return text;
+    const blocks: AnthropicContentBlock[] = [];
+    for (const part of parts) {
+      if (part.type === 'text') {
+        blocks.push({ type: 'text', text: part.text });
+      } else if (part.type === 'image_url') {
+        const url = part.image_url.url;
+        if (!url.startsWith('data:')) continue;
+        const matches = url.match(/^data:(image\/\w+);base64,(.+)$/);
+        if (matches) {
+          blocks.push({
+            type: 'image',
+            source: {
+              type: 'base64',
+              media_type: matches[1],
+              data: matches[2],
+            },
+          });
+        }
+      }
+    }
+    return blocks.some((b) => b.type === 'image') ? blocks : text;
   }
 
   /**

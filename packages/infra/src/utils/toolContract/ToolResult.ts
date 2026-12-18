@@ -227,6 +227,37 @@ export function isAwaitingApprovalPayload(payload: unknown): boolean {
  * 另见 `session/types/tool.ts`（会话侧投影）· `runtime/api/CoreAPI.ts`（HTTP 门面 DTO）。
  * 依 `data-contract-unification` §9.2「**同名 ≠ 同物 ⇒ 一律不得看着像就合并**」⇒ **禁止互相合并/赋值**。
  */
+/**
+ * 工具结果图片引用（T-11 Phase B1）
+ *
+ * 只存受管文件引用（路径 + 元信息），**不内联 base64**：图片字节在请求构建时由
+ * 能力门按需读取并转成 provider 图片块；不支持的路由自动回落文本（见
+ * `app/src/ai/toolResultImages.ts`）。路径必须位于受管目录（temp / media images）。
+ */
+export interface ToolResultImage {
+  path: string;
+  mimeType?: string;
+  width?: number;
+  height?: number;
+  caption?: string;
+}
+
+/**
+ * 归一化工具结果图片引用列表（唯一收口，CS01）：
+ * 过滤非对象/空路径项；无有效项返回 `undefined`（不落空数组键）。
+ */
+export function normalizeToolResultImages(
+  value: unknown
+): ToolResultImage[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const valid = value.filter((item): item is ToolResultImage => {
+    if (typeof item !== 'object' || item === null) return false;
+    const path = (item as { path?: unknown }).path;
+    return typeof path === 'string' && path.trim().length > 0;
+  });
+  return valid.length > 0 ? valid : undefined;
+}
+
 export interface ToolResult<T = unknown> extends CoreToolResult<T> {
   status?: ToolExecutionStatus;
   executionTime?: number;
@@ -246,6 +277,8 @@ export interface ToolResult<T = unknown> extends CoreToolResult<T> {
    * 由工具在**结构化拒绝**处写入（如 BashTool 预处理"禁止"分支 ⇒ `safety_blocked`）。
    */
   failureKind?: ToolFailureKind;
+  /** 工具结果附带的图片引用（T-11 Phase B1；缺省 = 纯文本结果） */
+  images?: ToolResultImage[];
 }
 
 export function createToolResult<T = unknown>(

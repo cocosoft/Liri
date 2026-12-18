@@ -1,7 +1,10 @@
 /**
  * 工具类型
  */
-import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolResult';
+import type {
+  ToolFailureKind,
+  ToolResultImage,
+} from '@openliri/infra/utils/toolContract/ToolResult';
 
 export enum ToolType {
   /**
@@ -36,7 +39,7 @@ export enum ToolType {
  * **单一事实源在 `utils/toolContract/ToolResult.ts`**（infra 层：`tools`(app) 与 `session`(service)
  * 都可合法向下依赖）——此处 re-export，供会话侧投影与既有读取点沿用同一份联合（R02 不立第二份）。
  */
-export type { ToolFailureKind };
+export type { ToolFailureKind, ToolResultImage };
 
 /**
  * 合法失败分类校验（P2-3 落盘侧/事件投影侧共用）。
@@ -182,4 +185,9 @@ export interface ToolResult {
    * 元数据（含安全拦截标记等）
    */
   metadata?: Record<string, unknown>;
+
+  /**
+   * 工具结果附带的图片引用（T-11 Phase B1；仅引用受管文件，不内联 base64）
+   */
+  images?: ToolResultImage[];
 }

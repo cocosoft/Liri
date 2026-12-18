@@ -35,6 +35,7 @@ import {
   collectPendingToolCalls,
   type PendingToolCall,
 } from './streamToolCalls';
+import { prepareToolResultImagesForRequest } from '../toolResultImages';
 
 const logger = getLogger('ai:anthropic');
 
@@ -140,8 +141,15 @@ export class AnthropicProvider extends BaseAIProvider {
         this.config.model ||
         (await this.resolveModel('chat'));
 
+      // T-11 Phase B1：工具结果图片按能力门转图片块（不支持/无图片 ⇒ 原样/文本回落）
+      const preparedMessages = await prepareToolResultImagesForRequest(
+        messages,
+        model,
+        { protocol: 'anthropic' }
+      );
+
       return this.withRetry(async () => {
-        return this.sendRequest(model, messages, options);
+        return this.sendRequest(model, preparedMessages, options);
       });
     });
   }
@@ -170,11 +178,17 @@ export class AnthropicProvider extends BaseAIProvider {
       ''
     );
 
-    const { systemPrompt } = this.transport!.splitMessages(messages);
+    // T-11 Phase B1：工具结果图片按能力门转图片块（不支持/无图片 ⇒ 原样/文本回落）
+    const preparedMessages = await prepareToolResultImagesForRequest(
+      messages,
+      model,
+      { protocol: 'anthropic' }
+    );
+    const { systemPrompt } = this.transport!.splitMessages(preparedMessages);
 
     const requestBody = this.transport!.buildRequest({
       model,
-      messages,
+      messages: preparedMessages,
       tools: options?.tools,
       systemPrompt,
       maxTokens: options?.maxTokens || 4096,

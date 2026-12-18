@@ -49,38 +49,32 @@ export function decideImageDelivery(input: ImageDeliveryInput): ImageDelivery {
 }
 
 /**
- * 本批已打通图片直连的 providerType（协议维度，禁止按模型名判定）
+ * 本批未打通图片直连的 providerType（协议维度，禁止按模型名判定）
  *
- * - OpenAI 兼容（ChatCompletionsTransport）
- * - anthropic（Messages API）
- * - google / vertex（Gemini）
- * - ollama / bedrock / 未知类型 ⇒ false（回落工具链）
+ * - ollama / bedrock：本批不改其 Transport ⇒ 回落工具链
+ * - 媒体生成供应商（图像/视频）：无对话图片输入协议 ⇒ 回落
+ * - 其余已解析的 providerType（OpenAI 兼容默认分支 / Anthropic / Gemini）⇒ true
+ * - 无法解析（undefined / 空串）⇒ false（回落工具链）
  */
-const IMAGE_NATIVE_PROVIDER_TYPES: ReadonlySet<string> = new Set([
-  'firstparty',
-  'openai',
-  'deepseek',
-  'azure',
-  'grok',
-  'moonshot',
-  'llamacpp',
-  'custom',
-  'openrouter',
-  'siliconflow',
-  'together',
-  'fireworks',
-  'groq',
-  'zhipu',
-  'qwen',
-  'qianfan',
-  'anthropic',
-  'google',
-  'vertex',
+const IMAGE_UNSUPPORTED_PROVIDER_TYPES: ReadonlySet<string> = new Set([
+  'ollama',
+  'bedrock',
+  'fal',
+  'stability',
+  'replicate',
+  'comfy',
+  'kling',
+  'volcengine',
+  'vidu',
+  'minimax',
+  'dashscope',
 ]);
 
 export function protocolSupportsImages(
   providerType: string | undefined
 ): boolean {
   if (!providerType) return false;
-  return IMAGE_NATIVE_PROVIDER_TYPES.has(providerType.trim().toLowerCase());
+  return !IMAGE_UNSUPPORTED_PROVIDER_TYPES.has(
+    providerType.trim().toLowerCase()
+  );
 }

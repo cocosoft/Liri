@@ -1072,7 +1072,11 @@ export class BashTool extends BaseTool {
     // ⇒ **环境层**阻塞（本机缺依赖），不得按"模型无效输出"烧 invalid 预算（3 轮即 circuit_breaker）。
     // 判据为命令族 + 非零退出（结构化），不解析错误文案（CS02）。
     const envProbeFailure =
-      isEnvironmentProbeFailure({ command: executedCommand, exitCode }) ||
+      isEnvironmentProbeFailure({
+        command: executedCommand,
+        exitCode,
+        output: `${rawMsg}\n${stdout ?? ''}\n${stderr ?? ''}`,
+      }) ||
       // 2026-12-01（真机 `session_mx4fjfgf793972603c`）：Windows 上 POSIX 工具
       // （`sort` / `uniq` / `head` …）根本不存在 ⇒ `'sort' 不是内部或外部命令`。
       // 这是**本机缺件**，不是模型输出无效 ⇒ 归 `env_unavailable`。

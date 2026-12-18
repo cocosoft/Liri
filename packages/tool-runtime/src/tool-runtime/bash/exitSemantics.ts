@@ -118,6 +118,25 @@ function isModuleProbeChain(command: string): boolean {
 }
 
 /**
+ * 缺模块的结构化输出标记（2026-12-18，T-07 / D-11）。
+ *
+ * 纯探测命令失败**不等于**环境不可用：真机 `session_mxsmu6dgce2732a507` 里
+ * `python -c "import pptx"` 因引号写错报 `SyntaxError`，旧判据只看命令族+非零退出
+ * ⇒ 被误归 `env_unavailable`。现在必须由输出命中"缺模块"标记才认环境层。
+ */
+const MISSING_MODULE_EVIDENCE =
+  /ModuleNotFoundError|No module named|Cannot find module|MODULE_NOT_FOUND/i;
+
+/** 语法/脚本错误（说明是命令写错，而非本机缺依赖） */
+const SCRIPT_SYNTAX_ERROR = /SyntaxError|IndentationError|TabError|Unexpected token/i;
+
+/** 纯模块探测失败时，按输出证据判定是否真的缺模块 */
+function isMissingModuleFailure(output: string): boolean {
+  if (SCRIPT_SYNTAX_ERROR.test(output)) return false;
+  return MISSING_MODULE_EVIDENCE.test(output);
+}
+
+/**
  * 「目标不存在」类探测命令（2026-12-01，真机 `session_mx4j0bqj027f79a7d0`）：
  * `git ls-files --error-unmatch <path>` 非零退出 = **该路径未被 git 跟踪**（事实性结论），
  * 而不是工具故障 ⇒ 归 `not_found`（INV-EC-O2：失败必须归类）。
@@ -150,12 +169,18 @@ export function isNotFoundProbeFailure(params: {
 export function isEnvironmentProbeFailure(params: {
   command?: string;
   exitCode?: number;
+  /** 命令输出（stdout+stderr）；模块探测失败需据此确认「缺模块」而非语法/脚本错误 */
+  output?: string;
 }): boolean {
   if (params.exitCode === undefined || params.exitCode === 0) return false;
   const command = (params.command ?? '').trim();
   if (!command) return false;
+  const output = params.output ?? '';
   // 2026-11-28：模块导入探测 —— 单条或 `&` 串联时按整条判形（体内含 `;`，按 `;` 切段会失效）
-  if (isModuleProbeChain(command)) return true;
+  // 2026-12-18（T-07）：纯探测命令失败须有「缺模块」输出证据（无输出时保留旧判据以兼容调用方）
+  if (isModuleProbeChain(command)) {
+    return output ? isMissingModuleFailure(output) : true;
+  }
   // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：`2>&1` 里的 `&` **不是命令分隔符**。
   // 先抹掉 fd 重定向，避免 `where head 2>&1` 被切成 "where head 2>" + "1"，
   // 末段变成 "1" ⇒ 不再命中 where 族，错误归为 tool_error（真机 seq 1124）。
@@ -165,8 +190,8 @@ export function isEnvironmentProbeFailure(params: {
     .map((s) => s.trim().replace(/^["']|["']$/g, ''))
     .filter(Boolean);
   const last = segments[segments.length - 1] ?? '';
-  return (
-    MODULE_PROBE_PATTERN.test(last) ||
-    ENV_PROBE_SEGMENT_PATTERNS.some((re) => re.test(last))
-  );
+  if (MODULE_PROBE_PATTERN.test(last)) {
+    return output ? isMissingModuleFailure(output) : true;
+  }
+  return ENV_PROBE_SEGMENT_PATTERNS.some((re) => re.test(last));
 }

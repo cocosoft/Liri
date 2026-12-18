@@ -22,6 +22,7 @@ import {
   classifyZipEntries,
   createDocInspectTool,
   detectDocFormat,
+  nextCallHint,
   recommendDocChannel,
 } from '@openliri/tool-media';
 import type { DocEngines } from '@openliri/tool-media';
@@ -299,7 +300,7 @@ describe('doc_inspect · 端到端（合成容器）', () => {
     expect(result.content).toContain('file_read(file_path=');
   });
 
-  it('OFD 全页有文本 ⇒ text + 无 nextCall，并如实说明无正文通道', async () => {
+  it('OFD 全页有文本 ⇒ text + nextCall=file_read（读取器已就绪）', async () => {
     const path = join(dir, 'text-only.ofd');
     writeFileSync(
       path,
@@ -318,12 +319,48 @@ describe('doc_inspect · 端到端（合成容器）', () => {
       CTX
     );
     expect(result.status).toBe('success');
-    expect(result.data).toMatchObject({ format: 'ofd', recommend: 'text' });
-    // 进程内没有 ofd 正文通道 ⇒ 不给一个必然失败的调用
-    expect((result.data as { nextCall?: string }).nextCall).toBeUndefined();
-    expect(result.content).toContain('无正文读取通道');
-    // 不得给出「可照抄」的假调用（提及转成 PDF 后用 media_pdf_extract 是允许的说明）
+    expect(result.data).toMatchObject({
+      format: 'ofd',
+      recommend: 'text',
+      nextCallReady: true,
+    });
+    // 2026-12-18（T-03/T-05）：ofd 已由 infra OfdExtractor 支持，nextCall 指向 file_read
+    expect((result.data as { nextCall?: string }).nextCall).toContain(
+      'file_read(file_path='
+    );
+    expect(result.content).not.toContain('无正文读取通道');
     expect(result.content).not.toContain('media_pdf_extract(input=');
+  });
+
+  it('内嵌图片计数剔除 zip 目录条目（D-06 off-by-one）', async () => {
+    const path = join(dir, 'images.pptx');
+    const entries = [
+      {
+        name: 'ppt/slides/slide1.xml',
+        data: Buffer.from('<a:p><a:t>正文</a:t></a:p>'),
+      },
+      { name: 'ppt/media/', data: Buffer.alloc(0) },
+      ...Array.from({ length: 7 }, (_, i) => ({
+        name: `ppt/media/image${i + 1}.png`,
+        data: Buffer.from('img'),
+      })),
+    ];
+    writeFileSync(path, buildZip(entries));
+
+    const result = await createDocInspectTool().execute(
+      { filePath: path },
+      CTX
+    );
+    expect(result.status).toBe('success');
+    expect(result.data).toMatchObject({ format: 'pptx', images: 7 });
+  });
+
+  it('读取器缺依赖时 nextCall 为 null（不给必然失败的调用）', () => {
+    const hint = nextCallHint('text', 'docx', 'C:/work/a.docx', undefined, {
+      reason: 'missing-dep',
+      detail: 'docx 读取器缺少内部依赖：mammoth',
+    });
+    expect(hint).toBeNull();
   });
 
   it('不支持的扩展名 ⇒ 失败并指向 file_read（可行动）', async () => {

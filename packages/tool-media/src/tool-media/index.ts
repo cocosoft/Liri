@@ -44,6 +44,7 @@ export {
   classifyZipEntries,
   createDocInspectTool,
   detectDocFormat,
+  nextCallHint,
   recommendDocChannel,
 } from './DocInspectTool';
 export type {

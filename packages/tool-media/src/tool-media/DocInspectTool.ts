@@ -41,10 +41,6 @@ import {
   openPdfTextDocument,
 } from '@openliri/infra/media/pdf/PdfTextLayer';
 import { parsePdfPageSelection } from '@openliri/infra/media/pdf/PdfPageSelection';
-import { DocxExtractor } from '@openliri/infra/media/doc/DocxExtractor';
-import { XlsxExtractor } from '@openliri/infra/media/doc/XlsxExtractor';
-import { PptxExtractor } from '@openliri/infra/media/doc/PptxExtractor';
-import { OfdExtractor } from '@openliri/infra/media/doc/OfdExtractor';
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import {
   classifyZipEntries,
@@ -54,6 +50,12 @@ import {
   type DocFormat,
   type DocFormatDetection,
 } from '@openliri/infra/media/doc/formatDetect';
+import {
+  DocumentReadError,
+  extractDocument,
+  getDocumentReadiness,
+  type DocumentReadiness,
+} from '@openliri/infra/media/doc/documentReadService';
 import {
   getAiModelCatalogPort,
   hasAiModelCatalogPort,
@@ -177,7 +179,9 @@ function countEmbeddedImages(
             ? /(^|\/)Res\//
             : null;
   if (!matcher) return undefined;
-  return names.filter((name) => matcher.test(name)).length;
+  // 2026-12-18（T-05 / D-06）：zip 的目录条目（`ppt/media/`）不是图片文件，必须剔除
+  return names.filter((name) => !name.endsWith('/') && matcher.test(name))
+    .length;
 }
 
 /** 读取本机识别引擎可用性（不发起推理） */
@@ -254,15 +258,16 @@ async function inspectPdf(
  * 2026-12-14（真机 `session_mxmvk5wz36185d0a62`）：原来 `text` 一律指向
  * `media_pdf_extract`，而它是 **PDF 专用** —— docx 拿到"下一步：media_pdf_extract"后
  * 无法照抄，只能退回 `file_read`（当时又因 mammoth 缺失报「转换失败」），最终改去写 py 脚本。
- * 现在按格式分派：只有 PDF 走 `media_pdf_extract`；有进程内文本层且 `file_read` 支持的
- * OOXML 格式走 `file_read`；`.ofd` 进程内**没有正文通道**（只能概览）⇒ 返回 `null`，
- * 由调用方如实说明，而不是给一个必然失败的调用。
+ * 现在按格式分派：只有 PDF 走 `media_pdf_extract`；有进程内文本层的格式（docx/xlsx/pptx/ofd）
+ * 走 `file_read`，但**必须先查就绪状态**（2026-12-18 T-05 / D-04）：读取器缺依赖时返回 `null`，
+ * 不再给出必然失败的"可照抄"调用（真机 session_mxsmu6dgce2732a507 5/5 失败根因）。
  */
-function nextCallHint(
+export function nextCallHint(
   recommend: DocRecommend,
   format: DocFormat,
   filePath: string,
-  needsOcrPages: readonly number[] | undefined
+  needsOcrPages: readonly number[] | undefined,
+  readiness?: DocumentReadiness
 ): string | null {
   const quoted = JSON.stringify(filePath);
   const pageArg =
@@ -274,9 +279,9 @@ function nextCallHint(
       if (format === 'pdf') {
         return `media_pdf_extract(input=${quoted}, mode="text", pages="all")`;
       }
-      // `.ofd` 只有概览能力（OfdExtractor 未暴露正文工具，也没有 ofd→md 转换器）
-      if (format === 'ofd') return null;
-      // docx / xlsx / pptx：`file_read` 走进程内转换器直出 Markdown 正文
+      // docx / xlsx / pptx / ofd：`file_read` 走统一文档读取服务直出 Markdown 正文；
+      // 就绪探测不通过 ⇒ 不给必然失败的调用
+      if ((readiness ?? getDocumentReadiness(format)) !== 'ready') return null;
       return `file_read(file_path=${quoted})`;
     case 'ocr':
       return `media_pdf_extract(input=${quoted}, mode="auto"${pageArg})`;
@@ -451,16 +456,13 @@ export function createDocInspectTool(): Tool {
             typeof input.pages === 'string' ? input.pages : undefined
           );
         } else if (format === 'docx' || format === 'xlsx') {
-          const extractor =
-            format === 'docx' ? new DocxExtractor() : new XlsxExtractor();
-          const extracted = await extractor.extract(filePath);
+          // 2026-12-18（T-05）：与 file_read 同源走统一文档读取服务（含就绪探测）
+          const extracted = await extractDocument(filePath, { format });
           inspected = {
             textCoverage: extracted.text.trim().length === 0 ? 'none' : 'full',
           };
         } else if (format === 'pptx' || format === 'ofd') {
-          const extractor =
-            format === 'pptx' ? new PptxExtractor() : new OfdExtractor();
-          const extracted = await extractor.extract(filePath);
+          const extracted = await extractDocument(filePath, { format });
           const pagesText = extracted.pagesText ?? [];
           inspected = {
             pages: pagesText.length,
@@ -488,12 +490,26 @@ export function createDocInspectTool(): Tool {
         // 2026-12-14：`nextCall` 同时进 `data`（模型实际拿到的载荷是 data，见 chat 域
         // `result: toolResult.data || toolResult.result`）—— 只写在 `content` 里时，
         // 模型看不到这行"可照抄"，等于没给出口。
+        // 2026-12-18（T-05）：同一份就绪状态既决定 nextCall，也写进报告（向后兼容的可选字段）。
+        const documentReadiness =
+          format !== 'pdf' && TEXT_LAYER_FORMATS.has(format)
+            ? getDocumentReadiness(format)
+            : undefined;
         const nextCall = nextCallHint(
           recommend,
           format,
           filePath,
-          inspected.needsOcrPages
+          inspected.needsOcrPages,
+          documentReadiness
         );
+        const nextCallReady =
+          documentReadiness !== undefined
+            ? documentReadiness === 'ready'
+            : undefined;
+        const readinessReason =
+          documentReadiness !== undefined && documentReadiness !== 'ready'
+            ? documentReadiness.detail
+            : undefined;
         const report = {
           success: true as const,
           format,
@@ -506,6 +522,8 @@ export function createDocInspectTool(): Tool {
           ...(images !== undefined ? { images } : {}),
           engines,
           recommend,
+          ...(nextCallReady !== undefined ? { nextCallReady } : {}),
+          ...(readinessReason ? { readinessReason } : {}),
           ...(nextCall ? { nextCall } : {}),
         };
 
@@ -525,10 +543,10 @@ export function createDocInspectTool(): Tool {
         if (nextCall) {
           lines.push(`下一步（可照抄）: ${nextCall}`);
         }
-        if (recommend === 'text' && format === 'ofd') {
+        if (readinessReason) {
           lines.push(
-            '说明: .ofd 进程内只有概览能力（无正文读取通道）⇒ 请先用外部工具转成 PDF 或 docx，' +
-              '再用 media_pdf_extract / file_read 读取正文'
+            `说明: ${format} 读取器当前不可用（${readinessReason}）⇒ 没有可照抄的正文读取通道，` +
+              '请如实告知用户，不要改用脚本自行解析该格式'
           );
         }
         if (recommend === 'convert-first') {
@@ -579,8 +597,19 @@ export function createDocInspectTool(): Tool {
         const errMsg = err instanceof Error ? err.message : String(err);
         const explicitCode = (err as { mediaErrorCode?: MediaErrorCode })
           .mediaErrorCode;
+        // 2026-12-18（T-05）：DocumentReadError 结构化归因（就绪/不支持/损坏/加密/过大）
+        const docErrorCode =
+          err instanceof DocumentReadError
+            ? err.code === 'DOC_UNSUPPORTED_FORMAT' ||
+              err.code === 'DOC_MISSING_DEPENDENCY'
+              ? MediaErrorCode.FORMAT_UNSUPPORTED
+              : err.code === 'DOC_CORRUPT' || err.code === 'DOC_ENCRYPTED'
+                ? MediaErrorCode.FILE_CORRUPTED
+                : MediaErrorCode.PROCESS_FAILED
+            : undefined;
         const errorCode =
           explicitCode ??
+          docErrorCode ??
           (errMsg.includes('不是有效的')
             ? MediaErrorCode.FILE_CORRUPTED
             : MediaErrorCode.PROCESS_FAILED);

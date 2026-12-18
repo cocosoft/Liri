@@ -16,7 +16,12 @@ import { join } from 'path';
 import { existsSync } from 'fs';
 import { resolveOutputDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
-import { handleError } from '@openliri/infra/error';
+import {
+  handleError,
+  AppError,
+  ErrorCategory,
+  ErrorSeverity,
+} from '@openliri/infra/error';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel';
 import { trackUsage, extractModelFromResponse } from '@modules/ai';
 import { estimateMessagesTokens } from '@modules/ai';
@@ -61,6 +66,7 @@ import type {
 import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
 import type { ImageContextService } from '../services/ImageContextService.js';
 import { formatAttachedImagesBlock } from '../services/ImageContextService.js';
+import { buildImageMultimodalParts } from '../services/imageMultimodalParts.js';
 
 // 阶段标签（阻塞探针 P2 第二批，2026-09-22；依据 §8.9：`chat:pipeline` r=0.36）
 import { withPhase } from '@openliri/infra/diagnostics';
@@ -213,8 +219,25 @@ export class StreamPipeline {
         .filter(Boolean) as string[];
 
       if (imagePaths.length > 0) {
-        lastUserMsg.content =
-          lastUserMsg.content + formatAttachedImagesBlock(imagePaths);
+        const turnModel = await this._effectiveModel();
+        const delivery = await buildImageMultimodalParts(
+          imagePaths,
+          turnModel || undefined,
+          lastUserMsg.content
+        );
+        if (delivery.kind === 'native') {
+          lastUserMsg.multimodal = delivery.parts;
+        } else if (delivery.kind === 'fallback') {
+          lastUserMsg.content =
+            lastUserMsg.content + formatAttachedImagesBlock(imagePaths);
+        } else {
+          throw new AppError(
+            delivery.reason,
+            ErrorCategory.VALIDATION,
+            ErrorSeverity.MEDIUM,
+            'IMAGE_TOO_LARGE'
+          );
+        }
       }
     }
 

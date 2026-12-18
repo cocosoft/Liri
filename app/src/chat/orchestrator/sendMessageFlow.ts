@@ -66,6 +66,7 @@ import {
 } from '../services/context/contextLayering';
 import { stripBareExploration } from '../services/bareExplorationStripper';
 import { formatAttachedImagesBlock } from '../services/ImageContextService';
+import { buildImageMultimodalParts } from '../services/imageMultimodalParts';
 import { composeSystemPrompt } from '../services/systemPromptComposition';
 import { StreamingToolCallScrubber } from '@openliri/service/streaming';
 import { validatePathsInOutput } from '../services/PathGuardService';
@@ -126,14 +127,14 @@ export async function prepareApiMessages(
   // 同口径，最终输入仍由 compact/truncate 决定（对本窗口大概率早退）。
   let baseMessages = session.messages;
   let cutIndex = 0;
+  // 窗口/估价类归属（2026-09-27）：自发轮次不带 options.model ⇒ 空模型回落硬编码
+  // 128k。按请求侧同源链解析一次，供分页切窗与图片直连（本轮模型）复用（只读，零额外模型调用）。
+  const turnModel = await resolveEffectiveTurnModel({
+    explicitModel: options?.model,
+    client: ctx.host.getClientForModel(options?.model),
+    sessionId: session.id,
+  });
   if (session.messages.length > 2) {
-    // 窗口/估价类归属（2026-09-27）：自发轮次不带 options.model ⇒ 空模型回落硬编码
-    // 128k。按请求侧同源链解析一次，供分页切窗的窗口上限复用（只读，零额外模型调用）。
-    const turnModel = await resolveEffectiveTurnModel({
-      explicitModel: options?.model,
-      client: ctx.host.getClientForModel(options?.model),
-      sessionId: session.id,
-    });
     const point = await computePaginationPoint(
       session.messages as Array<{ role: string; content: unknown }>,
       resolveMaxContextTokens(turnModel),
@@ -252,7 +253,7 @@ export async function prepareApiMessages(
     }
   }
 
-  // 附带图片路径 → 文本追加到用户消息
+  // 附带图片路径 → 多模态直连主模型（不满足条件回落文本路径块 + image_analysis）
   if (options?.images && options.images.length > 0) {
     const imagesRoot = join(resolveOutputDir(), 'images');
     const lastUserMsg = [...apiMessages]
@@ -269,8 +270,24 @@ export async function prepareApiMessages(
         })
         .filter(Boolean) as string[];
       if (imagePaths.length > 0) {
-        lastUserMsg.content =
-          lastUserMsg.content + formatAttachedImagesBlock(imagePaths);
+        const delivery = await buildImageMultimodalParts(
+          imagePaths,
+          turnModel,
+          lastUserMsg.content
+        );
+        if (delivery.kind === 'native') {
+          lastUserMsg.multimodal = delivery.parts;
+        } else if (delivery.kind === 'fallback') {
+          lastUserMsg.content =
+            lastUserMsg.content + formatAttachedImagesBlock(imagePaths);
+        } else {
+          throw new AppError(
+            delivery.reason,
+            ErrorCategory.VALIDATION,
+            ErrorSeverity.MEDIUM,
+            'IMAGE_TOO_LARGE'
+          );
+        }
       }
     }
     const absoluteImagePaths = options.images.map((img) =>

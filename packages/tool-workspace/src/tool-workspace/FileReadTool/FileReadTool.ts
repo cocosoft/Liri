@@ -50,6 +50,29 @@ const MAX_INLINE_READ_CHARS = 200_000;
 const INLINE_READ_HEAD_CHARS = 140_000;
 const INLINE_READ_TAIL_CHARS = 60_000;
 
+function readHeadBytesSync(filePath: string, bytes = 4096): Buffer {
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const buf = Buffer.alloc(bytes);
+    const read = fs.readSync(fd, buf, 0, bytes, 0);
+    return buf.subarray(0, read);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** 头部像二进制（含 NUL 字节；UTF-16 BOM 除外） */
+function looksBinary(buffer: Buffer): boolean {
+  if (buffer.length === 0) return false;
+  if (buffer.length >= 2) {
+    const [b0, b1] = [buffer[0], buffer[1]];
+    if ((b0 === 0xff && b1 === 0xfe) || (b0 === 0xfe && b1 === 0xff)) {
+      return false;
+    }
+  }
+  return buffer.includes(0);
+}
+
 export function readFile(input: FileReadInput): FileReadResult {
   const resolved = resolveFilePath(input.filePath);
 
@@ -199,6 +222,13 @@ import type {
 } from '@openliri/infra/utils/toolContract/Tool';
 import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
 import { getConverterEngine, FileTypeDetector } from '@openliri/tool-office';
+import {
+  DocumentReadError,
+  detectDocumentFormat,
+  extractDocument,
+  getDocumentHandler,
+  type DocFormat,
+} from '@openliri/infra/media/doc/documentReadService';
 import { checkPathAccessibility } from '@openliri/tool-base/utils/ToolUtils';
 
 import { getLogger } from '@openliri/infra/monitoring';
@@ -239,6 +269,7 @@ const FILE_READ_BINARY_EXTENSIONS = new Set([
   '.xls',
   '.pptx',
   '.pdf',
+  '.ofd',
   '.epub',
   '.zip',
   '.jpg',
@@ -262,8 +293,10 @@ const FILE_READ_BINARY_EXTENSIONS = new Set([
   '.msg',
 ]);
 
-/** 2026-12-06：单次按页读取的页数上限（防一次拉回整本书撑爆上下文） */
-export const MAX_PDF_PAGES_PER_READ = 20;
+/** 单次按页读取的页数上限（防一次拉回整本书撑爆上下文；支持 PDF/PPTX/OFD） */
+export const MAX_PAGES_PER_READ = 20;
+/** @deprecated 使用 MAX_PAGES_PER_READ */
+export const MAX_PDF_PAGES_PER_READ = MAX_PAGES_PER_READ;
 
 /**
  * 图片扩展名（`file_read` 只能拿到尺寸/格式，**读不到图里的内容**）。
@@ -284,10 +317,10 @@ const FILE_READ_IMAGE_EXTENSIONS: ReadonlySet<string> = new Set([
 
 /**
  * 进程内**没有文本层抽取器**的文档扩展名（按 UTF-8 读只会得到乱码）：
- * WPS 自有二进制（`.wps/.et/.dps`）、旧版 OLE Office（`.doc/.ppt`）、OFD 版式文档。
+ * WPS 自有二进制（`.wps/.et/.dps`）、旧版 OLE Office（`.doc/.ppt`）。
+ * `.ofd` 已由 infra `OfdExtractor` 支持（2026-12-18 T-03），不再列入。
  */
 const FILE_READ_NO_TEXT_LAYER_EXTENSIONS: ReadonlySet<string> = new Set([
-  '.ofd',
   '.wps',
   '.et',
   '.dps',
@@ -371,7 +404,7 @@ export function resolvePdfPageRange(
   pageRange?: string
 ): { start: number; end: number } | { error: string } {
   if (!Number.isFinite(totalPages) || totalPages <= 0) {
-    return { error: 'PDF 未解析出任何页面，无法按页读取' };
+    return { error: '文档未解析出任何页面，无法按页读取' };
   }
   let start: number;
   let end: number;
@@ -400,7 +433,7 @@ export function resolvePdfPageRange(
   }
   if (start < 1 || end < 1 || start > totalPages || end > totalPages) {
     return {
-      error: `页码越界：请求第 ${start}-${end} 页，但 PDF 共 ${totalPages} 页`,
+      error: `页码越界：请求第 ${start}-${end} 页，但文档共 ${totalPages} 页`,
     };
   }
   if (end < start) {
@@ -466,14 +499,14 @@ export class FileReadTool extends BaseTool {
     {
       name: 'page',
       type: 'number',
-      description: 'PDF 页码（1-based；仅 PDF，与 pageRange 二选一）',
+      description: '页码（1-based；支持 PDF/PPTX/OFD，与 pageRange 二选一）',
       required: false,
     },
     {
       name: 'pageRange',
       type: 'string',
       description:
-        'PDF 页码范围，如 "3" / "3-5" / "5-"（到末页）/ "-3"（从第 1 页）；仅 PDF，优先于 page',
+        '页码范围，如 "3" / "3-5" / "5-"（到末页）/ "-3"（从第 1 页）；支持 PDF/PPTX/OFD，优先于 page',
       required: false,
     },
   ];
@@ -482,7 +515,7 @@ export class FileReadTool extends BaseTool {
   // 避免 `Tool read_file not found` 白烧一轮（真机 `session_mwpj4amge75a67ec4f`）。
   override aliases = ['read', 'cat', 'read_file'];
   override searchHint =
-    'Read content from a file; PDF/binary is converted to Markdown; PDF page/pageRange pagination';
+    'Read content from a file; PDF/Office/binary is converted to Markdown; page/pageRange pagination for PDF/PPTX/OFD';
   override maxResultSizeChars = Infinity;
 
   override async execute(
@@ -530,21 +563,6 @@ export class FileReadTool extends BaseTool {
 
       const ext = path.extname(filePath).toLowerCase();
 
-      // 2026-12-06：page/pageRange 只对 PDF 有意义；文本文件请用 offset/limit。
-      if (
-        (input.page !== undefined || input.pageRange !== undefined) &&
-        ext !== '.pdf'
-      ) {
-        const msg =
-          'page/pageRange 仅支持 PDF；文本文件请改用 offset/limit 按行读取';
-        return createToolResult(msg, {
-          failureKind: 'tool_error',
-          success: false,
-          error: msg,
-          newMessages: [{ role: 'system', content: msg }],
-        });
-      }
-
       // 2026-12-13（方案 §8 第 7 步）：图片 / 无文本层格式**先纠偏**——直接失败并给出
       // 可照抄的下一次调用，而不是让模型拿到"元数据"或乱码后自己猜（真机走 bash+python 的根因）。
       const channelHint = resolveFileReadChannelHint(ext, filePath);
@@ -557,7 +575,50 @@ export class FileReadTool extends BaseTool {
         });
       }
 
-      if (FILE_READ_BINARY_EXTENSIONS.has(ext)) {
+      // 2026-12-18（T-03 / D-12）：按**内容**检测格式（魔数 + zip 条目 + 扩展名兜底），
+      // 与 `doc_inspect` 同源（documentReadService）；改名/无扩展名的文档也能走对抽取器。
+      const detected = await detectDocumentFormat(filePath);
+      const handler = getDocumentHandler(detected.format);
+      const isDocumentFormat = handler !== null;
+
+      // 2026-12-18（T-09）：未识别为文档格式的二进制文件不按 UTF-8 读成乱码，
+      // 给出结构化出口（与 DocumentReadError 同口径的可行动提示）。
+      if (
+        !isDocumentFormat &&
+        !FILE_READ_BINARY_EXTENSIONS.has(ext) &&
+        looksBinary(readHeadBytesSync(filePath))
+      ) {
+        const msg =
+          `不支持按文本读取该文件：内容为二进制且未识别为可抽取的文档格式（扩展名 ${ext || '无'}）。` +
+          '请确认文件类型；若是文档/图片请先 doc_inspect，若已损坏请重新导出后再读。';
+        return createToolResult(msg, {
+          failureKind: 'tool_error',
+          success: false,
+          error: msg,
+          metadata: {
+            hint:
+              '当前无法读取该二进制文件（未识别格式）。请如实告知用户，不要改用脚本自行解析。',
+          },
+          newMessages: [{ role: 'system', content: msg }],
+        });
+      }
+
+      // page/pageRange 仅对支持分页的文档（PDF/PPTX/OFD）有意义；文本文件请用 offset/limit。
+      if (
+        (input.page !== undefined || input.pageRange !== undefined) &&
+        !handler?.capabilities.pages
+      ) {
+        const msg =
+          'page/pageRange 仅支持支持分页的文档格式（PDF/PPTX/OFD）；文本文件请改用 offset/limit 按行读取';
+        return createToolResult(msg, {
+          failureKind: 'tool_error',
+          success: false,
+          error: msg,
+          newMessages: [{ role: 'system', content: msg }],
+        });
+      }
+
+      if (isDocumentFormat || FILE_READ_BINARY_EXTENSIONS.has(ext)) {
         // 2026-08-24 修复：二进制转换路径透传 offset/limit——
         // 大文档（如 18 万字符 docx）可按行分段读取全文，不再被 30K 截断只读头尾
         return this.convertFile(
@@ -566,7 +627,8 @@ export class FileReadTool extends BaseTool {
           input.offset as number | undefined,
           input.limit as number | undefined,
           input.page as number | undefined,
-          input.pageRange as string | undefined
+          input.pageRange as string | undefined,
+          isDocumentFormat ? detected.format : undefined
         );
       }
 
@@ -620,7 +682,15 @@ export class FileReadTool extends BaseTool {
         });
       }
 
-      return createToolResult(result.content, {
+      // 2026-12-18（T-03 / D-08）：续读提示必须进入模型可见载荷（`data`），
+      // 不能只写在 `newMessages`（chat 侧模型消息只读 `data`/`error`）。
+      const endLine = result.offset + result.lineCount - 1;
+      const continuationHint =
+        result.truncated || result.lineCount < result.totalLines
+          ? `\n\n———\n[file_read] 共 ${result.totalLines} 行，本次返回第 ${result.offset}-${endLine} 行；` +
+            `可继续用 offset=${endLine + 1}&limit=... 读取后续内容。`
+          : '';
+      return createToolResult(result.content + continuationHint, {
         newMessages: [
           {
             role: 'system',
@@ -657,7 +727,8 @@ export class FileReadTool extends BaseTool {
     offset?: number,
     limit?: number,
     page?: number,
-    pageRange?: string
+    pageRange?: string,
+    detectedFormat?: DocFormat
   ): Promise<ToolResult<unknown>> {
     try {
       if (onProgress) {
@@ -672,12 +743,30 @@ export class FileReadTool extends BaseTool {
         });
       }
 
-      const engine = getConverterEngine();
-      const detector = new FileTypeDetector();
-      const stat = fs.statSync(filePath);
-      const fileInfo = detector.detect(filePath, stat.size);
-      const content = fs.readFileSync(filePath);
-      const result = await engine.convertContent(fileInfo, content);
+      const format =
+        detectedFormat ?? (await detectDocumentFormat(filePath)).format;
+      const handler = getDocumentHandler(format);
+
+      let fullMarkdown: string;
+      let extractedPages: string[] | undefined;
+      let extractedNotes: string[] | undefined;
+
+      if (handler) {
+        // 2026-12-18（T-03 / D-03）：文档格式统一走 infra 文档读取服务（与 doc_inspect 同源）
+        const extracted = await extractDocument(filePath, { format });
+        fullMarkdown = extracted.markdown ?? extracted.text;
+        extractedPages = extracted.pagesText;
+        extractedNotes = extracted.notes;
+      } else {
+        const engine = getConverterEngine();
+        const detector = new FileTypeDetector();
+        const stat = fs.statSync(filePath);
+        const fileInfo = detector.detect(filePath, stat.size);
+        const content = fs.readFileSync(filePath);
+        const result = await engine.convertContent(fileInfo, content);
+        fullMarkdown = result.markdown;
+        extractedPages = result.pages;
+      }
 
       if (onProgress) {
         onProgress({
@@ -693,18 +782,23 @@ export class FileReadTool extends BaseTool {
 
       this.autoIngestFile(filePath);
 
-      const fullMarkdown = result.markdown;
       const ext = path.extname(filePath).toLowerCase();
 
       // 2026-12-14（真机 `session_mxmvk5wz36185d0a62`）：docx 曾因转换器缺 mammoth 报
       // 「转换失败」，模型据此把"写 python/zipfile 解析"固化成后续路径（并触发串行审批）。
       // 成功时**显式声明正文已直出**，避免它在同一会话里继续沿用脚本绕行。
+      // 2026-12-18（T-03）：推广到全部进程内直出的文档格式（docx/xlsx/pptx/ofd）。
       //
       // 必须随**载荷**（`data`）返回：chat 侧模型消息只取 `data`/`error`
       //（见 `ToolExecutor.processResult`），`newMessages` 不进入模型上下文。
       const directTextNote =
-        ext === '.docx'
-          ? '\n\n———\n[file_read] 正文已直出（docx → Markdown），无需再写 python / zipfile / docx 解析脚本。'
+        format === 'docx' ||
+        format === 'xlsx' ||
+        format === 'pptx' ||
+        format === 'ofd'
+          ? `\n\n———\n[file_read] 正文已直出（${format} → Markdown${
+              format === 'pptx' ? '，含演讲者备注' : ''
+            }），无需再写 python / zipfile / 解析脚本。`
           : '';
 
       // 2026-12-13（方案 §8 第 7 步）：「转换成功但正文为空」= 扫描件 / 纯图片版式。
@@ -724,13 +818,13 @@ export class FileReadTool extends BaseTool {
         });
       }
 
-      // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：PDF 按页读取。
+      // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：分页文档按页读取（PDF/PPTX/OFD）。
       // 优先于 offset/limit（行口径）：分页文档用页码定位比盲探行号可靠得多。
       if (page !== undefined || pageRange !== undefined) {
-        const pages = result.pages;
+        const pages = extractedPages;
         if (!Array.isArray(pages) || pages.length === 0) {
           const msg =
-            '当前文件不支持按页读取（page/pageRange 仅支持 PDF）；请改用 offset/limit';
+            '当前文件不支持按页读取（page/pageRange 支持 PDF/PPTX/OFD）；请改用 offset/limit';
           return createToolResult(msg, {
             failureKind: 'tool_error',
             success: false,
@@ -749,18 +843,31 @@ export class FileReadTool extends BaseTool {
         }
         const end = Math.min(
           selection.end,
-          selection.start + MAX_PDF_PAGES_PER_READ - 1
+          selection.start + MAX_PAGES_PER_READ - 1
         );
-        const body = pages
-          .slice(selection.start - 1, end)
-          .map((text, i) => `[第 ${selection.start + i} 页]\n${text}`)
-          .join('\n\n');
+        const bodyParts: string[] = [];
+        for (let i = selection.start - 1; i < end; i++) {
+          bodyParts.push(`[第 ${i + 1} 页]\n${pages[i]}`);
+          const note = extractedNotes?.[i]?.trim();
+          if (note) bodyParts.push(`[第 ${i + 1} 页备注]\n${note}`);
+        }
+        const body = bodyParts.join('\n\n');
         const capped = end < selection.end;
+        const formatLabel =
+          format === 'pdf'
+            ? 'PDF'
+            : format === 'pptx'
+              ? 'PPTX'
+              : format === 'ofd'
+                ? 'OFD'
+                : '文档';
         const header =
-          `PDF 共 ${pages.length} 页；本次读取第 ${selection.start}-${end} 页` +
+          `${formatLabel} 共 ${pages.length} 页；本次读取第 ${selection.start}-${end} 页` +
           (capped
-            ? `（单次上限 ${MAX_PDF_PAGES_PER_READ} 页，可用 pageRange 继续）`
-            : '');
+            ? `（单次上限 ${MAX_PAGES_PER_READ} 页，可用 pageRange 继续）`
+            : end < pages.length
+              ? `，可用 pageRange 继续读取其余页`
+              : '');
         const text = `${header}\n\n${body}`;
         return createToolResult(text, {
           success: true,
@@ -778,10 +885,16 @@ export class FileReadTool extends BaseTool {
         const maxLines = limit ?? lines.length;
         const selected = lines.slice(startIdx, startIdx + maxLines);
         // 分段读取不加直出提示：首读（无 offset/limit）已经声明过一次，逐段重复只会污染正文
-        const markdown = selected.join('\n');
         const totalLines = lines.length;
         const endIdx = Math.min(startIdx + maxLines, totalLines);
         const truncated = endIdx < totalLines;
+        // 2026-12-18（T-03 / D-08）：续读提示进入模型可见载荷（data）
+        const footer =
+          `\n\n———\n[file_read] 共 ${totalLines} 行，本次返回第 ${startIdx + 1}-${endIdx} 行` +
+          (truncated
+            ? `；可继续用 offset=${endIdx + 1}&limit=${limit ?? maxLines} 读取后续段落`
+            : '');
+        const markdown = selected.join('\n') + footer;
         return createToolResult(markdown, {
           success: true,
           output: markdown,
@@ -798,14 +911,24 @@ export class FileReadTool extends BaseTool {
 
       // 源头截断：限制转换结果进入上下文的体积，避免大文本 tokenize + 高内存 GC 停顿导致事件循环阻塞
       const truncatedMarkdown = truncateConvertOutput(fullMarkdown);
-      const markdown = truncatedMarkdown + directTextNote;
+      const isTruncated = truncatedMarkdown !== fullMarkdown;
       const totalLines = fullMarkdown.split('\n').length;
       // 2026-12-13（方案 §8 第 7 步）：PDF 转 Markdown 只给扁平文本（无逐页结构/表格，
       // 扫描页为空）⇒ 成功时补一句**可照抄**的深处理入口，避免模型另写脚本。
       const pdfDeepHint =
-        ext === '.pdf'
-          ? `；需要逐页结构/表格或识别扫描页时: media_pdf_extract(input=${JSON.stringify(filePath)}, mode="auto")（先 doc_inspect 可看哪些页需要识别）`
+        format === 'pdf'
+          ? `需要逐页结构/表格或识别扫描页时: media_pdf_extract(input=${JSON.stringify(filePath)}, mode="auto")（先 doc_inspect 可看哪些页需要识别）`
           : '';
+      const footers: string[] = [];
+      if (isTruncated) {
+        footers.push(
+          `共 ${totalLines} 行；内容过长已截断（仅保留头尾，中段丢弃），可用 offset=1&limit=... 分段读取完整内容`
+        );
+      }
+      if (pdfDeepHint) footers.push(pdfDeepHint);
+      const visibleFooter =
+        footers.length > 0 ? `\n\n———\n[file_read] ${footers.join('；')}` : '';
+      const markdown = truncatedMarkdown + directTextNote + visibleFooter;
 
       return createToolResult(markdown, {
         success: true,
@@ -817,10 +940,10 @@ export class FileReadTool extends BaseTool {
             // 明确给出「共 N 行 + 可用 offset/limit 取回」，此前只写「（内容过长已截断）」、
             // 无任何取回路径（同族缺口见台账 N-54：file_convert 因此让模型改用外部脚本绕行）。
             content: `文件 [${filePath}] 为二进制格式，已自动转换为 Markdown（共 ${totalLines} 行）${
-              truncatedMarkdown !== fullMarkdown
+              isTruncated
                 ? '；内容过长已截断（仅保留头尾，中段丢弃），可用 offset/limit 分段读取完整内容'
                 : ''
-            }${pdfDeepHint}`,
+            }${pdfDeepHint ? `；${pdfDeepHint}` : ''}`,
           },
         ],
       });
@@ -835,9 +958,28 @@ export class FileReadTool extends BaseTool {
         success: false,
         error: msg,
         output: `自动转换失败: ${msg}`,
+        metadata: { hint: this.buildReadFailureHint(error, msg) },
         newMessages: [{ role: 'system', content: `转换失败: ${msg}` }],
       });
     }
+  }
+
+  /** 读取失败的可行动提示（2026-12-18，T-03/T-06：不引导 `npm install`，不阻止模型切换通道） */
+  private buildReadFailureHint(error: unknown, msg: string): string {
+    if (error instanceof DocumentReadError) {
+      switch (error.code) {
+        case 'DOC_UNSUPPORTED_FORMAT':
+        case 'DOC_MISSING_DEPENDENCY':
+          return `当前无法读取该文件（${msg}）。请如实告知用户该格式/读取器不可用；不要改用脚本自行解析该格式。`;
+        case 'DOC_ENCRYPTED':
+          return `${msg}。请告知用户去除密码/保护后重试。`;
+        case 'DOC_TOO_LARGE':
+          return `${msg}。请告知用户文件过大，或改用其他方式拆分后再读。`;
+        case 'DOC_CORRUPT':
+          return `文件内容损坏或不是有效的文档（${msg}）。请确认文件本身；不要改用脚本自行解析。`;
+      }
+    }
+    return '请基于此错误调整后续方案。';
   }
 
   override isReadOnly(): boolean {

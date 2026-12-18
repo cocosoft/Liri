@@ -43,8 +43,8 @@ describe('file_read 纠偏 · 图片', () => {
 });
 
 describe('file_read 纠偏 · 无文本层格式', () => {
-  it('wps / ofd / doc / ppt ⇒ 指向 doc_inspect + file_convert', () => {
-    for (const ext of ['.wps', '.ofd', '.doc', '.ppt', '.et', '.dps']) {
+  it('wps / doc / ppt / et / dps ⇒ 指向 doc_inspect + file_convert', () => {
+    for (const ext of ['.wps', '.doc', '.ppt', '.et', '.dps']) {
       const hint = resolveFileReadChannelHint(ext, `/tmp/a${ext}`);
       expect(hint?.channel).toBe('no-text-layer');
       expect(hint?.message).toContain('doc_inspect(filePath=');
@@ -53,8 +53,16 @@ describe('file_read 纠偏 · 无文本层格式', () => {
     }
   });
 
-  it('pdf / docx / xlsx / pptx / txt 走既有路径（不纠偏）', () => {
-    for (const ext of ['.pdf', '.docx', '.xlsx', '.xls', '.pptx', '.txt']) {
+  it('pdf / docx / xlsx / pptx / ofd / txt 走既有路径（不纠偏）', () => {
+    for (const ext of [
+      '.pdf',
+      '.docx',
+      '.xlsx',
+      '.xls',
+      '.pptx',
+      '.ofd',
+      '.txt',
+    ]) {
       expect(resolveFileReadChannelHint(ext, `/tmp/a${ext}`)).toBeNull();
     }
   });

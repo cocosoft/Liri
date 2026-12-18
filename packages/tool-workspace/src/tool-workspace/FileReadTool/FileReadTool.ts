@@ -516,7 +516,9 @@ export class FileReadTool extends BaseTool {
   override aliases = ['read', 'cat', 'read_file'];
   override searchHint =
     'Read content from a file; PDF/Office/binary is converted to Markdown; page/pageRange pagination for PDF/PPTX/OFD';
-  override maxResultSizeChars = Infinity;
+  // D-14（2026-12-18）：此前为 Infinity ⇒ 超长读取永不触发统一 spill，单条 200K 字符直接进上下文。
+  // 改为有限上限：超限由 ToolResultPersister 落盘 + 8K 预览 + file_read 取回指引兜住。
+  override maxResultSizeChars = 50_000;
 
   override async execute(
     input: Record<string, unknown>,

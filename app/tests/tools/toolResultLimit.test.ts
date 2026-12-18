@@ -17,6 +17,8 @@ import {
   TURN_BUDGET_CHARS,
   resolveSingleResultLimit,
 } from '../../src/tools/services/ToolResultPersister';
+import { FileReadTool } from '@openliri/tool-workspace';
+import { BashTool } from '@openliri/tool-runtime';
 
 describe('F4：单条结果上限解析', () => {
   it('未声明 ⇒ 全局预算', () => {
@@ -36,5 +38,10 @@ describe('F4：单条结果上限解析', () => {
   it('单轮聚合硬兜底仍存在', () => {
     expect(TURN_BUDGET_CHARS).toBeGreaterThan(SINGLE_RESULT_LIMIT_CHARS);
     expect(PREVIEW_CHARS).toBeLessThan(SINGLE_RESULT_LIMIT_CHARS);
+  });
+
+  it('D-14：自救路径工具声明有限上限（file_read / bash 不再无界）', () => {
+    expect(new FileReadTool().maxResultSizeChars).toBe(50_000);
+    expect(new BashTool().maxResultSizeChars).toBe(30_000);
   });
 });

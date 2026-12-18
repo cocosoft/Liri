@@ -10,6 +10,8 @@ import {
   shrinkToolResultMessageForPersistence,
   SINGLE_RESULT_LIMIT_CHARS,
   PREVIEW_CHARS,
+  TURN_BUDGET_CHARS,
+  TURN_SPILL_PREVIEW_CHARS,
 } from '../../src/tools/services/ToolResultPersister';
 
 // 用 **LIRI_DATA_DIR**（`core/paths.ts` 唯一识别的覆盖变量）指向临时目录，避免污染 ~/.pyapp/data/
@@ -84,6 +86,38 @@ describe('prepareToolResultsForContext — 工具结果二级防御', () => {
     await prepareToolResultsForContext(items);
     expect(items[0]!.result.metadata?.toolResultPath).toBeUndefined();
     expect(items[3]!.result.metadata?.toolResultPath).toBeUndefined();
+  });
+
+  it('D-14：单轮大量结果 spill 后，入上下文总量仍受 TURN_BUDGET_CHARS 约束', async () => {
+    // 80 条各 8K = 640K > 200K 单轮预算；旧实现每条替换为 8K 预览 ⇒ 总量仍 ~640K
+    const items = Array.from({ length: 80 }, (_, i) =>
+      makeResult(`c-many-${i}`, `${i % 10}`.repeat(8_000))
+    );
+    await prepareToolResultsForContext(items);
+
+    for (const item of items) {
+      expect(item.result.result as string).toContain('完整内容已保存到');
+    }
+    const total = items.reduce(
+      (sum, item) => sum + (item.result.result as string).length,
+      0
+    );
+    expect(total).toBeLessThanOrEqual(TURN_BUDGET_CHARS + 5_000);
+  });
+
+  it('D-14：单轮聚合超限时，外置后反而变大的小结果保持原样', async () => {
+    const items = [
+      makeResult('c-huge', 'x'.repeat(300_000)),
+      makeResult('c-tiny-1', 'tiny-1'),
+      makeResult('c-tiny-2', 'tiny-2'),
+    ];
+    await prepareToolResultsForContext(items);
+
+    expect(items[0]!.result.result as string).toContain('完整内容已保存到');
+    expect(items[1]!.result.result).toBe('tiny-1');
+    expect(items[1]!.result.metadata?.toolResultPath).toBeUndefined();
+    expect(items[2]!.result.result).toBe('tiny-2');
+    expect(items[2]!.result.metadata?.toolResultPath).toBeUndefined();
   });
 });
 
@@ -196,5 +230,18 @@ describe('shrinkToolResultMessageForPersistence — 持久化侧单轮聚合（P
       msgOf('c-noacc', 45_000)
     );
     expect(r.changed).toBe(false);
+  });
+
+  it('D-14：轮内已超预算时，持久化侧预览收紧到 TURN_SPILL_PREVIEW_CHARS', async () => {
+    const turnAcc = { chars: TURN_BUDGET_CHARS + 1 };
+    const r = await shrinkToolResultMessageForPersistence(
+      msgOf('c-over-turn', 45_000),
+      { turnAcc }
+    );
+    expect(r.changed).toBe(true);
+    const out = r.content as Array<{ value: string }>;
+    // 预览被压到 TURN_SPILL_PREVIEW_CHARS 量级（而非固定 8K）
+    expect(out[0]!.value.length).toBeLessThan(TURN_SPILL_PREVIEW_CHARS + 500);
+    expect(out[0]!.value).toContain('完整内容已保存到');
   });
 });

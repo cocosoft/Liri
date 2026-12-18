@@ -23,6 +23,7 @@ import {
   isPathWithin,
   MEDIA_IMAGES_ROOT,
   resolveDataDir,
+  resolveTempDir,
 } from '@openliri/infra/environment';
 import type { ToolName } from '@openliri/infra/constants/toolNames.generated';
 import type { ChatSession } from '@modules/session/types/session.js';
@@ -51,6 +52,26 @@ export function isImageInputTool(toolName: string): boolean {
 /** 沙箱目录内视为「图像产物」的扩展名（扫描补全已知路径用） */
 const SANDBOX_IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.svg', '.webp'];
 
+/**
+ * 临时目录内可直接作为图像工具入参的扩展名与大小上限（2026-12-18，T-08）。
+ *
+ * bash 沙箱提示模型把产物写到 `~/.pyapp/temp`，但图像守卫此前不认该目录
+ * ⇒ 真机 `session_mxsmu6dgce2732a507` 抽取的 `temp/.../image6.png` 被
+ * `image_analysis` 以 `not in known image paths` 拒绝。
+ */
+const TEMP_IMAGE_EXTS = [
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.gif',
+  '.bmp',
+  '.tif',
+  '.tiff',
+  '.svg',
+];
+const MAX_TEMP_IMAGE_BYTES = 20 * 1024 * 1024;
+
 export interface ImagePathGuardDeps {
   imageContextService: Pick<
     ImageContextService,
@@ -69,6 +90,11 @@ export interface ImagePathGuardDeps {
    * 缺省使用 `MEDIA_IMAGES_ROOT`。
    */
   mediaImagesRoot?: string;
+  /**
+   * 临时目录（`~/.pyapp/temp`，与 bash 沙箱提示一致）。测试可注入临时目录；
+   * 缺省使用 `resolveTempDir()`。
+   */
+  tempDir?: string;
 }
 
 export interface ImagePathGuardParams {
@@ -96,6 +122,26 @@ function isExistingManagedMediaImage(
     return fs.existsSync(inputPath);
   } catch {
     // @ignore-catch — 存在性探测失败按"未登记"处理（维持已知集合判定）
+    return false;
+  }
+}
+
+/** 临时目录内**真实存在**的常规图片文件（不跟随符号链接、限制扩展名与大小） */
+function isExistingManagedTempImage(
+  inputPath: string,
+  tempDir: string
+): boolean {
+  if (!isAbsolute(inputPath) || !isPathWithin(tempDir, inputPath)) {
+    return false;
+  }
+  const lower = inputPath.toLowerCase();
+  if (!TEMP_IMAGE_EXTS.some((ext) => lower.endsWith(ext))) return false;
+  try {
+    const stat = fs.lstatSync(inputPath);
+    if (!stat.isFile() || stat.isSymbolicLink()) return false;
+    return stat.size > 0 && stat.size <= MAX_TEMP_IMAGE_BYTES;
+  } catch {
+    // @ignore-catch — 文件不存在/无权限按"未命中"处理（维持已知集合判定）
     return false;
   }
 }
@@ -167,6 +213,12 @@ export async function guardImageInputPath(
   // 口径：受管媒体目录内的**既有文件**是应用自有产物，存在即可分析；不放松到任意系统路径。
   const mediaImagesRoot = deps.mediaImagesRoot ?? MEDIA_IMAGES_ROOT;
   if (isExistingManagedMediaImage(inputPath, mediaImagesRoot)) {
+    return { result: null, patchedArgs };
+  }
+
+  // 2026-12-18（T-08）：临时目录（与 bash 沙箱提示一致）下的常规图片文件放行
+  const tempDir = deps.tempDir ?? resolveTempDir();
+  if (isExistingManagedTempImage(inputPath, tempDir)) {
     return { result: null, patchedArgs };
   }
 
@@ -249,7 +301,9 @@ export async function guardImageInputPath(
       toolCallId: toolCall.id,
       toolName: toolCall.name,
       result: null,
-      error: `Invalid path: ${inputPath} is not in known image paths. Available paths: ${knownPaths.join(', ')}`,
+      error:
+        `Invalid path: ${inputPath} is not in known image paths. Available paths: ${knownPaths.join(', ')}` +
+        `（提示：工作区内或临时目录 ${tempDir} 下真实存在的图片文件可直接使用）`,
       // §8.7（2026-12-01）：路径校验拒绝必须带失败分类，否则事件层空归因
       failureKind: 'tool_error',
     },

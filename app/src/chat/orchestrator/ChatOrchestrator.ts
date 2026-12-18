@@ -1106,6 +1106,10 @@ export class ChatOrchestrator {
       role: (m.role as ChatMessage['role']) || 'user',
       content:
         typeof m.content === 'string' ? m.content : JSON.stringify(m.content),
+      // 图片直连：多模态内容块随消息进入 TAOR，工具循环第二轮起图片不丢
+      ...(Array.isArray(m.multimodal)
+        ? { multimodal: m.multimodal as ChatMessage['multimodal'] }
+        : {}),
       ...(m.tool_call_id ? { tool_call_id: m.tool_call_id as string } : {}),
       ...(m.tool_calls
         ? { tool_calls: m.tool_calls as ChatMessage['tool_calls'] }

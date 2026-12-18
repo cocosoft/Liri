@@ -4,25 +4,61 @@
  */
 import { BaseTransport } from './BaseTransport';
 import { randomIdSuffix } from '@openliri/infra/utils/common';
+import { base64Manager } from '@openliri/infra/media/base64/Base64Manager';
+import type { ContentPart } from '../models/types';
 import type {
   NormalizedResponse,
   NormalizedToolCall,
   TransportRequestParams,
 } from './types';
 
+type GeminiPart =
+  | { text: string }
+  | { inline_data: { mime_type: string; data: string } };
+
 export class GeminiTransport extends BaseTransport {
   readonly provider = 'gemini';
 
   readonly supportedModels = ['*'];
 
+  private convertParts(m: {
+    content: string | null;
+    multimodal?: ContentPart[];
+  }): GeminiPart[] {
+    if (m.multimodal && m.multimodal.length > 0) {
+      const parts: GeminiPart[] = [];
+      for (const part of m.multimodal) {
+        if (part.type === 'text') {
+          parts.push({ text: part.text });
+        } else if (part.type === 'image_url') {
+          const parsed = base64Manager.parseDataUri(part.image_url.url);
+          if (parsed) {
+            parts.push({
+              inline_data: {
+                mime_type: parsed.mimeType,
+                data: parsed.base64,
+              },
+            });
+          }
+        }
+      }
+      if (parts.length > 0) return parts;
+    }
+    return [{ text: m.content ?? '' }];
+  }
+
   convertMessages(
-    messages: Array<{ role: string; content: string | null }>
-  ): Array<{ role: string; parts: Array<{ text: string }> }> {
+    messages: Array<{
+      role: string;
+      content: string | null;
+      multimodal?: ContentPart[];
+    }>
+  ): Array<{ role: string; parts: GeminiPart[] }> {
     return messages
-      .filter((m) => m.content !== null)
+      .filter((m) => m.content !== null || (m.multimodal?.length ?? 0) > 0)
       .map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content! }],
+        parts: this.convertParts(m),
       }));
   }
 

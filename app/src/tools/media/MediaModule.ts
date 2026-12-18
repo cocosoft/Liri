@@ -4,7 +4,7 @@
 /**
  * MediaModule — Media 模块生命周期管理
  *
- * 在应用启动时注册 16 个 media 工具到 ToolManager。
+ * 在应用启动时注册 17 个 media 工具到 ToolManager（2026-12-18 新增 document_render）。
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
@@ -61,7 +61,7 @@ export class MediaModule {
       }
 
       this.status = MediaModuleStatus.READY;
-      logger.info('MediaModule ready — 16 media tools registered');
+      logger.info('MediaModule ready — 17 media tools registered');
     } catch (err) {
       await handleError(err, { module: 'media:module', action: 'onReady' });
       this.status = MediaModuleStatus.DEGRADED;
@@ -85,7 +85,7 @@ export class MediaModule {
   getCapabilities() {
     return {
       status: this.status,
-      toolCount: 16,
+      toolCount: 17,
     };
   }
 }
@@ -94,7 +94,7 @@ export class MediaModule {
  * A6-4-4 batch8：media 模块生命周期单例 helper。
  *
  * 统一承接 `ModuleDefinition.media.onReady/onDestroy` 与 main.ts 显式初始化；
- * 重复/并发调用共享同一 ready Promise，避免 16 个工具与运行期元数据重复注册。
+ * 重复/并发调用共享同一 ready Promise，避免 17 个工具与运行期元数据重复注册。
  */
 let mediaModuleInstance: MediaModule | null = null;
 let mediaModuleReadyPromise: Promise<void> | null = null;

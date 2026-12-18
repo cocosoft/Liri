@@ -3,9 +3,9 @@
   "generatedBy": "app/scripts/gen-tool-governance.ts",
   "note": "由 gen:tool-governance 生成，勿手改；矩阵是派生结论的快照，不是新的事实源。",
   "counts": {
-    "total": 109,
-    "runtime": 99,
-    "pass": 109,
+    "total": 110,
+    "runtime": 100,
+    "pass": 110,
     "acceptedGap": 0,
     "gap": 0,
     "riskUndeclared": 0
@@ -2614,6 +2614,36 @@
     },
     {
       "name": "doc_inspect",
+      "pack": null,
+      "category": "media_read",
+      "runtimeRegistered": true,
+      "effects": {
+        "sideEffect": "none",
+        "idempotent": true,
+        "discriminator": null
+      },
+      "sandboxLevel": "none",
+      "risk": {
+        "declared": "read",
+        "derived": "read",
+        "source": "declared:module"
+      },
+      "readOnly": true,
+      "destructive": false,
+      "concurrencySafe": null,
+      "maxResultSizeChars": null,
+      "approvalFingerprint": false,
+      "checkPermissions": false,
+      "checkPermissionsOverridden": false,
+      "getPath": false,
+      "getPathOverridden": false,
+      "resolveFileIoRoot": false,
+      "gaps": [],
+      "acceptedBy": null,
+      "verdict": "pass"
+    },
+    {
+      "name": "document_render",
       "pack": null,
       "category": "media_read",
       "runtimeRegistered": true,

@@ -20,3 +20,12 @@
  * @kind A（产品判据常数，非 env 可覆盖）
  */
 export const PDF_SPARSE_TEXT_DENSITY_THRESHOLD = 5;
+
+/**
+ * T-11 Phase A（2026-12-18）：LibreOffice headless 转换超时（60s）。
+ *
+ * 超时杀进程并返回 `RENDER_TIMEOUT`；`document_render` 的 Office 渲染共用。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const DEFAULT_OFFICE_CONVERT_TIMEOUT_MS = 60_000;

@@ -1,0 +1,566 @@
+// Copyright (c) 2026 190615273@qq.com
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/**
+ * 文档页面渲染服务（T-11 Phase A，2026-12-18）
+ *
+ * 单一渲染编排：
+ * - PDF：复用既有 `extractPdfPages`（pdftoppm 优先，pdf.js + @napi-rs/canvas 回退）；
+ * - Office（pptx/docx/xlsx）：经 LibreOffice headless 转临时 PDF 后复用同一 PDF 渲染；
+ * - 就绪探测：`getRenderReadiness`（可注入 probe，与 `documentReadService` 同风格）；
+ * - 配额：页数 / DPI / 单图字节 / 总字节 / 输入大小 / 超时；超出直接失败并给可行动 hint。
+ */
+import { statSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { getLogger } from '@openliri/infra/monitoring';
+import { DEFAULT_OFFICE_CONVERT_TIMEOUT_MS } from '../../constants/mediaLimits';
+import { getDevAppRequire, getExternalRequire } from '../../utils/externalDeps';
+import {
+  extractPdfPages,
+  type ExtractedPage,
+} from '../pdf/PdfPageExtractor';
+import {
+  groupContiguousPages,
+  parsePdfPageSelection,
+} from '../pdf/PdfPageSelection';
+import { openPdfTextDocument } from '../pdf/PdfTextLayer';
+import { detectDocumentFormat } from './documentReadService';
+import type { DocFormat } from './formatDetect';
+import {
+  convertOfficeToPdf,
+  findExecutableInPath,
+  resolveSofficePath,
+  type OfficeConvertRunner,
+} from './officeRenderAdapter';
+import { DocumentRenderError } from './renderErrors';
+
+export { DocumentRenderError } from './renderErrors';
+export type {
+  DocumentRenderErrorCode,
+  DocumentRenderErrorOptions,
+} from './renderErrors';
+
+const logger = getLogger('media:doc:render-service');
+
+export const DEFAULT_DOCUMENT_RENDER_DPI = 144;
+export const MIN_RENDER_DPI = 72;
+export const MAX_RENDER_DPI = 300;
+export const DEFAULT_MAX_RENDER_PAGES = 20;
+export const MAX_RENDER_INPUT_BYTES = 100 * 1024 * 1024;
+export const MAX_RENDER_IMAGE_BYTES = 20 * 1024 * 1024;
+export const MAX_RENDER_TOTAL_BYTES = 32 * 1024 * 1024;
+
+export type RenderFormat = 'pdf' | 'pptx' | 'docx' | 'xlsx';
+
+const SUPPORTED_RENDER_FORMATS: ReadonlySet<DocFormat> = new Set<DocFormat>([
+  'pdf',
+  'pptx',
+  'docx',
+  'xlsx',
+]);
+
+const OFFICE_FORMATS: ReadonlySet<RenderFormat> = new Set<RenderFormat>([
+  'pptx',
+  'docx',
+  'xlsx',
+]);
+
+export type PdfRendererKind = 'pdftoppm' | 'pdfjs';
+
+export interface RenderReadinessProbe {
+  resolveSofficePath?: () => string | null;
+  hasPdftoppm?: () => boolean;
+  hasPdfJsCanvas?: () => boolean;
+}
+
+export type RenderReadiness =
+  | { ready: true; renderer: string }
+  | {
+      ready: false;
+      reason: 'missing-backend' | 'unsupported';
+      detail: string;
+      hint: string;
+    };
+
+function defaultHasPdftoppm(): boolean {
+  return findExecutableInPath('pdftoppm') !== null;
+}
+
+function defaultHasPdfJsCanvas(): boolean {
+  const packages = ['pdfjs-dist', '@napi-rs/canvas'];
+  try {
+    const req = getExternalRequire();
+    return packages.every((name) => {
+      try {
+        req.resolve(name);
+        return true;
+      } catch {
+        // @ignore-catch — 探测 app 锚点解析（见下）
+        return false;
+      }
+    });
+  } catch {
+    // @ignore-catch — external require 不可用时回退 app 锚点
+  }
+  try {
+    const devReq = getDevAppRequire();
+    return packages.every((name) => {
+      try {
+        devReq.resolve(name);
+        return true;
+      } catch {
+        // @ignore-catch — 依赖解析失败即视为不可用（就绪探测语义）
+        return false;
+      }
+    });
+  } catch {
+    // @ignore-catch — 无法创建 require 即视为依赖不可用
+    return false;
+  }
+}
+
+function pdfBackend(probe?: RenderReadinessProbe): PdfRendererKind | null {
+  const hasPdftoppm = probe?.hasPdftoppm ?? defaultHasPdftoppm;
+  if (hasPdftoppm()) return 'pdftoppm';
+  const hasPdfJs = probe?.hasPdfJsCanvas ?? defaultHasPdfJsCanvas;
+  if (hasPdfJs()) return 'pdfjs';
+  return null;
+}
+
+const readinessCache = new Map<RenderFormat, RenderReadiness>();
+
+export function getRenderReadiness(
+  format: DocFormat,
+  probe?: RenderReadinessProbe
+): RenderReadiness {
+  const cacheable = !probe && SUPPORTED_RENDER_FORMATS.has(format);
+  if (cacheable) {
+    const cached = readinessCache.get(format as RenderFormat);
+    if (cached) return cached;
+  }
+
+  let result: RenderReadiness;
+  if (!SUPPORTED_RENDER_FORMATS.has(format)) {
+    result = {
+      ready: false,
+      reason: 'unsupported',
+      detail: `暂不支持渲染 ${format} 格式`,
+      hint: '可改用 doc_inspect / file_read 读取文本；PDF 可用 media_pdf_extract，或先用 file_convert 转换后再试。',
+    };
+  } else if (format === 'pdf') {
+    const backend = pdfBackend(probe);
+    result = backend
+      ? { ready: true, renderer: backend }
+      : {
+          ready: false,
+          reason: 'missing-backend',
+          detail: '未找到 pdftoppm，且 pdf.js/@napi-rs/canvas 不可用',
+          hint: '可改用 media_pdf_extract(mode="text") 读取文本；或在具备 PDF 渲染依赖的环境重试。',
+        };
+  } else {
+    const resolveSoffice = probe?.resolveSofficePath ?? resolveSofficePath;
+    const sofficePath = resolveSoffice();
+    if (!sofficePath) {
+      result = {
+        ready: false,
+        reason: 'missing-backend',
+        detail: '未找到 LibreOffice（soffice）',
+        hint: '请安装 LibreOffice 后重试；也可改用 doc_inspect / file_read 读取文本与备注。',
+      };
+    } else {
+      const backend = pdfBackend(probe);
+      result = backend
+        ? { ready: true, renderer: `libreoffice+${backend}` }
+        : {
+            ready: false,
+            reason: 'missing-backend',
+            detail: 'LibreOffice 已安装，但缺少 PDF 渲染器（pdftoppm 或 pdf.js/@napi-rs/canvas）',
+            hint: '可改用 doc_inspect / file_read 读取文本与备注；或在具备 PDF 渲染依赖的环境重试。',
+          };
+    }
+  }
+
+  if (cacheable) readinessCache.set(format as RenderFormat, result);
+  return result;
+}
+
+/** 测试用：清空渲染就绪缓存 */
+export function resetRenderReadinessCache(): void {
+  readinessCache.clear();
+}
+
+export interface RenderDocumentOptions {
+  pageRange?: string;
+  dpi?: number;
+  format?: 'jpeg' | 'png';
+  maxPages?: number;
+  maxInputBytes?: number;
+  maxImageBytes?: number;
+  maxTotalBytes?: number;
+  timeoutMs?: number;
+  probe?: RenderReadinessProbe;
+  runner?: OfficeConvertRunner;
+  sofficePath?: string | null;
+}
+
+export interface RenderedDocumentPage {
+  page: number;
+  imagePath: string;
+  format: string;
+  width?: number;
+  height?: number;
+  bytes: number;
+}
+
+export interface DocumentRenderResult {
+  format: RenderFormat;
+  renderer: string;
+  pageCount: number;
+  totalPages: number;
+  pages: RenderedDocumentPage[];
+  totalBytes: number;
+}
+
+function mapPdfError(err: unknown, inputPath: string): DocumentRenderError {
+  if (err instanceof DocumentRenderError) return err;
+  const message = err instanceof Error ? err.message : String(err);
+  const lower = message.toLowerCase();
+  if (
+    lower.includes('password') ||
+    lower.includes('encrypted') ||
+    lower.includes('密码')
+  ) {
+    return new DocumentRenderError(
+      'RENDER_ENCRYPTED',
+      `文件受密码保护，无法渲染：${inputPath}`,
+      {
+        format: 'pdf',
+        hint: '请先解密文件后重试；也可改用文本通道。',
+      }
+    );
+  }
+  if (
+    lower.includes('均不可用') ||
+    lower.includes('cannot find module') ||
+    lower.includes('未安装')
+  ) {
+    return new DocumentRenderError(
+      'RENDER_BACKEND_UNAVAILABLE',
+      `PDF 渲染后端不可用：${message}`,
+      {
+        format: 'pdf',
+        hint: '可改用 media_pdf_extract(mode="text") 读取文本；或在具备 PDF 渲染依赖的环境重试。',
+      }
+    );
+  }
+  if (lower.includes('timed out') || lower.includes('timeout')) {
+    return new DocumentRenderError(
+      'RENDER_TIMEOUT',
+      `PDF 渲染超时：${inputPath}`,
+      {
+        format: 'pdf',
+        hint: '可减少页数或降低 dpi 后重试。',
+      }
+    );
+  }
+  return new DocumentRenderError(
+    'RENDER_CORRUPT',
+    `PDF 渲染失败（文件可能损坏）：${message}`,
+    {
+      format: 'pdf',
+      hint: '可用 doc_inspect / file_read 确认文件完整性；或改用文本通道。',
+    }
+  );
+}
+
+interface RenderPdfOptions {
+  pageRange?: string;
+  dpi: number;
+  format: 'jpeg' | 'png';
+  maxPages: number;
+  maxImageBytes: number;
+  maxTotalBytes: number;
+}
+
+interface RenderedPdfSelection {
+  totalPages: number;
+  pages: RenderedDocumentPage[];
+  totalBytes: number;
+}
+
+async function renderPdfSelection(
+  pdfPath: string,
+  options: RenderPdfOptions
+): Promise<RenderedPdfSelection> {
+  let totalPages: number;
+  try {
+    const doc = await openPdfTextDocument(pdfPath);
+    totalPages = doc.totalPages;
+    await doc.close();
+  } catch (err) {
+    throw mapPdfError(err, pdfPath);
+  }
+
+  const selection = parsePdfPageSelection(options.pageRange, totalPages);
+  if (!selection.pages) {
+    throw new DocumentRenderError(
+      'RENDER_PAGE_RANGE_INVALID',
+      selection.error ?? '页码范围解析失败',
+      {
+        format: 'pdf',
+        hint: '支持 "1" / "1-3" / "3-" / "-3" / "1,4,7-9"；请用 pageRange 缩小范围后重试。',
+      }
+    );
+  }
+  if (selection.pages.length > options.maxPages) {
+    throw new DocumentRenderError(
+      'RENDER_OUTPUT_TOO_LARGE',
+      `本次请求 ${selection.pages.length} 页，超过单次渲染上限 ${options.maxPages} 页`,
+      {
+        format: 'pdf',
+        hint: `请用 pageRange 缩小页码范围（单次最多 ${options.maxPages} 页），或降低 dpi 后重试。`,
+      }
+    );
+  }
+
+  const rendered: ExtractedPage[] = [];
+  try {
+    for (const group of groupContiguousPages(selection.pages)) {
+      const part = await extractPdfPages(pdfPath, {
+        startPage: group.start,
+        endPage: group.end,
+        dpi: options.dpi,
+        format: options.format,
+      });
+      rendered.push(...part);
+    }
+  } catch (err) {
+    throw mapPdfError(err, pdfPath);
+  }
+  rendered.sort((a, b) => a.pageNumber - b.pageNumber);
+
+  let totalBytes = 0;
+  const pages: RenderedDocumentPage[] = rendered.map((page) => {
+    let bytes: number;
+    try {
+      bytes = statSync(page.imagePath).size;
+    } catch {
+      throw new DocumentRenderError(
+        'RENDER_FAILED',
+        `渲染产物不可读：${page.imagePath}`,
+        {
+          format: 'pdf',
+          hint: '请重试；若持续失败，可改用文本通道。',
+        }
+      );
+    }
+    totalBytes += bytes;
+    return {
+      page: page.pageNumber,
+      imagePath: page.imagePath,
+      format: page.format,
+      ...(page.width !== undefined ? { width: page.width } : {}),
+      ...(page.height !== undefined ? { height: page.height } : {}),
+      bytes,
+    };
+  });
+
+  const oversized = pages.find((p) => p.bytes > options.maxImageBytes);
+  if (oversized || totalBytes > options.maxTotalBytes) {
+    throw new DocumentRenderError(
+      'RENDER_OUTPUT_TOO_LARGE',
+      oversized
+        ? `第 ${oversized.page} 页渲染图 ${oversized.bytes} 字节，超过单图上限 ${options.maxImageBytes} 字节`
+        : `渲染图合计 ${totalBytes} 字节，超过单次上限 ${options.maxTotalBytes} 字节`,
+      {
+        format: 'pdf',
+        hint: '请用 pageRange 减少页数，或降低 dpi（72–300）后重试。',
+      }
+    );
+  }
+
+  return { totalPages, pages, totalBytes };
+}
+
+/**
+ * 渲染文档页面为图片（PDF 复用既有渲染器；Office 走 LibreOffice headless）。
+ */
+export async function renderDocument(
+  inputPath: string,
+  options: RenderDocumentOptions = {}
+): Promise<DocumentRenderResult> {
+  const dpi = options.dpi ?? DEFAULT_DOCUMENT_RENDER_DPI;
+  if (!Number.isFinite(dpi) || dpi < MIN_RENDER_DPI || dpi > MAX_RENDER_DPI) {
+    throw new DocumentRenderError(
+      'RENDER_INVALID_ARGUMENT',
+      `dpi 必须在 ${MIN_RENDER_DPI}–${MAX_RENDER_DPI} 之间（收到 ${String(options.dpi)}）`,
+      {
+        hint: `请传 ${MIN_RENDER_DPI}–${MAX_RENDER_DPI} 的数值（默认 ${DEFAULT_DOCUMENT_RENDER_DPI}）。`,
+      }
+    );
+  }
+  const imageFormat = options.format ?? 'jpeg';
+  if (imageFormat !== 'jpeg' && imageFormat !== 'png') {
+    throw new DocumentRenderError(
+      'RENDER_INVALID_ARGUMENT',
+      `format 仅支持 jpeg / png（收到 ${String(options.format)}）`,
+      { hint: '请传 format="jpeg" 或 format="png"。' }
+    );
+  }
+  const maxPages = options.maxPages ?? DEFAULT_MAX_RENDER_PAGES;
+  const maxInputBytes = options.maxInputBytes ?? MAX_RENDER_INPUT_BYTES;
+  const maxImageBytes = options.maxImageBytes ?? MAX_RENDER_IMAGE_BYTES;
+  const maxTotalBytes = options.maxTotalBytes ?? MAX_RENDER_TOTAL_BYTES;
+
+  let fileStat;
+  try {
+    fileStat = await stat(inputPath);
+  } catch (err) {
+    if ((err as { code?: string })?.code === 'ENOENT') {
+      throw new DocumentRenderError(
+        'RENDER_FILE_NOT_FOUND',
+        `文件不存在：${inputPath}`,
+        { hint: '请确认文件路径是否正确后重试。' }
+      );
+    }
+    throw new DocumentRenderError(
+      'RENDER_FAILED',
+      `无法访问文件：${inputPath}`,
+      { hint: '请确认文件权限与路径后重试。' }
+    );
+  }
+  if (!fileStat.isFile()) {
+    throw new DocumentRenderError(
+      'RENDER_FILE_NOT_FOUND',
+      `不是文件：${inputPath}`,
+      { hint: '请传入具体文件路径（目录不能渲染）。' }
+    );
+  }
+  if (fileStat.size > maxInputBytes) {
+    throw new DocumentRenderError(
+      'RENDER_INPUT_TOO_LARGE',
+      `文件过大（${(fileStat.size / 1024 / 1024).toFixed(1)}MB），渲染上限 ${maxInputBytes / 1024 / 1024}MB`,
+      { hint: '请先拆分/压缩文件，或改用文本通道（doc_inspect / file_read）。' }
+    );
+  }
+
+  let detected: DocFormat;
+  try {
+    const detection = await detectDocumentFormat(inputPath);
+    detected = detection.format;
+  } catch (err) {
+    throw new DocumentRenderError(
+      'RENDER_CORRUPT',
+      `无法识别文档格式：${err instanceof Error ? err.message : String(err)}`,
+      {
+        hint: '请用 doc_inspect / file_read 确认真实格式与文件完整性；或改用文本通道。',
+      }
+    );
+  }
+  if (!SUPPORTED_RENDER_FORMATS.has(detected)) {
+    throw new DocumentRenderError(
+      'RENDER_UNSUPPORTED_FORMAT',
+      `暂不支持渲染 ${detected} 格式（支持 pdf / pptx / docx / xlsx）`,
+      {
+        format: detected,
+        hint: '可改用 doc_inspect / file_read 读取文本；PDF 可用 media_pdf_extract，或先用 file_convert 转换后再试。',
+      }
+    );
+  }
+  const format = detected as RenderFormat;
+
+  const readiness = getRenderReadiness(format, options.probe);
+  if (!readiness.ready) {
+    throw new DocumentRenderError(
+      'RENDER_BACKEND_UNAVAILABLE',
+      readiness.detail,
+      { format, hint: readiness.hint }
+    );
+  }
+
+  const pdfOptions: RenderPdfOptions = {
+    pageRange: options.pageRange,
+    dpi: Math.round(dpi),
+    format: imageFormat,
+    maxPages,
+    maxImageBytes,
+    maxTotalBytes,
+  };
+
+  if (!OFFICE_FORMATS.has(format)) {
+    const rendered = await renderPdfSelection(inputPath, pdfOptions);
+    logger.info('document rendered', {
+      inputPath,
+      format,
+      renderer: readiness.renderer,
+      pageCount: rendered.pages.length,
+      totalBytes: rendered.totalBytes,
+    });
+    return {
+      format,
+      renderer: readiness.renderer,
+      pageCount: rendered.pages.length,
+      totalPages: rendered.totalPages,
+      pages: rendered.pages,
+      totalBytes: rendered.totalBytes,
+    };
+  }
+
+  const sofficePath =
+    options.sofficePath !== undefined
+      ? options.sofficePath
+      : (options.probe?.resolveSofficePath?.() ?? resolveSofficePath());
+  if (!sofficePath) {
+    throw new DocumentRenderError(
+      'RENDER_BACKEND_UNAVAILABLE',
+      '未找到 LibreOffice（soffice）',
+      {
+        format,
+        hint: '请安装 LibreOffice 后重试；也可改用 doc_inspect / file_read 读取文本与备注。',
+      }
+    );
+  }
+
+  const converted = await convertOfficeToPdf(inputPath, {
+    sofficePath,
+    timeoutMs: options.timeoutMs ?? DEFAULT_OFFICE_CONVERT_TIMEOUT_MS,
+    runner: options.runner,
+  });
+  try {
+    const rendered = await renderPdfSelection(converted.pdfPath, pdfOptions);
+    logger.info('document rendered', {
+      inputPath,
+      format,
+      renderer: readiness.renderer,
+      pageCount: rendered.pages.length,
+      totalBytes: rendered.totalBytes,
+    });
+    return {
+      format,
+      renderer: readiness.renderer,
+      pageCount: rendered.pages.length,
+      totalPages: rendered.totalPages,
+      pages: rendered.pages,
+      totalBytes: rendered.totalBytes,
+    };
+  } finally {
+    converted.cleanup();
+  }
+}

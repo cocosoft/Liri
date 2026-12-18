@@ -4,7 +4,7 @@
 /**
  * `@openliri/tool-media` 公共出口 —— media 域工具。
  *
- * - 16 个 `media_*` / `doc_*` 纯对象工具（image / video / qr / pdf / 文档概览 + 删除）；
+ * - 17 个 `media_*` / `doc_*` / `document_render` 纯对象工具（image / video / qr / pdf / 文档概览 / 页面渲染 + 删除）；
  * - A 档（2026-11-22）由 app 迁入的模型面媒体工具：`image` / `image_svg` /
  *   `image_generate` / `image_analysis` / `video` / `video_analysis` /
  *   `video_generate` / `music` / `music_generate` / `tts` / `voice_input` /
@@ -55,6 +55,8 @@ export type {
   DocRecommend,
   DocTextCoverage,
 } from './DocInspectTool';
+// 2026-12-18（T-11 Phase A）：文档页面渲染（PDF 复用 / Office 走 LibreOffice headless）
+export { createDocumentRenderTool } from './DocumentRenderTool';
 // 2026-12-05：image_generate 失败归因（INV-EC-O2）—— 供单测与诊断复用
 export { classifyImageGenerationFailure } from './ImageGenerateTool/failureKind';
 

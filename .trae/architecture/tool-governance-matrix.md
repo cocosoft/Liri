@@ -1,7 +1,7 @@
 # 工具治理矩阵（自动生成）
 
 > 由 `bun run gen:tool-governance` 生成，**请勿手改**。规范见 `.trae/specs/tool-security-governance-plan.md`。
-> 实测工具 **109** 个 · pass 109 · accepted-gap 0 · gap 0
+> 实测工具 **110** 个 · pass 110 · accepted-gap 0 · gap 0
 
 ## shell（5）
 
@@ -92,7 +92,7 @@
 | `office:doc-pipeline` | local | none | write / write / declared:module | no | — | — | — | pass |
 | `workflow:run-template` | local | none | write / write / declared:dynamic | no | — | — | — | pass |
 
-## read（34）
+## read（35）
 
 | 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -124,6 +124,7 @@
 | `web_search` | none | none | — / read / derived:effects | yes | 100000 | — | — | pass |
 | `calendar:list` | none | none | read / read / declared:module | yes | — | — | — | pass |
 | `doc_inspect` | none | none | read / read / declared:module | yes | — | — | — | pass |
+| `document_render` | none | none | read / read / declared:module | yes | — | — | — | pass |
 | `get_tool_result` | none | none | read / read / declared:module | yes | — | — | — | pass |
 | `list_tool_calls` | none | none | read / read / declared:module | yes | — | — | — | pass |
 | `media_info` | none | none | read / read / declared:module | yes | — | — | — | pass |

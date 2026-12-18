@@ -260,6 +260,24 @@ export const MEDIA_DOC_INSPECT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
       type: 'string',
       description: '读取器未就绪的原因（仅 nextCallReady=false 时返回）',
     },
+    render: {
+      type: 'object',
+      description:
+        '页面渲染就绪状态（只探测不渲染）：ready=true 时可调用 document_render 查看版式',
+      properties: {
+        ready: { type: 'boolean', description: '渲染后端是否就绪' },
+        renderer: {
+          type: 'string',
+          description: '就绪时的渲染器（pdftoppm / pdfjs / libreoffice+...）',
+        },
+        reason: {
+          type: 'string',
+          description: '未就绪原因：missing-backend / unsupported',
+        },
+        detail: { type: 'string', description: '未就绪的具体说明' },
+      },
+      required: ['ready'],
+    },
     nextCall: {
       type: 'string',
       description:
@@ -276,6 +294,58 @@ export const MEDIA_DOC_INSPECT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
     'recommend',
   ],
 };
+
+/**
+ * T-11 Phase A（2026-12-18）：`document_render` 的出参结构（页面图片路径 + 下一步提示）。
+ */
+export const MEDIA_DOCUMENT_RENDER_OUTPUT_JSON_SCHEMA: Record<string, unknown> =
+  {
+    type: 'object',
+    properties: {
+      success: { type: 'boolean', description: '渲染是否成功' },
+      format: {
+        type: 'string',
+        description: '文档格式（pdf / pptx / docx / xlsx）',
+      },
+      renderer: {
+        type: 'string',
+        description: '实际使用的渲染器（pdftoppm / pdfjs / libreoffice+...）',
+      },
+      pageCount: { type: 'number', description: '本次渲染的页数' },
+      totalPages: { type: 'number', description: '文档总页数' },
+      pages: {
+        type: 'array',
+        description: '渲染出的页面图片清单（受管 temp 路径）',
+        items: {
+          type: 'object',
+          properties: {
+            page: { type: 'number', description: '页码（从 1 起）' },
+            imagePath: { type: 'string', description: '页面图片绝对路径' },
+            format: { type: 'string', description: '图片格式（jpg / png）' },
+            width: { type: 'number', description: '像素宽度（可得时返回）' },
+            height: { type: 'number', description: '像素高度（可得时返回）' },
+            bytes: { type: 'number', description: '图片字节数' },
+          },
+          required: ['page', 'imagePath', 'format', 'bytes'],
+        },
+      },
+      totalBytes: { type: 'number', description: '渲染图片合计字节数' },
+      nextCallHint: {
+        type: 'string',
+        description:
+          '可照抄的下一步（用 image_analysis(inputPath=..., action="vision") 查看页面像素）',
+      },
+    },
+    required: [
+      'success',
+      'format',
+      'renderer',
+      'pageCount',
+      'pages',
+      'totalBytes',
+      'nextCallHint',
+    ],
+  };
 
 /**
  * U-03（2026-10-20）：`media_qr_decode` 的出参结构（成功时只有解码文本）。

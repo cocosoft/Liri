@@ -16,6 +16,7 @@ export const TOOL_RISK_CLASSES: Readonly<Record<string, ToolRiskClass>> = {
   code_analysis: 'read',
   create_project: 'write',
   doc_inspect: 'read',
+  document_render: 'read',
   get_tool_result: 'read',
   knowledge_delete: 'write',
   knowledge_export: 'write',

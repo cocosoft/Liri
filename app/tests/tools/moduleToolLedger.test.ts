@@ -44,11 +44,14 @@ const MODULE_TOOL_LEDGER = {
 } as const;
 
 /**
- * 命名约定例外：`media_deleteBatch` 违反 snake_case（应为 `media_delete_batch`）。
+ * 命名约定例外：
+ * - `media_deleteBatch` 违反 snake_case（应为 `media_delete_batch`）；
+ * - `document_render` 沿用 DSH `document_render` 命名（T-11 Phase A，2026-12-18），
+ *   与仓内 `doc_inspect` 同族但保留 DSH 对位名（别名 `doc_render`）。
  * 改名会变更**模型可见的工具名**（影响已存提示词/历史调用），故暂列例外；
  * 若要归正，需按 CD05「先摘入口 → 再改实现」并同步提示词。
  */
-const NAMING_EXCEPTIONS = new Set(['media_deleteBatch']);
+const NAMING_EXCEPTIONS = new Set(['media_deleteBatch', 'document_render']);
 
 /** 删除本用例注册进全局的工具，避免污染同进程的其他用例 */
 function unregister(names: readonly string[]): void {

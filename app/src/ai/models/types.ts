@@ -213,7 +213,8 @@ export interface LLMConfig {
  */
 export function imageToContentPart(
   input: string | Buffer,
-  detail?: 'auto' | 'low' | 'high'
+  detail?: 'auto' | 'low' | 'high',
+  mime?: string
 ): ImageContentPart {
   if (typeof input === 'string') {
     if (
@@ -248,7 +249,7 @@ export function imageToContentPart(
   return {
     type: 'image_url',
     image_url: {
-      url: `data:image/png;base64,${input.toString('base64')}`,
+      url: `data:${mime ?? 'image/png'};base64,${input.toString('base64')}`,
       detail,
     },
   };

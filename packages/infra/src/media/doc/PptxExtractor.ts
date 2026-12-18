@@ -39,7 +39,7 @@ import { decodeXmlEntities, stripXmlComments } from './xmlText';
 import { ZipArchive } from './zipArchive';
 
 /** 幻灯片正文条目：`ppt/slides/slideN.xml` */
-const SLIDE_ENTRY = /^ppt\/slides\/slide(\d+)\.xml$/i;
+export const PPTX_SLIDE_ENTRY = /^ppt\/slides\/slide(\d+)\.xml$/i;
 
 /**
  * 解析单页幻灯片 XML 为纯文本（纯函数，供单测）。
@@ -70,7 +70,7 @@ export class PptxExtractor implements DocumentExtractor {
     const zip = ZipArchive.open(await readFile(path));
     const slides = zip
       .names()
-      .map((name) => ({ name, matched: SLIDE_ENTRY.exec(name) }))
+      .map((name) => ({ name, matched: PPTX_SLIDE_ENTRY.exec(name) }))
       .filter(
         (item): item is { name: string; matched: RegExpExecArray } =>
           item.matched !== null

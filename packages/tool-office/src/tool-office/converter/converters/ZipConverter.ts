@@ -55,9 +55,7 @@ export class ZipConverter extends BaseConverter {
 
     const entries = zip
       .list()
-      .filter(
-        (e) => !e.name.endsWith('/') && !e.name.startsWith('__MACOSX/')
-      )
+      .filter((e) => !e.name.endsWith('/') && !e.name.startsWith('__MACOSX/'))
       .sort((a, b) => a.name.localeCompare(b.name));
 
     for (const entry of entries) {

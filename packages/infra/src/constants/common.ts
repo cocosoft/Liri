@@ -20,11 +20,18 @@ const B = getRuntimeDefaults();
 /** @kind A */
 export const APP_NAME = 'Liri';
 
+/** 构建期注入的版本（`bun build --define __LIRI_APP_VERSION__='"x.y.z"'`；源码/测试运行时未定义） */
+declare const __LIRI_APP_VERSION__: string | undefined;
+
 /**
  * 版本号唯一事实来源：app/package.json
  * 模块加载时直接解析，不依赖启动 env 注入时序（.env 中已删除 APP_VERSION 假值）
  */
 function resolveAppVersion(): string {
+  // 单文件 CLI / 打包 JS 产物没有 app/package.json 可读 ⇒ 优先使用构建期烘入的版本
+  if (typeof __LIRI_APP_VERSION__ !== 'undefined' && __LIRI_APP_VERSION__) {
+    return __LIRI_APP_VERSION__;
+  }
   try {
     // P7（2026-11-01）：本文件已迁至 `packages/infra/src/constants` —— 版本号真源仍是
     // **app/package.json**（产品版本不随 infra 包版本走），故按仓库布局上溯四级到仓库根。

@@ -53,6 +53,7 @@ import { LOCAL_HTTP_HOST } from '@openliri/kernel';
 import { registerKernelLazyLoaders } from './bootstrap/registerKernelLazyLoaders';
 import { initAppStateMachine } from '@openliri/infra/state/app/AppLifecycle';
 import {
+  isVersionRequest,
   parseMaintenanceCommand,
   runMaintenanceCommand,
 } from './cli/maintenanceCommand';
@@ -1577,6 +1578,13 @@ export async function main(): Promise<void> {
       filteredArgv.push(argv[i]);
     }
   }
+  // 版本查询快速路径（`liri --version` / `-v` / `version`）：不启动 HTTP / REPL / 通道
+  if (isVersionRequest(filteredArgv)) {
+    console.log(`Liri v${APP_VERSION}`);
+    // 编译产物 / 静态导入链可能留有句柄 ⇒ 显式退出，避免 `--version` 挂起
+    process.exit(0);
+  }
+
   if (projectDir) {
     process.env.LIRI_PROJECT_DIR = projectDir;
   }

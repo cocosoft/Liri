@@ -1195,7 +1195,9 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     // FileReadTool.ts：该文件自带一份**不同**清单 ⇒ 按域消歧
     const frt = read('src/tools/FileReadTool/FileReadTool.ts');
     expect(frt).toContain('const FILE_READ_BINARY_EXTENSIONS = new Set([');
-    expect(frt).toContain('if (FILE_READ_BINARY_EXTENSIONS.has(ext)) {');
+    expect(frt).toContain(
+      'if (isDocumentFormat || FILE_READ_BINARY_EXTENSIONS.has(ext)) {'
+    );
     expect(frt).not.toMatch(/(^|[^_])BINARY_EXTENSIONS\b/);
   });
 

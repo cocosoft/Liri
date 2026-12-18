@@ -23,6 +23,8 @@
  * 对标 Hermes agent/transports/types.py（NormalizedResponse / ToolCall / Usage）
  */
 
+import type { ContentPart } from '@openliri/infra/utils/aiContract';
+
 /**
  * 标准化工具调用格式
  * 对标 Hermes ToolCall dataclass
@@ -111,6 +113,8 @@ export interface TransportRequestParams {
   messages: Array<{
     role: string;
     content: string | null;
+    /** 多模态内容块（图片直连）；无图请求不携带该字段 */
+    multimodal?: ContentPart[];
     tool_call_id?: string;
     tool_calls?: Array<Record<string, unknown>>;
   }>;

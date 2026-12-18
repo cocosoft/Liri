@@ -25,6 +25,8 @@ import type {
   NormalizedUsage,
   TransportRequestParams,
 } from './types';
+import { base64Manager } from '@openliri/infra/media/base64/Base64Manager';
+import type { ContentPart } from '@openliri/infra/utils/aiContract';
 
 interface MessagesTextBlock {
   type: 'text';
@@ -46,10 +48,20 @@ interface MessagesToolResultBlock {
   cache_control?: { type: 'ephemeral' };
 }
 
+interface MessagesImageBlock {
+  type: 'image';
+  source: {
+    type: 'base64';
+    media_type: string;
+    data: string;
+  };
+}
+
 type MessagesContentBlock =
   | MessagesTextBlock
   | MessagesToolUseBlock
-  | MessagesToolResultBlock;
+  | MessagesToolResultBlock
+  | MessagesImageBlock;
 
 interface MessagesAPIMessage {
   role: 'user' | 'assistant';
@@ -83,6 +95,7 @@ export class MessagesApiTransport extends BaseTransport {
     messages: Array<{
       role: string;
       content: string | null;
+      multimodal?: ContentPart[];
       tool_calls?: Array<Record<string, unknown>>;
       tool_call_id?: string;
     }>
@@ -107,7 +120,31 @@ export class MessagesApiTransport extends BaseTransport {
       }
 
       if (m.role === 'user') {
-        blocks.push({ type: 'text', text: m.content ?? '' });
+        if (m.multimodal && m.multimodal.length > 0) {
+          for (const part of m.multimodal) {
+            if (part.type === 'text') {
+              blocks.push({ type: 'text', text: part.text });
+            } else if (part.type === 'image_url') {
+              const parsed = base64Manager.parseDataUri(part.image_url.url);
+              if (parsed) {
+                blocks.push({
+                  type: 'image',
+                  source: {
+                    type: 'base64',
+                    media_type: parsed.mimeType,
+                    data: parsed.base64,
+                  },
+                });
+              }
+            }
+          }
+          // 保守：多模态块均不可用（如 http URL）时退回原文字，避免丢用户输入
+          if (blocks.length === 0) {
+            blocks.push({ type: 'text', text: m.content ?? '' });
+          }
+        } else {
+          blocks.push({ type: 'text', text: m.content ?? '' });
+        }
       } else if (m.role === 'assistant') {
         if (m.content) {
           blocks.push({ type: 'text', text: m.content });

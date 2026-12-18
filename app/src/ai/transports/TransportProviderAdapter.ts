@@ -55,17 +55,18 @@ function extractToolDefs(
 /**
  * 将 Provider 的 ChatMessage[] 转换为 Transport 的 message 格式
  */
-function extractMessages(messages: ChatMessage[]): Array<{
-  role: string;
-  content: string | null;
-  tool_call_id?: string;
-  tool_calls?: Array<Record<string, unknown>>;
-}> {
+function extractMessages(
+  messages: ChatMessage[]
+): TransportRequestParams['messages'] {
   return messages.map((m) => ({
     role: m.role,
     content: m.content,
     tool_call_id: m.tool_call_id,
     tool_calls: m.tool_calls as Array<Record<string, unknown>> | undefined,
+    // 有图原样带出；无图不写字段（保证无图请求体逐字节不变）
+    ...(m.multimodal && m.multimodal.length > 0
+      ? { multimodal: m.multimodal }
+      : {}),
   }));
 }
 

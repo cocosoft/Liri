@@ -15,6 +15,7 @@ import type {
 } from './types';
 import { isThinkingModeModel } from '@modules/query/ThinkingMode.js';
 import { toReasoningEffort } from '../clients/thinking.js';
+import type { ContentPart } from '@openliri/infra/utils/aiContract';
 
 const logger = getLogger('ai:transports:chat-completions');
 
@@ -138,10 +139,28 @@ export class ChatCompletionsTransport extends BaseTransport {
     });
   }
 
+  private convertMultimodalContent(
+    parts: ContentPart[]
+  ): Array<Record<string, unknown>> {
+    return parts.map((part) => {
+      if (part.type === 'text') {
+        return { type: 'text', text: part.text };
+      }
+      return {
+        type: 'image_url',
+        image_url: {
+          url: part.image_url.url,
+          ...(part.image_url.detail ? { detail: part.image_url.detail } : {}),
+        },
+      };
+    });
+  }
+
   convertMessages(
     messages: Array<{
       role: string;
       content: string | null;
+      multimodal?: ContentPart[];
       tool_call_id?: string;
       tool_calls?: Array<Record<string, unknown>>;
       reasoning_content?: string;
@@ -190,11 +209,19 @@ export class ChatCompletionsTransport extends BaseTransport {
     }
 
     return cleaned
-      .filter((m) => m.content !== null || m.role === 'assistant')
+      .filter(
+        (m) =>
+          m.content !== null ||
+          m.role === 'assistant' ||
+          (m.multimodal?.length ?? 0) > 0
+      )
       .map((m) => {
+        const hasMultimodal = (m.multimodal?.length ?? 0) > 0;
         const msg: Record<string, unknown> = {
           role: m.role as string,
-          content: m.content,
+          content: hasMultimodal
+            ? this.convertMultimodalContent(m.multimodal ?? [])
+            : m.content,
         };
         if (m.tool_call_id) {
           msg.tool_call_id = m.tool_call_id;

@@ -28,6 +28,8 @@
  * app 侧原文件保持**原样再导出** ⇒ 既有导入面与运行时身份不变（零改动）。
  */
 
+import type { ToolResultImage } from '../toolContract/ToolResult';
+
 /** AI 模型类型 — 字符串别名（模型名完全由 DB `model_registry` 定义） */
 export type AIModelType = string;
 
@@ -99,6 +101,12 @@ export interface ChatMessage {
     content: string;
     is_error: boolean;
   };
+  /**
+   * 工具结果图片引用（T-11 Phase B1）：
+   * 请求构建前由 provider 能力门（`app/src/ai/toolResultImages.ts`）读取并转为
+   * `multimodal` 图片块；不支持的路由剥离该字段并回落文本（请求体与现状一致）。
+   */
+  toolResultImages?: ToolResultImage[];
 }
 
 export interface AIMessage {

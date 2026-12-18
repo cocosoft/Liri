@@ -389,6 +389,42 @@ describe('document_render · 工具契约与失败归因', () => {
     expect(result.metadata?.renderer).toBe(readiness.renderer);
   });
 
+  it('T-11 Phase B1：attachToContext 默认 false 不带图片；true 带受管图片引用', async () => {
+    const readiness = getRenderReadiness('pdf');
+    if (!readiness.ready) return;
+    const pdfPath = join(dir, 'tool-b1.pdf');
+    writeFileSync(pdfPath, buildMinimalPdf(1));
+    const tool = createDocumentRenderTool();
+
+    const off = await tool.execute(
+      { file_path: pdfPath, pageRange: '1', dpi: 72 },
+      CTX
+    );
+    expect(off.status).toBe('success');
+    expect(off.images).toBeUndefined();
+    expect(off.content).not.toContain('已附');
+
+    const on = await tool.execute(
+      {
+        file_path: pdfPath,
+        pageRange: '1',
+        dpi: 72,
+        format: 'png',
+        attachToContext: true,
+      },
+      CTX
+    );
+    expect(on.status).toBe('success');
+    expect(on.images).toHaveLength(1);
+    expect(on.images![0]!.path).toBe(
+      (on.data as { pages: Array<{ imagePath: string }> }).pages[0]!.imagePath
+    );
+    expect(on.images![0]!.mimeType).toBe('image/png');
+    expect(on.content).toContain('已附 1 张页面图到工具结果');
+    expect(on.metadata?.attachToContext).toBe(true);
+    expect(on.metadata?.attachedImages).toBe(1);
+  });
+
   it('Office 缺 LibreOffice ⇒ env_unavailable + hint；doc_inspect 暴露 render.ready', async () => {
     const pptxPath = join(dir, 'deck.pptx');
     writeFileSync(pptxPath, buildPptx());

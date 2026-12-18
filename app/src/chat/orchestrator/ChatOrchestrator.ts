@@ -1110,6 +1110,13 @@ export class ChatOrchestrator {
       ...(Array.isArray(m.multimodal)
         ? { multimodal: m.multimodal as ChatMessage['multimodal'] }
         : {}),
+      // T-11 Phase B1：工具结果图片引用随消息进入 TAOR（请求构建层能力门决定是否转图片块）
+      ...(Array.isArray(m.toolResultImages)
+        ? {
+            toolResultImages:
+              m.toolResultImages as ChatMessage['toolResultImages'],
+          }
+        : {}),
       ...(m.tool_call_id ? { tool_call_id: m.tool_call_id as string } : {}),
       ...(m.tool_calls
         ? { tool_calls: m.tool_calls as ChatMessage['tool_calls'] }

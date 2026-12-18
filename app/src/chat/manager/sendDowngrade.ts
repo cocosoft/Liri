@@ -29,6 +29,7 @@ import { handleError } from '@openliri/infra/error';
 import { resolveToolEffect } from '@modules/tools';
 import { assertEntryBudget } from '@modules/query/dailyBudgetGate';
 import { stripThinkResponseTags } from '../services/context/thinkTags';
+import { normalizeToolResultImages } from '@openliri/infra/utils/toolContract';
 
 export interface SendDowngradePorts {
   /** 工具执行（宿主既有实现；`useErrorHandler: true`） */
@@ -107,12 +108,14 @@ export async function sendMessageDowngradePath(
             '重复执行可能导致副作用重复。请先确认上一次调用的实际影响，再决定是否重试；' +
             '必要时改为向用户确认或执行补偿，禁止直接原样重试。'
           : '';
+      const images = normalizeToolResultImages(toolResult.images);
       apiMessages.push({
         role: 'tool',
         content:
           JSON.stringify(toolResult.result ?? toolResult.error ?? '') +
           retryCaution,
         tool_call_id: tc.id,
+        ...(images ? { toolResultImages: images } : {}),
       });
     }
 

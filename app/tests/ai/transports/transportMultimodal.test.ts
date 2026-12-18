@@ -13,6 +13,7 @@ import { ChatCompletionsTransport } from '../../../src/ai/transports/ChatComplet
 import { MessagesApiTransport } from '../../../src/ai/transports/AnthropicMessagesTransport.js';
 import { GeminiTransport } from '../../../src/ai/transports/GeminiTransport.js';
 import { TransportProviderAdapter } from '../../../src/ai/transports/TransportProviderAdapter.js';
+import { AnthropicFormatter } from '../../../src/ai/formatters/AnthropicFormatter.js';
 import type { ContentPart } from '../../../src/ai/models/types.js';
 
 const PARTS: ContentPart[] = [
@@ -139,6 +140,101 @@ describe('GeminiTransport 多模态', () => {
     const out = t.convertMessages([{ role: 'user', content: '你好' }]);
     expect(JSON.stringify(out)).toBe(
       '[{"role":"user","parts":[{"text":"你好"}]}]'
+    );
+  });
+});
+
+describe('MessagesApiTransport tool_result 图片块（T-11 Phase B1）', () => {
+  const t = new MessagesApiTransport();
+  t.enableCaching = false;
+
+  it('tool + multimodal 图片 ⇒ tool_result content 为 text/image 块数组', () => {
+    const out = t.convertMessages([
+      {
+        role: 'tool',
+        content: '渲染结果',
+        tool_call_id: 'tc-1',
+        multimodal: [
+          { type: 'text', text: '渲染结果' },
+          {
+            type: 'image_url',
+            image_url: { url: 'data:image/png;base64,DDDD' },
+          },
+        ],
+      },
+    ]);
+    expect(out).toEqual([
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'tool_result',
+            tool_use_id: 'tc-1',
+            content: [
+              { type: 'text', text: '渲染结果' },
+              {
+                type: 'image',
+                source: {
+                  type: 'base64',
+                  media_type: 'image/png',
+                  data: 'DDDD',
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('tool 无 multimodal ⇒ content 仍为字符串（逐字节回归）', () => {
+    const out = t.convertMessages([
+      { role: 'tool', content: '纯文本', tool_call_id: 'tc-2' },
+    ]);
+    expect(JSON.stringify(out)).toBe(
+      '[{"role":"user","content":[{"type":"tool_result","tool_use_id":"tc-2","content":"纯文本"}]}]'
+    );
+  });
+});
+
+describe('AnthropicFormatter tool_result 图片块（T-11 Phase B1）', () => {
+  const f = new AnthropicFormatter();
+
+  it('tool 消息带 multimodal ⇒ tool_result content 为块数组', () => {
+    const res = f.formatMessages([
+      {
+        role: 'tool',
+        content: '结果',
+        tool_call_id: 'tc-1',
+        multimodal: [
+          { type: 'text', text: '结果' },
+          {
+            type: 'image_url',
+            image_url: { url: 'data:image/jpeg;base64,EEEE' },
+          },
+        ],
+      },
+    ]);
+    expect(JSON.stringify(res.messages)).toBe(
+      '[{"role":"user","content":[{"type":"tool_result","tool_use_id":"tc-1","content":[{"type":"text","text":"结果"},{"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":"EEEE"}}]}]}]'
+    );
+  });
+
+  it('tool_result 无 multimodal ⇒ content 保持字符串（回归）', () => {
+    const res = f.formatMessages([
+      {
+        role: 'tool',
+        content: '',
+        tool_call_id: 'tc-2',
+        tool_result: {
+          tool_call_id: 'tc-2',
+          content: '纯文本',
+          is_error: false,
+        },
+      },
+    ]);
+    expect(JSON.stringify(res.messages)).toBe(
+      '[{"role":"user","content":[{"type":"tool_result","tool_use_id":"tc-2","content":"纯文本","is_error":false}]}]'
     );
   });
 });

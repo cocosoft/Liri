@@ -27,6 +27,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import {
   resolveToolResultStatusMarker,
   withToolResultStatusMarker,
+  normalizeToolResultImages,
   type ToolResultStatusMarker,
 } from '@openliri/infra/utils/toolContract';
 import {
@@ -44,6 +45,18 @@ const logger = getLogger('chat:messageService');
  *
  * 审批挂起不是终态 ⇒ 返回 `null`（不加标记，避免被误读为已完成）。
  */
+/**
+ * T-11 Phase B1（2026-12-18）：工具结果图片引用落盘元数据。
+ *
+ * 只写引用（受管路径 + 元信息），**不写 base64**；不支持图片的路由在请求构建层剥离回落文本。
+ */
+function buildToolResultImagesMetadata(
+  toolResult: ToolResult
+): Record<string, unknown> {
+  const images = normalizeToolResultImages(toolResult.images);
+  return images ? { toolResultImages: images } : {};
+}
+
 function resolveMarkerForToolResult(
   toolResult: ToolResult,
   hasError: boolean,
@@ -658,6 +671,7 @@ export class MessageServiceImpl implements MessageService {
         toolCallId: toolResult.toolCallId,
       },
     ];
+    const imagesMetadata = buildToolResultImagesMetadata(toolResult);
 
     return createMessage({
       role: MessageRole.TOOL,
@@ -683,6 +697,7 @@ export class MessageServiceImpl implements MessageService {
               ...(toolResult.failureKind
                 ? { failureKind: toolResult.failureKind }
                 : {}),
+              ...imagesMetadata,
             },
           }
         : {
@@ -690,6 +705,7 @@ export class MessageServiceImpl implements MessageService {
               ...(options?.metadata ?? {}),
               ...(toolResult.toolName ? { toolName: toolResult.toolName } : {}),
               toolResultState: tristate,
+              ...imagesMetadata,
               // 2026-12-01（§8）：**非失败形态的结构化归因也要落盘** ——
               // `not_found` 按 INV-EC-O2 不置 isError（事实性回答），此前只在 hasError
               // 分支写 failureKind ⇒ `MessageToEventMigrator` 读不到，事件层恒缺该分类

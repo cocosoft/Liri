@@ -11,9 +11,11 @@
  */
 import type { RawToolResult } from '../ReActLoop.js';
 import {
+  normalizeToolResultImages,
   resolveToolResultStatusMarker,
   withToolResultStatusMarker,
 } from '@openliri/infra/utils/toolContract';
+import type { ToolResultImage } from '@openliri/infra/utils/toolContract';
 
 /**
  * TAOR 工具消息（结构形状，刻意不 import `@modules/ai` 的 `ChatMessage` ——
@@ -23,6 +25,8 @@ export interface TaorToolChatMessage {
   role: 'tool';
   content: string;
   tool_call_id: string;
+  /** T-11 Phase B1：工具结果图片引用（请求构建层能力门决定是否转图片块） */
+  toolResultImages?: ToolResultImage[];
   metadata?: {
     /** 仅失败结果有；成功结果缺省（不得伪造失败） */
     isError?: true;
@@ -71,16 +75,20 @@ export function buildTaorToolMessage(
         ? r.result
         : rawContent
       : withToolResultStatusMarker(rawContent, marker);
+  const images = normalizeToolResultImages(r?.images);
   return {
     role: 'tool',
     content,
     tool_call_id: toolCallId,
+    ...(images ? { toolResultImages: images } : {}),
     // 2026-12-06：**无条件**携带 toolName（此前只在失败时带 metadata ⇒ 成功结果的
     // `tool/result` 事件缺工具名，诊断/前端回连只能显示 unknown）。
     metadata: {
       toolName,
       // P1-C：结构化标记原样落盘（如 `deduped: true`）
       ...(r?.metadata ?? {}),
+      // T-11 Phase B1：持久化图片引用（不塞 TOOL_RESULT.value）
+      ...(images ? { toolResultImages: images } : {}),
       ...(r?.error
         ? {
             isError: true as const,

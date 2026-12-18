@@ -99,6 +99,7 @@ import type {
   ToolCall,
   ToolResult,
   ToolFailureKind,
+  ToolResultImage,
   ToolIntegration,
 } from '@modules/session/types/tool.js';
 import type { ChatSession } from '@modules/session/types/session.js';
@@ -1141,6 +1142,8 @@ export class ToolExecutionService {
             approvalReason?: string;
             // LRO-09：工具侧的结构化失败分类（如 BashTool 预处理 ⇒ safety_blocked）
             failureKind?: ToolFailureKind;
+            // T-11 Phase B1：工具结果图片引用（受管文件，不内联 base64）
+            images?: ToolResultImage[];
           }>;
         };
         const toolResult = await registry.executeTool(
@@ -1231,6 +1234,7 @@ export class ToolExecutionService {
           metadata: toolResult.metadata as Record<string, unknown> | undefined,
           // LRO-09：工具在结构化拒绝处写入的分类（如 BashTool 预处理 ⇒ safety_blocked）随结果透传
           failureKind: toolResult.failureKind,
+          ...(toolResult.images?.length ? { images: toolResult.images } : {}),
         };
       } catch (error) {
         handleError(error, {

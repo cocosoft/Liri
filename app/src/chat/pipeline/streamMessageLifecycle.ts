@@ -35,6 +35,7 @@ import type { ParsedToolCall } from '@modules/ai';
 import { memProfile } from '@openliri/infra/monitoring/memProfile';
 import type { Message } from '@modules/session/types/message.js';
 import type { ToolCall, ToolResult } from '@modules/session/types/tool.js';
+import { normalizeToolResultImages } from '@openliri/infra/utils/toolContract';
 import { pruneCrossRoundToolExchanges } from './crossRoundToolCleanup.js';
 import { computePaginationPoint } from '../services/context/contextTruncation';
 // 2026-11-18（§48 拆分批 2）：分层开关与切窗提示已外移
@@ -216,6 +217,13 @@ export class ChatStreamMessageLifecycle {
         if (tcId) {
           chatMessage.tool_call_id = tcId;
         }
+        // T-11 Phase B1：历史重放保留工具结果图片引用（由 provider 能力门决定是否转图片块）
+        const toolResultImages = normalizeToolResultImages(
+          msg.metadata?.toolResultImages
+        );
+        if (toolResultImages) {
+          chatMessage.toolResultImages = toolResultImages;
+        }
       }
 
       if (msg.role === 'assistant' && msg.metadata?.tool_calls) {
@@ -363,10 +371,12 @@ export class ChatStreamMessageLifecycle {
           pr.normalizedToolCall.arguments,
           raw
         );
+        const images = normalizeToolResultImages(pr.result.images);
         return {
           role: 'tool' as const,
           content: stub ?? raw,
           tool_call_id: pr.normalizedToolCall.id,
+          ...(images ? { toolResultImages: images } : {}),
         };
       }),
     ];

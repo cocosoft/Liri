@@ -30,6 +30,7 @@
 import { join, isAbsolute, resolve } from 'path';
 import { existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
+import { normalizeToolResultImages } from '@openliri/infra/utils/toolContract';
 import {
   handleError,
   AppError,
@@ -187,6 +188,13 @@ export async function prepareApiMessages(
           (msg.metadata?.tool_call_id as string);
         if (tcId) {
           chatMessage.tool_call_id = tcId;
+        }
+        // T-11 Phase B1：历史重放保留工具结果图片引用（由 provider 能力门决定是否转图片块）
+        const toolResultImages = normalizeToolResultImages(
+          msg.metadata?.toolResultImages
+        );
+        if (toolResultImages) {
+          chatMessage.toolResultImages = toolResultImages;
         }
       }
 

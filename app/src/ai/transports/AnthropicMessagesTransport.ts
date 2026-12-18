@@ -44,7 +44,8 @@ interface MessagesToolUseBlock {
 interface MessagesToolResultBlock {
   type: 'tool_result';
   tool_use_id: string;
-  content: string;
+  /** T-11 Phase B1：无图片时保持字符串（与既有请求体一致）；含图片时为 text/image 块数组 */
+  content: string | Array<MessagesTextBlock | MessagesImageBlock>;
   cache_control?: { type: 'ephemeral' };
 }
 
@@ -66,6 +67,37 @@ type MessagesContentBlock =
 interface MessagesAPIMessage {
   role: 'user' | 'assistant';
   content: MessagesContentBlock[];
+}
+
+/**
+ * T-11 Phase B1：构造 tool_result 的 content。
+ * 无图片时保持字符串（与既有请求体逐字节一致）；含图片时转 text/image 块数组。
+ */
+function buildToolResultContent(m: {
+  content: string | null;
+  multimodal?: ContentPart[];
+}): string | Array<MessagesTextBlock | MessagesImageBlock> {
+  const parts = m.multimodal;
+  if (!parts || parts.length === 0) return m.content ?? '';
+  const blocks: Array<MessagesTextBlock | MessagesImageBlock> = [];
+  for (const part of parts) {
+    if (part.type === 'text') {
+      blocks.push({ type: 'text', text: part.text });
+    } else if (part.type === 'image_url') {
+      const parsed = base64Manager.parseDataUri(part.image_url.url);
+      if (parsed) {
+        blocks.push({
+          type: 'image',
+          source: {
+            type: 'base64',
+            media_type: parsed.mimeType,
+            data: parsed.base64,
+          },
+        });
+      }
+    }
+  }
+  return blocks.some((b) => b.type === 'image') ? blocks : (m.content ?? '');
 }
 
 interface MessagesAPIToolDef {
@@ -167,7 +199,7 @@ export class MessagesApiTransport extends BaseTransport {
         blocks.push({
           type: 'tool_result',
           tool_use_id: m.tool_call_id || '',
-          content: m.content ?? '',
+          content: buildToolResultContent(m),
         });
       }
 

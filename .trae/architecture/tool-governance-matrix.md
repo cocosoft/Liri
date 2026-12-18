@@ -7,9 +7,9 @@
 
 | 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
 |---|---|---|---|---|---|---|---|---|
-| `bash` | external | execution | — / shell / derived:sandboxLevel | no | 100000 | — | — | pass |
+| `bash` | external | execution | — / shell / derived:sandboxLevel | no | 30000 | — | — | pass |
 | `code_run` | external | execution | — / shell / derived:sandboxLevel | no | 100000 | — | — | pass |
-| `powershell` | external | execution | — / shell / derived:sandboxLevel | no | 100000 | — | — | pass |
+| `powershell` | external | execution | — / shell / derived:sandboxLevel | no | 30000 | — | — | pass |
 | `repl` | local | execution | shell / shell / declared:static | no | 10000 | — | yes | pass |
 | `skill_run` | external | execution | — / shell / derived:sandboxLevel | no | 100000 | — | — | pass |
 
@@ -101,7 +101,7 @@
 | `code_analysis` | none | none | read / read / declared:static | yes | — | — | yes | pass |
 | `cron` | local(op) | none | read / read / declared:dynamic | yes | — | — | — | pass |
 | `file_convert` | none | none | — / read / derived:effects | yes | — | — | — | pass |
-| `file_read` | none | none | — / read / derived:effects | yes | Infinity | — | — | pass |
+| `file_read` | none | none | — / read / derived:effects | yes | 50000 | — | — | pass |
 | `glob` | none | none | — / read / derived:effects | yes | — | — | yes | pass |
 | `grep` | none | none | — / read / derived:effects | yes | — | — | yes | pass |
 | `http_probe` | none | none | read / read / declared:dynamic | yes | — | — | — | pass |

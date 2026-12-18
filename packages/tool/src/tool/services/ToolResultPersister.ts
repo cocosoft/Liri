@@ -44,6 +44,15 @@ export function resolveSingleResultLimit(
 export const TURN_BUDGET_CHARS = 200_000;
 /** 上下文内 preview 保留长度 */
 export const PREVIEW_CHARS = 8_000;
+/**
+ * D-14（2026-12-18）：单轮聚合超限时，单条预览的硬下限 ——
+ * 防 N 极大时把预览压成 0；总量仍由「剩余预算 / 剩余条数」逐条分配兜住。
+ */
+export const TURN_SPILL_MIN_PREVIEW_CHARS = 400;
+/** D-14：单轮聚合超限时（持久化侧逐条改写）的单条预览上限 */
+export const TURN_SPILL_PREVIEW_CHARS = 2_000;
+/** 单轮预算分配时为路径引用文案预留的长度 */
+const PATH_REF_NOTICE_ALLOWANCE = 200;
 
 /** 落盘目录名（resolveDataSubDir 挂 ~/.pyapp/data/ 下） */
 const TOOL_RESULTS_DIR = 'tool-results';
@@ -191,8 +200,10 @@ export async function shrinkToolResultMessageForPersistence(
       if (turnAcc) turnAcc.chars += payload.length;
       const overTurn = (turnAcc?.chars ?? 0) > TURN_BUDGET_CHARS;
       if (payload.length <= singleLimit && !overTurn) return b;
+      // D-14（2026-12-18）：轮内已超预算时收紧预览上限，避免后续每条仍按 PREVIEW_CHARS 改写
+      const previewLimit = overTurn ? TURN_SPILL_PREVIEW_CHARS : PREVIEW_CHARS;
       // 过小载荷外置得不偿失（引用文案本身更长）⇒ 跳过；避免"轮超限后连小结果也外置"
-      if (payload.length <= PREVIEW_CHARS) return b;
+      if (payload.length <= previewLimit) return b;
       // 落盘幂等：路径由 toolCallId 决定，与上下文侧一致（重复写同内容）
       const path = await persistToolResult(toolCallId, payload);
       changed = true;
@@ -200,7 +211,7 @@ export async function shrinkToolResultMessageForPersistence(
       toolResultFullChars = payload.length;
       return {
         ...blk,
-        value: buildSafePreview(payload) + buildPathRefNotice(path),
+        value: buildSafePreview(payload, previewLimit) + buildPathRefNotice(path),
       };
     })
   );
@@ -312,16 +323,47 @@ export async function prepareToolResultsForContext(
   const needsTurnSpill = turnTotal > TURN_BUDGET_CHARS;
 
   // 超限 spill 时从最大的开始（hermes 语义），减少上下文膨胀
+  // D-14（2026-12-18）：单轮聚合超限时，**入上下文总量必须有界** —— 旧实现把每条都替换为
+  // 固定 PREVIEW_CHARS 预览，N 条调用会得到 N×8K 字符（80 条 ≈ 640K 字符 ≈ 160K tokens），
+  // 单轮预算形同虚设。现按「剩余预算 / 剩余条数」逐条分配预览配额，并跳过外置后反而变大的小结果。
   const overItems = items
-    .filter((c) => c.len > c.limit || needsTurnSpill)
+    .filter(
+      (c) =>
+        c.len > c.limit ||
+        (needsTurnSpill &&
+          c.len > TURN_SPILL_MIN_PREVIEW_CHARS + PATH_REF_NOTICE_ALLOWANCE)
+    )
     .sort((a, b) => b.len - a.len);
+
+  const spillSet = new Set(overItems.map((c) => c.pr));
+  const inlineChars = items.reduce(
+    (sum, c) => sum + (spillSet.has(c.pr) ? 0 : c.len),
+    0
+  );
+  let remainingBudget = Math.max(0, TURN_BUDGET_CHARS - inlineChars);
+  let remainingCount = overItems.length;
 
   for (const item of overItems) {
     const toolCallId = item.pr.normalizedToolCall.id;
+    const previewLimit = needsTurnSpill
+      ? Math.max(
+          TURN_SPILL_MIN_PREVIEW_CHARS,
+          Math.min(
+            PREVIEW_CHARS,
+            Math.floor(remainingBudget / Math.max(1, remainingCount)) -
+              PATH_REF_NOTICE_ALLOWANCE
+          )
+        )
+      : PREVIEW_CHARS;
+    remainingCount--;
     try {
       const path = await persistToolResult(toolCallId, item.content);
-      const preview = buildSafePreview(item.content);
+      const preview = buildSafePreview(item.content, previewLimit);
       const notice = buildPathRefNotice(path);
+      remainingBudget = Math.max(
+        0,
+        remainingBudget - (preview.length + notice.length)
+      );
       item.pr.result = {
         ...item.pr.result,
         // D-239（2026-10-02）：溢出替换写回**实际调用方契约字段 `result`**

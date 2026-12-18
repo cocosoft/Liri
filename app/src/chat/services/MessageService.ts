@@ -585,8 +585,16 @@ export class MessageServiceImpl implements MessageService {
         return raw;
       }
     })();
+    // 2026-12-18（T-06 / D-10）：payload 可能带 `[FAILED:xxx]` 状态标记与外层引号
+    // （`createToolResultMessage` 此前在真机把同一句错误重复回显两次），比较前先剥离。
     const normalizeForCompare = (s: string): string =>
-      s.replace(/\s+/g, ' ').trim();
+      s
+        .trim()
+        .replace(/^\[(?:FAILED[^\]]*|OK|EMPTY)\]\s*/i, '')
+        .trim()
+        .replace(/^["'`]+|["'`]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
     const payloadIsSameAsError =
       hasError &&
       payloadText.length > 0 &&
@@ -598,9 +606,30 @@ export class MessageServiceImpl implements MessageService {
     //（真机 `session_mxene16h360a2fef4b`：`bun test` 失败被读成工具故障）。
     const expectedNonzeroExit =
       hasError && toolResult.failureKind === 'expected_nonzero_exit';
+    // 2026-12-18（T-06 / D-10）：失败指引优先用工具提供的 metadata.hint；
+    // 无 hint 时按 failureKind 给默认指引，不再无条件追加「不要默默切换为其他工具」
+    //（真机 session_mxsmu6dgce2732a507：该句把模型唯一合理的换通道也堵死，被迫写 30+ 脚本自救）。
+    const toolHint =
+      typeof toolResult.metadata?.hint === 'string'
+        ? toolResult.metadata.hint.trim()
+        : '';
+    const defaultGuidance = (() => {
+      switch (toolResult.failureKind) {
+        case 'not_found':
+          return '请检查路径/参数是否正确后重试。';
+        case 'safety_blocked':
+          return '该操作被安全门阻止；请改用被允许的替代方式，或向用户说明原因。';
+        case 'sandbox_write_denied':
+          return '写入越界被沙箱拒绝；请把产物改写到工作目录或允许的临时/输出目录后重试。';
+        case 'env_unavailable':
+          return '所需环境/依赖当前不可用；请如实告知用户，不要改用脚本绕过。';
+        default:
+          return '请基于此错误调整后续方案。';
+      }
+    })();
     const errorPrefix =
       hasError && !expectedNonzeroExit
-        ? `⚠️ 工具执行失败: ${errorText}\n\n请基于此错误调整后续方案，不要默默切换为其他工具。`
+        ? `⚠️ 工具执行失败: ${errorText}\n\n${toolHint || defaultGuidance}`
         : '';
     const baseValue = expectedNonzeroExit
       ? payloadText.length > 0

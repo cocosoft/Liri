@@ -38,6 +38,10 @@ export interface ExtractedDocument {
   ext: string;
   /** 统一文本层（进入 chunker/编译器管线） */
   text: string;
+  /** 富文本 Markdown（docx/xlsx 等保留标题/表格；`file_read` 直出正文用） */
+  markdown?: string;
+  /** 逐页演讲者备注（PPTX；与 `pagesText` 同下标） */
+  notes?: string[];
   /** PDF 逐页文本（文本层按页以 \n\n 连接；K4 页码证据回链的数据源） */
   pagesText?: string[];
   /** 行区间 ↔ page/表格 定位（K4 消费；page/section 从 1 起） */

@@ -25,22 +25,29 @@
  * 2026-12-13 自 `@openliri/knowledge` 下沉到 infra（方案 D-2）：
  * 让 tool-media / tool-office 复用同一实现，避免 `tool-* → knowledge` 反向依赖。
  *
- * 文本层：extractRawText 还原段落文本（表格单元格按顺序并入正文）。
- * 表格结构化还原（表头语义）与段落级定位属后续增强，文本层先行。
+ * 2026-12-18（T-02 / D-1）：同一抽取器同时产出 `text`（知识摄取/覆盖率，mammoth raw text）
+ * 与 `markdown`（mammoth HTML → 零依赖 htmlToMarkdown，保留标题/表格），
+ * `file_read(.docx)` 不再依赖 tool-office 的旧 `DocxConverter`。
  */
-import { extractRawText } from 'mammoth';
+import { convertToHtml, extractRawText } from 'mammoth';
+import { htmlToMarkdown } from './htmlMarkdown';
 import type { ExtractedDocument, DocumentExtractor } from './types';
 
 export class DocxExtractor implements DocumentExtractor {
   readonly extensions = ['.docx'];
 
   async extract(path: string): Promise<ExtractedDocument> {
-    const result = await extractRawText({ path });
-    const text = (result.value ?? '').trim();
+    const [raw, html] = await Promise.all([
+      extractRawText({ path }),
+      convertToHtml({ path }),
+    ]);
+    const text = (raw.value ?? '').trim();
+    const markdown = htmlToMarkdown(html.value ?? '').trim() || text;
     return {
       path,
       ext: '.docx',
       text,
+      markdown,
       meta: { charCount: text.length },
       locators: [],
     };

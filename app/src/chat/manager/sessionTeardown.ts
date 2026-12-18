@@ -11,8 +11,8 @@
  *   ① `deleteSession`：委托 lifecycle 删除 + PDCA 收口 + 检查点/协商状态/事件日志缓存/
  *      轮次计数清理 + 孤儿审批项关闭
  *   ② `clearAllSessions`：批量清空前按 `moduleType` 过滤清理各会话检查点
- *   ③ 三个私有级联助手：孤儿审批项关闭 / PDCA 收口（abort 活跃 PDL + checkpoint 置 abort）/
- *      检查点清理（fire-and-forget，均不阻塞删除主流程）
+ *   ③ 私有级联助手：孤儿审批项关闭 / PDCA 收口（abort 活跃 PDL + checkpoint 置 abort）/
+ *      检查点清理 / 工具结果图片持久化清理（fire-and-forget，均不阻塞删除主流程）
  *
  * **⚠️ A6 范围收窄（2026-10-05，依据 §2「可命名职责簇」+ R06-006）**：C21 中 `createSession` /
  * `forkSession` / `switchSession` / `getCurrentSession` / `getSessions` / `saveSession` /
@@ -29,6 +29,7 @@
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import { normalizeToolResultImages } from '@openliri/infra/utils/toolContract';
 import type { SessionGateway } from '@modules/session';
 import { abortSessionPlans } from '../planAbortRegistry.js';
 import { deleteNegotiationState } from '../services/NegotiationState';
@@ -101,6 +102,8 @@ export class ChatSessionTeardown {
     // 的 `onDispose`，而 `disposeSession` 此前**全仓零调用** ⇒ 每删一个用过 mcp 的会话就多
     // 一条 `sessionScopes` 条目（无 TTL / 无上限），且连接不会被断开。
     void this.disposeToolSessionScope(sessionId);
+    // T-11 Phase B2（2026-12-18）：清理该会话持久化的工具结果图片（保留其余会话仍引用的文件）
+    this.cleanupToolResultImages(sessionId);
   }
 
   /**
@@ -363,9 +366,77 @@ export class ChatSessionTeardown {
     // 2026-10-23：批量清空同样释放会话级工具作用域（与 `deleteSession` 同根因，成批回收）
     for (const s of targets) void this.disposeToolSessionScope(s.id);
     await this.deps.getSessionLifecycle().clearAllSessions(moduleType);
+    // T-11 Phase B2（2026-12-18）：批量清空后清理各会话的持久化工具结果图片（保留仍被引用文件）
+    for (const s of targets) this.cleanupToolResultImages(s.id);
     logger.info('clearAllSessions:批量清空完成', {
       sessions: stored.length,
       elapsedMs: Date.now() - startedAt,
     });
+  }
+
+  /**
+   * T-11 Phase B2（2026-12-18）：清理该会话持久化的工具结果图片。
+   * 仅当会话目录存在时才扫描其余会话引用（fork 可能共享原会话图片路径）⇒
+   * keepPaths 内的文件不删；引用收集不完整时保守放弃清理；失败仅告警、不阻塞删除主流程。
+   */
+  private cleanupToolResultImages(sessionId: string): void {
+    void (async () => {
+      try {
+        const {
+          sessionToolResultImagesDirExists,
+          cleanupToolResultImagesForSession,
+        } = await import('@openliri/infra/media/toolResultImages');
+        if (!sessionToolResultImagesDirExists(sessionId)) return;
+        const keepPaths =
+          await this.collectReferencedToolResultImagePaths(sessionId);
+        if (keepPaths === null) return;
+        const { deleted, kept } = await cleanupToolResultImagesForSession(
+          sessionId,
+          { keepPaths }
+        );
+        logger.info('deleteSession:工具结果图片清理完成', {
+          sessionId,
+          deleted,
+          kept,
+        });
+      } catch (e) {
+        logger.warn('deleteSession:清理工具结果图片失败', {
+          sessionId,
+          error: e instanceof Error ? e.message : String(e),
+        });
+      }
+    })();
+  }
+
+  /**
+   * 收集其余会话消息中仍引用的工具结果图片路径；任一读取失败返回 null（保守：不删）。
+   */
+  private async collectReferencedToolResultImagePaths(
+    excludedSessionId: string
+  ): Promise<Set<string> | null> {
+    const keep = new Set<string>();
+    const gateway = this.deps.getSessionGateway();
+    const sessions = await gateway.listSessions();
+    for (const session of sessions) {
+      if (session.id === excludedSessionId) continue;
+      let messages: Array<{ metadata?: unknown }>;
+      try {
+        messages = (await gateway.getMessages(session.id)) as Array<{
+          metadata?: unknown;
+        }>;
+      } catch {
+        // @ignore-catch — 引用收集不完整时保守放弃清理（避免误删仍被引用图片）
+        return null;
+      }
+      for (const message of messages) {
+        const metadata = message.metadata as
+          | Record<string, unknown>
+          | undefined;
+        const images = normalizeToolResultImages(metadata?.toolResultImages);
+        if (!images) continue;
+        for (const image of images) keep.add(image.path);
+      }
+    }
+    return keep;
   }
 }

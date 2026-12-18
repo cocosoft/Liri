@@ -211,7 +211,8 @@ export async function shrinkToolResultMessageForPersistence(
       toolResultFullChars = payload.length;
       return {
         ...blk,
-        value: buildSafePreview(payload, previewLimit) + buildPathRefNotice(path),
+        value:
+          buildSafePreview(payload, previewLimit) + buildPathRefNotice(path),
       };
     })
   );

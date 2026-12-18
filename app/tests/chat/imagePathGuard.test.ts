@@ -10,7 +10,7 @@
  * 现口径：工作区内的绝对路径直接放行；工作区外未登记路径仍拒绝。
  */
 import { afterAll, describe, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 
@@ -129,5 +129,38 @@ describe('guardImageInputPath · 受管媒体目录内的既有文件', () => {
       makeDeps({ mediaImagesRoot: MEDIA_ROOT })
     );
     expect(outcome.result).not.toBeNull();
+  });
+});
+
+describe('guardImageInputPath · 临时目录下的图片产物（T-08）', () => {
+  const TEMP_ROOT = mkdtempSync(join(tmpdir(), 'liri-image-guard-temp-'));
+  const TEMP_IMAGE = join(TEMP_ROOT, 'extracted', 'image6.png');
+  const TEMP_TEXT = join(TEMP_ROOT, 'note.txt');
+  const TEMP_MISSING = join(TEMP_ROOT, 'missing.png');
+  writeFileSync(join(TEMP_ROOT, 'note.txt'), 'x');
+  mkdirSync(join(TEMP_ROOT, 'extracted'), { recursive: true });
+  writeFileSync(TEMP_IMAGE, 'png');
+
+  afterAll(() => {
+    try {
+      rmSync(TEMP_ROOT, { recursive: true, force: true });
+    } catch {
+      // @ignore-catch — 临时目录清理失败不影响断言
+    }
+  });
+
+  it('临时目录下真实存在的图片 ⇒ 放行', async () => {
+    const outcome = await call(TEMP_IMAGE, makeDeps({ tempDir: TEMP_ROOT }));
+    expect(outcome.result).toBeNull();
+  });
+
+  it('非图片扩展名 / 不存在文件 ⇒ 仍拒绝', async () => {
+    const textOutcome = await call(TEMP_TEXT, makeDeps({ tempDir: TEMP_ROOT }));
+    expect(textOutcome.result).not.toBeNull();
+    const missingOutcome = await call(
+      TEMP_MISSING,
+      makeDeps({ tempDir: TEMP_ROOT })
+    );
+    expect(missingOutcome.result).not.toBeNull();
   });
 });

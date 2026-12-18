@@ -105,6 +105,35 @@ describe('prepareToolResultsForContext — 工具结果二级防御', () => {
     expect(total).toBeLessThanOrEqual(TURN_BUDGET_CHARS + 5_000);
   });
 
+  it('T-11 Phase B1：spill 只改写文本载荷，images 引用原样保留（无悬空引用）', async () => {
+    const images = [
+      {
+        path: '/managed/temp/page-1.png',
+        mimeType: 'image/png',
+        width: 800,
+        height: 1100,
+      },
+    ];
+    const big = 'y'.repeat(SINGLE_RESULT_LIMIT_CHARS + 1000);
+    const items = [
+      {
+        normalizedToolCall: { id: 'c-img-spill', name: 'document_render' },
+        result: {
+          result: big,
+          error: undefined,
+          metadata: {} as Record<string, unknown>,
+          images,
+        },
+      },
+    ];
+    await prepareToolResultsForContext(items);
+
+    expect(items[0]!.result.result as string).toContain('完整内容已保存到');
+    expect(items[0]!.result.metadata?.toolResultPath).toContain('tool-results');
+    // 图片引用不随文本 spill 被清空或改写（请求构建层仍可按能力门消费）
+    expect(items[0]!.result.images).toEqual(images);
+  });
+
   it('D-14：单轮聚合超限时，外置后反而变大的小结果保持原样', async () => {
     const items = [
       makeResult('c-huge', 'x'.repeat(300_000)),

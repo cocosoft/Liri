@@ -19,6 +19,7 @@ import {
 } from '@openliri/infra/utils/structureCut';
 import { writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
+import type { ToolResultImage } from '@openliri/infra/utils/toolContract/ToolResult';
 
 import { getToolRegistry } from '../ToolRegistry';
 
@@ -275,6 +276,8 @@ export interface ChatDomainToolResult {
   result?: unknown;
   error?: string;
   metadata?: Record<string, unknown>;
+  /** T-11 Phase B1：工具结果图片引用（spill 只替换文本载荷，图片引用原样保留） */
+  images?: ToolResultImage[];
 }
 
 /**

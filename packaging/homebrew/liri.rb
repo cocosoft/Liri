@@ -2,10 +2,10 @@
 class Liri < Formula
   desc "Liri — AI 私人助手（CLI）"
   homepage "https://openliri.com"
-  url "https://github.com/cocosoft/Liri/releases/download/v0.3.3/liri-cli-0.3.3.tgz"
+  url "https://github.com/cocosoft/Liri/releases/download/v0.3.4/liri-cli-0.3.4.tgz"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   license "MIT"
-  version "0.3.3"
+  version "0.3.4"
 
   depends_on "bun"
 

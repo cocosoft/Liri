@@ -220,6 +220,11 @@ jobs:
       - name: Copy seed data
         run: bun run build:seed
 
+      # 阶段 5b：把构建期写入的 build-info.json 一并放进便携包根目录（否则 diagnostics 的 buildCommit 回落 n/a）
+      - name: Stamp build info into portable package
+        shell: bash
+        run: cp ../dist/build-info.json ../dist/pkg/build-info.json
+
       # 阶段 6：生成启动脚本
       - name: Generate launcher
         shell: bash

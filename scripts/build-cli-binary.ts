@@ -27,6 +27,21 @@ import { basename, join } from 'node:path';
 
 const REPO_ROOT = join(import.meta.dir, '..');
 
+/** 读取产品版本号（唯一事实来源 app/package.json；失败/缺失返回 null，不猜） */
+export function readAppVersion(): string | null {
+  try {
+    const pkg = JSON.parse(
+      readFileSync(join(REPO_ROOT, 'app', 'package.json'), 'utf-8')
+    ) as { version?: string };
+    return typeof pkg.version === 'string' && pkg.version.trim()
+      ? pkg.version.trim()
+      : null;
+  } catch {
+    // @ignore-catch —— 读不到版本号由调用方 fail-fast（不猜 0.0.0）
+    return null;
+  }
+}
+
 /** 默认入口（与 `app/package.json#bin` 同源） */
 export const DEFAULT_ENTRY = 'app/src/main.ts';
 
@@ -131,17 +146,28 @@ async function main(argv: string[]): Promise<number> {
     console.error(`❌ 入口不存在：${args.entry}`);
     return 1;
   }
+  const version = readAppVersion();
+  if (!version) {
+    console.error(
+      '❌ 无法读取 app/package.json 的版本号（拒绝产出无版本身份的 CLI）'
+    );
+    return 1;
+  }
 
   console.log(
-    `▶ bun build --compile ${args.entry} → ${args.outfile}${args.target ? `（target=${args.target}）` : ''}`
+    `▶ bun build --compile ${args.entry} → ${args.outfile}${args.target ? `（target=${args.target}）` : ''}（version=${version}）`
   );
   // 用 `node:child_process`（而非 Bun.spawn）⇒ 根脚本 tsconfig 无需 bun 类型
+  // 用 `process.execPath`（bun 可执行文件本体）而非 `bun`：Windows 下 `bun` 解析到 `.cmd`，
+  // 含引号的 `--define` 值会被 Node 的 cmd.exe 参数校验拒绝
   const result = spawnSync(
-    'bun',
+    process.execPath,
     [
       'build',
       '--compile',
       args.entry,
+      '--define',
+      `__LIRI_APP_VERSION__=${JSON.stringify(version)}`,
       '--outfile',
       args.outfile,
       ...(args.target ? [`--target=${args.target}`] : []),

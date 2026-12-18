@@ -296,6 +296,13 @@
 - ✅ **macOS 假红** - `mobilePairing` 用例不再用 1ms TTL 与 runner 时钟赛跑
 <!-- EVIDENCE-VIEWS:END -->
 
+#### v0.3.4 (2026-12-18)  修复 CLI 版本查询与 CLI 资产版本号回落 0.0.0
+
+- ✅ **`liri --version` 可用** - `main.ts` 新增 `--version` / `-v` / `version` 快速路径，直接输出版本并退出（不启动 HTTP / REPL / 通道）
+- ✅ **CLI 资产版本号构建期注入** - `APP_VERSION` 支持构建期 `--define __LIRI_APP_VERSION__`（`build-cli-bundle.ts` / `build-cli-binary.ts` 从 `app/package.json` 读取并烘入），修复无 `app/package.json` 的 CLI tarball / 单文件二进制版本回落 `0.0.0`
+- ✅ **便携包携带构建身份** - `release.yml` 便携包把 `build-info.json` 放入包根，`diagnostics` 的 `buildCommit` 不再回落 `n/a`
+- ✅ **验证** - 隔离临时目录运行新构建 bundle：`bun dist/main.js --version` ⇒ `Liri v0.3.4`、exit 0；新增 `isVersionRequest` / `readAppVersion` 单测
+
 #### v0.3.3 (2026-12-18)  外部基准互操作、语音与摄像头能力、发布前分发准备
 
 - ✅ **外部基准互操作** - 接入 BFCL / GAIA / τ-bench / SWE-bench Verified / AgentDojo / Terminal-Bench 六个适配器（各自判分口径与诚实边界如实标注）；标准可比报告支持子类分组、置信区间与部分分全链路；结果级 `liri-leaderboard-entry/v1` 导出；评测 CLI `--benchmark` 接入与干跑清单

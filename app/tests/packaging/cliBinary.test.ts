@@ -9,6 +9,8 @@
  */
 
 import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   DEFAULT_ENTRY,
   defaultOutfile,
@@ -16,10 +18,18 @@ import {
   parseBuildArgs,
   parseBunTarget,
   parseSha256Sums,
+  readAppVersion,
   renderSha256Sums,
 } from '../../../scripts/build-cli-binary';
 
 describe('build-cli-binary 纯函数', () => {
+  it('readAppVersion 与 app/package.json 版本一致（构建期烘入版本号的唯一来源）', () => {
+    const pkg = JSON.parse(
+      readFileSync(join(__dirname, '../../../app/package.json'), 'utf-8')
+    ) as { version: string };
+    expect(readAppVersion()).toBe(pkg.version);
+  });
+
   it('默认产物名按平台带后缀', () => {
     expect(defaultOutfile('win32', 'x64')).toBe(
       'app/dist/cli-bin/liri-win32-x64.exe'

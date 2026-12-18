@@ -9,6 +9,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 
 import {
+  isVersionRequest,
   parseMaintenanceCommand,
   runMaintenanceCommand,
 } from '../../src/cli/maintenanceCommand';
@@ -39,6 +40,25 @@ function output(): string {
 }
 
 describe('维护命令 argv 分发', () => {
+  it('识别版本查询（--version / -v / version），且不误吞其它启动参数', () => {
+    for (const argv of [
+      ['--version'],
+      ['-v'],
+      ['version'],
+      ['--version', '--legacy-repl'],
+    ]) {
+      expect(isVersionRequest(argv)).toBe(true);
+    }
+    for (const argv of [
+      [],
+      ['--version', 'x'],
+      ['version', 'sub'],
+      ['--healthcheck'],
+    ]) {
+      expect(isVersionRequest(argv)).toBe(false);
+    }
+  });
+
   it('识别 prompt 子命令并保留其参数', () => {
     expect(
       parseMaintenanceCommand([

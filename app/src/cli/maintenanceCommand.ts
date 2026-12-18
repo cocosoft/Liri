@@ -32,6 +32,17 @@ const MAINTENANCE_COMMANDS: readonly MaintenanceCommandName[] = [
   'diagnostics',
 ];
 
+/** 版本查询旗标 / 子命令（快速路径，不进入 HTTP / REPL / 通道） */
+const VERSION_FLAGS = new Set(['--version', '-v', 'version']);
+
+/**
+ * 是否为版本查询（`liri --version` / `-v` / `version`）；仅接受唯一 token，避免误吞其它启动参数。
+ */
+export function isVersionRequest(argv: readonly string[]): boolean {
+  const tokens = argv.filter((arg) => !INTERNAL_FLAGS.has(arg));
+  return tokens.length === 1 && VERSION_FLAGS.has(tokens[0] ?? '');
+}
+
 /**
  * 从 argv（已剔除 `--project-dir`）识别维护命令；非维护命令返回 `null`。
  */

@@ -27,6 +27,9 @@
  * 逐 sheet 转文本：首行为表头标注，其后逐行把各单元格拼为一行
  * `表头: 值`（sheet 行间以空行分隔）。行级定位通过每个 sheet 的
  * 起始行区间近似表达（精确到 sheet，不做单元格偏移）。
+ *
+ * 2026-12-18（T-02 / D-1）：额外产出 `markdown`（每个 sheet 一张 Markdown 表格），
+ * `file_read(.xlsx)` 不再依赖 tool-office 的旧 `XlsxConverter`。
  */
 import { readFile } from 'fs/promises';
 import * as XLSX from 'xlsx';
@@ -40,6 +43,7 @@ export class XlsxExtractor implements DocumentExtractor {
     const wb = XLSX.read(buf, { type: 'buffer', cellDates: true });
 
     const parts: string[] = [];
+    const markdownParts: string[] = [];
     const locators: ExtractedDocument['locators'] = [];
     let lineAcc = 1;
     const sheetCount = wb.SheetNames.length;
@@ -60,6 +64,7 @@ export class XlsxExtractor implements DocumentExtractor {
         sheetText.push(`表头: ${header.join(' | ')}`);
       }
       const rowStartLine = lineAcc + sheetText.length;
+      const mdRows: string[] = [];
       for (let r = 1; r < matrix.length; r++) {
         const row = matrix[r];
         if (!Array.isArray(row)) continue;
@@ -70,6 +75,25 @@ export class XlsxExtractor implements DocumentExtractor {
       }
       const textBlock = sheetText.join('\n');
       parts.push(textBlock);
+
+      if (header.length > 0) {
+        const escapeCell = (value: string): string =>
+          value.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+        mdRows.push(`| ${header.map(escapeCell).join(' | ')} |`);
+        mdRows.push(`| ${header.map(() => '---').join(' | ')} |`);
+        for (let r = 1; r < matrix.length; r++) {
+          const row = matrix[r];
+          if (!Array.isArray(row)) continue;
+          mdRows.push(
+            `| ${header
+              .map((_, i) => escapeCell(formatCell(row[i])))
+              .join(' | ')} |`
+          );
+        }
+      }
+      markdownParts.push(
+        `## ${sheetName}${mdRows.length > 0 ? `\n\n${mdRows.join('\n')}` : ''}`
+      );
 
       const blockLineCount = textBlock.length
         ? textBlock.split('\n').length
@@ -85,10 +109,12 @@ export class XlsxExtractor implements DocumentExtractor {
     }
 
     const text = parts.join('\n\n');
+    const markdown = markdownParts.join('\n\n');
     return {
       path,
       ext: path.toLowerCase().endsWith('.xls') ? '.xls' : '.xlsx',
       text,
+      markdown,
       meta: { charCount: text.length },
       locators,
     };

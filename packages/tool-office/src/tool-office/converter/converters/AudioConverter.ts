@@ -43,13 +43,11 @@ export class AudioConverter extends BaseConverter {
     context: ConversionContext
   ): Promise<ConversionResult> {
     if (_depError) {
-      throw AppError.fromCode(ErrorCodes.MISSING_DEPENDENCY, {
+      throw AppError.fromCode(ErrorCodes.UNSUPPORTED_FORMAT, {
         context: {
-          dependency: 'fluent-ffmpeg',
           format: 'audio',
-          note: '运行：npm install fluent-ffmpeg',
+          note: '当前构建未内置音频元数据读取器，无法转换该格式',
         },
-        cause: _depError,
       });
     }
 

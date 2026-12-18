@@ -1,19 +1,11 @@
 import { HtmlConverter } from './HtmlConverter';
 import type { ConversionResult, ConversionContext } from '../engine/types';
 import { PRIORITY_SPECIFIC_FILE_FORMAT } from '../engine/types';
-import { AppError, handleError } from '@openliri/infra/error';
-import { ErrorCodes } from '@openliri/infra/error';
+import { handleError } from '@openliri/infra/error';
+import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:converter:converters:EpubConverter');
-
-let _depError: Error | null = null;
-let _AdmZip: any = null;
-try {
-  _AdmZip = require('adm-zip');
-} catch (e) {
-  _depError = e as Error;
-}
 
 export class EpubConverter extends HtmlConverter {
   override readonly name = 'epub';
@@ -28,23 +20,12 @@ export class EpubConverter extends HtmlConverter {
   override async convert(
     context: ConversionContext
   ): Promise<ConversionResult> {
-    if (_depError) {
-      throw AppError.fromCode(ErrorCodes.MISSING_DEPENDENCY, {
-        context: {
-          dependency: 'adm-zip',
-          format: 'epub',
-          note: '运行：npm install adm-zip',
-        },
-        cause: _depError,
-      });
-    }
-
     const buffer =
       typeof context.content === 'string'
         ? Buffer.from(context.content, 'utf-8')
         : context.content;
 
-    const zip = new _AdmZip(buffer);
+    const zip = ZipArchive.open(buffer);
 
     const metadata = this.extractMetadata(zip);
     const spineContent = this.extractSpineContent(zip);
@@ -60,7 +41,8 @@ export class EpubConverter extends HtmlConverter {
       if (metadata.publisher)
         metaLines.push(`**出版者:** ${metadata.publisher}`);
       if (metadata.date) metaLines.push(`**日期:** ${metadata.date}`);
-      if (metadata.description) metaLines.push(`\n${metadata.description}`);
+      if (metadata.description)
+        metaLines.push(`\n${metadata.description}`);
       parts.push(metaLines.join('\n'));
     }
 
@@ -78,7 +60,7 @@ export class EpubConverter extends HtmlConverter {
     };
   }
 
-  private extractMetadata(zip: any): EpubMetadata {
+  private extractMetadata(zip: ZipArchive): EpubMetadata {
     const meta: EpubMetadata = {
       title: '',
       authors: [],
@@ -89,22 +71,16 @@ export class EpubConverter extends HtmlConverter {
     };
 
     try {
-      const containerEntry = zip
-        .getEntries()
-        .find((e: any) => e.entryName === 'META-INF/container.xml');
-      if (!containerEntry) return meta;
+      if (!zip.names().includes('META-INF/container.xml')) return meta;
 
-      const containerXml = containerEntry.getData().toString('utf-8');
+      const containerXml = zip.readText('META-INF/container.xml');
       const opfPathMatch = containerXml.match(/full-path="([^"]+)"/);
       if (!opfPathMatch) return meta;
 
       const opfPath = opfPathMatch[1];
-      const opfEntry = zip
-        .getEntries()
-        .find((e: any) => e.entryName === opfPath);
-      if (!opfEntry) return meta;
+      if (!zip.names().includes(opfPath)) return meta;
 
-      const opfXml = opfEntry.getData().toString('utf-8');
+      const opfXml = zip.readText(opfPath);
 
       const extractTag = (tag: string): string => {
         const m = opfXml.match(
@@ -143,14 +119,12 @@ export class EpubConverter extends HtmlConverter {
     return meta;
   }
 
-  private extractSpineContent(zip: any): string {
+  private extractSpineContent(zip: ZipArchive): string {
     try {
-      const containerEntry = zip
-        .getEntries()
-        .find((e: any) => e.entryName === 'META-INF/container.xml');
-      if (!containerEntry) return '';
+      const names = zip.names();
+      if (!names.includes('META-INF/container.xml')) return '';
 
-      const containerXml = containerEntry.getData().toString('utf-8');
+      const containerXml = zip.readText('META-INF/container.xml');
       const opfPathMatch = containerXml.match(/full-path="([^"]+)"/);
       if (!opfPathMatch) return '';
 
@@ -159,12 +133,9 @@ export class EpubConverter extends HtmlConverter {
         ? opfPath.substring(0, opfPath.lastIndexOf('/') + 1)
         : '';
 
-      const opfEntry = zip
-        .getEntries()
-        .find((e: any) => e.entryName === opfPath);
-      if (!opfEntry) return '';
+      if (!names.includes(opfPath)) return '';
 
-      const opfXml = opfEntry.getData().toString('utf-8');
+      const opfXml = zip.readText(opfPath);
 
       const hrefMap: Record<string, string> = {};
       const itemRegex = /<item[^>]*id="([^"]*)"[^>]*href="([^"]*)"[^>]*\/?>/gi;
@@ -181,23 +152,18 @@ export class EpubConverter extends HtmlConverter {
       }
 
       const parts: string[] = [];
-      const entryNames = zip.getEntries().map((e: any) => e.entryName);
 
       for (const spineId of spineIds) {
         const href = hrefMap[spineId];
         if (!href) continue;
 
         const fullPath = basePath ? `${basePath}${href}` : href;
-
-        const entry = zip
-          .getEntries()
-          .find((e: any) => e.entryName === fullPath);
-        if (!entry) continue;
+        if (!names.includes(fullPath)) continue;
 
         const ext = href.toLowerCase().split('.').pop();
         if (ext !== 'html' && ext !== 'xhtml' && ext !== 'htm') continue;
 
-        const content = entry.getData().toString('utf-8');
+        const content = zip.readText(fullPath);
         const md = this.convertString(content);
         if (md.trim()) {
           parts.push(md.trim());

@@ -1,8 +1,7 @@
-﻿import { BaseConverter } from '../engine/BaseConverter';
+import { BaseConverter } from '../engine/BaseConverter';
 import type { ConversionResult, ConversionContext } from '../engine/types';
 import { PRIORITY_GENERIC_FILE_FORMAT } from '../engine/types';
-import { AppError } from '@openliri/infra/error';
-import { ErrorCodes } from '@openliri/infra/error';
+import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:converter:converters:ZipConverter');
@@ -36,14 +35,6 @@ function getConvertContent(): NonNullable<typeof _convertContent> {
   return _convertContent;
 }
 
-let _depError: Error | null = null;
-let _AdmZip: any = null;
-try {
-  _AdmZip = require('adm-zip');
-} catch (e) {
-  _depError = e as Error;
-}
-
 export class ZipConverter extends BaseConverter {
   override readonly name = 'zip';
   override readonly priority = PRIORITY_GENERIC_FILE_FORMAT;
@@ -53,36 +44,25 @@ export class ZipConverter extends BaseConverter {
   override async convert(
     context: ConversionContext
   ): Promise<ConversionResult> {
-    if (_depError) {
-      throw AppError.fromCode(ErrorCodes.MISSING_DEPENDENCY, {
-        context: {
-          dependency: 'adm-zip',
-          format: 'zip',
-          note: '运行：npm install adm-zip',
-        },
-        cause: _depError,
-      });
-    }
-
     const buffer =
       typeof context.content === 'string'
         ? Buffer.from(context.content, 'utf-8')
         : context.content;
 
-    const zip = new _AdmZip(buffer);
+    const zip = ZipArchive.open(buffer);
     const engine = getConvertContent();
     const parts: string[] = [];
 
     const entries = zip
-      .getEntries()
+      .list()
       .filter(
-        (e: any) => !e.isDirectory && !e.entryName.startsWith('__MACOSX/')
+        (e) => !e.name.endsWith('/') && !e.name.startsWith('__MACOSX/')
       )
-      .sort((a: any, b: any) => a.entryName.localeCompare(b.entryName));
+      .sort((a, b) => a.name.localeCompare(b.name));
 
     for (const entry of entries) {
-      const entryName: string = entry.entryName;
-      const entryBuffer: Buffer = entry.getData();
+      const entryName = entry.name;
+      const entryBuffer = zip.read(entryName);
 
       if (entryBuffer.length === 0) continue;
 

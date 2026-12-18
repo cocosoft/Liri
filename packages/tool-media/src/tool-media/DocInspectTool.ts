@@ -24,7 +24,7 @@
  * - `recommend` 只给**通道形状**，不代表权限已获准：`vision` 仍需显式 `allowCloudUpload=true`。
  *
  * ## 不做的事
- * 不渲染页面、不发起 OCR/视觉请求、不写任何产物 —— 那些属于 `media_pdf_extract`。
+ * 不执行页面渲染（仅探测渲染就绪状态）、不发起 OCR/视觉请求、不写任何产物 —— 渲染属于 `document_render` / `media_pdf_extract`。
  */
 import { readFile, stat } from 'fs/promises';
 import { extname } from 'path';
@@ -56,6 +56,7 @@ import {
   getDocumentReadiness,
   type DocumentReadiness,
 } from '@openliri/infra/media/doc/documentReadService';
+import { getRenderReadiness } from '@openliri/infra/media/doc/renderService';
 import {
   getAiModelCatalogPort,
   hasAiModelCatalogPort,
@@ -510,6 +511,15 @@ export function createDocInspectTool(): Tool {
           documentReadiness !== undefined && documentReadiness !== 'ready'
             ? documentReadiness.detail
             : undefined;
+        // 2026-12-18（T-11 Phase A）：渲染就绪只探测不渲染；让模型先知道能否看版式
+        const renderReady = getRenderReadiness(format);
+        const renderReadiness = renderReady.ready
+          ? { ready: true, renderer: renderReady.renderer }
+          : {
+              ready: false,
+              reason: renderReady.reason,
+              detail: renderReady.detail,
+            };
         const report = {
           success: true as const,
           format,
@@ -524,6 +534,7 @@ export function createDocInspectTool(): Tool {
           recommend,
           ...(nextCallReady !== undefined ? { nextCallReady } : {}),
           ...(readinessReason ? { readinessReason } : {}),
+          render: renderReadiness,
           ...(nextCall ? { nextCall } : {}),
         };
 
@@ -539,6 +550,9 @@ export function createDocInspectTool(): Tool {
             (images !== undefined ? `；内嵌图片: ${images}` : ''),
           `识别引擎: 文本层${engines.textLayer ? '✔' : '✘'} / 本机OCR${engines.localOcr ? '✔' : '✘'} / 视觉模型${engines.vision ? '✔' : '✘'}`,
           `建议通道: ${recommend}`,
+          renderReadiness.ready
+            ? `渲染就绪: 可用（${renderReadiness.renderer}）`
+            : `渲染就绪: 不可用（${renderReadiness.detail}）`,
         ];
         if (nextCall) {
           lines.push(`下一步（可照抄）: ${nextCall}`);

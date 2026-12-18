@@ -7,11 +7,11 @@ import { MEDIA_TOOL_GOVERNANCE } from '../../src/tools/moduleToolGovernance';
 import { MODULE_DEFINITIONS } from '../../src/modules/ModuleDefinitions';
 
 describe('A6-1-1 media 模块工具清单归位', () => {
-  it('包内 createMediaModuleTools() 返回 16 个工具，名称唯一且与治理表一致', () => {
+  it('包内 createMediaModuleTools() 返回 17 个工具，名称唯一且与治理表一致', () => {
     const tools = createMediaModuleTools();
-    expect(tools.length).toBe(16);
+    expect(tools.length).toBe(17);
     const names = tools.map((tool) => tool.name);
-    expect(new Set(names).size).toBe(16);
+    expect(new Set(names).size).toBe(17);
     expect([...names].sort()).toEqual(
       MEDIA_TOOL_GOVERNANCE.map((gov) => gov.name).sort()
     );

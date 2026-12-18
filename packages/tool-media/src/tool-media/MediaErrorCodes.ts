@@ -17,6 +17,10 @@ export enum MediaErrorCode {
   CLOUD_UPLOAD_DENIED = 'MEDIA_CLOUD_UPLOAD_DENIED',
   /** `media_pdf_extract`：本机 OCR（L2 EasyOCR）不可用，且未允许云端降级 */
   OCR_UNAVAILABLE = 'MEDIA_OCR_UNAVAILABLE',
+  /** `document_render`：缺少渲染后端（如未安装 LibreOffice / PDF 渲染器不可用） */
+  RENDER_BACKEND_UNAVAILABLE = 'MEDIA_RENDER_BACKEND_UNAVAILABLE',
+  /** `document_render`：页数 / 输入大小 / 渲染图字节超过上限 */
+  RENDER_OUTPUT_TOO_LARGE = 'MEDIA_RENDER_OUTPUT_TOO_LARGE',
 }
 
 /** 错误码对应的中文消息 */
@@ -30,4 +34,6 @@ export const MEDIA_ERROR_MESSAGES: Record<MediaErrorCode, string> = {
   [MediaErrorCode.PAGE_RANGE_INVALID]: '页码范围无效',
   [MediaErrorCode.CLOUD_UPLOAD_DENIED]: '未允许向云端外传页面图像',
   [MediaErrorCode.OCR_UNAVAILABLE]: '本机 OCR 不可用',
+  [MediaErrorCode.RENDER_BACKEND_UNAVAILABLE]: '文档渲染后端不可用',
+  [MediaErrorCode.RENDER_OUTPUT_TOO_LARGE]: '渲染产物超过上限',
 };

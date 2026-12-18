@@ -63,7 +63,7 @@ const WRITE = {
   sideEffect: 'local',
 } as const;
 
-/** media 族运行期工具治理声明（16 个，与 `MediaModule.onReady()` 一一对应） */
+/** media 族运行期工具治理声明（17 个，与 `MediaModule.onReady()` 一一对应） */
 export const MEDIA_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
   // 图像处理（写产物）
   {
@@ -134,6 +134,14 @@ export const MEDIA_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
   // 不返回正文、不渲染、不发起 OCR ⇒ `read`，与 `media_pdf_extract` 同档。
   {
     name: 'doc_inspect',
+    module: 'media',
+    riskClass: 'read',
+    readOnly: true,
+    effect: READ,
+  },
+  // 2026-12-18（T-11 Phase A）：页面渲染 —— 只读输入，产物写受管 temp；不发起 OCR/上传 ⇒ `read`。
+  {
+    name: 'document_render',
     module: 'media',
     riskClass: 'read',
     readOnly: true,

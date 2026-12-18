@@ -101,10 +101,12 @@ describe('protocolSupportsImages 白名单', () => {
     }
   });
 
-  it('ollama / bedrock / undefined ⇒ false', () => {
+  it('ollama / bedrock / 媒体供应商 / undefined ⇒ false', () => {
     expect(protocolSupportsImages('ollama')).toBe(false);
     expect(protocolSupportsImages('bedrock')).toBe(false);
+    expect(protocolSupportsImages('fal')).toBe(false);
     expect(protocolSupportsImages(undefined)).toBe(false);
+    expect(protocolSupportsImages('')).toBe(false);
   });
 });
 

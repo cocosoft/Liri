@@ -596,8 +596,7 @@ export class FileReadTool extends BaseTool {
           success: false,
           error: msg,
           metadata: {
-            hint:
-              '当前无法读取该二进制文件（未识别格式）。请如实告知用户，不要改用脚本自行解析。',
+            hint: '当前无法读取该二进制文件（未识别格式）。请如实告知用户，不要改用脚本自行解析。',
           },
           newMessages: [{ role: 'system', content: msg }],
         });

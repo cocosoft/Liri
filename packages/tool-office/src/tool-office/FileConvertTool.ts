@@ -207,15 +207,19 @@ export class FileConvertTool extends BaseTool {
 
       // 2026-12-18（T-03 / D-03）：文档格式统一走 infra 文档读取服务（与 doc_inspect / file_read 同源）；
       // 非文档格式（epub/zip 等）继续走旧 ConverterEngine。
-      const detected = await detectDocumentFormat(filePath, { buffer: content });
+      const detected = await detectDocumentFormat(filePath, {
+        buffer: content,
+      });
       const handler = getDocumentHandler(detected.format);
       const result = handler
         ? {
             markdown:
-              (await extractDocument(filePath, {
-                format: detected.format,
-                buffer: content,
-              })).markdown ?? '',
+              (
+                await extractDocument(filePath, {
+                  format: detected.format,
+                  buffer: content,
+                })
+              ).markdown ?? '',
           }
         : await engine.convertContent(fileInfo, content);
 
@@ -291,7 +295,9 @@ export class FileConvertTool extends BaseTool {
       // 2026-12-18（T-03 / D-08）：取回指引必须进入模型可见载荷（data），
       // 不能只写在 `newMessages`（chat 侧模型消息只读 `data`/`error`）。
       const payload =
-        markdown.length > 0 ? `${markdown}\n\n———\n[file_convert] ${message}` : message;
+        markdown.length > 0
+          ? `${markdown}\n\n———\n[file_convert] ${message}`
+          : message;
 
       return createToolResult(payload, {
         success: true,

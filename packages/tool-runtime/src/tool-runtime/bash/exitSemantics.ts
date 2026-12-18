@@ -128,7 +128,8 @@ const MISSING_MODULE_EVIDENCE =
   /ModuleNotFoundError|No module named|Cannot find module|MODULE_NOT_FOUND/i;
 
 /** 语法/脚本错误（说明是命令写错，而非本机缺依赖） */
-const SCRIPT_SYNTAX_ERROR = /SyntaxError|IndentationError|TabError|Unexpected token/i;
+const SCRIPT_SYNTAX_ERROR =
+  /SyntaxError|IndentationError|TabError|Unexpected token/i;
 
 /** 纯模块探测失败时，按输出证据判定是否真的缺模块 */
 function isMissingModuleFailure(output: string): boolean {

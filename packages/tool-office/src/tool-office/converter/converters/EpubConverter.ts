@@ -41,8 +41,7 @@ export class EpubConverter extends HtmlConverter {
       if (metadata.publisher)
         metaLines.push(`**出版者:** ${metadata.publisher}`);
       if (metadata.date) metaLines.push(`**日期:** ${metadata.date}`);
-      if (metadata.description)
-        metaLines.push(`\n${metadata.description}`);
+      if (metadata.description) metaLines.push(`\n${metadata.description}`);
       parts.push(metaLines.join('\n'));
     }
 

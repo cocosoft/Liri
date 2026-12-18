@@ -97,6 +97,10 @@ export type { CanvasOperation, CanvasResult } from './CanvasTool';
 export { ImageAnalysisTool } from './ImageAnalysisTool';
 export { ImageGenerateTool } from './ImageGenerateTool/ImageGenerateTool';
 export {
+  ImageInputRouter,
+  DEFAULT_MAX_VISION_BYTES,
+} from './ImageGenerateTool/ImageInputRouter';
+export {
   VideoGenerateTool,
   createVideoGenerateTool,
 } from './VideoGenerateTool/VideoGenerateTool';

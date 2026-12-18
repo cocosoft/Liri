@@ -290,4 +290,29 @@ describe('isEnvironmentProbeFailure：模块导入探测（2026-11-28 补）', (
     no('dir /b output\\pelican.svg');
     no('ls output');
   });
+
+  it('T-07：有输出时须命中缺模块标记；SyntaxError 不得判环境层', () => {
+    expect(
+      isEnvironmentProbeFailure({
+        command: `python -c "import pptx"`,
+        exitCode: 1,
+        output:
+          'File "<string>", line 1\nSyntaxError: Generator expression must be parenthesized',
+      })
+    ).toBe(false);
+    expect(
+      isEnvironmentProbeFailure({
+        command: `python -c "import cairosvg"`,
+        exitCode: 1,
+        output: "ModuleNotFoundError: No module named 'cairosvg'",
+      })
+    ).toBe(true);
+    expect(
+      isEnvironmentProbeFailure({
+        command: `node -e "require('sharp')"`,
+        exitCode: 1,
+        output: "Error: Cannot find module 'sharp'",
+      })
+    ).toBe(true);
+  });
 });

@@ -93,12 +93,14 @@ describe('file_read · docx 成功提示', () => {
     }
   });
 
-  it('非 docx 的二进制文件能正常转换，但不追加该声明（提示不外溢）', async () => {
+  it('非 docx 的 OOXML（xlsx）也声明直出，但格式标签不误写成 docx', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'docx-direct-none-'));
     try {
       const path = join(dir, 'table.xlsx');
       // 2026-12-14：xlsx 转换器此前同样因未声明依赖而报「缺 xlsx」（与 mammoth 同源缺陷），
-      // 这里用 SheetJS 现场生成真实工作簿，同时守住"docx 专属提示不外溢"。
+      // 这里用 SheetJS 现场生成真实工作簿。
+      // 2026-12-18（T-03）：直出声明推广到全部进程内直出的文档格式（docx/xlsx/pptx/ofd），
+      // 此处守住"格式标签按真实格式标注，不误写成 docx"。
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(
         wb,
@@ -118,7 +120,8 @@ describe('file_read · docx 成功提示', () => {
       expect((result as { success?: boolean }).success).not.toBe(false);
       const payload = String((result as { output?: unknown }).output);
       expect(payload).toContain('奥秘');
-      expect(payload).not.toContain('正文已直出');
+      expect(payload).toContain('正文已直出（xlsx → Markdown）');
+      expect(payload).not.toContain('docx → Markdown');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

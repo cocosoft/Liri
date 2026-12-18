@@ -31,7 +31,7 @@
  * - 失败一律抛 {@link DocumentReadError}（带结构化 `code`），由工具层转成模型可见提示；
  *   文案不包含 `npm install ...` 这类端用户无法照做的建议。
  */
-import { readFile } from 'fs/promises';
+import { open, readFile } from 'fs/promises';
 import { extname } from 'node:path';
 import { getExternalRequire } from '../../utils/externalDeps';
 import { DocxExtractor } from './DocxExtractor';
@@ -49,6 +49,8 @@ import {
 } from './formatDetect';
 import type { DocumentExtractor, ExtractedDocument } from './types';
 import { ZipArchive } from './zipArchive';
+
+export type { DocContainer, DocFormat, DocFormatDetection } from './formatDetect';
 
 export interface DocumentHandlerCapabilities {
   /** 有进程内文本层抽取器 */
@@ -212,23 +214,38 @@ export interface DetectDocumentFormatOptions {
   buffer?: Buffer;
 }
 
+async function readHead(path: string, bytes: number): Promise<Buffer> {
+  const handle = await open(path, 'r');
+  try {
+    const buf = Buffer.alloc(bytes);
+    const { bytesRead } = await handle.read(buf, 0, bytes, 0);
+    return buf.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+
 /**
  * 检测文档真实格式（魔数 + zip 容器条目 + 扩展名兜底）。
  *
  * ZIP 容器会列出条目定真身（扩展名改名/缺失也能识别为 pptx/docx/xlsx/ofd）；
  * 容器损坏时保留扩展名结论，由抽取阶段报结构化错误。
+ * 纯文本等非容器文件只读头部（{@link DEFAULT_PROBE_BYTES} 字节），不整份读盘。
  */
 export async function detectDocumentFormat(
   path: string,
   options: DetectDocumentFormatOptions = {}
 ): Promise<DocFormatDetection> {
   const ext = extname(path).toLowerCase();
-  const buf = options.buffer ?? (await readFile(path));
-  const head = options.headBytes ?? buf.subarray(0, DEFAULT_PROBE_BYTES);
+  const head =
+    options.headBytes ??
+    options.buffer?.subarray(0, DEFAULT_PROBE_BYTES) ??
+    (await readHead(path, DEFAULT_PROBE_BYTES));
   const detection = detectDocFormat(ext, head);
 
   if (detection.container === 'ooxml' || detection.container === 'ofd') {
     try {
+      const buf = options.buffer ?? (await readFile(path));
       const names = ZipArchive.open(buf).names();
       const byEntries = classifyZipEntries(names);
       if (byEntries.format !== 'unrecognized') return byEntries;

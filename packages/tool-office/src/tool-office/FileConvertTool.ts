@@ -13,6 +13,12 @@ import type {
 } from '@openliri/infra/utils/toolContract';
 import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
 import { getConverterEngine, FileTypeDetector } from './converter';
+import {
+  DocumentReadError,
+  detectDocumentFormat,
+  extractDocument,
+  getDocumentHandler,
+} from '@openliri/infra/media/doc/documentReadService';
 import { truncateToolResult, MAX_TOOL_RESULT_CHARS } from '@modules/query';
 import { z } from 'zod';
 
@@ -199,7 +205,19 @@ export class FileConvertTool extends BaseTool {
 
       const content = fs.readFileSync(filePath);
 
-      const result = await engine.convertContent(fileInfo, content);
+      // 2026-12-18（T-03 / D-03）：文档格式统一走 infra 文档读取服务（与 doc_inspect / file_read 同源）；
+      // 非文档格式（epub/zip 等）继续走旧 ConverterEngine。
+      const detected = await detectDocumentFormat(filePath, { buffer: content });
+      const handler = getDocumentHandler(detected.format);
+      const result = handler
+        ? {
+            markdown:
+              (await extractDocument(filePath, {
+                format: detected.format,
+                buffer: content,
+              })).markdown ?? '',
+          }
+        : await engine.convertContent(fileInfo, content);
 
       const targetFormat = (input.target_format as string) || 'md';
 
@@ -270,23 +288,38 @@ export class FileConvertTool extends BaseTool {
         limit
       );
 
-      return createToolResult(markdown, {
+      // 2026-12-18（T-03 / D-08）：取回指引必须进入模型可见载荷（data），
+      // 不能只写在 `newMessages`（chat 侧模型消息只读 `data`/`error`）。
+      const payload =
+        markdown.length > 0 ? `${markdown}\n\n———\n[file_convert] ${message}` : message;
+
+      return createToolResult(payload, {
         success: true,
-        output: markdown,
+        output: payload,
         newMessages: [{ role: 'system', content: message }],
       });
     } catch (error) {
       const isUnsupported =
-        error instanceof AppError &&
-        error.code === String(ErrorCodes.UNSUPPORTED_FORMAT.code);
+        (error instanceof AppError &&
+          error.code === String(ErrorCodes.UNSUPPORTED_FORMAT.code)) ||
+        (error instanceof DocumentReadError &&
+          (error.code === 'DOC_UNSUPPORTED_FORMAT' ||
+            error.code === 'DOC_MISSING_DEPENDENCY'));
       const prefix = isUnsupported ? '格式不支持' : '转换失败';
       const msg = error instanceof Error ? error.message : String(error);
+      const hint =
+        error instanceof DocumentReadError
+          ? isUnsupported
+            ? `当前无法转换该文件（${msg}）。请如实告知用户；不要改用脚本自行解析该格式。`
+            : `${msg}。请按提示处理后再试。`
+          : undefined;
 
       return createToolResult(msg, {
         failureKind: 'tool_error',
         success: false,
         error: msg,
         output: msg,
+        ...(hint ? { metadata: { hint } } : {}),
         newMessages: [{ role: 'system', content: `${prefix}: ${msg}` }],
       });
     }

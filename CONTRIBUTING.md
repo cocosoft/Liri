@@ -1,8 +1,8 @@
 # 贡献指南
 
-## 最小可行贡献（两次改动路径）
+## 最小可行贡献（三条改动路径）
 
-首次贡献不必通读 100 万行：下面两条路径覆盖最常见的改动类型，按顺序做即可通过全部门禁。
+首次贡献不必通读 100 万行：下面三条路径覆盖最常见的改动类型，按顺序做即可通过全部门禁。
 
 ### A. 新增一个内置工具
 
@@ -22,6 +22,14 @@
 | 2 | 入站消息一律走 `routeChannelMessage()`（`channels/routing/`） | 自建去重 / 帧验证会与该管线冲突（`project_rules §1.14`） |
 | 3 | 新增或下线通道：改 `app/src/channels/ChannelCatalog.ts`（`exportKey` + `isEnabled`），再 `bun run gen:status` | 通道条目数会进 `STATUS.md`，漏跑会被 pre-commit 拦 |
 | 4 | 跑 `bun test tests/channels`、`bun run lint:arch`、`bun run lint:status` | 通道回归 + 分层 + 数量一致性 |
+
+### C. 修一个 lint 门禁误报
+
+| 步骤 | 做什么 | 为什么 |
+|---|---|---|
+| 1 | 先在 `app/package.json` 的 `ci` 找到对应门禁脚本（`lint:arch` / `lint:infra` / `lint:models` / `lint:state-ratchet` 等），复跑确认命中点 | 先证明是误报而不是真问题；不要直接改门禁阈值绕过 |
+| 2 | 在脚本约定的白名单/例外机制登记（如 `scripts/layer-exceptions.json` 或脚本内带注释的白名单；**每条须写理由**） | 关掉整条门禁会丢掉全仓保护，登记例外才是可审计做法 |
+| 3 | 复跑该门禁 + `cd app && bun run typecheck` + `cd app && bun run lint:gate-parity` | 确认例外生效、CI 与本地门禁一致、类型不破 |
 
 ### 提交前会自动跑什么
 

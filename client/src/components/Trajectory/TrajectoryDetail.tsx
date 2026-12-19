@@ -136,6 +136,18 @@ export function TrajectoryDetail({ event, onClose, allEvents }: Props) {
         })
       : null;
 
+  // 2026-12-19（P1 回放可见）：「这一轮进了模型什么上下文 / 哪些图片被省略」——
+  // `context/image-offload` 的结构化展示（只展示事件里真实存在的数据）。
+  const imageOffload =
+    event.type === "context/image-offload"
+      ? (data as {
+          protocol?: string;
+          resolvedModel?: string;
+          attached?: number;
+          omitted?: Array<{ path?: string; reason?: string }>;
+        })
+      : null;
+
   return (
     <div className="pointer-events-auto border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 max-h-[50%] flex flex-col">
       <header className="flex items-center justify-between px-3 py-2 border-b border-gray-200 dark:border-gray-700">
@@ -427,6 +439,75 @@ export function TrajectoryDetail({ event, onClose, allEvents }: Props) {
               </dl>
             </div>
           )}
+
+        {/* 2026-12-19（P1 回放可见）：图片省略决策（附带数 + 每条被省略路径与原因） */}
+        {imageOffload && (
+          <div className="mb-3">
+            <div className="text-gray-500 dark:text-gray-400 mb-0.5">
+              {t("trajectory.detail.imageOffloadTitle")}
+            </div>
+            <dl className="grid grid-cols-[80px_1fr] gap-x-2 gap-y-1">
+              {imageOffload.attached !== undefined && (
+                <>
+                  <dt className="text-gray-500 dark:text-gray-400">
+                    {t("trajectory.detail.imageOffloadAttached")}
+                  </dt>
+                  <dd className="font-mono text-gray-900 dark:text-gray-100">
+                    {imageOffload.attached}
+                  </dd>
+                </>
+              )}
+              {imageOffload.protocol && (
+                <>
+                  <dt className="text-gray-500 dark:text-gray-400">
+                    {t("trajectory.detail.imageOffloadProtocol")}
+                  </dt>
+                  <dd className="font-mono text-gray-900 dark:text-gray-100">
+                    {imageOffload.protocol}
+                  </dd>
+                </>
+              )}
+              {imageOffload.resolvedModel && (
+                <>
+                  <dt className="text-gray-500 dark:text-gray-400">
+                    {t("trajectory.detail.imageOffloadModel")}
+                  </dt>
+                  <dd className="font-mono text-gray-900 dark:text-gray-100 break-all">
+                    {imageOffload.resolvedModel}
+                  </dd>
+                </>
+              )}
+            </dl>
+            {imageOffload.omitted && imageOffload.omitted.length > 0 ? (
+              <div className="mt-1">
+                <div className="text-gray-500 dark:text-gray-400">
+                  {t("trajectory.detail.imageOffloadOmitted", {
+                    count: imageOffload.omitted.length,
+                  })}
+                </div>
+                <ul className="mt-0.5 space-y-0.5">
+                  {imageOffload.omitted.map((item, index) => (
+                    <li
+                      key={`${item.path ?? ""}-${index}`}
+                      className="font-mono break-all text-amber-700 dark:text-amber-300"
+                    >
+                      {item.path ?? "?"}
+                      <span className="ml-1 text-gray-500 dark:text-gray-400">
+                        {t("trajectory.detail.imageOffloadReason", {
+                          reason: item.reason ?? "?",
+                        })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="mt-1 text-gray-500 dark:text-gray-400">
+                {t("trajectory.detail.imageOffloadNone")}
+              </p>
+            )}
+          </div>
+        )}
 
         {showFieldSections ? (
           /* P5：工具事件字段聚焦（参数 / 结果 / 错误分区块） */

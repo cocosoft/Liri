@@ -47,6 +47,7 @@ const TYPE_LABEL_KEYS: Record<string, string> = {
   "tool/result": "trajectory.type.toolResult",
   "context/compaction": "trajectory.type.contextCompaction",
   "context/summary": "trajectory.type.contextSummary",
+  "context/image-offload": "trajectory.type.imageOffload",
   "system/error": "trajectory.type.error",
   "system/warning": "trajectory.type.warning",
   "system/info": "trajectory.type.info",

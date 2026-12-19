@@ -157,6 +157,7 @@ export const zhKnowledgeAgentic = {
       toolResult: "工具结果",
       contextCompaction: "上下文压缩",
       contextSummary: "上下文摘要",
+      imageOffload: "图片省略",
       error: "错误",
       warning: "警告",
       info: "信息",
@@ -202,6 +203,14 @@ export const zhKnowledgeAgentic = {
       modelInputSectionRef: "引用 seq={{seq}}（未变）",
       reduced: "减少",
       summaryUsage: "摘要用量",
+      // 2026-12-19（P1 回放可见）：`context/image-offload` 结构化展示
+      imageOffloadTitle: "本轮图片省略",
+      imageOffloadAttached: "已附带图片",
+      imageOffloadProtocol: "协议",
+      imageOffloadModel: "模型",
+      imageOffloadOmitted: "被省略（{{count}}）",
+      imageOffloadNone: "本轮无图片被省略",
+      imageOffloadReason: "原因：{{reason}}",
     },
     timeline: {
       unavailable: "时间线不可用（事件不足或时间域退化）",

@@ -421,6 +421,7 @@ export const ENDPOINTS = {
   officecli: {
     status: "/v1/officecli/status",
     install: "/v1/officecli/install",
+    cancel: "/v1/officecli/install/cancel",
   },
   mail: {
     status: "/v1/mail/status",

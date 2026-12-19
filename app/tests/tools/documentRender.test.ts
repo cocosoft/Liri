@@ -37,8 +37,11 @@ import { buildZip } from '../fixtures/zipBuilder';
 
 const CTX = {} as unknown as ToolUseContext;
 
-/** 生成最小合法多页 PDF（空白页面 + 矩形内容流），供真实 PDF 渲染链路测试 */
-function buildMinimalPdf(pageCount: number): Buffer {
+/** 生成最小合法多页 PDF（默认带矩形内容流；可传空内容流构造空白页），供真实 PDF 渲染链路测试 */
+function buildMinimalPdf(
+  pageCount: number,
+  streamContent = '0 0 1 rg 20 20 100 100 re f'
+): Buffer {
   const bodies: Record<number, string> = {};
   const pageIds: number[] = [];
   for (let i = 0; i < pageCount; i++) {
@@ -47,7 +50,7 @@ function buildMinimalPdf(pageCount: number): Buffer {
     pageIds.push(pageId);
     bodies[pageId] =
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents ${contentId} 0 R >>`;
-    const stream = '0 0 1 rg 20 20 100 100 re f';
+    const stream = streamContent;
     bodies[contentId] =
       `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
   }
@@ -283,6 +286,28 @@ describe('renderDocument · PDF 真实渲染链路与配额', () => {
       expect(page.bytes).toBeGreaterThan(0);
     }
     expect(res.totalBytes).toBe(res.pages.reduce((sum, p) => sum + p.bytes, 0));
+  });
+
+  it('OFF-21 空白/透明页：blank=true 且 document_render 明确告警，不当作有效预览', async () => {
+    const readiness = getRenderReadiness('pdf');
+    if (!readiness.ready) return;
+    const blankPdf = join(dir, 'blank.pdf');
+    writeFileSync(blankPdf, buildMinimalPdf(1, ''));
+
+    const rendered = await renderDocument(blankPdf, {
+      pageRange: '1',
+      dpi: 72,
+      format: 'png',
+    });
+    expect(rendered.pages[0]?.blank).toBe(true);
+
+    const tool = createDocumentRenderTool();
+    const toolRes = await tool.execute(
+      { file_path: blankPdf, pageRange: '1', dpi: 72, format: 'png' },
+      CTX
+    );
+    expect((toolRes.data as { blankPages?: number[] }).blankPages).toEqual([1]);
+    expect(toolRes.output).toContain('空白/透明');
   });
 
   it('参数/页码/页数上限/缺失/格式不支持均结构化失败', async () => {

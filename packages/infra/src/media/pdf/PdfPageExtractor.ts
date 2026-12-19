@@ -34,6 +34,7 @@ import { promisify } from 'util';
 import * as path from 'path';
 import * as fs from 'fs';
 import { randomUUID } from 'crypto';
+import { PDF_RENDER_TEMP_TTL_MS } from '@openliri/infra/constants';
 import { resolveTempDir } from '@openliri/infra/environment';
 import { findExecutableInPath } from '../doc/officeRenderAdapter';
 
@@ -76,6 +77,34 @@ export interface PdfExtractOptions {
 const DEFAULT_MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB
 
 /**
+ * 清理过期的 PDF 渲染临时页目录（OFF-12：成功页临时产物 TTL）。
+ *
+ * 目录布局：`<temp>/pdf-pages/<uuid>/`；删除 mtime 早于 `maxAgeMs` 的目录。
+ * 返回删除的目录数；单个目录清理失败不阻断其它目录（best-effort）。
+ */
+export function cleanupExpiredPdfRenderPages(
+  maxAgeMs: number = PDF_RENDER_TEMP_TTL_MS,
+  nowMs: number = Date.now()
+): number {
+  const baseDir = path.join(resolveTempDir(), 'pdf-pages');
+  if (!fs.existsSync(baseDir)) return 0;
+  let removed = 0;
+  for (const entry of fs.readdirSync(baseDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const dirPath = path.join(baseDir, entry.name);
+    try {
+      const stat = fs.statSync(dirPath);
+      if (nowMs - stat.mtimeMs < maxAgeMs) continue;
+      fs.rmSync(dirPath, { recursive: true, force: true });
+      removed++;
+    } catch {
+      // @ignore-catch — 单个临时目录清理失败不阻断其它目录/渲染
+    }
+  }
+  return removed;
+}
+
+/**
  * 从 PDF 提取页面为图片
  * @param pdfPath PDF 文件路径
  * @param options 提取选项
@@ -100,6 +129,15 @@ export async function extractPdfPages(
 
   const dpi = options.dpi || 100;
   const format = options.format || 'jpeg';
+  // 机会式清理：过期页图目录不无限累积（成功页保留 TTL 供查看）
+  try {
+    const removed = cleanupExpiredPdfRenderPages();
+    if (removed > 0) {
+      logger.info('PdfPageExtractor · 已清理过期渲染临时目录', { removed });
+    }
+  } catch {
+    // @ignore-catch — 清理旧临时目录失败不阻断本次提取
+  }
   const outputDir = path.join(resolveTempDir(), 'pdf-pages', randomUUID());
 
   logger.info('PdfPageExtractor · 开始提取', {

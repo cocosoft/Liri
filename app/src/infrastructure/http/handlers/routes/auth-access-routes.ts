@@ -390,6 +390,11 @@ async function dispatchOfficeDocRoutes(
     await handleOfficeCLIInstall(req, res);
     return true;
   }
+  if (method === 'POST' && url === '/v1/officecli/install/cancel') {
+    const { handleOfficeCLICancel } = await import('@modules/doc');
+    await handleOfficeCLICancel(req, res);
+    return true;
+  }
   if (method === 'GET' && url === '/v1/doc/status') {
     const { handleDocStatus } = await import('@modules/doc');
     await handleDocStatus(req, res);

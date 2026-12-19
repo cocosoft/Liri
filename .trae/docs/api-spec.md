@@ -457,6 +457,7 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 |------|------|----------|-----------|
 | GET | `/v1/officecli/status` | ✅ | `officeService.getOfficeCLIStatus` |
 | POST | `/v1/officecli/install` | ✅ | `officeService.installOfficeCLI` |
+| POST | `/v1/officecli/install/cancel` | ✅ **2026-12-19 新增** | `officeService.cancelOfficeCLI`（admin 权限；取消进行中的下载/安装，状态置 `failed` 且 `error="安装已取消"`；未在安装中时幂等返回当前状态） |
 | POST | `/v1/doc/detect` | ✅ | 无前端调用方（内部重新检测） |
 
 ### §3.12 Buddy 电子宠物

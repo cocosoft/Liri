@@ -57,7 +57,7 @@ MCP (Model Context Protocol) 允许 Agent 与外部 MCP 服务器通信，扩展
 | 机制 | 位置 | 职责 |
 |------|------|------|
 | `batchInterval`（100ms） | `MCPConnection.ts` | 客户端请求批处理（同一连接内合并高频调用） |
-| `MCPRequestQueue` | `modules/doc/` | 文档模块请求排队（doc 专用，服务器端顺序化） |
+| `MCPRequestQueue` | `modules/doc/` | 文档模块请求排队（doc 专用：并发上限默认 4、读优先、排队+执行超时、满队拒绝、flush 显式拒绝等待者） |
 
 > 两者分层不同、无重复实现：前者是标准层客户端行为，后者是业务模块内部调度。
 

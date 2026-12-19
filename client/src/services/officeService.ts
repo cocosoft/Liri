@@ -33,6 +33,10 @@ export const officeService = {
   installOfficeCLI: () =>
     http.post<ApiEnvelope<OfficeCliInstallStatus>>(ENDPOINTS.officecli.install),
 
+  /** 取消正在进行的 OfficeCLI 安装（幂等：未在安装中时返回当前状态） */
+  cancelOfficeCLI: () =>
+    http.post<ApiEnvelope<OfficeCliInstallStatus>>(ENDPOINTS.officecli.cancel),
+
   // ==================== 邮件 ====================
 
   getMailStatus: () =>

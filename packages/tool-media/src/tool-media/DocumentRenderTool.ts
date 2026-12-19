@@ -151,6 +151,9 @@ function buildNextCallHint(result: DocumentRenderResult): string {
   if (!first) {
     return '未渲染出页面；请检查 pageRange 是否有效，或用 doc_inspect / file_read 走文本通道。';
   }
+  if (result.pages.every((p) => p.blank === true)) {
+    return '渲染页全部为空白/透明（可能源文件无内容或渲染后端异常）；请改用 doc_inspect / file_read 核对，不要将空白图当作有效预览。';
+  }
   return (
     `可用 image_analysis(inputPath=${JSON.stringify(first.imagePath)}, action="vision", ` +
     'prompt="检查这页的版式与图表") 查看页面像素；文本/备注仍可用 file_read 读取。'
@@ -283,6 +286,9 @@ export function createDocumentRenderTool(): Tool {
           : { pages: rendered.pages, images: [] as ToolResultImage[] };
         const pages = attached.pages;
         const attachedImages = attached.images;
+        const blankPages = pages
+          .filter((p) => p.blank === true)
+          .map((p) => p.page);
         const nextCallHint = buildNextCallHint({ ...rendered, pages });
         const data = {
           success: true as const,
@@ -292,14 +298,20 @@ export function createDocumentRenderTool(): Tool {
           totalPages: rendered.totalPages,
           pages,
           totalBytes: rendered.totalBytes,
+          ...(blankPages.length > 0 ? { blankPages } : {}),
           nextCallHint,
         };
         const lines = [
           `已渲染 ${rendered.pageCount}/${rendered.totalPages} 页（${rendered.format}，${rendered.renderer}，合计 ${(rendered.totalBytes / 1024).toFixed(1)}KB）`,
           ...pages.map(
             (p) =>
-              `第 ${p.page} 页: ${p.imagePath}（${p.format}${p.width && p.height ? `，${p.width}x${p.height}` : ''}，${(p.bytes / 1024).toFixed(1)}KB）`
+              `第 ${p.page} 页: ${p.imagePath}（${p.format}${p.width && p.height ? `，${p.width}x${p.height}` : ''}，${(p.bytes / 1024).toFixed(1)}KB${p.blank ? '，[空白/透明]' : ''}）`
           ),
+          ...(blankPages.length > 0
+            ? [
+                `检测到空白/透明页图：第 ${blankPages.join(', ')} 页（空白预览不代表真实内容，请检查源文件或渲染后端；不得当作有效预览）`,
+              ]
+            : []),
           ...(attachedImages.length > 0
             ? [
                 `已附 ${attachedImages.length} 张页面图到工具结果（模型/协议支持图片输入时直接可见；否则按下一步提示用 image_analysis）`,
@@ -327,6 +339,7 @@ export function createDocumentRenderTool(): Tool {
             renderer: rendered.renderer,
             pageCount: rendered.pageCount,
             totalBytes: rendered.totalBytes,
+            ...(blankPages.length > 0 ? { blankPages } : {}),
             ...(attachToContext
               ? {
                   attachToContext: true,

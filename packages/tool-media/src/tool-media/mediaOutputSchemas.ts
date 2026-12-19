@@ -325,11 +325,21 @@ export const MEDIA_DOCUMENT_RENDER_OUTPUT_JSON_SCHEMA: Record<string, unknown> =
             width: { type: 'number', description: '像素宽度（可得时返回）' },
             height: { type: 'number', description: '像素高度（可得时返回）' },
             bytes: { type: 'number', description: '图片字节数' },
+            blank: {
+              type: 'boolean',
+              description:
+                '空白/透明页（复合白底后采样检测）；解码器不可用时不返回该字段',
+            },
           },
           required: ['page', 'imagePath', 'format', 'bytes'],
         },
       },
       totalBytes: { type: 'number', description: '渲染图片合计字节数' },
+      blankPages: {
+        type: 'array',
+        description: '检测到的空白/透明页码（没有时省略）',
+        items: { type: 'number' },
+      },
       nextCallHint: {
         type: 'string',
         description:

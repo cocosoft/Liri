@@ -31,6 +31,29 @@ export const PDF_SPARSE_TEXT_DENSITY_THRESHOLD = 5;
 export const DEFAULT_OFFICE_CONVERT_TIMEOUT_MS = 60_000;
 
 /**
+ * 2026-12-19（OFF-12）：PDF 页面渲染临时产物 TTL（24h）。
+ * 成功渲染的页图保留供 image_analysis / 用户查看；超过 TTL 的旧目录在下一次渲染前机会式清理。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const PDF_RENDER_TEMP_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * 2026-12-19（OFF-21）：渲染页空白检测 —— 灰度亮度 ≥ 本值视为白底像素。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const RENDER_BLANK_PAGE_LUMA_THRESHOLD = 250;
+
+/**
+ * 2026-12-19（OFF-21）：渲染页空白判定 —— 非白像素占比 < 本值即视为空白/透明。
+ * 复合到白底后采样（64×64 缩放），纯空白/全透明页占比为 0。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const RENDER_BLANK_PAGE_MAX_NONWHITE_RATIO = 0.001;
+
+/**
  * T-11 Phase B1（2026-12-18）：工具结果图片直连的独立预算。
  *
  * 图片不计入 D-14 字符预算（文本截断与图片字节是两把尺子），改由请求构建层

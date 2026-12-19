@@ -28,6 +28,11 @@
 | `webhookUrl` | Webhook 地址 | - |
 | `rateLimit` | 频率限制 | `60/min` |
 
+## 能力矩阵
+
+各通道的交互卡片 / 文件上传 / 图片消息能力、支持等级与专属测试证据见
+[支持等级台账](../SUPPORT-LEVELS.md)（由 `cd app && bun run gen:support-levels` 从各通道 `ChannelCapabilities` 生成）。
+
 ## 消息格式
 
 所有渠道的消息统一转换为内部格式：

@@ -100,3 +100,7 @@ jobs:
     # 同时校验 STATUS.md 的 `<!-- PKG-COUNT-MB:N -->` 机器可读区块。
     - name: "README counts (check-readme-counts)"
       run: bun run scripts/check-readme-counts.ts
+
+    # README 本地链接可解析（2026-12-19）：防 G-04 断链复发（曾指向不存在的 app/src/daemon/README.md）
+    - name: "README local links (check-readme-links)"
+      run: bun run scripts/check-readme-links.ts

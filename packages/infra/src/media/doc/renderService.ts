@@ -27,11 +27,12 @@
  * - 就绪探测：`getRenderReadiness`（可注入 probe，与 `documentReadService` 同风格）；
  * - 配额：页数 / DPI / 单图字节 / 总字节 / 输入大小 / 超时；超出直接失败并给可行动 hint。
  */
-import { statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   DEFAULT_OFFICE_CONVERT_TIMEOUT_MS,
+  DOC_RENDER_RESULT_CACHE_MAX_ENTRIES,
   RENDER_BLANK_PAGE_LUMA_THRESHOLD,
   RENDER_BLANK_PAGE_MAX_NONWHITE_RATIO,
 } from '../../constants/mediaLimits';
@@ -212,6 +213,77 @@ export function getRenderReadiness(
 /** 测试用：清空渲染就绪缓存 */
 export function resetRenderReadinessCache(): void {
   readinessCache.clear();
+}
+
+/**
+ * OFF-21（2026-12-19）：简单渲染结果 LRU 缓存（仅生产路径；注入 probe/runner/sofficePath 的
+ * 测试路径不缓存）。命中前校验所有临时页图仍存在；文件被 TTL 清理后自动失效重渲染。
+ */
+const renderResultCache = new Map<string, DocumentRenderResult>();
+
+/** 测试用：清空渲染结果缓存 */
+export function resetRenderResultCache(): void {
+  renderResultCache.clear();
+}
+
+function cloneRenderResult(result: DocumentRenderResult): DocumentRenderResult {
+  return { ...result, pages: result.pages.map((p) => ({ ...p })) };
+}
+
+function buildRenderCacheKey(
+  inputPath: string,
+  format: RenderFormat,
+  options: RenderDocumentOptions
+): string | null {
+  // 注入依赖（测试替身）不缓存，避免跨测试串用模拟结果
+  if (options.probe || options.runner || options.sofficePath !== undefined) {
+    return null;
+  }
+  try {
+    const st = statSync(inputPath);
+    return JSON.stringify([
+      inputPath,
+      st.mtimeMs,
+      st.size,
+      format,
+      options.pageRange ?? null,
+      options.dpi ?? null,
+      options.format ?? null,
+      options.maxPages ?? null,
+      options.maxImageBytes ?? null,
+      options.maxTotalBytes ?? null,
+    ]);
+  } catch {
+    // @ignore-catch — 取不到 stat 则不缓存（不影响渲染）
+    return null;
+  }
+}
+
+function getCachedRenderResult(
+  key: string | null
+): DocumentRenderResult | null {
+  if (!key) return null;
+  const hit = renderResultCache.get(key);
+  if (!hit) return null;
+  renderResultCache.delete(key);
+  if (!hit.pages.every((p) => existsSync(p.imagePath))) return null;
+  renderResultCache.set(key, hit);
+  return cloneRenderResult(hit);
+}
+
+function setCachedRenderResult(
+  key: string | null,
+  result: DocumentRenderResult
+): void {
+  if (!key) return;
+  if (!renderResultCache.has(key)) {
+    while (renderResultCache.size >= DOC_RENDER_RESULT_CACHE_MAX_ENTRIES) {
+      const oldest = renderResultCache.keys().next().value;
+      if (oldest === undefined) break;
+      renderResultCache.delete(oldest);
+    }
+  }
+  renderResultCache.set(key, cloneRenderResult(result));
 }
 
 export interface RenderDocumentOptions {
@@ -547,6 +619,17 @@ export async function renderDocument(
     );
   }
 
+  const cacheKey = buildRenderCacheKey(inputPath, format, options);
+  const cached = getCachedRenderResult(cacheKey);
+  if (cached) {
+    logger.info('document render cache hit', {
+      inputPath,
+      format,
+      pageCount: cached.pages.length,
+    });
+    return cached;
+  }
+
   const pdfOptions: RenderPdfOptions = {
     pageRange: options.pageRange,
     dpi: Math.round(dpi),
@@ -565,7 +648,7 @@ export async function renderDocument(
       pageCount: rendered.pages.length,
       totalBytes: rendered.totalBytes,
     });
-    return {
+    const result: DocumentRenderResult = {
       format,
       renderer: readiness.renderer,
       pageCount: rendered.pages.length,
@@ -573,6 +656,8 @@ export async function renderDocument(
       pages: rendered.pages,
       totalBytes: rendered.totalBytes,
     };
+    setCachedRenderResult(cacheKey, result);
+    return result;
   }
 
   const sofficePath =
@@ -604,7 +689,7 @@ export async function renderDocument(
       pageCount: rendered.pages.length,
       totalBytes: rendered.totalBytes,
     });
-    return {
+    const result: DocumentRenderResult = {
       format,
       renderer: readiness.renderer,
       pageCount: rendered.pages.length,
@@ -612,6 +697,8 @@ export async function renderDocument(
       pages: rendered.pages,
       totalBytes: rendered.totalBytes,
     };
+    setCachedRenderResult(cacheKey, result);
+    return result;
   } finally {
     converted.cleanup();
   }

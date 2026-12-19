@@ -54,6 +54,13 @@ export const RENDER_BLANK_PAGE_LUMA_THRESHOLD = 250;
 export const RENDER_BLANK_PAGE_MAX_NONWHITE_RATIO = 0.001;
 
 /**
+ * 2026-12-19（OFF-21）：渲染结果 LRU 缓存最大条目数（仅缓存命中且临时页图仍存在时复用）。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const DOC_RENDER_RESULT_CACHE_MAX_ENTRIES = 6;
+
+/**
  * T-11 Phase B1（2026-12-18）：工具结果图片直连的独立预算。
  *
  * 图片不计入 D-14 字符预算（文本截断与图片字节是两把尺子），改由请求构建层

@@ -158,7 +158,7 @@ const EDIT_PARAMS: ToolParam[] = [
     name: 'path',
     type: 'string',
     description:
-      '节点路径（1-based）：docx 如 /body/p[1]；pptx 如 /slide[1]/shape[2]；xlsx 如 /Sheet1/A1',
+      '节点路径（1-based）：docx 如 /body/p[1]；pptx 如 /slide[1]/shape[2]；xlsx 如 /<工作表名>/A1（工作表名以根节点实际名称为准）',
     required: false,
   },
   {

@@ -2,15 +2,18 @@
 // Copyright (c) 2026 190615273@qq.com
 
 /**
- * 2026-12-19：支持等级台账的「浅层测试」判据守卫。
+ * 2026-12-19：支持等级台账的「浅层测试」与能力解析判据守卫。
  *
- * `*Stub` / `*Config` 测试只验证配置解析或占位实现，不作为 `core` 的专属验证信号。
+ * `*Stub` / `*Config` 测试的文件名不再直接作为 `core` 证据；但直接 import 实现类/工厂的测试
+ * 仍按「实现类导入」计入（如 `signalStub` / `ircStub`）。
  */
 import { describe, expect, test } from 'bun:test';
 
 import {
   isShallowEvidenceTest,
   parseChannelCapabilities,
+  resolveEvidence,
+  type TestFile,
 } from '../../scripts/gen-support-levels';
 
 describe('gen-support-levels：浅层证据判定', () => {
@@ -27,6 +30,37 @@ describe('gen-support-levels：浅层证据判定', () => {
     expect(isShallowEvidenceTest('wechatingress')).toBe(false);
     expect(isShallowEvidenceTest('configlayers')).toBe(false);
     expect(isShallowEvidenceTest('notebook')).toBe(false);
+  });
+});
+
+describe('gen-support-levels：证据归属规则', () => {
+  test('浅层文件名不直判；import 实现工厂仍计证据', () => {
+    const tests: TestFile[] = [
+      {
+        rel: 'app/tests/channels/signalStub.test.ts',
+        stemNorm: 'signalstub',
+        imports: ['createsignalchannel'],
+      },
+      {
+        rel: 'app/tests/channels/ircStub.test.ts',
+        stemNorm: 'ircstub',
+        imports: [],
+      },
+      {
+        rel: 'app/tests/channels/whatsappConfig.test.ts',
+        stemNorm: 'whatsappconfig',
+        imports: ['validatewhatsappconfig'],
+      },
+    ];
+    const ev = resolveEvidence(tests, ['signal', 'irc', 'whatsapp'], {
+      channelDomain: true,
+    });
+    expect(ev.get('signal')).toEqual({
+      rel: 'app/tests/channels/signalStub.test.ts',
+      via: '实现类导入',
+    });
+    expect(ev.has('irc')).toBe(false);
+    expect(ev.has('whatsapp')).toBe(false);
   });
 });
 

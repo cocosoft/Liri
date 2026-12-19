@@ -110,7 +110,7 @@ export function isShallowEvidenceTest(stemNorm: string): boolean {
   return SHALLOW_TEST_SUFFIXES.some((suffix) => stemNorm.endsWith(suffix));
 }
 
-interface TestFile {
+export interface TestFile {
   rel: string;
   /** 归一化的文件名（去 `.test.ts(x)`），用于「文件名以标识开头」判定 */
   stemNorm: string;
@@ -250,13 +250,14 @@ function importedIdentifiers(text: string): string[] {
  * 只认**专属信号**（普通字符串提及不计，见文件头 2026-10-31 收紧说明）：
  *   ① 测试**文件名归一化后以该标识开头**（`bashPermissionInjection` ⇒ `bash`、
  *      `powerShellTrustLevel` ⇒ `powershell`、`fileEditTool` ⇒ `file_edit`）；
- *   ② 测试**直接 import 其实现类**（`FileEditTool` ⇒ `file_edit`，兼容 `…Tool` / `…Channel`）。
+ *   ② 测试**直接 import 其实现类/工厂**（`FileEditTool` ⇒ `file_edit`，兼容 `…Tool` / `…Channel` /
+ *      `create…Channel` / `create…Tool`）；`*Stub` / `*Config` 仅不参与 ① 的文件名直判。
  * 两条附加约束：
  *   · 通道证据必须位于 `app/tests/channels/**`（否则 `signalBaseline` 之类同名即串味）；
  *   · 单文件涉及标识数 > `LISTING_TEST_ID_LIMIT` 视为「列举型」测试，其 import 不作证据。
  * 同一文件被多个标识命中时按**归一化长度最长者**归属（避免 `image` 抢走 `image_analysis` 的测试）。
  */
-function resolveEvidence(
+export function resolveEvidence(
   tests: TestFile[],
   ids: readonly string[],
   opts: { channelDomain?: boolean } = {}

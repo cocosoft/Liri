@@ -157,8 +157,10 @@ function parseCompositeComponents(glyph: Buffer): ComponentRef[] {
     refs.push({ gidOffset: p + 2, gid });
     p += 4;
     p += flags & 0x0001 ? 4 : 2; // ARG_1_AND_2_ARE_WORDS
-    if (flags & 0x0008) p += 2; // WE_HAVE_A_SCALE
-    else if (flags & 0x0040) p += 4; // WE_HAVE_AN_X_AND_Y_SCALE
+    if (flags & 0x0008)
+      p += 2; // WE_HAVE_A_SCALE
+    else if (flags & 0x0040)
+      p += 4; // WE_HAVE_AN_X_AND_Y_SCALE
     else if (flags & 0x0080) p += 8; // WE_HAVE_A_TWO_BY_TWO
     if (!(flags & 0x0020)) break; // MORE_COMPONENTS
   }
@@ -435,7 +437,9 @@ export function subsetTrueTypeFont(
       if (table) {
         tables.set(
           tag,
-          Buffer.from(fontData.subarray(table.offset, table.offset + table.length))
+          Buffer.from(
+            fontData.subarray(table.offset, table.offset + table.length)
+          )
         );
       }
     }

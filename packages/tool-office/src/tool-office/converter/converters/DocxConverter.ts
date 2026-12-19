@@ -2,18 +2,7 @@ import { HtmlConverter } from './HtmlConverter';
 import type { ConversionResult, ConversionContext } from '../engine/types';
 import { PRIORITY_SPECIFIC_FILE_FORMAT } from '../engine/types';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import { ErrorCodes } from '@openliri/infra/error';
-
-import { getLogger } from '@openliri/infra/monitoring';
-const logger = getLogger('tools:converter:converters:DocxConverter');
-
-let _depError: Error | null = null;
-let _mammoth: any = null;
-try {
-  _mammoth = require('mammoth');
-} catch (e) {
-  _depError = e as Error;
-}
+import { extractDocxMarkdown } from '@openliri/infra/media/doc/DocxExtractor';
 
 /** mammoth 解析超时：大文件/损坏 docx 可能长时间卡住，超时后抛出明确错误 */
 const PARSE_TIMEOUT_MS = 30_000;
@@ -48,6 +37,9 @@ function withTimeout<T>(
   });
 }
 
+/**
+ * 旧 DocxConverter 收敛到 infra 统一 `DocxExtractor` 实现（2026-12-19，Phase 1 OFF-17）。
+ */
 export class DocxConverter extends HtmlConverter {
   override readonly name = 'docx';
   override readonly priority = PRIORITY_SPECIFIC_FILE_FORMAT;
@@ -59,32 +51,19 @@ export class DocxConverter extends HtmlConverter {
   override async convert(
     context: ConversionContext
   ): Promise<ConversionResult> {
-    if (_depError) {
-      throw AppError.fromCode(ErrorCodes.MISSING_DEPENDENCY, {
-        context: {
-          dependency: 'mammoth',
-          format: 'docx',
-          note: '运行：npm install mammoth',
-        },
-        cause: _depError,
-      });
-    }
-
     const buffer =
       typeof context.content === 'string'
         ? Buffer.from(context.content, 'utf-8')
         : context.content;
 
-    const result = await withTimeout<{ value: string }>(
-      _mammoth.convertToHtml({ buffer }) as Promise<{ value: string }>,
+    const data = await withTimeout(
+      extractDocxMarkdown(buffer),
       PARSE_TIMEOUT_MS,
       'docx 解析'
     );
 
-    const markdown = this.convertString(result.value);
-
     return {
-      markdown,
+      markdown: data.markdown,
       title: context.fileInfo.path.replace(/\.docx$/i, ''),
     };
   }

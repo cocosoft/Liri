@@ -1,22 +1,14 @@
-﻿import { HtmlConverter } from './HtmlConverter';
+import { BaseConverter } from '../engine/BaseConverter';
 import type { ConversionResult, ConversionContext } from '../engine/types';
 import { PRIORITY_SPECIFIC_FILE_FORMAT } from '../engine/types';
-import { AppError } from '@openliri/infra/error';
-import { ErrorCodes } from '@openliri/infra/error';
+import { extractXlsxMarkdown } from '@openliri/infra/media/doc/XlsxExtractor';
 
-import { getLogger } from '@openliri/infra/monitoring';
-const logger = getLogger('tools:converter:converters:XlsxConverter');
-
-let _depError: Error | null = null;
-let _xlsx: any = null;
-try {
-  _xlsx = require('xlsx');
-} catch (e) {
-  _depError = e as Error;
-}
-
-export class XlsxConverter extends HtmlConverter {
-  override readonly name = 'xlsx';
+/**
+ * 旧 XlsxConverter 收敛为 infra 统一抽取实现（2026-12-19，Phase 1 OFF-17）。
+ * 避免与 documentReadService 的 XlsxExtractor 双轨（公式/类型/宽列表行为不一致）。
+ */
+export class XlsxConverter extends BaseConverter {
+  override readonly name: string = 'xlsx';
   override readonly priority = PRIORITY_SPECIFIC_FILE_FORMAT;
   override readonly supportedExtensions = ['.xlsx'];
   override readonly supportedMimeTypes = [
@@ -26,65 +18,10 @@ export class XlsxConverter extends HtmlConverter {
   override async convert(
     context: ConversionContext
   ): Promise<ConversionResult> {
-    if (_depError) {
-      throw AppError.fromCode(ErrorCodes.MISSING_DEPENDENCY, {
-        context: {
-          dependency: 'xlsx',
-          format: 'xlsx',
-          note: '运行：npm install xlsx',
-        },
-        cause: _depError,
-      });
-    }
-
     const buffer =
       typeof context.content === 'string'
         ? Buffer.from(context.content, 'utf-8')
         : context.content;
-
-    const workbook = _xlsx.read(buffer, { type: 'buffer' });
-    const parts: string[] = [];
-
-    for (const sheetName of workbook.SheetNames) {
-      const sheet = workbook.Sheets[sheetName];
-      const html = this.sheetToHtml(sheet);
-      const md = this.convertString(html);
-      parts.push(`## ${sheetName}\n\n${md}`);
-    }
-
-    return { markdown: parts.join('\n\n') };
-  }
-
-  private sheetToHtml(sheet: any): string {
-    const ref = sheet['!ref'];
-    if (!ref) return '';
-
-    const range = _xlsx.utils.decode_range(ref);
-    const rows: string[] = [];
-
-    for (let r = range.s.r; r <= range.e.r; r++) {
-      const cells: string[] = [];
-      for (let c = range.s.c; c <= range.e.c; c++) {
-        const addr = _xlsx.utils.encode_cell({ r, c });
-        const cell = sheet[addr];
-        const val = cell && cell.v !== undefined ? String(cell.v) : '';
-        cells.push(`<td>${this.escapeHtml(val)}</td>`);
-      }
-      const tag = r === range.s.r ? 'th' : 'td';
-      const inner = cells
-        .map((c) => c.replace('<td>', `<${tag}>`).replace('</td>', `</${tag}>`))
-        .join('');
-      rows.push(`<tr>${inner}</tr>`);
-    }
-
-    return `<table>\n${rows.join('\n')}\n</table>`;
-  }
-
-  private escapeHtml(str: string): string {
-    return str
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+    return { markdown: extractXlsxMarkdown(buffer) };
   }
 }

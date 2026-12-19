@@ -36,7 +36,12 @@
  * - 失败即抛（文件不存在 / pdfjs 不可用）——由调用方决定跳过或报错，
  *   不返回空页数组（空数组会被上层误判为"扫描件"而静默走 OCR）。
  */
-import { openPdfTextDocument, type PdfTextPage } from '../pdf/PdfTextLayer';
+import {
+  openPdfTextDocument,
+  openPdfTextDocumentFromBuffer,
+  type PdfTextDocumentHandle,
+  type PdfTextPage,
+} from '../pdf/PdfTextLayer';
 import { buildPagedDocument } from './pages';
 import type { DocumentExtractor, ExtractedDocument } from './types';
 
@@ -54,21 +59,35 @@ export function pdfPageToText(page: PdfTextPage): string {
   return lines.join('\n').trim();
 }
 
+async function extractFromHandle(
+  handle: PdfTextDocumentHandle,
+  path: string
+): Promise<ExtractedDocument> {
+  try {
+    const pages = Array.from(
+      { length: handle.totalPages },
+      (_, index) => index + 1
+    );
+    const structures = await handle.extractPages(pages);
+    const pagesText = structures.map(pdfPageToText);
+    return buildPagedDocument(path, '.pdf', pagesText);
+  } finally {
+    await handle.close();
+  }
+}
+
+/** buffer 级统一 PDF 抽取（供旧 PdfConverter 收敛复用，保留 blocks/tables 结构）。 */
+export async function extractPdfDocumentFromBuffer(
+  buffer: Buffer,
+  path = 'memory.pdf'
+): Promise<ExtractedDocument> {
+  return extractFromHandle(await openPdfTextDocumentFromBuffer(buffer), path);
+}
+
 export class PdfDocumentExtractor implements DocumentExtractor {
   readonly extensions = ['.pdf'];
 
   async extract(path: string): Promise<ExtractedDocument> {
-    const handle = await openPdfTextDocument(path);
-    try {
-      const pages = Array.from(
-        { length: handle.totalPages },
-        (_, index) => index + 1
-      );
-      const structures = await handle.extractPages(pages);
-      const pagesText = structures.map(pdfPageToText);
-      return buildPagedDocument(path, '.pdf', pagesText);
-    } finally {
-      await handle.close();
-    }
+    return extractFromHandle(await openPdfTextDocument(path), path);
   }
 }

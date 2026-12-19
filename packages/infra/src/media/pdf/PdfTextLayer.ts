@@ -11,8 +11,8 @@
  *   逐页 `blocks[]` 与启发式 `tables[]` —— 这是 `media_pdf_extract` 的 `mode=auto`
  *   判定"哪页文本稀疏、需要 OCR"的唯一依据。
  *
- * pdfjs 加载方式与 `PdfConverter.ensurePdfJsLoaded` 同源（require → `loadExternal`），
- * 因为构建产物里 `import.meta.url` 不可靠；两处都各自持有模块级缓存，互不影响。
+ * pdfjs 加载方式（require → `loadExternal`）为全仓唯一入口：`PdfDocumentExtractor` 与
+ * 旧 `PdfConverter` 均复用本模块，不再各自维护 pdfjs 加载逻辑。
  */
 
 import * as fs from 'fs';
@@ -110,9 +110,12 @@ function ensurePdfjsLoaded(): void {
     cMapUrl = resolvePdfjsCMapBaseUrl(path.resolve(distPath, 'cmaps'));
     return;
   } catch (primaryError) {
-    logger.warn('PdfTextLayer · 标准 require 加载 pdfjs 失败，改用 externalDeps', {
-      error: String(primaryError),
-    });
+    logger.warn(
+      'PdfTextLayer · 标准 require 加载 pdfjs 失败，改用 externalDeps',
+      {
+        error: String(primaryError),
+      }
+    );
   }
   try {
     pdfjsModule = loadExternal('pdfjs-dist/legacy/build/pdf') as PdfjsModule;
@@ -273,7 +276,9 @@ function detectTableRuns(lines: readonly PdfLine[]): PdfLine[][] {
   return runs;
 }
 
-function unionBbox(lines: readonly PdfLine[]): [number, number, number, number] {
+function unionBbox(
+  lines: readonly PdfLine[]
+): [number, number, number, number] {
   const minX = Math.min(...lines.map((l) => l.bbox[0]));
   const minY = Math.min(...lines.map((l) => l.bbox[1]));
   const maxX = Math.max(...lines.map((l) => l.bbox[0] + l.bbox[2]));
@@ -338,6 +343,13 @@ export async function openPdfTextDocument(
   if (!fs.existsSync(pdfPath)) {
     throw new Error(`PDF 文件不存在: ${pdfPath}`);
   }
+  return openPdfTextDocumentFromBuffer(fs.readFileSync(pdfPath));
+}
+
+/** buffer 级统一 PDF 文本层入口（供旧 PdfConverter 收敛复用）。 */
+export async function openPdfTextDocumentFromBuffer(
+  buffer: Buffer
+): Promise<PdfTextDocumentHandle> {
   ensurePdfjsLoaded();
   if (!pdfjsModule) {
     throw new Error(
@@ -345,7 +357,7 @@ export async function openPdfTextDocument(
     );
   }
 
-  const data = new Uint8Array(fs.readFileSync(pdfPath));
+  const data = new Uint8Array(buffer);
   const doc = await pdfjsModule.getDocument({
     data,
     disableFontFace: true,
@@ -370,10 +382,7 @@ export async function openPdfTextDocument(
         const page = await doc.getPage(pageNumber);
         const viewport = page.getViewport({ scale: 1 });
         const content = await page.getTextContent();
-        const structure = buildPdfPageStructure(
-          content.items,
-          viewport.height
-        );
+        const structure = buildPdfPageStructure(content.items, viewport.height);
         out.push({
           pageNumber,
           width: viewport.width,

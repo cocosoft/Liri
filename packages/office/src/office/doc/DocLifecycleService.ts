@@ -224,11 +224,13 @@ export class DocLifecycleService {
     this.requestQueue.flush();
     for (const dispose of this.metaDisposers) dispose();
     this.metaDisposers = [];
-    // N-6：注销编排器工作流工具，避免模块重启后重复注册
-    try {
-      this.ports.tools.unregisterTool('office:workflow');
-    } catch {
-      // @ignore-catch — 注销失败不阻塞模块销毁
+    // N-6：注销编排器工作流工具与文档流水线工具，避免模块重启后重复注册/残留
+    for (const toolName of ['office:workflow', 'office:doc-pipeline']) {
+      try {
+        this.ports.tools.unregisterTool(toolName);
+      } catch {
+        // @ignore-catch — 注销失败不阻塞模块销毁
+      }
     }
     this.status = Status.SHUTDOWN;
   }
@@ -587,6 +589,8 @@ export class DocLifecycleService {
     constraint: OfficeCLIVersionConstraint
   ): boolean {
     if (!info.version) return true;
+    // detectOfficeCLI() 已按 min/max 语义给出 incompatible 标记，必须消费，不能只查黑名单
+    if (info.incompatible === true) return false;
     if (constraint.knownIncompatible.includes(info.version)) return false;
     return true;
   }

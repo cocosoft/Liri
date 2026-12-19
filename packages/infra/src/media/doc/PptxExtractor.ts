@@ -183,42 +183,50 @@ function resolveNotesName(
   return null;
 }
 
+/** buffer 级统一 PPTX 抽取（供旧 PptxConverter 收敛复用，保留放映序与备注）。 */
+export function extractPptxBuffer(
+  buffer: Buffer,
+  path = 'memory.pptx'
+): ExtractedDocument {
+  const zip = ZipArchive.open(buffer);
+  const names = zip.names();
+  const nameSet = new Set(names);
+  const slideNames = resolveSlideNames(zip, names);
+
+  if (slideNames.length === 0) {
+    throw new Error(
+      `不是有效的 PPTX：${path} 内未找到 ppt/slides/slideN.xml（可能是 .ppt 旧格式或加密文档）`
+    );
+  }
+
+  const pagesText = slideNames.map((slideName) =>
+    extractSlideText(zip.readText(slideName))
+  );
+  const notes = slideNames.map((slideName) => {
+    const notesName = resolveNotesName(zip, nameSet, slideName);
+    return notesName ? extractNotesText(zip.readText(notesName)) : '';
+  });
+
+  const hasNotes = notes.some((note) => note.length > 0);
+  const markdown = slideNames
+    .map((_, index) => {
+      const body = pagesText[index] ?? '';
+      const note = notes[index]?.trim();
+      return `## 幻灯片 ${index + 1}\n\n${body}${note ? `\n\n【备注】\n${note}` : ''}`;
+    })
+    .join('\n\n');
+
+  return {
+    ...buildPagedDocument(path, '.pptx', pagesText),
+    markdown,
+    ...(hasNotes ? { notes } : {}),
+  };
+}
+
 export class PptxExtractor implements DocumentExtractor {
   readonly extensions = ['.pptx'];
 
   async extract(path: string): Promise<ExtractedDocument> {
-    const zip = ZipArchive.open(await readFile(path));
-    const names = zip.names();
-    const nameSet = new Set(names);
-    const slideNames = resolveSlideNames(zip, names);
-
-    if (slideNames.length === 0) {
-      throw new Error(
-        `不是有效的 PPTX：${path} 内未找到 ppt/slides/slideN.xml（可能是 .ppt 旧格式或加密文档）`
-      );
-    }
-
-    const pagesText = slideNames.map((slideName) =>
-      extractSlideText(zip.readText(slideName))
-    );
-    const notes = slideNames.map((slideName) => {
-      const notesName = resolveNotesName(zip, nameSet, slideName);
-      return notesName ? extractNotesText(zip.readText(notesName)) : '';
-    });
-
-    const hasNotes = notes.some((note) => note.length > 0);
-    const markdown = slideNames
-      .map((_, index) => {
-        const body = pagesText[index] ?? '';
-        const note = notes[index]?.trim();
-        return `## 幻灯片 ${index + 1}\n\n${body}${note ? `\n\n【备注】\n${note}` : ''}`;
-      })
-      .join('\n\n');
-
-    return {
-      ...buildPagedDocument(path, '.pptx', pagesText),
-      markdown,
-      ...(hasNotes ? { notes } : {}),
-    };
+    return extractPptxBuffer(await readFile(path), path);
   }
 }

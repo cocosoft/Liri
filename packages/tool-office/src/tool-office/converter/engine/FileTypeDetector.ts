@@ -27,8 +27,10 @@ const EXTENSION_MIME_MAP: Record<string, string> = {
   '.rtf': 'application/rtf',
   '.odt': 'application/vnd.oasis.opendocument.text',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.xls': 'application/vnd.ms-excel',
   '.pptx':
     'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.ppt': 'application/vnd.ms-powerpoint',
   '.pdf': 'application/pdf',
   '.epub': 'application/epub+zip',
   '.zip': 'application/zip',
@@ -113,7 +115,8 @@ export class FileTypeDetector {
       logger.debug(`第三层 Magic Bytes 检测匹配`, {
         extension: magicResult.extension,
       });
-      return magicResult;
+      // 魔数/内容识别必须保留真实 path 与 size（原实现返回空 path/size）
+      return { ...magicResult, path: filePath, size: fileSize };
     }
 
     const ooxmlResult = this.detectOoxml(content);
@@ -121,7 +124,7 @@ export class FileTypeDetector {
       logger.debug(`第四层 OOXML 内容检测匹配`, {
         extension: ooxmlResult.extension,
       });
-      return ooxmlResult;
+      return { ...ooxmlResult, path: filePath, size: fileSize };
     }
 
     if (this.isTextContent(content)) {
@@ -174,14 +177,15 @@ export class FileTypeDetector {
 
   private detectOoxml(content: Buffer): FileInfo | null {
     if (!this.matchesMagic(content, ZIP_MAGIC)) return null;
-    if (content.length < 512) return null;
+    // ZIP 最小结构约 22B；不能按 512B 截断（极简/合成 OOXML 可能小于 512B）
+    if (content.length < 30) return null;
 
     const searchStr = (str: string): boolean => {
       const buf = Buffer.from(str);
       return content.includes(buf);
     };
 
-    if (searchStr('word/main.xml')) {
+    if (searchStr('word/document.xml')) {
       return this.makeFileInfo(
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         '.docx'

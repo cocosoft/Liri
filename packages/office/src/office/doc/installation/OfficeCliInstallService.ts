@@ -6,6 +6,10 @@
  */
 
 import { spawn } from 'child_process';
+import { createHash } from 'crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { GITHUB_RAW_BASE } from '@openliri/infra/constants';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { handleError } from '@openliri/infra/error/handleError';
@@ -16,6 +20,10 @@ import {
 import type { OfficeCLIInfo, OfficeCLIVersionConstraint } from '../types';
 
 const logger = getLogger('doc:installation');
+
+const SCRIPT_DOWNLOAD_TIMEOUT_MS = 30_000;
+const SCRIPT_DOWNLOAD_MAX_BYTES = 1024 * 1024;
+const INSTALL_RUN_TIMEOUT_MS = 180_000;
 
 /** 安装状态 */
 export type OfficeCliInstallState =
@@ -37,29 +45,96 @@ export interface OfficeCliInstallStatus {
   error?: string;
 }
 
-/** 安装命令构建（按平台选择官方脚本） */
-function buildInstallCommand(): { cmd: string; args: string[] } {
+/** 官方安装脚本 URL（强制 HTTPS，避免明文下载被执行） */
+function buildInstallScriptUrl(): string {
+  const base = GITHUB_RAW_BASE.replace(/\/+$/, '');
+  const scriptName =
+    process.platform === 'win32' ? 'install.ps1' : 'install.sh';
+  const url = new URL(`${base}/iOfficeAI/OfficeCLI/main/${scriptName}`);
+  if (url.protocol !== 'https:') {
+    throw new Error(`OfficeCLI 安装脚本必须使用 HTTPS：${url.protocol}`);
+  }
+  return url.toString();
+}
+
+/**
+ * 下载安装脚本到受管临时目录（不再 `irm | iex` / `curl | bash` 远程管道执行）。
+ * 返回本地脚本路径与清理函数；超时/超限/非 2xx 均失败。
+ */
+async function downloadInstallScript(): Promise<{
+  scriptPath: string;
+  cleanup: () => void;
+}> {
+  const url = buildInstallScriptUrl();
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(),
+    SCRIPT_DOWNLOAD_TIMEOUT_MS
+  );
+  try {
+    const response = await fetch(url, {
+      redirect: 'error',
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new Error(`下载安装脚本失败：HTTP ${response.status}`);
+    }
+    const script = await response.text();
+    if (!script.trim()) {
+      throw new Error('下载的安装脚本为空');
+    }
+    if (Buffer.byteLength(script, 'utf-8') > SCRIPT_DOWNLOAD_MAX_BYTES) {
+      throw new Error('安装脚本超过大小上限');
+    }
+    const sha256 = createHash('sha256').update(script).digest('hex');
+    logger.info('OfficeCLI 安装脚本已下载', { url, sha256 });
+    const tempDir = mkdtempSync(join(tmpdir(), 'liri-officecli-install-'));
+    const scriptPath = join(
+      tempDir,
+      process.platform === 'win32' ? 'install.ps1' : 'install.sh'
+    );
+    writeFileSync(scriptPath, script, 'utf-8');
+    return {
+      scriptPath,
+      cleanup: () => {
+        try {
+          rmSync(tempDir, { recursive: true, force: true });
+        } catch {
+          // @ignore-catch — 临时安装脚本清理失败不阻塞结果
+        }
+      },
+    };
+  } catch (err) {
+    if (controller.signal.aborted) {
+      throw new Error(
+        `下载安装脚本超时（${SCRIPT_DOWNLOAD_TIMEOUT_MS / 1000}s）`
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** 用本地脚本构建安装命令（参数数组直传，不经过 shell 管道） */
+function buildLocalInstallCommand(scriptPath: string): {
+  cmd: string;
+  args: string[];
+} {
   if (process.platform === 'win32') {
-    // Windows：官方 install.ps1（安装到 %LOCALAPPDATA%\OfficeCli 并注册用户 PATH）
     return {
       cmd: 'powershell',
       args: [
         '-NoProfile',
+        '-NonInteractive',
         '-ExecutionPolicy',
         'Bypass',
-        '-Command',
-        `irm ${GITHUB_RAW_BASE}/iOfficeAI/OfficeCLI/main/install.ps1 | iex`,
+        '-File',
+        scriptPath,
       ],
     };
   }
-  // macOS / Linux：官方 install.sh
-  return {
-    cmd: 'bash',
-    args: [
-      '-c',
-      `curl -fsSL ${GITHUB_RAW_BASE}/iOfficeAI/OfficeCLI/main/install.sh | bash`,
-    ],
-  };
+  return { cmd: 'bash', args: [scriptPath] };
 }
 
 /**
@@ -106,23 +181,31 @@ class OfficeCliInstallServiceImpl {
       return await this.getStatus();
     }
 
-    const { cmd, args } = buildInstallCommand();
     this.state = 'running';
     this.startedAt = Date.now();
     this.finishedAt = null;
     this.error = undefined;
-    logger.info('OfficeCLI 安装开始（R08 start）', { cmd, args });
+    logger.info('OfficeCLI 安装开始（R08 start）');
 
     // 异步后台执行，不阻塞 HTTP 响应
-    void this.runInstall(cmd, args);
+    void this.runInstall();
     return this.getStatus();
   }
 
   /**
-   * 后台执行安装脚本，完成后 re-detect 并记录完成/失败事件
+   * 后台执行安装：下载脚本到本地临时文件 → 超时可控地执行 → re-detect。
    */
-  private async runInstall(cmd: string, args: string[]): Promise<void> {
+  private async runInstall(): Promise<void> {
+    let cleanup: (() => void) | null = null;
     try {
+      const prepared = await downloadInstallScript();
+      cleanup = prepared.cleanup;
+      const { cmd, args } = buildLocalInstallCommand(prepared.scriptPath);
+      logger.info('OfficeCLI 安装命令就绪（R08 start）', {
+        cmd,
+        scriptPath: prepared.scriptPath,
+      });
+
       await new Promise<void>((resolve, reject) => {
         const child = spawn(cmd, args, {
           windowsHide: true,
@@ -131,19 +214,36 @@ class OfficeCliInstallServiceImpl {
         });
 
         let stderr = '';
+        let timedOut = false;
+        const timer = setTimeout(() => {
+          timedOut = true;
+          child.kill();
+        }, INSTALL_RUN_TIMEOUT_MS);
         child.stderr?.on('data', (chunk: Buffer) => {
           stderr += chunk.toString();
         });
 
-        child.on('error', (err) => reject(err));
+        child.on('error', (err) => {
+          clearTimeout(timer);
+          reject(err);
+        });
         child.on('close', (code) => {
-          if (code === 0) resolve();
-          else
+          clearTimeout(timer);
+          if (timedOut) {
+            reject(
+              new Error(
+                `安装脚本超时（${INSTALL_RUN_TIMEOUT_MS / 1000}s），已终止`
+              )
+            );
+          } else if (code === 0) {
+            resolve();
+          } else {
             reject(
               new Error(
                 `安装脚本退出码 ${code}${stderr ? `：${stderr.trim().slice(0, 500)}` : ''}`
               )
             );
+          }
         });
       });
 
@@ -170,6 +270,8 @@ class OfficeCliInstallServiceImpl {
         module: 'doc:installation',
         action: 'install',
       });
+    } finally {
+      cleanup?.();
     }
   }
 }

@@ -33,22 +33,38 @@ import { convertToHtml, extractRawText } from 'mammoth';
 import { htmlToMarkdown } from './htmlMarkdown';
 import type { ExtractedDocument, DocumentExtractor } from './types';
 
+type MammothInput = Parameters<typeof extractRawText>[0];
+
+async function extractDocxData(
+  input: MammothInput
+): Promise<{ text: string; markdown: string }> {
+  const [raw, html] = await Promise.all([
+    extractRawText(input),
+    convertToHtml(input),
+  ]);
+  const text = (raw.value ?? '').trim();
+  const markdown = htmlToMarkdown(html.value ?? '').trim() || text;
+  return { text, markdown };
+}
+
+/** buffer 级统一抽取（供旧 DocxConverter 收敛复用，避免 mammoth 双轨）。 */
+export async function extractDocxMarkdown(
+  buffer: Buffer
+): Promise<{ text: string; markdown: string }> {
+  return extractDocxData({ buffer });
+}
+
 export class DocxExtractor implements DocumentExtractor {
   readonly extensions = ['.docx'];
 
   async extract(path: string): Promise<ExtractedDocument> {
-    const [raw, html] = await Promise.all([
-      extractRawText({ path }),
-      convertToHtml({ path }),
-    ]);
-    const text = (raw.value ?? '').trim();
-    const markdown = htmlToMarkdown(html.value ?? '').trim() || text;
+    const data = await extractDocxData({ path });
     return {
       path,
       ext: '.docx',
-      text,
-      markdown,
-      meta: { charCount: text.length },
+      text: data.text,
+      markdown: data.markdown,
+      meta: { charCount: data.text.length },
       locators: [],
     };
   }

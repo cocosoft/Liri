@@ -136,4 +136,55 @@ describe('DocOrchestratorProvider', () => {
     expect(result.completedSteps).toEqual([]);
     expect(result.error).toContain('未注入工具执行器');
   });
+
+  it('工具以 success:false 返回失败（无 status）也终止，不继续后续步骤', async () => {
+    const calls: string[] = [];
+    const orchestrator = new DocOrchestrator();
+    orchestrator.setToolExecutor(async (tool) => {
+      calls.push(tool);
+      if (tool === 'doc:create-docx') {
+        return { success: false, error: '模板渲染失败' };
+      }
+      return { success: true, output: `${tool} 完成` };
+    });
+
+    const result = await orchestrator.execute('send-report', {});
+
+    expect(result.success).toBe(false);
+    expect(result.completedSteps).toEqual([]);
+    expect(result.error).toContain('模板渲染失败');
+    expect(calls).toEqual(['doc:create-docx']);
+  });
+
+  it('reply-with-doc：doc:command 产出的 filePath 也注入后续 mail:send 附件', async () => {
+    const calls: Array<{ tool: string; params: Record<string, unknown> }> = [];
+    const orchestrator = new DocOrchestrator();
+    orchestrator.setToolExecutor(async (tool, params) => {
+      calls.push({ tool, params: { ...params } });
+      if (tool === 'mail:search') {
+        return { status: 'success', output: '邮件正文' };
+      }
+      if (tool === 'doc:command') {
+        return {
+          status: 'success',
+          output: '文档已生成',
+          data: { filePath: '/tmp/reply.docx' },
+        };
+      }
+      return { status: 'success', output: '已发送' };
+    });
+
+    const result = await orchestrator.execute('reply-with-doc', {
+      query: '合同',
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.completedSteps).toEqual([
+      'mail:search',
+      'doc:command',
+      'mail:send',
+    ]);
+    const mailSend = calls.find((c) => c.tool === 'mail:send');
+    expect(mailSend?.params.attachments).toContain('/tmp/reply.docx');
+  });
 });

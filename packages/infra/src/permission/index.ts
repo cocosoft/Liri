@@ -157,8 +157,10 @@ export type {
 export {
   buildApprovalOptions,
   buildToolApprovalCard,
+  resolveApprovalWorkspaceMarker,
 } from './toolApprovalSubmission';
 export type {
+  ApprovalWorkspaceMarker,
   ToolApprovalCard,
   ToolApprovalCardInput,
 } from './toolApprovalSubmission';

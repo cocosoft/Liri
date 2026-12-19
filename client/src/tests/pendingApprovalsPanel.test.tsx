@@ -78,6 +78,37 @@ describe("PendingApprovalsPanel — 全局待审批入口", () => {
     expect(url).not.toContain("sessionId=");
   });
 
+  it("固定展示风险级与工作区内外标记（来自 inbox metadata）", async () => {
+    vi.spyOn(http, "get").mockResolvedValue({
+      ok: true,
+      data: {
+        total: 1,
+        items: [
+          inboxItem({
+            metadata: {
+              toolName: "file_write",
+              risk: "write",
+              workspaceMarker: "outside",
+            },
+          }),
+        ],
+      },
+      error: undefined,
+    });
+
+    render(<PendingApprovalsPanel />);
+    act(() => {
+      usePendingApprovalsStore.getState().openPanel();
+    });
+
+    expect(
+      await screen.findByText(String(i18n.t("chat.inboxRiskWrite"))),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(String(i18n.t("chat.inboxWorkspaceOutside"))),
+    ).toBeTruthy();
+  });
+
   it("点击批准 ⇒ POST /v1/inbox/:id/reply，生效后从列表移除", async () => {
     vi.spyOn(http, "get")
       .mockResolvedValueOnce({

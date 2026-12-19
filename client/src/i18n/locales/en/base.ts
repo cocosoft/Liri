@@ -1237,6 +1237,16 @@ const enBase = {
     inboxTypeApproval: "Approval",
     inboxTypeQuestion: "Question",
     inboxTypeAuthorization: "Authorization",
+    // 2026-12-19 (P0 default-safety): approval card always shows risk + workspace marker
+    inboxRiskRead: "Read-only",
+    inboxRiskWrite: "Local write",
+    inboxRiskShell: "Shell",
+    inboxRiskExternal: "External",
+    inboxRiskUndeclared: "Undeclared risk",
+    inboxRiskDiscuss: "Chat",
+    inboxWorkspaceInside: "Inside workspace",
+    inboxWorkspaceOutside: "Outside workspace",
+    inboxWorkspaceNoWorkspace: "No workspace",
     // P0 (2026-11-07): button labels state the scope — no more "command vs tool" guessing
     inboxReplyApprove: "Run once",
     inboxReplyReject: "Reject",

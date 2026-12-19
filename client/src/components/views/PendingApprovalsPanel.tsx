@@ -16,6 +16,12 @@ import {
   inboxReplyNotAppliedReason,
   isInboxReplyApplied,
 } from "../ChatArea/inboxReplyResult";
+import {
+  APPROVAL_RISK_LABEL_KEYS,
+  APPROVAL_WORKSPACE_LABEL_KEYS,
+  isHighRiskApproval,
+  isOutsideWorkspaceMarker,
+} from "../ChatArea/approvalBadges";
 import { currentLocale } from "../../utils/format";
 
 function formatCreatedAt(ts?: number): string {
@@ -171,6 +177,37 @@ export default function PendingApprovalsPanel() {
                     </span>
                   )}
                 </div>
+
+                {(item.risk || item.workspaceMarker) && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    {item.risk && (
+                      <span
+                        className={`text-[11px] px-1.5 py-0.5 rounded font-medium ${
+                          isHighRiskApproval(item.risk)
+                            ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                            : "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+                        }`}
+                      >
+                        {APPROVAL_RISK_LABEL_KEYS[item.risk]
+                          ? t(APPROVAL_RISK_LABEL_KEYS[item.risk])
+                          : item.risk}
+                      </span>
+                    )}
+                    {item.workspaceMarker && (
+                      <span
+                        className={`text-[11px] px-1.5 py-0.5 rounded font-medium ${
+                          isOutsideWorkspaceMarker(item.workspaceMarker)
+                            ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300"
+                            : "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300"
+                        }`}
+                      >
+                        {APPROVAL_WORKSPACE_LABEL_KEYS[item.workspaceMarker]
+                          ? t(APPROVAL_WORKSPACE_LABEL_KEYS[item.workspaceMarker])
+                          : item.workspaceMarker}
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {item.message && (
                   <p className="mt-1 text-xs text-gray-600 dark:text-gray-400 whitespace-pre-wrap break-words line-clamp-3">

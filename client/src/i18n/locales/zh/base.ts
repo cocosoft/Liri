@@ -1181,6 +1181,16 @@ const zhBase = {
     inboxTypeApproval: "审批",
     inboxTypeQuestion: "提问",
     inboxTypeAuthorization: "授权",
+    // 2026-12-19（P0 默认安全）：审批卡固定展示风险级与工作区内外标记
+    inboxRiskRead: "只读",
+    inboxRiskWrite: "本地写入",
+    inboxRiskShell: "命令执行",
+    inboxRiskExternal: "外部操作",
+    inboxRiskUndeclared: "未声明风险",
+    inboxRiskDiscuss: "对话",
+    inboxWorkspaceInside: "工作区内",
+    inboxWorkspaceOutside: "工作区外",
+    inboxWorkspaceNoWorkspace: "未声明工作区",
     // P0（2026-11-07）：按钮文案自带**作用域**——用户不再需要猜"这是命令还是工具"
     inboxReplyApprove: "仅这次执行",
     inboxReplyReject: "拒绝",

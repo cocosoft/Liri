@@ -1,8 +1,7 @@
 /**
  * CreateDocModal — 文档创建模态框
- * 根据 DocModule 状态显示不同内容：
- * - degraded: OfficeCLI 安装引导
- * - full: 文档创建表单（引导到聊天界面）
+ * OFF-22 / OFF-20：后端 degraded（OfficeCLI 未安装）仍可用内置原生生成器创建文档，
+ * 因此仅在模块未就绪时阻止创建；模板列表来自 /v1/doc/status 的真实模板名。
  */
 
 import { useState, useEffect } from "react";
@@ -10,6 +9,14 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { officeService } from "../../../services/officeService";
 import { useChatStore } from "../../../stores/chat";
+
+/** 已知模板名 → 文案 key（未知模板回退显示原始名称） */
+const TEMPLATE_LABEL_KEYS: Record<string, string> = {
+  "weekly-report": "office.docTemplateWeekly",
+  "meeting-minutes": "office.docTemplateMeeting",
+  "tech-design": "office.docTemplateTechDesign",
+  prd: "office.docTemplatePrd",
+};
 
 interface CreateDocModalProps {
   /** 默认文档类型 */
@@ -25,21 +32,35 @@ export default function CreateDocModal({
   const navigate = useNavigate();
   const [type, setType] = useState(defaultType);
   const [template, setTemplate] = useState("");
+  const [templates, setTemplates] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const [statusCheck, setStatusCheck] = useState<
-    "loading" | "ready" | "degraded"
+    "loading" | "ready" | "unavailable"
   >("loading");
+  const [degradedMode, setDegradedMode] = useState(false);
 
-  // 进入时检查 OfficeCLI 状态
+  // 进入时检查文档模块状态（full / degraded 均可创建；degraded 走内置原生生成）
   useEffect(() => {
     officeService
       .getDocStatus()
       .then((res) => {
-        const installed = res.data?.data?.officeCliInfo?.installed || false;
-        setStatusCheck(installed ? "ready" : "degraded");
+        const data = res.data?.data;
+        const status = data?.status;
+        if (status === "full" || status === "degraded") {
+          setDegradedMode(status === "degraded");
+          setTemplates(data?.templates ?? []);
+          setStatusCheck("ready");
+        } else {
+          setStatusCheck("unavailable");
+        }
       })
-      .catch(() => setStatusCheck("degraded"));
+      .catch(() => setStatusCheck("unavailable"));
   }, []);
+
+  function templateLabel(name: string): string {
+    const key = TEMPLATE_LABEL_KEYS[name];
+    return key ? t(key, name) : name;
+  }
 
   /** 通过 AI 聊天创建文档 */
   async function handleCreate() {
@@ -51,7 +72,10 @@ export default function CreateDocModal({
         pptx: t("office.docPromptPptx"),
       };
       const prompt = template
-        ? t("office.docPromptFromTemplate", { template: t(template), type })
+        ? t("office.docPromptFromTemplate", {
+            template: `${templateLabel(template)}（${template}）`,
+            type,
+          })
         : prompts[type] || prompts.docx;
       await useChatStore.getState().sendMessage(prompt);
       onClose();
@@ -91,26 +115,14 @@ export default function CreateDocModal({
             </div>
           )}
 
-          {statusCheck === "degraded" && (
+          {statusCheck === "unavailable" && (
             <div className="text-center py-4">
-              <span className="text-2xl mb-3 block">⚠️</span>
               <p className="text-sm text-amber-800 dark:text-amber-200 font-medium mb-2">
-                {t("office.cliNotInstalledTitle", "OfficeCLI 未安装")}
+                {t("office.docModuleNotReadyTitle", "文档模块未就绪")}
               </p>
               <p className="text-xs text-amber-700 dark:text-amber-300 mb-4">
-                {t(
-                  "office.docCliInstallHint",
-                  "文档创建需要 OfficeCLI 命令行工具。请在 PowerShell（管理员）中运行以下命令安装：",
-                )}
+                {t("office.docModuleNotReadyHint", "请稍后重试")}
               </p>
-              <div className="bg-gray-100 dark:bg-gray-900 rounded-lg p-3 mb-3 text-left">
-                <code className="block text-xs text-blue-700 dark:text-blue-300">
-                  cd BA_REF\OfficeCLI-main
-                </code>
-                <code className="block text-xs text-blue-700 dark:text-blue-300">
-                  .\install.ps1
-                </code>
-              </div>
               <button
                 onClick={onClose}
                 className="px-4 py-2 text-xs bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors"
@@ -122,6 +134,23 @@ export default function CreateDocModal({
 
           {statusCheck === "ready" && (
             <div className="space-y-4">
+              {degradedMode && (
+                <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 p-3">
+                  <div className="text-xs font-medium text-amber-800 dark:text-amber-200 mb-1">
+                    {t(
+                      "office.docDegradedTitle",
+                      "OfficeCLI 未安装（降级模式）",
+                    )}
+                  </div>
+                  <div className="text-xs text-amber-700 dark:text-amber-300">
+                    {t(
+                      "office.docDegradedHint",
+                      "仍可使用内置原生生成器创建文档；高级版式、编辑与渲染需安装 OfficeCLI。",
+                    )}
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">
                   {t("office.docType", "文档类型")}
@@ -155,16 +184,11 @@ export default function CreateDocModal({
                   <option value="">
                     {t("office.docTemplateNone", "无模板")}
                   </option>
-                  <option value="office.docTemplateWeekly">
-                    {t("office.docTemplateWeekly", "周报")}
-                  </option>
-                  <option value="office.docTemplateMeeting">
-                    {t("office.docTemplateMeeting", "会议纪要")}
-                  </option>
-                  <option value="office.docTemplateTechDesign">
-                    {t("office.docTemplateTechDesign", "技术设计")}
-                  </option>
-                  <option value="PRD">PRD</option>
+                  {templates.map((name) => (
+                    <option key={name} value={name}>
+                      {templateLabel(name)}
+                    </option>
+                  ))}
                 </select>
               </div>
 

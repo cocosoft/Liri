@@ -240,6 +240,12 @@ export const enWorkspaceOffice = {
   docTemplateWeekly: "Weekly Report",
   docTemplateMeeting: "Meeting Minutes",
   docTemplateTechDesign: "Technical Design",
+  docTemplatePrd: "PRD",
+  docModuleNotReadyTitle: "Document module not ready",
+  docModuleNotReadyHint: "Please try again later",
+  docDegradedTitle: "OfficeCLI not installed (degraded mode)",
+  docDegradedHint:
+    "Documents can still be created with the built-in native generator; advanced layout, editing and rendering require OfficeCLI.",
   docTemplateInputs: "Input",
   docTemplateWeeklyScenario: "This week's summary and next week's plan",
   docTemplateWeeklyInputs: "Work item list",

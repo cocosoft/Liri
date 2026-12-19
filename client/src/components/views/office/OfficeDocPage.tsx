@@ -76,6 +76,10 @@ export default function OfficeDocPage() {
   const [createModalType, setCreateModalType] = useState<
     "docx" | "xlsx" | "pptx"
   >("docx");
+  /** 后端文档模块状态：full / degraded 均可创建（degraded 走内置原生生成，OFF-20） */
+  const [docModuleStatus, setDocModuleStatus] = useState<string>("");
+  const creationReady =
+    docModuleStatus === "full" || docModuleStatus === "degraded";
 
   useEffect(() => {
     fetchDocStatus().finally(() => setLoading(false));
@@ -132,6 +136,13 @@ export default function OfficeDocPage() {
         return;
       }
       const data = res.data?.data ?? {};
+      setDocModuleStatus(
+        typeof data?.status === "string"
+          ? data.status
+          : data?.officeCliInfo?.installed
+            ? "full"
+            : "degraded",
+      );
       setDocStatus(
         data?.officeCliInfo?.installed ? "active" : "degraded",
         data?.templates ?? [],
@@ -143,7 +154,7 @@ export default function OfficeDocPage() {
   }
 
   async function handleCreateViaAI(template?: TemplateDef) {
-    if (docStatus !== "active") {
+    if (!creationReady) {
       setCreateModalType("docx");
       setShowCreateModal(true);
       return;
@@ -163,7 +174,7 @@ export default function OfficeDocPage() {
   }
 
   async function handleCreateExcel() {
-    if (docStatus !== "active") {
+    if (!creationReady) {
       setCreateModalType("xlsx");
       setShowCreateModal(true);
       return;
@@ -184,7 +195,7 @@ export default function OfficeDocPage() {
   }
 
   async function handleCreatePptx() {
-    if (docStatus !== "active") {
+    if (!creationReady) {
       setCreateModalType("pptx");
       setShowCreateModal(true);
       return;
@@ -206,7 +217,7 @@ export default function OfficeDocPage() {
 
   /** 点击创建文档按钮（含状态检测） */
   function handleCreateDoc() {
-    if (docStatus !== "active") {
+    if (!creationReady) {
       setCreateModalType("docx");
       setShowCreateModal(true);
       return;
@@ -259,10 +270,15 @@ export default function OfficeDocPage() {
                 ? "..."
                 : docStatus === "active"
                   ? t("office.connected", "OfficeCLI 已连接")
-                  : t(
-                      "office.notInstalled",
-                      "OfficeCLI 未安装 — 文档创建不可用",
-                    )}
+                  : creationReady
+                    ? t(
+                        "office.docDegradedTitle",
+                        "OfficeCLI 未安装（降级模式）",
+                      )
+                    : t(
+                        "office.notInstalled",
+                        "OfficeCLI 未安装 — 文档创建不可用",
+                      )}
             </p>
           </div>
         </div>
@@ -282,22 +298,21 @@ export default function OfficeDocPage() {
               <span className="text-xl mt-0.5 shrink-0">⚠️</span>
               <div className="flex-1">
                 <h3 className="text-sm font-semibold text-amber-800 dark:text-amber-200 mb-2">
-                  {t("office.cliNotInstalledTitle", "OfficeCLI 未安装")}
+                  {creationReady
+                    ? t(
+                        "office.docDegradedTitle",
+                        "OfficeCLI 未安装（降级模式）",
+                      )
+                    : t("office.docModuleNotReadyTitle", "文档模块未就绪")}
                 </h3>
                 <p className="text-xs text-amber-700 dark:text-amber-300 mb-3">
-                  {t(
-                    "office.docCliRunHint",
-                    "文档创建需要 OfficeCLI 命令行工具。请在 PowerShell（管理员）中运行：",
-                  )}
+                  {creationReady
+                    ? t(
+                        "office.docDegradedHint",
+                        "仍可使用内置原生生成器创建文档；高级版式、编辑与渲染需安装 OfficeCLI。",
+                      )
+                    : t("office.docModuleNotReadyHint", "请稍后重试")}
                 </p>
-                <div className="bg-white dark:bg-gray-900 border border-amber-200 dark:border-amber-800 rounded-lg p-3 mb-3 space-y-1">
-                  <code className="block text-xs text-blue-700 dark:text-blue-300">
-                    cd BA_REF\OfficeCLI-main
-                  </code>
-                  <code className="block text-xs text-blue-700 dark:text-blue-300">
-                    .\install.ps1
-                  </code>
-                </div>
                 <button
                   onClick={() => {
                     setLoading(true);
@@ -450,7 +465,7 @@ export default function OfficeDocPage() {
             </div>
           ) : (
             <div className="border border-dashed border-gray-300 dark:border-gray-700 rounded-xl p-8 text-center text-sm text-gray-400">
-              {docStatus === "active"
+              {creationReady
                 ? t("office.docNoDocActive", "暂无已生成文档")
                 : t("office.docNoDocInactive", "安装 OfficeCLI 后即可创建文档")}
             </div>

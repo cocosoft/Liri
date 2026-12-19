@@ -1,0 +1,3109 @@
+
+===== PAGE 1 =====
+2026-11-19
+GUARD: Stabilizing Recursive
+Self-Improvement with Regret Guidance
+Minghe Zhang1,*, Xuetao Kang1,*, Yifei Ming1, Yanfei Chen1, Han Yu1, Yufan Zhuang1 and Chen-Yu Lee1
+1Google Cloud,*Equal contribution
+AutonomousAIagentspairafrozenbasemodelwithaneditableharnessofprompts, skills, toolrules, and
+memory. Recursive self-improvement (RSI) adapts this harness from experience without weight updates,
+yet self-editing without external graders often backfires: reflection and scalar scores conflatewhat an
+edit newly brokewithwhat remains unsolved, causing local regressions, skill forgetting, and memory
+bloat. We introduce GUARD (Grader-free Unsupervised Environment Design [UED] with Adaptive Rule
+Distillation), a closed-loop framework for reference-free continual harness evolution. Our key insight is
+to decompose each task into pre-execution self-checks and guide harness updates viadirectional regret.
+Each round grades trajectories against these checks, pinning mastered rules while prioritizing newly
+broken behaviors, and selects among parallel candidate edits by critic-free group-relative fitness. A
+Soft-HURTgate then promotes an edit only when gains outweigh regressions, scoping specialized fixes
+to prevent over-triggering and guaranteeing non-regression on its gated buffer. At test time, one frozen
+harness runs in a single pass. Across benchmarks on memory, skill evolution, continual task streams,
+and domain reasoning,GUARD consistently improves performance without catastrophic forgetting or
+memory pollution while substantially cutting deployment token usage.
+1. Introduction
+Modern language model agents combine a frozen
+base model with a surroundingharnessof
+prompts, reusable skills, tool interfaces, memory,
+andcontrollogic[ 31,42,20,45]. Inpractice,this
+harness decides whether the same model checks
+the right state before acting, calls tools with valid
+arguments, recovers from failed commands, and
+carriesusefulrulesacrosssessions[ 52,40]. Much
+recent progress in deployed agents comes from
+harness engineering, yet tuning harnesses by hand
+scales poorly: engineers can inspect only a small
+slice of failed runs, and fixed designs quickly
+go stale as tools, schemas, and user workflows
+change [5, 49].Recursive self-improvement(RSI)
+aims to automate this loop by turning past expe-
+rience into persistent edits that improve future
+runs [54, 38, 44, 26]. Because frontier models of-
+ten sit behind black-box APIs with frozen weights
+andopen-worldtasksrarely provideground-truth
+rewards for weight-space reinforcement learning
+[60, 62, 13, 46], treating the editable harness
+as a non-parametric policy around the frozen
+model offers a practical, inspectable way to im-
+prove agents after deployment [23, 36].
+0 1 2 3
+Continual block
+68
+70
+72
+74Accuracy (%)
+Prior Harnesses
+Oscillate & forget
+0 1 2 3
+Continual block
+GUARD (Ours)
+0 drops · 0 forget
+73.2% (+3.3pp)
+Base
+GEPA
+Meta-Harness
+Hermes+
+RRSI
+GUARD (Ours)
+Figure 1| Continual harness evolution across
+shifting tasks.Left:OnDrift Gauntlet[ 5]
+(four continual task streams under single-model
+Gemini 4 ), prior persistent harnesses oscillate
+across adaptation blocks and drop below the base
+agent as new edits overwrite earlier skills.Right:
+GUARD improves monotonically at every check-
+point with zero block drops and zero post-block
+forgetting.
+Early automated methods search over prompts
+or agent code offline using labeled training splits
+before deployment [18, 12, 55, 58, 20]. The re-
+sulting static harnesses struggle when test-time
+Corresponding author(s): minghezhang@google.com, xuetaok@google.com
+©2026 Google. All rights reserved
+arXiv:2611.23476v1  [cs.AI]  17 Nov 2026
+===== PAGE 2 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Reference-Free Continual Adaptation (Rounds t = 1 … T) Frozen LLM πθ Evolved Playbook Wt
+1 Self-Review
+Within Round t
+Incumbent Wt−1
++ Frozen πθ → Rollout τ
+Turn-0 Checklist
+C(q) from Prompt
+Verdict r(τ, c) ∈  {0, 1}
+2 Paired Regret
+Analyze Seam
+Priority(c) =
+Δhurt + Δgap
+Rule Pinning
+Keep proven rules
+[iff]  & (τ+, τ−)
+3 Pool & Selection
+Propose Seam (M ≥ 2 Slots, Seed s0)
+Prompts st,1…M ∈  Pt
+→ Playbooks (1…M)t
+Fitness m → ★  Winner t
+ContrastEvolve (m+, m−) → Pt+1
+W~
+A^ W~
+4 Soft-HURT
+Gate Seam
+Gain > Hurt
++ [iff]  Repair
+✓  Ship t → Wt
+↺  Keep Wt−1, log Lg
+W~
+Test-Time Deploy
+(pass@1)
+Frozen WT
++ Frozen Base LLM πθ
+Self-Review: OFF
+M-Slot Pool: OFF
+Soft-HURT Gate: OFF
+Single Rollout (1×)
+O(1) Context CostPLAYBOOK VAULT ← Round t + 1 : Read Updated Wt & Rejection Ledger Lg
+t=T
+Figure 2|GUARD : regret-guided continual recursive self-improvement of agent harnesses(Grader-
+free UED with Adaptive Rule Distillation).Adaptation phase (§4):across rounds, the frozen model
+executes tasks with the current harness while a reference-free self-reviewer checks simple task
+requirements on each trajectory;Analyze separates newly broken behaviors from remaining gaps
+and pins working rules;Propose compares passing and failing runs to write targeted rules that state
+when they apply; andGate (Soft-HURT) keeps an update only when gains outweigh regressions while
+logging rejected edits so bad changes are not repeated.Test-time evaluation:candidate pooling,
+self-review, and gating are turned off, deploying the single frozen harness for standard single-run
+evaluation (pass@1on all primary benchmarks, matching the base agent’s rollout budget).
+tasks shift. Newer approaches regularize offline
+search for out-of-distribution generalization [45],
+probe per-task harnesses online while saving
+reusable lessons [49], or append reflections and
+skills across episodes [59, 30, 50, 1]. Yet contin-
+ually updating a single persistent harness across
+rounds without reference answers or external
+graders often degrades performance over time
+[5]. Because every edit changes subsequent roll-
+outs, free-form reflection and scalar task scores
+mix two distinct failure signals: behaviors the
+latest editnewly brokeand capability gaps the
+agentstill has not solved. Mixing these signals
+across rounds causes three failure modes:lo-
+cal overfitting(over-triggering), where a broad
+rule written for recent failures breaks tasks that
+already worked;catastrophic forgetting, where
+shifts in workflow, topic, or domain overwrite
+earlier skills [5]; andmemory pollution, where
+unverified additions accumulate stale or conflict-
+ing rules that bloat the prompt. Over multiple
+rounds, self-editingcanleaveanagentworsethan
+its starting point (Figure 1).
+Central Question.How can an autonomous
+agent continually improve its persistent har-
+ness in a reference-free setting without inter-
+fering with or catastrophically forgetting pre-
+viously learned skills?
+We address this challenge by casting harness
+adaptation around a frozen model as gradient-
+free policy optimization in text space, guided by
+two ideas from reinforcement learning: curricu-
+lum regret from unsupervised environment de-
+sign (UED) [7, 14, 15, 35] and critic-free group-
+relative scoring from Group Relative Policy Opti-
+mization (GRPO) [37, 3]. We never update the
+model weights or train a value critic: the harness
+is the only part of the policy that changes (§2).
+We implement this approach inGUARD(Grader-
+free UED with Adaptive Rule Distillation; Figure 2,
+§4). Before executing a task,GUARD compiles the
+task prompt and tool schema into a fixed check-
+list of atomic binary checks (§4.1) and grades
+completed runs with a two-layer (sandbox execu-
+tion plus semantic trace) self-reviewer, because
+checking one requirement on a finished trace is
+simpler than satisfying every constraint during
+generation. Across rounds,Analyze (§4.2) pins
+2
+===== PAGE 3 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+criteria that stay satisfied and ranks newly bro-
+ken criteria ahead of unsolved gaps;Propose
+(§4.3) samples a parallel group of candidate ed-
+its, scores them against each other on the same
+tasks, and contrasts the best and worst candi-
+dates to rewrite its proposal prompts; andGate
+(§4.4) promotes the winner only when its gains
+exceed induced regressions (Soft-HURT), narrow-
+ing rules that cause isolated drops with[iff]
+preconditions and logging rejected edits. At test
+time, candidate pooling, self-review, and gating
+are turned off, and the agent runs a single pass
+(pass@1) with its frozen harness.
+Three choices separateGUARD from prior har-
+ness learners. Reflexion andGEPAupdate from
+free-form reflection or scalar and Pareto scores,
+so they cannot tell a new regression from an old
+gap; GUARD ranks checklist criteria by paired
+directional regret.Meta-Harnesssearches
+agent code against raw trace archives, andRRSI
+rewrites one candidate per round behind a score-
+band gate that leaves per-task drops unbounded;
+GUARD scores a parallel group of candidates on
+the same tasks and promotes the winner only
+when its gains exceed induced regressions, nar-
+rowing rules with[iff] preconditions instead
+of deleting them. We evaluateGUARD across four
+benchmark settings (§5–§6, Appendix C):PAST-
+Bench[ 50],EvoHarnessBench[ 17],Drift
+Gauntlet[ 5], and professional legal and finan-
+cial reasoning suites [2, 16, 27]. Our contribu-
+tions are threefold:
+• Trace-grounded checklist self-review and
+directional regret (Analyze, §2–§4.2).We
+formulate reference-free harness adaptation
+over a frozen model using paired directional
+regret on pre-execution task checklists. We
+prove that dense checklist grading removes
+the1/𝜖 passive-discovery penalty on rare task
+invariants (Theorem 2), that paired priority
+ranks every fresh regression above every non-
+regressed criterion in the single-rollout binary
+case and pins exactly the mastered criteria
+(Proposition 1), and that gating keeps self-
+review scores non-decreasing on each round’s
+gated task buffer (Theorem 1).
+• GRPO-inspired candidate pooling and con-
+trastive prompt evolution without weight
+updates (Propose, §4.3).Inspired by group-
+relative reinforcement learning [37, 3], GUARD
+samples a parallel group of candidate har-
+nesses from one domain-agnostic seed prompt,
+evaluates them on the same task batch, and
+ranks them by critic-free group-standardized
+fitness (a selection step, not a gradient step)
+while contrasting the best and worst group
+candidates to rewrite proposal prompts across
+rounds. In a controlled single-model ablation
+at equal budget, parallel two-candidate pool-
+ing beats sequential single-candidate search
+and cuts rejected gate rounds by64%, while
+deploying a single harness in one pass at test
+time.
+• Soft-HURT promotion gating and contin-
+ual generalization ( Gate, §4.4, §6, Ap-
+pendix C).Pairing Soft-HURT promotion with
+in-round [iff <condition>] precondition
+repair yields19/19non-regressive execution-
+gatedpromotionsacrossEvoHarnessBench,
+Drift Gauntlet, and the professional suites.
+GUARD is the only evaluated method with
+no negative backward or forward transfer on
+hostedEvoHarnessBench(FWT is zero be-
+cause the gate abstained at later stages) and
+cuts tokens per task by54.5%versus the base
+agent, incurs no stream-mean drop across all
+12block transitions and zero post-block for-
+getting on all fourDrift Gauntletstreams,
+and ties the memory-pollution floor onPAST-
+Bench.
+2. Background and Problem Formula-
+tion
+Agents, harnesses, and task streams.We
+model an autonomous agent𝐴=(𝜋 𝜃,𝑊𝑡,𝑔) as
+a frozen language model policy𝜋𝜃 paired with an
+inspectableharness state𝑊𝑡,𝑔 at adaptation round
+𝑡∈{ 0, 1,...,𝑇} (𝑊0,𝑔 empty; subscript𝑔 omitted
+when clear) [20, 45]. Tasks arrive from groups
+𝑔∈ G indexing roles, task families, or, when
+a continual stream hides group labels and drift
+boundaries [5], the pre-execution (Turn-0, be-
+fore the solver’s first action) observable tool and
+schema signature of query𝑞∈Q 𝑔. We call𝑊𝑡,𝑔 a
+non-parametricpolicy component because it is ed-
+itable text rather than model weights: condition-
+3
+===== PAGE 4 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+ing on it steers rollouts𝜏∼𝜋 𝜃(·|𝑞,𝑊 𝑡,𝑔), while
+𝜃 stays fixed during both adaptation and testing.
+In reinforcement-learning terms, an action is a
+harness edit, its reward is the gated self-review
+fitness𝑅𝑚 (§4.3), and only𝑊 is optimized. While
+this formulation accommodates general text or
+code harnesses [26], we instantiate𝑊𝑡,𝑔 as struc-
+tured Markdown files, termed aharness playbook,
+organizing workflow instructions, entity-grouped
+domain rules, reusable skills (SKILL.md), per-
+sistent memories (MEMORY.md), and optional
+pre-submit checks, with specialized exceptions
+scoped by explicit[iff <condition>] precon-
+ditions.
+Reference-free continual evolution and non-re-
+gressive RSI.Let 𝑉★(𝑞,𝜏)∈[ 0, 100] denote the
+unobserved task evaluator, unavailable through-
+outadaptation. Observingonlytaskprompts, tool
+interfaces, execution trajectories, and runtime
+states in interaction historyH𝑡,𝑔, a reference-free
+harnessevolverErecursively updates the incum-
+bent across adaptation rounds:
+𝑊𝑡,𝑔 =E  
+𝑊𝑡−1,𝑔,H 𝑡,𝑔
+
+, 𝑡=1,...,𝑇≤𝑇 max.(1)
+At test time, evolution freezes and each un-
+seen query 𝑞∈ Q 𝑔 executes under the single
+promoted harness𝑊𝑇,𝑔 to maximize𝜇𝑔(𝑊𝑇,𝑔)=
+𝔼𝑞∈Q 𝑔,𝜏∼𝜋𝜃(·|𝑞,𝑊𝑇,𝑔)[𝑉★(𝑞,𝜏)] . Because E updates
+𝑊𝑡,𝑔 adaptively from finite online rollouts with-
+out 𝑉★, continual generalization under Eq.(1)
+requires improving𝜇𝑔 without local overfitting
+on solved tasks or catastrophic forgetting of mas-
+tered behaviors as𝑡 and task distributions shift
+[45, 5]: scalar round scores mix edit-induced
+regressions with unresolved capability gaps and
+compound negative transfer across rounds.
+What reference-free does and does not mean.
+Throughout this paper,reference-free(andgrader-
+free) is an operational constraint on the adapta-
+tion loopE: neither the solver, the self-reviewer,
+nor the distiller ever accesses held-out reference
+answers, test cases, hidden verifiers𝑉★, oracle
+skills, or official grading rubrics. It doesnot
+mean learning from zero supervision. Specifically,
+adaptation draws on four observable sources of
+structure: (i) benchmark-authored training task
+prompt distributions, (ii) public tool declarations
+and environment schemas, (iii) the agent’s own
+interaction trajectories and observable sandbox
+states (with no human expert demonstrations),
+and(iv)structuredcriterion-leveljudgmentsfrom
+the language-model self-reviewer (§4.1).
+3. Related Work
+Table B.1 (Appendix B.1) comparesGUARD with
+representative self-improvement methods and en-
+vironments across the components they optimize,
+their closed-loop mechanisms, and their adapta-
+tion and context scalability.
+Verbal reflection, memories, and playbooks.
+Reflexion [38], ExpeL [ 59], ReasoningBank
+[30], and AWM [43] store verbal reflections or
+workflows; MemGPT [31], Voyager [42], and
+WikiSkill [40] maintain memories, skill libraries,
+and append-only wikis; Dynamic Cheatsheet
+[39] and ACE [56] incrementally update play-
+books; and Context Language Models (CLM) [36]
+update model weights to compact context via
+Group Relative Policy Optimization (GRPO) [37],
+whereas Training-Free GRPO [3] summarizes
+group rollouts into an experience library with
+frozen weights.GUARDdiffers in what forms the
+group: it scores𝑀 candidate harnesses on the
+same task batch rather than rollouts of one fixed
+context, contrasts the best and worst candidates
+to rewrite proposal prompts, and accepts the win-
+ner only through a regression-aware gate. Auto-
+Guide [9], AutoManual [4], and CLIN [24] distill
+conditional guidelines, rule manuals, or causal
+memories from experience;GUARD’s [iff] rules
+are likewise conditional, but enter the harness
+only through regression-aware ranking and gat-
+ing. Because these updates neither isolate edit-
+induced regressions nor gate per-task drops, they
+remain vulnerable to the plasticity–pollution and
+plasticity–stability trade-offs measured byPAST-
+Bench[ 50],EvoHarnessBench[ 17], and
+Drift Gauntlet[ 5]. Accepting an update only
+when prior behavior does not degrade echoes
+regression-free model updates [47] and gradient-
+constrained continual learning [21], which rely
+on labels or gradients that a reference-free har-
+ness loop does not have.
+4
+===== PAGE 5 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Unsupervised environment design and zero–
+dataRL.UED[ 7,14,15]prioritizeshigh-regret
+POMDP levels via antagonist regret (PAIRED [7]),
+maximal Monte Carlo (MaxMC) regret [14, 15,
+32], or learnability𝑝(1−𝑝) [35], whereas we
+transfer regret from level curation to directional
+criterion ranking over pre-execution task check-
+lists [61] without an antagonist. Zero-data RL
+self-play (Absolute Zero [60], Self-Challenging
+Agents [62], R-Zero [13], and Agent0 [46]) elim-
+inates human labels via code verifiers or majority
+voting, yet requires weight gradients (precluding
+black-boxAPIs), faltersonstatefultoolmutations,
+and updates opaque model weights instead of in-
+spectable conditional rules.
+Prompt, workflow, and harness optimization.
+Prompt optimizers such as DSPy [18], TextGrad
+[53], TextReg [ 10], OPRO [ 51], WizardLM
+[48], Promptbreeder [8], EvoPrompt [11], and
+GEPA [1] search instructions via scalar objec-
+tives, textual gradients, or Pareto archives; Tex-
+tReg [10] filters low-recurrence patches under
+labeled single-turn supervision, which can sup-
+press valid edge-case exceptions. Workflow/code
+optimizers ADAS [12], AFlow [55], and Dar-
+win Gödel Machine (DGM) [58] mutate code
+via archives [19, 28] or MCTS against valida-
+tion ground truth, while AutoHarness [22], Self-
+Harness[57],Meta-Harness[ 20],RRSI[ 45],and
+Harness 2 [49] evolve harnesses around frozen
+weights (alongside MLGym [29], PostTrainBench
+[34], RSIBench-Data [25], and RSIGym [26]).
+Among open-world designs,Harness 2 probes
+per-task harnesses online from𝑊0 at extra test-
+time rollout cost, RRSI’s score-band gate leaves
+per-task drops unbounded, and persistent har-
+nesses (ReasoningBank, GEPA, Meta-Harness)
+suffer severe forgetting under hidden drift [5].
+GUARD instead evolves a single persistent harness
+in a reference-free loop and deploys it at𝑂(1)
+context in𝑇 and single-pass (pass@1) test cost
+(Appendix B.5).
+4.GUARD : Regret-Guided Harness Evo-
+lution
+During adaptation, GUARD instantiates the
+reference-free evolverE in Eq.(1) as a four-stage
+closed loop (Figure 2; Algorithm 1; constants in
+Appendix B): pre-execution checklist derivation
+and two-layer self-review (§4.1), paired regret
+ranking (Analyze, §4.2), contrastive candidate
+pooling (Propose, §4.3), and Soft-HURT promo-
+tion (Gate, §4.4), with formal guarantees in §4.5.
+At test time, this adaptation loop is disabled and
+each unseen task runs a single rollout under the
+frozen harness𝑊𝑇,𝑔.
+4.1. Reference-Free Self-Review via Task
+Checklists
+Pre-execution task checklistC(𝑞).Extending
+IFEval’s verifiable constraint decomposition [61]
+and checklist-based evaluation [33, 6, 41] to
+multi-turn tool workflows, the self-reviewer reads
+onlythe task prompt, visible tool declarations,
+and schema once at Turn 0 (before the solver’s
+first action) to derive and cache a fixed check-
+listC(𝑞) of atomic binary predicates (criteria
+𝑐∈ C(𝑞) ; Appendix B) across two classes:
+(i)execution-verifiablepredicates (clean sandbox
+execution, valid entity IDs/columns, idempotent
+mutations)and(ii)semanticpredicates(honoring
+every prompt constraint, recipient, format, and
+safety rule without applying superseded rules).
+Two-layer grading and verification asymmetry.
+Layer 1 checks execution predicates determinis-
+tically on an ephemeral sandbox copy; Layer 2
+grades semantic predicates individually from the
+prompt, output, and tool/state trace, returning
+𝑟(𝜏,𝑐) ∈ {0, 1} and a failure rationale. Over
+graded predicatesCgr(𝜏) ⊆C(𝑞) (|C gr(𝜏)|≥ 1;
+unconfigured checks excluded; an unparseable
+verdict counts as failed or falls back to determin-
+istic trace checks), trajectory𝜏 receives criterion
+5
+===== PAGE 6 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+score𝑆(𝜏)and strict score𝑆 strict(𝜏):
+𝑆(𝜏)=100· 1
+|C gr(𝜏)|
+∑︁
+𝑐∈C gr(𝜏)
+𝑟(𝜏,𝑐),
+𝑆strict(𝜏)=
+ 
+
+0on a blocking sandbox error,
+100if all graded criteria pass,
+𝑆(𝜏)/2otherwise.
+(2)
+Pre-execution decomposition usesgeneration–
+verification asymmetry: long-horizon generation
+couples 𝑁 constraints and suffers “seen-but-not-
+carried” omissions, while checking one atomic
+predicate after execution requires localized𝑂(1)
+attention grounded by Layer 1 sandbox states.
+Cross-task Δhurt,𝑡 and Soft-HURT gating then pre-
+vent single-instance overfitting [23].
+4.2. Paired Regret Ranking (AnalyzeStage)
+Definition 1(Criterion obedience and paired re-
+gret).For trajectories T𝑐(𝑊) grading criterion 𝑐
+under𝑊 (T𝑐(𝑊𝑡−1)=∅ skipped), criterion obedi-
+ence is
+obey(𝑐;𝑊)= 1
+|T𝑐(𝑊)|
+∑︁
+𝜏∈T𝑐(𝑊)
+𝑟(𝜏,𝑐) ∈ [0,1].(3)
+Entering round𝑡≥ 1with incumbent 𝑊𝑡−1, com-
+paring the two most recent incumbents𝑊𝑡−2 and
+𝑊𝑡−1 on the same tasks gives:
+Δhurt,𝑡(𝑐)=max  0,obey(𝑐;𝑊 𝑡−2)−obey(𝑐;𝑊 𝑡−1)
+,
+Δgap,𝑡(𝑐)=1−obey(𝑐;𝑊 𝑡−1),
+Priority𝑡(𝑐)=Δ hurt,𝑡(𝑐)+Δ gap,𝑡(𝑐) ∈ [0,2],
+(4)
+where Δhurt,𝑡(𝑐)= 0if 𝑡= 1or 𝑐 is not graded under
+both compared playbooks.
+Both terms are non-negative and parameter-
+free: a regressed criterion receives its incum-
+bent gap plus its drop, outranking equally obeyed
+non-regressed criteria (Proposition 1); with one
+binary verdict per criterion after a promotion,
+Priority𝑡(𝑐)∈{ 2, 1, 0}separatesregressions(1 →
+0), unsolved gaps (0→ 0), and mastered checks
+(1→ 1or0 → 1). In regret terms,Δgap,𝑡 is the in-
+cumbent’s shortfall against an oracle harness that
+satisfies every criterion, andΔhurt,𝑡 is the negative
+transfer introduced by the latest promotion.
+Rejected rounds, diagnostic lists, and trajec-
+tory contrasts.After a rejection (𝑊𝑡−1 =𝑊𝑡−2),
+execution scoring instead takesΔhurt,𝑡 from𝑊𝑡−1
+to the rejected winnere𝑊𝑡−1 (or its repaire𝑊rep
+𝑡−1),
+so the next proposal sees which criteria the re-
+fused edit broke, whileΔgap,𝑡 and pinning stay
+anchored to the incumbent; critic scoring always
+comparesconsecutiveincumbents(§5). Thesigns
+of the two terms split criteria in the regret bun-
+dleB𝑡,𝑔 into three diagnostic lists, each sorted by
+descending Priority𝑡(𝑐) (ties broken byΔhurt,𝑡(𝑐)):
+(1)Regressed( Δhurt,𝑡 > 0), asking the proposer
+to wrap offending rules in[iff <trigger>]
+preconditions instead of discarding specialized
+fixes [10]; (2)Unsolved Gap( Δhurt,𝑡 = 0,Δ gap,𝑡 >
+0), targeting persistent gaps; and (3)Mastered
+(Priority𝑡 = 0, i.e.,obey(𝑐 ;𝑊𝑡−1)= 1∧Δ hurt,𝑡 = 0),
+pinning obeyed rules against overwriting. These
+lists serve as diagnostic annotations, not hand-
+coded edit operators: the proposer receives them
+with the incumbent, trajectory contrasts, and the
+ledger window, and writes candidate playbooks
+end-to-end. Finally, on tasks with differing scored
+rollouts,B𝑡,𝑔 pairs top and bottom trajectories
+(𝜏+,𝜏−)(ordered by𝑆 strict, ties by𝑆) whenever
+Δstrict(𝜏+,𝜏−)=𝑆 strict(𝜏+)−𝑆 strict(𝜏−)>0
+∨Δ cont(𝜏+,𝜏−)=𝑆(𝜏 +)−𝑆(𝜏 −)≥𝛿 con,
+(5)
+(𝛿con = 10). This condition captures partial check-
+list progress even when blocking errors or critical
+caps flatten𝑆 strict.
+4.3. Group-Relative Candidate Pooling and
+Contrastive Evolution (ProposeStage)
+In reinforcement learning, Group Relative Policy
+Optimization (GRPO) [37] estimates policy ad-
+vantage without a value network by sampling
+a group of rollouts from a shared state and
+standardizing their rewards within the group.
+Following the training-free group-relative per-
+spective [3], the Propose stage applies this
+principle to non-parametric harness optimiza-
+tion without updating model weights: it sam-
+ples 𝑀≥ 2candidate harnesses in parallel
+from(𝑊𝑡−1,𝑔,B𝑡,𝑔), selects the winner by within-
+group standardized fitness (arg max𝑚 ˆ𝐴𝑚), and
+contrasts the best and worst group candidates
+(ContrastEvolve) to update the strategy-prompt
+poolP𝑡,𝑔 ={𝑠 𝑡,1,...,𝑠 𝑡,𝑀} across rounds. Unlike
+GRPO, GUARD takes no gradient step and uses no
+clipping or KL penalty;ˆ𝐴𝑚 only ranks candidates
+and picks the contrast pair(𝑚+,𝑚−), and the Soft-
+HURT gate (§4.4) plays the role of a trust region.
+6
+===== PAGE 7 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+What the group buys is credit isolation without
+a learned critic: all𝑀 candidates are scored on
+the same(𝑊𝑡−1,𝑔,B𝑡,𝑔,Q 𝑔), so batch-level task dif-
+ficulty cancels out.
+Uniform initialization and scoring.Round 1
+initializes all 𝑀 parallel candidates with
+the same domain-agnostic prompt 𝑠0
+(SHARED_SEED_PROMPT, Appendix B.4):
+P1,𝑔 ={𝑠 1,1,...,𝑠 1,𝑀}, 𝑠 1,1 =···=𝑠 1,𝑀 =𝑠 0,
+(6)
+drawing diversity without operator priors from
+sampling e𝑊(𝑚)
+1,𝑔 =Distill(𝑠 0,B 1,𝑔,𝑊 0,𝑔). Over
+𝑁rep ≥ 1replicates {𝜏𝑞,𝑟}
+𝑁rep
+𝑟=1 and noise floor
+𝛿noise≥0, task scores and helped/hurt sets are
+𝑆𝑞(𝑊)= 1
+𝑁rep
+𝑁rep∑︁
+𝑟=1
+𝑆(𝜏𝑞,𝑟),
+𝑆strict
+𝑞 (𝑊)= 1
+𝑁rep
+𝑁rep∑︁
+𝑟=1
+𝑆strict(𝜏𝑞,𝑟),
+Q±(e𝑊,𝑊)=
+
+𝑞∈Q 𝑔 :±  
+𝑆𝑞(e𝑊)−𝑆 𝑞(𝑊)
+> 𝛿noise
+	
+,
+(7)
+with means ¯𝑆(𝑊), ¯𝑆strict(𝑊) supplied byexecution
+scoring( 𝑀 group rollouts/round) orcritic scor-
+ing(one joint pass over accumulated trajectories
+on stateful suites). WithPerf𝑚 = ¯𝑆strict(e𝑊(𝑚)
+𝑡 )+
+1
+4 ¯𝑆( e𝑊(𝑚)
+𝑡 ) andQ±
+𝑚 =Q ±(e𝑊(𝑚)
+𝑡 ,𝑊𝑡−1), scalar and
+standardized fitness are
+𝑅𝑚 =Perf 𝑚−𝛽|Q −
+𝑚|+𝛾|Q +
+𝑚|, 𝛽 > 𝛾≥0,
+ˆ𝐴𝑚 =  
+𝑅𝑚−𝜇 𝑅
+
+𝜎𝑅,
+𝜎𝑅 =
+√︃
+1
+𝑀
+˝𝑀
+𝑚=1(𝑅𝑚−𝜇 𝑅)2+10−6,
+(8)
+(𝜇𝑅 = 1
+𝑀
+˝
+𝑚𝑅𝑚), where 𝛽 > 𝛾 penalizes hurts
+over helps and𝑚★ =arg max𝑚 ˆ𝐴𝑚 =arg max𝑚𝑅𝑚
+selects e𝑊𝑡 = e𝑊(𝑚★)
+𝑡 (with 𝑀= 2, ˆ𝐴𝑚≈± 1when-
+ever𝑅1 ≠𝑅 2, so selection keeps the higher-fitness
+candidate).
+Contrastive prompt evolution, deployment,
+and complexity.Selecting distinct best and
+worst candidates in the group,
+𝑚+ =arg max
+𝑚∈{1,...,𝑀}
+𝑅𝑚, 𝑚 − =arg min
+𝑚≠𝑚+𝑅𝑚
+(9)
+(ties broken by ¯𝑆, |Q−
+𝑚|, candidate in-
+dex; mirroringMaxMCspread [ 15]),
+ContrastEvolve scrubs task IDs to <TASK_ID>,
+contrasts(𝑠𝑡,𝑚±, e𝑊(𝑚±)
+𝑡,𝑔 ,𝑅 𝑚±,|Q±
+𝑚±|), and outputs
+learnings, an exploitation prompt𝑠+
+𝑡+1, and a
+precondition-narrowing prompt𝑠−
+𝑡+1, updating
+P𝑡+1,𝑔 ={𝑠 +
+𝑡+1}⌊𝑀/2⌋ ∪ {𝑠−
+𝑡+1}𝑀−⌊𝑀/2⌋ .(10)
+At test time,P𝑡,𝑔, the self-reviewer, andL𝑔 are
+discarded: deployment runs a single (1×) rollout
+per task (pass@1 on all primary benchmarks)
+under frozen𝑊𝑇,𝑔. During adaptation, parallel
+𝑀-candidate pooling isolates credit on identical
+(𝑊𝑡−1,𝑔,B𝑡,𝑔,Q 𝑔), bootstraps Round-1 contrasts,
+and reduces single-sample gate rejections (§6.4,
+Appendix C.4). Execution scoring costs𝑂(𝑇𝑀𝑄)
+rollouts with 𝑂(𝑇𝑄) parallel rollout depth (or
+𝑂(𝑇𝑄) online rollouts under critic scoring), while
+bounded playbooks𝐵𝑊, ledger window𝐿max, and
+capped bundles𝐵B keep proposer and test con-
+text𝑂(1)in𝑇(Table B.1, Appendix B.5).
+4.4. Soft-HURT Promotion Gate and Rejection
+Ledger (GateStage)
+Soft-HURT promotion gate.Using per-task
+scores 𝑆𝑞 and hurt setQ−(e𝑊,𝑊) from (7), the
+group-averaged regression penalty beyond𝛿noise
+is
+Hurt( e𝑊,𝑊)= 1
+|Q𝑔|
+∑︁
+𝑞∈Q−(e𝑊,𝑊)
+ 
+𝑆𝑞(𝑊)−𝑆 𝑞(e𝑊)
+,(11)
+and the Soft-HURT rule promotes a candidate
+over𝑊𝑡−1 only when net gain exceeds induced
+hurt:
+Promote(e𝑊,𝑊𝑡−1) ⇐⇒
+¯𝑆( e𝑊)− ¯𝑆(𝑊𝑡−1)>Hurt( e𝑊,𝑊𝑡−1).
+(12)
+Parameterized by single-task noise floor𝛿noise≥
+0, hurt-task budget ℎmax ≥ 0, and trade-
+off margin 𝜇min ≥ 0, Soft-HURT admits e𝑊𝑡
+when|Q−(e𝑊𝑡,𝑊𝑡−1)| ≤ℎ max,|Q+(e𝑊𝑡,𝑊𝑡−1)| ≥
+𝕀[|Q−(e𝑊𝑡,𝑊𝑡−1)|>0], and
+¯𝑆( e𝑊𝑡)− ¯𝑆(𝑊𝑡−1)>
+max Hurt( e𝑊𝑡,𝑊𝑡−1), 𝜇min 𝕀[|Q−(e𝑊𝑡,𝑊𝑡−1)|>0] 
+.
+(13)
+When e𝑊𝑡 fails solely due to isolated regressions
+(1≤ |Q−(e𝑊𝑡,𝑊𝑡−1)| ≤ℎ rep), GUARD triggers at
+most one in-round [iff] scope-guard repair
+e𝑊rep
+𝑡 and promotes e𝑊rep
+𝑡 if its re-scored trajec-
+tories satisfy the same Soft-HURT rule (𝜇min = 0
+7
+===== PAGE 8 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Algorithm1 GUARD:reference-freeregret-guided
+harness RSI during adaptation (at test time,
+each unseen task executes a single pass under
+frozen 𝑊𝑇,𝑔). Distill(𝑠,B,𝑊) compiles a candi-
+date harness playbook under strategy prompt
+𝑠 from regret bundleB and incumbent𝑊, and
+ContrastEvolve updates the best and worst strat-
+egy prompts via Eq. (10).
+Require: groups 𝑔∈G with task setsQ𝑔; pool size𝑀≥ 2; uni-
+formseedprompt 𝑠0 (SHARED_SEED_PROMPT);roundbudget
+𝑇max
+1: Output:final incumbent 𝑊𝑇,𝑔 of every group𝑔, where𝑇≤
+𝑇max is the last round run
+2: Derive and cache pre-execution checklistsC(𝑞) from public
+prompts and tool schemas (§4.1)
+3:foreach group𝑔∈Gdo
+4:𝑊 0,𝑔← empty playbook; L𝑔← empty ledger; P1,𝑔←
+{𝑠 0,...,𝑠 0}(𝑀parallel candidates, Eq. (6))
+5: Solve and self-reviewQ𝑔 under𝑊0,𝑔 on fixed-batch suites
+⊲measured baseline
+6:end for
+7:for𝑡=1,...,𝑇 max do
+8:foreach group𝑔∈Gdo
+9: On stateful critic-scored suites, execute round-𝑡 online
+episode under𝑊𝑡−1,𝑔 and self-review
+10: Compute Δhurt,𝑡(𝑐), Δgap,𝑡(𝑐), Priority𝑡(𝑐) from
+𝑊𝑡−2,𝑔,𝑊𝑡−1,𝑔 (§4.2)⊲Eq. (4)
+11: Partition𝑐 into Regressed (Δhurt,𝑡 > 0) / Unsolved Gap
+(Δhurt,𝑡 =0∧Δ gap,𝑡 >0) / Mastered (Priority𝑡 =0, pinned)
+12:B 𝑡,𝑔← incumbent𝑊𝑡−1,𝑔, routed partitions,(𝜏+,𝜏−)
+contrasts, active windowedL𝑔
+13: foreach candidate 𝑚∈ { 1,...,𝑀} with strategy
+prompt𝑠 𝑡,𝑚∈P 𝑡,𝑔 do
+14: e𝑊(𝑚)
+𝑡,𝑔 ←Distill(𝑠 𝑡,𝑚,B 𝑡,𝑔,𝑊𝑡−1,𝑔)
+15:Score e𝑊(𝑚)
+𝑡,𝑔 onQ 𝑔 ⊲per-candidate execution
+rollouts or joint critic pass
+16:end for
+17:𝑚 ★←arg max 𝑚 ˆ𝐴𝑚 (=arg max𝑚𝑅𝑚)⊲Eq. (8)
+18: e𝑊𝑡,𝑔← e𝑊(𝑚★)
+𝑡,𝑔 ⊲group-standardized fitness
+19:ifSoft-HURT gate (§4.4) accepts e𝑊𝑡,𝑔 then
+20:𝑊 𝑡,𝑔← e𝑊𝑡,𝑔
+21: else if1 ≤ |Q−
+𝑚★| ≤ℎrep and repaired e𝑊rep
+𝑡,𝑔 passes
+Soft-HURTthen⊲[iff]repair
+22:𝑊 𝑡,𝑔← e𝑊rep
+𝑡,𝑔
+23:else
+24:𝑊 𝑡,𝑔←𝑊 𝑡−1,𝑔; record deduplicated active rejec-
+tion inL𝑔
+25:end if
+26:Select𝑚 +←arg max 𝑚𝑅𝑚 ⊲Eq. (9)
+27:Select𝑚 −←arg min 𝑚≠𝑚+ 𝑅𝑚
+28:  learnings,𝑠+
+𝑡+1,𝑠−
+𝑡+1
+←⊲task IDs scrubbed
+ContrastEvolve (𝑠𝑡,𝑚±, e𝑊(𝑚±)
+𝑡,𝑔 ,𝑅 𝑚±,|Q ±
+𝑚±|) 
+29:P 𝑡+1,𝑔←{𝑠 +
+𝑡+1}⌊𝑀/2⌋∪{𝑠 −
+𝑡+1}𝑀−⌊𝑀/2⌋ ⊲Eq. (10)
+30:end for
+31:𝑇←𝑡
+32: ifoptional early-stop criterion fires (disabled in all re-
+ported runs)then break
+33:end if
+34:end for
+35:return𝑊 𝑇,𝑔 for every group𝑔∈G
+on repaired candidates; suite parameters in Ap-
+pendix B). Any other candidate is rejected, so
+every promoted update obeys (12).
+Rejection ledger and stopping.Rejected gate
+decisionslogdeduplicatedactiveentriesto L𝑔 (an
+on-disk JSONL log; candidate-level runners store
+gatemetricsandscrubbedruleexcerptswithread-
+back cap𝐿 max∈{12,40}, while the professional-
+suite runner stores active criterion-removal ex-
+cerpts; Appendix B), rendered intoB𝑡+1,𝑔 at𝑂(1)
+prompt cost in𝑇 so refused edits are not repeated
+verbatim while[iff] refinements remain eligi-
+ble. Rejected candidates are never re-executed
+(Δhurt,𝑡+1 reuses their gate scores), and optional
+early stopping is disabled in all reported runs.
+4.5. Theoretical Guarantees
+These results characterize the self-review objec-
+tive on gated task buffers; held-out accuracy
+is evaluated empirically in §6. Proofs of Theo-
+rem 1, Theorem 2, and Proposition 1 appear in
+Appendix A. For Theorem 1, fix group𝑔∈G with
+fixedQ𝑔: conditional on prior history, replicate
+errors{𝑆(𝜏𝑞,𝑟)−𝜇 𝑞(𝑊)}𝑞∈Q 𝑔,𝑟≤𝑁 rep (𝑁rep≥ 1un-
+der execution rollouts) are independent across
+𝑞,𝑟 and𝜎-sub-Gaussian (mean ¯𝑆(𝑊), expectation
+𝜇(𝑊)= 1
+|Q𝑔|
+˝
+𝑞∈Q 𝑔 𝜇𝑞(𝑊)). Over𝑇max rounds, at
+most 𝑛eval = 1+𝑇 max(𝑀+𝕀 rep) candidate har-
+nesses are evaluated per group (𝕀rep∈{ 0, 1} for
+in-round [iff] repair) against recorded incum-
+bent scores without re-running incumbents; let
+Δ𝑡 = ¯𝑆(𝑊𝑡)− ¯𝑆(𝑊𝑡−1).
+Theorem 1(Non-Regressive Gating and Con-
+centration).Under the gate of (12) and the
+replicate setup above:
+(i) No downward drift:Δ𝑡 > 0if round 𝑡
+promotes andΔ𝑡 =0otherwise, so
+¯𝑆(𝑊𝑇)= ¯𝑆(𝑊0)+
+𝑇∑︁
+𝑡=1
+Δ𝑡 ≥ ¯𝑆(𝑊0).(14)
+(ii) Regressions are paid for:on every pro-
+moted round, withQ−
+𝑡 =Q −(𝑊𝑡,𝑊𝑡−1)
+the tasks dropping by more than𝛿noise,∑︁
+𝑞∈Q−
+𝑡
+ 
+𝑆𝑞(𝑊𝑡−1)−𝑆 𝑞(𝑊𝑡)
+<|Q 𝑔|Δ 𝑡,
+(15)
+8
+===== PAGE 9 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+and the left-hand side is zero whenever
+Q−
+𝑡 =∅(in particular whenℎ max =0).
+(iii) Concentration:for any 𝛼∈( 0, 1), with
+probability at least1−𝛼, simultaneously
+for every group𝑔∈G (with log the nat-
+ural logarithm),
+𝜇(𝑊𝑇)≥𝜇(𝑊 0)+
+𝑇∑︁
+𝑡=1
+Δ𝑡
+−2𝜎
+√︄
+2 log(2𝑛eval|G|/𝛼)
+|Q𝑔|𝑁 rep
+.
+(16)
+(iv) Factored speedup:if group𝑔 promotes
+in each round independently with prob-
+ability 𝑎𝑔, per-group gating advances a
+fraction 1
+|G|
+˝
+𝑔𝑎𝑔 of groups per round vs.˛
+𝑔𝑎𝑔 under a global gate (𝑎1−|G|× for
+𝑎𝑔 =𝑎).
+The union bound in (iii) covers all𝑛eval evalu-
+ated harnesses per group (paying onlylog(𝑀+
+𝕀rep) inside𝑛eval for within-group selection and re-
+pair) and applies to execution rollouts (𝑁rep≥ 1;
+main-textsuitesuse 𝑁rep = 1andAppendixCuses
+𝑁rep = 2) instead of single critic calls. Here𝜇 is
+theexpectedself-reviewscoreon Q𝑔, andEq.(16)
+serves as an asymptotic sample-complexity scal-
+ing law (|Q𝑔|𝑁 rep =Ω(𝜎 2 log(𝑛 eval|G|/𝛼)/Δ 2)
+samples keep the selection optimism of recorded
+incumbent scores, at most twice the deviation
+term in(16), below a target gainΔ) rather than
+a non-vacuous finite-sample certificate at our
+benchmark task counts. When incumbents are
+re-scored on growing episode histories (PAST-
+Bench) or online task blocks shift across stages
+(EvoHarnessBench,Drift Gauntlet), (i)–
+(ii) hold within each round’s gated task buffer
+rather than telescoping unconditionally across
+distribution shifts, which motivates pre-execution
+interface-signature routing and replay-buffer an-
+chor tasks (§6.3).
+Theorem 2(Targeted Repair vs. Passive Dis-
+covery).Consider 𝐽 invariants exercised byQ𝑔
+and violated by 𝑊0 (an invariant is a task-
+independent rule that the playbook must en-
+code). Compare two observability regimes: a
+passive end-tasklearner that observes an in-
+variant only when a coarse task failure surfaces
+it with probability𝑝𝑗≤𝜖 , versusdense pre-
+execution checklistgrading where every vio-
+latedinvariantiscapturedbyaderivedcriterion
+evaluated each round. Let𝑇passive be the rounds
+until passive surfacing observes all𝐽 invariants,
+𝑇target the rounds until targeted repair resolves
+all𝐽invariants, and𝐻 𝐽 = ˝𝐽
+ℓ=1 1/ℓ(𝐻 0 =0).
+(i) Passive lower bound:if, independently
+across invariants and rounds, invariant
+𝑗 surfaces in each round with probability
+𝑝𝑗≤𝜖for𝜖∈(0,1), then
+𝔼[𝑇passive]≥ 𝐻𝐽
+−log(1−𝜖) ≥ 1−𝜖
+𝜖 𝐻𝐽
+=Ω
+ log𝐽
+𝜖
+
+,
+(17)
+where the Ω((log𝐽)/𝜖) asymptotic form
+holds for𝜖≤1/2.
+(ii) Targeted upper bound:if in each round
+(a) every unresolved invariant fails a de-
+rived criterion (Priority𝑡(𝑐)> 0), (b) the
+winner addresses at leastmin(𝑏 min,𝑢) of
+the 𝑢 still unresolved invariants, for an
+integer 𝑏min≥ 1, (c) each is resolved and
+admitted independently with probability
+≥𝜌 > 0, and (d) resolved invariants stay
+resolved, then
+𝔼[𝑇target] ≤ 𝐽
+𝜌𝑏 min
++1+
+𝐻𝑏min−1
+𝜌 .(18)
+Dense per-criterion grading (assumption (a))
+removes the1/𝜖 dependence regardless of the
+specific priority formula: any ranking assign-
+ing positive weight to failing criteria, including
+1−obey , satisfies (a), and under all-or-nothing
+candidate admission with joint bundle pass prob-
+ability 𝜌bundle> 0, 𝔼[𝑇target]≤⌈𝐽/𝑏 min⌉/𝜌 bundle≤
+𝐽
+𝜌bundle𝑏min
++ 𝕀[𝑏 min>1]
+𝜌bundle
+. What uniquely distinguishes
+paired priority is regression handling, formalized
+next.
+Proposition 1(Strict Regression Dominance
+under Multi-Rollout Grading).Let obedience
+(3) average the verdicts of𝐾gr≥ 1graded roll-
+outs, so that it may be fractional. When round
+𝑡− 1promoted, write 𝑜𝑐 =obey(𝑐 ;𝑊𝑡−1) and
+𝛿𝑐 =obey(𝑐 ;𝑊𝑡−2)−𝑜 𝑐 (𝛿𝑐 := 0if 𝑡= 1or
+T𝑐(𝑊𝑡−2)=∅ ), so Priority𝑡(𝑐)=( 1−𝑜 𝑐)+
+max(0,𝛿𝑐) by (4). Let𝑐 be a regressed criterion
+(𝛿𝑐 >0) and𝑐 ′ a non-regressed one (𝛿𝑐′≤0).
+9
+===== PAGE 10 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+(i) Dominance at equal or higher obe-
+dience:if 𝑜𝑐′ ≥𝑜 𝑐, then Priority𝑡(𝑐)−
+Priority𝑡(𝑐′)≥𝛿 𝑐 > 0, however small the
+regression (for example, one additional
+failing rollout).
+(ii) Exact trade-off: Priority𝑡(𝑐)>
+Priority𝑡(𝑐′) if and only if𝑜𝑐−𝑜 𝑐′ < 𝛿𝑐.
+In the single-rollout binary case
+(𝐾gr = 1), a fresh regression (1→ 0,
+priority2) therefore outranks every
+non-regressed criterion (priority at most
+1).
+(iii) Exact incumbent pinning set:under
+(4) in any round (promoted or rejected),
+Priority𝑡(𝑐)= 0holds if and only if
+obey(𝑐 ;𝑊𝑡−1)= 1and Δhurt,𝑡(𝑐)= 0; in
+particular, no regressed criterion and no
+criterion failed by incumbent𝑊𝑡−1 is ever
+pinned.
+Frequency ranking1 −obey(𝑐 ;𝑊𝑡−1) satis-
+fies (iii) but fails (i), tying newly broken criteria
+with static gaps of equal obedience; conversely,
+signed difference obey(𝑐 ;𝑊𝑡−2)−obey(𝑐 ;𝑊𝑡−1)
+satisfies (i) but fails (iii), assigning0to un-
+changed failures (0→ 0) alongside mastered
+invariants (1 → 1). Paired priority satisfies
+both parameter-free. For 𝐾gr ≥ 3rollouts (or
+|T𝑐|≥ 3tasks), a partial regression (1→ 2/3, pri-
+ority2/3) scores below a0→ 0gap (1) by (ii),
+and tying occurs at 𝐾gr = 2(1 → 0.5, prior-
+ity1) or post-rejection when obey(𝑐 ;𝑊𝑡−1)= 1
+(Δhurt,𝑡 = 1,Δ gap,𝑡 = 0). This trade-off is intended:
+a criterion that the incumbent always fails out-
+ranks one that regressed on a minority of rollouts,
+while the Regressed list still surfaces every regres-
+sion to the proposer (§4.2).
+5. Experimental Setup
+To evaluate continual harness RSI against local
+overfitting, memory pollution, and catastrophic
+forgetting across escalating non-stationarity, we
+test GUARD on three primary public benchmarks:
+(1)PAST-Bench[ 50] (cross-session memory re-
+tention, precision, and SOP updates), (2)Evo-
+HarnessBench( EnterpriseOps-Gym) [17]
+(stage-wise continual transfer across evolv-
+ing Model Context Protocol [MCP] tools and
+skills), and (3)Drift Gauntlet[ 5] (contin-
+ual learning without forgetting across hidden-
+boundary workflow, topic, domain, and com-
+pound drift), complemented by two rubric-dense
+professional suites and controlled component ab-
+lations (Analyze, Propose, and Gate) in Ap-
+pendix C. All three primary benchmarks com-
+pare the unified six-arm suite (Appendix B.2):
+No-Evolve (𝑊0), native memory/skill persis-
+tence (Hermes+[ 50] /MemToolAgent
+[17]),RRSI[ 45],GEPA[ 1],Meta-Harness
+[20], andGUARD. To enforce strict reference-free
+hygiene on public datasets, our runner strips all
+held-out evaluator fields (reference answers, test
+cases, verifiers, oracle skills, and rubrics), aborts
+if any survives, and snapshots initial sandboxes so
+adaptation sees only public task inputs and exe-
+cution states; after adaptation, every arm freezes
+its promoted harness𝑊𝑇 and reports standard
+single-rollout (pass@1) held-out accuracy across
+all three primary benchmarks (𝑁rep = 2frozen
+DEV trials on the Appendix C professional suites),
+with zero test-time candidate pooling, self-review,
+or retries.
+Primary single-model Gemini 4 RSI and ap-
+plicability to teacher–student knowledge dis-
+tillation.Our primary continual-RSI experi-
+ments use a single frozen Gemini 4 model
+across every role (solver, self-reviewer, dis-
+tiller, and evolver, with zero stronger teacher):
+this powers theEvoHarnessBenchOffi-
+cial Hosted SDK (Table 2), all four hidden-
+boundary continual streams onDrift Gaunt-
+let(Table 3), and the controlled dual-axis
+Propose-stage ablation (Table C.8), alongside
+two full 12-family model-identicalPAST-Bench
+suites (pure claude-opus-5-5 and pure
+gemini-3.8-flash; §6.1,AppendixB.2). Com-
+plementing this primary single-model regime,
+we deliberately include a cross-model teacher–
+student configuration onPAST-Bench(Table 1),
+the five-domain local gym (Tables C.5 and C.7),
+and the Appendix C professional suites, pairing a
+frozen gemini-3.8-flash student solver with
+a claude-opus-5-5 teacher reviewer and dis-
+tiller shared identically across all evolving base-
+lines. Evaluating both regimes serves a deliber-
+ate purpose: the single-modelGemini 4 suites
+10
+===== PAGE 11 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+isolate strictly self-referential continual improve-
+ment without external teacher supervision, while
+the cross-model suites show thatGUARD also ap-
+plies to teacher–student knowledge-distillation
+harness pipelines, distilling stronger-model rea-
+soning into compact student skills and memories
+with low memory pollution and no regressed do-
+main.
+PAST-Benchand critic-scored selection.
+Across 12 families spanning memory ( SM01–
+02, EP01), procedural reuse ( PC01, PC03–
+04), proactive gathering (PG01–02), and up-
+dates ( PC02, SM04, SM06–07; 1 round per
+teach/update episode), official grading reports
+Task(plus procedural SOPProc.),write precision
+(W.Prec.),Recall,update correctness(Upd.),reten-
+tion(Ret.),pollution(Poll.),mechanism(Mech.,
+mean of W.Prec., Recall, Upd., Ret., and1−Poll.),
+and Evolve(12-family mean ofΔtask,𝑓×Mech. 𝑓).
+To avoid re-executing stateful multi-session histo-
+ries, GUARD uses critic scoring (§4.3), evaluating
+the incumbent and candidate states in a single
+passoveraccumulatedsessiontrajectoriesinstead
+of re-running prior episodes (Appendix B.2); in
+place of per-task pre-execution checklists, the
+critic scores four fixed suite-level criteria (his-
+tory grounding, SOP fidelity,[iff] scope, and
+superseded-rule replacement; Box B.1(c)) that
+overlap with the benchmark’s write-path pillars,
+while baselines keep their native reflection or
+search prompts. Because a single critic pass
+scores both the incumbent and the candidates
+without re-execution, it drives both selection and
+gating (24/24round winners admitted across
+the12families; execution-gated promotion fi-
+delity is evaluated separately acrossEvoHar-
+nessBench,Drift Gauntlet, and the pro-
+fessional suites in §6.4), while held-out official
+grading and paired per-family comparisons (Ta-
+ble B.4) evaluate downstream write-path quality.
+EvoHarnessBenchandDrift Gaunt-
+letprotocols.OnEvoHarnessBench, at
+stage 𝑣𝑘 ∈ {v1,...,𝑣 𝑉}, arms adapt onD(𝑣𝑘)
+train
+via execution scoring (§4.1) and evaluate on
+D(𝑣1...𝑣𝑘)
+test , forming matrix 𝐴𝑘,𝑗 (𝑘≥𝑗 ). Fol-
+lowing [17], we report finalOverall ACC, strict
+Solved,Cohort ACC 𝐴𝑉,𝑗, backward transfer
+BWT= ˝
+𝑗<𝑉 𝑛𝑗(𝐴𝑉,𝑗−𝐴 𝑗,𝑗)/˝
+𝑗<𝑉 𝑛𝑗, forward trans-
+fer FWT= ˝
+𝑘≥2 𝑛𝑘(𝐴𝑘,𝑘−𝐴 pre
+𝑘,𝑘)/˝
+𝑘≥2 𝑛𝑘 (local
+gym uses unweighted cohort BWT and stage
+FWT 𝐴𝑘,𝑘−𝐴 𝑊0
+𝑘,𝑘), and per-task tokens, calls,
+and latency on: (1) theOfficial Hosted SDK
+(evolving_tools/calendar, v1–v3,18train
+/43test tasks) under single-model Gemini
+4 for all roles; and (2) theFull 5-Domainlo-
+cal gym (236test /97train tasks,16stages
+across Calendar, Drive, ITSM v1 –v4, CSM,
+HR), plus a controlled single-modelGemini 4
+Propose-stage ablation across dual-axis ITSM
+(𝑁=132test tasks; Appendix C.4). OnDrift
+Gauntlet[ 5], agents evolve sequentially across
+𝐾∈ {2, 3, 4} unannounced task blocks (30on-
+line adaptation tasks/block,30held-out test
+tasks/group,12blocks total) undersingle-model
+Gemini 4 for every role across four contin-
+ual drift scenarios spanning BFCL tool calling,
+BIRD text-to-SQL, and ScienceWorld interac-
+tive environments:workflow drift( BFCL-Miss
+→BFCL-Base , 𝐾=2),topic drift( BIRD-F1→
+BIRD-Code→BIRD-TP , 𝐾=3),domain drift
+(ScienceWorld→BFCL-Base→BIRD-F1 ,
+𝐾=3), andcompound drift( BIRD-Code→
+BIRD-F1→BFCL-Miss→BFCL-Base , 𝐾=4).
+From the(𝐾+ 1)×𝐾 checkpoint matrix 𝐴[𝑡,𝑘]
+(𝑡∈ { 0,...,𝐾},𝑘∈ { 1,...,𝐾} ) and seed vec-
+tor 𝐵𝑘 =𝐴[ 0,𝑘] , we report [5]:Final Mean
+¯𝐴𝐾 = 1
+𝐾
+˝𝐾
+𝑘=1𝐴[𝐾,𝑘] , terminal gainΔ𝐾 = ¯𝐴𝐾− ¯𝐵,
+average gain ¯Δ= 1
+𝐾
+˝𝐾
+𝑡=1( ¯𝐴𝑡− ¯𝐵), within-block
+plasticity 𝑃= 1
+𝐾
+˝𝐾
+𝑘=1(𝐴[𝑘,𝑘]−𝐴[𝑘− 1,𝑘]) ,pre-
+block interference𝐼= 1
+𝐾−1
+˝𝐾
+𝑘=2
+1
+𝑘−1
+˝𝑘−1
+𝑡=1(𝐴[𝑡,𝑘]−
+𝐵𝑘), worst-casepost-block forgetting 𝐹=
+1
+𝐾−1
+˝𝐾−1
+𝑘=1(min𝑡>𝑘 𝐴[𝑡,𝑘]−𝐴[𝑘,𝑘]) , andstability
+𝑆=(𝐼+𝐹)/ 2. GUARD keys playbook sections
+to each task’s pre-execution observable environ-
+ment/schema signature and renders only the
+matching section, whereas baselines keep one
+globalplaybook(lexicallyretrievedskillsforHer-
+mes+); for every arm, held-out rollouts are
+memoized per task and rendered playbook (Ap-
+pendixB).Armsarecomparedstrictlywithineach
+benchmark and model regime.
+11
+===== PAGE 12 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Table 1| PAST-Benchresults across 12 families (matched backbone, unified six-arm suite;
+metrics in §5).All columns except Poll. are higher-is-better; bold marks the best persistent arm.
+GUARD leads Proc., Mech., Upd., W.Prec., and Evolve, stays within0.001of the Ret. ceiling, and ties
+the0 .167Poll. floor, with positive mean gains on Mech., Upd., and W.Prec. against every persistent
+baseline and0/48family losses on W.Prec. or Poll. across all four baseline comparisons (paired
+differences and sign tests in Table B.4).
+Arm Task Proc. Mech. Upd. W.Prec. Recall Ret. Poll.↓Evolve
+No-Evolve(𝑊 0) 0.372 0.427 0.454 0.278 0.000 0.000 0.990 0.000 0.000
+Hermes+[50] 0.852 0.808 0.840 0.791 0.724 0.8541.000 0.1670.421
+RRSI[45] 0.809 0.714 0.725 0.901 0.438 0.811 0.974 0.500 0.350
+GEPA[1]0.8580.815 0.837 0.777 0.7190.8580.9960.1670.424
+Meta-Harness[20] 0.812 0.677 0.739 0.903 0.479 0.814 0.998 0.500 0.360
+GUARD(Ours) 0.854 0.830 0.878 0.924 0.776 0.856 0.999 0.167 0.436
+6. Main Experimental Results
+6.1. PAST-Bench: Cross-Session Memory
+Write Path
+While 5 of 12 families are single-rule tasks where
+every persistent arm reaches0.984–1.000, write-
+path attribution and multi-step procedural SOPs
+(PC01, PC03, PC04) expose a sharp plasticity–
+pollution trade-off (Table 1, Figure 3; Tables B.3–
+B.4). Unscoped accumulators (Hermes+,
+GEPA) reach80 .8%–81.5%procedural task at
+0.167overall pollution, but retain stale clauses
+on updates (52.9%/46 .4%procedural;0 .791
+/0 .777overall). Conversely, aggressive rewrit-
+ers (RRSI,Meta-Harness) lift update cor-
+rectness to0.901–0.903(82 .4%–84.1%proce-
+dural) while tripling pollution (0.500overall,
+1.000procedural) and depressing write preci-
+sion (0.438–0.479). Pairing regret ranking, rule
+pinning, and [iff] guards, GUARD leads pro-
+cedural task (83.0%), procedural mechanism
+(90.0%vs. at most78.0%), and update (90.1%)
+at0.000procedural pollution; across all 12 fam-
+ilies (12/12 > 𝑊 0), it leads update (0 .924,
++13.3pp vs.Hermes+, +14.8pp vs.GEPA),
+mechanism (0.878, 𝑝=0.016vs.RRSI), write pre-
+cision (0.776, 𝑝=0.031vs.RRSI), and evolve
+score (0.436) within0 .004of top task score
+at the0 .167pollution floor (0 .000on10 /12
+families, and0/48family losses on W.Prec. or
+Poll. across all four baselines; Table B.4). These
+gains persist without any teacher–student model
+gap (Appendix B.2): under model-identical all-
+claude-opus-5-5 execution, GUARD ranks first
+overall on task score (0.870vs. ≤ 0.866,+0.523
+over𝑊0), recall (0.871), and evolve score (0.458)
+with the sole lowest memory pollution (0.167vs.
+0.208–0.250); under all-gemini-3.8-flash, it
+lifts task score from0.371to0 .852, ties for low-
+est pollution (0.167), and leads latent rule in-
+duction (PC03:0 .748vs.0 .510–0.653on reflec-
+tive/search baselines,+9.5to+23.8pp).
+6.2. EvoHarnessBench: Continual Evolu-
+tion Across Tools and Skills
+Unified Gemini 4 hosted comparison, effi-
+ciency, and 5-domain local gym.On the
+hosted SDK (Table 2, Figure 4),GUARD achieves
+the highest accuracy (80.80%;+8.89pp over𝑊0,
+paired𝑝= 0.008;+6.28ppoverMeta-Harness,
+𝑝= 0.11on43tasks) and solve rate (58 .14%,
+25/43vs.≤ 22/43), leadingCohorts v1(78.47%)
+and v3 (89.29%) and tying Cohortv2 (84.17%),
+while passing182/221official verifier checks
+(82.4%vs.156–170 /221[70 .6%–76.9%] on
+baselines) with the fewest zero-score tasks (3/43
+vs.5–7/43). Soft-HURT promoted the Stage-v1
+playbook (2,315chars,83 .33→ 100source self-
+review,0hurt) and abstained at Stages v2–v3,
+so FWT= 0.00pp holds by abstention and the
+entire lift stems from that Stage-v1 playbook.
+GUARD is the only arm with no negative entry
+across BWT Score, BWT Pass, and FWT (+0.85/
++2.56/0 .00pp), whereasRRSIdrops −4.50pp
+on Cohort v2 at Stage v3 (77.67%→ 73.17%,
+BWT Score−0.45pp) andGEPA(−3.97pp BWT),
+Meta-Harness( −13.21pp FWT), andMem-
+12
+===== PAGE 13 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Cold
+Start
+Held-Out
+Task
+Proc.
+Mech.
+Update
+Corr.
+20
+40
+60
+80
+100Procedural SOP (%) ↑
+GUARD (Ours)
+83.0 → 90.0 → 90.1%
+(a) Multi-Step SOP Evolution
+Upd.
+Corr.
+All
+Mech.
+Proc.
+Mech.
+Proc.
+Task
+Write
+Prec.
+0
+25
+50
+75
+100Attribution Score (%) ↑
+92.4 87.8 90.0
+83.0 77.6
+(b) Write-Path & Pillar Attribution
+50 35 20 5
+Memory Pollution (%, lower →) ↓
+40
+60
+80
+100Mechanism Score (%) ↑ W0
+Hermes+
+GEPA
+Meta-
+Harness
+RRSI
+GUARD (Ours)
+87.8% / 16.7%
+(c) Attribution vs. Pollution
+No-Evolve (W0) Hermes+ / Mem ToolAgent RRSI GEPA Meta-Harness GUARD (Ours)
+Figure 3| PAST-Benchprocedural SOP and memory write-path attribution (12 families).(a)
+Multi-step SOP families (PC01, PC03, PC04; horizontal axis lists metrics alongside cold-start42.7%,
+not training stages). (b) Write-path and pillar breakdown. (c) Mechanism attribution vs. memory
+pollution (0.0%pollution on10/12families underGUARD).
+Table 2 | EvoHarnessBenchOfficial Hosted SDK comparison under unified Gemini
+4 (evolving_tools/calendar, stages v1–v3, 43 test tasks; §5).Cohort sizes are
+𝑛1=29,𝑛 2=10,𝑛 3=4(Cohort v3 reflects single-task granularity); rollout hygiene notes in Appendix B.
+The GUARD row is the final of five hosted configurations evaluated on this test split (mean77.09%,
+range75 .57–80.80%; all five above every baseline). Paired over the43test tasks (exact sign-flip
+test), the ACC gain ofGUARD is significant against𝑊0 (𝑝= 0.008;8tasks better,0worse),GEPA
+(𝑝= 0.023), andMemToolAgent( 𝑝= 0.010), and directional againstRRSI( 𝑝= 0.094) and
+Meta-Harness( 𝑝= 0.11; 95% bootstrap CI[−0.4,+ 14.5]pp). Bold marks best per column (=exact
+Cohort-v2tie).
+Method (UnifiedGemini 4) Adaptation Family ACC Solved Cohortv1 / v2 / v3ACC BWT Score BWT Pass FWT Tokens / Task↓Calls↓Latency↓
+No-Evolve(𝑊0, Control) Static ReAct Baseline 71.91% 48.84% 70.46% / 79.17% / 64.29%−6.00pp−5.13pp – 131,032 14.47 221.6sMemToolAgent[17] Memory (#1 family) 68.00% 51.16% 61.95% /84.17%=/ 71.43%−4.02pp+2.56pp−4.98pp 82,426 15.84 239.2sRRSI[45] Reflective Harness Rewrite (𝑀=1) 74.28% 51.16% 75.06% / 73.17% / 71.43%−0.45pp0.00pp+1.79pp 84,519 13.19 613.1sGEPA[1] Prompt (#1 family) 70.69% 48.84% 68.45% / 71.17% / 85.71%−3.97pp−2.56pp+13.61pp85,156 17.05159.1sMeta-Harness[20] Agent Code (#1 family) 74.52% 51.16% 73.42% / 81.83% / 64.29%+5.83pp +5.13pp−13.21pp 78,705 14.19 220.0s
+GUARD(Ours) Regret-Guided Harness RSI80.80%58.14%78.47%/84.17%=/89.29%+0.85pp+2.56pp0.00pp59,651(−54.5%)11.21(−22.5%)233.8s
+ToolAgent( −4.02/ −4.98pp) each suffer neg-
+ative transfer. Together with two-layer gating
+(§6.4) and a compact playbook (2,315vs.4 ,538–
+10,013chars), GUARD reaches0/43eight-step
+budget exhaustions (vs.7/43in 𝑊0 and6–10/43
+on baselines), which cuts tokens/task by54.5%
+(59,651vs.131 ,032) and MCP calls by22.5%
+while solving9.75tasks per1 M tokens (1.50×
+the best baseline,6 .50onMeta-Harness,
+and2 .61×𝑊 0,3 .73). Every one of the five
+hosted GUARD configurations evaluated in our
+study(75.57%–80.80%ACC,mean77 .09%,171–
+182/221checks passed,0–3/43budget exhaus-
+tions; Appendix B) beats every external baseline
+(≤ 74.52%ACC, ≤ 170/221checks,6–10 /43
+exhaustions). Across all five local-gym domains
+(236test tasks; Table C.5), GUARD improves
+upon or matches 𝑊0 in final accuracy across
+domains (macro65.81%→ 66.46%,+1.00pp
+meanFWT),liftingmulti-stageskilltrackssuchas
+ITSM (+1.63pp ACC,+8.47pp Solved) andCSM
+(+1.60pp ACC, with a minor trade-off on strict
+all-or-nothing solve rate) while safely abstaining
+where candidate edits do not clear Soft-HURT.
+6.3. Drift Gauntlet: Continual RSI Under
+Hidden Stream Drift
+Sustained multi-block progression and the
+plasticity–stability trade-off.WhileEvoHar-
+13
+===== PAGE 14 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Cohort v1
+(n=29)
+Cohort v2
+(n=10)
+Cohort v3
+(n=4)
+60
+70
+80
+90Final-Harness ACC (%) ↑
+GUARD: 80.8% ACC (#1)
+78.5 → 84.2 → 89.3%
+(a) Cohort ACC (v1 → v3)
+0 2 4 6 8 10
+Incomplete Tasks (/43) ↓
+W0
+Hermes+
+RRSI
+GEPA
+Meta-Harn.
+GUARD 0/43 (none)
+(b) Budget-Exhausted Tasks
+140 110 80 50 20
+T okens / Task (k, fewer →) ↓
+70
+75
+80Continual ACC (%) ↑
+W0
+Hermes+
+RRSI
+GEPA
+Meta-Harness
+GUARD (Ours)
+80.8%, 59.7k
+(c) ACC vs. T oken Efficiency
+No-Evolve (W0) Hermes+ / Mem ToolAgent RRSI GEPA Meta-Harness GUARD (Ours)
+Figure 4 | EvoHarnessBenchHosted SDK evaluation under unified Gemini 4
+(evolving_tools/calendar, v1–v3).(a) Final-harness cohort progression 𝐴3,𝑗. (b) Tasks
+exhausting the eight-step budget (0/43for GUARD vs.6–10on baselines). (c) Overall accuracy vs.
+mean tokens per task.
+Table 3| Drift Gauntlet[ 5] continual RSI comparison under single-modelGemini 4 across
+all four hidden-boundary drift streams (12blocks,360adaptation /360held-out test rollouts
+per arm; metrics in §5, full 24-row breakdown in Table C.4).Block Dropscounts checkpoints
+𝑡∈{ 1,...,𝐾} where stream-mean accuracy ¯𝐴𝑡 < ¯𝐴𝑡−1. Bold marks the best evolving arm per column
+(=exact stream tie).
+Four-Stream Macro-Average Per-Stream Final Mean (𝐹)
+Method (Single-ModelGemini 4) Final MeanΔ𝐾 ¯ΔPlast.𝑃Forgetting𝐹Stab.𝑆Block Drops↓Workflow Topic Domain Compound
+No-Evolve(𝑊0, Control) 69.92%0.00pp0.00pp0.00pp0.00pp0.00pp 0 / 12 65.00% (0.0) 67.78% (0.0) 76.05% (0.0) 70.84% (0.0)Hermes+/MemToolAgent70.31%+0.40pp+1.09pp+2.67pp−5.59pp−2.66pp 5 / 1265.00% (−13.3)70.00%=(+1.7) 76.26% (−1.8) 70.00% (−8.9)RRSI[45] 67.92%−2.00pp−0.47pp+4.49pp−8.11pp−6.02pp 8 / 12 60.00% (−20.0) 66.67% (−3.3) 79.17% (−5.8) 65.84% (−3.3)GEPA[1] 72.40%+2.48pp+2.18pp+2.80pp−1.09pp−0.35pp 3 / 12 70.00%=(+3.3) 67.78% (−1.7)79.31%(−2.7) 72.50% (−3.3)Meta-Harness[20] 71.21%+1.30pp+0.15pp+3.28pp−0.07pp−2.51pp 4 / 1263.33% (0.0) 68.89% (−5.0) 79.29% (+1.4) 73.33% (+3.3)
+GUARD(Ours) 73.22%+3.30pp+2.71pp+4.55pp0.00pp−0.93pp0 / 12 70.00%=(0.0)70.00%=(0.0)78.69% (0.0)74.17%(0.0)
+nessBenchshifts tool schemas within one do-
+main at a time,Drift Gauntlet[ 5] stress-
+tests whether self-evolving harnesses can accu-
+mulate capabilities across unannounced work-
+flow, topic, domain, and compound shifts with-
+out boundary resets. Table 3 and Figure 5 (per-
+group trajectories in Figure C.2) show two main
+results under single-modelGemini 4.GUARDis
+the only arm whose stream-mean accuracy never
+decreases: across all12continual block tran-
+sitions, GUARD incurs0/12stream-mean drops
+(65.00 → 70.00 → 70.00%onworkflow;
+67.78→ 67.78→ 68.89→ 70.00%ontopic;
+76.05 → 78.69 → 78.69 → 78.69%ondo-
+main;70 .84→ 71.67→ 71.67→ 74.17→
+74.17%oncompound). Its stage-normalized
+macro gain rises at every checkpoint (0.00→
++2.12→+ 2.40→+ 3.30pp), ranking first on
+Final Mean (73.22%,0 .82pp aboveGEPA, about
+three task-equivalents of360held-out rollouts),
+Δ𝐾 (+3.30pp, positive on all4/4streams), and
+¯Δ (+2.71pp). Every evolving baseline suffers3–
+8block drops out of12:Hermes+peaks at
+Block 1 before decaying (+1.76 → +0.91 →
++0.40pp),RRSIfalls below 𝑊0 (+0.80 →
+−0.65 → −2.00pp),GEPAdips −1.35pp at
+Block 2 (+2.94 → +1.59 → +2.48pp), and
+Meta-Harnessdrops −1.65pp below 𝑊0 at
+Block 1 (−20.00pp pre-block interference on
+workflow drift). Consistent with [5], plasticity𝑃
+and stability𝑆 are strongly negatively correlated
+across the16 (baseline,stream) runs (Pearson
+𝑟=− 0.82, reported descriptively because𝑃 and𝑆
+sharecheckpointcells): high-plasticityRRSI( 𝑃=
++4.49pp)suffersseverepost-blockforgetting( 𝐹=
+−8.11pp,−20.00pp on opposingBFCL-Miss→
+14
+===== PAGE 15 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Init
+(W0)
+Block
+1
+Block
+2
+Final
+(t = K)
+−2
+0
+2
+4
+Advantage vs. W0 (pp) ↑
+ GUARD: 73.2% (#1)
++3.30pp, 0.00pp Forget.
+(a) Continual Drift Trajectory
+Term.
+ΔK
+Mean
+̄Δ
+Plast.
+P
+Retent.
+F
+−8
+−4
+0
+4
+Macro Metric (pp) ↑
++3.3 +2.7
++4.6
+0.0
+(b) Continual Drift Breakdown
+8 6 4 2 0
+Forgetting −F (pp, lower →) ↓
+0
+2
+4
+6Plasticity P (pp) ↑
+W0
+Hermes+
+RRSI
+GEPA
+Meta-Harness
+GUARD (Ours)
++4.55pp P, 0.00pp
+(c) Plasticity vs. Forgetting
+No-Evolve (W0) Hermes+ / Mem ToolAgent RRSI GEPA Meta-Harness GUARD (Ours)
+Figure5| Drift Gauntlet[ 5]continualRSIundersingle-model Gemini 4 (fourdriftstreams).
+(a) Stage-normalized macro gain trajectory across continual checkpoints (𝑡=0, Block 1, Block 2, Final):
+GUARD is the sole method improving monotonically (0.00→+ 2.12→+ 2.40→+ 3.30pp). (b)
+Macro continual metrics breakdown (Δ𝐾, ¯Δ, plasticity𝑃, post-block retention𝐹, where0.00pp denotes
+zero forgetting). (c) Plasticity𝑃 vs. post-block forgetting loss−𝐹: GUARD lies above the baseline
+plasticity–stability trend, combining top plasticity (+4.55pp) with0.00pp post-block forgetting.
+BFCL-Base), whereasGEPA’s monolithic4,200-
+char prompt rewrite compresses prior-block char-
+acter share oncompound drift( BIRD-Code
+100%→ 28.5%; BFCL-Miss 49.4%→ 22.4%
+once BFCL-Base arrives, droppingBFCL-Miss
+accuracy73 .33%→ 66.67%). By keying sec-
+tions to pre-execution observable tool/schema
+signatures (0prior-signature characters overwrit-
+ten) and gating updates against same-signature
+Vitter reservoir replay tasks (promoting9/12
+blocks, including in-round [iff] repair on
+ScienceWorld to reach82 .73%, and reject-
+ing3/12opposing-drift overwrites where hurt
+equaled lift), GUARD achieves both top plastic-
+ity (+4.55pp) and0.00pp post-block forgetting
+across all four streams, with only mild pre-block
+caution before opposing tool conventions are ob-
+served. Onworkflowandcompounddrift, where
+opposing blocks share thebfcl signature, Soft-
+HURT directly rejects both regressive overwrites
+(worked example in Box C.1). In a symmet-
+ric routing control (Appendix B), granting the
+same pre-execution signature routing toGEPA
+(71.55%, 𝐹=− 2.78pp) andMeta-Harness
+(71.08%) leaves GUARD ahead across all four
+streams(73.22%), whileasingle-global-playbook
+GUARD ablation without signature routing still
+achieves72.35%Final Mean, the highest global
+trajectory gain (¯Δ=+ 2.25pp), and zero post-
+block forgetting (𝐹=0.00pp).
+6.4. Self-Reviewer Calibration, Gate Fidelity,
+and Component Attribution
+Table 4 (full audit across4 ,173EvoHar-
+nessBench/PAST-Benchrollouts plusDrift
+Gauntletblock decisions in Table C.6) checks
+whether 𝑆(𝜏) and Soft-HURT track hidden ver-
+ifiers. Layer-1 sandbox checks curb LLM-only
+optimism: on hostedEvoHarnessBench, a
+1-layer reviewer passes (≥ 75%)22 .2%(12/54)
+of execution-broken traces vs.0.0%(0/23, san-
+ity check by Eq. (2)) under 2-layer review.
+The final hosted configuration (two-layer review,
+cumulative-source gating, and a completeness-
+first distiller instruction; Appendix B) improves
+on the initial one-layer run by +4.82pp ACC
+(75.98% → 80.80%) and +9.30pp Solved
+(48.84%→ 58.14%), with budget exhaustions
+dropping from2/43to0 /43. Across4,059Evo-
+HarnessBenchtest rollouts (1 ,920hosted,
+2,139local; all arms), Layer 1 separates official
+ACC by+27.92pp (73.90%vs.45 .97%;82 .6%
+NPV); onPAST-Bench( 𝑁=114), Layer 2 has
+15
+===== PAGE 16 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Table 4| Summary of offline self-reviewer cal-
+ibration and Soft-HURT gate fidelity(zero or-
+acle labels exposed during adaptation; NPV =
+negative predictive value; full 9-row audit in Ta-
+ble C.6).
+Calibration / Gate Check
+(Sample𝑁)
+Ref. / 1-LGUARD
+Initial vs. final hosted ACC
+/ Solved (43)
+75.98/48.84%80.80/58.14%
+Official ACC: L1-fail vs.
+L1-pass (4,059test)
+45.97%73.90%(82.6%NPV)
+PASTplaybook rank
+concord. (169pairs)
+50.0%82.2%(75.6%strict)
+Exec.-gated promotions
+Δtest≥0†
+—19/19(15>0,4ties)
+Same gate w/oAnalyze
+(16local stages)
+4prom.,2/5↓4prom.,0/5↓
+Bypassing Soft-HURT on
+Calendar v3
+−6.98pp Solv.0.00pp (rejected)
+†Δtest: held-out score of a promoted harness minus𝑊0 on the
+active cohort/group of the promoted stage/block (at 𝐻𝑣3 on
+hosted Calendar, where 𝑊3=𝑊1; CSM v2’s delta overCSM v1
+is not separately tabulated). Execution-gated suites give19/19
+Δtest ≥ 0(15/19 >0):9 /9Drift Gauntletblocks (6 >0
+[+3.33to +16.67pp],3ties; Table C.4),5 /5EvoHarness-
+Benchstages (hosted v1+ 8.01, CSM v1/v2+ 4.17/+3.84, HR
+v1+ 1.90pp, ITSM v1 0.00pp tie), and5/5prof. role promo-
+tions (PRBench R1 Finance/Legal+ 28.57/+5.77pp;Fin-
+Rate R1–R3+ 6.25/+12.50/+12.50pp). Critic-scoredPAST-
+Bench(24/24admitted) lifts 12-family Task0.372→ 0.854(all
+12/12>𝑊 0).
+near-zero mean bias (−0.012, MAE= 0.131,
+𝑟=0.369) and82.2%within-family concordance
+(75.6%non-tied, 𝑟=0.432). Under active-cohort
+Δtest vs. 𝑊0, all19 /19execution-gated Soft-
+HURT promotions acrossDrift Gauntlet
+(9/9),EvoHarnessBench(5 /5), and the pro-
+fessional suites (5/5) satisfy Δtest ≥ 0(15/19
+strictly >0and4 /19 0.00pp ties; Table 4 note),
+whereas bypassing Soft-HURT on a rejected lo-
+cal Calendar v3 candidate lowers held-out
+accuracy and solve rate. In the five-domain
+teacher–student Analyze/Gate component ab-
+lation (236tasks; Table C.7), removingAnalyze
+(1−obey , no pinning or contrasts) drops macro
+ACC by−7.33pp (66.46%→ 59.13%, promoting
+4stages that regress multi-stage skill domains),
+and removing Soft-HURT drops macro ACC by
+−10.35pp (66.46%→ 56.11%, regressing3/5
+domains vs.0/5). Under single-modelGemini 4
+on dual-axisEvoHarnessBench ITSM (𝑁=132
+test tasks,𝑁rep=3; Table C.8), parallel𝑀=2can-
+didate pooling (81.08%ACC; BWT +0.61%)
+beats matched-budget sequential𝑀=1, 2𝑇 search
+(78.85%, +2.23pp, 𝑝=0.0267;64%fewer re-
+jected gate rounds) and single-candidate𝑀=1,𝑇
+(77.20%,+3.88pp,𝑝=0.0029).
+7. Conclusion
+Continually adapting an agent’s harness around a
+frozen backbone model without external graders
+requires preventing local overfitting, catastrophic
+forgetting, and memory pollution. Drawing on
+curriculum regret from UED and group-relative
+scoring from reinforcement learning (GRPO),
+GUARD(Grader-free UED with Adaptive Rule
+Distillation) treats the text harness as a non-
+parametric policy component and updates it from
+task-derived checklists:Analyzeseparates edit-
+induced regressions (Δhurt) from unresolved gaps
+(Δgap) while pinning mastered criteria,Propose
+selects among parallel candidate edits via critic-
+free group-standardized fitness and contrasts the
+best and worst candidates to rewrite proposal
+prompts, and Gate (Soft-HURT) promotes only
+net-positive updates with formal non-regression
+guarantees on the self-review objective (Theo-
+rems 1–2, Proposition 1). At test time, it deploys
+a single frozen harness in one pass. Across four
+benchmark settings, GUARD improves upon or
+matches𝑊0 in held-out accuracy, achieves19/19
+non-regressive execution-gated promotions, and
+sustains monotonicpass@1 gains with zero post-
+block forgetting under hidden stream drift while
+cutting hosted tokens per task by54.5%.
+References
+[1] Lakshya A. Agrawal, Shangyin Tan, Dilara Soylu,
+Noah Ziems, Rishi Khare, Krista Opsahl-Ong, Arnav
+Singhvi, Herumb Shandilya, Michael J. Ryan, Meng
+Jiang, Christopher Potts, Koushik Sen, Alexandros G.
+Dimakis, Ion Stoica, Dan Klein, Matei Zaharia, and
+Omar Khattab. GEPA: Reflective prompt evolution can
+outperform reinforcement learning.arXiv preprint
+arXiv:2507.19457, 2025.
+[2] Afra Feyza Akyürek, Advait Gosai, Chen Bo Calvin
+Zhang, Vipul Gupta, Jaehwan Jeong, Anisha Gunjal,
+Tahseen Rabbani, Maria Mazzone, David Randolph,
+et al. PRBench: Large-scale expert rubrics for evaluat-
+ing high-stakes professional reasoning.arXiv preprint
+arXiv:2511.11562, 2025.
+[3] Yuzheng Cai, Siqi Cai, Yuchen Shi, Zihan Xu, Lichao
+Chen, Yulei Qin, Xiaoyu Tan, Gang Li, Zongyi Li, Hao-
+jia Lin, Yong Mao, Ke Li, and Xing Sun. Training-
+16
+===== PAGE 17 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+free group relative policy optimization.arXiv preprint
+arXiv:2510.08191, 2025.
+[4] Minghao Chen, Yihang Li, Yanting Yang, Shiyu Yu,
+Binbin Lin, and Xiaofei He. AutoManual: Construct-
+ing instruction manuals by LLM agents via interactive
+environmental learning. InNeurIPS, 2024.
+[5] Xiaoyin Chen, Yizheng Huang, Yinglun Xu, Ziyun
+Zhao, Emmett McQuinn, Julie Liu, and Hope Yao.
+Are self-evolving agents continual learners?arXiv
+preprint arXiv:2610.25858, 2026.
+[6] Jonathan Cook, Tim Rocktäschel, Jakob Foerster, Den-
+nis Aumiller, and Alex Wang. TICKing all the boxes:
+Generated checklists improve LLM evaluation and gen-
+eration.arXiv preprint arXiv:2410.03608, 2024.
+[7] Michael Dennis, Natasha Jaques, Eugene Vinitsky,
+Alexandre Bayen, Stuart Russell, Andrew Critch, and
+Sergey Levine. Emergent complexity and zero-shot
+transfer via unsupervised environment design. In
+NeurIPS, 2020.
+[8] Chrisantha Fernando, Dylan Banarse, Henryk
+Michalewski, Simon Osindero, and Tim Rocktäschel.
+Promptbreeder: Self-referential self-improvement via
+prompt evolution.arXiv preprint arXiv:2309.16797,
+2023.
+[9] Yao Fu, Dong-Ki Kim, Jaekyeom Kim, Sungryull Sohn,
+Lajanugen Logeswaran, Kyunghoon Bae, and Honglak
+Lee. AutoGuide: Automated generation and selection
+of context-aware guidelines for large language model
+agents. InNeurIPS, 2024.
+[10] Lucheng Fu, Ye Yu, Yiyang Wang, Yiqiao Jin, Haibo
+Jin, B. Aditya Prakash, and Haohan Wang. Tex-
+tReg: Mitigating prompt distributional overfitting via
+regularized text-space optimization.arXiv preprint
+arXiv:2605.21318, 2026.
+[11] Qingyan Guo, Rui Wang, Junliang Guo, Bei Li, Kaitao
+Song, Xu Tan, Guoqing Liu, Jiang Bian, and Yujiu
+Yang. EvoPrompt: Connecting LLMs with evolutionary
+algorithmsyieldspowerfulpromptoptimizers. InICLR,
+2024.
+[12] Shengran Hu, Cong Lu, and Jeff Clune. Automated
+design of agentic systems. InICLR, 2025.
+[13] Chengsong Huang, Wenhao Yu, Xiaoyang Wang,
+Hongming Zhang, Zongxia Li, Ruosen Li, Jiaxin
+Huang,HaitaoMi,andDongYu. R-Zero: Self-evolving
+reasoning LLM from zero data. InICLR, 2026.
+[14] Minqi Jiang, Edward Grefenstette, and Tim Rock-
+täschel. Prioritized level replay. InICML, 2021.
+[15] Minqi Jiang, Michael Dennis, Jack Parker-Holder,
+Jakob Foerster, Edward Grefenstette, and Tim Rock-
+täschel. Replay-guided adversarial environment de-
+sign. InNeurIPS, 2021.
+[16] Yidong Jiang, Junrong Chen, Eftychia Makri, Jialin
+Chen, Peiwen Li, Ali Maatouk, Leandros Tassiulas,
+Eliot Brenner, Bing Xiang, and Rex Ying. Fin-RATE: A
+real-world financial analytics and tracking evaluation
+benchmark for LLMs on SEC filings.arXiv preprint
+arXiv:2602.07294, 2026.
+[17] Zixuan Ke, Vaidehi Patil, Haizhou Shi, Yang Li, Ye Liu,
+SarathShekkizhar,AnuragKoul,JiayuWang,XuanPhi
+Nguyen, Semih Yavuz, Mohit Bansal, and Shafiq Joty.
+EvoHarnessBench: Can your agents keep pace with an
+evolving harness?arXiv preprint arXiv:2609.04280,
+2026.
+[18] Omar Khattab, Arnav Singhvi, Paridhi Maheshwari,
+ZhiyuanZhang, KeshavSanthanam, SriVardhamanan,
+SaifulHaq, AshutoshSharma, ThomasT.Joshi, Hanna
+Moazam, Heather Miller, Matei Zaharia, and Christo-
+pher Potts. DSPy: Compiling declarative language
+model calls into self-improving pipelines. InICLR,
+2024.
+[19] Joel Lehman and Kenneth O. Stanley. Abandoning
+objectives: Evolution through the search for novelty
+alone.Evolutionary Computation, 19(2):189–223,
+2011.
+[20] Yoonho Lee, Roshen Nair, Qizheng Zhang, Kangwook
+Lee, Omar Khattab, and Chelsea Finn. Meta-Harness:
+End-to-end optimization of model harnesses.arXiv
+preprint arXiv:2603.28052, 2026.
+[21] David Lopez-Paz and Marc’Aurelio Ranzato. Gradient
+episodic memory for continual learning. InNeurIPS,
+2017.
+[22] Xinghua Lou, Miguel Lázaro-Gredilla, Antoine Dedieu,
+Carter Wendelken, Wolfgang Lehrach, and Kevin P.
+Murphy. AutoHarness: Improving LLM agents by auto-
+matically synthesizing a code harness.arXiv preprint
+arXiv:2603.03329, 2026.
+[23] Aman Madaan, Niket Tandon, Prakhar Gupta, Skyler
+Hallinan, Luyu Gao, Sarah Wiegreffe, Uri Alon, Nouha
+Dziri, Shrimai Prabhumoye, Yiming Yang, et al. Self-
+refine: Iterative refinement with self-feedback. In
+NeurIPS, 2023.
+[24] Bodhisattwa Prasad Majumder, Bhavana Dalvi Mishra,
+Peter Jansen, Oyvind Tafjord, Niket Tandon, Li Zhang,
+Chris Callison-Burch, and Peter Clark. CLIN: A contin-
+uallylearninglanguageagentforrapidtaskadaptation
+and generalization. InCOLM, 2024.
+[25] Fanqing Meng, Lingxiao Du, Qiguang Chen, Ziqi Zhao,
+Haocheng Lu, Mengkang Hu, and Michael Qizhe
+Shieh. RSIBench-Data: Benchmarking data-centric re-
+search for recursive self-improvement.arXiv preprint
+arXiv:2607.25886, 2026.
+[26] Fanqing Meng, Lingxiao Du, Haocheng Lu, Qiguang
+Chen, Ziqi Zhao, Zijian Wu, Jiayuan Zhuo, Mengkang
+Hu, and Michael Qizhe Shieh. RSIGym: A flexible
+environment for recursive self-improvement.arXiv
+preprint arXiv:2610.10310, 2026.
+[27] Charles Moslonka, Amaury de Vitry, Arthur Garnier,
+Hicham Randrianarivo, and Emmanuel Malherbe.
+LEDGER: A long-context benchmark of corporate an-
+nual reports.arXiv preprint arXiv:2606.13100, 2026.
+[28] Jean-Baptiste Mouret and Jeff Clune. Illuminat-
+ing search spaces by mapping elites.arXiv preprint
+arXiv:1504.04909, 2015.
+[29] Deepak Nathani, Lovish Madaan, Nicholas Roberts,
+Nikolay Bashlykov, Ajay Menon, Vincent Moens,
+Amar Budhiraja, Despoina Magka, Vladislav Vorotilov,
+Gaurav Chaurasia, Dieuwke Hupkes, Ricardo Sil-
+veira Cabral, Tatiana Shavrina, Jakob Foerster, Yoram
+Bachrach, William Yang Wang, and Roberta Raileanu.
+MLGym: A new framework and benchmark for
+advancing AI research agents.arXiv preprint
+arXiv:2502.14499, 2025.
+17
+===== PAGE 18 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+[30] Siru Ouyang, Jun Yan, I-Hung Hsu, Yanfei Chen,
+Ke Jiang, Zifeng Wang, Rujun Han, Long T. Le, Samira
+Daruki, Xiangru Tang, Vishy Tirumalashetty, George
+Lee, Mahsan Rofouei, Hangfei Lin, Jiawei Han, Chen-
+Yu Lee, and Tomas Pfister. ReasoningBank: Scaling
+agent self-evolving with reasoning memory.arXiv
+preprint arXiv:2509.25140, 2025.
+[31] CharlesPacker, SarahWooders, KevinLin, VivianFang,
+Shishir G. Patil, Ion Stoica, and Joseph E. Gonzalez.
+MemGPT: Towards LLMs as operating systems.arXiv
+preprint arXiv:2310.08560, 2023.
+[32] Jack Parker-Holder, Minqi Jiang, Michael Dennis,
+Mikayel Samvelyan, Jakob Foerster, Edward Grefen-
+stette, and Tim Rocktäschel. Evolving curricula with
+regret-based environment design. InICML, 2022.
+[33] Yiwei Qin, Kaiqiang Song, Yebowen Hu, Wenlin Yao,
+Sangwoo Cho, Xiaoyang Wang, Xuansheng Wu, Fei
+Liu, Pengfei Liu, and Dong Yu. InFoBench: Evaluating
+instruction following ability in large language models.
+InFindings of ACL, 2024.
+[34] Ben Rank, Hardik Bhatnagar, Ameya Prabhu, Shira
+Eisenberg, Karina Nguyen, Matthias Bethge, and
+Maksym Andriushchenko. PostTrainBench: Can LLM
+agents automate LLM post-training?arXiv preprint
+arXiv:2603.08640, 2026.
+[35] Alexander Rutherford, Michael Beukman, Timon Willi,
+Bruno Lacerda, Nick Hawes, and Jakob Foerster. No
+regrets: Investigating and improving regret approxi-
+mations for curriculum discovery. InNeurIPS, 2024.
+[36] Rulin Shao, Shannon Zejiang Shen, Junjie Oscar Yin,
+Yuetai Li, Minheng Wang, Hamish Ivison, Radha
+Poovendran, Nathan Lambert, Teng Xiao, Mike
+Lewis, Wen-tau Yih, Luke Zettlemoyer, and Pang Wei
+Koh. Context language models.arXiv preprint
+arXiv:2609.37725, 2026.
+[37] Zhihong Shao, Peiyi Wang, Qihao Zhu, Runxin Xu,
+Junxiao Song, Xiao Bi, Haowei Zhang, Mingchuan
+Zhang, Y. K. Li, Y. Wu, and Daya Guo. DeepSeekMath:
+Pushing the limits of mathematical reasoning in open
+language models.arXiv preprint arXiv:2402.03300,
+2024.
+[38] Noah Shinn, Federico Cassano, Edward Berman, Ash-
+win Gopinath, Karthik Narasimhan, and Shunyu Yao.
+Reflexion: Language agents with verbal reinforcement
+learning. InNeurIPS, 2023.
+[39] Mirac Suzgun, Mert Yuksekgonul, Federico Bianchi,
+Dan Jurafsky, and James Zou. Dynamic cheatsheet:
+Test-time learning with adaptive memory.arXiv
+preprint arXiv:2504.07952, 2025.
+[40] Liyan Tang, Cyrus Rashtchian, Chun-Sung Ferng, An-
+drew Tomkins, Da-Cheng Juan, and Tu Vu. WikiSkill:
+Compiling agent experience into persistent knowledge
+for skill evolution.arXiv preprint arXiv:2608.27454,
+2026.
+[41] Vijay Viswanathan, Yanchao Sun, Shuang Ma, Xiang
+Kong, Meng Cao, Graham Neubig, and Tongshuang
+Wu. Checklists are better than reward models for
+aligning language models. InNeurIPS, 2025.
+[42] Guanzhi Wang, Yuqi Xie, Yunfan Jiang, Ajay Man-
+dlekar, Chaowei Xiao, Yuke Zhu, Linxi Fan, and Anima
+Anandkumar. Voyager: An open-ended embodied
+agent with large language models.arXiv preprint
+arXiv:2305.16291, 2023.
+[43] Zora Zhiruo Wang, Jiayuan Mao, Daniel Fried, and
+Graham Neubig. Agent workflow memory.arXiv
+preprint arXiv:2409.07429, 2024.
+[44] Lei Wang, Chen Ma, Xueyang Feng, Zeyu Zhang, Hao
+Yang, Jingsen Zhang, Zhiyuan Chen, Jiakai Tang,
+Xu Chen, Yankai Lin, et al. A survey on large lan-
+guage model based autonomous agents.Frontiers of
+Computer Science, 18(6):186345, 2024.
+[45] Peng Xia, Rujun Han, Zifeng Wang, Yanfei Chen, Yu-
+fan Zhuang, Yoonho Lee, Chengsong Huang, Han Yu,
+Zhongying CuiZhu, Yifei Ming, Huaxiu Yao, Burak
+Gokturk, Tomas Pfister, and Chen-Yu Lee. RRSI: Regu-
+larized recursive self-improvement of agent harnesses.
+arXiv preprint arXiv:2609.24972, 2026.
+[46] Peng Xia, Kaide Zeng, Jiaqi Liu, Can Qin, Fang Wu,
+YiyangZhou, CaimingXiong, andHuaxiuYao. Agent0:
+Unleashing self-evolving agents from zero data via
+tool-integrated reasoning. InCOLM, 2026.
+[47] Yuqing Xie, Yi-An Lai, Yuanjun Xiong, Yi Zhang, and
+Stefano Soatto. Regression bugs are in your model!
+Measuring, reducing and analyzing regressions in NLP
+model updates. InACL, 2021.
+[48] Can Xu, Qingfeng Sun, Kai Zheng, Xiubo Geng, Pu
+Zhao, Jiazhan Feng, Chongyang Tao, Qingwei Lin,
+and Daxin Jiang. WizardLM: Empowering large pre-
+trained language models to follow complex instruc-
+tions. InICLR, 2024.
+[49] Ruiyao Xu, Yanfei Chen, Zhongying CuiZhu, Bhavana
+Dalvi Mishra, Yifei Ming, Han Yu, Rujun Han, Chen-
+Yu Lee, and Tomas Pfister.Harness 2: Recursive
+agent harnessing for an open world.arXiv preprint
+arXiv:2610.14224, 2026.
+[50] Shuhan Xue, Zixin Ding, Yichen Shen, Yinjie Wang,
+Zhenfei Yin, Yingcheng Wu, Yuxin Chen, Mengdi
+Wang, and Ling Yang. PAST-Bench: Benchmarking the
+foundations of recursive self-improvement in personal
+agents.arXiv preprint arXiv:2608.04003, 2026.
+[51] Chengrun Yang, Xuezhi Wang, Yifeng Lu, Hanxiao Liu,
+Quoc V. Le, Denny Zhou, and Xinyun Chen. Large
+language models as optimizers. InICLR, 2024.
+[52] John Yang, Carlos E. Jimenez, Alexander Wettig, Kil-
+ian Lieret, Shunyu Yao, Karthik Narasimhan, and Ofir
+Press. SWE-agent: Agent-computer interfaces enable
+automated software engineering. InNeurIPS, 2024.
+[53] Mert Yuksekgonul, Federico Bianchi, Joseph Boen,
+Sheng Liu, Zhi Huang, Carlos Guestrin, and James
+Zou. TextGrad: Automatic “differentiation” via text.
+arXiv preprint arXiv:2406.07496, 2024.
+[54] Eric Zelikman, Yuhuai Wu, Jesse Mu, and Noah D.
+Goodman. STaR: Bootstrapping reasoning with rea-
+soning. InNeurIPS, 2022.
+[55] Jiayi Zhang, Jinyu Xiang, Zhaoyang Yu, Fengwei Teng,
+Xionghui Chen, Jiaqi Chen, Mingchen Zhuge, Xin
+Cheng, Sirui Hong, Jinlin Wang, Bingnan Zheng, Bang
+Liu, Yuyu Luo, and Chenglin Wu. AFlow: Automating
+agentic workflow generation. InICLR, 2025.
+[56] Qizheng Zhang, Changran Hu, Shubhangi Upasani,
+Boyuan Ma, Fenglu Hong, Vamsidhar Kamanuru, Jay
+Rainton, Chen Wu, Mengmeng Ji, Hanchen Li, Urmish
+18
+===== PAGE 19 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Thakker, JamesZou, andKunleOlukotun. Agenticcon-
+text engineering: Evolving contexts for self-improving
+language models.arXiv preprint arXiv:2510.04618,
+2025.
+[57] Hangfan Zhang, Shao Zhang, Kangcong Li, Chen
+Zhang, Yang Chen, Yiqun Zhang, Lei Bai, and Shuyue
+Hu. Self-Harness: Harnesses that improve themselves.
+arXiv preprint arXiv:2606.09498, 2026.
+[58] Jenny Zhang, Shengran Hu, Cong Lu, Robert Lange,
+and Jeff Clune. Darwin Gödel machine: Open-ended
+evolution of self-improving agents. InICLR, 2026.
+[59] Andrew Zhao, Daniel Huang, Quentin Xu, Matthieu
+Lin, Yong-Jin Liu, and Gao Huang. ExpeL: LLM agents
+are experiential learners. InAAAI, 2024.
+[60] Andrew Zhao, Yiran Wu, Tong Wu, Quentin Xu, Yang
+Yue,MatthieuLin,ShenzhiWang,QingyunWu,Zilong
+Zheng, and Gao Huang. Absolute zero: Reinforced
+self-play reasoning with zero data. InNeurIPS, 2025.
+[61] Jeffrey Zhou, Tianjian Lu, Swaroop Mishra, Sid-
+dhartha Brahma, Sujoy Basu, Yi Luan, Denny Zhou,
+and Le Hou. Instruction-following evaluation for large
+language models.arXiv preprint arXiv:2311.07911,
+2023.
+[62] Yifei Zhou, Sergey Levine, Jason Weston, Xian Li,
+and Sainbayar Sukhbaatar. Self-challenging language
+model agents. InNeurIPS, 2025.
+19
+===== PAGE 20 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Supplementary Material & Technical Appendix
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Minghe Zhang∗ Xuetao Kang∗ Yifei Ming Yanfei Chen Han Yu
+Yufan Zhuang Chen-Yu Lee
+Google Cloud
+{minghezhang,xuetaok,yifeim,yanfeichen,hanyyu,yufanzhuang,chenyulee}@google.com
+∗Equal contribution.
+A. Proofs
+A.1. Proof of Theorem 1 (Non-Regressive Gating and Concentration)
+Proof. Part (i).If round𝑡 promotes under the parameterized Soft-HURT gate(12)–(13), whether
+directly (𝑊𝑡 = e𝑊𝑡) or after in-round[iff] repair (𝑊𝑡 = e𝑊rep
+𝑡 on its re-scored trajectories), the
+promoted playbook satisfies
+Δ𝑡 >Hurt(𝑊 𝑡,𝑊𝑡−1) ≥0,
+where Hurt(𝑊𝑡,𝑊𝑡−1)= 0whenever Q−
+𝑡 =∅ . If round𝑡 rejects,𝑊𝑡 =𝑊𝑡−1 and Δ𝑡 = 0. The incumbent
+scoreusedbythegateisthescorerecordedwhentheincumbentwasitselfevaluated, sotheincrements
+telescope and give(14) with non-negative summands. A band of width𝛿band > 0relative to the
+incumbent instead admits any candidate withΔ𝑡≥−𝛿 band, so𝑇 consecutive admissions atΔ𝑡 =−𝛿 band
+accumulate a loss of𝑇𝛿 band; a band relative to the best score so far bounds the aggregate loss by𝛿band
+but leaves per-task regressions unbounded.
+Part (ii).By (11),
+|Q𝑔|·Hurt(𝑊 𝑡,𝑊𝑡−1)=
+∑︁
+𝑞∈Q−
+𝑡
+ 
+𝑆𝑞(𝑊𝑡−1)−𝑆 𝑞(𝑊𝑡)
+,
+and promotion requiresHurt<Δ 𝑡, which is(15); wheneverQ−
+𝑡 =∅ (in particular whenℎmax = 0),
+the left-hand side vanishes.
+Part (iii).Conditional on everything observed before a candidate harness evaluation, its|Q𝑔|𝑁 rep
+errors{𝑆(𝜏𝑞,𝑟)−𝜇 𝑞(𝑊)}𝑞∈Q 𝑔,𝑟≤𝑁 rep are independent across tasks and replicates and𝜎-sub-Gaussian, so
+¯𝑆(𝑊)−𝜇(𝑊)is𝜎/
+√︁
+|Q𝑔|𝑁 rep-sub-Gaussian and
+Pr  | ¯𝑆(𝑊)−𝜇(𝑊)|> 𝜉
+ ≤2 exp
+ 
+−|Q𝑔|𝑁 rep𝜉2
+2𝜎2
+!
+.
+Over𝑇max rounds, each group evaluates𝑊0, 𝑀 pool candidates per round, and at most𝕀rep∈{ 0, 1}
+repaired candidate per round, giving at most𝑛eval = 1+𝑇 max(𝑀+𝕀 rep) harness evaluations per
+group and𝑛eval|G| across all groups. Choosing𝜉=𝜎
+√︁
+2 log(2𝑛eval|G|/𝛼)/(|Q 𝑔|𝑁 rep) makes each tail
+probability at most𝛼/(𝑛 eval|G|) . A union bound over the at most𝑛eval|G| evaluations gives| ¯𝑆−𝜇|≤𝜉
+for all of them with probability at least1−𝛼; the union bound remains valid although later candidates
+and repairs depend adaptively on earlier noise, because each tail bound holds conditionally on the
+past. On this event,
+𝜇(𝑊𝑇) ≥ ¯𝑆(𝑊𝑇)−𝜉= ¯𝑆(𝑊0)+
+𝑇∑︁
+𝑡=1
+Δ𝑡−𝜉≥𝜇(𝑊 0)+
+𝑇∑︁
+𝑡=1
+Δ𝑡−2𝜉,
+20
+===== PAGE 21 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+which is (16).
+Part (iv).With per-group gating, group𝑔 advances in a round with probability𝑎𝑔, so the expected
+fraction of advancing groups is1
+|G|
+˝
+𝑔𝑎𝑔. A single global gate advances only if every group’s candidate
+passes, which under independence has probability˛
+𝑔𝑎𝑔. For equal𝑎𝑔 =𝑎 the ratio is𝑎/𝑎|G| =𝑎 1−|G|
+(e.g.,8×for|G|=4and𝑎=0.5).□
+A.2. Proof of Theorem 2 (Targeted Repair vs. Passive Discovery)
+Proof. Part (i).The passive learner must observe every invariant, so𝑇passive≥max 𝑗𝐺𝑗, where𝐺𝑗∼
+Geom(𝑝 𝑗), supported on{1, 2,...} , is the first round in which invariant𝑗 surfaces and the𝐺𝑗 are
+independent. Because𝑝𝑗≤𝜖 < 1, each𝐺𝑗 stochastically dominates𝐺′
+𝑗∼Geom(𝜖) , and independence
+carries the dominance to the maxima. Couple𝐺′
+𝑗 =⌈𝐸 𝑗⌉≥𝐸 𝑗 with 𝐸1,...,𝐸 𝐽 i.i.d. exponential of rate
+𝜈=−log(1−𝜖); the coupling is exact since
+Pr  ⌈𝐸𝑗⌉> ℓ
+ =𝑒−𝜈ℓ =(1−𝜖) ℓ.
+By the Rényi representation of exponential order statistics,max𝑗𝐸𝑗
+𝑑
+= ˝𝐽
+ℓ=1𝑋ℓ/(ℓ𝜈) with 𝑋ℓ i.i.d.
+Exp(1), so for all𝜖∈(0,1),
+𝔼[𝑇passive] ≥𝔼
+
+max
+𝑗
+𝐸𝑗
+
+= 𝐻𝐽
+−log(1−𝜖) ≥ 1−𝜖
+𝜖 𝐻𝐽,
+using−log( 1−𝜖)≤𝜖/( 1−𝜖) on(0, 1) (giving Ω((log𝐽)/𝜖) when𝜖≤ 1/2). For example,𝐽= 10and
+𝜖=0.05give𝔼[𝑇 passive]≥57.1rounds.
+Part (ii).Let 𝑢𝑡 be the number of invariants still unresolved after round𝑡 (𝑢0 =𝐽 ), and letF𝑡 be the
+history of the first𝑡 rounds. By (a) and (d), resolved invariants never displace unresolved ones in the
+ranking and stay resolved.
+Phase 1(𝑢𝑡−1≥𝑏 min). By (b) and (c), on the event{𝑡1 > 𝑡− 1}∈F 𝑡−1 where𝑡1 =min{𝑡 :𝑢𝑡 < 𝑏min},
+at least𝑏 min unresolved invariants are targeted and
+𝔼
+
+𝑢𝑡−1−𝑢 𝑡
+F𝑡−1
+
+≥𝜌𝑏 min.
+The stopping time𝑡1 is integrable because each active round resolves at least one invariant with
+probability at least𝜌. Defining𝑍𝑡 =(𝐽−𝑢 𝑡)−𝜌𝑏 min𝑡, the stopped process𝑍𝑡∧𝑡1 is a bounded-increment
+submartingale; optional stopping yields
+𝜌𝑏 min 𝔼[𝑡 1] ≤𝐽−𝔼[𝑢 𝑡1] ≤𝐽.
+Phase 2(𝑢𝑡1 < 𝑏min). Conditional onF𝑡1, if𝑢𝑡1 = 0(in particular whenever𝑏min = 1), zero further
+rounds are needed; if1≤𝑢 𝑡1≤𝑏 min− 1, every remaining invariant is targeted in every subsequent
+round and resolved independently with probability at least𝜌, so the conditional remaining time is
+stochastically dominated by the maximum of𝑢𝑡1≤𝑏 min− 1independent Geom(𝜌) variables. With
+the coupling of Part (i) at rate𝜈′ =−log( 1−𝜌)≥𝜌 , this maximum is at most1+max 𝑗𝐸′
+𝑗, whose
+conditional expectation is at most1+𝐻𝑏min−1/𝜈′≤1+𝐻 𝑏min−1/𝜌.
+Taking unconditional expectations and adding the two phases gives(18), which does not involve
+𝜖. (Under all-or-nothing bundle admission with joint pass probability𝜌bundle > 0per round, each
+accepted round resolvesmin(𝑏 min,𝑢𝑡−1) invariants, requiring at most⌈𝐽/𝑏 min⌉ accepted bundles of
+mean waiting time1/𝜌bundle each.)□
+21
+===== PAGE 22 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+A.3. Proof of Proposition 1 (Strict Regression Dominance under Multi-Rollout Grading)
+Proof. When round𝑡− 1promoted, (4) gives Δgap,𝑡(𝑐)= 1−𝑜 𝑐 and Δhurt,𝑡(𝑐)=max( 0,𝛿𝑐) for any
+numbers of rollouts graded under𝑊𝑡−2 and𝑊𝑡−1, soPriority𝑡(𝑐)=( 1−𝑜𝑐)+max( 0,𝛿𝑐). For a regressed
+criterion𝑐(𝛿 𝑐 >0) and a non-regressed criterion𝑐′ (𝛿𝑐′≤0, soΔ hurt,𝑡(𝑐′)=0),
+Priority𝑡(𝑐)−Priority 𝑡(𝑐′)=  1−𝑜 𝑐+𝛿 𝑐
+−  1−𝑜 𝑐′
+ =𝛿 𝑐−(𝑜 𝑐−𝑜 𝑐′).
+Part (i).If𝑜 𝑐′≥𝑜 𝑐, the right-hand side is at least𝛿𝑐 >0.
+Part (ii).The right-hand side is positive if and only if𝑜𝑐−𝑜 𝑐′ < 𝛿𝑐. In the single-rollout binary case
+(𝐾gr = 1), a fresh regression has𝑜𝑐 = 0and 𝛿𝑐 = 1, soPriority𝑡(𝑐)= 2, whereas every non-regressed
+criterion hasPriority𝑡(𝑐′)=1−𝑜 𝑐′≤1.
+Part (iii).In any round (promoted or rejected), bothΔhurt,𝑡(𝑐) and Δgap,𝑡(𝑐)= 1−obey(𝑐 ;𝑊𝑡−1) in(4)
+are non-negative, soPriority𝑡(𝑐)= 0holds if and only ifobey(𝑐 ;𝑊𝑡−1)= 1and Δhurt,𝑡(𝑐)= 0. Because
+each verdict𝑟(𝜏,𝑐) is binary,obey(𝑐 ;𝑊𝑡−1)= 1holds exactly when every trajectory inT𝑐(𝑊𝑡−1) obeys
+𝑐; hence no criterion failed by𝑊𝑡−1 and no regressed criterion (Δhurt,𝑡(𝑐)>0) is ever pinned.□
+B. Harness Instantiation Used in Our Experiments
+This appendix lists the concrete constants and baseline details for §2 and §4–§5.
+• Soft-HURT parameters, pool reward, and ledger window:Single-task noise floor𝛿noise = 15
+points on[0, 100] (fixed across all suites without per-domain tuning); default trade-off budget
+ℎmax = 1hurttaskandmargin 𝜇min = 1.5points(ontheprofessionalsuites, ℎmax =round( 0.18|Q𝑔|),
+𝜇min = 3.0, and at least two helped tasks; on multi-stage continual tool/skill and drift suites, un-
+repaired candidates use conservative thresholdℎmax = 0and trigger in-round [iff] repair up to
+ℎrep∈{ 1, 2, 3} with re-executed Soft-HURT evaluation atℎmax = 1,𝜇 min = 0); active deduplicated
+rejection-ledger read-back window𝐿max = 12entries per group on hostedEvoHarnessBench,
+𝐿max = 40in the reference candidate-level runner (Drift Gauntlet, localEvoHarnessBench,
+andPAST-Bench), and all active deduplicated criterion-removal entries in the professional-suite
+runner; Perf𝑚 = ¯𝑆strict(e𝑊(𝑚)
+𝑡 )+ 1
+4 ¯𝑆( e𝑊(𝑚)
+𝑡 ) (estimated by the critic under critic scoring),𝛽= 3.5,
+𝛾= 1.5, stabilizer10−6, contrast threshold𝛿con = 10points; pool size𝑀= 2across all main-text,
+local-gym, andFin-Rate & Ledgerruns and 𝑀= 4onPRBench-Legal & Harvey LAB
+(reaching66 .67%Official; an 𝑀= 2prior-free run reaches65 .76%, and an exploratory𝑀= 4
+hosted run reaches76.42%), initialized from𝑠0 across all𝑀 parallel candidates in Round 1 and
+evolved via𝑚+ vs.𝑚− (𝑚− ≠𝑚+) in rounds𝑡≥2(Appendix B.4).
+• Suite-level Soft-HURT validation buffers:Hosted and localEvoHarnessBenchgate candidates
+oncumulativevisiblestagetasks(5 /5stagepromotionsadmittedcleanlyunderSoft-HURT:1hosted,
+4local); at each new stage, the local runner also re-checks the carried incumbent against𝑊0 with
+the same Soft-HURT rule on the expanded training split and returns to𝑊0 if it fails, which happened
+once( HR,Stage v2).Drift Gauntletgatesagainsta24-taskstratifiedvalidationbuffercombining
+current-block UED frontier tasks with up to10Vitter Algorithm R reservoir replay samples sharing
+the pre-execution observable tool/schema signatureobservable_domain_sig (promoting9/12
+blocks, including in-round[iff] repair onScienceWorld underdomain drift, and rejecting3/12
+blocks where hurt equaled lift).PAST-Benchapplies Soft-HURT (𝛿noise = 15,ℎ max = 1,𝜇 min = 1.5)
+to per-task scores from the joint critic pass (24/24round winners admitted across12families; §5).
+The two professional suites gate strictly onTRAIN pre-execution checklist self-reviews (𝛿noise = 15,
+in-round [iff] repair;PRBench-Legalgates 𝑚★ =arg max𝑚 ˆ𝐴𝑚 as in Algorithm 1, whileFin-
+Rate & Ledgerevaluates across the candidate pool), while post-hocDEV uses the sealed official
+22
+===== PAGE 23 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+rubric (Table C.2).
+• Rounds and replicates:Although the reference runner supports early stopping (< 0.5-point
+macro gain with< 2net-helped tasks, no group promoted, or𝑇max = 5), all reported experiments
+fix the round count: 1 per teach/update episode onPAST-Bench; 1 per stageadapt(𝑣𝑘) on
+EvoHarnessBench( v1–v3, and v1–v4 on ITSM); 1 per online task block𝑘∈{ 1,...,𝐾} on
+Drift Gauntlet( 𝐾∈{ 2, 3, 4}); and 3 adaptation rounds (R1–R3 from baselineR0=𝑊 0) on
+the two professional suites. Main-text and local-gym suites use𝑁rep = 1and the two professional
+suites use𝑁 rep =2evaluation replicates per task.
+• Benchmark rollout notes:Under unifiedGemini 4 (8-step agent budget/task on hostedEvo-
+HarnessBench), Layer 1 verifies a final answer and required state mutations while Layer 2
+grades task-derived criteria on cumulative stage tasks (12,16, and18atv1–v3), and an identical
+single-re-execution pass re-ran relay/tunnel infrastructure outages acrosseveryarm under the
+unchanged harness state before aggregating Table 2, leaving0errored records in all six final 43-task
+rows (6infra-errored records occurred only in intermediate cell(Cohortv1,𝐻 𝑣2), which enters
+no reported column). All five hostedGUARD configurations evaluated in our study (the reported
+𝑀=2main arm at80.80%in Table 2, its original-distiller control at75.57%, the initial one-layer
+run at75.98%in Table 4, a fixed-persona𝑀=2variant at76 .69%, and an𝑀=4operator pool
+at76 .42%) beat the top external baseline (74.52%,Meta-Harness). OnDrift Gauntlet
+[5] (single-model Gemini 4 , seed42), every task exposes a pre-execution observable environ-
+ment/schema signature (bfcl, sciworld, orbird:<db_id>) without any hidden block index
+or group label; each signature’s section is bounded to3,800characters and placed at both the
+start and end of the system prompt. Because the threeBIRDgroups use different databases and
+domain driftspans three environments, signatures separate the groups oftopicanddomaindrift,
+whereas BFCL-Miss and BFCL-Base share bfcl and test within-signature opposing shifts via
+the10-sample replay buffer. Held-out evaluation draws one rollout per task (solver temperature
+0.2) and memoizes it by task and rendered playbook for every arm, avoiding the artificial−0.59pp
+apparent forgetting induced when a constant𝑊0 is repeatedly re-sampled at temperature0.2
+(3-pass𝑊0 mean69 .86%± 0.18pp). In a symmetric2× 3routing control across all four streams,
+equippingGEPAandMeta-Harnesswith the same pre-execution signature routing lowers their
+macro means to71.55%( 𝐹=− 2.78pp, with−13.33pp forgetting onworkflow drift) and71.08%,
+whereas runningGUARD with a single global playbook (no signature routing) still reaches72.35%
+(Δ𝐾 =+ 2.44pp, ¯Δ=+ 2.25pp, 𝐹= 0.00pp). This shows thatAnalyze, Propose, and Soft-HURT
+account for74%of GUARD’s total gain over𝑊0. In the lightweight local five-domain gym (Table C.5),
+the semantic reviewer grades structured execution, entity-grounding, policy-completeness, and
+outcome-verification predicates directly with deterministic trace fallbacks.
+B.1. Comparison with Prior RSI Frameworks and Environments
+Table B.1 summarizes representative recursive self-improvement (RSI) methods and environments
+discussed in §3 across their optimization targets, closed-loop stability mechanisms, and adaptation
+and active-context scalability.
+B.2. Baselines and Procedural Breakdown Across the Three Primary Benchmarks
+No arm reads held-out sessions, test splits, drift boundaries, or grader files (per-arm configurations
+and hosted playbook sizes in Table B.2; proceduralPAST-Benchbreakdown in Table B.3). OnPAST-
+Bench(all persistent arms onHermes+with gemini-3.8-flash solver andclaude-opus-5-5
+optimizer/judge),RRSI[ 45] reflects on visible trajectories and rewrites memory and skill files after
+each teach or update episode (omitting its validation-split score-band gate because families expose
+23
+===== PAGE 24 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Table B.1| Optimization targets, closed-loop mechanisms, and scalability of recursive self-
+improvement (RSI) frameworks(taxonomy adapted from RSIGym [26]). Checkmarks (✓), crosses
+(✗), and✓ mark full presence, absence, or partial support;† marks baselines evaluated here.Scalabil-
+itypairs adaptation cost (𝑇 rounds,𝑄 tasks, 𝑀 or 𝐾 candidates) with active context/archive growth
+in𝑇(§4.3, Appendix B.5).
+Framework / Environment Optimization Targets Closed-Loop Features Scalability System Design & Update
+Mechanism
+Weight
+Updates
+Harness
+& Skills
+Text
+Memory
+Regret
+Ranking
+Annealed
+Budget
+Non-Regr.
+Gate (Work / Depth;𝑇-Ctx.)
+Reflexion / ExpeL / AWM
+[38, 59, 43]
+✗ ✗ ✓ ✗ ✗ ✗𝑂(𝑇𝑄)/𝑂(𝑇𝑄);𝑂(𝑇)
+mem.
+Episodic verbal buffers, insight
+extraction, & workflow memory
+Voyager / MemGPT / WikiSkill
+[42, 31, 40]
+✗ ✓ ✓ ✗ ✗ ✗𝑂(𝑇𝑄)/𝑂(𝑇𝑄);𝑂(𝑇)
+lib.
+Skill libraries & append-only
+wikis; skill edits gated on
+validation score
+Dynamic Cheatsheet / ACE /
+ReasoningBank [39, 56, 30]
+✗ ✗ ✓ ✗ ✗ ✗𝑂(𝑇𝑄)/𝑂(𝑇𝑄);𝑂(𝑇)
+ctx.
+Test-time cheatsheets,
+incremental context updates, &
+trace memory
+DSPy / TextGrad / EvoPrompt
+[18, 53, 11]
+✗ ✗ ✓ ✗ ✗ ✗𝑂(𝑇𝐾𝑄) /𝑂(𝑇𝑄) ;𝑂( 1)
+ctx.
+Scalar-objective, textual-gradient,
+or evolutionary prompt search
+TextReg [10]✗ ✗ ✓ ✗ ✗ ✗𝑂(𝑇𝑄)/𝑂(𝑇𝑄);𝑂(𝑇)
+bank
+Regularized text updates filtering
+low-recurrence patches & length
+(requires GT)
+GEPA†f [1]✗ ✗ ✓ ✗ ✗ ✗𝑂(𝑇𝐾𝑄)/𝑂(𝑇𝑄);
+𝑂(𝑇𝐾𝑄)front.
+Reflective prompt evolution with
+per-instance Pareto archive (no
+[iff])
+Hermes+(PAST-Bench) † [50]✗ ✓ ✓ ✗ ✗ ✗𝑂(𝑇𝑄)/𝑂(𝑇𝑄);𝑂(𝑇)
+mem.
+Cross-session personal-agent
+memory & skill persistence
+MemToolAgent
+(EvoHarnessBench) † [17]
+✗ ✓ ✓ ✗ ✗ ✗𝑂(𝑇𝑄)/𝑂(𝑇𝑄);𝑂(𝑇)
+skills
+Continual skill & tool-memory
+accumulation across evolving
+stages
+MLGym / PostTrainBencha
+[29, 34]
+✓ ✗ ✗ ✗ ✗ ✗GPU train;𝑂(𝑇)Containerized ML workspaces &
+autonomous post-training
+Absolute Zero / R-Zero / Agent0d
+[60, 13, 46]
+✓ ✗ ✗ ✓ ✗ ✗RL grads;𝑂(𝑇)Zero-data RL self-play via
+code-executor or majority-vote
+rewards
+Context Language Models (CLM)
+[36]
+✓ ✗ ✓ ✗ ✗ ✗RL grads;𝑂(1)ctx. RL-trained intra-episode
+context-file editing with
+efficiency gating
+ADAS / AFlow / DGMe [12, 55, 58] ✗ ✓ ✗ ✗ ✗ ✗𝑂(𝑇𝐾𝑄)/𝑂(𝑇𝑄)GT;
+𝑂(𝑇)
+Archive / MCTS agent-code
+evolution scored on validation
+ground truth
+AutoHarnessb / Self-Harness
+[22, 57]
+✗ ✓ ✗ ✗ ✗ ✓𝑂(𝑇𝐾𝑄) /𝑂(𝑇𝑄) ;𝑂(𝑇)
+tests
+Code-harness synthesis;
+regression-test gating in
+Self-Harness
+Meta-Harness † [20]✗ ✓ ✓ ✗ ✗ ✗𝑂(𝑇𝐾𝑄)/𝑂(𝑇𝑄);
+𝑂(𝑇𝑄𝐻)log
+Agentic search over harness code
+& memory using prior traces
+RSIBench-Data / RSIGymc [25, 26] ✓ ✓ ✗ ✗ ✗ ✗Shared-$ budget Everything-as-a-Service (EaaS)
+under a shared dollar budget
+RRSI† [45]✗ ✓ ✓ ✗ ✓ ✗𝑂(𝑇𝑄)/𝑂(𝑇𝑄);𝑂(1)
+ctx.
+Annealed edit budget, critic &
+pruner, score-band gate (within
+𝛿band of the best score)
+Harness 2 [49]✗ ✓ ✓ ✗ ✗ ✗𝑂(𝐾𝑄) probe;𝑂(𝑄) lib. Per-task online
+Propose–Probe–Compose from
+𝑊0 + continual improver library
+GUARD(Ours) g ✗ ✓ ✓ ✓ ✗ ✓ 𝑂(𝑇𝑀𝑄)/𝑂(𝑇𝑄);
+𝑂(1)ctx.
+Non-parametric regret-guided
+RSI:Δ hurt,𝑡+Δgap,𝑡 priority,
+[iff]guards,𝑚 +/𝑚− pool,
+Soft-HURT gate
+aOptimizes model weights/hyperparameters under fixed agent code.bSynthesizes action-blocking code harnesses around frozen weights; Self-Harness [57]
+gates on regression tests.cExposes training, rollout, evaluation, and sandboxes under a shared budget.dAlso Self-Challenging Agents [62]; curriculum RL
+targets solver uncertainty or code-verified tasks instead of per-criterionΔhurt across playbooks.eMutates Python agent workflows or coding-agent repositories
+(SWE-bench/Polyglot in DGM) against ground-truth validation scores.fGEPAmaintains an instance-Pareto archive without an incumbent non-regression
+promotion gate.gGUARD updates zero model weights (though its abstract interface accommodates adapter/data engines); every reported run uses reference-free
+checklist self-review, paired criterion regret rankingΔhurt,𝑡+Δ gap,𝑡, fixed un-annealed budgets, and Soft-HURT gating.
+single-trajectory sessions without a validation split),GEPA[1] evolves instructions via𝐾= 2reflective
+candidates with per-episode Pareto tracking, andMeta-Harness[20] proposes𝐾= 2candidate
+rewrites of both files from accumulated trajectories and keeps the higher self-scored state. To confirm
+that GUARD’s gains onPAST-Benchdo not rely on a stronger teacher optimizer (claude-opus-5-5
+distilling for agemini-3.8-flash solver), we also executed two complete 12-family, six-armmodel-
+identicalsuites in which solver, distiller, critic, and grader all use the exact same model: (1) under
+24
+===== PAGE 25 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+pure claude-opus-5-5, GUARD (𝑀=2prior-free) ranks first on overall Task (0.870vs.0 .866RRSI,
+0.861Hermes+,0 .861Meta-Harness,0 .858GEPA, and0 .347𝑊0;+0.523lift over 𝑊0), Recall
+(0.871), and Evolve (0.458vs.0 .431–0.454), and achieves the sole lowest memory pollution among all
+persistent arms (0.167vs.0 .208onHermes+/GEPAand0 .250onRRSI/Meta-Harness;0 .000
+procedural pollution); and (2) under puregemini-3.8-flash, GUARD lifts Task from0.371(𝑊0) to
+0.852(with Mechanism0 .840vs.0 .829–0.835onMeta-Harness/GEPA/RRSI), ties for the lowest
+memory pollution (0.167vs.0 .194onRRSI;0 .000procedural pollution), and leads multi-session
+latent rule induction (PC03:0 .748vs.0 .653RRSI,0 .645Meta-Harness, and0 .510GEPA; +9.5
+to+23.8pp). On hostedEvoHarnessBenchandDrift Gauntlet(both under single-model
+Gemini 4 for every role),RRSIperforms single-candidate recursive self-critic diagnosis (Failure
+Mode Diagnosis ) and rewrites the harness at each stage or continual block without paired priority
+ranking or Soft-HURT gating, whileGEPA(𝐾= 2,4,200-char prompt cap onDrift Gauntlet) and
+Meta-Harness(𝐾=2) evaluate candidates on each stage/block’s visible adaptation tasks.
+Table B.2| Per-arm adaptation configuration across the unified six-arm suite.All evolving arms
+share identical solver and optimizer/reviewer models within each benchmark (§5). Final hosted chars
+report the Stage-v3playbook/memory length on hostedEvoHarnessBench.
+Arm Cands./Rd. Adapt. Rollouts Selection & Gate Rule Adaptation Feedback
+Signal
+Hosted Chars
+No-Evolve(𝑊 0)0 0Static base harness None (zero-shot ReAct /
+base harness)
+0
+Hermes+/
+MemToolAgent
+1 1×online Unconditional
+append/edit
+Agent-initiated memory
+& skill writes
+6,989
+RRSI[45]1 1×online / stage Unconditional rewrite (no
+val. split)
+Self-criticFailure
+Mode Diagnosis+
+pruner
+10,013
+GEPA[1]𝐾=2 2×(exec.) /1×
+(critic)
+Per-instance Pareto
+frontier argmax
+Reflective trace critique
+on non-dominated tasks
+5,123
+Meta-Harness[20]𝐾=2 2×(exec.) /1×
+(critic)
+Best self-scored candidate
+(ungated)
+Proposer–judge search
+over raw trace archive
+4,538
+GUARD(Ours) 𝑴=2 2×(exec.) /1×
+(critic)
+arg max ˆ𝑨𝒎 +
+Soft-HURT gate
+2-layer checklist
+self-review (exec. or
+critic),Δ hurt+Δ gap,
+pinning,𝑚+/𝑚− pool
+2,315
+TableB.3| PAST-BenchproceduralSOPsub-tableacrossthethreemulti-stepproceduralfamilies
+(PC01,PC03,PC04; Figure 3(a)).Bold marks the best persistent arm per column.
+Arm Proc. Task Proc. Mech. Proc. Upd. Proc. Poll.↓
+No-Evolve(𝑊 0) 0.427 0.443 0.214 0.000
+Hermes+0.808 0.780 0.5290.000
+RRSI[45] 0.714 0.508 0.841 1.000
+GEPA[1] 0.815 0.761 0.4640.000
+Meta-Harness[20] 0.677 0.516 0.824 1.000
+GUARD(Ours) 0.830 0.900 0.901 0.000
+B.3. Reproducibility, Hyperparameters, and Prompt Templates
+Model identifiers, decoding parameters, and budgets.HostedEvoHarnessBench(8-step
+rollout cap,𝐵𝑊 = 2,600characters),Drift Gauntlet( 𝐵𝑊 = 3,800characters per observable
+interface signature), and the controlled dual-axisITSM Propose-stage ablation (25-turn cap,𝐵𝑊 =
+4,201characters,32 ,768solver and65 ,536distiller/reviewer output tokens; Table C.8) all use our
+25
+===== PAGE 26 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Table B.4| Paired per-family differences onPAST-Bench,GUARD minus each persistent baseline
+(12 families; better/tied/worse counts; mean differences computed from unrounded per-family
+scores before rounding to three decimals).GUARD achieves positive mean gains on Mech., Upd.,
+and W.Prec. against every baseline with zero W.Prec. or Poll. family losses; exact two-sided sign
+tests reach unadjusted𝑝 <0.05on Mech. (𝑝= 0.016) and W.Prec. (𝑝= 0.031) vs.RRSI, with none
+surviving Holm correction across all 18 comparisons.
+Comparison Task Mech. Upd. W.Prec. Poll.↓
+vs.Hermes++0.002(4/5/3)+0.037(5/5/2)+0.133(6/5/1)+0.052(1/11/0)+0.000(0/12/0)
+vs.RRSI+0.045(6/5/1)+0.153(7/5/0)+0.023(6/5/1)+0.339(6/6/0)−0.333(4/8/0)
+vs.GEPA−0.004(1/6/5)+0.041(4/6/2)+0.148(4/6/2)+0.057(3/9/0)+0.000(0/12/0)
+vs.Meta-Harness+0.042(5/5/2)+0.139(6/5/1)+0.021(5/5/2)+0.297(5/7/0)−0.333(4/8/0)
+primarysingle-model Gemini 4 configurationforeveryrole. Toevaluate GUARDasadrop-instabilizer
+for teacher–student knowledge-distillation harnesses (§5),PAST-Bench, the five-domain local
+EvoHarnessBenchgym (15-turn cap), and the two professional suites pair agemini-3.8-flash
+student solver withclaude-opus-5-5 on Vertex AI as reviewer, distiller, andContrastEvolve model
+(2,048–4,096output tokens for pre-execution checklist derivation, review, andContrastEvolve;4,096–
+8,192for distillation and repair). No temperature reaches the paired teacher–student endpoints
+or the hostedEvoHarnessBenchrelay, whereas theDrift Gauntletrunner forwards explicit
+temperaturesto Gemini 4 (solverrollouts0 .2; pre-executionchecklistderivationandLayer-2grading
+0.0; GUARD distiller candidates0.65, with0.8–0.9on empty or duplicate retries; in-round[iff]
+repair0 .25; ContrastEvolve 0.2; baseline proposers0.2–0.5). 𝐵𝑊 is2,500characters in the local gym,
+2,400per skill body (1,900per memory entry) onPAST-Bench, and4,200characters of playbook
+body excluding the Output Contract (5,600after an [iff] repair) in the professional suites.
+Boxes B.1–B.2 summarize the remaining prompt templates (complementing𝑠0 and ContrastEvolve
+output in Boxes B.3–B.4); we plan to release reference harness code, pre-execution checklist self-
+reviewers, and prompt templates, subject to approval.
+BoxB.1: Pre-executionchecklistderivation,Layer-2semanticgrader,andPAST-Benchcritictemplates
+(a) Pre-execution atomic checklist derivation(hosted EvoHarnessBench, Drift Gauntlet, and professional
+suites; cached once before execution from public inputs only):
+Y ou are a deterministic rubric architect. Given ONL Y the user prompt, visible tool declarations, and public schema
+(no trajectories or verifiers), decompose the request into concrete atomic binary sub-requirements (req_1, req_2,
+. . . ) covering clean execution, valid schema identifiers, idempotent mutations, and explicit prompt constraints.
+Return JSON[{"id": "req_k", "desc": "..."}].
+(b) Layer-2 per-criterion semantic self-reviewer(an unparseable verdict counts as failed or falls back to
+deterministic trace checks):
+Y ou are a strict, reference-free Self-Reviewer with no access to hidden verifiers. Using ONL Yuser_prompt,
+schema_summary, tool_trace / sandbox row deltas, and final_response, grade each pre-registered
+criterion in frozen_sub_requirements. Reply strictly with JSON {"passed": true|false, "why":
+"<evidence from trace and output>"}.
+(c) P AST -Bench four-criterion critic(one joint pass over the incumbent and𝑀=2candidates):
+Score the incumbent and each candidate memory/skill state on[0, 100] across four criteria: (1) grounding in
+session history without hallucinated preferences, (2) exact format/SOP step fidelity, (3) explicit scope/recipient
+[iff] boundaries avoiding episodic pollution, and (4) complete replacement of superseded rules. Return
+per-family strict and continuous scores plus helped/hurt indicators.
+26
+===== PAGE 27 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Box B.2:Distillrequest wrapper andContrastEvolvemeta-prompt
+(a)Distill(𝑠 𝑡,𝑚,B𝑡,𝑔,𝑊𝑡−1,𝑔)request wrapper(≤𝐵 𝑊 chars, active ledger window𝐿 max):
+### DISTILLER STRATEGY PROMPT:<𝑠 𝑡,𝑚>|### INCUMBENT PLAYBOOK:<𝑊 𝑡−1,𝑔 >
+### REGRET & CONTRAST BUNDLE : (1) wrap_in_iff_guard (Δhurt,𝑡 > 0),
+(2) add_method_and_check (Δhurt,𝑡 = 0,Δ gap,𝑡 > 0), (3) pin_mastered (Priority𝑡 = 0, pinned in-
+variants), (4) grounded(𝜏+,𝜏−) trace contrasts, and (5) active deduplicated rejection_ledger entries (do
+not re-emit verbatim).
+(b)ContrastEvolvemeta-prompt(all task/episode IDs scrubbed to<TASK_ID>):
+Given the strategy prompt, playbook excerpt, and scrubbed metrics (𝑅𝑚,|Q+
+𝑚|,|Q −
+𝑚|) of the BEST candidate
+(𝑚+) and WORST candidate ( 𝑚−) in round 𝑡, extract causal learnings explaining why 𝑚+ outperformed
+𝑚− and rewrite both prompts into {"learnings": [...], "updated_best_prompt": "...",
+"updated_worst_prompt": "..."} so candidate 1 amplifies 𝑚+’s scoped structure while preserving
+pinned rules and candidate 2 repairs𝑚−’s over-broad triggers into strict[iff <precondition>]guards.
+B.4. Shared Seed Prompt Example
+InRound1, everycandidateinthepoolreceivesthesamestrategyprompt 𝑠0 (SHARED_SEED_PROMPT,
+Eq. (6)), shown in Box B.3.𝑠0 is written once, before any task is seen, and names no benchmark,
+domain, tool, or task; in its wording, thechampionis the incumbent playbook𝑊𝑡−1. We reproduce
+the prompts and the evolver output exactly, setting Markdown code spans intypewriter type and
+Markdown lists as lists.
+Box B.3: Shared seed prompt𝑠0
+Diagnose the champion’s dominant behavioral failure mode from its execution traces and failure report before
+designing anything. Then propose exactly ONE harness mechanism (prefer a skill: a SKILL.md workflow plus at
+most one small script) that directly removes that failure mode. Keep the mechanism narrow and guarded with
+explicit [iff <precondition>] scope so it cannot fire on tasks the champion already solves. Validate it on a
+small fix slice plus a guard slice before emitting it.
+One evolution step.Box B.4 shows the output of the contrastive evolver of §4.3 after the first round
+of one of our runs (𝑀= 2). In that run, each candidate is generated by a separate distiller call in
+which 𝑠0 fills the strategy-prompt field, while the incumbent playbook, the regret bundle, and the
+rest of the request are shared; the two Round-1 requests were therefore byte-identical (the runner
+asserts this), and the two candidates differed only through sampling. Under execution scoring on
+the round’s four source tasks, the incumbent averaged¯𝑆= 75.00points. Candidate 𝑚1 averaged
+¯𝑆1 = 93.75( ¯𝑆strict
+1 = 84.375) with one helped and no hurt tasks (pool reward𝑅1 =( 84.375+ 1
+4·
+93.75)− 3.5(0)+ 1.5(1)= 109.31, Eq.(8)), and candidate𝑚2 averaged ¯𝑆2 = 68.75( ¯𝑆strict
+2 = 46.875)
+with one helped and three hurt tasks (𝑅2 =( 46.875+ 1
+4· 68.75)− 3.5(3)+ 1.5(1)= 55.06). The
+gate promoted𝑚1 under Soft-HURT with zero hurt tasks (net gain18.75points), and the evolver
+contrasted𝑚+ =𝑚 1 with 𝑚− =𝑚 2. Its two rewritten prompts became the candidate strategy prompts
+of Round 2. Both keep the structure of𝑠0 (diagnose, propose one mechanism, validate on a fix slice
+and a guard slice):𝑠+
+2 keeps the opening instruction of𝑠0 verbatim and adds the scoping and content
+rules that separated𝑚1 from𝑚2, while𝑠−
+2 narrows the edit to the single most frequently failing tool
+call and lists what to stop doing.
+27
+===== PAGE 28 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Box B.4: Contrastive evolver output after Round 1
+learnings:
+• Trigger scope decides the outcome. The winner attached every rule to a concrete tool call or a literal request
+phrase, such as ‘calling create_new_hr_case’ or ‘creating it if necessary’. The loser opened with a broad
+‘request names people, groups, services. . . ’ trigger and an unconditional ‘[always, at final response]’ rule.
+Those fire on nearly every task and hurt tasks the champion already solved.
+• Unconditional end-of-task rules that tell the agent to take more actions are dangerous. ‘If a required write is still
+pending, perform it before replying’ can cause spurious or duplicate writes. Final-response guidance should
+only interpret results, never trigger new actions.
+• Precision in field formats matters. The winner said ‘numeric service id, not the name’ and ‘leave the default
+unless the request states a status’. The loser said ‘resolved service id’ and invented a draft-or-work_in_progress
+rule with extra synonyms. Vague wording leaves the agent guessing, and invented defaults override correct
+behavior.
+• Complete the data chain each rule needs. The winner told the agent to resolve each matched profile to a user’s
+first and last name before writing, because the write field needs a name. The loser listed the matches but never
+said how to get the field value.
+• Order conditional lookups explicitly: look up the service first, and fetch topic details only if it is not found.
+Ambiguous order invites wasted or duplicate calls.
+• Error-recovery wording should be narrow (‘fix only the named field’s format and retry’), not generic.
+• Notification rules should name the payload (affected case numbers and outcome) and require that the send call
+actually succeeded.
+updated_best_prompt(𝑠+
+2, candidate 1 in Round 2):
+Diagnose the champion’s dominant behavioral failure mode from its execution traces and failure report before
+designing anything. Then propose exactly ONE harness mechanism (prefer a skill: a SKILL.md workflow plus at
+most one small script) that directly removes that failure mode.
+Scope rules:
+– Gate every rule with an explicit[iff <precondition>].
+– Each precondition must be either a specific tool call about to be made or a literal phrase in the request.
+– Never use broad triggers like ‘request mentions entities’.
+– Never write[always]rules.
+– Put grounding steps inside the write-tool trigger they serve.
+Content rules:
+– For every field the failure touches, state the exact expected format (for example, display name vs numeric id)
+and where to obtain that value.
+– Do not invent defaults. Say ‘leave the default unless the request states otherwise’.
+– Spell out complete data chains:
+– lookup, then resolve to the exact value the write field needs;
+– one write per item;
+– never stop early.
+– Order conditional calls explicitly: check existence first, and fetch prerequisites only if the item is missing. Never
+create duplicates.
+– Keep error recovery narrow: fix only the field named in the error, then retry.
+– Success-interpretation rules must only define what counts as success or failure. They must never instruct the
+agent to take new actions at the end of a task.
+– For notifications, name the payload and require that the send call actually succeeded before the agent claims it.
+Validate on a small fix slice plus a guard slice of tasks the champion already solves. If any guard task changes
+behavior, narrow the trigger until it doesn’t, then emit.
+updated_worst_prompt(𝑠−
+2 , candidate 2 in Round 2):
+Do not write a broad playbook. Diagnose the champion’s single most frequent failing tool call from its traces:
+the write call whose arguments most often fail or are wrong. Build ONE mechanism that fixes only that call: a
+SKILL.md plus at most one small validation script that checks the call’s arguments before submission.
+Requirements:
+28
+===== PAGE 29 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+– The skill fires only [iff about to call <that exact tool>] . No global grounding rule, no
+[always]rule, and no final-response rule that triggers extra actions or ‘pending’ writes.
+– For each argument of that tool, list:
+– the exact format (display name vs numeric id, casing, enum values);
+– the exact lookup tool and returned field that supplies it.
+– If an argument requires a value derived from another record (for example, a person’s name from a profile),
+state the resolution step explicitly.
+– Do not invent defaults or synonym mappings. Preserve the tool’s default unless the request explicitly specifies
+a value.
+– On a validation error, change only the named field and retry.
+Stop doing:
+– vague phrases like ‘resolved id’;
+– unordered lookup lists;
+– catch-all summaries.
+Validate on a fix slice where that tool failed, plus a guard slice of solved tasks. Emit only if the guard slice is
+unchanged.
+B.5. Time and Space Complexity Analysis
+This subsection derives the asymptotic time and space complexity ofGUARD across adaptation and
+deployment, comparing it against the unified baseline suite (No-Evolve𝑊 0,Hermes+/Mem-
+ToolAgent,RRSI,GEPA, andMeta-Harness; Table B.5). Let |G| be the number of independent
+groups,𝑄= ˝
+𝑔∈G|Q𝑔| the total source tasks across groups,𝑇≤𝑇 max the adaptation rounds,𝑀≥ 2the
+candidatepoolsize( 𝐾 formulti-candidatebaselines,with 𝑀=𝐾= 2inmatchedruns), 𝐶=max 𝑞|C(𝑞)|
+the pre-execution checklist size (4–8predicates, so𝐶=𝑂( 1)), 𝐻 the per-task rollout step horizon,𝐵𝑊
+the bounded playbook size (2.3k–4.2k characters, 𝐵𝑊 =𝑂( 1) in𝑇), 𝐿max the bounded active rejection-
+ledger read-back window (≤ 12–40entries per group,𝐿max =𝑂( 1) in𝑇), and𝐵B the regret-bundle
+payload size passed toDistill (our runners cap rendered(𝜏+,𝜏−) contrasts to≤ 6pairs and clip failure
+rationales to a fixed prompt budget so𝐵B =𝑂( 1) in𝑇; without capping,𝐵B =𝑂(|Q 𝑔|(𝐶+𝐻)) under
+execution scoring, and critic scoring grows as𝑂(𝑡|Q 𝑔|𝐻) if accumulated trajectories are unwindowed).
+Table B.5| Asymptotic adaptation, proposer-prefill, and deployment complexity across the
+unified six-arm suite.Here𝑇 is adaptation rounds,𝑄 source tasks (|G| groups), 𝑀 (or𝐾) candidates
+per round (𝑀=𝐾=2in matched runs), 𝐻 rollout step horizon, and𝐵𝑊,𝐿 max,𝐵B =𝑂( 1) in 𝑇 the
+bounded playbook, active ledger-window, and capped regret-bundle sizes.
+Method Adaptation Rollouts
+(Total)
+Sequential Rollout
+Depth
+Proposer Prefill Context
+(Round𝑡)
+Test-Time Rollouts &
+Active Context
+No-Evolve(𝑊 0)0 0—1×rollout;𝑂(1)ctx.
+Hermes+/
+MemToolAgent
+𝑂(𝑇𝑄)𝑂(𝑇𝑄)𝑂(𝑡)accumulated mem./skills1×rollout;𝑂(𝑇)ctx.
+RRSI(𝑀=1)𝑂(𝑇𝑄)𝑂(𝑇𝑄)𝑂(𝐵 𝑊)=𝑂(1) 1× rollout;𝑂(𝐵𝑊)=𝑂( 1)
+ctx.
+GEPA(𝐾cands.)𝑂(𝑇𝐾𝑄)𝑂(𝑇𝑄)𝑂(𝐵 𝑊)+𝑂(𝑡𝐾𝑄)Pareto 1× rollout;𝑂(𝐵𝑊)=𝑂( 1)
+ctx.
+Meta-Harness( 𝐾 cands.) 𝑂(𝑇𝐾𝑄)𝑂(𝑇𝑄)𝑂(𝑡𝑄𝐻)raw trace archive 1× rollout;𝑂(𝐵𝑊)=𝑂( 1)
+ctx.
+GUARD (Execution scoring) 𝑶(𝑻 𝑴𝑸)(𝑀=𝐾=2) 𝑶(𝑻 𝑸)(𝑀-way par.) 𝑶(𝑩 𝑾+𝑳 max+𝑩B)=𝑶(1) 1×rollout;
+𝑶(𝑩 𝑾)=𝑶(1)ctx.
+GUARD(Critic scoring) 𝑶(𝑻 𝑸)(1×online) 𝑶(𝑻 𝑸) 𝑶(𝑩 𝑾+𝑳 max+𝑩B)★ 1×rollout;
+𝑶(𝑩 𝑾)=𝑶(1)ctx.
+★𝑂(1)in𝑇when the episode window is capped;𝑂(𝑡|Q 𝑔|𝐻)when critic scoring inspects all unwindowed episodes.
+29
+===== PAGE 30 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Stage-by-stage adaptation time complexity.Decomposing Algorithm 1 across its stages isolates
+LLM rollout calls from local CPU bookkeeping:
+1. Pre-execution checklist derivation (§4.1):Deriving the fixed atomic checklistC(𝑞) requires a single
+pre-execution model pass per source task once at𝑡= 0(𝑂(𝑄) single-pass calls total; benchmark
+field stripping in §5 is𝑂(𝑄) local CPU work), cached unchanged across all𝑇 rounds and𝑀 parallel
+candidates.
+2. Solver rollouts (§4.3):Multi-turn environment rollouts dominate wall-clock adaptation cost. Under
+execution scoringon a fixed task setQ𝑔 (Theorem 1), GUARD executes one baseline pass under
+𝑊0 plus 𝑀 candidate passes per round, reusing recorded incumbent scores without re-running
+incumbents (plus at most𝕀rep∈{ 0, 1} conditional re-score when in-round[iff] repair fires on
+1≤|Q −
+𝑚★|≤ℎ rep, which adds at most one extra𝑄-task sweep in that round, i.e., worst-case per-
+round rollout depth2𝑄), totaling(1+𝑇(𝑀+𝕀 rep))𝑄=𝑂(𝑇𝑀𝑄) rollouts (𝑂(𝑇𝑀𝑄𝐻) environment
+steps). Because the𝑀 candidates within round𝑡 depend only on(𝑊𝑡−1,𝑔,B𝑡,𝑔,P𝑡,𝑔), they execute
+in parallel across workers and across the|G| groups, yielding𝑂(𝑇𝑄) sequential rollout depth.
+This matches single-candidateRRSI/Hermes+in asymptotic wall-clock depth and matches
+𝐾-candidateGEPA/Meta-Harness( 𝑂(𝑇𝐾𝑄) ) in total work at𝑀=𝐾= 2. (On stage-expanded
+continual suites such as hostedEvoHarnessBench, where stage𝑡 adds𝑞 tasks under drifted
+tools and re-scores the incumbent and𝑀 candidates on the cumulative𝑡𝑞 tasks, total rollouts
+scale as˝𝑇
+𝑡=1(𝑀+ 1)𝑡𝑞=𝑂(𝑇 2𝑀𝑞) with𝑂(𝑇 2𝑞) sequential depth.) Undercritic scoringon stateful
+cross-session benchmarks (PAST-Bench),GUARD executes𝑂(𝑇𝑄) (1×) online episode rollouts,
+adding zero environment rollouts overHermes+,RRSI, orMeta-Harness.
+3. Two-layer self-review (§4.1):Layer 1 grades execution-verifiable predicates deterministically in
+the local sandbox (𝑂(𝐻) CPU per rollout, zero model calls). Layer 2 grades semantic predicates
+one at a time in𝑂(𝐶) localized single-pass judgments per rollout, adding𝑂(𝑇𝑀𝑄𝐶) unbatched
+single-pass calls under execution scoring (𝑂(𝑇𝑄𝐶) under critic scoring, with𝐶=𝑂( 1)) without
+multi-turn tool interaction.
+4. Three closed-loop stages (Analyze, Propose, Gate):In Analyze (§4.2), computingobey(𝑐 ;𝑊),
+Δhurt,𝑡(𝑐), and Δgap,𝑡(𝑐) and sorting 𝑄𝐶 criteria by(𝕀[Δ hurt,𝑡 > 0],Priority 𝑡(𝑐),Δ hurt,𝑡(𝑐)) takes
+𝑂(𝑄𝐶log(𝑄𝐶)) pure CPU time, and extracting same-task(𝜏+,𝜏−) contrasts takes𝑂(𝑄𝑀) CPU time
+(zeroLLM calls). In Propose (§4.3), compiling𝑀 candidates viaDistill and evolving(𝑠+
+𝑡+1,𝑠−
+𝑡+1)
+via ContrastEvolve costs 𝑀+ 1single-pass distiller calls per group and round (𝑂(𝑇|G|𝑀) total),
+while within-group standardized fitness normalization costs𝑂(𝑇|G|𝑀) CPU time; because each dis-
+tiller call reads bounded(𝑊𝑡−1,𝑔,B𝑡,𝑔) and at most𝐿max active ledger entries, cumulative proposer
+prefill tokens over𝑇 rounds growlinearlyin 𝑇 as𝑂(𝑇|G|(𝐵 𝑊+𝐿 max+𝐵B)), whereas raw-trace
+archive search (Meta-Harness) grows per-round trace prefill as𝑂(𝑡𝑄𝐻) and cumulative prefill
+quadratically as˝𝑇
+𝑡=1𝑂(𝑡𝑄𝐻)=𝑂(𝑇 2𝑄𝐻). In Gate (§4.4), evaluating Eq.(12) and updatingL𝑔
+takes𝑂(𝑄)CPU arithmetic (zeroLLM calls unless conditional[iff]repair triggers).
+Deployment (test-time) complexity and empirical runtime.At deployment,P𝑡,𝑔, the two-layer
+self-reviewer, andL𝑔 are discarded: each held-out task𝑞test runsa single (1×) rolloutconditioned on
+𝑊𝑇,𝑔, incurring zero Best-of-𝑀 sampling or reviewer calls and𝑂(𝐵𝑊)=𝑂( 1) prompt-prefix overhead
+independent of𝑇. Empirically, compact[iff]-guarded rules shorten test-time trajectories instead
+of slowing them down: on hostedEvoHarnessBenchunder unified Gemini 4 (43test tasks;
+Table 2),GUARD’s final playbook (2,315characters vs.4 ,538inMeta-Harness,5 ,123inGEPA,
+6,989inMemToolAgent, and10 ,013inRRSI), combined with two-layer gating (§6.4), reaches
+0/43eight-step budget exhaustions (vs.6–10/43on baselines), cutting inference tokens per task to
+59,651(−54.5%vs. 𝑊0’s131,032, and−24.2%to −30.0%below evolving baselines) and keeping
+43-task test evaluation wall-clock time (167.6 min,233 .8s/task) within6%of 𝑊0 (158.8 min) and
+30
+===== PAGE 31 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+2.6×faster thanRRSI(439.4min).
+Space and active-context complexity.Memory scales along three distinct tiers: (i)active de-
+ployment prompt contextis𝑂(𝐵𝑊)=𝑂( 1) in𝑇 (and progressivewiki_read loads only referenced
+sections on multi-file suites), avoiding the𝑂(𝑇) prompt growth and0.500memory pollution of
+uncompacted buffers; (ii)active proposer prefill contextis𝑂(𝐵𝑊+𝐿 max+𝐵B) (𝑂(1) in𝑇 under capped
+contrasts/rationales, vs.𝑂(|Q 𝑔|(𝐶+𝐻)) uncapped), avoiding both the𝑂(𝑇𝑄𝐻) raw-trace archive of
+Meta-Harnessand the 𝑂(𝑇𝐾𝑄) instance-Pareto score matrix ofGEPA; and (iii)host working RAM
+and diskhold 𝑂(𝑄𝐶) cached pre-execution predicates plus𝑂(|G|𝑀𝐵 𝑊) active pool strings in RAM,
+while the deduplicated on-disk rejection log is windowed to𝐿max =𝑂( 1) active entries whenever read
+back into model context.
+C. Additional Experiments
+This appendix evaluatesGUARD across two public rubric-dense professional suites (PRBench-Legal
+& Harvey LAB[ 2] andFin-Rate & Ledger[ 16, 27]; §C.2), reports the complete 24-row per-
+stream continual breakdown and per-group learning dynamics onDrift Gauntlet[5] (§C.3),
+and concludes with the five-domainEvoHarnessBenchbreakdown, matched Analyze/Gate
+leave-one-out ablation, and nine-row calibration audit (§C.4).
+C.1. Setup and Active Mechanisms
+Scoring, splits, and models.On the two rubric-dense professional suites, a judge grades each
+trajectory𝜏 on a weighted rubric{𝑐𝑗} (˝
+𝑗𝑤𝑗 = 100, score𝑣𝑗∈[ 0, 1], critical flag𝜅𝑗∈{ 0, 1}), giving
+Uncapped Score𝑉(𝜏)= ˝
+𝑗𝑤𝑗𝑣𝑗 andOfficial Capped Score(capped at30if any critical criterion fails).
+Bothsuitesevolveoverthreeadaptationrounds( R1–R3frombaseline R0=𝑊 0)on24 TRAINtasksand
+evaluate post-hoc on 16 frozenDEV tasks (𝑁rep = 2single-rollout trials/task under the frozen round
+harness, with zero test-time candidate pooling or self-review), with all distillation, in-round[iff]
+repair, and Soft-HURT gating (𝛿noise = 15) operating strictly reference-free onTRAIN self-reviews in
+hermetic workspaces with progressivewiki_read.PRBench-Legal & Harvey LAB[ 2] is a public
+benchmark spanning statutory/contractual verification, redline reconciliation, compliance triage,
+and financial-legal covenants acrossLegal and Finance (1 Finance and 15 Legal DEV tasks);
+Fin-Rate & Ledgerpairs public SEC 10-K financial analytics QA fromFin-RATE[ 16] (fin_rate)
+with corporate annual-report KPI extraction fromLEDGER[27] (ledger), stratified acrossFinance,
+Legal, HR,and StratOps(3.125-pointOfficialsteps)underaunified100-pointweightedverification
+rubric kept sealed from all adaptation loops. Across both professional suites and the five-domain
+Analyze/Gate ablation, gemini-3.8-flash serves as agent andclaude-opus-5-5 (Vertex AI)
+serves as distiller, self-reviewer, critic, and rubric judge, with strict within-suite model parity across all
+arms (Tables C.1–C.2). Paired𝑊0 vs.𝑊final comparisons on the professional suites use exact two-sided
+sign-flip permutation tests, task-level bootstrap confidence intervals, and pooled within-task replicate
+standard deviation𝜎𝑤.
+C.2. Public Professional Suites (PRBench-LegalandFin-Rate & Ledger)
+Table C.3 and Figure C.1 show two main results underTRAIN-only reference-free gating. GUARD
+eliminatesthelate-roundregressionsofunguarded RRSI:onpublicPRBench-Legal & Harvey LAB,
+RRSIdrops2.12ppin R3asstatutoryexceptionrulescollide(63 .30%,𝜎𝑤 = 7.11)and Meta-Harness
+reaches66.11%(𝜎𝑤 = 7.40), whereasGUARD (𝑀= 4prior-free) reaches66 .67%Official (+7.19pp
+31
+===== PAGE 32 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Arm Experience source and optimizer
+No-Evolve(𝑊 0) Base agent executing without a learned playbook.
+RRSI[45] Multi-round failure-driven reflective playbook rewrite onTRAINself-reviews.
+Meta-Harness[20] Counterfactual diagnostic harness search over fullTRAINexecution histories.
+GUARD(Ours) Paired priorityΔ hurt+Δ gap, rule pinning,[iff]guards, prior-free contrastive prompt evolution,
+and Soft-HURT gating (§4).
+Table C.1| Arm taxonomy for the professional-suite experiments.All arms within each benchmark
+share identical agent and optimizer/judge models (§C.1); main-text six-arm details appear in §5.
+Experiment (rounds; splits) ArmAnalyzestageProposestageGaterule Reported in
+PRBench-Legal & Harvey
+LABandFin-Rate & Ledger
+(3; 24 train, 16 frozen DEV×2)
+No-Evolve(𝑊0) /
+RRSI/Meta-Harness
+none /TRAINself-review /
+trace history
+– / reflective rewrite /
+harness search
+– / rewrite / trace
+search
+Tab. C.3,
+Fig. C.1
+GUARD(Ours) pairedΔhurt+Δgap, rule pinning,
+(𝜏+,𝜏−)contrasts
+𝑀∈{2,4}pool,[iff]
+guards,𝑚+/𝑚− evolution
+TRAINSoft-HURTTab. C.3,
+Fig. C.1
+EvoHarnessBench5-domain
+Analyze/Gateablation (16
+stages; 97 source, 236 test)
+No-Evolve(𝑊0) /w/o
+Analyze/w/o Gate
+– /1−obey(no pinning or
+contrasts) / fullAnalyze
+– /𝑀=2pool (𝑚+/𝑚−) /
+𝑀=2pool (𝑚+/𝑚−)
+– / Soft-HURT /
+unconditional
+Tab. C.7
+GUARD(Ours) pairedΔhurt+Δgap, rule pinning,
+(𝜏+,𝜏−)contrasts
+𝑀=2pool,[iff]guards,
+𝑚+/𝑚− evolution
+Soft-HURT Tab. C.7
+Table C.2| Active closed-loop stages and reference-free gate rules across Appendix C.Every
+arm adapts strictly without reference solutions, oracle skills, or held-out rubrics;TRAIN Soft-HURT
+gates onTRAINpre-execution checklist self-reviews (𝛿noise =15, in-round[iff]repair; §4.4).
+Suite (24TRAIN→16 FrozenDEV) Arm R0 R1 R2 R3 (Final)ΔOfficial vs.𝑊0[95% CI] Final UncappedΔUncapped Hurt Sub-domain Breakdown (Official)
+PRBench-Legal & Harvey LABNo-Evolve(𝑊0) 59.48% 59.48% 59.48% 59.48% — 59.77% — — Finance (𝑛=1): 48.05%|Legal: 60.24%(gemini-3.8-flashagent,RRSI59.48% 64.91% 65.42% 63.30%+3.82pp[−0.21,+8.06]63.59%+3.82pp0Finance (𝑛=1): 72.08%|Legal: 62.72%claude-opus-5-5distiller/judge)Meta-Harness59.48% 63.81% 65.49% 66.11%+6.63pp[+2.52,+11.04]66.40%+6.63pp0Finance (𝑛=1):76.62%|Legal: 65.41%GUARD(Ours)59.48%66.67%66.67%66.67%+7.19pp[+1.85,+12.85]∗ 66.96%+7.19pp0 Finance (𝑛=1):76.62%|Legal:66.01%
+Fin-Rate & Ledger SuiteNo-Evolve(𝑊0) 37.50% 37.50% 37.50% 37.50% — 70.58% — —fin_rate: 12.50%|ledger: 62.50%(gemini-3.8-flashagent,RRSI37.50%46.88%40.62% 40.62%+3.12pp[−6.25,+12.50]71.50%+0.92pp 1fin_rate:18.75%|ledger: 62.50%claude-opus-5-5distiller/judge)Meta-Harness37.50% 37.50% 40.62% 40.62%+3.12pp[+0.00,+9.38]73.54%+2.96pp0fin_rate:18.75%|ledger: 62.50%GUARD(Ours)37.50%43.75%50.00%50.00%+12.50pp[+0.00,+31.25]82.96%+12.38pp0 fin_rate: 12.50%|ledger:87.50%
+Table C.3| Multi-round frozenDEV results (R0→R3 ) on the two professional suites(24TRAIN
+tasks, reference-free gating; 16 frozenDEV tasks× 2 trials).∗Exact two-sided sign-flip𝑝= 0.0251
+(𝑀= 4prior-free, four helped and zero hurt tasks;𝑀= 2prior-free reaches65 .76%,+6.28pp); on
+Fin-Rate & Ledger( 𝑀= 2,𝑛= 16), the 95% CI[+0.00,+ 31.25] touches0(two helped ledger
+tasks, exact sign-flip𝑝=0.50).
+over𝑊0, 95% CI[+1.85,+ 12.85], exact sign-flip𝑝= 0.0251;66 .96%Uncapped) with zero hurt
+tasks (4helped /0hurt) and the lowest replicate variance among evolving arms (𝜎𝑤 = 5.56). It
+lifts Tier-1 critical pass rates from54.90%to62 .10%and Tier-2 from63.85%to69 .38%, advancing
+both Legal (60.24%→ 66.01%, 𝑛= 15) and the singleFinance DEV task (48.05%→ 76.62%,
+𝑛= 1). OnFin-Rate & Ledger[ 16, 27], whereRRSI drops6 .26pp after R1 (𝜎𝑤 = 30.62, 1 hurt
+task) andMeta-Harness stalls at40.62%, GUARD reaches50 .00%Official (+12.50pp over𝑊0, 95%
+CI[+0.00,+ 31.25] touching0at 𝑛= 16, 0 hurt,𝜎𝑤 = 0.00) and82.96%Uncapped, lifting SEC
+10-Kledgerextraction from62.50%to87.50%(7/8DEVtasks solved across both replicates while
+fin_rateremains at12.50%).
+C.3. Per-Stream Continual Breakdown and Dynamics onDrift Gauntlet
+Table C.4 reports all24(stream,arm) evaluations underlying Table 3 (§6.3), and Figure C.2 plots
+the5 × 4per-group continual advantage trajectories 𝐴[𝑡,𝑘]−𝐵 𝑘 (modeled on Figure 1 of Chen
+et al. [5]). Across every scenario,GUARD achieves𝐹= 0.00pp worst-case post-block forgetting and
+32
+===== PAGE 33 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+R0 (W0) R1 R2 R3
+60
+65
+70DEV Official (%)
+GUARD: 66.67% (+7.19pp)
+(a) PRBench-Legal Trajectory (R0 → R3)
+W0 RRSI Meta-Harn. GUARD
+55
+60
+65
+70Official (%)
+66.67% (+7.19pp)
+(b) Final (R3) Official Score (%)
+W0 RRSI Meta-Harn. GUARD
+55
+60
+65
+70Uncapped (%)
+66.96% (+7.19pp)
+(c) Final (R3) Uncapped Score (%)
+No-Evolve (W0)
+RRSI
+Meta-Harness
+GUARD (Ours)
+R0 (W0) R1 R2 R3
+40
+48
+56DEV Official (%)
+GUARD: 50.00% (+12.50pp)
+(d) Fin-Rate & Ledger Trajectory (R0 → R3)
+W0 RRSI Meta-Harn. GUARD
+35
+45
+55Official (%)
+50.00% (+12.50pp)
+(e) Final (R3) Official Score (%)
+W0 RRSI Meta-Harn. GUARD
+70
+78
+86Uncapped (%)
+82.96% (+12.38pp)
+(f) Final (R3) Uncapped Score (%)
+No-Evolve (W0)
+RRSI
+Meta-Harness
+GUARD (Ours)
+Figure C.1| Frozen DEV trajectories (R0→R3 , top), final Official (capped) scores (middle), and
+final Uncapped scores (bottom) onPRBench-Legal & Harvey LAB(panels (a)–(c), left) and
+Fin-Rate & Ledger(panels (d)–(f), right). GUARD is non-decreasing with zero hurt tasks on
+both suites (66.67%Official /66 .96%Uncapped onPRBench-Legal;50 .00%Official /82 .96%
+Uncapped with𝜎𝑤 =0.00onFin-Rate & Ledger).
+zero downward block transitions in¯𝐴𝑡: on opposingworkflow drift( BFCL-Miss→BFCL-Base ),
+Block 1 liftsBFCL-Miss+ 16.67pp (53.33%→ 70.00%) and Soft-HURT rejects Block 2’s over-broad
+rewrite (where10sampled bfcl reservoir replay tasks detectedhurt=lift= 6.25pp), avoiding the
+−20.00pp and−13.34pp collapses ofRRSIandHermes+; ontopic drift( BIRD-F1→BIRD-Code
+→BIRD-TP ), GUARD promotes clean database-scoped sections across all three blocks (𝐼=𝐹=𝑆=
+0.00pp); on cross-environmentdomain drift, in-round[iff]repair narrows Block 1 (ScienceWorld
+74.80%→ 82.73%,+7.93pp) while Soft-HURT rejects Block 2; and on four-blockcompound drift,
+GUARD leads Final Mean (74.17%), Δ𝐾 (+3.33pp), ¯Δ (+2.08pp), and plasticity (+5.00pp) with
+𝐹=0.00pp.
+Box C.1: An admitted scoped rule and a rejected overwrite onDrift Gauntlet
+(a) Admitted scoped rule(compound drift, Block 1, section keyed to signature bird:codebase_community;
+validation net lift+5.21pp with no hurt task; held-out BIRD-Code 76.67%→ 80.00%). One of the promoted
+Tier-2 rules, verbatim:
+[iff the prompt or Evidence expresses year or date predicates such as
+YEAR(col) = YYYY in a SQLite environment] Replace unsupported YEAR() calls with valid
+SQLite date extraction (STRFTIME(’%Y’, col) = ’YYYY’ or col LIKE ’YYYY%’ ) and enforce the year
+filter on every date column specified in the Evidence.
+33
+===== PAGE 34 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Table C.4|Complete 24-row per-stream continual RSI results onDrift Gauntlet[5] under
+single-model Gemini 4 (30adaptation tasks/block,30held-out test tasks/group; summarized
+in Table 3).𝐴[𝐾,·] lists final checkpoint accuracy across the stream’s𝐾 task groups in arrival order.
+Bold marks the best evolving arm within each stream.
+Continual Drift Stream (𝐾blocks) Arm Final MeanΔ 𝐾 ¯ΔPlast.𝑃Interf.𝐼Forget.𝐹Stab.𝑆Final Group Vector𝐴[𝐾,·](%)
+Workflow Drift(𝐾=2)No-Evolve(𝑊 0) 65.00%0.00pp0.00pp0.00pp0.00pp0.00pp0.00pp[53.33,76.67]
+BFCL-Miss→BFCL-BaseHermes+/MemToolAgent65.00%0.00pp+2.50pp+8.34pp−3.34pp−13.34pp−8.34pp[53.33,76.67]
+RRSI[45] 60.00%−5.00pp−1.67pp+11.67pp−13.34pp−20.00pp−16.67pp[50.00,70.00]
+GEPA[1]70.00%+5.00pp+5.00pp+3.33pp0.00pp+3.34pp+1.67pp[66.67,73.33]
+Meta-Harness[20] 63.33%−1.67pp−5.84pp+8.33pp−20.00pp0.00pp−10.00pp[53.33,73.33]
+GUARD(Ours) 70.00%+5.00pp+5.00pp+8.34pp−6.67pp 0.00pp −3.34pp[70.00,70.00]
+Topic Drift(𝐾=3)No-Evolve(𝑊 0) 67.78%0.00pp0.00pp0.00pp0.00pp0.00pp0.00pp[76.67,76.67,50.00]
+BIRD-F1→BIRD-CodeHermes+/MemToolAgent70.00%+2.22pp+0.74pp−1.11pp+1.66pp+1.66pp+1.66pp[76.67,80.00,53.33]
+→BIRD-TPRRSI[45] 66.67%−1.11pp+1.85pp−2.22pp+4.17pp−3.34pp+0.42pp[76.67,73.33,50.00]
+GEPA[1] 67.78%0.00pp+1.48pp−2.22pp+5.00pp−1.66pp+1.67pp[76.67,70.00,56.67]
+Meta-Harness[20] 68.89%+1.11pp+3.70pp+1.11pp+5.00pp−4.99pp0.00pp[76.67,76.67,53.33]
+GUARD(Ours) 70.00%+2.22pp+1.11pp+2.22pp 0.00pp 0.00pp 0.00pp[76.67,80.00,53.33]
+Domain Drift(𝐾=3)No-Evolve(𝑊 0) 76.05%0.00pp0.00pp0.00pp0.00pp0.00pp0.00pp[74.80,76.67,76.67]
+ScienceWorld→BFCL-BaseHermes+/MemToolAgent76.26%+0.21pp+0.31pp+0.96pp+1.66pp−1.78pp−0.06pp[75.43,76.67,76.67]
+→BIRD-F1RRSI[45] 79.17%+3.12pp+0.42pp+9.32pp−4.17pp−5.76pp−4.96pp[77.50,76.67,83.33]
+GEPA[1]79.31%+3.26pp+2.03pp+8.41pp−4.17pp−2.72pp−3.45pp[77.93,83.33,76.67]
+Meta-Harness[20] 79.29%+3.24pp+2.10pp+4.53pp−3.34pp+1.40pp−0.97pp[81.20,80.00,76.67]
+GUARD(Ours) 78.69%+2.64pp+2.64pp+2.64pp 0.00pp 0.00pp 0.00pp[82.73,76.67,76.67]
+Compound Drift(𝐾=4)No-Evolve(𝑊0) 70.84%0.00pp0.00pp0.00pp0.00pp0.00pp0.00pp[76.67,76.67,53.33,76.67]
+BIRD-Code→BIRD-F1Hermes+/MemToolAgent70.00%−0.84pp+0.83pp+2.50pp+1.11pp−8.89pp−3.89pp[80.00,70.00,50.00,80.00]
+→BFCL-Miss→BFCL-BaseRRSI[45] 65.84%−5.00pp−2.50pp−0.83pp−2.41pp−3.33pp−2.87pp[76.67,76.67,40.00,70.00]
+GEPA[1] 72.50%+1.66pp+0.21pp+1.67pp+0.74pp−3.33pp−1.30pp[73.33,83.33,56.67,76.67]
+Meta-Harness[20] 73.33%+2.50pp+0.62pp−0.84pp−1.48pp+3.33pp+0.93pp[73.33,76.67,63.33,80.00]
+GUARD(Ours) 74.17%+3.33pp+2.08pp+5.00pp−0.74pp 0.00pp −0.37pp[80.00,76.67,70.00,70.00]
+(b) Rejected overwrite(workflow drift, Block 2, shared signature bfcl). After BFCL-Base arrived, the pool
+winner rewrote the shared section. On the24-task validation buffer it lifted the mean score by6 .25pp but
+regressed four tasks (three BFCL-Miss reservoir replay tasks and one BFCL-Base task) with a hurt penalty of
+6.25pp, so Soft-HURT kept𝑊1 and logged the candidate to the rejection ledger. Held-out BFCL-Miss stayed at
+70.00%, whereas the ungatedRRSIrewrite lost20.00pp on that group.
+C.4. Five-DomainEvoHarnessBenchBreakdown, Component Ablations ( Analyze, Propose,
+Gate), and Full Calibration Audit
+Table C.5 reports the per-domain continual evolution breakdown across all five local-gymEvo-
+HarnessBenchdomains alongside the hosted Calendar track, and Table C.6 gives the complete
+nine-row offline self-reviewer calibration and Soft-HURT gate audit summarized in Table 4 (§6.4).
+We evaluate component-level ablations across both model regimes introduced in §5: Table C.7 tests
+leave-one-out removal ofAnalyze and Gate across all five local-gymEvoHarnessBenchdomains
+(Calendar, Drive, CSM, HR, and ITSM;16continual stages,97visible adaptation tasks, and236
+held-outtesttasks)intheteacher–studentdistillationsetting( gemini-3.8-flashsolverpairedwith
+claude-opus-5-5 self-reviewer, skill distiller, and prompt mutator,𝑀= 2, seed𝑠0), while Table C.8
+isolates the Propose stage under our primary single-modelGemini 4 configuration across both
+EvoHarnessBench ITSM evolution axes (evolving_tools,𝑇=3stages, and evolving_skills,
+𝑇=4stages; pooled 𝑁=132held-out test tasks×𝑁rep=3replicates across four controlled configurations,
+strictly isolated rollouts with zero cache sharing and train-only self-review, distillation, and Soft-HURT
+gating at𝛿 noise =15):
+• Necessity of theAnalyze stage (paired regret ranking, rule pinning, and contrasts).Jointly
+ablating Priority𝑡(𝑐)=Δ hurt,𝑡(𝑐)+Δ gap,𝑡(𝑐), rule pinning, and paired(𝜏+,𝜏−) trace contrasts in
+favor of single-round failure frequency1−obey(𝑐 ;𝑊𝑡−1) (GUARD w/o Analyze ), while keeping
+the identical𝑀= 2candidate pool and Soft-HURT promotion gate, reduces five-domain macro
+accuracy by−7.33pp (66.46%→ 59.13%,−6.68pp below static𝑊0), strict solve rate by−5.39pp
+(38.31%→ 32.92%), and mean forward transfer to−7.57pp(vs.+1.00ppunder GUARD). The Soft-
+34
+===== PAGE 35 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+−10
+0
+10
+Hermes+
+(pp)
+T opic drift
+−20
+0
+20
+Workflow drift
+−10
+0
+10
+Domain drift
+−20
+0
+20
+Compound drift
+−10
+0
+10
+RRSI
+(pp)
+−20
+0
+20
+−10
+0
+10
+−20
+0
+20
+−10
+0
+10
+GEPA
+(pp)
+−20
+0
+20
+−10
+0
+10
+−20
+0
+20
+−10
+0
+10
+Meta-Harn.
+(pp)
+−20
+0
+20
+−10
+0
+10
+−20
+0
+20
+0 50 100 150
+Stream step
+−10
+0
+10
+GUARD
+(Ours)
+ΔK=+2.2, F=0.0
+0 50 100
+Stream step
+−20
+0
+20
+ΔK=+5.0, F=0.0
+0 50 100 150
+Stream step
+−10
+0
+10
+ΔK=+2.6, F=0.0
+0 50 100 150 200
+Stream step
+−20
+0
+20
+ΔK=+3.3, F=0.0
+BIRD-F1 BIRD-Code BIRD-TP BFCL-Miss BFCL-Base ScienceWorld
+Figure C.2| Per-group continual learning dynamics𝐴[𝑡,𝑘]−𝐵 𝑘 across all five evolving methods
+and fourDrift Gauntletscenarios under single-model Gemini 4 (shaded spans mark each
+group’s active online adaptation block; layout following Figure 1 of [5]). Baselines exhibit sharp post-
+block drops once subsequent blocks arrive, whereasGUARD (bottom row) retains100%of post-block
+gains (𝐹=0.00pp on all four streams).
+HURT gate alone cannot rescue an unscoped proposer: it still promotes four stages on visible source
+tasks whose frequency-distilled rules overfit early stages and regress both multi-stage skill domains
+on held-out cohorts (CSM drops61 .40%→ 38.94%,−22.46pp; ITSM drops60 .28%→ 46.12%,
+−14.16pp).
+• Necessity of the Soft-HURT promotion gate (Gate stage).Retaining paired regret priority, rule
+pinning, and contrastive candidate generation while unconditionally promoting the within-group
+standardized-fitness winner across all16stages drops five-domain macro accuracy by−10.35pp
+(66.46%→ 56.11%), strict solve rate by−10.04pp (38.31%→ 28.27%), mean forward transfer
+to−5.62pp, and weighted backward transfer to−6.90pp. Ungated promotion causes negative
+transfer vs.𝑊0 on3/5domains (Calendar− 1.89pp, HR− 7.96pp, andITSM, where an unvetted
+Stage-v4 candidate instructs a hallucinated MCP tool callget_current_user and collapses
+cumulative test accuracy to7.61%), whereas fullGUARDmaintains0/5regressed domains.
+•ControlledPropose-stage attribution under single-modelGemini 4(parallel𝑀=2pooling
+35
+===== PAGE 36 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+vs. equal-𝑇𝑀 sequential search).Holding Analyze and Soft-HURT fixed across four controlled
+arms on dual-axisITSM (Table C.8), all threeGUARD configurations beat𝑊0 (72.61%pooled task
+ACC /73.39%macro ACC) with0/2regressed axes. At matched total candidate-evaluation budget
+𝑇𝑀= 2𝑇, parallel𝑀=2candidate pooling with group-standardized fitness selection (81.08%
+pooled /81.26%macro ACC) outperforms single-candidate sequential𝑀=1, 2𝑇 search (78.85%,
++2.23pp, 𝑝= 0.0267;+3.26pp, 𝑝= 0.0495on evolving_tools) while cutting rejected gate
+rounds by64%(4vs.11ledger entries), beats single-candidate 𝑀=1,𝑇 (77.20%) by+3.88pp
+pooled (𝑝= 0.0029) and+6.64pp on evolving_tools (𝑝= 0.0033), and achieves positive
+backward transfer (BWT+0.61%vs.−1.28%and−1.65%under𝑀=1).
+Table C.5| Full 5-domainEvoHarnessBenchcontinual evolution summary (236local-gym
+test tasks across16stages plus the hostedCalendar track).Hosted and local-gym runners follow
+their respective BWT/FWT definitions (§5), ordered Score / Pass as in Table 2. On local-gym tracks
+where GUARD abstains (𝑊final =𝑊 0 on Calendar and Drive), raw cohort BWT reflects cross-stage
+environment drift of𝑊0 itself (ΔBWT vs.𝑊0 =0.00pp).
+Domain Track Models Stages (Test/Train)𝑊0(ACC / Solved)GUARD(ACC / Solved) Stage Highlights (𝑊0→GUARD) BWT (Score / Pass) FWT
+Calendar(Tools, Hosted SDK)Gemini 4 v1–v3(43 / 18) 71.91% / 48.84%80.80%/58.14%Cohortv1(𝐻𝑣3):70.46%→78.47%(+8.01pp);v3:64.29%→89.29%+0.85pp /+2.56pp0.00pp (Abstainedv2–v3)
+Calendar(Tools, Local Gym)flash+opus v1–v3(43 / 18)77.15%/48.84%77.15%/48.84%Stagesv1 / v2 / v3:78.22%/85.67%/89.29%ACC (75% Pass)−4.10pp /−8.45pp0.00pp (𝑊final=𝑊0)Drive(Tools, Local Gym)flash+opus v1–v3(45 / 19)71.78%/46.67%71.78%/46.67%Stagesv1 / v2 / v3:77.70%/77.90%/80.56%ACC−7.41pp /0.00pp0.00pp (𝑊final=𝑊0)CSM(Skills, Local Gym)flash+opus v1–v3(36 / 14) 59.80% /30.56%61.40%/ 25.00% Stagev1:51.20%→55.37%(+4.17pp);v2:66.03%→69.87%(+3.84pp)−2.08pp /0.00pp+2.91pp Mean (+4.17ppv1)HR(Skills, Local Gym)flash+opus v1–v3(53 / 22)61.67%/32.08%61.67%/32.08%Stagev1:49.62%→51.52%(+1.90pp);v2 / v3:63.03%/66.80%−0.95pp /0.00pp+0.63pp Mean (+1.90ppv1)ITSM(Skills, Local Gym)flash+opus v1–v4(59 / 24) 58.65% / 30.51%60.28%/38.98%Stagev2:53.92%→59.67%;v4:66.54%→71.21%(+18.19pp Pass)0.00pp /0.00pp+1.44pp Mean (+5.75ppv2)
+36
+===== PAGE 37 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Table C.6| Full offline calibration of the reference-free two-layer self-reviewer𝑆(𝜏) and Soft-
+HURT promotion gate against hidden official benchmark graders(summarized in Table 4, §6.4).
+All statistics are computed post-hoc over cached evaluation trajectories and stage/block decisions
+with zero oracle labels, test cases, or rubrics exposed during adaptation.
+Calibration / Gate
+Dimension
+Benchmark & Sample (𝑁) Unguarded / Ref.GUARD(Ours)
+False-pos. pass
+(≥75%) on
+Layer-1-failed
+traces★
+EvoHarnessBenchGemini 4
+(54vs.23L1-fail)
+22.2%(1-layer)0.0%(0/23,−100%)
+Initial (1-layer) vs.
+final hosted
+configuration ACC /
+Solved
+EvoHarnessBenchCalendar
+(43test)
+75.98%/48.84%80.80%/58.14%
+Official verifier ACC
+(Layer-1-only fail vs.
+pass)
+EvoHarnessBenchpooled (4 ,059
+test:1,920hosted,2,139local)
+45.97%(L1 fail)73.90%(+27.92pp,82.6%NPV)
+Episode semantic
+bias (𝑆−𝑉 ★) & corr.
+PAST-Bench(114learn episodes)0.853(official𝑉 ★)−0.012(𝑟=0.369,𝑟 𝑠=0.377)
+Within-family
+playbook ranking
+concordance
+PAST-Bench(72playbooks,169
+pairs)
+50.0%(random)82.2%(75.6%non-tied;𝑟=0.432)
+Exec.-gated
+promotions
+(Δtest≥0)†
+Drift Gauntlet(9) +
+EvoHarness(5) + prof. (5)
+—19/19(15>0,4ties)
+Same Soft-HURT
+gate w/oAnalyze
+stage
+EvoHarnessBenchlocal (16
+stages,5dom.)
+4prom.,2/5dom. regr.4prom.,0/5dom. regr.
+Bypassing
+Soft-HURT on
+Calendar v3
+EvoHarnessBenchlocal (43test) −6.98pp Solved /−2.40pp ACC0.00pp loss (rejected)
+Tracks regressed in
+final ACC vs.𝑊0
+Drift Gauntlet(4),
+EvoHarness(1host.,5loc.)
+5/16DGbase. runs;3/5w/o Gate0/4DG,0/6EvoH.
+★Sanity check: Eq.(2) zeroes𝑆strict and Layer 1 fails execution-broken traces by construction, whereas the 1-layer baseline lacks Layer 1; row 3 provides
+the non-tautological Layer-1-only validation, and row 2 compares the initial and final hosted configurations, which also differ in gating set and distiller
+instruction (Appendix B).†Δtest = held-out score of a promoted harness minus𝑊0 on the active cohort/group of the stage/block/round where it was
+promoted (evaluated at𝐻𝑣3 on hostedCalendar, where𝑊3=𝑊1; CSM v2’s incremental delta over theCSM v1 playbook is not separately tabulated).
+Execution-gated suites yield19/19 Δtest≥ 0(15/19strictly > 0):9/9Drift Gauntletblock promotions across12blocks (workflowb1 +16.67pp;topicb1
++0.00, b2+3.33, b3+3.33pp;domainb1 +7.93pp via in-round[iff] repair, b3+0.00pp;compoundb1 +3.33, b2+0.00, b3+16.67pp; Table C.4),5/5
+EvoHarnessBenchpromotions (hosted Calendar v1+ 8.01pp, localCSM v1+ 4.17pp,CSM v2+ 3.84pp,HR v1+ 1.90pp [returned to𝑊0 at Stagev2
+by the stage-shift check; Appendix B], andITSM v1+ 0.00pp tie [+1.63pp final ACC]; Table C.5), and5/5professional-suite role promotions across4
+promoted rounds (PRBench-Legal R1 Finance+ 28.57pp andR1 Legal+ 5.77pp [combinedR1+ 7.19pp;R2–R3 retained theR1 incumbents], and
+Fin-Rate R1/R2/R3+ 6.25/+12.50/+12.50pp, whereR3 promotes theStratOps playbook with unchangedDEV Official; Table C.3). Separately, on
+critic-scoredPAST-Bench(12families,24 /24round winners admitted; no gate-discrimination signal),GUARD lifts 12-family mean Task by+0.482over 𝑊0
+(0.372→0.854, Table 1; all12families>𝑊 0, with0/48W.Prec. or Poll. family losses vs. persistent baselines in Table B.4).
+Table C.7| Matched five-domain leave-one-out ablation ofAnalyze and Gate across all236local
+EvoHarnessBenchtest tasks (16continual stages,97visible source tasks).All arms share
+identical models (gemini-3.8-flash agent, claude-opus-5-5 self-reviewer/distiller), pool size
+(𝑀= 2), and seed prompt (𝑠0), with zero oracle skills or held-out verifier leakage. Bold marks the
+best value per column.
+Arm Ablated Stage & Mechanism Macro ACCΔvs.GUARDMacro Solved Mean FWT Regressed Domains↓Promoted / Rejected
+No-Evolve(𝑊0, Control) Static base harness (no adaptation) 65.81%−0.65pp 37.73%0.00pp0 / 50 / 16GUARD(Ours) Full harness (Analyze+Propose+ Soft-HURTGate)66.46% — 38.31% +1.00pp 0 / 5 4 / 12
+GUARD w/o AnalyzeAblatesAnalyze(1−obey(𝑐;𝑊𝑡−1), no pinning or contrasts) 59.13%−7.33pp 32.92%−7.57pp 2 / 5 4 / 12GUARD w/o Soft-HURT GateAblatesGate(promotes within-group winner unconditionally) 56.11%−10.35pp 28.27%−5.62pp 3 / 5 16 / 0
+37
+===== PAGE 38 =====
+GUARD: Stabilizing Recursive Self-Improvement with Regret Guidance
+Table C.8| Controlled single-modelGemini 4 Propose -stage and equal-budget (𝑇𝑀) ablation
+onEvoHarnessBench ITSM (7continual stages across evolving_skills [𝑇=4,𝑁= 59] and
+evolving_tools [𝑇=3,𝑁= 73]; pooled𝑁=132held-out test tasks×3replicates = 396final-stage
+rollouts/arm).All evolving arms run in isolated MCP sandboxes with zero shared rollouts and share
+the identical paired-regretAnalyze stage, rule pinning, and Soft-HURTGate (𝛿noise=15) strictly
+on per-stagetrain splits; to isolate pooling, every arm samples candidates from the shared seed
+𝑠0 in every round, without cross-roundContrastEvolve updates. Two-sided paired sign-flip𝑝-values
+are computed over all𝑁=132task-level deltas (†: 𝑝=0.0267vs. GUARD Sequential [𝑀=1, 2𝑇] and
+𝑝=0.0029vs. GUARD w/o Pool [𝑀=1,𝑇]); all threeGUARD configurations have0/2regressed axes,
+and bold marks best per column.
+Arm (ITSM, UnifiedGemini 4)Propose-Stage Configuration Skills ACC Tools ACC Task ACC (Macro)Δvs.𝑊0(𝑝) Macro Solved Macro FWT / Task BWT Prom. / Rej. (Ledger)
+No-Evolve(𝑊0, Control) Static base harness (𝑀=0) 80.70% 66.08% 72.61% (73.39%) — 51.36%+0.00pp /−3.44%0 / 7 (0)
+GUARD w/o Pool(𝑀=1,𝑇) Single candidate (𝑇𝑀=𝑇) 82.46% 72.95% 77.20% (77.70%)+4.59pp (0.0009) 53.25%+3.58pp /−1.65%1 / 6 (6)GUARD Sequential(𝑀=1,2𝑇seq.)2sequential rounds/stage (𝑇𝑀=2𝑇) 81.96% 76.34% 78.85% (79.15%)+6.24pp (0.0006) 56.09%+5.50pp /−1.28%2 / 5 (11)GUARD(Ours) Parallel𝑀=2pool +arg max𝑚ˆ𝐴𝑚(𝑇𝑀=2𝑇)82.93%79.59%81.08%†(81.26%)+8.47pp (1.2×10−5) 56.61%+6.69pp /+0.61%3 / 4(4)
+38

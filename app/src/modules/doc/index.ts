@@ -16,6 +16,7 @@ export {
   handleDocStatus,
   handleOfficeCLIStatus,
   handleOfficeCLIInstall,
+  handleOfficeCLICancel,
   handleDocCapabilities,
   handleDocDetect,
   handleDocUndo,

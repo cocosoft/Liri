@@ -6,6 +6,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import {
+  cancelOfficeCliInstall,
   createDocFromApi,
   deleteDocumentFile,
   detectOfficeCliState,
@@ -21,10 +22,11 @@ import {
 import { isPathWithin } from '@openliri/infra/environment';
 
 describe('A6-1-2c docApiService', () => {
-  it('OfficeCLI 状态/安装经注入服务透传', async () => {
+  it('OfficeCLI 状态/安装/取消经注入服务透传', async () => {
     const service = {
       getStatus: async () => ({ state: 'idle' }),
       install: async () => ({ state: 'running' }),
+      cancel: async () => ({ state: 'failed' }),
     };
     await expect(
       getOfficeCliStatus({ getInstallService: () => service })
@@ -32,6 +34,9 @@ describe('A6-1-2c docApiService', () => {
     await expect(
       installOfficeCli({ getInstallService: () => service })
     ).resolves.toEqual({ state: 'running' });
+    await expect(
+      cancelOfficeCliInstall({ getInstallService: () => service })
+    ).resolves.toEqual({ state: 'failed' });
   });
 
   it('getDocCapabilitiesSnapshot：full 含读写渲染，其余只读', () => {

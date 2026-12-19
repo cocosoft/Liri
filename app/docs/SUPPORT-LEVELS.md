@@ -119,7 +119,7 @@
 | `monitor` | core | `app/tests/monitoring/MonitoringModuleTest.test.ts`（测试文件名） | write · pass |
 | `music` | community | —（无专属测试） | write · pass |
 | `notebook` | core | `app/tests/tools/notebook.test.ts`（测试文件名） | write · pass |
-| `pdf` | core | `app/tests/tools/PDFTool.test.ts`（测试文件名） | read · pass |
+| `pdf` | core | `app/tests/infra/pdfRenderTempCleanup.test.ts`（测试文件名） | read · pass |
 | `plan` | core | `app/tests/core/planDrivenLoop.test.ts`（测试文件名） | write · pass |
 | `powershell` | core | `app/tests/tools/powerShellGateRegistry.test.ts`（测试文件名） | shell · pass |
 | `read_project_file` | core | `app/tests/tools/readProjectFile-directory.test.ts`（测试文件名） | read · pass |

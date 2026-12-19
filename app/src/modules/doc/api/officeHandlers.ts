@@ -200,6 +200,47 @@ export async function handleOfficeCLIInstall(
 }
 
 /**
+ * 处理 POST /v1/officecli/install/cancel — 需要 admin 权限
+ * 取消正在进行的 OfficeCLI 安装（未在安装中时为幂等空操作）
+ */
+export async function handleOfficeCLICancel(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const { checkAdminRequest } =
+      await import('../../../infrastructure/http/handlers/auth-handlers');
+    const adminCheck = checkAdminRequest(req);
+    if (adminCheck !== 'ok') {
+      res.writeHead(adminCheck === 'unauthorized' ? 401 : 403, {
+        'Content-Type': 'application/json; charset=utf-8',
+      });
+      res.end(
+        JSON.stringify({ error: { message: '取消安装操作需要 admin 权限' } })
+      );
+      return;
+    }
+
+    const { cancelOfficeCliInstall } =
+      await import('@openliri/office/doc/api/docApiService');
+    const status = await cancelOfficeCliInstall();
+
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ code: 200, message: 'ok', data: status }));
+  } catch (err) {
+    await handleError(err, {
+      module: 'doc:api',
+      action: 'officecli_cancel',
+    });
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '取消 OfficeCLI 安装失败',
+    });
+  }
+}
+
+/**
  * 处理 GET /v1/doc/status
  * 获取文档模块状态（OfficeCLI 安装情况、连接状态、工具数、模板数）
  */

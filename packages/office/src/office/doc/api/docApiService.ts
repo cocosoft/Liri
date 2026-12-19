@@ -24,6 +24,7 @@ export interface DocApiDeps {
   getInstallService: () => {
     getStatus(): Promise<unknown>;
     install(): Promise<unknown>;
+    cancel(): Promise<unknown>;
   };
   detectCli: () => Promise<OfficeCLIInfo>;
   buildMcpConfig: (info: OfficeCLIInfo) => unknown;
@@ -65,6 +66,14 @@ export async function installOfficeCli(
 ): Promise<unknown> {
   const resolved = resolveDeps(deps);
   return resolved.getInstallService().install();
+}
+
+/** 取消正在进行的 OfficeCLI 安装，返回最新状态 */
+export async function cancelOfficeCliInstall(
+  deps?: Partial<DocApiDeps>
+): Promise<unknown> {
+  const resolved = resolveDeps(deps);
+  return resolved.getInstallService().cancel();
 }
 
 /** 文档能力快照（formats / operations 由模块 status 决定） */

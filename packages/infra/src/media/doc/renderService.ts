@@ -30,8 +30,16 @@
 import { statSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { getLogger } from '@openliri/infra/monitoring';
-import { DEFAULT_OFFICE_CONVERT_TIMEOUT_MS } from '../../constants/mediaLimits';
-import { getDevAppRequire, getExternalRequire } from '../../utils/externalDeps';
+import {
+  DEFAULT_OFFICE_CONVERT_TIMEOUT_MS,
+  RENDER_BLANK_PAGE_LUMA_THRESHOLD,
+  RENDER_BLANK_PAGE_MAX_NONWHITE_RATIO,
+} from '../../constants/mediaLimits';
+import {
+  getDevAppRequire,
+  getExternalRequire,
+  loadSharp,
+} from '../../utils/externalDeps';
 import {
   extractPdfPages,
   type ExtractedPage,
@@ -227,6 +235,11 @@ export interface RenderedDocumentPage {
   width?: number;
   height?: number;
   bytes: number;
+  /**
+   * OFF-21（2026-12-19）：空白/透明页检测结果（复合白底后采样）。
+   * `true` = 空白/透明；`undefined` = 解码器不可用，无法判定（不伪造结论）。
+   */
+  blank?: boolean;
 }
 
 export interface DocumentRenderResult {
@@ -236,6 +249,42 @@ export interface DocumentRenderResult {
   totalPages: number;
   pages: RenderedDocumentPage[];
   totalBytes: number;
+}
+
+/**
+ * OFF-21（2026-12-19）：检测渲染页是否为空白/透明图。
+ *
+ * RGBA 复合到白底 → 缩放采样（64×64 内）→ 灰度；非白像素占比低于阈值即判空白。
+ * sharp 不可用或图片无法解码时返回 `null`（无法验证，不当作非空白）。
+ */
+export async function detectBlankRenderedImage(
+  imagePath: string
+): Promise<boolean | null> {
+  try {
+    const sharp = loadSharp();
+    const { data, info } = await sharp(imagePath)
+      .flatten({ background: '#ffffff' })
+      .resize(64, 64, { fit: 'inside' })
+      .greyscale()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const channels = info.channels || 1;
+    let total = 0;
+    let nonWhite = 0;
+    for (let i = 0; i + channels <= data.length; i += channels) {
+      total++;
+      if (data[i]! < RENDER_BLANK_PAGE_LUMA_THRESHOLD) nonWhite++;
+    }
+    if (total === 0) return null;
+    return nonWhite / total < RENDER_BLANK_PAGE_MAX_NONWHITE_RATIO;
+  } catch (err) {
+    // @ignore-catch — 解码器不可用/图片损坏时返回 null（无法判定），不伪造空白结论
+    logger.debug('blank page detection skipped', {
+      imagePath,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
 }
 
 function mapPdfError(err: unknown, inputPath: string): DocumentRenderError {
@@ -357,7 +406,8 @@ async function renderPdfSelection(
   rendered.sort((a, b) => a.pageNumber - b.pageNumber);
 
   let totalBytes = 0;
-  const pages: RenderedDocumentPage[] = rendered.map((page) => {
+  const pages: RenderedDocumentPage[] = [];
+  for (const page of rendered) {
     let bytes: number;
     try {
       bytes = statSync(page.imagePath).size;
@@ -372,15 +422,17 @@ async function renderPdfSelection(
       );
     }
     totalBytes += bytes;
-    return {
+    const blank = await detectBlankRenderedImage(page.imagePath);
+    pages.push({
       page: page.pageNumber,
       imagePath: page.imagePath,
       format: page.format,
       ...(page.width !== undefined ? { width: page.width } : {}),
       ...(page.height !== undefined ? { height: page.height } : {}),
       bytes,
-    };
-  });
+      ...(blank !== null ? { blank } : {}),
+    });
+  }
 
   const oversized = pages.find((p) => p.bytes > options.maxImageBytes);
   if (oversized || totalBytes > options.maxTotalBytes) {

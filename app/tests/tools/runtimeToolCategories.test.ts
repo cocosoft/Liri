@@ -15,6 +15,7 @@ import { toWireToolName } from '@openliri/tool-agent/toolNameCodec';
 const RUNTIME_NAMES = [
   'office:workflow',
   'office:doc-pipeline',
+  'office:edit',
   'calendar:add',
   'calendar:list',
   'calendar:update',

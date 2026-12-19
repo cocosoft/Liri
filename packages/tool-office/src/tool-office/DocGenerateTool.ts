@@ -308,6 +308,7 @@ export class DocGenerateTool extends BaseTool {
         });
         return {
           success: false,
+          failureKind: 'tool_error',
           error: '参数 title 是必需的，且必须为字符串',
         };
       }
@@ -322,6 +323,7 @@ export class DocGenerateTool extends BaseTool {
         logger.warn('DocGenerateTool: 参数 content/content_file 均缺失');
         return {
           success: false,
+          failureKind: 'tool_error',
           error:
             '参数 content 或 content_file 必须提供一个（content 为 Markdown 正文，content_file 为本地文件路径）',
         };
@@ -336,6 +338,7 @@ export class DocGenerateTool extends BaseTool {
           logger.warn('DocGenerateTool: content_file 不存在', { sourcePath });
           return {
             success: false,
+            failureKind: 'not_found',
             error: `content_file 指定的文件不存在: ${sourcePath}`,
           };
         }
@@ -373,6 +376,7 @@ export class DocGenerateTool extends BaseTool {
           });
           return {
             success: false,
+            failureKind: 'tool_error',
             error: `content_file 读取失败: ${sourcePath}（${error instanceof Error ? error.message : String(error)}）`,
           };
         }
@@ -411,6 +415,7 @@ export class DocGenerateTool extends BaseTool {
           });
           return {
             success: false,
+            failureKind: 'tool_error',
             error: `模板渲染失败：${String(err)}`,
           };
         }
@@ -487,6 +492,7 @@ export class DocGenerateTool extends BaseTool {
         });
         return {
           success: false,
+          failureKind: 'tool_error',
           error: `文件未能成功生成：${result.fileName}`,
         };
       }
@@ -510,6 +516,7 @@ export class DocGenerateTool extends BaseTool {
           }
           return {
             success: false,
+            failureKind: 'tool_error',
             error: `pptx 生成失败：产物不含任何幻灯片（${result.fileName}）。请安装 officecli 或检查内容格式。`,
           };
         }
@@ -552,6 +559,7 @@ export class DocGenerateTool extends BaseTool {
       });
       return {
         success: false,
+        failureKind: 'tool_error',
         error: `文档生成失败：${error instanceof Error ? error.message : String(error)}`,
       };
     }
@@ -564,3 +572,6 @@ export class DocGenerateTool extends BaseTool {
 export function createDocGenerateTool(): DocGenerateTool {
   return new DocGenerateTool();
 }
+
+
+

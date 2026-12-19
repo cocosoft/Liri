@@ -809,6 +809,7 @@ skill-name/
 | 创建/排版 Word (.docx) | \`office-docx\` |
 | 创建/计算 Excel (.xlsx) | \`office-xlsx\` |
 | 创建/排版 PowerPoint (.pptx) | \`office-pptx\` |
+| 修改既有 docx/xlsx/pptx（另存副本） | \`office-edit\` |
 | 渲染页面、查版式/空白图 | \`office-render\` |
 | xlsx 公式重算 | \`office-recalculate\` |
 | docx/xlsx/pptx → PDF | \`office-export-pdf\` |
@@ -1093,6 +1094,53 @@ skill-name/
 ## 边界
 - 产物默认落 \`~/.pyapp/output/\`，不自动进入项目成果面板；项目交付物用 \`write_project_file\`（优先 \`source_file\`）写入该项目 output/。
 - 临时渲染图/中间脚本不属于交付物，不写进交付说明。`,
+        },
+      ];
+    },
+  },
+  {
+    name: 'office-edit',
+    description:
+      '局部编辑既有 docx/xlsx/pptx：通过 office:edit 复用本机 officecli 的 get/query/set/add/remove/move/swap/batch，默认另存新文件不覆盖原文件，变更后 save + OOXML 校验。',
+    aliases: ['编辑文档', '修改文档'],
+    routingHint: '编辑既有 Word/Excel/PPT（局部修改并另存新文件）',
+    whenToUse:
+      '用户要求修改既有 docx/xlsx/pptx 的局部内容/样式/结构（而不是从 Markdown 重新生成）时使用。',
+    argumentHint: '<文件路径> + 修改意图',
+    allowedTools: ['file_read', 'write_project_file'],
+    examples: [
+      '把 ~/.pyapp/output/方案.docx 第一段标题改成 Q4 总结并另存',
+      '修改这个表格 Sheet1 的 A1 单元格并另存为副本',
+    ],
+    userInvocable: true,
+    async getPromptForCommand(args) {
+      return [
+        {
+          type: 'text',
+          text: `# 既有文档局部编辑
+
+用户请求：${args || '（未指定文件与修改意图，请先询问）'}
+
+## 定位方式（1-based 节点路径）
+- docx：\`/body/p[1]\` 段落、\`/body/tbl[1]\` 表格等；
+- pptx：\`/slide[1]/shape[2]\` 幻灯片元素；
+- xlsx：\`/Sheet1/A1\` 单元格。
+- 先用 \`office:edit(op="get"/"query"/"view")\` 了解结构（props 键值可来自 get 输出）。
+
+## 执行步骤
+1. 确认目标为既有 \`.docx/.xlsx/.pptx\`；先用 \`op="view"\`（outline/stats/issues）或 \`op="get"/"query"\` 定位节点，不要凭空猜路径。
+2. 调用 \`office:edit(file_path, op, path/selector/...)\`：默认先把原文件复制到 \`~/.pyapp/output/<name>-edited.<ext>\` 再编辑副本，**原文件永不修改**；需要指定位置用 \`output_path\`（仅输出目录或源文件同目录），覆盖已存在副本需显式 \`overwrite=true\`。
+3. 修改类 op：\`set\`（改属性）/ \`add\` / \`remove\` / \`move\` / \`swap\` / \`batch\`（3 处以上修改优先 batch + commands）；**禁止**用 Markdown 重建冒充编辑。
+4. 工具在变更后自动 \`save\` 并做 OOXML 结构校验；失败会删除副本、保留原文件。复杂版式再按 \`office-verify\` / \`office-render\` 抽查。
+5. 缺 officecli 会返回环境不可用：如实告知并建议安装 officecli（或改用 doc_generate 重建，但必须说明不会保留原格式）。
+
+## 保真边界
+- 未改内容/样式/公式/图表/备注的保留依赖 officecli 能力；不要假设 Markdown 读取结果等同原文件结构。
+- 编辑失败不覆盖原文件；副本校验失败不交付。
+
+## 交付
+- 产物默认落 \`~/.pyapp/output/\`，不自动进入项目成果面板；项目交付物用 \`write_project_file\`（优先 \`source_file\`）写入该项目 output/。
+- 收尾给出：产物路径、原文件未改说明、执行的 op 与校验结果；中间脚本不写进交付说明。`,
         },
       ];
     },

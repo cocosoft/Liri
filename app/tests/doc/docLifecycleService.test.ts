@@ -242,6 +242,13 @@ function makeHarness(
           riskClass: 'write',
           readOnly: false,
         },
+        {
+          name: 'office:edit',
+          category: 'doc',
+          pack: 'office',
+          riskClass: 'write',
+          readOnly: false,
+        },
       ],
       resolveOutputDir: overrides.resolveOutputDir,
       detection,
@@ -291,6 +298,7 @@ describe('A6-1-2c DocLifecycleService', () => {
     expect(h.tools.registered).toEqual([
       'office:workflow',
       'office:doc-pipeline',
+      'office:edit',
     ]);
     expect(h.audits.map((a) => a.operation)).toEqual(['doc_init_full']);
     expect(h.service.getStatus()).toBe(DocModuleStatus.FULL);
@@ -328,10 +336,12 @@ describe('A6-1-2c DocLifecycleService', () => {
     expect(h.tools.registered).toEqual([
       'office:workflow',
       'office:doc-pipeline',
+      'office:edit',
     ]);
     expect(h.tools.metas.map((m) => m.name)).toEqual([
       'office:workflow',
       'office:doc-pipeline',
+      'office:edit',
     ]);
     expect(h.tools.metas[0]?.meta).toEqual({
       category: 'doc',
@@ -358,8 +368,9 @@ describe('A6-1-2c DocLifecycleService', () => {
     expect(h.tools.unregistered).toEqual([
       'office:workflow',
       'office:doc-pipeline',
+      'office:edit',
     ]);
-    expect(h.tools.disposed).toBe(2);
+    expect(h.tools.disposed).toBe(3);
   });
 
   it('OfficeCLI 版本不兼容 ⇒ 降级模式（安装引导 + 审计，不注册 MCP，提前返回）', async () => {

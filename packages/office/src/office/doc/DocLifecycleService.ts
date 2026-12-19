@@ -33,6 +33,7 @@ import type {
 } from '../ports';
 
 import { createDocPipelineTool } from './pipeline/DocPipelineTool';
+import { createOfficeEditTool } from './edit/OfficeEditTool';
 import {
   detectOfficeCLI,
   buildOfficeCLIMcpConfig,
@@ -225,7 +226,11 @@ export class DocLifecycleService {
     for (const dispose of this.metaDisposers) dispose();
     this.metaDisposers = [];
     // N-6：注销编排器工作流工具与文档流水线工具，避免模块重启后重复注册/残留
-    for (const toolName of ['office:workflow', 'office:doc-pipeline']) {
+    for (const toolName of [
+      'office:workflow',
+      'office:doc-pipeline',
+      'office:edit',
+    ]) {
       try {
         this.ports.tools.unregisterTool(toolName);
       } catch {
@@ -299,6 +304,8 @@ export class DocLifecycleService {
     this.ports.tools.registerTool(this.createWorkflowTool());
     // P1-3（2026-09-26）：doc_pipeline 的生产调用方（此前全链无生产者）
     this.ports.tools.registerTool(this.createPipelineTool());
+    // T1-3（2026-12-19）：既有 docx/xlsx/pptx 局部编辑（officecli 副本另存）
+    this.ports.tools.registerTool(this.createEditTool());
 
     // 2026-12-13：声明与审批同源 —— `office:workflow` 会跨模块外发（external），
     // `office:doc-pipeline` 只产本地文件（write）；经运行期声明供权限层解析。
@@ -338,6 +345,13 @@ export class DocLifecycleService {
         workflow: DOC_PIPELINE_WORKFLOW,
       });
     }
+  }
+
+  /**
+   * 创建 `office:edit` 工具（T1-3：既有文档局部编辑）
+   */
+  createEditTool(): Tool {
+    return createOfficeEditTool();
   }
 
   /**

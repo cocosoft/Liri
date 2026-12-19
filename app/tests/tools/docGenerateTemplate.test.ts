@@ -91,5 +91,8 @@ describe('TemplateEngine / doc_generate 模板渲染', () => {
     expect(html).toContain('周报 — 模板周报 &amp; &lt;Q4&gt;');
     expect(html).not.toContain('_common/_zh-fonts');
     expect(html).not.toContain('&lt;style&gt;');
+    // T2-2：成功回执统一说明产物去向与项目交付方式
+    expect(r.output).toContain('~/.pyapp/output/');
+    expect(r.output).toContain('write_project_file');
   });
 });

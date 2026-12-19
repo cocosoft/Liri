@@ -16,6 +16,7 @@ import { deflateSync } from 'zlib';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { sanitizeFileName as sanitizeFileNameBase } from '@openliri/service/services/file/fileNaming';
+import { GLOBAL_OUTPUT_RECEIPT_NOTE } from './officeFileNaming';
 import {
   LANG_PROFILES,
   canUseStandardPdfFont,
@@ -724,7 +725,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
               language: lang,
               pages,
             },
-            output: `PDF generated: "${safeName}" (${buffer.length} bytes, ${pages} page${pages > 1 ? 's' : ''}, language: ${lang}${cjkFont ? ', CJK 字体嵌入' : ', 标准字体免嵌入'})`,
+            output: `PDF generated: "${safeName}" (${buffer.length} bytes, ${pages} page${pages > 1 ? 's' : ''}, language: ${lang}${cjkFont ? ', CJK 字体嵌入' : ', 标准字体免嵌入'})\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`,
           };
         }
 

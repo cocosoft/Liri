@@ -140,6 +140,8 @@ describe('PDFTool generate · 长行折行不截断', () => {
       CTX
     );
     expect(r.success).toBe(true);
+    expect(r.output).toContain('~/.pyapp/output/');
+    expect(r.output).toContain('write_project_file');
     const filePath = (r.data as { filePath: string }).filePath;
     expect(filePath.startsWith(dir)).toBe(true);
 

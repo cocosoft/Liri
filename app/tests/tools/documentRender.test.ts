@@ -20,6 +20,7 @@ import {
   getRenderReadiness,
   renderDocument,
   resetRenderReadinessCache,
+  resetRenderResultCache,
   type RenderReadinessProbe,
 } from '@openliri/infra/media/doc/renderService';
 import {
@@ -286,6 +287,35 @@ describe('renderDocument · PDF 真实渲染链路与配额', () => {
       expect(page.bytes).toBeGreaterThan(0);
     }
     expect(res.totalBytes).toBe(res.pages.reduce((sum, p) => sum + p.bytes, 0));
+  });
+
+  it('OFF-21 渲染结果 LRU 缓存：同输入命中复用页图；页图消失后自动失效重渲染', async () => {
+    const readiness = getRenderReadiness('pdf');
+    if (!readiness.ready) return;
+    resetRenderResultCache();
+    const cachedPdf = join(dir, 'cache.pdf');
+    writeFileSync(cachedPdf, buildMinimalPdf(1));
+
+    const first = await renderDocument(cachedPdf, {
+      pageRange: '1',
+      dpi: 72,
+      format: 'png',
+    });
+    const second = await renderDocument(cachedPdf, {
+      pageRange: '1',
+      dpi: 72,
+      format: 'png',
+    });
+    expect(second.pages[0]?.imagePath).toBe(first.pages[0]?.imagePath);
+
+    rmSync(first.pages[0]!.imagePath, { force: true });
+    const third = await renderDocument(cachedPdf, {
+      pageRange: '1',
+      dpi: 72,
+      format: 'png',
+    });
+    expect(third.pages[0]?.imagePath).not.toBe(first.pages[0]?.imagePath);
+    expect(existsSync(third.pages[0]!.imagePath)).toBe(true);
   });
 
   it('OFF-21 空白/透明页：blank=true 且 document_render 明确告警，不当作有效预览', async () => {

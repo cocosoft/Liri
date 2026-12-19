@@ -342,7 +342,7 @@
 
 **使用场景**: 用户要求修改既有文档的局部内容/样式/结构，而非从 Markdown 重新生成。
 
-**说明**: 定位使用 1-based 节点路径（docx `/body/p[1]`、pptx `/slide[1]/shape[2]`、xlsx `/Sheet1/A1`）；默认复制原文件到 `~/.pyapp/output/<name>-edited.<ext>` 仅编辑副本，原文件永不修改；变更后自动 save + OOXML 校验，失败删除副本；缺 officecli 返回 `env_unavailable`，禁止用 Markdown 重建冒充编辑。
+**说明**: 定位使用 1-based 节点路径（docx `/body/p[1]`、pptx `/slide[1]/shape[2]`、xlsx `/<工作表名>/A1`，工作表名以实际根节点为准）；默认复制原文件到 `~/.pyapp/output/<name>-edited.<ext>` 仅编辑副本，原文件永不修改；变更后自动 save + OOXML 校验，失败删除副本；缺 officecli 返回 `env_unavailable`，禁止用 Markdown 重建冒充编辑。
 
 **示例**:
 ```bash

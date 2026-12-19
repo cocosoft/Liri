@@ -1124,7 +1124,7 @@ skill-name/
 ## 定位方式（1-based 节点路径）
 - docx：\`/body/p[1]\` 段落、\`/body/tbl[1]\` 表格等；
 - pptx：\`/slide[1]/shape[2]\` 幻灯片元素；
-- xlsx：\`/Sheet1/A1\` 单元格。
+- xlsx：\`/<工作表名>/A1\` 单元格（工作表名以 get/ 根节点返回的实际名字为准，如 \`/表/B3\`）。
 - 先用 \`office:edit(op="get"/"query"/"view")\` 了解结构（props 键值可来自 get 输出）。
 
 ## 执行步骤

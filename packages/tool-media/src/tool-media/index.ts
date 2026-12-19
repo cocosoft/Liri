@@ -34,6 +34,7 @@ export { createQRDecodeTool } from './QRDecodeTool';
 export {
   applyCharBudget,
   createPdfExtractTool,
+  emptyPdfExtractionError,
   renderPagesAsText,
   resolvePdfExtractMode,
   sparsePageFallbackError,
@@ -46,6 +47,7 @@ export {
   detectDocFormat,
   nextCallHint,
   recommendDocChannel,
+  renderFirstNextCall,
 } from './DocInspectTool';
 export type {
   DocContainer,

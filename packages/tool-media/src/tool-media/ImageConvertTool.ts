@@ -9,7 +9,7 @@ import type {
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { IMAGE_PROCESS_OUTPUT_JSON_SCHEMA } from './mediaOutputSchemas';
-import { resolveSafePath } from './MediaPathGuard';
+import { resolveReadablePath, resolveSafePath } from './MediaPathGuard';
 import { MediaErrorCode, MEDIA_ERROR_MESSAGES } from './MediaErrorCodes';
 import type { MediaToolResult } from './MediaToolResult';
 import { imageProcessor } from '@openliri/infra/media/image/ImageProcessor';
@@ -61,7 +61,9 @@ export function createImageConvertTool(): Tool {
       const outPath = input.output as string;
       const format = input.format as string;
 
-      const safeInput = resolveSafePath(inPath);
+      // 输入是纯读路径（与 file_read / doc_inspect 同口径，不限受管媒体目录）：
+      // 2026-12-19（session_mxtbndkb055f60ad73）页图在 `~/.pyapp/temp/...` 被旧闸拒绝。
+      const safeInput = resolveReadablePath(inPath);
       if (!safeInput.valid) {
         return {
           status: ToolExecutionStatus.FAILURE,

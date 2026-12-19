@@ -19,10 +19,13 @@
 import fs from 'fs';
 import { isAbsolute, join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
+import { getReadProtectionService } from '@openliri/infra/security';
 import {
+  ATTACHMENTS_ROOT,
   isPathWithin,
   MEDIA_IMAGES_ROOT,
   resolveDataDir,
+  resolveOutputDir,
   resolveTempDir,
 } from '@openliri/infra/environment';
 import type { ToolName } from '@openliri/infra/constants/toolNames.generated';
@@ -95,6 +98,10 @@ export interface ImagePathGuardDeps {
    * 缺省使用 `resolveTempDir()`。
    */
   tempDir?: string;
+  /** 受管附件目录（`~/.pyapp/attachments`）。测试可注入；缺省 `ATTACHMENTS_ROOT`。 */
+  attachmentsDir?: string;
+  /** 全局输出目录（`~/.pyapp/output`）。测试可注入；缺省 `resolveOutputDir()`。 */
+  outputDir?: string;
 }
 
 export interface ImagePathGuardParams {
@@ -126,24 +133,39 @@ function isExistingManagedMediaImage(
   }
 }
 
-/** 临时目录内**真实存在**的常规图片文件（不跟随符号链接、限制扩展名与大小） */
-function isExistingManagedTempImage(
-  inputPath: string,
-  tempDir: string
-): boolean {
-  if (!isAbsolute(inputPath) || !isPathWithin(tempDir, inputPath)) {
-    return false;
-  }
+/**
+ * 受管目录（临时 / 附件 / 输出）内**真实存在**的常规图片文件
+ * （不跟随符号链接、限制扩展名与大小）。
+ *
+ * 2026-12-18（session_mxt3fwyt6ff4c5c202）：模型把页图复制到 `attachments/` 或
+ * `file_write` 到 `output/` 后，`image_analysis` 因不在 knownPaths 自拒；`file_read`
+ * 的下一步提示又让模型调 `image_analysis` 看同一路径 ⇒ 死循环。这些目录都是应用
+ * 自有受管目录，存在且是常规图片即可读取，不放宽到任意系统路径。
+ */
+function isExistingRegularImageFile(inputPath: string): boolean {
+  if (!isAbsolute(inputPath)) return false;
   const lower = inputPath.toLowerCase();
   if (!TEMP_IMAGE_EXTS.some((ext) => lower.endsWith(ext))) return false;
   try {
     const stat = fs.lstatSync(inputPath);
     if (!stat.isFile() || stat.isSymbolicLink()) return false;
-    return stat.size > 0 && stat.size <= MAX_TEMP_IMAGE_BYTES;
+    if (stat.size <= 0 || stat.size > MAX_TEMP_IMAGE_BYTES) return false;
+    // 读取保护（凭据/敏感路径）仍优先于"图片可直接读"
+    return getReadProtectionService().checkReadAccess(inputPath).allowed;
   } catch {
     // @ignore-catch — 文件不存在/无权限按"未命中"处理（维持已知集合判定）
     return false;
   }
+}
+
+function isExistingManagedImageFile(
+  inputPath: string,
+  rootDir: string
+): boolean {
+  if (!isAbsolute(inputPath) || !isPathWithin(rootDir, inputPath)) {
+    return false;
+  }
+  return isExistingRegularImageFile(inputPath);
 }
 
 export async function guardImageInputPath(
@@ -218,7 +240,24 @@ export async function guardImageInputPath(
 
   // 2026-12-18（T-08）：临时目录（与 bash 沙箱提示一致）下的常规图片文件放行
   const tempDir = deps.tempDir ?? resolveTempDir();
-  if (isExistingManagedTempImage(inputPath, tempDir)) {
+  if (isExistingManagedImageFile(inputPath, tempDir)) {
+    return { result: null, patchedArgs };
+  }
+
+  // 2026-12-18（session_mxt3fwyt6ff4c5c202）：受管附件 / 输出目录下的既有图片
+  const attachmentsDir = deps.attachmentsDir ?? ATTACHMENTS_ROOT;
+  if (isExistingManagedImageFile(inputPath, attachmentsDir)) {
+    return { result: null, patchedArgs };
+  }
+  const outputDir = deps.outputDir ?? resolveOutputDir();
+  if (isExistingManagedImageFile(inputPath, outputDir)) {
+    return { result: null, patchedArgs };
+  }
+
+  // 2026-12-19（参考 DSH fs 读权限模型）：任意路径下**真实存在且读取保护允许**的常规图片
+  // 可直接作为图像工具入参 —— `file_read` 已能读取任意路径，`image_analysis` 不再因
+  // "未登记在 knownPaths" 自拒；不存在的路径、符号链接、非图片、超限与敏感路径仍拒绝。
+  if (isExistingRegularImageFile(inputPath)) {
     return { result: null, patchedArgs };
   }
 
@@ -303,7 +342,7 @@ export async function guardImageInputPath(
       result: null,
       error:
         `Invalid path: ${inputPath} is not in known image paths. Available paths: ${knownPaths.join(', ')}` +
-        `（提示：工作区内或临时目录 ${tempDir} 下真实存在的图片文件可直接使用）`,
+        `（提示：真实存在的常规图片文件可直接使用；路径不存在、非图片、符号链接、超限或敏感路径会被拒绝；受管临时目录 ${tempDir} 下的图片同样可用）`,
       // §8.7（2026-12-01）：路径校验拒绝必须带失败分类，否则事件层空归因
       failureKind: 'tool_error',
     },

@@ -12,6 +12,10 @@ import {
   handleError,
 } from '@openliri/infra/error';
 import { getReadProtectionService } from '@openliri/infra/security';
+import { imageFormatDetector } from '@openliri/infra/media/image/ImageFormatDetector';
+import { imageSecurity } from '@openliri/infra/media/image/ImageSecurity';
+import { persistToolResultImages } from '@openliri/infra/media/toolResultImages';
+import { MAX_TOOL_RESULT_IMAGE_BYTES } from '@openliri/infra/constants/mediaLimits';
 import {
   resolveFilePath,
   getToolBaseDir,
@@ -330,6 +334,174 @@ const FILE_READ_NO_TEXT_LAYER_EXTENSIONS: ReadonlySet<string> = new Set([
 
 export type FileReadChannel = 'image' | 'no-text-layer';
 
+/** 可直接作为工具结果图片块返回的格式（与 T-11 B1 工具结果图片支持集一致） */
+const FILE_READ_TOOL_RESULT_IMAGE_MIMES: ReadonlySet<string> = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+]);
+
+/** 工具结果图片块支持的扩展名（其余图片格式需先转换） */
+const FILE_READ_SUPPORTED_IMAGE_EXTENSIONS: ReadonlySet<string> = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.gif',
+]);
+
+/**
+ * P2-5（2026-12-19，参考 DSH `read-image.ts` 的错误分型）：图片文件未能作为图片块
+ * 返回时给出**精确原因**（格式不支持 / 扩展名与实际内容不符 / 内容损坏），而不是
+ * 让模型拿到笼统提示反复猜。
+ */
+function buildUnreadableImageHint(filePath: string, ext: string): string {
+  const quoted = JSON.stringify(filePath);
+  let reason: string;
+  if (!FILE_READ_SUPPORTED_IMAGE_EXTENSIONS.has(ext)) {
+    reason =
+      `扩展名 ${ext} 不在工具结果图片支持集（PNG/JPEG/WebP/GIF）内；` +
+      '请先转换为受支持格式后再用 file_read 读取';
+  } else {
+    let detectedFormat: string | null = null;
+    try {
+      const head = readHeadBytesSync(filePath, 16);
+      const format = imageFormatDetector.detectFormat(head);
+      detectedFormat = format?.format ?? null;
+    } catch {
+      // @ignore-catch — 头部读取失败按“内容不可识别”诊断（下面统一提示）
+      detectedFormat = null;
+    }
+    reason = detectedFormat
+      ? `扩展名声明为 ${ext}，但文件内容实际是 ${detectedFormat.toUpperCase()}（不受工具结果图片支持）；请转换为 PNG/JPEG/WebP/GIF 后重试`
+      : '文件内容不是可识别的 PNG/JPEG/WebP/GIF 图片（可能已损坏、被截断或不是图片）；请确认源文件，或转换为受支持格式后重试';
+  }
+  return (
+    `无法将图片 ${filePath} 作为图片块返回：${reason}。\n` +
+    '下一步（可照抄）:\n' +
+    `- 识别图里的文字: image_analysis(action="ocr", inputPath=${quoted})\n` +
+    `- 理解图像内容: image_analysis(action="vision", inputPath=${quoted})\n` +
+    `- 查看实际格式/元数据: media_info(filePath=${quoted})`
+  );
+}
+
+/**
+ * 2026-12-19（参考 DSH `tool-fs/read-image.ts`）：按**魔数**识别图片（不依赖扩展名，
+ * 支持无扩展名图片）；只接受工具结果图片支持集 PNG/JPEG/WebP/GIF。
+ */
+function detectSupportedImageMagic(filePath: string): string | null {
+  try {
+    const head = readHeadBytesSync(filePath, 16);
+    const detected = imageFormatDetector.detectFormat(head);
+    if (
+      !detected ||
+      !FILE_READ_TOOL_RESULT_IMAGE_MIMES.has(detected.mimeType)
+    ) {
+      return null;
+    }
+    return detected.mimeType;
+  } catch {
+    // @ignore-catch — 不可读/文件缺失 ⇒ 按非图片处理，交给既有通道
+    return null;
+  }
+}
+
+/**
+ * 2026-12-19（参考 DSH `tool-fs/read-image.ts`）：`file_read` 读图片时不再只返回
+ * "读不了图片内容" 的纠偏提示，而是把图片复制到受管工具结果媒体目录并作为
+ * `images` 随工具结果返回（T-11 B1/B2 已具备协议侧直连能力）。
+ *
+ * - 读取权限：先过 `ReadProtectionService`（凭据/敏感路径仍拒绝，且不再引导去
+ *   `image_analysis` 绕过）；
+ * - 大小闸：超过工具结果图片字节上限直接给出可行动错误（参考 DSH 的 image-too-large 拒绝）；
+ * - 持久化：走 `persistToolResultImages`（源路径校验由本处读取权限闸负责）；
+ * - 不支持图片输入/协议时，B1 请求层会自动剥离图片并保留文本里的可照抄提示。
+ */
+async function tryReadImageAsToolResult(
+  filePath: string,
+  sessionId: string | undefined,
+  mimeType: string
+): Promise<ToolResult<unknown> | null> {
+  const accessCheck = getReadProtectionService().checkReadAccess(filePath);
+  if (!accessCheck.allowed) {
+    const msg = accessCheck.reason || `读取被阻止: ${filePath}`;
+    return createToolResult(msg, {
+      failureKind: 'permission_denied',
+      success: false,
+      error: msg,
+      newMessages: [{ role: 'system', content: msg }],
+    });
+  }
+
+  const stat = fs.statSync(filePath);
+  if (stat.size <= 0 || stat.size > MAX_TOOL_RESULT_IMAGE_BYTES) {
+    const msg =
+      `图片文件 ${filePath} 大小为 ${stat.size} 字节，超过工具结果图片上限 ` +
+      `${MAX_TOOL_RESULT_IMAGE_BYTES} 字节或为空；请先缩小/转换后再读，不要直接重试。`;
+    return createToolResult(msg, {
+      failureKind: 'tool_error',
+      success: false,
+      error: msg,
+      newMessages: [{ role: 'system', content: msg }],
+    });
+  }
+
+  // 2026-12-19（参考 DSH `read_image` 的尺寸/像素闸）：超过尺寸或总像素上限的图
+  // 进入工具结果后会随每条历史消息重放，并在模型/协议侧被拒 ⇒ 读取前就拦截并给
+  // 可行动提示（复用既有 ImageSecurity，不另立阈值）。
+  const security = imageSecurity.checkFile(filePath);
+  if (!security.safe) {
+    const failed = security.checks
+      .filter((check) => !check.passed)
+      .map((check) => `${check.name}: ${check.detail ?? '未通过'}`)
+      .join('; ');
+    const msg =
+      `图片未通过安全检查（${failed}）；请先缩小/转换为受支持的 PNG/JPEG/WebP/GIF ` +
+      '（满足上述尺寸/像素/格式限制）后再读，不要直接重试。';
+    return createToolResult(msg, {
+      failureKind: 'tool_error',
+      success: false,
+      error: msg,
+      newMessages: [{ role: 'system', content: msg }],
+    });
+  }
+
+  const dims = imageFormatDetector.detectDimensions(filePath);
+  const persisted = await persistToolResultImages(
+    [
+      {
+        path: filePath,
+        mimeType,
+        ...(dims ? { width: dims.width, height: dims.height } : {}),
+      },
+    ],
+    { sessionId, allowExternalSource: true }
+  );
+  const image = persisted.images[0];
+  if (!image) return null;
+
+  const dimText =
+    image.width && image.height ? `，${image.width}x${image.height}` : '';
+  const msg =
+    `已读取图片：${filePath}（${image.mimeType}${dimText}）。` +
+    `如当前模型不支持图片输入，可用 image_analysis(inputPath=${JSON.stringify(image.path)}, action="vision") 查看图片。`;
+  return createToolResult(msg, {
+    images: [image],
+    metadata: {
+      imagePath: image.path,
+      sourcePath: filePath,
+      mimeType: image.mimeType,
+      ...(image.width && image.height
+        ? { width: image.width, height: image.height }
+        : {}),
+    },
+    newMessages: [
+      { role: 'system', content: `Successfully read image: ${filePath}` },
+    ],
+  });
+}
+
 /**
  * 2026-12-13（方案 §8 第 7 步）：为 `file_read` **读不了**的类型给出可照抄的替代通道。
  *
@@ -346,7 +518,8 @@ export function resolveFileReadChannelHint(
     return {
       channel: 'image',
       message:
-        'file_read 读不了图片内容（只会返回尺寸/格式，图里的文字看不到）。\n' +
+        'file_read 未能把该图片作为图片块返回（仅支持可正常读取的 PNG/JPEG/WebP/GIF；' +
+        '其它格式、文件损坏、超限或读取权限受限时会回落到本提示）。\n' +
         '下一步（可照抄）:\n' +
         `- 识别图里的文字: image_analysis(action="ocr", inputPath=${quoted})\n` +
         `- 理解图像内容: image_analysis(action="vision", inputPath=${quoted})\n` +
@@ -384,6 +557,7 @@ export function emptyConversionHint(ext: string, filePath: string): string {
   ];
   if (ext === '.pdf') {
     lines.push(
+      `- 渲染页面直接看图（不依赖本机 OCR）: document_render(file_path=${quoted}, attachToContext=true)`,
       `- 逐页识别（本机 OCR，不外传）: media_pdf_extract(input=${quoted}, mode="auto")`,
       `- 云端视觉（需显式允许外传）: media_pdf_extract(input=${quoted}, mode="vision", allowCloudUpload=true)`
     );
@@ -564,6 +738,35 @@ export class FileReadTool extends BaseTool {
       }
 
       const ext = path.extname(filePath).toLowerCase();
+
+      // 2026-12-19：按魔数识别图片并直接读成工具结果图片块（参考 DSH read_image，
+      // 支持无扩展名图片）；不支持的图片格式仍回落到下方通道纠偏提示。
+      const detectedImageMime = detectSupportedImageMagic(filePath);
+      if (detectedImageMime) {
+        const imageResult = await tryReadImageAsToolResult(
+          filePath,
+          context.sessionId,
+          detectedImageMime
+        );
+        if (imageResult) return imageResult;
+      }
+
+      // 2026-12-19（P2-5）：图片扩展名但魔数嗅探未识别为受支持图片 ⇒ 精确诊断
+      // （格式不支持 / 扩展名与实际内容不符 / 内容损坏），给出可照抄下一步。
+      if (FILE_READ_IMAGE_EXTENSIONS.has(ext)) {
+        const msg = buildUnreadableImageHint(filePath, ext);
+        return createToolResult(msg, {
+          failureKind: 'tool_error',
+          success: false,
+          error: msg,
+          metadata: {
+            hint:
+              '该图片无法作为图片块返回（原因见正文）；请按提示改用 image_analysis/media_info，' +
+              '不要用脚本自行解析。',
+          },
+          newMessages: [{ role: 'system', content: msg }],
+        });
+      }
 
       // 2026-12-13（方案 §8 第 7 步）：图片 / 无文本层格式**先纠偏**——直接失败并给出
       // 可照抄的下一次调用，而不是让模型拿到"元数据"或乱码后自己猜（真机走 bash+python 的根因）。

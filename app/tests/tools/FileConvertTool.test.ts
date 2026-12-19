@@ -137,3 +137,20 @@ describe('file_convert — 回归：未超限时不引入多余措辞', () => {
     expect(r.message).not.toContain('字符已截断');
   });
 });
+
+describe('file_convert — 无文本层文档给出可行动指引（2026-12-18 真机回归）', () => {
+  test('空 Markdown（扫描件/纯图片）⇒ 明确提示而非“转换完成”', () => {
+    const r = shapeMarkdownResult('', FILE);
+    expect(r.markdown).toBe('');
+    expect(r.message).toContain('未从');
+    expect(r.message).toContain('media_pdf_extract');
+    expect(r.message).not.toContain('转换完成');
+  });
+
+  test('带 offset/limit 读取空文档同样给出指引', () => {
+    const r = shapeMarkdownResult('', FILE, 1, 100);
+    expect(r.markdown).toBe('');
+    expect(r.message).toContain('未从');
+    expect(r.message).not.toContain('转换完成');
+  });
+});

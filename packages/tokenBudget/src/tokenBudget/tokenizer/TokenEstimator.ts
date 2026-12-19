@@ -40,6 +40,35 @@ const ROLE_OVERHEAD: Record<string, number> = {
 const PER_MESSAGE_OVERHEAD = 4;
 
 /**
+ * 图片 token 估算（固定保守值，P1-4 2026-12-19 起计入上下文预算/压缩）。
+ *
+ * 图像 token 因 provider/尺寸而异（DeepSeek 上限 1024/图；OpenAI 高细节最高约 1105；
+ * Anthropic 上限约 1600）；估算位于热路径且不读文件 ⇒ 取保守值 1600：
+ * 宁可略高估（提前压缩），不得按 0 漏算图片预算。
+ */
+export const IMAGE_TOKEN_ESTIMATE = 1600;
+
+function isImageContentPart(part: unknown): boolean {
+  if (typeof part !== 'object' || part === null) return false;
+  const p = part as Record<string, unknown>;
+  return (
+    p.type === 'image_url' || p.type === 'image' || p.type === 'input_image'
+  );
+}
+
+/** 消息中 `content` 数组之外的图片数（`multimodal` 图片块 + `toolResultImages` 引用） */
+function countAuxiliaryImageInputs(msg: Record<string, unknown>): number {
+  let count = 0;
+  if (Array.isArray(msg.multimodal)) {
+    count += (msg.multimodal as unknown[]).filter(isImageContentPart).length;
+  }
+  if (Array.isArray(msg.toolResultImages)) {
+    count += (msg.toolResultImages as unknown[]).length;
+  }
+  return count;
+}
+
+/**
  * R3（2026-09-16）：单消息 token 估算的按对象身份 FIFO 缓存。
  * 对话历史按轮**追加**（同一条消息对象跨轮复用），缓存每条消息对象的估算值后，
  * 后续轮次仅对新增消息真正 encode，不变历史直接命中——消除"每轮全量 re-tokenize"
@@ -159,7 +188,12 @@ function contentTokens(
  * 缓存值口径 = 角色开销 + 内容 tokens（与同步版一致）。
  */
 function tokenOfMessage(
-  msg: { role?: string; content?: string | unknown },
+  msg: {
+    role?: string;
+    content?: string | unknown;
+    multimodal?: unknown;
+    toolResultImages?: unknown;
+  },
   encoder: ReturnType<typeof getCachedTiktokenEncoder>
 ): number {
   const cacheable = typeof msg === 'object' && msg !== null;
@@ -172,9 +206,22 @@ function tokenOfMessage(
   if (typeof msg.content === 'string') {
     // 戊（D-234）：与请求侧同口径（工具结果超长则按上限取样），避免对 14MB 原文做 BPE
     per += contentTokens(contentForEstimate(msg, msg.content), encoder);
+  } else if (Array.isArray(msg.content)) {
+    // P1-4：OpenAI 风格 content parts —— 只统计 text，图片按估算计费（避免把 base64 当文本编码）
+    let text = '';
+    let images = 0;
+    for (const part of msg.content) {
+      const p = part as Record<string, unknown> | null;
+      if (p && typeof p.text === 'string') text += p.text;
+      else if (isImageContentPart(p)) images += 1;
+    }
+    per += contentTokens(text, encoder) + images * IMAGE_TOKEN_ESTIMATE;
   } else if (msg.content) {
     per += estimateTokens(JSON.stringify(msg.content));
   }
+  per +=
+    countAuxiliaryImageInputs(msg as Record<string, unknown>) *
+    IMAGE_TOKEN_ESTIMATE;
   if (cacheable) storeMessageTokens(msg as object, per);
   return per;
 }
@@ -243,14 +290,28 @@ export function estimateTokens(text: string): number {
 export function estimateMessageTokens(message: {
   role?: string;
   content?: string | unknown;
+  multimodal?: unknown;
+  toolResultImages?: unknown;
 }): number {
   let tokens = 0;
 
   if (typeof message.content === 'string') {
     tokens += estimateTokens(message.content);
+  } else if (Array.isArray(message.content)) {
+    let text = '';
+    let images = 0;
+    for (const part of message.content) {
+      const p = part as Record<string, unknown> | null;
+      if (p && typeof p.text === 'string') text += p.text;
+      else if (isImageContentPart(p)) images += 1;
+    }
+    tokens += estimateTokens(text) + images * IMAGE_TOKEN_ESTIMATE;
   } else if (message.content) {
     tokens += estimateTokens(JSON.stringify(message.content));
   }
+  tokens +=
+    countAuxiliaryImageInputs(message as Record<string, unknown>) *
+    IMAGE_TOKEN_ESTIMATE;
 
   const overhead =
     ROLE_OVERHEAD[message.role ?? 'user'] ?? PER_MESSAGE_OVERHEAD;
@@ -383,11 +444,6 @@ export async function estimateMessagesTokensCooperativeFromTail(
   });
   return { tokens: total, capped: false };
 }
-
-/**
- * 估算图片 token 数（固定值）
- */
-export const IMAGE_TOKEN_ESTIMATE = 1600;
 
 /**
  * API 优先 + 估算 fallback：如果 API 返回了 usage，优先使用 API 数据

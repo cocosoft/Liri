@@ -53,6 +53,12 @@ export interface RuntimeToolMeta {
    * 「无规则即放行」不得把删除类静默放行（事实源：治理表 `destructive`）。
    */
   destructive?: boolean;
+  /**
+   * 2026-12-18：幂等声明（事实源：治理表 `effect.idempotent`）。模块工具不在
+   * `TOOL_EFFECTS` 内，此前同参重试会被保守当成非幂等重试升级审批；
+   * 声明为 `true` 时 `isNonIdempotentRetry` 直接放行重试（如只读 OCR）。
+   */
+  idempotent?: boolean;
 }
 
 /** 登记表（进程级；工具注册 / 注销驱动其生命周期） */

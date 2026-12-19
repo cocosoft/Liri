@@ -15,7 +15,7 @@ import type {
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { MEDIA_INFO_OUTPUT_JSON_SCHEMA } from './mediaOutputSchemas';
-import { resolveSafePath } from './MediaPathGuard';
+import { resolveReadablePath } from './MediaPathGuard';
 import { MediaErrorCode, MEDIA_ERROR_MESSAGES } from './MediaErrorCodes';
 import type { MediaToolResult } from './MediaToolResult';
 import { imageFormatDetector } from '@openliri/infra/media/image/ImageFormatDetector';
@@ -54,8 +54,11 @@ export function createMediaInfoTool(): Tool {
       const startTime = Date.now();
       const filePath = input.filePath as string;
 
-      // 路径安全校验
-      const safe = resolveSafePath(filePath);
+      // 路径安全校验：纯读元数据（与 file_read / doc_inspect 同口径，不限受管媒体目录）。
+      // 2026-12-19（session_mxtbndkb055f60ad73）：document_render / media_pdf_extract 渲染的页图
+      // 落在 `~/.pyapp/temp/pdf-pages/...`，旧 `resolveSafePath` 以"不在允许目录"拒绝 ⇒ 模型只能
+      // 换 bash/python 反复试探。
+      const safe = resolveReadablePath(filePath);
       if (!safe.valid) {
         return {
           status: ToolExecutionStatus.FAILURE,

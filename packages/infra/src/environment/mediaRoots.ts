@@ -32,6 +32,7 @@ import {
   resolveAttachmentsDir,
   resolveMediaDir,
   resolveOutputDir,
+  resolveTempDir,
 } from './paths';
 
 /** 图片输出根目录（上传落盘） */
@@ -56,7 +57,16 @@ export const IMAGE_ROOTS = [
  * 同时被 `MediaPathGuard.resolveSafePath`（执行期校验）与
  * `ToolExecutionService._workspaceRootsHint`（审批提示）使用，保证两处"允许根"同源，
  * 不再出现审批卡宣称"会话工作区根可删"而执行期只认受管目录的矛盾。
+ *
+ * 2026-12-19（真机 session_mxtbndkb055f60ad73）：加入 `temp`（`~/.pyapp/temp`）——
+ * 页面渲染图落 `temp/pdf-pages/...`，媒体变换输出（如 `media_image_crop` 裁页）需要
+ * 写回同目录；也与 bash 沙箱可写落点（output/downloads/temp/attachments）保持一致。
  */
 export function resolveManagedMediaAllowedDirs(): string[] {
-  return [resolveMediaDir(), resolveOutputDir(), resolveAttachmentsDir()];
+  return [
+    resolveMediaDir(),
+    resolveOutputDir(),
+    resolveAttachmentsDir(),
+    resolveTempDir(),
+  ];
 }

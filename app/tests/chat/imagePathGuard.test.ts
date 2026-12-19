@@ -164,3 +164,68 @@ describe('guardImageInputPath · 临时目录下的图片产物（T-08）', () =
     expect(missingOutcome.result).not.toBeNull();
   });
 });
+
+describe('guardImageInputPath · 任意路径下真实存在的图片（2026-12-19，参考 DSH fs 读模型）', () => {
+  const ANY_ROOT = mkdtempSync(join(tmpdir(), 'liri-image-guard-any-'));
+  const ANY_IMAGE = join(ANY_ROOT, 'user-photo.png');
+  writeFileSync(ANY_IMAGE, 'png');
+
+  afterAll(() => {
+    try {
+      rmSync(ANY_ROOT, { recursive: true, force: true });
+    } catch {
+      // @ignore-catch — 临时目录清理失败不影响断言
+    }
+  });
+
+  it('已知集合之外、真实存在的常规图片 ⇒ 放行（与 file_read 读权限一致）', async () => {
+    const outcome = await call(ANY_IMAGE, makeDeps());
+    expect(outcome.result).toBeNull();
+    expect(outcome.patchedArgs).toBeUndefined();
+  });
+});
+
+describe('guardImageInputPath · 受管附件 / 输出目录图片（2026-12-18 真机回归）', () => {
+  const ATT_ROOT = mkdtempSync(join(tmpdir(), 'liri-image-guard-att-'));
+  const ATT_IMAGE = join(ATT_ROOT, 'page_01_probe.jpg');
+  const ATT_MISSING = join(ATT_ROOT, 'missing.jpg');
+  const OUT_ROOT = mkdtempSync(join(tmpdir(), 'liri-image-guard-out-'));
+  const OUT_IMAGE = join(OUT_ROOT, 'probe_page_01.jpg');
+  const OUT_TEXT = join(OUT_ROOT, 'note.txt');
+  writeFileSync(ATT_IMAGE, 'jpg');
+  writeFileSync(OUT_IMAGE, 'jpg');
+  writeFileSync(OUT_TEXT, 'x');
+
+  afterAll(() => {
+    try {
+      rmSync(ATT_ROOT, { recursive: true, force: true });
+      rmSync(OUT_ROOT, { recursive: true, force: true });
+    } catch {
+      // @ignore-catch — 临时目录清理失败不影响断言
+    }
+  });
+
+  it('attachments 下模型复制的既有图片 ⇒ 放行（与 file_read 下一步提示一致）', async () => {
+    const outcome = await call(
+      ATT_IMAGE,
+      makeDeps({ attachmentsDir: ATT_ROOT })
+    );
+    expect(outcome.result).toBeNull();
+    expect(outcome.patchedArgs).toBeUndefined();
+  });
+
+  it('output 下模型写出的既有图片 ⇒ 放行', async () => {
+    const outcome = await call(OUT_IMAGE, makeDeps({ outputDir: OUT_ROOT }));
+    expect(outcome.result).toBeNull();
+  });
+
+  it('附件/输出目录下不存在或非图片 ⇒ 仍拒绝', async () => {
+    const missing = await call(
+      ATT_MISSING,
+      makeDeps({ attachmentsDir: ATT_ROOT })
+    );
+    expect(missing.result).not.toBeNull();
+    const text = await call(OUT_TEXT, makeDeps({ outputDir: OUT_ROOT }));
+    expect(text.result).not.toBeNull();
+  });
+});

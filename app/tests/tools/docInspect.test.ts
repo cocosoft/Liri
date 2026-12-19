@@ -24,6 +24,7 @@ import {
   detectDocFormat,
   nextCallHint,
   recommendDocChannel,
+  renderFirstNextCall,
 } from '@openliri/tool-media';
 import type { DocEngines } from '@openliri/tool-media';
 import { buildZip } from '../fixtures/zipBuilder';
@@ -176,6 +177,67 @@ describe('doc_inspect · 建议通道（recommend 与引擎组合）', () => {
         engines: { textLayer: true, localOcr: true, vision: true },
       })
     ).toBe('render+ocr');
+  });
+
+  it('PDF 整本无文本层 + 本机 OCR 不可达 + 有视觉模型 ⇒ vision（不推荐必败的 ocr）', () => {
+    expect(
+      recommendDocChannel({
+        format: 'pdf',
+        textCoverage: 'none',
+        engines: { textLayer: true, localOcr: false, vision: true },
+      })
+    ).toBe('vision');
+  });
+
+  it('PDF 无文本层 + 渲染器就绪 ⇒ 优先 document_render 直接看图（不依赖 OCR/云端）', () => {
+    expect(
+      renderFirstNextCall({
+        format: 'pdf',
+        textCoverage: 'none',
+        recommend: 'vision',
+        renderReady: true,
+        filePath: 'C:/work/scan.pdf',
+      })
+    ).toBe(
+      'document_render(file_path="C:/work/scan.pdf", attachToContext=true)'
+    );
+    expect(
+      renderFirstNextCall({
+        format: 'pdf',
+        textCoverage: 'none',
+        recommend: 'vision',
+        renderReady: false,
+        filePath: 'C:/work/scan.pdf',
+      })
+    ).toBeNull();
+  });
+
+  it('需识别页 ⇒ document_render 带 pageRange（连续段压缩，按单次可附图配额 4 页分批）', () => {
+    expect(
+      renderFirstNextCall({
+        format: 'pdf',
+        textCoverage: 'none',
+        recommend: 'vision',
+        renderReady: true,
+        filePath: 'C:/work/scan.pdf',
+        needsOcrPages: [1, 2, 39],
+      })
+    ).toBe(
+      'document_render(file_path="C:/work/scan.pdf", pageRange="1-2,39", attachToContext=true)'
+    );
+    const all = Array.from({ length: 39 }, (_, i) => i + 1);
+    expect(
+      renderFirstNextCall({
+        format: 'pdf',
+        textCoverage: 'none',
+        recommend: 'vision',
+        renderReady: true,
+        filePath: 'C:/work/scan.pdf',
+        needsOcrPages: all,
+      })
+    ).toBe(
+      'document_render(file_path="C:/work/scan.pdf", pageRange="1-4", attachToContext=true)'
+    );
   });
 });
 

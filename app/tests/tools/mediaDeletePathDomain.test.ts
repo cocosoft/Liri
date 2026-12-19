@@ -15,7 +15,11 @@ import {
   getManagedMediaAllowedDirs,
 } from '@openliri/tool-media';
 import { getApprovalPreview } from '@openliri/tool-runtime/approvalPreviewRegistry';
-import { resolveManagedMediaAllowedDirs } from '@openliri/infra/environment';
+import {
+  resolveManagedMediaAllowedDirs,
+  resolveOutputDir,
+  resolveTempDir,
+} from '@openliri/infra/environment';
 import { ToolExecutionService } from '../../src/chat/services/ToolExecutionService';
 
 describe('B19 P1-D：media_delete 发卡前预检（与执行期同源）', () => {
@@ -91,6 +95,31 @@ describe('B19 P1-D：审批提示按工具路径域派生', () => {
     expect(hintFor('file_write')).toContain(
       '本会话可访问根：E:\\work\\project'
     );
+  });
+
+  it('裸会话（无显式工作区）⇒ 提示与 auto-local 边界同源：执行 cwd + 受管 output', () => {
+    const service = new ToolExecutionService({
+      getSessionWorkspaceRoots: () => [],
+      getSessionWorkspacePath: () => null,
+      chatSessions: new Map(),
+    } as never);
+    const priv = service as unknown as {
+      _workspaceRootsHint: (
+        sessionId: string | undefined,
+        args: Record<string, unknown> | undefined,
+        toolName?: string,
+        executionCwd?: string
+      ) => string;
+    };
+    const hint = priv._workspaceRootsHint(
+      's-bare',
+      { filePath: 'attachments/a.py' },
+      'file_write',
+      'E:\\bare-cwd'
+    );
+    expect(hint).toContain('E:\\bare-cwd');
+    expect(hint).toContain(resolveOutputDir());
+    expect(hint).toContain(resolveTempDir());
   });
 });
 

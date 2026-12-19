@@ -11,7 +11,10 @@
  * `pages=101-102 → SOURCES=text,ocr`；`pages=5 → tool_error「OCR 已执行但未识别到文字」`。
  */
 import { describe, expect, it } from 'bun:test';
-import { sparsePageFallbackError } from '@openliri/tool-media';
+import {
+  emptyPdfExtractionError,
+  sparsePageFallbackError,
+} from '@openliri/tool-media';
 import { L2_DEFAULT_TIMEOUT_MS } from '@openliri/tool-media/ImageAnalysisTool';
 
 describe('sparsePageFallbackError：OCR 空结果如实归因', () => {
@@ -23,6 +26,8 @@ describe('sparsePageFallbackError：OCR 空结果如实归因', () => {
     expect(message).toContain('第 5 页');
     expect(message).toContain('OCR 已执行但未识别到文字');
     expect(message).not.toContain('不可用');
+    expect(message).toContain('mode="vision"');
+    expect(message).toContain('mode="render"');
   });
 
   it('OCR 未跑/不可用 ⇒ 给出可照抄的外传开关（INV-EC-A4）', () => {
@@ -31,16 +36,65 @@ describe('sparsePageFallbackError：OCR 空结果如实归因', () => {
       ocrRanButEmpty: false,
     });
     expect(message).toContain('不可用');
+    expect(message).toContain('document_render');
     expect(message).toContain('allowCloudUpload=true');
   });
 
-  it('云端视觉有错误时优先透出该错误（不覆盖真实原因）', () => {
+  it('云端视觉有错误时优先透出该错误（不覆盖真实原因），并给出替代通道', () => {
     const message = sparsePageFallbackError({
       pageNumber: 7,
       cloudError: '云端视觉识别未返回文本',
       ocrRanButEmpty: true,
     });
-    expect(message).toBe('云端视觉识别未返回文本');
+    expect(message).toContain('云端视觉识别未返回文本');
+    expect(message).toContain('document_render');
+    expect(message).toContain('image_analysis(action="vision")');
+  });
+});
+
+describe('emptyPdfExtractionError：整次无文本时必须可行动', () => {
+  it('本机 OCR 不可用 ⇒ 归因环境层，并给出 document_render 与 vision 入口', () => {
+    const message = emptyPdfExtractionError({
+      mode: 'auto',
+      ocrRanButEmpty: false,
+      ocrUnavailable: true,
+    });
+    expect(message).toContain('本机 OCR 不可用');
+    expect(message).toContain('document_render');
+    expect(message).toContain('allowCloudUpload=true');
+  });
+
+  it('OCR 执行但为空 ⇒ 不说成不可用，提示勿重复重试', () => {
+    const message = emptyPdfExtractionError({
+      mode: 'auto',
+      ocrRanButEmpty: true,
+      ocrUnavailable: false,
+    });
+    expect(message).toContain('OCR 已执行但未识别到文字');
+    expect(message).not.toContain('不可用');
+    expect(message).toContain('请勿重复调用同一通道重试');
+    expect(message).toContain('document_render');
+  });
+
+  it('云端视觉错误优先透出，并指向渲染看图', () => {
+    const message = emptyPdfExtractionError({
+      mode: 'vision',
+      cloudError: '云端视觉识别未返回文本',
+      ocrRanButEmpty: false,
+      ocrUnavailable: false,
+    });
+    expect(message).toContain('云端视觉识别未返回文本');
+    expect(message).toContain('document_render');
+  });
+
+  it('text 模式全空 ⇒ 明说是无文本层（扫描件），不只回一句“无文本”', () => {
+    const message = emptyPdfExtractionError({
+      mode: 'text',
+      ocrRanButEmpty: false,
+      ocrUnavailable: false,
+    });
+    expect(message).toContain('没有可用文本层');
+    expect(message).toContain('document_render');
   });
 });
 

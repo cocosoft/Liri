@@ -29,7 +29,9 @@ import { resolveToolCwd } from './toolCwdScope';
 // 2026-11-28：回滚录制的相对路径基准目录与工具 cwd 同源（会话工作区，缺省项目根）
 import {
   resolveManagedMediaAllowedDirs,
+  resolveOutputDir,
   resolveProjectRoot,
+  resolveTempDir,
 } from '@openliri/infra/environment';
 // G8（2026-11-03）：会话工作区不可用时向事件流投影一次提示（界面可见）
 import type { LiriEvent } from '@modules/session/types/events';
@@ -39,6 +41,7 @@ import { PATH_ARG_KEYS } from '@openliri/infra/utils/toolContract';
 // R07-3（2026-10-07）：非幂等工具「重试」判定（唯一实现 = tools/toolEffects）
 // S2-6（2026-10-11）：工具调用统一指标（工具名/结果/耗时/入参字节/估算 tokens）—— 唯一实现 = tools/monitoring
 import {
+  getRuntimeToolMeta,
   isNonIdempotentRetry,
   recordToolInvocation,
   // 2026-11-02：工具级重试预算（幂等声明 ⇒ 允许盲目重试；非幂等/未声明 ⇒ 禁止）
@@ -422,7 +425,8 @@ export class ToolExecutionService {
   private _workspaceRootsHint(
     sessionId: string | undefined,
     args: Record<string, unknown> | undefined,
-    toolName?: string
+    toolName?: string,
+    executionCwd?: string
   ): string {
     if (!args) return '';
     const hasPathArg = PATH_ARG_KEYS.some(
@@ -437,7 +441,21 @@ export class ToolExecutionService {
     }
     const listed = this.deps.getSessionWorkspaceRoots?.(sessionId) ?? [];
     const primary = this.deps.getSessionWorkspacePath(sessionId);
-    const roots = listed.length > 0 ? listed : primary ? [primary] : [];
+    const declaredRoots = listed.length > 0 ? listed : primary ? [primary] : [];
+    // 2026-12-19：与 permissionGate 的裸会话 auto-local 边界同源（execution cwd + 受管 output/temp）。
+    // 会话证据（session_mxt3fwyt6ff4c5c202）：裸会话写 attachments 触发审批时提示为空，
+    // 模型不知道可写根在哪 ⇒ 反复换目录试。显式工作区仍只提示声明根。
+    const roots =
+      declaredRoots.length > 0
+        ? declaredRoots
+        : [
+            ...new Set(
+              [executionCwd, resolveOutputDir(), resolveTempDir()].filter(
+                (root): root is string =>
+                  typeof root === 'string' && root.length > 0
+              )
+            ),
+          ];
     return formatWorkspaceRootsHint(roots);
   }
 
@@ -662,7 +680,13 @@ export class ToolExecutionService {
       arguments: c.arguments,
       error: c.result?.error,
     }));
-    if (!isNonIdempotentRetry(name, args, history)) return undefined;
+    if (
+      !isNonIdempotentRetry(name, args, history, {
+        declaredIdempotent: getRuntimeToolMeta(name)?.idempotent === true,
+      })
+    ) {
+      return undefined;
+    }
     return (
       `非幂等工具 '${name}' 的「重试」需要用户审批：本会话中**同参数**的上一次调用已失败，` +
       '原样重放可能造成副作用重复（重复写入 / 发送 / 扣费）。请确认后再执行。'
@@ -970,7 +994,12 @@ export class ToolExecutionService {
         isCommandApproved: (name, callArgs, sessionId, fingerprint) =>
           this.deps.isCommandApproved(name, callArgs, sessionId, fingerprint),
         workspaceRootsHint: (sessionId, callArgs) =>
-          this._workspaceRootsHint(sessionId, callArgs, toolCall.name),
+          this._workspaceRootsHint(
+            sessionId,
+            callArgs,
+            toolCall.name,
+            cwdDecision.cwd
+          ),
         resolveNonIdempotentRetryReason: (name, callArgs, sessionId) =>
           this._resolveNonIdempotentRetryReason(name, callArgs, sessionId),
         resolveIntentText: (sessionId) => this._resolveIntentText(sessionId),

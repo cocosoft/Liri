@@ -53,7 +53,8 @@ function findForbiddenPattern(
  * 只读工具的路径校验（2026-12-13，方案C）。
  *
  * 与 `resolveSafePath` 的唯一区别：**不要求落在媒体目录内**。
- * 理由：PDF 文本/OCR 抽取是纯读能力，用户的 PDF 常在 Downloads / 工作区；
+ * 理由：PDF 文本/OCR 抽取、文档检查、页面渲染与媒体元数据读取都是纯读能力，
+ * 用户的文件常在 Downloads / 工作区，渲染页图落在 `~/.pyapp/temp`；
  * 同等的读文件能力 `file_read` 本身就没有目录边界。写盘（页面渲染图）仍由
  * `extractPdfPages` 固定落在 output 目录，本函数不放开任何写路径。
  * 系统目录黑名单与安全审计**保留**。

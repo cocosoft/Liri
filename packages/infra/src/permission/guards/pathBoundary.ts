@@ -42,7 +42,6 @@ import {
 export const WRITE_PATH_GATED_TOOLS: ReadonlySet<string> = new Set([
   'file_write',
   'file_edit',
-  'file_convert',
   'write_project_file',
   // 2026-11-27（覆盖率补齐）：生成类工具同样接受**用户给的输出路径**，此前不在写闸里
   // ⇒ 可把产物写到 `~/.ssh` / `/etc` 等受保护位置。只 deny 受保护路径，不影响正常输出目录。
@@ -64,6 +63,9 @@ export const WRITE_PATH_GATED_TOOLS: ReadonlySet<string> = new Set([
  */
 export const READ_PATH_GATED_TOOLS: ReadonlySet<string> = new Set([
   'file_read',
+  // 2026-12-18（session_mxt3fwyt6ff4c5c202）：`file_convert` 的 `file_path` 是**只读源文件**
+  // （docx 产物固定落全局输出目录，入参无用户输出路径）⇒ 只受凭据读闸约束，不按越界写询问。
+  'file_convert',
   'glob',
   'grep',
   'read_project_file',

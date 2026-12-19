@@ -56,6 +56,8 @@ export class MediaModule {
             readOnly: gov.readOnly,
             // 2026-12-13：删除类（destructive）⇒ 权限层始终询问，不随「无规则即放行」
             destructive: gov.destructive,
+            // 2026-12-18：幂等声明（模块工具不在 TOOL_EFFECTS）⇒ 只读重试不再升级审批
+            idempotent: gov.effect.idempotent,
           })
         );
       }

@@ -53,6 +53,7 @@ export type ToolPermissionCallContext = Pick<
   | 'permissionMode'
   | 'workspacePath'
   | 'workspaceRoots'
+  | 'autoLocalRoots'
   | 'taskId'
   | 'autonomy'
   | 'executionCwd'
@@ -142,6 +143,8 @@ export async function checkPermissionForTool(
     workspacePath: context?.workspacePath,
     // P1（2026-11-04，§3.6）：工作区根列表（缺省 ⇒ 边界判定回落单根 workspacePath）
     workspaceRoots: context?.workspaceRoots,
+    // 2026-12-19：`auto-local` 附加本地可写根（裸会话的受管 output/temp；不受多根灰度约束）
+    autoLocalRoots: context?.autoLocalRoots,
     executionCwd: context?.executionCwd,
     // P2（§3.3）：所属长程任务（缺省 ⇒ 审批卡不提供"本任务都允许"）
     taskId: context?.taskId,

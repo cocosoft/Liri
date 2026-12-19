@@ -1503,6 +1503,7 @@ describe('Terminal-Bench 适配器', () => {
     ).toEqual([
       'run',
       '--rm',
+      '--pull=never',
       '--name',
       'n1',
       '--mount',
@@ -1524,7 +1525,7 @@ describe('Terminal-Bench 适配器', () => {
         memory: '256m',
         cpus: '0.5',
         network: 'none',
-      }).slice(8, 14)
+      }).slice(9, 15)
     ).toEqual(['--memory', '256m', '--cpus', '0.5', '--network', 'none']);
   });
 
@@ -1596,6 +1597,8 @@ describe('Terminal-Bench 适配器', () => {
     // 2026-12-17：真 docker「镜像不存在」探测在满载 CI 下 6–25.5s（docker CLI 对本地缺失镜像
     // 会先尝试 registry 拉取，耗时随网络/负载波动；此前 5s、20s 两档均被触顶 ⇒ flake）
     // ⇒ 单独放宽到 60s（断言语义不变；见本地台账 附五）
+    // 2026-12-19（附五根因修复）：`buildDockerRunArgs` 加 `--pull=never` ⇒ 缺镜像快速 125 失败；
+    // 超时仍保留 60s 兜底（不收紧，避免旧 docker 版本/冷启动抖动）。
     60_000
   );
 });

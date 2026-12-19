@@ -281,8 +281,8 @@ export const MEDIA_DOC_INSPECT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
     nextCall: {
       type: 'string',
       description:
-        '可照抄的下一次调用（按格式分派：PDF→media_pdf_extract，docx/xlsx/pptx/ofd→file_read，' +
-        'wps/doc 等→file_convert）；读取器未就绪时不返回该字段',
+        '可照抄的下一次调用（按格式分派：无文本层 PDF 且渲染器就绪→document_render；其余 PDF→media_pdf_extract，' +
+        'docx/xlsx/pptx/ofd→file_read，wps/doc 等→file_convert）；读取器未就绪时不返回该字段',
     },
   },
   required: [

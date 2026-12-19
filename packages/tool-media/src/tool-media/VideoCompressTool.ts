@@ -8,7 +8,7 @@ import type {
 } from '@openliri/infra/utils/toolContract/Tool';
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
-import { resolveSafePath } from './MediaPathGuard';
+import { resolveReadablePath, resolveSafePath } from './MediaPathGuard';
 import { MediaErrorCode, MEDIA_ERROR_MESSAGES } from './MediaErrorCodes';
 import type { MediaToolResult } from './MediaToolResult';
 import { MEDIA_FILE_OUTPUT_JSON_SCHEMA } from './mediaOutputSchemas';
@@ -72,7 +72,7 @@ export function createVideoCompressTool(): Tool {
       const inPath = input.input as string;
       const outPath = input.output as string;
 
-      const safeInput = resolveSafePath(inPath);
+      const safeInput = resolveReadablePath(inPath);
       if (!safeInput.valid) {
         return {
           status: ToolExecutionStatus.FAILURE,

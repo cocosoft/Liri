@@ -72,6 +72,13 @@ describe('skill(op=list) 元数据', () => {
       'office-inventory',
       'office-generate',
       'office-verify',
+      'office',
+      'office-docx',
+      'office-xlsx',
+      'office-pptx',
+      'office-render',
+      'office-recalculate',
+      'office-export-pdf',
     ]) {
       const entry = entries.find((e) => e.name === name);
       expect(entry?.examples?.length).toBeGreaterThan(0);

@@ -169,6 +169,42 @@ describe('技能质量分析', () => {
     expect(report.bySkill[0]!.unverifiedCount).toBe(0);
   });
 
+  it('渐进式子技能：doc_inspect / document_render / file_convert(pdf) 计入验收', () => {
+    const cases = [
+      toolCall('c1', 'doc_inspect', { filePath: 'a.docx' }),
+      toolCall('c1', 'document_render', { file_path: 'a.docx' }),
+      toolCall('c1', 'file_convert', {
+        file_path: 'a.docx',
+        target_format: 'pdf',
+      }),
+    ];
+    for (const call of cases) {
+      const report = analyzeSkillSessionQuality('sess-9', [
+        USER(),
+        skillCall('s1', 'office-docx'),
+        call,
+        toolResult('c1'),
+        USER(),
+      ]);
+      expect(report.invocations[0]!.verification).toBe('ran');
+      expect(report.bySkill[0]!.unverifiedCount).toBe(0);
+    }
+  });
+
+  it('渐进式子技能未验收记为 missing（office-xlsx / office-pptx）', () => {
+    for (const name of ['office-xlsx', 'office-pptx']) {
+      const report = analyzeSkillSessionQuality('sess-10', [
+        USER(),
+        skillCall('s1', name),
+        toolCall('c1', 'doc_generate', { type: 'pptx' }),
+        toolResult('c1'),
+        USER(),
+      ]);
+      expect(report.invocations[0]!.verification).toBe('missing');
+      expect(report.bySkill[0]!.unverifiedCount).toBe(1);
+    }
+  });
+
   it('无工具调用时成功率为 null（不伪造 0）', () => {
     const report = analyzeSkillSessionQuality('sess-3', [
       skillCall('s1', 'office-inventory'),

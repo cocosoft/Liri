@@ -27,13 +27,20 @@ function parseDocNames(text: string): string[] | null {
 }
 
 describe('内置技能清单：代码 ↔ 文档', () => {
-  it('BUNDLED_SKILL_NAMES 非空且包含办公技能', () => {
-    expect(BUNDLED_SKILL_NAMES.length).toBeGreaterThanOrEqual(14);
+  it('BUNDLED_SKILL_NAMES 非空且包含办公技能（含渐进式子技能）', () => {
+    expect(BUNDLED_SKILL_NAMES.length).toBeGreaterThanOrEqual(21);
     for (const name of [
       'doc-workflow',
       'office-inventory',
       'office-generate',
       'office-verify',
+      'office',
+      'office-docx',
+      'office-xlsx',
+      'office-pptx',
+      'office-render',
+      'office-recalculate',
+      'office-export-pdf',
     ]) {
       expect(BUNDLED_SKILL_NAMES).toContain(name);
     }

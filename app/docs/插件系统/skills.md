@@ -8,15 +8,15 @@
 
 | 来源 | 定义位置 | 加载方式 |
 |------|---------|---------|
-| **内置** | `BundledSkillLoader` 内联数组（14 个，程序化定义，非 SKILL.md 文件；以 `BUNDLED_SKILL_NAMES` 为准） | 启动时 `initBuiltinSkills` 注册到 SkillRegistry |
+| **内置** | `BundledSkillLoader` 内联数组（21 个，程序化定义，非 SKILL.md 文件；以 `BUNDLED_SKILL_NAMES` 为准） | 启动时 `initBuiltinSkills` 注册到 SkillRegistry |
 | **用户** | `~/.pyapp/skills/<name>/SKILL.md`（Markdown + YAML front matter） | 启动扫描 + 写盘后 `reloadUserSkills` 热注册 |
 | **第三方** | `~/.pyapp/skills/vendor/<safeId>/`（ClawHub 等市场安装） | 启动 `adapter.loadSkills()` + 安装时实时注册 |
 
 三个来源物理隔离，互不混淆：用户目录排除 `vendor/` 子目录扫描。
 
-## 内置技能（14 个）
+## 内置技能（21 个）
 
-<!-- SKILL_LIST: debug,loop,simplify,remember,verify,batch,stuck,update-config,skillify,skill-creator,doc-workflow,office-inventory,office-generate,office-verify -->
+<!-- SKILL_LIST: debug,loop,simplify,remember,verify,batch,stuck,update-config,skillify,skill-creator,doc-workflow,office-inventory,office-generate,office-verify,office,office-docx,office-xlsx,office-pptx,office-render,office-recalculate,office-export-pdf -->
 
 | 技能 | 说明 |
 |------|------|
@@ -30,10 +30,17 @@
 | update-config | 用自然语言管理配置——权限、环境变量、hooks 等 |
 | skillify | 把当前会话中的可复用流程沉淀为技能（别名：capture / makeskill / 创建技能） |
 | skill-creator | 按技能设计方法论创建/编辑/审查 SKILL.md（剥离 Python 依赖，仅提示词注入） |
-| doc-workflow | 三阶段图文文档工作流：大纲 → 内容+配图 → 成稿（docx/pptx/html/pdf） |
-| office-inventory | 办公能力盘点（生成/转换/PDF/画布/邮件/日历），输出边界与推荐路径 |
-| office-generate | 办公文档生成规范（格式/模板/配图/保真限制），复用 doc-workflow 的分阶段流程 |
-| office-verify | 文档机械验收（渲染/页数/非空）；无法验证时不得判 PASS |
+| doc-workflow | 四阶段图文文档工作流：大纲 → 内容+配图 → 成稿 → 验收（docx/pptx/html；PDF 经 file_convert 导出） |
+| office-inventory | 办公能力盘点（生成/转换/渲染/PDF 导出/重算/画布/邮件/日历），输出边界与推荐路径 |
+| office-generate | 办公文档生成规范（格式/模板/配图/保真限制/验收），复用 doc-workflow 的分阶段流程 |
+| office-verify | 文档机械验收（doc_inspect/document_render/file_read/file_convert）；无法验证时不得判 PASS |
+| office | 办公文档统一路由：按格式/操作分发到各 office 子技能 |
+| office-docx | 创建 Word（.docx）文档：内容、模板、配图、保真边界与验收 |
+| office-xlsx | 创建 Excel（.xlsx）表格：表头、数值、公式与重算 |
+| office-pptx | 创建 PowerPoint（.pptx）演示文稿：分页、要点精炼、配图与验收 |
+| office-render | 渲染页面检查版式（PDF 内置 / Office 需 LibreOffice；空白图视为失败） |
+| office-recalculate | xlsx 公式重算（file_convert target_format=xlsx；缺依赖如实报无法重算） |
+| office-export-pdf | Office → PDF 导出（file_convert target_format=pdf；导出成功 ≠ 视觉验收通过） |
 
 > 新增内置技能：修改 `src/skills/loaders/sources/BundledSkillLoader.ts` 数组即可，启动自动注册。
 

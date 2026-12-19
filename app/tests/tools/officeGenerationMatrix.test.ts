@@ -1,0 +1,121 @@
+/**
+ * Phase 2 T2-3：办公生成测试矩阵补齐。
+ *
+ * 覆盖：
+ * - 4 模板 × 4 格式（docx/xlsx/pptx/html）经模板渲染 + 原生生成器产出，结构校验与回读；
+ * - Windows 路径含空格 + 标题/正文含 `|`（Markdown 表格）经 doc_generate 生成不报错、文件名已清洗。
+ */
+import { describe, expect, it, beforeAll, afterAll } from 'bun:test';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import { TemplateEngine } from '@openliri/office/doc/template/TemplateEngine';
+import {
+  DocGenerateTool,
+  createNativeDocx,
+  createNativeHtml,
+  createNativePptx,
+  createNativeXlsx,
+} from '@openliri/tool-office';
+import { extractDocument } from '@openliri/infra/media/doc/documentReadService';
+import { validateOoxmlBuffer } from '@openliri/infra/media/doc/officeOoxmlValidation';
+
+const TEMPLATES = [
+  'weekly-report',
+  'meeting-minutes',
+  'tech-design',
+  'prd',
+] as const;
+
+const FORMATS = ['docx', 'xlsx', 'pptx', 'html'] as const;
+
+describe('Phase 2 T2-3 办公生成矩阵与特殊路径', () => {
+  let dir = '';
+  let prevHome: string | undefined;
+
+  beforeAll(() => {
+    prevHome = process.env.LIRI_HOME;
+    // 路径本身含空格，模拟 Windows 用户目录/项目路径空格场景
+    dir = mkdtempSync(join(tmpdir(), 'office matrix '));
+    process.env.LIRI_HOME = dir;
+  });
+
+  afterAll(() => {
+    if (prevHome === undefined) delete process.env.LIRI_HOME;
+    else process.env.LIRI_HOME = prevHome;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('4 模板 × 4 格式：模板渲染 + 原生生成 → 结构校验 + 回读正文', async () => {
+    const engine = new TemplateEngine();
+    for (const template of TEMPLATES) {
+      for (const format of FORMATS) {
+        const title = `${template} 报告`;
+        const marker = `矩阵正文-${template}-${format}`;
+        const content = `# 标题\n\n${marker}\n\n| 列A | 列B |\n|---|---|\n| 1 | 2 |`;
+        const rendered = engine.render(template, {
+          title,
+          content,
+          date: '2026-12-19',
+          author: 'Liri AI',
+        });
+        expect(rendered).toContain(marker);
+        expect(rendered).not.toContain('_common/_zh-fonts');
+
+        const out =
+          format === 'docx'
+            ? createNativeDocx(title, rendered, dir)
+            : format === 'xlsx'
+              ? createNativeXlsx(title, rendered, dir)
+              : format === 'pptx'
+                ? createNativePptx(title, rendered, dir)
+                : createNativeHtml(title, rendered, dir);
+
+        expect(statSync(out.filePath).size).toBeGreaterThan(0);
+        if (format === 'html') {
+          const html = readFileSync(out.filePath, 'utf-8');
+          expect(html).toContain(marker);
+        } else {
+          const validated = validateOoxmlBuffer(readFileSync(out.filePath), {
+            format,
+          });
+          expect({
+            template,
+            format,
+            valid: validated.valid,
+            issues: validated.issues.map((i) => i.code),
+          }).toEqual({ template, format, valid: true, issues: [] });
+          const extracted = await extractDocument(out.filePath);
+          expect(extracted.markdown ?? extracted.text).toContain(marker);
+        }
+      }
+    }
+  });
+
+  it('doc_generate：输出路径含空格、标题与正文含 | 时不失败且文件名已清洗', async () => {
+    const tool = new DocGenerateTool();
+    const r = await tool.execute(
+      {
+        title: 'Q4 计划 | 含 空格',
+        content:
+          '# 标题\n\n| 列A | 列B |\n|---|---|\n| 1 | 2 |\n\n标记：路径含空格与竖线',
+        type: 'docx',
+      },
+      {} as never
+    );
+    expect(r.success).toBe(true);
+    const filePath = (r.data as { filePath: string }).filePath;
+    expect(filePath.startsWith(dir)).toBe(true);
+    const fileName = basename(filePath);
+    expect(fileName).not.toContain('|');
+    expect(fileName).not.toContain(' ');
+    expect(statSync(filePath).size).toBeGreaterThan(0);
+
+    const validated = validateOoxmlBuffer(readFileSync(filePath), {
+      format: 'docx',
+    });
+    expect(validated.valid).toBe(true);
+    const extracted = await extractDocument(filePath);
+    expect(extracted.markdown ?? extracted.text).toContain('路径含空格与竖线');
+  });
+});

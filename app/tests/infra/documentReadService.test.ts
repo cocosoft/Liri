@@ -212,4 +212,20 @@ describe('detectDocumentFormat / extractDocument · 真实夹具', () => {
     expect(caught).toBeInstanceOf(DocumentReadError);
     expect((caught as DocumentReadError).code).toBe('DOC_CORRUPT');
   });
+
+  it('Office 加密容器（OLE 魔数的 .docx）⇒ DOC_ENCRYPTED（不按缺依赖/损坏误导）', async () => {
+    const encPath = join(dir, 'encrypted.docx');
+    writeFileSync(
+      encPath,
+      Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0])
+    );
+    let caught: unknown;
+    try {
+      await extractDocument(encPath);
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(DocumentReadError);
+    expect((caught as DocumentReadError).code).toBe('DOC_ENCRYPTED');
+  });
 });

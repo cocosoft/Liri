@@ -12,7 +12,7 @@
 
 | 来源 | 位置 | 说明 |
 |------|------|------|
-| **内置** | 程序化定义（BundledSkillLoader） | 系统预定义 14 个核心技能，不可删除（以 `BUNDLED_SKILL_NAMES` 为准） |
+| **内置** | 程序化定义（BundledSkillLoader） | 系统预定义 21 个核心技能，不可删除（以 `BUNDLED_SKILL_NAMES` 为准） |
 | **用户** | `~/.pyapp/skills/<name>/SKILL.md` | 用户手工创建的自定义技能 |
 | **第三方** | `~/.pyapp/skills/vendor/<name>/` | 从 ClawHub 市场安装的技能 |
 
@@ -35,9 +35,9 @@
 
 ---
 
-## 内置技能详解（14 个）
+## 内置技能详解（21 个）
 
-<!-- SKILL_LIST: debug,loop,simplify,remember,verify,batch,stuck,update-config,skillify,skill-creator,doc-workflow,office-inventory,office-generate,office-verify -->
+<!-- SKILL_LIST: debug,loop,simplify,remember,verify,batch,stuck,update-config,skillify,skill-creator,doc-workflow,office-inventory,office-generate,office-verify,office,office-docx,office-xlsx,office-pptx,office-render,office-recalculate,office-export-pdf -->
 
 ### 1. debug - 调试诊断
 
@@ -173,11 +173,11 @@
 
 ### 11. doc-workflow - 分阶段文档工作流
 
-**描述**: 按「大纲 → 内容+配图 → 成稿」三阶段生成图文混编文档，支持 docx/pptx/html/pdf。
+**描述**: 按「大纲 → 内容+配图 → 成稿 → 验收」四阶段生成图文混编文档，支持 docx/pptx/html；需要 PDF 时先成稿再经 `file_convert(target_format="pdf")` 导出。
 
 **使用场景**: 做周报、PPT、方案、会议纪要等职场文档。
 
-**说明**: 阶段①必须等待用户确认大纲；阶段②用 `image_generate` 处理配图占位；阶段③调用 `doc_generate` 成稿。PPT 额外约束：标题 ≤6 字、每页 ≤3 要点、16:9。
+**说明**: 阶段①必须等待用户确认大纲；阶段②用 `image_generate` 处理配图占位；阶段③调用 `doc_generate` 成稿；阶段④调用 `office-verify` 或按其步骤用真实工具验收。PPT 额外约束：标题 ≤6 字、每页 ≤3 要点、16:9。
 
 **示例**:
 ```bash
@@ -188,11 +188,11 @@
 
 ### 12. office-inventory - 办公能力盘点
 
-**描述**: 盘点 Liri 办公能力（生成/转换/PDF/画布/邮件/日历），输出工具、边界与推荐路径。
+**描述**: 盘点 Liri 办公能力（生成/转换/渲染/PDF 导出/重算/画布/邮件/日历），输出工具、边界与推荐路径。
 
 **使用场景**: 用户问"你能做什么办公能力/办公模块现状/如何优化/与 DSH 对比"。
 
-**说明**: 硬约束 ≤5 次工具调用、≤2k tokens；只读 `app/docs/SKILLS.md` 与 `packages/tool-office/src/tool-office/index.ts` 两个事实源，禁止逐目录翻代码；必须列出未实现项。
+**说明**: 硬约束 ≤5 次工具调用、≤2k tokens；只读 `app/docs/SKILLS.md` 与 `packages/tool-office/src/tool-office/index.ts` 两个事实源，禁止逐目录翻代码；必须列出未实现项。注意 `pdf` 工具仅支持生成（extract/info 本构建不可用），读取 PDF 用 `doc_inspect` / `media_pdf_extract` / `file_read`。
 
 **示例**:
 ```bash
@@ -203,11 +203,11 @@
 
 ### 13. office-generate - 办公文档生成规范
 
-**描述**: 按格式规范生成 docx/xlsx/pptx/html，包含模板、配图、保真限制说明与收尾验收。
+**描述**: 按格式规范生成 docx/xlsx/pptx/html，包含模板、配图、保真限制说明与收尾验收；PDF 需生成后经 `file_convert` 导出。
 
 **使用场景**: 用户要求生成周报/PPT/方案/纪要/报告。
 
-**说明**: 需要分阶段打磨时复用 `doc-workflow`；配图失败保留占位符并说明；`officecli` 不可用时走原生回退，必须如实告知"无目录/页眉页脚/图表/图片/复杂表格"的限制。
+**说明**: 需要分阶段打磨时复用 `doc-workflow`；配图失败保留占位符并说明；`officecli` 不可用时走原生回退（支持标题/列表/粗斜体/表格/图片/公式/多页，不支持目录/页眉页脚/图表/合并单元格/多工作表），必须如实告知限制。产物默认落 `~/.pyapp/output/`，项目交付物用 `write_project_file`。
 
 **示例**:
 ```bash
@@ -218,15 +218,120 @@
 
 ### 14. office-verify - 文档机械验收
 
-**描述**: 对生成的 docx/pptx/pdf 做机械验收：存在、可渲染、页数/非空、可选截图抽查。
+**描述**: 对生成的 docx/xlsx/pptx/pdf 做机械验收：存在性、结构/页数、渲染、内容抽查与 PDF 导出校验。
 
 **使用场景**: 任何文档生成完成后，或用户质疑版式/产出质量时。
 
-**说明**: 尝试 `soffice --headless --convert-to pdf`；依赖不可用时结论只能是"无法验证"，**不得判 PASS**。结论仅允许 PASS / FAIL / 无法验证，并附证据与可照抄的修复命令。
+**说明**: 优先用真实工具：`doc_inspect` 查结构/页数、`document_render` 渲染抽查、`file_read` 抽查内容、`file_convert(target_format="pdf")` 校验导出；仅当工具不可用时才用 `bash` 的 `soffice`/`pdftoppm` 作为 fallback 并标注。依赖不可用时结论只能是"无法验证"，**不得判 PASS**。结论仅允许 PASS / FAIL / 无法验证，并附证据与可照抄的修复命令。
 
 **示例**:
 ```bash
 /skill office-verify "output/项目周报.docx"
+```
+
+---
+
+### 15. office - 办公文档路由
+
+**描述**: 办公文档统一入口：按格式与操作路由到 `office-docx` / `office-xlsx` / `office-pptx` / `office-render` / `office-recalculate` / `office-export-pdf`，并指向 `doc-workflow`、`office-generate`、`office-inventory`、`office-verify`。
+
+**使用场景**: 用户提到 Word/Excel/PowerPoint/PDF 等办公文档的创建、渲染、重算或导出时作为第一跳。
+
+**说明**: 统一交付边界：产物默认落 `~/.pyapp/output/`、不自动进入项目成果面板，项目交付物用 `write_project_file`；中间脚本/临时预览图不进交付说明；渲染/导出/重算依赖本机 LibreOffice，缺依赖不得判 PASS。
+
+**示例**:
+```bash
+/skill office "把这个 Markdown 转成 Word 并导出 PDF"
+```
+
+---
+
+### 16. office-docx - Word 文档
+
+**描述**: 创建 Word（.docx）文档：内容组织、模板、配图、保真边界与验收。
+
+**使用场景**: 生成或排版 Word 文档（周报/方案/纪要/报告）。
+
+**说明**: 用 Markdown 组织内容并调用 `doc_generate(type="docx")`；内容长时用 `content_file`；原生回退支持标题/列表/粗斜体/表格/图片，不支持目录/页眉页脚/图表；需要 PDF 用 `office-export-pdf`。
+
+**示例**:
+```bash
+/skill office-docx "生成一份含表格和配图的项目方案"
+```
+
+---
+
+### 17. office-xlsx - Excel 表格
+
+**描述**: 创建 Excel（.xlsx）表格：Markdown 表格转工作表、表头/数值/公式、公式重算与校验。
+
+**使用场景**: 生成 Excel 数据报表或需要公式重算。
+
+**说明**: 首行表头、一列一字段、避免合并单元格；公式写成 `=SUM(...)`；需要缓存值时用 `office-recalculate`（`file_convert(target_format="xlsx")`）。原生回退为单工作表且无合并单元格。
+
+**示例**:
+```bash
+/skill office-xlsx "生成带 SUM 公式的销售统计表"
+```
+
+---
+
+### 18. office-pptx - PowerPoint 演示文稿
+
+**描述**: 创建 PowerPoint（.pptx）演示文稿：分页、要点精炼、配图、16:9 与验收。
+
+**使用场景**: 生成 PPT/演示文稿/汇报材料。
+
+**说明**: 用 `---` 分页并调用 `doc_generate(type="pptx")`；标题 ≤6 字、每页 ≤3 要点、≥80% 配图意图；用 `document_render` 抽查版式（需本机 LibreOffice）；原生回退不支持图表/备注/母版/切换动画。
+
+**示例**:
+```bash
+/skill office-pptx "做一份 10 页的季度总结 PPT"
+```
+
+---
+
+### 19. office-render - 文档渲染
+
+**描述**: 渲染文档页面为图片以检查版式：PDF 走内置渲染，docx/xlsx/pptx 依赖本机 LibreOffice。
+
+**使用场景**: 用户询问版式、图表、图片、空白页、字体，或文本不足以回答版式问题时。
+
+**说明**: 调用 `document_render`（单次最多 20 页，dpi 72-300）；空白/全透明渲染图视为失败并停止，不得声称渲染成功；缺 LibreOffice 返回"无法验证"，不得 PASS；渲染图是临时产物，不进入交付说明。
+
+**示例**:
+```bash
+/skill office-render "渲染这份 PPTX 的前 3 页"
+```
+
+---
+
+### 20. office-recalculate - xlsx 公式重算
+
+**描述**: 重算 .xlsx 公式缓存值：通过 `file_convert(target_format="xlsx")` 调用本机 LibreOffice 重算并保留公式。
+
+**使用场景**: 生成的 xlsx 含公式但缺少缓存值，或修改输入后需要刷新计算结果。
+
+**说明**: 缺 LibreOffice 时如实返回"无法重算"，不得把公式替换成常量或把旧缓存当新结果；失败不覆盖目标、不产生半成品。
+
+**示例**:
+```bash
+/skill office-recalculate "重算 ~/.pyapp/output/销售统计.xlsx 的公式"
+```
+
+---
+
+### 21. office-export-pdf - Office 导出 PDF
+
+**描述**: 将 docx/xlsx/pptx 导出为 PDF：通过 `file_convert(target_format="pdf")` 调用本机 LibreOffice，保持原版式。
+
+**使用场景**: 把 Word/Excel/PPT 转成 PDF 或需要 PDF 交付物。
+
+**说明**: 校验产物非空、以 `%PDF-` 开头且页数 > 0；缺 LibreOffice/损坏/加密时返回明确错误；**导出成功 ≠ 视觉验收通过**，需结合 `office-verify` / `office-render` 抽查版式。
+
+**示例**:
+```bash
+/skill office-export-pdf "把 ~/.pyapp/output/季度总结.pptx 导出为 PDF"
 ```
 
 ---
@@ -265,9 +370,9 @@ user-invocable: true
 
 ```json
 {
-  "name": "office-render",
+  "name": "demo-render",
   "version": "1.0.0",
-  "description": "渲染办公文档",
+  "description": "示例可执行技能包（与内置提示词技能 office-render 不同名）",
   "entry": "main.js",
   "runtime": "node",
   "permissions": ["file-write"],

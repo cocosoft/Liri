@@ -65,6 +65,8 @@ const ALL_SESSION_EVENT_TYPES = [
   'context/steering',
   // TR-12-B（2026-09-22）：模型输入快照（工具清单 + 系统提示词分段，引用式去重）
   'context/model-input',
+  // 2026-12-19（P1-3）：工具结果图片省略决策事件（log-only）
+  'context/image-offload',
   // D-1（2026-09-02）：会话远期摘要事件
   'session/summary',
   // ─── 系统与日志 ───

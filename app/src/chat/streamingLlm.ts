@@ -23,9 +23,14 @@ import { createErrorRecoveryManager } from '@modules/query';
 // C1（2026-10-09）：turn id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import type { ReActEvent, BudgetControllerLike } from '@modules/query';
-import type { ChatResponse, ChatMessage } from '@modules/ai';
+import type {
+  ChatResponse,
+  ChatMessage,
+  ImageOffloadNotice,
+} from '@modules/ai';
 import { trackUsage, extractModelFromResponse } from '@modules/ai';
 import type { Message } from '@modules/session/types/message.js';
+import type { LiriEvent } from '@modules/session/types/events';
 import type { ToolLoopContext, ToolLoopInput } from './ToolLoopRunner.js';
 import {
   ensureThinkResponseTags,
@@ -156,6 +161,8 @@ export class StreamingLlm {
             this.deps.getCtx().toolDefinitions.length > 0
               ? this.deps.getCtx().toolDefinitions
               : undefined,
+          onImageOffload: (notice: ImageOffloadNotice) =>
+            this._reportImageOffload(notice),
         }
       )
       .catch(async (err: unknown) => {
@@ -210,6 +217,26 @@ export class StreamingLlm {
       stopReason: response.stop_reason,
       toolCallCount: (response.tool_calls ?? []).length,
     });
+  }
+
+  /**
+   * P1-3（2026-12-19）：工具结果图片省略决策落 `context/image-offload` 事件（log-only）。
+   * 与模型可见占位文本同源（都来自 prepareToolResultImagesForRequest 的同一选择结果），
+   * 使「模型当时看到了哪些图片、哪些被省略」可从事件日志重建；追加失败不阻断请求。
+   */
+  private _reportImageOffload(notice: ImageOffloadNotice): void {
+    const ctx = this.deps.getCtx();
+    const append = ctx.appendStreamEvent;
+    if (!append) return;
+    const event: LiriEvent<'context/image-offload'> = {
+      type: 'context/image-offload',
+      schemaVersion: 1,
+      seq: 0,
+      time: Date.now(),
+      sessionId: ctx.session.id,
+      data: notice,
+    };
+    void append(ctx.session.id, event).catch(() => {});
   }
 
   /** M1 事件溯源（2026-08-23）：工具轮 text/thinking chunk 写 events.jsonl。
@@ -369,7 +396,11 @@ export class StreamingLlm {
       maxTokens: toolRoundMaxTokens,
       signal: this.deps.getCtx().abortSignal,
       toolDefinitions: this.deps.getCtx().toolDefinitions,
-      options: this.deps.getCtx().options,
+      options: {
+        ...this.deps.getCtx().options,
+        onImageOffload: (notice: ImageOffloadNotice) =>
+          this._reportImageOffload(notice),
+      },
     });
     const textChunks: string[] = [];
     // N-13（2026-11-06）：本轮分片计数（推理 vs 正文）—— 供上层判断"预算是否被推理耗尽"。

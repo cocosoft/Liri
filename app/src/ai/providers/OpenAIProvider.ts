@@ -35,6 +35,7 @@ import type {
 import type {
   ProviderConfig,
   ProviderValidationResult,
+  ImageOffloadNotice,
   RerankRequest,
   RerankResult,
   ThinkingProviderChunk,
@@ -231,6 +232,8 @@ export class OpenAIProvider extends BaseAIProvider {
       thinking?: ThinkingConfig;
       /** P0 压缩超时治理：外部取消信号（压缩超时真正中断请求，消灭僵尸压缩） */
       signal?: AbortSignal;
+      /** 工具结果图片省略上报 */
+      onImageOffload?: (notice: ImageOffloadNotice) => void;
     }
   ): Promise<ChatResponse> {
     // 耗时统计：委托 BaseAIProvider.measureChat（2026-08-16）
@@ -249,6 +252,8 @@ export class OpenAIProvider extends BaseAIProvider {
       thinking?: ThinkingConfig;
       /** P0 压缩超时治理：外部取消信号（压缩超时真正中断请求，消灭僵尸压缩） */
       signal?: AbortSignal;
+      /** 工具结果图片省略上报 */
+      onImageOffload?: (notice: ImageOffloadNotice) => void;
     }
   ): Promise<ChatResponse> {
     const model = await this.resolveModel('chat', options);
@@ -256,7 +261,7 @@ export class OpenAIProvider extends BaseAIProvider {
     const preparedMessages = await prepareToolResultImagesForRequest(
       messages,
       model,
-      { protocol: 'openai' }
+      { protocol: 'openai', onImageOffload: options?.onImageOffload }
     );
     const requestBody = this.transport!.buildRequest({
       model,
@@ -321,6 +326,8 @@ export class OpenAIProvider extends BaseAIProvider {
       temperature?: number;
       /** 外部取消信号（用户停止/会话切换/压缩超时），任一触发即中断流式请求 */
       signal?: AbortSignal;
+      /** 工具结果图片省略上报 */
+      onImageOffload?: (notice: ImageOffloadNotice) => void;
     }
   ): AsyncGenerator<string | ThinkingProviderChunk, ChatResponse, unknown> {
     // 流式耗时统计：委托 BaseAIProvider.wrapChatStreamMeasure（2026-08-16）
@@ -341,6 +348,8 @@ export class OpenAIProvider extends BaseAIProvider {
       /** 2026-10-23（`/effort` 第二步）：思考配置（`enabled` ⇒ reasoning_effort） */
       thinking?: ThinkingConfig;
       signal?: AbortSignal;
+      /** 工具结果图片省略上报 */
+      onImageOffload?: (notice: ImageOffloadNotice) => void;
     }
   ): AsyncGenerator<string | ThinkingProviderChunk, ChatResponse, unknown> {
     const model = await this.resolveModel('chat', options);
@@ -348,7 +357,7 @@ export class OpenAIProvider extends BaseAIProvider {
     const preparedMessages = await prepareToolResultImagesForRequest(
       messages,
       model,
-      { protocol: 'openai' }
+      { protocol: 'openai', onImageOffload: options?.onImageOffload }
     );
     const requestBody = this.transport!.buildRequest({
       model,

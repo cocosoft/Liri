@@ -94,11 +94,17 @@ export async function buildImageMultimodalParts(
   modelId: string | undefined,
   userText: string
 ): Promise<ImageMultimodalResult> {
-  const existing: Array<{ path: string; size: number }> = [];
+  const existing: Array<{ path: string; size: number; mtimeMs: number }> = [];
   for (const filePath of imagePaths) {
     try {
       const info = await stat(filePath);
-      if (info.isFile()) existing.push({ path: filePath, size: info.size });
+      if (info.isFile()) {
+        existing.push({
+          path: filePath,
+          size: info.size,
+          mtimeMs: info.mtimeMs,
+        });
+      }
     } catch {
       // @ignore-catch — 不存在/不可读的图片忽略（保持现有路径解析口径）
     }
@@ -227,6 +233,8 @@ export async function buildImageMultimodalParts(
     // 限内小图 pass-through 零改动）
     const normalized = await normalizeVisionImage(finalBuffer, finalMime, {
       maxBytes: SHRINK_TARGET_BYTES,
+      providerType: providerType ?? undefined,
+      cacheKey: `user|${candidate.path}|${candidate.mtimeMs}|${candidate.size}|${mime}|${providerType ?? ''}`,
     });
     if (normalized.downscaled || normalized.reencoded) {
       finalBuffer = normalized.buffer;

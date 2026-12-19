@@ -41,6 +41,7 @@ import {
   estimateMessagesTokens,
   estimateMessagesTokensCooperative,
 } from '@modules/ai';
+import type { ImageOffloadNotice } from '@modules/ai';
 import {
   resolveMaxContextTokens,
   resolveEffectiveTurnModel,
@@ -68,6 +69,7 @@ import {
 import { stripBareExploration } from '../services/bareExplorationStripper';
 import { formatAttachedImagesBlock } from '../services/ImageContextService';
 import { buildImageMultimodalParts } from '../services/imageMultimodalParts';
+import type { LiriEvent } from '@modules/session/types/events';
 import { composeSystemPrompt } from '../services/systemPromptComposition';
 import { StreamingToolCallScrubber } from '@openliri/service/streaming';
 import { validatePathsInOutput } from '../services/PathGuardService';
@@ -664,6 +666,17 @@ export async function invokeLlm(
           ctx.toolDefinitions.length > 0
             ? (ctx.toolDefinitions as unknown as ToolDefinition[])
             : undefined,
+        onImageOffload: (notice: ImageOffloadNotice) => {
+          const event: LiriEvent<'context/image-offload'> = {
+            type: 'context/image-offload',
+            schemaVersion: 1,
+            seq: 0,
+            time: Date.now(),
+            sessionId: session.id,
+            data: notice,
+          };
+          void host.appendStreamEvent(session.id, event).catch(() => {});
+        },
       }
     );
   } catch (err) {

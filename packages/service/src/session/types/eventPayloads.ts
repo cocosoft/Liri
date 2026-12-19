@@ -469,6 +469,24 @@ export interface LiriEventMap {
   };
 
   /**
+   * 工具结果图片省略决策（2026-12-19，P1-3；log-only 不入消息 surface）。
+   *
+   * 预算（单次请求 ≤4 张 / ≤8MB）按最新优先分配，较旧的图片被省略并在模型可见文本中
+   * 注入占位说明；本事件把该次省略决策（含省略原因）持久化，供回放/审计重建
+   * 「模型当时看到了哪些图片、哪些被省略」。
+   */
+  'context/image-offload': {
+    /** 协议：anthropic / openai */
+    protocol: string;
+    /** 解析后的模型名（DB modelId） */
+    resolvedModel?: string;
+    /** 本次实际附带的图片数 */
+    attached: number;
+    /** 被省略的图片（路径 + 原因码） */
+    omitted: Array<{ path: string; reason: string }>;
+  };
+
+  /**
    * 会话远期摘要（D-1，2026-09-02，v4 §8）：projection 压缩产物事件化落盘。
    * 摘要也是轨迹的一部分——与 M1 事件溯源闭环（seq 单调/损坏恢复/快照一致性
    * 均沿用）；后续摘要索引/检索以本事件为读取视图，无第二真相源。
@@ -1417,7 +1435,10 @@ export interface LiriEventMap {
     action: 'accept' | 'queue';
     /** 判定理由（闭集，禁止自由文本） */
     reason:
-      'session_free' | 'owner_autonomous' | 'owner_manual' | 'occupied_unknown';
+      | 'session_free'
+      | 'owner_autonomous'
+      | 'owner_manual'
+      | 'occupied_unknown';
     /** 会话当前的持有者类别 */
     ownerKind: 'none' | 'autonomous' | 'manual';
     /** 持有者的工作项（自主持有时有值） */
@@ -1467,7 +1488,11 @@ export interface LiriEventMap {
   'approval/decided': {
     approvalId: string;
     decision:
-      'allow_once' | 'allow_session' | 'allow_task' | 'allow_always' | 'deny';
+      | 'allow_once'
+      | 'allow_session'
+      | 'allow_task'
+      | 'allow_always'
+      | 'deny';
     /** 决定来源；`timeout` = fail-closed 自动拒绝 */
     by: 'user' | 'timeout';
     /** 原始回复值（对账用；`by:'timeout'` 时省略） */
@@ -1478,7 +1503,11 @@ export interface LiriEventMap {
   'approval/recorded': {
     approvalId: string;
     decision:
-      'allow_once' | 'allow_session' | 'allow_task' | 'allow_always' | 'deny';
+      | 'allow_once'
+      | 'allow_session'
+      | 'allow_task'
+      | 'allow_always'
+      | 'deny';
     /** 放行缓存键（`hashCommandForExecution(approvalFingerprint)`） */
     commandHash?: string;
     /**

@@ -70,6 +70,7 @@ export type {
   ProviderConfig,
   ProviderValidationResult,
   ChatOptions,
+  ImageOffloadNotice,
   ThinkingProviderChunk,
   ImageGenerationParams,
   ImageGenerationResult,

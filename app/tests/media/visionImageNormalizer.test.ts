@@ -7,9 +7,11 @@
 
 import { describe, expect, it } from 'bun:test';
 import {
+  clearVisionImageNormalizeCache,
   fitVisionImageDimensions,
   normalizeVisionImage,
 } from '@openliri/infra/media/image/visionImageNormalizer';
+import { deepSeekImageTokens } from '@openliri/infra/media/image/visionTokens';
 
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=',
@@ -89,6 +91,58 @@ describe('normalizeVisionImage', () => {
 
     expect(out.downscaled).toBe(true);
     expect(out.mimeType).toBe('image/png');
+  });
+
+  it('providerType=deepseek：按 1024 视觉 token 网格求目标尺寸', async () => {
+    const { default: sharp } = await import('sharp');
+    const big = await sharp({
+      create: {
+        width: 2048,
+        height: 2048,
+        channels: 3,
+        background: { r: 255, g: 255, b: 255 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    const out = await normalizeVisionImage(big, 'image/png', {
+      providerType: 'deepseek',
+    });
+
+    expect(out.downscaled).toBe(true);
+    expect(out.width).toBe(1302);
+    expect(out.height).toBe(1302);
+    expect(deepSeekImageTokens(out.width, out.height)).toBeLessThanOrEqual(
+      1024
+    );
+  });
+
+  it('cacheKey 命中变体缓存：同 key 直接复用上次规范化结果', async () => {
+    clearVisionImageNormalizeCache();
+    const { default: sharp } = await import('sharp');
+    const big = await sharp({
+      create: {
+        width: 4000,
+        height: 2000,
+        channels: 3,
+        background: { r: 240, g: 240, b: 240 },
+      },
+    })
+      .png()
+      .toBuffer();
+    const key = `vision-cache-test-${Date.now()}`;
+
+    const first = await normalizeVisionImage(big, 'image/png', {
+      cacheKey: key,
+    });
+    const second = await normalizeVisionImage(big, 'image/png', {
+      cacheKey: key,
+    });
+
+    expect(second).toBe(first);
+    expect(first.downscaled).toBe(true);
+    clearVisionImageNormalizeCache();
   });
 
   it('解码失败保持原图（best-effort，不阻断视觉调用）', async () => {

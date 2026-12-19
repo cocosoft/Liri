@@ -1,5 +1,5 @@
 /**
- * Facebook Messenger 通道基础契约（2026-10-31，支持等级台账：community → core）
+ * Facebook Messenger 通道基础契约（2026-10-31；配置契约测试，2026-12-19 起文件名不再直接作为 core 证据）
  */
 import { describe, expect, it } from 'bun:test';
 

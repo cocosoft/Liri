@@ -1,5 +1,5 @@
 /**
- * WeChat 通道基础契约（2026-10-31，支持等级台账：community → core）
+ * WeChat 通道基础契约（2026-10-31；配置契约测试，2026-12-19 起文件名不再直接作为 core 证据）
  *
  * 已知遗留：`WechatChannel.ts` 的 `parseWechatXML` / `WechatCrypto` 是空实现（本地台账 FIX-12），
  * 故本测试只覆盖配置与账户注册表，不覆盖验签/解析。

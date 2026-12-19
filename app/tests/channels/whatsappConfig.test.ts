@@ -1,5 +1,5 @@
 /**
- * WhatsApp 通道基础测试（2026-10-31，支持等级台账：community → core）
+ * WhatsApp 通道基础测试（2026-10-31；配置契约测试，2026-12-19 起文件名不再直接作为 core 证据）
  *
  * 覆盖三块可离线验证的行为：
  *  ① `CHANNEL_CATALOG` 登记完整性（type / name / exportKey / 凭据 / isEnabled 无 env 时关闭）；

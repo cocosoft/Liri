@@ -64,9 +64,31 @@ const ZIP64_SENTINEL = 0xffffffff;
 export interface ZipEntry {
   name: string;
   method: number;
+  crc32: number;
   compressedSize: number;
   uncompressedSize: number;
   localHeaderOffset: number;
+}
+
+const ZIP_CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+/** 计算 ZIP 条目 CRC32（供 OOXML 结构校验核对中央目录中的 crc 字段）。 */
+export function computeZipCrc32(buf: Buffer): number {
+  let crc = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    crc = ZIP_CRC32_TABLE[(crc ^ buf[i]!) & 0xff]! ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
 }
 
 /**
@@ -75,7 +97,8 @@ export interface ZipEntry {
 export class ZipArchive {
   private constructor(
     private readonly buf: Buffer,
-    private readonly entries: Map<string, ZipEntry>
+    private readonly entries: Map<string, ZipEntry>,
+    private readonly rawEntries: ZipEntry[]
   ) {}
 
   /** 解析 zip（只读中央目录，不解压内容） */
@@ -88,24 +111,39 @@ export class ZipArchive {
     }
 
     const entries = new Map<string, ZipEntry>();
+    const allEntries: ZipEntry[] = [];
     let cursor = cdOffset;
     for (let i = 0; i < total; i++) {
       const entry = readCentralEntry(buf, cursor);
       entries.set(entry.name, entry);
+      allEntries.push(entry);
       cursor +=
-        CD_MIN_BYTES + entry.nameLength + entry.extraLength + entry.commentLength;
+        CD_MIN_BYTES +
+        entry.nameLength +
+        entry.extraLength +
+        entry.commentLength;
     }
-    return new ZipArchive(buf, entries);
+    return new ZipArchive(buf, entries, allEntries);
   }
 
-  /** 全部条目名（按中央目录顺序） */
+  /** 全部条目名（唯一名，按中央目录顺序；与原行为兼容） */
   names(): string[] {
     return [...this.entries.keys()];
   }
 
-  /** 条目元数据快照（供上层在解压前做数量/体积门限，避免 zip 炸弹） */
+  /** 条目元数据快照（唯一名；供上层在解压前做数量/体积门限，避免 zip 炸弹） */
   list(): ZipEntry[] {
     return [...this.entries.values()];
+  }
+
+  /** 全部中央目录条目（含重复名，供校验器检查重复成员）。 */
+  allEntries(): ZipEntry[] {
+    return [...this.rawEntries];
+  }
+
+  /** 读取指定条目（按条目对象，保留重复名区分能力）。 */
+  readEntry(entry: ZipEntry): Buffer {
+    return inflateEntry(this.buf, entry);
   }
 
   /** 读取并解压条目；不存在 ⇒ 抛错（不返回空 Buffer，避免被当成"空文档"） */
@@ -145,6 +183,7 @@ function readCentralEntry(buf: Buffer, offset: number): RawCentralEntry {
     throw new Error(`zip 中央目录损坏：偏移 ${offset} 处不是条目签名`);
   }
   const method = buf.readUInt16LE(offset + 10);
+  const crc32 = buf.readUInt32LE(offset + 16);
   const compressedSize = buf.readUInt32LE(offset + 20);
   const uncompressedSize = buf.readUInt32LE(offset + 24);
   const nameLength = buf.readUInt16LE(offset + 28);
@@ -165,6 +204,7 @@ function readCentralEntry(buf: Buffer, offset: number): RawCentralEntry {
   return {
     name,
     method,
+    crc32,
     compressedSize,
     uncompressedSize,
     localHeaderOffset,

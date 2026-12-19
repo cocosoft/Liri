@@ -33,6 +33,18 @@
  */
 import { describe, expect, test } from 'bun:test';
 import { FileConvertTool, shapeMarkdownResult } from '@openliri/tool-office';
+
+describe('file_convert — 新增 Office→PDF 与 xlsx 公式重算目标', () => {
+  test('target_format 暴露 md/docx/pdf/xlsx；pdf/xlsx 为非只读', () => {
+    const tool = new FileConvertTool();
+    const target = tool.params.find((p) => p.name === 'target_format');
+    expect(target?.enum).toEqual(['md', 'docx', 'pdf', 'xlsx']);
+    expect(tool.isReadOnly({ target_format: 'md' })).toBe(true);
+    expect(tool.isReadOnly({ target_format: 'docx' })).toBe(false);
+    expect(tool.isReadOnly({ target_format: 'pdf' })).toBe(false);
+    expect(tool.isReadOnly({ target_format: 'xlsx' })).toBe(false);
+  });
+});
 import { MAX_TOOL_RESULT_CHARS } from '@modules/query';
 
 const FILE = 'C:\\tmp\\paper.pdf';

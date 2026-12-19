@@ -12,11 +12,18 @@ import type { CommandContext, CommandResult } from '@modules/commands';
 import {
   PERMISSION_MODES,
   PERMISSION_MODE_NAMES,
+  SECURITY_TIERS,
   createPermissionRule,
+  isSecurityTier,
   PermissionBehavior,
   PermissionRuleSource,
+  resolveSecurityTier,
   type PermissionRule,
+  type SecurityTier,
 } from '@openliri/infra/permission';
+import { configManager } from '@openliri/infra/config';
+import { resolveSandbox } from '@openliri/kernel/spi';
+import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { livePermissionManager } from '../../livePermissionManager.js';
 import {
   handleResourceCommand,
@@ -85,7 +92,9 @@ const permissionsCommand = {
       case 'status':
         return handleStatus(context, useJson);
       case 'mode':
-        return handleMode(rest, useJson);
+        return handleMode(rest, context, useJson);
+      case 'tier':
+        return handleTier(rest, context);
       case 'rules':
         return handleRules(useJson);
       case 'add':
@@ -118,7 +127,8 @@ function showHelp(): CommandResult {
   /permissions grant <工具名>          - 允许某个工具（写入 tool_rules.json）
   /permissions revoke <工具名>         - 移除该工具的全部规则
   /permissions status [--json]         - 显示权限模式与真实规则数量
-  /permissions mode [show|set <模式>]  - 权限模式管理
+  /permissions mode [show|set <模式>]  - 权限模式管理（set 也接受三档 preset 键）
+  /permissions tier [show|set <档位>]  - 三档默认安全 preset（workspace/ask/full，单一映射）
   /permissions rules [--json]          - 查看真实权限规则
   /permissions add <allow|deny|ask> <工具名> [内容模式] - 添加规则
   /permissions remove <规则ID>          - 删除规则
@@ -380,6 +390,7 @@ async function handleStatus(
  */
 async function handleMode(
   args: string[],
+  context: CommandContext,
   useJson: boolean = false
 ): Promise<CommandResult> {
   const currentMode = livePermissionManager()?.getMode?.() ?? null;
@@ -407,6 +418,11 @@ async function handleMode(
   }
 
   if (args[0] === 'set' && args[1]) {
+    // 2026-12-19：`mode set` 同样接受三档 preset 键 ⇒ 与 `/permissions tier set`、Web 会话
+    // 的 `security_tier` 共用 `resolveSecurityTier`（不在命令里另拼一套取值）。
+    if (isSecurityTier(args[1])) {
+      return applySecurityTier(args[1], args.slice(2), context);
+    }
     const targetMode = args[1];
     const targetModeTyped = targetMode as (typeof PERMISSION_MODES)[number];
     if (!PERMISSION_MODES.includes(targetModeTyped)) {
@@ -442,8 +458,105 @@ async function handleMode(
   return {
     success: false,
     message:
-      '用法: /permissions mode [show|set <模式>]\n\n示例:\n  /permissions mode          显示当前模式\n  /permissions mode show     显示当前模式\n  /permissions mode set plan 切换到每步确认',
+      '用法: /permissions mode [show|set <模式>]\n\n示例:\n  /permissions mode          显示当前模式\n  /permissions mode show     显示当前模式\n  /permissions mode set plan 切换到每步确认\n  /permissions mode set ask  按三档 preset「需确认」应用',
   };
+}
+
+function describeTier(tier: SecurityTier): string {
+  const preset = resolveSecurityTier(tier);
+  return `${tier.padEnd(10)} approval=${preset.approvalMode} permission=${preset.permissionMode} sandbox=${preset.permissionLevel}`;
+}
+
+/** 三档默认安全 preset（`tier show|set`；`mode set <tier>` 复用同一实现） */
+async function handleTier(
+  args: string[],
+  context: CommandContext
+): Promise<CommandResult> {
+  const action = args[0] ?? 'show';
+  if (action === 'show') {
+    const currentMode = livePermissionManager()?.getMode?.() ?? null;
+    return {
+      success: true,
+      message:
+        `默认安全三档 preset（底层映射由 resolveSecurityTier 给出）:\n` +
+        SECURITY_TIERS.map((tier) => `  ${describeTier(tier)}`).join('\n') +
+        `\n\n当前权限模式: ${currentMode ?? '未初始化（首次对话后装配）'}` +
+        `\n使用 /permissions tier set <档位> 切换（full 需追加 --confirm）`,
+    };
+  }
+  if (action === 'set' && args[1]) {
+    return applySecurityTier(args[1], args.slice(2), context);
+  }
+  return {
+    success: false,
+    message:
+      '用法: /permissions tier [show|set <workspace|ask|full> [--confirm]]\n\n示例:\n  /permissions tier show\n  /permissions tier set workspace\n  /permissions tier set full --confirm',
+  };
+}
+
+async function applySecurityTier(
+  rawTier: string,
+  flags: string[],
+  context: CommandContext
+): Promise<CommandResult> {
+  if (!isSecurityTier(rawTier)) {
+    return {
+      success: false,
+      message: `无效的安全档位: ${rawTier}\n可用档位: ${SECURITY_TIERS.join(', ')}`,
+    };
+  }
+  const preset = resolveSecurityTier(rawTier);
+  if (rawTier === 'full' && !flags.includes('--confirm')) {
+    return {
+      success: false,
+      message:
+        '「full（全开）」会让权限层不再弹审批（bypass）；硬 deny、受保护路径与沙箱执行层仍生效。\n' +
+        '确认切换请在命令末尾加 --confirm（例如 /permissions tier set full --confirm）。',
+    };
+  }
+
+  const permissionManager = livePermissionManager();
+  if (typeof permissionManager?.setMode !== 'function') {
+    return {
+      success: false,
+      message: '权限管理器尚未初始化（首次对话后装配），暂不能切换安全档位',
+    };
+  }
+
+  try {
+    permissionManager.setMode(preset.permissionMode);
+
+    let sessionApplied = false;
+    if (context.sessionId) {
+      await getCoreAPI().updateSessionMeta(context.sessionId, {
+        approvalMode: preset.approvalMode,
+        permissionMode: preset.permissionMode,
+      });
+      sessionApplied = true;
+    }
+
+    configManager.setValue('sandbox.permissionLevel', preset.permissionLevel);
+    const refreshed = resolveSandbox().refreshDefaultWorkspacePermissions();
+
+    return {
+      success: true,
+      message:
+        `安全档位已切换为 ${rawTier}${rawTier === 'workspace' ? '（仅工作区）' : rawTier === 'ask' ? '（需确认）' : '（全开）'}\n` +
+        `- 全局权限模式: ${preset.permissionMode}（${PERMISSION_MODE_NAMES[preset.permissionMode]}）\n` +
+        `- 会话级: ${
+          sessionApplied
+            ? `approvalMode=${preset.approvalMode}, permissionMode=${preset.permissionMode}（已落库）`
+            : '未在会话上下文，未写会话级 approvalMode（本地桌面会话缺省 auto-local）'
+        }\n` +
+        `- 沙箱权限级: ${preset.permissionLevel}（沙箱总开关保持当前配置，未强改；已刷新工作区权限: ${refreshed ? '是' : '否'}）\n` +
+        `- 边界: full 仅权限层不打断，硬 deny / 受保护路径 / 沙箱执行层仍然生效。`,
+    };
+  } catch (error) {
+    return {
+      success: false,
+      message: `切换安全档位失败: ${error instanceof Error ? error.message : '未知错误'}`,
+    };
+  }
 }
 
 /**

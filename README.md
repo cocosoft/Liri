@@ -89,7 +89,15 @@ bun run dev
 | 命令解释器高能力保护 | 默认关（`FEATURE_BASH_INTERPRETER_GUARD`） | `featureFlags.ts` |
 | `code_run` 深扫 fail-closed | 默认关（`FEATURE_CODE_RUN_DEEP_SCAN_STRICT`） | `featureFlags.ts` |
 
-三档权限 preset 由后端单一映射（`resolveSecurityTier`，`packages/infra/src/permission/securityTier.ts`）给出，会话可通过 `PATCH /v1/sessions/:id/meta { "security_tier": "workspace" | "ask" | "full" }` 切换：
+一键安全演练（离线、不调模型、不执行工具，用真实权限判定链 + bash 硬门）：
+
+```bash
+cd app && bun run security:demo
+```
+
+输出三档下「只读 / 工作区内写 / 工作区外写 / 只读命令 / 危险命令」的决策矩阵，并验证 `rm -rf /`、`curl … | sh` 在任何档位都会被硬门拦截；任一结果与默认配置不符即非零退出。
+
+三档权限 preset 由后端单一映射（`resolveSecurityTier`，`packages/infra/src/permission/securityTier.ts`）给出，会话可通过 `PATCH /v1/sessions/:id/meta { "security_tier": "workspace" | "ask" | "full" }` 切换，CLI 走同一映射（`/permissions tier show|set`，`mode set` 也接受这三个档位键；`full` 需追加 `--confirm`）：
 
 | 档位 | 语义 | 底层开关 |
 |---|---|---|

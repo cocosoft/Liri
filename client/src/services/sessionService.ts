@@ -2,6 +2,7 @@ import type {
   LiriEvent,
   Message,
   Session,
+  SecurityTier,
   SessionPermissionMode,
   SessionStatus,
   SessionWorkspaceInfo,
@@ -1304,6 +1305,12 @@ export const sessionService = {
        */
       permissionMode?: SessionPermissionMode | null;
       /**
+       * 2026-12-19：默认安全三档 preset（`workspace` 仅工作区 / `ask` 需确认 / `full` 全开）。
+       * 由后端 `resolveSecurityTier` 单一映射到 approval_mode / permission_mode；
+       * 与上面两个字段互斥（同时传后端 400）。
+       */
+      securityTier?: SecurityTier;
+      /**
        * P0-1（2026-11-05）：会话工作区**重新定位**（绝对路径；后端校验「已存在目录」）。
        * 用户在工作区失效提示条里选中新目录后写入，下一轮工具 cwd 即跟随。
        * 2026-12-05：`null` = 清除会话覆盖（回落到项目目录 / 兜底目录）。
@@ -1327,6 +1334,9 @@ export const sessionService = {
       // P1（2026-11-04）：权限模式（`null` 是合法值 = 清除会话覆盖，故用 !== undefined 判）
       if (meta.permissionMode !== undefined)
         body.permission_mode = meta.permissionMode;
+      // 2026-12-19：三档 preset（后端白名单校验 + 单一映射，非法值 400）
+      if (meta.securityTier !== undefined)
+        body.security_tier = meta.securityTier;
       // P0-1（2026-11-05）：工作区重新定位（后端校验绝对路径 + 已存在目录）
       if (meta.workspacePath !== undefined)
         body.workspace_path = meta.workspacePath;

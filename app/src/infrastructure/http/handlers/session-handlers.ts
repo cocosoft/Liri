@@ -64,6 +64,9 @@ import {
 import {
   AUTONOMY_PERMISSION_CONFLICT,
   PERMISSION_MODES,
+  SECURITY_TIERS,
+  isSecurityTier,
+  resolveSecurityTier,
   type PermissionMode,
 } from '@openliri/infra/permission';
 
@@ -1339,6 +1342,32 @@ export async function handleUpdateSessionMeta(
       return;
     }
 
+    // 2026-12-19：默认安全三档 preset（仅工作区 / 需确认 / 全开）—— 只接受白名单值；
+    // 底层字段由 `resolveSecurityTier` 单一映射，调用方不得再同时传 approval_mode /
+    // permission_mode（两种写入口并存会静默覆盖，按 400 拒绝）。
+    const rawSecurityTier = data.security_tier;
+    if (rawSecurityTier !== undefined && !isSecurityTier(rawSecurityTier)) {
+      sendBadRequest(
+        res,
+        `security_tier must be one of: ${SECURITY_TIERS.join(', ')}`
+      );
+      return;
+    }
+    if (
+      rawSecurityTier !== undefined &&
+      (data.approval_mode !== undefined || rawPermissionMode !== undefined)
+    ) {
+      sendBadRequest(
+        res,
+        'security_tier cannot be combined with approval_mode or permission_mode'
+      );
+      return;
+    }
+    const tierPreset =
+      rawSecurityTier !== undefined
+        ? resolveSecurityTier(rawSecurityTier)
+        : undefined;
+
     // B1（2026-11-09）：会话自主度 —— 只接受白名单值（非法值 400，不静默忽略）
     if (
       data.autonomy !== undefined &&
@@ -1410,16 +1439,23 @@ export async function handleUpdateSessionMeta(
       workMode: data.work_mode as 'plan' | 'do' | undefined,
       autonomy: data.autonomy as 'interactive' | 'demand' | undefined,
       toolProfile: data.tool_profile as string[] | undefined,
-      approvalMode: data.approval_mode as 'ask' | 'auto-local' | undefined,
-      permissionMode:
-        rawPermissionMode === null
+      approvalMode: tierPreset
+        ? tierPreset.approvalMode
+        : (data.approval_mode as 'ask' | 'auto-local' | undefined),
+      permissionMode: tierPreset
+        ? tierPreset.permissionMode
+        : rawPermissionMode === null
           ? null
           : (rawPermissionMode as PermissionMode | undefined),
     });
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
-      JSON.stringify({ success: true, ...(workspace ? { workspace } : {}) })
+      JSON.stringify({
+        success: true,
+        ...(workspace ? { workspace } : {}),
+        ...(tierPreset ? { security_preset: tierPreset } : {}),
+      })
     );
     ctx.broadcastEvent('session:meta_updated', { id: sessionId, ...data });
   } catch (err) {

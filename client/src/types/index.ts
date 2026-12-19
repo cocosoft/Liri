@@ -12,6 +12,7 @@ export type {
   AutonomyMode,
   ApprovalMode,
   SessionPermissionMode,
+  SecurityTier,
   ReplyEffortLevel,
   SessionWorkspaceInfo,
   SessionWorkspaceSource,

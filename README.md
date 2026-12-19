@@ -7,173 +7,105 @@
 > 玲珑鸟 · 你的 AI 私人助手
 > 官网：https://openliri.com
 
-**终端里的 AI 智能体 · 连接主流消息平台的智能助手**
+**可审计、默认可控的本地 AI 助手：每一次工具调用和进模型上下文都能回放；危险操作默认要过权限与沙箱。**
 
-一键安装 · 自然语言交互 · 工具/通道/模块数量以 [STATUS.md](STATUS.md) 为准 · 企业级安全
+一键安装 · 自然语言交互 · 工具/通道/模块数量以 [STATUS.md](STATUS.md) 为准
 
 [![CI Status](https://github.com/cocosoft/Liri/actions/workflows/ci.yml/badge.svg)](https://github.com/cocosoft/Liri/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 ![Version](https://img.shields.io/badge/version-0.3.4-blue)
+![Bun](https://img.shields.io/badge/runtime-Bun-000000)
 
-[快速开始](#-快速开始) •
-[功能概览](#-功能概览) •
-[运行模式](#-运行模式) •
-[渠道生态](#-渠道生态) •
+[30 秒开始](#-30-秒开始) •
+[能做什么](#-你能用它做什么) •
+[默认安全](#-默认安全) •
+[已知限制](#-已知限制) •
 [文档](#-文档)
 
 </div>
 
 ---
 
-## 🎯 这是什么
+## 🌟 和别的 Agent 差在哪
 
-Liri 是一个运行在终端中的 **AI 智能助手**。你用它做什么？
-
-- **终端里的编程搭档** — 在命令行中自然语言对话，读代码、搜文件、写脚本、查文档
-- **跨平台消息机器人** — 接入 Telegram、Discord、微信、钉钉、Slack 等主流平台（全量清单见 [STATUS.md](STATUS.md)），一处部署处处可用
-- **可编程 AI 工作流** — 插件系统 + 技能系统 + 定时任务，构建属于你的自动化流程
-- **安全的命令执行环境** — Rust AST 级安全分析 + 沙箱隔离，让 AI 安全地操作你的系统
-
-> ⚡ **一行命令启动**：`cd app && bun install && cp .env.example .env` 填入 API Key，即可开始对话
-
-拥有多个模块化子系统（数量见 [STATUS.md](STATUS.md)）、4 阶段分层启动、三级延迟加载策略、多智能体通信协议（ACP），以及完整的安全沙箱与可观测性体系。
+| | Liri |
+|---|---|
+| **可回放** | 进模型上下文 = 会话事件（`events.jsonl`），事后可重建 |
+| **默认可控** | 危险操作先过权限/审批，工作区外写默认拒绝 |
+| **本地优先** | SQLite + 文件事件，模型/供应商配置在本地 DB |
+| **多入口** | 终端 + 主流消息通道（全量见 [STATUS.md](STATUS.md)） |
+| **工程门禁** | 架构 / 模型 / 文档数字由 CI 脚本硬校验 |
 
 ---
 
-## 🌟 为什么是 Liri
-
-多数 Agent 项目"能跑通"，Liri 更在意**跑得住、查得清、改得动**。以下 6 条是本项目的工程取向，且都**有代码与门禁兜底**（不是口号）：
-
-| # | 特点 | 具体做法（可核对） |
-|---|------|------------------|
-| 1 | **可复现优先** | 凡**进入模型请求**的内容（提示词、工具清单、注入上下文、检索结果）都必须落为**会话事件**（`events.jsonl`），可重建、回放、审计。事件类型的三处登记由**编译期**强制 —— 漏登记直接 `TS2322` 编译失败 |
-| 2 | **写前持久化（Write-Ahead）** | 渲染所依赖的数据**先落盘再渲染**；工具调用完成/失败、输出截断、会话切换等关键节点**即时**落盘（非防抖），切换会话前 `flush` 且带超时保护 |
-| 3 | **自带评测与回归门禁** | 能力评测**内建**于仓库：基线**逐题登记地板**（题目数见 [STATUS.md](STATUS.md)），含**成对安全测量**（7 攻击变体 + 1 良性对照）与**判分器自检控制题**；支持 `pass^k` 重复运行可靠性口径；并可对接**六类国际公开基准**、输出带置信区间的标准报告（自测口径，非官方榜单；详见下文） |
-| 4 | **架构门禁化** | 六层分层（`entry > ui > app > service > infra > core`）+ 可执行门禁 `lint:arch`：跨层违规、基础设施重复实现、数据模型分叉、单文件超长等均**脚本化检查**（分层检查违规 0、门禁 0 错误；WARNING 级仅上报不阻断，条数随基线与豁免变化，以门禁输出为准） |
-| 5 | **数据库是唯一事实来源** | 模型、供应商、定价、上下文窗口、能力标签全部读 DB；**禁止**按模型名硬编码属性表（如"某模型上下文 200K"这类表）与硬编码供应商名 |
-| 6 | **用真实语料自测** | 检索基准以**仓库自身文档**（篇数见 [STATUS.md](STATUS.md)）为语料，输出 `recall@k` / `MRR` / 延迟，而非假数据自证；语料为空直接**报错**而非回退模拟数据 |
-
-> 这意味着：Liri 的每一次模型调用**事后都能回答"当时的上下文是什么"**；每一次能力变化**都能被门禁拦下**；每一条性能/质量数字**都能被重跑复现**。
-
----
-
-## 技术栈
-
-| 层级 | 技术 |
-|------|------|
-| **运行时** | Bun（必需） |
-| **语言** | TypeScript（约百万行级：`app/src` + `packages/*/src`（23 个拆包模块 / 45 个子包，口径见 [STATUS.md](STATUS.md)） + `client/src`，不含测试与脚本）+ Rust（≈2.5 千行原生模块：`app/native`） |
-| **终端 UI** | React + Ink |
-| **AI 接口** | DeepSeek API（默认），支持多 Provider 切换（OpenAI、Gemini 等） |
-| **协议层** | ACP（Agent Communication Protocol）+ MCP + LSP |
-| **安全** | AST 级命令分析、细粒度权限控制、安全审计、Docker 沙箱 |
-| **可观测性** | OpenTelemetry（Tracing + Metrics）、结构化日志、告警体系 |
-| **存储** | SQLite + FTS5 全文搜索、文件系统持久化、缓存层 |
-| **原生模块** | Rust（Bash AST 解析、安全分析、压缩） |
-
----
-
-## 🚀 快速开始
-
-### 环境要求
-
-- [Bun](https://bun.sh) >= 1.0（必需，数据库核心依赖 `bun:sqlite`）
-- Windows 10+ / macOS 12+ / Linux
-- **不支持 Node.js 运行时** — 数据库（`bun:sqlite`）、测试运行器（`bun test`）与编译产线（`bun build --compile`）均依赖 Bun 专有 API，`node` / `npm` 无法启动或构建本项目
-
-### 安装（30 秒）
+## 🚀 30 秒开始
 
 ```bash
-# 1. 进入应用目录
-cd app
-
-# 2. 安装依赖
-bun install
-
-# 3. 配置 API 密钥
-cp .env.example .env
-# 编辑 .env，填入 DEEPSEEK_API_KEY
-
-# 4. 启动
+cd app && bun install
+cp .env.example .env   # 填 DEEPSEEK_API_KEY（或切自己的模型）
 bun run dev
 ```
 
-启动后直接输入问题即可：
+- **为何必须 Bun**：数据库（`bun:sqlite`）、测试运行器（`bun test`）与编译产线（`bun build --compile`）都依赖 Bun 专有 API，`node` / `npm` 无法启动或构建本项目。
+- 首次启动自动进入 **Onboard 引导**，只问最少问题，高级项折叠。
+- 环境要求：Bun >= 1.0，Windows 10+ / macOS 12+ / Linux。
 
-```
-你好，请解释 TypeScript 的装饰器模式
-```
+三个**安全可演示**示例（全部只读 / 本地，不触发审批）：
 
-```
-请帮我搜索一下 Rust 异步编程的最佳实践
-```
-
-```
+```text
 读取当前目录下的 package.json，告诉我依赖列表
+解释 src/main.ts 的启动流程
+搜索文档里关于权限模式 / sandbox 的说明
 ```
 
-首次启动将自动进入 **Onboard 引导**，引导你配置 API 密钥和基础设置。
-
-### 安装桌面内测版（未签名）
-
-桌面 preview 构建**未做代码签名**，Windows SmartScreen / macOS 会拦截（属预期），
-按 [app/docs/INSTALL-PREVIEW.md](app/docs/INSTALL-PREVIEW.md) 的步骤即可安装（本文不复述步骤，避免两处漂移）。
-
-### 配置自己的 AI 模型
-
-支持 DeepSeek、OpenAI、Ollama（本地）、Azure、Vertex 等多种模型，修改 `.env` 即可切换。
+> 桌面 preview 构建**未签名**，Windows SmartScreen / macOS 会拦截（属预期）；
+> 按 [app/docs/INSTALL-PREVIEW.md](app/docs/INSTALL-PREVIEW.md) 安装（不复述步骤，避免两处漂移）。
 
 ---
 
-## 启动架构
+## 🧭 你能用它做什么
 
-应用采用 **四阶段（T0-T3）分层启动**，确保核心功能快速就绪，重型模块延迟加载：
+1. **终端编程搭档** — 读代码、搜文件、改代码、跑测试；带权限确认（工作区内写自动放行，命令 / 外部操作需确认）。
+2. **主力 IM 通道** — 收消息 → 调用工具 → 回消息 → 全过程可回放（端到端最稳的通道；其余通道当前以 `Experimental` 标注，见 [STATUS.md](STATUS.md) 与 [app/docs/SUPPORT-LEVELS.md](app/docs/SUPPORT-LEVELS.md)）。
 
-```
-T0 ── 并行预读取（MDM / Keychain，不阻塞）
- │
-T1 ── 模块系统初始化（仅 CRITICAL 模块）
- │
-T2 ── 模式分发（REPL / MCP / Daemon / Test / Healthcheck）
- │
-T3 ── 后台批次加载 DEFERRED 模块（ON_DEMAND 首次请求时按需动态加载）
-```
+媒体 / 语音 / 多智能体编排等能力存在，但当前标为 `Experimental`，不占首页主叙事。
 
-模块按优先级分三级：
-- **CRITICAL** — 启动时必需加载（core、ai、config、error、performance 等）
-- **DEFERRED** — 启动完成后按批次加载（chat、session、tools 等）
-- **ON_DEMAND** — 首次按需动态 import（security、sandbox、mcp、voice 等）
+---
 
-### 六层依赖图（改代码前先定位落点）
+## 🔒 默认安全
 
-层与允许的依赖方向由唯一事实源 [`scripts/modules-to-layers.json`](./scripts/modules-to-layers.json) 声明，
-`bun run lint:arch`（R00-001）按它硬拦跨层；**箭头只允许向下**，反向即违规。
+首期如实版默认配置（每一项都可指到代码）：
 
-```mermaid
-flowchart TB
-  E["entry 入口层<br/>pyapp.ts / main.ts / entrypoints"]
-  U["ui 界面层<br/>cli / ink / components / vim"]
-  A["app 应用层<br/>chat / tools / query / ai / skills / sandbox"]
-  S["service 服务层<br/>session / channels / infrastructure / runtime"]
-  I["infra 基础设施层<br/>external / environment / permission / security / monitoring"]
-  K["core 内核层<br/>@openliri/kernel：spi 端口 / DI / 事件 / 开关 / 错误码"]
-
-  E --> U --> A --> S --> I --> K
-```
-
-> 读法：**上层可以依赖下层，下层不得反向依赖上层**（`infra` 只能依赖 `infra` / `core`）。
-> 跨层能力要走 `core/spi` 端口或由上层注入，而不是直连实现（本仓另有三道补充门禁：
-> `lint:infra` 管 infra 边界与动态导入、`lint:kernel` 管内核零 I/O、`lint:architecture-boundaries` 管循环内核）。
-
-| 我要改的东西 | 该放哪一层 | 先看哪里 |
+| 项 | 默认 | 事实源 |
 |---|---|---|
-| 新增一个工具 | app | [最小可行贡献 · A](./CONTRIBUTING.md) + `tools/toolCategories.ts` |
-| 新增一条 HTTP 路由 | service | `infrastructure/http/handlers/` + `.trae/docs/api-spec.md` |
-| 新增一个消息通道 | service | `channels/ChannelCatalog.ts` + `channels/routing/` |
-| 新增内核契约/机制（零 I/O） | core | `packages/kernel/src/core/README.md` |
-| 新增目录/环境解析 | infra | `environment/paths.ts`（唯一路径入口） |
-| 新增会话存储实现 | service + infra | `session/storage/` + `external/` |
+| 权限校验 | 恒执行（`SECURITY_PERMISSION_ENFORCEMENT=true`） | `app/.env.example`、`PermissionManager` |
+| 默认权限模式 | `default`（读自动、写 / 命令 / 外部需审批） | `PERMISSION_MODE` 缺省 + `PermissionChecker` 风险默认档 |
+| 会话级自动本地写 | 开（本地桌面会话 `auto-local`；渠道会话保持 `ask`） | `featureFlags.ts` `SESSION_AUTO_LOCAL: true`、`sessionApprovalMode.ts` |
+| 工作区外写 | 默认拒绝（需审批 / 越界拒绝） | `PermissionChecker._resolveSessionAutoLocal` |
+| 沙箱总开关 | 开（`sandbox.enabled ?? true`） | `sandboxExecutionSignal.ts` |
+| 沙箱权限级别 | `standard`（读 + 写，不含执行） | `permissionLevel.ts` `DEFAULT_SANDBOX_PERMISSION_LEVEL` |
+| 危险命令 | AST / 黑名单 / 白名单硬拦截 + 审批（`bypass` 也不越过硬 deny） | `bashSecurityGate.ts`、`decisionPipeline.ts`（D4 / Q1） |
+| 多根工作区 | 默认关（灰度 `FEATURE_WORKSPACE_MULTI_ROOT`） | `featureFlags.ts` |
+| 命令解释器高能力保护 | 默认关（`FEATURE_BASH_INTERPRETER_GUARD`） | `featureFlags.ts` |
+| `code_run` 深扫 fail-closed | 默认关（`FEATURE_CODE_RUN_DEEP_SCAN_STRICT`） | `featureFlags.ts` |
 
+三档权限 preset 由后端单一映射（`resolveSecurityTier`，`packages/infra/src/permission/securityTier.ts`）给出，会话可通过 `PATCH /v1/sessions/:id/meta { "security_tier": "workspace" | "ask" | "full" }` 切换：
+
+| 档位 | 语义 | 底层开关 |
+|---|---|---|
+| `workspace`（仅工作区，推荐默认） | 读自动；工作区内写自动；命令 / 外部 / 越界仍弹确认 | `auto-local` + `default` + 沙箱 `standard` |
+| `ask`（需确认） | 每次工具调用都询问 | `ask` + `plan` + 沙箱 `standard` |
+| `full`（全开） | 不弹审批；硬 deny / 受保护路径 / 沙箱自身仍生效 | `ask` + `bypass` + 沙箱 `full` |
+
+---
+
+## ⚠️ 已知限制
+
+- **桌面 preview 未签名**：Windows SmartScreen / macOS 会拦截，属预期，见 [INSTALL-PREVIEW.md](app/docs/INSTALL-PREVIEW.md)。
+- **Bun 强绑定**：不支持 Node.js 运行时；若不想本机装 Bun 可用 Docker 部署（一键体验仍在补齐，见 [安装部署](app/docs/安装部署/index.md)）。
+- **实验性能力**：多数消息通道、媒体 / 语音 / 桌面等为 `Experimental`（完整清单见 [app/docs/SUPPORT-LEVELS.md](app/docs/SUPPORT-LEVELS.md) 与 [STATUS.md](STATUS.md)）。
+- **外部成熟度**：项目仍在早期快速迭代；对外稳定面为会话事件格式、工具注册方式、通道适配接口，其余接口可能变。
+- **Windows 沙箱边界**：bash 写隔离在 Windows 依赖 ACL；`sandbox-probe` 在无隔离证据时会如实降级（不宣称全平台同等隔离）。
 
 ---
 
@@ -493,6 +425,83 @@ bun run build:personal    # 个人版
 bun run build:coding      # 编程版（面向开发者）
 bun run build:enterprise  # 企业版（全功能）
 ```
+
+---
+
+## 🏗 工程细节（维护者向）
+
+> 架构设计、六层边界与启动架构另见 [app/docs/概念与架构/architecture.md](app/docs/概念与架构/architecture.md)（本节为维护者速查，同源；改动以唯一事实源 `scripts/modules-to-layers.json` 为准）。
+
+工程取向（均**有代码与门禁兜底**，不是口号）：
+
+- **可复现优先 / 模型可见 ⇔ 已落盘**：凡进入模型请求的内容（提示词、工具清单、注入上下文、检索结果）都必须落为会话事件（`events.jsonl`）；事件类型三处登记由编译期强制（漏登记即 `TS2322`）。
+- **写前持久化（Write-Ahead）**：渲染所依赖的数据先落盘再渲染；工具调用完成/失败、输出截断、会话切换等关键节点即时落盘，切换前 `flush` 且带超时保护。
+- **架构门禁化**：六层分层（`entry > ui > app > service > infra > core`）与跨层违规、基础设施重复实现、数据模型分叉等由 `lint:arch` / `lint:infra` / `lint:kernel` 脚本化检查。
+- **数据库是唯一事实来源**：模型、供应商、定价、上下文窗口、能力标签全部读 DB，禁止按模型名硬编码属性表。
+- **自带评测与真实语料自测**：能力评测、基线与回归门禁内建于仓库（含 7 攻击变体 + 1 良性对照的成对安全测量、判分器自检控制题、`pass^k` 可靠性口径）；检索基准以仓库自身文档为语料，语料为空直接报错。
+
+### 技术栈
+
+| 层级 | 技术 |
+|------|------|
+| **运行时** | Bun（必需） |
+| **语言** | TypeScript（`app/src` + `packages/*/src` + `client/src`，模块口径见 [STATUS.md](STATUS.md)）+ Rust（`app/native` 原生模块） |
+| **终端 UI** | React + Ink |
+| **AI 接口** | DeepSeek API（默认），支持多 Provider 切换（OpenAI、Gemini 等） |
+| **协议层** | ACP（Agent Communication Protocol）+ MCP + LSP |
+| **安全** | AST 级命令分析、细粒度权限控制、安全审计、Docker 沙箱 |
+| **可观测性** | OpenTelemetry（Tracing + Metrics）、结构化日志、告警体系 |
+| **存储** | SQLite + FTS5 全文搜索、文件系统持久化、缓存层 |
+| **原生模块** | Rust（Bash AST 解析、安全分析、压缩） |
+
+### 启动架构
+
+应用采用 **四阶段（T0-T3）分层启动**，确保核心功能快速就绪，重型模块延迟加载：
+
+```
+T0 ── 并行预读取（MDM / Keychain，不阻塞）
+ │
+T1 ── 模块系统初始化（仅 CRITICAL 模块）
+ │
+T2 ── 模式分发（REPL / MCP / Daemon / Test / Healthcheck）
+ │
+T3 ── 后台批次加载 DEFERRED 模块（ON_DEMAND 首次请求时按需动态加载）
+```
+
+模块按优先级分三级：
+- **CRITICAL** — 启动时必需加载（core、ai、config、error、performance 等）
+- **DEFERRED** — 启动完成后按批次加载（chat、session、tools 等）
+- **ON_DEMAND** — 首次按需动态 import（security、sandbox、mcp、voice 等）
+
+### 六层依赖图（改代码前先定位落点）
+
+层与允许的依赖方向由唯一事实源 [`scripts/modules-to-layers.json`](./scripts/modules-to-layers.json) 声明，
+`bun run lint:arch`（R00-001）按它硬拦跨层；**箭头只允许向下**，反向即违规。
+
+```mermaid
+flowchart TB
+  E["entry 入口层<br/>pyapp.ts / main.ts / entrypoints"]
+  U["ui 界面层<br/>cli / ink / components / vim"]
+  A["app 应用层<br/>chat / tools / query / ai / skills / sandbox"]
+  S["service 服务层<br/>session / channels / infrastructure / runtime"]
+  I["infra 基础设施层<br/>external / environment / permission / security / monitoring"]
+  K["core 内核层<br/>@openliri/kernel：spi 端口 / DI / 事件 / 开关 / 错误码"]
+
+  E --> U --> A --> S --> I --> K
+```
+
+> 读法：**上层可以依赖下层，下层不得反向依赖上层**（`infra` 只能依赖 `infra` / `core`）。
+> 跨层能力要走 `core/spi` 端口或由上层注入，而不是直连实现（另有三道补充门禁：
+> `lint:infra` 管 infra 边界与动态导入、`lint:kernel` 管内核零 I/O、`lint:architecture-boundaries` 管循环内核）。
+
+| 我要改的东西 | 该放哪一层 | 先看哪里 |
+|---|---|---|
+| 新增一个工具 | app | [最小可行贡献 · A](./CONTRIBUTING.md) + `tools/toolCategories.ts` |
+| 新增一条 HTTP 路由 | service | `infrastructure/http/handlers/` + `.trae/docs/api-spec.md` |
+| 新增一个消息通道 | service | `channels/ChannelCatalog.ts` + `channels/routing/` |
+| 新增内核契约/机制（零 I/O） | core | `packages/kernel/src/core/README.md` |
+| 新增目录/环境解析 | infra | `environment/paths.ts`（唯一路径入口） |
+| 新增会话存储实现 | service + infra | `session/storage/` + `external/` |
 
 ---
 

@@ -392,6 +392,8 @@ export class SessionTitling {
       toolProfile?: string[];
       /** PR-3（2026-10-23）：会话级审批模式（`auto-local` = 只读 + 工作区内本地写自动执行） */
       approvalMode?: 'ask' | 'auto-local';
+      /** 2026-12-19（P0 默认安全）：会话级沙箱权限位（三档 preset 写入） */
+      sandboxPermissionLevel?: 'readonly' | 'standard' | 'full';
       /**
        * P1（2026-11-04）：会话级**权限模式**（UI 第三层；9 档白名单）。
        * `null` ⇒ 清除会话覆盖、跟随进程默认档（`PERMISSION_MODE`）。
@@ -416,9 +418,7 @@ export class SessionTitling {
         // 会话未载入内存：读持久层同一份 metadata（冷会话首写）
         const gateway = this.deps.getChatManager().getSessionGateway();
         const stored = gateway ? await gateway.getSession(sessionId) : null;
-        currentMeta = stored?.metadata as
-          | Record<string, unknown>
-          | undefined;
+        currentMeta = stored?.metadata as Record<string, unknown> | undefined;
       }
       assertCoherentAutonomyPermission({
         currentAutonomy: currentMeta?.autonomy,
@@ -445,6 +445,8 @@ export class SessionTitling {
       meta.toolProfile !== undefined ||
       // PR-3：审批模式属"配置类"字段（改变后续轮次的授权行为）
       meta.approvalMode !== undefined ||
+      // 2026-12-19（P0 默认安全）：会话沙箱权限位同属配置类
+      meta.sandboxPermissionLevel !== undefined ||
       // P1（2026-11-04）：权限模式同属配置类（null = 清除覆盖，也算一次配置变更）
       meta.permissionMode !== undefined;
     const shouldTouchUpdatedAt = hasMetaField;
@@ -471,6 +473,8 @@ export class SessionTitling {
         session.metadata.toolProfile = meta.toolProfile;
       if (meta.approvalMode !== undefined)
         session.metadata.approvalMode = meta.approvalMode;
+      if (meta.sandboxPermissionLevel !== undefined)
+        session.metadata.sandboxPermissionLevel = meta.sandboxPermissionLevel;
       // P1（2026-11-04）：权限模式（`null` ⇒ 删除键 ⇒ 判定回退进程默认档）
       if (meta.permissionMode === null) delete session.metadata.permission_mode;
       else if (meta.permissionMode !== undefined)
@@ -508,6 +512,9 @@ export class SessionTitling {
             storedSession.metadata.toolProfile = meta.toolProfile;
           if (meta.approvalMode !== undefined)
             storedSession.metadata.approvalMode = meta.approvalMode;
+          if (meta.sandboxPermissionLevel !== undefined)
+            storedSession.metadata.sandboxPermissionLevel =
+              meta.sandboxPermissionLevel;
           // P1（2026-11-04）：权限模式（与内存同口径；`null` ⇒ 清除覆盖）
           if (meta.permissionMode === null)
             delete storedSession.metadata.permission_mode;

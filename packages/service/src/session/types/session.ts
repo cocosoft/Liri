@@ -34,6 +34,12 @@ export interface SessionMetadata {
   mode?: string;
 
   /**
+   * 2026-12-19（P0 默认安全）：会话级沙箱权限位（三档 preset 写入；缺省 ⇒ 跟随全局
+   * `sandbox.permissionLevel`）。读取点：`getSessionSandboxPermissionLevel` → 沙箱执行信号。
+   */
+  sandboxPermissionLevel?: 'readonly' | 'standard' | 'full';
+
+  /**
    * 会话级**工具能力 profile**（TG-4 / `T1-13`，2026-10-13）：声明能力标签（如 `media` / `coding`）
    * ⇒ 经 `tools/toolProfile.ts` 把对应工具类别**追加**进本会话的可见白名单。
    * **未声明 ⇒ 零行为变更**。注入后的**最终可见集**由 `execution/preparedSnapshot.ts` 在

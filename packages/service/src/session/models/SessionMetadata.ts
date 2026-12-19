@@ -34,6 +34,8 @@ export interface SessionMetadata {
   toolProfile?: string[];
   /** PR-3（2026-10-23）：会话级审批模式（`auto-local` = 只读 + 工作区内本地写自动执行） */
   approvalMode?: 'ask' | 'auto-local';
+  /** 2026-12-19（P0 默认安全）：会话级沙箱权限位（三档 preset 写入；缺省 ⇒ 跟随全局 `sandbox.permissionLevel`） */
+  sandboxPermissionLevel?: 'readonly' | 'standard' | 'full';
   /** M4-T4.1（2026-08-31）：会话来源渠道（set_once，通道会话首次请求时补写）——
    * 供 CoreAPIImpl._resolveSessionSource 读取；非通道会话为 undefined */
   channel?: string;
@@ -110,6 +112,8 @@ export class SessionMetadata implements SessionMetadata {
   toolProfile?: string[];
   /** PR-3（2026-10-23）：会话级审批模式（`auto-local` = 只读 + 工作区内本地写自动执行） */
   approvalMode?: 'ask' | 'auto-local';
+  /** 2026-12-19（P0 默认安全）：会话级沙箱权限位（三档 preset 写入；缺省 ⇒ 跟随全局配置） */
+  sandboxPermissionLevel?: 'readonly' | 'standard' | 'full';
 
   addTag(tag: string): void {
     if (!this.tags.includes(tag)) {

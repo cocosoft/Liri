@@ -130,6 +130,7 @@ describe('/permissions tier 接入三档 preset', () => {
         meta: {
           approvalMode: preset.approvalMode,
           permissionMode: preset.permissionMode,
+          sandboxPermissionLevel: preset.permissionLevel,
         },
       },
     ]);
@@ -173,6 +174,7 @@ describe('/permissions tier 接入三档 preset', () => {
     expect(metaCalls[0]?.meta).toEqual({
       approvalMode: preset.approvalMode,
       permissionMode: preset.permissionMode,
+      sandboxPermissionLevel: preset.permissionLevel,
     });
     expect(configManager.getValue('sandbox.permissionLevel')).toBe(
       preset.permissionLevel

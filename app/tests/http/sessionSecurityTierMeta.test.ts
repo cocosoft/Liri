@@ -88,6 +88,7 @@ describe('PATCH /v1/sessions/:id/meta security_tier', () => {
     expect(updateCalls).toHaveLength(1);
     expect(updateCalls[0]!.approvalMode).toBe('auto-local');
     expect(updateCalls[0]!.permissionMode).toBe('default');
+    expect(updateCalls[0]!.sandboxPermissionLevel).toBe('standard');
     const parsed = JSON.parse(out.body()) as {
       success: boolean;
       security_preset: { permissionLevel: string; sandboxEnabled: boolean };
@@ -108,6 +109,7 @@ describe('PATCH /v1/sessions/:id/meta security_tier', () => {
     expect(out.status()).toBe(200);
     expect(updateCalls[0]!.approvalMode).toBe('ask');
     expect(updateCalls[0]!.permissionMode).toBe('plan');
+    expect(updateCalls[0]!.sandboxPermissionLevel).toBe('standard');
   });
 
   test('full 档写成 bypass + full（沙箱仍启用）', async () => {
@@ -120,6 +122,7 @@ describe('PATCH /v1/sessions/:id/meta security_tier', () => {
     );
     expect(out.status()).toBe(200);
     expect(updateCalls[0]!.permissionMode).toBe('bypass');
+    expect(updateCalls[0]!.sandboxPermissionLevel).toBe('full');
     const parsed = JSON.parse(out.body()) as {
       security_preset: { permissionLevel: string; sandboxEnabled: boolean };
     };

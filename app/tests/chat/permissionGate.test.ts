@@ -62,6 +62,19 @@ const toolCall = { id: 'call-1', name: 'file_write', sessionId: 'sess-1' };
 const args = { path: '/ws/a.txt' };
 
 describe('applyToolPermissionGate：权限闸门四条出口（特征化）', () => {
+  it('2026-12-19：会话级沙箱权限位透传到 sandbox 信号', async () => {
+    const spy = stubAuthorize({ allowed: true });
+    await applyToolPermissionGate({
+      toolCall,
+      args,
+      deps: makeDeps({ getSessionSandboxPermissionLevel: () => 'full' }),
+    });
+    const request = spy.mock.calls[0]?.[1] as {
+      context?: { sandbox?: { permissionLevel?: string } };
+    };
+    expect(request.context?.sandbox?.permissionLevel).toBe('full');
+  });
+
   it('① 允许（逐条批准）⇒ 放行且无自动放行标注', async () => {
     stubAuthorize({ allowed: true });
 

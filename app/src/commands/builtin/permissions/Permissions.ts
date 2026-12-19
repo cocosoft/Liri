@@ -531,6 +531,7 @@ async function applySecurityTier(
       await getCoreAPI().updateSessionMeta(context.sessionId, {
         approvalMode: preset.approvalMode,
         permissionMode: preset.permissionMode,
+        sandboxPermissionLevel: preset.permissionLevel,
       });
       sessionApplied = true;
     }

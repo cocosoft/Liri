@@ -23,6 +23,7 @@ import {
   resolveSessionApprovalMode,
   type PermissionMode,
 } from '@openliri/infra/permission';
+import type { SandboxPermissionLevel } from '@openliri/infra/utils/toolContract/Tool';
 import type { ChatSession } from '@modules/session/types/session';
 
 import { isEmptyOutputFallbackMessage } from '../terminationOutput';
@@ -97,6 +98,23 @@ export function getSessionApprovalMode(
  * 只认 5 个现行合法值；收缩前的旧值按 `normalizePermissionMode` 归一；
  * 缺失 / 其余脏值 ⇒ `undefined`（回退 `PermissionManager` 的进程默认档）。
  */
+/**
+ * 2026-12-19（P0 默认安全）：会话级沙箱权限位（`metadata.sandboxPermissionLevel`）。
+ *
+ * 三档 preset 通过 session meta 写入；未设置 / 脏值 ⇒ `undefined`（跟随全局
+ * `sandbox.permissionLevel`）。读取点注入 `resolveSandboxExecutionSignal`。
+ */
+export function getSessionSandboxPermissionLevel(
+  sessions: SessionLookup,
+  sessionId?: string
+): SandboxPermissionLevel | undefined {
+  if (!sessionId) return undefined;
+  const raw = metaOf(sessions.get(sessionId))?.sandboxPermissionLevel;
+  return raw === 'readonly' || raw === 'standard' || raw === 'full'
+    ? raw
+    : undefined;
+}
+
 export function getSessionPermissionMode(
   sessions: SessionLookup,
   sessionId?: string

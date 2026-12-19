@@ -142,6 +142,11 @@ export interface SessionMetadata {
    * 与 `models/SessionMetadata.ts` 对齐；缺省 `ask`。
    */
   approvalMode?: 'ask' | 'auto-local';
+  /**
+   * 2026-12-19（P0 默认安全）：会话级沙箱权限位（三档 preset 写入；缺省 ⇒ 跟随全局配置）。
+   * 与 `models/SessionMetadata.ts` 对齐。
+   */
+  sandboxPermissionLevel?: 'readonly' | 'standard' | 'full';
   /** 方案 A（2026-09-16）：会话标题单向锁——终态(manual/final)置位后永不回退 */
   titleLocked?: boolean;
   /** 方案 B（2026-09-16，P1-1）：标题原始值备份（首次改写前的 metadata.title） */

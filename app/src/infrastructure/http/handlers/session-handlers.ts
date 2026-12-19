@@ -1447,6 +1447,10 @@ export async function handleUpdateSessionMeta(
         : rawPermissionMode === null
           ? null
           : (rawPermissionMode as PermissionMode | undefined),
+      // 2026-12-19（P0 默认安全）：会话级沙箱权限位随三档 preset 落库（缺省跟随全局配置）
+      ...(tierPreset
+        ? { sandboxPermissionLevel: tierPreset.permissionLevel }
+        : {}),
     });
 
     res.writeHead(200, { 'Content-Type': 'application/json' });

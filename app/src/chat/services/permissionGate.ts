@@ -46,6 +46,10 @@ export interface ToolPermissionGateDeps {
   resolveRegisteredTool(name: string): Tool | undefined;
   getSessionApprovalMode?: (sessionId?: string) => 'ask' | 'auto-local';
   getSessionPermissionMode?: (sessionId?: string) => PermissionMode | undefined;
+  /** 2026-12-19（P0 默认安全）：会话级沙箱权限位（缺省 ⇒ 全局 `sandbox.permissionLevel`） */
+  getSessionSandboxPermissionLevel?: (
+    sessionId?: string
+  ) => 'readonly' | 'standard' | 'full' | undefined;
   getSessionWorkspacePath(sessionId?: string): string | null | undefined;
   getSessionWorkspaceRoots?: (sessionId?: string) => string[];
   getSessionAutonomy?: (sessionId?: string) => 'interactive' | 'demand';
@@ -283,6 +287,13 @@ export async function applyToolPermissionGate(
         // 无映射/本地工作区 ⇒ 不给提示（保持 `none`，fail-closed）。
         sandbox: resolveSandboxExecutionSignal({
           modeHint: resolveFileIoToolModeHint(permissionTool?.sandboxLevel),
+          ...(deps.getSessionSandboxPermissionLevel?.(toolCall.sessionId)
+            ? {
+                permissionLevel: deps.getSessionSandboxPermissionLevel(
+                  toolCall.sessionId
+                ),
+              }
+            : {}),
         }),
         // P0（2026-11-17）：许愿式（demand）的"中途最多问一次" —— 权限层据此把
         // 非危险 ask 降级为自动放行（工作区外写仍人工）。

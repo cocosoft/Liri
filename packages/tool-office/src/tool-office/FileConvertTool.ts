@@ -246,9 +246,29 @@ export class FileConvertTool extends BaseTool {
         const { createWithOfficeCLI, createNativeDocx, isOfficeCLIAvailable } =
           await import('@openliri/tool-office');
 
-        const gen = (await isOfficeCLIAvailable())
-          ? await createWithOfficeCLI(baseName, fullMarkdown, 'docx', outputDir)
-          : createNativeDocx(baseName, fullMarkdown, outputDir);
+        const officecliAvailable = await isOfficeCLIAvailable();
+        let gen: { fileName: string; filePath: string };
+        if (officecliAvailable) {
+          try {
+            gen = await createWithOfficeCLI(
+              baseName,
+              fullMarkdown,
+              'docx',
+              outputDir
+            );
+          } catch (err) {
+            logger.warn(
+              'FileConvertTool: officecli 转换 docx 失败，回退原生生成',
+              {
+                filePath,
+                error: err instanceof Error ? err.message : String(err),
+              }
+            );
+            gen = createNativeDocx(baseName, fullMarkdown, outputDir);
+          }
+        } else {
+          gen = createNativeDocx(baseName, fullMarkdown, outputDir);
+        }
 
         if (onProgress) {
           onProgress({

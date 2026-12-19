@@ -179,29 +179,134 @@ interface PdfLine {
   isTitle: boolean;
 }
 
-function markdownToPdfLines(content: string): PdfLine[] {
+/** A4（595pt 宽）左右各留边距后可排版宽度（pt） */
+const PDF_CONTENT_WIDTH_PT = 500;
+const PDF_TITLE_FONT_SIZE = 20;
+const PDF_HEADING_FONT_SIZE = 15;
+const PDF_BODY_FONT_SIZE = 12;
+const PDF_TITLE_LINE_HEIGHT = 24;
+
+/** 判断字符是否按全角宽度计（CJK/全角/Emoji/扩展区） */
+function isWidePdfChar(codePoint: number): boolean {
+  return (
+    (codePoint >= 0x1100 && codePoint <= 0x115f) ||
+    (codePoint >= 0x2e80 && codePoint <= 0xa4cf) ||
+    (codePoint >= 0xac00 && codePoint <= 0xd7a3) ||
+    (codePoint >= 0xf900 && codePoint <= 0xfaff) ||
+    (codePoint >= 0xfe10 && codePoint <= 0xfe19) ||
+    (codePoint >= 0xfe30 && codePoint <= 0xfe6f) ||
+    (codePoint >= 0xff00 && codePoint <= 0xff60) ||
+    (codePoint >= 0xffe0 && codePoint <= 0xffe6) ||
+    (codePoint >= 0x1f300 && codePoint <= 0x1faff) ||
+    (codePoint >= 0x20000 && codePoint <= 0x3fffd)
+  );
+}
+
+type PdfEncoding = 'winansi' | 'identity';
+
+/**
+ * 字号对应的最大单位数。
+ * - standard/Helvetica：半角约 0.5em，按“半角单位”计（全角=2 单位）；
+ * - identity/CID 字体：本生成器 `/DW 1000` 将所有字形按 1em 宽处理，按 UTF-16 code unit 计。
+ */
+function maxUnitsForFontSize(fontSize: number, encoding: PdfEncoding): number {
+  if (encoding === 'identity') {
+    return Math.max(1, Math.floor(PDF_CONTENT_WIDTH_PT / fontSize));
+  }
+  return Math.max(1, Math.floor(PDF_CONTENT_WIDTH_PT / (fontSize * 0.5)));
+}
+
+/**
+ * 按宽度折行（不截断、不丢字符）：默认全角按 2 单位、半角按 1 单位，
+ * 保留原文所有字符（surrogate pair 不拆散）。`charUnits` 可供调用方按字体宽度模型覆盖。
+ */
+export function wrapTextForPdf(
+  text: string,
+  maxUnits: number,
+  charUnits?: (ch: string) => number
+): string[] {
+  const lines: string[] = [];
+  let current = '';
+  let units = 0;
+
+  for (const ch of text.replace(/\r/g, '')) {
+    if (ch === '\n') {
+      lines.push(current);
+      current = '';
+      units = 0;
+      continue;
+    }
+    const width = charUnits
+      ? charUnits(ch)
+      : isWidePdfChar(ch.codePointAt(0) ?? 0)
+        ? 2
+        : 1;
+    if (units + width > maxUnits && current.length > 0) {
+      lines.push(current);
+      current = '';
+      units = 0;
+    }
+    current += ch;
+    units += width;
+  }
+  if (current.length > 0 || lines.length === 0) lines.push(current);
+  return lines;
+}
+
+/** 按字体/编码模型的宽度折行 */
+function wrapPdfText(
+  text: string,
+  fontSize: number,
+  encoding: PdfEncoding
+): string[] {
+  const maxUnits = maxUnitsForFontSize(fontSize, encoding);
+  return encoding === 'identity'
+    ? wrapTextForPdf(text, maxUnits, (ch) => ch.length)
+    : wrapTextForPdf(text, maxUnits);
+}
+
+function markdownToPdfLines(content: string, encoding: PdfEncoding): PdfLine[] {
   const lines: PdfLine[] = [];
-  for (const rawLine of content.split('\n')) {
+  for (const rawLine of content.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line || line === '---') continue;
+    let text = line;
+    let isTitle = false;
     if (line.startsWith('### ')) {
-      lines.push({ text: line.slice(4), isTitle: true });
+      text = line.slice(4);
+      isTitle = true;
     } else if (line.startsWith('## ')) {
-      lines.push({ text: line.slice(3), isTitle: true });
+      text = line.slice(3);
+      isTitle = true;
     } else if (line.startsWith('# ')) {
-      lines.push({ text: line.slice(2), isTitle: true });
+      text = line.slice(2);
+      isTitle = true;
     } else if (line.startsWith('- ') || line.startsWith('* ')) {
-      lines.push({ text: `• ${line.slice(2)}`, isTitle: false });
-    } else {
-      lines.push({ text: line, isTitle: false });
+      text = `• ${line.slice(2)}`;
+    }
+    const fontSize = isTitle ? PDF_HEADING_FONT_SIZE : PDF_BODY_FONT_SIZE;
+    for (const wrapped of wrapPdfText(text, fontSize, encoding)) {
+      lines.push({ text: wrapped, isTitle });
     }
   }
   return lines;
 }
 
 /** 按 A4 可用高度分页（正文 18pt 行高、标题 28pt 行高） */
-function chunkPdfLines(lines: PdfLine[]): PdfLine[][] {
-  const capacityPts = 700;
+function chunkPdfLines(
+  lines: PdfLine[],
+  title: string,
+  encoding: PdfEncoding
+): PdfLine[][] {
+  const headerLineCount = wrapPdfText(
+    title,
+    PDF_TITLE_FONT_SIZE,
+    encoding
+  ).length;
+  const capacityPts = Math.max(
+    300,
+    700 - Math.max(0, headerLineCount - 1) * PDF_TITLE_LINE_HEIGHT
+  );
   const chunks: PdfLine[][] = [];
   let current: PdfLine[] = [];
   let used = 0;
@@ -223,26 +328,26 @@ function chunkPdfLines(lines: PdfLine[]): PdfLine[][] {
 function pdfPageStream(
   title: string,
   pageLines: PdfLine[],
-  encoding: 'winansi' | 'identity'
+  encoding: PdfEncoding
 ): string {
-  const maxChars = 45;
   const show = (text: string): string =>
     encoding === 'winansi'
       ? `(${escapePdfString(text)}) Tj`
       : `${toPdfHex(text)} Tj`;
+  const headerLines = wrapPdfText(title, PDF_TITLE_FONT_SIZE, encoding);
   const ops: string[] = ['BT'];
-  ops.push('/F1 20 Tf');
+  ops.push(`/F1 ${PDF_TITLE_FONT_SIZE} Tf`);
   ops.push('50 790 Td');
-  ops.push(show(title));
+  ops.push(show(headerLines[0] ?? ''));
+  for (let i = 1; i < headerLines.length; i++) {
+    ops.push(`0 -${PDF_TITLE_LINE_HEIGHT} Td`);
+    ops.push(show(headerLines[i]!));
+  }
   for (const line of pageLines) {
-    const size = line.isTitle ? 15 : 12;
+    const size = line.isTitle ? PDF_HEADING_FONT_SIZE : PDF_BODY_FONT_SIZE;
     ops.push(`/F1 ${size} Tf`);
     ops.push(`0 -${line.isTitle ? 28 : 18} Td`);
-    const truncated =
-      line.text.length > maxChars
-        ? `${line.text.slice(0, maxChars)}…`
-        : line.text;
-    ops.push(show(truncated));
+    ops.push(show(line.text));
   }
   ops.push('ET');
   return ops.join('\n');
@@ -285,8 +390,9 @@ function generateSimplePDF(
   content: string,
   font: PdfFontInput
 ): { buffer: Buffer; pages: number; cjkFont: boolean } {
-  const lines = markdownToPdfLines(content);
-  const pageChunks = chunkPdfLines(lines);
+  const encoding: PdfEncoding = font === 'standard' ? 'winansi' : 'identity';
+  const lines = markdownToPdfLines(content, encoding);
+  const pageChunks = chunkPdfLines(lines, title, encoding);
 
   if (font === 'standard') {
     return {

@@ -36,8 +36,12 @@
  * 校验分支即可证明路由正确（CS03：不为测试方便而制造副作用）。
  */
 
-import { describe, expect, it } from 'bun:test';
-import { PDFTool } from '@openliri/tool-office';
+import { describe, expect, it, beforeAll, afterAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PDFTool, wrapTextForPdf } from '@openliri/tool-office';
+import { extractDocument } from '@openliri/infra/media/doc/documentReadService';
 
 const CTX = {} as never;
 
@@ -83,5 +87,67 @@ describe('P4b：PDFTool extract/info fail-closed（原为假成功）', () => {
     const r = await tool.execute({ action: 'generate' }, CTX);
     expect(r.success).toBe(false); // 缺 title/content ⇒ 校验失败
     expect(String(r.error)).not.toContain('pdf-parse');
+  });
+});
+
+describe('PDFTool generate · 长行折行不截断', () => {
+  let dir = '';
+  const prevHome = process.env.LIRI_HOME;
+  const prevUserDataDir = process.env.LIRI_DATA_DIR;
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'pdf-wrap-'));
+    process.env.LIRI_HOME = dir;
+    // 避免用户级 data dir 覆盖影响 resolveOutputDir；测试结束恢复
+    delete process.env.LIRI_DATA_DIR;
+  });
+
+  afterAll(() => {
+    if (prevHome === undefined) delete process.env.LIRI_HOME;
+    else process.env.LIRI_HOME = prevHome;
+    if (prevUserDataDir === undefined) delete process.env.LIRI_DATA_DIR;
+    else process.env.LIRI_DATA_DIR = prevUserDataDir;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('wrapTextForPdf：按全角/半角宽度折行且保留全部字符', () => {
+    const ascii = 'A'.repeat(120) + '_TAIL_MARKER';
+    const asciiLines = wrapTextForPdf(ascii, 40);
+    expect(asciiLines.length).toBeGreaterThan(1);
+    expect(asciiLines.join('')).toBe(ascii);
+    expect(asciiLines.every((line) => line.length <= 40)).toBe(true);
+
+    const cjk = '中文'.repeat(40) + '结尾';
+    const cjkLines = wrapTextForPdf(cjk, 40);
+    expect(cjkLines.join('')).toBe(cjk);
+    // 全角按 2 单位计：每行最多 20 个汉字（或 40 单位）
+    expect(
+      cjkLines.every((line) => wrapTextForPdf(line, 40).length === 1)
+    ).toBe(true);
+    expect(cjkLines.length).toBeGreaterThan(1);
+  });
+
+  it('长行生成 PDF 后回读包含结尾（不再截断为 45 字）', async () => {
+    const tool = new PDFTool();
+    const longLine = 'Start_' + 'A'.repeat(120) + '_TAIL_MARKER';
+    const r = await tool.execute(
+      {
+        action: 'generate',
+        title: 'Long line wrap test',
+        content: `# Heading\n${longLine}\nShort line`,
+        filename: 'pdf-wrap-test.pdf',
+      },
+      CTX
+    );
+    expect(r.success).toBe(true);
+    const filePath = (r.data as { filePath: string }).filePath;
+    expect(filePath.startsWith(dir)).toBe(true);
+
+    const extracted = await extractDocument(filePath);
+    const normalized = extracted.text.replace(/\s+/g, '');
+    // 折行插入的换行去掉后应完整保留整行原文（含 120 个 A 与结尾标记）
+    expect(normalized).toContain(longLine);
+    expect(extracted.text).toContain('Short line');
+    expect(extracted.text).not.toContain('…');
   });
 });

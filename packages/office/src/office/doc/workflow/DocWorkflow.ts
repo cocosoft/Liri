@@ -296,6 +296,7 @@ export async function generateImages(
   // 并发生成（受 concurrency 限制）
   const concurrency = opts.concurrency ?? 3;
   const batches = chunkArray(pendingIds, concurrency);
+  let generatedCount = 0;
 
   for (const batch of batches) {
     await Promise.all(
@@ -310,6 +311,7 @@ export async function generateImages(
 
           const filePath = await generateImage(prompt.prompt);
           filled.imageCache.set(id, filePath);
+          generatedCount++;
 
           // 回填到节点的 imageFilePath
           const node = findNodeByPlaceholderId(filled.nodes, id);
@@ -338,7 +340,7 @@ export async function generateImages(
 
   logger.info('docWorkflow:generateImages_complete', {
     title: filled.title,
-    generated: filled.imageCache.size - pendingIds.length + 1,
+    generated: generatedCount,
     failed: filled.failedNodes.filter((n) => n.startsWith('img:')).length,
   });
 
@@ -479,34 +481,66 @@ export function diffOutline(old: DocOutline, next: DocOutline): OutlinePatch[] {
  */
 function assignPlaceholders(nodes: DocOutlineNode[]): DocOutlineNode[] {
   return nodes.map((node) => {
+    const next: DocOutlineNode = { ...node };
     if (node.imageHint && node.imageHint.trim()) {
       const id = generatePlaceholderId();
-      const placeholder = buildPlaceholderText(
+      next.placeholder = buildPlaceholderText(
         node.imageHint,
         id,
         node.imageHint
       );
-      return { ...node, placeholder };
     }
-
-    // 递归处理子节点
+    // 无论本节点是否自带图片，都要递归处理子节点（原实现提前 return 会漏掉 children）
     if (node.children) {
-      return {
-        ...node,
-        children: assignPlaceholders(node.children),
-      };
+      next.children = assignPlaceholders(node.children);
     }
-
-    return node;
+    return next;
   });
 }
 
+/** 节点正文去重：fillNode 可能把 bullets 回填成 content，避免同一要点输出两遍。 */
+function appendNodeBody(lines: string[], node: DocOutlineNode): void {
+  const bulletText = (node.bullets ?? []).join('\n').trim();
+  if (node.bullets && node.bullets.length > 0) {
+    for (const bullet of node.bullets) {
+      lines.push(`- ${bullet}`);
+    }
+    lines.push('');
+  }
+
+  if (node.content && node.content.trim() !== bulletText) {
+    lines.push(node.content);
+    lines.push('');
+  }
+
+  if (node.placeholder) {
+    lines.push(node.placeholder);
+    lines.push('');
+  }
+}
+
 /**
- * 将填充后的大纲序列化为 Markdown（含占位符）
+ * 将填充后的大纲序列化为 Markdown（含占位符）。
+ *
+ * pptx：每个大纲节点对应一页，页间插入 `---`（doc_generate / 原生 pptx 均按此分页）；
+ * 其他格式：保留总标题 + 分级标题。
  */
 function serializeOutlineToMarkdown(filled: FilledOutline): string {
-  const lines: string[] = [];
+  if (filled.format === 'pptx') {
+    const slides: string[] = [];
+    for (const node of filled.nodes) {
+      const lines: string[] = [`# ${node.title}`];
+      appendNodeBody(lines, node);
+      for (const child of node.children ?? []) {
+        lines.push(`## ${child.title}`);
+        appendNodeBody(lines, child);
+      }
+      slides.push(lines.join('\n').trim());
+    }
+    return slides.join('\n\n---\n\n');
+  }
 
+  const lines: string[] = [];
   lines.push(`# ${filled.title}`);
   lines.push('');
 
@@ -528,22 +562,7 @@ function serializeNode(node: DocOutlineNode, indent: number): string[] {
     lines.push(`${prefix} ${node.title}`);
   }
 
-  if (node.bullets && node.bullets.length > 0) {
-    for (const bullet of node.bullets) {
-      lines.push(`- ${bullet}`);
-    }
-    lines.push('');
-  }
-
-  if (node.content) {
-    lines.push(node.content);
-    lines.push('');
-  }
-
-  if (node.placeholder) {
-    lines.push(node.placeholder);
-    lines.push('');
-  }
+  appendNodeBody(lines, node);
 
   if (node.children) {
     for (const child of node.children) {

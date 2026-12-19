@@ -17,7 +17,7 @@
      `powerShellTrustLevel` ⇒ `powershell`、`notebook.test.ts` ⇒ `notebook`）；
   ② 测试**直接 import 其实现类**（如 `import { FileEditTool }` ⇒ `file_edit`）。
 - 附加约束：通道证据须位于 `app/tests/channels/**`；单文件涉及 >5 个标识视为「列举型」测试，其 import 不作证据。
-- 2026-12-19 收紧：`*Stub.test.ts` / `*Config.test.ts` 只验证配置解析或占位实现，**不作为专属验证信号**（不升 `core`）；需要时用 overrides 显式登记。
+- 2026-12-19 收紧：`*Stub.test.ts` / `*Config.test.ts` 的**文件名**不再直接作为专属验证信号（只验证配置解析或占位实现者不升 `core`）；但若其直接 import 实现类/工厂（如 `signalStub` 的 `createSignalChannel`、`ircStub` 的本地 TCP 协议测试），仍按「实现类导入」计入证据；纯配置测试需要时用 overrides 显式登记。
 - 收紧原因（实证）：旧判据「任意测试里出现过带引号的标识」把埋点字符串（`analyticsIdentityBuckets` 的 `file_write`）、
   模型类型（`deriveModelType` 的 `image`）、XML 解析样本（`InvokeXmlParser` 的 `bash`）都算成「专属测试」，
   令 `core` 被稀释 —— 证据列看起来权威，实际只是"某处提到过"。
@@ -31,7 +31,7 @@
 
 | 面 | 总数 | core | community | experimental |
 |---|---:|---:|---:|---:|
-| 消息通道 | 27 | 14 | 12 | 1 |
+| 消息通道 | 27 | 16 | 10 | 1 |
 | 内建工具 | 82 | 56 | 26 | 0 |
 
 ## 消息通道
@@ -47,8 +47,8 @@
 | `wechat` | core | `app/tests/channels/wechatIngress.test.ts`（测试文件名） | — | — | — | ✓ |
 | `slack` | core | `app/tests/channels/slackRequestShape.test.ts`（测试文件名） | — | ✓ | ✓ | ✓ |
 | `line` | core | `app/tests/channels/lineRequestShape.test.ts`（测试文件名） | — | ✓ | ✓ | ✓ |
-| `irc` | community | —（无专属测试） | — | — | — | — |
-| `nostr` | experimental | —（无专属测试） | — | — | — | — |
+| `irc` | core | `app/tests/channels/ircStub.test.ts`（实现类导入） | — | — | — | — |
+| `nostr` | experimental | `app/tests/channels/nostrStub.test.ts`（实现类导入） | — | — | — | — |
 | `email` | core | `app/tests/channels/emailChannelDefaultTrust.test.ts`（测试文件名） | — | — | ✓ | ✓ |
 | `sms` | core | `app/tests/channels/smsProviderRequests.test.ts`（测试文件名） | — | — | — | — |
 | `webhook` | core | `app/tests/channels/WebhookVerify.test.ts`（测试文件名） | — | — | — | — |
@@ -58,7 +58,7 @@
 | `zalo` | community | —（无专属测试） | — | — | ✓ | ✓ |
 | `yuanbao` | community | —（无专属测试） | — | — | ✓ | ✓ |
 | `whatsapp` | community | —（无专属测试） | — | ✓ | ✓ | ✓ |
-| `signal` | community | —（无专属测试） | — | — | ✓ | ✓ |
+| `signal` | core | `app/tests/channels/signalStub.test.ts`（实现类导入） | — | — | ✓ | ✓ |
 | `matrix` | community | —（无专属测试） | — | — | ✓ | ✓ |
 | `facebook` | community | —（无专属测试） | — | ✓ | ✓ | ✓ |
 | `twitter` | community | —（无专属测试） | — | — | ✓ | ✓ |

@@ -19,8 +19,9 @@
  *      `powerShellTrustLevel` ⇒ `powershell`、`notebook.test.ts` ⇒ `notebook`）；
  *   ② 测试直接 import 该工具/通道的实现类（`import { FileEditTool }` ⇒ `file_edit`）。
  * 附加约束：通道证据须在 `app/tests/channels/**`；单文件涉及 >5 个标识视为列举型，其 import 不作证据。
- * 2026-12-19 收紧：`*Stub` / `*Config` 测试只验证配置解析或占位实现，**不算**专属验证信号（不升 core）；
- * 需要时用 overrides 显式登记。
+ * 2026-12-19 收紧：`*Stub` / `*Config` 测试的**文件名**不再直接作为专属验证信号（仅验证配置解析/占位实现者不升 core）；
+ * 但若测试直接 import 实现类/工厂（如 `signalStub` 的 `createSignalChannel`，或 `ircStub` 的本地 TCP 协议测试），
+ * 仍按「实现类导入」计入证据。纯配置测试需要时用 overrides 显式登记。
  * 2026-12-19 能力矩阵：消息通道表输出「交互卡片 / 文件上传 / 图片消息」列，直接解析各通道源码的
  * `ChannelCapabilities`；解析失败或字段缺失即生成失败（fail-closed）。
  * 普通字符串提及**不再计入**等级（需要时用 overrides 显式登记）。
@@ -262,13 +263,13 @@ function resolveEvidence(
 ): Map<string, Evidence> {
   const out = new Map<string, Evidence>();
   const scoped = tests.filter(
-    (t) =>
-      (!opts.channelDomain || t.rel.startsWith(CHANNEL_TEST_DOMAIN)) &&
-      !isShallowEvidenceTest(t.stemNorm)
+    (t) => !opts.channelDomain || t.rel.startsWith(CHANNEL_TEST_DOMAIN)
   );
   const byLongest = [...ids].sort((a, b) => norm(b).length - norm(a).length);
 
   for (const t of scoped) {
+    // 浅层命名只禁止「文件名直判」；真正 import 实现类/工厂的测试仍可由下方导入证据命中
+    if (isShallowEvidenceTest(t.stemNorm)) continue;
     const owner = byLongest.find((id) => t.stemNorm.startsWith(norm(id)));
     if (owner && !out.has(owner))
       out.set(owner, { rel: t.rel, via: '测试文件名' });
@@ -278,7 +279,12 @@ function resolveEvidence(
     const imported = ids.filter((id) => {
       const n = norm(id);
       return t.imports.some(
-        (x) => x === n || x === `${n}tool` || x === `${n}channel`
+        (x) =>
+          x === n ||
+          x === `${n}tool` ||
+          x === `${n}channel` ||
+          x === `create${n}channel` ||
+          x === `create${n}tool`
       );
     });
     if (imported.length > LISTING_TEST_ID_LIMIT) continue;
@@ -435,7 +441,7 @@ function render(data: { channels: Row[]; tools: Row[] }): string {
      \`powerShellTrustLevel\` ⇒ \`powershell\`、\`notebook.test.ts\` ⇒ \`notebook\`）；
   ② 测试**直接 import 其实现类**（如 \`import { FileEditTool }\` ⇒ \`file_edit\`）。
 - 附加约束：通道证据须位于 \`app/tests/channels/**\`；单文件涉及 >5 个标识视为「列举型」测试，其 import 不作证据。
-- 2026-12-19 收紧：\`*Stub.test.ts\` / \`*Config.test.ts\` 只验证配置解析或占位实现，**不作为专属验证信号**（不升 \`core\`）；需要时用 overrides 显式登记。
+- 2026-12-19 收紧：\`*Stub.test.ts\` / \`*Config.test.ts\` 的**文件名**不再直接作为专属验证信号（只验证配置解析或占位实现者不升 \`core\`）；但若其直接 import 实现类/工厂（如 \`signalStub\` 的 \`createSignalChannel\`、\`ircStub\` 的本地 TCP 协议测试），仍按「实现类导入」计入证据；纯配置测试需要时用 overrides 显式登记。
 - 收紧原因（实证）：旧判据「任意测试里出现过带引号的标识」把埋点字符串（\`analyticsIdentityBuckets\` 的 \`file_write\`）、
   模型类型（\`deriveModelType\` 的 \`image\`）、XML 解析样本（\`InvokeXmlParser\` 的 \`bash\`）都算成「专属测试」，
   令 \`core\` 被稀释 —— 证据列看起来权威，实际只是"某处提到过"。

@@ -193,8 +193,13 @@ function renderNode(node: HtmlNode): string {
     }
     case 'img': {
       const src = (node.attrs.src ?? '').trim();
-      if (!src || src.startsWith('data:')) return '';
       const alt = (node.attrs.alt ?? '').trim();
+      if (!src) return '';
+      if (src.startsWith('data:')) {
+        // OFF-19：docx 内嵌图片在 mammoth HTML 中为 data URI；不内联 base64（避免撑爆上下文），
+        // 但保留可读占位标记（alt 优先），不再整图静默丢弃。
+        return alt ? `[图片: ${alt}]` : '[图片]';
+      }
       return `![${alt}](${src})`;
     }
     case 'code': {

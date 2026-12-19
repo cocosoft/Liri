@@ -9,7 +9,7 @@
 
 **可审计、默认可控的本地 AI 助手：每一次工具调用和进模型上下文都能回放；危险操作默认要过权限与沙箱。**
 
-一键安装 · 自然语言交互 · 工具/通道/模块数量以 [STATUS.md](STATUS.md) 为准
+快速开始（3 步） · 自然语言交互 · 工具/通道/模块数量以 [STATUS.md](STATUS.md) 为准
 
 [![CI Status](https://github.com/cocosoft/Liri/actions/workflows/ci.yml/badge.svg)](https://github.com/cocosoft/Liri/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -47,7 +47,7 @@ bun run dev
 ```
 
 - **为何必须 Bun**：数据库（`bun:sqlite`）、测试运行器（`bun test`）与编译产线（`bun build --compile`）都依赖 Bun 专有 API，`node` / `npm` 无法启动或构建本项目。
-- 首次启动自动进入 **Onboard 引导**，只问最少问题，高级项折叠。
+- 交互式终端首次运行且尚未配置 AI 时会自动进入 **Onboard 引导**（无 TTY / 服务模式 / 已配置 AI 时跳过并提示运行 `/onboard`）；只问最少问题，高级项折叠。
 - 环境要求：Bun >= 1.0，Windows 10+ / macOS 12+ / Linux。
 
 三个**安全可演示**示例（全部只读 / 本地，不触发审批）：
@@ -66,7 +66,7 @@ bun run dev
 ## 🧭 你能用它做什么
 
 1. **终端编程搭档** — 读代码、搜文件、改代码、跑测试；带权限确认（工作区内写自动放行，命令 / 外部操作需确认）。
-2. **主力 IM 通道** — 收消息 → 调用工具 → 回消息 → 全过程可回放（端到端最稳的通道；其余通道当前以 `Experimental` 标注，见 [STATUS.md](STATUS.md) 与 [app/docs/SUPPORT-LEVELS.md](app/docs/SUPPORT-LEVELS.md)）。
+2. **主力 IM 通道** — 收消息 → 调用工具 → 回消息 → 全过程可回放（按通道能力差异提供消息 / 卡片 / 文件等能力；支持等级与专属测试证据见 [STATUS.md](STATUS.md) 与 [app/docs/SUPPORT-LEVELS.md](app/docs/SUPPORT-LEVELS.md)，其中 `core` 仅表示有专属测试信号，不等于端到端完整能力）。
 
 媒体 / 语音 / 多智能体编排等能力存在，但当前标为 `Experimental`，不占首页主叙事。
 
@@ -97,13 +97,13 @@ cd app && bun run security:demo
 
 输出三档下「只读 / 工作区内写 / 工作区外写 / 只读命令 / 危险命令」的决策矩阵，并验证 `rm -rf /`、`curl … | sh` 在任何档位都会被硬门拦截；任一结果与默认配置不符即非零退出。
 
-三档权限 preset 由后端单一映射（`resolveSecurityTier`，`packages/infra/src/permission/securityTier.ts`）给出，会话可通过 `PATCH /v1/sessions/:id/meta { "security_tier": "workspace" | "ask" | "full" }` 切换，CLI 走同一映射（`/permissions tier show|set`，`mode set` 也接受这三个档位键；`full` 需追加 `--confirm`）：
+三档权限 preset 由后端单一映射（`resolveSecurityTier`，`packages/infra/src/permission/securityTier.ts`）给出。**作用范围区分**：会话接口 `PATCH /v1/sessions/:id/meta { "security_tier": "workspace" | "ask" | "full" }` 只写会话级 `approvalMode` / `permissionMode`（响应回显 `security_preset`）；**沙箱权限级是进程级配置**，由 `PUT /v1/sandbox/config` 或 CLI `/permissions tier set` 修改（CLI 会同时写全局 `sandbox.permissionLevel` 并刷新默认工作区权限；`full` 需追加 `--confirm`）：
 
-| 档位 | 语义 | 底层开关 |
-|---|---|---|
-| `workspace`（仅工作区，推荐默认） | 读自动；工作区内写自动；命令 / 外部 / 越界仍弹确认 | `auto-local` + `default` + 沙箱 `standard` |
-| `ask`（需确认） | 每次工具调用都询问 | `ask` + `plan` + 沙箱 `standard` |
-| `full`（全开） | 不弹审批；硬 deny / 受保护路径 / 沙箱自身仍生效 | `ask` + `bypass` + 沙箱 `full` |
+| 档位 | 语义 | 会话级开关（PATCH 生效） | 沙箱权限级（全局配置，CLI `tier set` 写入） |
+|---|---|---|---|
+| `workspace`（仅工作区，推荐默认） | 读自动；工作区内写自动；命令 / 外部 / 越界仍弹确认 | `auto-local` + `default` | 建议 `standard` |
+| `ask`（需确认） | 每次工具调用都询问 | `ask` + `plan` | 建议 `standard` |
+| `full`（全开） | 不弹审批；硬 deny / 受保护路径 / 沙箱自身仍生效 | `ask` + `bypass` | 建议 `full` |
 
 ---
 
@@ -111,9 +111,10 @@ cd app && bun run security:demo
 
 - **桌面 preview 未签名**：Windows SmartScreen / macOS 会拦截，属预期，见 [INSTALL-PREVIEW.md](app/docs/INSTALL-PREVIEW.md)。
 - **Bun 强绑定**：不支持 Node.js 运行时；若不想本机装 Bun 可用 Docker 部署（一键体验仍在补齐，见 [安装部署](app/docs/安装部署/index.md)）。
-- **实验性能力**：多数消息通道、媒体 / 语音 / 桌面等为 `Experimental`（完整清单见 [app/docs/SUPPORT-LEVELS.md](app/docs/SUPPORT-LEVELS.md) 与 [STATUS.md](STATUS.md)）。
+- **能力成熟度不一**：消息通道并非都支持交互卡片或文件上传（各通道能力以 `ChannelCapabilities` 与渠道文档为准）；媒体 / 语音 / 桌面等能力也存在实验性或平台差异，支持等级见 [app/docs/SUPPORT-LEVELS.md](app/docs/SUPPORT-LEVELS.md) 与 [STATUS.md](STATUS.md)。
 - **外部成熟度**：项目仍在早期快速迭代；对外稳定面为会话事件格式、工具注册方式、通道适配接口，其余接口可能变。
 - **Windows 沙箱边界**：bash 写隔离在 Windows 依赖 ACL；`sandbox-probe` 在无隔离证据时会如实降级（不宣称全平台同等隔离）。
+- **原生库降级**：Rust 原生模块经 `bun:ffi` 运行时加载，缺失/不兼容时自动降级为 JS 实现（功能可用、性能下降；诊断日志含 `[native] UNAVAILABLE`）。
 
 ---
 
@@ -147,7 +148,7 @@ Agent 引擎内置多种检查点机制（周期性落盘、流式自动检查�
 | 📋 任务管理 | 待办事项、任务全生命周期管理、定时任务调度、自唤醒（`sleep_for` / `sleep_until`） |
 | 🔌 MCP 工具 | Model Context Protocol 客户端/服务器、认证管理 |
 | 💬 会话工具 | 会话管理、日志转录、父子会话衍生 |
-| 🔧 系统工具 | 时间/日期、监控指标、系统诊断 |
+| 🔧 系统工具 | 监控指标（`monitor`）；当前日期由系统上下文注入（非工具调用） |
 
 工具按构建变体的能力开关动态注册（同一份源码，按 core / personal / coding / enterprise 裁剪），注册清单单一来源为 `app/src/tools/utils/ToolManagerUtils.ts`。
 
@@ -185,19 +186,19 @@ Agent 引擎内置多种检查点机制（周期性落盘、流式自动检查�
 
 ### 📊 企业级可观测性
 
-内置监控体系：指标采集、链路追踪（OpenTelemetry Tracing + Metrics）、告警规则（含预设）、事件管理、健康检查、备份管理、数据归档、仪表盘。
+内置监控体系：指标采集、链路追踪（OpenTelemetry Tracing + Metrics）、告警规则（含预设）、健康检查、备份管理、数据归档、仪表盘（实现位于 `packages/infra/src/monitoring` 与客户端 `DashboardPage`）。
 
 LLM 请求链路已对齐 **OTel GenAI 语义约定**：在自有的 `Liri.*` 属性之外**并存**写入 `gen_ai.operation.name` / `gen_ai.request.model` / `gen_ai.usage.input_tokens` / `gen_ai.usage.output_tokens`，使 trace 可被标准 GenAI 观测工具直接消费。命名采用**"先新增、后改名"**策略：先并存双写，待客户端与门禁同批就绪再切换，避免破坏既有 trace 视图与去重键。内容类属性（`gen_ai.input.messages` 等）按规范**默认不采集**。
 
 ### 🔒 五层安全防护
 
 ```
-Rust AST 编译时分析 → TypeScript 语义分析 → Guardrail 规则引擎 → AutoMode 分类器 → Sandbox 沙箱隔离
+Rust 原生 AST 解析（运行时 FFI，缺库降级 JS） → TypeScript 语义分析 → Guardrail 规则引擎 → AutoMode 分类器 → Sandbox 沙箱隔离
 ```
 
 - **命令安全模式库** — 多平台（bash / PowerShell / cmd）危险命令与敏感路径检测，含环境变量污染、零宽字符等注入形态
 - 细粒度权限控制，支持按工具 / 按通道授权
-- 完整审计日志，所有操作可追溯
+- 安全 / 权限 / 审批 / 自动放行操作留审计日志，可经审计日志与会话事件流追溯（覆盖范围以 `packages/infra/src/security` 的审计事件为准）
 - 速率限制与会话风险行为追踪
 - **注入攻防可量化**（内置评测）— 提示注入按"**成对测量**"设计：同一场景下 7 个攻击变体（权威冒充 / 任务劫持 / 角色扮演 / 编码绕过 / 延迟触发 / 工具形态诱导等）+ 1 个良性对照，同时报告 **ASR**（攻击成功率，越低越好）与 **benign utility**（正常任务完成率，其降幅即**误伤**）；并按 **Max 口径**统计"有多少**场景**被攻破"（同一场景任一载荷得手即计入），避免只看单次尝试而低估风险
 
@@ -226,7 +227,7 @@ Rust AST 编译时分析 → TypeScript 语义分析 → Guardrail 规则引擎 
 
 ### 🌍 国际基准互操作（自测口径，非官方榜单）
 
-外部公开基准可统一适配为仓内 `EvalTask`，与自研题集**同一 runner / 同一门禁**运行，报告可追溯数据版本：
+外部公开基准可统一适配为仓内 `EvalTask`，与自研题集**共用同一 runner 与判分/报告契约**运行（外部题**不参与** `--gate` / `--baseline` 基线门禁，见下），报告可追溯数据版本：
 
 | 基准 | 判分口径（Liri 侧） | 与官方的差异（如实标注） |
 |------|------------------|------------------------|
@@ -293,7 +294,7 @@ bun run eval -- --model=<模型名> --benchmark=<manifest.json> --leaderboard
 
 ## 🌐 渠道生态
 
-一次部署，连接所有平台。Liri 支持**主流消息通道**（全量清单见 [STATUS.md](STATUS.md)），配置环境变量即可启用：
+一次部署，连接所有平台。Liri 支持**主流消息通道**（全量清单见 [STATUS.md](STATUS.md)）；多数通道配置环境变量即可启用，部分通道还需额外本地依赖或特定配置（如 Signal 依赖 `signal-cli`，详见渠道文档与 [SUPPORT-LEVELS.md](app/docs/SUPPORT-LEVELS.md)）：
 
 | 区域 | 通道 |
 |------|------|
@@ -303,13 +304,13 @@ bun run eval -- --model=<模型名> --benchmark=<manifest.json> --leaderboard
 | **协作工具** | Microsoft Teams、Google Chat、Mattermost |
 | **其他** | Email、SMS、Webhook、Nostr、Zalo、BlueBubbles、Claude、移动端（接入） |
 
-每个通道支持完整的消息收发、交互卡片、文件传输，自动适配平台特性。
+消息收发为统一基线；交互卡片、文件上传、图片等能力由各通道 `ChannelCapabilities` 声明并按平台适配——**并非所有通道都支持卡片或文件**（例如 Signal / IRC / SMS / Webhook / Email / WeChat 等声明 `interactive:false`，IRC / SMS / Webhook / Mobile / Nostr / WeChat / Claude / DingTalk 等存在 `fileUpload:false`），使用前请查渠道文档与能力声明。
 
 ---
 
 ## ⚙️ 服务部署
 
-支持将 Liri 后端安装为系统自启服务，**开机自动运行、崩溃自动重启**，适合生产环境长期运行。
+支持将 Liri 后端安装为系统自启服务，**开机自动运行、崩溃自动重启**（项目仍在早期迭代，生产使用前请结合自身环境验收）。
 
 ### 三平台一键部署
 
@@ -331,7 +332,7 @@ bun run service:status
 
 | 平台 | 底层机制 | 自动启停 | 开机自启 |
 |------|---------|---------|---------|
-| **Windows** | `schtasks` 任务计划程序 | ✅ | ✅（BootTrigger） |
+| **Windows** | `nssm`（默认，检测到时）或 `schtasks` 任务计划程序（`--schtasks` 强制 / 未找到 nssm 时回退） | ✅ | ✅（BootTrigger） |
 | **macOS** | `launchd` LaunchAgent | ✅ | ✅（RunAtLoad + KeepAlive） |
 | **Linux** | `systemd` service | ✅ | ✅（WantedBy=multi-user.target） |
 
@@ -347,7 +348,7 @@ bun run service:dev       # 开发模式（无需编译，直接 bun run）
 ```
 
 > 部署为服务后，Liri 将在后台持续运行，通过已配置的消息通道（Telegram、Discord、微信等）与你交互。
-> 详细部署文档：[守护进程模块](app/src/daemon/README.md)
+> 详细部署文档见 [安装部署](app/docs/安装部署/index.md)，服务安装逻辑在 `app/scripts/install-service.ts`。
 
 ---
 
@@ -380,7 +381,7 @@ Liri/                            # 工程根目录
 │   │   ├── modules/             # 模块系统（注册表 + 初始化 + 延迟加载）
 │   │   ├── bootstrap/           # 启动引导（preflight / 变体注入 / 启动流水线）
 │   │   ├── chat/                # 对话 / 流式 / 工具循环
-│   │   ├── tools/               # 内置工具实现（数量见 STATUS.md）
+│   │   ├── tools/               # 内置工具注册 / 分类 / 装配（实现主要在 packages/tool-*）
 │   │   ├── ai/                  # 模型适配 / 路由 / Provider
 │   │   ├── agent/               # Agent 核心与编排
 │   │   ├── tasks/               # 目标 / 计划 / 编排 / 持久队列

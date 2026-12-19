@@ -302,6 +302,12 @@ export const zhWorkspaceOffice = {
   docTemplateWeekly: "周报",
   docTemplateMeeting: "会议纪要",
   docTemplateTechDesign: "技术设计",
+  docTemplatePrd: "PRD",
+  docModuleNotReadyTitle: "文档模块未就绪",
+  docModuleNotReadyHint: "请稍后重试",
+  docDegradedTitle: "OfficeCLI 未安装（降级模式）",
+  docDegradedHint:
+    "仍可使用内置原生生成器创建文档；高级版式、编辑与渲染需安装 OfficeCLI。",
   docTemplateInputs: "输入",
   docTemplateWeeklyScenario: "本周工作总结与下周计划",
   docTemplateWeeklyInputs: "工作事项列表",

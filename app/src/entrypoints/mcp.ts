@@ -36,6 +36,8 @@ import {
 import { findToolByName } from '../tools/types/Tool';
 // 2026-11-30：`tools/list` 的定义转换抽出（单工具失败只跳过该工具，不整表塌空）
 import { buildMcpToolList } from './mcpToolList.js';
+// OFF-20：内置文档模板作为 MCP Resource 暴露（resources/list + resources/read）
+import { registerTemplateResourceHandlers } from './mcpTemplateResources.js';
 import { getEmptyToolPermissionContext } from '../tools/types/PermissionContext';
 import { ToolUseContext } from '../tools/types/ToolUseContext';
 import { createToolManager } from '@modules/tools';
@@ -109,9 +111,13 @@ export async function startMCPServer(
     {
       capabilities: {
         tools: {},
+        resources: {},
       },
     }
   );
+
+  // OFF-20：把内置文档模板登记为 MCP Resource（resources/list / resources/read）
+  registerTemplateResourceHandlers(server);
 
   // 设置ListTools请求处理器
   server.setRequestHandler(

@@ -275,6 +275,17 @@ export class TemplateEngine {
   }
 
   /**
+   * 读取模板源文件内容（供模板市场预览 / MCP Resource 读取）；模板或文件缺失返回 null
+   */
+  getTemplateSource(templateName: string): string | null {
+    const meta = this.templates.get(templateName);
+    if (!meta) return null;
+    const templatePath = resolve(this.resolveTemplateDir(), meta.path);
+    if (!existsSync(templatePath)) return null;
+    return readFileSync(templatePath, 'utf-8');
+  }
+
+  /**
    * 获取模板输出格式
    */
   getOutputFormat(templateName: string): string {

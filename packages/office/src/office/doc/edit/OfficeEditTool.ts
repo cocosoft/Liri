@@ -118,7 +118,9 @@ async function defaultRunner(
     return {
       ok: false,
       stdout: String(e.stdout ?? '').trim(),
-      error: String(e.stderr ?? e.message ?? err).trim().slice(0, 500),
+      error: String(e.stderr ?? e.message ?? err)
+        .trim()
+        .slice(0, 500),
     };
   }
 }
@@ -182,7 +184,8 @@ const EDIT_PARAMS: ToolParam[] = [
   {
     name: 'props',
     type: 'object',
-    description: 'set/add 的属性键值（key=value，如 { text: "新内容", bold: true }）',
+    description:
+      'set/add 的属性键值（key=value，如 { text: "新内容", bold: true }）',
     required: false,
   },
   {
@@ -219,7 +222,8 @@ const EDIT_PARAMS: ToolParam[] = [
   {
     name: 'mode',
     type: 'string',
-    description: 'view 模式（text / annotated / outline / stats / issues，默认 outline）',
+    description:
+      'view 模式（text / annotated / outline / stats / issues，默认 outline）',
     required: false,
   },
   {
@@ -325,7 +329,11 @@ function buildCommandArgs(
     const to = input['to'];
     const after = input['after'];
     const before = input['before'];
-    if (typeof to !== 'string' && typeof after !== 'string' && typeof before !== 'string') {
+    if (
+      typeof to !== 'string' &&
+      typeof after !== 'string' &&
+      typeof before !== 'string'
+    ) {
       return { error: 'move 需要 to / after / before 之一' };
     }
     return [
@@ -348,13 +356,7 @@ function buildCommandArgs(
   if (!Array.isArray(commands) || commands.length === 0) {
     return { error: 'batch 需要非空 commands 数组' };
   }
-  return [
-    'batch',
-    dest,
-    '--commands',
-    JSON.stringify(commands),
-    '--json',
-  ];
+  return ['batch', dest, '--commands', JSON.stringify(commands), '--json'];
 }
 
 /**
@@ -388,15 +390,16 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
     isDestructive: () => false,
     isConcurrencySafe: () => false,
 
-    async execute(
-      input: Record<string, unknown>,
-      _context?: ToolUseContext
-    ) {
+    async execute(input: Record<string, unknown>, _context?: ToolUseContext) {
       const startedAt = Date.now();
       const rawPath =
         typeof input['file_path'] === 'string' ? input['file_path'].trim() : '';
       if (!rawPath) {
-        return failure('file_path 必填：既有 Office 文档路径', 'tool_error', startedAt);
+        return failure(
+          'file_path 必填：既有 Office 文档路径',
+          'tool_error',
+          startedAt
+        );
       }
       const source = resolve(rawPath);
       if (!existsSync(source) || !statSync(source).isFile()) {
@@ -430,7 +433,10 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
 
       const outputDir = getOutputDir();
       let dest: string;
-      if (typeof input['output_path'] === 'string' && input['output_path'].trim()) {
+      if (
+        typeof input['output_path'] === 'string' &&
+        input['output_path'].trim()
+      ) {
         dest = resolve(input['output_path'].trim());
       } else {
         const base = basename(source, extname(source));
@@ -473,7 +479,9 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
         }
         const runResult = await runner(built);
         if (!runResult.ok) {
-          throw new Error(`officecli ${editOp} 失败：${runResult.error ?? '未知错误'}`);
+          throw new Error(
+            `officecli ${editOp} 失败：${runResult.error ?? '未知错误'}`
+          );
         }
 
         if (MUTATION_OPS.has(editOp)) {

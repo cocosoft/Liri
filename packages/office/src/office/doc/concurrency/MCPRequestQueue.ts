@@ -115,10 +115,12 @@ export class MCPRequestQueue {
         settled: false,
         running: false,
       };
-      task.timer = setTimeout(() => this.handleTimeout(task, timeoutMs), timeoutMs);
+      task.timer = setTimeout(
+        () => this.handleTimeout(task, timeoutMs),
+        timeoutMs
+      );
 
-      const queue =
-        request.type === 'read' ? this.readQueue : this.writeQueue;
+      const queue = request.type === 'read' ? this.readQueue : this.writeQueue;
       queue.push(task);
       this.pendingCount++;
 

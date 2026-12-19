@@ -170,10 +170,7 @@ export class DocOrchestrator {
             success?: boolean;
             error?: string;
           };
-          if (
-            resultObj.status === 'failure' ||
-            resultObj.success === false
-          ) {
+          if (resultObj.status === 'failure' || resultObj.success === false) {
             const errMsg = resultObj.error ?? '未知错误';
             hooks?.onStepEnd?.({
               tool: step.tool,

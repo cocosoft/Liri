@@ -572,6 +572,3 @@ export class DocGenerateTool extends BaseTool {
 export function createDocGenerateTool(): DocGenerateTool {
   return new DocGenerateTool();
 }
-
-
-

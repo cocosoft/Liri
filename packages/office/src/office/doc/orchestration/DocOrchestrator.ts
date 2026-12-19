@@ -161,32 +161,39 @@ export class DocOrchestrator {
         );
         const stepElapsed = Date.now() - stepStartedAt;
 
-        // 工具返回失败状态（未抛异常）时终止
-        if (
-          typeof stepResult === 'object' &&
-          stepResult !== null &&
-          (stepResult as { status?: string; success?: boolean }).status ===
-            'failure'
-        ) {
-          const errMsg = (stepResult as { error?: string }).error ?? '未知错误';
-          hooks?.onStepEnd?.({
-            tool: step.tool,
-            outcome: 'failed',
-            error: errMsg,
-          });
-          logger.warn('编排步骤失败（工具返回失败状态）', {
-            workflow: workflowName,
-            tool: step.tool,
-            error: errMsg,
-            completedSteps,
-            stepElapsedMs: stepElapsed,
-            paramsSnapshot: JSON.stringify(accumulatedParams),
-          });
-          return {
-            success: false,
-            completedSteps,
-            error: `步骤 ${step.tool} 失败: ${errMsg}`,
+        // 工具返回失败状态（未抛异常）时终止：
+        // DocGenerateTool 等返回 { success:false, error }（无 status），只认 status='failure'
+        // 会把失败当成功继续发邮件且不带附件。
+        if (typeof stepResult === 'object' && stepResult !== null) {
+          const resultObj = stepResult as {
+            status?: string;
+            success?: boolean;
+            error?: string;
           };
+          if (
+            resultObj.status === 'failure' ||
+            resultObj.success === false
+          ) {
+            const errMsg = resultObj.error ?? '未知错误';
+            hooks?.onStepEnd?.({
+              tool: step.tool,
+              outcome: 'failed',
+              error: errMsg,
+            });
+            logger.warn('编排步骤失败（工具返回失败状态）', {
+              workflow: workflowName,
+              tool: step.tool,
+              error: errMsg,
+              completedSteps,
+              stepElapsedMs: stepElapsed,
+              paramsSnapshot: JSON.stringify(accumulatedParams),
+            });
+            return {
+              success: false,
+              completedSteps,
+              error: `步骤 ${step.tool} 失败: ${errMsg}`,
+            };
+          }
         }
 
         if (typeof stepResult === 'string') {
@@ -197,8 +204,9 @@ export class DocOrchestrator {
           if (typeof strOut === 'string') {
             output = strOut;
           }
-          // doc:create-docx → 提取生成的文件路径，注入后续 mail:send 附件
-          if (step.tool === 'doc:create-docx') {
+          // 文档生成步骤（doc:create-docx / doc:command）→ 提取文件路径，注入后续 mail:send 附件
+          const docProducingTools = new Set(['doc:create-docx', 'doc:command']);
+          if (docProducingTools.has(step.tool)) {
             const data = (stepResult as { data?: { filePath?: string } }).data;
             if (data?.filePath) {
               const existing = accumulatedParams.attachments;
@@ -215,14 +223,11 @@ export class DocOrchestrator {
                 attachments: accumulatedParams.attachments,
               });
             } else {
-              logger.warn(
-                '编排步骤 doc:create-docx 未返回 filePath，无法注入附件',
-                {
-                  workflow: workflowName,
-                  tool: step.tool,
-                  resultKeys: Object.keys(stepResult as object),
-                }
-              );
+              logger.warn('编排步骤未返回 filePath，无法注入附件', {
+                workflow: workflowName,
+                tool: step.tool,
+                resultKeys: Object.keys(stepResult as object),
+              });
             }
           }
         }

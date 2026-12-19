@@ -123,6 +123,7 @@ function makeHarness(
       installed: boolean;
       version?: string;
       path?: string;
+      incompatible?: boolean;
       constraint: { knownIncompatible: string[] };
     }>;
     resolveOutputDir?: () => string;
@@ -141,6 +142,7 @@ function makeHarness(
     installed: overrides.detection?.installed ?? true,
     version: overrides.detection?.version,
     path: overrides.detection?.path,
+    incompatible: overrides.detection?.incompatible,
   };
   const detection: Harness['detection'] = {
     detectCalls: 0,
@@ -353,7 +355,10 @@ describe('A6-1-2c DocLifecycleService', () => {
 
     await h.service.onDestroy();
     expect(h.service.getStatus()).toBe(DocModuleStatus.SHUTDOWN);
-    expect(h.tools.unregistered).toEqual(['office:workflow']);
+    expect(h.tools.unregistered).toEqual([
+      'office:workflow',
+      'office:doc-pipeline',
+    ]);
     expect(h.tools.disposed).toBe(2);
   });
 
@@ -373,6 +378,23 @@ describe('A6-1-2c DocLifecycleService', () => {
     expect(h.installPromptCalls).toBe(1);
     expect(h.audits.map((a) => a.operation)).toEqual(['doc_init_degraded']);
     // 版本不兼容分支提前 return（不注册编排工具/不启动健康检查）
+    expect(h.tools.registered).toEqual([]);
+  });
+
+  it('detect 返回 incompatible=true（不在 knownIncompatible 黑名单）也必须降级', async () => {
+    const h = makeHarness({
+      detection: {
+        installed: true,
+        version: '2.0.0',
+        incompatible: true,
+      },
+    });
+
+    await h.service.onReady();
+
+    expect(h.service.getStatus()).toBe(DocModuleStatus.DEGRADED);
+    expect(h.mcp.calls).toEqual([]);
+    expect(h.audits.map((a) => a.operation)).toEqual(['doc_init_degraded']);
     expect(h.tools.registered).toEqual([]);
   });
 

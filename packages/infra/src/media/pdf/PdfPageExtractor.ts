@@ -29,17 +29,26 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import * as path from 'path';
 import * as fs from 'fs';
 import { randomUUID } from 'crypto';
 import { resolveTempDir } from '@openliri/infra/environment';
+import { findExecutableInPath } from '../doc/officeRenderAdapter';
 
 const logger = getLogger('media:pdf-extractor');
 
 /** 异步执行（阻塞源收敛 2026-10-04，台账 V-2）：pdftoppm 超时 60s，原 `execSync` 会同步阻塞到结束 */
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile) as unknown as (
+  file: string,
+  args: readonly string[],
+  options?: {
+    timeout?: number;
+    windowsHide?: boolean;
+    encoding?: BufferEncoding;
+  }
+) => Promise<{ stdout: string; stderr: string }>;
 
 /** 提取的单页图片 */
 export interface ExtractedPage {
@@ -107,10 +116,21 @@ export async function extractPdfPages(
     logger.warn('PdfPageExtractor · pdftoppm 不可用，尝试 pdf.js', {
       error: (err as Error).message,
     });
+    // 清理 pdftoppm 可能留下的半成品页面，避免回退 pdf.js 时混入/泄漏
+    try {
+      fs.rmSync(outputDir, { recursive: true, force: true });
+    } catch {
+      // @ignore-catch — 清理临时目录失败不阻断回退
+    }
     // 回退到 pdf.js（如果已安装）
     try {
       return await extractWithPdfJs(pdfPath, outputDir, dpi, format, options);
     } catch (err2) {
+      try {
+        fs.rmSync(outputDir, { recursive: true, force: true });
+      } catch {
+        // @ignore-catch — 失败路径清理不覆盖主错误
+      }
       throw new Error(
         `PDF 页面提取失败：pdftoppm 和 pdf.js 均不可用。${(err2 as Error).message}`
       );
@@ -137,10 +157,10 @@ async function extractWithPdfToPpm(
 
   args.push(pdfPath, outputPrefix);
 
-  const cmd = `pdftoppm ${args.map((a) => `"${a}"`).join(' ')}`;
-
+  // 参数数组直传（不拼接 shell 字符串，防路径特殊字符注入）
+  const binary = findExecutableInPath('pdftoppm') ?? 'pdftoppm';
   try {
-    await execAsync(cmd, { timeout: 60000 });
+    await execFileAsync(binary, args, { timeout: 60000, windowsHide: true });
   } catch (err) {
     // 检测密码保护
     const stderr =
@@ -151,20 +171,19 @@ async function extractWithPdfToPpm(
     throw new Error(`pdftoppm 执行失败: ${stderr || (err as Error).message}`);
   }
 
-  // 收集输出文件
-  const files = fs
+  // 收集输出文件并按页码数值升序（避免 page-10 排在 page-2 前面）
+  return fs
     .readdirSync(outputDir)
     .filter((f) => f.startsWith('page-'))
-    .sort();
-
-  return files.map((f) => {
-    const match = f.match(/page-(\d+)/);
-    return {
-      pageNumber: match ? parseInt(match[1], 10) : 0,
-      imagePath: path.join(outputDir, f),
-      format: path.extname(f).replace('.', ''),
-    };
-  });
+    .map((f) => {
+      const match = f.match(/page-(\d+)/);
+      return {
+        pageNumber: match ? parseInt(match[1], 10) : 0,
+        imagePath: path.join(outputDir, f),
+        format: path.extname(f).replace('.', ''),
+      };
+    })
+    .sort((a, b) => a.pageNumber - b.pageNumber);
 }
 
 /** 使用 pdf.js 提取（纯 JS 回退方案） */

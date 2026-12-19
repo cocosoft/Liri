@@ -854,7 +854,8 @@ async function renderPages(
 ): Promise<ExtractedPage[]> {
   const spec = (pageSpec ?? '').trim().toLowerCase();
   if (spec === '' || spec === 'all' || spec === '*') {
-    return extractPdfPages(pdfPath, { dpi, format });
+    const pages = await extractPdfPages(pdfPath, { dpi, format });
+    return pages.sort((a, b) => a.pageNumber - b.pageNumber);
   }
   // 渲染模式同样需要总页数来解析 "5-"/"-3"：借文本层句柄读 numPages（只加载结构，不抽文本）
   const doc = await openPdfTextDocument(pdfPath);

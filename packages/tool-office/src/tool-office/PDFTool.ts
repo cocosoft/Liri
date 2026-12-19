@@ -103,11 +103,40 @@ function resolvePdfFont(lang: LangKey, content: string): PdfFontInput | null {
   return null;
 }
 
-/** 文本 → PDF 十六进制字符串（Identity-H 编码下 UTF-16BE，每字符 2 字节） */
-function toPdfHex(text: string): string {
+/**
+ * 为文档中出现的码点分配 CID（Identity-H 的 2 字节码位）。
+ * BMP 直接用码点本身；非 BMP（emoji / CJK 扩展 B 等代理对）从 0xE000 起找未被占用的空位，
+ * 使内容流每个码点对应一个 CID，ToUnicode 可把该 CID 映射为完整 UTF-16BE 代理对。
+ */
+function buildCidMap(chars: Set<string>): Map<number, number> {
+  const cidMap = new Map<number, number>();
+  const used = new Set<number>();
+  for (const ch of chars) {
+    const cp = ch.codePointAt(0) ?? 0;
+    if (cp <= 0xffff) {
+      cidMap.set(cp, cp);
+      used.add(cp);
+    }
+  }
+  let next = 0xe000;
+  for (const ch of chars) {
+    const cp = ch.codePointAt(0) ?? 0;
+    if (cp <= 0xffff) continue;
+    while (used.has(next)) next++;
+    cidMap.set(cp, next);
+    used.add(next);
+    next++;
+  }
+  return cidMap;
+}
+
+/** 文本 → PDF 十六进制字符串（Identity-H：每个码点映射为一个 2 字节 CID） */
+function toPdfHex(text: string, cidMap: ReadonlyMap<number, number>): string {
   let hex = '';
-  for (let i = 0; i < text.length; i++) {
-    hex += text.charCodeAt(i).toString(16).padStart(4, '0');
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) ?? 0;
+    const cid = cidMap.get(cp) ?? cp;
+    hex += cid.toString(16).padStart(4, '0');
   }
   return `<${hex}>`;
 }
@@ -132,11 +161,23 @@ function escapePdfString(text: string): string {
   return Buffer.from(bytes).toString('latin1');
 }
 
-/** 生成 ToUnicode CMap（保证 PDF 文本可复制/搜索） */
-function buildToUnicode(chars: Set<string>): string {
+/**
+ * 生成 ToUnicode CMap（保证 PDF 文本可复制/搜索）。
+ * 目标串是该码点完整的 UTF-16BE 编码（非 BMP 为 4 字节代理对），
+ * pdfjs 要求单个 CID 的目标串内自带完整代理对，否则会错拼成错误码点。
+ */
+function buildToUnicode(
+  chars: Set<string>,
+  cidMap: ReadonlyMap<number, number>
+): string {
   const entries = Array.from(chars).map((ch) => {
-    const code = ch.charCodeAt(0).toString(16).padStart(4, '0');
-    return `<${code}> <${code}>`;
+    const cp = ch.codePointAt(0) ?? 0;
+    const cid = (cidMap.get(cp) ?? cp).toString(16).padStart(4, '0');
+    let utf16 = '';
+    for (let i = 0; i < ch.length; i++) {
+      utf16 += ch.charCodeAt(i).toString(16).padStart(4, '0');
+    }
+    return `<${cid}> <${utf16}>`;
   });
   return `/CIDInit /ProcSet findresource begin
 12 dict begin
@@ -208,7 +249,7 @@ type PdfEncoding = 'winansi' | 'identity';
 /**
  * 字号对应的最大单位数。
  * - standard/Helvetica：半角约 0.5em，按“半角单位”计（全角=2 单位）；
- * - identity/CID 字体：本生成器 `/DW 1000` 将所有字形按 1em 宽处理，按 UTF-16 code unit 计。
+ * - identity/CID 字体：本生成器 `/DW 1000` 将所有字形按 1em 宽处理，每个码点一个 CID（1 单位）。
  */
 function maxUnitsForFontSize(fontSize: number, encoding: PdfEncoding): number {
   if (encoding === 'identity') {
@@ -262,7 +303,7 @@ function wrapPdfText(
 ): string[] {
   const maxUnits = maxUnitsForFontSize(fontSize, encoding);
   return encoding === 'identity'
-    ? wrapTextForPdf(text, maxUnits, (ch) => ch.length)
+    ? wrapTextForPdf(text, maxUnits, () => 1)
     : wrapTextForPdf(text, maxUnits);
 }
 
@@ -329,12 +370,13 @@ function chunkPdfLines(
 function pdfPageStream(
   title: string,
   pageLines: PdfLine[],
-  encoding: PdfEncoding
+  encoding: PdfEncoding,
+  cidMap: ReadonlyMap<number, number> = new Map()
 ): string {
   const show = (text: string): string =>
     encoding === 'winansi'
       ? `(${escapePdfString(text)}) Tj`
-      : `${toPdfHex(text)} Tj`;
+      : `${toPdfHex(text, cidMap)} Tj`;
   const headerLines = wrapPdfText(title, PDF_TITLE_FONT_SIZE, encoding);
   const ops: string[] = ['BT'];
   ops.push(`/F1 ${PDF_TITLE_FONT_SIZE} Tf`);
@@ -403,11 +445,15 @@ function generateSimplePDF(
     };
   }
 
-  // 收集全部用到字符用于 ToUnicode
+  // 收集全部用到码点（T0-3：标题与正文，非 BMP 字符按完整码点收集）
+  // 每个码点分配一个 CID，ToUnicode 目标串写入完整 UTF-16BE，供 pdfjs 正确还原代理对
   const usedChars = new Set<string>();
-  for (const line of lines) {
-    for (const ch of line.text) usedChars.add(ch);
-  }
+  const addCodePoints = (text: string): void => {
+    for (const ch of text) usedChars.add(ch);
+  };
+  addCodePoints(title);
+  for (const line of lines) addCodePoints(line.text);
+  const cidMap = buildCidMap(usedChars);
 
   const fontData = readFileSync(font.filePath);
   const compressedFont = deflateSync(fontData);
@@ -457,11 +503,11 @@ function generateSimplePDF(
   );
   // 7+P: ToUnicode
   objects.push(
-    `${toUnicodeObj} 0 obj\n<< /Length ${Buffer.byteLength(buildToUnicode(usedChars), 'latin1')} >>\nstream\n${buildToUnicode(usedChars)}\nendstream\nendobj`
+    `${toUnicodeObj} 0 obj\n<< /Length ${Buffer.byteLength(buildToUnicode(usedChars, cidMap), 'latin1')} >>\nstream\n${buildToUnicode(usedChars, cidMap)}\nendstream\nendobj`
   );
   // 8+P..: Contents 流（每页一个，编号 = 当前已 push 对象数 + 1）
   pageChunks.forEach((pageLines) => {
-    const stream = pdfPageStream(title, pageLines, 'identity');
+    const stream = pdfPageStream(title, pageLines, 'identity', cidMap);
     objects.push(
       `${objects.length + 1} 0 obj\n<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream\nendobj`
     );

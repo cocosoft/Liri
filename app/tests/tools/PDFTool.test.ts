@@ -152,4 +152,26 @@ describe('PDFTool generate · 长行折行不截断', () => {
     expect(extracted.text).toContain('Short line');
     expect(extracted.text).not.toContain('…');
   });
+
+  it('非 BMP 字符（emoji / CJK 扩展 B）生成后可正确回读（含标题）', async () => {
+    const tool = new PDFTool();
+    const r = await tool.execute(
+      {
+        action: 'generate',
+        title: '标题😀',
+        content: '# 代理对测试\n\nEmoji 😀 与扩展B 𠀀 结尾',
+        filename: 'pdf-nonbmp-test.pdf',
+      },
+      CTX
+    );
+    if (!r.success) {
+      // 非 BMP 内容必须走嵌入字体路径；无可用字体（如精简 CI 环境）时只能跳过
+      expect(r.failureKind).toBe('env_unavailable');
+      return;
+    }
+    const filePath = (r.data as { filePath: string }).filePath;
+    const extracted = await extractDocument(filePath);
+    expect(extracted.text).toContain('标题😀');
+    expect(extracted.text).toContain('Emoji 😀 与扩展B 𠀀 结尾');
+  });
 });

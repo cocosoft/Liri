@@ -238,19 +238,26 @@ export function refineOutline(
   }> = [];
   let modifiedCount = 0;
 
-  const refinedNodes = nodes.map((node) => {
-    const result = refineNode(node, validatedConfig);
-    if (result.violations.length > 0) {
-      allViolations.push({
-        nodeId: node.id,
-        violations: result.violations,
-      });
-    }
-    if (result.modified) {
-      modifiedCount++;
-    }
-    return result.node;
-  });
+  const refineList = (list: DocOutlineNode[]): DocOutlineNode[] =>
+    list.map((node) => {
+      const result = refineNode(node, validatedConfig);
+      if (result.violations.length > 0) {
+        allViolations.push({
+          nodeId: node.id,
+          violations: result.violations,
+        });
+      }
+      if (result.modified) {
+        modifiedCount++;
+      }
+      const refined = result.node;
+      if (refined.children) {
+        return { ...refined, children: refineList(refined.children) };
+      }
+      return refined;
+    });
+
+  const refinedNodes = refineList(nodes);
 
   logger.info('pptRefiner:refine_outline', {
     totalNodes: nodes.length,

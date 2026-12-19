@@ -1,39 +1,45 @@
-{{> _common/_zh-fonts}}
+# 周报 — {{#if projectName}}{{{projectName}}}{{else}}{{{title}}}{{/if}}
 
-# 周报 — {{projectName}}
-
-**日期**: {{date}}
-**提交人**: {{author}}
-**部门**: {{department}}
+**日期**: {{{date}}}
+**提交人**: {{{author}}}
+{{#if department}}
+**部门**: {{{department}}}
+{{/if}}
 
 ---
+
+{{#if content}}
+{{{content}}}
+{{/if}}
+{{#if tasks}}
 
 ## 本周工作总结
 
 {{#each tasks}}
-### {{this.title}}
-- 进度: {{this.progress}}
-- 产出: {{this.output}}
+### {{{this.title}}}
+- 进度: {{{this.progress}}}
+- 产出: {{{this.output}}}
 {{#if this.blockers}}
-- ⚠️ 阻塞: {{this.blockers}}
+- ⚠️ 阻塞: {{{this.blockers}}}
 {{/if}}
 {{/each}}
-
----
+{{/if}}
+{{#if nextWeek}}
 
 ## 下周计划
 
 {{#each nextWeek}}
-- [ ] {{this}}
+- [ ] {{{this}}}
 {{/each}}
-
----
+{{/if}}
+{{#if risks}}
 
 ## 风险与问题
 
 {{#each risks}}
-- 🔴 **{{this.severity}}**: {{this.description}}
+- 🔴 **{{{this.severity}}}**: {{{this.description}}}
 {{/each}}
+{{/if}}
 
 ---
 

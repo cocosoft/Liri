@@ -187,7 +187,9 @@ export class TemplateEngine {
       try {
         this.registerPartials(templateDir);
         const raw = readFileSync(templatePath, 'utf-8');
-        const compiled = Handlebars.compile(raw);
+        // 模板产物是 Markdown（交由 doc_generate 转 Office/HTML），不能按 HTML 规则转义
+        // `& < > " '`；否则正文里的字符会变成实体文本进入文档。
+        const compiled = Handlebars.compile(raw, { noEscape: true });
         return compiled(variables);
       } catch (err) {
         logger.warn('Handlebars 渲染失败，回退到占位输出', {

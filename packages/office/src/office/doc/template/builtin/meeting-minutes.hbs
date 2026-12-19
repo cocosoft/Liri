@@ -1,44 +1,54 @@
-{{> _common/_zh-fonts}}
+# 会议纪要 — {{#if subject}}{{{subject}}}{{else}}{{{title}}}{{/if}}
 
-# 会议纪要 — {{subject}}
-
-**日期**: {{date}}
-**地点**: {{location}}
-**主持人**: {{host}}
-**参会人员**: {{#each attendees}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}
+**日期**: {{{date}}}
+{{#if location}}
+**地点**: {{{location}}}
+{{/if}}
+{{#if host}}
+**主持人**: {{{host}}}
+{{/if}}
+{{#if attendees}}
+**参会人员**: {{#each attendees}}{{{this}}}{{#unless @last}}, {{/unless}}{{/each}}
+{{/if}}
 
 ---
+
+{{#if content}}
+{{{content}}}
+{{/if}}
+{{#if agenda}}
 
 ## 议题
 
 {{#each agenda}}
-### {{this.title}}
-- 讨论: {{this.discussion}}
-- 结论: {{this.conclusion}}
+### {{{this.title}}}
+- 讨论: {{{this.discussion}}}
+- 结论: {{{this.conclusion}}}
 {{/each}}
-
----
+{{/if}}
+{{#if decisions}}
 
 ## 决策
 
 {{#each decisions}}
-- ✅ {{this}}
+- ✅ {{{this}}}
 {{/each}}
-
----
+{{/if}}
+{{#if actionItems}}
 
 ## 行动项
 
 {{#each actionItems}}
-- [ ] **{{this.owner}}**: {{this.task}}（截止: {{this.deadline}}）
+- [ ] **{{{this.owner}}}**: {{{this.task}}}（截止: {{{this.deadline}}}）
 {{/each}}
-
----
+{{/if}}
+{{#if nextMeeting}}
 
 ## 下次会议
 
-**日期**: {{nextMeeting.date}}
-**议题**: {{nextMeeting.topics}}
+**日期**: {{{nextMeeting.date}}}
+**议题**: {{{nextMeeting.topics}}}
+{{/if}}
 
 ---
 

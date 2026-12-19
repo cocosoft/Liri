@@ -5,8 +5,8 @@
  *
  * 特性：
  *  - id 字段：同 id 图片只生成一次，多节点引用同一张图时复用
- *  - prompt 字段：分号 ; 分隔字段，解析以 GENERATE: 起始、以换行/下一个占位符结束
- *  - 避免提示词内含 ) 导致截断（v0.4 修正原方案缺陷）
+ *  - prompt 字段支持括号与分号；解析以换行 / 下一个 `![` 为边界，取边界前最后一个
+ *    `)` 作为闭合符，`raw` 包含完整占位符（含末尾 `)`）以便替换时不残留字符
  */
 
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
@@ -14,38 +14,49 @@ import type { ImagePlaceholder } from '../types/outline';
 
 const logger = getLogger('doc:placeholderResolver');
 
-// ─── 正则：匹配 ![描述](GENERATE:id=xxx;prompt=xxx) ─────────
-
-/**
- * 匹配规则：
- *  - `![` 起始
- *  - `]` 后紧跟 `(GENERATE:`
- *  - 字段以 `;` 分隔，格式 `key=value`
- *  - 必须包含 `id` 和 `prompt` 字段
- *  - 以换行或字符串末尾结束（不依赖 `)` 作为终止符，避免提示词含 `)` 截断）
- */
-const PLACEHOLDER_RE = /!\[([^\]]*)\]\(GENERATE:([^\n)]+)/g;
+const PLACEHOLDER_START = '![';
+const GENERATE_PREFIX = '(GENERATE:';
 
 // ─── 解析 ──────────────────────────────────────────────
 
 /**
  * 从文本中解析所有图片占位符
  *
+ * 解析规则：
+ *  - `![` 起始，`]` 后紧跟 `(GENERATE:`
+ *  - body 以换行或下一个 `![` 为边界，在该边界前取最后一个 `)` 作为闭合符
+ *    （因此 prompt 内可含括号与分号），不跨行
+ *  - 必须包含 `id` 和 `prompt` 字段
+ *
  * @returns 占位符列表（按出现顺序）
  */
 export function parsePlaceholders(text: string): ImagePlaceholder[] {
   const results: ImagePlaceholder[] = [];
-  let match: RegExpExecArray | null;
+  let searchFrom = 0;
 
-  // 重置 regex lastIndex（全局 regex 复用安全）
-  PLACEHOLDER_RE.lastIndex = 0;
+  while (searchFrom < text.length) {
+    const start = text.indexOf(PLACEHOLDER_START, searchFrom);
+    if (start === -1) break;
+    const descEnd = text.indexOf(']', start + PLACEHOLDER_START.length);
+    if (descEnd === -1) break;
+    if (!text.startsWith(GENERATE_PREFIX, descEnd + 1)) {
+      searchFrom = start + PLACEHOLDER_START.length;
+      continue;
+    }
 
-  while ((match = PLACEHOLDER_RE.exec(text)) !== null) {
-    const description = match[1] || '';
-    const body = match[2] || '';
-    const raw = match[0];
+    const bodyStart = descEnd + 1 + GENERATE_PREFIX.length;
+    const bodyEnd = findPlaceholderEnd(text, bodyStart);
+    if (bodyEnd === -1) {
+      logger.warn('placeholderResolver:unclosed', {
+        raw: text.slice(start, start + 100),
+      });
+      searchFrom = start + PLACEHOLDER_START.length;
+      continue;
+    }
 
-    // 解析 key=value 字段（以 ; 分隔）
+    const raw = text.slice(start, bodyEnd + 1);
+    const description = text.slice(start + PLACEHOLDER_START.length, descEnd);
+    const body = text.slice(bodyStart, bodyEnd);
     const fields = parseFields(body);
     const id = fields.get('id');
     const prompt = fields.get('prompt');
@@ -56,6 +67,7 @@ export function parsePlaceholders(text: string): ImagePlaceholder[] {
         hasId: !!id,
         hasPrompt: !!prompt,
       });
+      searchFrom = bodyEnd + 1;
       continue;
     }
 
@@ -65,26 +77,55 @@ export function parsePlaceholders(text: string): ImagePlaceholder[] {
       id,
       prompt,
     });
+    searchFrom = bodyEnd + 1;
   }
 
   return results;
 }
 
 /**
- * 解析 GENERATE: 后的字段体（key=value;key=value 格式）
+ * 找到 GENERATE body 的结束 `)`。
+ *
+ * 以换行或下一个占位符 `![` 为边界，取边界前最后一个 `)`；这样 prompt 内的
+ * 任意括号（含不平衡括号）与分号都不会提前截断占位符。未找到闭合符返回 -1。
+ */
+function findPlaceholderEnd(text: string, bodyStart: number): number {
+  let closing = -1;
+  for (let i = bodyStart; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\n' || ch === '\r') break;
+    if (ch === '!' && text.startsWith('![', i)) break;
+    if (ch === ')') closing = i;
+  }
+  return closing;
+}
+
+/**
+ * 解析 GENERATE: 后的字段体（`id=...;prompt=...`）。
+ *
+ * 只把 `id` / `prompt` 当作字段分隔符：prompt 自身可以包含任意分号，
+ * 例如 `prompt=画图;带注释` 不会被拆断。
  */
 function parseFields(body: string): Map<string, string> {
   const fields = new Map<string, string>();
-  const parts = body.split(';');
+  const fieldStartRe = /(?:^|;)(id|prompt)=/g;
+  let current: { key: string; valueStart: number } | null = null;
+  let match: RegExpExecArray | null;
 
-  for (const part of parts) {
-    const eqIdx = part.indexOf('=');
-    if (eqIdx === -1) continue;
-    const key = part.slice(0, eqIdx).trim();
-    const value = part.slice(eqIdx + 1).trim();
-    if (key) {
-      fields.set(key, value);
+  while ((match = fieldStartRe.exec(body)) !== null) {
+    if (current) {
+      fields.set(
+        current.key,
+        body.slice(current.valueStart, match.index).trim()
+      );
     }
+    current = {
+      key: match[1]!,
+      valueStart: fieldStartRe.lastIndex,
+    };
+  }
+  if (current) {
+    fields.set(current.key, body.slice(current.valueStart).trim());
   }
 
   return fields;
@@ -113,8 +154,10 @@ export function replacePlaceholders(
   for (const ph of placeholders) {
     const filePath = imageCache.get(ph.id);
     if (filePath) {
-      // 替换为 Markdown 图片语法
-      replaced = replaced.replace(ph.raw, `![${ph.description}](${filePath})`);
+      // 替换为 Markdown 图片语法；用函数 replacer 避免 path 中的 `$&` 等被当作替换模式。
+      // raw 已包含闭合 `)`，替换后不会残留额外右括号。
+      const replacement = `![${ph.description}](${filePath})`;
+      replaced = replaced.replace(ph.raw, () => replacement);
       logger.debug('placeholderResolver:replaced', {
         id: ph.id,
         filePath,

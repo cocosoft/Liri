@@ -39,13 +39,37 @@ describe('PlaceholderResolver', () => {
       expect(result[1].id).toBe('img-b');
     });
 
-    it('提示词含分号时不截断', () => {
-      // 分号是字段分隔符，提示词内不应含分号（设计约束）
-      // 但含其他特殊字符（如括号、冒号）应正常解析
+    it('提示词含括号/冒号/分号时不截断', () => {
       const text = '![描述](GENERATE:id=img-1;prompt=一个：复杂（提示词）内容)';
       const result = parsePlaceholders(text);
       expect(result).toHaveLength(1);
       expect(result[0].prompt).toBe('一个：复杂（提示词）内容');
+
+      const withAsciiParens =
+        '![描述](GENERATE:id=img-2;prompt=画一个图 (含 A/B) 并标注)';
+      expect(parsePlaceholders(withAsciiParens)[0]?.prompt).toBe(
+        '画一个图 (含 A/B) 并标注'
+      );
+      expect(parsePlaceholders(withAsciiParens)[0]?.raw).toBe(withAsciiParens);
+
+      const withSemicolon =
+        '![描述](GENERATE:id=img-3;prompt=第一句;第二句;含=等号)';
+      expect(parsePlaceholders(withSemicolon)[0]?.prompt).toBe(
+        '第一句;第二句;含=等号'
+      );
+
+      const withUnbalancedClose =
+        '![描述](GENERATE:id=img-4;prompt=方案 A) 对比方案 B)';
+      expect(parsePlaceholders(withUnbalancedClose)[0]?.prompt).toBe(
+        '方案 A) 对比方案 B'
+      );
+    });
+
+    it('raw 包含完整闭合括号（替换不残留）', () => {
+      const text = '![描述](GENERATE:id=img-1;prompt=提示词)';
+      const result = parsePlaceholders(text);
+      expect(result).toHaveLength(1);
+      expect(result[0].raw).toBe(text);
     });
 
     it('无占位符时返回空数组', () => {
@@ -77,12 +101,30 @@ describe('PlaceholderResolver', () => {
   // ─── replacePlaceholders ──────────────────────────────
 
   describe('replacePlaceholders', () => {
-    it('替换命中的占位符为图片路径', () => {
+    it('替换命中的占位符为图片路径（不残留多余右括号）', () => {
       const text = '文本 ![描述](GENERATE:id=img-1;prompt=提示词) 结束';
       const cache = new Map([['img-1', '/path/to/image.png']]);
       const { replaced, missed } = replacePlaceholders(text, cache);
-      expect(replaced).toContain('/path/to/image.png');
+      expect(replaced).toBe('文本 ![描述](/path/to/image.png) 结束');
       expect(replaced).not.toContain('GENERATE');
+      expect(replaced).not.toContain('))');
+      expect(missed).toHaveLength(0);
+    });
+
+    it('支持 prompt 含括号/分号及路径含 $ 字符', () => {
+      const text = '前 ![图](GENERATE:id=img-1;prompt=画图 (A/B);带说明) 后';
+      const cache = new Map([['img-1', '/tmp/a$&b.png']]);
+      const { replaced, missed } = replacePlaceholders(text, cache);
+      expect(replaced).toBe('前 ![图](/tmp/a$&b.png) 后');
+      expect(missed).toHaveLength(0);
+    });
+
+    it('相同占位符出现多次时全部替换', () => {
+      const ph = '![图](GENERATE:id=dup;prompt=p1)';
+      const text = `${ph}\n${ph}`;
+      const cache = new Map([['dup', '/tmp/dup.png']]);
+      const { replaced, missed } = replacePlaceholders(text, cache);
+      expect(replaced).toBe('![图](/tmp/dup.png)\n![图](/tmp/dup.png)');
       expect(missed).toHaveLength(0);
     });
 

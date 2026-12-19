@@ -32,7 +32,10 @@ import {
   skillInjectionService,
   skillRegistry,
 } from '@modules/skills';
-import { BundledSkillLoader } from '@modules/skills/loaders/sources/BundledSkillLoader';
+import {
+  BundledSkillLoader,
+  BUNDLED_SKILL_NAMES,
+} from '@modules/skills/loaders/sources/BundledSkillLoader';
 import { skillCommand } from '@modules/commands/builtin/skill/index.js';
 import {
   handleDeleteSkill,
@@ -315,7 +318,7 @@ describe('installSkill：目录 / zip / URL 边界', () => {
 });
 
 describe('B4 技能安装与使用端到端验证（initBuiltinSkills → install → list/view/run → 注入）', () => {
-  it('安装后 15 个技能可见、view/run 返回新内容、注入块包含该技能，overwrite 更新生效', async () => {
+  it('安装后全部内置技能 + 1 个用户技能可见、view/run 返回新内容、注入块包含该技能，overwrite 更新生效', async () => {
     await initBuiltinSkills();
     const family = createSkillFamilyTool();
     const ctx = {} as never;
@@ -332,13 +335,13 @@ describe('B4 技能安装与使用端到端验证（initBuiltinSkills → instal
     );
     expect(installed.status).toBe(ToolExecutionStatus.SUCCESS);
 
-    // list：内置 14 + 用户 1 = 15，且模型可见
+    // list：内置技能 + 用户 1，且模型可见
     const listed = await family.execute({ op: 'list' }, ctx);
     const listData = listed.data as {
       skills: Array<{ name: string }>;
       total: number;
     };
-    expect(listData.total).toBe(15);
+    expect(listData.total).toBe(BUNDLED_SKILL_NAMES.length + 1);
     const names = listData.skills.map((s) => s.name);
     expect(names).toContain('skill-creator');
     expect(names).toContain('demo-e2e');

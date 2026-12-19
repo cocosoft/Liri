@@ -152,6 +152,7 @@
     "lint:doc-alias": "PYAPP_PROJECT_DIR=.. bun run ../scripts/lint-doc-alias.ts",
     "lint:invariants": "bun run ../scripts/lint-invariants.ts",
     "contract:golden": "bun run ../scripts/contract-golden.ts",
+    "smoke:office": "bun run scripts/office-smoke.ts",
     "lint:entrypoints": "bun run ../scripts/lint-entrypoints.ts",
     "lint:fix-evidence": "bun run ../scripts/lint-fix-evidence.ts",
     "lint:fn-size": "bun run ../scripts/lint-function-size-ratchet.ts",

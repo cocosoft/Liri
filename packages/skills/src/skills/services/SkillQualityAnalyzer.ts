@@ -118,28 +118,49 @@ const EVENT_TOOL_RESULT = 'tool/result';
 const VERIFICATION_REQUIRED_SKILLS: ReadonlySet<string> = new Set([
   'doc-workflow',
   'office-generate',
+  'office-docx',
+  'office-xlsx',
+  'office-pptx',
 ]);
 
 /** 验收技能名（doc-workflow 阶段④ / office-generate 收尾都指向它） */
 const OFFICE_VERIFY_SKILL = 'office-verify';
 
-/** 验收命令指纹（office-verify 的步骤：soffice / officecli / pdfinfo / pdftoppm） */
+/** 2026-12-19 Phase 2：验收可用真实工具（模块工具不在 TOOL_NAME_CONSTANTS） */
+const DOC_INSPECT_TOOL = 'doc_inspect';
+const DOCUMENT_RENDER_TOOL = 'document_render';
+
+/** 验收命令指纹（office-verify 的 bash fallback：soffice / officecli / pdfinfo / pdftoppm） */
 const VERIFICATION_COMMAND_RE = /\b(soffice|officecli|pdfinfo|pdftoppm)\b/i;
 
 /**
- * 判断一次工具调用是否属于「验收」（2026-12-08）。
+ * 判断一次工具调用是否属于「验收」（2026-12-08；2026-12-19 接入真实工具）。
  *
- * 覆盖三种真实形态：
+ * 覆盖六种真实形态：
  * - `skill` 调用 `office-verify`（view/run 都算 —— 模型常先读技能再执行其步骤）；
- * - `pdf` 工具（读页数/内容抽查）；
- * - `bash` / `powershell` 命中 soffice / officecli / pdfinfo / pdftoppm。
+ * - `doc_inspect`（跨格式结构/页数概览）；
+ * - `document_render`（页面渲染抽查）；
+ * - `pdf` 工具；
+ * - `file_convert` 且 `target_format` 为 `pdf`/`xlsx`（PDF 导出校验 / 公式重算校验）；
+ * - `bash` / `powershell` 命中 soffice / officecli / pdfinfo / pdftoppm（fallback）。
  */
 function isVerificationCall(toolName: string, rawArgs: unknown): boolean {
   if (toolName === SKILL_RUN_TOOL) {
     const args = asRecord(rawArgs);
     return args?.['name'] === OFFICE_VERIFY_SKILL;
   }
-  if (toolName === TOOL_NAME_CONSTANTS.pdf) return true;
+  if (
+    toolName === DOC_INSPECT_TOOL ||
+    toolName === DOCUMENT_RENDER_TOOL ||
+    toolName === TOOL_NAME_CONSTANTS.pdf
+  ) {
+    return true;
+  }
+  if (toolName === TOOL_NAME_CONSTANTS.file_convert) {
+    const args = asRecord(rawArgs);
+    const target = args?.['target_format'];
+    return target === 'pdf' || target === 'xlsx';
+  }
   if (
     toolName === TOOL_NAME_CONSTANTS.bash ||
     toolName === TOOL_NAME_CONSTANTS.powershell

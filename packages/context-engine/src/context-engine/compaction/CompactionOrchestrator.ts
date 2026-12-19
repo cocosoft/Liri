@@ -1040,6 +1040,16 @@ export class CompactionOrchestrator {
       const microResult = applyMicroCompaction({ messages });
       if (microResult.applied) {
         result = { messages: microResult.messages, applied: true };
+      } else if (microResult.protectedCount > 0) {
+        // 2026-12-19（session_mxu061med045fd3b45）：旧的候选全是受保护的小结果（探针/错误回执等）
+        // ⇒ 没有可清的「大结果」；此时若回退 Tier2 Snip，会为极低收益把早期探针连同中间轮次一起裁掉。
+        // warn 是软信号（消息数 >50 等），停在「无操作」即可，等真正接近窗口时再由 trigger 路径处理。
+        logger.debug('compaction:tier1_protected_noop', {
+          sessionId: ctx.sessionId,
+          protectedCount: microResult.protectedCount,
+          beforeTokens,
+        });
+        result = { messages, applied: false };
       } else {
         // Micro 无效果，尝试 Tier 2 Snip
         tier = 2;

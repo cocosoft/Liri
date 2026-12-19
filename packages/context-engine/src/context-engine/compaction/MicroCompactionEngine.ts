@@ -38,6 +38,17 @@ export const COMPACTABLE_TOOL_NAMES = new Set<string>(
 
 const MICROCOMPACT_CLEARED = '[Old tool result content cleared]';
 
+/**
+ * 2026-12-19（会话 `session_mxu061med045fd3b45`）：**小型高信息密度结果永不清除**。
+ *
+ * 现场：消息数 >50 的软信号触发 26 次 Tier1 微压缩（20 次节省 <5%，中位数 2.5%），
+ * 把 206 字的环境探针结果（`docx MISSING / pptx OK / pypdf OK`）滚出 keepLatest 窗口后清空，
+ * 模型随后「失忆」重造依赖 `python-docx` 的脚本 ⇒ 连续两次 `ModuleNotFoundError`。
+ * 这类探针、错误回执、写文件确认等内容很短（清除省不了 token），但事实价值高；
+ * 默认保留 ≤1200 字符的结果。需要极端压缩时可经 `keepSmallChars: 0` 显式关闭。
+ */
+export const PROTECTED_SMALL_RESULT_CHARS = 1200;
+
 export interface MicroCompactionInput {
   messages: ChatMessage[];
   /**
@@ -48,6 +59,8 @@ export interface MicroCompactionInput {
    * （同一文件 12 次）。提高到 8，给当前工作集留出可用窗口。
    */
   keepLatest?: number;
+  /** 小结果保护阈值（字符数，默认 {@link PROTECTED_SMALL_RESULT_CHARS}；<=0 关闭）。 */
+  keepSmallChars?: number;
 }
 
 export interface MicroCompactionResult {
@@ -55,6 +68,8 @@ export interface MicroCompactionResult {
   rewritten: number;
   toolCallIds: string[];
   applied: boolean;
+  /** 命中「小结果保护」而保留的旧候选数（未实际清除；用于上层避免退化为更重的裁剪）。 */
+  protectedCount: number;
 }
 
 /**
@@ -66,11 +81,16 @@ export interface MicroCompactionResult {
 export function applyMicroCompaction(
   input: MicroCompactionInput
 ): MicroCompactionResult {
-  const { messages, keepLatest = 8 } = input;
+  const {
+    messages,
+    keepLatest = 8,
+    keepSmallChars = PROTECTED_SMALL_RESULT_CHARS,
+  } = input;
 
   const result: ChatMessage[] = [];
   const rewrittenToolCallIds: string[] = [];
   let rewrittenCount = 0;
+  let protectedCount = 0;
   let recentResultsFound = 0;
 
   // 从 assistant 消息的 tool_calls 中建立 tool_call_id → name 映射
@@ -131,6 +151,23 @@ export function applyMicroCompaction(
 
     // 仅压缩可压缩工具的结果
     if (toolCallId && toolName && COMPACTABLE_TOOL_NAMES.has(toolName)) {
+      const rawContent = msg.content;
+      const alreadyCleared =
+        typeof rawContent === 'string' && rawContent === MICROCOMPACT_CLEARED;
+      if (alreadyCleared) {
+        result.push(msg);
+        continue;
+      }
+      const contentLength =
+        typeof rawContent === 'string'
+          ? rawContent.length
+          : JSON.stringify(rawContent ?? '').length;
+      // 2026-12-19：小结果（探针/错误回执/写确认）保留，避免低收益微压缩清掉关键事实
+      if (keepSmallChars > 0 && contentLength <= keepSmallChars) {
+        protectedCount++;
+        result.push(msg);
+        continue;
+      }
       // BUG-γ fix: ChatMessage has no timestamp field, skip age check.
       // keepLatest mechanism (recentResultIndices) already handles recency.
       result.push({
@@ -159,5 +196,6 @@ export function applyMicroCompaction(
     rewritten: rewrittenCount,
     toolCallIds: rewrittenToolCallIds,
     applied: rewrittenCount > 0,
+    protectedCount,
   };
 }

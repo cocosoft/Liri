@@ -30,6 +30,13 @@ export type SessionPermissionMode =
   "default" | "plan" | "dontAsk" | "auto" | "bypass";
 
 /**
+ * 默认安全三档 preset（2026-12-19）：与后端 `@openliri/infra/permission`
+ * 的 `SECURITY_TIERS` 同集合；通过 `PATCH /v1/sessions/:id/meta { security_tier }`
+ * 由后端单一映射到 approval_mode / permission_mode。
+ */
+export type SecurityTier = "workspace" | "ask" | "full";
+
+/**
  * 回复详略档（`/effort` 与输入区「回复设置」共用；源：会话 metadata.effortLevel）
  * `auto` = 不注入任何指令（与未设置等价）。
  */

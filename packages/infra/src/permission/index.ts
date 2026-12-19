@@ -39,6 +39,15 @@ export {
   type SessionApprovalMode,
 } from './sessionApprovalMode';
 
+// 2026-12-19：默认安全三档 preset（仅工作区 / 需确认 / 全开）的唯一映射
+export {
+  SECURITY_TIERS,
+  isSecurityTier,
+  resolveSecurityTier,
+  type SecurityTier,
+  type ResolvedSecurityTier,
+} from './securityTier';
+
 // 2026-11-11：自主度（许愿式）× 权限档的一致性契约（写入口唯一判定点）
 export {
   AUTONOMY_PERMISSION_CONFLICT,

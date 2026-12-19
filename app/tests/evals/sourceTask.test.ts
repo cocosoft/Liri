@@ -159,6 +159,9 @@ describe('A7: 端到端自检（真实执行原始实现 + 真实执行桩）', 
     expect(build.goldens.every((g) => g.ok)).toBe(true);
     expect(build.stub.every((s) => !s.ok)).toBe(true);
     expect(task).toBeDefined();
+    // 2026-12-19（run 50434175982 · src-count-reasoning-chars #3）：签名残留 ChatMessage 类型名
+    // 让模型误以为要补类型定义而空转；提示词明确「自定义类型名只是语义提示」。
+    expect(task!.prompt('/tmp/ws')).toContain('自定义类型名');
 
     const repoLeak = build.leaks.find((l) => l.kind === 'repo-source');
     expect(repoLeak?.path.replace(/\\/g, '/').endsWith('/' + SAMPLE)).toBe(

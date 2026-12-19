@@ -36,7 +36,10 @@ import {
   createNativeHtml,
   countPptxSlides,
 } from './nativeOfficeGenerators';
-import { sanitizeOfficeFileName as sanitizeFileName } from './officeFileNaming';
+import {
+  sanitizeOfficeFileName as sanitizeFileName,
+  GLOBAL_OUTPUT_RECEIPT_NOTE,
+} from './officeFileNaming';
 
 export { createWithOfficeCLI, isOfficeCLIAvailable };
 export {
@@ -540,7 +543,7 @@ export class DocGenerateTool extends BaseTool {
       return {
         success: true,
         data,
-        output: `文档已生成：${result.fileName}（${(size / 1024).toFixed(1)} KB，格式：${docType}）${cliNote}`,
+        output: `文档已生成：${result.fileName}（${(size / 1024).toFixed(1)} KB，格式：${docType}）${cliNote}\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`,
       };
     } catch (error) {
       await handleError(error, {

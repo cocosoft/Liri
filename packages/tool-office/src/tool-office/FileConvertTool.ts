@@ -13,6 +13,7 @@ import type {
 } from '@openliri/infra/utils/toolContract';
 import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
 import { getConverterEngine, FileTypeDetector } from './converter';
+import { GLOBAL_OUTPUT_RECEIPT_NOTE } from './officeFileNaming';
 import {
   DocumentReadError,
   detectDocumentFormat,
@@ -233,7 +234,7 @@ export class FileConvertTool extends BaseTool {
             },
           });
         }
-        const outMsg = `转换完成: ${filePath} → ${exported.filePath}（${(exported.size / 1024).toFixed(1)} KB）`;
+        const outMsg = `转换完成: ${filePath} → ${exported.filePath}（${(exported.size / 1024).toFixed(1)} KB）\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`;
         logger.info('FileConvertTool: 本地导出 PDF 成功', {
           filePath,
           outputPath: exported.filePath,
@@ -266,7 +267,8 @@ export class FileConvertTool extends BaseTool {
         }
         const outMsg =
           `公式重算完成: ${filePath} → ${recalculated.filePath}` +
-          `（公式 ${recalculated.preservedFormulas}/${recalculated.formulaCount}，缓存值 ${recalculated.cachedCount}，${(recalculated.size / 1024).toFixed(1)} KB）`;
+          `（公式 ${recalculated.preservedFormulas}/${recalculated.formulaCount}，缓存值 ${recalculated.cachedCount}，${(recalculated.size / 1024).toFixed(1)} KB）` +
+          `\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`;
         logger.info('FileConvertTool: xlsx 公式重算成功', {
           filePath,
           outputPath: recalculated.filePath,
@@ -351,7 +353,7 @@ export class FileConvertTool extends BaseTool {
           });
         }
 
-        const outMsg = `转换完成: ${filePath} → ${gen.filePath}`;
+        const outMsg = `转换完成: ${filePath} → ${gen.filePath}\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`;
         logger.info('FileConvertTool: 本地转换 docx 成功', {
           filePath,
           outputPath: gen.filePath,

@@ -162,6 +162,7 @@ export const enKnowledgeAgentic = {
       toolResult: "Tool result",
       contextCompaction: "Context compaction",
       contextSummary: "Context summary",
+      imageOffload: "Images omitted",
       error: "Error",
       warning: "Warning",
       info: "Info",
@@ -207,6 +208,14 @@ export const enKnowledgeAgentic = {
       modelInputSectionRef: "ref seq={{seq}} (unchanged)",
       reduced: "Reduced",
       summaryUsage: "Summary usage",
+      // 2026-12-19 (P1 replay): structured view for `context/image-offload`
+      imageOffloadTitle: "Images omitted this turn",
+      imageOffloadAttached: "Attached images",
+      imageOffloadProtocol: "Protocol",
+      imageOffloadModel: "Model",
+      imageOffloadOmitted: "Omitted ({{count}})",
+      imageOffloadNone: "No images omitted this turn",
+      imageOffloadReason: "reason: {{reason}}",
     },
     timeline: {
       unavailable:

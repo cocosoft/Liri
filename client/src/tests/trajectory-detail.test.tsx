@@ -114,6 +114,32 @@ describe("TrajectoryDetail 检查器增强（P1-3）", () => {
     expect(screen.getByText(/input=1200/)).toBeDefined();
   });
 
+  it("context/image-offload：展示附带数、被省略图片路径与原因", () => {
+    render(
+      <TrajectoryDetail
+        event={mkEvent("context/image-offload", {
+          protocol: "openai",
+          resolvedModel: "vision-model",
+          attached: 2,
+          omitted: [
+            { path: "/tmp/a.png", reason: "max_images_per_request" },
+            { path: "/tmp/b.png", reason: "budget_exceeded" },
+          ],
+        })}
+        onClose={noop}
+      />,
+    );
+
+    expect(screen.getByText("本轮图片省略")).toBeDefined();
+    expect(screen.getByText("被省略（2）")).toBeDefined();
+    expect(screen.getAllByText(/\/tmp\/a\.png/).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/max_images_per_request/).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText(/\/tmp\/b\.png/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/budget_exceeded/).length).toBeGreaterThan(0);
+  });
+
   it("无关事件（工具结果）：不展示计时/用量块（不做无条件填充）", () => {
     render(
       <TrajectoryDetail

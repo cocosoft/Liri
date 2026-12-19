@@ -101,6 +101,9 @@ describe("trajectoryTypeLabel — 类型标签单一实现", () => {
     expect(trajectoryTypeLabel("metric/timing", fakeT)).toBe(
       "T(trajectory.type.metricTiming)",
     );
+    expect(trajectoryTypeLabel("context/image-offload", fakeT)).toBe(
+      "T(trajectory.type.imageOffload)",
+    );
   });
 
   it("未命中 ⇒ 回落原始 type 串（任何类型都有可读标签）", () => {

@@ -59,6 +59,8 @@ export const LIRI_EVENT_NAMES = [
   'context/steering',
   // TR-12-B（2026-09-22）：模型输入快照（工具清单 + 系统提示词分段，引用式去重）
   'context/model-input',
+  // 2026-12-19（P1-3）：工具结果图片省略/回落决策事件化（log-only；模型看到的占位文本与之一致）
+  'context/image-offload',
   // D-1（2026-09-02）：会话远期摘要事件化落盘（摘要也是轨迹，见 §8 设计）
   'session/summary',
   // ─── 系统与日志 ───

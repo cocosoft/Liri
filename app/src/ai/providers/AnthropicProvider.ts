@@ -145,7 +145,7 @@ export class AnthropicProvider extends BaseAIProvider {
       const preparedMessages = await prepareToolResultImagesForRequest(
         messages,
         model,
-        { protocol: 'anthropic' }
+        { protocol: 'anthropic', onImageOffload: options?.onImageOffload }
       );
 
       return this.withRetry(async () => {
@@ -182,7 +182,7 @@ export class AnthropicProvider extends BaseAIProvider {
     const preparedMessages = await prepareToolResultImagesForRequest(
       messages,
       model,
-      { protocol: 'anthropic' }
+      { protocol: 'anthropic', onImageOffload: options?.onImageOffload }
     );
     const { systemPrompt } = this.transport!.splitMessages(preparedMessages);
 

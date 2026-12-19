@@ -22,14 +22,73 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import { loadSharp } from '../../utils/externalDeps';
 import {
+  DEEPSEEK_IMAGE_MAX_SIDE,
+  VISION_IMAGE_CACHE_MAX_BYTES,
+  VISION_IMAGE_CACHE_MAX_ENTRIES,
   VISION_IMAGE_MAX_BYTES,
   VISION_IMAGE_MAX_PIXELS,
   VISION_IMAGE_MAX_SIDE,
 } from '../../constants/mediaLimits';
+import {
+  capImageLongEdge,
+  deepSeekRequestImageDimensions,
+} from './visionTokens';
 
 const logger = getLogger('media:image:visionNormalizer');
 
 const JPEG_QUALITIES = [85, 75, 65, 55] as const;
+
+interface VisionImageCacheEntry {
+  bytes: number;
+  value: NormalizedVisionImage;
+}
+
+/**
+ * P1-3（2026-12-19，参考 DSH request-image 变体缓存）：按调用方提供的
+ * `cacheKey`（路径 + mtime + size + 规范化参数）缓存规范化结果，避免历史工具结果图片
+ * 在多轮请求里被反复 sharp 解码/缩放/编码。Map 插入序即 LRU 序。
+ */
+const visionImageCache = new Map<string, VisionImageCacheEntry>();
+let visionImageCacheBytes = 0;
+
+/** 清空视觉图片变体缓存（测试隔离用） */
+export function clearVisionImageNormalizeCache(): void {
+  visionImageCache.clear();
+  visionImageCacheBytes = 0;
+}
+
+function readVisionImageCache(key: string): NormalizedVisionImage | undefined {
+  const entry = visionImageCache.get(key);
+  if (!entry) return undefined;
+  visionImageCache.delete(key);
+  visionImageCache.set(key, entry);
+  return entry.value;
+}
+
+function writeVisionImageCache(
+  key: string,
+  value: NormalizedVisionImage
+): void {
+  const bytes = value.buffer.length;
+  if (bytes > VISION_IMAGE_CACHE_MAX_BYTES) return;
+  const existing = visionImageCache.get(key);
+  if (existing) {
+    visionImageCache.delete(key);
+    visionImageCacheBytes -= existing.bytes;
+  }
+  visionImageCache.set(key, { bytes, value });
+  visionImageCacheBytes += bytes;
+  while (
+    visionImageCache.size > VISION_IMAGE_CACHE_MAX_ENTRIES ||
+    visionImageCacheBytes > VISION_IMAGE_CACHE_MAX_BYTES
+  ) {
+    const oldestKey = visionImageCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldest = visionImageCache.get(oldestKey);
+    visionImageCache.delete(oldestKey);
+    if (oldest) visionImageCacheBytes -= oldest.bytes;
+  }
+}
 
 const SUPPORTED_MIMES: ReadonlySet<string> = new Set([
   'image/png',
@@ -42,6 +101,10 @@ export interface VisionImageNormalizeOptions {
   maxSide?: number;
   maxPixels?: number;
   maxBytes?: number;
+  /** 供应商类型（如 deepseek）：按其视觉 token 预算决定请求目标尺寸 */
+  providerType?: string;
+  /** 变体缓存键（建议 path + mtimeMs + size + 规范化参数）；缺省不缓存 */
+  cacheKey?: string;
 }
 
 export interface NormalizedVisionImage {
@@ -97,6 +160,15 @@ export async function normalizeVisionImage(
   mimeType: string,
   options?: VisionImageNormalizeOptions
 ): Promise<NormalizedVisionImage> {
+  const cacheKey = options?.cacheKey;
+  if (cacheKey) {
+    const cached = readVisionImageCache(cacheKey);
+    if (cached) return cached;
+  }
+  const remember = (value: NormalizedVisionImage): NormalizedVisionImage => {
+    if (cacheKey) writeVisionImageCache(cacheKey, value);
+    return value;
+  };
   const maxSide = options?.maxSide ?? VISION_IMAGE_MAX_SIDE;
   const maxPixels = options?.maxPixels ?? VISION_IMAGE_MAX_PIXELS;
   const maxBytes = options?.maxBytes ?? VISION_IMAGE_MAX_BYTES;
@@ -121,25 +193,34 @@ export async function normalizeVisionImage(
     const transposed = (meta.orientation ?? 1) >= 5;
     const srcWidth = transposed ? rawHeight : rawWidth;
     const srcHeight = transposed ? rawWidth : rawHeight;
-    const target = fitVisionImageDimensions(
-      srcWidth,
-      srcHeight,
-      maxSide,
-      maxPixels
-    );
+    const providerType = options?.providerType?.trim().toLowerCase() ?? '';
+    // P1-3：DeepSeek 用其公开的 1024 视觉 token 网格求请求尺寸（≤1024 tokens，长边≤4096）；
+    // 其它供应商沿用统一长边/像素上限。
+    let target: { width: number; height: number };
+    if (providerType === 'deepseek' || providerType.startsWith('deepseek')) {
+      const ds = deepSeekRequestImageDimensions(srcWidth, srcHeight);
+      target = capImageLongEdge(ds.width, ds.height, DEEPSEEK_IMAGE_MAX_SIDE);
+    } else {
+      target = fitVisionImageDimensions(
+        srcWidth,
+        srcHeight,
+        maxSide,
+        maxPixels
+      );
+    }
     const needsResize =
       target.width !== srcWidth || target.height !== srcHeight;
     const needsOrient = transposed;
     const needsByteCap = buffer.length > maxBytes;
     const supportedMime = SUPPORTED_MIMES.has(mimeType);
     if (!needsResize && !needsOrient && !needsByteCap && supportedMime) {
-      return {
+      return remember({
         ...passthrough,
         width: srcWidth,
         height: srcHeight,
         originalWidth: srcWidth,
         originalHeight: srcHeight,
-      };
+      });
     }
 
     const hasAlpha = meta.hasAlpha === true;
@@ -184,7 +265,7 @@ export async function normalizeVisionImage(
         : encoded.info.format === 'webp'
           ? 'webp'
           : 'jpeg';
-    return {
+    return remember({
       buffer: encoded.data,
       mimeType: `image/${format}`,
       width: encoded.info.width,
@@ -194,7 +275,7 @@ export async function normalizeVisionImage(
       downscaled:
         encoded.info.width !== srcWidth || encoded.info.height !== srcHeight,
       reencoded: true,
-    };
+    });
   } catch (err) {
     // @ignore-catch — 规范化失败保持原图，不阻断视觉调用
     logger.warn('vision_image:normalize_failed', {

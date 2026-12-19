@@ -306,6 +306,13 @@ export interface LiriEventMap {
     route?: string;
     tokens?: { stable: number; dynamic: number };
   };
+  // 2026-12-19（P1-3）：工具结果图片省略决策事件（log-only；镜像 app 侧同名载荷）
+  "context/image-offload": {
+    protocol: string;
+    resolvedModel?: string;
+    attached: number;
+    omitted: Array<{ path: string; reason: string }>;
+  };
   "channel/connect": { channelType: string; channelId: string };
   "channel/disconnect": {
     channelType: string;

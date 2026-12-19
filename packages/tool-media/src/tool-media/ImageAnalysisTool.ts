@@ -1403,14 +1403,25 @@ export class ImageAnalysisTool extends BaseTool {
       };
     }
 
+    // DB 同步的 provider.id 形如 `db:<uuid>`，不是 providerType（如 'deepseek'）；
+    // 直接拿它查映射表必然落空 ⇒ 经注册表反查真实类型，反查不可用时保留旧回退。
+    const providerType =
+      getAiRuntimePort().providerRegistry.getProviderTypeById?.(provider.id) ??
+      (provider.id.startsWith('db:') ? provider.id.slice(3) : provider.id);
+
+    const imageStat = fs.statSync(filePath);
     const imageBuffer = fs.readFileSync(filePath);
     const ext = path.extname(filePath).slice(1).toLowerCase();
     const formatResult = imageFormatDetector.detectFormat(imageBuffer);
     const mimeType = formatResult?.mimeType || `image/${ext}` || 'image/png';
 
-    // P1-3（参考 DSH attachment 规范化）：视觉请求前按长边/像素/字节预算确定性降采样，
-    // 避免超大图触发 provider 尺寸拒收或浪费视觉 token（限内小图原样 pass-through）。
-    const normalized = await normalizeVisionImage(imageBuffer, mimeType);
+    // P1-3（参考 DSH attachment 规范化）：视觉请求前按 provider 视觉 token 网格/统一预算
+    // 确定性降采样（DeepSeek 走公开 1024 token 网格；其它供应商走长边/像素上限），
+    // 同文件重复调用命中变体缓存（path+mtime+size）。
+    const normalized = await normalizeVisionImage(imageBuffer, mimeType, {
+      providerType,
+      cacheKey: `${filePath}|${imageStat.mtimeMs}|${imageStat.size}|${providerType}`,
+    });
     const finalBuffer = normalized.buffer;
     const finalMimeType = normalized.mimeType;
 
@@ -1418,13 +1429,6 @@ export class ImageAnalysisTool extends BaseTool {
     // OCR 降级到 vision 时，使用 vision 路由而非 ocr 路由
     let apiModel = modelIdForError;
     {
-      // DB 同步的 provider.id 形如 `db:<uuid>`，不是 providerType（如 'deepseek'）；
-      // 直接拿它查映射表必然落空 ⇒ 经注册表反查真实类型，反查不可用时保留旧回退。
-      const providerType =
-        getAiRuntimePort().providerRegistry.getProviderTypeById?.(
-          provider.id
-        ) ??
-        (provider.id.startsWith('db:') ? provider.id.slice(3) : provider.id);
       const resolveRoute =
         actualTaskType === 'vision' && route === RouteKey.IMAGE_OCR
           ? ('vision' as const)

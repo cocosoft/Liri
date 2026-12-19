@@ -73,10 +73,19 @@ export interface ToolResultImageSupport {
   resolvedModel?: string;
 }
 
+export interface ToolResultImageOffloadDecision {
+  protocol: string;
+  resolvedModel?: string;
+  attached: number;
+  omitted: Array<{ path: string; reason: string }>;
+}
+
 export interface PrepareToolResultImageOptions {
   protocol?: string;
   /** 测试注入用：默认 `[resolveTempDir(), MEDIA_IMAGES_ROOT]` */
   allowedRoots?: readonly string[];
+  /** 有图片被省略/拒绝时回调（供调用方落 `context/image-offload` 事件） */
+  onImageOffload?: (decision: ToolResultImageOffloadDecision) => void;
 }
 
 interface ImageBudget {
@@ -188,8 +197,11 @@ async function loadToolImage(
     if (!SUPPORTED_TOOL_IMAGE_MIMES.has(mime)) {
       return { bytes: buffer.length, skipReason: 'mime_unsupported' };
     }
-    // P1-3：请求前按像素/字节预算规范化（限内小图 pass-through 零改动）
-    const normalized = await normalizeVisionImage(buffer, mime);
+    // P1-3：请求前按像素/字节预算规范化（限内小图 pass-through 零改动）；
+    // 同文件跨轮请求命中变体缓存（path+mtime+size+规范化参数），不重复 sharp 解码/编码
+    const normalized = await normalizeVisionImage(buffer, mime, {
+      cacheKey: `tool|${image.path}|${info.mtimeMs}|${info.size}|${mime}`,
+    });
     return {
       part: {
         type: 'image_url',
@@ -496,6 +508,21 @@ export async function prepareToolResultImagesForRequest(
     protocol === 'openai'
       ? buildOpenAiMessages(messages, selection)
       : buildAnthropicMessages(messages, selection);
+
+  if (selection.stripped > 0 && options?.onImageOffload) {
+    const omitted: Array<{ path: string; reason: string }> = [];
+    for (const list of selection.skippedByMessage.values()) {
+      for (const item of list) {
+        omitted.push({ path: item.ref.path, reason: item.reason });
+      }
+    }
+    options.onImageOffload({
+      protocol,
+      resolvedModel: support.resolvedModel,
+      attached: selection.attached,
+      omitted,
+    });
+  }
 
   logger.info('tool_result_image:attached', {
     modelId,

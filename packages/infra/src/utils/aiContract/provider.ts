@@ -35,6 +35,14 @@ export interface ProviderConfig {
   [key: string]: unknown;
 }
 
+/** 工具结果图片省略/回落通知（2026-12-19，P1-3；供会话层落 context/image-offload 事件） */
+export interface ImageOffloadNotice {
+  protocol: string;
+  resolvedModel?: string;
+  attached: number;
+  omitted: Array<{ path: string; reason: string }>;
+}
+
 export interface ChatOptions {
   tools?: ToolDefinition[];
   model?: string;
@@ -44,6 +52,8 @@ export interface ChatOptions {
   thinking?: ThinkingConfig;
   /** AbortSignal 用于取消进行中的 LLM 请求 */
   signal?: AbortSignal;
+  /** 工具结果图片被省略/回落时的上报钩子（缺省不回报） */
+  onImageOffload?: (notice: ImageOffloadNotice) => void;
 }
 
 export interface ProviderValidationResult {

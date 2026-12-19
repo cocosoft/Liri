@@ -76,3 +76,25 @@ export const VISION_IMAGE_MAX_PIXELS = 2048 * 2048;
  * @kind A（产品判据常数，非 env 可覆盖）
  */
 export const VISION_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * 视觉输入变体缓存（内存 LRU）：最多条目数与总字节上限（避免长期驻留大图）。
+ * 同一路径+mtime+size+规范化参数的重复请求直接复用结果，不再重复 sharp 解码/编码。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const VISION_IMAGE_CACHE_MAX_ENTRIES = 32;
+
+/**
+ * 视觉输入变体缓存（内存 LRU）总字节上限（32MB）。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const VISION_IMAGE_CACHE_MAX_BYTES = 32 * 1024 * 1024;
+
+/**
+ * DeepSeek 视觉请求单边硬上限（与 DSH `REQUEST_IMAGE_MAX_DIMENSION` 同口径）。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const DEEPSEEK_IMAGE_MAX_SIDE = 4096;

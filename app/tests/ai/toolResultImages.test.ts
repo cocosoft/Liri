@@ -35,6 +35,7 @@ import {
 } from '../../src/ai/toolResultImages.js';
 import { ModelPricingService } from '../../src/ai/models/ModelPricingService.js';
 import { MessageServiceImpl } from '../../src/chat/services/MessageService.js';
+import { KNOWN_SESSION_EVENT_TYPES } from '@modules/session/types/knownEventTypes';
 
 // 1x1 透明 PNG（合法魔数 + 最小载荷）
 const TINY_PNG = Buffer.from(
@@ -342,6 +343,42 @@ describe('prepareToolResultImagesForRequest', () => {
     expect(imagePart.image_url.url.startsWith('data:image/jpeg;base64,')).toBe(
       true
     );
+  });
+
+  it('图片被省略时回调 onImageOffload（供会话层落 context/image-offload 事件）', async () => {
+    mockModel({ capabilities: ['vision'] });
+    const notices: Array<{
+      protocol: string;
+      attached: number;
+      omitted: Array<{ path: string; reason: string }>;
+    }> = [];
+    await prepareToolResultImagesForRequest(
+      [
+        toolMessage(
+          '5 张',
+          Array.from({ length: 5 }, () => ({ path: imgPath }))
+        ),
+      ],
+      'vision-model',
+      {
+        protocol: 'openai',
+        allowedRoots: [dir],
+        onImageOffload: (notice) => notices.push(notice),
+      }
+    );
+
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.protocol).toBe('openai');
+    expect(notices[0]!.attached).toBe(4);
+    expect(notices[0]!.omitted).toHaveLength(1);
+    expect(notices[0]!.omitted[0]).toMatchObject({
+      path: imgPath,
+      reason: 'image_count_limit',
+    });
+  });
+
+  it('context/image-offload 已登记进已知会话事件清单', () => {
+    expect(KNOWN_SESSION_EVENT_TYPES.has('context/image-offload')).toBe(true);
   });
 
   it('openai 兼容协议：tool 消息保持纯文本，工具批次后追加带图 user 消息', async () => {

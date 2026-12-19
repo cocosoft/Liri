@@ -17,6 +17,7 @@ import { deflateSync } from 'zlib';
 import { getLogger } from '@openliri/infra/monitoring';
 import { sanitizeFileName as sanitizeFileNameBase } from '@openliri/service/services/file/fileNaming';
 import { GLOBAL_OUTPUT_RECEIPT_NOTE } from './officeFileNaming';
+import { subsetTrueTypeFont } from './pdfFontSubset';
 import {
   LANG_PROFILES,
   canUseStandardPdfFont,
@@ -105,28 +106,16 @@ function resolvePdfFont(lang: LangKey, content: string): PdfFontInput | null {
 
 /**
  * 为文档中出现的码点分配 CID（Identity-H 的 2 字节码位）。
- * BMP 直接用码点本身；非 BMP（emoji / CJK 扩展 B 等代理对）从 0xE000 起找未被占用的空位，
- * 使内容流每个码点对应一个 CID，ToUnicode 可把该 CID 映射为完整 UTF-16BE 代理对。
+ * 按码点升序从 1 起顺序编号（0 保留给 .notdef），CID 与实际字形经 CIDToGIDMap 关联；
+ * 这样 ToUnicode 目标串可写入码点完整 UTF-16BE（非 BMP 为代理对），子集化后 CMap 也最小。
  */
 function buildCidMap(chars: Set<string>): Map<number, number> {
   const cidMap = new Map<number, number>();
-  const used = new Set<number>();
-  for (const ch of chars) {
-    const cp = ch.codePointAt(0) ?? 0;
-    if (cp <= 0xffff) {
-      cidMap.set(cp, cp);
-      used.add(cp);
-    }
-  }
-  let next = 0xe000;
-  for (const ch of chars) {
-    const cp = ch.codePointAt(0) ?? 0;
-    if (cp <= 0xffff) continue;
-    while (used.has(next)) next++;
-    cidMap.set(cp, next);
-    used.add(next);
-    next++;
-  }
+  const codePoints = Array.from(chars, (ch) => ch.codePointAt(0) ?? 0).sort(
+    (a, b) => a - b
+  );
+  let cid = 1;
+  for (const cp of codePoints) cidMap.set(cp, cid++);
   return cidMap;
 }
 
@@ -456,17 +445,31 @@ function generateSimplePDF(
   const cidMap = buildCidMap(usedChars);
 
   const fontData = readFileSync(font.filePath);
-  const compressedFont = deflateSync(fontData);
+  // T0-3：优先子集化嵌入（仅保留用到的字形；不支持的字形格式回退整份嵌入）
+  const subset = subsetTrueTypeFont(fontData, cidMap);
+  const embeddedFont = subset ? subset.data : fontData;
+  const compressedFont = deflateSync(embeddedFont);
   const fontName = font.fontName;
 
+  let cidToGidStream: Buffer | null = null;
+  if (subset) {
+    cidToGidStream = Buffer.alloc(subset.cidToGid.length * 2);
+    subset.cidToGid.forEach((gid, cid) => {
+      cidToGidStream!.writeUInt16BE(gid, cid * 2);
+    });
+  }
+
   // 对象编号规划：1 Catalog / 2 Pages / 3..2+P Page / 3+P Type0 / 4+P CIDFont /
-  // 5+P FontDescriptor / 6+P FontFile2 / 7+P ToUnicode / 8+P..7+P+P Contents
+  // 5+P FontDescriptor / 6+P FontFile2 / 7+P ToUnicode /
+  // [8+P CIDToGIDMap（仅子集化成功时）] / 余下 Contents
   const pageCount = pageChunks.length;
   const type0Obj = 3 + pageCount;
   const cidFontObj = 4 + pageCount;
   const fontDescObj = 5 + pageCount;
   const fontFileObj = 6 + pageCount;
   const toUnicodeObj = 7 + pageCount;
+  const cidToGidMapObj = 8 + pageCount;
+  const contentsStart = pageCount + (subset ? 9 : 8);
 
   const objects: string[] = [];
 
@@ -479,19 +482,19 @@ function generateSimplePDF(
       (_, i) => `${3 + i} 0 R`
     ).join(' ')}] /Count ${pageCount} >>\nendobj`
   );
-  // 3..2+P: Page（Contents 从 8+P 起）
+  // 3..2+P: Page（Contents 从 contentsStart 起）
   for (let i = 0; i < pageCount; i++) {
     objects.push(
-      `${3 + i} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${type0Obj} 0 R >> >> /Contents ${8 + pageCount + i} 0 R >>\nendobj`
+      `${3 + i} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${type0Obj} 0 R >> >> /Contents ${contentsStart + i} 0 R >>\nendobj`
     );
   }
   // 3+P: Type0 字体（F1）
   objects.push(
     `${type0Obj} 0 obj\n<< /Type /Font /Subtype /Type0 /BaseFont /${fontName} /Encoding /Identity-H /DescendantFonts [${cidFontObj} 0 R] /ToUnicode ${toUnicodeObj} 0 R >>\nendobj`
   );
-  // 4+P: CIDFontType2
+  // 4+P: CIDFontType2（子集化时以 CIDToGIDMap 关联 CID → 子集字形）
   objects.push(
-    `${cidFontObj} 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${fontName} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${fontDescObj} 0 R /DW 1000 >>\nendobj`
+    `${cidFontObj} 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${fontName} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${fontDescObj} 0 R /DW 1000${subset ? ` /CIDToGIDMap ${cidToGidMapObj} 0 R` : ''} >>\nendobj`
   );
   // 5+P: FontDescriptor
   objects.push(
@@ -499,13 +502,19 @@ function generateSimplePDF(
   );
   // 6+P: FontFile2（FlateDecode 压缩 TTF）
   objects.push(
-    `${fontFileObj} 0 obj\n<< /Length ${compressedFont.length} /Filter /FlateDecode /Length1 ${fontData.length} >>\nstream\n${compressedFont.toString('latin1')}\nendstream\nendobj`
+    `${fontFileObj} 0 obj\n<< /Length ${compressedFont.length} /Filter /FlateDecode /Length1 ${embeddedFont.length} >>\nstream\n${compressedFont.toString('latin1')}\nendstream\nendobj`
   );
   // 7+P: ToUnicode
   objects.push(
     `${toUnicodeObj} 0 obj\n<< /Length ${Buffer.byteLength(buildToUnicode(usedChars, cidMap), 'latin1')} >>\nstream\n${buildToUnicode(usedChars, cidMap)}\nendstream\nendobj`
   );
-  // 8+P..: Contents 流（每页一个，编号 = 当前已 push 对象数 + 1）
+  // 8+P: CIDToGIDMap（仅子集化成功时；未用到的 CID 映射 .notdef）
+  if (subset && cidToGidStream) {
+    objects.push(
+      `${cidToGidMapObj} 0 obj\n<< /Length ${cidToGidStream.length} >>\nstream\n${cidToGidStream.toString('latin1')}\nendstream\nendobj`
+    );
+  }
+  // Contents 流（每页一个，编号 = 当前已 push 对象数 + 1）
   pageChunks.forEach((pageLines) => {
     const stream = pdfPageStream(title, pageLines, 'identity', cidMap);
     objects.push(

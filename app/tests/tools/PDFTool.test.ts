@@ -153,6 +153,29 @@ describe('PDFTool generate · 长行折行不截断', () => {
     expect(extracted.text).not.toContain('…');
   });
 
+  it('中文 PDF 子集化嵌入字体：体积显著下降且回读完整', async () => {
+    const tool = new PDFTool();
+    const r = await tool.execute(
+      {
+        action: 'generate',
+        title: '中文标题',
+        content: '# 测试\n\n中文正文内容重复中文正文内容',
+        filename: 'pdf-subset-test.pdf',
+      },
+      CTX
+    );
+    if (!r.success) {
+      expect(r.failureKind).toBe('env_unavailable');
+      return;
+    }
+    const data = r.data as { filePath: string; sizeBytes: number };
+    // 此前整份嵌入 simhei.ttf（压缩后约 5MB）；子集化后应远小于 1MB
+    expect(data.sizeBytes).toBeLessThan(1024 * 1024);
+    const extracted = await extractDocument(data.filePath);
+    expect(extracted.text).toContain('中文标题');
+    expect(extracted.text).toContain('中文正文内容重复中文正文内容');
+  });
+
   it('非 BMP 字符（emoji / CJK 扩展 B）生成后可正确回读（含标题）', async () => {
     const tool = new PDFTool();
     const r = await tool.execute(

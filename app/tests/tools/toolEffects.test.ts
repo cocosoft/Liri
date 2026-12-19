@@ -195,6 +195,18 @@ describe('isNonIdempotentRetry（R07-3 重试判定）', () => {
     ).toBe(true);
   });
 
+  it('运行期治理声明幂等（模块工具不在 TOOL_EFFECTS）⇒ 不算重试', () => {
+    const args = { mode: 'ocr', pages: 'all', dpi: 200 };
+    expect(
+      isNonIdempotentRetry(
+        'media_pdf_extract',
+        args,
+        [failed('media_pdf_extract', args)],
+        { declaredIdempotent: true }
+      )
+    ).toBe(false);
+  });
+
   it('参数**键序无关**（同值不同键序仍判定为重试）', () => {
     expect(
       isNonIdempotentRetry('file_write', { b: 2, a: 1 }, [

@@ -13,6 +13,7 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 
 import * as permission from '@openliri/infra/permission';
+import { resolveOutputDir, resolveTempDir } from '@openliri/infra/environment';
 import type { ToolPermissionPort } from '@openliri/infra/permission';
 import * as notificationModule from '../../src/chat/services/EventNotificationService';
 import {
@@ -135,12 +136,18 @@ describe('applyToolPermissionGate：权限闸门四条出口（特征化）', ()
     expect(call.context).toMatchObject({
       approvalMode: 'auto-local',
       workspacePath: '/repo',
-      workspaceRoots: ['/repo'],
       executionCwd: '/repo',
     });
+    expect(call.context.workspaceRoots).toEqual(
+      expect.arrayContaining(['/repo', resolveOutputDir(), resolveTempDir()])
+    );
+    // 2026-12-19：受管写根另走 autoLocalRoots（不受多根灰度开关约束）
+    expect(call.context.autoLocalRoots).toEqual(
+      expect.arrayContaining([resolveOutputDir(), resolveTempDir()])
+    );
   });
 
-  it('① 显式工作区优先于执行 cwd（不被 cwd 覆盖）', async () => {
+  it('① 显式工作区优先于执行 cwd（不被 cwd 覆盖），且不注入 autoLocalRoots', async () => {
     const authorize = stubAuthorize({ allowed: true });
 
     await applyToolPermissionGate({
@@ -157,6 +164,7 @@ describe('applyToolPermissionGate：权限闸门四条出口（特征化）', ()
       workspacePath: '/declared',
       workspaceRoots: ['/declared'],
     });
+    expect(call.context.autoLocalRoots).toBeUndefined();
   });
 
   it('① 无工作区且无执行 cwd ⇒ 不臆造边界（保持 ask）', async () => {

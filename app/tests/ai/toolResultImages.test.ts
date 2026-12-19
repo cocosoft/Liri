@@ -5,8 +5,9 @@
  * T-11 Phase B1（2026-12-18）：工具结果图片直连 —— 能力门 / 预算 / 回落 / 落盘
  *
  * 锁定：
- * - 能力门读 DB `capabilities.vision`（含 UUID 别名），仅 anthropic 协议支持；
- * - 支持 ⇒ 引用转 multimodal 图片块（data URI，受管路径/字节/数量配额）；
+ * - 能力门读 DB `capabilities.vision`（含 UUID 别名），支持 anthropic / openai 协议；
+ * - 支持 ⇒ anthropic 写入 tool 消息 multimodal；openai 在工具批次后追加带图 user 消息；
+ * - 预算按最新优先：超限时省略较旧图片并追加模型可见占位；
  * - 不支持/文件缺失/越权路径 ⇒ 剥离图片引用、保持文本（document_render 自带提示时逐字节一致）；
  * - `createToolResultMessage` 只落引用元数据，不把路径/base64 塞进 TOOL_RESULT.value。
  */
@@ -91,11 +92,20 @@ afterEach(() => {
 });
 
 describe('resolveToolResultImageSupport', () => {
-  it('非 anthropic 协议 ⇒ 不支持（protocol_unsupported）', async () => {
+  it('未接通协议的协议 ⇒ 不支持（protocol_unsupported）', async () => {
     mockModel({ capabilities: ['vision'] });
-    const res = await resolveToolResultImageSupport('vision-model', 'openai');
+    const res = await resolveToolResultImageSupport('vision-model', 'gemini');
     expect(res.supported).toBe(false);
     expect(res.reason).toBe('protocol_unsupported');
+  });
+
+  it('声明 vision + openai（OpenAI 兼容协议）⇒ 支持', async () => {
+    mockModel({ capabilities: ['vision'] });
+    const res = await resolveToolResultImageSupport('vision-model', 'openai');
+    expect(res).toEqual({
+      supported: true,
+      resolvedModel: 'vision-model',
+    });
   });
 
   it('模型未声明 vision ⇒ 不支持（vision_not_declared）', async () => {
@@ -259,7 +269,7 @@ describe('prepareToolResultImagesForRequest', () => {
     expect(out[0]!.multimodal).toHaveLength(5); // 1 text + 4 images
   });
 
-  it('总字节上限：超 8MB 的后续图片被丢弃（fail-closed）', async () => {
+  it('总字节上限：超 8MB 的后续图片被丢弃（fail-closed）并追加占位', async () => {
     mockModel({ capabilities: ['vision'] });
     const bigPath = join(dir, 'big.png');
     writeFileSync(bigPath, Buffer.concat([TINY_PNG, Buffer.alloc(4_600_000)]));
@@ -269,6 +279,115 @@ describe('prepareToolResultImagesForRequest', () => {
       { protocol: 'anthropic', allowedRoots: [dir] }
     );
     expect(out[0]!.multimodal).toHaveLength(2); // 1 text + 1 image
+    expect(out[0]!.content).toContain('图片未随请求发送');
+    expect(out[0]!.content).toContain('image_analysis(inputPath=');
+  });
+
+  it('数量上限：按最新优先保留，较旧图片被省略并追加模型可见占位', async () => {
+    mockModel({ capabilities: ['vision'] });
+    const paths = Array.from({ length: 5 }, (_, i) => {
+      const p = join(dir, `newest-${i}.png`);
+      writeFileSync(p, TINY_PNG);
+      return p;
+    });
+    const messages = paths.map((p, i) =>
+      toolMessage(`第 ${i + 1} 张`, [{ path: p }])
+    );
+    const out = await prepareToolResultImagesForRequest(
+      messages,
+      'vision-model',
+      { protocol: 'anthropic', allowedRoots: [dir] }
+    );
+
+    // 第 1 张最旧被省略：无图片块，但有可照抄占位（含原路径）
+    expect(out[0]!.multimodal).toBeUndefined();
+    expect(out[0]!.content).toContain('图片未随请求发送');
+    expect(out[0]!.content).toContain(paths[0]!);
+    expect(out[0]!.content).toContain('image_analysis(inputPath=');
+    // 第 2~5 张（最新 4 张）全部保留
+    for (let i = 1; i < out.length; i += 1) {
+      expect(out[i]!.multimodal).toHaveLength(2);
+    }
+  });
+
+  it('超大工具图片按像素预算降采样，并在文本中给出坐标换算提示', async () => {
+    mockModel({ capabilities: ['vision'] });
+    const { default: sharp } = await import('sharp');
+    const bigPath = join(dir, 'wide.png');
+    writeFileSync(
+      bigPath,
+      await sharp({
+        create: {
+          width: 3000,
+          height: 1000,
+          channels: 3,
+          background: { r: 255, g: 255, b: 255 },
+        },
+      })
+        .png()
+        .toBuffer()
+    );
+
+    const out = await prepareToolResultImagesForRequest(
+      [toolMessage('大图结果', [{ path: bigPath, mimeType: 'image/png' }])],
+      'vision-model',
+      { protocol: 'anthropic', allowedRoots: [dir] }
+    );
+
+    expect(out[0]!.content).toContain('已缩小至');
+    expect(out[0]!.content).toContain('原图 3000x1000');
+    const imagePart = out[0]!.multimodal!.find(
+      (p) => p.type === 'image_url'
+    ) as ImageContentPart;
+    expect(imagePart.image_url.url.startsWith('data:image/jpeg;base64,')).toBe(
+      true
+    );
+  });
+
+  it('openai 兼容协议：tool 消息保持纯文本，工具批次后追加带图 user 消息', async () => {
+    mockModel({ capabilities: ['vision'] });
+    const messages = [
+      { role: 'user', content: '看页面' } as ChatMessage,
+      toolMessage('渲染结果', [{ path: imgPath, mimeType: 'image/png' }]),
+      {
+        role: 'tool',
+        content: '第二个工具结果',
+        tool_call_id: 'tc-2',
+      } as ChatMessage,
+      { role: 'assistant', content: '继续' } as ChatMessage,
+    ];
+    const out = await prepareToolResultImagesForRequest(
+      messages,
+      'vision-model',
+      { protocol: 'openai', allowedRoots: [dir] }
+    );
+
+    const toolMsg = out.find((m) => m.role === 'tool')!;
+    expect(toolMsg.toolResultImages).toBeUndefined();
+    expect(toolMsg.multimodal).toBeUndefined();
+    expect(typeof toolMsg.content).toBe('string');
+
+    const followUp = out.find(
+      (m) => m.role === 'user' && (m.multimodal?.length ?? 0) > 0
+    )!;
+    expect(followUp).toBeDefined();
+    // 追加位置：整个工具批次之后、后续 assistant 之前
+    const followIdx = out.indexOf(followUp);
+    const toolIdxs = out
+      .map((m, i) => (m.role === 'tool' ? i : -1))
+      .filter((i) => i >= 0);
+    expect(followIdx).toBeGreaterThan(Math.max(...toolIdxs));
+    expect(followUp.content).toContain('以下是工具结果附带的图片');
+    const parts = followUp.multimodal!;
+    const imagePart = parts.find(
+      (p) => p.type === 'image_url'
+    ) as ImageContentPart;
+    expect(imagePart.image_url.url).toBe(
+      `data:image/png;base64,${TINY_PNG.toString('base64')}`
+    );
+    expect(
+      parts.some((p) => p.type === 'text' && p.text.includes(imgPath))
+    ).toBe(true);
   });
 });
 

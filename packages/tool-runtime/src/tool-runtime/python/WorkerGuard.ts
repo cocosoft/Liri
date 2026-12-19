@@ -173,6 +173,16 @@ export class WorkerGuard {
     return this.state === 'running' && this.bridge.isReady();
   }
 
+  /**
+   * 熔断器是否已开启（不可恢复 ⇒ 调用方应降级 L3）。
+   *
+   * 与 `isReady()` 的区别：`stopped`（懒加载尚未 start）可经 `request()` 自动拉起，
+   * 不应被当成不可用（2026-12-19，`doc_inspect` 探测后导致 L2 永久返回 null）。
+   */
+  isCircuitOpen(): boolean {
+    return this.state === 'circuit_open';
+  }
+
   /** 获取底层 bridge（ChildProcessTracker 接入进程追踪等） */
   getBridge(): JsonRpcBridge {
     return this.bridge;

@@ -593,7 +593,7 @@ export class PermissionChecker {
     // P1（2026-11-04，方案 §3.6）：边界判定统一用**工作区根列表**（由执行入口的
     // `resolveRoots` 注入）。灰度口径与执行前严格边界一致：`WORKSPACE_MULTI_ROOT` 关
     // ⇒ 只认单根 `workspacePath`（与改造前逐字一致）；开 ⇒ 任一根之内即视为界内。
-    const roots =
+    const baseRoots =
       feature('WORKSPACE_MULTI_ROOT') &&
       context.workspaceRoots &&
       context.workspaceRoots.length > 0
@@ -601,6 +601,18 @@ export class PermissionChecker {
         : context.workspacePath
           ? [context.workspacePath]
           : [];
+    // 2026-12-19：`autoLocalRoots`（受管 output/temp，仅裸会话由执行入口注入）**不受**
+    // `WORKSPACE_MULTI_ROOT` 灰度约束 —— 默认开关下也要生效，否则裸会话写 temp/output
+    // 仍逐条审批（session_mxtbndkb055f60ad73 的 6 张 temp 写卡）；显式工作区不注入本字段。
+    const extraRoots = Array.isArray(context.autoLocalRoots)
+      ? context.autoLocalRoots.filter(
+          (root) => typeof root === 'string' && root.trim() !== ''
+        )
+      : [];
+    const roots =
+      extraRoots.length > 0
+        ? [...new Set([...baseRoots, ...extraRoots])]
+        : baseRoots;
     if (roots.length === 0) {
       auditSkip('no-workspace');
       return null;

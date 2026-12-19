@@ -58,12 +58,14 @@ const MIME_BY_EXT: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.gif': 'image/gif',
 };
 
 const EXT_BY_MIME: Record<string, string> = {
   'image/png': '.png',
   'image/jpeg': '.jpg',
   'image/webp': '.webp',
+  'image/gif': '.gif',
 };
 
 function sanitizeSegment(value: string): string {
@@ -105,6 +107,12 @@ export interface PersistToolResultImagesOptions {
   /** 测试注入用；缺省 `resolveToolResultImagesRoot()` */
   rootDir?: string;
   batchId?: string;
+  /**
+   * 2026-12-19（参考 DSH read_image）：允许把**调用方已完成读取权限校验**的
+   * 任意绝对路径图片复制进工具结果媒体目录（`file_read` 读图时使用）。
+   * 缺省 false：仅允许受管 temp / media images 来源（B2 原口径不变）。
+   */
+  allowExternalSource?: boolean;
 }
 
 export interface PersistedToolResultImages {
@@ -125,10 +133,12 @@ function resolveImageExtension(image: ToolResultImage): string | null {
 }
 
 async function validateManagedImageSource(
-  path: string
+  path: string,
+  allowExternalSource = false
 ): Promise<{ ok: boolean; reason?: string }> {
   if (!isAbsolute(path)) return { ok: false, reason: 'path_not_absolute' };
   const allowed =
+    allowExternalSource ||
     isPathWithin(resolveTempDir(), path) ||
     isPathWithin(join(resolveMediaDir(), 'images'), path);
   if (!allowed) return { ok: false, reason: 'path_not_allowed' };
@@ -211,7 +221,10 @@ export async function persistToolResultImages(
       mapping.set(image.path, image.path);
       continue;
     }
-    const check = await validateManagedImageSource(image.path);
+    const check = await validateManagedImageSource(
+      image.path,
+      options?.allowExternalSource === true
+    );
     if (!check.ok) {
       rejected++;
       logger.warn('tool_result_image:persist_rejected', {

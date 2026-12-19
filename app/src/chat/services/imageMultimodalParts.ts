@@ -12,6 +12,7 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { imageFormatDetector } from '@openliri/infra/media/image/ImageFormatDetector';
+import { normalizeVisionImage } from '@openliri/infra/media/image/visionImageNormalizer';
 import {
   DEFAULT_MAX_VISION_BYTES,
   ImageInputRouter,
@@ -220,6 +221,17 @@ export async function buildImageMultimodalParts(
         reason: 'image_too_large_after_shrink',
       });
       return { kind: 'reject', reason: REJECT_REASON };
+    }
+
+    // P1-3：按长边/像素/字节预算做确定性规范化（字节 ≤2MB 但像素过大的图也降采样；
+    // 限内小图 pass-through 零改动）
+    const normalized = await normalizeVisionImage(finalBuffer, finalMime, {
+      maxBytes: SHRINK_TARGET_BYTES,
+    });
+    if (normalized.downscaled || normalized.reencoded) {
+      finalBuffer = normalized.buffer;
+      finalMime = normalized.mimeType;
+      shrunkCount++;
     }
 
     imageParts.push(imageToContentPart(finalBuffer, undefined, finalMime));

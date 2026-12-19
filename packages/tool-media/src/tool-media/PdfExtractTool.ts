@@ -177,10 +177,48 @@ export function sparsePageFallbackError(input: {
   cloudError?: string;
   ocrRanButEmpty: boolean;
 }): string {
-  if (input.cloudError !== undefined) return input.cloudError;
+  if (input.cloudError !== undefined) {
+    return (
+      `${input.cloudError}；请勿对同一页重复调用云端视觉，可改用 document_render 渲染后直接看图，` +
+      '或 image_analysis(action="vision") 查看该页'
+    );
+  }
   return input.ocrRanButEmpty
-    ? `第 ${input.pageNumber} 页 OCR 已执行但未识别到文字（该页可能是纯图形/空白页）`
-    : '本机 OCR 未返回文本或不可用；如需云端识别请显式传 allowCloudUpload=true';
+    ? `第 ${input.pageNumber} 页 OCR 已执行但未识别到文字（该页可能是纯图形/空白页）；` +
+        '请勿重复调大 DPI 重试 OCR，可改用 mode="vision"（allowCloudUpload=true，需审批）' +
+        '或 mode="render" 后用 image_analysis 查看该页'
+    : '本机 OCR 未返回文本或不可用；可改用 document_render 渲染后直接看图，或显式传 allowCloudUpload=true 走云端视觉';
+}
+
+/**
+ * 整次调用没有提取到任何文本时的可行动归因（2026-12-19）。
+ *
+ * 真机 `session_mxt3fwyt6ff4c5c202`：扫描件 `mode=auto` 全页 OCR 空/不可用时只回
+ * 「未从所选页面提取到任何文本」⇒ 模型不知道下一步该渲染看图还是显式外传，转而
+ * 反复试 `file_read` / `file_convert` / Python 脚本。这里按原因分型并给出可照抄
+ * 替代通道（INV-EC-O2 / INV-EC-A4）。
+ */
+export function emptyPdfExtractionError(input: {
+  mode: string;
+  cloudError?: string;
+  ocrRanButEmpty: boolean;
+  ocrUnavailable: boolean;
+}): string {
+  const cause =
+    input.cloudError !== undefined
+      ? input.cloudError
+      : input.ocrUnavailable
+        ? '所选页面没有可用文本层，且本机 OCR 不可用（未外传）'
+        : input.ocrRanButEmpty
+          ? '所选页面文本层为空，且本机 OCR 已执行但未识别到文字（可能是纯图形/空白页）'
+          : input.mode === 'text'
+            ? '所选页面没有可用文本层（扫描件 / 纯图片版式）'
+            : '未从所选页面提取到任何文本';
+  return (
+    `${cause}；请勿重复调用同一通道重试；可改用 ` +
+    'document_render(file_path=..., attachToContext=true) 渲染后直接看图，' +
+    '或 media_pdf_extract(input=..., mode="vision", allowCloudUpload=true) 走云端视觉（需审批）'
+  );
 }
 
 function escapeTableCell(cell: string): string {
@@ -526,6 +564,7 @@ export function createPdfExtractTool(): Tool {
             ? new ImageAnalysisTool()
             : null;
           let ocrUnavailable = false;
+          let anyOcrRanButEmpty = false;
           let cloudPages = 0;
           let cloudError: string | undefined;
           // 预算前置：达上限即停止（否则整本扫描件会触发数百页 OCR，几十分钟不返回）
@@ -580,7 +619,14 @@ export function createPdfExtractTool(): Tool {
                   { image_path: image.imagePath, languages },
                   context.sessionId
                 );
-                if (ocr && ocr.text.trim().length > 0) {
+                if (ocr === null) {
+                  // L2 不可用（熔断）≠「OCR 跑了但没字」——必须如实归因环境层，
+                  // 否则上层会误报“OCR 已执行但未识别到文字”（INV-EC-O2）。
+                  ocrUnavailable = true;
+                  logger.warn(
+                    'PdfExtractTool · 本机 OCR 通道不可用（L2 返回空），不自动外传'
+                  );
+                } else if (ocr.text.trim().length > 0) {
                   const blocks: PdfTextBlock[] = ocr.blocks.map((block) => ({
                     text: block.text,
                     bbox: polygonToBbox(block.bbox),
@@ -605,6 +651,7 @@ export function createPdfExtractTool(): Tool {
                 } else {
                   // 引擎正常返回、只是这一页没有文字 ⇒ 只影响本页归因，不判整机不可用
                   ocrRanButEmpty = true;
+                  anyOcrRanButEmpty = true;
                 }
               } catch (error) {
                 const envKind = envFailureKindOf(error);
@@ -658,7 +705,9 @@ export function createPdfExtractTool(): Tool {
             };
             if (mode === 'auto') {
               warnings.push(
-                `第 ${pageNumber} 页文本层稀疏，且本机 OCR 未返回文本（或不可用）；未外传云端（如需云端识别请显式传 allowCloudUpload=true）`
+                `第 ${pageNumber} 页文本层稀疏，且本机 OCR 未返回文本（或不可用）；未外传云端：` +
+                  `可改用 document_render(file_path=${JSON.stringify(pdfPath)}, attachToContext=true) 渲染后直接看图，` +
+                  '或显式传 allowCloudUpload=true 走云端视觉（需审批）'
               );
             } else {
               fallback.error = sparsePageFallbackError({
@@ -684,7 +733,12 @@ export function createPdfExtractTool(): Tool {
           if (withContent.length === 0) {
             const reason =
               results.find((page) => page.error)?.error ??
-              '未从所选页面提取到任何文本';
+              emptyPdfExtractionError({
+                mode,
+                cloudError,
+                ocrRanButEmpty: anyOcrRanButEmpty,
+                ocrUnavailable,
+              });
             return failure(
               reason,
               ocrUnavailable

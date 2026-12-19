@@ -54,3 +54,25 @@ export const MAX_TOOL_RESULT_IMAGES_PER_REQUEST = 4;
  * @kind A（产品判据常数，非 env 可覆盖）
  */
 export const MAX_TOOL_RESULT_TOTAL_IMAGE_BYTES = 8 * 1024 * 1024;
+
+/**
+ * P1-3（2026-12-19，参考 DSH attachment 规范化）：视觉输入单边像素上限。
+ * 超过时按比例降采样（小图不放大）；2048 与 DSH pi-ai 默认像素预算同口径。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const VISION_IMAGE_MAX_SIDE = 2048;
+
+/**
+ * P1-3：视觉输入总像素上限（2048×2048，与 DSH `DEFAULT_REQUEST_IMAGE_PIXEL_BUDGET` 同口径）。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const VISION_IMAGE_MAX_PIXELS = 2048 * 2048;
+
+/**
+ * P1-3：视觉输入编码字节上限；超限时按质量阶梯重编码（有透明通道保留透明）。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const VISION_IMAGE_MAX_BYTES = 5 * 1024 * 1024;

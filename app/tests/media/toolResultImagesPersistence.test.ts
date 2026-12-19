@@ -116,6 +116,24 @@ describe('persistToolResultImages', () => {
     rmSync(outside, { force: true });
     rmSync(notImage, { force: true });
   });
+
+  it('allowExternalSource=true（file_read 已完成读取权限校验）⇒ 允许复制外部图片', async () => {
+    const outside = join(tmpdir(), `b2-external-ok-${process.pid}.png`);
+    writeFileSync(outside, TINY_PNG);
+    const res = await persistToolResultImages(
+      [{ path: outside, mimeType: 'image/png' }],
+      {
+        rootDir,
+        sessionId: 'sess-external',
+        batchId: 'b1',
+        allowExternalSource: true,
+      }
+    );
+    expect(res.images).toHaveLength(1);
+    expect(res.copied).toBe(1);
+    expect(res.images[0]?.mimeType).toBe('image/png');
+    rmSync(outside, { force: true });
+  });
 });
 
 describe('cleanupToolResultImagesForSession', () => {

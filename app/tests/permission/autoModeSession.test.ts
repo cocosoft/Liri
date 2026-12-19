@@ -203,4 +203,26 @@ describe('P1：auto-local 的多根边界', () => {
     );
     expect(outside.type).toBe('ask');
   });
+
+  it('裸会话 autoLocalRoots（受管 output/temp）不受多根灰度约束 ⇒ allow', async () => {
+    // 2026-12-19（session_mxtbndkb055f60ad73）：裸会话写 `~/.pyapp/temp` 的 6 张审批卡；
+    // 多根灰度默认关时 `workspaceRoots` 被忽略 ⇒ 受管写根必须走 `autoLocalRoots` 生效。
+    enable(true, false);
+    const managedFile = resolve(parent, 'liri-managed-temp-probe.txt');
+    const input = { file_path: managedFile, content: 'x' };
+    const d = await makeChecker().checkPermission(
+      fileWriteLike as never,
+      input,
+      {
+        sessionId: 'sess-pr3-managed',
+        toolName: fileWriteLike.name,
+        input,
+        approvalMode: 'auto-local',
+        workspacePath: workspace,
+        workspaceRoots: [workspace],
+        autoLocalRoots: [parent],
+      } as never
+    );
+    expect(d.type).toBe('allow');
+  });
 });

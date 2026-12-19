@@ -40,6 +40,8 @@ function makeSession(messages: Msg[]): unknown {
 
 function makeResumeWithDeps(opts: {
   messages: Msg[];
+  /** 已落盘会话消息（缺省同检查点；用于模拟检查点落后于实际落盘） */
+  liveMessages?: Msg[];
   completedToolCallIds: string[];
   awaiting?: (id: string) => boolean | Promise<boolean>;
 }): { resume: ChatStreamResume; controllers: Map<string, AbortController> } {
@@ -55,16 +57,24 @@ function makeResumeWithDeps(opts: {
       completedToolCallIds: opts.completedToolCallIds,
       generatorState: { toolTurnCount: 0, llmCallCount: 0 },
     }),
-    getOrLoadSession: async () => makeSession(opts.messages),
+    getOrLoadSession: async () =>
+      makeSession(opts.liveMessages ?? opts.messages),
     sessionAbortControllers: controllers,
     isAwaitingUserApproval: async (call: { id: string }) =>
       opts.awaiting ? await opts.awaiting(call.id) : false,
+    // 审批已落定分支会继续走到模型解析 / 首个 RESUME chunk；补齐最小依赖桩
+    getClientForModel: () => ({}),
+    getToolSchemas: () => null,
+    persistMessage: async () => {},
+    appendStreamEvent: async () => ({ ok: true, tailSeq: 0 }),
+    findSuspendedTurn: async () => null,
   } as never;
   return { resume: new ChatStreamResume(deps), controllers };
 }
 
 function makeResume(opts: {
   messages: Msg[];
+  liveMessages?: Msg[];
   completedToolCallIds: string[];
   awaiting?: (id: string) => boolean | Promise<boolean>;
 }): ChatStreamResume {
@@ -124,6 +134,124 @@ describe('ChatStreamResume.resume 剩余调用重建（P3-2 外移前特征化�
     expect(String(status?.content)).toContain('仍在等待审批');
     expect(String(status?.content)).toContain('1 个工具未落定');
     expect(String(status?.content)).not.toContain('任务已全部完成');
+  });
+
+  it('检查点落后（缺最新待审批 tool_call）⇒ 以已落盘消息为准，不误报「任务已全部完成」', async () => {
+    // 2026-12-18 真机 session_mxt3fwyt6ff4c5c202：TAOR 路径不逐工具更新检查点，
+    // 旧检查点只有上一批已完成的 c1；最新的 file_write(c2) 与 awaiting_approval 结果只在
+    // 已落盘消息里 ⇒ 修复前用旧检查点覆盖后误判"所有工具已完成"，批准后静默停摆。
+    const staleCheckpoint: Msg[] = [
+      {
+        role: 'assistant',
+        content: 'older',
+        tool_calls: [makeToolCall('c1')],
+      },
+    ];
+    const liveMessages: Msg[] = [
+      ...staleCheckpoint,
+      {
+        role: 'assistant',
+        content: '',
+        tool_calls: [makeToolCall('c2')],
+      },
+      {
+        role: 'tool',
+        content: JSON.stringify([
+          {
+            type: 'tool_result',
+            value: JSON.stringify({
+              status: 'awaiting_approval',
+              pendingApproval: true,
+              inboxId: 'inbox-c2',
+            }),
+            toolCallId: 'c2',
+          },
+        ]),
+        toolCallId: 'c2',
+      },
+    ];
+    const status = await firstStatus({
+      messages: staleCheckpoint,
+      liveMessages,
+      completedToolCallIds: ['c1'],
+      awaiting: (id) => id === 'c2',
+    });
+
+    expect(String(status?.content)).toContain('仍在等待审批');
+    expect(String(status?.content)).toContain('1 个工具未落定');
+    expect(String(status?.content)).not.toContain('任务已全部完成');
+  });
+
+  it('落盘态（content 为 JSON 字符串 + metadata.toolCallId）+ 审批已落定 ⇒ 批准调用进入重放', async () => {
+    // 2026-12-19 真机 session_mxtbndkb055f60ad73：seq 627 file_write 审批已回复但未执行；
+    // 落盘 tool 消息的 content 是 JSON 字符串、callId 在 metadata.toolCallId，
+    // 其后还跟着一条带同批 metadata.tool_calls 的「等待审批」助手消息。
+    // 检查点落后时必须以已落盘消息重建，并识别出待重放的 1 个调用。
+    const staleCheckpoint: Msg[] = [
+      {
+        role: 'assistant',
+        content: 'older',
+        tool_calls: [makeToolCall('c1')],
+      },
+    ];
+    const declared = [
+      {
+        id: 'c2',
+        type: 'function',
+        function: {
+          name: 'file_write',
+          arguments: '{"file_path":"C:\\\\tmp\\\\probe.py"}',
+        },
+      },
+    ];
+    const liveMessages: Msg[] = [
+      ...staleCheckpoint,
+      {
+        role: 'tool',
+        content: JSON.stringify([
+          {
+            type: 'tool_result',
+            value: JSON.stringify({
+              status: 'awaiting_approval',
+              pendingApproval: true,
+              inboxId: 'inbox-c2',
+            }),
+            toolCallId: 'c2',
+          },
+        ]),
+        metadata: {
+          parentMessageId: 'msg-suspend',
+          toolCallId: 'c2',
+          toolName: 'file_write',
+          toolResultState: 'pending-approval',
+          pendingApproval: true,
+        },
+      },
+      {
+        role: 'assistant',
+        content: '⏸ 有工具调用正在等待你的审批',
+        metadata: { tool_calls: declared },
+      },
+    ];
+    const { resume } = makeResumeWithDeps({
+      messages: staleCheckpoint,
+      liveMessages,
+      completedToolCallIds: ['c1'],
+      // 审批卡已回复 ⇒ 不再等待审批
+      awaiting: () => false,
+    });
+    const gen = resume.resume('sess-resume-seam', 'ck-1') as AsyncGenerator<
+      Record<string, unknown>,
+      unknown,
+      unknown
+    >;
+    const first = await gen.next();
+    await gen.return(undefined);
+
+    expect(first.done).toBe(false);
+    const chunk = first.value as Chunk;
+    expect(String(chunk?.statusType)).not.toBe('task_all_done');
+    expect(String(chunk?.content)).toContain('剩余 1 个工具');
   });
 });
 

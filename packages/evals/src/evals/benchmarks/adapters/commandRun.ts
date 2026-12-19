@@ -156,6 +156,8 @@ function nonEmptyText(value: unknown): string | undefined {
  * 构造 `docker run` 参数（**导出供单测**，避免把命令拼接散落在执行路径里）。
  *
  * - `--rm`：容器退出即回收；
+ * - `--pull=never`（2026-12-19，附五根因修复）：适配器契约是**不自动拉取镜像**（swe-bench
+ *   文档同口径）；缺镜像应快速以 125 失败，而不是隐式访问 registry 导致满载下超时波动；
  * - `--mount type=bind`：工作区挂进容器，宿主能看到 Agent 的产物（验收命令也在其中执行）；
  * - `sh -lc`：与官方「在容器内跑 shell 命令」同形；
  * - 限制项**只在记录显式声明时**追加（缺省不加，保持既有行为）。
@@ -164,6 +166,7 @@ export function buildDockerRunArgs(spec: DockerRunSpec): string[] {
   return [
     'run',
     '--rm',
+    '--pull=never',
     '--name',
     spec.name,
     '--mount',

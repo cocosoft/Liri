@@ -57,6 +57,7 @@ import {
   type DocumentReadiness,
 } from '@openliri/infra/media/doc/documentReadService';
 import { getRenderReadiness } from '@openliri/infra/media/doc/renderService';
+import { MAX_TOOL_RESULT_IMAGES_PER_REQUEST } from '@openliri/infra/constants/mediaLimits';
 import {
   getAiModelCatalogPort,
   hasAiModelCatalogPort,
@@ -131,7 +132,8 @@ const CONVERT_FIRST_EXTS: ReadonlySet<string> = new Set([
  * - 无文本层抽取器的格式 ⇒ `convert-first`（WPS/旧版二进制/未识别容器）；
  * - 文本层完整 ⇒ `text`；
  * - 文本层缺失但**不是 PDF** ⇒ `convert-first`（进程内无渲染器，需先转格式）；
- * - PDF 整本无文本 ⇒ `render+ocr`（纯扫描件，必须先渲染）；
+ * - PDF 整本无文本 ⇒ 本机 OCR 不可达且有视觉模型时 `vision`（避免推荐必然失败的 ocr），
+ *   其余 `render+ocr`（纯扫描件，必须先渲染）；
  * - PDF 局部稀疏 ⇒ 本机 OCR 可达则 `ocr`，否则有视觉模型则 `vision`，两者皆无仍报 `ocr`
  *   （通道形状不变，可用性由 `engines` 如实体现）。
  */
@@ -143,7 +145,11 @@ export function recommendDocChannel(input: {
   if (!TEXT_LAYER_FORMATS.has(input.format)) return 'convert-first';
   if (input.textCoverage === 'full') return 'text';
   if (input.format !== 'pdf') return 'convert-first';
-  if (input.textCoverage === 'none') return 'render+ocr';
+  if (input.textCoverage === 'none') {
+    return !input.engines.localOcr && input.engines.vision
+      ? 'vision'
+      : 'render+ocr';
+  }
   if (input.engines.localOcr) return 'ocr';
   return input.engines.vision ? 'vision' : 'ocr';
 }
@@ -293,6 +299,68 @@ export function nextCallHint(
     case 'convert-first':
       return `file_convert(file_path=${quoted}, target_format="md")`;
   }
+}
+
+/**
+ * 2026-12-19（参考 DSH office-render → read_image 路径）：无文本层 PDF 在渲染器就绪时，
+ * 优先给出 `document_render(..., attachToContext=true)` —— 渲染页图作为工具结果返回，
+ * 不依赖本机 OCR，也不必走云端上传审批；渲染器未就绪则返回 null 回落原 nextCallHint。
+ */
+export function renderFirstNextCall(input: {
+  format: DocFormat;
+  textCoverage: DocTextCoverage;
+  recommend: DocRecommend;
+  renderReady: boolean;
+  filePath: string;
+  /** 已知需识别页（`inspected.needsOcrPages`）；用于生成 pageRange，避免整本 >20 页被拒 */
+  needsOcrPages?: readonly number[];
+}): string | null {
+  if (
+    input.format !== 'pdf' ||
+    input.textCoverage !== 'none' ||
+    !input.renderReady
+  ) {
+    return null;
+  }
+  if (input.recommend !== 'render+ocr' && input.recommend !== 'vision') {
+    return null;
+  }
+  const pageRange = formatRenderPageRange(input.needsOcrPages);
+  const pageArg = pageRange ? `, pageRange="${pageRange}"` : '';
+  return `document_render(file_path=${JSON.stringify(input.filePath)}${pageArg}, attachToContext=true)`;
+}
+
+/**
+ * 把需识别页压缩成 `document_render.pageRange` 语法（连续段 ≥2 压成 `a-b`）。
+ *
+ * 上限取 `MAX_TOOL_RESULT_IMAGES_PER_REQUEST`（单次请求最多附带的工具结果图片数）：
+ * 渲染 20 页但请求层只带得走 4 张（其余被预算丢弃），等于让模型白等；按可附带配额
+ * 分批渲染，每批图片都能真正进入上下文，后续页再按 totalPages 续渲染。
+ */
+export function formatRenderPageRange(
+  pages: readonly number[] | undefined,
+  max = MAX_TOOL_RESULT_IMAGES_PER_REQUEST
+): string | null {
+  const sorted = [
+    ...new Set((pages ?? []).filter((n) => Number.isInteger(n) && n > 0)),
+  ]
+    .sort((a, b) => a - b)
+    .slice(0, max);
+  if (sorted.length === 0) return null;
+  const parts: string[] = [];
+  let start = sorted[0]!;
+  let prev = start;
+  for (let i = 1; i < sorted.length; i++) {
+    const current = sorted[i]!;
+    if (current === prev + 1) {
+      prev = current;
+      continue;
+    }
+    parts.push(start === prev ? `${start}` : `${start}-${prev}`);
+    start = prev = current;
+  }
+  parts.push(start === prev ? `${start}` : `${start}-${prev}`);
+  return parts.join(',');
 }
 
 const DOC_INSPECT_PARAMS: ToolParam[] = [
@@ -496,21 +564,6 @@ export function createDocInspectTool(): Tool {
           format !== 'pdf' && TEXT_LAYER_FORMATS.has(format)
             ? getDocumentReadiness(format)
             : undefined;
-        const nextCall = nextCallHint(
-          recommend,
-          format,
-          filePath,
-          inspected.needsOcrPages,
-          documentReadiness
-        );
-        const nextCallReady =
-          documentReadiness !== undefined
-            ? documentReadiness === 'ready'
-            : undefined;
-        const readinessReason =
-          documentReadiness !== undefined && documentReadiness !== 'ready'
-            ? documentReadiness.detail
-            : undefined;
         // 2026-12-18（T-11 Phase A）：渲染就绪只探测不渲染；让模型先知道能否看版式
         const renderReady = getRenderReadiness(format);
         const renderReadiness = renderReady.ready
@@ -520,6 +573,33 @@ export function createDocInspectTool(): Tool {
               reason: renderReady.reason,
               detail: renderReady.detail,
             };
+        const renderNextCall = renderFirstNextCall({
+          format,
+          textCoverage: inspected.textCoverage,
+          recommend,
+          renderReady: renderReady.ready,
+          filePath,
+          ...(inspected.needsOcrPages
+            ? { needsOcrPages: inspected.needsOcrPages }
+            : {}),
+        });
+        const nextCall =
+          renderNextCall ??
+          nextCallHint(
+            recommend,
+            format,
+            filePath,
+            inspected.needsOcrPages,
+            documentReadiness
+          );
+        const nextCallReady =
+          documentReadiness !== undefined
+            ? documentReadiness === 'ready'
+            : undefined;
+        const readinessReason =
+          documentReadiness !== undefined && documentReadiness !== 'ready'
+            ? documentReadiness.detail
+            : undefined;
         const report = {
           success: true as const,
           format,
@@ -556,6 +636,12 @@ export function createDocInspectTool(): Tool {
         ];
         if (nextCall) {
           lines.push(`下一步（可照抄）: ${nextCall}`);
+        }
+        if (renderNextCall) {
+          lines.push(
+            '说明: 该 PDF 无文本层，优先用 document_render 渲染页面并直接看图（不依赖本机 OCR/云端上传）；' +
+              '若当前模型不支持图片输入，工具结果会回落为 image_analysis 提示。'
+          );
         }
         if (readinessReason) {
           lines.push(

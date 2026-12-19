@@ -25,6 +25,7 @@ import type {
 // 2026-11-21（C5 媒体实现统一）：与 `media_image_*` 共用 infra 单例（不再自建实例）
 import { imageProcessor } from '@openliri/infra/media/image/ImageProcessor';
 import { imageFormatDetector } from '@openliri/infra/media/image/ImageFormatDetector';
+import { normalizeVisionImage } from '@openliri/infra/media/image/visionImageNormalizer';
 import type { AIProvider } from '@openliri/infra/utils/aiContract';
 import { RouteKey } from '@openliri/infra/utils/aiContract';
 import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
@@ -293,7 +294,7 @@ function getL2WorkerGuard(): L2WorkerPort | null {
     l2SidecarWorker ??= createL2WorkerPort();
     return l2SidecarWorker;
   }
-  if (l2WorkerGuard && !l2WorkerGuard.isReady()) {
+  if (l2WorkerGuard?.isCircuitOpen()) {
     return null;
   }
   if (!l2WorkerGuard) {
@@ -795,7 +796,9 @@ export class ImageAnalysisTool extends BaseTool {
           failureKind: 'env_unavailable',
           success: false,
           error:
-            'L2 OCR is unavailable. Python worker circuit is open. Try L3 vision analysis instead.',
+            '本机 OCR 通道不可用（Python worker 熔断）；可改用 ' +
+            `image_analysis(inputPath=${JSON.stringify(params.inputPath)}, action="vision") 走视觉分析，` +
+            '或先用 document_render 渲染后再看图。',
           data: { l2Unavailable: true },
         };
       }
@@ -1405,24 +1408,23 @@ export class ImageAnalysisTool extends BaseTool {
     const formatResult = imageFormatDetector.detectFormat(imageBuffer);
     const mimeType = formatResult?.mimeType || `image/${ext}` || 'image/png';
 
-    // P1-5: 响应式缩放（Vision API 图片过大时自动逐级缩小后重试）
-    const MAX_VISION_BYTES = 20 * 1024 * 1024;
-    let finalBuffer = imageBuffer;
-    if (imageBuffer.length > MAX_VISION_BYTES) {
-      const { ImageInputRouter } =
-        await import('./ImageGenerateTool/ImageInputRouter');
-      const router = new ImageInputRouter();
-      const shrunk = await router.shrinkIfNeeded(imageBuffer, MAX_VISION_BYTES);
-      finalBuffer = Buffer.from(shrunk.buffer);
-    }
+    // P1-3（参考 DSH attachment 规范化）：视觉请求前按长边/像素/字节预算确定性降采样，
+    // 避免超大图触发 provider 尺寸拒收或浪费视觉 token（限内小图原样 pass-through）。
+    const normalized = await normalizeVisionImage(imageBuffer, mimeType);
+    const finalBuffer = normalized.buffer;
+    const finalMimeType = normalized.mimeType;
 
     // 通过 record.providerMappings 获取供应商专用的 API 模型名
     // OCR 降级到 vision 时，使用 vision 路由而非 ocr 路由
     let apiModel = modelIdForError;
     {
-      const providerType = provider.id.startsWith('db:')
-        ? provider.id.slice(3)
-        : provider.id;
+      // DB 同步的 provider.id 形如 `db:<uuid>`，不是 providerType（如 'deepseek'）；
+      // 直接拿它查映射表必然落空 ⇒ 经注册表反查真实类型，反查不可用时保留旧回退。
+      const providerType =
+        getAiRuntimePort().providerRegistry.getProviderTypeById?.(
+          provider.id
+        ) ??
+        (provider.id.startsWith('db:') ? provider.id.slice(3) : provider.id);
       const resolveRoute =
         actualTaskType === 'vision' && route === RouteKey.IMAGE_OCR
           ? ('vision' as const)
@@ -1440,7 +1442,7 @@ export class ImageAnalysisTool extends BaseTool {
 
     return provider.analyzeImage({
       imageBuffer: finalBuffer,
-      mimeType,
+      mimeType: finalMimeType,
       prompt,
       model: apiModel,
     });

@@ -321,6 +321,33 @@ async function rebuildRemainingToolCalls(params: {
 }
 
 /**
+ * 2026-12-18（session_mxt3fwyt6ff4c5c202）：检查点可能落后于已落盘消息（TAOR 不逐工具
+ * 更新检查点）——若仍用旧检查点覆盖，最新那条待审批 tool_call 连同它的 awaiting_approval
+ * 结果一起丢失 ⇒ rebuildRemainingToolCalls 误判「所有工具已完成，无需恢复」，批准后静默停摆。
+ * 以已落盘 live 消息为准：它更长，或含检查点里没有的待审批调用。
+ */
+function selectResumeMessages(
+  sessionId: string,
+  checkpointMessages: Message[],
+  liveMessages: Message[]
+): Message[] {
+  if (liveMessages.length === 0) return checkpointMessages;
+  const liveAwaitingIds = extractAwaitingApprovalToolCallIds(liveMessages);
+  const useLive =
+    liveMessages.length >= checkpointMessages.length ||
+    liveAwaitingIds.size > 0;
+  if (useLive && liveMessages.length > checkpointMessages.length) {
+    logger.info('resumeStream: 检查点落后，采用已落盘消息重建剩余调用', {
+      sessionId,
+      checkpointMessageCount: checkpointMessages.length,
+      liveMessageCount: liveMessages.length,
+      liveAwaitingApprovalCount: liveAwaitingIds.size,
+    });
+  }
+  return useLive ? liveMessages : checkpointMessages;
+}
+
+/**
  * 2026-11-24（真机 `session_mwrf18pu00456e0f2b`）：把**末条助手消息**上「上一轮因等待审批收尾」的
  * 陈旧标记清掉（原地替换元素，返回新对象；无改动 ⇒ `null`）。
  *
@@ -487,7 +514,11 @@ export class ChatStreamResume {
       const liveMessages = Array.isArray(session.messages)
         ? [...session.messages]
         : [];
-      session.messages = checkpoint.messages;
+      session.messages = selectResumeMessages(
+        sessionId,
+        checkpoint.messages,
+        liveMessages
+      );
       // P1-2（2026-11-06）：续跑即"用户已处理" ⇒ 内存态同步复位。
       // 存储态由上面的 `resumeSessionState` 复位（已把 requires_action 视作可恢复态），
       // 这里补内存投影，否则同一进程内列表仍显示"待审批"。
@@ -505,7 +536,7 @@ export class ChatStreamResume {
       // 而待审批调用的结果以"成功形状"落盘 ⇒ 被视为已完成 ⇒ 日志打印
       // 「所有工具已完成，无需恢复」，批准后什么都没发生。
       const awaitingApprovalIds = extractAwaitingApprovalToolCallIds(
-        liveMessages.length > 0 ? liveMessages : session.messages
+        session.messages
       );
       // 2026-12-01：检查点已答集 ∪ 实际已落盘已答集（防止检查点落后导致整批重放）
       const completedIds = [

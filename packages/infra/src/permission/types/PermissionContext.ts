@@ -97,6 +97,15 @@ export interface PermissionContext {
   workspaceRoots?: string[];
 
   /**
+   * 2026-12-19：`auto-local` 的**附加本地可写根**（应用受管目录 `output/`、`temp/`）。
+   *
+   * 与 `workspaceRoots` 分开：后者受 `FEATURE_WORKSPACE_MULTI_ROOT` 灰度约束，而受管目录
+   * 只对**未声明工作区的裸会话**由执行入口注入，必须在该开关默认关闭时也生效 ——
+   * 否则裸会话写 temp/output 仍逐条审批（session_mxtbndkb055f60ad73 的 6 张 temp 写卡）。
+   */
+  autoLocalRoots?: string[];
+
+  /**
    * P2（2026-11-04，方案 §3.3）：所属**长程任务 id**（缺省 ⇒ 审批卡不提供"本任务都允许"）。
    *
    * 判定层会先取本字段，取不到再用 `getActiveTaskId(sessionId)` 兜底解析。
@@ -155,6 +164,8 @@ export function createPermissionContext(params: {
   workspacePath?: string;
   /** P1（2026-11-04）：会话工作区根列表（缺省 ⇒ 回落单根 `workspacePath`） */
   workspaceRoots?: string[];
+  /** 2026-12-19：`auto-local` 附加本地可写根（受管 output/temp；仅裸会话注入） */
+  autoLocalRoots?: string[];
   /** P2（2026-11-04，§3.3）：所属长程任务 id（缺省 ⇒ 不提供任务档审批选项） */
   taskId?: string;
   /** PR-3a：本次执行的沙箱上下文（仅供审批卡留证，不改判定） */
@@ -177,6 +188,7 @@ export function createPermissionContext(params: {
     permissionMode: params.permissionMode,
     workspacePath: params.workspacePath,
     workspaceRoots: params.workspaceRoots,
+    autoLocalRoots: params.autoLocalRoots,
     taskId: params.taskId,
     sandbox: params.sandbox,
     autonomy: params.autonomy,

@@ -29,6 +29,7 @@ import {
   OFFICE_TOOL_GOVERNANCE,
 } from '../../src/tools/moduleToolGovernance';
 import {
+  getRuntimeToolMeta,
   registerRuntimeToolMeta,
   resetRuntimeToolMetaForTest,
 } from '../../src/tools/runtimeToolMeta';
@@ -212,5 +213,9 @@ describe('media_pdf_extract：只声明例外（云外传）', () => {
     expect(resolveRiskClass(tool, { allowCloudUpload: true })).toBe(
       RiskClass.EXTERNAL
     );
+  });
+
+  it('治理表 effect.idempotent 广播到运行期元数据（只读 OCR 重试不升级审批）', () => {
+    expect(getRuntimeToolMeta('media_pdf_extract')?.idempotent).toBe(true);
   });
 });

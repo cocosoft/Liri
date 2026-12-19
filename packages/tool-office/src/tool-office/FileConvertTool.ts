@@ -47,6 +47,16 @@ export function shapeMarkdownResult(
   const lines = fullMarkdown.split('\n');
   const totalLines = lines.length;
 
+  if (fullMarkdown.trim().length === 0) {
+    return {
+      markdown: '',
+      message:
+        `未从 ${filePath} 提取到任何文本（可能是空文档、扫描件或纯图片）。` +
+        '请不要重复调用 file_convert；PDF 请改用 media_pdf_extract(mode="vision", allowCloudUpload=true)（需审批）' +
+        '或 document_render 渲染页面后识别。',
+    };
+  }
+
   if (offset !== undefined || limit !== undefined) {
     const startIdx = Math.max(0, (offset ?? 1) - 1);
     const requested = limit ?? totalLines;

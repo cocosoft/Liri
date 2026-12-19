@@ -39,6 +39,7 @@ import {
 } from './ContextStatsCollector';
 // 台账 S17 根因修复（2026-10-08）：阈值常量改从**叶子模块**引入（成因与验证见 `./thresholds` 头部）。
 import { UNIFIED_THRESHOLDS } from './thresholds';
+import { IMAGE_TOKEN_ESTIMATE } from './tokenizer/TokenEstimator';
 import type { APIProviderType, ContextStats, TokenUsage } from './types';
 // 2026-10-01 D-144：原直接 import `@modules/ai/tokenizer/TokenEstimator`（core → app 倒挂）
 // ⇒ 改为 **DI**：估算器由调用方注入（见下方 `TokenEstimatorFn`），core 不再依赖上层。
@@ -549,30 +550,37 @@ export function estimateTokenCount(text: string): number {
 }
 
 export function estimateMessageTokenCount(message: unknown): number {
-  function doCount(text: string): number {
-    return Math.ceil(text.length / 4);
-  }
+  const doCount = (text: string): number => Math.ceil(text.length / 4);
+  const isImage = (part: unknown): boolean => {
+    if (typeof part !== 'object' || part === null) return false;
+    const p = part as Record<string, unknown>;
+    return (
+      p.type === 'image_url' || p.type === 'image' || p.type === 'input_image'
+    );
+  };
 
   if (typeof message === 'string') {
     return doCount(message);
   }
 
   const msg = message as Record<string, unknown>;
-  if (msg.content) {
-    if (typeof msg.content === 'string') {
-      return doCount(msg.content);
-    }
-    if (Array.isArray(msg.content)) {
-      let total = 0;
-      for (const part of msg.content) {
-        const p = part as Record<string, unknown>;
-        if (p.text && typeof p.text === 'string') {
-          total += doCount(p.text);
-        }
-      }
-      return total;
+  let total = 0;
+  if (typeof msg.content === 'string') {
+    total += doCount(msg.content);
+  } else if (Array.isArray(msg.content)) {
+    for (const part of msg.content) {
+      const p = part as Record<string, unknown> | null;
+      if (p && typeof p.text === 'string') total += doCount(p.text);
+      else if (isImage(p)) total += IMAGE_TOKEN_ESTIMATE;
     }
   }
-
-  return 0;
+  if (Array.isArray(msg.multimodal)) {
+    total +=
+      (msg.multimodal as unknown[]).filter(isImage).length *
+      IMAGE_TOKEN_ESTIMATE;
+  }
+  if (Array.isArray(msg.toolResultImages)) {
+    total += (msg.toolResultImages as unknown[]).length * IMAGE_TOKEN_ESTIMATE;
+  }
+  return total;
 }

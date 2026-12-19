@@ -46,6 +46,8 @@ export interface ToolAuthorizeContext {
    * 缺省 ⇒ 权限层回落单根 `workspacePath`（行为不变）。
    */
   workspaceRoots?: string[];
+  /** 2026-12-19：`auto-local` 附加本地可写根（受管 output/temp；仅裸会话注入） */
+  autoLocalRoots?: string[];
   /** P2-6（2026-12-05）：本次执行的实际工具 cwd（相对路径 / 越界判定优先基准） */
   executionCwd?: string;
   /** P2（2026-11-04，§3.3）：所属长程任务 id（缺省 ⇒ 判定层按会话活跃任务兜底解析） */

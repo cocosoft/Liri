@@ -1037,8 +1037,10 @@ export class BashTool extends BaseTool {
     // 2026-12-10（真机 `session_mxhlesj1a944eadb81`）：写被沙箱拒绝时旧回执只有堆栈，
     // 模型只能反复同一写法。与 PowerShell 侧同口径补**可照抄**的落点说明（A4）。
     const sandboxWriteHint = sandboxWriteDenied
-      ? '\n提示: 写操作被命令沙箱拒绝（仅授权 cwd 与受管目录）。把产物改写到 cwd / ' +
-        '`~/.pyapp/{output,temp}`；要改仓库文件请用 file_write（受工作区边界约束）。'
+      ? '\n提示: 写操作被命令沙箱拒绝（仅授权 cwd 与受管落点 ' +
+        '`~/.pyapp/{output,downloads,temp,attachments}`）。把产物改写到这些目录；' +
+        '`~/.pyapp/media` 不在命令沙箱可写范围 —— 媒体请用 image_generate / media_* 工具产出，' +
+        '或写入 temp/output 后用 image_analysis 读取；要改仓库文件请用 file_write（受工作区边界约束）。'
       : '';
     if (sandboxWriteDenied) {
       // P2-1：写拒绝记入环境快照限制（下次系统提示直接说明改道）

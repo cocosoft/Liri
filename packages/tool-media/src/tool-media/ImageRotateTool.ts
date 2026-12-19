@@ -9,7 +9,7 @@ import type {
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { IMAGE_PROCESS_OUTPUT_JSON_SCHEMA } from './mediaOutputSchemas';
-import { resolveSafePath } from './MediaPathGuard';
+import { resolveReadablePath, resolveSafePath } from './MediaPathGuard';
 import { MediaErrorCode, MEDIA_ERROR_MESSAGES } from './MediaErrorCodes';
 import type { MediaToolResult } from './MediaToolResult';
 import { imageProcessor } from '@openliri/infra/media/image/ImageProcessor';
@@ -60,7 +60,7 @@ export function createImageRotateTool(): Tool {
       const outPath = input.output as string;
       const degrees = input.degrees as number;
 
-      const safeInput = resolveSafePath(inPath);
+      const safeInput = resolveReadablePath(inPath);
       if (!safeInput.valid) {
         return {
           status: ToolExecutionStatus.FAILURE,

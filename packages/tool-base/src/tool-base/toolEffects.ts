@@ -363,8 +363,10 @@ function deepEqualArgs(a: unknown, b: unknown): boolean {
 export function isNonIdempotentRetry(
   name: string,
   args: Record<string, unknown>,
-  history: readonly PriorToolCall[]
+  history: readonly PriorToolCall[],
+  options?: { declaredIdempotent?: boolean }
 ): boolean {
+  if (options?.declaredIdempotent === true) return false; // 运行期治理声明幂等 ⇒ 允许自动重试
   if (shouldBlindRetryTool(name, args)) return false; // 幂等（含按 op 覆盖）⇒ 允许自动重试
   return history.some(
     (c) =>

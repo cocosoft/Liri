@@ -63,6 +63,31 @@ describe('D4 判定单元：evaluateProtectedWritePath', () => {
   });
 });
 
+describe('file_convert 只读转换不按写类闸误判（2026-12-18 真机回归）', () => {
+  it('源 PDF 在工作区外 ⇒ 不触发越界写 ask（docx 产物固定落输出目录）', () => {
+    const roots = [join(tmpdir(), 'session-workspace')];
+    expect(
+      evaluateOutOfWorkspaceWrite(
+        'file_convert',
+        {
+          file_path: join(homedir(), '.pyapp', 'attachments', 'scan.pdf'),
+          target_format: 'md',
+        },
+        roots
+      )
+    ).toBeNull();
+  });
+
+  it('仍作为读类工具拦截凭据路径', () => {
+    expect(
+      evaluateProtectedReadPath('file_convert', {
+        file_path: join(homedir(), '.ssh', 'id_rsa'),
+        target_format: 'md',
+      })
+    ).not.toBeNull();
+  });
+});
+
 /**
  * P1-1（2026-12-05）：相对路径的判定基准必须与工具实际 cwd 一致。
  *

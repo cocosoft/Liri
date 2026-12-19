@@ -56,6 +56,7 @@ import { ChatCompletionsTransport } from '../transports/ChatCompletionsTransport
 import { TransportProviderAdapter } from '../transports/TransportProviderAdapter';
 import { ALL_MODEL_CONFIGS, getModelsByProvider } from '../models/ModelConfigs';
 import { BaseAIProvider, type BaseProviderOptions } from './BaseAIProvider';
+import { prepareToolResultImagesForRequest } from '../toolResultImages';
 // P3-2（2026-11-17）：流式 tool_calls 累积 / 失败分类分别外移（行为逐字不变）
 import {
   finalizeStreamToolCalls,
@@ -251,9 +252,15 @@ export class OpenAIProvider extends BaseAIProvider {
     }
   ): Promise<ChatResponse> {
     const model = await this.resolveModel('chat', options);
+    // T-11 Phase B1（OpenAI 兼容）：工具结果图片按能力门转为后续 user 附图消息
+    const preparedMessages = await prepareToolResultImagesForRequest(
+      messages,
+      model,
+      { protocol: 'openai' }
+    );
     const requestBody = this.transport!.buildRequest({
       model,
-      messages,
+      messages: preparedMessages,
       tools: options?.tools,
       maxTokens: options?.maxTokens || 4096,
       temperature: options?.temperature,
@@ -337,9 +344,15 @@ export class OpenAIProvider extends BaseAIProvider {
     }
   ): AsyncGenerator<string | ThinkingProviderChunk, ChatResponse, unknown> {
     const model = await this.resolveModel('chat', options);
+    // T-11 Phase B1（OpenAI 兼容）：工具结果图片按能力门转为后续 user 附图消息
+    const preparedMessages = await prepareToolResultImagesForRequest(
+      messages,
+      model,
+      { protocol: 'openai' }
+    );
     const requestBody = this.transport!.buildRequest({
       model,
-      messages,
+      messages: preparedMessages,
       tools: options?.tools,
       maxTokens: options?.maxTokens || 4096,
       temperature: options?.temperature,
@@ -804,6 +817,10 @@ export class OpenAIProvider extends BaseAIProvider {
   /**
    * OpenAI Vision 图片分析
    * 直接构造 chat/completions 多模态请求
+   *
+   * 默认 max_tokens 与 AnthropicProvider / chat 对齐为 4096：含思考模式（`reasoning_content`）
+   * 的模型会先消耗思考 tokens，1024 会被思考耗尽导致正文为空（`finish_reason=length`，
+   * 真机 2026-12-19 实证：`deepseek-v4-flash` 读文档页时 reasoning 用满 1024、content 为空）。
    */
   async analyzeImage(
     params: import('./AIProvider').VisionAnalysisParams
@@ -811,6 +828,7 @@ export class OpenAIProvider extends BaseAIProvider {
     const startTime = Date.now();
     const base64 = params.imageBuffer.toString('base64');
     const dataUrl = `data:${params.mimeType};base64,${base64}`;
+    const maxTokens = params.maxTokens ?? 4096;
 
     const requestBody = {
       model: params.model,
@@ -832,7 +850,7 @@ export class OpenAIProvider extends BaseAIProvider {
           ],
         },
       ],
-      max_tokens: params.maxTokens ?? 1024,
+      max_tokens: maxTokens,
     };
 
     try {
@@ -859,12 +877,35 @@ export class OpenAIProvider extends BaseAIProvider {
       const data = (await response.json()) as Record<string, unknown>;
       const choice = (data.choices as Array<Record<string, unknown>>)?.[0];
       const message = choice?.message as Record<string, unknown> | undefined;
-      const content = message?.content as string | undefined;
+      const content =
+        typeof message?.content === 'string' ? message.content : '';
+
+      // 正文为空且因 token 上限被截断（思考过程耗尽输出预算）⇒ 如实失败归因，
+      // 不再以 success:true + description:'' 静默返回（否则上层只能误报"模型不支持图片"）。
+      if (!content.trim() && choice?.finish_reason === 'length') {
+        const usage = data.usage as
+          | { completion_tokens_details?: { reasoning_tokens?: number } }
+          | undefined;
+        const reasoningTokens =
+          usage?.completion_tokens_details?.reasoning_tokens;
+        return {
+          success: false,
+          description: '',
+          error:
+            `视觉模型未返回正文：输出被截断（finish_reason=length，max_tokens=${maxTokens} 已耗尽` +
+            (typeof reasoningTokens === 'number'
+              ? `，其中思考过程消耗 ${reasoningTokens} tokens`
+              : '') +
+            '）。请提高 max_tokens、关闭该模型的思考模式，或改用非思考型视觉模型。',
+          model: typeof data.model === 'string' ? data.model : '',
+          durationMs: Date.now() - startTime,
+        };
+      }
 
       return {
         success: true,
-        description: content || '',
-        model: '',
+        description: content,
+        model: typeof data.model === 'string' ? data.model : '',
         durationMs: Date.now() - startTime,
       };
     } catch (error) {

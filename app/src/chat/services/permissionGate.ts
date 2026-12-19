@@ -18,6 +18,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { resolveOutputDir, resolveTempDir } from '@openliri/infra/environment';
 import {
   assertPermissionManagerInjected,
   authorizeToolCall,
@@ -109,6 +110,43 @@ export interface ToolPermissionGateOutcome {
   effectivePermissionMode?: PermissionMode;
 }
 
+/**
+ * 2026-12-19：审批边界根（`auto-local` 可写范围）。
+ *
+ * - 显式工作区（`declaredWorkspacePath` / `workspaceRoots`）优先，边界不放宽；
+ * - 裸会话（无声明工作区）回落执行 cwd，并把受管 `output/`、`temp/` 一并视为本地可写根
+ *   （参考 DSH workspace-write 的 workspace + 临时区）；
+ * - 受管两目录另走 `autoLocalRoots`：`workspaceRoots` 受 `FEATURE_WORKSPACE_MULTI_ROOT`
+ *   灰度约束（默认关），不另给一份就会在默认配置下失效。
+ */
+function resolveApprovalWorkspaceBounds(params: {
+  declaredWorkspacePath: string | undefined;
+  declaredWorkspaceRoots: string[];
+  executionCwd?: string;
+}): {
+  workspacePath?: string;
+  workspaceRoots?: string[];
+  autoLocalRoots?: string[];
+} {
+  const { declaredWorkspacePath, declaredWorkspaceRoots, executionCwd } =
+    params;
+  const workspacePath = declaredWorkspacePath ?? executionCwd;
+  if (declaredWorkspaceRoots.length > 0) {
+    return { workspacePath, workspaceRoots: declaredWorkspaceRoots };
+  }
+  if (declaredWorkspacePath) {
+    return { workspacePath, workspaceRoots: [declaredWorkspacePath] };
+  }
+  if (!workspacePath) return {};
+  const outputDir = resolveOutputDir();
+  const tempDir = resolveTempDir();
+  return {
+    workspacePath,
+    workspaceRoots: [...new Set([workspacePath, outputDir, tempDir])],
+    autoLocalRoots: [...new Set([outputDir, tempDir])],
+  };
+}
+
 export async function applyToolPermissionGate(
   params: ToolPermissionGateParams
 ): Promise<ToolPermissionGateOutcome> {
@@ -198,12 +236,11 @@ export async function applyToolPermissionGate(
     const declaredWorkspaceRoots =
       deps.getSessionWorkspaceRoots?.(toolCall.sessionId) ?? [];
     const approvalWorkspacePath = declaredWorkspacePath ?? params.executionCwd;
-    const approvalWorkspaceRoots =
-      declaredWorkspaceRoots.length > 0
-        ? declaredWorkspaceRoots
-        : approvalWorkspacePath
-          ? [approvalWorkspacePath]
-          : undefined;
+    const bounds = resolveApprovalWorkspaceBounds({
+      declaredWorkspacePath,
+      declaredWorkspaceRoots,
+      executionCwd: params.executionCwd,
+    });
     // P0-4 / B16：审批卡归属回合（读事件日志权威 turn；失败不阻断判定）
     let currentTurn: number | undefined;
     try {
@@ -233,7 +270,11 @@ export async function applyToolPermissionGate(
         // P1（2026-11-04，方案 §3.6）：工作区**根列表**同源注入 —— 权限层 `auto-local`
         // 的边界判定据此"任一根之内即放行"（此前只认单根 `workspacePath`，
         // 与执行前严格边界用多根的口径不一致）。取不到 ⇒ 权限层回落单根。
-        workspaceRoots: approvalWorkspaceRoots,
+        workspaceRoots: bounds.workspaceRoots,
+        // 2026-12-19：裸会话受管写根（不受多根灰度开关约束；显式工作区不传）
+        ...(bounds.autoLocalRoots
+          ? { autoLocalRoots: bounds.autoLocalRoots }
+          : {}),
         // P2-6（2026-12-05）：实际执行 cwd（相对路径判定优先基准）
         executionCwd: params.executionCwd,
         // PR-3a（2026-10-23）：沙箱信号 —— 审批卡留证 + PR-3b 豁免判定。

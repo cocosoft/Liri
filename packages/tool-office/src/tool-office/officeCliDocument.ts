@@ -22,6 +22,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
+import { validateOoxmlBuffer } from '@openliri/infra/media/doc/officeOoxmlValidation';
 import {
   assertOfficeCliJsonOk,
   runOfficeCLI,
@@ -121,6 +122,19 @@ function validateGeneratedOfficeFile(
   ).length;
   if (slideCount === 0) {
     throw new Error('生成的 pptx 不含任何幻灯片（空壳）');
+  }
+
+  // 强结构校验（CRC / 重复成员 / Content_Types / rels 目标 / 主部件）
+  const validation = validateOoxmlBuffer(readFileSync(filePath), {
+    format: type,
+  });
+  if (!validation.valid) {
+    throw new Error(
+      `生成的 ${type} 结构校验失败：${validation.issues
+        .filter((issue) => issue.severity === 'blocking')
+        .map((issue) => `${issue.code}（${issue.message}）`)
+        .join('; ')}`
+    );
   }
 }
 

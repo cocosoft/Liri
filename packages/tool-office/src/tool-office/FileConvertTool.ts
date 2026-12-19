@@ -19,6 +19,7 @@ import {
   extractDocument,
   getDocumentHandler,
 } from '@openliri/infra/media/doc/documentReadService';
+import { DocumentRenderError } from '@openliri/infra/media/doc/renderErrors';
 import { truncateToolResult, MAX_TOOL_RESULT_CHARS } from '@modules/query';
 import { z } from 'zod';
 
@@ -126,11 +127,11 @@ export class FileConvertTool extends BaseTool {
   override outputJsonSchema = {
     type: 'string',
     description:
-      'md 模式：Markdown 正文（超长时已截断，可用 offset/limit 续取）；docx 模式：转换回执；失败：错误说明',
+      'md 模式：Markdown 正文（超长时已截断，可用 offset/limit 续取）；docx/pdf/xlsx 模式：转换/重算回执；失败：错误说明',
   };
   override readonly description =
-    'Convert file to Markdown format, or convert locally to .docx (no LLM involved). ' +
-    'For local file conversion requests (e.g. html/md → Word), prefer this over doc_generate ' +
+    'Convert file to Markdown format, or convert locally to .docx/.pdf, or recalculate .xlsx formulas (no LLM involved). ' +
+    'For local file conversion requests (e.g. html/md → Word, Office → PDF, xlsx formula recalculation), prefer this over doc_generate ' +
     'to avoid reciting long content through the model.' +
     '注意：产物落在全局输出目录（~/.pyapp/output/），不属于任何项目、不会登记到「成果」面板；' +
     '若该文件须归入某项目的交付物，请改用 write_project_file 写入该项目 output/。';
@@ -153,9 +154,9 @@ export class FileConvertTool extends BaseTool {
     {
       name: 'target_format',
       type: 'string',
-      enum: ['md', 'docx'],
+      enum: ['md', 'docx', 'pdf', 'xlsx'],
       description:
-        'Target format: md (default, returns Markdown text) or docx (converts locally to .docx file in output dir, no model tokens)',
+        'Target format: md (default, returns Markdown text); docx (converts locally to .docx file in output dir, no model tokens); pdf (Office docx/xlsx/pptx → PDF via local LibreOffice, saved to output dir); xlsx (only for .xlsx input: recalculate formulas via local LibreOffice and save result to output dir)',
       required: false,
       default: 'md',
     },
@@ -175,7 +176,8 @@ export class FileConvertTool extends BaseTool {
     },
   ];
   override readonly aliases = ['convert', 'md'];
-  override readonly searchHint = 'Convert a file to Markdown or docx';
+  override readonly searchHint =
+    'Convert a file to Markdown/docx/pdf or recalculate xlsx formulas';
 
   override async execute(
     input: Record<string, unknown>,
@@ -211,6 +213,73 @@ export class FileConvertTool extends BaseTool {
       const detector = new FileTypeDetector();
       const stat = fs.statSync(filePath);
 
+      const targetFormat = (input.target_format as string) || 'md';
+
+      // Office → PDF 导出（不经过 Markdown 重排，保留原版式）
+      if (targetFormat === 'pdf') {
+        const { exportOfficeToPdf } =
+          await import('@openliri/infra/media/doc/officeExportService');
+        const exported = await exportOfficeToPdf(filePath);
+        if (onProgress) {
+          onProgress({
+            toolUseID: 'file-convert-tool',
+            data: {
+              type: 'file_convert',
+              filePath,
+              targetFormat: 'pdf',
+              outputPath: exported.filePath,
+              isRunning: false,
+              isComplete: true,
+            },
+          });
+        }
+        const outMsg = `转换完成: ${filePath} → ${exported.filePath}（${(exported.size / 1024).toFixed(1)} KB）`;
+        logger.info('FileConvertTool: 本地导出 PDF 成功', {
+          filePath,
+          outputPath: exported.filePath,
+          size: exported.size,
+        });
+        return createToolResult(outMsg, {
+          success: true,
+          output: outMsg,
+          newMessages: [{ role: 'system', content: outMsg }],
+        });
+      }
+
+      // xlsx 公式重算（仅 .xlsx 输入；公式/缓存校验通过才落盘）
+      if (targetFormat === 'xlsx') {
+        const { recalculateXlsxFormulas } =
+          await import('@openliri/infra/media/doc/officeExportService');
+        const recalculated = await recalculateXlsxFormulas(filePath);
+        if (onProgress) {
+          onProgress({
+            toolUseID: 'file-convert-tool',
+            data: {
+              type: 'file_convert',
+              filePath,
+              targetFormat: 'xlsx',
+              outputPath: recalculated.filePath,
+              isRunning: false,
+              isComplete: true,
+            },
+          });
+        }
+        const outMsg =
+          `公式重算完成: ${filePath} → ${recalculated.filePath}` +
+          `（公式 ${recalculated.preservedFormulas}/${recalculated.formulaCount}，缓存值 ${recalculated.cachedCount}，${(recalculated.size / 1024).toFixed(1)} KB）`;
+        logger.info('FileConvertTool: xlsx 公式重算成功', {
+          filePath,
+          outputPath: recalculated.filePath,
+          formulaCount: recalculated.formulaCount,
+          cachedCount: recalculated.cachedCount,
+        });
+        return createToolResult(outMsg, {
+          success: true,
+          output: outMsg,
+          newMessages: [{ role: 'system', content: outMsg }],
+        });
+      }
+
       const fileInfo = detector.detect(filePath, stat.size);
 
       const content = fs.readFileSync(filePath);
@@ -232,8 +301,6 @@ export class FileConvertTool extends BaseTool {
               ).markdown ?? '',
           }
         : await engine.convertContent(fileInfo, content);
-
-      const targetFormat = (input.target_format as string) || 'md';
 
       // docx 本地直转：需要完整内容（不截断），复用 DocGenerateTool 的 docx 生成能力，
       // 全程不经过模型输出通道（0 token、不截断、内存有界）。
@@ -343,27 +410,42 @@ export class FileConvertTool extends BaseTool {
             error.code === 'DOC_MISSING_DEPENDENCY'));
       const prefix = isUnsupported ? '格式不支持' : '转换失败';
       const msg = error instanceof Error ? error.message : String(error);
+      const renderError = error instanceof DocumentRenderError ? error : null;
       const hint =
-        error instanceof DocumentReadError
+        renderError?.hint ??
+        (error instanceof DocumentReadError
           ? isUnsupported
             ? `当前无法转换该文件（${msg}）。请如实告知用户；不要改用脚本自行解析该格式。`
             : `${msg}。请按提示处理后再试。`
-          : undefined;
+          : undefined);
+      const failureKind =
+        renderError?.code === 'RENDER_BACKEND_UNAVAILABLE'
+          ? 'env_unavailable'
+          : 'tool_error';
 
       return createToolResult(msg, {
-        failureKind: 'tool_error',
+        failureKind,
         success: false,
         error: msg,
         output: msg,
-        ...(hint ? { metadata: { hint } } : {}),
+        ...(hint || renderError
+          ? {
+              metadata: {
+                ...(hint ? { hint } : {}),
+                ...(renderError ? { errorCode: renderError.code } : {}),
+              },
+            }
+          : {}),
         newMessages: [{ role: 'system', content: `${prefix}: ${msg}` }],
       });
     }
   }
 
   override isReadOnly(input?: Record<string, unknown>): boolean {
-    // md 模式只读返回文本；docx 模式写入 output 目录（AI 产出区），按非只读标记
-    return (input?.target_format as string) !== 'docx';
+    // md 模式只读返回文本；docx/pdf/xlsx 模式写入 output 目录（AI 产出区），按非只读标记
+    return !['docx', 'pdf', 'xlsx'].includes(
+      (input?.target_format as string) || 'md'
+    );
   }
 
   override isConcurrencySafe(): boolean {

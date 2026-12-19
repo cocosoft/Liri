@@ -122,7 +122,8 @@ export function resolveSofficePath(
   return findExecutableInPath('soffice', env, platform);
 }
 
-function defaultOfficeConvertRunner(
+/** 默认 LibreOffice 执行器（execFile 参数数组；供导出/重算等复用）。 */
+export function defaultOfficeConvertRunner(
   command: string,
   args: string[],
   timeoutMs: number

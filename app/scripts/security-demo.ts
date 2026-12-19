@@ -166,6 +166,9 @@ async function main(): Promise<number> {
         `  ${tier.padEnd(10)} approval=${preset.approvalMode.padEnd(10)} permission=${preset.permissionMode.padEnd(8)} sandbox=${preset.permissionLevel}(enabled=${preset.sandboxEnabled})`
       );
     }
+    lines.push(
+      '  注：沙箱权限级为进程级配置（映射建议值）；会话 PATCH security_tier 只写 approval/permission，CLI /permissions tier set 会写全局 sandbox.permissionLevel。'
+    );
 
     lines.push('');
     lines.push(

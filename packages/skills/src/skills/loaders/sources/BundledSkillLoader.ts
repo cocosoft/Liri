@@ -1016,6 +1016,7 @@ skill-name/
 6. 缺少 LibreOffice 或后端不可用（\`RENDER_BACKEND_UNAVAILABLE\`）⇒ 结论写"无法验证"，给出安装/替代建议，**不得判 PASS**。
 
 ## 边界
+- xlsx/docx/pptx 的页码按 LibreOffice 转出 PDF 的页序选择；xlsx 不支持按 sheet 名或单元格范围渲染。
 - 渲染图落在受管临时目录，属于临时产物，不属于交付物，不写进交付说明。
 - 不删除用户原始文件；清理临时产物。
 - 导出/渲染成功不等于内容与版式正确，需结合观察结果给出证据。`,

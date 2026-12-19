@@ -53,7 +53,9 @@ const DOCUMENT_RENDER_PARAMS: ToolParam[] = [
     type: 'string',
     description:
       'Optional page selection (1-based): "1" / "1-3" / "3-" / "-3" / "1,4,7-9". ' +
-      'Omit to render all pages (max 20 pages per call)',
+      'Omit to render all pages (max 20 pages per call). ' +
+      'For xlsx/docx/pptx, selection follows the converted PDF page order ' +
+      '(xlsx: no sheet-name or cell-range rendering; use page numbers only)',
     required: false,
   },
   {
@@ -91,7 +93,8 @@ const DOCUMENT_RENDER_DESCRIPTION =
   'PDF uses the built-in renderer; PPTX/DOCX/XLSX convert via LibreOffice headless when installed. ' +
   'Returns page image paths under managed temp plus a copy-pasteable next call (image_analysis with action="vision"). ' +
   'Use after doc_inspect/file_read when text alone cannot answer layout questions; ' +
-  'limits: max 20 pages per call, dpi 72-300.';
+  'limits: max 20 pages per call, dpi 72-300; Office docs are rendered page-by-page ' +
+  'via LibreOffice PDF conversion (xlsx renders as PDF page order, not by sheet name/range).';
 
 function mapRenderError(err: DocumentRenderError): {
   code: MediaErrorCode;

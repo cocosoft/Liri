@@ -964,7 +964,8 @@ export async function handleCalendarDelete(
 
 /**
  * 处理 POST /v1/doc/create
- * 创建文档（依赖 OfficeCLI），含三元路由：full / degraded / unavailable
+ * 创建文档：full（officecli 可用）与 degraded（officecli 缺失，走内置原生生成）均可创建，
+ * 仅模块未就绪 / 类型非法时拒绝（OFF-20：与 doc_generate 的原生回退语义对齐）
  */
 export async function handleDocCreate(
   req: http.IncomingMessage,
@@ -987,15 +988,6 @@ export async function handleDocCreate(
         res.end(JSON.stringify({ code: 400, message: outcome.message }));
         return;
       }
-      if (outcome.reason === 'degraded') {
-        sendApiError(res, {
-          status: 503,
-          code: 'service_unavailable',
-          message: 'OfficeCLI 未安装。文档创建功能需要 OfficeCLI 命令行工具。',
-          details: { data: { installGuide: outcome.installGuide } },
-        });
-        return;
-      }
       sendApiError(res, {
         status: 503,
         code: 'service_unavailable',
@@ -1004,17 +996,21 @@ export async function handleDocCreate(
       return;
     }
 
-    // OfficeCLI 可用，文档创建通过 AI 聊天流程处理
-    // 此处返回成功确认，前端引导用户到聊天界面
+    // 文档创建通过 AI 聊天流程处理（degraded 时由内置原生生成器兜底）
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
       JSON.stringify({
         code: 200,
-        message: '文档模块就绪',
+        message: outcome.degraded
+          ? '文档模块就绪（OfficeCLI 未安装，使用内置原生生成）'
+          : '文档模块就绪',
         data: {
           type: outcome.type,
           template: outcome.template,
-          hint: '请在聊天界面中使用 AI 创建文档',
+          degraded: outcome.degraded === true,
+          hint: outcome.degraded
+            ? '请在聊天界面中使用 AI 创建文档；OfficeCLI 未安装，将使用内置原生生成器（高级版式/编辑/渲染不可用）'
+            : '请在聊天界面中使用 AI 创建文档',
         },
       })
     );

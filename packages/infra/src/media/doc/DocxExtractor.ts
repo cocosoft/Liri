@@ -28,21 +28,42 @@
  * 2026-12-18（T-02 / D-1）：同一抽取器同时产出 `text`（知识摄取/覆盖率，mammoth raw text）
  * 与 `markdown`（mammoth HTML → 零依赖 htmlToMarkdown，保留标题/表格），
  * `file_read(.docx)` 不再依赖 tool-office 的旧 `DocxConverter`。
+ *
+ * 2026-12-19（OFF-19）：原先 `extractRawText` + `convertToHtml` 各解析一次 docx（双解析）；
+ * 现改为单次 `convertToHtml`，在 `transformDocument` 钩子里按 mammoth 相同规则产出 raw text。
  */
-import { convertToHtml, extractRawText } from 'mammoth';
+import { convertToHtml } from 'mammoth';
 import { htmlToMarkdown } from './htmlMarkdown';
 import type { ExtractedDocument, DocumentExtractor } from './types';
 
-type MammothInput = Parameters<typeof extractRawText>[0];
+type MammothInput = Parameters<typeof convertToHtml>[0];
+
+/** mammoth 文档树节点（只声明 raw text 提取所需字段） */
+interface MammothElement {
+  type?: string;
+  value?: string;
+  children?: MammothElement[];
+}
+
+/** 与 mammoth.extractRawText 等价的纯文本提取（段落间空行、tab 保留） */
+function elementToRawText(element: MammothElement | undefined): string {
+  if (!element) return '';
+  if (element.type === 'text') return element.value ?? '';
+  if (element.type === 'tab') return '\t';
+  const children = (element.children ?? []).map(elementToRawText).join('');
+  return element.type === 'paragraph' ? `${children}\n\n` : children;
+}
 
 async function extractDocxData(
   input: MammothInput
 ): Promise<{ text: string; markdown: string }> {
-  const [raw, html] = await Promise.all([
-    extractRawText(input),
-    convertToHtml(input),
-  ]);
-  const text = (raw.value ?? '').trim();
+  let text = '';
+  const html = await convertToHtml(input, {
+    transformDocument: (document: MammothElement) => {
+      text = elementToRawText(document).trim();
+      return document;
+    },
+  });
   const markdown = htmlToMarkdown(html.value ?? '').trim() || text;
   return { text, markdown };
 }

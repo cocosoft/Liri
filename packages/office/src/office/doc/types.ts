@@ -25,7 +25,7 @@ export enum DocModuleStatus {
   UNINITIALIZED = 'uninitialized',
   /** 完整模式：OfficeCLI 已安装，读写可用 */
   FULL = 'full',
-  /** 降级模式：OfficeCLI 不可用，仅文件读取可用 */
+  /** 降级模式：OfficeCLI 不可用，文件读取与原生文档生成可用（编辑/渲染不可用） */
   DEGRADED = 'degraded',
   /** 已关闭 */
   SHUTDOWN = 'shutdown',

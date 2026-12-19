@@ -39,7 +39,7 @@ describe('A6-1-2c docApiService', () => {
     ).resolves.toEqual({ state: 'failed' });
   });
 
-  it('getDocCapabilitiesSnapshot：full 含读写渲染，其余只读', () => {
+  it('getDocCapabilitiesSnapshot：full 含读写渲染，degraded 含创建（原生回退）', () => {
     expect(getDocCapabilitiesSnapshot('full')).toEqual({
       status: 'full',
       formats: ['docx', 'xlsx', 'pptx', 'html'],
@@ -47,6 +47,11 @@ describe('A6-1-2c docApiService', () => {
     });
     expect(getDocCapabilitiesSnapshot('degraded')).toEqual({
       status: 'degraded',
+      formats: ['docx', 'xlsx', 'pptx', 'html'],
+      operations: ['create', 'read'],
+    });
+    expect(getDocCapabilitiesSnapshot('uninitialized')).toEqual({
+      status: 'uninitialized',
       formats: ['docx', 'xlsx', 'pptx', 'html'],
       operations: ['read'],
     });
@@ -130,7 +135,7 @@ describe('A6-1-2c docApiService', () => {
     });
   });
 
-  it('createDocFromApi：类型校验 / degraded / not-ready / full 路由', async () => {
+  it('createDocFromApi：类型校验 / degraded 原生可创建 / not-ready / full 路由', async () => {
     let capsCalled = 0;
     const caps = () => {
       capsCalled++;
@@ -143,13 +148,10 @@ describe('A6-1-2c docApiService', () => {
     });
     expect(capsCalled).toBe(0);
 
+    // OFF-20：officecli 缺失（degraded）仍可创建（走内置原生生成）
     expect(
       await createDocFromApi({ type: 'docx' }, () => ({ status: 'degraded' }))
-    ).toEqual({
-      ok: false,
-      reason: 'degraded',
-      installGuide: { status: 'degraded' },
-    });
+    ).toEqual({ ok: true, type: 'docx', degraded: true });
     expect(
       await createDocFromApi({ type: 'docx' }, () => ({
         status: 'uninitialized',

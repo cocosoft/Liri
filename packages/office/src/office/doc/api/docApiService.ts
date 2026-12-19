@@ -82,11 +82,18 @@ export function getDocCapabilitiesSnapshot(status: string): {
   formats: string[];
   operations: string[];
 } {
+  // OFF-20：doc_generate 在 officecli 缺失时仍可原生生成 docx/xlsx/pptx/html，
+  // 因此 degraded 下创建可用（edit / render 仍依赖 officecli）
+  const operations =
+    status === 'full'
+      ? ['create', 'read', 'edit', 'render']
+      : status === 'degraded'
+        ? ['create', 'read']
+        : ['read'];
   return {
     status,
     formats: ['docx', 'xlsx', 'pptx', 'html'],
-    operations:
-      status === 'full' ? ['create', 'read', 'edit', 'render'] : ['read'],
+    operations,
   };
 }
 
@@ -145,12 +152,11 @@ export async function getDocumentGraphData(
 }
 
 export type CreateDocApiResult =
-  | { ok: true; type: string; template?: string }
+  | { ok: true; type: string; template?: string; degraded?: boolean }
   | { ok: false; reason: 'invalid-type'; message: string }
-  | { ok: false; reason: 'degraded'; installGuide: unknown }
   | { ok: false; reason: 'not-ready' };
 
-/** 创建文档请求的校验与三元路由判定（full / degraded / unavailable） */
+/** 创建文档请求的校验与路由判定（full / degraded 均可创建：degraded 走内置原生生成） */
 export async function createDocFromApi(
   body: Record<string, unknown>,
   getCapabilities: () => { status: string }
@@ -166,17 +172,16 @@ export async function createDocFromApi(
   }
 
   const capabilities = getCapabilities();
-  if (capabilities.status === 'degraded') {
-    return { ok: false, reason: 'degraded', installGuide: capabilities };
-  }
-  if (capabilities.status !== 'full') {
+  if (capabilities.status !== 'full' && capabilities.status !== 'degraded') {
     return { ok: false, reason: 'not-ready' };
   }
+  const degraded = capabilities.status === 'degraded';
   return {
     ok: true,
     type,
     template:
       typeof body['template'] === 'string' ? body['template'] : undefined,
+    ...(degraded ? { degraded: true } : {}),
   };
 }
 

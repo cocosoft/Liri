@@ -256,11 +256,12 @@ export const MAIL_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
 ];
 
 /**
- * office 族（2 个，`DocModule.setupOrchestrator()` 注册）
+ * office 族（3 个，`DocModule.setupOrchestrator()` 注册）
  *
  * - `office:workflow` 会**跨模块编排**（`mail:send` / `calendar:*` / `doc:*`）⇒ 按 `external`
  *   记（最保守；不能因"有时只读文档"而降档）；
- * - `office:doc-pipeline` 只在本机产出文档 ⇒ `write`。
+ * - `office:doc-pipeline` 只在本机产出文档 ⇒ `write`；
+ * - `office:edit` 局部修改既有文档副本并另存到输出目录（原文件不动）⇒ `write`。
  */
 export const OFFICE_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
   {
@@ -274,6 +275,15 @@ export const OFFICE_TOOL_GOVERNANCE: readonly ModuleToolGovernance[] = [
   },
   {
     name: 'office:doc-pipeline',
+    module: 'doc',
+    pack: 'office',
+    category: 'doc',
+    riskClass: 'write',
+    readOnly: false,
+    effect: { idempotent: false, sideEffect: 'local' },
+  },
+  {
+    name: 'office:edit',
     module: 'doc',
     pack: 'office',
     category: 'doc',

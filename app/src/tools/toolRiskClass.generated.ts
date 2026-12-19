@@ -45,6 +45,7 @@ export const TOOL_RISK_CLASSES: Readonly<Record<string, ToolRiskClass>> = {
   media_video_extract_audio: 'write',
   media_video_extract_thumbnail: 'write',
   'office:doc-pipeline': 'write',
+  'office:edit': 'write',
   'office:workflow': 'external',
   read_project_file: 'read',
   recall_memory: 'read',

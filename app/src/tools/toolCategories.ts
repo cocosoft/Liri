@@ -275,6 +275,7 @@ const RUNTIME_TOOL_CATEGORIES = {
   'office:workflow': 'doc',
   // N-45（2026-10-05）：懒加载注册的编排工具此前**完全未登记** ⇒ misc ⇒ 被裁剪
   'office:doc-pipeline': 'doc',
+  'office:edit': 'doc',
   'calendar:add': 'calendar',
   'calendar:list': 'calendar',
   'calendar:update': 'calendar',

@@ -79,6 +79,7 @@ describe('skill(op=list) 元数据', () => {
       'office-render',
       'office-recalculate',
       'office-export-pdf',
+      'office-edit',
     ]) {
       const entry = entries.find((e) => e.name === name);
       expect(entry?.examples?.length).toBeGreaterThan(0);

@@ -12,7 +12,7 @@
 
 | 来源 | 位置 | 说明 |
 |------|------|------|
-| **内置** | 程序化定义（BundledSkillLoader） | 系统预定义 21 个核心技能，不可删除（以 `BUNDLED_SKILL_NAMES` 为准） |
+| **内置** | 程序化定义（BundledSkillLoader） | 系统预定义 22 个核心技能，不可删除（以 `BUNDLED_SKILL_NAMES` 为准） |
 | **用户** | `~/.pyapp/skills/<name>/SKILL.md` | 用户手工创建的自定义技能 |
 | **第三方** | `~/.pyapp/skills/vendor/<name>/` | 从 ClawHub 市场安装的技能 |
 
@@ -35,9 +35,9 @@
 
 ---
 
-## 内置技能详解（21 个）
+## 内置技能详解（22 个）
 
-<!-- SKILL_LIST: debug,loop,simplify,remember,verify,batch,stuck,update-config,skillify,skill-creator,doc-workflow,office-inventory,office-generate,office-verify,office,office-docx,office-xlsx,office-pptx,office-render,office-recalculate,office-export-pdf -->
+<!-- SKILL_LIST: debug,loop,simplify,remember,verify,batch,stuck,update-config,skillify,skill-creator,doc-workflow,office-inventory,office-generate,office-verify,office,office-docx,office-xlsx,office-pptx,office-render,office-recalculate,office-export-pdf,office-edit -->
 
 ### 1. debug - 调试诊断
 
@@ -332,6 +332,21 @@
 **示例**:
 ```bash
 /skill office-export-pdf "把 ~/.pyapp/output/季度总结.pptx 导出为 PDF"
+```
+
+---
+
+### 22. office-edit - 既有文档局部编辑
+
+**描述**: 局部编辑既有 docx/xlsx/pptx：通过 `office:edit` 复用本机 officecli 的 get/query/set/add/remove/move/swap/batch，默认另存新文件不覆盖原文件。
+
+**使用场景**: 用户要求修改既有文档的局部内容/样式/结构，而非从 Markdown 重新生成。
+
+**说明**: 定位使用 1-based 节点路径（docx `/body/p[1]`、pptx `/slide[1]/shape[2]`、xlsx `/Sheet1/A1`）；默认复制原文件到 `~/.pyapp/output/<name>-edited.<ext>` 仅编辑副本，原文件永不修改；变更后自动 save + OOXML 校验，失败删除副本；缺 officecli 返回 `env_unavailable`，禁止用 Markdown 重建冒充编辑。
+
+**示例**:
+```bash
+/skill office-edit "把 ~/.pyapp/output/方案.docx 第一段标题改成 Q4 总结并另存"
 ```
 
 ---

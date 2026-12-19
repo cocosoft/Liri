@@ -1,0 +1,173 @@
+/**
+ * T1-3（2026-12-19）：office:edit 既有文档局部编辑工具回归（注入 runner，不真启 officecli）。
+ */
+import { describe, expect, it, beforeAll, afterAll } from 'bun:test';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createOfficeEditTool } from '@openliri/office/doc/edit/OfficeEditTool';
+import { createNativeDocx } from '@openliri/tool-office';
+
+const CTX = {} as never;
+
+describe('office:edit（T1-3 既有文档局部编辑）', () => {
+  let dir = '';
+  let outDir = '';
+  let source = '';
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'office-edit-'));
+    outDir = join(dir, 'out');
+    source = createNativeDocx('原始文档', '# 标题\n\n原始正文', dir).filePath;
+  });
+
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('set：复制副本、执行 officecli、save 并校验；原文件字节不变', async () => {
+    const before = readFileSync(source);
+    const calls: string[][] = [];
+    const tool = createOfficeEditTool({
+      isAvailable: async () => true,
+      resolveOutputDir: () => outDir,
+      runner: async (args) => {
+        calls.push(args);
+        return { ok: true, stdout: '{"ok":true}' };
+      },
+    });
+    const r = await tool.execute(
+      {
+        file_path: source,
+        op: 'set',
+        path: '/body/p[1]',
+        props: { text: '新内容', bold: true },
+      },
+      CTX
+    );
+    expect(r.status).toBe('success');
+    const data = r.data as { filePath: string; sourcePath: string };
+    expect(data.filePath).toBe(join(outDir, '原始文档-edited.docx'));
+    expect(data.sourcePath).toBe(source);
+    expect(existsSync(data.filePath)).toBe(true);
+    expect(readFileSync(source).equals(before)).toBe(true);
+    expect(calls[0]).toEqual([
+      'set',
+      data.filePath,
+      '/body/p[1]',
+      '--prop',
+      'text=新内容',
+      '--prop',
+      'bold=true',
+      '--json',
+    ]);
+    expect(calls[1]).toEqual(['save', data.filePath, '--json']);
+    expect(calls[2]).toEqual(['close', data.filePath, '--json']);
+  });
+
+  it('batch：--commands 透传命令数组', async () => {
+    const calls: string[][] = [];
+    const tool = createOfficeEditTool({
+      isAvailable: async () => true,
+      resolveOutputDir: () => outDir,
+      runner: async (args) => {
+        calls.push(args);
+        return { ok: true };
+      },
+    });
+    const commands = [
+      { command: 'set', path: '/body/p[1]', props: { text: 'A' } },
+      { command: 'remove', path: '/body/p[2]' },
+    ];
+    const r = await tool.execute(
+      {
+        file_path: source,
+        op: 'batch',
+        commands,
+        output_path: join(outDir, 'batch-edited.docx'),
+      },
+      CTX
+    );
+    expect(r.status).toBe('success');
+    expect(calls[0]?.[0]).toBe('batch');
+    expect(calls[0]).toContain('--commands');
+    expect(calls[0]).toContain(JSON.stringify(commands));
+  });
+
+  it('缺 officecli ⇒ env_unavailable，且不产生副本', async () => {
+    const target = join(outDir, 'no-cli-edited.docx');
+    const tool = createOfficeEditTool({
+      isAvailable: async () => false,
+      resolveOutputDir: () => outDir,
+    });
+    const r = await tool.execute(
+      { file_path: source, op: 'validate', output_path: target },
+      CTX
+    );
+    expect(r.status).toBe('failure');
+    expect((r.data as { failureKind: string }).failureKind).toBe(
+      'env_unavailable'
+    );
+    expect(existsSync(target)).toBe(false);
+  });
+
+  it('officecli 失败：删除副本、原文件保留', async () => {
+    const target = join(outDir, 'fail-edited.docx');
+    const tool = createOfficeEditTool({
+      isAvailable: async () => true,
+      resolveOutputDir: () => outDir,
+      runner: async () => ({ ok: false, error: 'node missing' }),
+    });
+    const r = await tool.execute(
+      {
+        file_path: source,
+        op: 'set',
+        path: '/body/p[1]',
+        props: { text: 'x' },
+        output_path: target,
+      },
+      CTX
+    );
+    expect(r.status).toBe('failure');
+    expect(existsSync(target)).toBe(false);
+    expect(existsSync(source)).toBe(true);
+  });
+
+  it('禁止覆盖原文件；目标已存在默认拒绝（overwrite=true 才允许）', async () => {
+    const tool = createOfficeEditTool({
+      isAvailable: async () => true,
+      resolveOutputDir: () => outDir,
+      runner: async () => ({ ok: true }),
+    });
+    const same = await tool.execute(
+      { file_path: source, op: 'validate', output_path: source },
+      CTX
+    );
+    expect(same.status).toBe('failure');
+    expect((same.output as string) || (same.errorOutput as string)).toContain(
+      '不能与 file_path 相同'
+    );
+
+    const target = join(outDir, 'exists-edited.docx');
+    const first = await tool.execute(
+      { file_path: source, op: 'validate', output_path: target },
+      CTX
+    );
+    expect(first.status).toBe('success');
+    const second = await tool.execute(
+      { file_path: source, op: 'validate', output_path: target },
+      CTX
+    );
+    expect(second.status).toBe('failure');
+    const third = await tool.execute(
+      {
+        file_path: source,
+        op: 'validate',
+        output_path: target,
+        overwrite: true,
+      },
+      CTX
+    );
+    expect(third.status).toBe('success');
+  });
+});

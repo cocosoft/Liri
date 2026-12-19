@@ -28,7 +28,7 @@ function parseDocNames(text: string): string[] | null {
 
 describe('内置技能清单：代码 ↔ 文档', () => {
   it('BUNDLED_SKILL_NAMES 非空且包含办公技能（含渐进式子技能）', () => {
-    expect(BUNDLED_SKILL_NAMES.length).toBeGreaterThanOrEqual(21);
+    expect(BUNDLED_SKILL_NAMES.length).toBeGreaterThanOrEqual(22);
     for (const name of [
       'doc-workflow',
       'office-inventory',
@@ -41,6 +41,7 @@ describe('内置技能清单：代码 ↔ 文档', () => {
       'office-render',
       'office-recalculate',
       'office-export-pdf',
+      'office-edit',
     ]) {
       expect(BUNDLED_SKILL_NAMES).toContain(name);
     }

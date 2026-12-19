@@ -26,6 +26,7 @@ const OFFICE_SKILLS = [
   'office-render',
   'office-recalculate',
   'office-export-pdf',
+  'office-edit',
 ] as const;
 
 const OFFICE_SUBSKILLS = [
@@ -35,6 +36,7 @@ const OFFICE_SUBSKILLS = [
   'office-render',
   'office-recalculate',
   'office-export-pdf',
+  'office-edit',
 ] as const;
 
 const DELIVERY_SKILLS = [
@@ -47,6 +49,7 @@ const DELIVERY_SKILLS = [
   'office-pptx',
   'office-recalculate',
   'office-export-pdf',
+  'office-edit',
 ] as const;
 
 async function loadAll() {
@@ -133,6 +136,15 @@ describe('办公技能包', () => {
     expect(text).toContain('%PDF-');
     expect(text).toContain('导出成功 ≠ 版式验收通过');
     expect(text).toContain('LibreOffice');
+  });
+
+  it('office-edit：另存副本、不覆盖原文件、禁止 Markdown 重建冒充编辑', async () => {
+    const text = await promptOf('office-edit');
+    expect(text).toContain('office:edit');
+    expect(text).toContain('原文件永不修改');
+    expect(text).toContain('Markdown 重建冒充编辑');
+    expect(text).toContain('officecli');
+    expect(text).toContain('OOXML');
   });
 
   it('office-inventory：硬约束 + 未实现项', async () => {

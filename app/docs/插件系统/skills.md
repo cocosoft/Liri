@@ -8,15 +8,15 @@
 
 | 来源 | 定义位置 | 加载方式 |
 |------|---------|---------|
-| **内置** | `BundledSkillLoader` 内联数组（21 个，程序化定义，非 SKILL.md 文件；以 `BUNDLED_SKILL_NAMES` 为准） | 启动时 `initBuiltinSkills` 注册到 SkillRegistry |
+| **内置** | `BundledSkillLoader` 内联数组（22 个，程序化定义，非 SKILL.md 文件；以 `BUNDLED_SKILL_NAMES` 为准） | 启动时 `initBuiltinSkills` 注册到 SkillRegistry |
 | **用户** | `~/.pyapp/skills/<name>/SKILL.md`（Markdown + YAML front matter） | 启动扫描 + 写盘后 `reloadUserSkills` 热注册 |
 | **第三方** | `~/.pyapp/skills/vendor/<safeId>/`（ClawHub 等市场安装） | 启动 `adapter.loadSkills()` + 安装时实时注册 |
 
 三个来源物理隔离，互不混淆：用户目录排除 `vendor/` 子目录扫描。
 
-## 内置技能（21 个）
+## 内置技能（22 个）
 
-<!-- SKILL_LIST: debug,loop,simplify,remember,verify,batch,stuck,update-config,skillify,skill-creator,doc-workflow,office-inventory,office-generate,office-verify,office,office-docx,office-xlsx,office-pptx,office-render,office-recalculate,office-export-pdf -->
+<!-- SKILL_LIST: debug,loop,simplify,remember,verify,batch,stuck,update-config,skillify,skill-creator,doc-workflow,office-inventory,office-generate,office-verify,office,office-docx,office-xlsx,office-pptx,office-render,office-recalculate,office-export-pdf,office-edit -->
 
 | 技能 | 说明 |
 |------|------|
@@ -41,6 +41,7 @@
 | office-render | 渲染页面检查版式（PDF 内置 / Office 需 LibreOffice；空白图视为失败） |
 | office-recalculate | xlsx 公式重算（file_convert target_format=xlsx；缺依赖如实报无法重算） |
 | office-export-pdf | Office → PDF 导出（file_convert target_format=pdf；导出成功 ≠ 视觉验收通过） |
+| office-edit | 既有 docx/xlsx/pptx 局部编辑（office:edit / officecli；另存副本、原文件不动、变更后校验） |
 
 > 新增内置技能：修改 `src/skills/loaders/sources/BundledSkillLoader.ts` 数组即可，启动自动注册。
 

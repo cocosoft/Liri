@@ -425,14 +425,16 @@ bun run tauri dev
 
 ## 🏗 构建变体
 
-适应不同使用场景的构建配置：
+按使用场景选变体（能力差异以 [app/docs/安装部署/变体能力矩阵.md](app/docs/安装部署/变体能力矩阵.md) 为准）：
 
 ```bash
-bun run build:core        # 核心版（最小功能集）
-bun run build:personal    # 个人版
-bun run build:coding      # 编程版（面向开发者）
-bun run build:enterprise  # 企业版（全功能）
+bun run build:coding      # 编程版（默认推荐：个人版 + LSP / Notebook / 代码分析）
+bun run build:personal    # 个人版（核心 + 消息通道 + 插件 + 文件转换）
+bun run build:core        # 核心版（最小功能集：仅 CLI + 7 个基础工具，不含通道）
+bun run build:enterprise  # 企业版（编程版 + Slack/Discord + Auth/Audit/Sandbox/Office）
 ```
+
+> 构建脚本缺省变体为 `coding`；只想要最小可运行底座选 `core`，需要企业级通道与审计选 `enterprise`。
 
 ---
 

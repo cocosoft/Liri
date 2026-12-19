@@ -1316,6 +1316,8 @@ const enBase = {
       bypassConfirmBody:
         "Full auto allows tool calls unconditionally (deny rules and path boundaries still enforced by the executor). Switch anyway?",
       bypassConfirm: "Switch anyway",
+      fullAutoNotice:
+        "This session is in Full auto: the permission layer stops prompting; hard denies, protected paths and the sandbox still apply.",
       mode: {
         default: "Default",
         plan: "Confirm every step",

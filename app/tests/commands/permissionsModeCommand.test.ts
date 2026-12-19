@@ -126,8 +126,8 @@ describe('/permissions mode 直连真实权限管理器', () => {
     expect(result.message).toContain('全自动');
   });
 
-  test('③ 收缩前的旧值（strict / ask）被拒，且列出 5 档', async () => {
-    for (const legacy of ['strict', 'ask', 'acceptEdits', 'alwaysAsk']) {
+  test('③ 收缩前的旧值（strict 等）被拒，且列出 5 档（ask 已作为三档 preset 键）', async () => {
+    for (const legacy of ['strict', 'acceptEdits', 'alwaysAsk']) {
       const result = await permissionsCommand.execute(`mode set ${legacy}`, {});
       expect(result.success).toBe(false);
       expect(result.message).toContain('无效的权限模式');

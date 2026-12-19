@@ -1252,6 +1252,8 @@ const zhBase = {
       bypassConfirmBody:
         "「全自动」会无条件放行工具调用（deny 规则与路径边界仍由执行侧兜底），确认切换？",
       bypassConfirm: "确认切换",
+      fullAutoNotice:
+        "当前会话处于「全自动」档：权限层不再弹审批；硬 deny、受保护路径与沙箱仍生效。",
       mode: {
         default: "默认模式",
         plan: "每步确认",

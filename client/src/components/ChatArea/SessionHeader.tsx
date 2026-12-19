@@ -564,6 +564,14 @@ function SessionHeader() {
                   })}
                 </span>
               )}
+              {currentSession.permissionMode === "bypass" && (
+                <span
+                  title={t("chat.permission.fullAutoNotice")}
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-400 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:border-amber-600 dark:bg-amber-900/30 dark:text-amber-300 flex-shrink-0"
+                >
+                  ⚡ {t("chat.permission.pillBypass")}
+                </span>
+              )}
             </div>
 
             {/* 展开的会话属性面板 */}

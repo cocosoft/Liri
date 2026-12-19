@@ -874,6 +874,7 @@ export class SessionMessagesRead {
       // （刷新回放时「已处理」卡错位）。归属判据见 `resolveApprovalHostIndex`（时间锚点）。
       const byTarget = new Map<UnifiedMessage, FrontendMessageBlock[]>();
       for (const item of missingItems) {
+        const itemMeta = item.metadata as Record<string, unknown> | undefined;
         const block = {
           id: item.id,
           type: 'inbox',
@@ -895,6 +896,13 @@ export class SessionMessagesRead {
               style: o === 'deny' ? ('danger' as const) : ('primary' as const),
             })),
             channelSource: item.channelId,
+            // 2026-12-19（P0 默认安全）：风险级与工作区内外标记（与实时注入块同源）
+            ...(typeof itemMeta?.risk === 'string'
+              ? { risk: itemMeta.risk }
+              : {}),
+            ...(typeof itemMeta?.workspaceMarker === 'string'
+              ? { workspaceMarker: itemMeta.workspaceMarker }
+              : {}),
           },
         } as FrontendMessageBlock;
         const toolCallId =

@@ -74,12 +74,7 @@ export {
   INBOX_STATUS_PROCESSING,
   INBOX_STATUS_REPLIED,
 };
-export type {
-  InboxChannelBinding,
-  InboxItem,
-  InboxItemStatus,
-  InboxItemType,
-};
+export type { InboxChannelBinding, InboxItem, InboxItemStatus, InboxItemType };
 
 export type InboxChannelResolver = (
   sessionId: string
@@ -269,11 +264,12 @@ export class InboxManager {
       // 多租户 P3：定时器无请求作用域 ⇒ 必须显式遍历**所有已打开的分区库**
       // （原实现走 `expireOlderThan` → `getDb()` ⇒ 本地身份 ⇒ 租户库的 pending 永不过期）
       // 2026-11-21：未显式给 `ttlMs` ⇒ 每次 tick 读配置键（改 TTL 无需重启）
-      this.expireAllScopes(ttlMs ?? resolveApprovalTtlMs(), workspaceTtlMs).catch(
-        (err) => {
-          logger.warn('审批过期清理失败', { error: String(err) });
-        }
-      );
+      this.expireAllScopes(
+        ttlMs ?? resolveApprovalTtlMs(),
+        workspaceTtlMs
+      ).catch((err) => {
+        logger.warn('审批过期清理失败', { error: String(err) });
+      });
     }, intervalMs);
     this.expireTimer.unref?.();
   }
@@ -861,7 +857,9 @@ export class InboxManager {
       // ⇒ 零行为。动态 import 与下方 reply 回传同法，避免把通道装配拉进启动面。
       if (full.type === 'approval' && full.channelId) {
         void import('@modules/channels/bridge/inboxApprovalCard.js')
-          .then(({ sendInboxApprovalCard }) => sendInboxApprovalCard({ item: full }))
+          .then(({ sendInboxApprovalCard }) =>
+            sendInboxApprovalCard({ item: full })
+          )
           .catch((cardErr: unknown) =>
             handleError(cardErr, {
               module: 'runtime:inbox',
@@ -876,6 +874,9 @@ export class InboxManager {
       // 自动注入 Inbox block 到聊天消息（会话内可见交互卡片）
       if (sessionId) {
         const actions = _buildDefaultActions(item);
+        const cardMeta = (full.metadata ?? item.metadata) as
+          | Record<string, unknown>
+          | undefined;
         void _injectInboxBlock(sessionId, messageId, {
           inboxId: id,
           type: item.type,
@@ -887,6 +888,13 @@ export class InboxManager {
           channelSource: item.channelId,
           // P0-1：合并次数（合并时由 `bumpApprovalHit` 回填，前端显示 ×N）
           dedupCount: 1,
+          // 2026-12-19（P0 默认安全 · 危险操作可感知）：固定展示风险级与工作区内外标记
+          ...(typeof cardMeta?.risk === 'string'
+            ? { risk: cardMeta.risk }
+            : {}),
+          ...(typeof cardMeta?.workspaceMarker === 'string'
+            ? { workspaceMarker: cardMeta.workspaceMarker }
+            : {}),
         }).catch(() => {
           /* block 注入失败不影响主流程 */
         });
@@ -981,7 +989,13 @@ export class InboxManager {
       item.updatedAt = now;
       item.repliedAt = now;
       // P2-1（R09-013）：pending|processing → replied（UPDATE 已生效）。
-      auditInboxStatusChange(item.sessionId, item.id, from, 'replied', 'inbox_reply');
+      auditInboxStatusChange(
+        item.sessionId,
+        item.id,
+        from,
+        'replied',
+        'inbox_reply'
+      );
 
       otel.endSpanSafe(span, SpanStatusCode.OK);
       void this._auditLog(id, 'replied', 'user', `Reply: ${reply}`, {

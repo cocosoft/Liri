@@ -22,6 +22,13 @@ import {
   isInboxReplyApproveLike,
   isInboxReplyVisibleOnCard,
 } from "./inboxReplyTiers";
+// 2026-12-19（P0 默认安全）：风险级 / 工作区内外徽标（与全局面板共用）
+import {
+  APPROVAL_RISK_LABEL_KEYS,
+  APPROVAL_WORKSPACE_LABEL_KEYS,
+  isHighRiskApproval,
+  isOutsideWorkspaceMarker,
+} from "./approvalBadges";
 
 interface Props {
   data: InboxBlockData;
@@ -367,6 +374,32 @@ export default function InboxBlock({ data, sessionId, onResolved }: Props) {
         {isUrgent && (
           <span className="inline-flex items-center rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-600 dark:bg-red-900/30 dark:text-red-400">
             {t("chat.urgent")}
+          </span>
+        )}
+        {data.risk && (
+          <span
+            className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+              isHighRiskApproval(data.risk)
+                ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                : "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+            }`}
+          >
+            {APPROVAL_RISK_LABEL_KEYS[data.risk]
+              ? t(APPROVAL_RISK_LABEL_KEYS[data.risk])
+              : data.risk}
+          </span>
+        )}
+        {data.workspaceMarker && (
+          <span
+            className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+              isOutsideWorkspaceMarker(data.workspaceMarker)
+                ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300"
+                : "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300"
+            }`}
+          >
+            {APPROVAL_WORKSPACE_LABEL_KEYS[data.workspaceMarker]
+              ? t(APPROVAL_WORKSPACE_LABEL_KEYS[data.workspaceMarker])
+              : data.workspaceMarker}
           </span>
         )}
         {/* 2026-11-24：继已处理审批之后的**新**请求（避免误读成"上一张没生效"） */}

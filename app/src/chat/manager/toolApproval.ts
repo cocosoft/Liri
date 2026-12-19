@@ -44,6 +44,11 @@ export interface ToolApprovalPorts {
   resolveCurrentTurn?: (
     sessionId: string
   ) => number | undefined | Promise<number | undefined>;
+  /**
+   * 2026-12-19（P0 默认安全）：会话工作区根（供审批卡展示「工作区内/外」标记）。
+   * 缺省 ⇒ 卡片不带该标记（不臆造）；解析失败同样按缺省处理。
+   */
+  getWorkspaceRoots?: (sessionId: string) => string[] | undefined;
 }
 
 /**
@@ -243,6 +248,9 @@ export async function submitToolApproval(
       sourceModule: 'chat-tool-approval',
       approvalScope,
       approvalSnapshot,
+      ...(ports.getWorkspaceRoots
+        ? { workspaceRoots: ports.getWorkspaceRoots(sid) }
+        : {}),
       ...(typeof roundId === 'number' ? { roundId } : {}),
       ...(typeof currentTurn === 'number' ? { turn: currentTurn } : {}),
       ...(lessonHint ? { lessonHint } : {}),

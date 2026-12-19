@@ -22,6 +22,8 @@
 
 import type { SandboxExecutionSignal } from '@openliri/infra/utils/toolContract/Tool';
 import { isCommandToolName } from '@openliri/infra/utils/toolContract/toolRoles';
+import { PATH_ARG_KEYS } from '@openliri/infra/utils/toolContract/pathArgs';
+import { findWorkspaceEscapeInRoots } from '@openliri/infra/utils/toolContract/pathBoundary';
 // 2026-11-25：危险且会按前缀放大的命令（`git push` 等）不得提供"前缀/会话/工具级"档
 import { isDangerousPrefixAmplifyingCommand } from './commandPatterns.js';
 // R4（2026-11-17）：审批预览与采样共用同一去敏出口（密钥不落 Inbox / 审计）
@@ -83,12 +85,49 @@ export interface ToolApprovalCardInput {
   /** PR-3a：沙箱上下文（仅留证，不参与判定） */
   sandbox?: SandboxExecutionSignal;
   /**
+   * 2026-12-19（P0 默认安全 · 危险操作可感知）：会话工作区根。
+   * 传入后由 `resolveApprovalWorkspaceMarker` 计算「工作区内/外」标记写入卡片文案与
+   * `metadata.workspaceMarker`；缺省（调用方拿不到工作区）不臆造标记。
+   */
+  workspaceRoots?: string[];
+  /**
    * P2（2026-12-07）：教训工具前提示（纯文案）。
    *
    * 只追加到卡片 `message`，**不参与**风险分级 / 放行档位 / 指纹与 hash 计算 ⇒
    * 不改变任何审批判定。
    */
   lessonHint?: string;
+}
+
+/** 审批卡的「工作区内外」标记（仅路径类入参有值；不编造未知状态） */
+export type ApprovalWorkspaceMarker = 'inside' | 'outside' | 'no-workspace';
+
+const WORKSPACE_MARKER_LABELS: Record<ApprovalWorkspaceMarker, string> = {
+  inside: '工作区内',
+  outside: '工作区外',
+  'no-workspace': '未声明工作区（按工作区外处理）',
+};
+
+/**
+ * 2026-12-19：根据会话工作区根与入参路径计算审批卡的工作区标记。
+ *
+ * - 入参无路径参数（如 bash 命令）⇒ `undefined`（不显示无意义的标记）；
+ * - 调用方拿不到工作区根（`roots === undefined`）⇒ `undefined`（不臆造「外」）；
+ * - 声明了工作区根（含空数组 ⇒ 未声明工作区）⇒ 逐个路径参数判定，任一越界即 `outside`。
+ */
+export function resolveApprovalWorkspaceMarker(
+  input: Record<string, unknown>,
+  roots?: string[]
+): ApprovalWorkspaceMarker | undefined {
+  const hasPathArg = PATH_ARG_KEYS.some(
+    (key) => typeof input[key] === 'string' && (input[key] as string).trim()
+  );
+  if (!hasPathArg || roots === undefined) return undefined;
+  const cleanRoots = roots.filter(
+    (root): root is string => typeof root === 'string' && root.trim() !== ''
+  );
+  if (cleanRoots.length === 0) return 'no-workspace';
+  return findWorkspaceEscapeInRoots(cleanRoots, input) ? 'outside' : 'inside';
 }
 
 /** 审批卡（Inbox `submit` 的 `title/message/options/metadata` + 链 id 与哈希） */
@@ -198,10 +237,17 @@ export function buildToolApprovalCard(
 
   const previewText = buildRedactedInputPreview(input, INPUT_PREVIEW_MAX_CHARS);
   const lessonHint = params.lessonHint?.trim() ?? '';
+  const workspaceMarker = resolveApprovalWorkspaceMarker(
+    input,
+    params.workspaceRoots
+  );
   const message =
     (params.approvalReason ? `${params.approvalReason}\n` : '') +
     `工具 '${toolName}' 请求执行（风险等级: ${risk}）\n` +
     (command ? `命令: ${command}` : `参数: ${previewText}`) +
+    (workspaceMarker
+      ? `\n工作区: ${WORKSPACE_MARKER_LABELS[workspaceMarker]}`
+      : '') +
     (lessonHint ? `\n${lessonHint}` : '');
 
   const metadata: Record<string, unknown> = {
@@ -228,6 +274,7 @@ export function buildToolApprovalCard(
     sandboxMode: params.sandbox?.mode,
     sandboxPermissionLevel: params.sandbox?.permissionLevel,
     inputPreview: previewText,
+    ...(workspaceMarker ? { workspaceMarker } : {}),
     ...(lessonHint ? { lessonHint } : {}),
   };
 

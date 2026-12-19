@@ -480,7 +480,11 @@ export class PermissionChecker {
     }
 
     // X2.1（2026-12-17）：评测领域工具放行口 —— 仅由进程 env 开启，只放名单内非命令类工具
-    const evalDomainAllow = this._resolveEvalDomainAllow(toolName, risk, context);
+    const evalDomainAllow = this._resolveEvalDomainAllow(
+      toolName,
+      risk,
+      context
+    );
     if (evalDomainAllow) return evalDomainAllow;
 
     // 无人值守模式下的降级策略（运行时依赖由入口注入；未注入 ⇒ 跳过本分支）
@@ -825,12 +829,22 @@ export class PermissionChecker {
       // `toolApprovalSubmission.ts`）。指纹 / 选项 / 文案 / metadata / 审计①段都在那里，
       // 本方法只负责"同指纹复用 → submit → 审计②段"。
       // P0（2026-11-07）：卡片选项已收敛为三档 + 拒绝，`taskId` 仅作为留证写入 metadata。
+      // 2026-12-19（P0 默认安全）：工作区根随卡留证（文案与 metadata.workspaceMarker）
+      const workspaceRoots =
+        feature('WORKSPACE_MULTI_ROOT') &&
+        context.workspaceRoots &&
+        context.workspaceRoots.length > 0
+          ? context.workspaceRoots
+          : context.workspacePath
+            ? [context.workspacePath]
+            : [];
       const card = buildToolApprovalCard({
         toolOrName,
         input,
         sessionId,
         taskId,
         sandbox: context.sandbox,
+        workspaceRoots,
         // 2026-11-12：记下调用 id —— 用户拒绝时据此写终态结果并续跑
         toolCallId: context.toolCallId,
         // P0-4 / B16（2026-12-15）：记下所属回合，批准后续跑按 (turn, toolCallId) 绑定恢复

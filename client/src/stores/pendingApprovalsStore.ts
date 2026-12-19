@@ -25,6 +25,9 @@ export interface PendingApprovalItem {
   sessionId?: string;
   toolName?: string;
   createdAt?: number;
+  /** 2026-12-19（P0 默认安全）：风险级与工作区内外标记（来自 `inbox_items.metadata`） */
+  risk?: string;
+  workspaceMarker?: "inside" | "outside" | "no-workspace";
 }
 
 /** `/v1/inbox` 列表返回的最小项结构 */
@@ -97,20 +100,33 @@ export const usePendingApprovalsStore = create<PendingApprovalsState>()(
             (it): it is RawInboxItem & { id: string } =>
               typeof it.id === "string" && it.id !== "",
           )
-          .map((it) => ({
-            id: it.id,
-            title: it.title ?? it.id,
-            ...(typeof it.message === "string" ? { message: it.message } : {}),
-            ...(typeof it.sessionId === "string"
-              ? { sessionId: it.sessionId }
-              : {}),
-            ...(typeof it.metadata?.toolName === "string"
-              ? { toolName: it.metadata.toolName }
-              : {}),
-            ...(typeof it.createdAt === "number"
-              ? { createdAt: it.createdAt }
-              : {}),
-          }));
+          .map((it) => {
+            const marker = it.metadata?.workspaceMarker;
+            return {
+              id: it.id,
+              title: it.title ?? it.id,
+              ...(typeof it.message === "string"
+                ? { message: it.message }
+                : {}),
+              ...(typeof it.sessionId === "string"
+                ? { sessionId: it.sessionId }
+                : {}),
+              ...(typeof it.metadata?.toolName === "string"
+                ? { toolName: it.metadata.toolName }
+                : {}),
+              ...(typeof it.createdAt === "number"
+                ? { createdAt: it.createdAt }
+                : {}),
+              ...(typeof it.metadata?.risk === "string"
+                ? { risk: it.metadata.risk }
+                : {}),
+              ...(marker === "inside" ||
+              marker === "outside" ||
+              marker === "no-workspace"
+                ? { workspaceMarker: marker }
+                : {}),
+            };
+          });
         set({
           items,
           total:

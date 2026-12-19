@@ -648,6 +648,15 @@ export function wireChatFacades(host: FacadeWiringHost): void {
             const turn = await host._eventLogStore.getStreamMaxTurn(sid);
             return turn > 0 ? turn : undefined;
           },
+          // 2026-12-19（P0 默认安全）：审批卡「工作区内/外」标记
+          getWorkspaceRoots: (sid) =>
+            resolveSessionWorkspaceRoots(
+              {
+                getSession: (id) => host._chatSessions.get(id),
+                projectSandboxStoreRef: host._projectSandboxStoreRef,
+              },
+              sid
+            ),
         },
         toolName,
         input,

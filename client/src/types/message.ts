@@ -297,6 +297,17 @@ export interface InboxBlockData {
    * 数据源：`inbox_items.metadata.dedupCount`；合并时由后端回填到本块的 `inboxData`。
    */
   dedupCount?: number;
+  /**
+   * 2026-12-19（P0 默认安全）：风险级（`inbox_items.metadata.risk`；如 `shell` / `write` / `external`）。
+   * 卡片固定展示，便于用户不展开正文也能看出危险程度。
+   */
+  risk?: string;
+  /**
+   * 2026-12-19（P0 默认安全）：路径类入参相对会话工作区的标记
+   * （`inside` 工作区内 / `outside` 工作区外 / `no-workspace` 未声明工作区；
+   * 非路径类调用缺省不显示）。
+   */
+  workspaceMarker?: "inside" | "outside" | "no-workspace";
 }
 
 export interface Tool {

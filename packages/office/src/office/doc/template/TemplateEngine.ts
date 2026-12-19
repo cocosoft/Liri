@@ -100,6 +100,12 @@ export function resolveDocTemplateDir(candidates: string[]): string {
 export class TemplateEngine {
   private templates: Map<string, TemplateMeta> = new Map();
 
+  /**
+   * OFF-19（2026-12-19）：独立 Handlebars 环境（`create()` 隔离），
+   * partials 只注册在本实例，不污染全局 Handlebars（避免跨引擎/跨测试串扰）。
+   */
+  private readonly hb = Handlebars.create();
+
   /** Handlebars partials 是否已注册 */
   private partialsRegistered = false;
 
@@ -154,7 +160,7 @@ export class TemplateEngine {
       );
       if (existsSync(zhFontsPath)) {
         const content = readFileSync(zhFontsPath, 'utf-8');
-        Handlebars.registerPartial('_common/_zh-fonts', content);
+        this.hb.registerPartial('_common/_zh-fonts', content);
         logger.debug('中文排版 partial 已注册');
       }
     } catch (err) {
@@ -189,7 +195,7 @@ export class TemplateEngine {
         const raw = readFileSync(templatePath, 'utf-8');
         // 模板产物是 Markdown（交由 doc_generate 转 Office/HTML），不能按 HTML 规则转义
         // `& < > " '`；否则正文里的字符会变成实体文本进入文档。
-        const compiled = Handlebars.compile(raw, { noEscape: true });
+        const compiled = this.hb.compile(raw, { noEscape: true });
         return compiled(variables);
       } catch (err) {
         logger.warn('Handlebars 渲染失败，回退到占位输出', {

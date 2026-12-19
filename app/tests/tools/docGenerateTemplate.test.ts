@@ -12,6 +12,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TemplateEngine } from '@openliri/office/doc/template/TemplateEngine';
+import Handlebars from 'handlebars';
 import { DocGenerateTool } from '@openliri/tool-office';
 
 const CTX = {} as never;
@@ -94,5 +95,19 @@ describe('TemplateEngine / doc_generate 模板渲染', () => {
     // T2-2：成功回执统一说明产物去向与项目交付方式
     expect(r.output).toContain('~/.pyapp/output/');
     expect(r.output).toContain('write_project_file');
+  });
+
+  it('OFF-19：模板 partials 注册在独立实例，不污染全局 Handlebars', () => {
+    const engine = new TemplateEngine();
+    const rendered = engine.render('weekly-report', {
+      title: '隔离测试',
+      content: '正文',
+      date: '2026-12-19',
+      author: 'Liri AI',
+    });
+    expect(rendered).toContain('隔离测试');
+    expect(
+      (Handlebars.partials as Record<string, unknown>)['_common/_zh-fonts']
+    ).toBeUndefined();
   });
 });

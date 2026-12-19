@@ -17,51 +17,54 @@
      `powerShellTrustLevel` ⇒ `powershell`、`notebook.test.ts` ⇒ `notebook`）；
   ② 测试**直接 import 其实现类**（如 `import { FileEditTool }` ⇒ `file_edit`）。
 - 附加约束：通道证据须位于 `app/tests/channels/**`；单文件涉及 >5 个标识视为「列举型」测试，其 import 不作证据。
+- 2026-12-19 收紧：`*Stub.test.ts` / `*Config.test.ts` 只验证配置解析或占位实现，**不作为专属验证信号**（不升 `core`）；需要时用 overrides 显式登记。
 - 收紧原因（实证）：旧判据「任意测试里出现过带引号的标识」把埋点字符串（`analyticsIdentityBuckets` 的 `file_write`）、
   模型类型（`deriveModelType` 的 `image`）、XML 解析样本（`InvokeXmlParser` 的 `bash`）都算成「专属测试」，
   令 `core` 被稀释 —— 证据列看起来权威，实际只是"某处提到过"。
 - 维护者可用 overrides 覆盖等级（如把有集成测试但文件名不指代的通道标为 `core`，或把新通道标 `experimental`）。
 - P2-4（2026-11-22）：「治理维度证据」列来自 `.trae/architecture/tool-governance-matrix.json`（`bun run gen:tool-governance` 生成），
   格式为「风险档 · 结论」；消息通道无矩阵行 ⇒ `—`。
+- 2026-12-19：消息通道表新增「交互卡片 / 文件上传 / 图片消息」列，直接解析各通道源码中的 `ChannelCapabilities`（单一事实源）；
+  `✓` = 声明支持，`—` = 声明不支持；解析不到或字段缺失即生成失败（不静默降级）。
 
 ## 汇总
 
-| 面 | 总数 | core | community |
-|---|---:|---:|---:|
-| 消息通道 | 27 | 26 | 0 |
-| 内建工具 | 82 | 56 | 26 |
+| 面 | 总数 | core | community | experimental |
+|---|---:|---:|---:|---:|
+| 消息通道 | 27 | 14 | 12 | 1 |
+| 内建工具 | 82 | 56 | 26 | 0 |
 
 ## 消息通道
 
-| 标识 | 支持等级 | 专属测试证据 | 治理维度证据 |
-|---|---|---|---|
-| `mobile` | core | `app/tests/channels/mobileApprovalAction.test.ts`（测试文件名） | — |
-| `telegram` | core | `app/tests/channels/telegramRequestShape.test.ts`（测试文件名） | — |
-| `discord` | core | `app/tests/channels/discordRequestShape.test.ts`（测试文件名） | — |
-| `qq` | core | `app/tests/channels/qqFileTransferPayload.test.ts`（测试文件名） | — |
-| `dingtalk` | core | `app/tests/channels/dingtalkRobotMessage.test.ts`（测试文件名） | — |
-| `feishu` | core | `app/tests/channels/feishuCardAction.test.ts`（测试文件名） | — |
-| `wechat` | core | `app/tests/channels/wechatConfig.test.ts`（测试文件名） | — |
-| `slack` | core | `app/tests/channels/slackRequestShape.test.ts`（测试文件名） | — |
-| `line` | core | `app/tests/channels/lineRequestShape.test.ts`（测试文件名） | — |
-| `irc` | core | `app/tests/channels/ircStub.test.ts`（测试文件名） | — |
-| `nostr` | experimental | `app/tests/channels/nostrStub.test.ts`（测试文件名） | — |
-| `email` | core | `app/tests/channels/emailChannelDefaultTrust.test.ts`（测试文件名） | — |
-| `sms` | core | `app/tests/channels/smsProviderRequests.test.ts`（测试文件名） | — |
-| `webhook` | core | `app/tests/channels/WebhookVerify.test.ts`（测试文件名） | — |
-| `wecom` | core | `app/tests/channels/wecomRequestShape.test.ts`（测试文件名） | — |
-| `googlechat` | core | `app/tests/channels/googlechatRequestShape.test.ts`（测试文件名） | — |
-| `msteams` | core | `app/tests/channels/msteamsConfig.test.ts`（测试文件名） | — |
-| `zalo` | core | `app/tests/channels/zaloConfig.test.ts`（测试文件名） | — |
-| `yuanbao` | core | `app/tests/channels/yuanbaoConfig.test.ts`（测试文件名） | — |
-| `whatsapp` | core | `app/tests/channels/whatsappConfig.test.ts`（测试文件名） | — |
-| `signal` | core | `app/tests/channels/signalStub.test.ts`（测试文件名） | — |
-| `matrix` | core | `app/tests/channels/matrixConfig.test.ts`（测试文件名） | — |
-| `facebook` | core | `app/tests/channels/facebookmessengerConfig.test.ts`（测试文件名） | — |
-| `twitter` | core | `app/tests/channels/twitterConfig.test.ts`（测试文件名） | — |
-| `claude` | core | `app/tests/channels/claudeConfig.test.ts`（测试文件名） | — |
-| `mattermost` | core | `app/tests/channels/mattermostConfig.test.ts`（测试文件名） | — |
-| `bluebubbles` | core | `app/tests/channels/bluebubblesConfig.test.ts`（测试文件名） | — |
+| 标识 | 支持等级 | 专属测试证据 | 治理维度证据 | 交互卡片 | 文件上传 | 图片消息 |
+|---|---|---|---|---|---|---|
+| `mobile` | core | `app/tests/channels/mobileApprovalAction.test.ts`（测试文件名） | — | ✓ | — | — |
+| `telegram` | core | `app/tests/channels/telegramRequestShape.test.ts`（测试文件名） | — | ✓ | ✓ | ✓ |
+| `discord` | core | `app/tests/channels/discordRequestShape.test.ts`（测试文件名） | — | ✓ | ✓ | ✓ |
+| `qq` | core | `app/tests/channels/qqFileTransferPayload.test.ts`（测试文件名） | — | — | ✓ | ✓ |
+| `dingtalk` | core | `app/tests/channels/dingtalkRobotMessage.test.ts`（测试文件名） | — | ✓ | — | — |
+| `feishu` | core | `app/tests/channels/feishuCardAction.test.ts`（测试文件名） | — | ✓ | ✓ | ✓ |
+| `wechat` | core | `app/tests/channels/wechatIngress.test.ts`（测试文件名） | — | — | — | ✓ |
+| `slack` | core | `app/tests/channels/slackRequestShape.test.ts`（测试文件名） | — | ✓ | ✓ | ✓ |
+| `line` | core | `app/tests/channels/lineRequestShape.test.ts`（测试文件名） | — | ✓ | ✓ | ✓ |
+| `irc` | community | —（无专属测试） | — | — | — | — |
+| `nostr` | experimental | —（无专属测试） | — | — | — | — |
+| `email` | core | `app/tests/channels/emailChannelDefaultTrust.test.ts`（测试文件名） | — | — | ✓ | ✓ |
+| `sms` | core | `app/tests/channels/smsProviderRequests.test.ts`（测试文件名） | — | — | — | — |
+| `webhook` | core | `app/tests/channels/WebhookVerify.test.ts`（测试文件名） | — | — | — | — |
+| `wecom` | core | `app/tests/channels/wecomRequestShape.test.ts`（测试文件名） | — | — | ✓ | ✓ |
+| `googlechat` | core | `app/tests/channels/googlechatRequestShape.test.ts`（测试文件名） | — | ✓ | ✓ | ✓ |
+| `msteams` | community | —（无专属测试） | — | ✓ | ✓ | ✓ |
+| `zalo` | community | —（无专属测试） | — | — | ✓ | ✓ |
+| `yuanbao` | community | —（无专属测试） | — | — | ✓ | ✓ |
+| `whatsapp` | community | —（无专属测试） | — | ✓ | ✓ | ✓ |
+| `signal` | community | —（无专属测试） | — | — | ✓ | ✓ |
+| `matrix` | community | —（无专属测试） | — | — | ✓ | ✓ |
+| `facebook` | community | —（无专属测试） | — | ✓ | ✓ | ✓ |
+| `twitter` | community | —（无专属测试） | — | — | ✓ | ✓ |
+| `claude` | community | —（无专属测试） | — | — | — | — |
+| `mattermost` | community | —（无专属测试） | — | — | ✓ | ✓ |
+| `bluebubbles` | community | —（无专属测试） | — | — | ✓ | ✓ |
 
 ## 内建工具
 
@@ -81,7 +84,7 @@
 | `channel` | core | `app/tests/channels/ChannelContract.test.ts`（测试文件名） | external · pass |
 | `clipboard` | community | —（无专属测试） | write · pass |
 | `code_analysis` | community | —（无专属测试） | read · pass |
-| `code_run` | core | `app/tests/tools/codeRunnerLandlockConfig.test.ts`（测试文件名） | shell · pass |
+| `code_run` | core | `app/tests/tools/codeRunnerRpcExit.test.ts`（测试文件名） | shell · pass |
 | `computer_use` | core | `app/tests/tools/computerUseGovernance.test.ts`（测试文件名） | external · pass |
 | `config` | core | `app/tests/config/ConfigLayers.test.ts`（测试文件名） | write · pass |
 | `create_project` | core | `app/tests/tools/createProjectIdentity.test.ts`（测试文件名） | write · pass |

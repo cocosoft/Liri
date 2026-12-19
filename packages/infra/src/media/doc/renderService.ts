@@ -32,6 +32,8 @@ import { stat } from 'node:fs/promises';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   DEFAULT_OFFICE_CONVERT_TIMEOUT_MS,
+  DOC_RENDER_MAX_CONCURRENT,
+  DOC_RENDER_QUEUE_WAIT_TIMEOUT_MS,
   DOC_RENDER_RESULT_CACHE_MAX_ENTRIES,
   RENDER_BLANK_PAGE_LUMA_THRESHOLD,
   RENDER_BLANK_PAGE_MAX_NONWHITE_RATIO,
@@ -224,6 +226,72 @@ const renderResultCache = new Map<string, DocumentRenderResult>();
 /** 测试用：清空渲染结果缓存 */
 export function resetRenderResultCache(): void {
   renderResultCache.clear();
+}
+
+interface RenderQueueWaiter {
+  resolve: () => void;
+  reject: (reason: unknown) => void;
+  settled: boolean;
+  timer?: ReturnType<typeof setTimeout>;
+}
+
+let renderActiveCount = 0;
+const renderWaiters: RenderQueueWaiter[] = [];
+
+function acquireRenderQueueSlot(
+  waitTimeoutMs: number = DOC_RENDER_QUEUE_WAIT_TIMEOUT_MS
+): Promise<void> {
+  if (renderActiveCount < DOC_RENDER_MAX_CONCURRENT) {
+    renderActiveCount++;
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve, reject) => {
+    const waiter: RenderQueueWaiter = { resolve, reject, settled: false };
+    waiter.timer = setTimeout(() => {
+      if (waiter.settled) return;
+      waiter.settled = true;
+      const index = renderWaiters.indexOf(waiter);
+      if (index >= 0) renderWaiters.splice(index, 1);
+      reject(
+        new DocumentRenderError(
+          'RENDER_TIMEOUT',
+          `渲染排队超时（${(waitTimeoutMs / 1000).toFixed(0)}s），当前有 ${renderActiveCount} 个渲染任务在执行`,
+          {
+            hint: '请稍后重试，或减少 pageRange 页数与降低 dpi 以加快渲染。',
+          }
+        )
+      );
+    }, waitTimeoutMs);
+    renderWaiters.push(waiter);
+  });
+}
+
+function releaseRenderQueueSlot(): void {
+  while (renderWaiters.length > 0) {
+    const next = renderWaiters.shift()!;
+    if (next.settled) continue;
+    next.settled = true;
+    if (next.timer) clearTimeout(next.timer);
+    next.resolve();
+    return; // 槽位直接移交给下一个等待者，activeCount 不变
+  }
+  renderActiveCount = Math.max(0, renderActiveCount - 1);
+}
+
+/**
+ * OFF-21（2026-12-19）：渲染并发控制槽位（超限排队；等待超时返回 RENDER_TIMEOUT）。
+ * 导出仅供单测/复用验证；业务入口为 `renderDocument`。
+ */
+export async function withRenderQueueSlot<T>(
+  task: () => Promise<T>,
+  waitTimeoutMs?: number
+): Promise<T> {
+  await acquireRenderQueueSlot(waitTimeoutMs);
+  try {
+    return await task();
+  } finally {
+    releaseRenderQueueSlot();
+  }
 }
 
 function cloneRenderResult(result: DocumentRenderResult): DocumentRenderResult {
@@ -525,8 +593,18 @@ async function renderPdfSelection(
 
 /**
  * 渲染文档页面为图片（PDF 复用既有渲染器；Office 走 LibreOffice headless）。
+ * 经并发队列限流（OFF-21）；排队超时返回 RENDER_TIMEOUT。
  */
 export async function renderDocument(
+  inputPath: string,
+  options: RenderDocumentOptions = {}
+): Promise<DocumentRenderResult> {
+  return withRenderQueueSlot(() =>
+    renderDocumentInternal(inputPath, options)
+  );
+}
+
+async function renderDocumentInternal(
   inputPath: string,
   options: RenderDocumentOptions = {}
 ): Promise<DocumentRenderResult> {

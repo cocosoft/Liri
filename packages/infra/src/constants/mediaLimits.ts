@@ -61,6 +61,20 @@ export const RENDER_BLANK_PAGE_MAX_NONWHITE_RATIO = 0.001;
 export const DOC_RENDER_RESULT_CACHE_MAX_ENTRIES = 6;
 
 /**
+ * 2026-12-19（OFF-21）：渲染并发上限（超出排队，避免多请求同时拉起 LibreOffice/渲染器）。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const DOC_RENDER_MAX_CONCURRENT = 2;
+
+/**
+ * 2026-12-19（OFF-21）：渲染排队等待超时（毫秒）；超时返回 RENDER_TIMEOUT 并移出队列。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const DOC_RENDER_QUEUE_WAIT_TIMEOUT_MS = 120_000;
+
+/**
  * T-11 Phase B1（2026-12-18）：工具结果图片直连的独立预算。
  *
  * 图片不计入 D-14 字符预算（文本截断与图片字节是两把尺子），改由请求构建层

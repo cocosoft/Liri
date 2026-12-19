@@ -9,7 +9,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
-import { getSessionApprovalMode } from '../../src/chat/manager/sessionAccessors';
+import {
+  getSessionApprovalMode,
+  getSessionSandboxPermissionLevel,
+} from '../../src/chat/manager/sessionAccessors';
 
 const FLAG = 'FEATURE_SESSION_AUTO_LOCAL';
 
@@ -33,6 +36,44 @@ beforeEach(() => {
 afterEach(() => {
   if (prev === undefined) delete process.env[FLAG];
   else process.env[FLAG] = prev;
+});
+
+describe('getSessionSandboxPermissionLevel（2026-12-19 三档 preset）', () => {
+  it('只认 readonly / standard / full；缺省与脏值 ⇒ undefined（跟随全局）', () => {
+    expect(
+      getSessionSandboxPermissionLevel(
+        lookup({ id: 'sb1', metadata: { sandboxPermissionLevel: 'full' } }),
+        'sb1'
+      )
+    ).toBe('full');
+    expect(
+      getSessionSandboxPermissionLevel(
+        lookup({ id: 'sb2', metadata: { sandboxPermissionLevel: 'standard' } }),
+        'sb2'
+      )
+    ).toBe('standard');
+    expect(
+      getSessionSandboxPermissionLevel(
+        lookup({ id: 'sb3', metadata: { sandboxPermissionLevel: 'readonly' } }),
+        'sb3'
+      )
+    ).toBe('readonly');
+    expect(
+      getSessionSandboxPermissionLevel(
+        lookup({ id: 'sb4', metadata: { sandboxPermissionLevel: 'root' } }),
+        'sb4'
+      )
+    ).toBeUndefined();
+    expect(
+      getSessionSandboxPermissionLevel(
+        lookup({ id: 'sb5', metadata: {} }),
+        'sb5'
+      )
+    ).toBeUndefined();
+    expect(
+      getSessionSandboxPermissionLevel(lookup({ id: 'sb6' }))
+    ).toBeUndefined();
+  });
 });
 
 describe('getSessionApprovalMode 缺省口径（P2-B）', () => {

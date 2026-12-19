@@ -1307,6 +1307,8 @@ export class SessionAgentOps {
       approvalMode?: 'ask' | 'auto-local';
       /** P1（2026-11-04）：会话级权限模式（UI 第三层；`null` ⇒ 跟随进程默认档） */
       permissionMode?: PermissionMode | null;
+      /** 2026-12-19（P0 默认安全）：会话级沙箱权限位（三档 preset 写入） */
+      sandboxPermissionLevel?: 'readonly' | 'standard' | 'full';
       /** §九（2026-11-03）：项目重新定位时同步会话工作区（绝对路径）；`null` = 清除会话覆盖 */
       workspacePath?: string | null;
     }

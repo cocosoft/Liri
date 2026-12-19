@@ -14,6 +14,7 @@
   },
   "scripts": {
     "dev": "bun run scripts/dev-watch.ts",
+    "setup": "bun run scripts/setup.ts",
     "dev:full": "bun run scripts/dev-watch.ts",
     "dev:core": "bun run scripts/dev-watch.ts --feature=DROP_CHANNELS_ALL",
     "start": "bun run src/main.ts",

@@ -46,6 +46,8 @@ cp .env.example .env   # 填 DEEPSEEK_API_KEY（或切自己的模型）
 bun run dev
 ```
 
+> 已装 Bun 后也可用 `cd app && bun run setup` 一键准备：检查 Bun 版本、缺失依赖时执行 `bun install`、`.env` 缺失时从模板创建（不覆盖已有 `.env`），再运行 `bun run dev`。
+
 - **为何必须 Bun**：数据库（`bun:sqlite`）、测试运行器（`bun test`）与编译产线（`bun build --compile`）都依赖 Bun 专有 API，`node` / `npm` 无法启动或构建本项目。
 - 交互式终端首次运行且尚未配置 AI 时会自动进入 **Onboard 引导**（无 TTY / 服务模式 / 已配置 AI 时跳过并提示运行 `/onboard`）；只问最少问题，高级项折叠。
 - 环境要求：Bun >= 1.0，Windows 10+ / macOS 12+ / Linux。
@@ -97,13 +99,13 @@ cd app && bun run security:demo
 
 输出三档下「只读 / 工作区内写 / 工作区外写 / 只读命令 / 危险命令」的决策矩阵，并验证 `rm -rf /`、`curl … | sh` 在任何档位都会被硬门拦截；任一结果与默认配置不符即非零退出。
 
-三档权限 preset 由后端单一映射（`resolveSecurityTier`，`packages/infra/src/permission/securityTier.ts`）给出。**作用范围区分**：会话接口 `PATCH /v1/sessions/:id/meta { "security_tier": "workspace" | "ask" | "full" }` 只写会话级 `approvalMode` / `permissionMode`（响应回显 `security_preset`）；**沙箱权限级是进程级配置**，由 `PUT /v1/sandbox/config` 或 CLI `/permissions tier set` 修改（CLI 会同时写全局 `sandbox.permissionLevel` 并刷新默认工作区权限；`full` 需追加 `--confirm`）：
+三档权限 preset 由后端单一映射（`resolveSecurityTier`，`packages/infra/src/permission/securityTier.ts`）给出。会话接口 `PATCH /v1/sessions/:id/meta { "security_tier": "workspace" | "ask" | "full" }` 写入会话级 `approvalMode` / `permissionMode` 与**会话级沙箱权限位** `sandboxPermissionLevel`（缺省时跟随全局 `sandbox.permissionLevel`；响应回显 `security_preset`）。另外，CLI `/permissions tier set` 走同一映射，还会把 `sandbox.permissionLevel` 写成**进程级默认**并刷新默认工作区权限（`full` 需追加 `--confirm`）；进程级沙箱开关/默认值仍可单独经 `PUT /v1/sandbox/config` 修改：
 
-| 档位 | 语义 | 会话级开关（PATCH 生效） | 沙箱权限级（全局配置，CLI `tier set` 写入） |
-|---|---|---|---|
-| `workspace`（仅工作区，推荐默认） | 读自动；工作区内写自动；命令 / 外部 / 越界仍弹确认 | `auto-local` + `default` | 建议 `standard` |
-| `ask`（需确认） | 每次工具调用都询问 | `ask` + `plan` | 建议 `standard` |
-| `full`（全开） | 不弹审批；硬 deny / 受保护路径 / 沙箱自身仍生效 | `ask` + `bypass` | 建议 `full` |
+| 档位 | 语义 | 会话级开关（PATCH 写入，含会话级沙箱权限位） |
+|---|---|---|
+| `workspace`（仅工作区，推荐默认） | 读自动；工作区内写自动；命令 / 外部 / 越界仍弹确认 | `auto-local` + `default` + 沙箱 `standard` |
+| `ask`（需确认） | 每次工具调用都询问 | `ask` + `plan` + 沙箱 `standard` |
+| `full`（全开） | 不弹审批；硬 deny / 受保护路径 / 沙箱自身仍生效 | `ask` + `bypass` + 沙箱 `full` |
 
 ---
 

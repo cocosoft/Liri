@@ -167,7 +167,7 @@ async function main(): Promise<number> {
       );
     }
     lines.push(
-      '  注：沙箱权限级为进程级配置（映射建议值）；会话 PATCH security_tier 只写 approval/permission，CLI /permissions tier set 会写全局 sandbox.permissionLevel。'
+      '  注：会话 PATCH security_tier 写入 approval/permission 与会话级 sandboxPermissionLevel（缺省跟随全局）；CLI /permissions tier set 还会写全局 sandbox.permissionLevel 并刷新默认工作区权限。'
     );
 
     lines.push('');

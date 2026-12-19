@@ -356,6 +356,10 @@ export interface ToolExecutionDeps {
    * 以**每次调用传参**的方式生效，不改全局单例（并发会话不串档）。
    */
   getSessionPermissionMode?: (sessionId?: string) => PermissionMode | undefined;
+  /** 2026-12-19（P0 默认安全）：会话级沙箱权限位（缺省 ⇒ 全局 `sandbox.permissionLevel`） */
+  getSessionSandboxPermissionLevel?: (
+    sessionId?: string
+  ) => 'readonly' | 'standard' | 'full' | undefined;
   /**
    * P0（2026-11-17）：会话自主度（`metadata.autonomy`）。
    *
@@ -986,6 +990,8 @@ export class ToolExecutionService {
         resolveRegisteredTool: (name) => this._resolveRegisteredTool(name),
         getSessionApprovalMode: this.deps.getSessionApprovalMode,
         getSessionPermissionMode: this.deps.getSessionPermissionMode,
+        getSessionSandboxPermissionLevel:
+          this.deps.getSessionSandboxPermissionLevel,
         getCurrentTurn: this.deps.getCurrentTurn,
         getSessionWorkspacePath: (sessionId) =>
           this.deps.getSessionWorkspacePath(sessionId),
@@ -1116,6 +1122,13 @@ export class ToolExecutionService {
             modeHint: resolveFileIoToolModeHint(
               this._resolveRegisteredTool(normalizedToolCall.name)?.sandboxLevel
             ),
+            ...(this.deps.getSessionSandboxPermissionLevel?.(toolCall.sessionId)
+              ? {
+                  permissionLevel: this.deps.getSessionSandboxPermissionLevel(
+                    toolCall.sessionId
+                  ),
+                }
+              : {}),
           }),
           options: {
             cwd: cwdDecision.cwd,

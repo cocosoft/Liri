@@ -838,6 +838,11 @@ export interface CoreAPI {
        */
       permissionMode?: PermissionMode | null;
       /**
+       * 2026-12-19（P0 默认安全）：会话级沙箱权限位（三档 preset 写入；缺省 ⇒ 跟随全局
+       * `sandbox.permissionLevel`）。
+       */
+      sandboxPermissionLevel?: 'readonly' | 'standard' | 'full';
+      /**
        * §九（2026-11-03）：会话工作区（绝对路径）。
        *
        * 仅用于"项目重新定位"时把 `metadata.workspacePath === 旧路径` 的会话**同步跟随**到新路径；

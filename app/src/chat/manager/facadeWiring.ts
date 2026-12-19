@@ -145,6 +145,7 @@ import {
   getSessionApprovalMode,
   getSessionAutonomy,
   getSessionPermissionMode,
+  getSessionSandboxPermissionLevel,
   getSessionWorkspaceId,
   isLastAssistantOutputFallback,
   isSessionWorkspaceStrict,
@@ -693,6 +694,9 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     // P1（2026-11-04）：会话级权限模式（缺省 ⇒ 进程默认档）
     getSessionPermissionMode: (sid) =>
       getSessionPermissionMode(host._chatSessions, sid),
+    // 2026-12-19（P0 默认安全）：会话级沙箱权限位（缺省 ⇒ 全局配置）
+    getSessionSandboxPermissionLevel: (sid) =>
+      getSessionSandboxPermissionLevel(host._chatSessions, sid),
     // P0-4 / B16：工具权限层建审批卡时写 metadata.turn（同一事件日志权威来源）
     getCurrentTurn: async (sid) => {
       if (!sid) return undefined;

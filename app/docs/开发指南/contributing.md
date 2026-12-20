@@ -1,5 +1,19 @@
 # 贡献指南
 
+> 最小贡献路径以根目录 [CONTRIBUTING.md](../../../CONTRIBUTING.md) 为唯一事实源；本文档补充常规开发流程与规范。
+
+## 最小可行贡献（三条路径）
+
+第一次贡献不必通读全仓库，优先从下面三条路径中选一条（具体文件/命令见根目录 CONTRIBUTING.md）：
+
+| 路径 | 适合场景 | 关键约束 |
+|---|---|---|
+| 新增内置工具 | 想加一个工具 | 实现放 `app/src/tools/<域>/`，经 `getToolRegistry()` 唯一入口注册，并跑 `bun run gen:toolnames` 与相关门禁 |
+| 修一个通道 bug | 熟悉消息通道 | 实现放 `app/src/channels/<type>/`，入站消息一律走 `routeChannelMessage()`，注册走 `channelBootstrapper` |
+| 修一个 lint 门禁误报 | 想参与工程治理 | 先在 `app/package.json#ci` 找到对应门禁复跑确认，再按脚本白名单/例外机制登记并写明理由 |
+
+Issue 可优先挑选 [`good first issue`](https://github.com/cocosoft/Liri/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) 标签。
+
 ## 如何贡献
 
 ### 报告 Bug

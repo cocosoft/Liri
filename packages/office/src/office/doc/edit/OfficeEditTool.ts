@@ -13,8 +13,6 @@
  *   任一步失败删除副本（原文件不动）并返回结构化错误；
  * - 缺 officecli / 非 docx/xlsx/pptx ⇒ 明确失败（env_unavailable / tool_error），不假成功。
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import {
   copyFileSync,
   existsSync,
@@ -35,7 +33,10 @@ import {
   ToolExecutionStatus,
   type ToolFailureKind,
 } from '@openliri/infra/utils/toolContract/ToolResult';
-import { resolveNativeBinary } from '../detection/OfficeCLIDetector';
+import {
+  isOfficeCLIAvailable,
+  runOfficeCLI,
+} from '../detection/OfficeCLIClient';
 
 const EDIT_FORMATS = new Set(['.docx', '.xlsx', '.pptx']);
 const EDIT_OPS = [
@@ -95,92 +96,26 @@ export interface OfficeEditToolDeps {
   resolveOutputDir?: () => string;
 }
 
-const execFileAsync = promisify(execFile) as unknown as (
-  file: string,
-  args: readonly string[],
-  options?: {
-    encoding?: BufferEncoding;
-    timeout?: number;
-    windowsHide?: boolean;
-    maxBuffer?: number;
-  }
-) => Promise<{ stdout: string; stderr: string }>;
-
-/** 从 officecli 失败输出（JSON 信封）提取可读错误；非 JSON 返回 null */
-function extractOfficeCliError(stdout: string): string | null {
-  const start = stdout.indexOf('{');
-  if (start < 0) return null;
-  try {
-    const parsed = JSON.parse(stdout.slice(start)) as {
-      error?: { error?: string; code?: string } | string;
-    };
-    const err = parsed.error;
-    if (typeof err === 'string' && err.trim()) {
-      return err.trim();
-    }
-    if (err && typeof err !== 'string' && typeof err.error === 'string') {
-      const code = typeof err.code === 'string' ? ` (${err.code})` : '';
-      return `${err.error}${code}`;
-    }
-    return null;
-  } catch {
-    // @ignore-catch — 非 JSON 输出由调用方回退到原文
-    return null;
-  }
-}
-
 async function defaultRunner(
   args: string[],
   timeoutMs: number = EDIT_TIMEOUT_MS
 ): Promise<OfficeEditRunResult> {
-  const bin = resolveNativeBinary();
-  if (!bin) {
+  const res = await runOfficeCLI(args, {
+    timeoutMs,
+    maxBuffer: 4 * 1024 * 1024,
+  });
+  if (!res.ok) {
     return {
       ok: false,
-      error: '未找到 officecli 原生可执行文件（.cmd/.bat 脚本 shim 不受支持）',
+      stdout: res.stdout,
+      error: (res.error ?? 'officecli 调用失败').trim().slice(0, 500),
     };
   }
-  try {
-    const { stdout } = await execFileAsync(bin, args, {
-      encoding: 'utf-8',
-      timeout: timeoutMs,
-      windowsHide: true,
-      maxBuffer: 4 * 1024 * 1024,
-    });
-    return { ok: true, stdout: stdout.trim() };
-  } catch (err) {
-    const e = err as { stdout?: string; stderr?: string; message?: string };
-    const stdout = String(e.stdout ?? '').trim();
-    const stderr = String(e.stderr ?? '').trim();
-    // officecli 失败时错误详情常在 stdout 的 JSON 信封里（stderr 往往为空）；
-    // 此前 `stderr ?? message` 会因空串短路导致错误信息丢失（只剩空串）。
-    const detail =
-      stderr ||
-      extractOfficeCliError(stdout) ||
-      stdout ||
-      String(e.message ?? err);
-    return {
-      ok: false,
-      stdout,
-      error: detail.trim().slice(0, 500),
-    };
-  }
+  return { ok: true, stdout: res.stdout };
 }
 
 async function defaultIsAvailable(): Promise<boolean> {
-  const bin = resolveNativeBinary();
-  if (!bin) return false;
-  try {
-    await execFileAsync(bin, ['--version'], {
-      encoding: 'utf-8',
-      timeout: 3000,
-      windowsHide: true,
-    });
-    return true;
-  } catch {
-    // @ignore-catch — 版本探测失败即视为不可用
-    return false;
-  }
+  return isOfficeCLIAvailable();
 }
 
 const EDIT_PARAMS: ToolParam[] = [

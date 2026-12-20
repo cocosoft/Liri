@@ -1,14 +1,18 @@
 /**
- * OfficeCLI 调用客户端（统一原生二进制解析，修复 Windows `.cmd` shim 与参数转义问题）。
+ * OfficeCLI 统一调用客户端（办公域唯一执行入口）
  *
- * 解析器复用 `@openliri/office/doc/detection/OfficeCLIDetector` 的 `resolveNativeBinary()`
- * （它已处理 npm vendor 路径、PATH/PATHEXT，并显式排除 `.cmd/.bat/.ps1` 脚本 shim）。
+ * 所有需要调用本机 `officecli` 的路径（doc_generate / office:edit / file_convert 等）
+ * 共用本模块：
+ * - 二进制解析唯一来源：`OfficeCLIDetector.resolveNativeBinary()`（排除 .cmd/.bat/.ps1 shim）；
+ * - `execFile` 参数数组直传（不经 shell，规避 Windows 特殊字符转义问题）；
+ * - 失败原因统一提取：stderr → stdout JSON 信封 error → stdout → message。
  */
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { getLogger } from '@openliri/infra/monitoring';
+import { resolveNativeBinary } from './OfficeCLIDetector';
 
-const logger = getLogger('tools:officeCli');
+const logger = getLogger('doc:officeCli');
 
 const execFileAsync = promisify(execFile) as unknown as (
   file: string,
@@ -27,24 +31,45 @@ export interface OfficeCliRunResult {
   stdout?: string;
 }
 
-/** 解析可直接 spawn 的 officecli 原生可执行文件绝对路径（找不到返回 null）。 */
-export async function resolveOfficeCliBinary(): Promise<string | null> {
+export interface OfficeCliRunOptions {
+  timeoutMs?: number;
+  maxBuffer?: number;
+}
+
+const OFFICE_CLI_DEFAULT_TIMEOUT_MS = 30_000;
+const OFFICE_CLI_DEFAULT_MAX_BUFFER = 10 * 1024 * 1024;
+
+/** 可直接 spawn 的 officecli 原生可执行文件绝对路径（找不到返回 null）。 */
+export function resolveOfficeCliBinary(): string | null {
+  return resolveNativeBinary();
+}
+
+/** 从 officecli 失败输出（JSON 信封）提取可读错误；非 JSON 返回 null。 */
+function extractOfficeCliError(stdout: string): string | null {
+  const start = stdout.indexOf('{');
+  if (start < 0) return null;
   try {
-    const detector =
-      await import('@openliri/office/doc/detection/OfficeCLIDetector');
-    return detector.resolveNativeBinary();
-  } catch (err) {
-    // @ignore-catch — 运行时解析失败按“未安装”处理，由调用方走原生回退
-    logger.warn('OfficeCLI 路径解析失败', {
-      error: err instanceof Error ? err.message : String(err),
-    });
+    const parsed = JSON.parse(stdout.slice(start)) as {
+      error?: { error?: string; code?: string } | string;
+    };
+    const err = parsed.error;
+    if (typeof err === 'string' && err.trim()) {
+      return err.trim();
+    }
+    if (err && typeof err !== 'string' && typeof err.error === 'string') {
+      const code = typeof err.code === 'string' ? ` (${err.code})` : '';
+      return `${err.error}${code}`;
+    }
+    return null;
+  } catch {
+    // @ignore-catch — 非 JSON 输出由调用方回退到原文
     return null;
   }
 }
 
-/** 检测 officecli 是否可用（与 runOfficeCLI 共用同一绝对路径，不再走 shell）。 */
+/** 检测 officecli 是否可用（与 runOfficeCLI 共用同一原生二进制解析）。 */
 export async function isOfficeCLIAvailable(): Promise<boolean> {
-  const binPath = await resolveOfficeCliBinary();
+  const binPath = resolveOfficeCliBinary();
   if (!binPath) return false;
   try {
     await execFileAsync(binPath, ['--version'], {
@@ -54,16 +79,17 @@ export async function isOfficeCLIAvailable(): Promise<boolean> {
     });
     return true;
   } catch {
-    // @ignore-catch — 版本探测失败即视为 officecli 不可用，由调用方回退原生
+    // @ignore-catch — 版本探测失败即视为 officecli 不可用，由调用方走原生回退
     return false;
   }
 }
 
 /** 调用 officecli 子命令（参数数组直传，原生可执行文件，无 shell 转义问题）。 */
 export async function runOfficeCLI(
-  args: string[]
+  args: string[],
+  options: OfficeCliRunOptions = {}
 ): Promise<OfficeCliRunResult> {
-  const binPath = await resolveOfficeCliBinary();
+  const binPath = resolveOfficeCliBinary();
   if (!binPath) {
     return {
       ok: false,
@@ -72,14 +98,14 @@ export async function runOfficeCLI(
     };
   }
 
-  logger.info('DocGenerateTool: 调用 officecli', { args: args.slice(0, 4) });
+  logger.info('调用 officecli', { args: args.slice(0, 4) });
 
   try {
     const { stdout } = await execFileAsync(binPath, args, {
       encoding: 'utf-8',
-      timeout: 30000,
+      timeout: options.timeoutMs ?? OFFICE_CLI_DEFAULT_TIMEOUT_MS,
       windowsHide: true,
-      maxBuffer: 10 * 1024 * 1024,
+      maxBuffer: options.maxBuffer ?? OFFICE_CLI_DEFAULT_MAX_BUFFER,
     });
     return { ok: true, stdout: String(stdout).trim() };
   } catch (error) {
@@ -89,16 +115,21 @@ export async function runOfficeCLI(
       stderr?: string | Buffer;
       message?: string;
     };
-    logger.warn('DocGenerateTool: officecli 调用失败', {
+    const stdout = String(e.stdout ?? '').trim();
+    const stderr = String(e.stderr ?? '').trim();
+    logger.warn('officecli 调用失败', {
       code: e.code,
-      stderr: String(e.stderr ?? '').slice(0, 300),
+      stderr: stderr.slice(0, 300),
       error: e.message,
     });
 
     return {
       ok: false,
+      stdout,
       error:
-        String(e.stderr ?? '').trim() ||
+        stderr ||
+        extractOfficeCliError(stdout) ||
+        stdout ||
         e.message ||
         'officecli 返回非零状态码',
     };

@@ -51,4 +51,40 @@ describe('sanitizeProjectName', () => {
     expect(result.endsWith('…')).toBe(true);
     expect(result.length).toBe(61);
   });
+
+  it('截断的【引用块尾部不残留在项目名中', () => {
+    expect(
+      sanitizeProjectName(
+        '我与gemini进行了一轮沟通，见【E:\\PY\\Docume',
+        FALLBACK
+      )
+    ).toBe('我与gemini进行了一轮沟通，见');
+    expect(
+      sanitizeProjectName('请阅读【https://chat.deepseek.com/', FALLBACK)
+    ).toBe('请阅读');
+    expect(
+      sanitizeProjectName('【E:\\PY\\Documents\\CODES\\PY_APP\\', FALLBACK)
+    ).toBe(FALLBACK);
+  });
+
+  it('纯路径输入回退 fallback', () => {
+    expect(
+      sanitizeProjectName('E:\\PY\\Documents\\CODES\\PY_APP\\', FALLBACK)
+    ).toBe(FALLBACK);
+    expect(sanitizeProjectName('/home/user/project/', FALLBACK)).toBe(FALLBACK);
+  });
+
+  it('去掉代码围栏，保留其后的正常文本', () => {
+    expect(
+      sanitizeProjectName('请看```ts\nconst a = 1\n```这个项目', FALLBACK)
+    ).toBe('请看 这个项目');
+  });
+
+  it('截断不切在未闭合括号/引号中间', () => {
+    const withParen = `${'很长的项目名'.repeat(9)}（未闭合的说明文字`;
+    const result = sanitizeProjectName(withParen, FALLBACK);
+    expect(result.endsWith('…')).toBe(true);
+    expect(result).not.toContain('（');
+    expect(result.length).toBeLessThanOrEqual(61);
+  });
 });

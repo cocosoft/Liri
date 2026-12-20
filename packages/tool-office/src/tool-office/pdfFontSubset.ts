@@ -3,8 +3,8 @@
  *
  * 背景（T0-3 / OFF-03）：此前 PDFTool 整份嵌入系统 CJK 字体（如 simhei.ttf 9.7MB，
  * 压缩后约 5MB）。本模块零新依赖地实现单文件 TTF 子集化：
- * - 仅支持单文件 TrueType（`glyf` / `loca`）；TTC 集合（`ttcf`）与 CFF（`OTTO`）返回 null，
- *   由调用方回退整份嵌入（行为不变）；
+ * - 支持单文件 TrueType（`glyf` / `loca`）与 TTC 集合（`ttcf`，取第 0 个 face）；CFF（`OTTO`）
+ *   返回 null，由调用方回退整份嵌入（行为不变）；
  * - 字形重编号（`.notdef` 保留 GID 0），并重写复合字形内的组件 GID；
  * - 输出最小集：head / hhea / maxp / hmtx / loca / glyf / cmap(format 12) / post(v3)，
  *   以及按原样复制的 OS/2、name 与 hinting 表（cvt / fpgm / prep / gasp）。
@@ -12,6 +12,7 @@
 
 const SFNT_TRUETYPE = 0x00010000;
 const SFNT_TRUE = 0x74727565; // 'true'
+const SFNT_TTC = 0x74746366; // 'ttcf'
 /** 需要按原样复制的小表（非必需表由渲染器忽略） */
 const COPY_TABLES = ['OS/2', 'name', 'cvt ', 'fpgm', 'prep', 'gasp'] as const;
 
@@ -29,13 +30,22 @@ export interface TrueTypeSubsetResult {
 
 function readTables(buf: Buffer): Map<string, FontTable> | null {
   if (buf.length < 12) return null;
-  const version = buf.readUInt32BE(0);
+  let dirOffset = 0;
+  let version = buf.readUInt32BE(0);
+  if (version === SFNT_TTC) {
+    if (buf.length < 16) return null;
+    const numFonts = buf.readUInt32BE(8);
+    if (numFonts < 1 || 12 + 4 > buf.length) return null;
+    dirOffset = buf.readUInt32BE(12);
+    if (dirOffset + 12 > buf.length) return null;
+    version = buf.readUInt32BE(dirOffset);
+  }
   if (version !== SFNT_TRUETYPE && version !== SFNT_TRUE) return null;
-  const numTables = buf.readUInt16BE(4);
-  if (12 + numTables * 16 > buf.length) return null;
+  const numTables = buf.readUInt16BE(dirOffset + 4);
+  if (dirOffset + 12 + numTables * 16 > buf.length) return null;
   const tables = new Map<string, FontTable>();
   for (let i = 0; i < numTables; i++) {
-    const p = 12 + i * 16;
+    const p = dirOffset + 12 + i * 16;
     const tag = buf.toString('latin1', p, p + 4);
     const offset = buf.readUInt32BE(p + 8);
     const length = buf.readUInt32BE(p + 12);
@@ -277,7 +287,7 @@ function assembleSfnt(
 
 /**
  * 子集化 TrueType 字体：仅保留 `cidMap` 中码点对应的字形（含复合字形的组件与 `.notdef`）。
- * 不支持的字体形态（TTC / CFF / 缺少必需表）返回 null，由调用方回退整份嵌入。
+ * 支持单文件 TrueType 与 TTC（取第 0 个 face）；不支持的字体形态（CFF / 缺少必需表）返回 null，由调用方回退整份嵌入。
  */
 export function subsetTrueTypeFont(
   fontData: Buffer,

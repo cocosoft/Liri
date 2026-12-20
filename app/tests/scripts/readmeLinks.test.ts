@@ -9,7 +9,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { findBrokenLocalLinks } from '../../scripts/check-readme-links';
+import {
+  compareReadmeStructures,
+  findBrokenLocalLinks,
+  readmeStructure,
+} from '../../scripts/check-readme-links';
 
 const tempDirs: string[] = [];
 
@@ -53,5 +57,56 @@ describe('check-readme-links：本地链接解析', () => {
     const dir = makeFixture();
     const md = ['```md', '[not-a-link](missing.md)', '```'].join('\n');
     expect(findBrokenLocalLinks(md, dir)).toEqual([]);
+  });
+});
+
+describe('check-readme-links：中英文结构一致性', () => {
+  test('结构相同的译文通过（忽略语言切换与文案差异）', () => {
+    const zh = [
+      '# 标题',
+      '',
+      '[English](README.md) | 简体中文',
+      '',
+      '## 开始',
+      '| a | b |',
+      '|---|---|',
+      '| 1 | 2 |',
+      '',
+      '```bash',
+      'echo ok',
+      '```',
+      '[doc](exists.md)',
+    ].join('\n');
+    const en = [
+      '# Title',
+      '',
+      'English | [简体中文](README.zh-CN.md)',
+      '',
+      '## Get started',
+      '| a | b |',
+      '|---|---|',
+      '| 1 | 2 |',
+      '',
+      '```bash',
+      'echo ok',
+      '```',
+      '[doc](exists.md)',
+    ].join('\n');
+    expect(
+      compareReadmeStructures(readmeStructure(en), readmeStructure(zh))
+    ).toEqual([]);
+  });
+
+  test('仅改一份导致结构/链接漂移时报告差异', () => {
+    const zh = ['# 标题', '[doc](exists.md)', '| a |', '|---|', '| 1 |'].join(
+      '\n'
+    );
+    const en = ['# Title', '[doc](other.md)', '| a |', '|---|'].join('\n');
+    const diffs = compareReadmeStructures(
+      readmeStructure(en),
+      readmeStructure(zh)
+    );
+    expect(diffs.some((d) => d.startsWith('表格行数'))).toBe(true);
+    expect(diffs.some((d) => d.startsWith('本地链接目标集合'))).toBe(true);
   });
 });

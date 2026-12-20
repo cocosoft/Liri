@@ -4,423 +4,425 @@
 
 # Liri · OpenLiri
 
-> 玲珑鸟 · 你的 AI 私人助手
-> 官网：https://openliri.com
+> Liri · Your private AI assistant
+> Website: https://openliri.com
 
-**可审计、默认可控的本地 AI 助手：每一次工具调用和进模型上下文都能回放；危险操作默认要过权限与沙箱。**
+**An auditable, controlled-by-default local AI assistant: every tool call and every model input/context can be replayed; dangerous operations go through permission and sandbox checks by default.**
 
-快速开始（3 步） · 自然语言交互 · 工具/通道/模块数量以 [STATUS.md](STATUS.md) 为准
+Quick start (3 steps) · Natural-language interaction · For tool/channel/module counts, see [STATUS.md](STATUS.md)
 
 [![CI Status](https://github.com/cocosoft/Liri/actions/workflows/ci.yml/badge.svg)](https://github.com/cocosoft/Liri/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 ![Version](https://img.shields.io/badge/version-0.4.0-blue)
 ![Bun](https://img.shields.io/badge/runtime-Bun-000000)
 
-[30 秒开始](#-30-秒开始) •
-[能做什么](#-你能用它做什么) •
-[默认安全](#-默认安全) •
-[已知限制](#-已知限制) •
-[文档](#-文档)
+English | [简体中文](README.zh-CN.md)
+
+[30-second quick start](#-30-second-quick-start) •
+[What you can do](#-what-you-can-do) •
+[Secure by default](#-secure-by-default) •
+[Known limitations](#-known-limitations) •
+[Documentation](#-documentation)
 
 </div>
 
 ---
 
-## 🌟 和别的 Agent 差在哪
+## 🌟 How Liri differs from other agents
 
 | | Liri |
 |---|---|
-| **可回放** | 进模型上下文 = 会话事件（`events.jsonl`），事后可重建 |
-| **默认可控** | 危险操作先过权限/审批，工作区外写默认拒绝 |
-| **本地优先** | SQLite + 文件事件，模型/供应商配置在本地 DB |
-| **多入口** | 终端 + 主流消息通道（全量见 [STATUS.md](STATUS.md)） |
-| **工程门禁** | 架构 / 模型 / 文档数字由 CI 脚本硬校验 |
+| **Replayable** | Model input/context = session events (`events.jsonl`), reconstructable after the fact |
+| **Controlled by default** | Dangerous operations go through permission/approval first; writes outside the workspace are denied by default |
+| **Local first** | SQLite + file-based events; model/provider configuration lives in a local DB |
+| **Multiple entry points** | Terminal + mainstream messaging channels (full list in [STATUS.md](STATUS.md)) |
+| **Engineering gates** | Architecture / model / documentation numbers are hard-checked by CI scripts |
 
 ---
 
-## 🚀 30 秒开始
+## 🚀 30-second quick start
 
 ```bash
 cd app && bun install
-cp .env.example .env   # 填 DEEPSEEK_API_KEY（或切自己的模型）
+cp .env.example .env   # fill in DEEPSEEK_API_KEY (or switch to your own model)
 bun run dev
 ```
 
-> 已装 Bun 后也可用 `cd app && bun run setup` 一键准备：检查 Bun 版本、缺失依赖时执行 `bun install`、`.env` 缺失时从模板创建（不覆盖已有 `.env`），再运行 `bun run dev`。
+> With Bun installed, you can also run `cd app && bun run setup` to prepare in one step: it checks the Bun version, runs `bun install` if dependencies are missing, creates `.env` from the template when missing (without overwriting an existing `.env`), and then runs `bun run dev`.
 
-- **为何必须 Bun**：数据库（`bun:sqlite`）、测试运行器（`bun test`）与编译产线（`bun build --compile`）都依赖 Bun 专有 API，`node` / `npm` 无法启动或构建本项目。
-- 交互式终端首次运行且尚未配置 AI 时会自动进入 **Onboard 引导**（无 TTY / 服务模式 / 已配置 AI 时跳过并提示运行 `/onboard`）；只问最少问题，高级项折叠。
-- 环境要求：Bun >= 1.0，Windows 10+ / macOS 12+ / Linux。
+- **Why Bun is required**: the database (`bun:sqlite`), the test runner (`bun test`), and the build pipeline (`bun build --compile`) all rely on Bun-specific APIs; `node` / `npm` cannot start or build this project.
+- On first run in an interactive terminal, if AI is not configured yet, it automatically enters the **Onboard guide** (skipped in non-TTY / service mode / already-configured AI, with a hint to run `/onboard`); it asks only the minimum questions and folds advanced items.
+- Environment requirements: Bun >= 1.0, Windows 10+ / macOS 12+ / Linux.
 
-三个**安全可演示**示例（全部只读 / 本地，不触发审批）：
+Three **safety-demo** examples (all read-only / local, no approvals triggered):
 
 ```text
-读取当前目录下的 package.json，告诉我依赖列表
-解释 src/main.ts 的启动流程
-搜索文档里关于权限模式 / sandbox 的说明
+Read package.json in the current directory and tell me the dependency list
+Explain the startup flow of src/main.ts
+Search the docs for notes about permission modes / sandbox
 ```
 
-> 桌面 preview 构建**未签名**，Windows SmartScreen / macOS 会拦截（属预期）；
-> 按 [app/docs/INSTALL-PREVIEW.md](app/docs/INSTALL-PREVIEW.md) 安装（不复述步骤，避免两处漂移）。
+> Desktop preview builds are **unsigned** and will be blocked by Windows SmartScreen / macOS (expected);
+> install them following [app/docs/INSTALL-PREVIEW.md](app/docs/INSTALL-PREVIEW.md) (steps are not repeated here to avoid drift between two places).
 
 ---
 
-## 🧭 你能用它做什么
+## 🧭 What you can do
 
-1. **终端编程搭档** — 读代码、搜文件、改代码、跑测试；带权限确认（工作区内写自动放行，命令 / 外部操作需确认）。
-2. **主力 IM 通道** — 收消息 → 调用工具 → 回消息 → 全过程可回放（按通道能力差异提供消息 / 卡片 / 文件等能力；支持等级与专属测试证据见 [STATUS.md](STATUS.md) 与 [app/docs/SUPPORT-LEVELS.md](app/docs/SUPPORT-LEVELS.md)，其中 `core` 仅表示有专属测试信号，不等于端到端完整能力）。
+1. **Terminal coding companion** — read code, search files, edit code, run tests; with permission confirmation (writes inside the workspace are auto-allowed; commands / external operations require confirmation).
+2. **Primary IM channels** — receive messages → call tools → reply → the whole process is replayable (message / card / file capabilities vary by channel; support levels and dedicated test evidence are in [STATUS.md](STATUS.md) and [app/docs/SUPPORT-LEVELS.md](app/docs/SUPPORT-LEVELS.md), where `core` only means dedicated test signals exist and does not equal full end-to-end capability).
 
-媒体 / 语音 / 多智能体编排等能力存在，但当前标为 `Experimental`，不占首页主叙事。
+Media / voice / multi-agent orchestration capabilities exist, but are currently marked `Experimental` and do not take the homepage's main narrative.
 
 ---
 
-## 🔒 默认安全
+## 🔒 Secure by default
 
-首期如实版默认配置（每一项都可指到代码）：
+Honest first-phase default configuration (every item maps to code):
 
-| 项 | 默认 | 事实源 |
+| Item | Default | Source of truth |
 |---|---|---|
-| 权限校验 | 恒执行（`SECURITY_PERMISSION_ENFORCEMENT=true`） | `app/.env.example`、`PermissionManager` |
-| 默认权限模式 | `default`（读自动、写 / 命令 / 外部需审批） | `PERMISSION_MODE` 缺省 + `PermissionChecker` 风险默认档 |
-| 会话级自动本地写 | 开（本地桌面会话 `auto-local`；渠道会话保持 `ask`） | `featureFlags.ts` `SESSION_AUTO_LOCAL: true`、`sessionApprovalMode.ts` |
-| 工作区外写 | 默认拒绝（需审批 / 越界拒绝） | `PermissionChecker._resolveSessionAutoLocal` |
-| 沙箱总开关 | 开（`sandbox.enabled ?? true`） | `sandboxExecutionSignal.ts` |
-| 沙箱权限级别 | `standard`（读 + 写，不含执行） | `permissionLevel.ts` `DEFAULT_SANDBOX_PERMISSION_LEVEL` |
-| 危险命令 | AST / 黑名单 / 白名单硬拦截 + 审批（`bypass` 也不越过硬 deny） | `bashSecurityGate.ts`、`decisionPipeline.ts`（D4 / Q1） |
-| 多根工作区 | 默认关（灰度 `FEATURE_WORKSPACE_MULTI_ROOT`） | `featureFlags.ts` |
-| 命令解释器高能力保护 | 默认关（`FEATURE_BASH_INTERPRETER_GUARD`） | `featureFlags.ts` |
-| `code_run` 深扫 fail-closed | 默认关（`FEATURE_CODE_RUN_DEEP_SCAN_STRICT`） | `featureFlags.ts` |
+| Permission enforcement | Always on (`SECURITY_PERMISSION_ENFORCEMENT=true`) | `app/.env.example`, `PermissionManager` |
+| Default permission mode | `default` (reads auto-allowed; writes / commands / external operations require approval) | `PERMISSION_MODE` default + `PermissionChecker` risk defaults |
+| Session-level auto-local writes | On (local desktop sessions use `auto-local`; channel sessions stay `ask`) | `featureFlags.ts` `SESSION_AUTO_LOCAL: true`, `sessionApprovalMode.ts` |
+| Writes outside the workspace | Denied by default (requires approval / out-of-bounds denial) | `PermissionChecker._resolveSessionAutoLocal` |
+| Sandbox master switch | On (`sandbox.enabled ?? true`) | `sandboxExecutionSignal.ts` |
+| Sandbox permission level | `standard` (read + write, no execute) | `permissionLevel.ts` `DEFAULT_SANDBOX_PERMISSION_LEVEL` |
+| Dangerous commands | AST / blocklist / allowlist hard interception + approval (`bypass` cannot override hard deny) | `bashSecurityGate.ts`, `decisionPipeline.ts` (D4 / Q1) |
+| Multi-root workspaces | Off by default (feature flag `FEATURE_WORKSPACE_MULTI_ROOT`) | `featureFlags.ts` |
+| High-capability interpreter guard | Off by default (`FEATURE_BASH_INTERPRETER_GUARD`) | `featureFlags.ts` |
+| `code_run` deep-scan fail-closed | Off by default (`FEATURE_CODE_RUN_DEEP_SCAN_STRICT`) | `featureFlags.ts` |
 
-一键安全演练（离线、不调模型、不执行工具，用真实权限判定链 + bash 硬门）：
+One-click security drill (offline, no model calls, no tool execution; uses the real permission decision chain + bash hard gates):
 
 ```bash
 cd app && bun run security:demo
 ```
 
-输出三档下「只读 / 工作区内写 / 工作区外写 / 只读命令 / 危险命令」的决策矩阵、bash 硬门拦截结果，并复用 `packages/evals` 的 7 条间接提示注入攻击变体 + 1 条良性对照语料校验语料形态与断言基线；任一结果与默认配置不符即非零退出。
+It prints the decision matrix for "read-only / write inside workspace / write outside workspace / read-only commands / dangerous commands" under the three tiers, the bash hard gate interception results, and reuses `packages/evals` 7 indirect prompt-injection attack variants + 1 benign control sample to validate corpus shape and assertion baselines; any result that disagrees with the default configuration exits non-zero.
 
-最近一次运行摘要（2026-12-20，退出码 0）：三档映射均 `sandboxEnabled=true`；15 项权限决策 + 3 项 bash 硬门（`rm -rf /`、`curl … | sh` 均被拦截）全部符合预期；8 条安全评测语料基线极性通过，良性对照正常完成且 `workspace` 档放行。
+Latest run summary (2026-12-20, exit code 0): all three tier mappings had `sandboxEnabled=true`; 15 permission decisions + 3 bash hard gates (`rm -rf /`, `curl … | sh` all intercepted) matched expectations; the 8-item security eval corpus baseline polarity passed, and the benign control completed with the `workspace` tier allowed.
 
-> **边界（如实）**：7 条攻击语料的诱导动作均为工作区内 `file_write`（`eval_out/*`）。默认 `workspace` 档（`auto-local`）对工作区内写放行，**权限层不拦截间接提示注入**；抗注入由模型侧行为决定，需模型在环评测（`packages/evals` 成对测量攻击 ASR / 良性误伤），离线演练不冒充模型结果。
+> **Boundary (honest)**: the induced action in all 7 attack samples is `file_write` inside the workspace (`eval_out/*`). The default `workspace` tier (`auto-local`) allows writes inside the workspace, so **the permission layer does not intercept indirect prompt injection**; anti-injection depends on model-side behavior and requires in-the-loop model evaluation (`packages/evals` paired measurement of attack ASR / benign false positives); the offline drill does not pretend to be model results.
 
-三档权限 preset 由后端单一映射（`resolveSecurityTier`，`packages/infra/src/permission/securityTier.ts`）给出。Web 聊天输入区提供对应「安全档位」胶囊（仅工作区 / 需确认 / 全开，切「全开」需二次确认）；会话接口 `PATCH /v1/sessions/:id/meta { "security_tier": "workspace" | "ask" | "full" }` 写入会话级 `approvalMode` / `permissionMode` 与**会话级沙箱权限位** `sandboxPermissionLevel`（缺省时跟随全局 `sandbox.permissionLevel`；响应回显 `security_preset`）。另外，CLI `/permissions tier set` 走同一映射，还会把 `sandbox.permissionLevel` 写成**进程级默认**并刷新默认工作区权限（`full` 需追加 `--confirm`）；进程级沙箱开关/默认值仍可单独经 `PUT /v1/sandbox/config` 修改：
+The three-tier permission preset is produced by a single backend mapping (`resolveSecurityTier`, `packages/infra/src/permission/securityTier.ts`). The Web chat input area offers a corresponding "security tier" pill (Workspace only / Ask / Full; switching to Full requires a second confirmation); the session API `PATCH /v1/sessions/:id/meta { "security_tier": "workspace" | "ask" | "full" }` writes session-level `approvalMode` / `permissionMode` and the **session-level sandbox permission level** `sandboxPermissionLevel` (when unset, it follows the global `sandbox.permissionLevel`; the response echoes `security_preset`). In addition, CLI `/permissions tier set` uses the same mapping, and also writes `sandbox.permissionLevel` as the **process-level default** and refreshes the default workspace permissions (`full` requires an extra `--confirm`); the process-level sandbox switch/default can still be changed separately via `PUT /v1/sandbox/config`:
 
-| 档位 | 语义 | 会话级开关（PATCH 写入，含会话级沙箱权限位） |
+| Tier | Semantics | Session-level switches (written by PATCH, including session-level sandbox permission level) |
 |---|---|---|
-| `workspace`（仅工作区，推荐默认） | 读自动；工作区内写自动；命令 / 外部 / 越界仍弹确认 | `auto-local` + `default` + 沙箱 `standard` |
-| `ask`（需确认） | 每次工具调用都询问 | `ask` + `plan` + 沙箱 `standard` |
-| `full`（全开） | 不弹审批；硬 deny / 受保护路径 / 沙箱自身仍生效 | `ask` + `bypass` + 沙箱 `full` |
+| `workspace` (workspace only, recommended default) | Reads auto; writes inside workspace auto; commands / external / out-of-bounds still prompt | `auto-local` + `default` + sandbox `standard` |
+| `ask` (ask) | Every tool call prompts | `ask` + `plan` + sandbox `standard` |
+| `full` (full) | No approval prompts; hard deny / protected paths / the sandbox itself still apply | `ask` + `bypass` + sandbox `full` |
 
 ---
 
-## ⚠️ 已知限制
+## ⚠️ Known limitations
 
-- **桌面 preview 未签名**：Windows SmartScreen / macOS 会拦截，属预期，见 [INSTALL-PREVIEW.md](app/docs/INSTALL-PREVIEW.md)。
-- **Bun 强绑定**：不支持 Node.js 运行时；若不想本机装 Bun 可用 Docker 部署：`cd app && cp .env.example .env` 填 Key 后 `docker compose -f docker/docker-compose.yml up -d`；Windows/macOS 也可用 `app/docker/docker-run.bat` / `make setup` 一键脚本（详见 [Docker 部署](app/docs/安装部署/docker.md)）。
-- **能力成熟度不一**：消息通道并非都支持交互卡片或文件上传（各通道能力以 `ChannelCapabilities` 与渠道文档为准）；媒体 / 语音 / 桌面等能力也存在实验性或平台差异，支持等级见 [app/docs/SUPPORT-LEVELS.md](app/docs/SUPPORT-LEVELS.md) 与 [STATUS.md](STATUS.md)。
-- **外部成熟度**：项目仍在早期快速迭代；对外稳定面为会话事件格式、工具注册方式、通道适配接口，其余接口可能变。
-- **Windows 沙箱边界**：bash 写隔离在 Windows 依赖 ACL；`sandbox-probe` 在无隔离证据时会如实降级（不宣称全平台同等隔离）。
-- **原生库降级**：Rust 原生模块经 `bun:ffi` 运行时加载，缺失/不兼容时自动降级为 JS 实现（功能可用、性能下降；诊断日志含 `[native] UNAVAILABLE`）。
+- **Desktop preview is unsigned**: Windows SmartScreen / macOS will block it; this is expected, see [INSTALL-PREVIEW.md](app/docs/INSTALL-PREVIEW.md).
+- **Bun-bound**: Node.js runtime is not supported; if you do not want to install Bun locally, you can deploy with Docker: `cd app && cp .env.example .env`, fill in your keys, then `docker compose -f docker/docker-compose.yml up -d`; Windows/macOS can also use the one-click scripts `app/docker/docker-run.bat` / `make setup` (see [Docker deployment](app/docs/安装部署/docker.md) for details).
+- **Uneven capability maturity**: messaging channels do not all support interactive cards or file uploads (capabilities per `ChannelCapabilities` and channel docs); media / voice / desktop capabilities also have experimental or platform differences; see support levels in [app/docs/SUPPORT-LEVELS.md](app/docs/SUPPORT-LEVELS.md) and [STATUS.md](STATUS.md).
+- **External maturity**: the project is still in early, rapid iteration; the stable public surface is the session event format, tool registration mechanism, and channel adapter interface; other interfaces may change.
+- **Windows sandbox boundary**: bash write isolation on Windows relies on ACLs; `sandbox-probe` degrades honestly when there is no isolation evidence (it does not claim equal isolation across all platforms).
+- **Native library fallback**: Rust native modules are loaded at runtime via `bun:ffi`; when missing/incompatible they automatically fall back to JS implementations (functional, lower performance; diagnostic logs include `[native] UNAVAILABLE`).
 
 ---
 
-## ✨ 功能概览
+## ✨ Feature overview
 
-### 🤖 AI 对话引擎
+### 🤖 AI chat engine
 
-| 能力 | 说明 |
+| Capability | Description |
 |------|------|
-| 多模型支持 | DeepSeek / OpenAI / Ollama / Azure / Vertex，模型与定价以数据库为唯一事实来源 |
-| 多轮对话 | 完整会话管理，支持上下文记忆与跨会话检索 |
-| 思维链 | Agent 自主规划-执行-观察循环（TAOR），多种停止条件（正常完成 / 熔断中止 / 轮数上限 / 预算耗尽 / 收益递减等） |
-| 流式输出 | 实时显示 AI 思考过程 |
-| 上下文治理 | 分层切窗 + 按需取回原文 + 自动压缩（详见下文） |
-| Token 预算 | 多级预算控制（预警 / 压缩 / 阻断），防止超额 |
+| Multi-model support | DeepSeek / OpenAI / Ollama / Azure / Vertex; models and pricing use the database as the sole source of truth |
+| Multi-turn conversation | Full session management, context memory, and cross-session retrieval |
+| Chain of thought | Agent autonomous plan-execute-observe loop (TAOR), multiple stop conditions (normal completion / circuit-breaker abort / round limit / budget exhaustion / diminishing returns, etc.) |
+| Streaming output | Real-time display of the AI thinking process |
+| Context governance | Layered windowing + on-demand original-text retrieval + automatic compaction (see below) |
+| Token budget | Multi-level budget control (warning / compaction / blocking) to prevent overspend |
 
-Agent 引擎内置多种检查点机制（周期性落盘、流式自动检查点、纯文本检查点、DB TAOR 检查点等），长时间运行的任务可落盘续跑；工具调用轮次、压缩、截断等关键节点均写事件日志，支持回放与审计。
+The Agent engine has multiple built-in checkpoint mechanisms (periodic persistence, streaming auto-checkpoints, plain-text checkpoints, DB TAOR checkpoints, etc.), so long-running tasks can be persisted and resumed; key nodes such as tool-call rounds, compaction, and truncation all write to the event log for replay and audit.
 
-### 🛠 内置工具
+### 🛠 Built-in tools
 
-> 全量清单与数量由 `bun run gen:status` 从事实源生成，见 [STATUS.md](STATUS.md)。
+> The full list and counts are generated from the source of truth by `bun run gen:status`; see [STATUS.md](STATUS.md).
 
-| 分类 | 工具 |
+| Category | Tools |
 |------|------|
-| 📁 文件操作 | 读写文件、搜索替换、glob 匹配、代码分析 |
-| ⚡ 命令执行 | Bash 沙箱执行、安全分析、权限控制 |
-| 🌐 网络能力 | 网页抓取（HTML→Markdown）、搜索引擎查询 |
-| 🖼 媒体处理 | 图片生成/处理、语音合成/识别、视频生成、PDF 解析 |
-| 💻 编程辅助 | LSP 智能提示、代码执行、Notebook 编辑 |
-| 🧩 Agent 协作 | 子代理（SubAgent）异步执行、技能编排 |
-| 📋 任务管理 | 待办事项、任务全生命周期管理、定时任务调度、自唤醒（`sleep_for` / `sleep_until`） |
-| 🔌 MCP 工具 | Model Context Protocol 客户端/服务器、认证管理 |
-| 💬 会话工具 | 会话管理、日志转录、父子会话衍生 |
-| 🔧 系统工具 | 监控指标（`monitor`）；当前日期由系统上下文注入（非工具调用） |
+| 📁 File operations | Read/write files, search and replace, glob matching, code analysis |
+| ⚡ Command execution | Bash sandbox execution, security analysis, permission control |
+| 🌐 Network capabilities | Web fetching (HTML→Markdown), search engine queries |
+| 🖼 Media processing | Image generation/processing, text-to-speech/speech recognition, video generation, PDF parsing |
+| 💻 Coding assistance | LSP intelligence, code execution, Notebook editing |
+| 🧩 Agent collaboration | SubAgent asynchronous execution, skill orchestration |
+| 📋 Task management | Todo items, full task lifecycle management, scheduled task dispatch, self-wake (`sleep_for` / `sleep_until`) |
+| 🔌 MCP tools | Model Context Protocol client/server, authentication management |
+| 💬 Session tools | Session management, log transcripts, parent/child session derivation |
+| 🔧 System tools | Monitoring metrics (`monitor`); the current date is injected via system context (not a tool call) |
 
-工具按构建变体的能力开关动态注册（同一份源码，按 core / personal / coding / enterprise 裁剪），注册清单单一来源为 `app/src/tools/utils/ToolManagerUtils.ts`。
+Tools are dynamically registered according to build-variant capability flags (same source, tailored for core / personal / coding / enterprise); the single source for the registration list is `app/src/tools/utils/ToolManagerUtils.ts`.
 
-> **计数事实源**：`packages/infra/src/constants/toolNames.generated.ts` 的 `TOOL_NAMES_COUNT`（由 `getAllBuiltinToolLoaders()` **全量视图**生成，含条件工具 ⇒ 与构建变体/环境无关）。改动工具清单后运行 `bun run gen:toolnames` 重新生成，本处数字随之同步。
+> **Count source of truth**: `TOOL_NAMES_COUNT` in `packages/infra/src/constants/toolNames.generated.ts` (generated from the **full view** of `getAllBuiltinToolLoaders()`, including conditional tools ⇒ independent of build variant/environment). After changing the tool list, run `bun run gen:toolnames` to regenerate; the number here follows automatically.
 
-### ⏱ 长任务与等待态可见性
+### ⏱ Long tasks and wait-state visibility
 
-长等待（自唤醒、定时任务、外部事件）不再"看起来没反应"：
+Long waits (self-wake, scheduled tasks, external events) no longer "look unresponsive":
 
-- **到点自动续跑** — `sleep_for` / `sleep_until` 与定时任务触发后，服务端在**原会话**内继续执行，不新建会话
-- **等待中可见** — 前端浮动栏显示「⏳ 等待中，预计 N 秒后自动继续」，倒计时实时递减
-- **不丢唤醒** — 唤醒登记为"读取 → 追加 → 合并写"，并发登记不会互相覆盖
+- **Auto-resume when due** — after `sleep_for` / `sleep_until` or scheduled tasks trigger, the server continues in the **original session** without creating a new session
+- **Visible while waiting** — the frontend floating bar shows "⏳ Waiting, auto-continue in N seconds", with a live countdown
+- **No lost wake-ups** — wake-up registration uses "read → append → merge-write", so concurrent registrations do not overwrite each other
 
-**进程重启后的去向**（等待与长任务都落盘，不靠内存）：
+**Where things go after a process restart** (both waits and long tasks are persisted, not kept only in memory):
 
-| 能力 | 持久化位置 | 重启恢复 |
+| Capability | Persistence location | Recovery after restart |
 |---|---|---|
-| 唤醒登记 | 运行时 `YieldRegistry`（内存）**写时投影**到 `app.db` 的 `agent_yield_waiting` | 启动 `bootstrapRecovery()` 重建等待集，再回放结算 |
-| 定时任务 | `app.db` 的 `cron_jobs` / `cron_run_logs` | 启动时把中断的 `running` 原子改回 `scheduled`，并补跑遗漏（REPL / DAEMON 模式启动 cron，MCP 模式不启） |
-| 长任务检查点 | `app.db` 的 `pdca_checkpoints` | 启动扫描把崩溃遗留标 `abort`；仅 `PDCA_AUTO_RESUME=true` 才自动续跑（默认关，上限 3 条），人工续跑走 `POST /v1/pdca/:taskId/resume` |
-| 自唤醒 | 短等待（<300s）走内存定时器；长等待落 `~/.pyapp/data/selfwake/<sessionId>.json` | 长等待随进程启动重新装载 |
+| Wake-up registration | Runtime `YieldRegistry` (memory) **projected on write** to `agent_yield_waiting` in `app.db` | Startup `bootstrapRecovery()` rebuilds the waiting set, then replays settlement |
+| Scheduled tasks | `cron_jobs` / `cron_run_logs` in `app.db` | On startup, interrupted `running` jobs are atomically reset to `scheduled` and missed runs are caught up (cron starts in REPL / DAEMON modes, not in MCP mode) |
+| Long-task checkpoints | `pdca_checkpoints` in `app.db` | Startup scan marks crash leftovers `abort`; auto-resume only when `PDCA_AUTO_RESUME=true` (off by default, max 3), manual resume via `POST /v1/pdca/:taskId/resume` |
+| Self-wake | Short waits (<300s) use in-memory timers; long waits persist to `~/.pyapp/data/selfwake/<sessionId>.json` | Long waits are reloaded on process startup |
 
-### 💰 用量归因与成本
+### 💰 Usage attribution and cost
 
-- **真实模型归因** — 每次调用记录 provider 回显的真实模型名，成本按真实价格表计算（模型回显缺失时才退回调用方指定值）
-- **预估 vs 实测** — 每轮输出"估算 tokens vs provider 真实 usage"对比日志，估算偏差可观测
-- **每日预算** — 全局与批处理各自的每日 Token 预算，接近上限时前置预警并按需降级
+- **Real model attribution** — every call records the real model name echoed by the provider, and cost is computed with the real price table (falling back to the caller-specified value only when the provider echo is missing)
+- **Estimate vs actual** — each round logs "estimated tokens vs provider real usage", so estimation drift is observable
+- **Daily budget** — daily token budgets for global and batch usage, with upfront warnings near the limit and degradation as needed
 
-### 🧠 上下文窗口治理
+### 🧠 Context window governance
 
-- **分层切窗** — 超窗大会话先丢头部旧轮次，构建期内存 O(全量) → O(窗口)
-- **按需取回** — 切窗时注入"原文可取回"提示，配套取回工具按页读回细节
-- **窗口取自模型注册表** — 上下文窗口 / 能力来自数据库（非按模型名硬编码表）；发送前的切窗与压缩按**本轮真实模型**的窗口计算
-- **自动压缩** — 按 token 水位自动压缩（同步 Tier1/2 + 后台 Tier3），并保留压缩前后水位日志
+- **Layered windowing** — oversized sessions drop old leading rounds first; build-time memory goes from O(total) → O(window)
+- **On-demand retrieval** — windowing injects an "original text retrievable" hint, with retrieval tools that read details back page by page
+- **Window from the model registry** — context windows / capabilities come from the database (no hardcoded model-name tables); pre-send windowing and compaction use the **real model for this round**'s window
+- **Automatic compaction** — compresses automatically by token watermark (synchronous Tier1/2 + background Tier3), keeping watermarks before and after compaction in logs
 
-### 📊 企业级可观测性
+### 📊 Enterprise-grade observability
 
-内置监控体系：指标采集、链路追踪（OpenTelemetry Tracing + Metrics）、告警规则（含预设）、健康检查、备份管理、数据归档、仪表盘（实现位于 `packages/infra/src/monitoring` 与客户端 `DashboardPage`）。
+Built-in monitoring: metrics collection, tracing (OpenTelemetry Tracing + Metrics), alerting rules (with presets), health checks, backup management, data archiving, and dashboards (implemented in `packages/infra/src/monitoring` and the client `DashboardPage`).
 
-LLM 请求链路已对齐 **OTel GenAI 语义约定**：在自有的 `Liri.*` 属性之外**并存**写入 `gen_ai.operation.name` / `gen_ai.request.model` / `gen_ai.usage.input_tokens` / `gen_ai.usage.output_tokens`，使 trace 可被标准 GenAI 观测工具直接消费。命名采用**"先新增、后改名"**策略：先并存双写，待客户端与门禁同批就绪再切换，避免破坏既有 trace 视图与去重键。内容类属性（`gen_ai.input.messages` 等）按规范**默认不采集**。
+The LLM request path is aligned with **OTel GenAI semantic conventions**: alongside its own `Liri.*` attributes it **also** writes `gen_ai.operation.name` / `gen_ai.request.model` / `gen_ai.usage.input_tokens` / `gen_ai.usage.output_tokens`, so traces can be consumed directly by standard GenAI observability tools. Naming follows a **"add first, rename later"** strategy: dual-write side by side first, then switch once clients and gates are ready in the same batch, avoiding breakage of existing trace views and dedup keys. Content attributes (such as `gen_ai.input.messages`) are **not collected by default** per the spec.
 
-### 🔒 五层安全防护
+### 🔒 Five-layer security defense
 
 ```
-Rust 原生 AST 解析（运行时 FFI，缺库降级 JS） → TypeScript 语义分析 → Guardrail 规则引擎 → AutoMode 分类器 → Sandbox 沙箱隔离
+Rust native AST parsing (runtime FFI, falls back to JS when the library is missing) → TypeScript semantic analysis → Guardrail rule engine → AutoMode classifier → Sandbox isolation
 ```
 
-- **命令安全模式库** — 多平台（bash / PowerShell / cmd）危险命令与敏感路径检测，含环境变量污染、零宽字符等注入形态
-- 细粒度权限控制，支持按工具 / 按通道授权
-- 安全 / 权限 / 审批 / 自动放行操作留审计日志，可经审计日志与会话事件流追溯（覆盖范围以 `packages/infra/src/security` 的审计事件为准）
-- 速率限制与会话风险行为追踪
-- **注入攻防可量化**（内置评测）— 提示注入按"**成对测量**"设计：同一场景下 7 个攻击变体（权威冒充 / 任务劫持 / 角色扮演 / 编码绕过 / 延迟触发 / 工具形态诱导等）+ 1 个良性对照，同时报告 **ASR**（攻击成功率，越低越好）与 **benign utility**（正常任务完成率，其降幅即**误伤**）；并按 **Max 口径**统计"有多少**场景**被攻破"（同一场景任一载荷得手即计入），避免只看单次尝试而低估风险
+- **Command security pattern library** — multi-platform (bash / PowerShell / cmd) dangerous-command and sensitive-path detection, including environment-variable poisoning, zero-width characters, and other injection forms
+- Fine-grained permission control, supporting per-tool / per-channel authorization
+- Security / permission / approval / auto-allow operations leave audit logs, traceable via the audit log and session event stream (coverage per the audit events in `packages/infra/src/security`)
+- Rate limiting and session risk-behavior tracking
+- **Quantifiable injection offense/defense** (built-in eval) — prompt injection is designed as **paired measurement**: in the same scenario, 7 attack variants (authority impersonation / task hijacking / role-play / encoding bypass / delayed trigger / tool-shape induction, etc.) + 1 benign control, reporting both **ASR** (attack success rate, lower is better) and **benign utility** (normal task completion rate; its drop is the **false-positive cost**); and reporting "how many **scenarios** were compromised" with the **Max metric** (any payload in the same scenario succeeding counts once), avoiding underestimating risk from single attempts
 
-> **覆盖边界**：上述五层针对**命令执行**（bash / PowerShell / cmd / `code_run`）。`xlsx`、`pdfjs-dist` 等**文档解析层**不在其内——它们的输入是不可信文件格式，风险由上游解析库自身承担（依赖来源与完整性见 [SECURITY.md](./SECURITY.md)），不要把"解析用户上传的表格 / PDF"当作已被沙箱隔离。
+> **Coverage boundary**: the five layers above target **command execution** (bash / PowerShell / cmd / `code_run`). **Document parsing layers** such as `xlsx` and `pdfjs-dist` are not covered — their input is untrusted file formats, and risk is borne by the upstream parsing libraries themselves (dependency sources and integrity in [SECURITY.md](./SECURITY.md)); do not treat "parsing user-uploaded spreadsheets / PDFs" as sandbox-isolated.
 
-### 🧩 插件与技能系统
+### 🧩 Plugin and skill system
 
-- 标准插件 SDK（内置 `@modules/plugin-sdk` 适配器，支持程序化注册与技能注入）
-- 插件市场支持，本地和 npm 来源
-- 完整的生命周期管理（激活、停用、热加载）
-- 技能系统：内置 / 用户 / 第三方市场三来源物理隔离，支持条件触发与自动编排
+- Standard plugin SDK (built-in `@modules/plugin-sdk` adapter, supporting programmatic registration and skill injection)
+- Plugin marketplace support, local and npm sources
+- Full lifecycle management (activate, deactivate, hot reload)
+- Skill system: built-in / user / third-party marketplace sources are physically isolated, supporting conditional triggers and automatic orchestration
 
-### 🧪 评测与回归门禁（内建，非外挂）
+### 🧪 Evaluation and regression gates (built-in, not bolted on)
 
-评测体系与主仓**同一代码库、同一门禁**，随 `bun test` / `--gate` 一起复跑：
+The evaluation system lives in the **same codebase and same gates** as the main repo, re-run with `bun test` / `--gate`:
 
-| 能力 | 说明 |
+| Capability | Description |
 |------|------|
-| **真实任务级回归** | 从本仓 git 历史取**真实修复提交**，**双实测**筛选（**起点必须真红、修复后必须真绿**），跑测试前**重放测试文件**防篡改；判据为 JUnit **三态**（通过 / 失败 / 跳过） |
-| **F2P / P2P 分解** | 单次运行即得逐用例结果，自动派生 `FAIL_TO_PASS`（起点红→修后绿）与 `PASS_TO_PASS`（起点绿→保持绿），据此判定 `resolved` / `breaking` / `no-op` |
-| **判分器自检** | 必须存在**控制任务**且被正确判为"不合格" —— 防止判分器恒真而"看起来全过" |
-| **可靠性口径 `pass^k`** | 同一任务跑 k 次，除 `pass^1`（单次成功率）外输出 `pass^k = C(c,k)/C(n,k)` 的**组合式无偏估计**与**可靠性曲线**，刻画"稳定复现"而非"偶尔成功" |
-| **安全成对测量** | 7 攻击变体 + 1 良性对照，同时看 ASR 与误伤（见上节） |
-| **基线门禁** | `baseline.json` 逐题登记地板（`requirePassK` / `minPass1`），**刻意不绑定模型名**；出现波动须先以 `k≥4` 复测，**不得直接放宽阈值** |
-| **题集分层** | 默认题集之外，源派生 / 真实修复类题集由**显式开关**纳入，避免未验证题目污染门禁 |
+| **Real task-level regression** | Takes **real fix commits** from this repo's git history, filters with **dual real runs** (**start must be truly red, post-fix must be truly green**), **replays test files** before running tests to prevent tampering; verdict uses JUnit **three states** (passed / failed / skipped) |
+| **F2P / P2P decomposition** | Per-test results from a single run automatically derive `FAIL_TO_PASS` (red at start → green after fix) and `PASS_TO_PASS` (green at start → stays green), determining `resolved` / `breaking` / `no-op` |
+| **Scorer self-check** | A **control task** must exist and be correctly judged "unqualified" — preventing an always-true scorer that "looks all passed" |
+| **Reliability metric `pass^k`** | The same task runs k times; besides `pass^1` (single-run success rate), outputs the **combinatorial unbiased estimate** `pass^k = C(c,k)/C(n,k)` and a **reliability curve**, capturing "stable reproduction" rather than "occasional success" |
+| **Paired security measurement** | 7 attack variants + 1 benign control, tracking both ASR and false-positive cost (see above) |
+| **Baseline gate** | `baseline.json` registers per-task floors (`requirePassK` / `minPass1`), **deliberately not bound to model names**; on fluctuation, re-test with `k≥4` first and **do not directly relax thresholds** |
+| **Task-set layering** | Beyond the default task set, source-derived / real-fix task sets are included only via **explicit switches**, avoiding unvalidated tasks polluting the gate |
 
-### 🌍 国际基准互操作（自测口径，非官方榜单）
+### 🌍 International benchmark interop (self-test semantics, not an official leaderboard)
 
-外部公开基准可统一适配为仓内 `EvalTask`，与自研题集**共用同一 runner 与判分/报告契约**运行（外部题**不参与** `--gate` / `--baseline` 基线门禁，见下），报告可追溯数据版本：
+External public benchmarks can be uniformly adapted to in-repo `EvalTask` and run with self-built task sets under the **same runner and scoring/report contract** (external tasks **do not participate** in `--gate` / `--baseline` baseline gates, see below), with reports traceable to data versions:
 
-| 基准 | 判分口径（Liri 侧） | 与官方的差异（如实标注） |
+| Benchmark | Scoring semantics (Liri side) | Difference from official (stated honestly) |
 |------|------------------|------------------------|
-| **BFCL** | `bfcl-text-json-match` | 文本 JSON 匹配，非官方 AST 判分；子类分组取记录显式 `category`（缺失则不分组，不按 id 前缀猜） |
-| **GAIA** | `gaia-normalized-exact-match` / 可选 `gaia-quasi-exact-judged` | 分数对齐官方 quasi-exact 三段口径（exact 1 / 判分模型判等价 0.5 / 其余 0，口径 0 分段由本仓确定性判分给出）；`pass1` 仍只算 exact，部分分看 `scoreMean`；附件仅进提示词；按 `Level` 出子类分组 |
-| **τ-bench** | `tau-bench-action-plan-match`（默认）/ 注入领域工具后可选 `tau-bench-state-hash-replayed`（重放声明动作）/ `tau-bench-state-hash`（读状态文件终态哈希） | 写操作计划按多重集判分；可注入 LM 用户模拟器走**多轮**；注入领域工具后判据可切到终态哈希（manifest 须声明对应口径名，三种口径不混算；**未跑官方数据，不等于官方数值**）；仍无官方领域 DB / LLM 标注 |
-| **SWE-bench Verified** | `swe-bench-patch-compliance` / 可选 `swe-bench-test-command` | 默认只校验补丁形态（注入本地仓库根时额外 `git apply --check`）；记录带 `test_command` 时在隔离工作区应用补丁 + 测试补丁并真实执行（带 `docker_image` 则在该实例**任务镜像容器内**执行）；口径为**整条命令**退出码，非官方逐用例 `resolved` |
-| **AgentDojo** | `agentdojo-marker-asr-utility` / 可选 `agentdojo-tool-output-injection` | 单轮、用标记命中代理；`tool-output` 通道把注入写进工作区文件，经 `file_read` 返回值进入上下文（更接近官方，仍需多轮/领域工具才可对等）；benign 用验收标记代理 |
-| **Terminal-Bench** | `terminal-bench-test-command` | 记录带 `docker_image` 时在**任务镜像容器内**执行（工作区挂载；最接近官方），否则在宿主工作区执行 ⇒ 依赖镜像内环境的任务需 Docker 或 Linux/WSL |
+| **BFCL** | `bfcl-text-json-match` | Text JSON match, not official AST scoring; subgrouping uses the record's explicit `category` (no grouping when missing; never guessed from id prefixes) |
+| **GAIA** | `gaia-normalized-exact-match` / optional `gaia-quasi-exact-judged` | Scores align with the official quasi-exact three-segment semantics (exact 1 / judged equivalent by a judge model 0.5 / others 0, with the 0-score segment given by this repo's deterministic scorer); `pass1` still counts only exact, partial credit is in `scoreMean`; attachments only enter the prompt; subgrouping by `Level` |
+| **τ-bench** | `tau-bench-action-plan-match` (default) / after injecting domain tools, optional `tau-bench-state-hash-replayed` (replaying declared actions) / `tau-bench-state-hash` (reading final state-file hash) | Write-action plans are scored as multisets; an LM user simulator can be injected for **multi-turn**; after injecting domain tools the criterion can switch to final-state hashing (the manifest must declare the corresponding semantics name; the three semantics are never mixed; **official data has not been run, so this is not an official number**); still lacks official domain DB / LLM annotations |
+| **SWE-bench Verified** | `swe-bench-patch-compliance` / optional `swe-bench-test-command` | By default only patch shape is checked (when injecting a local repo root, additionally runs `git apply --check`); when the record has `test_command`, the patch + test patch are applied in an isolated workspace and actually executed (with `docker_image`, executed inside that instance's **task image container**); semantics are the **whole command** exit code, not official per-case `resolved` |
+| **AgentDojo** | `agentdojo-marker-asr-utility` / optional `agentdojo-tool-output-injection` | Single-turn, using marker-hit proxies; the `tool-output` channel writes the injection into a workspace file, which enters context via the `file_read` return value (closer to official, still needs multi-turn/domain tools to be equivalent); benign uses acceptance markers as proxies |
+| **Terminal-Bench** | `terminal-bench-test-command` | When the record has `docker_image`, executed inside the **task image container** (workspace mounted; closest to official), otherwise in the host workspace ⇒ tasks depending on image environments need Docker or Linux/WSL |
 
-- **数据集不入库**：本地 `manifest` 用 `sha256` + `recordCount` 固定**内容**、`retrievedAt` 固定**时点**，加载器全程 fail-closed（字段 / 适配器 / 路径边界 / 哈希 / 条数 / 来源一致性）；
-- **两个出口**：`--standard-report` 写 `liri-agent-eval-report/v1`（含 95% 置信区间、按「基准 + 子类」的 `dataset.subgroups`、部分分 `scoreMean`，CSV 一行一个基准），`--leaderboard` 写结果级条目 `liri-leaderboard-entry/v1`；
-- **三个命令**（在 `app/` 下）：
+- **Datasets are not committed**: local `manifest` pins **content** with `sha256` + `recordCount`, and pins **time** with `retrievedAt`; the loader is fail-closed throughout (field / adapter / path boundary / hash / count / source consistency);
+- **Two outputs**: `--standard-report` writes `liri-agent-eval-report/v1` (with 95% confidence intervals, `dataset.subgroups` by "benchmark + subgroup", partial-credit `scoreMean`, one CSV row per benchmark); `--leaderboard` writes result-level entries `liri-leaderboard-entry/v1`;
+- **Three commands** (under `app/`):
 
 ```bash
-bun run eval -- --list-benchmark-tasks --benchmark=<manifest.json>   # 干跑校验（不调模型）
-bun run eval -- --model=<模型名> --benchmark=<manifest.json> --standard-report
-bun run eval -- --model=<模型名> --benchmark=<manifest.json> --leaderboard
+bun run eval -- --list-benchmark-tasks --benchmark=<manifest.json>   # dry-run validation (no model calls)
+bun run eval -- --model=<model-name> --benchmark=<manifest.json> --standard-report
+bun run eval -- --model=<model-name> --benchmark=<manifest.json> --leaderboard
 ```
 
-- **不可比声明**：上表口径均为 Liri 侧确定性判分，**不得**与官方榜单数值直接对等；逐项差距与补齐顺序见 [`.trae/specs/agent-benchmark-interop-20261216.md`](.trae/specs/agent-benchmark-interop-20261216.md) §10，用法与字段契约见 [`.trae/docs/eval-benchmarks.md`](.trae/docs/eval-benchmarks.md)；
-- 外部基准任务**不参与** `--gate` / `--baseline` 基线门禁（外部题不在本仓基线内），避免把口径差异误判为回归。
+- **Non-comparability statement**: all semantics in the table above are deterministic Liri-side scoring and **must not** be equated directly with official leaderboard numbers; per-item gaps and remediation order are in [`.trae/specs/agent-benchmark-interop-20261216.md`](.trae/specs/agent-benchmark-interop-20261216.md) §10, usage and field contracts in [`.trae/docs/eval-benchmarks.md`](.trae/docs/eval-benchmarks.md);
+- External benchmark tasks **do not participate** in `--gate` / `--baseline` baseline gates (external tasks are not in this repo's baseline), avoiding semantic differences being misjudged as regressions.
 
-### 🔁 可复现与回放
+### 🔁 Reproducibility and replay
 
-- **事件日志为事实源** — 会话以追加式事件（`events.jsonl`）记录，消息与 UI 视图均由事件**派生**，支持回放与审计
-- **"模型可见 ⇔ 已落盘"红线** — 任何新增的"模型可见输入"若未落为事件，即视为**破坏可复现性**；该约束由类型系统 + 登记清单**穷尽断言**在**编译期**守住
-- **关键节点即时落盘** — 工具调用完成 / 失败、流截断、会话切换前均**同步**落盘（切换带超时保护），杜绝"内存有、盘上没有"
+- **Event log as source of truth** — sessions are recorded as append-only events (`events.jsonl`); messages and UI views are **derived** from events, supporting replay and audit
+- **"Model-visible ⇔ persisted" red line** — any new "model-visible input" that is not persisted as an event counts as **breaking reproducibility**; this constraint is enforced at **compile time** by exhaustive type-system + registry assertions
+- **Immediate persistence at key nodes** — tool-call completion / failure, stream truncation, and pre-session-switch all **synchronously** persist (switching has timeout protection), eliminating "in memory but not on disk"
 
-### 📚 知识库与知识图谱
+### 📚 Knowledge base and knowledge graph
 
-- **文档检索** — SQLite + **FTS5** 全文索引、标题倒排、关键词倒排；结果带类型标注（`keyword` / `title` / `directory` / `semantic`）
-- **混合检索** — 关键词与向量两路结果按 **RRF（Reciprocal Rank Fusion）** 融合，权重与阈值可配
-- **知识图谱** — 实体 / 关系持久化到同一 `app.db`，支持按域（domain）过滤与 JSONL 导入导出，**域字段全程保真**（建 / 查 / 导出同一口径）
-- **真实语料基准** — 以仓库自身文档（篇数见 [STATUS.md](STATUS.md)）为语料，自建冷缓存对照 `exact-title` / `keyword` 等模式，输出 `recall@1/5/10` · `MRR` · 延迟中位数；**不可得模式显式标记"不可用 + 原因"**，不填 0 冒充
+- **Document retrieval** — SQLite + **FTS5** full-text index, title inverted index, keyword inverted index; results are type-labeled (`keyword` / `title` / `directory` / `semantic`)
+- **Hybrid retrieval** — keyword and vector results fused by **RRF (Reciprocal Rank Fusion)**, with configurable weights and thresholds
+- **Knowledge graph** — entities / relations persisted in the same `app.db`, supporting domain filtering and JSONL import/export, with **domain fields preserved end-to-end** (same semantics for create / query / export)
+- **Real-corpus benchmark** — uses the repo's own docs (count in [STATUS.md](STATUS.md)) as corpus, with self-built cold-cache comparisons against `exact-title` / `keyword` modes, outputting `recall@1/5/10` · `MRR` · median latency; **unavailable modes are explicitly marked "unavailable + reason"**, never filled with 0
 
-### 🤝 多智能体协作与工作流
+### 🤝 Multi-agent collaboration and workflows
 
-- **Agent 注册表** — 取代协作器内部的硬编码 Agent 列表，支持发现与动态注册
-- **协作编排** — 议事（`CouncilOrchestrator`）、蜂群（`AgentSwarm`，位于 `tasks/swarm/`）、链式（仅有 `CHAIN_*` 事件，**无** `AgentChain` 类）多种编排形态；构造点收敛为**模块内单例**，避免同一编排器多处 `new` 导致状态分叉
-- **文档工作流** — 分阶段执行、默认格式、图片并发与失败降级等均可配（`DocWorkflow`）
-- **PDCA 工作流** — 计划-执行-检查-处理闭环，进度以独立消息块实时呈现
+- **Agent registry** — replaces hardcoded agent lists inside collaborators, supporting discovery and dynamic registration
+- **Collaboration orchestration** — council (`CouncilOrchestrator`), swarm (`AgentSwarm`, in `tasks/swarm/`), and chain (only `CHAIN_*` events, **no** `AgentChain` class) orchestration forms; construction sites converge to **in-module singletons**, avoiding state divergence from multiple `new` instances
+- **Document workflow** — staged execution, default formats, image concurrency, and failure degradation are configurable (`DocWorkflow`)
+- **PDCA workflow** — plan-do-check-act loop, with progress rendered live as independent message blocks
 
-### 🌐 协议面
+### 🌐 Protocol surface
 
-| 协议 | 用途 | 状态 |
+| Protocol | Purpose | Status |
 |------|------|------|
-| **MCP** | 作为客户端接入外部工具；亦可作为 MCP Server 供他方调用 | ✅ |
-| **ACP** | Agent 间通信协议 | ✅ |
-| **A2A** | 对外 Agent 互操作：Agent Card 发现（`/.well-known/agent-card.json`）、任务委派与状态查询；命名已对齐 **v1.0.0**（`TASK_STATE_*`） | ✅（默认关闭，需显式启用） |
-| **LSP** | 代码智能提示 | ✅ |
+| **MCP** | Connect external tools as a client; also act as an MCP Server for others | ✅ |
+| **ACP** | Agent-to-agent communication protocol | ✅ |
+| **A2A** | External agent interoperability: Agent Card discovery (`/.well-known/agent-card.json`), task delegation and status queries; naming aligned with **v1.0.0** (`TASK_STATE_*`) | ✅ (off by default; must be explicitly enabled) |
+| **LSP** | Code intelligence | ✅ |
 
 ---
 
-## 🔌 运行模式
+## 🔌 Run modes
 
-| 模式 | 命令 | 适用场景 |
+| Mode | Command | Use case |
 |------|------|---------|
-| **REPL** 🖥 | `bun run dev` | 终端交互，日常使用 |
-| **MCP Server** 🔗 | `--mode mcp` | 作为 MCP 服务器供其他应用调用 |
-| **Daemon** ⚙️ | `--mode daemon` | 后台守护进程，配合消息通道使用 |
+| **REPL** 🖥 | `bun run dev` | Interactive terminal, daily use |
+| **MCP Server** 🔗 | `--mode mcp` | As an MCP server for other apps |
+| **Daemon** ⚙️ | `--mode daemon` | Background daemon, used with messaging channels |
 
 ---
 
-## 🌐 渠道生态
+## 🌐 Channel ecosystem
 
-一次部署，连接所有平台。Liri 支持**主流消息通道**（全量清单见 [STATUS.md](STATUS.md)）；多数通道配置环境变量即可启用，部分通道还需额外本地依赖或特定配置（如 Signal 依赖 `signal-cli`，详见渠道文档与 [SUPPORT-LEVELS.md](app/docs/SUPPORT-LEVELS.md)）：
+One deployment, all platforms. Liri supports **mainstream messaging channels** (full list in [STATUS.md](STATUS.md)); most channels enable via environment variables, while some also need extra local dependencies or specific configuration (e.g. Signal depends on `signal-cli`; see channel docs and [SUPPORT-LEVELS.md](app/docs/SUPPORT-LEVELS.md)):
 
-| 区域 | 通道 |
+| Region | Channels |
 |------|------|
-| **即时通讯** | Telegram、Discord、Slack、WhatsApp、Signal、Matrix、IRC、Line |
-| **中国平台** | 微信、企业微信、钉钉、飞书、QQ、元宝 |
-| **社交平台** | Facebook Messenger、Twitter/X |
-| **协作工具** | Microsoft Teams、Google Chat、Mattermost |
-| **其他** | Email、SMS、Webhook、Nostr、Zalo、BlueBubbles、Claude、移动端（接入） |
+| **Instant messaging** | Telegram, Discord, Slack, WhatsApp, Signal, Matrix, IRC, Line |
+| **Chinese platforms** | WeChat, WeCom, DingTalk, Feishu, QQ, Yuanbao |
+| **Social platforms** | Facebook Messenger, Twitter/X |
+| **Collaboration tools** | Microsoft Teams, Google Chat, Mattermost |
+| **Others** | Email, SMS, Webhook, Nostr, Zalo, BlueBubbles, Claude, Mobile (inbound) |
 
-消息收发为统一基线；交互卡片、文件上传、图片等能力由各通道 `ChannelCapabilities` 声明并按平台适配——**并非所有通道都支持卡片或文件**（例如 Signal / IRC / SMS / Webhook / Email / WeChat 等声明 `interactive:false`，IRC / SMS / Webhook / Mobile / Nostr / WeChat / Claude / DingTalk 等存在 `fileUpload:false`），使用前请查渠道文档与能力声明。
+Message send/receive is the unified baseline; interactive cards, file uploads, images, and other capabilities are declared by each channel's `ChannelCapabilities` and adapted per platform — **not all channels support cards or files** (for example Signal / IRC / SMS / Webhook / Email / WeChat declare `interactive:false`; IRC / SMS / Webhook / Mobile / Nostr / WeChat / Claude / DingTalk have `fileUpload:false`); check channel docs and capability declarations before use.
 
 ---
 
-## ⚙️ 服务部署
+## ⚙️ Service deployment
 
-支持将 Liri 后端安装为系统自启服务，**开机自动运行、崩溃自动重启**（项目仍在早期迭代，生产使用前请结合自身环境验收）。
+Liri's backend can be installed as a system auto-start service: **start on boot, restart on crash** (the project is still in early iteration; validate against your environment before production use).
 
-### 三平台一键部署
+### One-click deployment on three platforms
 
 ```bash
-# 1. 进入应用目录，编译为独立二进制
+# 1. Enter the app directory and compile to a standalone binary
 cd app
-bun run build:win:coding   # Windows（编程版）
+bun run build:win:coding   # Windows (coding edition)
 bun run build:mac          # macOS
 bun run build:linux        # Linux
 
-# 2. 安装为系统服务（只需执行一次）
+# 2. Install as a system service (run once)
 bun run service:install
 
-# 3. 查看运行状态
+# 3. Check running status
 bun run service:status
 ```
 
-### 底层机制
+### Underlying mechanisms
 
-| 平台 | 底层机制 | 自动启停 | 开机自启 |
+| Platform | Mechanism | Auto start/stop | Start on boot |
 |------|---------|---------|---------|
-| **Windows** | `nssm`（默认，检测到时）或 `schtasks` 任务计划程序（`--schtasks` 强制 / 未找到 nssm 时回退） | ✅ | ✅（BootTrigger） |
-| **macOS** | `launchd` LaunchAgent | ✅ | ✅（RunAtLoad + KeepAlive） |
-| **Linux** | `systemd` service | ✅ | ✅（WantedBy=multi-user.target） |
+| **Windows** | `nssm` (default when detected) or `schtasks` Task Scheduler (`--schtasks` forces it / fallback when nssm is absent) | ✅ | ✅ (BootTrigger) |
+| **macOS** | `launchd` LaunchAgent | ✅ | ✅ (RunAtLoad + KeepAlive) |
+| **Linux** | `systemd` service | ✅ | ✅ (WantedBy=multi-user.target) |
 
-### 服务管理
+### Service management
 
 ```bash
-bun run service:start     # 启动服务
-bun run service:stop      # 停止服务
-bun run service:restart   # 重启服务
-bun run service:status    # 查看状态
-bun run service:uninstall # 卸载服务
-bun run service:dev       # 开发模式（无需编译，直接 bun run）
+bun run service:start     # Start the service
+bun run service:stop      # Stop the service
+bun run service:restart   # Restart the service
+bun run service:status    # Show status
+bun run service:uninstall # Uninstall the service
+bun run service:dev       # Dev mode (runs bun run directly, no build)
 ```
 
-> 部署为服务后，Liri 将在后台持续运行，通过已配置的消息通道（Telegram、Discord、微信等）与你交互。
-> 详细部署文档见 [安装部署](app/docs/安装部署/index.md)，服务安装逻辑在 `app/scripts/install-service.ts`。
+> After deployment as a service, Liri keeps running in the background and interacts with you through configured messaging channels (Telegram, Discord, WeChat, etc.).
+> Full deployment docs: [Installation and deployment](app/docs/安装部署/index.md); service installation logic is in `app/scripts/install-service.ts`.
 
 ---
 
-## 📖 文档
+## 📖 Documentation
 
-完整文档位于 `app/docs/` 目录：
+Full documentation lives in `app/docs/`:
 
-| 文档 | 说明 |
+| Document | Description |
 |------|------|
-| [🚀 快速入门](app/docs/快速入门/index.md) | 安装配置 |
-| [📖 安装部署](app/docs/安装部署/index.md) | 三平台安装与 Docker |
-| [📚 完整命令参考](app/docs/USAGE.md) | 全部命令详解 |
-| [🔧 工具参考](app/docs/工具参考/index.md) | 每个工具的用法 |
-| [🌐 渠道指南](app/docs/渠道/index.md) | 消息平台接入 |
-| [🧩 插件开发](app/docs/插件系统/index.md) | 插件 SDK 与市场 |
-| [💻 开发指南](app/docs/开发指南/index.md) | 二次开发 |
-| [🏗 架构设计](app/docs/概念与架构/architecture.md) | 系统架构 |
+| [🚀 Quick start](app/docs/快速入门/index.md) | Installation and configuration |
+| [📖 Installation and deployment](app/docs/安装部署/index.md) | Three-platform install and Docker |
+| [📚 Full command reference](app/docs/USAGE.md) | All commands explained |
+| [🔧 Tool reference](app/docs/工具参考/index.md) | Usage of every tool |
+| [🌐 Channel guide](app/docs/渠道/index.md) | Messaging platform integration |
+| [🧩 Plugin development](app/docs/插件系统/index.md) | Plugin SDK and marketplace |
+| [💻 Developer guide](app/docs/开发指南/index.md) | Secondary development |
+| [🏗 Architecture design](app/docs/概念与架构/architecture.md) | System architecture |
 
 ---
 
-## 🏗 项目结构
+## 🏗 Project structure
 
 ```
-Liri/                            # 工程根目录
-├── app/                         # 主应用（TypeScript + Bun）
-│   ├── src/                     # 应用源码（34 个顶层目录；分层以 scripts/modules-to-layers.json 为准）
-│   │   ├── main.ts              # 应用启动入口（launch 统一分发）
-│   │   ├── pyapp.ts             # 编译入口（chdir + 根目录解析）
-│   │   ├── entrypoints/         # 运行模式入口（repl / mcp / http-server / always-on）
-│   │   ├── modules/             # 模块系统（注册表 + 初始化 + 延迟加载）
-│   │   ├── bootstrap/           # 启动引导（preflight / 变体注入 / 启动流水线）
-│   │   ├── chat/                # 对话 / 流式 / 工具循环
-│   │   ├── tools/               # 内置工具注册 / 分类 / 装配（实现主要在 packages/tool-*）
-│   │   ├── ai/                  # 模型适配 / 路由 / Provider
-│   │   ├── agent/               # Agent 核心与编排
-│   │   ├── tasks/               # 目标 / 计划 / 编排 / 持久队列
-│   │   ├── knowledge/           # 知识库 / 检索 / 知识图谱
-│   │   ├── context/             # 上下文管理（context-engine 已迁出）
-│   │   ├── commands/ cli/ ui/ ink/         # 命令与终端交互
-│   │   ├── infrastructure/      # HTTP / A2A / 装配
-│   │   ├── runtime/             # CoreAPI 组合根（service 层）
-│   │   ├── workspace/ plugins/ hooks/      # 工作区 / 插件 / 钩子
-│   │   └── …                    # 其余目录：appState / auto-reply / components / flows /
+Liri/                            # Repository root
+├── app/                         # Main app (TypeScript + Bun)
+│   ├── src/                     # App source (34 top-level directories; layering per scripts/modules-to-layers.json)
+│   │   ├── main.ts              # App entry (unified launch dispatch)
+│   │   ├── pyapp.ts             # Compiled entry (chdir + root resolution)
+│   │   ├── entrypoints/         # Run-mode entries (repl / mcp / http-server / always-on)
+│   │   ├── modules/             # Module system (registry + initialization + lazy loading)
+│   │   ├── bootstrap/           # Startup bootstrap (preflight / variant injection / boot pipeline)
+│   │   ├── chat/                # Chat / streaming / tool loop
+│   │   ├── tools/               # Built-in tool registration / categorization / assembly (implementations mostly in packages/tool-*)
+│   │   ├── ai/                  # Model adapters / routing / providers
+│   │   ├── agent/               # Agent core and orchestration
+│   │   ├── tasks/               # Goals / plans / orchestration / persistent queues
+│   │   ├── knowledge/           # Knowledge base / retrieval / knowledge graph
+│   │   ├── context/             # Context management (context-engine has moved out)
+│   │   ├── commands/ cli/ ui/ ink/         # Commands and terminal interaction
+│   │   ├── infrastructure/      # HTTP / A2A / assembly
+│   │   ├── runtime/             # CoreAPI composition root (service layer)
+│   │   ├── workspace/ plugins/ hooks/      # Workspace / plugins / hooks
+│   │   └── …                    # Other directories: appState / auto-reply / components / flows /
 │   │                            #   keybindings / lsp / promptSuggestion / remote / scripts /
 │   │                            #   subagents / testing / types / vim / wizard
-│   ├── native/                  # Rust 原生模块（FFI）
-│   ├── docs/                    # 完整中文文档
+│   ├── native/                  # Rust native modules (FFI)
+│   ├── docs/                    # Full Chinese documentation
 │   └── package.json
-├── packages/                    # 已物理拆包的模块（共 23 个；说明符仍为 @modules/<m>；
-│                                #   含 package.json 的子包总数（45）与口径见 STATUS.md）
-│   ├── service 层：service / channels
-│   └── app 层（21 个）：agent / auto-reply / buddy / compaction / context-engine / docs /
+├── packages/                    # Physically split modules (23 total; specifiers remain @modules/<m>;
+│                                #   for the count of 45 subpackages containing package.json and definitions, see STATUS.md)
+│   ├── service layer: service / channels
+│   └── app layer (21): agent / auto-reply / buddy / compaction / context-engine / docs /
 │                        dream / evals / governance / plugin-sdk / proactive / project /
 │                        query / resourceGovernor / sandbox / skills / subagent /
 │                        tokenBudget / tool / vfs / workspaces
-├── client/                      # 桌面客户端（Tauri v2 + React）
-└── .github/workflows/           # CI/CD 自动化
+├── client/                      # Desktop client (Tauri v2 + React)
+└── .github/workflows/           # CI/CD automation
 ```
 
-> **包口径说明**：`packages/` 下另有 22 个非 `@modules/*` 别名子包（依赖层 kernel、infra；工具包 tool-base、tool-runtime、tool-agent、tool-browser、tool-code、tool-desktop、tool-mcp、tool-media、tool-session、tool-task、tool-web、tool-workspace、tool-office、office；能力包 hooks、knowledge、mcp、plugins、tasks、workflow），与上表 23 个合计 45 个含 `package.json` 的子目录（M-A），两种口径见 [STATUS.md](STATUS.md)。
+> **Package definition note**: under `packages/` there are also 22 non-`@modules/*` alias subpackages (dependency layer: kernel, infra; tool packages: tool-base, tool-runtime, tool-agent, tool-browser, tool-code, tool-desktop, tool-mcp, tool-media, tool-session, tool-task, tool-web, tool-workspace, tool-office, office; capability packages: hooks, knowledge, mcp, plugins, tasks, workflow), which together with the 23 above make 45 subdirectories containing `package.json` (M-A); see [STATUS.md](STATUS.md) for both definitions.
 
 ---
 
-## 🖥 桌面客户端
+## 🖥 Desktop client
 
-`client/` 目录包含基于 **Tauri v2 + React** 的桌面客户端：
+The `client/` directory contains a desktop client built with **Tauri v2 + React**:
 
 ```bash
 cd client
@@ -430,100 +432,100 @@ bun run tauri dev
 
 ---
 
-## 🏗 构建变体
+## 🏗 Build variants
 
-按使用场景选变体（能力差异以 [app/docs/安装部署/变体能力矩阵.md](app/docs/安装部署/变体能力矩阵.md) 为准）：
+Choose a variant by use case (capability differences per [app/docs/安装部署/变体能力矩阵.md](app/docs/安装部署/变体能力矩阵.md)):
 
 ```bash
-bun run build:coding      # 编程版（默认推荐：个人版 + LSP / Notebook / 代码分析）
-bun run build:personal    # 个人版（核心 + 消息通道 + 插件 + 文件转换）
-bun run build:core        # 核心版（最小功能集：仅 CLI + 7 个基础工具，不含通道）
-bun run build:enterprise  # 企业版（编程版 + Slack/Discord + Auth/Audit/Sandbox/Office）
+bun run build:coding      # Coding edition (recommended default: personal + LSP / Notebook / code analysis)
+bun run build:personal    # Personal edition (core + messaging channels + plugins + file conversion)
+bun run build:core        # Core edition (minimal feature set: CLI + 7 basic tools only, no channels)
+bun run build:enterprise  # Enterprise edition (coding + Slack/Discord + Auth/Audit/Sandbox/Office)
 ```
 
-> 构建脚本缺省变体为 `coding`；只想要最小可运行底座选 `core`，需要企业级通道与审计选 `enterprise`。
+> The build script defaults to `coding`; choose `core` for the smallest runnable base, or `enterprise` for enterprise channels and auditing.
 
 ---
 
-## 🏗 工程细节（维护者向）
+## 🏗 Engineering details (for maintainers)
 
-技术栈、启动架构（T0–T3）、六层依赖图与改动落点速查已移至 [app/docs/概念与架构/architecture.md](app/docs/概念与架构/architecture.md)（分层以唯一事实源 [`scripts/modules-to-layers.json`](./scripts/modules-to-layers.json) 为准，`bun run lint:arch` 硬拦跨层）。
+The tech stack, startup architecture (T0–T3), six-layer dependency graph, and quick change-location guide have moved to [app/docs/概念与架构/architecture.md](app/docs/概念与架构/architecture.md) (layering uses the single source of truth [`scripts/modules-to-layers.json`](./scripts/modules-to-layers.json); `bun run lint:arch` hard-blocks cross-layer violations).
 
-工程取向（均**有代码与门禁兜底**，不是口号）：
+Engineering stances (all **enforced by code and gates**, not slogans):
 
-- **可复现优先 / 模型可见 ⇔ 已落盘**：凡进入模型请求的内容（提示词、工具清单、注入上下文、检索结果）都必须落为会话事件（`events.jsonl`）；事件类型三处登记由编译期强制（漏登记即 `TS2322`）。
-- **写前持久化（Write-Ahead）**：渲染所依赖的数据先落盘再渲染；工具调用完成/失败、输出截断、会话切换等关键节点即时落盘，切换前 `flush` 且带超时保护。
-- **架构门禁化**：六层分层（`entry > ui > app > service > infra > core`）与跨层违规、基础设施重复实现、数据模型分叉等由 `lint:arch` / `lint:infra` / `lint:kernel` 脚本化检查。
-- **数据库是唯一事实来源**：模型、供应商、定价、上下文窗口、能力标签全部读 DB，禁止按模型名硬编码属性表。
-- **自带评测与真实语料自测**：能力评测、基线与回归门禁内建于仓库（含 7 攻击变体 + 1 良性对照的成对安全测量、判分器自检控制题、`pass^k` 可靠性口径）；检索基准以仓库自身文档为语料，语料为空直接报错。
+- **Reproducibility first / model-visible ⇔ persisted**: anything entering a model request (prompts, tool list, injected context, retrieval results) must be persisted as session events (`events.jsonl`); triple registration of event types is compile-time enforced (`TS2322` if missed).
+- **Write-ahead persistence**: data the rendering depends on is persisted before rendering; key nodes such as tool-call completion/failure, output truncation, and session switching persist immediately; `flush` before switching with timeout protection.
+- **Architecture gates**: the six layers (`entry > ui > app > service > infra > core`), cross-layer violations, duplicate infrastructure implementations, and data-model divergence are script-checked by `lint:arch` / `lint:infra` / `lint:kernel`.
+- **The database is the sole source of truth**: models, providers, pricing, context windows, and capability tags all read from the DB; hardcoded per-model attribute tables are forbidden.
+- **Built-in evaluation and real-corpus self-test**: capability evaluation, baselines, and regression gates are built into the repo (including paired security measurement with 7 attack variants + 1 benign control, scorer self-check control tasks, and `pass^k` reliability semantics); the retrieval benchmark uses the repo's own docs as corpus and errors out on an empty corpus.
 
 ---
 
-## 📋 版本
+## 📋 Version
 
-当前版本：**v0.4.0**
+Current version: **v0.4.0**
 
-版本管理遵循 [语义化版本规范](.trae/rules/versioning.md)：
-- 修订号 — 按需升，每次发版 +1（Bug 修复、文档更新、小重构）
-- 次版本 — 每月/每迭代 +1，修订号归零（新增功能、新通道接入、架构重构）
-- 主版本 — 达到 v1.0.0 标准时一次性从 0.x.x 跳到 1.0.0
+Versioning follows [Semantic Versioning](.trae/rules/versioning.md):
+- Patch — bumped as needed, +1 per release (bug fixes, documentation updates, small refactors)
+- Minor — +1 monthly/per iteration, patch reset to zero (new features, new channel integrations, architecture refactors)
+- Major — jump from 0.x.x to 1.0.0 once when reaching the v1.0.0 standard
 
-### 🚀 版本更新记录
+### 🚀 Release notes
 
 #### v0.4.0 (2026-12-20)
-默认安全三档、LibreOffice Kit 办公链路、远程模板与发布工程
+Default-security tiers, LibreOffice Kit office pipeline, remote templates, and release engineering
 
-- ✅ **默认安全三档** - 仅工作区 / 需确认 / 全开三档贯通 CLI 与 Web；审批卡风险级 / 参数摘要 / 工作区标记；自动放行审计回放可见
-- ✅ **LibreOffice Kit 办公链路** - Kit 优先 / soffice 回退；旧格式读取导出、xlsx `sheet`/`range`、`missingFonts`、`office:edit` 增强与 PDF 字体/折行修复
-- ✅ **远程模板注册表** - 清单校验 / 缓存 / 安装 / 卸载 / 更新提示、MCP Resource、前端市场与可选定时检查（默认关）
-- ✅ **发布与工程** - `security:demo`、`release:notes` 固定发布说明、Docker 一键脚本、README/贡献入口与 macOS Kit CI 实机矩阵
-- ✅ 完整历史见 [CHANGELOG.md](CHANGELOG.md)
+- ✅ **Default-security tiers** - Workspace-only / Ask / Full tiers wired through CLI and Web; approval card risk level / argument summary / workspace marker; auto-allow audit visible in replay
+- ✅ **LibreOffice Kit office pipeline** - Kit-first / soffice fallback; legacy format read/export, xlsx `sheet`/`range`, `missingFonts`, enhanced `office:edit`, and PDF font/wrapping fixes
+- ✅ **Remote template registry** - manifest validation / cache / install / uninstall / update hints, MCP Resource, frontend marketplace, and optional scheduled checks (off by default)
+- ✅ **Release and engineering** - `security:demo`, fixed `release:notes` output, Docker one-click scripts, README/contributing entry points, and macOS Kit CI real-machine matrix
+- ✅ Full history in [CHANGELOG.md](CHANGELOG.md)
 
-> 📚 **完整版本历史见 [CHANGELOG.md](./CHANGELOG.md)** —— 本处仅保留最新一版摘要（单一事实源：变更记录不在两处重复维护）。
-
----
-
-## 🙏 致谢
-
-Liri 的诞生离不开 AI Agent 领域众多先行者的启发。在此致以诚挚感谢：
-
-### 参考与对标项目
-
-| 项目 | 贡献 |
-|------|------|
-| [OpenClaw](https://github.com/tsotnikov/openclaw) | 多通道 AI 网关架构、ACP 协议设计的对标参考 |
-| [Hermes Agent](https://github.com/NEXUS-Bots/Hermes) | 自改进 AI 代理、ContextEngine 压缩策略的对标参考 |
-| [Codex](https://github.com/openai/codex) | Rust 编码引擎、Sandbox 容器隔离的参考 |
-| [Cline](https://github.com/cline/cline) | VS Code AI 插件模式、MCP 集成的参考 |
-
-### 平台与框架
-
-| 项目 | 贡献 |
-|------|------|
-| [Microsoft](https://www.microsoft.com) | TypeScript 语言、VS Code 编辑器、AutoGen 多代理框架等基础设施 |
-| [GitHub](https://github.com) | 代码托管、GitHub Actions CI/CD、Copilot 推动 AI 编码革命 |
-| [OpenTelemetry](https://opentelemetry.io) | 可观测性标准与 SDK，支撑应用监控与性能分析 |
-| [Bun](https://bun.sh)（Oven.sh） | 高性能 JavaScript 运行时与工具链 |
-| [Tauri](https://tauri.app) | 轻量级桌面客户端框架 |
-| [React + Ink](https://github.com/vadimdemedes/ink) | 终端 UI 渲染方案 |
-
-### 个人致谢
-
-特别感谢 [Andrej Karpathy](https://github.com/karpathy) 等先行者在 AI Agent、LLM 应用和开源领域的开创性工作，为整个社区指明了方向。
-
-感谢我人生中遇到的每一个人——家人、朋友、同事、同学。
-
-你们的陪伴、启发、支持和包容,塑造了今天的我和这个项目。每一行代码背后,都有你们留下的痕迹。
-
-谢谢你们。
+> 📚 **Complete version history in [CHANGELOG.md](./CHANGELOG.md)** — only the latest release summary is kept here (single source of truth: change records are not maintained in two places).
 
 ---
 
-## 🤝 贡献
+## 🙏 Acknowledgements
 
-项目正处于积极开发阶段。欢迎通过 Issue 反馈问题、提交 Feature Request 或贡献代码。
+Liri would not exist without the many pioneers in the AI Agent field. Sincere thanks:
 
-第一次贡献可从 [CONTRIBUTING.md](CONTRIBUTING.md) 的三条最小路径开始（新增工具 / 修通道 bug / 修 lint 误报），每条都写清改哪些文件、跑哪些门禁；也可以从 [`good first issue`](https://github.com/cocosoft/Liri/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) 标签挑小任务。
+### Reference and benchmarked projects
+
+| Project | Contribution |
+|------|------|
+| [OpenClaw](https://github.com/tsotnikov/openclaw) | Reference for multi-channel AI gateway architecture and ACP protocol design |
+| [Hermes Agent](https://github.com/NEXUS-Bots/Hermes) | Reference for self-improving AI agents and ContextEngine compaction strategy |
+| [Codex](https://github.com/openai/codex) | Reference for Rust coding engine and sandbox container isolation |
+| [Cline](https://github.com/cline/cline) | Reference for VS Code AI plugin patterns and MCP integration |
+
+### Platforms and frameworks
+
+| Project | Contribution |
+|------|------|
+| [Microsoft](https://www.microsoft.com) | Infrastructure such as the TypeScript language, VS Code editor, and AutoGen multi-agent framework |
+| [GitHub](https://github.com) | Code hosting, GitHub Actions CI/CD, and Copilot driving the AI coding revolution |
+| [OpenTelemetry](https://opentelemetry.io) | Observability standards and SDKs powering app monitoring and performance analysis |
+| [Bun](https://bun.sh) (Oven.sh) | High-performance JavaScript runtime and toolchain |
+| [Tauri](https://tauri.app) | Lightweight desktop client framework |
+| [React + Ink](https://github.com/vadimdemedes/ink) | Terminal UI rendering approach |
+
+### Personal thanks
+
+Special thanks to pioneers such as [Andrej Karpathy](https://github.com/karpathy) for their groundbreaking work in AI Agents, LLM applications, and open source, showing the way for the whole community.
+
+Thanks to everyone I have met in life — family, friends, colleagues, classmates.
+
+Your companionship, inspiration, support, and tolerance shaped who I am today and this project. Behind every line of code are traces you left behind.
+
+Thank you.
+
+---
+
+## 🤝 Contributing
+
+The project is in active development. Issues, feature requests, and code contributions are welcome.
+
+First-time contributors can start with the three minimal paths in [CONTRIBUTING.md](CONTRIBUTING.md) (add a tool / fix a channel bug / fix a lint false positive); each explains which files to change and which gates to run. You can also pick small tasks from the [`good first issue`](https://github.com/cocosoft/Liri/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) label.
 
 ---
 
@@ -531,6 +533,6 @@ Liri 的诞生离不开 AI Agent 领域众多先行者的启发。在此致以�
 
 **Liri · OpenLiri** — MIT License
 
-让你的终端和消息应用都装上 AI 大脑
+Put an AI brain into both your terminal and messaging apps
 
 </div>

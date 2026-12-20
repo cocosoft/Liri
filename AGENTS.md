@@ -30,8 +30,9 @@
 | 前端开发 | [frontend.md](.trae/rules/frontend.md) | 前端规范（React 19 + TS + TailwindCSS + Zustand） |
 | 模型/AI 相关 | [model-usage.md](.trae/rules/model-usage.md) | 模型使用规则（DB 唯一事实来源、禁止硬编码模型名/属性表） |
 | 路径/存储操作 | [paths.md](.trae/rules/paths.md) | 路径使用规范（三层分离架构、统一入口 `environment/paths.ts`） |
-| 版本规划 | [versioning.md](.trae/rules/versioning.md) | 版本管理规范 |
+| 版本规划 | [versioning.md](.trae/rules/versioning.md) | 版本管理规范（含中英双语 README 同步） |
 | 版本一致性 | [version-consistency.md](.trae/rules/version-consistency.md) | 版本号一致性检查 |
+| 文档/README 维护 | [readme-maintenance.md](.trae/rules/readme-maintenance.md) | README 中英双语维护规则 RM01–RM08（同提交同步、单一事实源、版本/数字/链接门禁，防文档漂移） |
 | 部署/安全 | [operations.md](.trae/rules/operations.md) | 运维 Checklist |
 | 工具/命令治理 | [tool-governance.md](.trae/rules/tool-governance.md) | 审批-权限关系不变量、三轴分档、逐工具隔离自证、ask 出口登记、拦截结果归因、声明枚举覆盖（TG01–TG09） |
 | 对标分析 | [benchmark-rules.md](.trae/rules/benchmark-rules.md) | 对标分析规范 |
@@ -70,6 +71,7 @@
 | 新输入/中断/审批怎么处理？ | [INV-EC-C1–C4 控制权](.trae/rules/execution-contract.md) |
 | 上下文压缩/截断该落什么事件？ | [INV-EC-B1–B4 容量](.trae/rules/execution-contract.md) + [context-contract.md](.trae/specs/context-contract.md) |
 | 改了执行契约怎么验证？ | [execution-contract.md §5 三层验证](.trae/rules/execution-contract.md) + `bun run contract:golden` |
+| 改 README 怎么避免中英文 / 数字漂移？ | [readme-maintenance.md](.trae/rules/readme-maintenance.md) — 同提交同步两份 + 跑 `check-readme-counts` / `check-readme-links` |
 | 想对接国际公开基准 / 出对外标准报告？ | [eval-benchmarks.md](.trae/docs/eval-benchmarks.md)（用法与字段契约）+ [agent-benchmark-interop-20261216.md §10](.trae/specs/agent-benchmark-interop-20261216.md)（与官方口径的差距，**不得**把自测数值当官方榜单） |
 | 评测题/基线怎么改？ | `packages/evals/src/evals/baseline.json`（逐题登记地板）+ [benchmark-rules.md](.trae/rules/benchmark-rules.md)（对标分析方法论，**不是**跑基准的规范） |
 
@@ -103,7 +105,7 @@
 ## 规则体系说明
 
 - **规则分级**：MUST（违反即阻断）> SHOULD（需登记例外）> MAY（建议）
-- **规则文件总数**：18 个（`.trae/rules/`；含 `code-deletion.md` CD01–CD07、`session-budget.md` SB01–SB11 与 `tool-governance.md` TG01–TG09）
+- **规则文件总数**：19 个（`.trae/rules/`；含 `code-deletion.md` CD01–CD07、`session-budget.md` SB01–SB11、`tool-governance.md` TG01–TG09 与 `readme-maintenance.md` RM01–RM08）
 - **可执行检查**：`bun run lint:arch`（`scripts/lint-architecture.ts`，20+ 项检查，含 R48）+ `bun run lint:infra`（物理包边界 **R1–R47**，逐包边界项编号见 R9–R28）
 - **CI 门禁**：`.github/workflows/ci.yml`（`lint:gate-parity` 实测 **78 条** ci 门禁：77 覆盖 + 1 登记豁免 `test:guarded`；数值以门禁实跑输出为准）
 - **例外管理**：`scripts/layer-exceptions.json`（带过期衰减机制）

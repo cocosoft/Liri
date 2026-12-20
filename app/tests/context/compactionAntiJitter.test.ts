@@ -188,6 +188,43 @@ describe('B19 P1-A：estimateLowerBound 不直接触发 Tier3', () => {
       priv.evaluateCompaction = originalEval;
     }
   });
+
+  it('分层窗口 maxTokens 覆盖：压缩后仍超决策窗口 ⇒ true（不被 model 窗口重评掩盖）', async () => {
+    const orch = new CompactionOrchestrator();
+    const priv = orch as unknown as {
+      evaluateCompaction: (...args: unknown[]) => Promise<unknown>;
+      isStillOverBudget: (
+        messages: ChatMessage[],
+        ctx: { model: string; sessionId?: string },
+        maxTokensOverride?: number
+      ) => Promise<boolean>;
+    };
+    const messages = [
+      { role: 'user', content: '需求与设计约束'.repeat(40) },
+    ] as ChatMessage[];
+    const measured = estimateMessagesTokens(messages);
+    const originalEval = priv.evaluateCompaction;
+    // 模拟 model 窗口（128k）下评估为 skip：旧逻辑会据此误判「未超预算」
+    priv.evaluateCompaction = async () => ({
+      decision: 'skip',
+      rawInputTokens: measured,
+      uncalibratedTotal: measured,
+      calibratedTotal: measured,
+      estimateLowerBound: false,
+      maxTokens: 128000,
+      ratio: 0.01,
+    });
+    try {
+      await expect(
+        priv.isStillOverBudget(messages, { model: 'test-model' }, measured - 1)
+      ).resolves.toBe(true);
+      await expect(
+        priv.isStillOverBudget(messages, { model: 'test-model' }, measured + 1)
+      ).resolves.toBe(false);
+    } finally {
+      priv.evaluateCompaction = originalEval;
+    }
+  });
 });
 
 describe('B19 P1-A：降级归因新增 low_saving / lock_busy 可解释文案', () => {

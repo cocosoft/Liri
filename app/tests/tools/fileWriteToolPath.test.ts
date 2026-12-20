@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -72,5 +72,20 @@ describe('BUG-D：file_write 写入新建子目录', () => {
 
     expect(res.success).toBe(false);
     expect(String(res.error)).toContain('是文件而非目录');
+  });
+});
+
+describe('file_write append 指向不存在的文件（2026-12-21）', () => {
+  it('明确 not_found + 可执行提示，且不静默新建文件', async () => {
+    const tool = new FileWriteTool();
+    const res = await tool.execute(
+      { file_path: 'missing-v1.5.md', content: 'section', append: true },
+      { options: { cwd: dir } } as never
+    );
+
+    expect(res.success).toBe(false);
+    expect(String(res.error)).toContain('目标文件不存在，无法追加');
+    expect(String(res.error)).toContain('append=false');
+    expect(existsSync(join(dir, 'missing-v1.5.md'))).toBe(false);
   });
 });

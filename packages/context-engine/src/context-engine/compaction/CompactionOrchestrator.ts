@@ -1073,7 +1073,13 @@ export class CompactionOrchestrator {
       // 超时只中断 LLM 调用并保留 Tier2 结果，不再丢弃整个压缩成果）
       if (
         !result.applied ||
-        (await this.isStillOverBudget(result.messages, ctx))
+        (await this.isStillOverBudget(
+          result.messages,
+          ctx,
+          // 仅分层窗口（layer）需要传入决策的 maxTokens：此时 ctx 只能按 model 窗口重评，
+          // 会把 74,880 误判为「未超 128k 窗口」；model 口径保持原重评路径。
+          windowBasis === 'layer' ? decision.maxTokens : undefined
+        ))
       ) {
         logger.info('compaction:escalating_to_tier3', {
           reason: result.applied ? 'snip_insufficient' : 'snip_no_effect',
@@ -1734,8 +1740,18 @@ export class CompactionOrchestrator {
    */
   private async isStillOverBudget(
     messages: ChatMessage[],
-    ctx: CompactionContext
+    ctx: CompactionContext,
+    maxTokensOverride?: number
   ): Promise<boolean> {
+    // 2026-12-21（session_mxwgk0nxb19b04f959）：分层工作集压缩（windowBasis=layer，
+    // 决策 maxTokens=45000）下，Tier2 后实测 74,880 仍超 45,000；原实现用
+    // `evaluateCompaction(messages, ctx)` 按 **model 窗口（128k）** 重评 ⇒ 误判「不超窗」
+    // ⇒ 不升级 Tier3/后台压缩，只留下 still_over_budget_after_compaction 警告。
+    // 分层口径传入本次决策的 maxTokens（与 1178 行告警同尺）按全量实测判定，遵守 INV-EC-B4 不跨尺；
+    // model 口径保留原重评路径（兼容 tracker 口径与既有测试）。
+    if (typeof maxTokensOverride === 'number' && maxTokensOverride > 0) {
+      return estimateMessagesTokens(messages) > maxTokensOverride;
+    }
     const decision = await this.evaluateCompaction(messages, ctx);
     if (decision.decision !== 'trigger') return false;
     // B19 P1-A（EC-B4）：`estimateLowerBound=true` 表示决策估值可能是尾部估算下界，

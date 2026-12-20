@@ -468,9 +468,9 @@ export class TodoWriteTool extends BaseTool<Record<string, unknown>> {
     {
       name: 'session_id',
       type: 'string',
-      description: '待办列表的会话 ID',
+      description: '待办列表的会话 ID（默认当前会话，通常无需填写）',
       required: false,
-      default: 'default',
+      default: '',
     },
     {
       name: 'todo_id',
@@ -743,16 +743,15 @@ export class TodoWriteTool extends BaseTool<Record<string, unknown>> {
       });
     }
 
-    const {
-      action,
-      // T2 修复：session_id 默认值改用真实会话 ID——原实现 context.toolUseId 每次调用唯一，
-      // 同一会话多轮 add/update 之间断链（add 存到 A、update 查 B），任务永远无法更新
-      session_id = context.sessionId || 'default',
-      todo_id,
-      content,
-      status,
-      todos,
-    } = input;
+    const { action, todo_id, content, status, todos } = input;
+    // 2026-12-21（session_mxwgk0nxb19b04f959）：模型把 schema 默认值 "default" 当会话 ID
+    // 显式传入（write 存 "default"），而 list 不带 session_id 时走 context.sessionId
+    // ⇒ 同一会话的待办被拆成两个命名空间，list 报 "No todos found"、计划永远未收尾。
+    // 统一解析：空值 / "default" 一律归一到当前真实会话 ID。
+    const session_id = resolveTodoSessionId(
+      input.session_id,
+      context.sessionId
+    );
 
     try {
       onProgress?.({
@@ -1129,6 +1128,21 @@ export function normalizeWriteTodos(rawTodos: unknown[]): Array<
       updatedAt: new Date(),
     };
   });
+}
+
+/**
+ * 解析待办命名空间归属（纯函数，可测试）。
+ *
+ * 模型有时把 schema 默认值 `"default"` 当会话 ID 显式传入，而后续 list/update 省略
+ * session_id 时走 `context.sessionId`；两者若不归一，会变成两个独立待办列表。
+ */
+export function resolveTodoSessionId(
+  inputSessionId: unknown,
+  contextSessionId?: string
+): string {
+  const raw = typeof inputSessionId === 'string' ? inputSessionId.trim() : '';
+  if (raw && raw !== 'default') return raw;
+  return contextSessionId || 'default';
 }
 
 /**

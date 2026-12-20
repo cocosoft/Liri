@@ -497,6 +497,22 @@ export class FileWriteTool extends BaseTool {
         effectiveContent = input.content as string;
       }
 
+      // 2026-12-21（session_mxwgk0nxb19b04f959）：append=true 指向不存在的文件时，
+      // 原实现直接 readFileWithEncoding 抛裸 ENOENT（failureKind=tool_error），
+      // 模型无法判断是"文件不存在"还是权限/路径故障。改为显式 not_found 并给可执行提示；
+      // 不自动新建（避免模型写错版本号时悄悄分裂出第二份文件）。
+      if (append && !isolated && !fs.existsSync(resolvedPath)) {
+        const missingTargetMsg =
+          `目标文件不存在，无法追加（append=true）: ${resolvedPath}。` +
+          `如需新建文件请使用 append=false（或省略 append）。`;
+        return createToolResult(missingTargetMsg, {
+          success: false,
+          error: missingTargetMsg,
+          failureKind: 'not_found',
+          newMessages: [{ role: 'system', content: missingTargetMsg }],
+        });
+      }
+
       if (isolated) {
         // 方案 A：写盘经隔离工作区；追加时先经环境读取既有内容（读不到 ⇒ 拒绝追加，避免覆盖）
         let existingContent = '';

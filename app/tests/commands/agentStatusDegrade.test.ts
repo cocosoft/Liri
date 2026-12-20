@@ -11,7 +11,10 @@
  * 故本项目不采用该手法；接线由代码审查守护（`handleAgentStatus` 内 `try { status = await … }`）。
  */
 import { describe, test, expect } from 'bun:test';
-import { describeStatusQueryFailure } from '../../src/commands/tools/ai/agent';
+import {
+  describeStatusQueryFailure,
+  serializeEngineAgents,
+} from '../../src/commands/tools/ai/agent';
 
 describe('P1-6 状态查询降级出口', () => {
   test('文案含"查询失败"与原始错误，且**不含**"未找到"措辞（不把环境故障读成没有此 Agent）', () => {
@@ -35,5 +38,20 @@ describe('P1-6 状态查询降级出口', () => {
     expect(failure).toContain('已降级为内存/引擎视图');
     // 给出可执行的下一步（而非只说失败）
     expect(failure).toContain('~/.pyapp/data');
+  });
+});
+
+describe('agent list --json：engineAgents 输出真实 agentId', () => {
+  test('不输出数组下标（0/1），保留 agentId 与 elapsedMs', () => {
+    const out = serializeEngineAgents([
+      { agentId: 'a-explore-1', elapsedMs: 123 },
+      { agentId: 'a-plan-2', elapsedMs: 456 },
+    ]);
+    expect(out).toEqual([
+      { id: 'a-explore-1', elapsedMs: 123 },
+      { id: 'a-plan-2', elapsedMs: 456 },
+    ]);
+    expect(out.map((item) => item.id)).not.toContain(0);
+    expect(out.map((item) => item.id)).not.toContain(1);
   });
 });

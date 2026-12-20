@@ -177,6 +177,22 @@ function getBgStats(tasks: BackgroundTaskInfo[]): {
 }
 
 /**
+ * 序列化引擎层活跃 Agent 供 `agent list --json` 输出。
+ *
+ * `SubAgentEngine.getActiveAgents()` 返回**数组**（`{ agentId, elapsedMs }`），
+ * 此前误当 Map 用 `Array.from(engineAgents.keys())` ⇒ 输出 `[{id:0},{id:1},…]`（数组下标），
+ * 对自动化调用方不可用（台账「agent list --json engineAgents 输出下标」）。
+ */
+export function serializeEngineAgents(
+  engineAgents: ReadonlyArray<{ agentId: string; elapsedMs: number }>
+): Array<{ id: string; elapsedMs: number }> {
+  return engineAgents.map((agent) => ({
+    id: agent.agentId,
+    elapsedMs: agent.elapsedMs,
+  }));
+}
+
+/**
  * 显示活跃Agent列表
  */
 async function handleAgentList(
@@ -217,7 +233,7 @@ async function handleAgentList(
         status: a.status,
         duration: Date.now() - a.startTime,
       })),
-      engineAgents: Array.from(engineAgents.keys()).map((id) => ({ id })),
+      engineAgents: serializeEngineAgents(engineAgents),
       backgroundTasks: {
         active: activeBgTasks.map((t) => ({
           taskId: t.taskId,

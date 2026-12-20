@@ -44,5 +44,5 @@ PDF({
 - `extract` / `info` 依赖 `pdf-parse`，**本构建未安装** ⇒ 调用会 **fail-closed** 返回明确错误
   （不再返回占位文本/`unknown` 这类"假成功"），并提示改用 `media_pdf_extract` / `file_read`。
 - 手写 PDF 语法实现，适合**简单文本布局**；复杂版式请用 `doc_generate`（docx/xlsx/pptx/html）。
-- **Office 文档（docx/xlsx/pptx）转 PDF** 请用 `file_convert(target_format="pdf")`（经本机 LibreOffice 导出、保留原版式；缺 LibreOffice 返回环境不可用）。
-- **xlsx 公式重算** 用 `file_convert(target_format="xlsx")`；渲染抽查用 `document_render`；文档概览用 `doc_inspect`。
+- **Office 文档（docx/xlsx/pptx 及旧格式 doc/xls/ppt/odt/ods/odp）转 PDF** 请用 `file_convert(target_format="pdf")`（优先 LibreOffice Kit、缺失时回退本机 LibreOffice，保留原版式；都缺时返回环境不可用）。
+- **xlsx 公式重算** 用 `file_convert(target_format="xlsx")`（`.xlsx/.xls/.ods`，引擎同上）；渲染抽查用 `document_render`；文档概览用 `doc_inspect`。

@@ -237,7 +237,7 @@
 
 **使用场景**: 用户提到 Word/Excel/PowerPoint/PDF 等办公文档的创建、渲染、重算或导出时作为第一跳。
 
-**说明**: 统一交付边界：产物默认落 `~/.pyapp/output/`、不自动进入项目成果面板，项目交付物用 `write_project_file`；中间脚本/临时预览图不进交付说明；渲染/导出/重算依赖本机 LibreOffice，缺依赖不得判 PASS。
+**说明**: 统一交付边界：产物默认落 `~/.pyapp/output/`、不自动进入项目成果面板，项目交付物用 `write_project_file`；中间脚本/临时预览图不进交付说明；渲染/导出/重算引擎优先 LibreOffice Kit（已安装于 `~/.pyapp/tools/libreoffice-kit` 或环境变量 `LIRI_LIBREOFFICE_KIT_CLI` 指定），否则回退本机 LibreOffice（`soffice`），都缺时不得判 PASS。安装 Kit 需用户明确同意（`npm install --ignore-scripts --prefix ~/.pyapp/tools/libreoffice-kit @deepseek-ai/libreoffice-kit@0.1.5`；运行时需 Node/Bun，Windows 另需 VC++ v14，Linux 走 WASM）。
 
 **示例**:
 ```bash
@@ -282,7 +282,7 @@
 
 **使用场景**: 生成 PPT/演示文稿/汇报材料。
 
-**说明**: 用 `---` 分页并调用 `doc_generate(type="pptx")`；标题 ≤6 字、每页 ≤3 要点、≥80% 配图意图；用 `document_render` 抽查版式（需本机 LibreOffice）；原生回退不支持图表/备注/母版/切换动画。
+**说明**: 用 `---` 分页并调用 `doc_generate(type="pptx")`；标题 ≤6 字、每页 ≤3 要点、≥80% 配图意图；用 `document_render` 抽查版式（Office 优先 LibreOffice Kit，回退本机 LibreOffice）；原生回退不支持图表/备注/母版/切换动画。
 
 **示例**:
 ```bash
@@ -293,11 +293,11 @@
 
 ### 19. office-render - 文档渲染
 
-**描述**: 渲染文档页面为图片以检查版式：PDF 走内置渲染，docx/xlsx/pptx 依赖本机 LibreOffice。
+**描述**: 渲染文档页面为图片以检查版式：PDF 走内置渲染；Office 优先 LibreOffice Kit，未安装则回退本机 LibreOffice。
 
 **使用场景**: 用户询问版式、图表、图片、空白页、字体，或文本不足以回答版式问题时。
 
-**说明**: 调用 `document_render`（单次最多 20 页，dpi 72-300）；xlsx/docx/pptx 的页码按 LibreOffice 转出 PDF 的页序选择（xlsx 不支持按 sheet 名或单元格范围渲染）；空白/全透明渲染图视为失败并停止，不得声称渲染成功；缺 LibreOffice 返回"无法验证"，不得 PASS；渲染图是临时产物，不进入交付说明。
+**说明**: 调用 `document_render`（单次最多 20 页，dpi 72-300）；xlsx/docx/pptx 的页码按转换后 PDF 的页序选择；仅当 LibreOffice Kit 可用时，xlsx 支持按 `sheet` 名与可选 `range`（如 A1:D20）直接渲染 PNG；空白/全透明渲染图视为失败并停止，不得声称渲染成功；缺 LibreOffice Kit/LibreOffice 返回"无法验证"，不得 PASS；渲染图是临时产物，不进入交付说明。
 
 **示例**:
 ```bash
@@ -308,11 +308,11 @@
 
 ### 20. office-recalculate - xlsx 公式重算
 
-**描述**: 重算 .xlsx 公式缓存值：通过 `file_convert(target_format="xlsx")` 调用本机 LibreOffice 重算并保留公式。
+**描述**: 重算 .xlsx 公式缓存值：通过 `file_convert(target_format="xlsx")` 调用 LibreOffice Kit（优先）或本机 LibreOffice 重算并保留公式。
 
 **使用场景**: 生成的 xlsx 含公式但缺少缓存值，或修改输入后需要刷新计算结果。
 
-**说明**: 缺 LibreOffice 时如实返回"无法重算"，不得把公式替换成常量或把旧缓存当新结果；失败不覆盖目标、不产生半成品。
+**说明**: `.xls/.ods` 在 LibreOffice Kit 可用时也可重算；缺 LibreOffice Kit/LibreOffice 时如实返回"无法重算"，不得把公式替换成常量或把旧缓存当新结果；失败不覆盖目标、不产生半成品。
 
 **示例**:
 ```bash
@@ -323,11 +323,11 @@
 
 ### 21. office-export-pdf - Office 导出 PDF
 
-**描述**: 将 docx/xlsx/pptx 导出为 PDF：通过 `file_convert(target_format="pdf")` 调用本机 LibreOffice，保持原版式。
+**描述**: 将 docx/xlsx/pptx（及旧格式 doc/xls/ppt/odt/ods/odp）导出为 PDF：通过 `file_convert(target_format="pdf")` 调用 LibreOffice Kit（优先）或本机 LibreOffice，保持原版式。
 
 **使用场景**: 把 Word/Excel/PPT 转成 PDF 或需要 PDF 交付物。
 
-**说明**: 校验产物非空、以 `%PDF-` 开头且页数 > 0；缺 LibreOffice/损坏/加密时返回明确错误；**导出成功 ≠ 视觉验收通过**，需结合 `office-verify` / `office-render` 抽查版式。
+**说明**: 校验产物非空、以 `%PDF-` 开头且页数 > 0；缺 LibreOffice Kit/LibreOffice/损坏/加密时返回明确错误；**导出成功 ≠ 视觉验收通过**，需结合 `office-verify` / `office-render` 抽查版式。
 
 **示例**:
 ```bash

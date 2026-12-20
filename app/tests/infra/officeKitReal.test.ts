@@ -4,7 +4,13 @@
  * 运行前用 LIRI_LIBREOFFICE_KIT_CLI + LIRI_LIBREOFFICE_KIT_RUNTIME 指向已安装的 kit 包。
  */
 import { describe, expect, it, beforeAll, afterAll } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as XLSX from 'xlsx';
@@ -75,6 +81,24 @@ describe('LibreOffice Kit 真实引擎集成（K1）', () => {
     )?.[1] as { f?: string; v?: unknown } | undefined;
     expect(formulaCell?.f).toContain('SUM');
     expect(Number(formulaCell?.v)).toBe(30);
+  }, 60000);
+
+  it('真实 Kit：旧格式 .xls → PDF 导出（复用 Kit 转换路径）', async () => {
+    if (!HAS_KIT) return;
+    // SheetJS biff8 writer 不写公式；本用例验证 BIFF8 旧容器经 Kit 转 PDF
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['项目', '数值'],
+      ['A', 2],
+      ['B', 3],
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, 'Summary');
+    const input = join(dir, 'legacy.xls');
+    writeFileSync(input, XLSX.write(wb, { type: 'buffer', bookType: 'biff8' }));
+    const out = join(dir, 'out', 'legacy-xls.pdf');
+    const res = await exportOfficeToPdf(input, out);
+    expect(res.size).toBeGreaterThan(0);
+    expect(readFileSync(out).subarray(0, 5).toString()).toBe('%PDF-');
   }, 60000);
 
   it('真实 Kit：docx 渲染第 1 页（renderer 含 libreoffice-kit）', async () => {

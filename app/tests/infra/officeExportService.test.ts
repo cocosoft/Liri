@@ -328,4 +328,88 @@ describe('Office → PDF 导出 / 公式重算（注入 runner）', () => {
       else process.env.LIRI_LIBREOFFICE_KIT_RUNTIME = prevRuntime;
     }
   });
+
+  it('exportOfficeToPdf：旧格式 .doc/.ppt 复用 Kit 导出 PDF；非法扩展名仍拒绝', async () => {
+    for (const ext of ['.doc', '.ppt']) {
+      const input = join(dir, `legacy${ext}`);
+      const output = join(dir, 'out', `legacy${ext}.pdf`);
+      writeFileSync(input, 'legacy-binary');
+      const calls: string[][] = [];
+      const result = await exportOfficeToPdf(input, output, {
+        kit: FAKE_KIT,
+        kitRunner: async (_entry, args) => {
+          calls.push(args);
+          const dest = args[args.indexOf('--output') + 1]!;
+          writeFileSync(dest, '%PDF-1.7\n% legacy kit\n%%EOF\n');
+          return {
+            ok: true,
+            code: 0,
+            stderr: '',
+            stdout: JSON.stringify({ backend: 'native', missingFonts: [] }),
+          };
+        },
+      });
+      expect(result.filePath).toBe(output);
+      expect(calls[0]?.[0]).toBe('convert');
+      expect(calls[0]).toContain(input);
+      expect(readFileSync(output).subarray(0, 5).toString()).toBe('%PDF-');
+    }
+
+    const txt = join(dir, 'not-office.txt');
+    writeFileSync(txt, 'plain');
+    let kitCalled = false;
+    try {
+      await exportOfficeToPdf(txt, join(dir, 'out', 'not-office.pdf'), {
+        kit: FAKE_KIT,
+        kitRunner: async () => {
+          kitCalled = true;
+          return { ok: true, code: 0, stderr: '', stdout: '{}' };
+        },
+      });
+      throw new Error('should have thrown');
+    } catch (err) {
+      expect(err).toBeInstanceOf(DocumentRenderError);
+      expect((err as DocumentRenderError).code).toBe('RENDER_FAILED');
+    }
+    expect(kitCalled).toBe(false);
+  });
+
+  it('recalculateXlsxFormulas：旧格式 .xls 在 Kit 可用时可重算并输出 xlsx', async () => {
+    const input = join(dir, 'legacy-book.xls');
+    const output = join(dir, 'out', 'legacy-book.xlsx');
+    writeFileSync(input, makeWorkbookBuffer(true));
+    const calls: string[][] = [];
+    const result = await recalculateXlsxFormulas(input, output, {
+      kit: FAKE_KIT,
+      kitRunner: async (_entry, args) => {
+        calls.push(args);
+        const dest = args[args.indexOf('--output') + 1]!;
+        const wb = XLSX.read(makeWorkbookBuffer(true), {
+          type: 'buffer',
+          cellFormula: true,
+        });
+        const ws = wb.Sheets[wb.SheetNames[0]!]!;
+        ws['B3'] = { t: 'n', f: 'SUM(B2:B2)', v: 7 };
+        writeFileSync(
+          dest,
+          XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })
+        );
+        return {
+          ok: true,
+          code: 0,
+          stderr: '',
+          stdout: JSON.stringify({ backend: 'native', missingFonts: [] }),
+        };
+      },
+    });
+    expect(calls[0]?.[0]).toBe('recalculate');
+    expect(result.formulaCount).toBe(1);
+    expect(result.filePath).toBe(output);
+    const wb = XLSX.read(readFileSync(output), {
+      type: 'buffer',
+      cellFormula: true,
+    });
+    const ws = wb.Sheets[wb.SheetNames[0]!]!;
+    expect(ws['B3']?.v).toBe(7);
+  });
 });

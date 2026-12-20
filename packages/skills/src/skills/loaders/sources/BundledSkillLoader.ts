@@ -580,12 +580,12 @@ skill-name/
 ### 阶段③：成稿
 1. 替换所有图片占位符为实际 filePath
 2. 调用 doc_generate 生成最终文档
-3. 如用户需要 PDF：调用 \`file_convert(file_path, target_format="pdf")\` 从 docx/pptx 导出（依赖本机 LibreOffice；缺依赖会返回环境不可用，如实告知，不得声称已导出）
+3. 如用户需要 PDF：调用 \`file_convert(file_path, target_format="pdf")\` 从 docx/pptx 导出（优先 LibreOffice Kit，缺失时回退本机 LibreOffice；缺引擎会返回环境不可用，如实告知，不得声称已导出）
 4. 返回文件路径
 
 ### 阶段④：验收（2026-12-08）
 1. 调用 \`office-verify\`（或按其步骤用真实工具：\`doc_inspect\` 查结构与页数、\`document_render\` 渲染抽查、\`file_read\` 抽查内容）对产物做机械验收。
-2. \`document_render\` 返回后端不可用 / \`soffice\` 不可用时如实说明"无法验证"，**不得判 PASS**。
+2. \`document_render\` 返回后端不可用 / 引擎（LibreOffice Kit 或 \`soffice\`）不可用时如实说明"无法验证"，**不得判 PASS**。
 3. FAIL 时按验收结论修复后重试一次；仍失败则如实交付并说明缺口。
 
 ## PPT 精炼规则（仅 pptx 格式）
@@ -660,7 +660,7 @@ skill-name/
 - 生成：\`doc_generate\`（docx/xlsx/pptx/html，officecli 优先 + 原生回退）
 - 转换：\`file_convert\`（target_format: md/docx/pdf/xlsx；pdf = Office→PDF 导出，xlsx = 公式重算；源格式支持 docx/xlsx/xls/pptx/pdf/csv/epub/html/ipynb/outlook_msg/image/audio/rss/zip/plain_text）
 - PDF：\`pdf\` **仅生成**（extract/info 本构建不可用，会 fail-closed 报错；读取 PDF 内容用 \`doc_inspect\` / \`media_pdf_extract\` / \`file_read\`）
-- 概览与渲染：\`doc_inspect\`（跨格式概览，不返回正文）；\`document_render\`（页面渲染，PDF 内置，Office 依赖本机 LibreOffice，单次最多 20 页）
+- 概览与渲染：\`doc_inspect\`（跨格式概览，不返回正文）；\`document_render\`（页面渲染，PDF 内置，Office 优先 LibreOffice Kit、回退本机 LibreOffice，单次最多 20 页）
 - 画布：\`canvas\`；图像：\`image\` 系列
 - 邮件/日历：\`app/packages/office/{email,calendar}\`，主要经模块/HTTP 接线，需核实是否注册为 LLM 工具
 
@@ -701,7 +701,7 @@ skill-name/
 用户请求：${args || '（未指定主题，请先询问）'}
 
 ## 执行流程
-1. 明确格式（docx/xlsx/pptx/html）与受众；信息不足时用 \`ask_user_question\` 一次问清。PDF 不是 \`doc_generate\` 的输出类型：需要 PDF 时先生成 docx/pptx/html，再调用 \`file_convert(file_path, target_format="pdf")\` 导出（依赖本机 LibreOffice，缺依赖如实告知）。
+1. 明确格式（docx/xlsx/pptx/html）与受众；信息不足时用 \`ask_user_question\` 一次问清。PDF 不是 \`doc_generate\` 的输出类型：需要 PDF 时先生成 docx/pptx/html，再调用 \`file_convert(file_path, target_format="pdf")\` 导出（引擎优先 LibreOffice Kit，未装则回退本机 LibreOffice；缺引擎如实告知）。
 2. 需要分阶段打磨时，按 doc-workflow 执行：大纲 → 用户确认 → 内容+配图 → 成稿。
 3. 配图：含 imageHint 的节点用 \`image_generate\` 生成；失败保留占位符并说明，不要伪造图片。
 4. 调用 \`doc_generate\` 生成，返回文件路径与格式。
@@ -746,8 +746,8 @@ skill-name/
 ## 验收步骤（按顺序，优先真实工具）
 1. **存在性**：文件存在且大小 > 0；否则 FAIL。
 2. **结构概览**：调用 \`doc_inspect(filePath)\` 检查真实格式、页数与文本覆盖，按其 next call 建议选择后续通道；格式不符或无法解析记 FAIL。
-3. **渲染**：调用 \`document_render(file_path, pageRange?, dpi?, format?)\` 渲染页面图片（PDF 用内置渲染器；docx/xlsx/pptx 依赖本机 LibreOffice，单次最多 20 页）。
-   - 若返回 \`RENDER_BACKEND_UNAVAILABLE\` 或本机缺少 \`soffice\`：结论写"无法验证"并给出安装/替代建议，**不得判 PASS**。
+3. **渲染**：调用 \`document_render(file_path, pageRange?, dpi?, format?)\` 渲染页面图片（PDF 用内置渲染器；docx/xlsx/pptx 优先 LibreOffice Kit，未装则回退本机 LibreOffice，单次最多 20 页）。
+   - 若返回 \`RENDER_BACKEND_UNAVAILABLE\` 或缺少引擎（LibreOffice Kit / \`soffice\`）：结论写"无法验证"并给出安装/替代建议，**不得判 PASS**。
    - 渲染图不存在、大小为 0、空白或全透明 ⇒ 视为渲染失败，不得当成功预览。
 4. **内容抽查**：用 \`file_read\`（文档自动转 Markdown）或 \`media_pdf_extract\` 检查关键标题/段落是否存在。注意：\`pdf\` 工具**仅支持 generate**，extract/info 本构建不可用（fail-closed），不要用它读取内容。
 5. **PDF 导出校验（可选）**：对 docx/xlsx/pptx 调用 \`file_convert(file_path, target_format="pdf")\` 导出，确认产物非空、以 \`%PDF-\` 开头且页数 > 0；导出成功 ≠ 视觉验收通过。
@@ -758,7 +758,7 @@ skill-name/
 ## 结论格式（只允许三种）
 - PASS：附证据（文件大小、doc_inspect 页数/结构、渲染页数与抽查结果）。
 - FAIL：附失败步骤 + 可照抄的修复命令/参数。
-- 无法验证：说明缺少哪个依赖（如 LibreOffice/soffice），以及用户可执行的安装命令。
+- 无法验证：说明缺少哪个依赖（如 LibreOffice Kit / LibreOffice/soffice），以及用户可执行的安装命令。
 
 ## 禁止
 - 不得在未渲染时判 PASS。
@@ -822,7 +822,8 @@ skill-name/
 - 产物默认落全局输出目录 \`~/.pyapp/output/\`，不属于任何项目、不会登记到「成果」面板；项目交付物用 \`write_project_file\`（优先 \`source_file\`）写入该项目 output/。
 - 中间脚本、临时预览/渲染图不属于交付物，不写进交付说明。
 - \`doc_generate\` 只生成 docx/xlsx/pptx/html；PDF 需先生成再 \`file_convert(target_format="pdf")\` 导出。
-- 渲染/导出/重算依赖本机 LibreOffice(\`soffice\`)；缺依赖时返回环境不可用，如实说明"无法验证"，**不得判 PASS**。
+- 渲染/导出/重算引擎：优先 LibreOffice Kit（已安装于 \`~/.pyapp/tools/libreoffice-kit\` 或环境变量 \`LIRI_LIBREOFFICE_KIT_CLI\` 指定），否则回退本机 LibreOffice(\`soffice\`)；都缺时返回环境不可用，如实说明"无法验证"，**不得判 PASS**。安装 Kit 需用户明确同意（\`npm install --ignore-scripts --prefix ~/.pyapp/tools/libreoffice-kit @deepseek-ai/libreoffice-kit@0.1.5\`；运行时需 Node/Bun，Windows 另需 VC++ v14，Linux 走 WASM）。
+- 旧格式 \`doc\`/\`xls\`/\`ppt\` 的导出/重算复用同一引擎（Kit 优先）。
 - 先定位真实文件路径，再按子技能步骤执行；不确定时用 \`tool_search\` 核实工具注册名。`,
         },
       ];
@@ -869,7 +870,7 @@ skill-name/
 - 定位方式：通过 Markdown 标题/段落/列表/表格重建，不支持对既有 docx 做局部原位编辑。
 - \`officecli\` 可用时走高保真路径。
 - 原生回退支持：标题/列表/段落/表格/图片/粗斜体/代码；**不支持目录、页眉页脚、图表**。需要这些能力时确认 \`officecli\` 可用，否则如实说明限制。
-- 需要 PDF：生成 docx 后调用 \`file_convert(file_path, target_format="pdf")\`（需本机 LibreOffice；缺依赖如实说明，不得假装成功）。
+- 需要 PDF：生成 docx 后调用 \`file_convert(file_path, target_format="pdf")\`（引擎优先 LibreOffice Kit，回退本机 LibreOffice；缺引擎如实说明，不得假装成功）。
 
 ## 交付
 - 默认落 \`~/.pyapp/output/\`，不自动进入项目成果面板；项目交付物用 \`write_project_file\`（优先 \`source_file\`）写入该项目 output/。
@@ -910,7 +911,7 @@ skill-name/
 1. 确认字段、数据来源与是否需要公式；信息不足时用 \`ask_user_question\` 一次问清。
 2. 内容用 Markdown 表格组织：首行表头，一列一字段，避免合并单元格；数值直接写数字（不要加单位/千分位），公式写成 \`=SUM(B2:B3)\` 形式。
 3. 调用 \`doc_generate(title, content/content_file, type="xlsx")\` 生成。
-4. 若需要刷新公式缓存值：按 \`office-recalculate\` 调用 \`file_convert(file_path, target_format="xlsx")\`（依赖本机 LibreOffice；缺依赖如实返回"无法重算"，不得把旧缓存当新结果或把公式改成常量）。
+4. 若需要刷新公式缓存值：按 \`office-recalculate\` 调用 \`file_convert(file_path, target_format="xlsx")\`（引擎优先 LibreOffice Kit，回退本机 LibreOffice；缺引擎如实返回"无法重算"，不得把旧缓存当新结果或把公式改成常量）。
 5. 校验：用 \`doc_inspect\` 查看概览，用 \`file_read\` 抽查表头/数据/公式是否写入。
 
 ## 保真边界（如实告知）
@@ -960,7 +961,7 @@ skill-name/
 2. 用 \`---\` 分隔每页幻灯片（每页首行标题 + 要点/表格/图片）；内容较长时先落盘 Markdown 文件，再用 \`doc_generate(content_file=...)\`。
 3. 配图：用 \`image_generate\` 生成后插入对应页；失败保留占位符并说明，不伪造图片。
 4. 调用 \`doc_generate(title, content/content_file, type="pptx")\` 生成。
-5. 验收：用 \`doc_inspect\` 查结构与页数；用 \`document_render\` 渲染抽查版式（Office 渲染依赖本机 LibreOffice；缺失时结论为"无法验证"，不得判 PASS）。
+5. 验收：用 \`doc_inspect\` 查结构与页数；用 \`document_render\` 渲染抽查版式（Office 渲染优先 LibreOffice Kit，回退本机 LibreOffice；缺失时结论为"无法验证"，不得判 PASS）。
 
 ## PPT 精炼规则
 - 标题精炼：每页标题 ≤6 字（改写，不是截断）。
@@ -984,7 +985,7 @@ skill-name/
   {
     name: 'office-render',
     description:
-      '渲染文档页面为图片以检查版式：PDF 走内置渲染，docx/xlsx/pptx 依赖本机 LibreOffice；空白/透明图视为失败，依赖缺失时如实报无法验证。',
+      '渲染文档页面为图片以检查版式：PDF 走内置渲染；Office 优先 LibreOffice Kit，未安装则回退本机 LibreOffice；xlsx 在 Kit 下支持按工作表/区域渲染；空白/透明图视为失败，缺引擎时如实报无法验证。',
     aliases: ['文档渲染', '页面渲染'],
     routingHint: '渲染文档页面/检查版式/发现空白页',
     whenToUse:
@@ -1009,15 +1010,15 @@ skill-name/
 ## 执行步骤
 1. 先调用 \`doc_inspect(filePath)\` 获取页数/格式，决定页码范围。
 2. 调用 \`document_render(file_path, pageRange?, dpi?, format?, attachToContext?)\`：
-   - PDF 使用内置渲染器；docx/xlsx/pptx 需本机 LibreOffice(\`soffice\`)。
+   - PDF 使用内置渲染器；docx/xlsx/pptx 优先 LibreOffice Kit，未安装则回退本机 LibreOffice(\`soffice\`)。
    - 单次最多 20 页；\`pageRange\` 支持 \`"1-3"\` / \`"1,4,7-9"\` 等 1-based 写法；\`dpi\` 72-300（默认 144）。
 3. 检查返回的页面图片：文件不存在、大小为 0、空白或全透明 ⇒ 视为渲染失败并停止，不得声称渲染成功或判 PASS。
 4. 需要理解版式时用 \`image_analysis\`（action="vision"）查看渲染图。
 5. 仅当 \`document_render\` 不可用时，才允许用 \`bash\` 执行 \`soffice --headless --convert-to pdf\` / \`pdftoppm\` 作为 fallback，并在结论中明确标注"fallback"。
-6. 缺少 LibreOffice 或后端不可用（\`RENDER_BACKEND_UNAVAILABLE\`）⇒ 结论写"无法验证"，给出安装/替代建议，**不得判 PASS**。
+6. 缺少 LibreOffice Kit / LibreOffice 或后端不可用（\`RENDER_BACKEND_UNAVAILABLE\`）⇒ 结论写"无法验证"，给出安装/替代建议，**不得判 PASS**。
 
 ## 边界
-- xlsx/docx/pptx 的页码按 LibreOffice 转出 PDF 的页序选择；xlsx 不支持按 sheet 名或单元格范围渲染。
+- xlsx/docx/pptx 的页码按转换后 PDF 的页序选择；仅当 LibreOffice Kit 可用时，xlsx 支持按 \`sheet\` 名与可选 \`range\`（如 \`A1:D20\`）直接渲染（输出 PNG）。
 - 渲染图落在受管临时目录，属于临时产物，不属于交付物，不写进交付说明。
 - 不删除用户原始文件；清理临时产物。
 - 导出/渲染成功不等于内容与版式正确，需结合观察结果给出证据。`,
@@ -1028,7 +1029,7 @@ skill-name/
   {
     name: 'office-recalculate',
     description:
-      '重算 .xlsx 公式缓存值：通过 file_convert(target_format="xlsx") 调用本机 LibreOffice 重算并保留公式；缺依赖时如实返回无法重算，不回退成常量。',
+      '重算 .xlsx 公式缓存值：通过 file_convert(target_format="xlsx") 调用 LibreOffice Kit（优先）或本机 LibreOffice 重算并保留公式；缺依赖时如实返回无法重算，不回退成常量。',
     aliases: ['公式重算', '重算公式'],
     routingHint: '重算 xlsx 公式/刷新缓存值',
     whenToUse:
@@ -1049,10 +1050,10 @@ skill-name/
 目标文件：${args || '（未指定，请先询问 .xlsx 路径）'}
 
 ## 执行步骤
-1. 确认输入是 \`.xlsx\`；其他格式如实说明不支持重算（可先转换，但不要伪造结果）。
-2. 调用 \`file_convert(file_path, target_format="xlsx")\`：由本机 LibreOffice headless 重算公式缓存值并写入输出目录；仅当公式仍被保留且校验通过才落盘，失败不覆盖目标、不产生半成品。
+1. 确认输入是 \`.xlsx\`（旧格式 \`.xls\`/\`.ods\` 在 LibreOffice Kit 可用时也可重算）；其他格式如实说明不支持重算（可先转换，但不要伪造结果）。
+2. 调用 \`file_convert(file_path, target_format="xlsx")\`：由 LibreOffice Kit（优先）或本机 LibreOffice headless 重算公式缓存值并输出 \`.xlsx\`；仅当公式仍被保留且校验通过才落盘，失败不覆盖目标、不产生半成品。
 3. 校验：用 \`doc_inspect\` 或 \`file_read\` 检查关键公式仍是公式（如 \`=SUM(...)\`）且缓存值已更新为预期结果。
-4. 若缺 LibreOffice 或返回环境不可用：结论写"无法重算"，不得把公式替换成常量，不得把旧缓存当作新结果。
+4. 若缺 LibreOffice Kit/LibreOffice 或返回环境不可用：结论写"无法重算"，不得把公式替换成常量，不得把旧缓存当作新结果。
 5. 输出产物路径，说明是否成功重算与校验证据。
 
 ## 边界
@@ -1065,7 +1066,7 @@ skill-name/
   {
     name: 'office-export-pdf',
     description:
-      '将 docx/xlsx/pptx 导出为 PDF：通过 file_convert(target_format="pdf") 调用本机 LibreOffice，保持原版式；校验非空与 %PDF- 头，导出成功不等于视觉验收通过。',
+      '将 docx/xlsx/pptx（及旧格式 doc/xls/ppt/odt/ods/odp）导出为 PDF：通过 file_convert(target_format="pdf") 调用 LibreOffice Kit（优先）或本机 LibreOffice，保持原版式；校验非空与 %PDF- 头，导出成功不等于视觉验收通过。',
     aliases: ['导出pdf', '转pdf'],
     routingHint: 'Office 文档导出 PDF（docx/xlsx/pptx → PDF）',
     whenToUse: '用户要求把 Word/Excel/PPT 转成 PDF，或需要 PDF 交付物时使用。',
@@ -1082,13 +1083,13 @@ skill-name/
           type: 'text',
           text: `# Office 文档导出 PDF
 
-目标文件：${args || '（未指定，请先询问 docx/xlsx/pptx 路径）'}
+目标文件：${args || '（未指定，请先询问 Office 文档路径）'}
 
 ## 执行步骤
-1. 确认输入为 \`docx\` / \`xlsx\` / \`pptx\`（md/html/txt 的 PDF 生成请用 \`pdf\` 工具；其他格式先如实说明）。
-2. 调用 \`file_convert(file_path, target_format="pdf")\`：经本机 LibreOffice 导出 PDF（保留原版式，不经过 Markdown 重排），产物落在 \`~/.pyapp/output/\`。
+1. 确认输入为 \`docx\` / \`xlsx\` / \`pptx\`（旧格式 \`doc\`/\`xls\`/\`ppt\` 与 \`odt\`/\`ods\`/\`odp\` 在 LibreOffice Kit 可用时也支持；md/html/txt 的 PDF 生成请用 \`pdf\` 工具；其他格式先如实说明）。
+2. 调用 \`file_convert(file_path, target_format="pdf")\`：经 LibreOffice Kit（优先）或本机 LibreOffice 导出 PDF（保留原版式，不经过 Markdown 重排），产物落在 \`~/.pyapp/output/\`。
 3. 校验产物：文件存在且大小 > 0、以 \`%PDF-\` 开头、用 \`doc_inspect\` 确认页数 > 0。
-4. 缺 LibreOffice / 源文件损坏或加密 ⇒ 工具返回明确错误（如环境不可用），如实告知并给出可执行建议，不得假装导出成功。
+4. 缺 LibreOffice Kit/LibreOffice / 源文件损坏或加密 ⇒ 工具返回明确错误（如环境不可用），如实告知并给出可执行建议，不得假装导出成功。
 5. **导出成功 ≠ 版式验收通过**：需要视觉确认时按 \`office-verify\` / \`office-render\` 抽查页面。
 
 ## 边界

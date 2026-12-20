@@ -296,6 +296,10 @@
 - ✅ **macOS 假红** - `mobilePairing` 用例不再用 1ms TTL 与 runner 时钟赛跑
 <!-- EVIDENCE-VIEWS:END -->
 
+### 待并入 v0.4.1（未发布）
+
+- ⏳ **PR #50 · 项目自动命名清洗（待合入）** - `fix(chat)`：清洗 `【…】` 引用块 / 被截断的 Windows 路径 / 纯路径分隔符输入，超长截断不留下未闭合括号或末尾反斜杠（Fixes #42）；本地 `projectNameSanitize` 9 pass；**不包含在 v0.4.0，计划合入并发布于 v0.4.1**（PR 合并后改为 ✅）
+
 #### v0.4.0 (2026-12-20)  默认安全三档、LibreOffice Kit 办公链路、远程模板与发布工程
 
 - ✅ **默认安全三档与审计** - 三档 preset（仅工作区 / 需确认 / 全开）单一映射贯通 CLI 与 Web 安全胶囊（合并原协作胶囊）；审批卡固定展示风险级 / 工具名 / 参数摘要 / 工作区内外标记；会话级沙箱权限位落库；`approval:auto` 双写安全审计与会话事件 `permission/auto_allowed`（轨迹回放可见）；`security:demo` 复用 7 攻击 + 1 良性对照语料校验断言基线

@@ -36,7 +36,6 @@ import { useChatDraft } from "./useChatDraft";
 // 语音/发送在右；计划/执行、自动执行、详略、临时对话的入口已收敛。
 // 2026-11-10（A′ v3）：权限 × 自主度两个正交旋钮合并为**一个**「协作方式」三档胶囊。
 import ReplyModeMenu from "./ReplyModeMenu";
-import CollaborationPill from "./CollaborationPill";
 import SecurityTierPill from "./SecurityTierPill";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { toChatMode, type ReplyMode } from "./replyModeOptions";
@@ -1484,30 +1483,13 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
                     disabled={!currentSession}
                   />
                   {/* P3（2026-11-07）：两个旋钮语义不同，用分隔线 + 分组提示区分：
-                      左＝回答模式（模型档位/工具集），右＝协作方式（谁做决定 + 要不要问） */}
+                      左＝回答模式（模型档位/工具集），右＝默认安全档位（P0 三档 + 许愿式 / 高级） */}
                   <span
                     aria-hidden="true"
                     className="mx-0.5 h-3 w-px shrink-0 bg-gray-300 dark:bg-gray-600"
                   />
-                  {/* A′ v3（2026-11-10）：权限 × 自主度收敛为一个三档胶囊，一次写两个字段 */}
-                  <CollaborationPill
-                    sessionId={currentSession?.id}
-                    autonomy={currentSession?.autonomy}
-                    permissionMode={currentSession?.permissionMode}
-                    onChanged={({ autonomy, permissionMode }) => {
-                      const changedId = currentSession?.id;
-                      if (!changedId) return;
-                      useRootStore.setState((s) => ({
-                        chatSessions: s.chatSessions.map((item) =>
-                          item.id === changedId
-                            ? { ...item, autonomy, permissionMode }
-                            : item,
-                        ),
-                      }));
-                    }}
-                    disabled={isStreaming}
-                  />
-                  {/* 2026-12-20（P0 默认安全 Web UI）：三档 preset（仅工作区 / 需确认 / 全开） */}
+                  {/* 2026-12-20 合并为单一胶囊：原 CollaborationPill 与三档安全胶囊重复
+                      （同写 permission_mode）→ 安全三档为主轴，许愿式/高级 9 档折叠进同一菜单 */}
                   <SecurityTierPill
                     sessionId={currentSession?.id}
                     permissionMode={currentSession?.permissionMode}
@@ -1525,11 +1507,21 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
                                 approvalMode: preset.approvalMode,
                                 permissionMode: preset.permissionMode,
                                 sandboxPermissionLevel: preset.permissionLevel,
-                                ...(preset.tier === "ask" &&
-                                item.autonomy === "demand"
+                                ...(item.autonomy === "demand"
                                   ? { autonomy: "interactive" as const }
                                   : {}),
                               }
+                            : item,
+                        ),
+                      }));
+                    }}
+                    onMetaChanged={({ autonomy, permissionMode }) => {
+                      const changedId = currentSession?.id;
+                      if (!changedId) return;
+                      useRootStore.setState((s) => ({
+                        chatSessions: s.chatSessions.map((item) =>
+                          item.id === changedId
+                            ? { ...item, autonomy, permissionMode }
                             : item,
                         ),
                       }));

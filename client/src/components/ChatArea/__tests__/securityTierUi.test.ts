@@ -102,13 +102,17 @@ describe("P0 默认安全三档：展示态反推", () => {
 });
 
 describe("P0 默认安全三档：许愿式互斥", () => {
-  it("切「需确认」时若在许愿式，同一请求收回 autonomy=interactive", () => {
+  it("切任一安全档位若在许愿式 ⇒ 同一请求收回 autonomy=interactive", () => {
     expect(autonomyPatchForTier("ask", "demand")).toEqual({
       autonomy: "interactive",
     });
+    expect(autonomyPatchForTier("workspace", "demand")).toEqual({
+      autonomy: "interactive",
+    });
+    expect(autonomyPatchForTier("full", "demand")).toEqual({
+      autonomy: "interactive",
+    });
     expect(autonomyPatchForTier("ask", "interactive")).toBeUndefined();
-    expect(autonomyPatchForTier("workspace", "demand")).toBeUndefined();
-    expect(autonomyPatchForTier("full", "demand")).toBeUndefined();
     expect(autonomyPatchForTier("workspace", undefined)).toBeUndefined();
   });
 });
@@ -170,6 +174,16 @@ describe("P0 默认安全三档：接线", () => {
     );
     expect(inputSrc).toContain("approvalMode={currentSession?.approvalMode}");
     expect(inputSrc).toContain("sessionType={currentSession?.sessionType}");
+  });
+
+  it("单一胶囊：ChatInput 不再渲染 CollaborationPill；许愿式/高级折叠进安全胶囊", () => {
+    expect(inputSrc).not.toContain("<CollaborationPill");
+    expect(inputSrc).not.toContain('from "./CollaborationPill"');
+    expect(inputSrc).toContain("onMetaChanged={");
+    expect(pillSrc).toContain("PermissionModeMenu");
+    expect(pillSrc).toContain("chat.collaboration.demand");
+    expect(pillSrc).toContain("sessionService.updateSessionMeta(");
+    expect(pillSrc).toContain("onMetaChanged?.(");
   });
 
   it("切换走 sessionService.updateSessionSecurityTier；全开需二次确认；失败不静默", () => {

@@ -13,7 +13,9 @@ import {
 import { TemplateMarketplace } from '@openliri/office/doc/template/TemplateMarketplace';
 import {
   DOC_TEMPLATE_AUTO_UPDATE_CHECK_ENV,
+  DOC_TEMPLATE_AUTO_UPDATE_INTERVAL_ENV,
   isRemoteTemplateAutoUpdateEnabled,
+  resolveRemoteTemplateAutoUpdateIntervalMs,
   RemoteTemplateRegistry,
   validateRemoteTemplateManifest,
   type RemoteTemplateManifest,
@@ -567,6 +569,56 @@ describe('RemoteTemplateRegistry · 定时自动更新检查（2026-12-20）', (
       expect(registry.isAutoUpdateCheckRunning()).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('环境变量间隔解析：合法取整 / 非法回退 6h；env 开启后可启动且 stop 幂等', () => {
+    const prevInterval = process.env[DOC_TEMPLATE_AUTO_UPDATE_INTERVAL_ENV];
+    const prevFlag = process.env[DOC_TEMPLATE_AUTO_UPDATE_CHECK_ENV];
+    const registry = new RemoteTemplateRegistry(
+      new TemplateEngine({ userTemplatesDir: null }),
+      {
+        registryUrl: '',
+        rootDir: join(tmpdir(), 'remote-templates-env-interval'),
+      }
+    );
+    try {
+      delete process.env[DOC_TEMPLATE_AUTO_UPDATE_INTERVAL_ENV];
+      expect(resolveRemoteTemplateAutoUpdateIntervalMs()).toBe(
+        6 * 60 * 60 * 1000
+      );
+
+      for (const bad of ['', 'abc', '0', '-5', 'NaN']) {
+        process.env[DOC_TEMPLATE_AUTO_UPDATE_INTERVAL_ENV] = bad;
+        expect(resolveRemoteTemplateAutoUpdateIntervalMs()).toBe(
+          6 * 60 * 60 * 1000
+        );
+      }
+      process.env[DOC_TEMPLATE_AUTO_UPDATE_INTERVAL_ENV] = '1234.9';
+      expect(resolveRemoteTemplateAutoUpdateIntervalMs()).toBe(1234);
+
+      process.env[DOC_TEMPLATE_AUTO_UPDATE_INTERVAL_ENV] = '25';
+      process.env[DOC_TEMPLATE_AUTO_UPDATE_CHECK_ENV] = '1';
+      expect(registry.startAutoUpdateCheck({ runImmediately: false })).toBe(
+        true
+      );
+      expect(registry.isAutoUpdateCheckRunning()).toBe(true);
+      registry.stopAutoUpdateCheck();
+      expect(registry.isAutoUpdateCheckRunning()).toBe(false);
+      // 重复 stop 幂等
+      expect(() => registry.stopAutoUpdateCheck()).not.toThrow();
+    } finally {
+      registry.stopAutoUpdateCheck();
+      if (prevInterval === undefined) {
+        delete process.env[DOC_TEMPLATE_AUTO_UPDATE_INTERVAL_ENV];
+      } else {
+        process.env[DOC_TEMPLATE_AUTO_UPDATE_INTERVAL_ENV] = prevInterval;
+      }
+      if (prevFlag === undefined) {
+        delete process.env[DOC_TEMPLATE_AUTO_UPDATE_CHECK_ENV];
+      } else {
+        process.env[DOC_TEMPLATE_AUTO_UPDATE_CHECK_ENV] = prevFlag;
+      }
     }
   });
 

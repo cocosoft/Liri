@@ -16,6 +16,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { resolve } from 'node:path';
 import { PermissionChecker } from '@openliri/infra/permission/PermissionChecker';
+import { setPermissionRuntimeDeps } from '@openliri/infra/permission/PermissionChecker';
 import { RuleManager } from '@openliri/infra/permission/RuleManager';
 
 const FLAG = 'FEATURE_SESSION_AUTO_LOCAL';
@@ -224,5 +225,45 @@ describe('P1：auto-local 的多根边界', () => {
       } as never
     );
     expect(d.type).toBe('allow');
+  });
+
+  it('#48 auto-local 命中时 auditAutoAllow 收到 approval:auto（含 sessionId/toolName/risk）', async () => {
+    process.env[FLAG] = 'true';
+    const calls: Array<Record<string, unknown>> = [];
+    setPermissionRuntimeDeps({
+      unattendedMode: {
+        isUnattended: () => false,
+        shouldAutoApprove: () => false,
+      },
+      inboxManager: {
+        submit: async () => ({ id: 'mock', status: 'pending' }),
+      },
+      auditAutoAllow: (event) => {
+        calls.push(event as unknown as Record<string, unknown>);
+      },
+    } as never);
+    try {
+      const d = await makeChecker().checkPermission(
+        fileWriteLike as never,
+        { file_path: 'inside-audit.txt', content: 'x' },
+        {
+          sessionId: 'sess-audit-auto',
+          toolName: fileWriteLike.name,
+          input: { file_path: 'inside-audit.txt', content: 'x' },
+          approvalMode: 'auto-local',
+          workspacePath: workspace,
+        } as never
+      );
+      expect(d.type).toBe('allow');
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatchObject({
+        rule: 'approval:auto',
+        toolName: 'file_write',
+        sessionId: 'sess-audit-auto',
+      });
+      expect(String(calls[0]?.detail)).toContain('session auto-local');
+    } finally {
+      setPermissionRuntimeDeps(null);
+    }
   });
 });

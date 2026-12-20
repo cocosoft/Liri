@@ -793,8 +793,8 @@ export interface CoreAPI {
   /** 删除会话 */
   deleteSession(sessionId: string): Promise<void>;
 
-  /** 清除所有会话 */
-  clearAllSessions(): Promise<void>;
+  /** 清除会话（可选按 moduleType 过滤；仅清理当前身份可访问的会话） */
+  clearAllSessions(moduleType?: string): Promise<void>;
 
   /** 切换当前会话 */
   switchSession(sessionId: string): Promise<void>;

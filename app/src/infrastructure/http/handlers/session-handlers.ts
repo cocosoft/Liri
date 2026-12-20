@@ -932,8 +932,14 @@ export async function handleClearAllSessions(
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    // P0-2（2026-12-20）：`moduleType` 必须从**原始 req.url** 解析 —— 路由分发拿到的
+    // `url` 已剥掉查询串（LocalHTTPService.ts:414），此前直接调无参 `clearAllSessions()`
+    // 会把 `?moduleType=chat` 当作全量清空（连项目会话一起删）。
+    const requestUrl = new URL(req.url ?? '', LOCAL_REQUEST_BASE_URL);
+    const moduleType =
+      requestUrl.searchParams.get('moduleType')?.trim() || undefined;
     const coreAPI = getCoreAPI();
-    await coreAPI.clearAllSessions();
+    await coreAPI.clearAllSessions(moduleType);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
     ctx.broadcastEvent('session:cleared', {});

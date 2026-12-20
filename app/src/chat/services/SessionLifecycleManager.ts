@@ -860,8 +860,15 @@ export class SessionLifecycleManager {
     const matchesModule = (metadata?: Record<string, unknown>): boolean => {
       return !moduleType || metadata?.moduleType === moduleType;
     };
+    // P0-2（2026-12-20）：批量清空必须按当前身份过滤归属（与 deleteSession 同口径），
+    // 否则多租户下用户 B 可清空用户 A 的会话。
+    const principal = getRequestPrincipal();
     const sessionIds = Array.from(this.chatSessions.entries())
-      .filter(([, s]) => matchesModule(s.metadata as Record<string, unknown>))
+      .filter(
+        ([, s]) =>
+          matchesModule(s.metadata as Record<string, unknown>) &&
+          canAccessSession(this._ownerOf(s), principal)
+      )
       .map(([id]) => id);
     for (const id of sessionIds) {
       this.hookChainManager.execute('chat', {
@@ -902,6 +909,14 @@ export class SessionLifecycleManager {
     const storedSessions = await this.sessionGateway.listSessions();
     for (const stored of storedSessions) {
       if (!matchesModule(stored.metadata as Record<string, unknown>)) continue;
+      if (
+        !canAccessSession(
+          (stored.metadata as { owner?: SessionOwner } | undefined)?.owner,
+          principal
+        )
+      ) {
+        continue;
+      }
       // @ignore-catch — 清理阶段best-effort删除会话，单个失败不阻塞其他
       await this.sessionGateway.deleteSession(stored.id).catch(() => {});
     }

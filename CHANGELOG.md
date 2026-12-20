@@ -296,6 +296,14 @@
 - ✅ **macOS 假红** - `mobilePairing` 用例不再用 1ms TTL 与 runner 时钟赛跑
 <!-- EVIDENCE-VIEWS:END -->
 
+#### v0.4.0 (2026-12-20)  默认安全三档、LibreOffice Kit 办公链路、远程模板与发布工程
+
+- ✅ **默认安全三档与审计** - 三档 preset（仅工作区 / 需确认 / 全开）单一映射贯通 CLI 与 Web 安全胶囊（合并原协作胶囊）；审批卡固定展示风险级 / 工具名 / 参数摘要 / 工作区内外标记；会话级沙箱权限位落库；`approval:auto` 双写安全审计与会话事件 `permission/auto_allowed`（轨迹回放可见）；`security:demo` 复用 7 攻击 + 1 良性对照语料校验断言基线
+- ✅ **LibreOffice Kit 办公文档链路** - 接入 Kit 适配器（Kit 优先 / 本机 soffice 回退）；旧格式 doc/ppt/xls/odt/ods/odp 读取与渲染；`document_render` 支持 xlsx `sheet`/`range` 与 `missingFonts`；`office:edit` 增 `op=help` 与复杂元素配方；渐进式办公技能与文档统一；PDF TrueType 子集化、TTC 支持与标准字体 Helvetica 折行修复；macOS Kit 实机验证并入 CI 必跑矩阵
+- ✅ **远程模板注册表** - 清单校验 / TTL 缓存与离线回退 / 安装 / 卸载 / 更新提示；接入 `doc_generate` 与 MCP Resource、前端模板市场面板；可选定时自动更新检查（opt-in，默认关闭、只检查不自动安装）
+- ✅ **多模态与执行链路** - 工具结果图片持久化与直连回落、`context/image-offload` 事件化与轨迹详情展示；微压缩保护与上下文截断事件；统一文档读取服务、PPT 演讲者备注/页序、文件读取与工具结果归因/沙箱修复；执行契约与审批续跑修复
+- ✅ **工程、分发与发布** - `bun run setup` 一键准备；`bun run security:demo` 与 `bun run release:notes`（安全演练 + 评测摘要固定格式）；Docker 一键脚本/文档修正与 `BUILD_VARIANT`；README 首页/默认安全表/贡献入口与开发指南；构建变体矩阵、支持等级证据与门禁增强
+
 #### v0.3.4 (2026-12-18)  修复 CLI 版本查询与 CLI 资产版本号回落 0.0.0
 
 - ✅ **`liri --version` 可用** - `main.ts` 新增 `--version` / `-v` / `version` 快速路径，直接输出版本并退出（不启动 HTTP / REPL / 通道）

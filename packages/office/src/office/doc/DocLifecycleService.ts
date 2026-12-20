@@ -217,6 +217,8 @@ export class DocLifecycleService {
       logger.info('模板引擎已就绪', {
         templateCount: this.templateEngine.templateCount,
       });
+      // 2026-12-20：远程模板定时自动更新检查（opt-in，默认关；见 RemoteTemplateRegistry）
+      this.remoteTemplateRegistry.startAutoUpdateCheck();
     }
 
     // 启动健康检查
@@ -229,6 +231,7 @@ export class DocLifecycleService {
   async onDestroy(): Promise<void> {
     logger.info('DocModule 销毁中...');
     this.stopHealthCheck();
+    this.remoteTemplateRegistry.stopAutoUpdateCheck();
     this.requestQueue.flush();
     for (const dispose of this.metaDisposers) dispose();
     this.metaDisposers = [];

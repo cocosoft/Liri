@@ -1,6 +1,6 @@
 # Liri Docker 安装指南
 
-> 适用版本：v0.4.x+ | 最后更新：2026-07-09
+> 适用版本：v0.4.x+ | 最后更新：2026-12-20
 
 ---
 
@@ -20,11 +20,11 @@ Liri 的 Docker 镜像采用**多阶段构建**策略，与 Windows 桌面版共
 
 | 阶段 | 说明 | 耗时 |
 |------|------|:--:|
-| 1. native-builder | 编译 Rust 原生加速插件（`rust:1.84-slim-bookworm`） | 2-3 分钟 |
-| 2. app-builder | `bun install` + `bun build` 打包 JS bundle（`oven/bun:latest`） | 1-2 分钟 |
-| 3. runtime | 组装最小运行镜像（`oven/bun:latest`） | ~10 秒 |
+| 1. native-builder | 编译 Rust 原生加速插件（`rust:1-slim-bookworm`，`cargo build --locked`） | 2-3 分钟 |
+| 2. app-builder | `bun install --frozen-lockfile` + `bun build` 打包 JS bundle（`oven/bun:1.4.2`） | 1-2 分钟 |
+| 3. runtime | 组装最小运行镜像（`oven/bun:1.4.2`） | ~10 秒 |
 
-**最终镜像**：约 60MB（不含基础层缓存），含 Bun 运行时 + 编译产物 + Rust 原生插件 + 文档。
+**最终镜像**：含 Bun 运行时 + 编译产物 + Rust 原生插件 + 文档（实际大小以 `docker images` 为准）。
 
 ---
 
@@ -87,21 +87,21 @@ docker compose -f docker/docker-compose.yml build
 ### 3.3 启动
 
 ```bash
-# 交互模式（等同 Windows 版双击 exe）
-docker compose -f docker/docker-compose.yml run --rm app
+# 交互模式（等同 Windows 版双击 exe；镜像默认 CMD 是 daemon，需显式覆盖）
+docker compose -f docker/docker-compose.yml run --rm app bun /app/dist/pyapp.js
 
-# 后台服务模式
+# 后台服务模式（daemon + HTTP，映射端口 3000）
 docker compose -f docker/docker-compose.yml up -d
 
 # 指定启动模式
-docker compose -f docker/docker-compose.yml run --rm app mcp     # MCP 服务
-docker compose -f docker/docker-compose.yml run --rm app daemon  # 守护进程
+docker compose -f docker/docker-compose.yml run --rm app bun /app/dist/pyapp.js mcp     # MCP 服务
+docker compose -f docker/docker-compose.yml run --rm app bun /app/dist/pyapp.js daemon  # 守护进程（容器内运行）
 ```
 
 > TIP：也可 `cd app/docker` 后直接运行，省略 `-f` 参数：
 > ```bash
 > cd app/docker
-> docker compose build && docker compose run --rm app
+> docker compose build && docker compose run --rm app bun /app/dist/pyapp.js
 > ```
 
 ---
@@ -153,8 +153,8 @@ app/
 |------|------|
 | 首次构建 | `docker compose -f docker/docker-compose.yml build` |
 | 重新构建（不使用缓存） | `docker compose -f docker/docker-compose.yml build --no-cache` |
-| 交互模式 | `docker compose -f docker/docker-compose.yml run --rm app` |
-| MCP 服务 | `docker compose -f docker/docker-compose.yml run --rm app mcp` |
+| 交互模式 | `docker compose -f docker/docker-compose.yml run --rm app bun /app/dist/pyapp.js` |
+| MCP 服务 | `docker compose -f docker/docker-compose.yml run --rm app bun /app/dist/pyapp.js mcp` |
 | 后台启动 | `docker compose -f docker/docker-compose.yml up -d` |
 | 查看实时日志 | `docker compose -f docker/docker-compose.yml logs -f` |
 | 查看最近 100 行 | `docker compose -f docker/docker-compose.yml logs --tail 100` |
@@ -242,7 +242,7 @@ server {
 
 ### 7.4 健康检查
 
-`docker-compose.yml` 已内置健康检查（`curl http://localhost:3000/health`），可在编排中依赖此状态。
+`docker-compose.yml` 已内置健康检查：容器内用 `bun -e` 请求 `http://127.0.0.1:3000/v1/health/report`（每 30s 一次、`start_period 30s`），可在编排中依赖此状态。
 
 ### 7.5 日志管理
 
@@ -293,21 +293,23 @@ docker compose -f docker/docker-compose.yml logs -f
 
 ## 九、构建变体
 
-> 本节参考 [构建变体优化方案](../../dev_docs/20260709/build-variant-optimization.md)。
+> 变体能力差异见 [变体能力矩阵](./变体能力矩阵.md)。
 
 Liri 支持 4 种构建变体：`core`、`personal`、`coding`、`enterprise`。
 
 Docker 构建默认为 `coding` 变体。如需构建其他变体：
 
 ```bash
-# 方式一：修改 Dockerfile 中的 build-variant 命令
-# RUN bun run scripts/build-variant.ts --variant=enterprise
-
-# 方式二：通过构建参数传递（待 build-variant-optimization P0-2 实施）
+# 方式一：docker build 经构建参数传递（Dockerfile 已声明 ARG BUILD_VARIANT）
+cd app
 docker build \
   --build-arg BUILD_VARIANT=enterprise \
   -t liri-enterprise:latest \
   -f docker/Dockerfile .
+
+# 方式二：compose 经环境变量传入（docker-compose.yml 的 build.args）
+cd app
+BUILD_VARIANT=enterprise docker compose -f docker/docker-compose.yml build
 ```
 
 ---
@@ -315,7 +317,7 @@ docker build \
 ## 十、常见问题
 
 **Q: 构建失败，提示 "bun: command not found"？**
-A: 确保 Docker 可以正常拉取 `oven/bun:latest` 镜像。若网络受限，可预先 `docker pull oven/bun:latest`。
+A: 确保 Docker 可以正常拉取 `oven/bun:1.4.2` 镜像。若网络受限，可预先 `docker pull oven/bun:1.4.2`。
 
 **Q: Rust 原生插件编译失败？**
 A: 不影响核心功能，原生插件会优雅降级。如需跳过：编辑 `Dockerfile`，注释掉 `native-builder` 阶段和 `COPY --from=native-builder` 行。
@@ -353,4 +355,4 @@ docker images | grep liri
 | [docker-run.bat](../../docker/docker-run.bat) | Windows 一键启动脚本 |
 | [Makefile](../../docker/Makefile) | Linux/Mac 管理脚本 |
 | [.env.example](../../.env.example) | 环境变量模板 |
-| [构建变体优化方案](../../dev_docs/20260709/build-variant-optimization.md) | 变体构建方案 |
+| [变体能力矩阵](./变体能力矩阵.md) | 构建变体能力差异 |

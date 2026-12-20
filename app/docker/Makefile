@@ -22,33 +22,33 @@ setup: check-env build
 # ── 构建镜像 ──
 .PHONY: build
 build:
-	docker compose -f ../$(COMPOSE_FILE) build
+	$(COMPOSE_CMD) build
 
-# ── 交互模式（等同 Windows 版双击 exe） ──
+# ── 交互模式（等同 Windows 版双击 exe；镜像默认 CMD 是 daemon，这里显式覆盖） ──
 .PHONY: run
 run:
-	docker compose -f ../$(COMPOSE_FILE) run --rm app
+	$(COMPOSE_CMD) run --rm app bun /app/dist/pyapp.js
 
 # ── 后台服务模式 ──
 .PHONY: up
 up:
-	docker compose -f ../$(COMPOSE_FILE) up -d
+	$(COMPOSE_CMD) up -d
 
 # ── 查看日志 ──
 .PHONY: logs
 logs:
-	docker compose -f ../$(COMPOSE_FILE) logs -f
+	$(COMPOSE_CMD) logs -f
 
 # ── 停止服务 ──
 .PHONY: down
 down:
-	docker compose -f ../$(COMPOSE_FILE) down
+	$(COMPOSE_CMD) down
 
 # ── 清理 ──
 .PHONY: clean
 clean:
-	docker compose -f ../$(COMPOSE_FILE) down -v
-	docker rmi py_app-app:latest 2>/dev/null || true
+	$(COMPOSE_CMD) down -v --remove-orphans
+	-docker rmi ghcr.io/cocosoft/liri:prod 2>/dev/null
 
 # ── 检查 .env ──
 .PHONY: check-env

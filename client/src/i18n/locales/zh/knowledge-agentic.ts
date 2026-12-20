@@ -167,6 +167,7 @@ export const zhKnowledgeAgentic = {
       channelMessage: "通道消息",
       sessionStart: "会话开始",
       sessionEnd: "会话结束",
+      permissionAutoAllowed: "权限自动放行",
     },
     filter: {
       search: "搜索",

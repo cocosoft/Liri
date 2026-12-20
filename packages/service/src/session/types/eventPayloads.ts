@@ -1521,6 +1521,22 @@ export interface LiriEventMap {
     scopeKind: 'once' | 'session' | 'task' | 'always';
   };
 
+  // ─── 权限自动放行审计（P0 默认安全清单 L52，2026-12-20；log-only） ───
+  /**
+   * `auto-local` 自动放行审计（会话回放可见；不入消息 surface）。
+   *
+   * 与 `security-audit.log` 的 `approval:auto` 同源（入口 `auditAutoAllow` 双写）；
+   * 只记工具/风险/规则/依据，不落明文参数。
+   */
+  'permission/auto_allowed': {
+    toolName: string;
+    risk: string;
+    /** 命中规则（当前会话事件只写 `approval:auto`；保留枚举与审计口径一致） */
+    rule: 'approval:auto' | 'approval:sandbox' | 'approval:eval-domain';
+    /** 放行依据（如 `session auto-local: workspace-bounded write`） */
+    detail?: string;
+  };
+
   // ─── 状态机转移审计（P2-1 / R09-013，2026-11-24） ───
   /**
    * 持久化状态机的**通用转移审计**（log-only，不进消息 surface）。

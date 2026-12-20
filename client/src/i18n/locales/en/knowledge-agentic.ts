@@ -172,6 +172,7 @@ export const enKnowledgeAgentic = {
       channelMessage: "Channel message",
       sessionStart: "Session start",
       sessionEnd: "Session end",
+      permissionAutoAllowed: "Auto-allowed",
     },
     filter: {
       search: "Search",

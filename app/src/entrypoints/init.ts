@@ -1132,10 +1132,15 @@ async function startDeferredPrefetches(): Promise<void> {
           // 由**入口**注入 ⇒ `permission`(infra) 不静态导入 `security`（避免运行时环）。
           const { logSecurityAuditEvent } =
             await import('@openliri/infra/security');
+          // P5-1（2026-10-28）：审批四段事件的落盘出口 —— 由入口注入 ⇒
+          // `permission`(infra) 不静态依赖 `chat`(service)。开关在 sink 内按
+          // `config.json → approvalFourStage.enabled`（默认关）判定。
+          const { emitPermissionAutoAllowed, installApprovalAuditSink } =
+            await import('@openliri/service/runtime/api/approvalAuditSink');
           setPermissionRuntimeDeps({
             unattendedMode,
             inboxManager,
-            auditAutoAllow: (e) =>
+            auditAutoAllow: (e) => {
               logSecurityAuditEvent({
                 timestamp: new Date(),
                 command: e.toolName,
@@ -1151,13 +1156,19 @@ async function startDeferredPrefetches(): Promise<void> {
                 behavior: 'allow',
                 decision: 'auto_allowed',
                 riskLevel: e.risk,
-              }),
+              });
+              // P0 L52（2026-12-20）：`approval:auto` 同时落会话事件（回放可见）；
+              // 沙箱豁免 / 评测领域放行保持只在 security-audit.log，避免高频事件膨胀。
+              if (e.rule === 'approval:auto' && e.sessionId) {
+                emitPermissionAutoAllowed(e.sessionId, {
+                  toolName: e.toolName,
+                  risk: e.risk,
+                  rule: e.rule,
+                  detail: e.detail,
+                });
+              }
+            },
           });
-          // P5-1（2026-10-28）：审批四段事件的落盘出口 —— 由入口注入 ⇒
-          // `permission`(infra) 不静态依赖 `chat`(service)。开关在 sink 内按
-          // `config.json → approvalFourStage.enabled`（默认关）判定。
-          const { installApprovalAuditSink } =
-            await import('@openliri/service/runtime/api/approvalAuditSink');
           await installApprovalAuditSink();
         } catch (error) {
           logger.warning('权限运行时依赖注入失败（非关键）', { error });

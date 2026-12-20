@@ -13,7 +13,7 @@ title Liri Docker 一键启动
 ::   docker-run setup     一键配置 + 构建 + 运行
 :: =============================================================================
 
-set COMPOSE_FILE=..\docker-compose.yml
+set COMPOSE_FILE=docker-compose.yml
 
 :: 切换到脚本所在目录
 cd /d "%~dp0"
@@ -39,7 +39,7 @@ if "%1"=="clean" goto clean
 echo [Liri] 启动交互模式...
 echo 首次运行请先执行: %~nx0 setup
 echo.
-docker compose -f %COMPOSE_FILE% run --rm app
+docker compose -f %COMPOSE_FILE% run --rm app bun /app/dist/pyapp.js
 goto end
 
 :build
@@ -97,13 +97,13 @@ if %errorlevel% neq 0 (
 :: 启动交互模式
 echo [完成] 构建成功，启动交互模式...
 echo.
-docker compose -f %COMPOSE_FILE% run --rm app
+docker compose -f %COMPOSE_FILE% run --rm app bun /app/dist/pyapp.js
 goto end
 
 :clean
 echo [Liri] 清理数据...
-docker compose -f %COMPOSE_FILE% down -v
-docker rmi Liri-app:latest 2>nul
+docker compose -f %COMPOSE_FILE% down -v --remove-orphans
+docker rmi ghcr.io/cocosoft/liri:prod 2>nul
 echo [完成] 已清理
 goto end
 

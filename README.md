@@ -116,7 +116,7 @@ cd app && bun run security:demo
 ## ⚠️ 已知限制
 
 - **桌面 preview 未签名**：Windows SmartScreen / macOS 会拦截，属预期，见 [INSTALL-PREVIEW.md](app/docs/INSTALL-PREVIEW.md)。
-- **Bun 强绑定**：不支持 Node.js 运行时；若不想本机装 Bun 可用 Docker 部署（一键体验仍在补齐，见 [安装部署](app/docs/安装部署/index.md)）。
+- **Bun 强绑定**：不支持 Node.js 运行时；若不想本机装 Bun 可用 Docker 部署：`cd app && cp .env.example .env` 填 Key 后 `docker compose -f docker/docker-compose.yml up -d`；Windows/macOS 也可用 `app/docker/docker-run.bat` / `make setup` 一键脚本（详见 [Docker 部署](app/docs/安装部署/docker.md)）。
 - **能力成熟度不一**：消息通道并非都支持交互卡片或文件上传（各通道能力以 `ChannelCapabilities` 与渠道文档为准）；媒体 / 语音 / 桌面等能力也存在实验性或平台差异，支持等级见 [app/docs/SUPPORT-LEVELS.md](app/docs/SUPPORT-LEVELS.md) 与 [STATUS.md](STATUS.md)。
 - **外部成熟度**：项目仍在早期快速迭代；对外稳定面为会话事件格式、工具注册方式、通道适配接口，其余接口可能变。
 - **Windows 沙箱边界**：bash 写隔离在 Windows 依赖 ACL；`sandbox-probe` 在无隔离证据时会如实降级（不宣称全平台同等隔离）。

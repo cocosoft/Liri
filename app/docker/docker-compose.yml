@@ -30,6 +30,8 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
+      args:
+        BUILD_VARIANT: ${BUILD_VARIANT:-coding}
     # 允许 Watchtower 自动升级本容器（配合 watchtower 服务的 --label-enable）
     labels:
       - "com.centurylinklabs.watchtower.enable=true"

@@ -82,8 +82,9 @@ RUN cd / && bun install --frozen-lockfile
 # 复制编译好的原生插件
 COPY --from=native-builder /libliri_native.so native/target/release/libliri_native.so
 
-# 生成版本 Feature Flags
-RUN bun run scripts/build-variant.ts --variant=coding
+# 生成版本 Feature Flags（BUILD_VARIANT 可经 `--build-arg BUILD_VARIANT=enterprise` 覆盖）
+ARG BUILD_VARIANT=coding
+RUN bun run scripts/build-variant.ts --variant=${BUILD_VARIANT}
 
 # 打包（bun build 原生支持 tsconfig paths，--target=bun 需要 --outdir）
 # --external yoga-layout（2026-08-30）：yoga-layout dist/src/index.js 含 top-level await，

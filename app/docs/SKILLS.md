@@ -237,7 +237,7 @@
 
 **使用场景**: 用户提到 Word/Excel/PowerPoint/PDF 等办公文档的创建、渲染、重算或导出时作为第一跳。
 
-**说明**: 统一交付边界：产物默认落 `~/.pyapp/output/`、不自动进入项目成果面板，项目交付物用 `write_project_file`；中间脚本/临时预览图不进交付说明；渲染/导出/重算引擎优先 LibreOffice Kit（已安装于 `~/.pyapp/tools/libreoffice-kit` 或环境变量 `LIRI_LIBREOFFICE_KIT_CLI` 指定），否则回退本机 LibreOffice（`soffice`），都缺时不得判 PASS。安装 Kit 需用户明确同意（`npm install --ignore-scripts --prefix ~/.pyapp/tools/libreoffice-kit @deepseek-ai/libreoffice-kit@0.1.5`；运行时需 Node/Bun，Windows 另需 VC++ v14，Linux 走 WASM）。
+**说明**: 统一交付边界：产物默认落 `~/.pyapp/output/`、不自动进入项目成果面板，项目交付物用 `write_project_file`；中间脚本/临时预览图不进交付说明；渲染/导出/重算引擎优先 LibreOffice Kit（已安装于 `~/.pyapp/tools/libreoffice-kit` 或环境变量 `LIRI_LIBREOFFICE_KIT_CLI` 指定），否则回退本机 LibreOffice（`soffice`），都缺时不得判 PASS。安装 Kit 需用户明确同意（`npm install --ignore-scripts --prefix ~/.pyapp/tools/libreoffice-kit @deepseek-ai/libreoffice-kit@0.1.5`；运行时需 Node/Bun，Windows 另需 VC++ v14，Linux 走 WASM 且需系统可用字体）。
 
 **示例**:
 ```bash
@@ -297,7 +297,7 @@
 
 **使用场景**: 用户询问版式、图表、图片、空白页、字体，或文本不足以回答版式问题时。
 
-**说明**: 调用 `document_render`（单次最多 20 页，dpi 72-300）；xlsx/docx/pptx 的页码按转换后 PDF 的页序选择；仅当 LibreOffice Kit 可用时，xlsx 支持按 `sheet` 名与可选 `range`（如 A1:D20）直接渲染 PNG；空白/全透明渲染图视为失败并停止，不得声称渲染成功；缺 LibreOffice Kit/LibreOffice 返回"无法验证"，不得 PASS；渲染图是临时产物，不进入交付说明。
+**说明**: 调用 `document_render`（单次最多 20 页，dpi 72-300）；xlsx/docx/pptx 的页码按转换后 PDF 的页序选择；仅当 LibreOffice Kit 可用时，xlsx 支持按 `sheet` 名与可选 `range`（如 A1:D20）直接渲染 PNG；旧格式 doc/xls/ppt 与 odt/ods/odp 在引擎可用时同样可渲染；空白/全透明渲染图视为失败并停止，不得声称渲染成功；缺 LibreOffice Kit/LibreOffice 返回"无法验证"，不得 PASS；渲染图是临时产物，不进入交付说明。
 
 **示例**:
 ```bash

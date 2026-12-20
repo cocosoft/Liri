@@ -30,7 +30,7 @@
 import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { resolveTempDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
@@ -55,7 +55,10 @@ import {
   parsePdfPageSelection,
 } from '../pdf/PdfPageSelection';
 import { openPdfTextDocument } from '../pdf/PdfTextLayer';
-import { detectDocumentFormat } from './documentReadService';
+import {
+  detectDocumentFormat,
+  legacyOfficeConvertTarget,
+} from './documentReadService';
 import type { DocFormat } from './formatDetect';
 import {
   convertOfficeToPdf,
@@ -866,17 +869,24 @@ async function renderDocumentInternal(
       }
     );
   }
-  if (!SUPPORTED_RENDER_FORMATS.has(detected)) {
-    throw new DocumentRenderError(
-      'RENDER_UNSUPPORTED_FORMAT',
-      `暂不支持渲染 ${detected} 格式（支持 pdf / pptx / docx / xlsx）`,
-      {
-        format: detected,
-        hint: '可改用 doc_inspect / file_read 读取文本；PDF 可用 media_pdf_extract，或先用 file_convert 转换后再试。',
-      }
-    );
+  let format: RenderFormat;
+  if (SUPPORTED_RENDER_FORMATS.has(detected)) {
+    format = detected as RenderFormat;
+  } else {
+    // 旧格式 / OpenDocument：按转换后的现代格式走 Office 渲染管线（引擎可用时）
+    const legacyTarget = legacyOfficeConvertTarget(extname(inputPath));
+    if (!legacyTarget) {
+      throw new DocumentRenderError(
+        'RENDER_UNSUPPORTED_FORMAT',
+        `暂不支持渲染 ${detected} 格式（支持 pdf / pptx / docx / xlsx）`,
+        {
+          format: detected,
+          hint: '可改用 doc_inspect / file_read 读取文本；PDF 可用 media_pdf_extract，或先用 file_convert 转换后再试。',
+        }
+      );
+    }
+    format = legacyTarget;
   }
-  const format = detected as RenderFormat;
 
   const readiness = getRenderReadiness(format, options.probe);
   if (!readiness.ready) {

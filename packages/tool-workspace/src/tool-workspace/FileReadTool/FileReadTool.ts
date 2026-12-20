@@ -231,8 +231,10 @@ import {
   detectDocumentFormat,
   extractDocument,
   getDocumentHandler,
+  legacyOfficeConvertTarget,
   type DocFormat,
 } from '@openliri/infra/media/doc/documentReadService';
+import { resolveOfficeKitCli } from '@openliri/infra/media/doc/officeKitAdapter';
 import { checkPathAccessibility } from '@openliri/tool-base/utils/ToolUtils';
 
 import { getLogger } from '@openliri/infra/monitoring';
@@ -528,6 +530,13 @@ export function resolveFileReadChannelHint(
   }
 
   if (FILE_READ_NO_TEXT_LAYER_EXTENSIONS.has(ext)) {
+    // 旧格式（.doc/.ppt）：LibreOffice Kit 可用时可经转换后抽取，不再拦截
+    if (
+      legacyOfficeConvertTarget(ext) !== null &&
+      resolveOfficeKitCli() !== null
+    ) {
+      return null;
+    }
     return {
       channel: 'no-text-layer',
       message:
@@ -784,7 +793,9 @@ export class FileReadTool extends BaseTool {
       // 与 `doc_inspect` 同源（documentReadService）；改名/无扩展名的文档也能走对抽取器。
       const detected = await detectDocumentFormat(filePath);
       const handler = getDocumentHandler(detected.format);
-      const isDocumentFormat = handler !== null;
+      const isLegacyOffice =
+        handler === null && legacyOfficeConvertTarget(filePath) !== null;
+      const isDocumentFormat = handler !== null || isLegacyOffice;
 
       // 2026-12-18（T-09）：未识别为文档格式的二进制文件不按 UTF-8 读成乱码，
       // 给出结构化出口（与 DocumentReadError 同口径的可行动提示）。
@@ -950,14 +961,20 @@ export class FileReadTool extends BaseTool {
       const format =
         detectedFormat ?? (await detectDocumentFormat(filePath)).format;
       const handler = getDocumentHandler(format);
+      const isLegacyOffice =
+        handler === null && legacyOfficeConvertTarget(filePath) !== null;
 
       let fullMarkdown: string;
       let extractedPages: string[] | undefined;
       let extractedNotes: string[] | undefined;
 
-      if (handler) {
-        // 2026-12-18（T-03 / D-03）：文档格式统一走 infra 文档读取服务（与 doc_inspect 同源）
-        const extracted = await extractDocument(filePath, { format });
+      if (handler || isLegacyOffice) {
+        // 2026-12-18（T-03 / D-03）：文档格式统一走 infra 文档读取服务（与 doc_inspect 同源）；
+        // 旧格式由 extractDocument 内部经 LibreOffice Kit 转换后抽取。
+        const extracted = await extractDocument(
+          filePath,
+          isLegacyOffice ? {} : { format }
+        );
         fullMarkdown = extracted.markdown ?? extracted.text;
         extractedPages = extracted.pagesText;
         extractedNotes = extracted.notes;

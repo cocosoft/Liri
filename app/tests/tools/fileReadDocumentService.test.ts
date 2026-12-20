@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { FileReadTool } from '@openliri/tool-workspace';
 import { FileConvertTool } from '@openliri/tool-office';
+import { createDocInspectTool } from '@openliri/tool-media';
 import { buildZip } from '../fixtures/zipBuilder';
 
 const CTX = {} as unknown as ToolUseContext;
@@ -79,6 +80,39 @@ function buildOfd(): Buffer {
       name: 'Doc_0/Pages/Page_0/Content.xml',
       data: Buffer.from(
         '<ofd:Page><ofd:Content><ofd:TextCode>版式页文本</ofd:TextCode></ofd:Content></ofd:Page>'
+      ),
+    },
+  ]);
+}
+
+function buildDocx(): Buffer {
+  return buildZip([
+    {
+      name: '[Content_Types].xml',
+      data: Buffer.from(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="xml" ContentType="application/xml"/>' +
+          '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+          '</Types>'
+      ),
+    },
+    {
+      name: '_rels/.rels',
+      data: Buffer.from(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+          '</Relationships>'
+      ),
+    },
+    {
+      name: 'word/document.xml',
+      data: Buffer.from(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+          '<w:body><w:p><w:r><w:t>旧版文档正文</w:t></w:r></w:p></w:body></w:document>'
       ),
     },
   ]);
@@ -193,5 +227,73 @@ describe('file_read · 文档统一读取服务', () => {
     const out = String((result as { output?: unknown }).output);
     expect(out).toContain('第一页标题');
     expect(out).toContain('[file_convert] 转换完成');
+  });
+
+  it('旧格式 .doc：Kit 可用时 file_read / file_convert(md) 经转换后读取', async () => {
+    const modern = join(dir, 'modern-for-legacy.docx');
+    writeFileSync(modern, buildDocx());
+    const fakeCli = join(dir, 'fake-kit-cli.js');
+    writeFileSync(
+      fakeCli,
+      [
+        "const fs = require('node:fs');",
+        'const args = process.argv.slice(2);',
+        'const v = (f) => args[args.indexOf(f) + 1];',
+        "if (args[0] === 'convert') {",
+        "  fs.copyFileSync(process.env.LIRI_FAKE_KIT_SRC, v('--output'));",
+        "  process.stdout.write(JSON.stringify({ backend: 'native', missingFonts: [] }));",
+        '}',
+      ].join('\n')
+    );
+    const legacy = join(dir, 'legacy.doc');
+    writeFileSync(
+      legacy,
+      Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0])
+    );
+    const prev = {
+      cli: process.env.LIRI_LIBREOFFICE_KIT_CLI,
+      runtime: process.env.LIRI_LIBREOFFICE_KIT_RUNTIME,
+      src: process.env.LIRI_FAKE_KIT_SRC,
+    };
+    process.env.LIRI_LIBREOFFICE_KIT_CLI = fakeCli;
+    process.env.LIRI_LIBREOFFICE_KIT_RUNTIME = process.execPath;
+    process.env.LIRI_FAKE_KIT_SRC = modern;
+    try {
+      const read = await new FileReadTool().execute({ file_path: legacy }, CTX);
+      expect((read as { success?: boolean }).success).not.toBe(false);
+      const readOut = String(
+        (read as { output?: unknown }).output ??
+          (read as { data?: unknown }).data
+      );
+      expect(readOut).toContain('旧版文档正文');
+
+      const converted = await new FileConvertTool().execute(
+        { file_path: legacy, target_format: 'md' },
+        CTX
+      );
+      expect((converted as { success?: boolean }).success).not.toBe(false);
+      const convOut = String((converted as { output?: unknown }).output);
+      expect(convOut).toContain('旧版文档正文');
+
+      const inspected = await createDocInspectTool().execute(
+        { filePath: legacy },
+        CTX
+      );
+      expect(inspected.status).toBe('success');
+      const inspectedData = inspected.data as {
+        format?: string;
+        textCoverage?: string;
+      };
+      expect(inspectedData.format).toBe('docx');
+      expect(inspectedData.textCoverage).toBe('full');
+    } finally {
+      if (prev.cli === undefined) delete process.env.LIRI_LIBREOFFICE_KIT_CLI;
+      else process.env.LIRI_LIBREOFFICE_KIT_CLI = prev.cli;
+      if (prev.runtime === undefined)
+        delete process.env.LIRI_LIBREOFFICE_KIT_RUNTIME;
+      else process.env.LIRI_LIBREOFFICE_KIT_RUNTIME = prev.runtime;
+      if (prev.src === undefined) delete process.env.LIRI_FAKE_KIT_SRC;
+      else process.env.LIRI_FAKE_KIT_SRC = prev.src;
+    }
   });
 });

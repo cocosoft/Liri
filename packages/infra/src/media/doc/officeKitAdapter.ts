@@ -71,6 +71,13 @@ export interface KitConvertToPdfResult {
   missingFonts: string[];
 }
 
+export interface KitConvertDocumentResult {
+  filePath: string;
+  workDir: string;
+  cleanup: () => void;
+  missingFonts: string[];
+}
+
 export interface KitRecalculateXlsxResult {
   xlsxPath: string;
   workDir: string;
@@ -315,7 +322,7 @@ function mapKitFailure(
       `LibreOffice Kit 不可用：${message}`,
       {
         format,
-        hint: '请确认已安装匹配平台的 LibreOffice Kit 引擎与运行库（如 Windows VC++ v14）；也可改用系统 LibreOffice 或 doc_inspect / file_read。',
+        hint: '请确认已安装匹配平台的 LibreOffice Kit 引擎、运行库（如 Windows VC++ v14）与系统字体（Linux WASM 需可用字体）；也可改用系统 LibreOffice 或 doc_inspect / file_read。',
       }
     );
   }
@@ -434,17 +441,27 @@ function timeoutArgs(timeoutMs: number): string[] {
   return ['--timeout-ms', String(Math.max(1, Math.round(timeoutMs)))];
 }
 
-/**
- * Office（docx/xlsx/pptx 等）→ PDF（kit `convert`）。
- * 产物落受管 temp，`cleanup()` 删除整个工作目录。
- */
-export async function kitConvertToPdf(
+/** kit `convert` 可写出的目标扩展名（与 capabilities conversions.outputs 对应） */
+const KIT_CONVERT_OUTPUT_EXTS = new Set([
+  'pdf',
+  'docx',
+  'xlsx',
+  'pptx',
+  'odt',
+  'ods',
+  'odp',
+  'txt',
+  'csv',
+]);
+
+async function kitConvertToOutput(
   inputPath: string,
-  options: KitOperationOptions = {}
-): Promise<KitConvertToPdfResult> {
+  outputExt: string,
+  options: KitOperationOptions
+): Promise<KitConvertDocumentResult> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_OFFICE_CONVERT_TIMEOUT_MS;
   const workDir = makeTempWorkDir();
-  const pdfPath = join(workDir, 'converted.pdf');
+  const filePath = join(workDir, `converted.${outputExt}`);
   const cleanup = (): void => cleanupDir(workDir);
   try {
     const { stdout } = await runKit(
@@ -453,22 +470,22 @@ export async function kitConvertToPdf(
         '--input',
         inputPath,
         '--output',
-        pdfPath,
+        filePath,
         ...timeoutArgs(timeoutMs),
       ],
       inputPath,
       options
     );
-    if (!nonEmptyFile(pdfPath)) {
+    if (!nonEmptyFile(filePath)) {
       throw new DocumentRenderError(
         'RENDER_FAILED',
-        `LibreOffice Kit 未生成 PDF 输出：${inputPath}`,
+        `LibreOffice Kit 未生成输出（${outputExt}）：${inputPath}`,
         { format: 'office' }
       );
     }
     const parsed = parseKitJson(stdout, inputPath);
     return {
-      pdfPath,
+      filePath,
       workDir,
       cleanup,
       missingFonts: missingFontsOf(parsed),
@@ -477,6 +494,43 @@ export async function kitConvertToPdf(
     cleanup();
     throw err;
   }
+}
+
+/**
+ * Office（docx/xlsx/pptx 及旧格式 doc/xls/ppt/odt/ods/odp 等）→ 指定格式（kit `convert`）。
+ * 产物落受管 temp，`cleanup()` 删除整个工作目录。
+ */
+export async function kitConvertOfficeDocument(
+  inputPath: string,
+  outputExt: string,
+  options: KitOperationOptions = {}
+): Promise<KitConvertDocumentResult> {
+  const normalized = outputExt.replace(/^\./, '').toLowerCase();
+  if (!KIT_CONVERT_OUTPUT_EXTS.has(normalized)) {
+    throw new DocumentRenderError(
+      'RENDER_UNSUPPORTED_FORMAT',
+      `LibreOffice Kit 不支持的目标格式：.${normalized}`,
+      { format: 'office' }
+    );
+  }
+  return kitConvertToOutput(inputPath, normalized, options);
+}
+
+/**
+ * Office（docx/xlsx/pptx 等）→ PDF（kit `convert`）。
+ * 产物落受管 temp，`cleanup()` 删除整个工作目录。
+ */
+export async function kitConvertToPdf(
+  inputPath: string,
+  options: KitOperationOptions = {}
+): Promise<KitConvertToPdfResult> {
+  const converted = await kitConvertToOutput(inputPath, 'pdf', options);
+  return {
+    pdfPath: converted.filePath,
+    workDir: converted.workDir,
+    cleanup: converted.cleanup,
+    missingFonts: converted.missingFonts,
+  };
 }
 
 /**

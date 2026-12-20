@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   defaultOfficeKitRunner,
+  kitConvertOfficeDocument,
   kitConvertToPdf,
   kitRecalculateXlsx,
   kitRenderImages,
@@ -143,6 +144,40 @@ describe('officeKitAdapter · 操作参数与错误映射（注入 runner）', (
     expect(existsSync(workDir)).toBe(true);
     res.cleanup();
     expect(existsSync(workDir)).toBe(false);
+  });
+
+  it('kitConvertOfficeDocument：按目标扩展名输出（doc → docx）并拒绝非法目标格式', async () => {
+    const input = join(dir, 'old.doc');
+    writeFileSync(input, 'ole-doc');
+    let captured: string[] = [];
+    const res = await kitConvertOfficeDocument(input, 'docx', {
+      entry: FAKE_ENTRY,
+      runner: async (_entry, args) => {
+        captured = args;
+        const outputPath = args[args.indexOf('--output') + 1]!;
+        writeFileSync(outputPath, 'converted-docx');
+        return {
+          ok: true,
+          code: 0,
+          stderr: '',
+          stdout: JSON.stringify({ backend: 'native', missingFonts: [] }),
+        };
+      },
+    });
+    expect(captured.slice(0, 4)).toEqual([
+      'convert',
+      '--input',
+      input,
+      '--output',
+    ]);
+    expect(res.filePath.endsWith('.docx')).toBe(true);
+    expect(readFileSync(res.filePath).toString()).toBe('converted-docx');
+    res.cleanup();
+    expect(existsSync(res.workDir)).toBe(false);
+
+    await expect(
+      kitConvertOfficeDocument(input, 'exe', { entry: FAKE_ENTRY })
+    ).rejects.toMatchObject({ code: 'RENDER_UNSUPPORTED_FORMAT' });
   });
 
   it('kitRecalculateXlsx：透传 recalculate 参数并校验输出存在', async () => {

@@ -631,6 +631,39 @@ describe('renderService · LibreOffice Kit 优先（注入 probe / kitRunner）'
     expect(res.missingFonts).toEqual(['KitFont']);
   });
 
+  it('旧格式 .doc：映射到 docx 渲染管线（Kit convert → PDF → 页图）', async () => {
+    const probe = pdfProbe();
+    if (!probe) return;
+    const doc = join(dir, 'legacy.doc');
+    writeFileSync(
+      doc,
+      Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0])
+    );
+    const calls: string[][] = [];
+    const res = await renderDocument(doc, {
+      probe,
+      pageRange: '1',
+      dpi: 72,
+      format: 'png',
+      kitRunner: async (_entry, args) => {
+        calls.push(args);
+        const out = args[args.indexOf('--output') + 1]!;
+        writeFileSync(out, buildMinimalPdf(1));
+        return {
+          ok: true,
+          code: 0,
+          stderr: '',
+          stdout: JSON.stringify({ backend: 'native', missingFonts: [] }),
+        };
+      },
+    });
+    expect(calls[0]?.[0]).toBe('convert');
+    expect(calls[0]).toContain(doc);
+    expect(res.format).toBe('docx');
+    expect(res.renderer.startsWith('libreoffice-kit+')).toBe(true);
+    expect(res.pageCount).toBe(1);
+  });
+
   it('xlsx sheet/range：Kit 直接渲染 PNG，返回 manifest 元信息与 missingFonts', async () => {
     const probe = pdfProbe();
     if (!probe) return;

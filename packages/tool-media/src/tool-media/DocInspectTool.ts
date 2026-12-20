@@ -54,8 +54,10 @@ import {
   DocumentReadError,
   extractDocument,
   getDocumentReadiness,
+  legacyOfficeConvertTarget,
   type DocumentReadiness,
 } from '@openliri/infra/media/doc/documentReadService';
+import { resolveOfficeKitCli } from '@openliri/infra/media/doc/officeKitAdapter';
 import { getRenderReadiness } from '@openliri/infra/media/doc/renderService';
 import { MAX_TOOL_RESULT_IMAGES_PER_REQUEST } from '@openliri/infra/constants/mediaLimits';
 import {
@@ -513,6 +515,13 @@ export function createDocInspectTool(): Tool {
           }
         }
 
+        // 旧格式 / OpenDocument：Kit 可用时按转换后的现代格式走同一检查通道
+        const legacyTarget =
+          format === 'unrecognized' ? legacyOfficeConvertTarget(ext) : null;
+        const legacyViaKit =
+          legacyTarget !== null && resolveOfficeKitCli() !== null;
+        if (legacyTarget && legacyViaKit) format = legacyTarget;
+
         const engines = readEngines(format);
         const images = zipNames
           ? countEmbeddedImages(format, zipNames)
@@ -526,12 +535,18 @@ export function createDocInspectTool(): Tool {
           );
         } else if (format === 'docx' || format === 'xlsx') {
           // 2026-12-18（T-05）：与 file_read 同源走统一文档读取服务（含就绪探测）
-          const extracted = await extractDocument(filePath, { format });
+          const extracted = await extractDocument(
+            filePath,
+            legacyViaKit ? {} : { format }
+          );
           inspected = {
             textCoverage: extracted.text.trim().length === 0 ? 'none' : 'full',
           };
         } else if (format === 'pptx' || format === 'ofd') {
-          const extracted = await extractDocument(filePath, { format });
+          const extracted = await extractDocument(
+            filePath,
+            legacyViaKit ? {} : { format }
+          );
           const pagesText = extracted.pagesText ?? [];
           inspected = {
             pages: pagesText.length,

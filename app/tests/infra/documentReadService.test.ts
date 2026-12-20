@@ -22,7 +22,9 @@ import {
   extractDocument,
   getDocumentHandler,
   getDocumentReadiness,
+  legacyOfficeConvertTarget,
 } from '@openliri/infra/media/doc/documentReadService';
+import { resolveOfficeKitCli } from '@openliri/infra/media/doc/officeKitAdapter';
 import {
   classifyZipEntries,
   detectDocFormat,
@@ -227,5 +229,73 @@ describe('detectDocumentFormat / extractDocument · 真实夹具', () => {
     }
     expect(caught).toBeInstanceOf(DocumentReadError);
     expect((caught as DocumentReadError).code).toBe('DOC_ENCRYPTED');
+  });
+
+  it('旧格式映射纯函数：doc/odt→docx、ppt/odp→pptx、ods→xlsx；wps 不在范围', () => {
+    expect(legacyOfficeConvertTarget('.doc')).toBe('docx');
+    expect(legacyOfficeConvertTarget('a.odt')).toBe('docx');
+    expect(legacyOfficeConvertTarget('.ppt')).toBe('pptx');
+    expect(legacyOfficeConvertTarget('a.odp')).toBe('pptx');
+    expect(legacyOfficeConvertTarget('.ods')).toBe('xlsx');
+    expect(legacyOfficeConvertTarget('.wps')).toBeNull();
+    expect(legacyOfficeConvertTarget('.xls')).toBeNull();
+  });
+
+  it('旧格式 .doc：Kit 可用时转换后抽取（保留原 path/ext）；缺 Kit 给可行动提示', async () => {
+    const legacy = join(dir, 'old.doc');
+    writeFileSync(
+      legacy,
+      Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0])
+    );
+    if (resolveOfficeKitCli() === null) {
+      let caught: unknown;
+      try {
+        await extractDocument(legacy);
+      } catch (e) {
+        caught = e;
+      }
+      expect(caught).toBeInstanceOf(DocumentReadError);
+      expect((caught as DocumentReadError).code).toBe('DOC_UNSUPPORTED_FORMAT');
+      expect(String((caught as Error).message)).toContain('LibreOffice Kit');
+      expect(String((caught as Error).message)).toContain('.docx');
+    }
+
+    const modern = join(dir, 'modern.docx');
+    writeFileSync(modern, buildDocx());
+    const fakeCli = join(dir, 'fake-kit-cli.js');
+    writeFileSync(
+      fakeCli,
+      [
+        "const fs = require('node:fs');",
+        'const args = process.argv.slice(2);',
+        'const v = (f) => args[args.indexOf(f) + 1];',
+        "if (args[0] === 'convert') {",
+        "  fs.copyFileSync(process.env.LIRI_FAKE_KIT_SRC, v('--output'));",
+        "  process.stdout.write(JSON.stringify({ backend: 'native', missingFonts: [] }));",
+        '}',
+      ].join('\n')
+    );
+    const prev = {
+      cli: process.env.LIRI_LIBREOFFICE_KIT_CLI,
+      runtime: process.env.LIRI_LIBREOFFICE_KIT_RUNTIME,
+      src: process.env.LIRI_FAKE_KIT_SRC,
+    };
+    process.env.LIRI_LIBREOFFICE_KIT_CLI = fakeCli;
+    process.env.LIRI_LIBREOFFICE_KIT_RUNTIME = process.execPath;
+    process.env.LIRI_FAKE_KIT_SRC = modern;
+    try {
+      const doc = await extractDocument(legacy);
+      expect(doc.text).toContain('供电局管理体系');
+      expect(doc.path).toBe(legacy);
+      expect(doc.ext).toBe('.doc');
+    } finally {
+      if (prev.cli === undefined) delete process.env.LIRI_LIBREOFFICE_KIT_CLI;
+      else process.env.LIRI_LIBREOFFICE_KIT_CLI = prev.cli;
+      if (prev.runtime === undefined)
+        delete process.env.LIRI_LIBREOFFICE_KIT_RUNTIME;
+      else process.env.LIRI_LIBREOFFICE_KIT_RUNTIME = prev.runtime;
+      if (prev.src === undefined) delete process.env.LIRI_FAKE_KIT_SRC;
+      else process.env.LIRI_FAKE_KIT_SRC = prev.src;
+    }
   });
 });

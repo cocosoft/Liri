@@ -34,6 +34,12 @@
 import { open, readFile } from 'fs/promises';
 import { extname } from 'node:path';
 import { getExternalRequire } from '../../utils/externalDeps';
+import {
+  kitConvertOfficeDocument,
+  resolveOfficeKitCli,
+  type KitConvertDocumentResult,
+} from './officeKitAdapter';
+import { DocumentRenderError } from './renderErrors';
 import { DocxExtractor } from './DocxExtractor';
 import { XlsxExtractor } from './XlsxExtractor';
 import { PptxExtractor } from './PptxExtractor';
@@ -148,6 +154,94 @@ const HANDLERS: ReadonlyMap<DocFormat, DocumentHandler> = new Map<
     },
   ],
 ]);
+
+/** 旧格式/OpenDocument → 现代 OOXML 的 Kit 转换目标（读取/渲染前先转换） */
+const LEGACY_OFFICE_TARGETS: Readonly<
+  Record<string, 'docx' | 'xlsx' | 'pptx'>
+> = {
+  '.doc': 'docx',
+  '.odt': 'docx',
+  '.ppt': 'pptx',
+  '.odp': 'pptx',
+  '.ods': 'xlsx',
+};
+
+/**
+ * 旧格式/OpenDocument 经 LibreOffice Kit 转成现代 OOXML 的目标格式。
+ * 传入扩展名（`.doc`）或路径均可；非映射范围返回 `null`。
+ */
+export function legacyOfficeConvertTarget(
+  extOrPath: string
+): 'docx' | 'xlsx' | 'pptx' | null {
+  const trimmed = extOrPath.trim();
+  const key =
+    trimmed.startsWith('.') && !trimmed.includes('/') && !trimmed.includes('\\')
+      ? trimmed.toLowerCase()
+      : extname(trimmed).toLowerCase();
+  return LEGACY_OFFICE_TARGETS[key] ?? null;
+}
+
+function mapLegacyConvertError(
+  err: unknown,
+  format: DocFormat
+): DocumentReadError {
+  if (err instanceof DocumentReadError) return err;
+  if (err instanceof DocumentRenderError) {
+    if (err.code === 'RENDER_BACKEND_UNAVAILABLE') {
+      return new DocumentReadError(
+        'DOC_MISSING_DEPENDENCY',
+        `读取旧格式需要 LibreOffice Kit：${err.message}`,
+        format
+      );
+    }
+    if (err.code === 'RENDER_ENCRYPTED') {
+      return new DocumentReadError(
+        'DOC_ENCRYPTED',
+        '旧格式文件已加密，无法读取；请先去密码后重试',
+        format
+      );
+    }
+    if (err.code === 'RENDER_INPUT_TOO_LARGE') {
+      return new DocumentReadError('DOC_TOO_LARGE', err.message, format);
+    }
+    return new DocumentReadError(
+      'DOC_CORRUPT',
+      `旧格式转换失败：${err.message}`,
+      format
+    );
+  }
+  return new DocumentReadError(
+    'DOC_CORRUPT',
+    err instanceof Error ? err.message : String(err),
+    format
+  );
+}
+
+/**
+ * 旧格式读取：经 LibreOffice Kit 转成现代 OOXML（受管 temp）→ 递归走既有抽取器 → 清理。
+ * 返回结果的 `path/ext` 仍指向原文件，`text/markdown/pagesText/meta` 来自转换产物。
+ */
+async function extractLegacyOfficeDocument(
+  path: string,
+  targetExt: 'docx' | 'xlsx' | 'pptx',
+  format: DocFormat
+): Promise<ExtractedDocument> {
+  const originalExt = extname(path).toLowerCase();
+  let converted: KitConvertDocumentResult;
+  try {
+    converted = await kitConvertOfficeDocument(path, targetExt);
+  } catch (err) {
+    throw mapLegacyConvertError(err, format);
+  }
+  try {
+    const inner = await extractDocument(converted.filePath, {
+      format: targetExt,
+    });
+    return { ...inner, path, ext: originalExt };
+  } finally {
+    converted.cleanup();
+  }
+}
 
 /** 依赖可解析探测（默认走 infra 上下文；测试可注入） */
 export type DependencyProbe = (dependency: string) => boolean;
@@ -314,6 +408,19 @@ export async function extractDocument(
       `${extname(path).toLowerCase()} 文件已加密（OLE 加密容器），无法在进程内读取；请先用 Office / WPS 去除密码后再读`,
       format
     );
+  }
+
+  // 旧格式 / OpenDocument：Kit 可用时先转现代 OOXML 再走既有抽取器；缺 Kit 给出可行动提示
+  const legacyTarget = legacyOfficeConvertTarget(extname(path));
+  if (format === 'unrecognized' && legacyTarget) {
+    if (!resolveOfficeKitCli()) {
+      throw new DocumentReadError(
+        'DOC_UNSUPPORTED_FORMAT',
+        `当前构建不支持直接读取 ${extname(path).toLowerCase()} 旧格式；可安装并配置 LibreOffice Kit 后重试，或先另存为 .${legacyTarget}`,
+        format
+      );
+    }
+    return extractLegacyOfficeDocument(path, legacyTarget, format);
   }
 
   const handler = getDocumentHandler(format);

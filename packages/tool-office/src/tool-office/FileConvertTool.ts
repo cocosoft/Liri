@@ -19,6 +19,7 @@ import {
   detectDocumentFormat,
   extractDocument,
   getDocumentHandler,
+  legacyOfficeConvertTarget,
 } from '@openliri/infra/media/doc/documentReadService';
 import { DocumentRenderError } from '@openliri/infra/media/doc/renderErrors';
 import { truncateToolResult, MAX_TOOL_RESULT_CHARS } from '@modules/query';
@@ -292,17 +293,19 @@ export class FileConvertTool extends BaseTool {
         buffer: content,
       });
       const handler = getDocumentHandler(detected.format);
-      const result = handler
-        ? {
-            markdown:
-              (
-                await extractDocument(filePath, {
-                  format: detected.format,
-                  buffer: content,
-                })
-              ).markdown ?? '',
-          }
-        : await engine.convertContent(fileInfo, content);
+      const isLegacyOffice = legacyOfficeConvertTarget(filePath) !== null;
+      const result =
+        handler || isLegacyOffice
+          ? {
+              markdown:
+                (
+                  await extractDocument(filePath, {
+                    format: detected.format,
+                    buffer: content,
+                  })
+                ).markdown ?? '',
+            }
+          : await engine.convertContent(fileInfo, content);
 
       // docx 本地直转：需要完整内容（不截断），复用 DocGenerateTool 的 docx 生成能力，
       // 全程不经过模型输出通道（0 token、不截断、内存有界）。

@@ -658,7 +658,7 @@ skill-name/
 
 ## 已知事实（可直接引用，仍需用 tool_search 核实注册名）
 - 生成：\`doc_generate\`（docx/xlsx/pptx/html，officecli 优先 + 原生回退）
-- 转换：\`file_convert\`（target_format: md/docx/pdf/xlsx；pdf = Office→PDF 导出，xlsx = 公式重算；源格式支持 docx/xlsx/xls/pptx/pdf/csv/epub/html/ipynb/outlook_msg/image/audio/rss/zip/plain_text）
+- 转换：\`file_convert\`（target_format: md/docx/pdf/xlsx；pdf = Office→PDF 导出，xlsx = 公式重算；源格式支持 docx/xlsx/xls/pptx/pdf/csv/epub/html/ipynb/outlook_msg/image/audio/rss/zip/plain_text；旧格式 doc/ppt/odt/ods/odp 在 LibreOffice Kit 可用时也可读取/渲染/导出）
 - PDF：\`pdf\` **仅生成**（extract/info 本构建不可用，会 fail-closed 报错；读取 PDF 内容用 \`doc_inspect\` / \`media_pdf_extract\` / \`file_read\`）
 - 概览与渲染：\`doc_inspect\`（跨格式概览，不返回正文）；\`document_render\`（页面渲染，PDF 内置，Office 优先 LibreOffice Kit、回退本机 LibreOffice，单次最多 20 页）
 - 画布：\`canvas\`；图像：\`image\` 系列
@@ -822,7 +822,7 @@ skill-name/
 - 产物默认落全局输出目录 \`~/.pyapp/output/\`，不属于任何项目、不会登记到「成果」面板；项目交付物用 \`write_project_file\`（优先 \`source_file\`）写入该项目 output/。
 - 中间脚本、临时预览/渲染图不属于交付物，不写进交付说明。
 - \`doc_generate\` 只生成 docx/xlsx/pptx/html；PDF 需先生成再 \`file_convert(target_format="pdf")\` 导出。
-- 渲染/导出/重算引擎：优先 LibreOffice Kit（已安装于 \`~/.pyapp/tools/libreoffice-kit\` 或环境变量 \`LIRI_LIBREOFFICE_KIT_CLI\` 指定），否则回退本机 LibreOffice(\`soffice\`)；都缺时返回环境不可用，如实说明"无法验证"，**不得判 PASS**。安装 Kit 需用户明确同意（\`npm install --ignore-scripts --prefix ~/.pyapp/tools/libreoffice-kit @deepseek-ai/libreoffice-kit@0.1.5\`；运行时需 Node/Bun，Windows 另需 VC++ v14，Linux 走 WASM）。
+- 渲染/导出/重算引擎：优先 LibreOffice Kit（已安装于 \`~/.pyapp/tools/libreoffice-kit\` 或环境变量 \`LIRI_LIBREOFFICE_KIT_CLI\` 指定），否则回退本机 LibreOffice(\`soffice\`)；都缺时返回环境不可用，如实说明"无法验证"，**不得判 PASS**。安装 Kit 需用户明确同意（\`npm install --ignore-scripts --prefix ~/.pyapp/tools/libreoffice-kit @deepseek-ai/libreoffice-kit@0.1.5\`；运行时需 Node/Bun，Windows 另需 VC++ v14，Linux 走 WASM 且需系统可用字体）。
 - 旧格式 \`doc\`/\`xls\`/\`ppt\` 的导出/重算复用同一引擎（Kit 优先）。
 - 先定位真实文件路径，再按子技能步骤执行；不确定时用 \`tool_search\` 核实工具注册名。`,
         },
@@ -1019,6 +1019,7 @@ skill-name/
 
 ## 边界
 - xlsx/docx/pptx 的页码按转换后 PDF 的页序选择；仅当 LibreOffice Kit 可用时，xlsx 支持按 \`sheet\` 名与可选 \`range\`（如 \`A1:D20\`）直接渲染（输出 PNG）。
+- 旧格式 \`doc\`/\`xls\`/\`ppt\` 与 \`odt\`/\`ods\`/\`odp\` 在引擎可用时同样可按页/按工作表渲染。
 - 渲染图落在受管临时目录，属于临时产物，不属于交付物，不写进交付说明。
 - 不删除用户原始文件；清理临时产物。
 - 导出/渲染成功不等于内容与版式正确，需结合观察结果给出证据。`,

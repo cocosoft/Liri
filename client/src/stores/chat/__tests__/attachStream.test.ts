@@ -112,6 +112,55 @@ describe("attachStreamImpl", () => {
     expect(h.get().mergeRefreshedMessages).toHaveBeenCalledTimes(1);
   });
 
+  it("长任务首次 cursor_gap ⇒ 用服务端 nextSeq 从当前最新帧重试一次并成功接入", async () => {
+    mocks.attachStream
+      .mockReturnValueOnce(
+        chunks({
+          type: "error",
+          content: "游标已超出保留窗口（事件已被淘汰）",
+          errorCode: "ATTACH_CURSOR_GAP",
+          _meta: { nextSeq: 10555, runId: "run-long" },
+        } as StreamChunk),
+      )
+      .mockReturnValueOnce(
+        chunks(
+          { type: "status", content: "工具执行中" } as StreamChunk,
+          { type: "done", content: "" } as StreamChunk,
+        ),
+      );
+    const h = harness();
+
+    await attachStreamImpl(h.set as never, h.get as never, SID);
+
+    expect(mocks.attachStream).toHaveBeenCalledTimes(2);
+    expect(mocks.attachStream.mock.calls[0][1]).not.toHaveProperty("fromSeq");
+    expect(mocks.attachStream.mock.calls[1][1]).toMatchObject({
+      fromSeq: 10555,
+      runId: "run-long",
+    });
+    expect(h.get().error).toBeNull();
+    expect(h.get().errorCode).toBeNull();
+    expect(h.get().isStreaming).toBe(false);
+    expect(h.get().mergeRefreshedMessages).toHaveBeenCalledTimes(1);
+  });
+
+  it("重试后仍失败 ⇒ 如实置错并刷新落盘", async () => {
+    mocks.attachStream.mockReturnValue(
+      chunks({
+        type: "error",
+        content: "本轮已结束（或超出接入窗口），已刷新为落盘内容",
+        errorCode: "ATTACH_NO_ACTIVE_RUN",
+      } as StreamChunk),
+    );
+    const h = harness();
+
+    await attachStreamImpl(h.set as never, h.get as never, SID);
+
+    expect(mocks.attachStream).toHaveBeenCalledTimes(1);
+    expect(h.get().errorCode).toBe("ATTACH_NO_ACTIVE_RUN");
+    expect(h.get().mergeRefreshedMessages).toHaveBeenCalledTimes(1);
+  });
+
   it("本会话已有本地流 ⇒ 不重复接入（不调用 attachStream）", async () => {
     const h = harness();
     h.set({

@@ -676,31 +676,65 @@ export async function attachStreamImpl(
   });
 
   let failure: string | null = null;
+  let attachFromSeq: number | undefined;
+  let attachRunId: string | undefined;
+  let retriedCursorGap = false;
   try {
-    for await (const chunk of chatService.attachStream(sid, {
-      signal: controller.signal,
-    })) {
-      if (chunk.type === "status" && chunk.content) {
-        set({ streamingStatus: chunk.content });
-      } else if (chunk.type === "execution_phase" && chunk.executionPhase) {
-        const ep = chunk.executionPhase;
-        set({
-          executionPhase: {
-            phase: ep.phase as
-              | "analyzing"
-              | "designing"
-              | "implementing"
-              | "verifying"
-              | "presenting"
-              | null,
-            progress: ep.progress,
-            description: ep.description,
-          },
-        });
-      } else if (chunk.type === "error") {
-        failure = chunk.errorCode ?? "UNKNOWN";
-        set({ error: chunk.content, errorCode: chunk.errorCode ?? null });
+    for (;;) {
+      let retryAfterCursorGap: { fromSeq: number; runId?: string } | null =
+        null;
+      for await (const chunk of chatService.attachStream(sid, {
+        signal: controller.signal,
+        ...(attachFromSeq !== undefined ? { fromSeq: attachFromSeq } : {}),
+        ...(attachRunId ? { runId: attachRunId } : {}),
+      })) {
+        if (chunk.type === "status" && chunk.content) {
+          set({ streamingStatus: chunk.content });
+        } else if (chunk.type === "execution_phase" && chunk.executionPhase) {
+          const ep = chunk.executionPhase;
+          set({
+            executionPhase: {
+              phase: ep.phase as
+                | "analyzing"
+                | "designing"
+                | "implementing"
+                | "verifying"
+                | "presenting"
+                | null,
+              progress: ep.progress,
+              description: ep.description,
+            },
+          });
+        } else if (chunk.type === "error") {
+          const meta = chunk._meta ?? {};
+          const nextSeq = meta.nextSeq;
+          const errorCode = chunk.errorCode ?? "UNKNOWN";
+          // 2026-12-21（session_mxwgk0nxb19b04f959）：长工具循环帧数超过 attach
+          // 环形缓冲（ATTACH_MAX_FRAMES=4000）后，默认 from_seq=0 必得 409
+          // cursor_gap。首次 cursor_gap 改用服务端返回的 nextSeq 从**当前最新位置**
+          // 接入（不回放已淘汰旧帧，避免拼接不连续历史），只重试一次。
+          if (
+            !retriedCursorGap &&
+            errorCode === "ATTACH_CURSOR_GAP" &&
+            typeof nextSeq === "number"
+          ) {
+            retriedCursorGap = true;
+            retryAfterCursorGap = {
+              fromSeq: nextSeq,
+              ...(typeof meta.runId === "string" ? { runId: meta.runId } : {}),
+            };
+            break;
+          }
+          failure = errorCode;
+          set({ error: chunk.content, errorCode: chunk.errorCode ?? null });
+        }
       }
+      if (retryAfterCursorGap) {
+        attachFromSeq = retryAfterCursorGap.fromSeq;
+        attachRunId = retryAfterCursorGap.runId;
+        continue;
+      }
+      break;
     }
   } catch (e) {
     if (!(e instanceof DOMException && e.name === "AbortError")) {

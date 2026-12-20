@@ -363,7 +363,7 @@
     "todo_write.action": "要执行的操作：list、add、update、delete、clear_completed、write",
     "todo_write.activeForm": "任务的现在进行时形式（例如 \"Fixing the login bug\"）",
     "todo_write.content": "待办事项的内容",
-    "todo_write.session_id": "待办列表的会话 ID",
+    "todo_write.session_id": "待办列表的会话 ID（默认当前会话，通常无需填写）",
     "todo_write.status": "待办事项的状态：pending、in_progress、completed",
     "todo_write.title": "任务计划的标题（可选，用于 TaskCard）",
     "todo_write.todo_id": "要更新或删除的待办 ID",

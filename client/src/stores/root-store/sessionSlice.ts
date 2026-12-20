@@ -281,6 +281,14 @@ export interface SessionSlice {
   /** 是否正在加载 */
   isLoading: boolean;
 
+  /**
+   * 是否至少完成过一次会话列表加载（2026-12-21）。
+   * 初始化前 `isLoading` 仍为 false ⇒ `useAutoCreateSession` 会抢先调用
+   * `getOrCreateSession`：此时 `chatSessions` 为空，回退分支找不到最近会话，
+   * 直接创建 2 个仅存在于前端的幽灵 `sess-*`（StrictMode 双执行）。
+   */
+  chatSessionsInitialized: boolean;
+
   // ── 旧 sessionStore 兼容字段 ──
   /** 旧 Session[] 格式（sessionStore 镜像源，来自 sessionService.list()） */
   chatSessions: Session[];
@@ -371,6 +379,7 @@ export const createSessionSlice: StateCreator<
   ],
   error: null,
   isLoading: false,
+  chatSessionsInitialized: false,
   chatSessions: [],
   switching: false,
   clearingCount: 0,
@@ -816,6 +825,7 @@ export const createSessionSlice: StateCreator<
         // A1 临时对话：当前临时会话单独持有（列表已排除），否则清空
         currentTempSession: tempSession,
         isLoading: false,
+        chatSessionsInitialized: true,
         sessions: { ...keepRecentLocal, ...hubSync },
         chatSessionsLoadedCount: page.items.length,
         chatSessionsTotal: Math.max(page.total, page.items.length),

@@ -28,6 +28,9 @@ export function useAutoCreateSession(): void {
   const { t } = useTranslation();
   const moduleContext = useRootStore((s) => s.moduleContext);
   const modules = useRootStore((s) => s.modules);
+  const chatSessionsInitialized = useRootStore(
+    (s) => s.chatSessionsInitialized,
+  );
   const getOrCreateSession = useRootStore((s) => s.getOrCreateSession);
 
   // 从 FeatureSlice 模块注册表派生 URL → moduleType 映射
@@ -64,11 +67,18 @@ export function useAutoCreateSession(): void {
     // ⇒ 生成只存在于前端的幽灵会话（id `sess-*`、标题 `新对话`，实测后端 0 条）。
     // 再叠加 `main.tsx:44` 的 `React.StrictMode`（dev 下 effect 双执行）
     // ⇒ **一次导航就建 2 条**（与实测"恰好 2 条、年龄同步更新"完全吻合）。
-    if (useRootStore.getState().isLoading) {
-      logger.debug("useAutoCreateSession:会话列表加载中，跳过自动创建/恢复", {
-        moduleType,
-        path: location.pathname,
-      });
+    // 2026-12-21（session_mxwgk0nxb19b04f959 打开即建 2 个幽灵 sess-*）：
+    // 首次加载开始前 `isLoading` 仍为 false（初始值），仅判 isLoading 拦不住 ⇒
+    // 补 `chatSessionsInitialized`（完成过一次列表加载后才允许自动创建/恢复）。
+    if (!chatSessionsInitialized || useRootStore.getState().isLoading) {
+      logger.debug(
+        "useAutoCreateSession:会话列表未就绪/加载中，跳过自动创建/恢复",
+        {
+          moduleType,
+          path: location.pathname,
+          chatSessionsInitialized,
+        },
+      );
       return;
     }
 
@@ -128,6 +138,7 @@ export function useAutoCreateSession(): void {
     location.search,
     moduleContext,
     pathToModule,
+    chatSessionsInitialized,
     getOrCreateSession,
     t,
   ]);

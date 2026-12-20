@@ -57,9 +57,23 @@ const TARGETS: SyncTarget[] = [
         `$1${v}$2`
       ),
   },
-  // 项目主页 badge
+  // 项目主页 badge + 当前版本（中英双语 README 同步）
   {
     file: 'README.md',
+    transform: (v: string) => (content: string) =>
+      content
+        .replace(/version-\d+\.\d+\.\d+-blue/g, `version-${v}-blue`)
+        .replace(
+          /当前版本：\*\*v[\d.]+(?:-[a-z0-9.]+)?\*\*/g,
+          `当前版本：**v${v}**`
+        )
+        .replace(
+          /Current version:\s*\*\*v[\d.]+(?:-[a-z0-9.]+)?\*\*/g,
+          `Current version: **v${v}**`
+        ),
+  },
+  {
+    file: 'README.zh-CN.md',
     transform: (v: string) => (content: string) =>
       content
         .replace(/version-\d+\.\d+\.\d+-blue/g, `version-${v}-blue`)

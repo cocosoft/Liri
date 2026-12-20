@@ -50,7 +50,7 @@ v<主版本>.<次版本>.<修订号>
 
 ## 三、版本文件清单
 
-所有组件版本号必须保持一致，每次升级统一更新以下 **6 个版本文件 + 2 个 Rust 锁文件的根包版本**，并**强制同步 `README.md`**（不得只改其一）：
+所有组件版本号必须保持一致，每次升级统一更新以下 **6 个版本文件 + 2 个 Rust 锁文件的根包版本**，并**强制同步双语 README（`README.md` 英文默认 + `README.zh-CN.md` 中文）**（不得只改其一；维护规则见 [readme-maintenance.md](./readme-maintenance.md)）：
 
 | 组件 | 版本文件 | 版本字段 |
 |------|---------|---------|
@@ -62,12 +62,13 @@ v<主版本>.<次版本>.<修订号>
 | Tauri 配置 | `client/src-tauri/tauri.conf.json` | `version` |
 | Tauri Rust 模块 | `client/src-tauri/Cargo.toml` | `[package] version` |
 | Tauri Rust 锁文件 | `client/src-tauri/Cargo.lock` | 根包 `liri_client` 的 `version` |
-| 项目主页 | `README.md` | **三处必须同步**：① badge URL 版本号（`badge/version-X.Y.Z-blue`）；②「📋 版本」下的「当前版本：**vX.Y.Z**」；③「🚀 版本更新记录」**仅保留最新一版摘要**并指向 `CHANGELOG.md` |
+| 项目主页（英文默认） | `README.md` | **三处必须同步**：① badge URL 版本号（`badge/version-X.Y.Z-blue`）；②「Version」下的「Current version: **vX.Y.Z**」；③「Release notes」**仅保留最新一版摘要**并指向 `CHANGELOG.md` |
+| 项目主页（中文） | `README.zh-CN.md` | 与英文版保持内容一致，**同样三处同步**：① badge URL 版本号（`badge/version-X.Y.Z-blue`）；②「📋 版本」下的「当前版本：**vX.Y.Z**」；③「🚀 版本更新记录」**仅保留最新一版摘要**并指向 `CHANGELOG.md` |
 | 更新日志 | `CHANGELOG.md` | **版本变更的完整历史（单一事实源）**：每次发版**追加**本版段落（最新在上）；历史条目为 2026-10-05 由 README 原「版本更新记录」17 条**逐字迁移**，不改写；**补录条目须带「（git 历史补录）」标记**（约定见下方） |
 
-> **强制要求（2026-10-04 用户明确）**：版本升级时**必须同步 README.md** —— 上述 badge / 「当前版本」/ 最新版摘要**三处缺一不可**（v0.4.58 起执行）。
+> **强制要求（2026-10-04 用户明确）**：版本升级时**必须同步双语 README（`README.md` / `README.zh-CN.md`）** —— 两份各自的 badge / 当前版本 / 最新版摘要**三处缺一不可**（v0.4.58 起执行；2026-12-20 起覆盖中英双语）。
 >
-> **单一事实源分工（2026-10-05 用户裁定）**：`CHANGELOG.md` 为**完整历史**的权威落点；`README.md` 的「🚀 版本更新记录」**只留最新一版 + 指向链接** ⇒ **不得两处重复维护同一份条目**（避免双源漂移，CS01）。
+> **单一事实源分工（2026-10-05 用户裁定）**：`CHANGELOG.md` 为**完整历史**的权威落点；两份 README 的版本更新记录**只留最新一版 + 指向链接** ⇒ **不得两处重复维护同一份条目**（避免双源漂移，CS01；双语规范见 [readme-maintenance.md](./readme-maintenance.md)）。
 > ⚠️ 本文 §四 原引用的 `RELEASE.md` **在仓内不存在**（该链接指向旧目录 `E:/PY/CODES/Liri/`）⇒ 已改为以本文件 §四 为准。
 
 ### 3.1 「（git 历史补录）」标记约定（2026-10-06 用户要求）
@@ -90,9 +91,10 @@ v<主版本>.<次版本>.<修订号>
 ```bash
 # 1. 改版本号：app/package.json 的 version = "X.Y.Z"
 # 2. 同步到所有版本文件（6 个版本文件 + 2 个 Rust 锁文件根包 = 8 处；推荐 `bun run scripts/sync-version.ts`）
-#    —— 该脚本同时写入 README 的 ① badge 与 ②「当前版本」，故这两处无需手改
+#    —— 该脚本同时写入中英文 README 的 ① badge 与 ②「当前版本 / Current version」，故这两处无需手改
 # 3. 写 CHANGELOG.md：在「## [未发布]」之后**新增本版段落**（最新在上）   ← 完整历史（单一事实源）
-# 4. 同步 README.md「🚀 版本更新记录」：**只留最新一版摘要**（旧条目不再在 README 累积；完整历史看 CHANGELOG.md）
+# 4. 同步中英文 README（README.md / README.zh-CN.md）的版本更新记录：**只留最新一版摘要**（旧条目不再在 README 累积；完整历史看 CHANGELOG.md）
+# 4.1 跑 README 门禁：`check-readme-counts` / `check-readme-links` / `check-version-consistency`（规则见 readme-maintenance.md）
 # 5. 校验：`bun run version:check`（6 个 JSON/TOML 版本文件必须一致）
 # 6. git commit -m "chore: bump version to vX.Y.Z"
 # 7. git tag -a "vX.Y.Z" -m "Release vX.Y.Z"

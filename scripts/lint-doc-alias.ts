@@ -58,6 +58,7 @@ const files = [
   ...walk(resolve(repoRoot, 'app/docs')),
   resolve(repoRoot, 'AGENTS.md'),
   resolve(repoRoot, 'README.md'),
+  resolve(repoRoot, 'README.zh-CN.md'),
 ].filter((f) => existsSync(f));
 
 /** tsconfig 里注册的别名键（去掉 `/*` 后缀） */

@@ -266,6 +266,8 @@ Liri-缺陷查补计划-2026-09-12.md
 codemidas_extract.md
 /*.md
 !/README.md
+# 2026-12-20：中英双语 README —— 中文版与默认英文版成对入库并保持内容一致
+!/README.zh-CN.md
 !/AGENTS.md
 !/CONTRIBUTING.md
 # 例外（2026-10-05）：`CHANGELOG.md` 是 `.trae/rules/versioning.md` §三 的**版本变更完整历史（单一事实源）**

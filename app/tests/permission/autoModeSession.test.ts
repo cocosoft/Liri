@@ -238,7 +238,13 @@ describe('P1：auto-local 的多根边界', () => {
       inboxManager: {
         submit: async () => ({ id: 'mock', status: 'pending' }),
       },
-      auditAutoAllow: (event) => {
+      auditAutoAllow: (event: {
+        rule: string;
+        toolName: string;
+        risk: string;
+        sessionId?: string;
+        detail: string;
+      }) => {
         calls.push(event as unknown as Record<string, unknown>);
       },
     } as never);

@@ -37,7 +37,7 @@ import {
   SUSPENSION_PHASE_EXPIRED,
   extractAwaitingApprovalInfo,
 } from './approvalExpiryCloseout';
-import { clearTurnSuspended } from '../turnEndRegistry';
+import { clearTurnSuspended, isSessionResuming } from '../turnEndRegistry';
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
 
 const logger = getLogger('chat:manager');
@@ -420,6 +420,17 @@ async function closeUnclosedTurn(
 export async function reapOrphanApprovalCalls(
   ports: ApprovalOrphanReaperPorts
 ): Promise<OrphanApprovalReapSummary> {
+  // P0-1（2026-12-20）：该会话正在续跑（审批批准 → 续跑在飞）⇒ 不得把正在恢复的
+  // `replied` 占位判成历史孤儿，否则会抢先写假终态并关闭 turn，真实结果被幂等过滤。
+  if (isSessionResuming(ports.sessionId)) {
+    return {
+      finalizedCalls: 0,
+      expiredCalls: 0,
+      notResumedCalls: 0,
+      skippedPending: 0,
+      closedTurns: [],
+    };
+  }
   const now = ports.now ?? Date.now;
   const events = await readAllEvents(ports);
   if (events.length === 0) {
@@ -533,6 +544,8 @@ export async function reapOrphanApprovalCalls(
 }
 
 interface OrphanReaperHost {
+  /** 该会话是否有活跃流（含审批后续跑）；活跃期间不得收割（P0-1） */
+  isSessionStreaming?(sessionId: string): boolean;
   getStreamTailSeq(sessionId: string): Promise<number>;
   readSessionEvents(
     sessionId: string,
@@ -593,6 +606,10 @@ export function wireApprovalOrphanReaper(host: object): void {
   const reapOne = (sessionId: string): Promise<OrphanApprovalReapSummary> => {
     const running = inFlight.get(sessionId);
     if (running) return running;
+    // P0-1（2026-12-20）：会话正在输出 / 续跑在飞 ⇒ 跳过收割（不更新 lastReapedTail，
+    // 待流结束后再由下一次加载或启动对账收割真正的历史孤儿）。
+    if (h.isSessionStreaming?.(sessionId))
+      return Promise.resolve(emptySummary());
     const task = (async () => {
       const tailSeq = await h.getStreamTailSeq(sessionId);
       if (lastReapedTail.get(sessionId) === tailSeq) return emptySummary();

@@ -59,7 +59,12 @@ import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegis
 // L4（2026-12-12）：答复触发续跑的一次性答案注入（取走即消费）
 import { getQuestionAnswerResumeRegistry } from '../services/questionAnswerResume';
 // L5（2026-12-12）：跨挂起回合 —— 续跑接管挂起轮（不新开 turn/start），再次挂起仍不写 turn/end
-import { clearTurnSuspended, markTurnSuspended } from '../turnEndRegistry';
+import {
+  clearTurnSuspended,
+  markTurnSuspended,
+  markSessionResuming,
+  clearSessionResuming,
+} from '../turnEndRegistry';
 import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 // 2026-12-11（单一判定点）：`turn/end.finishReason` 的唯一映射入口
 import { decideTurnEnd } from '../services/turnRuntime';
@@ -438,6 +443,10 @@ export class ChatStreamResume {
       | 'yielded'
       | undefined;
     let resumeTerminationReason: string | undefined;
+    // P0-1（2026-12-20）：续跑全程登记「在飞」—— 审批批准后 `inbox` 先变 `replied`，
+    // 续跑入口的 `getOrLoadSession()` 会触发孤儿审批收割；若不登记，收割器会把这条
+    // 正在恢复的审批占位误判为「批准后未续跑」并抢先写假终态/关闭 turn。
+    markSessionResuming(sessionId);
     try {
       // 中断治理（2026-08-15）：resume 时同步恢复会话状态（PAUSED → ACTIVE），
       // 避免崩溃恢复标记的 paused 会话在磁盘上永久冻结；失败不阻断检查点恢复主流程
@@ -1217,6 +1226,7 @@ export class ChatStreamResume {
       ) {
         deps.sessionAbortControllers.delete(sessionId);
       }
+      clearSessionResuming(sessionId);
       mutex.release();
     }
   }

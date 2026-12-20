@@ -66,6 +66,7 @@ export function releaseTurnEndReservation(
 export function __resetTurnEndRegistry(): void {
   endedTurnsBySession.clear();
   suspendedTurnsBySession.clear();
+  resumingSessions.clear();
 }
 
 // ─── L5（2026-12-12）：跨挂起回合的「挂起中」登记 ──────────────────────────────
@@ -104,4 +105,29 @@ export function findSuspendedTurn(sessionId: string): number | null {
   let max = 0;
   for (const turn of set) max = Math.max(max, turn);
   return max > 0 ? max : null;
+}
+
+// ─── P0-1（2026-12-20）：续跑在飞登记 ─────────────────────────────────────────
+//
+// 审批批准后 `inbox` 状态先变为 `replied`，续跑再异步启动；续跑入口会调用
+// `getOrLoadSession()`，其内部触发的孤儿审批收割器若把这个 `replied` 占位当成
+// 「批准后未续跑」的历史孤儿，就会在真实工具执行前补写假的最终 `tool/result` +
+// `abandoned`/`turn/end{canceled}`，并把 toolCallId 登记为已落盘终态 ⇒ 真实结果被
+// 幂等过滤。这里登记「续跑在飞」，供收割器跳过该会话（本进程内有效）。
+
+const resumingSessions = new Set<string>();
+
+/** 标记该会话正在续跑（审批后续跑 / 检查点恢复） */
+export function markSessionResuming(sessionId: string): void {
+  if (sessionId) resumingSessions.add(sessionId);
+}
+
+/** 续跑结束（任意出口）⇒ 摘除在飞标记 */
+export function clearSessionResuming(sessionId: string): void {
+  resumingSessions.delete(sessionId);
+}
+
+/** 该会话当前是否有续跑在飞 */
+export function isSessionResuming(sessionId: string): boolean {
+  return resumingSessions.has(sessionId);
 }

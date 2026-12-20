@@ -40,6 +40,9 @@ export class DocModule {
   get templateMarketplace() {
     return this.lifecycle.templateMarketplace;
   }
+  get remoteTemplateRegistry() {
+    return this.lifecycle.remoteTemplateRegistry;
+  }
 
   /** 文档编排器（P0：由 setupOrchestrator 注入执行器后激活） */
   get orchestrator() {

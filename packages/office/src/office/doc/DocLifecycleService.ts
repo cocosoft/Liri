@@ -49,6 +49,7 @@ import { DocChannelHandler } from './channel/DocChannelHandler';
 import { DocOrchestrator } from './orchestration/DocOrchestrator';
 import { TemplateEngine } from './template/TemplateEngine';
 import { TemplateMarketplace } from './template/TemplateMarketplace';
+import { RemoteTemplateRegistry } from './template/RemoteTemplateRegistry';
 import {
   DOC_PIPELINE_WORKFLOW,
   DOC_PROVIDER_ID,
@@ -113,7 +114,13 @@ export class DocLifecycleService {
 
   /** 模板引擎 */
   readonly templateEngine = new TemplateEngine();
-  readonly templateMarketplace = new TemplateMarketplace(this.templateEngine);
+  readonly remoteTemplateRegistry = new RemoteTemplateRegistry(
+    this.templateEngine
+  );
+  readonly templateMarketplace = new TemplateMarketplace(
+    this.templateEngine,
+    this.remoteTemplateRegistry
+  );
 
   /** 文档编排器（P0：由 setupOrchestrator 注入执行器后激活） */
   readonly orchestrator = new DocOrchestrator();

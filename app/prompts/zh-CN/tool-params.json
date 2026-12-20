@@ -120,7 +120,7 @@
     "doc_generate.fontName": "全局字体名称（仅 officecli 不可用时的原生 docx 生成生效），如 微软雅黑/宋体/黑体。默认内置中文字体「宋体」",
     "doc_generate.fontSize": "正文字号（pt，仅 officecli 不可用时的原生 docx 生成生效），范围 8~72，默认 10.5",
     "doc_generate.language": "文档语言（BCP-47，如 zh-CN / en-US / ja-JP）。未传时依次按 通用设置语言 → 系统语言 → 内容检测 自动解析；用于选择默认字体、lang 标记与 PDF 字体",
-    "doc_generate.template": "预置模板名称（可选）。weekly-report=周报、meeting-minutes=会议纪要、tech-design=技术设计、prd=产品需求文档",
+    "doc_generate.template": "模板名称（可选）：内置 weekly-report 周报 / meeting-minutes 会议纪要 / tech-design 技术设计 / prd 产品需求文档，或已安装的远程模板名",
     "doc_generate.title": "文档标题，同时用作文件名",
     "doc_generate.type": "文档类型：docx（Word文档）、xlsx（Excel表格）、pptx（演示文稿）、html（网页）。默认 docx",
     "file_convert.file_path": "Path to the file to convert",

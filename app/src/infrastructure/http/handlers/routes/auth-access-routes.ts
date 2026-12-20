@@ -410,6 +410,16 @@ async function dispatchOfficeDocRoutes(
     await handleDocDetect(req, res);
     return true;
   }
+  if (method === 'GET' && url === '/v1/doc/templates/remote') {
+    const { handleDocRemoteTemplatesList } = await import('@modules/doc');
+    await handleDocRemoteTemplatesList(req, res);
+    return true;
+  }
+  if (method === 'POST' && url === '/v1/doc/templates/remote/install') {
+    const { handleDocRemoteTemplateInstall } = await import('@modules/doc');
+    await handleDocRemoteTemplateInstall(req, res);
+    return true;
+  }
   if (method === 'POST' && url === '/v1/doc/undo') {
     const { handleDocUndo } = await import('@modules/doc');
     await handleDocUndo(req, res);

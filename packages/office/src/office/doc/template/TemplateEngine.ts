@@ -9,6 +9,7 @@ import { readFileSync, existsSync } from 'fs';
 import { resolve, dirname, join } from 'path';
 import { resolveProjectRoot } from '@openliri/infra/environment';
 import Handlebars from 'handlebars';
+import { readInstalledTemplateRecords } from './TemplateStore';
 
 const logger = getLogger('doc:template');
 
@@ -109,9 +110,24 @@ export class TemplateEngine {
   /** Handlebars partials 是否已注册 */
   private partialsRegistered = false;
 
-  constructor() {
+  /**
+   * @param options.userTemplatesDir 本地已安装模板根目录（默认 `~/.pyapp/doc-templates`；
+   *   传 `null` 可禁用加载，仅保留内置模板）
+   */
+  constructor(options: { userTemplatesDir?: string | null } = {}) {
     for (const tmpl of BUILTIN_TEMPLATES) {
       this.registerTemplate(tmpl);
+    }
+    if (options.userTemplatesDir !== null) {
+      const builtinNames = new Set(BUILTIN_TEMPLATES.map((t) => t.name));
+      const installed = readInstalledTemplateRecords(
+        options.userTemplatesDir ?? undefined
+      );
+      for (const rec of installed) {
+        // 内置模板不可被本地安装记录覆盖
+        if (builtinNames.has(rec.meta.name)) continue;
+        this.registerTemplate(rec.meta);
+      }
     }
   }
 

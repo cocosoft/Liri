@@ -19,6 +19,8 @@ export {
   handleOfficeCLICancel,
   handleDocCapabilities,
   handleDocDetect,
+  handleDocRemoteTemplatesList,
+  handleDocRemoteTemplateInstall,
   handleDocUndo,
   handleDocGraph,
   handleDocDownload,

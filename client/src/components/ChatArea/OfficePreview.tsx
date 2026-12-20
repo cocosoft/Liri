@@ -17,6 +17,7 @@ import * as XLSX from "xlsx";
 import DOMPurify from "dompurify";
 import { http } from "../../services/httpClient";
 import { handleClientError } from "../../utils/handleError";
+import { sanitizeDocHtml } from "../views/office/renderers/purifyConfig";
 import type { FilePreview } from "../../types";
 
 interface OfficePreviewProps {
@@ -86,12 +87,18 @@ export default function OfficePreview({ file }: OfficePreviewProps) {
         const arrayBuffer = await blob.arrayBuffer();
         if (cancelled) return;
 
-        let content: string;
+        let sanitized: string;
 
         if (file.type === "docx") {
           const result = await mammoth.convertToHtml(
             { arrayBuffer },
             {
+              styleMap: [
+                "p[style-name='Heading 1'] => h1:fresh",
+                "p[style-name='Heading 2'] => h2:fresh",
+                "p[style-name='Heading 3'] => h3:fresh",
+                "p[style-name='Quote'] => blockquote",
+              ],
               // 保留图片为 base64 内嵌
               convertImage: mammoth.images.imgElement((image) =>
                 image.read("base64").then((b64) => ({
@@ -100,31 +107,43 @@ export default function OfficePreview({ file }: OfficePreviewProps) {
               ),
             },
           );
-          content = result.value;
+          sanitized = sanitizeDocHtml(result.value);
         } else if (file.type === "xlsx") {
           const workbook = XLSX.read(new Uint8Array(arrayBuffer), {
             type: "array",
           });
           const sheets = workbook.SheetNames.map((name) => {
             const sheet = workbook.Sheets[name];
-            const sheetHtml = XLSX.utils.sheet_to_html(sheet, { id: name });
+            const sheetHtml = XLSX.utils.sheet_to_html(sheet, {
+              id: name,
+              editable: false,
+            });
             return `<h3>${DOMPurify.sanitize(name)}</h3>${sheetHtml}`;
           });
-          content = sheets.join('<hr style="margin:16px 0" />');
+          sanitized = sanitizeDocHtml(
+            sheets.join('<hr style="margin:16px 0" />'),
+          );
         } else if (file.type === "pptx") {
           const { loadPresentation, getThumbnails } =
             await import("pptx-viewer");
-          const presentation = await loadPresentation(
-            new Uint8Array(arrayBuffer),
-          );
-          const thumbnails = await getThumbnails(presentation);
-          presentation.cleanup?.();
-          content = thumbnails
-            .map((svg: SVGSVGElement) => {
-              const xml = new XMLSerializer().serializeToString(svg);
-              return `<div style="max-width:100%;margin-bottom:12px;border:1px solid #e5e7eb;border-radius:4px;overflow:hidden">${xml}</div>`;
-            })
-            .join("");
+          const presentation = await loadPresentation(arrayBuffer);
+          try {
+            const thumbnails = getThumbnails(presentation, 720);
+            sanitized = thumbnails
+              .map((svg: SVGSVGElement) => {
+                svg.setAttribute("width", "100%");
+                svg.setAttribute("height", "auto");
+                const xml = new XMLSerializer().serializeToString(svg);
+                // 与 PptxRenderer 同方案：SVG 白名单清洗，防事件属性/外链注入
+                const clean = DOMPurify.sanitize(xml, {
+                  USE_PROFILES: { svg: true, svgFilters: true },
+                });
+                return `<div class="office-preview-slide">${clean}</div>`;
+              })
+              .join("");
+          } finally {
+            presentation.cleanup?.();
+          }
         } else {
           throw new Error(
             t("chat.unsupportedOfficeFormat", {
@@ -135,72 +154,6 @@ export default function OfficePreview({ file }: OfficePreviewProps) {
         }
 
         if (!cancelled) {
-          const sanitized = DOMPurify.sanitize(content, {
-            ADD_TAGS: [
-              "img",
-              "h3",
-              "hr",
-              "div",
-              "svg",
-              "g",
-              "path",
-              "rect",
-              "circle",
-              "ellipse",
-              "line",
-              "polyline",
-              "polygon",
-              "text",
-              "tspan",
-              "defs",
-              "clipPath",
-              "linearGradient",
-              "radialGradient",
-              "stop",
-              "use",
-              "image",
-              "foreignObject",
-            ],
-            ADD_ATTR: [
-              "src",
-              "alt",
-              "style",
-              "id",
-              "border",
-              "d",
-              "x",
-              "y",
-              "width",
-              "height",
-              "viewBox",
-              "fill",
-              "stroke",
-              "stroke-width",
-              "transform",
-              "cx",
-              "cy",
-              "r",
-              "rx",
-              "ry",
-              "x1",
-              "y1",
-              "x2",
-              "y2",
-              "points",
-              "href",
-              "clip-path",
-              "clip-rule",
-              "fill-rule",
-              "stroke-linecap",
-              "stroke-linejoin",
-              "font-size",
-              "font-family",
-              "text-anchor",
-              "dominant-baseline",
-              "opacity",
-              "xmlns",
-            ],
-          });
           // 写入缓存（LRU 淘汰）
           if (htmlCache.size >= OFFICE_PREVIEW_CACHE_MAX) {
             const firstKey = htmlCache.keys().next().value;

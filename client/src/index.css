@@ -333,3 +333,31 @@ pre code.hljs {
 .dark .office-preview-content img {
   filter: hue-rotate(180deg) invert(1);
 }
+
+/* Office 预览基础排版：mammoth / SheetJS 输出裸 table 与幻灯片容器，补齐边框与间距 */
+.office-preview-content table {
+  border-collapse: collapse;
+  margin: 8px 0;
+  font-size: 12px;
+}
+
+.office-preview-content th,
+.office-preview-content td {
+  border: 1px solid #d1d5db;
+  padding: 4px 8px;
+  vertical-align: top;
+}
+
+.dark .office-preview-content th,
+.dark .office-preview-content td {
+  border-color: #4b5563;
+}
+
+.office-preview-content .office-preview-slide {
+  max-width: 100%;
+  margin-bottom: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #fff;
+}

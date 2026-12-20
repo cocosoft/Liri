@@ -511,13 +511,19 @@ export const createFileSlice: StateCreator<FileSlice, [], [], FileSlice> = (
         return;
       }
       // 客户端直渲/流播放类文件：content 始终为空，但有 staticUrl 或已渲染过即可复用
-      const clientRenderedTypes = ["docx", "xlsx", "pptx", "audio", "video"];
+      const clientRenderedTypes = [
+        "docx",
+        "xlsx",
+        "pptx",
+        "pdf",
+        "audio",
+        "video",
+      ];
       if (existing && clientRenderedTypes.includes(existing.type)) {
         commitPreview(existing);
         return;
       }
 
-      const ext = resolvedPath.toLowerCase().split(".").pop();
       const inferredType = inferFileType(resolvedPath);
 
       // 不支持预览的格式：直接返回，不调后端 API
@@ -568,11 +574,13 @@ export const createFileSlice: StateCreator<FileSlice, [], [], FileSlice> = (
         return;
       }
 
-      // 客户端直渲 Office 文件（docx/xlsx/pptx）：不调后端 API，由 OfficePreview 自行下载二进制
+      // 客户端直渲 Office / PDF 文件（docx/xlsx/pptx/pdf）：不调后端文本转换接口，
+      // 由 OfficePreview / PdfPreview 自行下载二进制并渲染
       if (
         inferredType === "docx" ||
         inferredType === "xlsx" ||
-        inferredType === "pptx"
+        inferredType === "pptx" ||
+        inferredType === "pdf"
       ) {
         const filePreview: FilePreview = {
           path: resolvedPath,
@@ -586,16 +594,12 @@ export const createFileSlice: StateCreator<FileSlice, [], [], FileSlice> = (
         return;
       }
 
-      const isOfficeFile = ext === "pdf";
-
-      // Office 文件使用预览转换接口，其他文件使用普通读取接口
-      const apiEndpoint = isOfficeFile ? "/api/file/preview" : "/api/file/read";
       const data = await http.get<{
         content: string;
         type: string;
         language?: string;
         size?: number;
-      }>(apiEndpoint, { params: { path: resolvedPath } });
+      }>("/api/file/read", { params: { path: resolvedPath } });
       const filePreview: FilePreview = {
         path: resolvedPath,
         name:

@@ -12,6 +12,7 @@ import { officeApi } from "../../../services/officeApi";
 import { useOfficeStore } from "../../../stores/officeStore";
 import { useChatStore } from "../../../stores/chat";
 import CreateDocModal from "./CreateDocModal";
+import RemoteTemplatePanel from "./RemoteTemplatePanel";
 
 interface TemplateDef {
   id: string;
@@ -412,6 +413,13 @@ export default function OfficeDocPage() {
             ))}
           </div>
         </div>
+
+        {/* 2026-12-20：远程文档模板市场入口（浏览 / 安装 / 更新 / 卸载） */}
+        <RemoteTemplatePanel
+          onChanged={() => {
+            void fetchDocStatus();
+          }}
+        />
 
         <div className="mb-6">
           <div className="flex items-center justify-between mb-3">

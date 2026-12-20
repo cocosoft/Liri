@@ -420,6 +420,11 @@ async function dispatchOfficeDocRoutes(
     await handleDocRemoteTemplateInstall(req, res);
     return true;
   }
+  if (method === 'POST' && url === '/v1/doc/templates/remote/uninstall') {
+    const { handleDocRemoteTemplateUninstall } = await import('@modules/doc');
+    await handleDocRemoteTemplateUninstall(req, res);
+    return true;
+  }
   if (method === 'POST' && url === '/v1/doc/undo') {
     const { handleDocUndo } = await import('@modules/doc');
     await handleDocUndo(req, res);

@@ -459,8 +459,9 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | POST | `/v1/officecli/install` | ✅ | `officeService.installOfficeCLI` |
 | POST | `/v1/officecli/install/cancel` | ✅ **2026-12-19 新增** | `officeService.cancelOfficeCLI`（admin 权限；取消进行中的下载/安装，状态置 `failed` 且 `error="安装已取消"`；未在安装中时幂等返回当前状态） |
 | POST | `/v1/doc/detect` | ✅ | 无前端调用方（内部重新检测） |
-| GET | `/v1/doc/templates/remote` | ✅ **2026-12-20 新增** | 无前端调用方（远程模板注册表列表；`?refresh=1` 强制刷新缓存、`?q=` 过滤；未配置 `LIRI_DOC_TEMPLATE_REGISTRY_URL` 返回 400 `DOC_TEMPLATE_REGISTRY_NOT_CONFIGURED`） |
-| POST | `/v1/doc/templates/remote/install` | ✅ **2026-12-20 新增** | 无前端调用方（admin 权限；body `{name}`；从远程注册表下载校验并安装到 `~/.pyapp/doc-templates`，模板立即可用于 `doc_generate` 与 MCP Resource） |
+| GET | `/v1/doc/templates/remote` | ✅ **2026-12-20 新增** | `officeService.getRemoteTemplates`（远程模板注册表列表；`?refresh=1` 强制刷新缓存、`?q=` 过滤；每项含 `installed/installedVersion/updateAvailable`；未配置 `LIRI_DOC_TEMPLATE_REGISTRY_URL` 返回 400 `DOC_TEMPLATE_REGISTRY_NOT_CONFIGURED`） |
+| POST | `/v1/doc/templates/remote/install` | ✅ **2026-12-20 新增** | `officeService.installRemoteTemplate`（admin 权限；body `{name}`；从远程注册表下载校验并安装/更新到 `~/.pyapp/doc-templates`，模板立即可用于 `doc_generate` 与 MCP Resource） |
+| POST | `/v1/doc/templates/remote/uninstall` | ✅ **2026-12-20 新增** | `officeService.uninstallRemoteTemplate`（admin 权限；body `{name}`；删除受管目录源码与索引并从模板引擎取消注册；内置模板不可卸载 `DOC_TEMPLATE_NAME_CONFLICT`，未安装 404 `DOC_TEMPLATE_NOT_INSTALLED`） |
 
 ### §3.12 Buddy 电子宠物
 

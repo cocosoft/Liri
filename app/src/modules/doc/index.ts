@@ -21,6 +21,7 @@ export {
   handleDocDetect,
   handleDocRemoteTemplatesList,
   handleDocRemoteTemplateInstall,
+  handleDocRemoteTemplateUninstall,
   handleDocUndo,
   handleDocGraph,
   handleDocDownload,

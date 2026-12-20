@@ -351,6 +351,88 @@ describe('RemoteTemplateRegistry · 列表/缓存/安装', () => {
     expect(engine.templateCount).toBe(BUILTIN_TEMPLATES.length);
   });
 
+  it('list 返回安装态与更新提示：远端内容变化后 updateAvailable=true，重装后恢复 false', async () => {
+    const root = join(dir, 'update-root');
+    const engine = new TemplateEngine({ userTemplatesDir: null });
+    let remoteSource = TEMPLATE_SOURCE;
+    let remoteVersion = '1.0.0';
+    const registry = new RemoteTemplateRegistry(engine, {
+      registryUrl: REGISTRY_URL,
+      rootDir: root,
+      fetchImpl: (async () =>
+        jsonResponse(
+          manifest([
+            {
+              name: 'invoice-cn',
+              version: remoteVersion,
+              content: remoteSource,
+            },
+          ])
+        )) as unknown as typeof fetch,
+    });
+
+    const before = await registry.list();
+    expect(before.templates[0]?.installed).toBe(false);
+    expect(before.templates[0]?.updateAvailable).toBe(false);
+
+    await registry.install('invoice-cn');
+    const installed = await registry.list({ refresh: true });
+    expect(installed.templates[0]?.installed).toBe(true);
+    expect(installed.templates[0]?.installedVersion).toBe('1.0.0');
+    expect(installed.templates[0]?.updateAvailable).toBe(false);
+
+    remoteSource = `${TEMPLATE_SOURCE}\n# 更新`;
+    remoteVersion = '1.1.0';
+    const outdated = await registry.list({ refresh: true });
+    expect(outdated.templates[0]?.updateAvailable).toBe(true);
+
+    await registry.install('invoice-cn');
+    const updated = await registry.list({ refresh: true });
+    expect(updated.templates[0]?.installedVersion).toBe('1.1.0');
+    expect(updated.templates[0]?.updateAvailable).toBe(false);
+    expect(engine.getTemplateSource('invoice-cn')).toContain('# 更新');
+  });
+
+  it('uninstall 删除受管文件与索引并取消注册；内置模板与未安装模板拒绝', async () => {
+    const root = join(dir, 'uninstall-root');
+    const engine = new TemplateEngine({ userTemplatesDir: null });
+    const registry = new RemoteTemplateRegistry(engine, {
+      registryUrl: REGISTRY_URL,
+      rootDir: root,
+      fetchImpl: (async () =>
+        jsonResponse(
+          manifest([{ name: 'invoice-cn', content: TEMPLATE_SOURCE }])
+        )) as unknown as typeof fetch,
+    });
+    const expectCode = (fn: () => unknown, code: string) => {
+      expect(fn).toThrow();
+      try {
+        fn();
+      } catch (err) {
+        expect((err as { code?: string }).code).toBe(code);
+      }
+    };
+
+    expectCode(
+      () => registry.uninstall('invoice-cn'),
+      'DOC_TEMPLATE_NOT_INSTALLED'
+    );
+    expectCode(() => registry.uninstall('prd'), 'DOC_TEMPLATE_NAME_CONFLICT');
+    expectCode(
+      () => registry.uninstall('../evil'),
+      'DOC_TEMPLATE_REGISTRY_INVALID_TEMPLATE'
+    );
+
+    const meta = await registry.install('invoice-cn');
+    expect(existsSync(meta.path)).toBe(true);
+    expect(registry.uninstall('invoice-cn')).toEqual({ name: 'invoice-cn' });
+    expect(existsSync(meta.path)).toBe(false);
+    expect(engine.getTemplate('invoice-cn')).toBeUndefined();
+    const reloaded = new TemplateEngine({ userTemplatesDir: root });
+    expect(reloaded.getTemplate('invoice-cn')).toBeUndefined();
+    expect((await registry.list()).templates[0]?.installed).toBe(false);
+  });
+
   it('TemplateMarketplace.install 委托远程注册表，并作为 MCP Resource 暴露', async () => {
     const root = join(dir, 'marketplace-root');
     const engine = new TemplateEngine({ userTemplatesDir: null });

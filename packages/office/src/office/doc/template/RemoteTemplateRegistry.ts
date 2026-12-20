@@ -31,6 +31,9 @@ import {
 } from './TemplateEngine';
 import {
   isValidTemplateName,
+  readInstalledTemplateRecords,
+  readInstalledTemplateSource,
+  removeInstalledTemplate,
   resolveDocTemplatesRoot,
   TEMPLATE_OUTPUT_FORMATS,
   writeInstalledTemplate,
@@ -71,7 +74,12 @@ export interface RemoteTemplateSummary extends Omit<
   RemoteTemplateEntry,
   'content'
 > {
+  /** 本地受管目录是否已有该模板（不含内置模板） */
   installed: boolean;
+  /** 已安装时的本地版本（未安装时缺省） */
+  installedVersion?: string;
+  /** 已安装且远端内容/版本已变化（重新 install 即可更新） */
+  updateAvailable: boolean;
   source: 'inline' | 'remote';
 }
 
@@ -107,6 +115,30 @@ function registryError(
   category: ErrorCategory = ErrorCategory.VALIDATION
 ): AppError {
   return new AppError(message, category, ErrorSeverity.MEDIUM, code);
+}
+
+function sha256Hex(text: string): string {
+  return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+/**
+ * 判断已安装模板是否有可用更新（不联网）：
+ * - 清单给出 sha256 ⇒ 与本地源码摘要比对；
+ * - 内联 content ⇒ 与本地源码摘要比对；
+ * - 版本号变化 ⇒ 视为可更新（含仅元数据变更）。
+ */
+function hasRemoteUpdate(
+  entry: RemoteTemplateEntry,
+  installedVersion: string,
+  localSource: string | null
+): boolean {
+  if (localSource === null) return false;
+  if (entry.sha256) return sha256Hex(localSource) !== entry.sha256;
+  if (entry.content !== undefined) {
+    if (sha256Hex(localSource) !== sha256Hex(entry.content)) return true;
+  }
+  const remoteVersion = entry.version ?? '0.0.0';
+  return remoteVersion !== installedVersion;
 }
 
 function parseHttpUrl(raw: string): URL | null {
@@ -464,7 +496,12 @@ export class RemoteTemplateRegistry {
     options: { refresh?: boolean; query?: string } = {}
   ): Promise<RemoteTemplateListResult> {
     const loaded = await this.loadManifest({ refresh: options.refresh });
-    const installed = new Set(this.engine.getTemplates().map((t) => t.name));
+    const localRecords = new Map(
+      readInstalledTemplateRecords(this.options.rootDir).map((rec) => [
+        rec.meta.name,
+        rec,
+      ])
+    );
     const query = options.query?.trim().toLowerCase() ?? '';
     const templates: RemoteTemplateSummary[] = loaded.manifest.templates
       .filter((entry) => {
@@ -478,10 +515,18 @@ export class RemoteTemplateRegistry {
       })
       .map((entry) => {
         const { content: _content, ...rest } = entry;
+        const local = localRecords.get(entry.name);
+        const localSource = local
+          ? readInstalledTemplateSource(this.options.rootDir, entry.name)
+          : null;
         return {
           ...rest,
-          installed: installed.has(entry.name),
+          installed: Boolean(local),
           source: entry.content !== undefined ? 'inline' : 'remote',
+          updateAvailable: local
+            ? hasRemoteUpdate(entry, local.meta.version, localSource)
+            : false,
+          ...(local ? { installedVersion: local.meta.version } : {}),
         };
       });
     return {
@@ -607,5 +652,34 @@ export class RemoteTemplateRegistry {
       registryUrl: loaded.url,
     });
     return installedMeta;
+  }
+
+  /**
+   * 卸载已安装的远程模板：删除受管目录源码与索引记录，并从引擎取消注册。
+   * 内置模板不可卸载；未安装的模板结构化报错（不静默成功）。
+   */
+  uninstall(name: string): { name: string } {
+    const normalized = name.trim();
+    if (!isValidTemplateName(normalized)) {
+      throw registryError(
+        'DOC_TEMPLATE_REGISTRY_INVALID_TEMPLATE',
+        `非法模板名：${name}`
+      );
+    }
+    if (BUILTIN_TEMPLATES.some((t) => t.name === normalized)) {
+      throw registryError(
+        'DOC_TEMPLATE_NAME_CONFLICT',
+        `内置模板不可卸载：${normalized}`
+      );
+    }
+    if (!removeInstalledTemplate(this.options.rootDir, normalized)) {
+      throw registryError(
+        'DOC_TEMPLATE_NOT_INSTALLED',
+        `远程模板尚未安装：${normalized}`
+      );
+    }
+    this.engine.unregisterTemplate(normalized);
+    logger.info('远程模板已卸载', { template: normalized });
+    return { name: normalized };
   }
 }

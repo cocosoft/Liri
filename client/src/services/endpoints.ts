@@ -417,6 +417,9 @@ export const ENDPOINTS = {
     rename: "/v1/doc/rename",
     delete: "/v1/doc/delete",
     upload: "/v1/doc/upload",
+    remoteTemplates: "/v1/doc/templates/remote",
+    remoteTemplateInstall: "/v1/doc/templates/remote/install",
+    remoteTemplateUninstall: "/v1/doc/templates/remote/uninstall",
   },
   officecli: {
     status: "/v1/officecli/status",

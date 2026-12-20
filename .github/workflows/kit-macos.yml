@@ -1,0 +1,47 @@
+name: LibreOffice Kit macOS Verification
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: kit-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kit-macos:
+    name: LibreOffice Kit real engine (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Bun (cache + install)
+      uses: ./.github/actions/setup-bun
+      with:
+        project: app
+
+    - name: Setup Node for Kit runtime
+      uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+
+    - name: Install pinned LibreOffice Kit
+      shell: bash
+      run: |
+        set -euo pipefail
+        KIT_DIR="$RUNNER_TEMP/libreoffice-kit"
+        npm install --ignore-scripts --no-audit --no-fund --prefix "$KIT_DIR" @deepseek-ai/libreoffice-kit@0.1.5
+        test -f "$KIT_DIR/node_modules/@deepseek-ai/libreoffice-kit/lib/cli.js"
+
+    - name: Run real Kit tests (fail-closed)
+      shell: bash
+      working-directory: app
+      run: |
+        set -euo pipefail
+        export LIRI_LIBREOFFICE_KIT_CLI="$RUNNER_TEMP/libreoffice-kit/node_modules/@deepseek-ai/libreoffice-kit/lib/cli.js"
+        export LIRI_LIBREOFFICE_KIT_RUNTIME="$(command -v node)"
+        export LIRI_OFFICE_KIT_REQUIRE=1
+        echo "node: $(node --version) ($(command -v node))"
+        echo "bun: $(bun --version)"
+        bun test tests/infra/officeKitReal.test.ts --timeout 60000

@@ -26,6 +26,7 @@ import {
   noteStreamHeartbeat,
   resetStreamHeartbeat,
 } from "./streamHeartbeat";
+import { getTauriCore, checkHealth, pollHealth } from "./chatServiceRuntime";
 
 const logger = createLogger("chatService");
 
@@ -407,26 +408,6 @@ function parseSseChunk(chunk: Record<string, unknown>): StreamChunk | null {
   return null;
 }
 
-async function getTauriCore() {
-  if (typeof window === "undefined") {
-    return null;
-  }
-  if (!("__TAURI__" in window) && !("__TAURI_INTERNALS__" in window)) {
-    return null;
-  }
-  try {
-    const core = await import("@tauri-apps/api/core");
-    if (core && typeof core.invoke === "function") {
-      return core;
-    }
-    return null;
-  } catch (e) {
-    handleClientError(e, { module: "services:chat", action: "getTauriCore" });
-    // 非 Tauri 环境（浏览器运行）时无需警告
-    return null;
-  }
-}
-
 /**
  * 构建带鉴权的请求头（与 httpClient.buildHeaders 对齐）：
  * 启用 LIRI_API_SECRET 时注入 X-API-Key，登录态注入 Bearer token。
@@ -497,42 +478,6 @@ async function fetchJSON<T>(url: string, options?: RequestInit): Promise<T> {
   }
 
   return response.json();
-}
-
-async function checkHealth(): Promise<boolean> {
-  try {
-    // W6 闭环（2026-08-31）：健康检查改走统一 http 客户端——Tauri 下经 Rust
-    // http_proxy 注入 X-API-Key（JS 无密钥），浏览器直连（后端默认不鉴权）。
-    const { http } = await import("./httpClient");
-    const res = await http.get<unknown>("/health");
-    return res.ok;
-  } catch (e) {
-    handleClientError(e, { module: "services:chat", action: "checkHealth" });
-    return false;
-  }
-}
-
-async function pollHealth(
-  maxRetries = 10,
-  intervalMs = 1000,
-): Promise<boolean> {
-  for (let i = 0; i < maxRetries; i++) {
-    const healthy = await checkHealth();
-    if (healthy) {
-      if (i > 0) {
-        logger.info(
-          `[pollHealth] 第 ${i + 1}/${maxRetries} 次探测成功（此前失败 ${i} 次）`,
-        );
-      }
-      return true;
-    }
-    logger.warn(`[pollHealth] 健康检查失败（${i + 1}/${maxRetries}）`);
-    if (i < maxRetries - 1) {
-      await new Promise((resolve) => setTimeout(resolve, intervalMs));
-    }
-  }
-  logger.error(`[pollHealth] ${maxRetries} 次重试后后端仍未就绪`);
-  return false;
 }
 
 // ── 写前持久化 outbox（根因 B：断网消息暂存与恢复补发）─────────────
@@ -1035,17 +980,9 @@ export const chatService = {
               };
             } else if (pyappType === "error") {
               const sseErrorCode = chunk.__pyapp_error_code;
-              yield {
-                type: "error",
-                content:
-                  chunk.choices?.[0]?.delta?.content ||
-                  i18n.t("errors.unknown"),
-                errorCode: sseErrorCode || "UNKNOWN",
-              };
-              // P1-1（2026-08-26）：后端"流式响应中断"（STREAM_INTERRUPTED）是
-              // 可恢复的 provider 中断——抛 StreamConnectionError 让
-              // streamMessageWithReconnect 走检查点/续写恢复（此前仅 yield 不 throw，
-              // 恢复链路成为死代码）。先 yield 保留现有错误提示，再 throw。
+              // P0-3（2026-12-20）：可恢复中断且外层会重试时，**不先 yield error chunk**
+              // （先 yield 会让前端写入 store.error / ❌ assistant/status 块，续跑成功后仍残留）。
+              // 直接抛 StreamConnectionError 交给 streamMessageWithReconnect 恢复。
               if (
                 options?.throwOnRecoverable &&
                 sseErrorCode === "STREAM_INTERRUPTED"
@@ -1056,6 +993,13 @@ export const chatService = {
                     i18n.t("chat.streamInterrupted"),
                 );
               }
+              yield {
+                type: "error",
+                content:
+                  chunk.choices?.[0]?.delta?.content ||
+                  i18n.t("errors.unknown"),
+                errorCode: sseErrorCode || "UNKNOWN",
+              };
             } else if (pyappType === "tool_call") {
               const tc = chunk.choices?.[0]?.delta?.tool_calls?.[0];
               if (tc) {
@@ -1195,6 +1139,9 @@ export const chatService = {
               };
             }
           } catch (e) {
+            // P0-3（2026-12-20）：可恢复中断异常必须向上传播（原被 parse 失败分支吞掉 ⇒
+            // STREAM_INTERRUPTED 的检查点重试从未真正生效）。
+            if (e instanceof StreamConnectionError) throw e;
             parseFailCount++;
             handleClientError(e, {
               module: "services:chat",
@@ -1266,6 +1213,9 @@ export const chatService = {
           }
         }
       } catch (e) {
+        // P0-3（2026-12-20）：可恢复中断异常直接交回 streamMessageWithReconnect 重试，
+        // 不走下面的错误分类（避免被当成普通网络错误吞掉）。
+        if (e instanceof StreamConnectionError) throw e;
         handleClientError(e, {
           module: "services:chat",
           action: "streamMessage-readerLoop",
@@ -1282,20 +1232,18 @@ export const chatService = {
           } catch {
             // cancel 失败不影响主流程（releaseLock 仍会执行）
           }
-          yield {
-            type: "error",
-            content: i18n.t("chat.error.streamTimeout"),
-            errorCode: "TIMEOUT",
-          };
-          // U-04（2026-10-19）：idle 超时同属“可恢复断线”——此前直接 return，
-          // 外层按正常结束处理（不查检查点、不 paused、不自动恢复）。现与
-          // CONNECTION_RESET 同路径抛出，交由 streamMessageWithReconnect 重试/续传。
+          // P0-3（2026-12-20）：可恢复中断且外层会重试时，不先 yield 错误块（避免残留）。
           if (options?.throwOnRecoverable) {
             throw new StreamConnectionError(
               "TIMEOUT",
               i18n.t("chat.error.streamTimeout"),
             );
           }
+          yield {
+            type: "error",
+            content: i18n.t("chat.error.streamTimeout"),
+            errorCode: "TIMEOUT",
+          };
           return;
         }
         if (
@@ -1357,16 +1305,15 @@ export const chatService = {
           if (sessionId) {
             staleSessionCache(sessionId);
           }
+          // P0-3（2026-12-20）：可恢复中断且外层会重试时，不先 yield 错误块（避免残留）。
+          if (options?.throwOnRecoverable) {
+            throw new StreamConnectionError("CONNECTION_RESET", errorMessage);
+          }
           yield {
             type: "error",
             content: i18n.t("chat.error.connectionReset"),
             errorCode: "CONNECTION_RESET",
           };
-          // P0: 断线可恢复场景向外抛专用异常，让 streamMessageWithReconnect
-          // 捕获后进入检查点重试（此前所有异常路径只 yield 不 throw，重连机制是死代码）
-          if (options?.throwOnRecoverable) {
-            throw new StreamConnectionError("CONNECTION_RESET", errorMessage);
-          }
           return;
         }
         // 代理软件拦截（Clash/V2Ray 等全局/系统代理劫持 127.0.0.1 是本地开发经典坑）
@@ -1409,6 +1356,9 @@ export const chatService = {
         reader.releaseLock();
       }
     } catch (e) {
+      // P0-3（2026-12-20）：可恢复中断异常必须继续向上抛给 streamMessageWithReconnect 重试
+      // （此前被本外层 catch 吞成 BACKEND_UNREACHABLE 错误块 ⇒ 自动重连/续跑链路不生效）。
+      if (e instanceof StreamConnectionError) throw e;
       // BUG-3 修复：fetch 阶段（fetch 尚未 resolve）被 abort 也落入外层 catch——
       // 与内层 reader 循环（AbortError → "请求已取消"）语义一致，用户主动取消
       // 不再误报"请求失败/BACKEND_UNREACHABLE"（触发"无法连接后端服务"提示）。
@@ -1663,6 +1613,10 @@ export const chatService = {
                     checkpointId,
                     eventCount: resumeEventCount,
                   });
+                  // P0-3（2026-12-20）：resume 正常结束必须产出 done chunk —— 否则
+                  // chat-message-stream 的 receivedDone 恒 false ⇒ abnormallyEnded=true
+                  // ⇒ 成功的续跑被写成 finishReason:"abort"。
+                  yield { type: "done", content: "" };
                   return;
                 }
                 try {
@@ -1691,7 +1645,15 @@ export const chatService = {
           // 流结束：flush 未闭合的残留 data（最后一条无空行结尾）
           if (pendingData.length > 0) {
             const payload = pendingData.join("\n");
-            if (payload !== "[DONE]") {
+            if (payload === "[DONE]") {
+              // P0-3（2026-12-20）：同正常 [DONE] 分支，补发 done chunk。
+              logger.info("resume:done", {
+                sessionId,
+                checkpointId,
+                eventCount: resumeEventCount,
+              });
+              yield { type: "done", content: "" };
+            } else {
               try {
                 const chunk = JSON.parse(payload);
                 const parsed = parseSseChunk(chunk);

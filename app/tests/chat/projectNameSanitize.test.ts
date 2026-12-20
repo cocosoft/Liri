@@ -45,6 +45,35 @@ describe('sanitizeProjectName', () => {
     expect(sanitizeProjectName(undefined, FALLBACK)).toBe(FALLBACK);
   });
 
+  it('去掉引用块和其中被截断的路径', () => {
+    expect(
+      sanitizeProjectName('【E:\\PY\\Documents\\CODES\\PY_APP\\', FALLBACK)
+    ).toBe(FALLBACK);
+    expect(
+      sanitizeProjectName(
+        '我与gemini进行了一轮沟通，见【E:\\PY\\Docume',
+        FALLBACK
+      )
+    ).toBe('我与gemini进行了一轮沟通，见');
+    expect(sanitizeProjectName('【旧项目】优化登录页', FALLBACK)).toBe(
+      '优化登录页'
+    );
+  });
+
+  it('只有路径或路径分隔符时回退', () => {
+    expect(sanitizeProjectName('E:\\PY\\Documents\\CODES', FALLBACK)).toBe(
+      FALLBACK
+    );
+    expect(sanitizeProjectName(' \\ / ', FALLBACK)).toBe(FALLBACK);
+  });
+
+  it('正常项目名不受影响', () => {
+    expect(sanitizeProjectName('优化登录页面', FALLBACK)).toBe('优化登录页面');
+    expect(sanitizeProjectName('查看 https://x.y/z 的说明', FALLBACK)).toBe(
+      '查看 https://x.y/z 的说明'
+    );
+  });
+
   it('超长文本截断并加省略号', () => {
     const long = '很长的项目名'.repeat(20);
     const result = sanitizeProjectName(long, FALLBACK);

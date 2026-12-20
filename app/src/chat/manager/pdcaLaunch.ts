@@ -126,8 +126,9 @@ function looksLikeSystemPrompt(text: string | undefined): boolean {
  * 归一化项目名（P2-3 后端侧）：
  * - 去掉 `<system-info>` / `<snip-boundary>` 等标记片段；
  * - 去掉成对/孤立 Markdown 粗体与行内代码；
+ * - 去掉 `【…】` 引用块与其中的绝对路径（未闭合的 `【` 一并去掉）；
  * - 连续重复短句压缩（「请继续 请继续 请继续」⇒「请继续」）；
- * - 空/系统提示类 ⇒ 回退；超长 ⇒ 截断。
+ * - 空/系统提示类/只含路径 ⇒ 回退；超长 ⇒ 按字符安全截断。
  *
  * 导出仅供单测；业务调用仍走 `launch` 内部。
  */
@@ -141,17 +142,36 @@ export function sanitizeProjectName(
     .replace(/\*\*|__/g, '')
     .replace(/~~(.*?)~~/g, '$1')
     .replace(/`([^`]+)`/g, '$1')
+    // 完整引用块先去掉，再把未闭合的 `【` 到结尾整段去掉（真机样例里是被截断的路径）。
+    .replace(/【[^】]*】/g, ' ')
+    .replace(/【[^】]*$/g, ' ')
+    // 不在引用块里的 Windows 绝对路径同样不应当成为项目名；\b 防止把
+    // `https://…` 里的 `s://…` 误当成盘符路径。
+    .replace(/\b[A-Za-z]:[\\/][^\s]*/g, ' ')
+    .replace(/[\\/]+$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  if (!text || looksLikeSystemPrompt(text)) return fallback;
+  if (
+    !text ||
+    looksLikeSystemPrompt(text) ||
+    /^[\s,，.。;；:：、\\/]*$/.test(text)
+  )
+    return fallback;
 
   const deduped = text
     .split(' ')
     .filter((part, i, parts) => part !== parts[i - 1])
     .join(' ');
-  return deduped.length > MAX_PROJECT_NAME_CHARS
-    ? `${deduped.slice(0, MAX_PROJECT_NAME_CHARS)}…`
-    : deduped;
+  const chars = Array.from(deduped);
+  if (chars.length <= MAX_PROJECT_NAME_CHARS) return deduped;
+
+  const cut = chars
+    .slice(0, MAX_PROJECT_NAME_CHARS)
+    .join('')
+    .replace(/[【([（「『"']+$/u, '')
+    .replace(/[\\/]+$/g, '')
+    .trimEnd();
+  return cut ? `${cut}…` : fallback;
 }
 
 /**

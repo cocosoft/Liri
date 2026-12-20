@@ -45,7 +45,7 @@ const DOCUMENT_RENDER_PARAMS: ToolParam[] = [
     type: 'string',
     description:
       'Path to the document (pdf/pptx/docx/xlsx). PDF renders with the built-in renderer; ' +
-      'Office formats require LibreOffice (soffice) installed on this machine',
+      'Office formats use LibreOffice Kit when available, otherwise system LibreOffice (soffice)',
     required: true,
   },
   {
@@ -55,7 +55,23 @@ const DOCUMENT_RENDER_PARAMS: ToolParam[] = [
       'Optional page selection (1-based): "1" / "1-3" / "3-" / "-3" / "1,4,7-9". ' +
       'Omit to render all pages (max 20 pages per call). ' +
       'For xlsx/docx/pptx, selection follows the converted PDF page order ' +
-      '(xlsx: no sheet-name or cell-range rendering; use page numbers only)',
+      '(for xlsx sheet/range rendering, use sheet/range with LibreOffice Kit instead)',
+    required: false,
+  },
+  {
+    name: 'sheet',
+    type: 'string',
+    description:
+      'Spreadsheet worksheet exact name (xlsx only; requires LibreOffice Kit engine). ' +
+      'Renders the sheet data area (or range when provided); cannot be combined with pageRange',
+    required: false,
+  },
+  {
+    name: 'range',
+    type: 'string',
+    description:
+      'Optional A1 cell range for xlsx sheet rendering (e.g. "A1:D20"); requires sheet and the ' +
+      'LibreOffice Kit engine; cannot be combined with pageRange; rendered images are PNG',
     required: false,
   },
   {
@@ -90,11 +106,11 @@ const DOCUMENT_RENDER_PARAMS: ToolParam[] = [
 
 const DOCUMENT_RENDER_DESCRIPTION =
   'Render document pages to images so you can inspect layout/charts visually (read-only). ' +
-  'PDF uses the built-in renderer; PPTX/DOCX/XLSX convert via LibreOffice headless when installed. ' +
+  'PDF uses the built-in renderer; PPTX/DOCX/XLSX use LibreOffice Kit when available, otherwise LibreOffice headless when installed. ' +
   'Returns page image paths under managed temp plus a copy-pasteable next call (image_analysis with action="vision"). ' +
   'Use after doc_inspect/file_read when text alone cannot answer layout questions; ' +
   'limits: max 20 pages per call, dpi 72-300; Office docs are rendered page-by-page ' +
-  'via LibreOffice PDF conversion (xlsx renders as PDF page order, not by sheet name/range).';
+  'via LibreOffice PDF conversion; with LibreOffice Kit, xlsx can also render a worksheet by sheet name and optional A1 range.';
 
 function mapRenderError(err: DocumentRenderError): {
   code: MediaErrorCode;
@@ -268,6 +284,14 @@ export function createDocumentRenderTool(): Tool {
         typeof input.pageRange === 'string' && input.pageRange.trim()
           ? input.pageRange.trim()
           : undefined;
+      const sheet =
+        typeof input.sheet === 'string' && input.sheet.trim()
+          ? input.sheet.trim()
+          : undefined;
+      const range =
+        typeof input.range === 'string' && input.range.trim()
+          ? input.range.trim()
+          : undefined;
       const dpi =
         typeof input.dpi === 'number' && Number.isFinite(input.dpi)
           ? input.dpi
@@ -281,6 +305,8 @@ export function createDocumentRenderTool(): Tool {
       try {
         const rendered = await renderDocument(filePath, {
           pageRange,
+          sheet,
+          range,
           dpi,
           format,
         });
@@ -293,6 +319,7 @@ export function createDocumentRenderTool(): Tool {
           .filter((p) => p.blank === true)
           .map((p) => p.page);
         const nextCallHint = buildNextCallHint({ ...rendered, pages });
+        const missingFonts = rendered.missingFonts ?? [];
         const data = {
           success: true as const,
           format: rendered.format,
@@ -302,6 +329,7 @@ export function createDocumentRenderTool(): Tool {
           pages,
           totalBytes: rendered.totalBytes,
           ...(blankPages.length > 0 ? { blankPages } : {}),
+          ...(missingFonts.length > 0 ? { missingFonts } : {}),
           nextCallHint,
         };
         const lines = [
@@ -313,6 +341,11 @@ export function createDocumentRenderTool(): Tool {
           ...(blankPages.length > 0
             ? [
                 `检测到空白/透明页图：第 ${blankPages.join(', ')} 页（空白预览不代表真实内容，请检查源文件或渲染后端；不得当作有效预览）`,
+              ]
+            : []),
+          ...(missingFonts.length > 0
+            ? [
+                `缺失字体：${missingFonts.join(', ')}（渲染可能使用了替代字体，版式可能与原生 Office 不同）`,
               ]
             : []),
           ...(attachedImages.length > 0
@@ -343,6 +376,7 @@ export function createDocumentRenderTool(): Tool {
             pageCount: rendered.pageCount,
             totalBytes: rendered.totalBytes,
             ...(blankPages.length > 0 ? { blankPages } : {}),
+            ...(missingFonts.length > 0 ? { missingFonts } : {}),
             ...(attachToContext
               ? {
                   attachToContext: true,

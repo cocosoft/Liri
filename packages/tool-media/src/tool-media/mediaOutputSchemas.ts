@@ -309,7 +309,8 @@ export const MEDIA_DOCUMENT_RENDER_OUTPUT_JSON_SCHEMA: Record<string, unknown> =
       },
       renderer: {
         type: 'string',
-        description: '实际使用的渲染器（pdftoppm / pdfjs / libreoffice+...）',
+        description:
+          '实际使用的渲染器（pdftoppm / pdfjs / libreoffice+... / libreoffice-kit+...）',
       },
       pageCount: { type: 'number', description: '本次渲染的页数' },
       totalPages: { type: 'number', description: '文档总页数' },
@@ -339,6 +340,11 @@ export const MEDIA_DOCUMENT_RENDER_OUTPUT_JSON_SCHEMA: Record<string, unknown> =
         type: 'array',
         description: '检测到的空白/透明页码（没有时省略）',
         items: { type: 'number' },
+      },
+      missingFonts: {
+        type: 'array',
+        description: '缺失字体家族（LibreOffice Kit 诊断；没有时省略）',
+        items: { type: 'string' },
       },
       nextCallHint: {
         type: 'string',

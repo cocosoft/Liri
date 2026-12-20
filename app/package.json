@@ -278,7 +278,8 @@
     "prune:empty-sessions": "bun run scripts/prune-empty-sessions.ts",
     "prune:alwayson-notifications": "bun run scripts/prune-alwayson-notifications.ts",
     "prune:orphan-cost-summaries": "bun run scripts/prune-orphan-cost-summaries.ts",
-    "repair:session-scope": "bun run scripts/repair-session-scope.ts"
+    "repair:session-scope": "bun run scripts/repair-session-scope.ts",
+    "repair:project-names": "bun run scripts/repair-project-names.ts"
   },
   "keywords": [
     "ai",

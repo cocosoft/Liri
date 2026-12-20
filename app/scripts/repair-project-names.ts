@@ -2,126 +2,187 @@
 // Copyright (c) 2026 190615273@qq.com
 
 /**
- * repair-project-names.ts — #22（2026-10-30）
+ * #22（2026-10-30）：存量项目名修复（自动生成的乱码/未闭合截断）。
  *
- * 一次性修复 `project.json` 里"历史遗留的坏项目名"（引用块/路径被截进名称、
- * 括号未闭合），只改 `name`，**项目 id 与关联会话不变**。
+ * 背景：旧版自动命名直接取首条消息定长截断，存量 project.json 出现
+ *   「【E:\PY\Documents\CODES\PY_APP\」「<system-info> …**压缩摘要」
+ * 等未闭合/带内部标记的名称。本脚本只读扫描 projects/<id>/project.json，
+ * 仅修复「明显损坏」的名称（未闭合 `【`、内部标记 `<system-info>`/`<snip-boundary>`/
+ * `**`/代码围栏、尾部路径分隔符 / 纯路径）；正常名称不动。
  *
- * 真机证据（`~/.pyapp/data/projects/<projectId>/project.json`）：
- * - `【E:\PY\Documents\CODES\PY_APP\`
- * - `我与gemini进行了一轮沟通，见【E:\PY\Docume`
+ * 安全：
+ *  - 默认只读预演；`--apply` 先备份每个 project.json 到
+ *    `<dataRoot>/migrations/project-names-<ts>/<id>/project.json` 并写 audit.jsonl；
+ *  - 只改 `name`，不改 id / 关联字段 / 时间戳；原子写（tmp + rename）；
+ *  - 幂等：再次运行需变更 0 条。
  *
- * 语义：
- * - 复用 `create_project` 的同一套清洗（`resolveProjectIdentity`），不写第二套口径；
- * - **默认 dry-run**，只有 `--apply` 才落盘；
- * - 落盘前把原文件备份为 `project.json.bak-<时间戳>`（**不删除**任何内容，可手工回滚）；
- * - 幂等：再跑一次 ⇒ 0 变更。
- *
- * 用法：
- *   bun run scripts/repair-project-names.ts            # dry-run
- *   bun run scripts/repair-project-names.ts --apply    # 落盘
+ * 运行（建议先停止应用）：
+ *   cd app && bun run repair:project-names
+ *   cd app && bun run repair:project-names -- --apply
  */
-
-import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'fs';
 import { join } from 'path';
 import { resolveDataDir } from '@openliri/infra/environment';
-import { resolveProjectIdentity } from '@openliri/tool-workspace';
+import { sanitizeProjectName } from '../src/chat/manager/pdcaLaunch';
 
-export const PROJECTS_DIR = 'projects';
-
-export interface ProjectNameRepair {
+export interface ProjectNameChange {
   id: string;
-  file: string;
+  filePath: string;
   before: string;
   after: string;
 }
 
-/**
- * 计算修复计划（**无副作用**）。
- *
- * @param projectsRoot `resolveDataDir()/projects`
- * @param now 默认名用的时钟（测试注入固定时刻）
- */
-export function planProjectNameRepair(
-  projectsRoot: string,
-  now: Date = new Date()
-): ProjectNameRepair[] {
-  if (!existsSync(projectsRoot)) return [];
-  const plan: ProjectNameRepair[] = [];
-  for (const entry of readdirSync(projectsRoot, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const file = join(projectsRoot, entry.name, 'project.json');
-    if (!existsSync(file)) continue;
-    let raw: { name?: unknown };
-    try {
-      raw = JSON.parse(readFileSync(file, 'utf8')) as { name?: unknown };
-    } catch {
-      // 坏 JSON 不参与修复（避免把文件写坏）；单独提示交由人工处理
-      console.warn(`跳过（JSON 解析失败）：${file}`);
-      continue;
-    }
-    const before = typeof raw.name === 'string' ? raw.name : '';
-    const after = resolveProjectIdentity(before, { now }).name;
-    if (after === before) continue;
-    plan.push({ id: entry.name, file, before, after });
-  }
-  return plan;
+export interface RepairProjectNamesResult {
+  scanned: number;
+  skipped: number;
+  changes: ProjectNameChange[];
+  applied: number;
+  backupDir?: string;
 }
 
-/**
- * 执行修复（先备份再写）。
- *
- * @param stamp 备份后缀（默认当前时间；测试注入固定值）
- */
-export function applyProjectNameRepair(
-  plan: ProjectNameRepair[],
-  stamp: string = new Date().toISOString().replaceAll(':', '-')
-): { repaired: number; backups: string[] } {
-  const backups: string[] = [];
-  for (const item of plan) {
-    const backup = `${item.file}.bak-${stamp}`;
-    copyFileSync(item.file, backup);
-    backups.push(backup);
-    const current = JSON.parse(readFileSync(item.file, 'utf8')) as Record<
-      string,
-      unknown
-    >;
-    writeFileSync(
-      item.file,
-      `${JSON.stringify({ ...current, name: item.after }, null, 2)}\n`,
-      'utf8'
+/** 明显损坏的存量名判据（正常长名称不在此列；只做定点修复） */
+export function isMalformedProjectName(name: string): boolean {
+  if (!name.trim()) return true;
+  const open = (name.match(/【/g) ?? []).length;
+  const close = (name.match(/】/g) ?? []).length;
+  if (open !== close) return true;
+  if (/<\/?(system-info|snip-boundary)[^>]*>/i.test(name)) return true;
+  if (/\*\*|__|```/.test(name)) return true;
+  if (/[\\/]+$/.test(name)) return true;
+  if (/^(?:[A-Za-z]:[\\/]|\\\\|\/)[^\s]*$/.test(name)) return true;
+  return false;
+}
+
+function pad(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function fallbackName(createdAt: unknown, id: string): string {
+  const ms = typeof createdAt === 'string' ? Date.parse(createdAt) : NaN;
+  if (!Number.isFinite(ms)) return `项目 ${id}`;
+  const d = new Date(ms);
+  return `项目 ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function repairProjectNames(opts: {
+  dataRoot: string;
+  apply?: boolean;
+  now?: Date;
+}): RepairProjectNamesResult {
+  const projectsRoot = join(opts.dataRoot, 'projects');
+  const changes: ProjectNameChange[] = [];
+  let scanned = 0;
+  let skipped = 0;
+
+  if (existsSync(projectsRoot)) {
+    for (const entry of readdirSync(projectsRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const id = entry.name;
+      const filePath = join(projectsRoot, id, 'project.json');
+      if (!existsSync(filePath)) continue;
+      scanned++;
+      let data: Record<string, unknown>;
+      try {
+        data = JSON.parse(readFileSync(filePath, 'utf-8')) as Record<
+          string,
+          unknown
+        >;
+      } catch {
+        skipped++;
+        continue;
+      }
+      if (typeof data.name !== 'string') {
+        skipped++;
+        continue;
+      }
+      const before = data.name;
+      if (!isMalformedProjectName(before)) continue;
+      const after = sanitizeProjectName(
+        before,
+        fallbackName(data.createdAt, id)
+      );
+      if (!after || after === before) continue;
+      changes.push({ id, filePath, before, after });
+    }
+  }
+
+  const result: RepairProjectNamesResult = {
+    scanned,
+    skipped,
+    changes,
+    applied: 0,
+  };
+  if (!opts.apply || changes.length === 0) return result;
+
+  const stamp = (opts.now ?? new Date())
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\..+$/, '');
+  const backupDir = join(opts.dataRoot, 'migrations', `project-names-${stamp}`);
+  mkdirSync(backupDir, { recursive: true });
+  const auditLines: string[] = [];
+  for (const change of changes) {
+    const raw = readFileSync(change.filePath, 'utf-8');
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const backupSub = join(backupDir, change.id);
+    mkdirSync(backupSub, { recursive: true });
+    copyFileSync(change.filePath, join(backupSub, 'project.json'));
+    parsed.name = change.after;
+    const tmp = `${change.filePath}.tmp-${process.pid}`;
+    writeFileSync(tmp, `${JSON.stringify(parsed, null, 2)}\n`, 'utf-8');
+    renameSync(tmp, change.filePath);
+    auditLines.push(
+      JSON.stringify({
+        at: new Date().toISOString(),
+        id: change.id,
+        before: change.before,
+        after: change.after,
+        filePath: change.filePath,
+      })
+    );
+    result.applied++;
+  }
+  appendFileSync(join(backupDir, 'audit.jsonl'), `${auditLines.join('\n')}\n`);
+  result.backupDir = backupDir;
+  return result;
+}
+
+function main(): number {
+  const argv = process.argv.slice(2);
+  const apply = argv.includes('--apply');
+  const rootArg = argv.find((a) => a.startsWith('--root='));
+  const dataRoot = rootArg ? rootArg.slice('--root='.length) : resolveDataDir();
+  const result = repairProjectNames({ dataRoot, apply });
+  console.log(
+    `[repair:project-names] root=${dataRoot} ${apply ? 'APPLY' : '预演（只读，加 --apply 才写）'}`
+  );
+  console.log(
+    `  扫描 ${result.scanned} 个项目（跳过坏文件 ${result.skipped}）；需修复 ${result.changes.length} 个`
+  );
+  for (const change of result.changes) {
+    console.log(
+      `   · ${change.id}\n     "${change.before}"\n     → "${change.after}"`
     );
   }
-  return { repaired: plan.length, backups };
-}
-
-/** 打印计划（CLI 与测试共用同一文案口径） */
-export function formatProjectNameRepair(plan: ProjectNameRepair[]): string[] {
-  if (plan.length === 0) return ['待修复项目名：0（已是目标状态）'];
-  const lines = [`待修复项目名：${plan.length}`];
-  for (const item of plan) {
-    lines.push(`  - ${item.id}`);
-    lines.push(`      原：${item.before.replace(/\n/g, ' ')}`);
-    lines.push(`      新：${item.after}`);
+  if (apply && result.changes.length > 0) {
+    console.log(
+      `  已写入 ${result.applied} 个；备份 + 审计：${result.backupDir ?? '-'}`
+    );
+  } else if (!apply && result.changes.length > 0) {
+    console.log('  预演结束（未改动任何数据）');
   }
-  return lines;
+  return 0;
 }
 
 if (import.meta.main) {
-  const apply = process.argv.includes('--apply');
-  const projectsRoot = join(resolveDataDir(), PROJECTS_DIR);
-  const plan = planProjectNameRepair(projectsRoot);
-  console.log(`项目目录：${projectsRoot}`);
-  for (const line of formatProjectNameRepair(plan)) console.log(line);
-
-  if (plan.length === 0) {
-    console.log('无变更。');
-    process.exit(0);
-  }
-  if (!apply) {
-    console.log('dry-run：未做任何变更（加 --apply 落盘）');
-    process.exit(0);
-  }
-  const result = applyProjectNameRepair(plan);
-  console.log(`已修复 ${result.repaired} 个项目名，备份 ${result.backups.length} 份。`);
+  process.exit(main());
 }

@@ -5,6 +5,8 @@
 #      make setup     一键配置 + 构建
 #      make build     构建镜像
 #      make run       交互模式（等同双击 exe）
+#      make mcp       MCP 服务
+#      make shell     进入容器 shell
 #      make up        后台服务模式
 #      make logs      查看日志
 #      make down      停止服务
@@ -28,6 +30,16 @@ build:
 .PHONY: run
 run:
 	$(COMPOSE_CMD) run --rm app bun /app/dist/pyapp.js
+
+# ── MCP 服务 ──
+.PHONY: mcp
+mcp:
+	$(COMPOSE_CMD) run --rm app bun /app/dist/pyapp.js mcp
+
+# ── 进入容器 shell ──
+.PHONY: shell
+shell:
+	$(COMPOSE_CMD) run --rm app /bin/sh
 
 # ── 后台服务模式 ──
 .PHONY: up

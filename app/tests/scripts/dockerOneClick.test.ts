@@ -42,6 +42,32 @@ describe('Docker 一键体验：compose 路径与交互模式', () => {
     );
     expect(bat).not.toContain('Liri-app:latest');
   });
+
+  test('Makefile 与 docker-run.bat 提供 mcp / shell 快捷入口，文档同步', () => {
+    const makefile = read('app/docker/Makefile');
+    expect(makefile).toMatch(
+      /\.PHONY: mcp\nmcp:\n\t\$\(COMPOSE_CMD\) run --rm app bun \/app\/dist\/pyapp\.js mcp/
+    );
+    expect(makefile).toMatch(
+      /\.PHONY: shell\nshell:\n\t\$\(COMPOSE_CMD\) run --rm app \/bin\/sh/
+    );
+
+    const bat = read('app/docker/docker-run.bat');
+    expect(bat).toContain('if "%1"=="mcp" goto mcp');
+    expect(bat).toContain('if "%1"=="shell" goto shell');
+    expect(bat).toContain(
+      'docker compose -f %COMPOSE_FILE% run --rm app bun /app/dist/pyapp.js mcp'
+    );
+    expect(bat).toContain(
+      'docker compose -f %COMPOSE_FILE% run --rm app /bin/sh'
+    );
+
+    const doc = read('app/docs/安装部署/docker.md');
+    expect(doc).toContain('make mcp');
+    expect(doc).toContain('make shell');
+    expect(doc).toContain('docker-run mcp');
+    expect(doc).toContain('docker-run shell');
+  });
 });
 
 describe('Docker 一键体验：构建变体参数与文档一致性', () => {

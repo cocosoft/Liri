@@ -171,6 +171,8 @@ cd app/docker
 make setup      # 一键配置 + 构建
 make build      # 构建镜像
 make run        # 交互模式
+make mcp        # MCP 服务
+make shell      # 进入容器 shell
 make up         # 后台服务模式
 make logs       # 查看日志
 make down       # 停止服务
@@ -182,6 +184,8 @@ make clean      # 清理镜像和数据
 ```cmd
 cd app\docker
 docker-run          # 交互模式
+docker-run mcp      # MCP 服务
+docker-run shell    # 进入容器 shell
 docker-run setup    # 一键配置 + 构建 + 运行
 docker-run build    # 构建镜像
 docker-run up       # 后台服务模式

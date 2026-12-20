@@ -6,6 +6,8 @@ title Liri Docker 一键启动
 :: Liri — Docker 一键启动脚本（Windows）
 :: 用法：
 ::   docker-run           交互模式（等同双击 exe）
+::   docker-run mcp       MCP 服务
+::   docker-run shell     进入容器 shell
 ::   docker-run build     构建镜像
 ::   docker-run up        后台服务模式
 ::   docker-run down      停止服务
@@ -28,6 +30,8 @@ if %errorlevel% neq 0 (
 )
 
 :: 处理命令
+if "%1"=="mcp" goto mcp
+if "%1"=="shell" goto shell
 if "%1"=="build" goto build
 if "%1"=="up" goto up
 if "%1"=="down" goto down
@@ -40,6 +44,16 @@ echo [Liri] 启动交互模式...
 echo 首次运行请先执行: %~nx0 setup
 echo.
 docker compose -f %COMPOSE_FILE% run --rm app bun /app/dist/pyapp.js
+goto end
+
+:mcp
+echo [Liri] 启动 MCP 服务...
+docker compose -f %COMPOSE_FILE% run --rm app bun /app/dist/pyapp.js mcp
+goto end
+
+:shell
+echo [Liri] 进入容器 shell...
+docker compose -f %COMPOSE_FILE% run --rm app /bin/sh
 goto end
 
 :build

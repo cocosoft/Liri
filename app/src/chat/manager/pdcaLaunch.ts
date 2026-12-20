@@ -118,16 +118,62 @@ const SYSTEM_PROMPT_LIKE_RE = /^\s*(你是|You are)/i;
 /** 项目名最大字符数（超出截断，避免把整段提示词落库） */
 const MAX_PROJECT_NAME_CHARS = 60;
 
+/** 纯路径（Win 盘符 / UNC / POSIX 绝对路径）⇒ 无意义项目名，回退 fallback */
+const PURE_PATH_RE = /^(?:[A-Za-z]:[\\/]|\\\\|\/)[^\s]*$/;
+
+/** 成对括号/引号（用于安全截断：不把名字切在未闭合符号中间） */
+const BRACKET_PAIRS: Record<string, string> = {
+  '（': '）',
+  '(': ')',
+  '【': '】',
+  '[': ']',
+  '《': '》',
+  '「': '」',
+  '“': '”',
+  '"': '"',
+  "'": "'",
+};
+const CLOSER_TO_OPENER: Record<string, string> = Object.fromEntries(
+  Object.entries(BRACKET_PAIRS).map(([open, close]) => [close, open])
+);
+
+/** 截断后若仍有未闭合括号/引号，回退到最早未闭合开启符之前（避免产出残缺符号） */
+function trimUnclosedBrackets(text: string): string {
+  const stack: Array<{ open: string; index: number }> = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    const closerOpener = CLOSER_TO_OPENER[ch];
+    if (closerOpener) {
+      const top = stack[stack.length - 1];
+      if (top?.open === closerOpener) stack.pop();
+      else if (closerOpener === '"' || closerOpener === "'") {
+        stack.push({ open: closerOpener, index: i });
+      }
+      continue;
+    }
+    if (ch in BRACKET_PAIRS) {
+      // 对称引号：再次遇到同一字符视为闭合
+      const top = stack[stack.length - 1];
+      if (top?.open === ch && (ch === '"' || ch === "'")) stack.pop();
+      else stack.push({ open: ch, index: i });
+    }
+  }
+  if (stack.length === 0) return text;
+  const earliest = Math.min(...stack.map((item) => item.index));
+  return text.slice(0, earliest).trimEnd();
+}
+
 function looksLikeSystemPrompt(text: string | undefined): boolean {
   return Boolean(text && SYSTEM_PROMPT_LIKE_RE.test(text));
 }
 
 /**
- * 归一化项目名（P2-3 后端侧）：
+ * 归一化项目名（P2-3 后端侧 + #42）：
  * - 去掉 `<system-info>` / `<snip-boundary>` 等标记片段；
- * - 去掉成对/孤立 Markdown 粗体与行内代码；
- * - 连续重复短句压缩（「请继续 请继续 请继续」⇒「请继续」）；
- * - 空/系统提示类 ⇒ 回退；超长 ⇒ 截断。
+ * - 去掉成对/孤立 Markdown 粗体、行内代码与代码围栏；
+ * - 去掉 `【…】` 引用块（含被截断未闭合的 `【…` 尾部）；
+ * - 纯路径/空/系统提示类 ⇒ 回退；连续重复短句压缩；
+ * - 超长 ⇒ 按字符截断，不切在未闭合括号/引号中间（#42）。
  *
  * 导出仅供单测；业务调用仍走 `launch` 内部。
  */
@@ -137,21 +183,32 @@ export function sanitizeProjectName(
 ): string {
   const text = (raw ?? '')
     .replace(/<\/?[^>\n]{1,60}>/g, ' ')
+    // 反引号用 \x60 表示，避免门禁的 JS 掩码器把字面量误判为模板串起点
+    .replace(/\x60{3}[\s\S]*?\x60{3}/g, ' ')
+    .replace(/\x60{3}[\s\S]*$/, ' ')
     .replace(/(\*\*|__)(.*?)\1/g, '$2')
     .replace(/\*\*|__/g, '')
     .replace(/~~(.*?)~~/g, '$1')
     .replace(/`([^`]+)`/g, '$1')
+    .replace(/【[^【】]*】/g, ' ')
+    .replace(/【[\s\S]*$/, ' ')
     .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[\\/]+$/, '')
     .trim();
-  if (!text || looksLikeSystemPrompt(text)) return fallback;
+  if (!text || looksLikeSystemPrompt(text) || PURE_PATH_RE.test(text)) {
+    return fallback;
+  }
 
   const deduped = text
     .split(' ')
     .filter((part, i, parts) => part !== parts[i - 1])
     .join(' ');
-  return deduped.length > MAX_PROJECT_NAME_CHARS
-    ? `${deduped.slice(0, MAX_PROJECT_NAME_CHARS)}…`
-    : deduped;
+  if (deduped.length <= MAX_PROJECT_NAME_CHARS) return deduped;
+  const cut = trimUnclosedBrackets(
+    deduped.slice(0, MAX_PROJECT_NAME_CHARS)
+  ).replace(/[\\/]+$/, '');
+  return cut ? `${cut}…` : fallback;
 }
 
 /**

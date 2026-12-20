@@ -32,7 +32,7 @@ import {
 } from "./messageBoundaryTags";
 import { getBodyContent, hashString } from "./chatMessageText";
 // 2026-12-08：过程旁白折叠判据外移（守 lint:size 的 2000 行上限）
-import { computeNarrationFold, isNarrationText } from "@/utils/chatMessageFold";
+import * as msgFold from "@/utils/chatMessageFold";
 // P0-4（2026-11-05）：后台任务消息标记（与导出侧共用同一读取实现）
 import { readTaskMessageTag } from "../../utils/taskMessageTag";
 // P0-5（2026-11-05）：终止原因 → 可见提示（未知原因兜底，不再静默）
@@ -1493,7 +1493,7 @@ function AssistantMessage({
   // 统一兜底：content 有正文则补 text 块（确保旧损坏数据也能显示）
   blocks = ensureTextBlockFromContent(blocks, { content: message.content });
   // 历史数据清洗：同 toolCallId 的 tool_call 块去重（旧版前端重复 addToolCall 污染）
-  blocks = dedupeToolCallBlocks(blocks);
+  blocks = msgFold.mergeMessageThinkingBlocks(dedupeToolCallBlocks(blocks));
 
   // C2（2026-10-30，一致性核查 §8.1）：assistant 正文若被序列化成 `{"data":"…"}` 窄包装
   // ⇒ 解包成可读正文（真机 18/30 条如此）。**只对 assistant 文本块**、只认窄形态；
@@ -1872,12 +1872,12 @@ function renderBlocksWithGroups(
   let i = 0;
 
   // 过程旁白折叠判据与真机依据见 chatMessageFold.ts
-  const fold = computeNarrationFold(blocks);
+  const fold = msgFold.computeNarrationFold(blocks);
 
   const isGroupable = (idx: number): boolean => {
     const b = blocks[idx];
     if (!b) return false;
-    return isProcessBlock(b) || isNarrationText(b, idx, fold);
+    return isProcessBlock(b) || msgFold.isNarrationText(b, idx, fold);
   };
 
   const getGroupKey = (b: MessageBlock): string | undefined => {

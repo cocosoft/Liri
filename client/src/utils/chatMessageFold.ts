@@ -59,3 +59,43 @@ export function isNarrationText(
     (block.content || "").trim().length <= MAX_NARRATION_CHARS
   );
 }
+
+/**
+ * #29（2026-10-30 遗留收口）：把同一条消息内的多个 thinking 块聚合为**一个**。
+ *
+ * 真机一轮回复里每个工具段后各挂一个「💭 思考过程」折叠条（122 处）；
+ * 渲染层只保留 1 个可展开项，内容按出现顺序拼接，流式态取任一进行中。
+ * 只有 0/1 个非空 thinking 时原样返回，避免改变既有单块渲染行为。
+ */
+export function mergeMessageThinkingBlocks(
+  blocks: MessageBlock[],
+): MessageBlock[] {
+  const thinkingBlocks = blocks.filter(
+    (b) => b.type === "thinking" && (b.content || "").trim().length > 0,
+  );
+  if (thinkingBlocks.length <= 1) return blocks;
+
+  const mergedContent = thinkingBlocks
+    .map((b) => (b.content || "").trim())
+    .join("\n\n");
+  const firstThinking = blocks.find((b) => b.type === "thinking")!;
+  const merged: MessageBlock = {
+    ...firstThinking,
+    content: mergedContent,
+    isStreaming: thinkingBlocks.some((b) => b.isStreaming === true),
+  };
+
+  const result: MessageBlock[] = [];
+  let inserted = false;
+  for (const block of blocks) {
+    if (block.type === "thinking") {
+      if (!inserted) {
+        result.push(merged);
+        inserted = true;
+      }
+      continue;
+    }
+    result.push(block);
+  }
+  return result;
+}

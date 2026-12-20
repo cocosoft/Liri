@@ -168,6 +168,38 @@ export function isAbnormalSession(session: {
 }
 
 /**
+ * #30（2026-10-30 遗留收口）：ChatArea 顶部异常会话状态条的唯一判据。
+ *
+ * 只覆盖 `error` / `paused`（`requires_action` 有审批卡、审批过期有独立徽标）；
+ * 文案复用 #23 的徽标映射与 A6 原因摘要（结构化标记，不猜原因）。
+ */
+export interface AbnormalSessionStatusBar {
+  tone: SessionStatusTone;
+  titleKey: string;
+  summaryKey: string;
+}
+
+export function resolveAbnormalSessionStatusBar(session: {
+  status?: string | null;
+  crashRecovery?: string;
+  statusReconcile?: string;
+}): AbnormalSessionStatusBar | null {
+  if (
+    session.status !== SESSION_STATUS.ERROR &&
+    session.status !== SESSION_STATUS.PAUSED
+  ) {
+    return null;
+  }
+  const badge = resolveSessionBadge(session);
+  if (!badge) return null;
+  return {
+    tone: badge.tone,
+    titleKey: badge.labelKey,
+    summaryKey: badge.reasonKey ?? badge.hintKey,
+  };
+}
+
+/**
  * 空会话判定：0 条会话消息。
  *
  * 后端 `messageCount` 已排除工具记录（`countConversationMessages`），故直接以它为判据；

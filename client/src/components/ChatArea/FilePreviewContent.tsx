@@ -5,6 +5,7 @@ import MarkdownRenderer from "./MarkdownRenderer";
 import CodeBlock from "./CodeBlock";
 import FileTypeIcon from "./FileTypeIcon";
 import OfficePreview from "./OfficePreview";
+import PdfPreview from "./PdfPreview";
 import { formatFileSize } from "../../utils/format";
 import { handleClientError } from "../../utils/handleError";
 import { buildBackendFileHtmlUrl } from "../../services/backendUrl";
@@ -36,6 +37,27 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
   const handleClose = useCallback(() => {
     onClose();
   }, [onClose]);
+
+  // Office 文件客户端直渲（docx/xlsx/pptx）：content 始终为空，由 OfficePreview 自行下载二进制
+  // （若落在下方 content 判空守卫里，会因为 content 为空永远停在骨架屏）
+  if (file.type === "docx" || file.type === "xlsx" || file.type === "pptx") {
+    return (
+      <div className="flex flex-col h-full">
+        <FileHeader file={file} onClose={handleClose} />
+        <OfficePreview file={file} />
+      </div>
+    );
+  }
+
+  // PDF 客户端页面渲染（对标 dsh：二进制流 + pdfjs 逐页 canvas）
+  if (file.type === "pdf") {
+    return (
+      <div className="flex flex-col h-full">
+        <FileHeader file={file} onClose={handleClose} />
+        <PdfPreview file={file} />
+      </div>
+    );
+  }
 
   // 加载态：content 为空时显示骨架屏（异步读取文件内容期间）
   // 音视频文件 content 始终为空（通过 staticUrl 播放），不触发加载态
@@ -233,29 +255,6 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
           >
             <p>{t("chat.videoNotSupported", "您的浏览器不支持视频播放")}</p>
           </video>
-        </div>
-      </div>
-    );
-  }
-
-  // Office 文件客户端直渲（docx/xlsx/pptx）：使用 mammoth/SheetJS/pptx-viewer
-  if (file.type === "docx" || file.type === "xlsx" || file.type === "pptx") {
-    return (
-      <div className="flex flex-col h-full">
-        <FileHeader file={file} onClose={handleClose} />
-        <OfficePreview file={file} />
-      </div>
-    );
-  }
-
-  // PDF：内容由后端转换为 Markdown，使用 MarkdownRenderer 渲染
-  if (file.type === "pdf") {
-    return (
-      <div className="flex flex-col h-full">
-        <FileHeader file={file} onClose={handleClose} />
-        {/* P1-9：`prose dark:prose-invert` 为失效类（未装 typography 插件）⇒ 清理 */}
-        <div className="flex-1 overflow-auto p-4 max-w-none">
-          <MarkdownRenderer content={file.content} />
         </div>
       </div>
     );

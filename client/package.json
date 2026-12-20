@@ -55,6 +55,7 @@
     "lucide-react": "1.25.0",
     "mammoth": "^1.12.0",
     "mermaid": "^11.15.0",
+    "pdfjs-dist": "^5.7.284",
     "pptx-viewer": "^0.2.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

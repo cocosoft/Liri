@@ -20,6 +20,7 @@
     "start": "bun run src/main.ts",
     "eval": "bun run scripts/run-evals.ts",
     "security:demo": "bun run scripts/security-demo.ts",
+    "release:notes": "bun run scripts/gen-release-notes.ts",
     "build": "bun run ../scripts/build-cli-bundle.ts",
     "build:fence": "bun build src/entrypoints/fence.ts --outdir=dist --target=bun",
     "build:core": "bun run scripts/build-variant.ts --variant=core",

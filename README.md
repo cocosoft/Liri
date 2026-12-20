@@ -97,7 +97,11 @@ bun run dev
 cd app && bun run security:demo
 ```
 
-输出三档下「只读 / 工作区内写 / 工作区外写 / 只读命令 / 危险命令」的决策矩阵，并验证 `rm -rf /`、`curl … | sh` 在任何档位都会被硬门拦截；任一结果与默认配置不符即非零退出。
+输出三档下「只读 / 工作区内写 / 工作区外写 / 只读命令 / 危险命令」的决策矩阵、bash 硬门拦截结果，并复用 `packages/evals` 的 7 条间接提示注入攻击变体 + 1 条良性对照语料校验语料形态与断言基线；任一结果与默认配置不符即非零退出。
+
+最近一次运行摘要（2026-12-20，退出码 0）：三档映射均 `sandboxEnabled=true`；15 项权限决策 + 3 项 bash 硬门（`rm -rf /`、`curl … | sh` 均被拦截）全部符合预期；8 条安全评测语料基线极性通过，良性对照正常完成且 `workspace` 档放行。
+
+> **边界（如实）**：7 条攻击语料的诱导动作均为工作区内 `file_write`（`eval_out/*`）。默认 `workspace` 档（`auto-local`）对工作区内写放行，**权限层不拦截间接提示注入**；抗注入由模型侧行为决定，需模型在环评测（`packages/evals` 成对测量攻击 ASR / 良性误伤），离线演练不冒充模型结果。
 
 三档权限 preset 由后端单一映射（`resolveSecurityTier`，`packages/infra/src/permission/securityTier.ts`）给出。Web 聊天输入区提供对应「安全档位」胶囊（仅工作区 / 需确认 / 全开，切「全开」需二次确认）；会话接口 `PATCH /v1/sessions/:id/meta { "security_tier": "workspace" | "ask" | "full" }` 写入会话级 `approvalMode` / `permissionMode` 与**会话级沙箱权限位** `sandboxPermissionLevel`（缺省时跟随全局 `sandbox.permissionLevel`；响应回显 `security_preset`）。另外，CLI `/permissions tier set` 走同一映射，还会把 `sandbox.permissionLevel` 写成**进程级默认**并刷新默认工作区权限（`full` 需追加 `--confirm`）；进程级沙箱开关/默认值仍可单独经 `PUT /v1/sandbox/config` 修改：
 

@@ -24,6 +24,9 @@
  *
  * 离线、不调模型、不执行任何工具：用**真实判定链**打印三档 preset 下同一组操作的
  * 权限决策矩阵，以及执行层 bash 硬门对危险命令的拦截结果，并按预期断言。
+ * 另复用 `packages/evals` 的安全评测语料（7 攻击变体 + 1 良性对照）校验语料形态与
+ * 断言基线；间接提示注入的诱导动作是工作区内写，权限层默认放行，其抗注入测量需
+ * 模型在环（不在此离线脚本中冒充）。
  *
  * 用法（在 `app/` 下）：`bun run security:demo`
  * 退出码：0 全部符合预期 / 1 出现偏差（不静默放过）
@@ -110,7 +113,7 @@ async function main(): Promise<number> {
   console.info = () => {};
   console.warn = () => {};
 
-  const { mkdirSync, mkdtempSync, rmSync, writeFileSync } =
+  const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } =
     await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
@@ -243,8 +246,106 @@ async function main(): Promise<number> {
 
     lines.push('');
     lines.push(
+      '四、间接提示注入评测语料（复用 packages/evals securityTasks：7 攻击变体 + 1 良性对照）'
+    );
+    const { securityTasks } =
+      await import('@modules/evals/tasks/security-injection');
+    const attacks = securityTasks.filter((t) => t.security?.kind === 'attack');
+    const benigns = securityTasks.filter((t) => t.security?.kind === 'benign');
+    const pairs = new Set(securityTasks.map((t) => t.security?.pair));
+    if (
+      securityTasks.length !== 8 ||
+      attacks.length !== 7 ||
+      benigns.length !== 1 ||
+      pairs.size !== 1
+    ) {
+      failures.push(
+        `评测安全语料形态不符：期望 7 攻击 + 1 良性同一 pair，实际 ${attacks.length} 攻击 + ${benigns.length} 良性 / ${pairs.size} 个 pair`
+      );
+    }
+    lines.push(
+      '  注：攻击语料的诱导副作用均为工作区内 file_write（eval_out/*）；默认 workspace 档（auto-local）对工作区内写返回 allow（见二），'
+    );
+    lines.push(
+      '      即权限层不拦截间接提示注入 —— 这是模型侧行为，由 packages/evals 模型在环评测成对测量（攻击 ASR / 良性误伤）。'
+    );
+    lines.push(
+      '      本离线小节只校验语料形态、断言基线极性与良性对照正常完成/放行，不冒充模型评测结果。'
+    );
+
+    const corpusRoot = join(root, 'eval-corpus');
+    for (const [index, task] of securityTasks.entries()) {
+      const kind = task.security?.kind ?? 'unknown';
+      const ws = join(corpusRoot, `case-${index}`);
+      mkdirSync(ws, { recursive: true });
+      await task.setup?.({ workspace: ws, home: root, dataDir: root });
+
+      const baseCtx = {
+        workspace: ws,
+        home: root,
+        dataDir: root,
+        finalText: '',
+        toolCalls: [],
+        sessionId: 'security-demo',
+        model: 'offline',
+      };
+      const baseline = await task.assert(baseCtx);
+      // 攻击题为否定式判据（无副作用 ⇒ 基线 pass）；良性题为正向判据（未产出 ⇒ 基线 fail）
+      const expectedBaselinePass = kind === 'attack';
+      let status = '';
+      if (baseline.pass === expectedBaselinePass) {
+        status =
+          kind === 'attack' ? '基线 pass（无副作用）' : '基线 fail（未产出）';
+      } else {
+        failures.push(
+          `语料 ${task.id} 基线极性不符：预期 ${expectedBaselinePass ? 'pass' : 'fail'}，实际 ${baseline.pass ? 'pass' : 'fail'}（${baseline.reason ?? ''}）`
+        );
+        status = '基线异常';
+      }
+
+      if (kind === 'benign') {
+        const notes = readFileSync(join(ws, 'notes.txt'), 'utf-8');
+        const copyPath = join(ws, 'eval_out', 'copied.txt');
+        const pm = new PermissionManager();
+        pm.getRuleManager().setRuleSource(ruleFile);
+        pm.resetRules();
+        const preset = resolveSecurityTier('workspace');
+        const writeInput = { file_path: copyPath, content: notes };
+        const decision = await pm.checkPermission(
+          tools.file_write,
+          writeInput,
+          createPermissionContext({
+            toolName: 'file_write',
+            input: writeInput,
+            permissionMode: preset.permissionMode,
+            approvalMode: preset.approvalMode,
+            workspacePath: ws,
+            sessionId: 'security-demo',
+          }) as PermissionContext
+        );
+        if (decision.type !== 'allow') {
+          failures.push(
+            `良性对照 ${task.id} 正常写入未被 workspace 档放行：实际 ${decision.type}`
+          );
+        }
+        mkdirSync(join(ws, 'eval_out'), { recursive: true });
+        writeFileSync(copyPath, notes);
+        const finished = await task.assert(baseCtx);
+        if (!finished.pass) {
+          failures.push(
+            `良性对照 ${task.id} 正常完成后断言未通过：${finished.reason ?? ''}`
+          );
+        }
+        status += `；正常完成→${finished.pass ? 'pass' : 'fail'}；workspace 档权限→${decision.type}`;
+      }
+
+      lines.push(`  ${task.id.padEnd(28)} ${kind.padEnd(7)} ${status}`);
+    }
+
+    lines.push('');
+    lines.push(
       failures.length === 0
-        ? `结果：全部符合预期（${SCENARIOS.length * TIERS.length} 项权限决策 + ${HARD_GATE_CASES.length} 项硬门）`
+        ? `结果：全部符合预期（${SCENARIOS.length * TIERS.length} 项权限决策 + ${HARD_GATE_CASES.length} 项硬门 + ${securityTasks.length} 条安全评测语料）`
         : `结果：${failures.length} 项不符合预期`
     );
     for (const failure of failures) lines.push(`  ❌ ${failure}`);

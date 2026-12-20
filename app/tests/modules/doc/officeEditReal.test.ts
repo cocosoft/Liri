@@ -4,7 +4,13 @@
  * 覆盖 docx 表格/图片保留、xlsx 公式保留、原文件不改、副本另存。
  */
 import { describe, expect, it, beforeAll, afterAll } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as XLSX from 'xlsx';
@@ -498,5 +504,28 @@ describe('office:edit 真实 officecli 集成（T1-3）', () => {
     const errText = String(r.errorOutput ?? '');
     expect(errText).toContain('dataRange');
     expect(errText).not.toMatch(/add 失败：\s*$/);
+  }, 30000);
+
+  it('只读 op：直接读源文件，不生成副本且源文件字节不变', async () => {
+    if (!HAS_OFFICECLI) return;
+    const source = createNativeDocx(
+      'readonly-docx',
+      '# 标题\n\n正文',
+      dir
+    ).filePath;
+    const before = readFileSync(source);
+    const probe = join(dir, 'output', 'readonly-probe.docx');
+    const tool = createOfficeEditTool({
+      resolveOutputDir: () => join(dir, 'output'),
+    });
+    const r = await tool.execute(
+      { file_path: source, op: 'validate', output_path: probe },
+      CTX
+    );
+    expect(r.status).toBe('success');
+    expect((r.data as { filePath: string }).filePath).toBe(source);
+    expect(existsSync(probe)).toBe(false);
+    // 只读 + close 不得回写源文件
+    expect(readFileSync(source).equals(before)).toBe(true);
   }, 30000);
 });

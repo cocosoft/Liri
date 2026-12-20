@@ -1129,7 +1129,7 @@ skill-name/
 
 ## 执行步骤
 1. 确认目标为既有 \`.docx/.xlsx/.pptx\`；先用 \`op="view"\`（outline/stats/issues）或 \`op="get"/"query"\` 定位节点，不要凭空猜路径。
-2. 调用 \`office:edit(file_path, op, path/selector/...)\`：默认先把原文件复制到 \`~/.pyapp/output/<name>-edited.<ext>\` 再编辑副本，**原文件永不修改**；需要指定位置用 \`output_path\`（仅输出目录或源文件同目录），覆盖已存在副本需显式 \`overwrite=true\`。
+2. 调用 \`office:edit(file_path, op, path/selector/...)\`：只读 op（get/query/validate/view/help）直接读源文件、不生成副本；变更类 op 默认先把原文件复制到 \`~/.pyapp/output/<name>-edited.<ext>\` 再编辑副本，**原文件永不修改**；需要指定位置用 \`output_path\`（仅输出目录或源文件同目录），覆盖已存在副本需显式 \`overwrite=true\`。
 3. 修改类 op：\`set\`（改属性）/ \`add\` / \`remove\` / \`move\` / \`swap\` / \`batch\`（3 处以上修改优先 batch + commands）；**禁止**用 Markdown 重建冒充编辑。
 4. 不确定元素/属性写法时用 \`op="help"\` 查 schema（如 \`op="help", type="comment", verb="add"\` 返回 JSON 属性表；不修改文件、不需另存副本）。
 5. 工具在变更后自动 \`save\` 并做 OOXML 结构校验；失败会删除副本、保留原文件。复杂版式再按 \`office-verify\` / \`office-render\` 抽查。

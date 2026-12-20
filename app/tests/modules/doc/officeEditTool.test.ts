@@ -161,6 +161,30 @@ describe('office:edit（T1-3 既有文档局部编辑）', () => {
     expect(existsSync(source)).toBe(true);
   });
 
+  it('只读 op：直接读源文件，不生成副本、不 save', async () => {
+    const target = join(outDir, 'readonly-edited.docx');
+    const calls: string[][] = [];
+    const tool = createOfficeEditTool({
+      isAvailable: async () => true,
+      resolveOutputDir: () => outDir,
+      runner: async (args) => {
+        calls.push(args);
+        return { ok: true, stdout: '{"ok":true}' };
+      },
+    });
+    const r = await tool.execute(
+      { file_path: source, op: 'validate', output_path: target },
+      CTX
+    );
+    expect(r.status).toBe('success');
+    expect((r.data as { filePath: string }).filePath).toBe(source);
+    expect(existsSync(target)).toBe(false);
+    expect(calls).toEqual([
+      ['validate', source, '--json'],
+      ['close', source, '--json'],
+    ]);
+  });
+
   it('禁止覆盖原文件；目标已存在默认拒绝（overwrite=true 才允许）', async () => {
     const tool = createOfficeEditTool({
       isAvailable: async () => true,
@@ -168,7 +192,13 @@ describe('office:edit（T1-3 既有文档局部编辑）', () => {
       runner: async () => ({ ok: true }),
     });
     const same = await tool.execute(
-      { file_path: source, op: 'validate', output_path: source },
+      {
+        file_path: source,
+        op: 'set',
+        path: '/body/p[1]',
+        props: { text: 'x' },
+        output_path: source,
+      },
       CTX
     );
     expect(same.status).toBe('failure');
@@ -177,23 +207,18 @@ describe('office:edit（T1-3 既有文档局部编辑）', () => {
     );
 
     const target = join(outDir, 'exists-edited.docx');
-    const first = await tool.execute(
-      { file_path: source, op: 'validate', output_path: target },
-      CTX
-    );
+    const setArgs = {
+      file_path: source,
+      op: 'set',
+      path: '/body/p[1]',
+      props: { text: 'x' },
+    };
+    const first = await tool.execute({ ...setArgs, output_path: target }, CTX);
     expect(first.status).toBe('success');
-    const second = await tool.execute(
-      { file_path: source, op: 'validate', output_path: target },
-      CTX
-    );
+    const second = await tool.execute({ ...setArgs, output_path: target }, CTX);
     expect(second.status).toBe('failure');
     const third = await tool.execute(
-      {
-        file_path: source,
-        op: 'validate',
-        output_path: target,
-        overwrite: true,
-      },
+      { ...setArgs, output_path: target, overwrite: true },
       CTX
     );
     expect(third.status).toBe('success');

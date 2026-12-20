@@ -65,6 +65,14 @@ const MUTATION_OPS: ReadonlySet<EditOp> = new Set<EditOp>([
   'batch',
 ]);
 
+/** 只读操作：直接读源文件，不复制副本（也不会走 save） */
+const READ_ONLY_OPS: ReadonlySet<EditOp> = new Set<EditOp>([
+  'get',
+  'query',
+  'validate',
+  'view',
+]);
+
 const EDIT_TIMEOUT_MS = 30_000;
 
 export interface OfficeEditRunResult {
@@ -186,7 +194,7 @@ const EDIT_PARAMS: ToolParam[] = [
     name: 'op',
     type: 'string',
     description:
-      'officecli 操作：get（取节点）/ query（按选择器查）/ set（改属性）/ add / remove / move / swap / validate / view / batch（批量，需 commands）/ help（查询元素类型/属性 schema，不修改文件）',
+      'officecli 操作：get（取节点，只读）/ query（按选择器查，只读）/ set（改属性）/ add / remove / move / swap / validate（结构校验，只读）/ view（概览，只读）/ batch（批量，需 commands）/ help（查询元素类型/属性 schema，只读）',
     required: true,
     enum: [...EDIT_OPS],
   },
@@ -278,7 +286,7 @@ const EDIT_PARAMS: ToolParam[] = [
     name: 'output_path',
     type: 'string',
     description:
-      '另存路径（可选）；默认写入全局输出目录 <name>-edited.<ext>；禁止覆盖原文件',
+      '另存路径（仅变更类操作；只读操作忽略此参数，不产生副本）；默认写入全局输出目录 <name>-edited.<ext>；禁止覆盖原文件',
     required: false,
   },
   {
@@ -435,7 +443,8 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
     description:
       '局部编辑既有 Office 文档（docx/xlsx/pptx）：基于本机 officecli 的 get/query/set/add/remove/move/swap/validate/view/batch/help。' +
       '支持批注、脚注、页眉页脚、样式、图表、演讲者备注等复杂元素（属性用法可用 op=help 查 schema）。' +
-      '默认先把原文件复制到全局输出目录 <name>-edited.<ext> 后仅编辑副本（原文件永不修改）；' +
+      '只读操作（get/query/validate/view/help）直接读源文件，不生成副本；' +
+      '变更类操作默认先把原文件复制到全局输出目录 <name>-edited.<ext> 后仅编辑副本（原文件永不修改）；' +
       '变更后自动 save 并做 OOXML 结构校验，失败删除副本。缺 officecli 时明确报 env_unavailable，不重建 Markdown 冒充编辑。',
     params: EDIT_PARAMS,
     aliases: ['office_edit', 'doc_edit'],
@@ -532,47 +541,53 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
         };
       }
 
+      // 只读操作直接作用于源文件：不复制、不 save，因此不会在输出目录留下 -edited 副本
+      const readOnly = READ_ONLY_OPS.has(editOp);
       const outputDir = getOutputDir();
-      let dest: string;
-      if (
-        typeof input['output_path'] === 'string' &&
-        input['output_path'].trim()
-      ) {
-        dest = resolve(input['output_path'].trim());
-      } else {
-        const base = basename(source, extname(source));
-        dest = join(outputDir, `${base}-edited${ext}`);
-      }
-      if (dest === source) {
-        return failure(
-          'output_path 不能与 file_path 相同：编辑必须另存新文件，禁止覆盖原文件',
-          'tool_error',
-          startedAt
-        );
-      }
-      if (
-        !isPathWithin(outputDir, dest) &&
-        !isPathWithin(dirname(source), dest)
-      ) {
-        return failure(
-          'output_path 仅允许落在全局输出目录或源文件所在目录',
-          'permission_denied',
-          startedAt
-        );
-      }
-      if (existsSync(dest) && input['overwrite'] !== true) {
-        return failure(
-          `目标文件已存在：${dest}（传 overwrite=true 允许覆盖该副本；原文件不受影响）`,
-          'tool_error',
-          startedAt
-        );
+      let dest = source;
+      if (!readOnly) {
+        if (
+          typeof input['output_path'] === 'string' &&
+          input['output_path'].trim()
+        ) {
+          dest = resolve(input['output_path'].trim());
+        } else {
+          const base = basename(source, extname(source));
+          dest = join(outputDir, `${base}-edited${ext}`);
+        }
+        if (dest === source) {
+          return failure(
+            'output_path 不能与 file_path 相同：编辑必须另存新文件，禁止覆盖原文件',
+            'tool_error',
+            startedAt
+          );
+        }
+        if (
+          !isPathWithin(outputDir, dest) &&
+          !isPathWithin(dirname(source), dest)
+        ) {
+          return failure(
+            'output_path 仅允许落在全局输出目录或源文件所在目录',
+            'permission_denied',
+            startedAt
+          );
+        }
+        if (existsSync(dest) && input['overwrite'] !== true) {
+          return failure(
+            `目标文件已存在：${dest}（传 overwrite=true 允许覆盖该副本；原文件不受影响）`,
+            'tool_error',
+            startedAt
+          );
+        }
       }
 
       let copied = false;
       try {
-        mkdirSync(dirname(dest), { recursive: true });
-        copyFileSync(source, dest);
-        copied = true;
+        if (!readOnly) {
+          mkdirSync(dirname(dest), { recursive: true });
+          copyFileSync(source, dest);
+          copied = true;
+        }
 
         const built = buildCommandArgs(editOp, dest, input);
         if (!Array.isArray(built)) {
@@ -602,8 +617,10 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
         await runner(['close', dest, '--json']);
 
         const output = [
-          `已对副本执行 ${editOp}：${dest}`,
-          `原文件未修改：${source}`,
+          readOnly
+            ? `已读取源文件（${editOp}，只读、未生成副本）：${dest}`
+            : `已对副本执行 ${editOp}：${dest}`,
+          ...(readOnly ? [] : [`原文件未修改：${source}`]),
           ...(runResult.stdout ? [runResult.stdout] : []),
         ].join('\n');
         return {

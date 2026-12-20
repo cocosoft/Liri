@@ -103,41 +103,59 @@ export function toSessionEvent(
   }
 }
 
-async function appendOne(
+/** 权限自动放行审计输入（入口 `auditAutoAllow` 透传；与 `security-audit.log` 同源） */
+export interface PermissionAutoAllowedAuditEvent {
+  toolName: string;
+  risk: string;
+  rule: 'approval:auto' | 'approval:sandbox' | 'approval:eval-domain';
+  detail?: string;
+}
+
+/** 权限自动放行 → 会话事件（log-only；不落明文参数） */
+export function toPermissionAutoAllowedSessionEvent(
   sessionId: string,
-  event: ApprovalAuditEvent
+  event: PermissionAutoAllowedAuditEvent
+): LiriEvent {
+  return {
+    seq: 0,
+    time: Date.now(),
+    sessionId,
+    schemaVersion: 1,
+    type: 'permission/auto_allowed',
+    data: {
+      toolName: event.toolName,
+      risk: event.risk,
+      rule: event.rule,
+      ...(event.detail !== undefined ? { detail: event.detail } : {}),
+    },
+  };
+}
+
+async function appendEvent(
+  sessionId: string,
+  event: LiriEvent,
+  onRejected: (reason: unknown) => void
 ): Promise<void> {
   const chatManager = getRuntimeCoreApi()?.chatManager;
   if (!chatManager || typeof chatManager.appendStreamEvent !== 'function') {
     return;
   }
-  const result = await chatManager.appendStreamEvent(
-    sessionId,
-    toSessionEvent(sessionId, event)
-  );
+  const result = await chatManager.appendStreamEvent(sessionId, event);
   if (!result?.ok) {
-    logger.warn('审批四段事件落盘被拒（不影响审批主流程）', {
-      sessionId,
-      stage: event.stage,
-      approvalId: event.approvalId,
-      reason: result?.reason,
-    });
+    onRejected(result?.reason);
   }
 }
 
 /** 按会话串行入队（不抛错；失败只留痕） */
-function enqueue(sessionId: string, event: ApprovalAuditEvent): void {
+function enqueueTask(
+  sessionId: string,
+  task: () => Promise<void>,
+  onError: (error: unknown) => void
+): void {
   const prev = sessionQueues.get(sessionId) ?? Promise.resolve();
   const next = prev
-    .then(() => appendOne(sessionId, event))
-    .catch((e) => {
-      logger.warn('审批四段事件写入异常（不影响审批主流程）', {
-        sessionId,
-        stage: event.stage,
-        approvalId: event.approvalId,
-        error: e instanceof Error ? e.message : String(e),
-      });
-    })
+    .then(task)
+    .catch(onError)
     .finally(() => {
       // 链尾回收：避免会话结束后 Map 持有已 settled 的 Promise
       if (sessionQueues.get(sessionId) === next) {
@@ -145,6 +163,67 @@ function enqueue(sessionId: string, event: ApprovalAuditEvent): void {
       }
     });
   sessionQueues.set(sessionId, next);
+}
+
+/** 按会话串行入队（审批四段事件） */
+function enqueue(sessionId: string, event: ApprovalAuditEvent): void {
+  enqueueTask(
+    sessionId,
+    () =>
+      appendEvent(sessionId, toSessionEvent(sessionId, event), (reason) => {
+        logger.warn('审批四段事件落盘被拒（不影响审批主流程）', {
+          sessionId,
+          stage: event.stage,
+          approvalId: event.approvalId,
+          reason,
+        });
+      }),
+    (e) => {
+      logger.warn('审批四段事件写入异常（不影响审批主流程）', {
+        sessionId,
+        stage: event.stage,
+        approvalId: event.approvalId,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  );
+}
+
+/**
+ * 记录 `approval:auto` 自动放行到会话事件流（P0 L52，2026-12-20）。
+ *
+ * 由入口 `auditAutoAllow` 在 `rule === 'approval:auto'` 时调用；写失败只告警
+ * （观测面不得影响放行主流程，与审批四段 sink 同口径）。
+ */
+export function emitPermissionAutoAllowed(
+  sessionId: string,
+  event: PermissionAutoAllowedAuditEvent
+): void {
+  if (!sessionId) return;
+  enqueueTask(
+    sessionId,
+    () =>
+      appendEvent(
+        sessionId,
+        toPermissionAutoAllowedSessionEvent(sessionId, event),
+        (reason) => {
+          logger.warn('权限自动放行事件落盘被拒（不影响放行主流程）', {
+            sessionId,
+            toolName: event.toolName,
+            rule: event.rule,
+            reason,
+          });
+        }
+      ),
+    (e) => {
+      logger.warn('权限自动放行事件写入异常（不影响放行主流程）', {
+        sessionId,
+        toolName: event.toolName,
+        rule: event.rule,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  );
 }
 
 /**

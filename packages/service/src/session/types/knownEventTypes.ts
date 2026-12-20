@@ -124,6 +124,8 @@ const ALL_SESSION_EVENT_TYPES = [
   'approval/presented',
   'approval/decided',
   'approval/recorded',
+  // ─── 权限自动放行审计（P0 默认安全清单 L52，2026-12-20；log-only） ───
+  'permission/auto_allowed',
   // ─── 状态机转移审计（P2-1 / R09-013，2026-11-24；log-only） ───
   'state/transition',
 ] as const satisfies readonly LiriEventType[];

@@ -772,6 +772,13 @@ export interface LiriEventMap {
      */
     scopeKind: "once" | "session" | "task" | "always";
   };
+  // ─── 权限自动放行审计（P0 默认安全清单 L52，2026-12-20；镜像 app 侧同名字段，勿单端改） ───
+  "permission/auto_allowed": {
+    toolName: string;
+    risk: string;
+    rule: "approval:auto" | "approval:sandbox" | "approval:eval-domain";
+    detail?: string;
+  };
   // ─── 状态机转移审计（P2-1 / R09-013，2026-11-24；镜像 app 侧同名字段，勿单端改） ───
   // log-only：不参与消息 surface 派生。
   "state/transition": {

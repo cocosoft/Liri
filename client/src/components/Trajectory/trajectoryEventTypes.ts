@@ -57,6 +57,7 @@ const TYPE_LABEL_KEYS: Record<string, string> = {
   "channel/message": "trajectory.type.channelMessage",
   "session/start": "trajectory.type.sessionStart",
   "session/end": "trajectory.type.sessionEnd",
+  "permission/auto_allowed": "trajectory.type.permissionAutoAllowed",
 };
 
 /** 类型的展示标签：命中 i18n 键则翻译，否则回落原始 type 串（保证任何类型都有可读标签） */

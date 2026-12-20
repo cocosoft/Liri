@@ -165,6 +165,11 @@ export const LIRI_EVENT_NAMES = [
   'approval/presented',
   'approval/decided',
   'approval/recorded',
+  // ─── 权限自动放行审计（P0 默认安全清单 L52，2026-12-20） ───
+  // `auto-local` 工作区内写自动放行时的审计事件（log-only，不入消息 surface）。
+  // 与入口 `auditAutoAllow` 写入 `security-audit.log` 的 `approval:auto` 同源双写，
+  // 使「这次放行」可在会话回放（轨迹）里按序看到。
+  'permission/auto_allowed',
   // ─── 状态机转移审计（P2-1 / R09-013，2026-11-24） ───
   // 立项理由 = **可重建**：除 execution / goal / 工作流已有专用事件外，其余持久化机器
   // （sessionState / toolCall / selfWake / inboxApproval / plan / effectQueue …）的转移

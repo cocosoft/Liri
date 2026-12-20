@@ -443,7 +443,7 @@ bun run build:enterprise  # 企业版（编程版 + Slack/Discord + Auth/Audit/S
 
 ## 🏗 工程细节（维护者向）
 
-> 架构设计、六层边界与启动架构另见 [app/docs/概念与架构/architecture.md](app/docs/概念与架构/architecture.md)（本节为维护者速查，同源；改动以唯一事实源 `scripts/modules-to-layers.json` 为准）。
+技术栈、启动架构（T0–T3）、六层依赖图与改动落点速查已移至 [app/docs/概念与架构/architecture.md](app/docs/概念与架构/architecture.md)（分层以唯一事实源 [`scripts/modules-to-layers.json`](./scripts/modules-to-layers.json) 为准，`bun run lint:arch` 硬拦跨层）。
 
 工程取向（均**有代码与门禁兜底**，不是口号）：
 
@@ -452,69 +452,6 @@ bun run build:enterprise  # 企业版（编程版 + Slack/Discord + Auth/Audit/S
 - **架构门禁化**：六层分层（`entry > ui > app > service > infra > core`）与跨层违规、基础设施重复实现、数据模型分叉等由 `lint:arch` / `lint:infra` / `lint:kernel` 脚本化检查。
 - **数据库是唯一事实来源**：模型、供应商、定价、上下文窗口、能力标签全部读 DB，禁止按模型名硬编码属性表。
 - **自带评测与真实语料自测**：能力评测、基线与回归门禁内建于仓库（含 7 攻击变体 + 1 良性对照的成对安全测量、判分器自检控制题、`pass^k` 可靠性口径）；检索基准以仓库自身文档为语料，语料为空直接报错。
-
-### 技术栈
-
-| 层级 | 技术 |
-|------|------|
-| **运行时** | Bun（必需） |
-| **语言** | TypeScript（`app/src` + `packages/*/src` + `client/src`，模块口径见 [STATUS.md](STATUS.md)）+ Rust（`app/native` 原生模块） |
-| **终端 UI** | React + Ink |
-| **AI 接口** | DeepSeek API（默认），支持多 Provider 切换（OpenAI、Gemini 等） |
-| **协议层** | ACP（Agent Communication Protocol）+ MCP + LSP |
-| **安全** | AST 级命令分析、细粒度权限控制、安全审计、Docker 沙箱 |
-| **可观测性** | OpenTelemetry（Tracing + Metrics）、结构化日志、告警体系 |
-| **存储** | SQLite + FTS5 全文搜索、文件系统持久化、缓存层 |
-| **原生模块** | Rust（Bash AST 解析、安全分析、压缩） |
-
-### 启动架构
-
-应用采用 **四阶段（T0-T3）分层启动**，确保核心功能快速就绪，重型模块延迟加载：
-
-```
-T0 ── 并行预读取（MDM / Keychain，不阻塞）
- │
-T1 ── 模块系统初始化（仅 CRITICAL 模块）
- │
-T2 ── 模式分发（REPL / MCP / Daemon / Test / Healthcheck）
- │
-T3 ── 后台批次加载 DEFERRED 模块（ON_DEMAND 首次请求时按需动态加载）
-```
-
-模块按优先级分三级：
-- **CRITICAL** — 启动时必需加载（core、ai、config、error、performance 等）
-- **DEFERRED** — 启动完成后按批次加载（chat、session、tools 等）
-- **ON_DEMAND** — 首次按需动态 import（security、sandbox、mcp、voice 等）
-
-### 六层依赖图（改代码前先定位落点）
-
-层与允许的依赖方向由唯一事实源 [`scripts/modules-to-layers.json`](./scripts/modules-to-layers.json) 声明，
-`bun run lint:arch`（R00-001）按它硬拦跨层；**箭头只允许向下**，反向即违规。
-
-```mermaid
-flowchart TB
-  E["entry 入口层<br/>pyapp.ts / main.ts / entrypoints"]
-  U["ui 界面层<br/>cli / ink / components / vim"]
-  A["app 应用层<br/>chat / tools / query / ai / skills / sandbox"]
-  S["service 服务层<br/>session / channels / infrastructure / runtime"]
-  I["infra 基础设施层<br/>external / environment / permission / security / monitoring"]
-  K["core 内核层<br/>@openliri/kernel：spi 端口 / DI / 事件 / 开关 / 错误码"]
-
-  E --> U --> A --> S --> I --> K
-```
-
-> 读法：**上层可以依赖下层，下层不得反向依赖上层**（`infra` 只能依赖 `infra` / `core`）。
-> 跨层能力要走 `core/spi` 端口或由上层注入，而不是直连实现（另有三道补充门禁：
-> `lint:infra` 管 infra 边界与动态导入、`lint:kernel` 管内核零 I/O、`lint:architecture-boundaries` 管循环内核）。
-
-| 我要改的东西 | 该放哪一层 | 先看哪里 |
-|---|---|---|
-| 新增一个工具 | app | [最小可行贡献 · A](./CONTRIBUTING.md) + `tools/toolCategories.ts` |
-| 新增一条 HTTP 路由 | service | `infrastructure/http/handlers/` + `.trae/docs/api-spec.md` |
-| 新增一个消息通道 | service | `channels/ChannelCatalog.ts` + `channels/routing/` |
-| 新增内核契约/机制（零 I/O） | core | `packages/kernel/src/core/README.md` |
-| 新增目录/环境解析 | infra | `environment/paths.ts`（唯一路径入口） |
-| 新增会话存储实现 | service + infra | `session/storage/` + `external/` |
 
 ---
 

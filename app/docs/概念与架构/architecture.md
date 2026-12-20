@@ -71,9 +71,23 @@ graph TB
 | `infra` | infra, core | 配置、日志、安全、存储与驱动适配 |
 | `core` | core | 内核契约（SPI/DI/identity）与零依赖工具 |
 
+## 技术栈
+
+| 层级 | 技术 |
+|------|------|
+| **运行时** | Bun（必需） |
+| **语言** | TypeScript（`app/src` + `packages/*/src` + `client/src`，模块口径见 [STATUS.md](../../../STATUS.md)）+ Rust（`app/native` 原生模块） |
+| **终端 UI** | React + Ink |
+| **AI 接口** | DeepSeek API（默认），支持多 Provider 切换（OpenAI、Gemini 等） |
+| **协议层** | ACP（Agent Communication Protocol）+ MCP + LSP |
+| **安全** | AST 级命令分析、细粒度权限控制、安全审计、Docker 沙箱 |
+| **可观测性** | OpenTelemetry（Tracing + Metrics）、结构化日志、告警体系 |
+| **存储** | SQLite + FTS5 全文搜索、文件系统持久化、缓存层 |
+| **原生模块** | Rust（Bash AST 解析、安全分析、压缩） |
+
 ## 启动架构（T0–T3）
 
-应用采用四阶段分层启动，核心功能先就绪、重型模块延迟加载（与 README「启动架构」同源）：
+应用采用四阶段分层启动，核心功能先就绪、重型模块延迟加载：
 
 ```mermaid
 flowchart TD
@@ -85,6 +99,17 @@ flowchart TD
 模块按优先级分三级（`LazyModuleStrategy`）：**CRITICAL** 在 T1 初始化、**DEFERRED** 在 T3
 批量加载、**ON_DEMAND** 首次访问时加载。新增 CRITICAL 必须写清触发理由 —— 由
 `bun run lint:critical-modules` 的棘轮守住（只减不增）。
+
+## 改动落点速查（改代码前先定位落点）
+
+| 我要改的东西 | 该放哪一层 | 先看哪里 |
+|---|---|---|
+| 新增一个工具 | app | [最小可行贡献 · A](../../../CONTRIBUTING.md) + `tools/toolCategories.ts` |
+| 新增一条 HTTP 路由 | service | `infrastructure/http/handlers/` + `.trae/docs/api-spec.md` |
+| 新增一个消息通道 | service | `channels/ChannelCatalog.ts` + `channels/routing/` |
+| 新增内核契约/机制（零 I/O） | core | `packages/kernel/src/core/README.md` |
+| 新增目录/环境解析 | infra | `environment/paths.ts`（唯一路径入口） |
+| 新增会话存储实现 | service + infra | `session/storage/` + `external/` |
 
 ## 架构原则
 

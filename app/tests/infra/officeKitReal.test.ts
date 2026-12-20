@@ -26,11 +26,22 @@ import {
 } from '@openliri/infra/media/doc/renderService';
 
 const HAS_KIT = resolveOfficeKitCli() !== null;
+/** CI 真机模式（LIRI_OFFICE_KIT_REQUIRE=1）：缺 Kit 或渲染后端不齐时显式失败，禁止静默跳过假绿 */
+const REQUIRE_KIT = process.env.LIRI_OFFICE_KIT_REQUIRE === '1';
 
 describe('LibreOffice Kit 真实引擎集成（K1）', () => {
   let dir = '';
 
   beforeAll(() => {
+    if (REQUIRE_KIT) {
+      const kit = resolveOfficeKitCli();
+      expect(kit).not.toBeNull();
+      console.log(
+        `[officeKitReal] require mode: runtime=${kit?.runtime ?? 'missing'} cli=${kit?.cliPath ?? 'missing'}`
+      );
+      expect(getRenderReadiness('docx').ready).toBe(true);
+      expect(getRenderReadiness('xlsx').ready).toBe(true);
+    }
     dir = mkdtempSync(join(tmpdir(), 'office-kit-real-'));
   });
   afterAll(() => {

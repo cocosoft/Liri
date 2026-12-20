@@ -214,19 +214,6 @@ export function resolveStreamTurnFinishReason(facts: {
   });
 }
 
-/**
- * 2026-12-11：出口消息是否**已落盘**（按 id 判定，与位置无关；导出仅供单测）。
- *
- * 现场（`messages.jsonl` 同 id 双行）：收尾前插入的消息（长任务提示 `pdca-mode` 等）
- * 会让"最后一条是否就是它"的判据假阴性 ⇒ 同一条助手消息被追加落盘两次。
- */
-export function isAssistantMessagePersisted(
-  session: Pick<ChatSession, 'messages'>,
-  messageId: string
-): boolean {
-  return (session.messages ?? []).some((m) => m.id === messageId);
-}
-
 export class ChatStreamFinalize {
   constructor(private readonly deps: StreamFinalizeDeps) {}
 
@@ -259,20 +246,21 @@ export class ChatStreamFinalize {
       withMeta.metadata = { ...withMeta.metadata, terminationReason };
     }
 
-    // P0-fix: 确保助手消息已持久化（非工具调用路径在此处落盘，工具调用路径已由 _buildToolRoundMessages 处理）
-    // 2026-12-11（真机 `messages.jsonl` 同 id 双行）：原判据只看**最后一条**是否为该消息；
-    // 一旦收尾前插入了别的消息（长任务提示 `pdca-mode` / 待审批提示 / 中止提示 / 兜底消息），
-    // 判据就假阴性 ⇒ 同一条助手消息**再落盘一次**。内存侧按 id 去重（`addAndPersistMessage`），
-    // 但磁盘是追加写 ⇒ 同 id 两行（会话 `session_mxiptvvjad3b3d37a3` / `session_mxhtsz9ea02caf5fca`
-    // 各 1 组，正文逐字相同）。改为按 **id** 判定，与位置无关。
-    if (!isAssistantMessagePersisted(session, assistantMessage.id)) {
-      // S0（2026-12-11）：只 emit 投影事件；"是否已落盘"的判据仍由订阅者按 id 幂等兜住
-      await deps.emitMessageProjection({
-        type: 'message/append',
-        sessionId: session.id,
-        message: assistantMessage,
-      });
-    }
+    // 确保助手消息的**终态**持久化（含工具轮后产生的最终正文 / terminationReason）。
+    //
+    // 2026-12-21（真机 `session_mxvmza7x1282ff157b` 空回复）：
+    // 工具轮在首个 act 前已把携带 tool_calls 的早期快照（content=''）落盘
+    //（`persistAssistantBeforeToolResults`）；随后各轮复用同一对象，`toolReasonRound`
+    // 在内存里把最终正文写回。原判据按 id 判"已持久化"直接跳过本处 ⇒ 最终正文只存在于
+    // 内存与事件流（`assistant/text-batch`），`messages.jsonl` 仍是空正文早期快照，
+    // 重载后表现为空回复。
+    // 现改为始终投递终态投影：载荷未变时 `addAndPersistMessage` 按签名幂等跳过；
+    // 载荷变化（最终正文/终止元数据）则追加一条新快照（读侧后写覆盖 + 回合收尾折叠）。
+    await deps.emitMessageProjection({
+      type: 'message/append',
+      sessionId: session.id,
+      message: assistantMessage,
+    });
     // 2026-11-13（真机 `session_mwdcivrue74d4838ff`）：出口消息多已由工具轮次落盘，上面的
     // `addAndPersistMessage` 被跳过 ⇒ 刚挂上的 `terminationReason` 不会触发状态收敛，
     // 会话在审批期间仍是 `active`（列表无「待审批」）。此处按最新 metadata 显式收敛一次；

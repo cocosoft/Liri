@@ -2,39 +2,101 @@
 // Copyright (c) 2026 190615273@qq.com
 
 /**
- * 2026-12-11（真机 `messages.jsonl` 同 id 双行）：
- * 出口消息落盘判据必须按 **id**、与位置无关。
+ * P0-1（2026-12-21，真机 `session_mxvmza7x1282ff157b` 空回复）：
+ * 出口助手消息的**终态**必须能落盘，且载荷未变时不重复写盘 / 重复追加事件。
  *
- * 现场：`session_mxiptvvjad3b3d37a3` / `session_mxhtsz9ea02caf5fca` 各有一组助手消息
- * 同 id、同正文重复落盘 —— 收尾前插入了 `pdca-mode` 提示，让"最后一条是否就是它"的
- * 判据假阴性，同一条消息被追加第二次（内存按 id 去重，磁盘是追加写）。
+ * 现场：工具轮在首个 act 前已落盘 assistant 早期快照（content=''，仅 tool_calls），
+ * 最终正文只回写到内存对象与事件流；`streamFinalize` 曾按 id 判「已持久化」直接跳过，
+ * 导致 `messages.jsonl` 仍是空正文早期快照 ⇒ 重载后空回复。
  */
-import { describe, expect, it } from 'bun:test';
-import { isAssistantMessagePersisted } from '../../src/chat/manager/streamFinalize';
+import { afterAll, describe, expect, it } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Message } from '@modules/session/types/message';
+import type { ChatSession } from '@modules/session/types/session';
+import type { UnifiedMessage } from '@modules/session/types/UnifiedMessage';
+import { DataSessionStatus } from '@openliri/kernel';
+import { EventLogStorage } from '@modules/session/storage/EventLogStorage';
+import { ChatMessagePersistence } from '../../src/chat/manager/messagePersistence';
 
-function sessionWith(ids: string[]) {
-  return { messages: ids.map((id) => ({ id }) as never) };
+const dir = mkdtempSync(join(tmpdir(), 'final-assistant-persist-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+function makeHarness(sid: string) {
+  mkdirSync(join(dir, 'default', sid), { recursive: true });
+  const log = new EventLogStorage(sid, 'default', dir);
+  const sent: UnifiedMessage[] = [];
+  const session = {
+    id: sid,
+    state: DataSessionStatus.ACTIVE,
+    metadata: { title: 't', model: 'm-model', lastActivityAt: new Date() },
+    messages: [],
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  } as unknown as ChatSession;
+  const persistence = new ChatMessagePersistence({
+    chatSessions: new Map([[sid, session]]),
+    sessionGateway: {
+      sendMessage: async (_sid: string, message: UnifiedMessage) => {
+        sent.push(message);
+      },
+      getSession: async () => null,
+      updateSession: async () => {},
+    },
+    getOrCreateEventLog: () => log,
+    rebuildToolCallSeqMap: async () => {},
+    toolCallSeqMap: new Map<string, number>(),
+    toolResultCallIds: new Set<string>(),
+    toolCallNameMap: new Map<string, string>(),
+    requestReconcile: () => {},
+    pendingPersistPromises: new Set<Promise<void>>(),
+    createAssistantMessage: () => ({}) as never,
+    getStreamTailSeq: async () => log.getTailSeq(),
+  } as unknown as ConstructorParameters<typeof ChatMessagePersistence>[0]);
+  return { persistence, log, session, sent };
 }
 
-describe('isAssistantMessagePersisted：按 id 判定，不看位置', () => {
-  it('该消息是最后一条 ⇒ 已落盘', () => {
-    expect(isAssistantMessagePersisted(sessionWith(['a', 'b']), 'b')).toBe(
-      true
-    );
-  });
+describe('P0-1：工具轮早期快照后，终态正文仍能落盘', () => {
+  it('同一消息内存正文更新后再次落盘会追加终态快照；未变化则幂等跳过', async () => {
+    const { persistence, log, sent } = makeHarness('sess-final-assistant');
 
-  it('该消息不在末尾（收尾前插入了别的消息）⇒ 仍判已落盘（原缺陷点）', () => {
-    expect(
-      isAssistantMessagePersisted(
-        sessionWith(['a', 'assistant-1', 'hint']),
-        'assistant-1'
-      )
-    ).toBe(true);
-  });
+    // 1) 早期快照：工具轮首个 act 前落盘（content=''，仅 tool_calls）
+    const message = {
+      id: 'msg-assistant-1',
+      role: 'assistant',
+      sessionId: 'sess-final-assistant',
+      content: '',
+      finishReason: 'tool_calls',
+      metadata: {
+        __streamedEventsWritten: true,
+        tool_calls: [
+          {
+            id: 'call_1',
+            type: 'function',
+            function: { name: 'bash', arguments: '{}' },
+          },
+        ],
+      },
+      blocks: [{ id: 'b-tool', type: 'tool_call', content: '' }],
+      createdAt: new Date(1000),
+      updatedAt: new Date(1000),
+    } as unknown as Message;
+    await persistence.addAndPersistMessage('sess-final-assistant', message);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.content).toBe('');
 
-  it('会话里没有该消息 ⇒ 未落盘（需要写入）', () => {
-    expect(
-      isAssistantMessagePersisted(sessionWith(['a', 'hint']), 'assistant-1')
-    ).toBe(false);
+    // 2) 终态：工具轮结束后同一对象回写最终正文（真实形态：blocks 可能仍是旧快照）
+    message.content = '这是最终分析答案';
+    message.finishReason = 'stop';
+    await persistence.addAndPersistMessage('sess-final-assistant', message);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]?.content).toBe('这是最终分析答案');
+
+    // 3) 载荷未变再投递：不得重复追加投影行，也不得重复追加事件
+    const tailBefore = await log.getTailSeq();
+    await persistence.addAndPersistMessage('sess-final-assistant', message);
+    expect(sent).toHaveLength(2);
+    expect(await log.getTailSeq()).toBe(tailBefore);
   });
 });

@@ -461,6 +461,10 @@ export class ChatMessagePersistence {
       }
     }
     const persistPromise = (async () => {
+      // 2026-12-21（P0-1 空回复修复）：同一载荷已落盘 ⇒ 不重复追加事件与投影行。
+      // 终态收口会再次投递 `message/append`（见 streamFinalize）：未变化时由签名闸门跳过，
+      // 变化时按新载荷追加；此处提前返回避免旧路径把同一批事件/耗时重复写一遍。
+      if (alreadyPersisted) return;
       // M1 事件溯源：在 messages.jsonl 落盘前，先把消息追加到事件日志。
       // 复用 Migrator 的 convertMessage 逻辑（CS01 归一化），避免重复实现。
       // 事件追加失败不阻断主路径（CS03），只记日志。

@@ -261,4 +261,67 @@ describe('会话删除级联清理（保留仍被引用图片）', () => {
     const leftoverDir = resolveSessionToolResultImagesDir(sessionId);
     expect(existsSync(leftoverDir)).toBe(false);
   });
+
+  it('P2-9：其他会话仅内存（未落盘）引用的图片同样保留', async () => {
+    const sessionId = `p2-memory-${process.pid}-${Date.now()}`;
+    const memSessionId = `${sessionId}-mem`;
+    const persisted = await persistToolResultImages(
+      [{ path: sourcePng }, { path: sourcePng }],
+      { sessionId, batchId: 'b1' }
+    );
+    const keptPath = persisted.images[0]!.path;
+    const droppedPath = persisted.images[1]!.path;
+
+    const deps = {
+      getSessionLifecycle: () => ({
+        deleteSession: async () => {},
+        clearAllSessions: async () => {},
+        getSessions: () => [
+          {
+            id: memSessionId,
+            messages: [
+              {
+                metadata: {
+                  toolResultImages: [{ path: keptPath, mimeType: 'image/png' }],
+                },
+              },
+            ],
+          },
+        ],
+      }),
+      getSessionGateway: () => ({
+        listSessions: async () => [{ id: memSessionId }],
+        // 磁盘投影尚无该消息（仅内存持有引用）
+        getMessages: async () => [],
+      }),
+      getCheckpointService: () => ({
+        listCheckpoints: async () => [],
+        deleteSessionCheckpoints: async () => {},
+      }),
+      dropEventLogSession: () => {},
+      clearToolRound: () => {},
+    } as unknown as ChatSessionTeardownDeps;
+
+    const teardown = new ChatSessionTeardown(deps);
+    const internals = teardown as unknown as {
+      closeSessionPdca: () => void;
+      dismissSessionInboxItems: () => Promise<void>;
+      clearSessionTaorCheckpoints: () => void;
+      disposeToolSessionScope: () => Promise<void>;
+      clearApprovedCommands: () => void;
+    };
+    internals.closeSessionPdca = () => {};
+    internals.dismissSessionInboxItems = async () => {};
+    internals.clearSessionTaorCheckpoints = () => {};
+    internals.disposeToolSessionScope = async () => {};
+    internals.clearApprovedCommands = () => {};
+
+    await teardown.deleteSession(sessionId);
+    await waitFor(() => !existsSync(droppedPath));
+    expect(existsSync(keptPath)).toBe(true);
+    await cleanupToolResultImagesForSession(sessionId);
+    expect(existsSync(resolveSessionToolResultImagesDir(sessionId))).toBe(
+      false
+    );
+  });
 });

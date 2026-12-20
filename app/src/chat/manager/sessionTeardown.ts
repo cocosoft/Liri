@@ -431,6 +431,18 @@ export class ChatSessionTeardown {
     excludedSessionId: string
   ): Promise<Set<string> | null> {
     const keep = new Set<string>();
+    const collectFromMessages = (
+      messages: Array<{ metadata?: unknown }>
+    ): void => {
+      for (const message of messages) {
+        const metadata = message.metadata as
+          | Record<string, unknown>
+          | undefined;
+        const images = normalizeToolResultImages(metadata?.toolResultImages);
+        if (!images) continue;
+        for (const image of images) keep.add(image.path);
+      }
+    };
     const gateway = this.deps.getSessionGateway();
     // SESS-18（2026-12-20）：引用收集必须含临时会话（否则临时会话仍在引用的图片会被误删）
     const sessions = await gateway.listSessions({ includeTemporary: true });
@@ -445,14 +457,19 @@ export class ChatSessionTeardown {
         // @ignore-catch — 引用收集不完整时保守放弃清理（避免误删仍被引用图片）
         return null;
       }
-      for (const message of messages) {
-        const metadata = message.metadata as
-          | Record<string, unknown>
-          | undefined;
-        const images = normalizeToolResultImages(metadata?.toolResultImages);
-        if (!images) continue;
-        for (const image of images) keep.add(image.path);
-      }
+      collectFromMessages(messages);
+    }
+    // P2-9（2026-12-20）：内存会话可能尚未落盘（messages.jsonl 滞后），
+    // 同样纳入引用集合，避免误删其他会话刚生成的工具结果图片。
+    const lifecycle = this.deps.getSessionLifecycle() as unknown as {
+      getSessions?: () => Array<{
+        id: string;
+        messages?: Array<{ metadata?: unknown }>;
+      }>;
+    };
+    for (const session of lifecycle.getSessions?.() ?? []) {
+      if (session.id === excludedSessionId) continue;
+      collectFromMessages(session.messages ?? []);
     }
     return keep;
   }

@@ -176,6 +176,32 @@ async function decide(args: {
   return capture;
 }
 
+describe('出口助手消息终态投影（P0-1 空回复修复）', () => {
+  it('助手消息已由工具轮早落盘（同 id 在 session.messages）仍投递终态投影', async () => {
+    const capture: Capture = { events: [], machineReasons: [] };
+    const session = makeSession(['分析一下最新改动']);
+    const early = {
+      ...makeAssistant(''),
+      id: 'a1',
+    } as Message;
+    session.messages.push(early);
+    const finalAssistant = { ...early, content: '最终分析答案' } as Message;
+    const projections: Array<{ type: string; message?: Message }> = [];
+    const deps = makeDeps(capture, {
+      emitMessageProjection: async (event) => {
+        projections.push(
+          event as unknown as { type: string; message?: Message }
+        );
+      },
+    });
+
+    await runFinalize({ session, assistant: finalAssistant, deps });
+
+    const append = projections.find((p) => p.type === 'message/append');
+    expect(append?.message?.content).toBe('最终分析答案');
+  });
+});
+
 describe('裸会话升级判定（外移自 finalize）', () => {
   it('第 2+ 轮 + 执行意图 ⇒ 升级，描述为用户任务原句', async () => {
     const capture = await decide({

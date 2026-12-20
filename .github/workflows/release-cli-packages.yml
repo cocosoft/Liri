@@ -25,7 +25,30 @@ permissions:
   contents: write
 
 jobs:
+  # 发布前硬闸：tag 必须等于 app/package.json 版本，且所有版本文件一致（防错 tag 发布 CLI 资产）
+  tag-guard:
+    name: Tag ↔ Version Guard
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version consistency & tag guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          node ../scripts/check-version-consistency.js
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "❌ tag v${TAG_VERSION} 与 app/package.json v${PKG_VERSION} 不一致，拒绝发布" >&2
+            exit 1
+          fi
+          echo "✅ tag 与版本一致：v${PKG_VERSION}"
+
   package:
+    needs: [tag-guard]
     name: Package CLI (npm / scoop / brew)
     runs-on: ubuntu-latest
 
@@ -166,6 +189,7 @@ jobs:
   # `bun build --compile` 只能产出**当前平台**产物 ⇒ 用矩阵在各自 OS 原生构建。
   # 签名凭据来自 secrets：未配置时 `sign-cli-binary.ts` 打印跳过原因并继续（产物为未签名）。
   cli-binaries:
+    needs: [tag-guard]
     name: CLI binary (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:

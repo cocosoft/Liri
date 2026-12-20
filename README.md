@@ -13,7 +13,7 @@
 
 [![CI Status](https://github.com/cocosoft/Liri/actions/workflows/ci.yml/badge.svg)](https://github.com/cocosoft/Liri/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-![Version](https://img.shields.io/badge/version-0.3.4-blue)
+![Version](https://img.shields.io/badge/version-0.4.0-blue)
 ![Bun](https://img.shields.io/badge/runtime-Bun-000000)
 
 [30 秒开始](#-30-秒开始) •
@@ -461,7 +461,7 @@ bun run build:enterprise  # 企业版（编程版 + Slack/Discord + Auth/Audit/S
 
 ## 📋 版本
 
-当前版本：**v0.3.4**
+当前版本：**v0.4.0**
 
 版本管理遵循 [语义化版本规范](.trae/rules/versioning.md)：
 - 修订号 — 按需升，每次发版 +1（Bug 修复、文档更新、小重构）
@@ -470,12 +470,13 @@ bun run build:enterprise  # 企业版（编程版 + Slack/Discord + Auth/Audit/S
 
 ### 🚀 版本更新记录
 
-#### v0.3.4 (2026-12-18)
-修复 CLI 版本查询与 CLI 资产版本号回落 0.0.0
+#### v0.4.0 (2026-12-20)
+默认安全三档、LibreOffice Kit 办公链路、远程模板与发布工程
 
-- ✅ **`liri --version`** - 新增 `--version` / `-v` / `version` 快速路径，输出版本并退出
-- ✅ **CLI 资产版本号** - 构建期烘入版本号，CLI tarball / 单文件二进制不再回落 `0.0.0`
-- ✅ **便携包构建身份** - 便携包携带 `build-info.json`，诊断 `buildCommit` 可用
+- ✅ **默认安全三档** - 仅工作区 / 需确认 / 全开三档贯通 CLI 与 Web；审批卡风险级 / 参数摘要 / 工作区标记；自动放行审计回放可见
+- ✅ **LibreOffice Kit 办公链路** - Kit 优先 / soffice 回退；旧格式读取导出、xlsx `sheet`/`range`、`missingFonts`、`office:edit` 增强与 PDF 字体/折行修复
+- ✅ **远程模板注册表** - 清单校验 / 缓存 / 安装 / 卸载 / 更新提示、MCP Resource、前端市场与可选定时检查（默认关）
+- ✅ **发布与工程** - `security:demo`、`release:notes` 固定发布说明、Docker 一键脚本、README/贡献入口与 macOS Kit CI 实机矩阵
 - ✅ 完整历史见 [CHANGELOG.md](CHANGELOG.md)
 
 > 📚 **完整版本历史见 [CHANGELOG.md](./CHANGELOG.md)** —— 本处仅保留最新一版摘要（单一事实源：变更记录不在两处重复维护）。

@@ -43,7 +43,11 @@ import ResourceGovernanceNoticeBar from "./ResourceGovernanceNoticeBar";
 import GoalBar from "./GoalBar";
 // 等待态可见性（2026-09-27 Spec `wait-state-visibility.md` D3）：会话级等待态的单一拉取点
 import { useWaitState } from "./useWaitState";
-import { isRequiresAction } from "../../utils/sessionStatus";
+import {
+  isRequiresAction,
+  resolveAbnormalSessionStatusBar,
+} from "../../utils/sessionStatus";
+import SessionStatusBar from "./SessionStatusBar";
 import { usePdcaAutoAppend } from "./usePdcaAutoAppend";
 import ChatPdcaDrawer from "./ChatPdcaDrawer";
 import ChatInput from "./ChatInput";
@@ -198,6 +202,11 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
   const showWorkspaceNotice =
     workspaceNotice !== null && dismissedWorkspaceNotice !== workspaceNoticeKey;
   const pausedInfo = currentSid ? pausedStreams[currentSid] : undefined;
+  // #30：异常/中断会话在 ChatArea 顶部展示状态条（重试/继续入口复用错误面板动作）
+  const abnormalStatusBar =
+    currentSession && !isStreaming
+      ? resolveAbnormalSessionStatusBar(currentSession)
+      : null;
 
   // P0-1：切到会话时**按需补拉**详情里的 `workspaceStatus` —— 列表接口不返回该字段
   //（逐会话 stat 会拖慢 30s 轮询），而切换会话用的是列表项缓存 ⇒ 此处补一次即可。
@@ -717,6 +726,14 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
             ×
           </button>
         </div>
+      )}
+      {abnormalStatusBar && (
+        <SessionStatusBar
+          info={abnormalStatusBar}
+          updatedAt={currentSession?.updatedAt}
+          onRetry={() => void handleRetryError()}
+          onContinue={() => void handleContinueError()}
+        />
       )}
       {/*
         2026-11-24：消息区单独包一层 relative 容器，供「回到底部」按钮锚定。

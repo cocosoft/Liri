@@ -53,6 +53,7 @@ export class SaveQueue {
   private _blocks: MessageBlock[] | null = null;
   private _timer: ReturnType<typeof setTimeout> | null = null;
   private _isFlushing = false;
+  private _flushPromise: Promise<void> | null = null;
   private _hasPending = false;
   private readonly _debounceMs: number;
 
@@ -97,47 +98,62 @@ export class SaveQueue {
     this._timer = setTimeout(() => this._doFlush(), this._debounceMs);
   }
 
-  /** 立即 flush（会清除防抖 timer） */
+  /** 立即 flush（会清除防抖 timer，并等待在途 flush 落盘） */
   async flush(): Promise<void> {
     if (this._timer) {
       clearTimeout(this._timer);
       this._timer = null;
     }
-    await this._doFlush();
-  }
-
-  private async _doFlush(): Promise<void> {
-    if (this._isFlushing) return;
-    this._isFlushing = true;
-    try {
-      if (this._sessionId && this._messageId && this._blocks) {
-        const sid = this._sessionId;
-        const mid = this._messageId;
-        const blk = this._blocks;
-        this._sessionId = null;
-        this._messageId = null;
-        this._blocks = null;
-        this._hasPending = false;
-        try {
-          await chatService.updateMessageBlocks(
-            sid,
-            mid,
-            blk as unknown as Array<Record<string, unknown>>,
-          );
-        } catch (err) {
-          handleClientError(
-            err,
-            { module: "stores:chat:history", action: "SaveQueue.flush" },
-            "warn",
-          );
-        }
-      }
-    } finally {
-      this._isFlushing = false;
-      if (this._hasPending) {
+    // P2-7（2026-12-20）：等待在途 flush 完成，避免旧中间态 PUT 晚于最终 PUT 覆盖
+    while (this._flushPromise || this._hasPending) {
+      if (this._flushPromise) {
+        await this._flushPromise;
+      } else if (this._hasPending) {
         await this._doFlush();
       }
     }
+  }
+
+  private async _doFlush(): Promise<void> {
+    if (this._flushPromise) {
+      await this._flushPromise;
+      return;
+    }
+    this._isFlushing = true;
+    const task = (async () => {
+      try {
+        if (this._sessionId && this._messageId && this._blocks) {
+          const sid = this._sessionId;
+          const mid = this._messageId;
+          const blk = this._blocks;
+          this._sessionId = null;
+          this._messageId = null;
+          this._blocks = null;
+          this._hasPending = false;
+          try {
+            await chatService.updateMessageBlocks(
+              sid,
+              mid,
+              blk as unknown as Array<Record<string, unknown>>,
+            );
+          } catch (err) {
+            handleClientError(
+              err,
+              { module: "stores:chat:history", action: "SaveQueue.flush" },
+              "warn",
+            );
+          }
+        }
+      } finally {
+        this._isFlushing = false;
+        this._flushPromise = null;
+      }
+      if (this._hasPending) {
+        await this._doFlush();
+      }
+    })();
+    this._flushPromise = task;
+    await task;
   }
 
   get hasPending(): boolean {

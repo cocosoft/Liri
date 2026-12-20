@@ -725,10 +725,11 @@ export class ChatEventLogStore {
         entries: seqMap.size,
         resultCallIds: resultCallIds.size,
       });
+      // 仅成功（或确认不存在 events 日志）才标记已重建；读失败保留重试机会
+      rebuilt.add(sessionId);
     } catch {
-      // @ignore-catch — 重建失败不影响主流程（回填走 -1 兜底）
+      // @ignore-catch — 重建失败不影响主流程（回填走 -1 兜底，下次调用会重试）
     }
-    rebuilt.add(sessionId);
   }
 
   /**

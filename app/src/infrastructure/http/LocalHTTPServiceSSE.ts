@@ -114,11 +114,22 @@ export async function handleEvents(
 
   // U-04 残余：先补发 Last-Event-ID 之后的事件，再登记为实时客户端 ——
   // 顺序不可颠倒，否则补发期间的新广播会插到补发事件之前（前端按 id 递增消费）。
-  const lastEventId = readLastEventId(req);
-  if (lastEventId > 0) {
+  let lastEventId = readLastEventId(req);
+  // P2-14（2026-12-20）：游标大于等于当前已分配 id ⇒ 后端已重启（nextEventId 归 1），
+  // 旧游标失效，按新连接从头补发，避免重启后断线期间事件永久漏发。
+  let replayFromStart = false;
+  if (lastEventId >= nextEventId && nextEventId > 1) {
+    logger.info('SSE Last-Event-ID 超出当前事件范围，按新连接从头补发', {
+      lastEventId,
+      nextEventId,
+    });
+    lastEventId = 0;
+    replayFromStart = true;
+  }
+  if (lastEventId > 0 || replayFromStart) {
     let replayed = 0;
     for (const item of replayBuffer) {
-      if (item.id <= lastEventId) continue;
+      if (!replayFromStart && item.id <= lastEventId) continue;
       // 补发同样按身份过滤：否则重连即可拿到别人的事件（与实时广播同口径）
       if (item.key !== principalKey) continue;
       try {

@@ -964,9 +964,9 @@ export async function handleClearAllSessions(
 
 /**
  * 批删入参里的会话 id 白名单（与路由层 `isValidSessionIdFormat` 同口径的宽松版）：
- * 仅允许字母/数字/下划线/连字符，长度 1-128 —— 拦截 `../`、绝对路径、空串等穿越载荷。
+ * 允许字母/数字/下划线/连字符与渠道冒号 id，长度 1-128 —— 拦截 `../`、绝对路径、空串等穿越载荷。
  */
-const BATCH_DELETE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const BATCH_DELETE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/;
 
 /** 单次批删的 id 数量上限（防单请求放大为无界删除循环） */
 const BATCH_DELETE_MAX_IDS = 5000;

@@ -21,6 +21,7 @@
 
 import type http from 'http';
 import type { HandlerCtx } from './handler-utils';
+import { tryParseJson } from './session-handlers-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { handleError } from '@openliri/infra/error';
 
@@ -86,10 +87,15 @@ export async function handleTruncateMessages(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const data = JSON.parse(body);
+    const data = tryParseJson(body);
+    if (!data) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'Invalid JSON body' } }));
+      return;
+    }
     const beforeMessageId = data.beforeMessageId;
 
-    if (!beforeMessageId) {
+    if (typeof beforeMessageId !== 'string' || !beforeMessageId) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({

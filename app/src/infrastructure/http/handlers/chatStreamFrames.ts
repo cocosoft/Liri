@@ -58,6 +58,8 @@ export function buildStreamChunkFrame(
         created: meta.created,
         model: meta.model,
         ...(chunk.messageId ? { __pyapp_message_id: chunk.messageId } : {}),
+        // O2-4：resume/主链路共用同一构造点，透传"正文取代"标记
+        ...(chunk.replace ? { __pyapp_text_replace: true } : {}),
         choices: [
           {
             index: 0,

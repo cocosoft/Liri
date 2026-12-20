@@ -140,7 +140,8 @@ export async function streamMessageImpl(
   // 客户端 `isStreaming` 可能滞后（SSE 断链 / 多端 / 重启未同步）⇒ 此处若直接发新流，
   // 后端会以"新流顶替"隐式中止在飞工具（真机 11 个 aborted 回合的成因）。
   // 仍在执行 ⇒ 入队（不发起新流），并由 `scheduleFlushWhenIdle` 在服务端空闲后排空。
-  if (messageQueueEnabled && !existingUserMessageId) {
+  // P2-8（2026-12-20）：编辑重发必须排除 —— 否则会被当普通消息入队并残留陈旧 editTarget
+  if (messageQueueEnabled && !existingUserMessageId && !get().editTarget) {
     const serverBusy = await isServerStillStreaming(sid);
     if (serverBusy) {
       get().enqueueMessage(content, sessionId, {
@@ -437,11 +438,17 @@ export async function streamMessageImpl(
     ghostCheckTimer = setInterval(async () => {
       if (controller.signal.aborted) {
         clearInterval(ghostCheckTimer);
+        ghostCheckTimer = undefined;
         return;
       }
       // 阶段2：挂起中的流不参与幽灵检测——否则 30s 无 chunk 会误判
       // "任务已死"并 abort 挂起流（挂起时后端本来就不在发 chunk）
-      if (get().pausedStreams[sid]) return;
+      // P2-6（2026-12-20）：挂起期间同时停止定时器，避免挂起流长期占用 10s 心跳轮询。
+      if (get().pausedStreams[sid]) {
+        clearInterval(ghostCheckTimer);
+        ghostCheckTimer = undefined;
+        return;
+      }
       if (Date.now() - lastChunkTimeRef.current < 30000) return;
 
       // 30s 无 chunk：ping 后端确认会话状态
@@ -457,6 +464,7 @@ export async function streamMessageImpl(
             { sessionId },
           );
           clearInterval(ghostCheckTimer);
+          ghostCheckTimer = undefined;
           controller.abort();
         }
       } catch {

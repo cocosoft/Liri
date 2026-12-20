@@ -97,6 +97,11 @@ class SSEService {
    */
   private lastEventId = 0;
 
+  /** P2-14（2026-12-20）：身份切换时清空事件游标，避免沿用旧身份的连接游标 */
+  resetEventCursor(): void {
+    this.lastEventId = 0;
+  }
+
   /** U-04：是否已绑定浏览器 online 监听 */
   private onlineBound = false;
   /** online 处理器引用（保留以便移除） */

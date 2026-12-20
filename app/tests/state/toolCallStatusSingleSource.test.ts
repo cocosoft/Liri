@@ -84,11 +84,10 @@ describe('工具调用状态单源守卫（阶段 2.1/2.2）', () => {
   });
 
   it('SSE 桥接（chat-handlers / chatStreamFrames）兜底状态来自共享常量', () => {
-    // T3（2026-11-17）：chunk → SSE 帧构造外移到 `chatStreamFrames.ts` ⇒ SSE 桥接现有两处：
-    // 主循环（tool_call 帧）在 frames 模块，resume 回放仍在 handler。
+    // T3（2026-11-17）：主循环 tool_call 帧由 chatStreamFrames 构造；
+    // P2-4（2026-12-20）：resume 回放也委托 buildStreamChunkFrame ⇒ 单一构造点，不再在 handler 内自带 switch。
     const handler = read(SSE_HANDLER);
-    // 1 处 import + 1 处兜底（resume 回放路径）
-    expect(countOccurrences(handler, 'TOOL_CALL_INITIAL_STATUS')).toBe(2);
+    expect(handler).toContain('buildStreamChunkFrame(');
     expect(countOccurrences(handler, "|| 'running'")).toBe(0);
 
     const frames = read(SSE_FRAMES);

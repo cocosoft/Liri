@@ -160,6 +160,13 @@ export const createMessageSlice: StateCreator<
               attempts: autoResumeAttempt,
             });
           }
+          // P2-6（2026-12-20）：用尽后停止轮询定时器（此前只 warn 仍每 3s 空转），
+          // 并复位退避状态，后续新增挂起流可重新获得自动恢复额度。
+          clearInterval(autoResumePollTimer!);
+          autoResumePollTimer = null;
+          autoResumeAttempt = 0;
+          autoResumeNextAt = 0;
+          autoResumeExhaustedLogged = false;
           return;
         }
         if (Date.now() < autoResumeNextAt) return;

@@ -4,7 +4,13 @@
  * Phase 3: 在 Agent 运行中注入新消息，不中断当前工具执行。
  */
 import type http from 'http';
-import { sendError, readRequestBody, type HandlerCtx } from './handler-utils';
+import {
+  sendApiError,
+  sendError,
+  readRequestBody,
+  type HandlerCtx,
+} from './handler-utils';
+import { tryParseJson } from './session-handlers-utils';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('http:steer');
 
@@ -17,33 +23,31 @@ const STEERING_FILTER = {
 };
 
 const rateLog: Map<string, number[]> = new Map();
+let lastRateSweep = 0;
 
 /**
- * 检查频率限制
+ * 检查频率限制（只统计有效请求；调用时机在入参校验之后）
  */
 function checkRateLimit(sessionId: string): boolean {
   const now = Date.now();
+  // 回收长期不活跃的会话条目，避免 rateLog 无限增长
+  if (now - lastRateSweep > 60_000) {
+    lastRateSweep = now;
+    for (const [key, stamps] of rateLog) {
+      const last = stamps[stamps.length - 1] ?? 0;
+      if (now - last >= 60_000) rateLog.delete(key);
+    }
+  }
   const timestamps = rateLog.get(sessionId) ?? [];
-  // 清理旧记录
   const recent = timestamps.filter((t) => now - t < 60_000);
-  rateLog.set(sessionId, recent);
-
   if (recent.length >= STEERING_FILTER.maxPerMinute) return false;
 
   const lastSecond = recent.filter((t) => now - t < 1000);
   if (lastSecond.length >= STEERING_FILTER.maxPerSecond) return false;
 
   recent.push(now);
+  rateLog.set(sessionId, recent);
   return true;
-}
-
-function sendJSON(
-  res: http.ServerResponse,
-  status: number,
-  data: unknown
-): void {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(data));
 }
 
 /** POST /v1/sessions/:id/steer */
@@ -54,27 +58,32 @@ export async function handleSteerSession(
   sessionId: string
 ): Promise<void> {
   try {
-    if (!checkRateLimit(sessionId)) {
-      sendJSON(res, 429, {
-        error: 'Rate limit exceeded',
-        maxPerSecond: STEERING_FILTER.maxPerSecond,
-        maxPerMinute: STEERING_FILTER.maxPerMinute,
+    const bodyStr = await readRequestBody(req);
+    const body = bodyStr ? tryParseJson(bodyStr) : {};
+    if (!body) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'Invalid JSON body',
+      });
+      return;
+    }
+    const rawMessage = typeof body.message === 'string' ? body.message : '';
+
+    if (!rawMessage || rawMessage.trim().length === 0) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'Missing message',
       });
       return;
     }
 
-    const bodyStr = await readRequestBody(req);
-    const body = bodyStr ? JSON.parse(bodyStr) : {};
-    const rawMessage = (body.message as string) ?? '';
-
-    if (!rawMessage || rawMessage.trim().length === 0) {
-      sendJSON(res, 400, { error: 'Missing message' });
-      return;
-    }
-
     if (rawMessage.length > STEERING_FILTER.maxLength) {
-      sendJSON(res, 400, {
-        error: `Message too long (max ${STEERING_FILTER.maxLength} chars)`,
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: `Message too long (max ${STEERING_FILTER.maxLength} chars)`,
       });
       return;
     }
@@ -82,12 +91,27 @@ export async function handleSteerSession(
     // 安全过滤
     for (const pattern of STEERING_FILTER.blockedPatterns) {
       if (pattern.test(rawMessage)) {
-        sendJSON(res, 400, {
-          error: 'Message contains blocked content',
-          pattern: pattern.source,
+        sendApiError(res, {
+          status: 400,
+          code: 'bad_request',
+          message: 'Message contains blocked content',
+          details: { pattern: pattern.source },
         });
         return;
       }
+    }
+
+    if (!checkRateLimit(sessionId)) {
+      sendApiError(res, {
+        status: 429,
+        code: 'rate_limited',
+        message: 'Rate limit exceeded',
+        details: {
+          maxPerSecond: STEERING_FILTER.maxPerSecond,
+          maxPerMinute: STEERING_FILTER.maxPerMinute,
+        },
+      });
+      return;
     }
 
     // 注入 steering 消息到 TAORLoop
@@ -117,10 +141,13 @@ export async function handleSteerSession(
           sessionId,
           length: rawMessage.length,
         });
-        sendJSON(res, 200, { queued: true, sessionId });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ queued: true, sessionId }));
       } else {
-        sendJSON(res, 503, {
-          error: 'TAORLoop not available for this session',
+        sendApiError(res, {
+          status: 503,
+          code: 'service_unavailable',
+          message: 'TAORLoop not available for this session',
         });
       }
     } catch (loopErr) {
@@ -128,9 +155,11 @@ export async function handleSteerSession(
         sessionId,
         error: String(loopErr),
       });
-      sendJSON(res, 503, {
-        error: 'TAORLoop not available',
-        detail: String(loopErr),
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'TAORLoop not available',
+        details: { detail: String(loopErr) },
       });
     }
   } catch (e) {

@@ -27,6 +27,7 @@ import type http from 'http';
 import { randomUUID } from 'crypto';
 import type { HandlerCtx } from './handler-utils';
 import { sendApiError } from './handler-utils';
+import { tryParseJson } from './session-handlers-utils';
 // N-45：会话级 yield 状态派生（同处 handlers 层，单向依赖，无环）
 import { deriveYieldState } from './session-handlers';
 // 等待态可见性（2026-09-27 Spec `wait-state-visibility.md` D1）：只读取本会话待触发唤醒
@@ -75,7 +76,6 @@ import {
 // 消除 `__pyapp_tool_status` 的 `'running'` 裸字面量（两处）。
 import {
   getExecutionManager,
-  TOOL_CALL_INITIAL_STATUS,
   // P36-b（2026-11-02）：消息归属判定（纯函数 + 宿主注入的持有者读取端口；
   // 灰度 `MESSAGE_OWNERSHIP` 默认关）。走 service 出口 ⇒ infrastructure 不反向 import chat。
   emitOwnershipDecision,
@@ -1486,6 +1486,8 @@ export async function handleAttachStream(
 
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   let unsubscribe: (() => void) | undefined;
+  // P2-5（2026-12-20）：记录关闭事实 —— 回放阶段客户端断开时不再登记死订阅/心跳
+  let closed = false;
   const writeRaw = (chunk: string): void => {
     if (res.destroyed || res.writableEnded) return;
     res.write(chunk);
@@ -1493,11 +1495,15 @@ export async function handleAttachStream(
   };
   const finish = (): void => {
     if (heartbeat) clearInterval(heartbeat);
+    heartbeat = undefined;
     if (!res.writableEnded) res.end();
   };
   res.on('close', () => {
+    closed = true;
     unsubscribe?.();
+    unsubscribe = undefined;
     if (heartbeat) clearInterval(heartbeat);
+    heartbeat = undefined;
   });
 
   const { snapshot } = opened;
@@ -1512,6 +1518,8 @@ export async function handleAttachStream(
     finish();
     return;
   }
+  // P2-5：回放期间已断开 ⇒ 不登记订阅，避免占用 ATTACH_MAX_SUBSCRIBERS 配额
+  if (closed || res.destroyed || res.writableEnded) return;
 
   unsubscribe = opened.addSink({
     write(seq, frame) {
@@ -1526,6 +1534,12 @@ export async function handleAttachStream(
       finish();
     },
   });
+  // addSink 同步返回；极端竞态下若期间已关闭则立即退订
+  if (closed || res.destroyed || res.writableEnded) {
+    unsubscribe();
+    unsubscribe = undefined;
+    return;
+  }
 
   heartbeat = setInterval(
     () => writeRaw(': heartbeat\n\n'),
@@ -1604,97 +1618,25 @@ export async function handleLatestCheckpoint(
 }
 
 /**
- * 序列化 resumeStream 的 chunk 为 OpenAI 兼容 SSE 格式（与 handleStreamingChat 对齐）。
- * P1 修复：此前对象 chunk 平铺发送（无 choices[].delta 包装），前端 parseSseChunk
- * 只识别 OpenAI 兼容格式，导致恢复后 thinking/status/tool_call/error 内容全部丢失。
+ * 序列化 resumeStream 的 chunk 为 SSE JSON 载荷（与主链路共用 `buildStreamChunkFrame`）。
+ * P2（2026-12-20）：此前本函数自带一份 switch，漏掉 question/todo/execution_phase/
+ * doc_workflow/deliverable 等帧 ⇒ resume 路径丢帧；现委托唯一帧构造点，线格式与主链路一致。
  * @returns JSON 字符串；无法序列化的 chunk 返回 null（调用方跳过）
  */
 function serializeResumeChunk(chunk: string | ChatStreamChunk): string | null {
-  const base = {
-    object: 'chat.completion.chunk',
-  };
-  if (typeof chunk === 'string') {
-    return JSON.stringify({
-      ...base,
-      __pyapp_type: 'text',
-      choices: [{ index: 0, delta: { content: chunk }, finish_reason: null }],
-    });
-  }
-  const c = chunk as ChatStreamChunk;
-  switch (c.type) {
-    case 'text':
-      if (!c.content) return null;
-      return JSON.stringify({
-        ...base,
-        __pyapp_type: 'text',
-        ...(c.messageId ? { __pyapp_message_id: c.messageId } : {}),
-        // O2-4（2026-09-24）：**resume 必须透传"正文取代"标记**——否则重连后按 append 回放
-        // ⇒ 重复段落复发（历史上"两份解析实现漂移"已踩过一次，此处显式带上）。
-        ...(c.replace ? { __pyapp_text_replace: true } : {}),
-        choices: [
-          { index: 0, delta: { content: c.content }, finish_reason: null },
-        ],
-      });
-    case 'thinking':
-    case 'status':
-      if (!c.content) return null;
-      return JSON.stringify({
-        ...base,
-        __pyapp_type: c.type,
-        ...(c.statusType ? { __pyapp_status_type: c.statusType } : {}),
-        // L-3229 修复：与流式直写分支对齐，补透传 phase（compacting/done），
-        // 避免经 checkpoint 恢复/重放路径的 compaction status 块丢 phase 导致前端动画状态异常
-        ...(c.phase ? { __pyapp_phase: c.phase } : {}),
-        ...(c.toolCallId ? { __pyapp_tool_call_id: c.toolCallId } : {}),
-        ...(c.messageId ? { __pyapp_message_id: c.messageId } : {}),
-        choices: [
-          { index: 0, delta: { content: c.content }, finish_reason: null },
-        ],
-      });
-    case 'error':
-      return JSON.stringify({
-        ...base,
-        __pyapp_type: 'error',
-        __pyapp_error_code: c.errorCode || 'UNKNOWN',
-        choices: [
-          {
-            index: 0,
-            delta: { content: c.content || 'Unknown error' },
-            finish_reason: 'error',
-          },
-        ],
-      });
-    case 'tool_call':
-      if (!c.toolCall) return null;
-      return JSON.stringify({
-        ...base,
-        __pyapp_type: 'tool_call',
-        __pyapp_tool_status: c.toolCall.status || TOOL_CALL_INITIAL_STATUS,
-        ...(c._meta ? { __pyapp_meta: c._meta } : {}),
-        choices: [
-          {
-            index: 0,
-            delta: {
-              content: '',
-              tool_calls: [
-                {
-                  id: c.toolCall.id,
-                  type: 'function',
-                  function: {
-                    name: c.toolCall.name,
-                    arguments: JSON.stringify(c.toolCall.arguments),
-                  },
-                },
-              ],
-            },
-            finish_reason: null,
-          },
-        ],
-      });
-    default:
-      // resume 场景不产生 question/todo/execution_phase 等决策块，未知类型跳过
-      return null;
-  }
+  const normalized: ChatStreamChunk =
+    typeof chunk === 'string'
+      ? { type: 'text', content: chunk, sessionId: '' }
+      : chunk.type === 'error' && !chunk.content
+        ? { ...chunk, content: 'Unknown error' }
+        : chunk;
+  const frame = buildStreamChunkFrame(normalized, {
+    id: 'resume',
+    created: Math.floor(Date.now() / 1000),
+    model: '',
+  });
+  if (!frame) return null;
+  return frame.slice('data: '.length).replace(/\n\n$/, '');
 }
 
 /**
@@ -1816,7 +1758,16 @@ export async function handleQuestionAnswer(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const { questionId, answers, sessionId } = JSON.parse(body);
+    const data = tryParseJson(body);
+    if (!data) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'Invalid JSON body',
+      });
+      return;
+    }
+    const { questionId, answers, sessionId } = data;
 
     // 残余项 3（2026-08-26）：校验加强——questionId 必须为非空字符串，
     // answers 必须为非空字符串数组（原仅 Array.isArray，字符串/对象可绕过）
@@ -1840,8 +1791,8 @@ export async function handleQuestionAnswer(
     // 前端显示"保存失败"可重试，杜绝"显示成功但刷新后回答消失"
     const resolved = await coreAPI.resolveInteraction(
       questionId,
-      answers,
-      sessionId
+      answers as string[],
+      sessionId as string | undefined
     );
     if (resolved) {
       // K6 修复（2026-09-06）：不再返回 content 占位确认文案。

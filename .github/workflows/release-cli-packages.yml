@@ -406,8 +406,8 @@ jobs:
           exit 1
 
       - name: Publish to npm (optional)
-        # 未配置 `NPM_TOKEN` ⇒ 步骤内自行跳过（step `if` 无法读 secrets 值）
-        continue-on-error: true
+        # 未配置 `NPM_TOKEN` ⇒ 步骤内自行跳过（step `if` 无法读 secrets 值）；
+        # 有 token 时发布失败必须红（与 `package` 作业一致，不再 continue-on-error 吞错）
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |

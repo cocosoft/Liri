@@ -137,16 +137,10 @@ export default function CreateDocModal({
               {degradedMode && (
                 <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 p-3">
                   <div className="text-xs font-medium text-amber-800 dark:text-amber-200 mb-1">
-                    {t(
-                      "office.docDegradedTitle",
-                      "OfficeCLI 未安装（降级模式）",
-                    )}
+                    {t("office.docDegradedTitle")}
                   </div>
                   <div className="text-xs text-amber-700 dark:text-amber-300">
-                    {t(
-                      "office.docDegradedHint",
-                      "仍可使用内置原生生成器创建文档；高级版式、编辑与渲染需安装 OfficeCLI。",
-                    )}
+                    {t("office.docDegradedHint")}
                   </div>
                 </div>
               )}

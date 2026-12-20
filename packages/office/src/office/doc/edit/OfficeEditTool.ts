@@ -49,7 +49,11 @@ const EDIT_OPS = [
   'validate',
   'view',
   'batch',
+  'help',
 ] as const;
+
+/** officecli `help <format> <verb> <element>` 支持的动词 */
+const HELP_VERBS = ['add', 'set', 'get', 'query', 'remove'] as const;
 type EditOp = (typeof EDIT_OPS)[number];
 
 const MUTATION_OPS: ReadonlySet<EditOp> = new Set<EditOp>([
@@ -94,6 +98,29 @@ const execFileAsync = promisify(execFile) as unknown as (
   }
 ) => Promise<{ stdout: string; stderr: string }>;
 
+/** 从 officecli 失败输出（JSON 信封）提取可读错误；非 JSON 返回 null */
+function extractOfficeCliError(stdout: string): string | null {
+  const start = stdout.indexOf('{');
+  if (start < 0) return null;
+  try {
+    const parsed = JSON.parse(stdout.slice(start)) as {
+      error?: { error?: string; code?: string } | string;
+    };
+    const err = parsed.error;
+    if (typeof err === 'string' && err.trim()) {
+      return err.trim();
+    }
+    if (err && typeof err !== 'string' && typeof err.error === 'string') {
+      const code = typeof err.code === 'string' ? ` (${err.code})` : '';
+      return `${err.error}${code}`;
+    }
+    return null;
+  } catch {
+    // @ignore-catch — 非 JSON 输出由调用方回退到原文
+    return null;
+  }
+}
+
 async function defaultRunner(
   args: string[],
   timeoutMs: number = EDIT_TIMEOUT_MS
@@ -115,12 +142,19 @@ async function defaultRunner(
     return { ok: true, stdout: stdout.trim() };
   } catch (err) {
     const e = err as { stdout?: string; stderr?: string; message?: string };
+    const stdout = String(e.stdout ?? '').trim();
+    const stderr = String(e.stderr ?? '').trim();
+    // officecli 失败时错误详情常在 stdout 的 JSON 信封里（stderr 往往为空）；
+    // 此前 `stderr ?? message` 会因空串短路导致错误信息丢失（只剩空串）。
+    const detail =
+      stderr ||
+      extractOfficeCliError(stdout) ||
+      stdout ||
+      String(e.message ?? err);
     return {
       ok: false,
-      stdout: String(e.stdout ?? '').trim(),
-      error: String(e.stderr ?? e.message ?? err)
-        .trim()
-        .slice(0, 500),
+      stdout,
+      error: detail.trim().slice(0, 500),
     };
   }
 }
@@ -152,7 +186,7 @@ const EDIT_PARAMS: ToolParam[] = [
     name: 'op',
     type: 'string',
     description:
-      'officecli 操作：get（取节点）/ query（按选择器查）/ set（改属性）/ add / remove / move / swap / validate / view / batch（批量，需 commands）',
+      'officecli 操作：get（取节点）/ query（按选择器查）/ set（改属性）/ add / remove / move / swap / validate / view / batch（批量，需 commands）/ help（查询元素类型/属性 schema，不修改文件）',
     required: true,
     enum: [...EDIT_OPS],
   },
@@ -178,7 +212,15 @@ const EDIT_PARAMS: ToolParam[] = [
   {
     name: 'type',
     type: 'string',
-    description: 'add 的元素类型（如 p / shape / cell）',
+    description:
+      'add 的元素类型或 help 查询的元素：docx 如 p / table / picture / comment（批注）/ footnote（脚注）/ header / footer / style / chart / textbox；pptx 如 slide / shape / textbox / notes（演讲者备注）/ chart / table / picture；xlsx 如 sheet / row / column / cell / comment / chart / conditionalformatting / validation / table',
+    required: false,
+  },
+  {
+    name: 'verb',
+    type: 'string',
+    description:
+      'help 可选：元素支持的操作（add / set / get / query / remove），如 op=help + type=comment + verb=add',
     required: false,
   },
   {
@@ -276,12 +318,33 @@ function propsToArgs(props: unknown): string[] | null {
   return out;
 }
 
+function buildHelpArgs(
+  format: string,
+  input: Record<string, unknown>
+): string[] | { error: string } {
+  const verb = typeof input['verb'] === 'string' ? input['verb'].trim() : '';
+  if (verb && !(HELP_VERBS as readonly string[]).includes(verb)) {
+    return { error: `help 的 verb 仅支持 ${HELP_VERBS.join(' / ')}` };
+  }
+  const element = typeof input['type'] === 'string' ? input['type'].trim() : '';
+  return [
+    'help',
+    format,
+    ...(verb ? [verb] : []),
+    ...(element ? [element] : []),
+    '--json',
+  ];
+}
+
 function buildCommandArgs(
   op: EditOp,
   dest: string,
   input: Record<string, unknown>
 ): string[] | { error: string } {
   const path = typeof input['path'] === 'string' ? input['path'] : '';
+  if (op === 'help') {
+    return buildHelpArgs(extname(dest).slice(1).toLowerCase(), input);
+  }
   const propsArgs = propsToArgs(input['props']);
   if (propsArgs === null) {
     return { error: 'props 必须是扁平键值对象（值仅支持字符串/数字/布尔）' };
@@ -370,7 +433,8 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
   return {
     name: 'office:edit',
     description:
-      '局部编辑既有 Office 文档（docx/xlsx/pptx）：基于本机 officecli 的 get/query/set/add/remove/move/swap/validate/view/batch。' +
+      '局部编辑既有 Office 文档（docx/xlsx/pptx）：基于本机 officecli 的 get/query/set/add/remove/move/swap/validate/view/batch/help。' +
+      '支持批注、脚注、页眉页脚、样式、图表、演讲者备注等复杂元素（属性用法可用 op=help 查 schema）。' +
       '默认先把原文件复制到全局输出目录 <name>-edited.<ext> 后仅编辑副本（原文件永不修改）；' +
       '变更后自动 save 并做 OOXML 结构校验，失败删除副本。缺 officecli 时明确报 env_unavailable，不重建 Markdown 冒充编辑。',
     params: EDIT_PARAMS,
@@ -383,6 +447,11 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
       'pptx',
       'set',
       'batch',
+      'help',
+      'comment',
+      'footnote',
+      'chart',
+      'notes',
       'officecli',
     ],
     isEnabled: () => true,
@@ -429,6 +498,38 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
           'env_unavailable',
           startedAt
         );
+      }
+
+      if (editOp === 'help') {
+        const helpArgs = buildHelpArgs(ext.slice(1), input);
+        if (!Array.isArray(helpArgs)) {
+          return failure(helpArgs.error, 'tool_error', startedAt);
+        }
+        const helpResult = await runner(helpArgs);
+        if (!helpResult.ok) {
+          return failure(
+            `officecli help 失败：${helpResult.error ?? '未知错误'}`,
+            'tool_error',
+            startedAt
+          );
+        }
+        const helpOutput = helpResult.stdout ?? '';
+        return {
+          status: ToolExecutionStatus.SUCCESS,
+          data: {
+            success: true,
+            sourcePath: source,
+            format: ext.slice(1),
+            op: 'help',
+            result: helpOutput,
+          },
+          output: helpOutput,
+          errorOutput: '',
+          executionTime: Date.now() - startedAt,
+          executionId: `office_edit_${Date.now()}`,
+          toolName: 'office:edit',
+          timestamp: Date.now(),
+        };
       }
 
       const outputDir = getOutputDir();

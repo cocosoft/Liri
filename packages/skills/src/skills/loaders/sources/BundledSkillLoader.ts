@@ -1101,11 +1101,11 @@ skill-name/
   {
     name: 'office-edit',
     description:
-      '局部编辑既有 docx/xlsx/pptx：通过 office:edit 复用本机 officecli 的 get/query/set/add/remove/move/swap/batch，默认另存新文件不覆盖原文件，变更后 save + OOXML 校验。',
+      '局部编辑既有 docx/xlsx/pptx：通过 office:edit 复用本机 officecli 的 get/query/set/add/remove/move/swap/batch/help，支持批注/脚注/页眉页脚/样式/图表/演讲者备注等复杂元素；默认另存新文件不覆盖原文件，变更后 save + OOXML 校验。',
     aliases: ['编辑文档', '修改文档'],
     routingHint: '编辑既有 Word/Excel/PPT（局部修改并另存新文件）',
     whenToUse:
-      '用户要求修改既有 docx/xlsx/pptx 的局部内容/样式/结构（而不是从 Markdown 重新生成）时使用。',
+      '用户要求修改既有 docx/xlsx/pptx 的局部内容/样式/结构，或补充批注、脚注、页眉页脚、图表、演讲者备注等复杂元素（而不是从 Markdown 重新生成）时使用。',
     argumentHint: '<文件路径> + 修改意图',
     allowedTools: ['file_read', 'write_project_file'],
     examples: [
@@ -1131,8 +1131,15 @@ skill-name/
 1. 确认目标为既有 \`.docx/.xlsx/.pptx\`；先用 \`op="view"\`（outline/stats/issues）或 \`op="get"/"query"\` 定位节点，不要凭空猜路径。
 2. 调用 \`office:edit(file_path, op, path/selector/...)\`：默认先把原文件复制到 \`~/.pyapp/output/<name>-edited.<ext>\` 再编辑副本，**原文件永不修改**；需要指定位置用 \`output_path\`（仅输出目录或源文件同目录），覆盖已存在副本需显式 \`overwrite=true\`。
 3. 修改类 op：\`set\`（改属性）/ \`add\` / \`remove\` / \`move\` / \`swap\` / \`batch\`（3 处以上修改优先 batch + commands）；**禁止**用 Markdown 重建冒充编辑。
-4. 工具在变更后自动 \`save\` 并做 OOXML 结构校验；失败会删除副本、保留原文件。复杂版式再按 \`office-verify\` / \`office-render\` 抽查。
-5. 缺 officecli 会返回环境不可用：如实告知并建议安装 officecli（或改用 doc_generate 重建，但必须说明不会保留原格式）。
+4. 不确定元素/属性写法时用 \`op="help"\` 查 schema（如 \`op="help", type="comment", verb="add"\` 返回 JSON 属性表；不修改文件、不需另存副本）。
+5. 工具在变更后自动 \`save\` 并做 OOXML 结构校验；失败会删除副本、保留原文件。复杂版式再按 \`office-verify\` / \`office-render\` 抽查。
+6. 缺 officecli 会返回环境不可用：如实告知并建议安装 officecli（或改用 doc_generate 重建，但必须说明不会保留原格式）。
+
+## 复杂元素配方（经 office:edit 透传 officecli；先 help 再 add）
+- docx：批注 \`parent=/body/p[N], type=comment, props={text, author}\`；脚注 \`type=footnote, props={text}\`；页眉/页脚 \`parent=/, type=header|footer, props={text}\`；自定义样式 \`parent=/styles, type=style, props={id, name, type:"paragraph", bold:true, ...}\`；图表 \`parent=/body/p[N], type=chart, props={chartType:"column", data:"系列名:10,20,30"}\`。
+- pptx：演讲者备注 \`parent=/slide[N], type=notes, props={text}\`；图表 \`parent=/slide[N], type=chart, props={chartType:"column", data:"系列名:10,20,30"}\`；表格/文本框用 \`type=table|textbox\`（属性查 help）。
+- xlsx：单元格批注 \`parent=/<工作表名>, type=comment, props={ref:"B2", text, author}\`；图表 \`parent=/<工作表名>, type=chart, props={chartType:"column", dataRange:"<表名>!A2:B3"}\`（单列 range 需显式传 \`categories\` 或含值列）；条件格式/数据验证等按 help 查类型。
+- 这些操作可用 \`op="query", selector="comment|footnote|chart|notes|header|footer"\` 复核；officecli 失败返回的具体原因在错误文本里，按提示修正 props 后重试。
 
 ## 保真边界
 - 未改内容/样式/公式/图表/备注的保留依赖 officecli 能力；不要假设 Markdown 读取结果等同原文件结构。

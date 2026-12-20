@@ -94,6 +94,34 @@ describe('office:edit（T1-3 既有文档局部编辑）', () => {
     expect(calls[0]).toContain(JSON.stringify(commands));
   });
 
+  it('help：查询元素 schema（不复制文件、不 save/close）；非法 verb 报错', async () => {
+    const calls: string[][] = [];
+    const tool = createOfficeEditTool({
+      isAvailable: async () => true,
+      resolveOutputDir: () => outDir,
+      runner: async (args) => {
+        calls.push(args);
+        return { ok: true, stdout: '{"element":"comment"}' };
+      },
+    });
+    const r = await tool.execute(
+      { file_path: source, op: 'help', type: 'comment', verb: 'add' },
+      CTX
+    );
+    expect(r.status).toBe('success');
+    expect((r.data as { format: string; result: string }).format).toBe('docx');
+    expect((r.data as { result: string }).result).toContain('"comment"');
+    expect(calls).toEqual([['help', 'docx', 'add', 'comment', '--json']]);
+
+    const bad = await tool.execute(
+      { file_path: source, op: 'help', verb: 'bogus' },
+      CTX
+    );
+    expect(bad.status).toBe('failure');
+    expect(String(bad.errorOutput)).toContain('verb 仅支持');
+    expect(calls).toHaveLength(1);
+  });
+
   it('缺 officecli ⇒ env_unavailable，且不产生副本', async () => {
     const target = join(outDir, 'no-cli-edited.docx');
     const tool = createOfficeEditTool({

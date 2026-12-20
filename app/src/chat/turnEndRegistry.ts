@@ -131,3 +131,10 @@ export function clearSessionResuming(sessionId: string): void {
 export function isSessionResuming(sessionId: string): boolean {
   return resumingSessions.has(sessionId);
 }
+
+/** SESS-09（2026-12-20）：会话删除时清理该会话的全部进程内登记（ID 复用时不串状态） */
+export function clearSessionTurnEndState(sessionId: string): void {
+  endedTurnsBySession.delete(sessionId);
+  suspendedTurnsBySession.delete(sessionId);
+  resumingSessions.delete(sessionId);
+}

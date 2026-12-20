@@ -67,7 +67,13 @@ export interface MessageSlice {
    */
   activeStreamSessionId: string | null;
   /** 消息队列：流式输出中用户发送的新消息（放开输入限制后使用） */
-  messageQueue: Array<{ content: string; sessionId?: string }>;
+  messageQueue: Array<{
+    content: string;
+    sessionId?: string;
+    images?: AttachedImage[];
+    workMode?: "plan" | "do";
+    chatMode?: string;
+  }>;
   /** P2-6: 中止恢复提示 — 上次任务被中止，有可恢复的检查点 */
   recoverySessionId: string | null;
   /**
@@ -105,7 +111,15 @@ export interface MessageSlice {
     images?: import("@/types").AttachedImage[],
   ) => Promise<void>;
   /** 将消息加入队列（流式输出中不阻塞输入） */
-  enqueueMessage: (content: string, sessionId?: string) => void;
+  enqueueMessage: (
+    content: string,
+    sessionId?: string,
+    options?: {
+      images?: AttachedImage[];
+      workMode?: "plan" | "do";
+      chatMode?: string;
+    },
+  ) => void;
   /** 消费队列中的下一条消息 */
   dequeueAndSend: (sessionId?: string) => Promise<void>;
   streamMessage: (

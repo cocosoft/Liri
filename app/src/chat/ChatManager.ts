@@ -538,6 +538,7 @@ export class ChatManagerImpl implements ChatManager {
 
   private clearToolRound(sessionId: string): void {
     this._runtimeState.clearToolRound(sessionId);
+    this._msgPersist.clearSessionState(sessionId);
   }
 
   /**

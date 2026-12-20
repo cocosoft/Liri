@@ -1577,6 +1577,8 @@ async function runResumeOnce(sessionId: string): Promise<void> {
   try {
     const chatManager = getRuntimeCoreApi()?.chatManager;
     if (!chatManager || typeof chatManager.resumeStream !== 'function') {
+      // SESS-19：不可用早退同样丢弃绑定，避免残留到后续无绑定续跑
+      pendingResumeBindings.delete(sessionId);
       logger.warn('审批后自动续跑跳过：ChatManager 不可用', { sessionId });
       return;
     }
@@ -1587,6 +1589,9 @@ async function runResumeOnce(sessionId: string): Promise<void> {
       sessionId
     );
     if (!idle) {
+      // SESS-19（2026-12-20）：等待空闲超时 ⇒ 丢弃本次审批绑定。此前保留会被后续
+      // 无绑定续跑误用（工具调用/回合对不上 ⇒ binding_mismatch 中止）。
+      pendingResumeBindings.delete(sessionId);
       logger.info('审批后自动续跑延后：原回合仍在运行（放行缓存已生效）', {
         sessionId,
         waitedMs: APPROVAL_RESUME_IDLE_WAIT_MS,
@@ -1595,7 +1600,7 @@ async function runResumeOnce(sessionId: string): Promise<void> {
     }
 
     // checkpointId 由 resumeStream 内部取最新自动检查点（参数仅兼容保留）
-    // P0-4 / B16：消费本次审批携带的绑定（等待空闲失败早退时保留，供下次触发使用）
+    // P0-4 / B16：消费本次审批携带的绑定
     const resumeBinding = pendingResumeBindings.get(sessionId);
     pendingResumeBindings.delete(sessionId);
     const gen = resumeBinding

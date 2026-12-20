@@ -62,6 +62,20 @@ const logger = getLogger('chat:manager');
  */
 const EVENT_LOG_CACHE_MAX = 8;
 
+/**
+ * SESS-16（2026-12-20）：事件日志缓存键**唯一构造点**（与 `getOrCreateEventLog` 同源）。
+ *
+ * 租户身份带 `${principalKey}|` 前缀；原实现对账/删除路径硬编码 `${hash}:${sessionId}`，
+ * 导致租户上下文里 `dropSession` 删错键、`releaseInactiveEventLogSnapshots` 找不到活跃键
+ * 反而把当前会话快照释放。
+ */
+function eventLogCacheKeyFor(sessionId: string, hash: string): string {
+  const partitioned = !isLocalPrincipal(getRequestPrincipal());
+  return partitioned
+    ? `${getRequestPrincipalKey()}|${hash}:${sessionId}`
+    : `${hash}:${sessionId}`;
+}
+
 /** `session_lookup` 单次最多读取的事件条数（与既有实现一致） */
 const SESSION_LOOKUP_MAX_EVENTS = 3000;
 /** `session_lookup` 读取上限硬顶（防单次读入过多） */
@@ -178,15 +192,12 @@ export class ChatEventLogStore {
     // （`~/.pyapp/data/sessions/<hash>/<id>`，零变更）；已认证身份落在
     // `<data>/tenants/<t>/users/<u>/sessions/<hash>/<id>`，且缓存键带上身份，
     // 避免不同身份的同名会话共用同一实例。
-    const principalKey = getRequestPrincipalKey();
     const partitioned = !isLocalPrincipal(getRequestPrincipal());
     const scopedSessionsRoot = partitioned
       ? join(resolveScopedDataDir(), 'sessions')
       : undefined;
     // 本地身份沿用原缓存键格式（既有 LRU 语义/测试零变更）；仅租户分区加身份前缀
-    const key = partitioned
-      ? `${principalKey}|${hash}:${sessionId}`
-      : `${hash}:${sessionId}`;
+    const key = eventLogCacheKeyFor(sessionId, hash);
     const cached = this._eventLogCache.get(key);
     if (cached) {
       // LRU：Map 保序 ⇒ 删后再插即"移到最近使用端"
@@ -259,7 +270,10 @@ export class ChatEventLogStore {
   async releaseInactiveEventLogSnapshots(
     activeSessionId: string
   ): Promise<void> {
-    const activeKey = `${resolveWorktreeHash()}:${activeSessionId}`;
+    const activeKey = eventLogCacheKeyFor(
+      activeSessionId,
+      resolveWorktreeHash()
+    );
     for (const [key, log] of this._eventLogCache) {
       if (key === activeKey) continue;
       await this._releaseEventLogMemory(key, log, 'session_switch');
@@ -733,6 +747,8 @@ export class ChatEventLogStore {
 
   /** 会话删除时摘除其事件日志实例（原 `ChatManager.deleteSession` 内联逻辑） */
   dropSession(sessionId: string): void {
-    this._eventLogCache.delete(`${resolveWorktreeHash()}:${sessionId}`);
+    this._eventLogCache.delete(
+      eventLogCacheKeyFor(sessionId, resolveWorktreeHash())
+    );
   }
 }

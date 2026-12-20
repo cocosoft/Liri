@@ -19,6 +19,8 @@
 import { describe, test, expect } from 'bun:test';
 import { ChatEventLogStore } from '../../src/chat/manager/eventLogStore';
 import { EventLogStorage } from '@modules/session/storage/EventLogStorage';
+import type { Principal } from '@openliri/kernel/identity/principal';
+import { runWithPrincipal } from '@openliri/kernel/identity/requestScope';
 
 /** 承载私有字段的最小 host（原型方法经 Reflect 以它为 this 调用） */
 interface CacheHost {
@@ -161,6 +163,48 @@ describe('D2：会话切换释放非当前会话快照', () => {
 
     expect(getOrCreate(host, 's1')).toBe(log); // 仍是同一实例
     expect(snapshotOf(log)).toBeNull(); // 但快照已释放
+  });
+});
+
+/** 调用 `dropSession`（会话删除时摘除事件日志实例） */
+function dropSession(host: CacheHost, sessionId: string): void {
+  Reflect.apply(proto('dropSession'), host, [sessionId]);
+}
+
+describe('SESS-16：租户身份下缓存键一致（删除/切换按身份前缀命中）', () => {
+  const ALICE: Principal = {
+    tenantId: 'acme',
+    userId: 'alice',
+    roles: ['user'],
+  };
+
+  test('租户上下文中 dropSession 摘除该租户的缓存实例', () => {
+    const host = makeHost();
+    runWithPrincipal(ALICE, () => getOrCreate(host, 's-tenant'));
+    expect(host._eventLogCache.size).toBe(1);
+    const key = [...host._eventLogCache.keys()][0]!;
+    expect(key).toContain('acme:alice|'); // 缓存键带身份前缀
+
+    runWithPrincipal(ALICE, () => dropSession(host, 's-tenant'));
+
+    expect(host._eventLogCache.size).toBe(0);
+  });
+
+  test('租户上下文中 releaseInactive 保留当前会话快照、释放其他', async () => {
+    const host = makeHost();
+    let active!: EventLogStorage;
+    let other!: EventLogStorage;
+    runWithPrincipal(ALICE, () => {
+      active = getOrCreate(host, 's-a');
+      other = getOrCreate(host, 's-b');
+    });
+    seedSnapshot(active);
+    seedSnapshot(other);
+
+    await runWithPrincipal(ALICE, () => releaseInactive(host, 's-a'));
+
+    expect(snapshotOf(active)).not.toBeNull();
+    expect(snapshotOf(other)).toBeNull();
   });
 });
 

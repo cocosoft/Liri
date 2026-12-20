@@ -382,7 +382,8 @@ describe("P0 前端四项（F-01/F-04/F-05）", () => {
     expect(useTestStore.getState().currentSessionId).toBe("sess-B");
   });
 
-  it("F-05：createChatSession 失败后 _pendingCreate 被清理，且不产生额外 unhandled rejection", async () => {    // assert 复用后并发调用返回同一 Promise
+  it("F-05：createChatSession 失败后 _pendingCreate 被清理，且不产生额外 unhandled rejection", async () => {
+    // assert 复用后并发调用返回同一 Promise
     // create 失败（http.post reject）
     mockHttp.post.mockRejectedValue(new Error("create failed"));
     // moduleContext 为 chat，避免走 project workspace 分支
@@ -803,6 +804,102 @@ describe("方案 1（渐进 UI）：clearAllChatSessions 立即清空 + 后台�
  * ⇒ 随后的 `editTruncate` 用旧会话消息 id 打新会话（Console：`Target message not found`）
  * ⇒ 截断落空、分支重载后旧消息回显。修法：切之前先 `upsertChatSession` 收录（本用例即其契约）。
  */
+describe("SESS-25/26/27 前端竞态收口（2026-12-20）", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetCached.mockReturnValue(null);
+    mockHttp.get.mockResolvedValue({ ok: true, data: [] });
+    mockHttp.post.mockResolvedValue({ ok: true, data: makeSession("default") });
+    useToastStore.setState({ toasts: [] });
+    useTestStore.setState({
+      sessions: {},
+      currentSessionId: null,
+      currentTempSession: null,
+      chatSessions: [],
+      switching: false,
+      isLoading: false,
+      clearingCount: 0,
+      error: null,
+    } as never);
+  });
+
+  it("SESS-25：删除非当前会话不中止当前会话的在途流", async () => {
+    mockHttp.delete.mockResolvedValue({ ok: true, data: { success: true } });
+    useTestStore.setState({
+      chatSessions: [makeSession("sess-cur"), makeSession("sess-other")],
+      currentSessionId: "sess-cur",
+    });
+
+    await useTestStore.getState().deleteChatSession("sess-other");
+
+    expect(mockCoordinator.stopMessage).not.toHaveBeenCalled();
+    expect(useTestStore.getState().currentSessionId).toBe("sess-cur");
+    expect(useTestStore.getState().chatSessions.map((s) => s.id)).toEqual([
+      "sess-cur",
+    ]);
+  });
+
+  it("SESS-26：createChatSession 创建在途期间切换会话 ⇒ 过期创建不清空消息/不覆盖当前会话", async () => {
+    const createDeferred = deferred<{
+      ok: boolean;
+      data: ReturnType<typeof makeSession>;
+    }>();
+    mockHttp.post.mockImplementation((url: string) => {
+      if (url.includes("/sess-B/switch"))
+        return Promise.resolve({ ok: true, data: makeSession("sess-B") });
+      if (url === "/v1/sessions" || url.endsWith("/v1/sessions"))
+        return createDeferred.promise;
+      return Promise.resolve({ ok: true, data: makeSession("default") });
+    });
+    vi.mocked(modelSwitchService.getCurrent).mockResolvedValue({
+      modelUuid: "model-uuid",
+    } as never);
+    vi.mocked(modelSwitchService.getTasks).mockResolvedValue({} as never);
+    useTestStore.setState({
+      moduleContext: { moduleType: "chat", updatedAt: 0 },
+      chatSessions: [makeSession("sess-B")],
+      currentSessionId: null,
+    } as never);
+
+    const creating = useTestStore.getState().createChatSession("新会话");
+    // 等创建请求真正挂起
+    await waitUntil(() => mockHttp.post.mock.calls.length > 0);
+
+    await useTestStore.getState().switchChatSession("sess-B");
+    expect(useTestStore.getState().currentSessionId).toBe("sess-B");
+
+    mockCoordinator.clearMessages.mockClear();
+    mockCoordinator.loadMessages.mockClear();
+    createDeferred.resolve({ ok: true, data: makeSession("sess-new") });
+    await creating;
+
+    // 过期创建：不清空消息区、不覆盖当前会话
+    expect(mockCoordinator.clearMessages).not.toHaveBeenCalled();
+    expect(useTestStore.getState().currentSessionId).toBe("sess-B");
+  });
+
+  it("SESS-27：清空历史同时清除 currentTempSession", async () => {
+    mockHttp.post.mockImplementation((url: string) =>
+      url.includes("/v1/sessions/batch-delete")
+        ? Promise.resolve({
+            ok: true,
+            data: { success: true, deleted: 1, failed: 0 },
+          })
+        : Promise.resolve({ ok: true, data: makeSession("default") }),
+    );
+    useTestStore.setState({
+      chatSessions: [makeSession("sess-A")],
+      currentSessionId: "sess-A",
+      currentTempSession: makeSession("sess-temp"),
+    } as never);
+
+    await useTestStore.getState().clearAllChatSessions();
+    await waitUntil(() => useTestStore.getState().clearingCount === 0);
+
+    expect(useTestStore.getState().currentTempSession).toBeNull();
+  });
+});
+
 describe("upsertChatSession（fork 后切换前置，真机缺陷修复）", () => {
   it("新会话 ⇒ 置顶插入且不丢既有项", () => {
     useTestStore.setState({ chatSessions: [makeSession("old-1") as never] });

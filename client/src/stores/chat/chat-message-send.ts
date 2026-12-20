@@ -16,6 +16,8 @@ import { ChronologicalBlockBuilder } from "./chat-toolcall.slice";
 import { staleSessionCache } from "./chat-history.slice";
 import { handleClientError } from "@/utils/handleError";
 import { createLogger } from "@/utils/logger";
+import { toastWarning } from "@/stores/toastStore";
+import i18n from "@/i18n";
 import type { MessageSet, MessageGet } from "./chat-message.types";
 
 const logger = createLogger("stores:chat:message");
@@ -65,9 +67,13 @@ export async function sendMessageImpl(
 
   // 阶段2：该会话存在挂起流 —— 拦截发送（需先"立即恢复"或"放弃本次回复"）
   if (currentSid && get().pausedStreams[currentSid]) {
+    // F2（SESS-22）：与 streamMessage 同口径 —— 给出用户可见反馈，不静默丢弃
+    const pausedMsg = i18n.t("chat.error.pausedWaiting");
     logger.warn("sendMessage: 会话存在挂起流，拦截发送", {
       sessionId: currentSid,
     });
+    set({ error: pausedMsg, errorCode: "PAUSED_STREAM" });
+    toastWarning(pausedMsg);
     return;
   }
 
@@ -75,7 +81,7 @@ export async function sendMessageImpl(
   const messageQueueEnabled =
     useFeatureFlagStore.getState().flags.message_queue;
   if (messageQueueEnabled && get().isStreaming) {
-    get().enqueueMessage(content, sessionId);
+    get().enqueueMessage(content, sessionId, { images });
     return;
   }
 

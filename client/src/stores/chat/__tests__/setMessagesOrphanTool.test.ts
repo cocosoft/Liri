@@ -540,3 +540,58 @@ describe("setMessagesImpl — 终态结果决定工具卡状态（2026-11-12）"
     expect(block?.toolCall?.status).toBe("completed");
   });
 });
+
+describe("setMessagesImpl — SESS-04 审批对账会话守卫（2026-12-20）", () => {
+  it("回查 inbox 期间切换会话 ⇒ 丢弃旧会话的对账结果，不覆盖新会话消息区", async () => {
+    let resolveGet!: (v: unknown) => void;
+    const pending = new Promise((r) => {
+      resolveGet = r;
+    });
+    vi.mocked(http.get).mockReturnValue(pending as never);
+
+    let state: Record<string, unknown> = { sessionFiles: [] };
+    const set = (patch: Record<string, unknown>) => {
+      state = { ...state, ...patch };
+    };
+    const get = () => state;
+
+    const msgA = msg({
+      id: "a1",
+      role: "assistant",
+      session_id: "sid-A",
+      content: "",
+      blocks: [
+        {
+          id: "b1",
+          type: "tool_call",
+          toolCallId: "call_1",
+          toolCall: {
+            id: "call_1",
+            name: "bash",
+            arguments: {},
+            pendingApproval: true,
+            inboxId: "inbox-1",
+          },
+        },
+      ] as never,
+    });
+    setMessagesImpl(set as never, get as never, [msgA]);
+    expect(http.get).toHaveBeenCalledWith("/v1/inbox/inbox-1");
+
+    // 回查在途时用户切到会话 B
+    const msgB = msg({
+      id: "b1",
+      role: "user",
+      session_id: "sid-B",
+      content: "B",
+    });
+    set({ messages: [msgB] });
+
+    resolveGet({ ok: true, data: { status: "expired" } });
+    await new Promise((r) => setTimeout(r, 0));
+
+    const out = state.messages as Message[];
+    expect(out.map((m) => m.id)).toEqual(["b1"]);
+    expect(out[0].session_id).toBe("sid-B");
+  });
+});

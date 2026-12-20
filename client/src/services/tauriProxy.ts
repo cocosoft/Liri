@@ -250,13 +250,17 @@ export async function createStreamReader(
 }
 
 /**
- * 流式请求的非 2xx 错误：带上 `status`，调用方按**状态码**分支
- * （不再解析 `HTTP 404` 文案判状态，CS02）。2026-11-18：attach 端点需要区分
- * 404/409/429 ⇒ 在此之前只能字符串匹配。
+ * 流式请求的非 2xx 错误：带上 `status` 与响应体 `body`，调用方按**状态码 / 结构化错误码**
+ * 分支（不再解析 `HTTP 404` 文案判状态，CS02）。2026-11-18：attach 端点需要区分
+ * 404/409/429；F10（2026-12-20）：409 还需保留响应体（run_mismatch / cursor_gap 及游标）。
  */
-function streamStatusError(status: number): Error {
-  const err = new Error(`HTTP ${status}`) as Error & { status?: number };
+function streamStatusError(status: number, body?: string): Error {
+  const err = new Error(`HTTP ${status}`) as Error & {
+    status?: number;
+    body?: string;
+  };
   err.status = status;
+  if (body !== undefined) err.body = body;
   return err;
 }
 
@@ -275,6 +279,10 @@ function createTauriStreamReader(
   let done = false;
   let cancelled = false;
   let streamError: Error | null = null;
+  // F10（2026-12-20）：非 2xx 时先累积响应体（Rust 先推 Start 再推 body chunk + End），
+  // 到 End 时随错误一并抛出 —— 否则 attach 409 的 run_mismatch/cursor_gap 与游标全丢。
+  let httpErrorStatus: number | null = null;
+  let errorBody = "";
   const waiters: Array<{
     resolve: (r: { done: boolean; value: Uint8Array }) => void;
     reject: (e: Error) => void;
@@ -294,12 +302,15 @@ function createTauriStreamReader(
       case "start": {
         // HTTP 非 2xx 视为错误（对齐 fetch 分支 response.ok 检查）
         if (evt.status < 200 || evt.status >= 300) {
-          streamError = streamStatusError(evt.status);
-          settle();
+          httpErrorStatus = evt.status;
         }
         break;
       }
       case "chunk": {
+        if (httpErrorStatus !== null) {
+          errorBody += evt.data;
+          break;
+        }
         const bytes = new TextEncoder().encode(evt.data);
         const w = waiters.shift();
         if (w) w.resolve({ done: false, value: bytes });
@@ -307,11 +318,17 @@ function createTauriStreamReader(
         break;
       }
       case "end":
+        if (httpErrorStatus !== null) {
+          streamError = streamStatusError(httpErrorStatus, errorBody);
+        }
         done = true;
         settle();
         break;
       case "error":
-        streamError = new Error(evt.message);
+        streamError =
+          httpErrorStatus !== null
+            ? streamStatusError(httpErrorStatus, errorBody)
+            : new Error(evt.message);
         settle();
         break;
       default:
@@ -376,7 +393,11 @@ async function createFetchStreamReader(
     body,
     signal,
   });
-  if (!response.ok) throw streamStatusError(response.status);
+  if (!response.ok) {
+    // F10（2026-12-20）：非 2xx 保留响应体，供 attach 区分 run_mismatch / cursor_gap 及游标
+    const bodyText = await response.text().catch(() => "");
+    throw streamStatusError(response.status, bodyText);
+  }
   if (!response.body) throw new Error("No response body");
   return response.body.getReader() as unknown as StreamReader;
 }

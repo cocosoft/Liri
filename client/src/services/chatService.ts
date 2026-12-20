@@ -27,6 +27,11 @@ import {
   resetStreamHeartbeat,
 } from "./streamHeartbeat";
 import { getTauriCore, checkHealth, pollHealth } from "./chatServiceRuntime";
+import {
+  ATTACH_FAILURE_KEYS,
+  attachFailureForStatus,
+  parseAttachErrorBody,
+} from "./attachFailure";
 
 const logger = createLogger("chatService");
 
@@ -669,30 +674,6 @@ if (typeof window !== "undefined") {
     void flushOutbox();
   }
 }
-
-/** attach 端点的结构化失败原因（CS02：按 HTTP 状态码映射，不解析响应文案） */
-export type AttachFailure =
-  "no_active_run" | "cursor_gap" | "too_many_attachments";
-
-/**
- * 状态码 ⇒ attach 失败原因；非 attach 专属状态（如 500 / 网络错误）返回 null
- * （调用方按普通请求失败处理）。
- */
-export function attachFailureForStatus(
-  status: number | undefined,
-): AttachFailure | null {
-  if (status === 404) return "no_active_run";
-  if (status === 409) return "cursor_gap";
-  if (status === 429) return "too_many_attachments";
-  return null;
-}
-
-/** attach 失败原因 ⇒ i18n 键（静态映射，避免动态拼 key） */
-const ATTACH_FAILURE_KEYS: Record<AttachFailure, string> = {
-  no_active_run: "chat.attachFailureNoActiveRun",
-  cursor_gap: "chat.attachFailureCursorGap",
-  too_many_attachments: "chat.attachFailureTooMany",
-};
 
 export const chatService = {
   startBackend: async (): Promise<BackendStatus> => {
@@ -1428,15 +1409,32 @@ export const chatService = {
         },
       );
     } catch (e) {
-      const failure = attachFailureForStatus(
-        (e as { status?: number })?.status,
-      );
+      const status = (e as { status?: number })?.status;
+      const body = (e as { body?: string })?.body;
+      const info = parseAttachErrorBody(body);
+      const failure = attachFailureForStatus(status, body);
       if (failure) {
-        logger.info("[attachStream] 后端拒绝接入", { sessionId, failure });
+        logger.info("[attachStream] 后端拒绝接入", {
+          sessionId,
+          failure,
+          status,
+          runId: info?.runId,
+          oldestSeq: info?.oldestSeq,
+          nextSeq: info?.nextSeq,
+        });
         yield {
           type: "error",
           content: i18n.t(ATTACH_FAILURE_KEYS[failure]),
           errorCode: `ATTACH_${failure.toUpperCase()}`,
+          // F10：保留响应体游标，供上层按 nextSeq/oldestSeq 续传或诊断
+          _meta: {
+            attachStatus: status,
+            ...(info?.runId ? { runId: info.runId } : {}),
+            ...(info?.oldestSeq !== undefined
+              ? { oldestSeq: info.oldestSeq }
+              : {}),
+            ...(info?.nextSeq !== undefined ? { nextSeq: info.nextSeq } : {}),
+          },
         };
         return;
       }
@@ -1800,7 +1798,24 @@ export const chatService = {
             }),
           } as StreamChunk;
           const delay = Math.min(1000 * 2 ** (retryCount - 1), 30000);
-          await new Promise((r) => setTimeout(r, delay));
+          // F4（SESS-24，2026-12-20）：退避等待必须可被 abort 信号中止
+          //（原实现裸 setTimeout 最长 30s，用户停止/删除会话后仍挂起等待）。
+          await new Promise<void>((resolve) => {
+            if (signal?.aborted) {
+              resolve();
+              return;
+            }
+            const timer = setTimeout(() => {
+              signal?.removeEventListener("abort", onAbort);
+              resolve();
+            }, delay);
+            const onAbort = (): void => {
+              clearTimeout(timer);
+              resolve();
+            };
+            signal?.addEventListener("abort", onAbort, { once: true });
+          });
+          if (signal?.aborted) return;
           continue;
         }
         logger.warn("[streamMessage-outer] 后端无可用检查点", {

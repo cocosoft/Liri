@@ -223,6 +223,12 @@ interface ChatCompletionRequest {
    * 非法或缺省 ⇒ 不显式声明（下游按 `DEFAULT_REQUEST_PRIORITY` 处理），**不报错**（保持旧行为）。
    */
   priority?: string;
+  /**
+   * P0-1（2026-08-26）：流中断续写载荷 —— 前端重试时携带已生成内容，后端从断点继续。
+   * SESS-06（2026-12-20）：此前 HTTP 入参契约缺失该字段 ⇒ 请求体里的 `continue_from`
+   * 在构造 `ChatRequest` 时被静默丢弃，续写形同虚设。
+   */
+  continue_from?: { content: string; messageId?: string };
 }
 
 interface ChatCompletionResponse {
@@ -344,7 +350,17 @@ async function respond404IfSessionUnavailable(
   res: http.ServerResponse
 ): Promise<boolean> {
   if (!sessionId) return false;
-  const canUse = await getCoreAPI().chatManager?.canUseSession?.(sessionId);
+  let canUse: boolean | undefined;
+  try {
+    canUse = await getCoreAPI().chatManager?.canUseSession?.(sessionId);
+  } catch (e) {
+    // 组合根未注入 / 聊天管理器不可用（单测替身、早期启动）⇒ 放行，不把守卫变成硬依赖
+    logger.debug('会话可用性守卫不可用，放行', {
+      sessionId,
+      error: e instanceof Error ? e.message : String(e),
+    });
+    return false;
+  }
   if (canUse !== false) return false;
 
   logger.info('会话不可用（跨身份或不存在），返回 404', { sessionId });
@@ -902,6 +918,19 @@ async function handleStreamingChat(
     hasImages: !!request.images?.length,
   });
 
+  // P0-2（2026-10-10）：入场执行记账 + 归属等待必须在写 SSE 头**之前**完成 ——
+  // 原实现先 writeHead(200) 再判 `acquireStreamExecution`，`SESSION_BUSY` 的 409
+  // 落在已提交的响应上（writeHead 抛 ERR_HTTP_HEADERS_SENT 被吞），客户端只收到
+  // 200 + UNKNOWN error 帧，排队/重试逻辑失效。
+  let settleExecution: (ok: boolean, reason?: string) => void = () => {};
+  const acquired = await acquireStreamExecution(request, res);
+  if (!acquired) {
+    otel.endSpanSafe(streamSpan, SpanStatusCode.ERROR, 'session_busy');
+    return;
+  }
+  settleExecution = acquired.settle;
+  const executionId = acquired.executionId;
+
   res.writeHead(200, SSE_RESPONSE_HEADERS);
 
   // 禁用响应缓冲，确保 SSE 数据立即发送
@@ -1066,19 +1095,8 @@ async function handleStreamingChat(
     }
   };
 
-  // P0-2（2026-10-10，`.trae/specs/client-stream-execution.md`）：客户端 `/v1/chat/stream` 接入
-  // Execution 生命周期（ownership + generation fencing + **工具写前记账 + fail-closed**）。
-  // 灰度开关 `CLIENT_STREAM_EXECUTION`（默认关 = 零行为变更）。`settleExecution` 在 `catch` 中
-  // 亦需可见 ⇒ 先以可变绑定声明，真实实现在 `try` 内赋值。
-  let settleExecution: (ok: boolean, reason?: string) => void = () => {};
   try {
     const coreAPI = getCoreAPI();
-    // T3（2026-11-17）：入场执行记账 + 归属等待**原样搬运**到 `acquireStreamExecution`
-    // （`null` ⇒ 已回写 409 SESSION_BUSY，直接收尾）。
-    const acquired = await acquireStreamExecution(request, res);
-    if (!acquired) return;
-    settleExecution = acquired.settle;
-    const executionId = acquired.executionId;
     const chatRequest: ChatRequest = {
       content: userMessage.content,
       stream: true,
@@ -1094,6 +1112,8 @@ async function handleStreamingChat(
       top_p: request.top_p,
       max_tokens: request.max_tokens,
       systemPrompt: request.system_prompt,
+      // SESS-06（2026-12-20）：透传续写载荷（此前 HTTP 层丢弃 ⇒ 重试从头生成）
+      continue_from: request.continue_from,
       // P26-1 §9.1（2026-10-07）：优先级透传（边界白名单已收窄；缺省 ⇒ 下游 interactive）
       priority: parseRequestPriority(request.priority),
       /** 上下文水位监测 → SSE context_state 事件桥接 */
@@ -1320,6 +1340,8 @@ export async function handleSessionStreamingStatus(
   sessionId: string
 ): Promise<void> {
   try {
+    // SESS-12（2026-12-20）：存在性与归属校验（与 /chat/completions、/resume 同口径）
+    if (await respond404IfSessionUnavailable(sessionId, res)) return;
     const coreAPI = getCoreAPI();
     const streaming =
       coreAPI.chatManager?.isSessionStreaming(sessionId) ?? false;
@@ -1388,6 +1410,8 @@ export async function handleStopSessionStream(
   sessionId: string
 ): Promise<void> {
   try {
+    // SESS-12（2026-12-20）：存在性与归属校验（与 /chat/completions、/resume 同口径）
+    if (await respond404IfSessionUnavailable(sessionId, res)) return;
     const chatManager = getCoreAPI().chatManager;
     const streaming = chatManager?.isSessionStreaming(sessionId) ?? false;
     // 2026-12-05（事故 session_mxa7h10r0a91d1ba17）：**无条件**调用。
@@ -1426,6 +1450,8 @@ export async function handleAttachStream(
   res: http.ServerResponse,
   sessionId: string
 ): Promise<void> {
+  // SESS-12（2026-12-20）：存在性与归属校验（防跨身份 attach 他人流 / 不存在 id 返回 200）
+  if (await respond404IfSessionUnavailable(sessionId, res)) return;
   const query = new URL(req.url || '/', LOCAL_REQUEST_BASE_URL);
   const rawFromSeq = query.searchParams.get('from_seq');
   const fromSeq =

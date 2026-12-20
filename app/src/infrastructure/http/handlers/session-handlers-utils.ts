@@ -92,6 +92,34 @@ export function sendNotFound(res: http.ServerResponse, message: string): void {
   res.end(JSON.stringify({ error: { message, type: 'not_found' } }));
 }
 
+/** SESS-13：重命名 title 类型校验（非字符串 ⇒ 400） */
+export function rejectInvalidTitle(
+  res: http.ServerResponse,
+  title: unknown
+): boolean {
+  if (typeof title === 'string') return false;
+  sendBadRequest(res, 'title must be a string');
+  return true;
+}
+
+/**
+ * SESS-13（2026-12-20）：会话不存在 / 跨身份 ⇒ 404（与 chat-handlers 同口径）。
+ * 无 `canUseSession` 能力（测试替身 / 早期启动）时放行，不把守卫变成硬依赖。
+ */
+export async function rejectIfSessionUnavailable(
+  coreAPI: {
+    chatManager?: { canUseSession?: (id: string) => Promise<boolean> };
+  },
+  sessionId: string,
+  res: http.ServerResponse
+): Promise<boolean> {
+  if ((await coreAPI.chatManager?.canUseSession?.(sessionId)) !== false) {
+    return false;
+  }
+  sendNotFound(res, 'Session not found');
+  return true;
+}
+
 /**
  * 时间戳单位归一化（P2-23 修复）：< 1e12 视为 Unix 秒级（×1000 转毫秒），
  * 否则视为毫秒级原样返回。防止前端传秒级时间戳被 new Date() 解析成 1970 年。

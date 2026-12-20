@@ -95,10 +95,17 @@ export async function readTurnTailFromLog(
       fromSeq,
       types: ['turn/start', 'turn/end', 'session/suspension'],
     });
-    if (events.length > 0) return classifyTurnTail(events);
+    // SESS-14（2026-12-20）：窗口内只有 `session/suspension`、没有 turn 边界时不得
+    // 直接 classify（会把长回合挂起误判为「无 turn」）；继续扩窗直到命中 turn 边界
+    // 或扫到日志开头（与 approvalExpiryCloseout 的 hasTurnBoundary 同口径）。
+    if (events.some((e) => e.type === 'turn/start' || e.type === 'turn/end')) {
+      return classifyTurnTail(events);
+    }
     if (fromSeq === 1) return { open: false, hasTurn: false };
-    if (window >= TURN_TAIL_SCAN_CAP)
-      return { open: true, hasTurn: true, suspended: false };
+    if (window >= TURN_TAIL_SCAN_CAP) {
+      // 到上限仍无 turn 边界 ⇒ 按未闭合保守处理（有挂起标记时保留 suspended 语义）
+      return classifyTurnTail([{ type: 'turn/start', data: {} }, ...events]);
+    }
     window *= 4;
   }
 }

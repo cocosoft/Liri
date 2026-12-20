@@ -50,6 +50,8 @@ import {
   tryParseJson,
   sendBadRequest,
   sendNotFound,
+  rejectIfSessionUnavailable,
+  rejectInvalidTitle,
   normalizeTimestamp,
   validateWorkspacePathInput,
 } from './session-handlers-utils';
@@ -912,7 +914,9 @@ export async function handleDeleteSession(
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {
-        sendInternalError(res);
+        const status = (err as { statusCode?: number } | null)?.statusCode;
+        if (status === 404) sendNotFound(res, 'Session not found');
+        else sendInternalError(res);
       } catch (err) {
         handleError(err, {
           module: 'infrastructure:http:handlers:session-handlers',
@@ -1158,7 +1162,9 @@ export async function handleRenameSession(
       return;
     }
     const { title } = data;
+    if (rejectInvalidTitle(res, title)) return;
     const coreAPI = getCoreAPI();
+    if (await rejectIfSessionUnavailable(coreAPI, sessionId, res)) return;
     await coreAPI.renameSession(sessionId, title as string);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
@@ -1280,6 +1286,8 @@ export async function handleUpdateSessionMeta(
       return;
     }
     const coreAPI = getCoreAPI();
+    // SESS-13：不存在 / 跨身份会话返回 404（此前静默 200 且无任何写入）
+    if (await rejectIfSessionUnavailable(coreAPI, sessionId, res)) return;
 
     // M1-T1.3（2026-08-31）：pinned 严格 boolean 校验（防字符串 "false" 误置真）
     if (data.pinned !== undefined && typeof data.pinned !== 'boolean') {

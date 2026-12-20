@@ -131,4 +131,37 @@ describe("loadOlderMessagesImpl — 复用整表归一化（U-05）", () => {
     expect(mocks.loadConversation).not.toHaveBeenCalled();
     expect((h.get().messages as Message[]).length).toBe(1);
   });
+
+  it("SESS-05：请求在途期间切换会话 ⇒ 丢弃旧会话更早页，不污染新会话与游标", async () => {
+    const pending = deferred<{ messages: Message[]; hasMore: boolean }>();
+    mocks.loadConversation.mockReturnValue(pending.promise);
+    const h = harness({
+      messages: [msg({ id: "a2", role: "assistant", content: "B" })],
+      oldestSeq: 4,
+    });
+
+    const p = loadOlderMessagesImpl(h.set as never, h.get as never);
+    // 请求在途时切到另一个会话：消息区已是新会话（sid-other）
+    const otherMsg = {
+      ...msg({ id: "x1", role: "user" }),
+      session_id: "sid-other",
+    };
+    h.set({ messages: [otherMsg], oldestSeq: 99, hasOlder: true });
+
+    pending.resolve({ messages: olderPage(), hasMore: true });
+    await p;
+
+    // 新会话消息未被旧页污染、游标未被旧会话覆盖
+    expect((h.get().messages as Message[]).map((m) => m.id)).toEqual(["x1"]);
+    expect(h.get().oldestSeq).toBe(99);
+    expect(h.get().loadingOlder).toBe(false);
+  });
 });
+
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}

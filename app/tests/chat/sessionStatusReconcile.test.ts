@@ -186,6 +186,26 @@ describe('reconcileInterruptedSessionStatuses：陈旧徽标对账', () => {
     expect(byId.get('s3')?.status).toBe(SessionStatus.REQUIRES_ACTION);
   });
 
+  it('SESS-14：轮次挂起中（未闭合 + suspended）⇒ 收回 requires_action 并清崩溃痕迹', async () => {
+    const { gateway, byId } = fakeGateway([
+      makeSession('s3b', SessionStatus.PAUSED, {
+        crashRecovery: 'recovered_paused',
+        crashedAt: '123',
+      }),
+    ]);
+    const stats = await reconcileInterruptedSessionStatuses({
+      gateway,
+      getOrCreateEventLog: () =>
+        fakeLog([
+          { type: 'turn/start', data: { turn: 1 } },
+          { type: 'session/suspension', data: { phase: 'suspended', turn: 1 } },
+        ]),
+    });
+    expect(byId.get('s3b')?.status).toBe(SessionStatus.REQUIRES_ACTION);
+    expect(byId.get('s3b')?.metadata?.crashRecovery).toBeUndefined();
+    expect(stats.reconciled).toBe(1);
+  });
+
   it('轮次仍在飞 ⇒ 原状保留（不收回）', async () => {
     const { gateway, byId } = fakeGateway([
       makeSession('s4', SessionStatus.PAUSED, {

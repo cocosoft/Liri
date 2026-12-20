@@ -748,6 +748,7 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     checkpointService: host._checkpointService,
     chatSessions: host._chatSessions,
     createSession: (p) => host.createSession(p),
+    loadSession: (sid) => host.sessionLifecycle.getOrLoadSession(sid),
   });
 
   // 上下文压缩门面：注入 compactService + 共享会话 Map + currentSessionId 端口

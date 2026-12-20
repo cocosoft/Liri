@@ -145,11 +145,13 @@ export class SessionTitling {
     }
 
     // 持久化标题变更到存储
+    let persistedFound = Boolean(current);
     try {
       const gateway = this.deps.getChatManager().getSessionGateway();
       if (gateway) {
         const storedSession = await gateway.getSession(sessionId);
         if (storedSession) {
+          persistedFound = true;
           if (
             !(metadataPatch.titleOriginal as unknown) &&
             (storedSession.metadata as Record<string, unknown> | undefined)
@@ -178,6 +180,15 @@ export class SessionTitling {
         action: 'persist_session_title',
         context: { sessionId },
       });
+    }
+
+    // SESS-13（2026-12-20）：内存与存储均不存在 ⇒ 不得广播/落标题事件（此前照常广播假成功）
+    if (!persistedFound) {
+      logger.warn(`renameSession: 会话 ${sessionId} 不存在，跳过广播与事件`, {
+        sessionId,
+        title,
+      });
+      return;
     }
 
     // 广播事件通知前端更新左侧会话列表

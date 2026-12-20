@@ -107,6 +107,16 @@ describe('failureKind 生产者接线（LRO-09 步骤 1b）', () => {
     expect(round.processedResults[0].result.error).toBe('路径被安全护栏拦截');
   });
 
+  it('SESS-20：决策门控超时/中止/用户取消均写 aborted + 结构化 reason（不再缺 failureKind）', () => {
+    expect(TOOL_ACT_SRC).toContain('decision_gate_timeout');
+    expect(TOOL_ACT_SRC).toContain('decision_gate_aborted');
+    expect(TOOL_ACT_SRC).toContain("reason: 'user_cancelled'");
+    // 决策门控分支不得再以无 failureKind 的「用户取消执行」跳过
+    expect(TOOL_ACT_SRC).not.toContain(
+      "recordSkippedToolCall(roundResults, tc, '用户取消执行');"
+    );
+  });
+
   it('跳过调用：未给出依据时不得臆造分类（缺省 = 未分类）', () => {
     const round: ToolRoundResults = { results: [], processedResults: [] };
     recordSkippedToolCall(round, makeCall('tc2', 'bash'), '用户取消执行');

@@ -292,6 +292,12 @@ export class ChatMessagePersistence {
    */
   private readonly turnToolChars: Map<string, number> = new Map();
 
+  /** SESS-09（2026-12-20）：会话删除时清理该会话的进程内登记（签名缓存 / 单轮聚合计数） */
+  clearSessionState(sessionId: string): void {
+    this.persistedSignatures.delete(sessionId);
+    this.turnToolChars.delete(sessionId);
+  }
+
   /**
    * S0（2026-12-11）：消息投影总线。
    *
@@ -341,11 +347,12 @@ export class ChatMessagePersistence {
     // 补 blocks）仍按旧路径追加，避免"跳过更新导致磁盘丢内容"。
     const signatures = this.persistedSignatures.get(sessionId) ?? new Map();
     this.persistedSignatures.set(sessionId, signatures);
-    const signature = messagePersistSignature(message);
+    const initialSignature = messagePersistSignature(message);
     const previous = signatures.get(message.id);
-    const alreadyPersisted = !options?.forceRepersist && previous === signature;
+    let alreadyPersisted =
+      !options?.forceRepersist && previous === initialSignature;
     // 先登记再 await：并发（同一 tick 内多路调用）也不会重复追加
-    signatures.set(message.id, signature);
+    signatures.set(message.id, initialSignature);
     // P1 修复（2026-08-15）：空正文消息告警；2026-08-20 升级为拦截（QQ 空响应事故）：
     // DeepSeek 对"历史含空 assistant 消息/连续多条 assistant"会直接返回空响应
     // （chunkCount=0, finishReason=stop）。若空 assistant 再落盘，污染逐轮累积，
@@ -421,6 +428,15 @@ export class ChatMessagePersistence {
         ...(message.metadata ?? {}),
         model: session.metadata.model,
       };
+    }
+    // SESS-15（2026-12-20）：签名必须在载荷改写（工具结果缩容 / model 回填）**之后**重算。
+    // 原实现只按改写前签名判重 ⇒ 这两类消息二次落盘时判为「新载荷」而重复追加同 id 多行。
+    const finalSignature = messagePersistSignature(message);
+    if (finalSignature !== initialSignature) {
+      if (!options?.forceRepersist && previous === finalSignature) {
+        alreadyPersisted = true;
+      }
+      signatures.set(message.id, finalSignature);
     }
     if (session) {
       // B4（2026-08-23）：流式结束复用占位对象——updateMessageBlocks 已创建同 id 占位

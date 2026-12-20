@@ -590,6 +590,14 @@ async function lookupInboxSnapshot(
  * - 不传 ⇒ 遍历会话网关全部会话（启动对账入口）。
  * - 会话事件尾部 seq 未变化时跳过重复扫描（同一进程内幂等且低开销）。
  */
+// SESS-09（2026-12-20）：会话删除后需清理该会话的尾部 seq 缓存（跨 host 登记，惰性消费）
+const forgottenSessions = new Set<string>();
+
+/** 会话删除 ⇒ 通知收割器下次访问时丢弃该会话的尾部缓存 */
+export function forgetApprovalOrphanReaperSession(sessionId: string): void {
+  forgottenSessions.add(sessionId);
+}
+
 export function wireApprovalOrphanReaper(host: object): void {
   const h = host as OrphanReaperHost;
   const lastReapedTail = new Map<string, number>();
@@ -604,6 +612,7 @@ export function wireApprovalOrphanReaper(host: object): void {
   });
 
   const reapOne = (sessionId: string): Promise<OrphanApprovalReapSummary> => {
+    if (forgottenSessions.delete(sessionId)) lastReapedTail.delete(sessionId);
     const running = inFlight.get(sessionId);
     if (running) return running;
     // P0-1（2026-12-20）：会话正在输出 / 续跑在飞 ⇒ 跳过收割（不更新 lastReapedTail，

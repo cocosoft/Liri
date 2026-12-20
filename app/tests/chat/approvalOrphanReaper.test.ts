@@ -25,6 +25,8 @@ import {
 import {
   hasTurnSuspended,
   markTurnSuspended,
+  markSessionResuming,
+  clearSessionResuming,
 } from '../../src/chat/turnEndRegistry';
 
 const SESSION_ID = 'sess-orphan-reaper';
@@ -320,6 +322,51 @@ describe('reapOrphanApprovalCalls：P0-4 历史孤儿收割', () => {
       suspended: true,
       turn: 7,
     });
+  });
+
+  it('P0-1：续跑在飞（replied 且正在续跑）⇒ 不误判孤儿、不写假终态/不关轮', async () => {
+    const initial = [
+      ev(1, 'turn/start', { turn: 4 }),
+      ev(2, 'assistant/tool_call', {
+        toolCallId: 'tc-inflight',
+        name: 'powershell',
+        args: {},
+      }),
+      placeholderResult(3, 2, 'tc-inflight', 'inbox-inflight'),
+      ev(4, 'session/suspension', {
+        phase: 'suspended',
+        turn: 4,
+        terminationReason: 'awaiting_approval',
+      }),
+    ];
+    const { events, appended, ports } = createHarness(initial, {
+      'inbox-inflight': 'replied',
+    });
+
+    markSessionResuming(SESSION_ID);
+    try {
+      const duringResume = await reapOrphanApprovalCalls(ports);
+      expect(duringResume).toEqual({
+        finalizedCalls: 0,
+        expiredCalls: 0,
+        notResumedCalls: 0,
+        skippedPending: 0,
+        closedTurns: [],
+      });
+      expect(appended).toHaveLength(0);
+      expect(classifyTurnTail(events)).toMatchObject({
+        open: true,
+        suspended: true,
+        turn: 4,
+      });
+    } finally {
+      clearSessionResuming(SESSION_ID);
+    }
+
+    // 续跑结束标记摘除后，真正的历史孤儿（未续跑）仍应被收割
+    const afterResume = await reapOrphanApprovalCalls(ports);
+    expect(afterResume.notResumedCalls).toBe(1);
+    expect(afterResume.closedTurns).toEqual([4]);
   });
 
   it('同会话并存 pending 与 replied：只结案 replied 所在轮，pending 轮保持挂起', async () => {

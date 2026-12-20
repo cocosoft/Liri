@@ -56,14 +56,15 @@ export function resolveSecurityTierView(input: {
 }
 
 /**
- * 切到 `ask` 档会写入 `permission_mode=plan`，与「许愿式（demand）」互斥
- * （后端 `AUTONOMY_PERMISSION_CONFLICT` 400）⇒ 同一次 PATCH 顺带把 autonomy 收回 interactive。
+ * 切换安全档位时若当前是「许愿式（demand）」⇒ 同一次 PATCH 收回 `autonomy=interactive`。
+ *
+ * 2026-12-20 合并为单一胶囊后：`需确认`（plan）与许愿式互斥（后端 400）；
+ * 另外两档（`仅工作区` / `全开`）也一并退出许愿式，避免胶囊显示仍停在「许愿式」
+ * 而实际权限已经被换成所选档位（展示与实际同源）。
  */
 export function autonomyPatchForTier(
-  tier: SecurityTier,
+  _tier: SecurityTier,
   autonomy?: AutonomyMode,
 ): { autonomy: "interactive" } | undefined {
-  return tier === "ask" && autonomy === "demand"
-    ? { autonomy: "interactive" }
-    : undefined;
+  return autonomy === "demand" ? { autonomy: "interactive" } : undefined;
 }

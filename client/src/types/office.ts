@@ -33,6 +33,36 @@ export interface DocStatusResponse {
   documents?: DocItem[];
 }
 
+/** 远程模板条目（GET /v1/doc/templates/remote） */
+export interface RemoteTemplateSummary {
+  name: string;
+  displayName?: string;
+  outputFormat?: "docx" | "xlsx" | "pptx" | "md";
+  description?: string;
+  tags?: string[];
+  version?: string;
+  author?: string;
+  previewImage?: string;
+  url?: string;
+  sha256?: string;
+  /** 本地受管目录是否已安装该远程模板（不含内置模板） */
+  installed: boolean;
+  /** 已安装时的本地版本 */
+  installedVersion?: string;
+  /** 已安装且远端内容/版本已变化（重新安装即更新） */
+  updateAvailable: boolean;
+  source: "inline" | "remote";
+}
+
+/** GET /v1/doc/templates/remote 响应 data */
+export interface RemoteTemplateListData {
+  registryUrl: string | null;
+  templates: RemoteTemplateSummary[];
+  fromCache: boolean;
+  stale: boolean;
+  fetchedAt: string;
+}
+
 /** OfficeCLI 安装状态（GET /v1/officecli/status 数据源） */
 export type OfficeCliInstallState = "idle" | "running" | "completed" | "failed";
 

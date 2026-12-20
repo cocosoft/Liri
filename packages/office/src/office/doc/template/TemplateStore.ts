@@ -173,6 +173,18 @@ export function readInstalledTemplateRecords(
 }
 
 /**
+ * 读取本地已安装模板源码；模板不存在/文件缺失返回 null
+ */
+export function readInstalledTemplateSource(
+  rootDir: string | undefined,
+  name: string
+): string | null {
+  const sourcePath = installedTemplateSourcePath(rootDir, name);
+  if (!sourcePath || !existsSync(sourcePath)) return null;
+  return readFileSync(sourcePath, 'utf-8');
+}
+
+/**
  * 写入/更新一个已安装模板（源码 + 索引均原子替换）。
  * 返回带绝对 `path` 的元数据，可直接注册到 TemplateEngine。
  */
@@ -207,4 +219,31 @@ export function writeInstalledTemplate(
     `${JSON.stringify({ version: 1, templates: stored }, null, 2)}\n`
   );
   return resolvedMeta;
+}
+
+/**
+ * 卸载本地已安装模板：删除源码文件并原子重写索引。
+ * 返回是否确有该模板记录（不存在时返回 false，不抛错、不写盘）。
+ */
+export function removeInstalledTemplate(
+  rootDir: string | undefined,
+  name: string
+): boolean {
+  if (!isValidTemplateName(name)) return false;
+  const records = readStoredRecords(rootDir);
+  const kept = records.filter((rec) => {
+    const rawName =
+      rec?.meta && typeof rec.meta === 'object'
+        ? (rec.meta as { name?: unknown }).name
+        : undefined;
+    return rawName !== name;
+  });
+  if (kept.length === records.length) return false;
+  const sourcePath = installedTemplateSourcePath(rootDir, name);
+  if (sourcePath) rmSync(sourcePath, { force: true });
+  atomicWriteFile(
+    indexFilePath(rootDir),
+    `${JSON.stringify({ version: 1, templates: kept }, null, 2)}\n`
+  );
+  return true;
 }

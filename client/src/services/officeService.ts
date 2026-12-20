@@ -12,6 +12,8 @@ import type {
   CalendarEventItem,
   MergedCalendarResponse,
   OfficeCliInstallStatus,
+  RemoteTemplateListData,
+  RemoteTemplateSummary,
 } from "../types/office";
 
 /** 后端统一响应信封（{ code, message, data }） */
@@ -22,6 +24,33 @@ export const officeService = {
 
   getDocStatus: () =>
     http.get<ApiEnvelope<DocStatusResponse>>(ENDPOINTS.doc.status),
+
+  // ==================== 远程文档模板注册表 ====================
+
+  /** 列出远程模板注册表（?refresh=1 强制刷新；?q= 过滤） */
+  getRemoteTemplates: (opts?: { refresh?: boolean; q?: string }) => {
+    const params = new URLSearchParams();
+    if (opts?.refresh) params.set("refresh", "1");
+    if (opts?.q) params.set("q", opts.q);
+    const qs = params.toString();
+    return http.get<ApiEnvelope<RemoteTemplateListData>>(
+      `${ENDPOINTS.doc.remoteTemplates}${qs ? `?${qs}` : ""}`,
+    );
+  },
+
+  /** 安装/更新远程模板（admin） */
+  installRemoteTemplate: (name: string) =>
+    http.post<ApiEnvelope<{ template: RemoteTemplateSummary }>>(
+      ENDPOINTS.doc.remoteTemplateInstall,
+      { name },
+    ),
+
+  /** 卸载已安装的远程模板（admin） */
+  uninstallRemoteTemplate: (name: string) =>
+    http.post<ApiEnvelope<{ name: string }>>(
+      ENDPOINTS.doc.remoteTemplateUninstall,
+      { name },
+    ),
 
   // ==================== OfficeCLI 安装管理 ====================
 

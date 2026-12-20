@@ -140,6 +140,17 @@ export class TemplateEngine {
   }
 
   /**
+   * 取消注册模板（卸载已安装远程模板时调用）；返回是否存在该模板
+   */
+  unregisterTemplate(name: string): boolean {
+    const deleted = this.templates.delete(name);
+    if (deleted) {
+      logger.debug('模板已取消注册', { name });
+    }
+    return deleted;
+  }
+
+  /**
    * 获取已注册模板列表
    */
   getTemplates(): TemplateMeta[] {

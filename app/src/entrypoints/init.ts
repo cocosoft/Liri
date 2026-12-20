@@ -436,6 +436,63 @@ export async function init(): Promise<void> {
           getStartupChainProfiler().markPhaseEnd('gateway_init');
         }
       })(),
+      // P2-13（2026-12-20）：权限运行时依赖必须在 init() 返回前完成注入 ——
+      // 原实现放在延迟预加载里，启动早期首个权限检查可能拿不到 auditAutoAllow / inboxManager。
+      // 注入入口由**入口**承担 ⇒ `service -> infra` 合法，避免 permission(infra) 反向依赖 runtime(service)。
+      (async () => {
+        try {
+          const { unattendedMode } =
+            await import('@openliri/service/runtime/UnattendedModeManager');
+          const { inboxManager } =
+            await import('@openliri/service/runtime/InboxManager');
+          const { setPermissionRuntimeDeps } =
+            await import('@openliri/infra/permission/PermissionChecker');
+          // PR-3c（2026-10-23）：自动放行（沙箱豁免 / 会话 auto-local）的审计落盘。
+          // 由**入口**注入 ⇒ `permission`(infra) 不静态导入 `security`（避免运行时环）。
+          const { logSecurityAuditEvent } =
+            await import('@openliri/infra/security');
+          // P5-1（2026-10-28）：审批四段事件的落盘出口 —— 由入口注入 ⇒
+          // `permission`(infra) 不静态依赖 `chat`(service)。开关在 sink 内按
+          // `config.json → approvalFourStage.enabled`（默认关）判定。
+          const { emitPermissionAutoAllowed, installApprovalAuditSink } =
+            await import('@openliri/service/runtime/api/approvalAuditSink');
+          setPermissionRuntimeDeps({
+            unattendedMode,
+            inboxManager,
+            auditAutoAllow: (e) => {
+              logSecurityAuditEvent({
+                timestamp: new Date(),
+                command: e.toolName,
+                originalCommand: e.toolName,
+                truncatedResult: e.detail,
+                sessionContext: {
+                  sessionId: e.sessionId ?? '',
+                  taskDescription: 'tool approval',
+                  // 语言无关取值（`normal` 属已登记状态词汇，避免在新文件新增出现点）
+                  currentMode: 'auto',
+                },
+                matchedRules: [e.rule],
+                behavior: 'allow',
+                decision: 'auto_allowed',
+                riskLevel: e.risk,
+              });
+              // P0 L52（2026-12-20）：`approval:auto` 同时落会话事件（回放可见）；
+              // 沙箱豁免 / 评测领域放行保持只在 security-audit.log，避免高频事件膨胀。
+              if (e.rule === 'approval:auto' && e.sessionId) {
+                emitPermissionAutoAllowed(e.sessionId, {
+                  toolName: e.toolName,
+                  risk: e.risk,
+                  rule: e.rule,
+                  detail: e.detail,
+                });
+              }
+            },
+          });
+          await installApprovalAuditSink();
+        } catch (error) {
+          logger.warning('权限运行时依赖注入失败（非关键）', { error });
+        }
+      })(),
     ]);
 
   // 2026-12-03：本地查询工具（session_lookup / get_tool_result / list_tool_calls）由执行入口
@@ -1115,63 +1172,6 @@ async function startDeferredPrefetches(): Promise<void> {
           logger.info('内置技能初始化完成');
         } catch (error) {
           logger.warning('内置技能初始化失败（非关键）', { error });
-        }
-      })(),
-
-      // 注入权限检查器的运行时依赖（2026-09-30 D-126，`R00-003` P6-b/G6-b）
-      // 由**入口**注入 ⇒ `service -> infra` 合法；避免 `permission`（infra）反向动态导入 runtime（service）
-      (async () => {
-        try {
-          const { unattendedMode } =
-            await import('@openliri/service/runtime/UnattendedModeManager');
-          const { inboxManager } =
-            await import('@openliri/service/runtime/InboxManager');
-          const { setPermissionRuntimeDeps } =
-            await import('@openliri/infra/permission/PermissionChecker');
-          // PR-3c（2026-10-23）：自动放行（沙箱豁免 / 会话 auto-local）的审计落盘。
-          // 由**入口**注入 ⇒ `permission`(infra) 不静态导入 `security`（避免运行时环）。
-          const { logSecurityAuditEvent } =
-            await import('@openliri/infra/security');
-          // P5-1（2026-10-28）：审批四段事件的落盘出口 —— 由入口注入 ⇒
-          // `permission`(infra) 不静态依赖 `chat`(service)。开关在 sink 内按
-          // `config.json → approvalFourStage.enabled`（默认关）判定。
-          const { emitPermissionAutoAllowed, installApprovalAuditSink } =
-            await import('@openliri/service/runtime/api/approvalAuditSink');
-          setPermissionRuntimeDeps({
-            unattendedMode,
-            inboxManager,
-            auditAutoAllow: (e) => {
-              logSecurityAuditEvent({
-                timestamp: new Date(),
-                command: e.toolName,
-                originalCommand: e.toolName,
-                truncatedResult: e.detail,
-                sessionContext: {
-                  sessionId: e.sessionId ?? '',
-                  taskDescription: 'tool approval',
-                  // 语言无关取值（`normal` 属已登记状态词汇，避免在新文件新增出现点）
-                  currentMode: 'auto',
-                },
-                matchedRules: [e.rule],
-                behavior: 'allow',
-                decision: 'auto_allowed',
-                riskLevel: e.risk,
-              });
-              // P0 L52（2026-12-20）：`approval:auto` 同时落会话事件（回放可见）；
-              // 沙箱豁免 / 评测领域放行保持只在 security-audit.log，避免高频事件膨胀。
-              if (e.rule === 'approval:auto' && e.sessionId) {
-                emitPermissionAutoAllowed(e.sessionId, {
-                  toolName: e.toolName,
-                  risk: e.risk,
-                  rule: e.rule,
-                  detail: e.detail,
-                });
-              }
-            },
-          });
-          await installApprovalAuditSink();
-        } catch (error) {
-          logger.warning('权限运行时依赖注入失败（非关键）', { error });
         }
       })(),
 

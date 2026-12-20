@@ -30,6 +30,11 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { normalizeToolResultImages } from '@openliri/infra/utils/toolContract';
+import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
+import {
+  canAccessSession,
+  type SessionOwner,
+} from '@openliri/infra/security/identity';
 import type { SessionGateway } from '@modules/session';
 import { abortSessionPlans } from '../planAbortRegistry.js';
 import { deleteNegotiationState } from '../services/NegotiationState';
@@ -338,11 +343,18 @@ export class ChatSessionTeardown {
     logger.info('clearAllSessions:发现待清理存储会话', {
       count: stored.length,
     });
+    // P0-2（2026-12-20）：级联清理（检查点/审批放行/工具作用域/图片）同样按当前身份
+    // 过滤归属，避免已认证用户清空自己会话时误伤其他身份的会话资源。
+    const principal = getRequestPrincipal();
     const targets = stored.filter(
       (s) =>
-        !moduleType ||
-        (s.metadata as Record<string, unknown> | undefined)?.moduleType ===
-          moduleType
+        (!moduleType ||
+          (s.metadata as Record<string, unknown> | undefined)?.moduleType ===
+            moduleType) &&
+        canAccessSession(
+          (s.metadata as { owner?: SessionOwner } | undefined)?.owner,
+          principal
+        )
     );
     await Promise.all(
       targets.map((s) =>

@@ -36,6 +36,21 @@ export type SessionPermissionMode =
  */
 export type SecurityTier = "workspace" | "ask" | "full";
 
+/** 会话级沙箱权限位（源：metadata.sandboxPermissionLevel；缺省跟随全局配置） */
+export type SessionSandboxPermissionLevel = "readonly" | "standard" | "full";
+
+/**
+ * 2026-12-20（P0 默认安全 Web UI）：后端 `PATCH /v1/sessions/:id/meta { security_tier }`
+ * 回显的 `security_preset`（由后端 `resolveSecurityTier` 单一映射给出，前端不自行换算）。
+ */
+export interface SecurityTierPreset {
+  tier: SecurityTier;
+  approvalMode: ApprovalMode;
+  permissionMode: SessionPermissionMode;
+  sandboxEnabled: boolean;
+  permissionLevel: SessionSandboxPermissionLevel;
+}
+
 /**
  * 回复详略档（`/effort` 与输入区「回复设置」共用；源：会话 metadata.effortLevel）
  * `auto` = 不注入任何指令（与未设置等价）。
@@ -139,6 +154,13 @@ export interface Session {
    * 缺省/`null` ⇒ 跟随进程默认档（UI 显示「跟随默认」）。
    */
   permissionMode?: SessionPermissionMode;
+  /**
+   * 2026-12-20（P0 默认安全 Web UI）：会话级沙箱权限位（源：metadata.sandboxPermissionLevel 展平）。
+   * 三档 preset 写入；缺省/脏值 ⇒ undefined（跟随全局 sandbox.permissionLevel）。
+   */
+  sandboxPermissionLevel?: SessionSandboxPermissionLevel;
+  /** 会话类型（源：metadata.sessionType / 顶层 type 展平；本地桌面会话为 local） */
+  sessionType?: string;
   /** 会话的回复详略档（源：metadata.effortLevel 展平；未设置 ⇒ auto） */
   effortLevel?: ReplyEffortLevel;
   title: string;
@@ -202,6 +224,10 @@ export interface Session {
     approvalMode?: ApprovalMode;
     /** P1（2026-11-04）：会话级权限模式（9 档；`null`/缺省 ⇒ 跟随进程默认档） */
     permission_mode?: SessionPermissionMode | null;
+    /** 2026-12-20：会话级沙箱权限位（三档 preset 写入） */
+    sandboxPermissionLevel?: SessionSandboxPermissionLevel;
+    /** 会话类型（本地桌面会话 = local） */
+    sessionType?: string;
     roundCount?: number;
     rollbackCount?: number;
     isStreaming?: boolean;

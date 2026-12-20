@@ -13,6 +13,8 @@ export type {
   ApprovalMode,
   SessionPermissionMode,
   SecurityTier,
+  SessionSandboxPermissionLevel,
+  SecurityTierPreset,
   ReplyEffortLevel,
   SessionWorkspaceInfo,
   SessionWorkspaceSource,

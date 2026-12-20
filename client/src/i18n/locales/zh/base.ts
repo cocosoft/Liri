@@ -1307,6 +1307,26 @@ const zhBase = {
         "排障与无人值守用，日常不需要改；这里的档位只改权限，不改协作方式。",
       switchFailed: "切换协作方式失败",
     },
+    // 2026-12-20（P0 默认安全 Web UI）：默认安全三档 preset（与后端 resolveSecurityTier 同集合）
+    securityTier: {
+      pillAria: "安全档位：{{label}}（点击展开）",
+      pillHint:
+        "默认安全三档：仅工作区（读自动、工作区内写自动，命令 / 外部 / 越界需确认）、需确认（每次工具调用都询问）、全开（权限层不再弹审批，硬 deny / 受保护路径 / 沙箱仍生效）",
+      menuTitle: "默认安全档位",
+      workspace: "仅工作区",
+      workspaceDesc: "读自动；工作区内写自动；命令 / 外部 / 越界仍弹确认",
+      ask: "需确认",
+      askDesc: "每次工具调用都先询问",
+      full: "全开",
+      fullDesc: "不弹审批；硬 deny / 受保护路径 / 沙箱仍生效",
+      custom: "自定义",
+      customHint:
+        "当前权限组合不属于三档之一（由「高级：直接指定权限模式」设置）",
+      fullConfirmBody:
+        "「全开」会让权限层不再弹审批（硬 deny、受保护路径与沙箱执行层仍生效），确认切换？",
+      fullConfirm: "确认切换",
+      switchFailed: "切换安全档位失败",
+    },
     inboxResuming: "已批准，正在执行…",
     inboxHandled: "已处理",
     inboxExpired: "已超时过期",

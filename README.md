@@ -99,7 +99,7 @@ cd app && bun run security:demo
 
 输出三档下「只读 / 工作区内写 / 工作区外写 / 只读命令 / 危险命令」的决策矩阵，并验证 `rm -rf /`、`curl … | sh` 在任何档位都会被硬门拦截；任一结果与默认配置不符即非零退出。
 
-三档权限 preset 由后端单一映射（`resolveSecurityTier`，`packages/infra/src/permission/securityTier.ts`）给出。会话接口 `PATCH /v1/sessions/:id/meta { "security_tier": "workspace" | "ask" | "full" }` 写入会话级 `approvalMode` / `permissionMode` 与**会话级沙箱权限位** `sandboxPermissionLevel`（缺省时跟随全局 `sandbox.permissionLevel`；响应回显 `security_preset`）。另外，CLI `/permissions tier set` 走同一映射，还会把 `sandbox.permissionLevel` 写成**进程级默认**并刷新默认工作区权限（`full` 需追加 `--confirm`）；进程级沙箱开关/默认值仍可单独经 `PUT /v1/sandbox/config` 修改：
+三档权限 preset 由后端单一映射（`resolveSecurityTier`，`packages/infra/src/permission/securityTier.ts`）给出。Web 聊天输入区提供对应「安全档位」胶囊（仅工作区 / 需确认 / 全开，切「全开」需二次确认）；会话接口 `PATCH /v1/sessions/:id/meta { "security_tier": "workspace" | "ask" | "full" }` 写入会话级 `approvalMode` / `permissionMode` 与**会话级沙箱权限位** `sandboxPermissionLevel`（缺省时跟随全局 `sandbox.permissionLevel`；响应回显 `security_preset`）。另外，CLI `/permissions tier set` 走同一映射，还会把 `sandbox.permissionLevel` 写成**进程级默认**并刷新默认工作区权限（`full` 需追加 `--confirm`）；进程级沙箱开关/默认值仍可单独经 `PUT /v1/sandbox/config` 修改：
 
 | 档位 | 语义 | 会话级开关（PATCH 写入，含会话级沙箱权限位） |
 |---|---|---|

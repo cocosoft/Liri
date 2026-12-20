@@ -1373,6 +1373,28 @@ const enBase = {
         "For troubleshooting and unattended runs; it only changes permissions, not collaboration.",
       switchFailed: "Failed to switch collaboration",
     },
+    // 2026-12-20 (P0 default-safety Web UI): three-tier default security presets
+    securityTier: {
+      pillAria: "Security tier: {{label}} (click to expand)",
+      pillHint:
+        "Default security tiers: Workspace only (reads and in-workspace writes run automatically; shell / external / out-of-workspace still ask), Ask (every tool call asks), Full (permission layer stops prompting; hard denies / protected paths / sandbox still apply)",
+      menuTitle: "Default security tier",
+      workspace: "Workspace only",
+      workspaceDesc:
+        "Reads auto; in-workspace writes auto; shell / external / out-of-workspace still ask",
+      ask: "Ask first",
+      askDesc: "Ask before every tool call",
+      full: "Full access",
+      fullDesc:
+        "No approval prompts; hard denies / protected paths / sandbox still apply",
+      custom: "Custom",
+      customHint:
+        "Current permission combination is not one of the three tiers (set via Advanced: pick a permission mode directly)",
+      fullConfirmBody:
+        "Full access makes the permission layer stop prompting (hard denies, protected paths and the sandbox executor still apply). Switch anyway?",
+      fullConfirm: "Switch anyway",
+      switchFailed: "Failed to switch security tier",
+    },
     inboxResuming: "Approved — resuming…",
     inboxHandled: "Handled",
     inboxExpired: "Expired",

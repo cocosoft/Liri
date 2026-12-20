@@ -37,6 +37,7 @@ import { useChatDraft } from "./useChatDraft";
 // 2026-11-10（A′ v3）：权限 × 自主度两个正交旋钮合并为**一个**「协作方式」三档胶囊。
 import ReplyModeMenu from "./ReplyModeMenu";
 import CollaborationPill from "./CollaborationPill";
+import SecurityTierPill from "./SecurityTierPill";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { toChatMode, type ReplyMode } from "./replyModeOptions";
 import { resolveReplyModeFromSession } from "./replyModeSession";
@@ -1500,6 +1501,35 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
                         chatSessions: s.chatSessions.map((item) =>
                           item.id === changedId
                             ? { ...item, autonomy, permissionMode }
+                            : item,
+                        ),
+                      }));
+                    }}
+                    disabled={isStreaming}
+                  />
+                  {/* 2026-12-20（P0 默认安全 Web UI）：三档 preset（仅工作区 / 需确认 / 全开） */}
+                  <SecurityTierPill
+                    sessionId={currentSession?.id}
+                    permissionMode={currentSession?.permissionMode}
+                    approvalMode={currentSession?.approvalMode}
+                    autonomy={currentSession?.autonomy}
+                    sessionType={currentSession?.sessionType}
+                    onChanged={(preset) => {
+                      const changedId = currentSession?.id;
+                      if (!changedId) return;
+                      useRootStore.setState((s) => ({
+                        chatSessions: s.chatSessions.map((item) =>
+                          item.id === changedId
+                            ? {
+                                ...item,
+                                approvalMode: preset.approvalMode,
+                                permissionMode: preset.permissionMode,
+                                sandboxPermissionLevel: preset.permissionLevel,
+                                ...(preset.tier === "ask" &&
+                                item.autonomy === "demand"
+                                  ? { autonomy: "interactive" as const }
+                                  : {}),
+                              }
                             : item,
                         ),
                       }));

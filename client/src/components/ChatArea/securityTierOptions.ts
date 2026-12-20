@@ -1,0 +1,69 @@
+/**
+ * 默认安全三档 preset 的前端**展示常量**（2026-12-20，P0 默认安全 Web UI）
+ *
+ * 独立成模块（组件文件只导出组件，react-refresh/only-export-components）。
+ * 取值域真源在**后端** `packages/infra/src/permission/securityTier.ts` 的 `SECURITY_TIERS`
+ * 与 `resolveSecurityTier`；前端只做「展示哪个档 + 发哪次请求」，
+ * **不复制**后端的三档 → 底层字段映射（切换结果取自后端回显的 `security_preset`）。
+ */
+import type {
+  ApprovalMode,
+  AutonomyMode,
+  SecurityTier,
+  SessionPermissionMode,
+} from "@/types";
+
+/** 三档顺序与后端 `SECURITY_TIERS` 同集合 */
+export const SECURITY_TIER_KEYS: readonly SecurityTier[] = [
+  "workspace",
+  "ask",
+  "full",
+];
+
+/** 会话当前安全档展示态（`custom` = 权限组合不属于三档之一，如高级里的 auto/dontAsk） */
+export type SessionSecurityTierView = SecurityTier | "custom";
+
+/**
+ * 由会话展平字段反推当前展示档（仅用于 UI 高亮/标题，不参与权限判定）。
+ *
+ * 口径与后端 `resolveSessionApprovalMode` / 三档映射对齐：
+ * - `bypass` ⇒ 全开（`full`）；
+ * - `plan` + `ask` ⇒ 需确认（`ask`）；
+ * - `default` + `auto-local` ⇒ 仅工作区（`workspace`）；
+ * - 未显式设置 `permission_mode`：本地桌面会话缺省 `auto-local` + `default` ⇒ 仅工作区；
+ *   其余（渠道 / 无人值守）⇒ 需确认；
+ * - 其余组合（`auto` / `dontAsk` 等）如实显示为 `custom`，不冒充三档之一。
+ */
+export function resolveSecurityTierView(input: {
+  approvalMode?: ApprovalMode;
+  permissionMode?: SessionPermissionMode;
+  sessionType?: string;
+}): SessionSecurityTierView {
+  const { approvalMode, permissionMode, sessionType } = input;
+  if (permissionMode === "bypass") return "full";
+  if (permissionMode === "plan") {
+    return approvalMode === "auto-local" ? "custom" : "ask";
+  }
+  if (permissionMode === "default") {
+    if (approvalMode === "auto-local") return "workspace";
+    // 本地会话缺省 auto-local（与后端 resolveSessionApprovalMode 同口径）
+    return sessionType === "local" ? "workspace" : "custom";
+  }
+  if (permissionMode === undefined) {
+    return sessionType === "local" ? "workspace" : "ask";
+  }
+  return "custom";
+}
+
+/**
+ * 切到 `ask` 档会写入 `permission_mode=plan`，与「许愿式（demand）」互斥
+ * （后端 `AUTONOMY_PERMISSION_CONFLICT` 400）⇒ 同一次 PATCH 顺带把 autonomy 收回 interactive。
+ */
+export function autonomyPatchForTier(
+  tier: SecurityTier,
+  autonomy?: AutonomyMode,
+): { autonomy: "interactive" } | undefined {
+  return tier === "ask" && autonomy === "demand"
+    ? { autonomy: "interactive" }
+    : undefined;
+}

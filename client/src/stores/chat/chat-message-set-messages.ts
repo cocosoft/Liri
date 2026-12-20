@@ -380,6 +380,9 @@ async function reconcileResolvedToolApprovals(
 ): Promise<void> {
   try {
     const messages: Message[] = get().messages ?? [];
+    // P0-4（SESS-04，2026-12-20）：记录对账发起时的会话 —— await 回查期间用户可能已切换会话，
+    // 回写前必须校验当前消息区仍是同一会话（否则把旧会话消息覆盖到新会话）。
+    const sourceSessionId = messages[0]?.session_id ?? null;
     const knownResolved = resolvedApprovalInboxIds(messages);
     const toCheck = new Set<string>();
     for (const m of messages) {
@@ -413,8 +416,20 @@ async function reconcileResolvedToolApprovals(
     }
     if (resolved.size === 0) return;
 
+    // P0-4（SESS-04）：回查期间会话已切换 ⇒ 丢弃本次对账结果（不改当前会话消息）；
+    // 同一会话内若有流式新消息，则基于**最新**消息列表打补丁（不覆盖在途更新）。
+    const currentMessages: Message[] = get().messages ?? [];
+    if ((currentMessages[0]?.session_id ?? null) !== sourceSessionId) {
+      logger.info("[setMessages] 审批对账返回时会话已切换，丢弃旧会话结果", {
+        sourceSessionId,
+        currentSessionId: currentMessages[0]?.session_id ?? null,
+        resolvedCount: resolved.size,
+      });
+      return;
+    }
+
     let changed = false;
-    const patched = messages.map((m) => {
+    const patched = currentMessages.map((m) => {
       if (!m.blocks?.length) return m;
       let msgChanged = false;
       const blocks = m.blocks.map((b) => {
@@ -522,7 +537,8 @@ export function setMessagesImpl(
       // 同样是模型输入而非用户发言 —— 渲染成 user 气泡会让用户误以为是自己说的。
       if (
         msg.role === "user" &&
-        (msg.metadata as Record<string, unknown> | undefined)?.systemResume === true
+        (msg.metadata as Record<string, unknown> | undefined)?.systemResume ===
+          true
       ) {
         continue;
       }

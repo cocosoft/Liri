@@ -45,7 +45,7 @@ import {
 } from '@openliri/infra/utils/toolContract/workspaceRoots';
 import type { Coordinator } from '@openliri/service/runtime/coordinator';
 import { resolveBareSessionWorkspace } from '@openliri/infra/environment';
-import { handleError } from '@openliri/infra/error';
+import { handleError, AppError, ErrorCodes } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 // P0-4（2026-11-05）：任务分区消息（PDCA 步骤）不计入用户面计数；
 // P1-5（2026-11-05）：计数口径的**单一事实源**在 infra（存储层写元数据时同样调用）
@@ -994,7 +994,18 @@ export class SessionAgentOps {
     // #23（2026-10-30）：同一次持久层回查顺带取出**磁盘状态**——列表此前只投影内存
     // `session.state`（`mapSessionStatusToState` 对 `error` 无映射 ⇒ 出错会话显示成正常）。
     // 状态是**持久事实**，故以持久层为准（`persistedById.get(id).status`），缺失才回退内存态。
-    const sessions = all.filter((s) => persistedById.has(s.id));
+    const persistedSessions = all.filter((s) => persistedById.has(s.id));
+    // SESS-10（2026-12-20）：临时会话不入历史列表 —— 与 `SessionGateway.listSessions()`
+    // 默认过滤 / `LiteSessionLister` 同口径；此前这里用 includeTemporary:true 放行，
+    // 新建临时会话立刻出现在侧栏历史列表（重启后才消失）。
+    const sessions = persistedSessions.filter(
+      (s) =>
+        (
+          persistedById.get(s.id)?.metadata as
+            | { temporary?: unknown }
+            | undefined
+        )?.temporary !== true
+    );
     const persistedStatus = new Map<string, string | undefined>();
     all.forEach((s) =>
       persistedStatus.set(s.id, persistedById.get(s.id)?.status)
@@ -1020,7 +1031,7 @@ export class SessionAgentOps {
         principal
       )
     );
-    const ghostCount = all.length - sessions.length;
+    const ghostCount = all.length - persistedSessions.length;
     if (ghostCount > 0) {
       logger.info('listSessions:已过滤磁盘不存在的幽灵会话', {
         ghostCount,
@@ -1203,16 +1214,34 @@ export class SessionAgentOps {
   async deleteSession(sessionId: string): Promise<void> {
     // 多租户 P1：跨身份删除**直接拒绝**（不落任何删除动作）——
     // `chatSessions` 是进程级共享 Map，若不拦，B 的请求会把 A 的内存会话删掉。
+    // SESS-11（2026-12-20）：拒绝必须抛 404（与「不存在」同响应，不泄露存在性），
+    // 不再静默 return —— 此前 handler 照常返回 200 `{success:true}` 并广播 `session:deleted`。
+    const principal = getRequestPrincipal();
     const target = this.deps.getSessionManager().getSession(sessionId);
-    if (
-      target &&
-      !canAccessSession(
-        (target.metadata as { owner?: SessionOwner } | undefined)?.owner,
-        getRequestPrincipal()
-      )
-    ) {
+    let owner: SessionOwner | undefined;
+    if (target) {
+      owner = (target.metadata as { owner?: SessionOwner } | undefined)?.owner;
+    } else {
+      // 冷会话不在内存：同样要校验持久层归属（此前漏检 ⇒ 可跨身份删磁盘会话）
+      const stored = await this.deps
+        .getChatManager()
+        .getSessionGateway()
+        .getSession(sessionId);
+      owner = (stored?.metadata as { owner?: SessionOwner } | undefined)?.owner;
+      if (!stored) {
+        // 不存在：保持幂等删除（走既有删除路径即可）
+        await this.deps.getChatManager().deleteSession(sessionId);
+        this.deps.getSessionTitling().deleteTracker(sessionId);
+        return;
+      }
+    }
+    if (!canAccessSession(owner, principal)) {
       logger.warn('deleteSession:拒绝跨身份删除', { sessionId });
-      return;
+      const notFound = AppError.fromCode(ErrorCodes.ENTITY_NOT_FOUND, {
+        context: { sessionId },
+      });
+      (notFound as unknown as Record<string, unknown>).statusCode = 404;
+      throw notFound;
     }
     // 走 ChatManager 完整删除路径（持久化删除会话 + 联动清理检查点）；
     // 原实现走 sessionManager(轻量 adapter) 仅删内存，导致磁盘会话与检查点残留

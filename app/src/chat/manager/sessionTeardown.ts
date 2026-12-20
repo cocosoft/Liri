@@ -339,7 +339,11 @@ export class ChatSessionTeardown {
       moduleType: moduleType ?? 'all',
     });
     // 批量删除前先清理所有存储会话的检查点（失败不阻塞清空主流程；按 moduleType 过滤）
-    const stored = await this.deps.getSessionGateway().listSessions();
+    // SESS-18（2026-12-20）：必须含临时会话（`includeTemporary: true`），否则清空后
+    // 临时会话的检查点/审批放行缓存/工具作用域/图片等级联资源残留。
+    const stored = await this.deps
+      .getSessionGateway()
+      .listSessions({ includeTemporary: true });
     logger.info('clearAllSessions:发现待清理存储会话', {
       count: stored.length,
     });
@@ -428,7 +432,8 @@ export class ChatSessionTeardown {
   ): Promise<Set<string> | null> {
     const keep = new Set<string>();
     const gateway = this.deps.getSessionGateway();
-    const sessions = await gateway.listSessions();
+    // SESS-18（2026-12-20）：引用收集必须含临时会话（否则临时会话仍在引用的图片会被误删）
+    const sessions = await gateway.listSessions({ includeTemporary: true });
     for (const session of sessions) {
       if (session.id === excludedSessionId) continue;
       let messages: Array<{ metadata?: unknown }>;

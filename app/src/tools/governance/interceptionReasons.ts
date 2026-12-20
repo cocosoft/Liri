@@ -106,6 +106,11 @@ export const INTERCEPTION_REASONS: readonly InterceptionReasonSpec[] = [
     domain: 'mcp',
     sources: ['packages/mcp/src/mcp/McpToolWrapper.ts'],
   },
+  {
+    code: 'user_cancelled',
+    domain: 'policy',
+    sources: ['app/src/chat/toolActRound.ts'],
+  },
 ];
 
 /** 扫描面（由登记表派生，避免手写第二份文件清单） */

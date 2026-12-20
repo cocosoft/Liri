@@ -606,6 +606,7 @@ const zhBase = {
     attachStreamCta: "接入",
     attachStreamHint: "接入这一轮正在后台运行的输出",
     attachFailureNoActiveRun: "本轮已结束（或超出接入窗口），已刷新为落盘内容",
+    attachFailureRunMismatch: "目标回复已更换，不能把两轮的帧拼成一条",
     attachFailureCursorGap: "漏过的输出已超出可回放窗口，已刷新为落盘内容",
     attachFailureTooMany: "本会话的接入数已达上限，请稍后再试",
     yieldUnresolved:
@@ -772,7 +773,8 @@ const zhBase = {
     cameraCaptureAction: "拍照",
     cameraClose: "关闭",
     cameraUnsupported: "当前环境不支持摄像头采集",
-    cameraPermissionDenied: "摄像头权限被拒绝，请在系统或浏览器设置中允许访问后重试",
+    cameraPermissionDenied:
+      "摄像头权限被拒绝，请在系统或浏览器设置中允许访问后重试",
     cameraNotFound: "未检测到摄像头设备",
     cameraBusy: "摄像头被其他程序占用，请关闭占用程序后重试",
     cameraOpenFailed: "打开摄像头失败：{{message}}",

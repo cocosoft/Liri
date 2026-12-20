@@ -239,7 +239,15 @@ export const createMessageSlice: StateCreator<
       await sendMessageImpl(messageSet, messageGet, content, sessionId, images);
     },
 
-    enqueueMessage: (content: string, sessionId?: string) => {
+    enqueueMessage: (
+      content: string,
+      sessionId?: string,
+      options?: {
+        images?: import("@/types").AttachedImage[];
+        workMode?: "plan" | "do";
+        chatMode?: string;
+      },
+    ) => {
       // 仅在有会话时入队；无会话直接忽略（无会话无流可等）
       if (!sessionId && !get().messages[0]?.session_id) {
         logger.debug("enqueueMessage: 无活动会话，忽略入队");
@@ -248,7 +256,13 @@ export const createMessageSlice: StateCreator<
       set({
         messageQueue: [
           ...get().messageQueue,
-          { content, sessionId: sessionId || get().messages[0]?.session_id },
+          {
+            content,
+            sessionId: sessionId || get().messages[0]?.session_id,
+            ...(options?.images?.length ? { images: options.images } : {}),
+            ...(options?.workMode ? { workMode: options.workMode } : {}),
+            ...(options?.chatMode ? { chatMode: options.chatMode } : {}),
+          },
         ],
       });
     },
@@ -258,11 +272,17 @@ export const createMessageSlice: StateCreator<
       if (queue.length === 0) return;
       const next = queue[0];
       set({ messageQueue: queue.slice(1) });
-      await sendMessageImpl(
+      // F3（SESS-23，2026-12-20）：排队消息必须走**流式**管道（原实现走非流式
+      // sendMessageImpl ⇒ 丢失流式渲染、工具实时进度、workMode/chatMode 与图片）。
+      await streamMessageImpl(
         messageSet,
         messageGet,
         next.content,
         next.sessionId || sessionId,
+        next.workMode,
+        next.images,
+        undefined,
+        next.chatMode,
       );
     },
 
@@ -368,6 +388,11 @@ export const createMessageSlice: StateCreator<
         messages: [],
         error: null,
         errorCode: null,
+        // F5（SESS-25，2026-12-20）：清空当前会话消息后复位分页游标（原实现残留旧游标，
+        // 下一轮「加载更早」会以过期 before 请求/错位拼接）
+        hasOlder: false,
+        oldestSeq: null,
+        loadingOlder: false,
         isStreaming: Object.keys(nextControllers).length > 0,
         streamControllers: nextControllers,
         activeStreamSessionId: nextActive,

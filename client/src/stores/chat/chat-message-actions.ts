@@ -496,7 +496,8 @@ export async function deleteMessageImpl(
 
   // 快照用于失败回滚
   const prev = [...messages];
-  set({ messages: messages.filter((m) => m.id !== messageId) });
+  const optimistic = messages.filter((m) => m.id !== messageId);
+  set({ messages: optimistic });
 
   try {
     await sessionService.deleteMessage(sessionId, messageId);
@@ -506,8 +507,15 @@ export async function deleteMessageImpl(
       { module: "stores:chat:message", action: "deleteMessage" },
       "warn",
     );
-    // 回滚 UI
-    set({ messages: prev });
+    // F8（SESS-28，2026-12-20）：失败回滚必须带会话守卫 —— 慢请求在途切会话时
+    // 不得把旧会话整表写回当前消息区。仅当消息区仍是本次乐观更新结果时回滚。
+    if (get().messages === optimistic) {
+      set({ messages: prev });
+    } else {
+      logger.warn("deleteMessage:失败时会话/消息区已变化，跳过旧快照回滚", {
+        sessionId,
+      });
+    }
     throw err;
   }
 }
@@ -541,7 +549,8 @@ export async function rollbackToMessageImpl(
 
   // 快照用于失败回滚 + 撤销
   const prev = [...messages];
-  set({ messages: messages.slice(0, index), rollbackSnapshot: prev });
+  const optimistic = messages.slice(0, index);
+  set({ messages: optimistic, rollbackSnapshot: prev });
 
   try {
     const res = await sessionService.truncateMessages(sessionId, messageId);
@@ -556,8 +565,15 @@ export async function rollbackToMessageImpl(
       { module: "stores:chat:message", action: "rollbackToMessage" },
       "warn",
     );
-    // 回滚 UI
-    set({ messages: prev, rollbackSnapshot: null });
+    // F8（SESS-28）：仅当消息区与回滚快照仍是本次操作留下的状态才回滚
+    // （切会话/清空/新操作已替换消息区时不得用旧会话快照覆盖）。
+    if (get().messages === optimistic && get().rollbackSnapshot === prev) {
+      set({ messages: prev, rollbackSnapshot: null });
+    } else {
+      logger.warn("rollbackToMessage:失败时会话/消息区已变化，跳过旧快照回滚", {
+        sessionId,
+      });
+    }
     throw err;
   }
 }
@@ -791,6 +807,16 @@ export async function loadOlderMessagesImpl(
         maxVisible: MESSAGE_PAGE_VISIBLE,
       },
     );
+    // P0-5（SESS-05，2026-12-20）：请求在途期间切换了会话 ⇒ 丢弃旧会话的「更早一页」，
+    // 不得把旧会话历史拼进新会话或覆盖新会话分页游标（旧实现只按 id 去重后前插）。
+    if ((get().messages[0]?.session_id ?? null) !== sessionId) {
+      logger.info("[loadOlderMessages] 会话已切换，丢弃旧的更早历史页", {
+        sessionId,
+        currentSessionId: get().messages[0]?.session_id ?? null,
+      });
+      set({ loadingOlder: false });
+      return;
+    }
     if (older.length > 0) {
       // U-05（2026-10-19）：复用 `setMessagesImpl` 的整表归一化（tool 结果回填 /
       // 连续 assistant 合并 / 块归一化 / 稳定排序 / id 去重），再把分页状态写回。

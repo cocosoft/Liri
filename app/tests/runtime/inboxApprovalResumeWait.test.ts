@@ -13,6 +13,7 @@
  */
 
 import { describe, it, expect } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { waitForSessionIdle } from '@openliri/service/runtime/inboxApproval';
 
 describe('P0-3：审批续跑在飞守卫', () => {
@@ -55,5 +56,20 @@ describe('P0-3：审批续跑在飞守卫', () => {
     };
     const idle = await waitForSessionIdle(() => true, 'session-busy', 1, now);
     expect(idle).toBe(false);
+  });
+
+  it('SESS-19：等待空闲超时早退 ⇒ 丢弃本次审批绑定（防后续无绑定续跑误用旧绑定）', () => {
+    const src = readFileSync(
+      new URL(
+        '../../../packages/service/src/runtime/inboxApproval.ts',
+        import.meta.url
+      ),
+      'utf8'
+    );
+    // !idle 分支必须清理 pendingResumeBindings
+    const idx = src.indexOf('if (!idle) {');
+    expect(idx).toBeGreaterThan(-1);
+    const branch = src.slice(idx, idx + 400);
+    expect(branch).toContain('pendingResumeBindings.delete(sessionId)');
   });
 });

@@ -220,6 +220,44 @@ async function restoreMessagesToCurrentSession(
   }
 }
 
+/**
+ * F5（SESS-25，2026-12-20）：切换/删除后统一写入「消息区 + 分页游标」。
+ * 原实现只 loadMessages 不重置 hasOlder/oldestSeq ⇒ 下一页可能用旧会话游标请求。
+ */
+async function applyLoadedConversation(
+  sessionId: string,
+  loaded: {
+    messages: Array<{
+      firstEventSeq?: number;
+      lastEventSeq?: number;
+    }>;
+    hasMore?: boolean;
+  },
+): Promise<void> {
+  await chatCoordinator.loadMessages(loaded.messages as never);
+  const { useChatStore } = await import("@/stores/chat");
+  const hasOlder = loaded.hasMore === true;
+  useChatStore.getState().setHasOlder(hasOlder);
+  useChatStore
+    .getState()
+    .setOldestSeq(
+      hasOlder
+        ? (loaded.messages[0]?.firstEventSeq ??
+            loaded.messages[0]?.lastEventSeq ??
+            null)
+        : null,
+    );
+  void sessionId;
+}
+
+/** F5（SESS-25）：清空消息区并复位分页游标 */
+async function clearConversationState(): Promise<void> {
+  await chatCoordinator.clearMessages().catch(() => {});
+  const { useChatStore } = await import("@/stores/chat");
+  useChatStore.getState().setHasOlder(false);
+  useChatStore.getState().setOldestSeq(null);
+}
+
 // ─── Slice 接口 ────────────────────────────────────────
 
 export interface SessionSlice {
@@ -1066,6 +1104,20 @@ export const createSessionSlice: StateCreator<
             }
           : session;
 
+        // F6（SESS-26，2026-12-20）：创建请求在途期间若发生了更新的切换/新建（seq 过期），
+        // 不得再用本次结果清空消息区或覆盖 currentSessionId / 列表快照。
+        if (seq !== _switchSeq) {
+          logger.info(
+            "createChatSession:过期创建被丢弃（期间发生了更新的切换）",
+            {
+              seq,
+              latestSeq: _switchSeq,
+              sessionId: session.id,
+            },
+          );
+          set({ isLoading: false });
+          return sessionWithTasks;
+        }
         logger.info("createChatSession:③后端会话已创建", {
           seq,
           sessionId: session.id,
@@ -1256,12 +1308,13 @@ export const createSessionSlice: StateCreator<
       const cached = _getCachedMessages(id);
       const fromCache = cached != null;
       let messages: Message[];
+      // F1（SESS-21，2026-12-20）：分页游标先记在局部变量，与 currentSessionId / 消息区
+      // 在最终提交点一起写入 —— 原实现在这里就写 store，当前会话仍是 A ⇒ 污染 A 的分页态。
+      let loadedHasOlder = false;
+      let loadedOldestSeq: number | null = null;
       if (fromCache) {
         messages = cached as Message[];
         // N-56：缓存仅存完整会话（分页结果不写缓存），命中即代表没有更早历史
-        const { useChatStore } = await import("@/stores/chat");
-        useChatStore.getState().setHasOlder(false);
-        useChatStore.getState().setOldestSeq(null);
       } else {
         // A1：走 loadConversation（events 增量 → 纯函数派生），与流式渲染路径一致
         // KB-LONG-SESSION 分页：与启动恢复路径（restoreMessagesToCurrentSession）
@@ -1274,21 +1327,14 @@ export const createSessionSlice: StateCreator<
           maxVisible: MESSAGE_PAGE_VISIBLE,
         });
         messages = loaded.messages;
-        // hasOlder 必须在 loadMessages 之前写入：setMessages 依此判定"当前是否
-        // 完整会话"以决定是否写入会话缓存（N-56），顺序颠倒会读到旧会话的残留值。
         // 游标存**后端分页边界**（loaded.messages[0].lastEventSeq），不能用 store
         // 拼接后的首条 —— 见 chat-message.types.ts 的 oldestSeq 说明。
-        const { useChatStore } = await import("@/stores/chat");
-        useChatStore.getState().setHasOlder(loaded.hasMore);
-        useChatStore
-          .getState()
-          .setOldestSeq(
-            loaded.hasMore
-              ? (loaded.messages[0]?.firstEventSeq ??
-                  loaded.messages[0]?.lastEventSeq ??
-                  null)
-              : null,
-          );
+        loadedHasOlder = loaded.hasMore;
+        loadedOldestSeq = loaded.hasMore
+          ? (loaded.messages[0]?.firstEventSeq ??
+            loaded.messages[0]?.lastEventSeq ??
+            null)
+          : null;
       }
       logger.info("switchChatSession:③消息已加载", {
         seq,
@@ -1303,18 +1349,6 @@ export const createSessionSlice: StateCreator<
           ms: (performance.now() - t3).toFixed(1),
           count: messages.length,
           fromCache,
-        });
-
-      const t4 = performance.now();
-      await chatCoordinator.loadMessages(messages);
-      logger.info("switchChatSession:④setMessages 完成", {
-        seq,
-        sessionId: id,
-        t: (performance.now() - t0).toFixed(0),
-      });
-      if (import.meta.env.DEV)
-        logger.debug("[Diag:switch] ④ setMessages 完成", {
-          ms: (performance.now() - t4).toFixed(1),
         });
 
       // 清除路径缓存
@@ -1447,7 +1481,24 @@ export const createSessionSlice: StateCreator<
         return;
       }
       const t5 = performance.now();
+      // F1（SESS-21）：分页游标 + currentSessionId + 消息区连续提交 —— 先写好游标与
+      // currentSessionId，随即 loadMessages(B)，消除「消息区已是 B、侧栏/输入仍是 A」窗口
+      // （原实现先 loadMessages(B)，再经模型恢复/工作区等多个 await 后才 set currentSessionId）。
+      const { useChatStore } = await import("@/stores/chat");
+      useChatStore.getState().setHasOlder(loadedHasOlder);
+      useChatStore.getState().setOldestSeq(loadedOldestSeq);
       set({ currentSessionId: id, currentTempSession: null });
+      const t4 = performance.now();
+      await chatCoordinator.loadMessages(messages);
+      logger.info("switchChatSession:④setMessages 完成", {
+        seq,
+        sessionId: id,
+        t: (performance.now() - t0).toFixed(0),
+      });
+      if (import.meta.env.DEV)
+        logger.debug("[Diag:switch] ④ setMessages 完成", {
+          ms: (performance.now() - t4).toFixed(1),
+        });
       logger.info("switchChatSession:⑤状态已更新", {
         seq,
         sessionId: id,
@@ -1565,13 +1616,12 @@ export const createSessionSlice: StateCreator<
             await sessionService.switch(next.id).catch(() => {});
             // ⚠ 统一走 loadConversation（events 优先 + legacy 合并），确保首条用户消息等
             // 仅存在于 events.jsonl 的消息被加载（getMessages 只读 messages.jsonl，可能缺失）。
-            const messages = (await sessionService.loadConversation(next.id))
-              .messages;
-            await chatCoordinator.loadMessages(messages);
+            const loaded = await sessionService.loadConversation(next.id);
+            await applyLoadedConversation(next.id, loaded);
             logger.debug("switchChatSession:404 清理后已切到最近会话", {
               sessionId: id,
               nextSessionId: next.id,
-              messageCount: messages.length,
+              messageCount: loaded.messages.length,
             });
           } catch (e) {
             logger.warn("switchChatSession:404 清理后加载最近会话失败", {
@@ -1579,10 +1629,10 @@ export const createSessionSlice: StateCreator<
               nextSessionId: next.id,
               error: String(e),
             });
-            await chatCoordinator.clearMessages().catch(() => {});
+            await clearConversationState();
           }
         } else {
-          await chatCoordinator.clearMessages().catch(() => {});
+          await clearConversationState();
         }
         set({ error: null });
         return;
@@ -1625,10 +1675,14 @@ export const createSessionSlice: StateCreator<
         sessionId: id,
       });
     }
-    try {
-      await chatCoordinator.stopMessage();
-    } catch {
-      /* ignore */
+    // F5（SESS-25，2026-12-20）：仅删除**当前会话**时才停止当前 UI 的在途流；
+    // 删除其它会话不得掐断当前会话正在生成的回复。
+    if (get().currentSessionId === id) {
+      try {
+        await chatCoordinator.stopMessage();
+      } catch {
+        /* ignore */
+      }
     }
     // 阶段2：删除会话时放弃其挂起流（中止控制器 + 解除挂起等待 + 清理暂停状态，
     // 防止等待者 / ghostCheck 定时器 / 控制器永久泄漏）。幂等：未挂起则无操作。
@@ -1649,14 +1703,15 @@ export const createSessionSlice: StateCreator<
 
       if (get().currentSessionId === id) {
         if (sessions[0]) {
+          const nextTarget = sessions[0];
           logger.info("deleteChatSession:当前会话被删，切到最近会话", {
             deletedSessionId: id,
-            nextSessionId: sessions[0].id,
+            nextSessionId: nextTarget.id,
           });
           // P3-3 修复：同步通知后端切换当前会话——原实现仅更新前端
           // currentSessionId，后端 currentId 仍指向已删除的会话（置 null），
           // 重启后当前会话丢失。fire-and-forget，不阻塞删除流程。
-          sessionService.switch(sessions[0].id).catch(async (e) => {
+          sessionService.switch(nextTarget.id).catch(async (e) => {
             const { handleClientError } = await import("@/utils/handleError");
             handleClientError(
               e,
@@ -1667,12 +1722,11 @@ export const createSessionSlice: StateCreator<
               "warn",
             );
           });
+          let activeId: string | null = nextTarget.id;
           try {
             // ⚠ 统一走 loadConversation（events 优先 + legacy 合并），确保完整消息加载
-            const messages = (
-              await sessionService.loadConversation(sessions[0].id)
-            ).messages;
-            await chatCoordinator.loadMessages(messages);
+            const loaded = await sessionService.loadConversation(nextTarget.id);
+            await applyLoadedConversation(nextTarget.id, loaded);
           } catch (e) {
             // #10 修复：getMessages 失败不再静默——仍切走目标会话但清空消息，
             // 避免 UI 错位显示已删除会话的内容，并记录错误便于排查
@@ -1685,24 +1739,35 @@ export const createSessionSlice: StateCreator<
               },
               "warn",
             );
-            await chatCoordinator.loadMessages([]).catch(() => {});
+            await clearConversationState();
+            activeId = null;
           }
           // 重新从当前状态获取 sessions，防止并发修改
-          // BUG-5 修复：currentSessionId 用 set 内重新 filter 的最新列表——
-          // 原实现用 await 前捕获的 sessions（L1131），期间若 SSE 刷新列表
-          // （新会话插入头部），切到的可能不是真正最新的会话。
           const nextList = get().chatSessions.filter((s) => s.id !== id);
+          // F5（SESS-25）：currentSessionId 必须与**已加载消息**的会话同源。
+          // 若 await 期间 nextTarget 已被删除/列表刷新，则改切到最新列表首项并重新加载消息。
+          if (activeId && !nextList.some((s) => s.id === activeId)) {
+            activeId = nextList[0]?.id ?? null;
+          } else if (!activeId && nextList[0]) {
+            activeId = nextList[0].id;
+          }
+          if (activeId && activeId !== nextTarget.id) {
+            try {
+              const loaded = await sessionService.loadConversation(activeId);
+              await applyLoadedConversation(activeId, loaded);
+            } catch {
+              await clearConversationState();
+            }
+          } else if (!activeId) {
+            await clearConversationState();
+          }
           set({
             chatSessions: nextList,
-            currentSessionId: nextList[0]?.id ?? null,
+            currentSessionId: activeId,
             isLoading: false,
           });
         } else {
-          try {
-            await chatCoordinator.clearMessages();
-          } catch {
-            /* ignore */
-          }
+          await clearConversationState();
           set({
             chatSessions: get().chatSessions.filter((s) => s.id !== id),
             currentSessionId: null,
@@ -1803,6 +1868,9 @@ export const createSessionSlice: StateCreator<
     set({
       chatSessions: [],
       currentSessionId: null,
+      // F7（SESS-27，2026-12-20）：清空历史必须同时清掉临时会话引用，否则下次
+      // loadChatSessions 会把 currentTempSession 重新恢复为当前会话并显示旧消息。
+      currentTempSession: null,
       sessions: nonChatSessions,
       switching: false,
       isLoading: false,

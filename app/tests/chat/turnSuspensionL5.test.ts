@@ -13,7 +13,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { EventLogStorage } from '@modules/session/storage/EventLogStorage';
-import { classifyTurnTail } from '@modules/session';
+import { classifyTurnTail, readTurnTailFromLog } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 import {
   __resetTurnEndRegistry,
@@ -108,6 +108,26 @@ describe('L5：turn 尾部判定识别「挂起中」', () => {
     expect(info.open).toBe(true);
     expect(info.suspended).toBe(false);
     expect(info.turn).toBe(2);
+  });
+
+  it('SESS-14：尾部窗口只含 suspension（长回合）⇒ 扩窗找回 turn 边界而非误判无 turn', async () => {
+    const log = {
+      getTailSeq: async () => 2000,
+      read: async (q: { fromSeq: number }) =>
+        q.fromSeq > 1
+          ? [ev(1990, 'session/suspension', { phase: 'suspended', turn: 7 })]
+          : [
+              ev(1, 'turn/start', { turn: 7 }),
+              ev(1990, 'session/suspension', { phase: 'suspended', turn: 7 }),
+            ],
+    };
+    const info = await readTurnTailFromLog(log);
+    expect(info).toMatchObject({
+      open: true,
+      hasTurn: true,
+      suspended: true,
+      turn: 7,
+    });
   });
 });
 

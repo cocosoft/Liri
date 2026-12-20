@@ -74,6 +74,34 @@ describe('会话内存缓存归属校验（P3）', () => {
     );
   });
 
+  it('SESS-08：Gateway 读取抛错 ⇒ fail-closed 上抛，不降级新建同 id 覆盖', async () => {
+    let createCalls = 0;
+    const lifecycle = new SessionLifecycleManager({
+      chatSessions: new Map(),
+      currentSessionIdRef: { get: () => null, set: () => {} },
+      sessionLeaveTimes: new Map(),
+      sessionMutexes: new Map(),
+      sessionAbortControllers: new Map(),
+      sessionGateway: {
+        getSession: async () => {
+          throw new Error('io boom');
+        },
+        createSession: async () => {
+          createCalls += 1;
+          return {} as never;
+        },
+      } as unknown as SessionGateway,
+      sessionAccess: {} as unknown as SessionAccessFacade,
+      hookChainManager: {} as unknown as HookChainManager,
+      messageService: {} as unknown as MessageService,
+    });
+
+    await expect(lifecycle.getOrLoadSession('s-err')).rejects.toThrow(
+      'io boom'
+    );
+    expect(createCalls).toBe(0);
+  });
+
   it('归属者本人可复用；他人命中同一 id ⇒ SESSION_FORBIDDEN', async () => {
     const lifecycle = makeLifecycle(
       makeSession({ tenantId: 'acme', userId: 'alice' })

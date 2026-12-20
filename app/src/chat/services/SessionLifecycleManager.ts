@@ -44,6 +44,9 @@ import { resolveDataDir } from '@openliri/infra/environment';
 import { SessionGateway, clearStaleRecoveryMarkers } from '@modules/session';
 import { HookChainManager } from '@modules/hooks';
 import { SessionAccessFacade } from './SessionAccessFacade';
+import { getSessionSuspensionRegistry } from './SessionSuspensionRegistry';
+import { clearSessionTurnEndState } from '../turnEndRegistry';
+import { forgetApprovalOrphanReaperSession } from '../manager/approvalOrphanReaper';
 import { resolveChannelSourceOnce } from './channelSourceOnce.js';
 // BUG-B（2026-10-27）：请求体 workspace_path ⇒ 会话 metadata 的落盘判定（纯函数）
 import { resolveRequestWorkspaceUpdate } from './toolCwdScope.js';
@@ -689,10 +692,14 @@ export class SessionLifecycleManager {
         return chatSession;
       }
     } catch (e) {
-      logger.warn('Gateway 加载失败，将创建新会话', {
+      // SESS-08（2026-12-20）：读取异常 ≠ 会话不存在 —— 原实现降级为 createSession(sameId)
+      // 会以 "New Session" 覆盖既有 session.json 并清空消息缓存；这里 fail-closed 上抛，
+      // 只对「确实不存在」（getSession 返回空且无异常）走下方的自动新建。
+      logger.warn('Gateway 加载会话失败（上抛，不自动新建覆盖）', {
         sessionId,
         error: String(e),
       });
+      throw e;
     }
 
     return await this.createSession({
@@ -815,6 +822,11 @@ export class SessionLifecycleManager {
       })();
     }
 
+    // SESS-09（2026-12-20）：**先删持久化存储，再清内存 / 中止流** —— 磁盘删除失败时
+    // 内存会话、活跃流与互斥锁保持原样（错误上抛由 handler 返回 500，前端据此不清理本地记录）。
+    // BUG-3 修复：失败不再 `.catch()` 吞掉。
+    await this.sessionGateway.deleteSession(sessionId);
+
     // 触发 ChatSessionEnd Hook
     this.hookChainManager.execute('chat', {
       event: 'chat.session-end',
@@ -827,8 +839,14 @@ export class SessionLifecycleManager {
       this.currentId.set(null);
     }
 
-    // P2-2: 清理会话级资源 — 中止活跃流（如有）+ 删除 abort controller 与 mutex，
-    // 防止 _sessionAbortControllers / _sessionMutexes 孤儿条目长期累积
+    this._cleanupSessionRuntime(sessionId);
+  }
+
+  /**
+   * SESS-09：清理会话级进程内资源（中止活跃流 + 删除 abort controller / mutex / 离开时间 /
+   * 挂起快照 / turn/end 登记等 per-session 条目，防止 ID 复用串状态）。
+   */
+  private _cleanupSessionRuntime(sessionId: string): void {
     const pendingAbort = this.sessionAbortControllers.get(sessionId);
     if (pendingAbort) {
       // 二期 O2-1（2026-09-24）：会话删除触发的**清理性中止**属系统侧 —— 带 reason 声明来源，
@@ -839,15 +857,13 @@ export class SessionLifecycleManager {
     }
     this.sessionAbortControllers.delete(sessionId);
     this.sessionMutexes.delete(sessionId);
-
+    this.sessionLeaveTimes.delete(sessionId);
     // 停止会话活跃度追踪
     this.sessionAccess.trackActivityEnd(sessionId);
-
-    // 同步删除持久化存储
-    // BUG-3 修复：失败不再 `.catch()` 吞掉——原实现删除失败时 HTTP 仍 200、
-    // 前端误判成功、磁盘残留会话刷新后"复活"。改为 await 让错误上抛，
-    // 由 handler 返回 500，前端据此不清理本地记录。
-    await this.sessionGateway.deleteSession(sessionId);
+    // SESS-09：清理挂起快照与 turn/end 登记（此前未随会话删除清理）
+    getSessionSuspensionRegistry().clear(sessionId);
+    clearSessionTurnEndState(sessionId);
+    forgetApprovalOrphanReaperSession(sessionId);
   }
 
   /**
@@ -862,63 +878,67 @@ export class SessionLifecycleManager {
     };
     // P0-2（2026-12-20）：批量清空必须按当前身份过滤归属（与 deleteSession 同口径），
     // 否则多租户下用户 B 可清空用户 A 的会话。
+    // SESS-18（2026-12-20）：持久层候选必须含临时会话（`includeTemporary: true`）——
+    // 此前 `listSessions()` 默认排除 temporary，清空历史后临时会话目录仍残留在磁盘。
     const principal = getRequestPrincipal();
-    const sessionIds = Array.from(this.chatSessions.entries())
+    const storedSessions = await this.sessionGateway.listSessions({
+      includeTemporary: true,
+    });
+    const storedTargets = storedSessions.filter(
+      (stored) =>
+        matchesModule(stored.metadata as Record<string, unknown>) &&
+        canAccessSession(
+          (stored.metadata as { owner?: SessionOwner } | undefined)?.owner,
+          principal
+        )
+    );
+
+    // 先删持久化；单个失败不阻塞其余删除，但最终如实上抛（此前 `.catch(() => {})`
+    // 吞错导致 HTTP 200、刷新后会话"复活"）。
+    const failedIds = new Set<string>();
+    for (const stored of storedTargets) {
+      try {
+        await this.sessionGateway.deleteSession(stored.id);
+      } catch (error) {
+        failedIds.add(stored.id);
+        logger.warn('clearAllSessions:删除会话失败', {
+          sessionId: stored.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+
+    // 内存清理：仅匹配模块 & 当前身份，且跳过持久层删除失败的（保留其内存态，与 deleteSession 同口径）
+    const memoryTargets = Array.from(this.chatSessions.entries())
       .filter(
-        ([, s]) =>
+        ([id, s]) =>
           matchesModule(s.metadata as Record<string, unknown>) &&
-          canAccessSession(this._ownerOf(s), principal)
+          canAccessSession(this._ownerOf(s), principal) &&
+          !failedIds.has(id)
       )
       .map(([id]) => id);
-    for (const id of sessionIds) {
+    for (const id of memoryTargets) {
       this.hookChainManager.execute('chat', {
         event: 'chat.session-end',
         data: { sessionId: id },
         sessionId: id,
       });
-      // BUG-6 修复：复用 deleteSession 的资源清理路径——
+      // BUG-6 修复：复用资源清理路径——
       // 中止活跃流、删除 abort controller 与 mutex、停止活跃度追踪、清离开时间戳。
       // 原实现直接 clear()/delete() 跳过这些，导致清空后活跃流继续跑完（消耗 token）
       // 且 abort controller / mutex / leaveTimes 条目永久残留。
-      const pendingAbort = this.sessionAbortControllers.get(id);
-      if (pendingAbort) {
-        pendingAbort.abort();
-      }
-      this.sessionAbortControllers.delete(id);
-      this.sessionMutexes.delete(id);
-      this.sessionLeaveTimes.delete(id);
-      this.sessionAccess.trackActivityEnd(id);
+      this._cleanupSessionRuntime(id);
+      this.chatSessions.delete(id);
     }
-    // 仅删除匹配模块的内存会话
-    if (moduleType) {
-      for (const id of sessionIds) {
-        this.chatSessions.delete(id);
-      }
-      if (
-        this.currentId.get() &&
-        !this.chatSessions.has(this.currentId.get()!)
-      ) {
-        this.currentId.set(null);
-      }
-    } else {
-      this.chatSessions.clear();
+    const currentId = this.currentId.get();
+    if (currentId && memoryTargets.includes(currentId)) {
       this.currentId.set(null);
     }
 
-    // 清理持久化存储（仅匹配模块）
-    const storedSessions = await this.sessionGateway.listSessions();
-    for (const stored of storedSessions) {
-      if (!matchesModule(stored.metadata as Record<string, unknown>)) continue;
-      if (
-        !canAccessSession(
-          (stored.metadata as { owner?: SessionOwner } | undefined)?.owner,
-          principal
-        )
-      ) {
-        continue;
-      }
-      // @ignore-catch — 清理阶段best-effort删除会话，单个失败不阻塞其他
-      await this.sessionGateway.deleteSession(stored.id).catch(() => {});
+    if (failedIds.size > 0) {
+      throw new Error(
+        `清空会话部分失败（${failedIds.size} 个会话未删除）: ${Array.from(failedIds).join(', ')}`
+      );
     }
   }
 

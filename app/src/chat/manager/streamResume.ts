@@ -621,23 +621,6 @@ export class ChatStreamResume {
         return session.messages[session.messages.length - 1] || ({} as Message);
       }
 
-      // L4（2026-12-12）：答复触发的续跑 —— 取走一次性答案注入。
-      // 命中 ⇒ 重放该调用时注入用户答案（不再重复提问）；未命中索引 ⇒ 作废并如实留痕，
-      // 由原路径重新提问（不静默丢答复）。
-      const injectedAnswer = getQuestionAnswerResumeRegistry().take(sessionId);
-      const interactionIdx = injectedAnswer
-        ? remainingToolCalls.findIndex(
-            (tc) => tc.id === injectedAnswer.toolCallId
-          )
-        : -1;
-      if (injectedAnswer && interactionIdx < 0) {
-        logger.warn('答复后续跑：答案注入未命中重放集合（本次重新提问）', {
-          sessionId,
-          toolCallId: injectedAnswer.toolCallId,
-          replayCount: remainingToolCalls.length,
-        });
-      }
-
       // 2026-11-06（审批根因簇 P0-1）：重放的调用在历史里**已有**一条 awaiting_approval
       // 的 tool 结果。协议要求每个 tool_call 恰好一条 tool 应答（重复会被 provider 拒绝），
       // 故构建给 LLM 的消息时剔除这条旧结果——重放产出的新结果才是本轮唯一应答。
@@ -986,6 +969,23 @@ export class ChatStreamResume {
           sessionId,
         }
       );
+      // L4（2026-12-12）：答复触发的续跑 —— 取走一次性答案注入。
+      // SESS-17（2026-12-20）：取走点延后到模型解析/工具装配全部完成之后 ——
+      // 原实现在模型解析（UUID 无法解析会抛错）之前就 `take()`，异常时答案永久丢失
+      // 且提问已被视为已答。命中 ⇒ 重放注入用户答案；未命中索引 ⇒ 作废并如实留痕。
+      const injectedAnswer = getQuestionAnswerResumeRegistry().take(sessionId);
+      const interactionIdx = injectedAnswer
+        ? remainingToolCalls.findIndex(
+            (tc) => tc.id === injectedAnswer.toolCallId
+          )
+        : -1;
+      if (injectedAnswer && interactionIdx < 0) {
+        logger.warn('答复后续跑：答案注入未命中重放集合（本次重新提问）', {
+          sessionId,
+          toolCallId: injectedAnswer.toolCallId,
+          replayCount: remainingToolCalls.length,
+        });
+      }
       const loop = createChatAgentLoop({
         mode: 'stream',
         ctx: toolLoopCtx,

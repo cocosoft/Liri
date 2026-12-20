@@ -44,6 +44,11 @@ export interface ResumeCoordinatorDeps {
   chatSessions: Map<string, ChatSession>;
   /** 回滚兜底创建会话委托 */
   createSession: (params: CreateSessionParams) => Promise<ChatSession>;
+  /**
+   * F9（SESS-29，2026-12-20）：按 id 加载（冷）会话 —— 回滚到已存在但未载入内存的会话时
+   * 不得新建无关的 `Rollback Session`。缺省时回退旧行为（测试替身兼容）。
+   */
+  loadSession?: (sessionId: string) => Promise<ChatSession | undefined>;
 }
 
 /**
@@ -57,11 +62,15 @@ export class ResumeCoordinator {
   private readonly createSessionDelegate: (
     params: CreateSessionParams
   ) => Promise<ChatSession>;
+  private readonly loadSessionDelegate?: (
+    sessionId: string
+  ) => Promise<ChatSession | undefined>;
 
   constructor(deps: ResumeCoordinatorDeps) {
     this.checkpointService = deps.checkpointService;
     this.chatSessions = deps.chatSessions;
     this.createSessionDelegate = deps.createSession;
+    this.loadSessionDelegate = deps.loadSession;
   }
 
   /**
@@ -127,10 +136,21 @@ export class ResumeCoordinator {
       state: DataSessionStatus.ACTIVE,
     });
 
+    // F9（SESS-29）：先查内存，再按 checkpoint.sessionId 加载冷会话；仅当两者都无
+    // 才兜底创建（且沿用 checkpoint.sessionId，不再新建无关的 Rollback Session 并切走当前会话）。
+    let session = this._getLocalSession(checkpoint.sessionId);
+    if (!session && this.loadSessionDelegate) {
+      session = await this.loadSessionDelegate(checkpoint.sessionId);
+    }
+    if (!session) {
+      session = await this.createSessionDelegate({
+        title: 'Rollback Session',
+        id: checkpoint.sessionId,
+      });
+    }
+
     return {
-      session:
-        this._getLocalSession(checkpoint.sessionId) ||
-        (await this.createSessionDelegate({ title: 'Rollback Session' })),
+      session,
       diff: {
         addedMessages: 0,
         removedMessages: checkpoint.messages?.length || 0,

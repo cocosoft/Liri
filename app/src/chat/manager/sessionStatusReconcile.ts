@@ -158,7 +158,7 @@ export async function reconcileInterruptedSessionStatuses(deps: {
       stats.kept += 1;
       continue;
     }
-    if (tail.open) {
+    if (tail.open && !tail.suspended) {
       stats.kept += 1;
       continue;
     }
@@ -168,18 +168,22 @@ export async function reconcileInterruptedSessionStatuses(deps: {
     const next = interrupted
       ? // L5（2026-12-12）：尾部轮**挂起中**（等用户审批）⇒ 如实收回 `requires_action`，
         // 而不是保留崩溃徽标（挂起轮不写 turn/end，按"未闭合"会永远 kept）。
-        tail.open && tail.suspended
+        // SESS-14（2026-12-20）：原写法先 `if (tail.open) continue` 使本分支不可达；
+        // 现仅在「未闭合且非挂起」时 kept，挂起轮进入此分支。
+        tail.suspended
         ? SessionStatus.REQUIRES_ACTION
         : tail.hasTurn
           ? resolveReconciledStatus(tailReason)
           : SessionStatus.ACTIVE
       : // active：只清痕迹、不改状态；仅正常成功收尾（或无 turn 事件）可清，
         // 失败/可续/等待审批保持原样（否则会掩盖真实待办）。
-        tail.hasTurn &&
-          resolveTurnDisposition(tailReason)?.sessionStatus !==
-            DataSessionStatus.ACTIVE
-        ? null
-        : SessionStatus.ACTIVE;
+        tail.suspended
+        ? SessionStatus.REQUIRES_ACTION
+        : tail.hasTurn &&
+            resolveTurnDisposition(tailReason)?.sessionStatus !==
+              DataSessionStatus.ACTIVE
+          ? null
+          : SessionStatus.ACTIVE;
     if (!next) {
       stats.kept += 1;
       continue;

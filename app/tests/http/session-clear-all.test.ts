@@ -164,3 +164,95 @@ describe('SessionLifecycleManager.clearAllSessions：模块 + 归属过滤（P0-
     expect([...memory.keys()].sort()).toEqual(['alice-proj', 'bob-chat']);
   });
 });
+
+describe('SessionLifecycleManager.clearAllSessions：临时会话 + 失败上抛（SESS-18）', () => {
+  function makeLifecycle(opts: {
+    memory?: Map<string, ChatSession>;
+    stored: Array<{ id: string; metadata: Record<string, unknown> }>;
+    failIds?: string[];
+    onFilter?: (f: unknown) => void;
+  }) {
+    const deleted: string[] = [];
+    const memory = opts.memory ?? new Map<string, ChatSession>();
+    const lifecycle = new SessionLifecycleManager({
+      chatSessions: memory,
+      currentSessionIdRef: { get: () => null, set: () => {} },
+      sessionLeaveTimes: new Map(),
+      sessionMutexes: new Map(),
+      sessionAbortControllers: new Map(),
+      sessionGateway: {
+        listSessions: async (filter?: unknown) => {
+          opts.onFilter?.(filter);
+          const includeTemporary =
+            (filter as { includeTemporary?: boolean } | undefined)
+              ?.includeTemporary === true;
+          return includeTemporary
+            ? opts.stored
+            : opts.stored.filter(
+                (s) =>
+                  (s.metadata as { temporary?: boolean }).temporary !== true
+              );
+        },
+        deleteSession: async (id: string) => {
+          deleted.push(id);
+          if (opts.failIds?.includes(id))
+            throw new Error(`delete ${id} failed`);
+        },
+      } as unknown as SessionGateway,
+      sessionAccess: {
+        trackActivityEnd: () => {},
+      } as unknown as SessionAccessFacade,
+      hookChainManager: {
+        execute: () => {},
+      } as unknown as HookChainManager,
+      messageService: {} as MessageService,
+    });
+    return { lifecycle, memory, deleted };
+  }
+
+  test('listSessions 显式 includeTemporary: true，临时会话目录一并删除', async () => {
+    let receivedFilter: unknown;
+    const memory = new Map<string, ChatSession>([
+      ['s-chat', makeSession('s-chat', 'chat')],
+      ['s-temp', makeSession('s-temp', 'chat')],
+    ]);
+    const { lifecycle, deleted } = makeLifecycle({
+      memory,
+      stored: [
+        { id: 's-chat', metadata: { moduleType: 'chat' } },
+        { id: 's-temp', metadata: { moduleType: 'chat', temporary: true } },
+      ],
+      onFilter: (f) => {
+        receivedFilter = f;
+      },
+    });
+
+    await lifecycle.clearAllSessions('chat');
+
+    expect(receivedFilter).toEqual({ includeTemporary: true });
+    expect(deleted).toEqual(['s-chat', 's-temp']);
+    expect(memory.size).toBe(0);
+  });
+
+  test('个别删除失败 ⇒ 不吞错（上抛）、其余仍删、失败会话内存态保留', async () => {
+    const memory = new Map<string, ChatSession>([
+      ['s-bad', makeSession('s-bad', 'chat')],
+      ['s-good', makeSession('s-good', 'chat')],
+    ]);
+    const { lifecycle, deleted } = makeLifecycle({
+      memory,
+      stored: [
+        { id: 's-bad', metadata: { moduleType: 'chat' } },
+        { id: 's-good', metadata: { moduleType: 'chat' } },
+      ],
+      failIds: ['s-bad'],
+    });
+
+    await expect(lifecycle.clearAllSessions('chat')).rejects.toThrow(
+      /清空会话部分失败/
+    );
+    expect(deleted).toEqual(['s-bad', 's-good']);
+    expect(memory.has('s-bad')).toBe(true);
+    expect(memory.has('s-good')).toBe(false);
+  });
+});

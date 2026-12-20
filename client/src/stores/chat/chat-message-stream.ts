@@ -101,7 +101,12 @@ export async function streamMessageImpl(
   // 与 sendMessageImpl 的 paused 拦截保持一致：挂起流尚未结束，直接 abort 旧流
   // 并发新消息会破坏挂起语义（N8：流恢复后旧回复会继续写入，与新一轮回复错乱）。
   if (get().pausedStreams[sid]) {
+    // F2（SESS-22，2026-12-20）：挂起流拦截必须给出用户可见反馈（原实现仅 warn+return，
+    // 输入框已清空 ⇒ 消息被静默丢弃、无错误无提示）。
+    const pausedMsg = i18n.t("chat.error.pausedWaiting");
     logger.warn("streamMessage: 会话存在挂起流，拦截发送", { sessionId: sid });
+    set({ error: pausedMsg, errorCode: "PAUSED_STREAM" });
+    toastWarning(pausedMsg);
     return;
   }
   const prevController = get().streamControllers[sid];
@@ -117,7 +122,11 @@ export async function streamMessageImpl(
       !existingUserMessageId &&
       !(attachedImages && attachedImages.length > 0);
     if (canQueue) {
-      get().enqueueMessage(content, sessionId);
+      get().enqueueMessage(content, sessionId, {
+        images: attachedImages,
+        workMode,
+        chatMode,
+      });
       logger.info("streamMessage: 会话流式中，已入队（不打断当前流）", {
         sessionId: sid,
         queueLength: get().messageQueue.length,
@@ -134,7 +143,11 @@ export async function streamMessageImpl(
   if (messageQueueEnabled && !existingUserMessageId) {
     const serverBusy = await isServerStillStreaming(sid);
     if (serverBusy) {
-      get().enqueueMessage(content, sessionId);
+      get().enqueueMessage(content, sessionId, {
+        images: attachedImages,
+        workMode,
+        chatMode,
+      });
       logger.info(
         "streamMessage: 服务端仍在执行，已入队（不发起新流、不中止在飞工具）",
         { sessionId: sid },
@@ -954,6 +967,9 @@ export async function streamMessageImpl(
       sid,
       controller,
     );
+    // F4（SESS-24，2026-12-20）：本流已被同会话新流替代（新 controller 已注册）⇒
+    // 旧流收尾不得清掉新流的全局运行态 / 写入旧错误 / 触发旧队列消费。
+    const superseded = nextControllers[sid] !== undefined;
     const nextIsStreaming = Object.keys(nextControllers).length > 0;
     // 流式结束日志（正常路径）：记录会话/abort/剩余活跃流数/推导结果，
     // 便于排查 ProjectsPage 等订阅 isStreaming 的组件是否在正确时机收到 false。
@@ -963,16 +979,21 @@ export async function streamMessageImpl(
       aborted: controller.signal.aborted,
       remainingActiveStreams: Object.keys(nextControllers).length,
       nextIsStreaming,
+      superseded,
       // ProjectsPage 等组件依赖此字段决定是否自动切换会话
       willNotifyStreamingEnd: !nextIsStreaming,
     });
     set({
-      isSending: false,
-      isInputBlocked: false,
+      ...(superseded
+        ? {}
+        : {
+            isSending: false,
+            isInputBlocked: false,
+            streamingStatus: "",
+            executionPhase: null,
+          }),
       isStreaming: nextIsStreaming,
-      streamingStatus: "",
       streamControllers: nextControllers,
-      executionPhase: null,
       // #12 根因修复：活跃流会话结束、且该会话无其它活跃流 → 清空标记
       // （若不满足则保留：同会话新流已替换，activeStreamSessionId 仍指向它）
       ...(get().activeStreamSessionId === sid &&
@@ -1115,8 +1136,8 @@ export async function streamMessageImpl(
 
     // 自动重命名由后端 autoGenerateTitle 唯一负责（P1-4 消除双责任方竞态），
     // 前端仅响应 session:renamed SSE 刷新标题（P2-4）。
-    // 消息排队：自动消费队列中的下一条消息
-    tryDequeue();
+    // 消息排队：自动消费队列中的下一条消息（被新流替代时不消费，避免并发双流）
+    if (!superseded) tryDequeue();
   } catch (error) {
     // P8: 清除幽灵检测定时器，防止网络断开后旧定时器泄露到新流式
     if (ghostCheckTimer) clearInterval(ghostCheckTimer);
@@ -1157,13 +1178,22 @@ export async function streamMessageImpl(
             });
             // AB-18 修复：合并去重而非整表替换——前端已渲染消息保留（id 不变 → React
             // DOM 复用，滚动位置/折叠态不丢失），仅补充后端有而前端缺失的消息。
+            // F8（SESS-28，2026-12-20）：检查点查询在途期间可能已切换会话 ⇒
+            // 仅当当前消息区仍属于本会话时才拼接，避免旧会话消息混入新会话。
             const current = get().messages;
-            const currentIds = new Set(current.map((m) => m.id));
-            const missing = backendMsgs.filter(
-              (m) => m?.id && !currentIds.has(m.id),
-            );
-            if (missing.length > 0) {
-              set({ messages: [...current, ...missing] });
+            if ((current[0]?.session_id ?? null) !== (sessionId ?? null)) {
+              logger.info("检查点恢复:会话已切换，跳过旧会话消息拼接", {
+                sessionId,
+                currentSessionId: current[0]?.session_id ?? null,
+              });
+            } else {
+              const currentIds = new Set(current.map((m) => m.id));
+              const missing = backendMsgs.filter(
+                (m) => m?.id && !currentIds.has(m.id),
+              );
+              if (missing.length > 0) {
+                set({ messages: [...current, ...missing] });
+              }
             }
           }
         }
@@ -1243,6 +1273,8 @@ export async function streamMessageImpl(
       sid,
       controller,
     );
+    // F4（SESS-24）：已被同会话新流替代 ⇒ 不得写旧错误 / 清掉新流运行态 / 触发旧队列消费。
+    const supersededOnError = nextControllers[sid] !== undefined;
     const nextIsStreamingOnError = Object.keys(nextControllers).length > 0;
     // 流式结束日志（错误/中止路径）：记录会话/abort/错误信息/剩余活跃流数/推导结果，
     // 与正常路径日志对齐，便于对比两条路径的 isStreaming 切换时机。
@@ -1253,18 +1285,23 @@ export async function streamMessageImpl(
       error: error instanceof Error ? error.message : String(error),
       remainingActiveStreams: Object.keys(nextControllers).length,
       nextIsStreaming: nextIsStreamingOnError,
+      superseded: supersededOnError,
       willNotifyStreamingEnd: !nextIsStreamingOnError,
     });
     set({
-      error: !controller.signal.aborted ? String(error) : null,
-      isSending: false,
-      isInputBlocked: false,
+      ...(supersededOnError
+        ? {}
+        : {
+            error: !controller.signal.aborted ? String(error) : null,
+            isSending: false,
+            isInputBlocked: false,
+            streamingStatus: "",
+            executionPhase: null,
+          }),
       isStreaming: nextIsStreamingOnError,
-      streamingStatus: "",
       streamControllers: nextControllers,
-      executionPhase: null,
     });
-    // 消息排队：即使出错也消费队列
-    tryDequeue();
+    // 消息排队：即使出错也消费队列（被新流替代时不消费，避免并发双流）
+    if (!supersededOnError) tryDequeue();
   }
 }

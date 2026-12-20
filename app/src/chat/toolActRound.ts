@@ -288,6 +288,32 @@ export async function* runToolActRound(
           if (negotiationState && gateAnswers) {
             recordAnswer(negotiationState, gateQuestion.id, gateAnswers);
           }
+          // SESS-20（2026-12-20）：超时/中止不再记成「用户取消执行」，并标
+          // failureKind='aborted'（classifyTurn 中性，不计 consecutiveInvalidTurns）
+          // —— 与 B18（ask_user_question）同口径。
+          if (gateWait.kind !== 'answered') {
+            const expired = gateWait.kind === 'expired';
+            logger.warn('reactToolLoop:gate_not_executed', {
+              sessionId: ctx.session.id,
+              toolName: tc.name,
+              toolCallId: tc.id,
+              waitKind: gateWait.kind,
+            });
+            recordSkippedToolCall(
+              roundResults,
+              tc,
+              expired
+                ? '决策确认等待已超时（未获回答），本次调用未执行'
+                : '决策确认等待被中止，本次调用未执行',
+              TOOL_FAILURE_KIND_ABORTED,
+              {
+                reason: expired
+                  ? 'decision_gate_timeout'
+                  : 'decision_gate_aborted',
+              }
+            );
+            continue;
+          }
           // CS02：判定依据选项的结构化 outcome（isGateCancelled），不再匹配 label 字面量
           if (isGateCancelled(gateOptions, gateAnswers)) {
             logger.info('reactToolLoop:gate_rejected', {
@@ -295,7 +321,13 @@ export async function* runToolActRound(
               toolCallId: tc.id,
               toolName: tc.name,
             });
-            recordSkippedToolCall(roundResults, tc, '用户取消执行');
+            recordSkippedToolCall(
+              roundResults,
+              tc,
+              '用户取消执行',
+              TOOL_FAILURE_KIND_ABORTED,
+              { reason: 'user_cancelled' }
+            );
             continue;
           }
         }

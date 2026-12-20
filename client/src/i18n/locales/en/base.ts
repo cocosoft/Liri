@@ -636,6 +636,8 @@ const enBase = {
     attachStreamHint: "Attach to the output this turn is still producing",
     attachFailureNoActiveRun:
       "This turn has ended (or is out of the attach window); messages were refreshed",
+    attachFailureRunMismatch:
+      "The running reply has changed; frames from two turns cannot be merged",
     attachFailureCursorGap:
       "Missed output is out of the replay window; messages were refreshed",
     attachFailureTooMany:

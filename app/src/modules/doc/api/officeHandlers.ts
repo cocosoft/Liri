@@ -374,6 +374,115 @@ export async function handleDocDetect(
 }
 
 /**
+ * 处理 GET /v1/doc/templates/remote
+ * 列出远程模板注册表模板（?refresh=1 强制刷新；?q= 按名称/描述/标签过滤）
+ */
+export async function handleDocRemoteTemplatesList(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const { DocModule } = await import('../DocModule');
+    const doc = DocModule.getInstance();
+    if (doc.getStatus() === 'uninitialized') await doc.onReady();
+
+    const rawUrl = req.url ?? '';
+    const queryIndex = rawUrl.indexOf('?');
+    const params = new URLSearchParams(
+      queryIndex >= 0 ? rawUrl.slice(queryIndex + 1) : ''
+    );
+    const refresh =
+      params.get('refresh') === '1' || params.get('refresh') === 'true';
+    const q = params.get('q') ?? undefined;
+    const result = await doc.remoteTemplateRegistry.list({
+      ...(refresh ? { refresh: true } : {}),
+      ...(q ? { query: q } : {}),
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ code: 200, message: 'ok', data: result }));
+  } catch (err) {
+    await handleError(err, {
+      module: 'doc:api',
+      action: 'doc_remote_templates_list',
+    });
+    const code =
+      typeof (err as { code?: unknown })?.code === 'string'
+        ? (err as { code: string }).code
+        : 'doc_template_registry_error';
+    const message =
+      err instanceof Error ? err.message : '获取远程模板注册表失败';
+    sendApiError(res, {
+      status: code === 'DOC_TEMPLATE_REGISTRY_FETCH_FAILED' ? 502 : 400,
+      code,
+      message,
+    });
+  }
+}
+
+/**
+ * 处理 POST /v1/doc/templates/remote/install — 需要 admin 权限（下载并安装远程模板）
+ * 请求体：{ "name": "<模板名>" }
+ */
+export async function handleDocRemoteTemplateInstall(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const { checkAdminRequest } =
+      await import('../../../infrastructure/http/handlers/auth-handlers');
+    const adminCheck = checkAdminRequest(req);
+    if (adminCheck !== 'ok') {
+      res.writeHead(adminCheck === 'unauthorized' ? 401 : 403, {
+        'Content-Type': 'application/json; charset=utf-8',
+      });
+      res.end(
+        JSON.stringify({ error: { message: '安装远程模板需要 admin 权限' } })
+      );
+      return;
+    }
+    const raw = await readBody(req);
+    let name = '';
+    try {
+      const body = JSON.parse(raw || '{}') as { name?: unknown };
+      if (typeof body.name === 'string') name = body.name.trim();
+    } catch {
+      // @ignore-catch — 非法 JSON 统一走下方 400 校验错误
+    }
+    if (!name) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_request',
+        message: '请求体缺少模板名 name',
+      });
+      return;
+    }
+    const { DocModule } = await import('../DocModule');
+    const doc = DocModule.getInstance();
+    if (doc.getStatus() === 'uninitialized') await doc.onReady();
+    const meta = await doc.remoteTemplateRegistry.install(name);
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(
+      JSON.stringify({ code: 200, message: 'ok', data: { template: meta } })
+    );
+  } catch (err) {
+    await handleError(err, {
+      module: 'doc:api',
+      action: 'doc_remote_template_install',
+    });
+    const code =
+      typeof (err as { code?: unknown })?.code === 'string'
+        ? (err as { code: string }).code
+        : 'doc_template_registry_error';
+    const message = err instanceof Error ? err.message : '安装远程模板失败';
+    sendApiError(res, {
+      status: code === 'DOC_TEMPLATE_REGISTRY_FETCH_FAILED' ? 502 : 400,
+      code,
+      message,
+    });
+  }
+}
+
+/**
  * 处理 POST /v1/doc/undo
  * 撤销最近一次文档编辑
  */

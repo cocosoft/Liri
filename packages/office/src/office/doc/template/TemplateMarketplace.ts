@@ -17,6 +17,7 @@ import {
   BUILTIN_TEMPLATES,
   type TemplateMeta,
 } from './TemplateEngine';
+import type { RemoteTemplateRegistry } from './RemoteTemplateRegistry';
 
 const logger = getLogger('doc:template');
 
@@ -38,9 +39,14 @@ export interface TemplateResource {
  */
 export class TemplateMarketplace {
   private templateEngine: TemplateEngine;
+  private remoteRegistry?: RemoteTemplateRegistry;
 
-  constructor(templateEngine: TemplateEngine) {
+  constructor(
+    templateEngine: TemplateEngine,
+    remoteRegistry?: RemoteTemplateRegistry
+  ) {
     this.templateEngine = templateEngine;
+    this.remoteRegistry = remoteRegistry;
   }
 
   /** 模板资源 URI（唯一构造点） */
@@ -124,26 +130,45 @@ export class TemplateMarketplace {
   }
 
   /**
-   * 安装（启用）模板：校验模板存在且源文件可读，并确保注册到模板引擎（幂等）。
-   * 内置模板随包提供，安装不复制文件；未知模板抛 `DOC_TEMPLATE_RESOURCE_NOT_FOUND`。
+   * 安装（启用）模板：内置模板校验文件可读并幂等注册；已安装的本地/远程模板直接返回；
+   * 其余在配置了远程模板注册表时委托其安装。未知模板抛结构化错误。
    */
   async install(templateName: string): Promise<TemplateMeta> {
-    const meta = BUILTIN_TEMPLATES.find((t) => t.name === templateName);
-    const source = meta
-      ? this.templateEngine.getTemplateSource(templateName)
-      : null;
-    if (!meta || source === null) {
-      throw new AppError(
-        `模板不存在或模板文件缺失：${templateName}`,
-        ErrorCategory.VALIDATION,
-        ErrorSeverity.MEDIUM,
-        'DOC_TEMPLATE_RESOURCE_NOT_FOUND',
-        { template: templateName }
-      );
+    const builtin = BUILTIN_TEMPLATES.find((t) => t.name === templateName);
+    if (builtin) {
+      const source = this.templateEngine.getTemplateSource(templateName);
+      if (source === null) {
+        throw new AppError(
+          `模板不存在或模板文件缺失：${templateName}`,
+          ErrorCategory.VALIDATION,
+          ErrorSeverity.MEDIUM,
+          'DOC_TEMPLATE_RESOURCE_NOT_FOUND',
+          { template: templateName }
+        );
+      }
+      this.templateEngine.registerTemplate(builtin);
+      logger.info('模板已安装（内置随包可用）', { template: templateName });
+      return builtin;
     }
-    this.templateEngine.registerTemplate(meta);
-    logger.info('模板已安装（内置随包可用）', { template: templateName });
-    return meta;
+    const installed = this.templateEngine.getTemplate(templateName);
+    if (
+      installed &&
+      this.templateEngine.getTemplateSource(templateName) !== null
+    ) {
+      this.templateEngine.registerTemplate(installed);
+      logger.info('模板已安装（本地已存在）', { template: templateName });
+      return installed;
+    }
+    if (this.remoteRegistry) {
+      return this.remoteRegistry.install(templateName);
+    }
+    throw new AppError(
+      `模板不存在或模板文件缺失：${templateName}`,
+      ErrorCategory.VALIDATION,
+      ErrorSeverity.MEDIUM,
+      'DOC_TEMPLATE_RESOURCE_NOT_FOUND',
+      { template: templateName }
+    );
   }
 
   /**

@@ -35,6 +35,14 @@ export {
 
 export { TemplateEngine, BUILTIN_TEMPLATES } from './template/TemplateEngine';
 export { TemplateMarketplace } from './template/TemplateMarketplace';
+export { RemoteTemplateRegistry } from './template/RemoteTemplateRegistry';
+export type {
+  RemoteTemplateEntry,
+  RemoteTemplateManifest,
+  RemoteTemplateSummary,
+  RemoteTemplateListResult,
+  RemoteTemplateRegistryOptions,
+} from './template/RemoteTemplateRegistry';
 
 export {
   buildDocumentPreview,

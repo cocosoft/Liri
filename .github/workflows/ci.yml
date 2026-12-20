@@ -93,6 +93,39 @@ jobs:
           exit $code
         fi
 
+    # ---------------------------------------------------------------------
+    # macOS LibreOffice Kit 实机回归（2026-12-20）：并入每次 push/PR 必跑矩阵。
+    # Kit 仅 macOS 安装（pin 0.1.5，--ignore-scripts），Node 24 作为 Kit CLI 运行时；
+    # LIRI_OFFICE_KIT_REQUIRE=1 为 fail-closed（缺 Kit/渲染后端不齐即红，禁止静默跳过）。
+    # 复用现有 macOS matrix job（安装约数秒 + 5 用例约 21s），不额外占用 macOS runner。
+    # ---------------------------------------------------------------------
+    - name: Setup Node for Kit runtime (macOS)
+      if: matrix.os == 'macos-latest'
+      uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+
+    - name: Install pinned LibreOffice Kit (macOS)
+      if: matrix.os == 'macos-latest'
+      shell: bash
+      run: |
+        set -euo pipefail
+        KIT_DIR="$RUNNER_TEMP/libreoffice-kit"
+        npm install --ignore-scripts --no-audit --no-fund --prefix "$KIT_DIR" @deepseek-ai/libreoffice-kit@0.1.5
+        test -f "$KIT_DIR/node_modules/@deepseek-ai/libreoffice-kit/lib/cli.js"
+
+    - name: Run real Kit tests (macOS, fail-closed)
+      if: matrix.os == 'macos-latest'
+      shell: bash
+      run: |
+        set -euo pipefail
+        export LIRI_LIBREOFFICE_KIT_CLI="$RUNNER_TEMP/libreoffice-kit/node_modules/@deepseek-ai/libreoffice-kit/lib/cli.js"
+        export LIRI_LIBREOFFICE_KIT_RUNTIME="$(command -v node)"
+        export LIRI_OFFICE_KIT_REQUIRE=1
+        echo "node: $(node --version) ($(command -v node))"
+        echo "bun: $(bun --version)"
+        bun test tests/infra/officeKitReal.test.ts --timeout 60000
+
     - name: Run linter
       # 静态检查与平台无关；macOS runner 内存较小，eslint 全量扫描会 OOM
       # （2026-10-18 实测：`FATAL ERROR: Ineffective mark-compacts near heap limit` ⇒ exit 134）。

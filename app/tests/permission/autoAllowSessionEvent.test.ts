@@ -101,4 +101,18 @@ describe('permission/auto_allowed 事件契约（L52）', () => {
     expect(initSrc).toContain("e.rule === 'approval:auto'");
     expect(initSrc).toContain('emitPermissionAutoAllowed');
   });
+
+  it('P2-13：权限运行时依赖在 init() 主流程注入（不留在延迟预加载内）', () => {
+    const initSrc = readFileSync(
+      join(REPO_ROOT, 'app/src/entrypoints/init.ts'),
+      'utf8'
+    );
+    const deferredIdx = initSrc.indexOf(
+      'async function startDeferredPrefetches'
+    );
+    const setIdx = initSrc.indexOf('setPermissionRuntimeDeps({');
+    expect(setIdx).toBeGreaterThan(-1);
+    expect(deferredIdx).toBeGreaterThan(-1);
+    expect(setIdx).toBeLessThan(deferredIdx);
+  });
 });

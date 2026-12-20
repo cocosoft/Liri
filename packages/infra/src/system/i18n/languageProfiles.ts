@@ -230,7 +230,8 @@ export const LANG_PROFILES: Record<string, LanguageProfile> = {
     langTag: 'en-US',
     pdfStandard: true,
     pdfFonts: [
-      // 混排/非 WinAnsi 时降级嵌入
+      // 混排/非 WinAnsi 时降级嵌入；优先单文件 TTF（可子集化，避免 TTC 整份嵌入 12MB）
+      { path: 'C:\\Windows\\Fonts\\simhei.ttf', fontName: 'SimHei' },
       { path: 'C:\\Windows\\Fonts\\msyh.ttc', fontName: 'Microsoft YaHei' }, // Win7+ 系统预装，中文混排可靠 fallback
       { path: 'C:\\Windows\\Fonts\\arialuni.ttf', fontName: 'ArialUnicodeMS' }, // 需 Office，非系统预装
       {

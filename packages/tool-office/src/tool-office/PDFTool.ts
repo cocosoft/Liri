@@ -284,6 +284,29 @@ export function wrapTextForPdf(
   return lines;
 }
 
+/** Helvetica（PDF 标准 14 字体）ASCII 32..126 字宽表（1/1000 em） */
+const HELVETICA_WIDTH_1000 = [
+  278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278,
+  278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584,
+  584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556,
+  833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278,
+  278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222,
+  500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500,
+  500, 334, 260, 334, 584,
+];
+
+/**
+ * 标准字体按 0.5em/单位折行；必须用 Helvetica 实际字宽（1 单位 = 500/1000 em）。
+ * 若一律按半角 1 单位估算，大写字母等较宽字符会超出 500pt 页宽被裁切
+ * （2026-12-20 CI en-US 实证：120 个 A 的长行回读少 12 个字符）；未知字符按 1em 保守折行。
+ */
+function helveticaCharUnits(ch: string): number {
+  const cp = ch.codePointAt(0) ?? 0;
+  const width =
+    cp >= 32 && cp <= 126 ? HELVETICA_WIDTH_1000[cp - 32] : undefined;
+  return typeof width === 'number' ? width / 500 : 2;
+}
+
 /** 按字体/编码模型的宽度折行 */
 function wrapPdfText(
   text: string,
@@ -293,7 +316,7 @@ function wrapPdfText(
   const maxUnits = maxUnitsForFontSize(fontSize, encoding);
   return encoding === 'identity'
     ? wrapTextForPdf(text, maxUnits, () => 1)
-    : wrapTextForPdf(text, maxUnits);
+    : wrapTextForPdf(text, maxUnits, helveticaCharUnits);
 }
 
 function markdownToPdfLines(content: string, encoding: PdfEncoding): PdfLine[] {

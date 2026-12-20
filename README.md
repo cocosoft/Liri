@@ -522,6 +522,8 @@ Liri 的诞生离不开 AI Agent 领域众多先行者的启发。在此致以�
 
 项目正处于积极开发阶段。欢迎通过 Issue 反馈问题、提交 Feature Request 或贡献代码。
 
+第一次贡献可从 [CONTRIBUTING.md](CONTRIBUTING.md) 的三条最小路径开始（新增工具 / 修通道 bug / 修 lint 误报），每条都写清改哪些文件、跑哪些门禁；也可以从 [`good first issue`](https://github.com/cocosoft/Liri/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) 标签挑小任务。
+
 ---
 
 <div align="center">

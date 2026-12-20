@@ -74,7 +74,11 @@ import { executeStepPrompt } from './stepExecution';
 import { persistTurnSummary } from '../services/context/turnSummary';
 import type { SessionStateMachine } from '@openliri/infra/state/session/SessionStateMachine';
 import type { ChatOrchestratorHost } from '../orchestrator/ChatOrchestratorHost.js';
-import { assertHostSurface, type AssertNever } from './wiringHostGuard';
+import {
+  asWiringHost,
+  assertHostSurface,
+  type AssertNever,
+} from './wiringHostGuard';
 
 const logger = getLogger('chat:manager');
 
@@ -347,7 +351,9 @@ export function toUnifiedMessageForProjection(
     timestamp,
     ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
     ...(m.blocks
-      ? { blocks: m.blocks as unknown as UnifiedMessage['blocks'] }
+      ? {
+          blocks: asWiringHost<NonNullable<UnifiedMessage['blocks']>>(m.blocks),
+        }
       : {}),
     ...(m.finishReason ? { finishReason: m.finishReason } : {}),
     ...(typeof m.lastEventSeq === 'number'
@@ -382,10 +388,9 @@ export function createOrchestratorHost(
         host._currentSessionId = id;
       },
     },
-    pendingInteractions: host._pendingInteractions as unknown as Map<
-      string,
-      unknown
-    >,
+    pendingInteractions: asWiringHost<Map<string, unknown>>(
+      host._pendingInteractions
+    ),
     get toolRoundCount(): number {
       // 设计三：per-session——host 未持有会话时回退当前会话
       return host.getToolRound(host._currentSessionId ?? '');

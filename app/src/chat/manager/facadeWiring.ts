@@ -46,7 +46,11 @@ import type {
   ChatSession,
   CreateSessionParams,
 } from '@modules/session/types/session';
-import type { EventLogStorage, SessionGateway } from '@modules/session';
+import type {
+  EventLogQuery,
+  EventLogStorage,
+  SessionGateway,
+} from '@modules/session';
 // L5（2026-12-12）：跨进程兜底 —— 进程内无挂起登记时读事件日志尾部判定"挂起中的 turn"
 import { readTurnTailFromLog } from '@modules/session';
 import type {
@@ -244,6 +248,12 @@ export interface FacadeWiringHost {
     sessionId: string,
     event: LiriEvent
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
+  readSessionEvents(
+    sessionId: string,
+    query: EventLogQuery
+  ): Promise<LiriEvent[]>;
+  /** 由 `wireApprovalOrphanReaper` 在本函数末端赋值（见 FACADE_HOST_DEFERRED_KEYS） */
+  reapOrphanApprovalCalls?(sessionId?: string): Promise<unknown>;
   persistSessionMetadata(session: ChatSession): Promise<void>;
   _waitForAbortSettled(
     sessionId: string,
@@ -335,6 +345,7 @@ const FACADE_HOST_REQUIRED_KEYS = [
   'getStreamTailSeq',
   'isSessionStreaming',
   'appendStreamEvent',
+  'readSessionEvents',
   'persistSessionMetadata',
   '_waitForAbortSettled',
   'getSessionMachine',
@@ -355,7 +366,11 @@ const FACADE_HOST_REQUIRED_KEYS = [
 ] as const;
 
 /** 构造期**尚未赋值**的成员（由宿主稍后注入；存在性检查会误报，故单列） */
-const FACADE_HOST_DEFERRED_KEYS = ['llmClient', 'toolIntegration'] as const;
+const FACADE_HOST_DEFERRED_KEYS = [
+  'llmClient',
+  'toolIntegration',
+  'reapOrphanApprovalCalls',
+] as const;
 
 /** 本函数**赋值**的产物（装配前不存在，不参与存在性检查） */
 const FACADE_HOST_OUTPUT_KEYS = [
@@ -536,14 +551,18 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     }
   });
 
+  const turnRuntimeHost: TurnRuntimeHost = {
+    appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
+    getStreamMaxTurn: (sid) => host._eventLogStore.getStreamMaxTurn(sid),
+    readSessionEvents: (sid, query) => host.readSessionEvents(sid, query),
+  };
   host._pdcaLauncher = new PdcaLauncher({
     enablePlanDrivenLoop: true, // 阶段 3 退役（2026-09-01）：灰度开关删除，恒启用
     // S2（2026-12-11）：接管轮的回合边界 —— 与其它执行路径共用同一 `TurnRuntime` 实现
     turnRuntime: {
-      begin: (sessionId) =>
-        beginTurn(host as unknown as TurnRuntimeHost, sessionId),
+      begin: (sessionId) => beginTurn(turnRuntimeHost, sessionId),
       end: (sessionId, handle, info) =>
-        endTurn(host as unknown as TurnRuntimeHost, sessionId, handle, info),
+        endTurn(turnRuntimeHost, sessionId, handle, info),
     },
     taorLoopFactory: (sid, opts) => host._getOrCreateTAORLoop(sid, opts),
     buildTAORContext: (sid, defs, opts) =>
@@ -736,11 +755,7 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     messageService: host.messageService,
     // P0-4 / B14（2026-12-15）：会话加载 / 下一轮开始前收割历史孤儿审批调用
     reapOrphanApprovalCalls: (sid) =>
-      (
-        host as unknown as {
-          reapOrphanApprovalCalls?: (sessionId?: string) => Promise<unknown>;
-        }
-      ).reapOrphanApprovalCalls?.(sid) ?? Promise.resolve(),
+      host.reapOrphanApprovalCalls?.(sid) ?? Promise.resolve(),
   });
 
   // 检查点/恢复门面：注入 checkpointService + 共享会话 Map + createSession 委托

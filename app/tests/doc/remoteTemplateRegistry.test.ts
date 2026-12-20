@@ -12,6 +12,8 @@ import {
 } from '@openliri/office/doc/template/TemplateEngine';
 import { TemplateMarketplace } from '@openliri/office/doc/template/TemplateMarketplace';
 import {
+  DOC_TEMPLATE_AUTO_UPDATE_CHECK_ENV,
+  isRemoteTemplateAutoUpdateEnabled,
   RemoteTemplateRegistry,
   validateRemoteTemplateManifest,
   type RemoteTemplateManifest,
@@ -470,5 +472,135 @@ describe('RemoteTemplateRegistry · 列表/缓存/安装', () => {
         .listResources()
         .some((r) => r.uri === 'office:template:invoice-cn')
     ).toBe(true);
+  });
+});
+
+describe('RemoteTemplateRegistry · 定时自动更新检查（2026-12-20）', () => {
+  it('checkForUpdates 刷新清单并报告可用更新，但不自动安装', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'remote-templates-check-'));
+    try {
+      const root = join(dir, 'root');
+      const engine = new TemplateEngine({ userTemplatesDir: null });
+      let remoteSource = TEMPLATE_SOURCE;
+      let remoteVersion = '1.0.0';
+      const registry = new RemoteTemplateRegistry(engine, {
+        registryUrl: REGISTRY_URL,
+        rootDir: root,
+        fetchImpl: (async () =>
+          jsonResponse(
+            manifest([
+              {
+                name: 'invoice-cn',
+                version: remoteVersion,
+                content: remoteSource,
+              },
+            ])
+          )) as unknown as typeof fetch,
+      });
+
+      await registry.install('invoice-cn');
+      const noUpdate = await registry.checkForUpdates();
+      expect(noUpdate?.updatesAvailable).toEqual([]);
+      expect(noUpdate?.installed).toBe(1);
+      expect(noUpdate?.stale).toBe(false);
+
+      remoteSource = `${TEMPLATE_SOURCE}\n# 更新`;
+      remoteVersion = '1.1.0';
+      const hasUpdate = await registry.checkForUpdates();
+      expect(hasUpdate?.updatesAvailable).toEqual(['invoice-cn']);
+      expect(registry.getLastUpdateCheck()?.updatesAvailable).toEqual([
+        'invoice-cn',
+      ]);
+      // 只检查不安装：引擎中的源码仍是旧版
+      expect(engine.getTemplateSource('invoice-cn')).toBe(TEMPLATE_SOURCE);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('startAutoUpdateCheck 默认关（opt-in）；显式 intervalMs 才启动并定时轮询；stop 可停', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'remote-templates-timer-'));
+    try {
+      const root = join(dir, 'root');
+      const engine = new TemplateEngine({ userTemplatesDir: null });
+      let calls = 0;
+      const registry = new RemoteTemplateRegistry(engine, {
+        registryUrl: REGISTRY_URL,
+        rootDir: root,
+        fetchImpl: (async () => {
+          calls++;
+          return jsonResponse(
+            manifest([{ name: 'invoice-cn', content: TEMPLATE_SOURCE }])
+          );
+        }) as unknown as typeof fetch,
+      });
+
+      // 未设 env 且未显式 intervalMs ⇒ 不启动（保持默认不自动联网）
+      expect(registry.startAutoUpdateCheck()).toBe(false);
+      expect(registry.isAutoUpdateCheckRunning()).toBe(false);
+
+      try {
+        expect(
+          registry.startAutoUpdateCheck({
+            intervalMs: 15,
+            runImmediately: false,
+          })
+        ).toBe(true);
+        // 幂等
+        expect(
+          registry.startAutoUpdateCheck({
+            intervalMs: 15,
+            runImmediately: false,
+          })
+        ).toBe(true);
+        expect(registry.isAutoUpdateCheckRunning()).toBe(true);
+
+        const deadline = Date.now() + 1500;
+        while (calls < 2 && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        expect(calls).toBeGreaterThanOrEqual(2);
+        expect(registry.getLastUpdateCheck()?.total).toBe(1);
+      } finally {
+        registry.stopAutoUpdateCheck();
+      }
+      expect(registry.isAutoUpdateCheckRunning()).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('env 开关读取；未配置注册表 URL 时 checkForUpdates 返回 null（不联网不抛错）', async () => {
+    const prevFlag = process.env[DOC_TEMPLATE_AUTO_UPDATE_CHECK_ENV];
+    const prevUrl = process.env.LIRI_DOC_TEMPLATE_REGISTRY_URL;
+    delete process.env[DOC_TEMPLATE_AUTO_UPDATE_CHECK_ENV];
+    delete process.env.LIRI_DOC_TEMPLATE_REGISTRY_URL;
+    try {
+      expect(isRemoteTemplateAutoUpdateEnabled()).toBe(false);
+      process.env[DOC_TEMPLATE_AUTO_UPDATE_CHECK_ENV] = '1';
+      expect(isRemoteTemplateAutoUpdateEnabled()).toBe(true);
+      process.env[DOC_TEMPLATE_AUTO_UPDATE_CHECK_ENV] = '0';
+      expect(isRemoteTemplateAutoUpdateEnabled()).toBe(false);
+
+      const registry = new RemoteTemplateRegistry(
+        new TemplateEngine({ userTemplatesDir: null }),
+        {
+          registryUrl: '',
+          rootDir: join(tmpdir(), 'remote-templates-unconfigured'),
+        }
+      );
+      expect(await registry.checkForUpdates()).toBeNull();
+    } finally {
+      if (prevFlag !== undefined) {
+        process.env[DOC_TEMPLATE_AUTO_UPDATE_CHECK_ENV] = prevFlag;
+      } else {
+        delete process.env[DOC_TEMPLATE_AUTO_UPDATE_CHECK_ENV];
+      }
+      if (prevUrl !== undefined) {
+        process.env.LIRI_DOC_TEMPLATE_REGISTRY_URL = prevUrl;
+      } else {
+        delete process.env.LIRI_DOC_TEMPLATE_REGISTRY_URL;
+      }
+    }
   });
 });

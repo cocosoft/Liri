@@ -42,11 +42,42 @@ import {
 const logger = getLogger('doc:template');
 
 export const DOC_TEMPLATE_REGISTRY_URL_ENV = 'LIRI_DOC_TEMPLATE_REGISTRY_URL';
+/** 远程模板定时自动更新检查开关（默认关：保持「默认不自动联网」契约） */
+export const DOC_TEMPLATE_AUTO_UPDATE_CHECK_ENV =
+  'LIRI_DOC_TEMPLATE_AUTO_UPDATE_CHECK';
+/** 自动更新检查间隔（毫秒；默认 6 小时） */
+export const DOC_TEMPLATE_AUTO_UPDATE_INTERVAL_ENV =
+  'LIRI_DOC_TEMPLATE_AUTO_UPDATE_INTERVAL_MS';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_CACHE_TTL_MS = 10 * 60_000;
+const DEFAULT_AUTO_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_MAX_REGISTRY_BYTES = 256 * 1024;
 const DEFAULT_MAX_TEMPLATE_BYTES = 64 * 1024;
+
+function isTruthyFlag(value: string | undefined): boolean {
+  const normalized = value?.trim().toLowerCase();
+  return (
+    normalized === '1' ||
+    normalized === 'true' ||
+    normalized === 'yes' ||
+    normalized === 'on'
+  );
+}
+
+/** 是否开启远程模板定时自动更新检查（仅显式 opt-in，默认关） */
+export function isRemoteTemplateAutoUpdateEnabled(): boolean {
+  return isTruthyFlag(configManager.env(DOC_TEMPLATE_AUTO_UPDATE_CHECK_ENV));
+}
+
+/** 自动更新检查间隔（毫秒；非法/缺省回退 6 小时） */
+export function resolveRemoteTemplateAutoUpdateIntervalMs(): number {
+  const raw = configManager.env(DOC_TEMPLATE_AUTO_UPDATE_INTERVAL_ENV);
+  const parsed = raw ? Number(raw) : NaN;
+  return Number.isFinite(parsed) && parsed > 0
+    ? Math.floor(parsed)
+    : DEFAULT_AUTO_UPDATE_INTERVAL_MS;
+}
 
 export interface RemoteTemplateEntry {
   name: string;
@@ -89,6 +120,23 @@ export interface RemoteTemplateListResult {
   fromCache: boolean;
   stale: boolean;
   fetchedAt: string;
+}
+
+/** 一次更新检查的结果（只检查并报告，不自动安装） */
+export interface RemoteTemplateUpdateCheckResult {
+  checkedAt: string;
+  registryUrl: string;
+  total: number;
+  installed: number;
+  updatesAvailable: string[];
+  stale: boolean;
+}
+
+export interface RemoteTemplateAutoUpdateOptions {
+  /** 显式覆盖检查间隔（毫秒；仅显式传参时无需 env 开关即可启动） */
+  intervalMs?: number;
+  /** 启动后是否立即检查一次（默认 true，避免等满一整个间隔） */
+  runImmediately?: boolean;
 }
 
 export interface RemoteTemplateRegistryOptions {
@@ -291,6 +339,9 @@ export class RemoteTemplateRegistry {
   private readonly cacheTtlMs: number;
   private readonly maxRegistryBytes: number;
   private readonly maxTemplateBytes: number;
+  private autoUpdateTimer: ReturnType<typeof setInterval> | null = null;
+  private autoUpdateInFlight = false;
+  private lastUpdateCheck: RemoteTemplateUpdateCheckResult | null = null;
 
   constructor(
     engine: TemplateEngine,
@@ -489,6 +540,110 @@ export class RemoteTemplateRegistry {
       }
       throw err;
     }
+  }
+
+  /** 最近一次更新检查结果（尚未检查 / 未配置注册表时为 null） */
+  getLastUpdateCheck(): RemoteTemplateUpdateCheckResult | null {
+    return this.lastUpdateCheck;
+  }
+
+  /** 自动更新定时器是否在运行 */
+  isAutoUpdateCheckRunning(): boolean {
+    return this.autoUpdateTimer !== null;
+  }
+
+  /**
+   * 检查远程模板更新：刷新清单 → 比对已安装模板 → 记录可用更新。
+   *
+   * 只「检查并报告」，**不自动安装**（安装/更新仍需显式调用 `install(name)`，保留用户同意）；
+   * 未配置注册表地址时直接返回 null（不抛错、不联网）。
+   */
+  async checkForUpdates(
+    options: { refresh?: boolean } = {}
+  ): Promise<RemoteTemplateUpdateCheckResult | null> {
+    const configuredUrl = this.getRegistryUrl();
+    if (!configuredUrl) return null;
+    const list = await this.list({ refresh: options.refresh ?? true });
+    const installedTemplates = list.templates.filter((t) => t.installed);
+    const updatesAvailable = installedTemplates
+      .filter((t) => t.updateAvailable)
+      .map((t) => t.name);
+    const result: RemoteTemplateUpdateCheckResult = {
+      checkedAt: new Date().toISOString(),
+      registryUrl: list.registryUrl ?? configuredUrl,
+      total: list.templates.length,
+      installed: installedTemplates.length,
+      updatesAvailable,
+      stale: list.stale,
+    };
+    this.lastUpdateCheck = result;
+    logger.info('远程模板更新检查完成', {
+      registryUrl: result.registryUrl,
+      total: result.total,
+      installed: result.installed,
+      updates: updatesAvailable.length,
+      stale: result.stale,
+    });
+    if (updatesAvailable.length > 0) {
+      logger.info('远程模板有可用更新（需手动安装）', {
+        templates: updatesAvailable,
+      });
+    }
+    return result;
+  }
+
+  private async runAutoUpdateTick(): Promise<void> {
+    if (this.autoUpdateInFlight) {
+      logger.debug('远程模板自动更新检查跳过（上一轮仍在进行）');
+      return;
+    }
+    this.autoUpdateInFlight = true;
+    try {
+      await this.checkForUpdates({ refresh: true });
+    } catch (err) {
+      // 后台检查失败只告警（保留旧缓存/已安装模板，不影响主流程）
+      logger.warn('远程模板自动更新检查失败（保留旧缓存，不自动安装）', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      this.autoUpdateInFlight = false;
+    }
+  }
+
+  /**
+   * 启动定时自动更新检查（幂等）。
+   *
+   * 默认关：只有显式传 `intervalMs`（测试/调用方指定）或设置
+   * `LIRI_DOC_TEMPLATE_AUTO_UPDATE_CHECK=1` 才启动，以保持「默认不自动联网」契约。
+   */
+  startAutoUpdateCheck(options: RemoteTemplateAutoUpdateOptions = {}): boolean {
+    const explicitInterval = options.intervalMs;
+    const enabled =
+      explicitInterval !== undefined || isRemoteTemplateAutoUpdateEnabled();
+    if (!enabled) return false;
+    if (this.autoUpdateTimer) return true;
+    const intervalMs =
+      explicitInterval ?? resolveRemoteTemplateAutoUpdateIntervalMs();
+    if (!Number.isFinite(intervalMs) || intervalMs <= 0) {
+      logger.warn('远程模板自动更新检查间隔非法，未启动', { intervalMs });
+      return false;
+    }
+    const tick = (): void => {
+      void this.runAutoUpdateTick();
+    };
+    this.autoUpdateTimer = setInterval(tick, intervalMs);
+    this.autoUpdateTimer.unref?.();
+    logger.info('远程模板自动更新检查已启动', { intervalMs });
+    if (options.runImmediately !== false) tick();
+    return true;
+  }
+
+  /** 停止定时自动更新检查（幂等） */
+  stopAutoUpdateCheck(): void {
+    if (!this.autoUpdateTimer) return;
+    clearInterval(this.autoUpdateTimer);
+    this.autoUpdateTimer = null;
+    logger.info('远程模板自动更新检查已停止');
   }
 
   /** 列出远程注册表中的模板（可按名称/显示名/描述/标签过滤） */

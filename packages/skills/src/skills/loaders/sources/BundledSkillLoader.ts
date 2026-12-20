@@ -653,7 +653,7 @@ skill-name/
    - \`app/docs/SKILLS.md\`
    - \`packages/tool-office/src/tool-office/index.ts\`
 3. 输出表格：能力域 | 工具 | 输入输出 | 关键限制 | 推荐场景。
-4. 必须单列"未实现/弱项"：既有文档局部编辑、PDF 字体子集化、独立 doc_validate / office_export_pdf 工具（现分别内嵌于 doc_generate / file_convert）、渲染空白图/字体诊断增强、邮件/日历是否注册为工具。
+4. 必须单列"未实现/弱项"：独立 doc_validate / office_export_pdf 工具（现分别内嵌于 doc_generate / file_convert）、旧格式 .wps/.et/.dps 支持、邮件/日历是否注册为工具。
 5. 结尾给出 3 条以内优化优先级（按影响/成本）。
 
 ## 已知事实（可直接引用，仍需用 tool_search 核实注册名）
@@ -661,6 +661,7 @@ skill-name/
 - 转换：\`file_convert\`（target_format: md/docx/pdf/xlsx；pdf = Office→PDF 导出，xlsx = 公式重算；源格式支持 docx/xlsx/xls/pptx/pdf/csv/epub/html/ipynb/outlook_msg/image/audio/rss/zip/plain_text；旧格式 doc/ppt/odt/ods/odp 在 LibreOffice Kit 可用时也可读取/渲染/导出）
 - PDF：\`pdf\` **仅生成**（extract/info 本构建不可用，会 fail-closed 报错；读取 PDF 内容用 \`doc_inspect\` / \`media_pdf_extract\` / \`file_read\`）
 - 概览与渲染：\`doc_inspect\`（跨格式概览，不返回正文）；\`document_render\`（页面渲染，PDF 内置，Office 优先 LibreOffice Kit、回退本机 LibreOffice，单次最多 20 页）
+- 局部编辑：\`office:edit\`（docx/xlsx/pptx，officecli；另存副本、原文件不动、变更后校验）
 - 画布：\`canvas\`；图像：\`image\` 系列
 - 邮件/日历：\`app/packages/office/{email,calendar}\`，主要经模块/HTTP 接线，需核实是否注册为 LLM 工具
 

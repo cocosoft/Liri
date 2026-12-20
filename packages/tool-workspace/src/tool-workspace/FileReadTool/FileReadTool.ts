@@ -544,7 +544,7 @@ export function resolveFileReadChannelHint(
         '下一步（可照抄）:\n' +
         `- 先概览（格式/页数/文本覆盖/建议通道）: doc_inspect(filePath=${quoted})\n` +
         `- 能转换时: file_convert(file_path=${quoted}, target_format="md")\n` +
-        '- 也可用 Office / WPS 另存为 docx 后再用 file_read',
+        '- 也可用 Office / WPS 另存为 docx 后再用 file_read；安装并配置 LibreOffice Kit 后可直接重试 file_read',
     };
   }
 

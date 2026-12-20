@@ -38,7 +38,7 @@
 | office-docx | 创建 Word（.docx）文档：内容、模板、配图、保真边界与验收 |
 | office-xlsx | 创建 Excel（.xlsx）表格：表头、数值、公式与重算 |
 | office-pptx | 创建 PowerPoint（.pptx）演示文稿：分页、要点精炼、配图与验收 |
-| office-render | 渲染页面检查版式（PDF 内置 / Office 需 LibreOffice；空白图视为失败） |
+| office-render | 渲染页面检查版式（PDF 内置 / Office 优先 LibreOffice Kit、回退本机 LibreOffice；空白图视为失败） |
 | office-recalculate | xlsx 公式重算（file_convert target_format=xlsx；缺依赖如实报无法重算） |
 | office-export-pdf | Office → PDF 导出（file_convert target_format=pdf；导出成功 ≠ 视觉验收通过） |
 | office-edit | 既有 docx/xlsx/pptx 局部编辑（office:edit / officecli；另存副本、原文件不动、变更后校验） |

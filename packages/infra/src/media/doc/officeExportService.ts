@@ -1,11 +1,12 @@
 /**
  * Office → PDF 导出 & xlsx 公式重算（2026-12-19，Phase 1 T1-4 / T1-5）。
  *
- * 复用既有 LibreOffice headless 适配器（`officeRenderAdapter`）：
- * - 不拼接 shell 字符串，统一 `execFile` 参数数组（可注入 runner 供单测）；
- * - 临时 profile/输出目录在受管 temp 内，结束清理；
- * - 缺失 LibreOffice 如实抛 `RENDER_BACKEND_UNAVAILABLE`；
- * - 导出 PDF 校验 `%PDF-` 签名；公式重算校验公式数量/保留情况，失败不落盘。
+ * 引擎顺序（2026-12-20 K3）：LibreOffice Kit 优先 → 系统 LibreOffice headless（`officeRenderAdapter`）回退：
+ * - 不拼接 shell 字符串，统一参数数组（可注入 runner/kitRunner 供单测）；
+ * - 临时工作目录在受管 temp 内，结束清理；
+ * - 缺失引擎如实抛 `RENDER_BACKEND_UNAVAILABLE`（不回退成假成功）；
+ * - 导出 PDF 校验 `%PDF-` 签名；公式重算校验公式数量/保留情况，失败不落盘；
+ * - 旧格式 `.doc/.xls/.ppt` 及 `.odt/.ods/.odp` 由引擎直接转换（Kit 优先，缺失时回退 soffice）。
  */
 import {
   copyFileSync,
@@ -40,8 +41,20 @@ import { DocumentRenderError } from './renderErrors';
 
 const logger = getLogger('media:doc:office-export');
 
-const OFFICE_FORMATS = new Set(['.docx', '.xlsx', '.pptx']);
+const OFFICE_FORMATS = new Set([
+  '.docx',
+  '.xlsx',
+  '.pptx',
+  '.doc',
+  '.xls',
+  '.ppt',
+  '.odt',
+  '.ods',
+  '.odp',
+]);
 const OFFICE_EXPORT_PDF_MAGIC = Buffer.from('%PDF-');
+/** 公式重算可接受的输入：Kit 与 soffice 均可重算旧 xls / OpenDocument 表格 */
+const RECALC_INPUT_FORMATS = new Set(['.xlsx', '.xls', '.ods']);
 
 export interface OfficeExportOptions {
   sofficePath?: string;
@@ -216,7 +229,7 @@ export async function exportOfficeToPdf(
   if (!OFFICE_FORMATS.has(ext)) {
     throw new DocumentRenderError(
       'RENDER_FAILED',
-      `仅支持 Office 文档（docx/xlsx/pptx）导出 PDF，收到：${ext || '(无扩展名)'}`,
+      `仅支持 Office 文档（docx/xlsx/pptx 及旧格式 doc/xls/ppt/odt/ods/odp）导出 PDF，收到：${ext || '(无扩展名)'}`,
       { format: 'office' }
     );
   }
@@ -423,10 +436,10 @@ export async function recalculateXlsxFormulas(
       { format: 'office' }
     );
   }
-  if (extname(inputPath).toLowerCase() !== '.xlsx') {
+  if (!RECALC_INPUT_FORMATS.has(extname(inputPath).toLowerCase())) {
     throw new DocumentRenderError(
       'RENDER_FAILED',
-      `公式重算仅支持 .xlsx，收到：${inputPath}`,
+      `公式重算仅支持 .xlsx/.xls/.ods，收到：${inputPath}`,
       { format: 'office' }
     );
   }

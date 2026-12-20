@@ -157,7 +157,7 @@ export class FileConvertTool extends BaseTool {
       type: 'string',
       enum: ['md', 'docx', 'pdf', 'xlsx'],
       description:
-        'Target format: md (default, returns Markdown text); docx (converts locally to .docx file in output dir, no model tokens); pdf (Office docx/xlsx/pptx → PDF via local LibreOffice, saved to output dir); xlsx (only for .xlsx input: recalculate formulas via local LibreOffice and save result to output dir)',
+        'Target format: md (default, returns Markdown text); docx (converts locally to .docx file in output dir, no model tokens); pdf (Office docx/xlsx/pptx and legacy doc/xls/ppt/odt/ods/odp → PDF via LibreOffice Kit (preferred) or local LibreOffice, saved to output dir); xlsx (.xlsx/.xls/.ods input: recalculate formulas via LibreOffice Kit (preferred) or local LibreOffice and save .xlsx to output dir)',
       required: false,
       default: 'md',
     },

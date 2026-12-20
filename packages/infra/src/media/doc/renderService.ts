@@ -27,8 +27,11 @@
  * - 就绪探测：`getRenderReadiness`（可注入 probe，与 `documentReadService` 同风格）；
  * - 配额：页数 / DPI / 单图字节 / 总字节 / 输入大小 / 超时；超出直接失败并给可行动 hint。
  */
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { resolveTempDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   DEFAULT_OFFICE_CONVERT_TIMEOUT_MS,
@@ -60,6 +63,13 @@ import {
   resolveSofficePath,
   type OfficeConvertRunner,
 } from './officeRenderAdapter';
+import {
+  kitConvertToPdf,
+  kitRenderImages,
+  resolveOfficeKitCli,
+  type OfficeKitCli,
+  type OfficeKitRunner,
+} from './officeKitAdapter';
 import { DocumentRenderError } from './renderErrors';
 
 export { DocumentRenderError } from './renderErrors';
@@ -97,6 +107,7 @@ export type PdfRendererKind = 'pdftoppm' | 'pdfjs';
 
 export interface RenderReadinessProbe {
   resolveSofficePath?: () => string | null;
+  resolveKitCli?: () => OfficeKitCli | null;
   hasPdftoppm?: () => boolean;
   hasPdfJsCanvas?: () => boolean;
 }
@@ -188,21 +199,30 @@ export function getRenderReadiness(
   } else {
     const resolveSoffice = probe?.resolveSofficePath ?? resolveSofficePath;
     const sofficePath = resolveSoffice();
-    if (!sofficePath) {
+    const kit =
+      probe !== undefined
+        ? (probe.resolveKitCli?.() ?? null)
+        : resolveOfficeKitCli();
+    const engineLabel = kit
+      ? 'libreoffice-kit'
+      : sofficePath
+        ? 'libreoffice'
+        : null;
+    if (!engineLabel) {
       result = {
         ready: false,
         reason: 'missing-backend',
-        detail: '未找到 LibreOffice（soffice）',
-        hint: '请安装 LibreOffice 后重试；也可改用 doc_inspect / file_read 读取文本与备注。',
+        detail: '未找到 LibreOffice（soffice）或 LibreOffice Kit',
+        hint: '请安装 LibreOffice 或配置 LibreOffice Kit 后重试；也可改用 doc_inspect / file_read 读取文本与备注。',
       };
     } else {
       const backend = pdfBackend(probe);
       result = backend
-        ? { ready: true, renderer: `libreoffice+${backend}` }
+        ? { ready: true, renderer: `${engineLabel}+${backend}` }
         : {
             ready: false,
             reason: 'missing-backend',
-            detail: 'LibreOffice 已安装，但缺少 PDF 渲染器（pdftoppm 或 pdf.js/@napi-rs/canvas）',
+            detail: `${engineLabel === 'libreoffice-kit' ? 'LibreOffice Kit' : 'LibreOffice'} 已安装，但缺少 PDF 渲染器（pdftoppm 或 pdf.js/@napi-rs/canvas）`,
             hint: '可改用 doc_inspect / file_read 读取文本与备注；或在具备 PDF 渲染依赖的环境重试。',
           };
     }
@@ -304,7 +324,13 @@ function buildRenderCacheKey(
   options: RenderDocumentOptions
 ): string | null {
   // 注入依赖（测试替身）不缓存，避免跨测试串用模拟结果
-  if (options.probe || options.runner || options.sofficePath !== undefined) {
+  if (
+    options.probe ||
+    options.runner ||
+    options.sofficePath !== undefined ||
+    options.kit !== undefined ||
+    options.kitRunner
+  ) {
     return null;
   }
   try {
@@ -315,6 +341,8 @@ function buildRenderCacheKey(
       st.size,
       format,
       options.pageRange ?? null,
+      options.sheet ?? null,
+      options.range ?? null,
       options.dpi ?? null,
       options.format ?? null,
       options.maxPages ?? null,
@@ -356,6 +384,10 @@ function setCachedRenderResult(
 
 export interface RenderDocumentOptions {
   pageRange?: string;
+  /** xlsx 工作表精确名称（仅 LibreOffice Kit 引擎支持；与 pageRange 互斥） */
+  sheet?: string;
+  /** xlsx A1 单元格区域（需同时提供 sheet；仅 LibreOffice Kit 引擎支持） */
+  range?: string;
   dpi?: number;
   format?: 'jpeg' | 'png';
   maxPages?: number;
@@ -366,6 +398,10 @@ export interface RenderDocumentOptions {
   probe?: RenderReadinessProbe;
   runner?: OfficeConvertRunner;
   sofficePath?: string | null;
+  /** 指定 LibreOffice Kit 入口（可选；`null` 禁用 Kit） */
+  kit?: OfficeKitCli | null;
+  /** 测试注入：替代真实 kit CLI 执行 */
+  kitRunner?: OfficeKitRunner;
 }
 
 export interface RenderedDocumentPage {
@@ -389,6 +425,8 @@ export interface DocumentRenderResult {
   totalPages: number;
   pages: RenderedDocumentPage[];
   totalBytes: number;
+  /** LibreOffice Kit 报告缺失的字体家族（仅 Kit 引擎提供时返回） */
+  missingFonts?: string[];
 }
 
 /**
@@ -591,8 +629,160 @@ async function renderPdfSelection(
   return { totalPages, pages, totalBytes };
 }
 
+/** Kit 优先：显式注入 kit/soffice/runner/probe 时保持注入语义，避免环境差异影响单测 */
+function resolveRenderKit(options: RenderDocumentOptions): OfficeKitCli | null {
+  if (options.kit !== undefined) return options.kit;
+  if (options.probe) return options.probe.resolveKitCli?.() ?? null;
+  if (options.sofficePath !== undefined || options.runner) return null;
+  return resolveOfficeKitCli();
+}
+
+function isKitBackendUnavailable(err: unknown): boolean {
+  return (
+    err instanceof DocumentRenderError &&
+    err.code === 'RENDER_BACKEND_UNAVAILABLE'
+  );
+}
+
+function cleanupKitWorkDir(dir: string): void {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch (err) {
+    logger.warn('office-kit render cleanup failed', {
+      dir,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/** Kit 直接输出的 PNG：若请求 jpeg 则用 sharp 转码；转码不可用时保持 PNG 并如实标注 */
+async function normalizeKitImage(
+  pngPath: string,
+  requestedFormat: 'jpeg' | 'png'
+): Promise<{ imagePath: string; format: 'jpeg' | 'png' }> {
+  if (requestedFormat !== 'jpeg') return { imagePath: pngPath, format: 'png' };
+  try {
+    const sharp = loadSharp();
+    const jpegPath = pngPath.replace(/\.png$/i, '.jpg');
+    await sharp(pngPath).jpeg({ quality: 88 }).toFile(jpegPath);
+    return { imagePath: jpegPath, format: 'jpeg' };
+  } catch (err) {
+    logger.warn('kit render jpeg conversion unavailable; keeping png', {
+      pngPath,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return { imagePath: pngPath, format: 'png' };
+  }
+}
+
 /**
- * 渲染文档页面为图片（PDF 复用既有渲染器；Office 走 LibreOffice headless）。
+ * xlsx 按工作表/区域渲染（仅 LibreOffice Kit 引擎支持）：调用 kit `render --sheet --range`。
+ * 产物落受管 temp（成功后保留供调用方读取；失败清理整个工作目录）。
+ */
+async function renderOfficeSheetRange(
+  inputPath: string,
+  format: RenderFormat,
+  options: RenderDocumentOptions,
+  kit: OfficeKitCli | null,
+  pdfOptions: RenderPdfOptions
+): Promise<DocumentRenderResult> {
+  const sheet = options.sheet?.trim() || undefined;
+  const range = options.range?.trim() || undefined;
+  if (format !== 'xlsx') {
+    throw new DocumentRenderError(
+      'RENDER_INVALID_ARGUMENT',
+      `sheet/range 仅支持 xlsx 工作簿（收到 ${format}）`,
+      { format, hint: '请对 docx/pptx/pdf 使用 pageRange 选择页码。' }
+    );
+  }
+  if (options.pageRange?.trim()) {
+    throw new DocumentRenderError(
+      'RENDER_INVALID_ARGUMENT',
+      'sheet/range 与 pageRange 不能同时使用',
+      { format, hint: '请只用 sheet（可加 range），或用 pageRange 按 PDF 页渲染。' }
+    );
+  }
+  if (sheet === undefined) {
+    throw new DocumentRenderError(
+      'RENDER_INVALID_ARGUMENT',
+      'range 需要同时提供 sheet（工作表精确名称）',
+      { format, hint: '请传 sheet="<工作表名>"；可先 doc_inspect 查看工作表名。' }
+    );
+  }
+  if (!kit) {
+    throw new DocumentRenderError(
+      'RENDER_BACKEND_UNAVAILABLE',
+      '按工作表/区域渲染需要 LibreOffice Kit；当前未找到 LibreOffice Kit',
+      {
+        format,
+        hint: '可改用 pageRange 按 PDF 页渲染，或安装/配置 LibreOffice Kit 后重试。',
+      }
+    );
+  }
+
+  const workDir = join(resolveTempDir(), 'document-render', randomUUID());
+  mkdirSync(workDir, { recursive: true });
+  const outputDir = join(workDir, 'kit-out');
+  try {
+    const manifest = await kitRenderImages(inputPath, {
+      entry: kit,
+      runner: options.kitRunner,
+      outputDir,
+      sheet,
+      ...(range !== undefined ? { range } : {}),
+      dpi: pdfOptions.dpi,
+      maxPages: pdfOptions.maxPages,
+      timeoutMs: options.timeoutMs,
+    });
+    const pages: RenderedDocumentPage[] = [];
+    let totalBytes = 0;
+    for (const img of manifest.images) {
+      const normalized = await normalizeKitImage(img.path, pdfOptions.format);
+      const bytes = statSync(normalized.imagePath).size;
+      totalBytes += bytes;
+      const blank = await detectBlankRenderedImage(normalized.imagePath);
+      pages.push({
+        page: img.page ?? img.index,
+        imagePath: normalized.imagePath,
+        format: normalized.format,
+        ...(typeof img.width === 'number' ? { width: img.width } : {}),
+        ...(typeof img.height === 'number' ? { height: img.height } : {}),
+        bytes,
+        ...(blank !== null ? { blank } : {}),
+      });
+    }
+    const oversized = pages.find((p) => p.bytes > pdfOptions.maxImageBytes);
+    if (oversized || totalBytes > pdfOptions.maxTotalBytes) {
+      throw new DocumentRenderError(
+        'RENDER_OUTPUT_TOO_LARGE',
+        oversized
+          ? `渲染图 ${oversized.bytes} 字节，超过单图上限 ${pdfOptions.maxImageBytes} 字节`
+          : `渲染图合计 ${totalBytes} 字节，超过单次上限 ${pdfOptions.maxTotalBytes} 字节`,
+        {
+          format,
+          hint: '请缩小 range 或降低 dpi（72–300）后重试。',
+        }
+      );
+    }
+    return {
+      format,
+      renderer: 'libreoffice-kit',
+      pageCount: pages.length,
+      totalPages: manifest.pageCount,
+      pages,
+      totalBytes,
+      ...(manifest.missingFonts.length > 0
+        ? { missingFonts: manifest.missingFonts }
+        : {}),
+    };
+  } catch (err) {
+    cleanupKitWorkDir(workDir);
+    throw err;
+  }
+}
+
+/**
+ * 渲染文档页面为图片（PDF 复用既有渲染器；Office 走 LibreOffice Kit 优先，回退 LibreOffice headless）。
  * 经并发队列限流（OFF-21）；排队超时返回 RENDER_TIMEOUT。
  */
 export async function renderDocument(
@@ -738,6 +928,78 @@ async function renderDocumentInternal(
     return result;
   }
 
+  const kit = resolveRenderKit(options);
+  const sheet = options.sheet?.trim() || undefined;
+  const range = options.range?.trim() || undefined;
+  if (sheet !== undefined || range !== undefined) {
+    const result = await renderOfficeSheetRange(
+      inputPath,
+      format,
+      options,
+      kit,
+      pdfOptions
+    );
+    logger.info('document rendered', {
+      inputPath,
+      format,
+      renderer: result.renderer,
+      pageCount: result.pageCount,
+      totalBytes: result.totalBytes,
+      sheet,
+      range,
+    });
+    setCachedRenderResult(cacheKey, result);
+    return result;
+  }
+
+  let rendererLabel = readiness.renderer;
+  if (kit) {
+    try {
+      const converted = await kitConvertToPdf(inputPath, {
+        entry: kit,
+        runner: options.kitRunner,
+        timeoutMs: options.timeoutMs ?? DEFAULT_OFFICE_CONVERT_TIMEOUT_MS,
+      });
+      try {
+        const rendered = await renderPdfSelection(converted.pdfPath, pdfOptions);
+        const missingFonts = converted.missingFonts;
+        const result: DocumentRenderResult = {
+          format,
+          renderer: rendererLabel,
+          pageCount: rendered.pages.length,
+          totalPages: rendered.totalPages,
+          pages: rendered.pages,
+          totalBytes: rendered.totalBytes,
+          ...(missingFonts.length > 0 ? { missingFonts } : {}),
+        };
+        logger.info('document rendered', {
+          inputPath,
+          format,
+          renderer: rendererLabel,
+          pageCount: rendered.pages.length,
+          totalBytes: rendered.totalBytes,
+          engine: 'kit',
+        });
+        setCachedRenderResult(cacheKey, result);
+        return result;
+      } finally {
+        converted.cleanup();
+      }
+    } catch (err) {
+      const canFallback =
+        isKitBackendUnavailable(err) &&
+        options.kit === undefined &&
+        !options.kitRunner;
+      const fallbackSoffice = canFallback ? resolveSofficePath() : null;
+      if (!fallbackSoffice) throw err;
+      rendererLabel = rendererLabel.replace(/^libreoffice-kit/, 'libreoffice');
+      logger.warn('LibreOffice Kit 不可用，回退系统 soffice 渲染', {
+        inputPath,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
   const sofficePath =
     options.sofficePath !== undefined
       ? options.sofficePath
@@ -745,10 +1007,10 @@ async function renderDocumentInternal(
   if (!sofficePath) {
     throw new DocumentRenderError(
       'RENDER_BACKEND_UNAVAILABLE',
-      '未找到 LibreOffice（soffice）',
+      '未找到 LibreOffice（soffice）或 LibreOffice Kit',
       {
         format,
-        hint: '请安装 LibreOffice 后重试；也可改用 doc_inspect / file_read 读取文本与备注。',
+        hint: '请安装 LibreOffice 或配置 LibreOffice Kit 后重试；也可改用 doc_inspect / file_read 读取文本与备注。',
       }
     );
   }
@@ -763,13 +1025,13 @@ async function renderDocumentInternal(
     logger.info('document rendered', {
       inputPath,
       format,
-      renderer: readiness.renderer,
+      renderer: rendererLabel,
       pageCount: rendered.pages.length,
       totalBytes: rendered.totalBytes,
     });
     const result: DocumentRenderResult = {
       format,
-      renderer: readiness.renderer,
+      renderer: rendererLabel,
       pageCount: rendered.pages.length,
       totalPages: rendered.totalPages,
       pages: rendered.pages,

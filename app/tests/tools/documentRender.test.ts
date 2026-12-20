@@ -34,6 +34,8 @@ import {
 } from '@openliri/tool-media';
 import { MediaErrorCode } from '@openliri/tool-media/MediaErrorCodes';
 import { resolveToolResultImagesRoot } from '@openliri/infra/media/toolResultImages';
+import type { OfficeKitCli } from '@openliri/infra/media/doc/officeKitAdapter';
+import * as XLSX from 'xlsx';
 import { buildZip } from '../fixtures/zipBuilder';
 
 const CTX = {} as unknown as ToolUseContext;
@@ -526,5 +528,216 @@ describe('document_render · 工具契约与失败归因', () => {
     };
     expect(typeof inspectedData.render?.ready).toBe('boolean');
     expect(inspected.content).toContain('渲染就绪');
+  });
+});
+
+describe('renderService · LibreOffice Kit 优先（注入 probe / kitRunner）', () => {
+  const KIT_ENTRY: OfficeKitCli = {
+    runtime: process.execPath,
+    cliPath: '/fake/libreoffice-kit/lib/cli.js',
+  };
+  const PNG_1X1 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nXQAAAAASUVORK5CYII=';
+  let dir = '';
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'doc-render-kit-'));
+    resetRenderReadinessCache();
+  });
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+    resetRenderReadinessCache();
+  });
+
+  /** 复用本机真实 PDF 后端探测能力构造 probe；无 PDF 后端时返回 null（测试提前返回） */
+  function pdfProbe(): RenderReadinessProbe | null {
+    const pdf = getRenderReadiness('pdf');
+    if (!pdf.ready) return null;
+    return {
+      resolveKitCli: () => KIT_ENTRY,
+      resolveSofficePath: () => null,
+      hasPdftoppm: () => pdf.renderer === 'pdftoppm',
+      hasPdfJsCanvas: () => pdf.renderer === 'pdfjs',
+    };
+  }
+
+  function makeXlsx(path: string): void {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['项目', '数值'],
+      ['A', 10],
+      ['B', 20],
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, 'Summary');
+    writeFileSync(path, XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+  }
+
+  it('就绪探测：Kit 优先 label 为 libreoffice-kit+PDF 后端；Kit 与 soffice 都没有则不可用', () => {
+    const withKit = getRenderReadiness('docx', {
+      resolveKitCli: () => KIT_ENTRY,
+      resolveSofficePath: () => null,
+      hasPdftoppm: () => true,
+      hasPdfJsCanvas: () => false,
+    });
+    expect(withKit).toEqual({
+      ready: true,
+      renderer: 'libreoffice-kit+pdftoppm',
+    });
+    const none = getRenderReadiness('docx', {
+      resolveKitCli: () => null,
+      resolveSofficePath: () => null,
+      hasPdftoppm: () => true,
+      hasPdfJsCanvas: () => false,
+    });
+    expect(none.ready).toBe(false);
+    if (!none.ready) {
+      expect(none.detail).toContain('LibreOffice');
+      expect(none.detail).toContain('Kit');
+    }
+  });
+
+  it('Office 页渲染：Kit convert 产出 PDF 后复用 PDF 渲染，返回 missingFonts', async () => {
+    const probe = pdfProbe();
+    if (!probe) return;
+    const pptx = join(dir, 'kit-page.pptx');
+    writeFileSync(pptx, buildPptx());
+    const calls: string[][] = [];
+    const res = await renderDocument(pptx, {
+      probe,
+      pageRange: '1',
+      dpi: 72,
+      format: 'png',
+      kitRunner: async (_entry, args) => {
+        calls.push(args);
+        const out = args[args.indexOf('--output') + 1]!;
+        writeFileSync(out, buildMinimalPdf(2));
+        return {
+          ok: true,
+          code: 0,
+          stderr: '',
+          stdout: JSON.stringify({
+            backend: 'native',
+            missingFonts: ['KitFont'],
+          }),
+        };
+      },
+    });
+    expect(calls[0]?.[0]).toBe('convert');
+    expect(calls[0]).toContain('--input');
+    expect(res.renderer.startsWith('libreoffice-kit+')).toBe(true);
+    expect(res.totalPages).toBe(2);
+    expect(res.pageCount).toBe(1);
+    expect(res.pages[0]?.page).toBe(1);
+    expect(res.missingFonts).toEqual(['KitFont']);
+  });
+
+  it('xlsx sheet/range：Kit 直接渲染 PNG，返回 manifest 元信息与 missingFonts', async () => {
+    const probe = pdfProbe();
+    if (!probe) return;
+    const xlsx = join(dir, 'sheet.xlsx');
+    makeXlsx(xlsx);
+    const png = Buffer.from(PNG_1X1, 'base64');
+    const calls: string[][] = [];
+    const res = await renderDocument(xlsx, {
+      probe,
+      sheet: 'Summary',
+      range: 'A1:B3',
+      dpi: 72,
+      format: 'png',
+      kitRunner: async (_entry, args) => {
+        calls.push(args);
+        const outDir = args[args.indexOf('--output-dir') + 1]!;
+        mkdirSync(outDir, { recursive: true });
+        const imgPath = join(outDir, 'page-0001.png');
+        writeFileSync(imgPath, png);
+        return {
+          ok: true,
+          code: 0,
+          stderr: '',
+          stdout: JSON.stringify({
+            schemaVersion: 1,
+            pageCount: 1,
+            images: [
+              {
+                index: 1,
+                sheet: 'Summary',
+                range: 'A1:B3',
+                path: imgPath,
+                width: 10,
+                height: 10,
+                byteLength: png.length,
+              },
+            ],
+            missingFonts: ['SheetFont'],
+          }),
+        };
+      },
+    });
+    expect(calls[0]?.[0]).toBe('render');
+    expect(calls[0]).toContain('--sheet');
+    expect(calls[0]?.[calls[0]!.indexOf('--sheet') + 1]).toBe('Summary');
+    expect(calls[0]).toContain('--range');
+    expect(calls[0]?.[calls[0]!.indexOf('--range') + 1]).toBe('A1:B3');
+    expect(res.renderer).toBe('libreoffice-kit');
+    expect(res.pageCount).toBe(1);
+    expect(res.totalPages).toBe(1);
+    expect(res.pages[0]?.format).toBe('png');
+    expect(res.pages[0]?.width).toBe(10);
+    expect(res.pages[0]?.height).toBe(10);
+    expect(existsSync(res.pages[0]!.imagePath)).toBe(true);
+    expect(res.missingFonts).toEqual(['SheetFont']);
+    rmSync(join(res.pages[0]!.imagePath, '..', '..'), {
+      recursive: true,
+      force: true,
+    });
+  });
+
+  it('sheet/range 参数约束：仅 xlsx、需 sheet、与 pageRange 互斥、需 Kit 引擎', async () => {
+    const probe = pdfProbe();
+    if (!probe) return;
+    const xlsx = join(dir, 'constraints.xlsx');
+    makeXlsx(xlsx);
+    const pptx = join(dir, 'constraints.pptx');
+    writeFileSync(pptx, buildPptx());
+
+    const expectCode = async (run: () => Promise<unknown>, code: string) => {
+      try {
+        await run();
+        throw new Error('should have thrown');
+      } catch (err) {
+        expectRenderError(err, code);
+      }
+    };
+
+    await expectCode(
+      () => renderDocument(pptx, { probe, sheet: 'Summary' }),
+      'RENDER_INVALID_ARGUMENT'
+    );
+    await expectCode(
+      () => renderDocument(xlsx, { probe, range: 'A1:B3' }),
+      'RENDER_INVALID_ARGUMENT'
+    );
+    await expectCode(
+      () =>
+        renderDocument(xlsx, {
+          probe,
+          sheet: 'Summary',
+          pageRange: '1',
+        }),
+      'RENDER_INVALID_ARGUMENT'
+    );
+    await expectCode(
+      () =>
+        renderDocument(xlsx, {
+          probe: {
+            resolveKitCli: () => null,
+            resolveSofficePath: () => '/fake/soffice',
+            hasPdftoppm: () => true,
+            hasPdfJsCanvas: () => false,
+          },
+          sheet: 'Summary',
+        }),
+      'RENDER_BACKEND_UNAVAILABLE'
+    );
   });
 });

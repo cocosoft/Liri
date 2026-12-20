@@ -29,6 +29,13 @@ import {
   resolveSofficePath,
   type OfficeConvertRunner,
 } from './officeRenderAdapter';
+import {
+  kitConvertToPdf,
+  kitRecalculateXlsx,
+  resolveOfficeKitCli,
+  type OfficeKitCli,
+  type OfficeKitRunner,
+} from './officeKitAdapter';
 import { DocumentRenderError } from './renderErrors';
 
 const logger = getLogger('media:doc:office-export');
@@ -40,11 +47,17 @@ export interface OfficeExportOptions {
   sofficePath?: string;
   timeoutMs?: number;
   runner?: OfficeConvertRunner;
+  /** LibreOffice Kit 入口（可选；缺省自动解析；`null` 禁用 Kit） */
+  kit?: OfficeKitCli | null;
+  /** 测试注入：替代真实 kit CLI 执行 */
+  kitRunner?: OfficeKitRunner;
 }
 
 export interface OfficeExportResult {
   filePath: string;
   size: number;
+  /** LibreOffice Kit 报告缺失的字体家族（仅 Kit 引擎提供时返回） */
+  missingFonts?: string[];
 }
 
 function resolveDestinationPath(
@@ -71,14 +84,78 @@ function requireSofficePath(options: OfficeExportOptions): string {
   if (!sofficePath || !existsSync(sofficePath)) {
     throw new DocumentRenderError(
       'RENDER_BACKEND_UNAVAILABLE',
-      `未找到 LibreOffice（soffice）${sofficePath ? `：${sofficePath}` : ''}`,
+      `未找到 LibreOffice（soffice）或 LibreOffice Kit${sofficePath ? `：${sofficePath}` : ''}`,
       {
         format: 'office',
-        hint: '请安装 LibreOffice 后重试；也可先导出为 docx/xlsx/pptx 再处理。',
+        hint: '请安装 LibreOffice 或配置 LibreOffice Kit 后重试；也可先导出为 docx/xlsx/pptx 再处理。',
       }
     );
   }
   return sofficePath;
+}
+
+/** Kit 优先：自动解析，但显式注入 soffice/runner 时保持旧路径（单测/运维覆盖语义） */
+function resolveExportKit(options: OfficeExportOptions): OfficeKitCli | null {
+  if (options.kit !== undefined) return options.kit;
+  if (options.sofficePath !== undefined || options.runner !== undefined) {
+    return null;
+  }
+  return resolveOfficeKitCli();
+}
+
+function isBackendUnavailable(err: unknown): boolean {
+  return (
+    err instanceof DocumentRenderError &&
+    err.code === 'RENDER_BACKEND_UNAVAILABLE'
+  );
+}
+
+interface PdfSource {
+  pdfPath: string;
+  cleanup: () => void;
+  missingFonts?: string[];
+  engine: 'kit' | 'soffice';
+}
+
+/** 生成待导出的 PDF：优先 LibreOffice Kit，不可用时回退系统 soffice */
+async function produceExportPdfSource(
+  inputPath: string,
+  options: OfficeExportOptions
+): Promise<PdfSource> {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_OFFICE_CONVERT_TIMEOUT_MS;
+  const kit = resolveExportKit(options);
+  if (kit) {
+    try {
+      const converted = await kitConvertToPdf(inputPath, {
+        entry: kit,
+        runner: options.kitRunner,
+        timeoutMs,
+      });
+      return {
+        pdfPath: converted.pdfPath,
+        cleanup: converted.cleanup,
+        missingFonts: converted.missingFonts,
+        engine: 'kit',
+      };
+    } catch (err) {
+      if (!isBackendUnavailable(err)) throw err;
+      logger.warn('LibreOffice Kit 不可用，回退系统 soffice 导出 PDF', {
+        inputPath,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  const sofficePath = requireSofficePath(options);
+  const converted = await convertOfficeToPdf(inputPath, {
+    sofficePath,
+    timeoutMs,
+    runner: options.runner,
+  });
+  return {
+    pdfPath: converted.pdfPath,
+    cleanup: converted.cleanup,
+    engine: 'soffice',
+  };
 }
 
 function mapExecError(
@@ -144,17 +221,12 @@ export async function exportOfficeToPdf(
     );
   }
 
-  const sofficePath = requireSofficePath(options);
   const destPath = resolveDestinationPath(inputPath, outputPath, '.pdf');
   mkdirSync(dirname(destPath), { recursive: true });
 
-  const converted = await convertOfficeToPdf(inputPath, {
-    sofficePath,
-    timeoutMs: options.timeoutMs ?? DEFAULT_OFFICE_CONVERT_TIMEOUT_MS,
-    runner: options.runner,
-  });
+  const source = await produceExportPdfSource(inputPath, options);
   try {
-    const header = readFileSync(converted.pdfPath).subarray(0, 5);
+    const header = readFileSync(source.pdfPath).subarray(0, 5);
     if (!header.equals(OFFICE_EXPORT_PDF_MAGIC)) {
       throw new DocumentRenderError(
         'RENDER_FAILED',
@@ -162,16 +234,22 @@ export async function exportOfficeToPdf(
         { format: 'office', hint: '请确认文件未损坏后重试。' }
       );
     }
-    copyFileSync(converted.pdfPath, destPath);
+    copyFileSync(source.pdfPath, destPath);
     const size = statSync(destPath).size;
+    const missingFonts = source.missingFonts ?? [];
     logger.info('Office → PDF 导出完成', {
       inputPath,
       destPath,
       size,
+      engine: source.engine,
     });
-    return { filePath: destPath, size };
+    return {
+      filePath: destPath,
+      size,
+      ...(missingFonts.length > 0 ? { missingFonts } : {}),
+    };
   } finally {
-    converted.cleanup();
+    source.cleanup();
   }
 }
 
@@ -222,42 +300,30 @@ export interface RecalcResult extends OfficeExportResult {
   cachedCount: number;
 }
 
-/**
- * xlsx 公式重算（LibreOffice headless 另存后校验公式仍保留、缓存值存在）。
- * - 未指定 outputPath 时另存到全局输出目录同名 `.xlsx`；
- * - 公式数量减少/公式被替换为常量 ⇒ 失败且不覆盖目标文件。
- */
-export async function recalculateXlsxFormulas(
+interface RecalcSource {
+  xlsxPath: string;
+  cleanup: () => void;
+  missingFonts?: string[];
+  engine: 'kit' | 'soffice';
+}
+
+async function produceSofficeRecalcSource(
   inputPath: string,
-  outputPath?: string,
-  options: OfficeExportOptions = {}
-): Promise<RecalcResult> {
-  if (!existsSync(inputPath)) {
-    throw new DocumentRenderError(
-      'RENDER_FAILED',
-      `待重算工作簿不存在：${inputPath}`,
-      { format: 'office' }
-    );
-  }
-  if (extname(inputPath).toLowerCase() !== '.xlsx') {
-    throw new DocumentRenderError(
-      'RENDER_FAILED',
-      `公式重算仅支持 .xlsx，收到：${inputPath}`,
-      { format: 'office' }
-    );
-  }
-
+  options: OfficeExportOptions
+): Promise<RecalcSource> {
   const sofficePath = requireSofficePath(options);
-  const destPath = resolveDestinationPath(inputPath, outputPath, '.xlsx');
-  mkdirSync(dirname(destPath), { recursive: true });
-
-  const before = inspectWorkbookFormulas(readFileSync(inputPath));
   const workDir = mkdtempSync(join(tmpdir(), 'liri-office-recalc-'));
   const outDir = join(workDir, 'out');
   const profileDir = join(workDir, 'profile');
   mkdirSync(outDir, { recursive: true });
   mkdirSync(profileDir, { recursive: true });
-
+  const cleanup = (): void => {
+    try {
+      rmSync(workDir, { recursive: true, force: true });
+    } catch {
+      // @ignore-catch — 临时目录清理失败不覆盖导出/重算结果
+    }
+  };
   try {
     const args = [
       '--headless',
@@ -299,8 +365,79 @@ export async function recalculateXlsxFormulas(
         { format: 'office' }
       );
     }
+    return {
+      xlsxPath: producedPath,
+      cleanup,
+      engine: 'soffice',
+    };
+  } catch (err) {
+    cleanup();
+    throw err;
+  }
+}
 
-    const after = inspectWorkbookFormulas(readFileSync(producedPath));
+/** 生成待校验的重算后 xlsx：优先 LibreOffice Kit，不可用时回退系统 soffice */
+async function produceRecalcSource(
+  inputPath: string,
+  options: OfficeExportOptions
+): Promise<RecalcSource> {
+  const kit = resolveExportKit(options);
+  if (kit) {
+    try {
+      const recalculated = await kitRecalculateXlsx(inputPath, {
+        entry: kit,
+        runner: options.kitRunner,
+        timeoutMs: options.timeoutMs ?? DEFAULT_OFFICE_CONVERT_TIMEOUT_MS,
+      });
+      return {
+        xlsxPath: recalculated.xlsxPath,
+        cleanup: recalculated.cleanup,
+        missingFonts: recalculated.missingFonts,
+        engine: 'kit',
+      };
+    } catch (err) {
+      if (!isBackendUnavailable(err)) throw err;
+      logger.warn('LibreOffice Kit 不可用，回退系统 soffice 重算', {
+        inputPath,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  return produceSofficeRecalcSource(inputPath, options);
+}
+
+/**
+ * xlsx 公式重算（LibreOffice Kit 优先，回退 LibreOffice headless 另存后校验公式仍保留、缓存值存在）。
+ * - 未指定 outputPath 时另存到全局输出目录同名 `.xlsx`；
+ * - 公式数量减少/公式被替换为常量 ⇒ 失败且不覆盖目标文件。
+ */
+export async function recalculateXlsxFormulas(
+  inputPath: string,
+  outputPath?: string,
+  options: OfficeExportOptions = {}
+): Promise<RecalcResult> {
+  if (!existsSync(inputPath)) {
+    throw new DocumentRenderError(
+      'RENDER_FAILED',
+      `待重算工作簿不存在：${inputPath}`,
+      { format: 'office' }
+    );
+  }
+  if (extname(inputPath).toLowerCase() !== '.xlsx') {
+    throw new DocumentRenderError(
+      'RENDER_FAILED',
+      `公式重算仅支持 .xlsx，收到：${inputPath}`,
+      { format: 'office' }
+    );
+  }
+
+  const destPath = resolveDestinationPath(inputPath, outputPath, '.xlsx');
+  mkdirSync(dirname(destPath), { recursive: true });
+  const before = inspectWorkbookFormulas(readFileSync(inputPath));
+  const source = await produceRecalcSource(inputPath, options);
+
+  try {
+    const after = inspectWorkbookFormulas(readFileSync(source.xlsxPath));
     if (after.formulaCount < before.formulaCount) {
       throw new DocumentRenderError(
         'RENDER_FAILED',
@@ -324,13 +461,15 @@ export async function recalculateXlsxFormulas(
       }
     }
 
-    copyFileSync(producedPath, destPath);
+    copyFileSync(source.xlsxPath, destPath);
     const size = statSync(destPath).size;
+    const missingFonts = source.missingFonts ?? [];
     logger.info('xlsx 公式重算完成', {
       inputPath,
       destPath,
       formulaCount: after.formulaCount,
       cachedCount: after.cachedCount,
+      engine: source.engine,
     });
     return {
       filePath: destPath,
@@ -338,12 +477,9 @@ export async function recalculateXlsxFormulas(
       formulaCount: after.formulaCount,
       preservedFormulas: after.formulaCount,
       cachedCount: after.cachedCount,
+      ...(missingFonts.length > 0 ? { missingFonts } : {}),
     };
   } finally {
-    try {
-      rmSync(workDir, { recursive: true, force: true });
-    } catch {
-      // @ignore-catch — 临时目录清理失败不覆盖导出/重算结果
-    }
+    source.cleanup();
   }
 }

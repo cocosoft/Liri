@@ -18,6 +18,12 @@ import {
   recalculateXlsxFormulas,
 } from '@openliri/infra/media/doc/officeExportService';
 import { DocumentRenderError } from '@openliri/infra/media/doc/renderErrors';
+import type { OfficeKitCli } from '@openliri/infra/media/doc/officeKitAdapter';
+
+const FAKE_KIT: OfficeKitCli = {
+  runtime: process.execPath,
+  cliPath: '/fake/libreoffice-kit/lib/cli.js',
+};
 
 function makeWorkbookBuffer(formula: boolean): Buffer {
   const wb = XLSX.utils.book_new();
@@ -183,5 +189,143 @@ describe('Office → PDF 导出 / 公式重算（注入 runner）', () => {
     expect((caught as DocumentRenderError).code).toBe('RENDER_FAILED');
     expect(String((caught as Error).message)).toContain('公式丢失');
     expect(existsSync(output)).toBe(false);
+  });
+
+  it('exportOfficeToPdf：Kit 优先（无需 soffice），透传 missingFonts', async () => {
+    const input = join(dir, 'kit-report.docx');
+    const output = join(dir, 'out', 'kit-report.pdf');
+    writeFileSync(input, 'docx');
+    const calls: string[][] = [];
+    const result = await exportOfficeToPdf(input, output, {
+      kit: FAKE_KIT,
+      kitRunner: async (_entry, args) => {
+        calls.push(args);
+        const dest = args[args.indexOf('--output') + 1]!;
+        writeFileSync(dest, '%PDF-1.7\n% kit export\n%%EOF\n');
+        return {
+          ok: true,
+          code: 0,
+          stderr: '',
+          stdout: JSON.stringify({
+            backend: 'native',
+            missingFonts: ['FakeFont'],
+          }),
+        };
+      },
+    });
+    expect(result.filePath).toBe(output);
+    expect(result.missingFonts).toEqual(['FakeFont']);
+    expect(readFileSync(output).subarray(0, 5).toString()).toBe('%PDF-');
+    expect(calls[0]?.[0]).toBe('convert');
+    expect(calls[0]).toContain(input);
+  });
+
+  it('exportOfficeToPdf：Kit 报 unavailable 时回退系统 soffice', async () => {
+    const input = join(dir, 'fallback-report.docx');
+    const output = join(dir, 'out', 'fallback-report.pdf');
+    writeFileSync(input, 'docx');
+    let sofficeCalled = false;
+    const result = await exportOfficeToPdf(input, output, {
+      kit: FAKE_KIT,
+      kitRunner: async () => ({
+        ok: false,
+        code: 1,
+        stderr: '',
+        stdout: '',
+        errorCode: 'unavailable',
+        errorMessage: 'engine missing',
+      }),
+      sofficePath: fakeSoffice,
+      runner: async (_cmd, args) => {
+        sofficeCalled = true;
+        const outDir = args[args.indexOf('--outdir') + 1]!;
+        writeFileSync(
+          join(outDir, `${basename(input).replace(/\.[^.]+$/, '')}.pdf`),
+          '%PDF-1.7\n% soffice fallback\n%%EOF\n'
+        );
+        return { code: 0, stderr: '' };
+      },
+    });
+    expect(result.filePath).toBe(output);
+    expect(sofficeCalled).toBe(true);
+  });
+
+  it('recalculateXlsxFormulas：Kit 优先，公式保留且缓存值更新', async () => {
+    const input = join(dir, 'book-kit.xlsx');
+    const output = join(dir, 'out', 'book-kit.recalc.xlsx');
+    writeFileSync(input, makeWorkbookBuffer(true));
+    const calls: string[][] = [];
+    const result = await recalculateXlsxFormulas(input, output, {
+      kit: FAKE_KIT,
+      kitRunner: async (_entry, args) => {
+        calls.push(args);
+        const dest = args[args.indexOf('--output') + 1]!;
+        const wb = XLSX.read(makeWorkbookBuffer(true), {
+          type: 'buffer',
+          cellFormula: true,
+        });
+        const ws = wb.Sheets[wb.SheetNames[0]!]!;
+        ws['B3'] = { t: 'n', f: 'SUM(B2:B2)', v: 5 };
+        writeFileSync(
+          dest,
+          XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })
+        );
+        return {
+          ok: true,
+          code: 0,
+          stderr: '',
+          stdout: JSON.stringify({
+            backend: 'native',
+            missingFonts: ['RecalcFont'],
+          }),
+        };
+      },
+    });
+    expect(calls[0]?.[0]).toBe('recalculate');
+    expect(result.formulaCount).toBe(1);
+    expect(result.preservedFormulas).toBe(1);
+    expect(result.cachedCount).toBe(1);
+    expect(result.missingFonts).toEqual(['RecalcFont']);
+    const wb = XLSX.read(readFileSync(output), {
+      type: 'buffer',
+      cellFormula: true,
+    });
+    const ws = wb.Sheets[wb.SheetNames[0]!]!;
+    expect(ws['B3']?.f).toBe('SUM(B2:B2)');
+    expect(ws['B3']?.v).toBe(5);
+  });
+
+  it('未注入选项时按环境变量自动解析 Kit 并优先使用', async () => {
+    const cli = join(dir, 'kit-cli-env.js');
+    writeFileSync(
+      cli,
+      [
+        "const fs = require('node:fs');",
+        'const args = process.argv.slice(2);',
+        'const v = (f) => args[args.indexOf(f) + 1];',
+        "if (args[0] === 'convert') {",
+        "  fs.writeFileSync(v('--output'), '%PDF-1.7\\n% env kit\\n%%EOF\\n');",
+        "  process.stdout.write(JSON.stringify({ backend: 'native', missingFonts: ['EnvFont'] }));",
+        '}',
+      ].join('\n')
+    );
+    const input = join(dir, 'env-kit.docx');
+    const output = join(dir, 'out', 'env-kit.pdf');
+    writeFileSync(input, 'docx');
+    const prevCli = process.env.LIRI_LIBREOFFICE_KIT_CLI;
+    const prevRuntime = process.env.LIRI_LIBREOFFICE_KIT_RUNTIME;
+    process.env.LIRI_LIBREOFFICE_KIT_CLI = cli;
+    process.env.LIRI_LIBREOFFICE_KIT_RUNTIME = process.execPath;
+    try {
+      const result = await exportOfficeToPdf(input, output);
+      expect(result.filePath).toBe(output);
+      expect(result.missingFonts).toEqual(['EnvFont']);
+    } finally {
+      if (prevCli === undefined) delete process.env.LIRI_LIBREOFFICE_KIT_CLI;
+      else process.env.LIRI_LIBREOFFICE_KIT_CLI = prevCli;
+      if (prevRuntime === undefined)
+        delete process.env.LIRI_LIBREOFFICE_KIT_RUNTIME;
+      else process.env.LIRI_LIBREOFFICE_KIT_RUNTIME = prevRuntime;
+    }
   });
 });

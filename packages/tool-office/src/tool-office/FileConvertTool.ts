@@ -12,16 +12,15 @@ import type {
   ToolResult,
 } from '@openliri/infra/utils/toolContract';
 import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
-import { getConverterEngine, FileTypeDetector } from './converter';
 import { GLOBAL_OUTPUT_RECEIPT_NOTE } from './officeFileNaming';
+import { readFileAsMarkdown } from './officeContentSource';
 import {
-  DocumentReadError,
-  detectDocumentFormat,
-  extractDocument,
-  getDocumentHandler,
-  legacyOfficeConvertTarget,
-} from '@openliri/infra/media/doc/documentReadService';
+  generateOfficeDocument,
+  isOfficeCLIAvailable,
+} from './DocGenerateTool';
+import { DocumentReadError } from '@openliri/infra/media/doc/documentReadService';
 import { DocumentRenderError } from '@openliri/infra/media/doc/renderErrors';
+import { resolveLanguage } from '@openliri/infra/system/i18n/languageProfiles';
 import { truncateToolResult, MAX_TOOL_RESULT_CHARS } from '@modules/query';
 import { z } from 'zod';
 
@@ -211,10 +210,6 @@ export class FileConvertTool extends BaseTool {
         });
       }
 
-      const engine = getConverterEngine();
-      const detector = new FileTypeDetector();
-      const stat = fs.statSync(filePath);
-
       const targetFormat = (input.target_format as string) || 'md';
 
       // Office → PDF 导出（不经过 Markdown 重排，保留原版式）
@@ -283,64 +278,28 @@ export class FileConvertTool extends BaseTool {
         });
       }
 
-      const fileInfo = detector.detect(filePath, stat.size);
+      // 统一入口：文档格式走 infra 文档读取服务（与 doc_inspect / file_read 同源）；
+      // 非文档格式（epub/zip 等）继续走 ConverterEngine。
+      const result = { markdown: await readFileAsMarkdown(filePath) };
 
-      const content = fs.readFileSync(filePath);
-
-      // 2026-12-18（T-03 / D-03）：文档格式统一走 infra 文档读取服务（与 doc_inspect / file_read 同源）；
-      // 非文档格式（epub/zip 等）继续走旧 ConverterEngine。
-      const detected = await detectDocumentFormat(filePath, {
-        buffer: content,
-      });
-      const handler = getDocumentHandler(detected.format);
-      const isLegacyOffice = legacyOfficeConvertTarget(filePath) !== null;
-      const result =
-        handler || isLegacyOffice
-          ? {
-              markdown:
-                (
-                  await extractDocument(filePath, {
-                    format: detected.format,
-                    buffer: content,
-                  })
-                ).markdown ?? '',
-            }
-          : await engine.convertContent(fileInfo, content);
-
-      // docx 本地直转：需要完整内容（不截断），复用 DocGenerateTool 的 docx 生成能力，
-      // 全程不经过模型输出通道（0 token、不截断、内存有界）。
+      // docx 本地直转：需要完整内容（不截断），复用 DocGenerateTool 的统一生成入口
+      //（officecli 优先 + 空壳校验 + 失败回退原生；与 doc_generate 同一条路径）。
       if (targetFormat === 'docx') {
         const fullMarkdown = result.markdown;
         const outputDir = (
           await import('@openliri/infra/environment')
         ).resolveOutputDir();
         const baseName = path.basename(filePath, path.extname(filePath));
-        const { createWithOfficeCLI, createNativeDocx, isOfficeCLIAvailable } =
-          await import('@openliri/tool-office');
-
-        const officecliAvailable = await isOfficeCLIAvailable();
-        let gen: { fileName: string; filePath: string };
-        if (officecliAvailable) {
-          try {
-            gen = await createWithOfficeCLI(
-              baseName,
-              fullMarkdown,
-              'docx',
-              outputDir
-            );
-          } catch (err) {
-            logger.warn(
-              'FileConvertTool: officecli 转换 docx 失败，回退原生生成',
-              {
-                filePath,
-                error: err instanceof Error ? err.message : String(err),
-              }
-            );
-            gen = createNativeDocx(baseName, fullMarkdown, outputDir);
-          }
-        } else {
-          gen = createNativeDocx(baseName, fullMarkdown, outputDir);
-        }
+        const cliAvailable = await isOfficeCLIAvailable();
+        const language = resolveLanguage(undefined, fullMarkdown);
+        const { result: gen } = await generateOfficeDocument(
+          baseName,
+          fullMarkdown,
+          'docx',
+          outputDir,
+          cliAvailable,
+          { language }
+        );
 
         if (onProgress) {
           onProgress({

@@ -1,4 +1,10 @@
 import { getLogger } from '@openliri/infra/monitoring';
+import {
+  DOC_PDF_MAGIC,
+  DOC_ZIP_MAGIC,
+  classifyZipEntries,
+} from '@openliri/infra/media/doc/formatDetect';
+import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import type { FileInfo } from './types';
 import path from 'path';
 
@@ -57,10 +63,9 @@ const EXTENSION_MIME_MAP: Record<string, string> = {
   '.msg': 'application/vnd.ms-outlook',
   '.yaml': 'application/x-yaml',
   '.yml': 'application/x-yaml',
+  '.ofd': 'application/ofd',
 };
 
-const ZIP_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
-const PDF_MAGIC = Buffer.from('%PDF-');
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 const JPEG_MAGIC = Buffer.from([0xff, 0xd8, 0xff]);
 const GIF_MAGIC = Buffer.from('GIF8');
@@ -141,7 +146,7 @@ export class FileTypeDetector {
   private detectByMagicBytes(content: Buffer): FileInfo | null {
     if (content.length < 8) return null;
 
-    if (this.matchesMagic(content, PDF_MAGIC)) {
+    if (this.matchesMagic(content, DOC_PDF_MAGIC)) {
       return this.makeFileInfo('application/pdf', '.pdf');
     }
 
@@ -176,43 +181,39 @@ export class FileTypeDetector {
   }
 
   private detectOoxml(content: Buffer): FileInfo | null {
-    if (!this.matchesMagic(content, ZIP_MAGIC)) return null;
+    if (!this.matchesMagic(content, DOC_ZIP_MAGIC)) return null;
     // ZIP 最小结构约 22B；不能按 512B 截断（极简/合成 OOXML 可能小于 512B）
     if (content.length < 30) return null;
 
-    const searchStr = (str: string): boolean => {
-      const buf = Buffer.from(str);
-      return content.includes(buf);
-    };
-
-    if (searchStr('word/document.xml')) {
-      return this.makeFileInfo(
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        '.docx'
-      );
+    // 与 documentReadService 共用同一份容器格式判定（formatDetect.classifyZipEntries），
+    // 不再自行扫描条目字符串，避免两套格式判定漂移。
+    try {
+      const names = ZipArchive.open(content).names();
+      const detected = classifyZipEntries(names);
+      const extByFormat: Record<string, string> = {
+        docx: '.docx',
+        xlsx: '.xlsx',
+        pptx: '.pptx',
+        ofd: '.ofd',
+      };
+      const ext = extByFormat[detected.format];
+      if (ext) {
+        return this.makeFileInfo(
+          EXTENSION_MIME_MAP[ext] || 'application/octet-stream',
+          ext
+        );
+      }
+      if (
+        names.includes('META-INF/container.xml') ||
+        names.some((n) => n.startsWith('OEBPS/') || n.endsWith('.opf'))
+      ) {
+        return this.makeFileInfo('application/epub+zip', '.epub');
+      }
+      return this.makeFileInfo('application/zip', '.zip');
+    } catch {
+      // @ignore-catch — 损坏的 ZIP 仍按 zip 识别，交由下游转换器报告具体错误
+      return this.makeFileInfo('application/zip', '.zip');
     }
-    if (searchStr('xl/workbook.xml')) {
-      return this.makeFileInfo(
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        '.xlsx'
-      );
-    }
-    if (searchStr('ppt/presentation.xml')) {
-      return this.makeFileInfo(
-        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-        '.pptx'
-      );
-    }
-
-    if (
-      searchStr('META-INF/container.xml') ||
-      searchStr('OEBPS/') ||
-      searchStr('opf')
-    ) {
-      return this.makeFileInfo('application/epub+zip', '.epub');
-    }
-
-    return this.makeFileInfo('application/zip', '.zip');
   }
 
   private matchesMagic(content: Buffer, magic: Buffer): boolean {

@@ -8,7 +8,6 @@ import { DEFAULT_LOCALE, TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
 import {
   existsSync,
   mkdirSync,
-  readFileSync,
   unlinkSync,
   statSync,
   writeFileSync,
@@ -29,6 +28,7 @@ import {
   type LangKey,
 } from '@openliri/infra/system/i18n/languageProfiles';
 import { createWithOfficeCLI, isOfficeCLIAvailable } from './officeCliDocument';
+import { readFileAsMarkdown } from './officeContentSource';
 import {
   createNativeDocx,
   createNativeXlsx,
@@ -106,10 +106,10 @@ const DOC_GENERATE_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
  * `cliFailureFallback=true` 表示「officecli 可用但生成失败/空壳」——
  * 与「officecli 未安装」区分，用于给出不同的提示文案。
  */
-async function generateOfficeDocument(
+export async function generateOfficeDocument(
   title: string,
   content: string,
-  type: Exclude<DocType, 'html'>,
+  type: 'docx' | 'xlsx' | 'pptx',
   outputDir: string,
   cliAvailable: boolean,
   opts: { language: LangKey; fontName?: string; fontSize?: number }
@@ -343,28 +343,7 @@ export class DocGenerateTool extends BaseTool {
           };
         }
         try {
-          const { getConverterEngine } =
-            await import('./converter/engine/ConverterEngine').catch(() => ({
-              getConverterEngine: undefined,
-            }));
-          const { FileTypeDetector } =
-            await import('./converter/engine/FileTypeDetector').catch(() => ({
-              FileTypeDetector: undefined,
-            }));
-          const buffer = readFileSync(sourcePath);
-          if (getConverterEngine && FileTypeDetector) {
-            const info = new FileTypeDetector().detect(
-              sourcePath,
-              statSync(sourcePath).size
-            );
-            const converted = await getConverterEngine().convertContent(
-              info,
-              buffer
-            );
-            contentFromFile = converted.markdown || buffer.toString('utf-8');
-          } else {
-            contentFromFile = buffer.toString('utf-8');
-          }
+          contentFromFile = await readFileAsMarkdown(sourcePath);
           logger.info('DocGenerateTool: content_file 读取成功', {
             sourcePath,
             length: contentFromFile.length,

@@ -27,7 +27,7 @@ import {
   assertOfficeCliJsonOk,
   runOfficeCLI,
   type OfficeCliRunResult,
-} from './officeCliClient';
+} from '@openliri/office/doc/detection/OfficeCLIClient';
 import {
   XLSX_NUMERIC_RE,
   parsePptxSlides,
@@ -38,7 +38,7 @@ import {
 } from './docMarkdown';
 import { sanitizeOfficeFileName } from './officeFileNaming';
 
-export { isOfficeCLIAvailable } from './officeCliClient';
+export { isOfficeCLIAvailable } from '@openliri/office/doc/detection/OfficeCLIClient';
 
 const logger = getLogger('tools:officeCliDocument');
 

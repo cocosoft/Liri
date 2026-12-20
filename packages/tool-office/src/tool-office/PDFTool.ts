@@ -17,6 +17,7 @@ import { deflateSync } from 'zlib';
 import { getLogger } from '@openliri/infra/monitoring';
 import { sanitizeFileName as sanitizeFileNameBase } from '@openliri/service/services/file/fileNaming';
 import { GLOBAL_OUTPUT_RECEIPT_NOTE } from './officeFileNaming';
+import { readFileAsMarkdown } from './officeContentSource';
 import { subsetTrueTypeFont } from './pdfFontSubset';
 import {
   LANG_PROFILES,
@@ -724,25 +725,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
               );
             }
             try {
-              const { getConverterEngine } =
-                await import('./converter/engine/ConverterEngine').catch(
-                  () => ({ getConverterEngine: undefined })
-                );
-              const { FileTypeDetector } =
-                await import('./converter/engine/FileTypeDetector').catch(
-                  () => ({ FileTypeDetector: undefined })
-                );
-              const buf = readFileSync(src);
-              if (getConverterEngine && FileTypeDetector) {
-                const info = new FileTypeDetector().detect(src, buf.length);
-                const converted = await getConverterEngine().convertContent(
-                  info,
-                  buf
-                );
-                effectiveContent = converted.markdown || buf.toString('utf-8');
-              } else {
-                effectiveContent = buf.toString('utf-8');
-              }
+              effectiveContent = await readFileAsMarkdown(src);
               logger.info('PDFTool: content_file 读取成功', {
                 src,
                 length: effectiveContent.length,

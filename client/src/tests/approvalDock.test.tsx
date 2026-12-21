@@ -137,4 +137,21 @@ describe("InboxBlock anchor — 消息流只读锚点", () => {
       screen.getByText(String(i18n.t("pendingApprovals.anchorHint"))),
     ).toBeTruthy();
   });
+
+  it("非审批卡（提问）在 anchor 形态仍保留交互按钮", () => {
+    const data: InboxBlockData = {
+      inboxId: "ib-question",
+      type: "question",
+      title: "需要确认",
+      content: "是否继续？",
+      status: "pending",
+      priority: "normal",
+      actions: [
+        { label: "确认", reply: "confirm", style: "primary" },
+        { label: "取消", reply: "cancel", style: "secondary" },
+      ],
+    };
+    render(<InboxBlock data={data} sessionId="sess-A" variant="anchor" />);
+    expect(screen.getByRole("button", { name: "确认" })).toBeTruthy();
+  });
 });

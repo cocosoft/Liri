@@ -100,6 +100,12 @@ export default function InboxBlock({
   const [resuming, setResuming] = useState(false);
   const addToast = useToastStore((s) => s.addToast);
   const { t } = useTranslation();
+  /**
+   * 2026-12-21：只读锚点仅用于**审批**卡（审批操作在停靠栏/全局面板）；
+   * 提问 / 授权卡（`question` / `authorization`）没有停靠栏入口，仍保留完整交互，
+   * 避免时间线里失去回答按钮。
+   */
+  const anchorReadOnly = variant === "anchor" && data.type === "approval";
   // P1-1（2026-11-06）：本会话待审批卡数量 —— 决定是否显示批量入口
   const [pendingApprovals, setPendingApprovals] = useState(0);
   // B8（2026-11-18）：批量入口改为「默认展开的逐条勾选」——这里存候选与选中集合
@@ -122,7 +128,7 @@ export default function InboxBlock({
   //（`items`），默认全选。取数失败静默（点击时后端仍会告知实际落地数量）。
   useEffect(() => {
     if (
-      variant !== "full" ||
+      anchorReadOnly ||
       data.status !== "pending" ||
       data.type !== "approval" ||
       !sessionId
@@ -161,7 +167,7 @@ export default function InboxBlock({
     return () => {
       cancelled = true;
     };
-  }, [data.status, data.type, sessionId, variant]);
+  }, [data.status, data.type, sessionId, anchorReadOnly]);
 
   /** B8：勾选/取消一条待审批卡 */
   const toggleSelected = (id: string) => {
@@ -328,7 +334,7 @@ export default function InboxBlock({
    * 审批操作在输入框上方的 `ApprovalDock` / 全局面板完成，避免卡片埋在消息流里
    * 与状态栏状态脱节。
    */
-  if (variant === "anchor") {
+  if (anchorReadOnly) {
     const typeLabel =
       (TYPE_LABEL_KEYS[data.type] && t(TYPE_LABEL_KEYS[data.type])) ||
       data.type;

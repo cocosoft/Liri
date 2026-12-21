@@ -19,7 +19,11 @@ vi.mock("@/services/filePathResolver", () => ({
   resolveFilePath: async (filePath: string) => filePath,
 }));
 
-import { createFileSlice, type FileSlice } from "../chat-file.slice";
+import {
+  buildFilePreview,
+  createFileSlice,
+  type FileSlice,
+} from "../chat-file.slice";
 
 const useTestStore = create<FileSlice>()((...args) => createFileSlice(...args));
 
@@ -52,4 +56,43 @@ describe("readFileToPreview — Office/PDF 客户端直渲", () => {
       expect(useTestStore.getState().pendingPreview).toBeUndefined();
     },
   );
+});
+
+describe("buildFilePreview — 办公模块复用 chat 文件面板加载链", () => {
+  beforeEach(() => {
+    getMock.mockClear();
+  });
+
+  it("文本类文件走 /api/file/read 并保留类型/语言", async () => {
+    getMock.mockResolvedValue({
+      content: "# hello",
+      type: "markdown",
+      language: "markdown",
+      size: 7,
+    });
+    const preview = await buildFilePreview("E:\\output\\note.md");
+    expect(getMock).toHaveBeenCalledWith("/api/file/read", {
+      params: { path: "E:\\output\\note.md" },
+    });
+    expect(preview).toMatchObject({
+      name: "note.md",
+      type: "markdown",
+      content: "# hello",
+      language: "markdown",
+      size: 7,
+    });
+  });
+
+  it("图片返回静态访问 URL，不调用文本读取接口", async () => {
+    const preview = await buildFilePreview("E:\\output\\pic.png");
+    expect(getMock).not.toHaveBeenCalled();
+    expect(preview.type).toBe("image");
+    expect(preview.content).toContain("/api/file/html/");
+  });
+
+  it("不支持的类型不调用后端接口", async () => {
+    const preview = await buildFilePreview("E:\\output\\archive.zip");
+    expect(getMock).not.toHaveBeenCalled();
+    expect(preview.type).toBe("unsupported");
+  });
 });

@@ -32,7 +32,12 @@ export {
 export { _getCachedMessages, flushSaveBlocks } from "./chat-history.slice";
 
 // Re-export file utilities
-export { inferFileType, extractFileName } from "./chat-file.slice";
+export {
+  inferFileType,
+  extractFileName,
+  buildFilePreview,
+  SUPPORTED_FILE_ACCEPT,
+} from "./chat-file.slice";
 export type { FileType } from "./chat-file.slice";
 
 /** 组合后的 Chat Store 状态类型 */

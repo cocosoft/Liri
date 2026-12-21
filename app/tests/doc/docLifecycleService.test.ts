@@ -538,16 +538,23 @@ describe('A6-1-2c DocLifecycleService', () => {
     expect(h.audits.map((a) => a.operation)).toEqual(['doc_degraded']);
   });
 
-  it('getCapabilities 扫描输出目录（仅文档文件，按 mtime 降序）', () => {
+  it('getCapabilities 扫描输出目录（支持各类文件并返回绝对路径，跳过隐藏文件）', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doc-lifecycle-'));
     try {
       fs.writeFileSync(path.join(dir, 'a.docx'), 'a');
       fs.writeFileSync(path.join(dir, 'b.txt'), 'b');
+      fs.writeFileSync(path.join(dir, '.hidden'), 'h');
       const h = makeHarness({ resolveOutputDir: () => dir });
 
       const caps = h.service.getCapabilities();
-      expect(caps.documents.map((d) => d.name)).toEqual(['a.docx']);
-      expect(caps.documents[0]?.size).toBe(1);
+      expect(caps.documents.map((d) => d.name).sort()).toEqual([
+        'a.docx',
+        'b.txt',
+      ]);
+      expect(caps.documents.every((d) => d.size === 1 && !!d.path)).toBe(true);
+      expect(caps.documents.find((d) => d.name === 'b.txt')?.path).toBe(
+        path.join(dir, 'b.txt')
+      );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

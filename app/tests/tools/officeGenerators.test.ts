@@ -209,6 +209,8 @@ describe('Phase 0 原生生成器与 doc_pipeline 修复', () => {
     expect(htmlText).toContain('class="mermaid"');
     expect(htmlText).toContain('class="math-display"');
     expect(htmlText).toContain('class="math-inline"');
+    expect(htmlText).toContain('math-fallback');
+    expect(htmlText).toContain('mermaid-fallback');
     expect(htmlText).toContain('<strong>加粗</strong>');
     expect(htmlText).not.toContain('```');
     expect(htmlText).not.toContain('**加粗**');

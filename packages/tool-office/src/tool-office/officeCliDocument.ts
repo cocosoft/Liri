@@ -334,7 +334,8 @@ function injectDocxMathIntoXml(
             if (!info) {
               out += `${openTag}${rPr}<w:t xml:space="preserve">${seg}</w:t></w:r>`;
             } else if (info.omml) {
-              out += info.omml;
+              // 隐藏回退文本：Word 显示原生 OMML；mammoth 等纯文本预览器显示可读公式
+              out += `${info.omml}<w:r><w:rPr><w:vanish/></w:rPr><w:t xml:space="preserve">${escapeXmlText(info.fallbackText)}</w:t></w:r>`;
             } else {
               out += `${openTag}${rPr}<w:t xml:space="preserve">${escapeXmlText(info.fallbackText)}</w:t></w:r>`;
             }
@@ -429,6 +430,42 @@ function injectPptxMathIntoXml(
   return output;
 }
 
+/** 为块级公式追加隐藏的可读回退文本（Word 隐藏；纯文本/预览器可见，避免公式在预览中空白）。 */
+function injectDocxDisplayMathFallbacks(
+  xml: string,
+  fallbacks: readonly string[]
+): string {
+  if (fallbacks.length === 0) return xml;
+  let index = 0;
+  const injected = xml.replace(/<\/m:oMathPara>/g, (match) => {
+    const fallbackText = fallbacks[index++];
+    if (!fallbackText) return match;
+    return `${match}<w:r><w:rPr><w:vanish/></w:rPr><w:t xml:space="preserve">${escapeXmlText(fallbackText)}</w:t></w:r>`;
+  });
+  if (index < fallbacks.length) {
+    logger.warn('officecli docx：块级公式回退文本数量多于文档内公式数量', {
+      fallbacks: fallbacks.length,
+      injected: index,
+    });
+  }
+  return injected;
+}
+
+function buildMathTokenMap(
+  formulas: readonly InlineMathFormula[],
+  ommlMap: ReadonlyMap<string, string>
+): Map<string, MathTokenInfo> {
+  const tokens = new Map<string, MathTokenInfo>();
+  for (const { token, formula } of formulas) {
+    const trimmed = formula.trim();
+    tokens.set(token, {
+      omml: ommlMap.get(trimmed),
+      fallbackText: latexToUnicode(trimmed) || trimmed,
+    });
+  }
+  return tokens;
+}
+
 function rewriteZipEntries(
   filePath: string,
   transform: (name: string, text: string) => string | null
@@ -450,8 +487,36 @@ function rewriteZipEntries(
   writeFileSync(filePath, buildZip(entries));
 }
 
-async function injectInlineMath(
-  type: OfficeDocType,
+async function injectDocxMath(
+  filePath: string,
+  formulas: readonly InlineMathFormula[],
+  displayFallbacks: readonly string[],
+  tempDir: string
+): Promise<void> {
+  if (formulas.length === 0 && displayFallbacks.length === 0) return;
+  const ommlMap =
+    formulas.length > 0
+      ? await generateOmmlMap(
+          formulas.map((item) => item.formula),
+          tempDir
+        )
+      : new Map<string, string>();
+  const tokens = buildMathTokenMap(formulas, ommlMap);
+  try {
+    rewriteZipEntries(filePath, (name, text) => {
+      if (name !== 'word/document.xml') return null;
+      let updated = injectDocxMathIntoXml(text, tokens);
+      updated = injectDocxDisplayMathFallbacks(updated, displayFallbacks);
+      return updated;
+    });
+  } catch (err) {
+    logger.warn('officecli docx：公式回退文本注入失败', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+async function injectPptxInlineMath(
   filePath: string,
   formulas: readonly InlineMathFormula[],
   tempDir: string
@@ -461,34 +526,68 @@ async function injectInlineMath(
     formulas.map((item) => item.formula),
     tempDir
   );
-  const tokens = new Map<string, MathTokenInfo>();
-  for (const { token, formula } of formulas) {
-    const trimmed = formula.trim();
-    tokens.set(token, {
-      omml: ommlMap.get(trimmed),
-      fallbackText: latexToUnicode(trimmed) || trimmed,
-    });
-  }
+  const tokens = buildMathTokenMap(formulas, ommlMap);
   try {
     rewriteZipEntries(filePath, (name, text) => {
-      if (type === 'docx') {
-        return name === 'word/document.xml'
-          ? injectDocxMathIntoXml(text, tokens)
-          : null;
-      }
-      if (type === 'pptx') {
-        return /^ppt\/slides\/slide\d+\.xml$/i.test(name)
-          ? injectPptxMathIntoXml(text, tokens)
-          : null;
-      }
-      return null;
+      return /^ppt\/slides\/slide\d+\.xml$/i.test(name)
+        ? injectPptxMathIntoXml(text, tokens)
+        : null;
     });
   } catch (err) {
-    logger.warn('officecli 行内公式注入失败，产物可能保留占位文本', {
-      type,
+    logger.warn('officecli pptx：行内公式注入失败，产物可能保留占位文本', {
       error: err instanceof Error ? err.message : String(err),
     });
   }
+}
+
+function toRelativePackageTarget(
+  relsName: string,
+  absoluteTarget: string
+): string {
+  const withoutLeading = absoluteTarget.replace(/^\/+/, '');
+  const relsIndex = relsName.lastIndexOf('_rels/');
+  const baseDir =
+    relsIndex > 0 ? relsName.slice(0, relsIndex).replace(/\/$/, '') : '';
+  if (!baseDir) return withoutLeading;
+  const fromParts = baseDir.split('/').filter(Boolean);
+  const toParts = withoutLeading.split('/').filter(Boolean);
+  let common = 0;
+  while (
+    common < fromParts.length &&
+    common < toParts.length &&
+    fromParts[common] === toParts[common]
+  ) {
+    common++;
+  }
+  const ups = Array.from({ length: fromParts.length - common }, () => '..');
+  return [...ups, ...toParts.slice(common)].join('/');
+}
+
+/**
+ * officecli 生成的 pptx 关系文件使用绝对 Target（/ppt/slides/...），
+ * 客户端 pptx-viewer 会按相对路径拼接导致 `ppt//ppt/...` 找不到幻灯片。
+ * 统一规范为相对目标（与 OOXML 常见形态一致），保证预览可解析。
+ */
+function normalizePptxRelationshipTargets(filePath: string): void {
+  const zip = ZipArchive.open(readFileSync(filePath));
+  let changed = false;
+  const entries = zip.names().map((name) => {
+    const original = zip.read(name);
+    const isRels =
+      name === '_rels/.rels' ||
+      /^ppt\/(?:.*\/)?_rels\/[^/]+\.rels$/i.test(name);
+    if (!isRels) return { name, data: original };
+    const text = original.toString('utf8');
+    const normalized = text.replace(
+      /Target="(\/[^"]+)"/g,
+      (_match, target: string) =>
+        `Target="${toRelativePackageTarget(name, target)}"`
+    );
+    if (normalized === text) return { name, data: original };
+    changed = true;
+    return { name, data: Buffer.from(normalized, 'utf-8') };
+  });
+  if (changed) writeFileSync(filePath, buildZip(entries));
 }
 
 async function addPptxTextBox(
@@ -518,12 +617,18 @@ async function addPptxTextBox(
   }
 }
 
+interface DocxRichMathState {
+  inlineFormulas: InlineMathFormula[];
+  /** 块级公式的可读回退文本（按公式出现顺序，供预览器显示） */
+  displayFallbacks: string[];
+}
+
 async function populateDocx(
   filePath: string,
   title: string,
   content: string,
   tempDir: string
-): Promise<InlineMathFormula[]> {
+): Promise<DocxRichMathState> {
   let segmentIndex = 0;
   const segments = splitDocxSegments(content);
   if (segments.length === 0) {
@@ -531,6 +636,7 @@ async function populateDocx(
   }
   const tokenPrefix = createInlineMathTokenPrefix(content);
   const formulas: InlineMathFormula[] = [];
+  const displayFallbacks: string[] = [];
 
   const addMarkdown = async (text: string): Promise<void> => {
     const mdPath = join(tempDir, `docx_${segmentIndex++}.md`);
@@ -592,7 +698,7 @@ async function populateDocx(
     await addMarkdown('```\n' + source + '\n```');
   };
 
-  const addDisplayEquation = async (formula: string): Promise<void> => {
+  const addDisplayEquation = async (formula: string): Promise<boolean> => {
     try {
       const result = await runOfficeCLI([
         'add',
@@ -607,6 +713,7 @@ async function populateDocx(
         '--json',
       ]);
       acceptOfficeCliResult(result);
+      return true;
     } catch (err) {
       logger.warn('officecli docx：公式渲染失败，回退为可读文本', {
         formula,
@@ -614,6 +721,7 @@ async function populateDocx(
       });
       const readable = latexToUnicode(formula) || formula;
       await addMarkdown(`\n${readable}\n`);
+      return false;
     }
   };
 
@@ -634,7 +742,12 @@ async function populateDocx(
       continue;
     }
     if (segment.type === 'math') {
-      await addDisplayEquation(segment.text);
+      const added = await addDisplayEquation(segment.text);
+      if (added) {
+        displayFallbacks.push(
+          latexToUnicode(segment.text) || segment.text
+        );
+      }
       continue;
     }
     const { image } = segment;
@@ -684,7 +797,7 @@ async function populateDocx(
       await addParagraph(`[图片无法嵌入：${image.alt || image.src}]`);
     }
   }
-  return formulas;
+  return { inlineFormulas: formulas, displayFallbacks };
 }
 
 async function populateXlsx(
@@ -999,8 +1112,11 @@ export async function createWithOfficeCLI(
   const tempDir = mkdtempSync(join(tmpdir(), 'liri-officecli-'));
   try {
     let inlineFormulas: InlineMathFormula[] = [];
+    let displayFallbacks: string[] = [];
     if (type === 'docx') {
-      inlineFormulas = await populateDocx(filePath, title, content, tempDir);
+      const state = await populateDocx(filePath, title, content, tempDir);
+      inlineFormulas = state.inlineFormulas;
+      displayFallbacks = state.displayFallbacks;
     } else if (type === 'xlsx') {
       await populateXlsx(filePath, content, tempDir);
     } else {
@@ -1017,8 +1133,11 @@ export async function createWithOfficeCLI(
       });
     }
 
-    if (inlineFormulas.length > 0) {
-      await injectInlineMath(type, filePath, inlineFormulas, tempDir);
+    if (type === 'docx') {
+      await injectDocxMath(filePath, inlineFormulas, displayFallbacks, tempDir);
+    } else if (type === 'pptx') {
+      await injectPptxInlineMath(filePath, inlineFormulas, tempDir);
+      normalizePptxRelationshipTargets(filePath);
     }
 
     validateGeneratedOfficeFile(type, filePath, content);

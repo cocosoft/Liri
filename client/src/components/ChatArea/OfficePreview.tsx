@@ -18,6 +18,7 @@ import DOMPurify from "dompurify";
 import { http } from "../../services/httpClient";
 import { handleClientError } from "../../utils/handleError";
 import { sanitizeDocHtml } from "../views/office/renderers/purifyConfig";
+import { normalizePptxForPreview } from "../../utils/pptxPreviewNormalize";
 import type { FilePreview } from "../../types";
 
 interface OfficePreviewProps {
@@ -126,7 +127,9 @@ export default function OfficePreview({ file }: OfficePreviewProps) {
         } else if (file.type === "pptx") {
           const { loadPresentation, getThumbnails } =
             await import("pptx-viewer");
-          const presentation = await loadPresentation(arrayBuffer);
+          const presentation = await loadPresentation(
+            normalizePptxForPreview(arrayBuffer),
+          );
           try {
             const thumbnails = getThumbnails(presentation, 720);
             sanitized = thumbnails

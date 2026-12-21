@@ -11,6 +11,7 @@ import mammoth from "mammoth";
 import * as XLSX from "xlsx";
 import { createLogger } from "../../../utils/logger";
 import { sanitizeDocHtml } from "./renderers/purifyConfig";
+import { normalizePptxForPreview } from "../../../utils/pptxPreviewNormalize";
 
 const logger = createLogger("components:office:DocPreview");
 
@@ -231,7 +232,7 @@ async function renderPptx(
     height: 540,
   });
 
-  await viewer.load(arrayBuffer);
+  await viewer.load(normalizePptxForPreview(arrayBuffer));
 
   // 添加翻页键盘快捷键样式
   container.style.display = "flex";

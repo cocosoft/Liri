@@ -36,6 +36,33 @@ function getFileIcon(name: string): string {
   return TYPE_ICONS[inferFileType(name)] ?? "📁";
 }
 
+/** 按文件类型分组过滤 */
+function matchesFilter(name: string, filter: string): boolean {
+  if (filter === "all") return true;
+  const type = inferFileType(name);
+  switch (filter) {
+    case "docx":
+    case "xlsx":
+    case "pptx":
+    case "image":
+    case "pdf":
+      return type === filter;
+    case "text":
+      return (
+        type === "markdown" ||
+        type === "json" ||
+        type === "yaml" ||
+        type === "text"
+      );
+    case "code":
+      return type === "code" || type === "html";
+    case "other":
+      return type === "audio" || type === "video" || type === "unsupported";
+    default:
+      return true;
+  }
+}
+
 export function FileList() {
   const { t } = useTranslation();
   const {
@@ -57,7 +84,7 @@ export function FileList() {
   /** 前端过滤：搜索 + 类型 */
   const filteredFiles = useMemo(() => {
     return fileList.filter((f) => {
-      if (filterType !== "all" && !f.name.endsWith(`.${filterType}`)) {
+      if (!matchesFilter(f.name, filterType)) {
         return false;
       }
       if (
@@ -271,10 +298,15 @@ export function FileList() {
 
   /** 过滤标签按钮 */
   const filterTypes: Array<{ key: string; label: string }> = [
-    { key: "all", label: "全部" },
-    { key: "docx", label: "📄 文档" },
-    { key: "xlsx", label: "📊 表格" },
-    { key: "pptx", label: "📽️ 演示" },
+    { key: "all", label: t("office.filterAll", "全部") },
+    { key: "docx", label: t("office.filterDocx", "📄 文档") },
+    { key: "xlsx", label: t("office.filterXlsx", "📊 表格") },
+    { key: "pptx", label: t("office.filterPptx", "📽️ 演示") },
+    { key: "text", label: t("office.filterText", "📝 文本") },
+    { key: "code", label: t("office.filterCode", "📜 代码") },
+    { key: "image", label: t("office.filterImage", "🖼️ 图片") },
+    { key: "pdf", label: t("office.filterPdf", "📕 PDF") },
+    { key: "other", label: t("office.filterOther", "📁 其他") },
   ];
 
   return (

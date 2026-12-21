@@ -37,7 +37,16 @@ export interface OfficeState {
   fileList: FileInfo[];
   selectedFile: FileInfo | null;
   searchQuery: string;
-  filterType: "all" | "docx" | "xlsx" | "pptx";
+  filterType:
+    | "all"
+    | "docx"
+    | "xlsx"
+    | "pptx"
+    | "text"
+    | "code"
+    | "image"
+    | "pdf"
+    | "other";
 
   // --- 预览状态 ---
   previewState: "idle" | "loading" | "success" | "error";

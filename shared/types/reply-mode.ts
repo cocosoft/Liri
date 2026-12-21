@@ -69,6 +69,8 @@ export interface ReplyModeSpec {
   costHint: ReplyCostHint;
   /** i18n key（`chat.modeAuto` 等）；前端只负责 `t(labelKey)` */
   labelKey: string;
+  /** 档位说明 i18n key（菜单中直接显示在选项下方，与权限档位一致） */
+  descKey: string;
 }
 
 /** 6 档顺序即菜单顺序（唯一事实源） */
@@ -82,6 +84,7 @@ export const REPLY_MODE_SPECS: readonly ReplyModeSpec[] = [
     turnMultiplier: 1,
     costHint: 'baseline',
     labelKey: 'chat.modeAuto',
+    descKey: 'chat.modeAutoDesc',
   },
   {
     key: 'quick',
@@ -92,6 +95,7 @@ export const REPLY_MODE_SPECS: readonly ReplyModeSpec[] = [
     turnMultiplier: 1,
     costHint: 'cheaper-model',
     labelKey: 'chat.modeQuick',
+    descKey: 'chat.modeQuickDesc',
   },
   {
     key: 'deep',
@@ -103,6 +107,7 @@ export const REPLY_MODE_SPECS: readonly ReplyModeSpec[] = [
     thinkingFloorBudget: 16000,
     costHint: 'slower-pricier',
     labelKey: 'chat.modeDeep',
+    descKey: 'chat.modeDeepDesc',
   },
   {
     key: 'code',
@@ -113,6 +118,7 @@ export const REPLY_MODE_SPECS: readonly ReplyModeSpec[] = [
     turnMultiplier: 2,
     costHint: 'slower-pricier',
     labelKey: 'chat.modeCode',
+    descKey: 'chat.modeCodeDesc',
   },
   {
     key: 'creative',
@@ -123,6 +129,7 @@ export const REPLY_MODE_SPECS: readonly ReplyModeSpec[] = [
     turnMultiplier: 1,
     costHint: 'baseline',
     labelKey: 'chat.modeCreative',
+    descKey: 'chat.modeCreativeDesc',
   },
   {
     key: 'research',
@@ -133,5 +140,6 @@ export const REPLY_MODE_SPECS: readonly ReplyModeSpec[] = [
     turnMultiplier: 1,
     costHint: 'slow-independent',
     labelKey: 'chat.modeResearch',
+    descKey: 'chat.modeResearchDesc',
   },
 ];

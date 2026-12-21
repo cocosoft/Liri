@@ -25,6 +25,8 @@ export type { ReplyChatMode, ReplyMode } from "@shared/types/reply-mode";
 export interface ReplyModeOption {
   key: ReplyMode;
   labelKey: string;
+  /** 档位说明 i18n key（菜单内直接显示在选项下方） */
+  descKey: string;
   /** 后端 `chat_mode`（快速档 = auto） */
   chatMode: ReplyChatMode;
 }
@@ -38,6 +40,7 @@ export const REPLY_MODES: readonly ReplyModeOption[] = REPLY_MODE_SPECS.map(
   (spec) => ({
     key: spec.key,
     labelKey: spec.labelKey,
+    descKey: spec.descKey,
     chatMode: spec.chatMode,
   }),
 );

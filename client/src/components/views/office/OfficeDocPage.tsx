@@ -17,6 +17,11 @@ import {
 } from "../../../stores/chat";
 import FileTypeIcon from "../../ChatArea/FileTypeIcon";
 import CreateDocModal from "./CreateDocModal";
+import {
+  OFFICE_FILE_FILTERS,
+  matchesOfficeFileFilter,
+  type OfficeFileFilter,
+} from "../../../utils/officeFileFilter";
 import RemoteTemplatePanel from "./RemoteTemplatePanel";
 
 interface TemplateDef {
@@ -77,6 +82,7 @@ export default function OfficeDocPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [docSearch, setDocSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState<OfficeFileFilter>("all");
   const [renamingName, setRenamingName] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [creatingTemplate, setCreatingTemplate] = useState<string | null>(null);
@@ -267,11 +273,12 @@ export default function OfficeDocPage() {
     handleCreateViaAI();
   }
 
-  const filteredDocs = docSearch.trim()
-    ? fileList.filter((d) =>
-        d.name.toLowerCase().includes(docSearch.trim().toLowerCase()),
-      )
-    : fileList;
+  const isFiltering = docSearch.trim() !== "" || typeFilter !== "all";
+  const filteredDocs = fileList.filter((d) => {
+    if (!matchesOfficeFileFilter(d.name, typeFilter)) return false;
+    const keyword = docSearch.trim().toLowerCase();
+    return !keyword || d.name.toLowerCase().includes(keyword);
+  });
 
   function formatSize(bytes: number): string {
     if (bytes < 1024) return bytes + "B";
@@ -472,7 +479,7 @@ export default function OfficeDocPage() {
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">
               {t("office.docList", "最近文档")} ({filteredDocs.length}
-              {docSearch.trim() ? ` / ${fileList.length}` : ""})
+              {isFiltering ? ` / ${fileList.length}` : ""})
             </h2>
             <div className="flex items-center gap-3">
               <button
@@ -497,6 +504,22 @@ export default function OfficeDocPage() {
             aria-label={t("office.searchFiles", "搜索文件")}
             className="w-full mb-3 px-3 py-1.5 text-sm border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
           />
+          <div className="flex gap-1 flex-wrap mb-3">
+            {OFFICE_FILE_FILTERS.map((ft) => (
+              <button
+                key={ft.key}
+                onClick={() => setTypeFilter(ft.key)}
+                className={`px-2 py-0.5 text-xs rounded-full transition-colors ${
+                  typeFilter === ft.key
+                    ? "bg-blue-600 text-white"
+                    : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700"
+                }`}
+                aria-pressed={typeFilter === ft.key}
+              >
+                {t(ft.labelKey, ft.defaultLabel)}
+              </button>
+            ))}
+          </div>
           {fileList.length > 0 ? (
             filteredDocs.length > 0 ? (
               <div className="border border-gray-200 dark:border-gray-700 rounded-xl divide-y divide-gray-100 dark:divide-gray-800">

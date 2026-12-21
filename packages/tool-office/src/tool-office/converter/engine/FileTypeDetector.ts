@@ -5,66 +5,11 @@ import {
   classifyZipEntries,
 } from '@openliri/infra/media/doc/formatDetect';
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
+import { mimeTypeManager } from '@openliri/infra/media/mime/MimeType';
 import type { FileInfo } from './types';
 import path from 'path';
 
 const logger = getLogger('tools:converter:detector');
-
-const EXTENSION_MIME_MAP: Record<string, string> = {
-  '.txt': 'text/plain',
-  '.text': 'text/plain',
-  '.md': 'text/markdown',
-  '.markdown': 'text/markdown',
-  '.json': 'application/json',
-  '.jsonl': 'application/jsonl',
-  '.csv': 'text/csv',
-  '.tsv': 'text/tab-separated-values',
-  '.xml': 'application/xml',
-  '.html': 'text/html',
-  '.htm': 'text/html',
-  '.xhtml': 'application/xhtml+xml',
-  '.doc': 'application/msword',
-  '.dot': 'application/msword',
-  '.docx':
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  '.dotx':
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
-  '.docm': 'application/vnd.ms-word.document.macroenabled.12',
-  '.rtf': 'application/rtf',
-  '.odt': 'application/vnd.oasis.opendocument.text',
-  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  '.xls': 'application/vnd.ms-excel',
-  '.pptx':
-    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  '.ppt': 'application/vnd.ms-powerpoint',
-  '.pdf': 'application/pdf',
-  '.epub': 'application/epub+zip',
-  '.zip': 'application/zip',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.png': 'image/png',
-  '.gif': 'image/gif',
-  '.bmp': 'image/bmp',
-  '.svg': 'image/svg+xml',
-  '.webp': 'image/webp',
-  '.ico': 'image/x-icon',
-  '.tiff': 'image/tiff',
-  '.tif': 'image/tiff',
-  '.mp3': 'audio/mpeg',
-  '.wav': 'audio/wav',
-  '.m4a': 'audio/mp4',
-  '.flac': 'audio/flac',
-  '.ogg': 'audio/ogg',
-  '.wma': 'audio/x-ms-wma',
-  '.mp4': 'video/mp4',
-  '.ipynb': 'application/x-ipynb+json',
-  '.rss': 'application/rss+xml',
-  '.atom': 'application/atom+xml',
-  '.msg': 'application/vnd.ms-outlook',
-  '.yaml': 'application/x-yaml',
-  '.yml': 'application/x-yaml',
-  '.ofd': 'application/ofd',
-};
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 const JPEG_MAGIC = Buffer.from([0xff, 0xd8, 0xff]);
@@ -76,7 +21,7 @@ const RIFF_MAGIC = Buffer.from('RIFF');
 export class FileTypeDetector {
   detect(filePath: string, fileSize: number): FileInfo {
     const ext = path.extname(filePath).toLowerCase();
-    const mimeFromExt = EXTENSION_MIME_MAP[ext] || 'application/octet-stream';
+    const mimeFromExt = mimeTypeManager.getType(filePath);
 
     const base: FileInfo = {
       path: filePath,
@@ -102,7 +47,7 @@ export class FileTypeDetector {
   ): Promise<FileInfo> {
     const fileSize = content.length;
     const ext = path.extname(filePath).toLowerCase();
-    const mimeFromExt = EXTENSION_MIME_MAP[ext] || 'application/octet-stream';
+    const mimeFromExt = mimeTypeManager.getType(filePath);
 
     const baseInfo: FileInfo = {
       path: filePath,
@@ -198,10 +143,7 @@ export class FileTypeDetector {
       };
       const ext = extByFormat[detected.format];
       if (ext) {
-        return this.makeFileInfo(
-          EXTENSION_MIME_MAP[ext] || 'application/octet-stream',
-          ext
-        );
+        return this.makeFileInfo(mimeTypeManager.getType(`file${ext}`), ext);
       }
       if (
         names.includes('META-INF/container.xml') ||

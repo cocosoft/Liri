@@ -25,6 +25,7 @@ import { existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { resolveInboundDir } from '@openliri/infra/environment';
+import { mimeTypeManager } from '@openliri/infra/media/mime/MimeType';
 import { FileRegistry } from './FileRegistry';
 import { FileSource } from './types';
 
@@ -178,7 +179,7 @@ export class FileExtractTool {
             content,
             source: FileSource.ARCHIVE_EXTRACTED,
             sourceId: archiveParentId,
-            mimeType: this.guessMimeType(relativePath),
+            mimeType: mimeTypeManager.getType(relativePath),
             description: `从归档文件解压: ${basename(archivePath)}`,
             storeZone: 'inbound',
             isArchive: false,
@@ -338,39 +339,4 @@ export class FileExtractTool {
     return files;
   }
 
-  /**
-   * 根据文件名推断 MIME 类型
-   */
-  private guessMimeType(fileName: string): string {
-    const ext = extname(fileName).toLowerCase();
-    const mimeMap: Record<string, string> = {
-      '.txt': 'text/plain',
-      '.md': 'text/markdown',
-      '.json': 'application/json',
-      '.xml': 'application/xml',
-      '.csv': 'text/csv',
-      '.html': 'text/html',
-      '.css': 'text/css',
-      '.js': 'text/javascript',
-      '.ts': 'text/typescript',
-      '.py': 'text/x-python',
-      '.rs': 'text/x-rust',
-      '.pdf': 'application/pdf',
-      '.png': 'image/png',
-      '.jpg': 'image/jpeg',
-      '.jpeg': 'image/jpeg',
-      '.gif': 'image/gif',
-      '.webp': 'image/webp',
-      '.svg': 'image/svg+xml',
-      '.mp3': 'audio/mpeg',
-      '.wav': 'audio/wav',
-      '.ogg': 'audio/ogg',
-      '.mp4': 'video/mp4',
-      '.webm': 'video/webm',
-      '.zip': 'application/zip',
-      '.gz': 'application/gzip',
-      '.tar': 'application/x-tar',
-    };
-    return mimeMap[ext] || 'application/octet-stream';
-  }
 }

@@ -40,8 +40,9 @@ import {
   statSync,
   type Stats,
 } from 'node:fs';
-import { extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { resolveDocsDir } from '@openliri/infra/environment';
+import { mimeTypeManager } from '@openliri/infra/media/mime/MimeType';
 import { createPathGuard, type PathGuard } from '@modules/query';
 import {
   vfsError,
@@ -64,34 +65,6 @@ const DEV_DOCS_DEFAULT_LIST_LIMIT = 200;
 
 /** 默认挂载点 scheme（`stat.mount` 回显；装配面按该 scheme 注册） */
 const DEV_DOCS_MOUNT_SCHEME = 'dev_docs';
-
-/** 常见文档扩展名 → MIME（`stat` / `read` 出参用；无共享工具，故此处最小自持） */
-const MIME_BY_EXT: Record<string, string> = {
-  '.md': 'text/markdown',
-  '.markdown': 'text/markdown',
-  '.txt': 'text/plain',
-  '.json': 'application/json',
-  '.yaml': 'application/yaml',
-  '.yml': 'application/yaml',
-  '.csv': 'text/csv',
-  '.html': 'text/html',
-  '.htm': 'text/html',
-  '.css': 'text/css',
-  '.js': 'text/javascript',
-  '.ts': 'text/typescript',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.pdf': 'application/pdf',
-};
-
-function guessMimeType(fileName: string): string {
-  return (
-    MIME_BY_EXT[extname(fileName).toLowerCase()] ?? 'application/octet-stream'
-  );
-}
 
 export class DevDocsDriver implements IVfsDriver {
   readonly capabilities: VfsDriverCapabilities = {
@@ -163,7 +136,7 @@ export class DevDocsDriver implements IVfsDriver {
       kind: isDir ? 'dir' : 'file',
       size: st.size,
       mtime: st.mtimeMs,
-      ...(isDir ? {} : { mimeType: guessMimeType(host) }),
+      ...(isDir ? {} : { mimeType: mimeTypeManager.getType(host) }),
       mount: this.scheme,
       readOnly: true,
     };
@@ -199,7 +172,7 @@ export class DevDocsDriver implements IVfsDriver {
 
     return {
       data: content,
-      mimeType: guessMimeType(host),
+      mimeType: mimeTypeManager.getType(host),
       size: fullSize,
       truncated,
     };

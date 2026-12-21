@@ -3,13 +3,17 @@
  * 对标 CC 的 MIME 类型识别能力
  */
 
+import { extname } from 'node:path';
+
 /**
- * MIME 类型映射
+ * MIME 类型映射（全仓扩展名 → MIME 的唯一事实源）
  */
 const MIME_MAP: Record<string, string> = {
   '.txt': 'text/plain',
+  '.text': 'text/plain',
   '.html': 'text/html',
   '.htm': 'text/html',
+  '.xhtml': 'application/xhtml+xml',
   '.css': 'text/css',
   '.js': 'application/javascript',
   '.mjs': 'application/javascript',
@@ -17,33 +21,59 @@ const MIME_MAP: Record<string, string> = {
   '.jsx': 'text/jsx',
   '.ts': 'application/typescript',
   '.tsx': 'text/typescript-jsx',
+  '.py': 'text/x-python',
+  '.rs': 'text/x-rust',
   '.json': 'application/json',
+  '.jsonl': 'application/jsonl',
   '.xml': 'application/xml',
   '.yaml': 'application/x-yaml',
   '.yml': 'application/x-yaml',
   '.md': 'text/markdown',
+  '.markdown': 'text/markdown',
   '.csv': 'text/csv',
+  '.tsv': 'text/tab-separated-values',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.gif': 'image/gif',
   '.webp': 'image/webp',
   '.bmp': 'image/bmp',
+  '.tiff': 'image/tiff',
+  '.tif': 'image/tiff',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.pdf': 'application/pdf',
   '.doc': 'application/msword',
+  '.dot': 'application/msword',
   '.docx':
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.dotx':
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
+  '.docm': 'application/vnd.ms-word.document.macroenabled.12',
+  '.rtf': 'application/rtf',
+  '.odt': 'application/vnd.oasis.opendocument.text',
   '.xls': 'application/vnd.ms-excel',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.pptx':
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.epub': 'application/epub+zip',
+  '.ofd': 'application/ofd',
+  '.ipynb': 'application/x-ipynb+json',
+  '.rss': 'application/rss+xml',
+  '.atom': 'application/atom+xml',
+  '.msg': 'application/vnd.ms-outlook',
   '.zip': 'application/zip',
   '.tar': 'application/x-tar',
   '.gz': 'application/gzip',
   '.mp3': 'audio/mpeg',
-  '.mp4': 'video/mp4',
+  '.m4a': 'audio/mp4',
   '.wav': 'audio/wav',
+  '.flac': 'audio/flac',
   '.ogg': 'audio/ogg',
+  '.wma': 'audio/x-ms-wma',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
   '.mov': 'video/quicktime',
   '.avi': 'video/x-msvideo',
   '.wasm': 'application/wasm',
@@ -70,7 +100,7 @@ export class MimeTypeManager {
    * 根据文件路径获取 MIME 类型
    */
   getType(filePath: string): string {
-    const ext = this.getFileExtension(filePath).toLowerCase();
+    const ext = extname(filePath).toLowerCase();
     return MIME_MAP[ext] || 'application/octet-stream';
   }
 
@@ -183,13 +213,6 @@ export class MimeTypeManager {
     return 'application/octet-stream';
   }
 
-  /**
-   * 获取文件扩展名
-   */
-  private getFileExtension(filePath: string): string {
-    const idx = filePath.lastIndexOf('.');
-    return idx >= 0 ? filePath.slice(idx) : '';
-  }
 }
 
 export const mimeTypeManager = new MimeTypeManager();

@@ -49,6 +49,7 @@ import {
 import { useShallow } from "zustand/shallow";
 import {
   dedupeToolCallBlocks,
+  isApprovalExpiredTurn,
   isAwaitingApprovalTurn,
 } from "../../stores/chat/chat-message-shared";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -1542,8 +1543,10 @@ function AssistantMessage({
   // - 中断判定收敛为 canceled/abort（error 已有"连接已断开"status 块，不重复提示）
   // - finishReason 判定优先：有正文被中断 → "该回复已中断"；无正文 → 沿用 H-FIX-2 文案
   // - H-FIX-2 兜底保留（兼容 finishReason 未落盘的存量消息 / thinking-only 中断）
+  const isApprovalExpired = isApprovalExpiredTurn(message);
   const isInterruptedFinish =
-    message.finishReason === "canceled" || message.finishReason === "abort";
+    !isApprovalExpired &&
+    (message.finishReason === "canceled" || message.finishReason === "abort");
   // N-45：让出轮次（持久标记 `finishReason === 'yielded'`）不得落进下方"生成中断"兜底；
   // 对用户的可见提示由**会话级提示条**承担（`YieldNoticeBar`，读后端读时派生的 yieldState）
   const isYieldFinish = message.finishReason === "yielded";
@@ -1558,6 +1561,7 @@ function AssistantMessage({
   const isNormalToolFinish =
     message.finishReason === "tool_use" ||
     message.finishReason === "stop" ||
+    isApprovalExpired ||
     isAwaitingApprovalTurn(message);
   // 2026-11-03 P1：主循环终止原因（`turn/end.terminationReason`）→ 可见徽标。
   // - `completed` / 缺失 ⇒ 不显示（正常收尾，不制造噪音）

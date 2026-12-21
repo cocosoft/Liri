@@ -208,6 +208,26 @@ export function isAwaitingApprovalTurn(message: {
 }
 
 /**
+ * 2026-12-21：该助手消息是否为「审批超时过期」收尾轮（结构化字段，不解析正文）。
+ *
+ * 过期收口会写 `turn/end{finishReason:'canceled', terminationReason:'approval_expired'}`，
+ * 事件派生消息会同时带上 canceled 与 terminationReason；前端据此**不**把它当作用户中断，
+ * 避免在过期卡/提示条之外再叠「该回复生成中断」。
+ */
+export function isApprovalExpiredTurn(message: {
+  role?: string;
+  terminationReason?: unknown;
+  metadata?: Record<string, unknown>;
+}): boolean {
+  if (message.role !== "assistant") return false;
+  const meta = message.metadata as { terminationReason?: unknown } | undefined;
+  return (
+    message.terminationReason === "approval_expired" ||
+    meta?.terminationReason === "approval_expired"
+  );
+}
+
+/**
  * 2026-11-12：把「等待审批」收尾提示从该消息里剥掉（正文 + `text` 块），其余字段原样。
  *
  * 为什么要剥：审批处理完（批准/拒绝）后，那句「⏸ 有工具调用正在等待你的审批…」会永久

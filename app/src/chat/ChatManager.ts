@@ -1052,7 +1052,6 @@ export class ChatManagerImpl implements ChatManager {
 
   /**
    * M1 事件溯源：流式过程中追加事件到 events.jsonl
-   *
    * 实现 ChatOrchestratorHost 接口，供 streamMessageFlow 在每个 chunk yield 前调用。
    * - 失败不阻断流式（CS03）
    * - `session-dir-missing` 视为主动放弃，不告警

@@ -5,16 +5,45 @@ import "highlight.js/styles/github-dark.css";
 import { handleClientError } from "../../utils/handleError";
 import bash from "highlight.js/lib/languages/bash";
 import c from "highlight.js/lib/languages/c";
+import cmake from "highlight.js/lib/languages/cmake";
 import cpp from "highlight.js/lib/languages/cpp";
+import csharp from "highlight.js/lib/languages/csharp";
 import css from "highlight.js/lib/languages/css";
+import dart from "highlight.js/lib/languages/dart";
+import dockerfile from "highlight.js/lib/languages/dockerfile";
+import dos from "highlight.js/lib/languages/dos";
+import elixir from "highlight.js/lib/languages/elixir";
+import erlang from "highlight.js/lib/languages/erlang";
+import fsharp from "highlight.js/lib/languages/fsharp";
 import go from "highlight.js/lib/languages/go";
+import graphql from "highlight.js/lib/languages/graphql";
+import groovy from "highlight.js/lib/languages/groovy";
+import haskell from "highlight.js/lib/languages/haskell";
+import ini from "highlight.js/lib/languages/ini";
 import java from "highlight.js/lib/languages/java";
 import javascript from "highlight.js/lib/languages/javascript";
 import json from "highlight.js/lib/languages/json";
+import kotlin from "highlight.js/lib/languages/kotlin";
+import latex from "highlight.js/lib/languages/latex";
+import less from "highlight.js/lib/languages/less";
+import lua from "highlight.js/lib/languages/lua";
+import makefile from "highlight.js/lib/languages/makefile";
+import ocaml from "highlight.js/lib/languages/ocaml";
+import perl from "highlight.js/lib/languages/perl";
+import php from "highlight.js/lib/languages/php";
+import powershell from "highlight.js/lib/languages/powershell";
+import properties from "highlight.js/lib/languages/properties";
+import protobuf from "highlight.js/lib/languages/protobuf";
 import python from "highlight.js/lib/languages/python";
+import r from "highlight.js/lib/languages/r";
+import ruby from "highlight.js/lib/languages/ruby";
 import rust from "highlight.js/lib/languages/rust";
+import scala from "highlight.js/lib/languages/scala";
+import scss from "highlight.js/lib/languages/scss";
 import sql from "highlight.js/lib/languages/sql";
+import swift from "highlight.js/lib/languages/swift";
 import typescript from "highlight.js/lib/languages/typescript";
+import x86asm from "highlight.js/lib/languages/x86asm";
 import xml from "highlight.js/lib/languages/xml";
 import yaml from "highlight.js/lib/languages/yaml";
 
@@ -22,22 +51,79 @@ import yaml from "highlight.js/lib/languages/yaml";
 hljs.registerLanguage("bash", bash);
 hljs.registerLanguage("shell", bash);
 hljs.registerLanguage("sh", bash);
+hljs.registerLanguage("zsh", bash);
+hljs.registerLanguage("fish", bash);
 hljs.registerLanguage("c", c);
+hljs.registerLanguage("cmake", cmake);
 hljs.registerLanguage("cpp", cpp);
+hljs.registerLanguage("csharp", csharp);
+hljs.registerLanguage("cs", csharp);
 hljs.registerLanguage("css", css);
+hljs.registerLanguage("dart", dart);
+hljs.registerLanguage("dockerfile", dockerfile);
+hljs.registerLanguage("dos", dos);
+hljs.registerLanguage("batch", dos);
+hljs.registerLanguage("bat", dos);
+hljs.registerLanguage("cmd", dos);
+hljs.registerLanguage("elixir", elixir);
+hljs.registerLanguage("ex", elixir);
+hljs.registerLanguage("erlang", erlang);
+hljs.registerLanguage("erl", erlang);
+hljs.registerLanguage("fsharp", fsharp);
+hljs.registerLanguage("fs", fsharp);
 hljs.registerLanguage("go", go);
+hljs.registerLanguage("graphql", graphql);
+hljs.registerLanguage("gql", graphql);
+hljs.registerLanguage("groovy", groovy);
+hljs.registerLanguage("haskell", haskell);
+hljs.registerLanguage("hs", haskell);
+hljs.registerLanguage("ini", ini);
+hljs.registerLanguage("toml", ini);
 hljs.registerLanguage("java", java);
 hljs.registerLanguage("javascript", javascript);
 hljs.registerLanguage("js", javascript);
+hljs.registerLanguage("jsx", javascript);
+hljs.registerLanguage("mjs", javascript);
+hljs.registerLanguage("cjs", javascript);
 hljs.registerLanguage("json", json);
+hljs.registerLanguage("kotlin", kotlin);
+hljs.registerLanguage("kt", kotlin);
+hljs.registerLanguage("latex", latex);
+hljs.registerLanguage("tex", latex);
+hljs.registerLanguage("less", less);
+hljs.registerLanguage("lua", lua);
+hljs.registerLanguage("makefile", makefile);
+hljs.registerLanguage("ocaml", ocaml);
+hljs.registerLanguage("ml", ocaml);
+hljs.registerLanguage("perl", perl);
+hljs.registerLanguage("php", php);
+hljs.registerLanguage("powershell", powershell);
+hljs.registerLanguage("ps1", powershell);
+hljs.registerLanguage("properties", properties);
+hljs.registerLanguage("protobuf", protobuf);
+hljs.registerLanguage("proto", protobuf);
 hljs.registerLanguage("python", python);
 hljs.registerLanguage("py", python);
+hljs.registerLanguage("r", r);
+hljs.registerLanguage("ruby", ruby);
+hljs.registerLanguage("rb", ruby);
 hljs.registerLanguage("rust", rust);
 hljs.registerLanguage("rs", rust);
+hljs.registerLanguage("scala", scala);
+hljs.registerLanguage("scss", scss);
+hljs.registerLanguage("sass", scss);
 hljs.registerLanguage("sql", sql);
+hljs.registerLanguage("swift", swift);
 hljs.registerLanguage("typescript", typescript);
 hljs.registerLanguage("ts", typescript);
 hljs.registerLanguage("tsx", typescript);
+hljs.registerLanguage("mts", typescript);
+hljs.registerLanguage("cts", typescript);
+hljs.registerLanguage("vue", xml);
+hljs.registerLanguage("svelte", xml);
+hljs.registerLanguage("astro", xml);
+hljs.registerLanguage("x86asm", x86asm);
+hljs.registerLanguage("asm", x86asm);
 hljs.registerLanguage("xml", xml);
 hljs.registerLanguage("html", xml);
 hljs.registerLanguage("yaml", yaml);
@@ -48,24 +134,79 @@ const LANG_DISPLAY: Record<string, string> = {
   bash: "Bash",
   shell: "Shell",
   sh: "Shell",
+  zsh: "Zsh",
+  fish: "Fish",
   c: "C",
+  cmake: "CMake",
   cpp: "C++",
+  csharp: "C#",
+  cs: "C#",
   css: "CSS",
+  dart: "Dart",
+  dockerfile: "Dockerfile",
+  dos: "Batch",
+  batch: "Batch",
+  bat: "Batch",
+  cmd: "Batch",
+  elixir: "Elixir",
+  ex: "Elixir",
+  erlang: "Erlang",
+  erl: "Erlang",
+  fsharp: "F#",
+  fs: "F#",
   go: "Go",
+  graphql: "GraphQL",
+  gql: "GraphQL",
+  groovy: "Groovy",
+  haskell: "Haskell",
+  hs: "Haskell",
+  ini: "INI / TOML",
+  toml: "TOML",
   java: "Java",
   javascript: "JavaScript",
   js: "JavaScript",
   json: "JSON",
+  kotlin: "Kotlin",
+  kt: "Kotlin",
+  latex: "LaTeX",
+  tex: "LaTeX",
+  less: "Less",
+  lua: "Lua",
+  makefile: "Makefile",
+  ocaml: "OCaml",
+  ml: "OCaml",
+  perl: "Perl",
+  php: "PHP",
+  powershell: "PowerShell",
+  ps1: "PowerShell",
+  properties: "Properties",
+  protobuf: "Protobuf",
+  proto: "Protobuf",
   python: "Python",
   py: "Python",
+  r: "R",
+  ruby: "Ruby",
+  rb: "Ruby",
   rust: "Rust",
   rs: "Rust",
+  scala: "Scala",
+  scss: "SCSS / Sass",
+  sass: "Sass",
   sql: "SQL",
+  swift: "Swift",
   typescript: "TypeScript",
   ts: "TypeScript",
   tsx: "TSX",
+  x86asm: "Assembly",
+  asm: "Assembly",
   xml: "XML",
   html: "HTML",
+  vue: "Vue",
+  svelte: "Svelte",
+  astro: "Astro",
+  hcl: "HCL",
+  text: "Text",
+  plaintext: "Text",
   yaml: "YAML",
   yml: "YAML",
 };

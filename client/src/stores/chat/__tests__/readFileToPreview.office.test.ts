@@ -95,4 +95,35 @@ describe("buildFilePreview — 办公模块复用 chat 文件面板加载链", (
     expect(getMock).not.toHaveBeenCalled();
     expect(preview.type).toBe("unsupported");
   });
+
+  it("未知扩展名尝试按文本兜底读取，疑似二进制内容判为不支持", async () => {
+    getMock.mockResolvedValueOnce({
+      content: "print('hi')",
+      type: "text",
+      size: 10,
+    });
+    const textPreview = await buildFilePreview("E:\\output\\script.xyz");
+    expect(textPreview).toMatchObject({
+      type: "text",
+      content: "print('hi')",
+    });
+
+    getMock.mockResolvedValueOnce({
+      content: "PK\u0003\u0004binary",
+      type: "text",
+      size: 10,
+    });
+    const binPreview = await buildFilePreview("E:\\output\\blob.xyz");
+    expect(binPreview.type).toBe("unsupported");
+  });
+
+  it("扩展名覆盖各类代码文件，无扩展名常见文件按名称识别", async () => {
+    const { inferFileType } = await import("../chat-file.slice");
+    expect(inferFileType("a.vue")).toBe("code");
+    expect(inferFileType("a.lua")).toBe("code");
+    expect(inferFileType("a.tsv")).toBe("text");
+    expect(inferFileType("Dockerfile")).toBe("code");
+    expect(inferFileType("Makefile")).toBe("code");
+    expect(inferFileType("README")).toBe("markdown");
+  });
 });

@@ -126,54 +126,6 @@ export function validateRequestUrl(url: string): UrlValidationResult {
   };
 }
 
-export function extractTextFromHtml(html: string, maxLength?: number): string {
-  let text = html
-    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<nav[^>]*>[\s\S]*?<\/nav>/gi, '')
-    .replace(/<footer[^>]*>[\s\S]*?<\/footer>/gi, '')
-    .replace(/<header[^>]*>[\s\S]*?<\/header>/gi, '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  if (maxLength && text.length > maxLength) {
-    text = text.substring(0, maxLength) + '...';
-  }
-
-  return text;
-}
-
-export function extractMetaTags(html: string): Record<string, string> {
-  const metaTags: Record<string, string> = {};
-
-  const namePattern =
-    /<meta\s+name=["']([^"']+)["']\s+content=["']([^"']*)["']/gi;
-  let match: RegExpExecArray | null;
-  while ((match = namePattern.exec(html)) !== null) {
-    metaTags[match[1].toLowerCase()] = match[2];
-  }
-
-  const propertyPattern =
-    /<meta\s+property=["']([^"']+)["']\s+content=["']([^"']*)["']/gi;
-  while ((match = propertyPattern.exec(html)) !== null) {
-    metaTags[match[1].toLowerCase()] = match[2];
-  }
-
-  return metaTags;
-}
-
-export function extractTitle(html: string): string | undefined {
-  const match = html.match(/<title[^>]*>([^<]*)<\/title>/i);
-  return match ? match[1].trim() : undefined;
-}
-
 export function buildUserAgent(): string {
   return buildProductUserAgent('WebFetch; compatible');
 }

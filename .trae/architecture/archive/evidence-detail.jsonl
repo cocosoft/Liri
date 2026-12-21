@@ -2100,7 +2100,6 @@
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"notes","i":15,"c":"第三方对 UA 的接受度）；③ 未收敛 §5 `N10`/`N11`（有意）。"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#0","i":0,"c":"packages/infra/src/constants/common.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#1","i":0,"c":"packages/service/src/services/api/client.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#2","i":0,"c":"packages/tool-web/src/tool-web/WebFetchTool/utils.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#3","i":0,"c":"packages/tool-web/src/tool-web/WebFetchTool/WebFetchTool.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#4","i":0,"c":"packages/tool-web/src/tool-web/WebSearchTool/WebSearchTool.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#5","i":0,"c":"packages/tool-web/src/tool-web/WebSearchTool/providers.ts"}

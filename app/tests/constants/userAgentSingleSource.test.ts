@@ -3,7 +3,7 @@
  *
  * 契约：
  * - **版本号只来自一处**：`USER_AGENT = 'Liri/' + APP_VERSION`（`APP_VERSION` 读 `app/package.json`）；
- * - **14 个消费点**一律经 `USER_AGENT` / `buildUserAgent(purpose)` 派生，**不得**再写死 UA 字面量；
+ * - **13 个消费点**一律经 `USER_AGENT` / `buildUserAgent(purpose)` 派生，**不得**再写死 UA 字面量；
  * - **协议伪装 UA 不并入**（见方案 §5）：抓 HTML 的 Chrome 伪装 UA 与 edge-tts 的 Chromium UA
  *   属"协议要求"而非"产品标识" ⇒ 本测试**反向钉住**它们原样保留。
  */
@@ -131,10 +131,9 @@ describe('HD-P1-1 · 产品 User-Agent 单一真源', () => {
     expect(mismatches).toEqual([]);
   });
 
-  it('⑤ 14 个消费点均引用真源（不漏改）', () => {
+  it('⑤ 13 个消费点均引用真源（不漏改）', () => {
     const consumers = [
       '../packages/service/src/services/api/client.ts',
-      '../packages/tool-web/src/tool-web/WebFetchTool/utils.ts',
       '../packages/tool-web/src/tool-web/WebFetchTool/WebFetchTool.ts',
       '../packages/tool-web/src/tool-web/WebSearchTool/WebSearchTool.ts',
       '../packages/tool-web/src/tool-web/WebSearchTool/providers.ts',

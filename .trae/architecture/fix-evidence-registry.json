@@ -4285,7 +4285,6 @@
       "code": [
         "packages/infra/src/constants/common.ts",
         "packages/service/src/services/api/client.ts",
-        "packages/tool-web/src/tool-web/WebFetchTool/utils.ts",
         "packages/tool-web/src/tool-web/WebFetchTool/WebFetchTool.ts",
         "packages/tool-web/src/tool-web/WebSearchTool/WebSearchTool.ts",
         "packages/tool-web/src/tool-web/WebSearchTool/providers.ts",

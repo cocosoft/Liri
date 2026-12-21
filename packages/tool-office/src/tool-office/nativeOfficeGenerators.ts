@@ -24,10 +24,17 @@ import {
 } from '@openliri/infra/system/i18n/languageProfiles';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
+  KATEX_CDN_BASE,
+  MERMAID_CDN_MODULE_URL,
+} from '@openliri/infra/media/doc/ooxmlNamespaces';
+import {
   XLSX_NUMERIC_RE,
+  latexToUnicode,
+  mermaidToReadableLines,
   parseMarkdownBlocks,
   parsePptxSlides,
   parseSheetRows,
+  stripMarkdownInline,
   type MarkdownImage,
   type MarkdownSlide,
 } from './docMarkdown';
@@ -67,13 +74,13 @@ export function xmlEscape(text: string): string {
     .replace(/'/g, '&apos;');
 }
 
-interface ZipEntry {
+export interface ZipEntry {
   name: string;
   data: Buffer;
 }
 
 /** 手写最小 ZIP 打包（deflate 压缩） */
-function buildZip(entries: ZipEntry[]): Buffer {
+export function buildZip(entries: ZipEntry[]): Buffer {
   const chunks: Buffer[] = [];
   const central: Buffer[] = [];
   let offset = 0;
@@ -265,12 +272,14 @@ interface InlineSegment {
   bold?: boolean;
   italic?: boolean;
   code?: boolean;
+  strike?: boolean;
   br?: boolean;
 }
 
 function tokenizeInline(text: string): InlineSegment[] {
   const segments: InlineSegment[] = [];
-  const re = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\n)/g;
+  const re =
+    /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|~~[^~\n]+~~|!?\[[^\]\n]+\]\([^)\n]+\)|\$\$[^$\n]+\$\$|\$[^$\n]+\$|\n)/g;
   let last = 0;
   let match: RegExpExecArray | null;
   while ((match = re.exec(text)) !== null) {
@@ -282,8 +291,22 @@ function tokenizeInline(text: string): InlineSegment[] {
       segments.push({ text: '', br: true });
     } else if (token.startsWith('**') && token.endsWith('**')) {
       segments.push({ text: token.slice(2, -2), bold: true });
+    } else if (token.startsWith('~~') && token.endsWith('~~')) {
+      segments.push({ text: token.slice(2, -2), strike: true });
     } else if (token.startsWith('`') && token.endsWith('`')) {
       segments.push({ text: token.slice(1, -1), code: true });
+    } else if (token.startsWith('$')) {
+      const formula = token.startsWith('$$')
+        ? token.slice(2, -2)
+        : token.slice(1, -1);
+      segments.push({ text: latexToUnicode(formula), italic: true });
+    } else if (token.includes('](')) {
+      const linkMatch = token.match(/^!?\[([^\]]+)\]\(([^)]+)\)$/);
+      if (linkMatch) {
+        segments.push({ text: linkMatch[1]! });
+      } else {
+        segments.push({ text: token });
+      }
     } else {
       segments.push({ text: token.slice(1, -1), italic: true });
     }
@@ -303,6 +326,7 @@ function inlineRunsXml(text: string, baseBold = false): string {
       }
       if (baseBold || seg.bold) props.push('<w:b/>');
       if (seg.italic) props.push('<w:i/>');
+      if (seg.strike) props.push('<w:strike/>');
       const rPr = props.length > 0 ? `<w:rPr>${props.join('')}</w:rPr>` : '';
       return `<w:r>${rPr}<w:t xml:space="preserve">${xmlEscape(seg.text)}</w:t></w:r>`;
     })
@@ -341,6 +365,29 @@ function docxImageParagraphXml(image: EmbeddedImage, docPrId: number): string {
       : 0.75;
   const cy = Math.max(600_000, Math.round(cx * ratio));
   return `<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${docPrId}" name="Picture ${docPrId}" descr="${xmlEscape(image.alt)}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${docPrId}" name="Picture ${docPrId}" descr="${xmlEscape(image.alt)}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${image.relId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+}
+
+/** 原生 docx 代码块：等宽字体 + 浅灰底，逐行保留缩进。 */
+function docxCodeBlockXml(text: string): string {
+  const lines = text.replace(/\r/g, '').split('\n');
+  return lines
+    .map((line) => {
+      const runs = line
+        ? `<w:r><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:eastAsia="Consolas"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr><w:t xml:space="preserve">${xmlEscape(line)}</w:t></w:r>`
+        : `<w:r><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:eastAsia="Consolas"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr><w:t xml:space="preserve"></w:t></w:r>`;
+      return `<w:p><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F4F4F4"/><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>${runs}</w:p>`;
+    })
+    .join('');
+}
+
+/** 原生 docx 块级公式 / 流程图降级行：居中排版，无原始 Markdown 围栏/美元符。 */
+function docxCenteredLinesXml(lines: readonly string[], italic = false): string {
+  return lines
+    .map(
+      (line) =>
+        `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="60" w:after="60"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/>${italic ? '<w:i/>' : ''}</w:rPr><w:t xml:space="preserve">${xmlEscape(line)}</w:t></w:r></w:p>`
+    )
+    .join('');
 }
 
 export function createNativeDocx(
@@ -414,6 +461,15 @@ export function createNativeDocx(
       }
     } else if (block.type === 'hr') {
       bodyParts.push(`<w:p>${inlineRunsXml('────────────────')}</w:p>`);
+    } else if (block.type === 'code') {
+      bodyParts.push(docxCodeBlockXml(block.text));
+    } else if (block.type === 'math') {
+      bodyParts.push(docxCenteredLinesXml([latexToUnicode(block.text) || block.text], true));
+    } else if (block.type === 'mermaid') {
+      const readable = mermaidToReadableLines(block.text);
+      bodyParts.push(
+        docxCenteredLinesXml(readable.length > 0 ? readable : [block.text])
+      );
     }
   }
 
@@ -679,19 +735,40 @@ function buildPptxSlideXml(
   langTag: string,
   imageAssets: Map<MarkdownImage, EmbeddedImage>
 ): string {
-  const titleText = slide.title || `第 ${index} 页`;
+  const titleText = stripMarkdownInline(slide.title) || `第 ${index} 页`;
+  const bodyParagraphsList: string[] = slide.lines.map(
+    (line) =>
+      `<a:p><a:r><a:rPr lang="${xmlEscape(langTag)}" sz="1800"/><a:t>${xmlEscape(stripMarkdownInline(line))}</a:t></a:r></a:p>`
+  );
+  for (const block of slide.codeBlocks) {
+    for (const codeLine of block.text.replace(/\r/g, '').split('\n')) {
+      bodyParagraphsList.push(
+        `<a:p><a:r><a:rPr lang="${xmlEscape(langTag)}" sz="1400"><a:latin typeface="Consolas"/><a:ea typeface="Consolas"/></a:rPr><a:t xml:space="preserve">${xmlEscape(codeLine)}</a:t></a:r></a:p>`
+      );
+    }
+  }
+  for (const equation of slide.equations) {
+    bodyParagraphsList.push(
+      `<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="${xmlEscape(langTag)}" sz="1800" i="1"><a:latin typeface="Cambria Math"/></a:rPr><a:t>${xmlEscape(latexToUnicode(equation) || equation)}</a:t></a:r></a:p>`
+    );
+  }
+  for (const diagram of slide.diagrams) {
+    for (const line of mermaidToReadableLines(diagram)) {
+      bodyParagraphsList.push(
+        `<a:p><a:r><a:rPr lang="${xmlEscape(langTag)}" sz="1600"/><a:t>${xmlEscape(line)}</a:t></a:r></a:p>`
+      );
+    }
+  }
   const bodyParagraphs =
-    slide.lines.length > 0
-      ? slide.lines
-          .map(
-            (line) =>
-              `<a:p><a:r><a:rPr lang="${xmlEscape(langTag)}" sz="1800"/><a:t>${xmlEscape(line)}</a:t></a:r></a:p>`
-          )
-          .join('')
+    bodyParagraphsList.length > 0
+      ? bodyParagraphsList.join('')
       : '<a:p><a:r><a:rPr lang="' +
         xmlEscape(langTag) +
         '" sz="1800"/><a:t></a:t></a:r></a:p>';
-  const hasVisual = slide.tables.length > 0 || slide.images.length > 0;
+  const hasVisual =
+    slide.tables.length > 0 ||
+    slide.images.length > 0 ||
+    slide.diagrams.length > 0;
   const shapes: string[] = [];
   let nextId = 4;
   let y = 2_286_000;
@@ -948,28 +1025,145 @@ function htmlEscape(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function markdownToHtmlBody(markdown: string): string {
+function findHtmlInlineMathEnd(text: string, start: number): number {
+  const first = text[start + 1];
+  if (first === undefined || /\s/.test(first)) return -1;
+  for (let j = start + 1; j < text.length; j++) {
+    const ch = text[j]!;
+    if (ch === '\n') return -1;
+    if (ch === '\\') {
+      j++;
+      continue;
+    }
+    if (ch === '$') {
+      if (j === start + 1) return -1;
+      if (/\s/.test(text[j - 1]!)) return -1;
+      const next = text[j + 1];
+      if (next !== undefined && /[0-9]/.test(next)) return -1;
+      return j + 1;
+    }
+  }
+  return -1;
+}
+
+/** 行内 Markdown → HTML（粗斜体/删除线/行内代码/链接/图片/公式，带 HTML 转义）。 */
+function renderInlineHtml(text: string): string {
+  let out = '';
+  let i = 0;
+  const len = text.length;
+  while (i < len) {
+    const ch = text[i]!;
+    if (ch === '\n') {
+      out += '<br/>';
+      i++;
+      continue;
+    }
+    if (ch === '`') {
+      const close = text.indexOf('`', i + 1);
+      if (close !== -1) {
+        out += `<code>${htmlEscape(text.slice(i + 1, close))}</code>`;
+        i = close + 1;
+        continue;
+      }
+    }
+    if (ch === '$') {
+      if (text[i + 1] === '$') {
+        const close = text.indexOf('$$', i + 2);
+        if (close !== -1) {
+          const formula = text.slice(i + 2, close).trim();
+          out += `<span class="math-display">$$${htmlEscape(formula)}$$</span>`;
+          i = close + 2;
+          continue;
+        }
+      } else {
+        const end = findHtmlInlineMathEnd(text, i);
+        if (end !== -1) {
+          const formula = text.slice(i + 1, end - 1);
+          out += `<span class="math-inline">\\(${htmlEscape(formula)}\\)</span>`;
+          i = end;
+          continue;
+        }
+      }
+    }
+    if (text.startsWith('![', i)) {
+      const match = text
+        .slice(i)
+        .match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+["'][^)]*["'])?\)/);
+      if (match) {
+        out += `<img src="${htmlEscape(match[2]!)}" alt="${htmlEscape(match[1] ?? '')}"/>`;
+        i += match[0].length;
+        continue;
+      }
+    }
+    if (ch === '[') {
+      const match = text
+        .slice(i)
+        .match(/^\[([^\]]+)\]\(([^)\s]+)(?:\s+["'][^)]*["'])?\)/);
+      if (match) {
+        out += `<a href="${htmlEscape(match[2]!)}">${renderInlineHtml(match[1]!)}</a>`;
+        i += match[0].length;
+        continue;
+      }
+    }
+    if (text.startsWith('**', i)) {
+      const close = text.indexOf('**', i + 2);
+      if (close !== -1) {
+        out += `<strong>${renderInlineHtml(text.slice(i + 2, close))}</strong>`;
+        i = close + 2;
+        continue;
+      }
+    }
+    if (text.startsWith('~~', i)) {
+      const close = text.indexOf('~~', i + 2);
+      if (close !== -1) {
+        out += `<del>${renderInlineHtml(text.slice(i + 2, close))}</del>`;
+        i = close + 2;
+        continue;
+      }
+    }
+    if (ch === '*') {
+      const close = text.indexOf('*', i + 1);
+      if (close > i + 1) {
+        out += `<em>${renderInlineHtml(text.slice(i + 1, close))}</em>`;
+        i = close + 1;
+        continue;
+      }
+    }
+    let j = i + 1;
+    while (j < len && !'`$![*~\n'.includes(text[j]!)) j++;
+    out += htmlEscape(text.slice(i, j));
+    i = j;
+  }
+  return out;
+}
+
+function markdownToHtmlBody(markdown: string): {
+  html: string;
+  hasMath: boolean;
+  hasMermaid: boolean;
+} {
   const out: string[] = [];
+  let hasMath = false;
+  let hasMermaid = false;
   for (const block of parseMarkdownBlocks(markdown)) {
     if (block.type === 'heading') {
-      out.push(`<h${block.level}>${htmlEscape(block.text)}</h${block.level}>`);
-    } else if (block.type === 'paragraph') {
       out.push(
-        `<p>${block.text
-          .split('\n')
-          .map((line) => htmlEscape(line))
-          .join('<br/>')}</p>`
+        `<h${block.level}>${renderInlineHtml(block.text)}</h${block.level}>`
       );
+    } else if (block.type === 'paragraph') {
+      out.push(`<p>${renderInlineHtml(block.text)}</p>`);
     } else if (block.type === 'list') {
       const tag = block.ordered ? 'ol' : 'ul';
       out.push(
-        `<${tag}>${block.items.map((item) => `<li>${htmlEscape(item)}</li>`).join('')}</${tag}>`
+        `<${tag}>${block.items.map((item) => `<li>${renderInlineHtml(item)}</li>`).join('')}</${tag}>`
       );
     } else if (block.type === 'table') {
       const rows = block.rows;
       const colCount = Math.max(1, ...rows.map((row) => row.length));
       const pad = (row: string[]) =>
-        Array.from({ length: colCount }, (_, i) => htmlEscape(row[i] ?? ''));
+        Array.from({ length: colCount }, (_, i) =>
+          renderInlineHtml(row[i] ?? '')
+        );
       const [header, ...body] = rows;
       const headCells = header ? pad(header) : [];
       out.push(
@@ -988,9 +1182,23 @@ function markdownToHtmlBody(markdown: string): string {
       );
     } else if (block.type === 'hr') {
       out.push('<hr/>');
+    } else if (block.type === 'code') {
+      out.push(
+        `<pre><code class="language-${htmlEscape(block.language)}">${htmlEscape(block.text)}</code></pre>`
+      );
+    } else if (block.type === 'math') {
+      hasMath = true;
+      out.push(
+        `<div class="math-display">$$${htmlEscape(block.text)}$$</div>`
+      );
+    } else if (block.type === 'mermaid') {
+      hasMermaid = true;
+      out.push(`<div class="mermaid">${htmlEscape(block.text)}</div>`);
     }
   }
-  return out.join('\n');
+  const html = out.join('\n');
+  if (!hasMath && /class="math-(?:inline|display)"/.test(html)) hasMath = true;
+  return { html, hasMath, hasMermaid };
 }
 
 export function createNativeHtml(
@@ -1009,7 +1217,30 @@ export function createNativeHtml(
   const latinFont =
     (lang ? LANG_PROFILES[lang]?.fontName : undefined) ?? DEFAULT_CN_FONT;
   const eastFont = lang ? cjkFontOf(lang) : DEFAULT_CN_FONT;
-  const body = markdownToHtmlBody(content);
+  const { html: body, hasMath, hasMermaid } = markdownToHtmlBody(content);
+  const mathAssets = hasMath
+    ? `<link rel="stylesheet" href="${KATEX_CDN_BASE}/dist/katex.min.css"/>
+<script src="${KATEX_CDN_BASE}/dist/katex.min.js"></script>
+<script src="${KATEX_CDN_BASE}/dist/contrib/auto-render.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  renderMathInElement(document.body, {
+    delimiters: [
+      { left: '$$', right: '$$', display: true },
+      { left: '\\\\(', right: '\\\\)', display: false },
+      { left: '\\\\[', right: '\\\\]', display: true }
+    ],
+    throwOnError: false
+  });
+});
+</script>`
+    : '';
+  const mermaidAssets = hasMermaid
+    ? `<script type="module">
+import mermaid from '${MERMAID_CDN_MODULE_URL}';
+mermaid.initialize({ startOnLoad: true, securityLevel: 'strict' });
+</script>`
+    : '';
   const html = `<!DOCTYPE html>
 <html lang="${htmlEscape(langTag)}">
 <head>
@@ -1027,10 +1258,17 @@ th { background: #f0f4f8; }
 ul, ol { padding-left: 24px; }
 hr { border: none; border-top: 1px solid #ddd; margin: 16px 0; }
 img { max-width: 100%; height: auto; }
+pre { background: #f6f8fa; border: 1px solid #e1e4e8; border-radius: 6px; padding: 12px; overflow-x: auto; line-height: 1.5; }
+code { font-family: Consolas, "Courier New", monospace; font-size: 0.92em; }
+p code, li code, td code { background: #f0f2f5; padding: 1px 4px; border-radius: 3px; }
+.math-display { display: block; text-align: center; margin: 14px 0; }
+.mermaid { text-align: center; margin: 16px 0; white-space: pre-wrap; }
 </style>
+${mathAssets}
 </head>
 <body>
 ${body}
+${mermaidAssets}
 </body>
 </html>`;
   writeFileSync(filePath, html, 'utf-8');

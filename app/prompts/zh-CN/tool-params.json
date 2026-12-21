@@ -127,7 +127,7 @@
     "file_convert.format": "Source format (optional, auto-detected if omitted)",
     "file_convert.limit": "Maximum number of lines to return for segmented Markdown output; only applies when target_format=md.",
     "file_convert.offset": "Start line number (1-based) for segmented Markdown output; only applies when target_format=md. Use it to retrieve the middle/rest of a result that was reported as truncated.",
-    "file_convert.target_format": "Target format: md (default, returns Markdown text); docx (converts locally to .docx file in output dir, no model tokens); pdf (Office docx/xlsx/pptx and legacy doc/xls/ppt/odt/ods/odp → PDF via LibreOffice Kit (preferred) or local LibreOffice, saved to output dir); xlsx (.xlsx/.xls/.ods input: recalculate formulas via LibreOffice Kit (preferred) or local LibreOffice and save .xlsx to output dir)",
+    "file_convert.target_format": "Target format: md (default, returns Markdown text); docx (converts locally to .docx file in output dir, no model tokens); pdf (Office docx/xlsx/pptx and legacy doc/xls/ppt/odt/ods/odp → PDF via LibreOffice Kit (preferred) or local LibreOffice, and Markdown/html/txt → rendered PDF with tables/flowcharts/formulas/code, saved to output dir); xlsx (.xlsx/.xls/.ods input: recalculate formulas via LibreOffice Kit (preferred) or local LibreOffice and save .xlsx to output dir)",
     "file_edit.file_path": "文件路径",
     "file_edit.new_string": "替换后的文本",
     "file_edit.old_string": "要被替换的文本",

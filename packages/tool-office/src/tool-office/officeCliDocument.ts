@@ -22,6 +22,11 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
+import {
+  OFFICE_A14_DRAWING_NS,
+  OOXML_MATH_NS,
+  OOXML_MC_NS,
+} from '@openliri/infra/media/doc/ooxmlNamespaces';
 import { validateOoxmlBuffer } from '@openliri/infra/media/doc/officeOoxmlValidation';
 import {
   assertOfficeCliJsonOk,
@@ -30,13 +35,19 @@ import {
 } from '@openliri/office/doc/detection/OfficeCLIClient';
 import {
   XLSX_NUMERIC_RE,
+  createInlineMathTokenPrefix,
+  extractInlineMath,
+  latexToUnicode,
+  mermaidToReadableLines,
   parseMarkdownBlocks,
   parsePptxSlides,
   parseSheetRows,
-  splitDocxImageSegments,
+  splitDocxSegments,
   stripMarkdownInline,
   toOfficeTableData,
+  type InlineMathFormula,
 } from './docMarkdown';
+import { buildZip } from './nativeOfficeGenerators';
 import { sanitizeOfficeFileName } from './officeFileNaming';
 
 export { isOfficeCLIAvailable } from '@openliri/office/doc/detection/OfficeCLIClient';
@@ -67,6 +78,26 @@ function extractAddedPath(stdout: string | undefined): string | null {
     const match = stdout.match(/at (\/[^\s]+)/);
     return match?.[1] ?? null;
   }
+}
+
+/** officecli 在仅有 warnings（如未识别 LaTeX 片段）时可能返回非零退出码，但 JSON success=true。 */
+function acceptOfficeCliResult(result: OfficeCliRunResult): void {
+  if (result.ok) return;
+  const stdout = result.stdout ?? '';
+  if (stdout) {
+    try {
+      const parsed = JSON.parse(stdout) as { success?: unknown };
+      if (parsed.success === true) {
+        logger.warn('officecli 返回非零退出码但操作成功（含 warnings）', {
+          error: result.error?.slice(0, 200),
+        });
+        return;
+      }
+    } catch {
+      // @ignore-catch — 非 JSON 输出按失败处理
+    }
+  }
+  throw new Error(result.error || 'officecli 调用失败');
 }
 
 function assertBatchResultsOk(result: OfficeCliRunResult): void {
@@ -155,17 +186,351 @@ function validateGeneratedOfficeFile(
   }
 }
 
+interface MathTokenInfo {
+  omml?: string;
+  fallbackText: string;
+}
+
+function escapeXmlText(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function buildTokenRegex(tokens: ReadonlyMap<string, MathTokenInfo>): RegExp {
+  const keys = [...tokens.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(`(${keys.join('|')})`, 'g');
+}
+
+/** 用临时 docx 批量生成每个公式的 OMML（`<m:oMath>`），供行内公式注入 docx/pptx。 */
+async function generateOmmlMap(
+  formulas: readonly string[],
+  tempDir: string
+): Promise<Map<string, string>> {
+  const unique: string[] = [];
+  for (const formula of formulas) {
+    const trimmed = formula.trim();
+    if (trimmed && !unique.includes(trimmed)) unique.push(trimmed);
+  }
+  const result = new Map<string, string>();
+  if (unique.length === 0) return result;
+  const ommlDocx = join(tempDir, 'inline-math-omml.docx');
+  try {
+    try {
+      unlinkSync(ommlDocx);
+    } catch {
+      // @ignore-catch — 旧临时文件不存在可忽略
+    }
+    const created = await runOfficeCLI(['create', ommlDocx, '--json']);
+    acceptOfficeCliResult(created);
+    const commands = unique.map((formula) => ({
+      command: 'add',
+      parent: '/body',
+      type: 'equation',
+      props: { formula, mode: 'display' },
+    }));
+    const batchPath = join(tempDir, 'inline-math-omml.json');
+    writeFileSync(batchPath, JSON.stringify(commands), 'utf-8');
+    const batchResult = await runOfficeCLI([
+      'batch',
+      ommlDocx,
+      '--input',
+      batchPath,
+      '--json',
+    ]);
+    acceptOfficeCliResult(batchResult);
+    let successIndexes = unique.map((_, idx) => idx);
+    try {
+      const parsed = JSON.parse(batchResult.stdout ?? '{}') as {
+        data?: { results?: Array<{ index?: number; success?: boolean }> };
+      };
+      const results = parsed.data?.results;
+      if (Array.isArray(results) && results.length > 0) {
+        successIndexes = [];
+        results.forEach((item, idx) => {
+          if (item.success !== false) {
+            successIndexes.push(
+              typeof item.index === 'number' ? item.index : idx
+            );
+          }
+        });
+        successIndexes.sort((a, b) => a - b);
+      }
+    } catch {
+      // @ignore-catch — 无 results 字段时按全部成功处理
+    }
+    await runOfficeCLI(['save', ommlDocx, '--json']);
+    await runOfficeCLI(['close', ommlDocx, '--json']);
+    if (!existsSync(ommlDocx)) return result;
+    const xml = ZipArchive.open(readFileSync(ommlDocx)).readText(
+      'word/document.xml'
+    );
+    const matches = [...xml.matchAll(/<m:oMath>([\s\S]*?)<\/m:oMath>/g)];
+    let eqIndex = 0;
+    for (const uniqueIndex of successIndexes) {
+      const formula = unique[uniqueIndex];
+      const match = matches[eqIndex];
+      eqIndex++;
+      if (formula && match) {
+        result.set(formula, `<m:oMath>${match[1]}</m:oMath>`);
+      }
+    }
+  } catch (err) {
+    logger.warn('officecli 生成 OMML 失败，公式降级为可读文本', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    await runOfficeCLI(['close', ommlDocx, '--json']);
+  }
+  return result;
+}
+
+function injectDocxMathIntoXml(
+  xml: string,
+  tokens: ReadonlyMap<string, MathTokenInfo>
+): string {
+  if (tokens.size === 0) return xml;
+  const regex = buildTokenRegex(tokens);
+  let output = regex.test(xml)
+    ? xml.replace(/<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/g, (run) => {
+        regex.lastIndex = 0;
+        if (!regex.test(run)) return run;
+        const openMatch = run.match(/^<w:r(?:\s[^>]*)?>/);
+        if (!openMatch) return run;
+        const openTag = openMatch[0];
+        const inner = run.slice(openTag.length, -'</w:r>'.length);
+        const rPr =
+          inner.match(/<w:rPr(?:\s[^>]*)?>[\s\S]*?<\/w:rPr>|<w:rPr\s*\/>/)?.[0] ??
+          '';
+        const tMatch = inner.match(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/);
+        if (!tMatch) return run;
+        const text = tMatch[1]!;
+        const remainder = inner.replace(rPr, '').replace(tMatch[0], '').trim();
+        if (remainder.length > 0) {
+          regex.lastIndex = 0;
+          let replaced = '';
+          let last = 0;
+          let match: RegExpExecArray | null;
+          while ((match = regex.exec(text)) !== null) {
+            const info = tokens.get(match[0]);
+            replaced +=
+              text.slice(last, match.index) +
+              (info ? escapeXmlText(info.fallbackText) : match[0]);
+            last = match.index + match[0].length;
+          }
+          replaced += text.slice(last);
+          return run.replace(text, replaced);
+        }
+        regex.lastIndex = 0;
+        const parts = text.split(regex);
+        let out = '';
+        for (let idx = 0; idx < parts.length; idx++) {
+          const seg = parts[idx]!;
+          if (idx % 2 === 0) {
+            if (seg.length > 0) {
+              out += `${openTag}${rPr}<w:t xml:space="preserve">${seg}</w:t></w:r>`;
+            }
+          } else {
+            const info = tokens.get(seg);
+            if (!info) {
+              out += `${openTag}${rPr}<w:t xml:space="preserve">${seg}</w:t></w:r>`;
+            } else if (info.omml) {
+              out += info.omml;
+            } else {
+              out += `${openTag}${rPr}<w:t xml:space="preserve">${escapeXmlText(info.fallbackText)}</w:t></w:r>`;
+            }
+          }
+        }
+        return out;
+      })
+    : xml;
+  // 极端情况下占位符跨 run 或被拆散：把残余占位符降级为可读文本，禁止泄露到产物
+  for (const [token, info] of tokens) {
+    if (output.includes(token)) {
+      output = output.split(token).join(escapeXmlText(info.fallbackText));
+    }
+  }
+  return output;
+}
+
+function injectPptxMathIntoXml(
+  xml: string,
+  tokens: ReadonlyMap<string, MathTokenInfo>
+): string {
+  if (tokens.size === 0) return xml;
+  const regex = buildTokenRegex(tokens);
+  const mathNs = OOXML_MATH_NS;
+  const mcNs = OOXML_MC_NS;
+  const a14Ns = OFFICE_A14_DRAWING_NS;
+  let output = regex.test(xml)
+    ? xml.replace(/<a:r(?:\s[^>]*)?>[\s\S]*?<\/a:r>/g, (run) => {
+        regex.lastIndex = 0;
+        if (!regex.test(run)) return run;
+        const openMatch = run.match(/^<a:r(?:\s[^>]*)?>/);
+        if (!openMatch) return run;
+        const openTag = openMatch[0];
+        const inner = run.slice(openTag.length, -'</a:r>'.length);
+        const rPr =
+          inner.match(
+            /<a:rPr(?:\s[^>]*)?\/>|<a:rPr(?:\s[^>]*)?>[\s\S]*?<\/a:rPr>/
+          )?.[0] ?? '';
+        const tMatch = inner.match(/<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/);
+        if (!tMatch) return run;
+        const text = tMatch[1]!;
+        const remainder = inner.replace(rPr, '').replace(tMatch[0], '').trim();
+        const runFromEscaped = (escaped: string): string =>
+          `${openTag}${rPr}<a:t xml:space="preserve">${escaped}</a:t></a:r>`;
+        const runFromText = (plain: string): string =>
+          runFromEscaped(escapeXmlText(plain));
+        if (remainder.length > 0) {
+          regex.lastIndex = 0;
+          let replaced = '';
+          let last = 0;
+          let match: RegExpExecArray | null;
+          while ((match = regex.exec(text)) !== null) {
+            const info = tokens.get(match[0]);
+            replaced +=
+              text.slice(last, match.index) +
+              (info ? escapeXmlText(info.fallbackText) : match[0]);
+            last = match.index + match[0].length;
+          }
+          replaced += text.slice(last);
+          return run.replace(text, replaced);
+        }
+        regex.lastIndex = 0;
+        const parts = text.split(regex);
+        let out = '';
+        for (let idx = 0; idx < parts.length; idx++) {
+          const seg = parts[idx]!;
+          if (idx % 2 === 0) {
+            if (seg.length > 0) out += runFromEscaped(seg);
+          } else {
+            const info = tokens.get(seg);
+            if (!info) {
+              out += runFromEscaped(seg);
+            } else if (!info.omml) {
+              out += runFromText(info.fallbackText);
+            } else {
+              const ommlWithNs = info.omml.replace(
+                /^<m:oMath(?=[\s>])/,
+                `<m:oMath xmlns:m="${mathNs}"`
+              );
+              out += `<mc:AlternateContent xmlns:mc="${mcNs}" xmlns:a14="${a14Ns}"><mc:Choice Requires="a14"><a14:m>${ommlWithNs}</a14:m></mc:Choice><mc:Fallback>${runFromText(info.fallbackText)}</mc:Fallback></mc:AlternateContent>`;
+            }
+          }
+        }
+        return out;
+      })
+    : xml;
+  for (const [token, info] of tokens) {
+    if (output.includes(token)) {
+      output = output.split(token).join(escapeXmlText(info.fallbackText));
+    }
+  }
+  return output;
+}
+
+function rewriteZipEntries(
+  filePath: string,
+  transform: (name: string, text: string) => string | null
+): void {
+  const zip = ZipArchive.open(readFileSync(filePath));
+  const entries = zip.names().map((name) => {
+    const original = zip.read(name);
+    if (!/\.xml$/i.test(name)) return { name, data: original };
+    const text = original.toString('utf8');
+    const updated = transform(name, text);
+    return {
+      name,
+      data:
+        updated === null || updated === text
+          ? original
+          : Buffer.from(updated, 'utf-8'),
+    };
+  });
+  writeFileSync(filePath, buildZip(entries));
+}
+
+async function injectInlineMath(
+  type: OfficeDocType,
+  filePath: string,
+  formulas: readonly InlineMathFormula[],
+  tempDir: string
+): Promise<void> {
+  if (formulas.length === 0) return;
+  const ommlMap = await generateOmmlMap(
+    formulas.map((item) => item.formula),
+    tempDir
+  );
+  const tokens = new Map<string, MathTokenInfo>();
+  for (const { token, formula } of formulas) {
+    const trimmed = formula.trim();
+    tokens.set(token, {
+      omml: ommlMap.get(trimmed),
+      fallbackText: latexToUnicode(trimmed) || trimmed,
+    });
+  }
+  try {
+    rewriteZipEntries(filePath, (name, text) => {
+      if (type === 'docx') {
+        return name === 'word/document.xml'
+          ? injectDocxMathIntoXml(text, tokens)
+          : null;
+      }
+      if (type === 'pptx') {
+        return /^ppt\/slides\/slide\d+\.xml$/i.test(name)
+          ? injectPptxMathIntoXml(text, tokens)
+          : null;
+      }
+      return null;
+    });
+  } catch (err) {
+    logger.warn('officecli 行内公式注入失败，产物可能保留占位文本', {
+      type,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+async function addPptxTextBox(
+  filePath: string,
+  slideNumber: number,
+  props: Record<string, string>
+): Promise<void> {
+  try {
+    const args = [
+      'add',
+      filePath,
+      `/slide[${slideNumber}]`,
+      '--type',
+      'textbox',
+    ];
+    for (const [key, value] of Object.entries(props)) {
+      args.push('--prop', `${key}=${value}`);
+    }
+    args.push('--json');
+    const result = await runOfficeCLI(args);
+    acceptOfficeCliResult(result);
+  } catch (err) {
+    logger.warn('officecli pptx：文本框写入失败', {
+      slideNumber,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
 async function populateDocx(
   filePath: string,
   title: string,
   content: string,
   tempDir: string
-): Promise<void> {
+): Promise<InlineMathFormula[]> {
   let segmentIndex = 0;
-  const segments = splitDocxImageSegments(content);
+  const segments = splitDocxSegments(content);
   if (segments.length === 0) {
     segments.push({ type: 'text', text: `# ${title}` });
   }
+  const tokenPrefix = createInlineMathTokenPrefix(content);
+  const formulas: InlineMathFormula[] = [];
 
   const addMarkdown = async (text: string): Promise<void> => {
     const mdPath = join(tempDir, `docx_${segmentIndex++}.md`);
@@ -197,9 +562,79 @@ async function populateDocx(
     assertOfficeCliJsonOk(result);
   };
 
+  const addDiagram = async (source: string): Promise<void> => {
+    const mmdPath = join(tempDir, `docx_diagram_${segmentIndex++}.mmd`);
+    writeFileSync(mmdPath, source, 'utf-8');
+    for (const render of ['auto', 'native'] as const) {
+      try {
+        const result = await runOfficeCLI([
+          'add',
+          filePath,
+          '/',
+          '--type',
+          'diagram',
+          '--prop',
+          `src=${mmdPath}`,
+          '--prop',
+          `render=${render}`,
+          '--json',
+        ]);
+        acceptOfficeCliResult(result);
+        return;
+      } catch (err) {
+        logger.warn('officecli docx：mermaid 流程图渲染失败，尝试降级', {
+          render,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    logger.warn('officecli docx：mermaid 无法渲染为图形，回退为代码块');
+    await addMarkdown('```\n' + source + '\n```');
+  };
+
+  const addDisplayEquation = async (formula: string): Promise<void> => {
+    try {
+      const result = await runOfficeCLI([
+        'add',
+        filePath,
+        '/body',
+        '--type',
+        'equation',
+        '--prop',
+        `formula=${formula}`,
+        '--prop',
+        'mode=display',
+        '--json',
+      ]);
+      acceptOfficeCliResult(result);
+    } catch (err) {
+      logger.warn('officecli docx：公式渲染失败，回退为可读文本', {
+        formula,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      const readable = latexToUnicode(formula) || formula;
+      await addMarkdown(`\n${readable}\n`);
+    }
+  };
+
   for (const segment of segments) {
     if (segment.type === 'text') {
-      if (segment.text.trim()) await addMarkdown(segment.text);
+      if (!segment.text.trim()) continue;
+      const extracted = extractInlineMath(
+        segment.text,
+        tokenPrefix,
+        formulas.length
+      );
+      formulas.push(...extracted.formulas);
+      await addMarkdown(extracted.text);
+      continue;
+    }
+    if (segment.type === 'mermaid') {
+      await addDiagram(segment.text);
+      continue;
+    }
+    if (segment.type === 'math') {
+      await addDisplayEquation(segment.text);
       continue;
     }
     const { image } = segment;
@@ -249,6 +684,7 @@ async function populateDocx(
       await addParagraph(`[图片无法嵌入：${image.alt || image.src}]`);
     }
   }
+  return formulas;
 }
 
 async function populateXlsx(
@@ -301,25 +737,42 @@ async function populateXlsx(
   assertBatchResultsOk(result);
 }
 
+interface PptxAdvancedCommand {
+  slideNumber: number;
+  kind: 'diagram' | 'equation' | 'code';
+  props: Record<string, string>;
+  fallbackText: string;
+}
+
 async function populatePptx(
   filePath: string,
   content: string,
   tempDir: string
-): Promise<void> {
+): Promise<InlineMathFormula[]> {
   const slides = parsePptxSlides(content);
+  const tokenPrefix = createInlineMathTokenPrefix(content);
+  const formulas: InlineMathFormula[] = [];
+  const tokenizeText = (text: string): string => {
+    const extracted = extractInlineMath(text, tokenPrefix, formulas.length);
+    formulas.push(...extracted.formulas);
+    return stripMarkdownInline(extracted.text);
+  };
+
   const commands: Array<{
     command: string;
     parent: string;
     type: string;
     props: Record<string, string>;
   }> = [];
+  const advanced: PptxAdvancedCommand[] = [];
 
   slides.forEach((slide, index) => {
     const slideNumber = index + 1;
     const props: Record<string, string> = {
-      title: slide.title || `第 ${slideNumber} 页`,
+      title: tokenizeText(slide.title || `第 ${slideNumber} 页`),
     };
-    if (slide.lines.length > 0) props.text = slide.lines.join('\n');
+    const lines = slide.lines.map((line) => tokenizeText(line));
+    if (lines.length > 0) props.text = lines.join('\n');
     commands.push({
       command: 'add',
       parent: '/',
@@ -328,15 +781,19 @@ async function populatePptx(
     });
 
     let visualIndex = 0;
+    const nextY = (): string => `${4 + visualIndex * 8}cm`;
     for (const table of slide.tables) {
+      const cells = table.map((row) =>
+        row.map((cell) => tokenizeText(cell))
+      );
       commands.push({
         command: 'add',
         parent: `/slide[${slideNumber}]`,
         type: 'table',
         props: {
-          data: toOfficeTableData(table),
+          data: toOfficeTableData(cells),
           x: '1.5cm',
-          y: `${4 + visualIndex * 8}cm`,
+          y: nextY(),
           width: '22cm',
         },
       });
@@ -351,25 +808,168 @@ async function populatePptx(
           src: image.src,
           alt: image.alt,
           x: '2cm',
-          y: `${4 + visualIndex * 8}cm`,
+          y: nextY(),
           width: '18cm',
           height: '9cm',
         },
       });
       visualIndex++;
     }
+    for (const block of slide.codeBlocks) {
+      const codeText = block.text
+        .replace(/\r/g, '')
+        .replace(/\t/g, '    ');
+      const lineCount = Math.max(1, codeText.split('\n').length);
+      advanced.push({
+        slideNumber,
+        kind: 'code',
+        props: {
+          text: codeText,
+          font: 'Consolas',
+          size: '12',
+          x: '1.5cm',
+          y: nextY(),
+          width: '28cm',
+          height: `${Math.min(8, Math.max(1.5, lineCount * 0.6))}cm`,
+        },
+        fallbackText: codeText,
+      });
+      visualIndex++;
+    }
+    for (const diagram of slide.diagrams) {
+      const mmdPath = join(
+        tempDir,
+        `pptx-diagram-${slideNumber}-${advanced.length}.mmd`
+      );
+      writeFileSync(mmdPath, diagram, 'utf-8');
+      advanced.push({
+        slideNumber,
+        kind: 'diagram',
+        props: {
+          src: mmdPath,
+          x: '2cm',
+          y: nextY(),
+          width: '28cm',
+        },
+        fallbackText: mermaidToReadableLines(diagram).join('\n') || diagram,
+      });
+      visualIndex++;
+    }
+    for (const equation of slide.equations) {
+      advanced.push({
+        slideNumber,
+        kind: 'equation',
+        props: {
+          formula: equation,
+          x: '2cm',
+          y: nextY(),
+          width: '28cm',
+          height: '4cm',
+        },
+        fallbackText: latexToUnicode(equation) || equation,
+      });
+      visualIndex++;
+    }
   });
 
-  const batchPath = join(tempDir, 'pptx-batch.json');
-  writeFileSync(batchPath, JSON.stringify(commands), 'utf-8');
-  const result = await runOfficeCLI([
-    'batch',
-    filePath,
-    '--input',
-    batchPath,
-    '--json',
-  ]);
-  assertBatchResultsOk(result);
+  if (commands.length > 0) {
+    const batchPath = join(tempDir, 'pptx-batch.json');
+    writeFileSync(batchPath, JSON.stringify(commands), 'utf-8');
+    const result = await runOfficeCLI([
+      'batch',
+      filePath,
+      '--input',
+      batchPath,
+      '--json',
+    ]);
+    assertBatchResultsOk(result);
+  }
+
+  for (const item of advanced) {
+    if (item.kind === 'code') {
+      await addPptxTextBox(filePath, item.slideNumber, item.props);
+      continue;
+    }
+    if (item.kind === 'diagram') {
+      let rendered = false;
+      for (const render of ['auto', 'native'] as const) {
+        try {
+          const result = await runOfficeCLI([
+            'add',
+            filePath,
+            `/slide[${item.slideNumber}]`,
+            '--type',
+            'diagram',
+            '--prop',
+            `src=${item.props.src}`,
+            '--prop',
+            `render=${render}`,
+            '--prop',
+            `x=${item.props.x}`,
+            '--prop',
+            `y=${item.props.y}`,
+            '--prop',
+            `width=${item.props.width}`,
+            '--json',
+          ]);
+          acceptOfficeCliResult(result);
+          rendered = true;
+          break;
+        } catch (err) {
+          logger.warn('officecli pptx：mermaid 流程图渲染失败，尝试降级', {
+            render,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+      if (!rendered) {
+        logger.warn('officecli pptx：mermaid 无法渲染为图形，回退为可读文本');
+        await addPptxTextBox(filePath, item.slideNumber, {
+          text: item.fallbackText,
+          x: item.props.x ?? '2cm',
+          y: item.props.y ?? '4cm',
+          width: '28cm',
+          height: '6cm',
+          size: '18',
+        });
+      }
+      continue;
+    }
+    try {
+      const result = await runOfficeCLI([
+        'add',
+        filePath,
+        `/slide[${item.slideNumber}]`,
+        '--type',
+        'equation',
+        '--prop',
+        `formula=${item.props.formula}`,
+        '--prop',
+        `x=${item.props.x}`,
+        '--prop',
+        `y=${item.props.y}`,
+        '--prop',
+        `width=${item.props.width}`,
+        '--prop',
+        `height=${item.props.height}`,
+        '--json',
+      ]);
+      acceptOfficeCliResult(result);
+    } catch (err) {
+      logger.warn('officecli pptx：公式渲染失败，回退为可读文本', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      await addPptxTextBox(filePath, item.slideNumber, {
+        text: item.fallbackText,
+        x: item.props.x ?? '2cm',
+        y: item.props.y ?? '4cm',
+        width: '28cm',
+        height: '4cm',
+        size: '20',
+      });
+    }
+  }
+  return formulas;
 }
 
 /**
@@ -398,12 +998,13 @@ export async function createWithOfficeCLI(
 
   const tempDir = mkdtempSync(join(tmpdir(), 'liri-officecli-'));
   try {
+    let inlineFormulas: InlineMathFormula[] = [];
     if (type === 'docx') {
-      await populateDocx(filePath, title, content, tempDir);
+      inlineFormulas = await populateDocx(filePath, title, content, tempDir);
     } else if (type === 'xlsx') {
       await populateXlsx(filePath, content, tempDir);
     } else {
-      await populatePptx(filePath, content, tempDir);
+      inlineFormulas = await populatePptx(filePath, content, tempDir);
     }
 
     logger.info('DocGenerateTool: 步骤4 - 保存并关闭');
@@ -414,6 +1015,10 @@ export async function createWithOfficeCLI(
       logger.warn('officecli close 失败（文件已保存）', {
         error: closeResult.error,
       });
+    }
+
+    if (inlineFormulas.length > 0) {
+      await injectInlineMath(type, filePath, inlineFormulas, tempDir);
     }
 
     validateGeneratedOfficeFile(type, filePath, content);

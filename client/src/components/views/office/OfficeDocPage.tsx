@@ -141,7 +141,7 @@ export default function OfficeDocPage() {
       const file = input.files?.[0];
       if (!file) return;
       try {
-        await officeApi.uploadDoc(file);
+        await useOfficeStore.getState().uploadAndSelectFile(file);
         await fetchDocStatus();
       } catch {
         setError(t("office.uploadFailed", "上传失败"));

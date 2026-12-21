@@ -104,6 +104,8 @@ export interface OfficeState {
   setResponsiveMode: (mode: "normal" | "drawer" | "hidden") => void;
   setTheme: (t: "light" | "dark" | "auto") => void;
   refreshFileList: () => Promise<void>;
+  /** 上传文件并刷新列表、自动选中该文件进入预览 */
+  uploadAndSelectFile: (file: File) => Promise<void>;
 
   /** 将渲染结果加入预览缓存（含 LRU 淘汰，上限 20 条） */
   addToCache: (fileId: string, html: string) => void;
@@ -207,6 +209,22 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       set({ fileList: fileInfos });
     } catch {
       // 静默失败，保持旧列表
+    }
+  },
+
+  /**
+   * 上传文件并自动选中新文件预览
+   */
+  uploadAndSelectFile: async (file) => {
+    await officeApi.uploadDoc(file);
+    await get().refreshFileList();
+    const uploaded = get().fileList.find((f) => f.name === file.name);
+    if (uploaded) {
+      set({
+        selectedFile: uploaded,
+        previewState: "loading",
+        previewError: null,
+      });
     }
   },
 

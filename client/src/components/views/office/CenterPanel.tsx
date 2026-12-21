@@ -111,6 +111,18 @@ export function CenterPanel() {
   const handleDrop = useCallback(
     async (e: React.DragEvent) => {
       e.preventDefault();
+      const droppedFiles = e.dataTransfer.files;
+      if (droppedFiles && droppedFiles.length > 0) {
+        try {
+          const store = useOfficeStore.getState();
+          for (const file of Array.from(droppedFiles)) {
+            await store.uploadAndSelectFile(file);
+          }
+        } catch {
+          // @ignore-catch — 上传失败时保持当前预览与页面可用，不弹出中断性错误
+        }
+        return;
+      }
       const fileId = e.dataTransfer.getData("text/plain");
       if (fileId) {
         const file = useOfficeStore
@@ -294,8 +306,7 @@ function EmptyState() {
       const file = input.files?.[0];
       if (!file) return;
       try {
-        await officeApi.uploadDoc(file);
-        await useOfficeStore.getState().refreshFileList();
+        await useOfficeStore.getState().uploadAndSelectFile(file);
       } catch {
         // 静默失败
       }

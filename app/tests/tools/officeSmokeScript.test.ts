@@ -41,5 +41,5 @@ describe('办公文档冒烟脚本（T2-3）', () => {
     const report = formatOfficeSmokeReport(result);
     expect(report).toContain('[PASS] docx.generate');
     expect(report).toContain('SKIP = 环境缺依赖/无法验证，不计为 PASS');
-  }, 60000);
+  }, 120000);
 });

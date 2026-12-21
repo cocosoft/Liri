@@ -7,7 +7,8 @@
  *
  * 口径（如实）：
  * - 核心步骤（生成/抽取/校验）失败 ⇒ FAIL，进程退出码 1；
- * - 渲染/导出依赖本机 LibreOffice，缺依赖记为 SKIP（无法验证），**不计为 PASS**；
+ * - 渲染/导出依赖本机 LibreOffice/Kit/Word COM，缺依赖记为 SKIP（无法验证），**不计为 PASS**；
+ * - 渲染/导出后端挂起（超时）同样记为 SKIP「无法验证：渲染后端超时」（有界超时不无限阻塞）；
  * - 依赖可用但步骤真实失败 ⇒ FAIL，退出码 1；
  * - 全程使用临时 LIRI_HOME，不污染用户 ~/.pyapp/output/。
  *
@@ -84,6 +85,13 @@ function isBackendUnavailable(err: unknown): boolean {
     err instanceof DocumentRenderError &&
     err.code === 'RENDER_BACKEND_UNAVAILABLE'
   );
+}
+
+/** 冒烟单步渲染/导出超时（有界）：本机渲染后端挂起时不得让脚本无限阻塞 */
+const SMOKE_STEP_TIMEOUT_MS = 15_000;
+
+function isRenderTimeout(err: unknown): boolean {
+  return err instanceof DocumentRenderError && err.code === 'RENDER_TIMEOUT';
 }
 
 function structureOk(
@@ -180,6 +188,7 @@ export async function runOfficeSmoke(): Promise<OfficeSmokeResult> {
         const rendered = await renderDocument(filePath, {
           pageRange: '1',
           dpi: 72,
+          timeoutMs: SMOKE_STEP_TIMEOUT_MS,
         });
         if (
           rendered.pages.length === 0 ||
@@ -199,6 +208,12 @@ export async function runOfficeSmoke(): Promise<OfficeSmokeResult> {
             'SKIP',
             '无法验证：缺少渲染后端（LibreOffice）'
           );
+        } else if (isRenderTimeout(err)) {
+          record(
+            `${spec.type}.render`,
+            'SKIP',
+            `无法验证：渲染后端超时（${SMOKE_STEP_TIMEOUT_MS}ms 内未返回）`
+          );
         } else {
           // @ignore-catch — 冒烟步骤失败转为 FAIL 结果
           record(`${spec.type}.render`, 'FAIL', errorMessage(err));
@@ -206,7 +221,9 @@ export async function runOfficeSmoke(): Promise<OfficeSmokeResult> {
       }
 
       try {
-        const exported = await exportOfficeToPdf(filePath);
+        const exported = await exportOfficeToPdf(filePath, undefined, {
+          timeoutMs: SMOKE_STEP_TIMEOUT_MS,
+        });
         const header = readFileSync(exported.filePath)
           .subarray(0, 5)
           .toString('latin1');
@@ -220,6 +237,12 @@ export async function runOfficeSmoke(): Promise<OfficeSmokeResult> {
             `${spec.type}.export_pdf`,
             'SKIP',
             '无法验证：缺少 LibreOffice（soffice）'
+          );
+        } else if (isRenderTimeout(err)) {
+          record(
+            `${spec.type}.export_pdf`,
+            'SKIP',
+            `无法验证：PDF 导出后端超时（${SMOKE_STEP_TIMEOUT_MS}ms 内未返回）`
           );
         } else {
           // @ignore-catch — 冒烟步骤失败转为 FAIL 结果

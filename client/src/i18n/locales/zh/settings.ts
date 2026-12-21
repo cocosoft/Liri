@@ -599,6 +599,7 @@ const zhSettings = {
     notificationsChannelNone: "关闭",
     notificationsIdleThreshold: "空闲阈值",
     notificationsIdleThresholdDesc: "超过此时间未响应时发送通知",
+    notificationsIdleThresholdUnit: "毫秒",
     notificationsTaskComplete: "任务完成通知",
     notificationsTaskCompleteDesc: "任务执行完成时发送通知",
     notificationsInputNeeded: "需要输入通知",

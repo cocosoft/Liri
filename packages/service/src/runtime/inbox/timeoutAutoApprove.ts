@@ -37,8 +37,9 @@ export function parseTimeoutAutoApproveEnabled(raw: unknown): boolean {
 
 export function resolveTimeoutAutoApproveEnabled(): boolean {
   try {
+    // getConfigValue：兼容 config.json 顶层点号键与嵌套 `permission.approvalTimeoutAutoApprove`
     return parseTimeoutAutoApproveEnabled(
-      configManager.getValue<unknown>(APPROVAL_TIMEOUT_AUTO_APPROVE_KEY)
+      configManager.getConfigValue<unknown>(APPROVAL_TIMEOUT_AUTO_APPROVE_KEY)
     );
   } catch {
     // @ignore-catch — 读配置失败按默认（关闭）处理

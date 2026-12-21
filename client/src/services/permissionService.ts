@@ -116,6 +116,11 @@ export interface PermissionRulesResponse {
   approvalRules?: ApprovalRulesGroup;
   /** R3：暂停全部持久化放行的开关状态 */
   approvalPause?: ApprovalPauseState;
+  /** 2026-12-21：审批超时策略（默认拒绝；可选低风险本地写自动批准） */
+  approvalTimeoutAutoApprove?: {
+    enabled: boolean;
+    configKey?: string;
+  };
   /** R5：近 N 天被转审批的未收录命令（无样本 ⇒ null） */
   unknownCommandSuggestions?: UnknownCommandSuggestions | null;
   /** R1.5：B 体系命令级策略（只读；未配置 ⇒ null） */
@@ -381,6 +386,13 @@ export const permissionService = {
   /** 细粒度 RBAC 快照（角色 / 用户 / 资源 / 绑定） */
   async getRbac(): Promise<RbacSnapshot> {
     return http.get<RbacSnapshot>(ENDPOINTS.permissions.rbac);
+  },
+
+  /** 2026-12-21：审批超时自动批准策略开关（默认关闭） */
+  async setApprovalTimeoutAutoApprove(enabled: boolean): Promise<void> {
+    await http.put("/v1/config/permission.approvalTimeoutAutoApprove", {
+      value: enabled,
+    });
   },
 
   /**

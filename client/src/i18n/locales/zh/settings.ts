@@ -1090,6 +1090,11 @@ const zhSettings = {
     toolsRulesPauseHint:
       "开启后审批卡不再新增放行，已生成的放行规则也不参与判定（列表保留，可逐条撤销）。",
     toolsRulesPauseEnabled: "已暂停",
+    toolsRulesTimeoutAutoApproveLabel: "超时后自动批准低风险本地写",
+    toolsRulesTimeoutAutoApproveEnabled: "已开启",
+    toolsRulesTimeoutAutoApproveHint:
+      "默认关闭：审批超时按拒绝处理。开启后，仅工作区内可逆本地写（文件写入/编辑，非命令、非删除改名、非外部操作）在超时后自动批准一次，并记录审计。",
+    toolsRulesTimeoutAutoApproveFailed: "切换超时自动批准策略失败",
     toolsRulesPauseSessionLabel: "仅对当前会话暂停",
     toolsRulesPauseSessionNoSession: "当前没有活跃会话",
     toolsRulesPauseSessionCount: "按会话暂停 · {{count}}",

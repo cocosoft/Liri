@@ -75,6 +75,9 @@ import {
   resolveToolCallTurns,
   type ApprovalResumeBinding,
 } from './approvalBinding';
+// 2026-12-21：续跑工具轮消费的 todo 必须落 assistant/todo 事件（与流式主路径同源），
+// 否则审批续跑后的 todo_write 完成态不会进入事件日志，前端任务卡永远停在旧进度。
+import { buildTodoEventData } from '../orchestrator/streamMessageHelpers';
 
 import { StreamingAutoCheckpoint } from '../services/StreamingAutoCheckpoint';
 // 2026-12-06：续跑前把状态机从 requires_action 复位到 running（与 pauseForApproval 同风格）
@@ -1021,12 +1024,41 @@ export class ChatStreamResume {
       let loopStep = await loopIter.next();
       // N-6：本条消息（续跑轮唯一持久化的 assistant）已写过的 tool_call 事件数
       let toolCallEventsWritten = 0;
+      // 2026-12-21：消费 ReActToolLoop 收集的 pendingTodos → 落 assistant/todo + yield todo
+      // （与 streamMessageToolLoop 同口径；消耗即清空，故循环内与收尾各调一次兜底）
+      const drainPendingTodos = async (): Promise<ChatStreamChunk[]> => {
+        const chunks: ChatStreamChunk[] = [];
+        for (const todoData of loop.getPendingTodos()) {
+          try {
+            await deps.appendStreamEvent(sessionId, {
+              type: 'assistant/todo',
+              schemaVersion: 1,
+              seq: 0,
+              time: Date.now(),
+              sessionId,
+              data: buildTodoEventData(todoData),
+            } as LiriEvent);
+          } catch {
+            // @ignore-catch — todo 事件落盘失败不阻断续跑（CS03）
+          }
+          chunks.push({
+            type: 'todo',
+            content: JSON.stringify(todoData),
+            sessionId,
+            todoData,
+          } as ChatStreamChunk);
+        }
+        return chunks;
+      };
       // N-6：**被重放**的调用在原始回合已写过 assistant/tool_call 事件（tool_start 在
       // 审批闸门之前发出）⇒ 不再重复写，避免同一 callId 挂到两条助手消息上（重复工具卡）。
       // （`replayedCallIds` 已在 ctx 装配前定义，供后处理补写判定复用）
       while (!loopStep.done) {
         const reactEvent = loopStep.value;
         for (const chunk of reactEventsToChunks(reactEvent, sessionId)) {
+          yield chunk;
+        }
+        for (const chunk of await drainPendingTodos()) {
           yield chunk;
         }
         // N-6（2026-11-06）：与流式主路径同口径，在工具启动时写 assistant/tool_call 事件，
@@ -1060,6 +1092,10 @@ export class ChatStreamResume {
           }
         }
         loopStep = await loopIter.next();
+      }
+      // 收尾补偿：最后一批工具结果产生的 todo 若未在事件循环内消费，此处补落盘 + 下发
+      for (const chunk of await drainPendingTodos()) {
+        yield chunk;
       }
       loopMessage = loopStep.value; // ReActToolLoop.run 返回值（finalize 的 Message）
 

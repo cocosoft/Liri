@@ -70,6 +70,7 @@ export default function OfficePage() {
 
   /** P0-3：selectedFile 变更时触发保存 */
   const selectedFileName = useOfficeStore((s) => s.selectedFile?.name);
+  const hasSelectedFile = useOfficeStore((s) => Boolean(s.selectedFile));
   const prevSelectedFileRef = useRef(selectedFileName);
   useEffect(() => {
     if (prevSelectedFileRef.current !== selectedFileName) {
@@ -482,6 +483,12 @@ export default function OfficePage() {
           gridTemplateColumns: gridColumns,
           gridTemplateRows: "100%",
           transition: "grid-template-columns 0.3s ease",
+          // 2026-12-21：drawer 模式且未选中文档时，为抽屉预留右侧宽度 ——
+          // 否则空态居中的主按钮会被覆盖层遮住一半（1024–1279px 窗口）
+          paddingRight:
+            rightPanelVisible && rightPanelMode === "drawer" && !hasSelectedFile
+              ? rightPanelW
+              : undefined,
         }}
         role="application"
         aria-label={t("office.title", "办公")}

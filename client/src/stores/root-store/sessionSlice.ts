@@ -622,6 +622,25 @@ export const createSessionSlice: StateCreator<
       return existingProjectSession.id;
     }
 
+    // 模块作用域会话（office/media/calendar/translation/knowledge）：
+    // createSession 时 workspaceId 已归一为空串（N-63），而这里 wtId 是模块名本身
+    // （"office" 等）⇒ 上方按 workspaceId === wtId 复用永远匹配不到，导致每次进入模块
+    // 都新建幽灵会话（dev StrictMode 双建 2 条）且上次模块上下文（如 office fileRef）
+    // 永远无法恢复。按 moduleType 复用最近一条无工作区归属的会话。
+    if (isModuleScopeWorkspaceId(wtId) && moduleType !== "chat") {
+      const existingModuleSession = Object.values(get().sessions)
+        .filter((s) => s.moduleType === moduleType && !s.workspaceId)
+        .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      if (existingModuleSession) {
+        set({ currentSessionId: existingModuleSession.id });
+        logger.debug("getOrCreateSession:复用模块作用域会话", {
+          moduleType,
+          sessionId: existingModuleSession.id,
+        });
+        return existingModuleSession.id;
+      }
+    }
+
     // 项目下确无会话时才创建（正常路径下"首个会话"由 ProjectsPage.init() 经落库创建；
     // 此处保留本地创建作为兜底，避免 UI 无会话可用）
     logger.debug("getOrCreateSession:创建新会话", {

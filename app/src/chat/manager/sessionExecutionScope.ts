@@ -1,0 +1,94 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * 会话执行作用域（P1-3，2026-12-21）
+ *
+ * 每次新执行（新流/续跑/切换/删除重建）推进会话 epoch；异步回调在提交前用
+ * `assertScopeCurrent` / `runInSessionScope` 校验自己仍属于当前执行代次，
+ * 旧代次提交统一返回 `STALE_EXECUTION_COMMIT` 并计数，禁止静默写入。
+ */
+
+export interface SessionExecutionScope {
+  sessionId: string;
+  epoch: number;
+  turnId: number | string;
+  createdAt: number;
+}
+
+export class StaleExecutionScopeError extends Error {
+  readonly code = 'STALE_EXECUTION_COMMIT' as const;
+  readonly scope: SessionExecutionScope;
+  readonly currentEpoch: number;
+
+  constructor(scope: SessionExecutionScope, currentEpoch: number) {
+    super(
+      `execution scope stale: session=${scope.sessionId} epoch=${scope.epoch} current=${currentEpoch}`
+    );
+    this.name = 'StaleExecutionScopeError';
+    this.scope = scope;
+    this.currentEpoch = currentEpoch;
+  }
+}
+
+const sessionEpochs = new Map<string, number>();
+let staleExecutionCommits = 0;
+
+/** 捕获当前会话执行代次（首次执行从 epoch 0 开始） */
+export function createExecutionScope(
+  sessionId: string,
+  turnId: number | string
+): SessionExecutionScope {
+  return {
+    sessionId,
+    epoch: sessionEpochs.get(sessionId) ?? 0,
+    turnId,
+    createdAt: Date.now(),
+  };
+}
+
+/** 推进会话执行代次（会话删除/切换/新执行）；返回新 epoch */
+export function advanceSessionEpoch(sessionId: string): number {
+  const next = (sessionEpochs.get(sessionId) ?? 0) + 1;
+  sessionEpochs.set(sessionId, next);
+  return next;
+}
+
+/** 作用域是否仍指向该会话当前执行代次 */
+export function isScopeCurrent(scope: SessionExecutionScope): boolean {
+  return (sessionEpochs.get(scope.sessionId) ?? 0) === scope.epoch;
+}
+
+/** 校验作用域仍为当前代次；否则计数并抛出 STALE_EXECUTION_COMMIT */
+export function assertScopeCurrent(scope: SessionExecutionScope): void {
+  if (isScopeCurrent(scope)) return;
+  staleExecutionCommits += 1;
+  throw new StaleExecutionScopeError(
+    scope,
+    sessionEpochs.get(scope.sessionId) ?? 0
+  );
+}
+
+/**
+ * 在当前执行作用域内运行异步任务：进入前和完成后都校验代次。
+ * 旧代次不执行函数体；执行期间代次变化则拒绝提交结果。
+ */
+export async function runInSessionScope<T>(
+  scope: SessionExecutionScope,
+  fn: () => Promise<T> | T
+): Promise<T> {
+  assertScopeCurrent(scope);
+  const result = await fn();
+  assertScopeCurrent(scope);
+  return result;
+}
+
+export function getStaleExecutionCommitCount(): number {
+  return staleExecutionCommits;
+}
+
+/** 仅测试用重置 */
+export function __resetSessionExecutionScopeForTests(): void {
+  sessionEpochs.clear();
+  staleExecutionCommits = 0;
+}

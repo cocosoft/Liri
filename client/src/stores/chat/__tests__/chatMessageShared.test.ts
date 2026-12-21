@@ -27,6 +27,7 @@ import {
   dedupeToolCallBlocks,
   hasPendingApproval,
   hasPendingApprovalCard,
+  isApprovalExpiredTurn,
   markApprovalResolvedInMessages,
   parseApprovalSignal,
   parseToolResultObject,
@@ -232,6 +233,35 @@ describe("stripStaleApprovalNotice — 审批等待收尾提示剥离（2026-11-
   it("顶层 finishReason 标记同样生效（事件派生消息）", () => {
     const msg = { role: "assistant", content: notice, finishReason: "awaiting_approval" };
     expect(stripStaleApprovalNotice(msg).content).toBe("");
+  });
+});
+
+describe("isApprovalExpiredTurn — 审批超时过期收尾识别（2026-12-21）", () => {
+  it("顶层 / metadata 的 approval_expired 均识别为过期轮（仅 assistant）", () => {
+    expect(
+      isApprovalExpiredTurn({
+        role: "assistant",
+        terminationReason: "approval_expired",
+      }),
+    ).toBe(true);
+    expect(
+      isApprovalExpiredTurn({
+        role: "assistant",
+        metadata: { terminationReason: "approval_expired" },
+      }),
+    ).toBe(true);
+    expect(
+      isApprovalExpiredTurn({
+        role: "user",
+        terminationReason: "approval_expired",
+      }),
+    ).toBe(false);
+    expect(
+      isApprovalExpiredTurn({
+        role: "assistant",
+        terminationReason: "canceled",
+      }),
+    ).toBe(false);
   });
 });
 

@@ -49,6 +49,8 @@ const BACKEND_TERMINATION_REASONS = [
   // 2026-12-11：重读收敛（新增原因码）与 yield 让出（抑制提示）
   "read_reexplore",
   "yielded",
+  // 2026-12-21：审批超时过期（未执行）由过期卡/提示条承载，抑制通用终止提示
+  "approval_expired",
 ] as const;
 
 describe("P0-5 终止原因覆盖面", () => {
@@ -121,6 +123,10 @@ describe("P0-5 终止原因覆盖面", () => {
 
   it("2026-12-11：yield 让出（等待子代理）⇒ 不显示「异常结束」", () => {
     expect(getTerminationNotice("yielded")).toBeNull();
+  });
+
+  it("2026-12-21：审批超时过期 ⇒ 不显示「异常结束」", () => {
+    expect(getTerminationNotice("approval_expired")).toBeNull();
   });
 
   it("N-13：输出预算耗尽 ⇒ 独立分组（不再落「未知原因」兜底）", () => {

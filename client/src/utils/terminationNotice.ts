@@ -109,6 +109,11 @@ export const SUPPRESSED_TERMINATION_REASONS = Object.freeze([
    * 既非完成也非失败 ⇒ 不再叠"异常结束"提示；恢复状态由 yield 通路承载。
    */
   "yielded",
+  /**
+   * 2026-12-21：审批卡超时过期（未执行）由过期卡块 + `ApprovalExpiredNoticeBar` 承载，
+   * 不再叠加「本轮异常结束（原因码：approval_expired）」。
+   */
+  "approval_expired",
 ]);
 
 const SUPPRESSED = new Set<string>(SUPPRESSED_TERMINATION_REASONS);

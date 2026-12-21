@@ -1139,6 +1139,13 @@ const enSettings = {
     toolsRulesPauseHint:
       "When on, approval cards no longer add allows and existing approval-generated rules stop applying (they stay listed and can still be revoked one by one).",
     toolsRulesPauseEnabled: "Paused",
+    toolsRulesTimeoutAutoApproveLabel:
+      "Auto-approve low-risk local writes on timeout",
+    toolsRulesTimeoutAutoApproveEnabled: "Enabled",
+    toolsRulesTimeoutAutoApproveHint:
+      "Off by default: timed-out approvals are denied. When enabled, only reversible local writes inside the workspace (file write/edit; no shell, deletion/rename, or external actions) are auto-approved once on timeout and audited.",
+    toolsRulesTimeoutAutoApproveFailed:
+      "Failed to update the timeout auto-approval policy",
     toolsRulesPauseSessionLabel: "Pause for the current session only",
     toolsRulesPauseSessionNoSession: "No active session",
     toolsRulesPauseSessionCount: "Paused sessions · {{count}}",

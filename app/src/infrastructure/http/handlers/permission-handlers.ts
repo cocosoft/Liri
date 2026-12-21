@@ -175,6 +175,23 @@ export async function handleListPermissionRules(
     );
     // F2：暂停状态只读一次（避免同一响应里多次读配置）
     const approvalPauseState = readApprovalPauseState();
+    // 2026-12-21：超时自动批准策略（默认关闭；配置键 permission.approvalTimeoutAutoApprove）
+    let approvalTimeoutAutoApprove = {
+      enabled: false,
+      configKey: 'permission.approvalTimeoutAutoApprove',
+    };
+    try {
+      const {
+        resolveTimeoutAutoApproveEnabled,
+        APPROVAL_TIMEOUT_AUTO_APPROVE_KEY,
+      } = await import('@openliri/service/runtime/inbox/timeoutAutoApprove');
+      approvalTimeoutAutoApprove = {
+        enabled: resolveTimeoutAutoApproveEnabled(),
+        configKey: APPROVAL_TIMEOUT_AUTO_APPROVE_KEY,
+      };
+    } catch {
+      // @ignore-catch — 策略模块不可用时按默认关闭返回（不阻断规则列表）
+    }
     res.end(
       JSON.stringify({
         rules: [...rules.map(serializeRule), ...settingsRules],
@@ -194,6 +211,8 @@ export async function handleListPermissionRules(
           workspaces: approvalPauseState.workspaces,
           configKey: APPROVAL_PAUSE_CONFIG_KEY,
         },
+        // 2026-12-21：审批超时策略（默认拒绝；可选低风险本地写自动批准）
+        approvalTimeoutAutoApprove,
         // R5：本周未收录命令摘要（设置页提示 + "去添加规则"跳转；无样本 ⇒ null，不编造 0）
         unknownCommandSuggestions: readUnknownCommandDigest({
           sinceDays: 7,

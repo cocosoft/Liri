@@ -11,25 +11,29 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { configManager } from '@openliri/infra/config';
 import { inboxManager } from '@openliri/service/runtime/InboxManager';
 
-const originalGetValue = configManager.getValue.bind(configManager);
+const originalGetConfigValue = configManager.getConfigValue.bind(configManager);
 let autoApproveEnabled = false;
 
 beforeEach(() => {
   autoApproveEnabled = false;
   (
-    configManager as unknown as { getValue: typeof configManager.getValue }
-  ).getValue = ((key: string, defaultValue?: unknown) => {
+    configManager as unknown as {
+      getConfigValue: typeof configManager.getConfigValue;
+    }
+  ).getConfigValue = ((key: string) => {
     if (key === 'permission.approvalTimeoutAutoApprove') {
       return autoApproveEnabled;
     }
-    return originalGetValue(key, defaultValue);
-  }) as typeof configManager.getValue;
+    return originalGetConfigValue(key);
+  }) as typeof configManager.getConfigValue;
 });
 
 afterEach(() => {
   (
-    configManager as unknown as { getValue: typeof configManager.getValue }
-  ).getValue = originalGetValue;
+    configManager as unknown as {
+      getConfigValue: typeof configManager.getConfigValue;
+    }
+  ).getConfigValue = originalGetConfigValue;
 });
 
 function approvalInput(sessionId: string, metadata: Record<string, unknown>) {

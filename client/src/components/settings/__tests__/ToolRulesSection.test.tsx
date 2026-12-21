@@ -41,6 +41,7 @@ const deleteRule = vi.fn();
 const getRulesHealth = vi.fn();
 const setApprovalPause = vi.fn();
 const updateApprovalPause = vi.fn();
+const setApprovalTimeoutAutoApprove = vi.fn();
 vi.mock("../../../services/permissionService", async (importOriginal) => {
   const actual =
     await importOriginal<
@@ -56,6 +57,8 @@ vi.mock("../../../services/permissionService", async (importOriginal) => {
       getRulesHealth: (...a: unknown[]) => getRulesHealth(...a),
       setApprovalPause: (...a: unknown[]) => setApprovalPause(...a),
       updateApprovalPause: (...a: unknown[]) => updateApprovalPause(...a),
+      setApprovalTimeoutAutoApprove: (...a: unknown[]) =>
+        setApprovalTimeoutAutoApprove(...a),
     },
   };
 });
@@ -128,6 +131,7 @@ beforeEach(() => {
     configKey: "permission.pauseApprovalPersistence",
     message: "",
   });
+  setApprovalTimeoutAutoApprove.mockReset().mockResolvedValue(undefined);
   // F2：细粒度暂停依赖"当前会话 / 当前工作区"；每个用例从未绑定起跑
   useRootStore.setState({ currentSessionId: null, chatSessions: [] });
 });
@@ -141,9 +145,9 @@ describe("ToolRulesSection — 空数据如实降级", () => {
     });
     // `unknownCommandSuggestions` 缺省（= null）⇒ 不出现提示块
     expect(screen.queryByText(/未收录命令/)).toBeNull();
-    // `approvalPause` 缺省 ⇒ 不给"可暂停"的假承诺（全局 + 仅当前会话两个开关都禁用）
+    // `approvalPause` / `approvalTimeoutAutoApprove` 缺省 ⇒ 不给"可切换"的假承诺（全部开关禁用）
     const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
-    expect(boxes).toHaveLength(2);
+    expect(boxes).toHaveLength(3);
     expect(boxes.every((box) => box.disabled)).toBe(true);
     // 审批分组为空 ⇒ 如实显示空态
     expect(screen.getByText("暂无审批生成的放行")).toBeDefined();
@@ -362,7 +366,7 @@ describe("ToolRulesSection — F2：暂停粒度（全局 / 会话 / 工作区�
 
     const boxes = await waitFor(() => {
       const found = screen.getAllByRole("checkbox") as HTMLInputElement[];
-      expect(found).toHaveLength(3);
+      expect(found).toHaveLength(4);
       return found;
     });
     const sessionBox = boxes[1];
@@ -390,7 +394,7 @@ describe("ToolRulesSection — F2：暂停粒度（全局 / 会话 / 工作区�
 
     const boxes = await waitFor(() => {
       const found = screen.getAllByRole("checkbox") as HTMLInputElement[];
-      expect(found).toHaveLength(3);
+      expect(found).toHaveLength(4);
       return found;
     });
     expect(boxes[1].checked).toBe(true);
@@ -415,7 +419,7 @@ describe("ToolRulesSection — F2：暂停粒度（全局 / 会话 / 工作区�
 
     const boxes = await waitFor(() => {
       const found = screen.getAllByRole("checkbox") as HTMLInputElement[];
-      expect(found).toHaveLength(3);
+      expect(found).toHaveLength(4);
       return found;
     });
     expect(boxes[0].disabled).toBe(false); // 全局开关可用
@@ -434,7 +438,7 @@ describe("ToolRulesSection — F2：暂停粒度（全局 / 会话 / 工作区�
 
     const boxes = await waitFor(() => {
       const found = screen.getAllByRole("checkbox") as HTMLInputElement[];
-      expect(found).toHaveLength(3);
+      expect(found).toHaveLength(4);
       return found;
     });
 
@@ -462,7 +466,7 @@ describe("ToolRulesSection — F2：暂停粒度（全局 / 会话 / 工作区�
 
     const boxes = await waitFor(() => {
       const found = screen.getAllByRole("checkbox") as HTMLInputElement[];
-      expect(found).toHaveLength(3);
+      expect(found).toHaveLength(4);
       return found;
     });
     const workspaceBox = boxes[2];
@@ -495,7 +499,7 @@ describe("ToolRulesSection — F2：暂停粒度（全局 / 会话 / 工作区�
 
     const boxes = await waitFor(() => {
       const found = screen.getAllByRole("checkbox") as HTMLInputElement[];
-      expect(found).toHaveLength(3);
+      expect(found).toHaveLength(4);
       return found;
     });
     expect(boxes[2].checked).toBe(true);
@@ -518,7 +522,7 @@ describe("ToolRulesSection — F2：暂停粒度（全局 / 会话 / 工作区�
 
     const boxes = await waitFor(() => {
       const found = screen.getAllByRole("checkbox") as HTMLInputElement[];
-      expect(found).toHaveLength(3);
+      expect(found).toHaveLength(4);
       return found;
     });
     expect(boxes[2].disabled).toBe(true);
@@ -533,6 +537,32 @@ describe("ToolRulesSection — F2：暂停粒度（全局 / 会话 / 工作区�
         workspaces: ["e:/b"],
       });
     });
+  });
+
+  it("审批超时自动批准开关：按后端状态渲染，点击写入配置并更新状态", async () => {
+    listRules.mockResolvedValue({
+      rules: [],
+      summary: SUMMARY,
+      approvalPause: PAUSE([]),
+      approvalTimeoutAutoApprove: {
+        enabled: false,
+        configKey: "permission.approvalTimeoutAutoApprove",
+      },
+    });
+
+    render(<ToolRulesSection isDark={false} />);
+    const label = String(
+      i18n.t("settings.toolsRulesTimeoutAutoApproveLabel"),
+    );
+    const box = (await screen.findByLabelText(label)) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(box.disabled).toBe(false);
+
+    fireEvent.click(box);
+    await waitFor(() =>
+      expect(setApprovalTimeoutAutoApprove).toHaveBeenCalledWith(true),
+    );
+    await waitFor(() => expect(box.checked).toBe(true));
   });
 });
 

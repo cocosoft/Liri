@@ -81,6 +81,10 @@ export default function ToolRulesSection({ isDark }: Props) {
   const [approvalPause, setApprovalPause] = useState<ApprovalPauseState | null>(
     null,
   );
+  /** 2026-12-21：审批超时自动批准策略（null = 后端未返回 ⇒ 禁用，不给假承诺） */
+  const [timeoutAutoApprove, setTimeoutAutoApprove] = useState<boolean | null>(
+    null,
+  );
   const [approvalRules, setApprovalRules] = useState<PermissionRule[]>([]);
   const [unknownSuggestions, setUnknownSuggestions] =
     useState<UnknownCommandSuggestions | null>(null);
@@ -109,6 +113,11 @@ export default function ToolRulesSection({ isDark }: Props) {
     setEntries(nextEntries);
     setRules(nextRules.rules ?? []);
     setApprovalPause(nextRules.approvalPause ?? null);
+    setTimeoutAutoApprove(
+      nextRules.approvalTimeoutAutoApprove
+        ? nextRules.approvalTimeoutAutoApprove.enabled === true
+        : null,
+    );
     setApprovalRules(nextRules.approvalRules?.rules ?? []);
     setUnknownSuggestions(nextRules.unknownCommandSuggestions ?? null);
     setAllowBudget(nextRules.allowBudget ?? null);
@@ -301,6 +310,26 @@ export default function ToolRulesSection({ isDark }: Props) {
         action: "toggleApprovalPause",
       });
       setError(t("settings.toolsRulesSaveFailed"));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** 2026-12-21：切换「超时后自动批准低风险本地写」策略（默认关闭） */
+  const toggleTimeoutAutoApprove = async () => {
+    if (timeoutAutoApprove === null || busy) return;
+    const next = !timeoutAutoApprove;
+    setBusy("timeoutAutoApprove");
+    setError(null);
+    try {
+      await permissionService.setApprovalTimeoutAutoApprove(next);
+      setTimeoutAutoApprove(next);
+    } catch (e) {
+      handleClientError(e, {
+        module: "components:settings:ToolRules",
+        action: "toggleTimeoutAutoApprove",
+      });
+      setError(t("settings.toolsRulesTimeoutAutoApproveFailed"));
     } finally {
       setBusy(null);
     }
@@ -644,6 +673,27 @@ export default function ToolRulesSection({ isDark }: Props) {
         onToggleWorkspace={() => void toggleCurrentWorkspacePause()}
         onSetWorkspaces={(next) => void setPausedWorkspaces(next)}
       />
+
+      {/* 2026-12-21：审批超时策略（默认拒绝；可选低风险本地写自动批准） */}
+      <div className={`flex items-center gap-2 rounded px-3 py-1.5 ${rowBg}`}>
+        <label className="flex items-center gap-2 text-xs flex-1 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={timeoutAutoApprove === true}
+            disabled={timeoutAutoApprove === null || busy !== null}
+            onChange={() => void toggleTimeoutAutoApprove()}
+          />
+          <span>{t("settings.toolsRulesTimeoutAutoApproveLabel")}</span>
+          {timeoutAutoApprove === true && (
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400">
+              {t("settings.toolsRulesTimeoutAutoApproveEnabled")}
+            </span>
+          )}
+        </label>
+      </div>
+      <p className={`text-[11px] ${muted}`}>
+        {t("settings.toolsRulesTimeoutAutoApproveHint")}
+      </p>
 
       <div className="pt-1">
         <p className={`text-xs font-medium ${muted}`}>

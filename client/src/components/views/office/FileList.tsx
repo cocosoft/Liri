@@ -131,14 +131,13 @@ export function FileList() {
       const file = input.files?.[0];
       if (!file) return;
       try {
-        await officeApi.uploadDoc(file);
-        await refreshFileList();
+        await useOfficeStore.getState().uploadAndSelectFile(file);
       } catch {
         // 静默失败
       }
     };
     input.click();
-  }, [refreshFileList]);
+  }, []);
 
   /** 删除文件 */
   const handleDelete = useCallback(

@@ -460,6 +460,38 @@ describe.skipIf(!win)('§10 授权 / 撤销（引用计数 + 台账）', () => {
     );
   });
 
+  it('台账记有 WO ACE 但实际已被撤销（漂移）⇒ 校验性补授后重试成功，不盲信台账', async () => {
+    const journal = tempJournal();
+    writeFileSync(
+      journal,
+      JSON.stringify({
+        version: 2,
+        entries: [],
+        writeOwners: ['E:\\repo'],
+      }),
+      'utf8'
+    );
+    const icacls = fakeIcacls({ needWriteOwner: true });
+    // 关键：台账有记录，但真实 ACL 没有 WO ACE（多进程/启动清理已撤销）
+    expect(icacls.writeOwner.has('E:\\repo')).toBe(false);
+
+    const session = await beginWindowsBashGrants(['E:\\repo'], {
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+    });
+
+    expect(session.ok).toBe(true);
+    expect(icacls.levels.get('E:\\repo')).toBe('Low');
+    expect(
+      icacls.calls.filter((args) => args[1] === '/grant').map((a) => a[2])
+    ).toEqual([`*${TEST_SID}:(WO)`]);
+    // 台账补齐但去重（不重复追加同一路径）
+    expect(readIntegrityJournal(journal).writeOwners).toEqual(['E:\\repo']);
+    await session.release();
+  });
+
   it('台账残留（上次释放失败）⇒ 重新授权沿用最原始 restoreLevel，不把 Low 当目标', async () => {
     const journal = tempJournal();
     writeFileSync(

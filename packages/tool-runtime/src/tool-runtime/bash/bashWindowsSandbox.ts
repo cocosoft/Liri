@@ -59,6 +59,7 @@ import { promisify } from 'node:util';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
+  decodeWindowsConsoleOutput,
   detectWindowsSandboxCapability,
   runWithWinSandbox,
 } from '@openliri/sandbox';
@@ -109,30 +110,55 @@ export function describeIcaclsFailure(error: {
   return error.message ?? 'icacls 调用失败（无 stderr）';
 }
 
+/** 无控制台子进程输出解码：按 UTF-8 严格解码，失败行按系统 OEM 码页（中文 GBK）兜底 */
+function decodeIcaclsOutput(data: string | Buffer | undefined): string {
+  if (data === undefined || data === null) return '';
+  if (typeof data === 'string') return data;
+  if (data.length === 0) return '';
+  return decodeWindowsConsoleOutput(data);
+}
+
 /** 默认执行器：调用系统 `icacls.exe`（非 0 退出码不抛错，统一收敛成 `ok:false`） */
 export const defaultIcaclsRunner: IcaclsRunner = async (args) => {
-  try {
-    const { stdout, stderr } = await execFileAsync('icacls.exe', args, {
-      windowsHide: true,
-      // 120s：见上方注释（仓库根补 (WO) 实测 ≈20s，且每个目录只付一次）
-      timeout: 120_000,
-    });
-    return { ok: true, stdout: String(stdout), stderr: String(stderr) };
-  } catch (error) {
-    const enriched = error as {
-      stdout?: string;
-      stderr?: string;
-      message?: string;
-      killed?: boolean;
-      signal?: string;
-    };
-    return {
-      ok: false,
-      stdout: String(enriched.stdout ?? ''),
-      stderr: String(enriched.stderr ?? ''),
-      error: describeIcaclsFailure(enriched),
-    };
-  }
+  return await new Promise<IcaclsResult>((resolve) => {
+    execFile(
+      'icacls.exe',
+      args,
+      {
+        windowsHide: true,
+        // 120s：见上方注释（仓库根补 (WO) 实测 ≈20s，且每个目录只付一次）
+        timeout: 120_000,
+        // 2026-12-21：icacls 在无控制台子进程里按系统 OEM 码页输出（中文 Windows 为 GBK），
+        // 直接按 UTF-8 解码会把「拒绝访问」变成乱码 —— 取原始字节后按 UTF-8/GBK 逐行解码。
+        encoding: 'buffer',
+        maxBuffer: 8 * 1024 * 1024,
+      },
+      (error, stdoutRaw, stderrRaw) => {
+        const stdout = decodeIcaclsOutput(stdoutRaw);
+        const stderr = decodeIcaclsOutput(stderrRaw);
+        if (!error) {
+          resolve({ ok: true, stdout, stderr });
+          return;
+        }
+        const enriched = error as {
+          message?: string;
+          killed?: boolean;
+          signal?: string;
+        };
+        resolve({
+          ok: false,
+          stdout,
+          stderr,
+          error: describeIcaclsFailure({
+            message: enriched.message,
+            stderr,
+            killed: enriched.killed,
+            signal: enriched.signal,
+          }),
+        });
+      }
+    );
+  });
 };
 
 /** 构造「把目录（含子对象）完整性标签设为 level」的 argv（纯函数） */
@@ -841,41 +867,73 @@ async function setLowIntegrity(
   const first = await run(buildIntegrityLevelArgs(dir, 'Low'));
   if (first.ok) return { ok: true, addedWriteOwner: false };
 
+  const key = grantKey(dir);
   const journal = readIntegrityJournal(journalPath);
-  const hasAce = journal.writeOwners.some(
-    (entry) => grantKey(entry) === grantKey(dir)
-  );
-  if (!hasAce) {
+  const recordedAce = journal.writeOwners.some((entry) => grantKey(entry) === key);
+  let addedWriteOwner = false;
+
+  const grantWriteOwner = async (ownerSid: string): Promise<IcaclsResult> => {
+    const grant = await run(buildWriteOwnerArgs(dir, ownerSid));
+    if (!grant.ok) return grant;
+    addedWriteOwner = true;
+    // 每次重新读取台账再写回，缩小多进程/并发授权时的覆盖窗口；已存在则不重复追加
+    const latest = readIntegrityJournal(journalPath);
+    if (!latest.writeOwners.some((entry) => grantKey(entry) === key)) {
+      writeIntegrityJournal(journalPath, {
+        ...latest,
+        writeOwners: [...latest.writeOwners, dir],
+      });
+    }
+    logger.info('bash: windows-grant-write-owner', { dir });
+    return grant;
+  };
+
+  if (!recordedAce) {
     if (!sid) {
       return {
         ok: false,
         failure: failureOf(dir, first, 'icacls 设置完整性标签失败'),
       };
     }
-    const grant = await run(buildWriteOwnerArgs(dir, sid));
+    const grant = await grantWriteOwner(sid);
     if (!grant.ok) {
       return {
         ok: false,
         failure: failureOf(dir, grant, '无法临时授予 WRITE_OWNER'),
       };
     }
-    writeIntegrityJournal(journalPath, {
-      ...journal,
-      writeOwners: [...journal.writeOwners, dir],
-    });
-    logger.info('bash: windows-grant-write-owner', { dir });
   }
 
-  const retry = await run(buildIntegrityLevelArgs(dir, 'Low'));
+  let retry = await run(buildIntegrityLevelArgs(dir, 'Low'));
+  if (!retry.ok && recordedAce) {
+    // 2026-12-21（真机 session_mxwgk0nxb19b04f959）：台账记有临时 WO ACE，但实际操作被拒
+    // （多进程共享台账 / 启动清理已撤销 ACE / 台账漂移）⇒ 不能盲信台账跳过补授，
+    // 校验性补授一次后重试（正常路径仍复用 ACE，不触发昂贵的 ACL 传播）。
+    if (!sid) {
+      return {
+        ok: false,
+        failure: failureOf(dir, retry, 'icacls 设置完整性标签失败'),
+      };
+    }
+    const refreshed = await grantWriteOwner(sid);
+    if (!refreshed.ok) {
+      return {
+        ok: false,
+        failure: failureOf(dir, refreshed, '无法临时授予 WRITE_OWNER'),
+      };
+    }
+    retry = await run(buildIntegrityLevelArgs(dir, 'Low'));
+  }
+
   if (!retry.ok) {
-    if (!hasAce && sid) {
+    if (addedWriteOwner && sid) {
       // 补了权限仍失败 ⇒ 撤掉刚加的 ACE（错误路径，代价可接受）
       await run(buildRemoveWriteOwnerArgs(dir, sid));
       const after = readIntegrityJournal(journalPath);
       writeIntegrityJournal(journalPath, {
         ...after,
         writeOwners: after.writeOwners.filter(
-          (entry) => grantKey(entry) !== grantKey(dir)
+          (entry) => grantKey(entry) !== key
         ),
       });
     }
@@ -884,7 +942,7 @@ async function setLowIntegrity(
       failure: failureOf(dir, retry, 'icacls 设置完整性标签失败'),
     };
   }
-  return { ok: true, addedWriteOwner: !hasAce };
+  return { ok: true, addedWriteOwner };
 }
 
 /** 给单个目录打 Low 标签并记台账（失败返回原因，不抛错） */
@@ -1283,7 +1341,15 @@ export async function runWithWindowsWriteIsolation(
   if (!session.ok) {
     await session.release();
     const detail = session.failures
-      .map((failure) => `${failure.dir}: ${failure.error}`)
+      .map((failure) => {
+        // icacls 的 stderr 已自带 "<dir>: <原因>" 前缀，避免重复拼接路径
+        const prefix = `${failure.dir}: `;
+        return failure.error
+          .toLowerCase()
+          .startsWith(prefix.toLowerCase())
+          ? failure.error
+          : `${failure.dir}: ${failure.error}`;
+      })
       .join('; ');
     return {
       kind: session.blocked ? 'integrity-blocked' : 'grant-failed',

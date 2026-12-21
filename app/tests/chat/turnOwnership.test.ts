@@ -35,13 +35,19 @@ function ev(
 
 function createHarness(
   initialEvents: LiriEvent[],
-  opts: { failTurnEnd?: number } = {}
+  opts: {
+    failTurnEnd?: number;
+    expireApprovalCard?: (inboxId: string) => Promise<void>;
+  } = {}
 ) {
   const events = [...initialEvents];
   const appended: LiriEvent[] = [];
   const ports: TurnOwnershipPorts = {
     sessionId: SESSION_ID,
     now: () => 50_000,
+    ...(opts.expireApprovalCard
+      ? { expireApprovalCard: opts.expireApprovalCard }
+      : {}),
     readEvents: async (query: EventLogQuery) => {
       const from = query.fromSeq ?? 1;
       const limit = query.limit ?? 10_000;
@@ -216,6 +222,87 @@ describe('P0-1 回合所有权：新回合前显式收口', () => {
       finishReason: 'canceled',
       terminationReason: 'approval_not_resumed',
     });
+  });
+
+  it('旧挂起轮被取代 ⇒ abandoned 事件带 inboxId/toolCallId 并作废待审批卡', async () => {
+    const initial = [
+      ev(1, 'turn/start', { turn: 6 }),
+      ev(2, 'session/suspension', {
+        phase: 'suspended',
+        turn: 6,
+        suspendedAtCallSeq: 1390,
+        toolCallId: 'tc-1390',
+        inboxId: 'inbox-1390',
+      }),
+    ];
+    const expired: string[] = [];
+    const { appended, ports } = createHarness(initial, {
+      expireApprovalCard: async (inboxId) => {
+        expired.push(inboxId);
+      },
+    });
+
+    const result = await closeSupersededTurnsBeforeNewTurn(ports);
+
+    expect(result.closedSuspendedTurns).toEqual([6]);
+    expect(appended[0].data).toMatchObject({
+      phase: 'abandoned',
+      turn: 6,
+      inboxId: 'inbox-1390',
+      toolCallId: 'tc-1390',
+    });
+    expect(expired).toEqual(['inbox-1390']);
+  });
+
+  it('半收口轮仍带 inboxId ⇒ 补 turn/end 时同样作废待审批卡', async () => {
+    const initial = [
+      ev(1, 'turn/start', { turn: 6 }),
+      ev(2, 'session/suspension', {
+        phase: 'abandoned',
+        turn: 6,
+        reason: 'superseded_by_user_input',
+        inboxId: 'inbox-half',
+      }),
+    ];
+    const expired: string[] = [];
+    const { ports } = createHarness(initial, {
+      expireApprovalCard: async (inboxId) => {
+        expired.push(inboxId);
+      },
+    });
+
+    const result = await closeSupersededTurnsBeforeNewTurn(ports);
+
+    expect(result.closedTurns).toEqual([6]);
+    expect(expired).toEqual(['inbox-half']);
+  });
+
+  it('审批卡作废失败不阻断回合收口', async () => {
+    const initial = [
+      ev(1, 'turn/start', { turn: 6 }),
+      ev(2, 'session/suspension', {
+        phase: 'suspended',
+        turn: 6,
+        inboxId: 'inbox-fail',
+      }),
+    ];
+    const { appended, ports } = createHarness(initial, {
+      expireApprovalCard: async () => {
+        throw new Error('db locked');
+      },
+    });
+
+    const result = await closeSupersededTurnsBeforeNewTurn(ports);
+
+    expect(result).toEqual({
+      closedTurns: [6],
+      failedTurns: [],
+      closedSuspendedTurns: [6],
+    });
+    expect(appended.map((e) => e.type)).toEqual([
+      'session/suspension',
+      'turn/end',
+    ]);
   });
 
   it('收口失败 ⇒ 返回 failedTurns（调用方 fail-closed 拒绝开新轮）', async () => {

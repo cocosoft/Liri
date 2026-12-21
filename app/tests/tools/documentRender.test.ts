@@ -137,6 +137,27 @@ describe('renderService · 就绪探测（可注入 probe）', () => {
     ).toEqual({ ready: true, renderer: 'libreoffice+pdfjs' });
   });
 
+  it('docx：无 LibreOffice 但 Word COM 可用 ⇒ word-com + PDF 后端；pptx 不走 Word COM', () => {
+    const wordDocx = getRenderReadiness(
+      'docx',
+      readyProbe({
+        resolveSofficePath: () => null,
+        resolveKitCli: () => null,
+        hasWordCom: () => true,
+      })
+    );
+    expect(wordDocx).toEqual({ ready: true, renderer: 'word-com+pdftoppm' });
+    const wordPptx = getRenderReadiness(
+      'pptx',
+      readyProbe({
+        resolveSofficePath: () => null,
+        resolveKitCli: () => null,
+        hasWordCom: () => true,
+      })
+    );
+    expect(wordPptx.ready).toBe(false);
+  });
+
   it('不支持的格式（ofd/wps）报 unsupported', () => {
     const res = getRenderReadiness('ofd', readyProbe({}));
     expect(res.ready).toBe(false);
@@ -594,6 +615,46 @@ describe('renderService · LibreOffice Kit 优先（注入 probe / kitRunner）'
       expect(none.detail).toContain('LibreOffice');
       expect(none.detail).toContain('Kit');
     }
+  });
+
+  it('docx：无 Kit/soffice 时经 Microsoft Word COM 导出 PDF 后复用 PDF 渲染', async () => {
+    const pdf = getRenderReadiness('pdf');
+    if (!pdf.ready) return;
+    const docx = join(dir, 'word-com.docx');
+    writeFileSync(
+      docx,
+      buildZip([
+        {
+          name: 'word/document.xml',
+          data: Buffer.from('<w:document><w:body/></w:document>'),
+        },
+      ])
+    );
+    let called = false;
+    const res = await renderDocument(docx, {
+      probe: {
+        resolveKitCli: () => null,
+        resolveSofficePath: () => null,
+        hasWordCom: () => true,
+        hasPdftoppm: () => pdf.renderer === 'pdftoppm',
+        hasPdfJsCanvas: () => pdf.renderer === 'pdfjs',
+      },
+      pageRange: '1',
+      dpi: 72,
+      format: 'png',
+      wordComRunner: async (_cmd, args) => {
+        called = true;
+        const out = args[args.indexOf('-OutPath') + 1]!;
+        const status = args[args.indexOf('-StatusPath') + 1]!;
+        writeFileSync(out, buildMinimalPdf(1));
+        writeFileSync(status, 'OK', 'utf8');
+        return { code: 0, stderr: '' };
+      },
+    });
+    expect(called).toBe(true);
+    expect(res.renderer.startsWith('word-com+')).toBe(true);
+    expect(res.totalPages).toBe(1);
+    expect(res.pageCount).toBe(1);
   });
 
   it('Office 页渲染：Kit convert 产出 PDF 后复用 PDF 渲染，返回 missingFonts', async () => {

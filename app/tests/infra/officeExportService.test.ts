@@ -250,6 +250,71 @@ describe('Office → PDF 导出 / 公式重算（注入 runner）', () => {
     expect(sofficeCalled).toBe(true);
   });
 
+  it('exportOfficeToPdf：无 LibreOffice/Kit 时 docx 回退 Microsoft Word COM', async () => {
+    const input = join(dir, 'word-com.docx');
+    const output = join(dir, 'out', 'word-com.pdf');
+    writeFileSync(input, 'docx');
+    const calls: string[][] = [];
+
+    const result = await exportOfficeToPdf(input, output, {
+      kit: null,
+      wordComRunner: async (cmd, args) => {
+        calls.push(args);
+        expect(cmd.toLowerCase()).toContain('powershell');
+        const out = args[args.indexOf('-OutPath') + 1]!;
+        const status = args[args.indexOf('-StatusPath') + 1]!;
+        writeFileSync(out, '%PDF-1.7\n% word com export\n%%EOF\n');
+        writeFileSync(status, 'OK', 'utf8');
+        return { code: 0, stderr: '' };
+      },
+    });
+
+    expect(result.filePath).toBe(output);
+    expect(readFileSync(output).subarray(0, 5).toString()).toBe('%PDF-');
+    expect(calls[0]).toContain('-InPath');
+    expect(calls[0]).toContain(input);
+    expect(calls[0]).toContain('-ExecutionPolicy');
+    const outPath = calls[0]![calls[0]!.indexOf('-OutPath') + 1]!;
+    expect(existsSync(dirname(outPath))).toBe(false); // 临时工作目录已清理
+  });
+
+  it('exportOfficeToPdf：Word COM 报密码保护 ⇒ RENDER_ENCRYPTED', async () => {
+    const input = join(dir, 'word-com-enc.docx');
+    writeFileSync(input, 'docx');
+    let caught: unknown;
+    try {
+      await exportOfficeToPdf(input, join(dir, 'out', 'word-com-enc.pdf'), {
+        kit: null,
+        wordComRunner: async (_cmd, args) => {
+          const status = args[args.indexOf('-StatusPath') + 1]!;
+          writeFileSync(status, 'The document is password protected', 'utf8');
+          return { code: 1, stderr: '' };
+        },
+      });
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(DocumentRenderError);
+    expect((caught as DocumentRenderError).code).toBe('RENDER_ENCRYPTED');
+  });
+
+  it('exportOfficeToPdf：非 Word 格式（pptx）不走 Word COM 回退', async () => {
+    const input = join(dir, 'deck.pptx');
+    writeFileSync(input, 'pptx');
+    let called = false;
+    await expect(
+      exportOfficeToPdf(input, join(dir, 'out', 'deck.pdf'), {
+        kit: null,
+        sofficePath: join(dir, 'missing-soffice'),
+        wordComRunner: async () => {
+          called = true;
+          return { code: 0, stderr: '' };
+        },
+      })
+    ).rejects.toMatchObject({ code: 'RENDER_BACKEND_UNAVAILABLE' });
+    expect(called).toBe(false);
+  });
+
   it('recalculateXlsxFormulas：Kit 优先，公式保留且缓存值更新', async () => {
     const input = join(dir, 'book-kit.xlsx');
     const output = join(dir, 'out', 'book-kit.recalc.xlsx');

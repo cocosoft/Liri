@@ -810,6 +810,8 @@ const enSettings = {
     toolsGroupUnwired: "Not wired (unavailable in this build)",
     toolsUnwiredCollapsedHint:
       "These tools are not registered in this build (stub implementation, duplicate of an existing tool, etc.). Expand to read-only reasons and disposition; no toggles are offered.",
+    toolsGroupCollapsedHint:
+      "{{count}} tools collapsed. Click the heading to expand.",
     toolsShadowReasonStub: "Stub implementation",
     toolsShadowReasonDuplicate: "Duplicates an existing tool",
     toolsShadowReasonAwaitingProvider: "Awaiting external provider",

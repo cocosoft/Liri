@@ -36,6 +36,10 @@ import StatusFloatBar from "./StatusFloatBar";
 import ApprovalDock from "./ApprovalDock";
 // N-45：会话级"已让出 / 等待结算"提示条（读会话运行态，不经消息管道）
 import YieldNoticeBar from "./YieldNoticeBar";
+// 2026-12-21：上次审批已过期（未执行）提示条 + 定位到消息（复用 inspector 高亮跳转）
+import ApprovalExpiredNoticeBar from "./ApprovalExpiredNoticeBar";
+import { useChatInspectorStore } from "@/stores/chatInspectorStore";
+import { INBOX_STATUS_EXPIRED } from "@shared/types/inbox";
 // PR-3c（2026-10-23）：全局信任级别提示（配置了 defaultTrustLevel 才出现；2026-11-19 起可关闭、按级别记忆）
 import GlobalTrustNoticeBar from "./GlobalTrustNoticeBar";
 // PC-2（2026-10-07）：会话级"被抢占 / 排队中"提示条（后端 SSE `system:resource_governor`）
@@ -134,6 +138,21 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
   const abortPausedStream = useChatStore((s) => s.abortPausedStream);
   const currentSession = useSessionStore((s) => s.currentSession);
   const createSession = useSessionStore((s) => s.createSession);
+  // 2026-12-21：上次审批已过期时定位到对应消息（最后一条含 expired 审批块的消息）
+  const expiredApprovalMessageId = useMemo(() => {
+    if (!currentSession?.approvalExpiredAt) return null;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const blocks = messages[i].blocks ?? [];
+      const hit = blocks.some(
+        (b) =>
+          (b.type === "tool_call" &&
+            b.toolCall?.approvalStatus === INBOX_STATUS_EXPIRED) ||
+          (b.type === "inbox" && b.inboxData?.status === INBOX_STATUS_EXPIRED),
+      );
+      if (hit) return messages[i].id;
+    }
+    return null;
+  }, [messages, currentSession?.approvalExpiredAt]);
   // UI 期 UI-1/UI-2（2026-09-23 修复计划 §十）：零碎信息统一到浮动栏
   // —— 入口徽标在 StatusFloatBar；展开态在此提升（供 ChatPdcaDrawer 使用）
   const pdca = usePdcaEntry();
@@ -1040,6 +1059,19 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
         <GlobalTrustNoticeBar fluid={fluid} />
         {/* N-45：会话级"已让出但未能自动恢复"告警（`waiting` 已迁入浮动栏，见 useWaitState） */}
         <YieldNoticeBar fluid={fluid} unresolved={wait.unresolved} />
+        {/* 2026-12-21：上次审批过期（未执行）提示 + 可定位到消息（重发消息后后端清除标记） */}
+        <ApprovalExpiredNoticeBar
+          fluid={fluid}
+          expiredAt={currentSession?.approvalExpiredAt}
+          messageId={expiredApprovalMessageId}
+          onLocate={() => {
+            if (expiredApprovalMessageId) {
+              useChatInspectorStore
+                .getState()
+                .setHighlightedRoundId(expiredApprovalMessageId);
+            }
+          }}
+        />
         {/* PC-2：会话级"被更高优先级任务抢占 / 排队等待中"提示（后端 SSE 下发） */}
         <ResourceGovernanceNoticeBar
           fluid={fluid}

@@ -778,6 +778,7 @@ const zhSettings = {
     toolsGroupUnwired: "未接线（本构建不可用）",
     toolsUnwiredCollapsedHint:
       "这些工具在当前构建里没有注册（实现为桩/与现有工具重复等）⇒ 展开只读查看原因与处置，不提供开关。",
+    toolsGroupCollapsedHint: "已折叠 {{count}} 项工具，点击标题展开查看。",
     toolsShadowReasonStub: "实现为桩",
     toolsShadowReasonDuplicate: "与现有工具重复",
     toolsShadowReasonAwaitingProvider: "等待外部能力",

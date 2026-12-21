@@ -87,6 +87,7 @@ export const zhWorkspaceOffice = {
   fileList: "文件列表",
   noFiles: "暂无文件",
   noSearchResults: "无匹配文件",
+  clearSearch: "清空搜索",
   viewAll: "查看全部",
   preview: "文档预览",
   leftPanel: "功能区",

@@ -349,16 +349,30 @@ export function FileList() {
     <div className="flex flex-col h-full">
       {/* 搜索框 + 过滤标签 */}
       <div className="px-2 space-y-2">
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder={t("office.searchFiles", "搜索文件...")}
-          aria-label={t("office.searchFiles", "搜索文件")}
-          className="w-full px-2 py-1.5 text-sm border border-gray-200 dark:border-gray-700 
-            rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white 
-            placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
-        />
+        <div className="relative">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t("office.searchFiles", "搜索文件...")}
+            aria-label={t("office.searchFiles", "搜索文件")}
+            className="w-full px-2 py-1.5 pr-7 text-sm border border-gray-200 dark:border-gray-700 
+              rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white 
+              placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              className="absolute right-1 top-1/2 -translate-y-1/2 px-1 text-xs text-gray-400 
+                hover:text-gray-600 dark:hover:text-gray-300"
+              aria-label={t("office.clearSearch", "清空搜索")}
+              title={t("office.clearSearch", "清空搜索")}
+            >
+              ✕
+            </button>
+          )}
+        </div>
 
         <div className="flex gap-1 flex-wrap">
           {OFFICE_FILE_FILTERS.map((ft) => (
@@ -410,7 +424,7 @@ export function FileList() {
       >
         {filteredFiles.length === 0 ? (
           <p className="text-xs text-center text-gray-400 dark:text-gray-500 py-4">
-            {searchQuery
+            {searchQuery || filterType !== "all"
               ? t("office.noSearchResults", "无匹配文件")
               : t("office.noFiles", "暂无文件")}
           </p>

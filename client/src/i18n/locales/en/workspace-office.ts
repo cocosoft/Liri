@@ -108,6 +108,7 @@ export const enWorkspaceOffice = {
   fileList: "File List",
   noFiles: "No files",
   noSearchResults: "No matching files",
+  clearSearch: "Clear search",
   viewAll: "View All",
   preview: "Document Preview",
   leftPanel: "Function Panel",

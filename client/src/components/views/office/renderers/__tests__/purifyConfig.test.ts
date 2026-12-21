@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+import { sanitizePptxSvg } from "../purifyConfig";
+
+describe("sanitizePptxSvg", () => {
+  it("保留 foreignObject 内的文本/表格与 data/blob 图片，同时过滤脚本与事件属性", () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject width="100" height="50"><div><p>端到端富内容验证</p><table><tbody><tr><td>华东</td></tr></tbody></table><a href="javascript:alert(1)">bad</a><span onclick="alert(2)">evil</span><img src="x" onerror="alert(3)"/></div></foreignObject><image href="data:image/png;base64,iVBORw0KGgo=" width="10" height="10"/><image href="blob:http://localhost/abc" width="10" height="10"/><script>alert(4)</script></svg>`;
+
+    const out = sanitizePptxSvg(svg);
+
+    expect(out).toContain("端到端富内容验证");
+    expect(out).toContain("<td>华东</td>");
+    expect(out).toContain("data:image/png;base64");
+    expect(out).toContain("blob:http://localhost/abc");
+    expect(out).not.toContain("javascript:");
+    expect(out).not.toContain("onclick");
+    expect(out).not.toContain("onerror");
+    expect(out).not.toContain("<script");
+  });
+});

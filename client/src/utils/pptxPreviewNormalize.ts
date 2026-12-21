@@ -81,3 +81,42 @@ export function normalizePptxForPreview(input: ArrayBuffer): ArrayBuffer {
     zipped.byteOffset + zipped.byteLength,
   ) as ArrayBuffer;
 }
+
+/**
+ * 将缩略图 SVG 中的 blob: 图片地址内联为 data URI。
+ *
+ * pptx-viewer 的图片以 blob URL 引用归档条目，`presentation.cleanup()` 会 revoke 这些 URL；
+ * 序列化后的 SVG 若被缓存或立即 cleanup，图片地址就会失效（只剩空白占位）。
+ * 内联后 SVG 自包含，缓存与延迟挂载均不受影响。
+ */
+export async function inlinePptxBlobImages(svg: string): Promise<string> {
+  const blobUrls = [...new Set(svg.match(/blob:[^\s"'<>]+/g) ?? [])];
+  if (blobUrls.length === 0) return svg;
+
+  const replacements = await Promise.all(
+    blobUrls.map(async (url): Promise<readonly [string, string] | null> => {
+      try {
+        const blob = await (await fetch(url)).blob();
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(blob);
+        });
+        return [url, dataUrl] as const;
+      } catch {
+        // @ignore-catch — 单张图片内联失败保留原地址，不阻塞整页预览
+        return null;
+      }
+    }),
+  );
+
+  let result = svg;
+  for (const replacement of replacements) {
+    if (replacement) {
+      const [url, dataUrl] = replacement;
+      result = result.split(url).join(dataUrl);
+    }
+  }
+  return result;
+}

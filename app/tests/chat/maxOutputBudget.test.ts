@@ -12,7 +12,9 @@
  */
 import { describe, it, expect, beforeEach } from 'bun:test';
 import {
+  TOOL_ROUND_THINKING_MIN_OUTPUT_TOKENS,
   resolveMaxOutputTokens,
+  resolveToolRoundOutputBudget,
   withTurnBudget,
 } from '../../src/chat/services/ChatHelper.js';
 import { ModelRegistry } from '../../src/ai/models/ModelRegistry.js';
@@ -50,6 +52,78 @@ describe('BUG-C：resolveMaxOutputTokens 以 DB 模型属性为准', () => {
       maxOutputTokens: 4096,
     });
     expect(resolveMaxOutputTokens('bug-c-default')).toBe(4096);
+  });
+});
+
+describe('思考型模型工具轮输出预算（2026-12-21 截断重试修复）', () => {
+  beforeEach(() => {
+    ModelRegistry.resetCacheForTest();
+  });
+
+  it('thinking 能力模型：基数 8192 ⇒ 抬到 16KiB 下限（防推理吃光全部输出预算）', () => {
+    ModelRegistry.getInstance().discoverModel('thinking-8k', {
+      contextWindow: 128000,
+      maxOutputTokens: 8192,
+      capabilities: ['thinking' as never],
+    });
+    expect(
+      resolveToolRoundOutputBudget({
+        model: 'thinking-8k',
+        clientMaxTokens: 8192,
+        dbMaxOutputTokens: 8192,
+        defaultMaxTokens: 4096,
+        outputCeiling: 64000,
+      })
+    ).toBe(TOOL_ROUND_THINKING_MIN_OUTPUT_TOKENS);
+  });
+
+  it('非思考模型 / 未知模型：保持原预算，不臆造放大', () => {
+    ModelRegistry.getInstance().discoverModel('plain-8k', {
+      contextWindow: 128000,
+      maxOutputTokens: 8192,
+      capabilities: [],
+    });
+    expect(
+      resolveToolRoundOutputBudget({
+        model: 'plain-8k',
+        clientMaxTokens: 8192,
+        dbMaxOutputTokens: 8192,
+        defaultMaxTokens: 4096,
+        outputCeiling: 64000,
+      })
+    ).toBe(8192);
+    expect(
+      resolveToolRoundOutputBudget({
+        model: 'unknown-model',
+        dbMaxOutputTokens: 8192,
+        defaultMaxTokens: 4096,
+        outputCeiling: 64000,
+      })
+    ).toBe(8192);
+  });
+
+  it('思考模型已配置更大预算 ⇒ 保留较大值；不超过策略封顶', () => {
+    ModelRegistry.getInstance().discoverModel('thinking-32k', {
+      contextWindow: 128000,
+      maxOutputTokens: 32768,
+      capabilities: ['thinking' as never],
+    });
+    expect(
+      resolveToolRoundOutputBudget({
+        model: 'thinking-32k',
+        dbMaxOutputTokens: 32768,
+        defaultMaxTokens: 4096,
+        outputCeiling: 64000,
+      })
+    ).toBe(32768);
+    expect(
+      resolveToolRoundOutputBudget({
+        model: 'thinking-32k',
+        dbMaxOutputTokens: 8192,
+        defaultMaxTokens: 4096,
+        outputCeiling: 12000,
+      })
+    ).toBe(12000);
   });
 });
 

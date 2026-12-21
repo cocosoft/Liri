@@ -41,7 +41,11 @@ import {
   StreamingToolCallScrubber,
   StreamingThinkScrubber,
 } from '@openliri/service/streaming';
-import { repairImageUrls, resolveMaxOutputTokens } from './services/ChatHelper';
+import {
+  repairImageUrls,
+  resolveMaxOutputTokens,
+  resolveToolRoundOutputBudget,
+} from './services/ChatHelper';
 import { endRequest, startRequest } from './services/requestBoundary';
 import {
   REQUEST_END_OUTCOME,
@@ -369,17 +373,22 @@ export class StreamingLlm {
     const clientMaxTokens = this.deps.getCtx().options?.maxTokens as
       | number
       | undefined;
-    const dbMaxOutputTokens = resolveMaxOutputTokens(
-      this.deps.getCtx().options?.model as string | undefined
-    );
-    const toolRoundBaseMaxTokens =
-      Math.max(clientMaxTokens ?? 0, dbMaxOutputTokens ?? 0) ||
-      attemptPolicy.defaultMaxTokens;
+    const modelName = this.deps.getCtx().options?.model as string | undefined;
+    const dbMaxOutputTokens = resolveMaxOutputTokens(modelName);
+    const outputCeiling = attemptPolicy.maxOutput.maxOutputLimit;
+    // 2026-12-21（session_mxwgk0nxb19b04f959）：思考型模型推理与工具参数共享输出上限，
+    // 8192 全被推理吃光 ⇒ 两次 truncated 重试；统一走纯函数预算判定（思考型至少 16KiB）。
+    const toolRoundBaseMaxTokens = resolveToolRoundOutputBudget({
+      model: modelName,
+      clientMaxTokens,
+      dbMaxOutputTokens,
+      defaultMaxTokens: attemptPolicy.defaultMaxTokens,
+      outputCeiling,
+    });
     // 截断续接放大（2026-09-03）：onIncompleteTurn truncated 分支置位后，本轮预算 base×4
     //（封顶策略上限），一次性消费掉标记，避免后续轮次持续放大。
     const boostMaxTokens = this.deps.getBoostNextReasonMaxTokens();
     if (boostMaxTokens) this.deps.setBoostNextReasonMaxTokens(false);
-    const outputCeiling = attemptPolicy.maxOutput.maxOutputLimit;
     const toolRoundMaxTokens = boostMaxTokens
       ? Math.min(Math.max(toolRoundBaseMaxTokens * 4, 32768), outputCeiling)
       : retried

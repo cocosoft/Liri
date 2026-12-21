@@ -338,6 +338,69 @@ export function resolveMaxOutputTokens(model?: string): number | undefined {
 }
 
 /**
+ * 思考型模型工具轮的最小输出上限（2026-12-21，真机 session_mxwgk0nxb19b04f959）。
+ *
+ * 现场：deepseek-v4-flash（DB capabilities 含 thinking）的 `max_output_tokens=8192`，
+ * 两次长文档任务均把 8192 全耗在推理阶段（thinkingRatio=1，reasoning 约 9.8k–12.3k tokens），
+ * 正文/工具参数一个 token 没写 ⇒ `incomplete_turn_retry kind=truncated` 白烧两轮输入。
+ * 思考 token 与正文/工具参数共享同一输出上限，故工具轮对思考型模型至少给 16KiB 预算。
+ */
+export const TOOL_ROUND_THINKING_MIN_OUTPUT_TOKENS = 16_384;
+
+/**
+ * 该模型是否具备思考能力（只认 DB `capabilities`，不按模型名建表）。
+ * 注册表未就绪 / 未知模型 ⇒ false（保持原预算）。
+ */
+export function resolveModelSupportsThinking(model?: string): boolean {
+  const name = model?.trim();
+  if (!name) return false;
+  try {
+    const { ModelRegistry } = require('@modules/ai/models/ModelRegistry');
+    const cfg = (
+      ModelRegistry.getInstance() as {
+        getModel?: (
+          id: string
+        ) => { capabilities?: readonly string[] } | undefined;
+      }
+    ).getModel?.(name);
+    return Array.isArray(cfg?.capabilities)
+      ? cfg.capabilities.includes('thinking')
+      : false;
+  } catch (e) {
+    // @ignore-catch — 能力表读取失败不影响发送（回落原预算）
+    logger.warn('思考能力解析失败（ModelRegistry），回落原输出预算', {
+      model: name,
+      error: e instanceof Error ? e.message : String(e),
+    });
+    return false;
+  }
+}
+
+/**
+ * 工具轮输出预算（单一判定点，纯函数便于单测）。
+ *
+ * 规则：base = max(clientMaxTokens, dbMaxOutputTokens) || defaultMaxTokens；
+ * 思考型模型（DB capabilities 含 thinking）⇒ base 至少抬到
+ * `TOOL_ROUND_THINKING_MIN_OUTPUT_TOKENS`（防推理阶段吃光全部预算）；
+ * 最终封顶 outputCeiling。
+ */
+export function resolveToolRoundOutputBudget(input: {
+  model?: string;
+  clientMaxTokens?: number;
+  dbMaxOutputTokens?: number;
+  defaultMaxTokens: number;
+  outputCeiling: number;
+}): number {
+  const base =
+    Math.max(input.clientMaxTokens ?? 0, input.dbMaxOutputTokens ?? 0) ||
+    input.defaultMaxTokens;
+  const minForThinking = resolveModelSupportsThinking(input.model)
+    ? TOOL_ROUND_THINKING_MIN_OUTPUT_TOKENS
+    : 0;
+  return Math.min(Math.max(base, minForThinking), input.outputCeiling);
+}
+
+/**
  * BUG-C（2026-10-27 真机长程任务）：给一轮请求**补齐输出预算**（返回副本，不改入参）。
  *
  * - 调用方显式给了 `maxTokens` ⇒ 原样保留（用户/上层优先）；

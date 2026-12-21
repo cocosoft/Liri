@@ -69,3 +69,25 @@ export const DOC_PURIFY_CONFIG = {
 export function sanitizeDocHtml(html: string): string {
   return DOMPurify.sanitize(html, DOC_PURIFY_CONFIG) as unknown as string;
 }
+
+/**
+ * pptx-viewer 缩略图 SVG 清洗配置。
+ *
+ * pptx-viewer 用 foreignObject 承载文本与表格（XHTML）、用 blob:/data: 承载图片；
+ * 仅开 svg profile 会把 foreignObject 整棵子树剥掉，幻灯片只剩空白底板。
+ * 需同时启用 svg + html profile、允许 foreignObject 并声明其为 HTML 集成点，
+ * 仍由 DOMPurify 过滤 script / 事件属性 / javascript: 链接。
+ */
+const PPTX_SVG_PURIFY_CONFIG = {
+  USE_PROFILES: { svg: true, svgFilters: true, html: true },
+  ADD_TAGS: ["foreignObject"],
+  HTML_INTEGRATION_POINTS: { foreignobject: true },
+  ALLOWED_URI_REGEXP: /^(?:(?:data|blob):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i,
+};
+
+/**
+ * 安全清洗 PPTX 缩略图 SVG
+ */
+export function sanitizePptxSvg(svg: string): string {
+  return DOMPurify.sanitize(svg, PPTX_SVG_PURIFY_CONFIG) as unknown as string;
+}

@@ -5,11 +5,14 @@
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import DOMPurify from "dompurify";
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
 import { officeApi } from "../../../../services/officeApi";
 import { markStart } from "../../../../hooks/usePerformanceMarks";
-import { normalizePptxForPreview } from "../../../../utils/pptxPreviewNormalize";
+import {
+  inlinePptxBlobImages,
+  normalizePptxForPreview,
+} from "../../../../utils/pptxPreviewNormalize";
+import { sanitizePptxSvg } from "./purifyConfig";
 
 interface PptxRendererProps {
   file: FileInfo;
@@ -68,16 +71,18 @@ export function PptxRenderer({ file }: PptxRendererProps) {
 
         // 生成缩略图 SVG（宽度 720px）
         const svgs = pptxViewer.getThumbnails(presentation, 720);
-        const svgStrings = svgs.map((svg) => {
-          svg.setAttribute("width", "100%");
-          svg.setAttribute("height", "auto");
-          const raw = new XMLSerializer().serializeToString(svg);
-          // R6 修复：SVG 经 DOMPurify svg 白名单清洗（与 MarkdownRenderer mermaid
-          // 修复同方案）。pptx 内容可含事件属性/外链等，裸插 dangerouslySetInnerHTML 即 XSS。
-          return DOMPurify.sanitize(raw, {
-            USE_PROFILES: { svg: true, svgFilters: true },
-          }) as unknown as string;
-        });
+        const svgStrings = await Promise.all(
+          svgs.map(async (svg) => {
+            svg.setAttribute("width", "100%");
+            svg.setAttribute("height", "auto");
+            const raw = new XMLSerializer().serializeToString(svg);
+            // 先把 blob: 图片内联为 data URI：cleanup() 会 revoke blob URL，缓存后再打开会丢图
+            const inlined = await inlinePptxBlobImages(raw);
+            // R6 修复：SVG 经 DOMPurify 白名单清洗（需保留 foreignObject 内的文本/表格，
+            // 并继续过滤事件属性/外链）。裸插 dangerouslySetInnerHTML 即 XSS。
+            return sanitizePptxSvg(inlined);
+          }),
+        );
 
         // 用分隔符合并存入缓存
         addToCache(file.id, svgStrings.join("|||PPTX_SLIDE|||"));

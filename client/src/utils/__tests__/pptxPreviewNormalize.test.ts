@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { normalizePptxForPreview } from "../pptxPreviewNormalize";
+import {
+  inlinePptxBlobImages,
+  normalizePptxForPreview,
+} from "../pptxPreviewNormalize";
 
 function buildPptx(files: Record<string, string>): ArrayBuffer {
   const zipped = zipSync(
@@ -44,5 +47,26 @@ describe("normalizePptxForPreview", () => {
   it("非 zip 输入原样返回", () => {
     const buf = new Uint8Array([1, 2, 3]).buffer;
     expect(normalizePptxForPreview(buf)).toBe(buf);
+  });
+});
+
+describe("inlinePptxBlobImages", () => {
+  it("将 SVG 中的 blob: 图片内联为 data URI", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(new Uint8Array([120]), {
+          headers: { "content-type": "image/png" },
+        }),
+    ) as unknown as typeof fetch;
+    try {
+      const svg =
+        '<svg><image href="blob:http://localhost/a" width="10" height="10"/></svg>';
+      const out = await inlinePptxBlobImages(svg);
+      expect(out).toContain("data:image/png;base64,");
+      expect(out).not.toContain("blob:http://localhost/a");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

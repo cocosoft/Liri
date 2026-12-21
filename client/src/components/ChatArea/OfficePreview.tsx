@@ -17,8 +17,14 @@ import * as XLSX from "xlsx";
 import DOMPurify from "dompurify";
 import { http } from "../../services/httpClient";
 import { handleClientError } from "../../utils/handleError";
-import { sanitizeDocHtml } from "../views/office/renderers/purifyConfig";
-import { normalizePptxForPreview } from "../../utils/pptxPreviewNormalize";
+import {
+  sanitizeDocHtml,
+  sanitizePptxSvg,
+} from "../views/office/renderers/purifyConfig";
+import {
+  inlinePptxBlobImages,
+  normalizePptxForPreview,
+} from "../../utils/pptxPreviewNormalize";
 import type { FilePreview } from "../../types";
 
 interface OfficePreviewProps {
@@ -132,18 +138,19 @@ export default function OfficePreview({ file }: OfficePreviewProps) {
           );
           try {
             const thumbnails = getThumbnails(presentation, 720);
-            sanitized = thumbnails
-              .map((svg: SVGSVGElement) => {
+            // cleanup() 会 revoke 图片 blob URL ⇒ 先内联为 data URI 再清洗/缓存
+            const slides = await Promise.all(
+              thumbnails.map(async (svg: SVGSVGElement) => {
                 svg.setAttribute("width", "100%");
                 svg.setAttribute("height", "auto");
                 const xml = new XMLSerializer().serializeToString(svg);
-                // 与 PptxRenderer 同方案：SVG 白名单清洗，防事件属性/外链注入
-                const clean = DOMPurify.sanitize(xml, {
-                  USE_PROFILES: { svg: true, svgFilters: true },
-                });
+                const inlined = await inlinePptxBlobImages(xml);
+                // 与 PptxRenderer 同方案：保留 foreignObject 文本/表格的 SVG 白名单清洗
+                const clean = sanitizePptxSvg(inlined);
                 return `<div class="office-preview-slide">${clean}</div>`;
-              })
-              .join("");
+              }),
+            );
+            sanitized = slides.join("");
           } finally {
             presentation.cleanup?.();
           }

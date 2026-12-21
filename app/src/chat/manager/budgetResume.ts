@@ -80,6 +80,19 @@ export async function resumeSuspendedSession(
   sessionId: string,
   chain: 'stream' | 'taor'
 ): Promise<boolean> {
+  // 2026-12-21：会话准入闸门 —— 会话在等待审批时不得由预算放行/继续入口自动续跑
+  // （返回 false ⇒ 协调器保留挂起态；批准后的审批续跑通道会接续执行）。
+  const { inspectSessionAdmission } =
+    await import('../services/sessionAdmission');
+  const admission = await inspectSessionAdmission(sessionId, 'background');
+  if (!admission.admissible) {
+    logger.info('resumeSuspendedSession: 会话正在等待审批，跳过续跑', {
+      sessionId,
+      chain,
+      pendingApprovals: admission.pendingApprovals,
+    });
+    return false;
+  }
   if (chain === 'stream') {
     // C1/I3（最终整支评审）：流式链唤醒改为"先试重放、无进展则重发"（见 `resumeSuspendedStream`）。
     return resumeSuspendedStream(deps, sessionId);

@@ -106,11 +106,12 @@ export async function expireOnDb(
     expiringItems = remaining;
   }
 
+  const now = Date.now();
   const count = await new Promise<number>((resolve, reject) => {
     db.run(
       `UPDATE inbox_items SET status = 'expired', updated_at = ?
           WHERE ${expireWhere}`,
-      [Date.now(), ...expireParams],
+      [now, ...expireParams],
       function (this: { changes: number }, err: Error | null) {
         if (err) reject(err);
         else {
@@ -125,6 +126,49 @@ export async function expireOnDb(
       }
     );
   });
+
+  // 2026-12-21（CAS 一致性）：SELECT 与 UPDATE 之间可能发生用户回复（pending→processing/replied）。
+  // 原实现会把"选中但实际未被本次 UPDATE 改态"的卡也广播 expired / 触发过期收口 ⇒
+  // 误收已批准的卡。这里按本次 UPDATE 写入的 `updated_at` 复核真实过期行，只对真过期项收口。
+  if (expiringItems.length > 0) {
+    const ids = expiringItems.map((entry) => entry.item.id);
+    const placeholders = ids.map(() => '?').join(',');
+    try {
+      const actuallyExpired = await new Promise<Set<string>>(
+        (resolve, reject) => {
+          db.all(
+            `SELECT id FROM inbox_items
+              WHERE id IN (${placeholders}) AND status = 'expired' AND updated_at = ?`,
+            [...ids, now],
+            (err: Error | null, rows: Array<{ id?: unknown }>) => {
+              if (err) reject(err);
+              else
+                resolve(
+                  new Set(
+                    (rows ?? [])
+                      .map((r) => (typeof r.id === 'string' ? r.id : ''))
+                      .filter((id) => id !== '')
+                  )
+                );
+            }
+          );
+        }
+      );
+      expiringItems = expiringItems.filter((entry) =>
+        actuallyExpired.has(entry.item.id)
+      );
+      if (actuallyExpired.size !== ids.length) {
+        logger.info('审批 TTL 过期存在并发改态，仅对真实过期项收口', {
+          selected: ids.length,
+          actuallyExpired: actuallyExpired.size,
+        });
+      }
+    } catch (err) {
+      logger.warn('审批 TTL 过期复核失败（按选中项继续收口）', {
+        error: String(err),
+      });
+    }
+  }
 
   // 通知渠道：已过期的审批项（按行归属身份投递，租户库下不会串到别人）
   for (const { item, ownerKey } of expiringItems) {

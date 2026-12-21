@@ -58,6 +58,11 @@ function refreshSessionMeta(sessionId?: string): void {
         .chatSessions.some((s) => s.id === session.id);
       if (!exists) return;
       useRootStore.getState().upsertChatSession(session);
+      // 2026-12-21：当前会话元数据变更（如 requires_action → active）⇒ 立即重拉运行态，
+      // 状态栏徽标不必等 4s 轮询。
+      if (useRootStore.getState().currentSessionId === session.id) {
+        useChatStore.getState().nudgeRuntimeProbe();
+      }
     })
     .catch(() => {
       /* 元数据回填失败静默：下次刷新或重开页面仍会拿到服务端值 */
@@ -136,12 +141,38 @@ export function useNotificationSSE() {
         usePendingApprovalsStore.getState().removeItem(payload.id);
       }
       refreshSessionIfActive(payload?.sessionId);
+      if (
+        payload?.sessionId &&
+        useRootStore.getState().currentSessionId === payload.sessionId
+      ) {
+        // 审批已落定/过期 ⇒ 立即重拉运行态，状态栏不再停留在「待审批」
+        useChatStore.getState().nudgeRuntimeProbe();
+      }
       void usePendingApprovalsStore.getState().load({ silent: true });
     };
 
     // 阶段 A（遗留项 2）：系统续跑完成后端广播 → 命中当前打开会话则重拉消息
-    const onSessionContinued = (data: unknown): void =>
-      refreshSessionIfActive((data as { id?: string }).id);
+    const onSessionContinued = (data: unknown): void => {
+      const id = (data as { id?: string }).id;
+      refreshSessionIfActive(id);
+      if (id && useRootStore.getState().currentSessionId === id) {
+        useChatStore.getState().nudgeRuntimeProbe();
+      }
+    };
+
+    /**
+     * 2026-12-21：审批过期收口广播 → 刷新当前会话消息（卡块状态已回填）与运行态，
+     * 修复「卡片已过期但时间线锚点/状态栏仍显示待审批」的刷新竞态。
+     */
+    const onSessionApprovalExpired = (data: unknown): void => {
+      const d = data as { id?: string; sessionId?: string };
+      const id = d.sessionId ?? d.id;
+      if (!id) return;
+      refreshSessionIfActive(id);
+      if (useRootStore.getState().currentSessionId === id) {
+        useChatStore.getState().nudgeRuntimeProbe();
+      }
+    };
 
     /**
      * 2026-11-24（会话 `session_mwurduuh1b0b38db30`）：审批后续跑**启动**广播。
@@ -218,6 +249,7 @@ export function useNotificationSSE() {
     sseService.on("inbox:new", onInboxNew);
     sseService.on("inbox:update", onInboxUpdate);
     sseService.on("session:continued", onSessionContinued);
+    sseService.on("session:approval_expired", onSessionApprovalExpired);
     sseService.on("session:resumed", onSessionResumed);
     sseService.on("session:meta_updated", onSessionMetaUpdated);
     sseService.on("messages:updated", onMessagesUpdated);
@@ -237,6 +269,7 @@ export function useNotificationSSE() {
       sseService.off("inbox:new", onInboxNew);
       sseService.off("inbox:update", onInboxUpdate);
       sseService.off("session:continued", onSessionContinued);
+      sseService.off("session:approval_expired", onSessionApprovalExpired);
       sseService.off("session:resumed", onSessionResumed);
       sseService.off("session:meta_updated", onSessionMetaUpdated);
       sseService.off("messages:updated", onMessagesUpdated);

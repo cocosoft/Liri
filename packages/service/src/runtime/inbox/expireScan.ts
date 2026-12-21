@@ -214,9 +214,6 @@ export async function expireOnDb(
     const principal = ownerKey ? principalFromKey(ownerKey) : null;
     if (principal) await runWithPrincipal(principal, emit);
     else await emit();
-
-    // 2026-11-07：旁路监听（入口层据此收口 PDCA 等依赖"卡可回复"的状态机）
-    notifyInboxTerminal(item);
   }
 
   // P3-1（2026-11-06）：把 expired 写回会话卡片块（全历史可追溯）。
@@ -247,6 +244,16 @@ export async function expireOnDb(
       : null;
     if (principal) await runWithPrincipal(principal, sync);
     else await sync();
+  }
+
+  // 2026-12-21：旁路监听移到卡片块回填**之后** —— 监听器（`convergeSessionAfterApprovalExpiry`
+  // → `session:approval_expired`）会触发前端重拉消息；若先通知再回填，前端可能拿到仍是
+  // `pending` 的卡块（刷新竞态）。先回填再通知，保证过期广播到达时消息里的卡已同步。
+  for (const { item, ownerKey } of expiringItems) {
+    const principal = ownerKey ? principalFromKey(ownerKey) : null;
+    const notify = (): void => notifyInboxTerminal(item);
+    if (principal) await runWithPrincipal(principal, notify);
+    else notify();
   }
 
   // 清理已过期项的关联记录

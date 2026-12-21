@@ -18,6 +18,8 @@ function escapeClosingTag(content: string, tag: "script" | "style"): string {
 interface FilePreviewContentProps {
   file: FilePreview;
   onClose: () => void;
+  /** 隐藏内置文件头（由外层提供标题栏时使用，如办公模块中栏预览） */
+  hideHeader?: boolean;
 }
 
 /**
@@ -30,7 +32,11 @@ interface FilePreviewContentProps {
  * - image: 图片直接显示
  * - text: 纯文本
  */
-function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
+function FilePreviewContent({
+  file,
+  onClose,
+  hideHeader = false,
+}: FilePreviewContentProps) {
   const { t } = useTranslation();
   const [imageError, setImageError] = useState(false);
 
@@ -43,7 +49,7 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
   if (file.type === "docx" || file.type === "xlsx" || file.type === "pptx") {
     return (
       <div className="flex flex-col h-full">
-        <FileHeader file={file} onClose={handleClose} />
+        <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <OfficePreview file={file} />
       </div>
     );
@@ -53,7 +59,7 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
   if (file.type === "pdf") {
     return (
       <div className="flex flex-col h-full">
-        <FileHeader file={file} onClose={handleClose} />
+        <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <PdfPreview file={file} />
       </div>
     );
@@ -66,7 +72,7 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
     if (file.type === "image") {
       return (
         <div className="flex flex-col h-full">
-          <FileHeader file={file} onClose={handleClose} />
+          <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
           <div className="flex-1 p-4">
             <div className="w-full h-48 bg-gray-200 dark:bg-gray-700 rounded animate-pulse" />
           </div>
@@ -76,7 +82,7 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
     // 文本/代码/Office 加载态：骨架屏模拟代码块
     return (
       <div className="flex flex-col h-full">
-        <FileHeader file={file} onClose={handleClose} />
+        <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <div className="flex-1 p-4 space-y-2">
           <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded animate-pulse w-3/4" />
           <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded animate-pulse w-1/2" />
@@ -157,7 +163,7 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
   if (file.type === "image" && imageError) {
     return (
       <div className="flex flex-col h-full">
-        <FileHeader file={file} onClose={handleClose} />
+        <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <div className="flex-1 flex items-center justify-center p-8 text-gray-400 dark:text-gray-500">
           <div className="text-center">
             <svg
@@ -185,7 +191,7 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
   if (file.type === "json") {
     return (
       <div className="flex flex-col h-full">
-        <FileHeader file={file} onClose={handleClose} />
+        <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <div className="flex-1 overflow-auto p-4">
           <pre className="text-sm font-mono leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-wrap">
             <PrettyJson content={file.content} />
@@ -198,7 +204,7 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
   if (file.type === "markdown") {
     return (
       <div className="flex flex-col h-full">
-        <FileHeader file={file} onClose={handleClose} />
+        <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         {/* P1-9：`prose dark:prose-invert` 为失效类（未装 typography 插件）⇒ 清理 */}
         <div className="flex-1 overflow-auto p-4 max-w-none">
           <MarkdownRenderer content={file.content} />
@@ -210,7 +216,7 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
   if (file.type === "yaml") {
     return (
       <div className="flex flex-col h-full">
-        <FileHeader file={file} onClose={handleClose} />
+        <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <div className="flex-1 overflow-auto p-4">
           <pre className="text-sm font-mono leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-wrap">
             <code>{file.content}</code>
@@ -224,7 +230,7 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
   if (file.type === "audio") {
     return (
       <div className="flex flex-col h-full">
-        <FileHeader file={file} onClose={handleClose} />
+        <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <div className="flex-1 flex items-center justify-center p-4 bg-gray-50 dark:bg-gray-900">
           <div className="w-full max-w-md">
             <audio
@@ -245,7 +251,7 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
   if (file.type === "video") {
     return (
       <div className="flex flex-col h-full">
-        <FileHeader file={file} onClose={handleClose} />
+        <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <div className="flex-1 flex items-center justify-center bg-black">
           <video
             controls
@@ -264,7 +270,7 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
   if (file.type === "unsupported") {
     return (
       <div className="flex flex-col h-full">
-        <FileHeader file={file} onClose={handleClose} />
+        <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <div className="flex-1 flex items-center justify-center p-8">
           <div className="text-center">
             <svg
@@ -299,7 +305,7 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
   if (file.type === "html") {
     return (
       <div className="flex flex-col h-full">
-        <FileHeader file={file} onClose={handleClose} />
+        <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <div className="flex-1 overflow-auto bg-white dark:bg-gray-900">
           <iframe
             title={file.name}
@@ -323,7 +329,7 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
 </html>`;
     return (
       <div className="flex flex-col h-full">
-        <FileHeader file={file} onClose={handleClose} />
+        <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <div className="flex-1 overflow-auto bg-white dark:bg-gray-900">
           <iframe
             title={file.name}
@@ -357,7 +363,7 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
 </html>`;
     return (
       <div className="flex flex-col h-full">
-        <FileHeader file={file} onClose={handleClose} />
+        <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <div className="flex-1 overflow-auto bg-white dark:bg-gray-900">
           <iframe
             title={file.name}
@@ -372,7 +378,7 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
 
   return (
     <div className="flex flex-col h-full">
-      <FileHeader file={file} onClose={handleClose} />
+      <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
       <div className="flex-1 overflow-auto">
         <CodeBlock language={file.language || "text"} code={file.content} />
       </div>
@@ -383,10 +389,12 @@ function FilePreviewContent({ file, onClose }: FilePreviewContentProps) {
 interface FileHeaderProps {
   file: FilePreview;
   onClose: () => void;
+  hidden?: boolean;
 }
 
-function FileHeader({ file, onClose }: FileHeaderProps) {
+function FileHeader({ file, onClose, hidden = false }: FileHeaderProps) {
   const { t } = useTranslation();
+  if (hidden) return null;
   return (
     <div className="flex items-center justify-between px-4 py-2 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
       <div className="flex items-center gap-2 min-w-0">

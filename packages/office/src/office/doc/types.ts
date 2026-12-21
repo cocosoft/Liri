@@ -41,7 +41,7 @@ export interface DocCapabilityReport {
   /** 已注册的模板名称列表（用于前端展示） */
   templates: string[];
   /** 输出目录中的文档文件列表 */
-  documents: { name: string; size: number; mtime: number }[];
+  documents: { name: string; size: number; mtime: number; path: string }[];
 }
 
 /** MCP 请求类型 */

@@ -581,24 +581,32 @@ export class DocLifecycleService {
   }
 
   /**
-   * 扫描输出目录中的文档文件列表
+   * 扫描输出目录中的文件列表（不限于 Office 文件，办公模块支持各类文件预览）
    */
   private scanOutputDirectory(): {
     name: string;
     size: number;
     mtime: number;
+    path: string;
   }[] {
     try {
       const outputDir = (this.ports.resolveOutputDir ?? resolveOutputDir)();
       const entries = readdirSync(outputDir);
-      return entries
-        .filter((e: string) => /\.(docx|xlsx|pptx|pdf|html)$/i.test(e))
-        .map((e: string) => {
-          const s = statSync(join(outputDir, e));
-          return { name: e, size: s.size, mtime: s.mtimeMs };
-        })
-        .sort((a, b) => b.mtime - a.mtime)
-        .slice(0, 20);
+      const files: { name: string; size: number; mtime: number; path: string }[] =
+        [];
+      for (const e of entries) {
+        // 跳过隐藏文件与 Office 临时锁文件
+        if (e.startsWith('.') || e.startsWith('~$')) continue;
+        try {
+          const fullPath = join(outputDir, e);
+          const s = statSync(fullPath);
+          if (!s.isFile()) continue;
+          files.push({ name: e, size: s.size, mtime: s.mtimeMs, path: fullPath });
+        } catch {
+          // @ignore-catch — 扫描期间文件被删除/无权限访问时跳过该条目
+        }
+      }
+      return files.sort((a, b) => b.mtime - a.mtime).slice(0, 200);
     } catch {
       // @ignore-catch — 输出目录不存在/不可读时能力报告返回空列表
       return [];

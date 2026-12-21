@@ -167,6 +167,74 @@ export function inferFileType(filePath: string): FileType {
   return "unsupported";
 }
 
+/** 支持预览的文件扩展名（用于上传/选择文件的 accept 属性） */
+export const SUPPORTED_FILE_ACCEPT = Object.keys(EXT_TO_TYPE).join(",");
+
+/**
+ * 按类型构建可预览的 FilePreview（与 chat 文件面板同源，供 chat / 办公模块共用）。
+ * - 文本类走 /api/file/read 读内容
+ * - 图片给出静态访问 URL；音视频给出静态流 URL
+ * - docx/xlsx/pptx/pdf 返回 content=""，由各自的客户端渲染器自行取二进制
+ */
+export async function buildFilePreview(
+  resolvedPath: string,
+): Promise<FilePreview> {
+  const inferredType = inferFileType(resolvedPath);
+  const name = extractFileName(resolvedPath);
+
+  if (inferredType === "unsupported") {
+    return { path: resolvedPath, name, content: "", type: "unsupported" };
+  }
+
+  if (inferredType === "image") {
+    const { buildBackendFileHtmlUrl } =
+      await import("../../services/backendUrl");
+    return {
+      path: resolvedPath,
+      name,
+      content: buildBackendFileHtmlUrl(resolvedPath),
+      type: "image",
+    };
+  }
+
+  if (inferredType === "audio" || inferredType === "video") {
+    const { getBackendBaseUrl } = await import("../../services/backendUrl");
+    return {
+      path: resolvedPath,
+      name,
+      content: "",
+      type: inferredType,
+      staticUrl: `${getBackendBaseUrl()}/api/file/stream?path=${encodeURIComponent(resolvedPath)}`,
+    };
+  }
+
+  if (
+    inferredType === "docx" ||
+    inferredType === "xlsx" ||
+    inferredType === "pptx" ||
+    inferredType === "pdf"
+  ) {
+    return { path: resolvedPath, name, content: "", type: inferredType };
+  }
+
+  const data = await http.get<{
+    content: string;
+    type: string;
+    language?: string;
+    size?: number;
+  }>("/api/file/read", { params: { path: resolvedPath } });
+  return {
+    path: resolvedPath,
+    name,
+    content: data.content,
+    type: (data.type && data.type !== "text"
+      ? data.type
+      : inferredType) as FilePreview["type"],
+    language: data.language,
+    size: data.size,
+  };
+}
+
 /** 二进制/不可预览文件的扩展名（防止误当作文本渲染导致乱码） */
 const BINARY_EXTS: string[] = [
   ".exe",
@@ -525,95 +593,27 @@ export const createFileSlice: StateCreator<FileSlice, [], [], FileSlice> = (
       }
 
       const inferredType = inferFileType(resolvedPath);
+      const filePreview = await buildFilePreview(resolvedPath);
 
-      // 不支持预览的格式：直接返回，不调后端 API
-      if (inferredType === "unsupported") {
-        const filePreview: FilePreview = {
-          path: resolvedPath,
-          name: extractFileName(resolvedPath),
-          content: "",
-          type: "unsupported",
-        };
+      // 不支持预览 / 图片 / 音视频 / Office / PDF：客户端直渲或静态流，不走文本内容缓存
+      const directPreviewTypes: FileType[] = [
+        "unsupported",
+        "image",
+        "audio",
+        "video",
+        "docx",
+        "xlsx",
+        "pptx",
+        "pdf",
+      ];
+      if (directPreviewTypes.includes(inferredType)) {
         commitPreview(filePreview);
         useChatInspectorStore.getState().setOpen(true);
         useChatInspectorStore.getState().setActiveTab("files");
         return;
       }
 
-      // 图片文件：content 直接存可访问 URL（FilePreviewContent 的 <img src={file.content}> 使用）
-      // 2026-12-03：此前图片落到 /api/file/read 读成乱码文本 ⇒ 预览裂图。
-      if (inferredType === "image") {
-        const { buildBackendFileHtmlUrl } =
-          await import("../../services/backendUrl");
-        const filePreview: FilePreview = {
-          path: resolvedPath,
-          name: extractFileName(resolvedPath),
-          content: buildBackendFileHtmlUrl(resolvedPath),
-          type: "image",
-        };
-        commitPreview(filePreview);
-        useChatInspectorStore.getState().setOpen(true);
-        useChatInspectorStore.getState().setActiveTab("files");
-        return;
-      }
-
-      // 音视频文件：使用静态流 URL 播放，不通过 /api/file/read 读取内容
-      if (inferredType === "audio" || inferredType === "video") {
-        const { getBackendBaseUrl } = await import("../../services/backendUrl");
-        const staticUrl = `${getBackendBaseUrl()}/api/file/stream?path=${encodeURIComponent(resolvedPath)}`;
-        const filePreview: FilePreview = {
-          path: resolvedPath,
-          name: extractFileName(resolvedPath),
-          content: "",
-          type: inferredType,
-          staticUrl,
-        };
-        commitPreview(filePreview);
-        useChatInspectorStore.getState().setOpen(true);
-        useChatInspectorStore.getState().setActiveTab("files");
-        return;
-      }
-
-      // 客户端直渲 Office / PDF 文件（docx/xlsx/pptx/pdf）：不调后端文本转换接口，
-      // 由 OfficePreview / PdfPreview 自行下载二进制并渲染
-      if (
-        inferredType === "docx" ||
-        inferredType === "xlsx" ||
-        inferredType === "pptx" ||
-        inferredType === "pdf"
-      ) {
-        const filePreview: FilePreview = {
-          path: resolvedPath,
-          name: extractFileName(resolvedPath),
-          content: "",
-          type: inferredType,
-        };
-        commitPreview(filePreview);
-        useChatInspectorStore.getState().setOpen(true);
-        useChatInspectorStore.getState().setActiveTab("files");
-        return;
-      }
-
-      const data = await http.get<{
-        content: string;
-        type: string;
-        language?: string;
-        size?: number;
-      }>("/api/file/read", { params: { path: resolvedPath } });
-      const filePreview: FilePreview = {
-        path: resolvedPath,
-        name:
-          resolvedPath.split("/").pop() ||
-          resolvedPath.split("\\").pop() ||
-          resolvedPath,
-        content: data.content,
-        type: (data.type && data.type !== "text"
-          ? data.type
-          : inferFileType(resolvedPath)) as FilePreview["type"],
-        language: data.language,
-        size: data.size,
-      };
-      // 如果 sessionFiles 中已有该文件（但 content 为空），替换其内容
+      // 文本类文件：如果 sessionFiles 中已有该文件（但 content 为空），替换其内容
       const currentFiles = get().sessionFiles;
       const existingIdx = currentFiles.findIndex(
         (f) => f.path === resolvedPath,
@@ -625,23 +625,21 @@ export const createFileSlice: StateCreator<FileSlice, [], [], FileSlice> = (
           origin: currentFiles[existingIdx].origin,
         };
         set({ sessionFiles: updated });
-      } else {
-        // 如果路径被后端纠正（resolvedPath !== filePath），尝试用原始路径查找并更新
-        if (resolvedPath !== filePath) {
-          const oldIdx = currentFiles.findIndex((f) => f.path === filePath);
-          if (oldIdx !== -1) {
-            const updated = [...currentFiles];
-            updated[oldIdx] = {
-              ...filePreview,
-              origin: currentFiles[oldIdx].origin,
-            };
-            set({ sessionFiles: updated });
-          } else {
-            get().addSessionFile(filePreview);
-          }
+      } else if (resolvedPath !== filePath) {
+        // 路径被后端纠正（resolvedPath !== filePath）：先尝试用原始路径查找并更新
+        const oldIdx = currentFiles.findIndex((f) => f.path === filePath);
+        if (oldIdx !== -1) {
+          const updated = [...currentFiles];
+          updated[oldIdx] = {
+            ...filePreview,
+            origin: currentFiles[oldIdx].origin,
+          };
+          set({ sessionFiles: updated });
         } else {
           get().addSessionFile(filePreview);
         }
+      } else {
+        get().addSessionFile(filePreview);
       }
       commitPreview(filePreview);
       useChatInspectorStore.getState().setOpen(true);

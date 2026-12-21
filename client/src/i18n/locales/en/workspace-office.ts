@@ -57,6 +57,7 @@ export const enWorkspaceOffice = {
   docTemplate: "Template (optional)",
   downloadFailed: "Download failed",
   previewFailed: "Preview failed",
+  previewPathMissing: "Missing file path, unable to preview",
   noDocuments: "No documents yet. Create your first document to get started",
   availableTemplates: "Available Templates",
   templatesUnit: "",

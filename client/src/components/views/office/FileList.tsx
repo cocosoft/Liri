@@ -8,23 +8,32 @@ import { List } from "react-window";
 import { useTranslation } from "react-i18next";
 import { useOfficeStore, type FileInfo } from "../../../stores/officeStore";
 import { officeApi } from "../../../services/officeApi";
+import { inferFileType, SUPPORTED_FILE_ACCEPT } from "../../../stores/chat";
 
 /** 虚拟滚动行高 */
 const ROW_HEIGHT = 44;
 
-/** 文件扩展名 → 图标映射 */
-const FILE_ICONS: Record<string, string> = {
+/** 文件类型 → 图标映射 */
+const TYPE_ICONS: Record<string, string> = {
   docx: "📄",
   xlsx: "📊",
   pptx: "📽️",
   pdf: "📕",
+  image: "🖼️",
+  markdown: "📝",
+  json: "🧾",
+  yaml: "⚙️",
+  code: "📜",
+  text: "📄",
   html: "🌐",
+  audio: "🎵",
+  video: "🎬",
+  unsupported: "📁",
 };
 
-/** 根据扩展名获取图标 */
+/** 根据文件类型获取图标 */
 function getFileIcon(name: string): string {
-  const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  return FILE_ICONS[ext] ?? "📁";
+  return TYPE_ICONS[inferFileType(name)] ?? "📁";
 }
 
 export function FileList() {
@@ -90,7 +99,7 @@ export function FileList() {
   const handleUpload = useCallback(async () => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".docx,.xlsx,.pptx,.pdf,.doc,.xls,.ppt";
+    input.accept = SUPPORTED_FILE_ACCEPT;
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return;

@@ -7,7 +7,12 @@ import { Suspense, lazy, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useOfficeStore, type FileInfo } from "../../../stores/officeStore";
 import { officeApi } from "../../../services/officeApi";
+import {
+  SUPPORTED_FILE_ACCEPT,
+  inferFileType,
+} from "../../../stores/chat";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { GenericFileRenderer } from "./renderers/GenericFileRenderer";
 
 /** 懒加载渲染器 */
 const DocxRenderer = lazy(() =>
@@ -20,42 +25,42 @@ const PptxRenderer = lazy(() =>
   import("./renderers/PptxRenderer").then((m) => ({ default: m.PptxRenderer })),
 );
 
-/** 不支持预览的格式映射 */
-const FALLBACK_EXTENSIONS = new Set([
-  "doc",
-  "wps",
-  "et",
-  "dps",
-  "pdf",
-  "txt",
-  "csv",
-]);
+/** 旧版 Office 二进制格式（非 OOXML 包，mammoth / pptx-viewer 无法解析） */
+const LEGACY_OFFICE_EXTENSIONS = new Set(["doc", "ppt", "wps", "et", "dps"]);
 
 /**
- * 根据文件扩展名选择渲染器
- * 不支持格式返回 fallback 提示
+ * 根据文件类型选择渲染器：
+ * - docx / xlsx / pptx：办公专用 renderer
+ * - 其余类型（pdf / markdown / 代码 / 文本 / json / 图片 / 音视频 / html 等）：
+ *   复用 chat 文件面板的 FilePreviewContent（GenericFileRenderer）
  */
 function PreviewContent({ file }: { file: FileInfo }) {
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const type = inferFileType(file.name);
 
-  // 渲染降级：不支持格式
-  if (FALLBACK_EXTENSIONS.has(ext)) {
+  if (LEGACY_OFFICE_EXTENSIONS.has(ext)) {
     return <UnsupportedFormat file={file} />;
+  }
+
+  if (type === "docx" || type === "xlsx" || type === "pptx") {
+    return (
+      <ErrorBoundary fallback={<RenderFallback file={file} />}>
+        <Suspense fallback={<PreviewSkeleton />}>
+          {type === "docx" ? (
+            <DocxRenderer file={file} />
+          ) : type === "xlsx" ? (
+            <XlsxRenderer file={file} />
+          ) : (
+            <PptxRenderer file={file} />
+          )}
+        </Suspense>
+      </ErrorBoundary>
+    );
   }
 
   return (
     <ErrorBoundary fallback={<RenderFallback file={file} />}>
-      <Suspense fallback={<PreviewSkeleton />}>
-        {ext === "docx" ? (
-          <DocxRenderer file={file} />
-        ) : ext === "xlsx" ? (
-          <XlsxRenderer file={file} />
-        ) : ext === "pptx" ? (
-          <PptxRenderer file={file} />
-        ) : (
-          <UnsupportedFormat file={file} />
-        )}
-      </Suspense>
+      <GenericFileRenderer file={file} />
     </ErrorBoundary>
   );
 }
@@ -271,7 +276,7 @@ function EmptyState() {
   const handleUpload = () => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".docx,.xlsx,.pptx,.pdf,.doc,.xls,.ppt";
+    input.accept = SUPPORTED_FILE_ACCEPT;
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return;

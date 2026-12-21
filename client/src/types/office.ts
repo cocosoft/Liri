@@ -22,6 +22,8 @@ export interface DocItem {
   name: string;
   size: number;
   mtime: number;
+  /** 绝对路径（供文件预览读取内容/静态访问） */
+  path?: string;
 }
 
 /** /v1/doc/status 响应类型 */

@@ -43,6 +43,7 @@ export const zhWorkspaceOffice = {
   docTemplate: "模板（可选）",
   downloadFailed: "下载失败",
   previewFailed: "预览失败",
+  previewPathMissing: "缺少文件路径，无法预览",
   noDocuments: "暂无文档，创建第一个文档开始使用",
   availableTemplates: "可用模板",
   templatesUnit: "个",

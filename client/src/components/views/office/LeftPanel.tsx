@@ -37,7 +37,7 @@ export function LeftPanel() {
 
   return (
     <div
-      className="h-full flex flex-col border-r border-gray-200 dark:border-gray-700 
+      className="h-full flex flex-col overflow-y-auto border-r border-gray-200 dark:border-gray-700 
         bg-gray-50 dark:bg-gray-950"
       role="region"
       aria-label={t("office.leftPanel", "功能区")}
@@ -68,21 +68,23 @@ export function LeftPanel() {
       </div>
 
       {/* QuickCreate 区域 */}
-      <div className="px-2 pt-3 pb-2">
+      <div className="shrink-0 px-2 pt-3 pb-2">
         <QuickCreateCards onCardClick={handleCardClick} />
       </div>
 
-      {/* 文件列表区域 */}
-      <div className="flex-1 min-h-0 border-t border-gray-200 dark:border-gray-700 pt-2">
+      {/* 文件列表区域：至少保留可滚动视口，窗口过矮时由左栏整体滚动 */}
+      <div className="flex-1 min-h-[320px] flex flex-col border-t border-gray-200 dark:border-gray-700 pt-2">
         <ErrorBoundary message={t("office.fileListError", "文件列表加载失败")}>
           <FileList />
         </ErrorBoundary>
       </div>
 
       {/* 子模块栏（邮件/日历） */}
-      <ErrorBoundary message={t("office.subModuleError", "子模块加载失败")}>
-        <SubModuleBar />
-      </ErrorBoundary>
+      <div className="shrink-0">
+        <ErrorBoundary message={t("office.subModuleError", "子模块加载失败")}>
+          <SubModuleBar />
+        </ErrorBoundary>
+      </div>
     </div>
   );
 }

@@ -20,6 +20,11 @@ import { GLOBAL_OUTPUT_RECEIPT_NOTE } from './officeFileNaming';
 import { readFileAsMarkdown } from './officeContentSource';
 import { subsetTrueTypeFont } from './pdfFontSubset';
 import {
+  isTableSeparatorRow,
+  splitTableRow,
+  stripMarkdownInline,
+} from './docMarkdown';
+import {
   LANG_PROFILES,
   canUseStandardPdfFont,
   resolveLanguage,
@@ -205,10 +210,24 @@ function buildPdf(objects: string[]): Buffer {
   return Buffer.from(pdf, 'latin1');
 }
 
-/** Markdown 内容 → PDF 行（标题/列表/段落） */
+/** 表格行在 PDF 中的网格排版（逐列已折行；2026-12-21 支持 Markdown 表格） */
+interface PdfTableRowLayout {
+  /** 各列折行后的文本（cells[col][line]） */
+  cells: string[][];
+  /** 各列宽度（pt） */
+  colWidths: number[];
+  /** 是否表头行（浅灰底） */
+  isHeader: boolean;
+  /** 整行高度（pt） */
+  rowHeight: number;
+}
+
+/** Markdown 内容 → PDF 行（标题/列表/段落/表格行） */
 interface PdfLine {
   text: string;
   isTitle: boolean;
+  /** 存在时按网格绘制（text 仅用于字符收集/回退） */
+  tableRow?: PdfTableRowLayout;
 }
 
 /** A4（595pt 宽）左右各留边距后可排版宽度（pt） */
@@ -322,9 +341,32 @@ function wrapPdfText(
 
 function markdownToPdfLines(content: string, encoding: PdfEncoding): PdfLine[] {
   const lines: PdfLine[] = [];
-  for (const rawLine of content.split(/\r?\n/)) {
+  const rawLines = content.split(/\r?\n/);
+  for (let index = 0; index < rawLines.length; index++) {
+    const rawLine = rawLines[index]!;
     const line = rawLine.trim();
     if (!line || line === '---') continue;
+
+    // GFM Markdown 表格（2026-12-21）：此前逐行输出原始 `| ... |` 文本，PDF 里表格无法渲染。
+    if (isPdfTableStart(rawLines, index)) {
+      const tableLines: string[] = [];
+      let cursor = index;
+      while (cursor < rawLines.length) {
+        const next = rawLines[cursor]!.trim();
+        if (!next || !next.includes('|')) break;
+        tableLines.push(next);
+        cursor++;
+      }
+      const rows = tableLines
+        .map(splitTableRow)
+        .filter((cells) => !isTableSeparatorRow(cells));
+      if (rows.length > 0) {
+        lines.push(...buildPdfTableLines(rows, encoding));
+        index = cursor - 1;
+        continue;
+      }
+    }
+
     let text = line;
     let isTitle = false;
     if (line.startsWith('### ')) {
@@ -347,6 +389,115 @@ function markdownToPdfLines(content: string, encoding: PdfEncoding): PdfLine[] {
   return lines;
 }
 
+/** 当前行是否为 GFM 表格表头（含 `|` 且下一行是同列数分隔行） */
+function isPdfTableStart(rawLines: readonly string[], index: number): boolean {
+  const header = rawLines[index]?.trim() ?? '';
+  const separator = rawLines[index + 1]?.trim() ?? '';
+  if (!header.includes('|') || !separator.includes('|')) return false;
+  const sepCells = splitTableRow(separator);
+  if (!isTableSeparatorRow(sepCells)) return false;
+  return splitTableRow(header).length === sepCells.length;
+}
+
+/** 文本在 PDF 中的排版宽度（pt，按编码/字体宽度模型） */
+function measurePdfTextWidthPt(
+  text: string,
+  fontSize: number,
+  encoding: PdfEncoding
+): number {
+  if (encoding === 'identity') {
+    // 嵌入式 CID 字体 /DW 1000：每个码点 1em
+    return Array.from(text).length * fontSize;
+  }
+  let units = 0;
+  for (const ch of text) units += helveticaCharUnits(ch);
+  return units * fontSize * 0.5;
+}
+
+/** 在指定列宽内折行（CJK 在两种编码下都按实际宽度单位计算，不越出单元格） */
+function wrapPdfCellText(
+  text: string,
+  widthPt: number,
+  fontSize: number,
+  encoding: PdfEncoding
+): string[] {
+  const maxUnits =
+    encoding === 'identity'
+      ? Math.max(1, Math.floor(widthPt / fontSize))
+      : Math.max(1, Math.floor(widthPt / (fontSize * 0.5)));
+  return encoding === 'identity'
+    ? wrapTextForPdf(text, maxUnits, () => 1)
+    : wrapTextForPdf(text, maxUnits, helveticaCharUnits);
+}
+
+const PDF_TABLE_PADDING_X = 4;
+const PDF_TABLE_LINE_HEIGHT = 15;
+const PDF_TABLE_ROW_PADDING_Y = 6;
+
+/** 将 GFM 表格行转为带网格布局的 PdfLine 序列（列宽统一、单元格折行、表头加底色） */
+function buildPdfTableLines(
+  rows: string[][],
+  encoding: PdfEncoding
+): PdfLine[] {
+  const cleaned = rows.map((row) =>
+    row.map((cell) => stripMarkdownInline(cell).trim())
+  );
+  const colCount = Math.max(1, ...cleaned.map((row) => row.length));
+  const naturalWidths = Array.from({ length: colCount }, (_, col) => {
+    const contentWidth = Math.max(
+      ...cleaned.map((row) =>
+        measurePdfTextWidthPt(
+          row[col] ?? '',
+          PDF_BODY_FONT_SIZE,
+          encoding
+        )
+      )
+    );
+    return Math.ceil(contentWidth) + PDF_TABLE_PADDING_X * 2;
+  });
+  const totalNatural = naturalWidths.reduce((sum, w) => sum + w, 0);
+  let colWidths = naturalWidths;
+  if (totalNatural > PDF_CONTENT_WIDTH_PT) {
+    const minColWidth = Math.min(
+      24,
+      Math.floor(PDF_CONTENT_WIDTH_PT / colCount)
+    );
+    const minTotal = minColWidth * colCount;
+    const flexTotal = Math.max(1, totalNatural - minTotal);
+    const flexBudget = Math.max(0, PDF_CONTENT_WIDTH_PT - minTotal);
+    const scale = flexBudget / flexTotal;
+    colWidths = naturalWidths.map((w) =>
+      Math.max(minColWidth, Math.floor(minColWidth + (w - minColWidth) * scale))
+    );
+  }
+
+  return cleaned.map((row, rowIndex) => {
+    const wrappedCells = Array.from({ length: colCount }, (_, col) => {
+      const text = row[col] ?? '';
+      const widthPt = colWidths[col] ?? 24;
+      return text
+        ? wrapPdfCellText(
+            text,
+            Math.max(1, widthPt - PDF_TABLE_PADDING_X * 2),
+            PDF_BODY_FONT_SIZE,
+            encoding
+          )
+        : [''];
+    });
+    const maxLines = Math.max(1, ...wrappedCells.map((cell) => cell.length));
+    return {
+      text: row.join(' '),
+      isTitle: false,
+      tableRow: {
+        cells: wrappedCells,
+        colWidths,
+        isHeader: rowIndex === 0,
+        rowHeight: maxLines * PDF_TABLE_LINE_HEIGHT + PDF_TABLE_ROW_PADDING_Y,
+      },
+    };
+  });
+}
+
 /** 按 A4 可用高度分页（正文 18pt 行高、标题 28pt 行高） */
 function chunkPdfLines(
   lines: PdfLine[],
@@ -366,7 +517,7 @@ function chunkPdfLines(
   let current: PdfLine[] = [];
   let used = 0;
   for (const line of lines) {
-    const height = line.isTitle ? 28 : 18;
+    const height = line.tableRow?.rowHeight ?? (line.isTitle ? 28 : 18);
     if (used + height > capacityPts && current.length > 0) {
       chunks.push(current);
       current = [];
@@ -379,7 +530,7 @@ function chunkPdfLines(
   return chunks;
 }
 
-/** 单页内容流（页首标题 + 内容行；winansi=标准字体，identity=嵌入字体） */
+/** 单页内容流（页首标题 + 内容行/表格网格；winansi=标准字体，identity=嵌入字体） */
 function pdfPageStream(
   title: string,
   pageLines: PdfLine[],
@@ -390,22 +541,67 @@ function pdfPageStream(
     encoding === 'winansi'
       ? `(${escapePdfString(text)}) Tj`
       : `${toPdfHex(text, cidMap)} Tj`;
+  const ops: string[] = [];
+  let cursorY = 790;
+  const drawText = (text: string, x: number, y: number, size: number): void => {
+    if (!text) return;
+    ops.push('BT');
+    ops.push(`/F1 ${size} Tf`);
+    ops.push(`1 0 0 1 ${x} ${y} Tm`);
+    ops.push(show(text));
+    ops.push('ET');
+  };
   const headerLines = wrapPdfText(title, PDF_TITLE_FONT_SIZE, encoding);
-  const ops: string[] = ['BT'];
-  ops.push(`/F1 ${PDF_TITLE_FONT_SIZE} Tf`);
-  ops.push('50 790 Td');
-  ops.push(show(headerLines[0] ?? ''));
+  drawText(headerLines[0] ?? '', 50, cursorY, PDF_TITLE_FONT_SIZE);
   for (let i = 1; i < headerLines.length; i++) {
-    ops.push(`0 -${PDF_TITLE_LINE_HEIGHT} Td`);
-    ops.push(show(headerLines[i]!));
+    cursorY -= PDF_TITLE_LINE_HEIGHT;
+    drawText(headerLines[i]!, 50, cursorY, PDF_TITLE_FONT_SIZE);
   }
   for (const line of pageLines) {
-    const size = line.isTitle ? PDF_HEADING_FONT_SIZE : PDF_BODY_FONT_SIZE;
-    ops.push(`/F1 ${size} Tf`);
-    ops.push(`0 -${line.isTitle ? 28 : 18} Td`);
-    ops.push(show(line.text));
+    if (line.tableRow) {
+      const row = line.tableRow;
+      const totalWidth = row.colWidths.reduce((sum, w) => sum + w, 0);
+      const left = 50;
+      const top = cursorY;
+      const bottom = top - row.rowHeight;
+      if (row.isHeader) {
+        ops.push('0.93 g');
+        ops.push(`${left} ${bottom} ${totalWidth} ${row.rowHeight} re f`);
+        ops.push('0 g');
+      }
+      ops.push('0.55 G 0.5 w');
+      ops.push(`${left} ${bottom} ${totalWidth} ${row.rowHeight} re S`);
+      let dividerX = left;
+      for (let col = 0; col < row.colWidths.length - 1; col++) {
+        dividerX += row.colWidths[col] ?? 0;
+        ops.push(`${dividerX} ${top} m ${dividerX} ${bottom} l S`);
+      }
+      let cellX = left;
+      for (let col = 0; col < row.colWidths.length; col++) {
+        const wrapped = row.cells[col] ?? [];
+        for (let i = 0; i < wrapped.length; i++) {
+          const baseline = top - 15 - i * PDF_TABLE_LINE_HEIGHT;
+          drawText(
+            wrapped[i]!,
+            cellX + PDF_TABLE_PADDING_X,
+            baseline,
+            PDF_BODY_FONT_SIZE
+          );
+        }
+        cellX += row.colWidths[col] ?? 0;
+      }
+      cursorY = bottom;
+      continue;
+    }
+    const height = line.isTitle ? 28 : 18;
+    cursorY -= height;
+    drawText(
+      line.text,
+      50,
+      cursorY,
+      line.isTitle ? PDF_HEADING_FONT_SIZE : PDF_BODY_FONT_SIZE
+    );
   }
-  ops.push('ET');
   return ops.join('\n');
 }
 

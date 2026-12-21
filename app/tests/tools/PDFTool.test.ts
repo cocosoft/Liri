@@ -176,6 +176,40 @@ describe('PDFTool generate · 长行折行不截断', () => {
     expect(extracted.text).toContain('中文正文内容重复中文正文内容');
   });
 
+  it('Markdown 表格渲染为网格文本，不再输出原始竖线与分隔行（2026-12-21）', async () => {
+    const tool = new PDFTool();
+    const r = await tool.execute(
+      {
+        action: 'generate',
+        title: '表格 PDF 测试',
+        content:
+          '# 销售汇总\n\n说明段落\n\n' +
+          '| 区域 | Q1 | Q2 |\n|:---|---:|---:|\n| 华东 | 100 | 200 |\n| 华南 | 150 | 180 |\n\n尾巴标记',
+        filename: 'pdf-table-test.pdf',
+        language: 'zh-CN',
+      },
+      CTX
+    );
+    if (!r.success && r.failureKind === 'env_unavailable') return;
+    expect(r.success).toBe(true);
+    const filePath = (r.data as { filePath: string }).filePath;
+    const extracted = await extractDocument(filePath);
+    for (const expected of [
+      '区域',
+      'Q1',
+      '华东',
+      '100',
+      '华南',
+      '180',
+      '尾巴标记',
+    ]) {
+      expect(extracted.text).toContain(expected);
+    }
+    // 原始 Markdown 表格语法（| 与 :--- 分隔）不再出现在 PDF 文本中
+    expect(extracted.text).not.toContain('|');
+    expect(extracted.text).not.toContain(':---');
+  });
+
   it('非 BMP 字符（emoji / CJK 扩展 B）生成后可正确回读（含标题）', async () => {
     const tool = new PDFTool();
     const r = await tool.execute(

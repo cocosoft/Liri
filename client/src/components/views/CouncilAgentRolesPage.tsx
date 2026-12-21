@@ -332,17 +332,17 @@ function CouncilAgentRolesPage() {
               {t("workspace.agentRolesDesc")}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {/* P0-4：与「Agent 任务」互相跳转 */}
             <button
               onClick={() => navigate("/agent")}
-              className="px-4 py-2 text-sm rounded transition-colors bg-gray-200 hover:bg-gray-300 text-gray-700 dark:bg-gray-700 dark:hover:bg-gray-600 dark:text-gray-300"
+              className="px-4 py-2 text-sm rounded transition-colors whitespace-nowrap bg-gray-200 hover:bg-gray-300 text-gray-700 dark:bg-gray-700 dark:hover:bg-gray-600 dark:text-gray-300"
             >
               {t("nav.agentTasks")}
             </button>
             <button
               onClick={handleAdd}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded transition-colors"
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded transition-colors whitespace-nowrap"
             >
               + {t("council.addRole")}
             </button>

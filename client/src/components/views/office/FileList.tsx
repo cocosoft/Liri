@@ -209,7 +209,7 @@ export function FileList() {
             />
           ) : (
             <>
-              <span className="flex-1 text-sm truncate text-gray-900 dark:text-white">
+              <span className="flex-1 min-w-0 text-sm truncate text-gray-900 dark:text-white">
                 {file.name}
               </span>
               <span className="text-xs text-gray-400 flex-shrink-0">
@@ -218,9 +218,13 @@ export function FileList() {
             </>
           )}
 
-          {/* hover 操作按钮 */}
-          {isHovered && !isRenaming && (
-            <div className="flex gap-1 flex-shrink-0">
+          {/* hover 操作按钮（始终占位仅切换可见性，避免 hover 时布局抖动导致点击选不中行） */}
+          {!isRenaming && (
+            <div
+              className={`flex gap-1 flex-shrink-0 transition-opacity ${
+                isHovered ? "opacity-100" : "opacity-0 pointer-events-none"
+              }`}
+            >
               <button
                 onClick={(e) => {
                   e.stopPropagation();

@@ -129,6 +129,8 @@ export const enWorkspaceOffice = {
   downloadToOpen: "Download and open locally",
   renderFailed: "Render failed",
   unsupportedFormat: "Format not supported for preview",
+  legacyOfficeUnsupported:
+    "Legacy Office format ({{ext}}) cannot be previewed inline. Save as .docx/.pptx and try again.",
   zoomIn: "Zoom In",
   zoomOut: "Zoom Out",
   zoomFit: "Fit Width",

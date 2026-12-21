@@ -14,9 +14,15 @@ import { join } from 'node:path';
 import * as XLSX from 'xlsx';
 import {
   createNativeDocx,
+  createNativeHtml,
   createNativePptx,
   createNativeXlsx,
   countPptxSlides,
+  extractInlineMath,
+  latexToUnicode,
+  mermaidToReadableLines,
+  parseMarkdownBlocks,
+  stripMarkdownInline,
 } from '@openliri/tool-office';
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import { extractDocument } from '@openliri/infra/media/doc/documentReadService';
@@ -113,6 +119,99 @@ describe('Phase 0 原生生成器与 doc_pipeline 修复', () => {
     expect(extracted.pagesText![0]).toContain('C');
     expect(extracted.pagesText![1]).toContain('第二页');
     expect(extracted.pagesText![1]).toContain('内容C');
+  });
+
+  it('Markdown 高级块解析：围栏不误判表格，行内公式与货币区分', () => {
+    const md = [
+      '| A | B |',
+      '|---|---|',
+      '| 1 | 2 |',
+      '',
+      '```mermaid',
+      'flowchart LR',
+      '  A[开始] -->|是| B[判断]',
+      '  B --> C[结束]',
+      '```',
+      '',
+      '$$',
+      'E = mc^2',
+      '$$',
+      '',
+      '价格 $5 和 $10，公式 $x^2$，代码 `$not$`。',
+    ].join('\n');
+    const blocks = parseMarkdownBlocks(md);
+    expect(blocks.map((b) => b.type)).toEqual([
+      'table',
+      'mermaid',
+      'math',
+      'paragraph',
+    ]);
+    const extracted = extractInlineMath(
+      '价格 $5 和 $10，公式 $x^2$，代码 `$not$`。'
+    );
+    expect(extracted.formulas.map((f) => f.formula)).toEqual(['x^2']);
+    expect(extracted.text).toContain('$5 和 $10');
+    expect(extracted.text).toContain('`$not$`');
+    const stripped = stripMarkdownInline('价格 $5 和 $10，公式 $x^2$');
+    expect(stripped).toContain('$5 和 $10');
+    expect(stripped).toContain('x²');
+    expect(latexToUnicode('\\frac{a}{b} = \\sqrt{x^2 + y^2}')).toContain(
+      '(a)/(b)'
+    );
+    expect(latexToUnicode('\\frac{a}{b} = \\sqrt{x^2 + y^2}')).toContain('√');
+    expect(latexToUnicode('\\alpha + \\beta \\cdot \\gamma')).toBe('α + β · γ');
+    const readable = mermaidToReadableLines(
+      'flowchart TD\n  A[开始] -->|是| B{判断}\n  B --> C[结束]'
+    );
+    expect(readable.join('\n')).toContain('开始');
+    expect(readable.join('\n')).toContain('判断');
+    expect(readable.join('\n')).toContain('→');
+  });
+
+  it('原生 docx/pptx/html：代码块/流程图/公式均渲染而非输出 Markdown 源码', () => {
+    const md =
+      '# 富内容\n\n正文 **加粗** 与行内公式 $E = mc^2$。\n\n' +
+      '| 列A | 列B |\n|---|---|\n| 1 | 2 |\n\n' +
+      '$$\n\\frac{a}{b} = \\sqrt{x^2 + y^2}\n$$\n\n' +
+      '```python\ndef hello():\n    print("hi")\n```\n\n' +
+      '```mermaid\nflowchart TD\n  A[开始] -->|是| B{判断}\n  B --> C[结束]\n```';
+
+    const docx = createNativeDocx('原生富内容', md, dir);
+    const docxXml = ZipArchive.open(readFileSync(docx.filePath)).readText(
+      'word/document.xml'
+    );
+    expect(docxXml).toContain('<w:tbl>');
+    expect(docxXml).toContain('Consolas');
+    expect(docxXml).toContain('√');
+    expect(docxXml).toContain('开始');
+    expect(docxXml).not.toContain('```');
+    expect(docxXml).not.toContain('$E = mc^2$');
+    expect(docxXml).not.toContain('\\frac');
+
+    const pptx = createNativePptx('原生富内容', md, dir);
+    const pptxZip = ZipArchive.open(readFileSync(pptx.filePath));
+    const pptxXml = pptxZip
+      .names()
+      .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+      .map((name) => pptxZip.readText(name))
+      .join('\n');
+    expect(pptxXml).toContain('<a:tbl');
+    expect(pptxXml).toContain('Consolas');
+    expect(pptxXml).toContain('开始');
+    expect(pptxXml).not.toContain('```');
+    expect(pptxXml).not.toContain('$E = mc^2$');
+    expect(pptxXml).not.toContain('\\frac');
+
+    const html = createNativeHtml('原生富内容', md, dir);
+    const htmlText = readFileSync(html.filePath, 'utf-8');
+    expect(htmlText).toContain('<table>');
+    expect(htmlText).toContain('<pre><code class="language-python">');
+    expect(htmlText).toContain('class="mermaid"');
+    expect(htmlText).toContain('class="math-display"');
+    expect(htmlText).toContain('class="math-inline"');
+    expect(htmlText).toContain('<strong>加粗</strong>');
+    expect(htmlText).not.toContain('```');
+    expect(htmlText).not.toContain('**加粗**');
   });
 
   it('doc_pipeline pptx：每节点一页、页间有 ---、要点不重复、嵌套占位符递归', async () => {

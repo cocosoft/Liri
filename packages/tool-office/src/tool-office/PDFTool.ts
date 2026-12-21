@@ -10,7 +10,8 @@ import type {
   ToolUseContext,
 } from '@openliri/infra/utils/toolContract/Tool';
 import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolResult';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { deflateSync } from 'zlib';
 
@@ -20,10 +21,13 @@ import { GLOBAL_OUTPUT_RECEIPT_NOTE } from './officeFileNaming';
 import { readFileAsMarkdown } from './officeContentSource';
 import { subsetTrueTypeFont } from './pdfFontSubset';
 import {
-  isTableSeparatorRow,
-  splitTableRow,
+  hasAdvancedMarkdown,
+  latexToUnicode,
+  mermaidToReadableLines,
+  parseMarkdownBlocks,
   stripMarkdownInline,
 } from './docMarkdown';
+import { createWithOfficeCLI, isOfficeCLIAvailable } from './officeCliDocument';
 import {
   LANG_PROFILES,
   canUseStandardPdfFont,
@@ -222,12 +226,25 @@ interface PdfTableRowLayout {
   rowHeight: number;
 }
 
-/** Markdown 内容 → PDF 行（标题/列表/段落/表格行） */
+/** Markdown 内容 → PDF 行（标题/列表/段落/表格行/代码/公式/流程图） */
 interface PdfLine {
   text: string;
   isTitle: boolean;
   /** 存在时按网格绘制（text 仅用于字符收集/回退） */
   tableRow?: PdfTableRowLayout;
+  /** 等宽代码行（左缩进 + 更小字号） */
+  isCode?: boolean;
+  /** 块级公式居中 */
+  centered?: boolean;
+  /** 覆盖默认字号（代码行等） */
+  fontSize?: number;
+}
+
+function pdfLineHeight(line: PdfLine): number {
+  if (line.tableRow) return line.tableRow.rowHeight;
+  if (line.isTitle) return 28;
+  if (line.isCode) return 15;
+  return 18;
 }
 
 /** A4（595pt 宽）左右各留边距后可排版宽度（pt） */
@@ -260,11 +277,15 @@ type PdfEncoding = 'winansi' | 'identity';
  * - standard/Helvetica：半角约 0.5em，按“半角单位”计（全角=2 单位）；
  * - identity/CID 字体：本生成器 `/DW 1000` 将所有字形按 1em 宽处理，每个码点一个 CID（1 单位）。
  */
-function maxUnitsForFontSize(fontSize: number, encoding: PdfEncoding): number {
+function maxUnitsForFontSize(
+  fontSize: number,
+  encoding: PdfEncoding,
+  widthPt = PDF_CONTENT_WIDTH_PT
+): number {
   if (encoding === 'identity') {
-    return Math.max(1, Math.floor(PDF_CONTENT_WIDTH_PT / fontSize));
+    return Math.max(1, Math.floor(widthPt / fontSize));
   }
-  return Math.max(1, Math.floor(PDF_CONTENT_WIDTH_PT / (fontSize * 0.5)));
+  return Math.max(1, Math.floor(widthPt / (fontSize * 0.5)));
 }
 
 /**
@@ -331,72 +352,85 @@ function helveticaCharUnits(ch: string): number {
 function wrapPdfText(
   text: string,
   fontSize: number,
-  encoding: PdfEncoding
+  encoding: PdfEncoding,
+  widthPt = PDF_CONTENT_WIDTH_PT
 ): string[] {
-  const maxUnits = maxUnitsForFontSize(fontSize, encoding);
+  const maxUnits = maxUnitsForFontSize(fontSize, encoding, widthPt);
   return encoding === 'identity'
     ? wrapTextForPdf(text, maxUnits, () => 1)
     : wrapTextForPdf(text, maxUnits, helveticaCharUnits);
 }
 
+const PDF_CODE_FONT_SIZE = 10;
+
+/** Markdown 内容 → PDF 行（标题/列表/段落/表格/代码/公式/流程图） */
 function markdownToPdfLines(content: string, encoding: PdfEncoding): PdfLine[] {
   const lines: PdfLine[] = [];
-  const rawLines = content.split(/\r?\n/);
-  for (let index = 0; index < rawLines.length; index++) {
-    const rawLine = rawLines[index]!;
-    const line = rawLine.trim();
-    if (!line || line === '---') continue;
-
-    // GFM Markdown 表格（2026-12-21）：此前逐行输出原始 `| ... |` 文本，PDF 里表格无法渲染。
-    if (isPdfTableStart(rawLines, index)) {
-      const tableLines: string[] = [];
-      let cursor = index;
-      while (cursor < rawLines.length) {
-        const next = rawLines[cursor]!.trim();
-        if (!next || !next.includes('|')) break;
-        tableLines.push(next);
-        cursor++;
-      }
-      const rows = tableLines
-        .map(splitTableRow)
-        .filter((cells) => !isTableSeparatorRow(cells));
-      if (rows.length > 0) {
-        lines.push(...buildPdfTableLines(rows, encoding));
-        index = cursor - 1;
-        continue;
-      }
+  const pushWrapped = (
+    text: string,
+    options: {
+      isTitle?: boolean;
+      isCode?: boolean;
+      centered?: boolean;
+      fontSize?: number;
+    } = {}
+  ): void => {
+    const isTitle = options.isTitle ?? false;
+    const fontSize =
+      options.fontSize ??
+      (isTitle ? PDF_HEADING_FONT_SIZE : PDF_BODY_FONT_SIZE);
+    const widthPt = options.isCode
+      ? PDF_CONTENT_WIDTH_PT - 12
+      : PDF_CONTENT_WIDTH_PT;
+    for (const wrapped of wrapPdfText(text, fontSize, encoding, widthPt)) {
+      lines.push({
+        text: wrapped,
+        isTitle,
+        ...(options.isCode ? { isCode: true } : {}),
+        ...(options.centered ? { centered: true } : {}),
+        ...(options.fontSize ? { fontSize: options.fontSize } : {}),
+      });
     }
+  };
 
-    let text = line;
-    let isTitle = false;
-    if (line.startsWith('### ')) {
-      text = line.slice(4);
-      isTitle = true;
-    } else if (line.startsWith('## ')) {
-      text = line.slice(3);
-      isTitle = true;
-    } else if (line.startsWith('# ')) {
-      text = line.slice(2);
-      isTitle = true;
-    } else if (line.startsWith('- ') || line.startsWith('* ')) {
-      text = `• ${line.slice(2)}`;
-    }
-    const fontSize = isTitle ? PDF_HEADING_FONT_SIZE : PDF_BODY_FONT_SIZE;
-    for (const wrapped of wrapPdfText(text, fontSize, encoding)) {
-      lines.push({ text: wrapped, isTitle });
+  for (const block of parseMarkdownBlocks(content)) {
+    if (block.type === 'heading') {
+      pushWrapped(stripMarkdownInline(block.text), { isTitle: true });
+    } else if (block.type === 'paragraph') {
+      pushWrapped(stripMarkdownInline(block.text));
+    } else if (block.type === 'list') {
+      block.items.forEach((item, idx) => {
+        const prefix = block.ordered ? `${idx + 1}. ` : '• ';
+        pushWrapped(prefix + stripMarkdownInline(item));
+      });
+    } else if (block.type === 'table') {
+      if (block.rows.length > 0) {
+        lines.push(...buildPdfTableLines(block.rows, encoding));
+      }
+    } else if (block.type === 'image') {
+      pushWrapped(`[图片：${block.image.alt || block.image.src}]`);
+    } else if (block.type === 'hr') {
+      pushWrapped('────────────────');
+    } else if (block.type === 'code') {
+      for (const codeLine of block.text.replace(/\r/g, '').split('\n')) {
+        pushWrapped(codeLine || ' ', {
+          isCode: true,
+          fontSize: PDF_CODE_FONT_SIZE,
+        });
+      }
+    } else if (block.type === 'math') {
+      const readable = latexToUnicode(block.text) || block.text;
+      pushWrapped(readable, { centered: true });
+    } else if (block.type === 'mermaid') {
+      const readable = mermaidToReadableLines(block.text);
+      if (readable.length > 0) {
+        for (const line of readable) pushWrapped(`• ${line}`);
+      } else {
+        pushWrapped('• 流程图');
+      }
     }
   }
   return lines;
-}
-
-/** 当前行是否为 GFM 表格表头（含 `|` 且下一行是同列数分隔行） */
-function isPdfTableStart(rawLines: readonly string[], index: number): boolean {
-  const header = rawLines[index]?.trim() ?? '';
-  const separator = rawLines[index + 1]?.trim() ?? '';
-  if (!header.includes('|') || !separator.includes('|')) return false;
-  const sepCells = splitTableRow(separator);
-  if (!isTableSeparatorRow(sepCells)) return false;
-  return splitTableRow(header).length === sepCells.length;
 }
 
 /** 文本在 PDF 中的排版宽度（pt，按编码/字体宽度模型） */
@@ -517,7 +551,7 @@ function chunkPdfLines(
   let current: PdfLine[] = [];
   let used = 0;
   for (const line of lines) {
-    const height = line.tableRow?.rowHeight ?? (line.isTitle ? 28 : 18);
+    const height = pdfLineHeight(line);
     if (used + height > capacityPts && current.length > 0) {
       chunks.push(current);
       current = [];
@@ -593,14 +627,23 @@ function pdfPageStream(
       cursorY = bottom;
       continue;
     }
-    const height = line.isTitle ? 28 : 18;
+    const height = pdfLineHeight(line);
     cursorY -= height;
-    drawText(
-      line.text,
-      50,
-      cursorY,
-      line.isTitle ? PDF_HEADING_FONT_SIZE : PDF_BODY_FONT_SIZE
-    );
+    const fontSize =
+      line.fontSize ??
+      (line.isTitle ? PDF_HEADING_FONT_SIZE : PDF_BODY_FONT_SIZE);
+    const x = line.isCode
+      ? 60
+      : line.centered
+        ? Math.max(
+            50,
+            50 +
+              (PDF_CONTENT_WIDTH_PT -
+                measurePdfTextWidthPt(line.text, fontSize, encoding)) /
+                2
+          )
+        : 50;
+    drawText(line.text, x, cursorY, fontSize);
   }
   return ops.join('\n');
 }
@@ -743,6 +786,54 @@ function generateSimplePDF(
   });
 
   return { buffer: buildPdf(objects), pages: pageCount, cjkFont: true };
+}
+
+function countPdfPagesFromBuffer(buffer: Buffer): number {
+  const text = buffer.toString('latin1');
+  const pageMatches = text.match(/\/Type\s*\/Page(?!s)\b/g);
+  if (pageMatches && pageMatches.length > 0) return pageMatches.length;
+  const countMatch = text.match(/\/Count\s+(\d+)/);
+  if (countMatch) return Number(countMatch[1]) || 1;
+  return 1;
+}
+
+/**
+ * 含 mermaid/公式时优先经 officecli 生成 docx（原生流程图/公式/表格/代码），
+ * 再经 Office→PDF 导出引擎得到渲染版 PDF；任一环节不可用返回 null 回退内置生成器。
+ */
+async function tryGenerateRichPdf(
+  title: string,
+  content: string,
+  outFile: string
+): Promise<{ size: number; pages: number } | null> {
+  if (!hasAdvancedMarkdown(content)) return null;
+  if (!(await isOfficeCLIAvailable())) return null;
+  let tempDir = '';
+  try {
+    tempDir = mkdtempSync(join(tmpdir(), 'liri-pdf-rich-'));
+    const docx = await createWithOfficeCLI(title, content, 'docx', tempDir);
+    const { exportOfficeToPdf } =
+      await import('@openliri/infra/media/doc/officeExportService');
+    const exported = await exportOfficeToPdf(docx.filePath, outFile);
+    const buffer = readFileSync(outFile);
+    return {
+      size: exported.size || buffer.length,
+      pages: countPdfPagesFromBuffer(buffer),
+    };
+  } catch (err) {
+    logger.warn('PDFTool: 高级 Markdown 经 Office 引擎渲染失败，回退内置 PDF 生成器', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  } finally {
+    if (tempDir) {
+      try {
+        rmSync(tempDir, { recursive: true, force: true });
+      } catch {
+        // @ignore-catch — 临时目录清理失败不掩盖主流程
+      }
+    }
+  }
 }
 
 /** 清洗输出文件名（委托统一入口处理非法字符含全角，保留额外格式化） */
@@ -936,8 +1027,49 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
           }
 
           const docTitle = title || 'Untitled';
-          // 多语言解析（通用设置 → 系统语言 → 内容检测）→ 按语言选字体
+          // 输出目录（~/.pyapp/output/）
+          const { resolveOutputDir } =
+            await import('@openliri/infra/environment');
+          const outputDir = resolveOutputDir();
+          if (!existsSync(outputDir)) {
+            mkdirSync(outputDir, { recursive: true });
+          }
+          const safeName = ensurePdfExt(
+            sanitizePdfFileName(filename || `document-${Date.now()}.pdf`)
+          );
+          const outFile = join(outputDir, safeName);
+
+          // 多语言解析（通用设置→系统语言→内容检测）
           const lang = resolveLanguage(undefined, effectiveContent);
+
+          // 含流程图/公式时优先走 Office 引擎完整渲染（图表/OMML/表格/代码）
+          const richPdf = await tryGenerateRichPdf(
+            docTitle,
+            effectiveContent,
+            outFile
+          );
+          if (richPdf) {
+            logger.info('PDF 生成成功（Office 引擎渲染）', {
+              outFile,
+              lang,
+              pages: richPdf.pages,
+              sizeBytes: richPdf.size,
+            });
+            return {
+              success: true,
+              data: {
+                filename: safeName,
+                filePath: outFile,
+                sizeBytes: richPdf.size,
+                title: docTitle,
+                language: lang,
+                pages: richPdf.pages,
+              },
+              output: `PDF generated: "${safeName}" (${richPdf.size} bytes, ${richPdf.pages} page${richPdf.pages > 1 ? 's' : ''}, language: ${lang}, Office 引擎渲染)\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`,
+            };
+          }
+
+          // 回退内置 PDF 生成器：按语言选字体
           const font = resolvePdfFont(lang, effectiveContent);
           if (!font) {
             return pdfFailure(
@@ -950,18 +1082,6 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
             effectiveContent,
             font
           );
-
-          // 写入输出目录（~/.pyapp/output/）
-          const { resolveOutputDir } =
-            await import('@openliri/infra/environment');
-          const outputDir = resolveOutputDir();
-          if (!existsSync(outputDir)) {
-            mkdirSync(outputDir, { recursive: true });
-          }
-          const safeName = ensurePdfExt(
-            sanitizePdfFileName(filename || `document-${Date.now()}.pdf`)
-          );
-          const outFile = join(outputDir, safeName);
           writeFileSync(outFile, buffer);
 
           logger.info('PDF 生成成功', {

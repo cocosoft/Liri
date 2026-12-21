@@ -16,6 +16,8 @@ import {
   createNativeHtml,
   createNativePptx,
   createNativeXlsx,
+  createWithOfficeCLI,
+  isOfficeCLIAvailable,
 } from '@openliri/tool-office';
 import { extractDocument } from '@openliri/infra/media/doc/documentReadService';
 import { validateOoxmlBuffer } from '@openliri/infra/media/doc/officeOoxmlValidation';
@@ -125,4 +127,57 @@ describe('Phase 2 T2-3 办公生成矩阵与特殊路径', () => {
     const extracted = await extractDocument(filePath);
     expect(extracted.markdown ?? extracted.text).toContain('路径含空格与竖线');
   });
+
+  it('officecli 富 Markdown：表/流程图/公式/代码渲染为原生元素（2026-12-21）', async () => {
+    if (!(await isOfficeCLIAvailable())) return;
+    const rich = [
+      '# 富内容',
+      '',
+      '| 列A | 列B |',
+      '|---|---|',
+      '| 1 | 2 |',
+      '',
+      '行内公式 $E = mc^2$。',
+      '',
+      '$$',
+      '\\frac{a}{b} = \\sqrt{x^2 + y^2}',
+      '$$',
+      '',
+      '```python',
+      'def f():',
+      '    return 1',
+      '```',
+      '',
+      '```mermaid',
+      'flowchart TD',
+      '  A[开始] -->|是| B[结束]',
+      '```',
+    ].join('\n');
+    const outDir = join(dir, 'rich');
+    const docx = await createWithOfficeCLI('rich-doc', rich, 'docx', outDir);
+    const docxZip = ZipArchive.open(readFileSync(docx.filePath));
+    const docxXml = docxZip.readText('word/document.xml');
+    expect(docxXml).toContain('<w:tbl');
+    expect(docxXml).toMatch(/<m:oMath[\s>]/);
+    expect(docxXml).toMatch(/<w:drawing/);
+    expect(docxXml).toContain('Consolas');
+    expect(docxXml).not.toContain('```');
+    expect(docxXml).not.toContain('LIRIMATHPLACEHOLDER');
+    expect(docxXml).not.toContain('$E = mc^2$');
+
+    const pptx = await createWithOfficeCLI('rich-deck', rich, 'pptx', outDir);
+    const pptxZip = ZipArchive.open(readFileSync(pptx.filePath));
+    const slidesXml = pptxZip
+      .names()
+      .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+      .map((name) => pptxZip.readText(name))
+      .join('\n');
+    expect(slidesXml).toContain('<a:tbl');
+    expect(slidesXml).toMatch(/<m:oMath[\s>]/);
+    expect(slidesXml).toContain('Consolas');
+    expect(slidesXml).toMatch(/开始|<a:blip|<p:grpSp/);
+    expect(slidesXml).not.toContain('```');
+    expect(slidesXml).not.toContain('LIRIMATHPLACEHOLDER');
+    expect(slidesXml).not.toContain('$E = mc^2$');
+  }, 120000);
 });

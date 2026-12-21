@@ -38,6 +38,7 @@ const TRUTH_SOURCE_FRAGMENTS = [
   'core/ports.ts', // 后端端口真源
   'core/endpoints.ts', // 后端端点真源
   'core/providerEndpoints.ts', // 官方供应商 API 端点真源
+  'media/doc/ooxmlNamespaces.ts', // OOXML 命名空间 / HTML 渲染资源 CDN 真源
   'client/src/services/endpoints.ts', // 前端端点真源
   'client/src/constants/locale.ts', // 前端 locale 真源
   'client/src/constants/events.ts', // 前端事件名真源

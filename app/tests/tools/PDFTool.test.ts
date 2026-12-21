@@ -210,6 +210,32 @@ describe('PDFTool generate · 长行折行不截断', () => {
     expect(extracted.text).not.toContain(':---');
   });
 
+  it('Markdown 代码块与行内标记渲染为可读文本（不输出 ``` 与 ** 源码）', async () => {
+    const tool = new PDFTool();
+    const r = await tool.execute(
+      {
+        action: 'generate',
+        title: '代码块测试',
+        content:
+          '# 标题\n\n正文 **加粗** 与 `inline` 标记\n\n```python\ndef hello():\n    print("hi")\n```',
+        filename: 'pdf-code-test.pdf',
+        language: 'zh-CN',
+      },
+      CTX
+    );
+    if (!r.success && r.failureKind === 'env_unavailable') return;
+    expect(r.success).toBe(true);
+    const filePath = (r.data as { filePath: string }).filePath;
+    const extracted = await extractDocument(filePath);
+    expect(extracted.text).toContain('标题');
+    expect(extracted.text).toContain('正文');
+    expect(extracted.text).toContain('加粗');
+    expect(extracted.text).toContain('def hello():');
+    expect(extracted.text).toContain('print("hi")');
+    expect(extracted.text).not.toContain('```');
+    expect(extracted.text).not.toContain('**加粗**');
+  });
+
   it('非 BMP 字符（emoji / CJK 扩展 B）生成后可正确回读（含标题）', async () => {
     const tool = new PDFTool();
     const r = await tool.execute(

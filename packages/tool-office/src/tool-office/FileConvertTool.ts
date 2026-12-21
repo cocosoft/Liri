@@ -1,6 +1,7 @@
 import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
 import * as fs from 'fs';
 import * as path from 'path';
+import { tmpdir } from 'os';
 import { BaseTool } from '@openliri/tool-base';
 import { ToolTag } from '@openliri/infra/utils/toolContract/Tool';
 import { AppError } from '@openliri/infra/error/types';
@@ -157,7 +158,7 @@ export class FileConvertTool extends BaseTool {
       type: 'string',
       enum: ['md', 'docx', 'pdf', 'xlsx'],
       description:
-        'Target format: md (default, returns Markdown text); docx (converts locally to .docx file in output dir, no model tokens); pdf (Office docx/xlsx/pptx and legacy doc/xls/ppt/odt/ods/odp → PDF via LibreOffice Kit (preferred) or local LibreOffice, saved to output dir); xlsx (.xlsx/.xls/.ods input: recalculate formulas via LibreOffice Kit (preferred) or local LibreOffice and save .xlsx to output dir)',
+        'Target format: md (default, returns Markdown text); docx (converts locally to .docx file in output dir, no model tokens); pdf (Office docx/xlsx/pptx and legacy doc/xls/ppt/odt/ods/odp → PDF via LibreOffice Kit (preferred) or local LibreOffice, and Markdown/html/txt → rendered PDF with tables/flowcharts/formulas/code, saved to output dir); xlsx (.xlsx/.xls/.ods input: recalculate formulas via LibreOffice Kit (preferred) or local LibreOffice and save .xlsx to output dir)',
       required: false,
       default: 'md',
     },
@@ -216,6 +217,60 @@ export class FileConvertTool extends BaseTool {
       if (targetFormat === 'pdf') {
         const { exportOfficeToPdf } =
           await import('@openliri/infra/media/doc/officeExportService');
+        // Markdown 源文件：先按富 Markdown 生成 docx（表格/流程图/公式/代码），再导出 PDF
+        const ext = path.extname(filePath).toLowerCase();
+        if (['.md', '.markdown', '.txt', '.html', '.htm'].includes(ext)) {
+          const markdown = await readFileAsMarkdown(filePath);
+          const tempDir = fs.mkdtempSync(path.join(tmpdir(), 'liri-fileconvert-'));
+          try {
+            const baseName = path.basename(filePath, path.extname(filePath));
+            const outputDir = (
+              await import('@openliri/infra/environment')
+            ).resolveOutputDir();
+            const cliAvailable = await isOfficeCLIAvailable();
+            const language = resolveLanguage(undefined, markdown);
+            const { result: docx } = await generateOfficeDocument(
+              `${baseName}-md2pdf`,
+              markdown,
+              'docx',
+              tempDir,
+              cliAvailable,
+              { language }
+            );
+            const pdfPath = path.join(outputDir, `${baseName}.pdf`);
+            const exported = await exportOfficeToPdf(docx.filePath, pdfPath);
+            if (onProgress) {
+              onProgress({
+                toolUseID: 'file-convert-tool',
+                data: {
+                  type: 'file_convert',
+                  filePath,
+                  targetFormat: 'pdf',
+                  outputPath: exported.filePath,
+                  isRunning: false,
+                  isComplete: true,
+                },
+              });
+            }
+            const outMsg = `转换完成: ${filePath} → ${exported.filePath}（${(exported.size / 1024).toFixed(1)} KB）\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`;
+            logger.info('FileConvertTool: Markdown → PDF 成功', {
+              filePath,
+              outputPath: exported.filePath,
+              size: exported.size,
+            });
+            return createToolResult(outMsg, {
+              success: true,
+              output: outMsg,
+              newMessages: [{ role: 'system', content: outMsg }],
+            });
+          } finally {
+            try {
+              fs.rmSync(tempDir, { recursive: true, force: true });
+            } catch {
+              // @ignore-catch — 临时目录清理失败不掩盖主流程
+            }
+          }
+        }
         const exported = await exportOfficeToPdf(filePath);
         if (onProgress) {
           onProgress({

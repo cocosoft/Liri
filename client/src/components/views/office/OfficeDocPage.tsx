@@ -109,24 +109,9 @@ export default function OfficeDocPage() {
     }
   }
 
-  /** D-10 修复：预览文档（原误跳首页），通过下载 blob + 本地打开新标签页预览 */
-  async function handlePreviewDoc(name: string) {
-    try {
-      const res = await officeApi.downloadDoc(name);
-      if (res?.ok === false) {
-        setError(
-          (res.error as unknown as { message?: string })?.message ||
-            t("office.previewFailed", "预览失败"),
-        );
-        return;
-      }
-      const blob = res.data as Blob;
-      const url = URL.createObjectURL(blob);
-      window.open(url, "_blank");
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch {
-      setError(t("office.previewFailed", "预览失败"));
-    }
+  /** 预览文档：跳转到办公主页中栏预览（支持 Office / PDF / 文本代码 / 图片等全部类型） */
+  function handlePreviewDoc(name: string) {
+    navigate(`/office?file=${encodeURIComponent(name)}`);
   }
 
   async function fetchDocStatus() {

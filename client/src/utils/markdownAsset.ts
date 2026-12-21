@@ -3,23 +3,32 @@
  */
 import { buildBackendFileHtmlUrl } from "../services/backendUrl";
 
+const WINDOWS_ABS_RE = /^[a-zA-Z]:[\\/]/;
+
 /**
- * 将 Markdown 中的相对图片地址解析为可访问的后端文件 URL。
- * 非相对地址（http/https/data/javascript/绝对 / 开头/锚点）原样返回，
- * 安全性仍由调用方的 isSafeUrl 判定。
+ * 将 Markdown 中的本地相对地址（图片 / 链接）解析为可访问的后端文件 URL。
+ * - 相对路径按 Markdown 所在目录解析
+ * - Windows 绝对路径（如 C:\out\a.png）直接转为后端文件 URL
+ * - 其他协议（http/https/data/javascript/锚点等）原样返回，由调用方做安全判定
  */
-export function resolveMarkdownImageSrc(
+export function resolveMarkdownAssetSrc(
   src: string,
   baseFilePath?: string,
 ): string {
   const trimmed = src.trim();
-  if (!trimmed || !baseFilePath) return src;
-  if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i.test(trimmed)) return src;
+  if (!trimmed) return src;
 
   const suffixIndex = trimmed.search(/[?#]/);
   const rawPath = suffixIndex >= 0 ? trimmed.slice(0, suffixIndex) : trimmed;
   const suffix = suffixIndex >= 0 ? trimmed.slice(suffixIndex) : "";
   if (!rawPath) return src;
+
+  if (WINDOWS_ABS_RE.test(rawPath)) {
+    return `${buildBackendFileHtmlUrl(rawPath.replace(/\\/g, "/"))}${suffix}`;
+  }
+
+  if (!baseFilePath) return src;
+  if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|\/|#)/i.test(trimmed)) return src;
 
   const sepIndex = Math.max(
     baseFilePath.lastIndexOf("/"),

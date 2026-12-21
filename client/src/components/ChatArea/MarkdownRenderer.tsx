@@ -53,7 +53,7 @@ import ListRenderer from "./ListRenderer";
 import TableBlock from "./TableBlock";
 import { parseMarkdown } from "../../utils/markdownParser";
 import { isLatexFormula } from "../../utils/latexDetector";
-import { resolveMarkdownImageSrc } from "../../utils/markdownAsset";
+import { resolveMarkdownAssetSrc } from "../../utils/markdownAsset";
 
 export type MarkdownRenderStatus = "rendering" | "rendered" | "degraded";
 
@@ -339,7 +339,7 @@ function MarkdownRenderer({
             imgSrc = stripped[1];
           }
           const imgAlt = match[1] || "";
-          const resolvedImgSrc = resolveMarkdownImageSrc(imgSrc, baseFilePath);
+          const resolvedImgSrc = resolveMarkdownAssetSrc(imgSrc, baseFilePath);
           if (isSafeUrl(resolvedImgSrc)) {
             parts.push(
               <img
@@ -364,7 +364,7 @@ function MarkdownRenderer({
             );
           }
         } else if (pattern.tag === "link") {
-          const linkHref = match[2];
+          const linkHref = resolveMarkdownAssetSrc(match[2], baseFilePath);
           if (isSafeUrl(linkHref)) {
             parts.push(
               <a

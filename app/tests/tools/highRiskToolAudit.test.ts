@@ -5,8 +5,11 @@
  * 任何工具的风险档被静默下调（例如把 `send_message` 改成 read），矩阵仍会 pass，
  * 但审批链已经被放宽。本文件把**逐工具核对后的结论**钉死：
  *
- * - `agent` / `bash` / `powershell`：可派生子代理 / 执行命令；
+ * - `bash` / `powershell`：可执行命令；
  * - `broadcast` / `send_message` / `channel` / `team_create` / `team_delete`：对外写入；
+ * - `agent`：2026-12-21 起 `riskClass` 由 external 下调为 write（commit 129f1a4f1：
+ *   子代理内部每个工具仍走同一权限链逐项审批，外层再判 external 只会多一张冗余审批卡）；
+ *   `TOOL_EFFECTS.agent` 仍为 external 供不可信渠道 / 盲重试的保守口径使用 ⇒ 本集合不再含 `agent`；
  * - `browser` / `computer_use`：按操作分档（读动作 read、写动作 external），整工具取最坏档；
  * - `browser_vision`：动作只读，但会把页面内容发送给视觉模型（数据外发）⇒ 保守 high；
  * - `code_run` / `mcp_tool` / `mcp_auth`：本构建未接线（conditional / feature-gated），
@@ -20,7 +23,6 @@ import { resolveToolVisibilityReport } from '../../src/tools/toolVisibilityRepor
 
 /** 人工核对后的高风险声明集合（按名字升序；新增/下调都必须先改这里并复核对） */
 const EXPECTED_HIGH = [
-  'agent',
   'bash',
   'broadcast',
   'browser',

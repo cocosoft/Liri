@@ -20,7 +20,7 @@ import {
 } from '../../src/tools/policy/checkpointBoundary';
 
 describe('Checkpoint 边界 · 派生与判定', () => {
-  it('边界清单派生自 TOOL_EFFECTS，且与 AC-11 不可逆集一致（当前 58 条）', () => {
+  it('边界清单派生自 TOOL_EFFECTS，且与 AC-11 不可逆集一致（当前 59 条）', () => {
     const derived = deriveCheckpointBoundaryTools();
     expect(derived.length).toBeGreaterThan(0);
     // P1（2026-10-30）：工具族合并后 TOOL_EFFECTS 由「17 个旧名 + 4 个合并名」重排
@@ -29,7 +29,9 @@ describe('Checkpoint 边界 · 派生与判定', () => {
     // 2026-12-13：知识库 7 件恢复接线（search / snapshots 为 NONE，不计入）
     // ⇒ 5 个 LOCAL 非幂等入列：51 → 56 条
     // 2026-12-16：新增 voice_input / camera（均 LOCAL 非幂等）⇒ 56 → 58 条
-    expect(derived.length).toBe(58);
+    // 2026-12-21：file_convert 按 target_format 分档（docx/pdf/xlsx 写输出目录，LOCAL 非幂等）
+    // ⇒ 58 → 59 条（md 仍为 NONE，不计入；见 commit 129f1a4f1）
+    expect(derived.length).toBe(59);
     // 抽查三个代表：写盘（local）/ 命令执行（external）/ 只读（none，不应在列）
     expect(derived).toContain('file_write');
     expect(derived).toContain('bash');

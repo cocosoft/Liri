@@ -83,6 +83,7 @@ export const zhWorkspaceOffice = {
   delete: "删除",
   confirmDelete: "确定要删除此文件吗？",
   deleteFailed: "删除失败",
+  renameFailed: "重命名失败",
   fileList: "文件列表",
   noFiles: "暂无文件",
   noSearchResults: "无匹配文件",

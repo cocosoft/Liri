@@ -77,6 +77,8 @@ export default function OfficeDocPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [docSearch, setDocSearch] = useState("");
+  const [renamingName, setRenamingName] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
   const [creatingTemplate, setCreatingTemplate] = useState<string | null>(null);
   const [sendingToChat, setSendingToChat] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -118,6 +120,24 @@ export default function OfficeDocPage() {
   /** 预览文档：跳转到办公主页中栏预览（支持 Office / PDF / 文本代码 / 图片等全部类型） */
   function handlePreviewDoc(name: string) {
     navigate(`/office?file=${encodeURIComponent(name)}`);
+  }
+
+  /** 重命名 output 目录内文件 */
+  async function handleRenameDoc(oldName: string) {
+    const newName = renameValue.trim();
+    if (!newName || newName === oldName) {
+      setRenamingName(null);
+      setRenameValue("");
+      return;
+    }
+    try {
+      await officeApi.renameDoc(oldName, newName);
+      setRenamingName(null);
+      setRenameValue("");
+      await fetchDocStatus();
+    } catch {
+      setError(t("office.renameFailed", "重命名失败"));
+    }
   }
 
   /** 删除 output 目录内文件 */
@@ -487,15 +507,36 @@ export default function OfficeDocPage() {
                   ) => (
                     <div
                       key={i}
-                      onClick={() => handlePreviewDoc(doc.name)}
+                      onClick={() => {
+                        if (!renamingName) handlePreviewDoc(doc.name);
+                      }}
                       className="flex items-center justify-between p-3 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <FileTypeIcon type={inferFileType(doc.name)} />
                         <div className="min-w-0">
-                          <div className="text-sm font-medium text-gray-900 dark:text-white truncate">
-                            {doc.name}
-                          </div>
+                          {renamingName === doc.name ? (
+                            <input
+                              autoFocus
+                              value={renameValue}
+                              onChange={(e) => setRenameValue(e.target.value)}
+                              onClick={(e) => e.stopPropagation()}
+                              onBlur={() => void handleRenameDoc(doc.name)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter")
+                                  void handleRenameDoc(doc.name);
+                                if (e.key === "Escape") {
+                                  setRenamingName(null);
+                                  setRenameValue("");
+                                }
+                              }}
+                              className="w-full text-sm px-1 py-0.5 border border-blue-400 rounded bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+                            />
+                          ) : (
+                            <div className="text-sm font-medium text-gray-900 dark:text-white truncate">
+                              {doc.name}
+                            </div>
+                          )}
                           <div className="text-xs text-gray-500 dark:text-gray-400">
                             {formatSize(doc.size)} · {formatDate(doc.mtime)}
                           </div>
@@ -518,6 +559,16 @@ export default function OfficeDocPage() {
                         className="text-xs text-green-600 dark:text-green-400 hover:underline shrink-0 ml-2"
                       >
                         {t("office.preview", "预览")}
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRenamingName(doc.name);
+                          setRenameValue(doc.name);
+                        }}
+                        className="text-xs text-amber-600 dark:text-amber-400 hover:underline shrink-0 ml-2"
+                      >
+                        {t("office.rename", "重命名")}
                       </button>
                       <button
                         onClick={(e) => {

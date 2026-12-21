@@ -25,6 +25,7 @@ import {
   isHighRiskApproval,
   isOutsideWorkspaceMarker,
 } from "./approvalBadges";
+import { approvalExpiryView } from "./approvalExpiry";
 
 const MAX_VISIBLE = 3;
 
@@ -53,6 +54,21 @@ export default function ApprovalDock({
     if (!sessionId) return;
     void load({ silent: true });
   }, [sessionId, load]);
+
+  // 过期倒计时心跳（30s）：有 expiresAt 时驱动重算剩余分钟
+  const [, setClockTick] = useState(0);
+  useEffect(() => {
+    if (
+      !sessionId ||
+      !items.some(
+        (item) => item.sessionId === sessionId && typeof item.expiresAt === "number",
+      )
+    ) {
+      return;
+    }
+    const timer = setInterval(() => setClockTick((v) => v + 1), 30_000);
+    return () => clearInterval(timer);
+  }, [items, sessionId]);
 
   const sessionItems = sessionId
     ? items.filter((item) => item.sessionId === sessionId)
@@ -171,6 +187,7 @@ function DockItem({
   onReply: (value: "approve" | "deny") => void;
 }) {
   const { t } = useTranslation();
+  const expiry = approvalExpiryView(item.expiresAt);
   return (
     <div className="rounded-lg border border-amber-200/60 bg-white/90 p-2 dark:border-amber-800/40 dark:bg-gray-800/80">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -206,6 +223,21 @@ function DockItem({
             {APPROVAL_WORKSPACE_LABEL_KEYS[item.workspaceMarker]
               ? t(APPROVAL_WORKSPACE_LABEL_KEYS[item.workspaceMarker])
               : item.workspaceMarker}
+          </span>
+        )}
+        {expiry && (
+          <span
+            className={`shrink-0 text-[10px] ${
+              expiry.expired
+                ? "text-red-500"
+                : expiry.minutes <= 5
+                  ? "text-amber-600 dark:text-amber-400"
+                  : "text-gray-400"
+            }`}
+          >
+            {expiry.expired
+              ? t("pendingApprovals.expiresSoon")
+              : t("chat.expiresInMinutes", { count: expiry.minutes })}
           </span>
         )}
       </div>

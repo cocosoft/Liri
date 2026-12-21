@@ -54,6 +54,16 @@ export function tryReserveTurnEnd(sessionId: string, turn: number): boolean {
   return true;
 }
 
+/**
+ * 调用方已通过 `tryReserveTurnEnd` 预占终态位时，向 `appendStreamEvent` 透传的选项。
+ *
+ * `turnEndReservationHeld: true` ⇒ `appendStreamEvent` 不再二次占位（否则必然被判
+ * `duplicate-turn-end` 导致 `turn/end` 写不出去）；写入失败也不归还占位，由调用方处理。
+ */
+export interface TurnEndAppendOptions {
+  turnEndReservationHeld?: boolean;
+}
+
 /** 占位后写入失败 ⇒ 归还，允许后续写者补写终态。 */
 export function releaseTurnEndReservation(
   sessionId: string,

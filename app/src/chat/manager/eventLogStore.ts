@@ -49,6 +49,7 @@ import {
   markTurnSuspended,
   releaseTurnEndReservation,
   tryReserveTurnEnd,
+  type TurnEndAppendOptions,
 } from '../turnEndRegistry';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -364,7 +365,8 @@ export class ChatEventLogStore {
    */
   async appendStreamEvent(
     sessionId: string,
-    event: LiriEvent
+    event: LiriEvent,
+    options?: TurnEndAppendOptions
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }> {
     // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：turn/end **原子占位**。
     // 检查与写入之间若被另一写者插入，会出现同一 turn 两条 end（synthetic canceled +
@@ -373,8 +375,13 @@ export class ChatEventLogStore {
       event.type === 'turn/end'
         ? ((event.data as { turn?: number }).turn ?? 0)
         : 0;
-    const reservedTurnEnd =
-      turnEndTurn > 0 ? tryReserveTurnEnd(sessionId, turnEndTurn) : false;
+    // 2026-12-21：调用方（过期收口 / 孤儿收割）已在更早的同步段预占时，这里不再二次占位；
+    // 否则必然被自己判成 duplicate-turn-end ⇒ 真实路径的 turn/end 永远写不出去。
+    const reservationHeldByCaller = options?.turnEndReservationHeld === true;
+    const ownsTurnEndReservation = turnEndTurn > 0 && !reservationHeldByCaller;
+    const reservedTurnEnd = ownsTurnEndReservation
+      ? tryReserveTurnEnd(sessionId, turnEndTurn)
+      : reservationHeldByCaller;
     if (turnEndTurn > 0 && !reservedTurnEnd) {
       return { ok: false, reason: 'duplicate-turn-end', tailSeq: 0 };
     }
@@ -401,7 +408,7 @@ export class ChatEventLogStore {
       }
 
       const result = await eventLog.append(event);
-      if (!result.ok && reservedTurnEnd) {
+      if (!result.ok && ownsTurnEndReservation) {
         // 写入失败 ⇒ 归还占位，允许后续写者补写终态
         releaseTurnEndReservation(sessionId, turnEndTurn);
       }
@@ -447,7 +454,7 @@ export class ChatEventLogStore {
       }
       return { ok: result.ok, reason: result.reason, tailSeq: result.tailSeq };
     } catch (e) {
-      if (reservedTurnEnd) {
+      if (ownsTurnEndReservation) {
         releaseTurnEndReservation(sessionId, turnEndTurn);
       }
       await handleError(e, {

@@ -21,6 +21,7 @@ import {
   __resetTurnEndRegistry,
   hasTurnSuspended,
   markTurnSuspended,
+  tryReserveTurnEnd,
 } from '../../src/chat/turnEndRegistry';
 
 const SESSION_ID = 'sess-expiry-closeout';
@@ -58,7 +59,10 @@ function awaitingResult(seq: number, callSeq: number, toolCallId: string) {
 
 function createHarness(
   initialEvents: LiriEvent[],
-  opts: { fallbackSuspendedTurn?: number | null } = {}
+  opts: {
+    fallbackSuspendedTurn?: number | null;
+    emulateTurnEndReservation?: boolean;
+  } = {}
 ) {
   const events = [...initialEvents];
   const appended: LiriEvent[] = [];
@@ -76,7 +80,16 @@ function createHarness(
         (e) => (e.seq ?? 0) >= from && (!types || types.has(e.type))
       );
     },
-    appendEvent: async (event: LiriEvent) => {
+    appendEvent: async (event: LiriEvent, appendOptions) => {
+      if (opts.emulateTurnEndReservation && event.type === 'turn/end') {
+        const turn = Number(
+          (event.data as { turn?: number } | undefined)?.turn ?? 0
+        );
+        const held = appendOptions?.turnEndReservationHeld === true;
+        if (turn > 0 && !held && !tryReserveTurnEnd(SESSION_ID, turn)) {
+          return { ok: false, reason: 'duplicate-turn-end', tailSeq: 0 };
+        }
+      }
       const nextSeq =
         events.reduce((max, e) => Math.max(max, e.seq ?? 0), 0) + 1;
       const stored = { ...event, seq: nextSeq } as LiriEvent;
@@ -151,6 +164,22 @@ describe('closeOutApprovalExpiredTurn：审批过期 ⇒ 挂起轮/调用事件�
 
     expect(classifyTurnTail(events).open).toBe(false);
     expect(hasTurnSuspended(SESSION_ID, 5)).toBe(false);
+  });
+
+  it('真实 turn/end 占位：调用方已预占时透传 turnEndReservationHeld，不被二次占位拒绝', async () => {
+    markTurnSuspended(SESSION_ID, 5);
+    const { appended, ports } = createHarness(suspendedTurnEvents(), {
+      emulateTurnEndReservation: true,
+    });
+
+    const result = await closeOutApprovalExpiredTurn(ports);
+
+    expect(result).toEqual({ closedTurn: 5, finalizedCalls: 1 });
+    expect(appended.map((e) => e.type)).toEqual([
+      'tool/result',
+      'session/suspension',
+      'turn/end',
+    ]);
   });
 
   it('幂等：再次调用（轮次已闭合）不再追加任何事件', async () => {

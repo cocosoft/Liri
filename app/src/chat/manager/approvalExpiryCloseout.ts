@@ -29,6 +29,7 @@ import {
   findSuspendedTurn,
   releaseTurnEndReservation,
   tryReserveTurnEnd,
+  type TurnEndAppendOptions,
 } from '../turnEndRegistry';
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
 
@@ -154,7 +155,8 @@ export interface ApprovalExpiryCloseoutPorts {
   fallbackSuspendedTurn: number | null;
   readEvents(query: EventLogQuery): Promise<LiriEvent[]>;
   appendEvent(
-    event: LiriEvent
+    event: LiriEvent,
+    options?: TurnEndAppendOptions
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
   now?: () => number;
 }
@@ -376,17 +378,20 @@ export async function closeOutApprovalExpiredTurn(
     }
   }
 
-  const turnEnd = await ports.appendEvent({
-    type: 'turn/end',
-    seq: 0,
-    time: now(),
-    sessionId: ports.sessionId,
-    data: {
-      turn: suspendedTurn,
-      finishReason: 'canceled',
-      terminationReason: APPROVAL_EXPIRED_REASON,
+  const turnEnd = await ports.appendEvent(
+    {
+      type: 'turn/end',
+      seq: 0,
+      time: now(),
+      sessionId: ports.sessionId,
+      data: {
+        turn: suspendedTurn,
+        finishReason: 'canceled',
+        terminationReason: APPROVAL_EXPIRED_REASON,
+      },
     },
-  });
+    { turnEndReservationHeld: true }
+  );
   if (!turnEnd.ok) {
     if (turnEnd.reason !== 'duplicate-turn-end') {
       releaseTurnEndReservation(ports.sessionId, suspendedTurn);
@@ -413,7 +418,8 @@ interface CloseoutHost {
   ): Promise<LiriEvent[]>;
   appendStreamEvent(
     sessionId: string,
-    event: LiriEvent
+    event: LiriEvent,
+    options?: TurnEndAppendOptions
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
   getSessionMachine(sessionId: string): {
     hasPendingAction(): boolean;
@@ -446,7 +452,8 @@ export function wireApprovalExpiryCloseout(host: object): void {
       tailSeq: await h.getStreamTailSeq(sessionId),
       fallbackSuspendedTurn: findSuspendedTurn(sessionId),
       readEvents: (query) => h.readSessionEvents(sessionId, query),
-      appendEvent: (event) => h.appendStreamEvent(sessionId, event),
+      appendEvent: (event, options) =>
+        h.appendStreamEvent(sessionId, event, options),
     });
     let sessionStateTransitioned = false;
     if (result.closedTurn) {

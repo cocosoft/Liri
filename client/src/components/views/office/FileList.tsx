@@ -343,16 +343,27 @@ export function FileList() {
           ))}
         </div>
 
-        {/* 上传按钮 */}
-        <button
-          onClick={handleUpload}
-          className="w-full px-2 py-1.5 text-sm border border-dashed border-gray-300 
-            dark:border-gray-600 rounded-lg text-gray-500 dark:text-gray-400 
-            hover:border-blue-400 hover:text-blue-600 transition-colors"
-          aria-label={t("office.uploadFile", "上传文件")}
-        >
-          + {t("office.uploadFile", "上传文件")}
-        </button>
+        {/* 上传 / 刷新按钮 */}
+        <div className="flex gap-1">
+          <button
+            onClick={handleUpload}
+            className="flex-1 px-2 py-1.5 text-sm border border-dashed border-gray-300 
+              dark:border-gray-600 rounded-lg text-gray-500 dark:text-gray-400 
+              hover:border-blue-400 hover:text-blue-600 transition-colors"
+            aria-label={t("office.uploadFile", "上传文件")}
+          >
+            + {t("office.uploadFile", "上传文件")}
+          </button>
+          <button
+            onClick={() => void refreshFileList()}
+            className="px-2 py-1.5 text-sm border border-gray-200 dark:border-gray-700 rounded-lg 
+              text-gray-500 dark:text-gray-400 hover:border-blue-400 hover:text-blue-600 transition-colors"
+            title={t("office.docRefresh", "刷新")}
+            aria-label={t("office.docRefresh", "刷新")}
+          >
+            ↻
+          </button>
+        </div>
       </div>
 
       {/* 文件列表（虚拟滚动） */}

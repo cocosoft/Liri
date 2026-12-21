@@ -71,6 +71,24 @@ export default function OfficePage() {
     },
   });
 
+  /** 深链选中：/office?file=<name>（供文档管理页「预览」跳转到中栏预览） */
+  const fileList = useOfficeStore((s) => s.fileList);
+  const requestedFileRef = useRef<string | null>(null);
+  useEffect(() => {
+    const fileParam = searchParams.get("file");
+    if (!fileParam) {
+      requestedFileRef.current = null;
+      return;
+    }
+    if (requestedFileRef.current === fileParam) return;
+    const file = fileList.find((f) => f.name === fileParam);
+    if (!file) return;
+    requestedFileRef.current = fileParam;
+    const state = useOfficeStore.getState();
+    state.selectFile(file);
+    state.setPreviewState("loading");
+  }, [searchParams, fileList]);
+
   /** P0-3：selectedFile 变更时触发保存 */
   const selectedFileName = useOfficeStore((s) => s.selectedFile?.name);
   const hasSelectedFile = useOfficeStore((s) => Boolean(s.selectedFile));

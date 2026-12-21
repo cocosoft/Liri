@@ -5,13 +5,7 @@ import { DEFAULT_LOCALE, TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
  * 管线：用户数据 → Handlebars 渲染 → officecli 分格式填充 → .docx/.xlsx/.pptx
  */
 
-import {
-  existsSync,
-  mkdirSync,
-  unlinkSync,
-  statSync,
-  writeFileSync,
-} from 'fs';
+import { existsSync, mkdirSync, unlinkSync, statSync, writeFileSync } from 'fs';
 import { join, resolve } from 'path';
 
 import { BaseTool } from '@openliri/tool-base';

@@ -161,12 +161,17 @@ describe('Phase 2 T2-3 办公生成矩阵与特殊路径', () => {
     expect(docxXml).toMatch(/<m:oMath[\s>]/);
     expect(docxXml).toMatch(/<w:drawing/);
     expect(docxXml).toContain('Consolas');
+    expect(docxXml).toContain('<w:vanish/>');
     expect(docxXml).not.toContain('```');
     expect(docxXml).not.toContain('LIRIMATHPLACEHOLDER');
     expect(docxXml).not.toContain('$E = mc^2$');
 
     const pptx = await createWithOfficeCLI('rich-deck', rich, 'pptx', outDir);
     const pptxZip = ZipArchive.open(readFileSync(pptx.filePath));
+    const presentationRels = pptxZip.readText(
+      'ppt/_rels/presentation.xml.rels'
+    );
+    expect(presentationRels).not.toMatch(/Target="\/ppt\//);
     const slidesXml = pptxZip
       .names()
       .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))

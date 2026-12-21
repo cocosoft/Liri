@@ -1071,7 +1071,7 @@ function renderInlineHtml(text: string): string {
         const close = text.indexOf('$$', i + 2);
         if (close !== -1) {
           const formula = text.slice(i + 2, close).trim();
-          out += `<span class="math-display">$$${htmlEscape(formula)}$$</span>`;
+          out += `<span class="math-inline" data-tex="${htmlEscape(formula)}"><span class="math-fallback">${htmlEscape(latexToUnicode(formula) || formula)}</span></span>`;
           i = close + 2;
           continue;
         }
@@ -1079,7 +1079,7 @@ function renderInlineHtml(text: string): string {
         const end = findHtmlInlineMathEnd(text, i);
         if (end !== -1) {
           const formula = text.slice(i + 1, end - 1);
-          out += `<span class="math-inline">\\(${htmlEscape(formula)}\\)</span>`;
+          out += `<span class="math-inline" data-tex="${htmlEscape(formula)}"><span class="math-fallback">${htmlEscape(latexToUnicode(formula) || formula)}</span></span>`;
           i = end;
           continue;
         }
@@ -1189,11 +1189,16 @@ function markdownToHtmlBody(markdown: string): {
     } else if (block.type === 'math') {
       hasMath = true;
       out.push(
-        `<div class="math-display">$$${htmlEscape(block.text)}$$</div>`
+        `<div class="math-display" data-tex="${htmlEscape(block.text)}"><span class="math-fallback">${htmlEscape(latexToUnicode(block.text) || block.text)}</span></div>`
       );
     } else if (block.type === 'mermaid') {
       hasMermaid = true;
-      out.push(`<div class="mermaid">${htmlEscape(block.text)}</div>`);
+      const readable =
+        mermaidToReadableLines(block.text).join('\n') || block.text;
+      const safeSource = block.text.replace(/<\/script/gi, '<\\/script');
+      out.push(
+        `<div class="mermaid"><pre class="mermaid-fallback">${htmlEscape(readable)}</pre><script type="text/plain" class="mermaid-src">${safeSource}</script></div>`
+      );
     }
   }
   const html = out.join('\n');
@@ -1220,25 +1225,37 @@ export function createNativeHtml(
   const { html: body, hasMath, hasMermaid } = markdownToHtmlBody(content);
   const mathAssets = hasMath
     ? `<link rel="stylesheet" href="${KATEX_CDN_BASE}/dist/katex.min.css"/>
-<script src="${KATEX_CDN_BASE}/dist/katex.min.js"></script>
-<script src="${KATEX_CDN_BASE}/dist/contrib/auto-render.min.js"></script>
 <script>
-document.addEventListener('DOMContentLoaded', function () {
-  renderMathInElement(document.body, {
-    delimiters: [
-      { left: '$$', right: '$$', display: true },
-      { left: '\\\\(', right: '\\\\)', display: false },
-      { left: '\\\\[', right: '\\\\]', display: true }
-    ],
-    throwOnError: false
+window.__renderRichMath = function () {
+  if (!window.katex) return;
+  document.querySelectorAll('[data-tex]').forEach(function (el) {
+    try {
+      window.katex.render(el.getAttribute('data-tex') || '', el, {
+        displayMode: el.classList.contains('math-display'),
+        throwOnError: false
+      });
+    } catch (e) { /* @ignore-catch — KaTeX 渲染失败保留 Unicode 回退文本 */ }
   });
-});
-</script>`
+};
+</script>
+<script defer src="${KATEX_CDN_BASE}/dist/katex.min.js" onload="window.__renderRichMath()"></script>`
     : '';
   const mermaidAssets = hasMermaid
     ? `<script type="module">
-import mermaid from '${MERMAID_CDN_MODULE_URL}';
-mermaid.initialize({ startOnLoad: true, securityLevel: 'strict' });
+try {
+  const mermaid = (await import('${MERMAID_CDN_MODULE_URL}')).default;
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' });
+  document.querySelectorAll('.mermaid').forEach(async function (el) {
+    const srcEl = el.querySelector('.mermaid-src');
+    const fallbackEl = el.querySelector('.mermaid-fallback');
+    const src = srcEl ? srcEl.textContent || '' : el.textContent || '';
+    try {
+      const rendered = await mermaid.render('liri-mmd-' + Math.random().toString(36).slice(2), src);
+      if (fallbackEl) fallbackEl.outerHTML = rendered.svg;
+      else el.innerHTML = rendered.svg;
+    } catch (e) { /* @ignore-catch — mermaid 渲染失败保留可读回退文本 */ }
+  });
+} catch (e) { /* @ignore-catch — CDN/脚本不可用时保留静态回退 */ }
 </script>`
     : '';
   const html = `<!DOCTYPE html>
@@ -1263,6 +1280,7 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 0.92em; }
 p code, li code, td code { background: #f0f2f5; padding: 1px 4px; border-radius: 3px; }
 .math-display { display: block; text-align: center; margin: 14px 0; }
 .mermaid { text-align: center; margin: 16px 0; white-space: pre-wrap; }
+.mermaid-fallback { display: inline-block; text-align: left; background: #f6f8fa; border: 1px solid #e1e4e8; border-radius: 6px; padding: 10px 14px; margin: 0; }
 </style>
 ${mathAssets}
 </head>

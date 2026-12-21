@@ -9,6 +9,7 @@ import DOMPurify from "dompurify";
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
 import { officeApi } from "../../../../services/officeApi";
 import { markStart } from "../../../../hooks/usePerformanceMarks";
+import { normalizePptxForPreview } from "../../../../utils/pptxPreviewNormalize";
 
 interface PptxRendererProps {
   file: FileInfo;
@@ -58,7 +59,9 @@ export function PptxRenderer({ file }: PptxRendererProps) {
 
         const doneParse = markStart("doc-purify");
         const pptxViewer = await import("pptx-viewer");
-        presentation = await pptxViewer.loadPresentation(arrayBuffer);
+        presentation = await pptxViewer.loadPresentation(
+          normalizePptxForPreview(arrayBuffer),
+        );
         doneParse();
 
         if (cancelled) return;

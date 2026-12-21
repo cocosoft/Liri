@@ -21,6 +21,7 @@ describe("回答模式契约（前端投影）", () => {
     for (const spec of REPLY_MODE_SPECS) {
       const option = REPLY_MODES.find((mode) => mode.key === spec.key);
       expect(option?.labelKey).toBe(spec.labelKey);
+      expect(option?.descKey).toBe(spec.descKey);
       expect(option?.chatMode).toBe(spec.chatMode);
     }
   });

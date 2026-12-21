@@ -577,6 +577,14 @@ const enBase = {
     modeCode: "Code Assistant",
     modeCreative: "Creative Writing",
     modeResearch: "Research Mode",
+    modeAutoDesc: "Auto-selects model tier and toolset for most conversations",
+    modeQuickDesc: "Uses a lower-cost model (global setting) for simple Q&A",
+    modeDeepDesc: "Stronger reasoning and longer thinking budget for complex analysis",
+    modeCodeDesc: "Tuned for coding tasks with more tool turns",
+    modeCreativeDesc:
+      "Creative writing; excludes terminal/code-execution tools",
+    modeResearchDesc:
+      "Independent research pipeline (candidates + adversarial review); separate latency and billing",
     replyModeTitle: "Response mode",
     // P3 (2026-11-07): the two input-bar controls mean different things
     replyModeFooter:

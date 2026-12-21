@@ -189,7 +189,7 @@ export default function ReplyModeMenu({
         <div
           role="listbox"
           aria-label={t("chat.replyModeTitle")}
-          className="absolute bottom-full left-0 z-20 mb-1 w-44 rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-gray-800"
+          className="absolute bottom-full left-0 z-20 mb-1 max-h-[55vh] w-64 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-gray-800"
         >
           {REPLY_MODES.map((mode) => (
             <button
@@ -208,11 +208,10 @@ export default function ReplyModeMenu({
                 <ReplyModeIcon mode={mode.key} className="h-4 w-4 shrink-0" />
                 <span>{t(mode.labelKey)}</span>
               </span>
-              {mode.key === "research" && (
-                <span className="pl-6 text-[11px] text-gray-400">
-                  {t("chat.replyModeResearchHint")}
-                </span>
-              )}
+              {/* 2026-12-21：档位说明直接显示在选项下方（与权限档位菜单一致，不靠 tooltip） */}
+              <span className="pl-6 text-[11px] leading-snug text-gray-400 dark:text-gray-500">
+                {t(mode.descKey)}
+              </span>
             </button>
           ))}
           {/* P3（2026-11-07）：说清本旋钮的作用面 —— 它不是权限开关 */}

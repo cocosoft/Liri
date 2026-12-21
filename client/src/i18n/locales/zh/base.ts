@@ -557,6 +557,12 @@ const zhBase = {
     modeCode: "代码助手",
     modeCreative: "创意写作",
     modeResearch: "研究模式",
+    modeAutoDesc: "自动选择模型档位与工具集，适合大多数对话",
+    modeQuickDesc: "使用低成本模型（全局设置），适合简单问答",
+    modeDeepDesc: "更强推理与更长思考预算，适合复杂分析",
+    modeCodeDesc: "面向编码任务，允许更多工具轮次",
+    modeCreativeDesc: "创意写作向；不提供终端/代码执行类工具",
+    modeResearchDesc: "独立研究链路（候选生成 + 对抗评审），耗时与计费独立",
     replyModeTitle: "回答模式",
     // P3（2026-11-07）：输入区两个旋钮语义不同，必须说清作用面
     replyModeFooter:

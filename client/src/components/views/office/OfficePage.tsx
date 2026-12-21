@@ -47,6 +47,9 @@ export default function OfficePage() {
   /** 注册快捷键 */
   useOfficeHotkeys();
 
+  /** 待恢复的 fileRef：restore 可能早于文件列表加载完成，等 fileList 就绪后补应用 */
+  const pendingRestoreFileRef = useRef<string | null>(null);
+
   /** 模块上下文同步：保存/恢复 OfficeSessionContext */
   // P0-3 修复：解构 scheduleSave，在 selectedFile 变更时显式触发保存
   const { scheduleSave } = useSessionContextSync("office", {
@@ -60,13 +63,16 @@ export default function OfficePage() {
     },
     restore: (ctx) => {
       if (ctx.moduleType !== "office") return;
-      if (ctx.fileRef) {
-        const state = useOfficeStore.getState();
-        const file = state.fileList.find((f) => f.name === ctx.fileRef);
-        if (file) {
-          state.selectFile(file);
-          state.setPreviewState("loading");
-        }
+      if (!ctx.fileRef) return;
+      const state = useOfficeStore.getState();
+      const file = state.fileList.find((f) => f.name === ctx.fileRef);
+      if (file) {
+        pendingRestoreFileRef.current = null;
+        state.selectFile(file);
+        state.setPreviewState("loading");
+      } else {
+        // 文件列表尚未加载：暂存，由下方 fileList 就绪后补恢复
+        pendingRestoreFileRef.current = ctx.fileRef;
       }
     },
   });
@@ -88,6 +94,23 @@ export default function OfficePage() {
     state.selectFile(file);
     state.setPreviewState("loading");
   }, [searchParams, fileList]);
+
+  /** 会话上下文 fileRef 补恢复：文件列表就绪后应用 restore 暂存的文件引用 */
+  useEffect(() => {
+    const pending = pendingRestoreFileRef.current;
+    if (!pending) return;
+    // 深链显式指定文件时以深链为准，放弃旧上下文恢复
+    if (searchParams.get("file")) {
+      pendingRestoreFileRef.current = null;
+      return;
+    }
+    const file = fileList.find((f) => f.name === pending);
+    if (!file) return;
+    pendingRestoreFileRef.current = null;
+    const state = useOfficeStore.getState();
+    state.selectFile(file);
+    state.setPreviewState("loading");
+  }, [fileList, searchParams]);
 
   /** P0-3：selectedFile 变更时触发保存 */
   const selectedFileName = useOfficeStore((s) => s.selectedFile?.name);

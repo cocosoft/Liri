@@ -105,6 +105,8 @@ export class SaveQueue {
       this._timer = null;
     }
     // P2-7（2026-12-20）：等待在途 flush 完成，避免旧中间态 PUT 晚于最终 PUT 覆盖
+    // 2026-12-21 根因修复：_doFlush 保证 _flushPromise 一定在任务结算前被赋值、在 finally 清理，
+    // 否则残留的已结算 promise 会让本 while 空转（任务结束瞬间浏览器主线程卡死）
     while (this._flushPromise || this._hasPending) {
       if (this._flushPromise) {
         await this._flushPromise;
@@ -114,15 +116,28 @@ export class SaveQueue {
     }
   }
 
-  private async _doFlush(): Promise<void> {
-    if (this._flushPromise) {
-      await this._flushPromise;
-      return;
-    }
+  private _doFlush(): Promise<void> {
+    if (this._flushPromise) return this._flushPromise;
     this._isFlushing = true;
-    const task = (async () => {
+    // 先建 deferred promise 并赋值，再同步启动执行器：
+    // 既保持 enqueue(immediate) 立即发起请求的时序，又保证即使执行器同步结束，
+    // 也不会出现“finally 先置空、随后又赋值成已结算 promise”的残留（flush 空转根因）。
+    let resolveTask!: () => void;
+    const task = new Promise<void>((resolve) => {
+      resolveTask = resolve;
+    });
+    this._flushPromise = task;
+    void (async () => {
       try {
-        if (this._sessionId && this._messageId && this._blocks) {
+        while (this._hasPending) {
+          if (!this._sessionId || !this._messageId || !this._blocks) {
+            // 无效 pending（缺会话/消息/块）：清理掉，避免 flush 等一个永远不会落盘的任务
+            this._sessionId = null;
+            this._messageId = null;
+            this._blocks = null;
+            this._hasPending = false;
+            break;
+          }
           const sid = this._sessionId;
           const mid = this._messageId;
           const blk = this._blocks;
@@ -147,13 +162,10 @@ export class SaveQueue {
       } finally {
         this._isFlushing = false;
         this._flushPromise = null;
-      }
-      if (this._hasPending) {
-        await this._doFlush();
+        resolveTask();
       }
     })();
-    this._flushPromise = task;
-    await task;
+    return task;
   }
 
   get hasPending(): boolean {

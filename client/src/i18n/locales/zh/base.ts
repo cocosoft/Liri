@@ -1117,6 +1117,7 @@ const zhBase = {
     legacyOfficeFormat:
       "旧版 Office 格式（{{ext}}）无法内联预览，请另存为 .docx/.pptx 后再试",
     previewRenderFailed: "预览渲染失败",
+    previewRowsLimited: "仅显示前 {{count}} 行",
     // DocWorkflowProgress（文档工作流进度）
     docAwaitingConfirm: "等待确认",
     // ---- P2-1 i18n 全量迁移 第5批（2026-09-27）----

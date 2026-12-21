@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import {
+  detectDelimitedDelimiter,
+  parseDelimitedText,
+} from "../csvPreview";
+
+describe("csvPreview", () => {
+  it("按扩展名识别 csv / tsv 分隔符", () => {
+    expect(detectDelimitedDelimiter("data.csv")).toBe(",");
+    expect(detectDelimitedDelimiter("DATA.CSV")).toBe(",");
+    expect(detectDelimitedDelimiter("data.tsv")).toBe("\t");
+    expect(detectDelimitedDelimiter("data.txt")).toBeNull();
+  });
+
+  it("解析普通 CSV 并忽略文末空行", () => {
+    expect(parseDelimitedText("区域,Q1,Q2\n华东,100,200\n华南,150,180\n", ",")).toEqual([
+      ["区域", "Q1", "Q2"],
+      ["华东", "100", "200"],
+      ["华南", "150", "180"],
+    ]);
+  });
+
+  it("支持引号包裹、转义引号与字段内换行", () => {
+    expect(
+      parseDelimitedText('name,note\n"a,b","line1\nline2"\n"say ""hi""",ok', ","),
+    ).toEqual([
+      ["name", "note"],
+      ["a,b", "line1\nline2"],
+      ['say "hi"', "ok"],
+    ]);
+  });
+
+  it("解析 TSV 并去除 BOM", () => {
+    expect(parseDelimitedText("\uFEFFa\tb\n1\t2\r\n", "\t")).toEqual([
+      ["a", "b"],
+      ["1", "2"],
+    ]);
+  });
+});

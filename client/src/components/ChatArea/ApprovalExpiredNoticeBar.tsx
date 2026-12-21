@@ -6,6 +6,31 @@
  * 的滚动+高亮机制（ChatMessageList 内同一实现，兼容虚拟列表离屏消息）。
  */
 import { useTranslation } from "react-i18next";
+import { INBOX_STATUS_EXPIRED } from "@shared/types/inbox";
+import type { Message } from "../../types";
+
+/**
+ * 从当前已加载消息中找出最后一条含「过期审批块」的消息 id（供定位入口使用）。
+ * 无持久化过期标记 / 消息中无对应块 ⇒ `null`（只展示提示，不提供无法生效的按钮）。
+ */
+export function findExpiredApprovalMessageId(
+  messages: readonly Message[],
+  approvalExpiredAt?: number,
+): string | null {
+  if (!approvalExpiredAt) return null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const blocks = messages[i].blocks ?? [];
+    const hit = blocks.some(
+      (b) =>
+        (b.type === "tool_call" &&
+          b.toolCall?.approvalStatus === INBOX_STATUS_EXPIRED) ||
+        (b.type === "inbox" &&
+          b.inboxData?.status === INBOX_STATUS_EXPIRED),
+    );
+    if (hit) return messages[i].id;
+  }
+  return null;
+}
 
 interface ApprovalExpiredNoticeBarProps {
   fluid?: boolean;

@@ -15,7 +15,57 @@ vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => {} },
 }));
 
-import ApprovalExpiredNoticeBar from "../ApprovalExpiredNoticeBar";
+import ApprovalExpiredNoticeBar, {
+  findExpiredApprovalMessageId,
+} from "../ApprovalExpiredNoticeBar";
+
+describe("findExpiredApprovalMessageId", () => {
+  const messages = [
+    { id: "m1", role: "user", content: "hi", blocks: [] },
+    {
+      id: "m2",
+      role: "assistant",
+      content: "",
+      blocks: [
+        {
+          id: "b1",
+          type: "tool_call",
+          content: "",
+          toolCall: { id: "t1", name: "file_write", status: "running", approvalStatus: "expired" },
+        } as never,
+      ],
+    },
+    {
+      id: "m3",
+      role: "assistant",
+      content: "",
+      blocks: [
+        {
+          id: "b2",
+          type: "inbox",
+          content: "",
+          inboxData: { inboxId: "i1", type: "approval", title: "t", content: "c", status: "expired", actions: [] },
+        } as never,
+      ],
+    },
+  ] as never;
+
+  it("无持久化过期标记 ⇒ null", () => {
+    expect(findExpiredApprovalMessageId(messages)).toBeNull();
+  });
+
+  it("取最后一条含过期审批块的消息", () => {
+    expect(findExpiredApprovalMessageId(messages, 1_700_000_000_000)).toBe(
+      "m3",
+    );
+  });
+
+  it("有标记但消息中无过期块 ⇒ null（不伪造定位目标）", () => {
+    expect(
+      findExpiredApprovalMessageId([{ id: "only-user", role: "user", content: "x" }] as never, 1),
+    ).toBeNull();
+  });
+});
 
 describe("ApprovalExpiredNoticeBar", () => {
   it("无过期标记 ⇒ 不渲染", () => {

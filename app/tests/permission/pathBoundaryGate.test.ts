@@ -16,6 +16,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 
+import {
+  resolveDataDir,
+  resolveOutputDir,
+  resolveTempDir,
+} from '@openliri/infra/environment/paths';
 import { PermissionManager } from '@openliri/infra/permission/PermissionManager';
 import type { PermissionMode } from '@openliri/infra/permission/PermissionMode';
 import {
@@ -84,6 +89,44 @@ describe('file_convert 只读转换不按写类闸误判（2026-12-18 真机回�
         file_path: join(homedir(), '.ssh', 'id_rsa'),
         target_format: 'md',
       })
+    ).not.toBeNull();
+  });
+});
+
+describe('D4 越界写：应用受管落点免越界 ask（2026-12-21）', () => {
+  it('file_write 写 ~/.pyapp/temp 或 output ⇒ 不触发越界 ask', () => {
+    const roots = [join(tmpdir(), 'session-workspace')];
+    expect(
+      evaluateOutOfWorkspaceWrite(
+        'file_write',
+        { file_path: join(resolveTempDir(), 'probe.py'), content: 'x' },
+        roots
+      )
+    ).toBeNull();
+    expect(
+      evaluateOutOfWorkspaceWrite(
+        'file_edit',
+        { file_path: join(resolveOutputDir(), 'report.md') },
+        roots
+      )
+    ).toBeNull();
+  });
+
+  it('受管落点豁免不扩大到 ~/.pyapp/data 控制面或普通工作区外路径', () => {
+    const roots = [join(tmpdir(), 'session-workspace')];
+    expect(
+      evaluateOutOfWorkspaceWrite(
+        'file_write',
+        { file_path: join(resolveDataDir(), 'app.db'), content: 'x' },
+        roots
+      )
+    ).not.toBeNull();
+    expect(
+      evaluateOutOfWorkspaceWrite(
+        'file_write',
+        { file_path: join(tmpdir(), 'outside', 'x.txt'), content: 'x' },
+        roots
+      )
     ).not.toBeNull();
   });
 });

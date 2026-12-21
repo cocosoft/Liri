@@ -26,7 +26,13 @@
 import { homedir } from 'node:os';
 import { basename, isAbsolute, resolve } from 'node:path';
 
-import { isPathWithin } from '@openliri/infra/environment/paths';
+import {
+  isPathWithin,
+  resolveAttachmentsDir,
+  resolveDownloadsDir,
+  resolveOutputDir,
+  resolveTempDir,
+} from '@openliri/infra/environment/paths';
 import {
   isDangerousFile,
   isInDangerousDirectory,
@@ -244,9 +250,31 @@ export function evaluateDangerousFileWrite(
 }
 
 /**
+ * 应用受管落点（`~/.pyapp/{output,temp,downloads,attachments}`）：
+ * AI 生成产物 / 临时脚本 / 下载 / 附件的合法本地写入区（非控制面 data/sessions/memory/permissions）。
+ *
+ * 2026-12-21（真机审批问题）：文件生成任务把脚本写到 `~/.pyapp/temp` 或在 output 落产物，
+ * 这些目录本就被工具自己的提示告知可访问，但 D4 越界写闸仍按"工作区外"逐文件弹审批卡。
+ */
+function isManagedLandingPath(absolute: string): boolean {
+  try {
+    const roots = [
+      resolveOutputDir(),
+      resolveTempDir(),
+      resolveDownloadsDir(),
+      resolveAttachmentsDir(),
+    ];
+    return roots.some((root) => isPathWithin(root, absolute));
+  } catch {
+    // @ignore-catch — 路径解析异常 ⇒ 不豁免（保守仍走越界 ask）
+    return false;
+  }
+}
+
+/**
  * 写类工具是否写到**工作区之外**（仅当调用方给出工作区根时可判定）。
  *
- * @returns 越界 ⇒ 详情；界内 / 无根可用 / 非写类工具 ⇒ `null`
+ * @returns 越界 ⇒ 详情；界内 / 无根可用 / 非写类工具 / 应用受管落点 ⇒ `null`
  */
 export function evaluateOutOfWorkspaceWrite(
   toolName: string,
@@ -264,6 +292,7 @@ export function evaluateOutOfWorkspaceWrite(
     const absolute = toAbsolute(candidate, roots, baseDir);
     // 受保护路径由 `evaluateProtectedWritePath` 负责（deny 优先），这里只判边界
     if (isWriteProtected(absolute)) continue;
+    if (isManagedLandingPath(absolute)) continue;
     if (!roots.some((root) => isPathWithin(root, absolute))) {
       return { path: absolute, workspaceRoots: [...roots] };
     }

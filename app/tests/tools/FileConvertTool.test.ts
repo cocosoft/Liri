@@ -33,6 +33,10 @@
  */
 import { describe, expect, test } from 'bun:test';
 import { FileConvertTool, shapeMarkdownResult } from '@openliri/tool-office';
+import {
+  RiskClass,
+  resolveRiskClass,
+} from '@openliri/infra/permission/types/RiskClass';
 
 describe('file_convert — 新增 Office→PDF 与 xlsx 公式重算目标', () => {
   test('target_format 暴露 md/docx/pdf/xlsx；pdf/xlsx 为非只读', () => {
@@ -43,6 +47,22 @@ describe('file_convert — 新增 Office→PDF 与 xlsx 公式重算目标', () 
     expect(tool.isReadOnly({ target_format: 'docx' })).toBe(false);
     expect(tool.isReadOnly({ target_format: 'pdf' })).toBe(false);
     expect(tool.isReadOnly({ target_format: 'xlsx' })).toBe(false);
+  });
+
+  test('风险按 target_format 分档：md 只读免问，docx/pdf/xlsx 为本地写（不再 undeclared）', () => {
+    const tool = new FileConvertTool();
+    expect(tool.getRiskClass({ target_format: 'md' })).toBe('read');
+    expect(tool.getRiskClass({ target_format: 'pdf' })).toBe('write');
+    expect(tool.getRiskClass({ target_format: 'docx' })).toBe('write');
+    expect(tool.getRiskClass({ target_format: 'xlsx' })).toBe('write');
+    expect(resolveRiskClass(tool, { target_format: 'md' })).toBe(
+      RiskClass.READ
+    );
+    expect(resolveRiskClass(tool, { target_format: 'pdf' })).toBe(
+      RiskClass.WRITE_LOCAL
+    );
+    // 缺省 target_format 等价 md
+    expect(resolveRiskClass(tool, {})).toBe(RiskClass.READ);
   });
 });
 import { MAX_TOOL_RESULT_CHARS } from '@modules/query';

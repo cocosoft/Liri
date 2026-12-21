@@ -13,11 +13,10 @@
 | `repl` | local | execution | shell / shell / declared:static | no | 10000 | — | yes | pass |
 | `skill_run` | external | execution | — / shell / derived:sandboxLevel | no | 100000 | — | — | pass |
 
-## external（14）
+## external（13）
 
 | 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
 |---|---|---|---|---|---|---|---|---|
-| `agent` | external | none | external / external / declared:static | no | — | — | yes | pass |
 | `broadcast` | external | none | — / external / derived:effects | no | — | — | — | pass |
 | `browser` | external | none | external / external / declared:dynamic | no | 100000 | — | — | pass |
 | `browser_vision` | external | none | external / external / declared:static | no | — | — | — | pass |
@@ -32,10 +31,11 @@
 | `mail:send` | external | none | external / external / declared:module | no | — | — | — | pass |
 | `office:workflow` | external | none | external / external / declared:module | no | — | — | — | pass |
 
-## write（56）
+## write（57）
 
 | 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
 |---|---|---|---|---|---|---|---|---|
+| `agent` | external | none | write / write / declared:static | no | — | — | yes | pass |
 | `brief` | local | none | — / write / derived:effects | no | — | — | — | pass |
 | `canvas` | local | none | — / write / derived:effects | no | — | — | — | pass |
 | `clipboard` | local | none | — / write / derived:effects | no | — | — | — | pass |
@@ -101,7 +101,7 @@
 | `audio_play` | none | none | — / read / derived:effects | yes | — | — | — | pass |
 | `code_analysis` | none | none | read / read / declared:static | yes | — | — | yes | pass |
 | `cron` | local(op) | none | read / read / declared:dynamic | yes | — | — | — | pass |
-| `file_convert` | none | none | — / read / derived:effects | yes | — | — | — | pass |
+| `file_convert` | local(target_format) | none | read / read / declared:dynamic | yes | — | — | — | pass |
 | `file_read` | none | none | — / read / derived:effects | yes | 50000 | — | — | pass |
 | `glob` | none | none | — / read / derived:effects | yes | — | — | yes | pass |
 | `grep` | none | none | — / read / derived:effects | yes | — | — | yes | pass |

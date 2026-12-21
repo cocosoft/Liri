@@ -302,8 +302,15 @@ export class AgentTool implements Tool {
   /** 工具名称 */
   readonly name: string = AGENT_TOOL_NAME;
 
-  /** PR-0：非 `BaseTool`（无 `getRiskClass()`）⇒ 显式声明风险（lint:tool-risk 规则 3） */
-  readonly riskClass = 'external' as const;
+  /**
+   * 风险声明：子代理编排属**本地写**（2026-12-21，真机审批问题）。
+   *
+   * 子代理执行的每个工具仍经同一权限链逐项判定（shell / 外部副作用工具照常弹审批卡），
+   * 故外层 `agent` 本身再判 `external` 只会让"发起验证子代理"多一张冗余审批卡（每次
+   * `subagent_type`/prompt 变化指纹都不同 ⇒ 反复弹卡）。`TOOL_EFFECTS.agent` 仍保留
+   * `external` 供不可信渠道/盲重试的保守口径使用。
+   */
+  readonly riskClass = 'write' as const;
 
   /** 工具描述 */
   readonly description: string = '创建一个专用子代理来执行特定任务';

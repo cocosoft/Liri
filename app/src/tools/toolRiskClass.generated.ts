@@ -6,7 +6,7 @@ import type { ToolRiskClass } from '@openliri/infra/utils/toolContract/Tool';
 
 /** 显式风险声明（仅收录有显式声明的运行期工具） */
 export const TOOL_RISK_CLASSES: Readonly<Record<string, ToolRiskClass>> = {
-  agent: 'external',
+  agent: 'write',
   ask_user_question: 'discuss',
   browser_vision: 'external',
   'calendar:add': 'write',
@@ -59,6 +59,7 @@ export const TOOL_RISK_PER_ACTION: ReadonlySet<string> = new Set([
   'browser',
   'camera',
   'computer_use',
+  'file_convert',
   'http_probe',
   'notebook',
   'pdf',

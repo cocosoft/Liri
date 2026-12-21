@@ -405,6 +405,16 @@ export class FileConvertTool extends BaseTool {
     }
   }
 
+  /**
+   * 混合工具风险分档（2026-12-21，真机审批问题）：此前 `TOOL_EFFECTS.file_convert` 为 `none`
+   * 而 `isReadOnly({target_format:'pdf'}) === false` ⇒ 派生为 `undeclared` ⇒ 每次导出 PDF
+   * 都弹审批卡。现按目标格式显式声明：md 只读；docx/pdf/xlsx 写全局输出目录（本地写）。
+   */
+  override riskClassFor(input: Record<string, unknown>): 'read' | 'write' {
+    const target = (input?.target_format as string) || 'md';
+    return ['docx', 'pdf', 'xlsx'].includes(target) ? 'write' : 'read';
+  }
+
   override isReadOnly(input?: Record<string, unknown>): boolean {
     // md 模式只读返回文本；docx/pdf/xlsx 模式写入 output 目录（AI 产出区），按非只读标记
     return !['docx', 'pdf', 'xlsx'].includes(

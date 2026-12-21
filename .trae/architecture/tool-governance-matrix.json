@@ -44,8 +44,8 @@
       },
       "sandboxLevel": "none",
       "risk": {
-        "declared": "external",
-        "derived": "external",
+        "declared": "write",
+        "derived": "write",
         "source": "declared:static"
       },
       "readOnly": false,
@@ -638,15 +638,15 @@
       "category": "file",
       "runtimeRegistered": true,
       "effects": {
-        "sideEffect": "none",
-        "idempotent": true,
-        "discriminator": null
+        "sideEffect": "local",
+        "idempotent": false,
+        "discriminator": "target_format"
       },
       "sandboxLevel": "none",
       "risk": {
-        "declared": null,
+        "declared": "read",
         "derived": "read",
-        "source": "derived:effects"
+        "source": "declared:dynamic"
       },
       "readOnly": true,
       "destructive": false,

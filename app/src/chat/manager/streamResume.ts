@@ -1058,9 +1058,7 @@ export class ChatStreamResume {
         for (const chunk of reactEventsToChunks(reactEvent, sessionId)) {
           yield chunk;
         }
-        for (const chunk of await drainPendingTodos()) {
-          yield chunk;
-        }
+        yield* await drainPendingTodos();
         // N-6（2026-11-06）：与流式主路径同口径，在工具启动时写 assistant/tool_call 事件，
         // 使回放/派生能生成 tool_call 块（否则续跑轮的工具结果只能显示「工具返回 #ID」）。
         // messageId 固定为续跑轮唯一的 assistant 消息 id（本次续跑不产生逐轮消息）。
@@ -1094,9 +1092,7 @@ export class ChatStreamResume {
         loopStep = await loopIter.next();
       }
       // 收尾补偿：最后一批工具结果产生的 todo 若未在事件循环内消费，此处补落盘 + 下发
-      for (const chunk of await drainPendingTodos()) {
-        yield chunk;
-      }
+      yield* await drainPendingTodos();
       loopMessage = loopStep.value; // ReActToolLoop.run 返回值（finalize 的 Message）
 
       // 6. 清理

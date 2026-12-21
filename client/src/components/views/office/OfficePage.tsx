@@ -114,7 +114,6 @@ export default function OfficePage() {
 
   /** P0-3：selectedFile 变更时触发保存 */
   const selectedFileName = useOfficeStore((s) => s.selectedFile?.name);
-  const hasSelectedFile = useOfficeStore((s) => Boolean(s.selectedFile));
   const prevSelectedFileRef = useRef(selectedFileName);
   useEffect(() => {
     if (prevSelectedFileRef.current !== selectedFileName) {
@@ -431,10 +430,12 @@ export default function OfficePage() {
 
   // Grid 列布局（左栏 260px | 中栏自适应 | 右栏可拖拽）
   const rightCol = `${rightPanelW}px`;
+  // 中栏必须用 minmax(0, 1fr)：默认 1fr 的最小宽度是 auto，预览长代码行/宽表格
+  // 会把中栏撑出容器宽度，导致工具栏缩放/下载按钮跑到抽屉覆盖层或视口之外
   const gridColumns =
     rightPanelVisible && rightPanelMode === "inline"
-      ? `260px 1fr ${rightCol}`
-      : "260px 1fr 0px";
+      ? `260px minmax(0, 1fr) ${rightCol}`
+      : "260px minmax(0, 1fr) 0px";
 
   /** 右栏渲染方式：始终嵌入 OfficePage 内部，drawer 模式用 absolute 覆盖 */
   const renderRightPanel = () => {
@@ -527,10 +528,11 @@ export default function OfficePage() {
           gridTemplateColumns: gridColumns,
           gridTemplateRows: "100%",
           transition: "grid-template-columns 0.3s ease",
-          // 2026-12-21：drawer 模式且未选中文档时，为抽屉预留右侧宽度 ——
-          // 否则空态居中的主按钮会被覆盖层遮住一半（1024–1279px 窗口）
+          // 2026-12-21：drawer 模式始终为抽屉预留右侧宽度（1024–1279px 窗口）——
+          // 未选中文档时避免空态主按钮被遮住一半；选中文档时避免中栏预览工具栏的
+          // 缩放/下载按钮被抽屉覆盖层挡住（无法点击）
           paddingRight:
-            rightPanelVisible && rightPanelMode === "drawer" && !hasSelectedFile
+            rightPanelVisible && rightPanelMode === "drawer"
               ? rightPanelW
               : undefined,
         }}

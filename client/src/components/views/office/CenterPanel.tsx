@@ -231,13 +231,9 @@ export function CenterPanel() {
         }}
         aria-live="polite"
       >
-        {previewState === "loading" && <PreviewSkeleton />}
-
-        {previewState === "success" && selectedFile && (
-          <PreviewContent file={selectedFile} />
-        )}
-
-        {previewState === "error" && (
+        {/* 加载/成功/失败三态由渲染器自身维护；此处只在选中文件后挂载渲染器，
+            仅 error 态由外层接管展示（避免 loading 态把渲染器挡在门外形成死锁） */}
+        {previewState === "error" ? (
           <ErrorState
             message={previewError ?? t("office.previewError", "文档加载失败")}
             onRetry={() => {
@@ -247,6 +243,8 @@ export function CenterPanel() {
             }}
             onDownload={handleDownload}
           />
+        ) : (
+          selectedFile && <PreviewContent file={selectedFile} />
         )}
       </div>
     </div>

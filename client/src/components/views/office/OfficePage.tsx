@@ -63,7 +63,10 @@ export default function OfficePage() {
       if (ctx.fileRef) {
         const state = useOfficeStore.getState();
         const file = state.fileList.find((f) => f.name === ctx.fileRef);
-        if (file) state.selectFile(file);
+        if (file) {
+          state.selectFile(file);
+          state.setPreviewState("loading");
+        }
       }
     },
   });

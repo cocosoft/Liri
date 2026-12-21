@@ -4,6 +4,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { mimeTypeManager } from '../mime/MimeType';
 import { resolveMediaDir } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
 
@@ -137,7 +138,7 @@ export class MediaStore {
       return {
         path: filePath,
         size: stat.size,
-        mimeType: this.guessMimeType(filePath),
+        mimeType: mimeTypeManager.getType(filePath),
         createdAt: stat.birthtimeMs,
       };
     } catch {
@@ -262,28 +263,6 @@ export class MediaStore {
     return count;
   }
 
-  /**
-   * 猜测 MIME 类型
-   */
-  private guessMimeType(filePath: string): string {
-    const ext = path.extname(filePath).toLowerCase();
-    const mimeMap: Record<string, string> = {
-      '.png': 'image/png',
-      '.jpg': 'image/jpeg',
-      '.jpeg': 'image/jpeg',
-      '.gif': 'image/gif',
-      '.webp': 'image/webp',
-      '.svg': 'image/svg+xml',
-      '.mp4': 'video/mp4',
-      '.webm': 'video/webm',
-      '.mp3': 'audio/mpeg',
-      '.wav': 'audio/wav',
-      '.pdf': 'application/pdf',
-      '.json': 'application/json',
-    };
-
-    return mimeMap[ext] || 'application/octet-stream';
-  }
 }
 
 export const mediaStore = new MediaStore();

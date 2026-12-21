@@ -4,6 +4,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { mimeTypeManager } from '../mime/MimeType';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
 
@@ -32,7 +33,7 @@ export class Base64Manager {
       const base64 = data.toString('base64');
 
       if (options?.includeDataUri) {
-        const mime = options?.mimeType || this.guessMimeType(filePath);
+        const mime = options?.mimeType || mimeTypeManager.getType(filePath);
 
         return `data:${mime};base64,${base64}`;
       }
@@ -130,31 +131,6 @@ export class Base64Manager {
     }
   }
 
-  /**
-   * 猜测 MIME 类型
-   */
-  private guessMimeType(filePath: string): string {
-    const ext = path.extname(filePath).toLowerCase();
-    const mimeMap: Record<string, string> = {
-      '.png': 'image/png',
-      '.jpg': 'image/jpeg',
-      '.jpeg': 'image/jpeg',
-      '.gif': 'image/gif',
-      '.webp': 'image/webp',
-      '.svg': 'image/svg+xml',
-      '.ico': 'image/x-icon',
-      '.pdf': 'application/pdf',
-      '.mp4': 'video/mp4',
-      '.webm': 'video/webm',
-      '.mp3': 'audio/mpeg',
-      '.wav': 'audio/wav',
-      '.json': 'application/json',
-      '.txt': 'text/plain',
-      '.html': 'text/html',
-    };
-
-    return mimeMap[ext] || 'application/octet-stream';
-  }
 }
 
 export const base64Manager = new Base64Manager();

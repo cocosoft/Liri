@@ -20,13 +20,13 @@
 // SOFTWARE.
 
 /**
- * 零依赖 HTML → Markdown（2026-12-18，T-02 / 方案 §8 D-1）
+ * 零依赖 HTML → Markdown（唯一实现，2026-12-18 T-02 / 2026-12-21 Phase 2 归一）
  *
- * 用途：`DocxExtractor` 用 mammoth 产出的 HTML 还原 Markdown（标题 / 段落 / 表格 / 列表），
- * 让 `file_read(.docx)` 保持与旧 `DocxConverter` 同级的可读性，同时把实现收口到 infra
- * （infra 不引入 cheerio 等新依赖）。
+ * 使用方：
+ * - `DocxExtractor`（mammoth HTML → Markdown）；
+ * - `tool-office` 的 HtmlConverter / RssConverter / OutlookMsgConverter（原 cheerio 实现已删除）。
  *
- * 只覆盖 mammoth / SheetJS 会产出的常见标签；未识别标签按「透明容器」递归渲染子节点。
+ * 不引入 cheerio，保持 infra 零新依赖；未识别标签按「透明容器」递归渲染子节点。
  */
 
 interface HtmlNode {
@@ -36,6 +36,29 @@ interface HtmlNode {
 }
 
 type HtmlChild = HtmlNode | string;
+
+/** 与旧 MarkdownifyOptions 同名同义（默认值一致） */
+export interface HtmlMarkdownOptions {
+  headingStyle?: 'atx' | 'setext';
+  bulletListMarker?: string;
+  codeBlockStyle?: 'fenced' | 'indented';
+  emDelimiter?: string;
+  strongDelimiter?: string;
+  linkStyle?: 'inlined' | 'referenced';
+}
+
+interface HtmlMarkdownConfig extends Required<HtmlMarkdownOptions> {
+  refs: string[];
+}
+
+const DEFAULT_OPTIONS: Required<HtmlMarkdownOptions> = {
+  headingStyle: 'atx',
+  bulletListMarker: '-',
+  codeBlockStyle: 'fenced',
+  emDelimiter: '*',
+  strongDelimiter: '**',
+  linkStyle: 'inlined',
+};
 
 const VOID_TAGS = new Set([
   'area',
@@ -53,6 +76,20 @@ const VOID_TAGS = new Set([
   'track',
   'wbr',
 ]);
+
+/** 与旧 HtmlMarkdownify 一致的整块丢弃标签（正文/导航噪声） */
+const SKIP_TAGS = new Set([
+  'script',
+  'style',
+  'noscript',
+  'nav',
+  'footer',
+  'header',
+  'aside',
+  'iframe',
+]);
+
+const SKIP_CLASS_TOKENS = new Set(['sidebar', 'nav', 'menu']);
 
 const NAMED_ENTITIES: Record<string, string> = {
   amp: '&',
@@ -82,7 +119,8 @@ export function decodeHtmlEntities(input: string): string {
 
 function parseAttrs(raw: string): Record<string, string> {
   const attrs: Record<string, string> = {};
-  const re = /([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
+  const re =
+    /([a-zA-Z_:][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(raw)) !== null) {
     attrs[m[1].toLowerCase()] = decodeHtmlEntities(m[2] ?? m[3] ?? m[4] ?? '');
@@ -90,8 +128,13 @@ function parseAttrs(raw: string): Record<string, string> {
   return attrs;
 }
 
-function appendText(parent: HtmlNode, raw: string): void {
-  const text = decodeHtmlEntities(raw).replace(/\s+/g, ' ');
+function appendText(
+  parent: HtmlNode,
+  raw: string,
+  preserveWhitespace = false
+): void {
+  const decoded = decodeHtmlEntities(raw);
+  const text = preserveWhitespace ? decoded : decoded.replace(/\s+/g, ' ');
   if (text) parent.children.push(text);
 }
 
@@ -105,7 +148,12 @@ function parseHtml(html: string): HtmlNode {
 
   while ((match = tagRe.exec(html)) !== null) {
     if (match.index > lastIndex) {
-      appendText(stack[stack.length - 1], html.slice(lastIndex, match.index));
+      const preserve = stack.some((node) => node.tag === 'pre');
+      appendText(
+        stack[stack.length - 1],
+        html.slice(lastIndex, match.index),
+        preserve
+      );
     }
     lastIndex = tagRe.lastIndex;
 
@@ -134,26 +182,54 @@ function parseHtml(html: string): HtmlNode {
   }
 
   if (lastIndex < html.length) {
-    appendText(stack[stack.length - 1], html.slice(lastIndex));
+    const preserve = stack.some((node) => node.tag === 'pre');
+    appendText(stack[stack.length - 1], html.slice(lastIndex), preserve);
   }
   return root;
 }
 
-function renderChildren(node: HtmlNode): string {
+function rawText(node: HtmlNode): string {
+  return node.children
+    .map((child) => (typeof child === 'string' ? child : rawText(child)))
+    .join('');
+}
+
+function renderChildren(node: HtmlNode, cfg: HtmlMarkdownConfig): string {
   return node.children
     .map((child) =>
-      typeof child === 'string' ? child : renderNode(child)
+      typeof child === 'string' ? child : renderNode(child, cfg)
     )
     .join('');
 }
 
-function renderNode(node: HtmlNode): string {
+function escapeUri(uri: string): string {
+  return uri
+    .replace(/\(/g, '%28')
+    .replace(/\)/g, '%29')
+    .replace(/ /g, '%20');
+}
+
+function skipNode(node: HtmlNode): boolean {
+  if (SKIP_TAGS.has(node.tag)) return true;
+  const cls = (node.attrs.class ?? '').toLowerCase().split(/\s+/);
+  return cls.some((token) => SKIP_CLASS_TOKENS.has(token));
+}
+
+function renderNode(node: HtmlNode, cfg: HtmlMarkdownConfig): string {
+  if (skipNode(node)) return '';
   const tag = node.tag;
 
   if (/^h[1-6]$/.test(tag)) {
     const level = Number(tag[1]);
-    const text = renderChildren(node).trim();
-    return text ? `\n\n${'#'.repeat(level)} ${text}\n\n` : '';
+    const text = renderChildren(node, cfg).trim();
+    if (!text) return '';
+    if (cfg.headingStyle === 'setext' && level <= 2) {
+      const underline = (level === 1 ? '=' : '-').repeat(
+        Math.max(3, text.length)
+      );
+      return `\n\n${text}\n${underline}\n\n`;
+    }
+    return `\n\n${'#'.repeat(level)} ${text}\n\n`;
   }
 
   switch (tag) {
@@ -171,25 +247,31 @@ function renderNode(node: HtmlNode): string {
     case 'body':
     case 'html':
     case '#root': {
-      const content = renderChildren(node).trim();
+      const content = renderChildren(node, cfg).trim();
       if (!content) return '';
       return tag === 'p' || tag === 'div' ? `\n\n${content}\n\n` : `${content}\n`;
     }
     case 'strong':
     case 'b': {
-      const content = renderChildren(node).trim();
-      return content ? `**${content}**` : '';
+      const content = renderChildren(node, cfg).trim();
+      return content ? `${cfg.strongDelimiter}${content}${cfg.strongDelimiter}` : '';
     }
     case 'em':
     case 'i': {
-      const content = renderChildren(node).trim();
-      return content ? `*${content}*` : '';
+      const content = renderChildren(node, cfg).trim();
+      return content ? `${cfg.emDelimiter}${content}${cfg.emDelimiter}` : '';
     }
     case 'a': {
       const href = (node.attrs.href ?? '').trim();
-      const text = renderChildren(node).trim() || href;
+      const text = renderChildren(node, cfg).trim() || href;
       if (!href || href.startsWith('javascript:')) return text;
-      return href === text ? href : `[${text}](${href})`;
+      if (href === text) return href;
+      if (cfg.linkStyle === 'referenced') {
+        const id = cfg.refs.length + 1;
+        cfg.refs.push(`[${id}]: ${escapeUri(href)}`);
+        return `[${text}][${id}]`;
+      }
+      return `[${text}](${escapeUri(href)})`;
     }
     case 'img': {
       const src = (node.attrs.src ?? '').trim();
@@ -200,18 +282,31 @@ function renderNode(node: HtmlNode): string {
         // 但保留可读占位标记（alt 优先），不再整图静默丢弃。
         return alt ? `[图片: ${alt}]` : '[图片]';
       }
-      return `![${alt}](${src})`;
+      return `![${alt}](${escapeUri(src)})`;
     }
     case 'code': {
-      const text = renderChildren(node);
+      const text = rawText(node);
       return text.trim() ? `\`${text}\`` : '';
     }
     case 'pre': {
-      const text = renderChildren(node).replace(/^\n+|\n+$/g, '');
-      return `\n\`\`\`\n${text}\n\`\`\`\n`;
+      const codeNode = node.children.find(
+        (child): child is HtmlNode =>
+          typeof child !== 'string' && child.tag === 'code'
+      );
+      const raw = rawText(node).replace(/^\n+|\n+$/g, '');
+      if (cfg.codeBlockStyle === 'indented') {
+        const indented = raw
+          .split('\n')
+          .map((line) => `    ${line}`)
+          .join('\n');
+        return `\n\n${indented}\n\n`;
+      }
+      const lang =
+        (codeNode?.attrs.class ?? '').match(/language-([\w+-]+)/)?.[1] ?? '';
+      return `\n\`\`\`${lang}\n${raw}\n\`\`\`\n`;
     }
     case 'blockquote': {
-      const content = renderChildren(node).trim();
+      const content = renderChildren(node, cfg).trim();
       if (!content) return '';
       const quoted = content
         .split('\n')
@@ -228,14 +323,35 @@ function renderNode(node: HtmlNode): string {
         if (typeof child === 'string') continue;
         if (child.tag !== 'li') continue;
         index++;
-        const prefix = ordered ? `${index}.` : '-';
-        const content = renderChildren(child).trim().replace(/\n+/g, ' ');
+        const prefix = ordered ? `${index}.` : cfg.bulletListMarker || '-';
+        const content = renderChildren(child, cfg).trim().replace(/\n+/g, ' ');
         if (content) items.push(`${prefix} ${content}`);
       }
       return items.length ? `\n${items.join('\n')}\n` : '';
     }
     case 'li':
-      return renderChildren(node);
+      return renderChildren(node, cfg);
+    case 'input': {
+      const type = (node.attrs.type ?? '').toLowerCase();
+      if (type !== 'checkbox' && type !== 'radio') return '';
+      return 'checked' in node.attrs ? '[x]' : '[ ]';
+    }
+    case 'dl': {
+      const lines: string[] = [];
+      for (const child of node.children) {
+        if (typeof child === 'string') continue;
+        if (child.tag === 'dt') {
+          lines.push(`\n**${renderChildren(child, cfg).trim()}**`);
+        } else if (child.tag === 'dd') {
+          lines.push(`: ${renderChildren(child, cfg).trim()}`);
+        }
+      }
+      return lines.length ? `${lines.join('\n')}\n` : '';
+    }
+    case 'figure':
+      return `${renderChildren(node, cfg).trim()}\n`;
+    case 'figcaption':
+      return `*${renderChildren(node, cfg).trim()}*\n`;
     case 'table': {
       const rows: string[][] = [];
       const collectRows = (current: HtmlNode): void => {
@@ -247,7 +363,7 @@ function renderNode(node: HtmlNode): string {
               if (typeof cell === 'string') continue;
               if (cell.tag !== 'th' && cell.tag !== 'td') continue;
               cells.push(
-                renderChildren(cell)
+                renderChildren(cell, cfg)
                   .trim()
                   .replace(/\n+/g, ' ')
                   .replace(/\|/g, '\\|')
@@ -277,14 +393,28 @@ function renderNode(node: HtmlNode): string {
       return `\n\n${header}\n${separator}${body ? `\n${body}` : ''}\n\n`;
     }
     default:
-      return renderChildren(node);
+      return renderChildren(node, cfg);
   }
 }
 
 /** 把 HTML 转为 Markdown（压缩多余空行，去掉首尾空白） */
-export function htmlToMarkdown(html: string): string {
-  const rendered = renderChildren(parseHtml(html));
-  return rendered
+export function htmlToMarkdown(
+  html: string,
+  options?: HtmlMarkdownOptions
+): string {
+  const cfg: HtmlMarkdownConfig = {
+    ...DEFAULT_OPTIONS,
+    ...options,
+    refs: [],
+  };
+  // 先剔除脚本/样式/无脚本块，避免其内容被当成正文解析
+  const cleaned = html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, '');
+  const rendered = renderChildren(parseHtml(cleaned), cfg);
+  const refsBlock = cfg.refs.length ? `\n\n${cfg.refs.join('\n')}` : '';
+  return `${rendered}${refsBlock}`
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();

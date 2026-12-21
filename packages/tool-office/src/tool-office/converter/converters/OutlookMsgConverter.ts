@@ -3,7 +3,7 @@ import type { ConversionResult, ConversionContext } from '../engine/types';
 import { PRIORITY_SPECIFIC_FILE_FORMAT } from '../engine/types';
 import { AppError } from '@openliri/infra/error';
 import { ErrorCodes } from '@openliri/infra/error';
-import { htmlToMarkdown } from '../utils/HtmlMarkdownify';
+import { htmlToMarkdown } from '@openliri/infra/media/doc/htmlMarkdown';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:converter:converters:OutlookMsgConverter');

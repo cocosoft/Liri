@@ -199,4 +199,46 @@ describe("PendingApprovalsPanel — 全局待审批入口", () => {
     ).toBeTruthy();
     expect(usePendingApprovalsStore.getState().loadFailed).toBe(false);
   });
+
+  it("同会话多张卡 ⇒ 分组内「全部批准」走 approve-all 一次落地", async () => {
+    vi.spyOn(http, "get")
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          total: 2,
+          items: [inboxItem({ id: "ib-1" }), inboxItem({ id: "ib-2" })],
+        },
+        error: undefined,
+      })
+      .mockResolvedValue({
+        ok: true,
+        data: { total: 0, items: [] },
+        error: undefined,
+      });
+    const postSpy = vi.spyOn(http, "post").mockResolvedValue({
+      ok: true,
+      data: { applied: true, resolved: ["ib-1", "ib-2"] },
+      error: undefined,
+    });
+
+    render(<PendingApprovalsPanel />);
+    act(() => {
+      usePendingApprovalsStore.getState().openPanel();
+    });
+
+    const batchLabel = String(i18n.t("chat.inboxApproveAll", { count: 2 }));
+    fireEvent.click(await screen.findByRole("button", { name: batchLabel }));
+
+    await waitFor(() =>
+      expect(postSpy).toHaveBeenCalledWith("/v1/inbox/approve-all", {
+        sessionId: "session_api_1",
+        reply: "approve",
+        ids: ["ib-1", "ib-2"],
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText(/需要审批：powershell/)).toBeNull(),
+    );
+    expect(usePendingApprovalsStore.getState().total).toBe(0);
+  });
 });

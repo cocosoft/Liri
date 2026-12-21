@@ -40,6 +40,7 @@ import {
   DOC_RENDER_RESULT_CACHE_MAX_ENTRIES,
   RENDER_BLANK_PAGE_LUMA_THRESHOLD,
   RENDER_BLANK_PAGE_MAX_NONWHITE_RATIO,
+  WORD_COM_DEFAULT_TIMEOUT_MS,
 } from '../../constants/mediaLimits';
 import {
   getDevAppRequire,
@@ -74,6 +75,12 @@ import {
   type OfficeKitRunner,
 } from './officeKitAdapter';
 import { DocumentRenderError } from './renderErrors';
+import {
+  convertWordToPdfWithCom,
+  isWordComAvailable,
+  isWordComSupportedFormat,
+  type WordComRunner,
+} from './officeWordComAdapter';
 
 export { DocumentRenderError } from './renderErrors';
 export type {
@@ -113,6 +120,8 @@ export interface RenderReadinessProbe {
   resolveKitCli?: () => OfficeKitCli | null;
   hasPdftoppm?: () => boolean;
   hasPdfJsCanvas?: () => boolean;
+  /** Windows Microsoft Word COM 可用（docx 回退引擎；缺省按本机探测） */
+  hasWordCom?: () => boolean;
 }
 
 export type RenderReadiness =
@@ -206,11 +215,17 @@ export function getRenderReadiness(
       probe !== undefined
         ? (probe.resolveKitCli?.() ?? null)
         : resolveOfficeKitCli();
+    const hasWordCom = probe
+      ? (probe.hasWordCom?.() ?? false)
+      : isWordComAvailable();
+    const wordComReady = format === 'docx' && hasWordCom;
     const engineLabel = kit
       ? 'libreoffice-kit'
       : sofficePath
         ? 'libreoffice'
-        : null;
+        : wordComReady
+          ? 'word-com'
+          : null;
     if (!engineLabel) {
       result = {
         ready: false,
@@ -225,7 +240,7 @@ export function getRenderReadiness(
         : {
             ready: false,
             reason: 'missing-backend',
-            detail: `${engineLabel === 'libreoffice-kit' ? 'LibreOffice Kit' : 'LibreOffice'} 已安装，但缺少 PDF 渲染器（pdftoppm 或 pdf.js/@napi-rs/canvas）`,
+            detail: `${engineLabel === 'libreoffice-kit' ? 'LibreOffice Kit' : engineLabel === 'word-com' ? 'Microsoft Word COM' : 'LibreOffice'} 已安装，但缺少 PDF 渲染器（pdftoppm 或 pdf.js/@napi-rs/canvas）`,
             hint: '可改用 doc_inspect / file_read 读取文本与备注；或在具备 PDF 渲染依赖的环境重试。',
           };
     }
@@ -332,7 +347,8 @@ function buildRenderCacheKey(
     options.runner ||
     options.sofficePath !== undefined ||
     options.kit !== undefined ||
-    options.kitRunner
+    options.kitRunner ||
+    options.wordComRunner
   ) {
     return null;
   }
@@ -405,6 +421,8 @@ export interface RenderDocumentOptions {
   kit?: OfficeKitCli | null;
   /** 测试注入：替代真实 kit CLI 执行 */
   kitRunner?: OfficeKitRunner;
+  /** 测试注入：替代 Windows Microsoft Word COM 导出（docx 回退引擎） */
+  wordComRunner?: WordComRunner;
 }
 
 export interface RenderedDocumentPage {
@@ -636,7 +654,13 @@ async function renderPdfSelection(
 function resolveRenderKit(options: RenderDocumentOptions): OfficeKitCli | null {
   if (options.kit !== undefined) return options.kit;
   if (options.probe) return options.probe.resolveKitCli?.() ?? null;
-  if (options.sofficePath !== undefined || options.runner) return null;
+  if (
+    options.sofficePath !== undefined ||
+    options.runner ||
+    options.wordComRunner
+  ) {
+    return null;
+  }
   return resolveOfficeKitCli();
 }
 
@@ -963,6 +987,14 @@ async function renderDocumentInternal(
   }
 
   let rendererLabel = readiness.renderer;
+  // 仅在真实生产路径（未注入测试替身）或显式注入 wordComRunner 时允许 Word COM 回退
+  const wordComAllowed =
+    options.wordComRunner !== undefined ||
+    (options.probe === undefined &&
+      options.sofficePath === undefined &&
+      options.runner === undefined &&
+      options.kit === undefined &&
+      !options.kitRunner);
   if (kit) {
     try {
       const converted = await kitConvertToPdf(inputPath, {
@@ -1001,12 +1033,30 @@ async function renderDocumentInternal(
         options.kit === undefined &&
         !options.kitRunner;
       const fallbackSoffice = canFallback ? resolveSofficePath() : null;
-      if (!fallbackSoffice) throw err;
-      rendererLabel = rendererLabel.replace(/^libreoffice-kit/, 'libreoffice');
-      logger.warn('LibreOffice Kit 不可用，回退系统 soffice 渲染', {
-        inputPath,
-        error: err instanceof Error ? err.message : String(err),
-      });
+      if (fallbackSoffice) {
+        rendererLabel = rendererLabel.replace(
+          /^libreoffice-kit/,
+          'libreoffice'
+        );
+        logger.warn('LibreOffice Kit 不可用，回退系统 soffice 渲染', {
+          inputPath,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      } else if (
+        canFallback &&
+        format === 'docx' &&
+        wordComAllowed &&
+        isWordComSupportedFormat(inputPath)
+      ) {
+        // 2026-12-21：Kit 不可用且本机无 soffice ⇒ 交给下方 Microsoft Word COM 回退
+        rendererLabel = rendererLabel.replace(/^libreoffice-kit/, 'word-com');
+        logger.warn('LibreOffice Kit 不可用，回退 Microsoft Word COM 渲染', {
+          inputPath,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      } else {
+        throw err;
+      }
     }
   }
 
@@ -1014,42 +1064,77 @@ async function renderDocumentInternal(
     options.sofficePath !== undefined
       ? options.sofficePath
       : (options.probe?.resolveSofficePath?.() ?? resolveSofficePath());
-  if (!sofficePath) {
-    throw new DocumentRenderError(
-      'RENDER_BACKEND_UNAVAILABLE',
-      '未找到 LibreOffice（soffice）或 LibreOffice Kit',
-      {
+  if (sofficePath) {
+    const converted = await convertOfficeToPdf(inputPath, {
+      sofficePath,
+      timeoutMs: options.timeoutMs ?? DEFAULT_OFFICE_CONVERT_TIMEOUT_MS,
+      runner: options.runner,
+    });
+    try {
+      const rendered = await renderPdfSelection(converted.pdfPath, pdfOptions);
+      logger.info('document rendered', {
+        inputPath,
         format,
-        hint: '请安装 LibreOffice 或配置 LibreOffice Kit 后重试；也可改用 doc_inspect / file_read 读取文本与备注。',
-      }
-    );
+        renderer: rendererLabel,
+        pageCount: rendered.pages.length,
+        totalBytes: rendered.totalBytes,
+      });
+      const result: DocumentRenderResult = {
+        format,
+        renderer: rendererLabel,
+        pageCount: rendered.pages.length,
+        totalPages: rendered.totalPages,
+        pages: rendered.pages,
+        totalBytes: rendered.totalBytes,
+      };
+      setCachedRenderResult(cacheKey, result);
+      return result;
+    } finally {
+      converted.cleanup();
+    }
   }
 
-  const converted = await convertOfficeToPdf(inputPath, {
-    sofficePath,
-    timeoutMs: options.timeoutMs ?? DEFAULT_OFFICE_CONVERT_TIMEOUT_MS,
-    runner: options.runner,
-  });
-  try {
-    const rendered = await renderPdfSelection(converted.pdfPath, pdfOptions);
-    logger.info('document rendered', {
-      inputPath,
-      format,
-      renderer: rendererLabel,
-      pageCount: rendered.pages.length,
-      totalBytes: rendered.totalBytes,
+  // 2026-12-21：Windows 且为 docx/doc ⇒ 回退 Microsoft Word COM 导出 PDF 后复用 PDF 渲染
+  if (
+    format === 'docx' &&
+    wordComAllowed &&
+    isWordComSupportedFormat(inputPath)
+  ) {
+    const converted = await convertWordToPdfWithCom(inputPath, {
+      timeoutMs: options.timeoutMs ?? WORD_COM_DEFAULT_TIMEOUT_MS,
+      ...(options.wordComRunner ? { runner: options.wordComRunner } : {}),
     });
-    const result: DocumentRenderResult = {
-      format,
-      renderer: rendererLabel,
-      pageCount: rendered.pages.length,
-      totalPages: rendered.totalPages,
-      pages: rendered.pages,
-      totalBytes: rendered.totalBytes,
-    };
-    setCachedRenderResult(cacheKey, result);
-    return result;
-  } finally {
-    converted.cleanup();
+    try {
+      const rendered = await renderPdfSelection(converted.pdfPath, pdfOptions);
+      logger.info('document rendered', {
+        inputPath,
+        format,
+        renderer: rendererLabel,
+        pageCount: rendered.pages.length,
+        totalBytes: rendered.totalBytes,
+        engine: 'word-com',
+      });
+      const result: DocumentRenderResult = {
+        format,
+        renderer: rendererLabel,
+        pageCount: rendered.pages.length,
+        totalPages: rendered.totalPages,
+        pages: rendered.pages,
+        totalBytes: rendered.totalBytes,
+      };
+      setCachedRenderResult(cacheKey, result);
+      return result;
+    } finally {
+      converted.cleanup();
+    }
   }
+
+  throw new DocumentRenderError(
+    'RENDER_BACKEND_UNAVAILABLE',
+    '未找到 LibreOffice（soffice）或 LibreOffice Kit',
+    {
+      format,
+      hint: '请安装 LibreOffice 或配置 LibreOffice Kit 后重试；也可改用 doc_inspect / file_read 读取文本与备注。',
+    }
+  );
 }

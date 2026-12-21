@@ -55,6 +55,10 @@ import {
 import { SessionStatus } from '../session/types/UnifiedSession.js';
 // N-17（2026-11-07）：审批续跑的同会话在飞合并（消除多卡连批时的互斥超时）
 import { createResumeCoalescer } from './resumeCoalescer.js';
+import {
+  clearApprovalResumePending,
+  markApprovalResumePending,
+} from './approvalResumeGate.js';
 import { getRuntimeCoreApi } from './api/coreApiProvider.js';
 import type { RuntimePdcaOrchestratorPort } from './api/coreApiProvider.js';
 // 2026-11-07（隐藏缺陷 #3）：Inbox 与 CLI `/goal approve` 并发续跑时只跑一个循环
@@ -1574,6 +1578,8 @@ export async function broadcastResumeStarted(
 /** 单轮续跑（原有实现；合并由 `resumeCoalescer` 负责） */
 async function runResumeOnce(sessionId: string): Promise<void> {
   let resumed = false;
+  // 2026-12-21：从触发续跑起即登记，覆盖 waitForSessionIdle / resumeStream 入口前的窗口
+  markApprovalResumePending(sessionId);
   try {
     const chatManager = getRuntimeCoreApi()?.chatManager;
     if (!chatManager || typeof chatManager.resumeStream !== 'function') {
@@ -1625,6 +1631,7 @@ async function runResumeOnce(sessionId: string): Promise<void> {
     }
     logger.info('审批后自动续跑完成', { sessionId, resumed });
   } finally {
+    clearApprovalResumePending(sessionId);
     // U-06-4（2026-10-19）：续跑结束（成功/异常）广播 `session:continued`，
     // 前端据此刷新当前会话 —— 取代原先「固定 sleep 3s + 全量 getMessages」的时序猜测。
     try {

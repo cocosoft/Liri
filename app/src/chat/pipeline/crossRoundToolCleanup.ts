@@ -37,6 +37,7 @@ export function pruneCrossRoundToolExchanges(
 ): CrossRoundCleanupResult {
   const limit = lastUserMsgIdx < 0 ? messages.length : lastUserMsgIdx;
   const clearedIds = new Set<string>();
+  const clearedAssistantIndexes = new Set<number>();
   let clearedAssistantDeclarations = 0;
 
   for (let i = 0; i < limit; i++) {
@@ -49,22 +50,34 @@ export function pruneCrossRoundToolExchanges(
       if (typeof id === 'string' && id) clearedIds.add(id);
     }
     delete msg.tool_calls;
+    clearedAssistantIndexes.add(i);
     clearedAssistantDeclarations++;
   }
 
   let removedPairedToolResults = 0;
-  if (clearedIds.size > 0) {
-    // 倒序 splice：只在下标 `< limit` 范围内操作，删除不影响未访问区间
-    for (let i = limit - 1; i >= 0; i--) {
-      const msg = messages[i];
-      if (!msg || msg.role !== 'tool') continue;
+  // 倒序 splice：只在下标 `< limit` 范围内操作，删除不影响未访问区间
+  for (let i = limit - 1; i >= 0; i--) {
+    const msg = messages[i];
+    if (!msg) continue;
+    if (msg.role === 'tool') {
       const toolCallId = msg.tool_call_id;
-      if (typeof toolCallId !== 'string') continue;
-      if (!clearedIds.has(toolCallId)) continue;
+      if (typeof toolCallId === 'string' && clearedIds.has(toolCallId)) {
+        messages.splice(i, 1);
+        removedPairedToolResults++;
+      }
+      continue;
+    }
+    // 2026-12-21：声明被清空后助手正文也为空 ⇒ 直接移除这条空壳，避免后续
+    // `sanitizeHistoryPollution` 每轮重复丢弃并写 history_sanitize 事件。
+    if (clearedAssistantIndexes.has(i) && isBlankContent(msg.content)) {
       messages.splice(i, 1);
-      removedPairedToolResults++;
     }
   }
 
   return { clearedAssistantDeclarations, removedPairedToolResults };
+}
+
+function isBlankContent(content: unknown): boolean {
+  if (content === null || content === undefined) return true;
+  return typeof content === 'string' && content.trim() === '';
 }

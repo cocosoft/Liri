@@ -207,6 +207,7 @@ export {
   clearWindowsSandboxCapabilityCache,
   buildWinSandboxArgv,
   classifyWinSandboxExit,
+  decodeWindowsConsoleOutput,
   runWithWinSandbox,
 } from './win';
 export type {

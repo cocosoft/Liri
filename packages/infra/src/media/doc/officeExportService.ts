@@ -23,7 +23,10 @@ import { pathToFileURL } from 'node:url';
 import * as XLSX from 'xlsx';
 import { resolveOutputDir, resolveTempDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
-import { DEFAULT_OFFICE_CONVERT_TIMEOUT_MS } from '../../constants/mediaLimits';
+import {
+  DEFAULT_OFFICE_CONVERT_TIMEOUT_MS,
+  WORD_COM_DEFAULT_TIMEOUT_MS,
+} from '../../constants/mediaLimits';
 import {
   defaultOfficeConvertRunner,
   convertOfficeToPdf,
@@ -38,6 +41,11 @@ import {
   type OfficeKitRunner,
 } from './officeKitAdapter';
 import { DocumentRenderError } from './renderErrors';
+import {
+  convertWordToPdfWithCom,
+  isWordComSupportedFormat,
+  type WordComRunner,
+} from './officeWordComAdapter';
 
 const logger = getLogger('media:doc:office-export');
 
@@ -64,6 +72,8 @@ export interface OfficeExportOptions {
   kit?: OfficeKitCli | null;
   /** 测试注入：替代真实 kit CLI 执行 */
   kitRunner?: OfficeKitRunner;
+  /** 测试注入：替代 Windows Microsoft Word COM 导出（Word 文档回退） */
+  wordComRunner?: WordComRunner;
 }
 
 export interface OfficeExportResult {
@@ -110,7 +120,11 @@ function requireSofficePath(options: OfficeExportOptions): string {
 /** Kit 优先：自动解析，但显式注入 soffice/runner 时保持旧路径（单测/运维覆盖语义） */
 function resolveExportKit(options: OfficeExportOptions): OfficeKitCli | null {
   if (options.kit !== undefined) return options.kit;
-  if (options.sofficePath !== undefined || options.runner !== undefined) {
+  if (
+    options.sofficePath !== undefined ||
+    options.runner !== undefined ||
+    options.wordComRunner !== undefined
+  ) {
     return null;
   }
   return resolveOfficeKitCli();
@@ -127,10 +141,10 @@ interface PdfSource {
   pdfPath: string;
   cleanup: () => void;
   missingFonts?: string[];
-  engine: 'kit' | 'soffice';
+  engine: 'kit' | 'soffice' | 'word-com';
 }
 
-/** 生成待导出的 PDF：优先 LibreOffice Kit，不可用时回退系统 soffice */
+/** 生成待导出的 PDF：LibreOffice Kit → 系统 soffice → Windows Microsoft Word COM（仅 docx/doc） */
 async function produceExportPdfSource(
   inputPath: string,
   options: OfficeExportOptions
@@ -158,17 +172,50 @@ async function produceExportPdfSource(
       });
     }
   }
-  const sofficePath = requireSofficePath(options);
-  const converted = await convertOfficeToPdf(inputPath, {
-    sofficePath,
-    timeoutMs,
-    runner: options.runner,
-  });
-  return {
-    pdfPath: converted.pdfPath,
-    cleanup: converted.cleanup,
-    engine: 'soffice',
-  };
+  const sofficePath = options.sofficePath ?? resolveSofficePath() ?? '';
+  if (sofficePath && existsSync(sofficePath)) {
+    const converted = await convertOfficeToPdf(inputPath, {
+      sofficePath,
+      timeoutMs,
+      runner: options.runner,
+    });
+    return {
+      pdfPath: converted.pdfPath,
+      cleanup: converted.cleanup,
+      engine: 'soffice',
+    };
+  }
+  // 生产路径（未注入测试替身）且未安装 LibreOffice/Kit：Windows 且为 docx/doc 时回退 Word COM
+  const wordComAllowed =
+    options.wordComRunner !== undefined ||
+    (options.sofficePath === undefined &&
+      options.runner === undefined &&
+      options.kit === undefined &&
+      options.kitRunner === undefined);
+  if (wordComAllowed && isWordComSupportedFormat(inputPath)) {
+    const converted = await convertWordToPdfWithCom(inputPath, {
+      timeoutMs: options.timeoutMs ?? WORD_COM_DEFAULT_TIMEOUT_MS,
+      ...(options.wordComRunner ? { runner: options.wordComRunner } : {}),
+    });
+    logger.info('LibreOffice 不可用，回退 Microsoft Word COM 导出 PDF', {
+      inputPath,
+    });
+    return {
+      pdfPath: converted.pdfPath,
+      cleanup: converted.cleanup,
+      engine: 'word-com',
+    };
+  }
+  requireSofficePath(options);
+  // requireSofficePath 通过即表示路径存在，正常不会走到这里
+  throw new DocumentRenderError(
+    'RENDER_BACKEND_UNAVAILABLE',
+    `未找到 LibreOffice（soffice）或 LibreOffice Kit：${inputPath}`,
+    {
+      format: 'office',
+      hint: '请安装 LibreOffice 或配置 LibreOffice Kit 后重试；也可先导出为 docx/xlsx/pptx 再处理。',
+    }
+  );
 }
 
 function mapExecError(

@@ -31,6 +31,14 @@ export const PDF_SPARSE_TEXT_DENSITY_THRESHOLD = 5;
 export const DEFAULT_OFFICE_CONVERT_TIMEOUT_MS = 60_000;
 
 /**
+ * Windows Microsoft Word COM 导出默认超时（240s）。
+ * 实测复杂长文档导出约 80s；复用 LibreOffice 的 60s 会误判超时并遗留隐藏 WINWORD 进程。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const WORD_COM_DEFAULT_TIMEOUT_MS = 240_000;
+
+/**
  * 2026-12-19（OFF-12）：PDF 页面渲染临时产物 TTL（24h）。
  * 成功渲染的页图保留供 image_analysis / 用户查看；超过 TTL 的旧目录在下一次渲染前机会式清理。
  *

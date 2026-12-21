@@ -28,6 +28,10 @@ import {
   markSessionResuming,
   clearSessionResuming,
 } from '../../src/chat/turnEndRegistry';
+import {
+  clearApprovalResumePending,
+  markApprovalResumePending,
+} from '@openliri/service/runtime/approvalResumeGate';
 
 const SESSION_ID = 'sess-orphan-reaper';
 
@@ -367,6 +371,40 @@ describe('reapOrphanApprovalCalls：P0-4 历史孤儿收割', () => {
     const afterResume = await reapOrphanApprovalCalls(ports);
     expect(afterResume.notResumedCalls).toBe(1);
     expect(afterResume.closedTurns).toEqual([4]);
+  });
+
+  it('审批已回复但续跑尚未进入 resumeStream（pending 窗口）⇒ 不误判孤儿', async () => {
+    const initial = [
+      ev(1, 'turn/start', { turn: 4 }),
+      ev(2, 'assistant/tool_call', {
+        toolCallId: 'tc-pending-resume',
+        name: 'file_write',
+        args: {},
+      }),
+      placeholderResult(3, 2, 'tc-pending-resume', 'inbox-pending-resume'),
+      ev(4, 'session/suspension', {
+        phase: 'suspended',
+        turn: 4,
+        terminationReason: 'awaiting_approval',
+      }),
+    ];
+    const { appended, ports } = createHarness(initial, {
+      'inbox-pending-resume': 'replied',
+    });
+
+    markApprovalResumePending(SESSION_ID);
+    try {
+      const duringWindow = await reapOrphanApprovalCalls(ports);
+      expect(duringWindow.finalizedCalls).toBe(0);
+      expect(duringWindow.closedTurns).toEqual([]);
+      expect(appended).toHaveLength(0);
+    } finally {
+      clearApprovalResumePending(SESSION_ID);
+    }
+
+    const afterWindow = await reapOrphanApprovalCalls(ports);
+    expect(afterWindow.notResumedCalls).toBe(1);
+    expect(afterWindow.closedTurns).toEqual([4]);
   });
 
   it('同会话并存 pending 与 replied：只结案 replied 所在轮，pending 轮保持挂起', async () => {

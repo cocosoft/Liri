@@ -45,6 +45,10 @@ export interface OpenTurnInfo {
   open: boolean;
   suspended: boolean;
   suspendedAtCallSeq?: number;
+  /** 挂起轮关联的审批卡 id（来自 session/suspension 事件载荷） */
+  inboxId?: string;
+  /** 挂起轮关联的 toolCallId（来自 session/suspension 事件载荷） */
+  toolCallId?: string;
   /** 已有结案 suspension（expired/abandoned）但可能缺 turn/end 的半收口轮 */
   hasCloseoutSuspension: boolean;
   /** 已有结案 suspension 的归因（用于补 turn/end 时保持同源） */
@@ -57,7 +61,19 @@ export interface TurnOwnershipPorts {
   appendEvent(
     event: LiriEvent
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
+  /** 作废挂起轮时关闭其仍待处理的审批卡（默认走 InboxManager.expireByIds） */
+  expireApprovalCard?: (inboxId: string) => Promise<void>;
   now?: () => number;
+}
+
+/** 默认审批卡作废实现：只把仍 pending 的卡置 expired（已回复/处理中的不动） */
+async function defaultExpireApprovalCard(inboxId: string): Promise<void> {
+  const { inboxManager } =
+    await import('@openliri/service/runtime/InboxManager');
+  const expired = await inboxManager.expireByIds([inboxId]);
+  if (expired > 0) {
+    logger.info('回合所有权：旧挂起轮审批卡已置过期', { inboxId, expired });
+  }
 }
 
 export interface TurnSupersedeResult {
@@ -112,11 +128,23 @@ export function findOpenTurns(events: readonly LiriEvent[]): OpenTurnInfo[] {
         ) {
           prev.suspendedAtCallSeq = data.suspendedAtCallSeq;
         }
+        if (typeof data.inboxId === 'string' && data.inboxId) {
+          prev.inboxId = data.inboxId;
+        }
+        if (typeof data.toolCallId === 'string' && data.toolCallId) {
+          prev.toolCallId = data.toolCallId;
+        }
       } else if (phase === 'resumed') {
         prev.suspended = false;
       } else if (phase === 'expired' || phase === 'abandoned') {
         prev.suspended = false;
         prev.hasCloseoutSuspension = true;
+        if (typeof data.inboxId === 'string' && data.inboxId) {
+          prev.inboxId = data.inboxId;
+        }
+        if (typeof data.toolCallId === 'string' && data.toolCallId) {
+          prev.toolCallId = data.toolCallId;
+        }
         if (typeof data.reason === 'string' && data.reason) {
           prev.existingCloseoutReason = data.reason;
         } else if (phase === 'expired') {
@@ -189,6 +217,8 @@ export async function closeSupersededTurnsBeforeNewTurn(
           ...(turnInfo.suspendedAtCallSeq
             ? { suspendedAtCallSeq: turnInfo.suspendedAtCallSeq }
             : {}),
+          ...(turnInfo.inboxId ? { inboxId: turnInfo.inboxId } : {}),
+          ...(turnInfo.toolCallId ? { toolCallId: turnInfo.toolCallId } : {}),
         },
       });
       if (!suspension.ok) {
@@ -226,6 +256,24 @@ export async function closeSupersededTurnsBeforeNewTurn(
     result.closedTurns.push(turnInfo.turn);
     if (turnInfo.suspended || turnInfo.hasCloseoutSuspension) {
       result.closedSuspendedTurns.push(turnInfo.turn);
+      // 2026-12-21：旧挂起轮被新输入取代后，其待审批卡必须同步作废 ——
+      // 否则用户稍后点「批准」会触发续跑找不到已闭合回合，最终被孤儿收割器
+      // 写成「审批已通过，但续跑未发生」（真机 session_mxwgk0nxb19b04f959）。
+      if (turnInfo.inboxId) {
+        try {
+          await (ports.expireApprovalCard ?? defaultExpireApprovalCard)(
+            turnInfo.inboxId
+          );
+        } catch (e) {
+          // @ignore-catch — 审批卡作废失败不阻断回合收口（孤儿收割器会兜底结案）
+          logger.warn('回合所有权：旧挂起轮审批卡作废失败', {
+            sessionId: ports.sessionId,
+            turn: turnInfo.turn,
+            inboxId: turnInfo.inboxId,
+            error: e instanceof Error ? e.message : String(e),
+          });
+        }
+      }
     }
   }
 

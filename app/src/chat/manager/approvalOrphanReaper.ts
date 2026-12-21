@@ -38,6 +38,7 @@ import {
   extractAwaitingApprovalInfo,
 } from './approvalExpiryCloseout';
 import { clearTurnSuspended, isSessionResuming } from '../turnEndRegistry';
+import { isApprovalResumePending } from '@openliri/service/runtime/approvalResumeGate';
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
 
 const logger = getLogger('chat:manager');
@@ -422,7 +423,11 @@ export async function reapOrphanApprovalCalls(
 ): Promise<OrphanApprovalReapSummary> {
   // P0-1（2026-12-20）：该会话正在续跑（审批批准 → 续跑在飞）⇒ 不得把正在恢复的
   // `replied` 占位判成历史孤儿，否则会抢先写假终态并关闭 turn，真实结果被幂等过滤。
-  if (isSessionResuming(ports.sessionId)) {
+  // 2026-12-21：覆盖「回复已落地、续跑尚未进入 resumeStream」的等待窗口。
+  if (
+    isSessionResuming(ports.sessionId) ||
+    isApprovalResumePending(ports.sessionId)
+  ) {
     return {
       finalizedCalls: 0,
       expiredCalls: 0,

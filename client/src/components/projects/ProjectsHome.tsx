@@ -16,6 +16,7 @@ import { WORKSPACE_STATUS_COMPLETED } from "@/stores/root-store/types";
 import { buildProjectSearchHits } from "@/utils/projectSearch";
 import { sanitizeProjectDisplayName } from "@/utils/projectDisplay";
 import { groupProjects } from "@/utils/projectGrouping";
+import { formatRelativeTime } from "@/utils/format";
 
 /** 高亮查询词的第一个字面命中片段（拼音命中无字面片段时原样显示） */
 function renderHighlight(text: string, query: string): ReactNode {
@@ -268,6 +269,21 @@ export function ProjectsHome({
                 t("projects.untitled");
               const count = sessionCount(project.id);
               const sessionHit = searchHits?.get(project.id)?.sessionTitle;
+              const updatedMs =
+                typeof project.updatedAt === "number" && project.updatedAt > 0
+                  ? project.updatedAt
+                  : null;
+              // 2026-12-21：描述与标题相同/仅由标题重复组成（自动建项目常见）时不再重复展示
+              const desc = project.description?.trim();
+              const normName = name.trim().toLowerCase();
+              const descRest = desc
+                ? desc
+                    .toLowerCase()
+                    .split(normName)
+                    .join("")
+                    .replace(/[\s\p{P}]+/gu, "")
+                : "";
+              const showDesc = !!desc && descRest.length > 0;
               return (
                 <button
                   key={project.id}
@@ -302,13 +318,22 @@ export function ProjectsHome({
                       {renderHighlight(sessionHit, query)}
                     </p>
                   )}
-                  {project.description?.trim() && (
+                  {showDesc && (
                     <p className="mt-1 line-clamp-2 text-xs text-gray-500 dark:text-gray-400">
-                      {project.description}
+                      {desc}
                     </p>
                   )}
-                  <div className="mt-auto pt-3 text-[11px] text-gray-400 dark:text-gray-500">
-                    {t("projects.sessionCount", { count })}
+                  <div className="mt-auto flex items-center gap-2 pt-3 text-[11px] text-gray-400 dark:text-gray-500">
+                    <span>{t("projects.sessionCount", { count })}</span>
+                    {updatedMs !== null && (
+                      <span>
+                        {t("projects.lastActive", {
+                          time: formatRelativeTime(
+                            new Date(updatedMs).toISOString(),
+                          ),
+                        })}
+                      </span>
+                    )}
                   </div>
                 </button>
               );

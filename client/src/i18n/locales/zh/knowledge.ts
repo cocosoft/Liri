@@ -71,6 +71,8 @@ const zhKnowledge = {
     resultCount: "共 {{count}} 条结果",
     selectDocHint: "选择一个知识文档查看详情",
     selectDocHintDesc: "左侧列表列出了当前知识库下的所有文档",
+    emptyPaneHint: "暂无可查看的知识文档",
+    emptyPaneHintDesc: "可在左侧上传文档、新建知识库，或调整筛选条件。",
     uploadDoc: "上传文档",
     viewStats: "查看统计",
     untitledDoc: "未命名文档",

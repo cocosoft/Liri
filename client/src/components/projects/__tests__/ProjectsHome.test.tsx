@@ -174,6 +174,28 @@ describe("ProjectsHome", () => {
     expect(onCreate).toHaveBeenCalledTimes(1);
   });
 
+  it("描述与标题相同/仅重复标题时不重复展示；有 updatedAt 时展示最近活跃", () => {
+    render(
+      <ProjectsHome
+        projects={[
+          project("p1", "请继续", {
+            description: "请继续 请继续 请继续",
+            updatedAt: Date.now() - 60_000,
+          }),
+          project("p2", "标题", { description: "标题" }),
+          project("p3", "标题甲", { description: "标题甲：补充说明" }),
+        ]}
+        onOpen={() => {}}
+        onCreate={() => {}}
+      />,
+    );
+    // p1/p2 描述为纯标题重复 ⇒ 隐藏；p3 描述含额外信息 ⇒ 保留
+    expect(screen.queryByText("请继续 请继续 请继续")).toBeNull();
+    expect(screen.getAllByText("标题").length).toBe(1);
+    expect(screen.getByText("标题甲：补充说明")).toBeTruthy();
+    expect(screen.getByText("projects.lastActive")).toBeTruthy();
+  });
+
   it("显示每个项目的会话数", () => {
     store.chatSessions = [
       { id: "s1", projectId: "p1" },

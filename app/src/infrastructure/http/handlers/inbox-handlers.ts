@@ -20,6 +20,9 @@ import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import {
   inboxManager,
+  INBOX_STATUS_PENDING,
+  resolveApprovalTtlMs,
+  WORKSPACE_SCOPE_TTL_MS,
   type InboxItemStatus,
   type InboxItemType,
 } from '@openliri/service/runtime/InboxManager';
@@ -68,9 +71,21 @@ export async function handleListInbox(
       offset,
     });
 
+    // 2026-12-21：为 pending 项补 `expiresAt`（审批 TTL 与工作区申请 TTL 不同），
+    // 供审批停靠栏/全局面板展示真实过期倒计时（前端不再靠猜默认 30 分钟）。
+    const approvalTtlMs = resolveApprovalTtlMs();
+    const items = result.items.map((item) => {
+      if (item.status !== INBOX_STATUS_PENDING) return item;
+      const ttlMs =
+        item.metadata?.kind === 'workspace-scope'
+          ? WORKSPACE_SCOPE_TTL_MS
+          : approvalTtlMs;
+      return { ...item, expiresAt: item.createdAt + ttlMs };
+    });
+
     span?.setAttribute('inbox.total', result.total);
     otel.endSpanSafe(span, SpanStatusCode.OK);
-    sendJSON(res, 200, result);
+    sendJSON(res, 200, { ...result, items });
   } catch (e) {
     await handleError(e, { module: 'http:inbox', action: 'handleListInbox' });
     otel.recordError(span, e instanceof Error ? e : new Error(String(e)));

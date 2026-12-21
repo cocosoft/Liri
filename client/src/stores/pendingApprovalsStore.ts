@@ -25,6 +25,8 @@ export interface PendingApprovalItem {
   sessionId?: string;
   toolName?: string;
   createdAt?: number;
+  /** 2026-12-21：后端按审批 TTL 计算的过期时刻（Unix ms；仅 pending 项有） */
+  expiresAt?: number;
   /** 2026-12-19（P0 默认安全）：风险级与工作区内外标记（来自 `inbox_items.metadata`） */
   risk?: string;
   workspaceMarker?: "inside" | "outside" | "no-workspace";
@@ -37,6 +39,7 @@ interface RawInboxItem {
   message?: string;
   sessionId?: string;
   createdAt?: number;
+  expiresAt?: number;
   metadata?: Record<string, unknown>;
 }
 
@@ -135,6 +138,9 @@ export const usePendingApprovalsStore = create<PendingApprovalsState>()(
                 : {}),
               ...(typeof it.createdAt === "number"
                 ? { createdAt: it.createdAt }
+                : {}),
+              ...(typeof it.expiresAt === "number"
+                ? { expiresAt: it.expiresAt }
                 : {}),
               ...(typeof it.metadata?.risk === "string"
                 ? { risk: it.metadata.risk }

@@ -27,6 +27,7 @@ import {
 } from "../ChatArea/approvalBadges";
 import { currentLocale } from "../../utils/format";
 import { useChatStore } from "../../stores/chat";
+import { approvalExpiryView } from "../ChatArea/approvalExpiry";
 
 function formatCreatedAt(ts?: number): string {
   if (typeof ts !== "number" || !Number.isFinite(ts)) return "";
@@ -60,6 +61,16 @@ export default function PendingApprovalsPanel() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [panelOpen, closePanel]);
+
+  // 2026-12-21：过期倒计时心跳（30s），与停靠栏同口径
+  const [, setClockTick] = useState(0);
+  useEffect(() => {
+    if (!panelOpen || !items.some((item) => typeof item.expiresAt === "number")) {
+      return;
+    }
+    const timer = setInterval(() => setClockTick((v) => v + 1), 30_000);
+    return () => clearInterval(timer);
+  }, [panelOpen, items]);
 
   if (!panelOpen) return null;
 
@@ -243,6 +254,27 @@ export default function PendingApprovalsPanel() {
                     )}
 
                     <div className="mt-2 flex items-center gap-2 text-[11px] text-gray-400 dark:text-gray-500">
+                      {(() => {
+                        const expiry = approvalExpiryView(item.expiresAt);
+                        if (!expiry) return null;
+                        return (
+                          <span
+                            className={`shrink-0 ${
+                              expiry.expired
+                                ? "text-red-500"
+                                : expiry.minutes <= 5
+                                  ? "text-amber-600 dark:text-amber-400"
+                                  : ""
+                            }`}
+                          >
+                            {expiry.expired
+                              ? t("pendingApprovals.expiresSoon")
+                              : t("chat.expiresInMinutes", {
+                                  count: expiry.minutes,
+                                })}
+                          </span>
+                        );
+                      })()}
                       <span className="shrink-0 ml-auto">
                         {formatCreatedAt(item.createdAt)}
                       </span>

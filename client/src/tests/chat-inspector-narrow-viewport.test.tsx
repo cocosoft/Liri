@@ -24,7 +24,7 @@
  *
  * 原实现：小屏自动收起的 effect 依赖 `[isOpen, setOpen]` 且体内直接调 `handleResize()`
  * ⇒ 每次 `isOpen` 变为 true 都会**立刻**按当前宽度重判并回设 `false` ⇒ CollapsedBar 点击 /
- * `Ctrl+1~4` / ``Ctrl+` `` 在小屏（<1024）全部失效 ⇒「模式」等 Tab **永不可达**。
+ * `Ctrl+1~4` / ``Ctrl+` `` 在小屏（<1280，2026-12-21 收紧自 1024）全部失效 ⇒「模式」等 Tab **永不可达**。
  *
  * 本守卫锁三条：
  *  1. 窄视口点击收起态 Tab ⇒ 面板**能**展开（修复前该断言为 `false`）；
@@ -63,7 +63,7 @@ afterEach(() => {
 });
 
 describe("ChatInspector：窄视口可达性（S28）", () => {
-  it("窄视口(<1024) 点击收起态 Tab ⇒ 面板可展开（修复前会被 effect 立刻回设 false）", () => {
+  it("窄视口(<1280) 点击收起态 Tab ⇒ 面板可展开（修复前会被 effect 立刻回设 false）", () => {
     setInnerWidth(800);
     const { getByTitle } = render(<ChatInspector />);
 
@@ -80,8 +80,8 @@ describe("ChatInspector：窄视口可达性（S28）", () => {
     expect(getByTitle("收起面板")).toBeTruthy();
   });
 
-  it('窄视口下窗口 resize ⇒ 仍按设计自动收起（保留"小屏默认收起"）', () => {
-    setInnerWidth(800);
+  it('窄视口(<1280，含 1083 桌面窗口) 下窗口 resize ⇒ 仍按设计自动收起（保留"小屏默认收起"）', () => {
+    setInnerWidth(1100);
     render(<ChatInspector />);
 
     act(() => {
@@ -95,7 +95,7 @@ describe("ChatInspector：窄视口可达性（S28）", () => {
     expect(useChatInspectorStore.getState().isOpen).toBe(false);
   });
 
-  it("宽视口(≥1024) 展开后 resize 不收起", () => {
+  it("宽视口(≥1280) 展开后 resize 不收起", () => {
     setInnerWidth(1400);
     render(<ChatInspector />);
 

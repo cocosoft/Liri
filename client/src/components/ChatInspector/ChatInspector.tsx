@@ -690,17 +690,19 @@ function ChatInspector() {
     syncProjectFiles,
   ]);
 
-  // 小屏 (<1024px) 自动收起
+  // 小屏 (<1280px) 自动收起
   //
   // ⚠️ S28（2026-10-08）根因修复：原依赖数组为 `[isOpen, setOpen]` 且在 effect 体内直接
   // 调 `handleResize()` ⇒ **每次 `isOpen` 变化都立刻按当前宽度重判一次** ⇒ 小屏下
   // 「展开即被回设收起」，CollapsedBar 点击 / `Ctrl+1~4` / ``Ctrl+` `` 全部失效
   // ⇒「模式」等 Tab 在该宽度下**永不可达**。
   // 现改为：仅在**挂载**与**窗口 resize** 时判定（不把 `isOpen` 放进依赖）⇒ 小屏**默认**收起，
-  // 但**允许用户手动展开**（1024 是"自动收起线"，**非硬锁**）。
+  // 但**允许用户手动展开**（1280 是"自动收起线"，**非硬锁**）。
+  // 2026-12-21：收紧断点 1024 → 1280 —— 1083×636 窗口下原断点不触发，右侧面板占 ~360px
+  // 与侧栏共同把对话主列压到 480px（消息操作栏被挤成竖排）；无 inspector 时主列约 740px。
   // 注：放宽阈值（如改 768）**不能**修此缺陷 —— 任意阈值下，只要 `isOpen` 进依赖，展开后仍被立刻回设。
   useEffect(() => {
-    const BREAKPOINT = 1024;
+    const BREAKPOINT = 1280;
     function handleResize() {
       // 读 store 现值（不订阅）⇒ 无需把 isOpen 放进依赖，且避免重复 setOpen/persist
       if (

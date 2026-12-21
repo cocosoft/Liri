@@ -1241,13 +1241,15 @@ function SessionHistorySidebar({
         />
       </div>
 
-      {/* 过滤 tabs / chips（2026-12-07 P2-1：新增运行中 / 待审批 / 异常） */}
-      <div className="flex items-center gap-0.5 px-3 py-1.5 border-b border-gray-200 dark:border-gray-700 overflow-x-auto">
+      {/* 过滤 tabs / chips（2026-12-07 P2-1：新增运行中 / 待审批 / 异常）
+          2026-12-21：收窄内边距 + 隐藏滚动条 —— 5 个 tab 在 242px 侧栏内完整显示，
+          不再出现常驻白色横向滚动条与「异常」被裁切（保留 overflow-x-auto 兜底极窄场景） */}
+      <div className="flex items-center gap-0.5 px-2 py-1.5 border-b border-gray-200 dark:border-gray-700 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {(Object.keys(FILTER_LABELS) as SessionFilter[]).map((tab) => (
           <button
             key={tab}
             onClick={() => handleFilterChange(tab)}
-            className={`px-1.5 py-0.5 text-[11px] rounded whitespace-nowrap transition-colors ${
+            className={`px-1 py-0.5 text-[11px] rounded whitespace-nowrap shrink-0 transition-colors ${
               filterTab === tab
                 ? "bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 font-medium"
                 : "text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700"

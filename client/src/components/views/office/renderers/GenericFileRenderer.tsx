@@ -121,11 +121,7 @@ export function GenericFileRenderer({ file }: GenericFileRendererProps) {
           ) : error ? (
             <PreviewLoadError message={error} onRetry={retry} />
           ) : (
-            <div className="flex h-full items-center justify-center">
-              <span className="text-sm text-gray-400 animate-pulse">
-                {t("common.loading", "加载中...")}
-              </span>
-            </div>
+            <PreviewSkeleton />
           )}
         </div>
       </div>
@@ -137,16 +133,32 @@ export function GenericFileRenderer({ file }: GenericFileRendererProps) {
   }
 
   if (!preview) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <span className="text-sm text-gray-400 animate-pulse">
-          {t("common.loading", "加载中...")}
-        </span>
-      </div>
-    );
+    return <PreviewSkeleton />;
   }
 
   return <FilePreviewContent file={preview} onClose={() => {}} hideHeader />;
+}
+
+/** 加载骨架屏：文件内容读取期间占位，与通用预览加载态保持一致 */
+function PreviewSkeleton() {
+  const { t } = useTranslation();
+  return (
+    <div
+      className="h-full space-y-2 p-4"
+      role="status"
+      aria-live="polite"
+      aria-label={t("common.loading", "加载中...")}
+    >
+      <div className="h-4 w-3/4 rounded bg-gray-200 dark:bg-gray-700 animate-pulse" />
+      <div className="h-4 w-1/2 rounded bg-gray-200 dark:bg-gray-700 animate-pulse" />
+      <div className="h-4 w-5/6 rounded bg-gray-200 dark:bg-gray-700 animate-pulse" />
+      <div className="h-4 w-2/3 rounded bg-gray-200 dark:bg-gray-700 animate-pulse" />
+      <div className="h-4 w-1/2 rounded bg-gray-200 dark:bg-gray-700 animate-pulse" />
+      <div className="pt-2 text-center text-xs text-gray-400 dark:text-gray-500">
+        {t("common.loading", "加载中...")}
+      </div>
+    </div>
+  );
 }
 
 function PreviewLoadError({

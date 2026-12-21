@@ -12,7 +12,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { TRANSIENT_AWAITING_APPROVAL } from './ToolExecutionService';
+import { AWAITING_APPROVAL_FINISH_REASON } from '@shared/types';
 
 const logger = getLogger('chat:sessionAdmission');
 
@@ -28,7 +28,7 @@ export interface SessionAdmissionResult {
   admissible: boolean;
   source: SessionAdmissionSource;
   pendingApprovals: number;
-  reason?: typeof TRANSIENT_AWAITING_APPROVAL;
+  reason?: typeof AWAITING_APPROVAL_FINISH_REASON;
 }
 
 const ALWAYS_ADMISSIBLE: ReadonlySet<SessionAdmissionSource> = new Set([
@@ -147,7 +147,7 @@ export async function inspectSessionAdmission(
       admissible: false,
       source,
       pendingApprovals,
-      reason: TRANSIENT_AWAITING_APPROVAL,
+      reason: AWAITING_APPROVAL_FINISH_REASON,
     };
   }
   return { admissible: true, source, pendingApprovals: 0 };

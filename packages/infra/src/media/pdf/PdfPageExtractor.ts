@@ -37,6 +37,10 @@ import { randomUUID } from 'crypto';
 import { PDF_RENDER_TEMP_TTL_MS } from '@openliri/infra/constants';
 import { resolveTempDir } from '@openliri/infra/environment';
 import { findExecutableInPath } from '../doc/officeRenderAdapter';
+import {
+  loadPdfjsLegacyRuntime,
+  resolvePdfjsWorkerPath,
+} from './pdfjsRuntime';
 
 const logger = getLogger('media:pdf-extractor');
 
@@ -232,27 +236,16 @@ async function extractWithPdfJs(
   format: string,
   options: PdfExtractOptions
 ): Promise<ExtractedPage[]> {
-  // 动态导入 pdf.js（使用 legacy 构建，与 PdfConverter 保持一致）
-  let pdfjsModule: unknown;
-  try {
-    pdfjsModule = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  } catch {
-    throw new Error('pdf.js 未安装。运行: bun add pdfjs-dist');
-  }
-  const lib = pdfjsModule as unknown as Record<string, Function>;
-  const canvasOps = (lib.OPS ?? {}) as unknown as Record<string, number>;
-  const GlobalWorkerOptions = (lib.GlobalWorkerOptions ?? {}) as unknown as {
-    workerSrc?: string;
-  };
+  // 复用 infra 唯一 pdfjs 加载入口（与 PdfTextLayer 同源）
+  const pdfjs = loadPdfjsLegacyRuntime();
+  const canvasOps = pdfjs.OPS ?? {};
 
   // R1/J3：显式指定 worker + 注入 @napi-rs/canvas 工厂与兼容参数——
   // Bun/Node 下 pdfjs 对图像型 PDF 的 worker 解码/回传不可靠（曾致渲染全透明→黑图），
   // 此配置尽力走主线程路径并避免 worker 崩溃噪音；仍失败时由下方空绘检测显式抛错。
-  try {
-    GlobalWorkerOptions.workerSrc =
-      require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs');
-  } catch {
-    // worker 解析失败不阻断（pdfjs 内部回退）
+  const workerPath = resolvePdfjsWorkerPath();
+  if (workerPath && pdfjs.GlobalWorkerOptions) {
+    pdfjs.GlobalWorkerOptions.workerSrc = workerPath;
   }
   // U-25（2026-10-17）：`@napi-rs/canvas` 为**可选依赖**（平台原生二进制，安装可能失败）。
   // 缺依赖时给出可执行出路，不抛裸 `Cannot find module`。
@@ -297,17 +290,12 @@ async function extractWithPdfJs(
   fs.mkdirSync(outputDir, { recursive: true });
 
   const data = new Uint8Array(fs.readFileSync(pdfPath));
-  const doc = await (
-    lib.getDocument({
-      data,
-      canvasFactory,
-      isOffscreenCanvasSupported: false,
-      isImageDecoderSupported: false,
-    }) as unknown as {
-      promise: Promise<Record<string, unknown>>;
-    }
-  ).promise;
-  const pdoc = doc as unknown as Record<string, unknown>;
+  const pdoc = (await pdfjs.getDocument({
+    data,
+    canvasFactory,
+    isOffscreenCanvasSupported: false,
+    isImageDecoderSupported: false,
+  }).promise) as unknown as Record<string, unknown>;
 
   const totalPages = pdoc.numPages as number;
   const startPage = Math.max(1, options.startPage || 1);

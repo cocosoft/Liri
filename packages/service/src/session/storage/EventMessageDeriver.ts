@@ -197,6 +197,26 @@ function isRichBlockEvent(type: LiriEventType): boolean {
   return RICH_BLOCK_TYPES.has(type);
 }
 
+/** 富块事件在 blocks 中产出的块类型（用于判断投影是否缺失事件侧的富块） */
+const RICH_BLOCK_RENDER_TYPES = new Set([
+  'status',
+  'question',
+  'todo',
+  'doc_workflow',
+  'pdca_workflow',
+  'workflow_run',
+  'truncation',
+  'deliverable',
+  'diff',
+  'code_run',
+]);
+
+function hasRichBlock(blocks: Array<Record<string, unknown>>): boolean {
+  return blocks.some(
+    (b) => typeof b.type === 'string' && RICH_BLOCK_RENDER_TYPES.has(b.type)
+  );
+}
+
 // ─── 工作流 run 聚合卡片（P1-3 §12 D14，2026-10-05）────────────────────────
 //
 // 4 类事件原地聚合为**一张** `workflow_run` 卡片（替换原先各产一条 `status` 块），
@@ -989,6 +1009,11 @@ export function deriveMessagesFromEvents(
     ) {
       // 投影可信 → 用投影覆盖聚合结果（省去 chunk→content 拼接）
       usedProjectionIds.add(proj.id);
+      // 2026-12-21：续跑轮（审批后续跑）的助手消息投影常只有 metadata/tool_calls、blocks 为空，
+      // 富块事件（assistant/todo 等）只在事件聚合侧；投影缺富块时改用事件聚合 blocks。
+      const projBlocks = mergeAdjacentTextBlocks(proj.blocks ?? []);
+      const useAggBlocks =
+        !hasRichBlock(projBlocks) && hasRichBlock(agg.blocks);
       result.push({
         ...proj,
         role: proj.role ?? agg.role,
@@ -1017,7 +1042,7 @@ export function deriveMessagesFromEvents(
         //（每 token 一个 text block），合并相邻 text/thinking 防前端渲染卡死
         // D15/D16：投影覆盖路径同样做工作流中断合成（重放期，与工具中断同型）
         blocks: markOrphanWorkflowBlocks(
-          markOrphanToolBlocks(mergeAdjacentTextBlocks(proj.blocks ?? []))
+          markOrphanToolBlocks(useAggBlocks ? agg.blocks : projBlocks)
         ),
       });
     } else {

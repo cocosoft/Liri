@@ -87,6 +87,48 @@ describe('deriveMessagesFromEvents', () => {
     expect(textBlock?.content).toBe('第一段第二段（聚合批）第三段');
   });
 
+  it('投影 lastEventSeq 更新但 blocks 为空（审批续跑轮）⇒ 保留事件聚合的 todo 等富块', () => {
+    const events: LiriEvent[] = [
+      ev(1, 'user/message', { content: '生成文档', messageId: 'u1' }),
+      ev(2, 'assistant/tool_call', {
+        toolCallId: 'tc-1',
+        name: 'todo_write',
+        args: {},
+        messageId: 'a1',
+      }),
+      ev(3, 'assistant/todo', {
+        action: 'write',
+        taskCard: {
+          title: '任务计划',
+          status: 'done',
+          planId: 'plan-1',
+          tasks: [
+            { id: 't1', name: '生成', status: 'completed', dependsOn: [] },
+            { id: 't2', name: '导出', status: 'completed', dependsOn: [] },
+          ],
+        },
+      }),
+      ev(4, 'assistant/text', { content: '全部完成', messageId: 'a1' }),
+    ];
+    const projections: DerivedMessage[] = [
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: '全部完成',
+        timestamp: 1,
+        lastEventSeq: 4,
+        metadata: { tool_calls: [] },
+        blocks: [],
+      },
+    ];
+    const messages = deriveMessagesFromEvents(events, projections);
+    const asst = messages.find((m) => m.id === 'a1');
+    const todo = asst?.blocks?.find((b) => b.type === 'todo');
+    expect(todo).toBeDefined();
+    expect((todo?.taskCard as { status?: string })?.status).toBe('done');
+    expect(asst?.blocks?.some((b) => b.type === 'tool_call')).toBe(true);
+  });
+
   // 2026-11-18（真机 `c2c_9FF0D4BE58D7363BD09464E699C1154A`，QQ 通道会话）：
   // `execution/*` 事件带**入站用户消息 id**，却在回合结束后落盘 ⇒ 旧实现把它计入
   // `maxChunkSeq`，用户消息排序键大于自己的回复（实测 14 > 9 …，8 轮全翻转）⇒ Web 页乱序。

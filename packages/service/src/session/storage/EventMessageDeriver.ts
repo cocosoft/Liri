@@ -1147,6 +1147,34 @@ export function deriveMessagesFromEvents(
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
 
+  // 2026-12-21：审批续跑会把同一 planId 的任务卡派生到多个助手消息（旧 1/3 + 新 3/3）
+  // ⇒ 回放残留旧卡。同一 planId 只保留最新一张（保留旧消息本体与其他块）。
+  const seenTodoPlanIds = new Set<string>();
+  for (let i = result.length - 1; i >= 0; i--) {
+    const blocks = result[i].blocks;
+    if (!blocks || blocks.length === 0) continue;
+    const kept: Array<Record<string, unknown>> = [];
+    for (const block of blocks) {
+      if (block.type !== 'todo') {
+        kept.push(block);
+        continue;
+      }
+      const planId = (
+        block.taskCard as { planId?: unknown } | undefined
+      )?.planId;
+      if (typeof planId !== 'string' || !planId) {
+        kept.push(block);
+        continue;
+      }
+      if (seenTodoPlanIds.has(planId)) continue;
+      seenTodoPlanIds.add(planId);
+      kept.push(block);
+    }
+    if (kept.length !== blocks.length) {
+      result[i] = { ...result[i], blocks: kept };
+    }
+  }
+
   return result;
 }
 

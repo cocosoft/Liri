@@ -38,6 +38,11 @@ import { REQUEST_END_OUTCOME } from '@modules/session/types/eventPayloads';
 import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInteractions';
 // 2026-10-23（`/effort` 第二步）：会话元数据 → 本轮思考配置
 import { resolveThinkingForSession } from '../replyEffort';
+import {
+  resolveMaxOutputTokens,
+  resolveToolRoundOutputBudget,
+} from '../services/ChatHelper';
+import { resolveAttemptPolicy } from '../attempt/attemptPolicy';
 // 2026-12-03：已落盘消息 → TAOR 判重指纹（避免非流式轮次重复落盘历史）
 import { declaredToolCallsOf } from './resumeMessageOrder';
 
@@ -229,9 +234,22 @@ export function buildTAORContext(
           ...(thinking ? { thinking } : {}),
           // BUG-C 第二轮复验（2026-10-27）：TAOR 的 `maxOutputTokens`（首轮归一值 / 翻倍重试）
           // 此前被**静默丢弃**（只取 `opts.tools`）⇒ 工具轮仍按 provider 默认 4096 截断。
+          // 2026-12-21（session_mxwgk0nxb19b04f959）：与 ReAct 流式工具轮同口径 ——
+          // 思考型模型推理与工具参数共享输出上限，经统一纯函数保底 16KiB（防推理吃光预算）。
           ...(typeof opts?.maxOutputTokens === 'number' &&
           opts.maxOutputTokens > 0
-            ? { maxTokens: opts.maxOutputTokens }
+            ? {
+                maxTokens: resolveToolRoundOutputBudget({
+                  model: options?.model ?? client.getConfiguredModel?.(),
+                  clientMaxTokens: opts.maxOutputTokens,
+                  dbMaxOutputTokens: resolveMaxOutputTokens(
+                    options?.model ?? client.getConfiguredModel?.()
+                  ),
+                  defaultMaxTokens: opts.maxOutputTokens,
+                  outputCeiling:
+                    resolveAttemptPolicy('step').maxOutput.maxOutputLimit,
+                }),
+              }
             : {}),
           tools: (opts?.tools as Array<Record<string, unknown>>)?.length
             ? (opts?.tools as unknown as ToolDefinition[])

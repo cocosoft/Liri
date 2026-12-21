@@ -1060,9 +1060,10 @@ export class ChatManagerImpl implements ChatManager {
    */
   async appendStreamEvent(
     sessionId: string,
-    event: LiriEvent
+    event: LiriEvent,
+    options?: import('./turnEndRegistry').TurnEndAppendOptions
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }> {
-    return this._eventLogStore.appendStreamEvent(sessionId, event);
+    return this._eventLogStore.appendStreamEvent(sessionId, event, options);
   }
 
   /**

@@ -42,6 +42,7 @@ import {
   isSessionResuming,
   releaseTurnEndReservation,
   tryReserveTurnEnd,
+  type TurnEndAppendOptions,
 } from '../turnEndRegistry';
 import { isApprovalResumePending } from '@openliri/service/runtime/approvalResumeGate';
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
@@ -83,7 +84,8 @@ export interface ApprovalOrphanReaperPorts {
   sessionId: string;
   readEvents(query: EventLogQuery): Promise<LiriEvent[]>;
   appendEvent(
-    event: LiriEvent
+    event: LiriEvent,
+    options?: TurnEndAppendOptions
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
   /** 只读查询审批卡状态（调用方注入 inboxManager 或测试替身） */
   lookupInbox(inboxId: string): Promise<OrphanInboxSnapshot | null>;
@@ -407,17 +409,20 @@ async function closeUnclosedTurn(
     }
   }
 
-  const turnEnd = await ports.appendEvent({
-    type: 'turn/end',
-    seq: 0,
-    time: now(),
-    sessionId: ports.sessionId,
-    data: {
-      turn: turnInfo.turn,
-      finishReason: 'canceled',
-      terminationReason: closeKind,
+  const turnEnd = await ports.appendEvent(
+    {
+      type: 'turn/end',
+      seq: 0,
+      time: now(),
+      sessionId: ports.sessionId,
+      data: {
+        turn: turnInfo.turn,
+        finishReason: 'canceled',
+        terminationReason: closeKind,
+      },
     },
-  });
+    { turnEndReservationHeld: true }
+  );
   if (!turnEnd.ok) {
     if (turnEnd.reason !== 'duplicate-turn-end') {
       releaseTurnEndReservation(ports.sessionId, turnInfo.turn);
@@ -577,17 +582,20 @@ export async function reapOrphanApprovalCalls(
     if (turnInfo.turn <= 0 || blockedTurns.has(turnInfo.turn)) continue;
     if (!tryReserveTurnEnd(ports.sessionId, turnInfo.turn)) continue;
     const closeReason = turnInfo.closeoutReason ?? APPROVAL_EXPIRED_REASON;
-    const turnEnd = await ports.appendEvent({
-      type: 'turn/end',
-      seq: 0,
-      time: now(),
-      sessionId: ports.sessionId,
-      data: {
-        turn: turnInfo.turn,
-        finishReason: 'canceled',
-        terminationReason: closeReason,
+    const turnEnd = await ports.appendEvent(
+      {
+        type: 'turn/end',
+        seq: 0,
+        time: now(),
+        sessionId: ports.sessionId,
+        data: {
+          turn: turnInfo.turn,
+          finishReason: 'canceled',
+          terminationReason: closeReason,
+        },
       },
-    });
+      { turnEndReservationHeld: true }
+    );
     if (!turnEnd.ok) {
       if (turnEnd.reason !== 'duplicate-turn-end') {
         releaseTurnEndReservation(ports.sessionId, turnInfo.turn);
@@ -634,7 +642,8 @@ interface OrphanReaperHost {
   ): Promise<LiriEvent[]>;
   appendStreamEvent(
     sessionId: string,
-    event: LiriEvent
+    event: LiriEvent,
+    options?: TurnEndAppendOptions
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
   getSessionMachine(sessionId: string): {
     hasPendingAction(): boolean;
@@ -706,7 +715,8 @@ export function wireApprovalOrphanReaper(host: object): void {
       const result = await reapOrphanApprovalCalls({
         sessionId,
         readEvents: (query) => h.readSessionEvents(sessionId, query),
-        appendEvent: (event) => h.appendStreamEvent(sessionId, event),
+        appendEvent: (event, options) =>
+          h.appendStreamEvent(sessionId, event, options),
         lookupInbox: lookupInboxSnapshot,
       });
       if (result.closedTurns.length > 0 && result.stateTransitionReason) {

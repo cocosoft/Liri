@@ -110,11 +110,15 @@ export function matchFilePath(
   if (caseInsensitive) return caseInsensitive;
 
   // 3. 无扩展名匹配（用户提及 app/src/main 但真实路径为 app/src/main.ts）
-  const mentionNoExt = mentionLower.replace(/\.\w+$/, "");
-  const extMatch = knownPaths.find(
-    (p) => p.replace(/\.\w+$/, "").toLowerCase() === mentionNoExt,
-  );
-  if (extMatch) return extMatch;
+  // 2026-12-21：仅当提及本身**无扩展名**时启用 —— 否则同名不同扩展的产物会把
+  // `修复验证.pdf` 错配到 `修复验证.docx`（list 中 .docx 通常排在前面）。
+  if (!/\.\w+$/.test(mentionLower)) {
+    const mentionNoExt = mentionLower.replace(/\.\w+$/, "");
+    const extMatch = knownPaths.find(
+      (p) => p.replace(/\.\w+$/, "").toLowerCase() === mentionNoExt,
+    );
+    if (extMatch) return extMatch;
+  }
 
   // 4. 路径后缀匹配（处理 LLM 截断：提及 src/main.ts 但真实路径为 app/src/main.ts）
   // BUG-3 修复：endsWith 命中多个候选（如 client/src/FileLink.tsx vs app/data/knowledge/raw/FileLink.tsx）时，

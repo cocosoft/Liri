@@ -74,8 +74,8 @@ export function deriveToolRiskClass(
   // 3. 执行类能力位（bash/powershell/code_run 等）
   if (tool.sandboxLevel === 'execution') return 'shell';
 
-  // 4. 副作用声明（唯一事实源：toolEffects）
-  const effect = resolveToolEffect(tool.name);
+  // 4. 副作用声明（唯一事实源：toolEffects；按本次入参解析子操作分档）
+  const effect = resolveToolEffect(tool.name, input);
   if (effect) {
     if (effect.sideEffect === 'none') {
       // 声明与自报冲突（声明只读、却自称非只读）⇒ **保守判未声明**（仍询问），

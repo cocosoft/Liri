@@ -100,7 +100,7 @@ export interface ToolRow {
   effects: {
     sideEffect: 'none' | 'local' | 'external' | 'undeclared';
     idempotent: boolean | null;
-    discriminator: 'op' | 'mode' | null;
+    discriminator: 'op' | 'mode' | 'target_format' | null;
   };
   sandboxLevel: string;
   risk: {

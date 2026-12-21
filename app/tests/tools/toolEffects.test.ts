@@ -112,6 +112,21 @@ describe('shouldBlindRetryTool（非幂等禁盲重试）', () => {
     expect(resolveToolEffect('file_write')?.sideEffect).toBe('local');
     expect(resolveToolEffect('file_read')?.sideEffect).toBe('none');
   });
+
+  it('file_convert 按 target_format 分档：md 只读 / pdf 本地写', () => {
+    expect(
+      resolveToolEffect('file_convert', { target_format: 'md' })?.sideEffect
+    ).toBe('none');
+    expect(
+      resolveToolEffect('file_convert', { target_format: 'pdf' })?.sideEffect
+    ).toBe('local');
+    expect(shouldBlindRetryTool('file_convert', { target_format: 'md' })).toBe(
+      true
+    );
+    expect(shouldBlindRetryTool('file_convert', { target_format: 'pdf' })).toBe(
+      false
+    );
+  });
 });
 
 describe('resolveToolRetryBudget（工具级盲目重试必须过幂等声明）', () => {

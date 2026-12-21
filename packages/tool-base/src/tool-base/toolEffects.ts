@@ -45,7 +45,7 @@ export interface ToolEffect {
    *
    * 仅当同一工具的不同子操作风险不同时才声明；缺省 = 不做按子操作覆盖（零行为变更）。
    */
-  discriminator?: 'op' | 'mode';
+  discriminator?: 'op' | 'mode' | 'target_format';
   /**
    * 按判别字段值（= `FamilyMember.key`）覆盖 `idempotent` / `sideEffect`。
    *
@@ -97,7 +97,13 @@ export const TOOL_EFFECTS: Record<ToolName, ToolEffect> = {
     byOperation: { list: NONE },
   },
   doc_generate: LOCAL,
-  file_convert: NONE,
+  // 2026-12-21：按 target_format 分档 —— md 只读提取（NONE，可复放）；
+  // docx/pdf/xlsx 会在全局输出目录写产物（LOCAL，非幂等）。
+  file_convert: {
+    ...LOCAL,
+    discriminator: 'target_format',
+    byOperation: { md: NONE },
+  },
   file_edit: LOCAL,
   file_read: NONE,
   file_write: LOCAL,

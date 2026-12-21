@@ -70,12 +70,12 @@ export const DELETION_RULES: UnifiedSecurityRule[] = [
   {
     name: 'ps_recursive_deletion',
     patterns: [
-      /remove-item\s+.*-recurse/i,
-      /ri\s+.*-recurse/i,
-      /rm\s+.*-recurse/i,
-      /rm\s+.*-r\b/i,
-      /remove-item\s+.*-r\b/i,
-      /ri\s+.*-r\b/i,
+      /\bremove-item\s+.*-recurse/i,
+      /\bri\s+.*-recurse/i,
+      /\brm\s+.*-recurse/i,
+      /\brm\s+.*-r\b/i,
+      /\bremove-item\s+.*-r\b/i,
+      /\bri\s+.*-r\b/i,
     ],
     riskLevel: 'high',
     defaultBehavior: 'ask',
@@ -86,11 +86,11 @@ export const DELETION_RULES: UnifiedSecurityRule[] = [
   {
     name: 'ps_bulk_deletion',
     patterns: [
-      /remove-item\s+.*(?:-recurse|-force)/i,
-      /ri\s+.*(?:-recurse|-force)/i,
-      /del\s+.*(?:-recurse|-force)/i,
-      /erase\s+.*(?:-recurse|-force)/i,
-      /rm\s+.*(?:-recurse|-force|-r\b|-f\b)/i,
+      /\bremove-item\s+.*(?:-recurse|-force)/i,
+      /\bri\s+.*(?:-recurse|-force)/i,
+      /\bdel\s+.*(?:-recurse|-force)/i,
+      /\berase\s+.*(?:-recurse|-force)/i,
+      /\brm\s+.*(?:-recurse|-force|-r\b|-f\b)/i,
     ],
     riskLevel: 'high',
     defaultBehavior: 'ask',
@@ -100,7 +100,7 @@ export const DELETION_RULES: UnifiedSecurityRule[] = [
   },
   {
     name: 'ps_remove_item_generic',
-    patterns: [/(?:remove-item|ri|del|erase|rd|rmdir|rm)\s+/i],
+    patterns: [/\b(?:remove-item|ri|del|erase|rd|rmdir|rm)\s+/i],
     riskLevel: 'medium',
     defaultBehavior: 'ask',
     category: 'deletion',
@@ -110,7 +110,7 @@ export const DELETION_RULES: UnifiedSecurityRule[] = [
   // cmd.exe
   {
     name: 'cmd_bulk_deletion',
-    patterns: [/(?:del|erase|rd|rmdir)\s+\/?(?:s|q)+/i],
+    patterns: [/\b(?:del|erase|rd|rmdir)\s+\/?(?:s|q)+/i],
     riskLevel: 'high',
     defaultBehavior: 'ask',
     category: 'deletion',
@@ -121,10 +121,10 @@ export const DELETION_RULES: UnifiedSecurityRule[] = [
   {
     name: 'permanent_deletion',
     patterns: [
-      /remove-item\s+(?!.*-recyclebin)/i, // Remove-Item 未使用 -RecycleBin
-      /ri\s+(?!.*-recyclebin)/i,
-      /remove-item\s+.*-force/i, // Remove-Item -Force（跳过确认）
-      /ri\s+.*-force/i,
+      /\bremove-item\s+(?!.*-recyclebin)/i, // Remove-Item 未使用 -RecycleBin
+      /\bri\s+(?!.*-recyclebin)/i,
+      /\bremove-item\s+.*-force/i, // Remove-Item -Force（跳过确认）
+      /\bri\s+.*-force/i,
     ],
     riskLevel: 'high',
     defaultBehavior: 'ask',

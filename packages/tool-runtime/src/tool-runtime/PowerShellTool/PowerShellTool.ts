@@ -1502,7 +1502,7 @@ export class PowerShellSecurityAnalyzer {
       {
         name: 'recursive_deletion',
         pattern: new RegExp(
-          `(?:${POWERSHELL_DELETION_ALIASES.join('|')})\\s+.*(?:-recurse|/s|-r|recurse)`,
+          `\\b(?:${POWERSHELL_DELETION_ALIASES.join('|')})\\s+.*(?:-recurse|/s|-r|recurse)`,
           'i'
         ),
         riskLevel: 'high',
@@ -1512,7 +1512,7 @@ export class PowerShellSecurityAnalyzer {
       {
         name: 'bulk_deletion',
         pattern: new RegExp(
-          `(?:${POWERSHELL_DELETION_ALIASES.join('|')})\\s+.*(?:-recurse|/s|-r|/f|-force|force|recurse)`,
+          `\\b(?:${POWERSHELL_DELETION_ALIASES.join('|')})\\s+.*(?:-recurse|/s|-r|/f|-force|force|recurse)`,
           'i'
         ),
         riskLevel: 'high',
@@ -1522,7 +1522,7 @@ export class PowerShellSecurityAnalyzer {
       {
         name: 'remove_item_generic',
         pattern: new RegExp(
-          `(?:${POWERSHELL_DELETION_ALIASES.join('|')})\\s+`,
+          `\\b(?:${POWERSHELL_DELETION_ALIASES.join('|')})\\s+`,
           'i'
         ),
         riskLevel: 'medium',

@@ -70,7 +70,7 @@
 
 | 标识 | 支持等级 | 专属测试证据 | 治理维度证据 |
 |---|---|---|---|
-| `agent` | core | `app/tests/agent/agentAssignment.test.ts`（测试文件名） | external · pass |
+| `agent` | core | `app/tests/agent/agentAssignment.test.ts`（测试文件名） | write · pass |
 | `agents_list` | core | `app/tests/tools/agentsListTool.test.ts`（测试文件名） | read · pass |
 | `ask_user_question` | core | `app/tests/tools/ask-user-question.test.ts`（测试文件名） | discuss · pass |
 | `audio_play` | community | —（无专属测试） | read · pass |

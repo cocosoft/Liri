@@ -8,7 +8,10 @@
  */
 import { describe, expect, it } from 'bun:test';
 
-import { buildPowerShellSecurityBlock } from '@openliri/tool-runtime/PowerShellTool/PowerShellTool';
+import {
+  buildPowerShellSecurityBlock,
+  PowerShellSecurityAnalyzer,
+} from '@openliri/tool-runtime/PowerShellTool/PowerShellTool';
 
 const approval = {
   scope: { platform: process.platform, cwd: 'C:\\proj' },
@@ -80,5 +83,23 @@ describe('buildPowerShellSecurityBlock', () => {
         { preApproved: false, approval, startTime: Date.now() }
       )
     ).toBeNull();
+  });
+});
+
+describe('PowerShell 删除别名正则边界（2026-12-21 真机误报）', () => {
+  it('Get-Process WINWORD 不再被 "rd" 子串误判为文件删除 ask', () => {
+    const analyzer = new PowerShellSecurityAnalyzer();
+    const res = analyzer.analyze(
+      'Get-Process WINWORD -ErrorAction SilentlyContinue | Select-Object Id, StartTime, MainWindowTitle'
+    );
+    expect(res.behavior).not.toBe('ask');
+  });
+
+  it('真实删除命令仍按 ask/deny 处理', () => {
+    const analyzer = new PowerShellSecurityAnalyzer();
+    expect(analyzer.analyze('Remove-Item -Recurse -Force x').behavior).toBe(
+      'ask'
+    );
+    expect(analyzer.analyze('rd /s /q C:\\temp\\x').behavior).not.toBe('allow');
   });
 });

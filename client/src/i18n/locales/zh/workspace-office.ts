@@ -78,6 +78,7 @@ export const zhWorkspaceOffice = {
   notConnected: "OfficeCLI 未连接",
   searchFiles: "搜索文件...",
   uploadFile: "上传文件",
+  uploadFailed: "上传失败",
   rename: "重命名",
   delete: "删除",
   confirmDelete: "确定要删除此文件吗？",

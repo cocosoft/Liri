@@ -99,6 +99,7 @@ export const enWorkspaceOffice = {
   notConnected: "OfficeCLI Not Connected",
   searchFiles: "Search files...",
   uploadFile: "Upload File",
+  uploadFailed: "Upload failed",
   rename: "Rename",
   delete: "Delete",
   confirmDelete: "Are you sure you want to delete this file?",

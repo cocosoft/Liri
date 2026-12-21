@@ -15,6 +15,7 @@ import type { PendingApprovalItem } from "../../stores/pendingApprovalsStore";
 import { usePendingApprovalsStore } from "../../stores/pendingApprovalsStore";
 import { useToastStore } from "../../stores/toastStore";
 import { useChatStore } from "../../stores/chat";
+import { http } from "../../services/httpClient";
 import {
   inboxReplyNotAppliedReason,
   isInboxReplyApplied,
@@ -45,6 +46,7 @@ export default function ApprovalDock({
   const addToast = useToastStore((s) => s.addToast);
 
   const [replyingId, setReplyingId] = useState<string | null>(null);
+  const [batchReplying, setBatchReplying] = useState(false);
   const [failed, setFailed] = useState<{ id: string; message: string } | null>(
     null,
   );
@@ -77,6 +79,63 @@ export default function ApprovalDock({
 
   const visible = sessionItems.slice(0, MAX_VISIBLE);
   const hiddenCount = sessionItems.length - visible.length;
+
+  /**
+   * 2026-12-21：批量批准当前会话全部待审批卡（复用 `/v1/inbox/approve-all`，
+   * 与旧消息内批量入口同源 —— 服务端只触发一次续跑）。
+   */
+  const handleApproveAll = async () => {
+    if (batchReplying || replyingId || !sessionId || sessionItems.length < 2) {
+      return;
+    }
+    setBatchReplying(true);
+    setFailed(null);
+    try {
+      const ids = sessionItems.map((item) => item.id);
+      const res = await http.post<{
+        applied?: boolean;
+        resolved?: string[];
+      }>("/v1/inbox/approve-all", {
+        sessionId,
+        reply: "approve",
+        ids,
+      });
+      if (!res.ok) {
+        setFailed({
+          id: "__batch__",
+          message: res.error?.message || t("common.failed"),
+        });
+        return;
+      }
+      const data = res.data as
+        | { applied?: boolean; resolved?: string[] }
+        | undefined;
+      if (data?.applied !== true) {
+        setFailed({
+          id: "__batch__",
+          message: t("chat.inboxApproveAllNone"),
+        });
+        void load({ silent: true });
+        return;
+      }
+      const resolved = data.resolved ?? [];
+      for (const resolvedId of resolved) {
+        removeItem(resolvedId);
+        useChatStore.getState().markApprovalResolved(resolvedId);
+      }
+      useChatStore.getState().nudgeRuntimeProbe();
+      addToast("success", t("chat.inboxApproveAllToast", { count: resolved.length }));
+      void load({ silent: true });
+    } catch (e) {
+      // @ignore-catch — 批量审批失败已通过 Dock 内 failed 状态就地提示，不静默吞错
+      setFailed({
+        id: "__batch__",
+        message: e instanceof Error ? e.message : t("common.failed"),
+      });
+    } finally {
+      setBatchReplying(false);
+    }
+  };
 
   const handleReply = async (id: string, value: "approve" | "deny") => {
     if (replyingId) return;
@@ -131,17 +190,39 @@ export default function ApprovalDock({
             <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">
               {t("pendingApprovals.dockTitle", { count: sessionItems.length })}
             </span>
-            <button
-              type="button"
-              onClick={() => openPanel()}
-              className="ml-auto shrink-0 text-[11px] font-medium text-amber-700 underline-offset-2 hover:underline dark:text-amber-300"
-            >
-              {t("pendingApprovals.viewAll")}
-            </button>
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              {sessionItems.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => void handleApproveAll()}
+                  disabled={batchReplying || replyingId !== null}
+                  title={t("chat.inboxApproveAllHint")}
+                  className="rounded-md bg-green-500 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-green-600 disabled:opacity-50"
+                >
+                  {batchReplying
+                    ? t("pendingApprovals.processing")
+                    : t("chat.inboxApproveAll", {
+                        count: sessionItems.length,
+                      })}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => openPanel()}
+                className="text-[11px] font-medium text-amber-700 underline-offset-2 hover:underline dark:text-amber-300"
+              >
+                {t("pendingApprovals.viewAll")}
+              </button>
+            </div>
           </div>
           <p className="mt-0.5 text-[11px] leading-relaxed text-amber-700/90 dark:text-amber-300/80">
             {t("pendingApprovals.dockHint")}
           </p>
+          {failed?.id === "__batch__" && (
+            <p className="mt-1 text-[11px] text-red-600 dark:text-red-400 break-words">
+              {failed.message}
+            </p>
+          )}
 
           <div className="mt-2 space-y-1.5">
             {visible.map((item) => (
@@ -149,7 +230,7 @@ export default function ApprovalDock({
                 key={item.id}
                 item={item}
                 busy={replyingId === item.id}
-                disabled={replyingId !== null}
+                disabled={replyingId !== null || batchReplying}
                 failure={failed?.id === item.id ? failed.message : undefined}
                 onReply={(value) => void handleReply(item.id, value)}
               />

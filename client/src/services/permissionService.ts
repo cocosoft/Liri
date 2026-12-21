@@ -390,9 +390,10 @@ export const permissionService = {
 
   /** 2026-12-21：审批超时自动批准策略开关（默认关闭） */
   async setApprovalTimeoutAutoApprove(enabled: boolean): Promise<void> {
-    await http.put("/v1/config/permission.approvalTimeoutAutoApprove", {
-      value: enabled,
-    });
+    await http.put(
+      ENDPOINTS.config.byKey("permission.approvalTimeoutAutoApprove"),
+      { value: enabled },
+    );
   },
 
   /**

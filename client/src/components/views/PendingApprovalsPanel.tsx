@@ -27,6 +27,7 @@ import {
 } from "../ChatArea/approvalBadges";
 import { currentLocale } from "../../utils/format";
 import { useChatStore } from "../../stores/chat";
+import { http } from "../../services/httpClient";
 import { approvalExpiryView } from "../ChatArea/approvalExpiry";
 
 function formatCreatedAt(ts?: number): string {
@@ -47,6 +48,8 @@ export default function PendingApprovalsPanel() {
   const removeItem = usePendingApprovalsStore((s) => s.removeItem);
   /** 正在处理的那一条（避免并发点击同一张卡） */
   const [replyingId, setReplyingId] = useState<string | null>(null);
+  /** 正在批量批准的会话 id（同会话一次落地，服务端只触发一次续跑） */
+  const [batchSessionId, setBatchSessionId] = useState<string | null>(null);
   /** 单卡失败原因（就地内联：位置本身说明"哪一张卡没处理成功"） */
   const [failed, setFailed] = useState<{ id: string; message: string } | null>(
     null,
@@ -73,6 +76,49 @@ export default function PendingApprovalsPanel() {
   }, [panelOpen, items]);
 
   if (!panelOpen) return null;
+
+  const handleApproveAllForSession = async (
+    sessionId: string,
+    ids: string[],
+  ) => {
+    if (replyingId || batchSessionId || ids.length === 0) return;
+    setBatchSessionId(sessionId);
+    setFailed(null);
+    try {
+      const res = await http.post<{
+        applied?: boolean;
+        resolved?: string[];
+      }>("/v1/inbox/approve-all", { sessionId, reply: "approve", ids });
+      if (!res.ok) {
+        setFailed({
+          id: sessionId,
+          message: res.error?.message || t("common.failed"),
+        });
+        return;
+      }
+      const data = res.data as
+        | { applied?: boolean; resolved?: string[] }
+        | undefined;
+      if (data?.applied !== true) {
+        void load({ silent: true });
+        return;
+      }
+      for (const resolvedId of data.resolved ?? []) {
+        removeItem(resolvedId);
+        useChatStore.getState().markApprovalResolved(resolvedId);
+      }
+      useChatStore.getState().nudgeRuntimeProbe();
+      await load({ silent: true });
+    } catch (e) {
+      // @ignore-catch — 批量审批失败已在面板内标注原因，不静默吞错
+      setFailed({
+        id: sessionId,
+        message: e instanceof Error ? e.message : t("common.failed"),
+      });
+    } finally {
+      setBatchSessionId(null);
+    }
+  };
 
   const handleReply = async (id: string, value: string) => {
     if (replyingId) return;
@@ -193,7 +239,36 @@ export default function PendingApprovalsPanel() {
                 <span className="ml-auto shrink-0">
                   {t("pendingApprovals.count", { count: group.items.length })}
                 </span>
+                {group.sessionId && group.items.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleApproveAllForSession(
+                        group.sessionId!,
+                        group.items.map((item) => item.id),
+                      )
+                    }
+                    disabled={
+                      replyingId !== null ||
+                      batchSessionId !== null ||
+                      loading
+                    }
+                    title={t("chat.inboxApproveAllHint")}
+                    className="shrink-0 rounded-md bg-green-500 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-green-600 disabled:opacity-50"
+                  >
+                    {batchSessionId === group.sessionId
+                      ? t("pendingApprovals.processing")
+                      : t("chat.inboxApproveAll", {
+                          count: group.items.length,
+                        })}
+                  </button>
+                )}
               </div>
+              {failed && group.sessionId && failed.id === group.sessionId && (
+                <p className="px-1 text-xs text-red-600 dark:text-red-400 break-words">
+                  {failed.message}
+                </p>
+              )}
               {group.items.map((item) => {
                 const busy = replyingId === item.id;
                 return (

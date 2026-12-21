@@ -1541,13 +1541,16 @@ export class ChatOrchestrator {
     // 不得取代挂起轮或作废其审批卡（用户输入与审批后续跑不受影响）。
     const streamAdmissionSource = admissionSourceFromEntry(options);
     if (isBackgroundAdmissionSource(streamAdmissionSource)) {
+      // options 未带 sessionId 时回落当前会话（与 _prepareStreamSession 同口径）
+      const admissionSessionId =
+        options?.sessionId ?? this.host.currentSessionIdRef.get() ?? undefined;
       const admission = await inspectSessionAdmission(
-        options?.sessionId,
+        admissionSessionId,
         streamAdmissionSource
       );
       if (!admission.admissible) {
         logger.info('streamMessage: 会话等待审批中，后台入口跳过', {
-          sessionId: options?.sessionId,
+          sessionId: admissionSessionId,
           source: streamAdmissionSource,
           pendingApprovals: admission.pendingApprovals,
         });
@@ -1555,7 +1558,7 @@ export class ChatOrchestrator {
           type: 'status',
           statusType: STATUS_TYPE.TASK_ALL_DONE,
           content: `仍在等待审批（${admission.pendingApprovals} 张待审批卡），本次自动进入已跳过`,
-          sessionId: options?.sessionId ?? '',
+          sessionId: admissionSessionId ?? '',
         } as ChatStreamChunk;
         return null as unknown as Message;
       }

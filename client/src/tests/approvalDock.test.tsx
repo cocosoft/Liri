@@ -112,6 +112,46 @@ describe("ApprovalDock — 当前会话审批停靠栏", () => {
 
     await waitFor(() => expect(screen.queryByText("过期卡")).toBeNull());
   });
+
+  it("多张待审批卡 ⇒ 提供「全部批准」并走 approve-all 一次落地", async () => {
+    vi.spyOn(http, "get")
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          total: 2,
+          items: [
+            { sessionId: "sess-A", id: "ib-1", title: "审批 1" },
+            { sessionId: "sess-A", id: "ib-2", title: "审批 2" },
+          ],
+        },
+        error: undefined,
+      })
+      .mockResolvedValue({
+        ok: true,
+        data: { total: 0, items: [] },
+        error: undefined,
+      });
+    const postSpy = vi.spyOn(http, "post").mockResolvedValue({
+      ok: true,
+      data: { applied: true, resolved: ["ib-1", "ib-2"] },
+      error: undefined,
+    });
+
+    render(<ApprovalDock sessionId="sess-A" />);
+    const batchLabel = String(i18n.t("chat.inboxApproveAll", { count: 2 }));
+    fireEvent.click(await screen.findByRole("button", { name: batchLabel }));
+
+    await waitFor(() =>
+      expect(postSpy).toHaveBeenCalledWith("/v1/inbox/approve-all", {
+        sessionId: "sess-A",
+        reply: "approve",
+        ids: ["ib-1", "ib-2"],
+      }),
+    );
+    await waitFor(() => expect(screen.queryByText("审批 1")).toBeNull());
+    expect(screen.queryByText("审批 2")).toBeNull();
+    expect(usePendingApprovalsStore.getState().total).toBe(0);
+  });
 });
 
 describe("InboxBlock anchor — 消息流只读锚点", () => {

@@ -58,7 +58,8 @@ const WORD_COM_SCRIPT = [
   'param(',
   '  [Parameter(Mandatory=$true)][string]$InPath,',
   '  [Parameter(Mandatory=$true)][string]$OutPath,',
-  '  [Parameter(Mandatory=$true)][string]$StatusPath',
+  '  [Parameter(Mandatory=$true)][string]$StatusPath,',
+  '  [Parameter(Mandatory=$true)][string]$PidPath',
   ')',
   "$ErrorActionPreference = 'Stop'",
   '$word = $null',
@@ -66,7 +67,10 @@ const WORD_COM_SCRIPT = [
   '$ok = $false',
   '$msg = ""',
   'try {',
+  '  $before = @(Get-Process -Name WINWORD -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })',
   '  $word = New-Object -ComObject Word.Application',
+  '  $spawned = Get-Process -Name WINWORD -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Id } | Select-Object -First 1',
+  '  if ($spawned) { [System.IO.File]::WriteAllText($PidPath, [string]$spawned.Id) }',
   '  $word.Visible = $false',
   '  $word.DisplayAlerts = 0',
   '  $doc = $word.Documents.Open($InPath, $false, $true)',
@@ -229,6 +233,47 @@ function mapWordComError(
 }
 
 /**
+ * 超时/挂起时回收本次脚本拉起的 WINWORD 进程（2026-12-21）。
+ *
+ * 背景：`execFile` 超时只杀 powershell.exe，COM 拉起的 `WINWORD.EXE /Automation -Embedding`
+ * 不会走脚本 `finally` 里的 `$word.Quit()`（脚本已被杀）⇒ 实测每次超时都留下孤儿 Word 进程。
+ * 脚本在创建 Word 后把新进程 PID 写入 `$PidPath`，这里据此精确回收（不误杀其它 Word 窗口）。
+ */
+async function terminateRecordedWordPid(pidPath: string): Promise<void> {
+  let pid = 0;
+  try {
+    if (!existsSync(pidPath)) return;
+    pid = Number.parseInt(readFileSync(pidPath, 'utf8').trim(), 10);
+  } catch (err) {
+    // @ignore-catch — PID 文件不可读 ⇒ 无法回收；只留痕，不掩盖原超时错误
+    logger.warn('office-word-com:pid_read_failed', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return;
+  }
+  if (!Number.isInteger(pid) || pid <= 0) return;
+  await new Promise<void>((resolve) => {
+    execFile(
+      'taskkill',
+      ['/PID', String(pid), '/T', '/F'],
+      { windowsHide: true },
+      (err) => {
+        if (err) {
+          // @ignore-catch — 进程可能已自行退出，回收失败仅留痕
+          logger.warn('office-word-com:orphan_kill_failed', {
+            pid,
+            error: err.message,
+          });
+        } else {
+          logger.info('office-word-com:orphan_killed', { pid });
+        }
+        resolve();
+      }
+    );
+  });
+}
+
+/**
  * 经 Microsoft Word COM 把 Word 文档（docx/doc）导出为临时 PDF。
  * 产物落在 `resolveTempDir()/office-word-com/<uuid>/out.pdf`；`cleanup()` 删除工作目录。
  */
@@ -260,6 +305,7 @@ export async function convertWordToPdfWithCom(
   const pdfPath = join(workDir, 'out.pdf');
   const scriptPath = join(workDir, 'convert-word.ps1');
   const statusPath = join(workDir, 'status.txt');
+  const pidPath = join(workDir, 'word.pid');
   writeFileSync(scriptPath, WORD_COM_SCRIPT, 'utf8');
   const args = [
     '-NoProfile',
@@ -275,6 +321,8 @@ export async function convertWordToPdfWithCom(
     pdfPath,
     '-StatusPath',
     statusPath,
+    '-PidPath',
+    pidPath,
   ];
 
   try {
@@ -286,6 +334,7 @@ export async function convertWordToPdfWithCom(
       const code = (err as { code?: string })?.code;
       const message = err instanceof Error ? err.message : String(err);
       if (code === 'ETIMEDOUT' || /timed out|timeout/i.test(message)) {
+        await terminateRecordedWordPid(pidPath);
         throw new DocumentRenderError(
           'RENDER_TIMEOUT',
           `Microsoft Word COM 导出超时：${inputPath}`,
@@ -305,6 +354,7 @@ export async function convertWordToPdfWithCom(
       );
     }
     if (result.killed) {
+      await terminateRecordedWordPid(pidPath);
       throw new DocumentRenderError(
         'RENDER_TIMEOUT',
         `Microsoft Word COM 导出超时（${timeoutMs}ms）：${inputPath}`,

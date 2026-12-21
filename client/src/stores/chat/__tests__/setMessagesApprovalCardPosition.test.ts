@@ -123,3 +123,68 @@ describe("setMessagesImpl — 合并助手气泡的时序键（N-14）", () => {
     ).toBe(true);
   });
 });
+
+describe("setMessagesImpl — 审批续跑收尾正文不丢（E2E 2026-12-21）", () => {
+  it("挂起轮（已有思考兜底 text 块）与收尾轮（blocks 为空）合并后，收尾正文进入 blocks", () => {
+    const h = harness();
+    h.run([
+      msg({ id: "u1", role: "user", content: "写文件", lastEventSeq: 1 }),
+      msg({
+        id: "a1",
+        role: "assistant",
+        content: "先写文件",
+        finishReason: "tool_calls",
+        lastEventSeq: 2,
+        blocks: [
+          {
+            id: "b_tool",
+            type: "tool_call",
+            content: "file_write",
+            toolCall: {
+              id: "call_1",
+              name: "file_write",
+              arguments: { file_path: "x.txt", content: "hello" },
+              status: "completed",
+              result: "",
+            },
+          },
+          {
+            id: "blk_thinkfallback_1",
+            type: "text",
+            content: "先写文件",
+            isStreaming: false,
+          },
+        ],
+      }),
+      msg({
+        id: "t1",
+        role: "tool",
+        toolCallId: "call_1",
+        timestamp: 3000,
+        lastEventSeq: 3,
+        content: '[{"type":"tool_result","value":"[OK] file written"}]',
+      }),
+      msg({
+        id: "a2",
+        role: "assistant",
+        content: "已按要求完成，文件已写入。",
+        finishReason: "stop",
+        timestamp: 4000,
+        lastEventSeq: 4,
+        blocks: [],
+      }),
+    ]);
+
+    const out = h.messages();
+    const assistant = out.find((m) => m.role === "assistant");
+    expect(assistant).toBeTruthy();
+    const texts = (assistant?.blocks ?? [])
+      .filter((b) => b.type === "text")
+      .map((b) => b.content);
+    expect(texts).toContain("已按要求完成，文件已写入。");
+    const toolBlock = (assistant?.blocks ?? []).find(
+      (b) => b.type === "tool_call",
+    );
+    expect(toolBlock?.toolCall?.result).toContain("file written");
+  });
+});

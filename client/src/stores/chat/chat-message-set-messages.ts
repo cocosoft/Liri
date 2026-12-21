@@ -192,6 +192,23 @@ function withTerminalTextFallback(message: Message): Message {
   return text ? { ...message, content: text } : message;
 }
 
+/**
+ * 2026-12-21（真机 E2E 审批续跑）：取得 assistant 消息用于合并的 blocks —— 每段 content 都要
+ * 在自己的 blocks 里有对应 text 块。
+ *
+ * 现场：挂起轮 assistant（`blocks` 含思考兜底 text 块 + tool_call + inbox）与审批续跑的收尾
+ * assistant（只落 `content`、`blocks: []`）在 Phase 2 合并；原实现只拼 blocks，合并后
+ * `ensureTextBlockFromContent` 因「已有 text 块」提前返回 ⇒ 收尾正文在实时与刷新后都不显示
+ * （只剩思考 + 审批芯片）。此处对两侧分别补齐内容块（无 blocks 时复用 rebuild 口径）。
+ */
+function assistantBlocksForMerge(message: Message): MessageBlock[] {
+  const blocks = Array.isArray(message.blocks) ? message.blocks : [];
+  const base = hasMeaningfulContentBlocks(blocks)
+    ? blocks.map(normalizeLoadedBlock)
+    : rebuildBlocksFromContent(message);
+  return ensureTextBlockFromContent(base, { content: message.content });
+}
+
 function isTerminalAssistantFragment(message: Message): boolean {
   if (isBlockOnlyTerminalFragment(message)) return true;
   const meta = message.metadata as Record<string, unknown> | undefined;
@@ -696,10 +713,8 @@ export function setMessagesImpl(
               }
             : {}),
           blocks: [
-            ...(lastMsg.blocks || []),
-            ...(Array.isArray(msg.blocks) ? msg.blocks : []).map((b) =>
-              normalizeLoadedBlock(b),
-            ),
+            ...assistantBlocksForMerge(lastMsg),
+            ...assistantBlocksForMerge(msg),
           ],
           tool_calls: [
             ...(lastMsg.tool_calls || []),

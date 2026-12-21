@@ -66,4 +66,16 @@ describe("useNotificationSSE：session:meta_updated 订阅", () => {
     // 只递增探测信号，不在此处刷新消息（正文以落盘为准）
     expect(src).toContain("nudgeRuntimeProbe()");
   });
+
+  it("session:approval_expired（审批过期收口）⇒ 刷新当前会话消息与运行态，注册与解绑成对", () => {
+    expect(src).toMatch(
+      /sseService\.on\("session:approval_expired", onSessionApprovalExpired\)/,
+    );
+    expect(src).toMatch(
+      /sseService\.off\("session:approval_expired", onSessionApprovalExpired\)/,
+    );
+    expect(src).toMatch(
+      /const onSessionApprovalExpired = \(data: unknown\): void =>/,
+    );
+  });
 });

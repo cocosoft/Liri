@@ -19,6 +19,7 @@ import {
 } from '@openliri/tool-office';
 import { extractDocument } from '@openliri/infra/media/doc/documentReadService';
 import { validateOoxmlBuffer } from '@openliri/infra/media/doc/officeOoxmlValidation';
+import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 
 const TEMPLATES = [
   'weekly-report',
@@ -115,6 +116,12 @@ describe('Phase 2 T2-3 办公生成矩阵与特殊路径', () => {
       format: 'docx',
     });
     expect(validated.valid).toBe(true);
+    // 2026-12-21：Markdown 表格必须渲染为真实 Word 表格（不得退化为原始 `|` 文本）
+    const docXml = ZipArchive.open(readFileSync(filePath)).readText(
+      'word/document.xml'
+    );
+    expect(docXml).toContain('<w:tbl>');
+    expect(docXml).not.toContain('| 列A |');
     const extracted = await extractDocument(filePath);
     expect(extracted.markdown ?? extracted.text).toContain('路径含空格与竖线');
   });

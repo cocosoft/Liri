@@ -30,6 +30,7 @@ import {
 } from '@openliri/office/doc/detection/OfficeCLIClient';
 import {
   XLSX_NUMERIC_RE,
+  parseMarkdownBlocks,
   parsePptxSlides,
   parseSheetRows,
   splitDocxImageSegments,
@@ -102,6 +103,14 @@ function validateGeneratedOfficeFile(
     if (!/<(?:\w+:)?body\b/.test(xml)) {
       throw new Error('生成的 docx 正文结构无效（空壳）');
     }
+    // 2026-12-21：源 Markdown 含 GFM 表格时，officecli 必须产出真实 <w:tbl>；
+    // 若其 markdown 导入器退化为纯文本（如旧版行为），抛错触发原生回退（原生支持表格）。
+    if (
+      parseMarkdownBlocks(content).some((block) => block.type === 'table') &&
+      !/<w:tbl[\s>]/.test(xml)
+    ) {
+      throw new Error('officecli 生成的 docx 未渲染 Markdown 表格（回退原生生成）');
+    }
     return;
   }
   if (type === 'xlsx') {
@@ -117,11 +126,19 @@ function validateGeneratedOfficeFile(
     }
     return;
   }
-  const slideCount = names.filter((name) =>
+  const slideNames = names.filter((name) =>
     /^ppt\/slides\/slide\d+\.xml$/i.test(name)
-  ).length;
+  );
+  const slideCount = slideNames.length;
   if (slideCount === 0) {
     throw new Error('生成的 pptx 不含任何幻灯片（空壳）');
+  }
+  // 2026-12-21：源含 Markdown 表格但生成结果没有任何 <a:tbl> ⇒ 抛错回退原生生成
+  if (
+    parsePptxSlides(content).some((slide) => slide.tables.length > 0) &&
+    !slideNames.some((name) => /<a:tbl[\s>]/.test(zip.readText(name)))
+  ) {
+    throw new Error('officecli 生成的 pptx 未渲染 Markdown 表格（回退原生生成）');
   }
 
   // 强结构校验（CRC / 重复成员 / Content_Types / rels 目标 / 主部件）

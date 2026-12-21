@@ -18,8 +18,8 @@
  *   （①②）与 `runtime/inboxApproval.recordApprovalDecision`（③④）**按段调用**；
  *   事件落盘在 `permission/approvalAudit` + `runtime/api/approvalAuditSink`。
  * - 开关：`config.json → approvalFourStage.enabled`，默认 `false`（关闭 ⇒ 零事件、行为零变更）。
- * - 仍未接：`by: 'timeout'` —— 既有 `PermissionChecker.timeoutToDeny` **零调用方**，
- *   真实的挂起超时走 Inbox 过期而非该函数；故超时决定当前**不产生** ③ 事件（方案附录 D.6）。
+ * - 超时决定：`by: 'timeout'` 由 Inbox 过期收口（`convergeSessionAfterApprovalExpiry`）
+ *   落 ③ 事件；显式开启的低风险超时自动放行记 `by: 'timeout_ai'`。
  *
  * ## 三条硬规则（对应规格 A2/A3/A4）
  * ① **不得跳段**：只能 `requested → presented → decided → recorded` 逐段推进；

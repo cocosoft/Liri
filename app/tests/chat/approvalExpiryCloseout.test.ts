@@ -7,7 +7,7 @@
  * - 写 session/suspension{expired} + 非合成 turn/end{terminationReason:'approval_expired'}；
  * - 幂等：已闭合 / 已有最终结果 / 无挂起轮时不重复写。
  */
-import { describe, expect, it } from 'bun:test';
+import { beforeEach, describe, expect, it } from 'bun:test';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { EventLogQuery } from '@modules/session';
 import {
@@ -18,11 +18,16 @@ import {
 } from '../../src/chat/manager/approvalExpiryCloseout';
 import { classifyTurnTail } from '@modules/session';
 import {
+  __resetTurnEndRegistry,
   hasTurnSuspended,
   markTurnSuspended,
 } from '../../src/chat/turnEndRegistry';
 
 const SESSION_ID = 'sess-expiry-closeout';
+
+beforeEach(() => {
+  __resetTurnEndRegistry();
+});
 
 function ev(
   seq: number,

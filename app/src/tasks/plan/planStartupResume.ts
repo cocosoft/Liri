@@ -366,6 +366,19 @@ export async function resolveStartupPlanResume(params: {
   if (planHeartbeatMs(plan) !== parsed.heartbeatMs) return null;
   if (!isPlanResumable(plan, params.now ?? Date.now())) return null;
 
+  // 会话准入闸门：会话仍在等审批 ⇒ 本次计划续跑跳过（避免与挂起审批抢跑/重叠回合）
+  const { countPendingInboxItems } =
+    await import('../../chat/services/sessionAdmission.js');
+  const pendingApprovals = await countPendingInboxItems(plan.sessionId);
+  if (pendingApprovals > 0) {
+    logger.info('计划续跑跳过：会话正在等待审批', {
+      planId: plan.id,
+      sessionId: plan.sessionId,
+      pendingApprovals,
+    });
+    return null;
+  }
+
   return {
     planId: plan.id,
     sessionId: plan.sessionId,

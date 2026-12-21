@@ -387,6 +387,10 @@ export class ChatStreamFinalize {
     // B2（2026-11-09）：demand（许愿式）会话 —— 用户只给目标即**同轮**升级编排，不看轮次闸
     // 与强动词措辞；能力直通 / 空输出兜底 / 输出预算 / Code Mode 四项否决仍保留。
     const demandMode = isDemandSession(session.metadata);
+    // 2026-11-18（真机 `session_mwkthat73b80a6724f`）：等待审批收尾时出口正文是系统提示语，
+    // 不得作为编排任务描述（与 `_writeTurnEnd` / 状态机同一判据，结构化、非文案比对）。
+    const awaitingApprovalStop =
+      terminationReason === TRANSIENT_AWAITING_APPROVAL;
     await applyBareSessionEscalation({
       session,
       contextId,
@@ -396,9 +400,7 @@ export class ChatStreamFinalize {
       userTexts,
       emptyOutputFallback,
       outputBudgetExhausted,
-      // 2026-11-18（真机 `session_mwkthat73b80a6724f`）：等待审批收尾时出口正文是系统提示语，
-      // 不得作为编排任务描述（与 `_writeTurnEnd` / 状态机同一判据，结构化、非文案比对）。
-      awaitingApprovalStop: terminationReason === TRANSIENT_AWAITING_APPROVAL,
+      awaitingApprovalStop,
       capabilityDirect,
       demandMode,
       shouldUseCodeMode: deps.shouldUseCodeMode,
@@ -409,7 +411,13 @@ export class ChatStreamFinalize {
     // 工具型收尾消息 content 常为 ''（chatStream fullContentLength=0），原门控令项目会话内的
     // 新目标消息被整段跳过：引擎无判定、PDCA 不 launch（走查实证 04:40:51，620s 任务完成零判定）。
     const lastUserContent = lastUserMessageContent(session);
-    if (contextId && (assistantMessage.content || lastUserContent.trim())) {
+    // 等待审批收尾不是"本轮正常完成"：不得在挂起期间自动建项目 / 拉起 PDCA，
+    // 否则后台会在用户还没点审批卡时继续执行（会话状态与前后端不一致）。
+    if (
+      !awaitingApprovalStop &&
+      contextId &&
+      (assistantMessage.content || lastUserContent.trim())
+    ) {
       // S6 修正（2026-09-06）：把用户最后一条消息一并交给引擎做 goal 判定（persist userText）——
       // "帮我做xx"请求句在用户消息里、而 persist 主输入是助手回复；不纳入则引擎 hasGoal 恒漏判
       // （走查实证 03:30:06），下方 fallback 退化为常驻路径而非兜底。

@@ -239,6 +239,11 @@ export class InboxManager {
   private readonly expirePorts: ExpireScanPorts = {
     syncBlockStatuses: (sessionId, updates) =>
       this._syncInboxBlockStatuses(sessionId, updates),
+    tryAutoApprove: async (item) => {
+      const { tryAutoApproveExpiringItem } =
+        await import('./inbox/timeoutAutoApprove.js');
+      return tryAutoApproveExpiringItem(item);
+    },
   };
 
   constructor(dbPath?: string) {

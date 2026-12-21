@@ -31,6 +31,8 @@ const logger = getLogger('chat:streamFlow');
 export interface StartTurnDeps {
   host: ChatOrchestratorHost;
   sessionId: string;
+  /** 本次新回合来源（后台来源不得取代挂起轮；缺省 user_input） */
+  source?: 'user_input' | 'background';
 }
 
 export interface StartTurnResult {
@@ -61,6 +63,7 @@ export async function startStreamTurn(
     if (typeof host.readSessionEvents === 'function') {
       const superseded = await closeSupersededTurnsBeforeNewTurn({
         sessionId,
+        ...(deps.source ? { source: deps.source } : {}),
         readEvents: (query) => host.readSessionEvents(sessionId, query),
         appendEvent: (event) => host.appendStreamEvent(sessionId, event),
       });

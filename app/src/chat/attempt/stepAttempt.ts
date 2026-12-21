@@ -92,6 +92,10 @@ import {
 } from '../orchestrator/chunkIdleWait.js';
 import { createWatermarkReporter } from '../orchestrator/streamMessageWatermark.js';
 import { startStreamTurn } from '../orchestrator/streamMessageTurnStart.js';
+import {
+  admissionSourceFromMetadata,
+  isBackgroundAdmissionSource,
+} from '../services/sessionAdmission.js';
 // P2-2（2026-09-23）：请求边界事件（request/start；requestId = 该事件的 seq）
 // L3（2026-12-12）：请求**结局**事件（request/end；每条 start 必配一条，见 INV-EC-O6）
 import { endRequest, startRequest } from '../services/requestBoundary.js';
@@ -569,7 +573,14 @@ export async function* runStepAttempt(
     // P2-1l（2026-10-10）：写入单元（恢复最大 turn + 仅首轮 + 失败留痕）外移为
     // `startStreamTurn`（P0-fix / P0-fix-2 动因见其头注）；跨 `if` 的可变状态留在本处。
     if (!turnStarted) {
-      const turn = await startStreamTurn({ host, sessionId: session.id });
+      const admissionSource = admissionSourceFromMetadata(options?.metadata);
+      const turn = await startStreamTurn({
+        host,
+        sessionId: session.id,
+        source: isBackgroundAdmissionSource(admissionSource)
+          ? 'background'
+          : 'user_input',
+      });
       if (turn.started) {
         currentTurnNo = turn.turnNo;
         turnStarted = true;

@@ -63,6 +63,11 @@ export interface TurnOwnershipPorts {
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
   /** 作废挂起轮时关闭其仍待处理的审批卡（默认走 InboxManager.expireByIds） */
   expireApprovalCard?: (inboxId: string) => Promise<void>;
+  /**
+   * 本次新回合的来源：`background`（系统续跑/自唤醒/计划续跑）不得取代挂起轮，
+   * 也不得作废其审批卡（默认 `user_input`，保持既有语义）。
+   */
+  source?: 'user_input' | 'background';
   now?: () => number;
 }
 
@@ -196,6 +201,23 @@ export async function closeSupersededTurnsBeforeNewTurn(
     closedSuspendedTurns: [],
   };
   if (openTurns.length === 0) return result;
+
+  // 后台来源在挂起轮（等审批）存在时不得收口/取代旧轮 —— 返回 failedTurns 让调用方
+  // fail-closed 拒绝分配新 turn（审批等待是会话级闸门，不是"可被自动续跑顶掉"的状态）。
+  if (ports.source === 'background') {
+    const suspendedTurns = openTurns.filter((t) => t.suspended);
+    if (suspendedTurns.length > 0) {
+      logger.warn('回合所有权：后台来源遇到挂起轮，拒绝取代', {
+        sessionId: ports.sessionId,
+        suspendedTurns: suspendedTurns.map((t) => t.turn),
+      });
+      return {
+        closedTurns: [],
+        failedTurns: suspendedTurns.map((t) => t.turn),
+        closedSuspendedTurns: [],
+      };
+    }
+  }
 
   const now = ports.now ?? Date.now;
   for (const turnInfo of openTurns) {

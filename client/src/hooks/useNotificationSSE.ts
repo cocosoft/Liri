@@ -30,6 +30,10 @@ import { useEstopStore } from "../stores/estopStore";
 import { useResourceGovernorStore } from "../stores/resourceGovernorStore";
 import { useOutputGuardStore } from "../stores/outputGuardStore";
 import { usePendingApprovalsStore } from "../stores/pendingApprovalsStore";
+import {
+  INBOX_STATUS_PENDING,
+  INBOX_STATUS_PROCESSING,
+} from "@shared/types/inbox";
 
 /**
  * P1（2026-11-04）：`session:meta_updated` 广播 → 单条会话重取并合并进列表。
@@ -116,7 +120,22 @@ export function useNotificationSSE() {
       void usePendingApprovalsStore.getState().load({ silent: true });
     };
     const onInboxUpdate = (data: unknown): void => {
-      refreshSessionIfActive((data as { sessionId?: string }).sessionId);
+      const payload = data as {
+        id?: string;
+        status?: string;
+        sessionId?: string;
+      };
+      // 2026-12-21：卡进入终态（过期/已处理/关闭）⇒ 立即从全局待审批列表移除，
+      // 不等后台全量刷新（避免审批栏/角标短时间仍显示已失效的卡）。
+      if (
+        typeof payload?.id === "string" &&
+        typeof payload?.status === "string" &&
+        payload.status !== INBOX_STATUS_PENDING &&
+        payload.status !== INBOX_STATUS_PROCESSING
+      ) {
+        usePendingApprovalsStore.getState().removeItem(payload.id);
+      }
+      refreshSessionIfActive(payload?.sessionId);
       void usePendingApprovalsStore.getState().load({ silent: true });
     };
 

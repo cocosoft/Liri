@@ -66,10 +66,10 @@ describe('P0-3：审批续跑在飞守卫', () => {
       ),
       'utf8'
     );
-    // !idle 分支必须清理 pendingResumeBindings
+    // !idle 分支必须清理本次审批绑定（2026-12-21：清理实现外移到 approvalResumeBindings）
     const idx = src.indexOf('if (!idle) {');
     expect(idx).toBeGreaterThan(-1);
     const branch = src.slice(idx, idx + 400);
-    expect(branch).toContain('pendingResumeBindings.delete(sessionId)');
+    expect(branch).toContain('clearResumeBindings(sessionId)');
   });
 });

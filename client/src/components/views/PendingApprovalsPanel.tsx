@@ -11,7 +11,10 @@
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { usePendingApprovalsStore } from "../../stores/pendingApprovalsStore";
+import {
+  groupPendingApprovalsBySession,
+  usePendingApprovalsStore,
+} from "../../stores/pendingApprovalsStore";
 import {
   inboxReplyNotAppliedReason,
   isInboxReplyApplied,
@@ -66,6 +69,8 @@ export default function PendingApprovalsPanel() {
       const res = await reply(id, value);
       if (!res.ok) {
         setFailed({ id, message: res.error?.message || t("common.failed") });
+        // 2026-12-21：失败后也以服务端为准刷新（可能已过期/已被处理，避免列表残留失效卡）
+        void load({ silent: true });
         return;
       }
       if (!isInboxReplyApplied(res.data)) {
@@ -74,6 +79,7 @@ export default function PendingApprovalsPanel() {
           id,
           message: inboxReplyNotAppliedReason(res.data) || t("common.failed"),
         });
+        void load({ silent: true });
         return;
       }
       // 生效 ⇒ 与服务端对齐（该卡已不再是 pending）
@@ -160,101 +166,113 @@ export default function PendingApprovalsPanel() {
             </div>
           )}
 
-          {items.map((item) => {
-            const busy = replyingId === item.id;
-            return (
-              <div
-                key={item.id}
-                className="p-3.5 rounded-lg bg-white dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="text-sm font-medium text-gray-800 dark:text-gray-200 min-w-0 break-words">
-                    {item.title}
-                  </div>
-                  {item.toolName && (
-                    <span className="shrink-0 text-[11px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300 font-mono">
-                      {item.toolName}
-                    </span>
-                  )}
-                </div>
-
-                {(item.risk || item.workspaceMarker) && (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    {item.risk && (
-                      <span
-                        className={`text-[11px] px-1.5 py-0.5 rounded font-medium ${
-                          isHighRiskApproval(item.risk)
-                            ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
-                            : "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"
-                        }`}
-                      >
-                        {APPROVAL_RISK_LABEL_KEYS[item.risk]
-                          ? t(APPROVAL_RISK_LABEL_KEYS[item.risk])
-                          : item.risk}
-                      </span>
-                    )}
-                    {item.workspaceMarker && (
-                      <span
-                        className={`text-[11px] px-1.5 py-0.5 rounded font-medium ${
-                          isOutsideWorkspaceMarker(item.workspaceMarker)
-                            ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300"
-                            : "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300"
-                        }`}
-                      >
-                        {APPROVAL_WORKSPACE_LABEL_KEYS[item.workspaceMarker]
-                          ? t(APPROVAL_WORKSPACE_LABEL_KEYS[item.workspaceMarker])
-                          : item.workspaceMarker}
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {item.message && (
-                  <p className="mt-1 text-xs text-gray-600 dark:text-gray-400 whitespace-pre-wrap break-words line-clamp-3">
-                    {item.message}
-                  </p>
-                )}
-
-                <div className="mt-2 flex items-center gap-2 text-[11px] text-gray-400 dark:text-gray-500">
-                  {item.sessionId && (
-                    <span className="font-mono truncate">
-                      {t("pendingApprovals.sourceSession")}: {item.sessionId}
-                    </span>
-                  )}
-                  <span className="shrink-0 ml-auto">
-                    {formatCreatedAt(item.createdAt)}
-                  </span>
-                </div>
-
-                <div className="mt-2.5 flex items-center gap-2">
-                  <button
-                    onClick={() => void handleReply(item.id, "approve")}
-                    disabled={busy || replyingId !== null}
-                    className="px-3 py-1.5 rounded-md text-xs font-medium text-white bg-green-500 hover:bg-green-600 disabled:opacity-50"
-                  >
-                    {busy
-                      ? t("pendingApprovals.processing")
-                      : t("chat.inboxReplyApprove")}
-                  </button>
-                  <button
-                    onClick={() => void handleReply(item.id, "deny")}
-                    disabled={busy || replyingId !== null}
-                    className="px-3 py-1.5 rounded-md text-xs font-medium text-white bg-red-500 hover:bg-red-600 disabled:opacity-50"
-                  >
-                    {busy
-                      ? t("pendingApprovals.processing")
-                      : t("chat.inboxReplyReject")}
-                  </button>
-                </div>
-
-                {failed?.id === item.id && (
-                  <p className="mt-2 text-xs text-red-600 dark:text-red-400 break-words">
-                    {failed.message}
-                  </p>
-                )}
+          {groupPendingApprovalsBySession(items).map((group) => (
+            <div key={group.sessionId ?? "__no_session__"} className="space-y-2">
+              <div className="px-1 pt-1 text-[11px] font-medium text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
+                <span>{t("pendingApprovals.sourceSession")}:</span>
+                <span className="font-mono truncate">
+                  {group.sessionId ?? t("pendingApprovals.noSession")}
+                </span>
+                <span className="ml-auto shrink-0">
+                  {t("pendingApprovals.count", { count: group.items.length })}
+                </span>
               </div>
-            );
-          })}
+              {group.items.map((item) => {
+                const busy = replyingId === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    className="p-3.5 rounded-lg bg-white dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-sm font-medium text-gray-800 dark:text-gray-200 min-w-0 break-words">
+                        {item.title}
+                      </div>
+                      {item.toolName && (
+                        <span className="shrink-0 text-[11px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300 font-mono">
+                          {item.toolName}
+                        </span>
+                      )}
+                    </div>
+
+                    {(item.risk || item.workspaceMarker) && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {item.risk && (
+                          <span
+                            className={`text-[11px] px-1.5 py-0.5 rounded font-medium ${
+                              isHighRiskApproval(item.risk)
+                                ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                                : "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+                            }`}
+                          >
+                            {APPROVAL_RISK_LABEL_KEYS[item.risk]
+                              ? t(APPROVAL_RISK_LABEL_KEYS[item.risk])
+                              : item.risk}
+                          </span>
+                        )}
+                        {item.workspaceMarker && (
+                          <span
+                            className={`text-[11px] px-1.5 py-0.5 rounded font-medium ${
+                              isOutsideWorkspaceMarker(item.workspaceMarker)
+                                ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300"
+                                : "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300"
+                            }`}
+                          >
+                            {APPROVAL_WORKSPACE_LABEL_KEYS[item.workspaceMarker]
+                              ? t(
+                                  APPROVAL_WORKSPACE_LABEL_KEYS[
+                                    item.workspaceMarker
+                                  ],
+                                )
+                              : item.workspaceMarker}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {item.message && (
+                      <p className="mt-1 text-xs text-gray-600 dark:text-gray-400 whitespace-pre-wrap break-words line-clamp-3">
+                        {item.message}
+                      </p>
+                    )}
+
+                    <div className="mt-2 flex items-center gap-2 text-[11px] text-gray-400 dark:text-gray-500">
+                      <span className="shrink-0 ml-auto">
+                        {formatCreatedAt(item.createdAt)}
+                      </span>
+                    </div>
+
+                    <div className="mt-2.5 flex items-center gap-2">
+                      <button
+                        onClick={() => void handleReply(item.id, "approve")}
+                        disabled={busy || replyingId !== null}
+                        className="px-3 py-1.5 rounded-md text-xs font-medium text-white bg-green-500 hover:bg-green-600 disabled:opacity-50"
+                      >
+                        {busy
+                          ? t("pendingApprovals.processing")
+                          : t("chat.inboxReplyApprove")}
+                      </button>
+                      <button
+                        onClick={() => void handleReply(item.id, "deny")}
+                        disabled={busy || replyingId !== null}
+                        className="px-3 py-1.5 rounded-md text-xs font-medium text-white bg-red-500 hover:bg-red-600 disabled:opacity-50"
+                      >
+                        {busy
+                          ? t("pendingApprovals.processing")
+                          : t("chat.inboxReplyReject")}
+                      </button>
+                    </div>
+
+                    {failed?.id === item.id && (
+                      <p className="mt-2 text-xs text-red-600 dark:text-red-400 break-words">
+                        {failed.message}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
 
           {loading && (
             <div className="flex justify-center py-4">

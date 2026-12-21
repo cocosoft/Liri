@@ -1493,8 +1493,8 @@ export interface LiriEventMap {
       | 'allow_task'
       | 'allow_always'
       | 'deny';
-    /** 决定来源；`timeout` = fail-closed 自动拒绝 */
-    by: 'user' | 'timeout';
+    /** 决定来源；`timeout` = fail-closed 自动拒绝，`timeout_ai` = 低风险超时自动放行 */
+    by: 'user' | 'timeout' | 'timeout_ai';
     /** 原始回复值（对账用；`by:'timeout'` 时省略） */
     reply?: string;
   };

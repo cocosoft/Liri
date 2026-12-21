@@ -95,16 +95,21 @@ function NotificationsPanel({
           description={t("settings.notificationsIdleThresholdDesc")}
           isDark={isDark}
         >
-          <TextConfig
-            isDark={isDark}
-            type="number"
-            value={String(notifications.idleThresholdMs ?? 60000)}
-            onChange={(value) =>
-              onUpdate({ idleThresholdMs: parseInt(value, 10) || 60000 })
-            }
-            placeholder="60000"
-            className="w-32"
-          />
+          <div className="flex items-center gap-1.5">
+            <TextConfig
+              isDark={isDark}
+              type="number"
+              value={String(notifications.idleThresholdMs ?? 60000)}
+              onChange={(value) =>
+                onUpdate({ idleThresholdMs: parseInt(value, 10) || 60000 })
+              }
+              placeholder="60000"
+              className="w-32"
+            />
+            <span className="text-xs text-gray-500 dark:text-gray-400">
+              {t("settings.notificationsIdleThresholdUnit")}
+            </span>
+          </div>
         </ConfigItem>
 
         <div className={`h-px ${isDark ? "bg-gray-700" : "bg-gray-200"}`} />

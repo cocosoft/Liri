@@ -623,6 +623,7 @@ const enSettings = {
     notificationsIdleThreshold: "Idle Threshold",
     notificationsIdleThresholdDesc:
       "Send notification when idle exceeds this duration",
+    notificationsIdleThresholdUnit: "ms",
     notificationsTaskComplete: "Task Completion",
     notificationsTaskCompleteDesc: "Send notification when a task completes",
     notificationsInputNeeded: "Input Needed",

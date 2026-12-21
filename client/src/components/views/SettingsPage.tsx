@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useConfigStore } from "../../stores/configStore";
@@ -429,6 +429,12 @@ function SettingsPage() {
     setSearchParams({ nav: id }, { replace: true });
   };
 
+  /** 2026-12-21：切换设置子页时复位主内容滚动（原实现沿用上一页 scrollTop ⇒ 新页从中间开始、标题被顶栏遮住） */
+  const mainRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (mainRef.current) mainRef.current.scrollTop = 0;
+  }, [effectiveNav]);
+
   // ── 初始化 ──
   useEffect(() => {
     loadPersistedPort();
@@ -694,7 +700,10 @@ function SettingsPage() {
       </aside>
 
       {/* ── 右侧主内容区（居中显示）── */}
-      <main className="flex-1 min-w-0 overflow-y-auto bg-white dark:bg-gray-800">
+      <main
+        ref={mainRef}
+        className="flex-1 min-w-0 overflow-y-auto bg-white dark:bg-gray-800"
+      >
         {/* 当前页面标题栏 */}
         <div className="sticky top-0 z-10 px-6 py-3 border-b border-gray-200 dark:border-gray-700 bg-white/95 dark:bg-gray-800/95 backdrop-blur-sm">
           <div className="flex items-center justify-between">
